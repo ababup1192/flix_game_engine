@@ -46,7 +46,7 @@ func New(root string) (*Launcher, error) {
 	if err != nil {
 		return nil, err
 	}
-	// 子（checkd・explain-error・headless-run の中の fge-go）が同じ engine を引くように渡す。
+	// 子（explain-error・headless-run の中の fge-go）が同じ engine を引くように渡す。
 	os.Setenv("ENGINE", engine)
 	self, err := os.Executable()
 	if err != nil {

@@ -132,10 +132,6 @@
       "why": ".claude/rules/error-handling.md は芯だけなので、詳しい所はここを引く"
     },
     {
-      "src": "docs/checkd.md",
-      "dest": "docs/checkd.md"
-    },
-    {
       "src": "docs/api-digest/*.md",
       "dest": "docs/api-digest"
     },
@@ -196,7 +192,7 @@
       "dest": "cache/flixlint",
       "optional": true,
       "pruneDirs": [".git"],
-      "why": "flixlint の <版>/ の shim の jar と本体の src/（make bundle-zip が bin/fge flixlint-prepare でそろえて渡す。版と sha256 は hooks.json の checkd.server）。fge engines install が hooks.json の checkd.cacheDir の flixlint/<版>/ へ写す。無いと最初の check の常駐と lint-flixlint が GitHub へ取りに行く。optional なのは Studio の make stage-engine が渡さないため"
+      "why": "flixlint の <版>/ の shim の jar と本体の src/（make bundle-zip が bin/fge flixlint-prepare でそろえて渡す。版と sha256 は hooks.json の flixlint 節）。fge engines install が hooks.json の flixlint.cacheDir の <版>/ へ写す。無いと最初の refactor の索引と lint-flixlint が GitHub へ取りに行く。optional なのは Studio の make stage-engine が渡さないため"
     },
     {
       "src": "@maven-seed/cache",

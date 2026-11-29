@@ -129,7 +129,7 @@ engine_world/  game framework: Bevy-style App loop, ECS queries, physics, UI, ca
 engine_tools/  dev & test tooling: headless rasterizer, filmstrips/GIFs, render lint, SFX synth
 engine_full/   bundles the packages into the single `flix_game_engine` package games depend on
 templates/     starter games (copied by fge new / make new-game)
-go/            the fge CLI (dashboard, export-web, refactor, checkd, lints, ...)
+go/            the fge CLI (dashboard, export-web, refactor, lints, ...)
 bench/         benchmarks and test scenes
 ```
 
@@ -268,7 +268,7 @@ engine_world/  ゲームフレームワーク: Bevy 風 App ループ・ECS ク�
 engine_tools/  開発・テスト用: headless ラスタライザ・コマ撮り / GIF・描画 lint・効果音合成
 engine_full/   上の束を、ゲームが依存する 1 つのパッケージ `flix_game_engine` にまとめる
 templates/     スターターゲーム（fge new / make new-game の写し元）
-go/            fge の CLI（dashboard・export-web・refactor・checkd・lint など）
+go/            fge の CLI（dashboard・export-web・refactor・lint など）
 bench/         ベンチマークと試験用の場面
 ```
 

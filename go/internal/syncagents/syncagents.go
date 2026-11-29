@@ -581,7 +581,7 @@ func copyDir(src, dst string) error {
 	return failed
 }
 
-// copyFile は中身と実行ビットを写す（配った先で bin/checkd がそのまま実行できるように）。
+// copyFile は中身と実行ビットを写す（配った先で bin/fge がそのまま実行できるように）。
 func copyFile(src, dst string) error {
 	if err := os.MkdirAll(fsPath(pyParent(dst)), 0o777); err != nil {
 		return err

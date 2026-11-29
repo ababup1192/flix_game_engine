@@ -109,18 +109,17 @@ grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を�
 git の外の依存（各パッケージの lib・`bin/flix.jar`・`bin/fge-go`・`build/gl-jar`・fpkg）を main から張る。
 張らずに flix を流すと依存を Maven Central へ取りに行き、HTTP 429 で止まる。Studio の worktree も同じ `make worktree-seed WT=<Studio の worktree>` で張れる（Studio の main から張る）。
 Maven の取り物（各パッケージの `lib/cache`）は共有の置き場 1 か所（`make mvn-cache-share`・`MVN_CACHE` で差し替え）を使う
-（複数のプロセスが同時に使っても壊れない根拠は `bin/mvn-cache-share.sh`）。`bin/flix`・`bin/fge`（checkd・refactor・export-web・font-bake）・
+（複数のプロセスが同時に使っても壊れない根拠は `bin/mvn-cache-share.sh`）。`bin/flix`・`bin/fge`（refactor・export-web・font-bake）・
 ゲームの make は、flix を起こす前に lib/cache をその置き場への symlink にする。**`java -jar bin/flix.jar` を直に叩くとこれを通らず、
 Maven へ取りに行く**ので、flix は `bin/flix`・`bin/fge`・make から流す。向いていない lib/cache は `make status` が 1 行で知らせる。
 
 並行で走らせるときは**同じパッケージを 2 人に触らせない**（型検査は Stop /
-SubagentStop で走り、他人が編集中の赤で止まる。常駐 repl の数の上限は
-[docs/checkd.md](docs/checkd.md)）。設定でサブエージェントが使えないときは、
+SubagentStop で走り、他人が編集中の赤で止まる）。設定でサブエージェントが使えないときは、
 黙って全部自分でやらず**止まっていることを人へ言う**。
 
 絵に触る担当には**「画素の差が出たら入れる前に止めて報告」**を依頼文に書く。前のコミットの後に描き出した gallery が
 リファレンスと違うままのコミットは pre-commit が止める（意図した差は `make reference-update` の SHA256SUMS.txt を同じコミットに入れて通す）。
-片付け: 担当が終わったら `make strays`（取り残された Chrome・http.server・ウィンドウ・常駐）、worktree がたまったら `make worktree-gc`（どちらも一覧が先・止める / 消すのは `KILL=1` / `APPLY=1`）。
+片付け: 担当が終わったら `make strays`（取り残された Chrome・http.server・ウィンドウ・窓なしのゲームの常駐）、worktree がたまったら `make worktree-gc`（どちらも一覧が先・止める / 消すのは `KILL=1` / `APPLY=1`）。
 
 ## コーディングポリシー
 

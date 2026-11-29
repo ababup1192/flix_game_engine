@@ -8,12 +8,10 @@
 # 拾う物（どれも「親が launchd（ppid 1）」= 起こした shell や道具が先に終わった物だけ）:
 #   chrome   … ヘッドレスの Chrome（--headless と、engine の道具が作る使い捨ての --user-data-dir: fge-web-capture-* / hd2d_cdp_*）
 #   server   … python3 -m http.server・jwebserver（今いるフォルダか --directory が根の下）
-#   resident … flixlint.Resident（型検査・refactor の常駐）のうち、--root のフォルダがもう無い物（消した worktree の分）
 #   java など … java・python・bash・fge-go・ffmpeg・Blender で、コマンドの字か今いるフォルダが根の下にある物（ゲームのウィンドウ・描き出し・測り）
 #
 # WhyNot: 親のいるプロセスは拾わない — make run・make explore-serve を人が端末で流している間は親（make・shell）がいる。
 # 取り残された物だけが launchd の子になる。macOS では普段のアプリも ppid 1 なので、名前（java・python…）と根の下かで絞る。
-# WhyNot: --root のある常駐は拾わない — 30 分使われなければ自分で降り、ほかの担当がいま使っている物でもある。
 # WhyNot: 止めるのを AGE 分より古い物に限る — ほかの担当が裏で起こしたばかりのウィンドウや測りを止めない。一覧には全部出す。
 set -uo pipefail
 
@@ -54,9 +52,6 @@ while IFS= read -r line; do
     *--headless*--user-data-dir=*)
       udd=$(printf '%s' "$cmd" | sed -n 's/.*--user-data-dir=\([^ ]*\).*/\1/p')
       case "$udd" in */fge-web-capture-*|*/hd2d_cdp_*) kind=chrome; where=$udd ;; *) under "$udd" && { kind=chrome; where=$udd; } ;; esac ;;
-    *flixlint.Resident*server*)
-      r=$(printf '%s' "$cmd" | sed -n 's/.*--root \([^ ]*\).*/\1/p')
-      if [ -n "$r" ] && under "$r" && [ ! -d "$r" ]; then kind=resident; where="${r}（もう無い）"; else continue; fi ;;
     *http.server*|*jwebserver*|*SimpleHTTPServer*)
       d=$(printf '%s' "$cmd" | sed -n 's/.*--directory[ =]\([^ ]*\).*/\1/p')
       c=$(cwd_of "$pid")
