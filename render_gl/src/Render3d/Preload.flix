@@ -100,17 +100,43 @@ mod Render3d.Preload {
         // WhyNot: 頂点の色のプログラムを最初の場面に任せない — 2D のタイトルの後の最初の 3D のコマで組むことになり、そのコマが跳ねる。
         if (List.isEmpty(instances)) () else discard programsOf(gl, state);
         let ((plain, materials), table) = splitByMaterial(gl, state, gen, _ -> true, _ -> true, false, instances);
-        let draws = List.append(plain, List.map(d -> d#batch, materials)) |> List.map(b -> b#head);
+        let draws = headsOf(plain, materials);
         if (List.exists(isSkinned, draws)) discard skinnedProgramsOf(gl, state) else ();
         draws |> List.forEach(d -> discard meshEntry(gl, state, gen, d#fields#mesh));
-        let extra = extraVariantsOf(cmd) |> List.flatMap(v -> variantVersions(gl, state, gen, v, List.exists(d -> not isSkinned(d), draws), List.exists(isSkinned, draws), instances));
-        let allMaterials = List.append(List.map(d -> (table, d), materials), List.append(coverageVersions(gl, state, gen, instances), extra));
-        let source = { textureOf = textureOf, own = (cmd#textures)() |> List.map(t -> (Texture3d.name(t), t)) |> List.toMap };
-        { builtKey = Some(cmd#key), rebuilds = Nil, meshes = draws |> List.map(d -> Mesh3d.contentHash(d#fields#mesh)) |> List.toSet,
-          pairs = groupPairsOf(state#planner, cmd), settled = Set.empty(),
-          programs = allMaterials |> List.map(td -> { let (t, d) = td; entryAt(t, d#handle)#uniforms#program }) |> List.toSet,
-          textures = allMaterials |> List.flatMap(td -> { let (t, d) = td; materialTextureNames(entryAt(t, d#handle), d#material, d#batch#head) })
-              |> List.toSet |> Set.toList |> uploadTextures(gl, state, gen, source) }
+        let extra = extraVersionsOf(gl, state, gen, cmd, draws, instances);
+        let allMaterials = List.append(withTable(table, materials), List.append(coverageVersions(gl, state, gen, instances), extra));
+        let source = sourceOf(textureOf, cmd);
+        let meshes = draws |> List.map(d -> Mesh3d.contentHash(d#fields#mesh)) |> List.toSet;
+        let pairs = groupPairsOf(state#planner, cmd);
+        let programs = programsIn(allMaterials);
+        let textures = uploadTextures(gl, state, gen, source, textureReadsIn(allMaterials));
+        { builtKey = Some(cmd#key), rebuilds = Nil, meshes = meshes, pairs = pairs, settled = Set.empty(), programs = programs, textures = textures }
+
+    /// batch の頭の物（plain の後に材質の batch）。
+    def headsOf(plain: List[SpanBatch], materials: List[MaterialBatch[SpanBatch]]): List[Render3d.MeshDraw] =
+        List.append(plain, List.map(d -> d#batch, materials)) |> List.map(b -> b#head)
+
+    def withTable(table: MaterialTable, materials: List[MaterialBatch[SpanBatch]]): List[(MaterialTable, MaterialBatch[SpanBatch])] =
+        List.map(d -> (table, d), materials)
+
+    /// cmd の既定でない変種の材質の版（draws = 頭の物・頂点の色の版を組むかを決める）。
+    def extraVersionsOf(gl: GlContext, state: State, gen: Int64, cmd: Scene3d.PreloadCmd, draws: List[Render3d.MeshDraw],
+                        instances: List[Scene3d.Instance3d]): List[(MaterialTable, MaterialBatch[SpanBatch])] \ IO =
+        let shapes = List.exists(d -> not isSkinned(d), draws);
+        let skinned = List.exists(isSkinned, draws);
+        extraVariantsOf(cmd) |> List.flatMap(v -> variantVersions(gl, state, gen, v, shapes, skinned, instances))
+
+    def sourceOf(textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO, cmd: Scene3d.PreloadCmd): TextureSource =
+        { textureOf = textureOf, own = (cmd#textures)() |> List.map(t -> (Texture3d.name(t), t)) |> List.toMap }
+
+    /// 材質の batch の program の番号。
+    def programsIn(allMaterials: List[(MaterialTable, MaterialBatch[SpanBatch])]): Set[Int32] =
+        allMaterials |> List.map(td -> { let (t, d) = td; entryAt(t, d#handle)#uniforms#program }) |> List.toSet
+
+    /// 材質の batch の絵（重なりは 1 つ）。
+    def textureReadsIn(allMaterials: List[(MaterialTable, MaterialBatch[SpanBatch])]): List[TextureRead] =
+        allMaterials |> List.flatMap(td -> { let (t, d) = td; materialTextureNames(entryAt(t, d#handle), d#material, d#batch#head) })
+            |> List.toSet |> Set.toList
 
     /// cmd#variants のうち既定でない変種（字が重なる物は 1 つ）。
     pub def extraVariantsOf(cmd: Scene3d.PreloadCmd): List[Render3d.ProgramKey.ShaderVariant] =

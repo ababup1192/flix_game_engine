@@ -56,33 +56,52 @@ mod Render3d.GlStatic {
     /// 集まり g の持ち越した物と、このコマの材質の表。表の番号が作った時と違えば（組み直した材質がある）控えを全部捨てて作り直す。
     def drawOf(gl: GlContext, state: State, gen: Int64, tables: Render3d.SceneList.Tables, coverage: Bool, scene: Scene3d.Scene3dCmd,
                variant: String, g: Scene3d.StaticGroup): CarriedDraw \ IO =
-        let { planner = planner, statics = statics | _ } = state;
-        let { cache = cache, retired = retired | _ } = statics;
-        let held = StaticRows.ensure(planner, cache, gen, g, variant, coverage, scene, stepsOf(gl, state, gen, tables));
+        let held = ensureOf(gl, state, gen, tables, coverage, scene, variant, g);
         let table = resolveMaterials(gl, state, gen, held#rows#requests);
-        if (table#orders == held#orders) { carried = held, materials = table }
-        else {
-            StaticRows.clear(cache, retire(retired));
-            let made = StaticRows.ensure(planner, cache, gen, g, variant, coverage, scene, stepsOf(gl, state, gen, tables));
-            { carried = made, materials = resolveMaterials(gl, state, gen, made#rows#requests) }
-        }
+        if (isSameOrders(table#orders, held#orders)) { carried = held, materials = table }
+        else remakeAll(gl, state, gen, tables, coverage, scene, variant, g)
+
+    def isSameOrders(a: Vector[Int32], b: Vector[Int32]): Bool = a == b
+
+    def ensureOf(gl: GlContext, state: State, gen: Int64, tables: Render3d.SceneList.Tables, coverage: Bool, scene: Scene3d.Scene3dCmd,
+                 variant: String, g: Scene3d.StaticGroup): Carried \ IO =
+        StaticRows.ensure(state#planner, cacheOf(state), gen, g, variant, coverage, scene, stepsOf(gl, state, gen, tables))
+
+    def cacheOf(state: State): StaticRows.Cache[Carried] = state#statics#cache
+
+    /// 控えを全部捨てて、集まり g をこのコマの材質の表で作り直した物。
+    def remakeAll(gl: GlContext, state: State, gen: Int64, tables: Render3d.SceneList.Tables, coverage: Bool, scene: Scene3d.Scene3dCmd,
+                  variant: String, g: Scene3d.StaticGroup): CarriedDraw \ IO =
+        StaticRows.clear(cacheOf(state), retire(state#statics#retired));
+        let made = ensureOf(gl, state, gen, tables, coverage, scene, variant, g);
+        { carried = made, materials = resolveMaterials(gl, state, gen, made#rows#requests) }
 
     /// 集まりを作る仕事（StaticRows.BuildSteps）: 形を作る・材質のプログラムを組む・1 体ごとの値のテクスチャを上げる。
     // WhyNot: 材質の絵を先に上げない — GL は絵を描く時に引き（Render3d.Material）、上げた絵を持ち越した行が持たない。
     def stepsOf(gl: GlContext, state: State, gen: Int64, tables: Render3d.SceneList.Tables): StaticRows.BuildSteps[Carried] \ IO =
-        let { statics = statics, instances = instances | _ } = state;
-        let { placed = placed, retired = retired | _ } = statics;
         let orders = Ref.fresh(Static, Vector.empty());
-        let resolve = (requests: Vector[MaterialRequest]) -> {
-            let found = resolveMaterials(gl, state, gen, requests)#orders;
-            Ref.put(found, orders);
-            found
-        };
-        { tables = tables, resolve = resolve,
-          prepareMesh = mesh -> discard Render3d.meshEntry(gl, state, gen, mesh),
-          prepareMaterial = request -> discard resolveMaterials(gl, state, gen, Vector#{request}),
-          place = rows -> { rows = rows, orders = Ref.get(orders), texture = uploadValues(gl, instances, rows), serial = nextSerial(placed) },
-          uploadCount = _ -> 0, uploadAt = (_, _) -> (), retire = retire(retired) }
+        { tables = tables, resolve = resolveInto(gl, state, gen, orders),
+          prepareMesh = prepareMesh(gl, state, gen),
+          prepareMaterial = prepareMaterial(gl, state, gen),
+          place = placeRows(gl, state, orders),
+          uploadCount = noUploads, uploadAt = noUploadAt, retire = retire(state#statics#retired) }
+
+    /// requests への材質の答え（順の番号）を orders に控えて返す。
+    def resolveInto(gl: GlContext, state: State, gen: Int64, orders: Ref[Vector[Int32], Static], requests: Vector[MaterialRequest]): Vector[Int32] \ IO =
+        let found = resolveMaterials(gl, state, gen, requests)#orders;
+        Ref.put(found, orders);
+        found
+
+    def prepareMesh(gl: GlContext, state: State, gen: Int64, mesh: Mesh3d.Mesh3d): Unit \ IO = discard Render3d.meshEntry(gl, state, gen, mesh)
+
+    def prepareMaterial(gl: GlContext, state: State, gen: Int64, request: MaterialRequest): Unit \ IO = discard resolveMaterials(gl, state, gen, Vector#{request})
+
+    def placeRows(gl: GlContext, state: State, orders: Ref[Vector[Int32], Static], rows: CarriedRows): Carried \ IO =
+        { rows = rows, orders = Ref.get(orders), texture = uploadValues(gl, state#instances, rows), serial = nextSerial(state#statics#placed) }
+
+    def noUploads(_: Carried): Int32 = 0
+
+    def noUploadAt(_: Carried, _: Int32): Unit = ()
 
     /// rows の 1 体ごとの値を新しいテクスチャへ上げて番号を返す（1 体ごとの値の unit を使い、unit 0 へ戻す）。
     def uploadValues(gl: GlContext, instances: Render3d.GlRows.DataTexture.DataTextures, rows: CarriedRows): Int32 \ IO =
