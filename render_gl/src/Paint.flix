@@ -269,20 +269,23 @@ mod RenderPaint {
     /// resolve（id ごとのキャッシュ照合・必要なら作り直し）し、レンジ列を FrameArgs に載せる。並びが空なら Nil。
     /// 控え（lastFrame）も世代も進めない — リサイズの描き直しと注釈のスクショも同じ物を通る。
     pub def paintFrame(gl: GlContext, paint: Paint, fbW: Int32, fbH: Int32, frame: Frame): Unit \ IO =
-        ensureRadialBuiltins(gl, paint, frame#sprites, frame#surfaces, frame#scenes, frame#letterbox);
-        let staticRanges = RenderStatic.resolve(glStaticAllocator(gl, paint), paint#staticCache, frame#staticLayers);
+        let {frameArgsBase = frameArgsBase, registryRef = registryRef, screenFramebuffer = screenFramebuffer, staticCache = staticCache, targets = targets | _} = paint;
+        let {letterbox = letterbox, polygons = polygons, scenes = scenes, sprites = sprites, staticLayers = staticLayers, surfaces = surfaces,
+             tileMaps = tileMaps | _} = frame;
+        ensureRadialBuiltins(gl, paint, sprites, surfaces, scenes, letterbox);
+        let staticRanges = RenderStatic.resolve(glStaticAllocator(gl, paint), staticCache, staticLayers);
         // WhyNot: 画面に標本の数を問わない — 窓は GLFW_SAMPLES を頼まずに作る（窓の MSAA は 2D の縁も変える）。
-        let prepared = prepareScenes(paint, { framebuffer = paint#screenFramebuffer, format = RenderTarget.Format.Rgba8Unorm, samples = 1,
-                                              measure = timedSpan(paint) }, frame#scenes);
+        let prepared = prepareScenes(paint, { framebuffer = screenFramebuffer, format = RenderTarget.Format.Rgba8Unorm, samples = 1,
+                                              measure = timedSpan(paint) }, scenes);
         let args = {
-            registry = Ref.get(paint#registryRef),
+            registry = Ref.get(registryRef),
             fbW = fbW, fbH = fbH,
-            sprites = frame#sprites, tileMaps = frame#tileMaps, polygons = frame#polygons,
+            sprites = sprites, tileMaps = tileMaps, polygons = polygons,
             staticRanges = staticRanges,
-            surfaces = frame#surfaces, scenes = prepared,
-            targetNames = TargetTable.names(paint#targets) | paint#frameArgsBase };
+            surfaces = surfaces, scenes = prepared,
+            targetNames = TargetTable.names(targets) | frameArgsBase };
         let screen = GlRows.passOfArgs(args);
-        if (fillLetterbox(gl, paint, args, screen, frame#letterbox)) GlRows.renderPass(gl, args, RenderList.withLetterboxKept(screen))
+        if (fillLetterbox(gl, paint, args, screen, letterbox)) GlRows.renderPass(gl, args, RenderList.withLetterboxKept(screen))
         else GlRows.renderPass(gl, args, screen)
 
     /// これから描く sprites・surfaces・3D の場面のビルボード・広げる絵 letterbox が組み込みの放射の絵を引くなら、まだ上げていなければ上げる。
@@ -309,12 +312,13 @@ mod RenderPaint {
     /// 画面の pass に余りがあり、広げる絵 letterbox が登録簿にあれば、描き先の全面を viewport にした pass でその絵を窓いっぱいに広げて塗り、真を返す。
     /// 塗らなかった時は偽（本編の pass が余りを黒で塗る）。
     def fillLetterbox(gl: GlContext, paint: Paint, args: RenderFrame.FrameArgs, screen: RenderList.PassSpec, letterbox: Option[String]): Bool \ IO =
+        let {screenH = screenH, screenW = screenW | _} = paint;
         let texInfo = letterbox |> Option.filter(_ -> RenderList.hasLetterbox(screen))
                                 |> Option.flatMap(name -> Map.get(name, args#registry) |> Option.map(info -> (name, info)));
         match texInfo {
             case None => false
             case Some((name, info)) =>
-                let fill = RenderFrame.letterboxFillOf((args#fbW, args#fbH), (paint#screenW, paint#screenH), name,
+                let fill = RenderFrame.letterboxFillOf((args#fbW, args#fbH), (screenW, screenH), name,
                                                        (info#width, info#height));
                 let only = { sprites = fill :: Nil, tileMaps = Nil, polygons = Nil, staticRanges = Nil, surfaces = Nil,
                              scenes = Scene3dRenderer.noScenes() | args };
@@ -331,29 +335,31 @@ mod RenderPaint {
     def paintTarget(gl: GlContext, paint: Paint, target: RenderTarget.TargetSpec,
                     sprites: List[GameEngine.Drawable], polygons: List[GameEngine.PolygonRenderCmd],
                     surfaces: List[DrawCmd.SurfaceRenderCmd], scenes: List[Scene3d.RenderCmd]): Unit \ IO =
+        let {blankTexture = blankTexture, frameArgsBase = frameArgsBase, keepHistory = keepHistory, registryRef = registryRef, scene3d = scene3d,
+             screenFramebuffer = screenFramebuffer, screenH = screenH, screenW = screenW, targets = targets | _} = paint;
         ensureRadialBuiltins(gl, paint, sprites, surfaces, scenes, None);
         let (name, tw, th, op) = (target#name, target#width, target#height, target#clear);
         let historyName = RenderTarget.historyName(name);
-        let readsHistory = TargetTable.isHistoryRead(name, sprites, surfaces) or paint#scene3d#readsTexture(texture -> texture == historyName, scenes);
-        let history = TargetTable.historyFor(glTargetAllocator(gl, paint), textureTables(paint), paint#targets, (paint#screenW, paint#screenH),
-                                             target, readsHistory, paint#keepHistory);
-        let entry = TargetTable.rowByName(paint#targets, name) |> Option.flatMap(entryOf(paint));
+        let readsHistory = TargetTable.isHistoryRead(name, sprites, surfaces) or scene3d#readsTexture(texture -> texture == historyName, scenes);
+        let history = TargetTable.historyFor(glTargetAllocator(gl, paint), textureTables(paint), targets, (screenW, screenH),
+                                             target, readsHistory, keepHistory);
+        let entry = TargetTable.rowByName(targets, name) |> Option.flatMap(entryOf(paint));
         Option.forEach(t -> applyHistory(gl, paint, t, history), entry);
         // WhyNot: 前の Pass が貼った絵を unit 0 に残さない — 形だけの描き物は絵を貼り直さず、残った絵が今の描き先だと、読まない枝でも WebGL2 が feedback loop と見て draw を止める。
         // WhyNot: テクスチャ 0 を貼らない — 完全でないテクスチャの読みはドライバ次第になる。
         gl.activeTexture(GlConst.TEXTURE0);
-        gl.bindTexture(GlConst.TEXTURE_2D, paint#blankTexture);
-        let framebuffer = entry |> Option.map(RenderTargetGl.drawFramebuffer) |> Option.getWithDefault(paint#screenFramebuffer);
+        gl.bindTexture(GlConst.TEXTURE_2D, blankTexture);
+        let framebuffer = entry |> Option.map(RenderTargetGl.drawFramebuffer) |> Option.getWithDefault(screenFramebuffer);
         let samples = entry |> Option.map(RenderTargetGl.drawSamples) |> Option.getWithDefault(1);
         let prepared = prepareScenes(paint, { framebuffer = framebuffer, format = target#format, samples = samples, measure = timedSpan(paint) }, scenes);
         let args = {
-            registry = Ref.get(paint#registryRef),
-            designW = paint#screenW, designH = paint#screenH,
+            registry = Ref.get(registryRef),
+            designW = screenW, designH = screenH,
             fbW = tw, fbH = th,
             sprites = sprites, polygons = polygons,
             surfaces = surfaces, scenes = prepared,
             targetClear = Some(op),
-            targetNames = TargetTable.names(paint#targets) | paint#frameArgsBase };
+            targetNames = TargetTable.names(targets) | frameArgsBase };
         let color = { texture = entry |> Option.map(e -> e#tex) |> Option.getWithDefault(-1),
                       format = entry |> Option.map(e -> e#storedFormat) |> Option.getWithDefault(target#format), load = op };
         let pass = RenderList.targetPass((tw, th), color, RenderList.DepthStencil.DepthAndStencil, samples, history);
@@ -368,15 +374,16 @@ mod RenderPaint {
 
     /// pass を開く前の history の始末（TargetTable.historyFor の答え）を GL でする。target = 開いている描き先。描き先は target の描く FBO に戻す。
     def applyHistory(gl: GlContext, paint: Paint, target: RenderTargetGl.Entry, history: RenderList.PassHistory): Unit \ IO =
+        let {targetEntries = targetEntries | _} = paint;
         match history {
             case RenderList.PassHistory.NoHistory           => ()
             case RenderList.PassHistory.CopyTo(n)           =>
                 // WhyNot: scissor を外さずに blit しない — glBlitFramebuffer は scissor に切られる。renderFrameMixed はコマの
                 // 終わりで外す決まりだが、崩れた時に history が四角く欠けて気づきにくいので、ここで 1 回外す。
                 gl.disable(GlConst.SCISSOR_TEST);
-                Option.forEach(h -> RenderTargetGl.copyTo(gl, target, h), Map.get(n, Ref.get(paint#targetEntries)))
+                Option.forEach(h -> RenderTargetGl.copyTo(gl, target, h), Map.get(n, Ref.get(targetEntries)))
             case RenderList.PassHistory.ClearTransparent(n) =>
-                Option.forEach(h -> RenderTargetGl.clearTransparent(gl, h, target), Map.get(n, Ref.get(paint#targetEntries)))
+                Option.forEach(h -> RenderTargetGl.clearTransparent(gl, h, target), Map.get(n, Ref.get(targetEntries)))
         }
 
     /// Platform.Draw2d.renderCommands の中身（swap は Platform.Window.presentFrame）。レンダーターゲットが開いていればそこへ塗って false。
@@ -386,72 +393,83 @@ mod RenderPaint {
                         sprites: List[GameEngine.Drawable], tileMaps: List[GameEngine.TileMapRenderCmd],
                         polygons: List[GameEngine.PolygonRenderCmd],
                         staticLayers: List[GameEngine.StaticLayerCmd]): Bool \ IO =
-        match TargetTable.activeSpec(paint#targets) {
+        let {frameArgsBase = frameArgsBase, frameGenHolder = frameGenHolder, lastFrameHolder = lastFrameHolder, pendingLetterboxHolder = pendingLetterboxHolder,
+             pendingShaderHolder = pendingShaderHolder, scene3d = scene3d, targets = targets | _} = paint;
+        match TargetTable.activeSpec(targets) {
             case Some(target) =>
                 // ターゲットが開いている間の描画は画面でなくそこに着く。swap も
                 // 控え（リサイズ再描画の元）も触らない — 画面のフレームは同じ絵のフレームの末尾に必ず別で来る。
                 // この Pass で積んだシェーダー面もここで取り出す（残すと画面の方に描かれる）。
-                let surfaces = List.reverse(Array.get(0, paint#pendingShaderHolder));
-                Array.put(Nil, 0, paint#pendingShaderHolder);
+                let surfaces = List.reverse(Array.get(0, pendingShaderHolder));
+                Array.put(Nil, 0, pendingShaderHolder);
                 let scenes = takeScenes(paint);
                 timedSpan(paint, target#name, () -> paintTarget(gl, paint, target, sprites, polygons, surfaces, scenes));
                 false
             case None =>
                 // queueSurface が積んだこのフレームのシェーダー面を取り出して holder を空にする。
                 // 順序は積んだ順（drawShaders の列順）に戻す。z の合流は renderFrameMixed が行う。
-                let surfaces = List.reverse(Array.get(0, paint#pendingShaderHolder));
-                Array.put(Nil, 0, paint#pendingShaderHolder);
-                let letterbox = Array.get(0, paint#pendingLetterboxHolder);
-                Array.put(None, 0, paint#pendingLetterboxHolder);
+                let surfaces = List.reverse(Array.get(0, pendingShaderHolder));
+                Array.put(Nil, 0, pendingShaderHolder);
+                let letterbox = Array.get(0, pendingLetterboxHolder);
+                Array.put(None, 0, pendingLetterboxHolder);
                 let frame = { sprites = sprites, tileMaps = tileMaps, polygons = polygons,
                               staticLayers = staticLayers, surfaces = surfaces, scenes = takeScenes(paint), letterbox = letterbox };
-                Array.put(frame, 0, paint#lastFrameHolder);
+                Array.put(frame, 0, lastFrameHolder);
                 // 進めるのはここ 1 箇所だけ。上のレンダーターゲットへの分岐でも進めると、
                 // Pass を N 枚描くゲームでは絵 1 枚あたり N+1 回進み、「現世代 = いま描いて
                 // いる面」という数え方が壊れる。
-                Array.put(Array.get(0, paint#frameGenHolder) + 1i64, 0, paint#frameGenHolder);
+                Array.put(Array.get(0, frameGenHolder) + 1i64, 0, frameGenHolder);
                 timedSpan(paint, "screen", () -> paintFrame(gl, paint, fbW, fbH, frame));
-                RenderDrawCounts.endScreenFrame(paint#frameArgsBase#drawCounts);
-                paint#scene3d#endFrame(Array.get(0, paint#frameGenHolder));
+                RenderDrawCounts.endScreenFrame(frameArgsBase#drawCounts);
+                scene3d#endFrame(Array.get(0, frameGenHolder));
                 noteGpuTime(paint);
                 true
         }
 
     /// 診断を集めている時だけ、paint を GPU の時間の query で囲んで描き先 name の時間として残す。
     def timedSpan(paint: Paint, name: String, f: Unit -> Unit \ IO): Unit \ IO =
-        if (Option.isEmpty(Ref.get(paint#diagnosticsRef))) f()
-        else paint#gpuTimer#measure(name, f)
+        let {diagnosticsRef = diagnosticsRef, gpuTimer = gpuTimer | _} = paint;
+        if (Option.isEmpty(Ref.get(diagnosticsRef))) f()
+        else gpuTimer#measure(name, f)
 
     /// 画面のコマの終わりに、最後に結果を読めたコマの GPU の時間を診断へ入れる。
     /// 集めていない間は 2D と 3D の数を捨てるだけ（誰も引き取らない数を溜め続けない）。
     def noteGpuTime(paint: Paint): Unit \ IO =
-        if (Option.isEmpty(Ref.get(paint#diagnosticsRef))) {
-            RenderDrawCounts.discardTotal(paint#frameArgsBase#drawCounts);
-            discard paint#scene3d#takeCounts()
-        } else match paint#gpuTimer#endFrame() {
-            case Some(t) => noteDiagnostics(paint, d -> { gpuNs = Some(t#gpuNs), gpuPasses = t#passes | d })
+        let {diagnosticsRef = diagnosticsRef, frameArgsBase = frameArgsBase, gpuTimer = gpuTimer, scene3d = scene3d | _} = paint;
+        if (Option.isEmpty(Ref.get(diagnosticsRef))) {
+            RenderDrawCounts.discardTotal(frameArgsBase#drawCounts);
+            discard scene3d#takeCounts()
+        } else match gpuTimer#endFrame() {
+            case Some(t) => noteDiagnostics(paint, withGpuTime(t#gpuNs, t#passes))
             case None    => ()
         }
 
+    /// 診断の GPU の時間を gpuNs と pass ごとの時間 passes に置き換える関数。
+    def withGpuTime(gpuNs: Int64, passes: List[(String, Int64)]): FrameDiagnostics.Diagnostics -> FrameDiagnostics.Diagnostics =
+        d -> { gpuNs = Some(gpuNs), gpuPasses = passes | d }
+
     /// このコマ（か Pass）に溜まった 3D の場面を、積んだ順で取り出して溜め場を空にする。
     def takeScenes(paint: Paint): List[Scene3d.RenderCmd] \ IO =
-        let scenes = List.reverse(Array.get(0, paint#pendingScene3dHolder));
-        Array.put(Nil, 0, paint#pendingScene3dHolder);
+        let {pendingScene3dHolder = pendingScene3dHolder | _} = paint;
+        let scenes = List.reverse(Array.get(0, pendingScene3dHolder));
+        Array.put(Nil, 0, pendingScene3dHolder);
         scenes
 
     /// 溜めた場面を 3D の描き手に準備させ、2D の並びへ混ぜる形を受け取る。dest = 準備の後に戻す描き先・その形式・標本の数。
     def prepareScenes(paint: Paint, dest: Scene3dRenderer.Dest, scenes: List[Scene3d.RenderCmd]): Scene3dRenderer.Prepared \ IO =
-        paint#scene3d#prepare(Array.get(0, paint#frameGenHolder), registeredTexture(paint), dest, scenes)
+        let {frameGenHolder = frameGenHolder, scene3d = scene3d | _} = paint;
+        scene3d#prepare(Array.get(0, frameGenHolder), registeredTexture(paint), dest, scenes)
 
     /// ビルボードと 3D の材質が貼るテクスチャを名前で引く（レンダーターゲットは上下逆に格納されているので flipped）。
     /// version = ensureTexture の key（同じ GL ハンドルのまま画素を差し替えると変わる。key の無い絵は空の字）。
     /// R32Float で作れず Rgba8Unorm に落ちた Pass は無い物として返す（3D の描き手は画面の上の技を切り、知らせは warnFormatFallback が出している）。
     // WhyNot: 落ちた 8bit の奥行きのまま SSAO を描かない — 遠くの面の奥行きが 1 段 数十 cm に丸まり、面の全部に縞の影が出る。
     def registeredTexture(paint: Paint, name: String): Option[Scene3dRenderer.RegisteredTexture] \ IO =
-        Map.get(name, Ref.get(paint#registryRef)) |> Option.filter(info -> not isFallenFloat(paint, GpuHandle.textureIdInt(info#id))) |> Option.map(info ->
+        let {registryRef = registryRef, targets = targets, textureKeyRef = textureKeyRef | _} = paint;
+        Map.get(name, Ref.get(registryRef)) |> Option.filter(info -> not isFallenFloat(paint, GpuHandle.textureIdInt(info#id))) |> Option.map(info ->
             ({ texId = GpuHandle.textureIdInt(info#id), width = info#width, height = info#height,
-               flipped = TargetTable.isTarget(paint#targets, name),
-               version = Map.getWithDefault(name, "", Ref.get(paint#textureKeyRef)) }: Scene3dRenderer.RegisteredTexture))
+               flipped = TargetTable.isTarget(targets, name),
+               version = Map.getWithDefault(name, "", Ref.get(textureKeyRef)) }: Scene3dRenderer.RegisteredTexture))
 
     /// テクスチャ tex が、R32Float で頼まれて Rgba8Unorm に落ちた描き先か。
     def isFallenFloat(paint: Paint, tex: Int32): Bool \ IO =
@@ -557,7 +575,8 @@ mod RenderPaint {
 
     /// 登録簿を足す（同じ名前は渡した方を取る — 起動画面の分を残したままゲームの分を足す時の形）。
     pub def addTextures(textures: RenderAsset.TextureRegistry, paint: Paint): Unit \ IO =
-        Ref.put(Map.union(textures, Ref.get(paint#registryRef)), paint#registryRef)
+        let {registryRef = registryRef | _} = paint;
+        Ref.put(Map.union(textures, Ref.get(registryRef)), registryRef)
 
     /// 1 枚を名前で置く（同じ名前は置き換える）。
     pub def putTexture(name: String, info: RenderAsset.TextureInfo, paint: Paint): Unit \ IO =
@@ -579,7 +598,8 @@ mod RenderPaint {
 
     /// 絵の CPU の側の表。
     def textureTables(paint: Paint): TextureTable.Tables =
-        { registryRef = paint#registryRef, textureKeyRef = paint#textureKeyRef }
+        let {registryRef = registryRef, textureKeyRef = textureKeyRef | _} = paint;
+        { registryRef = registryRef, textureKeyRef = textureKeyRef }
 
     // ── タイル層 ──
 
@@ -594,10 +614,11 @@ mod RenderPaint {
     /// GL でタイルの instance の buffer を作る・入れ直す・大きくする関数の組。番号は共有の四角を読む VAO。
     /// 大きくするのも入れ直しと同じ（glBufferData は VBO の大きさを替えて上げる）。
     def glTileAllocator(gl: GlContext, paint: Paint): TileTable.TileAllocator =
+        let {quadVBO = quadVBO, tileVboRegistry = tileVboRegistry | _} = paint;
         { create = (floats, _) -> {
               let instanceVBO = RenderSprite.buildTileInstanceVBO(gl, floats);
-              let tileVao = RenderSprite.buildTileMapVAO(gl, paint#quadVBO, instanceVBO);
-              Ref.put(Map.insert(tileVao, instanceVBO, Ref.get(paint#tileVboRegistry)), paint#tileVboRegistry);
+              let tileVao = RenderSprite.buildTileMapVAO(gl, quadVBO, instanceVBO);
+              Ref.put(Map.insert(tileVao, instanceVBO, Ref.get(tileVboRegistry)), tileVboRegistry);
               tileVao
           },
           write = (tileVao, floats, _) -> uploadTiles(gl, paint, tileVao, floats),
@@ -608,14 +629,15 @@ mod RenderPaint {
 
     /// GL で static layer の頂点の buffer を作る・捨てる関数の組。番号は VAO。
     def glStaticAllocator(gl: GlContext, paint: Paint): RenderStatic.StaticAllocator =
+        let {staticVbos = staticVbos | _} = paint;
         { create = (data, count) -> {
               let (vao, vbo) = RenderSprite.buildStaticPolyVBO(gl, data, count);
-              Ref.put(Map.insert(vao, vbo, Ref.get(paint#staticVbos)), paint#staticVbos);
+              Ref.put(Map.insert(vao, vbo, Ref.get(staticVbos)), staticVbos);
               vao
           },
           destroy = vao -> {
-              Map.get(vao, Ref.get(paint#staticVbos)) |> Option.forEach(vbo -> RenderSprite.freeStaticPolyVBO(gl, vao, vbo));
-              Ref.put(Map.remove(vao, Ref.get(paint#staticVbos)), paint#staticVbos)
+              Map.get(vao, Ref.get(staticVbos)) |> Option.forEach(vbo -> RenderSprite.freeStaticPolyVBO(gl, vao, vbo));
+              Ref.put(Map.remove(vao, Ref.get(staticVbos)), staticVbos)
           } }
 
     // ── シェーダー面 ──
@@ -625,9 +647,11 @@ mod RenderPaint {
     /// eqSpec が偽（同名で中身が違う = ホットリロード）なら作り直して差し替える。
     /// コンパイル/リンク失敗時は単色フォールバックプログラムに落ちる（黒画面でなく色は出る）。
     pub def buildProgram(gl: GlContext, paint: Paint, spec: ShaderDoc.Spec): GpuHandle.ShaderProgram \ IO =
-        let shaderProgramCache = paint#shaderProgramCache;
+        let {fallbackShader = fallbackShader, frameGenHolder = frameGenHolder, programUsedAtRef = programUsedAtRef, retiredProgramsRef = retiredProgramsRef,
+             screenH = screenH, screenW = screenW, shaderLifeHolder = shaderLifeHolder, shaderProgramCache = shaderProgramCache,
+             shaderUniformCache = shaderUniformCache | _} = paint;
         let cache0 = Ref.get(shaderProgramCache);
-        let gen = Array.get(0, paint#frameGenHolder);
+        let gen = Array.get(0, frameGenHolder);
         let hit = match Map.get(spec#name, cache0) {
             case Some((stored, found)) =>
                 if (ShaderGen.isSameSpec(stored, spec)) Some(found)
@@ -642,13 +666,13 @@ mod RenderPaint {
         let entry = match hit {
             case Some(found) => found
             case None =>
-                Array.put(Array.get(0, paint#shaderLifeHolder) + 1, 0, paint#shaderLifeHolder);
+                Array.put(Array.get(0, shaderLifeHolder) + 1, 0, shaderLifeHolder);
                 noteDiagnostics(paint, d -> { shaderBuilds = { name = spec#name, reason = buildReason(cache0, spec) } :: d#shaderBuilds | d });
                 let source = ShaderGen.compile(spec);
                 let prog = match RenderShader.tryCreateProgram(gl, 
                         ShaderGen.vertexSource(), source, "surface:${spec#name}") {
-                    case Some(p) => RenderShader.setProjectionMatrix(gl, p, paint#screenW, paint#screenH); p
-                    case None    => paint#fallbackShader
+                    case Some(p) => RenderShader.setProjectionMatrix(gl, p, screenW, screenH); p
+                    case None    => fallbackShader
                 };
                 let up = gl.getUniformLocation(prog, "uRectPos");
                 let us = gl.getUniformLocation(prog, "uRectSize");
@@ -678,14 +702,14 @@ mod RenderPaint {
                 // 同じ名前の古い program は鍵から外れる。すぐ消さず引退させる（同じコマの前の面がまだ描く）。
                 Map.get(spec#name, cache0) |> Option.forEach(se -> {
                     let old = snd(se)#program;
-                    if (old == prog or old == paint#fallbackShader) ()
-                    else Ref.put(Set.insert(old, Ref.get(paint#retiredProgramsRef)), paint#retiredProgramsRef)
+                    if (old == prog or old == fallbackShader) ()
+                    else Ref.put(Set.insert(old, Ref.get(retiredProgramsRef)), retiredProgramsRef)
                 });
                 Ref.put(Map.insert(spec#name, (spec, fresh), cache0), shaderProgramCache);
-                Ref.put(Map.insert(prog, (up, us, ut, ua, texLocs, paramLocs), Ref.get(paint#shaderUniformCache)), paint#shaderUniformCache);
+                Ref.put(Map.insert(prog, (up, us, ut, ua, texLocs, paramLocs), Ref.get(shaderUniformCache)), shaderUniformCache);
                 fresh
         };
-        Ref.put(Map.insert(entry#program, gen, Ref.get(paint#programUsedAtRef)), paint#programUsedAtRef);
+        Ref.put(Map.insert(entry#program, gen, Ref.get(programUsedAtRef)), programUsedAtRef);
         // 追い出しは新しく作ったときだけ。キャッシュに当たったフレームでは鍵が増えて
         // いないので、走らせても捨てる物が出ない。
         if (Option.isEmpty(hit)) evictShaderPrograms(gl, paint) else ();
@@ -737,10 +761,11 @@ mod RenderPaint {
 
     /// 溜まった診断を取り出して空に戻す。liveShaders は起動からの作った数 − 消した数・draw2dCounts は前に取り出してから画面へ塗り終えたコマの数・scene3dCounts は前に取り出してからの数。
     pub def consumeDiagnostics(paint: Paint): FrameDiagnostics.Diagnostics \ IO =
-        let counts = paint#scene3d#takeCounts();
-        let draw2d = RenderDrawCounts.take(paint#frameArgsBase#drawCounts);
-        let live = Array.get(0, paint#shaderLifeHolder) - Array.get(1, paint#shaderLifeHolder);
-        DiagnosticsCollector.take(paint#diagnosticsRef, draw2d, counts, live)
+        let {diagnosticsRef = diagnosticsRef, frameArgsBase = frameArgsBase, scene3d = scene3d, shaderLifeHolder = shaderLifeHolder | _} = paint;
+        let counts = scene3d#takeCounts();
+        let draw2d = RenderDrawCounts.take(frameArgsBase#drawCounts);
+        let live = Array.get(0, shaderLifeHolder) - Array.get(1, shaderLifeHolder);
+        DiagnosticsCollector.take(diagnosticsRef, draw2d, counts, live)
 
     /// 塗り（submit = 命令を出し終えるまで）と入れ替え（swap）の時間を診断に足す。呼ぶのは renderCommands（塗り）と presentFrame（swap）。
     pub def noteFrame(paint: Paint, submitNs: Int64, swapNs: Int64, drawItems: Unit -> Int32): Unit \ IO =
@@ -753,23 +778,25 @@ mod RenderPaint {
 
     /// Platform.Draw2d.drawSurface の中身。実描画はこのフレームの clear 直後（renderFrameMixed 内）で行う。ここでは溜めるだけ。
     pub def queueSurface(paint: Paint, cmd: DrawCmd.SurfaceRenderCmd): Unit \ IO =
-        Array.put(cmd :: Array.get(0, paint#pendingShaderHolder), 0, paint#pendingShaderHolder)
+        let {pendingShaderHolder = pendingShaderHolder | _} = paint;
+        Array.put(cmd :: Array.get(0, pendingShaderHolder), 0, pendingShaderHolder)
 
     /// Platform.Draw3d.drawScene3d の中身。描くのは submitFrame（renderFrameMixed の中で z の位置に）。ここでは溜めるだけ。
     pub def queueScene3d(paint: Paint, cmd: Scene3d.RenderCmd): Unit \ IO =
-        Array.put(cmd :: Array.get(0, paint#pendingScene3dHolder), 0, paint#pendingScene3dHolder)
+        let {pendingScene3dHolder = pendingScene3dHolder | _} = paint;
+        Array.put(cmd :: Array.get(0, pendingScene3dHolder), 0, pendingScene3dHolder)
 
     /// Platform.Draw3d.preload3d の中身。
     // WhyNot: queueScene3d のように溜めない — 溜めると、同じコマの Pass の場面が上がる前に描かれる。
     pub def preloadScene3d(paint: Paint, cmd: Scene3d.PreloadCmd): Scene3d.PreloadProgress \ IO =
+        let {frameGenHolder = frameGenHolder, scene3d = scene3d | _} = paint;
         // WhyNot: 今の世代で呼ばない — 世代は画面を描く直前に進み、今の世代のまま作ると前のコマの切れた予算で進め、作った控えを画面のコマが使っていない物とみなす。
-        paint#scene3d#preload(Array.get(0, paint#frameGenHolder) + 1i64, registeredTexture(paint), cmd)
+        scene3d#preload(Array.get(0, frameGenHolder) + 1i64, registeredTexture(paint), cmd)
 
     /// 使わなくなったシェーダープログラムを LRU で追い出す。
     def evictShaderPrograms(gl: GlContext, paint: Paint): Unit \ IO =
-        let shaderProgramCache = paint#shaderProgramCache;
-        let programUsedAtRef = paint#programUsedAtRef;
-        let gen = Array.get(0, paint#frameGenHolder);
+        let {fallbackShader = fallbackShader, frameGenHolder = frameGenHolder, programUsedAtRef = programUsedAtRef, shaderProgramCache = shaderProgramCache | _} = paint;
+        let gen = Array.get(0, frameGenHolder);
         let usedAt = Ref.get(programUsedAtRef);
         let cache0 = Ref.get(shaderProgramCache);
         // 現世代が刻まれている program は必ず守る。Render.drawShaders は 1 フレームの
@@ -785,7 +812,7 @@ mod RenderPaint {
         let pinned = lastSurfaces
             |> List.foldLeft((acc, cmd: DrawCmd.SurfaceRenderCmd) ->
                 Set.insert(GpuHandle.shaderProgramInt(cmd#program), acc), liveNow)
-            |> Set.insert(paint#fallbackShader);
+            |> Set.insert(fallbackShader);
         let entries = Map.toList(cache0) |> List.map(ke -> {
             let (key, se) = ke;
             let (_, e) = se;
@@ -832,12 +859,13 @@ mod RenderPaint {
 
     /// 引退した program のうち、今と前のコマで使っておらず、ほかの鍵も指していない物を GPU から消す。
     def retireSweep(gl: GlContext, paint: Paint, pinned: Set[Int32]): Unit \ IO =
-        let retired = Ref.get(paint#retiredProgramsRef);
+        let {retiredProgramsRef = retiredProgramsRef, shaderProgramCache = shaderProgramCache | _} = paint;
+        let retired = Ref.get(retiredProgramsRef);
         if (Set.isEmpty(retired)) ()
         else {
-            let keyed = Map.valuesOf(Ref.get(paint#shaderProgramCache)) |> List.map(se -> snd(se)#program) |> List.toSet;
+            let keyed = Map.valuesOf(Ref.get(shaderProgramCache)) |> List.map(se -> snd(se)#program) |> List.toSet;
             let (drop, keep) = RenderShaderCache.retiredToDelete(retired, pinned, keyed);
-            Ref.put(keep, paint#retiredProgramsRef);
+            Ref.put(keep, retiredProgramsRef);
             if (Set.isEmpty(drop)) ()
             else {
                 Set.forEach(deleteProgram(gl, paint), drop);
@@ -847,11 +875,12 @@ mod RenderPaint {
 
     /// program を GPU から消し、uniform と最後に使った世代の控えからも外して数える。
     def deleteProgram(gl: GlContext, paint: Paint, prog: Int32): Unit \ IO =
+        let {programUsedAtRef = programUsedAtRef, shaderLifeHolder = shaderLifeHolder, shaderUniformCache = shaderUniformCache | _} = paint;
         RenderShader.deleteProgram(gl, prog);
-        Array.put(Array.get(1, paint#shaderLifeHolder) + 1, 1, paint#shaderLifeHolder);
+        Array.put(Array.get(1, shaderLifeHolder) + 1, 1, shaderLifeHolder);
         noteDiagnostics(paint, d -> { shaderDeletes = d#shaderDeletes + 1 | d });
-        Ref.put(Map.remove(prog, Ref.get(paint#shaderUniformCache)), paint#shaderUniformCache);
-        Ref.put(Map.remove(prog, Ref.get(paint#programUsedAtRef)), paint#programUsedAtRef)
+        Ref.put(Map.remove(prog, Ref.get(shaderUniformCache)), shaderUniformCache);
+        Ref.put(Map.remove(prog, Ref.get(programUsedAtRef)), programUsedAtRef)
 
     // ── レンダーターゲット ──
 
@@ -859,26 +888,29 @@ mod RenderPaint {
     /// ターゲットのテクスチャを registry へ登録し（以降 Render.sprite(name, z) が普通のスプライトとして引ける）、bind する。
     /// clear は submitFrame（renderFrameMixed の targetClear）が行う — GL の clear 手順を 1 箇所に保つため、ここでは開いた印を残すだけ。
     pub def beginTarget(gl: GlContext, paint: Paint, spec: RenderTarget.TargetSpec): Unit \ IO =
-        let row = TargetTable.begin(glTargetAllocator(gl, paint), textureTables(paint), paint#targets, (paint#screenW, paint#screenH), spec);
+        let {screenH = screenH, screenW = screenW, targets = targets | _} = paint;
+        let row = TargetTable.begin(glTargetAllocator(gl, paint), textureTables(paint), targets, (screenW, screenH), spec);
         Option.forEach(RenderTargetGl.bind(gl), entryOf(paint, row))
 
     /// GL でレンダーターゲットを作る・捨てる関数の組。表の番号は色のテクスチャの番号。
     def glTargetAllocator(gl: GlContext, paint: Paint): TargetTable.TargetAllocator =
+        let {targetEntries = targetEntries | _} = paint;
         { create = spec -> {
               let drawn = RenderList.drawSamplesOf(spec#samples, RenderTargetGl.sampleCounts(gl));
               let fresh = RenderTargetGl.createWithSamples(gl, spec#width, spec#height, spec#format, spec#samples, drawn);
               if (RenderTargetGl.isFallback(fresh)) warnFormatFallback(paint, spec#name, spec#format) else ();
               if (RenderTargetGl.isMsaaFallback(fresh)) warnMsaaFallback(paint, spec#name) else ();
-              Ref.put(Map.insert(fresh#tex, fresh, Ref.get(paint#targetEntries)), paint#targetEntries);
+              Ref.put(Map.insert(fresh#tex, fresh, Ref.get(targetEntries)), targetEntries);
               fresh#tex
           },
           destroy = texture -> destroyEntry(gl, paint, texture) }
 
     def destroyEntry(gl: GlContext, paint: Paint, texture: Int32): Unit \ IO =
-        match Map.get(texture, Ref.get(paint#targetEntries)) {
+        let {targetEntries = targetEntries | _} = paint;
+        match Map.get(texture, Ref.get(targetEntries)) {
             case Some(e) =>
                 RenderTargetGl.destroy(gl, e);
-                Ref.put(Map.remove(texture, Ref.get(paint#targetEntries)), paint#targetEntries)
+                Ref.put(Map.remove(texture, Ref.get(targetEntries)), targetEntries)
             case None => ()
         }
 
@@ -908,20 +940,23 @@ mod RenderPaint {
 
     /// ターゲット name の作り方を既定へ落としたことを、鍵 key ごとに 1 回だけ知らせる。
     def warnTargetOnce(paint: Paint, key: String, name: String, fallback: String, reason: String): Unit \ IO =
-        let warned = Ref.get(paint#targetWarnedRef);
+        let {targetWarnedRef = targetWarnedRef | _} = paint;
+        let warned = Ref.get(targetWarnedRef);
         if (Set.memberOf(key, warned)) ()
         else {
-            Ref.put(Set.insert(key, warned), paint#targetWarnedRef);
+            Ref.put(Set.insert(key, warned), targetWarnedRef);
             Log.fellBack("render-target", name, fallback, reason)
         }
 
     /// 描き先 fbW × fbH の画素へ design を収めた時の倍率（Target.pixelScale の答え。黒帯の分は入れない）。
     pub def pixelScaleOf(paint: Paint, fbW: Int32, fbH: Int32): Float64 =
-        let (_, _, vpW, _) = RenderFrame.calcViewport(fbW, fbH, paint#screenW, paint#screenH);
-        Int32.toFloat64(vpW) / Float64.max(1.0, paint#screenW)
+        let {screenH = screenH, screenW = screenW | _} = paint;
+        let (_, _, vpW, _) = RenderFrame.calcViewport(fbW, fbH, screenW, screenH);
+        Int32.toFloat64(vpW) / Float64.max(1.0, screenW)
 
     /// RenderTarget.Target.endTarget の中身。画面のフレームバッファへ戻す（標本を持つターゲットは paintTarget が pass の終わりに tex へ resolve 済み）。
     pub def endTarget(gl: GlContext, paint: Paint): Unit \ IO =
-        discard TargetTable.end(paint#targets);
-        RenderTargetGl.unbind(gl, paint#screenFramebuffer)
+        let {screenFramebuffer = screenFramebuffer, targets = targets | _} = paint;
+        discard TargetTable.end(targets);
+        RenderTargetGl.unbind(gl, screenFramebuffer)
 }

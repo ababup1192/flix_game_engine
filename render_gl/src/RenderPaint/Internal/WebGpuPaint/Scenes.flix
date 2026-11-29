@@ -13,26 +13,25 @@ pub mod RenderPaint.Internal.WebGpuPaint.Scenes {
     /// stencilKey = mask の stencil を引く描き先の番号・target = 2D の pass の形式と標本・pass = 2D の描き先の指定。
     pub def prepare(paint: Paint, stencilKey: Int32, target: (RenderTarget.Format, Int32), pass: PassSpec,
                     scenes: List[Scene3d.RenderCmd]): Render3d.WebGpuRenderer.Prepared \ IO =
-        let PaintData.PaintData(p) = paint;
+        let PaintData.PaintData({scenes3d = scenes3d | _}) = paint;
         let (format, samples) = target;
-        (p#scenes3d#prepare)(hostOf(paint),
-                             { key = stencilKey, format = format, samples = samples, viewport = viewportOf(paint, pass), height = pass#height },
-                             scenes)
+        (scenes3d#prepare)(hostOf(paint),
+                           { key = stencilKey, format = format, samples = samples, viewport = viewportOf(paint, pass), height = pass#height },
+                           scenes)
 
     /// 先に上げる物の宣言 cmd（withPreload3d）の形と絵と材質を 3D の描き手に上げさせ（前と同じ key なら上げ直さない）、集まりの進み具合を返す。
     pub def preload(paint: Paint, cmd: Scene3d.PreloadCmd): Scene3d.PreloadProgress \ IO =
-        let PaintData.PaintData(p) = paint;
-        (p#scenes3d#preload)(hostOf(paint), cmd)
+        let PaintData.PaintData({scenes3d = scenes3d | _}) = paint;
+        (scenes3d#preload)(hostOf(paint), cmd)
 
     /// 先に描いた場面 1 つ（prepare の答え）を、場面の矩形の scissor で貼り、その描き先の値を今の encoder の中で使い中と控える
     /// （描く物の無い場面は何もしない）。
     pub def paste(paint: Paint, target: (RenderTarget.Format, Int32), scene: Option[Render3d.WebGpuRenderer.Paste],
                   pass: RenderPass, stencil: Int32): Unit \ IO =
-        let PaintData.PaintData(p) = paint;
-        let pipes = p#pipes;
+        let PaintData.PaintData({pipes = pipes, scenes3d = scenes3d | _}) = paint;
         let (format, samples) = target;
         scene |> Option.forEach(found -> {
-            (p#scenes3d#notePasted)(found);
+            (scenes3d#notePasted)(found);
             let (x, y, w, h) = found#scissor;
             pass.setPipeline(WebGpuPipelines.pipelineOf(pipes, WebGpuRows.shapeScene(), WebGpuRows.blendScene(), format, samples, stencil));
             pass.setBindGroup(1, found#group);
