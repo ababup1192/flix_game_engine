@@ -38,11 +38,12 @@ mod Render3d.GlRows {
     // WhyNot: 間引いた物を置き場で古いままにしない — 振り向くたびに形と絵を上げ直して止まり、毎コマ作り直しの知らせも鳴る。
     // WhyNot: 描く途中で上げない — WebGPU の backend は render pass の中で物を作れない。GL でも draw の間に bufferData と mip の生成が挟まる。
     pub def uploadRows(gl: GlContext, state: State, gen: Int64, source: TextureSource, inputs: SceneInputs, total: Int32): Unit \ IO =
+        let { counts = counts | _ } = state;
         let touched = Array#{0, 0} @ Static;
         inputs#passes |> List.forEach(pl -> uploadRowsFrom(gl, state, gen, source, inputs, snd(pl), touched, 0, rowCountOf(snd(pl))));
         if (Array.get(0, touched) == 1) gl.activeTexture(GlConst.TEXTURE0) else ();
-        countInstances(state#counts, total, Array.get(1, touched));
-        inputs#passes |> List.forEach(pl -> countBillboardRuns(state#counts, snd(pl)))
+        countInstances(counts, total, Array.get(1, touched));
+        inputs#passes |> List.forEach(pl -> countBillboardRuns(counts, snd(pl)))
 
     def uploadRowsFrom(gl: GlContext, state: State, gen: Int64, source: TextureSource, inputs: SceneInputs, list: SceneList,
                        touched: Array[Int32, Static], row: Int32, n: Int32): Unit \ IO =

@@ -29,9 +29,9 @@ mod Render3d.GlStatic {
     pub def keyOfCarried(carried: List[CarriedDraw]): String =
         carried |> List.map(c -> Int64.toString(c#carried#serial)) |> String.intercalate("+")
 
-    def nextSerial(st: StaticCache): Int64 \ IO =
-        let n = Array.get(0, st#placed) + 1i64;
-        Array.put(n, 0, st#placed);
+    def nextSerial(placed: Array[Int64, Static]): Int64 \ IO =
+        let n = Array.get(0, placed) + 1i64;
+        Array.put(n, 0, placed);
         n
 
     /// この数のコマ描かなかった集まりの持ち越しは手放す（描き先の Render3d.idleTargetFrames と同じ）。
@@ -47,28 +47,31 @@ mod Render3d.GlStatic {
     /// 作り終えた集まりの形は今のコマで使った物にする（描かない間も置き場の上限で捨てない）。
     pub def prepareAhead(gl: GlContext, state: State, gen: Int64, tables: Render3d.SceneList.Tables, coverage: Bool, scene: Scene3d.Scene3dCmd,
                          g: Scene3d.StaticGroup): Bool \ IO =
-        let made = StaticRows.prepareAhead(state#planner, state#statics#cache, gen, g, StaticRows.carriedKeyOf(coverage, scene), coverage, scene, stepsOf(gl, state, gen, tables));
+        let { planner = planner, statics = statics | _ } = state;
+        let { cache = cache | _ } = statics;
+        let made = StaticRows.prepareAhead(planner, cache, gen, g, StaticRows.carriedKeyOf(coverage, scene), coverage, scene, stepsOf(gl, state, gen, tables));
         made |> Option.forEach(c -> Render3d.MeshTable.touchSlots(c#rows#meshSlots, gen));
         Option.nonEmpty(made)
 
     /// 集まり g の持ち越した物と、このコマの材質の表。表の番号が作った時と違えば（組み直した材質がある）控えを全部捨てて作り直す。
     def drawOf(gl: GlContext, state: State, gen: Int64, tables: Render3d.SceneList.Tables, coverage: Bool, scene: Scene3d.Scene3dCmd,
                variant: String, g: Scene3d.StaticGroup): CarriedDraw \ IO =
-        let st = state#statics;
-        let ensure = () -> StaticRows.ensure(state#planner, st#cache, gen, g, variant, coverage, scene, stepsOf(gl, state, gen, tables));
-        let held = ensure();
+        let { planner = planner, statics = statics | _ } = state;
+        let { cache = cache, retired = retired | _ } = statics;
+        let held = StaticRows.ensure(planner, cache, gen, g, variant, coverage, scene, stepsOf(gl, state, gen, tables));
         let table = resolveMaterials(gl, state, gen, held#rows#requests);
         if (table#orders == held#orders) { carried = held, materials = table }
         else {
-            StaticRows.clear(st#cache, retire(st));
-            let made = ensure();
+            StaticRows.clear(cache, retire(retired));
+            let made = StaticRows.ensure(planner, cache, gen, g, variant, coverage, scene, stepsOf(gl, state, gen, tables));
             { carried = made, materials = resolveMaterials(gl, state, gen, made#rows#requests) }
         }
 
     /// 集まりを作る仕事（StaticRows.BuildSteps）: 形を作る・材質のプログラムを組む・1 体ごとの値のテクスチャを上げる。
     // WhyNot: 材質の絵を先に上げない — GL は絵を描く時に引き（Render3d.Material）、上げた絵を持ち越した行が持たない。
     def stepsOf(gl: GlContext, state: State, gen: Int64, tables: Render3d.SceneList.Tables): StaticRows.BuildSteps[Carried] \ IO =
-        let st = state#statics;
+        let { statics = statics, instances = instances | _ } = state;
+        let { placed = placed, retired = retired | _ } = statics;
         let orders = Ref.fresh(Static, Vector.empty());
         let resolve = (requests: Vector[MaterialRequest]) -> {
             let found = resolveMaterials(gl, state, gen, requests)#orders;
@@ -78,17 +81,18 @@ mod Render3d.GlStatic {
         { tables = tables, resolve = resolve,
           prepareMesh = mesh -> discard Render3d.meshEntry(gl, state, gen, mesh),
           prepareMaterial = request -> discard resolveMaterials(gl, state, gen, Vector#{request}),
-          place = rows -> { rows = rows, orders = Ref.get(orders), texture = uploadValues(gl, state, rows), serial = nextSerial(st) },
-          uploadCount = _ -> 0, uploadAt = (_, _) -> (), retire = retire(st) }
+          place = rows -> { rows = rows, orders = Ref.get(orders), texture = uploadValues(gl, instances, rows), serial = nextSerial(placed) },
+          uploadCount = _ -> 0, uploadAt = (_, _) -> (), retire = retire(retired) }
 
     /// rows の 1 体ごとの値を新しいテクスチャへ上げて番号を返す（1 体ごとの値の unit を使い、unit 0 へ戻す）。
-    def uploadValues(gl: GlContext, state: State, rows: CarriedRows): Int32 \ IO =
-        let count = Int32.max(1, rows#instanceCount);
+    def uploadValues(gl: GlContext, instances: Render3d.GlRows.DataTexture.DataTextures, rows: CarriedRows): Int32 \ IO =
+        let { instanceCount = instanceCount, instances = values | _ } = rows;
+        let count = Int32.max(1, instanceCount);
         let height = Render3d.GlRows.Instancing.rowsFor(count);
         let width = Render3d.GlRows.DataTexture.textureWidth();
-        let out = Render3d.GlRows.DataTexture.bufferFor(gl, state#instances, height * width * 4);
+        let out = Render3d.GlRows.DataTexture.bufferFor(gl, instances, height * width * 4);
         discard out.clear();
-        discard out.put(rows#instances.asFloatBuffer());
+        discard out.put(values.asFloatBuffer());
         discard out.position(0);
         discard out.limit(height * width * 4);
         gl.activeTexture(GlConst.TEXTURE0 + instanceTextureUnit());
@@ -97,7 +101,7 @@ mod Render3d.GlStatic {
         gl.activeTexture(GlConst.TEXTURE0);
         texture#texId
 
-    def retire(st: StaticCache): Carried -> Unit \ IO = c -> Ref.put(c#texture :: Ref.get(st#retired), st#retired)
+    def retire(retired: Ref[List[Int32], Static]): Carried -> Unit \ IO = c -> Ref.put(c#texture :: Ref.get(retired), retired)
 
     /// 持ち越した集まり c の行を、c のテクスチャを 1 体ごとの値の unit に貼って f で描き、終えたらその prepare のテクスチャ restore を貼り直す。
     pub def withValues(gl: GlContext, restore: Option[Int32], f: CarriedDraw -> Unit \ IO, carried: List[CarriedDraw]): Unit \ IO =
@@ -122,12 +126,20 @@ mod Render3d.GlStatic {
     /// 画面のコマの終わりに呼ぶ。droppedMeshes = 形の置き場がこのコマに捨てて、使い回しを待っている番号（捨てた物が無いコマは空）。
     /// 空でなければ、その番号を行が持つ集まりを作り直す（番号が別の形を指しうる）。空なら、しばらく描かなかった集まりを手放す。手放したテクスチャはここで消す。
     pub def endFrame(gl: GlContext, st: StaticCache, gen: Int64, droppedMeshes: Set[Int32]): Unit \ IO =
-        if (Set.isEmpty(droppedMeshes)) StaticRows.sweep(st#cache, gen, idleFrames(), retire(st))
-        else StaticRows.clearWhere(st#cache, c -> Vector.exists(s -> Set.memberOf(s#handle, droppedMeshes), c#rows#meshSlots), retire(st));
-        Ref.get(st#retired) |> List.forEach(tex -> gl.deleteTexture(tex));
-        Ref.put(Nil, st#retired);
-        Render3d.GlShadowCache.endFrame(gl, st#shadowCache)
+        let { cache = cache, retired = retired, shadowCache = shadowCache | _ } = st;
+        let toRetired = retire(retired);
+        if (Set.isEmpty(droppedMeshes)) StaticRows.sweep(cache, gen, idleFrames(), toRetired)
+        else StaticRows.clearWhere(cache, readsDroppedMesh(droppedMeshes), toRetired);
+        Ref.get(retired) |> List.forEach(tex -> gl.deleteTexture(tex));
+        Ref.put(Nil, retired);
+        Render3d.GlShadowCache.endFrame(gl, shadowCache)
+
+    /// 持ち越した物 c の行が、形の置き場が捨てた番号 droppedMeshes のどれかを持つか。
+    def readsDroppedMesh(droppedMeshes: Set[Int32], c: Carried): Bool =
+        Vector.exists(s -> Set.memberOf(s#handle, droppedMeshes), c#rows#meshSlots)
 
     /// 控えにある集まりの物の数（テストが使い回しを見る）。
-    pub def sizeOf(st: StaticCache): Int32 \ IO = StaticRows.sizeOf(st#cache)
+    pub def sizeOf(st: StaticCache): Int32 \ IO =
+        let { cache = cache | _ } = st;
+        StaticRows.sizeOf(cache)
 }

@@ -37,8 +37,9 @@ mod Render3d.Material {
     /// 置いた物を候補に分け、材質を引き、batch に分けるまでを 1 回で通す（GL を持つ側の形。表は材質の batch が貼る絵の名前を引くのに要る）。
     pub def splitByMaterial(gl: GlContext, state: State, gen: Int64, outside: Scene3d.Instance3d -> Bool, wants: Scene3d.MaterialFields -> Bool, coverage: Bool,
                             instances: List[Scene3d.Instance3d]): ((List[SpanBatch], List[MaterialBatch[SpanBatch]]), MaterialTable) \ IO =
-        timed(state#counts, Phase.Split, () -> {
-            let (groups, requests) = groupInstances(state#planner, Render3d.ProgramKey.defaultShaderVariant(), outside, wants, coverage, instances);
+        let { counts = counts, planner = planner | _ } = state;
+        timed(counts, Phase.Split, () -> {
+            let (groups, requests) = groupInstances(planner,Render3d.ProgramKey.defaultShaderVariant(), outside, wants, coverage, instances);
             let table = resolveMaterials(gl, state, gen, requests);
             (splitGroups(groups, table#orders), table)
         })
@@ -122,7 +123,8 @@ mod Render3d.Material {
         putShadow(gl, locs, camera#shadows#spot);
         putSunShadow(gl, locs, camera#shadows#sun);
         putPointShadow(gl, locs, camera#shadows#point);
-        put1f(gl, locs, R3dUniform.Time, RenderUtil.f32(Array.get(0, state#timeHolder)));
+        let { timeHolder = timeHolder | _ } = state;
+        put1f(gl, locs, R3dUniform.Time, RenderUtil.f32(Array.get(0, timeHolder)));
         match pass {
             case MaterialPass.Color     => put1i(gl, locs, R3dUniform.DepthOut, 0)
             case MaterialPass.Depth(dr) =>
@@ -238,16 +240,17 @@ mod Render3d.Material {
     /// 無いか、元の絵が作り直されていたら、元の段 0 を読み戻して段を作り、上げ直す）。
     // WhyNot: 登録の絵の画素を Java の側に持ち続けない — STB で直に上げているので持っておらず、全部の絵をヒープに二重に持つことになる。
     def mipCopyOf(gl: GlContext, state: State, gen: Int64, name: String, average: Mip.Average, t: RegisteredTexture): BoundTexture \ IO =
+        let { counts = counts, textureIdsRef = textureIdsRef, textures3d = textures3d | _ } = state;
         let slot = TextureSlot.Copy(mipCopyKey(gl, name, average));
         let make = (handle: Int32) -> {
-            count(state#counts, Counter.MipCopies, 1);
+            count(counts, Counter.MipCopies, 1);
             let w = Float64.tryToInt32(Float64.round(t#width)) |> Option.getWithDefault(1);
             let h = Float64.tryToInt32(Float64.round(t#height)) |> Option.getWithDefault(1);
             let up = mipCopyUpload(gl, state, average, t#texId, w, h);
-            Ref.put(Map.insert(handle, up#texId, Ref.get(state#textureIdsRef)), state#textureIdsRef);
+            Ref.put(Map.insert(handle, up#texId, Ref.get(textureIdsRef)), textureIdsRef);
             Some({ levels = up#levels, bytes = up#bytes })
         };
-        match TextureTable3d.ensure(state#textures3d, destroyTexture(gl, state), gen, slot, copyStamp(t), make) {
+        match TextureTable3d.ensure(textures3d, destroyTexture(gl, state), gen, slot, copyStamp(t), make) {
             case Some((handle, c)) => { texId = textureIdOf(gl, state, handle), flipped = false, levels = c#levels }
             case None              => { texId = blankTextureId(gl, state), flipped = false, levels = 1 }
         }
@@ -257,13 +260,16 @@ mod Render3d.Material {
 
     /// 表の番号 handle の GL のテクスチャ（作ってあれば。無ければ透明な黒）。
     def textureIdOf(gl: GlContext, state: State, handle: Int32): Int32 \ IO =
-        Map.get(handle, Ref.get(state#textureIdsRef)) |> Option.getWithDefault(blankTextureId(gl, state))
+        let { textureIdsRef = textureIdsRef | _ } = state;
+        Map.get(handle, Ref.get(textureIdsRef)) |> Option.getWithDefault(blankTextureId(gl, state))
 
     /// 絵の表（Render3d.TextureTable3d）へ渡す、GL のテクスチャを捨てる関数。
-    def destroyTexture(gl: GlContext, state: State): Int32 -> Unit \ IO = handle -> {
-        Map.get(handle, Ref.get(state#textureIdsRef)) |> Option.forEach(texId -> gl.deleteTexture(texId));
-        Ref.put(Map.remove(handle, Ref.get(state#textureIdsRef)), state#textureIdsRef)
-    }
+    def destroyTexture(gl: GlContext, state: State): Int32 -> Unit \ IO =
+        let { textureIdsRef = textureIdsRef | _ } = state;
+        handle -> {
+            Map.get(handle, Ref.get(textureIdsRef)) |> Option.forEach(texId -> gl.deleteTexture(texId));
+            Ref.put(Map.remove(handle, Ref.get(textureIdsRef)), textureIdsRef)
+        }
 
     /// 登録の絵 source（width × height）の段つきの写しを上げる。GPU が段を作る機種は GPU の中で写し、写せなければ読み戻して上げる。
     def mipCopyUpload(gl: GlContext, state: State, average: Mip.Average, source: Int32, width: Int32, height: Int32): MippedUpload \ IO =
@@ -356,11 +362,12 @@ mod Render3d.Material {
     /// 見つからない絵の代わりに貼る 1 × 1 の透明な黒（初めて要る時に作る）。
     // WhyNot: テクスチャ 0 を貼らない — 完全でないテクスチャの読みはドライバ次第で α が 1 になり、CPU の 0 と食い違う。
     pub def blankTextureId(gl: GlContext, state: State): Int32 \ IO =
-        let held = Array.get(0, state#blankTexture);
+        let { blankTexture = blankTexture | _ } = state;
+        let held = Array.get(0, blankTexture);
         if (held != 0) held
         else {
             let made = GpuHandle.textureIdInt(RenderTexture.loadTextureFromPixels(gl, 1, 1, Vector#{0})#id);
-            Array.put(made, 0, state#blankTexture);
+            Array.put(made, 0, blankTexture);
             made
         }
 
@@ -369,7 +376,8 @@ mod Render3d.Material {
     def materialSampler(gl: GlContext, state: State, wrap: Scene3d.Wrap, filter: ShaderDoc.FilterMode, mipped: Bool): Int32 \ IO =
         let linear = filter == ShaderDoc.FilterMode.Linear;
         let index = (if (mipped) 4 else 0) + (if (wrap == Scene3d.Wrap.Clamp) 2 else 0) + (if (linear) 1 else 0);
-        let held = Array.get(index, state#materialSamplers);
+        let { materialSamplers = materialSamplers | _ } = state;
+        let held = Array.get(index, materialSamplers);
         if (held != 0) held
         else {
             let sampler = gl.createSampler();
@@ -384,7 +392,7 @@ mod Render3d.Material {
             gl.samplerParameteri(sampler, GlConst.TEXTURE_MAG_FILTER, glFilter);
             gl.samplerParameteri(sampler, GlConst.TEXTURE_WRAP_S, glWrap);
             gl.samplerParameteri(sampler, GlConst.TEXTURE_WRAP_T, glWrap);
-            Array.put(sampler, index, state#materialSamplers);
+            Array.put(sampler, index, materialSamplers);
             sampler
         }
 
@@ -393,19 +401,20 @@ mod Render3d.Material {
     /// 場面の絵を contentHash と段の作り方で引き、無ければ段つきで上げる（uploadTexture3d）。どちらでも lastUsed を今の世代にする。
     /// 上げられなかった絵は透明な黒を貼る（絵ごとに 1 回知らせ、Render3d.TextureTable3d.retryFrames の後に試し直す）。
     def texture3dBound(gl: GlContext, state: State, gen: Int64, average: Mip.Average, t: Texture3d.Texture3d): BoundTexture \ IO =
+        let { counts = counts, textureIdsRef = textureIdsRef, textures3d = textures3d | _ } = state;
         let key = sceneTextureKey(gl, t, average);
         let make = (handle: Int32) -> {
-            count(state#counts, Counter.Texture3dUploads, 1);
+            count(counts, Counter.Texture3dUploads, 1);
             match uploadTexture3d(gl, state, average, t) {
                 case Some(up) =>
-                    Ref.put(Map.insert(handle, up#texId, Ref.get(state#textureIdsRef)), state#textureIdsRef);
+                    Ref.put(Map.insert(handle, up#texId, Ref.get(textureIdsRef)), textureIdsRef);
                     Some({ levels = up#levels, bytes = up#bytes })
                 case None =>
                     warnSceneOnce(state, "platform:" + key, "scene3d: 場面の絵 '${Texture3d.name(t)}' を機種の側から上げられない — 0（黒・透明）で読む");
                     None
             }
         };
-        match TextureTable3d.ensure(state#textures3d, destroyTexture(gl, state), gen, TextureSlot.Scene(key), "", make) {
+        match TextureTable3d.ensure(textures3d, destroyTexture(gl, state), gen, TextureSlot.Scene(key), "", make) {
             case Some((handle, c)) => { texId = textureIdOf(gl, state, handle), flipped = false, levels = c#levels }
             case None              => { texId = blankTextureId(gl, state), flipped = false, levels = 1 }
         }
@@ -465,14 +474,16 @@ mod Render3d.Material {
     /// 今と前のコマで使う物だけで上限を超えていたら 1 回だけ知らせる（Pass の場面は画面のコマの 1 つ前の世代で描かれる）。
     // WhyNot: しばらく使わなかった絵を捨てない — たまにしか出ない物の絵を出すたびに CPU で段を作り直し、そのコマが跳ねる。
     pub def sweepTextures3d(gl: GlContext, state: State, gen: Int64): Unit \ IO =
-        let preloaded = Ref.get(state#preloadRef)#textures;
-        let budget = { count = state#textureCountBudget, size = state#textureByteBudget };
-        let (victims, over) = TextureTable3d.sweep(state#textures3d, destroyTexture(gl, state), gen, budget, preloaded);
-        warnDroppedTextures(state#planner, victims, preloaded);
+        let { preloadRef = preloadRef, textureCountBudget = textureCountBudget, textureByteBudget = textureByteBudget,
+              textures3d = textures3d, planner = planner | _ } = state;
+        let preloaded = Ref.get(preloadRef)#textures;
+        let budget = { count = textureCountBudget, size = textureByteBudget };
+        let (victims, over) = TextureTable3d.sweep(textures3d, destroyTexture(gl, state), gen, budget, preloaded);
+        warnDroppedTextures(planner, victims, preloaded);
         // WhyNot: 捨てる物を選べたかで知らせを決めない — 今と前のコマで使う物だけで超えている時は、捨てる物が無くても超えたまま。
         if (over)
-            warnSceneOnce(state, "@budget", "scene3d: 場面の絵（Texture3d と材質の段つきの写し）が ${state#textureCountBudget} 枚か"
-                + " ${Int64.toString(state#textureByteBudget / 1048576i64)} MB を超えて使われている — 絵を減らすか小さくするか、project.json の scene3dTextureBudgetCount / scene3dTextureBudgetMB を上げる")
+            Render3d.ScenePlan.warnOnce(planner, "@budget", "scene3d: 場面の絵（Texture3d と材質の段つきの写し）が ${textureCountBudget} 枚か"
+                + " ${Int64.toString(textureByteBudget / 1048576i64)} MB を超えて使われている — 絵を減らすか小さくするか、project.json の scene3dTextureBudgetCount / scene3dTextureBudgetMB を上げる")
         else ()
 
 
@@ -481,13 +492,14 @@ mod Render3d.Material {
 
     /// 材質のプログラムを引く。無いか、同じ鍵で中身が違えば組み直す。組めなかった材質は uniforms#program が 0（頂点の色で描く）。
     def lookupMaterial(gl: GlContext, state: State, gen: Int64, m: Scene3d.MaterialFields, kind: ProgramKind): MaterialEntry \ IO =
+        let { materialsRef = materialsRef | _ } = state;
         let key = materialKey(m, kind);
-        let cache = Ref.get(state#materialsRef);
+        let cache = Ref.get(materialsRef);
         let entry = match Map.get(key, cache) {
             case Some(found) => reuseOrRebuild(gl, state, gen, { key = key, kind = kind }, found, m)
             case None        => rebuildMaterial(gl, state, gen, { key = key, kind = kind }, None, m)
         };
-        Ref.put(Map.insert(key, entry, Ref.get(state#materialsRef)), state#materialsRef);
+        Ref.put(Map.insert(key, entry, Ref.get(materialsRef)), materialsRef);
         entry
 
     def sameMaterial(entry: MaterialEntry, m: Scene3d.MaterialFields): Bool =
@@ -534,7 +546,8 @@ mod Render3d.Material {
     /// 後ろの組を 0 にして組み、1 回知らせる。
     def buildMaterial(gl: GlContext, state: State, gen: Int64, m: Scene3d.MaterialFields, kind: ProgramKind,
                       reason: FrameDiagnostics.BuildReason): MaterialEntry \ IO =
-        Array.put(1, 2, state#materialStreak);
+        let { materialStreak = materialStreak, counts = counts, shaders = shaders | _ } = state;
+        Array.put(1, 2, materialStreak);
         let readCount = List.length(Scene3d.materialTexReadsOf(m));
         if (readCount > Scene3d.maxMaterialTextures())
             warnSceneOnce(state, "limit:" + m#spec#name, "scene3d: 材質 '${m#spec#name}' が読む絵の組が ${readCount} 組ある"
@@ -546,9 +559,9 @@ mod Render3d.Material {
             + (if (kind#normalMap) ":nm" else "") + (if (kind#lightmap) ":lm" else "") + (if (kind#blend) ":bl" else "")
             + (if (kind#doubleSided) ":ds" else "") + (if (kind#coverage) ":cov" else "") + (if (kind#metallicRoughness) ":mr" else "") + (if (kind#screenAoOnBlend) ":ab" else "") + (if (kind#materialOcclusion) ":occ" else "") + (if (kind#wind) ":wind" else "")
             + String.replace(src = "+", dst = ":", Render3d.ProgramKey.variantKeyOf(kind#variant)) + ":${m#spec#name}";
-        noteMaterialBuild(state#counts, label, reason);
-        let fragment = Render3d.ShaderLibrary.materialGlsl(state#shaders, kind, m#cutout, glsl);
-        let vertex = Render3d.ShaderLibrary.optionalGlsl(state#shaders,
+        noteMaterialBuild(counts, label, reason);
+        let fragment = Render3d.ShaderLibrary.materialGlsl(shaders, kind, m#cutout, glsl);
+        let vertex = Render3d.ShaderLibrary.optionalGlsl(shaders,
             ShaderSourceKey.MaterialVertex({ skinned = kind#skinned, uv = kind#uv, lightmap = kind#lightmap, psx = kind#variant#psx, wind = kind#wind }));
         let (program, sources) = match (vertex, fragment) {
             case (Some(vs), Some(fs)) => match RenderShader.tryCreateProgram(gl, vs, fs, label) {
@@ -577,30 +590,33 @@ mod Render3d.Material {
             (if (lightmap) (R3dUniform.Lightmap, lightmapTextureUnit()) :: Nil else Nil) :: Nil))
 
     def retireMaterial(state: State, e: MaterialEntry): Unit \ IO =
+        let { retiredMaterialsRef = retiredMaterialsRef | _ } = state;
         if (e#uniforms#program == 0) ()
-        else Ref.put(e#uniforms#program :: Ref.get(state#retiredMaterialsRef), state#retiredMaterialsRef)
+        else Ref.put(e#uniforms#program :: Ref.get(retiredMaterialsRef), retiredMaterialsRef)
 
     def warnMaterialThrash(state: State, key: String, name: String): Unit \ IO =
-        let warned = Ref.get(state#thrashWarnedRef);
+        let { thrashWarnedRef = thrashWarnedRef | _ } = state;
+        let warned = Ref.get(thrashWarnedRef);
         if (Set.memberOf(key, warned)) ()
         else {
-            Ref.put(Set.insert(key, warned), state#thrashWarnedRef);
+            Ref.put(Set.insert(key, warned), thrashWarnedRef);
             Log.warn("scene3d: 中身の違う材質の鍵（ShaderGen.hashMaterial）が同じコマにぶつかった（'${name}'）"
                 + " — 毎コマ組み直している。spec か emission の数に NaN があれば直す（NaN は自分とも等しくない）。無ければ engine の不具合")
         }
 
     /// 引退した材質のプログラムを消し、使われない材質を LRU で追い出す（画面のコマの終わりに 1 回。捨てる物は materialEvictions）。
     pub def sweepMaterials(gl: GlContext, state: State, gen: Int64): Unit \ IO =
-        Ref.get(state#retiredMaterialsRef) |> List.forEach(program -> gl.deleteProgram(program));
-        Ref.put(Nil, state#retiredMaterialsRef);
-        let cache = Ref.get(state#materialsRef);
-        let victims = materialEvictions(gen, Ref.get(state#preloadRef)#programs,
+        let { retiredMaterialsRef = retiredMaterialsRef, materialsRef = materialsRef, preloadRef = preloadRef | _ } = state;
+        Ref.get(retiredMaterialsRef) |> List.forEach(program -> gl.deleteProgram(program));
+        Ref.put(Nil, retiredMaterialsRef);
+        let cache = Ref.get(materialsRef);
+        let victims = materialEvictions(gen, Ref.get(preloadRef)#programs,
             Map.toList(cache) |> List.map(ke -> (fst(ke), snd(ke)#uniforms#program, snd(ke)#lastUsed)));
         if (List.isEmpty(victims)) ()
         else {
             victims |> List.forEach(key -> Map.get(key, cache) |> Option.forEach(e ->
                 if (e#uniforms#program == 0) () else gl.deleteProgram(e#uniforms#program)));
-            Ref.put(List.foldLeft((acc, key) -> Map.remove(key, acc), cache, victims), state#materialsRef)
+            Ref.put(List.foldLeft((acc, key) -> Map.remove(key, acc), cache, victims), materialsRef)
         }
 
     /// entries = (鍵, プログラムの番号, 最後に使った世代)。追い出す材質の鍵。今と前のコマで使った材質

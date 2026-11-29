@@ -378,51 +378,72 @@ mod Render3d {
     // WhyNot: 2D の並びの途中で FBO を替えて描かない — タイル型の GPU で描き先の出し入れが重く、viewport と scissor の戻し漏れも増える。
     def prepareScenes(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
                       dest: Scene3dRenderer.Dest, cmds: List[Scene3d.RenderCmd]): List[SceneItem] \ IO =
+        let { counts = counts | _ } = state;
+        let { samples = samples, measure = measure, framebuffer = framebuffer, format = format | _ } = dest;
         // 影の地図は全部の場面の姿勢を上げた後に描く — 影の道も同じ行を読む。
-        let (plans, lists, materials, textures, shadowPasses, carried) = timed(state#counts, Phase.Split, () -> {
-            let caps = planCapsOf(gl, state);
-            let tables = tablesOf(gl, state, gen, textureOf);
-            let carried = cmds |> List.map(cmd -> Render3d.GlStatic.carriedOf(gl, state, gen, tables, coverageOf(caps, dest#samples, cmd#scene), cmd#scene));
-            let perFrame = List.zip(cmds, carried) |> List.map(match (cmd, cs) -> (cmd, Render3d.StaticRows.perFrameOf(cmd#scene, List.map(c -> c#carried#rows, cs))));
-            let grouped = groupScenesWith(state#planner, caps, dest#samples, perFrame);
-            let materials = resolveMaterials(gl, state, gen, grouped#requests);
-            let (planned, rows) = planScenes(state#planner, caps, materials#orders, grouped);
-            let joints = Render3d.GlRows.JointTexture.upload(gl, state, gen, rows);
-            let (numbered, instances) = Render3d.GlRows.Instancing.upload(gl, state, gen, planned, grouped#members);
-            let contexts = List.map(plan -> contextOf(tables, plan#cmd#scene), numbered);
-            let lists = List.zip(contexts, numbered) |> List.map(match (ctx, plan) -> buildScenePasses(ctx, plan));
-            let shadowUses = Render3d.ShadowMaps.assign(state#planner, List.map(plan -> plan#shadowPlans, numbered));
-            let shadowPasses = List.zip(List.zip(contexts, shadowUses), numbered) |> List.map(match ((ctx, uses), plan) -> Render3d.ShadowMaps.buildPasses(ctx, uses, plan));
-            (numbered, lists, materials, (joints, instances), shadowPasses, carried)
-        });
-        let (jointTexture, instanceTexture) = textures;
+        let { plans = plans, lists = lists, materials = materials, jointTexture = jointTexture, instanceTexture = instanceTexture,
+              shadowPasses = shadowPasses, carried = carried | _ } = timed(counts, Phase.Split, () -> planFrame(gl, state, gen, textureOf, samples, cmds));
         // 影の地図は Design の場面より先に描く — Design の場面の塗りがその地図を読む。
-        let shadows = timed(state#counts, Phase.Shadows, () -> renderShadows(gl, state, gen, instanceTexture, dest#measure, List.zip(shadowPasses, carried)));
+        let shadows = timed(counts, Phase.Shadows, () -> renderShadows(gl, state, gen, instanceTexture, measure, List.zip(shadowPasses, carried)));
         let designCount = Array#{0} @ Static;
         let items = List.zip(List.zip(plans, lists), List.zip(shadows, carried)) |> List.map(pls -> {
             let ((plan, passes), (shadow, cs)) = pls;
             let inputs = { passes = passes, materials = materials, shadows = shadow,
-                           jointTexture = jointTexture, instanceTexture = instanceTexture, carried = cs, framebuffer = dest#framebuffer };
-            let target = match plan#cmd#scene#resolution {
-                case Scene3d.Resolution.Native => SceneTarget.Native(inputs)
-                case Scene3d.Resolution.Design =>
-                    let index = Array.get(0, designCount);
-                    Array.put(index + 1, 0, designCount);
-                    SceneTarget.Design(renderDesign(gl, state, gen, textureOf, (index, dest#format), inputs, plan#cmd))
-            };
-            { cmd = plan#cmd, target = target }
+                           jointTexture = jointTexture, instanceTexture = instanceTexture, carried = cs, framebuffer = framebuffer };
+            sceneItemOf(gl, state, gen, textureOf, format, designCount, inputs, plan#cmd)
         });
         let movedTarget = Array.get(0, designCount) > 0 or List.exists(s -> Option.nonEmpty(s#spot) or Option.nonEmpty(s#sun) or Option.nonEmpty(s#point), shadows);
-        if (movedTarget) gl.bindFramebuffer(GlConst.FRAMEBUFFER, dest#framebuffer) else ();
+        if (movedTarget) gl.bindFramebuffer(GlConst.FRAMEBUFFER, framebuffer) else ();
         items
+
+    /// prepareScenes の前半の答え（どれも場面と同じ並び）。plans = 1 体ごとの値の番号を振った計画・lists = 場面の pass と行・
+    /// shadowPasses = 影の地図の pass・carried = 持ち越した集まり。
+    type alias FramePlan = {
+        plans = List[Render3d.ScenePlan.ScenePlan[MeshBatch]], lists = List[Render3d.SceneList.ScenePasses], materials = MaterialTable,
+        jointTexture = Option[Int32], instanceTexture = Option[Int32],
+        shadowPasses = List[List[Render3d.ShadowMaps.ShadowPass]], carried = List[List[Render3d.GlStatic.CarriedDraw]]
+    }
+
+    /// 場面 cmds を計画し、行を組み、姿勢と 1 体ごとの値を上げる（samples = 描き先の標本の数）。
+    def planFrame(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
+                  samples: Int32, cmds: List[Scene3d.RenderCmd]): FramePlan \ IO =
+        let { planner = planner | _ } = state;
+        let caps = planCapsOf(gl, state);
+        let tables = tablesOf(gl, state, gen, textureOf);
+        let carried = cmds |> List.map(cmd -> Render3d.GlStatic.carriedOf(gl, state, gen, tables, coverageOf(caps, samples, cmd#scene), cmd#scene));
+        let perFrame = List.zip(cmds, carried) |> List.map(match (cmd, cs) -> (cmd, Render3d.StaticRows.perFrameOf(cmd#scene, List.map(c -> c#carried#rows, cs))));
+        let grouped = groupScenesWith(planner, caps, samples, perFrame);
+        let materials = resolveMaterials(gl, state, gen, grouped#requests);
+        let (planned, rows) = planScenes(planner, caps, materials#orders, grouped);
+        let joints = Render3d.GlRows.JointTexture.upload(gl, state, gen, rows);
+        let (numbered, instances) = Render3d.GlRows.Instancing.upload(gl, state, gen, planned, grouped#members);
+        let contexts = List.map(plan -> contextOf(tables, plan#cmd#scene), numbered);
+        let lists = List.zip(contexts, numbered) |> List.map(match (ctx, plan) -> buildScenePasses(ctx, plan));
+        let shadowUses = Render3d.ShadowMaps.assign(planner, List.map(plan -> plan#shadowPlans, numbered));
+        let shadowPasses = List.zip(List.zip(contexts, shadowUses), numbered) |> List.map(match ((ctx, uses), plan) -> Render3d.ShadowMaps.buildPasses(ctx, uses, plan));
+        { plans = numbered, lists = lists, materials = materials, jointTexture = joints, instanceTexture = instances, shadowPasses = shadowPasses, carried = carried }
+
+    /// 場面 cmd を 2D の並びへ出す形にする。Design の場面はここで描き先へ描き、designCount（このコマの Design の場面の数）を 1 つ進める。
+    def sceneItemOf(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
+                    format: RenderTarget.Format, designCount: Array[Int32, Static], inputs: SceneInputs, cmd: Scene3d.RenderCmd): SceneItem \ IO =
+        let target = match cmd#scene#resolution {
+            case Scene3d.Resolution.Native => SceneTarget.Native(inputs)
+            case Scene3d.Resolution.Design =>
+                let index = Array.get(0, designCount);
+                Array.put(index + 1, 0, designCount);
+                SceneTarget.Design(renderDesign(gl, state, gen, textureOf, (index, format), inputs, cmd))
+        };
+        { cmd = cmd, target = target }
 
     /// 前半の行の番号を振る表（世代 gen）。
     def tablesOf(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO): Render3d.SceneList.Tables \ IO =
-        { meshes = state#meshes, textures = state#textures3d, layouts = state#layoutsRef, gen = gen, gpuMip = gl.prefersGpuMipmap(), textureOf = textureOf, flipsTargetV = true }
+        let { meshes = meshes, textures3d = textures3d, layoutsRef = layoutsRef | _ } = state;
+        { meshes = meshes, textures = textures3d, layouts = layoutsRef, gen = gen, gpuMip = gl.prefersGpuMipmap(), textureOf = textureOf, flipsTargetV = true }
 
     /// 計画が backend に聞く描き先の能力。
     def planCapsOf(gl: GlContext, state: State): PlanCaps \ IO =
-        { alphaToOne = gl.hasAlphaToOne(), poseRowLimit = Render3d.GlRows.DataTexture.rowLimit(gl, state#joints) }
+        let { joints = joints | _ } = state;
+        { alphaToOne = gl.hasAlphaToOne(), poseRowLimit = Render3d.GlRows.DataTexture.rowLimit(gl, joints) }
 
     /// 場面 1 つを 2D の並びの中で描く。描き終えたら viewport を vp へ、scissor を切り、blend を Normal へ戻す。
     def drawItem(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
@@ -493,8 +514,9 @@ mod Render3d {
     def designTarget(gl: GlContext, state: State, gen: Int64, slot: (Int32, RenderTarget.Format), w: Int32, h: Int32): RenderTargetGl.Entry \ IO =
         let (index, format) = slot;
         let shape = { width = w, height = h, format = format, samples = 1 };
-        let (target, made) = Render3d.SceneTargets.ensure(state#designTargets, designAllocator(gl), gen, (index, ToString.toString(format)), shape);
-        if (made) count(state#counts, Counter.TargetRebuilds, 1) else ();
+        let { designTargets = designTargets, counts = counts | _ } = state;
+        let (target, made) = Render3d.SceneTargets.ensure(designTargets, designAllocator(gl), gen, (index, ToString.toString(format)), shape);
+        if (made) count(counts, Counter.TargetRebuilds, 1) else ();
         target
 
     def designAllocator(gl: GlContext): Render3d.SceneTargets.Allocator[RenderTargetGl.Entry] =
@@ -533,37 +555,40 @@ mod Render3d {
     def drawScene(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
                   area: { viewport = PixelBox, scissor = PixelBox, fillBackground = Bool }, inputs: SceneInputs,
                   scene: Scene3d.Scene3dCmd): Unit \ IO =
-        Array.put(scene#time, 0, state#timeHolder);
+        let { timeHolder = timeHolder, counts = counts, planner = planner | _ } = state;
+        let { time = time, sky = sky, environment = environment, textures = sceneTextures, camera = sceneCamera | _ } = scene;
+        let { viewport = viewport, scissor = scissor, fillBackground = fillBackground | _ } = area;
+        let { shadows = shadows, jointTexture = jointTexture, instanceTexture = instanceTexture, carried = carried, framebuffer = framebuffer, passes = passes | _ } = inputs;
+        Array.put(time, 0, timeHolder);
         discard programsOf(gl, state);
-        let background = if (area#fillBackground and Option.isEmpty(scene#sky)) scene#environment#background else None;
-        let aoMask = if (passVariantOf(scene)#ambientOcclusion) Some(Render3d.GlScreenPasses.renderMask(gl, state, textureOf, area#viewport, inputs#framebuffer, scene)) else None;
-        beginScene(gl, area#viewport, area#scissor, background);
-        let source = { textureOf = textureOf, own = scene#textures |> List.map(t -> (Texture3d.name(t), t)) |> List.toMap };
+        let background = if (fillBackground and Option.isEmpty(sky)) environment#background else None;
+        let variant = passVariantOf(scene);
+        let aoMask = if (variant#ambientOcclusion) Some(Render3d.GlScreenPasses.renderMask(gl, state, textureOf, viewport, framebuffer, scene)) else None;
+        beginScene(gl, viewport, scissor, background);
+        let source = { textureOf = textureOf, own = sceneTextures |> List.map(t -> (Texture3d.name(t), t)) |> List.toMap };
         let environmentLevels = bindEnvironmentMap(gl, state, gen, source, scene);
-        if (area#fillBackground) drawSky(gl, state, area#viewport, scene) else ();
+        if (fillBackground) drawSky(gl, state, viewport, scene) else ();
         let picked = Scene3d.pickLights(scene);
         noteDroppedLights(state, scene);
-        Render3d.ScenePlan.noteStaticGroupHint(state#planner, Render3d.StaticRows.itemCountOf(scene), scene);
-        let lights = Render3d.Light.withScreenAo(area#viewport#width, area#viewport#height, scene, withPsxTarget(area#viewport, lightDataOf(picked, environmentLevels)));
-        let view = matrixArray(Camera3d.viewMatrix(scene#camera));
-        let proj = matrixArray(Camera3d.projectionMatrix(scene#camera, Scene3d.aspectOf(scene)));
-        let shadows = inputs#shadows;
-        let variant = passVariantOf(scene);
+        Render3d.ScenePlan.noteStaticGroupHint(planner, Render3d.StaticRows.itemCountOf(scene), scene);
+        let lights = Render3d.Light.withScreenAo(viewport#width, viewport#height, scene, withPsxTarget(viewport, lightDataOf(picked, environmentLevels)));
+        let view = matrixArray(Camera3d.viewMatrix(sceneCamera));
+        let proj = matrixArray(Camera3d.projectionMatrix(sceneCamera, Scene3d.aspectOf(scene)));
         let camera = { view = view, proj = proj, lights = lights, shadows = shadows, variant = variant };
-        Render3d.GlRows.DataTexture.bind(gl, jointTextureUnit(), inputs#jointTexture);
-        Render3d.GlRows.DataTexture.bind(gl, instanceTextureUnit(), inputs#instanceTexture);
-        Render3d.GlStatic.setTime(scene#time, inputs#carried);
-        inputs#carried |> List.forEach(c -> uploadRows(gl, state, gen, source, Render3d.GlStatic.inputsOf(inputs, c), 0));
-        Render3d.Counts.countInstances(state#counts, 0, List.sumWith(c -> c#carried#rows#combinedAway, inputs#carried));
+        Render3d.GlRows.DataTexture.bind(gl, jointTextureUnit(), jointTexture);
+        Render3d.GlRows.DataTexture.bind(gl, instanceTextureUnit(), instanceTexture);
+        Render3d.GlStatic.setTime(time, carried);
+        carried |> List.forEach(c -> uploadRows(gl, state, gen, source, Render3d.GlStatic.inputsOf(inputs, c), 0));
+        Render3d.Counts.countInstances(counts, 0, List.sumWith(c -> c#carried#rows#combinedAway, carried));
         uploadRows(gl, state, gen, source, inputs, Render3d.StaticRows.itemCountOf(scene) + Render3d.StaticRows.multiMeshCountOf(scene));
-        let ctx = { camera = camera, eye = scene#camera#eye, source = source, billboard = Render3d.VariantPrograms.billboardProgramFor(gl, state, variant), scene = scene,
+        let ctx = { camera = camera, eye = sceneCamera#eye, source = source, billboard = Render3d.VariantPrograms.billboardProgramFor(gl, state, variant), scene = scene,
                     aoMask = aoMask };
-        let (callsBefore, meshBefore) = Render3d.Counts.drawCallsSoFar(state#counts);
+        let (callsBefore, meshBefore) = Render3d.Counts.drawCallsSoFar(counts);
         if (Render3d.GpuSpans.skipsColorDraws()) ()
-        else if (Render3d.ScreenPasses.isShown(scene)) aoMask |> Option.forEach(Render3d.GlScreenPasses.drawShow(gl, state, area#viewport, scene))
-        else inputs#passes |> List.forEach(match (spec, list) -> drawPass(gl, state, gen, ctx, inputs, spec, list));
-        let (callsAfter, meshAfter) = Render3d.Counts.drawCallsSoFar(state#counts);
-        Render3d.ScenePlan.noteDrawCallHint(state#planner, callsAfter - callsBefore, meshAfter - meshBefore);
+        else if (Render3d.ScreenPasses.isShown(scene)) aoMask |> Option.forEach(Render3d.GlScreenPasses.drawShow(gl, state, viewport, scene))
+        else passes |> List.forEach(match (spec, list) -> drawPass(gl, state, gen, ctx, inputs, spec, list));
+        let (callsAfter, meshAfter) = Render3d.Counts.drawCallsSoFar(counts);
+        Render3d.ScenePlan.noteDrawCallHint(planner, callsAfter - callsBefore, meshAfter - meshBefore);
         releaseEnvironmentMap(gl, scene);
         endScene(gl)
 
@@ -738,26 +763,32 @@ mod Render3d {
 
     /// 形の表で引き（無ければ番号を振って上げる）、GPU に置いたメッシュを返す。どちらでも lastUsed を今の世代にする。
     def meshEntry(gl: GlContext, state: State, gen: Int64, mesh: Mesh3d.Mesh3d): MeshEntry \ IO =
-        meshEntryAt(state, Render3d.MeshTable.ensure(state#meshes, meshAllocator(gl, state), gen, mesh))
+        let { meshes = meshes, meshEntriesRef = meshEntriesRef | _ } = state;
+        meshEntryIn(meshEntriesRef, Render3d.MeshTable.ensure(meshes, meshAllocator(gl, state), gen, mesh))
 
     /// 形の表の番号 handle のメッシュ（Render3d.SceneList の形の番号の欄。行を流す前に meshEntry で上げてある）。
     /// 上げていない番号は添え字 0 の空の形（drawMeshRange が描かずに飛ばす）。
     def meshEntryAt(state: State, handle: Int32): MeshEntry \ IO =
-        Map.get(handle, Ref.get(state#meshEntriesRef)) |> Option.getWithDefault(
+        let { meshEntriesRef = meshEntriesRef | _ } = state;
+        meshEntryIn(meshEntriesRef, handle)
+
+    def meshEntryIn(meshEntriesRef: Ref[Map[Int32, MeshEntry], Static], handle: Int32): MeshEntry \ IO =
+        Map.get(handle, Ref.get(meshEntriesRef)) |> Option.getWithDefault(
             { vao = 0, vbo = 0, ibo = 0, skin = None, surface = None, tangents = Array#{0} @ Static, uv2 = None, indexCount = 0, vertexCount = 0 })
 
     /// 形の表（Render3d.MeshTable）へ渡す、GL のメッシュを作る・捨てる関数の組。
     def meshAllocator(gl: GlContext, state: State): Render3d.MeshTable.MeshAllocator =
+        let { uploadStreak = uploadStreak, counts = counts, meshEntriesRef = meshEntriesRef | _ } = state;
         { create = (handle, mesh) -> {
-              Array.put(1, 2, state#uploadStreak);
-              count(state#counts, Counter.MeshUploads, 1);
+              Array.put(1, 2, uploadStreak);
+              count(counts, Counter.MeshUploads, 1);
               let made = uploadMesh(gl, mesh);
-              Ref.put(Map.insert(handle, made, Ref.get(state#meshEntriesRef)), state#meshEntriesRef);
+              Ref.put(Map.insert(handle, made, Ref.get(meshEntriesRef)), meshEntriesRef);
               made#vertexCount
           },
           destroy = handle -> {
-              Map.get(handle, Ref.get(state#meshEntriesRef)) |> Option.forEach(deleteMesh(gl));
-              Ref.put(Map.remove(handle, Ref.get(state#meshEntriesRef)), state#meshEntriesRef)
+              Map.get(handle, Ref.get(meshEntriesRef)) |> Option.forEach(deleteMesh(gl));
+              Ref.put(Map.remove(handle, Ref.get(meshEntriesRef)), meshEntriesRef)
           } }
 
     /// 形を GPU へ上げる（位置・法線・色を 9 個ずつ交互に並べた vbo と、添え字の ibo）。
@@ -885,36 +916,42 @@ mod Render3d {
     /// 画面のコマを描き終えた後に 1 回呼ぶ。上限を超えた分のメッシュを捨て、毎コマの作り直しを知らせる。
     // WhyNot: しばらく使わなかった形を捨てない — たまにしか出ない物（蹴りの脚・手榴弾）を出すたびに上げ直し、そのコマが跳ねる。
     //   毎コマ新しい形を作るゲームは、上限で古い物から押し出される。
-    def endFrame(gl: GlContext, state: State, gen: Int64): Unit \ IO = timed(state#counts, Phase.EndFrame, () -> {
-        noteUploadStreak(state);
-        noteMaterialStreak(state);
-        Render3d.ScenePlan.endPlannerFrame(state#planner);
+    def endFrame(gl: GlContext, state: State, gen: Int64): Unit \ IO =
+        let { counts = counts | _ } = state;
+        timed(counts, Phase.EndFrame, () -> endFrameNow(gl, state, gen))
+
+    def endFrameNow(gl: GlContext, state: State, gen: Int64): Unit \ IO =
+        let { uploadStreak = uploadStreak, materialStreak = materialStreak, planner = planner, designTargets = designTargets,
+              joints = joints, instances = instances, textures3d = textures3d, statics = statics, meshes = meshes | _ } = state;
+        noteUploadStreak(uploadStreak);
+        noteMaterialStreak(materialStreak);
+        Render3d.ScenePlan.endPlannerFrame(planner);
         sweepMaterials(gl, state, gen);
         sweepShadowTargets(gl, state, gen);
-        discard Render3d.SceneTargets.sweep(state#designTargets, designAllocator(gl), gen);
+        discard Render3d.SceneTargets.sweep(designTargets, designAllocator(gl), gen);
         sweepTextures3d(gl, state, gen);
-        Render3d.GlRows.DataTexture.endFrame(gl, state#joints, gen);
-        Render3d.GlRows.DataTexture.endFrame(gl, state#instances, gen);
+        Render3d.GlRows.DataTexture.endFrame(gl, joints, gen);
+        Render3d.GlRows.DataTexture.endFrame(gl, instances, gen);
         discard trimToBudget(gl, state, gen);
         // WhyNot: 捨てた絵の番号で持ち越した集まりを外さない — GL は材質の絵を描く時に名前で引き（Render3d.Material）、持ち越した行の絵の番号を読まない。
-        discard Render3d.TextureTable3d.takeDropped(state#textures3d);
-        Render3d.GlStatic.endFrame(gl, state#statics, gen, Render3d.MeshTable.takeDropped(state#meshes))
-    })
+        discard Render3d.TextureTable3d.takeDropped(textures3d);
+        Render3d.GlStatic.endFrame(gl, statics, gen, Render3d.MeshTable.takeDropped(meshes))
 
     /// 頂点の合計が上限に収まるまで、形を捨てる（捨てる順は meshEvictions・選ぶのは Render3d.MeshTable.trim）。捨てた形があれば真。
     def trimToBudget(gl: GlContext, state: State, gen: Int64): Bool \ IO =
-        let preloaded = Ref.get(state#preloadRef)#meshes;
-        let victims = Render3d.MeshTable.trim(state#meshes, meshAllocator(gl, state), gen, vertexBudget(), preloaded);
+        let { preloadRef = preloadRef, meshes = meshes, counts = counts, planner = planner | _ } = state;
+        let preloaded = Ref.get(preloadRef)#meshes;
+        let victims = Render3d.MeshTable.trim(meshes, meshAllocator(gl, state), gen, vertexBudget(), preloaded);
         // WhyNot: 捨てる物が無いコマで知らせない — 今のコマで使う形だけで上限を超えていると、毎コマ同じ知らせが出る。
         if (List.isEmpty(victims)) false
         else {
-            noteEvictions(state, victims, preloaded);
+            noteEvictions(counts, planner, victims, preloaded);
             true
         }
 
-    def noteEvictions(state: State, victims: List[String], preloaded: Set[String]): Unit \ IO =
-        count(state#counts, Counter.MeshEvictions, List.length(victims));
-        warnDroppedMeshes(state#planner, victims, preloaded);
+    def noteEvictions(counts: Render3d.Counts.Holders, planner: Render3d.ScenePlan.Planner, victims: List[String], preloaded: Set[String]): Unit \ IO =
+        count(counts, Counter.MeshEvictions, List.length(victims));
+        warnDroppedMeshes(planner, victims, preloaded);
         Log.warn("scene3d: メッシュの置き場が頂点 ${vertexBudget()} を超えたので、古い形を ${List.length(victims)} 個捨てた")
 
     /// entries = (鍵, 頂点の数, 最後に使った世代)。頂点の合計を vertexLimit に収めるために捨てる形の鍵。今と前のコマで使った物
@@ -925,13 +962,13 @@ mod Render3d {
             (key, { lastUsed = lastUsed, size = Int32.toInt64(vertexCount), counted = false, preloaded = Set.memberOf(key, preloaded) })
         }))
 
-    def noteUploadStreak(state: State): Unit \ IO =
-        noteStreak(state#uploadStreak, "scene3d: 新しい形（Mesh3d）が ${rebuildStreakLimit()} コマ続けて GPU へ上がっている"
+    def noteUploadStreak(uploadStreak: Array[Int32, Static]): Unit \ IO =
+        noteStreak(uploadStreak, "scene3d: 新しい形（Mesh3d）が ${rebuildStreakLimit()} コマ続けて GPU へ上がっている"
             + " — 形を毎コマ作り直している。動きは形を作り直さず、置いた物の行列か tint で付ける")
 
     /// 材質のプログラムを rebuildStreakLimit() コマ続けて新しく組んだら 1 回知らせる（鍵は木の中身なので、木の数を毎コマ変えると毎コマ組む）。
-    def noteMaterialStreak(state: State): Unit \ IO =
-        noteStreak(state#materialStreak, "scene3d: 材質のプログラムを ${rebuildStreakLimit()} コマ続けて新しく組んでいる"
+    def noteMaterialStreak(materialStreak: Array[Int32, Static]): Unit \ IO =
+        noteStreak(materialStreak, "scene3d: 材質のプログラムを ${rebuildStreakLimit()} コマ続けて新しく組んでいる"
             + " — 材質の木（spec か emission）の数を毎コマ変えている。毎コマ変わる数は ShaderDoc の param にして Scene3d.withParams で渡す（数に NaN があっても毎コマ組む）")
 
     /// streak = [このことが続いたコマの数, 知らせ済みなら 1, このコマで起きたら 1]。コマの終わりに 1 回呼び、続いた数が上限に届いたら 1 回だけ message を出す。
@@ -977,10 +1014,11 @@ mod Render3d {
         }
 
     def warnMissingTexture(state: State, name: String): Unit \ IO =
-        let warned = Ref.get(state#missingTexturesRef);
+        let { missingTexturesRef = missingTexturesRef | _ } = state;
+        let warned = Ref.get(missingTexturesRef);
         if (Set.memberOf(name, warned)) ()
         else {
-            Ref.put(Set.insert(name, warned), state#missingTexturesRef);
+            Ref.put(Set.insert(name, warned), missingTexturesRef);
             Log.warn(missingBillboardTextureLine(name))
         }
 
@@ -995,16 +1033,20 @@ mod Render3d {
 
     /// プログラムを初めて要る時に組む。組めなかったプログラムは 0 になり、その描き物は描かない（ゲームは止めない）。
     def programsOf(gl: GlContext, state: State): Programs \ IO =
-        match Ref.get(state#programsRef) {
+        let { programsRef = programsRef | _ } = state;
+        match Ref.get(programsRef) {
             case Some(p) => p
-            case None =>
-                let made = buildPrograms(gl, state#shaders);
-                gl.activeTexture(GlConst.TEXTURE0 + blankTextureUnit());
-                gl.bindTexture(GlConst.TEXTURE_2D, blankTextureId(gl, state));
-                gl.activeTexture(GlConst.TEXTURE0);
-                Ref.put(Some(made), state#programsRef);
-                made
+            case None    => buildProgramsOnce(gl, state, programsRef)
         }
+
+    def buildProgramsOnce(gl: GlContext, state: State, programsRef: Ref[Option[Programs], Static]): Programs \ IO =
+        let { shaders = shaders | _ } = state;
+        let made = buildPrograms(gl, shaders);
+        gl.activeTexture(GlConst.TEXTURE0 + blankTextureUnit());
+        gl.bindTexture(GlConst.TEXTURE_2D, blankTextureId(gl, state));
+        gl.activeTexture(GlConst.TEXTURE0);
+        Ref.put(Some(made), programsRef);
+        made
 
     def buildPrograms(gl: GlContext, shaders: ShaderSources): Programs \ IO =
         let v = defaultShaderVariant();
@@ -1024,22 +1066,24 @@ mod Render3d {
 
     /// 空のプログラムを初めて要る時に組む。組めなかったプログラムは 0（空を描かず、地の色も塗らない）。
     def skyProgramOf(gl: GlContext, state: State): ProgramUniforms \ IO =
-        match Ref.get(state#skyRef) {
+        let { skyRef = skyRef, shaders = shaders | _ } = state;
+        match Ref.get(skyRef) {
             case Some(p) => p
             case None =>
-                let made = compileProgram(gl, glslOrBug(state#shaders, ShaderSourceKey.SkyVertex), glslOrBug(state#shaders, ShaderSourceKey.SkyFragment), "scene3d:sky");
+                let made = compileProgram(gl, glslOrBug(shaders, ShaderSourceKey.SkyVertex), glslOrBug(shaders, ShaderSourceKey.SkyFragment), "scene3d:sky");
                 bindUnits(gl, made, (R3dUniform.EnvMap, environmentTextureUnit()) :: Nil);
-                Ref.put(Some(made), state#skyRef);
+                Ref.put(Some(made), skyRef);
                 made
         }
 
     /// 骨つきの版を初めて要る時に組む。組めなかったプログラムは 0（骨つきの物はその種類だけ描かない）。
     def skinnedProgramsOf(gl: GlContext, state: State): SkinnedPrograms \ IO =
-        match Ref.get(state#skinnedRef) {
+        let { skinnedRef = skinnedRef, shaders = shaders | _ } = state;
+        match Ref.get(skinnedRef) {
             case Some(p) => p
             case None =>
-                let made = buildSkinnedPrograms(gl, state#shaders);
-                Ref.put(Some(made), state#skinnedRef);
+                let made = buildSkinnedPrograms(gl, shaders);
+                Ref.put(Some(made), skinnedRef);
                 made
         }
 
