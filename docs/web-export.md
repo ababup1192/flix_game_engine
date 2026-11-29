@@ -495,3 +495,19 @@ Worker はゲームと同じ wasm を起こし、`WebLayer.withProject3d` の入
 - **ヘッドレスの Chrome で数を取る**のは `make bench-web BENCH=<名前>`（bench の頁だけ）。スマホの数の代わりにはならない
 - **スマホは人に URL を開いてもらうしかない**: 同じ Wi-Fi で `http://<この機械の IP>:8000/<道>/?fge=fps`（上の `make web-pages-stage` の最後の行）か、公開した URL を渡して、
   左上の fps と CPU の ms を読んでもらう（何秒か置いてからの値）。機種と OS の版も聞く
+
+### 1 コマの CPU の予算（`web.frameBudget`）
+
+`bin/fge web-check <書き出したフォルダ> --browser` が、ヘッドレスの Chrome で CPU を絞って場面を開き、rAF の中の CPU の p95 を測って予算と比べる。超えたら止める。
+
+```json
+"frameBudget": { "ratio": 4, "cpu": 4, "scenes": ["bug"], "inputs": "2 | Space:0.5 1.6", "why": "" }
+```
+
+- 予算は ms でなく **engine の基準の頁（毎コマ決まった量の仕事をする小さな頁）の何倍か**で書く。同じ回の中で 基準・場面 1・基準・場面 2・…・基準 の順に同じ絞りで測り、場面の p95 を前と後の基準の平均で割る。
+  ms で比べないのは、同じ書き出しの同じ場面が機械の混み具合だけで倍に揺れるため（基準も同じに遅くなるので、比は残る）
+- `ratio` は既定 4 まで（4 を超えるなら `why` が要る。bundle.json に写るので公開される）・`cpu` は絞りの倍率（既定 4）・`scenes` は頁の `?` の問い合わせの字（無ければ最初の場面 1 つ）
+- `inputs` は測る間に頁へ流すキーの列（`bin/fge web-perf --inputs` と同じ形）: 数 = その秒だけ待つ・`<キー>:<秒>` = その秒だけ押したまま・`|` から後を繰り返す。跳ぶ・走るなど入力のある所を測る時に書く
+- `size`（既定 1280x720）・`settle`（開いてから測り始めるまでの秒・既定 10）・`sample`（測る秒・既定 10）も書ける
+- `--browser` を付けない web-check は測らずに ★ を出す（1 場面に 30〜60 秒かかる）
+- 手で比を見るのは `bin/fge web-perf <書き出したフォルダ> --cpu 4 --ref [--inputs <列>]`（出る JSON の `ref.ratio`）。重い関数は `--profile`
