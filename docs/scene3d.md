@@ -672,11 +672,10 @@ let glass = Scene3d.material(spec) |> Scene3d.withAlphaBlend(true) |> Scene3d.wi
 - `withAlphaBlend(true, m)`: 色 = 材質の色 × α + 下の色 × (1 − α)。深度は読むが書かない（ガラスの向こうのガラスも見える）
 - 描く順: 不透明の物 → ビルボード → 半透明の物を **world の境界の真ん中が目から遠い順**（同じ距離なら並びの前。`Scene3d.blendOrderOf`）。
   **1 つの物の中の三角形は並べ替えない**（Unity・Godot と同じ）。入り組んだ半透明（水面と網が交わる）は物を分けて置く
-- `withCutout(true)` と両方なら、α が 0.5 未満の画素を捨ててから重ねる
+- `withCutout(true)` と両方なら、α が 0.5（`withAlphaCutoff(t, m)` なら t）未満の画素を捨ててから重ねる
 - 半透明の物は影を落とさない・Output.Depth（ピントの Pass）には描かない（ピントはガラスの奥に合う）。lightmap は付けられる
 - `withDoubleSided(true, m)`: 裏の面も描く。裏の面は光の計算の法線を裏返す（spec の Normal は裏返さない）。網・葉・ガラスの板に
-- glb: 読み込み（`Model3d.load` / `decode`）は `alphaMode: BLEND` を `withAlphaBlend(true)`・`MASK` を `withCutout(true)`（`alphaCutoff` は 0.5 の固定。
-  ほかの値は 1 回知らせる）にする。**`doubleSided` も材質のある部品にそのまま当てる**（材質の無い・頂点の色で描く部品は片面のまま。`"pbr": true` で metallic・roughness を読んだ頂点の色の材質（`gltf:vc`）は材質があるので両面になる）。
+- glb: 読み込み（`Model3d.load` / `decode`）は `alphaMode: BLEND` を `withAlphaBlend(true)`・`MASK` を `withAlphaCutoff(alphaCutoff)`（glTF の既定は 0.5）にする。**`doubleSided` も材質のある部品にそのまま当てる**（材質の無い・頂点の色で描く部品は片面のまま。`"pbr": true` で metallic・roughness を読んだ頂点の色の材質（`gltf:vc`）は材質があるので両面になる）。
   Blender の書き出しは全部の材質を真にするので、閉じた形の裏は表に隠れて見えないが、部屋の外から壁越しに中を覗かせる作り
   （裏の面を描かないで中を見せる壁）は、その壁だけ片面に戻す:
 
@@ -686,6 +685,29 @@ let glass = Scene3d.material(spec) |> Scene3d.withAlphaBlend(true) |> Scene3d.wi
   ```
 - 色の α は材質の spec の α（絵の α）。baseColorFactor の α は読まない（頂点の色に色だけ書き込んである）
 - 半透明の物が 1 つも無い場面は、今までと 1 bit も同じ絵（描く順も GLSL の字も変わらない）
+
+### 抜きの境（cutout のしきい値）
+
+- `Scene3d.withAlphaCutoff(t, m)`: α が t 未満の画素を捨てる（cutout も真にする・t は 0..1 に丸める・既定の `withCutout(true, m)` は 0.5）。読むのは `cutoutThresholdOf`
+- しきい値は描く物ごとの uniform（`uCutout`。cutout でない材質は 0）で、変えてもプログラムを組み直さない。しきい値の違う材質は GL の batch・付け直し・staticGroup のつなぎで分かれる
+- alpha to coverage（MSAA の場面）の縁も同じしきい値で抜く
+
+### 画素の模様で透かす（スクリーンドア）
+
+カメラと主役の間に入った葉・幹・柱を透かす。半透明（`withAlphaBlend`）と違い不透明の pass のまま描くので、並べ替えも深度の書き忘れも起きず、batch も分かれない。
+
+```flix
+let tree = Scene3d.meshInstance(mesh, world) |> Scene3d.withDitherOpacity(0.4);  // 4×4 の画素のうち 4 割ほどを残す
+```
+
+- `Scene3d.withDitherOpacity(o, i)`: 4×4 の Bayer の表で、しきい値 (表の値 + 0.5) / 16 が o 以上の画素を捨てる（`Scene3d.ditherKeepsPixel`）。
+  o は 0..1 に丸め、1 で全部描く・0 で色の pass に描かない。模様は場面の描き先の左上を 0 とする画素にそろい、GL・WebGPU・CPU（SoftRaster3d）で同じ
+- 毎コマ o を変えてよい（1 体ごとの値の 31 番。プログラムの版は増えない）。近づくほど下げると、物が画素の目でほどけるように消える
+- 影は残る（影の地図は o を読まない。0 の物も影は落とす）
+- 奥行きの書き出し（`Output.Depth`・SSAO の奥行き）: 材質のある物は透かした画素を書かない。**材質の無い（頂点の色の）物は奥行きの frag が o を読まず、全部書く**（CPU も同じ）。ピントの Pass で透かした物にピントが合うなら、その物に材質を付ける
+- `staticGroup` の中の物はつながない（o が 1 未満の物は StaticBatch が外す）。毎コマ o を変える物は `withoutItems` で外して `instances` に置く（集まりの値が変わると持ち越しを作り直す）
+- MultiMesh3d の体は透かせない（いつも 1）
+- 「そのコマだけ材質を半透明に替える」書き方は、物が重なる所で前後が崩れ、材質の鍵が変わって batch も分かれる。透かすのは `withDitherOpacity` で
 
 ## デカール（壁・床に血・汚れ・弾痕・標示を貼る）
 

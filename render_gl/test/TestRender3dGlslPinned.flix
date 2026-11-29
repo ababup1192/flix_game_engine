@@ -27,15 +27,15 @@ mod Render3d.TestGlslPinned {
 
     @Test
     def testSolidMaterialFragmentsAreUnchanged(): Unit \ Assert =
-        Assert.assertEq(expected = "e6363aa3861f102b7c2f805e3efeb72bde52a11943f6a60a026cce76400540be" :: "e6363aa3861f102b7c2f805e3efeb72bde52a11943f6a60a026cce76400540be" :: "5071b783b34ba59ebd48aaf429a96f04849a7571613104a8fb765c3f57cb1ce1" :: "0a2e49f31d19a9d84d56b75cc855086294b69a2251df6a346a7374940008a054" :: Nil, fragments(solidGlsl()))
+        Assert.assertEq(expected = "c26158f49b84e1d4a5781bb4785126658c627240f38751c4da998856f527ab8b" :: "c26158f49b84e1d4a5781bb4785126658c627240f38751c4da998856f527ab8b" :: "d808bd8ebef5e4eec837fbeec1383becf1027af7a80e25fc47896ec6f9b16598" :: "cfc4f50a543bc18fdc2d3061792987254a54663d9add8e4874d1385f85c7385a" :: Nil, fragments(solidGlsl()))
 
     @Test
     def testMipMaterialFragmentsAreUnchanged(): Unit \ Assert =
-        Assert.assertEq(expected = "b5f9a828836e6b6904fd4840d3f2740991fa924adbb47acb04557787fc514b13" :: "b5f9a828836e6b6904fd4840d3f2740991fa924adbb47acb04557787fc514b13" :: "8d3daa3ec0a26f2e352605aa5560509da48eb20dab309c2de07e747bc745951f" :: "4a791d4cda15ae37c84b4d80725737f27b15a9f248216e509e49ed57f121374f" :: Nil, fragments(mipGlsl()))
+        Assert.assertEq(expected = "66d5ed7e6aed2f322cab6280e09e2f9f1a23ad191620d54b19bfa6f5c1cb0199" :: "66d5ed7e6aed2f322cab6280e09e2f9f1a23ad191620d54b19bfa6f5c1cb0199" :: "4d20d5467a3e73bf4e9540b20fa44a41393875449d3dad82c9e7f8b482d3d3d2" :: "26ca496851dc65de6904de65ef2d408a4a821099d79f626f5594ef5d22dea0bb" :: Nil, fragments(mipGlsl()))
 
     @Test
     def testMaterialVertexSourcesAreUnchanged(): Unit \ Assert =
-        Assert.assertEq(expected = "b0849156f20e2286a70a2ce98f2c7e32bca8c363ce2b89a1ad920cad962266dd" :: "6a48a7e726fcc7cf20600037627e7cd81ddc85fa8444b2416d510b7b425f3c2b" :: "b0ece99f6547ef3115177642db6ffcda482e8c2b56cf6d6cde8d401b9aa5514e" :: "fb100e12ba86de0ad9f71c84e10c4eb69c75a1487b1b2ec8fdb864f365134446" :: Nil,
+        Assert.assertEq(expected = "77e214358714ce62bad4601768da73becfeb5718c4142f542f5444643ee3c7ef" :: "ffa5e260aa177f765379bcc6923949022f0066cacf54ae817cd440538071a74f" :: "ef40420c97968778eaef706f47c62a81c17be9abf8668ff0c7e0a7127e1d1bc6" :: "69d5f0075d0bb1650b97a3a05efb0a81aa32eaa0be4a5467cab1fa936f460cc8" :: Nil,
             ((false, false) :: (true, false) :: (false, true) :: (true, true) :: Nil)
                 |> List.map(k -> { let (skinned, uv) = k; sha256(Render3dGlsl.materialVertexSource({ skinned = skinned, uv = uv, lightmap = false })) }))
 

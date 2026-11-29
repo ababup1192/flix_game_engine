@@ -78,7 +78,7 @@ mod Render3d.MaterialValues {
         });
         layout#paramNames |> List.forEachWithIndex((i, name) ->
             Array.put(RenderUtil.f32(Map.getWithDefault(name, 0.0, m#params)), sg + 1 + layout#readCount + i, values));
-        Array.put(if (m#cutout) 1.0f32 else 0.0f32, at, values);
+        Array.put(RenderUtil.f32(Scene3d.cutoutUniformOf(m)), at, values);
         if (d#kind#normalMap) m#normalMap |> Option.forEach(n -> {
             let levels = putRead(naming, n#texture, Texture3d.TextureUse.NormalMap, (1, wrap), reads, readAt + readStride() * layout#readCount);
             Array.put(RenderUtil.f32(n#strength), at + 1, values);

@@ -30,6 +30,11 @@ pub mod Scene3d.Psx {
             case Scene3d.DitherPattern.Off      => 0.0
         }
 
+    /// 画素 (x, y)（上の行が y = 0）の Bayer のしきい値 (Bayer の値 + 0.5) ÷ 16（1/32〜31/32）。Scene3d.withDitherOpacity の画素の模様が使う。
+    pub def bayerThresholdAt(x: Int32, y: Int32): Float64 =
+        let i = Int32.remainder(Int32.remainder(y, 4) + 4, 4) * 4 + Int32.remainder(Int32.remainder(x, 4) + 4, 4);
+        (Int32.toFloat64(List.nth(i, bayer4Table()) |> Option.getWithDefault(0)) + 0.5) / 16.0
+
     /// PS1 の GPU のディザの表（行優先 4×4・8 bit の値に足す量）。
     pub def psxTable(): List[Int32] = -4 :: 0 :: -3 :: 1 :: 2 :: -2 :: 3 :: -1 :: -3 :: 1 :: -4 :: 0 :: 3 :: -1 :: 2 :: -2 :: Nil
 

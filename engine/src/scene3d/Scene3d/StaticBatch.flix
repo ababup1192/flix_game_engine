@@ -20,13 +20,14 @@ pub mod Scene3d.StaticBatch {
     // WhyNot: 鍵 1 つを上限なしで 1 つの形にしない — 描き手は 1 つの形を 1 コマの中で作るので、大きな集まりほど 1 コマが長く止まる。
     def maxVertices(): Int32 = 8192
 
-    /// i をつないでよいか: lightmap・骨の重み・法線マップの無い物。
+    /// i をつないでよいか: lightmap・骨の重み・法線マップの無い物で、画素の模様で透かしていない物（ditherOpacity が 1）。
     // WhyNot: 法線マップの材質をつながない — glb のタンジェントはつなぐと捨てることになり、三角形から求め直すと軸ごとに違う scale の物でずれる。
     // WhyNot: 骨の重みのある形をつながない — 姿勢を渡せば曲がる形で、集まりに入れても姿勢を付け替えるゲームがある。
+    // WhyNot: 透かしかけの物をつながない — つないだ形は 1 体なので、全部の物が同じ割合で透ける。
     pub def isCombinable(i: Scene3d.Instance3d): Bool =
         let f = Scene3d.instanceFieldsOf(i);
         Option.isEmpty(Scene3d.lightmapOf(i)) and Option.isEmpty(Scene3d.skinningOf(i)) and Option.isEmpty(Mesh3d.skinJoints(f#mesh))
-            and not Scene3d.isBlendedFields(f)
+            and not Scene3d.isBlendedFields(f) and f#ditherOpacity >= 1.0
             and not (f#material |> Option.exists(m -> Option.nonEmpty(Scene3d.materialFieldsOf(m)#normalMap)))
 
     /// i の鍵（形の中身の鍵を初めて読む形は、ここで SHA-256 を取る。描き手は 1 つずつ前もって取る）。

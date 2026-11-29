@@ -20,6 +20,7 @@ mod Render3dWgsl.MeshVertex {
         "    @location(1) vNormal: vec3f,\n" +
         "    @location(2) vColor: vec3f,\n" +
         "    @location(3) @interpolate(flat) vTint: vec3f,\n" +
+        "    @location(9) @interpolate(flat) vDither: f32,\n" +
         "};\n" +
         Render3dWgsl.colorSpaceSource() +
         ShaderGen.Wgsl.clipFromGlSource() +
@@ -32,6 +33,7 @@ mod Render3dWgsl.MeshVertex {
         "    o.vNormal = (normalMatrix * vec4f(" + local#normal + ", 0.0)).xyz;\n" +
         "    o.vColor = r3d_srgbToLinear3(v.aColor);\n" +
         "    o.vTint = v.tint.rgb;\n" +
+        "    o.vDither = v.tint.w;\n" +
         "    o.position = " + clipOut(psx, "r3dCamera.uProj * r3dCamera.uView * world") + ";\n" +
         "    return o;\n" +
         "}\n"
@@ -62,6 +64,7 @@ mod Render3dWgsl.MeshVertex {
         (if (lm) "    @location(6) vUv2: vec2f,\n" else "") +
         (if (uv) "    @location(7) vTangent: vec4f,\n" else "") +
         (if (uv and psx) "    @location(8) @interpolate(linear) vUvAffine: vec2f,\n" else "") +
+        "    @location(9) @interpolate(flat) vDither: f32,\n" +
         "};\n" +
         ShaderGen.Wgsl.clipFromGlSource() +
         "@vertex fn vs_main(v: R3dVertexIn) -> R3dMaterialOut {\n" +
@@ -74,6 +77,7 @@ mod Render3dWgsl.MeshVertex {
         "    o.vColor = v.aColor;\n" +
         "    o.vTint = v.tint.rgb;\n" +
         "    o.vEmissionIntensity = v.normal0.w;\n" +
+        "    o.vDither = v.tint.w;\n" +
         (if (uv)
             "    o.vUv = v.aUv;\n" +
             (if (psx) "    o.vUvAffine = v.aUv;\n" else "") +

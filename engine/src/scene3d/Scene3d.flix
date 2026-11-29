@@ -230,7 +230,7 @@ pub mod Scene3d {
     pub type alias NormalMap = { texture = String, strength = Float64 }
 
     /// 材質の中身。spec の Out の色 = 光を当てる前の色・params = spec の Param・
-    /// cutout = 真なら α が 0.5 未満の画素を捨てる・emission = 光の計算の後に足す、自分で光る色・
+    /// cutout = 真なら α が cutoutThreshold 未満の画素を捨てる・cutoutThreshold = cutout の境の α（0..1・既定 0.5。withAlphaCutoff で入れる）・emission = 光の計算の後に足す、自分で光る色・
     /// normalMap = 法線マップ（None なら頂点の法線のまま）・wrap = spec の Tex が 0..1 の外の uv を読む時の読み方（法線マップにも掛かる）・
     /// blend = 真なら spec の α で下の絵に重ねる半透明（深度は読むが書かない。描く順は blendOrderOf）・
     /// doubleSided = 真なら裏の面も描く（裏の面は光の計算の法線を裏返す）・
@@ -249,7 +249,7 @@ pub mod Scene3d {
                                       normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64,
                                       metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64],
                                       texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool,
-                                      occlusion = Option[Occlusion] }
+                                      occlusion = Option[Occlusion], cutoutThreshold = Float64 }
 
     /// 材質の AO の絵（glTF の occlusionTexture と同じ決まり: R = 光の届く割合・掛ける値 = 1 + strength × (R − 1)）。
     /// 環境の光（ambient・hemisphere・lightmap・景色の拡散の光）と映り込み（空・環境マップ）に掛かり、直接光（太陽・点光源・スポット）には掛からない。
@@ -270,7 +270,8 @@ pub mod Scene3d {
         MaterialData.MaterialData({ spec = spec, params = Map.empty(), cutout = false, emission = None, normalMap = None, wrap = Wrap.Repeat,
                                     blend = false, doubleSided = false, emissionIntensity = 1.0,
                                     metallicRoughness = None, metallicRoughnessShade = None, shaderHash = lazy 0i64, texReads = lazy Nil,
-                                    maxMipLevels = Int32.maxValue(), screenAoOnBlend = false, occlusion = None } |> withShaderKeys)
+                                    maxMipLevels = Int32.maxValue(), screenAoOnBlend = false, occlusion = None,
+                                    cutoutThreshold = defaultCutoutThreshold() } |> withShaderKeys)
 
     /// spec の Tex の絵を読む mip のレベルの数を levels までにする（1 以上に直す。1 なら縮んでも元の絵だけを読む）。
     /// ドット絵のアトラスを貼る材質で、遠くや斜めで 1 つのタイルが 1 画素より小さく縮んだ所に隣のタイルの色が混ざるのを止める（atlasMipLevelsFor）。
@@ -308,10 +309,25 @@ pub mod Scene3d {
         let MaterialData.MaterialData(r) = m;
         MaterialData.MaterialData({ params = withPbrParams(r#metallicRoughness, p) | r })
 
-    /// on が真なら α が 0.5 未満の画素を捨てる（深度も書かない）。
+    /// on が真なら α が cutoutThresholdOf（既定 0.5）未満の画素を捨てる（深度も書かない）。
     pub def withCutout(on: Bool, m: Material3d): Material3d =
         let MaterialData.MaterialData(r) = m;
         MaterialData.MaterialData({ cutout = on | r })
+
+    /// α が t 未満の画素を捨てる（cutout を真にする。t は 0..1 に丸める。glTF の alphaMode MASK の alphaCutoff と同じ決まり）。
+    /// 毎コマ変えてもプログラムを組み直さない（描く物ごとの uniform）。しきい値の違う材質は GL の batch をつながない。
+    pub def withAlphaCutoff(t: Float64, m: Material3d): Material3d =
+        let MaterialData.MaterialData(r) = m;
+        MaterialData.MaterialData({ cutout = true, cutoutThreshold = unitOf(t) | r })
+
+    /// cutout の境の α（cutout が偽でも欄の値を返す。既定 0.5）。
+    pub def cutoutThresholdOf(m: Material3d): Float64 = materialFieldsOf(m)#cutoutThreshold
+
+    /// 描き手が uCutout に入れる値: cutout なら境の α・cutout でなければ 0（GL・WebGPU・CPU の描き手が同じ値を使う）。
+    pub def cutoutUniformOf(m: MaterialFields): Float64 = if (m#cutout) m#cutoutThreshold else 0.0
+
+    /// cutoutThreshold の既定（Scene3d.material が入れる値）。
+    pub def defaultCutoutThreshold(): Float64 = 0.5
 
     /// on が真なら半透明（窓ガラス・網・水面）: 色 = spec の色 × α + 下の色 × (1 − α)。深度は読むが書かない（奥の半透明も透けて見える）。
     /// 不透明の物とビルボードの後に、world の境界の真ん中が目から遠い物から描く（blendOrderOf）。1 つの物の中の三角形は並べ替えない。
@@ -493,9 +509,10 @@ pub mod Scene3d {
     /// 置いた物の中身。mesh = 形・world = 形の座標 → world の行列・tint = 頂点の色に掛ける色・material = 材質（None なら頂点の色）・
     /// pose = ジョイントの行列（None ならバインドポーズのまま。曲げるかどうかは skinningOf で決める）・
     /// lightmap = ベイクした光（None なら無し。使うかどうかは lightmapOf で決める）・
-    /// name = 置いた物の名前（withName。空なら無し。F8 の注釈が 3D の場面の中の物を名前で指す。絵には出ない）。
+    /// name = 置いた物の名前（withName。空なら無し。F8 の注釈が 3D の場面の中の物を名前で指す。絵には出ない）・
+    /// ditherOpacity = 画素の模様で残す割合（0..1・既定 1。withDitherOpacity で入れる）。
     pub type alias InstanceFields = { mesh = Mesh3d.Mesh3d, world = Mat4.Mat4, tint = Color, material = Option[Material3d],
-                                      pose = Option[Pose3d.Pose3d], lightmap = Option[Lightmap], name = String }
+                                      pose = Option[Pose3d.Pose3d], lightmap = Option[Lightmap], name = String, ditherOpacity = Float64 }
 
     /// 3D のベイクした光（Blender などで前もって計算した光の絵。2D の Light.lightMapPass とは別）。
     /// texture = 絵の名前（Texture3d.name。場面の textures から引く）・colorSpace = 8bit の絵の値の意味・
@@ -513,11 +530,34 @@ pub mod Scene3d {
 
     /// 形を world の行列で置く（tint 白・材質なし）。
     pub def meshInstance(mesh: Mesh3d.Mesh3d, world: Mat4.Mat4): Instance3d =
-        InstanceData.InstanceData({ mesh = mesh, world = world, tint = Color.rgb(1.0, 1.0, 1.0), material = None, pose = None, lightmap = None, name = "" })
+        InstanceData.InstanceData({ mesh = mesh, world = world, tint = Color.rgb(1.0, 1.0, 1.0), material = None, pose = None, lightmap = None, name = "",
+                                    ditherOpacity = 1.0 })
 
     pub def withTint(c: Color, i: Instance3d): Instance3d =
         let InstanceData.InstanceData(r) = i;
         InstanceData.InstanceData({ tint = c | r })
+
+    /// 置いた物を画素の模様で透かす（スクリーンドア）。o = 残す画素の割合（0..1 に丸める・1 で全部描く・0 で色の pass に描かない）。
+    /// 4×4 の Bayer の表（Scene3d.Psx.bayer4Table）で、しきい値 (表の値 + 0.5) / 16 が o 以上の画素を捨てる（ditherKeepsPixel）。
+    /// カメラと主役の間に入った葉・幹・柱を透かす時に使う。不透明の pass のまま描くので、並べ替えも深度の書き忘れも起きない。
+    /// 影は残る（影の地図は o を読まない）。毎コマ o を変えてもプログラムを組み直さない（1 体ごとの値）。
+    /// o が 1 未満の物は StaticBatch でつながない（つなぐと全部の物が同じ o になる）。staticGroup の中の物を毎コマ透かすなら、
+    /// withoutItems で外して instances に置く（集まりの値が変わるたびに持ち越しを作り直す。withGroupTint と同じ）。
+    // WhyNot: そのコマだけ材質を半透明（withAlphaBlend）に替えて透かさない — 半透明は深度を書かず遠い順に並べ直すので、重なった葉の前後が崩れ、
+    //   材質の鍵が変わって batch も分かれる。
+    pub def withDitherOpacity(o: Float64, i: Instance3d): Instance3d =
+        let InstanceData.InstanceData(r) = i;
+        InstanceData.InstanceData({ ditherOpacity = unitOf(o) | r })
+
+    /// 画素の模様で残す割合（既定 1）。
+    pub def ditherOpacityOf(i: Instance3d): Float64 = instanceFieldsOf(i)#ditherOpacity
+
+    /// 色の pass に描かない物か（ditherOpacity が 0 以下。影の地図には描く）。GL・WebGPU・CPU の描き手が同じ判定を使う。
+    pub def isDitheredOutFields(r: InstanceFields): Bool = r#ditherOpacity <= 0.0
+
+    /// 描き先の左上を 0 とする画素 (x, y) を、残す割合 opacity の物で残すか（GPU の frag の discard と同じ式）。
+    pub def ditherKeepsPixel(x: Int32, y: Int32, opacity: Float64): Bool =
+        opacity >= 1.0 or Scene3d.Psx.bayerThresholdAt(x, y) < opacity
 
     pub def withMaterial(m: Material3d, i: Instance3d): Instance3d =
         let InstanceData.InstanceData(r) = i;

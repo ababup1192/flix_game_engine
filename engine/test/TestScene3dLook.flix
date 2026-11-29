@@ -82,6 +82,57 @@ def testMaterialBlendAndSidesFlags(): Unit \ Assert =
         (flags(Scene3d.material(spec)), flags(Scene3d.material(spec) |> Scene3d.withAlphaBlend(true)),
          flags(Scene3d.material(spec) |> Scene3d.withDoubleSided(true))))
 
+/// withAlphaCutoff は cutout を真にし、しきい値を 0..1 に丸める（1.7 → 1・−0.2 → 0）。
+@Test
+def testAlphaCutoffTurnsCutoutOnAndClamps(): Unit \ Assert =
+    let spec: ShaderDoc.Spec = { name = "m", cycleRate = 0.0, bindings = Nil,
+                                 out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid(Color.rgb(1.0, 1.0, 1.0)), alpha = ShaderDoc.Field.Const(1.0) }) };
+    let of = (t: Float64) -> { let m = Scene3d.material(spec) |> Scene3d.withAlphaCutoff(t); (Scene3d.materialFieldsOf(m)#cutout, Scene3d.cutoutThresholdOf(m)) };
+    Assert.assertEq(expected = ((true, 0.3), (true, 1.0), (true, 0.0)), (of(0.3), of(1.7), of(-0.2)))
+
+/// uCutout に入る値は、cutout でない材質は 0・withCutout(true) は既定の 0.5・withAlphaCutoff(0.3) は 0.3。
+@Test
+def testCutoutUniformIsZeroWhenOff(): Unit \ Assert =
+    let spec: ShaderDoc.Spec = { name = "m", cycleRate = 0.0, bindings = Nil,
+                                 out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid(Color.rgb(1.0, 1.0, 1.0)), alpha = ShaderDoc.Field.Const(1.0) }) };
+    let of = (m: Scene3d.Material3d) -> Scene3d.cutoutUniformOf(Scene3d.materialFieldsOf(m));
+    Assert.assertEq(expected = (0.0, 0.5, 0.3),
+        (of(Scene3d.material(spec)), of(Scene3d.material(spec) |> Scene3d.withCutout(true)), of(Scene3d.material(spec) |> Scene3d.withAlphaCutoff(0.3))))
+
+// ════════════════════════════════════════════════════════════════════
+// 画素の模様で透かす
+// ════════════════════════════════════════════════════════════════════
+
+/// 4×4 の画素のうち残す画素の数（割合 o）。
+def keptOf(o: Float64): Int32 =
+    List.range(0, 16) |> List.count(k -> Scene3d.ditherKeepsPixel(Int32.remainder(k, 4), k / 4, o))
+
+/// 割合 0.5 は 4×4 の 16 画素のうち 8 画素を残し、0 は 0 画素・1 は 16 画素・0.25 は 4 画素を残す。
+@Test
+def testDitherKeepsPixelsByOpacity(): Unit \ Assert =
+    Assert.assertEq(expected = (8, 0, 16, 4), (keptOf(0.5), keptOf(0.0), keptOf(1.0), keptOf(0.25)))
+
+/// 模様は 4 画素ごとに繰り返す（(1, 2) と (5, 6) は同じ答え）。
+@Test
+def testDitherPatternRepeatsEveryFourPixels(): Unit \ Assert =
+    let at = (x: Int32, y: Int32) -> List.range(1, 16) |> List.map(k -> Scene3d.ditherKeepsPixel(x, y, Int32.toFloat64(k) / 16.0));
+    Assert.assertEq(expected = at(1, 2), at(5, 6))
+
+/// withDitherOpacity は 0..1 に丸める（既定は 1・1.5 → 1・−0.3 → 0）。
+@Test
+def testDitherOpacityClamps(): Unit \ Assert =
+    let i = quadAt(Vec3.zero(), "q");
+    Assert.assertEq(expected = (1.0, 0.4, 1.0, 0.0),
+        (Scene3d.ditherOpacityOf(i), Scene3d.ditherOpacityOf(Scene3d.withDitherOpacity(0.4, i)),
+         Scene3d.ditherOpacityOf(Scene3d.withDitherOpacity(1.5, i)), Scene3d.ditherOpacityOf(Scene3d.withDitherOpacity(-0.3, i))))
+
+/// 割合 0 の物だけを色の pass に描かない物とする。
+@Test
+def testOnlyZeroOpacityIsDitheredOut(): Unit \ Assert =
+    let i = quadAt(Vec3.zero(), "q");
+    let out = (o: Float64) -> Scene3d.isDitheredOutFields(Scene3d.instanceFieldsOf(Scene3d.withDitherOpacity(o, i)));
+    Assert.assertEq(expected = (true, false, false), (out(0.0), out(0.01), out(1.0)))
+
 /// 半透明の物は目から遠い順に並ぶ（近い・遠い・真ん中 → 遠い・真ん中・近い）。
 @Test
 def testBlendOrderIsFarToNear(): Unit \ Assert =

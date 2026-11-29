@@ -149,8 +149,8 @@ pub mod Gltf {
     ///
     /// texturedMaterial の絵の読み方は sampler の magFilter（NEAREST なら Nearest・ほかは Linear）、wrapS か wrapT が CLAMP_TO_EDGE なら Clamp。
     /// 法線マップは baseColorTexture のある材質にだけ足す（strength = scale・既定 1）。読み飛ばした物の知らせも返す。
-    /// alphaMode（材質のある物だけ）: BLEND → Scene3d.withAlphaBlend(true)・MASK → Scene3d.withCutout(true)（alphaCutoff は 0.5 の固定。
-    /// 0.5 でなければ 1 行知らせる）・OPAQUE → そのまま。doubleSided は材質のある物にそのまま当てる（Blender の書き出しは全部の材質を真にする。
+    /// alphaMode（材質のある物だけ）: BLEND → Scene3d.withAlphaBlend(true)・MASK → Scene3d.withAlphaCutoff(alphaCutoff)・
+    /// OPAQUE → そのまま。doubleSided は材質のある物にそのまま当てる（Blender の書き出しは全部の材質を真にする。
     /// 裏を描きたくない物は、ゲームが読んだ model#parts の material を Scene3d.withDoubleSided(false, ..) に替える）。
     // WhyNot: 材質の無い物（頂点の色で描く）に当てるため材質を作らない — 材質を作ると batch の鍵と tint の掛け方が替わり、絵が変わる。
     def materialOf(images: Vector[Option[Texture3d.Texture3d]], options: LoadOptions, index: Int32, material: Gltf.Internal.Parse.MaterialSpec): MaterialBuild =
@@ -182,15 +182,13 @@ pub mod Gltf {
         };
         let usesTexture = Option.nonEmpty(emission#texture);
         let info = gltfMaterialOf(names, material);
-        let withAlpha = (m: Option[Scene3d.Material3d]) -> m |> Option.map(withAlphaModeOf(info#alphaMode) >> Scene3d.withDoubleSided(info#doubleSided));
+        let withAlpha = (m: Option[Scene3d.Material3d]) -> m |> Option.map(withAlphaModeOf(info) >> Scene3d.withDoubleSided(info#doubleSided));
         let withUv = withAlpha(lit(emission#build) |> Option.map(withPbrOf(metal, true)));
-        // WhyNot: 材質の無い（頂点の色で描く）物の alphaCutoff を知らせない — α を持たないので抜く所が無い。
-        let cutoffLine = if (Option.isEmpty(withUv)) Nil else alphaCutoffLine(index, material, info);
         let noUvLines = uvTextureSlotsOf(options, material) |> List.filter(slot -> slot#isRead(names))
             |> List.map(slot -> "glTF: 材質 ${materialLabel(index, material)} の ${slot#field} を、TEXCOORD_0 の無い形では${slot#noUv}（uv で読む絵）");
         { withUv = withUv, withoutUv = withAlpha(lit(if (usesTexture) None else emission#build) |> Option.map(withPbrOf(metal, false))),
           info = info,
-          lines = List.flatten(snd(base) :: snd(normal) :: emission#lines :: metalLines(index, material, metal) :: emissiveFactorLine(index, material) :: cutoffLine :: Nil),
+          lines = List.flatten(snd(base) :: snd(normal) :: emission#lines :: metalLines(index, material, metal) :: emissiveFactorLine(index, material) :: Nil),
           noUvLines = noUvLines }
 
     /// metallic・roughness の付く材質か（式は materialOf の説明）。
@@ -244,18 +242,12 @@ pub mod Gltf {
             List.append(b#lines, unreadable)
     }
 
-    /// glTF の alphaMode を材質に当てる（BLEND は半透明・MASK は α 0.5 で抜く・OPAQUE はそのまま）。
-    def withAlphaModeOf(mode: Model3d.AlphaMode, m: Scene3d.Material3d): Scene3d.Material3d = match mode {
+    /// glTF の alphaMode を材質に当てる（BLEND は半透明・MASK は α が alphaCutoff 未満を抜く・OPAQUE はそのまま）。
+    def withAlphaModeOf(info: Model3d.GltfMaterial, m: Scene3d.Material3d): Scene3d.Material3d = match info#alphaMode {
         case Model3d.AlphaMode.Opaque => m
-        case Model3d.AlphaMode.Mask   => Scene3d.withCutout(true, m)
+        case Model3d.AlphaMode.Mask   => Scene3d.withAlphaCutoff(info#alphaCutoff, m)
         case Model3d.AlphaMode.Blend  => Scene3d.withAlphaBlend(true, m)
     }
-
-    /// MASK の材質の alphaCutoff が 0.5 でない時の知らせ（0.5 で抜く）。
-    def alphaCutoffLine(index: Int32, material: Gltf.Internal.Parse.MaterialSpec, info: Model3d.GltfMaterial): List[String] =
-        if (info#alphaMode == Model3d.AlphaMode.Mask and info#alphaCutoff != 0.5)
-            "glTF: 材質 ${materialLabel(index, material)} の alphaCutoff ${Float64.toString(info#alphaCutoff)} は使わず、α 0.5 で抜く" :: Nil
-        else Nil
 
     /// 材質を知らせの中で名指す字（name があれば name・無ければ番号）。
     def materialLabel(index: Int32, material: Gltf.Internal.Parse.MaterialSpec): String =

@@ -12,7 +12,7 @@ pub mod SoftRaster3d.Blended {
     /// 2 枚の三角形が分け合う縁の上の画素は、左か上の縁を持つ方だけが塗る（同じ物の 2 枚で 2 回重ねない。GL のラスタライズの決まりと同じ考え）。
     pub def blendRow(lw: Int32, y: Int32, blended: BlendedShading, ti: Int32, depth: Array[Float64, r], rgba: Array[Float64, r]): Unit \ r =
         let tri = Vector.get(ti, blended#tris);
-        let SoftRaster3d.Tri.Tri(v, area, _, mat) = tri;
+        let SoftRaster3d.Tri.Tri(v, area, _, mat, opacity) = tri;
         let s = SoftRaster3d.stride();
         let (x0, y0, z0, q0) = (Vector.get(0, v), Vector.get(1, v), Vector.get(2, v), Vector.get(3, v));
         let (x1, y1, z1, q1) = (Vector.get(s, v), Vector.get(s + 1, v), Vector.get(s + 2, v), Vector.get(s + 3, v));
@@ -36,7 +36,7 @@ pub mod SoftRaster3d.Blended {
                 let l2 = 1.0 - l0 - l1;
                 let z = l0 * z0 + l1 * z1 + l2 * z2;
                 let covered = inside(l0, own0) and inside(l1, own1) and inside(l2, own2) and z >= -1.0 and z <= 1.0 and z < Array.get(x, depth);
-                if (covered and not SoftRaster3d.isCutAway(material, blended#env#time, blended#env#affine, v, SoftRaster3d.Internal.perspectiveWeights(l0, l1, l2, q0, q1, q2))) {
+                if (covered and Scene3d.ditherKeepsPixel(x, y, opacity) and not SoftRaster3d.isCutAway(material, blended#env#time, blended#env#affine, v, SoftRaster3d.Internal.perspectiveWeights(l0, l1, l2, q0, q1, q2))) {
                     let (lr, lg, lb, sa) = SoftRaster3d.materialPixel(tri, material, Vector.get(mat, blended#bakes), shade, (x, y), l0, l1);
                     let (sr, sg, sb) = SoftRaster3d.Psx.quantized(blended#psx, x, y, SoftRaster3d.toSrgbColor(blended#env#lut, (lr, lg, lb)));
                     let a = SoftRaster3d.clamp01(sa);

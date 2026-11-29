@@ -65,7 +65,7 @@ mod Render3d.TestSceneList {
         let list = listOf(Nil, Nil, materialBatch(4, 9, 0.1, batchOf(triangle(1.0), 0, 1)) :: Nil);
         Assert.assertEq(expected = (4, 9), (materialHandleAt(list, 0), materialOrderAt(list, 0)))
 
-    /// 材質の行の値は 2 つの区画を 256 バイトずつそろえて並べ（物ごとの値 64 個・sg 64 個）、cutout を物ごとの値の頭に書く。描く物の無い材質の行と形の行は値を持たない。
+    /// 材質の行の値は 2 つの区画を 256 バイトずつそろえて並べ（物ごとの値 64 個・sg 64 個）、cutout の境の α（既定 0.5）を物ごとの値の頭に書く。描く物の無い材質の行と形の行は値を持たない。
     @Test
     def testMaterialRowValuesAreAlignedBlocks(): Unit \ {Assert, IO} =
         let cutout = (b: MeshBatch) -> { material = { cutout = true | fieldsOf(0.1) } | materialBatch(0, 3, 0.1, b) };
@@ -73,7 +73,7 @@ mod Render3d.TestSceneList {
                           cutout(batchOf(triangle(1.0), 1, 1)) :: materialBatch(1, 4, 0.9, batchOf(triangle(2.0), 2, 0))
                           :: materialBatch(2, 5, 0.5, batchOf(triangle(3.0), 2, 1)) :: Nil);
         let at = (row: Int32) -> valuesAt(list, row);
-        Assert.assertEq(expected = (-1, 0, -1, 128, 1.0f32, 0.0f32, 256), (at(0), at(1), at(2), at(3), Array.get(0, list#values), Array.get(128, list#values), Array.length(list#values)))
+        Assert.assertEq(expected = (-1, 0, -1, 128, 0.5f32, 0.0f32, 256), (at(0), at(1), at(2), at(3), Array.get(0, list#values), Array.get(128, list#values), Array.length(list#values)))
 
     /// 行は 1 体ごとの値の先頭と描く物の数を持つ。
     @Test
@@ -142,6 +142,13 @@ mod Render3d.TestSceneList {
     def testOtherCutoutRebinds(): Unit \ {Assert, IO} =
         let other = { material = { cutout = true | fieldsOf(0.1) } | materialBatch(1, 3, 0.1, batchOf(triangle(2.0), 1, 1)) };
         Assert.assertFalse(hasFlag(listOf(Nil, Nil, materialBatch(0, 3, 0.1, batchOf(triangle(1.0), 0, 1)) :: other :: Nil), 1, flagSameBinding()))
+
+    /// cutout のしきい値だけが違う行も付け直す（付け直さないと GL は前の行の uCutout のまま描く）。
+    @Test
+    def testOtherCutoutThresholdRebinds(): Unit \ {Assert, IO} =
+        let first = { material = { cutout = true | fieldsOf(0.1) } | materialBatch(0, 3, 0.1, batchOf(triangle(1.0), 0, 1)) };
+        let other = { material = { cutout = true, cutoutThreshold = 0.3 | fieldsOf(0.1) } | materialBatch(1, 3, 0.1, batchOf(triangle(2.0), 1, 1)) };
+        Assert.assertFalse(hasFlag(listOf(Nil, Nil, first :: other :: Nil), 1, flagSameBinding()))
 
     /// wrap の違う行は付け直す。
     @Test
@@ -320,7 +327,7 @@ mod Render3d.TestSceneList {
             let lin = Texture3d.srgbToLinearColor(tint);
             let cols = Mat4.toColumns(world) |> Vector.toList |> List.map(f);
             let n = List.range(0, 12) |> List.map(i -> if (i == 3) 1.0f32 else if (i == 7) 0.0f32 else f(Vector.get(i, normal)));
-            cols ::: n ::: (f(lin#r) :: f(lin#g) :: f(lin#b) :: 0.0f32 :: Nil)
+            cols ::: n ::: (f(lin#r) :: f(lin#g) :: f(lin#b) :: 1.0f32 :: Nil)
         };
         let white = Color.rgb(1.0, 1.0, 1.0);
         let warm = Color.rgb(0.8, 0.4, 0.2);

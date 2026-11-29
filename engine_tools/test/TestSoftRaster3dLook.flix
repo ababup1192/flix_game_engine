@@ -98,6 +98,49 @@ mod TestSoftRaster3dLook {
             |> Scene3d.withMaterial(tinted(red(), 0.3) |> Scene3d.withAlphaBlend(true) |> Scene3d.withCutout(true));
         Assert.assertEq(expected = (255, 0, 0, 255), pixel(render(sceneOf(solid(quad(blue(), 4.0, 2.0, true) :: Nil) :: cut :: Nil)), 4, 4))
 
+    // 不透明の材質の cutout のしきい値 0.3 では、α 0.4 の画素は残る（奥の青ではなく赤）。
+    @Test
+    def testCutoutThresholdKeepsAlphaAboveIt(): Unit \ {Assert, IO} =
+        let cut = solid(quad(red(), 2.0, 1.0, true) :: Nil) |> Scene3d.withMaterial(tinted(red(), 0.4) |> Scene3d.withAlphaCutoff(0.3));
+        let (_, r, _, b) = pixel(render(sceneOf(solid(quad(blue(), 4.0, 2.0, true) :: Nil) :: cut :: Nil)), 4, 4);
+        Assert.assertEq(expected = (255, 0), (r, b))
+
+    // 不透明の材質の cutout のしきい値 0.5 では、同じ α 0.4 の画素は捨てる（奥の青が見える）。
+    @Test
+    def testCutoutThresholdDropsAlphaBelowIt(): Unit \ {Assert, IO} =
+        let cut = solid(quad(red(), 2.0, 1.0, true) :: Nil) |> Scene3d.withMaterial(tinted(red(), 0.4) |> Scene3d.withAlphaCutoff(0.5));
+        let (_, r, _, b) = pixel(render(sceneOf(solid(quad(blue(), 4.0, 2.0, true) :: Nil) :: cut :: Nil)), 4, 4);
+        Assert.assertEq(expected = (0, 255), (r, b))
+
+    // ════════════════════════════════════════════════════════
+    // 画素の模様で透かす
+    // ════════════════════════════════════════════════════════
+
+    // 場面を覆う赤い板（割合 o）の奥に青い板: 左上の 4×4 の 16 画素のうち、赤の画素の数。
+    def ditheredRedCount(o: Float64, withMaterial: Bool): Int32 \ IO =
+        let board = solid(quad(red(), 2.0, 2.0, true) :: Nil) |> Scene3d.withDitherOpacity(o);
+        let front = if (withMaterial) board |> Scene3d.withMaterial(tinted(red(), 1.0)) else board;
+        let img = render(sceneOf(solid(quad(blue(), 4.0, 4.0, true) :: Nil) :: front :: Nil));
+        List.range(0, 16) |> List.map(k -> pixel(img, Int32.remainder(k, 4), k / 4)) |> List.count(match (_, r, _, _) -> r > 128)
+
+    // 割合 0.5 の板は 4×4 の 16 画素のうち 8 画素を抜く（頂点の色の物と材質の物の両方）。
+    @Test
+    def testHalfDitheredBoardDropsEightOfSixteen(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = (8, 8), (ditheredRedCount(0.5, false), ditheredRedCount(0.5, true)))
+
+    // 割合 0 の板は描かず、割合 1 の板は全部描く。
+    @Test
+    def testDitherOpacityEndsDrawNoneOrAll(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = (0, 16), (ditheredRedCount(0.0, false), ditheredRedCount(1.0, false)))
+
+    // 抜く画素は Scene3d.ditherKeepsPixel と同じ（GL・WebGPU の frag と同じ式）。
+    @Test
+    def testDitheredPixelsFollowTheSharedPattern(): Unit \ {Assert, IO} =
+        let board = solid(quad(red(), 2.0, 2.0, true) :: Nil) |> Scene3d.withDitherOpacity(0.3);
+        let img = render(sceneOf(solid(quad(blue(), 4.0, 4.0, true) :: Nil) :: board :: Nil));
+        let got = List.range(0, 64) |> List.map(k -> { let (_, r, _, _) = pixel(img, Int32.remainder(k, 8), k / 8); r > 128 });
+        Assert.assertEq(expected = List.range(0, 64) |> List.map(k -> Scene3d.ditherKeepsPixel(Int32.remainder(k, 8), k / 8, 0.3)), got)
+
     // Output.Depth にガラスは描かない: 真ん中の灰色は奥（z = 4）の板の距離（near 0・range 8 で 128）。
     @Test
     def testGlassIsSkippedInDepthOutput(): Unit \ {Assert, IO} =

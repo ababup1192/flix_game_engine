@@ -1508,7 +1508,7 @@
 - 法線マップ。texture = 絵の名前（タンジェント空間・緑が絵の上）・strength = でこぼこの強さ（1 で絵のまま）。
   `pub type alias NormalMap = { texture = String, strength = Float64 }`
 - 材質の中身。spec の Out の色 = 光を当てる前の色・params = spec の Param・
-  `pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade], normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64, metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64], texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, occlusion = Option[Occlusion] }`
+  `pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade], normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64, metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64], texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, occlusion = Option[Occlusion], cutoutThreshold = Float64 }`
 - 材質の AO の絵（glTF の occlusionTexture と同じ決まり: R = 光の届く割合・掛ける値 = 1 + strength × (R − 1)）。
   `pub type alias Occlusion = { texture = String, strength = Float64 }`
 - 材質の金属っぽさ（metallic・0 で絶縁体・1 で金属）と粗さ（roughness・0 で鏡・1 でざらざら）。どちらも 0..1。
@@ -1527,8 +1527,16 @@
   `pub def materialTexReadsOf(m: MaterialFields): List[(String, ShaderDoc.FilterMode)]`
 - spec の Param に渡す値（Unity のマテリアルの float の値を渡すのと同じ。渡さない名前は 0）。
   `pub def withParams(p: Map[String, Float64], m: Material3d): Material3d`
-- on が真なら α が 0.5 未満の画素を捨てる（深度も書かない）。
+- on が真なら α が cutoutThresholdOf（既定 0.5）未満の画素を捨てる（深度も書かない）。
   `pub def withCutout(on: Bool, m: Material3d): Material3d`
+- α が t 未満の画素を捨てる（cutout を真にする。t は 0..1 に丸める。glTF の alphaMode MASK の alphaCutoff と同じ決まり）。
+  `pub def withAlphaCutoff(t: Float64, m: Material3d): Material3d`
+- cutout の境の α（cutout が偽でも欄の値を返す。既定 0.5）。
+  `pub def cutoutThresholdOf(m: Material3d): Float64`
+- 描き手が uCutout に入れる値: cutout なら境の α・cutout でなければ 0（GL・WebGPU・CPU の描き手が同じ値を使う）。
+  `pub def cutoutUniformOf(m: MaterialFields): Float64`
+- cutoutThreshold の既定（Scene3d.material が入れる値）。
+  `pub def defaultCutoutThreshold(): Float64`
 - on が真なら半透明（窓ガラス・網・水面）: 色 = spec の色 × α + 下の色 × (1 − α)。深度は読むが書かない（奥の半透明も透けて見える）。
   `pub def withAlphaBlend(on: Bool, m: Material3d): Material3d`
 - on が真なら裏の面も描く（ガラスの板・網・葉など、裏から見ても見える物）。裏の面は光の計算の法線を裏返す
@@ -1571,7 +1579,7 @@
 - 1 つの材質が読める (テクスチャ名, 補間) の組の上限（ShaderDoc.materialTexReads の並びの前から。法線マップは別枠）。
   `pub def maxMaterialTextures(): Int32`
 - 置いた物の中身。mesh = 形・world = 形の座標 → world の行列・tint = 頂点の色に掛ける色・material = 材質（None なら頂点の色）・
-  `pub type alias InstanceFields = { mesh = Mesh3d.Mesh3d, world = Mat4.Mat4, tint = Color, material = Option[Material3d], pose = Option[Pose3d.Pose3d], lightmap = Option[Lightmap], name = String }`
+  `pub type alias InstanceFields = { mesh = Mesh3d.Mesh3d, world = Mat4.Mat4, tint = Color, material = Option[Material3d], pose = Option[Pose3d.Pose3d], lightmap = Option[Lightmap], name = String, ditherOpacity = Float64 }`
 - 3D のベイクした光（Blender などで前もって計算した光の絵。2D の Light.lightMapPass とは別）。
   `pub type alias Lightmap = { texture = String, colorSpace = Texture3d.ColorSpace, intensity = Float64, maxLevels = Int32, uvRect = Rect2.Rect2 }`
 - 置いた物（閉じた型 — 欄を後から足しても、ゲームの書いた値が壊れない）。
@@ -1579,6 +1587,14 @@
 - 形を world の行列で置く（tint 白・材質なし）。
   `pub def meshInstance(mesh: Mesh3d.Mesh3d, world: Mat4.Mat4): Instance3d`
 - `pub def withTint(c: Color, i: Instance3d): Instance3d`
+- 置いた物を画素の模様で透かす（スクリーンドア）。o = 残す画素の割合（0..1 に丸める・1 で全部描く・0 で色の pass に描かない）。
+  `pub def withDitherOpacity(o: Float64, i: Instance3d): Instance3d`
+- 画素の模様で残す割合（既定 1）。
+  `pub def ditherOpacityOf(i: Instance3d): Float64`
+- 色の pass に描かない物か（ditherOpacity が 0 以下。影の地図には描く）。GL・WebGPU・CPU の描き手が同じ判定を使う。
+  `pub def isDitheredOutFields(r: InstanceFields): Bool`
+- 描き先の左上を 0 とする画素 (x, y) を、残す割合 opacity の物で残すか（GPU の frag の discard と同じ式）。
+  `pub def ditherKeepsPixel(x: Int32, y: Int32, opacity: Float64): Bool`
 - `pub def withMaterial(m: Material3d, i: Instance3d): Instance3d`
 - 置いた物に名前を付ける（F8 で 3D の場面の中を囲むと、注釈のチケットにこの名前が出る。絵は変わらない）。
   `pub def withName(name: String, i: Instance3d): Instance3d`
@@ -1822,6 +1838,8 @@
   `pub def isOn(look: Scene3d.PsxLook): Bool`
 - ディザの表の値（4×4 の格子の x・y。上の行が y = 0）。色の 1 段（2^(8 − ビット数) の 8 bit の段）を 1 とした量で、ditherStrength を掛ける前。
   `pub def ditherAt(pattern: Scene3d.DitherPattern, x: Int32, y: Int32): Float64`
+- 画素 (x, y)（上の行が y = 0）の Bayer のしきい値 (Bayer の値 + 0.5) ÷ 16（1/32〜31/32）。Scene3d.withDitherOpacity の画素の模様が使う。
+  `pub def bayerThresholdAt(x: Int32, y: Int32): Float64`
 - PS1 の GPU のディザの表（行優先 4×4・8 bit の値に足す量）。
   `pub def psxTable(): List[Int32]`
 - 4×4 の Bayer 行列（行優先・0〜15）。
@@ -1836,7 +1854,7 @@
   `pub enum PlanEntry { case Single(Scene3d.Instance3d) case Combine(List[Scene3d.Instance3d]) }`
 - 置いた物 1 つの鍵（keysOf）。shape = 形の中身の鍵（1 回しか使わないかを数える）・unit = つなぐ単位の鍵（つながない物は None）。
   `pub type alias ItemKeys = { shape = String, unit = Option[String] }`
-- i をつないでよいか: lightmap・骨の重み・法線マップの無い物。
+- i をつないでよいか: lightmap・骨の重み・法線マップの無い物で、画素の模様で透かしていない物（ditherOpacity が 1）。
   `pub def isCombinable(i: Scene3d.Instance3d): Bool`
 - i の鍵（形の中身の鍵を初めて読む形は、ここで SHA-256 を取る。描き手は 1 つずつ前もって取る）。
   `pub def keysOf(i: Scene3d.Instance3d): ItemKeys`

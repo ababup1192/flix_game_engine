@@ -123,6 +123,15 @@ mod Render3d.TestMultiMeshPlan {
         discard numberMultiMesh(out, Array.repeat(Static, 32, 0.0f32), n, Array#{0} @ Static, carry, gen, mm);
         List.range(0, 32 * n) |> List.map(i -> out.get(i))
 
+    /// MultiMesh の体の 31 個目（画素の模様で残す割合）はどの体も 1（前に scratch に残った値を使わない）。
+    @Test
+    def testMultiMeshDitherOpacityIsOne(): Unit \ {Assert, IO} =
+        let n = 3;
+        let mm = crowd(n);
+        let out = FloatBuffer.allocate(32 * n);
+        discard numberMultiMesh(out, Array.repeat(Static, 32, 0.5f32), n, Array#{0} @ Static, freshMultiCarry(), 1i64, mm);
+        Assert.assertEq(expected = List.repeat(n, 1.0f32), List.range(0, n) |> List.map(i -> out.get(32 * i + 31)))
+
     /// 同じ値を続けて渡すと 3 コマ目からは控えを写すが、並びは毎回詰めた物と同じ。
     @Test
     def testCarriedValuesMatchFreshPacking(): Unit \ {Assert, IO} =

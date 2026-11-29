@@ -365,7 +365,7 @@ pub mod DrawHash {
         }
 
     def putInstance(out: DataOutputStream, i: Scene3d.InstanceFields): Unit \ IO = match i {
-        case { mesh = mesh, world = world, tint = tint, material = material, pose = pose, lightmap = _, name = _ } =>
+        case { mesh = mesh, world = world, tint = tint, material = material, pose = pose, lightmap = _, name = _, ditherOpacity = ditherOpacity } =>
             putStr(out, Mesh3d.contentHash(mesh));
             Mat4.toColumns(world) |> Vector.forEach(putF(out));
             putColor(out, tint);
@@ -374,7 +374,9 @@ pub mod DrawHash {
                 case Some(m) => out.writeByte(1i32); putMaterial(out, m)
             };
             putPose(out, pose);
-            putLightmap(out, Scene3d.lightmapOfFields(i))
+            putLightmap(out, Scene3d.lightmapOfFields(i));
+            // WhyNot: 1（既定）の時に何も書かない — 欄を足す前の置いた物の鍵の字を保ち、前からの描き出しのキャッシュを塗り直させない。
+            if (ditherOpacity != 1.0) { out.writeByte(0x64); putF(out, ditherOpacity) } else ()
     }
 
     // WhyNot: None にも印のバイトを書かない — lightmap の欄を足す前の鍵の字を保ち、lightmap の無い場面のキャッシュの PNG を塗り直させない。
@@ -408,11 +410,13 @@ pub mod DrawHash {
         case { spec = spec, params = params, cutout = cutout, emission = emission, normalMap = normalMap, wrap = wrap,
                blend = blend, doubleSided = doubleSided, emissionIntensity = emissionIntensity,
                metallicRoughness = metallicRoughness, metallicRoughnessShade = metallicRoughnessShade, shaderHash = _, texReads = _, maxMipLevels = maxMipLevels,
-               screenAoOnBlend = screenAoOnBlend, occlusion = _ } =>
+               screenAoOnBlend = screenAoOnBlend, occlusion = _, cutoutThreshold = cutoutThreshold } =>
             putStr(out, ToString.toString(ShaderJson.toJson(spec)));
             putSize(out, Map.size(params));
             params |> Map.forEach((name, v) -> { putStr(out, name); putF(out, v) });
             putBool(out, cutout);
+            // WhyNot: 既定の 0.5 と cutout でない材質に何も書かない — 欄を足す前の材質の鍵の字を保つ。
+            if (cutout and cutoutThreshold != Scene3d.defaultCutoutThreshold()) { out.writeByte(0x54); putF(out, cutoutThreshold) } else ();
             match emission {
                 case None        => out.writeByte(0i32)
                 case Some(shade) => out.writeByte(1i32); putStr(out, ToString.toString(ShaderJson.toJson(shadeSpec(shade))))

@@ -62,6 +62,11 @@ mod Render3d.TestBatch {
     def testCutoutSplits(): Unit \ Assert =
         Assert.assertTrue(keyOf({ cutout = true | solidFields() }) != keyOf({ cutout = false | solidFields() }))
 
+    /// cutout のしきい値の違う材質は違う鍵（0.3 と 0.5）。
+    @Test
+    def testCutoutThresholdSplits(): Unit \ Assert =
+        Assert.assertTrue(keyOf({ cutout = true, cutoutThreshold = 0.3 | solidFields() }) != keyOf({ cutout = true, cutoutThreshold = 0.5 | solidFields() }))
+
     /// params の違う材質は違う鍵。
     @Test
     def testParamsSplit(): Unit \ Assert =
@@ -196,6 +201,21 @@ mod Render3d.TestBatch {
         let c = Texture3d.srgbToLinearColor({ r = 0.5, g = 1.0, b = 0.0 });
         let d = drawOf(Scene3d.meshInstance(triangle(1.0), Mat4.identity()) |> Scene3d.withTint({ r = 0.5, g = 1.0, b = 0.0 }), false);
         Assert.assertEq(expected = (RenderUtil.f32(c#r), 1.0f32, 0.0f32), { let out = packed(PackMode.Lit, d); (out.get(28), out.get(29), out.get(30)) })
+
+    /// 画素の模様で残す割合は 31 個目に入る（既定は 1）。
+    @Test
+    def testPackPutsDitherOpacity(): Unit \ {Assert, IO} =
+        let d = drawOf(Scene3d.meshInstance(triangle(1.0), Mat4.identity()) |> Scene3d.withDitherOpacity(0.25), false);
+        Assert.assertEq(expected = (0.25f32, 1.0f32), (packed(PackMode.Lit, d).get(31), packed(PackMode.Lit, plainDraw(1.0, false)).get(31)))
+
+    /// 前の物が透かしかけでも、次の物の 31 個目はその物の割合で書き直す（scratch を使い回しても前の値が残らない）。
+    @Test
+    def testPackOverwritesDitherOpacityOfPreviousDraw(): Unit \ {Assert, IO} =
+        let s = scratch();
+        let out = FloatBuffer.allocate(64);
+        packDraw(out, s, PackMode.Lit, drawOf(Scene3d.meshInstance(triangle(1.0), Mat4.identity()) |> Scene3d.withDitherOpacity(0.25), false));
+        packDraw(out, s, PackMode.Lit, plainDraw(1.0, false));
+        Assert.assertEq(expected = 1.0f32, out.get(63))
 
     /// 1 体は 32 個。
     @Test

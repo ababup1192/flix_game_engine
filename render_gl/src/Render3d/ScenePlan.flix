@@ -351,7 +351,9 @@ mod Render3d.ScenePlan {
     def groupScene(planner: Planner, tables: Tables, caps: PlanCaps, samples: Int32, cd: (Scene3d.RenderCmd, List[Scene3d.Instance3d])): GroupedScene \ IO =
         let (cmd, drawn) = cd;
         let scene = cmd#scene;
-        let outside = Scene3d.isOutsideFrustum(Scene3d.frustumOf(scene));
+        let frustum = Scene3d.frustumOf(scene);
+        // WhyNot: 透かし切った物（ditherOpacity 0）を影の地図からも外さない — 影は残す決まり（Scene3d.withDitherOpacity）。
+        let outside = (i: Scene3d.Instance3d) -> Scene3d.isOutsideFrustum(frustum, i) or Scene3d.isDitheredOutFields(Scene3d.instanceFieldsOf(i));
         let coverage = coverageOf(caps, samples, scene);
         let mainPass = passSpecOf(scene#output);
         let variant = Render3d.ProgramKey.passVariantOf(scene);

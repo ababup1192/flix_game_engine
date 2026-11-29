@@ -49,7 +49,7 @@ pub mod Render3dWgsl {
     /// R3dLight のバイト数（並びは Render3d.UniformLayout.lightFields）。
     pub def lightValueBytes(): Int32 = Render3d.UniformLayout.bytesOf(Render3d.UniformLayout.lightFields())
 
-    /// 物ごとの値（group 1 の drawBinding() から）。uCutout = cutout の材質か（1.0）・法線マップの強さと mip のレベルの数・lightmap の mip のレベルの数と
+    /// 物ごとの値（group 1 の drawBinding() から）。uCutout = cutout の境の α（cutout でない材質は 0。Scene3d.cutoutUniformOf）・法線マップの強さと mip のレベルの数・lightmap の mip のレベルの数と
     /// 色空間（sRGB なら 1.0）と強さ（LightModel3d.Codegen の WGSL が r3dDraw.uLightmapSrgb・uLightmapIntensity で読む）と atlas の矩形（uLightmapUvRect）。
     /// 法線マップは drawBinding() + 1・+ 2、lightmap は + 3・+ 4（使う版だけ宣言する）。並びは Render3d.MaterialValues の物ごとの値の区画と同じ。
     // WhyNot: 法線マップの読みの v を上下に返す値（GLSL の uNormalFlip）を持たない — WebGPU の描き先の texture は上の行が先で、ほかの絵と同じ向き。

@@ -34,10 +34,22 @@ mod TestRender3dMaterial {
     def testAlbedoReplacesVertexColor(): Unit \ Assert =
         Assert.assertTrue(indexOf("r3d_surfaceOut(r3d_srgbToLinear3(albedo.rgb), vTint, light, emission, vEmissionIntensity, vWorld, true)", Render3dGlsl.materialFragmentSource(glsl(), { skinned = false, uv = false, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false } })) >= 0)
 
-    /// cutout は α が 0.5 未満を捨てる。
+    /// cutout は α が uCutout（材質のしきい値・cutout でない材質は 0）未満を捨てる。
     @Test
-    def testCutoutDiscardsBelowHalf(): Unit \ Assert =
-        Assert.assertTrue(indexOf("if (uCutout == 1 && albedo.a < 0.5) discard;", Render3dGlsl.materialFragmentSource(glsl(), { skinned = false, uv = false, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false } })) >= 0)
+    def testCutoutDiscardsBelowThreshold(): Unit \ Assert =
+        Assert.assertTrue(indexOf("if (albedo.a < uCutout) discard;", Render3dGlsl.materialFragmentSource(glsl(), { skinned = false, uv = false, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false } })) >= 0)
+
+    /// 材質の frag は、材質の値を求める前に画素の模様（vDither と Bayer のしきい値）で捨てる。
+    @Test
+    def testDitherDiscardComesBeforeMaterialEval(): Unit \ Assert =
+        let source = Render3dGlsl.materialFragmentSource(glsl(), { skinned = false, uv = false, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false } });
+        let at = indexOf("if (vDither < 1.0 && vDither <= r3d_ditherThreshold(", source);
+        Assert.assertTrue(at >= 0 and at < indexOf("materialEval(albedo, emission);", source))
+
+    /// 頂点の色のプログラムの frag も画素の模様で捨てる。
+    @Test
+    def testLitFragmentDiscardsByDither(): Unit \ Assert =
+        Assert.assertTrue(indexOf("if (vDither < 1.0 && vDither <= r3d_ditherThreshold(", Render3dGlsl.litFragmentSource()) >= 0)
 
     /// 光の式は LightModel3d の木から作った lightAt をそのまま持つ。
     @Test
@@ -253,11 +265,11 @@ mod TestRender3dMaterial {
         Assert.assertTrue(indexOf("gl_FrontFacing ? normalize(vNormal) : -normalize(vNormal)", source) >= 0
                           and indexOf("vec3 n = facingNormal;", source) >= 0 and indexOf("lightAt(vWorld, n)", source) >= 0)
 
-    /// alpha to coverage の版は discard せず、α を縁の幅で立ち上げて出す。
+    /// alpha to coverage の版は cutout を discard せず、α を縁の幅で立ち上げて出す（画素の模様の discard は残る）。
     @Test
     def testCoverageVariantDoesNotDiscard(): Unit \ Assert =
         let source = sourceOf({ blend = false, doubleSided = false, coverage = true, metallicRoughness = false });
-        Assert.assertEq(expected = (-1, true), (indexOf("discard;", source), indexOf("/ max(fwidth(albedo.a), 1e-4) + 0.5", source) >= 0))
+        Assert.assertEq(expected = (-1, true), (indexOf("albedo.a < uCutout", source), indexOf("/ max(fwidth(albedo.a), 1e-4) + 0.5", source) >= 0))
 
     /// metallic と roughness を持つ版は +mr の別の鍵になる。
     @Test

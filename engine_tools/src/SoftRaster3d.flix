@@ -7,7 +7,7 @@
 //
 //   色     = 頂点の色 × tint × light
 //   材質のある置いた物: 色 = albedo × tint × light（頂点の色は掛けない。材質の Spec が VertexColor で読む）・fog の後に emission を足す
-//            albedo・α・emission = ShaderEval.evalMaterial3(world の点・法線・uv・頂点の色, 時刻)。cutout なら α < materialCutoff() の画素を捨てる（深度も書かない）
+//            albedo・α・emission = ShaderEval.evalMaterial3(world の点・法線・uv・頂点の色, 時刻)。cutout なら α < 材質のしきい値（Scene3d.cutoutThresholdOf）の画素を捨てる（深度も書かない）
 //            材質の Tex の名前は "tex3d:" なら場面の textures、ほかは全体の登録から引いた絵（drawScene の textures）。
 //            段つきの絵は lod を求めて段を読む（ShaderEval.evalMaterial3Mip。右隣と下隣の画素の入力は、三角形の重みを外へ延ばして求める）。
 //            cutout の α は段 0 で読む。
@@ -30,7 +30,7 @@
 //   （深度は書かない。半透明どうしは並びの順で重なる）。色 = src × α + dst × (1 − α)・α = α + dst の α × (1 − α)（src も dst も画面の値）
 //   （dst の α が 1 なら GL の glBlendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA) と同じ値。dst が透明でも
 //   下地へ Normal で重ねた時に GL の画面への直の重ねと同じ色になるよう、色は α で割り戻して持つ）。α は材質の α（段つきで読んだ値）。
-//   cutout も真なら α < materialCutoff() の画素は捨てる。半透明の三角形の縁の画素は、2 枚が分け合う縁を片方だけが持つ（左と上の縁）。
+//   cutout も真なら α < 材質のしきい値の画素は捨てる。半透明の三角形の縁の画素は、2 枚が分け合う縁を片方だけが持つ（左と上の縁）。
 //   半透明の物は影を落とさず、Output.Depth には描かない。
 // 両面（材質の doubleSided）: その物の裏の三角形も捨てない。裏の三角形（画面で反時計回り）は光の計算の法線（法線マップの前の n）を裏返す。
 // 空（Scene3d.Scene3dCmd の sky が Some）: 何も描かれない画素を、画素の真ん中の NDC の向き（Scene3d.skyDirectionOf）の LightModel3d.skyModel の色（α 1）で塗る（background は使わない）。
@@ -67,9 +67,6 @@ pub mod SoftRaster3d {
 
     /// ビルボードの絵の α がこれ未満の画素は捨てる。
     pub def billboardCutoff(): Float64 = 0.5
-
-    /// cutout の材質で、α がこれ未満の画素は捨てる。
-    pub def materialCutoff(): Float64 = 0.5
 
     // ════════════════════════════════════════════════════════
     // 光の式（pub の口は GL の担当と値を突き合わせるため）
@@ -354,11 +351,12 @@ pub mod SoftRaster3d {
     def affineSlot(): Int32 = 21
 
     /// 画面へ写した三角形 1 枚。頂点 3 つ（stride() 個ずつ）・符号つきの面積（画面の px²）・
-    /// ビルボードの番号（メッシュは −1）・材質の番号（材質の無い物とビルボードは −1）。
-    enum Tri { case Tri(Vector[Float64], Float64, Int32, Int32) }
+    /// ビルボードの番号（メッシュは −1）・材質の番号（材質の無い物とビルボードは −1）・画素の模様で残す割合（置いた物の ditherOpacity・ビルボードと影の地図は 1）。
+    // WhyNot: 割合を Mat に持たせない — 材質の無い物（頂点の色）も透かす。
+    enum Tri { case Tri(Vector[Float64], Float64, Int32, Int32, Float64) }
 
-    /// 置いた物 1 つの材質。組み直した Spec（Param は値に置き換え済み）・cutout・置いた物の tint r, g, b（線形の量）・法線マップ・emissionIntensity。
-    enum Mat { case Mat(ShaderEval.CompiledSpec, Bool, Float64, Float64, Float64, Option[NormalMapping], Float64) }
+    /// 置いた物 1 つの材質。組み直した Spec（Param は値に置き換え済み）・cutout の境の α（cutout でなければ 0。Scene3d.cutoutUniformOf）・置いた物の tint r, g, b（線形の量）・法線マップ・emissionIntensity。
+    enum Mat { case Mat(ShaderEval.CompiledSpec, Float64, Float64, Float64, Float64, Option[NormalMapping], Float64) }
 
     /// 当てる法線マップ。絵の段の列・strength・0..1 の外の uv を繰り返すか。
     type alias NormalMapping = { texture = Vector[ShaderEval.TexData], strength = Float64, repeat = Bool }
@@ -397,7 +395,7 @@ pub mod SoftRaster3d {
             { texture = Map.getWithDefault((n#texture, Texture3d.mipSpaceOf(Texture3d.TextureUse.NormalMap)), blackTexture(), textures),
               strength = n#strength, repeat = repeat });
         let t = Texture3d.srgbToLinearColor(tint);
-        Mat.Mat(compiled, f#cutout, t#r, t#g, t#b, normal, f#emissionIntensity)
+        Mat.Mat(compiled, Scene3d.cutoutUniformOf(f), t#r, t#g, t#b, normal, f#emissionIntensity)
 
     /// 無い絵の代わり（透明な黒 1 × 1。GL の代わりの絵と同じ）。
     def blackTexture(): Vector[ShaderEval.TexData] = Vector#{ { width = 1, height = 1, pixels = Vector#{0} } }
@@ -482,12 +480,12 @@ pub mod SoftRaster3d {
         }) |> List.toVector);
         // WhyNot: 間引いた物を numberMaterials の前に除かない — 材質の番号（mats の並び）を置いた物の並びのまま保つ。
         let meshTris = solidNumbered |> List.flatMap(pair ->
-            if (Scene3d.isOutsideFrustumFields(frustum, fst(pair)#fields)) Nil
-            else instanceTris(view, proj, screen, Some(lut), not isDoubleSided(fst(pair)), fst(pair), snd(pair)));
+            if (Scene3d.isOutsideFrustumFields(frustum, fst(pair)#fields) or Scene3d.isDitheredOutFields(fst(pair)#fields)) Nil
+            else instanceTris(view, proj, screen, Some(lut), not isDoubleSided(fst(pair)), meshOpacityOf(isDepth, pair), fst(pair), snd(pair)));
         let blendedTris = hoist(rc, if (isDepth) Vector.empty()
             else Scene3d.blendOrderOf(cam#eye, pair -> fst(pair)#fields, blendedNumbered)
-                |> List.filter(pair -> not Scene3d.isOutsideFrustumFields(frustum, fst(pair)#fields))
-                |> List.flatMap(pair -> instanceTris(view, proj, screen, Some(lut), not isDoubleSided(fst(pair)), fst(pair), snd(pair)))
+                |> List.filter(pair -> not Scene3d.isOutsideFrustumFields(frustum, fst(pair)#fields) and not Scene3d.isDitheredOutFields(fst(pair)#fields))
+                |> List.flatMap(pair -> instanceTris(view, proj, screen, Some(lut), not isDoubleSided(fst(pair)), fst(pair)#fields#ditherOpacity, fst(pair), snd(pair)))
                 |> List.toVector);
         let blendedBins = hoist(rc, binRows(rc, lh, blendedTris));
         let billboardTris = List.zipWithIndex(placed) |> List.flatMap(entry -> {
@@ -662,12 +660,18 @@ pub mod SoftRaster3d {
         };
         Vector.append(Vector#{ c#x, c#y, c#z, w, p#x, p#y, p#z, n#x, n#y, n#z }, restOf(w))
 
-    /// 置いた物 placed の三角形（頂点は placedOf で曲げた後の物）。mat = 材質の番号（−1 なら頂点の色 × tint を色の欄に、それ以外は頂点の色だけを入れる）。
+    /// 不透明の物 pair（置いた物, 材質の番号）を塗る時の、画素の模様で残す割合。奥行きの書き出しでは材質の無い物を透かさない
+    /// （GL と WebGPU の奥行きだけの frag が透かさないのと同じ。docs/scene3d.md の「画素の模様で透かす」）。
+    def meshOpacityOf(isDepth: Bool, pair: (Placed, Int32)): Float64 =
+        let (placed, mat) = pair;
+        if (isDepth and mat < 0) 1.0 else placed#fields#ditherOpacity
+
+    /// 置いた物 placed の三角形（頂点は placedOf で曲げた後の物）。opacity = 画素の模様で残す割合（Scene3d.withDitherOpacity。1 で全部）・mat = 材質の番号（−1 なら頂点の色 × tint を色の欄に、それ以外は頂点の色だけを入れる）。
     /// lut が Some なら、材質の無い物の頂点の色と tint を線形の量へ戻してから掛ける（材質のある物の頂点の色は戻さない — Spec の出口で戻す）。
     /// None は色を読まない影の地図の道。
     /// タンジェントの xyz は world の左上 3×3 で写し（法線の normalMatrix ではない）、world が裏返す行列なら w の符号も裏返す。
     /// cull が真なら裏の三角形を捨てる。
-    def instanceTris(view: Mat4.Mat4, proj: Mat4.Mat4, screen: Screen, lut: Option[Texture3d.ColorLut], cull: Bool, placed: Placed, mat: Int32): List[Tri] =
+    def instanceTris(view: Mat4.Mat4, proj: Mat4.Mat4, screen: Screen, lut: Option[Texture3d.ColorLut], cull: Bool, opacity: Float64, placed: Placed, mat: Int32): List[Tri] =
         let f = placed#fields;
         let world = f#world;
         let nm = Mat4.normalMatrix(world);
@@ -704,7 +708,7 @@ pub mod SoftRaster3d {
             |> List.toVector;
         let idx = Mesh3d.indices(f#mesh);
         List.range(0, Vector.length(idx) / 3) |> List.flatMap(t ->
-            screenTris(screen, cull, -1, mat,
+            screenTris(screen, cull, -1, mat, opacity,
                        Vector.get(Vector.get(t * 3, idx), vertices) ::
                        Vector.get(Vector.get(t * 3 + 1, idx), vertices) ::
                        Vector.get(Vector.get(t * 3 + 2, idx), vertices) :: Nil))
@@ -733,20 +737,20 @@ pub mod SoftRaster3d {
         let tr = corner(1.0, 0.0);
         let br = corner(1.0, 1.0);
         let bl = corner(0.0, 1.0);
-        List.append(screenTris(screen, false, index, -1, tl :: tr :: br :: Nil),
-                    screenTris(screen, false, index, -1, tl :: br :: bl :: Nil))
+        List.append(screenTris(screen, false, index, -1, 1.0, tl :: tr :: br :: Nil),
+                    screenTris(screen, false, index, -1, 1.0, tl :: br :: bl :: Nil))
 
     def snapVertex(screen: Screen, v: Vector[Float64]): Vector[Float64] = SoftRaster3d.Psx.snapVertex(screen#vertexSnap, (screen#w, screen#h), v)
 
     /// clip の段の三角形を手前の面で切り（clipNear）、扇に割って画面へ写す。cull が真なら画面で反時計回り（裏）の物を捨てる。
-    def screenTris(screen: Screen, cull: Bool, ink: Int32, mat: Int32, tri: List[Vector[Float64]]): List[Tri] =
+    def screenTris(screen: Screen, cull: Bool, ink: Int32, mat: Int32, opacity: Float64, tri: List[Vector[Float64]]): List[Tri] =
         match List.map(projectVertex(screen), clipNear(screen#projection, tri)) {
             case v0 :: rest =>
                 List.zip(rest, List.drop(1, rest)) |> List.filterMap(pair -> {
                     let (v1, v2) = pair;
                     let area = SoftRaster3d.Internal.signedArea(v0, v1, v2);
                     if (Float64.abs(area) < 1.0e-12 or (cull and area < 0.0)) None
-                    else Some(Tri.Tri(Vector.append(v0, Vector.append(v1, v2)), area, ink, mat))
+                    else Some(Tri.Tri(Vector.append(v0, Vector.append(v1, v2)), area, ink, mat, opacity))
                 })
             case Nil => Nil
         }
@@ -795,7 +799,7 @@ pub mod SoftRaster3d {
         let bins: Array[List[Int32], r] = Array.repeat(rc, lh, Nil);
         // 後ろの三角形から先頭へ積むので、各行の並びは番号の小さい順になる（同じ深さなら先に渡した物が勝つ）。
         List.range(0, Vector.length(tris)) |> List.reverse |> List.forEach(ti -> {
-            let Tri.Tri(v, _, _, _) = Vector.get(ti, tris);
+            let Tri.Tri(v, _, _, _, _) = Vector.get(ti, tris);
             let s = stride();
             let ys = Vector.get(1, v) :: Vector.get(1 + s, v) :: Vector.get(1 + s * 2, v) :: Nil;
             let lo = Int32.max(0, SoftRaster3d.Internal.ceilInt(List.foldLeft(Float64.min, 1.0e18, ys) - 0.5));
@@ -807,11 +811,12 @@ pub mod SoftRaster3d {
     // ── 塗る ─────────────────────────────────────────────
 
     /// 三角形 ti が行 py（画素の中心の y）で覆う画素の奥行きを比べ、手前なら番号と重み（画面の段の λ0・λ1）を残す。
-    /// ビルボードの α の抜きと cutout の材質の α の抜きは、深度を書く前に行う（抜いた画素の奥の物が見える）。
+    /// ビルボードの α の抜きと cutout の材質の α の抜きと画素の模様の抜き（Scene3d.ditherKeepsPixel）は、深度を書く前に行う（抜いた画素の奥の物が見える）。
     def coverRow(lw: Int32, py: Float64, tris: Vector[Tri], inks: Vector[Ink], mats: Vector[Mat], time: Float64, affine: Float64, ti: Int32,
                  depth: Array[Float64, r], winner: Array[Int32, r],
                  w0: Array[Float64, r], w1: Array[Float64, r]): Unit \ r =
-        let Tri.Tri(v, area, ink, mat) = Vector.get(ti, tris);
+        let Tri.Tri(v, area, ink, mat, opacity) = Vector.get(ti, tris);
+        let yi = SoftRaster3d.Internal.floorInt(py);
         let s = stride();
         let (x0, y0, z0, q0) = (Vector.get(0, v), Vector.get(1, v), Vector.get(2, v), Vector.get(3, v));
         let (x1, y1, z1, q1) = (Vector.get(s, v), Vector.get(s + 1, v), Vector.get(s + 2, v), Vector.get(s + 3, v));
@@ -827,7 +832,7 @@ pub mod SoftRaster3d {
                 let l2 = 1.0 - l0 - l1;
                 let z = l0 * z0 + l1 * z1 + l2 * z2;
                 let covered = l0 >= 0.0 and l1 >= 0.0 and l2 >= 0.0 and z >= -1.0 and z <= 1.0 and z < Array.get(x, depth);
-                let keep = covered and (ink < 0 or {
+                let keep = covered and Scene3d.ditherKeepsPixel(x, yi, opacity) and (ink < 0 or {
                     let (u, uv) = perspectiveUv(v, l0, l1, l2, q0, q1, q2);
                     alphaOf(sampleInk(Vector.get(ink, inks), u, uv)) >= billboardCutoff()
                 }) and (mat < 0 or not isCutAway(Vector.get(mat, mats), time, affine, v, SoftRaster3d.Internal.perspectiveWeights(l0, l1, l2, q0, q1, q2)));
@@ -896,7 +901,7 @@ pub mod SoftRaster3d {
     // WhyNot: 段つきの絵を読む材質かを見てから隣を求める形にしない — 法線マップも隣の uv を読むので分岐が 2 つに割れる。ここは重みの
     //   足し算で済み、重い評価（隣の bindings からの評価）は ShaderEval.evalMaterial3Mip が段つきの材質だけで行う。
     def neighborWeights(tri: Tri, pixel: (Int32, Int32), l0: Float64, l1: Float64): NeighborWeights =
-        let Tri.Tri(v, area, _, _) = tri;
+        let Tri.Tri(v, area, _, _, _) = tri;
         let (px, py) = pixel;
         let stepOf = (k: Int32) -> if (Int32.remainder(k, 2) == 0) 1.0 else -1.0;
         let (sx, sy) = (stepOf(px), stepOf(py));
@@ -969,10 +974,11 @@ pub mod SoftRaster3d {
             if (Vec3.dot(p, p) < 1.0e-12) n else Vec3.normalized(p)
         }
 
-    /// cutout の材質 m で、この画素の α が materialCutoff() 未満か（cutout でない材質は捨てない）。
+    /// cutout の材質 m で、この画素の α が材質のしきい値未満か（cutout でない材質は捨てない）。
     def isCutAway(m: Mat, time: Float64, affine: Float64, v: Vector[Float64], weights: (Float64, Float64, Float64, Float64)): Bool =
-        let Mat.Mat(compiled, cutout, _, _, _, _, _) = m;
-        cutout and ShaderEval.evalMaterial3(compiled, materialSurfaceAt(affine, v, weights), time)#alpha < materialCutoff()
+        let Mat.Mat(compiled, cutoff, _, _, _, _, _) = m;
+        // WhyNot: cutoff が 0 の材質で α を求めない — cutout でない材質の画素ごとに材質の式を 1 回余分に回すことになる。
+        cutoff > 0.0 and ShaderEval.evalMaterial3(compiled, materialSurfaceAt(affine, v, weights), time)#alpha < cutoff
 
     def perspectiveUv(v: Vector[Float64], l0: Float64, l1: Float64, l2: Float64,
                       q0: Float64, q1: Float64, q2: Float64): (Float64, Float64) =
@@ -996,7 +1002,7 @@ pub mod SoftRaster3d {
                    lights: Lights, fog: Fog, eye: (Float64, Float64, Float64), lut: Texture3d.ColorLut,
                    depthBand: Option[(Float64, Float64)], pixel: (Int32, Int32),
                    l0: Float64, l1: Float64): (Float64, Float64, Float64, Float64) =
-        let Tri.Tri(v, _, ink, mat) = tri;
+        let Tri.Tri(v, _, ink, mat, _) = tri;
         let s = stride();
         let weights = SoftRaster3d.Internal.perspectiveWeights(l0, l1, 1.0 - l0 - l1, Vector.get(3, v), Vector.get(s + 3, v), Vector.get(s * 2 + 3, v));
         let (b0, b1, b2, _) = weights;
@@ -1050,7 +1056,7 @@ pub mod SoftRaster3d {
     /// 裏の三角形（画面で反時計回り。両面の材質の物だけが残る）は、光の計算の法線を裏返す（spec の Normal は裏返さない）。
     def materialPixel(tri: Tri, material: Mat, bake: Option[Baked], env: ShadeEnv, pixel: (Int32, Int32),
                       l0: Float64, l1: Float64): (Float64, Float64, Float64, Float64) =
-        let Tri.Tri(v, area, _, _) = tri;
+        let Tri.Tri(v, area, _, _, _) = tri;
         let s = stride();
         let weights = SoftRaster3d.Internal.perspectiveWeights(l0, l1, 1.0 - l0 - l1, Vector.get(3, v), Vector.get(s + 3, v), Vector.get(s * 2 + 3, v));
         let point = materialSurfaceAt(env#affine, v, weights);

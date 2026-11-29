@@ -278,6 +278,24 @@ mod TestDrawHash {
         Assert.assertTrue(plain != blended and plain != sided and blended != sided
                           and plain == withMaterial(m -> m |> Scene3d.withAlphaBlend(false) |> Scene3d.withDoubleSided(false)))
 
+    // 画素の模様で残す割合は 1（既定）なら鍵を変えず、0.5 なら変える。
+    @Test
+    def testDitherOpacityChangesKeyOnlyBelowOne(): Unit \ Assert =
+        let plain = sceneKeyOf(paintedTriangle(false));
+        Assert.assertTrue(plain == sceneKeyOf(paintedTriangle(false) |> Scene3d.withDitherOpacity(1.0))
+                          and plain != sceneKeyOf(paintedTriangle(false) |> Scene3d.withDitherOpacity(0.5)))
+
+    // cutout のしきい値は既定の 0.5 なら withCutout(true) と同じ鍵、0.3 なら変える。
+    @Test
+    def testCutoutThresholdChangesKeyOnlyOffDefault(): Unit \ Assert =
+        let withMaterial = (f: Scene3d.Material3d -> Scene3d.Material3d) -> {
+            let i = paintedTriangle(false);
+            let m = Scene3d.instanceFieldsOf(i)#material |> Option.map(f);
+            sceneKeyOf(m |> Option.map(mm -> Scene3d.withMaterial(mm, i)) |> Option.getWithDefault(i))
+        };
+        let cut = withMaterial(Scene3d.withCutout(true));
+        Assert.assertTrue(cut == withMaterial(Scene3d.withAlphaCutoff(0.5)) and cut != withMaterial(Scene3d.withAlphaCutoff(0.3)))
+
     // 空（sky）を付けると鍵が変わり、曲がりだけが違っても鍵が変わる。
     @Test
     def testSkyChangesKey(): Unit \ Assert =

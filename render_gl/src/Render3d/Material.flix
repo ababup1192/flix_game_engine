@@ -59,7 +59,7 @@ mod Render3d.Material {
     pub def bindMaterial(gl: GlContext, state: State, gen: Int64, source: TextureSource, bound: Array[Int32, Static], entry: MaterialEntry,
                          m: Scene3d.MaterialFields, head: MeshDraw): Unit \ IO =
         let locs = entry#uniforms#locs;
-        put1i(gl, locs, R3dUniform.Cutout, if (m#cutout) 1 else 0);
+        put1f(gl, locs, R3dUniform.Cutout, RenderUtil.f32(Scene3d.cutoutUniformOf(m)));
         // WhyNot: ShaderDoc.materialParamValues で並べない — あちらは上限を超えた tex を 0 にする前の Spec から名前を拾い、
         //   compile3d が uParamN に割り当てた並び（0 にした後）と食い違う余地がある。uniform を宣言した側の並びで引く。
         entry#paramNames |> List.forEachWithIndex((i, name) ->

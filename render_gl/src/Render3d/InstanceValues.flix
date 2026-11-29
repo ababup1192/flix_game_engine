@@ -1,5 +1,6 @@
 // Render3d.InstanceValues — 1 回の prepare の batch に 1 体ごとの値の番号を振り、値を Float の並びへ詰める所（計画の側。GPU を呼ばない）。
-// 1 体 = 32 float（RGBA の 8 組）: 0〜3 組 = world の列・4〜6 組 = 法線の行列の列の xyz・7 組 = tint の rgb（線形）。4 組の w = emissionIntensity・5 組の w = 姿勢の行（float で 2^24 まで正確）。
+// 1 体 = 32 float（RGBA の 8 組）: 0〜3 組 = world の列・4〜6 組 = 法線の行列の列の xyz・7 組 = tint の rgb（線形）。4 組の w = emissionIntensity・5 組の w = 姿勢の行（float で 2^24 まで正確）・
+// 7 組の w（31 番）= 画素の模様で残す割合（Scene3d.withDitherOpacity。MultiMesh は 1）。
 // 番号は prepare（WebGPU は場面）の中の通し番号で、上げるのは backend: GL は RGBA32F の絵（Render3d.GlRows.Instancing・頂点シェーダーが uInstanceBase + gl_InstanceID で引く）・
 // WebGPU は instance の頂点の buffer（Render3d.WebGpuRenderer・行の頭の物は draw の firstInstance）。
 // WhyNot: pub を外さない — 1 体の長さを GLSL と WGSL の字を作る所（Render3dGlsl・Render3dWgsl。Render3d の外）が読む（親の Render3d が pub でないので、ゲームからは見えない）。
@@ -85,6 +86,7 @@ pub mod Render3d.InstanceValues {
         Array.put(RenderUtil.f32(emission), 19, scratch);
         Array.put(0.0f32, 23, scratch);
         Array.put(0.0f32, 27, scratch);
+        Array.put(1.0f32, 31, scratch);
         packOrCarry(out, scratch, carry, gen, mm, count);
         Array.put(first + count, 0, next);
         let head = { fields = Scene3d.instanceFieldsOf(MultiMesh3d.headOf(mm)), pose = None, poseRow = 0, culled = false };
@@ -161,7 +163,7 @@ pub mod Render3d.InstanceValues {
             packMultiFrom(out, scratch, t, colors, i + 1, end)
         }
 
-    // 1 体の 3×4（行優先）を、packDraw と同じ 32 個の並び（world の列・法線の行列の列・tint）にする。15・19・23・27 は numberMultiMesh が先に置く。
+    // 1 体の 3×4（行優先）を、packDraw と同じ 32 個の並び（world の列・法線の行列の列・tint）にする。15・19・23・27・31 は numberMultiMesh が先に置く。
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る packMultiFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
     def packMultiOne(out: FloatBuffer, scratch: Array[Float32, Static], t: Vector[Float64], colors: Option[Vector[Float64]], i: Int32): Unit \ IO =
@@ -213,7 +215,8 @@ pub mod Render3d.InstanceValues {
                 Array.put(0.0f32, 23, scratch);
                 Array.put(0.0f32, 27, scratch);
                 Array.put(RenderUtil.f32(emissionIntensityOf(d)), 19, scratch);
-                putTint(fields#tint, scratch)
+                putTint(fields#tint, scratch);
+                Array.put(RenderUtil.f32(fields#ditherOpacity), 31, scratch)
             case PackMode.ShadowDepth => ()
         };
         Array.put(Int32.toFloat32(d#poseRow), 23, scratch);

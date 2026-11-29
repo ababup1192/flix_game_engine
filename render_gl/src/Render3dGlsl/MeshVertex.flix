@@ -81,7 +81,8 @@ mod Render3dGlsl.MeshVertex {
     def instanceDeclarations(): String =
         Render3d.Uniforms.glslDeclarations(R3dUniform.InstanceTexture :: R3dUniform.InstanceBase :: Nil) +
         "flat out vec3 vTint;\n" +
-        "flat out float vEmissionIntensity;\n"
+        "flat out float vEmissionIntensity;\n" +
+        "flat out float vDither;\n"
 
     /// main の頭: 1 体ごとの値を読む。model = world の行列・normalMatrix = 法線の行列。
     def instancePrelude(): String =
@@ -96,7 +97,9 @@ mod Render3dGlsl.MeshVertex {
         "    vec4 instanceNormal1 = ${texel(5)};\n" +
         "    vec4 instanceNormal2 = ${texel(6)};\n" +
         "    mat4 normalMatrix = mat4(vec4(instanceNormal0.xyz, 0.0), vec4(instanceNormal1.xyz, 0.0), vec4(instanceNormal2.xyz, 0.0), vec4(0.0, 0.0, 0.0, 1.0));\n" +
-        "    vTint = ${texel(7)}.rgb;\n" +
+        "    vec4 instanceTint = ${texel(7)};\n" +
+        "    vTint = instanceTint.rgb;\n" +
+        "    vDither = instanceTint.a;\n" +
         "    vEmissionIntensity = instanceNormal0.w;\n"
 
     /// 置いた物の頂点シェーダーの組み立て。declarations = 足す属性と uniform・prelude = main の頭・

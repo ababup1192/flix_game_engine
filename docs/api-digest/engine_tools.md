@@ -1,4 +1,4 @@
-<!-- engine v0.118.0 / 生成: 2026-11-28 -->
+<!-- engine v0.118.0 / 生成: 2026-11-29 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_tools
@@ -385,8 +385,6 @@
 ## SoftRaster3d — `engine_tools/src/SoftRaster3d.flix`
 - ビルボードの絵の α がこれ未満の画素は捨てる。
   `pub def billboardCutoff(): Float64`
-- cutout の材質で、α がこれ未満の画素は捨てる。
-  `pub def materialCutoff(): Float64`
 - 光の量を 1 点で求める材料（engine の開発用の口。gl-parity の式の行と engine_tools のテストが GL と値をそろえて確かめる）。
   `pub type alias LightProbe = { environment = Scene3d.Environment3d, pointLights = List[Scene3d.PointLight], spotLights = List[Scene3d.SpotLight], units = Scene3d.LightUnits, unitsPerMeter = Float64, sun = Option[{ toward = Vec3.Vec3, color = Vec3.Vec3, lit = Float64 }] }`
 - Legacy・unitsPerMeter 1・太陽なしの材料。

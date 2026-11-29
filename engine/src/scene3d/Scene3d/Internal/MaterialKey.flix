@@ -9,7 +9,8 @@ pub mod Scene3d.Internal.MaterialKey {
         let wrap = if (m#wrap == Scene3d.Wrap.Clamp) "clamp" else "repeat";
         let reads = Scene3d.materialTexReadsOf(m) |> List.map(match (name, filter) -> "${name}:${filter}") |> String.intercalate(",");
         let params = Map.toList(m#params) |> List.map(match (k, v) -> "${k}=${v}") |> String.intercalate(",");
-        "${force m#shaderHash}|${wrap}|${m#cutout}|${m#doubleSided}|${m#emissionIntensity}|${m#maxMipLevels}|${reads}|${params}"
+        let cutout = if (m#cutout and m#cutoutThreshold != Scene3d.defaultCutoutThreshold()) "true@${m#cutoutThreshold}" else "${m#cutout}";
+        "${force m#shaderHash}|${wrap}|${cutout}|${m#doubleSided}|${m#emissionIntensity}|${m#maxMipLevels}|${reads}|${params}"
 
     /// materialKeyOf に、つながない材質（半透明・法線マップ・metallicRoughness・screenAoOnBlend）の欄も足した鍵。
     /// 欄の違う材質の物を 1 つの形につないで、頭の材質で描いてしまわない所（デカールのつなぎ）が使う。

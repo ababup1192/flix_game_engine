@@ -221,15 +221,21 @@ mod TestGltf.Emissive {
     def testDoubleSidedDoesNotMakeAMaterial(): Unit \ {Assert, IO} =
         Assert.assertTrue(Option.isEmpty(firstPart(read(glbWith(withoutBase(",\"doubleSided\":true"), true, red(), green(), linear())))#material))
 
-    /// MASK の alphaCutoff が 0.5 でなければ、材質を名指して 1 行知らせる（0.5 で抜く）。
+    /// MASK の alphaCutoff 0.3 は、材質のしきい値 0.3 になる。
     @Test
-    def testMaskCutoffOtherThanHalfIsWarned(): Unit \ {Assert, IO} =
+    def testMaskCutoffBecomesMaterialThreshold(): Unit \ {Assert, IO} =
+        let m = read(glbWith(withBase(",\"alphaMode\":\"MASK\",\"alphaCutoff\":0.3"), true, red(), green(), linear()));
+        Assert.assertEq(expected = Some(0.3), firstPart(m)#material |> Option.map(Scene3d.cutoutThresholdOf))
+
+    /// MASK の alphaCutoff が 0.5 でなくても、標準エラーへ何も出さない。
+    @Test
+    def testMaskCutoffOtherThanHalfIsSilent(): Unit \ {Assert, IO} =
         let old = System.err;
         let buf = new ByteArrayOutputStream();
         System.setErr(new PrintStream(buf, true));
         discard read(Vector.drop(buf.size(), glbWith(withBase(",\"alphaMode\":\"MASK\",\"alphaCutoff\":0.3"), true, red(), green(), linear())));
         System.setErr(old);
-        Assert.assertTrue(String.contains(substr = "alphaCutoff 0.3", buf.toString()))
+        Assert.assertEq(expected = "", buf.toString())
 
     // ════════════════════════════════════════════════════════════════════
     // 材質の口

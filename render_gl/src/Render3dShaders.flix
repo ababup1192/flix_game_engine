@@ -445,6 +445,24 @@ pub mod Render3dShaders {
     /// PS1 風の uv つきの形の、画面の上でまっすぐつなぐ uv。
     pub def uvAffineVarying(): ShaderAst.Varying = varyingOf("vUvAffine", ShaderAst.Ty.Vec2, 8, ShaderAst.Interp.Affine)
 
+    /// 1 体ごとの画素の模様で残す割合（Scene3d.withDitherOpacity。1 で全部描く。1 体ごとの値の 31 番）。
+    pub def ditherVarying(): ShaderAst.Varying = varyingOf("vDither", ShaderAst.Ty.F32, 9, ShaderAst.Interp.Flat)
+
+    /// 描き先の左上を 0 とする画素 p の Bayer のしきい値 (表の値 + 0.5) / 16（Scene3d.Psx.bayerThresholdAt）。
+    pub def ditherThreshold(): Definition =
+        let (pp, p) = param(IVec2.IVec2, "p");
+        let (declI, idx) = let_("i", add(mul(paren(bitAnd(y(p), i(3))), i(4)), paren(bitAnd(x(p), i(3)))));
+        ShaderAst.function("r3d_ditherThreshold", ShaderAst.Ty.F32, pp :: Nil,
+            declI :: ret(div(paren(add(at(bayerTable(), idx), f("0.5"))), f("16.0"))) :: Nil)
+
+    /// 画素の模様で透かす discard（vDither が 1 未満で、画素のしきい値が vDither 以上なら捨てる。Scene3d.ditherKeepsPixel と同じ式）。
+    /// 画素の位置は uPsxTarget（PS1 風でない場面にも毎回入る）で描き先の左上を 0 にそろえ、GL と WebGPU の模様を同じにする。
+    // WhyNot: 透かす物だけ別のプログラムの版にしない — 割合は 1 体ごとの値で、版を増やすと batch が分かれ、プログラムの数も倍になる。
+    def ditherDiscard(): ShaderAst.Statement =
+        let o = ShaderAst.varying(Float.Float, ditherVarying());
+        let threshold = call(Float.Float, ditherThreshold(), arg(ShaderAst.pixelFromTopLeft(psxTargetRect())) :: Nil);
+        ifInline(ShaderAst.and_(lt(o, f("1.0")), le(o, threshold)), ShaderAst.discard_())
+
     /// 材質の部品: definition = 部品の字（GLSL は uniform と関数・WGSL は binding の宣言と関数。片方の言語の本文だけを持つ）・
     /// cutoutAlpha = cutout の判定の α（部品の字。materialEval の albedo を albedo の名前で読む）・readsTextures = 部品が sg_texMip を定義するか（絵を読む材質）。
     pub type alias MaterialPart = { definition = Definition, cutoutAlpha = Expr[Float], readsTextures = Bool }
@@ -492,10 +510,11 @@ pub mod Render3dShaders {
         (if (psxUv) uvPerspectiveVarying() :: Nil else if (surface#uv) uvVarying() :: Nil else Nil) :::
         (if (surface#lightmap) uv2Varying() :: Nil else Nil) :::
         (if (isNormalMapped(surface)) tangentVarying() :: Nil else Nil) :::
-        (if (psxUv) uvAffineVarying() :: Nil else Nil)
+        (if (psxUv) uvAffineVarying() :: Nil else Nil) :::
+        (ditherVarying() :: Nil)
 
     /// 頂点の色のプログラムの frag が受ける varying。
-    pub def litInputs(): List[ShaderAst.Varying] = worldVarying() :: normalVarying() :: colorVarying() :: tintVarying() :: Nil
+    pub def litInputs(): List[ShaderAst.Varying] = worldVarying() :: normalVarying() :: colorVarying() :: tintVarying() :: ditherVarying() :: Nil
 
     // ── feature の関数（変種のフラグが名前のある点に差し込む物） ──
 
@@ -602,7 +621,7 @@ pub mod Render3dShaders {
                                    wgslHead + "\nlet metalRough = material.metalRough;")
         else ShaderAst.rawStatement(head + "materialEval(albedo, emission);", wgslHead)
 
-    /// 材質の frag の main の本文（材質の値 → cutout の discard → uDepthOut の枝 → 表裏 → 法線 → 影 → 光 → PBR → 出口）。
+    /// 材質の frag の main の本文（画素の模様の discard → 材質の値 → cutout の discard → uDepthOut の枝 → 表裏 → 法線 → 影 → 光 → PBR → 出口）。
     /// 光の式は頂点の色のプログラムと同じで、頂点の色の代わりに materialEval の albedo を使う（頂点の色は材質の Spec が VertexColor で読む）。
     /// uDepthOut = 1 なら cutout で抜いた後の奥行きの灰色を書く（Output.Depth の cutout の材質）。
     /// surface#blend = 出す α を材質の α に（半透明）・surface#doubleSided = 裏の面は光の計算の法線を裏返す・surface#coverage = cutout を discard でなく alpha to coverage の α で抜く・
@@ -619,7 +638,9 @@ pub mod Render3dShaders {
         let emission = ShaderAst.ref(Vec3.Vec3, "emission");
         let tint = ShaderAst.varying(Vec3.Vec3, tintVarying());
         let intensity = ShaderAst.varying(Float.Float, emissionIntensityVarying());
-        let cutout = if (surface#coverage) Nil else ifInline(ShaderAst.and_(u(Boolean.Boolean, R3dUniform.Cutout), lt(alpha, f("0.5"))), ShaderAst.discard_()) :: Nil;
+        // WhyNot: cutout かどうかを別の旗で読まない — cutout でない材質の uCutout は 0 で、α < 0 は起きない（Scene3d.cutoutUniformOf）。
+        let threshold = u(Float.Float, R3dUniform.Cutout);
+        let cutout = if (surface#coverage) Nil else ifInline(lt(alpha, threshold), ShaderAst.discard_()) :: Nil;
         let depthOut = ShaderAst.ifBlock(ShaderAst.eq(u(Int.Int, R3dUniform.DepthOut), i(1)), depthGrayOut(world, true));
         let (declFacing, facing) = let_("facingNormal", ternary(ShaderAst.frontFacing(), outward, neg(outward)));
         let faceNormal = if (surface#doubleSided) facing else outward;
@@ -642,7 +663,7 @@ pub mod Render3dShaders {
         let (declLight, light) = let_("light", lightOf);
         // WhyNot: alpha to coverage に絵の α をそのまま渡さない — ぼけた α の絵では縁が数画素の幅で透け、cutout の固い縁に見えない。
         let outAlpha =
-            if (surface#coverage) clamp(add(div(paren(sub(alpha, f("0.5"))), ShaderAst.max(ShaderAst.fwidth(alpha), f("1e-4"))), f("0.5")), f("0.0"), f("1.0"))
+            if (surface#coverage) clamp(add(div(paren(sub(alpha, threshold)), ShaderAst.max(ShaderAst.fwidth(alpha), f("1e-4"))), f("0.5")), f("0.0"), f("1.0"))
             else if (surface#blend) ShaderAst.a(albedo)
             else f("1.0");
         let toScreen = (c: Expr[Vec3]) -> ShaderAst.emit(ShaderAst.vec4FromVec3(feature#colorOut(c), outAlpha));
@@ -660,11 +681,11 @@ pub mod Render3dShaders {
             else
                 toScreen(call(Vec3.Vec3, surfaceOut(),
                               arg(toLinear3(ShaderAst.rgb(albedo))) :: arg(tint) :: arg(light) :: arg(emission) :: arg(intensity) :: arg(world) :: arg(ShaderAst.bool(true)) :: Nil)) :: Nil;
-        materialNames(surface) ::: (materialEval(surface#metallicRoughness, occluded) :: Nil) ::: cutout ::: (depthOut :: Nil) :::
+        (ditherDiscard() :: materialNames(surface)) ::: (materialEval(surface#metallicRoughness, occluded) :: Nil) ::: cutout ::: (depthOut :: Nil) :::
         (if (surface#doubleSided) declFacing :: Nil else Nil) ::: (declN :: Nil) ::: shadowsBeforeLight(feature, { point = world, shift = faceNormal, normal = n, screenAo = not surface#blend or surface#screenAoOnBlend }) :::
         occlusionStatements ::: (declLight :: Nil) ::: shade
 
-    /// 頂点の色のプログラムの frag の main の本文（vColor は頂点シェーダーが線形へ戻し済み）。
+    /// 頂点の色のプログラムの frag の main の本文（画素の模様の discard の後に光を当てる。vColor は頂点シェーダーが線形へ戻し済み）。
     pub def litFragmentBody(v: Render3d.ProgramKey.ShaderVariant): List[ShaderAst.Statement] =
         let feature = featureOf(v);
         let world = ShaderAst.varying(Vec3.Vec3, worldVarying());
@@ -673,7 +694,7 @@ pub mod Render3dShaders {
                          arg(ShaderAst.varying(Vec3.Vec3, colorVarying())) :: arg(ShaderAst.varying(Vec3.Vec3, tintVarying())) ::
                          arg(call(Vec3.Vec3, lightAt(Render3d.ProgramKey.lightVariantOf(v), feature#spotShadow(spotShadow())), arg(world) :: arg(n) :: Nil)) :: arg(ShaderAst.vec3Splat(f("0.0"))) :: arg(f("1.0")) ::
                          arg(world) :: arg(ShaderAst.bool(true)) :: Nil);
-        (declN :: Nil) ::: shadowsBeforeLight(feature, { point = world, shift = n, normal = n, screenAo = true }) :::
+        (ditherDiscard() :: declN :: Nil) ::: shadowsBeforeLight(feature, { point = world, shift = n, normal = n, screenAo = true }) :::
         (ShaderAst.emit(ShaderAst.vec4FromVec3(feature#colorOut(color), f("1.0"))) :: Nil)
 
     /// 材質の frag の入口。bindings = WGSL の binding の宣言（wgslDeclarations。GL の描き手は空）。
