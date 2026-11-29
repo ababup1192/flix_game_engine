@@ -3,7 +3,7 @@ mod Render3d.TestJointTexture {
     import fge.gl.RecordingGl
     import java.nio.FloatBuffer
     use Render3d.GlRows.DataTexture.{heightFor}
-    use Render3d.FakeGl.{cmdOf, dest, freshRecorded, freshState, noTexture, paint, paintTo, passDest, poseAt, recordingGl, sceneOf, shadowSpot, skinnedAt, stderrOf, timesCalled, viewport}
+    use Render3d.FakeGl.{cmdOf, dest, freshRecorded, freshState, noTexture, paint, paintTo, passDest, poseAt, prepare, recordingGl, sceneOf, shadowSpot, skinnedAt, stderrOf, timesCalled, viewport}
     use Render3d.PoseRows.{assignRow, noRows, packRows, withPoseRow}
     use Render3d.GlRows.JointTexture.{upload}
 
@@ -231,8 +231,8 @@ mod Render3d.TestJointTexture {
         let log = freshRecorded();
         let gl = recordingGl(log);
         let state = freshState();
-        let first = Render3d.prepareNumbered(gl, state, 1i64, noTexture, dest(), cmdOf(sceneOf(skinnedAt(poseAt(1.0)) :: Nil)) :: Nil);
-        discard Render3d.prepareNumbered(gl, state, 1i64, noTexture, dest(), cmdOf(sceneOf(skinnedAt(poseAt(2.0)) :: Nil)) :: Nil);
+        let first = prepare(gl, state, 1i64, noTexture, dest(), cmdOf(sceneOf(skinnedAt(poseAt(1.0)) :: Nil)) :: Nil);
+        discard prepare(gl, state, 1i64, noTexture, dest(), cmdOf(sceneOf(skinnedAt(poseAt(2.0)) :: Nil)) :: Nil);
         first#draw(viewport(), 0);
         let binds = Ref.get(log#jointBinds);
         Assert.assertEq(expected = (3, true, true), (List.length(binds), List.head(binds) == List.last(binds), List.nth(1, binds) != List.head(binds)))
@@ -254,7 +254,7 @@ mod Render3d.TestJointTexture {
         let gl = recordingGl(log);
         let state = freshState();
         let tiny = { resolution = Scene3d.Resolution.Design, size = { x = 0.4, y = 0.4 } | sceneOf(skinnedAt(poseAt(1.0)) :: Nil) };
-        discard Render3d.prepareNumbered(gl, state, 1i64, noTexture, dest(), cmdOf(tiny) :: Nil);
+        discard prepare(gl, state, 1i64, noTexture, dest(), cmdOf(tiny) :: Nil);
         Assert.assertEq(expected = 1, timesCalled("drawElementsInstanced", log))
 
     /// 1 回の prepare の 2 つの場面が同じ姿勢なら、行は 1 つで上げるのも 1 回。

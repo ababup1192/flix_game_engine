@@ -1,6 +1,6 @@
 // 3D の描き手の太陽の光（Scene3d.directionalLight）: 影の地図を描くか・何枚描くか・知らせ・シェーダーの字（記録する GL と字で確かめる）。
 mod Render3d.TestRender3dSun {
-    use Render3d.FakeGl.{cmdOf, freshRecorded, freshState, paint, recordingGl, sceneOf, shadowSpot, stderrOf, timesCalled}
+    use Render3d.FakeGl.{cmdOf, freshRecorded, freshState, paint, paintWithChars, recordingGl, sceneOf, shadowSpot, stderrOf, timesCalled}
 
     def sunLight(shadow: Option[Scene3d.DirectionalShadow]): Scene3d.DirectionalLight =
         { shadow = shadow | Scene3d.directionalLight(Vec3.v3(0.3, -1.0, 0.4)) }
@@ -55,15 +55,6 @@ mod Render3d.TestRender3dSun {
         let scene = { spotLights = shadowSpot() :: Nil | sunScene(Some(sunLight(Some(smallShadow())))) };
         paint(recordingGl(log), freshState(), cmdOf(scene) :: Nil);
         Assert.assertEq(expected = (2, 3), (timesCalled("texImageDepth24", log), timesCalled("drawElementsInstanced", log)))
-
-    /// 全体の登録の絵 "chars"（番号 3）だけがある絵の引き先。
-    def charsTexture(name: String): Option[Scene3dRenderer.RegisteredTexture] \ IO =
-        checked_ecast(if (name == "chars") Some({ texId = 3, width = 16.0, height = 16.0, flipped = false, version = "" }) else None)
-
-    /// 1 回の prepare で絵 "chars" を引ける場面を準備して描く。
-    def paintWithChars(log: Render3d.FakeGl.Recorded, scene: Scene3d.Scene3dCmd): Unit \ IO =
-        let prepared = Render3d.prepareNumbered(recordingGl(log), freshState(), 1i64, charsTexture, Render3d.FakeGl.dest(), cmdOf(scene) :: Nil);
-        prepared#draw(Render3d.FakeGl.viewport(), 0)
 
     /// 目の前（z = 0）に立てた絵 "chars" のビルボード。
     def charBoard(): Scene3d.Billboard3d =

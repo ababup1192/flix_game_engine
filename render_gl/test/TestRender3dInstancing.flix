@@ -1,6 +1,6 @@
 // 1 体ごとの値（Render3d.InstanceValues と GL の Render3d.GlRows.Instancing）を、場面の準備から draw まで通した試験。GL は呼び出しを控える偽物。
 mod Render3d.TestInstancing {
-    use Render3d.FakeGl.{Recorded, cmdOf, dest, freshOneByOne, freshRecorded, freshState, noTexture, paint, plainTriangle, poseAt, recordingGl, sceneOf, skinnedAt, stderrOf, timesCalled, viewport}
+    use Render3d.FakeGl.{Recorded, cmdOf, dest, freshOneByOne, freshRecorded, freshState, noTexture, paint, paintNumbered, plainTriangle, prepare, poseAt, recordingGl, sceneOf, skinnedAt, stderrOf, timesCalled, viewport}
 
     def solidMaterial(): Scene3d.Material3d =
         Scene3d.material({ name = "solid", cycleRate = 0.0, bindings = Nil, out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid({ r = 0.5, g = 0.5, b = 0.5 }), alpha = ShaderDoc.Field.Const(1.0) }) })
@@ -56,8 +56,8 @@ mod Render3d.TestInstancing {
         let log = freshRecorded();
         let gl = recordingGl(log);
         let state = freshState();
-        let first = Render3d.prepareNumbered(gl, state, 1i64, noTexture, dest(), cmdOf(sceneOf(skinnedAt(poseAt(1.0)) :: Nil)) :: Nil);
-        discard Render3d.prepareNumbered(gl, state, 1i64, noTexture, dest(), cmdOf(sceneOf(skinnedAt(poseAt(2.0)) :: Nil)) :: Nil);
+        let first = prepare(gl, state, 1i64, noTexture, dest(), cmdOf(sceneOf(skinnedAt(poseAt(1.0)) :: Nil)) :: Nil);
+        discard prepare(gl, state, 1i64, noTexture, dest(), cmdOf(sceneOf(skinnedAt(poseAt(2.0)) :: Nil)) :: Nil);
         first#draw(viewport(), 0);
         let binds = Ref.get(log#instanceBinds);
         Assert.assertEq(expected = (true, true, 2), (List.head(binds) == List.last(binds), List.nth(1, binds) != List.head(binds), Map.size(Ref.get(state#instances#texturesRef))))
@@ -69,12 +69,9 @@ mod Render3d.TestInstancing {
         let gl = recordingGl(log);
         let state = freshState();
         let behind = Scene3d.meshInstance(plainTriangle(), Mat4.translate(Vec3.v3(0.0, 0.0, -50.0)));
-        let draw = (gen: Int64) -> {
-            let prepared = Render3d.prepareNumbered(gl, state, gen, noTexture, dest(), cmdOf(sceneOf(behind :: Nil)) :: Nil);
-            prepared#draw(viewport(), 0)
-        };
-        draw(1i64);
-        draw(7i64);
+        let cmds = cmdOf(sceneOf(behind :: Nil)) :: Nil;
+        paintNumbered(gl, state, 1i64, noTexture, dest(), cmds);
+        paintNumbered(gl, state, 7i64, noTexture, dest(), cmds);
         let used = Render3d.MeshTable.createdOf(state#meshes) |> Map.valuesOf |> List.map(e -> { let (_, _, lastUsed) = e; lastUsed });
         Assert.assertEq(expected = (Nil, 7i64 :: Nil), (Ref.get(log#instanceCounts), used))
 

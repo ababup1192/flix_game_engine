@@ -197,10 +197,31 @@ mod Render3d.FakeGl {
 
     pub def viewport(): Scene3dRenderer.Viewport = { x = 0, y = 0, width = 64, height = 64, scaleX = 1.0, scaleY = 1.0 }
 
+    /// Render3d.prepareNumbered を世代 gen・絵の引き先 textureOf・描き先 target で呼ぶ。
+    // WhyNot: テストから Render3d.prepareNumbered を直に呼ばない — 準備の本体が呼ぶ所ごとにインライン展開され、テストの def ごとに同じ大きなコードが書き写される。
+    @DontInline
+    pub def prepare(gl: GlContext, state: Render3d.State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
+                    target: Scene3dRenderer.Dest, cmds: List[Scene3d.RenderCmd]): Scene3dRenderer.Prepared \ IO =
+        Render3d.prepareNumbered(gl, state, gen, textureOf, target, cmds)
+
+    /// 世代 gen の 1 回の prepare で場面を準備して、全部の場面を描く。
+    @DontInline
+    pub def paintNumbered(gl: GlContext, state: Render3d.State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
+                          target: Scene3dRenderer.Dest, cmds: List[Scene3d.RenderCmd]): Unit \ IO =
+        let prepared = prepare(gl, state, gen, textureOf, target, cmds);
+        List.range(0, List.length(cmds)) |> List.forEach(i -> prepared#draw(viewport(), i))
+
     /// 1 回の prepare で場面を準備して、全部の場面を描く。
     pub def paintTo(gl: GlContext, state: Render3d.State, target: Scene3dRenderer.Dest, cmds: List[Scene3d.RenderCmd]): Unit \ IO =
-        let prepared = Render3d.prepareNumbered(gl, state, 1i64, noTexture, target, cmds);
-        List.range(0, List.length(cmds)) |> List.forEach(i -> prepared#draw(viewport(), i))
+        paintNumbered(gl, state, 1i64, noTexture, target, cmds)
+
+    /// 全体の登録の絵 "chars"（番号 3）だけがある絵の引き先。
+    pub def charsTexture(name: String): Option[Scene3dRenderer.RegisteredTexture] \ IO =
+        checked_ecast(if (name == "chars") Some({ texId = 3, width = 16.0, height = 16.0, flipped = false, version = "" }) else None)
+
+    /// 新しい State で、絵 "chars" を引ける 1 回の prepare で場面を準備して描く。
+    pub def paintWithChars(log: Recorded, scene: Scene3d.Scene3dCmd): Unit \ IO =
+        paintNumbered(recordingGl(log), freshState(), 1i64, charsTexture, dest(), cmdOf(scene) :: Nil)
 
     pub def paint(gl: GlContext, state: Render3d.State, cmds: List[Scene3d.RenderCmd]): Unit \ IO = paintTo(gl, state, dest(), cmds)
 

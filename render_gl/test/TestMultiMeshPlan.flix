@@ -23,18 +23,29 @@ mod Render3d.TestMultiMeshPlan {
 
     /// scene を計画して番号を振った場面と、振った体の数（番号の次）。材質は全部使えると答える。
     def numbered(scene: Scene3d.Scene3dCmd): (ScenePlan[MeshBatch], Int32) \ IO =
+        let (grouped, plan) = plannedOf(scene);
+        numberedOf(grouped, plan)
+
+    /// scene を計画した組と、頭の場面の計画（材質は全部使えると答える）。
+    // WhyNot: numbered の本体へ計画と番号振りを並べない — 2 つの段がどちらもインライン展開され、1 つの def のコードが大きくなる。
+    @DontInline
+    def plannedOf(scene: Scene3d.Scene3dCmd): (Render3d.ScenePlan.Grouped, ScenePlan[Render3d.Batch.SpanBatch]) \ IO =
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let grouped = groupScenes(planner, caps(), 1, cmdOf(scene) :: Nil);
         let answer = Vector.range(0, Vector.length(grouped#requests)) |> Vector.map(k -> k + 1);
         let (plans, _) = planScenes(planner, caps(), answer, grouped);
+        match List.head(plans) {
+            case Some(pl) => (grouped, pl)
+            case None     => bug!("plan")
+        }
+
+    /// plan に 0 番から番号を振った場面と、振った体の数（番号の次）。
+    @DontInline
+    def numberedOf(grouped: Render3d.ScenePlan.Grouped, plan: ScenePlan[Render3d.Batch.SpanBatch]): (ScenePlan[MeshBatch], Int32) \ IO =
         let out = FloatBuffer.allocate(32 * 4096);
         let scratch = Array.repeat(Static, 32, 0.0f32);
         let next = Array#{0} @ Static;
         let carry = freshMultiCarry();
-        let plan = match List.head(plans) {
-            case Some(pl) => pl
-            case None     => bug!("plan")
-        };
         let mapped = mapBatchesWithMultiMeshes(numberSpan(out, scratch, 4096, next, grouped#members), numberMultiMesh(out, scratch, 4096, next, carry, 1i64), plan);
         (mapped, Array.get(0, next))
 

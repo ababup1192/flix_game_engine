@@ -2,7 +2,7 @@
 mod Render3d.TestPointShadowVariants {
     import java.security.MessageDigest
     import java.util.HexFormat
-    use Render3d.FakeGl.{cmdOf, freshRecorded, freshState, paint, recordingGl, sceneOf, timesCalled}
+    use Render3d.FakeGl.{cmdOf, freshRecorded, freshState, paint, paintWithChars, recordingGl, sceneOf, timesCalled}
 
     def sha256(text: String): String = unsafe IO {
         HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(String.toBytes(text)))
@@ -263,13 +263,6 @@ mod Render3d.TestPointShadowVariants {
         Assert.assertEq(expected = 1, String.split(regex = "点光源の影の mapSize", printed) |> List.length |> (n -> n - 1))
 
     // ── ビルボードの影の板（点光源の面・倍率）──
-
-    def charsTexture(name: String): Option[Scene3dRenderer.RegisteredTexture] \ IO =
-        checked_ecast(if (name == "chars") Some({ texId = 3, width = 16.0, height = 16.0, flipped = false, version = "" }) else None)
-
-    def paintWithChars(log: Render3d.FakeGl.Recorded, scene: Scene3d.Scene3dCmd): Unit \ IO =
-        let prepared = Render3d.prepareNumbered(recordingGl(log), freshState(), 1i64, charsTexture, Render3d.FakeGl.dest(), cmdOf(scene) :: Nil);
-        prepared#draw(Render3d.FakeGl.viewport(), 0)
 
     def boardAt(x: Float64): Scene3d.Billboard3d =
         Scene3d.billboard("chars", { position = { x = 0.0, y = 0.0 }, size = { x = 16.0, y = 16.0 } }, Vec3.v3(x, 0.0, 0.0), { x = 1.0, y = 2.0 })
