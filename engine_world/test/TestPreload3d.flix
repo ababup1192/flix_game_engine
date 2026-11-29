@@ -47,9 +47,6 @@ mod TestPreload3d {
 
     def design(): Vec2.Vec2 = { x = 8.0, y = 8.0 }
 
-    def atlas(): FontAtlas =
-        { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0, lineGap = 0.0, glyphs = Map.empty() }
-
     def withOnePass(app: App[Int32, ef]): App[Int32, ef] =
         app |> App.withPassPlan(_ -> checked_ecast(Render.passPlan({ name = "pass", clear = RenderTarget.LoadOp.ClearTransparent, items = Nil } :: Nil)))
 
@@ -61,27 +58,12 @@ mod TestPreload3d {
 
     /// app の 1 コマで描き手が受けた op の並び（preload3d はその key・render = renderCommands。Pass の分と画面の分で 2 回出る）。
     def opsWith(cache: App.Internal.Paint.TileCache, app: App[Int32, {}]): List[String] \ IO =
-        let log = Ref.fresh(Static, Nil);
-        RenderTarget.runNoop(() -> run {
-            discard App.Internal.Paint.renderFrame(app, _ -> (), None, design(), Display.desktop(design()), 0,
-                                                   App.Internal.Paint.plainLook(Nil), cache, None, false)
-        } with handler Platform.Draw2d {
-            def renderCommands(_sprites, _tileMaps, _polygons, _staticLayers, k) = { Ref.put("render" :: Ref.get(log), log); k(()) }
-            def drawSurface(_cmd, k) = k(())
-            def fillLetterbox(_texture, k) = k(())
-        } with handler Platform.Draw3d {
-            def drawScene3d(_cmd, k) = k(())
-            def preload3d(cmd, k) = { Ref.put(cmd#key :: Ref.get(log), log); k(Scene3d.noPreload()) }
-        } with handler Platform.GpuResources {
-            def initTileBuffer(_instances, _k) = bug!("unused")
-            def updateTileBuffer(_vaoId, _instances, _k) = bug!("unused")
-            def ensureTexture(_name, _key, _w, _h, _argb, k) = k(())
-            def ensureGlyphs(_textureName, _codepoints, k) = k(())
-            def getFontAtlas(_name, k) = k(atlas())
-            def getTextureInfo(_name, k) = k(None)
-            def buildProgram(_spec, k) = k(GpuHandle.wrapShaderProgram(0))
-        });
-        List.reverse(Ref.get(log))
+        snd(RenderStub.frame(app, Display.desktop(design()), 0, cache, Scene3d.noPreload(), _ -> ()))
+            |> List.filterMap(op -> match op {
+                case RenderStub.RenderOp.Render(_)    => Some("render")
+                case RenderStub.RenderOp.Preload(key) => Some(key)
+                case _                                => None
+            })
 
     def opsOf(app: App[Int32, {}]): List[String] \ IO = opsWith(App.Internal.Paint.freshTileCache(), app)
 
@@ -115,26 +97,8 @@ mod TestPreload3d {
     def testProgressReachesTheNextViewCtx(): Unit \ {Assert, IO} =
         let seen = Ref.fresh(Static, Nil);
         let app = App.make(0) |> App.withView((ctx, _world) -> unsafe IO { Ref.put(ctx#preload3d :: Ref.get(seen), seen); Nil }) |> planned;
-        let once = (cache: App.Internal.Paint.TileCache) -> RenderTarget.runNoop(() -> run {
-            let (next, _, _) = App.Internal.Paint.renderFrame(app, _ -> (), None, design(), Display.desktop(design()), 0,
-                                                              App.Internal.Paint.plainLook(Nil), cache, None, false);
-            next
-        } with handler Platform.Draw2d {
-            def renderCommands(_sprites, _tileMaps, _polygons, _staticLayers, k) = k(())
-            def drawSurface(_cmd, k) = k(())
-            def fillLetterbox(_texture, k) = k(())
-        } with handler Platform.Draw3d {
-            def drawScene3d(_cmd, k) = k(())
-            def preload3d(_cmd, k) = k({ done = 1, total = 2 })
-        } with handler Platform.GpuResources {
-            def initTileBuffer(_instances, _k) = bug!("unused")
-            def updateTileBuffer(_vaoId, _instances, _k) = bug!("unused")
-            def ensureTexture(_name, _key, _w, _h, _argb, k) = k(())
-            def ensureGlyphs(_textureName, _codepoints, k) = k(())
-            def getFontAtlas(_name, k) = k(atlas())
-            def getTextureInfo(_name, k) = k(None)
-            def buildProgram(_spec, k) = k(GpuHandle.wrapShaderProgram(0))
-        });
+        let once = (cache: App.Internal.Paint.TileCache) ->
+            fst(RenderStub.frame(app, Display.desktop(design()), 0, cache, { done = 1, total = 2 }, _ -> ()));
         discard once(once(App.Internal.Paint.freshTileCache()));
         Assert.assertEq(expected = (1, 2) :: (0, 1) :: Nil, Ref.get(seen) |> List.map(p -> (p#done, p#total)))
 

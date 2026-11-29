@@ -39,7 +39,8 @@ mod TestSaveFormat {
     def text(json: Json): String = Util.Json.toPrettyString(2, json)
 
     /// f を disk の上で流し、結果と流した後の disk を返す。
-    def onDisk(disk: Disk, f: Unit -> a \ ef + Fs.FileRead + Fs.FileWrite): (a, Disk) \ ef =
+    // WhyNot: 結果と効果を型の引数にしない — 13 個の op の handler を呼ぶ型ごとに作り直し、テストのコンパイルが重くなる。
+    def onDisk(disk: Disk, f: Unit -> Result[String, Option[Json]] \ Fs.FileRead + Fs.FileWrite): (Result[String, Option[Json]], Disk) =
         region rc {
             let files = Ref.fresh(rc, disk);
             let found = path -> Map.get(path, Ref.get(files)) |> Option.toOk(IoError.IoError(IoError.ErrorKind.NotFound, path));
@@ -66,6 +67,11 @@ mod TestSaveFormat {
             };
             (result, Ref.get(files))
         }
+
+    /// 書く f を disk の上で流し、結果と流した後の disk を返す。
+    def savedOn(disk: Disk, f: Unit -> Result[String, Unit] \ Fs.FileRead + Fs.FileWrite): (Result[String, Unit], Disk) =
+        let (result, after) = onDisk(disk, () -> f() |> Result.map(_ -> None));
+        (result |> Result.map(_ -> ()), after)
 
     def v1Text(): String = "{\"version\": 1, \"hp\": 10}"
 
@@ -120,39 +126,39 @@ mod TestSaveFormat {
 
     @Test
     def testSaveOverOlderVersionKeepsOldTextAsBackup(): Unit \ Assert =
-        let (_, disk) = onDisk(Map#{ "saves/a.json" => v1Text() }, () -> SaveFormat.save("saves/a.json", lifeData(10), demoFormat()));
+        let (_, disk) = savedOn(Map#{ "saves/a.json" => v1Text() }, () -> SaveFormat.save("saves/a.json", lifeData(10), demoFormat()));
         Assert.assertEq(expected = Some(v1Text()), Map.get(SaveFormat.backupPath("saves/a.json", 1), disk))
 
     @Test
     def testSaveWritesCurrentVersionEnvelope(): Unit \ Assert =
-        let (_, disk) = onDisk(Map#{ "saves/a.json" => v1Text() }, () -> SaveFormat.save("saves/a.json", lifeData(10), demoFormat()));
+        let (_, disk) = savedOn(Map#{ "saves/a.json" => v1Text() }, () -> SaveFormat.save("saves/a.json", lifeData(10), demoFormat()));
         Assert.assertEq(expected = Some(text(SaveFormat.wrap(lifeData(10), demoFormat()))), Map.get("saves/a.json", disk))
 
     @Test
     def testSaveDoesNotOverwriteExistingBackupOfSameVersion(): Unit \ Assert =
         let backup = SaveFormat.backupPath("saves/a.json", 1);
-        let (_, disk) = onDisk(Map#{ "saves/a.json" => v1TextOther(), backup => v1Text() }, () -> SaveFormat.save("saves/a.json", lifeData(10), demoFormat()));
+        let (_, disk) = savedOn(Map#{ "saves/a.json" => v1TextOther(), backup => v1Text() }, () -> SaveFormat.save("saves/a.json", lifeData(10), demoFormat()));
         Assert.assertEq(expected = Some(v1Text()), Map.get(backup, disk))
 
     @Test
     def testSaveOverCurrentVersionMakesNoBackup(): Unit \ Assert =
         let current = text(SaveFormat.wrap(lifeData(5), demoFormat()));
-        let (_, disk) = onDisk(Map#{ "saves/a.json" => current }, () -> SaveFormat.save("saves/a.json", lifeData(6), demoFormat()));
+        let (_, disk) = savedOn(Map#{ "saves/a.json" => current }, () -> SaveFormat.save("saves/a.json", lifeData(6), demoFormat()));
         Assert.assertEq(expected = None, Map.get(SaveFormat.backupPath("saves/a.json", 3), disk))
 
     @Test
     def testSaveOverFutureVersionIsErr(): Unit \ Assert =
-        let (result, _) = onDisk(Map#{ "saves/a.json" => futureText() }, () -> SaveFormat.save("saves/a.json", lifeData(6), demoFormat()));
+        let (result, _) = savedOn(Map#{ "saves/a.json" => futureText() }, () -> SaveFormat.save("saves/a.json", lifeData(6), demoFormat()));
         Assert.assertTrue(Result.isErr(result))
 
     @Test
     def testSaveOverFutureVersionKeepsFile(): Unit \ Assert =
-        let (_, disk) = onDisk(Map#{ "saves/a.json" => futureText() }, () -> SaveFormat.save("saves/a.json", lifeData(6), demoFormat()));
+        let (_, disk) = savedOn(Map#{ "saves/a.json" => futureText() }, () -> SaveFormat.save("saves/a.json", lifeData(6), demoFormat()));
         Assert.assertEq(expected = Some(futureText()), Map.get("saves/a.json", disk))
 
     @Test
     def testSaveOverBrokenTextWrites(): Unit \ Assert =
-        let (_, disk) = onDisk(Map#{ "saves/a.json" => "not json" }, () -> SaveFormat.save("saves/a.json", lifeData(6), demoFormat()));
+        let (_, disk) = savedOn(Map#{ "saves/a.json" => "not json" }, () -> SaveFormat.save("saves/a.json", lifeData(6), demoFormat()));
         Assert.assertEq(expected = Some(text(SaveFormat.wrap(lifeData(6), demoFormat()))), Map.get("saves/a.json", disk))
 
     @Test
@@ -198,12 +204,12 @@ mod TestSaveFormat {
 
     @Test
     def testSaveOverFutureVersionNamesGameVersion(): Unit \ Assert =
-        let (result, _) = onDisk(Map#{ "saves/a.json" => futureTextGameVersion() }, () -> SaveFormat.save("saves/a.json", lifeData(6), demoFormat()));
+        let (result, _) = savedOn(Map#{ "saves/a.json" => futureTextGameVersion() }, () -> SaveFormat.save("saves/a.json", lifeData(6), demoFormat()));
         Assert.assertEq(expected = Err("saves/a.json は今より新しい版（9 版・1.6.0 で書いた）なので上書きしない"), result)
 
     @Test
     def testSaveWritesGameVersion(): Unit \ Assert =
-        let (_, disk) = onDisk(Map.empty(), () -> SaveFormat.save("saves/a.json", lifeData(6), demoFormatAt140()));
+        let (_, disk) = savedOn(Map.empty(), () -> SaveFormat.save("saves/a.json", lifeData(6), demoFormatAt140()));
         Assert.assertEq(expected = Some("1.4.0"), Map.get("saves/a.json", disk) |> Option.flatMap(written -> SaveFormat.gameVersionOf(parsed(written))))
 
     @Test
@@ -230,17 +236,17 @@ mod TestSaveFormat {
 
     @Test
     def testSaveOverOlderVersionWithGameVersionKeepsBackup(): Unit \ Assert =
-        let (_, disk) = onDisk(Map#{ "saves/a.json" => v1Text() }, () -> SaveFormat.save("saves/a.json", lifeData(10), demoFormatAt140()));
+        let (_, disk) = savedOn(Map#{ "saves/a.json" => v1Text() }, () -> SaveFormat.save("saves/a.json", lifeData(10), demoFormatAt140()));
         Assert.assertEq(expected = Some(v1Text()), Map.get(SaveFormat.backupPath("saves/a.json", 1), disk))
 
     @Test
     def testSaveOverOlderVersionWritesNewGameVersion(): Unit \ Assert =
-        let (_, disk) = onDisk(Map#{ "saves/a.json" => v1Text() }, () -> SaveFormat.save("saves/a.json", lifeData(10), demoFormatAt140()));
+        let (_, disk) = savedOn(Map#{ "saves/a.json" => v1Text() }, () -> SaveFormat.save("saves/a.json", lifeData(10), demoFormatAt140()));
         Assert.assertEq(expected = Some("1.4.0"), Map.get("saves/a.json", disk) |> Option.flatMap(written -> SaveFormat.gameVersionOf(parsed(written))))
 
     @Test
     def testSaveValueWritesGameVersion(): Unit \ Assert =
-        let (_, disk) = onDisk(Map.empty(), () -> SaveFormat.saveValue("saves/a.json", DemoLife.DemoLife(7), demoFormatAt140()));
+        let (_, disk) = savedOn(Map.empty(), () -> SaveFormat.saveValue("saves/a.json", DemoLife.DemoLife(7), demoFormatAt140()));
         Assert.assertEq(expected = Some("1.4.0"), Map.get("saves/a.json", disk) |> Option.flatMap(written -> SaveFormat.gameVersionOf(parsed(written))))
 }
 

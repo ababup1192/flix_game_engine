@@ -238,92 +238,119 @@ pub mod Timeline {
     /// noTempo に拍・小節の長さを渡すと 1 拍 = 1 秒で数える（拍を秒へ直すときは Timeline.tempo を渡す）。
     pub def secondsOf(tempo: Tempo, d: Duration): Float64 = toSeconds(tempo, advanceBy(tempo, zero(), d))
 
+    /// build の走査の途中の値。書き間違いは BuildAcc の 2 つ目に別に集める
+    /// （1 つの record に混ぜると、書き間違いの case ごとに欄 11 個の record を組み直す）。
+    type alias BuildRec[a] = { spans = Map[a, (Pos, Pos)], cues = List[(Float64, Int32, Int32, String)],
+                               waits = List[Float64], fitted = Map[String, Float64],
+                               prevStart = Pos, end = Pos, order = Int32,
+                               segments = Map[a, Int32], lengths = Map[a, Pos],
+                               passed = Int32, lastWait = Float64 }
+
+    enum BuildAcc[a] {
+        case BuildAcc(BuildRec[a], List[BuildError[a]])
+    }
+
+    def anchorOf(tempo: Tempo, r: BuildRec[a], place: Place[a]): Result[BuildError[a], Pos] with Order[a] = match place {
+        case Place.End               => Ok(r#end)
+        case Place.WithPrevious      => Ok(r#prevStart)
+        case Place.AtStartOf(o)      => Map.get(o, r#spans) |> Option.map(fst) |> Option.toOk(BuildError.UnknownAnchor(o))
+        case Place.AtEndOf(o)        => Map.get(o, r#spans) |> Option.map(snd) |> Option.toOk(BuildError.UnknownAnchor(o))
+        case Place.At(d)             => Ok(advanceBy(tempo, zero(), d))
+        case Place.AfterAll(anchors) => anchors |> List.foldLeft((found, entry) -> {
+            let (p, gap) = entry;
+            Result.flatMap(known -> anchorOf(tempo, r, p) |> Result.map(base -> latest(tempo, known, advanceBy(tempo, base, gap))), found)
+        }, Ok(zero()))
+    }
+
+    /// start から finish までの長さ。
+    def spanLength(tempo: Tempo, d: Duration, start: Pos, finish: Pos): Pos = match d {
+        // 長さは長さのまま秒へ直す（終わりから頭を引くと 0.3 が 0.2999999999999998 になる）
+        case Duration.ToNextBar   => { beats = finish#beats - start#beats, seconds = finish#seconds - start#seconds }
+        case Duration.ToBeat(_)   => { beats = finish#beats - start#beats, seconds = finish#seconds - start#seconds }
+        case Duration.ToPickup(_) => { beats = finish#beats - start#beats, seconds = finish#seconds - start#seconds }
+        case other                => advanceBy(tempo, zero(), other)
+    }
+
+    /// 長さを合わせる音を clipSeconds で fitted に足す。同じ音に違う長さが来たら書き間違い。
+    def fitCues(cues: List[Cue], clipSeconds: Float64, fitted: Map[String, Float64], errors: List[BuildError[a]]): (Map[String, Float64], List[BuildError[a]]) =
+        cues |> List.filter(cue -> cue#fitted) |> List.foldLeft((fc, cue) -> {
+            let (m, errs) = fc;
+            match Map.get(cue#sound, m) {
+                case Some(known) if Float64.abs(known - clipSeconds) > 1.0e-9 =>
+                    (m, BuildError.FittedLengthConflict(cue#sound) :: errs)
+                case _ => (Map.insert(cue#sound, clipSeconds, m), errs)
+            }
+        }, (fitted, errors))
+
+    def placeStep(tempo: Tempo, r: BuildRec[a], errors: List[BuildError[a]], s: Step[a], base: Pos): BuildAcc[a] with Order[a] =
+        let start = advanceBy(tempo, base, s#delay);
+        let finish = advanceBy(tempo, start, s#length);
+        let startSeconds = toSeconds(tempo, start);
+        let length = spanLength(tempo, s#length, start, finish);
+        let clipSeconds = Float64.max(0.0, toSeconds(tempo, length));
+        let segment = r#passed;
+        let placed = s#cues |> List.zipWithIndex |> List.map(pair -> {
+            let (i, cue) = pair;
+            (toSeconds(tempo, advanceBy(tempo, start, cue#offset)), segment, r#order + i, cue#sound)
+        });
+        let (fitted, conflicts) = fitCues(s#cues, clipSeconds, r#fitted, errors);
+        BuildAcc.BuildAcc(
+            { spans = Map.insert(s#tag, (start, finish), r#spans),
+              cues = List.reverse(placed) ::: r#cues,
+              waits = if (s#isWait) startSeconds :: r#waits else r#waits,
+              segments = Map.insert(s#tag, segment, r#segments),
+              lengths = Map.insert(s#tag, length, r#lengths),
+              passed = if (s#isWait) r#passed + 1 else r#passed,
+              lastWait = if (s#isWait) startSeconds else r#lastWait,
+              fitted = fitted,
+              prevStart = start,
+              end = latest(tempo, r#end, finish),
+              order = r#order + List.length(s#cues) },
+            conflicts)
+
+    def buildStep(tempo: Tempo, acc: BuildAcc[a], s: Step[a]): BuildAcc[a] with Order[a] =
+        let BuildAcc.BuildAcc(r, errors) = acc;
+        let failed = e -> BuildAcc.BuildAcc(r, e :: errors);
+        match anchorOf(tempo, r, s#place) {
+            case Err(e) => failed(e)
+            case Ok(_) if Map.memberOf(s#tag, r#spans) => failed(BuildError.DuplicateTag(s#tag))
+            case Ok(_) if s#isWait and not List.isEmpty(s#cues) => failed(BuildError.SoundOnWait(s#tag))
+            case Ok(_) if not tempo#hasBeat and usesBeats(s) => failed(BuildError.BeatsWithoutTempo(s#tag))
+            case Ok(base) if not s#isWait and toSeconds(tempo, advanceBy(tempo, base, s#delay)) < r#lastWait =>
+                failed(BuildError.PlacedBeforeWait(s#tag))
+            case Ok(base) => placeStep(tempo, r, errors, s, base)
+        }
+
+    /// (時刻, 区切り, 書いた順, 音) を時刻 → 区切り → 書いた順の昇順にした音の列。
+    def sortSounds(cues: List[(Float64, Int32, Int32, String)]): Vector[SoundAt] =
+        cues
+            |> Sort.sortStableWith((x, y) -> {
+                let (ax, sx, ox, _) = x;
+                let (ay, sy, oy, _) = y;
+                let byTime = ax <=> ay;
+                let bySegment = sx <=> sy;
+                if (byTime != Comparison.EqualTo) byTime
+                else if (bySegment != Comparison.EqualTo) bySegment
+                else ox <=> oy
+            })
+            |> List.map(c -> { let (at, segment, _, name) = c; { at = at, segment = segment, sound = name } })
+            |> List.toVector
+
     /// 並べた行を秒の時刻表にする。前の行にしか頼らないので 1 回の走査で決まる。
     /// 書き間違いは全部集めて Err で返す（場面ごとのテスト 1 本で止める）。
     pub def build(tempo: Tempo, steps: List[Step[a]]): Result[List[BuildError[a]], Timeline[a]] with Order[a] =
-        let init = { spans = (Map.empty(): Map[a, (Pos, Pos)]), cues = (Nil: List[(Float64, Int32, Int32, String)]),
-                     waits = (Nil: List[Float64]), fitted = (Map.empty(): Map[String, Float64]),
-                     errors = (Nil: List[BuildError[a]]), prevStart = zero(), end = zero(), order = 0,
-                     segments = (Map.empty(): Map[a, Int32]), lengths = (Map.empty(): Map[a, Pos]),
-                     passed = 0, lastWait = -1.0 };
-        let built = List.foldLeft((acc, s) -> {
-            def anchorOf(place: Place[a]): Result[BuildError[a], Pos] = match place {
-                case Place.End               => Ok(acc#end)
-                case Place.WithPrevious      => Ok(acc#prevStart)
-                case Place.AtStartOf(o)      => Map.get(o, acc#spans) |> Option.map(fst) |> Option.toOk(BuildError.UnknownAnchor(o))
-                case Place.AtEndOf(o)        => Map.get(o, acc#spans) |> Option.map(snd) |> Option.toOk(BuildError.UnknownAnchor(o))
-                case Place.At(d)             => Ok(advanceBy(tempo, zero(), d))
-                case Place.AfterAll(anchors) => anchors |> List.foldLeft((found, entry) -> {
-                    let (p, gap) = entry;
-                    Result.flatMap(known -> anchorOf(p) |> Result.map(base -> latest(tempo, known, advanceBy(tempo, base, gap))), found)
-                }, Ok(zero()))
-            };
-            let anchor = anchorOf(s#place);
-            match anchor {
-                case Err(e) => { errors = e :: acc#errors | acc }
-                case Ok(_) if Map.memberOf(s#tag, acc#spans) => { errors = BuildError.DuplicateTag(s#tag) :: acc#errors | acc }
-                case Ok(_) if s#isWait and not List.isEmpty(s#cues) => { errors = BuildError.SoundOnWait(s#tag) :: acc#errors | acc }
-                case Ok(_) if not tempo#hasBeat and usesBeats(s) => { errors = BuildError.BeatsWithoutTempo(s#tag) :: acc#errors | acc }
-                case Ok(base) if not s#isWait and toSeconds(tempo, advanceBy(tempo, base, s#delay)) < acc#lastWait =>
-                    { errors = BuildError.PlacedBeforeWait(s#tag) :: acc#errors | acc }
-                case Ok(base) =>
-                    let start = advanceBy(tempo, base, s#delay);
-                    let finish = advanceBy(tempo, start, s#length);
-                    let startSeconds = toSeconds(tempo, start);
-                    // 長さは長さのまま秒へ直す（終わりから頭を引くと 0.3 が 0.2999999999999998 になる）
-                    let length = match s#length {
-                        case Duration.ToNextBar => { beats = finish#beats - start#beats, seconds = finish#seconds - start#seconds }
-                        case Duration.ToBeat(_) => { beats = finish#beats - start#beats, seconds = finish#seconds - start#seconds }
-                        case Duration.ToPickup(_) => { beats = finish#beats - start#beats, seconds = finish#seconds - start#seconds }
-                        case other              => advanceBy(tempo, zero(), other)
-                    };
-                    let clipSeconds = Float64.max(0.0, toSeconds(tempo, length));
-                    let segment = acc#passed;
-                    let placed = s#cues |> List.zipWithIndex |> List.map(pair -> {
-                        let (i, cue) = pair;
-                        (toSeconds(tempo, advanceBy(tempo, start, cue#offset)), segment, acc#order + i, cue#sound)
-                    });
-                    let (fitted, conflicts) = s#cues |> List.filter(cue -> cue#fitted) |> List.foldLeft((fc, cue) -> {
-                        let (m, errs) = fc;
-                        match Map.get(cue#sound, m) {
-                            case Some(known) if Float64.abs(known - clipSeconds) > 1.0e-9 =>
-                                (m, BuildError.FittedLengthConflict(cue#sound) :: errs)
-                            case _ => (Map.insert(cue#sound, clipSeconds, m), errs)
-                        }
-                    }, (acc#fitted, acc#errors));
-                    { spans = Map.insert(s#tag, (start, finish), acc#spans),
-                      cues = List.reverse(placed) ::: acc#cues,
-                      waits = if (s#isWait) startSeconds :: acc#waits else acc#waits,
-                      segments = Map.insert(s#tag, segment, acc#segments),
-                      lengths = Map.insert(s#tag, length, acc#lengths),
-                      passed = if (s#isWait) acc#passed + 1 else acc#passed,
-                      lastWait = if (s#isWait) startSeconds else acc#lastWait,
-                      fitted = fitted,
-                      errors = conflicts,
-                      prevStart = start,
-                      end = latest(tempo, acc#end, finish),
-                      order = acc#order + List.length(s#cues) }
-            }
-        }, init, steps);
-        if (not List.isEmpty(built#errors)) Err(List.reverse(built#errors))
+        let init: BuildRec[a] = { spans = Map.empty(), cues = Nil, waits = Nil, fitted = Map.empty(),
+                                  prevStart = zero(), end = zero(), order = 0,
+                                  segments = Map.empty(), lengths = Map.empty(), passed = 0, lastWait = -1.0 };
+        let BuildAcc.BuildAcc(built, errors) = List.foldLeft((acc, s) -> buildStep(tempo, acc, s), BuildAcc.BuildAcc(init, Nil), steps);
+        if (not List.isEmpty(errors)) Err(List.reverse(errors))
         else {
             let clips = built#spans |> Map.mapWithKey((tag, span) -> {
                 let (start, _) = span;
                 let length = Map.get(tag, built#lengths) |> Option.getWithDefault(zero());
                 { tag = tag, start = toSeconds(tempo, start), dur = Float64.max(0.0, toSeconds(tempo, length)) }
             });
-            let sounds = built#cues
-                |> Sort.sortStableWith((x, y) -> {
-                    let (ax, sx, ox, _) = x;
-                    let (ay, sy, oy, _) = y;
-                    let byTime = ax <=> ay;
-                    let bySegment = sx <=> sy;
-                    if (byTime != Comparison.EqualTo) byTime
-                    else if (bySegment != Comparison.EqualTo) bySegment
-                    else ox <=> oy
-                })
-                |> List.map(c -> { let (at, segment, _, name) = c; { at = at, segment = segment, sound = name } })
-                |> List.toVector;
+            let sounds = sortSounds(built#cues);
             let lastSound = Vector.foldLeft((m, s) -> Float64.max(m, s#at), 0.0, sounds);
             Ok(TimelineData.TimelineData({
                 clips = clips, segments = built#segments, sounds = sounds,
