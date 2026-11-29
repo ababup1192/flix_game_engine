@@ -131,7 +131,7 @@ pub mod Flow {
 
     pub def vocabOf(app: App.App[w, ef], world: w): Vocab =
         let r = App.rec(app);
-        let table = r#flow;
+        let table = App.Internal.RecFields.flowOf(r);
         let roles = table#roles;
         { roles = roles(world) |> List.map(snd) |> List.distinct,
           probes = table#probes |> List.map(row -> (row#name, kindOf(row#read), row#doc)),
@@ -420,7 +420,7 @@ pub mod Flow {
             case Step.Wait(span, opt)   => frames(ctx, line, countOf(ctx, span, opt), Set.empty(), opt, c)
             case Step.Until(expr, max)  => waitFor(ctx, line, None, expr, framesIn(ctx, max), c)
             case Step.Drive(name, expr, max) =>
-                match r#flow#drives |> List.find(row -> row#name == name) {
+                match App.Internal.RecFields.flowOf(r)#drives |> List.find(row -> row#name == name) {
                     case None      => Err({ cursor = c, at = line, why = "操作 '${name}' は表に無い", seen = "" })
                     case Some(row) => waitFor(ctx, line, Some(row), expr, framesIn(ctx, max), c)
                 }
@@ -471,7 +471,7 @@ pub mod Flow {
         let cut = (world: w) -> { world = world, history = world :: Nil, awaiting = None | c };
         let stop = why -> { cursor = c, at = line, why = "saveload: ${why}", seen = "" };
         let held = not Set.isEmpty(c#hand#held) or c#hand#button;
-        let trip = App.rec(ctx#app)#flow#saveRoundTrip;
+        let trip = App.Internal.RecFields.flowOf(App.rec(ctx#app))#saveRoundTrip;
         if (held) Err(stop("押しっぱなしの物がある（release してから書く）"))
         else match (ctx#fresh, trip) {
             case (None, _)               => Ok(cut(c#world))
@@ -497,7 +497,7 @@ pub mod Flow {
         let checked = ctx#readyOn and not raw;
         let readied = if (checked) untilReady(ctx, line, c0) else Ok(c0);
         readied |> Result.flatMap(c -> {
-            let replies = App.rec(ctx#app)#flow#replies;
+            let replies = App.Internal.RecFields.flowOf(App.rec(ctx#app))#replies;
             let keys = keysOf(ctx, target, c#world);
             let clicking = match target { case Target.Point(x, y) => Some({ x = x, y = y }) case _ => None };
             if (Option.isEmpty(clicking) and Set.isEmpty(keys))
@@ -546,7 +546,7 @@ pub mod Flow {
 
     /// 入力を受けられるまで（ready が Ready になるまで）何も触らずに待つ。今の World で問う（1 フレーム遅れてよい）。
     def untilReady(ctx: Ctx[w, ef], line: Line, c0: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
-        match App.rec(ctx#app)#flow#ready {
+        match App.Internal.RecFields.flowOf(App.rec(ctx#app))#ready {
             case None => Ok(c0)
             case Some(readyOf) =>
                 def loop(left: Int32, c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef = match readyOf(c#world) {
@@ -664,7 +664,7 @@ pub mod Flow {
 
     /// 返事を待っている押し方の番号が進んだか。
     def answered(ctx: Ctx[w, ef], c: PlayState[w]): Bool =
-        match (c#awaiting, App.rec(ctx#app)#flow#replies) {
+        match (c#awaiting, App.Internal.RecFields.flowOf(App.rec(ctx#app))#replies) {
             case (Some(wait), Some(f)) => f(c#world) != wait#seq
             case _                     => true
         }
@@ -705,7 +705,7 @@ pub mod Flow {
     def keysOf(ctx: Ctx[w, ef], target: Target, world: w): Set[Key] =
         match target {
             case Target.Role(name) =>
-                let roles = App.rec(ctx#app)#flow#roles;
+                let roles = App.Internal.RecFields.flowOf(App.rec(ctx#app))#roles;
                 roles(world) |> List.find(entry -> snd(entry) == name) |> Option.map(entry -> Set#{fst(entry)})
                     |> Option.getWithDefault(Set.empty())
             case Target.Keys(keys)  => keys
@@ -783,7 +783,7 @@ pub mod Flow {
         let r = App.rec(app);
         if (name == fingerprintProbe()) r#fingerprint |> Option.map(f -> Value.Text(fingerprintOf(f(world))))
         else if (name == worldProbe()) Some(Value.Text(WorldHash.sha256Of(App.summaryWorldOf(app, world))))
-        else r#flow#probes |> List.find(row -> row#name == name) |> Option.map(row -> match row#read {
+        else App.Internal.RecFields.flowOf(r)#probes |> List.find(row -> row#name == name) |> Option.map(row -> match row#read {
             case Probe.Num(f)  => Value.Num(f(world))
             case Probe.Text(f) => Value.Text(f(world))
             case Probe.Flag(f) => Value.Flag(f(world))

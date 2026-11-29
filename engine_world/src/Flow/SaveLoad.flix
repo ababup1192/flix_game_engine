@@ -25,7 +25,7 @@ pub mod Flow.SaveLoad {
     pub def compareRuns(app: App.App[w, ef], path: String,
                         plain: Result[Flow.Failure[w], Flow.Outcome[w]], reloaded: Result[Flow.Failure[w], Flow.Outcome[w]]): Result[List[String], String] =
         let unknown = unknownUnsaved(app);
-        match (plain, reloaded, App.rec(app)#flow#saveRoundTrip) {
+        match (plain, reloaded, App.Internal.RecFields.flowOf(App.rec(app))#saveRoundTrip) {
             case (_, _, None) => Err("FAIL ${path}: saveload の行があるが flow の表（App.withFlow）に saveRoundTrip が無い" :: Nil)
             case _ if not List.isEmpty(unknown) =>
                 Err("FAIL ${path}: saveRoundTrip の unsaved に問い（probes）に無い名前がある: ${String.intercalate("・", unknown)}（問いの名前を変えたら unsaved も直す）" :: Nil)
@@ -38,7 +38,7 @@ pub mod Flow.SaveLoad {
 
     /// unsaved に挙げたのに probes に無い名前（挙げた順）。
     pub def unknownUnsaved(app: App.App[w, ef]): List[String] =
-        let flow = App.rec(app)#flow;
+        let flow = App.Internal.RecFields.flowOf(App.rec(app));
         let names = flow#probes |> List.map(row -> row#name) |> List.toSet;
         flow#saveRoundTrip |> Option.map(rt -> rt#unsaved) |> Option.getWithDefault(Nil) |> List.filter(name -> not Set.memberOf(name, names))
 
@@ -92,7 +92,7 @@ pub mod Flow.SaveLoad {
 
     /// 比べる問いの名前（ゲームの probes の順・unsaved に挙げた名前を除く）。
     def probeNames(app: App.App[w, ef]): List[String] =
-        let flow = App.rec(app)#flow;
+        let flow = App.Internal.RecFields.flowOf(App.rec(app));
         let unsaved = flow#saveRoundTrip |> Option.map(rt -> List.toSet(rt#unsaved)) |> Option.getWithDefault(Set.empty());
         flow#probes |> List.map(row -> row#name) |> List.filter(name -> not Set.memberOf(name, unsaved))
 

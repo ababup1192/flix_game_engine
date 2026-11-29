@@ -147,20 +147,20 @@ pub mod App {
     pub type alias Rec[w: Type, ef: Eff] = {
         init = Vec2.Vec2 -> w \ ef,                                // design 解像度 → 出発点の World（launch が画面サイズを渡して呼ぶ）
         startupSystems = List[w -> w \ ef],                        // 起動時に 1 回だけ・追加順
-        updateSystems = List[(Frame, w) -> w \ ef],                // 毎フレーム・追加順
+        updateSystems = App.Internal.RecFields.SystemsOf[w, ef],                // 毎フレーム・追加順
         reload = Option[(GameEngine.Key, w -> w \ {Fs.FileRead})], // ホットリロード（キーと、ファイル読みの副作用）
         watch = List[(String, w -> w \ {Fs.FileRead})],            // 保存検知のホットリロード（パスと関数）の列・追加順
         reloadPaths = Option[List[String]],                        // freshWorld の読み直しが読む Doc のパス（自前の reloadOn で分からない時は None）
         // World を (置き場所, 見せたい物) の列へ投影する。None のゲームは App に描画させず自分の
         // システム内で描く（タイルマップ等の複数チャンネルを直接組むゲーム向け）。
-        view = Option[(ViewCtx, w) -> List[Render.PlacedItem] \ ef],
+        view = Option[App.Internal.RecFields.ViewFn[w, ef]],
         // 本編より先にレンダーターゲットへ描く計画（列は追加順に描く・名前ごとの倍率）。各ターゲットは名前の
         // テクスチャになり、view から Render.sprite(名前, z) で貼れる。カメラ・zoom は
         // 掛からない（ターゲットの中は常に design 座標そのまま — カメラを効かせたい絵は
         // view と同じ composeScene をゲーム側で通してから渡す）。
         passes = w -> Render.PassPlan \ ef,
         // 画面全体の後がけ（withPostStack）。View が返す絵に掛け、HUD とデバッグの重ねには掛けない。
-        postStack = Option[App.Internal.Paint.PostInput[w] -> App.Internal.Paint.FramePlan \ ef],
+        postStack = Option[App.Internal.RecFields.PostStackFn[w, ef]],
         screenClear = Color,                                       // 画面の地の色（実機の起動で project.json の clearColor・後がけの場面の Pass を消す色の既定）
         // 既定フォント以外に使うフォントの名前（project.json の fonts[].name）。ここに宣言した
         // 名前だけが ViewCtx#fontOf で引ける。withFonts で足す。
@@ -177,35 +177,35 @@ pub mod App {
         cameraBounds = Option[w -> Rect2.Rect2 \ ef],
         // 視差レイヤ（factor, view）の列・追加順。camera の動きに factor を掛けた速さで流れる
         // world 空間の絵（factor 0.3 の遠景など）。主 view より先に並ぶが、重なりは zIndex が決める。
-        parallaxLayers = List[(Float64, (ViewCtx, w) -> List[Render.PlacedItem] \ ef)],
+        parallaxLayers = List[(Float64, App.Internal.RecFields.ViewFn[w, ef])],
         // カメラを掛けずに描く絵（スコア等の HUD）。合流時に z が HUD の範囲（ZBand.liftHud）へ
         // 持ち上がるので、world の z に関わらず必ず手前。zIndex が決めるのは HUD の中の前後だけ。
-        hudView = Option[(ViewCtx, w) -> List[Render.PlacedItem] \ ef],
+        hudView = Option[App.Internal.RecFields.ViewFn[w, ef]],
         // design の外（レターボックス・ピラーボックス）を塗る絵。design の大きさに描いた絵を、描き手が窓いっぱいに広げて余りへ塗る。
-        letterboxView = Option[(ViewCtx, w) -> List[Render.PlacedItem] \ ef],
+        letterboxView = Option[App.Internal.RecFields.ViewFn[w, ef]],
         audio = { before = w, after = w } -> List[String] \ ef,    // 1 フレームの前後から鳴らす音名を導く
         // 「このフレームで鳴り続けていてほしい音」の宣言。宣言が続く間は鳴り続け、消えたフレームで
         // 止まる（風・雨・炎・機械の唸り・足音のループ）。毎フレーム音量と高さを与えられる。
         sustained = w -> List[Sustain] \ ef,
         // 音の通り道（AudioMixer）。None の間は音を名前のまま鳴らす（バス・ダッキング・間引きなし）。
-        mixer = Option[w -> AudioMixer.Mixer \ ef],
-        quit = (Frame, w) -> Bool \ ef,                            // 終了判定（既定 = Escape のエッジ）
+        mixer = Option[App.Internal.RecFields.MixerFn[w, ef]],
+        quit = App.Internal.RecFields.QuitFn[w, ef],                            // 終了判定（既定 = Escape のエッジ）
         // 窓の閉じるボタン（OS の閉じる要求）を World へ知らせる関数。None = 押したらすぐ終わる（既定）。
         // Some の間は窓を閉じず、閉じるかはゲームが quit（quitWhen）で決める（withCloseRequest）。
         closeRequest = Option[w -> w \ ef],
         debug = Bool,                                              // デバッグ機能（F8 の時間停止・注釈・巻き戻し）を有効にするか
         // view = None のゲームがデバッグ機能を使うための生投影（フォントアトラス名と、World →
         // 描画チャンネル 3 本）。描画はせずチャンネルを返すだけの関数を繋ぐ。
-        debugView = Option[(String, w -> (List[GameEngine.Drawable], List[GameEngine.TileMapRenderCmd], List[GameEngine.PolygonRenderCmd]) \ ef)],
+        debugView = Option[App.Internal.RecFields.DebugViewFn[w, ef]],
         // 注釈の矩形（デザイン座標）と表示中の瞬間の World からテキストを組む。
         // 注釈チケットに world.json として同梱され、リモートデバッグの view=full にもなる。
         worldDump = Option[(Rect2.Rect2, w) -> String \ ef],
         // 注釈チケットの README 冒頭に載せる「その瞬間の文脈」（場面・台本の行・z の層の名前）。
-        annotationContext = Option[w -> Annotate.Table \ ef],
+        annotationContext = Option[App.Internal.RecFields.AnnotationFn[w, ef]],
         // 「1 度だけ GPU に生成して使い回す静的な絵」の層の宣言（無ければ None・層ごとの欄は StaticLayerSpec）。純粋関数に限るのは renderCommands の op を効果多相にしないため（静的な絵は World の
         // 純粋な投影から作れる）。
         staticLayers = Option[w -> List[StaticLayerSpec]],
-        preload3d = Option[Preload3d[w]], autoPreload3d = AutoPreload3d, // withPreload3d の宣言と、withAutoPreload3d の見せ方
+        preload3d = Option[App.Internal.RecFields.Preload3dOf[w]], autoPreload3d = AutoPreload3d, // withPreload3d の宣言と、withAutoPreload3d の見せ方
         // 「1 度だけ GPU に生成して 1 draw call で敷くタイルの層」の宣言（無ければ None）。
         // Spec の key が変わるとエンジンが作り直す。純粋関数に限る理由は staticLayer と同じ。
         // タイル層は動的な絵より必ず奥に描かれる — キャラを隠す絵（屋根・庇）は置けない。
@@ -261,7 +261,7 @@ pub mod App {
         // ギャラリーの場面の始まり（withShots）。名前は shot:<場面> で引く（starts の一覧と先頭には混ぜない）。
         shots = List[Start[w]],
         // flow（e2e/<名前>.flow）の語彙の表: 役・問い・名前付きの操作・入力を受けられるか・返事の通し番号（withFlow）。
-        flow = Flow.Table[w],
+        flow = App.Internal.RecFields.FlowOf[w],
         // World の指紋の元の文字（withFingerprint）。記録の 60 フレームごとの expect fp= と、再生の食い違いの指し示し。
         fingerprint = Option[w -> String],
         // World 全体の要約（expect world=）を取る前に、記録の外から来る値を決まった値へ置き換える（withWorldSummaryMask）。
@@ -280,7 +280,7 @@ pub mod App {
         // 本体を checked_ecast で ef へ widen して型を合わせる（呼び出し側が ef を絞る）。
         App.App({ init = f,
           startupSystems = Nil,
-          updateSystems = Nil,
+          updateSystems = App.Internal.RecFields.SystemsOf.SystemsOf(Nil),
           reload = None,
           watch = Nil,
           reloadPaths = Some(Nil),
@@ -302,7 +302,7 @@ pub mod App {
           audio = _worlds -> checked_ecast(Nil),
           sustained = _world -> checked_ecast(Nil),
           mixer = None,
-          quit = (frame, _world) -> checked_ecast(justPressed(GameEngine.Key.Escape, frame)),
+          quit = App.Internal.RecFields.QuitFn.QuitFn((frame, _world) -> checked_ecast(justPressed(GameEngine.Key.Escape, frame))),
           closeRequest = None,
           debug = false,
           debugView = None,
@@ -325,7 +325,7 @@ pub mod App {
           outputs = Nil,
           starts = Nil,
           shots = Nil,
-          flow = Flow.emptyTable(),
+          flow = App.Internal.RecFields.FlowOf.FlowOf(Flow.emptyTable()),
           fingerprint = None,
           summaryMask = w -> w })
 
@@ -337,7 +337,7 @@ pub mod App {
     /// 毎フレーム走るシステムを末尾へ繋ぐ（追加順に適用される）。
     pub def addSystem(sys: (Frame, w) -> w \ ef, app: App[w, ef]): App[w, ef] =
         let r = rec(app);
-        App.App({ updateSystems = List.append(r#updateSystems, sys :: Nil) | r })
+        App.App({ updateSystems = App.Internal.RecFields.SystemsOf.SystemsOf(List.append(App.Internal.RecFields.updateSystemsOf(r), sys :: Nil)) | r })
 
     /// key が押された瞬間に World を作り直すホットリロードを繋ぐ（ファイル読みの副作用つき）。
     /// 遊びながら設定ファイルを編集し、キー一発で効きを変える用途に。
@@ -358,7 +358,7 @@ pub mod App {
     /// 第 1 引数の ViewCtx から既定フォント（atlas）と見えている world 矩形（visible）が取れる。
     pub def withView(v: (ViewCtx, w) -> List[Render.PlacedItem] \ ef,
                      app: App[w, ef]): App[w, ef] =
-        App.App({ view = Some(v) | rec(app) })
+        App.App({ view = Some(App.Internal.RecFields.ViewFn.ViewFn(v)) | rec(app) })
 
     /// 本編より先にレンダーターゲット（描いた結果を読み返せる描き込み先）へ描く計画（Render.PassPlan）を World から導く関数を繋ぐ。
     /// 1 枚は Render.Pass（名前・クリア指定・絵の列）で、名前がそのままテクスチャ名になる — view からは Render.sprite(名前, z) で貼れる。
@@ -373,7 +373,7 @@ pub mod App {
     /// withTileLayers・withStaticLayer の層は描き手が画面へ直に描き、後がけの面（全画面・不透明・z 0）より奥の層は隠れ、手前の層は後がけ無しで出る（後がけを掛けるなら View の絵にする）。
     /// Pass は withPassPlan の計画の後ろに足される（名前は ps_ で始まる）。View が描かない所の色は PostStack.withBackground（既定は project.json の clearColor）。
     pub def withPostStack(f: w -> PostStack.Stack \ ef, app: App[w, ef]): App[w, ef] =
-        App.App({ postStack = Some(input -> App.Internal.Paint.applyPostStack(f, input)) | rec(app) })
+        App.App({ postStack = Some(App.Internal.RecFields.PostStackFn.PostStackFn(input -> App.Internal.Paint.applyPostStack(f, input))) | rec(app) })
 
     /// 画面の地の色（後がけの場面の Pass を消す色の既定）。実機は起動で project.json の clearColor を入れる。描き出しは ProjectLoader の clearColor を渡す。
     pub def withScreenClear(c: Color, app: App[w, ef]): App[w, ef] = App.App({ screenClear = c | rec(app) })
@@ -449,7 +449,7 @@ pub mod App {
     /// instances（置く場所は何でもよい・骨つきは姿勢を付けると骨つきの版も組む）と textures（材質が "tex3d:" の名前で読む絵）は key が変わった時と Doc の読み直しの時だけ読む。上げた物は置き場の上限で捨てられにくい。
     /// variants = 足して組むシェーダーの変種（`Scene3d.preloadVariantOf(場面)`）。groups と scenes = 先に作る動かない物の集まりと場面（View に出た集まりは書かなくても engine が先に作る。遊ぶ最中に初めて見せる階を起動の暗転にまとめる時だけ書く・docs/scene3d.md）。
     /// 描き手が GPU の 3D を持たない時と view = None のゲームでは効かない。`{ textures = .., variants = .. | App.preload3d(key, instances) }` の形で書く。
-    pub def withPreload3d(plan: Preload3d[w], app: App[w, ef]): App[w, ef] = App.App({ preload3d = Some(plan) | rec(app) })
+    pub def withPreload3d(plan: Preload3d[w], app: App[w, ef]): App[w, ef] = App.App({ preload3d = Some(App.Internal.RecFields.Preload3dOf.Preload3dOf(plan)) | rec(app) })
 
     /// withPreload3d の宣言（欄の意味は withPreload3d の doc）。preload3d は textures と variants を空にして作る。
     pub type alias Preload3d[w] = { key = w -> GameEngine.StaticKey, instances = w -> List[Scene3d.Instance3d], textures = w -> List[Texture3d.Texture3d], variants = w -> List[Scene3d.PreloadVariant], groups = w -> List[Scene3d.StaticGroup], scenes = w -> List[Scene3d.Scene3dCmd] }
@@ -508,7 +508,7 @@ pub mod App {
     pub def addParallaxLayer(factor: Float64, v: (ViewCtx, w) -> List[Render.PlacedItem] \ ef,
                              app: App[w, ef]): App[w, ef] =
         let r = rec(app);
-        App.App({ parallaxLayers = List.append(r#parallaxLayers, (factor, v) :: Nil) | r })
+        App.App({ parallaxLayers = List.append(r#parallaxLayers, (factor, App.Internal.RecFields.ViewFn.ViewFn(v)) :: Nil) | r })
 
     /// カメラを掛けない絵（スコア等の HUD）を繋ぐ。ここに繋いだ絵は常に view の絵より
     /// 手前（HUD の範囲 = ZBand.hudBase 以上へ持ち上がる）。zIndex が決めるのは HUD の中の
@@ -516,13 +516,13 @@ pub mod App {
     /// ViewCtx の visible は常に画面全体（position = 原点, size = design）。
     pub def withHudView(v: (ViewCtx, w) -> List[Render.PlacedItem] \ ef,
                         app: App[w, ef]): App[w, ef] =
-        App.App({ hudView = Some(v) | rec(app) })
+        App.App({ hudView = Some(App.Internal.RecFields.ViewFn.ViewFn(v)) | rec(app) })
 
     /// 窓の比が design と違う時の design の外の余り（レターボックス・ピラーボックス）を、黒でなくこの絵で塗る。v は design の大きさの画面に
     /// 描くつもりで絵を返し、描き手が縦横比を保って窓いっぱいに広げて余りにだけ見せる（design の中・HUD・デバッグの重ねは今までどおり）。
     /// 余りの無いコマ・画面なしの描き出し・テストでは呼ばない。広げるので細部は消える — ぼかした背景を渡す。描き先は Pass「fge_letterbox」。
     pub def withLetterboxView(v: (ViewCtx, w) -> List[Render.PlacedItem] \ ef, app: App[w, ef]): App[w, ef] =
-        App.App({ letterboxView = Some(v) | rec(app) })
+        App.App({ letterboxView = Some(App.Internal.RecFields.ViewFn.ViewFn(v)) | rec(app) })
 
     /// 1 フレームの前後の World（{before, after}）から鳴らす音名を導く関数を繋ぐ
     /// （再生は App が引き受ける）。同じ名前が同じフレームに 2 回入っても 1 回だけ鳴る。
@@ -548,12 +548,12 @@ pub mod App {
     /// 繋いだゲームでは一発の音の音量もミキサーが毎回決める（AudioStreamPlayer.setVolume で
     /// 一発の音の音量を変える書き方とは混ぜない）。
     pub def withMixer(f: w -> AudioMixer.Mixer \ ef, app: App[w, ef]): App[w, ef] =
-        App.App({ mixer = Some(f) | rec(app) })
+        App.App({ mixer = Some(App.Internal.RecFields.MixerFn.MixerFn(f)) | rec(app) })
 
     /// 終了判定を差し替える。既定は「Escape のエッジで終了」だが、モーダル表示中は
     /// Escape をパネル閉じに使いたい、といったゲームはここで自分の条件を宣言する。
     pub def quitWhen(f: (Frame, w) -> Bool \ ef, app: App[w, ef]): App[w, ef] =
-        App.App({ quit = f | rec(app) })
+        App.App({ quit = App.Internal.RecFields.QuitFn.QuitFn(f) | rec(app) })
 
     /// 窓の閉じるボタン（OS の閉じる要求・GLFW の window close）をすぐの終了にせず、World へ知らせる。
     /// 閉じる要求が来たフレームで f(world) を呼び、窓は開いたまま（要求は取り消す）。ゲームはそこで
@@ -593,7 +593,7 @@ pub mod App {
     pub def withDebugView(font: {font = String},
                           f: w -> (List[GameEngine.Drawable], List[GameEngine.TileMapRenderCmd], List[GameEngine.PolygonRenderCmd]) \ ef,
                           app: App[w, ef]): App[w, ef] =
-        App.App({ debugView = Some((font#font, f)) | rec(app) })
+        App.App({ debugView = Some(App.Internal.RecFields.DebugViewFn.DebugViewFn((font#font, f))) | rec(app) })
 
     /// 注釈（F8 の矩形）を書き出すとき「囲った瞬間の World」をテキストにしてチケットへ
     /// world.json として同梱する関数を繋ぐ。絵の情報（annotation.json）とシムの中身を
@@ -609,7 +609,7 @@ pub mod App {
     /// チケットのコメントから「どの Doc のどこを直すか」をスクショと突き合わせずに引けるようにする。
     pub def withAnnotationContext(f: w -> Annotate.Context[t, h] \ ef, app: App[w, ef]): App[w, ef]
         with SortingLayer[t], ToString[t], SortingLayer[h], ToString[h] =
-        App.App({ annotationContext = Some(w -> Annotate.toTable(f(w))) | rec(app) })
+        App.App({ annotationContext = Some(App.Internal.RecFields.AnnotationFn.AnnotationFn(w -> Annotate.toTable(f(w)))) | rec(app) })
 
     /// World の 1 行サマリ（例: "phase=Playing ball=(163.2,207.9) lives=3"）を繋ぐ。
     /// リモートデバッグ（HTTP）の view=status の本文と、/step の trace の行になる。
@@ -946,7 +946,7 @@ pub mod App {
 
     /// flow の語彙の表を繋ぐ（使い方の全文は engine_world/src/Flow.flix 冒頭）。
     pub def withFlow(table: Flow.Table[w], app: App[w, ef]): App[w, ef] =
-        App.App({ flow = table | rec(app) })
+        App.App({ flow = App.Internal.RecFields.FlowOf.FlowOf(table) | rec(app) })
 
     /// World の指紋の元の文字を選ぶ関数を繋ぐ。遊んだ記録が 60 フレームごとに `expect fp=…` を書き、
     /// 再生が最初に食い違ったフレームを指す。入れる欄はゲームが選ぶ —— 進行に効く欄（場面・時計・

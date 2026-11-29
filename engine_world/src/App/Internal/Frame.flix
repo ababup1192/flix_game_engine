@@ -72,7 +72,7 @@ pub mod App.Internal.Frame {
         let stamped = { realNow = Clock.nowOf(real) | frame };
         let ticked = App.tickClocks(app, frame#dt, world);
         match r#fixedStep {
-            case None => (applySystems(stamped, r#updateSystems, ticked), { real = real | state })
+            case None => (applySystems(stamped, App.Internal.RecFields.updateSystemsOf(r), ticked), { real = real | state })
             case Some(fixedDt) =>
                 let (steps, nextCarry) = fixedSteps(state#carry, frame#dt, fixedDt);
                 let merged = mergeEdges(state#pending, stamped);
@@ -80,7 +80,7 @@ pub mod App.Internal.Frame {
                 let laterFrame = suppressEdges(firstFrame);
                 let advanced = List.range(0, steps) |> List.foldLeft((acc, i) -> {
                     let subFrame = if (i == 0) firstFrame else laterFrame;
-                    applySystems(subFrame, r#updateSystems, acc)
+                    applySystems(subFrame, App.Internal.RecFields.updateSystemsOf(r), acc)
                 }, ticked);
                 // 物理は系の後に、遊びの時計で貯めた別の貯めで回す（系が 0 回のコマでも物理は進みうる・ポーズの間は進まない）。
                 let (physical, physicsCarry) = App.Internal.Physics.advance(app, fixedDt, state#physicsCarry, advanced);

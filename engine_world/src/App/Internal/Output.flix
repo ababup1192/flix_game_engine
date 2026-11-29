@@ -96,7 +96,7 @@ pub mod App.Internal.Output {
         let declared = traced#sustained;
         let after = traced#after;
         let (nextUses, clashes) = noteSoundUses(plays, declared |> List.map(s -> s#name), uses);
-        let (living, nextMix) = match r#mixer {
+        let (living, nextMix) = match App.Internal.RecFields.mixerOf(r) {
             case None          => (playPlain(List.distinct(plays), declared, prev), mixState)
             case Some(mixerOf) => applyMixed(mixerOf(after), dt, plays, declared, prev, mixState)
         };

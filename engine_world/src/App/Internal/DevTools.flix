@@ -8,8 +8,18 @@ pub mod App.Internal.DevTools {
     import java.lang.System
     import java.lang.Throwable
 
-    /// 道具がコマをまたいで持ち回す状態（ループの LoopState#tools の 1 つの欄）。
-    pub type alias State = {
+    /// 道具がコマをまたいで持ち回す状態（ループの LoopState#tools の 1 つの欄）。中身は StateRec。
+    // WhyNot: record の型エイリアスのまま渡さない — Hooks の欄ごとに中身が展開され、Hooks と LoopState を受ける Runner の def の Monomorph が重くなる。
+    pub type alias State = ToolsOf
+
+    enum ToolsOf(StateRec)
+
+    def recOf(st: State): StateRec = match st { case ToolsOf.ToolsOf(r) => r }
+
+    /// 入力の台本（FLIX_GE_INPUT_SCRIPT を読んだ時だけ Some）。
+    pub def playbackOf(st: State): Option[App.Internal.InputScript.Playback] = recOf(st)#script
+
+    pub type alias StateRec = {
         bridge = Option[App.RemoteDebug.Bridge],          // リモートデバッグの命令口（DEBUG の起動で DEBUG_HTTP_PORT か空いたポートがある時だけ）
         remoteHold = Bool,                                 // 命令口が止める主導権を持っているか（真の間 F8 は効かない。/resume で戻す）
         recorder = Option[Flow.Record.Recorder],           // 遊んだ記録（DEBUG の起動・FLOW_RECORD=0 で止まる）。None = 書かない
@@ -41,8 +51,33 @@ pub mod App.Internal.DevTools {
 
     /// ループが呼ぶフックの組。ef はアプリの系の effect、efTools は道具が加える effect（F8 の注釈の書き出し）。
     /// open の boot は、頼む始まりと「Doc を読み直すか」から起動の World を組む関数（Runner.bootFrom）。
-    pub type alias Hooks[w: Type, ef: Eff, efTools: Eff] = {
-        open = ((StartRequest, Bool) -> Booted[w] \ ef + Fs.FileRead) -> (Booted[w], State) \ ef + Fs.FileRead + IO,  // 起動の World を組み、記録と命令口を開く
+    // WhyNot: record の型エイリアスのまま Runner へ渡さない — 欄の関数の型が Runner の def の式ごとに展開され、Monomorph が重くなる。呼ぶのは hook* の def から。
+    pub type alias Hooks[w: Type, ef: Eff, efTools: Eff] = HooksOf[w, ef, efTools]
+
+    pub enum HooksOf[w: Type, ef: Eff, efTools: Eff](HooksRec[w, ef, efTools])
+
+    /// Hooks の中身を組む（none・browserWith・desktopOf の欄はこの形）。
+    pub def hooksOf(h: HooksRec[w, ef, efTools]): Hooks[w, ef, efTools] = HooksOf.HooksOf(h)
+
+    /// Hooks の中身。
+    pub def hooksRec(h: Hooks[w, ef, efTools]): HooksRec[w, ef, efTools] = match h { case HooksOf.HooksOf(r) => r }
+
+    pub def hookOpen(h: Hooks[w, ef, efTools], boot: (StartRequest, Bool) -> Booted[w] \ ef + Fs.FileRead): (Booted[w], State) \ ef + Fs.FileRead + IO = (hooksRec(h)#open)(boot)
+    pub def hookStart(h: Hooks[w, ef, efTools], st: State): State \ Platform.Diagnostics + IO = (hooksRec(h)#start)(st)
+    pub def hookClose(h: Hooks[w, ef, efTools], st: State, last: Option[w]): Unit \ IO = (hooksRec(h)#close)(st, last)
+    pub def hookHoldsControl(h: Hooks[w, ef, efTools], st: State): Bool = (hooksRec(h)#holdsControl)(st)
+    pub def hookWantsDiagnostics(h: Hooks[w, ef, efTools], st: State): Bool = (hooksRec(h)#wantsDiagnostics)(st)
+    pub def hookPollRemote(h: Hooks[w, ef, efTools], input: RemoteInput[w], st: State): Option[RemoteOutcome[w]] \ Platform.Window + Platform.Rendering + RenderTarget.Target + Platform.Diagnostics + Fs.FileRead + IO = (hooksRec(h)#pollRemote)(input, st)
+    pub def hookRecordJump(h: Hooks[w, ef, efTools], text: Option[String], world: w, st: State): Unit \ IO = (hooksRec(h)#recordJump)(text, world, st)
+    pub def hookBeginFrame(h: Hooks[w, ef, efTools], dt: Float64, world: w, st: State): (w, State, Bool) \ Fs.FileRead + IO = (hooksRec(h)#beginFrame)(dt, world, st)
+    pub def hookRunReload(h: Hooks[w, ef, efTools], st: State, target: String, f: Unit -> w \ Fs.FileRead): w \ Fs.FileRead + IO = (hooksRec(h)#runReload)(st, target, f)
+    pub def hookRecordFrame(h: Hooks[w, ef, efTools], st: State, frame: App.Frame, world: w): Unit \ IO = (hooksRec(h)#recordFrame)(st, frame, world)
+    pub def hookEndFrame(h: Hooks[w, ef, efTools], st: State, timing: App.Internal.Hitch.FrameTiming, diag: Option[FrameDiagnostics.Diagnostics], world: w): State \ IO = (hooksRec(h)#endFrame)(st, timing, diag, world)
+    pub def hookSaveAnnotation(h: Hooks[w, ef, efTools]): GameEngine.AnnotationRequest -> Option[String] \ efTools = hooksRec(h)#saveAnnotation
+    pub def hookCopyRecordInto(h: Hooks[w, ef, efTools], st: State, dir: String, back: Int32): Unit \ IO = (hooksRec(h)#copyRecordInto)(st, dir, back)
+
+    pub type alias HooksRec[w: Type, ef: Eff, efTools: Eff] = {
+        open =((StartRequest, Bool) -> Booted[w] \ ef + Fs.FileRead) -> (Booted[w], State) \ ef + Fs.FileRead + IO,  // 起動の World を組み、記録と命令口を開く
         start = State -> State \ Platform.Diagnostics + IO,                          // 最初のコマの前（窓の宣言を当てた後）: 保存検知とヒッチの見張りを始める
         close = (State, Option[w]) -> Unit \ IO,                                     // ループを抜けた後: 命令口を止め、最後の World（起動できなければ None）の確かめを書いて記録を閉じる
         holdsControl = State -> Bool,                                                // 命令口が止める主導権を持っているか（真の間 F8 は効かない）
@@ -63,12 +98,14 @@ pub mod App.Internal.DevTools {
 
     /// 何も開いていない道具の状態。
     def emptyState(): State =
-        { bridge = None, remoteHold = false, recorder = None, hitches = None, watch = freshWatchState(), script = None }
+        ToolsOf.ToolsOf({ bridge = None, remoteHold = false, recorder = None, hitches = None, watch = freshWatchState(), script = None })
 
     // ── 道具なし ──
 
     /// 道具を持たないフックの組（bench・配る版）。起動の World は環境変数を読まずに組み、ほかは何もしない。
-    pub def none(): Hooks[w, ef, {}] = {
+    pub def none(): Hooks[w, ef, {}] = hooksOf(noneRec())
+
+    def noneRec(): HooksRec[w, ef, {}] = {
         open           = openNone,
         start          = st -> checked_ecast(st),
         close          = (_, _) -> checked_ecast(()),
@@ -95,7 +132,7 @@ pub mod App.Internal.DevTools {
 
     /// browserOf の、始まりを組めなかった時の 1 行の出し先を渡す形（TeaVM では System.err が console.error に届く）。
     pub def browserWith(start: Option[(String, Map[String, String])], warn: String -> Unit \ IO): Hooks[w, ef, {}] =
-        { open = boot -> openBrowser(start, warn, boot) | none() }
+        hooksOf({ open = boot -> openBrowser(start, warn, boot) | noneRec() })
 
     /// 頼まれた始まりで起動の World を組み、組めなければ warn に訳を出して先頭の始まりで組み直す。
     // WhyNot: 組めない時に止めない — 遊ぶ人が URL を書き換えただけで黒い画面になる。デスクトップの START と違い、直すのは作った人でない。
@@ -128,21 +165,26 @@ pub mod App.Internal.DevTools {
 
     /// デスクトップの道具のフックの組を、App を受けて作る関数。env は入口の頭で読んだ環境変数の表、
     /// captured は App を組む間に読んだファイルの中身（控えていなければ None。flow の記録の start の行に載せる）。
-    pub def desktopOf(env: Map[String, String], captured: Option[Map[String, Flow.File]], app: App[w, {}]): Hooks[w, {}, Platform.Annotation] = {
+    pub def desktopOf(env: Map[String, String], captured: Option[Map[String, Flow.File]], app: App[w, {}]): Hooks[w, {}, Platform.Annotation] = hooksOf({
         open           = boot -> openDesktop(env, captured, app, boot),
         start          = st -> startDesktop(app, st),
         close          = (st, last) -> closeDesktop(app, st, last),
-        holdsControl   = st -> st#remoteHold,
-        wantsDiagnostics = st -> Option.nonEmpty(st#hitches),
+        holdsControl   = st -> recOf(st)#remoteHold,
+        wantsDiagnostics = st -> Option.nonEmpty(recOf(st)#hitches),
         pollRemote     = (input, st) -> pollRemote(app, input, st),
-        recordJump     = (text, world, st) -> recordJump(app, st#recorder, text, world),
+        recordJump     = (text, world, st) -> recordJump(app, recOf(st)#recorder, text, world),
         beginFrame     = (dt, world, st) -> beginFrame(app, dt, world, st),
-        runReload      = (st, target, f) -> recordedReload(st#recorder, target, f),
+        runReload      = (st, target, f) -> recordedReload(recOf(st)#recorder, target, f),
         recordFrame    = (st, frame, world) -> recordFrame(app, st, frame, world),
-        endFrame       = (st, timing, diag, world) -> { hitches = App.Internal.Hitch.watchHitches(app, st#hitches, st#recorder, timing, diag, world) | st },
+        endFrame       = (st, timing, diag, world) -> endDesktop(app, st, timing, diag, world),
         saveAnnotation = req -> Platform.Annotation.saveAnnotation(req),
         copyRecordInto = copyRecordInto
-    }
+    })
+
+    /// 描いた後: ヒッチの見張りへコマを渡す。
+    def endDesktop(app: App[w, {}], st: State, timing: App.Internal.Hitch.FrameTiming, diag: Option[FrameDiagnostics.Diagnostics], world: w): State \ IO =
+        let s = recOf(st);
+        ToolsOf.ToolsOf({ hitches = App.Internal.Hitch.watchHitches(app, s#hitches, s#recorder, timing, diag, world) | s })
 
     /// 記録を開き（DEBUG で FLOW_RECORD が 0 でない時）、起動の World を組み、通ったら記録の頭を書いて命令口を開く。
     /// FLIX_GE_INPUT_SCRIPT があれば台本を読む（読めなければ起動の誤りにする — 台本のつもりで実機の入力のまま走ると、門が何も確かめずに通る）。
@@ -153,7 +195,7 @@ pub mod App.Internal.DevTools {
             case Err(why)   => (Err("FLIX_GE_INPUT_SCRIPT: ${why}"), emptyState())
             case Ok(script) =>
                 let (booted, opened) = openRecorded(env, captured, app, bootStart);
-                (booted, { script = script | opened })
+                (booted, ToolsOf.ToolsOf({ script = script | recOf(opened) }))
         }
 
     /// 入力の台本（FLIX_GE_INPUT_SCRIPT が空なら None）。
@@ -172,7 +214,7 @@ pub mod App.Internal.DevTools {
             case Some(_) => buildBootRecord(app, captured, boot)
             case None    => (boot(false), Map.empty())
         };
-        let opened = { recorder = recorder | emptyState() };
+        let opened = ToolsOf.ToolsOf({ recorder = recorder | recOf(emptyState()) });
         match booted {
             case Err(_) => (booted, opened)
             case Ok((world0, started)) =>
@@ -180,7 +222,7 @@ pub mod App.Internal.DevTools {
                 let bridge = if (App.canDebug(r)) Option.map(port -> App.RemoteDebug.start(port, r#remoteRender),
                                                               App.RemoteDebug.portToOpenOf(env))
                              else None;
-                (booted, { bridge = bridge | opened })
+                (booted, ToolsOf.ToolsOf({ bridge = bridge | recOf(opened) }))
         }
 
     /// 保存検知の起動時点の更新時刻と、ヒッチの見張りを用意する。
@@ -192,7 +234,7 @@ pub mod App.Internal.DevTools {
                          { sincePoll = 0.0, mtimes = statMtimes(List.map(fst, r#watch)) }
                      else freshWatchState();
         let hitches = if (App.canDebug(r)) Some(App.Internal.Hitch.startHitchWatch()) else None;
-        { watch = watch0, hitches = hitches | st }
+        ToolsOf.ToolsOf({ watch = watch0, hitches = hitches | recOf(st) })
 
     /// 記録の頭に、通った始まりと起動の World の指紋を書く。
     def writeStart(app: App[w, {}], recording: Flow.Record.Recorder, started: Option[(String, Map[String, String])],
@@ -208,7 +250,7 @@ pub mod App.Internal.DevTools {
 
     /// 命令口を止め、最後の World の確かめ（指紋と World 全体の要約）を書いて記録を閉じる。
     def closeDesktop(app: App[w, {}], st: State, last: Option[w]): Unit \ IO =
-        Option.forEach(App.RemoteDebug.shutdown, st#bridge);
+        Option.forEach(App.RemoteDebug.shutdown, recOf(st)#bridge);
         Option.forEach(recorder -> {
             Option.forEach(world -> {
                 let started = System.nanoTime();
@@ -221,7 +263,7 @@ pub mod App.Internal.DevTools {
                 }
             }, last);
             Flow.Record.close(recorder)
-        }, st#recorder)
+        }, recOf(st)#recorder)
 
     /// 記録する起動の World と、start の行に載せるファイルの中身。
     /// captured（App を組む間に読んだ物）があり、読み直しが読むパスも分かる時は Doc を読み直さず、
@@ -242,21 +284,21 @@ pub mod App.Internal.DevTools {
     /// 命令口に届いた 1 件を捌く。POST /perf はウィンドウへ塗る（World は変えない）。ほかは RemoteDebug が捌き、
     /// World を差し替えた分を記録に書く。
     def pollRemote(app: App[w, {}], input: RemoteInput[w], st: State): Option[RemoteOutcome[w]] \ Platform.Window + Platform.Rendering + RenderTarget.Target + Platform.Diagnostics + Fs.FileRead + IO =
-        match st#bridge {
+        match recOf(st)#bridge {
             case None    => None
             case Some(b) => App.RemoteDebug.pollRequest(b) |> Option.map(raw -> answerRemote(app, b, raw, input, st))
         }
 
     def answerRemote(app: App[w, {}], b: App.RemoteDebug.Bridge, raw: String, input: RemoteInput[w], st: State): RemoteOutcome[w] \ Platform.Window + Platform.Rendering + RenderTarget.Target + Platform.Diagnostics + Fs.FileRead + IO =
         if (String.startsWith(prefix = "POST /perf", raw))
-            RemoteOutcome.Painted(App.Internal.Hitch.perfRun(app, input#warnOnce, input#design, b, App.RemoteDebug.parseRequest(raw), st#hitches, input#painted))
+            RemoteOutcome.Painted(App.Internal.Hitch.perfRun(app, input#warnOnce, input#design, b, App.RemoteDebug.parseRequest(raw), recOf(st)#hitches, input#painted))
         else {
             let next = App.RemoteDebug.handleRemote(app, b, raw,
-                { world = input#world, anno = input#anno, history = input#history, hold = st#remoteHold,
+                { world = input#world, anno = input#anno, history = input#history, hold = recOf(st)#remoteHold,
                   stepState = input#stepState, record = Nil });
-            recordItems(app, st#recorder, next#record, next#world);
+            recordItems(app, recOf(st)#recorder, next#record, next#world);
             RemoteOutcome.Jumped({ world = next#world, anno = next#anno, history = next#history, stepState = next#stepState,
-                                  tools = { remoteHold = next#hold | st } })
+                                  tools = ToolsOf.ToolsOf({ remoteHold = next#hold | recOf(st) }) })
         }
 
     /// 指紋の元の文字（withFingerprint を繋いだゲームだけ）。
@@ -290,11 +332,11 @@ pub mod App.Internal.DevTools {
 
     /// 進めたコマを記録に書く。
     def recordFrame(app: App[w, {}], st: State, frame: App.Frame, world: w): Unit \ IO =
-        Option.forEach(recorder -> Flow.Record.frame(recorder, frame, fingerprintText(App.rec(app), world)), st#recorder)
+        Option.forEach(recorder -> Flow.Record.frame(recorder, frame, fingerprintText(App.rec(app), world)), recOf(st)#recorder)
 
     /// F8 のチケットへ、記録の写しを入れる（記録していなければ何もしない）。
     def copyRecordInto(st: State, dir: String, back: Int32): Unit \ IO =
-        Option.forEach(recorder -> discard Flow.Record.copyInto(recorder, dir, back), st#recorder)
+        Option.forEach(recorder -> discard Flow.Record.copyInto(recorder, dir, back), recOf(st)#recorder)
 
     /// 読み直し 1 回を流し、記録しているならその読んだファイルの中身つきで reload の行を書く。
     def recordedReload(recorder: Option[Flow.Record.Recorder], target: String, f: Unit -> w \ Fs.FileRead): w \ {Fs.FileRead, IO} =
@@ -309,9 +351,10 @@ pub mod App.Internal.DevTools {
     /// 進める前: 記録の外で World が変わったか（指紋）を見てから、保存された Doc を読み直す。
     def beginFrame(app: App[w, {}], dt: Float64, world: w, st: State): (w, State, Bool) \ {Fs.FileRead, IO} =
         let r = App.rec(app);
-        Option.forEach(recorder -> Flow.Record.checkExternalChange(recorder, fingerprintText(r, world)), st#recorder);
-        let (watched, nextWatch, fired) = applyWatch(r, dt, st#watch, world, st#recorder);
-        (watched, { watch = nextWatch | st }, fired)
+        let s = recOf(st);
+        Option.forEach(recorder -> Flow.Record.checkExternalChange(recorder, fingerprintText(r, world)), s#recorder);
+        let (watched, nextWatch, fired) = applyWatch(r, dt, s#watch, world, s#recorder);
+        (watched, ToolsOf.ToolsOf({ watch = nextWatch | s }), fired)
 
     // ── Doc の保存検知（watchFile） ──
 

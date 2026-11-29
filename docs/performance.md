@@ -726,11 +726,12 @@ cd <パッケージか engine の根> && rm -rf build/class && ../bin/flix check
 - 端末の画面に表を描く形だけで、`--json` は効かない。表の行数は端末の高さで決まる。終わった後はキーを待つので `q` で抜ける。
 - 秒は機械の混み具合で揺れる（同じ関数が 5〜7.5 秒）。比べるのは **alloc**（毎回ほぼ同じ値）。
 
-上の方に出た関数は、今までに 2 つの形で直せている:
+上の方に出た関数は、今までに 3 つの形で直せている:
 
 | 形 | 直し方 | 例（2026-11-28） |
 |---|---|---|
 | 大きなレコード（欄の型にレコードの type alias が入れ子で入る）を `let X.X(s) = v;` で開き、`s#欄` を何度も引く | レコードのパターンで 1 回に開く: `let X.X({a = a, b = b \| _}) = v;`。欄の数が多くても効くので、関数を分けなくて良い | `Render3d.WebGpuRenderer.release` 5〜7.5 秒・445MB → 0.26 秒・62MB |
+| 多相な def（`w`・`ef`）の中で大きなレコードの型（`App.Rec`・Hooks・LoopState・`ViewCtx`）の式が何度も出る。Monomorph は式ごとにその型の木を作り直す | 関数の型・大きな record の欄を `w`・`ef` だけを引数に持つ enum で包む（`App.Internal.RecFields.ViewFn`・`App.Internal.RecFields.QuitFn`・`DevTools.HooksOf` と `hook*` の def）。`w` に依らない所（`{ visible = .. \| base }`・タイル層の fold）は多相でない def へ出す。毎コマ読む Bool は起動の時に 1 回だけ読んで小さな record に置く（`Runner.Flags`） | retro3d-horror-starter の `build --top`（2026-11-30）: `Runner.finishSlow` Typer 19.3 秒・4GB と、`fastStep`・`localStep`・`slowStep`・`launchFrom` 各 2GB が上位から消えた。全体の elapsed 123 秒 → 35 秒（前は混んでいた） |
 | handler を入れ子にして、エフェクトを引く（`a \ (ef - …) + IO`） | 関数に `@NoSubEff` を付ける。宣言に並べたエフェクトを本体で全部使っていないと「Unused effect」で落ちる（`App.Internal.Runner.loop`・`finishSlow`） | `GlOffscreen.handle` 2.5 秒・316MB → 0.1 秒未満（master の jar で確かめた） |
 
 `@NoSubEff` は Flix 0.80.0 には無い（`Undefined annotation`）。**Flix を次の版へ上げる時に `GlOffscreen.handle` に付ける。**

@@ -42,19 +42,19 @@ pub mod App.Internal.Runner {
         // WhyNot: ここで起動画面を出し直さない — 間引きも中止スイッチも持たない 2 つ目の経路が生まれる。
         let design = Platform.Window.getViewportRect()#size;
         let app = withProjectClear(app0);
-        let (booted, opened) = hooks#open((request, reread) -> bootFrom(app, design, request, reread));
+        let (booted, opened) = App.Internal.DevTools.hookOpen(hooks, (request, reread) -> bootFrom(app, design, request, reread));
         let (closing, last) = match booted {
             // 知らない始まりの名前で黙って先頭の場面から始めると、別の場面を見て直していることに気づけない。
             case Err(why)  => System.err.println("[App] ${why}"); (opened, None)
             case Ok((world0, started)) =>
                 let play = () -> launchFrom(app, hooks, design, world0, isShotStart(started), downloads, opened);
-                let (tools, world) = match opened#script {
+                let (tools, world) = match App.Internal.DevTools.playbackOf(opened) {
                     case None         => play()
                     case Some(script) => App.Internal.InputScript.drive(script, play)
                 };
                 (tools, Some(world))
         };
-        hooks#close(closing, last)
+        App.Internal.DevTools.hookClose(hooks, closing, last)
 
     /// ギャラリーの場面の始まり（App.withShots・START=shot:<名前>）から起動したか。F8 で止めた状態で窓を開ける。
     def isShotStart(started: Option[(String, Map[String, String])]): Bool =
@@ -66,31 +66,57 @@ pub mod App.Internal.Runner {
     def launchFrom(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], design: Vec2.Vec2, world0: w, halted: Bool,
                    downloads: Option[LoadProgress.AssetDownloads],
                    tools: App.Internal.DevTools.State): (App.Internal.DevTools.State, w) \ (ef + efTools + Platform.Services + Fs.FileRead + Fs.FileWrite + IO) =
-        let r = App.rec(app);
-        let assets = if (r#pipelinedRendering) None else Option.map(assetWatchOf, downloads);
+        let flags = flagsOf(app);
+        let assets = if (flags#pipelined) None else Option.map(assetWatchOf, downloads);
         // 窓の宣言（withFullscreen）は最初のコマを描く前に当てる（起動した拍からその窓で見せる）。
-        App.Internal.Output.applyFullscreen(r, world0);
-        if (r#diagnostics) Platform.Diagnostics.setDiagnosticsEnabled(true) else ();
-        let started = hooks#start(tools);
-        let haltedNow = halted and App.canDebug(r);
+        applyFullscreenOf(app, world0);
+        if (flags#diagnostics) Platform.Diagnostics.setDiagnosticsEnabled(true) else ();
+        let started = App.Internal.DevTools.hookStart(hooks, tools);
+        let haltedNow = halted and flags#canDebug;
         // F8 を押した時と同じ見た目（タイトルの印と十字のカーソル）を、止めた状態で始める時にも最初のコマの前に当てる。
         if (haltedNow) App.Internal.Output.applyHaltLook(App.CursorLook.haltEnterLook()) else ();
-        // キーと同じく、起動時にすでに押されているボタンは一度離すまでエッジにならない。
-        // カーソルの「前の位置」はまだ無い（None）ので、最初のフレームの mouseMoved は false。
-        // 固定ステップの状態（持ち越し秒と未消費エッジ）は空から始める。
-        loop(app, hooks, { design = design, world = world0, prevKeys = InputEvent.currentKeys(),
-                    prevMouseButtons = mouseButtonsHeld(),
-                    prevCursor = None, anno = { paused = haltedNow | Annotate.initial() }, history = Nil,
-                    stepState = App.freshStepState(),
-                    sustaining = Nil, mixState = AudioMixer.initial(),
-                    soundUses = { oneShot = Set.empty(), looped = Set.empty() },
-                    tileCache = App.Internal.Paint.freshTileCache(),
-                    glyphSeen = None, budgetWarned = false,
-                    warnOnce = App.warnOnceWith(Ref.fresh(Static, Set.empty())),
-                    cursorShown = App.CursorLook.State.Stale, captureShown = None, lastDiagnostics = None,
-                    outputKeys = App.Internal.Output.keysAfterJump(app, world0, Nil), tools = started,
-                    assets = assets, loadWait = App.Internal.LoadWait.initial(),
-                    waitSettings = App.Internal.LoadWait.settingsOf(App.rec(app)#loadWaitCancelKeys), publishedWait = None })
+        loop(app, hooks, initialState(app, flags, design, world0, haltedNow, started, assets))
+
+    /// ループの最初の状態。キーと同じく、起動時にすでに押されているボタンは一度離すまでエッジにならない。
+    /// カーソルの「前の位置」はまだ無い（None）ので、最初のフレームの mouseMoved は false。
+    /// 固定ステップの状態（持ち越し秒と未消費エッジ）は空から始める。
+    def initialState(app: App[w, ef], flags: Flags, design: Vec2.Vec2, world0: w, haltedNow: Bool, started: App.Internal.DevTools.State,
+                     assets: Option[AssetWatch]): LoopState[w] \ (Platform.Input + IO) =
+        { design = design, world = world0, flags = flags, prevKeys = InputEvent.currentKeys(),
+          prevMouseButtons = mouseButtonsHeld(),
+          prevCursor = None, anno = { paused = haltedNow | Annotate.initial() }, history = Nil,
+          stepState = App.freshStepState(),
+          audio = AudioState.AudioState(Nil, AudioMixer.initial(), { oneShot = Set.empty(), looped = Set.empty() }),
+          tileCache = App.Internal.Paint.freshTileCache(),
+          glyphSeen = None, budgetWarned = false,
+          warnOnce = App.warnOnceWith(Ref.fresh(Static, Set.empty())),
+          cursorShown = App.CursorLook.State.Stale, captureShown = None, lastDiagnostics = LastDiagnostics.LastDiagnostics(None),
+          outputKeys = App.Internal.Output.keysAfterJump(app, world0, Nil), tools = started,
+          assets = assets, loadWait = WaitOf.WaitOf(App.Internal.LoadWait.initial()),
+          waitSettings = App.Internal.LoadWait.settingsOf(App.rec(app)#loadWaitCancelKeys), publishedWait = None }
+
+    /// ループが読む App の宣言のうち、World の型に依らない物（起動の時に 1 回だけ読む）。
+    // WhyNot: コマごとに App.rec(app) の欄を引かない — Rec の型が Runner の def の式ごとに展開され、Monomorph が重くなる。
+    type alias Flags = { pipelined = Bool, debug = Bool, diagnostics = Bool, canDebug = Bool, hasCloseRequest = Bool }
+
+    def flagsOf(app: App[w, ef]): Flags =
+        let r = App.rec(app);
+        { pipelined = r#pipelinedRendering, debug = r#debug, diagnostics = r#diagnostics, canDebug = App.canDebug(r),
+          hasCloseRequest = Option.nonEmpty(r#closeRequest) }
+
+    /// 鳴らした音の持ち回し（鳴り続けている音の名前・ミキサー・使った音の名前）。
+    // WhyNot: LoopState に 3 つの欄で平らに並べない — 中身の型が LoopState を通す def の式ごとに展開され、Monomorph が重くなる。
+    enum AudioState(List[String], AudioMixer.State, App.Internal.Output.SoundUses)
+
+    /// 前の Running のフレームで引き取った診断。包む理由は AudioState と同じ。
+    enum LastDiagnostics(Option[FrameDiagnostics.Diagnostics])
+
+    def diagnosticsOf(d: LastDiagnostics): Option[FrameDiagnostics.Diagnostics] = match d { case LastDiagnostics.LastDiagnostics(x) => x }
+
+    /// 待ちの状態。包む理由は AudioState と同じ。
+    enum WaitOf[w](App.Internal.LoadWait.State[w])
+
+    def waitStateOf(s: WaitOf[w]): App.Internal.LoadWait.State[w] = match s { case WaitOf.WaitOf(x) => x }
 
     /// loop が次のフレームへ渡し続ける物。app（不変）は入れない — 状態に混ぜると
     /// 「フレームごとに変わりうる物」に見える。
@@ -102,10 +128,10 @@ pub mod App.Internal.Runner {
         // WhyNot: コマごとに Window.getViewportRect を読み直さない — 窓の大きさが変わっても design は変わらず、
         //   読む所ごとに読み方が分かれると、止めた画面だけ違う寸で描く余地が生まれる。
         design = Vec2.Vec2,
+        flags = Flags,
         prevKeys = Set[GameEngine.Key], prevMouseButtons = Set[GameEngine.MouseButton], prevCursor = Option[Vec2.Vec2],
         anno = Annotate.State, history = List[w],
-        stepState = App.StepState, sustaining = List[String],
-        mixState = AudioMixer.State, soundUses = App.Internal.Output.SoundUses,
+        stepState = App.StepState, audio = AudioState,
         tileCache = App.Internal.Paint.TileCache, glyphSeen = Option[Int64],
         // 「絵の値段が予算を超えていると 1 回だけ知らせた」印。毎フレーム出すと
         // 遅い画面がさらに遅くなり、ログも読めなくなる。
@@ -117,7 +143,7 @@ pub mod App.Internal.Runner {
         // withMouseCapture の宣言を最後に当てた値（None = まだ当てていない・止めた画面が放した）。
         captureShown = Option[Bool],
         // 前の Running のフレームで引き取った診断（withDiagnostics の間だけ Some。次のフレームの Frame#diagnostics）。
-        lastDiagnostics = Option[FrameDiagnostics.Diagnostics],
+        lastDiagnostics = LastDiagnostics,
         // 出力（addOutput）ごとの最後に書いた鍵（outputs と同じ順）。
         outputKeys = List[String],
         // 開発の道具（命令口・遊んだ記録・ヒッチの見張り・保存検知）の状態。道具なしの起動では何も開いていない。
@@ -125,24 +151,31 @@ pub mod App.Internal.Runner {
         // 届いていない後回しの物を待つ機種の APIと、届いていない名前の控え（None = 待たない App）。
         assets = Option[AssetWatch],
         // 待ちの状態と押した所の控え（App.Internal.LoadWait）・待ちの決まりの数・最後に機種と World へ知らせた待ち。
-        loadWait = App.Internal.LoadWait.State[w], waitSettings = App.Internal.LoadWait.Settings,
+        loadWait = WaitOf[w], waitSettings = App.Internal.LoadWait.Settings,
         publishedWait = Option[LoadProgress.LoadWait]
     }
 
     /// 届いていない名前の控え。gen = 最後に読んだ時の missingGen（変わるまで missing と policies を読み直さない）・
-    /// policies = 届いていない名前ごとの扱い。
-    type alias AssetWatch = { downloads = LoadProgress.AssetDownloads, gen = Int32, missing = Set[String],
-                              policies = Map[String, LoadProgress.MissingPolicy] }
+    /// policies = 届いていない名前ごとの扱い。包む理由は AudioState と同じ。
+    enum AssetWatch({ downloads = LoadProgress.AssetDownloads, gen = Int32, missing = Set[String],
+                      policies = Map[String, LoadProgress.MissingPolicy] })
+
+    def downloadsOf(a: AssetWatch): LoadProgress.AssetDownloads = match a { case AssetWatch.AssetWatch(x) => x#downloads }
+
+    def missingOf(a: AssetWatch): Set[String] = match a { case AssetWatch.AssetWatch(x) => x#missing }
+
+    def policiesOf(a: AssetWatch): Map[String, LoadProgress.MissingPolicy] = match a { case AssetWatch.AssetWatch(x) => x#policies }
 
     /// 機種の APIから、今の届いていない名前と扱いを読む。
     def assetWatchOf(downloads: LoadProgress.AssetDownloads): AssetWatch \ IO =
         let missing = downloads#missing();
-        { downloads = downloads, gen = downloads#missingGen(), missing = missing,
-          policies = missing |> Set.toList |> List.map(name -> (name, downloads#policyOf(name))) |> List.toMap }
+        AssetWatch.AssetWatch({ downloads = downloads, gen = downloads#missingGen(), missing = missing,
+          policies = missing |> Set.toList |> List.map(name -> (name, downloads#policyOf(name))) |> List.toMap })
 
     /// missingGen が変わった時だけ読み直す。
-    def refreshAssetWatch(watch: AssetWatch): AssetWatch \ IO =
-        if (watch#downloads#missingGen() == watch#gen) watch else assetWatchOf(watch#downloads)
+    def refreshAssetWatch(watch: AssetWatch): AssetWatch \ IO = match watch {
+        case AssetWatch.AssetWatch(x) => if (x#downloads#missingGen() == x#gen) watch else assetWatchOf(x#downloads)
+    }
 
     /// リモートコマンドを捌いた後に残る 3 つの進み方。
     pub enum Branch with Eq, ToString {
@@ -212,30 +245,24 @@ pub mod App.Internal.Runner {
     /// 実時間の端数や取り置いたエッジではない）。保存検知（watchFile）も同じ扱い —
     /// World に触れない分岐では監視も動かさず素通しする。
     def loop(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], st0: LoopState[w]): (App.Internal.DevTools.State, w) \ (ef + efTools + Platform.Services + Fs.FileRead + Fs.FileWrite + IO) =
-        let r = App.rec(app);
         // ヒッチの記録が測る 1 周の始まり（入力の取り込みから。nanoTime は軽いので見張らない時も取る）。
         let iterStart = System.nanoTime();
         let frame = readFrame(st0);
-        let wantsQuit = r#quit;
         // WhyNot: poll を readFrame の前に動かさない — 押したキーが効くコマが 1 つ前へずれ、実機の手触りと F8 で止まるコマが変わる。
         Platform.Window.pollEvents();
         // 台本を流し終えた周は、閉じるボタンと同じにその場で抜ける（withCloseRequest の確認を出さない）。
-        let scriptDone = st0#tools#script |> Option.exists(App.Internal.InputScript.isFinished);
+        let scriptDone = App.Internal.DevTools.playbackOf(st0#tools) |> Option.exists(App.Internal.InputScript.isFinished);
         let closing = Platform.Window.shouldClose();
         let answer = if (scriptDone) CloseAnswer.Close
-                     else decideClose({ closing = closing, hasCloseRequest = Option.nonEmpty(r#closeRequest),
+                     else decideClose({ closing = closing, hasCloseRequest = st0#flags#hasCloseRequest,
                                         paused = st0#anno#paused });
         let st = if (answer == CloseAnswer.AskGame) noticeCloseRequest(app, hooks, st0) else st0;
-        if (answer == CloseAnswer.Close or wantsQuit(frame, st#world)) (st#tools, st#world)
+        if (answer == CloseAnswer.Close or wantsQuit(app, frame, st#world)) (st#tools, st#world)
         else {
             // 入力の持ち越しはどの分岐でも同じなので、ここで 1 度だけ差し替える。
             let carried = { prevKeys = frame#down, prevMouseButtons = frame#mouseButtons,
                             prevCursor = Some(frame#cursor) | st };
-            let remote = hooks#pollRemote({ world = st#world, anno = st#anno, history = st#history, stepState = st#stepState,
-                                            design = st#design, warnOnce = st#warnOnce,
-                                            painted = { tileCache = st#tileCache, glyphSeen = st#glyphSeen, budgetWarned = st#budgetWarned } },
-                                          st#tools);
-            match remote {
+            match pollRemoteOf(hooks, st) {
                 case Some(App.Internal.DevTools.RemoteOutcome.Painted(painted)) =>
                     loop(app, hooks, { tileCache = painted#tileCache, glyphSeen = painted#glyphSeen,
                                        budgetWarned = painted#budgetWarned | carried })
@@ -252,38 +279,54 @@ pub mod App.Internal.Runner {
             }
         }
 
+    /// withQuit の宣言がこのフレームで抜けると言うか。
+    def wantsQuit(app: App[w, ef], frame: App.Frame, world: w): Bool \ ef = (App.Internal.RecFields.quitOf(App.rec(app)))(frame, world)
+
+    /// 命令口に届いた 1 件を捌く（無ければ None）。
+    def pollRemoteOf(hooks: App.Internal.DevTools.Hooks[w, ef, efTools], st: LoopState[w]): Option[App.Internal.DevTools.RemoteOutcome[w]] \ Platform.Window + Platform.Rendering + RenderTarget.Target + Platform.Diagnostics + Fs.FileRead + IO =
+        App.Internal.DevTools.hookPollRemote(hooks,
+            { world = st#world, anno = st#anno, history = st#history, stepState = st#stepState,
+              design = st#design, warnOnce = st#warnOnce,
+              painted = { tileCache = st#tileCache, glyphSeen = st#glyphSeen, budgetWarned = st#budgetWarned } },
+            st#tools)
+
     /// 命令口が何も捌かなかったフレーム: F8 と停止状態から進み方を決め、止めた画面・再開・ふつうのフレームのどれかを流す。
     def localStep(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], frame: App.Frame, iterStart: Int64,
                   st: LoopState[w]): (App.Internal.DevTools.State, w) \ (ef + efTools + Platform.Services + Fs.FileRead + Fs.FileWrite + IO) =
-        let r = App.rec(app);
         let decided = decideBranch({ f8Pressed = App.justPressed(GameEngine.Key.F8, frame),
-                                     canDebug = App.canDebug(r), remoteHold = hooks#holdsControl(st#tools),
+                                     canDebug = st#flags#canDebug, remoteHold = App.Internal.DevTools.hookHoldsControl(hooks, st#tools),
                                      wasPaused = st#anno#paused });
         // デバッグモードの出入りをウィンドウタイトルとカーソル形状で示す
         // （停止中は正確に囲うための十字カーソル）
-        if (decided#toggled) match decided#branch {
-            case Branch.Paused   => App.Internal.Output.applyHaltLook(App.CursorLook.haltEnterLook())
-            case Branch.Resuming => App.Internal.Output.applyHaltLook(App.CursorLook.haltLeaveLook())
-            case Branch.Running  => ()
-        } else ();
+        if (decided#toggled) applyToggleLook(decided#branch) else ();
         match decided#branch {
-            case Branch.Paused =>
-                let (nextAnno, ticket, painted) = App.Internal.Halt.pausedStep(app, hooks#saveAnnotation, st#warnOnce, st#design, Platform.Window.getDisplay(), st#world, st#history, frame,
-                    { paused = true | st#anno },
-                    { tileCache = st#tileCache, glyphSeen = st#glyphSeen, budgetWarned = st#budgetWarned });
-                Platform.Window.presentFrame();
-                // チケットに、ここまでの遊んだ記録の写し（再生すると表示中の瞬間で止まる）を入れる。
-                Option.forEach(dir -> hooks#copyRecordInto(st#tools, dir, nextAnno#scrub), ticket);
-                loop(app, hooks, { anno = nextAnno, cursorShown = App.CursorLook.State.Stale, captureShown = None,
-                                   tileCache = painted#tileCache, glyphSeen = painted#glyphSeen,
-                                   budgetWarned = painted#budgetWarned | st })
+            case Branch.Paused   => loop(app, hooks, pausedStep(app, hooks, frame, st))
             case Branch.Resuming =>
                 let resumed = resumingStep(app, hooks, Platform.Window.getDisplay(), st);
                 Platform.Window.presentFrame();
-                let declared = applyDeclared(r, resumed#world, resumed);
+                let declared = applyDeclared(app, resumed#world, resumed#cursorShown, resumed#captureShown);
                 loop(app, hooks, { cursorShown = declared#cursorShown, captureShown = declared#captureShown | resumed })
             case Branch.Running  => loop(app, hooks, runningStep(app, hooks, frame, iterStart, st))
         }
+
+    /// F8 で止めた・抜けた拍のタイトルとカーソルの見た目。
+    def applyToggleLook(branch: Branch): Unit \ Platform.Window = match branch {
+        case Branch.Paused   => App.Internal.Output.applyHaltLook(App.CursorLook.haltEnterLook())
+        case Branch.Resuming => App.Internal.Output.applyHaltLook(App.CursorLook.haltLeaveLook())
+        case Branch.Running  => ()
+    }
+
+    /// 止めた画面のフレーム: 注釈とスクラブを動かして凍結した絵を出し、チケットに記録の写しを入れた次の状態。
+    def pausedStep(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], frame: App.Frame, st: LoopState[w]): LoopState[w] \ (ef + efTools + Platform.Window + Platform.Input + Platform.Rendering + RenderTarget.Target + IO) =
+        let (nextAnno, ticket, painted) = App.Internal.Halt.pausedStep(app, App.Internal.DevTools.hookSaveAnnotation(hooks), st#warnOnce, st#design, Platform.Window.getDisplay(), st#world, st#history, frame,
+            { paused = true | st#anno },
+            { tileCache = st#tileCache, glyphSeen = st#glyphSeen, budgetWarned = st#budgetWarned });
+        Platform.Window.presentFrame();
+        // チケットに、ここまでの遊んだ記録の写し（再生すると表示中の瞬間で止まる）を入れる。
+        Option.forEach(dir -> App.Internal.DevTools.hookCopyRecordInto(hooks, st#tools, dir, nextAnno#scrub), ticket);
+        { anno = nextAnno, cursorShown = App.CursorLook.State.Stale, captureShown = None,
+          tileCache = painted#tileCache, glyphSeen = painted#glyphSeen,
+          budgetWarned = painted#budgetWarned | st }
 
     /// このフレームの入力を読んで Frame を組む（キー・マウス・ホイール・動いた量・パッド・フォーカスと、前のフレームの診断）。
     /// dt は入力より先に 1 回だけ読む — 1 周に 1 回・入力の前、が Platform.FrameClock を数えてコマを区切る handler（入力の台本）の約束。
@@ -291,18 +334,26 @@ pub mod App.Internal.Runner {
     /// realNow は前のフレームまでの実時間（quit・リロード・F8 の停止が読む）。系へ渡す前に advanceFrame が進めて置き直す。
     /// マウスの動いた量は止めている拍も読み切る（溜めると、動き出した拍に一度に入る）。
     def readFrame(st0: LoopState[w]): App.Frame \ (Platform.Input + Platform.Window + Platform.FrameClock) =
+        readFrameWith({ prevKeys = st0#prevKeys, prevMouseButtons = st0#prevMouseButtons, prevCursor = st0#prevCursor,
+                        captureShown = st0#captureShown, real = st0#stepState#real, design = st0#design,
+                        diagnostics = diagnosticsOf(st0#lastDiagnostics) })
+
+    // WhyNot: LoopState[w] を受けたまま組まない — 本体が World の型に依らないのに、World の型ごとに作り直される。
+    def readFrameWith(prev: { prevKeys = Set[GameEngine.Key], prevMouseButtons = Set[GameEngine.MouseButton], prevCursor = Option[Vec2.Vec2],
+                              captureShown = Option[Bool], real = Clock.Clock[Clock.Real], design = Vec2.Vec2,
+                              diagnostics = Option[FrameDiagnostics.Diagnostics] }): App.Frame \ (Platform.Input + Platform.Window + Platform.FrameClock) =
         let dt = readDt();
-        let cursorNow = App.Internal.Frame.heldCursor(st0#captureShown, st0#prevCursor, Platform.Input.getMousePosition());
+        let cursorNow = App.Internal.Frame.heldCursor(prev#captureShown, prev#prevCursor, Platform.Input.getMousePosition());
         let held = mouseButtonsHeld();
         let sticks = Platform.Input.gamepadSticks();
-        App.withMouseButtons(st0#prevMouseButtons, held, { realNow = Clock.nowOf(st0#stepState#real), padTouched = Platform.Input.isGamepadTouched(),
+        App.withMouseButtons(prev#prevMouseButtons, held, { realNow = Clock.nowOf(prev#real), padTouched = Platform.Input.isGamepadTouched(),
           padKind = Platform.Input.gamepadKind(), leftStick = sticks#left, rightStick = sticks#right, mouseDelta = Platform.Input.consumeMouseDelta(),
           windowFocused = Platform.Input.isWindowFocused(), sizeClass = Platform.Window.getDisplay()#sizeClass,
-          diagnostics = st0#lastDiagnostics
-          | App.frameOf(prev = st0#prevKeys, current = InputEvent.currentKeys(), dt,
-                    st0#design,
-                    { prevCursor = st0#prevCursor, cursor = cursorNow },
-                    { prevDown = Set.memberOf(GameEngine.MouseButton.Left, st0#prevMouseButtons),
+          diagnostics = prev#diagnostics
+          | App.frameOf(prev = prev#prevKeys, current = InputEvent.currentKeys(), dt,
+                    prev#design,
+                    { prevCursor = prev#prevCursor, cursor = cursorNow },
+                    { prevDown = Set.memberOf(GameEngine.MouseButton.Left, prev#prevMouseButtons),
                       down = Set.memberOf(GameEngine.MouseButton.Left, held),
                       wheel = Platform.Input.consumeScrollDelta() }) })
 
@@ -313,28 +364,30 @@ pub mod App.Internal.Runner {
     /// 止めた画面を抜けるフレーム: スクラブ位置の World から再開する。巻き戻したぶんの履歴と
     /// フレーム番号も、そこを現在として数え直す。World はまだ進めない。塗ったコマを画面へ出す・窓の宣言を当て直すのは呼ぶ側。
     def resumingStep(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], display: Display.Display, st: LoopState[w]): LoopState[w] \ (ef + Platform.Rendering + RenderTarget.Target + IO) =
-        let r = App.rec(app);
         let resumed = App.resumePoint(st#anno, st#history, st#world);
-        hooks#recordJump(if (st#anno#scrub > 0) Some("rewind ${Int32.toString(st#anno#scrub)}") else None,
+        App.Internal.DevTools.hookRecordJump(hooks, if (st#anno#scrub > 0) Some("rewind ${Int32.toString(st#anno#scrub)}") else None,
                          resumed#world, st#tools);
-        let (cache1, seen1, warned1) = App.Internal.Paint.renderFrame(app, st#warnOnce, st#lastDiagnostics, st#design, display, resumed#world, App.Internal.Paint.plainLook(App.Internal.Paint.fpsOverlayOf(r, st#design, resumed#anno)), st#tileCache, st#glyphSeen, st#budgetWarned);
+        let (cache1, seen1, warned1) = App.Internal.Paint.renderFrame(app, st#warnOnce, diagnosticsOf(st#lastDiagnostics), st#design, display, resumed#world, App.Internal.Paint.plainLook(fpsOf(app, st#design, resumed#anno)), st#tileCache, st#glyphSeen, st#budgetWarned);
         { world = resumed#world, anno = resumed#anno, history = resumed#history,
           // 記録に rewind の行が残る跳び（scrub が 1 以上）だけ物理の貯めを 0 に戻す。再生（Flow の rewind）も同じ所で戻す。
           stepState = if (st#anno#scrub > 0) App.Internal.Physics.afterJump(st#stepState) else st#stepState,
           tileCache = cache1, glyphSeen = seen1, budgetWarned = warned1,
           outputKeys = App.Internal.Output.keysAfterJump(app, resumed#world, st#outputKeys) | st }
 
+    /// debug の時の fps の重ね書き。
+    def fpsOf(app: App[w, ef], design: Vec2.Vec2, anno: Annotate.State): List[Render.PlacedItem] \ Platform.GpuResources =
+        App.Internal.Paint.fpsOverlayOf(App.rec(app), design, anno)
+
     /// ふつうのフレーム: World を進めて（traceFrame）、音を鳴らし、描き、見張り・履歴・出力・窓の宣言を済ませた次の状態。
     def runningStep(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], frame: App.Frame, frameStart: Int64, st: LoopState[w]): LoopState[w] \ (ef + Platform.Window + Platform.Rendering + RenderTarget.Target + GameEngine.Audio + Platform.Diagnostics + Platform.Tasks + Fs.FileRead + Fs.FileWrite + IO) =
-        let r = App.rec(app);
         // 止めていた間・リモートのコマで塗った分は、このコマの診断に混ぜない。
-        let collecting = r#diagnostics or hooks#wantsDiagnostics(st#tools);
+        let collecting = st#flags#diagnostics or App.Internal.DevTools.hookWantsDiagnostics(hooks, st#tools);
         if (collecting) discard Platform.Diagnostics.consumeDiagnostics() else ();
-        let (watched, watchedTools, watchFired) = hooks#beginFrame(frame#dt, st#world, st#tools);
-        let (reloaded, reloadFired) = applyReload(r, frame, watched, f -> hooks#runReload(watchedTools, "key", f));
+        let (watched, watchedTools, watchFired) = App.Internal.DevTools.hookBeginFrame(hooks, frame#dt, st#world, st#tools);
+        let (reloaded, reloadFired) = applyReload(app, frame, watched, f -> App.Internal.DevTools.hookRunReload(hooks, watchedTools, "key", f));
         let assets = Option.map(refreshAssetWatch, st#assets);
         let opened = { reloaded = reloaded, tools = watchedTools, fired = watchFired or reloadFired, collecting = collecting };
-        match assets |> Option.flatMap(a -> slowWatchOf(a, st#loadWait) |> Option.map(watch -> (a, watch))) {
+        match assets |> Option.flatMap(a -> slowWatchOf(a, waitStateOf(st#loadWait)) |> Option.map(watch -> (a, watch))) {
             case None              => fastStep(app, hooks, frame, frameStart, { assets = assets | st }, opened)
             case Some((a, watch)) => slowStep(app, hooks, frame, frameStart, { assets = Some(a) | st }, opened, a, watch)
         }
@@ -344,12 +397,13 @@ pub mod App.Internal.Runner {
 
     /// 待ちを見るコマなら、そのための機種の様子（届いていない物も待ちも控えも無く、コードがそろい、ロゴも出ていなければ None）。
     def slowWatchOf(a: AssetWatch, state: App.Internal.LoadWait.State[w]): Option[App.Internal.LoadWait.Watch] \ IO =
-        let codeReady = a#downloads#getCodeLoadState() == LoadProgress.LoadState.Loaded;
-        let splash = a#downloads#isSplashShowing();
-        if (App.Internal.LoadWait.isFastFrame(a#missing, codeReady, splash, state)) None
+        let downloads = downloadsOf(a);
+        let codeReady = downloads#getCodeLoadState() == LoadProgress.LoadState.Loaded;
+        let splash = downloads#isSplashShowing();
+        if (App.Internal.LoadWait.isFastFrame(missingOf(a), codeReady, splash, state)) None
         else {
-            let failed = App.Internal.LoadWait.waitingNames(state) |> Set.filter(name -> isFailed(a#downloads#stateOf(name)));
-            Some({ missing = a#missing, failed = failed, codeReady = codeReady, splash = splash, nowSec = nowSec() })
+            let failed = App.Internal.LoadWait.waitingNames(state) |> Set.filter(name -> isFailed(downloads#stateOf(name)));
+            Some({ missing = missingOf(a), failed = failed, codeReady = codeReady, splash = splash, nowSec = nowSec() })
         }
 
     def isFailed(state: LoadProgress.LoadState): Bool = match state {
@@ -362,49 +416,58 @@ pub mod App.Internal.Runner {
 
     /// 待ちを見ないふつうのコマ: World を進めて（traceFrame）、音を鳴らし、描き、見張り・履歴・出力・窓の宣言を済ませた次の状態。
     def fastStep(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], frame: App.Frame, frameStart: Int64, st: LoopState[w], opened: Opened[w]): LoopState[w] \ (ef + Platform.Window + Platform.Rendering + RenderTarget.Target + GameEngine.Audio + Platform.Diagnostics + Platform.Tasks + Fs.FileRead + Fs.FileWrite + IO) =
-        let r = App.rec(app);
-        let collecting = opened#collecting;
+        let flags = st#flags;
         let watchedTools = opened#tools;
         let fired = opened#fired;
         // WhyNot: 後回しの素材を traceFrame の中で読まない — 系を純粋のまま保ち、trace・台本・/step が同じ World を出すため。
         let loaded = App.stepBackgroundLoad(app, opened#reloaded);
         // WhyNot: 重ねる App で進めた後の World（advanced）を描かない — 進め終わるのを待ってからでないと描けず、重ねる分が無くなる。
-        if (r#pipelinedRendering) submitTraceFrame(app, frame, st#stepState, loaded) else ();
-        let paintedEarly = if (r#pipelinedRendering) Some(paintAndPresent(app, st, frame, loaded, fired)) else None;
+        if (flags#pipelined) submitTraceFrame(app, frame, st#stepState, loaded) else ();
+        let paintedEarly = if (flags#pipelined) Some(paintAndPresent(app, st, frame, loaded, fired)) else None;
         let waitStart = System.nanoTime();
         // 1 フレームの中身は trace・台本・/step と同じ traceFrame の 1 本（音の名前もここで導く）。
-        let (traced, nextStepState) = if (r#pipelinedRendering) joinTraceFrame() else App.traceFrame(app, frame, st#stepState, loaded);
+        let (traced, nextStepState) = if (flags#pipelined) joinTraceFrame() else App.traceFrame(app, frame, st#stepState, loaded);
         let updatedAt = System.nanoTime();
         let advanced = traced#after;
-        hooks#recordFrame(watchedTools, frame, advanced);
-        let (nextSustaining, nextMix, nextUses) = App.Internal.Output.applyAudio(r, frame#dt, traced,
-                                                   st#sustaining, st#mixState, st#soundUses, st#warnOnce);
+        App.Internal.DevTools.hookRecordFrame(hooks, watchedTools, frame, advanced);
+        let nextAudio = playAudio(app, frame#dt, traced, st#audio, st#warnOnce);
         // fps は debug 有効時だけ計測する（本番ビルドは履歴を積まず無負荷）。
-        let measuredAnno = if (r#debug) Annotate.recordDt(frame#dt, st#anno) else st#anno;
-        let ((cache1, seen1, warned1), renderNs) = match paintedEarly {
+        let measuredAnno = if (flags#debug) Annotate.recordDt(frame#dt, st#anno) else st#anno;
+        let (painted, renderNs) = match paintedEarly {
             case Some(done) => done
             case None       => paintAndPresent(app, { anno = measuredAnno, stepState = nextStepState | st }, frame, advanced, fired)
         };
         // 診断はここで 1 回だけ引き取り、ヒッチの記録と次のフレームの Frame#diagnostics・ViewCtx#diagnostics へ配る。
-        let diag = if (collecting) Some(Platform.Diagnostics.consumeDiagnostics()) else None;
-        let nextTools = hooks#endFrame(watchedTools,
-            { frame = measuredAnno#frame, start = frameStart, updateNs = if (r#pipelinedRendering) updatedAt - waitStart else updatedAt - frameStart,
+        let diag = if (opened#collecting) Some(Platform.Diagnostics.consumeDiagnostics()) else None;
+        let nextTools = App.Internal.DevTools.hookEndFrame(hooks, watchedTools,
+            { frame = measuredAnno#frame, start = frameStart, updateNs = if (flags#pipelined) updatedAt - waitStart else updatedAt - frameStart,
               renderNs = renderNs,
               pressed = frame#justPressed, reloaded = fired }, diag, advanced);
-        // 時間スクラブ用の履歴（debug が無効なら一切持たない = 本番ビルドは無負荷）
-        let nextHistory = if (App.canDebug(r))
-                              List.take(App.historyLimit(), advanced :: st#history)
-                          else Nil;
         // 外への出力とマウスの矢印・キャプチャ・窓は、実機のフレームの後の World からだけ当てる。
         let written = App.Internal.Output.writeOutputs(app, advanced, st#outputKeys);
-        let declared = applyDeclared(r, advanced, st);
-        { world = advanced, history = nextHistory,
-          outputKeys = written, cursorShown = declared#cursorShown, captureShown = declared#captureShown,
-          lastDiagnostics = if (r#diagnostics) diag else None,
-          anno = { frame = measuredAnno#frame + 1i64 | measuredAnno },
-          stepState = nextStepState, tools = nextTools,
-          sustaining = nextSustaining, mixState = nextMix, soundUses = nextUses, tileCache = cache1,
+        let declared = applyDeclared(app, advanced, st#cursorShown, st#captureShown);
+        nextOf(st, { world = advanced, written = written, declared = declared, diag = diag, anno = measuredAnno,
+                     stepState = nextStepState, tools = nextTools, audio = nextAudio, painted = painted })
+
+    /// 進めたコマ（ふつうのコマと待ちを見るコマ）の後の状態。時間スクラブ用の履歴は debug が無効なら一切持たない（本番ビルドは無負荷）。
+    def nextOf(st: LoopState[w], done: { world = w, written = List[String], declared = { cursorShown = App.CursorLook.State, captureShown = Option[Bool] },
+                                         diag = Option[FrameDiagnostics.Diagnostics], anno = Annotate.State, stepState = App.StepState,
+                                         tools = App.Internal.DevTools.State, audio = AudioState,
+                                         painted = (App.Internal.Paint.TileCache, Option[Int64], Bool) }): LoopState[w] =
+        let flags = st#flags;
+        let (cache1, seen1, warned1) = done#painted;
+        { world = done#world, history = if (flags#canDebug) List.take(App.historyLimit(), done#world :: st#history) else Nil,
+          outputKeys = done#written, cursorShown = done#declared#cursorShown, captureShown = done#declared#captureShown,
+          lastDiagnostics = LastDiagnostics.LastDiagnostics(if (flags#diagnostics) done#diag else None),
+          anno = { frame = done#anno#frame + 1i64 | done#anno },
+          stepState = done#stepState, tools = done#tools, audio = done#audio, tileCache = cache1,
           glyphSeen = seen1, budgetWarned = warned1 | st }
+
+    /// traceFrame の 1 コマの音を鳴らす。
+    def playAudio(app: App[w, ef], dt: Float64, traced: App.TraceStep[w], audio: AudioState, warn: String -> Unit): AudioState \ (ef + GameEngine.Audio) =
+        let AudioState.AudioState(prev, mixState, uses) = audio;
+        let (nextSustaining, nextMix, nextUses) = App.Internal.Output.applyAudio(App.rec(app), dt, traced, prev, mixState, uses, warn);
+        AudioState.AudioState(nextSustaining, nextMix, nextUses)
 
     /// 待ちを見るコマで出す物。world = 出す World・stepState = 次のコマへ渡す StepState・trace = 当てる音（None は音を当てない）・
     /// recorded = 遊んだ記録に書く入力（World へ入力を渡したコマだけ）・loadWait = 次の待ちの状態。
@@ -415,24 +478,24 @@ pub mod App.Internal.Runner {
     /// 照らし（LoadWait.decide）、答えの World を描いて出す。届いていない名前の集まりは withLoadWait で World へ写した後に進める。
     def slowStep(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], frame: App.Frame, frameStart: Int64, st: LoopState[w],
                  opened: Opened[w], a: AssetWatch, watch: App.Internal.LoadWait.Watch): LoopState[w] \ (ef + Platform.Window + Platform.Rendering + RenderTarget.Target + GameEngine.Audio + Platform.Diagnostics + Platform.Tasks + Fs.FileRead + Fs.FileWrite + IO) =
-        let r = App.rec(app);
-        let (step, planned) = App.Internal.LoadWait.plan(st#waitSettings, frame, watch, opened#reloaded, st#stepState, st#loadWait);
-        noteGaveUp(st#loadWait, planned, watch#nowSec);
+        let before = waitStateOf(st#loadWait);
+        let (step, planned) = App.Internal.LoadWait.plan(st#waitSettings, frame, watch, opened#reloaded, st#stepState, before);
+        noteGaveUp(before, planned, watch#nowSec);
         let published = App.Internal.LoadWait.published(planned, watch#missing, watch#nowSec);
         noticeLoadWait(a, st#publishedWait, published);
-        let (stepped, stores) = App.Internal.BackgroundLoad.stepAll(r, opened#reloaded);
-        let loaded = viewLoadWait(r, st#publishedWait, published, stepped);
+        let (stepped, stores) = App.Internal.BackgroundLoad.stepAll(App.rec(app), opened#reloaded);
+        let loaded = viewLoadWait(app, st#publishedWait, published, stepped);
         let held = { real = Clock.advance(Clock.paceOf(Clock.Run.Running), frame#dt, st#stepState#real) | st#stepState };
-        let measuredAnno = if (r#debug) Annotate.recordDt(frame#dt, st#anno) else st#anno;
+        let measuredAnno = if (st#flags#debug) Annotate.recordDt(frame#dt, st#anno) else st#anno;
         let base = { anno = measuredAnno, publishedWait = published | st };
         let still = { world = loaded, stepState = held, trace = None, recorded = None, loadWait = planned };
         match step {
             case App.Internal.LoadWait.Step.Splash         => showSlow(app, hooks, frame, frameStart, base, opened, still)
-            case App.Internal.LoadWait.Step.Hold           => showSlow(app, hooks, frame, frameStart, base, opened, { trace = Some(stillTrace(r, frame, loaded, Nil)) | still })
+            case App.Internal.LoadWait.Step.Hold           => showSlow(app, hooks, frame, frameStart, base, opened, { trace = Some(stillTrace(app, frame, loaded, Nil)) | still })
             case App.Internal.LoadWait.Step.Advance(input) =>
-                let ctx = { missing = watch#missing, policies = a#policies, nowSec = watch#nowSec, frame = givenFrameOf(frame, input),
+                let ctx = { missing = watch#missing, policies = policiesOf(a), nowSec = watch#nowSec, frame = givenFrameOf(frame, input),
                             loaded = loaded, stepState = st#stepState, real = held#real, stored = List.map(s -> s#replay, stores),
-                            styleOf = r#loadWaitStyle };
+                            styleOf = App.rec(app)#loadWaitStyle };
                 advanceSlow(app, hooks, frame, frameStart, base, opened, ctx, planned)
         }
 
@@ -447,13 +510,12 @@ pub mod App.Internal.Runner {
     /// 作る途中で後から取るコードがそろっていなかった候補は捨てる（系と View は純粋なので、途中で捨てても外へ出た物は無い）。
     def advanceSlow(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], frame: App.Frame, frameStart: Int64, st: LoopState[w],
                     opened: Opened[w], ctx: App.Internal.LoadWait.Context[w], planned: App.Internal.LoadWait.State[w]): LoopState[w] \ (ef + Platform.Window + Platform.Rendering + RenderTarget.Target + GameEngine.Audio + Platform.Diagnostics + Platform.Tasks + Fs.FileRead + Fs.FileWrite + IO) =
-        let r = App.rec(app);
         let pressed = App.Internal.LoadWait.isPressFrame(ctx#frame, st#stepState);
         // WhyNot: withLoadGate と出力の鍵をこの外で引かない — どちらもゲームのコードで、後から取るコードに触れうる。
         let attempt = App.Internal.LoadWait.catchCodeNotReady(() -> {
             let (traced, next) = App.traceFrame(app, ctx#frame, st#stepState, ctx#loaded);
             let built = buildFor(app, st, frame, traced#after, planned);
-            (traced, next, built, candidateOf(app, st, pressed, traced, built))
+            (traced, next, built, candidateOf(app, st#outputKeys, pressed, traced, built))
         });
         let candidate = attempt |> Option.map(match (_, _, _, c) -> c)
             |> Option.getWithDefault({ names = Set.empty(), sounds = Nil, loops = Nil, failed = true, pressed = pressed, outputsChanged = false });
@@ -462,18 +524,17 @@ pub mod App.Internal.Runner {
             case (App.Internal.LoadWait.Show.Candidate(sounds), Some((traced, next, built, _))) =>
                 let out = { world = traced#after, stepState = next, trace = Some({ sounds = sounds | traced }), recorded = Some(ctx#frame), loadWait = decided };
                 emitSlow(app, hooks, frame, frameStart, st, opened, ctx, planned, candidate, out, built)
-            case _ => showSlow(app, hooks, frame, frameStart, st, opened, shownOf(r, frame, ctx, show, decided))
+            case _ => showSlow(app, hooks, frame, frameStart, st, opened, shownOf(app, frame, ctx, show, decided))
         }
 
     /// 照らす候補（描く物の名前と withLoadGate の名前・音・作れたか・押した入力か・外への出力の鍵が変わるか）。
-    def candidateOf(app: App[w, ef], st: LoopState[w], pressed: Bool, traced: App.TraceStep[w],
+    def candidateOf(app: App[w, ef], outputKeys: List[String], pressed: Bool, traced: App.TraceStep[w],
                     built: Option[App.Internal.Paint.Built]): App.Internal.LoadWait.Candidate \ ef =
-        let r = App.rec(app);
         let drawn = built |> Option.map(App.Internal.Paint.assetNamesOf) |> Option.getWithDefault(Set.empty());
-        let gated = r#loadGate |> Option.map(f -> f(traced#after)) |> Option.getWithDefault(Nil);
+        let gated = App.rec(app)#loadGate |> Option.map(f -> f(traced#after)) |> Option.getWithDefault(Nil);
         { names = List.foldLeft((acc, name) -> Set.insert(name, acc), drawn, gated), sounds = traced#sounds,
           loops = List.map(s -> s#name, traced#sustained), failed = false, pressed = pressed,
-          outputsChanged = not List.isEmpty(App.Internal.Output.dueOutputs(app, traced#after, st#outputKeys)) }
+          outputsChanged = not List.isEmpty(App.Internal.Output.dueOutputs(app, traced#after, outputKeys)) }
 
     /// 候補を出す: 描いて出し、描く途中で後から取るコードがそろっていなかったら、そのコマは画面へ出さず、候補を捨てた時と同じ答えにする
     /// （描き手の今のコマの命令に半分積んだ物が残るので、同じコマで前の World を描き足さない。次のコマで描く）。
@@ -484,13 +545,18 @@ pub mod App.Internal.Runner {
         match paintGuarded(app, noticed, built, out#world, opened#fired) {
             case Some(painted) => finishSlow(app, hooks, frame, frameStart, noticed, opened, out, Some(painted))
             case None          =>
-                let (show, decided) = App.Internal.LoadWait.decide({ failed = true, names = Set.empty(), sounds = Nil, loops = Nil | candidate }, ctx, planned);
-                let failedOut = shownOf(App.rec(app), frame, ctx, show, decided);
+                let failedOut = failedShownOf(app, frame, ctx, planned, candidate);
                 finishSlow(app, hooks, frame, frameStart, noticeShown(noticed, failedOut), opened, failedOut, None)
         }
 
+    /// 描けなかった候補を捨てた時の答え。
+    def failedShownOf(app: App[w, ef], frame: App.Frame, ctx: App.Internal.LoadWait.Context[w], planned: App.Internal.LoadWait.State[w],
+                      candidate: App.Internal.LoadWait.Candidate): Shown[w] \ ef =
+        let (show, decided) = App.Internal.LoadWait.decide({ failed = true, names = Set.empty(), sounds = Nil, loops = Nil | candidate }, ctx, planned);
+        shownOf(app, frame, ctx, show, decided)
+
     /// 候補を捨てた答えの出す物（進める前の World か、押した所の控えへ戻した World。どちらも系を進めない）。
-    def shownOf(r: App.Rec[w, ef], frame: App.Frame, ctx: App.Internal.LoadWait.Context[w], show: App.Internal.LoadWait.Show[w],
+    def shownOf(app: App[w, ef], frame: App.Frame, ctx: App.Internal.LoadWait.Context[w], show: App.Internal.LoadWait.Show[w],
                 decided: App.Internal.LoadWait.State[w]): Shown[w] \ ef =
         let held = { real = ctx#real | ctx#stepState };
         let (world, stepState, chime) = match show {
@@ -498,18 +564,17 @@ pub mod App.Internal.Runner {
             case App.Internal.LoadWait.Show.Loaded(sounds)         => (ctx#loaded, held, sounds)
             case App.Internal.LoadWait.Show.Candidate(_)           => (ctx#loaded, held, Nil)
         };
-        { world = world, stepState = stepState, trace = Some(stillTrace(r, frame, world, chime)), recorded = None, loadWait = decided }
+        { world = world, stepState = stepState, trace = Some(stillTrace(app, frame, world, chime)), recorded = None, loadWait = decided }
 
     /// 進めずに出す World の音: 一発の音は chime だけ、鳴り続ける音はその World の宣言（ミキサーのフェードは dt で進む）。
-    def stillTrace(r: App.Rec[w, ef], frame: App.Frame, world: w, chime: List[String]): App.TraceStep[w] \ ef =
-        { frame = frame, before = world, after = world, sounds = chime, sustained = (r#sustained)(world) }
+    def stillTrace(app: App[w, ef], frame: App.Frame, world: w, chime: List[String]): App.TraceStep[w] \ ef =
+        { frame = frame, before = world, after = world, sounds = chime, sustained = (App.rec(app)#sustained)(world) }
 
     /// world を組む（fps の重ねは st#anno から・待ちの表示は st#publishedWait と waitState の波紋の所から）。
     def buildFor(app: App[w, ef], st: LoopState[w], frame: App.Frame, world: w, waitState: App.Internal.LoadWait.State[w]): Option[App.Internal.Paint.Built] \ (ef + Platform.GpuResources + Platform.Window) =
-        let r = App.rec(app);
         let display = Platform.Window.getDisplay();
         let waiting = App.Internal.Paint.loadingOverlayOf(app, st#warnOnce, st#design, display, st#publishedWait, App.Internal.LoadWait.rippleOriginOf(waitState, st#design));
-        let fps = App.Internal.Paint.fpsOverlayOf(r, st#design, st#anno);
+        let fps = fpsOf(app, st#design, st#anno);
         let look = { fixedAlpha = App.Internal.Physics.fixedAlphaOf(app, st#stepState), physicsAlpha = App.Internal.Physics.physicsAlphaOf(app, st#stepState) | App.Internal.Paint.plainLook(if (List.isEmpty(waiting)) fps else List.append(waiting, fps)) };
         App.Internal.Paint.buildPainted(app, st#warnOnce, frame#diagnostics, st#design, display, world, look, st#tileCache)
 
@@ -532,30 +597,35 @@ pub mod App.Internal.Runner {
     /// 音・出力・窓の宣言で後から取るコードがそろう前の例外が出たら、そのコマは当てずに前の状態のまま（次のコマで当て直す）。
     def finishSlow(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], frame: App.Frame, frameStart: Int64, st: LoopState[w],
                    opened: Opened[w], out: Shown[w], painted: Option[((App.Internal.Paint.TileCache, Option[Int64], Bool), Int64)]): LoopState[w] \ (ef + Platform.Window + Platform.Rendering + RenderTarget.Target + GameEngine.Audio + Platform.Diagnostics + Platform.Tasks + Fs.FileRead + Fs.FileWrite + IO) =
-        let r = App.rec(app);
-        let audioBefore = (st#sustaining, st#mixState, st#soundUses);
         let trace = if (Option.isEmpty(painted)) None else out#trace;
-        let (nextSustaining, nextMix, nextUses) = trace
-            |> Option.flatMap(t -> App.Internal.LoadWait.catchCodeNotReady(() -> App.Internal.Output.applyAudio(r, frame#dt, t, st#sustaining, st#mixState, st#soundUses, st#warnOnce)))
-            |> Option.getWithDefault(audioBefore);
-        Option.forEach(given -> hooks#recordFrame(opened#tools, given, out#world), out#recorded);
-        let ((cache1, seen1, warned1), renderNs) = Option.getWithDefault(((st#tileCache, st#glyphSeen, st#budgetWarned), 0i64), painted);
+        let nextAudio = guardedAudio(app, frame#dt, trace, st#audio, st#warnOnce);
+        Option.forEach(given -> App.Internal.DevTools.hookRecordFrame(hooks, opened#tools, given, out#world), out#recorded);
+        let (done, renderNs) = Option.getWithDefault(((st#tileCache, st#glyphSeen, st#budgetWarned), 0i64), painted);
         let diag = if (opened#collecting) Some(Platform.Diagnostics.consumeDiagnostics()) else None;
-        let nextTools = hooks#endFrame(opened#tools,
+        let nextTools = App.Internal.DevTools.hookEndFrame(hooks, opened#tools,
             { frame = st#anno#frame, start = frameStart, updateNs = System.nanoTime() - frameStart - renderNs, renderNs = renderNs,
               pressed = frame#justPressed, reloaded = opened#fired }, diag, out#world);
-        let nextHistory = if (App.canDebug(r)) List.take(App.historyLimit(), out#world :: st#history) else Nil;
-        let written = App.Internal.LoadWait.catchCodeNotReady(() -> App.Internal.Output.writeOutputs(app, out#world, st#outputKeys))
-            |> Option.getWithDefault(st#outputKeys);
-        let declared = App.Internal.LoadWait.catchCodeNotReady(() -> applyDeclared(r, out#world, st))
-            |> Option.getWithDefault({ cursorShown = App.CursorLook.State.Stale, captureShown = None });
-        { world = out#world, history = nextHistory,
-          outputKeys = written, cursorShown = declared#cursorShown, captureShown = declared#captureShown,
-          lastDiagnostics = if (r#diagnostics) diag else None,
-          anno = { frame = st#anno#frame + 1i64 | st#anno },
-          stepState = out#stepState, tools = nextTools, loadWait = out#loadWait,
-          sustaining = nextSustaining, mixState = nextMix, soundUses = nextUses, tileCache = cache1,
-          glyphSeen = seen1, budgetWarned = warned1 | st }
+        let written = guardedOutputs(app, out#world, st#outputKeys);
+        let declared = guardedDeclared(app, out#world, st#cursorShown, st#captureShown);
+        let next = nextOf(st, { world = out#world, written = written, declared = declared, diag = diag, anno = st#anno,
+                                stepState = out#stepState, tools = nextTools, audio = nextAudio, painted = done });
+        { loadWait = WaitOf.WaitOf(out#loadWait) | next }
+
+    /// 音を当てる（trace が None なら当てない・後から取るコードがそろう前の例外なら前のまま）。
+    def guardedAudio(app: App[w, ef], dt: Float64, trace: Option[App.TraceStep[w]], audio: AudioState, warn: String -> Unit): AudioState \ (ef + GameEngine.Audio + IO) =
+        trace
+            |> Option.flatMap(t -> App.Internal.LoadWait.catchCodeNotReady(() -> playAudio(app, dt, t, audio, warn)))
+            |> Option.getWithDefault(audio)
+
+    /// 外への出力を書く（後から取るコードがそろう前の例外なら前の鍵のまま）。
+    def guardedOutputs(app: App[w, ef], world: w, outputKeys: List[String]): List[String] \ (ef + Fs.FileWrite + IO) =
+        App.Internal.LoadWait.catchCodeNotReady(() -> App.Internal.Output.writeOutputs(app, world, outputKeys))
+            |> Option.getWithDefault(outputKeys)
+
+    /// 窓の宣言を当てる（後から取るコードがそろう前の例外なら、次のコマで当て直す印にする）。
+    def guardedDeclared(app: App[w, ef], world: w, cursorShown: App.CursorLook.State, captureShown: Option[Bool]): { cursorShown = App.CursorLook.State, captureShown = Option[Bool] } \ (Platform.Window + IO) =
+        App.Internal.LoadWait.catchCodeNotReady(() -> applyDeclared(app, world, cursorShown, captureShown))
+            |> Option.getWithDefault({ cursorShown = App.CursorLook.State.Stale, captureShown = None })
 
     /// 待ちを諦めた名前が増えたコマに、名前と待った秒を 1 行言う（その名前は以後、描かず・鳴らさずに進む）。
     def noteGaveUp(before: App.Internal.LoadWait.State[w], after: App.Internal.LoadWait.State[w], nowSec: Float64): Unit \ IO =
@@ -571,7 +641,7 @@ pub mod App.Internal.Runner {
     def noticeShown(st: LoopState[w], out: Shown[w]): LoopState[w] \ IO = match st#assets {
         case None    => st
         case Some(a) =>
-            let now = App.Internal.LoadWait.published(out#loadWait, a#missing, nowSec());
+            let now = App.Internal.LoadWait.published(out#loadWait, missingOf(a), nowSec());
             noticeLoadWait(a, st#publishedWait, now);
             { publishedWait = now | st }
     }
@@ -579,11 +649,11 @@ pub mod App.Internal.Runner {
     /// 今の待ちが前に知らせた物から変わった時だけ機種へ知らせる（待った秒だけの変化は知らせない）。
     def noticeLoadWait(a: AssetWatch, before: Option[LoadProgress.LoadWait], now: Option[LoadProgress.LoadWait]): Unit \ IO =
         let shape = Option.map(lw -> (lw#reason, lw#names, lw#progress, lw#pressed));
-        if (shape(before) == shape(now)) () else a#downloads#setLoadWait(now)
+        if (shape(before) == shape(now)) () else downloadsOf(a)#setLoadWait(now)
 
     /// withLoadWait があれば、今の待ちを World へ写す（待っている間は毎コマ・明けたコマに 1 回 None）。
-    def viewLoadWait(r: App.Rec[w, ef], before: Option[LoadProgress.LoadWait], now: Option[LoadProgress.LoadWait], world: w): w =
-        match r#loadWaitView {
+    def viewLoadWait(app: App[w, ef], before: Option[LoadProgress.LoadWait], now: Option[LoadProgress.LoadWait], world: w): w =
+        match App.rec(app)#loadWaitView {
             case Some(f) if Option.nonEmpty(now) or Option.nonEmpty(before) => f(now, world)
             case _                                                          => world
         }
@@ -593,10 +663,9 @@ pub mod App.Internal.Runner {
     // WhyNot: 画面へ出すのをループ（止めた画面・再開のコマと同じ所）へ回さない — ヒッチの記録の描く時間は swap まで含めて測ってきた。
     def paintAndPresent(app: App[w, ef], st: LoopState[w], frame: App.Frame, world: w, bump: Bool):
             ((App.Internal.Paint.TileCache, Option[Int64], Bool), Int64) \ (ef + Platform.Window + Platform.Rendering + RenderTarget.Target + IO) =
-        let r = App.rec(app);
         let start = System.nanoTime();
         let painted = App.Internal.Paint.renderFrame(app, st#warnOnce, frame#diagnostics, st#design, Platform.Window.getDisplay(), world,
-                          { fixedAlpha = App.Internal.Physics.fixedAlphaOf(app, st#stepState), physicsAlpha = App.Internal.Physics.physicsAlphaOf(app, st#stepState) | App.Internal.Paint.plainLook(App.Internal.Paint.fpsOverlayOf(r, st#design, st#anno)) },
+                          { fixedAlpha = App.Internal.Physics.fixedAlphaOf(app, st#stepState), physicsAlpha = App.Internal.Physics.physicsAlphaOf(app, st#stepState) | App.Internal.Paint.plainLook(fpsOf(app, st#design, st#anno)) },
                           App.Internal.Paint.bumpTileGen(bump, st#tileCache), st#glyphSeen, st#budgetWarned);
         Platform.Window.presentFrame();
         (painted, System.nanoTime() - start)
@@ -612,16 +681,20 @@ pub mod App.Internal.Runner {
 
     /// World から宣言された窓の見た目（withCursor の矢印・withMouseCapture のキャプチャ・withFullscreen の窓）をまとめて当てる。
     /// 返すのは当てた後の矢印とキャプチャの状態（次のフレームの比べる元）。
-    def applyDeclared(r: App.Rec[w, ef], world: w, st: LoopState[w]): { cursorShown = App.CursorLook.State, captureShown = Option[Bool] } \ Platform.Window =
-        let shown = App.Internal.Output.applyCursor(r, world, st#cursorShown);
-        let captureNow = App.Internal.Output.applyCapture(r, world, st#captureShown);
+    def applyDeclared(app: App[w, ef], world: w, cursorShown: App.CursorLook.State, captureShown: Option[Bool]): { cursorShown = App.CursorLook.State, captureShown = Option[Bool] } \ Platform.Window =
+        let r = App.rec(app);
+        let shown = App.Internal.Output.applyCursor(r, world, cursorShown);
+        let captureNow = App.Internal.Output.applyCapture(r, world, captureShown);
         App.Internal.Output.applyFullscreen(r, world);
         { cursorShown = shown, captureShown = captureNow }
 
+    /// withFullscreen の窓を当てる。
+    def applyFullscreenOf(app: App[w, ef], world: w): Unit \ Platform.Window = App.Internal.Output.applyFullscreen(App.rec(app), world)
+
     /// reloadOn で繋いだキーが押された瞬間だけ、リロード関数で World を作り直す（record は道具の記録を通して流す口）。
     /// 第 2 要素は「このフレームで読み直しが起きたか」（タイル層の世代を進める合図）。
-    def applyReload(r: App.Rec[w, ef], frame: App.Frame, world: w, record: (Unit -> w \ Fs.FileRead) -> w \ {Fs.FileRead, IO}): (w, Bool) \ {Fs.FileRead, IO} =
-        match r#reload {
+    def applyReload(app: App[w, ef], frame: App.Frame, world: w, record: (Unit -> w \ Fs.FileRead) -> w \ {Fs.FileRead, IO}): (w, Bool) \ {Fs.FileRead, IO} =
+        match App.rec(app)#reload {
             case Some((key, f)) => if (App.justPressed(key, frame)) (record(() -> f(world)), true) else (world, false)
             case None           => (world, false)
         }
@@ -633,7 +706,7 @@ pub mod App.Internal.Runner {
             case Some(f) =>
                 Platform.Window.setShouldClose(false);
                 let closed = f(st#world);
-                hooks#recordJump(Some("close"), closed, st#tools);
+                App.Internal.DevTools.hookRecordJump(hooks, Some("close"), closed, st#tools);
                 { world = closed | st }
         }
 

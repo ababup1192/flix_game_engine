@@ -184,8 +184,8 @@ mod App.Internal.Runner.TestBoot {
     /// boot を hooks の open に渡して、起動の結果を返す。
     def openWith(hooks: App.Internal.DevTools.Hooks[Int32, {}, efTools],
                  boot: (App.Internal.DevTools.StartRequest, Bool) -> Result[String, (Int32, Asked)]): Result[String, (Int32, Asked)] \ IO =
-        let (booted, tools) = run { hooks#open((request, reread) -> checked_ecast(boot(request, reread))) } with Fs.FileRead.runWithIO;
-        hooks#close(tools, None);
+        let (booted, tools) = run { App.Internal.DevTools.hookOpen(hooks, (request, reread) -> checked_ecast(boot(request, reread))) } with Fs.FileRead.runWithIO;
+        App.Internal.DevTools.hookClose(hooks, tools, None);
         booted
 
     /// 道具なしの組は環境変数を読まず、先頭の始まりを頼む。

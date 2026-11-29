@@ -885,7 +885,7 @@ pub mod App.RemoteDebug {
     /// 矩形に重なる描画物を列挙する。どちらも無いゲームは観測手段が無い旨を返す。
     def sceneText(app: App.App[w, ef], rect: Rect2.Rect2, world: w): String \ (ef + Platform.Window + Platform.GpuResources) =
         let r = App.rec(app);
-        match (r#view, r#debugView) {
+        match (Option.map(App.Internal.RecFields.viewFnOf, r#view), App.Internal.RecFields.debugViewOf(r)) {
             case (Some(toItems), _) =>
                 let atlas = Platform.GpuResources.getFontAtlas("default");
                 // 画面座標の矩形と突き合わせるので、カメラ適用後（=画面に出ている）items を使う
@@ -925,7 +925,7 @@ pub mod App.RemoteDebug {
         let final = played |> List.foldLeft((fold, entry) -> {
             if (fold#stopped != "") fold
             else {
-                let wantsQuit = App.rec(app)#quit;
+                let wantsQuit = App.Internal.RecFields.quitOf(App.rec(app));
                 if (wantsQuit(entry#step#frame, fold#world)) { stopped = "quit", quit = true | fold }
                 else {
                     let frameNo = start#frame + Int32.toInt64(fold#done) + 1i64;

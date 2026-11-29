@@ -6,8 +6,8 @@ pub mod App.Internal.Paint {
     /// withFonts で宣言された名前を先に全部引いておき、名前 → アトラスの純粋な引き当てを作る。
     /// view は純粋（ef）なので、その場で getFontAtlas を呼べない — ここで先に解いておく。
     /// 宣言していない名前は既定フォントへ落とす（字が消えるより既定で出るほうがよい）。
-    def fontResolver(r: App.Rec[w, ef], dflt: FontAtlas): (String -> FontAtlas) \ Platform.GpuResources =
-        let table = r#fonts |> List.foldLeft((acc, n) ->
+    def fontResolver(fonts: List[String], dflt: FontAtlas): (String -> FontAtlas) \ Platform.GpuResources =
+        let table = fonts |> List.foldLeft((acc, n) ->
             Map.insert(n, Platform.GpuResources.getFontAtlas(n), acc),
             (Map.empty(): Map[String, FontAtlas]));
         name -> Map.get(name, table) |> Option.getWithDefault(dflt)
@@ -33,8 +33,21 @@ pub mod App.Internal.Paint {
     /// view・hudView に渡す ViewCtx の元（visible は層ごとに置き換わる）。
     def baseCtx(app: App[w, ef], design: Vec2.Vec2, display: Display.Display, atlas: FontAtlas, warnOnce: String -> Unit,
                 diagnostics: Option[FrameDiagnostics.Diagnostics]): App.ViewCtx \ Platform.GpuResources =
-        { atlas = atlas, fontOf = fontResolver(App.rec(app), atlas),
+        baseCtxWith(App.rec(app)#fonts, design, display, atlas, warnOnce, diagnostics)
+
+    // WhyNot: baseCtx の本体に ViewCtx の組み立てを書かない — World の型ごとに ViewCtx の大きな型の木ごと作り直される。
+    def baseCtxWith(fonts: List[String], design: Vec2.Vec2, display: Display.Display, atlas: FontAtlas, warnOnce: String -> Unit,
+                    diagnostics: Option[FrameDiagnostics.Diagnostics]): App.ViewCtx \ Platform.GpuResources =
+        { atlas = atlas, fontOf = fontResolver(fonts, atlas),
           visible = App.visibleOf(None, 1.0, design), warnOnce = warnOnce, diagnostics = diagnostics, display = display, preload3d = Scene3d.noPreload(), fixedAlpha = 0.0, physicsAlpha = 0.0 }
+
+    /// 見えている矩形だけを置き換えた ViewCtx。
+    // WhyNot: 多相な def の中で { visible = .. | base } と書かない — 理由は baseCtxWith と同じ。
+    def ctxAt(base: App.ViewCtx, visible: Rect2.Rect2): App.ViewCtx = { visible = visible | base }
+
+    /// look の値と 3D の用意の進みを入れた ViewCtx。
+    def ctxWithLook(base: App.ViewCtx, preload3d: Scene3d.PreloadProgress, look: Look): App.ViewCtx =
+        { preload3d = preload3d, fixedAlpha = look#fixedAlpha, physicsAlpha = look#physicsAlpha | base }
 
     /// view・視差レイヤの絵に camera を掛けた物（world）と、HUD の範囲へ持ち上げた hudView の絵（hud）。
     /// base の visible は層ごとに見えている矩形へ置き換わり、ほかの欄（字・知らせ・診断）はどの層にも同じ値で渡る。
@@ -45,15 +58,15 @@ pub mod App.Internal.Paint {
         let hud = match r#hudView {
             case None    => Nil
             // HUD は画面固定なので、見えている矩形は常に design 全体（原点起点）で zoom も掛けない。
-            case Some(h) => h({ visible = App.visibleOf(None, 1.0, design) | base }, world)
+            case Some(h) => App.Internal.RecFields.viewFnOf(h)(ctxAt(base, App.visibleOf(None, 1.0, design)), world)
         };
         // 視差レイヤ: 見かけの center（parallaxCenter）で culling も合成も行う。hud は混ぜない。
         let layers = r#parallaxLayers |> List.flatMap(fl -> {
             let (factor, lview) = fl;
             let lcenter = Option.map(c -> CameraRig.parallaxCenter(factor, c, design = design), center);
-            App.composeScene(lcenter, z, design, { world = lview({ visible = App.visibleOf(lcenter, z, design) | base }, world), hud = Nil })
+            App.composeScene(lcenter, z, design, { world = App.Internal.RecFields.viewFnOf(lview)(ctxAt(base, App.visibleOf(lcenter, z, design)), world), hud = Nil })
         });
-        let ctx = { visible = App.visibleOf(center, z, design) | base };
+        let ctx = ctxAt(base, App.visibleOf(center, z, design));
         { world = List.append(layers, App.composeScene(center, z, design, { world = toItems(ctx, world), hud = Nil })),
           hud = App.composeScene(None, 1.0, design, { world = Nil, hud = hud }) }
 
@@ -66,7 +79,7 @@ pub mod App.Internal.Paint {
         let gamePlan = (r#passes)(world);
         match r#postStack {
             case None       => { plan = gamePlan, items = List.append(layers#world, layers#hud) }
-            case Some(post) => post({ base = base, design = design, clear = r#screenClear, world = world, layers = layers, plan = gamePlan })
+            case Some(post) => App.Internal.RecFields.postStackFnOf(post)({ base = base, design = design, clear = r#screenClear, world = world, layers = layers, plan = gamePlan })
         }
 
     /// 1 コマの Pass の計画と画面の絵。
@@ -168,6 +181,12 @@ pub mod App.Internal.Paint {
             case Some(f) =>
                 let specs = noteDuplicateStaticIds(warnOnce, f(world));
                 let (center, z) = resolvedCamera(r, world, design);
+                staticCmdsAt(center, z, design, specs)
+        }
+
+    /// 静的レイヤーの宣言を、解決した camera（中心と zoom）での描画依頼の並びにする。
+    // WhyNot: staticLayerCmds の本体に置かない — World の型に依らないのに、World の型ごとに作り直される。
+    def staticCmdsAt(center: Option[Vec2.Vec2], z: Float64, design: Vec2.Vec2, specs: List[App.StaticLayerSpec]): List[GameEngine.StaticLayerCmd] =
                 let (viewOffset, viewScale, halfDesign) = match center {
                     case Some(c) => (c, { x = z, y = z }, Vec2.div(design, 2.0))
                     case None    => (Vec2.zero(), { x = 1.0, y = 1.0 }, Vec2.zero())
@@ -182,7 +201,6 @@ pub mod App.Internal.Paint {
                           polys },
                       viewOffset = viewOffset, viewScale = viewScale, halfDesign = halfDesign }
                 })
-        }
 
     /// 同じ id の静的層が 2 度並んでいれば知らせてから specs を返す（描き手は 2 つ目を別の層として持つ）。
     // WhyNot: Set.forEach で知らせない — warnOnce は純粋な型なので、値を捨てる呼び出しは Flix が消す。
@@ -227,7 +245,7 @@ pub mod App.Internal.Paint {
     /// 先に上げる物の宣言（withPreload3d）を、この World の頼みにする。ゲームの key に Doc の世代 docGen と変種の字を足すので、読み直しと変種が替わるたびに組み直す。
     /// instances と textures は包むだけで、ここでは読まない（variants は毎コマ読む。短い列）。
     pub def preloadCmd(app: App[w, ef], docGen: Int32, world: w): Option[Scene3d.PreloadCmd] =
-        App.rec(app)#preload3d |> Option.map(plan -> {
+        App.rec(app)#preload3d |> Option.map(App.Internal.RecFields.preload3dPlanOf) |> Option.map(plan -> {
             let variants = (plan#variants)(world);
             let variantKey = if (List.isEmpty(variants)) "" else (variants |> List.map(Scene3d.preloadVariantKey) |> String.intercalate(",")) + ":";
             { key = "${docGen}:${variantKey}" + (plan#key)(world), instances = () -> (plan#instances)(world), textures = () -> (plan#textures)(world),
@@ -273,6 +291,13 @@ pub mod App.Internal.Paint {
             case Nil => (Nil, cache)
             case _   =>
                 let (center, z) = resolvedCamera(r, world, design);
+                tileCmdsAt(center, z, design, specs, cache)
+        }
+
+    /// タイル層の宣言を、解決した camera（中心と zoom）での描画コマンドにする（キャッシュの使い回しは tileLayerCmds の doc）。
+    // WhyNot: tileLayerCmds の本体に置かない — World の型に依らないのに、World の型ごとに作り直される。
+    def tileCmdsAt(center: Option[Vec2.Vec2], z: Float64, design: Vec2.Vec2, specs: List[TileLayerSpec], cache: TileCache):
+            (List[GameEngine.TileMapRenderCmd], TileCache) \ Platform.GpuResources =
                 let (cmds, nextCache) = List.foldLeft((acc, entry) -> {
                     let (i, spec) = entry;
                     let slot = "${i}";
@@ -306,7 +331,6 @@ pub mod App.Internal.Paint {
                     (cmd :: done, tileCacheStore(slot, spec#key, vao, count, c))
                 }, ((Nil: List[GameEngine.TileMapRenderCmd]), cache), List.zipWithIndex(specs));
                 (List.reverse(cmds), nextCache)
-        }
 
     /// タイル層を通常の動的アイテムとして描くための PlacedItem 列（F8 のズーム・パン中と、注釈の書き出し）。
     /// staticPausedItems と同じ理屈 — F8 のズーム・パンは描く前の絵に掛けるので、
@@ -435,9 +459,9 @@ pub mod App.Internal.Paint {
                          design: Vec2.Vec2, display: Display.Display, world: w, look: Look, tileCache: TileCache):
             Option[Built] \ (ef + Platform.GpuResources) =
         let r = App.rec(app);
-        r#view |> Option.map(toItems -> {
+        r#view |> Option.map(App.Internal.RecFields.viewFnOf) |> Option.map(toItems -> {
             let atlas = Platform.GpuResources.getFontAtlas("default");
-            let ctx = { preload3d = progressFor(app, tileCache, world), fixedAlpha = look#fixedAlpha, physicsAlpha = look#physicsAlpha | baseCtx(app, design, display, atlas, warnOnce, diagnostics) };
+            let ctx = ctxWithLook(baseCtx(app, design, display, atlas, warnOnce, diagnostics), progressFor(app, tileCache, world), look);
             let frame = buildFrame(app, design, ctx, world, toItems);
             let plan = notePassIssues(warnOnce, Render.resolvePassReads(tileCache#passTargets, frame#plan));
             let letterboxItems = letterboxItemsOf(app, design, ctx, world);
@@ -570,7 +594,7 @@ pub mod App.Internal.Paint {
     def letterboxItemsOf(app: App[w, ef], design: Vec2.Vec2, base: App.ViewCtx, world: w): Option[List[Render.PlacedItem]] \ ef =
         match App.rec(app)#letterboxView {
             case Some(v) if isLetterboxed(base#display, design) =>
-                Some(App.composeScene(None, 1.0, design, { world = v({ visible = App.visibleOf(None, 1.0, design) | base }, world), hud = Nil }))
+                Some(App.composeScene(None, 1.0, design, { world = App.Internal.RecFields.viewFnOf(v)(ctxAt(base, App.visibleOf(None, 1.0, design)), world), hud = Nil }))
             case _ => None
         }
 

@@ -45,12 +45,12 @@ pub mod App.Internal.Halt {
             case (Some(rect), Some(f)) => f(rect, displayed)
             case _                     => ""
         };
-        let context = match (emitted, r#annotationContext) {
+        let context = match (emitted, App.Internal.RecFields.annotationContextOf(r)) {
             case (Some(_), Some(f)) => f(displayed)
             case _                  => Annotate.noContext()
         };
         let dump = { text = dumpText, context = context };
-        match r#view {
+        match Option.map(App.Internal.RecFields.viewFnOf, r#view) {
             case Some(toItems) =>
                 // 注釈に残す物（等倍の描画命令・当たり）は、矩形が確定したフレームだけ組む。
                 // 絵は displayed（スクラブで表示中の瞬間）から導く — 注釈の hits も同じ items を使う。
@@ -76,7 +76,7 @@ pub mod App.Internal.Halt {
                 };
                 let shown = toastAfter(emitted, saved, next);
                 (shown, saved, paint(pausedLook(design, input#cursor, historyLen, shown), afterShot))
-            case None => match r#debugView {
+            case None => match App.Internal.RecFields.debugViewOf(r) {
                 case Some((fontName, toChannels)) =>
                     let atlas = Platform.GpuResources.getFontAtlas(fontName);
                     let (drawables, tileMaps, polygons) = toChannels(displayed);

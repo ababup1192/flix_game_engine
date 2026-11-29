@@ -366,7 +366,7 @@ mod TestApp {
     @Test
     def testQuitDefaultFiresOnEscapeEdge(): Unit \ Assert =
         let frame = App.frameOf(prev = Set#{}, current = Set#{GameEngine.Key.Escape}, 0.016, testViewport(), noCursor(), noMouse());
-        let wantsQuit = App.rec(App.make(0))#quit;
+        let wantsQuit = App.Internal.RecFields.quitOf(App.rec(App.make(0)));
         Assert.assertEq(expected = true, wantsQuit(frame, 0))
 
     // 押しっぱなしの Escape では終了しない（起動時に押されていたキーの誤発火を防ぐ）。
@@ -374,14 +374,14 @@ mod TestApp {
     def testQuitDefaultIgnoresHeldEscape(): Unit \ Assert =
         let frame = App.frameOf(
             prev = Set#{GameEngine.Key.Escape}, current = Set#{GameEngine.Key.Escape}, 0.016, testViewport(), noCursor(), noMouse());
-        let wantsQuit = App.rec(App.make(0))#quit;
+        let wantsQuit = App.Internal.RecFields.quitOf(App.rec(App.make(0)));
         Assert.assertEq(expected = false, wantsQuit(frame, 0))
 
     // quitWhen は判定を丸ごと差し替える（World も見られる）。
     @Test
     def testQuitWhenReplacesJudge(): Unit \ Assert =
         let app = App.make(9) |> App.quitWhen((_frame, n) -> n == 9);
-        let wantsQuit = App.rec(app)#quit;
+        let wantsQuit = App.Internal.RecFields.quitOf(App.rec(app));
         Assert.assertEq(expected = true, wantsQuit(emptyFrame(), 9))
 
     // ========================================================================
