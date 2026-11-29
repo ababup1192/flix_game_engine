@@ -32,7 +32,7 @@ mod Render3d.WebGpuRenderer.TestShaderLibraryDawn {
         let image = layoutOf(gpu, "test image", false);
         let renderer = createFrom(gpu, paste, image, Render3d.WebGpuMaterials.ValuesBinding.Uniform,
                                   Render3d.ShaderLibrary.withoutRecording(Render3d.ShaderLibrary.providerOfTable(table)));
-        let RendererData.RendererData(s) = renderer;
+        let RendererData.RendererData({billboards = billboards | _}) = renderer;
         let encoder = gpu.createCommandEncoder("test");
         let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> checked_ecast(()), skip = (_, _) -> checked_ecast(()),
                            textureOf = _ -> checked_ecast(None), textureById = _ -> checked_ecast(None), groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
@@ -43,7 +43,7 @@ mod Render3d.WebGpuRenderer.TestShaderLibraryDawn {
             Render3d.TestShaderLibrary.scenes() |> List.forEach(scene -> {
                 let v = Render3d.ProgramKey.passVariantOf(scene);
                 let code = Render3d.WebGpuRenderer.layoutCodeOf(v);
-                discard Render3d.WebGpuBillboards.pipelineOf(s#billboards, RenderTarget.Format.Rgba8Unorm, 1, v, (code, Render3d.WebGpuRenderer.sceneLayoutOf(renderer, code)))
+                discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, v, (code, Render3d.WebGpuRenderer.sceneLayoutOf(renderer, code)))
             })
         });
         discard encoder.finish();

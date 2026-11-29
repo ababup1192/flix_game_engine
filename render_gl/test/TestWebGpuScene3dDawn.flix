@@ -80,17 +80,17 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     def posesAroundSubmit(gpu: WebGpu): (Int32, Bool, Int32, Bool) \ IO =
         let layout = pasteLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, imageLayout(gpu));
-        let RendererData.RendererData(s) = renderer;
+        let RendererData.RendererData({poseGroups = poseGroups | _}) = renderer;
         let rows = snd(Render3d.PoseRows.assignRow(Render3d.FakeGl.poseAt(1.0), Render3d.PoseRows.noRows(16)));
         let found = match packPoses(renderer, rows) {
             case None => (0, false, 0, false)
             case Some(poses) =>
                 let first = sendPoses(renderer, poses);
                 let again = sendPoses(renderer, poses);
-                let sentOnce = List.length(Ref.get(s#poseGroups));
+                let sentOnce = List.length(Ref.get(poseGroups));
                 afterSubmit(renderer);
                 let resent = sendPoses(renderer, poses);
-                (sentOnce, Render3d.PoseRows.isSameValue(first, again), List.length(Ref.get(s#poseGroups)), Render3d.PoseRows.isSameValue(first, resent))
+                (sentOnce, Render3d.PoseRows.isSameValue(first, again), List.length(Ref.get(poseGroups)), Render3d.PoseRows.isSameValue(first, resent))
         };
         Render3d.WebGpuRenderer.release(renderer);
         layout.release();
@@ -126,16 +126,16 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     def posesAcrossScenes(gpu: WebGpu, instanceBytes: Int32): (Int32, Int32) \ IO =
         let layout = pasteLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, imageLayout(gpu));
-        let RendererData.RendererData(s) = renderer;
-        Array.get(0, s#instances).destroy();
-        Array.put(createInstanceBuffer(gpu, instanceBytes), 0, s#instances);
-        Array.get(0, s#poses).destroy();
-        Array.put(createPoseBuffer(gpu, 336), 0, s#poses);
+        let RendererData.RendererData({instances = instances, poseGroups = poseGroups, poses = poses | _}) = renderer;
+        Array.get(0, instances).destroy();
+        Array.put(createInstanceBuffer(gpu, instanceBytes), 0, instances);
+        Array.get(0, poses).destroy();
+        Array.put(createPoseBuffer(gpu, 336), 0, poses);
         let encoder = gpu.createCommandEncoder("test");
         let flushes = Ref.fresh(Static, 0);
         let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> Ref.put(Ref.get(flushes) + 1, flushes), skip = (_, _) -> checked_ecast(()), textureOf = _ -> checked_ecast(None), textureById = _ -> checked_ecast(None), groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
         discard prepare(renderer, host, dest(), skinnedScene() :: skinnedScene() :: Nil);
-        let found = (Ref.get(flushes), List.length(Ref.get(s#poseGroups)));
+        let found = (Ref.get(flushes), List.length(Ref.get(poseGroups)));
         discard encoder.finish();
         Render3d.WebGpuRenderer.release(renderer);
         layout.release();
@@ -186,13 +186,13 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     def shadowMapsAcrossPrepares(gpu: WebGpu, shadowed: Bool): (Int32, Int32, Int32, Int32) \ IO =
         let layout = pasteLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, imageLayout(gpu));
-        let RendererData.RendererData(s) = renderer;
+        let RendererData.RendererData({poseGroups = poseGroups, sceneGroups = sceneGroups | _}) = renderer;
         let encoder = gpu.createCommandEncoder("test");
         let flushes = Ref.fresh(Static, 0);
         let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> Ref.put(Ref.get(flushes) + 1, flushes), skip = (_, _) -> checked_ecast(()), textureOf = _ -> checked_ecast(None), textureById = _ -> checked_ecast(None), groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
         discard prepare(renderer, host, dest(), spotScene(shadowed) :: Nil);
         discard prepare(renderer, host, { key = 1 | dest() }, spotScene(shadowed) :: Nil);
-        let found = (Ref.get(flushes), List.length(Ref.get(s#poseGroups)), List.length(Ref.get(s#sceneGroups)));
+        let found = (Ref.get(flushes), List.length(Ref.get(poseGroups)), List.length(Ref.get(sceneGroups)));
         discard encoder.finish();
         let errors = gpu.errorCount();
         Render3d.WebGpuRenderer.release(renderer);
@@ -250,12 +250,12 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     def preloadedVariants(gpu: WebGpu): (Int32, Bool) \ IO =
         let layout = pasteLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, imageLayout(gpu));
-        let RendererData.RendererData(s) = renderer;
+        let RendererData.RendererData({variantFragments = variantFragments | _}) = renderer;
         let encoder = gpu.createCommandEncoder("test");
         let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> checked_ecast(()), skip = (_, _) -> checked_ecast(()), textureOf = _ -> checked_ecast(None), textureById = _ -> checked_ecast(None), groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
         let variants = { pointShadows = true, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false } :: { pointShadows = false, physicalUnits = true, psx = false, skyIrradiance = false, ambientOcclusion = false } :: Nil;
         discard Render3d.WebGpuRenderer.preload(renderer, host, { variants = variants | preloadCmd("v") });
-        let built = not Map.isEmpty(Ref.get(s#variantFragments));
+        let built = not Map.isEmpty(Ref.get(variantFragments));
         discard encoder.finish();
         let errors = gpu.errorCount();
         Render3d.WebGpuRenderer.release(renderer);
@@ -267,18 +267,18 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     def preloadedCounts(gpu: WebGpu): (Int32, Int32, Int32, Int32, Int32, Int32, Int32) \ IO =
         let layout = pasteLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, imageLayout(gpu));
-        let RendererData.RendererData(s) = renderer;
+        let RendererData.RendererData({materials = materials, meshes = meshTable, preloaded = preloaded | _}) = renderer;
         let encoder = gpu.createCommandEncoder("test");
         let flushes = Ref.fresh(Static, 0);
         let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> Ref.put(Ref.get(flushes) + 1, flushes), skip = (_, _) -> checked_ecast(()), textureOf = _ -> checked_ecast(None), textureById = _ -> checked_ecast(None), groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
         discard Render3d.WebGpuRenderer.preload(renderer, host, preloadCmd("k"));
-        let meshes = Map.size(Render3d.MeshTable.createdOf(s#meshes));
-        let slots = Ref.get(s#preloaded)#textures |> Set.size;
-        let levels = Render3d.TextureTable3d.createdOf(Render3d.WebGpuMaterials.texturesOf(s#materials)) |> Map.toList |> List.map(kv -> { let (_, (_, c, _)) = kv; c#levels }) |> List.sum;
+        let meshes = Map.size(Render3d.MeshTable.createdOf(meshTable));
+        let slots = Ref.get(preloaded)#textures |> Set.size;
+        let levels = Render3d.TextureTable3d.createdOf(Render3d.WebGpuMaterials.texturesOf(materials)) |> Map.toList |> List.map(kv -> { let (_, (_, c, _)) = kv; c#levels }) |> List.sum;
         let firstFlushes = Ref.get(flushes);
         List.range(0, 200) |> List.forEach(_ -> Render3d.WebGpuRenderer.endFrame(renderer));
         discard Render3d.WebGpuRenderer.preload(renderer, host, preloadCmd("k"));
-        let kept = Map.size(Render3d.MeshTable.createdOf(s#meshes));
+        let kept = Map.size(Render3d.MeshTable.createdOf(meshTable));
         discard encoder.finish();
         let errors = gpu.errorCount();
         Render3d.WebGpuRenderer.release(renderer);
@@ -306,23 +306,23 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     def keptAfterOverBudget(gpu: WebGpu): (Int32, Int32, Int32, Bool) \ IO =
         let layout = pasteLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, imageLayout(gpu));
-        let RendererData.RendererData(s) = renderer;
+        let RendererData.RendererData({gen = gen, materials = materials, meshes = meshes, meshStore = meshStore | _}) = renderer;
         let host = quietHost(gpu);
         discard Render3d.WebGpuRenderer.preload(renderer, host, preloadCmd("k"));
         Render3d.WebGpuRenderer.endFrame(renderer);
-        let later = Array.get(0, s#gen);
+        let later = Array.get(0, gen);
         let quad = Mesh3d.fromPolygons({ points = Vec3.v3(0.0, 0.0, 1.0) :: Vec3.v3(0.0, 1.0, 1.0) :: Vec3.v3(1.0, 1.0, 1.0) :: Vec3.v3(1.0, 0.0, 1.0) :: Nil, color = Color.rgb(1.0, 1.0, 1.0) } :: Nil);
-        discard Render3d.MeshTable.ensure(s#meshes, Render3d.WebGpuRows.meshAllocator(gpu, s#meshStore), later, quad);
+        discard Render3d.MeshTable.ensure(meshes, Render3d.WebGpuRows.meshAllocator(gpu, meshStore), later, quad);
         let small = match Texture3d.fromArgb(2, 2, Vector#{-1, -1, -1, -1}) {
             case Ok(t)  => t
             case Err(e) => bug!(e)
         };
-        discard Render3d.WebGpuMaterials.ensureEnvironmentTexture(s#materials, { textureOf = _ -> checked_ecast(None), own = Map#{Texture3d.name(small) => small} },
+        discard Render3d.WebGpuMaterials.ensureEnvironmentTexture(materials, { textureOf = _ -> checked_ecast(None), own = Map#{Texture3d.name(small) => small} },
                                                                    { textureById = _ -> checked_ecast(None), encoding = { encoder = () -> gpu.createCommandEncoder("unused"), notePass = () -> checked_ecast(()) }, noteCopy = () -> checked_ecast(()) },
                                                                    later, Texture3d.name(small));
         List.range(0, 3) |> List.forEach(_ -> Render3d.WebGpuRenderer.endFrame(renderer));
         let said = stderrOf(() -> endFrameWithin(renderer, { vertices = 6, textures = { count = 1, size = 1048576i64 } }));
-        let found = (Map.size(Render3d.MeshTable.createdOf(s#meshes)), Map.size(Render3d.TextureTable3d.createdOf(Render3d.WebGpuMaterials.texturesOf(s#materials))),
+        let found = (Map.size(Render3d.MeshTable.createdOf(meshes)), Map.size(Render3d.TextureTable3d.createdOf(Render3d.WebGpuMaterials.texturesOf(materials))),
                      gpu.errorCount(), String.contains(substr = "先に上げた", said));
         Render3d.WebGpuRenderer.release(renderer);
         layout.release();
@@ -362,7 +362,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     def rebuildsAfterSettling(gpu: WebGpu): (Bool, Int32, Int32, Int32) \ IO =
         let layout = pasteLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, imageLayout(gpu));
-        let RendererData.RendererData(s) = renderer;
+        let RendererData.RendererData({statics = statics | _}) = renderer;
         let host = quietHost(gpu);
         let (groups, scene) = texturedGroups();
         let cmd = { groups = () -> groups, scenes = () -> scene :: Nil | Scene3d.preloadCmd("k", () -> Nil) };
@@ -370,7 +370,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
             if (i == 0 or i == 20) addUnusedTexture(gpu, renderer) else ();
             let p = Render3d.WebGpuRenderer.preload(renderer, host, cmd);
             discard stderrOf(() -> endFrameWithin(renderer, { vertices = 100000, textures = { count = 2, size = 1048576i64 } }));
-            (p#done, heldIdentities(s#statics))
+            (p#done, heldIdentities(statics))
         }) |> List.dropWhile(f -> fst(f) < 4);
         let changed = List.zip(frames, List.drop(1, frames)) |> List.count(pair -> snd(fst(pair)) != snd(snd(pair)));
         let found = (List.length(frames) > 30, List.count(f -> fst(f) != 4, frames), changed, gpu.errorCount());
@@ -380,14 +380,14 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
 
     /// どの集まりも読まない 2 × 2 の絵を今の世代で置き場に作る（次のコマから使わないので、上限を超えた endFrame が捨てる）。
     def addUnusedTexture(gpu: WebGpu, renderer: Render3d.WebGpuRenderer.Renderer): Unit \ IO =
-        let RendererData.RendererData(s) = renderer;
+        let RendererData.RendererData({gen = gen, materials = materials | _}) = renderer;
         let small = match Texture3d.fromArgb(2, 2, Vector#{-1, -1, -1, -1}) {
             case Ok(t)  => t
             case Err(e) => bug!(e)
         };
-        discard Render3d.WebGpuMaterials.ensureEnvironmentTexture(s#materials, { textureOf = _ -> checked_ecast(None), own = Map#{Texture3d.name(small) => small} },
+        discard Render3d.WebGpuMaterials.ensureEnvironmentTexture(materials, { textureOf = _ -> checked_ecast(None), own = Map#{Texture3d.name(small) => small} },
                                                                    { textureById = _ -> checked_ecast(None), encoding = { encoder = () -> gpu.createCommandEncoder("unused"), notePass = () -> checked_ecast(()) }, noteCopy = () -> checked_ecast(()) },
-                                                                   Array.get(0, s#gen), Texture3d.name(small))
+                                                                   Array.get(0, gen), Texture3d.name(small))
 
     /// 控えにある集まりの物の 1 体ごとの値の buffer の参照の番号（作り直すと替わる）。
     def heldIdentities(st: Render3d.WebGpuStatic.StaticCache): Set[Int32] \ IO =
@@ -465,15 +465,15 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
         let layout = pasteLayout(gpu);
         let image = imageLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, image);
-        let RendererData.RendererData(s) = renderer;
+        let RendererData.RendererData({billboards = billboards, sceneLayout = sceneLayout, shadows = shadows | _}) = renderer;
         let plain = Render3d.ProgramKey.defaultShaderVariant();
-        discard Render3d.WebGpuBillboards.pipelineOf(s#billboards, RenderTarget.Format.Rgba8Unorm, 1, plain, (0, s#sceneLayout));
-        discard Render3d.WebGpuBillboards.pipelineOf(s#billboards, RenderTarget.Format.Rgba8Unorm, 4, plain, (0, s#sceneLayout));
-        discard Render3d.WebGpuBillboards.pipelineOf(s#billboards, RenderTarget.Format.Rgba8Unorm, 1, { physicalUnits = true | plain }, (1, Render3d.WebGpuRenderer.sceneLayoutOf(renderer, 1)));
-        discard Render3d.WebGpuBillboards.pipelineOf(s#billboards, RenderTarget.Format.Rgba8Unorm, 1, { pointShadows = true | plain }, (3, Render3d.WebGpuRenderer.sceneLayoutOf(renderer, 3)));
-        discard Render3d.WebGpuBillboards.pipelineOf(s#billboards, RenderTarget.Format.Rgba8Unorm, 1, { pointShadows = true, physicalUnits = true, psx = false, skyIrradiance = false, ambientOcclusion = false }, (3, Render3d.WebGpuRenderer.sceneLayoutOf(renderer, 3)));
-        discard Render3d.WebGpuBillboards.shadowPipelineOf(s#billboards, Render3d.WebGpuShadows.layoutOf(s#shadows), Render3d.WebGpuShadows.depthFormat(), false);
-        discard Render3d.WebGpuBillboards.shadowPipelineOf(s#billboards, Render3d.WebGpuShadows.layoutOf(s#shadows), Render3d.WebGpuShadows.depthFormat(), true);
+        discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, plain, (0, sceneLayout));
+        discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 4, plain, (0, sceneLayout));
+        discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, { physicalUnits = true | plain }, (1, Render3d.WebGpuRenderer.sceneLayoutOf(renderer, 1)));
+        discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, { pointShadows = true | plain }, (3, Render3d.WebGpuRenderer.sceneLayoutOf(renderer, 3)));
+        discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, { pointShadows = true, physicalUnits = true, psx = false, skyIrradiance = false, ambientOcclusion = false }, (3, Render3d.WebGpuRenderer.sceneLayoutOf(renderer, 3)));
+        discard Render3d.WebGpuBillboards.shadowPipelineOf(billboards, Render3d.WebGpuShadows.layoutOf(shadows), Render3d.WebGpuShadows.depthFormat(), false);
+        discard Render3d.WebGpuBillboards.shadowPipelineOf(billboards, Render3d.WebGpuShadows.layoutOf(shadows), Render3d.WebGpuShadows.depthFormat(), true);
         let errors = gpu.errorCount();
         Render3d.WebGpuRenderer.release(renderer);
         image.release();

@@ -4,10 +4,11 @@ mod Render3d.Counts {
     import java.lang.System
     use Render3d.{State, warnSceneOnce}
 
-    /// 数える入れ物の欄（record に足して持つ）。countsHolder = Counter と BatchBreak の数・phaseNsHolder = Phase の時間（ns）・
-    /// materialBuildsRef = 組んだ材質のプログラム（新しい物が頭）。
-    pub type alias Holders[r: RecordRow] = {
-        countsHolder = Array[Int32, Static], phaseNsHolder = Array[Int64, Static], materialBuildsRef = Ref[List[FrameDiagnostics.ShaderBuild], Static] | r
+    /// 数える入れ物（描き手の状態の counts の欄に持つ）。countsHolder = Counter と BatchBreak の数・phaseNsHolder = Phase の時間（ns）・
+    /// materialBuildsRef = 組んだ材質のプログラム（新しい物が頭）・clock = 区間を測る時計（timed）。
+    // WhyNot: 描き手の状態の record を行多相で受けない — 欄の多い状態を渡すたびに、コンパイラがその型を丸ごと単一化し直す（docs/performance.md の 14 節）。
+    pub type alias Holders = {
+        countsHolder = Array[Int32, Static], phaseNsHolder = Array[Int64, Static], materialBuildsRef = Ref[List[FrameDiagnostics.ShaderBuild], Static], clock = Clock
     }
 
     /// 今の時刻（ns）を返す時計。描き手は systemClock、テストは進め方を決めた物を渡す。
@@ -15,6 +16,11 @@ mod Render3d.Counts {
     pub type alias Clock = Unit -> Int64 \ IO
 
     pub def systemClock(): Clock = () -> System.nanoTime()
+
+    /// 0 の数と空の控えの入れ物（時計は systemClock）。
+    pub def freshHolders(): Holders \ IO =
+        { countsHolder = Array.repeat(Static, counterSlots(), 0), phaseNsHolder = Array.repeat(Static, phaseSlots(), 0i64),
+          materialBuildsRef = Ref.fresh(Static, Nil), clock = systemClock() }
 
     /// 数える物。並びは countsHolder の添え字（slotOf）。
     pub enum Counter {
@@ -90,13 +96,13 @@ mod Render3d.Counts {
     pub def phaseSlots(): Int32 = 6
 
     /// c を n 足す。
-    pub def count(state: { countsHolder = Array[Int32, Static] | r }, c: Counter, n: Int32): Unit \ IO =
+    pub def count(state: Holders, c: Counter, n: Int32): Unit \ IO =
         let h = state#countsHolder;
         let i = slotOf(c);
         Array.put(Array.get(i, h) + n, i, h)
 
     /// f を走らせ、かかった時間（時計 clock で測る）から中で測った別の区間の時間を引いた残りを p に足す。
-    pub def timed(state: { phaseNsHolder = Array[Int64, Static], clock = Clock | r }, p: Phase, f: Unit -> a \ ef): a \ ef + IO =
+    pub def timed(state: Holders, p: Phase, f: Unit -> a \ ef): a \ ef + IO =
         let h = state#phaseNsHolder;
         let nestedBefore = Array.foldLeft((acc, ns) -> acc + ns, 0i64, h);
         let start = (state#clock)();
@@ -108,7 +114,7 @@ mod Render3d.Counts {
         result
 
     /// 前に呼んでからの数と区間の時間を返し、0 に戻す。区間は一度も測らなかった物を除く。
-    pub def takeCounts(state: Holders[r]): FrameDiagnostics.Scene3dCounts \ IO =
+    pub def takeCounts(state: Holders): FrameDiagnostics.Scene3dCounts \ IO =
         let h = state#countsHolder;
         let at = (c: Counter) -> Array.get(slotOf(c), h);
         let breakAt = (b: BatchBreak) -> Array.get(breakSlotOf(b), h);
@@ -132,45 +138,45 @@ mod Render3d.Counts {
         counts
 
     /// 影の地図（atlas は面）の動かない物の控えを使い回したか（made が偽）、描き直したか（made が真）を 1 つ数える。
-    pub def noteShadowCache(state: { countsHolder = Array[Int32, Static] | r }, made: Bool): Unit \ IO =
+    pub def noteShadowCache(state: Holders, made: Bool): Unit \ IO =
         count(state, if (made) Counter.ShadowMapsRedrawn else Counter.ShadowMapsReused, 1)
 
     /// 場面の置いた物 placed 個と、そのうち視錐台の外で間引かずに描いた drawn 個を数える。
-    pub def countInstances(state: { countsHolder = Array[Int32, Static] | r }, placed: Int32, drawn: Int32): Unit \ IO =
+    pub def countInstances(state: Holders, placed: Int32, drawn: Int32): Unit \ IO =
         count(state, Counter.Instances, placed);
         count(state, Counter.Drawn, drawn)
 
     /// 場面の pass の行の列 list のビルボードの行（絵のある行）の数と、その行が貼る絵の種類の数を足す。
-    pub def countBillboardRuns(state: { countsHolder = Array[Int32, Static] | r }, list: Render3d.SceneList.SceneList): Unit \ IO =
+    pub def countBillboardRuns(state: Holders, list: Render3d.SceneList.SceneList): Unit \ IO =
         let textures = Render3d.SceneList.billboardTexturesOf(list);
         count(state, Counter.BillboardRuns, List.length(textures));
         count(state, Counter.BillboardImages, Set.size(List.toSet(textures)))
 
     /// 場面 1 つで上限を超えて落とした光を数え、種類ごとに初めての時だけ知らせる（景色の拡散の光の知らせも同じ口で出す）。
     pub def noteDroppedLights(state: State, scene: Scene3d.Scene3dCmd): Unit \ IO =
-        countDroppedLights(state, scene);
+        countDroppedLights(state#counts, scene);
         (Scene3d.droppedLightsWarnings(scene) ::: Scene3d.Internal.SkyIrradiance.warningsOf(scene)) |> List.forEach(kl -> warnSceneOnce(state, fst(kl), snd(kl)))
 
     /// 場面 1 つで上限を超えて落とした光を種類ごとに数える（知らせない）。
-    pub def countDroppedLights(state: { countsHolder = Array[Int32, Static] | r }, scene: Scene3d.Scene3dCmd): Unit \ IO =
+    pub def countDroppedLights(state: Holders, scene: Scene3d.Scene3dCmd): Unit \ IO =
         let d = Scene3d.droppedLightsOf(scene);
         count(state, Counter.DroppedPointLights, d#points);
         count(state, Counter.DroppedSpotLights, d#spots)
 
     /// 組んだ材質のプログラムを 1 つ控える（name = プログラムの名前）。
-    pub def noteMaterialBuild(state: { materialBuildsRef = Ref[List[FrameDiagnostics.ShaderBuild], Static] | r }, name: String,
+    pub def noteMaterialBuild(state: Holders, name: String,
                               reason: FrameDiagnostics.BuildReason): Unit \ IO =
         Ref.put({ name = name, reason = reason } :: Ref.get(state#materialBuildsRef), state#materialBuildsRef)
 
     /// 今までに数えた draw call の数と、そのうち形の違い（BatchBreak.Mesh）で分かれた数（takeCounts で 0 に戻るまでの合計。場面の前後の差で場面 1 つの数にする）。
-    pub def drawCallsSoFar(state: { countsHolder = Array[Int32, Static] | r }): (Int32, Int32) \ IO =
+    pub def drawCallsSoFar(state: Holders): (Int32, Int32) \ IO =
         (Array.get(slotOf(Counter.DrawCalls), state#countsHolder), Array.get(breakSlotOf(BatchBreak.Mesh), state#countsHolder))
 
     /// 3D の draw call を 1 つ数え、それが 1 つの draw call に分かれた理由 why も 1 つ数える。
-    pub def countDrawCall(state: { countsHolder = Array[Int32, Static] | r }, why: BatchBreak): Unit \ IO = countDrawCallAt(state, breakSlotOf(why))
+    pub def countDrawCall(state: Holders, why: BatchBreak): Unit \ IO = countDrawCallAt(state, breakSlotOf(why))
 
     /// countDrawCall の、理由を breakSlotOf の番号で受ける形。
-    pub def countDrawCallAt(state: { countsHolder = Array[Int32, Static] | r }, slot: Int32): Unit \ IO =
+    pub def countDrawCallAt(state: Holders, slot: Int32): Unit \ IO =
         count(state, Counter.DrawCalls, 1);
         let h = state#countsHolder;
         Array.put(Array.get(slot, h) + 1, slot, h)

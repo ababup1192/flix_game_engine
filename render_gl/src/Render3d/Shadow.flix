@@ -86,7 +86,7 @@ mod Render3d.Shadow {
     /// 寿命の表（Render3d.ShadowMaps）へ渡す、GL の影の描き先を作る・捨てる関数の組。
     def allocatorOf(gl: GlContext, state: State): Render3d.ShadowMaps.Allocator =
         { create = key -> {
-              count(state, Counter.TargetRebuilds, 1);
+              count(state#counts, Counter.TargetRebuilds, 1);
               let made = createShadowTarget(gl, Render3d.ShadowMaps.extentOf(key));
               Ref.put(Map.insert(key, made, Ref.get(state#shadowTargetsRef)), state#shadowTargetsRef)
           },
@@ -180,7 +180,7 @@ mod Render3d.Shadow {
             let size = Render3d.ShadowMaps.cacheSizeOf(pass);
             let key = Render3d.ShadowMaps.cacheKeyOf(size, pass, Render3d.GlStatic.keyOfCarried(carried));
             let found = Render3d.GlShadowCache.ensure(gl, state#statics#shadowCache, gen, key, size);
-            Render3d.Counts.noteShadowCache(state, snd(found));
+            Render3d.Counts.noteShadowCache(state#counts, snd(found));
             Some(found)
         }
 

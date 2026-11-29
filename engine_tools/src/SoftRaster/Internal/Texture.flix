@@ -14,18 +14,20 @@ pub mod SoftRaster.Internal.Texture {
     // WhyNot: 画素の Vector を場面ごとに作り直さない — 同じ絵を何枚ものビルボードと場面が引くので、名前ごとに 1 回だけ写す。
     pub def sceneTexturesOf(textures: Map[String, BufferedImage], mipSource: MipSource, warnLog: TexWarnLog,
                         scenes: List[Scene3d.RenderCmd]): Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]] \ IO =
-        let ownTextures = scenes |> List.flatMap(c -> c#scene#textures) |> List.map(t -> (Texture3d.name(t), t)) |> List.toMap;
-        let materials = scenes
-            |> List.flatMap(c -> Scene3d.instancesOf(c#scene) |> List.filterMap(i -> Scene3d.instanceFieldsOf(i)#material))
+        let sceneCmds = scenes |> List.map(c -> c#scene);
+        let instances = sceneCmds |> List.flatMap(Scene3d.instancesOf);
+        let ownTextures = sceneCmds |> List.flatMap(s -> s#textures) |> List.map(t -> (Texture3d.name(t), t)) |> List.toMap;
+        let materials = instances
+            |> List.filterMap(i -> Scene3d.instanceFieldsOf(i)#material)
             |> List.map(Scene3d.materialFieldsOf);
-        scenes |> List.flatMap(c -> Scene3d.instancesOf(c#scene)) |> List.map(Scene3d.instanceFieldsOf) |> List.forEach(warnNormalMapWithoutUv(warnLog));
-        scenes |> List.flatMap(c -> Scene3d.instancesOf(c#scene)) |> List.forEach(warnUnusedLightmap(warnLog));
-        scenes |> List.flatMap(c -> Scene3d.droppedLightsWarnings(c#scene) ::: Scene3d.Internal.SkyIrradiance.warningsOf(c#scene)) |> List.forEach(kl -> warnSceneOnce(warnLog, fst(kl), snd(kl)));
-        scenes |> List.filterMap(c -> Scene3d.directionalLightWarning(c#scene)) |> List.forEach(line -> warnSceneOnce(warnLog, "@sun:direction", line));
+        instances |> List.map(Scene3d.instanceFieldsOf) |> List.forEach(warnNormalMapWithoutUv(warnLog));
+        instances |> List.forEach(warnUnusedLightmap(warnLog));
+        sceneCmds |> List.flatMap(s -> Scene3d.droppedLightsWarnings(s) ::: Scene3d.Internal.SkyIrradiance.warningsOf(s)) |> List.forEach(kl -> warnSceneOnce(warnLog, fst(kl), snd(kl)));
+        sceneCmds |> List.filterMap(Scene3d.directionalLightWarning) |> List.forEach(line -> warnSceneOnce(warnLog, "@sun:direction", line));
         let keyOf = (name: String, textureUse: Texture3d.TextureUse) -> (name, Texture3d.mipSpaceOf(textureUse));
         // WhyNot: half の絵の環境マップと lightmap を 8bit の段の表に入れない — 描き手は場面の textures から half の段を作って読む（SoftRaster3d.Internal.halfChainsOf）。
         let isHalf = (name: String) -> Map.get(name, ownTextures) |> Option.exists(t -> Texture3d.formatOf(t) == Texture3d.Format.Rgba16Float);
-        let lightmapKeys = scenes |> List.flatMap(c -> Scene3d.instancesOf(c#scene) |> List.filterMap(Scene3d.lightmapOf))
+        let lightmapKeys = instances |> List.filterMap(Scene3d.lightmapOf)
             |> List.filter(lm -> not isHalf(lm#texture))
             |> List.map(lm -> keyOf(lm#texture, Texture3d.TextureUse.Lightmap(lm#colorSpace)));
         let materialKeys = materials |> List.flatMap(f -> {
@@ -34,13 +36,13 @@ pub mod SoftRaster.Internal.Texture {
             List.append(List.take(Scene3d.maxMaterialTextures(), reads) |> List.map(r -> keyOf(fst(r), Texture3d.TextureUse.MaterialTexture)),
                         f#normalMap |> Option.toList |> List.map(n -> keyOf(n#texture, Texture3d.TextureUse.NormalMap)))
         });
-        let environmentKeys = scenes |> List.flatMap(c -> Scene3d.environmentTextureNamesOf(c#scene)) |> List.filter(name -> not isHalf(name))
+        let environmentKeys = sceneCmds |> List.flatMap(Scene3d.environmentTextureNamesOf) |> List.filter(name -> not isHalf(name))
             |> List.map(name -> keyOf(name, Texture3d.TextureUse.MaterialTexture));
         let mippedKeys = List.append(materialKeys, List.append(lightmapKeys, environmentKeys)) |> List.distinct;
         let environmentOnly = Set.difference(List.toSet(List.map(fst, environmentKeys)), List.toSet(List.map(fst, List.append(materialKeys, lightmapKeys))));
         // WhyNot: 材質も読む名前を lightmap の絵と呼ばない — GL は名前ごとに 1 回だけ知らせ、材質の絵として先に引く。
         let lightmapOnly = Set.difference(List.toSet(List.map(fst, lightmapKeys)), List.toSet(List.map(fst, materialKeys)));
-        let billboardKeys = scenes |> List.flatMap(c -> c#scene#billboards |> List.map(b -> keyOf(Scene3d.billboardFieldsOf(b)#texture, Texture3d.TextureUse.MaterialTexture)));
+        let billboardKeys = sceneCmds |> List.flatMap(s -> s#billboards |> List.map(b -> keyOf(Scene3d.billboardFieldsOf(b)#texture, Texture3d.TextureUse.MaterialTexture)));
         let lookup = (name: String) ->
             if (String.startsWith(prefix = Texture3d.namePrefix(), name))
                 Map.get(name, ownTextures) |> Option.map(t -> (sceneTexDataOf(warnLog, t), Some("tex3d:" + Texture3d.contentHash(t))))

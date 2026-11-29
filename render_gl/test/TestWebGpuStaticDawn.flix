@@ -58,7 +58,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
     def framesOf(gpu: WebGpu, vertices: Int32, frames: List[List[Scene3d.RenderCmd]]): (List[(Int32, Int32, Int32)], (Int32, Int32, Int32)) \ IO =
         let paste = layoutOf(gpu, true);
         let renderer = Render3d.WebGpuRenderer.create(gpu, paste, layoutOf(gpu, false));
-        let RendererData.RendererData(s) = renderer;
+        let RendererData.RendererData({statics = statics | _}) = renderer;
         let drawn = Ref.fresh(Static, 0);
         let seen = frames |> List.map(cmds -> {
             let encoder = gpu.createCommandEncoder("test");
@@ -66,8 +66,8 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
                                skip = (_, _) -> checked_ecast(()), textureOf = _ -> checked_ecast(None), textureById = _ -> checked_ecast(None),
                                groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
             discard prepare(renderer, host, dest(), cmds);
-            let cached = Render3d.StaticRows.sizeOf(s#statics#cache);
-            let retired = Render3d.WebGpuStatic.retiredCountOf(s#statics);
+            let cached = Render3d.StaticRows.sizeOf(statics#cache);
+            let retired = Render3d.WebGpuStatic.retiredCountOf(statics);
             gpu.submit(encoder.finish());
             let counts = takeCounts(renderer);
             Ref.put(counts#drawn, drawn);
@@ -75,7 +75,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
             endFrameWithin(renderer, { vertices = vertices, textures = { count = 64, size = 67108864i64 } });
             (cached, retired, counts#meshUploads)
         });
-        let recorded = Render3d.WebGpuStatic.recordedCountOf(s#statics);
+        let recorded = Render3d.WebGpuStatic.recordedCountOf(statics);
         Render3d.WebGpuRenderer.release(renderer);
         paste.release();
         (seen, (recorded, Ref.get(drawn), gpu.errorCount()))

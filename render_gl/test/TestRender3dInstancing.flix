@@ -38,7 +38,7 @@ mod Render3d.TestInstancing {
         let state = freshOneByOne();
         paint(recordingGl(log), state, cmdOf(sceneOf(List.range(0, 3) |> List.map(i -> skinnedAt(poseAt(Int32.toFloat64(i)))))) :: Nil);
         Assert.assertEq(expected = (1 :: 1 :: 1 :: Nil, 2 :: 1 :: 0 :: Nil, 3),
-            (Ref.get(log#instanceCounts), Ref.get(log#instanceBases), Render3d.Counts.takeCounts(state)#drawCalls))
+            (Ref.get(log#instanceCounts), Ref.get(log#instanceBases), Render3d.Counts.takeCounts(state#counts)#drawCalls))
 
     /// on と off は同じ物を同じ順で描く時、同じ 1 体ごとの値を上げる。
     @Test

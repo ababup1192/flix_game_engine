@@ -253,14 +253,8 @@ mod Render3d {
         // 見つからない材質の絵に貼る 1 × 1 の透明な黒（0 は未作成）。
         blankTexture = Array[Int32, Static],
 
-        // 前に takeCounts してからの数（添え字は Render3d.Counts.Counter。FrameDiagnostics.Diagnostics.scene3dCounts の元）。
-        countsHolder = Array[Int32, Static],
-        // 前に takeCounts してからの CPU の区間の時間（ns。添え字は Render3d.Counts.Phase）。
-        phaseNsHolder = Array[Int64, Static],
-        // 前に takeCounts してから組んだ材質のプログラム（新しい物が頭）。
-        materialBuildsRef = Ref[List[FrameDiagnostics.ShaderBuild], Static],
-        // CPU の区間を測る時計（Render3d.Counts.timed）。
-        clock = Render3d.Counts.Clock,
+        // 前に takeCounts してからの数・CPU の区間の時間・組んだ材質のプログラムと、区間を測る時計（FrameDiagnostics.Diagnostics.scene3dCounts の元）。
+        counts = Render3d.Counts.Holders,
         // 先に上げた物の控え。
         preloadRef = Ref[PreloadState, Static],
         // joint texture の置き場。
@@ -340,9 +334,7 @@ mod Render3d {
           shadowMaps = Render3d.ShadowMaps.fresh(), shadowTargetsRef = Ref.fresh(Static, Map.empty()), textures3d = Render3d.TextureTable3d.fresh(), textureIdsRef = Ref.fresh(Static, Map.empty()),
           layoutsRef = Render3d.MaterialValues.freshLayouts(),
           materialSamplers = Array#{0, 0, 0, 0, 0, 0, 0, 0} @ Static,
-          blankTexture = Array#{0} @ Static, countsHolder = Array.repeat(Static, Render3d.Counts.counterSlots(), 0),
-          phaseNsHolder = Array.repeat(Static, Render3d.Counts.phaseSlots(), 0i64), materialBuildsRef = Ref.fresh(Static, Nil),
-          clock = Render3d.Counts.systemClock(), preloadRef = Ref.fresh(Static, Render3d.Preload.empty()),
+          blankTexture = Array#{0} @ Static, counts = Render3d.Counts.freshHolders(), preloadRef = Ref.fresh(Static, Render3d.Preload.empty()),
           joints = Render3d.GlRows.DataTexture.freshTextures(), instances = Render3d.GlRows.DataTexture.freshTextures(),
           planner = Render3d.ScenePlan.freshPlanner(drawMode), statics = Render3d.GlStatic.fresh(), multiCarry = Render3d.InstanceValues.freshMultiCarry() }
 
@@ -360,7 +352,7 @@ mod Render3d {
         let state = fresh(textureBudgetOf(config), drawMode, shaders);
         { prepare = (gen, textureOf, dest, cmds) -> prepareNumbered(gl, state, gen, textureOf, dest, cmds),
           endFrame = gen -> endFrame(gl, state, gen),
-          takeCounts = () -> takeCounts(state),
+          takeCounts = () -> takeCounts(state#counts),
           readsTexture = readsTexture,
           preload = (gen, textureOf, cmd) -> Render3d.Preload.preload(gl, state, gen, textureOf, cmd) }
 
@@ -387,7 +379,7 @@ mod Render3d {
     def prepareScenes(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
                       dest: Scene3dRenderer.Dest, cmds: List[Scene3d.RenderCmd]): List[SceneItem] \ IO =
         // 影の地図は全部の場面の姿勢を上げた後に描く — 影の道も同じ行を読む。
-        let (plans, lists, materials, textures, shadowPasses, carried) = timed(state, Phase.Split, () -> {
+        let (plans, lists, materials, textures, shadowPasses, carried) = timed(state#counts, Phase.Split, () -> {
             let caps = planCapsOf(gl, state);
             let tables = tablesOf(gl, state, gen, textureOf);
             let carried = cmds |> List.map(cmd -> Render3d.GlStatic.carriedOf(gl, state, gen, tables, coverageOf(caps, dest#samples, cmd#scene), cmd#scene));
@@ -405,7 +397,7 @@ mod Render3d {
         });
         let (jointTexture, instanceTexture) = textures;
         // 影の地図は Design の場面より先に描く — Design の場面の塗りがその地図を読む。
-        let shadows = timed(state, Phase.Shadows, () -> renderShadows(gl, state, gen, instanceTexture, dest#measure, List.zip(shadowPasses, carried)));
+        let shadows = timed(state#counts, Phase.Shadows, () -> renderShadows(gl, state, gen, instanceTexture, dest#measure, List.zip(shadowPasses, carried)));
         let designCount = Array#{0} @ Static;
         let items = List.zip(List.zip(plans, lists), List.zip(shadows, carried)) |> List.map(pls -> {
             let ((plan, passes), (shadow, cs)) = pls;
@@ -440,7 +432,7 @@ mod Render3d {
         let scissor = clipBox(vp, rect, item#cmd#clip);
         if (rect#width <= 0 or rect#height <= 0 or scissor#width <= 0 or scissor#height <= 0) ()
         else match item#target {
-            case SceneTarget.Native(inputs)       => timed(state, Phase.Draw, () -> drawScene(gl, state, gen, textureOf,
+            case SceneTarget.Native(inputs)       => timed(state#counts, Phase.Draw, () -> drawScene(gl, state, gen, textureOf,
                                                          { viewport = rect, scissor = scissor, fillBackground = true }, inputs, scene))
             case SceneTarget.Design(Some(target)) => blitDesign(gl, state, rect, scissor, target)
             case SceneTarget.Design(None)         => ()
@@ -490,7 +482,7 @@ mod Render3d {
             gl.disable(GlConst.SCISSOR_TEST);
             gl.clearColor(0.0f32, 0.0f32, 0.0f32, 0.0f32);
             gl.clear(GlConst.COLOR_BUFFER_BIT);
-            timed(state, Phase.Draw, () -> drawScene(gl, state, gen, textureOf, { viewport = full, scissor = full, fillBackground = true }, inputs, cmd#scene));
+            timed(state#counts, Phase.Draw, () -> drawScene(gl, state, gen, textureOf, { viewport = full, scissor = full, fillBackground = true }, inputs, cmd#scene));
             gl.disable(GlConst.SCISSOR_TEST);
             Some(target)
         }
@@ -502,7 +494,7 @@ mod Render3d {
         let (index, format) = slot;
         let shape = { width = w, height = h, format = format, samples = 1 };
         let (target, made) = Render3d.SceneTargets.ensure(state#designTargets, designAllocator(gl), gen, (index, ToString.toString(format)), shape);
-        if (made) count(state, Counter.TargetRebuilds, 1) else ();
+        if (made) count(state#counts, Counter.TargetRebuilds, 1) else ();
         target
 
     def designAllocator(gl: GlContext): Render3d.SceneTargets.Allocator[RenderTargetGl.Entry] =
@@ -562,15 +554,15 @@ mod Render3d {
         Render3d.GlRows.DataTexture.bind(gl, instanceTextureUnit(), inputs#instanceTexture);
         Render3d.GlStatic.setTime(scene#time, inputs#carried);
         inputs#carried |> List.forEach(c -> uploadRows(gl, state, gen, source, Render3d.GlStatic.inputsOf(inputs, c), 0));
-        Render3d.Counts.countInstances(state, 0, List.sumWith(c -> c#carried#rows#combinedAway, inputs#carried));
+        Render3d.Counts.countInstances(state#counts, 0, List.sumWith(c -> c#carried#rows#combinedAway, inputs#carried));
         uploadRows(gl, state, gen, source, inputs, Render3d.StaticRows.itemCountOf(scene) + Render3d.StaticRows.multiMeshCountOf(scene));
         let ctx = { camera = camera, eye = scene#camera#eye, source = source, billboard = Render3d.VariantPrograms.billboardProgramFor(gl, state, variant), scene = scene,
                     aoMask = aoMask };
-        let (callsBefore, meshBefore) = Render3d.Counts.drawCallsSoFar(state);
+        let (callsBefore, meshBefore) = Render3d.Counts.drawCallsSoFar(state#counts);
         if (Render3d.GpuSpans.skipsColorDraws()) ()
         else if (Render3d.ScreenPasses.isShown(scene)) aoMask |> Option.forEach(Render3d.GlScreenPasses.drawShow(gl, state, area#viewport, scene))
         else inputs#passes |> List.forEach(match (spec, list) -> drawPass(gl, state, gen, ctx, inputs, spec, list));
-        let (callsAfter, meshAfter) = Render3d.Counts.drawCallsSoFar(state);
+        let (callsAfter, meshAfter) = Render3d.Counts.drawCallsSoFar(state#counts);
         Render3d.ScenePlan.noteDrawCallHint(state#planner, callsAfter - callsBefore, meshAfter - meshBefore);
         releaseEnvironmentMap(gl, scene);
         endScene(gl)
@@ -672,7 +664,7 @@ mod Render3d {
                 // WhyNot: 空の三角形のために空の VAO を作らない — GL core は draw の時に何かの VAO を求め、四角の VAO の属性は空の頂点シェーダーが読まない。
                 gl.bindVertexArray(programsOf(gl, state)#quadVao);
                 gl.drawArrays(GlConst.TRIANGLES, 0, 3);
-                countDrawCall(state, BatchBreak.Sky);
+                countDrawCall(state#counts, BatchBreak.Sky);
                 gl.bindVertexArray(0);
                 gl.useProgram(0);
                 gl.enable(GlConst.CULL_FACE);
@@ -733,7 +725,7 @@ mod Render3d {
             put1i(gl, locs, R3dUniform.InstanceBase, first);
             gl.bindVertexArray(vao);
             gl.drawElementsInstanced(GlConst.TRIANGLES, indexCount, GlConst.UNSIGNED_INT, 0, count);
-            countDrawCallAt(state, why)
+            countDrawCallAt(state#counts, why)
         }
 
     /// 列優先 16 個の float の並び（glUniformMatrix4fv に transpose = false で渡す形）。
@@ -758,7 +750,7 @@ mod Render3d {
     def meshAllocator(gl: GlContext, state: State): Render3d.MeshTable.MeshAllocator =
         { create = (handle, mesh) -> {
               Array.put(1, 2, state#uploadStreak);
-              count(state, Counter.MeshUploads, 1);
+              count(state#counts, Counter.MeshUploads, 1);
               let made = uploadMesh(gl, mesh);
               Ref.put(Map.insert(handle, made, Ref.get(state#meshEntriesRef)), state#meshEntriesRef);
               made#vertexCount
@@ -893,7 +885,7 @@ mod Render3d {
     /// 画面のコマを描き終えた後に 1 回呼ぶ。上限を超えた分のメッシュを捨て、毎コマの作り直しを知らせる。
     // WhyNot: しばらく使わなかった形を捨てない — たまにしか出ない物（蹴りの脚・手榴弾）を出すたびに上げ直し、そのコマが跳ねる。
     //   毎コマ新しい形を作るゲームは、上限で古い物から押し出される。
-    def endFrame(gl: GlContext, state: State, gen: Int64): Unit \ IO = timed(state, Phase.EndFrame, () -> {
+    def endFrame(gl: GlContext, state: State, gen: Int64): Unit \ IO = timed(state#counts, Phase.EndFrame, () -> {
         noteUploadStreak(state);
         noteMaterialStreak(state);
         Render3d.ScenePlan.endPlannerFrame(state#planner);
@@ -921,7 +913,7 @@ mod Render3d {
         }
 
     def noteEvictions(state: State, victims: List[String], preloaded: Set[String]): Unit \ IO =
-        count(state, Counter.MeshEvictions, List.length(victims));
+        count(state#counts, Counter.MeshEvictions, List.length(victims));
         warnDroppedMeshes(state#planner, victims, preloaded);
         Log.warn("scene3d: メッシュの置き場が頂点 ${vertexBudget()} を超えたので、古い形を ${List.length(victims)} 個捨てた")
 

@@ -160,14 +160,14 @@ mod Render3d.WebGpuRows {
         ()
 
     /// list の描く行の draw call と分かれた理由を holder に数え、描く物の数を返す（並びと数え方は Render3d.WebGpuRenderer.countRows）。
-    pub def countRowsOf(holder: { countsHolder = Array[Int32, Static] | r }, list: SceneList): Int32 \ IO = countRowsFrom(holder, list, 0, rowCountOf(list), 0)
+    pub def countRowsOf(holder: Render3d.Counts.Holders, list: SceneList): Int32 \ IO = countRowsFrom(holder, list, 0, rowCountOf(list), 0)
 
-    def countRowsFrom(holder: { countsHolder = Array[Int32, Static] | r }, list: SceneList, row: Int32, n: Int32, acc: Int32): Int32 \ IO =
+    def countRowsFrom(holder: Render3d.Counts.Holders, list: SceneList, row: Int32, n: Int32, acc: Int32): Int32 \ IO =
         if (row >= n) acc
         else countRowsFrom(holder, list, row + 1, n, acc + countRow(holder, list, row))
 
     /// 行 row を数え、描く物の数を返す: draw call は描く行（形の行・値のある材質の行・値のあるビルボードの行）で 1 つ、物の数はビルボードの行を足さない。
-    def countRow(holder: { countsHolder = Array[Int32, Static] | r }, list: SceneList, row: Int32): Int32 \ IO =
+    def countRow(holder: Render3d.Counts.Holders, list: SceneList, row: Int32): Int32 \ IO =
         let count = countAt(list, row);
         let (drawn, instances) = match kindAt(list, row) {
             case SceneRowKind.VertexColor => (true, count)

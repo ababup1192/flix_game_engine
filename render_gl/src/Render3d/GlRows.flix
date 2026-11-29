@@ -41,8 +41,8 @@ mod Render3d.GlRows {
         let touched = Array#{0, 0} @ Static;
         inputs#passes |> List.forEach(pl -> uploadRowsFrom(gl, state, gen, source, inputs, snd(pl), touched, 0, rowCountOf(snd(pl))));
         if (Array.get(0, touched) == 1) gl.activeTexture(GlConst.TEXTURE0) else ();
-        countInstances(state, total, Array.get(1, touched));
-        inputs#passes |> List.forEach(pl -> countBillboardRuns(state, snd(pl)))
+        countInstances(state#counts, total, Array.get(1, touched));
+        inputs#passes |> List.forEach(pl -> countBillboardRuns(state#counts, snd(pl)))
 
     def uploadRowsFrom(gl: GlContext, state: State, gen: Int64, source: TextureSource, inputs: SceneInputs, list: SceneList,
                        touched: Array[Int32, Static], row: Int32, n: Int32): Unit \ IO =
@@ -221,7 +221,7 @@ mod Render3d.GlRows {
             gl.bindTexture(GlConst.TEXTURE_2D, texId);
             pointBillboardValues(gl, d#vbo, 4 * (values - d#start));
             gl.drawArraysInstanced(GlConst.TRIANGLES, 0, 6, countAt(list, row));
-            countDrawCall(state, d#why)
+            countDrawCall(state#counts, d#why)
         };
         // WhyNot: 末尾を呼び出しで終えない — ビルボードが多い場面で drawBillboardRunsFrom のループが JIT から外れる（docs/performance.md の 13 節）。
         ()

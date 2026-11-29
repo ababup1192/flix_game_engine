@@ -20,7 +20,7 @@ mod Render3d.TestGlShadowCache {
         let gl = recordingGl(freshRecorded());
         frames |> List.map(cmd -> {
             paint(gl, state, cmd :: Nil);
-            let c = Render3d.Counts.takeCounts(state);
+            let c = Render3d.Counts.takeCounts(state#counts);
             (c#shadowMapsReused, c#shadowMapsRedrawn)
         })
 

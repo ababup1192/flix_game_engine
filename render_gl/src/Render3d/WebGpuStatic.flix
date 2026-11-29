@@ -41,12 +41,12 @@ mod Render3d.WebGpuStatic {
     pub type alias RowCounts = { counts = Array[Int32, Static], drawn = Int32 }
 
     def rowCountsOf(list: SceneList): RowCounts \ IO =
-        let holder = { countsHolder = Array.repeat(Static, Render3d.Counts.counterSlots(), 0) };
+        let holder = Render3d.Counts.freshHolders();
         let drawn = Render3d.WebGpuRows.countRowsOf(holder, list);
         { counts = holder#countsHolder, drawn = drawn }
 
     /// t の数を state の入れ物へ足す。
-    pub def addRowCounts(state: { countsHolder = Array[Int32, Static] | r }, t: RowCounts): Unit \ IO =
+    pub def addRowCounts(state: Render3d.Counts.Holders, t: RowCounts): Unit \ IO =
         Array.forEachWithIndex((i, n) -> if (n == 0) () else Array.put(Array.get(i, state#countsHolder) + n, i, state#countsHolder), t#counts)
 
     /// 積んだ bundle 1 つ。group = 積んだ時の group 0（参照で比べる）・epoch = 積んだ時の材質の絵の世代（WebGpuMaterials.textureEpochOf）・

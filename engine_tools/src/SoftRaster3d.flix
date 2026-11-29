@@ -441,23 +441,23 @@ pub mod SoftRaster3d {
     def renderLayer(scene: Scene3d.Scene3dCmd, lw: Int32, lh: Int32,
                     textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], time: Float64, ao: Option[SoftRaster3d.ScreenEffects.Mask],
                     out: LayerOut): Unit \ IO = region rc {
-        let cam = scene#camera;
+        let {billboards = sceneBillboards, camera = cam, environment = sceneEnvironment, output = output, psx = scenePsx, sky = sceneSky | _} = scene;
         let picked = Scene3d.pickLights(scene);
         let view = Camera3d.viewMatrix(cam);
         let proj = Camera3d.projectionMatrix(cam, Scene3d.aspectOf(scene));
-        let isDepth = match scene#output {
+        let isDepth = match output {
             case Scene3d.Output.Color    => false
             case Scene3d.Output.Depth(_) => true
         };
         // WhyNot: 奥行きの書き出しの場面で頂点を丸めない — GPU の描き手は奥行きの書き出しを既定のプログラム（PS1 風の変種の外）で描く。
-        let psx = if (isDepth) Scene3d.psxOff() else scene#psx;
+        let psx = if (isDepth) Scene3d.psxOff() else scenePsx;
         let screen = { w = Int32.toFloat64(lw), h = Int32.toFloat64(lh), projection = Projection.Perspective(cam#near),
                        vertexSnap = Scene3d.Psx.vertexSnapOf(psx), affine = Scene3d.Psx.affineOf(psx) };
         let frustum = Scene3d.frustumOf(scene);
         let materialTextures = materialTexturesOf(textures);
         // WhyNot: 表を場面ごとに作り直すのを JVM で 1 つに控えない — Flix に top-level の値が無く、作るのは 8194 回の pow（場面 1 つに 1 回）で済む。
         let lut = hoist(rc, Texture3d.colorLut());
-        let placed = scene#billboards |> List.filter(b -> not Scene3d.isBillboardOutsideFrustum(frustum, b)) |> List.filterMap(b -> {
+        let placed = sceneBillboards |> List.filter(b -> not Scene3d.isBillboardOutsideFrustum(frustum, b)) |> List.filterMap(b -> {
             let f = Scene3d.billboardFieldsOf(b);
             Map.get(f#texture, materialTextures) |> Option.flatMap(Vector.head) |> Option.map(tex -> (f, tex))
         });
@@ -494,24 +494,24 @@ pub mod SoftRaster3d {
         });
         let tris = hoist(rc, List.append(meshTris, billboardTris) |> List.toVector);
         let bins = hoist(rc, binRows(rc, lh, tris));
-        let shadow = match scene#output {
+        let shadow = match output {
             case Scene3d.Output.Color    => SoftRaster3d.ShadowMaps.shadowOf(solidNumbered |> List.map(fst), picked#spotLights)
             case Scene3d.Output.Depth(_) => None
         };
         let sun = SoftRaster3d.ShadowMaps.sunOf(solidNumbered |> List.map(fst), name -> Map.get(name, materialTextures) |> Option.flatMap(Vector.head), scene);
-        let pointShadows = match scene#output {
+        let pointShadows = match output {
             case Scene3d.Output.Color    => SoftRaster3d.PointShadows.build(solidNumbered |> List.map(fst), name -> Map.get(name, materialTextures) |> Option.flatMap(Vector.head), picked)
             case Scene3d.Output.Depth(_) => None
         };
         let lights = hoist(rc, SoftRaster3d.PointShadows.withSceneLighting(pointShadows, picked, compileLinearLights(picked#environment, picked#pointLights, picked#spotLights, shadow, sun)));
-        let fog = hoist(rc, compileLinearFog(scene#environment#fog));
+        let fog = hoist(rc, compileLinearFog(sceneEnvironment#fog));
         let inkTable = hoist(rc, inks);
         let eye = hoist(rc, (cam#eye#x, cam#eye#y, cam#eye#z));
-        let background = hoist(rc, match scene#environment#background {
+        let background = hoist(rc, match sceneEnvironment#background {
             case Some(c) => (c#r, c#g, c#b, 1.0)
             case None    => (0.0, 0.0, 0.0, 0.0)
         });
-        let sky = hoist(rc, scene#sky |> Option.map(sk -> (SoftRaster3d.Internal.linearSkyColorsOf(sk), Scene3d.skyBasisOf(scene))));
+        let sky = hoist(rc, sceneSky |> Option.map(sk -> (SoftRaster3d.Internal.linearSkyColorsOf(sk), Scene3d.skyBasisOf(scene))));
         let reflection = hoist(rc, SoftRaster3d.Internal.reflectionColorsOf(scene));
         let environment = hoist(rc, SoftRaster3d.Internal.environmentLookupOf(textures, halves, scene));
         let shadeEnv = hoist(rc, { time = time, lights = lights, fog = fog, eye = eye, lut = lut, reflection = reflection, environment = environment, affine = screen#affine,
@@ -521,7 +521,7 @@ pub mod SoftRaster3d {
             case Some((e, basis)) => SoftRaster3d.Internal.environmentBackgroundAt(e, basis, isDepth, (lw, lh), (x, y))
             case None             => SoftRaster3d.Internal.skyFill(sky, lut, isDepth, (lw, lh), (x, y)) |> Option.getWithDefault(background)
         };
-        let depthBand = hoist(rc, match scene#output {
+        let depthBand = hoist(rc, match output {
             case Scene3d.Output.Color    => None
             case Scene3d.Output.Depth(d) => Some((d#near, d#range))
         });
