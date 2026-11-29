@@ -990,30 +990,51 @@ pub mod App.RemoteDebug {
             case Err(problems) => answer("error: " + Flow.Parse.problemsText(problems) + "\n", bridge, ctx)
             case Ok(script) =>
                 let (start, startFiles) = Flow.Record.captureReads(() -> Flow.Cli.startWorld(app, design, fresh, script));
-                let repeat = Map.get("repeat", request#params) |> Option.flatMap(Int32.fromString) |> Option.getWithDefault(1);
+                let repeat = repeatOf(request);
                 let began = Platform.Window.getViewportRect();
-                let results = List.range(0, Int32.max(1, repeat)) |> List.map(_ ->
-                    Flow.Record.captureReads(() -> Flow.play(app, { design = began#size, limit = flowFrameCap() }, script,
-                                                        { world = start, state = App.freshStepState() })));
-                match List.last(results) {
+                match lastFlowRun(app, { design = began#size, limit = flowFrameCap() }, script, start, repeat) {
                     case None => answer("error: nothing ran\n", bridge, ctx)
-                    case Some((Err(failure), _)) => answer("FAIL ${failureLine(failure)}\n    ${failure#at#text}\n", bridge, ctx)
+                    case Some((Err(failure), _)) => answer(failText(failure), bridge, ctx)
                     case Some((Ok(outcome), files)) =>
-                        let text = "ok frames=${Int32.toString(List.length(outcome#frames))} repeat=${Int32.toString(repeat)}\n"
-                                 + "[places]\n" + placesText(outcome) + "\n"
-                                 + "[status]\n" + statusText(app, outcome#last) + "\n";
-                        // 記録には、先頭の始まり（書いていなければ登録簿の先頭）から流したフレームを足す。
-                        let leading = match (List.head(script#lines) |> Option.map(line -> line#step), List.head(App.Internal.RecFields.scenesOf(App.rec(app))#starts)) {
-                            case (Some(Flow.Step.Start(_, _, _)), _) => Nil
-                            case (_, Some(first)) => Flow.Record.Item.Started(Flow.Record.startLine(first#name, Map.empty(), startFiles)) :: Nil
-                            case _ => Flow.Record.Item.Line("# /flow?apply（始まりの登録簿が無いので、再生はここから食い違う）") :: Nil
-                        };
+                        let text = flowOkText(app, outcome, repeat);
                         if (Map.get("apply", request#params) == Some("1"))
-                            answer(text, bridge, { world = outcome#last, stepState = outcome#state, history = Nil,
-                                                   anno = { scrub = 0 | ctx#anno },
-                                                   record = List.append(leading, itemsOf(app, script, outcome#frames, outcome#starts, files)) | ctx })
+                            answer(text, bridge, appliedFlow(app, script, startFiles, outcome, files, ctx))
                         else answer(text, bridge, ctx)
                 }
+        }
+
+    // WhyNot: remoteFlow の本文に流す・字にする・差し替えるを並べない — Flow.Outcome と Flow.Failure は App.Frame を抱えた大きな record で、
+    //   w と ef に多相な 1 つの本文で式ごとに Typer がその型を解き直す。下の型の付いた def に分ける。
+    def repeatOf(request: Request): Int32 =
+        Map.get("repeat", request#params) |> Option.flatMap(Int32.fromString) |> Option.getWithDefault(1)
+
+    /// 同じ flow を repeat 回（1 回以上）流した最後の結果と、その回に読んだファイル。
+    def lastFlowRun(app: App.App[w, ef], setup: Flow.Setup, script: Flow.Script, start: w, repeat: Int32):
+            Option[(Result[Flow.Failure[w], Flow.Outcome[w]], Map[String, Flow.File])] \ ef + Fs.FileRead =
+        List.range(0, Int32.max(1, repeat))
+            |> List.map(_ -> Flow.Record.captureReads(() -> Flow.play(app, setup, script, { world = start, state = App.freshStepState() })))
+            |> List.last
+
+    def failText(failure: Flow.Failure[w]): String = "FAIL ${failureLine(failure)}\n    ${failure#at#text}\n"
+
+    def flowOkText(app: App.App[w, ef], outcome: Flow.Outcome[w], repeat: Int32): String \ ef =
+        "ok frames=${Int32.toString(List.length(outcome#frames))} repeat=${Int32.toString(repeat)}\n"
+            + "[places]\n" + placesText(outcome) + "\n"
+            + "[status]\n" + statusText(app, outcome#last) + "\n"
+
+    /// ?apply=1: 流し終えた World へ差し替え、記録に先頭の始まりと流したフレームを足す。
+    def appliedFlow(app: App.App[w, ef], script: Flow.Script, startFiles: Map[String, Flow.File], outcome: Flow.Outcome[w],
+                    files: Map[String, Flow.File], ctx: RemoteNext[w]): RemoteNext[w] =
+        { world = outcome#last, stepState = outcome#state, history = Nil,
+          anno = { scrub = 0 | ctx#anno },
+          record = List.append(leadingItems(app, script, startFiles), itemsOf(app, script, outcome#frames, outcome#starts, files)) | ctx }
+
+    /// 記録には、先頭の始まり（書いていなければ登録簿の先頭）から流したフレームを足す。
+    def leadingItems(app: App.App[w, ef], script: Flow.Script, startFiles: Map[String, Flow.File]): List[Flow.Record.Item] =
+        match (List.head(script#lines) |> Option.map(line -> line#step), List.head(App.Internal.RecFields.scenesOf(App.rec(app))#starts)) {
+            case (Some(Flow.Step.Start(_, _, _)), _) => Nil
+            case (_, Some(first)) => Flow.Record.Item.Started(Flow.Record.startLine(first#name, Map.empty(), startFiles)) :: Nil
+            case _ => Flow.Record.Item.Line("# /flow?apply（始まりの登録簿が無いので、再生はここから食い違う）") :: Nil
         }
 
     /// 停止中にスクラブで過去を見ていたら、そこから進める前に記録へ rewind を足す。

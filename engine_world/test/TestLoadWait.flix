@@ -93,14 +93,25 @@ mod TestLoadWait {
     /// 控えの間の押した入力は全部、押した順に渡し直す（下を押してすぐ決定を押しても、決定が消えない）
     @Test
     def testEveryPressInTheWindowIsReplayed(): Unit \ Assert =
-        let (_, down) = LoadWait.decide(candidate(Set.empty(), true), ctx(Set#{"bg"}, 0.0, pressOf(Key.Down), 1), LoadWait.initial());
-        let (_, planned2) = LoadWait.plan(settings(), live(), watch(Set#{"bg"}, 0.1), 2, App.freshStepState(), down);
-        let (_, after2) = LoadWait.decide(candidate(Set.empty(), false), ctx(Set#{"bg"}, 0.1, live(), 2), planned2);
-        let (_, planned3) = LoadWait.plan(settings(), press(), watch(Set#{"bg"}, 0.2), 3, App.freshStepState(), after2);
-        let (_, waiting) = LoadWait.decide(candidate(Set#{"bg"}, true), ctx(Set#{"bg"}, 0.2, press(), 3), planned3);
-        let (_, captured) = LoadWait.plan(settings(), live(), watch(Set#{"bg"}, 0.3), 1, App.freshStepState(), waiting);
-        let pressedKeys = captured#snapshot |> Option.map(s -> List.map(f -> Set.toList(f#justPressed), s#frames));
-        Assert.assertEq(expected = Some((Key.Down :: Nil) :: Nil :: (Key.Enter :: Nil) :: Nil :: Nil), pressedKeys)
+        let down = decided(candidate(Set.empty(), true), ctx(Set#{"bg"}, 0.0, pressOf(Key.Down), 1), LoadWait.initial());
+        let planned2 = planned(live(), watch(Set#{"bg"}, 0.1), 2, down);
+        let after2 = decided(candidate(Set.empty(), false), ctx(Set#{"bg"}, 0.1, live(), 2), planned2);
+        let planned3 = planned(press(), watch(Set#{"bg"}, 0.2), 3, after2);
+        let waiting = decided(candidate(Set#{"bg"}, true), ctx(Set#{"bg"}, 0.2, press(), 3), planned3);
+        let captured = planned(live(), watch(Set#{"bg"}, 0.3), 1, waiting);
+        Assert.assertEq(expected = Some((Key.Down :: Nil) :: Nil :: (Key.Enter :: Nil) :: Nil :: Nil), snapshotPresses(captured))
+
+    /// decide の後の状態。
+    def decided(c: LoadWait.Candidate, context: LoadWait.Context[Int32], state: LoadWait.State[Int32]): LoadWait.State[Int32] =
+        snd(LoadWait.decide(c, context, state))
+
+    /// plan の後の状態（持ち越しは初めの物）。
+    def planned(frame: App.Frame, seen: LoadWait.Watch, world: Int32, state: LoadWait.State[Int32]): LoadWait.State[Int32] =
+        snd(LoadWait.plan(settings(), frame, seen, world, App.freshStepState(), state))
+
+    /// 控えに積んだコマごとの押した瞬間のキー。
+    def snapshotPresses(state: LoadWait.State[Int32]): Option[List[List[Key]]] =
+        state#snapshot |> Option.map(s -> List.map(f -> Set.toList(f#justPressed), s#frames))
 
     /// 押したすぐ次のコマでまた押しても、そのコマは組の 2 コマ目として 1 回だけ並ぶ（同じ入力を 2 回渡し直さない）
     @Test

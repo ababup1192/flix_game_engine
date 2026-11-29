@@ -129,23 +129,44 @@ pub mod Flow {
     /// fp と同じく予約の名前: ゲームの問い（Table#probes）に world と付けると、こちらが先に引かれて隠れる。
     pub def worldProbe(): String = "world"
 
+    // WhyNot: 欄ごとの List.map を vocabOf の本文に書かない・下の def をインライン展開させない — vocabOf は w と ef に多相で、
+    //   Table・ScenesFields・ToolsFields の関数の欄を持つ record の型が展開した式ごとに Optimizer で作り直される。
     pub def vocabOf(app: App.App[w, ef], world: w): Vocab =
-        let r = App.rec(app);
-        let { starts = starts, shots = shots, flow = flow | _ } = App.Internal.RecFields.scenesOf(r);
-        let fingerprint = App.Internal.RecFields.toolsOf(r)#fingerprint;
-        let App.Internal.RecFields.FlowOf.FlowOf(table) = flow;
-        let roles = table#roles;
-        { roles = roles(world) |> List.map(snd) |> List.distinct,
-          probes = table#probes |> List.map(row -> (row#name, kindOf(row#read), row#doc)),
-          drives = table#drives |> List.map(row -> (row#name, row#doc)),
-          starts = List.append(starts |> List.map(start -> (start#name, start#doc, start#args)),
-                               shots |> List.map(shot -> (App.shotStartName(shot#name), shot#doc, shot#args))),
+        let table = App.Internal.RecFields.flowOf(App.rec(app));
+        { roles = roleNamesOf(table, world),
+          probes = probeVocab(table),
+          drives = driveVocab(table),
+          starts = startVocab(app),
           options = table#options,
-          keys = GameEngine.allKeys() |> List.map(key -> "${key}"),
+          keys = keyNames(),
           ready = Option.nonEmpty(table#ready),
           replies = Option.nonEmpty(table#replies),
-          fingerprint = Option.nonEmpty(fingerprint),
+          fingerprint = hasFingerprint(app),
           saveLoad = Option.nonEmpty(table#saveRoundTrip) }
+
+    @DontInline
+    def roleNamesOf(table: Table[w], world: w): List[String] =
+        let roles = table#roles;
+        roles(world) |> List.map(snd) |> List.distinct
+
+    @DontInline
+    def probeVocab(table: Table[w]): List[(String, Kind, String)] =
+        table#probes |> List.map(row -> (row#name, kindOf(row#read), row#doc))
+
+    @DontInline
+    def driveVocab(table: Table[w]): List[(String, String)] =
+        table#drives |> List.map(row -> (row#name, row#doc))
+
+    /// 始まりの登録簿の名前・説明・引数と、ギャラリーの場面（shot:<場面> の名前）の同じ物。
+    @DontInline
+    def startVocab(app: App.App[w, ef]): List[(String, String, Map[String, String])] =
+        let { starts = starts, shots = shots | _ } = App.Internal.RecFields.scenesOf(App.rec(app));
+        List.append(starts |> List.map(start -> (start#name, start#doc, start#args)),
+                    shots |> List.map(shot -> (App.shotStartName(shot#name), shot#doc, shot#args)))
+
+    @DontInline
+    def hasFingerprint(app: App.App[w, ef]): Bool = Option.nonEmpty(App.Internal.RecFields.toolsOf(App.rec(app))#fingerprint)
+    def keyNames(): List[String] = GameEngine.allKeys() |> List.map(key -> "${key}")
 
     def kindOf(probe: Probe[w]): Kind = match probe {
         case Probe.Num(_)  => Kind.Num
@@ -319,7 +340,40 @@ pub mod Flow {
     /// 流している途中の物。frames と history は新しい順。World に依らない物は rest。
     // WhyNot: 持ち越し・手・フレーム数・印・返事待ちを PlayState に平らに並べない — w に多相な runLine・press などの Monomorph が
     //   `{ x = .. | c }` と欄を読む式ごとに Hand と Awaiting まで展開した型の木を作り直して重い。触るのは多相でない def だけにする。
-    type alias PlayState[w] = { world = w, frames = List[PlayedOf[w]], history = List[w], rest = RestOf }
+    // WhyNot: 4 欄の record のまま runLine・press などに渡さない — `{ x = .. | c }` と欄を読む式ごとに record の型の木が w ごとの
+    //   Monomorph に載る。読み書きは下の小さな def に閉じる。
+    type alias PlayRec[w] = { world = w, frames = List[PlayedOf[w]], history = List[w], rest = RestOf }
+
+    enum PlayState[w](PlayRec[w])
+
+    def playRec(c: PlayState[w]): PlayRec[w] = match c { case PlayState.PlayState(r) => r }
+
+    def beginAt(start: { world = w, state = App.StepState }): PlayState[w] =
+        PlayState.PlayState({ world = start#world, frames = Nil, history = start#world :: Nil, rest = restFrom(start#state) })
+
+    def worldIn(c: PlayState[w]): w = playRec(c)#world
+    def restIn(c: PlayState[w]): RestOf = playRec(c)#rest
+
+    /// 流したフレーム（先頭から）。
+    def playedIn(c: PlayState[w]): List[Played[w]] = List.reverse(List.map(playedRec, playRec(c)#frames))
+    def withWorld(c: PlayState[w], world: w): PlayState[w] = PlayState.PlayState({ world = world | playRec(c) })
+    def withRest(c: PlayState[w], rest: RestOf): PlayState[w] = PlayState.PlayState({ rest = rest | playRec(c) })
+
+    /// World を差し替え、履歴をその World 1 つから始め直す（start・saveload）。
+    def restartedWith(c: PlayState[w], world: w, rest: RestOf): PlayState[w] =
+        PlayState.PlayState({ world = world, history = world :: Nil, rest = rest | playRec(c) })
+
+    /// back フレーム前の World へ戻す（その先の履歴は捨てる）。無ければ None。
+    def rewoundBy(c: PlayState[w], back: Int32): Option[PlayState[w]] =
+        let rec = playRec(c);
+        List.nth(back, rec#history) |> Option.map(world ->
+            PlayState.PlayState({ world = world, history = List.drop(back, rec#history), rest = jumped(rec#rest) | rec }))
+
+    /// 1 フレーム進めた後: 後の World・そのフレームの記録・履歴（上限まで）・rest を差し替える。
+    def steppedTo(c: PlayState[w], played: PlayedOf[w], after: w, rest: RestOf): PlayState[w] =
+        let rec = playRec(c);
+        PlayState.PlayState({ world = after, frames = played :: rec#frames,
+                              history = List.take(App.historyLimit(), after :: rec#history), rest = rest })
 
     enum PlayedOf[w](Played[w])
 
@@ -337,9 +391,7 @@ pub mod Flow {
         RestOf.RestOf({ state = state, hand = freshHand(), count = 0, marks = Map.empty(), starts = Nil, awaiting = None })
 
     def stateIn(r: RestOf): App.StepState = restRec(r)#state
-
     def countIn(r: RestOf): Int32 = restRec(r)#count
-
     def marksIn(r: RestOf): Map[String, Int32] = restRec(r)#marks
 
     /// 始まりの一覧（古い順）。
@@ -458,13 +510,9 @@ pub mod Flow {
 
     // WhyNot: 呼び手で partsRec(…)#欄 と読まない — 読む式ごとに Parts と Table の関数の型の木が呼び手の Monomorph に載る。欄 1 つの def に閉じる。
     def tableIn(p: PartsOf[w, ef]): Table[w] = partsRec(p)#table
-
     def repliesIn(p: PartsOf[w, ef]): Option[w -> Int64] = tableIn(p)#replies
-
     def readyIn(p: PartsOf[w, ef]): Option[w -> Ready] = tableIn(p)#ready
-
     def rolesIn(p: PartsOf[w, ef]): w -> InputMap.Table[String] = tableIn(p)#roles
-
     def tripIn(p: PartsOf[w, ef]): Option[SaveRoundTrip[w]] = tableIn(p)#saveRoundTrip
 
     def driveNamed(p: PartsOf[w, ef], name: String): Option[(Float64, w) -> DriveAct] =
@@ -474,11 +522,8 @@ pub mod Flow {
         tableIn(p)#probes |> List.find(row -> row#name == name) |> Option.map(row -> row#read)
 
     def remoteIn(p: PartsOf[w, ef]): List[(String, (Map[String, String], w) -> Result[String, w] \ {Fs.FileRead})] = partsRec(p)#remoteHandlers
-
     def closeIn(p: PartsOf[w, ef]): Option[w -> w \ ef] = partsRec(p)#closeRequest
-
     def fingerprintIn(p: PartsOf[w, ef]): Option[w -> String] = partsRec(p)#fingerprint
-
     def statusIn(p: PartsOf[w, ef]): Option[w -> String \ ef] = partsRec(p)#statusLine
 
     /// reload の行: "key" = reloadOn の関数・それ以外 = そのパスの watchFile の関数。
@@ -514,7 +559,6 @@ pub mod Flow {
     enum OptOf(Opt)
 
     def optRec(o: OptOf): Opt = match o { case OptOf.OptOf(x) => x }
-
     def noOptOf(): OptOf = OptOf.OptOf(noOpt())
 
     /// ns（フレームごとの経過ナノ秒）を書いた行か。
@@ -552,45 +596,76 @@ pub mod Flow {
     /// play と同じ。pass = Reload なら saveload の行でセーブ → 読み直した World へ差し替える。
     pub def playWith(app: App.App[w, ef], setup: Setup, script: Script,
                      start: { world = w, state = App.StepState }, pass: SaveLoadPass): Result[Failure[w], Outcome[w]] \ ef + Fs.FileRead =
-        // ready off だけが「書いたフレームでそのまま押し、確かめない」。待つのは ready を、確かめるのは replies を宣言したゲームだけ。
-        let readyOn = script#ready |> Option.getWithDefault(true);
-        let dt = roundToNanos(if (script#fps > 0.0) 1.0 / script#fps else 1.0 / 60.0);
-        let fresh = if (pass == SaveLoadPass.Reload) Some(App.freshWorld(app, setup#design)) else None;
-        let ctx = { app = app, setup = setup, dt = dt, readyOn = readyOn, fresh = fresh, parts = partsOf(app) };
-        let begin = { world = start#world, frames = Nil, history = start#world :: Nil, rest = restFrom(start#state) };
-        let stepped = script#lines |> List.foldLeft((acc, line) -> match acc {
-            case Err(stop) => Err(stop)
-            case Ok(c)     => settleBefore(ctx, line, c) |> Result.flatMap(settled -> runLine(ctx, line, settled))
-        }, Ok(begin));
-        // WhyNot: 離す前に終わった押し方を失敗にしない — 離した時に受けるゲームでは、まだ受けていないだけで誤りとは言えない（notes で知らせる）。
-        let settled = stepped |> Result.flatMap(c -> match releasedWait(c#rest) {
-            case Some(at) if not answered(ctx, c) => halt(c, at, "押したが受け付けられなかった（返事の番号が進まない）")
-            case _ => Ok(c)
-        });
-        match settled {
-            case Ok(c) => Ok(outcomeOf(ctx, c))
-            case Err(Stop.Stop(cursor, at, why, seen)) =>
-                Err({ at = at, frame = countIn(cursor#rest), why = why, seen = seenOf(ctx, seen, cursor#world), upTo = outcomeOf(ctx, cursor) })
+        let ctx = ctxOf(app, setup, script, pass);
+        let stepped = script#lines |> List.foldLeft((acc, line) -> lineStep(ctx, acc, line), Ok(beginAt(start)));
+        match stepped |> Result.flatMap(c -> finished(ctx, c)) {
+            case Ok(c)     => Ok(outcomeOf(ctx, c))
+            case Err(stop) => Err(failureOf(ctx, stop))
         }
 
+    def ctxOf(app: App.App[w, ef], setup: Setup, script: Script, pass: SaveLoadPass): Ctx[w, ef] \ ef + Fs.FileRead =
+        let fresh = if (pass == SaveLoadPass.Reload) Some(App.freshWorld(app, setup#design)) else None;
+        Ctx.Ctx({ app = app, setup = setup, dt = frameDtOf(script), readyOn = isReadyOn(script), fresh = fresh, parts = partsOf(app) })
+
+    /// ready off だけが「書いたフレームでそのまま押し、確かめない」。待つのは ready を、確かめるのは replies を宣言したゲームだけ。
+    def isReadyOn(script: Script): Bool = script#ready |> Option.getWithDefault(true)
+    def frameDtOf(script: Script): Float64 = roundToNanos(if (script#fps > 0.0) 1.0 / script#fps else 1.0 / 60.0)
+
+    /// 行 1 つ: 前の押し方の返事を確かめてから流す（止まっていればそのまま）。
+    def lineStep(ctx: Ctx[w, ef], acc: Result[Stop[w], PlayState[w]], line: Line): Result[Stop[w], PlayState[w]] \ ef + Fs.FileRead =
+        match acc {
+            case Err(stop) => Err(stop)
+            case Ok(c)     => match settleBefore(ctx, line, c) {
+                case Err(stop)   => Err(stop)
+                case Ok(settled) => runLine(ctx, line, settled)
+            }
+        }
+
+    /// 手順の終わり: 離し終えて返事を待っている押し方の番号が進んでいなければ失敗。
+    // WhyNot: 離す前に終わった押し方を失敗にしない — 離した時に受けるゲームでは、まだ受けていないだけで誤りとは言えない（notes で知らせる）。
+    def finished(ctx: Ctx[w, ef], c: PlayState[w]): Result[Stop[w], PlayState[w]] =
+        match releasedWait(restIn(c)) {
+            case Some(at) if not answered(ctx, c) => halt(c, at, unansweredWhy())
+            case _ => Ok(c)
+        }
+
+    def failureOf(ctx: Ctx[w, ef], stop: Stop[w]): Failure[w] \ ef =
+        let Stop.Stop(cursor, at, why, seen) = stop;
+        { at = at, frame = countIn(restIn(cursor)), why = why, seen = seenOf(ctx, seen, worldIn(cursor)), upTo = outcomeOf(ctx, cursor) }
+
     def outcomeOf(ctx: Ctx[w, ef], c: PlayState[w]): Outcome[w] =
-        { frames = List.reverse(List.map(playedRec, c#frames)), marks = marksIn(c#rest), starts = startsIn(c#rest),
-          last = c#world, state = stateIn(c#rest), notes = unjudgedNotes(ctx, c) }
+        let rest = restIn(c);
+        { frames = playedIn(c), marks = marksIn(rest), starts = startsIn(rest),
+          last = worldIn(c), state = stateIn(rest), notes = unjudgedNotes(ctx, c) }
 
     /// fresh = 読み直す流れの起動したての World（load に渡す）。None なら saveload の行で読み直さない。
-    type alias Ctx[w: Type, ef: Eff] = { app = App.App[w, ef], setup = Setup, dt = Float64, readyOn = Bool, fresh = Option[w], parts = PartsOf[w, ef] }
+    type alias CtxRec[w: Type, ef: Eff] = { app = App.App[w, ef], setup = Setup, dt = Float64, readyOn = Bool, fresh = Option[w], parts = PartsOf[w, ef] }
+
+    // WhyNot: record のまま行ごとの def に渡さない — `ctx#欄` と読む式ごとに 6 欄の型の木が w と ef ごとの Monomorph に載る。
+    enum Ctx[w: Type, ef: Eff](CtxRec[w, ef])
+
+    def ctxRec(ctx: Ctx[w, ef]): CtxRec[w, ef] = match ctx { case Ctx.Ctx(r) => r }
+    def appIn(ctx: Ctx[w, ef]): App.App[w, ef] = ctxRec(ctx)#app
+    def designIn(ctx: Ctx[w, ef]): Vec2.Vec2 = ctxRec(ctx)#setup#design
+    def limitIn(ctx: Ctx[w, ef]): Int32 = ctxRec(ctx)#setup#limit
+    def dtIn(ctx: Ctx[w, ef]): Float64 = ctxRec(ctx)#dt
+    def readyOnIn(ctx: Ctx[w, ef]): Bool = ctxRec(ctx)#readyOn
+    def freshIn(ctx: Ctx[w, ef]): Option[w] = ctxRec(ctx)#fresh
+    def partsIn(ctx: Ctx[w, ef]): PartsOf[w, ef] = ctxRec(ctx)#parts
 
     /// 前の押し方の返事を、この行が押す・World を差し替える前に確かめる（それ以外の行はそのまま）。
     /// 押したフレームで返事が無く、固定刻みで持ち越した押した瞬間も残っていない押し方だけが対象で、まだ押していれば失敗、離すだけなら離すフレームを 1 つ進めて確かめる。
     // WhyNot: 離すのを次の押し方の 1 フレーム目に任せない — 次の押し方の返事を前の押し方の返事と取り違えて、両方が偽の合格になる。
     // WhyNot: 持ち越した押した瞬間が残っている押し方には挟まない — 押したフレームで失敗にならなかった押し方で、挟むと今通っている flow のフレーム数が変わる。
     def settleBefore(ctx: Ctx[w, ef], line: Line, c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
-        match outstandingRelease(c#rest) {
+        match outstandingRelease(restIn(c)) {
             case Some((at, held)) if jumpsOver(line#step) and not answered(ctx, c) =>
-                if (held) halt(c, at, "押したが受け付けられなかった（返事の番号が進まない）")
+                if (held) halt(c, at, unansweredWhy())
                 else frames(ctx, line, 1, Set.empty(), noOptOf(), c)
             case _ => Ok(c)
         }
+
+    def unansweredWhy(): String = "押したが受け付けられなかった（返事の番号が進まない）"
 
     /// 押す・World を差し替える手か（settleBefore が前の押し方の返事を確かめる手）。
     def jumpsOver(step: Step): Bool = match step {
@@ -611,69 +686,85 @@ pub mod Flow {
         wait#release |> Option.exists(p -> not Set.isEmpty(Set.intersection(p#keys, hand#held)) or (p#button and hand#button))
 
     def runLine(ctx: Ctx[w, ef], line: Line, c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef + Fs.FileRead =
-        let parts = ctx#parts;
         match line#step {
-            case Step.Start(name, args, files) =>
-                match withServedFiles(files, () -> App.buildStart(ctx#app, ctx#setup#design, name, args)) {
-                    case Err(why)  => halt(c, line, why)
-                    case Ok(world) => Ok({ world = world, history = world :: Nil, rest = restarted(c#rest, name) | c })
+            case Step.Start(name, args, files)     => startLine(ctx, line, name, args, files, c)
+            case Step.Tap(target, opt)             => press(ctx, line, target, None, OptOf.OptOf(opt), c)
+            case Step.Hold(target, span, opt)      => press(ctx, line, target, Some(span), OptOf.OptOf(opt), c)
+            case Step.Release(target, opt)         => releaseLine(ctx, line, target, OptOf.OptOf(opt), c)
+            case Step.Wait(span, opt)              => frames(ctx, line, countOf(dtIn(ctx), span, OptOf.OptOf(opt)), Set.empty(), OptOf.OptOf(opt), c)
+            case Step.Until(expr, max)             => waitFor(ctx, line, None, expr, framesIn(dtIn(ctx), max), c)
+            case Step.Drive(name, expr, max)       =>
+                match driveNamed(partsIn(ctx), name) {
+                    case None      => halt(c, line, noDriveWhy(name))
+                    case Some(act) => waitFor(ctx, line, Some(act), expr, framesIn(dtIn(ctx), max), c)
                 }
-            case Step.Tap(target, opt)        => press(ctx, line, target, None, OptOf.OptOf(opt), c)
-            case Step.Hold(target, span, opt) => press(ctx, line, target, Some(span), OptOf.OptOf(opt), c)
-            case Step.Release(target, opt)    =>
-                let o = OptOf.OptOf(opt);
-                let rest = releasedKeys(c#rest, keysOf(ctx, target, c#world), isPoint(target));
-                frames(ctx, line, countOf(ctx#dt, Span.Frames(1), o), Set.empty(), o, { rest = rest | c })
-            case Step.Wait(span, opt)   =>
-                let o = OptOf.OptOf(opt);
-                frames(ctx, line, countOf(ctx#dt, span, o), Set.empty(), o, c)
-            case Step.Until(expr, max)  => waitFor(ctx, line, None, expr, framesIn(ctx#dt, max), c)
-            case Step.Drive(name, expr, max) =>
-                match driveNamed(parts, name) {
-                    case None      => halt(c, line, "操作 '${name}' は表に無い")
-                    case Some(act) => waitFor(ctx, line, Some(act), expr, framesIn(ctx#dt, max), c)
-                }
-            case Step.Expect(expr) =>
-                if (holdsWith(ctx#app, parts, expr, c#world)) Ok(c)
-                else Err(Stop.Stop(c, line, "expect が立たない: ${showExpr(expr)}", showExpr(expr)))
-            case Step.Mark(name) => Ok({ rest = marked(c#rest, name) | c })
-            case Step.Reload(target, files) =>
-                let reloaded = withServedFiles(files, () -> reloadWorld(parts, target, c#world));
+            case Step.Expect(expr)                 =>
+                if (holdsWith(appIn(ctx), partsIn(ctx), expr, worldIn(c))) Ok(c)
+                else Err(Stop.Stop(c, line, expectWhy(expr), showExpr(expr)))
+            case Step.Mark(name)                   => Ok(withRest(c, marked(restIn(c), name)))
+            case Step.Reload(target, files)        =>
                 // 履歴（rewind が戻る先）には触らない —— 実機の履歴に積まれるのは、進めた後の World だけ。
-                Ok({ world = reloaded | c })
-            case Step.Request(path, params, files) =>
-                match App.RemoteDebug.findRoute(path, remoteIn(parts)) {
-                    case None => halt(c, line, "onRequest のルート '${path}' が無い")
-                    case Some(apply) => match withServedFiles(files, () -> apply(params, c#world)) {
-                        case Ok(changed) => Ok({ world = changed | c })
-                        case Err(why)    => halt(c, line, "onRequest '${path}': ${why}")
-                    }
-                }
-            case Step.Close => match closeIn(parts) {
-                case Some(f) => Ok({ world = f(c#world) | c })
+                Ok(withWorld(c, reloadLine(partsIn(ctx), target, files, worldIn(c))))
+            case Step.Request(path, params, files) => requestLine(ctx, line, path, params, files, c)
+            case Step.Close                        => match closeIn(partsIn(ctx)) {
+                case Some(f) => Ok(withWorld(c, f(worldIn(c))))
                 case None    => Ok(c)
             }
-            case Step.SaveLoad => saveLoadLine(ctx, line, c)
-            case Step.Rewind(back) =>
-                match List.nth(back, c#history) {
-                    case Some(world) => Ok({ world = world, history = List.drop(back, c#history), rest = jumped(c#rest) | c })
-                    case None => halt(c, line, "rewind ${Int32.toString(back)}: そこまでの履歴が無い")
+            case Step.SaveLoad                     => saveLoadLine(ctx, line, c)
+            case Step.Rewind(back)                 => match rewoundBy(c, back) {
+                case Some(rewound) => Ok(rewound)
+                case None          => halt(c, line, noHistoryWhy(back))
+            }
+        }
+
+    def startLine(ctx: Ctx[w, ef], line: Line, name: String, args: Map[String, String], files: Map[String, File],
+                  c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef + Fs.FileRead =
+        match withServedFiles(files, () -> App.buildStart(appIn(ctx), designIn(ctx), name, args)) {
+            case Err(why)  => halt(c, line, why)
+            case Ok(world) => Ok(restartedWith(c, world, restarted(restIn(c), name)))
+        }
+
+    def releaseLine(ctx: Ctx[w, ef], line: Line, target: Target, o: OptOf, c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
+        let rest = releasedKeys(restIn(c), keysOf(ctx, target, worldIn(c)), isPoint(target));
+        frames(ctx, line, countOf(dtIn(ctx), Span.Frames(1), o), Set.empty(), o, withRest(c, rest))
+
+    def reloadLine(parts: PartsOf[w, ef], target: String, files: Map[String, File], world: w): w \ Fs.FileRead =
+        withServedFiles(files, () -> reloadWorld(parts, target, world))
+
+    def requestLine(ctx: Ctx[w, ef], line: Line, path: String, params: Map[String, String], files: Map[String, File],
+                    c: PlayState[w]): Result[Stop[w], PlayState[w]] \ Fs.FileRead =
+        match App.RemoteDebug.findRoute(path, remoteIn(partsIn(ctx))) {
+            case None        => halt(c, line, noRouteWhy(path))
+            case Some(apply) =>
+                match withServedFiles(files, () -> apply(params, worldIn(c))) {
+                    case Ok(changed) => Ok(withWorld(c, changed))
+                    case Err(why)    => halt(c, line, requestWhy(path, why))
                 }
         }
 
-    /// saveload の行。押しっぱなしの物があれば止める。ctx#fresh が Some（読み直す流れ）なら roundTrip の World へ差し替える。
+    def noDriveWhy(name: String): String = "操作 '${name}' は表に無い"
+    def expectWhy(expr: Expr): String = "expect が立たない: ${showExpr(expr)}"
+    def noRouteWhy(path: String): String = "onRequest のルート '${path}' が無い"
+    def requestWhy(path: String, why: String): String = "onRequest '${path}': ${why}"
+    def noHistoryWhy(back: Int32): String = "rewind ${Int32.toString(back)}: そこまでの履歴が無い"
+
+    /// saveload の行。押しっぱなしの物があれば止める。ctx の fresh が Some（読み直す流れ）なら roundTrip の World へ差し替える。
     /// 返事待ちと履歴は読み直すかによらず切る（2 本の流れで同じに扱う。rewind は saveload より前へ戻れない）。
     // WhyNot: 返事待ちを持ち越さない — 読み直した World の返事の番号は前の World の続きでなく、次の押し方で偽の赤になる（start と同じ）。
     // WhyNot: 持ち越し（state）は替えない — 替えると読み直さない流れと刻みがずれる。
     def saveLoadLine(ctx: Ctx[w, ef], line: Line, c: PlayState[w]): Result[Stop[w], PlayState[w]] =
-        let cut = (world: w) -> { world = world, history = world :: Nil, rest = cutAwaiting(c#rest) | c };
-        let stop = why -> Stop.Stop(c, line, "saveload: ${why}", "");
-        if (isHolding(c#rest)) Err(stop("押しっぱなしの物がある（release してから書く）"))
-        else match (ctx#fresh, tripIn(ctx#parts)) {
-            case (None, _)               => Ok(cut(c#world))
-            case (Some(_), None)         => Err(stop("表（App.withFlow）に saveRoundTrip が無い"))
-            case (Some(fresh), Some(rt)) => roundTrip(rt, c#world, fresh) |> Result.map(cut) |> Result.mapErr(stop)
+        let rest = restIn(c);
+        if (isHolding(rest)) Err(Stop.Stop(c, line, saveLoadWhy("押しっぱなしの物がある（release してから書く）"), ""))
+        else match (freshIn(ctx), tripIn(partsIn(ctx))) {
+            case (None, _)               => Ok(restartedWith(c, worldIn(c), cutAwaiting(rest)))
+            case (Some(_), None)         => Err(Stop.Stop(c, line, saveLoadWhy("表（App.withFlow）に saveRoundTrip が無い"), ""))
+            case (Some(fresh), Some(rt)) => match roundTrip(rt, worldIn(c), fresh) {
+                case Ok(loaded) => Ok(restartedWith(c, loaded, cutAwaiting(rest)))
+                case Err(why)   => Err(Stop.Stop(c, line, saveLoadWhy(why), ""))
+            }
         }
+
+    def saveLoadWhy(why: String): String = "saveload: ${why}"
 
     /// 今の World をセーブの字にし、その字と起動したての World から読み直した World。読み直した World をもう一度書いた字が元と違えば Err（違うキーを言う）。
     def roundTrip(trip: SaveRoundTrip[w], world: w, fresh: w): Result[String, w] =
@@ -687,105 +778,158 @@ pub mod Flow {
     /// tap（span = None）と hold（span = Some(長さか release まで)）。ready on なら入力を受けられるまで待ち（10 秒まで）、
     /// 押してから離したフレームの後までに返事の番号が進んだかを見る（離したフレームは次の手が進める。
     /// 固定刻みで押した瞬間が取り置かれている間は、消化されるまで待つ）。
+    // WhyNot: 押す・離す・押しっぱなし・返事の確かめを 1 つの本文に Result.flatMap の閉包で並べない・下の def をインライン展開させない —
+    //   press は w と ef に多相で、閉包と untilReady などを開いた本文が Optimizer で w と ef ごとに作り直される。
     def press(ctx: Ctx[w, ef], line: Line, target: Target, span: Option[Option[Span]], opt: OptOf,
               c0: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
         let raw = isRaw(opt);
-        let checked = ctx#readyOn and not raw;
+        let checked = readyOnIn(ctx) and not raw;
         let readied = if (checked) untilReady(ctx, line, c0) else Ok(c0);
-        readied |> Result.flatMap(c -> {
-            let replies = repliesIn(ctx#parts);
-            let keys = keysOf(ctx, target, c#world);
-            let clicking = isPoint(target);
-            if (not clicking and Set.isEmpty(keys))
-                halt(c, line, "${showTarget(target)} にキーが無い（表の役か、キーの名前）")
-            else {
-                let pressOpt = clickOpt(target, opt);
-                let first = countOf(ctx#dt, Span.Frames(1), opt);
-                // 前のフレームで押していた物をもう一度押すなら、間に離すフレームを 1 つ挟む（実機でも離さずに 2 回は押せない）。
-                let released = if (raw or not downBefore(c#rest, keys, clicking)) Ok(c)
-                               else frames(ctx, line, 1, Set.empty(), noOptOf(), { rest = releasedKeys(c#rest, keys, clicking) | c });
+        match readied {
+            case Err(stop) => Err(stop)
+            case Ok(c)     =>
+                let keys = keysOf(ctx, target, worldIn(c));
+                let clicking = isPoint(target);
+                if (not clicking and Set.isEmpty(keys)) halt(c, line, noKeysWhy(target))
+                else pressKeys(ctx, line, Pressing.Pressing({ keys = keys, button = clicking }, raw, checked), span, clickOpt(target, opt), c)
+        }
+
+    /// 押す物（キーと左ボタン）・ns を書いた行か・返事を確かめるか。
+    enum Pressing(Pressed, Bool, Bool)
+
+    /// press の、押す物が決まった後: 要れば離すフレームを挟んで押し、span だけ押しっぱなしにし、返事待ちを置く。
+    @DontInline
+    def pressKeys(ctx: Ctx[w, ef], line: Line, pressing: Pressing, span: Option[Option[Span]], pressOpt: OptOf,
+                  c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
+        let Pressing.Pressing(pressed, raw, checked) = pressing;
+        let keys = pressed#keys;
+        let clicking = pressed#button;
+        let first = countOf(dtIn(ctx), Span.Frames(1), pressOpt);
+        // 前のフレームで押していた物をもう一度押すなら、間に離すフレームを 1 つ挟む（実機でも離さずに 2 回は押せない）。
+        let released = if (raw or not downBefore(restIn(c), keys, clicking)) Ok(c)
+                       else frames(ctx, line, 1, Set.empty(), noOptOf(), withRest(c, releasedKeys(restIn(c), keys, clicking)));
+        match released {
+            case Err(stop) => Err(stop)
+            case Ok(gap)   =>
+                let replies = repliesIn(partsIn(ctx));
                 // 返事の番号は、押すフレームの直前の World で取る（離すフレームと前の tap の返事の後）。
                 // 離したフレームの次でも番号が進まないゲーム（入力を 1 フレーム遅れて処理する物）は、ready off で書く。
-                let before = released |> Result.toOption |> Option.flatMap(gap -> replies |> Option.map(f -> f(gap#world)));
-                let pressed = released |> Result.flatMap(gap -> frames(ctx, line, first, keys, pressOpt, gap));
-                let held = pressed |> Result.flatMap(after -> match span {
-                    case None => Ok(after)
-                    case Some(None) => Ok({ rest = heldKeys(after#rest, keys, clicking) | after })
-                    case Some(Some(length)) =>
-                        frames(ctx, line, countOf(ctx#dt, length, noOptOf()) - 1, Set.empty(), noOptOf(),
-                               { rest = heldKeys(after#rest, keys, clicking) | after })
-                            |> Result.map(done -> { rest = restored(done#rest, c#rest, keys, clicking) | done })
-                });
+                let before = replyOf(replies, worldIn(gap));
+                let held = match frames(ctx, line, first, keys, pressOpt, gap) {
+                    case Err(stop) => Err(stop)
+                    case Ok(after) => holdFor(ctx, line, span, keys, clicking, restIn(c), after)
+                };
                 // WhyNot: ここで失敗にしない — 離した時に受けるゲーム（点のタップを離した時にタップか払いかを決める物）は、
                 // 離したフレームまで番号が進まない。判定は advance が離したフレームの後にする。
-                held |> Result.flatMap(after -> match before {
-                    case Some(seq) if checked =>
-                        if (Some(seq) != (replies |> Option.map(f -> f(after#world)))) Ok(after)
-                        else Ok({ rest = awaitRelease(after#rest, line, seq, keys, clicking) | after })
-                    case _ => Ok(after)
-                })
-            }
-        })
+                match (held, before) {
+                    case (Ok(after), Some(seq)) if checked =>
+                        if (Some(seq) != replyOf(replies, worldIn(after))) Ok(after)
+                        else Ok(withRest(after, awaitRelease(restIn(after), line, seq, keys, clicking)))
+                    case _ => held
+                }
+        }
+
+    /// 押したフレームの後: span = None は離した物として、Some(None) は release まで、Some(Some(長さ)) はその長さだけ押しっぱなし。
+    /// prior = 押す前の手（長さのある hold の後に戻す）。
+    @DontInline
+    def holdFor(ctx: Ctx[w, ef], line: Line, span: Option[Option[Span]], keys: Set[Key], clicking: Bool, prior: RestOf,
+                after: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
+        match span {
+            case None               => Ok(after)
+            case Some(None)         => Ok(withRest(after, heldKeys(restIn(after), keys, clicking)))
+            case Some(Some(length)) =>
+                match frames(ctx, line, countOf(dtIn(ctx), length, noOptOf()) - 1, Set.empty(), noOptOf(),
+                             withRest(after, heldKeys(restIn(after), keys, clicking))) {
+                    case Ok(done)  => Ok(withRest(done, restored(restIn(done), prior, keys, clicking)))
+                    case Err(stop) => Err(stop)
+                }
+        }
+
+    def replyOf(replies: Option[w -> Int64], world: w): Option[Int64] = match replies {
+        case Some(f) => Some(f(world))
+        case None    => None
+    }
+
+    def noKeysWhy(target: Target): String = "${showTarget(target)} にキーが無い（表の役か、キーの名前）"
 
     /// 入力を受けられるまで（ready が Ready になるまで）何も触らずに待つ。今の World で問う（1 フレーム遅れてよい）。
+    @DontInline
     def untilReady(ctx: Ctx[w, ef], line: Line, c0: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
-        match readyIn(ctx#parts) {
+        match readyIn(partsIn(ctx)) {
             case None => Ok(c0)
             case Some(readyOf) =>
-                def loop(left: Int32, c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef = match readyOf(c#world) {
+                def loop(left: Int32, c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef = match readyOf(worldIn(c)) {
                     case Ready.Ready => Ok(c)
                     case Ready.Busy(why) =>
-                        if (left <= 0) halt(c, line, "押せるようにならなかった（10 秒・${why}）")
-                        else frames(ctx, line, 1, Set.empty(), noOptOf(), c) |> Result.flatMap(next -> loop(left - 1, next))
+                        if (left <= 0) halt(c, line, notReadyWhy(why))
+                        else match frames(ctx, line, 1, Set.empty(), noOptOf(), c) {
+                            case Ok(next)  => loop(left - 1, next)
+                            case Err(stop) => Err(stop)
+                        }
                 };
-                loop(framesIn(ctx#dt, 10.0), c0)
+                loop(framesIn(dtIn(ctx), 10.0), c0)
         }
+
+    def notReadyWhy(why: String): String = "押せるようにならなかった（10 秒・${why}）"
 
     /// 問いが立つまで回す（立っていれば 1 フレームも使わない）。drive があれば毎フレーム押すかを決めさせる。
     def waitFor(ctx: Ctx[w, ef], line: Line, drive: Option[(Float64, w) -> DriveAct], expr: Expr, max: Int32,
                 c0: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
+        let dt = dtIn(ctx);
         def loop(left: Int32, waited: Float64, c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
-            if (holdsWith(ctx#app, ctx#parts, expr, c#world)) Ok(c)
-            else if (left <= 0)
-                Err(Stop.Stop(c, line, "待ちが max（${Int32.toString(max)} フレーム）に当たった: ${showExpr(expr)}", showExpr(expr)))
+            if (holdsWith(appIn(ctx), partsIn(ctx), expr, worldIn(c))) Ok(c)
+            else if (left <= 0) Err(Stop.Stop(c, line, maxWhy(max, expr), showExpr(expr)))
             else {
                 let act = match drive {
                     case None         => DriveAct.Idle
-                    case Some(decide) => decide(waited, c#world)
+                    case Some(decide) => decide(waited, worldIn(c))
                 };
                 let (keys, nextWaited) = match act {
                     case DriveAct.Tap(role) =>
-                        let roleKeys = keysOf(ctx, Target.Role(role), c#world);
+                        let roleKeys = keysOf(ctx, Target.Role(role), worldIn(c));
                         // 前のフレームで押していたなら、まず離すフレーム（次の回でもう一度決めさせる）。
-                        if (downBefore(c#rest, roleKeys, false)) (Set.empty(), waited + ctx#dt) else (roleKeys, 0.0)
+                        if (downBefore(restIn(c), roleKeys, false)) (Set.empty(), waited + dt) else (roleKeys, 0.0)
                     case DriveAct.Restart => (Set.empty(), 0.0)
-                    case DriveAct.Idle    => (Set.empty(), waited + ctx#dt)
+                    case DriveAct.Idle    => (Set.empty(), waited + dt)
                 };
-                frames(ctx, line, 1, keys, noOptOf(), c) |> Result.flatMap(next -> loop(left - 1, nextWaited, next))
+                match frames(ctx, line, 1, keys, noOptOf(), c) {
+                    case Ok(next)  => loop(left - 1, nextWaited, next)
+                    case Err(stop) => Err(stop)
+                }
             };
         loop(max, 0.0, c0)
 
+    def maxWhy(max: Int32, expr: Expr): String = "待ちが max（${Int32.toString(max)} フレーム）に当たった: ${showExpr(expr)}"
+
     /// n フレーム進める。1 フレーム目だけ extra（押す物）を足し、opt の ns があればフレームごとの経過秒にする。
+    // WhyNot: 呼び手へインライン展開させない — 畳み込みの閉包ごと press・waitFor などへ何度も開かれ、Optimizer で w と ef ごとに重い。
+    @DontInline
     def frames(ctx: Ctx[w, ef], line: Line, n: Int32, extra: Set[Key], opt: OptOf, c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
-        List.range(0, n) |> List.foldLeft((acc, index) -> acc |> Result.flatMap(cur ->
-            advance(ctx, line, dtAt(opt, index, ctx#dt), if (index == 0) extra else Set.empty(),
-                    if (index == 0) opt else laterOpt(opt), cur)), Ok(c))
+        List.range(0, n) |> List.foldLeft((acc, index) -> match acc {
+            case Err(stop) => Err(stop)
+            case Ok(cur)   => advance(ctx, line, dtAt(opt, index, dtIn(ctx)), extraAt(index, extra), optAt(index, opt), cur)
+        }, Ok(c))
+
+    def extraAt(index: Int32, extra: Set[Key]): Set[Key] = if (index == 0) extra else Set.empty()
+    def optAt(index: Int32, opt: OptOf): OptOf = if (index == 0) opt else laterOpt(opt)
 
     /// 1 フレーム: 手の様子と opt から Frame を組み、App.traceFrame（実機と同じ 1 フレーム）で進める。
     def advance(ctx: Ctx[w, ef], line: Line, dt: Float64, extra: Set[Key], opt: OptOf, c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
-        let limit = ctx#setup#limit;
-        if (countIn(c#rest) >= limit)
-            halt(c, line, "フレームの上限（${Int32.toString(limit)}）に当たった")
+        let limit = limitIn(ctx);
+        let rest = restIn(c);
+        if (countIn(rest) >= limit)
+            halt(c, line, limitWhy(limit))
         else {
-            let (frame, handed) = frameOf(ctx#setup#design, dt, extra, opt, c#rest);
-            let (played, after, state) = traceOnce(ctx#app, frame, stateIn(c#rest), c#world);
-            let next = { world = after, frames = played :: c#frames,
-                         history = List.take(App.historyLimit(), after :: c#history), rest = framed(handed, state) };
-            match judged(next#rest, answered(ctx, next)) {
-                case Ok(rest) => Ok({ rest = rest | next })
-                case Err(at)  => halt(next, at, "押したが受け付けられなかった（返事の番号が進まない）")
+            let (frame, handed) = frameOf(designIn(ctx), dt, extra, opt, rest);
+            let (played, after, state) = traceOnce(appIn(ctx), frame, stateIn(rest), worldIn(c));
+            let next = steppedTo(c, played, after, framed(handed, state));
+            match judged(restIn(next), answered(ctx, next)) {
+                case Ok(judgedRest) => Ok(withRest(next, judgedRest))
+                case Err(at)        => halt(next, at, unansweredWhy())
             }
         }
+
+    def limitWhy(limit: Int32): String = "フレームの上限（${Int32.toString(limit)}）に当たった"
 
     enum FrameOf(App.Frame)
 
@@ -855,14 +999,14 @@ pub mod Flow {
 
     /// 返事を待っている押し方の番号が進んだか。
     def answered(ctx: Ctx[w, ef], c: PlayState[w]): Bool =
-        match (awaitedSeq(c#rest), repliesIn(ctx#parts)) {
-            case (Some(seq), Some(f)) => f(c#world) != seq
+        match (awaitedSeq(restIn(c)), repliesIn(partsIn(ctx))) {
+            case (Some(seq), Some(f)) => f(worldIn(c)) != seq
             case _                    => true
         }
 
     /// 離す前に手順が終わって返事を確かめられなかった押し方の知らせ（無ければ空）。
     def unjudgedNotes(ctx: Ctx[w, ef], c: PlayState[w]): List[String] =
-        match unreleasedWait(c#rest) {
+        match unreleasedWait(restIn(c)) {
             case Some(at) if not answered(ctx, c) => unjudgedNote(at) :: Nil
             case _ => Nil
         }
@@ -886,7 +1030,7 @@ pub mod Flow {
     def keysOf(ctx: Ctx[w, ef], target: Target, world: w): Set[Key] =
         match target {
             case Target.Role(name) =>
-                let roles = rolesIn(ctx#parts);
+                let roles = rolesIn(partsIn(ctx));
                 roles(world) |> List.find(entry -> snd(entry) == name) |> Option.map(entry -> Set#{fst(entry)})
                     |> Option.getWithDefault(Set.empty())
             case Target.Keys(keys)  => keys
@@ -998,13 +1142,13 @@ pub mod Flow {
     /// 式に出てくる名前の今の値（失敗の知らせ）と statusLine。
     def seenOf(ctx: Ctx[w, ef], exprText: String, world: w): String \ ef =
         let names = namesIn(exprText);
-        let values = names |> List.map(name -> match valueWith(ctx#app, ctx#parts, name, world) {
+        let values = names |> List.map(name -> match valueWith(appIn(ctx), partsIn(ctx), name, world) {
             case Some(Value.Num(x))   => "${name}=${x}"
             case Some(Value.Text(x))  => "${name}=${x}"
             case Some(Value.Flag(on)) => "${name}=${on}"
             case None                 => "${name}=?"
         }) |> String.intercalate(" ");
-        let status = match statusIn(ctx#parts) {
+        let status = match statusIn(partsIn(ctx)) {
             case Some(line) => line(world)
             case None       => ""
         };

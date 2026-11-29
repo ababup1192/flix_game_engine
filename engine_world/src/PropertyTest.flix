@@ -116,9 +116,8 @@ pub mod PropertyTest {
 
     // ── 列を流す ──
 
-    /// フレームをまたいで持つ入力の状態。
-    type alias Pad[r] = {
-        held = List[(r, Key)],            // Hold した役と、押した時のキー
+    /// フレームをまたいで持つ入力の状態のうち、役の型に依らない所（Hold した役とキーは別に持つ）。
+    type alias PadRec = {
         prevKeys = Set[Key],              // 前のフレームで押されていたキー
         cursor = Vec2.Vec2,
         prevCursor = Option[Vec2.Vec2],   // 前のフレームのマウスの位置（最初のフレームは None）
@@ -126,75 +125,108 @@ pub mod PropertyTest {
         prevButton = Bool                 // 前のフレームで左ボタンが押されていたか
     }
 
+    // WhyNot: Hold した役と 1 つの record にして stepsOf の畳み込みに持たせない — stepsOf は w・ef・r に多相で、
+    //   `{ .. | p }` と欄を読む式ごとに record の型の木が Monomorph で作り直される。触るのは多相でない def だけにする。
+    enum Pad(PadRec)
+
+    def padRec(pad: Pad): PadRec = match pad { case Pad.Pad(r) => r }
+
     /// 1 フレームの入力の中身（Frame になる前）。
     type alias Sample = { keys = Set[Key], cursor = Vec2.Vec2, button = Bool, wheel = Float64, dt = Float64 }
 
-    def freshPad(): Pad[r] =
-        { held = Nil, prevKeys = Set.empty(), cursor = { x = -100.0, y = -100.0 }, prevCursor = None,
-          button = false, prevButton = false }
+    def freshPad(): Pad =
+        Pad.Pad({ prevKeys = Set.empty(), cursor = { x = -100.0, y = -100.0 }, prevCursor = None, button = false, prevButton = false })
+
+    /// Sample を流した後の手の様子。
+    def afterSample(pad: Pad, sample: Sample): Pad =
+        Pad.Pad({ prevKeys = sample#keys, cursor = sample#cursor, prevCursor = Some(sample#cursor), prevButton = sample#button | padRec(pad) })
+
+    def withButton(pad: Pad, button: Bool): Pad = Pad.Pad({ button = button | padRec(pad) })
 
     def heldKeys(held: List[(r, Key)]): Set[Key] = held |> List.map(snd) |> List.toSet
 
-    /// 入力 1 つを 1〜2 個の Sample にする（前に離すフレームを挟むときは 2 個）。
+    /// 入力 1 つを 1〜2 個の Sample にする（前に離すフレームを挟むときは 2 個）。held = Hold した役と、押した時のキー。
     /// 返すのは Sample の列と、入力の後の押しっぱなしの役と左ボタン。
-    def samplesOf(setup: Setup[r, w], input: Input[r], world: w, pad: Pad[r]):
+    def samplesOf(setup: Setup[r, w], input: Input[r], world: w, held0: List[(r, Key)], pad: Pad):
             (List[Sample], List[(r, Key)], Bool) with Eq[r] =
+        let p = padRec(pad);
         let base = (keys, button) ->
-            { keys = keys, cursor = pad#cursor, button = button, wheel = 0.0, dt = setup#dt };
+            { keys = keys, cursor = p#cursor, button = button, wheel = 0.0, dt = setup#dt };
         let keyOf = setup#keyOf;
-        let held = heldKeys(pad#held);
+        let held = heldKeys(held0);
         let gapIf = (pressedBefore, gap) -> if (pressedBefore) gap :: Nil else Nil;
         match input {
             case Input.Idle(secs) =>
-                ({ dt = if (secs > 0.0) secs else setup#dt | base(held, pad#button) } :: Nil, pad#held, pad#button)
+                ({ dt = if (secs > 0.0) secs else setup#dt | base(held, p#button) } :: Nil, held0, p#button)
             case Input.Tap(role) =>
                 let key = keyOf(role, world);
-                let gap = gapIf(Set.memberOf(key, pad#prevKeys), base(Set.remove(key, held), pad#button));
-                (List.append(gap, base(Set.insert(key, held), pad#button) :: Nil), pad#held, pad#button)
+                let gap = gapIf(Set.memberOf(key, p#prevKeys), base(Set.remove(key, held), p#button));
+                (List.append(gap, base(Set.insert(key, held), p#button) :: Nil), held0, p#button)
             case Input.Hold(role) =>
                 let key = keyOf(role, world);
-                let already = List.exists(entry -> fst(entry) == role, pad#held);
-                let nextHeld = if (already) pad#held else (role, key) :: pad#held;
-                let gap = gapIf(not already and Set.memberOf(key, pad#prevKeys), base(held, pad#button));
-                (List.append(gap, base(heldKeys(nextHeld), pad#button) :: Nil), nextHeld, pad#button)
+                let already = List.exists(entry -> fst(entry) == role, held0);
+                let nextHeld = if (already) held0 else (role, key) :: held0;
+                let gap = gapIf(not already and Set.memberOf(key, p#prevKeys), base(held, p#button));
+                (List.append(gap, base(heldKeys(nextHeld), p#button) :: Nil), nextHeld, p#button)
             case Input.Release(role) =>
-                let nextHeld = pad#held |> List.filter(entry -> fst(entry) != role);
-                (base(heldKeys(nextHeld), pad#button) :: Nil, nextHeld, pad#button)
+                let nextHeld = held0 |> List.filter(entry -> fst(entry) != role);
+                (base(heldKeys(nextHeld), p#button) :: Nil, nextHeld, p#button)
             case Input.Move(point) =>
-                ({ cursor = point | base(held, pad#button) } :: Nil, pad#held, pad#button)
+                ({ cursor = point | base(held, p#button) } :: Nil, held0, p#button)
             case Input.Press(point) =>
-                let gap = gapIf(pad#prevButton, { cursor = point | base(held, false) });
-                (List.append(gap, { cursor = point | base(held, true) } :: Nil), pad#held, true)
+                let gap = gapIf(p#prevButton, { cursor = point | base(held, false) });
+                (List.append(gap, { cursor = point | base(held, true) } :: Nil), held0, true)
             case Input.Drag(point) =>
-                ({ cursor = point | base(held, true) } :: Nil, pad#held, true)
+                ({ cursor = point | base(held, true) } :: Nil, held0, true)
             case Input.Up =>
-                (base(held, false) :: Nil, pad#held, false)
+                (base(held, false) :: Nil, held0, false)
             case Input.Wheel(amount) =>
-                ({ wheel = amount | base(held, pad#button) } :: Nil, pad#held, pad#button)
+                ({ wheel = amount | base(held, p#button) } :: Nil, held0, p#button)
         }
 
-    def frameOf(setup: Setup[r, w], pad: Pad[r], sample: Sample): App.Frame =
-        App.frameOf({ prev = pad#prevKeys }, { current = sample#keys }, sample#dt, setup#viewport,
-                    { prevCursor = pad#prevCursor, cursor = sample#cursor },
-                    { prevDown = pad#prevButton, down = sample#button, wheel = sample#wheel })
+    def frameOf(viewport: Vec2.Vec2, pad: Pad, sample: Sample): App.Frame =
+        let p = padRec(pad);
+        App.frameOf({ prev = p#prevKeys }, { current = sample#keys }, sample#dt, viewport,
+                    { prevCursor = p#prevCursor, cursor = sample#cursor },
+                    { prevDown = p#prevButton, down = sample#button, wheel = sample#wheel })
+
+    /// 1 フレームの記録と、それを作った入力の番号。
+    enum StepAt[w](Int32, App.TraceStep[w])
+
+    def stepAtPair(s: StepAt[w]): (Int32, App.TraceStep[w]) = match s { case StepAt.StepAt(index, step) => (index, step) }
+
+    /// 固定刻みの持ち越しと手の様子（w にも r にも依らない）。
+    enum Run(App.StepState, Pad)
+
+    /// Sample を 1 つ流す: 1 フレームの記録（index 番の入力の物）・後の持ち越しと手・後の World。
+    // WhyNot: stepsOf の畳み込みの中で traceFrame を呼ばない — TraceStep と App.Frame の record の型が、w・ef・r に多相な stepsOf の式ごとに Monomorph で作り直される。
+    def traceSample(app: App.App[w, ef], viewport: Vec2.Vec2, index: Int32, sample: Sample, carry: Run, world: w): (StepAt[w], Run, w) \ ef =
+        let Run.Run(state, pad) = carry;
+        let (step, nextState) = App.traceFrame(app, frameOf(viewport, pad, sample), state, world);
+        (StepAt.StepAt(index, step), Run.Run(nextState, afterSample(pad, sample)), step#after)
+
+    def withRunButton(carry: Run, button: Bool): Run =
+        let Run.Run(state, pad) = carry;
+        Run.Run(state, withButton(pad, button))
+
+    def padOfRun(carry: Run): Pad = match carry { case Run.Run(_, pad) => pad }
 
     /// 列を流した全部のフレームと、それぞれを作った入力の番号（先頭から）。
     def stepsOf(app: App.App[w, ef], setup: Setup[r, w], inputs: List[Input[r]], start: w):
             List[(Int32, App.TraceStep[w])] \ ef with Eq[r] =
+        let viewport = setup#viewport;
         let (_, _, _, newestFirst) = inputs |> List.zipWithIndex |> List.foldLeft((acc, entry) -> {
-            let (state, world, pad, out) = acc;
+            let (carry, world, held, out) = acc;
             let (index, input) = entry;
-            let (samples, nextHeld, nextButton) = samplesOf(setup, input, world, pad);
-            let (state1, world1, pad1, out1) = samples |> List.foldLeft((inner, sample) -> {
-                let (s, w, p, o) = inner;
-                let (step, nextState) = App.traceFrame(app, frameOf(setup, p, sample), s, w);
-                let nextPad = { prevKeys = sample#keys, cursor = sample#cursor, prevCursor = Some(sample#cursor),
-                                prevButton = sample#button | p };
-                (nextState, step#after, nextPad, (index, step) :: o)
-            }, (state, world, pad, out));
-            (state1, world1, { held = nextHeld, button = nextButton | pad1 }, out1)
-        }, (App.freshStepState(), start, freshPad(), Nil));
-        List.reverse(newestFirst)
+            let (samples, nextHeld, nextButton) = samplesOf(setup, input, world, held, padOfRun(carry));
+            let (run1, world1, out1) = samples |> List.foldLeft((inner, sample) -> {
+                let (r0, w0, o) = inner;
+                let (at, r1, w1) = traceSample(app, viewport, index, sample, r0, w0);
+                (r1, w1, at :: o)
+            }, (carry, world, out));
+            (withRunButton(run1, nextButton), world1, nextHeld, out1)
+        }, (Run.Run(App.freshStepState(), freshPad()), start, Nil, Nil));
+        List.reverse(newestFirst) |> List.map(stepAtPair)
 
     /// 列を流した全部のフレーム（先頭から）。
     pub def traceOf(app: App.App[w, ef], setup: Setup[r, w], inputs: List[Input[r]], start: w):
