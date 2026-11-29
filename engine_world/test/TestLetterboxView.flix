@@ -23,7 +23,7 @@ mod TestLetterboxView {
                 case RenderStub.RenderOp.Begin(name)        => Some("begin:${name}")
                 case RenderStub.RenderOp.Render(_)          => Some("render")
                 case RenderStub.RenderOp.Letterbox(texture) => Some("letterbox:${texture}")
-                case RenderStub.RenderOp.Preload(_)         => None
+                case _                                      => None
             })
 
     /// 余りのある窓では、絵を Pass に描き、広げる頼みを本編の renderCommands より先に出す。

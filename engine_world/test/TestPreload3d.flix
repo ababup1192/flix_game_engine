@@ -61,8 +61,8 @@ mod TestPreload3d {
         snd(RenderStub.frame(app, Display.desktop(design()), 0, cache, Scene3d.noPreload(), _ -> ()))
             |> List.filterMap(op -> match op {
                 case RenderStub.RenderOp.Render(_)    => Some("render")
-                case RenderStub.RenderOp.Preload(key) => Some(key)
-                case _                                => None
+                case RenderStub.RenderOp.Preload(key, _, _) => Some(key)
+                case _                                      => None
             })
 
     def opsOf(app: App[Int32, {}]): List[String] \ IO = opsWith(App.Internal.Paint.freshTileCache(), app)
