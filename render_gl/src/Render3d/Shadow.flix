@@ -80,22 +80,24 @@ mod Render3d.Shadow {
     /// 鍵 key の影の描き先（無ければ寿命の表が作らせる。引けない鍵は None で、その地図は描かない）。
     // WhyNot: 引けない時に fbo 0 の描き先で続けない — 深度を画面の framebuffer へ描き、WebGPU の backend（描かずに飛ばす）と振る舞いが分かれる。
     def shadowTarget(gl: GlContext, state: State, gen: Int64, key: Key): Option[ShadowTarget] \ IO =
-        discard Render3d.ShadowMaps.ensure(state#shadowMaps, allocatorOf(gl, state), gen, key);
-        Map.get(key, Ref.get(state#shadowTargetsRef))
+        let { shadowMaps = shadowMaps, shadowTargetsRef = shadowTargetsRef | _ } = state;
+        discard Render3d.ShadowMaps.ensure(shadowMaps, allocatorOf(gl, state), gen, key);
+        Map.get(key, Ref.get(shadowTargetsRef))
 
     /// 寿命の表（Render3d.ShadowMaps）へ渡す、GL の影の描き先を作る・捨てる関数の組。
     def allocatorOf(gl: GlContext, state: State): Render3d.ShadowMaps.Allocator =
+        let { counts = counts, shadowTargetsRef = shadowTargetsRef | _ } = state;
         { create = key -> {
-              count(state#counts, Counter.TargetRebuilds, 1);
+              count(counts, Counter.TargetRebuilds, 1);
               let made = createShadowTarget(gl, Render3d.ShadowMaps.extentOf(key));
-              Ref.put(Map.insert(key, made, Ref.get(state#shadowTargetsRef)), state#shadowTargetsRef)
+              Ref.put(Map.insert(key, made, Ref.get(shadowTargetsRef)), shadowTargetsRef)
           },
           destroy = key -> {
-              Map.get(key, Ref.get(state#shadowTargetsRef)) |> Option.forEach(t -> {
+              Map.get(key, Ref.get(shadowTargetsRef)) |> Option.forEach(t -> {
                   gl.deleteFramebuffer(t#fbo);
                   gl.deleteTexture(t#tex)
               });
-              Ref.put(Map.remove(key, Ref.get(state#shadowTargetsRef)), state#shadowTargetsRef)
+              Ref.put(Map.remove(key, Ref.get(shadowTargetsRef)), shadowTargetsRef)
           } }
 
     /// 深度テクスチャだけを付けた FBO を作る（作った FBO を bind したまま返す）。
@@ -179,8 +181,9 @@ mod Render3d.Shadow {
         else {
             let size = Render3d.ShadowMaps.cacheSizeOf(pass);
             let key = Render3d.ShadowMaps.cacheKeyOf(size, pass, Render3d.GlStatic.keyOfCarried(carried));
-            let found = Render3d.GlShadowCache.ensure(gl, state#statics#shadowCache, gen, key, size);
-            Render3d.Counts.noteShadowCache(state#counts, snd(found));
+            let { statics = statics, counts = counts | _ } = state;
+            let found = Render3d.GlShadowCache.ensure(gl, statics#shadowCache, gen, key, size);
+            Render3d.Counts.noteShadowCache(counts, snd(found));
             Some(found)
         }
 
@@ -190,8 +193,9 @@ mod Render3d.Shadow {
         gl.bindFramebuffer(GlConst.FRAMEBUFFER, e#target#fbo);
         clearWholeTarget(gl, e#target);
         beginDepthOnly(gl);
-        useMeshProgram(gl, programsOf(gl, state)#depth, frame#lightView, frame#identity);
-        Array.put(programsOf(gl, state)#depth#program, 0, frame#bound);
+        let depth = programsOf(gl, state)#depth;
+        useMeshProgram(gl, depth, frame#lightView, frame#identity);
+        Array.put(depth#program, 0, frame#bound);
         drawCarriedShadows(gl, state, gen, frame, carried)
 
     def clearWholeTarget(gl: GlContext, target: ShadowTarget): Unit \ IO =
@@ -369,5 +373,6 @@ mod Render3d.Shadow {
 
     /// 使われない影の描き先を捨てる（画面のコマの終わりに 1 回・どれを捨てるかは寿命の表）。
     pub def sweepShadowTargets(gl: GlContext, state: State, gen: Int64): Unit \ IO =
-        discard Render3d.ShadowMaps.sweep(state#shadowMaps, allocatorOf(gl, state), gen)
+        let { shadowMaps = shadowMaps | _ } = state;
+        discard Render3d.ShadowMaps.sweep(shadowMaps, allocatorOf(gl, state), gen)
 }

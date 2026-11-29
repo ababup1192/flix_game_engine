@@ -15,8 +15,9 @@ mod Render3d.Preload {
     /// 宣言 cmd の形と絵と材質のプログラムを上げ（upload）、宣言の集まりをこのコマの予算まで先に作って進み具合を返す。gen = これから描く画面のコマの世代。
     pub def preload(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
                     cmd: Scene3d.PreloadCmd): Scene3d.PreloadProgress \ IO =
+        let { counts = counts | _ } = state;
         upload(gl, state, gen, textureOf, cmd);
-        timed(state#counts, Phase.Preload, () -> prepareGroups(gl, state, gen, textureOf))
+        timed(counts, Phase.Preload, () -> prepareGroups(gl, state, gen, textureOf))
 
     /// 宣言 cmd の形と絵と材質のプログラムを上げる。最後に上げた宣言と同じ key なら何もしない（cmd の中身も読まない）。
     // WhyNot: instances を集まりと同じ 1 コマの予算で分けて上げない — 材質のプログラムを組む所（splitByMaterial）が全部の物を 1 回で候補に分けて組み、
@@ -24,16 +25,19 @@ mod Render3d.Preload {
     //   key が替わるのは起動と束が届いた時だけで、その 1 コマは暗転の内（docs/scene3d.md の手本）に払う。
     pub def upload(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
                    cmd: Scene3d.PreloadCmd): Unit \ IO =
-        if (Ref.get(state#preloadRef)#builtKey == Some(cmd#key)) ()
+        let { preloadRef = preloadRef, planner = planner, counts = counts | _ } = state;
+        let held = Ref.get(preloadRef);
+        if (held#builtKey == Some(cmd#key)) ()
         else {
-            let rebuilds = noteRebuild(state#planner, gen, Ref.get(state#preloadRef)#rebuilds);
-            let uploaded = timed(state#counts, Phase.Preload, () -> uploadCmd(gl, state, gen, textureOf, cmd));
-            Ref.put({ rebuilds = rebuilds | uploaded }, state#preloadRef)
+            let rebuilds = noteRebuild(planner, gen, held#rebuilds);
+            let uploaded = timed(counts, Phase.Preload, () -> uploadCmd(gl, state, gen, textureOf, cmd));
+            Ref.put({ rebuilds = rebuilds | uploaded }, preloadRef)
         }
 
     /// 宣言の集まりを場面ごとに GL の持ち越しの行で先に作り、進み具合を返す。
     def prepareGroups(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO): Scene3d.PreloadProgress \ IO =
-        let held = Ref.get(state#preloadRef);
+        let { preloadRef = preloadRef | _ } = state;
+        let held = Ref.get(preloadRef);
         if (Vector.isEmpty(held#pairs)) Scene3d.noPreload()
         else {
             let caps = planCapsOf(gl, state);
@@ -45,7 +49,7 @@ mod Render3d.Preload {
                 plain and covered
             };
             let (progress, settled, meshes) = stepGroups(held#pairs, held#settled, prepare);
-            Ref.put({ settled = settled, meshes = Set.union(held#meshes, meshes) | held }, state#preloadRef);
+            Ref.put({ settled = settled, meshes = Set.union(held#meshes, meshes) | held }, preloadRef);
             progress
         }
 

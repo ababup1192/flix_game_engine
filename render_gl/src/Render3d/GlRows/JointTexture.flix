@@ -5,7 +5,7 @@
 pub mod Render3d.GlRows.JointTexture {
     import fge.gl.GlConst
     import fge.gl.GlContext
-    use Render3d.{State, jointTextureUnit, warnSceneOnce}
+    use Render3d.{State, jointTextureUnit}
     use Render3d.GlRows.DataTexture.{bufferFor, heightFor, takeTexture}
     use Render3d.Counts.{Counter, count}
     use Render3d.PoseRows.{PoseRows, floatCountOf, packRows, posesInRowOrder}
@@ -17,18 +17,19 @@ pub mod Render3d.GlRows.JointTexture {
 
     /// 今の prepare の姿勢をテクスチャへ 1 回で上げて joint の unit に貼り、テクスチャの番号を返す。姿勢が無ければテクスチャを作らず None。
     pub def upload(gl: GlContext, state: State, gen: Int64, rows: PoseRows): Option[Int32] \ IO =
+        let { joints = textures, counts = counts, planner = planner | _ } = state;
         if (rows#dropped > 0)
-            warnSceneOnce(state, "@joint-rows", Log.fellBackLine("scene3d", "1 回の prepare の違う姿勢", "最後の行の姿勢", "${rows#limit} 行を超えた（${rows#dropped} 個）"))
+            Render3d.ScenePlan.warnOnce(planner, "@joint-rows", Log.fellBackLine("scene3d", "1 回の prepare の違う姿勢", "最後の行の姿勢", "${rows#limit} 行を超えた（${rows#dropped} 個）"))
         else ();
         if (rows#used == 0) None
         else {
-            let buffer = bufferFor(gl, state#joints, floatCountOf(rows));
+            let buffer = bufferFor(gl, textures, floatCountOf(rows));
             packRows(rows#joints, posesInRowOrder(rows), buffer);
             gl.activeTexture(GlConst.TEXTURE0 + jointTextureUnit());
-            let texture = takeTexture(gl, state#joints, gen, heightFor(rows#limit, rows#used));
+            let texture = takeTexture(gl, textures, gen, heightFor(rows#limit, rows#used));
             gl.texSubImageRgba32f(0, 0, rows#joints * texelsPerJoint(), rows#used, buffer);
             gl.activeTexture(GlConst.TEXTURE0);
-            count(state#counts, Counter.JointUploads, 1);
+            count(counts, Counter.JointUploads, 1);
             Some(texture#texId)
         }
 }
