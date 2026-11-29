@@ -318,7 +318,7 @@ func Run(args []string, asJSON bool, o Options) int {
 // WhyNot: 枠の決まりの詳しい説明をここに置くのは、AGENTS.md の早見表には 1 行の案内だけを
 // 残し、本数や見分けの決まりが変わってもこの版の heavy の言うことが正になるようにするため。
 func printUsage(w io.Writer, o Options) {
-	fmt.Fprintln(w, "使い方: fge heavy <コマンド...>          鍵を取ってコマンドを流す（CHECKD=0 が既定）")
+	fmt.Fprintln(w, "使い方: fge heavy <コマンド...>          鍵を取ってコマンドを流す")
 	fmt.Fprintf(w, "        fge heavy --long|--short <...>   長い物（枠 1〜%d）か短い物かを名前の見分けより優先\n", o.LongSlots)
 	fmt.Fprintln(w, "        fge heavy --status               枠ごとの持ち主と待っている列（1 行目に答えている heavy の版）")
 	fmt.Fprintln(w, "        fge heavy --history[=時間]       直近 (既定 24 時間) の待ちと走りの合計 (<鍵>.log)")
@@ -329,7 +329,7 @@ func printUsage(w io.Writer, o Options) {
 		o.Slots, SlotsEnv, o.LongSlots, o.LongSlots, o.LongSlots+1)
 	fmt.Fprintf(w, "長い物の本数は %s (既定 %d)。見分けは名前とゲームの Makefile の HEAVY_LONG・変えるなら --long / --short。\n",
 		LongSlotsEnv, DefaultLongSlots)
-	fmt.Fprintln(w, "agent-eval は包んでも鍵を取らない。持ち主と待ち列は --status・今日の待ちの合計は --history・CHECKD=0 が既定。")
+	fmt.Fprintln(w, "agent-eval は包んでも鍵を取らない。持ち主と待ち列は --status・今日の待ちの合計は --history。")
 	fmt.Fprintf(w, "マシンにもっと新しい作りのリリースの heavy があればそちらへ委ねる（止めるなら %s=1 か ~/.flix_ge_studio/%s）。\n",
 		NoDelegateEnv, noDelegateFile)
 }
@@ -757,8 +757,8 @@ func runChild(cmd []string, dir, token string, started func(int), o Options, sig
 	}
 	env := os.Environ()
 	if _, set := os.LookupEnv("CHECKD"); !set {
-		// WhyNot: 常駐の checkd に相乗りさせない。重い処理は 1 本ずつ流すので
-		// 常駐を温める得が無く、常駐の repl は物理メモリに蓋があって描き出しが収まらない。
+		// WhyNot: CHECKD=0 を入れるのをやめない。今の engine は CHECKD を読まないが、heavy で包む古い版のゲームの
+		// make check は既定で常駐（1 本 3 GB・30 分）を起こす。
 		env = append(env, "CHECKD=0")
 	}
 	c.Env = append(append(env, o.childEnv...), TokenEnv+"="+token)

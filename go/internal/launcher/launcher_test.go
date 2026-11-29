@@ -207,9 +207,9 @@ func TestTestWritesFailMarkAndReturnsOneOnRed(t *testing.T) {
 	}
 }
 
-func TestCheckWithCheckdOffRunsFlixCheckIntoTheLog(t *testing.T) {
+func TestCheckRunsFlixCheckIntoTheLog(t *testing.T) {
 	l, calls, _ := newTestLauncher(t, "")
-	l.Check(map[string]string{"CHECKD": "0", "QUIET": "0"})
+	l.Check(map[string]string{"QUIET": "0"})
 	if got := readCalls(t, calls); len(got) != 1 || !strings.HasPrefix(got[0], "flix check ") {
 		t.Fatalf("calls %q", got)
 	}

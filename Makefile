@@ -118,13 +118,12 @@ clean-locks: ### | flix check の中断で残った Maven cache の *.lock を�
 	     lsof "$$f" >/dev/null 2>&1 || { rm -f "$$f"; echo "$$f"; }; done; } | awk 'END { print NR " lock(s) removed" }'
 
 # engine の全パッケージ (ルートの src/ の symlink 集) を 1 つの木として型検査する。bin/fge refactor の --apply の後の
-# 確かめ (refactor.json の verify) もこれを流す。CHECKD=0 で素の flix check・QUIET=0 で全文。
+# 確かめ (refactor.json の verify) もこれを流す。素の flix check（1 回きりの JVM）・QUIET=0 で全文。
 # WhyNot: 足りない symlink を先に張るのは、パッケージに足したファイルが検査から漏れて緑に見えるため。
 .PHONY: check
-check: sync-root-src-missing ## [CHECKD=0] [QUIET=0] | engine の全パッケージ（ルートの src/）を型検査する（bin/fge refactor の --apply の後の確かめもこれ）
+check: sync-root-src-missing ## [QUIET=0] | engine の全パッケージ（ルートの src/）を型検査する（bin/fge refactor の --apply の後の確かめもこれ）
 	@mkdir -p .test-logs
-	@if [ "$(CHECKD)" != "0" ]; then bin/fge checkd . > .test-logs/check.log 2>&1; code=$$?; \
-	else "$(FLIX)" check > .test-logs/check.log 2>&1; code=$$?; fi; \
+	@"$(FLIX)" check > .test-logs/check.log 2>&1; code=$$?; \
 	if [ "$(QUIET)" = "0" ]; then cat .test-logs/check.log; \
 	else bin/fge explain-error --status $$code --log .test-logs/check.log < .test-logs/check.log; fi; \
 	exit $$code

@@ -90,7 +90,6 @@ func setup(t *testing.T) (string, string, opts, *recorder) {
 		referenceCheck:    func(g string) error { return r.run(g, "reference-check", "ENGINE="+root) },
 		hasReferenceCheck: func(g string) bool { return r.has(g, "reference-check") },
 		syncAgents:        func(g string) error { return r.run(root, "sync-agents", "GAME="+g) },
-		stopResident:      func(g string) { r.calls = append(r.calls, "checkd-stop@"+g+" ") },
 		progress:          &strings.Builder{}, problems: &strings.Builder{},
 		buildPlan: plannedAs(updateplan.Plan{From: "0.30.0", To: "0.31.0"}, nil),
 	}
@@ -496,25 +495,3 @@ func TestReadOnlyCopyInTheGameIsReplaced(t *testing.T) {
 	}
 }
 
-// Windows では checkd の常駐の JVM が lib の fpkg を開いていて、開いたファイルは置き換えられない。
-func TestWindowsStopsTheResidentBeforeSwapping(t *testing.T) {
-	root, game, o, r := setup(t)
-	o.goos = "windows"
-	if code, _, problems := call(t, root, o); code != exitDone {
-		t.Fatalf("code=%d problems=%s", code, problems)
-	}
-	if len(r.calls) == 0 || r.calls[0] != "checkd-stop@"+game+" " {
-		t.Errorf("差し替えの前に常駐を止めていません: %v", r.calls)
-	}
-}
-
-func TestOtherOSKeepsTheResident(t *testing.T) {
-	root, _, o, r := setup(t)
-	o.goos = "linux"
-	call(t, root, o)
-	for _, c := range r.targetsOf() {
-		if c == "checkd-stop" {
-			t.Error("Windows でないのに常駐を止めています")
-		}
-	}
-}

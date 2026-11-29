@@ -14,7 +14,7 @@ import (
 	"github.com/ababup1192/flixlint/go/refactor"
 )
 
-// WhyNot: refactor は make check と同じ常駐の shim で索引を作る。hooks.json の版を上げ忘れると、配った先では
+// WhyNot: refactor は hooks.json の flixlint 節の版の shim で索引を作る。版を上げ忘れると、配った先では
 // 素の bin/fge refactor が「索引の形の版が古い」で止まる（0.57.0 は MinFlixlint 0.8.6 に対して 0.8.5 のまま配った）。
 // リリースの前の go test で止める。
 func TestHooksPinReachesMinFlixlint(t *testing.T) {
@@ -23,18 +23,16 @@ func TestHooksPinReachesMinFlixlint(t *testing.T) {
 		t.Fatalf("hooks.json を読めません: %v", err)
 	}
 	var hooks struct {
-		Checkd struct {
-			Server struct {
-				FlixlintVersion string `json:"flixlintVersion"`
-			} `json:"server"`
-		} `json:"checkd"`
+		Flixlint struct {
+			FlixlintVersion string `json:"flixlintVersion"`
+		} `json:"flixlint"`
 	}
 	if err := json.Unmarshal(raw, &hooks); err != nil {
 		t.Fatalf("hooks.json の形: %v", err)
 	}
-	pin := hooks.Checkd.Server.FlixlintVersion
+	pin := hooks.Flixlint.FlixlintVersion
 	if !atLeast(pin, refactor.MinFlixlintInst) {
-		t.Fatalf("hooks.json の checkd.server.flixlintVersion は %q。refactor は flixlint %s 以上が要る（flixlintVersion と shimSha256 を上げる）", pin, refactor.MinFlixlintInst)
+		t.Fatalf("hooks.json の flixlint.flixlintVersion は %q。refactor は flixlint %s 以上が要る（flixlintVersion と shimSha256 を上げる）", pin, refactor.MinFlixlintInst)
 	}
 }
 

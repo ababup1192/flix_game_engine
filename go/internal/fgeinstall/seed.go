@@ -46,7 +46,7 @@ func seedFlixlint(engineDir string) (string, error) {
 	if err != nil {
 		return "", nil
 	}
-	sv := r.Checkd.Server
+	sv := r.Flixlint
 	dest := hooks.FlixlintDir(r)
 	if dest == "" || sv.ShimJar == nil || sv.ShimSHA256 == nil {
 		return "", nil
@@ -61,7 +61,7 @@ func seedFlixlint(engineDir string) (string, error) {
 		src := filepath.Join(from, *sv.ShimJar)
 		// WhyNot: sha256 が合わない同梱を置かない — 置くと ShimJar が取り直さずに使い続ける物が、hooks.json の決めた物と違う。
 		if sum, err := stageengine.FileSHA256(src); err != nil || sum != *sv.ShimSHA256 {
-			return "", fmt.Errorf("同梱の %s の sha256 が hooks.json の checkd.server.shimSha256 と違う", src)
+			return "", fmt.Errorf("同梱の %s の sha256 が hooks.json の flixlint.shimSha256 と違う", src)
 		}
 		if err := copyTreeVia(src, jar); err != nil {
 			return "", err

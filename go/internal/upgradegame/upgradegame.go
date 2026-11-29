@@ -26,7 +26,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"runtime"
@@ -76,14 +75,13 @@ type opts struct {
 	// 進み具合はそのまま流す。溜めると make の長い出力より後に出て、
 	// 何が始まったのか分からないまま数分待つことになる。
 	progress, problems io.Writer
-	// goos は Windows の分かれ目（checkd の常駐を止める・fge-go.exe を退けて置く）。テストは "windows" を渡す。
+	// goos は Windows の分かれ目（fge-go.exe を退けて置く）。テストは "windows" を渡す。
 	goos string
-	// テストから外の物を差し替える所（本物は gamesteps・syncAgents・stopResident・updateplan.Build）。
+	// テストから外の物を差し替える所（本物は gamesteps・syncAgents・updateplan.Build）。
 	checkGame         func(game string) error
 	referenceCheck    func(game string) error
 	hasReferenceCheck func(game string) bool
 	syncAgents        func(game string) error
-	stopResident      func(game string)
 	buildPlan         func(root, game string) (updateplan.Plan, error)
 }
 
@@ -120,7 +118,6 @@ func Run(out, errOut *strings.Builder, root string, args []string, asJSON bool) 
 	o.referenceCheck = steps.ReferenceCheck
 	o.hasReferenceCheck = steps.HasReferenceCheck
 	o.syncAgents = func(game string) error { return syncAgents(root, game, o.version, o.goos, o.progress) }
-	o.stopResident = func(game string) { stopResident(steps.Exe, game, o.progress) }
 	return run(root, o)
 }
 
@@ -138,13 +135,6 @@ func syncAgents(root, game, version, goos string, progress io.Writer) error {
 	}
 	fmt.Fprintln(progress, line)
 	return nil
-}
-
-// stopResident はゲームの checkd の常駐を止める（fge checkd --stop）。
-func stopResident(exe, game string, progress io.Writer) {
-	cmd := exec.Command(exe, "checkd", "--stop", game)
-	cmd.Stdout, cmd.Stderr = progress, progress
-	_ = cmd.Run()
 }
 
 func parse(o *opts, errOut *strings.Builder, args []string) int {
@@ -241,10 +231,6 @@ func run(root string, o opts) (int, error) {
 		} else {
 			fmt.Fprintf(o.progress, "[upgrade-game] %s: v%s -> v%s\n",
 				o.game, versionIn(before), o.version)
-		}
-		// WhyNot: Windows で常駐を止めずに束を差し替えない — checkd の常駐の JVM が lib の fpkg を開いていて、開いたファイルは置き換えられない。
-		if o.goos == "windows" && o.stopResident != nil {
-			o.stopResident(o.game)
 		}
 		undo, err = apply(o, gameToml, before)
 		if err != nil {

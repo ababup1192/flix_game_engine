@@ -111,7 +111,7 @@ func treeWithLib(t *testing.T, tr refactorTree) refactorTree {
 }
 
 var benchTree = refactorTree{Name: "bench/crowd", As: "bench/crowd/", EnginePrefix: testEnginePrefix}
-var webTree = refactorTree{Name: "engine_web", Own: "src/engine_web/", As: "engine_web/src/", Resident: true}
+var webTree = refactorTree{Name: "engine_web", Own: "src/engine_web/", As: "engine_web/src/"}
 
 func gateOf(run treeRun) treeGate {
 	return treeGate{stamp: func(refactorTree) int64 { return 1 }, run: run}

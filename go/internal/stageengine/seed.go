@@ -36,14 +36,14 @@ func checkSeed(root string, it Item, src string) error {
 		if err != nil {
 			return err
 		}
-		sv := r.Checkd.Server
+		sv := r.Flixlint
 		if sv.FlixlintVersion == nil || sv.ShimJar == nil || sv.ShimSHA256 == nil {
-			return fmt.Errorf("%s を入れるには hooks.json の checkd.server に flixlintVersion・shimJar・shimSha256 が要る", it.Src)
+			return fmt.Errorf("%s を入れるには hooks.json の flixlint 節に flixlintVersion・shimJar・shimSha256 が要る", it.Src)
 		}
 		dir := filepath.Join(src, *sv.FlixlintVersion)
 		jar := filepath.Join(dir, *sv.ShimJar)
 		if sum, err := FileSHA256(jar); err != nil || sum != *sv.ShimSHA256 {
-			return fmt.Errorf("%s の %s が無いか、sha256 が hooks.json の checkd.server.shimSha256 と違う", it.Src, jar)
+			return fmt.Errorf("%s の %s が無いか、sha256 が hooks.json の flixlint.shimSha256 と違う", it.Src, jar)
 		}
 		if _, err := os.Stat(filepath.Join(dir, "src", "bin", "flixlint")); err != nil {
 			return fmt.Errorf("%s に flixlint の本体がありません (%s)", it.Src, filepath.Join(dir, "src", "bin", "flixlint"))

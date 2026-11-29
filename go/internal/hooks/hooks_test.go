@@ -110,24 +110,6 @@ func TestStateDirIsStable(t *testing.T) {
 	}
 }
 
-// 常駐の数の上限は 1 を下回らない。
-func TestMaxDaemonCountIsAtLeastOne(t *testing.T) {
-	r := load(t)
-	t.Setenv(*r.Checkd.MaxDaemons.EnvVar, "0")
-	if got := MaxDaemonCount(r); got < 1 {
-		t.Errorf("got %d", got)
-	}
-}
-
-// 環境変数で上限を差し替えられる (機械ごとに固定したいとき)。
-func TestMaxDaemonCountHonorsEnv(t *testing.T) {
-	r := load(t)
-	t.Setenv(*r.Checkd.MaxDaemons.EnvVar, "7")
-	if got := MaxDaemonCount(r); got != 7 {
-		t.Errorf("got %d", got)
-	}
-}
-
 // 印は「このセッションが触った」ことだけを表す。
 func TestFlixTouchLeavesMarker(t *testing.T) {
 	home := t.TempDir()

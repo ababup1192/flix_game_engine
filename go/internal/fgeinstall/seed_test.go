@@ -30,8 +30,7 @@ func seedEngine(t *testing.T) (engine, flixlintDest string) {
 	if err := json.Unmarshal(b, &rules); err != nil {
 		t.Fatal(err)
 	}
-	checkd := rules["checkd"].(map[string]any)
-	server := checkd["server"].(map[string]any)
+	server := rules["flixlint"].(map[string]any)
 	sum := sha256.Sum256([]byte(fakeShim))
 	server["shimSha256"] = hex.EncodeToString(sum[:])
 	out, _ := json.Marshal(rules)
@@ -43,8 +42,8 @@ func seedEngine(t *testing.T) (engine, flixlintDest string) {
 	writeSeedFile(t, filepath.Join(bundled, "src", "bin", "flixlint"), "#!/bin/sh\n")
 	writeSeedFile(t, filepath.Join(engine, "lib", "cache", "https", "a", "x.jar"), "jar")
 
-	cacheDir := strings.Replace(checkd["cacheDir"].(string), "~", filepath.Join(tmp, "user"), 1)
-	return engine, filepath.Join(filepath.FromSlash(cacheDir), "flixlint", version)
+	cacheDir := strings.Replace(server["cacheDir"].(string), "~", filepath.Join(tmp, "user"), 1)
+	return engine, filepath.Join(filepath.FromSlash(cacheDir), version)
 }
 
 func writeSeedFile(t *testing.T, path, body string) {

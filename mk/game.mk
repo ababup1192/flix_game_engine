@@ -119,17 +119,13 @@ dashboard: ## | ダッシュボードを開く（AI が置いた絵・案を見�
 # check の全文は .test-logs/check.log に落とし、画面には要約だけ出す:
 # 成功 = 1 行、失敗 = 最初のエラー全文 + 残りの file:line 一覧 + 処方箋 1 行
 # (bin/fge explain-error が整形。全文が欲しいときは QUIET=0 make check かログを開く)。
-# check は bin/fge checkd が flixlint の常駐（lint・refactor の索引と同じ）に頼み、答えの版をディスクと比べて使う。
-# CHECKD=0 make check で素の check。
-check: ## [CHECKD=0] [QUIET=0] | 型検査だけ（一番速い確認。常駐が居れば 2 回目からサブ秒）
-	@$(FGE_RUN) check $(if $(CHECKD),CHECKD="$(CHECKD)") $(if $(QUIET),QUIET="$(QUIET)")
+# check は素の bin/flix check（1 回きりの JVM。常駐は立てない）。
+check: ## [QUIET=0] | 型検査だけ（一番速い確認）
+	@$(FGE_RUN) check $(if $(QUIET),QUIET="$(QUIET)")
 
 # 出力は .test-logs/test.log に落とし、緑なら末尾 5 行だけ見せる。
 # make status が「最後にいつ・緑か赤か」をこの記録から読む。
 #
-# WhyNot: check の常駐（flixlint）に相乗りさせない。テストはゲームのコードを動かすので、固まり・System.exit・ウィンドウの
-# 初期化が check と lint の常駐を巻き込む。常駐で組んで別の JVM で流す形も測ったが縮まず、コード生成でヒープが
-# 常駐の線を超えた（flixlint の docs/design/checkd-freshness.md の C-T の記録）。
 test: ## | テストを headless で流す（記録は .test-logs/）
 	@$(FGE_RUN) test
 
@@ -323,7 +319,7 @@ lint-rules-link: ### | engine リポの中のテンプレートだけ、無い�
 	done
 
 # ゲームの lint/rules.flix（依存の向き・View が World を受けない・テストの形）を flixlint で見る。flixlint の版と shim の jar は
-# エンジンの hooks.json の checkd.server が決め、bin/fge flixlint-prepare がキャッシュへそろえる。数で止める規則の上限は
+# エンジンの hooks.json の flixlint 節が決め、bin/fge flixlint-prepare がキャッシュへそろえる。数で止める規則の上限は
 # lint/limits/<規則の id>.json（在れば渡す）。FLIXLINT_STAGE=typed で型を見る規則も（遅い）。
 # WhyNot: flixlint を submodule で持つゲーム（flixlint/bin/flixlint がある）には定義しない。上限の基準の取り方まで
 # そのゲームの Makefile が自前で持っていて、同じ名前の口を 2 つ書くと make が後の方で上書きする。

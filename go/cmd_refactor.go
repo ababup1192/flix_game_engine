@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/ababup1192/flix_game_engine/go/internal/checkd"
+	"github.com/ababup1192/flix_game_engine/go/internal/flixlintpin"
 	"github.com/ababup1192/flix_game_engine/go/internal/heavy"
 	"github.com/ababup1192/flix_game_engine/go/internal/hooks"
 	"github.com/ababup1192/flix_game_engine/go/internal/javacmd"
@@ -48,7 +48,6 @@ func cmdRefactor(out, errOut *strings.Builder, rest []string, asJSON bool) int {
 	q, ok := parseTreeQuery(rest)
 	trees, notes := refactorTrees(root)
 	gate := treeGate{path: filepath.Join(root, "build", "refactor", "trees-skip.json"), stamp: treeStamp, run: runTreeRefactor, mu: &sync.Mutex{}, ran: indexLogSince}
-	stopStaleResidents(root, trees, gate)
 	if !ok || (len(trees) == 0 && len(notes) == 0) {
 		return refactor.Run(out, errOut, root, rest, opts)
 	}
@@ -67,23 +66,6 @@ func cmdRefactor(out, errOut *strings.Builder, rest []string, asJSON bool) int {
 		mentions: treeMentions,
 	}
 	return r.run(out, errOut, rest, asJSON, q, trees, notes)
-}
-
-// stopStaleResidents は索引を作る常駐（ルートと各ソースツリーの物）のうち、起きた後に lib の依存
-// （make sync-engine-full で張り替えた engine の束）が置き換わった物を止める。次の索引が新しい依存で起こし直す。
-// 止めたソースツリーは、索引を作れなかった覚えも消す（古い engine で落ちたのかもしれない）。
-// WhyNot: 常駐で作らないソースツリー（bench）も見る。bin/flixlint は --resident が無くても、socket があれば常駐に頼む。
-func stopStaleResidents(root string, trees []refactorTree, gate treeGate) {
-	r, err := hooks.LoadRules(root)
-	if err != nil {
-		return
-	}
-	checkd.StopStaleResident(r, repoRoot(), root, os.Stderr)
-	for _, t := range trees {
-		if checkd.StopStaleResident(r, repoRoot(), t.Root, os.Stderr) {
-			gate.update(t.Name, nil)
-		}
-	}
 }
 
 // reportRootSrcSync は engine のルートで索引を作る前に、ルートの src/（索引の元）を各パッケージの src に追いつかせる。
@@ -142,8 +124,8 @@ func localNamesFlixlint(root string) bool {
 }
 
 // useEngineJava は、配った engine の時はいつも、ほかは PATH の java が動かない時に、engine の java の bin を PATH の先頭へ足す
-// （checkd の javaCmd と同じ決め方）。
-// WhyNot: flixlint へ java のパスを渡す口は無く、flixlint は PATH の java で常駐を起こす。macOS の /usr/bin/java は
+// （bin/flix と同じ決め方）。
+// WhyNot: flixlint へ java のパスを渡す口は無く、flixlint は PATH の java を起こす。macOS の /usr/bin/java は
 // jdk の無い入口なので、engine の外（ゲーム・templates/*）で流すと索引を作れずに止まっていた。
 // WhyNot: 配った engine で PATH の java が動くからと足さずに済ませない — mk/jdk.mk の JDK と違う java で索引と check が動く。
 func useEngineJava(engine string) {
@@ -180,8 +162,9 @@ func pathWithEngineJava(path, engine string) (string, bool) {
 	return bin + string(os.PathListSeparator) + path, true
 }
 
-// sharedServer は make check（checkd の server の道）の常駐と同じ jar・ヒープ・寿命。ゲームの hooks.json に checkd.server が
-// 無いか jar を用意できなければ空（flixlint の既定の jar で、索引だけの常駐になる）。
+// sharedServer は索引に使う flix.jar と、hooks.json の flixlint 節の版の shim の jar（make lint-flixlint と同じ）。
+// ゲームの hooks.json に flixlint 節が無いか jar を用意できなければ空（flixlint の既定の jar）。
+// WhyNot: HeapMB・IdleMinutes を渡さない。常駐を立てないので、flixlint は 1 回きりの JVM の既定のヒープで流れる。
 func sharedServer(root string) refactor.Shared {
 	if msg := mvncache.Link(root); msg != "" {
 		fmt.Fprintln(os.Stderr, msg)
@@ -190,11 +173,15 @@ func sharedServer(root string) refactor.Shared {
 	if err != nil {
 		return refactor.Shared{}
 	}
-	s, err := checkd.SharedServer(r, repoRoot(), root)
+	shim, err := flixlintpin.ShimJar(r)
 	if err != nil {
 		return refactor.Shared{}
 	}
-	return refactor.Shared{FlixJar: s.FlixJar, ShimJar: s.ShimJar, HeapMB: s.HeapMB, IdleMinutes: s.IdleMinutes}
+	jar, err := flixlintpin.FlixJar(repoRoot(), root)
+	if err != nil {
+		return refactor.Shared{}
+	}
+	return refactor.Shared{FlixJar: jar, ShimJar: shim}
 }
 
 // refactorRoot は --root が無い時の根: FGE_ROOT → 今の所から上へ flix.toml のある所 → repoRoot（bin/fge-go の親の親）。
@@ -217,15 +204,13 @@ func refactorRoot() string {
 	return repoRoot()
 }
 
-// heavyRunner は索引を作る flixlint を heavy の枠の中で流す。resolved（2 GB・数秒）は短い物、typed（4〜5 GB・20〜60 秒）は長い物。
-// log が空でなければ出力をそのファイルへ書く（--verbose でない時。画面には refactor の 1 行だけ）。
+// heavyRunner は索引を作る flixlint を heavy の枠の中で、1 回きりの JVM で流す。resolved（2 GB・数秒）は短い物、
+// typed（4〜5 GB・20〜60 秒）は長い物。log が空でなければ出力をそのファイルへ書く（--verbose でない時。画面には refactor の 1 行だけ）。
 // WhyNot: typed を短い物にしないのは、短い物の枠は make test と同時に走り、5 GB の JVM が 2 本並ぶとマシンが詰まるため。
-// 常駐で作る索引（--resident）は heavy の枠を取らない: 仕事は常駐の JVM 1 本が並べて流し、ここで立つのは話すだけの JVM。
-// WhyNot: 枠を取ると、make test などの長い物が枠を持っている間、索引が常駐は空いているのに待つ。
+// WhyNot: flixlint の --resident を通さない。常駐（1 本 3 GB・30 分）が worktree とソースツリーの数だけ残り、並べた担当の数だけ
+// 機械を重くした。refactor の本体（flixlint の go/refactor）が付ける --resident と常駐の予算の旗はここで外す。
 func heavyRunner(stage refactor.Stage, desc, dir string, cmd []string, log string) int {
-	if containsArg(cmd, "--resident") {
-		return runDirect(dir, cmd, log, nil)
-	}
+	cmd = withoutResident(cmd)
 	o := heavy.Options{Long: stage == refactor.Typed, Short: stage != refactor.Typed}
 	if log != "" {
 		f, err := os.Create(log)
@@ -251,10 +236,6 @@ func heavyVerify(cmd, dir, log string) int {
 		return 2
 	}
 	argv = resolveVerifyArgv(argv, isEngineRepo(dir), hasMakeOnPath())
-	if isCheckVerify(argv) {
-		// check は checkd の server の道で、索引と同じ常駐に頼む（heavy の枠を取らず、heavy が入れる CHECKD=0 も避ける）。
-		return runDirect(dir, argv, log, []string{"CHECKD=1", "CHECKD_BACKEND=server"})
-	}
 	f, err := os.Create(log)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[refactor] %s を書けない: %v\n", log, err)
@@ -281,16 +262,6 @@ func resolveVerifyArgv(argv []string, engineRepo, makeAvailable bool) []string {
 		return append([]string{self}, argv[1:]...)
 	}
 	return argv
-}
-
-// isCheckVerify は verify が型検査だけの 1 行か（make check・bin/fge check を fge-go に替えた物）。
-func isCheckVerify(argv []string) bool {
-	return len(argv) == 2 && argv[1] == "check" && (argv[0] == "make" || argv[0] == "bin/fge" || argv[0] == `bin\fge` || isSelf(argv[0]))
-}
-
-func isSelf(path string) bool {
-	self, err := os.Executable()
-	return err == nil && path == self
 }
 
 func hasMakeOnPath() bool {
@@ -341,13 +312,19 @@ func splitCommandLine(line string) ([]string, error) {
 	return words, nil
 }
 
-func containsArg(cmd []string, a string) bool {
-	for _, c := range cmd {
-		if c == a {
-			return true
+// withoutResident は flixlint の引数から --resident と、常駐を起こす時だけ読む旗（--heap-mb・--idle-minutes・--run-limit とその値）を外す。
+func withoutResident(cmd []string) []string {
+	out := make([]string, 0, len(cmd))
+	for i := 0; i < len(cmd); i++ {
+		switch cmd[i] {
+		case "--resident":
+		case "--heap-mb", "--idle-minutes", "--run-limit":
+			i++
+		default:
+			out = append(out, cmd[i])
 		}
 	}
-	return false
+	return out
 }
 
 // runDirect は cmd を dir で流す（heavy の枠の外）。log が空でなければ出力をそのファイルへ、env は足す環境変数。

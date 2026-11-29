@@ -35,10 +35,6 @@ type refactorTree struct {
 	// EnginePrefix は、このソースツリーから engine の名前を引く時に付ける頭（fpkg で使うソースツリーの $pkg$…$flix_game_engine.）。
 	// 同じ package に engine を持つソースツリーは ""。
 	EnginePrefix string
-	// Resident は常駐の flixlint で索引を作るか。
-	// WhyNot: bench を常駐にしない。ルートごとに JVM が 1 本立ち、bench の数だけ並ぶ。bench の索引は小さく（1 本 3 秒ほど）、
-	// 鍵は bench の src と lib の fpkg なので作り直すのは make sync-engine-full の後だけ。
-	Resident bool
 }
 
 // webTreeDir は engine_web を engine の src と 1 つに組む生成物のルート（make sync-engine-full-web が作る）。
@@ -64,7 +60,7 @@ func refactorTrees(root string) ([]refactorTree, []string) {
 		trees = append(trees, refactorTree{Name: name, Root: dir, As: name + "/", EnginePrefix: prefix})
 	}
 	if _, err := os.Stat(filepath.Join(root, webTreeDir, "flix.toml")); err == nil {
-		trees = append(trees, refactorTree{Name: "engine_web", Root: filepath.Join(root, webTreeDir), Own: "src/engine_web/", As: "engine_web/src/", Resident: true})
+		trees = append(trees, refactorTree{Name: "engine_web", Root: filepath.Join(root, webTreeDir), Own: "src/engine_web/", As: "engine_web/src/"})
 	} else if _, err := os.Stat(filepath.Join(root, "engine_web", "src")); err == nil {
 		notes = append(notes, "engine_web/src は "+webTreeDir+" が無いので引いていない（make sync-engine-full-web で作る）")
 	}
@@ -699,27 +695,10 @@ func (p treeLog) Write(b []byte) (int, error) {
 	return len(b), nil
 }
 
-// withoutArg は cmd から a を除いた写し。
-func withoutArg(cmd []string, a string) []string {
-	var out []string
-	for _, c := range cmd {
-		if c != a {
-			out = append(out, c)
-		}
-	}
-	return out
-}
-
 // runTreeRefactor はソースツリー t のルートで refactor を --json で流す（索引を作る時の 1 行はソースツリーの名前つきで標準エラーへ）。
 func runTreeRefactor(t refactorTree, rest []string) (string, string, int) {
 	var o, e strings.Builder
-	runner := heavyRunner
-	if !t.Resident {
-		runner = func(stage refactor.Stage, desc, dir string, cmd []string, log string) int {
-			return heavyRunner(stage, desc, dir, withoutArg(cmd, "--resident"), log)
-		}
-	}
-	code := refactor.Run(&o, &e, t.Root, append(dropJSONFlag(rest), "--json"), refactor.Options{Run: runner, Verify: heavyVerify, Log: treeLog{os.Stderr, t.Name}})
+	code := refactor.Run(&o, &e, t.Root, append(dropJSONFlag(rest), "--json"), refactor.Options{Run: heavyRunner, Verify: heavyVerify, Log: treeLog{os.Stderr, t.Name}})
 	return o.String(), e.String(), code
 }
 

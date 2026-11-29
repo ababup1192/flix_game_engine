@@ -44,7 +44,7 @@
           {
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR/bin/fge\" hook-flix-work",
-            "timeout": 40
+            "timeout": 200
           }
         ]
       }
@@ -55,7 +55,7 @@
           {
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR/bin/fge\" hook-flix-work",
-            "timeout": 40
+            "timeout": 200
           }
         ]
       }
