@@ -99,31 +99,83 @@ pub mod SortingLayer {
         with SortingLayer[t], ToString[t] =
         let ranked = entries |> Sort.sortStableBy(entry -> bottom(fst(entry)));
         // 1 巡目: 層ごとに自分の木を積む。送った物は描かずに集める。
-        let first = List.foldLeft((st, entry) -> {
+        let (layout1, hits1, sent) = List.foldLeft((st, entry) -> {
+            let (layout, hits, sends) = st;
             let (layer, tree) = entry;
             let low = bottom(layer);
-            let start = match Map.get(low, st#ends) {
-                case Some(mark) =>
-                    warned(note, "z fail-open: 層 ${layer} の 2 本目の木を 1 本目の手前に積みました — compose に同じ層が 2 回渡されました", mark#next)
+            let start = match nextAt(layout, low) {
+                case Some(next) =>
+                    warned(note, "z fail-open: 層 ${layer} の 2 本目の木を 1 本目の手前に積みました — compose に同じ層が 2 回渡されました", next)
                 case None       => low
             };
-            let done = walk(tree, None, { acc = st#acc, hits = st#hits, next = start, low = low, high = top(layer), sends = Nil, keep = true, draw = draw });
-            let sends = List.foldLeft((acc, sent) -> claimed(note, layer, sent, acc), st#sends, List.reverse(done#sends));
-            { acc = done#acc, hits = done#hits, sends = sends, ends = Map.insert(low, { name = "${layer}", low = low, high = top(layer), next = done#next }, st#ends) }
-        }, { acc = Nil, hits = Nil, sends = Nil, ends = Map.empty() }, ranked);
+            let Walk.Walk(placing, doneHits, doneSends) = walk(tree, None, Walk.Walk(placingFrom(layout, start, low, top(layer), true, draw), hits, Nil));
+            let claimedSends = List.foldLeft((acc, s) -> claimed(note, layer, s, acc), sends, List.reverse(doneSends));
+            (layerLaid(layout, low, "${layer}", top(layer), placing), doneHits, claimedSends)
+        }, (emptyLayout(), Nil, Nil), ranked);
         // 2 巡目: 送った物を送り先の底の順・送った順に 1 回だけ並べ、送り先の層の続きから積む。
-        let sends = List.reverse(first#sends) |> Sort.sortStableBy(sent -> bottom(sent#target));
-        let second = List.foldLeft((st, sent) -> {
-            let low = bottom(sent#target);
-            let mark = Map.get(low, st#ends) |> Option.getWithDefault({ name = "${sent#target}", low = low, high = top(sent#target), next = low });
-            let done = walkWrapped(sent#child, sent#wrap, { acc = st#acc, hits = st#hits, next = mark#next, low = low, high = mark#high, sends = Nil, keep = false, draw = draw });
-            { acc = done#acc, hits = done#hits, ends = Map.insert(low, { next = done#next | mark }, st#ends) }
-        }, { acc = first#acc, hits = first#hits, ends = first#ends }, sends);
-        let items = Map.foldLeft((placed, mark) ->
+        let sends = List.reverse(sent) |> Sort.sortStableBy(s -> bottom(s#target));
+        let (layout2, hits2) = List.foldLeft((st, s) -> {
+            let (layout, hits) = st;
+            let low = bottom(s#target);
+            let mark = markAt(layout, low, "${s#target}", top(s#target));
+            let Walk.Walk(placing, doneHits, _) = walkWrapped(s#child, s#wrap, Walk.Walk(placingAt(layout, low, mark, draw), hits, Nil));
+            (sentLaid(layout, low, mark, placing), doneHits)
+        }, (layout1, hits1), sends);
+        { items = capped(note, layout2), hits = hits2 }
+
+    // ── 層の区画の表（t にも a にも依らない）──
+
+    /// 層 1 つの区画: 名前・底・天井・次に使う z。
+    type alias Mark = { name = String, low = Int32, high = Int32, next = Int32 }
+
+    enum MarkOf(Mark)
+
+    /// 出した絵（逆順）と、層の底 → 区画。
+    // WhyNot: laidOut の畳み込みに record のまま持たせない — laidOut は t と a に多相で、欄を読み書きする式ごとに record の型の木が (t, a) ごとの Monomorph に載る。
+    enum ZLayout(List[Render.PlacedItem], Map[Int32, Mark])
+
+    def emptyLayout(): ZLayout = ZLayout.ZLayout(Nil, Map.empty())
+
+    /// 底 low の層の次に使う z（まだ積んでいなければ None）。
+    def nextAt(layout: ZLayout, low: Int32): Option[Int32] =
+        let ZLayout.ZLayout(_, ends) = layout;
+        Map.get(low, ends) |> Option.map(mark -> mark#next)
+
+    /// 底 low の層の区画（無ければ名前 name・天井 high・まだ何も積んでいない区画）。
+    def markAt(layout: ZLayout, low: Int32, name: String, high: Int32): MarkOf =
+        let ZLayout.ZLayout(_, ends) = layout;
+        MarkOf.MarkOf(Map.get(low, ends) |> Option.getWithDefault({ name = name, low = low, high = high, next = low }))
+
+    /// 1 巡目の層の木を start から積み始める途中の状態。
+    def placingFrom(layout: ZLayout, start: Int32, low: Int32, high: Int32, keep: Bool, draw: Bool): Placing =
+        let ZLayout.ZLayout(acc, _) = layout;
+        Placing.Placing({ acc = acc, next = start, low = low, high = high, keep = keep, draw = draw })
+
+    /// 2 巡目の送った物を、送り先の区画 mark の続きから積み始める途中の状態。
+    def placingAt(layout: ZLayout, low: Int32, mark: MarkOf, draw: Bool): Placing =
+        let MarkOf.MarkOf(m) = mark;
+        placingFrom(layout, m#next, low, m#high, false, draw)
+
+    /// 1 巡目の層の木を積み終えた後: 絵を差し替え、底 low に区画（名前 name・天井 high）を置く。
+    def layerLaid(layout: ZLayout, low: Int32, name: String, high: Int32, placing: Placing): ZLayout =
+        let ZLayout.ZLayout(_, ends) = layout;
+        let p = placingRec(placing);
+        ZLayout.ZLayout(p#acc, Map.insert(low, { name = name, low = low, high = high, next = p#next }, ends))
+
+    /// 2 巡目の送った物を積み終えた後: 絵を差し替え、区画 mark の次に使う z を進める。
+    def sentLaid(layout: ZLayout, low: Int32, mark: MarkOf, placing: Placing): ZLayout =
+        let ZLayout.ZLayout(_, ends) = layout;
+        let MarkOf.MarkOf(m) = mark;
+        let p = placingRec(placing);
+        ZLayout.ZLayout(p#acc, Map.insert(low, { next = p#next | m }, ends))
+
+    /// 絵の列（先頭から）。積んだ高さが区画を越えた層は note で知らせる（底の順）。
+    def capped(note: String -> Unit, layout: ZLayout): List[Render.PlacedItem] =
+        let ZLayout.ZLayout(acc, ends) = layout;
+        Map.foldLeft((placed, mark) ->
             if (mark#next - 1 > mark#high)
                 warned(note, "z fail-open: 層 ${mark#name} の z を天井 ${mark#high} に替えました — 積んだ高さが区画 ${mark#low}..${mark#high} を越えました", placed)
-            else placed, List.reverse(second#acc), second#ends);
-        { items = items, hits = second#hits }
+            else placed, List.reverse(acc), ends)
 
     /// 0.39 で消す —— 当たりは描く木に ZStack.hit で積み、pickFrom で選ぶ（この口は描く木と別の表を書かせる）。
     /// point の下にある物のうち、いちばん手前の物（どれにも当たらなければ None）。
@@ -173,11 +225,33 @@ pub mod SortingLayer {
     /// 送った物: 送り先の層・道中の変換・中身。
     type alias Sent[t, a] = { target = t, wrap = Wrap, child = Tree[t, a] }
 
-    /// 巡回の途中の状態。acc = 出した絵（逆順）・hits = 出した当たり（逆順 = 手前が先）・next = 次に使う z・
-    /// low / high = いまの層の底と天井・sends = topLayer で送った物（逆順）・
+    /// 巡回の途中の状態: 層の型と当たりの型に依らない所（Placing）・hits = 出した当たり（逆順 = 手前が先）・
+    /// sends = topLayer で送った物（逆順）。
+    // WhyNot: 8 欄の record にして `{ .. | st }` で作り直さない — walk・mapped は t と a に多相で、式ごとに record の型の木が (t, a) ごとの
+    //   Monomorph に載る。t と a に依らない欄は Placing に包み、触るのは多相でない def だけにする。
+    enum Walk[t, a] {
+        case Walk(Placing, List[Entry[a]], List[Sent[t, a]])
+    }
+
+    /// acc = 出した絵（逆順）・next = 次に使う z・low / high = いまの層の底と天井・
     /// keep = 送った物を集めるか（2 巡目は集め終わっているので捨てる）・draw = 絵を組むか（hitsOf は組まない）。
-    type alias Walk[t, a] = { acc = List[Render.PlacedItem], hits = List[Entry[a]], next = Int32, low = Int32, high = Int32,
-                              sends = List[Sent[t, a]], keep = Bool, draw = Bool }
+    type alias PlacingRec = { acc = List[Render.PlacedItem], next = Int32, low = Int32, high = Int32, keep = Bool, draw = Bool }
+
+    enum Placing(PlacingRec)
+
+    def placingRec(p: Placing): PlacingRec = match p { case Placing.Placing(r) => r }
+
+    def isDrawing(p: Placing): Bool = placingRec(p)#draw
+
+    def isKeeping(p: Placing): Bool = placingRec(p)#keep
+
+    /// 絵を空にした物（mapItems の中を別に集める）。
+    def withoutItems(p: Placing): Placing = Placing.Placing({ acc = Nil | placingRec(p) })
+
+    /// inner が出した絵（逆順）に f を掛けて outer の絵の前へ積み、ほかの欄は inner のまま。
+    def mappedPlacing(f: List[Render.PlacedItem] -> List[Render.PlacedItem], inner: Placing, outer: Placing): Placing =
+        let rec = placingRec(inner);
+        Placing.Placing({ acc = mappedItems(f, rec#acc, placingRec(outer)#acc) | rec })
 
     /// 送った物 sent（層 source から）を、中の topLayer ごと acc の前へ積む（出会った順）。
     /// 送り元より奥の層への送りは送り元の層へ置き直して知らせる。
@@ -211,30 +285,38 @@ pub mod SortingLayer {
     def walkWrapped(node: Tree[t, a], wrap: Wrap, st: Walk[t, a]): Walk[t, a] =
         match wrap {
             case None    => walk(node, None, st)
-            case Some(f) => mapped(f, walk(node, wrap, { acc = Nil, hits = Nil | st }), st)
+            case Some(f) => mapped(f, walk(node, wrap, emptied(st)), st)
         }
+
+    /// 絵と当たりを空にした物（mapItems の中を別に集める）。
+    def emptied(st: Walk[t, a]): Walk[t, a] =
+        let Walk.Walk(p, _, sends) = st;
+        Walk.Walk(withoutItems(p), Nil, sends)
 
     /// 木を深さ優先でたどって絵と当たりを出す。wrap は送った物に持たせる道中の変換。
     def walk(node: Tree[t, a], wrap: Wrap, st: Walk[t, a]): Walk[t, a] =
+        let Walk.Walk(p, hits, sends) = st;
         match node {
-            case Tree.Leaf(items)             => if (st#draw) emitLeaf(items, st) else st
-            case Tree.Hit(target, rect)       => { hits = { target = Some(target), area = Some(rect) } :: st#hits | st }
-            case Tree.Block(target)           => { hits = { target = target, area = None } :: st#hits | st }
+            case Tree.Leaf(items)             => if (isDrawing(p)) Walk.Walk(emitLeaf(items, p), hits, sends) else st
+            case Tree.Hit(target, rect)       => Walk.Walk(p, { target = Some(target), area = Some(rect) } :: hits, sends)
+            case Tree.Block(target)           => Walk.Walk(p, { target = target, area = None } :: hits, sends)
             case Tree.Stacked(children)       => List.foldLeft((s, child) -> walk(child, wrap, s), st, ordered(children))
             case Tree.ZIndexed(_, child)      => walk(child, wrap, st)
             case Tree.TopLayer(target, child) =>
-                if (st#keep) { sends = { target = target, wrap = wrap, child = child } :: st#sends | st } else st
-            case Tree.Mapped(f, child)        => mapped(f, walk(child, wrapped(wrap, f), { acc = Nil, hits = Nil | st }), st)
+                if (isKeeping(p)) Walk.Walk(p, hits, { target = target, wrap = wrap, child = child } :: sends) else st
+            case Tree.Mapped(f, child)        => mapped(f, walk(child, wrapped(wrap, f), emptied(st)), st)
         }
 
     /// inner が出した絵（逆順）と当たりに f を掛け、外の蓄積 outer の前へ積む。
     def mapped(f: List[Render.PlacedItem] -> List[Render.PlacedItem], inner: Walk[t, a], outer: Walk[t, a]): Walk[t, a] =
-        let items = mappedItems(f, inner#acc, outer#acc);
-        let hits = List.foldRight((entry, acc) -> match movedHit(f, entry) {
+        let Walk.Walk(ip, ih, innerSends) = inner;
+        let Walk.Walk(op, oh, _) = outer;
+        let placing = mappedPlacing(f, ip, op);
+        let hits =List.foldRight((entry, acc) -> match movedHit(f, entry) {
             case Some(moved) => moved :: acc
             case None        => acc
-        }, outer#hits, inner#hits);
-        { acc = items, hits = hits | inner }
+        }, oh, ih);
+        Walk.Walk(placing, hits, innerSends)
 
     /// inner が出した絵（逆順）に f を掛け、outer の前へ積む。
     def mappedItems(f: List[Render.PlacedItem] -> List[Render.PlacedItem], inner: List[Render.PlacedItem], outer: List[Render.PlacedItem]): List[Render.PlacedItem] =
@@ -286,16 +368,16 @@ pub mod SortingLayer {
 
     /// 葉 1 枚を next から出す。z の差を保ったまま最小の z を next へずらすので、同じ z は同じ z のまま。
     /// 中の z がまばらな葉は幅をそのまま使う —— 詰め直すと絵の数に log が掛かるため。天井を越えた分は天井で止める。
-    def emitLeaf(items: List[Render.PlacedItem], st: Walk[t, a]): Walk[t, a] =
+    def emitLeaf(items: List[Render.PlacedItem], p: Placing): Placing =
         match items {
-            case Nil => st
+            case Nil => p
             case _   =>
-                let (acc, next) = emitItems(items, st#acc, st#next, st#high);
-                { acc = acc, next = next | st }
+                let rec = placingRec(p);
+                let (acc, next) = emitItems(items, rec#acc, rec#next, rec#high);
+                Placing.Placing({ acc = acc, next = next | rec })
         }
 
     /// emitLeaf の、空でない葉 items を acc の前へ積んだ列と、次に使う z。
-    // WhyNot: emitLeaf の本体に書かない — 層の型 t と当たりの型 a に依らない計算で、Walk を (t, a) ごとに開かせない。
     def emitItems(items: List[Render.PlacedItem], before: List[Render.PlacedItem], next: Int32, ceiling: Int32): (List[Render.PlacedItem], Int32) =
         match items {
             case Nil         => (before, next)

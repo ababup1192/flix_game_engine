@@ -66,29 +66,47 @@ pub mod App.Internal.Frame {
         List.foldLeft((acc, sys) -> sys(frame, acc), world, systems)
 
     /// App.advanceFrame の中身。
+    // WhyNot: SimFields を record の形で開かない・系と Frame の列を List のまま畳まない — advance は w と ef に多相で、
+    //   12 欄の SimFields と App.Frame の record の型の木が式ごとに Monomorph で作り直される。読むのも畳むのも下の小さな def に閉じる。
     pub def advance(app: App.App[w, ef], frame: App.Frame, state: App.StepState, world: w): (w, App.StepState) \ ef =
-        let { fixedStep = fixedStep, updateSystems = updateSystems | _ } = App.Internal.RecFields.simOf(App.rec(app));
-        let App.Internal.RecFields.SystemsOf.SystemsOf(systems) = updateSystems;
+        let fixedStep = fixedStepOf(app);
         let (subFrames, next) = subFramesOf(fixedStep, frame, state);
         let ticked = App.tickClocks(app, dtOf(frame), world);
-        let advanced = List.foldLeft((acc, subFrame) -> applySystems(subFrame, systems, acc), ticked, subFrames);
+        let advanced = runSystems(systemsOf(app), subFrames, ticked);
         match fixedStep {
             case None => (advanced, next)
             case Some(fixedDt) =>
                 // 物理は系の後に、遊びの時計で貯めた別の貯めで回す（系が 0 回のコマでも物理は進みうる・ポーズの間は進まない）。
-                let (physical, physicsCarry) = App.Internal.Physics.advance(app, fixedDt, state#physicsCarry, advanced);
-                (physical, { physicsCarry = physicsCarry | next })
+                let (physical, physicsCarry) = App.Internal.Physics.advance(app, fixedDt, physicsCarryOf(state), advanced);
+                (physical, withPhysicsCarry(physicsCarry, next))
         }
+
+    def fixedStepOf(app: App.App[w, ef]): Option[Float64] = App.Internal.RecFields.simOf(App.rec(app))#fixedStep
+
+    def systemsOf(app: App.App[w, ef]): App.Internal.RecFields.SystemsOf[w, ef] = App.Internal.RecFields.simOf(App.rec(app))#updateSystems
+
+    /// 系の列を、サブステップの Frame ごとに順に World へ畳み込む。
+    def runSystems(systems: App.Internal.RecFields.SystemsOf[w, ef], subFrames: SubFrames, world: w): w \ ef =
+        let App.Internal.RecFields.SystemsOf.SystemsOf(list) = systems;
+        let SubFrames.SubFrames(frames) = subFrames;
+        List.foldLeft((acc, subFrame) -> applySystems(subFrame, list, acc), world, frames)
 
     def dtOf(frame: App.Frame): Float64 = frame#dt
 
+    def physicsCarryOf(state: App.StepState): Int64 = state#physicsCarry
+
+    def withPhysicsCarry(carry: Int64, state: App.StepState): App.StepState = { physicsCarry = carry | state }
+
+    /// 系へ順に渡す Frame の列。
+    enum SubFrames(List[App.Frame])
+
     /// advance の w に依らない所: 系へ順に渡す Frame の列（実時間を置いた物・固定刻みなら回数だけ）と、次の状態（physicsCarry は state のまま）。
     // WhyNot: advance の中で組まない — advance は w に多相で、App.Frame の record の式が w ごとに Monomorph で作り直される。
-    def subFramesOf(fixedStep: Option[Float64], frame: App.Frame, state: App.StepState): (List[App.Frame], App.StepState) =
+    def subFramesOf(fixedStep: Option[Float64], frame: App.Frame, state: App.StepState): (SubFrames, App.StepState) =
         let real = Clock.advance(Clock.paceOf(Clock.Run.Running), frame#dt, state#real);
         let stamped = { realNow = Clock.nowOf(real) | frame };
         match fixedStep {
-            case None => (stamped :: Nil, { real = real | state })
+            case None => (SubFrames.SubFrames(stamped :: Nil), { real = real | state })
             case Some(fixedDt) =>
                 let (steps, nextCarry) = fixedSteps(state#carry, frame#dt, fixedDt);
                 let merged = mergeEdges(state#pending, stamped);
@@ -96,7 +114,7 @@ pub mod App.Internal.Frame {
                 let laterFrame = suppressEdges(firstFrame);
                 let subFrames = List.range(0, steps) |> List.map(i -> if (i == 0) firstFrame else laterFrame);
                 let pending = if (steps == 0) pendingOf(merged) else noPending();
-                (subFrames, { carry = nextCarry, pending = pending, real = real, physicsCarry = state#physicsCarry })
+                (SubFrames.SubFrames(subFrames), { carry = nextCarry, pending = pending, real = real, physicsCarry = state#physicsCarry })
         }
 
 }

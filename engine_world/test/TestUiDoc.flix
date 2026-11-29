@@ -297,21 +297,20 @@ mod TestUiDoc {
         // setHovered された entity だけ、宣言された hover 上書きが extract で効く。
         let doc = "{\"root\": {\"name\":\"g\",\"widget\":\"box\",\"color\":\"#000000\",\"width\":10,\"height\":10,"
                 + "\"hover\": {\"color\":\"#ff0000\"}}}";
-        let boxColorAt = ui -> {
-            let rects = layoutOf(ui);
-            let vis = visOf(ui);
-            UiExtract.extract(ui, rects, vis, _ -> dummyAtlas(), _ -> None)
-                |> List.head
-                |> Option.flatMap(placed -> match placed#item {
-                    case Render.Item.Box(b) => Some(colorTuple(b#color))
-                    case _                  => None
-                })
-        };
         let got = spawnDoc(doc) |> Option.map(ui ->
-            (boxColorAt(ui), boxColorAt(UiStore.setHovered(Some("g"), ui))));
+            (firstBoxColor(ui), firstBoxColor(UiStore.setHovered(Some("g"), ui))));
         Assert.assertEq(
             expected = Some((Some((0.0, 0.0, 0.0)), Some((1.0, 0.0, 0.0)))),
             got)
+
+    /// extract した先頭の絵が箱ならその色。
+    def firstBoxColor(ui: UiStore.UiWorld): Option[(Float64, Float64, Float64)] =
+        UiExtract.extract(ui, layoutOf(ui), visOf(ui), _ -> dummyAtlas(), _ -> None)
+            |> List.head
+            |> Option.flatMap(placed -> match placed#item {
+                case Render.Item.Box(b) => Some(colorTuple(b#color))
+                case _                  => None
+            })
 
     @Test
     def testHoverAppliesToPolyAndSprite(): Unit \ Assert =
