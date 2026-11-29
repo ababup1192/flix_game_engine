@@ -131,13 +131,13 @@ mod TestContentCache {
         let disk = Ref.fresh(rc, ("doc.json", "a") :: Nil);
         let builds = Ref.fresh(rc, 0);
         let cache = ContentCache.fresh();
-        discard withDisk(disk, () -> ContentCache.loadOrBuild(cache, "p1", Nil, countingRead(builds, "doc.json")));
-        discard withDisk(disk, () -> ContentCache.loadOrBuild(cache, "p2", Nil, countingRead(builds, "doc.json")));
-        discard withDisk(disk, () -> ContentCache.loadOrBuild(cache, "p3", Nil, countingRead(builds, "doc.json")));
-        discard withDisk(disk, () -> ContentCache.loadOrBuild(cache, "p4", Nil, countingRead(builds, "doc.json")));
-        discard withDisk(disk, () -> ContentCache.loadOrBuild(cache, "p5", Nil, countingRead(builds, "doc.json")));
-        discard withDisk(disk, () -> ContentCache.loadOrBuild(cache, "p5", Nil, countingRead(builds, "doc.json")));
-        discard withDisk(disk, () -> ContentCache.loadOrBuild(cache, "p1", Nil, countingRead(builds, "doc.json")));
+        ("p1" :: "p2" :: "p3" :: "p4" :: "p5" :: "p5" :: "p1" :: Nil) |> List.forEach(loadDocCounting(disk, builds, cache));
         Assert.assertEq(expected = 6, Ref.get(builds))
     }
+
+    /// disk の上で cache から params の doc.json を引く（作り直したら builds を 1 足す）。
+    // WhyNot: テストの本文に withDisk を並べて書かない — 呼ぶ所ごとに 3 つのハンドラが展開され、1 つの def の最適化の予算を超える。
+    @DontInline
+    def loadDocCounting(disk: Ref[Disk, r], builds: Ref[Int32, r], cache: ContentCache.Cache[String], params: String): Unit \ IO + r =
+        discard withDisk(disk, () -> ContentCache.loadOrBuild(cache, params, Nil, countingRead(builds, "doc.json")))
 }

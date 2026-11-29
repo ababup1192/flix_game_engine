@@ -231,249 +231,257 @@ pub mod ShaderJson {
         }
 
     def parseField(json: Json): Result[JsonError, ShaderDoc.Field] =
-        asObjKind(json, "field") |> Result.flatMap(km -> {
-            let (kind, m) = km;
-            match kind {
-                case "const" =>
-                    forM (v <- numAt("value", m)) yield ShaderDoc.Field.Const(v)
-                case "uv" =>
-                    forM (axis <- parseAxis(m)) yield ShaderDoc.Field.Uv({ axis = axis })
-                case "worley" =>
-                    forM (
-                        scale <- numAt("scale", m);
-                        seed  <- intAt("seed", m);
-                        out   <- parseWorleyOut(m)
-                    ) yield ShaderDoc.Field.Worley({ scale = scale, seed = seed, out = out })
-                case "fbm" =>
-                    forM (
-                        octaves <- intAt("octaves", m);
-                        scale   <- numAt("scale", m);
-                        seed    <- intAt("seed", m)
-                    ) yield ShaderDoc.Field.Fbm({ octaves = octaves, scale = scale, seed = seed })
-                case "fbmTile" =>
-                    forM (
-                        octaves <- intOr("octaves", 3, m);
-                        scale   <- numOr("scale", 4.0, m);
-                        period  <- parseVec2("period", m);
-                        seed    <- intOr("seed", 0, m)
-                    ) yield ShaderDoc.Field.FbmTile({ octaves = octaves, scale = scale,
-                                                      period = period, seed = seed })
-                case "smoothstep" =>
-                    forM (
-                        lo     <- numAt("lo", m);
-                        hi     <- numAt("hi", m);
-                        ofJson <- reqKey("of", m);
-                        of     <- parseField(ofJson)
-                    ) yield ShaderDoc.Field.Smoothstep({ lo = lo, hi = hi, of = of })
-                case "scaled" =>
-                    forM (
-                        factor    <- numAt("factor", m);
-                        scroll    <- parseVec2("scroll", m);
-                        ofJson    <- reqKey("of", m);
-                        of        <- parseField(ofJson)
-                    ) yield ShaderDoc.Field.Scaled({ factor = factor, scroll = scroll, of = of })
-                case "warp" =>
-                    forM (
-                        amount <- numAt("amount", m);
-                        scale  <- numAt("scale", m);
-                        seed   <- intAt("seed", m);
-                        ofJson <- reqKey("of", m);
-                        of     <- parseField(ofJson)
-                    ) yield ShaderDoc.Field.Warp({ amount = amount, scale = scale, seed = seed, of = of })
-                case "swirl" =>
-                    forM (
-                        cx       <- numOr("cx", 0.5, m);
-                        cy       <- numOr("cy", 0.5, m);
-                        strength <- numOr("strength", 0.3, m);
-                        rate     <- numOr("rate", 0.2, m);
-                        ofJson   <- reqKey("of", m);
-                        of       <- parseField(ofJson)
-                    ) yield ShaderDoc.Field.Swirl({ cx = cx, cy = cy, strength = strength, rate = rate, of = of })
-                case "angle" =>
-                    forM (
-                        cx <- numOr("cx", 0.5, m);
-                        cy <- numOr("cy", 0.5, m)
-                    ) yield ShaderDoc.Field.Angle({ cx = cx, cy = cy })
-                case "rotate" =>
-                    forM (
-                        cx     <- numOr("cx", 0.5, m);
-                        cy     <- numOr("cy", 0.5, m);
-                        turns  <- numOr("turns", 0.0, m);
-                        rate   <- numOr("rate", 0.1, m);
-                        ofJson <- reqKey("of", m);
-                        of     <- parseField(ofJson)
-                    ) yield ShaderDoc.Field.Rotate({ cx = cx, cy = cy, turns = turns, rate = rate, of = of })
-                case "mix" =>
-                    forM (
-                        aJson <- reqKey("a", m);
-                        a     <- parseField(aJson);
-                        bJson <- reqKey("b", m);
-                        b     <- parseField(bJson);
-                        t     <- numAt("t", m)
-                    ) yield ShaderDoc.Field.Mix({ a = a, b = b, t = t })
-                case "blend" =>
-                    forM (
-                        aJson  <- reqKey("a", m);
-                        a      <- parseField(aJson);
-                        bJson  <- reqKey("b", m);
-                        b      <- parseField(bJson);
-                        byJson <- reqKey("by", m);
-                        by     <- parseField(byJson)
-                    ) yield ShaderDoc.Field.Blend({ a = a, b = b, by = by })
-                case "disk" =>
-                    forM (
-                        cx      <- numAt("cx", m);
-                        cy      <- numAt("cy", m);
-                        radius  <- numAt("radius", m);
-                        feather <- numAt("feather", m)
-                    ) yield ShaderDoc.Field.Disk({ cx = cx, cy = cy, radius = radius, feather = feather })
-                case "radial" =>
-                    forM (
-                        cx <- numOr("cx", 0.5, m);
-                        cy <- numOr("cy", 0.5, m)
-                    ) yield ShaderDoc.Field.Radial({ cx = cx, cy = cy })
-                case "radialAspect" =>
-                    forM (
-                        cx     <- numOr("cx", 0.5, m);
-                        cy     <- numOr("cy", 0.5, m);
-                        aspect <- numOr("aspect", 1.0, m)
-                    ) yield ShaderDoc.Field.RadialAspect({ cx = cx, cy = cy, aspect = aspect })
-                case "quantize" =>
-                    forM (
-                        ofJson <- reqKey("of", m);
-                        of     <- parseField(ofJson);
-                        steps  <- intOr("steps", 4, m)
-                    ) yield ShaderDoc.Field.Quantize({ of = of, steps = steps })
-                case "scales" =>
-                    forM (
-                        scale   <- numAt("scale", m);
-                        stagger <- numOr("stagger", 0.5, m)
-                    ) yield ShaderDoc.Field.Scales({ scale = scale, stagger = stagger })
-                case "glints" =>
-                    forM (
-                        scale   <- numAt("scale", m);
-                        rate    <- numOr("rate", 1.0, m);
-                        density <- numOr("density", 0.3, m);
-                        seed    <- intAt("seed", m)
-                    ) yield ShaderDoc.Field.Glints({ scale = scale, rate = rate, density = density, seed = seed })
-                case "ripples" =>
-                    forM (
-                        freq  <- numAt("freq", m);
-                        amp   <- numOr("amp", 0.1, m);
-                        speed <- numOr("speed", 0.1, m);
-                        seed  <- intAt("seed", m)
-                    ) yield ShaderDoc.Field.Ripples({ freq = freq, amp = amp, speed = speed, seed = seed })
-                case "sparkle" =>
-                    forM (
-                        scale   <- numAt("scale", m);
-                        rate    <- numOr("rate", 1.0, m);
-                        density <- numOr("density", 0.3, m);
-                        seed    <- intAt("seed", m)
-                    ) yield ShaderDoc.Field.Sparkle({ scale = scale, rate = rate, density = density, seed = seed })
-                case "hash1" =>
-                    forM (
-                        scale  <- numOr("scale", 8.0, m);
-                        seed   <- intOr("seed", 0, m);
-                        bucket <- parseBucket(m)
-                    ) yield ShaderDoc.Field.Hash1({ scale = scale, seed = seed, bucket = bucket })
-                case "hash2" =>
-                    forM (
-                        scale  <- numOr("scale", 8.0, m);
-                        seed   <- intOr("seed", 0, m);
-                        comp   <- parseComp(m);
-                        bucket <- parseBucket(m)
-                    ) yield ShaderDoc.Field.Hash2({ scale = scale, seed = seed, comp = comp, bucket = bucket })
-                case "math2" =>
-                    forM (
-                        op    <- parseBinOp(m);
-                        aJson <- reqKey("a", m);
-                        a     <- parseField(aJson);
-                        bJson <- reqKey("b", m);
-                        b     <- parseField(bJson)
-                    ) yield ShaderDoc.Field.Bin({ op = op, a = a, b = b })
-                case "math1" =>
-                    forM (
-                        op     <- parseUnOp(m);
-                        ofJson <- reqKey("of", m);
-                        of     <- parseField(ofJson)
-                    ) yield ShaderDoc.Field.Un({ op = op, of = of })
-                case "pow" =>
-                    forM (
-                        ofJson <- reqKey("of", m);
-                        of     <- parseField(ofJson);
-                        p      <- numAt("p", m)
-                    ) yield ShaderDoc.Field.Pow({ of = of, p = p })
-                case "time" =>
-                    forM (
-                        scale      <- numAt("scale", m);
-                        offsetJson <- reqKey("offset", m);
-                        offset     <- parseField(offsetJson)
-                    ) yield ShaderDoc.Field.Time({ scale = scale, offset = offset })
-                case "tile" =>
-                    forM (
-                        tiles  <- parseVec2("tiles", m);
-                        ofJson <- reqKey("of", m);
-                        of     <- parseField(ofJson)
-                    ) yield ShaderDoc.Field.Tiling({ tiles = tiles, of = of })
-                case "snap" =>
-                    forM (
-                        cells  <- vec2Or("cells", { x = 8.0, y = 8.0 }, m);
-                        ofJson <- reqKey("of", m);
-                        of     <- parseField(ofJson)
-                    ) yield ShaderDoc.Field.Snap({ cells = cells, of = of })
-                case "use" =>
-                    forM (name <- strAt("name", m)) yield ShaderDoc.Field.Ref(name)
-                case "tex" =>
-                    forM (
-                        name <- strAt("name", m);
-                        chan <- parseChan(m)
-                    ) yield ShaderDoc.Field.Tex({ name = name, chan = chan })
-                case "shift" =>
-                    forM (
-                        dxJson <- reqKey("dx", m);
-                        dx     <- parseField(dxJson);
-                        dyJson <- reqKey("dy", m);
-                        dy     <- parseField(dyJson);
-                        ofJson <- reqKey("of", m);
-                        of     <- parseField(ofJson)
-                    ) yield ShaderDoc.Field.Shift({ dx = dx, dy = dy, of = of })
-                case "blur" =>
-                    forM (
-                        name   <- strAt("name", m);
-                        chan   <- parseChan(m);
-                        radius <- vec2Or("radius", { x = 0.01, y = 0.01 }, m);
-                        taps   <- intOr("taps", 24, m);
-                        amount <- match Map.get("amount", m) {
-                            case None    => Ok(ShaderDoc.Field.Const(1.0))
-                            case Some(j) => parseField(j)
-                        }
-                    ) yield ShaderDoc.Field.TexBlur({ name = name, chan = chan, radius = radius, taps = taps, amount = amount })
-                case "texSize" =>
-                    forM (
-                        name <- strAt("name", m);
-                        axis <- parseAxis(m)
-                    ) yield ShaderDoc.Field.TexSize({ name = name, axis = axis })
-                case "sampler" =>
-                    forM (
-                        filter <- parseFilter(m);
-                        ofJson <- reqKey("of", m);
-                        of     <- parseField(ofJson)
-                    ) yield ShaderDoc.Field.Sampler({ filter = filter, of = of })
-                case "param" =>
-                    forM (
-                        name <- strAt("name", m);
-                        ok   <- if (ShaderDoc.paramNameOk(name)) Ok(name)
-                                else Err(err("param name must be letters, digits or '_' (got '${name}')"))
-                    ) yield ShaderDoc.Field.Param({ name = ok })
-                case "world" =>
-                    forM (axis <- parseAxis3(m)) yield ShaderDoc.Field.World({ axis = axis })
-                case "normal" =>
-                    forM (axis <- parseAxis3(m)) yield ShaderDoc.Field.Normal({ axis = axis })
-                case "vertexColor" =>
-                    forM (chan <- parseChan(m)) yield ShaderDoc.Field.VertexColor({ chan = chan })
-                case other => Err(err("unknown field kind: '${other}'"))
-            }
-        })
+        asObjKind(json, "field") |> Result.flatMap(km -> parseFieldOfKind(fst(km), snd(km)))
+
+    /// kind の欄を m から読む（前半の kind。残りは parseFieldMore）。
+    // WhyNot: 1 つの match に全部の kind を並べない — case ごとの forM が 1 つの def に集まり、型推論が 1 つの def の予算を超える。
+    def parseFieldOfKind(kind: String, m: Map[String, Json]): Result[JsonError, ShaderDoc.Field] =
+        match kind {
+            case "const" =>
+                forM (v <- numAt("value", m)) yield ShaderDoc.Field.Const(v)
+            case "uv" =>
+                forM (axis <- parseAxis(m)) yield ShaderDoc.Field.Uv({ axis = axis })
+            case "worley" =>
+                forM (
+                    scale <- numAt("scale", m);
+                    seed  <- intAt("seed", m);
+                    out   <- parseWorleyOut(m)
+                ) yield ShaderDoc.Field.Worley({ scale = scale, seed = seed, out = out })
+            case "fbm" =>
+                forM (
+                    octaves <- intAt("octaves", m);
+                    scale   <- numAt("scale", m);
+                    seed    <- intAt("seed", m)
+                ) yield ShaderDoc.Field.Fbm({ octaves = octaves, scale = scale, seed = seed })
+            case "fbmTile" =>
+                forM (
+                    octaves <- intOr("octaves", 3, m);
+                    scale   <- numOr("scale", 4.0, m);
+                    period  <- parseVec2("period", m);
+                    seed    <- intOr("seed", 0, m)
+                ) yield ShaderDoc.Field.FbmTile({ octaves = octaves, scale = scale,
+                                                  period = period, seed = seed })
+            case "smoothstep" =>
+                forM (
+                    lo     <- numAt("lo", m);
+                    hi     <- numAt("hi", m);
+                    ofJson <- reqKey("of", m);
+                    of     <- parseField(ofJson)
+                ) yield ShaderDoc.Field.Smoothstep({ lo = lo, hi = hi, of = of })
+            case "scaled" =>
+                forM (
+                    factor    <- numAt("factor", m);
+                    scroll    <- parseVec2("scroll", m);
+                    ofJson    <- reqKey("of", m);
+                    of        <- parseField(ofJson)
+                ) yield ShaderDoc.Field.Scaled({ factor = factor, scroll = scroll, of = of })
+            case "warp" =>
+                forM (
+                    amount <- numAt("amount", m);
+                    scale  <- numAt("scale", m);
+                    seed   <- intAt("seed", m);
+                    ofJson <- reqKey("of", m);
+                    of     <- parseField(ofJson)
+                ) yield ShaderDoc.Field.Warp({ amount = amount, scale = scale, seed = seed, of = of })
+            case "swirl" =>
+                forM (
+                    cx       <- numOr("cx", 0.5, m);
+                    cy       <- numOr("cy", 0.5, m);
+                    strength <- numOr("strength", 0.3, m);
+                    rate     <- numOr("rate", 0.2, m);
+                    ofJson   <- reqKey("of", m);
+                    of       <- parseField(ofJson)
+                ) yield ShaderDoc.Field.Swirl({ cx = cx, cy = cy, strength = strength, rate = rate, of = of })
+            case "angle" =>
+                forM (
+                    cx <- numOr("cx", 0.5, m);
+                    cy <- numOr("cy", 0.5, m)
+                ) yield ShaderDoc.Field.Angle({ cx = cx, cy = cy })
+            case "rotate" =>
+                forM (
+                    cx     <- numOr("cx", 0.5, m);
+                    cy     <- numOr("cy", 0.5, m);
+                    turns  <- numOr("turns", 0.0, m);
+                    rate   <- numOr("rate", 0.1, m);
+                    ofJson <- reqKey("of", m);
+                    of     <- parseField(ofJson)
+                ) yield ShaderDoc.Field.Rotate({ cx = cx, cy = cy, turns = turns, rate = rate, of = of })
+            case "mix" =>
+                forM (
+                    aJson <- reqKey("a", m);
+                    a     <- parseField(aJson);
+                    bJson <- reqKey("b", m);
+                    b     <- parseField(bJson);
+                    t     <- numAt("t", m)
+                ) yield ShaderDoc.Field.Mix({ a = a, b = b, t = t })
+            case "blend" =>
+                forM (
+                    aJson  <- reqKey("a", m);
+                    a      <- parseField(aJson);
+                    bJson  <- reqKey("b", m);
+                    b      <- parseField(bJson);
+                    byJson <- reqKey("by", m);
+                    by     <- parseField(byJson)
+                ) yield ShaderDoc.Field.Blend({ a = a, b = b, by = by })
+            case other => parseFieldMore(other, m)
+        }
+
+    /// kind の欄を m から読む（parseFieldOfKind の後半の kind）。
+    def parseFieldMore(kind: String, m: Map[String, Json]): Result[JsonError, ShaderDoc.Field] =
+        match kind {
+            case "disk" =>
+                forM (
+                    cx      <- numAt("cx", m);
+                    cy      <- numAt("cy", m);
+                    radius  <- numAt("radius", m);
+                    feather <- numAt("feather", m)
+                ) yield ShaderDoc.Field.Disk({ cx = cx, cy = cy, radius = radius, feather = feather })
+            case "radial" =>
+                forM (
+                    cx <- numOr("cx", 0.5, m);
+                    cy <- numOr("cy", 0.5, m)
+                ) yield ShaderDoc.Field.Radial({ cx = cx, cy = cy })
+            case "radialAspect" =>
+                forM (
+                    cx     <- numOr("cx", 0.5, m);
+                    cy     <- numOr("cy", 0.5, m);
+                    aspect <- numOr("aspect", 1.0, m)
+                ) yield ShaderDoc.Field.RadialAspect({ cx = cx, cy = cy, aspect = aspect })
+            case "quantize" =>
+                forM (
+                    ofJson <- reqKey("of", m);
+                    of     <- parseField(ofJson);
+                    steps  <- intOr("steps", 4, m)
+                ) yield ShaderDoc.Field.Quantize({ of = of, steps = steps })
+            case "scales" =>
+                forM (
+                    scale   <- numAt("scale", m);
+                    stagger <- numOr("stagger", 0.5, m)
+                ) yield ShaderDoc.Field.Scales({ scale = scale, stagger = stagger })
+            case "glints" =>
+                forM (
+                    scale   <- numAt("scale", m);
+                    rate    <- numOr("rate", 1.0, m);
+                    density <- numOr("density", 0.3, m);
+                    seed    <- intAt("seed", m)
+                ) yield ShaderDoc.Field.Glints({ scale = scale, rate = rate, density = density, seed = seed })
+            case "ripples" =>
+                forM (
+                    freq  <- numAt("freq", m);
+                    amp   <- numOr("amp", 0.1, m);
+                    speed <- numOr("speed", 0.1, m);
+                    seed  <- intAt("seed", m)
+                ) yield ShaderDoc.Field.Ripples({ freq = freq, amp = amp, speed = speed, seed = seed })
+            case "sparkle" =>
+                forM (
+                    scale   <- numAt("scale", m);
+                    rate    <- numOr("rate", 1.0, m);
+                    density <- numOr("density", 0.3, m);
+                    seed    <- intAt("seed", m)
+                ) yield ShaderDoc.Field.Sparkle({ scale = scale, rate = rate, density = density, seed = seed })
+            case "hash1" =>
+                forM (
+                    scale  <- numOr("scale", 8.0, m);
+                    seed   <- intOr("seed", 0, m);
+                    bucket <- parseBucket(m)
+                ) yield ShaderDoc.Field.Hash1({ scale = scale, seed = seed, bucket = bucket })
+            case "hash2" =>
+                forM (
+                    scale  <- numOr("scale", 8.0, m);
+                    seed   <- intOr("seed", 0, m);
+                    comp   <- parseComp(m);
+                    bucket <- parseBucket(m)
+                ) yield ShaderDoc.Field.Hash2({ scale = scale, seed = seed, comp = comp, bucket = bucket })
+            case "math2" =>
+                forM (
+                    op    <- parseBinOp(m);
+                    aJson <- reqKey("a", m);
+                    a     <- parseField(aJson);
+                    bJson <- reqKey("b", m);
+                    b     <- parseField(bJson)
+                ) yield ShaderDoc.Field.Bin({ op = op, a = a, b = b })
+            case "math1" =>
+                forM (
+                    op     <- parseUnOp(m);
+                    ofJson <- reqKey("of", m);
+                    of     <- parseField(ofJson)
+                ) yield ShaderDoc.Field.Un({ op = op, of = of })
+            case "pow" =>
+                forM (
+                    ofJson <- reqKey("of", m);
+                    of     <- parseField(ofJson);
+                    p      <- numAt("p", m)
+                ) yield ShaderDoc.Field.Pow({ of = of, p = p })
+            case "time" =>
+                forM (
+                    scale      <- numAt("scale", m);
+                    offsetJson <- reqKey("offset", m);
+                    offset     <- parseField(offsetJson)
+                ) yield ShaderDoc.Field.Time({ scale = scale, offset = offset })
+            case "tile" =>
+                forM (
+                    tiles  <- parseVec2("tiles", m);
+                    ofJson <- reqKey("of", m);
+                    of     <- parseField(ofJson)
+                ) yield ShaderDoc.Field.Tiling({ tiles = tiles, of = of })
+            case "snap" =>
+                forM (
+                    cells  <- vec2Or("cells", { x = 8.0, y = 8.0 }, m);
+                    ofJson <- reqKey("of", m);
+                    of     <- parseField(ofJson)
+                ) yield ShaderDoc.Field.Snap({ cells = cells, of = of })
+            case "use" =>
+                forM (name <- strAt("name", m)) yield ShaderDoc.Field.Ref(name)
+            case "tex" =>
+                forM (
+                    name <- strAt("name", m);
+                    chan <- parseChan(m)
+                ) yield ShaderDoc.Field.Tex({ name = name, chan = chan })
+            case "shift" =>
+                forM (
+                    dxJson <- reqKey("dx", m);
+                    dx     <- parseField(dxJson);
+                    dyJson <- reqKey("dy", m);
+                    dy     <- parseField(dyJson);
+                    ofJson <- reqKey("of", m);
+                    of     <- parseField(ofJson)
+                ) yield ShaderDoc.Field.Shift({ dx = dx, dy = dy, of = of })
+            case "blur" =>
+                forM (
+                    name   <- strAt("name", m);
+                    chan   <- parseChan(m);
+                    radius <- vec2Or("radius", { x = 0.01, y = 0.01 }, m);
+                    taps   <- intOr("taps", 24, m);
+                    amount <- match Map.get("amount", m) {
+                        case None    => Ok(ShaderDoc.Field.Const(1.0))
+                        case Some(j) => parseField(j)
+                    }
+                ) yield ShaderDoc.Field.TexBlur({ name = name, chan = chan, radius = radius, taps = taps, amount = amount })
+            case "texSize" =>
+                forM (
+                    name <- strAt("name", m);
+                    axis <- parseAxis(m)
+                ) yield ShaderDoc.Field.TexSize({ name = name, axis = axis })
+            case "sampler" =>
+                forM (
+                    filter <- parseFilter(m);
+                    ofJson <- reqKey("of", m);
+                    of     <- parseField(ofJson)
+                ) yield ShaderDoc.Field.Sampler({ filter = filter, of = of })
+            case "param" =>
+                forM (
+                    name <- strAt("name", m);
+                    ok   <- if (ShaderDoc.paramNameOk(name)) Ok(name)
+                            else Err(err("param name must be letters, digits or '_' (got '${name}')"))
+                ) yield ShaderDoc.Field.Param({ name = ok })
+            case "world" =>
+                forM (axis <- parseAxis3(m)) yield ShaderDoc.Field.World({ axis = axis })
+            case "normal" =>
+                forM (axis <- parseAxis3(m)) yield ShaderDoc.Field.Normal({ axis = axis })
+            case "vertexColor" =>
+                forM (chan <- parseChan(m)) yield ShaderDoc.Field.VertexColor({ chan = chan })
+            case other => Err(err("unknown field kind: '${other}'"))
+        }
 
     def parseAxis(m: Map[String, Json]): Result[JsonError, ShaderDoc.Axis] =
         forM (s <- strAt("axis", m); a <- match s {

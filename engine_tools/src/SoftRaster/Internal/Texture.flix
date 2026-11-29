@@ -17,32 +17,12 @@ pub mod SoftRaster.Internal.Texture {
         let sceneCmds = scenes |> List.map(c -> c#scene);
         let instances = sceneCmds |> List.flatMap(Scene3d.instancesOf);
         let ownTextures = sceneCmds |> List.flatMap(s -> s#textures) |> List.map(t -> (Texture3d.name(t), t)) |> List.toMap;
-        let materials = instances
-            |> List.filterMap(i -> Scene3d.instanceFieldsOf(i)#material)
-            |> List.map(Scene3d.materialFieldsOf);
-        instances |> List.map(Scene3d.instanceFieldsOf) |> List.forEach(warnNormalMapWithoutUv(warnLog));
-        instances |> List.forEach(warnUnusedLightmap(warnLog));
-        sceneCmds |> List.flatMap(s -> Scene3d.droppedLightsWarnings(s) ::: Scene3d.Internal.SkyIrradiance.warningsOf(s)) |> List.forEach(kl -> warnSceneOnce(warnLog, fst(kl), snd(kl)));
-        sceneCmds |> List.filterMap(Scene3d.directionalLightWarning) |> List.forEach(line -> warnSceneOnce(warnLog, "@sun:direction", line));
-        let keyOf = (name: String, textureUse: Texture3d.TextureUse) -> (name, Texture3d.mipSpaceOf(textureUse));
-        // WhyNot: half の絵の環境マップと lightmap を 8bit の段の表に入れない — 描き手は場面の textures から half の段を作って読む（SoftRaster3d.Internal.halfChainsOf）。
-        let isHalf = (name: String) -> Map.get(name, ownTextures) |> Option.exists(t -> Texture3d.formatOf(t) == Texture3d.Format.Rgba16Float);
-        let lightmapKeys = instances |> List.filterMap(Scene3d.lightmapOf)
-            |> List.filter(lm -> not isHalf(lm#texture))
-            |> List.map(lm -> keyOf(lm#texture, Texture3d.TextureUse.Lightmap(lm#colorSpace)));
-        let materialKeys = materials |> List.flatMap(f -> {
-            let reads = Scene3d.materialTexReadsOf(f);
-            warnTooManyMaterialTextures(warnLog, f#spec#name, List.length(reads));
-            List.append(List.take(Scene3d.maxMaterialTextures(), reads) |> List.map(r -> keyOf(fst(r), Texture3d.TextureUse.MaterialTexture)),
-                        f#normalMap |> Option.toList |> List.map(n -> keyOf(n#texture, Texture3d.TextureUse.NormalMap)))
-        });
-        let environmentKeys = sceneCmds |> List.flatMap(Scene3d.environmentTextureNamesOf) |> List.filter(name -> not isHalf(name))
-            |> List.map(name -> keyOf(name, Texture3d.TextureUse.MaterialTexture));
-        let mippedKeys = List.append(materialKeys, List.append(lightmapKeys, environmentKeys)) |> List.distinct;
-        let environmentOnly = Set.difference(List.toSet(List.map(fst, environmentKeys)), List.toSet(List.map(fst, List.append(materialKeys, lightmapKeys))));
-        // WhyNot: 材質も読む名前を lightmap の絵と呼ばない — GL は名前ごとに 1 回だけ知らせ、材質の絵として先に引く。
-        let lightmapOnly = Set.difference(List.toSet(List.map(fst, lightmapKeys)), List.toSet(List.map(fst, materialKeys)));
-        let billboardKeys = sceneCmds |> List.flatMap(s -> s#billboards |> List.map(b -> keyOf(Scene3d.billboardFieldsOf(b)#texture, Texture3d.TextureUse.MaterialTexture)));
+        warnSceneProblems(warnLog, sceneCmds, instances);
+        let mipped = mippedKeysOf(warnLog, ownTextures, sceneCmds, instances);
+        let mippedKeys = mipped#keys;
+        let environmentOnly = mipped#environmentOnly;
+        let lightmapOnly = mipped#lightmapOnly;
+        let billboardKeys = sceneCmds |> List.flatMap(s -> s#billboards |> List.map(b -> sceneTexKeyOf(Scene3d.billboardFieldsOf(b)#texture, Texture3d.TextureUse.MaterialTexture)));
         let lookup = (name: String) ->
             if (String.startsWith(prefix = Texture3d.namePrefix(), name))
                 Map.get(name, ownTextures) |> Option.map(t -> (sceneTexDataOf(warnLog, t), Some("tex3d:" + Texture3d.contentHash(t))))
@@ -61,6 +41,44 @@ pub mod SoftRaster.Internal.Texture {
             case Some((td, _)) => Map.insert(key, Vector#{ td }, acc)
             case None          => warnMissingTexture(warnLog, fst(key)); acc
         }, withMaterials)
+
+    /// 場面の絵の表の鍵（名前と、使い方から決まる段の平均の色空間）。
+    def sceneTexKeyOf(name: String, textureUse: Texture3d.TextureUse): (String, Texture3d.ColorSpace) = (name, Texture3d.mipSpaceOf(textureUse))
+
+    /// 場面の形・光・空の知らせ（法線マップの uv・使わない lightmap・落とした光・空の放射・太陽の向き）を 1 度ずつ出す。
+    // WhyNot: sceneTexturesOf の本文に書かない — 型の付かないラムダが 1 つの def に集まり、型推論が 1 つの def の予算を超える。mippedKeysOf も同じ。
+    def warnSceneProblems(warnLog: TexWarnLog, sceneCmds: List[Scene3d.Scene3dCmd], instances: List[Scene3d.Instance3d]): Unit \ IO =
+        instances |> List.map(Scene3d.instanceFieldsOf) |> List.forEach(warnNormalMapWithoutUv(warnLog));
+        instances |> List.forEach(warnUnusedLightmap(warnLog));
+        sceneCmds |> List.flatMap(s -> Scene3d.droppedLightsWarnings(s) ::: Scene3d.Internal.SkyIrradiance.warningsOf(s)) |> List.forEach(kl -> warnSceneOnce(warnLog, fst(kl), snd(kl)));
+        sceneCmds |> List.filterMap(Scene3d.directionalLightWarning) |> List.forEach(line -> warnSceneOnce(warnLog, "@sun:direction", line))
+
+    /// 段まで作る絵の鍵（重ねなし）と、環境マップの鍵にしか無い名前・lightmap の鍵にしか無い名前（無い時の知らせの文面を分ける）。
+    type alias MippedKeys = { keys = List[(String, Texture3d.ColorSpace)], environmentOnly = Set[String], lightmapOnly = Set[String] }
+
+    /// 材質・法線マップ・lightmap・環境マップが読む絵の鍵。材質の絵の組が上限を超えたら材質の名前ごとに 1 度だけ知らせる。
+    def mippedKeysOf(warnLog: TexWarnLog, ownTextures: Map[String, Texture3d.Texture3d], sceneCmds: List[Scene3d.Scene3dCmd],
+                     instances: List[Scene3d.Instance3d]): MippedKeys \ IO =
+        let materials = instances
+            |> List.filterMap(i -> Scene3d.instanceFieldsOf(i)#material)
+            |> List.map(Scene3d.materialFieldsOf);
+        // WhyNot: half の絵の環境マップと lightmap を 8bit の段の表に入れない — 描き手は場面の textures から half の段を作って読む（SoftRaster3d.Internal.halfChainsOf）。
+        let isHalf = (name: String) -> Map.get(name, ownTextures) |> Option.exists(t -> Texture3d.formatOf(t) == Texture3d.Format.Rgba16Float);
+        let lightmapKeys = instances |> List.filterMap(Scene3d.lightmapOf)
+            |> List.filter(lm -> not isHalf(lm#texture))
+            |> List.map(lm -> sceneTexKeyOf(lm#texture, Texture3d.TextureUse.Lightmap(lm#colorSpace)));
+        let materialKeys = materials |> List.flatMap(f -> {
+            let reads = Scene3d.materialTexReadsOf(f);
+            warnTooManyMaterialTextures(warnLog, f#spec#name, List.length(reads));
+            List.append(List.take(Scene3d.maxMaterialTextures(), reads) |> List.map(r -> sceneTexKeyOf(fst(r), Texture3d.TextureUse.MaterialTexture)),
+                        f#normalMap |> Option.toList |> List.map(n -> sceneTexKeyOf(n#texture, Texture3d.TextureUse.NormalMap)))
+        });
+        let environmentKeys = sceneCmds |> List.flatMap(Scene3d.environmentTextureNamesOf) |> List.filter(name -> not isHalf(name))
+            |> List.map(name -> sceneTexKeyOf(name, Texture3d.TextureUse.MaterialTexture));
+        // WhyNot: 材質も読む名前を lightmap の絵と呼ばない — GL は名前ごとに 1 回だけ知らせ、材質の絵として先に引く。
+        { keys = List.append(materialKeys, List.append(lightmapKeys, environmentKeys)) |> List.distinct,
+          environmentOnly = Set.difference(List.toSet(List.map(fst, environmentKeys)), List.toSet(List.map(fst, List.append(materialKeys, lightmapKeys)))),
+          lightmapOnly = Set.difference(List.toSet(List.map(fst, lightmapKeys)), List.toSet(List.map(fst, materialKeys))) }
 
     /// 場面の絵 t の画素。機種の側の絵（Texture3d.Source.PlatformImage）は画素を持たないので 1 × 1 の透明な黒（無い絵と同じ 0 で読む）にし、
     /// 絵ごとに 1 度だけ知らせる。

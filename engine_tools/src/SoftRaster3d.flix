@@ -457,53 +457,22 @@ pub mod SoftRaster3d {
         let materialTextures = materialTexturesOf(textures);
         // WhyNot: 表を場面ごとに作り直すのを JVM で 1 つに控えない — Flix に top-level の値が無く、作るのは 8194 回の pow（場面 1 つに 1 回）で済む。
         let lut = hoist(rc, Texture3d.colorLut());
-        let placed = sceneBillboards |> List.filter(b -> not Scene3d.isBillboardOutsideFrustum(frustum, b)) |> List.filterMap(b -> {
-            let f = Scene3d.billboardFieldsOf(b);
-            Map.get(f#texture, materialTextures) |> Option.flatMap(Vector.head) |> Option.map(tex -> (f, tex))
-        });
+        let placed = billboardsInViewOf(frustum, materialTextures, sceneBillboards);
         let inks = placed |> List.map(pair -> inkOf(snd(pair), fst(pair))) |> List.toVector;
         let numbered = numberMaterials(Scene3d.instancesOf(scene) |> List.map(placedOf));
         // WhyNot: 半透明の物を 1 段目の勝者の選びに入れない — 勝者は画素に 1 つで、奥の物の色が残らない。
         let (blendedNumbered, solidNumbered) = List.partition(pair -> Scene3d.isBlendedFields(fst(pair)#fields), numbered);
-        // WhyNot: 同じ Spec の材質を 1 つに束ねない — Spec に Eq が無く、束ねる鍵（JSON の字）を作る手間が組み直しと同じくらいかかる。
-        let mats = hoist(rc, numbered |> List.filterMap(pair -> {
-            let fields = fst(pair)#fields;
-            fields#material |> Option.map(matOf(textures, materialTextures, fields#tint, Option.nonEmpty(Mesh3d.uvs(fields#mesh))))
-        }) |> List.toVector);
-        let aoOnBlend = hoist(rc, numbered |> List.filterMap(pair ->
-            fst(pair)#fields#material |> Option.map(m -> Scene3d.materialFieldsOf(m)#screenAoOnBlend)) |> List.toVector);
-        // WhyNot: lightmap を Mat に入れない — Mat は材質の中身で、lightmap は置いた物ごと（同じ材質を別の光の場所に置く）。
+        let mats = hoist(rc, materialsOf(textures, materialTextures, numbered));
+        let aoOnBlend = hoist(rc, aoOnBlendOf(numbered));
         let halves = SoftRaster3d.Internal.halfChainsOf(scene);
-        let bakes = hoist(rc, numbered |> List.filterMap(pair -> {
-            let fields = fst(pair)#fields;
-            fields#material |> Option.map(_ -> bakedOf(textures, halves, fields))
-        }) |> List.toVector);
-        // WhyNot: 間引いた物を numberMaterials の前に除かない — 材質の番号（mats の並び）を置いた物の並びのまま保つ。
-        let meshTris = solidNumbered |> List.flatMap(pair ->
-            if (Scene3d.isOutsideFrustumFields(frustum, fst(pair)#fields) or Scene3d.isDitheredOutFields(fst(pair)#fields)) Nil
-            else instanceTris(view, proj, screen, Some(lut), not isDoubleSided(fst(pair)), meshOpacityOf(isDepth, pair), Some(scene#time), fst(pair), snd(pair)));
-        let blendedTris = hoist(rc, if (isDepth) Vector.empty()
-            else Scene3d.blendOrderOf(cam#eye, pair -> fst(pair)#fields, blendedNumbered)
-                |> List.filter(pair -> not Scene3d.isOutsideFrustumFields(frustum, fst(pair)#fields) and not Scene3d.isDitheredOutFields(fst(pair)#fields))
-                |> List.flatMap(pair -> instanceTris(view, proj, screen, Some(lut), not isDoubleSided(fst(pair)), fst(pair)#fields#ditherOpacity, Some(scene#time), fst(pair), snd(pair)))
-                |> List.toVector);
+        let bakes = hoist(rc, bakesOf(textures, halves, numbered));
+        let meshTris = solidTrisOf(view, proj, screen, lut, isDepth, scene#time, frustum, solidNumbered);
+        let blendedTris = hoist(rc, if (isDepth) Vector.empty() else blendedTrisOf(view, proj, screen, lut, scene#time, frustum, cam#eye, blendedNumbered));
         let blendedBins = hoist(rc, binRows(rc, lh, blendedTris));
-        let billboardTris = List.zipWithIndex(placed) |> List.flatMap(entry -> {
-            let (index, (f, _)) = entry;
-            billboardTris(view, proj, screen, cam, index, f)
-        });
+        let billboardTris = billboardsTrisOf(view, proj, screen, cam, placed);
         let tris = hoist(rc, List.append(meshTris, billboardTris) |> List.toVector);
         let bins = hoist(rc, binRows(rc, lh, tris));
-        let shadow = match output {
-            case Scene3d.Output.Color    => SoftRaster3d.ShadowMaps.shadowOf(solidNumbered |> List.map(fst), picked#spotLights)
-            case Scene3d.Output.Depth(_) => None
-        };
-        let sun = SoftRaster3d.ShadowMaps.sunOf(solidNumbered |> List.map(fst), name -> Map.get(name, materialTextures) |> Option.flatMap(Vector.head), scene);
-        let pointShadows = match output {
-            case Scene3d.Output.Color    => SoftRaster3d.PointShadows.build(solidNumbered |> List.map(fst), name -> Map.get(name, materialTextures) |> Option.flatMap(Vector.head), picked)
-            case Scene3d.Output.Depth(_) => None
-        };
-        let lights = hoist(rc, SoftRaster3d.PointShadows.withSceneLighting(pointShadows, picked, compileLinearLights(picked#environment, picked#pointLights, picked#spotLights, shadow, sun)));
+        let lights = hoist(rc, sceneLightsOf(scene, picked, isDepth, materialTextures, solidNumbered |> List.map(fst)));
         let fog = hoist(rc, compileLinearFog(sceneEnvironment#fog));
         let inkTable = hoist(rc, inks);
         let eye = hoist(rc, (cam#eye#x, cam#eye#y, cam#eye#z));
@@ -532,13 +501,82 @@ pub mod SoftRaster3d {
         forEachRow(lh, renderRow(rows, out))
     }
 
+    /// 視錐台の中にあって絵の引けるビルボードと、その絵の 1 段目。
+    // WhyNot: renderLayer の本文に書かない — renderLayer の最適化が本文のラムダを全部抱えて、1 つの def の予算を超える。下の @DontInline の def も同じ。
+    @DontInline
+    def billboardsInViewOf(frustum: Frustum.Frustum, materialTextures: Map[String, Vector[ShaderEval.TexData]],
+                           billboards: List[Scene3d.Billboard3d]): List[(Scene3d.BillboardFields, ShaderEval.TexData)] =
+        billboards |> List.filter(b -> not Scene3d.isBillboardOutsideFrustum(frustum, b)) |> List.filterMap(b -> {
+            let f = Scene3d.billboardFieldsOf(b);
+            Map.get(f#texture, materialTextures) |> Option.flatMap(Vector.head) |> Option.map(tex -> (f, tex))
+        })
+
+    /// 材質のある置いた物ごとの Mat（材質の番号の順）。
+    // WhyNot: 同じ Spec の材質を 1 つに束ねない — Spec に Eq が無く、束ねる鍵（JSON の字）を作る手間が組み直しと同じくらいかかる。
+    @DontInline
+    def materialsOf(textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], materialTextures: Map[String, Vector[ShaderEval.TexData]],
+                    numbered: List[(Placed, Int32)]): Vector[Mat] =
+        numbered |> List.filterMap(pair -> {
+            let fields = fst(pair)#fields;
+            fields#material |> Option.map(matOf(textures, materialTextures, fields#tint, Option.nonEmpty(Mesh3d.uvs(fields#mesh))))
+        }) |> List.toVector
+
+    /// 材質のある置いた物ごとの screenAoOnBlend（材質の番号の順）。
+    @DontInline
+    def aoOnBlendOf(numbered: List[(Placed, Int32)]): Vector[Bool] =
+        numbered |> List.filterMap(pair ->
+            fst(pair)#fields#material |> Option.map(m -> Scene3d.materialFieldsOf(m)#screenAoOnBlend)) |> List.toVector
+
+    /// 材質のある置いた物ごとの lightmap（材質の番号の順）。
+    // WhyNot: lightmap を Mat に入れない — Mat は材質の中身で、lightmap は置いた物ごと（同じ材質を別の光の場所に置く）。
+    @DontInline
+    def bakesOf(textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], halves: Map[String, Vector[ShaderEval.HdrTexture]],
+                numbered: List[(Placed, Int32)]): Vector[Option[Baked]] =
+        numbered |> List.filterMap(pair -> {
+            let fields = fst(pair)#fields;
+            fields#material |> Option.map(_ -> bakedOf(textures, halves, fields))
+        }) |> List.toVector
+
+    /// 不透明の置いた物の三角形（視錐台の外と模様で消えた物は除く）。
+    // WhyNot: 間引いた物を numberMaterials の前に除かない — 材質の番号（mats の並び）を置いた物の並びのまま保つ。
+    @DontInline
+    def solidTrisOf(view: Mat4.Mat4, proj: Mat4.Mat4, screen: Screen, lut: Texture3d.ColorLut, isDepth: Bool, windTime: Float64,
+                    frustum: Frustum.Frustum, solidNumbered: List[(Placed, Int32)]): List[Tri] =
+        solidNumbered |> List.flatMap(pair ->
+            if (Scene3d.isOutsideFrustumFields(frustum, fst(pair)#fields) or Scene3d.isDitheredOutFields(fst(pair)#fields)) Nil
+            else instanceTris(view, proj, screen, Some(lut), not isDoubleSided(fst(pair)), meshOpacityOf(isDepth, pair), Some(windTime), fst(pair), snd(pair)))
+
+    /// 半透明の置いた物の三角形を、目 eye から遠い順に並べた物（視錐台の外と模様で消えた物は除く）。
+    @DontInline
+    def blendedTrisOf(view: Mat4.Mat4, proj: Mat4.Mat4, screen: Screen, lut: Texture3d.ColorLut, windTime: Float64,
+                      frustum: Frustum.Frustum, eye: Vec3.Vec3, blendedNumbered: List[(Placed, Int32)]): Vector[Tri] =
+        Scene3d.blendOrderOf(eye, pair -> fst(pair)#fields, blendedNumbered)
+            |> List.filter(pair -> not Scene3d.isOutsideFrustumFields(frustum, fst(pair)#fields) and not Scene3d.isDitheredOutFields(fst(pair)#fields))
+            |> List.flatMap(pair -> instanceTris(view, proj, screen, Some(lut), not isDoubleSided(fst(pair)), fst(pair)#fields#ditherOpacity, Some(windTime), fst(pair), snd(pair)))
+            |> List.toVector
+
+    /// ビルボードの三角形（placed の並びの番号を Ink の番号に使う）。
+    @DontInline
+    def billboardsTrisOf(view: Mat4.Mat4, proj: Mat4.Mat4, screen: Screen, cam: Camera3d.Camera3d,
+                         placed: List[(Scene3d.BillboardFields, ShaderEval.TexData)]): List[Tri] =
+        List.zipWithIndex(placed) |> List.flatMap(entry -> {
+            let (index, (f, _)) = entry;
+            billboardTris(view, proj, screen, cam, index, f)
+        })
+
+    /// 場面の光（影の地図を描いた後の物）。picked = Scene3d.pickLights で選んだ場面。奥行きの書き出し（isDepth）ではスポットと点光源の影を描かない。
+    @DontInline
+    def sceneLightsOf(scene: Scene3d.Scene3dCmd, picked: Scene3d.Scene3dCmd, isDepth: Bool, materialTextures: Map[String, Vector[ShaderEval.TexData]],
+                      solid: List[Placed]): Lights \ IO =
+        let textureOf = (name: String) -> Map.get(name, materialTextures) |> Option.flatMap(Vector.head);
+        let shadow = if (isDepth) None else SoftRaster3d.ShadowMaps.shadowOf(solid, picked#spotLights);
+        let sun = SoftRaster3d.ShadowMaps.sunOf(solid, textureOf, scene);
+        let pointShadows = if (isDepth) None else SoftRaster3d.PointShadows.build(solid, textureOf, picked);
+        SoftRaster3d.PointShadows.withSceneLighting(pointShadows, picked, compileLinearLights(picked#environment, picked#pointLights, picked#spotLights, shadow, sun))
+
     /// 置いた物の材質が両面（doubleSided）か。
     def isDoubleSided(p: Placed): Bool =
         p#fields#material |> Option.exists(m -> Scene3d.materialFieldsOf(m)#doubleSided)
-
-    /// 空の色の材料（zenith・horizon・ground の r, g, b・曲がり）。
-    // WhyNot: 画素ごとに Sky3d のレコードから読まない — レコードの欄は名前で引くので、空の画素の数だけ重くなる。
-
 
     /// 1 行を塗る時に要る、場面ごとに 1 回だけ組んだ物（lw = 層の幅・不透明の三角形と行ごとの番号・半透明の物と行ごとの番号・
     /// 何も覆わない画素の色・深さの帯）。材質・lightmap・塗りの材料は blended と同じ物を使う。
