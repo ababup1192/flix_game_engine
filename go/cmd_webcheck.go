@@ -261,6 +261,32 @@ func webServedPaths(b *webBundle) map[string]bool {
 	return used
 }
 
+// runWebFrameGate は束の web.frameBudget を当てる。測るのは --browser の時だけ（Chrome が無ければ飛ばして ★）。
+// WhyNot: --browser 無しでは止めない — 1 場面に 30 秒ほどかかり、pre-commit から呼ばれる web-check を重くする。
+func runWebFrameGate(dir string, fb webFrameBudget, browser bool) (red []string, note string, err error) {
+	if err := fb.validate("bundle.json の frameBudget"); err != nil {
+		return []string{strings.SplitN(err.Error(), "\n", 2)[0]}, "", nil
+	}
+	if !browser {
+		return nil, "★ 1 コマの CPU の予算（web.frameBudget）は web-check --browser で測る", nil
+	}
+	if _, err := cdp.FindChrome(); err != nil {
+		return nil, "★ Chrome が見つからないので 1 コマの CPU の予算（web.frameBudget）を測っていない", nil
+	}
+	measure, closeRef, err := chromeWebFrameMeasurer(dir)
+	if err != nil {
+		return nil, "", err
+	}
+	defer closeRef()
+	began := time.Now()
+	rows, err := measureWebFrameBudget(fb, measure)
+	if err != nil {
+		return []string{"1 コマの CPU を測れない: " + err.Error()}, "", nil
+	}
+	writeWebFrameRows(os.Stderr, fb, rows, time.Since(began))
+	return webFrameGateRed(fb, rows), "", nil
+}
+
 // webCheckResult は web-check の 1 束の結果。
 type webCheckResult struct {
 	Dir   string
@@ -292,6 +318,16 @@ func runWebCheck(dir string, browser bool, cond webMeasureConditions) (webCheckR
 		g.Red = append(g.Red, "draft の書き出し（"+strings.Join(b.DraftReasons, "・")+"）— --draft を付けずに書き出し直す")
 	}
 	g.Red = append(g.Red, webChecksRed(&b)...)
+	if fb := b.FrameBudget; fb != nil {
+		red, note, err := runWebFrameGate(dir, *fb, browser)
+		if err != nil {
+			return res, err
+		}
+		g.Red = append(g.Red, red...)
+		if note != "" {
+			g.Notes = append(g.Notes, note)
+		}
+	}
 	switch {
 	case b.Checks == nil:
 		g.Notes = append(g.Notes, "★ 4G のタイトルの確かめの記録が無い（0.105.0 までの書き出し）— web-check --browser で流す")

@@ -307,3 +307,31 @@ Studio が実際にその経路を毎フレーム通るかは未確認。
 - **確かめる事**: 継ぎ目の混ぜ方（sharpness）・物を動かした時に絵が流れない `Object` の空間・法線マップの向き・mipmap の選び方（3 方向で別の微分）。
 - **トリガー**: UV の無い形に絵を貼りたいゲームが、もう 1 本出た時（slapjam3_sky で 1 本目）。または締切の無い時に、Blender で UV を付ける手間を
   減らしたいと人が言った時。着手の前に人へ相談する（engine の拡張）。
+
+## 集まりの物をそのコマだけ隠す `withHiddenItems`（予定） / `withHideable`（予定）（2026-11-29 に試作して 0.119 から外した）
+
+- **トリガー**: 2 本目のゲームが、動かない物の集まりの物をコマごとに隠し始めた時。または締切の後の slapjam3_sky。
+  試作は枝 `spike-hidden-items`（0c37ec667。GL だけ）
+- **困り事**: 跳ぶ間など、`Scene3d.withoutItems` に渡す組がコマごとに替わると、そのたびに集まり全部を作り直す
+  （0.119 の知らせは 300 コマに 30 回で鳴る）。いまの逃げ道は、隠す物を集まりから出して `instances` に置くこと
+- **試作の形**: 集まりに `hidden` の鍵の組を持たせ、持ち越しの一致の比べには入れない。GL は持ち越したテクスチャの、
+  隠す物の 1 体ごとの値の 31 番（`withDitherOpacity` の割合）だけを 0 にして上げ直す（前のコマとの違いの物だけ・1×1 の texel）。
+  影は残る（`withDitherOpacity` の 0 と同じ）。CPU の描き手は毎コマ `Scene3d.instancesOf` から描くので、隠した物を除くだけで済む
+- **数**（GL・Mac の窓・vsync 切り・400 個・形 8 種・毎コマ 8 個を替える）: submit の中央値は、`withoutItems` で 4.4〜5.4 ms
+  （作り直しの split が 3.5〜4.5 ms）、試作で 0.9〜1.0 ms（隠さない時 0.5〜0.7 ms）
+- **危うい所**
+  - StaticBatch が 1 回しか使わない形をつないだ物（glb の part など）は、1 体ごとの値が無いので隠せない
+  - `withGroupTint` を掛けた集まりは中身を作り直すので、鍵から物を引けない
+  - 前のコマが読んでいるかもしれないテクスチャへ書く。Mac では待ちが出なかったが、WebGL2 とスマホは測っていない
+  - 診断の `drawn` は隠した物も数える
+  - 影も消したい用途には、影の地図の 1 体ごとの値（別の番号）の world を 0 倍にする書き換えが要る
+- **API の形の案**: 読み込みの時に `Scene3d.staticGroup(name, items) |> Scene3d.withHideable(keys)`（予定） で隠しうる鍵を宣言する
+  （その物はつながない）。毎コマは `Scene3d.withHiddenItems(keys, g)`（予定）で、宣言の外の鍵は 1 回知らせる）。
+  毎コマ替わる組が `withoutItems` へ行くのは、`withoutItems` を `staticGroup` を作る時の引数へ寄せて型で止める。
+  移る間は作り直しの知らせの文で `withHiddenItems` を勧める
+- **残り**
+  1. `withHideable` と、その鍵の物をつながない処理
+  2. WebGPU: 持ち越しの 1 体ごとの値の buffer（`WebGpuStatic.Carried#instances`）へ `writeBuffer` で 4 バイトを書く（render bundle は積み直さない）
+  3. GL のスクリーンショットで消えるのを確かめる（いまは位置の計算を頂点シェーダーの `instancePrelude` と突き合わせただけ）
+  4. slapjam3_sky の跳びで測る（179 コマ中 34 コマの作り直しが 0 になり、最大 61 ms の山が消えるか）
+  5. 診断の `drawn`・文書（docs/scene3d.md）・AGENTS.core の 1 行

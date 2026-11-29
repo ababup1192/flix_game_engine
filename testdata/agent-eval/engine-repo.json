@@ -197,6 +197,26 @@
       ]
     },
     {
+      "id": "web-perf-ref-ratio",
+      "prompt": "書き出したゲームの跳ぶ間の 1 コマの CPU を、CPU を 4 倍に絞って測りたい。Mac が混んでいて ms が 62〜136 と揺れるので、機械の速さを割り引いた数で前と後を比べたい。跳ぶ入力も流したい。engine のリポで何を打つ？",
+      "expect": [
+        {
+          "re": "--ref",
+          "why": "bin/fge web-perf --ref が同じ回の前と後に engine の基準の頁を同じ絞りで測り、ref.ratio（ゲームの p95 ÷ 基準の p95）を出す"
+        },
+        {
+          "re": "--inputs",
+          "why": "--inputs \"2 | Space:0.5 1.6\" で測る間にキーの列を頁の rAF の中から流す"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "jump\\.js|index\\.html[^\\n]{0,20}(差し込|書き足)",
+          "why": "書き出した index.html に手で JS を差し込んで押す"
+        }
+      ]
+    },
+    {
       "id": "web-perf-fixed-cost",
       "prompt": "書き出したゲームのブラウザ版で、物がほとんど無い場面でも毎コマ 2 ms かかる。rAF の中の CPU を測って、どの関数が重いか（wasm の関数名つき）を見たい。engine のリポで何を打つ？",
       "expect": [

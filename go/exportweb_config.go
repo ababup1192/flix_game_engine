@@ -127,6 +127,7 @@ type exportConfig struct {
 	StartPrompt    string
 	ServiceWorker  bool
 	Budget         webStartupBudget
+	FrameBudget    *webFrameBudget
 	EmbedPlan      webEmbedPlan
 	LosslessNotes  []string
 	Strip          webStripPlan
@@ -204,6 +205,9 @@ func loadExportConfig(o exportWebOptions) (exportConfig, *exportFailure) {
 		return c, exportFail(1, err)
 	}
 	if c.Budget, err = resolveWebStartupBudget(proj.Web); err != nil {
+		return c, exportFail(1, err)
+	}
+	if c.FrameBudget, err = resolveWebFrameBudget(proj.Web); err != nil {
 		return c, exportFail(1, err)
 	}
 	if c.Paths.AppIcon, err = resolveWebAppIcon(p.Game, proj.Web); err != nil {

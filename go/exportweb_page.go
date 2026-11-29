@@ -419,6 +419,7 @@ func writeExportPage(c exportConfig, a *exportAssembly, w wasmBuild) (string, *e
 	b.ServiceWorker = c.ServiceWorker
 	bookedBudget := c.Budget
 	b.StartupBudget = &bookedBudget
+	b.FrameBudget = c.FrameBudget
 	if c.Compress.WasmBrotli {
 		b.WasmBrotli = webWasmBrotliFile
 	}
