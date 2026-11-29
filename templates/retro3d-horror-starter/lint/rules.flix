@@ -45,8 +45,7 @@ mod GameLint {
                 |> allowIn(Fn.SfxRender_write, "Makefile の口（make sfx）が名前で呼ぶ入口")
                 |> allowIn(Fn.VideoRender_frames, "Makefile の口（make video）が名前で呼ぶ入口")
                 |> allowIn(Fn.VideoRender_jobs, "描き出しの常駐（HEADLESS_RESIDENT=1）が名前で呼ぶ入口の束"),
-            customRule({ id = "test-calc", check = testCalc })
-                |> allowIn(Fn.TestStarts_testEveryShotBuildsFromTheApp, "性質テストの決まり（どの場面も shot:<名前> の始まりで組める）。組めない場面の名前だけを集める"),
+            customRule({ id = "test-calc", check = testCalc }),
             customRule({ id = "test-branch", check = testBranch })
                 |> allowIn(Fn.TestRules_cast, "テストの中に書いた人物の Doc を読むだけ。読めない時の受け皿は人物の居ない既定で、それを使うテストは赤くなる")
                 |> allowIn(Fn.TestRules_layout, "テストの中に書いた配置の表を読むだけ。読めない時の受け皿は階の無い表で、それを使うテストは全部赤くなる")

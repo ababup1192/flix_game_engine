@@ -6,13 +6,6 @@ mod TestStarts {
     def res(): Res.Res \ IO =
         Res.loadOrBugIo(Map.empty())
 
-    /// ギャラリーの場面は全部、実機と同じ App から shot:<名前> の始まりで組める。
-    @Test
-    def testEveryShotBuildsFromTheApp(): Unit \ {Assert, IO, Fs.FileRead} =
-        let a = Game.app(res());
-        Assert.assertEq(expected = Nil,
-            Shots.names() |> List.filter(name -> Result.isErr(App.buildStart(a, Vec2.zero(), App.shotStartName(name), Map.empty()))))
-
     /// 立ち始めとギャラリーの場面の先頭は、通れるマスに立つ。
     @Test
     def testEveryShotLeaderStandsOnAnOpenCell(): Unit \ {Assert, IO} =

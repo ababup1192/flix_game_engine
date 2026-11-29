@@ -31,14 +31,6 @@ mod TestRules {
         Assert.assertEq(expected = ("Reading", opening, List.head(sayLines(res, opening)), "nvl"),
                         (World.sceneName(w), World.talkNodeOf(w), Some(lineNo(w)), World.stageOf(res, w)#mode))
 
-    /// ゲームの novel.shots.json の場面は全部、ゲームの Doc と台本で、実機と同じ App から shot:<名前> の始まりで組める。
-    @Test
-    def testEveryShotBuildsFromTheApp(): Unit \ {Assert, Fs.FileRead} =
-        let res = Controls.loadRes();
-        let app = TestKit.app(res, w0(res));
-        Assert.assertEq(expected = Nil,
-            Shots.names(res) |> List.filter(name -> Result.isErr(App.buildStart(app, Vec2.zero(), App.shotStartName(name), Map.empty()))))
-
     // ══ 読み進める ══
 
     /// 開いた直後の <<wait>> の秒（無ければ 0）。

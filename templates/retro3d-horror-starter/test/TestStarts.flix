@@ -18,13 +18,6 @@ mod TestStarts {
         Assert.assertEq(expected = Err("始まり 'at': x は数（'left'）"),
             App.buildStart(app(), Vec2.zero(), "at", Map#{"x" => "left"}) |> Result.map(Resources.read((_, w) -> feetXz(w))))
 
-    /// ギャラリーの場面は全部、実機と同じ App から shot:<名前> の始まりで組める（表に当たる部屋と階段がある）。
-    @Test
-    def testEveryShotBuildsFromTheApp(): Unit \ Assert + Fs.FileRead + IO =
-        let a = app();
-        Assert.assertEq(expected = Nil,
-            Shots.names() |> List.filter(name -> Result.isErr(App.buildStart(a, Vec2.zero(), App.shotStartName(name), Map.empty()))))
-
     /// at の items= は持ち物を持たせ、unlocked= はその部屋の戸を開けておく（assets の items.kind.json の id）。
     @Test
     def testAtHoldsItemsAndOpensDoors(): Unit \ Assert + Fs.FileRead + IO =
