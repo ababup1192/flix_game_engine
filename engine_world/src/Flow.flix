@@ -130,19 +130,19 @@ pub mod Flow {
     pub def worldProbe(): String = "world"
 
     pub def vocabOf(app: App.App[w, ef], world: w): Vocab =
-        let r = App.rec(app);
-        let table = App.Internal.RecFields.flowOf(r);
+        let { starts = starts, shots = shots, fingerprint = fingerprint, flow = flow | _ } = App.rec(app);
+        let App.Internal.RecFields.FlowOf.FlowOf(table) = flow;
         let roles = table#roles;
         { roles = roles(world) |> List.map(snd) |> List.distinct,
           probes = table#probes |> List.map(row -> (row#name, kindOf(row#read), row#doc)),
           drives = table#drives |> List.map(row -> (row#name, row#doc)),
-          starts = List.append(r#starts |> List.map(start -> (start#name, start#doc, start#args)),
-                               r#shots |> List.map(shot -> (App.shotStartName(shot#name), shot#doc, shot#args))),
+          starts = List.append(starts |> List.map(start -> (start#name, start#doc, start#args)),
+                               shots |> List.map(shot -> (App.shotStartName(shot#name), shot#doc, shot#args))),
           options = table#options,
           keys = GameEngine.allKeys() |> List.map(key -> "${key}"),
           ready = Option.nonEmpty(table#ready),
           replies = Option.nonEmpty(table#replies),
-          fingerprint = Option.nonEmpty(r#fingerprint),
+          fingerprint = Option.nonEmpty(fingerprint),
           saveLoad = Option.nonEmpty(table#saveRoundTrip) }
 
     def kindOf(probe: Probe[w]): Kind = match probe {
@@ -315,11 +315,42 @@ pub mod Flow {
           focused = true, padKind = None }
 
     /// 流している途中の物。frames と history は新しい順。awaiting = 返事を待っている押し方。
+    // WhyNot: frames と state を Played と StepState の record のまま持たない — App.Frame の欄が PlayState と Stop の型の木に展開され、
+    //   w に多相な runLine・press などの Monomorph が式ごとにその木を作り直して重い。
     type alias PlayState[w] = {
-        world = w, state = App.StepState, hand = Hand, frames = List[Played[w]], count = Int32,
+        world = w, state = StateOf, hand = Hand, frames = List[PlayedOf[w]], count = Int32,
         marks = Map[String, Int32], starts = List[(Int32, String)], history = List[w],
         awaiting = Option[Awaiting], served = Map[String, File]
     }
+
+    enum PlayedOf[w](Played[w])
+
+    enum StateOf(App.StepState)
+
+    def playedRec(p: PlayedOf[w]): Played[w] = match p { case PlayedOf.PlayedOf(r) => r }
+
+    def stateOf(c: PlayState[w]): App.StepState = match c#state { case StateOf.StateOf(s) => s }
+
+    /// 手順を流す間に使う App の欄（流し始めに 1 回だけ開く）。
+    // WhyNot: 行ごとの def で App.rec から読まない — App.Rec の型の木が式ごとに Monomorph で作り直され、w ごとに重い。
+    type alias Parts[w: Type, ef: Eff] = {
+        table = Table[w], reload = Option[(GameEngine.Key, w -> w \ {Fs.FileRead})], watch = List[(String, w -> w \ {Fs.FileRead})],
+        remoteHandlers = List[(String, (Map[String, String], w) -> Result[String, w] \ {Fs.FileRead})], closeRequest = Option[w -> w \ ef],
+        fingerprint = Option[w -> String], statusLine = Option[w -> String \ ef]
+    }
+
+    enum PartsOf[w: Type, ef: Eff](Parts[w, ef])
+
+    def partsOf(app: App.App[w, ef]): PartsOf[w, ef] =
+        let { flow = flow, reload = reload, watch = watch, remoteHandlers = remoteHandlers, closeRequest = closeRequest,
+              fingerprint = fingerprint, statusLine = statusLine | _ } = App.rec(app);
+        let App.Internal.RecFields.FlowOf.FlowOf(table) = flow;
+        PartsOf.PartsOf({ table = table, reload = reload, watch = watch, remoteHandlers = remoteHandlers, closeRequest = closeRequest,
+                          fingerprint = fingerprint, statusLine = statusLine })
+
+    def partsRec(p: PartsOf[w, ef]): Parts[w, ef] = match p { case PartsOf.PartsOf(r) => r }
+
+    def tableOf(ctx: Ctx[w, ef]): Table[w] = partsRec(ctx#parts)#table
 
     /// 返事を待っている押し方: 押した行・押す前の番号・まだ離していない物（None = 離し終えて、固定刻みで持ち越した押した瞬間が消化されるのを待つ）。
     type alias Awaiting = { line = Line, seq = Int64, release = Option[Pressed] }
@@ -344,12 +375,12 @@ pub mod Flow {
         let readyOn = script#ready |> Option.getWithDefault(true);
         let dt = roundToNanos(if (script#fps > 0.0) 1.0 / script#fps else 1.0 / 60.0);
         let fresh = if (pass == SaveLoadPass.Reload) Some(App.freshWorld(app, setup#design)) else None;
-        let ctx = { app = app, setup = setup, dt = dt, readyOn = readyOn, fresh = fresh };
-        let begin = { world = start#world, state = start#state, hand = freshHand(), frames = Nil, count = 0,
+        let ctx = { app = app, setup = setup, dt = dt, readyOn = readyOn, fresh = fresh, parts = partsOf(app) };
+        let begin = { world = start#world, state = StateOf.StateOf(start#state), hand = freshHand(), frames = Nil, count = 0,
                       marks = Map.empty(), starts = Nil, history = start#world :: Nil, awaiting = None,
                       served = Map.empty() };
-        let finish = (c: PlayState[w]) -> { frames = List.reverse(c#frames), marks = c#marks,
-                                         starts = List.reverse(c#starts), last = c#world, state = c#state,
+        let finish = (c: PlayState[w]) -> { frames = List.reverse(List.map(playedRec, c#frames)), marks = c#marks,
+                                         starts = List.reverse(c#starts), last = c#world, state = stateOf(c),
                                          notes = unjudgedNotes(ctx, c) };
         let stepped = script#lines |> List.foldLeft((acc, line) -> match acc {
             case Err(stop) => Err(stop)
@@ -368,7 +399,7 @@ pub mod Flow {
         }
 
     /// fresh = 読み直す流れの起動したての World（load に渡す）。None なら saveload の行で読み直さない。
-    type alias Ctx[w: Type, ef: Eff] = { app = App.App[w, ef], setup = Setup, dt = Float64, readyOn = Bool, fresh = Option[w] }
+    type alias Ctx[w: Type, ef: Eff] = { app = App.App[w, ef], setup = Setup, dt = Float64, readyOn = Bool, fresh = Option[w], parts = PartsOf[w, ef] }
 
     /// 前の押し方の返事を、この行が押す・World を差し替える前に確かめる（それ以外の行はそのまま）。
     /// 押したフレームで返事が無く、固定刻みで持ち越した押した瞬間も残っていない押し方だけが対象で、まだ押していれば失敗、離すだけなら離すフレームを 1 つ進めて確かめる。
@@ -388,7 +419,7 @@ pub mod Flow {
             case _                        => false
         };
         match c#awaiting {
-            case Some(wait) if jumps and Option.nonEmpty(wait#release) and isSettled(c#state) and not answered(ctx, c) =>
+            case Some(wait) if jumps and Option.nonEmpty(wait#release) and isSettled(stateOf(c)) and not answered(ctx, c) =>
                 if (isHeld(wait, c#hand))
                     Err({ cursor = c, at = wait#line, why = "押したが受け付けられなかった（返事の番号が進まない）", seen = "" })
                 else frames(ctx, line, 1, Set.empty(), noOpt(), c)
@@ -400,13 +431,13 @@ pub mod Flow {
         wait#release |> Option.exists(p -> not Set.isEmpty(Set.intersection(p#keys, hand#held)) or (p#button and hand#button))
 
     def runLine(ctx: Ctx[w, ef], line: Line, c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef + Fs.FileRead =
-        let r = App.rec(ctx#app);
+        let r = partsRec(ctx#parts);
         match line#step {
             case Step.Start(name, args, files) =>
                 match withServedFiles(files, () -> App.buildStart(ctx#app, ctx#setup#design, name, args)) {
                     case Err(why)  => Err({ cursor = c, at = line, why = why, seen = "" })
                     case Ok(world) =>
-                        Ok({ world = world, state = App.freshStepState(), hand = freshHand(), history = world :: Nil,
+                        Ok({ world = world, state = StateOf.StateOf(App.freshStepState()), hand = freshHand(), history = world :: Nil,
                              awaiting = None, starts = (c#count, name) :: c#starts | c })
                 }
             case Step.Tap(target, opt)        => press(ctx, line, target, None, opt, c)
@@ -420,12 +451,12 @@ pub mod Flow {
             case Step.Wait(span, opt)   => frames(ctx, line, countOf(ctx, span, opt), Set.empty(), opt, c)
             case Step.Until(expr, max)  => waitFor(ctx, line, None, expr, framesIn(ctx, max), c)
             case Step.Drive(name, expr, max) =>
-                match App.Internal.RecFields.flowOf(r)#drives |> List.find(row -> row#name == name) {
+                match r#table#drives |> List.find(row -> row#name == name) {
                     case None      => Err({ cursor = c, at = line, why = "操作 '${name}' は表に無い", seen = "" })
                     case Some(row) => waitFor(ctx, line, Some(row), expr, framesIn(ctx, max), c)
                 }
             case Step.Expect(expr) =>
-                if (holds(ctx#app, expr, c#world)) Ok(c)
+                if (holdsWith(ctx#app, ctx#parts, expr, c#world)) Ok(c)
                 else Err({ cursor = c, at = line, why = "expect が立たない: ${showExpr(expr)}", seen = showExpr(expr) })
             case Step.Mark(name) => Ok({ marks = Map.insert(name, c#count, c#marks) | c })
             case Step.Reload(target, files) =>
@@ -458,7 +489,7 @@ pub mod Flow {
             case Step.SaveLoad => saveLoadLine(ctx, line, c)
             case Step.Rewind(back) =>
                 match List.nth(back, c#history) {
-                    case Some(world) => Ok({ world = world, history = List.drop(back, c#history), state = App.Internal.Physics.afterJump(c#state) | c })
+                    case Some(world) => Ok({ world = world, history = List.drop(back, c#history), state = StateOf.StateOf(App.Internal.Physics.afterJump(stateOf(c))) | c })
                     case None => Err({ cursor = c, at = line, why = "rewind ${Int32.toString(back)}: そこまでの履歴が無い", seen = "" })
                 }
         }
@@ -471,7 +502,7 @@ pub mod Flow {
         let cut = (world: w) -> { world = world, history = world :: Nil, awaiting = None | c };
         let stop = why -> { cursor = c, at = line, why = "saveload: ${why}", seen = "" };
         let held = not Set.isEmpty(c#hand#held) or c#hand#button;
-        let trip = App.Internal.RecFields.flowOf(App.rec(ctx#app))#saveRoundTrip;
+        let trip = tableOf(ctx)#saveRoundTrip;
         if (held) Err(stop("押しっぱなしの物がある（release してから書く）"))
         else match (ctx#fresh, trip) {
             case (None, _)               => Ok(cut(c#world))
@@ -497,7 +528,7 @@ pub mod Flow {
         let checked = ctx#readyOn and not raw;
         let readied = if (checked) untilReady(ctx, line, c0) else Ok(c0);
         readied |> Result.flatMap(c -> {
-            let replies = App.Internal.RecFields.flowOf(App.rec(ctx#app))#replies;
+            let replies = tableOf(ctx)#replies;
             let keys = keysOf(ctx, target, c#world);
             let clicking = match target { case Target.Point(x, y) => Some({ x = x, y = y }) case _ => None };
             if (Option.isEmpty(clicking) and Set.isEmpty(keys))
@@ -546,7 +577,7 @@ pub mod Flow {
 
     /// 入力を受けられるまで（ready が Ready になるまで）何も触らずに待つ。今の World で問う（1 フレーム遅れてよい）。
     def untilReady(ctx: Ctx[w, ef], line: Line, c0: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
-        match App.Internal.RecFields.flowOf(App.rec(ctx#app))#ready {
+        match tableOf(ctx)#ready {
             case None => Ok(c0)
             case Some(readyOf) =>
                 def loop(left: Int32, c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef = match readyOf(c#world) {
@@ -562,7 +593,7 @@ pub mod Flow {
     def waitFor(ctx: Ctx[w, ef], line: Line, drive: Option[DriveRow[w]], expr: Expr, max: Int32,
                 c0: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
         def loop(left: Int32, waited: Float64, c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
-            if (holds(ctx#app, expr, c#world)) Ok(c)
+            if (holdsWith(ctx#app, ctx#parts, expr, c#world)) Ok(c)
             else if (left <= 0)
                 Err({ cursor = c, at = line, why = "待ちが max（${Int32.toString(max)} フレーム）に当たった: ${showExpr(expr)}",
                       seen = showExpr(expr) })
@@ -602,7 +633,20 @@ pub mod Flow {
         if (c#count >= ctx#setup#limit)
             Err({ cursor = c, at = line, why = "フレームの上限（${Int32.toString(ctx#setup#limit)}）に当たった", seen = "" })
         else {
-            let hand = c#hand;
+            let (frame, nextHand) = frameOf(ctx#setup#design, dt, extra, opt, c#hand);
+            let (step, state) = App.traceFrame(ctx#app, frame, stateOf(c), c#world);
+            let next = { world = step#after, state = StateOf.StateOf(state), hand = nextHand, count = c#count + 1,
+                         frames = PlayedOf.PlayedOf({ step = step, state = state }) :: c#frames,
+                         history = List.take(App.historyLimit(), step#after :: c#history) | c };
+            match next#awaiting {
+                case Some(wait) => judgeAwaiting(ctx, wait, nextHand#prevDown, nextHand#prevButton, next)
+                case None       => Ok(next)
+            }
+        }
+
+    /// 手の様子 hand と opt から 1 フレームの Frame と、そのフレームの後の手の様子を組む。
+    // WhyNot: advance の中で組まない — advance は w に多相で、App.Frame の record の式が w ごとに Monomorph で作り直される。
+    def frameOf(design: Vec2.Vec2, dt: Float64, extra: Set[Key], opt: Opt, hand: Hand): (App.Frame, Hand) =
             let down = opt#keys |> Option.getWithDefault(Set.union(hand#held, extra));
             let cursor = opt#at |> Option.getWithDefault(hand#cursor);
             let button = opt#mouse or hand#button;
@@ -614,7 +658,7 @@ pub mod Flow {
             let padKind = if (Option.nonEmpty(opt#padKind)) opt#padKind else hand#padKind;
             let frame = { down = down,
                           justPressed = opt#pressed |> Option.getWithDefault(Set.difference(down, hand#prevDown)),
-                          dt = dt, viewport = ctx#setup#design, cursor = cursor,
+                          dt = dt, viewport = design, cursor = cursor,
                           mouseDown = button,
                           mouseClicked = leftClicked,
                           mouseButtons = withLeft(button, opt#otherButtons),
@@ -626,17 +670,9 @@ pub mod Flow {
                           windowFocused = focused,
                           mouseDelta = opt#look |> Option.getWithDefault(App.Internal.Frame.cursorDelta(hand#prevCursor, cursor))
                           | App.emptyFrame() };
-            let (step, state) = App.traceFrame(ctx#app, frame, c#state, c#world);
             let nextHand = { cursor = cursor, prevDown = down, prevButton = button, prevOtherButtons = opt#otherButtons, prevCursor = Some(cursor),
                              held = opt#keys |> Option.getWithDefault(hand#held), focused = focused, padKind = padKind | hand };
-            let next = { world = step#after, state = state, hand = nextHand, count = c#count + 1,
-                         frames = { step = step, state = state } :: c#frames,
-                         history = List.take(App.historyLimit(), step#after :: c#history) | c };
-            match next#awaiting {
-                case Some(wait) => judgeAwaiting(ctx, wait, down, button, next)
-                case None       => Ok(next)
-            }
-        }
+            (frame, nextHand)
 
     /// others（右と中）に、left が真なら左を足した集合。
     def withLeft(left: Bool, others: Set[GameEngine.MouseButton]): Set[GameEngine.MouseButton] =
@@ -664,7 +700,7 @@ pub mod Flow {
 
     /// 返事を待っている押し方の番号が進んだか。
     def answered(ctx: Ctx[w, ef], c: PlayState[w]): Bool =
-        match (c#awaiting, App.Internal.RecFields.flowOf(App.rec(ctx#app))#replies) {
+        match (c#awaiting, tableOf(ctx)#replies) {
             case (Some(wait), Some(f)) => f(c#world) != wait#seq
             case _                     => true
         }
@@ -675,7 +711,7 @@ pub mod Flow {
         let stillDown = wait#release |> Option.exists(p -> not Set.isEmpty(Set.intersection(p#keys, down)) or (p#button and button));
         if (answered(ctx, c)) Ok({ awaiting = None | c })
         else if (stillDown) Ok(c)
-        else if (isSettled(c#state))
+        else if (isSettled(stateOf(c)))
             Err({ cursor = c, at = wait#line, why = "押したが受け付けられなかった（返事の番号が進まない）", seen = "" })
         else Ok({ awaiting = Some({ release = None | wait }) | c })
 
@@ -705,7 +741,7 @@ pub mod Flow {
     def keysOf(ctx: Ctx[w, ef], target: Target, world: w): Set[Key] =
         match target {
             case Target.Role(name) =>
-                let roles = App.Internal.RecFields.flowOf(App.rec(ctx#app))#roles;
+                let roles = tableOf(ctx)#roles;
                 roles(world) |> List.find(entry -> snd(entry) == name) |> Option.map(entry -> Set#{fst(entry)})
                     |> Option.getWithDefault(Set.empty())
             case Target.Keys(keys)  => keys
@@ -736,15 +772,17 @@ pub mod Flow {
     // ── 問い ──
 
     /// 問いの式が今の World で立っているか。表に無い名前・型の違う比べは立たない（読み手と check が先に止める）。
-    pub def holds(app: App.App[w, ef], expr: Expr, world: w): Bool =
+    pub def holds(app: App.App[w, ef], expr: Expr, world: w): Bool = holdsWith(app, partsOf(app), expr, world)
+
+    def holdsWith(app: App.App[w, ef], parts: PartsOf[w, ef], expr: Expr, world: w): Bool =
         match expr {
-            case Expr.Not(inner)    => not holds(app, inner, world)
-            case Expr.Both(a, b)    => holds(app, a, world) and holds(app, b, world)
-            case Expr.Name(name)    => match valueOf(app, name, world) {
+            case Expr.Not(inner)    => not holdsWith(app, parts, inner, world)
+            case Expr.Both(a, b)    => holdsWith(app, parts, a, world) and holdsWith(app, parts, b, world)
+            case Expr.Name(name)    => match valueWith(app, parts, name, world) {
                 case Some(Value.Flag(on)) => on
                 case _                    => false
             }
-            case Expr.Compare(name, cmp, text) => match valueOf(app, name, world) {
+            case Expr.Compare(name, cmp, text) => match valueWith(app, parts, name, world) {
                 case Some(Value.Num(x)) => match Float64.fromString(text) {
                     case Some(y) => compareNum(cmp, x, y)
                     case None    => false
@@ -779,11 +817,13 @@ pub mod Flow {
         case Flag(Bool)
     }
 
-    pub def valueOf(app: App.App[w, ef], name: String, world: w): Option[Value] =
-        let r = App.rec(app);
+    pub def valueOf(app: App.App[w, ef], name: String, world: w): Option[Value] = valueWith(app, partsOf(app), name, world)
+
+    def valueWith(app: App.App[w, ef], parts: PartsOf[w, ef], name: String, world: w): Option[Value] =
+        let r = partsRec(parts);
         if (name == fingerprintProbe()) r#fingerprint |> Option.map(f -> Value.Text(fingerprintOf(f(world))))
         else if (name == worldProbe()) Some(Value.Text(WorldHash.sha256Of(App.summaryWorldOf(app, world))))
-        else App.Internal.RecFields.flowOf(r)#probes |> List.find(row -> row#name == name) |> Option.map(row -> match row#read {
+        else r#table#probes |> List.find(row -> row#name == name) |> Option.map(row -> match row#read {
             case Probe.Num(f)  => Value.Num(f(world))
             case Probe.Text(f) => Value.Text(f(world))
             case Probe.Flag(f) => Value.Flag(f(world))
@@ -814,13 +854,13 @@ pub mod Flow {
     /// 式に出てくる名前の今の値（失敗の知らせ）と statusLine。
     def seenOf(ctx: Ctx[w, ef], exprText: String, world: w): String \ ef =
         let names = namesIn(exprText);
-        let values = names |> List.map(name -> match valueOf(ctx#app, name, world) {
+        let values = names |> List.map(name -> match valueWith(ctx#app, ctx#parts, name, world) {
             case Some(Value.Num(x))   => "${name}=${x}"
             case Some(Value.Text(x))  => "${name}=${x}"
             case Some(Value.Flag(on)) => "${name}=${on}"
             case None                 => "${name}=?"
         }) |> String.intercalate(" ");
-        let status = match App.rec(ctx#app)#statusLine {
+        let status = match partsRec(ctx#parts)#statusLine {
             case Some(line) => line(world)
             case None       => ""
         };

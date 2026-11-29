@@ -67,25 +67,36 @@ pub mod App.Internal.Frame {
 
     /// App.advanceFrame の中身。
     pub def advance(app: App.App[w, ef], frame: App.Frame, state: App.StepState, world: w): (w, App.StepState) \ ef =
-        let r = App.rec(app);
+        let { fixedStep = fixedStep, updateSystems = updateSystems | _ } = App.rec(app);
+        let App.Internal.RecFields.SystemsOf.SystemsOf(systems) = updateSystems;
+        let (subFrames, next) = subFramesOf(fixedStep, frame, state);
+        let ticked = App.tickClocks(app, dtOf(frame), world);
+        let advanced = List.foldLeft((acc, subFrame) -> applySystems(subFrame, systems, acc), ticked, subFrames);
+        match fixedStep {
+            case None => (advanced, next)
+            case Some(fixedDt) =>
+                // 物理は系の後に、遊びの時計で貯めた別の貯めで回す（系が 0 回のコマでも物理は進みうる・ポーズの間は進まない）。
+                let (physical, physicsCarry) = App.Internal.Physics.advance(app, fixedDt, state#physicsCarry, advanced);
+                (physical, { physicsCarry = physicsCarry | next })
+        }
+
+    def dtOf(frame: App.Frame): Float64 = frame#dt
+
+    /// advance の w に依らない所: 系へ順に渡す Frame の列（実時間を置いた物・固定刻みなら回数だけ）と、次の状態（physicsCarry は state のまま）。
+    // WhyNot: advance の中で組まない — advance は w に多相で、App.Frame の record の式が w ごとに Monomorph で作り直される。
+    def subFramesOf(fixedStep: Option[Float64], frame: App.Frame, state: App.StepState): (List[App.Frame], App.StepState) =
         let real = Clock.advance(Clock.paceOf(Clock.Run.Running), frame#dt, state#real);
         let stamped = { realNow = Clock.nowOf(real) | frame };
-        let ticked = App.tickClocks(app, frame#dt, world);
-        match r#fixedStep {
-            case None => (applySystems(stamped, App.Internal.RecFields.updateSystemsOf(r), ticked), { real = real | state })
+        match fixedStep {
+            case None => (stamped :: Nil, { real = real | state })
             case Some(fixedDt) =>
                 let (steps, nextCarry) = fixedSteps(state#carry, frame#dt, fixedDt);
                 let merged = mergeEdges(state#pending, stamped);
                 let firstFrame = { dt = fixedDt | merged };
                 let laterFrame = suppressEdges(firstFrame);
-                let advanced = List.range(0, steps) |> List.foldLeft((acc, i) -> {
-                    let subFrame = if (i == 0) firstFrame else laterFrame;
-                    applySystems(subFrame, App.Internal.RecFields.updateSystemsOf(r), acc)
-                }, ticked);
-                // 物理は系の後に、遊びの時計で貯めた別の貯めで回す（系が 0 回のコマでも物理は進みうる・ポーズの間は進まない）。
-                let (physical, physicsCarry) = App.Internal.Physics.advance(app, fixedDt, state#physicsCarry, advanced);
+                let subFrames = List.range(0, steps) |> List.map(i -> if (i == 0) firstFrame else laterFrame);
                 let pending = if (steps == 0) pendingOf(merged) else noPending();
-                (physical, { carry = nextCarry, pending = pending, real = real, physicsCarry = physicsCarry })
+                (subFrames, { carry = nextCarry, pending = pending, real = real, physicsCarry = state#physicsCarry })
         }
 
 }

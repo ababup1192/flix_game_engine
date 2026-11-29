@@ -386,7 +386,7 @@ mod Render3d.TestStaticRows {
         let once = build(freshPlanner(Render3d.DrawMode.Instanced), freshTables(), answer, false, sceneOf(Nil), g);
         let shape = (r: CarriedRows) -> (Array.toList(r#list#rows), Array.toList(r#shadowList#rows), r#instanceCount, Array.toList(r#list#values), r#timeAt,
                                          Vector.length(r#requests), r#placed, r#combinedAway, List.map(i -> r#instances.get(i), List.range(0, r#instances.capacity())));
-        (shape(once) == shape(stepped), Ref.get(b#phase) == Render3d.StaticRows.BuildPhase.Done)
+        (shape(once) == shape(stepped), Render3d.StaticRows.buildPhaseOf(b) == Render3d.StaticRows.BuildPhase.Done)
 
     /// city の後ろに、形の違う tint 白の箱 12 個（1 回しか使わない形）を足した集まり。
     def cityWithLooseBoxes(): Scene3d.StaticGroup =
