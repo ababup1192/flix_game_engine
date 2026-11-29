@@ -60,6 +60,7 @@ mod Render3d.Material {
                          m: Scene3d.MaterialFields, head: MeshDraw): Unit \ IO =
         let locs = entry#uniforms#locs;
         put1f(gl, locs, R3dUniform.Cutout, RenderUtil.f32(Scene3d.cutoutUniformOf(m)));
+        putWind(gl, locs, m);
         // WhyNot: ShaderDoc.materialParamValues で並べない — あちらは上限を超えた tex を 0 にする前の Spec から名前を拾い、
         //   compile3d が uParamN に割り当てた並び（0 にした後）と食い違う余地がある。uniform を宣言した側の並びで引く。
         entry#paramNames |> List.forEachWithIndex((i, name) ->
@@ -71,6 +72,16 @@ mod Render3d.Material {
         Array.put(Int32.max(units, Array.get(1, bound)), 1, bound);
         if (entry#normalMapped) Array.put(1, 2, bound) else ();
         if (entry#lightmapped) Array.put(1, 3, bound) else ()
+
+    /// 風の版のプログラムに uWindWave・uWindShape を入れる（宣言していないプログラムは何もしない）。
+    def putWind(gl: GlContext, locs: Render3d.Uniforms.UniformLocations, m: Scene3d.MaterialFields): Unit \ IO =
+        if (not Render3d.Uniforms.has(R3dUniform.WindWave, locs)) ()
+        else {
+            let v = Scene3d.Internal.Wind.uniformOf(m);
+            let at = (i: Int32) -> RenderUtil.f32(Vector.get(i, v));
+            put4f(gl, locs, R3dUniform.WindWave, at(0), at(1), at(2), at(3));
+            put4f(gl, locs, R3dUniform.WindShape, at(4), at(5), at(6), at(7))
+        }
 
     /// drawMesh を、look#coverage なら alpha to coverage を付けて（cutout を discard でなく出す α を標本の数に使って抜き、書く α は 1。GL_SAMPLE_ALPHA_TO_ONE）・
     /// look#doubleSided ならカリングを切って呼ぶ（呼んだ後に戻す）。
@@ -533,12 +544,12 @@ mod Render3d.Material {
         let glsl = ShaderGen.compile3d(spec, emission, metallicRoughness, kind#materialOcclusion);
         let label = "scene3d:material" + (if (kind#skinned) ":skin" else "") + (if (kind#uv) ":uv" else "")
             + (if (kind#normalMap) ":nm" else "") + (if (kind#lightmap) ":lm" else "") + (if (kind#blend) ":bl" else "")
-            + (if (kind#doubleSided) ":ds" else "") + (if (kind#coverage) ":cov" else "") + (if (kind#metallicRoughness) ":mr" else "") + (if (kind#screenAoOnBlend) ":ab" else "") + (if (kind#materialOcclusion) ":occ" else "")
+            + (if (kind#doubleSided) ":ds" else "") + (if (kind#coverage) ":cov" else "") + (if (kind#metallicRoughness) ":mr" else "") + (if (kind#screenAoOnBlend) ":ab" else "") + (if (kind#materialOcclusion) ":occ" else "") + (if (kind#wind) ":wind" else "")
             + String.replace(src = "+", dst = ":", Render3d.ProgramKey.variantKeyOf(kind#variant)) + ":${m#spec#name}";
         noteMaterialBuild(state, label, reason);
         let fragment = Render3d.ShaderLibrary.materialGlsl(state#shaders, kind, m#cutout, glsl);
         let vertex = Render3d.ShaderLibrary.optionalGlsl(state#shaders,
-            ShaderSourceKey.MaterialVertex({ skinned = kind#skinned, uv = kind#uv, lightmap = kind#lightmap, psx = kind#variant#psx }));
+            ShaderSourceKey.MaterialVertex({ skinned = kind#skinned, uv = kind#uv, lightmap = kind#lightmap, psx = kind#variant#psx, wind = kind#wind }));
         let (program, sources) = match (vertex, fragment) {
             case (Some(vs), Some(fs)) => match RenderShader.tryCreateProgram(gl, vs, fs, label) {
                 case Some(p) => (p, vs :: fs :: Nil)

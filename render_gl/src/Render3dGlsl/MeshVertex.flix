@@ -6,16 +6,16 @@ mod Render3dGlsl.MeshVertex {
     /// 骨の無い・uv の無い版。psx なら頂点を丸める。
     pub def meshSource(psx: Bool): String =
         meshSourceOf({ declarations = "", prelude = "", position = "vec4(aPos, 1.0)", normal = "aNormal", tangent = None, uv2 = false,
-                       vertexColorToLinear = false, psx = psx })
+                       vertexColorToLinear = false, psx = psx, wind = false })
 
     /// 頂点の色のプログラム（lit）の版。頂点の色を線形の量へ戻してから渡す。
     pub def litSource(skinned: Bool, psx: Bool): String =
         if (skinned)
             meshSourceOf({ declarations = skinDeclarations() + Render3dGlsl.colorSpaceSource(), prelude = skinPrelude(), position = "skin * vec4(aPos, 1.0)",
-                           normal = "mat3(skin) * aNormal", tangent = None, uv2 = false, vertexColorToLinear = true, psx = psx })
+                           normal = "mat3(skin) * aNormal", tangent = None, uv2 = false, vertexColorToLinear = true, psx = psx, wind = false })
         else
             meshSourceOf({ declarations = Render3dGlsl.colorSpaceSource(), prelude = "", position = "vec4(aPos, 1.0)", normal = "aNormal",
-                           tangent = None, uv2 = false, vertexColorToLinear = true, psx = psx })
+                           tangent = None, uv2 = false, vertexColorToLinear = true, psx = psx, wind = false })
 
     /// 骨つきの・uv の無い版。
     pub def skinnedSource(psx: Bool): String =
@@ -27,25 +27,28 @@ mod Render3dGlsl.MeshVertex {
             tangent = None,
             uv2 = false,
             vertexColorToLinear = false,
-            psx = psx })
+            psx = psx,
+            wind = false })
 
-    /// 材質のプログラムの版。
-    pub def materialSource(kind: { skinned = Bool, uv = Bool, lightmap = Bool }, psx: Bool): String =
+    /// 材質のプログラムの版。wind なら world の頂点を r3d_windOffset で動かす（Scene3d.withWind）。
+    pub def materialSource(kind: { skinned = Bool, uv = Bool, lightmap = Bool }, psx: Bool, wind: Bool): String =
+        let plain = { declarations = "", prelude = "", position = "vec4(aPos, 1.0)", normal = "aNormal", tangent = None, uv2 = false,
+                      vertexColorToLinear = false, psx = psx, wind = wind };
+        let skinned = { declarations = skinDeclarations(), prelude = skinPrelude(), position = "skin * vec4(aPos, 1.0)", normal = "mat3(skin) * aNormal" | plain };
         match (kind#skinned, kind#uv, kind#lightmap) {
-            case (false, false, false) => meshSource(psx)
-            case (true, false, _)      => skinnedSource(psx)
-            case (false, false, true)  =>
-                meshSourceOf({ declarations = uv2Declarations(), prelude = "", position = "vec4(aPos, 1.0)", normal = "aNormal",
-                               tangent = None, uv2 = true, vertexColorToLinear = false, psx = psx })
+            case (false, false, false) => meshSourceOf(plain)
+            case (true, false, _)      => meshSourceOf(skinned)
+            case (false, false, true)  => meshSourceOf({ declarations = uv2Declarations(), uv2 = true | plain })
             case (false, true, lm)     =>
-                meshSourceOf({ declarations = surfaceDeclarations(psx) + (if (lm) uv2Declarations() else ""), prelude = "",
-                               position = "vec4(aPos, 1.0)", normal = "aNormal", tangent = Some("aTangent.xyz"), uv2 = lm,
-                               vertexColorToLinear = false, psx = psx })
+                meshSourceOf({ declarations = surfaceDeclarations(psx) + (if (lm) uv2Declarations() else ""), tangent = Some("aTangent.xyz"), uv2 = lm | plain })
             case (true, true, _)       =>
-                meshSourceOf({ declarations = skinDeclarations() + surfaceDeclarations(psx), prelude = skinPrelude(),
-                               position = "skin * vec4(aPos, 1.0)", normal = "mat3(skin) * aNormal",
-                               tangent = Some("mat3(skin) * aTangent.xyz"), uv2 = false, vertexColorToLinear = false, psx = psx })
+                meshSourceOf({ declarations = skinDeclarations() + surfaceDeclarations(psx), tangent = Some("mat3(skin) * aTangent.xyz") | skinned })
         }
+
+    /// 風の版の宣言（uWindWave・uWindShape・uTime と r3d_windOffset）。
+    def windDeclarations(): String =
+        Render3d.Uniforms.glslDeclarations(R3dUniform.WindWave :: R3dUniform.WindShape :: R3dUniform.Time :: Nil) +
+        ShaderAst.Glsl.print(Render3dShaders.windOffset() :: Nil)
 
     def uv2Declarations(): String =
         "layout (location = 7) in vec2 aUv2;\n" +
@@ -106,10 +109,11 @@ mod Render3dGlsl.MeshVertex {
     /// position = model を掛ける前の形の座標（vec4）・normal = normalMatrix を掛ける前の法線（vec3）・
     /// tangent = model の左上 3×3 を掛ける前のタンジェントの xyz（vec3。uv の無い形は None で vUv・vTangent を出さない）。
     /// タンジェントの w には model の左上 3×3 の行列式の符号を掛ける（鏡写しの置き方で絵の上の向きを保つ）。
-    /// vertexColorToLinear = 頂点の色を r3d_srgbToLinear3 に通すか（declarations に Render3dGlsl.colorSpaceSource() を入れる）。
+    /// vertexColorToLinear = 頂点の色を r3d_srgbToLinear3 に通すか（declarations に Render3dGlsl.colorSpaceSource() を入れる）・
+    /// wind = world の頂点に r3d_windOffset(形の座標, world, 頂点の色, uTime, uWindWave, uWindShape) を足すか（法線は動かさない）。
     // WhyNot: タンジェントを normalMatrix で写さない — 法線の行列は面に垂直な向きを保つための物で、面の上の向きは model のまま写る。
     def meshSourceOf(parts: { declarations = String, prelude = String, position = String, normal = String,
-                              tangent = Option[String], uv2 = Bool, vertexColorToLinear = Bool, psx = Bool }): String =
+                              tangent = Option[String], uv2 = Bool, vertexColorToLinear = Bool, psx = Bool, wind = Bool }): String =
         // WhyNot: 画面の上でまっすぐつなぐ uv を noperspective で出さない — GLSL ES 3.00（WebGL2）には無い語で、スマホの GL ES の上の ANGLE ではコンパイルが落ちる。
         // uv と w を掛けて遠近で補正する普通の varying で送り、フラグメントで w で割り戻すと同じ値になる（gl_Position が決まった後に書く）。
         let affineUv = match parts#tangent {
@@ -129,6 +133,7 @@ mod Render3dGlsl.MeshVertex {
         "layout (location = 2) in vec3 aColor;\n" +
         parts#declarations +
         (if (parts#psx) vertexSnapSource() else "") +
+        (if (parts#wind) windDeclarations() else "") +
         instanceDeclarations() +
         Render3d.Uniforms.glslDeclarations(R3dUniform.View :: R3dUniform.Proj :: Nil) +
         "out vec3 vWorld;\n" +
@@ -137,7 +142,11 @@ mod Render3dGlsl.MeshVertex {
         "void main() {\n" +
         instancePrelude() +
         parts#prelude +
-        "    vec4 world = model * " + parts#position + ";\n" +
+        (if (parts#wind)
+            "    vec4 localPosition = " + parts#position + ";\n" +
+            "    vec4 world = model * localPosition;\n" +
+            "    world.xyz += r3d_windOffset(localPosition.xyz, world.xyz, aColor, uTime, uWindWave, uWindShape);\n"
+         else "    vec4 world = model * " + parts#position + ";\n") +
         "    vWorld = world.xyz;\n" +
         "    vNormal = (normalMatrix * vec4(" + parts#normal + ", 0.0)).xyz;\n" +
         (if (parts#vertexColorToLinear) "    vColor = r3d_srgbToLinear3(aColor);\n" else "    vColor = aColor;\n") +

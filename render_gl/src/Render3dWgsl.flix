@@ -191,8 +191,11 @@ pub mod Render3dWgsl {
     pub def materialVertexSource(uv: Bool, lightmap: Bool, skinned: Bool): String = materialVertexSourceFor(uv, lightmap, skinned, false)
 
     /// psx（PS1 風の変種）なら頂点を丸め、uv つきの版は画面の上でまっすぐつなぐ uv（location 8 の vUvAffine）も出す版の materialVertexSource。
-    pub def materialVertexSourceFor(uv: Bool, lightmap: Bool, skinned: Bool, psx: Bool): String =
-        Render3dWgsl.MeshVertex.materialSource(uv, lightmap, skinned, psx)
+    pub def materialVertexSourceFor(uv: Bool, lightmap: Bool, skinned: Bool, psx: Bool): String = materialVertexSourceOf(uv, lightmap, skinned, psx, false)
+
+    /// wind なら world の頂点を風で動かす版（group 1 の sg と r3dDraw をvertex ステージでも読む）の materialVertexSourceFor。
+    pub def materialVertexSourceOf(uv: Bool, lightmap: Bool, skinned: Bool, psx: Bool, wind: Bool): String =
+        Render3dWgsl.MeshVertex.materialSource(uv, lightmap, skinned, psx, wind)
 
     /// 空の色の式 skyAt(向き)（Render3dGlsl.skyLightSource と同じ木）。
     pub def skyLightSource(): String = ShaderAst.Wgsl.print(Render3dShaders.skyAt() :: Nil)

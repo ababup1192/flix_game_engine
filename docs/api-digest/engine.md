@@ -1508,7 +1508,13 @@
 - 法線マップ。texture = 絵の名前（タンジェント空間・緑が絵の上）・strength = でこぼこの強さ（1 で絵のまま）。
   `pub type alias NormalMap = { texture = String, strength = Float64 }`
 - 材質の中身。spec の Out の色 = 光を当てる前の色・params = spec の Param・
-  `pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade], normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64, metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64], texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, occlusion = Option[Occlusion], cutoutThreshold = Float64 }`
+  `pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade], normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64, metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64], texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset] }`
+- 頂点シェーダーが world の頂点を動かす量（Unreal の材質の World Position Offset）。Wind = 風で揺らす。
+  `pub enum WorldPositionOffset { case Wind(Wind) }`
+- 揺れの重み（0 = 動かない・1 = strength まで動く）。Height(h) = 形の座標（world の行列を掛ける前・骨つきは曲げた後）の y を h で割って 0..1 に丸めた値
+  `pub enum WindWeight with Eq { case Height(Float64) case VertexColorRed }`
+- 風の揺れ。direction = 地面の上の揺れる向き（world の (x, z)。長さは使わない・0 なら揺れない）・strength = 揺れの幅の上限（world の長さ）・frequency = 1 秒に揺れる回数（Hz）・
+  `pub type alias Wind = { direction = Vec2.Vec2, strength = Float64, frequency = Float64, wavelength = Float64, weight = WindWeight }`
 - 材質の AO の絵（glTF の occlusionTexture と同じ決まり: R = 光の届く割合・掛ける値 = 1 + strength × (R − 1)）。
   `pub type alias Occlusion = { texture = String, strength = Float64 }`
 - 材質の金属っぽさ（metallic・0 で絶縁体・1 で金属）と粗さ（roughness・0 で鏡・1 でざらざら）。どちらも 0..1。
@@ -1537,6 +1543,18 @@
   `pub def cutoutUniformOf(m: MaterialFields): Float64`
 - cutoutThreshold の既定（Scene3d.material が入れる値）。
   `pub def defaultCutoutThreshold(): Float64`
+- 頂点を風で揺らす（草・葉・旗）。world の頂点に windOffsetAt の量を足す（GL・WebGPU は頂点シェーダー・CPU の描き手は同じ式・時刻は場面の time）。
+  `pub def withWind(w: Wind, m: Material3d): Material3d`
+- 頂点を動かす量を外す（withWind の前に戻す）。
+  `pub def withoutWorldPositionOffset(m: Material3d): Material3d`
+- 材質の風（withWind で入れた値。無ければ None）。
+  `pub def windOf(m: Material3d): Option[Wind]`
+- windOf の MaterialFields の版（描き手が使う）。
+  `pub def windOfFields(m: MaterialFields): Option[Wind]`
+- 草の板の既定の風（+x へ・幅 0.1・1 秒に 0.5 回・波の間隔 4・形の y = 1 で幅いっぱい）。{ strength = .. | defaultWind() } で替える。
+  `pub def defaultWind(): Wind`
+- 風 w が、形の座標 local・world の位置 world・頂点の色の R・時刻 time の頂点を動かす量 = (向きの x, 0, 向きの z) × strength × 重み k ×
+  `pub def windOffsetAt(w: Wind, local: Vec3.Vec3, world: Vec3.Vec3, vertexColorRed: Float64, time: Float64): Vec3.Vec3`
 - on が真なら半透明（窓ガラス・網・水面）: 色 = spec の色 × α + 下の色 × (1 − α)。深度は読むが書かない（奥の半透明も透けて見える）。
   `pub def withAlphaBlend(on: Bool, m: Material3d): Material3d`
 - on が真なら裏の面も描く（ガラスの板・網・葉など、裏から見ても見える物）。裏の面は光の計算の法線を裏返す
@@ -1854,7 +1872,7 @@
   `pub enum PlanEntry { case Single(Scene3d.Instance3d) case Combine(List[Scene3d.Instance3d]) }`
 - 置いた物 1 つの鍵（keysOf）。shape = 形の中身の鍵（1 回しか使わないかを数える）・unit = つなぐ単位の鍵（つながない物は None）。
   `pub type alias ItemKeys = { shape = String, unit = Option[String] }`
-- i をつないでよいか: lightmap・骨の重み・法線マップの無い物で、画素の模様で透かしていない物（ditherOpacity が 1）。
+- i をつないでよいか: lightmap・骨の重み・法線マップ・風の無い物で、画素の模様で透かしていない物（ditherOpacity が 1）。
   `pub def isCombinable(i: Scene3d.Instance3d): Bool`
 - i の鍵（形の中身の鍵を初めて読む形は、ここで SHA-256 を取る。描き手は 1 つずつ前もって取る）。
   `pub def keysOf(i: Scene3d.Instance3d): ItemKeys`

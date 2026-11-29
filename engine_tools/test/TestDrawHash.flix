@@ -285,6 +285,19 @@ mod TestDrawHash {
         Assert.assertTrue(plain == sceneKeyOf(paintedTriangle(false) |> Scene3d.withDitherOpacity(1.0))
                           and plain != sceneKeyOf(paintedTriangle(false) |> Scene3d.withDitherOpacity(0.5)))
 
+    // 風は外した材質なら風を付ける前と同じ鍵、付けた材質は鍵を変え、幅の違う風どうしも鍵が違う。
+    @Test
+    def testWindChangesKey(): Unit \ Assert =
+        let withMaterial = (f: Scene3d.Material3d -> Scene3d.Material3d) -> {
+            let i = paintedTriangle(false);
+            let m = Scene3d.instanceFieldsOf(i)#material |> Option.map(f);
+            sceneKeyOf(m |> Option.map(mm -> Scene3d.withMaterial(mm, i)) |> Option.getWithDefault(i))
+        };
+        let plain = withMaterial(m -> m);
+        let windy = (strength: Float64) -> withMaterial(Scene3d.withWind({ strength = strength | Scene3d.defaultWind() }));
+        Assert.assertTrue(plain == withMaterial(Scene3d.withWind(Scene3d.defaultWind()) >> Scene3d.withoutWorldPositionOffset)
+                          and plain != windy(0.1) and windy(0.1) != windy(0.2))
+
     // cutout のしきい値は既定の 0.5 なら withCutout(true) と同じ鍵、0.3 なら変える。
     @Test
     def testCutoutThresholdChangesKeyOnlyOffDefault(): Unit \ Assert =

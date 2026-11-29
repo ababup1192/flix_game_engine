@@ -50,7 +50,7 @@ mod SoftRaster3d.ShadowMaps {
         let proj = eye#proj;
         let screen = { w = Int32.toFloat64(n), h = Int32.toFloat64(n), projection = eye#projection, vertexSnap = 0.0, affine = 0.0 };
         let meshTris = instances |> List.filter(f -> not Scene3d.isOutsideFrustumFields(frustum, f#fields))
-            |> List.flatMap(f -> instanceTris(view, proj, screen, None, false, 1.0, f, -1));
+            |> List.flatMap(f -> instanceTris(view, proj, screen, None, false, 1.0, None, f, -1));
         let casterTris = List.zipWithIndex(billboards#casters) |> List.flatMap(entry -> {
             let (index, (f, _, right)) = entry;
             billboardQuadTris(view, proj, screen, { right = right | billboards#basis }, index, f)

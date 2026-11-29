@@ -481,11 +481,11 @@ pub mod SoftRaster3d {
         // WhyNot: 間引いた物を numberMaterials の前に除かない — 材質の番号（mats の並び）を置いた物の並びのまま保つ。
         let meshTris = solidNumbered |> List.flatMap(pair ->
             if (Scene3d.isOutsideFrustumFields(frustum, fst(pair)#fields) or Scene3d.isDitheredOutFields(fst(pair)#fields)) Nil
-            else instanceTris(view, proj, screen, Some(lut), not isDoubleSided(fst(pair)), meshOpacityOf(isDepth, pair), fst(pair), snd(pair)));
+            else instanceTris(view, proj, screen, Some(lut), not isDoubleSided(fst(pair)), meshOpacityOf(isDepth, pair), Some(scene#time), fst(pair), snd(pair)));
         let blendedTris = hoist(rc, if (isDepth) Vector.empty()
             else Scene3d.blendOrderOf(cam#eye, pair -> fst(pair)#fields, blendedNumbered)
                 |> List.filter(pair -> not Scene3d.isOutsideFrustumFields(frustum, fst(pair)#fields) and not Scene3d.isDitheredOutFields(fst(pair)#fields))
-                |> List.flatMap(pair -> instanceTris(view, proj, screen, Some(lut), not isDoubleSided(fst(pair)), fst(pair)#fields#ditherOpacity, fst(pair), snd(pair)))
+                |> List.flatMap(pair -> instanceTris(view, proj, screen, Some(lut), not isDoubleSided(fst(pair)), fst(pair)#fields#ditherOpacity, Some(scene#time), fst(pair), snd(pair)))
                 |> List.toVector);
         let blendedBins = hoist(rc, binRows(rc, lh, blendedTris));
         let billboardTris = List.zipWithIndex(placed) |> List.flatMap(entry -> {
@@ -670,10 +670,24 @@ pub mod SoftRaster3d {
     /// lut が Some なら、材質の無い物の頂点の色と tint を線形の量へ戻してから掛ける（材質のある物の頂点の色は戻さない — Spec の出口で戻す）。
     /// None は色を読まない影の地図の道。
     /// タンジェントの xyz は world の左上 3×3 で写し（法線の normalMatrix ではない）、world が裏返す行列なら w の符号も裏返す。
-    /// cull が真なら裏の三角形を捨てる。
-    def instanceTris(view: Mat4.Mat4, proj: Mat4.Mat4, screen: Screen, lut: Option[Texture3d.ColorLut], cull: Bool, opacity: Float64, placed: Placed, mat: Int32): List[Tri] =
+    /// cull が真なら裏の三角形を捨てる。windTime = 材質の風（Scene3d.withWind）で world の頂点を動かす時刻（場面の time。GPU の uTime と同じ値）・
+    /// None なら動かさない（影の地図の道。GPU の影の pass も材質を見ずに描く）。
+    def instanceTris(view: Mat4.Mat4, proj: Mat4.Mat4, screen: Screen, lut: Option[Texture3d.ColorLut], cull: Bool, opacity: Float64, windTime: Option[Float64],
+                     placed: Placed, mat: Int32): List[Tri] =
         let f = placed#fields;
         let world = f#world;
+        let wind = windTime |> Option.flatMap(t -> f#material |> Option.flatMap(Scene3d.windOf) |> Option.map(w -> (Scene3d.Internal.Wind.valuesOf(w), t)));
+        let rawColors = Mesh3d.colors(f#mesh);
+        let worldAt = (k: Int32) -> {
+            let local = vec3At(placed#positions, k);
+            let p = Mat4.apply(world, local);
+            match wind {
+                case None         => p
+                case Some((v, t)) =>
+                    let d = Scene3d.Internal.Wind.offsetOfValues(v, local, p, Vector.get(k * 3, rawColors), t);
+                    Vec3.v3(p#x + d#x, p#y + d#y, p#z + d#z)
+            }
+        };
         let nm = Mat4.normalMatrix(world);
         let flip = if (SoftRaster3d.Internal.linearDeterminant(world) < 0.0) -1.0 else 1.0;
         let cs = match (mat < 0, lut) {
@@ -703,7 +717,7 @@ pub mod SoftRaster3d {
                      u, v, t#x, t#y, t#z, w, u2, v2, if (affineOn) u * cw else 0.0, if (affineOn) v * cw else 0.0 }
         };
         let vertices = List.range(0, Mesh3d.vertexCount(f#mesh)) |> List.map(k ->
-            snapVertex(screen, clipVertex(screen#projection, view, proj, Mat4.apply(world, vec3At(placed#positions, k)),
+            snapVertex(screen, clipVertex(screen#projection, view, proj, worldAt(k),
                                           Vec3.normalized(Mat4.applyDir(nm, vec3At(placed#normals, k))), cw -> surfaceAt(k, cw))))
             |> List.toVector;
         let idx = Mesh3d.indices(f#mesh);

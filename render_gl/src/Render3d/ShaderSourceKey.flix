@@ -18,7 +18,7 @@ mod Render3d.ShaderSourceKey {
         case ShaderSourceKey.BlitFragment                   => "blit.fs"
         case ShaderSourceKey.MeshVertex(skinned)            => "mesh.vs" + flag(skinned, "+skin")
         case ShaderSourceKey.MaterialVertex(k)              =>
-            "material.vs" + flag(k#skinned, "+skin") + flag(k#uv, "+uv") + flag(k#lightmap, "+lm") + flag(k#psx, "+psx")
+            "material.vs" + flag(k#skinned, "+skin") + flag(k#uv, "+uv") + flag(k#lightmap, "+lm") + flag(k#psx, "+psx") + flag(k#wind, "+wind")
         case ShaderSourceKey.MaterialFragmentTemplate(kind, readsTextures) =>
             "material.fs" + flag(kind#skinned, "+skin") + flag(kind#uv, "+uv") + flag(kind#normalMap, "+nm") + flag(kind#lightmap, "+lm")
                 + flag(kind#blend, "+bl") + flag(kind#doubleSided, "+ds") + flag(kind#coverage, "+cov") + flag(kind#metallicRoughness, "+mr") + flag(kind#screenAoOnBlend, "+ab")

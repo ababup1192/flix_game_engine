@@ -41,7 +41,7 @@ mod Render3d {
 
     /// シェーダーの字の種類（言語を持たない鍵・鍵の字は Render3d.ShaderSourceKey.toKeyString）。新しい pass のシェーダーは case を足し、
     /// 字を引く API の 2 つの実体（Render3dShaders.makeRuntimeProvider と書き出しの表）の match に足す。LitVertex(骨つきか, PS1 風か)・LitFragment(場面の変種)・BillboardVertex(変種, 板の横の向き)・BillboardFragment(ビルボードの変種)・
-    /// MeshVertex(骨つきか)・MaterialVertex(材質の頂点の形)・MaterialFragmentTemplate(材質の形, 材質が絵を読むか)・ScreenPassFragment(画面の上の pass)。
+    /// MeshVertex(骨つきか)・MaterialVertex(材質の頂点の形。wind = 風で揺らす版)・MaterialFragmentTemplate(材質の形, 材質が絵を読むか)・ScreenPassFragment(画面の上の pass)。
     /// MaterialFragmentTemplate の字は材質の部品の所が空いた物（Render3d.ShaderLibrary.withMaterialPart で埋める）。
     pub enum ShaderSourceKey {
         case LitVertex(Bool, Bool)
@@ -55,7 +55,7 @@ mod Render3d {
         case BlitVertex
         case BlitFragment
         case MeshVertex(Bool)
-        case MaterialVertex({ skinned = Bool, uv = Bool, lightmap = Bool, psx = Bool })
+        case MaterialVertex({ skinned = Bool, uv = Bool, lightmap = Bool, psx = Bool, wind = Bool })
         case MaterialFragmentTemplate(Render3d.ProgramKey.ProgramKind, Bool)
         case ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind)
     }

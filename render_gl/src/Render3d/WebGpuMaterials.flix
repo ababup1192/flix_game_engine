@@ -84,7 +84,7 @@ pub mod Render3d.WebGpuMaterials {
     pub type alias PlatformImages = { has = (String, Int32, Int32) -> Bool \ IO, copy = (String, Texture) -> Bool \ IO }
 
     /// 状態。programs = materialKey → 組んだ program（組めなければ None）・current = 今の prepare の問い合わせの順の program（行の欄 1 が引く）・
-    /// vertexModules = (uv つきか, lightmap つきか, 骨つきか, PS1 風か) → 材質の頂点シェーダー・pipelines = MaterialPipelineKey → pipeline・
+    /// vertexModules = (uv つきか, lightmap つきか, 骨つきか, PS1 風か, 風で揺らすか) → 材質の頂点シェーダー・pipelines = MaterialPipelineKey → pipeline・
     /// textures = 絵の表・store = 絵の表の番号 → 絵・samplers = [Repeat Nearest, Repeat Linear, Clamp Nearest, Clamp Linear]・blank = 無い絵の代わり（1 × 1 の透明な黒）・
     /// values = 値の buffer（要素 1 つ・足りなければ作り直す）・valuesUsed = 今の encoder で使ったバイト数・groups = 今の encoder の group 1（submit の後に手放す）・
     /// bound = 今の pass で最後に付けた (pipeline の鍵の番号, 行の値の位置)・warned = 知らせ済みの材質の名前。
@@ -95,7 +95,7 @@ pub mod Render3d.WebGpuMaterials {
             programs = Ref[Map[String, Option[Program]], Static],
             nextId = Array[Int32, Static],
             current = Ref[Vector[Option[Program]], Static],
-            vertexModules = Ref[Map[(Bool, Bool, Bool, Bool), ShaderModule], Static],
+            vertexModules = Ref[Map[(Bool, Bool, Bool, Bool, Bool), ShaderModule], Static],
             pipelines = Ref[Map[MaterialPipelineSlot, RenderPipeline], Static],
             textures = TextureTable3d.Table,
             store = Ref[Map[Int32, GpuTexture], Static],
@@ -125,8 +125,8 @@ pub mod Render3d.WebGpuMaterials {
     /// 値の区画のそろえ（バイト。core の minUniformBufferOffsetAlignment と minStorageBufferOffsetAlignment の上限）。
     def valueAlignBytes(): Int32 = 4 * MaterialValues.valueAlign()
 
-    /// r3dDraw の binding の大きさ（Render3dWgsl の R3dDraw: f32 が 6 つ・16 バイトにそろえた vec4f が 1 つ）。
-    def drawValueBytes(): Int64 = 48i64
+    /// r3dDraw の binding の大きさ（Render3dWgsl の R3dDraw: f32 が 6 つ・16 バイトにそろえた vec4f が 1 つ。風の版は頂点シェーダーの R3dDraw の vec4f 2 つまで）。
+    def drawValueBytesOf(wind: Bool): Int64 = if (wind) 80i64 else 48i64
 
     /// shaders = 材質の frag と頂点シェーダーの字を引く API。
     pub def create(gpu: WebGpu, binding: ValuesBinding, shaders: Render3d.ShaderLibrary.ShaderSources): Materials \ IO =
@@ -308,9 +308,9 @@ pub mod Render3d.WebGpuMaterials {
         let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.maxMaterialTextures(), fields#spec, fields#emission, fields#metallicRoughnessShade);
         let wgsl = ShaderGen.Wgsl.compile3d(spec, emission, metallicRoughness, kind#materialOcclusion, 1);
         let fragment = Render3d.ShaderLibrary.materialWgsl(s#shaders, kind, fields#cutout, wgsl);
-        let vertex = Render3d.ShaderLibrary.optionalWgsl(s#shaders, vertexKeyOf(kind#uv, kind#lightmap, kind#skinned, kind#variant#psx));
+        let vertex = Render3d.ShaderLibrary.optionalWgsl(s#shaders, vertexKeyOf(kind#uv, kind#lightmap, kind#skinned, kind#variant#psx, kind#wind));
         match (fragment, vertex) {
-            case (Some(f), Some(vs)) => compileModule(m, spec#name, kind, wgsl, valuesDeclared(s#binding, f), vs)
+            case (Some(f), Some(vs)) => compileModule(m, spec#name, kind, wgsl, valuesDeclared(s#binding, f), valuesDeclared(s#binding, vs))
             case _                  => None
         }
 
@@ -327,7 +327,7 @@ pub mod Render3d.WebGpuMaterials {
                 let id = Array.get(0, s#nextId);
                 Array.put(id + 1, 0, s#nextId);
                 let texCount = List.length(wgsl#texReads);
-                Some({ id = id, kind = kind, fragment = module, layout = createLayout(m, texCount, kind#uv and kind#normalMap, kind#lightmap),
+                Some({ id = id, kind = kind, fragment = module, layout = createLayout(m, texCount, kind#uv and kind#normalMap, kind#lightmap, kind#wind),
                        slotCount = List.length(wgsl#slots), texCount = texCount, vertexSource = vertexSource })
         }
 
@@ -348,8 +348,9 @@ pub mod Render3d.WebGpuMaterials {
     }
 
     /// group 1 の layout（sg と r3dDraw は dynamic offset で行の値の位置を渡す）: 0 = sg・1 + 2k と 2 + 2k = 材質の絵と sampler・Render3dWgsl.drawBinding() = r3dDraw・その次の 2 つ = 法線マップと sampler・
-    /// その次の 2 つ = lightmap と sampler（Render3dWgsl.drawDeclarations と同じ番号）。
-    def createLayout(m: Materials, texCount: Int32, normalMapped: Bool, lightmapped: Bool): BindGroupLayout \ IO =
+    /// その次の 2 つ = lightmap と sampler（Render3dWgsl.drawDeclarations と同じ番号）。wind の版は sg と r3dDraw をvertex ステージにも見せる（Render3dWgsl.MeshVertex の風の宣言）。
+    // WhyNot: 全部の版で sg と r3dDraw をvertex ステージに見せない — 風を使わない材質の layout まで変わる。
+    def createLayout(m: Materials, texCount: Int32, normalMapped: Bool, lightmapped: Bool, wind: Bool): BindGroupLayout \ IO =
         let MaterialsData.MaterialsData(s) = m;
         let kind = match s#binding {
             case ValuesBinding.Uniform => BufferBindingType.UNIFORM
@@ -357,7 +358,8 @@ pub mod Render3d.WebGpuMaterials {
         };
         let desc = new BindGroupLayoutDesc("fge material");
         let draw = Render3dWgsl.drawBinding();
-        discard desc.dynamicBuffer(0, ShaderStage.FRAGMENT, kind).dynamicBuffer(draw, ShaderStage.FRAGMENT, kind);
+        let valueStages = if (wind) Int32.bitwiseOr(ShaderStage.VERTEX, ShaderStage.FRAGMENT) else ShaderStage.FRAGMENT;
+        discard desc.dynamicBuffer(0, valueStages, kind).dynamicBuffer(draw, valueStages, kind);
         List.range(0, texCount) |> List.forEach(k ->
             discard desc.texture(1 + 2 * k, ShaderStage.FRAGMENT, TextureSampleType.FLOAT).sampler(2 + 2 * k, ShaderStage.FRAGMENT, SamplerBindingType.FILTERING));
         if (normalMapped) discard desc.texture(draw + 1, ShaderStage.FRAGMENT, TextureSampleType.FLOAT).sampler(draw + 2, ShaderStage.FRAGMENT, SamplerBindingType.FILTERING) else ();
@@ -712,7 +714,7 @@ pub mod Render3d.WebGpuMaterials {
         Array.put(Array.get(0, s#groupStats) + 1i64, 0, s#groupStats);
         let buffer = mp#values;
         let desc = new BindGroupDesc("fge material", p#layout);
-        discard desc.buffer(Render3dWgsl.drawBinding(), buffer, 0i64, drawValueBytes());
+        discard desc.buffer(Render3dWgsl.drawBinding(), buffer, 0i64, drawValueBytesOf(p#kind#wind));
         discard desc.buffer(0, buffer, Int32.toInt64(valueAlignBytes()), Int32.toInt64(roundUp(4 * p#slotCount, 16)));
         let store = Ref.get(s#store);
         let textureAt = (k: Int32) -> Map.get(readAt(list, row, k, 0), store) |> Option.map(g -> g#texture) |> Option.getWithDefault(s#blank);
@@ -780,11 +782,11 @@ pub mod Render3d.WebGpuMaterials {
                 made
         }
 
-    /// program p の材質の頂点シェーダー（uv つきの版か・lightmap つきの版か・骨つきの版か・PS1 風の版かの鍵で控える。無ければ作る）。
+    /// program p の材質の頂点シェーダー（uv つきの版か・lightmap つきの版か・骨つきの版か・PS1 風の版か・風の版かの鍵で控える。無ければ作る）。
     def vertexModuleOf(m: Materials, p: Program): ShaderModule \ IO =
         let MaterialsData.MaterialsData(s) = m;
         let k = p#kind;
-        let key = (k#uv, k#lightmap and not k#skinned, k#skinned, k#variant#psx);
+        let key = (k#uv, k#lightmap and not k#skinned, k#skinned, k#variant#psx, k#wind);
         match Map.get(key, Ref.get(s#vertexModules)) {
             case Some(found) => found
             case None =>
@@ -794,7 +796,7 @@ pub mod Render3d.WebGpuMaterials {
         }
 
     /// 材質の頂点シェーダーの鍵（lightmap は骨つきでない時だけ読む）。
-    def vertexKeyOf(uv: Bool, lightmap: Bool, skinned: Bool, psx: Bool): Render3d.ShaderSourceKey =
-        Render3d.ShaderSourceKey.MaterialVertex({ skinned = skinned, uv = uv, lightmap = lightmap and not skinned, psx = psx })
+    def vertexKeyOf(uv: Bool, lightmap: Bool, skinned: Bool, psx: Bool, wind: Bool): Render3d.ShaderSourceKey =
+        Render3d.ShaderSourceKey.MaterialVertex({ skinned = skinned, uv = uv, lightmap = lightmap and not skinned, psx = psx, wind = wind })
 }
 

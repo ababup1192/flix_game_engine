@@ -39,11 +39,13 @@ mod Render3dWgsl.MeshVertex {
         "}\n"
 
     /// 材質のプログラムの版。psx なら頂点を丸め、uv つきの版は location 8 の vUvAffine も出す。
-    pub def materialSource(uv: Bool, lightmap: Bool, skinned: Bool, psx: Bool): String =
+    /// wind なら world の頂点に r3d_windOffset(形の座標, world, 頂点の色, sg.uTime, r3dDraw.uWindWave, r3dDraw.uWindShape) を足す（法線は動かさない）。
+    pub def materialSource(uv: Bool, lightmap: Bool, skinned: Bool, psx: Bool, wind: Bool): String =
         let local = localOf(skinned);
         let lm = lightmap and not skinned;
         cameraDeclarationsFor(psx) +
         (if (skinned) poseDeclarations() else "") +
+        (if (wind) windDeclarations() else "") +
         "struct R3dVertexIn {\n" +
         "    @location(0) aPos: vec3f,\n" +
         "    @location(1) aNormal: vec3f,\n" +
@@ -70,7 +72,11 @@ mod Render3dWgsl.MeshVertex {
         "@vertex fn vs_main(v: R3dVertexIn) -> R3dMaterialOut {\n" +
         instancePrelude() +
         skinPrelude(skinned) +
-        "    let world = model * " + local#position + ";\n" +
+        (if (wind)
+            "    let localPosition = " + local#position + ";\n" +
+            "    var world = model * localPosition;\n" +
+            "    world = vec4f(world.xyz + r3d_windOffset(localPosition.xyz, world.xyz, v.aColor, sg.uTime, r3dDraw.uWindWave, r3dDraw.uWindShape), world.w);\n"
+         else "    let world = model * " + local#position + ";\n") +
         "    var o: R3dMaterialOut;\n" +
         "    o.vWorld = world.xyz;\n" +
         "    o.vNormal = (normalMatrix * vec4f(" + local#normal + ", 0.0)).xyz;\n" +
@@ -88,6 +94,17 @@ mod Render3dWgsl.MeshVertex {
         "    o.position = " + clipOut(psx, "r3dCamera.uProj * r3dCamera.uView * world") + ";\n" +
         "    return o;\n" +
         "}\n"
+
+    /// 風の版の group 1 の宣言（材質の frag と同じ binding の sg の頭の uTime と、r3dDraw の 12〜19 番の uWindWave・uWindShape）と r3d_windOffset。
+    /// frag の R3dDraw は uLightmapUvRect までで、風の欄はここだけが宣言する（binding の大きさは Render3d.WebGpuMaterials が風の欄まで取る）。
+    // WhyNot: 材質の frag の R3dDraw に風の欄を足さない — 風を使わない材質の frag の字が変わる。
+    def windDeclarations(): String =
+        "struct R3dDraw { uCutout: f32, uNormalStrength: f32, uNormalLevels: f32, uLightmapLevels: f32, uLightmapSrgb: f32, uLightmapIntensity: f32, " +
+        "uLightmapUvRect: vec4f, uWindWave: vec4f, uWindShape: vec4f };\n" +
+        "@group(1) @binding(${Render3dWgsl.drawBinding()}) var<uniform> r3dDraw: R3dDraw;\n" +
+        "struct R3dWindTime { uTime: f32 };\n" +
+        "@group(1) @binding(0) var<uniform> sg: R3dWindTime;\n" +
+        ShaderAst.Wgsl.print(Render3dShaders.windOffset() :: Nil)
 
     /// PS1 風の変種の頂点を丸める式 r3d_vertexSnap(GL の clip の位置)（Render3dGlsl.MeshVertex と同じ式）。r3dCamera.uSnap = (描き先の幅, 高さ, 格子, 0)。
     def vertexSnapSource(): String = ShaderAst.Wgsl.print(Render3dShaders.vertexSnap() :: Nil)

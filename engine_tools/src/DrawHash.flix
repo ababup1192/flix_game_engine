@@ -410,7 +410,7 @@ pub mod DrawHash {
         case { spec = spec, params = params, cutout = cutout, emission = emission, normalMap = normalMap, wrap = wrap,
                blend = blend, doubleSided = doubleSided, emissionIntensity = emissionIntensity,
                metallicRoughness = metallicRoughness, metallicRoughnessShade = metallicRoughnessShade, shaderHash = _, texReads = _, maxMipLevels = maxMipLevels,
-               screenAoOnBlend = screenAoOnBlend, occlusion = _, cutoutThreshold = cutoutThreshold } =>
+               screenAoOnBlend = screenAoOnBlend, occlusion = _, cutoutThreshold = cutoutThreshold, worldPositionOffset = _ } =>
             putStr(out, ToString.toString(ShaderJson.toJson(spec)));
             putSize(out, Map.size(params));
             params |> Map.forEach((name, v) -> { putStr(out, name); putF(out, v) });
@@ -433,7 +433,9 @@ pub mod DrawHash {
             //   withMetallicRoughnessShade の shade だけは metallicRoughness が None で、木を書かないと shade だけ替えた材質が塗り直されない。
             if (Option.isEmpty(metallicRoughness)) metallicRoughnessShade |> Option.forEach(shade -> { out.writeByte(0x6d); putStr(out, ToString.toString(ShaderJson.toJson(shadeSpec(shade)))) }) else ();
             if (maxMipLevels != Int32.maxValue()) { out.writeByte(0x4c); out.writeInt(maxMipLevels) } else ();
-            if (screenAoOnBlend) out.writeByte(0x61) else ()
+            if (screenAoOnBlend) out.writeByte(0x61) else ();
+            // WhyNot: 風の無い材質に何も書かない — 欄を足す前の材質の鍵の字を保つ。
+            Scene3d.windOf(m) |> Option.forEach(w -> { out.writeByte(0x57); Scene3d.Internal.Wind.valuesOf(w) |> Vector.forEach(putF(out)) })
     }
 
     /// Shade を 1 枚の Spec の Out に包む（JSON に書く口が Spec にしか無いため）。

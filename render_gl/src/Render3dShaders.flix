@@ -208,6 +208,25 @@ pub mod Render3dShaders {
             declP :: declS :: declV ::
             ret(divS(floor(divS(clampS(v, f("0.0"), f("255.0")), step)), x(psx()))) :: Nil)
 
+    /// 風で頂点を動かす量 r3d_windOffset(形の座標, world の位置, 頂点の色, 時刻, wave, shape)（CPU の描き手は Scene3d.Internal.Wind.offsetOfValues と同じ式）。
+    /// wave = (向きの x, 向きの z, strength, frequency)・shape = (1 / wavelength, 1 / 高さ, 頂点の色の R を重みにするか, 0)（Scene3d.Internal.Wind.valuesOf の並び）。
+    /// 重みは形の座標の y × 1 / 高さ と頂点の色の R を shape.z で選び、0..1 に丸める。
+    // WhyNot: uniform を関数の中で読まない — GLSL は uWindWave・uTime、WGSL は r3dDraw と sg の欄で、置き場が言語ごとに違う。読むのは呼ぶ側の字。
+    pub def windOffset(): Definition =
+        let (pl, local) = param(Vec3.Vec3, "local");
+        let (pw, world) = param(Vec3.Vec3, "world");
+        let (pc, color) = param(Vec3.Vec3, "color");
+        let (pt, time) = param(Float.Float, "time");
+        let (pv, wave) = param(Vec4.Vec4, "wave");
+        let (ps, shape) = param(Vec4.Vec4, "shape");
+        let (declH, height) = let_("heightWeight", clamp(mul(y(local), y(shape)), f("0.0"), f("1.0")));
+        let (declK, k) = let_("k", ShaderAst.mixS(height, clamp(r(color), f("0.0"), f("1.0")), z(shape)));
+        let (declP, phase) = let_("phase", mul(f("6.283185307179586"),
+            paren(sub(mul(w(wave), time), mul(paren(add(mul(x(world), x(wave)), mul(z(world), y(wave)))), x(shape))))));
+        let (declS, amount) = let_("amount", mul(mul(z(wave), k), ShaderAst.sin(phase)));
+        ShaderAst.function("r3d_windOffset", ShaderAst.Ty.Vec3, pl :: pw :: pc :: pt :: pv :: ps :: Nil,
+            declH :: declK :: declP :: declS :: ret(vec3Of(mul(x(wave), amount), f("0.0"), mul(y(wave), amount))) :: Nil)
+
     /// PS1 風の頂点を丸める式 r3d_vertexSnap(clip の位置)（CPU の描き手は SoftRaster3d.Psx.snapVertex）。
     /// x・y を描き先の左上を 0 とする画素へ写して格子の一番近い点へ丸め、clip へ戻す（z と w は変えない）。
     // WhyNot: w が 0 以下（目の後ろ）の頂点を丸めない — 画素へ写せず、GPU が手前の面で切る前の形を壊す。
@@ -893,7 +912,7 @@ pub mod Render3dShaders {
         case Render3d.ShaderSourceKey.MeshVertex(skinned)       =>
             Some(if (skinned) Render3dGlsl.skinnedMeshVertexSource() else Render3dGlsl.meshVertexSource())
         case Render3d.ShaderSourceKey.MaterialVertex(k)         =>
-            Some(Render3dGlsl.materialVertexSourceFor({ skinned = k#skinned, uv = k#uv, lightmap = k#lightmap }, k#psx))
+            Some(Render3dGlsl.materialVertexSourceOf({ skinned = k#skinned, uv = k#uv, lightmap = k#lightmap }, k#psx, k#wind))
         case Render3d.ShaderSourceKey.MaterialFragmentTemplate(kind, readsTextures) => Some(Render3dGlsl.materialFragmentTemplate(kind, readsTextures))
         case Render3d.ShaderSourceKey.ScreenPassFragment(kind)  => Some(ShaderAst.Glsl.fragment(Render3d.ScreenPasses.fragment(kind, Nil)))
     }
@@ -915,7 +934,7 @@ pub mod Render3dShaders {
         case Render3d.ShaderSourceKey.BlitVertex                => None
         case Render3d.ShaderSourceKey.BlitFragment              => None
         case Render3d.ShaderSourceKey.MeshVertex(_)             => None
-        case Render3d.ShaderSourceKey.MaterialVertex(k)         => Some(Render3dWgsl.materialVertexSourceFor(k#uv, k#lightmap, k#skinned, k#psx))
+        case Render3d.ShaderSourceKey.MaterialVertex(k)         => Some(Render3dWgsl.materialVertexSourceOf(k#uv, k#lightmap, k#skinned, k#psx, k#wind))
         case Render3d.ShaderSourceKey.MaterialFragmentTemplate(kind, readsTextures) => Some(Render3dWgsl.materialFragmentTemplate(kind, readsTextures))
         case Render3d.ShaderSourceKey.ScreenPassFragment(kind)  =>
             Some(ShaderAst.Wgsl.fragment(Render3d.ScreenPasses.fragment(kind, Render3d.ScreenPasses.wgslBindings() :: Nil)))

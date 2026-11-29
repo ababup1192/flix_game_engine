@@ -19,7 +19,7 @@ pub mod Render3d.Uniforms {
         case PointShadowAtlas, PointShadowBias, PointShadowMap
         case InverseUnitsPerMeterSquared, Psx, PsxTarget, VertexSnap, Sh, SkyContribution
         case Zenith, Horizon, Ground, Curve, EnvOn, EnvBoxOn, EnvBoxMin, EnvBoxMax, EnvBoxCenter, EnvMap, EnvLevels, EnvIntensity, EnvSrgb
-        case DepthRange, DepthOut, Cutout, Time
+        case DepthRange, DepthOut, Cutout, Time, WindWave, WindShape
         case Param(Int32)
         case Tex(Int32)
         case TexFlip(Int32)
@@ -119,6 +119,8 @@ pub mod Render3d.Uniforms {
             case R3dUniform.DepthOut        => row("uDepthOut", "int")
             case R3dUniform.Cutout          => row("uCutout", "float")
             case R3dUniform.Time            => row("uTime", "float")
+            case R3dUniform.WindWave        => row("uWindWave", "vec4")
+            case R3dUniform.WindShape       => row("uWindShape", "vec4")
             case R3dUniform.AoMask          => row("uAoMask", "sampler2D")
             case R3dUniform.AoValues        => row("uAo", "vec4")
             case R3dUniform.Param(i)        => row("uParam${i}", "float")
@@ -156,7 +158,7 @@ pub mod Render3d.Uniforms {
         R3dUniform.InverseUnitsPerMeterSquared :: R3dUniform.Psx :: R3dUniform.PsxTarget :: R3dUniform.VertexSnap :: R3dUniform.Sh :: R3dUniform.SkyContribution ::
         R3dUniform.Zenith :: R3dUniform.Horizon :: R3dUniform.Ground :: R3dUniform.Curve :: R3dUniform.EnvOn :: R3dUniform.EnvBoxOn :: R3dUniform.EnvBoxMin ::
         R3dUniform.EnvBoxMax :: R3dUniform.EnvBoxCenter :: R3dUniform.EnvMap :: R3dUniform.EnvLevels :: R3dUniform.EnvIntensity :: R3dUniform.EnvSrgb ::
-        R3dUniform.DepthRange :: R3dUniform.DepthOut :: R3dUniform.Cutout :: R3dUniform.Time ::
+        R3dUniform.DepthRange :: R3dUniform.DepthOut :: R3dUniform.Cutout :: R3dUniform.Time :: R3dUniform.WindWave :: R3dUniform.WindShape ::
         R3dUniform.NormalMap :: R3dUniform.NormalStrength :: R3dUniform.NormalFlip :: R3dUniform.NormalLevels ::
         R3dUniform.Lightmap :: R3dUniform.LightmapLevels :: R3dUniform.LightmapUvRect :: R3dUniform.LightmapSrgb :: R3dUniform.LightmapIntensity ::
         R3dUniform.Right :: R3dUniform.Up :: R3dUniform.RightPerBillboard :: R3dUniform.Facing :: R3dUniform.Image :: R3dUniform.Viewport :: R3dUniform.Forward ::
@@ -321,6 +323,8 @@ pub mod Render3d.Uniforms {
             case R3dUniform.DepthOut        => (Ty.I32, scene("uDepthOut"))
             case R3dUniform.Cutout          => (Ty.F32, draw("uCutout"))
             case R3dUniform.Time            => (Ty.F32, None)
+            case R3dUniform.WindWave        => (Ty.Vec4, draw("uWindWave"))
+            case R3dUniform.WindShape       => (Ty.Vec4, draw("uWindShape"))
             case R3dUniform.AoMask          => (Ty.Texture2d, at("uAoMask"))
             case R3dUniform.AoValues        => (Ty.Vec4, at("r3dAo.uValues"))
             case R3dUniform.Param(_)        => (Ty.F32, None)

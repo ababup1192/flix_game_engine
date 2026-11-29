@@ -25,7 +25,7 @@ mod TestShaderDump {
             flags() |> List.flatMap(lightmap -> flags() |> List.flatMap(blend -> flags() |> List.flatMap(doubleSided ->
                 flags() |> List.flatMap(coverage -> flags() |> List.map(metallic ->
                     { skinned = false, uv = uv, normalMap = normalMap, lightmap = lightmap, blend = blend, doubleSided = doubleSided,
-                      coverage = coverage, metallicRoughness = metallic, screenAoOnBlend = false, materialOcclusion = false, variant = { pointShadows = v#pointShadows, physicalUnits = v#physicalUnits, psx = v#psx, skyIrradiance = v#skyIrradiance, ambientOcclusion = v#ambientOcclusion } })))))
+                      coverage = coverage, metallicRoughness = metallic, screenAoOnBlend = false, materialOcclusion = false, wind = false, variant = { pointShadows = v#pointShadows, physicalUnits = v#physicalUnits, psx = v#psx, skyIrradiance = v#skyIrradiance, ambientOcclusion = v#ambientOcclusion } })))))
         })
 
     def kindLabel(k: Render3d.ProgramKey.ProgramKind): String =
@@ -56,7 +56,7 @@ mod TestShaderDump {
     /// 材質の AO を読む版（metallic・roughness を持つ組のうち、半透明と coverage でない物・lightmap の有無の両方・+ao の変種も）。
     def materialOcclusionKinds(v: Render3d.ProgramKey.ShaderVariant): List[Render3d.ProgramKey.ProgramKind] =
         surfaceKinds(v) |> List.filter(k -> k#metallicRoughness and not k#blend and not k#coverage)
-            |> List.flatMap(k -> { materialOcclusion = true | k } :: { materialOcclusion = true, variant = { ambientOcclusion = true | k#variant } | k } :: Nil)
+            |> List.flatMap(k -> { materialOcclusion = true | k } :: { materialOcclusion = true, wind = false, variant = { ambientOcclusion = true | k#variant } | k } :: Nil)
 
     /// 材質の frag は描き手と同じ道（部品の所が空いた字に部品を入れる・Render3d.ShaderLibrary.withMaterialPart）で作る。
     def materialFragments(): List[(String, String)] =
@@ -178,15 +178,21 @@ mod TestShaderDump {
                 let (uv, normalMap) = un;
                 (if (skinned) false :: Nil else flags()) |> List.map(lightmap -> {
                     let k = { skinned = skinned, uv = uv, normalMap = normalMap, lightmap = lightmap, blend = false, doubleSided = false,
-                              coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, variant = v };
+                              coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, variant = v };
                     (Render3dGlsl.materialVertexSourceFor({ skinned = skinned, uv = uv, lightmap = lightmap }, psx),
                      Render3dWgsl.materialVertexSourceFor(uv, lightmap, skinned, psx), Render3dShaders.materialInputs(k))
                 })
             }));
+            let windy = (false :: true :: Nil) |> List.map(skinned -> {
+                let k = { skinned = skinned, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = true,
+                          coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = true, variant = v };
+                (Render3dGlsl.materialVertexSourceOf({ skinned = skinned, uv = true, lightmap = false }, psx, true),
+                 Render3dWgsl.materialVertexSourceOf(true, false, skinned, psx, true), Render3dShaders.materialInputs(k))
+            });
             let lits = flags() |> List.map(skinned ->
                 (Render3dGlsl.litVertexSourceFor(skinned, v), Render3dWgsl.litVertexSourceFor(skinned, psx), Render3dShaders.litInputs()));
             let depth = materials |> List.map(t -> { let (glsl, wgsl, _) = t; (glsl, wgsl, Render3dShaders.depthFragment(Nil)#inputs) });
-            materials ::: lits ::: depth
+            materials ::: windy ::: lits ::: depth
         })
 
     /// 字 text の行（頭と尾の空白を除く）。

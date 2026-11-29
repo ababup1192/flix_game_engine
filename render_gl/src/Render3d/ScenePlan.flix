@@ -205,14 +205,14 @@ mod Render3d.ScenePlan {
         { skinned = isSkinned(d), uv = uv, normalMap = Option.nonEmpty(m#normalMap) and uv, lightmap = Option.nonEmpty(Scene3d.lightmapOfFields(d#fields)),
           blend = m#blend, doubleSided = m#doubleSided, coverage = isCoverageCutout(coverage, m),
           metallicRoughness = Option.nonEmpty(m#metallicRoughnessShade), screenAoOnBlend = Render3d.ProgramKey.screenAoOnBlendOf(variant, m),
-          materialOcclusion = Scene3d.hasMaterialOcclusion(m), variant = variant }
+          materialOcclusion = Scene3d.hasMaterialOcclusion(m), wind = Option.nonEmpty(Scene3d.windOfFields(m)), variant = variant }
 
     /// プログラムの版の欄を 1 つの数にした物（Render3d.ProgramKey.materialKey の版の部分と同じ欄）。
     // WhyNot: Render3d.Batch.kindBits を使わない — あちらは batch にしない版（lightmap・blend）を落とした batch の鍵で、材質の問い合わせは別のプログラムの版を分けなければいけない。
     def kindCodeOf(kind: ProgramKind): Int32 =
         let bit = (on, value) -> if (on) value else 0;
         bit(kind#skinned, 1) + bit(kind#uv, 2) + bit(kind#normalMap, 4) + bit(kind#lightmap, 8) + bit(kind#blend, 16) + bit(kind#doubleSided, 32)
-            + bit(kind#coverage, 64) + bit(kind#metallicRoughness, 128) + bit(kind#screenAoOnBlend, 8192) + bit(kind#materialOcclusion, 16384) + Render3d.ProgramKey.kindCodeBitsOf(kind#variant)
+            + bit(kind#coverage, 64) + bit(kind#metallicRoughness, 128) + bit(kind#screenAoOnBlend, 8192) + bit(kind#materialOcclusion, 16384) + bit(kind#wind, 32768) + Render3d.ProgramKey.kindCodeBitsOf(kind#variant)
 
     // ── 候補に分ける ──
 
@@ -321,12 +321,15 @@ mod Render3d.ScenePlan {
     def spansOfWork(w: PlaceWork): List[Group] \ IO = spansOf(w#g#planner, w#g#tables, w#split, w#draws, w#placements, w#levels, w#subs)
 
     /// pass spec の場面で材質のプログラムを組む材質か（組まない材質の物は頂点の色の道で形だけ描く）。
-    // WhyNot: 奥行きの書き出しで cutout でも両面でもない材質に材質のプログラムを組まない — 奥行きは形だけで決まり、色の計算は捨てられる
-    //   （両面の物は材質の道でカリングを切る。頂点の色の道へ回すと裏の面が捨てられ、CPU の奥行きと食い違う）。
+    // WhyNot: 奥行きの書き出しで cutout でも両面でも風でもない材質に材質のプログラムを組まない — 奥行きは形だけで決まり、色の計算は捨てられる
+    //   （両面の物は材質の道でカリングを切る・風の物は材質の頂点シェーダーで揺らす。頂点の色の道へ回すと裏の面が捨てられ・揺れずに、CPU の奥行きと食い違う）。
     def materialWantedIn(spec: ScenePassSpec): Scene3d.MaterialFields -> Bool = match spec {
         case ScenePassSpec.Color       => _ -> true
-        case ScenePassSpec.DepthOut(_) => m -> m#cutout or m#doubleSided
+        case ScenePassSpec.DepthOut(_) => isWantedInDepth
     }
+
+    /// 奥行きの書き出し（Output.Depth）で材質のプログラムを組む材質か（cutout・両面・風。Render3d.ShaderLibrary.collectionKeysOf も同じ決め方）。
+    pub def isWantedInDepth(m: Scene3d.MaterialFields): Bool = m#cutout or m#doubleSided or Option.nonEmpty(Scene3d.windOfFields(m))
 
     /// 置いた物を候補に分ける（Preload の形。場面の矩形も影も持たない）。outside = 間引く物か・variant = 組むプログラムの変種。
     pub def groupInstances(planner: Planner, variant: ShaderVariant, outside: Scene3d.Instance3d -> Bool, wants: Scene3d.MaterialFields -> Bool, coverage: Bool,

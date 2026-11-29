@@ -244,12 +244,30 @@ pub mod Scene3d {
     /// spec の Tex の名前は、"tex3d:" で始まれば場面の textures（Texture3d.name）、ほかは全体の登録（project.json の textures・
     /// レンダーターゲット）から引く。無い名前は 0（黒・透明）。1 つの材質が読める (名前, 補間) の組は maxMaterialTextures() まで。
     /// maxMipLevels = spec の Tex の絵を読む mip のレベルの数の上限（withMaxMipLevels。既定は上限なし。Lightmap の maxLevels と同じ考え）・
-    /// screenAoOnBlend = 半透明でも画面の上の SSAO を受ける（デカールの板。Scene3d.Internal.MaterialFlags で立てる・既定は偽）。
+    /// screenAoOnBlend = 半透明でも画面の上の SSAO を受ける（デカールの板。Scene3d.Internal.MaterialFlags で立てる・既定は偽）・
+    /// worldPositionOffset = 頂点シェーダーが world の頂点を動かす量（None なら動かさない。withWind で入れる）。
     pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade],
                                       normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64,
                                       metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64],
                                       texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool,
-                                      occlusion = Option[Occlusion], cutoutThreshold = Float64 }
+                                      occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset] }
+
+    /// 頂点シェーダーが world の頂点を動かす量（Unreal の材質の World Position Offset）。Wind = 風で揺らす。
+    // WhyNot: 風の値を MaterialFields に平らに並べない — 後で足すカメラを向く板（billboard）も同じ頂点シェーダーの差し込みで、どちらか 1 つしか当てない。
+    pub enum WorldPositionOffset {
+        case Wind(Wind)
+    }
+
+    /// 揺れの重み（0 = 動かない・1 = strength まで動く）。Height(h) = 形の座標（world の行列を掛ける前・骨つきは曲げた後）の y を h で割って 0..1 に丸めた値
+    /// （形の原点を根元に置いた草・葉の板）。VertexColorRed = 頂点の色の R を 0..1 に丸めた値（DCC で塗った重み。Unity の SpeedTree・Unreal の WindWeight と同じ使い方）。
+    pub enum WindWeight with Eq {
+        case Height(Float64)
+        case VertexColorRed
+    }
+
+    /// 風の揺れ。direction = 地面の上の揺れる向き（world の (x, z)。長さは使わない・0 なら揺れない）・strength = 揺れの幅の上限（world の長さ）・frequency = 1 秒に揺れる回数（Hz）・
+    /// wavelength = 風の波が direction へ進む間隔（world の長さ。隣の草と位相がずれる。0 以下なら位相をずらさない）・weight = 揺れの重み。
+    pub type alias Wind = { direction = Vec2.Vec2, strength = Float64, frequency = Float64, wavelength = Float64, weight = WindWeight }
 
     /// 材質の AO の絵（glTF の occlusionTexture と同じ決まり: R = 光の届く割合・掛ける値 = 1 + strength × (R − 1)）。
     /// 環境の光（ambient・hemisphere・lightmap・景色の拡散の光）と映り込み（空・環境マップ）に掛かり、直接光（太陽・点光源・スポット）には掛からない。
@@ -271,7 +289,7 @@ pub mod Scene3d {
                                     blend = false, doubleSided = false, emissionIntensity = 1.0,
                                     metallicRoughness = None, metallicRoughnessShade = None, shaderHash = lazy 0i64, texReads = lazy Nil,
                                     maxMipLevels = Int32.maxValue(), screenAoOnBlend = false, occlusion = None,
-                                    cutoutThreshold = defaultCutoutThreshold() } |> withShaderKeys)
+                                    cutoutThreshold = defaultCutoutThreshold(), worldPositionOffset = None } |> withShaderKeys)
 
     /// spec の Tex の絵を読む mip のレベルの数を levels までにする（1 以上に直す。1 なら縮んでも元の絵だけを読む）。
     /// ドット絵のアトラスを貼る材質で、遠くや斜めで 1 つのタイルが 1 画素より小さく縮んだ所に隣のタイルの色が混ざるのを止める（atlasMipLevelsFor）。
@@ -328,6 +346,31 @@ pub mod Scene3d {
 
     /// cutoutThreshold の既定（Scene3d.material が入れる値）。
     pub def defaultCutoutThreshold(): Float64 = 0.5
+
+    /// 頂点を風で揺らす（草・葉・旗）。world の頂点に windOffsetAt の量を足す（GL・WebGPU は頂点シェーダー・CPU の描き手は同じ式・時刻は場面の time）。
+    /// 法線と影の地図は揺らさない。staticGroup の中の物は StaticBatch でつながない（決まりの全部は engine の docs/scene3d.md の「風で揺らす」）。
+    pub def withWind(w: Wind, m: Material3d): Material3d = MaterialData.MaterialData({ worldPositionOffset = Some(WorldPositionOffset.Wind(w)) | materialFieldsOf(m) })
+
+    /// 頂点を動かす量を外す（withWind の前に戻す）。
+    pub def withoutWorldPositionOffset(m: Material3d): Material3d = MaterialData.MaterialData({ worldPositionOffset = None | materialFieldsOf(m) })
+
+    /// 材質の風（withWind で入れた値。無ければ None）。
+    pub def windOf(m: Material3d): Option[Wind] = windOfFields(materialFieldsOf(m))
+
+    /// windOf の MaterialFields の版（描き手が使う）。
+    pub def windOfFields(m: MaterialFields): Option[Wind] = match m#worldPositionOffset {
+        case Some(WorldPositionOffset.Wind(w)) => Some(w)
+        case None                              => None
+    }
+
+    /// 草の板の既定の風（+x へ・幅 0.1・1 秒に 0.5 回・波の間隔 4・形の y = 1 で幅いっぱい）。{ strength = .. | defaultWind() } で替える。
+    pub def defaultWind(): Wind = { direction = { x = 1.0, y = 0.0 }, strength = 0.1, frequency = 0.5, wavelength = 4.0, weight = WindWeight.Height(1.0) }
+
+    /// 風 w が、形の座標 local・world の位置 world・頂点の色の R・時刻 time の頂点を動かす量 = (向きの x, 0, 向きの z) × strength × 重み k ×
+    /// sin(2π (frequency × time − (world.x × 向きの x + world.z × 向きの z) / wavelength))（k = Height(h) なら clamp(local.y / h, 0, 1)・VertexColorRed なら clamp(R, 0, 1)）。
+    pub def windOffsetAt(w: Wind, local: Vec3.Vec3, world: Vec3.Vec3, vertexColorRed: Float64, time: Float64): Vec3.Vec3 =
+        Scene3d.Internal.Wind.offsetOfValues(Scene3d.Internal.Wind.valuesOf(w), local, world, vertexColorRed, time)
+
 
     /// on が真なら半透明（窓ガラス・網・水面）: 色 = spec の色 × α + 下の色 × (1 − α)。深度は読むが書かない（奥の半透明も透けて見える）。
     /// 不透明の物とビルボードの後に、world の境界の真ん中が目から遠い物から描く（blendOrderOf）。1 つの物の中の三角形は並べ替えない。

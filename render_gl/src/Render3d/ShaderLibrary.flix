@@ -112,7 +112,7 @@ pub mod Render3d.ShaderLibrary {
 
     /// 材質の形（記録の 1 行）。ProgramKind から変種と coverage を除き、材質の cutout と、材質が絵を読むか（readsTextures）を足した物。
     pub type alias MaterialShape = { skinned = Bool, uv = Bool, normalMap = Bool, lightmap = Bool, blend = Bool, doubleSided = Bool,
-                                     cutout = Bool, metallicRoughness = Bool, screenAoOnBlend = Bool, materialOcclusion = Bool, readsTextures = Bool }
+                                     cutout = Bool, metallicRoughness = Bool, screenAoOnBlend = Bool, materialOcclusion = Bool, readsTextures = Bool, wind = Bool }
 
     /// 記録した鍵。variants = 変種の鍵の字（variantKeyOf）→ 変種・materialShapes = 形の字 → 形。
     pub type alias CollectionKeys = { variants = Map[String, ShaderVariant], materialShapes = Map[String, MaterialShape] }
@@ -135,7 +135,7 @@ pub mod Render3d.ShaderLibrary {
     pub def shapeKeys(kind: ProgramKind, cutout: Bool, readsTextures: Bool): CollectionKeys =
         let shape = { skinned = kind#skinned, uv = kind#uv, normalMap = kind#normalMap, lightmap = kind#lightmap, blend = kind#blend,
                       doubleSided = kind#doubleSided, cutout = cutout, metallicRoughness = kind#metallicRoughness,
-                      screenAoOnBlend = kind#screenAoOnBlend, materialOcclusion = kind#materialOcclusion, readsTextures = readsTextures };
+                      screenAoOnBlend = kind#screenAoOnBlend, materialOcclusion = kind#materialOcclusion, readsTextures = readsTextures, wind = kind#wind };
         { variants = Map#{ variantKeyOf(kind#variant) => kind#variant }, materialShapes = Map#{ shapeKeyOf(shape) => shape } }
 
     /// 形の字（記録の表の鍵）。
@@ -148,10 +148,10 @@ pub mod Render3d.ShaderLibrary {
     def shapeFields(s: MaterialShape): List[(String, Bool)] =
         ("skinned", s#skinned) :: ("uv", s#uv) :: ("normalMap", s#normalMap) :: ("lightmap", s#lightmap) :: ("blend", s#blend) ::
         ("doubleSided", s#doubleSided) :: ("cutout", s#cutout) :: ("metallicRoughness", s#metallicRoughness) :: ("screenAoOnBlend", s#screenAoOnBlend) ::
-        ("materialOcclusion", s#materialOcclusion) :: ("readsTextures", s#readsTextures) :: Nil
+        ("materialOcclusion", s#materialOcclusion) :: ("readsTextures", s#readsTextures) :: ("wind", s#wind) :: Nil
 
     /// 場面 scene を描く時に使う鍵（描き手を使わない純粋な決め方。描き手の Render3d.ScenePlan と同じ決め方を写す）。
-    /// 色の場面は場面の変種・奥行きの場面（Output.Depth）は既定の変種で、cutout か両面の材質だけ・半透明は外す。
+    /// 色の場面は場面の変種・奥行きの場面（Output.Depth）は既定の変種で、cutout か両面か風の材質だけ・半透明は外す。
     /// 影の pass は既定の一式で描くので鍵が要らない。動かない物の集まりの中の物と、MultiMesh の先頭の物も数える。視錐台で間引く前の全部の物を数える。
     pub def collectionKeysOf(scene: Scene3d.Scene3dCmd): CollectionKeys =
         let v = Render3d.ProgramKey.passVariantOf(scene);
@@ -159,7 +159,7 @@ pub mod Render3d.ShaderLibrary {
             case Scene3d.Output.Color    => false
             case Scene3d.Output.Depth(_) => true
         };
-        let wants = (m: Scene3d.MaterialFields) -> if (isDepth) (m#cutout or m#doubleSided) and not m#blend else true;
+        let wants = (m: Scene3d.MaterialFields) -> if (isDepth) Render3d.ScenePlan.isWantedInDepth(m) and not m#blend else true;
         let placed = scene#instances ::: List.flatMap(Scene3d.groupInstancesOf, scene#groups);
         let drawOf = (i: Scene3d.Instance3d) -> { fields = Scene3d.instanceFieldsOf(i), pose = Scene3d.skinningOf(i), poseRow = 0, culled = false };
         let fromPlaced = placed |> List.filterMap(i -> {
@@ -209,10 +209,10 @@ pub mod Render3d.ShaderLibrary {
         let coverages = if (s#cutout and not s#blend) true :: false :: Nil else false :: Nil;
         let kindOf = (coverage: Bool) -> { skinned = s#skinned, uv = s#uv, normalMap = s#normalMap, lightmap = s#lightmap, blend = s#blend,
                                            doubleSided = s#doubleSided, coverage = coverage, metallicRoughness = s#metallicRoughness,
-                                           screenAoOnBlend = s#screenAoOnBlend and v#ambientOcclusion, materialOcclusion = s#materialOcclusion, variant = v };
+                                           screenAoOnBlend = s#screenAoOnBlend and v#ambientOcclusion, materialOcclusion = s#materialOcclusion, wind = s#wind, variant = v };
         // WhyNot: 材質の頂点の鍵を 1 本にしない — GL は lightmap をそのまま読み、WebGPU は骨つきでない時だけ読むので、骨つきの lightmap の形で鍵が分かれる。
-        let vertex = ShaderSourceKey.MaterialVertex({ skinned = s#skinned, uv = s#uv, lightmap = s#lightmap, psx = v#psx });
-        let bakedVertex = ShaderSourceKey.MaterialVertex({ skinned = s#skinned, uv = s#uv, lightmap = s#lightmap and not s#skinned, psx = v#psx });
+        let vertex = ShaderSourceKey.MaterialVertex({ skinned = s#skinned, uv = s#uv, lightmap = s#lightmap, psx = v#psx, wind = s#wind });
+        let bakedVertex = ShaderSourceKey.MaterialVertex({ skinned = s#skinned, uv = s#uv, lightmap = s#lightmap and not s#skinned, psx = v#psx, wind = s#wind });
         vertex :: bakedVertex :: (coverages |> List.map(c -> ShaderSourceKey.MaterialFragmentTemplate(kindOf(c), s#readsTextures)))
 
     def distinctKeys(keys: List[ShaderSourceKey]): List[ShaderSourceKey] =
@@ -246,8 +246,8 @@ pub mod Render3d.ShaderLibrary {
 
     /// 記録 c の JSON の字（欄は名前の順・並びは鍵の字の順で、新しい鍵の時だけ git の差が出る）。
     pub def collectionToJson(c: CollectionKeys): String =
-        // WhyNot: screenAoOnBlend・materialOcclusion の偽を書かない — デカール・材質の AO を使わないゲームの記録の字が、欄を足す前と同じに保てる（無い欄は偽で読む）。
-        let written = (nb: (String, Bool)) -> snd(nb) or (fst(nb) != "screenAoOnBlend" and fst(nb) != "materialOcclusion");
+        // WhyNot: screenAoOnBlend・materialOcclusion・wind の偽を書かない — デカール・材質の AO・風を使わないゲームの記録の字が、欄を足す前と同じに保てる（無い欄は偽で読む）。
+        let written = (nb: (String, Bool)) -> snd(nb) or (fst(nb) != "screenAoOnBlend" and fst(nb) != "materialOcclusion" and fst(nb) != "wind");
         let shapes = Map.valuesOf(c#materialShapes) |> List.map(s -> JObject(shapeFields(s) |> List.filter(written) |> List.map(nb -> (fst(nb), JBool(snd(nb)))) |> List.toMap));
         let obj = JObject(Map#{
             "version"        => JNumber(JBigDecimal.valueOf(Int32.toInt64(collectionVersion()))),
@@ -290,7 +290,7 @@ pub mod Render3d.ShaderLibrary {
         let on = name -> Map.get(name, f) == Some(JBool(true));
         { skinned = on("skinned"), uv = on("uv"), normalMap = on("normalMap"), lightmap = on("lightmap"), blend = on("blend"),
           doubleSided = on("doubleSided"), cutout = on("cutout"), metallicRoughness = on("metallicRoughness"),
-          screenAoOnBlend = on("screenAoOnBlend"), materialOcclusion = on("materialOcclusion"), readsTextures = on("readsTextures") }
+          screenAoOnBlend = on("screenAoOnBlend"), materialOcclusion = on("materialOcclusion"), readsTextures = on("readsTextures"), wind = on("wind") }
 
     /// 変種の鍵の字 key（"+ps+psx" の形）の変種（知らないフラグの字は読み飛ばす）。
     pub def variantOfKey(key: String): ShaderVariant =

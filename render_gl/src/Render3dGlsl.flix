@@ -33,8 +33,11 @@ pub mod Render3dGlsl {
 
     /// psx（PS1 風の変種 +psx）なら頂点を丸め、uv つきの版は遠近で補正する uv（vUvPerspective）と画面の上でまっすぐつなぐ uv（vUvAffine）の 2 本を出す版の
     /// materialVertexSource（materialFragmentSource が uPsx.w で混ぜる）。
-    pub def materialVertexSourceFor(kind: { skinned = Bool, uv = Bool, lightmap = Bool }, psx: Bool): String =
-        Render3dGlsl.MeshVertex.materialSource(kind, psx)
+    pub def materialVertexSourceFor(kind: { skinned = Bool, uv = Bool, lightmap = Bool }, psx: Bool): String = materialVertexSourceOf(kind, psx, false)
+
+    /// wind なら world の頂点を風で動かす版（Scene3d.withWind・式は Render3dShaders.windOffset）の materialVertexSourceFor。
+    pub def materialVertexSourceOf(kind: { skinned = Bool, uv = Bool, lightmap = Bool }, psx: Bool, wind: Bool): String =
+        Render3dGlsl.MeshVertex.materialSource(kind, psx, wind)
 
     /// 頂点シェーダーへ数を渡すテクスチャの幅（texel）。
     pub def dataTextureWidth(): Int32 = Skin3d.maxJoints() * 4
