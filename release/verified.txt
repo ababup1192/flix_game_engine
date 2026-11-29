@@ -1,4 +1,4 @@
-version 0.118.0
-sha 97d5e783410621a61ef0273afca02a3e6362585a
+version 0.119.0
+sha f3b900047735fdab4e0dcae620c528335f8d89b4
 gates release-guard sync test-release gl-parity web-load-check web-load-check-2d go-test-full
-at 2026-11-27T07:39:39Z
+at 2026-11-29T09:14:18Z
