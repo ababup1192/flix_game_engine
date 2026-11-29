@@ -6,7 +6,7 @@ mod RenderPaint.Internal.WebGpuPaint.Scenes.TestScenesDawn {
     import fge.webgpu.WebGpu
     use RenderFrame.Internal.RenderList
     use RenderFrame.Internal.RenderList.{DepthStencil, PassSpec}
-    use RenderPaint.Internal.WebGpuPaint.{Paint, PaintData, flushPending, openPass}
+    use RenderPaint.Internal.WebGpuPaint.{Paint, flushPending, frameStateOf, openPass}
     use RenderPaint.Internal.WebGpuPaint.Scenes.{paste, prepare}
 
     def camera(): Camera3d.Camera3d = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 1.0, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
@@ -60,10 +60,8 @@ mod RenderPaint.Internal.WebGpuPaint.Scenes.TestScenesDawn {
 
     /// このコマの submit の数。
     def submitsOf(paint: Paint): Int32 \ IO =
-        let PaintData.PaintData(p) = paint;
-        Array.get(1, p#frameCounters)
+        Array.get(1, frameStateOf(paint)#frameCounters)
 
     def frameTextureOf(paint: Paint): Texture \ IO =
-        let PaintData.PaintData(p) = paint;
-        Array.get(0, p#frameTexture)
+        Array.get(0, frameStateOf(paint)#frameTexture)
 }

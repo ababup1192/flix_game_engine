@@ -6,7 +6,7 @@ pub mod RenderPaint.Internal.WebGpuPaint.Scenes {
     use RenderFrame.Internal.RenderList
     use RenderFrame.Internal.RenderList.{PassSpec}
     use RenderFrame.Internal.WebGpuRows
-    use RenderPaint.Internal.WebGpuPaint.{Paint, PaintData, encoderOf, flushPending, skipMany}
+    use RenderPaint.Internal.WebGpuPaint.{Paint, PaintData, encoderOf, flushPending, frameStateOf, skipMany, texturesOf}
     use RenderPaint.Internal.WebGpuPipelines
 
     /// 1 回の renderCommands の場面 scenes を、2D の pass を開く前にそれぞれの texture へ描き、貼る物を返す。
@@ -47,7 +47,9 @@ pub mod RenderPaint.Internal.WebGpuPaint.Scenes {
 
     /// 3D の描き手へ貸す encoder・submit・知らせ。
     def hostOf(paint: Paint): Render3d.WebGpuRenderer.Host =
-        let PaintData.PaintData({frameCounters = frameCounters, gpuTimer = gpuTimer, slots = slots | _}) = paint;
+        let PaintData.PaintData({gpuTimer = gpuTimer | _}) = paint;
+        let {slots = slots | _} = texturesOf(paint);
+        let {frameCounters = frameCounters | _} = frameStateOf(paint);
         { encoder = () -> encoderOf(paint),
           notePass = () -> Array.put(Array.get(0, frameCounters) + 1, 0, frameCounters),
           flush = () -> flushPending(paint),
@@ -59,7 +61,7 @@ pub mod RenderPaint.Internal.WebGpuPaint.Scenes {
 
     /// 3D の材質が名前で読む全体の登録の絵（GL の RenderPaint.registeredTexture と同じ欄。レンダーターゲットは上下逆に読む印）。
     def registeredOf(paint: Paint, name: String): Option[Scene3dRenderer.RegisteredTexture] \ IO =
-        let PaintData.PaintData({registryRef = registryRef, targets = targets, textureKeyRef = textureKeyRef | _}) = paint;
+        let {registryRef = registryRef, targets = targets, textureKeyRef = textureKeyRef | _} = texturesOf(paint);
         Map.get(name, Ref.get(registryRef)) |> Option.map(info ->
             ({ texId = GpuHandle.textureIdInt(info#id), width = info#width, height = info#height,
                flipped = RenderPaint.Internal.TargetTable.isTarget(targets, name),

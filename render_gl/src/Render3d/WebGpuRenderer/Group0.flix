@@ -9,7 +9,7 @@ pub mod Render3d.WebGpuRenderer.Group0 {
     import fge.webgpu.TextureView
     use Render3d.PixelBox
     use Render3d.ProgramKey.Group0Binding
-    use Render3d.WebGpuRenderer.{Host, Renderer, RendererData, SceneTarget}
+    use Render3d.WebGpuRenderer.{Host, Renderer, RendererData, SceneTarget, stagingOf, storesOf}
 
     /// 場面の group 0 の layout の作り方。bindings = 変種が足す binding（Render3d.ProgramKey.group0Of。空なら既定）。
     // WhyNot: 既定の layout に変種の binding を足しておかない — 既定の pipeline の group 0 の layout が変わる（変種を使わない場面は今の layout のまま）。
@@ -36,7 +36,8 @@ pub mod Render3d.WebGpuRenderer.Group0 {
 
     /// 場面の SSAO の mask の pass を積み、mask の view を返す（+ao の場面だけが呼ぶ。奥行きの Pass が見つからない場面は 1 回知らせて代わりの絵（1 = 暗くしない）を返す）。
     pub def encodeScreenMask(r: Renderer, host: Host, target: SceneTarget, placed: { key = (Int32, Int32), rect = PixelBox }, scene: Scene3d.Scene3dCmd): TextureView \ IO =
-        let RendererData.RendererData({planner = planner, screen = screen | _}) = r;
+        let RendererData.RendererData({planner = planner | _}) = r;
+        let {screen = screen | _} = storesOf(r);
         let depthName = scene#screenInputs |> Option.map(i -> Scene3d.screenInputsFieldsOf(i)#depth) |> Option.getWithDefault("");
         let depth = host#textureOf(depthName) |> Option.flatMap(t -> host#textureById(t#texId));
         let {key = key, rect = rect} = placed;
@@ -52,7 +53,8 @@ pub mod Render3d.WebGpuRenderer.Group0 {
 
     /// R3dAo（場面の描き先の幅・高さ・lightAffect）を target#aoValues へ書く（GL の Render3d.Light.withScreenAo と同じ値）。
     def writeAoValues(r: Renderer, target: SceneTarget, scene: Scene3d.Scene3dCmd): Unit \ IO =
-        let RendererData.RendererData({cpuPaste = cpuPaste, gpu = gpu | _}) = r;
+        let RendererData.RendererData({gpu = gpu | _}) = r;
+        let {cpuPaste = cpuPaste | _} = stagingOf(r);
         let affect = scene#screenInputs |> Option.flatMap(i -> Scene3d.screenInputsFieldsOf(i)#ambientOcclusion)
                      |> Option.map(ScreenEffects3d.lightAffectOf) |> Option.getWithDefault(0.0);
         let data = cpuPaste;

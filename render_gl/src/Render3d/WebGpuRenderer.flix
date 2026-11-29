@@ -70,6 +70,8 @@ pub mod Render3d.WebGpuRenderer {
     use Render3d.WebGpuSky
     use Render3d.WebGpuSceneValues
     use RenderPaint.Internal.WebGpuPipelines
+    use Render3d.WebGpuRenderer.Preloader
+    use Render3d.WebGpuRenderer.Uniforms
 
     /// 場面 1 つの描き先と、その場面の値の buffer と bind group（2D の描き手の描き先の鍵とそのコマの場面の番号ごとに 1 つ・大きさか形式か標本が変われば作り直す）。
     /// color = 貼る時に読む 1 標本の texture・msaa = 標本つきの描き先（標本 1 なら None）・depth = 深度（DEPTH24_PLUS）・
@@ -140,71 +142,116 @@ pub mod Render3d.WebGpuRenderer {
           notePasted = _ -> (),
           afterSubmit = () -> (), endFrame = () -> (), takeCounts = () -> FrameDiagnostics.emptyScene3dCounts(), release = () -> () }
 
-    /// 描き手の状態。欄の中身:
-    /// vertexModule と skinnedModule = 頂点の色の頂点シェーダー（骨の無い版と骨つきの版）・poseLayout = group 2（姿勢）の layout・
-    /// emptyLayout と emptyGroup = 骨つきの頂点の色の pipeline の group 1（材質を読まない版で、group 2 の前を埋める）・
-    /// variantLayouts = 変種の場面の group 0 の layout（layoutCodeOf の番号 → sceneLayout に変種の binding を足した物。初めて要る時に作る）・
-    /// variantFragments = 変種の鍵（Render3d.ProgramKey.variantKeyOf）→ 頂点の色の frag・cpuLight = R3dLight を詰める入れ物・sceneOffsets = R3dScene の欄の位置（作る時に 1 回求める）・
-    /// pipelines = LitPipelineKey → 頂点の色の pipeline・depthModule = 奥行きの書き出しの frag・blankDepth と blankImage = 影の地図と環境マップの代わり（影は場面の値が切るので読まれない・環境マップは絵が見つからない時に透明な黒として読む）・
-    /// written = 今の encoder（submit まで）で値を書いたか、貼る pass を積んだ描き先の鍵・instances = 1 体ごとの値の buffer（頂点の buffer の 1 番）・
-    /// instanceUsed = 今の encoder で使ったそのバイト数・poses = 姿勢の storage の buffer・posesUsed = 今の encoder で使ったそのバイト数・
-    /// poseGroups = 今の encoder の group 2（submit の後に手放す）・sceneGroups = 影の地図か環境マップを読む場面の group 0 の控え（描き先と読む絵が同じなら使い回し、コマの間に使わなかった物を手放す）・shadows = 影の地図の描き先と pass・epoch = submit の数（姿勢をこの encoder で書いたかを見る）・
-    /// multiCarry = 続けて描く MultiMesh の詰めた並びの控え（Render3d.InstanceValues.MultiCarry）・cpuInstances・cpuPoses・cpuScene・cpuCamera・cpuPaste・scratch = 毎回作らずに使い回す CPU の入れ物
-    /// （cpuInstances と cpuPoses は足りなければ倍に作り直す）・gen = 画面のコマの世代（endFrame で進む）。
+    /// 描き手の状態。役目ごとの欄の束（ProgramFields・BindingFields・FrameStateFields・StagingFields・StoreFields）と、どの def も読む欄。
+    /// counts = 3D の診断の数・gen = 画面のコマの世代（endFrame で進む）・shaders = シェーダーの字の引き元。
+    // WhyNot: 約 50 欄を平らに並べない — RendererData を開く def のどれもが 50 欄の record の型を組み直し、render_gl のテストのコンパイルで Typer が重くなる。束を enum で包むと 11 欄になる。
     enum RendererData {
         case RendererData({
             gpu = WebGpu,
             planner = Planner,
-            sceneLayout = BindGroupLayout,
-            variantLayouts = Ref[Map[Int32, BindGroupLayout], Static],
-            variantFragments = Ref[Map[String, Option[ShaderModule]], Static],
-            cpuLight = ByteBuffer, sceneOffsets = Map[Render3d.UniformLayout.SceneField, Int32],
-            pasteLayout = BindGroupLayout,
-            floatPasteLayout = BindGroupLayout,
-            vertexModule = ShaderModule,
-            skinnedModule = ShaderModule,
-            psxVertexModules = Ref[Map[Bool, Option[ShaderModule]], Static],
-            fragmentModule = ShaderModule,
-            depthModule = ShaderModule,
-            poseLayout = BindGroupLayout,
-            emptyLayout = BindGroupLayout,
-            emptyGroup = BindGroup,
-            pipelines = Ref[Map[LitPipelineSlot, RenderPipeline], Static],
-            blankDepth = Texture,
-            blankImage = Texture,
-            environmentSampler = Sampler,
-            meshes = MeshTable.Table,
-            meshStore = MeshStore,
-            materials = WebGpuMaterials.Materials,
-
-            layouts = Render3d.MaterialValues.Layouts,
             counts = Render3d.Counts.Holders,
-            targets = Render3d.SceneTargets.Table[(Int32, Int32), SceneTarget],
-            written = Ref[Set[(Int32, Int32)], Static],
-            instances = Array[Buffer, Static],
-            instanceUsed = Array[Int32, Static],
-            poses = Array[Buffer, Static],
-            posesUsed = Array[Int32, Static],
-            poseGroups = Ref[List[BindGroup], Static],
-            screen = Render3d.WebGpuScreenPasses.ScreenPasses,
-            sceneGroups = Ref[List[SceneGroup], Static],
-            shadows = WebGpuShadows.Shadows,
-            sky = WebGpuSky.Sky,
-            billboards = WebGpuBillboards.Billboards,
-            preloaded = Ref[Preloaded, Static],
-            epoch = Array[Int64, Static],
-            cpuInstances = Array[ByteBuffer, Static],
-            cpuPoses = Array[ByteBuffer, Static],
-            cpuScene = ByteBuffer,
-            cpuCamera = ByteBuffer,
-            cpuPaste = ByteBuffer,
-            scratch = Array[Float32, Static],
-            multiCarry = Render3d.InstanceValues.MultiCarry,
-            statics = WebGpuStatic.StaticCache,
             gen = Array[Int64, Static],
-            shaders = Render3d.ShaderLibrary.ShaderSources
+            materials = WebGpuMaterials.Materials,
+            shaders = Render3d.ShaderLibrary.ShaderSources,
+            programs = ProgramsOf,
+            bindings = BindingsOf,
+            frameState = FrameStateOf,
+            staging = StagingOf,
+            stores = StoresOf
         })
     }
+
+    /// shader module と pipeline。vertexModule と skinnedModule = 頂点の色の頂点シェーダー（骨の無い版と骨つきの版）・
+    /// variantFragments = 変種の鍵（Render3d.ProgramKey.variantKeyOf）→ 頂点の色の frag・pipelines = LitPipelineKey → 頂点の色の pipeline・depthModule = 奥行きの書き出しの frag。
+    type alias ProgramFields = {
+        vertexModule = ShaderModule,
+        skinnedModule = ShaderModule,
+        psxVertexModules = Ref[Map[Bool, Option[ShaderModule]], Static],
+        fragmentModule = ShaderModule,
+        depthModule = ShaderModule,
+        variantFragments = Ref[Map[String, Option[ShaderModule]], Static],
+        pipelines = Ref[Map[LitPipelineSlot, RenderPipeline], Static]
+    }
+
+    enum ProgramsOf(ProgramFields)
+
+    /// layout と、代わりに付ける物。poseLayout = group 2（姿勢）の layout・
+    /// emptyLayout と emptyGroup = 骨つきの頂点の色の pipeline の group 1（材質を読まない版で、group 2 の前を埋める）・
+    /// variantLayouts = 変種の場面の group 0 の layout（layoutCodeOf の番号 → sceneLayout に変種の binding を足した物。初めて要る時に作る）・
+    /// blankDepth と blankImage = 影の地図と環境マップの代わり（影は場面の値が切るので読まれない・環境マップは絵が見つからない時に透明な黒として読む）。
+    type alias BindingFields = {
+        sceneLayout = BindGroupLayout,
+        variantLayouts = Ref[Map[Int32, BindGroupLayout], Static],
+        pasteLayout = BindGroupLayout,
+        floatPasteLayout = BindGroupLayout,
+        poseLayout = BindGroupLayout,
+        emptyLayout = BindGroupLayout,
+        emptyGroup = BindGroup,
+        blankDepth = Texture,
+        blankImage = Texture,
+        environmentSampler = Sampler
+    }
+
+    enum BindingsOf(BindingFields)
+
+    /// 今の encoder（submit まで）の間の控え。written = 値を書いたか、貼る pass を積んだ描き先の鍵・instances = 1 体ごとの値の buffer（頂点の buffer の 1 番）・
+    /// instanceUsed = 今の encoder で使ったそのバイト数・poses = 姿勢の storage の buffer・posesUsed = 今の encoder で使ったそのバイト数・
+    /// poseGroups = 今の encoder の group 2（submit の後に手放す）・epoch = submit の数（姿勢をこの encoder で書いたかを見る）・
+    /// sceneGroups = 影の地図か環境マップを読む場面の group 0 の控え（描き先と読む絵が同じなら使い回し、コマの間に使わなかった物を手放す）。
+    type alias FrameStateFields = {
+        written = Ref[Set[(Int32, Int32)], Static],
+        instances = Array[Buffer, Static],
+        instanceUsed = Array[Int32, Static],
+        poses = Array[Buffer, Static],
+        posesUsed = Array[Int32, Static],
+        poseGroups = Ref[List[BindGroup], Static],
+        epoch = Array[Int64, Static],
+        sceneGroups = Ref[List[SceneGroup], Static]
+    }
+
+    enum FrameStateOf(FrameStateFields)
+
+    /// 毎回作らずに使い回す CPU の入れ物（staging buffer）。cpuLight = R3dLight を詰める入れ物・sceneOffsets = R3dScene の欄の位置（作る時に 1 回求める）・
+    /// cpuInstances と cpuPoses は足りなければ倍に作り直す・multiCarry = 続けて描く MultiMesh の詰めた並びの控え（Render3d.InstanceValues.MultiCarry）。
+    type alias StagingFields = {
+        cpuLight = ByteBuffer,
+        sceneOffsets = Map[Render3d.UniformLayout.SceneField, Int32],
+        cpuScene = ByteBuffer,
+        cpuCamera = ByteBuffer,
+        cpuPaste = ByteBuffer,
+        cpuInstances = Array[ByteBuffer, Static],
+        cpuPoses = Array[ByteBuffer, Static],
+        scratch = Array[Float32, Static],
+        multiCarry = Render3d.InstanceValues.MultiCarry
+    }
+
+    enum StagingOf(StagingFields)
+
+    /// 形・描き先・部分の描き手の表。shadows = 影の地図の描き先と pass・preloaded = 先に上げた物の控え・statics = 持ち越す集まりの控え。
+    type alias StoreFields = {
+        meshes = MeshTable.Table,
+        meshStore = MeshStore,
+        layouts = Render3d.MaterialValues.Layouts,
+        targets = Render3d.SceneTargets.Table[(Int32, Int32), SceneTarget],
+        screen = Render3d.WebGpuScreenPasses.ScreenPasses,
+        shadows = WebGpuShadows.Shadows,
+        sky = WebGpuSky.Sky,
+        billboards = WebGpuBillboards.Billboards,
+        preloaded = Ref[Preloaded, Static],
+        statics = WebGpuStatic.StaticCache
+    }
+
+    enum StoresOf(StoreFields)
+
+    def programsOf(r: Renderer): ProgramFields = match r { case RendererData.RendererData({programs = ProgramsOf.ProgramsOf(x) | _}) => x }
+
+    def bindingsOf(r: Renderer): BindingFields = match r { case RendererData.RendererData({bindings = BindingsOf.BindingsOf(x) | _}) => x }
+
+    def frameStateOf(r: Renderer): FrameStateFields = match r { case RendererData.RendererData({frameState = FrameStateOf.FrameStateOf(x) | _}) => x }
+
+    def stagingOf(r: Renderer): StagingFields = match r { case RendererData.RendererData({staging = StagingOf.StagingOf(x) | _}) => x }
+
+    def storesOf(r: Renderer): StoreFields = match r { case RendererData.RendererData({stores = StoresOf.StoresOf(x) | _}) => x }
 
     pub type alias Renderer = RendererData
 
@@ -235,57 +282,66 @@ pub mod Render3d.WebGpuRenderer {
 
     // WhyNot: createWith に字を引く APIの引数を足して 1 本にしない — ブラウザの束から木で字を作る道（makeRuntimeProvider）へ届くと、wasm に木と printer が残る。
     def createFrom(gpu: WebGpu, pasteLayout: BindGroupLayout, imageLayout: BindGroupLayout, binding: ValuesBinding, shaders: Render3d.ShaderLibrary.ShaderSources): Renderer \ IO =
-        let v = defaultShaderVariant();
+        let bindings = createBindings(gpu, pasteLayout);
+        let r = RendererData.RendererData({
+            gpu = gpu, planner = freshPlanner(Render3d.DrawMode.Instanced), counts = Render3d.Counts.freshHolders(), gen = Array#{1i64} @ Static,
+            materials = WebGpuMaterials.create(gpu, binding, shaders), shaders = shaders,
+            programs = ProgramsOf.ProgramsOf(createPrograms(gpu, shaders)), bindings = BindingsOf.BindingsOf(bindings),
+            frameState = FrameStateOf.FrameStateOf(createFrameState(gpu)), staging = StagingOf.StagingOf(createStaging()),
+            stores = StoresOf.StoresOf(createStores(gpu, bindings#sceneLayout, imageLayout, shaders))
+        });
+        // WhyNot: 画面（RGBA8・標本 1）の pipeline を初めて場面が出たコマで作らない — Dawn は pipeline を作り終えるまで待つので、そのコマが詰まる（WebGpuPipelines.buildStartupPipelines と同じ）。
+        discard Render3d.WebGpuRenderer.LitPipelines.pipelineOf(r, RenderTarget.Format.Rgba8Unorm, 1, ScenePassSpec.Color, 36, None, defaultShaderVariant());
+        r
+
+    def createPrograms(gpu: WebGpu, shaders: Render3d.ShaderLibrary.ShaderSources): ProgramFields \ IO =
         let wgsl = Render3d.ShaderLibrary.wgslOrBug(shaders);
-        let layoutDesc = Render3d.WebGpuRenderer.Group0.sceneLayoutDesc("fge scene3d", Set.empty());
+        { vertexModule = gpu.createShaderModule("fge scene3d lit vs", wgsl(Render3d.ShaderSourceKey.LitVertex(false, false))),
+          skinnedModule = gpu.createShaderModule("fge scene3d skinned vs", wgsl(Render3d.ShaderSourceKey.LitVertex(true, false))),
+          psxVertexModules = Ref.fresh(Static, Map.empty()),
+          fragmentModule = gpu.createShaderModule("fge scene3d lit fs", wgsl(Render3d.ShaderSourceKey.LitFragment(defaultShaderVariant()))),
+          depthModule = gpu.createShaderModule("fge scene3d depth fs", wgsl(Render3d.ShaderSourceKey.DepthFragment)),
+          variantFragments = Ref.fresh(Static, Map.empty()), pipelines = Ref.fresh(Static, Map.empty()) }
+
+    def createBindings(gpu: WebGpu, pasteLayout: BindGroupLayout): BindingFields \ IO =
         let poseDesc = new BindGroupLayoutDesc("fge scene3d poses");
         discard poseDesc.buffer(0, ShaderStage.VERTEX, BufferBindingType.READ_ONLY_STORAGE);
         let emptyLayout = gpu.createBindGroupLayout(new BindGroupLayoutDesc("fge scene3d empty"));
         let blankImage = gpu.createTexture("fge scene3d blank", 1, 1, TextureFormat.RGBA8_UNORM,
                                            Int32.bitwiseOr(TextureUsage.TEXTURE_BINDING, TextureUsage.COPY_DST), 1, 1);
         gpu.writeTexture(blankImage, 0, 0, 0, 1, 1, ByteBuffer.allocateDirect(4), 0, 4);
-        let sceneLayout = gpu.createBindGroupLayout(layoutDesc);
-        let r = RendererData.RendererData({
-            gpu = gpu, planner = freshPlanner(Render3d.DrawMode.Instanced),
-            sceneLayout = sceneLayout, pasteLayout = pasteLayout,
-            floatPasteLayout = gpu.createBindGroupLayout(WebGpuPipelines.sceneLayoutDescOf(true)),
-            variantLayouts = Ref.fresh(Static, Map.empty()),
-            variantFragments = Ref.fresh(Static, Map.empty()), cpuLight = directBytes(Render3dWgsl.lightValueBytes()), sceneOffsets = Render3d.UniformLayout.sceneOffsets(),
-            vertexModule = gpu.createShaderModule("fge scene3d lit vs", wgsl(Render3d.ShaderSourceKey.LitVertex(false, false))),
-            skinnedModule = gpu.createShaderModule("fge scene3d skinned vs", wgsl(Render3d.ShaderSourceKey.LitVertex(true, false))),
-            psxVertexModules = Ref.fresh(Static, Map.empty()),
-            fragmentModule = gpu.createShaderModule("fge scene3d lit fs", wgsl(Render3d.ShaderSourceKey.LitFragment(v))),
-            depthModule = gpu.createShaderModule("fge scene3d depth fs", wgsl(Render3d.ShaderSourceKey.DepthFragment)),
-            poseLayout = gpu.createBindGroupLayout(poseDesc), emptyLayout = emptyLayout,
-            emptyGroup = gpu.createBindGroup(new BindGroupDesc("fge scene3d empty", emptyLayout)),
-            pipelines = Ref.fresh(Static, Map.empty()),
-            blankDepth = gpu.createTexture("fge scene3d blank depth", 1, 1, TextureFormat.DEPTH32_FLOAT, TextureUsage.TEXTURE_BINDING, 1, 1),
-            blankImage = blankImage,
-            environmentSampler = gpu.createSampler("fge scene3d environment", FilterMode.LINEAR, FilterMode.LINEAR, AddressMode.REPEAT),
-            meshes = MeshTable.fresh(), meshStore = freshStore(), materials = WebGpuMaterials.create(gpu, binding, shaders), layouts = Render3d.MaterialValues.freshLayouts(),
+        { sceneLayout = gpu.createBindGroupLayout(Render3d.WebGpuRenderer.Group0.sceneLayoutDesc("fge scene3d", Set.empty())),
+          variantLayouts = Ref.fresh(Static, Map.empty()), pasteLayout = pasteLayout,
+          floatPasteLayout = gpu.createBindGroupLayout(WebGpuPipelines.sceneLayoutDescOf(true)),
+          poseLayout = gpu.createBindGroupLayout(poseDesc), emptyLayout = emptyLayout,
+          emptyGroup = gpu.createBindGroup(new BindGroupDesc("fge scene3d empty", emptyLayout)),
+          blankDepth = gpu.createTexture("fge scene3d blank depth", 1, 1, TextureFormat.DEPTH32_FLOAT, TextureUsage.TEXTURE_BINDING, 1, 1),
+          blankImage = blankImage,
+          environmentSampler = gpu.createSampler("fge scene3d environment", FilterMode.LINEAR, FilterMode.LINEAR, AddressMode.REPEAT) }
 
-            counts = Render3d.Counts.freshHolders(),
-            targets = Render3d.SceneTargets.fresh(), written = Ref.fresh(Static, Set.empty()),
-            instances = Array#{createInstanceBuffer(gpu, initialInstances() * Render3dWgsl.instanceBytes())} @ Static,
-            instanceUsed = Array#{0} @ Static,
-            poses = Array#{createPoseBuffer(gpu, initialPoseBytes())} @ Static, posesUsed = Array#{0} @ Static,
-            poseGroups = Ref.fresh(Static, Nil), screen = Render3d.WebGpuScreenPasses.create(gpu, shaders), sceneGroups = Ref.fresh(Static, Nil), shadows = WebGpuShadows.create(gpu),
-            sky = WebGpuSky.create(gpu, sceneLayout, shaders),
-            billboards = WebGpuBillboards.create(gpu, sceneLayout, imageLayout, shaders),
-            preloaded = Ref.fresh(Static, { builtKey = None, meshes = Set.empty(), textures = Set.empty(), rebuilds = Nil, pairs = Vector.empty(), settled = Set.empty() }),
-            epoch = Array#{0i64} @ Static,
-            cpuInstances = Array#{directBytes(initialInstances() * Render3dWgsl.instanceBytes())} @ Static,
-            cpuPoses = Array#{directBytes(initialPoseBytes())} @ Static,
-            cpuScene = directBytes(WebGpuSceneValues.sceneValueBytes()), cpuCamera = directBytes(Render3dWgsl.cameraBytes()), cpuPaste = directBytes(16),
-            scratch = Array.repeat(Static, Render3dWgsl.instanceBytes() / 4, 0.0f32),
-            multiCarry = Render3d.InstanceValues.freshMultiCarry(),
-            statics = WebGpuStatic.fresh(),
-            gen = Array#{1i64} @ Static,
-            shaders = shaders
-        });
-        // WhyNot: 画面（RGBA8・標本 1）の pipeline を初めて場面が出たコマで作らない — Dawn は pipeline を作り終えるまで待つので、そのコマが詰まる（WebGpuPipelines.buildStartupPipelines と同じ）。
-        discard Render3d.WebGpuRenderer.LitPipelines.pipelineOf(r, RenderTarget.Format.Rgba8Unorm, 1, ScenePassSpec.Color, 36, None, defaultShaderVariant());
-        r
+    def createFrameState(gpu: WebGpu): FrameStateFields \ IO =
+        { written = Ref.fresh(Static, Set.empty()),
+          instances = Array#{createInstanceBuffer(gpu, initialInstances() * Render3dWgsl.instanceBytes())} @ Static, instanceUsed = Array#{0} @ Static,
+          poses = Array#{createPoseBuffer(gpu, initialPoseBytes())} @ Static, posesUsed = Array#{0} @ Static,
+          poseGroups = Ref.fresh(Static, Nil), epoch = Array#{0i64} @ Static, sceneGroups = Ref.fresh(Static, Nil) }
+
+    def createStaging(): StagingFields \ IO =
+        { cpuLight = directBytes(Render3dWgsl.lightValueBytes()), sceneOffsets = Render3d.UniformLayout.sceneOffsets(),
+          cpuScene = directBytes(WebGpuSceneValues.sceneValueBytes()), cpuCamera = directBytes(Render3dWgsl.cameraBytes()), cpuPaste = directBytes(16),
+          cpuInstances = Array#{directBytes(initialInstances() * Render3dWgsl.instanceBytes())} @ Static,
+          cpuPoses = Array#{directBytes(initialPoseBytes())} @ Static,
+          scratch = Array.repeat(Static, Render3dWgsl.instanceBytes() / 4, 0.0f32),
+          multiCarry = Render3d.InstanceValues.freshMultiCarry() }
+
+    def createStores(gpu: WebGpu, sceneLayout: BindGroupLayout, imageLayout: BindGroupLayout, shaders: Render3d.ShaderLibrary.ShaderSources): StoreFields \ IO =
+        { meshes = MeshTable.fresh(), meshStore = freshStore(), layouts = Render3d.MaterialValues.freshLayouts(),
+          targets = Render3d.SceneTargets.fresh(), screen = Render3d.WebGpuScreenPasses.create(gpu, shaders), shadows = WebGpuShadows.create(gpu),
+          sky = WebGpuSky.create(gpu, sceneLayout, shaders),
+          billboards = WebGpuBillboards.create(gpu, sceneLayout, imageLayout, shaders),
+          preloaded = Ref.fresh(Static, emptyPreloaded()), statics = WebGpuStatic.fresh() }
+
+    def emptyPreloaded(): Preloaded =
+        { builtKey = None, meshes = Set.empty(), textures = Set.empty(), rebuilds = Nil, pairs = Vector.empty(), settled = Set.empty() }
 
     /// 変種 v の場面の group 0 の形の番号（足す binding の bit の和。0 = 既定。ビルボード・空も同じ場面の pass ではこの layout で作る）。
     pub def layoutCodeOf(v: ShaderVariant): Int32 =
@@ -293,7 +349,8 @@ pub mod Render3d.WebGpuRenderer {
 
     /// 形の番号 code の group 0 の layout（変種の物は初めて要る時に作って控える）。
     def sceneLayoutOf(r: Renderer, code: Int32): BindGroupLayout \ IO =
-        let RendererData.RendererData({gpu = gpu, sceneLayout = sceneLayout, variantLayouts = variantLayouts | _}) = r;
+        let RendererData.RendererData({gpu = gpu | _}) = r;
+        let {sceneLayout = sceneLayout, variantLayouts = variantLayouts | _} = bindingsOf(r);
         if (code == 0) sceneLayout
         else match Map.get(code, Ref.get(variantLayouts)) {
             case Some(layout) => layout
@@ -318,14 +375,17 @@ pub mod Render3d.WebGpuRenderer {
 
     /// device の上に作った物を全部手放す（pasteLayout は持ち主が手放す）。この後 r は使えない。
     pub def release(r: Renderer): Unit \ IO =
-        let RendererData.RendererData({billboards = billboards, blankDepth = blankDepth, blankImage = blankImage, depthModule = depthModule,
-                                       emptyGroup = emptyGroup, emptyLayout = emptyLayout, environmentSampler = environmentSampler,
-                                       floatPasteLayout = floatPasteLayout, fragmentModule = fragmentModule, gpu = gpu, instances = instances,
-                                       materials = materials, meshStore = meshStore, meshes = meshes, pipelines = pipelines, poseLayout = poseLayout,
-                                       poses = poses, psxVertexModules = psxVertexModules, sceneGroups = sceneGroups, sceneLayout = sceneLayout,
-                                       screen = screen, shadows = shadows, skinnedModule = skinnedModule, sky = sky, statics = statics,
-                                       targets = targets, variantFragments = variantFragments, variantLayouts = variantLayouts,
-                                       vertexModule = vertexModule | _}) = r;
+        releaseStores(r);
+        afterSubmit(r);
+        releaseParts(r);
+        releasePrograms(r);
+        releaseBindings(r)
+
+    def releaseStores(r: Renderer): Unit \ IO =
+        let RendererData.RendererData({gpu = gpu, materials = materials | _}) = r;
+        let {pipelines = pipelines | _} = programsOf(r);
+        let {sceneGroups = sceneGroups | _} = frameStateOf(r);
+        let {meshStore = meshStore, meshes = meshes, statics = statics, targets = targets | _} = storesOf(r);
         Render3d.SceneTargets.release(targets, targetAllocator(r));
         Map.forEach((_, p) -> p.release(), Ref.get(pipelines));
         Ref.put(Map.empty(), pipelines);
@@ -333,26 +393,37 @@ pub mod Render3d.WebGpuRenderer {
         WebGpuStatic.release(statics);
         Ref.get(sceneGroups) |> List.forEach(e -> e#group.release());
         Ref.put(Nil, sceneGroups);
-        WebGpuMaterials.release(materials);
-        afterSubmit(r);
+        WebGpuMaterials.release(materials)
+
+    def releaseParts(r: Renderer): Unit \ IO =
+        let {instances = instances, poses = poses | _} = frameStateOf(r);
+        let {billboards = billboards, screen = screen, shadows = shadows, sky = sky | _} = storesOf(r);
         WebGpuShadows.release(shadows);
         WebGpuSky.release(sky);
         Render3d.WebGpuScreenPasses.release(screen);
         WebGpuBillboards.release(billboards);
         Array.get(0, instances).destroy();
-        Array.get(0, poses).destroy();
-        emptyGroup.release();
-        emptyLayout.release();
-        poseLayout.release();
+        Array.get(0, poses).destroy()
+
+    def releasePrograms(r: Renderer): Unit \ IO =
+        let {depthModule = depthModule, fragmentModule = fragmentModule, psxVertexModules = psxVertexModules, skinnedModule = skinnedModule,
+             variantFragments = variantFragments, vertexModule = vertexModule | _} = programsOf(r);
         skinnedModule.release();
         Map.forEach((_, m) -> m |> Option.forEach(found -> found.release()), Ref.get(psxVertexModules));
-        blankDepth.destroy();
-        blankImage.destroy();
-        environmentSampler.release();
         vertexModule.release();
         fragmentModule.release();
         depthModule.release();
-        Map.forEach((_, m) -> m |> Option.forEach(found -> found.release()), Ref.get(variantFragments));
+        Map.forEach((_, m) -> m |> Option.forEach(found -> found.release()), Ref.get(variantFragments))
+
+    def releaseBindings(r: Renderer): Unit \ IO =
+        let {blankDepth = blankDepth, blankImage = blankImage, emptyGroup = emptyGroup, emptyLayout = emptyLayout, environmentSampler = environmentSampler,
+             floatPasteLayout = floatPasteLayout, poseLayout = poseLayout, sceneLayout = sceneLayout, variantLayouts = variantLayouts | _} = bindingsOf(r);
+        emptyGroup.release();
+        emptyLayout.release();
+        poseLayout.release();
+        blankDepth.destroy();
+        blankImage.destroy();
+        environmentSampler.release();
         Map.forEach((_, layout) -> layout.release(), Ref.get(variantLayouts));
         floatPasteLayout.release();
         sceneLayout.release()
@@ -363,8 +434,9 @@ pub mod Render3d.WebGpuRenderer {
 
     /// 2D の描き手が encoder を submit した後に呼ぶ（1 体ごとの値の buffer と場面の値を頭から書き直せる）。
     pub def afterSubmit(r: Renderer): Unit \ IO =
-        let RendererData.RendererData({epoch = epoch, instanceUsed = instanceUsed, materials = materials, poseGroups = poseGroups,
-                                       posesUsed = posesUsed, screen = screen, shadows = shadows, written = written | _}) = r;
+        let RendererData.RendererData({materials = materials | _}) = r;
+        let {epoch = epoch, instanceUsed = instanceUsed, poseGroups = poseGroups, posesUsed = posesUsed, written = written | _} = frameStateOf(r);
+        let {screen = screen, shadows = shadows | _} = storesOf(r);
         Array.put(0, 0, instanceUsed);
         Array.put(0, 0, posesUsed);
         Array.put(Array.get(0, epoch) + 1i64, 0, epoch);
@@ -395,9 +467,9 @@ pub mod Render3d.WebGpuRenderer {
 
     /// endFrame の、形の頂点の上限 vertices と材質の絵の置き場の上限 textures を受ける版。
     def endFrameWithin(r: Renderer, limits: { vertices = Int32, textures = Render3d.Material.Budget }): Unit \ IO =
-        let RendererData.RendererData({counts = counts, gen = genHolder, gpu = gpu, materials = materials, meshes = meshes, meshStore = meshStore,
-                                       planner = planner, preloaded = preloadedRef, sceneGroups = sceneGroups, shadows = shadows,
-                                       statics = statics, targets = targets | _}) = r;
+        let RendererData.RendererData({counts = counts, gen = genHolder, gpu = gpu, materials = materials, planner = planner | _}) = r;
+        let {sceneGroups = sceneGroups | _} = frameStateOf(r);
+        let {meshes = meshes, meshStore = meshStore, preloaded = preloadedRef, shadows = shadows, statics = statics, targets = targets | _} = storesOf(r);
         let gen = Array.get(0, genHolder);
         Array.put(gen + 1i64, 0, genHolder);
         discard Render3d.SceneTargets.sweep(targets, targetAllocator(r), gen);
@@ -432,86 +504,50 @@ pub mod Render3d.WebGpuRenderer {
     //   画面へ直に描く場面の形だけを作り、ほかは初めて描くコマで作る。
     // WhyNot: instances を集まりと同じ 1 コマの予算で分けて上げない — GL の Render3d.Preload.upload と同じ（候補分けと program の組みを途中で止められない）。
     pub def preload(r: Renderer, host: Host, cmd: Scene3d.PreloadCmd): Scene3d.PreloadProgress \ IO =
-        let RendererData.RendererData({counts = counts, gen = genHolder, planner = planner, preloaded = preloaded | _}) = r;
+        let RendererData.RendererData({counts = counts, gen = genHolder, planner = planner | _}) = r;
+        let {preloaded = preloaded | _} = storesOf(r);
         let held = Ref.get(preloaded);
         if (held#builtKey == Some(cmd#key)) ()
         else {
             let gen = Array.get(0, genHolder);
             let rebuilds = Render3d.Preload.noteRebuild(planner, gen, held#rebuilds);
-            let uploaded = timed(counts, Phase.Preload, () -> preloadCmd(r, host, gen, cmd));
+            let uploaded = timed(counts, Phase.Preload, () -> Preloader.preloadCmd(r, host, gen, cmd));
             Ref.put({ rebuilds = rebuilds | uploaded }, preloaded)
         };
-        timed(counts, Phase.Preload, () -> prepareGroups(r, host))
-
-    /// 宣言の集まりを場面ごとに持ち越しの行で先に作り（描かない・このコマの予算まで）、進み具合を返す。
-    def prepareGroups(r: Renderer, host: Host): Scene3d.PreloadProgress \ IO =
-        let RendererData.RendererData({preloaded = preloaded, statics = statics | _}) = r;
-        let held = Ref.get(preloaded);
-        if (Vector.isEmpty(held#pairs)) Scene3d.noPreload()
-        else {
-            let builder = staticBuilderOf(r, host);
-            let (progress, settled, meshes) = Render3d.Preload.stepGroups(held#pairs, held#settled, (g, scene) -> WebGpuStatic.prepareAhead(statics, builder, scene, g));
-            Ref.put({ settled = settled, meshes = Set.union(held#meshes, meshes) | held }, preloaded);
-            progress
-        }
-
-    /// cmd の置いた物を、既定の版と cmd#variants の版ごとに候補に分け、候補ごとに形と、材質の program と絵か頂点の色の pipeline を上げて、上げた物の控えを返す。
-    /// 材質の pipeline は変種の group 0 の layout で作る（場面を描く時と同じ layout の物が控えに残る）。
-    def preloadCmd(r: Renderer, host: Host, gen: Int64, cmd: Scene3d.PreloadCmd): Preloaded \ IO =
-        let RendererData.RendererData({counts = counts, materials = materials, meshes = meshes, meshStore = meshStore, planner = planner,
-                                       poseLayout = poseLayout, sceneLayout = sceneLayout | _}) = r;
-        let instances = (cmd#instances)();
-        let groups = (Render3d.ProgramKey.defaultShaderVariant() :: Render3d.Preload.extraVariantsOf(cmd))
-            |> List.flatMap(v -> Render3d.ScenePlan.groupInstances(planner, v, _ -> true, _ -> true, false, instances) |> fst |> List.map(g -> (v, g)));
-        let source = { textureOf = host#textureOf, own = (cmd#textures)() |> List.map(t -> (Texture3d.name(t), t)) |> List.toMap };
-        let allocator = countingAllocator(r);
-        let mp = { base = 0, values = WebGpuMaterials.valuesBufferOf(materials), programs = Vector.empty(), format = RenderTarget.Format.Rgba8Unorm, samples = 1,
-                   sceneLayout = sceneLayout, poseLayout = poseLayout, hasPoses = false, bound = Ref.fresh(Static, BoundPipeline.Unbound), groupRow = Array#{-1} @ Static,
-                   groups = WebGpuMaterials.frameGroupsOf(materials), cacheable = false };
-        let noteBuild = name -> noteMaterialBuild(counts, name, FrameDiagnostics.BuildReason.First);
-        let missing = name -> Render3d.ScenePlan.warnOnce(planner, "preload:" + name, Render3d.Preload.missingTextureLine(name));
-        let textures = groups |> List.flatMap(vg -> {
-            let (v, g) = vg;
-            let head = g#batch#head;
-            let mesh = Map.get(MeshTable.ensure(meshes, allocator, gen, head#fields#mesh), Ref.get(meshStore));
-            match g#surface {
-                case Some(request) => WebGpuMaterials.preloadMaterial(materials, noteBuild, missing, { sceneLayout = sceneLayoutOf(r, layoutCodeOf(v)) | mp }, source,
-                                                                      registeredOf(r, host), gen, request, head, mesh)
-                case None =>
-                    mesh |> Option.forEach(b -> preloadShape(r, b, isSkinned(head), v));
-                    Nil
-            }
-        });
-        { builtKey = Some(cmd#key), rebuilds = Nil, meshes = groups |> List.map(vg -> Mesh3d.contentHash(snd(vg)#batch#head#fields#mesh)) |> List.toSet,
-          textures = List.toSet(textures), pairs = Render3d.Preload.groupPairsOf(planner, cmd), settled = Set.empty() }
-
-    /// 形 mesh の頂点の色の pipeline（画面の形式・標本 1・色の pass）を作る。骨つきの物は形にジョイントがある時だけ。
-    def preloadShape(r: Renderer, mesh: MeshBuffers, skinned: Bool, variant: ShaderVariant): Unit \ IO =
-        if (skinned and Option.isEmpty(mesh#skinAt)) ()
-        else discard Render3d.WebGpuRenderer.LitPipelines.pipelineOf(r, RenderTarget.Format.Rgba8Unorm, 1, ScenePassSpec.Color, mesh#stride, if (skinned) mesh#skinAt else None, variant)
+        timed(counts, Phase.Preload, () -> Preloader.prepareGroups(r, host))
 
     // ── 1 回の renderCommands ──
 
     /// 積んだ順の場面 cmds を、それぞれの texture へ描いて貼る物を返す（2D の pass を開く前に呼ぶ）。
     pub def prepare(r: Renderer, host: Host, dest: Dest, cmds: List[Scene3d.RenderCmd]): Prepared \ IO =
-        let RendererData.RendererData({counts = counts, materials = materials, planner = planner, statics = statics | _}) = r;
+        let RendererData.RendererData({counts = counts | _}) = r;
         if (List.isEmpty(cmds)) Vector.empty()
         else {
-            // WhyNot: alpha to one を持つと答えない — 答えると計画が cutout を alpha to coverage の版にし、その版は描けない（Render3d.WebGpuMaterials の頭）。
-            let caps = { alphaToOne = false, poseRowLimit = poseRowLimit() };
-            let (plans, grouped, poses, carried) = timed(counts, Phase.Split, () -> {
-                let carried = cmds |> List.map(cmd -> WebGpuStatic.carriedOf(statics, staticBuilderOf(r, host), cmd#scene));
-                let perFrame = List.zip(cmds, carried) |> List.map(match (cmd, cs) -> (cmd, StaticRows.perFrameOf(cmd#scene, List.map(c -> c#rows, cs))));
-                let grouped = groupScenesWith(planner, caps, dest#samples, perFrame);
-                let orders = WebGpuMaterials.resolve(materials, name -> noteMaterialBuild(counts, name, FrameDiagnostics.BuildReason.First), grouped#requests);
-                List.forEach(scene -> noteSkips(host, skipsOf(grouped#members, scene)), grouped#scenes);
-                let (planned, rows) = planScenes(planner, caps, orders, grouped);
-                let shadowUses = Render3d.ShadowMaps.assign(planner, List.map(plan -> plan#shadowPlans, planned));
-                (List.zip(planned, shadowUses), grouped, packPoses(r, rows), carried)
-            });
-            let inputs = { members = grouped#members, poses = poses };
-            timed(counts, Phase.Draw, () -> List.zip(plans, carried) |> List.mapWithIndex((i, pc) -> prepareScene(r, host, dest, inputs, i, pc)) |> List.toVector)
+            let split = timed(counts, Phase.Split, () -> splitScenes(r, host, dest, cmds));
+            timed(counts, Phase.Draw, () -> drawScenes(r, host, dest, split))
         }
+
+    /// prepare の前半（場面を分けて計画を立て、姿勢を詰めた物）。plans = 場面ごとの (計画と影の地図の描き先, 持ち越した集まり)。
+    type alias SplitScenes = { plans = List[((ScenePlan[SpanBatch], List[ShadowMapUse]), List[Carried])], inputs = PrepareInputs }
+
+    /// 場面 cmds の持ち越した集まりを引き、置いた物を分けて材質を解き、計画を立てて姿勢を詰める。
+    def splitScenes(r: Renderer, host: Host, dest: Dest, cmds: List[Scene3d.RenderCmd]): SplitScenes \ IO =
+        let RendererData.RendererData({counts = counts, materials = materials, planner = planner | _}) = r;
+        let {statics = statics | _} = storesOf(r);
+        // WhyNot: alpha to one を持つと答えない — 答えると計画が cutout を alpha to coverage の版にし、その版は描けない（Render3d.WebGpuMaterials の頭）。
+        let caps = { alphaToOne = false, poseRowLimit = poseRowLimit() };
+        let builder = staticBuilderOf(r, host);
+        let carried = cmds |> List.map(cmd -> WebGpuStatic.carriedOf(statics, builder, cmd#scene));
+        let perFrame = List.zip(cmds, carried) |> List.map(match (cmd, cs) -> (cmd, StaticRows.perFrameOf(cmd#scene, List.map(c -> c#rows, cs))));
+        let grouped = groupScenesWith(planner, caps, dest#samples, perFrame);
+        let orders = WebGpuMaterials.resolve(materials, name -> noteMaterialBuild(counts, name, FrameDiagnostics.BuildReason.First), grouped#requests);
+        List.forEach(scene -> noteSkips(host, skipsOf(grouped#members, scene)), grouped#scenes);
+        let (planned, rows) = planScenes(planner, caps, orders, grouped);
+        let shadowUses = Render3d.ShadowMaps.assign(planner, List.map(plan -> plan#shadowPlans, planned));
+        { plans = List.zip(List.zip(planned, shadowUses), carried), inputs = { members = grouped#members, poses = packPoses(r, rows) } }
+
+    def drawScenes(r: Renderer, host: Host, dest: Dest, split: SplitScenes): Prepared \ IO =
+        split#plans |> List.mapWithIndex((i, pc) -> prepareScene(r, host, dest, split#inputs, i, pc)) |> List.toVector
 
     /// 持ち越す集まりの行を作る材料（Render3d.WebGpuStatic）。
     def staticBuilderOf(r: Renderer, host: Host): WebGpuStatic.Builder \ IO =
@@ -522,7 +558,8 @@ pub mod Render3d.WebGpuRenderer {
 
     /// 前半の行の番号を振る表（今のコマの世代）。
     def tablesOf(r: Renderer, host: Host): Render3d.SceneList.Tables \ IO =
-        let RendererData.RendererData({gen = gen, layouts = layouts, materials = materials, meshes = meshes | _}) = r;
+        let RendererData.RendererData({gen = gen, materials = materials | _}) = r;
+        let {layouts = layouts, meshes = meshes | _} = storesOf(r);
         { meshes = meshes, textures = WebGpuMaterials.texturesOf(materials), layouts = layouts, gen = Array.get(0, gen), gpuMip = false,
           textureOf = host#textureOf, flipsTargetV = false }
 
@@ -552,7 +589,7 @@ pub mod Render3d.WebGpuRenderer {
             };
             let target = targetOf(r, host, (dest#key, index), { width = width, height = height, format = dest#format, samples = samples });
             drawInto(r, host, target, inputs, plan, uses, carried, { key = (dest#key, index), rect = rect });
-            writePaste(r, target, topLeftOf(dest#height, rect));
+            Uniforms.writePaste(r, target, topLeftOf(dest#height, rect));
             noteWritten(r, (dest#key, index));
             Some({ group = target#pasteGroup, scissor = topLeftOf(dest#height, scissor), key = (dest#key, index) })
         }
@@ -595,39 +632,52 @@ pub mod Render3d.WebGpuRenderer {
     /// placed = 描き先の鍵（持ち越した集まりの bundle と SSAO の mask を描き先ごとに分ける）と、場面の矩形（GL の左下が原点・奥行きの Pass の中の同じ場所）。
     def drawInto(r: Renderer, host: Host, target: SceneTarget, inputs: PrepareInputs, plan: ScenePlan[SpanBatch], uses: List[ShadowMapUse],
                  carried: List[Carried], placed: { key = (Int32, Int32), rect = PixelBox }): Unit \ IO =
-        let RendererData.RendererData({counts = counts, emptyGroup = emptyGroup, emptyLayout = emptyLayout, gen = gen, gpu = gpu, instances = instancesHolder,
-                                       meshStore = meshStore, planner = planner, poseLayout = poseLayout, screen = screen, shadows = shadows,
-                                       skinnedModule = skinnedModule, statics = statics, vertexModule = vertexModule | _}) = r;
+        let RendererData.RendererData({planner = planner | _}) = r;
+        let {screen = screen | _} = storesOf(r);
         let (keyA, keyB) = placed#key;
-        let targetKey = "${keyA}:${keyB}";
         let staged = stageScene(r, host, target, inputs, plan, uses, carried);
-        let {environment = stagedEnvironment, instanceBase = instanceBase, passes = stagedPasses, poseGroup = poseGroup, shadows = stagedShadows} = staged;
-        let {encoder = encoderOf, notePass = notePass, skip = skip, stamp = stamp | _} = host;
-        let encoder = encoderOf();
-        let instances = Array.get(0, instancesHolder);
-        let shadowDraw = { encoder = encoder, notePass = notePass, stamp = stamp, meshStore = meshStore, instances = instances, instanceBase = instanceBase,
-                           poseGroup = poseGroup, vertexModule = vertexModule, skinnedModule = skinnedModule, emptyLayout = emptyLayout,
-                           emptyGroup = emptyGroup, poseLayout = poseLayout,
-                           created = () -> Render3d.Counts.count(counts, Render3d.Counts.Counter.TargetRebuilds, 1),
-                           unbound = n -> skip("3D の付けられなかった行の物（pipeline か group が無い・飛ばす）", n),
-                           carried = List.map(c -> WebGpuStatic.shadowRunnerOf(statics, gpu, Array.get(0, gen), c, WebGpuShadows.depthFormat()), carried), carriedKey = WebGpuStatic.keyOfCarried(carried), noteCache = Render3d.Counts.noteShadowCache(counts),
-                           billboard = drawShadowBillboardRow(r, host) };
-        stagedShadows |> List.forEach(WebGpuShadows.encode(shadows, Array.get(0, gen), shadowDraw));
+        encodeShadows(r, host, staged, carried);
         let scene = plan#cmd#scene;
         let variant = passVariantOf(scene);
         let aoView = if (variant#ambientOcclusion) Some(Render3d.WebGpuRenderer.Group0.encodeScreenMask(r, host, target, placed, scene)) else None;
-        let sceneGroup = sceneGroupOf(r, target, List.map(st -> st#pass, stagedShadows), stagedEnvironment, variant, aoView);
+        let sceneGroup = sceneGroupOf(r, target, List.map(st -> st#pass, staged#shadows), staged#environment, variant, aoView);
         Scene3d.skyWarning(scene) |> Option.forEach(line -> Render3d.ScenePlan.warnOnce(planner, "@sky+background", line));
         Scene3d.Internal.SkyIrradiance.warningsOf(scene) |> List.forEach(kl -> Render3d.ScenePlan.warnOnce(planner, fst(kl), snd(kl)));
-        let {color = color, depth = depth, format = format, height = height, msaa = msaa, width = width | _} = target;
-        let drawn = msaa |> Option.getWithDefault(color);
-        let full = (0, 0, width, height);
         let {key = placedKey, rect = rect} = placed;
         if (Option.nonEmpty(aoView) and Render3d.ScreenPasses.isShown(scene))
-            Render3d.WebGpuScreenPasses.encodeShow(screen, host, placedKey, (rect#x, rect#y, rect#width, rect#height), (width, height),
-                                          color.defaultView(), format, scene)
-        else stagedPasses |> List.forEach(match (spec, list, valuesBase) ->
-            encodeScene(r, host, target, { spec = spec, list = list, instanceBase = instanceBase, valuesBase = valuesBase, poseGroup = poseGroup,
+            Render3d.WebGpuScreenPasses.encodeShow(screen, host, placedKey, (rect#x, rect#y, rect#width, rect#height), (target#width, target#height),
+                                          target#color.defaultView(), target#format, scene)
+        else encodePasses(r, host, target, staged, { carried = carried, targetKey = "${keyA}:${keyB}", scene = scene, variant = variant, sceneGroup = sceneGroup })
+
+    /// staged の影の地図の pass を積む（場面の描き先へ描く前）。carried = 場面の持ち越した集まり（影の地図の pass ごとに影の行を流す）。
+    def encodeShadows(r: Renderer, host: Host, staged: Staged, carried: List[Carried]): Unit \ IO =
+        let RendererData.RendererData({counts = counts, gen = gen, gpu = gpu | _}) = r;
+        let {skinnedModule = skinnedModule, vertexModule = vertexModule | _} = programsOf(r);
+        let {emptyGroup = emptyGroup, emptyLayout = emptyLayout, poseLayout = poseLayout | _} = bindingsOf(r);
+        let {instances = instancesHolder | _} = frameStateOf(r);
+        let {meshStore = meshStore, shadows = shadows, statics = statics | _} = storesOf(r);
+        let {encoder = encoderOf, notePass = notePass, skip = skip, stamp = stamp | _} = host;
+        let shadowDraw: WebGpuShadows.ShadowDraw =
+            { encoder = encoderOf(), notePass = notePass, stamp = stamp, meshStore = meshStore, instances = Array.get(0, instancesHolder), instanceBase = staged#instanceBase,
+              poseGroup = staged#poseGroup, vertexModule = vertexModule, skinnedModule = skinnedModule, emptyLayout = emptyLayout,
+              emptyGroup = emptyGroup, poseLayout = poseLayout,
+              created = () -> Render3d.Counts.count(counts, Render3d.Counts.Counter.TargetRebuilds, 1),
+              unbound = n -> skip("3D の付けられなかった行の物（pipeline か group が無い・飛ばす）", n),
+              carried = List.map(c -> WebGpuStatic.shadowRunnerOf(statics, gpu, Array.get(0, gen), c, WebGpuShadows.depthFormat()), carried), carriedKey = WebGpuStatic.keyOfCarried(carried), noteCache = Render3d.Counts.noteShadowCache(counts),
+              billboard = drawShadowBillboardRow(r, host) };
+        staged#shadows |> List.forEach(WebGpuShadows.encode(shadows, Array.get(0, gen), shadowDraw))
+
+    /// encodePasses が場面の pass ごとに渡す物。targetKey = 描き先の鍵の字・sceneGroup = 場面の group 0（sceneGroupOf）。
+    type alias ScenePassInputs = { carried = List[Carried], targetKey = String, scene = Scene3d.Scene3dCmd, variant = ShaderVariant, sceneGroup = BindGroup }
+
+    /// staged の計画の pass ごとに、target の全面へ地の色と深度を消して行を描く pass を積む。
+    def encodePasses(r: Renderer, host: Host, target: SceneTarget, staged: Staged, p: ScenePassInputs): Unit \ IO =
+        let {color = color, depth = depth, height = height, msaa = msaa, width = width | _} = target;
+        let drawn = msaa |> Option.getWithDefault(color);
+        let full = (0, 0, width, height);
+        let {carried = carried, scene = scene, sceneGroup = sceneGroup, targetKey = targetKey, variant = variant} = p;
+        staged#passes |> List.forEach(match (spec, list, valuesBase) ->
+            encodeScene(r, host, target, { spec = spec, list = list, instanceBase = staged#instanceBase, valuesBase = valuesBase, poseGroup = staged#poseGroup,
                                            sceneGroup = sceneGroup, sky = WebGpuSky.isDrawn(scene), carried = carried, targetKey = targetKey, variant = variant },
                         { color = drawn.defaultView(), resolve = msaa |> Option.map(_ -> color.defaultView()),
                           clear = Some(clearOf(spec, scene)), depth = depth.defaultView(), viewport = full, scissor = full }))
@@ -639,8 +689,10 @@ pub mod Render3d.WebGpuRenderer {
     /// aoView = +ao の場面の SSAO の mask の view（binding 8・R3dAo は 9）。
     def sceneGroupOf(r: Renderer, target: SceneTarget, shadows: List[ShadowPass], environment: Option[(Texture, Int32)], variant: ShaderVariant,
                      aoView: Option[TextureView]): BindGroup \ IO =
-        let RendererData.RendererData({blankDepth = blankDepth, blankImage = blankImage, environmentSampler = environmentSampler, gen = genHolder, gpu = gpu,
-                                       sceneGroups = sceneGroups, shadows = shadowTable | _}) = r;
+        let RendererData.RendererData({gen = genHolder, gpu = gpu | _}) = r;
+        let {blankDepth = blankDepth, blankImage = blankImage, environmentSampler = environmentSampler | _} = bindingsOf(r);
+        let {sceneGroups = sceneGroups | _} = frameStateOf(r);
+        let {shadows = shadowTable | _} = storesOf(r);
         let code = layoutCodeOf(variant);
         let bindings = Render3d.ProgramKey.group0Of(variant);
         let has = (b: Group0Binding) -> Set.memberOf(b, bindings);
@@ -708,20 +760,14 @@ pub mod Render3d.WebGpuRenderer {
     /// 返すのは影の地図の pass と、pass ごとの行と形と、1 体ごとの値の位置と姿勢の group。uses = 場面の影の地図の描き先。
     def stageScene(r: Renderer, host: Host, target: SceneTarget, inputs: PrepareInputs, plan: ScenePlan[SpanBatch], uses: List[ShadowMapUse],
                    carried: List[Carried]): Staged \ IO =
-        let RendererData.RendererData({gen = genHolder, gpu = gpu, materials = materials, meshes = meshes, planner = planner, shadows = shadowTable | _}) = r;
+        let RendererData.RendererData({gen = genHolder, materials = materials, planner = planner | _}) = r;
+        let {shadows = shadowTable | _} = storesOf(r);
         let scene = plan#cmd#scene;
         let source = sourceOf(host#textureOf, scene);
         let (passes, shadows, instances) = numberInstances(r, host, source, inputs#members, plan, uses);
         let gen = Array.get(0, genHolder);
-        let allocator = countingAllocator(r);
-        passes |> List.forEach(match (_, list) -> {
-            uploadRows(meshes, allocator, gen, list);
-            WebGpuMaterials.uploadTextures(materials, source, registeredOf(r, host), gen, list)
-        });
-        shadows |> List.forEach(p -> uploadRows(meshes, allocator, gen, p#list));
-        carried |> List.forEach(WebGpuStatic.stage(gpu, materials, source, registeredOf(r, host), gen, scene#time));
-        let shadowValueBytes = List.sumWith(p -> if (hasBillboardRows(p#list)) 4 * Array.length(p#list#values) + 4 * Render3d.MaterialValues.valueAlign() else 0, shadows);
-        let valueBytes = List.sumWith(pl -> 4 * Array.length(snd(pl)#values) + 4 * Render3d.MaterialValues.valueAlign(), passes) + shadowValueBytes;
+        uploadScene(r, host, source, scene, { passes = passes, shadows = shadows, carried = carried });
+        let valueBytes = valueBytesOf(passes, shadows);
         let poseBytes = inputs#poses |> Option.filter(p -> not isWrittenNow(r, p)) |> Option.map(p -> p#bytes + storageAlignBytes()) |> Option.getWithDefault(0);
         // WhyNot: 1 体ごとの値・姿勢・材質の値を別々に「入らなければ submit」で送らない — 後に送る方が submit すると、先に送った方を次の場面が頭から上書きする。
         // WhyNot: 影の地図の描き先を描き直す submit を送った後に回さない — 送った姿勢の group 2 と 1 体ごとの値の位置を、submit の後の影の描き込みが使う。
@@ -735,8 +781,27 @@ pub mod Render3d.WebGpuRenderer {
             Render3d.ScenePlan.warnOnce(planner, "@billboard:" + name, Render3d.missingBillboardTextureLine(name))));
         countRows(r, plan, passes, shadows, carried);
         let environment = ensureEnvironment(r, host, source, gen, scene);
-        writeSceneValues(r, target, plan, shadows, environment);
+        Uniforms.writeSceneValues(r, target, plan, shadows, environment);
         { shadows = stagedShadows, passes = staged, instanceBase = instanceBase, poseGroup = poseGroup, environment = environment }
+
+    /// 場面の pass と影の地図の pass と持ち越した集まりの行の形と絵を上げる。
+    def uploadScene(r: Renderer, host: Host, source: TextureSource, scene: Scene3d.Scene3dCmd,
+                    rows: { passes = ScenePasses, shadows = List[ShadowPass], carried = List[Carried] }): Unit \ IO =
+        let RendererData.RendererData({gen = genHolder, gpu = gpu, materials = materials | _}) = r;
+        let {meshes = meshes | _} = storesOf(r);
+        let gen = Array.get(0, genHolder);
+        let allocator = countingAllocator(r);
+        rows#passes |> List.forEach(match (_, list) -> {
+            uploadRows(meshes, allocator, gen, list);
+            WebGpuMaterials.uploadTextures(materials, source, registeredOf(r, host), gen, list)
+        });
+        rows#shadows |> List.forEach(p -> uploadRows(meshes, allocator, gen, p#list));
+        rows#carried |> List.forEach(WebGpuStatic.stage(gpu, materials, source, registeredOf(r, host), gen, scene#time))
+
+    /// 場面の pass の行と、ビルボードのある影の地図の pass の行の材質の値のバイト数（そろえの余りを含む）。
+    def valueBytesOf(passes: ScenePasses, shadows: List[ShadowPass]): Int32 =
+        let shadowValueBytes = List.sumWith(p -> if (hasBillboardRows(p#list)) 4 * Array.length(p#list#values) + 4 * Render3d.MaterialValues.valueAlign() else 0, shadows);
+        List.sumWith(pl -> 4 * Array.length(snd(pl)#values) + 4 * Render3d.MaterialValues.valueAlign(), passes) + shadowValueBytes
 
     /// 影の地図の行の列 list にビルボードの行があるか。
     def hasBillboardRows(list: SceneList): Bool = firstBillboardRowOf(list) < firstBlendedRowOf(list)
@@ -744,7 +809,8 @@ pub mod Render3d.WebGpuRenderer {
     /// 場面の環境マップの絵と mip のレベルの数（環境マップの無い場面は None）。絵が見つからなければ代わりの絵（透明な黒・mip 無し）で読み、名前ごとに 1 回知らせる
     /// （GL の Render3d.Material.bindEnvironmentMap と同じ）。
     def ensureEnvironment(r: Renderer, host: Host, source: TextureSource, gen: Int64, scene: Scene3d.Scene3dCmd): Option[(Texture, Int32)] \ IO =
-        let RendererData.RendererData({blankImage = blankImage, materials = materials, planner = planner | _}) = r;
+        let RendererData.RendererData({materials = materials, planner = planner | _}) = r;
+        let {blankImage = blankImage | _} = bindingsOf(r);
         Scene3d.environmentTextureNamesOf(scene) |> List.head |> Option.map(name ->
             match WebGpuMaterials.ensureEnvironmentTexture(materials, source, registeredOf(r, host), gen, name) {
                 case Some(found) => found
@@ -756,13 +822,15 @@ pub mod Render3d.WebGpuRenderer {
 
     /// 形を作るたびに MeshUploads を数える、形の表へ渡す関数の組。
     def countingAllocator(r: Renderer): MeshTable.MeshAllocator =
-        let RendererData.RendererData({counts = counts, gpu = gpu, meshStore = meshStore | _}) = r;
+        let RendererData.RendererData({counts = counts, gpu = gpu | _}) = r;
+        let {meshStore = meshStore | _} = storesOf(r);
         let inner = meshAllocator(gpu, meshStore);
         { create = (handle, mesh) -> { Render3d.Counts.count(counts, Render3d.Counts.Counter.MeshUploads, 1); inner#create(handle, mesh) }, destroy = inner#destroy }
 
     /// 1 体ごとの値 instanceBytes・材質の値 valueBytes・姿勢 poseBytes（そろえの余りを含む）の、どれかが今の encoder の空きに入らないか。
     def needsFlush(r: Renderer, instanceBytes: Int32, valueBytes: Int32, poseBytes: Int32): Bool \ IO =
-        let RendererData.RendererData({instanceUsed = instanceUsed, instances = instances, materials = materials, poses = poses, posesUsed = posesUsed | _}) = r;
+        let RendererData.RendererData({materials = materials | _}) = r;
+        let {instanceUsed = instanceUsed, instances = instances, poses = poses, posesUsed = posesUsed | _} = frameStateOf(r);
         let capacity = sizeOf(Array.get(0, instances));
         Array.get(0, instanceUsed) + instanceBytes > capacity or not WebGpuMaterials.hasRoom(materials, valueBytes)
             or (poseBytes > 0 and Array.get(0, posesUsed) + poseBytes > sizeOf(Array.get(0, poses)))
@@ -810,11 +878,34 @@ pub mod Render3d.WebGpuRenderer {
 
     /// 場面の pass 1 つの行を onto へ描く pass を積む（pipeline は行ごとに RowDrawer が付ける・場面の値は staged の group 0）。
     def encodeScene(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, onto: PassTarget): Unit \ IO =
-        let RendererData.RendererData({counts = counts, gen = gen, gpu = gpu, instances = instancesHolder, materials = materials, meshStore = meshStore,
-                                       poseLayout = poseLayout, sky = sky, statics = statics | _}) = r;
+        let RendererData.RendererData({counts = counts, materials = materials | _}) = r;
+        let {instances = instancesHolder | _} = frameStateOf(r);
+        let {meshStore = meshStore, sky = sky | _} = storesOf(r);
         let {carried = carried, instanceBase = instanceBase, list = list, poseGroup = poseGroup, sceneGroup = sceneGroup, sky = drawsSky, spec = spec,
-             targetKey = targetKey, valuesBase = valuesBase, variant = variant} = staged;
-        let {format = format, samples = samples | _} = target;
+             valuesBase = valuesBase, variant = variant | _} = staged;
+        let pass = beginScenePass(host, spec, onto);
+        pass.setBindGroup(0, sceneGroup);
+        let code = layoutCodeOf(variant);
+        if (drawsSky and isColorPass(spec)) {
+            WebGpuSky.draw(sky, pass, target#format, target#samples, (code, sceneLayoutOf(r, code)));
+            Render3d.Counts.countDrawCall(counts, Render3d.Counts.BatchBreak.Sky)
+        } else ();
+        runCarried(r, host, target, staged, pass);
+        // WhyNot: bundle を流した後に group 0 を付け直さずに描かない — bundle を流すと pass の bind group と頂点の buffer は付いていない形に戻る。
+        if (List.isEmpty(carried)) () else pass.setBindGroup(0, sceneGroup);
+        Option.forEach(g -> pass.setBindGroup(2, g), poseGroup);
+        let instances = Array.get(0, instancesHolder);
+        pass.setVertexBuffer(1, instances, 0i64, instances.size());
+        let mp = materialPassOf(r, target, staged, { base = valuesBase, values = WebGpuMaterials.valuesBufferOf(materials), programs = WebGpuMaterials.currentPrograms(materials),
+                                                      groups = WebGpuMaterials.frameGroupsOf(materials), cacheable = true });
+        let drawer = rowDrawerOf(r, host, target, staged, mp);
+        // WhyNot: 不透明の行・ビルボードの行・半透明の行を GL の drawPass のように 3 回に分けて流さない — 行の順（SceneList の頭）がその 3 つの順で、
+        //   GL が分ける理由の深度の書き込みと blend は WebGPU では pipeline ごとに決まっている。
+        if (Render3d.GpuSpans.skipsColorDraws()) () else drawRows(checked_cast(pass), meshStore, drawer, list, instanceBase);
+        pass.end()
+
+    /// spec の pass を onto へ開く（地の色か前の中身・深度は 1 で消す・viewport と scissor を付ける）。
+    def beginScenePass(host: Host, spec: ScenePassSpec, onto: PassTarget): RenderPass \ IO =
         let desc = new RenderPassDesc("fge scene3d"); host#stamp(desc, Render3d.GpuSpans.passSpanOf(spec));
         let {clear = clear, color = color, depth = depth, resolve = resolve, scissor = scissor, viewport = viewport} = onto;
         match clear {
@@ -829,40 +920,37 @@ pub mod Render3d.WebGpuRenderer {
         pass.setViewport(Int32.toFloat64(vx), Int32.toFloat64(vy), Int32.toFloat64(vw), Int32.toFloat64(vh), 0.0, 1.0);
         let (sx, sy, sw, sh) = scissor;
         pass.setScissorRect(sx, sy, sw, sh);
-        pass.setBindGroup(0, sceneGroup);
-        let code = layoutCodeOf(variant);
-        if (drawsSky and isColorPass(spec)) {
-            WebGpuSky.draw(sky, pass, format, samples, (code, sceneLayoutOf(r, code)));
-            Render3d.Counts.countDrawCall(counts, Render3d.Counts.BatchBreak.Sky)
-        } else ();
-        let materialPass = (base: Int32, values: Buffer, programs: Vector[Option[WebGpuMaterials.Program]], groups: Ref[List[BindGroup], Static], cacheable: Bool) ->
-            { base = base, values = values, programs = programs, format = format, samples = samples, sceneLayout = sceneLayoutOf(r, code),
-              poseLayout = poseLayout, hasPoses = Option.nonEmpty(poseGroup), bound = Ref.fresh(Static, BoundPipeline.Unbound), groupRow = Array#{-1} @ Static,
-              groups = groups, cacheable = cacheable };
+        pass
+
+    /// 場面の持ち越した集まりを、描き先と pass の形ごとの bundle で pass へ流す（場面の行の前）。
+    // WhyNot: 持ち越した物を場面の行の後に描かない — 半透明の行は場面の行の末尾にあり、持ち越した不透明の物より後に重ねる。同じ深さで重なる面の勝ち方は GL（集まりを instances の後ろに並べる）と逆になりうる。
+    def runCarried(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, pass: RenderPass): Unit \ IO =
+        let RendererData.RendererData({gen = gen, gpu = gpu, materials = materials | _}) = r;
+        let {meshStore = meshStore, statics = statics | _} = storesOf(r);
+        let {carried = carried, sceneGroup = sceneGroup, spec = spec, targetKey = targetKey, variant = variant | _} = staged;
+        let {format = format, samples = samples | _} = target;
         let bundleTarget = { color = Some(WebGpuPipelines.textureFormatOf(format)), depth = sceneDepthFormat(), samples = samples };
         // WhyNot: 鍵に描き先を入れずに形式と標本だけにしない — group 0 は描き先ごとに違い、同じ集まりを 2 つの描き先の場面で描くと毎コマ積み直しになる。
         let bundleKey = "color:${targetKey}:${WebGpuPipelines.formatCode(format)}:${samples}:${passCodeOf(spec)}${variantKeyOf(variant)}";
         let epoch = WebGpuMaterials.textureEpochOf(materials);
-        // WhyNot: 持ち越した物を場面の行の後に描かない — 半透明の行は場面の行の末尾にあり、持ち越した不透明の物より後に重ねる。同じ深さで重なる面の勝ち方は GL（集まりを instances の後ろに並べる）と逆になりうる。
         (if (Render3d.GpuSpans.skipsColorDraws()) Nil else carried) |> List.forEach(c -> WebGpuStatic.runBundle(statics, gpu, Array.get(0, gen), c, bundleKey, sceneGroup, epoch, bundleTarget, (commands, groups) -> {
             commands.setVertexBuffer(1, c#instances, 0i64, c#instances.size());
-            drawRows(commands, meshStore, rowDrawerOf(r, host, target, staged, materialPass(0, c#values, c#programs, groups, false)), c#rows#list, 0)
-        }, pass));
-        // WhyNot: bundle を流した後に group 0 を付け直さずに描かない — bundle を流すと pass の bind group と頂点の buffer は付いていない形に戻る。
-        if (List.isEmpty(carried)) () else pass.setBindGroup(0, sceneGroup);
-        Option.forEach(g -> pass.setBindGroup(2, g), poseGroup);
-        let instances = Array.get(0, instancesHolder);
-        pass.setVertexBuffer(1, instances, 0i64, instances.size());
-        let mp = materialPass(valuesBase, WebGpuMaterials.valuesBufferOf(materials), WebGpuMaterials.currentPrograms(materials), WebGpuMaterials.frameGroupsOf(materials), true);
-        let drawer = rowDrawerOf(r, host, target, staged, mp);
-        // WhyNot: 不透明の行・ビルボードの行・半透明の行を GL の drawPass のように 3 回に分けて流さない — 行の順（SceneList の頭）がその 3 つの順で、
-        //   GL が分ける理由の深度の書き込みと blend は WebGPU では pipeline ごとに決まっている。
-        if (Render3d.GpuSpans.skipsColorDraws()) () else drawRows(checked_cast(pass), meshStore, drawer, list, instanceBase);
-        pass.end()
+            let mp = materialPassOf(r, target, staged, { base = 0, values = c#values, programs = c#programs, groups = groups, cacheable = false });
+            drawRows(commands, meshStore, rowDrawerOf(r, host, target, staged, mp), c#rows#list, 0)
+        }, pass))
+
+    /// 材質の行を描く時の値と program（base = 行の values を送った位置・groups = 作った group の控え・cacheable = group を控えて使い回すか）。
+    def materialPassOf(r: Renderer, target: SceneTarget, staged: StagedPass,
+                       src: { base = Int32, values = Buffer, programs = Vector[Option[WebGpuMaterials.Program]], groups = Ref[List[BindGroup], Static], cacheable = Bool }): WebGpuMaterials.MaterialPass \ IO =
+        let {poseLayout = poseLayout | _} = bindingsOf(r);
+        { base = src#base, values = src#values, programs = src#programs, format = target#format, samples = target#samples, sceneLayout = sceneLayoutOf(r, layoutCodeOf(staged#variant)),
+          poseLayout = poseLayout, hasPoses = Option.nonEmpty(staged#poseGroup), bound = Ref.fresh(Static, BoundPipeline.Unbound), groupRow = Array#{-1} @ Static,
+          groups = src#groups, cacheable = src#cacheable }
 
     /// 場面の pass の行を描く時に pipeline と group を付ける関数の組（材質の行は mp の値と program で付ける）。
     def rowDrawerOf(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, mp: WebGpuMaterials.MaterialPass): RowDrawer =
-        let RendererData.RendererData({emptyGroup = emptyGroup, materials = materials | _}) = r;
+        let RendererData.RendererData({materials = materials | _}) = r;
+        let {emptyGroup = emptyGroup | _} = bindingsOf(r);
         let bindShape = (p: RenderCommands, mesh: MeshBuffers, skin: Option[Int32]) -> {
             let key = BoundPipeline.Shape(passCodeOf(staged#spec), mesh#stride, Option.nonEmpty(skin));
             if (Ref.get(mp#bound) == key) true
@@ -887,7 +975,8 @@ pub mod Render3d.WebGpuRenderer {
     /// 値は行の values を送った位置（mp#base）から頂点の buffer 0（instance ごと）として読む。
     /// 付けた pipeline と group 1 は材質の行と共用の控え（mp）に書き、次の材質の行が付け直すようにする。
     def drawBillboardRow(r: Renderer, host: Host, mp: WebGpuMaterials.MaterialPass, variant: ShaderVariant, p: RenderCommands, list: SceneList, row: Int32): Bool \ IO =
-        let RendererData.RendererData({billboards = billboards, materials = materials | _}) = r;
+        let RendererData.RendererData({materials = materials | _}) = r;
+        let {billboards = billboards | _} = storesOf(r);
         let values = valuesAt(list, row);
         let n = countAt(list, row);
         match host#groupById(textureIdAt(list, row)) {
@@ -912,7 +1001,8 @@ pub mod Render3d.WebGpuRenderer {
     /// 影の地図のビルボードの行 row（同じ絵の板の並び）を描く（貼る絵の group が無ければ偽）。値は行の values を送った位置 valuesBase から頂点の buffer 0 として読む（場面の行の drawBillboardRow と同じ）。
     /// group 0（光の目と板の向き）は pass の頭で付けてある。rightPerBillboard なら板の横の向きを行の値から読む pipeline（点光源の面）。
     def drawShadowBillboardRow(r: Renderer, host: Host, p: RenderCommands, list: SceneList, row: Int32, valuesBase: Int32, rightPerBillboard: Bool): Bool \ IO =
-        let RendererData.RendererData({billboards = billboards, materials = materials, shadows = shadows | _}) = r;
+        let RendererData.RendererData({materials = materials | _}) = r;
+        let {billboards = billboards, shadows = shadows | _} = storesOf(r);
         let values = valuesAt(list, row);
         let n = countAt(list, row);
         match host#groupById(textureIdAt(list, row)) {
@@ -930,7 +1020,8 @@ pub mod Render3d.WebGpuRenderer {
     /// 計画の pass ごとの行の列と、uses の描き先への影の地図の pass と、詰めた値（送るのは呼ぶ側）を返す。source = 場面の絵を引く元（SceneList.sourceOf・host#textureOf）。
     def numberInstances(r: Renderer, host: Host, source: TextureSource, members: MutList[MeshDraw, Static], plan: ScenePlan[SpanBatch], uses: List[ShadowMapUse]):
             (ScenePasses, List[ShadowPass], { data = ByteBuffer, bytes = Int32 }) \ IO =
-        let RendererData.RendererData({gen = gen, multiCarry = multiCarry, scratch = scratch | _}) = r;
+        let RendererData.RendererData({gen = gen | _}) = r;
+        let {multiCarry = multiCarry, scratch = scratch | _} = stagingOf(r);
         let bytes = Render3d.InstanceValues.countOf(plan) * Render3dWgsl.instanceBytes();
         let raw = cpuInstancesFor(r, bytes);
         let out = raw.asFloatBuffer();
@@ -943,7 +1034,7 @@ pub mod Render3d.WebGpuRenderer {
 
     /// bytes を書ける 1 体ごとの値の CPU の入れ物（足りなければ要る大きさか倍の大きい方へ作り直す）。
     def cpuInstancesFor(r: Renderer, bytes: Int32): ByteBuffer \ IO =
-        let RendererData.RendererData({cpuInstances = cpuInstances | _}) = r;
+        let {cpuInstances = cpuInstances | _} = stagingOf(r);
         let held = Array.get(0, cpuInstances);
         if (held.capacity() >= bytes) held
         else {
@@ -955,7 +1046,8 @@ pub mod Render3d.WebGpuRenderer {
     /// bytes の 1 体ごとの値を buffer の空きへ書き、書いた位置（体の番号）を返す。空きに入らなければ積んだ pass を submit して頭から書き、
     /// 頭からでも入らなければ buffer を要る大きさか倍の大きい方へ作り直す。
     def sendInstances(r: Renderer, host: Host, data: ByteBuffer, bytes: Int32): Int32 \ IO =
-        let RendererData.RendererData({gpu = gpu, instanceUsed = instanceUsed, instances = instances | _}) = r;
+        let RendererData.RendererData({gpu = gpu | _}) = r;
+        let {instanceUsed = instanceUsed, instances = instances | _} = frameStateOf(r);
         let capacity = sizeOf(Array.get(0, instances));
         if (Array.get(0, instanceUsed) + bytes > capacity) flushHost(r, host) else ();
         if (bytes > capacity) {
@@ -973,7 +1065,8 @@ pub mod Render3d.WebGpuRenderer {
     /// 行をもらえなかった姿勢があれば 1 回知らせる（GL の Render3d.GlRows.JointTexture.upload と同じ文）。
     /// 診断の JointUploads は GL と同じく prepare 1 回に 1 つ数える（submit の後に送り直した分は数えない）。
     def packPoses(r: Renderer, rows: PoseRows): Option[Poses] \ IO =
-        let RendererData.RendererData({counts = counts, cpuPoses = cpuPoses, planner = planner | _}) = r;
+        let RendererData.RendererData({counts = counts, planner = planner | _}) = r;
+        let {cpuPoses = cpuPoses | _} = stagingOf(r);
         if (rows#dropped > 0)
             Render3d.ScenePlan.warnOnce(planner, "@joint-rows", Log.fellBackLine("scene3d", "1 回の prepare の違う姿勢", "最後の行の姿勢", "${rows#limit} 行を超えた（${rows#dropped} 個）"))
         else ();
@@ -998,7 +1091,7 @@ pub mod Render3d.WebGpuRenderer {
 
     /// 姿勢 p を今の encoder で送ってあるか。
     def isWrittenNow(r: Renderer, p: Poses): Bool \ IO =
-        let RendererData.RendererData({epoch = epoch | _}) = r;
+        let {epoch = epoch | _} = frameStateOf(r);
         let now = Array.get(0, epoch);
         Option.exists(w -> fst(w) == now, Ref.get(p#written))
 
@@ -1007,7 +1100,9 @@ pub mod Render3d.WebGpuRenderer {
     // WhyNot: prepare の頭で 1 回だけ送らない — 場面の間で submit が入る（1 体ごとの値の buffer があふれる）と、次の prepare が同じ encoder の頭から書き、
     //   まだ submit していない後の場面の姿勢を上書きする。submit の後の最初の場面で送り直す。
     def sendPoses(r: Renderer, p: Poses): BindGroup \ IO =
-        let RendererData.RendererData({epoch = epochHolder, gpu = gpu, poseGroups = poseGroups, poseLayout = poseLayout, poses = poses, posesUsed = posesUsed | _}) = r;
+        let RendererData.RendererData({gpu = gpu | _}) = r;
+        let {poseLayout = poseLayout | _} = bindingsOf(r);
+        let {epoch = epochHolder, poseGroups = poseGroups, poses = poses, posesUsed = posesUsed | _} = frameStateOf(r);
         let {bytes = bytes, data = data, written = written} = p;
         let now = Array.get(0, epochHolder);
         match Ref.get(written) {
@@ -1044,67 +1139,13 @@ pub mod Render3d.WebGpuRenderer {
         { textureById = textureById, encoding = { encoder = encoder, notePass = notePass },
           noteCopy = () -> Render3d.Counts.count(counts, Render3d.Counts.Counter.MipCopies, 1) }
 
-    // ── 場面の値 ──
-
-    /// 場面の値（光・かすみ・目・環境マップ・奥行きの書き出し・影の地図 shadows を引く値・空の向きの材料）と目と射影の行列とカメラの向き（Render3dWgsl.cameraDeclarations）を
-    /// target の buffer へ書く。environment = 環境マップの絵と mip のレベルの数（ensureEnvironment。lightmap は物ごとの値・Render3d.MaterialValues）。
-    def writeSceneValues(r: Renderer, target: SceneTarget, plan: ScenePlan[SpanBatch], shadows: List[ShadowPass], environment: Option[(Texture, Int32)]): Unit \ IO =
-        let RendererData.RendererData({cpuCamera = cpuCamera, cpuScene = cpuScene, gpu = gpu, sceneOffsets = sceneOffsets | _}) = r;
-        let scene = plan#cmd#scene;
-        let cam = scene#camera;
-        let {camera = cameraValues, height = height, sceneValues = sceneValues, width = width | _} = target;
-        let picked = Scene3d.pickLights(scene);
-        let values = cpuScene;
-        WebGpuSceneValues.packSceneValues(values, sceneOffsets, lightDataOf(picked, environment |> Option.map(snd) |> Option.getWithDefault(0)));
-        WebGpuSceneValues.packShadowValues(values, sceneOffsets, List.map(p -> p#map#sampling, shadows));
-        writeLightValues(r, target, scene, shadows);
-        // WhyNot: pass ごとに場面の値を書き分けない — 場面の値の buffer は描き先ごとに 1 つで、writeBuffer は encoder の pass より先に効くので、
-        //   1 つの encoder の中で pass ごとに書き替えると、どの pass も最後に書いた値で描く。pass が場面の置いた物の 1 つの間は mainPass で足りる。
-        WebGpuSceneValues.packPassValues(values, sceneOffsets, plan#mainPass);
-        WebGpuSky.packValues(values, sceneOffsets, scene, width, height);
-        gpu.writeBuffer(sceneValues, 0i64, values, 0, WebGpuSceneValues.sceneValueBytes());
-        let camera = cpuCamera;
-        let floats = camera.asFloatBuffer();
-        discard floats.put(matrixArray(Camera3d.viewMatrix(cam)));
-        discard floats.put(matrixArray(Camera3d.projectionMatrix(cam, Scene3d.aspectOf(scene))));
-        WebGpuSceneValues.putVec3(camera, 128, cameraVec(Camera3d.right(cam)), 0);
-        WebGpuSceneValues.putVec3(camera, 144, cameraVec(Camera3d.up(cam)), 0);
-        WebGpuSceneValues.putVec3(camera, 160, cameraVec(Vec3.mul(Camera3d.forward(cam), -1.0)), 0);
-        let snapAt = Render3dWgsl.cameraSnapAt();
-        let snap = if (passVariantOf(scene)#psx) Scene3d.Psx.vertexSnapOf(scene#psx) else 0.0;
-        discard camera.putFloat(snapAt, Int32.toFloat32(width)).putFloat(snapAt + 4, Int32.toFloat32(height));
-        discard camera.putFloat(snapAt + 8, RenderUtil.f32(snap)).putFloat(snapAt + 12, 0.0f32);
-        gpu.writeBuffer(cameraValues, 0i64, camera, 0, Render3dWgsl.cameraBytes())
-
-    /// 変種の場面の R3dLight（点光源の影の値と 1 / unitsPerMeter²。GL の Render3d.Shadow.putPointShadow と Render3d.Light.putLights が渡す値と同じ）を target#lightValues へ書く。
-    /// 既定の変種の場面は書かない。影を落とす灯りの無い場面は全部の slot が −1。
-    def writeLightValues(r: Renderer, target: SceneTarget, scene: Scene3d.Scene3dCmd, shadows: List[ShadowPass]): Unit \ IO =
-        let RendererData.RendererData({cpuLight = cpuLight, gpu = gpu | _}) = r;
-        if (layoutCodeOf(passVariantOf(scene)) == 0) ()
-        else {
-            WebGpuShadows.packLightValues(cpuLight, scene, List.map(p -> p#map#sampling, shadows));
-            gpu.writeBuffer(target#lightValues, 0i64, cpuLight, 0, Render3dWgsl.lightValueBytes())
-        }
-
-    /// v を 3 個の float にする（GL の Render3d.putVec3 と同じく 1 つずつ f32 へ）。
-    def cameraVec(v: Vec3.Vec3): Array[Float32, Static] \ IO = Array#{RenderUtil.f32(v#x), RenderUtil.f32(v#y), RenderUtil.f32(v#z)} @ Static
-
-    /// 貼る矩形 rect（描き先の左上が原点）を target の Paste へ書く: 左上と大きさ。
-    def writePaste(r: Renderer, target: SceneTarget, rect: (Int32, Int32, Int32, Int32)): Unit \ IO =
-        let RendererData.RendererData({cpuPaste = cpuPaste, gpu = gpu | _}) = r;
-        let (x, y, w, h) = rect;
-        let data = cpuPaste;
-        discard data.putFloat(0, Int32.toFloat32(x)).putFloat(4, Int32.toFloat32(y));
-        discard data.putFloat(8, Int32.toFloat32(Int32.max(1, w))).putFloat(12, Int32.toFloat32(Int32.max(1, h)));
-        gpu.writeBuffer(target#paste, 0i64, data, 0, 16)
-
     // ── 描き先と pipeline ──
 
     /// 鍵 key の描き先の値（場面の値（空の向きの材料を含む）・目・貼る矩形）を今の encoder で書いたと控える。
     // WhyNot: targetOf の頭で控えない — 値を書く途中で 1 体ごとの値の buffer があふれて submit すると控えが消え、
     //   同じ encoder で同じ鍵を 2 回目に書く時に、まだ submit していない 2D の pass の貼る矩形を上書きする。
     def noteWritten(r: Renderer, key: (Int32, Int32)): Unit \ IO =
-        let RendererData.RendererData({written = written | _}) = r;
+        let {written = written | _} = frameStateOf(r);
         Ref.put(Set.insert(key, Ref.get(written)), written)
 
     /// 鍵 key の描き先（今の encoder で既に値を書いた鍵なら先に submit する）。寿命の表 Render3d.SceneTargets が、大きさ・形式・標本が違えば作り直し、
@@ -1112,48 +1153,13 @@ pub mod Render3d.WebGpuRenderer {
     // WhyNot: 作り直しを TargetRebuilds に数えない — GL は Native の場面を描き先なしで描くので、WebGPU の場面ごとの描き先を数えると GL と数がそろわない
     //   （Design の場面だけを数えても、WebGPU は描き先の番号ごと・GL は形式ごとに鍵を作るので、同じ場面で数が分かれる）。
     def targetOf(r: Renderer, host: Host, key: (Int32, Int32), shape: Render3d.SceneTargets.Shape): SceneTarget \ IO =
-        let RendererData.RendererData({gen = gen, targets = targets, written = written | _}) = r;
+        let RendererData.RendererData({gen = gen | _}) = r;
+        let {written = written | _} = frameStateOf(r);
+        let {targets = targets | _} = storesOf(r);
         if (Set.memberOf(key, Ref.get(written))) flushHost(r, host) else ();
         fst(Render3d.SceneTargets.ensure(targets, targetAllocator(r), Array.get(0, gen), key, shape))
 
-    def targetAllocator(r: Renderer): Render3d.SceneTargets.Allocator[SceneTarget] = { create = createTarget(r), destroy = destroyTarget }
-
-    def createTarget(r: Renderer, shape: Render3d.SceneTargets.Shape): SceneTarget \ IO =
-        let RendererData.RendererData({blankDepth = blankDepth, blankImage = blankImage, environmentSampler = environmentSampler, floatPasteLayout = floatPasteLayout,
-                                       gpu = gpu, pasteLayout = pasteLayout, sceneLayout = sceneLayout | _}) = r;
-        let format = WebGpuPipelines.textureFormatOf(shape#format);
-        let color = gpu.createTexture("fge scene3d color", shape#width, shape#height, format,
-                                      Int32.bitwiseOr(TextureUsage.RENDER_ATTACHMENT, TextureUsage.TEXTURE_BINDING), 1, 1);
-        let msaa = if (shape#samples > 1) Some(gpu.createTexture("fge scene3d msaa", shape#width, shape#height, format, TextureUsage.RENDER_ATTACHMENT, 1, shape#samples))
-                   else None;
-        let depth = gpu.createTexture("fge scene3d depth", shape#width, shape#height, sceneDepthFormat(), TextureUsage.RENDER_ATTACHMENT, 1, shape#samples);
-        let uniformUsage = Int32.bitwiseOr(BufferUsage.UNIFORM, BufferUsage.COPY_DST);
-        let sceneValues = gpu.createBuffer("fge scene3d values", Int32.toInt64(WebGpuSceneValues.sceneValueBytes()), uniformUsage);
-        let camera = gpu.createBuffer("fge scene3d camera", Int32.toInt64(Render3dWgsl.cameraBytes()), uniformUsage);
-        let paste = gpu.createBuffer("fge scene3d paste", 16i64, uniformUsage);
-        let lightValues = gpu.createBuffer("fge scene3d light", Int32.toInt64(Render3dWgsl.lightValueBytes()), uniformUsage);
-        let aoValues = gpu.createBuffer("fge scene3d ao", Int32.toInt64(Render3dWgsl.aoValueBytes()), uniformUsage);
-        let sceneDesc = new BindGroupDesc("fge scene3d", sceneLayout);
-        discard sceneDesc.buffer(0, sceneValues, 0i64, Int32.toInt64(WebGpuSceneValues.sceneValueBytes()));
-        discard sceneDesc.textureView(1, blankDepth.defaultView()).textureView(2, blankDepth.defaultView());
-        discard sceneDesc.textureView(3, blankImage.defaultView()).sampler(4, environmentSampler).buffer(5, camera, 0i64, Int32.toInt64(Render3dWgsl.cameraBytes()));
-        let pasteDesc = new BindGroupDesc("fge scene3d paste", if (shape#format == RenderTarget.Format.R32Float) floatPasteLayout else pasteLayout);
-        discard pasteDesc.textureView(0, color.defaultView()).buffer(1, paste, 0i64, 16i64);
-        { width = shape#width, height = shape#height, format = shape#format, samples = shape#samples, color = color, msaa = msaa, depth = depth,
-          sceneValues = sceneValues, camera = camera, sceneGroup = gpu.createBindGroup(sceneDesc),
-          paste = paste, pasteGroup = gpu.createBindGroup(pasteDesc), lightValues = lightValues, aoValues = aoValues }
-
-    def destroyTarget(t: SceneTarget): Unit \ IO =
-        t#sceneGroup.release();
-        t#pasteGroup.release();
-        t#color.destroy();
-        Option.forEach(m -> m.destroy(), t#msaa);
-        t#depth.destroy();
-        t#sceneValues.destroy();
-        t#camera.destroy();
-        t#paste.destroy();
-        t#lightValues.destroy();
-        t#aoValues.destroy()
+    def targetAllocator(r: Renderer): Render3d.SceneTargets.Allocator[SceneTarget] = { create = Render3d.WebGpuRenderer.Targets.createTarget(r), destroy = Render3d.WebGpuRenderer.Targets.destroyTarget }
 
     def isColorPass(spec: ScenePassSpec): Bool = match spec {
         case ScenePassSpec.Color       => true
