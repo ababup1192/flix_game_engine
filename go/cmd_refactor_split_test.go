@@ -52,9 +52,10 @@ func TestVerifyBinFgeInTheEngineRootWithoutMakeRunsThisFgeGo(t *testing.T) {
 	}
 }
 
-func TestVerifyBinFgeCheckGoesToTheResident(t *testing.T) {
-	self, _ := os.Executable()
-	if !isCheckVerify([]string{self, "check"}) || isCheckVerify([]string{self, "test"}) {
-		t.Fatal("check だけを常駐の道へ回していない")
+// 常駐の旗は外し、ほかの引数は順のまま残す。
+func TestWithoutResidentDropsResidentFlagsAndTheirValues(t *testing.T) {
+	got := withoutResident([]string{"flixlint", "--resident", "--spans", "x.tsv", "--shim", "s.jar", "--heap-mb", "3072", "--idle-minutes", "30", "src"})
+	if !reflect.DeepEqual(got, []string{"flixlint", "--spans", "x.tsv", "--shim", "s.jar", "src"}) {
+		t.Fatalf("%q", got)
 	}
 }

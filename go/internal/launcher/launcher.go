@@ -24,7 +24,7 @@ import (
 // Launcher は 1 つのゲームの根で流す物。
 type Launcher struct {
 	Root, Engine string
-	// Self は fge-go の実行ファイル（checkd・explain-error・resident stop を同じ版で呼ぶ）。
+	// Self は fge-go の実行ファイル（explain-error・resident stop を同じ版で呼ぶ）。
 	Self           string
 	Project        Project
 	Stdout, Stderr io.Writer
@@ -259,7 +259,7 @@ func (l *Launcher) ListTasks(w io.Writer) {
 }
 
 // Check は型検査だけを流す（make check）。全文は .test-logs/check.log・画面には explain-error の要約。
-// vars の CHECKD=0 で常駐を使わない素の check・QUIET=0 で全文を出す（外の環境変数でも同じ）。
+// 流すのは素の bin/flix check（1 回きりの JVM）。vars の QUIET=0 で全文を出す（外の環境変数でも同じ）。
 func (l *Launcher) Check(vars map[string]string) int {
 	logPath := filepath.Join(l.Root, ".test-logs", "check.log")
 	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
@@ -271,16 +271,11 @@ func (l *Launcher) Check(vars map[string]string) int {
 		fmt.Fprintln(l.Stderr, err)
 		return 2
 	}
-	var cmd *exec.Cmd
-	if lookup(vars, "CHECKD") == "0" {
-		cmd, err = shellrun.Command(l.script("flix"), "check")
-		if err != nil {
-			log.Close()
-			fmt.Fprintln(l.Stderr, err)
-			return 2
-		}
-	} else {
-		cmd = exec.Command(l.Self, "checkd", ".")
+	cmd, err := shellrun.Command(l.script("flix"), "check")
+	if err != nil {
+		log.Close()
+		fmt.Fprintln(l.Stderr, err)
+		return 2
 	}
 	cmd.Dir = l.Root
 	cmd.Stdout, cmd.Stderr = log, log

@@ -14,15 +14,20 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/anim"
 	"github.com/ababup1192/flix_game_engine/go/internal/hooks"
 	"github.com/ababup1192/flix_game_engine/go/internal/sprite"
+	"github.com/ababup1192/flix_game_engine/go/internal/status"
 	"github.com/ababup1192/flix_game_engine/go/internal/uioverflow"
 	"github.com/ababup1192/flix_game_engine/go/internal/view"
 )
 
 func init() {
+	hooks.EngineDirOf = func(pkg string) string {
+		dir, _ := status.ResolveEngineDir(pkg)
+		return dir
+	}
 	register("hook-art-edit", "絵に関わるファイルを書いた直後の検査 (PostToolUse)", cmdHookArtEdit)
 	register("hook-flix-touch", "このセッションが .flix を触った印を置く (PostToolUse)", cmdHookFlixTouch)
 	register("hook-flix-work", "作業の区切りで Flix を型検査する (Stop / SubagentStop)", cmdHookFlixWork)
-	register("hook-flix-edit", "保存 1 回ぶんを常駐へ投げて型検査する (手動確認用)", cmdHookFlixEdit)
+	register("hook-flix-edit", "保存 1 回ぶんのパッケージを bin/flix check で型検査する (手動確認用)", cmdHookFlixEdit)
 	register("hook-asset-guard", "ゲームの assets/ の素材へ直に書くのを止め atelier/ を指す (PreToolUse)", cmdHookAssetGuard)
 	register("hook-read-guard", "大きな .flix の丸読み (Read の範囲なし・cat) を止める (PreToolUse)", cmdHookReadGuard)
 	register("hook-search-first", ".flix の名前を grep で探す最初の 1 回だけ、grep の代わりに索引（refactor usages）の答えを返す (PreToolUse)", cmdHookSearchFirst)
@@ -31,7 +36,7 @@ func init() {
 	register("hook-session-diet", "廃止・何もしない (古い settings.json の呼び出しを壊さないため口だけ残す)", cmdHookSessionDiet)
 }
 
-// hookRoot はフックが規約データ・bin/checkd を探す根。
+// hookRoot はフックが規約データを探す根。
 // WhyNot: repoRoot() をそのまま使わないのは、ゲームのリポジトリで走るとき
 // バイナリの置き場ではなくエージェントが開いているリポジトリを見たいため。
 func hookRoot() string {

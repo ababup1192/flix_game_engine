@@ -2,8 +2,8 @@ package hooks
 
 // hook-flix-touch — このセッションが .flix を編集したパッケージへ印だけ残す。
 //
-// 検査は一切しない（常駐へ CHECK は送らない）。印は
-// ~/.cache/flix-checkd/<パッケージのハッシュ>/touched-<session_id のハッシュ> で、
+// 検査は一切しない。印は
+// ~/.cache/fge-flix-work/<パッケージのハッシュ>/touched-<session_id のハッシュ> で、
 // この印があるパッケージだけが hook-flix-work で差し戻しの対象になる。
 //
 // WhyNot: ここで検査しないのは、作業ツリーを複数のエージェントが並行で汚すため。
@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-// RunFlixTouch は印を置き、ついでに常駐が居なければ起動だけ頼む。
+// RunFlixTouch は印を置くだけ（JVM は起こさない）。
 // 何も判定しないので、返すのは 0 か（規約が読めないときの）2 だけ。
 func RunFlixTouch(errOut io.Writer, root string, in io.Reader) int {
 	payload, ok := ReadPayload(in)
@@ -60,38 +60,8 @@ func RunFlixTouch(errOut io.Writer, root string, in io.Reader) int {
 		now := time.Now()
 		_ = os.Chtimes(marker, now, now)
 		sweepOldMarkers(r, sd)
-		if dir := CheckDir(root, pkg); !DaemonAlive(r, dir) {
-			// 温め直しの数秒を作業の区切りまで持ち越さない。増やしすぎの歯止めは
-			// ReserveDaemon → tooBusy が持つ。
-			ReserveDaemon(r, root, dir)
-		}
-		ReserveDecls(pkg)
 	}
 	return 0
-}
-
-// ReserveDecls は、そのパッケージで refactor show を使ったこと（宣言の索引がある）があれば、裏で
-// `fge refactor index --decls` を切り離して起動する。次の show が直したファイルの宣言を引いても待たずに済む。
-// 同じ根で流れている間は、起動した側（decls.lock）が何もせずに降りる。
-//
-// WhyNot: show を使ったことの無いパッケージでは起動しない。索引は常駐の JVM で数秒の CPU を使うので、
-// 探す口を使わない人の保存ごとに払わせない。
-func ReserveDecls(pkg string) {
-	if _, err := os.Stat(filepath.Join(pkg, "build", "refactor", "spans-resolved.decl.tsv")); err != nil {
-		return
-	}
-	self, err := os.Executable()
-	if err != nil {
-		return
-	}
-	cmd := exec.Command(self, "refactor", "index", "--decls", "--root", pkg)
-	cmd.Dir = pkg
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = nil, nil, nil
-	detach(cmd)
-	if err := cmd.Start(); err != nil {
-		return
-	}
-	_ = cmd.Process.Release()
 }
 
 // WarmIndex は pkg の索引を裏で作り始める（hook-index-warm・SessionStart）。宣言の索引（show・search・outline・context）は
@@ -126,7 +96,7 @@ func WarmIndex(pkg string) {
 // SessionHash は印のファイル名に使うセッションの短い指紋。
 func SessionHash(r *Rules, session string) string {
 	sum := sha1.Sum([]byte(session))
-	return hex.EncodeToString(sum[:])[:*r.Checkd.StateHashLen]
+	return hex.EncodeToString(sum[:])[:*r.FlixWork.StateHashLen]
 }
 
 // absolutize はパッチ本文の相対パスを絶対パスにする。
@@ -169,7 +139,7 @@ func sweepOldMarkers(r *Rules, sd string) {
 		if err != nil {
 			continue
 		}
-		if time.Since(info.ModTime()).Seconds() > *r.Checkd.MarkerTTLSec {
+		if time.Since(info.ModTime()).Seconds() > *r.FlixWork.MarkerTTLSec {
 			_ = os.Remove(filepath.Join(sd, e.Name()))
 		}
 	}

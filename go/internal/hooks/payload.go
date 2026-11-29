@@ -91,7 +91,7 @@ func (p Payload) EditedPaths(r *Rules) []string {
 func patchPaths(r *Rules, command string) []string {
 	var out []string
 	for _, line := range strings.Split(command, "\n") {
-		for _, prefix := range r.Checkd.PatchFilePrefixes {
+		for _, prefix := range r.FlixWork.PatchFilePrefixes {
 			if strings.HasPrefix(line, prefix) {
 				if p := strings.TrimSpace(strings.TrimPrefix(line, prefix)); p != "" {
 					out = append(out, p)

@@ -49,7 +49,7 @@ type Config struct {
 
 // LoadConfig は root/bin/lint-rules/hooks.json の resident 節を読む。
 //
-// WhyNot: 欠けたキーを既定値で埋めないのは、checkd と同じく、規約ファイルが古いだけで
+// WhyNot: 欠けたキーを既定値で埋めないのは、規約ファイルが古いだけで
 // 数の上限やメモリの蓋が別物に化けたまま常駐が立つため。欠けていれば常駐を使わない。
 func LoadConfig(root string) (*Config, error) {
 	path := filepath.Join(root, hooks.RulesPath)
@@ -110,7 +110,7 @@ func (c *Config) HeapCapMB(env map[string]string) int {
 // computeHeapMB は物理メモリ・上限の数・環境変数から -Xmx を決める。
 //
 // WhyNot: 数が 1 でも 2 で割るのは、1 本しか立てない小さい機械でその 1 本に予算を丸ごと
-// 渡すと、素の道の JVM と並んだ時に他のアプリの居場所が無くなるため（checkd と同じ）。
+// 渡すと、素の道の JVM と並んだ時に他のアプリの居場所が無くなるため。
 func computeHeapMB(h Heap, residents int, totalMB int64, known bool, override string) int {
 	if override != "" {
 		if v, err := strconv.Atoi(override); err == nil && v > 0 {

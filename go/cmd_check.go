@@ -12,9 +12,9 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/launcher"
 )
 
-const checkUsage = `使い方: bin/fge check [CHECKD=0] [QUIET=0]
-  ゲームの根で型検査だけ（make check と同じ。全文は .test-logs/check.log・画面には要約）。
-  CHECKD=0 で常駐を使わない素の check・QUIET=0 で全文を出す。
+const checkUsage = `使い方: bin/fge check [QUIET=0]
+  ゲームの根で型検査だけ（make check と同じ素の bin/flix check。全文は .test-logs/check.log・画面には要約）。
+  QUIET=0 で全文を出す。
 使い方: bin/fge check codes [--md] [--check] [px|snd|state-shape|doc-refs]
   検査の code の表（px・snd・state-shape・doc-refs の全部の code の level・metric・unit・want の向き）。
   --md は docs/check-codes.md を書き、--check はずれていれば 1（書かない）。

@@ -12,9 +12,7 @@ import (
 // RulesPath は規約データの置き場（リポジトリのルートからの相対）。
 var RulesPath = filepath.Join("bin", "lint-rules", "hooks.json")
 
-// MaxDaemons は常駐の数の上限の決め方。
-// WhyNot: 起動予約と常駐本体で別々に持たないのは、機械を変えたとき片方だけ
-// 古い値が残り、歯止めの数と実際に立つ数が食い違うため。
+// MaxDaemons は常駐（bin/fge resident）の数の上限の決め方。
 type MaxDaemons struct {
 	GBPerDaemon *float64 `json:"gbPerDaemon"`
 	Cap         *int     `json:"cap"`
@@ -22,55 +20,35 @@ type MaxDaemons struct {
 	EnvVar      *string  `json:"envVar"`
 }
 
-// RSSLimit は起動予約をしてよい機械かの線（常駐 1 本が物理メモリの memoryShare に収まるか）。
-type RSSLimit struct {
-	MemoryShare *float64 `json:"memoryShare"`
-	EnvVar      *string  `json:"envVar"`
+// FlixlintPin は make lint-flixlint と bin/fge refactor が使う flixlint の版と、その置き場。
+type FlixlintPin struct {
+	CacheDir        *string `json:"cacheDir"`
+	FlixlintVersion *string `json:"flixlintVersion"`
+	ShimJar         *string `json:"shimJar"`
+	ShimSHA256      *string `json:"shimSha256"`
+	ShimURL         *string `json:"shimUrl"`
+	RepoURL         *string `json:"repoUrl"`
 }
 
-// CheckdDaemon は check の常駐（flixlint）と話す時の待ちと、起動予約の歯止め。
-type CheckdDaemon struct {
-	HeapHeadroomMB    *int     `json:"heapHeadroomMB"`
-	WorkTimeoutSec    *float64 `json:"workTimeoutSec"`
-	SpawnWaitSec      *float64 `json:"spawnWaitSec"`
-	ConnectTimeoutSec *float64 `json:"connectTimeoutSec"`
-	RSSLimit          RSSLimit `json:"rssLimit"`
+// FlixWork は作業の区切りの型検査（hook-flix-work）と、触った印（hook-flix-touch）の決め。
+type FlixWork struct {
+	CacheDir             *string  `json:"cacheDir"`
+	StateHashLen         *int     `json:"stateHashLen"`
+	PkgSearchDepth       *int     `json:"pkgSearchDepth"`
+	CheckTimeoutSec      *float64 `json:"checkTimeoutSec"`
+	GitTimeoutSec        *float64 `json:"gitTimeoutSec"`
+	MarkerTTLSec         *float64 `json:"markerTtlSec"`
+	ErrorBlockMaxLines   *int     `json:"errorBlockMaxLines"`
+	TailLinesWhenNoBlock *int     `json:"tailLinesWhenNoBlock"`
+	PatchFilePrefixes    []string `json:"patchFilePrefixes"`
+	CommentOnlyPrefixes  []string `json:"commentOnlyPrefixes"`
+	CommentMark          *string  `json:"commentMark"`
 }
 
-// CheckdServer は flixlint の常駐の check を使う時の決め (checkd-freshness §4・C-2)。
-// WhyNot: 節が丸ごと無い hooks.json (新しいバイナリだけ配った clone) を止めない。節が無ければ常駐を使わず素の
-// flix check にする。節が在る時は全部の欄が要る。
-type CheckdServer struct {
-	BackendEnvVar   *string  `json:"backendEnvVar"`
-	FlixlintVersion *string  `json:"flixlintVersion"`
-	ShimJar         *string  `json:"shimJar"`
-	ShimSHA256      *string  `json:"shimSha256"`
-	ShimURL         *string  `json:"shimUrl"`
-	RepoURL         *string  `json:"repoUrl"`
-	HeapMB          *int     `json:"heapMB"`
-	JavaOpts        []string `json:"javaOpts"`
-	IdleMinutes     *int     `json:"idleMinutes"`
-	RunLimitSec     *int     `json:"runLimitSec"`
-	Retries         *int     `json:"retries"`
-}
-
-// Checkd は常駐との話し方と、起動予約の歯止め。
-type Checkd struct {
-	CacheDir             *string      `json:"cacheDir"`
-	StateHashLen         *int         `json:"stateHashLen"`
-	PkgSearchDepth       *int         `json:"pkgSearchDepth"`
-	CheckTimeoutSec      *float64     `json:"checkTimeoutSec"`
-	GitTimeoutSec        *float64     `json:"gitTimeoutSec"`
-	ReserveIntervalSec   *float64     `json:"reserveIntervalSec"`
-	MarkerTTLSec         *float64     `json:"markerTtlSec"`
-	ErrorBlockMaxLines   *int         `json:"errorBlockMaxLines"`
-	TailLinesWhenNoBlock *int         `json:"tailLinesWhenNoBlock"`
-	MaxDaemons           MaxDaemons   `json:"maxDaemons"`
-	Server               CheckdServer `json:"server"`
-	Daemon               CheckdDaemon `json:"daemon"`
-	PatchFilePrefixes    []string     `json:"patchFilePrefixes"`
-	CommentOnlyPrefixes  []string     `json:"commentOnlyPrefixes"`
-	CommentMark          *string      `json:"commentMark"`
+// legacyCheckd は flixWork・flixlint の節ができる前の hooks.json の checkd 節（欄の名前は同じ）。
+type legacyCheckd struct {
+	FlixWork
+	Server FlixlintPin `json:"server"`
 }
 
 // ArtCheck は「この拡張子を書いたらこの検査」の 1 行。
@@ -120,7 +98,11 @@ type ReadGuard struct {
 // AssetGuard・ReadGuard は LoadRules では必須にしない（古い hooks.json のゲームで
 // ほかのフックまで止めないため）。欠けていれば各フックが読み直し先を探す（LoadGuardRules）。
 type Rules struct {
-	Checkd     Checkd      `json:"checkd"`
+	FlixWork   FlixWork    `json:"flixWork"`
+	Flixlint   FlixlintPin `json:"flixlint"`
+	// WhyNot: 古い checkd 節だけの hooks.json で止めない。bin/lint-rules はゲームへ sync-agents で配るので、fge-go より古い
+	// hooks.json のゲームがあり、読めないとどのフックも止まる。
+	Legacy *legacyCheckd `json:"checkd"`
 	ArtEdit    ArtEdit     `json:"artEdit"`
 	AssetGuard *AssetGuard `json:"assetGuard"`
 	ReadGuard  *ReadGuard  `json:"readGuard"`
@@ -130,7 +112,7 @@ type Rules struct {
 
 // LoadRules は規約データを読む。
 // WhyNot: 読めないときに既定値へ倒さないのは、規約ファイルを消しただけで
-// 閾値や常駐の歯止めが別物に化けたまま黙って走るため。
+// 閾値が別物に化けたまま黙って走るため。
 func LoadRules(root string) (*Rules, error) {
 	path := filepath.Join(root, RulesPath)
 	data, err := os.ReadFile(path)
@@ -141,72 +123,44 @@ func LoadRules(root string) (*Rules, error) {
 	if err := json.Unmarshal(data, &r); err != nil {
 		return nil, fmt.Errorf("規約ファイルが JSON として壊れています (%s): %v", path, err)
 	}
-	cd := r.Checkd
-	// warmTimeoutSec は 2026-08-30 に足した新キー。欠けキーで止める方針の例外として
+	if r.Legacy != nil {
+		if r.FlixWork.CacheDir == nil {
+			r.FlixWork = r.Legacy.FlixWork
+		}
+		if r.Flixlint.FlixlintVersion == nil && r.Legacy.Server.FlixlintVersion != nil && r.Legacy.CacheDir != nil {
+			r.Flixlint = r.Legacy.Server
+			dir := filepath.Join(*r.Legacy.CacheDir, "flixlint")
+			r.Flixlint.CacheDir = &dir
+		}
+		r.Legacy = nil
+	}
+	fw, fl := r.FlixWork, r.Flixlint
 	missing := ""
 	switch {
-	case cd.CacheDir == nil:
-		missing = "checkd.cacheDir"
-	case cd.StateHashLen == nil:
-		missing = "checkd.stateHashLen"
-	case cd.PkgSearchDepth == nil:
-		missing = "checkd.pkgSearchDepth"
-	case cd.CheckTimeoutSec == nil:
-		missing = "checkd.checkTimeoutSec"
-	case cd.GitTimeoutSec == nil:
-		missing = "checkd.gitTimeoutSec"
-	case cd.ReserveIntervalSec == nil:
-		missing = "checkd.reserveIntervalSec"
-	case cd.MarkerTTLSec == nil:
-		missing = "checkd.markerTtlSec"
-	case cd.ErrorBlockMaxLines == nil:
-		missing = "checkd.errorBlockMaxLines"
-	case cd.TailLinesWhenNoBlock == nil:
-		missing = "checkd.tailLinesWhenNoBlock"
-	case cd.MaxDaemons.GBPerDaemon == nil:
-		missing = "checkd.maxDaemons.gbPerDaemon"
-	case cd.MaxDaemons.Cap == nil:
-		missing = "checkd.maxDaemons.cap"
-	case cd.MaxDaemons.Fallback == nil:
-		missing = "checkd.maxDaemons.fallback"
-	case cd.MaxDaemons.EnvVar == nil:
-		missing = "checkd.maxDaemons.envVar"
-	case cd.Daemon.HeapHeadroomMB == nil:
-		missing = "checkd.daemon.heapHeadroomMB"
-	case cd.Daemon.WorkTimeoutSec == nil:
-		missing = "checkd.daemon.workTimeoutSec"
-	case cd.Daemon.SpawnWaitSec == nil:
-		missing = "checkd.daemon.spawnWaitSec"
-	case cd.Daemon.ConnectTimeoutSec == nil:
-		missing = "checkd.daemon.connectTimeoutSec"
-	case cd.Daemon.RSSLimit.MemoryShare == nil:
-		missing = "checkd.daemon.rssLimit.memoryShare"
-	case cd.Daemon.RSSLimit.EnvVar == nil:
-		missing = "checkd.daemon.rssLimit.envVar"
-	case cd.Server.BackendEnvVar != nil && cd.Server.FlixlintVersion == nil:
-		missing = "checkd.server.flixlintVersion"
-	case cd.Server.BackendEnvVar != nil && cd.Server.ShimJar == nil:
-		missing = "checkd.server.shimJar"
-	case cd.Server.BackendEnvVar != nil && cd.Server.ShimSHA256 == nil:
-		missing = "checkd.server.shimSha256"
-	case cd.Server.BackendEnvVar != nil && cd.Server.ShimURL == nil:
-		missing = "checkd.server.shimUrl"
-	case cd.Server.BackendEnvVar != nil && cd.Server.RepoURL == nil:
-		missing = "checkd.server.repoUrl"
-	case cd.Server.BackendEnvVar != nil && cd.Server.HeapMB == nil:
-		missing = "checkd.server.heapMB"
-	case cd.Server.BackendEnvVar != nil && cd.Server.IdleMinutes == nil:
-		missing = "checkd.server.idleMinutes"
-	case cd.Server.BackendEnvVar != nil && cd.Server.RunLimitSec == nil:
-		missing = "checkd.server.runLimitSec"
-	case cd.Server.BackendEnvVar != nil && cd.Server.Retries == nil:
-		missing = "checkd.server.retries"
-	case len(cd.PatchFilePrefixes) == 0:
-		missing = "checkd.patchFilePrefixes"
-	case len(cd.CommentOnlyPrefixes) == 0:
-		missing = "checkd.commentOnlyPrefixes"
-	case cd.CommentMark == nil:
-		missing = "checkd.commentMark"
+	case fw.CacheDir == nil:
+		missing = "flixWork.cacheDir"
+	case fw.StateHashLen == nil:
+		missing = "flixWork.stateHashLen"
+	case fw.PkgSearchDepth == nil:
+		missing = "flixWork.pkgSearchDepth"
+	case fw.CheckTimeoutSec == nil:
+		missing = "flixWork.checkTimeoutSec"
+	case fw.GitTimeoutSec == nil:
+		missing = "flixWork.gitTimeoutSec"
+	case fw.MarkerTTLSec == nil:
+		missing = "flixWork.markerTtlSec"
+	case fw.ErrorBlockMaxLines == nil:
+		missing = "flixWork.errorBlockMaxLines"
+	case fw.TailLinesWhenNoBlock == nil:
+		missing = "flixWork.tailLinesWhenNoBlock"
+	case len(fw.PatchFilePrefixes) == 0:
+		missing = "flixWork.patchFilePrefixes"
+	case len(fw.CommentOnlyPrefixes) == 0:
+		missing = "flixWork.commentOnlyPrefixes"
+	case fw.CommentMark == nil:
+		missing = "flixWork.commentMark"
+	case fl.FlixlintVersion != nil && (fl.CacheDir == nil || fl.ShimJar == nil || fl.ShimSHA256 == nil || fl.ShimURL == nil || fl.RepoURL == nil):
+		missing = "flixlint (cacheDir・shimJar・shimSha256・shimUrl・repoUrl)"
 	case len(r.ArtEdit.Checks) == 0:
 		missing = "artEdit.checks"
 	case r.ArtEdit.Remind.Suffix == "" || r.ArtEdit.Remind.Pattern == "" ||

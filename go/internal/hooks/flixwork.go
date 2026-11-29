@@ -2,13 +2,14 @@ package hooks
 
 // hook-flix-work — 作業の区切り（Stop / SubagentStop）で Flix を型検査する。
 //
-// このセッションが触った .flix を持つパッケージだけを集めて check の常駐（flixlint。bin/fge checkd）で
+// このセッションが触った .flix を持つパッケージだけを集めて素の bin/flix check（1 回きりの JVM）で
 // 検査し、NG が出れば exit 2 で Claude に差し戻す。「緑と自己申告したが
 // 実は赤」を防ぐのが検査を残す理由。
 //
 // WhyNot: 保存のたび（PostToolUse）に走らせないのは、サブエージェントを並列に
-// 走らせると保存が秒間何度も届き、常駐 (JVM) が増殖して機械が重くなるため。
+// 走らせると保存が秒間何度も届き、JVM が並んで機械が重くなるため。
 // 編集の途中の型エラーまで拾ってノイズになる問題もある。
+// WhyNot: 常駐の JVM に頼まない。1 本 3 GB の常駐が worktree とパッケージの数だけ残り、並べた担当の数だけ機械を重くした。
 
 import (
 	"crypto/sha1"
@@ -18,16 +19,17 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strings"
 	"time"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/explainerror"
+	"github.com/ababup1192/flix_game_engine/go/internal/shellrun"
 )
 
-// hostOS は走っている OS（テストが Windows を作るために差し替える）。
-var hostOS = runtime.GOOS
+// EngineDirOf はパッケージから engine の置き場を引く（status.ResolveEngineDir。main が入れる）。無ければ ""。
+// WhyNot: hooks から status を直に読まない。status が hooks を読むので、import が輪になる。
+var EngineDirOf = func(pkg string) string { return "" }
 
 // RunFlixWork は差し戻しが要るかを見る。返すのは 0 か 2 だけ。
 func RunFlixWork(errOut io.Writer, root string, in io.Reader) int {
@@ -36,11 +38,6 @@ func RunFlixWork(errOut io.Writer, root string, in io.Reader) int {
 	// WhyNot: 直前の Stop hook のブロックで継続ターンに入っているときに引くのは、
 	// 直せない種類の赤（他セッションが編集中等）で永久に止まれなくなるため。
 	if payload.Bool("stop_hook_active") {
-		return 0
-	}
-	// WhyNot: Windows で検査しないのは、check の常駐（flixlint）が Windows でまだ起きず（plans/windows.md 5 節の #4）、
-	// 毎回の区切りで落ちて作業を止めるため。#4 が済んだらこの分岐を外す。
-	if hostOS == "windows" {
 		return 0
 	}
 	r, err := LoadRules(root)
@@ -82,17 +79,14 @@ func RunFlixWork(errOut io.Writer, root string, in io.Reader) int {
 		}
 		code, out, ok := checkPkg(r, root, pkg)
 		if !ok {
-			continue // 常駐が温まっていない。起動だけ予約し、次の区切りで効く
-		}
-		if code < 0 {
-			continue // 常駐が「素の CLI で確かめて」と言っている。ここでは待たない
+			continue // bin/flix が見つからない・起こせない・時間切れ。次の区切りで見る
 		}
 		writeStopState(r, pkg, sig) // 検査は実施した (緑・赤いずれも記録)
 		if code == 0 {
 			continue
 		}
 		block := explainerror.FirstErrorBlock(rules, out,
-			*r.Checkd.ErrorBlockMaxLines, *r.Checkd.TailLinesWhenNoBlock)
+			*r.FlixWork.ErrorBlockMaxLines, *r.FlixWork.TailLinesWhenNoBlock)
 		msg := fmt.Sprintf("# hook-flix-work: %s で型検査 NG\n%s", filepath.Base(pkg), block)
 		if tip := explainerror.Prescribe(rules, block); tip != "" {
 			msg += "\n" + fmt.Sprintf(rules.TipFormat, tip)
@@ -107,19 +101,18 @@ func RunFlixWork(errOut io.Writer, root string, in io.Reader) int {
 	return 2
 }
 
-// checkPkg は check の常駐（flixlint）が居る時だけ `fge checkd <pkg>` を流して (終了コード, 出力) を返す。居なければ
-// 起動予約をして ok=false（温まっていない常駐を作業の区切りで待たない）。時間切れも ok=false。
+// checkPkg はそのパッケージで bin/flix check を 1 回流して (終了コード, 出力) を返す。bin/flix が無い・起こせない・
+// 時間切れは ok=false（差し戻さない）。
 func checkPkg(r *Rules, root, pkg string) (int, string, bool) {
 	dir := CheckDir(root, pkg)
-	if !DaemonAlive(r, dir) {
-		ReserveDaemon(r, root, dir)
+	bin := flixBin(root, dir)
+	if bin == "" {
 		return 0, "", false
 	}
-	self, err := os.Executable()
+	cmd, err := shellrun.Command(bin, "check")
 	if err != nil {
 		return 0, "", false
 	}
-	cmd := exec.Command(self, "checkd", dir)
 	cmd.Dir = dir
 	var out strings.Builder
 	cmd.Stdout, cmd.Stderr = &out, &out
@@ -131,11 +124,28 @@ func checkPkg(r *Rules, root, pkg string) (int, string, bool) {
 	select {
 	case <-done:
 		return cmd.ProcessState.ExitCode(), out.String(), true
-	case <-time.After(seconds(*r.Checkd.CheckTimeoutSec)):
+	case <-time.After(seconds(*r.FlixWork.CheckTimeoutSec)):
 		_ = cmd.Process.Kill()
 		<-done
 		return 0, "", false
 	}
+}
+
+// flixBin は dir の検査に使う bin/flix（共有の Maven の置き場へ lib/cache を向けてから flix を起こす口）。
+// パッケージの bin/flix → engine の bin/flix → root の bin/flix の順。どれも無ければ ""。
+// WhyNot: java -jar flix.jar を直に起こさない。lib/cache が共有の置き場を向かず、依存を Maven Central へ取りに行く。
+func flixBin(root, dir string) string {
+	cands := []string{filepath.Join(dir, "bin", "flix")}
+	if engine := EngineDirOf(dir); engine != "" {
+		cands = append(cands, filepath.Join(engine, "bin", "flix"))
+	}
+	cands = append(cands, filepath.Join(root, "bin", "flix"))
+	for _, c := range cands {
+		if shellrun.IsRunnable(c) {
+			return c
+		}
+	}
+	return ""
 }
 
 // git は git を走らせて標準出力を返す。失敗は ok=false（例外にしない）。
@@ -156,7 +166,7 @@ func git(r *Rules, root string, args ...string) (string, bool) {
 				return "", false
 			}
 		}
-	case <-time.After(seconds(*r.Checkd.GitTimeoutSec)):
+	case <-time.After(seconds(*r.FlixWork.GitTimeoutSec)):
 		_ = cmd.Process.Kill()
 		return "", false
 	}
@@ -220,7 +230,7 @@ func pkgDiffSignature(r *Rules, root string, files []string) (string, bool, bool
 	prose := true
 	for _, line := range strings.Split(diffText, "\n") {
 		if strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---") ||
-			hasAnyPrefix(line, r.Checkd.CommentOnlyPrefixes) {
+			hasAnyPrefix(line, r.FlixWork.CommentOnlyPrefixes) {
 			continue
 		}
 		if strings.HasPrefix(line, "+") || strings.HasPrefix(line, "-") {
@@ -264,7 +274,7 @@ func pkgDiffSignature(r *Rules, root string, files []string) (string, bool, bool
 // isProse はコメント行または空行か（jargon の判定基準と同じ）。
 func isProse(r *Rules, text string) bool {
 	t := strings.TrimSpace(text)
-	return t == "" || strings.HasPrefix(t, *r.Checkd.CommentMark)
+	return t == "" || strings.HasPrefix(t, *r.FlixWork.CommentMark)
 }
 
 func hasAnyPrefix(s string, prefixes []string) bool {

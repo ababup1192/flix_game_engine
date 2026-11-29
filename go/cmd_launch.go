@@ -22,7 +22,7 @@ const launchUsage = `使い方（ゲームの根で）:
   bin/fge render --list                   場面の名前（project.json の shots）
   bin/fge headless <Mod.entry> [K=V…]     ヘッドレスの入口を 1 つ流す（K=V は環境変数）
   bin/fge task [<名前> [K=V…]]            project.json の tasks を流す（名前なしで一覧）
-  bin/fge check [CHECKD=0] [QUIET=0]      型検査だけ（全文は .test-logs/check.log）
+  bin/fge check [QUIET=0]                 型検査だけ（全文は .test-logs/check.log）
   bin/fge test                            テストを headless で流す（記録は .test-logs/）
 `
 
