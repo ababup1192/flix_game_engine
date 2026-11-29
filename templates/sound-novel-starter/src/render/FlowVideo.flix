@@ -58,7 +58,7 @@ mod FlowVideo {
                 case Err(problems) => Err(Flow.Parse.problemsText(problems))
                 case Ok(script)    =>
                     let start = { world = Flow.Cli.startWorld(app, design, fresh, script), state = App.freshStepState() };
-                    Ok((script, App.rec(app)#fonts, Flow.play(app, { design = design, limit = frameCapOf(env, script) }, script, start)))
+                    Ok((script, App.fontsOf(app), Flow.play(app, { design = design, limit = frameCapOf(env, script) }, script, start)))
             }
         } with Fs.FileRead.runWithIO;
         match played {
@@ -302,7 +302,7 @@ mod FlowVideo {
             let a = appOf();
             (a, App.freshWorld(a, design), DocJson.readJson(file))
         } with Fs.FileRead.runWithIO;
-        let screen = SceneRender.screenOf(design, App.rec(app)#fonts);
+        let screen = SceneRender.screenOf(design, App.fontsOf(app));
         match (parsed, MigrateOut.probeRowsOf(migrateProbes(), fresh#resources#dialogue)) {
             case (Err(_), _)       => println("FAIL ${file} を読めない"); 2
             case (_, Err(why))     => println("FAIL ${why}"); 2

@@ -219,7 +219,7 @@ pub mod App.Internal.DevTools {
             case Err(_) => (booted, opened)
             case Ok((world0, started)) =>
                 Option.forEach(recording -> writeStart(app, recording, started, files, world0), recorder);
-                let bridge = if (App.canDebug(r)) Option.map(port -> App.RemoteDebug.start(port, r#remoteRender),
+                let bridge = if (App.canDebug(r)) Option.map(port -> App.RemoteDebug.start(port, App.Internal.RecFields.toolsOf(r)#remoteRender),
                                                               App.RemoteDebug.portToOpenOf(env))
                              else None;
                 (booted, ToolsOf.ToolsOf({ bridge = bridge | recOf(opened) }))
@@ -230,8 +230,8 @@ pub mod App.Internal.DevTools {
         let r = App.rec(app);
         // 起動時点の更新時刻を「発火なしで」用意しておく — 用意しないと最初のポーリングが
         // 全パスを新規出現と見なし、init 直後にもう一度リロードが走ってしまう。
-        let watch0 = if (r#debug and not List.isEmpty(r#watch))
-                         { sincePoll = 0.0, mtimes = statMtimes(List.map(fst, r#watch)) }
+        let watch0 = if (r#debug and not List.isEmpty(App.Internal.RecFields.simOf(r)#watch))
+                         { sincePoll = 0.0, mtimes = statMtimes(List.map(fst, App.Internal.RecFields.simOf(r)#watch)) }
                      else freshWatchState();
         let hitches = if (App.canDebug(r)) Some(App.Internal.Hitch.startHitchWatch()) else None;
         ToolsOf.ToolsOf({ watch = watch0, hitches = hitches | recOf(st) })
@@ -271,7 +271,7 @@ pub mod App.Internal.DevTools {
     /// それ以外は Doc を読み直して（boot(true)）拾う。
     pub def buildBootRecord(app: App[w, {}], captured: Option[Map[String, Flow.File]], boot: Bool -> Booted[w] \ Fs.FileRead):
             (Booted[w], Map[String, Flow.File]) \ Fs.FileRead =
-        match (captured, App.rec(app)#reloadPaths) {
+        match (captured, App.Internal.RecFields.simOf(App.rec(app))#reloadPaths) {
             case (Some(loaded), Some(paths)) =>
                 let (booted, bootRead) = Flow.Record.captureReads(() -> boot(false));
                 let known = Map.unionWith((first, _) -> first, loaded, bootRead);
@@ -303,7 +303,7 @@ pub mod App.Internal.DevTools {
 
     /// 指紋の元の文字（withFingerprint を繋いだゲームだけ）。
     def fingerprintText(r: App.Rec[w, ef], world: w): Option[String] =
-        r#fingerprint |> Option.map(f -> f(world))
+        App.Internal.RecFields.toolsOf(r)#fingerprint |> Option.map(f -> f(world))
 
     /// 記録に跳んだフレームの行（rewind・close）を書き、その後の World の指紋を覚え直す。
     def recordJump(app: App[w, {}], recorder: Option[Flow.Record.Recorder], text: Option[String], world: w): Unit \ IO =
@@ -394,16 +394,16 @@ pub mod App.Internal.DevTools {
     /// 第 3 要素は「このフレームでどれかの Doc が読み直されたか」（タイル層の世代を進める合図）。
     def applyWatch(r: App.Rec[w, ef], dt: Float64, state: WatchState, world: w,
                    recorder: Option[Flow.Record.Recorder]): (w, WatchState, Bool) \ {Fs.FileRead, IO} =
-        if (not r#debug or List.isEmpty(r#watch))
+        if (not r#debug or List.isEmpty(App.Internal.RecFields.simOf(r)#watch))
             (world, state, false)
         else {
             let waited = state#sincePoll + dt;
             if (waited < watchPollInterval())
                 (world, { sincePoll = waited | state }, false)
             else {
-                let current = statMtimes(List.map(fst, r#watch));
-                let changed = changedPaths(List.map(fst, r#watch), state#mtimes, current);
-                let next = r#watch |> List.foldLeft((acc, entry) -> {
+                let current = statMtimes(List.map(fst, App.Internal.RecFields.simOf(r)#watch));
+                let changed = changedPaths(List.map(fst, App.Internal.RecFields.simOf(r)#watch), state#mtimes, current);
+                let next = App.Internal.RecFields.simOf(r)#watch |> List.foldLeft((acc, entry) -> {
                     let (path, f) = entry;
                     if (List.memberOf(path, changed)) {
                         System.err.println("watch reload: ${path}");

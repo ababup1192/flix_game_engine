@@ -9,14 +9,16 @@
 pub mod App {
 
     /// ゲーム 1 本の宣言。make で作り、addSystem / withView などのビルダーで部品を繋いで launch へ渡す。
-    /// 中身は Rec。record のままにしないのは、37 欄の record の型が App を受ける全部の def とゲームのビルダーの列で
-    /// 展開され、型検査が重くなるため（docs/flix-conventions.md）。
+    /// 中身は Rec。record のままにしないのは、record の型が App を受ける全部の def とゲームのビルダーの列で
+    /// 展開され、型検査が重くなるため（docs/flix-conventions.md）。Rec の欄も役目ごとの束（App.Internal.RecFields）に包んである。
     pub enum App[w: Type, ef: Eff](Rec[w, ef])
 
     /// App の中身。ゲームからは読まない（ビルダーで組む）。エンジンの中の口（Flow・RemoteDebug など）が読む。
     pub def rec(app: App[w, ef]): Rec[w, ef] = match app { case App.App(r) => r }
     /// app の音の混ぜ方（withMixer で決めた物。無ければ None）。
     pub def mixerOf(app: App[w, ef]): Option[w -> AudioMixer.Mixer \ ef] = App.Internal.RecFields.mixerOf(rec(app))
+    /// app が withFonts で宣言したフォントの名前（宣言の順）。
+    pub def fontsOf(app: App[w, ef]): List[String] = rec(app)#fonts
 
     // ── システムが受け取る 1 フレームぶんの外界 ──
 
@@ -143,131 +145,25 @@ pub mod App {
     /// （同じ key の間は GPU へ上げ直さない）、baked = PxSpriteAtlas.bake の生成結果。
     pub type alias AtlasUpload = { texture = String, key = String, baked = PxSpriteAtlas.Baked }
 
-    /// App の中身（欄の意味は右の // コメント）。ゲームからは読まず、ビルダー（addSystem / withView など）で組む。
+    /// App の中身（欄の意味は右の // コメント・束の中の欄は App.Internal.RecFields の *Fields）。ゲームからは読まず、ビルダー（addSystem / withView など）で組む。
     /// w はゲームが持ち込む World の型、ef はシステム・絵・音・終了判定が帯びる効果（外の世界に触れる処理）の行
     /// （純粋なゲームは ef = {}）。
     pub type alias Rec[w: Type, ef: Eff] = {
-        init = Vec2.Vec2 -> w \ ef,                                // design 解像度 → 出発点の World（launch が画面サイズを渡して呼ぶ）
-        startupSystems = List[w -> w \ ef],                        // 起動時に 1 回だけ・追加順
-        updateSystems = App.Internal.RecFields.SystemsOf[w, ef],                // 毎フレーム・追加順
-        reload = Option[(GameEngine.Key, w -> w \ {Fs.FileRead})], // ホットリロード（キーと、ファイル読みの副作用）
-        watch = List[(String, w -> w \ {Fs.FileRead})],            // 保存検知のホットリロード（パスと関数）の列・追加順
-        reloadPaths = Option[List[String]],                        // freshWorld の読み直しが読む Doc のパス（自前の reloadOn で分からない時は None）
-        // World を (置き場所, 見せたい物) の列へ投影する。None のゲームは App に描画させず自分の
-        // システム内で描く（タイルマップ等の複数チャンネルを直接組むゲーム向け）。
-        view = Option[App.Internal.RecFields.ViewFn[w, ef]],
-        // 本編より先にレンダーターゲットへ描く計画（列は追加順に描く・名前ごとの倍率）。各ターゲットは名前の
-        // テクスチャになり、view から Render.sprite(名前, z) で貼れる。カメラ・zoom は
-        // 掛からない（ターゲットの中は常に design 座標そのまま — カメラを効かせたい絵は
-        // view と同じ composeScene をゲーム側で通してから渡す）。
-        passes = w -> Render.PassPlan \ ef,
-        // 画面全体の後がけ（withPostStack）。View が返す絵に掛け、HUD とデバッグの重ねには掛けない。
-        postStack = Option[App.Internal.RecFields.PostStackFn[w, ef]],
-        screenClear = Color,                                       // 画面の地の色（実機の起動で project.json の clearColor・後がけの場面の Pass を消す色の既定）
         // 既定フォント以外に使うフォントの名前（project.json の fonts[].name）。ここに宣言した
         // 名前だけが ViewCtx#fontOf で引ける。withFonts で足す。
         fonts = List[String],
-        // World から「画面中央に映したい world 座標」を導く。None = カメラなし（view の座標が
-        // そのまま画面座標）。view = None のゲームでは効かない。追従・クランプ・シェイクは
-        // ゲーム側システムの責務（導いた値をここで返すだけ）。
-        camera = Option[w -> Vec2.Vec2 \ ef],
-        // World から寄り引き倍率を導く（大きいほど寄る）。None = 等倍。camera と別フィールドの
-        // 合成: camera だけ・zoom だけ・両方、どの組み合わせでも効く（zoom だけなら画面中央に寄る）。
-        zoom = Option[w -> Float64 \ ef],
-        // camera が映してよい world の矩形（レベルの端で止める）。None = 制限なし。
-        // 見えている範囲（design/zoom）がこの矩形を出ないよう center が収められる。
-        cameraBounds = Option[w -> Rect2.Rect2 \ ef],
-        // 視差レイヤ（factor, view）の列・追加順。camera の動きに factor を掛けた速さで流れる
-        // world 空間の絵（factor 0.3 の遠景など）。主 view より先に並ぶが、重なりは zIndex が決める。
-        parallaxLayers = List[(Float64, App.Internal.RecFields.ViewFn[w, ef])],
-        // カメラを掛けずに描く絵（スコア等の HUD）。合流時に z が HUD の範囲（ZBand.liftHud）へ
-        // 持ち上がるので、world の z に関わらず必ず手前。zIndex が決めるのは HUD の中の前後だけ。
-        hudView = Option[App.Internal.RecFields.ViewFn[w, ef]],
-        // design の外（レターボックス・ピラーボックス）を塗る絵。design の大きさに描いた絵を、描き手が窓いっぱいに広げて余りへ塗る。
-        letterboxView = Option[App.Internal.RecFields.ViewFn[w, ef]],
-        audio = { before = w, after = w } -> List[String] \ ef,    // 1 フレームの前後から鳴らす音名を導く
-        // 「このフレームで鳴り続けていてほしい音」の宣言。宣言が続く間は鳴り続け、消えたフレームで
-        // 止まる（風・雨・炎・機械の唸り・足音のループ）。毎フレーム音量と高さを与えられる。
-        sustained = w -> List[Sustain] \ ef,
-        // 音の通り道（AudioMixer）。None の間は音を名前のまま鳴らす（バス・ダッキング・間引きなし）。
-        mixer = Option[App.Internal.RecFields.MixerFn[w, ef]],
-        quit = App.Internal.RecFields.QuitFn[w, ef],                            // 終了判定（既定 = Escape のエッジ）
-        // 窓の閉じるボタン（OS の閉じる要求）を World へ知らせる関数。None = 押したらすぐ終わる（既定）。
-        // Some の間は窓を閉じず、閉じるかはゲームが quit（quitWhen）で決める（withCloseRequest）。
-        closeRequest = Option[w -> w \ ef],
         debug = Bool,                                              // デバッグ機能（F8 の時間停止・注釈・巻き戻し）を有効にするか
-        // view = None のゲームがデバッグ機能を使うための生投影（フォントアトラス名と、World →
-        // 描画チャンネル 3 本）。描画はせずチャンネルを返すだけの関数を繋ぐ。
-        debugView = Option[App.Internal.RecFields.DebugViewFn[w, ef]],
-        // 注釈の矩形（デザイン座標）と表示中の瞬間の World からテキストを組む。
-        // 注釈チケットに world.json として同梱され、リモートデバッグの view=full にもなる。
-        worldDump = Option[(Rect2.Rect2, w) -> String \ ef],
-        // 注釈チケットの README 冒頭に載せる「その瞬間の文脈」（場面・台本の行・z の層の名前）。
-        annotationContext = Option[App.Internal.RecFields.AnnotationFn[w, ef]],
-        // 「1 度だけ GPU に生成して使い回す静的な絵」の層の宣言（無ければ None・層ごとの欄は StaticLayerSpec）。純粋関数に限るのは renderCommands の op を効果多相にしないため（静的な絵は World の
-        // 純粋な投影から作れる）。
-        staticLayers = Option[w -> List[StaticLayerSpec]],
-        preload3d = Option[App.Internal.RecFields.Preload3dOf[w]], autoPreload3d = AutoPreload3d, // withPreload3d の宣言と、withAutoPreload3d の見せ方
-        // 「1 度だけ GPU に生成して 1 draw call で敷くタイルの層」の宣言（無ければ None）。
-        // Spec の key が変わるとエンジンが作り直す。純粋関数に限る理由は staticLayer と同じ。
-        // タイル層は動的な絵より必ず奥に描かれる — キャラを隠す絵（屋根・庇）は置けない。
-        tileLayers = Option[w -> List[TileLayerSpec]],
-        // ドット絵を生成したアトラス（1 体 = 1 枚のクアッドで描くための下ごしらえ）。
-        // 毎フレーム「同じ key なら何もしない」で呼ばれるので、生成する仕事は World 側で 1 度だけ
-        // 済ませ、ここは生成結果を渡すだけにする。
-        spriteAtlases = w -> List[AtlasUpload],
-        // カメラを何 px の升目に吸着させるか（0 = 吸着しない）。ドット絵のゲームは 1 にする。
-        // World から読むので、Doc を保存して値が変わればその場で効く。
-        pixelSnap = w -> Float64,
-        // World の 1 行サマリ。リモートデバッグ（HTTP）の view=status と trace の源。
-        statusLine = Option[w -> String \ ef],
-        // リモートデバッグ（HTTP）の POST /render が実行する「描き出しの実体」。Docs から決定的な
-        // 場面を組み立てて PNG に描き出し、そのファイルパスの列を返す（各ゲームの SceneRender.all の
-        // 中身を、温まった JVM で実行するだけ）。走行中のプレイ状態には一切触れないこと。
-        // None のゲームへの /render は「未対応」の応答になる（Studio はそれでフォールバック）。
-        remoteRender = Option[Unit -> List[String] \ IO],
-        // 渡した World を 1 枚の PNG に描き、そのパスを返す（onShotRequest で足す）。リモートデバッグの
-        // view=shot（/step・/start・/state）と窓なしのゲーム（App.Headless）が呼ぶ。None なら未対応の応答。
-        shot = Option[w -> String \ IO],
-        // リモートデバッグ（HTTP）の任意パスに応える、ゲーム登録のハンドラ（onRequest で足す）。
-        // (パス, (クエリ, World) -> Ok(次の World) / Err(理由)) の列。既定ルートに無いパスだけが
-        // ここへ来て、パスの完全一致・登録順の先勝ちで 1 本選ばれる。
-        remoteHandlers = List[(String, (Map[String, String], w) -> Result[String, w] \ {Fs.FileRead})],
-        // 物理・当たり判定を実時間でなく固定量子で進めたいゲームの刻み幅（秒）。None = 可変 dt
-        // のまま（既定・全既存ゲームはこちら）。withFixedStep で有効化する（詳細は同関数を参照）。
-        fixedStep = Option[Float64], physics = Option[App.Internal.Physics.Hook[w]], // physics = addPhysics2d の物理の step（物理だけの貯めで回す）
         // 次のコマの World を別のスレッドで進めながら、1 つ前の World を描くか（withPipelinedRendering）。
         pipelinedRendering = Bool,
-        // 遊びの時計（addClock で宣言）を 1 フレームぶん進める関数の列・追加順。引数は実時間の dt。
-        clocks = List[(Float64, w) -> w],
-        // 後回しの素材を区切って読む step（withBackgroundLoad・withMissingAssets）の列・追加順。実機のふつうのコマに 1 回、
-        // 進める前の World へ当てる。引数はこのコマの予算（decodeBudget）。
-        backgroundSteps = List[(LoadProgress.DecodeBudget, Float64, w) -> App.Internal.BackgroundLoad.StepResult[w] \ {IO, Fs.FileRead}],
-        // このコマに後回しの素材を解いてよい量を World から導く（withDecodeBudget）。全部の backgroundSteps が同じ値を受ける。
-        decodeBudget = w -> LoadProgress.DecodeBudget,
-        // ブラウザ版で届いていない物を App が待つ間の替え口（withLoadWait・withLoadWaitStyle・withLoadingIndicator・withLoadGate・withLoadWaitCancelKeys）。
-        loadWaitView = Option[(Option[LoadProgress.LoadWait], w) -> w], loadWaitStyle = w -> LoadWaitStyle,
-        loadingIndicator = LoadingIndicator, loadGate = Option[w -> List[String]], loadWaitCancelKeys = Option[Set[GameEngine.Key]],
-        // 毎フレームの「マウスの矢印をどう見せたいか」の宣言（withCursor）。None = App は触らない（F8 の十字だけ）。
-        cursor = Option[w -> CursorSpec],
-        // 毎フレームの「窓をフルスクリーンにしたいか」の宣言（withFullscreen）。None = App は触らない。
-        fullscreen = Option[w -> Bool],
-        // 毎フレームの「マウスを窓にキャプチャしたいか」の宣言（withMouseCapture）。None = App は触らない（F8 で放すだけ）。
-        mouseCapture = Option[w -> Bool],
         // 描く側の診断を集めて Frame#diagnostics へ渡すか（withDiagnostics）。
         diagnostics = Bool,
-        // 鍵が変わったフレームに 1 回書く外への出力（addOutput・withDocTable）の列・追加順。
-        outputs = List[Output[w]],
-        // 始まりの登録簿（withStarts）。START・/start・flow の start・テストが名前で場面を組む。
-        starts = List[Start[w]],
-        // ギャラリーの場面の始まり（withShots）。名前は shot:<場面> で引く（starts の一覧と先頭には混ぜない）。
-        shots = List[Start[w]],
-        // flow（e2e/<名前>.flow）の語彙の表: 役・問い・名前付きの操作・入力を受けられるか・返事の通し番号（withFlow）。
-        flow = App.Internal.RecFields.FlowOf[w],
-        // World の指紋の元の文字（withFingerprint）。記録の 60 フレームごとの expect fp= と、再生の食い違いの指し示し。
-        fingerprint = Option[w -> String],
-        // World 全体の要約（expect world=）を取る前に、記録の外から来る値を決まった値へ置き換える（withWorldSummaryMask）。
-        summaryMask = w -> w
+        sim = App.Internal.RecFields.SimOf[w, ef],
+        look = App.Internal.RecFields.LookOf[w, ef],
+        sound = App.Internal.RecFields.SoundOf[w, ef],
+        tools = App.Internal.RecFields.ToolsOf[w, ef],
+        loading = App.Internal.RecFields.LoadingOf[w],
+        window = App.Internal.RecFields.WindowDeclOf[w],
+        scenes = App.Internal.RecFields.ScenesOf[w]
     }
 
     /// 初期 World だけを持つ空の App。絵はまだ無い（withView で繋ぐまで何も描かない）。
@@ -280,71 +176,39 @@ pub mod App {
     pub def makeWith(f: Vec2.Vec2 -> w \ ef): App[w, ef] =
         // 既定の hook は純粋だが、フィールド型は効果多相 ef。Pure は任意の ef に安全に広げられるので
         // 本体を checked_ecast で ef へ widen して型を合わせる（呼び出し側が ef を絞る）。
-        App.App({ init = f,
-          startupSystems = Nil,
-          updateSystems = App.Internal.RecFields.SystemsOf.SystemsOf(Nil),
-          reload = None,
-          watch = Nil,
-          reloadPaths = Some(Nil),
-          view = None,
-          passes = _ -> checked_ecast(Render.passPlan(Nil)),
-          postStack = None, screenClear = Color.rgb(0.0, 0.0, 0.0),
-          fonts = Nil,
-          camera = None,
-          zoom = None,
-          cameraBounds = None,
-          parallaxLayers = Nil,
-          hudView = None,
-          letterboxView = None,
-          staticLayers = None,
-          preload3d = None, autoPreload3d = AutoPreload3d.Cover,
-          tileLayers = None,
-          spriteAtlases = _ -> Nil,
-          pixelSnap = _ -> 0.0,
-          audio = _worlds -> checked_ecast(Nil),
-          sustained = _world -> checked_ecast(Nil),
-          mixer = None,
-          quit = App.Internal.RecFields.QuitFn.QuitFn((frame, _world) -> checked_ecast(justPressed(GameEngine.Key.Escape, frame))),
-          closeRequest = None,
-          debug = false,
-          debugView = None,
-          worldDump = None,
-          annotationContext = None,
-          statusLine = None,
-          remoteRender = None,
-          shot = None,
-          remoteHandlers = Nil,
-          fixedStep = None, physics = None,
-          pipelinedRendering = false,
-          clocks = Nil,
-          backgroundSteps = Nil,
-          decodeBudget = _ -> LoadProgress.DecodeBudget.Idle(4.0),
-          loadWaitView = None, loadWaitStyle = _ -> LoadWaitStyle.KeepRunning, loadingIndicator = LoadingIndicator.Default, loadGate = None, loadWaitCancelKeys = None,
-          cursor = None,
-          fullscreen = None,
-          mouseCapture = None,
-          diagnostics = false,
-          outputs = Nil,
-          starts = Nil,
-          shots = Nil,
-          flow = App.Internal.RecFields.FlowOf.FlowOf(Flow.emptyTable()),
-          fingerprint = None,
-          summaryMask = w -> w })
+        App.App({ fonts = Nil, debug = false, pipelinedRendering = false, diagnostics = false,
+          sim = App.Internal.RecFields.SimOf.SimOf({ init = f, startupSystems = Nil,
+              updateSystems = App.Internal.RecFields.SystemsOf.SystemsOf(Nil), reload = None, watch = Nil, reloadPaths = Some(Nil),
+              quit = App.Internal.RecFields.QuitFn.QuitFn((frame, _world) -> checked_ecast(justPressed(GameEngine.Key.Escape, frame))),
+              closeRequest = None, fixedStep = None, physics = None, clocks = Nil, summaryMask = w -> w }),
+          look = App.Internal.RecFields.LookOf.LookOf({ view = None, passes = _ -> checked_ecast(Render.passPlan(Nil)),
+              postStack = None, screenClear = Color.rgb(0.0, 0.0, 0.0), camera = None, zoom = None, cameraBounds = None,
+              parallaxLayers = Nil, hudView = None, letterboxView = None, staticLayers = None,
+              preload3d = None, autoPreload3d = AutoPreload3d.Cover, tileLayers = None, spriteAtlases = _ -> Nil, pixelSnap = _ -> 0.0 }),
+          sound = App.Internal.RecFields.SoundOf.SoundOf({ audio = _worlds -> checked_ecast(Nil), sustained = _world -> checked_ecast(Nil), mixer = None }),
+          tools = App.Internal.RecFields.ToolsOf.ToolsOf({ debugView = None, worldDump = None, annotationContext = None, statusLine = None,
+              remoteRender = None, shot = None, remoteHandlers = Nil, fingerprint = None }),
+          loading = App.Internal.RecFields.LoadingOf.LoadingOf({ backgroundSteps = Nil, decodeBudget = _ -> LoadProgress.DecodeBudget.Idle(4.0),
+              loadWaitView = None, loadWaitStyle = _ -> LoadWaitStyle.KeepRunning, loadingIndicator = LoadingIndicator.Default,
+              loadGate = None, loadWaitCancelKeys = None }),
+          window = App.Internal.RecFields.WindowDeclOf.WindowDeclOf({ cursor = None, fullscreen = None, mouseCapture = None }),
+          scenes = App.Internal.RecFields.ScenesOf.ScenesOf({ outputs = Nil, starts = Nil, shots = Nil,
+              flow = App.Internal.RecFields.FlowOf.FlowOf(Flow.emptyTable()) }) })
 
     /// 起動時に 1 回だけ走るシステムを末尾へ繋ぐ（追加順に適用される）。
     pub def addStartup(sys: w -> w \ ef, app: App[w, ef]): App[w, ef] =
         let r = rec(app);
-        App.App({ startupSystems = List.append(r#startupSystems, sys :: Nil) | r })
+        App.App(App.Internal.RecFields.mapSim(g -> { startupSystems = List.append(App.Internal.RecFields.simOf(r)#startupSystems, sys :: Nil) | g }, r))
 
     /// 毎フレーム走るシステムを末尾へ繋ぐ（追加順に適用される）。
     pub def addSystem(sys: (Frame, w) -> w \ ef, app: App[w, ef]): App[w, ef] =
         let r = rec(app);
-        App.App({ updateSystems = App.Internal.RecFields.SystemsOf.SystemsOf(List.append(App.Internal.RecFields.updateSystemsOf(r), sys :: Nil)) | r })
+        App.App(App.Internal.RecFields.mapSim(g -> { updateSystems = App.Internal.RecFields.SystemsOf.SystemsOf(List.append(App.Internal.RecFields.updateSystemsOf(r), sys :: Nil)) | g }, r))
 
     /// key が押された瞬間に World を作り直すホットリロードを繋ぐ（ファイル読みの副作用つき）。
     /// 遊びながら設定ファイルを編集し、キー一発で効きを変える用途に。
     pub def reloadOn(key: GameEngine.Key, f: w -> w \ {Fs.FileRead}, app: App[w, ef]): App[w, ef] =
-        App.App({ reload = Some((key, f)), reloadPaths = None | rec(app) })
+        App.App(App.Internal.RecFields.mapSim(g -> { reload = Some((key, f)), reloadPaths = None | g }, rec(app)))
 
     /// path の保存（更新時刻の変化）を検知して World を作り直すホットリロードを繋ぐ。
     /// reloadOn と同型の関数を渡せるので、F1 と保存検知に同じ関数を繋げる。
@@ -353,14 +217,14 @@ pub mod App {
     /// 同じパスを複数回登録すると、保存のたびに登録順で全部発火する。
     pub def watchFile(path: String, f: w -> w \ {Fs.FileRead}, app: App[w, ef]): App[w, ef] =
         let r = rec(app);
-        App.App({ watch = List.append(r#watch, (path, f) :: Nil),
-                  reloadPaths = Option.map(paths -> List.append(paths, path :: Nil), r#reloadPaths) | r })
+        App.App(App.Internal.RecFields.mapSim(g -> { watch = List.append(App.Internal.RecFields.simOf(r)#watch, (path, f) :: Nil),
+                  reloadPaths = Option.map(paths -> List.append(paths, path :: Nil), App.Internal.RecFields.simOf(r)#reloadPaths) | g }, r))
 
     /// World を絵（(置き場所, 見せたい物) の列）へ投影する関数を繋ぐ。
     /// 第 1 引数の ViewCtx から既定フォント（atlas）と見えている world 矩形（visible）が取れる。
     pub def withView(v: (ViewCtx, w) -> List[Render.PlacedItem] \ ef,
                      app: App[w, ef]): App[w, ef] =
-        App.App({ view = Some(App.Internal.RecFields.ViewFn.ViewFn(v)) | rec(app) })
+        App.App(App.Internal.RecFields.mapLook(g -> { view = Some(App.Internal.RecFields.ViewFn.ViewFn(v)) | g }, rec(app)))
 
     /// 本編より先にレンダーターゲット（描いた結果を読み返せる描き込み先）へ描く計画（Render.PassPlan）を World から導く関数を繋ぐ。
     /// 1 枚は Render.Pass（名前・クリア指定・絵の列）で、名前がそのままテクスチャ名になる — view からは Render.sprite(名前, z) で貼れる。
@@ -368,17 +232,17 @@ pub mod App {
     /// 描き出しは同じ PassPlan を Render.passSpecsOf に渡す。Pass の中の読みは Render.resolvePassReads の決まりに従う。
     /// 画面全体の後がけ（トーンマップ・ブルーム・奥行きのぼかし）は withPostStack（この計画の後ろに足される）。
     pub def withPassPlan(f: w -> Render.PassPlan \ ef, app: App[w, ef]): App[w, ef] =
-        App.App({ passes = f | rec(app) })
+        App.App(App.Internal.RecFields.mapLook(g -> { passes = f | g }, rec(app)))
 
     /// 画面全体の後がけ（PostStack: 奥行きのぼかし・ブルーム・色の仕上げ・ビネット・露出・トーンマップ・FXAA）を繋ぐ。
     /// 掛けるのは View（と視差レイヤ）が返す絵の全部で、HUD（withHudView）とデバッグの重ねには掛けない — 掛けたくない UI は HUD に置く。
     /// withTileLayers・withStaticLayer の層は描き手が画面へ直に描き、後がけの面（全画面・不透明・z 0）より奥の層は隠れ、手前の層は後がけ無しで出る（後がけを掛けるなら View の絵にする）。
     /// Pass は withPassPlan の計画の後ろに足される（名前は ps_ で始まる）。View が描かない所の色は PostStack.withBackground（既定は project.json の clearColor）。
     pub def withPostStack(f: w -> PostStack.Stack \ ef, app: App[w, ef]): App[w, ef] =
-        App.App({ postStack = Some(App.Internal.RecFields.PostStackFn.PostStackFn(input -> App.Internal.Paint.applyPostStack(f, input))) | rec(app) })
+        App.App(App.Internal.RecFields.mapLook(g -> { postStack = Some(App.Internal.RecFields.PostStackFn.PostStackFn(input -> App.Internal.Paint.applyPostStack(f, input))) | g }, rec(app)))
 
     /// 画面の地の色（後がけの場面の Pass を消す色の既定）。実機は起動で project.json の clearColor を入れる。描き出しは ProjectLoader の clearColor を渡す。
-    pub def withScreenClear(c: Color, app: App[w, ef]): App[w, ef] = App.App({ screenClear = c | rec(app) })
+    pub def withScreenClear(c: Color, app: App[w, ef]): App[w, ef] = App.App(App.Internal.RecFields.mapLook(g -> { screenClear = c | g }, rec(app)))
 
     /// 既定フォント以外に使うフォントの名前を宣言する（project.json の fonts[].name と同じ字）。
     /// ここで宣言した名前だけが view の ViewCtx#fontOf で引ける（宣言していない名前は既定
@@ -419,7 +283,7 @@ pub mod App {
     /// 起動時に 1 度だけ決めると、Doc を保存したときに絵だけ吸着が変わってカメラが取り残され、
     /// かえって絵がずれる。
     pub def withPixelSnap(f: w -> Float64, app: App[w, ef]): App[w, ef] =
-        App.App({ pixelSnap = f | rec(app) })
+        App.App(App.Internal.RecFields.mapLook(g -> { pixelSnap = f | g }, rec(app)))
 
     /// ドット絵のアトラス（PxSpriteAtlas.bake の生成結果）を、名前付きテクスチャとして
     /// 使えるようにする。これを繋いだうえで PxSprite.drawQuad を使うと、1 体が画素ごとの
@@ -428,7 +292,7 @@ pub mod App {
     /// 同じ key の間は何も起きないので、毎フレーム呼ばれる前提でよい。
     /// 生成する仕事（bake）は World 側で 1 度だけ済ませ、ここには生成結果を渡すこと。
     pub def withSpriteAtlases(f: w -> List[AtlasUpload], app: App[w, ef]): App[w, ef] =
-        App.App({ spriteAtlases = f | rec(app) })
+        App.App(App.Internal.RecFields.mapLook(g -> { spriteAtlases = f | g }, rec(app)))
 
     /// 「1 度だけ GPU に生成して使い回す静的な絵」を 1 層で宣言する（id が "" の withStaticLayers と同じ）。key は静的な中身を決める全入力を
     /// 1 文字列にまとめたキャッシュキー（フロア id・テーマ・作り直しの世代番号など）で、変わったときだけエンジンが作り直す。
@@ -445,13 +309,13 @@ pub mod App {
     /// f は毎フレーム呼ばれるので key は World に持った区画ごとの世代番号などから安く作る。並びの順が同じ z の中の重なり順（前の層が奥）。
     /// 同じ id を 2 度並べると知らせ、2 つ目からは別の層として持つ。withStaticLayer と両方を呼ぶと後の方だけが残る。区画の大きさは docs/performance.md。
     pub def withStaticLayers(f: w -> List[StaticLayerSpec], app: App[w, ef]): App[w, ef] =
-        App.App({ staticLayers = Some(f) | rec(app) })
+        App.App(App.Internal.RecFields.mapLook(g -> { staticLayers = Some(f) | g }, rec(app)))
 
     /// 遊びの途中で初めて出る物を GPU へ先に上げる宣言（初めて出るコマの mipmap 作りとプログラムの組み立てを、起動と読み直しの 1 コマへまとめる）。key は毎コマ読む、中身を決める全入力の字。
     /// instances（置く場所は何でもよい・骨つきは姿勢を付けると骨つきの版も組む）と textures（材質が "tex3d:" の名前で読む絵）は key が変わった時と Doc の読み直しの時だけ読む。上げた物は置き場の上限で捨てられにくい。
     /// variants = 足して組むシェーダーの変種（`Scene3d.preloadVariantOf(場面)`）。groups と scenes = 先に作る動かない物の集まりと場面（View に出た集まりは書かなくても engine が先に作る。遊ぶ最中に初めて見せる階を起動の暗転にまとめる時だけ書く・docs/scene3d.md）。
     /// 描き手が GPU の 3D を持たない時と view = None のゲームでは効かない。`{ textures = .., variants = .. | App.preload3d(key, instances) }` の形で書く。
-    pub def withPreload3d(plan: Preload3d[w], app: App[w, ef]): App[w, ef] = App.App({ preload3d = Some(App.Internal.RecFields.Preload3dOf.Preload3dOf(plan)) | rec(app) })
+    pub def withPreload3d(plan: Preload3d[w], app: App[w, ef]): App[w, ef] = App.App(App.Internal.RecFields.mapLook(g -> { preload3d = Some(App.Internal.RecFields.Preload3dOf.Preload3dOf(plan)) | g }, rec(app)))
 
     /// withPreload3d の宣言（欄の意味は withPreload3d の doc）。preload3d は textures と variants を空にして作る。
     pub type alias Preload3d[w] = { key = w -> GameEngine.StaticKey, instances = w -> List[Scene3d.Instance3d], textures = w -> List[Texture3d.Texture3d], variants = w -> List[Scene3d.PreloadVariant], groups = w -> List[Scene3d.StaticGroup], scenes = w -> List[Scene3d.Scene3dCmd] }
@@ -460,7 +324,7 @@ pub mod App {
     /// View に初めて出た staticGroup（名前で見る）を engine が先に作る間の見せ方（withAutoPreload3d で替える）。Cover = 作り終えるまで場面から外して design 全体を黒で覆う（既定）・
     /// PopIn = 外すだけ（作り終えたコマで現れる。区画を順に載せる場面向け）・Off = 先に作らず描いたコマで作る。withPreload3d の groups も一度済むまで同じ扱い（docs/scene3d.md）。
     pub enum AutoPreload3d with Eq { case Cover, PopIn, Off }
-    pub def withAutoPreload3d(mode: AutoPreload3d, app: App[w, ef]): App[w, ef] = App.App({ autoPreload3d = mode | rec(app) })
+    pub def withAutoPreload3d(mode: AutoPreload3d, app: App[w, ef]): App[w, ef] = App.App(App.Internal.RecFields.mapLook(g -> { autoPreload3d = mode | g }, rec(app)))
 
     /// タイルの層（床・壁 1 行目など、格子に敷く静的な絵）を宣言する。エンジンが Spec ごとに
     /// 1 度だけ GPU に生成し、以後は毎フレーム 1 draw call で敷く（数百〜千マスでも軽い）。
@@ -479,13 +343,13 @@ pub mod App {
     /// 載せるので、GPU と CPU で重なりの解釈は一致する。タイルのコマ替えアニメは持てない —
     /// 水面・旗のように動く絵は動的側かシェーダー面で描く。view = None のゲームでは効かない。
     pub def withTileLayers(f: w -> List[TileLayerSpec], app: App[w, ef]): App[w, ef] =
-        App.App({ tileLayers = Some(f) | rec(app) })
+        App.App(App.Internal.RecFields.mapLook(g -> { tileLayers = Some(f) | g }, rec(app)))
 
     /// World から「画面中央に映したい world 座標」を導く関数を繋ぐ。view は world 座標のまま
     /// 書けばよく、画面へのずらしは App が引き受ける（F8 の凍結画面やリモートの注釈にも同じ
     /// カメラが効く）。追従やシェイクはゲーム側システムで World に持たせ、ここでは読むだけにする。
     pub def withCamera(f: w -> Vec2.Vec2 \ ef, app: App[w, ef]): App[w, ef] =
-        App.App({ camera = Some(f) | rec(app) })
+        App.App(App.Internal.RecFields.mapLook(g -> { camera = Some(f) | g }, rec(app)))
 
     /// World から寄り引き倍率（大きいほど寄る）を導く関数を繋ぐ。絵のずらしと大きさの
     /// 伸縮は App が引き受ける。ズームの補間（なめらかな寄り引き）はゲーム側システムで
@@ -494,14 +358,14 @@ pub mod App {
     /// 範囲外の倍率（0 以下・NaN・Infinity）は CameraRig.safeZoom が minZoom〜maxZoom へ
     /// 丸めるので画面は壊れない。
     pub def withZoom(f: w -> Float64 \ ef, app: App[w, ef]): App[w, ef] =
-        App.App({ zoom = Some(f) | rec(app) })
+        App.App(App.Internal.RecFields.mapLook(g -> { zoom = Some(f) | g }, rec(app)))
 
     /// camera が映してよい world の矩形（レベルの端）を導く関数を繋ぐ。見えている範囲
     /// （design/zoom）がこの矩形の外に出ないよう center を収める — 端の外の虚空が映らない。
     /// zoom と併用しても正しく効く（引くほど収まる位置が内側になる）。矩形が視界より
     /// 狭い軸は矩形の中央に固定する。withCamera（または withZoom）と併用して効く。
     pub def withCameraBounds(f: w -> Rect2.Rect2 \ ef, app: App[w, ef]): App[w, ef] =
-        App.App({ cameraBounds = Some(f) | rec(app) })
+        App.App(App.Internal.RecFields.mapLook(g -> { cameraBounds = Some(f) | g }, rec(app)))
 
     /// 視差レイヤを末尾へ繋ぐ（addSystem と同じ「列に足す」様式）。view と同じ
     /// (ViewCtx, w) -> 絵 の関数だが、camera の動きに factor を掛けた速さで流れる:
@@ -510,7 +374,7 @@ pub mod App {
     pub def addParallaxLayer(factor: Float64, v: (ViewCtx, w) -> List[Render.PlacedItem] \ ef,
                              app: App[w, ef]): App[w, ef] =
         let r = rec(app);
-        App.App({ parallaxLayers = List.append(r#parallaxLayers, (factor, App.Internal.RecFields.ViewFn.ViewFn(v)) :: Nil) | r })
+        App.App(App.Internal.RecFields.mapLook(g -> { parallaxLayers = List.append(App.Internal.RecFields.lookOf(r)#parallaxLayers, (factor, App.Internal.RecFields.ViewFn.ViewFn(v)) :: Nil) | g }, r))
 
     /// カメラを掛けない絵（スコア等の HUD）を繋ぐ。ここに繋いだ絵は常に view の絵より
     /// 手前（HUD の範囲 = ZBand.hudBase 以上へ持ち上がる）。zIndex が決めるのは HUD の中の
@@ -518,18 +382,18 @@ pub mod App {
     /// ViewCtx の visible は常に画面全体（position = 原点, size = design）。
     pub def withHudView(v: (ViewCtx, w) -> List[Render.PlacedItem] \ ef,
                         app: App[w, ef]): App[w, ef] =
-        App.App({ hudView = Some(App.Internal.RecFields.ViewFn.ViewFn(v)) | rec(app) })
+        App.App(App.Internal.RecFields.mapLook(g -> { hudView = Some(App.Internal.RecFields.ViewFn.ViewFn(v)) | g }, rec(app)))
 
     /// 窓の比が design と違う時の design の外の余り（レターボックス・ピラーボックス）を、黒でなくこの絵で塗る。v は design の大きさの画面に
     /// 描くつもりで絵を返し、描き手が縦横比を保って窓いっぱいに広げて余りにだけ見せる（design の中・HUD・デバッグの重ねは今までどおり）。
     /// 余りの無いコマ・画面なしの描き出し・テストでは呼ばない。広げるので細部は消える — ぼかした背景を渡す。描き先は Pass「fge_letterbox」。
     pub def withLetterboxView(v: (ViewCtx, w) -> List[Render.PlacedItem] \ ef, app: App[w, ef]): App[w, ef] =
-        App.App({ letterboxView = Some(App.Internal.RecFields.ViewFn.ViewFn(v)) | rec(app) })
+        App.App(App.Internal.RecFields.mapLook(g -> { letterboxView = Some(App.Internal.RecFields.ViewFn.ViewFn(v)) | g }, rec(app)))
 
     /// 1 フレームの前後の World（{before, after}）から鳴らす音名を導く関数を繋ぐ
     /// （再生は App が引き受ける）。同じ名前が同じフレームに 2 回入っても 1 回だけ鳴る。
     pub def withAudio(sfx: { before = w, after = w } -> List[String] \ ef, app: App[w, ef]): App[w, ef] =
-        App.App({ audio = sfx | rec(app) })
+        App.App(App.Internal.RecFields.mapSound(g -> { audio = sfx | g }, rec(app)))
 
     /// 鳴り続けてほしい音 1 本の宣言。name は project.json の sounds の論理名、
     /// volume は音量 0.0〜1.0、pitch は高さ（1.0 = 元のまま・2.0 で 1 オクターブ上）。
@@ -541,7 +405,7 @@ pub mod App {
     /// 走っている間だけ続く足音のように「止め時をゲームが知っている音」をこれ 1 本で書ける。
     /// 単発の効果音（当たった・取った）は withAudio の方を使う。
     pub def withSustained(f: w -> List[Sustain] \ ef, app: App[w, ef]): App[w, ef] =
-        App.App({ sustained = f | rec(app) })
+        App.App(App.Internal.RecFields.mapSound(g -> { sustained = f | g }, rec(app)))
 
     /// 音の通り道（AudioMixer.Mixer）を World から導く関数を繋ぐ。繋ぐと、withAudio の音と
     /// withSustained の音が名前ごとのバスを通る —— バスの音量・ローパス・ダッキング・連打の間引きが
@@ -550,12 +414,12 @@ pub mod App {
     /// 繋いだゲームでは一発の音の音量もミキサーが毎回決める（AudioStreamPlayer.setVolume で
     /// 一発の音の音量を変える書き方とは混ぜない）。
     pub def withMixer(f: w -> AudioMixer.Mixer \ ef, app: App[w, ef]): App[w, ef] =
-        App.App({ mixer = Some(App.Internal.RecFields.MixerFn.MixerFn(f)) | rec(app) })
+        App.App(App.Internal.RecFields.mapSound(g -> { mixer = Some(App.Internal.RecFields.MixerFn.MixerFn(f)) | g }, rec(app)))
 
     /// 終了判定を差し替える。既定は「Escape のエッジで終了」だが、モーダル表示中は
     /// Escape をパネル閉じに使いたい、といったゲームはここで自分の条件を宣言する。
     pub def quitWhen(f: (Frame, w) -> Bool \ ef, app: App[w, ef]): App[w, ef] =
-        App.App({ quit = App.Internal.RecFields.QuitFn.QuitFn(f) | rec(app) })
+        App.App(App.Internal.RecFields.mapSim(g -> { quit = App.Internal.RecFields.QuitFn.QuitFn(f) | g }, rec(app)))
 
     /// 窓の閉じるボタン（OS の閉じる要求・GLFW の window close）をすぐの終了にせず、World へ知らせる。
     /// 閉じる要求が来たフレームで f(world) を呼び、窓は開いたまま（要求は取り消す）。ゲームはそこで
@@ -569,7 +433,7 @@ pub mod App {
     /// 確認の窓が開いている間にもう一度閉じるボタンを押すと、f がもう一度呼ばれる。
     /// F8 で止めている間（注釈・巻き戻しの作業中）の閉じるボタンは、f を呼ばずにその場で閉じる（decideClose）。
     pub def withCloseRequest(f: w -> w \ ef, app: App[w, ef]): App[w, ef] =
-        App.App({ closeRequest = Some(f) | rec(app) })
+        App.App(App.Internal.RecFields.mapSim(g -> { closeRequest = Some(f) | g }, rec(app)))
 
     /// デバッグ機能（F8 の時間停止・矩形注釈・時間スクラブ）の有効 / 無効を宣言する。
     /// 既定は無効。プレイヤーに配るビルドで時間巻き戻しや内部情報の書き出しが
@@ -587,7 +451,7 @@ pub mod App {
 
     /// デバッグ機能が使える構成か（debug 有効 かつ 凍結画面を描く手段 = view か debugView がある）。
     def canDebug(r: Rec[w, ef]): Bool =
-        r#debug and (Option.nonEmpty(r#view) or Option.nonEmpty(r#debugView))
+        r#debug and (Option.nonEmpty(App.Internal.RecFields.lookOf(r)#view) or Option.nonEmpty(App.Internal.RecFields.toolsOf(r)#debugView))
 
     /// 自前描画（view = None）のゲームがデバッグ機能（F8）を使えるようにする生投影を繋ぐ。
     /// f は World を描画チャンネル（drawable / tileMap / polygon）へ投影する（描画はしない）。
@@ -595,7 +459,7 @@ pub mod App {
     pub def withDebugView(font: {font = String},
                           f: w -> (List[GameEngine.Drawable], List[GameEngine.TileMapRenderCmd], List[GameEngine.PolygonRenderCmd]) \ ef,
                           app: App[w, ef]): App[w, ef] =
-        App.App({ debugView = Some(App.Internal.RecFields.DebugViewFn.DebugViewFn((font#font, f))) | rec(app) })
+        App.App(App.Internal.RecFields.mapTools(g -> { debugView = Some(App.Internal.RecFields.DebugViewFn.DebugViewFn((font#font, f))) | g }, rec(app)))
 
     /// 注釈（F8 の矩形）を書き出すとき「囲った瞬間の World」をテキストにしてチケットへ
     /// world.json として同梱する関数を繋ぐ。絵の情報（annotation.json）とシムの中身を
@@ -603,7 +467,7 @@ pub mod App {
     /// f が受け取る矩形はデザイン座標。何をどこまで書くかはゲームが決める
     /// （全フィールドでなく、調査に効く要約でよい）。
     pub def withWorldDump(f: (Rect2.Rect2, w) -> String \ ef, app: App[w, ef]): App[w, ef] =
-        App.App({ worldDump = Some(f) | rec(app) })
+        App.App(App.Internal.RecFields.mapTools(g -> { worldDump = Some(f) | g }, rec(app)))
 
     /// 注釈（F8 の矩形）を書き出すとき、README の冒頭と annotation.json の "context" に載せる
     /// 「その瞬間の文脈」を繋ぐ。f は表示中の瞬間の World から、場面・台本の id と行・話す人と表情・
@@ -611,13 +475,13 @@ pub mod App {
     /// チケットのコメントから「どの Doc のどこを直すか」をスクショと突き合わせずに引けるようにする。
     pub def withAnnotationContext(f: w -> Annotate.Context[t, h] \ ef, app: App[w, ef]): App[w, ef]
         with SortingLayer[t], ToString[t], SortingLayer[h], ToString[h] =
-        App.App({ annotationContext = Some(App.Internal.RecFields.AnnotationFn.AnnotationFn(w -> Annotate.toTable(f(w)))) | rec(app) })
+        App.App(App.Internal.RecFields.mapTools(g -> { annotationContext = Some(App.Internal.RecFields.AnnotationFn.AnnotationFn(w -> Annotate.toTable(f(w)))) | g }, rec(app)))
 
     /// World の 1 行サマリ（例: "phase=Playing ball=(163.2,207.9) lives=3"）を繋ぐ。
     /// リモートデバッグ（HTTP）の view=status の本文と、/step の trace の行になる。
     /// 調査に効く値だけを短く。長い一覧は withWorldDump（view=full）側に任せる。
     pub def withStatusLine(f: w -> String \ ef, app: App[w, ef]): App[w, ef] =
-        App.App({ statusLine = Some(f) | rec(app) })
+        App.App(App.Internal.RecFields.mapTools(g -> { statusLine = Some(f) | g }, rec(app)))
 
     /// リモートデバッグ（HTTP）の POST /render が実行する「描き出しの実体」を繋ぐ。
     /// f は Docs から決定的な場面を組み立てて PNG に描き出し、そのファイルパスの列を返す
@@ -627,7 +491,7 @@ pub mod App {
     /// だから f の中で GL・音・ゲームと共有する可変の値に触れてはいけない。
     /// 繋がないゲームへの /render は「未対応」の応答になる。
     pub def onRenderRequest(f: Unit -> List[String] \ IO, app: App[w, ef]): App[w, ef] =
-        App.App({ remoteRender = Some(f) | rec(app) })
+        App.App(App.Internal.RecFields.mapTools(g -> { remoteRender = Some(f) | g }, rec(app)))
 
     /// 渡した World を 1 枚の PNG に描き、書いたパスを返す関数を繋ぐ（中身は SceneRender の 1 場面と同じ描き方）。
     /// リモートデバッグの `view=shot`（`POST /step?view=shot` に `start talk node=… line=…` を送ると、
@@ -635,7 +499,7 @@ pub mod App {
     /// f はゲームループの中で呼ばれる（撮っている間、窓は止まる）。World を変えない・GL に触れない関数に限る。
     /// 書き先はゲームが決める（例 debug/shot/<名前>.png。gallery/ に書くと reference-check が「増えた絵」と言う）。
     pub def onShotRequest(f: w -> String \ IO, app: App[w, ef]): App[w, ef] =
-        App.App({ shot = Some(f) | rec(app) })
+        App.App(App.Internal.RecFields.mapTools(g -> { shot = Some(f) | g }, rec(app)))
 
     /// リモートデバッグ（HTTP）の任意パス（例: "/save"）に応えるハンドラを繋ぐ。
     /// f はクエリ（?slot=1 → Map。+ と %20 は空白に戻る）と今の World を受け取り、
@@ -649,7 +513,7 @@ pub mod App {
     pub def onRequest(path: String, f: (Map[String, String], w) -> Result[String, w] \ {Fs.FileRead},
                       app: App[w, ef]): App[w, ef] =
         let r = rec(app);
-        App.App({ remoteHandlers = List.append(r#remoteHandlers, (path, f) :: Nil) | r })
+        App.App(App.Internal.RecFields.mapTools(g -> { remoteHandlers = List.append(App.Internal.RecFields.toolsOf(r)#remoteHandlers, (path, f) :: Nil) | g }, r))
 
     /// 物理・当たり判定を固定刻み（dtSeconds 秒）で進める accumulator 方式を有効にする。
     /// 実フレームの経過秒を貯め、刻みの倍数だけ updateSystems を 0〜5 回サブステップで回し、
@@ -666,7 +530,7 @@ pub mod App {
     /// 規則の出来事で音を鳴らすなら、World の欄は Emit.Events にして audio は Emit.since で読む
     /// （出来事の欄を刻みごとに置き換えると、刻みが 0 回のフレームで前の音がもう一度鳴る）。
     /// 呼ばなければ現行の可変 dt のまま挙動は変わらない。
-    pub def withFixedStep(dtSeconds: Float64, app: App[w, ef]): App[w, ef] = App.App({ fixedStep = Some(dtSeconds) | rec(app) })
+    pub def withFixedStep(dtSeconds: Float64, app: App[w, ef]): App[w, ef] = App.App(App.Internal.RecFields.mapSim(g -> { fixedStep = Some(dtSeconds) | g }, rec(app)))
 
     /// World の欄の PhysicsWorld2d を、clockOf の遊びの時計で貯めた固定刻みで系の後に 0〜5 回 step し、刻みごとの出来事を onEvents へ渡す（withFixedStep の後に呼ぶ・ポーズで止まる・docs/physics.md）。
     pub def addPhysics2d(spec: App.Internal.Physics.Spec2d[w, c], app: App[w, ef]): App[w, ef] = App.Internal.Physics.add2d(spec, app)
@@ -694,7 +558,7 @@ pub mod App {
                      app: App[w, ef]): App[w, ef] =
         let r = rec(app);
         let tick = (dt, world) -> spec#withClock(Clock.advance(spec#paceOf(world), dt, spec#clockOf(world)), world);
-        App.App({ clocks = List.append(r#clocks, tick :: Nil) | r })
+        App.App(App.Internal.RecFields.mapSim(g -> { clocks = List.append(App.Internal.RecFields.simOf(r)#clocks, tick :: Nil) | g }, r))
 
     // ── 後回しの素材（web.deferred）をループの中で区切って読む ──
 
@@ -702,7 +566,7 @@ pub mod App {
     /// withBackgroundLoad と withMissingAssets の step と、ブラウザが届いた 2D の絵を登録する量が同じ値に従う。
     /// Paused = 文字送り中など画面が動いている・Idle(ms) = タップ待ち・タイトル（重い 3D の鍵を解くなら Idle(150.0) など）・Covered(ms) = 暗転中。
     pub def withDecodeBudget(f: w -> LoadProgress.DecodeBudget, app: App[w, ef]): App[w, ef] =
-        App.App({ decodeBudget = f | rec(app) })
+        App.App(App.Internal.RecFields.mapLoading(g -> { decodeBudget = f | g }, rec(app)))
 
     /// BackgroundLoad.start で起動の時に読み残した鍵を、毎コマ予算の内で読む（グループごとに何度でも呼べる）。
     /// downloads = 起動の時に受け取った LoadProgress.downloads()・pendingOf / withPending = 待ちの表の読み書き・
@@ -732,20 +596,20 @@ pub mod App {
     pub enum LoadingIndicator { case Default, Hidden, Custom((ViewCtx, LoadProgress.LoadWait) -> List[Render.PlacedItem]) }
 
     /// App が待っている間の様子を毎コマ World へ写す（待ちが明けたコマに 1 回 None）。選んだ行を光らせる・自前の表示を出す時だけ繋ぐ。
-    pub def withLoadWait(f: (Option[LoadProgress.LoadWait], w) -> w, app: App[w, ef]): App[w, ef] = App.App({ loadWaitView = Some(f) | rec(app) })
+    pub def withLoadWait(f: (Option[LoadProgress.LoadWait], w) -> w, app: App[w, ef]): App[w, ef] = App.App(App.Internal.RecFields.mapLoading(g -> { loadWaitView = Some(f) | g }, rec(app)))
 
     /// 押した時の待ちの間、戻した World を進め続けるか止めるか（既定は KeepRunning）。戻した World から場面ごとに選べる。
-    pub def withLoadWaitStyle(f: w -> LoadWaitStyle, app: App[w, ef]): App[w, ef] = App.App({ loadWaitStyle = f | rec(app) })
+    pub def withLoadWaitStyle(f: w -> LoadWaitStyle, app: App[w, ef]): App[w, ef] = App.App(App.Internal.RecFields.mapLoading(g -> { loadWaitStyle = f | g }, rec(app)))
 
     /// 読み込み中の表示を替える（既定は Default）。
-    pub def withLoadingIndicator(indicator: LoadingIndicator, app: App[w, ef]): App[w, ef] = App.App({ loadingIndicator = indicator | rec(app) })
+    pub def withLoadingIndicator(indicator: LoadingIndicator, app: App[w, ef]): App[w, ef] = App.App(App.Internal.RecFields.mapLoading(g -> { loadingIndicator = indicator | g }, rec(app)))
 
     /// 次の場面で使う後回しの名前を World が言う。進めた World が届いていない名前を返したら、その World を出さずに待つ
     /// （押したコマなら押す前の場面のまま待つので、暗転を見せずに済む）。使う物が無い場面は空を返す。
-    pub def withLoadGate(f: w -> List[String], app: App[w, ef]): App[w, ef] = App.App({ loadGate = Some(f) | rec(app) })
+    pub def withLoadGate(f: w -> List[String], app: App[w, ef]): App[w, ef] = App.App(App.Internal.RecFields.mapLoading(g -> { loadGate = Some(f) | g }, rec(app)))
 
     /// 押した時の待ちをやめるキーを替える（既定は Backspace とパッドの B）。ゲームの戻るのキーを渡す。
-    pub def withLoadWaitCancelKeys(keys: List[GameEngine.Key], app: App[w, ef]): App[w, ef] = App.App({ loadWaitCancelKeys = Some(List.toSet(keys)) | rec(app) })
+    pub def withLoadWaitCancelKeys(keys: List[GameEngine.Key], app: App[w, ef]): App[w, ef] = App.App(App.Internal.RecFields.mapLoading(g -> { loadWaitCancelKeys = Some(List.toSet(keys)) | g }, rec(app)))
 
     // ── 外への出力（系は IO を持たず、App が実機のフレームの後でだけ触る）──
 
@@ -756,14 +620,14 @@ pub mod App {
     /// F8 で止めている間は十字に上書きする（再開した拍に宣言を当て直す）。系の中で setCursor を呼ばない ——
     /// 呼ぶと /step・台本・F8 の再開で矢印の形が World とずれる。
     pub def withCursor(f: w -> CursorSpec, app: App[w, ef]): App[w, ef] =
-        App.App({ cursor = Some(f) | rec(app) })
+        App.App(App.Internal.RecFields.mapWindowDecl(g -> { cursor = Some(f) | g }, rec(app)))
 
     /// 毎フレーム「窓をボーダーレスのフルスクリーンにしたいか」を World から宣言する（true = フルスクリーン・
     /// false = project.json の大きさのウィンドウ）。App は起動の拍と実機のフレームの後に宣言を当てる
     /// （Platform.Window.setFullscreen は同じ値なら何もしない）。F8 で止めている間・/step・台本・trace は当てない。
     /// 系の中で setFullscreen を呼ばない —— 系は純粋で、呼ぶ口が無い。設定の画面で切り替えたら、その場で窓が替わる。
     pub def withFullscreen(f: w -> Bool, app: App[w, ef]): App[w, ef] =
-        App.App({ fullscreen = Some(f) | rec(app) })
+        App.App(App.Internal.RecFields.mapWindowDecl(g -> { fullscreen = Some(f) | g }, rec(app)))
 
     /// 毎フレーム「マウスを窓にキャプチャしたいか」を World から宣言する（一人称の視点。Godot の MOUSE_MODE_CAPTURED・
     /// Bevy の CursorGrabMode::Locked）。キャプチャしている間は矢印が消え、動きは Frame#mouseDelta だけに出る
@@ -773,7 +637,7 @@ pub mod App {
     /// フォーカスが外れると OS が放し、戻るとキャプチャし直す（Frame#windowFocused で分かる。App は触らない）。
     /// 系の中で setMouseCaptured を呼ばない —— 呼ぶと /step・台本・F8 の再開でキャプチャが World とずれる。
     pub def withMouseCapture(f: w -> Bool, app: App[w, ef]): App[w, ef] =
-        App.App({ mouseCapture = Some(f) | rec(app) })
+        App.App(App.Internal.RecFields.mapWindowDecl(g -> { mouseCapture = Some(f) | g }, rec(app)))
 
     /// 描く側の診断（CPU・GPU の 1 コマの時間・3D の数）を集め、次のフレームの Frame#diagnostics と ViewCtx#diagnostics に渡す。
     /// 画面に出すなら view か hudView で ctx#diagnostics を FrameDiagnostics.summaryLines に通し、ゲームの字の部品で描く
@@ -800,7 +664,7 @@ pub mod App {
     /// 書けなかった時の扱いは write が持つ（docs/error-handling.md の決まり 3: 1 行言って続ける）。
     pub def addOutput(output: Output[w], app: App[w, ef]): App[w, ef] =
         let r = rec(app);
-        App.App({ outputs = List.append(r#outputs, output :: Nil) | r })
+        App.App(App.Internal.RecFields.mapScenes(g -> { outputs = List.append(App.Internal.RecFields.scenesOf(r)#outputs, output :: Nil) | g }, r))
 
     /// Doc の一覧表（DocTable）から、保存即反映の監視（watchFile）・F1 の一括読み直し（reloadOn）・
     /// Studio へ「表示中」を名乗る出力（debug/active-docs.json。跳んだ先も名乗る）を 1 度に配線する。
@@ -816,7 +680,7 @@ pub mod App {
 
     /// freshWorld の読み直しが読む Doc のパスを置き直す（DocTable の一括読み直しは表の全部の行を読みうる）。
     def withReloadPaths(paths: List[String], app: App[w, ef]): App[w, ef] =
-        App.App({ reloadPaths = Some(paths) | rec(app) })
+        App.App(App.Internal.RecFields.mapSim(g -> { reloadPaths = Some(paths) | g }, rec(app)))
 
     // ── 始まりの登録簿（好きな場面から起動・テスト・flow の start）──
 
@@ -830,7 +694,7 @@ pub mod App {
     /// 始まりの登録簿を繋ぐ。繋いだゲームは起動もここを通る（環境変数 START が無ければ先頭の始まり）。
     /// 場面を組む手順を動画・テスト・flow ごとに手で書くと、同じ場面のはずの物が少しずつずれる。
     pub def withStarts(starts: List[Start[w]], app: App[w, ef]): App[w, ef] =
-        App.App({ starts = starts | rec(app) })
+        App.App(App.Internal.RecFields.mapScenes(g -> { starts = starts | g }, rec(app)))
 
     /// ギャラリーの場面（make render-all が描く 1 枚）を組む関数を、始まりとして繋ぐ。name は場面の名前（gallery/<名前>.png と同じ字）で、
     /// 引くときは `shot:<名前>`（START・flow の start・POST /start・`SHOT=<名前> make run`）。描き出しと実機が同じ関数で World を組むので、
@@ -839,7 +703,7 @@ pub mod App {
     /// withStarts の一覧（GET /starts・起動の既定の先頭）には混ぜない。build は withStarts と同じく純粋に書く
     /// （新しく作った初期の World を受けるが、ギャラリーと同じ World にするには、描き出しと同じ初めの World から組む）。
     pub def withShots(shots: List[Start[w]], app: App[w, ef]): App[w, ef] =
-        App.App({ shots = shots | rec(app) })
+        App.App(App.Internal.RecFields.mapScenes(g -> { shots = shots | g }, rec(app)))
 
     /// ギャラリーの場面の始まりの名前（`shot:<場面>`）。
     pub def shotStartName(scene: String): String = "${shotPrefix()}${scene}"
@@ -851,17 +715,17 @@ pub mod App {
 
     /// withShots で繋いだ場面の名前（登録順・shot: を付けない字）。
     pub def shotNames(app: App[w, ef]): List[String] =
-        rec(app)#shots |> List.map(shot -> shot#name)
+        App.Internal.RecFields.scenesOf(rec(app))#shots |> List.map(shot -> shot#name)
 
     /// 名前の始まり（shot: で始まればギャラリーの場面）。無ければ、近い名前の案つきの理由。
     def findStart(app: App[w, ef], name: String): Result[String, Start[w]] =
         let r = rec(app);
         if (isShotName(name)) {
             let scene = String.dropLeft(String.length(shotPrefix()), name);
-            r#shots |> List.find(shot -> shot#name == scene)
+            App.Internal.RecFields.scenesOf(r)#shots |> List.find(shot -> shot#name == scene)
                 |> Option.toOk("ギャラリーの場面 '${scene}' は App.withShots に無い${Suggest.hint(scene, shotNames(app))}")
         } else
-            r#starts |> List.find(start -> start#name == name)
+            App.Internal.RecFields.scenesOf(r)#starts |> List.find(start -> start#name == name)
                 |> Option.toOk("始まり '${name}' は登録簿に無い${Suggest.hint(name, startNames(app))}")
 
     /// 新しく作った初期の World: init（design 解像度から）+ 起動時の系 + Doc を全部読み直した物
@@ -870,14 +734,14 @@ pub mod App {
     pub def freshWorld(app: App[w, ef], design: Vec2.Vec2): w \ ef + Fs.FileRead =
         let r = rec(app);
         let started = initialWorld(app, design);
-        match r#reload {
+        match App.Internal.RecFields.simOf(r)#reload {
             case Some((_, reloadAll)) => reloadAll(started)
-            case None => List.foldLeft((acc, entry) -> { let (_, f) = entry; f(acc) }, started, r#watch)
+            case None => List.foldLeft((acc, entry) -> { let (_, f) = entry; f(acc) }, started, App.Internal.RecFields.simOf(r)#watch)
         }
 
     /// 登録簿の名前の列（登録順）。
     pub def startNames(app: App[w, ef]): List[String] =
-        rec(app)#starts |> List.map(start -> start#name)
+        App.Internal.RecFields.scenesOf(rec(app))#starts |> List.map(start -> start#name)
 
     /// 名前の始まりを、新しく作った初期の World から組む。args は既定の引数を上書きし、値が `@パス` の
     /// 引数はそのファイルの中身にする（無いファイルの引数は外す）。知らない名前・組めない引数は理由つきの Err。
@@ -890,8 +754,8 @@ pub mod App {
     /// init（design 解像度から）+ 起動時の系。Doc は読み直さない。
     def initialWorld(app: App[w, ef], design: Vec2.Vec2): w \ ef =
         let r = rec(app);
-        let init = r#init;
-        List.foldLeft((acc, sys) -> sys(acc), init(design), r#startupSystems)
+        let init = App.Internal.RecFields.simOf(r)#init;
+        List.foldLeft((acc, sys) -> sys(acc), init(design), App.Internal.RecFields.simOf(r)#startupSystems)
 
     /// buildStart の、初期の World を渡す形（窓なしのゲームが Doc の読み直しを取り置いた World から組む）。
     /// fresh は freshWorld(app, design) か、同じ Doc で組んだ init + 起動時の系であること。
@@ -948,30 +812,30 @@ pub mod App {
 
     /// flow の語彙の表を繋ぐ（使い方の全文は engine_world/src/Flow.flix 冒頭）。
     pub def withFlow(table: Flow.Table[w], app: App[w, ef]): App[w, ef] =
-        App.App({ flow = App.Internal.RecFields.FlowOf.FlowOf(table) | rec(app) })
+        App.App(App.Internal.RecFields.mapScenes(g -> { flow = App.Internal.RecFields.FlowOf.FlowOf(table) | g }, rec(app)))
 
     /// World の指紋の元の文字を選ぶ関数を繋ぐ。遊んだ記録が 60 フレームごとに `expect fp=…` を書き、
     /// 再生が最初に食い違ったフレームを指す。入れる欄はゲームが選ぶ —— 進行に効く欄（場面・時計・
     /// 盤・カーソル・種）だけを短く並べ、Doc の中身や絵のアトラスは入れない（長い文字を毎フレーム作ると遅い）。
     pub def withFingerprint(f: w -> String, app: App[w, ef]): App[w, ef] =
-        App.App({ fingerprint = Some(f) | rec(app) })
+        App.App(App.Internal.RecFields.mapTools(g -> { fingerprint = Some(f) | g }, rec(app)))
 
     /// World 全体の要約（遊んだ記録の最後の `expect world=`・決定性の門）を取る前に、World を f で写す。
     /// App を組む時にだけ読む外の値（起動した時のその土地の時刻など）は記録に残らず、画面なしの再生は別の値で組むので、
     /// その欄だけを決まった値へ置き換える。進行に効く欄は置き換えない（置き換えた欄の食い違いは門が拾わなくなる）。
     pub def withWorldSummaryMask(f: w -> w, app: App[w, ef]): App[w, ef] =
-        App.App({ summaryMask = f | rec(app) })
+        App.App(App.Internal.RecFields.mapSim(g -> { summaryMask = f | g }, rec(app)))
 
     /// World 全体の要約を取る World（withWorldSummaryMask で写した物）。
     pub def summaryWorldOf(app: App[w, ef], world: w): w =
-        let mask = rec(app)#summaryMask;
+        let mask = App.Internal.RecFields.simOf(rec(app))#summaryMask;
         mask(world)
 
     /// addClock で宣言した時計を、実時間 dt で 1 回ずつ進める（advanceFrame が系の前に呼ぶ）。
     /// ゲームのコードからは呼ばない（2 回進めると 1 回目の区間の音が消える。lint-forbid の clock-advance）。
     /// テストで系を直に呼ぶときだけ、実機と同じ順（tickClocks → 系）を組むのに使う。
     pub def tickClocks(app: App[w, ef], dt: Float64, world: w): w =
-        List.foldLeft((acc, tick) -> tick(dt, acc), world, rec(app)#clocks)
+        List.foldLeft((acc, tick) -> tick(dt, acc), world, App.Internal.RecFields.simOf(rec(app))#clocks)
 
     // ── 純粋な芯（テストはここを直接叩く）──
 
@@ -1081,8 +945,8 @@ pub mod App {
     /// trace の 1 フレーム分。次のフレームの入力を World から組む道具（PropertyTest）はこれを回す。
     pub def traceFrame(app: App[w, ef], frame: Frame, state: StepState, world: w): (TraceStep[w], StepState) \ ef =
         let r = rec(app);
-        let derive = r#audio;
-        let declare = r#sustained;
+        let derive = App.Internal.RecFields.soundOf(r)#audio;
+        let declare = App.Internal.RecFields.soundOf(r)#sustained;
         let (after, nextState) = advanceFrame(app, frame, state, world);
         let sounds = List.distinct(derive({ before = world, after = after }));
         ({ frame = { realNow = Clock.nowOf(nextState#real) | frame }, before = world, after = after, sounds = sounds, sustained = declare(after) }, nextState)

@@ -12,12 +12,12 @@ pub mod App.Internal.Runner {
     def bootFrom(app: App[w, ef], design: Vec2.Vec2, request: App.Internal.DevTools.StartRequest, reread: Bool): App.Internal.DevTools.Booted[w] \ ef + Fs.FileRead =
         let r = App.rec(app);
         let base = () -> if (reread) App.freshWorld(app, design) else App.initialWorld(app, design);
-        let first = List.head(r#starts) |> Option.map(start -> (start#name, Map.empty()));
-        let wanted = if (List.isEmpty(r#starts) and List.isEmpty(r#shots)) Ok(None)
+        let first = List.head(App.Internal.RecFields.scenesOf(r)#starts) |> Option.map(start -> (start#name, Map.empty()));
+        let wanted = if (List.isEmpty(App.Internal.RecFields.scenesOf(r)#starts) and List.isEmpty(App.Internal.RecFields.scenesOf(r)#shots)) Ok(None)
                      else request |> Result.map(asked -> match asked {
                          case None => first
                          // 登録簿の無いゲームが始まりを頼んでも、今までどおり init から始める（ギャラリーの場面だけは引く）。
-                         case Some((name, args)) => if (List.isEmpty(r#starts) and not App.isShotName(name)) None else Some((name, args))
+                         case Some((name, args)) => if (List.isEmpty(App.Internal.RecFields.scenesOf(r)#starts) and not App.isShotName(name)) None else Some((name, args))
                      });
         match wanted {
             case Err(why)    => Err(why)
@@ -93,7 +93,7 @@ pub mod App.Internal.Runner {
           cursorShown = App.CursorLook.State.Stale, captureShown = None, lastDiagnostics = LastDiagnostics.LastDiagnostics(None),
           outputKeys = App.Internal.Output.keysAfterJump(app, world0, Nil), tools = started,
           assets = assets, loadWait = WaitOf.WaitOf(App.Internal.LoadWait.initial()),
-          waitSettings = App.Internal.LoadWait.settingsOf(App.rec(app)#loadWaitCancelKeys), publishedWait = None }
+          waitSettings = App.Internal.LoadWait.settingsOf(App.Internal.RecFields.loadingOf(App.rec(app))#loadWaitCancelKeys), publishedWait = None }
 
     /// ループが読む App の宣言のうち、World の型に依らない物（起動の時に 1 回だけ読む）。
     // WhyNot: コマごとに App.rec(app) の欄を引かない — Rec の型が Runner の def の式ごとに展開され、Monomorph が重くなる。
@@ -102,7 +102,7 @@ pub mod App.Internal.Runner {
     def flagsOf(app: App[w, ef]): Flags =
         let r = App.rec(app);
         { pipelined = r#pipelinedRendering, debug = r#debug, diagnostics = r#diagnostics, canDebug = App.canDebug(r),
-          hasCloseRequest = Option.nonEmpty(r#closeRequest) }
+          hasCloseRequest = Option.nonEmpty(App.Internal.RecFields.simOf(r)#closeRequest) }
 
     /// 鳴らした音の持ち回し（鳴り続けている音の名前・ミキサー・使った音の名前）。
     // WhyNot: LoopState に 3 つの欄で平らに並べない — 中身の型が LoopState を通す def の式ごとに展開され、Monomorph が重くなる。
@@ -495,7 +495,7 @@ pub mod App.Internal.Runner {
             case App.Internal.LoadWait.Step.Advance(input) =>
                 let ctx = { missing = watch#missing, policies = policiesOf(a), nowSec = watch#nowSec, frame = givenFrameOf(frame, input),
                             loaded = loaded, stepState = st#stepState, real = held#real, stored = List.map(s -> s#replay, stores),
-                            styleOf = App.rec(app)#loadWaitStyle };
+                            styleOf = App.Internal.RecFields.loadingOf(App.rec(app))#loadWaitStyle };
                 advanceSlow(app, hooks, frame, frameStart, base, opened, ctx, planned)
         }
 
@@ -531,7 +531,7 @@ pub mod App.Internal.Runner {
     def candidateOf(app: App[w, ef], outputKeys: List[String], pressed: Bool, traced: App.TraceStep[w],
                     built: Option[App.Internal.Paint.Built]): App.Internal.LoadWait.Candidate \ ef =
         let drawn = built |> Option.map(App.Internal.Paint.assetNamesOf) |> Option.getWithDefault(Set.empty());
-        let gated = App.rec(app)#loadGate |> Option.map(f -> f(traced#after)) |> Option.getWithDefault(Nil);
+        let gated = App.Internal.RecFields.loadingOf(App.rec(app))#loadGate |> Option.map(f -> f(traced#after)) |> Option.getWithDefault(Nil);
         { names = List.foldLeft((acc, name) -> Set.insert(name, acc), drawn, gated), sounds = traced#sounds,
           loops = List.map(s -> s#name, traced#sustained), failed = false, pressed = pressed,
           outputsChanged = not List.isEmpty(App.Internal.Output.dueOutputs(app, traced#after, outputKeys)) }
@@ -568,7 +568,7 @@ pub mod App.Internal.Runner {
 
     /// 進めずに出す World の音: 一発の音は chime だけ、鳴り続ける音はその World の宣言（ミキサーのフェードは dt で進む）。
     def stillTrace(app: App[w, ef], frame: App.Frame, world: w, chime: List[String]): App.TraceStep[w] \ ef =
-        { frame = frame, before = world, after = world, sounds = chime, sustained = (App.rec(app)#sustained)(world) }
+        { frame = frame, before = world, after = world, sounds = chime, sustained = (App.Internal.RecFields.soundOf(App.rec(app))#sustained)(world) }
 
     /// world を組む（fps の重ねは st#anno から・待ちの表示は st#publishedWait と waitState の波紋の所から）。
     def buildFor(app: App[w, ef], st: LoopState[w], frame: App.Frame, world: w, waitState: App.Internal.LoadWait.State[w]): Option[App.Internal.Paint.Built] \ (ef + Platform.GpuResources + Platform.Window) =
@@ -653,7 +653,7 @@ pub mod App.Internal.Runner {
 
     /// withLoadWait があれば、今の待ちを World へ写す（待っている間は毎コマ・明けたコマに 1 回 None）。
     def viewLoadWait(app: App[w, ef], before: Option[LoadProgress.LoadWait], now: Option[LoadProgress.LoadWait], world: w): w =
-        match App.rec(app)#loadWaitView {
+        match App.Internal.RecFields.loadingOf(App.rec(app))#loadWaitView {
             case Some(f) if Option.nonEmpty(now) or Option.nonEmpty(before) => f(now, world)
             case _                                                          => world
         }
@@ -694,14 +694,14 @@ pub mod App.Internal.Runner {
     /// reloadOn で繋いだキーが押された瞬間だけ、リロード関数で World を作り直す（record は道具の記録を通して流す口）。
     /// 第 2 要素は「このフレームで読み直しが起きたか」（タイル層の世代を進める合図）。
     def applyReload(app: App[w, ef], frame: App.Frame, world: w, record: (Unit -> w \ Fs.FileRead) -> w \ {Fs.FileRead, IO}): (w, Bool) \ {Fs.FileRead, IO} =
-        match App.rec(app)#reload {
+        match App.Internal.RecFields.simOf(App.rec(app))#reload {
             case Some((key, f)) => if (App.justPressed(key, frame)) (record(() -> f(world)), true) else (world, false)
             case None           => (world, false)
         }
 
     /// 閉じる要求を World へ渡し、窓の閉じる印を下ろす（withCloseRequest が無ければそのまま）。
     def noticeCloseRequest(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], st: LoopState[w]): LoopState[w] \ (ef + Platform.Window + IO) =
-        match App.rec(app)#closeRequest {
+        match App.Internal.RecFields.simOf(App.rec(app))#closeRequest {
             case None    => st
             case Some(f) =>
                 Platform.Window.setShouldClose(false);

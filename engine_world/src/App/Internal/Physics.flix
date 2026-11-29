@@ -22,15 +22,15 @@ pub mod App.Internal.Physics {
                          spec#onEvents(PhysicsWorld2d.events(stepped), spec#withPhysics(stepped, w))
                      },
                      stepSecondsOf = w -> PhysicsWorld2d.stepSecondsOf(spec#physicsOf(w)) };
-        App.App({ physics = Some(hook) | firstPhysicsOrBug(fixedStepOrBug(r)) })
+        App.App(App.Internal.RecFields.mapSim(g -> { physics = Some(hook) | g }, firstPhysicsOrBug(fixedStepOrBug(r))))
 
     /// withFixedStep を宣言した App の中身。無ければ止める（可変の dt で物理を進めない）。
     def fixedStepOrBug(r: App.Rec[w, ef]): App.Rec[w, ef] =
-        if (Option.nonEmpty(r#fixedStep)) r else bug!("App.addPhysics2d は App.withFixedStep の後に呼ぶ（物理は固定刻みでしか進めない）")
+        if (Option.nonEmpty(App.Internal.RecFields.simOf(r)#fixedStep)) r else bug!("App.addPhysics2d は App.withFixedStep の後に呼ぶ（物理は固定刻みでしか進めない）")
 
     /// まだ物理を繋いでいない App の中身。繋いであれば止める（2 つの物理の貯めを持たない）。
     def firstPhysicsOrBug(r: App.Rec[w, ef]): App.Rec[w, ef] =
-        if (Option.isEmpty(r#physics)) r else bug!("App.addPhysics2d は 1 つの App に 1 回だけ")
+        if (Option.isEmpty(App.Internal.RecFields.simOf(r)#physics)) r else bug!("App.addPhysics2d は 1 つの App に 1 回だけ")
 
     /// 刻みのナノ秒。物理の World の刻みが withFixedStep と違えば止める（刻みの持ち主は withFixedStep の 1 か所）。
     def stepNanosOrBug(hook: Hook[w], fixedDt: Float64, world: w): Int64 =
@@ -52,7 +52,7 @@ pub mod App.Internal.Physics {
 
     /// 系を回した後の World を、物理の貯めで 0〜5 刻み進める（addPhysics2d が無ければそのまま）。返すのは (World, 次の貯め)。
     pub def advance(app: App.App[w, ef], fixedDt: Float64, carry: Int64, world: w): (w, Int64) =
-        match App.rec(app)#physics {
+        match App.Internal.RecFields.simOf(App.rec(app))#physics {
             case None => (world, carry)
             case Some(hook) =>
                 let stepNanos = stepNanosOrBug(hook, fixedDt, world);
@@ -61,7 +61,7 @@ pub mod App.Internal.Physics {
         }
 
     /// ViewCtx#fixedAlpha: 系の貯め（実時間）の端数 ÷ 刻み。withFixedStep が無ければ 0。系で動かす主役とカメラをつなぐ。
-    pub def fixedAlphaOf(app: App.App[w, ef], state: App.StepState): Float64 = match App.rec(app)#fixedStep {
+    pub def fixedAlphaOf(app: App.App[w, ef], state: App.StepState): Float64 = match App.Internal.RecFields.simOf(App.rec(app))#fixedStep {
         case None => 0.0
         case Some(dt) => Num.clamp01(state#carry / dt)
     }
@@ -70,7 +70,7 @@ pub mod App.Internal.Physics {
     // WhyNot: 2 つの貯めの割合を 1 つにまとめない — ポーズやヒットストップで遊びの時計だけが止まると、その後は 2 つの端数がずれたままになる。
     pub def physicsAlphaOf(app: App.App[w, ef], state: App.StepState): Float64 =
         let r = App.rec(app);
-        match (r#fixedStep, r#physics) {
+        match (App.Internal.RecFields.simOf(r)#fixedStep, App.Internal.RecFields.simOf(r)#physics) {
             case (Some(dt), Some(_)) => Num.clamp01(Int64.toFloat64(state#physicsCarry) / Int64.toFloat64(Int64.max(1i64, nanosOf(dt))))
             case _ => 0.0
         }

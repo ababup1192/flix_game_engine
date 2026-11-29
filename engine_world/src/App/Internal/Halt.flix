@@ -41,7 +41,7 @@ pub mod App.Internal.Halt {
         let shownFrame = next#frame - Int32.toInt64(next#scrub);
         // 矩形が確定した瞬間だけ、表示中の World をゲームのダンプ関数でテキスト化する
         // （world.json としてチケットに同梱。繋がれていなければ空 = 同梱しない）
-        let dumpText = match (emitted, r#worldDump) {
+        let dumpText = match (emitted, App.Internal.RecFields.toolsOf(r)#worldDump) {
             case (Some(rect), Some(f)) => f(rect, displayed)
             case _                     => ""
         };
@@ -50,7 +50,7 @@ pub mod App.Internal.Halt {
             case _                  => Annotate.noContext()
         };
         let dump = { text = dumpText, context = context };
-        match Option.map(App.Internal.RecFields.viewFnOf, r#view) {
+        match Option.map(App.Internal.RecFields.viewFnOf, App.Internal.RecFields.lookOf(r)#view) {
             case Some(toItems) =>
                 // 注釈に残す物（等倍の描画命令・当たり）は、矩形が確定したフレームだけ組む。
                 // 絵は displayed（スクラブで表示中の瞬間）から導く — 注釈の hits も同じ items を使う。

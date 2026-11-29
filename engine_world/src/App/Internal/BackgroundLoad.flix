@@ -22,7 +22,7 @@ pub mod App.Internal.BackgroundLoad {
     /// step を App の backgroundSteps の末尾へ足す。
     pub def addStep(step: (LoadProgress.DecodeBudget, Float64, w) -> StepResult[w] \ {IO, Fs.FileRead}, app: App.App[w, ef]): App.App[w, ef] =
         let r = App.rec(app);
-        App.App.App({ backgroundSteps = List.append(r#backgroundSteps, step :: Nil) | r })
+        App.App.App(App.Internal.RecFields.mapLoading(g -> { backgroundSteps = List.append(App.Internal.RecFields.loadingOf(r)#backgroundSteps, step :: Nil) | g }, r))
 
     /// App.withBackgroundLoad の step: 予算をブラウザへ届け、待ちの表を 1 回進め、解けた鍵を store へ渡す。
     pub def groupStep(spec: GroupSpec[w, r, a]): (LoadProgress.DecodeBudget, Float64, w) -> StepResult[w] \ {IO, Fs.FileRead} =
@@ -55,9 +55,9 @@ pub mod App.Internal.BackgroundLoad {
 
     /// App.stepBackgroundLoad の中身: 前の step が使った ms を次の step へ渡す。返すのは書いた後の World と、store の記録（step の順）。
     pub def stepAll(r: App.Rec[w, ef], world: w): (w, List[Stored[w]]) \ {IO, Fs.FileRead} =
-        if (List.isEmpty(r#backgroundSteps)) (world, Nil)
+        if (List.isEmpty(App.Internal.RecFields.loadingOf(r)#backgroundSteps)) (world, Nil)
         else {
-            let budget = r#decodeBudget(world);
+            let budget = App.Internal.RecFields.loadingOf(r)#decodeBudget(world);
             let (stepped, _, newestFirst) = List.foldLeft((acc, entry) -> {
                 let (w, spentMs, marks) = acc;
                 let (index, step) = entry;
@@ -68,7 +68,7 @@ pub mod App.Internal.BackgroundLoad {
                     case Some(s) => { step = index, keys = s#keys, replay = s#replay } :: marks
                 };
                 (result#world, spentMs + (nowMs() - before), nextMarks)
-            }, (world, 0.0, Nil), List.zipWithIndex(r#backgroundSteps));
+            }, (world, 0.0, Nil), List.zipWithIndex(App.Internal.RecFields.loadingOf(r)#backgroundSteps));
             (stepped, List.reverse(newestFirst))
         }
 

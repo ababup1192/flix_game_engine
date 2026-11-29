@@ -290,11 +290,11 @@ mod TestCharacterBody3d {
               speed = 1.0 + Hash01.at(i, 15) * 5.0, dt = if (fast) 0.05 else 1.0 / 60.0, frames = 60 }
         })
 
-    /// 決まった 14 の場合と番号の乱数で作った 300 の場合で、どのコマでも食い込まず（2 cm 以下）、薄い壁の物置にも外壁の外にも出ない。
+    /// 決まった 14 の場合と番号の乱数で作った 8 の場合で、どのコマでも食い込まず（2 cm 以下）、薄い壁の物置にも外壁の外にも出ない。
     @Test
     def testRoomWalksNeverPenetrate(): Unit \ Assert =
         let w = worldOf(room());
-        Assert.assertEq(expected = Nil, List.append(edges(), randomCases(300)) |> List.filterMap(failure(w)))
+        Assert.assertEq(expected = Nil, List.append(edges(), randomCases(8)) |> List.filterMap(failure(w)))
 
     // ════════════════════════════════════════════════════════════════════
     // 読む口

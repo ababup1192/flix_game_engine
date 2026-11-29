@@ -124,6 +124,8 @@
   `pub def rec(app: App[w, ef]): Rec[w, ef]`
 - app の音の混ぜ方（withMixer で決めた物。無ければ None）。
   `pub def mixerOf(app: App[w, ef]): Option[w -> AudioMixer.Mixer \ ef]`
+- app が withFonts で宣言したフォントの名前（宣言の順）。
+  `pub def fontsOf(app: App[w, ef]): List[String]`
 - このフレームの入力と時計のスナップショット。キーの生読みはランナーが済ませてあるので、
   `pub type alias Frame = { down = Set[GameEngine.Key], justPressed = Set[GameEngine.Key], dt = Float64, viewport = Vec2.Vec2, cursor = Vec2.Vec2, mouseDown = Bool, mouseClicked = Bool, mouseButtons = Set[GameEngine.MouseButton], mouseClickedButtons = Set[GameEngine.MouseButton], mouseMoved = Bool, wheel = Float64, realNow = Clock.Time[Clock.Real], padTouched = Bool, padKind = GamepadMap.PadKind, leftStick = Vec2.Vec2, rightStick = Vec2.Vec2, mouseDelta = Vec2.Vec2, windowFocused = Bool, sizeClass = Display.SizeClass, diagnostics = Option[FrameDiagnostics.Diagnostics] }`
 - key がいま押されているか（押しっぱなしも true）。移動などの連続入力に。
@@ -144,8 +146,8 @@
   `pub def warnOnceWith(seen: Ref[Set[String], Static]): String -> Unit`
 - 生成したドット絵アトラス 1 枚ぶんの受け渡し。
   `pub type alias AtlasUpload = { texture = String, key = String, baked = PxSpriteAtlas.Baked }`
-- App の中身（欄の意味は右の // コメント）。ゲームからは読まず、ビルダー（addSystem / withView など）で組む。
-  `pub type alias Rec[w: Type, ef: Eff] = { init = Vec2.Vec2 -> w \ ef, startupSystems = List[w -> w \ ef], updateSystems = App.Internal.RecFields.SystemsOf[w, ef], reload = Option[(GameEngine.Key, w -> w \ {Fs.FileRead})], watch = List[(String, w -> w \ {Fs.FileRead})], reloadPaths = Option[List[String]], view = Option[App.Internal.RecFields.ViewFn[w, ef]], passes = w -> Render.PassPlan \ ef, postStack = Option[App.Internal.RecFields.PostStackFn[w, ef]], screenClear = Color, fonts = List[String], camera = Option[w -> Vec2.Vec2 \ ef], zoom = Option[w -> Float64 \ ef], cameraBounds = Option[w -> Rect2.Rect2 \ ef], parallaxLayers = List[(Float64, App.Internal.RecFields.ViewFn[w, ef])], hudView = Option[App.Internal.RecFields.ViewFn[w, ef]], letterboxView = Option[App.Internal.RecFields.ViewFn[w, ef]], audio = { before = w, after = w } -> List[String] \ ef, sustained = w -> List[Sustain] \ ef, mixer = Option[App.Internal.RecFields.MixerFn[w, ef]], quit = App.Internal.RecFields.QuitFn[w, ef], closeRequest = Option[w -> w \ ef], debug = Bool, debugView = Option[App.Internal.RecFields.DebugViewFn[w, ef]], worldDump = Option[(Rect2.Rect2, w) -> String \ ef], annotationContext = Option[App.Internal.RecFields.AnnotationFn[w, ef]], staticLayers = Option[w -> List[StaticLayerSpec]], preload3d = Option[App.Internal.RecFields.Preload3dOf[w]], autoPreload3d = AutoPreload3d, tileLayers = Option[w -> List[TileLayerSpec]], spriteAtlases = w -> List[AtlasUpload], pixelSnap = w -> Float64, statusLine = Option[w -> String \ ef], remoteRender = Option[Unit -> List[String] \ IO], shot = Option[w -> String \ IO], remoteHandlers = List[(String, (Map[String, String], w) -> Result[String, w] \ {Fs.FileRead})], fixedStep = Option[Float64], physics = Option[App.Internal.Physics.Hook[w]], pipelinedRendering = Bool, clocks = List[(Float64, w) -> w], backgroundSteps = List[(LoadProgress.DecodeBudget, Float64, w) -> App.Internal.BackgroundLoad.StepResult[w] \ {IO, Fs.FileRead}], decodeBudget = w -> LoadProgress.DecodeBudget, loadWaitView = Option[(Option[LoadProgress.LoadWait], w) -> w], loadWaitStyle = w -> LoadWaitStyle, loadingIndicator = LoadingIndicator, loadGate = Option[w -> List[String]], loadWaitCancelKeys = Option[Set[GameEngine.Key]], cursor = Option[w -> CursorSpec], fullscreen = Option[w -> Bool], mouseCapture = Option[w -> Bool], diagnostics = Bool, outputs = List[Output[w]], starts = List[Start[w]], shots = List[Start[w]], flow = App.Internal.RecFields.FlowOf[w], fingerprint = Option[w -> String], summaryMask = w -> w }`
+- App の中身（欄の意味は右の // コメント・束の中の欄は App.Internal.RecFields の *Fields）。ゲームからは読まず、ビルダー（addSystem / withView など）で組む。
+  `pub type alias Rec[w: Type, ef: Eff] = { fonts = List[String], debug = Bool, pipelinedRendering = Bool, diagnostics = Bool, sim = App.Internal.RecFields.SimOf[w, ef], look = App.Internal.RecFields.LookOf[w, ef], sound = App.Internal.RecFields.SoundOf[w, ef], tools = App.Internal.RecFields.ToolsOf[w, ef], loading = App.Internal.RecFields.LoadingOf[w], window = App.Internal.RecFields.WindowDeclOf[w], scenes = App.Internal.RecFields.ScenesOf[w] }`
 - 初期 World だけを持つ空の App。絵はまだ無い（withView で繋ぐまで何も描かない）。
   `pub def make(init: w): App[w, ef]`
 - 初期 World を design 解像度（project.json の designWidth/Height）から組む入口。
@@ -875,6 +877,8 @@
   `pub def capsuleOf(s: Settings, b: Body): CollisionShape3d.Capsule3d`
 - 体の範囲を囲む軸にそろった箱（足元から height まで・水平は ±radius。Bevy の Collider の aabb・Godot の get_aabb に当たる）。
   `pub def aabbOf(s: Settings, b: Body): Mesh3d.Bounds`
+- 足元 (x, feet, z) の体が当たりに使うカプセル（段の高さより上）。overlapDepth はこのカプセルが近くの箱に食い込む一番深い所。
+  `pub def capsuleAt(s: Settings, x: Float64, feet: Float64, z: Float64): CollisionShape3d.Capsule3d`
 - 箱が傾いているか（3 本の向きのどれも、真上から 11.5° より離れている）。Floor の sloped と同じ判定。
   `pub def isTilted(b: CollisionShape3d.Box3d): Bool`
 

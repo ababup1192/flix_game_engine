@@ -710,7 +710,7 @@ pub mod App.RemoteDebug {
             case ("POST", "/start")  => remoteStart(app, bridge, request, ctx)
             case ("POST", "/flow")   => remoteFlow(app, bridge, request, ctx)
             case (m, p)              =>
-                match findRoute(p, App.rec(app)#remoteHandlers) {
+                match findRoute(p, App.Internal.RecFields.toolsOf(App.rec(app))#remoteHandlers) {
                     case Some(chosen) => remoteCustom(chosen, bridge, request, ctx)
                     case None => answer("error: no route for ${m} ${p} (see GET /help)\n", bridge, ctx)
                 }
@@ -734,15 +734,15 @@ pub mod App.RemoteDebug {
 
     /// GET /shots の本文: ギャラリーの場面（App.withShots）の始まりの名前（shot:<場面>）と説明を 1 行ずつ。
     pub def shotsText(app: App.App[w, ef]): String =
-        let shots = App.rec(app)#shots;
+        let shots = App.Internal.RecFields.scenesOf(App.rec(app))#shots;
         if (List.isEmpty(shots)) "(no shots wired; use App.withShots)\n"
         else shots |> List.map(shot -> "${App.shotStartName(shot#name)}\t${shot#doc}\n") |> String.intercalate("")
 
     /// GET /starts の本文: 始まりの登録簿（App.withStarts）の名前・既定の引数・説明を 1 行ずつ。
     pub def startsText(app: App.App[w, ef]): String =
         let r = App.rec(app);
-        if (List.isEmpty(r#starts)) "(no starts wired; use App.withStarts)\n"
-        else r#starts |> List.map(start -> {
+        if (List.isEmpty(App.Internal.RecFields.scenesOf(r)#starts)) "(no starts wired; use App.withStarts)\n"
+        else App.Internal.RecFields.scenesOf(r)#starts |> List.map(start -> {
             let args = start#args |> Map.toList |> List.map(entry -> { let (k, v) = entry; " ${k}=${v}" }) |> String.intercalate("");
             "${start#name}${args}\t${start#doc}\n"
         }) |> String.intercalate("")
@@ -853,7 +853,7 @@ pub mod App.RemoteDebug {
             case View.Summary => "[status]\n" + statusText(app, world) + "\n"
             case View.Full    =>
                 let rect = Option.getWithDefault(Platform.Window.getViewportRect(), stepParams#rect);
-                match App.rec(app)#worldDump {
+                match App.Internal.RecFields.toolsOf(App.rec(app))#worldDump {
                     case Some(dump) => "[full]\n" + capBody(dump(rect, world)) + "\n"
                     case None       => "[full]\n(no worldDump wired; try view=scene)\n"
                 }
@@ -865,7 +865,7 @@ pub mod App.RemoteDebug {
     /// view=shot の本文: [shot] と、撮れたら `ok png=<パス>`（/render と同じ形）・撮れなければ `error: 理由`。
     /// 描き出しは Java2D なので、AWT が窓を起こさないよう先に headless を明示する（/render と同じ理由）。
     pub def shotBlock(app: App.App[w, ef], world: w): String \ IO =
-        "[shot]\n" + match App.rec(app)#shot {
+        "[shot]\n" + match App.Internal.RecFields.toolsOf(App.rec(app))#shot {
             case None => "error: shot not supported (game does not wire App.onShotRequest)\n"
             case Some(f) =>
                 discard System.setProperty("java.awt.headless", "true");
@@ -876,7 +876,7 @@ pub mod App.RemoteDebug {
 
     /// view=status の本文。ゲームが withStatusLine を繋いでいなければその旨を返す。
     def statusText(app: App.App[w, ef], world: w): String \ ef =
-        match App.rec(app)#statusLine {
+        match App.Internal.RecFields.toolsOf(App.rec(app))#statusLine {
             case Some(toLine) => toLine(world)
             case None         => "(no statusLine wired; use view=scene or wire App.withStatusLine)"
         }
@@ -885,7 +885,7 @@ pub mod App.RemoteDebug {
     /// 矩形に重なる描画物を列挙する。どちらも無いゲームは観測手段が無い旨を返す。
     def sceneText(app: App.App[w, ef], rect: Rect2.Rect2, world: w): String \ (ef + Platform.Window + Platform.GpuResources) =
         let r = App.rec(app);
-        match (Option.map(App.Internal.RecFields.viewFnOf, r#view), App.Internal.RecFields.debugViewOf(r)) {
+        match (Option.map(App.Internal.RecFields.viewFnOf, App.Internal.RecFields.lookOf(r)#view), App.Internal.RecFields.debugViewOf(r)) {
             case (Some(toItems), _) =>
                 let atlas = Platform.GpuResources.getFontAtlas("default");
                 // 画面座標の矩形と突き合わせるので、カメラ適用後（=画面に出ている）items を使う
@@ -1003,7 +1003,7 @@ pub mod App.RemoteDebug {
                                  + "[places]\n" + placesText(outcome) + "\n"
                                  + "[status]\n" + statusText(app, outcome#last) + "\n";
                         // 記録には、先頭の始まり（書いていなければ登録簿の先頭）から流したフレームを足す。
-                        let leading = match (List.head(script#lines) |> Option.map(line -> line#step), List.head(App.rec(app)#starts)) {
+                        let leading = match (List.head(script#lines) |> Option.map(line -> line#step), List.head(App.Internal.RecFields.scenesOf(App.rec(app))#starts)) {
                             case (Some(Flow.Step.Start(_, _, _)), _) => Nil
                             case (_, Some(first)) => Flow.Record.Item.Started(Flow.Record.startLine(first#name, Map.empty(), startFiles)) :: Nil
                             case _ => Flow.Record.Item.Line("# /flow?apply（始まりの登録簿が無いので、再生はここから食い違う）") :: Nil
@@ -1037,7 +1037,7 @@ pub mod App.RemoteDebug {
         });
         let at = List.zip(starts, startLines) |> List.map(match ((count, _), text) -> (count, text));
         let linesAt = i -> at |> List.filter(entry -> fst(entry) == i) |> List.map(entry -> Flow.Record.Item.Started(snd(entry)));
-        let fp = world -> App.rec(app)#fingerprint |> Option.map(f -> f(world));
+        let fp = world -> App.Internal.RecFields.toolsOf(App.rec(app))#fingerprint |> Option.map(f -> f(world));
         let body = played |> List.zipWithIndex |> List.flatMap(match (i, entry) ->
             List.append(linesAt(i), Flow.Record.Item.Played(entry#step#frame, fp(entry#step#after)) :: Nil));
         List.append(body, linesAt(List.length(played)))

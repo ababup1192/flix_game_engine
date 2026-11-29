@@ -21,7 +21,7 @@ pub mod Scene3dCheck {
     pub def check(visible: List[Scene3d.Instance3d], world: CollisionWorld3d.CollisionWorld3d, body: CharacterBody3d.Settings, start: Vec3.Vec3): List[Problem] =
         let boxes = CollisionWorld3d.boxes(world) |> List.map(b -> (b, aabbOfBox(b)));
         if (List.isEmpty(boxes)) (if (List.isEmpty(visible)) Nil else escapeAt(start) :: Nil)
-        else List.flatten(invisibleWalls(visible, boxes) :: passableVisuals(visible, world, body) :: escapeHoles(world, boxes, body, start) :: Nil)
+        else List.flatten(invisibleWalls(visible, boxes) :: passableVisuals(visible, world, boxes, body) :: escapeHoles(world, boxes, body, start) :: Nil)
 
     // ── 箱の形 ──
 
@@ -123,28 +123,34 @@ pub mod Scene3dCheck {
     // ── 見えるのに通れる物 ──
 
     /// 同じ名前の物（glb の 1 つのノードの部品）は 1 つにまとめる（初めに見つけた順）。
-    def passableVisuals(visible: List[Scene3d.Instance3d], world: CollisionWorld3d.CollisionWorld3d, body: CharacterBody3d.Settings): List[Problem] =
+    def passableVisuals(visible: List[Scene3d.Instance3d], world: CollisionWorld3d.CollisionWorld3d, boxes: List[(CollisionShape3d.Box3d, Aabb)], body: CharacterBody3d.Settings): List[Problem] = region rc {
+        let byFloor: MutMap[Float64, BodyBoxes, rc] = MutMap.empty(rc);
+        let boxesAt = (floor: Float64) -> match MutMap.get(floor, byFloor) {
+            case Some(bb) => bb
+            case None => { let bb = bodyBoxesOf(boxes, body, floor); MutMap.put(floor, bb, byFloor); bb }
+        };
         visible |> List.mapWithIndex((k, i) -> (k, i)) |> List.filterMap(match (k, i) ->
-            Scene3d.worldBoundsOf(i) |> Option.filter(b -> isPassable(world, body, i, { min = b#min, max = b#max })) |> Option.map(_ -> keyOf(k, i)))
+            Scene3d.worldBoundsOf(i) |> Option.filter(b -> isPassable(world, boxesAt, body, i, { min = b#min, max = b#max })) |> Option.map(_ -> keyOf(k, i)))
             |> List.foldLeft((acc, key) -> if (Set.memberOf(key, fst(acc))) acc else (Set.insert(key, fst(acc)), key :: snd(acc)), (Set.empty(), Nil))
             |> snd |> List.reverse |> List.map(Problem.PassableVisual)
+    }
 
     def keyOf(k: Int32, i: Scene3d.Instance3d): String = if (Scene3d.nameOf(i) == "") "#${k}" else Scene3d.nameOf(i)
 
     /// i（world の境界 b）が立つ床の上で体の高さ（段の上から頭まで）に掛かり、体の高さに i の三角形がある升のどこかに、体が当たりの箱に食い込まずに立てるか。
-    def isPassable(world: CollisionWorld3d.CollisionWorld3d, body: CharacterBody3d.Settings, i: Scene3d.Instance3d, b: Aabb): Bool =
+    def isPassable(world: CollisionWorld3d.CollisionWorld3d, boxesAt: Float64 -> BodyBoxes \ ef, body: CharacterBody3d.Settings, i: Scene3d.Instance3d, b: Aabb): Bool \ ef =
         let mid = Vec3.mul(Vec3.add(b#min, b#max), 0.5);
         let near = CollisionWorld3d.boxesNear(world, mid, Float64.max(b#max#x - b#min#x, b#max#z - b#min#z) / 2.0) |> List.map(aabbOfBox);
         floorUnder(near, mid, b#min#y, body) |> Option.exists(floor ->
-            b#max#y > floor + body#stepHeight and b#min#y < floor + body#height and hasFreeSpot(world, body, floor, i))
+            b#max#y > floor + body#stepHeight and b#min#y < floor + body#height and hasFreeSpot(boxesAt(floor), body, floor, i))
 
     /// 体の高さ（floor から段の上〜頭）に掛かる i の三角形の下の升のどこかに、体が立てるか。
     // WhyNot: 物の境界の箱の全体に足元を並べない — 部屋の壁を 1 つのノードにまとめた glb は、境界の真ん中の空いた所で通れると取り違える。
-    def hasFreeSpot(world: CollisionWorld3d.CollisionWorld3d, body: CharacterBody3d.Settings, floor: Float64, i: Scene3d.Instance3d): Bool =
+    def hasFreeSpot(bb: BodyBoxes, body: CharacterBody3d.Settings, floor: Float64, i: Scene3d.Instance3d): Bool =
         let step = gridStepOf(body);
         let band = (t: Triangle) -> t#bounds#max#y > floor + body#stepHeight and t#bounds#min#y < floor + body#height;
         let cells = trianglesOf(i) |> List.filter(band) |> List.flatMap(t -> footCellsOf(step, t#bounds)) |> List.toSet;
-        cells |> Set.toList |> List.exists(match (x, z) -> not isBlocked(world, body, floor, Vec3.v3((Int32.toFloat64(x) + 0.5) * step, floor, (Int32.toFloat64(z) + 0.5) * step)))
+        cells |> Set.toList |> List.exists(match (x, z) -> not isBlockedIn(bb, body, Vec3.v3((Int32.toFloat64(x) + 0.5) * step, floor, (Int32.toFloat64(z) + 0.5) * step)))
 
     /// AABB a の xz に掛かる、幅 step の升の番号。
     def footCellsOf(step: Float64, a: Aabb): List[(Int32, Int32)] =
@@ -165,7 +171,35 @@ pub mod Scene3dCheck {
     // ── 抜け穴 ──
 
     def escapeHoles(world: CollisionWorld3d.CollisionWorld3d, boxes: List[(CollisionShape3d.Box3d, Aabb)], body: CharacterBody3d.Settings, start: Vec3.Vec3): List[Problem] =
-        boxes |> List.map(snd) |> List.reduceLeft(union) |> Option.flatMap(all -> escapeFrom(world, gridOf(all, body, start), body, start)) |> Option.toList
+        boxes |> List.map(snd) |> List.reduceLeft(union) |> Option.flatMap(all -> {
+            let g = gridOf(all, body, start);
+            escapeFrom(world, g, bodyBoxesOf(boxes, body, g#feet), body, start)
+        }) |> Option.toList
+
+    /// 体の高さ（足が feet）に掛かる箱を、xz の升（幅 bodyCell）ごとに分けた物。箱は体の半径だけ広げた範囲の升に入る。
+    type alias BodyBoxes = { cells = Map[(Int32, Int32), List[CollisionShape3d.Box3d]], feet = Float64 }
+
+    def bodyCell(): Float64 = 1.0
+
+    /// 升ごとに体が箱に食い込むかを見るための、足の高さ feet の体に掛かる箱の索引。
+    // WhyNot: 升ごとに CharacterBody3d.overlapDepth を呼ばない — 毎回 (直径 + 1 m) の範囲の箱と広い床の箱を全部引き、校舎の広さの升の数だけ繰り返すと遅い（体の高さに掛からない箱と半径より離れた箱は食い込まないので、外しても答えは同じ）。
+    def bodyBoxesOf(boxes: List[(CollisionShape3d.Box3d, Aabb)], body: CharacterBody3d.Settings, feet: Float64): BodyBoxes =
+        let cap = CharacterBody3d.capsuleAt(body, 0.0, feet, 0.0);
+        let (lo, hi) = (cap#feet#y - touchGap(), cap#feet#y + cap#height + touchGap());
+        let reach = Float64.max(0.0, cap#radius) + touchGap();
+        let cells = boxes |> List.filter(match (_, a) -> a#max#y >= lo and a#min#y <= hi) |> List.foldLeft((m, entry) -> {
+            let (b, a) = entry;
+            let keys = List.range(cellOf(a#min#x - reach, 0.0, bodyCell()), cellOf(a#max#x + reach, 0.0, bodyCell()) + 1) |> List.flatMap(ix ->
+                List.range(cellOf(a#min#z - reach, 0.0, bodyCell()), cellOf(a#max#z + reach, 0.0, bodyCell()) + 1) |> List.map(iz -> (ix, iz)));
+            keys |> List.foldLeft((acc, k) -> Map.insertWith((fresh, old) -> List.append(fresh, old), k, b :: Nil, acc), m)
+        }, Map.empty());
+        { cells = cells, feet = feet }
+
+    /// 体（足が bb#feet の高さ）を p の xz に立たせると、段の高さより上で当たりの箱に食い込むか（isBlocked と同じ答え）。
+    def isBlockedIn(bb: BodyBoxes, body: CharacterBody3d.Settings, p: Vec3.Vec3): Bool =
+        let cap = CharacterBody3d.capsuleAt(body, p#x, bb#feet, p#z);
+        Map.getWithDefault((cellOf(p#x, 0.0, bodyCell()), cellOf(p#z, 0.0, bodyCell())), Nil, bb#cells)
+            |> List.exists(b -> CollisionShape3d.penetration(b, cap) > 0.0)
 
     def union(a: Aabb, b: Aabb): Aabb =
         { min = Vec3.v3(Float64.min(a#min#x, b#min#x), Float64.min(a#min#y, b#min#y), Float64.min(a#min#z, b#min#z)),
@@ -192,7 +226,7 @@ pub mod Scene3dCheck {
 
     /// start の升から、体の立てる升を 4 方向にたどり、外周の升に着いたら、その手前の升の真ん中。
     // WhyNot: 升の数に上限を置かない — 当たりの箱の集まりの広さで決まり、ゲームのテストが 1 回流すだけの検査。
-    def escapeFrom(world: CollisionWorld3d.CollisionWorld3d, g: Grid, body: CharacterBody3d.Settings, start: Vec3.Vec3): Option[Problem] = region rc {
+    def escapeFrom(world: CollisionWorld3d.CollisionWorld3d, g: Grid, bb: BodyBoxes, body: CharacterBody3d.Settings, start: Vec3.Vec3): Option[Problem] = region rc {
         let seen: MutSet[(Int32, Int32), rc] = MutSet.empty(rc);
         let queue: MutDeque[((Int32, Int32), (Int32, Int32)), rc] = MutDeque.empty(rc);
         let first = (cellOf(start#x, g#x0, g#step), cellOf(start#z, g#z0, g#step));
@@ -200,11 +234,11 @@ pub mod Scene3dCheck {
         if (isBlocked(world, body, g#feet, start)) Some(escapeAt(start))
         else {
             MutDeque.pushBack((first, first), queue);
-            floodFrom(world, g, body, seen, queue)
+            floodFrom(g, bb, body, seen, queue)
         }
     }
 
-    def floodFrom(world: CollisionWorld3d.CollisionWorld3d, g: Grid, body: CharacterBody3d.Settings,
+    def floodFrom(g: Grid, bb: BodyBoxes, body: CharacterBody3d.Settings,
                   seen: MutSet[(Int32, Int32), r], queue: MutDeque[((Int32, Int32), (Int32, Int32)), r]): Option[Problem] \ r =
         match MutDeque.popFront(queue) {
             case None => None
@@ -212,8 +246,8 @@ pub mod Scene3dCheck {
             case Some((c, _)) =>
                 let (x, z) = c;
                 ((x + 1, z) :: (x - 1, z) :: (x, z + 1) :: (x, z - 1) :: Nil) |> List.forEach(n ->
-                    if (MutSet.memberOf(n, seen) or isBlocked(world, body, g#feet, centerOf(g, n))) ()
+                    if (MutSet.memberOf(n, seen) or isBlockedIn(bb, body, centerOf(g, n))) ()
                     else { MutSet.add(n, seen); MutDeque.pushBack((n, c), queue) });
-                floodFrom(world, g, body, seen, queue)
+                floodFrom(g, bb, body, seen, queue)
         }
 }

@@ -67,7 +67,7 @@ mod SceneRender {
         { display = Display.phonePortrait(view, design) | screenOf(design, declared) }
 
     /// ゲームが App.withFonts で宣言した名前（GameBoot.app を通した App の fonts）。
-    pub def declaredFontsOf(res: Res.Res): List[String] = App.rec(Game.app(res, Saves.fresh(res#kind), 0i64))#fonts
+    pub def declaredFontsOf(res: Res.Res): List[String] = App.fontsOf(Game.app(res, Saves.fresh(res#kind), 0i64))
 
     /// 既定の本（明朝）のほかに描き出しへ混ぜる本（project.json の fonts のうち declared に挙げた名前）。鍵は実機と同じテクスチャの名前（"font_" + name）。
     /// project.json が読めなければ空（既定の本だけで描く）。

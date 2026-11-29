@@ -22,7 +22,7 @@ pub mod App.Internal.Output {
     /// 跳んだ拍の後の出力の鍵: Skip は跳んだ先の鍵を「書いた」ことにし、Write は前に書いた鍵のまま
     /// （次の実機のフレームで鍵が違えば書く）。written が短い所（起動の拍）は "" = まだ何も書いていない。
     pub def keysAfterJump(app: App[w, ef], world: w, written: List[String]): List[String] =
-        App.rec(app)#outputs |> List.zipWithIndex |> List.map(entry -> {
+        App.Internal.RecFields.scenesOf(App.rec(app))#outputs |> List.zipWithIndex |> List.map(entry -> {
             let (index, output) = entry;
             match output#onJump {
                 case App.OnJump.Skip  => (output#keyOf)(world)
@@ -32,7 +32,7 @@ pub mod App.Internal.Output {
 
     /// 実機のフレームの後の World で書くべき出力の番号（outputs の順）: 鍵が最後に書いた鍵と違う物。
     pub def dueOutputs(app: App[w, ef], world: w, written: List[String]): List[Int32] =
-        App.rec(app)#outputs |> List.zipWithIndex |> List.filterMap(entry -> {
+        App.Internal.RecFields.scenesOf(App.rec(app))#outputs |> List.zipWithIndex |> List.filterMap(entry -> {
             let (index, output) = entry;
             if (Some((output#keyOf)(world)) == List.nth(index, written)) None else Some(index)
         })
@@ -40,7 +40,7 @@ pub mod App.Internal.Output {
     /// 実機のフレームの後: dueOutputs の出力だけ write を呼び、新しい鍵の列を返す。
     pub def writeOutputs(app: App[w, ef], world: w, written: List[String]): List[String] \ Fs.FileWrite =
         let due = dueOutputs(app, world, written);
-        App.rec(app)#outputs |> List.zipWithIndex |> List.map(entry -> {
+        App.Internal.RecFields.scenesOf(App.rec(app))#outputs |> List.zipWithIndex |> List.map(entry -> {
             let (index, output) = entry;
             if (List.memberOf(index, due)) (output#write)(world) else ();
             (output#keyOf)(world)
@@ -48,7 +48,7 @@ pub mod App.Internal.Output {
 
     /// withCursor の宣言を当てる（前に当てた物と同じなら何もしない）。返すのは当てた後の状態。
     pub def applyCursor(r: App.Rec[w, ef], world: w, state: App.CursorLook.State): App.CursorLook.State \ Platform.Window =
-        match r#cursor {
+        match App.Internal.RecFields.windowOf(r)#cursor {
             case None    => state
             case Some(f) =>
                 let want = f(world);
@@ -58,7 +58,7 @@ pub mod App.Internal.Output {
 
     /// withMouseCapture の宣言を当てる（前に当てた値と同じなら何もしない）。返すのは当てた後の値（宣言が無ければ applied のまま）。
     pub def applyCapture(r: App.Rec[w, ef], world: w, applied: Option[Bool]): Option[Bool] \ Platform.Window =
-        match r#mouseCapture {
+        match App.Internal.RecFields.windowOf(r)#mouseCapture {
             case None    => applied
             case Some(f) =>
                 let want = f(world);
@@ -68,7 +68,7 @@ pub mod App.Internal.Output {
 
     /// withFullscreen の宣言を当てる（setFullscreen は今と同じ値なら何もしないので、毎フレーム渡してよい）。
     pub def applyFullscreen(r: App.Rec[w, ef], world: w): Unit \ Platform.Window =
-        Option.forEach(f -> Platform.Window.setFullscreen(f(world)), r#fullscreen)
+        Option.forEach(f -> Platform.Window.setFullscreen(f(world)), App.Internal.RecFields.windowOf(r)#fullscreen)
 
     /// 止めた画面の出入りの見た目をウィンドウへ当てる。
     pub def applyHaltLook(look: App.CursorLook.HaltLook): Unit \ Platform.Window =

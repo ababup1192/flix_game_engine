@@ -77,7 +77,7 @@ pub mod Flow.Cli {
             }
             case None => false
         };
-        match (startsFirst, List.head(App.rec(app)#starts)) {
+        match (startsFirst, List.head(App.Internal.RecFields.scenesOf(App.rec(app))#starts)) {
             case (false, Some(first)) => App.buildStart(app, design, first#name, Map.empty()) |> Result.getWithDefault(fresh)
             case _                    => fresh
         }
@@ -112,13 +112,13 @@ pub mod Flow.Cli {
         if (List.isEmpty(all)) "  （start・mark なし）" else "  " + String.intercalate(" / ", all)
 
     def fingerprintPart(app: App.App[w, ef], world: w): String =
-        match App.rec(app)#fingerprint {
+        match App.Internal.RecFields.toolsOf(App.rec(app))#fingerprint {
             case Some(f) => "・指紋 ${Flow.fingerprintOf(f(world))}"
             case None    => ""
         }
 
     def statusPart(app: App.App[w, ef], world: w): String \ ef =
-        match App.rec(app)#statusLine {
+        match App.Internal.RecFields.toolsOf(App.rec(app))#statusLine {
             case Some(line) => "  [status] ${line(world)}"
             case None       => "  [status] (App.withStatusLine を繋ぐと最後の World の要点が出る)"
         }

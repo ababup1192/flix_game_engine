@@ -67,7 +67,7 @@ pub mod App.Internal.Frame {
 
     /// App.advanceFrame の中身。
     pub def advance(app: App.App[w, ef], frame: App.Frame, state: App.StepState, world: w): (w, App.StepState) \ ef =
-        let { fixedStep = fixedStep, updateSystems = updateSystems | _ } = App.rec(app);
+        let { fixedStep = fixedStep, updateSystems = updateSystems | _ } = App.Internal.RecFields.simOf(App.rec(app));
         let App.Internal.RecFields.SystemsOf.SystemsOf(systems) = updateSystems;
         let (subFrames, next) = subFramesOf(fixedStep, frame, state);
         let ticked = App.tickClocks(app, dtOf(frame), world);

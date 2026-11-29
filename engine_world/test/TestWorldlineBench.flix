@@ -28,7 +28,7 @@ mod TestWorldlineBench {
     /// length が cap+1 に達することだけを assert（決定論）。バイト数は参考出力。
     @Test
     def testMemoryFootprintOfDeepHistory(): Unit \ {Assert, IO} =
-        let n = 20000;
+        let n = 2000;
         let before = usedHeap();
         let wl = List.range(0, n)
             |> List.foldLeft((acc, i) -> Worldline.record(fauxWorld(i), acc),

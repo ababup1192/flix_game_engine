@@ -108,7 +108,8 @@ pub mod CharacterBody3d {
         let h = Float64.max(0.0, s#height);
         { min = Vec3.v3(b#feet#x - r, b#feet#y, b#feet#z - r), max = Vec3.v3(b#feet#x + r, b#feet#y + h, b#feet#z + r) }
 
-    def capsuleAt(s: Settings, x: Float64, feet: Float64, z: Float64): CollisionShape3d.Capsule3d =
+    /// 足元 (x, feet, z) の体が当たりに使うカプセル（段の高さより上）。overlapDepth はこのカプセルが近くの箱に食い込む一番深い所。
+    pub def capsuleAt(s: Settings, x: Float64, feet: Float64, z: Float64): CollisionShape3d.Capsule3d =
         { feet = Vec3.v3(x, feet + s#stepHeight, z), radius = s#radius, height = Float64.max(2.0 * s#radius, s#height - s#stepHeight) }
 
     /// 区切り 1 回の長さ（maxSubstep が小さすぎる・NaN の時は 1 mm）。

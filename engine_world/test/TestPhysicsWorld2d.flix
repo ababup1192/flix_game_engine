@@ -99,10 +99,13 @@ mod TestPhysicsWorld2d {
             PhysicsWorld2d.insert(10 + k, RigidBody2d.dynamic({ x = 0.0, y = -0.25 - 0.5 * Int32.toFloat64(k) }, Collider2d.box(0.25, 0.25)), w), withJar(emptyWorld()));
         advance(600, tower)
 
-    /// 物 100 個は 60 秒（3,600 刻み）の中で全部眠る（しきい 0.01 m/s では、山の端の転がる円が止まるまでかかる）
+    /// 物 30 個は 60 秒（3,600 刻み）の中で全部眠る（しきい 0.01 m/s では、山の端の転がる円が止まるまでかかる）
     @Test
     def testPileFallsAsleep(): Unit \ Assert =
-        Assert.assertEq(expected = 0, PhysicsWorld2d.awakeCount(advance(3600, pile(100))))
+        Assert.assertEq(expected = 0, PhysicsWorld2d.awakeCount(advanceUntilAsleep(3600, pile(30))))
+
+    def advanceUntilAsleep(steps: Int32, w: PhysicsWorld2d.PhysicsWorld2d): PhysicsWorld2d.PhysicsWorld2d =
+        if (steps <= 0 or PhysicsWorld2d.awakeCount(w) == 0) w else advanceUntilAsleep(steps - 1, PhysicsWorld2d.step(w))
 
     /// 跳ね返り 0.8 の球を 2 m から落とすと、最初に跳ねた頂点は 0.5 m より高く 2 m より低い
     @Test

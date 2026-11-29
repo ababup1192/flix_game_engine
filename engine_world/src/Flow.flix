@@ -130,7 +130,9 @@ pub mod Flow {
     pub def worldProbe(): String = "world"
 
     pub def vocabOf(app: App.App[w, ef], world: w): Vocab =
-        let { starts = starts, shots = shots, fingerprint = fingerprint, flow = flow | _ } = App.rec(app);
+        let r = App.rec(app);
+        let { starts = starts, shots = shots, flow = flow | _ } = App.Internal.RecFields.scenesOf(r);
+        let fingerprint = App.Internal.RecFields.toolsOf(r)#fingerprint;
         let App.Internal.RecFields.FlowOf.FlowOf(table) = flow;
         let roles = table#roles;
         { roles = roles(world) |> List.map(snd) |> List.distinct,
@@ -342,9 +344,10 @@ pub mod Flow {
     enum PartsOf[w: Type, ef: Eff](Parts[w, ef])
 
     def partsOf(app: App.App[w, ef]): PartsOf[w, ef] =
-        let { flow = flow, reload = reload, watch = watch, remoteHandlers = remoteHandlers, closeRequest = closeRequest,
-              fingerprint = fingerprint, statusLine = statusLine | _ } = App.rec(app);
-        let App.Internal.RecFields.FlowOf.FlowOf(table) = flow;
+        let r = App.rec(app);
+        let { reload = reload, watch = watch, closeRequest = closeRequest | _ } = App.Internal.RecFields.simOf(r);
+        let { remoteHandlers = remoteHandlers, fingerprint = fingerprint, statusLine = statusLine | _ } = App.Internal.RecFields.toolsOf(r);
+        let table = App.Internal.RecFields.flowOf(r);
         PartsOf.PartsOf({ table = table, reload = reload, watch = watch, remoteHandlers = remoteHandlers, closeRequest = closeRequest,
                           fingerprint = fingerprint, statusLine = statusLine })
 

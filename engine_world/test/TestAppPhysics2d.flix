@@ -140,7 +140,7 @@ mod TestAppPhysics2d {
         let w1 = List.range(0, 60) |> List.foldLeft((acc, _) -> {
             let (w, s) = acc;
             App.advanceFrame(a, frameOf(1.0 / 60.0), s, w)
-        }, (App.rec(a)#init(Vec2.zero()), App.freshStepState())) |> fst;
+        }, (App.Internal.RecFields.simOf(App.rec(a))#init(Vec2.zero()), App.freshStepState())) |> fst;
         Assert.assertEq(expected = 1 :: Nil, Map.valuesOf(w1#stones))
 
     /// 貯めは整数のナノ秒で数える（1/60 秒の 3 回でちょうど 3 刻み・端数は 1 ns 以下）

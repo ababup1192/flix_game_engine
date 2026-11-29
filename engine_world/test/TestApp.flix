@@ -349,13 +349,13 @@ mod TestApp {
     @Test
     def testMakeWithBuildsInitFromViewport(): Unit \ Assert =
         let app = App.makeWith(design -> design#x / 2.0);
-        let init = App.rec(app)#init;
+        let init = App.Internal.RecFields.simOf(App.rec(app))#init;
         Assert.assertEq(expected = 160.0, init(testViewport()))
 
     // make(値) は design サイズに依らず同じ初期 World を返す（既存ゲームの入口は不変）。
     @Test
     def testMakeIgnoresViewport(): Unit \ Assert =
-        let init = App.rec(App.make(42))#init;
+        let init = App.Internal.RecFields.simOf(App.rec(App.make(42)))#init;
         Assert.assertEq(expected = 42, init(testViewport()))
 
     // ========================================================================

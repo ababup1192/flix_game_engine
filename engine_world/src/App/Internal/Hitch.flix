@@ -32,7 +32,7 @@ pub mod App.Internal.Hitch {
                      gc = gc - watch#gc, gcMs = gcMs - watch#gcMs, pressed = keysText(timing#pressed), status = "",
                      reloaded = timing#reloaded };
         let row = if (base#pressed != "" or App.HitchDetector.isSlow(watch#config, base))
-                      { status = App.rec(app)#statusLine |> Option.map(toLine -> toLine(world)) |> Option.getWithDefault("") | base }
+                      { status = App.Internal.RecFields.toolsOf(App.rec(app))#statusLine |> Option.map(toLine -> toLine(world)) |> Option.getWithDefault("") | base }
                   else base;
         (row, { gc = gc, gcMs = gcMs | watch })
 

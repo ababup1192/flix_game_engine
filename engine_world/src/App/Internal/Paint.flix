@@ -55,13 +55,13 @@ pub mod App.Internal.Paint {
                         toItems: (App.ViewCtx, w) -> List[Render.PlacedItem] \ ef): { world = List[Render.PlacedItem], hud = List[Render.PlacedItem] } \ ef =
         let r = App.rec(app);
         let (center, z) = resolvedCamera(r, world, design);
-        let hud = match r#hudView {
+        let hud = match App.Internal.RecFields.lookOf(r)#hudView {
             case None    => Nil
             // HUD は画面固定なので、見えている矩形は常に design 全体（原点起点）で zoom も掛けない。
             case Some(h) => App.Internal.RecFields.viewFnOf(h)(ctxAt(base, App.visibleOf(None, 1.0, design)), world)
         };
         // 視差レイヤ: 見かけの center（parallaxCenter）で culling も合成も行う。hud は混ぜない。
-        let layers = r#parallaxLayers |> List.flatMap(fl -> {
+        let layers = App.Internal.RecFields.lookOf(r)#parallaxLayers |> List.flatMap(fl -> {
             let (factor, lview) = fl;
             let lcenter = Option.map(c -> CameraRig.parallaxCenter(factor, c, design = design), center);
             App.composeScene(lcenter, z, design, { world = App.Internal.RecFields.viewFnOf(lview)(ctxAt(base, App.visibleOf(lcenter, z, design)), world), hud = Nil })
@@ -76,10 +76,10 @@ pub mod App.Internal.Paint {
                     toItems: (App.ViewCtx, w) -> List[Render.PlacedItem] \ ef): FramePlan \ ef =
         let r = App.rec(app);
         let layers = sceneLayers(app, design, base, world, toItems);
-        let gamePlan = (r#passes)(world);
-        match r#postStack {
+        let gamePlan = (App.Internal.RecFields.lookOf(r)#passes)(world);
+        match App.Internal.RecFields.lookOf(r)#postStack {
             case None       => { plan = gamePlan, items = List.append(layers#world, layers#hud) }
-            case Some(post) => App.Internal.RecFields.postStackFnOf(post)({ base = base, design = design, clear = r#screenClear, world = world, layers = layers, plan = gamePlan })
+            case Some(post) => App.Internal.RecFields.postStackFnOf(post)({ base = base, design = design, clear = App.Internal.RecFields.lookOf(r)#screenClear, world = world, layers = layers, plan = gamePlan })
         }
 
     /// 1 コマの Pass の計画と画面の絵。
@@ -135,7 +135,7 @@ pub mod App.Internal.Paint {
     /// 字はゲームのフォントではなく組み込みフォントで出す — ゲームごとにフォント名が違い、
     /// 特定の名前を当てにすると名前が違うゲームで fps 表示が出せなくなる。
     pub def fpsOverlayOf(r: App.Rec[w, ef], design: Vec2.Vec2, anno: Annotate.State): List[Render.PlacedItem] \ Platform.GpuResources =
-        if (not r#debug or Option.isEmpty(r#view)) Nil
+        if (not r#debug or Option.isEmpty(App.Internal.RecFields.lookOf(r)#view)) Nil
         else {
             let atlas = Platform.GpuResources.getFontAtlas(BootFont.name());
             // 組み込みフォントはドット絵なので、作った大きさの等倍で出す。
@@ -145,7 +145,7 @@ pub mod App.Internal.Paint {
     /// App が待っている間の表示（withLoadingIndicator の答え）。待っていなければ空。Custom はゲームの View と同じ ViewCtx で、待ちの間は毎コマ呼ぶ。
     pub def loadingOverlayOf(app: App[w, ef], warnOnce: String -> Unit, design: Vec2.Vec2, display: Display.Display,
                              wait: Option[LoadProgress.LoadWait], ripple: Option[Vec2.Vec2]): List[Render.PlacedItem] \ Platform.GpuResources =
-        match (App.rec(app)#loadingIndicator, wait) {
+        match (App.Internal.RecFields.loadingOf(App.rec(app))#loadingIndicator, wait) {
             case (_, None)                                   => Nil
             case (App.LoadingIndicator.Hidden, _)            => Nil
             case (App.LoadingIndicator.Default, Some(lw))    => App.Internal.LoadingView.itemsOf(design, lw, ripple)
@@ -158,7 +158,7 @@ pub mod App.Internal.Paint {
     /// 動的な絵と重なり順・位置を揃える。静的レイヤーが無ければ空。
     pub def staticPausedItems(app: App[w, ef], design: Vec2.Vec2, world: w): List[Render.PlacedItem] \ ef =
         let r = App.rec(app);
-        match r#staticLayers {
+        match App.Internal.RecFields.lookOf(r)#staticLayers {
             case None    => Nil
             case Some(f) =>
                 let (center, z) = resolvedCamera(r, world, design);
@@ -176,7 +176,7 @@ pub mod App.Internal.Paint {
     @DontInline
     def staticLayerCmds(app: App[w, ef], warnOnce: String -> Unit, design: Vec2.Vec2, world: w): List[GameEngine.StaticLayerCmd] \ ef =
         let r = App.rec(app);
-        match r#staticLayers {
+        match App.Internal.RecFields.lookOf(r)#staticLayers {
             case None    => Nil
             case Some(f) =>
                 let specs = noteDuplicateStaticIds(warnOnce, f(world));
@@ -245,7 +245,7 @@ pub mod App.Internal.Paint {
     /// 先に上げる物の宣言（withPreload3d）を、この World の頼みにする。ゲームの key に Doc の世代 docGen と変種の字を足すので、読み直しと変種が替わるたびに組み直す。
     /// instances と textures は包むだけで、ここでは読まない（variants は毎コマ読む。短い列）。
     pub def preloadCmd(app: App[w, ef], docGen: Int32, world: w): Option[Scene3d.PreloadCmd] =
-        App.rec(app)#preload3d |> Option.map(App.Internal.RecFields.preload3dPlanOf) |> Option.map(plan -> {
+        App.Internal.RecFields.lookOf(App.rec(app))#preload3d |> Option.map(App.Internal.RecFields.preload3dPlanOf) |> Option.map(plan -> {
             let variants = (plan#variants)(world);
             let variantKey = if (List.isEmpty(variants)) "" else (variants |> List.map(Scene3d.preloadVariantKey) |> String.intercalate(",")) + ":";
             { key = "${docGen}:${variantKey}" + (plan#key)(world), instances = () -> (plan#instances)(world), textures = () -> (plan#textures)(world),
@@ -337,7 +337,7 @@ pub mod App.Internal.Paint {
     /// GPU タイル経路の camera では追随できない。CPU 投影（TileScene.toItems）で普通のアイテムに変換する。
     pub def tilePausedItems(app: App[w, ef], design: Vec2.Vec2, world: w): List[Render.PlacedItem] \ ef =
         let r = App.rec(app);
-        match r#tileLayers {
+        match App.Internal.RecFields.lookOf(r)#tileLayers {
             case None    => Nil
             case Some(f) =>
                 let (center, z) = resolvedCamera(r, world, design);
@@ -459,7 +459,7 @@ pub mod App.Internal.Paint {
                          design: Vec2.Vec2, display: Display.Display, world: w, look: Look, tileCache: TileCache):
             Option[Built] \ (ef + Platform.GpuResources) =
         let r = App.rec(app);
-        r#view |> Option.map(App.Internal.RecFields.viewFnOf) |> Option.map(toItems -> {
+        App.Internal.RecFields.lookOf(r)#view |> Option.map(App.Internal.RecFields.viewFnOf) |> Option.map(toItems -> {
             let atlas = Platform.GpuResources.getFontAtlas("default");
             let ctx = ctxWithLook(baseCtx(app, design, display, atlas, warnOnce, diagnostics), progressFor(app, tileCache, world), look);
             let frame = buildFrame(app, design, ctx, world, toItems);
@@ -476,7 +476,7 @@ pub mod App.Internal.Paint {
                 if (List.isEmpty(look#inspected)) base else List.append(base, look#inspected));
             // fixed は本番ビルドで Nil — 空の append で本編全件を cons し直さない。
             let items = if (List.isEmpty(look#fixed)) inspected else List.append(inspected, look#fixed);
-            let tiles = if (retained) (r#tileLayers |> Option.map(f -> f(world)) |> Option.getWithDefault(Nil)) else Nil;
+            let tiles = if (retained) (App.Internal.RecFields.lookOf(r)#tileLayers |> Option.map(f -> f(world)) |> Option.getWithDefault(Nil)) else Nil;
             { items = items, plan = plan, letterbox = letterboxItems, tiles = tiles, retained = retained }
         })
 
@@ -489,7 +489,7 @@ pub mod App.Internal.Paint {
         match built {
             case None        => (tileCache, glyphSeen, budgetWarned)
             case Some(frame) =>
-                uploadAtlases((r#spriteAtlases)(world));
+                uploadAtlases((App.Internal.RecFields.lookOf(r)#spriteAtlases)(world));
                 let (shown, preloaded, auto) = preloadAndCover(app, warnOnce, design, world, frame, tileCache);
                 let passList = shown#plan#passes;
                 renderPasses(warnOnce, design, shown#plan);
@@ -536,7 +536,7 @@ pub mod App.Internal.Paint {
             (Built, (Option[GameEngine.StaticKey], Scene3d.PreloadProgress), App.Internal.AutoPreload.State) \ Platform.Rendering =
         let declared = preloadCmd(app, tileCache#gen, world);
         let declaredKey = Option.map(cmd -> cmd#key, declared);
-        let mode = App.rec(app)#autoPreload3d;
+        let mode = App.Internal.RecFields.lookOf(App.rec(app))#autoPreload3d;
         if (mode == App.AutoPreload3d.Off) {
             let progress = declared |> Option.map(Platform.Draw3d.preload3d) |> Option.getWithDefault(Scene3d.noPreload());
             (frame, (declaredKey, progress), tileCache#autoPreload)
@@ -592,7 +592,7 @@ pub mod App.Internal.Paint {
 
     /// withLetterboxView があり窓に余りがあれば、その絵（字の用意と絵の値段に数える）。余りの無いコマは None。
     def letterboxItemsOf(app: App[w, ef], design: Vec2.Vec2, base: App.ViewCtx, world: w): Option[List[Render.PlacedItem]] \ ef =
-        match App.rec(app)#letterboxView {
+        match App.Internal.RecFields.lookOf(App.rec(app))#letterboxView {
             case Some(v) if isLetterboxed(base#display, design) =>
                 Some(App.composeScene(None, 1.0, design, { world = App.Internal.RecFields.viewFnOf(v)(ctxAt(base, App.visibleOf(None, 1.0, design)), world), hud = Nil }))
             case _ => None
@@ -655,22 +655,22 @@ pub mod App.Internal.Paint {
     /// （zoomedCenter）→ cameraBounds クランプ。主 view と静的レイヤーがこの同じ値から
     /// 派生するので、動的な絵と静的な絵の視点が必ず一致する（1px もずれない）。
     pub def resolvedCamera(r: App.Rec[w, ef], world: w, design: Vec2.Vec2): (Option[Vec2.Vec2], Float64) \ ef =
-        let z = match r#zoom {
+        let z = match App.Internal.RecFields.lookOf(r)#zoom {
             case None    => 1.0
             case Some(f) => f(world)
         };
-        let center0 = match r#camera {
+        let center0 = match App.Internal.RecFields.lookOf(r)#camera {
             case Some(f) => Some(f(world))
             case None    => None
         };
-        let center = match (zoomedCenter(center0, z, design), r#cameraBounds) {
+        let center = match (zoomedCenter(center0, z, design), App.Internal.RecFields.lookOf(r)#cameraBounds) {
             case (Some(c), Some(fb)) =>
                 let seen = Vec2.div(design, CameraRig.safeZoom(z));
                 Some(CameraRig.clampCenter(bounds = fb(world), seen = seen, c))
             case (c, _) => c
         };
         // 画素の升目に吸着させる（静的な絵と動く絵が同じ値を見るので、両者はずれない）。
-        let snap = (r#pixelSnap)(world);
+        let snap = (App.Internal.RecFields.lookOf(r)#pixelSnap)(world);
         // 画面の画素に載せたいので、zoom を掛けた後の値で丸める（world 座標で丸めるだけでは
         // zoom が整数でないときに半画素ずれが残る）。
         let unit = snap * CameraRig.safeZoom(z);
