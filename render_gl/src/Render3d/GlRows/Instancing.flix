@@ -8,7 +8,7 @@ pub mod Render3d.GlRows.Instancing {
     use Render3d.{MeshDraw, State, instanceTextureUnit}
     use Render3d.Batch.{MeshBatch, SpanBatch}
     use Render3d.GlRows.DataTexture.{bufferFor, heightFor, rowLimit, takeTexture, textureWidth}
-    use Render3d.InstanceValues.{countOf, mapBatches, mapBatchesWithMultiMeshes, numberMultiMesh, numberSpan}
+    use Render3d.InstanceValues.{PackMode, countOf, mapBatches, mapBatchesWithMultiMeshes, numberMultiMesh, numberSpan}
     use Render3dGlsl.{instancesPerRow, texelsPerInstance}
     use Render3d.ScenePlan.{ScenePlan}
 
@@ -19,10 +19,15 @@ pub mod Render3d.GlRows.Instancing {
     /// 今の prepare の全部の batch に番号を振り、1 体ごとの値をテクスチャへ 1 回で上げて、振り終えた plans とテクスチャの番号を返す。描く物が無ければテクスチャを作らず None。
     /// テクスチャに入り切らない batch の物は描かない（1 回知らせる）。members = batch の描く物（Render3d.ScenePlan.Grouped#members）。
     pub def upload(gl: GlContext, state: State, gen: Int64, plans: List[ScenePlan[SpanBatch]], members: MutList[MeshDraw, Static]): (List[ScenePlan[MeshBatch]], Option[Int32]) \ IO =
-        let { instances = instances, multiCarry = multiCarry, planner = planner | _ } = state;
         let total = List.sumWith(countOf, plans);
-        if (total == 0) (plans |> List.map(mapBatches(_ -> b -> { head = b#head, count = 0, first = 0 })), None)
-        else uploadInto(gl, { textures = instances, multiCarry = multiCarry, planner = planner, gen = gen }, total, plans, members)
+        if (total == 0) (List.map(mapBatches(emptyBatchOf), plans), None)
+        else uploadInto(gl, uploadInputsOf(state, gen), total, plans, members)
+
+    def uploadInputsOf(state: State, gen: Int64): UploadInputs =
+        { textures = state#instances, multiCarry = state#multiCarry, planner = state#planner, gen = gen }
+
+    /// 描く物の無い batch（番号を振らない）。
+    def emptyBatchOf(_: PackMode): SpanBatch -> MeshBatch = b -> { head = b#head, count = 0, first = 0 }
 
     /// uploadInto が状態から使う物。textures = 1 体ごとの値のテクスチャの置き場・gen = 今の世代。
     type alias UploadInputs = {

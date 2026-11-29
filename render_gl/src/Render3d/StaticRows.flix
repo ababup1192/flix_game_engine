@@ -459,13 +459,15 @@ mod Render3d.StaticRows {
                    steps: BuildSteps[a]): a \ IO =
         ensureWith(planner, cache, gen, g, variant, coverage, SceneOf.SceneOf(scene), StepsOf.StepsOf(steps))
 
+    // WhyNot: 下の段（stepOrShow・finishNow・workFor ほか）を展開させない — a ごとの本文がこの def へ写され、ensureWith の Simplifier が重い。
+    //   どれも集まり 1 つにコマ 1 回なので、呼び出しの代金は見えない。
     def ensureWith(planner: Planner, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: SceneOf,
                    steps: StepsOf[a]): a \ IO =
         let deadline = deadlineOf(cache, gen);
         let f = Scene3d.staticGroupFieldsOf(g);
         let items = unchecked_cast(f#items as Object);
         let held = Map.getWithDefault(f#name, Nil, Ref.get(cache#entries));
-        match List.find(e -> isSameGroup(f, e) and e#variant == variant and e#items.containsKey(items), held) {
+        match sameEntryOf(f, variant, items, held) {
             case Some(e) =>
                 Array.put(gen, 0, e#lastUsed);
                 settle(cache, f#name, variant, retireOf(steps));
@@ -479,7 +481,12 @@ mod Render3d.StaticRows {
                 }
         }
 
+    /// held のうち、f と同じ集まり（items の値・外した鍵・tint）を variant で作った控え。
+    def sameEntryOf(f: Scene3d.StaticGroupFields, variant: String, items: Object, held: List[Entry[a]]): Option[Entry[a]] \ IO =
+        List.find(e -> isSameGroup(f, e) and e#variant == variant and e#items.containsKey(items), held)
+
     /// 作りかけ w を今のコマの予算まで進め、作り終えたら控えに入れてその物、まだなら前の控え shown の物。
+    @DontInline
     def stepOrShow(planner: Planner, cache: Cache[a], gen: Int64, f: Scene3d.StaticGroupFields, variant: String, steps: StepsOf[a], deadline: Int64,
                    shown: Entry[a], w: Work[a]): a \ IO =
         Array.put(gen, 0, w#lastStep);
@@ -503,6 +510,7 @@ mod Render3d.StaticRows {
         }
 
     /// g をこのコマで作り終えて控えに入れた物（先に上げる宣言の作りかけがあれば、その続きから）。
+    @DontInline
     def finishNow(planner: Planner, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: SceneOf,
                   steps: StepsOf[a]): a \ IO =
         let f = Scene3d.staticGroupFieldsOf(g);
@@ -536,7 +544,7 @@ mod Render3d.StaticRows {
         let f = Scene3d.staticGroupFieldsOf(g);
         let items = unchecked_cast(f#items as Object);
         let held = Map.getWithDefault(f#name, Nil, Ref.get(cache#entries));
-        match List.find(e -> isSameGroup(f, e) and e#variant == variant and e#items.containsKey(items), held) {
+        match sameEntryOf(f, variant, items, held) {
             case Some(e) =>
                 Array.put(gen, 0, e#lastUsed);
                 Some(e#payload)
@@ -544,6 +552,7 @@ mod Render3d.StaticRows {
         }
 
     /// prepareAhead の、控えに無い集まり g の作りかけ（無ければ始める）を deadline まで進める形。
+    @DontInline
     def stepAhead(planner: Planner, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: SceneOf,
                   steps: StepsOf[a], deadline: Int64): Option[a] \ IO =
         let f = Scene3d.staticGroupFieldsOf(g);
@@ -584,6 +593,7 @@ mod Render3d.StaticRows {
         insertEntry(planner, cache, gen, Scene3d.staticGroupFieldsOf(g), variant, made, retireOf(steps))
 
     /// 作り直しの間に描く控え: held のうち variant が同じで items の値が違う物（一番最近描いた物）。items の値が同じ控えがあれば None（外した鍵か tint だけが違う）。
+    @DontInline
     def shownWhileBuilding(held: List[Entry[a]], variant: String, items: Object): Option[Entry[a]] \ IO =
         let same = List.filter(e -> e#variant == variant, held);
         if (List.exists(e -> e#items.containsKey(items), same)) None
@@ -591,6 +601,7 @@ mod Render3d.StaticRows {
 
     /// g の作りかけ（同じ集まりの作りかけがあればそれ、無ければ始める）。作り終えていない別の値の作りかけは捨てて始め直し、
     /// 始め直しが上限を超えた (名前, variant) は None（1 コマで作る。控えに当たるまで続ける）。
+    @DontInline
     def workFor(planner: Planner, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: SceneOf,
                 retire: a -> Unit \ IO): Option[Work[a]] \ IO =
         let f = Scene3d.staticGroupFieldsOf(g);
@@ -607,6 +618,7 @@ mod Render3d.StaticRows {
         }
 
     /// (name, variant) の集まりが控えに当たった: 作りかけを捨て（前の値へ戻った）、始め直しの数を 0 に戻す。
+    @DontInline
     def settle(cache: Cache[a], name: String, variant: String, retire: a -> Unit \ IO): Unit \ IO =
         if (Map.memberOf(name, Ref.get(cache#works))) dropWork(cache, name, variant, retire) else ();
         if (Map.memberOf((name, variant), Ref.get(cache#remakes))) Ref.put(Map.remove((name, variant), Ref.get(cache#remakes)), cache#remakes) else ()
@@ -625,6 +637,7 @@ mod Render3d.StaticRows {
 
     /// 作った物 made を控えに入れて返す。同じ名前・同じ variant の控えのうち今のコマで使っていない物を retire へ渡す。
     // WhyNot: ほかの variant の控えを手放さない — 同じ集まりの別の場面（奥行きの書き出し）が、まだ作りかけの間に描いている前の控えかもしれない。使わなくなれば sweep が手放す。
+    @DontInline
     def insertEntry(planner: Planner, cache: Cache[a], gen: Int64, f: Scene3d.StaticGroupFields, variant: String, made: a, retire: a -> Unit \ IO): a \ IO =
         let items = unchecked_cast(f#items as Object);
         let held = Map.getWithDefault(f#name, Nil, Ref.get(cache#entries));
@@ -656,19 +669,35 @@ mod Render3d.StaticRows {
         else ()
 
     /// idle のコマより長く描かなかった集まりの物と、長く進めなかった作りかけを retire へ渡して控えから外す。
+    // WhyNot: 呼ぶ所へ展開させない — retire と中の lambda ごと backend の endFrame へ写され、呼び手の Simplifier が重い（clear・clearWhere・forEachHeld も同じ）。
+    @DontInline
     pub def sweep(cache: Cache[a], gen: Int64, idle: Int64, retire: a -> Unit \ ef): Unit \ ef + IO =
-        let isStale = (e: Entry[a]) -> Array.get(0, e#lastUsed) + idle < gen;
         let all = Ref.get(cache#entries);
-        Map.forEach((_, es) -> List.forEach(e -> if (isStale(e)) retire(e#payload) else (), es), all);
-        Ref.put(all |> Map.map(List.filter(e -> not isStale(e))) |> Map.filter(es -> not List.isEmpty(es)), cache#entries);
-        let isStaleWork = (w: Work[a]) -> Array.get(0, w#lastStep) + idle < gen;
+        Map.forEach((_, es) -> List.forEach(retireEntryIf(isStaleEntry(gen, idle), retire), es), all);
+        Ref.put(all |> Map.map(List.filter(e -> not isStaleEntry(gen, idle, e))) |> Map.filter(es -> not List.isEmpty(es)), cache#entries);
         let works = Ref.get(cache#works);
-        Map.forEach((_, ws) -> List.forEach(w -> if (isStaleWork(w)) Ref.get(madeOf(w#build)) |> Option.forEach(retire) else (), ws), works);
-        Ref.put(works |> Map.map(List.filter(w -> not isStaleWork(w))) |> Map.filter(ws -> not List.isEmpty(ws)), cache#works);
-        let live = (name: String) -> Map.memberOf(name, Ref.get(cache#entries)) or Map.memberOf(name, Ref.get(cache#works));
-        Ref.put(Ref.get(cache#remakes) |> Map.filterWithKey((k, _) -> live(fst(k))), cache#remakes)
+        Map.forEach((_, ws) -> List.forEach(retireWorkIf(isStaleWork(gen, idle), retire), ws), works);
+        Ref.put(works |> Map.map(List.filter(w -> not isStaleWork(gen, idle, w))) |> Map.filter(ws -> not List.isEmpty(ws)), cache#works);
+        dropDeadRemakes(cache)
+
+    def isStaleEntry(gen: Int64, idle: Int64, e: Entry[a]): Bool \ IO = Array.get(0, e#lastUsed) + idle < gen
+
+    def isStaleWork(gen: Int64, idle: Int64, w: Work[a]): Bool \ IO = Array.get(0, w#lastStep) + idle < gen
+
+    def retireEntryIf(drop: Entry[a] -> Bool \ ef1, retire: a -> Unit \ ef2, e: Entry[a]): Unit \ ef1 + ef2 =
+        if (drop(e)) retire(e#payload) else ()
+
+    def retireWorkIf(drop: Work[a] -> Bool \ ef1, retire: a -> Unit \ ef2, w: Work[a]): Unit \ ef1 + ef2 + IO =
+        if (drop(w)) Ref.get(madeOf(w#build)) |> Option.forEach(retire) else ()
+
+    /// 控えにも作りかけにも無い名前の始め直しの数を外す。
+    def dropDeadRemakes(cache: Cache[a]): Unit \ IO =
+        let entries = Ref.get(cache#entries);
+        let works = Ref.get(cache#works);
+        Ref.put(Ref.get(cache#remakes) |> Map.filterWithKey((k, _) -> Map.memberOf(fst(k), entries) or Map.memberOf(fst(k), works)), cache#remakes)
 
     /// 控えの物と作りかけを全部 retire へ渡して外す（材質の番号が替わった時・描き手を手放す時）。
+    @DontInline
     pub def clear(cache: Cache[a], retire: a -> Unit \ ef): Unit \ ef + IO =
         Map.forEach((_, es) -> List.forEach(e -> retire(e#payload), es), Ref.get(cache#entries));
         Ref.put(Map.empty(), cache#entries);
@@ -680,14 +709,23 @@ mod Render3d.StaticRows {
     /// 置く前の作りかけは残す（行と番号は Place で振るので、捨てた番号を持たない）。
     // WhyNot: 置き場が何か捨てたら控えと作りかけを全部外す、としない — 上限を超えたゲームでは関わりの無い絵が数コマごとに捨てられ、そのたびに描いている集まりと宣言の集まりを全部作り直す。
     // WhyNot: 始め直しの数（remakes）を消さない — 数は値が替わり続ける集まりを 1 コマで作る道へ移すための物で、置き場の都合で外した作りかけは値が替わったのではない。
+    @DontInline
     pub def clearWhere(cache: Cache[a], isBroken: a -> Bool \ ef, retire: a -> Unit \ ef): Unit \ ef + IO =
-        let split = Ref.get(cache#entries) |> Map.map(List.partition(e -> isBroken(e#payload)));
-        Map.forEach((_, parts) -> List.forEach(e -> retire(e#payload), fst(parts)), split);
-        Ref.put(split |> Map.map(snd) |> Map.filter(es -> not List.isEmpty(es)), cache#entries);
-        let isBrokenWork = (w: Work[a]) -> Ref.get(madeOf(w#build)) |> Option.exists(isBroken);
-        let works = Ref.get(cache#works) |> Map.map(List.partition(isBrokenWork));
-        Map.forEach((_, parts) -> List.forEach(w -> Ref.get(madeOf(w#build)) |> Option.forEach(retire), fst(parts)), works);
-        Ref.put(works |> Map.map(snd) |> Map.filter(ws -> not List.isEmpty(ws)), cache#works)
+        clearEntriesWhere(cache#entries, isBroken, retire);
+        clearWorksWhere(cache#works, isBroken, retire)
+
+    def clearEntriesWhere(entries: Ref[Map[String, List[Entry[a]]], Static], isBroken: a -> Bool \ ef, retire: a -> Unit \ ef): Unit \ ef + IO =
+        let split = Map.map(List.partition((e: Entry[a]) -> isBroken(e#payload)), Ref.get(entries));
+        Map.forEach((_, parts) -> List.forEach((e: Entry[a]) -> retire(e#payload), fst(parts)), split);
+        Ref.put(split |> Map.map(snd) |> Map.filter(es -> not List.isEmpty(es)), entries)
+
+    def clearWorksWhere(works: Ref[Map[String, List[Work[a]]], Static], isBroken: a -> Bool \ ef, retire: a -> Unit \ ef): Unit \ ef + IO =
+        let split = Map.map(List.partition(isMadeWhere(isBroken)), Ref.get(works));
+        Map.forEach((_, parts) -> List.forEach((w: Work[a]) -> Ref.get(madeOf(w#build)) |> Option.forEach(retire), fst(parts)), split);
+        Ref.put(split |> Map.map(snd) |> Map.filter(ws -> not List.isEmpty(ws)), works)
+
+    /// 作りかけ w が置いた物を持ち、それが isBroken に当たるか。
+    def isMadeWhere(isBroken: a -> Bool \ ef, w: Work[a]): Bool \ ef + IO = Ref.get(madeOf(w#build)) |> Option.exists(isBroken)
 
     /// 控えにある集まりの物の数。
     pub def sizeOf(cache: Cache[a]): Int32 \ IO = Map.foldLeft((n, es) -> n + List.length(es), 0, Ref.get(cache#entries))
@@ -696,6 +734,7 @@ mod Render3d.StaticRows {
     pub def buildingCountOf(cache: Cache[a]): Int32 \ IO = Map.foldLeft((n, ws) -> n + List.length(ws), 0, Ref.get(cache#works))
 
     /// 控えにある物を全部 f に渡す（コマの終わりに backend が中の物を締める）。
+    @DontInline
     pub def forEachHeld(f: a -> Unit \ ef, cache: Cache[a]): Unit \ ef + IO =
         Map.forEach((_, es) -> List.forEach(e -> f(e#payload), es), Ref.get(cache#entries))
 }

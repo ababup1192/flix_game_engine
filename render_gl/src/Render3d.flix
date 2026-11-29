@@ -386,15 +386,27 @@ mod Render3d {
         // 影の地図は Design の場面より先に描く — Design の場面の塗りがその地図を読む。
         let shadows = timed(counts, Phase.Shadows, () -> renderShadows(gl, state, gen, instanceTexture, measure, List.zip(shadowPasses, carried)));
         let designCount = Array#{0} @ Static;
-        let items = List.zip(List.zip(plans, lists), List.zip(shadows, carried)) |> List.map(pls -> {
-            let ((plan, passes), (shadow, cs)) = pls;
-            let inputs = { passes = passes, materials = materials, shadows = shadow,
-                           jointTexture = jointTexture, instanceTexture = instanceTexture, carried = cs, framebuffer = framebuffer };
-            sceneItemOf(gl, state, gen, textureOf, format, designCount, inputs, plan#cmd)
-        });
-        let movedTarget = Array.get(0, designCount) > 0 or List.exists(s -> Option.nonEmpty(s#spot) or Option.nonEmpty(s#sun) or Option.nonEmpty(s#point), shadows);
+        let shared = { materials = materials, jointTexture = jointTexture, instanceTexture = instanceTexture, framebuffer = framebuffer };
+        let items = List.zip(List.zip(plans, lists), List.zip(shadows, carried))
+            |> List.map(sceneItemOfPlan(gl, state, gen, textureOf, format, designCount, shared));
+        let movedTarget = Array.get(0, designCount) > 0 or List.exists(hasShadowMap, shadows);
         if (movedTarget) gl.bindFramebuffer(GlConst.FRAMEBUFFER, framebuffer) else ();
         items
+
+    /// prepareScenes の、どの場面にも同じ inputs の欄。
+    type alias SharedInputs = { materials = MaterialTable, jointTexture = Option[Int32], instanceTexture = Option[Int32], framebuffer = Int32 }
+
+    /// 場面 1 つの計画・行・影の地図・持ち越した集まり（pls）から 2D の並びへ出す形（sceneItemOf）。
+    def sceneItemOfPlan(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
+                        format: RenderTarget.Format, designCount: Array[Int32, Static], shared: SharedInputs,
+                        pls: ((Render3d.ScenePlan.ScenePlan[MeshBatch], Render3d.SceneList.ScenePasses), (SceneShadows, List[Render3d.GlStatic.CarriedDraw]))): SceneItem \ IO =
+        let ((plan, passes), (shadow, cs)) = pls;
+        let inputs = { passes = passes, materials = shared#materials, shadows = shadow, jointTexture = shared#jointTexture,
+                       instanceTexture = shared#instanceTexture, carried = cs, framebuffer = shared#framebuffer };
+        sceneItemOf(gl, state, gen, textureOf, format, designCount, inputs, plan#cmd)
+
+    /// s が影の地図を 1 枚でも持つか（描き先を替えた）。
+    def hasShadowMap(s: SceneShadows): Bool = Option.nonEmpty(s#spot) or Option.nonEmpty(s#sun) or Option.nonEmpty(s#point)
 
     /// prepareScenes の前半の答え（どれも場面と同じ並び）。plans = 1 体ごとの値の番号を振った計画・lists = 場面の pass と行・
     /// shadowPasses = 影の地図の pass・carried = 持ち越した集まり。
@@ -407,21 +419,38 @@ mod Render3d {
     /// 場面 cmds を計画し、行を組み、姿勢と 1 体ごとの値を上げる（samples = 描き先の標本の数）。
     def planFrame(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
                   samples: Int32, cmds: List[Scene3d.RenderCmd]): FramePlan \ IO =
-        let { planner = planner | _ } = state;
+        let planner = state#planner;
         let caps = planCapsOf(gl, state);
         let tables = tablesOf(gl, state, gen, textureOf);
-        let carried = cmds |> List.map(cmd -> Render3d.GlStatic.carriedOf(gl, state, gen, tables, coverageOf(caps, samples, cmd#scene), cmd#scene));
-        let perFrame = List.zip(cmds, carried) |> List.map(match (cmd, cs) -> (cmd, Render3d.StaticRows.perFrameOf(cmd#scene, List.map(c -> c#carried#rows, cs))));
-        let grouped = groupScenesWith(planner, caps, samples, perFrame);
+        let carried = List.map(carriedOfCmd(gl, state, gen, tables, caps, samples), cmds);
+        let grouped = groupScenesWith(planner, caps, samples, List.zipWith(perFrameOfCmd, cmds, carried));
         let materials = resolveMaterials(gl, state, gen, grouped#requests);
         let (planned, rows) = planScenes(planner, caps, materials#orders, grouped);
         let joints = Render3d.GlRows.JointTexture.upload(gl, state, gen, rows);
         let (numbered, instances) = Render3d.GlRows.Instancing.upload(gl, state, gen, planned, grouped#members);
-        let contexts = List.map(plan -> contextOf(tables, plan#cmd#scene), numbered);
-        let lists = List.zip(contexts, numbered) |> List.map(match (ctx, plan) -> buildScenePasses(ctx, plan));
-        let shadowUses = Render3d.ShadowMaps.assign(planner, List.map(plan -> plan#shadowPlans, numbered));
-        let shadowPasses = List.zip(List.zip(contexts, shadowUses), numbered) |> List.map(match ((ctx, uses), plan) -> Render3d.ShadowMaps.buildPasses(ctx, uses, plan));
+        let contexts = List.map(contextOfPlan(tables), numbered);
+        let lists = List.zipWith(buildScenePasses, contexts, numbered);
+        let shadowPasses = shadowPassesOf(planner, contexts, numbered);
         { plans = numbered, lists = lists, materials = materials, jointTexture = joints, instanceTexture = instances, shadowPasses = shadowPasses, carried = carried }
+
+    // WhyNot: planFrame の lambda のまま置かない — 呼び先が lambda ごと planFrame へ展開され、planFrame の Simplifier が重い（下の 4 つも同じ）。
+    @DontInline
+    def carriedOfCmd(gl: GlContext, state: State, gen: Int64, tables: Render3d.SceneList.Tables, caps: PlanCaps, samples: Int32,
+                     cmd: Scene3d.RenderCmd): List[Render3d.GlStatic.CarriedDraw] \ IO =
+        Render3d.GlStatic.carriedOf(gl, state, gen, tables, coverageOf(caps, samples, cmd#scene), cmd#scene)
+
+    @DontInline
+    def perFrameOfCmd(cmd: Scene3d.RenderCmd, cs: List[Render3d.GlStatic.CarriedDraw]): (Scene3d.RenderCmd, List[Scene3d.Instance3d]) =
+        (cmd, Render3d.StaticRows.perFrameOf(cmd#scene, List.map(c -> c#carried#rows, cs)))
+
+    def contextOfPlan(tables: Render3d.SceneList.Tables, plan: Render3d.ScenePlan.ScenePlan[MeshBatch]): Render3d.SceneList.Context =
+        contextOf(tables, plan#cmd#scene)
+
+    @DontInline
+    def shadowPassesOf(planner: Render3d.ScenePlan.Planner, contexts: List[Render3d.SceneList.Context],
+                       numbered: List[Render3d.ScenePlan.ScenePlan[MeshBatch]]): List[List[Render3d.ShadowMaps.ShadowPass]] \ IO =
+        let shadowUses = Render3d.ShadowMaps.assign(planner, List.map(plan -> plan#shadowPlans, numbered));
+        List.zipWith((ctxUses, plan) -> Render3d.ShadowMaps.buildPasses(fst(ctxUses), snd(ctxUses), plan), List.zip(contexts, shadowUses), numbered)
 
     /// 場面 cmd を 2D の並びへ出す形にする。Design の場面はここで描き先へ描き、designCount（このコマの Design の場面の数）を 1 つ進める。
     def sceneItemOf(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
@@ -558,7 +587,7 @@ mod Render3d {
         let { timeHolder = timeHolder, counts = counts, planner = planner | _ } = state;
         let { time = time, sky = sky, environment = environment, textures = sceneTextures, camera = sceneCamera | _ } = scene;
         let { viewport = viewport, scissor = scissor, fillBackground = fillBackground | _ } = area;
-        let { shadows = shadows, jointTexture = jointTexture, instanceTexture = instanceTexture, carried = carried, framebuffer = framebuffer, passes = passes | _ } = inputs;
+        let { shadows = shadows, framebuffer = framebuffer | _ } = inputs;
         Array.put(time, 0, timeHolder);
         discard programsOf(gl, state);
         let background = if (fillBackground and Option.isEmpty(sky)) environment#background else None;
@@ -568,29 +597,42 @@ mod Render3d {
         let source = { textureOf = textureOf, own = sceneTextures |> List.map(t -> (Texture3d.name(t), t)) |> List.toMap };
         let environmentLevels = bindEnvironmentMap(gl, state, gen, source, scene);
         if (fillBackground) drawSky(gl, state, viewport, scene) else ();
-        let picked = Scene3d.pickLights(scene);
         noteDroppedLights(state, scene);
         Render3d.ScenePlan.noteStaticGroupHint(planner, Render3d.StaticRows.itemCountOf(scene), scene);
-        let lights = Render3d.Light.withScreenAo(viewport#width, viewport#height, scene, withPsxTarget(viewport, lightDataOf(picked, environmentLevels)));
-        let view = matrixArray(Camera3d.viewMatrix(sceneCamera));
-        let proj = matrixArray(Camera3d.projectionMatrix(sceneCamera, Scene3d.aspectOf(scene)));
-        let camera = { view = view, proj = proj, lights = lights, shadows = shadows, variant = variant };
-        Render3d.GlRows.DataTexture.bind(gl, jointTextureUnit(), jointTexture);
-        Render3d.GlRows.DataTexture.bind(gl, instanceTextureUnit(), instanceTexture);
-        Render3d.GlStatic.setTime(time, carried);
-        carried |> List.forEach(c -> uploadRows(gl, state, gen, source, Render3d.GlStatic.inputsOf(inputs, c), 0));
-        Render3d.Counts.countInstances(counts, 0, List.sumWith(c -> c#carried#rows#combinedAway, carried));
-        uploadRows(gl, state, gen, source, inputs, Render3d.StaticRows.itemCountOf(scene) + Render3d.StaticRows.multiMeshCountOf(scene));
+        let camera = cameraOf(viewport, scene, environmentLevels, shadows, variant);
+        uploadSceneRows(gl, state, gen, source, inputs, scene);
         let ctx = { camera = camera, eye = sceneCamera#eye, source = source, billboard = Render3d.VariantPrograms.billboardProgramFor(gl, state, variant), scene = scene,
                     aoMask = aoMask };
         let (callsBefore, meshBefore) = Render3d.Counts.drawCallsSoFar(counts);
         if (Render3d.GpuSpans.skipsColorDraws()) ()
         else if (Render3d.ScreenPasses.isShown(scene)) aoMask |> Option.forEach(Render3d.GlScreenPasses.drawShow(gl, state, viewport, scene))
-        else passes |> List.forEach(match (spec, list) -> drawPass(gl, state, gen, ctx, inputs, spec, list));
+        else drawPasses(gl, state, gen, ctx, inputs);
         let (callsAfter, meshAfter) = Render3d.Counts.drawCallsSoFar(counts);
         Render3d.ScenePlan.noteDrawCallHint(planner, callsAfter - callsBefore, meshAfter - meshBefore);
         releaseEnvironmentMap(gl, scene);
         endScene(gl)
+
+    /// 場面 scene を viewport へ描く時の目と光の値（environmentLevels = 環境マップの段の数・bindEnvironmentMap）。
+    def cameraOf(viewport: PixelBox, scene: Scene3d.Scene3dCmd, environmentLevels: Int32, shadows: SceneShadows, variant: ShaderVariant): CameraData \ IO =
+        let sceneCamera = scene#camera;
+        let picked = Scene3d.pickLights(scene);
+        let lights = Render3d.Light.withScreenAo(viewport#width, viewport#height, scene, withPsxTarget(viewport, lightDataOf(picked, environmentLevels)));
+        let view = matrixArray(Camera3d.viewMatrix(sceneCamera));
+        let proj = matrixArray(Camera3d.projectionMatrix(sceneCamera, Scene3d.aspectOf(scene)));
+        { view = view, proj = proj, lights = lights, shadows = shadows, variant = variant }
+
+    /// 場面の joint texture と 1 体ごとの値のテクスチャを貼り、持ち越した集まりの行と場面の行の形と絵を上げる。
+    def uploadSceneRows(gl: GlContext, state: State, gen: Int64, source: TextureSource, inputs: SceneInputs, scene: Scene3d.Scene3dCmd): Unit \ IO =
+        let carried = inputs#carried;
+        Render3d.GlRows.DataTexture.bind(gl, jointTextureUnit(), inputs#jointTexture);
+        Render3d.GlRows.DataTexture.bind(gl, instanceTextureUnit(), inputs#instanceTexture);
+        Render3d.GlStatic.setTime(scene#time, carried);
+        carried |> List.forEach(c -> uploadRows(gl, state, gen, source, Render3d.GlStatic.inputsOf(inputs, c), 0));
+        Render3d.Counts.countInstances(state#counts, 0, List.sumWith(c -> c#carried#rows#combinedAway, carried));
+        uploadRows(gl, state, gen, source, inputs, Render3d.StaticRows.itemCountOf(scene) + Render3d.StaticRows.multiMeshCountOf(scene))
+
+    def drawPasses(gl: GlContext, state: State, gen: Int64, ctx: PassContext, inputs: SceneInputs): Unit \ IO =
+        inputs#passes |> List.forEach(match (spec, list) -> drawPass(gl, state, gen, ctx, inputs, spec, list))
 
     /// 光の値 d の psxTarget を、描き先の矩形 viewport（GL の左下が原点の画素）にする（PS1 風の変種のディザの格子と頂点の丸めの描き先）。
     def withPsxTarget(viewport: PixelBox, d: LightData): LightData \ IO =

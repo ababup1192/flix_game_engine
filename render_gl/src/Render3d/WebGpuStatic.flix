@@ -92,28 +92,38 @@ mod Render3d.WebGpuStatic {
     /// 集まりを作る仕事（StaticRows.BuildSteps）: 形を作る・材質の program を組む・行を置く・材質の絵を 1 枚ずつ上げる。
     def stepsOf(st: StaticCache, b: Builder, scene: Scene3d.Scene3dCmd): StaticRows.BuildSteps[Carried] \ IO =
         let programs = Ref.fresh(Static, Vector.empty());
-        let resolve = (requests: Vector[Render3d.ScenePlan.MaterialRequest]) -> {
-            let found = WebGpuMaterials.programsFor(b#materials, b#noteBuild, requests);
-            Ref.put(found, programs);
-            WebGpuMaterials.ordersOf(found)
-        };
         let source = lazy b#sourceOf(scene);
         let kept = Ref.fresh(Static, Set.empty());
-        // WhyNot: 上げ終えた絵を上げる段の間に古いままにしない — 置き場の上限を超えたゲームでは 2 コマ後に捨てられ、その番号を持つ作りかけを外して始め直し、上げる段が数コマかかる集まりは作り終わらない。
-        let keepOnce = (c: Carried) -> {
-            let id = System.identityHashCode(c#instances);
-            if (Set.memberOf(id, Ref.get(kept))) () else { Ref.put(Set.insert(id, Ref.get(kept)), kept); keep(b, b#tables#gen, c) }
-        };
-        { tables = b#tables, resolve = resolve,
-          prepareMesh = mesh -> discard MeshTable.ensure(b#tables#meshes, b#allocator, b#tables#gen, mesh),
-          prepareMaterial = request -> discard WebGpuMaterials.programsFor(b#materials, b#noteBuild, Vector#{request}),
-          place = rows -> placeCarried(b, nextSerial(st), Ref.get(programs), rows),
-          uploadCount = c -> Vector.length(c#textureRows),
-          uploadAt = (c, k) -> {
-              keepOnce(c);
-              WebGpuMaterials.uploadTexturesAt(b#materials, force source, b#registered, b#tables#gen, c#rows#list, Vector#{Vector.get(k, c#textureRows)})
-          },
+        { tables = b#tables, resolve = resolveInto(b, programs),
+          prepareMesh = prepareMesh(b),
+          prepareMaterial = prepareMaterial(b),
+          place = placeNext(st, b, programs),
+          uploadCount = uploadCountOf,
+          uploadAt = uploadTextureAt(b, source, kept),
           retire = retire(st) }
+
+    /// requests への材質の program を programs に控え、順の番号を返す。
+    def resolveInto(b: Builder, programs: Ref[Vector[Option[WebGpuMaterials.Program]], Static], requests: Vector[Render3d.ScenePlan.MaterialRequest]): Vector[Int32] \ IO =
+        let found = WebGpuMaterials.programsFor(b#materials, b#noteBuild, requests);
+        Ref.put(found, programs);
+        WebGpuMaterials.ordersOf(found)
+
+    def prepareMesh(b: Builder, mesh: Mesh3d.Mesh3d): Unit \ IO = discard MeshTable.ensure(b#tables#meshes, b#allocator, b#tables#gen, mesh)
+
+    def prepareMaterial(b: Builder, request: Render3d.ScenePlan.MaterialRequest): Unit \ IO =
+        discard WebGpuMaterials.programsFor(b#materials, b#noteBuild, Vector#{request})
+
+    def placeNext(st: StaticCache, b: Builder, programs: Ref[Vector[Option[WebGpuMaterials.Program]], Static], rows: CarriedRows): Carried \ IO =
+        placeCarried(b, nextSerial(st), Ref.get(programs), rows)
+
+    def uploadCountOf(c: Carried): Int32 = Vector.length(c#textureRows)
+
+    /// c の k 番目の材質の絵を上げる。kept = 使った物にした c（1 体ごとの値の buffer の identityHashCode）。
+    // WhyNot: 上げ終えた絵を上げる段の間に古いままにしない — 置き場の上限を超えたゲームでは 2 コマ後に捨てられ、その番号を持つ作りかけを外して始め直し、上げる段が数コマかかる集まりは作り終わらない。
+    def uploadTextureAt(b: Builder, source: Lazy[TextureSource], kept: Ref[Set[Int32], Static], c: Carried, k: Int32): Unit \ IO =
+        let id = System.identityHashCode(c#instances);
+        if (Set.memberOf(id, Ref.get(kept))) () else { Ref.put(Set.insert(id, Ref.get(kept)), kept); keep(b, b#tables#gen, c) };
+        WebGpuMaterials.uploadTexturesAt(b#materials, force source, b#registered, b#tables#gen, c#rows#list, Vector#{Vector.get(k, c#textureRows)})
 
     /// 作った行 rows を GPU に置く（形を作り、1 体ごとの値と材質の値の buffer を作って書く）。programs = 行の欄 1 が引く材質の program。
     def placeCarried(b: Builder, serial: Int64, programs: Vector[Option[WebGpuMaterials.Program]], rows: StaticRows.CarriedRows): Carried \ IO =

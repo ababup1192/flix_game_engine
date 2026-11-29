@@ -26,10 +26,12 @@ pub mod Render3d.InstanceValues {
     }
 
     /// plan の全部の batch へ f を当てる（色・深度の場面の batch の後にその場面の影の batch）。
+    // WhyNot: 呼ぶ所へ展開させない — mapBatchesWithMultiMeshes と同じ。
+    @DontInline
     pub def mapBatches(f: PackMode -> SpanBatch -> MeshBatch \ ef, plan: ScenePlan[SpanBatch]): ScenePlan[MeshBatch] \ ef =
         let lit = f(PackMode.Lit);
         let shadowDepth = f(PackMode.ShadowDepth);
-        let material = d -> { handle = d#handle, order = d#order, kind = d#kind, material = d#material, batch = lit(d#batch) };
+        let material = (d: MaterialBatch[SpanBatch]) -> { handle = d#handle, order = d#order, kind = d#kind, material = d#material, batch = lit(d#batch) };
         let draws = plan#draws;
         { cmd = plan#cmd, mainPass = plan#mainPass,
           draws = { plain = List.map(lit, draws#plain), skinned = List.map(lit, draws#skinned),
@@ -49,30 +51,47 @@ pub mod Render3d.InstanceValues {
     /// mapBatches に、plan#multis を 1 つ 1 本の batch として足した物。場面の pass は材質があれば opaque・無ければ plain の後ろ、影の地図の pass は plain の後ろ。
     /// 群れ全体の境界がどの pass の視錐台にも掛からない物は詰めない。g = 1 つの MultiMesh の並びを詰めて番号を振る関数（numberMultiMesh）。
     // WhyNot: 影の地図の pass ごとに詰め直さない — 1 体の並びは場面の pass と同じ位置に world と姿勢の行を持ち、点光源の影は面 6 つ × 灯りの数だけ詰め直すことになる。
+    // WhyNot: 呼ぶ所へ展開させない — f と g の部分適用ごとに本文が呼び手へ写され、呼び手の Simplifier が重い。
+    @DontInline
     pub def mapBatchesWithMultiMeshes(f: PackMode -> SpanBatch -> MeshBatch \ ef, g: MultiMesh3d.MultiMesh3d -> MeshBatch \ ef,
                                       plan: ScenePlan[SpanBatch]): ScenePlan[MeshBatch] \ ef =
         let mapped = mapBatches(f, plan);
         if (List.isEmpty(plan#multis)) mapped
         else {
             let sceneFrustum = Scene3d.frustumOf(plan#cmd#scene);
-            let numbered = plan#multis |> List.map(mp -> {
-                let lit = Render3d.MultiMeshPlan.isVisibleIn(sceneFrustum, mp#mesh);
-                let shadows = mapped#shadowPlans |> List.map(sp -> Render3d.MultiMeshPlan.isVisibleIn(sp#caster#frustum, mp#mesh));
-                let batch = if (lit or List.exists(identity, shadows)) Some(g(mp#mesh)) else None;
-                (mp, lit, shadows, batch)
-            });
-            let litOf = (want: Bool) -> numbered |> List.filterMap(match (mp, lit, _, batch) ->
-                if (lit and Option.nonEmpty(mp#material) == want) batch |> Option.map(b -> (mp, b)) else None);
-            let plain = litOf(false) |> List.map(snd);
-            let opaque = litOf(true) |> List.filterMap(match (mp, b) ->
-                mp#material |> Option.map(match (handle, order, kind, m) -> { handle = handle, order = order, kind = kind, material = m, batch = b }));
+            let casters = List.map(sp -> sp#caster#frustum, mapped#shadowPlans);
+            let numbered = List.map(numberedMultiOf(g, sceneFrustum, casters), plan#multis);
             let draws = mapped#draws;
-            let shadowPlans = mapped#shadowPlans |> List.mapWithIndex((k, sp) -> {
-                let extra = numbered |> List.filterMap(match (_, _, shadows, batch) -> if (List.nth(k, shadows) == Some(true)) batch else None);
-                { plain = List.append(sp#plain, extra) | sp }
-            });
-            { draws = { plain = List.append(draws#plain, plain), opaque = List.append(draws#opaque, opaque) | draws }, shadowPlans = shadowPlans | mapped }
+            let shadowPlans = mapped#shadowPlans |> List.mapWithIndex((k, sp) -> { plain = List.append(sp#plain, shadowExtraOf(numbered, k)) | sp });
+            { draws = { plain = List.append(draws#plain, litPlainOf(numbered)), opaque = List.append(draws#opaque, litOpaqueOf(numbered)) | draws },
+              shadowPlans = shadowPlans | mapped }
         }
+
+    /// 番号を振った MultiMesh 1 つ。lit = 場面の pass の視錐台に掛かるか・shadows = 影の地図の pass ごとに掛かるか・batch = 詰めた batch（どの pass にも掛からなければ None）。
+    type alias NumberedMulti = { planned = Render3d.MultiMeshPlan.Planned, lit = Bool, shadows = List[Bool], batch = Option[MeshBatch] }
+
+    def numberedMultiOf(g: MultiMesh3d.MultiMesh3d -> MeshBatch \ ef, sceneFrustum: Frustum.Frustum, casters: List[Frustum.Frustum],
+                        mp: Render3d.MultiMeshPlan.Planned): NumberedMulti \ ef =
+        let lit = Render3d.MultiMeshPlan.isVisibleIn(sceneFrustum, mp#mesh);
+        let shadows = List.map(c -> Render3d.MultiMeshPlan.isVisibleIn(c, mp#mesh), casters);
+        let batch = if (lit or List.exists(identity, shadows)) Some(g(mp#mesh)) else None;
+        { planned = mp, lit = lit, shadows = shadows, batch = batch }
+
+    /// 場面の pass に掛かる、材質の無い物の batch（来た順）。
+    def litPlainOf(numbered: List[NumberedMulti]): List[MeshBatch] =
+        List.filterMap(n -> if (n#lit and Option.isEmpty(n#planned#material)) n#batch else None, numbered)
+
+    /// 場面の pass に掛かる、材質のある物の batch（来た順）。
+    def litOpaqueOf(numbered: List[NumberedMulti]): List[MaterialBatch[MeshBatch]] =
+        List.filterMap(n -> if (n#lit) Option.flatMap(b -> Option.map(materialBatchOf(b), n#planned#material), n#batch) else None, numbered)
+
+    def materialBatchOf(b: MeshBatch, m: (Int32, Int32, Render3d.ProgramKey.ProgramKind, Scene3d.MaterialFields)): MaterialBatch[MeshBatch] =
+        let (handle, order, kind, material) = m;
+        { handle = handle, order = order, kind = kind, material = material, batch = b }
+
+    /// k 番目の影の地図の pass に掛かる物の batch（来た順）。
+    def shadowExtraOf(numbered: List[NumberedMulti], k: Int32): List[MeshBatch] =
+        List.filterMap(n -> if (List.nth(k, n#shadows) == Some(true)) n#batch else None, numbered)
 
     /// MultiMesh mm の体を next の番号から out へ詰め、番号を振った batch を返す（頭は形を原点に置いた 1 体）。capacity を超える体は詰めない。
     /// carry と gen = 続けて描く値の詰めた並びの控えと、今のコマの世代（packOrCarry）。
