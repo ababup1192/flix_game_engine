@@ -9,7 +9,7 @@
 //   4. 時刻は固定値（アニメ無し — 2 回描き出して同じ絵になることが決定性検証の前提）
 mod Scenes {
 
-    use fge::{Camera3d, Color, Decal3d, DrawCmd, Gltf, HeadlessLoad, Light, Mat4, Mesh3d, Model3d, Pose3d, PostProcess, PxSprite, PxSpriteDoc, RawDraw, Render, RenderTarget, RenderUtil, Scene3d, ShaderDoc, Shadow, Skin3d, Texture3d, Num, Vec2, Vec3}
+    use fge::{Camera3d, Color, Decal3d, DrawCmd, Gltf, HeadlessLoad, Light, Mat4, Mesh3d, Model3d, MultiMesh3d, Pose3d, PostProcess, PxSprite, PxSpriteDoc, RawDraw, Render, RenderTarget, RenderUtil, Scene3d, ShaderDoc, Shadow, Skin3d, Texture3d, Num, Vec2, Vec3}
 
     // 寸法の権威は整数側 — Float 側を権威にすると Int へ戻す丸めが要る。
     pub def designWi(): Int32 = 320
@@ -60,7 +60,7 @@ mod Scenes {
             :: PostScenes.ambientOcclusionMask3d() :: PostScenes.ambientOcclusion3d()
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()
-            :: staticBatch3d() :: staticBatchInstances3d() :: Nil
+            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: Nil
 
     /// B 段階の scene のうち、違う画素の数に上限を置く物（名前 → 許す画素数）。3D の場面は GL と CPU で三角形の縁の
     /// 画素の取り方と浮動小数の丸めが違い、バイトでは一致しない（docs/backend-parity.md の Shader 面と同じ扱い）。
@@ -161,6 +161,7 @@ mod Scenes {
         case "batchKeys3d"     => Some(100)
         case "staticBatch3d"   => Some(100)
         case "staticBatchInstances3d" => Some(100)
+        case "windSway3d"      => Some(300)
         case "sameDepthOrder3d" => Some(400)
         case "pbrSpheres3d"    => Some(200)
         case "pbrNoSky3d"      => Some(100)
@@ -1916,4 +1917,50 @@ mod Scenes {
     def staticBatchInstances3d(): Scene =
         { name = "staticBatchInstances3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
             Render.scene3d({ x = 40.0, y = 20.0 }, staticBatchScene(false)) :: Nil }
+
+    // ── 風で揺らす材質（Scene3d.withWind → GL・WebGPU は頂点シェーダー・CPU は Scene3d.windOffsetAt）。B 段階 ──
+    // 同じ草の場面を 3 つの時刻（0・0.6・1.3 秒）で横に並べる。草の板は根元（形の y = 0）が地面に付き、上ほど +x へ揺れる。
+    // 草は全部同じ形と同じ材質の木: MultiMesh の草（幅 0.35）・instances の草（幅 0.7）・staticGroup の草（幅 0.35。つながずに描く）。
+    // 値の違う風の材質を 1 回の draw に混ぜると、instances と staticGroup の草が同じ幅で揺れる。灰色の板は風の無い材質（揺れてはいけない）。
+    // 時刻か風の値を取り違える・片方の描き手だけ揺らす・根元まで動かすと、板の上の半分（1 つの場面で数百 px）が丸ごとずれる。
+
+    /// 根元が原点で高さ 1.2・幅 0.3 の、目の側（−Z）を向く白い板。
+    def grassCard(): Mesh3d.Mesh3d =
+        Mesh3d.fromPolygons({ points = Vec3.v3(-0.15, 0.0, 0.0) :: Vec3.v3(-0.15, 1.2, 0.0) :: Vec3.v3(0.15, 1.2, 0.0) :: Vec3.v3(0.15, 0.0, 0.0) :: Nil,
+                              color = c8(255, 255, 255) } :: Nil)
+
+    /// 色 c の草の材質（両面）。wind が Some なら揺らす。
+    def grassMaterial(c: Color, wind: Option[Scene3d.Wind]): Scene3d.Material3d =
+        let m = Scene3d.material({ name = "parity:grass", cycleRate = 0.0, bindings = Nil,
+                                   out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid(c), alpha = ShaderDoc.Field.Const(1.0) }) })
+            |> Scene3d.withDoubleSided(true);
+        match wind {
+            case Some(w) => Scene3d.withWind(w, m)
+            case None    => m
+        }
+
+    def windOfStrength(strength: Float64): Scene3d.Wind =
+        { direction = { x = 1.0, y = 0.2 }, strength = strength, frequency = 0.5, wavelength = 3.0, weight = Scene3d.WindWeight.Height(1.2) }
+
+    def windSwayScene(time: Float64): Scene3d.Scene3dCmd =
+        let at = (x: Float64, z: Float64) -> Mat4.translate(Vec3.v3(x, -1.6, z));
+        let field = MultiMesh3d.build(grassCard(), 12, i -> at(-2.2 + Int32.toFloat64(Int32.remainder(i, 4)) * 0.45, 7.0 + Int32.toFloat64(i / 4) * 0.8))
+            |> MultiMesh3d.withMaterial(grassMaterial(c8(90, 200, 70), Some(windOfStrength(0.35))));
+        let tall = List.range(0, 3) |> List.map(i ->
+            Scene3d.meshInstance(grassCard(), at(0.1 + Int32.toFloat64(i) * 0.45, 7.4 + Int32.toFloat64(i) * 0.5))
+                |> Scene3d.withMaterial(grassMaterial(c8(90, 200, 70), Some(windOfStrength(0.7)))));
+        let still = Scene3d.meshInstance(grassCard(), at(-0.3, 6.6)) |> Scene3d.withMaterial(grassMaterial(c8(150, 150, 150), None));
+        let grouped = List.range(0, 3) |> List.map(i ->
+            (Int32.toString(i), Scene3d.meshInstance(grassCard(), at(1.6 + Int32.toFloat64(i) * 0.4, 7.2 + Int32.toFloat64(i) * 0.6))
+                |> Scene3d.withMaterial(grassMaterial(c8(90, 200, 70), Some(windOfStrength(0.35))))));
+        let ground = shape(upQuad(-4.0, 4.0, 5.0, 12.0, -1.6, c8(70, 50, 40)) :: Nil);
+        { instances = ground :: still :: tall, multiMeshes = field :: Nil, groups = Scene3d.staticGroup("parity:wind", grouped) :: Nil, zIndex = 1, time = time,
+          environment = { ambient = c8(255, 255, 255), hemisphere = 0.0, toonSteps = 0, fog = None, background = Some(c8(10, 10, 30)) }
+          | Scene3d.scene(flatCamera(), { x = 104.0, y = 180.0 }) }
+
+    def windSway3d(): Scene =
+        { name = "windSway3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 0.0, y = 0.0 }, windSwayScene(0.0)) ::
+            Render.scene3d({ x = 108.0, y = 0.0 }, windSwayScene(0.6)) ::
+            Render.scene3d({ x = 216.0, y = 0.0 }, windSwayScene(1.3)) :: Nil }
 }

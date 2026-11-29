@@ -98,6 +98,9 @@ mod V2Main {
         sceneCase("staticDepth", Scene3d.Resolution.Native, { output = depthOfRoom() | V2Static.all("depth", Room.scene(kit, 0.0)) }) ::
         shadowCase("staticSunTextured", V2Static.all("sunTextured", V2Shadows.sunYardTextured(kit))) ::
         shadowCase("staticSpotAndSun", V2Static.all("spotAndSun", V2Shadows.spotAndSun(kit))) ::
+        sceneCase("windSway", Scene3d.Resolution.Native, V2Wind.room(kit, false)) ::
+        sceneCase("windStatic", Scene3d.Resolution.Native, V2Wind.room(kit, true)) ::
+        sceneCase("windDepth", Scene3d.Resolution.Native, { output = depthOfRoom() | V2Wind.room(kit, false) }) ::
         railsCase("railsMsaa", 4, Some(Color.rgb(0.04, 0.04, 0.12)), Color.rgb(0.0, 0.0, 0.0)) ::
         railsCase("railsNoMsaa", 1, Some(Color.rgb(0.04, 0.04, 0.12)), Color.rgb(0.0, 0.0, 0.0)) ::
         railsCase("railsMsaaClear", 4, None, Color.rgb(0.3, 0.15, 0.05)) ::
@@ -355,6 +358,7 @@ mod V2Main {
              "shadowSunTextured" => (8, 80, 255), "shadowBoth" => (8, 16, 255),
              "staticRoom" => (32, 64, 255), "staticTextured" => (150, 450, 255), "staticBlend" => (32, 64, 255), "staticDepth" => (8, 16, 16),
              "staticSunTextured" => (8, 80, 255), "staticSpotAndSun" => (8, 16, 255),
+             "windSway" => (32, 64, 255), "windStatic" => (32, 64, 255), "windDepth" => (8, 16, 16),
              "lmTextured" => (150, 460, 255), "lmNormalLinear" => (160, 580, 255), "lmDepth" => (8, 16, 16),
              "sky" => (4, 16, 16), "skyTurned" => (4, 8, 16), "skyDesign" => (4, 8, 16), "skyDepth" => (4, 8, 16), "skyMsaaPass" => (24000, 28000, 128),
              "blend" => (32, 64, 255), "blendDesign" => (4, 8, 16), "blendDepth" => (4, 24, 16), "blendMsaaPass" => (28000, 34000, 128),
