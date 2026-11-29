@@ -532,18 +532,38 @@ pub mod Render3d.WebGpuRenderer {
 
     /// 場面 cmds の持ち越した集まりを引き、置いた物を分けて材質を解き、計画を立てて姿勢を詰める。
     def splitScenes(r: Renderer, host: Host, dest: Dest, cmds: List[Scene3d.RenderCmd]): SplitScenes \ IO =
-        let RendererData.RendererData({counts = counts, materials = materials, planner = planner | _}) = r;
-        let {statics = statics | _} = storesOf(r);
+        let RendererData.RendererData({planner = planner | _}) = r;
         // WhyNot: alpha to one を持つと答えない — 答えると計画が cutout を alpha to coverage の版にし、その版は描けない（Render3d.WebGpuMaterials の頭）。
-        let caps = { alphaToOne = false, poseRowLimit = poseRowLimit() };
-        let builder = staticBuilderOf(r, host);
-        let carried = cmds |> List.map(cmd -> WebGpuStatic.carriedOf(statics, builder, cmd#scene));
-        let perFrame = List.zip(cmds, carried) |> List.map(match (cmd, cs) -> (cmd, StaticRows.perFrameOf(cmd#scene, List.map(c -> c#rows, cs))));
-        let grouped = groupScenesWith(planner, caps, dest#samples, perFrame);
-        let orders = WebGpuMaterials.resolve(materials, name -> noteMaterialBuild(counts, name, FrameDiagnostics.BuildReason.First), grouped#requests);
-        List.forEach(scene -> noteSkips(host, skipsOf(grouped#members, scene)), grouped#scenes);
+        let caps: PlanCaps = { alphaToOne = false, poseRowLimit = poseRowLimit() };
+        let carried: List[List[Carried]] = carriedOfCmds(r, host, cmds);
+        let grouped: Render3d.ScenePlan.Grouped = groupScenesWith(planner, caps, dest#samples, perFrameOfCmds(cmds, carried));
+        let orders: Vector[Int32] = resolveOrders(r, grouped);
+        noteAllSkips(host, grouped);
+        planSplit(r, planner, caps, orders, grouped, carried)
+
+    // WhyNot: splitScenes の本文に並べない — RendererData の大きな record と lambda の型が 1 つの本文に集まり、splitScenes の Typer が重い（下の 4 つも同じ）。
+    @DontInline
+    def carriedOfCmds(r: Renderer, host: Host, cmds: List[Scene3d.RenderCmd]): List[List[Carried]] \ IO =
+        let {statics = statics | _} = storesOf(r);
+        let builder: WebGpuStatic.Builder = staticBuilderOf(r, host);
+        List.map((cmd: Scene3d.RenderCmd) -> WebGpuStatic.carriedOf(statics, builder, cmd#scene), cmds)
+
+    @DontInline
+    def perFrameOfCmds(cmds: List[Scene3d.RenderCmd], carried: List[List[Carried]]): List[(Scene3d.RenderCmd, List[Scene3d.Instance3d])] = List.zipWith((cmd: Scene3d.RenderCmd, cs: List[Carried]) -> (cmd, StaticRows.perFrameOf(cmd#scene, List.map((c: Carried) -> c#rows, cs))), cmds, carried)
+
+    @DontInline
+    def resolveOrders(r: Renderer, grouped: Render3d.ScenePlan.Grouped): Vector[Int32] \ IO =
+        let RendererData.RendererData({counts = counts, materials = materials | _}) = r;
+        WebGpuMaterials.resolve(materials, name -> noteMaterialBuild(counts, name, FrameDiagnostics.BuildReason.First), grouped#requests)
+
+    @DontInline
+    def noteAllSkips(host: Host, grouped: Render3d.ScenePlan.Grouped): Unit \ IO = List.forEach((scene: GroupedScene) -> noteSkips(host, skipsOf(grouped#members, scene)), grouped#scenes)
+
+    @DontInline
+    def planSplit(r: Renderer, planner: Render3d.ScenePlan.Planner, caps: PlanCaps, orders: Vector[Int32],
+                  grouped: Render3d.ScenePlan.Grouped, carried: List[List[Carried]]): SplitScenes \ IO =
         let (planned, rows) = planScenes(planner, caps, orders, grouped);
-        let shadowUses = Render3d.ShadowMaps.assign(planner, List.map(plan -> plan#shadowPlans, planned));
+        let shadowUses: List[List[ShadowMapUse]] = Render3d.ShadowMaps.assign(planner, List.map((plan: ScenePlan[SpanBatch]) -> plan#shadowPlans, planned));
         { plans = List.zip(List.zip(planned, shadowUses), carried), inputs = { members = grouped#members, poses = packPoses(r, rows) } }
 
     def drawScenes(r: Renderer, host: Host, dest: Dest, split: SplitScenes): Prepared \ IO =

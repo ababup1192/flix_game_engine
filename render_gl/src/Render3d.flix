@@ -419,12 +419,18 @@ mod Render3d {
     /// 場面 cmds を計画し、行を組み、姿勢と 1 体ごとの値を上げる（samples = 描き先の標本の数）。
     def planFrame(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
                   samples: Int32, cmds: List[Scene3d.RenderCmd]): FramePlan \ IO =
+        let caps: PlanCaps = planCapsOf(gl, state);
+        let tables: Render3d.SceneList.Tables = tablesOf(gl, state, gen, textureOf);
+        let carried: List[List[Render3d.GlStatic.CarriedDraw]] = carriedOfCmds(gl, state, gen, tables, caps, samples, cmds);
+        let grouped: Render3d.ScenePlan.Grouped = groupScenesWith(state#planner, caps, samples, perFrameOfCmds(cmds, carried));
+        let materials: MaterialTable = resolveMaterials(gl, state, gen, grouped#requests);
+        planGrouped(gl, state, gen, tables, caps, materials, grouped, carried)
+
+    // WhyNot: planFrame の本文に後半を並べない — 計画・行・影の地図の呼び先と lambda が 1 つの本文へ展開され、planFrame の Simplifier が重い（下の 2 つも同じ）。
+    @DontInline
+    def planGrouped(gl: GlContext, state: State, gen: Int64, tables: Render3d.SceneList.Tables, caps: PlanCaps, materials: MaterialTable,
+                    grouped: Render3d.ScenePlan.Grouped, carried: List[List[Render3d.GlStatic.CarriedDraw]]): FramePlan \ IO =
         let planner = state#planner;
-        let caps = planCapsOf(gl, state);
-        let tables = tablesOf(gl, state, gen, textureOf);
-        let carried = List.map(carriedOfCmd(gl, state, gen, tables, caps, samples), cmds);
-        let grouped = groupScenesWith(planner, caps, samples, List.zipWith(perFrameOfCmd, cmds, carried));
-        let materials = resolveMaterials(gl, state, gen, grouped#requests);
         let (planned, rows) = planScenes(planner, caps, materials#orders, grouped);
         let joints = Render3d.GlRows.JointTexture.upload(gl, state, gen, rows);
         let (numbered, instances) = Render3d.GlRows.Instancing.upload(gl, state, gen, planned, grouped#members);
@@ -432,6 +438,14 @@ mod Render3d {
         let lists = List.zipWith(buildScenePasses, contexts, numbered);
         let shadowPasses = shadowPassesOf(planner, contexts, numbered);
         { plans = numbered, lists = lists, materials = materials, jointTexture = joints, instanceTexture = instances, shadowPasses = shadowPasses, carried = carried }
+
+    @DontInline
+    def carriedOfCmds(gl: GlContext, state: State, gen: Int64, tables: Render3d.SceneList.Tables, caps: PlanCaps, samples: Int32,
+                      cmds: List[Scene3d.RenderCmd]): List[List[Render3d.GlStatic.CarriedDraw]] \ IO =
+        List.map(carriedOfCmd(gl, state, gen, tables, caps, samples), cmds)
+
+    @DontInline
+    def perFrameOfCmds(cmds: List[Scene3d.RenderCmd], carried: List[List[Render3d.GlStatic.CarriedDraw]]): List[(Scene3d.RenderCmd, List[Scene3d.Instance3d])] = List.zipWith(perFrameOfCmd, cmds, carried)
 
     // WhyNot: planFrame の lambda のまま置かない — 呼び先が lambda ごと planFrame へ展開され、planFrame の Simplifier が重い（下の 4 つも同じ）。
     @DontInline

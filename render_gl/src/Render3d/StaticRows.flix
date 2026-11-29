@@ -672,23 +672,45 @@ mod Render3d.StaticRows {
     // WhyNot: 呼ぶ所へ展開させない — retire と中の lambda ごと backend の endFrame へ写され、呼び手の Simplifier が重い（clear・clearWhere・forEachHeld も同じ）。
     @DontInline
     pub def sweep(cache: Cache[a], gen: Int64, idle: Int64, retire: a -> Unit \ ef): Unit \ ef + IO =
-        let all = Ref.get(cache#entries);
-        Map.forEach((_, es) -> List.forEach(retireEntryIf(isStaleEntry(gen, idle), retire), es), all);
-        Ref.put(all |> Map.map(List.filter(e -> not isStaleEntry(gen, idle, e))) |> Map.filter(es -> not List.isEmpty(es)), cache#entries);
-        let works = Ref.get(cache#works);
-        Map.forEach((_, ws) -> List.forEach(retireWorkIf(isStaleWork(gen, idle), retire), ws), works);
-        Ref.put(works |> Map.map(List.filter(w -> not isStaleWork(gen, idle, w))) |> Map.filter(ws -> not List.isEmpty(ws)), cache#works);
+        sweepEntries(cache#entries, gen, idle, retire);
+        sweepWorks(cache#works, gen, idle, retire);
         dropDeadRemakes(cache)
+
+    // WhyNot: sweep の本文に 2 つの foldを並べない — Map と List の fold と retire の閉包が 1 つの本文へ展開され、Simplifier が重い（下の @DontInline も同じ）。
+    @DontInline
+    def sweepEntries(entries: Ref[Map[String, List[Entry[a]]], Static], gen: Int64, idle: Int64, retire: a -> Unit \ ef): Unit \ ef + IO =
+        let all = Ref.get(entries);
+        Map.forEach((_, es) -> retireStaleEntries(gen, idle, retire, es), all);
+        Ref.put(keepFreshEntries(gen, idle, all), entries)
+
+    @DontInline
+    def retireStaleEntries(gen: Int64, idle: Int64, retire: a -> Unit \ ef, es: List[Entry[a]]): Unit \ ef + IO =
+        List.forEach((e: Entry[a]) -> if (isStaleEntry(gen, idle, e)) retire(e#payload) else (), es)
+
+    @DontInline
+    def keepFreshEntries(gen: Int64, idle: Int64, all: Map[String, List[Entry[a]]]): Map[String, List[Entry[a]]] \ IO =
+        all |> Map.map(List.filter((e: Entry[a]) -> not isStaleEntry(gen, idle, e))) |> Map.filter(es -> not List.isEmpty(es))
+
+    @DontInline
+    def sweepWorks(works: Ref[Map[String, List[Work[a]]], Static], gen: Int64, idle: Int64, retire: a -> Unit \ ef): Unit \ ef + IO =
+        let all = Ref.get(works);
+        Map.forEach((_, ws) -> retireStaleWorks(gen, idle, retire, ws), all);
+        Ref.put(keepFreshWorks(gen, idle, all), works)
+
+    @DontInline
+    def retireStaleWorks(gen: Int64, idle: Int64, retire: a -> Unit \ ef, ws: List[Work[a]]): Unit \ ef + IO =
+        List.forEach((w: Work[a]) -> if (isStaleWork(gen, idle, w)) retireMade(retire, w) else (), ws)
+
+    @DontInline
+    def keepFreshWorks(gen: Int64, idle: Int64, all: Map[String, List[Work[a]]]): Map[String, List[Work[a]]] \ IO =
+        all |> Map.map(List.filter((w: Work[a]) -> not isStaleWork(gen, idle, w))) |> Map.filter(ws -> not List.isEmpty(ws))
 
     def isStaleEntry(gen: Int64, idle: Int64, e: Entry[a]): Bool \ IO = Array.get(0, e#lastUsed) + idle < gen
 
     def isStaleWork(gen: Int64, idle: Int64, w: Work[a]): Bool \ IO = Array.get(0, w#lastStep) + idle < gen
 
-    def retireEntryIf(drop: Entry[a] -> Bool \ ef1, retire: a -> Unit \ ef2, e: Entry[a]): Unit \ ef1 + ef2 =
-        if (drop(e)) retire(e#payload) else ()
-
-    def retireWorkIf(drop: Work[a] -> Bool \ ef1, retire: a -> Unit \ ef2, w: Work[a]): Unit \ ef1 + ef2 + IO =
-        if (drop(w)) Ref.get(madeOf(w#build)) |> Option.forEach(retire) else ()
+    /// 作りかけ w が置いた物があれば retire へ渡す。
+    def retireMade(retire: a -> Unit \ ef, w: Work[a]): Unit \ ef + IO = Ref.get(madeOf(w#build)) |> Option.forEach(retire)
 
     /// 控えにも作りかけにも無い名前の始め直しの数を外す。
     def dropDeadRemakes(cache: Cache[a]): Unit \ IO =
@@ -715,14 +737,36 @@ mod Render3d.StaticRows {
         clearWorksWhere(cache#works, isBroken, retire)
 
     def clearEntriesWhere(entries: Ref[Map[String, List[Entry[a]]], Static], isBroken: a -> Bool \ ef, retire: a -> Unit \ ef): Unit \ ef + IO =
-        let split = Map.map(List.partition((e: Entry[a]) -> isBroken(e#payload)), Ref.get(entries));
-        Map.forEach((_, parts) -> List.forEach((e: Entry[a]) -> retire(e#payload), fst(parts)), split);
-        Ref.put(split |> Map.map(snd) |> Map.filter(es -> not List.isEmpty(es)), entries)
+        let split = partitionEntries(isBroken, Ref.get(entries));
+        Map.forEach((_, parts) -> retireEntries(retire, fst(parts)), split);
+        Ref.put(keptOf(split), entries)
 
     def clearWorksWhere(works: Ref[Map[String, List[Work[a]]], Static], isBroken: a -> Bool \ ef, retire: a -> Unit \ ef): Unit \ ef + IO =
-        let split = Map.map(List.partition(isMadeWhere(isBroken)), Ref.get(works));
-        Map.forEach((_, parts) -> List.forEach((w: Work[a]) -> Ref.get(madeOf(w#build)) |> Option.forEach(retire), fst(parts)), split);
-        Ref.put(split |> Map.map(snd) |> Map.filter(ws -> not List.isEmpty(ws)), works)
+        let split = partitionWorks(isBroken, Ref.get(works));
+        Map.forEach((_, parts) -> retireWorks(retire, fst(parts)), split);
+        Ref.put(keptOf(split), works)
+
+    // WhyNot: clearEntriesWhere・clearWorksWhere の本文で partition と foldを書かない — isBroken と retire の閉包ごと 1 つの本文へ展開され、Simplifier が重い（下の @DontInline も同じ）。
+    @DontInline
+    def partitionEntries(isBroken: a -> Bool \ ef, all: Map[String, List[Entry[a]]]): Map[String, (List[Entry[a]], List[Entry[a]])] \ ef =
+        Map.map(List.partition((e: Entry[a]) -> isBroken(e#payload)), all)
+
+    @DontInline
+    def partitionWorks(isBroken: a -> Bool \ ef, all: Map[String, List[Work[a]]]): Map[String, (List[Work[a]], List[Work[a]])] \ ef + IO =
+        Map.map(List.partition(isMadeWhere(isBroken)), all)
+
+    @DontInline
+    def retireEntries(retire: a -> Unit \ ef, es: List[Entry[a]]): Unit \ ef =
+        List.forEach((e: Entry[a]) -> retire(e#payload), es)
+
+    @DontInline
+    def retireWorks(retire: a -> Unit \ ef, ws: List[Work[a]]): Unit \ ef + IO =
+        List.forEach(retireMade(retire), ws)
+
+    /// 分けた (外す物, 残す物) の残す物のうち、空でない名前だけの Map。
+    @DontInline
+    def keptOf(split: Map[String, (List[b], List[b])]): Map[String, List[b]] =
+        split |> Map.map(snd) |> Map.filter(xs -> not List.isEmpty(xs))
 
     /// 作りかけ w が置いた物を持ち、それが isBroken に当たるか。
     def isMadeWhere(isBroken: a -> Bool \ ef, w: Work[a]): Bool \ ef + IO = Ref.get(madeOf(w#build)) |> Option.exists(isBroken)
