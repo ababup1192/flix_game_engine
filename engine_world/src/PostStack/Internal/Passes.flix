@@ -95,80 +95,124 @@ pub mod PostStack.Internal.Passes {
         let tune = tuningOf(f#quality);
         let size = input#size;
         let aspect = size#x / size#y;
-        let time = f#time;
-        let viewTransform = f#viewTransform;
-        let depthOfField = f#depthOfField;
-        let ambientOcclusion = f#ambientOcclusion;
-        let hdrNeeded = isHdrNeeded(f);
-        let fill = (spec: ShaderDoc.Spec) -> fullFill(size, spec);
-        let isReserved = (c: CustomPass) -> String.startsWith(prefix = PostStack.reservedPrefix(), c#name);
-        let reserved = f#custom |> List.filter(isReserved);
-        let customs = f#custom |> List.filter(c -> not isReserved(c));
-        let before = customs |> List.filter(c -> c#at == CustomAt.BeforeBloom);
-        let after = customs |> List.filter(c -> c#at == CustomAt.AfterViewTransform);
+        let cs = customsOf(f#custom);
         let scenes = scenesOf(input#world);
         let largestAt = largestSceneIndex(scenes);
         let largest = largestAt |> Option.flatMap(i -> List.nth(i, scenes));
-        let customDepth = List.exists(c -> List.memberOf(Read.SceneDepth, c#reads), customs);
         let fog = f#heightFog |> Option.filter(isFogVisible);
-        let wantsDepth = Option.nonEmpty(depthOfField) or customDepth or Option.nonEmpty(fog) or Option.nonEmpty(ambientOcclusion);
-        let afterCustom = before |> List.map(c -> c#name) |> List.last |> Option.getWithDefault(PostStack.sceneName());
-        // SSAO がある時は、目からの距離の奥行きを ps_depth_far の 1 枚にまとめ、霧と奥行きのぼかし（DepthBand でない物）もそれを読む。
-        let far: Option[DepthSource] = forM (_ <- ambientOcclusion; s <- largest |> Option.filter(isNativeScene))
-                  yield { name = farDepthPass(), range = Scene3d.Internal.ScreenInputs.depthRangeOf(snd(s)#camera, snd(s)#size), linear = false };
-        let focus: Option[Focus] = forM (d <- depthOfField; s <- largest; fo <- focusOf(d, s, far)) yield fo;
-        // DepthBand の奥行きの絵は帯に切り出した値なので、霧は目からの距離の絵を別に描く。
-        let fogOwnDepth = Option.isEmpty(far) and Option.nonEmpty(fog) and Option.nonEmpty(focus) and isDepthBand(depthOfField);
-        let fogSource: DepthSource = match far {
-            case Some(d) => d
-            case None    => { name = if (fogOwnDepth) fogDepthPass() else depthPass(), range = largest |> Option.map(cameraFar) |> Option.getWithDefault(1.0), linear = false }
-        };
-        let sceneLikeTarget = if (hdrNeeded) RenderTarget.withHdr(RenderTarget.windowDescriptor()) else RenderTarget.windowDescriptor();
+        let wantsDepth = Option.nonEmpty(f#depthOfField) or cs#customDepth or Option.nonEmpty(fog) or Option.nonEmpty(f#ambientOcclusion);
+        let afterCustom = cs#before |> List.map(c -> c#name) |> List.last |> Option.getWithDefault(PostStack.sceneName());
+        let dp = depthPlanOf(f, largest, fog);
+        let sceneLikeTarget = if (isHdrNeeded(f)) RenderTarget.withHdr(RenderTarget.windowDescriptor()) else RenderTarget.windowDescriptor();
         let fogScene = forM (fo <- fog; s <- largest) yield (fo, s);
-        let fogDepthPasses: List[Entry] = if (fogOwnDepth) fogScene |> Option.map(e ->
-            entryOf(fogDepthPass(), clearWhite(), depthItemOf(snd(e), 0.0, cameraFar(snd(e)), false) :: Nil, hdrAt(1.0)) :: Nil)
-            |> Option.getWithDefault(Nil) else Nil;
-        let fogPasses: List[Entry] = fogScene |> Option.map(e ->
-            entryOf(fogPass(), clearBlack(),
-                    PostStack.Internal.Fog.surface(fst(e), size, time, snd(e), afterCustom, fogSource#name, fogSource#range, isLinear(viewTransform)) :: Nil,
-                    sceneLikeTarget) :: Nil)
-            |> Option.getWithDefault(Nil);
+        let fogPasses = fogEntriesOf(size, f, afterCustom, dp#fogSource, sceneLikeTarget, fogScene);
         let afterFog = if (List.isEmpty(fogPasses)) afterCustom else fogPass();
         let distortion = f#distortion |> Option.filter(isDistortionVisible);
-        let distortPasses: List[Entry] = distortion |> Option.map(d ->
-            entryOf(distortPass(), clearBlack(),
-                    Render.withShaderParams(distortParams(size, time, d), fill(distortSpec(size, afterFog, d))) :: Nil,
-                    sceneLikeTarget) :: Nil)
-            |> Option.getWithDefault(Nil);
         let current = if (Option.isEmpty(distortion)) afterFog else distortPass();
-        let fogNeedsDepthPass = Option.nonEmpty(fog) and Option.isEmpty(far);
-        let depthOnly = if (Option.isEmpty(focus) and (customDepth or fogNeedsDepthPass)) largest |> Option.map(s -> depthItemOf(s, 0.0, cameraFar(s), false)) else None;
-        let issues = issuesOf(reserved, wantsDepth, List.length(scenes), Option.nonEmpty(largest), Option.nonEmpty(ambientOcclusion), Option.nonEmpty(far));
+        let fogNeedsDepthPass = Option.nonEmpty(fog) and Option.isEmpty(dp#far);
+        let issues = issuesOf(cs#reserved, wantsDepth, List.length(scenes), Option.nonEmpty(largest), Option.nonEmpty(f#ambientOcclusion), Option.nonEmpty(dp#far));
         let sceneTarget = RenderTarget.withMsaa(samplesOf(f#msaa), sceneLikeTarget);
-        let screen = forM (d <- far; i <- largestAt)
-                     yield (i, Scene3d.screenInputs({ depth = d#name, depthRange = d#range, ambientOcclusion = ambientOcclusion,
-                                                      show = if (f#debugView == DebugView.AmbientOcclusion) Some(ScreenEffects3d.ScreenDebug.AmbientOcclusion) else None }));
-        let world = screen |> Option.map(match (i, inputs) -> withScreenInputsAt(i, inputs, input#world)) |> Option.getWithDefault(input#world);
-        let farPasses: Option[Entry] = forM (d <- far; s <- largest)
-                        yield entryOf(d#name, clearWhite(), depthItemOf(s, 0.0, d#range, true) :: Nil, r32Target());
-        let scenePass = entryOf(PostStack.sceneName(), RenderTarget.LoadOp.Clear(input#clear), world, sceneTarget);
-        let beforePasses = before |> List.map(c -> entryOf(c#name, clearBlack(), fill(c#spec) :: Nil, hdrAt(c#scale)));
-        let depthItem = match focus {
-            case Some(fo) => fo#depthItem
-            case None     => depthOnly
-        };
-        let depthPasses: List[Entry] = depthItem |> Option.map(item ->
-            entryOf(depthPass(), clearWhite(), item :: Nil, if (fogNeedsDepthPass and not fogOwnDepth) hdrAt(1.0) else shrunk(tune#basis, 0.5)) :: Nil)
-            |> Option.getWithDefault(Nil);
-        let toLinear = isLinear(viewTransform);
-        let softPasses = focus |> Option.map(softPassesOf(size, aspect, current, toLinear, tune)) |> Option.getWithDefault(Nil);
+        let scenePass = entryOf(PostStack.sceneName(), RenderTarget.LoadOp.Clear(input#clear), screenWorldOf(f, dp#far, largestAt, input#world), sceneTarget);
+        let beforePasses = cs#before |> List.map(c -> entryOf(c#name, clearBlack(), fullFill(size, c#spec) :: Nil, hdrAt(c#scale)));
+        let depthItem = depthItemFor(dp#focus, cs#customDepth or fogNeedsDepthPass, largest);
+        let toLinear = isLinear(f#viewTransform);
+        let softPasses = dp#focus |> Option.map(softPassesOf(size, aspect, current, toLinear, tune)) |> Option.getWithDefault(Nil);
         let bloomPasses = f#bloom |> Option.map(bloomPassesOf(size, aspect, current, toLinear, tune)) |> Option.getWithDefault(Nil);
-        let focusParams = focus |> Option.map(fo -> fo#params) |> Option.getWithDefault(Map.empty());
-        let main = Render.withShaderParams(Map.union(paramsOf(f), focusParams), fill(mainSpec(aspect, current, f, focus)));
-        let finishing = finishingOf(size, f#fxaa, f#crt |> Option.filter(isCrtVisible), main, after);
-        let all = List.flatten(Option.toList(farPasses) :: (scenePass :: beforePasses) :: depthPasses :: fogDepthPasses :: fogPasses :: distortPasses :: softPasses :: bloomPasses :: finishing#passes :: Nil);
+        let focusParams = dp#focus |> Option.map(fo -> fo#params) |> Option.getWithDefault(Map.empty());
+        let main = Render.withShaderParams(Map.union(paramsOf(f), focusParams), fullFill(size, mainSpec(aspect, current, f, dp#focus)));
+        let finishing = finishingOf(size, f#fxaa, f#crt |> Option.filter(isCrtVisible), main, cs#after);
+        let all = List.flatten(Option.toList(farEntryOf(dp#far, largest)) :: (scenePass :: beforePasses)
+            :: depthEntriesOf(tune, fogNeedsDepthPass and not dp#fogOwnDepth, depthItem)
+            :: fogDepthEntriesOf(dp#fogOwnDepth, fogScene) :: fogPasses :: distortEntriesOf(size, f#time, afterFog, sceneLikeTarget, distortion)
+            :: softPasses :: bloomPasses :: finishing#passes :: Nil);
+        planOf(all, finishing#present, issues)
+
+    def planOf(all: List[Entry], present: Render.PlacedItem, issues: List[Issue]): { plan = Render.PassPlan, present = Render.PlacedItem, issues = List[Issue] } =
         { plan = { targets = List.toMap(List.map(e -> (fst(e)#name, snd(e)), all)) | Render.passPlan(List.map(fst, all)) },
-          present = finishing#present, issues = issues }
+          present = present, issues = issues }
+
+    /// 自分の Spec の振り分け（並びは宣言のまま）。reserved = 予約の名前を使った物・before / after = 予約でない物の置き場所ごと・
+    /// customDepth = 予約でない物のどれかが場面の奥行きを読むか。
+    type alias Customs = { reserved = List[CustomPass], before = List[CustomPass], after = List[CustomPass], customDepth = Bool }
+
+    def isReservedName(c: CustomPass): Bool = String.startsWith(prefix = PostStack.reservedPrefix(), c#name)
+
+    def customsOf(custom: List[CustomPass]): Customs =
+        let customs = List.filter(c -> not isReservedName(c), custom);
+        { reserved = List.filter(isReservedName, custom),
+          before = List.filter(c -> c#at == CustomAt.BeforeBloom, customs),
+          after = List.filter(c -> c#at == CustomAt.AfterViewTransform, customs),
+          customDepth = List.exists(c -> List.memberOf(Read.SceneDepth, c#reads), customs) }
+
+    /// 奥行きの読み方。far = SSAO の ps_depth_far（霧と奥行きのぼかし（DepthBand でない物）もそれを読む）・focus = 奥行きのぼかし・
+    /// fogOwnDepth = 霧が目からの距離の絵を別に描くか（DepthBand の奥行きの絵は帯に切り出した値なので）・fogSource = 霧が読む奥行き。
+    type alias DepthPlan = { far = Option[DepthSource], focus = Option[Focus], fogOwnDepth = Bool, fogSource = DepthSource }
+
+    def depthPlanOf(f: Fields, largest: Option[(Vec2.Vec2, Scene3d.Scene3dCmd)], fog: Option[PostStack.HeightFog]): DepthPlan =
+        let far = farSourceOf(Option.nonEmpty(f#ambientOcclusion), largest);
+        let focus = forM (d <- f#depthOfField; s <- largest; fo <- focusOf(d, s, far)) yield fo;
+        let fogOwnDepth = Option.isEmpty(far) and Option.nonEmpty(fog) and Option.nonEmpty(focus) and isDepthBand(f#depthOfField);
+        { far = far, focus = focus, fogOwnDepth = fogOwnDepth, fogSource = fogSourceOf(far, fogOwnDepth, largest) }
+
+    def farSourceOf(wantsAo: Bool, largest: Option[(Vec2.Vec2, Scene3d.Scene3dCmd)]): Option[DepthSource] =
+        if (not wantsAo) None
+        else largest |> Option.filter(isNativeScene) |> Option.map(farSourceAt)
+
+    def farSourceAt(s: (Vec2.Vec2, Scene3d.Scene3dCmd)): DepthSource =
+        { name = farDepthPass(), range = Scene3d.Internal.ScreenInputs.depthRangeOf(snd(s)#camera, snd(s)#size), linear = false }
+
+    def fogSourceOf(far: Option[DepthSource], fogOwnDepth: Bool, largest: Option[(Vec2.Vec2, Scene3d.Scene3dCmd)]): DepthSource = match far {
+        case Some(d) => d
+        case None    => { name = if (fogOwnDepth) fogDepthPass() else depthPass(), range = largest |> Option.map(cameraFar) |> Option.getWithDefault(1.0), linear = false }
+    }
+
+    /// View の絵に、一番大きい場面の画面の上の技の入力を入れた物（SSAO の奥行きが無ければそのまま）。
+    def screenWorldOf(f: Fields, far: Option[DepthSource], largestAt: Option[Int32], world: List[Render.PlacedItem]): List[Render.PlacedItem] =
+        let show = if (f#debugView == DebugView.AmbientOcclusion) Some(ScreenEffects3d.ScreenDebug.AmbientOcclusion) else None;
+        match (far, largestAt) {
+            case (Some(d), Some(i)) =>
+                withScreenInputsAt(i, Scene3d.screenInputs({ depth = d#name, depthRange = d#range, ambientOcclusion = f#ambientOcclusion, show = show }), world)
+            case _                  => world
+        }
+
+    def farEntryOf(far: Option[DepthSource], largest: Option[(Vec2.Vec2, Scene3d.Scene3dCmd)]): Option[Entry] = match (far, largest) {
+        case (Some(d), Some(s)) => Some(entryOf(d#name, clearWhite(), depthItemOf(s, 0.0, d#range, true) :: Nil, r32Target()))
+        case _                  => None
+    }
+
+    /// ps_depth に描く奥行きの絵（奥行きのぼかしの物・無ければ、読む物がある時だけ一番大きい場面の物）。
+    def depthItemFor(focus: Option[Focus], needsDepth: Bool, largest: Option[(Vec2.Vec2, Scene3d.Scene3dCmd)]): Option[Render.PlacedItem] = match focus {
+        case Some(fo) => fo#depthItem
+        case None     => if (needsDepth) largest |> Option.map(s -> depthItemOf(s, 0.0, cameraFar(s), false)) else None
+    }
+
+    /// fogFull = 霧が窓の画素の ps_depth を読むか（無ければ半分に縮める）。
+    def depthEntriesOf(tune: Tuning, fogFull: Bool, depthItem: Option[Render.PlacedItem]): List[Entry] = match depthItem {
+        case Some(item) => entryOf(depthPass(), clearWhite(), item :: Nil, if (fogFull) hdrAt(1.0) else shrunk(tune#basis, 0.5)) :: Nil
+        case None       => Nil
+    }
+
+    def fogDepthEntriesOf(fogOwnDepth: Bool, fogScene: Option[(PostStack.HeightFog, (Vec2.Vec2, Scene3d.Scene3dCmd))]): List[Entry] = match fogScene {
+        case Some((_, s)) if fogOwnDepth => entryOf(fogDepthPass(), clearWhite(), depthItemOf(s, 0.0, cameraFar(s), false) :: Nil, hdrAt(1.0)) :: Nil
+        case _                           => Nil
+    }
+
+    def fogEntriesOf(size: Vec2.Vec2, f: Fields, source: String, fogSource: DepthSource, target: RenderTarget.Descriptor,
+                     fogScene: Option[(PostStack.HeightFog, (Vec2.Vec2, Scene3d.Scene3dCmd))]): List[Entry] = match fogScene {
+        case Some((fo, s)) =>
+            entryOf(fogPass(), clearBlack(),
+                    PostStack.Internal.Fog.surface(fo, size, f#time, s, source, fogSource#name, fogSource#range, isLinear(f#viewTransform)) :: Nil,
+                    target) :: Nil
+        case None          => Nil
+    }
+
+    def distortEntriesOf(size: Vec2.Vec2, time: Float64, source: String, target: RenderTarget.Descriptor, distortion: Option[Distortion]): List[Entry] = match distortion {
+        case Some(d) =>
+            entryOf(distortPass(), clearBlack(),
+                    Render.withShaderParams(distortParams(size, time, d), fullFill(size, distortSpec(size, source, d))) :: Nil,
+                    target) :: Nil
+        case None    => Nil
+    }
 
     /// 本編の面の後ろ: ps_post と自分の AfterViewTransform の Pass、画面へ置く面。crt があれば FXAA の後（FXAA は ps_fxaa へ描く）に CRT のにじみの面を置く。
     def finishingOf(size: Vec2.Vec2, fxaa: Bool, crt: Option[PostStack.Crt], main: Render.PlacedItem, after: List[CustomPass]):

@@ -4,9 +4,6 @@ mod TestAutoPreload3d {
 
     def design(): Vec2.Vec2 = { x = 8.0, y = 8.0 }
 
-    def atlas(): FontAtlas =
-        { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0, lineGap = 0.0, glyphs = Map.empty() }
-
     def camera(): Camera3d.Camera3d = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 10.0, lensShift = Vec2.zero(), roll = 0.0 }
 
     /// groups を載せた空の場面。
@@ -18,13 +15,9 @@ mod TestAutoPreload3d {
 
     def finished(): Scene3d.PreloadProgress = { done = 1, total = 1 }
 
-    def nameOf(g: Scene3d.StaticGroup): String = Scene3d.staticGroupFieldsOf(g)#name
-
     /// 1 コマの記録。key と preloaded と scenes = 描き手が受けた宣言の key と groups の名前と scenes の数（宣言が無ければ None）・
     /// drawn = 描いた場面ごとの groups の名前・covered = ZBand.autoPreloadCover の z の描き物があったか。
     type alias Shot = { key = Option[String], preloaded = Option[List[String]], scenes = Option[Int32], drawn = List[List[String]], covered = Bool }
-
-    def isCover(d: DrawCmd.Drawable): Bool = DrawCmd.zIndexOf(d) == ZBand.autoPreloadCover()
 
     /// app のコマを frames（World・描き手が返す進み具合・Doc を読み直したか）の順に流した記録と、知らせの数。
     def runFrames(app: App[Int32, {}], frames: List[(Int32, Scene3d.PreloadProgress, Bool)]): (List[Shot], Int32) \ IO =
@@ -40,38 +33,16 @@ mod TestAutoPreload3d {
 
     def oneFrame(app: App[Int32, {}], warn: String -> Unit, world: Int32, progress: Scene3d.PreloadProgress, cache: App.Internal.Paint.TileCache):
             (App.Internal.Paint.TileCache, Shot) \ IO =
-        let shot = Ref.fresh(Static, { key = None, preloaded = None, scenes = None, drawn = Nil, covered = false });
-        let next = RenderTarget.runNoop(() -> run {
-            let (c, _, _) = App.Internal.Paint.renderFrame(app, warn, None, design(), Display.desktop(design()), world,
-                                                           App.Internal.Paint.plainLook(Nil), cache, None, false);
-            c
-        } with handler Platform.Draw2d {
-            def renderCommands(sprites, _tileMaps, polygons, _staticLayers, k) = {
-                let hit = List.exists(isCover, sprites) or List.exists(p -> p#zIndex == ZBand.autoPreloadCover(), polygons);
-                Ref.put({ covered = Ref.get(shot)#covered or hit | Ref.get(shot) }, shot);
-                k(())
-            }
-            def drawSurface(_cmd, k) = k(())
-            def fillLetterbox(_texture, k) = k(())
-        } with handler Platform.Draw3d {
-            def drawScene3d(cmd, k) = {
-                Ref.put({ drawn = List.append(Ref.get(shot)#drawn, List.map(nameOf, cmd#scene#groups) :: Nil) | Ref.get(shot) }, shot);
-                k(())
-            }
-            def preload3d(cmd, k) = {
-                Ref.put({ key = Some(cmd#key), preloaded = Some(List.map(nameOf, (cmd#groups)())), scenes = Some(List.length((cmd#scenes)())) | Ref.get(shot) }, shot);
-                k(progress)
-            }
-        } with handler Platform.GpuResources {
-            def initTileBuffer(_instances, _k) = bug!("unused")
-            def updateTileBuffer(_vaoId, _instances, _k) = bug!("unused")
-            def ensureTexture(_name, _key, _w, _h, _argb, k) = k(())
-            def ensureGlyphs(_textureName, _codepoints, k) = k(())
-            def getFontAtlas(_name, k) = k(atlas())
-            def getTextureInfo(_name, k) = k(None)
-            def buildProgram(_spec, k) = k(GpuHandle.wrapShaderProgram(0))
-        });
-        (next, Ref.get(shot))
+        let (next, ops) = RenderStub.frame(app, Display.desktop(design()), world, cache, progress, warn);
+        (next, List.foldLeft(shotWith, { key = None, preloaded = None, scenes = None, drawn = Nil, covered = false }, ops))
+
+    /// 描き手が受けた頼み op を 1 コマの記録 shot へ足す（宣言は後の物で上書き・場面は並びの末尾へ）。
+    def shotWith(shot: Shot, op: RenderStub.RenderOp): Shot = match op {
+        case RenderStub.RenderOp.Cover                        => { covered = true | shot }
+        case RenderStub.RenderOp.Draw3d(names)                => { drawn = List.append(shot#drawn, names :: Nil) | shot }
+        case RenderStub.RenderOp.Preload(key, groups, scenes) => { key = Some(key), preloaded = Some(groups), scenes = Some(scenes) | shot }
+        case _                                                => shot
+    }
 
     /// world の値ごとに items を返す App。
     def viewing(items: Int32 -> List[Render.PlacedItem]): App[Int32, {}] = App.make(0) |> App.withView((_ctx, world) -> items(world))

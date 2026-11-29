@@ -8,10 +8,14 @@ mod RenderStub {
         case Begin(String)
         /// renderCommands（静的層の依頼の id・key）。
         case Render(List[(String, String)])
+        /// 直前の renderCommands に ZBand.autoPreloadCover の z の描き物があった。
+        case Cover
         /// fillLetterbox（広げる絵の名前）。
         case Letterbox(String)
-        /// preload3d（頼みの key）。
-        case Preload(String)
+        /// preload3d（頼みの key・groups の名前・scenes の数）。
+        case Preload(String, List[String], Int32)
+        /// drawScene3d（場面の groups の名前）。
+        case Draw3d(List[String])
     }
 
     pub def design(): Vec2.Vec2 = { x = 8.0, y = 8.0 }
@@ -19,29 +23,41 @@ mod RenderStub {
     def atlas(): FontAtlas =
         { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0, lineGap = 0.0, glyphs = Map.empty() }
 
+    def nameOf(g: Scene3d.StaticGroup): String = Scene3d.staticGroupFieldsOf(g)#name
+
+    def isCover(d: DrawCmd.Drawable): Bool = DrawCmd.zIndexOf(d) == ZBand.autoPreloadCover()
+
+    // WhyNot: renderFrame を frame の run の中へ直に書かない — run の本体の閉包へ renderFrame が展開され、frame を呼ぶ所ごとに同じ大きなコードが生まれる。
+    @DontInline
+    def paint(app: App[Int32, {}], warn: String -> Unit, display: Display.Display, world: Int32, cache: App.Internal.Paint.TileCache):
+            (App.Internal.Paint.TileCache, Option[Int64], Bool) \ Platform.Rendering + RenderTarget.Target + IO =
+        App.Internal.Paint.renderFrame(app, warn, None, design(), display, world, App.Internal.Paint.plainLook(Nil), cache, None, false)
+
     /// design の窓 display で world の 1 コマを流し、次のコマの TileCache と、描き手が受けた頼みの並びを返す。
     /// preload = 描き手が preload3d に返す進み具合・warn = 知らせの受け手。
+    // WhyNot: 呼ぶ所へインライン展開させない — 4 つの handler の閉包が、frame を呼ぶテストの def ごとに書き写されてコード生成が重くなる。
+    @DontInline
     pub def frame(app: App[Int32, {}], display: Display.Display, world: Int32, cache: App.Internal.Paint.TileCache,
                   preload: Scene3d.PreloadProgress, warn: String -> Unit): (App.Internal.Paint.TileCache, List[RenderOp]) \ IO =
         let log = Ref.fresh(Static, Nil);
         let note = op -> Ref.put(op :: Ref.get(log), log);
         let (next, _, _) = run {
-            App.Internal.Paint.renderFrame(app, warn, None, design(), display, world,
-                                           App.Internal.Paint.plainLook(Nil), cache, None, false)
+            paint(app, warn, display, world, cache)
         } with handler RenderTarget.Target {
             def beginTarget(spec, k) = { note(RenderOp.Begin(spec#name)); k(()) }
             def endTarget(k) = k(())
             def pixelScale(k) = k(1.0)
         } with handler Platform.Draw2d {
-            def renderCommands(_sprites, _tileMaps, _polygons, staticLayers, k) = {
+            def renderCommands(sprites, _tileMaps, polygons, staticLayers, k) = {
                 note(RenderOp.Render(List.map(l -> (l#id, l#key), staticLayers)));
+                if (List.exists(isCover, sprites) or List.exists(p -> p#zIndex == ZBand.autoPreloadCover(), polygons)) note(RenderOp.Cover) else ();
                 k(())
             }
             def drawSurface(_cmd, k) = k(())
             def fillLetterbox(texture, k) = { note(RenderOp.Letterbox(texture)); k(()) }
         } with handler Platform.Draw3d {
-            def drawScene3d(_cmd, k) = k(())
-            def preload3d(cmd, k) = { note(RenderOp.Preload(cmd#key)); k(preload) }
+            def drawScene3d(cmd, k) = { note(RenderOp.Draw3d(List.map(nameOf, cmd#scene#groups))); k(()) }
+            def preload3d(cmd, k) = { note(RenderOp.Preload(cmd#key, List.map(nameOf, (cmd#groups)()), List.length((cmd#scenes)()))); k(preload) }
         } with handler Platform.GpuResources {
             def initTileBuffer(_instances, _k) = bug!("unused")
             def updateTileBuffer(_vaoId, _instances, _k) = bug!("unused")
