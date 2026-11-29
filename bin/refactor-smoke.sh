@@ -1,16 +1,15 @@
 #!/usr/bin/env bash
-# make refactor-smoke の本体: engine の新しい型を使う小さなゲーム（testdata/refactor-smoke）で、checkd・bin/fge refactor・flixlint が
+# make refactor-smoke の本体: engine の新しい型を使う小さなゲーム（testdata/refactor-smoke）で、check・bin/fge refactor・flixlint が
 # 通るかを確かめる。engine の束は make sync-engine-full の置き場（build/fpkg-store/current）を使う。
 #
 #   bin/refactor-smoke.sh <版> <lib の中の行き先> <fpkg の名前> <toml の名前>
 #
 # 確かめる事:
-#   1. checkd の常駐で check が通る
-#   2. 束を張り替える（make sync-engine-full と同じ symlink の置き換え）と、次の check が古い常駐を止めて起こし直す
+#   1. 素の bin/flix check が通る
+#   2. 束を張り替えた（make sync-engine-full と同じ symlink の置き換え）後の check も通る
 #   3. refactor search・usages（record の欄・パッケージの record の組み立て・enum の case）が場面のソースを引け、
 #      当たらない名前（companion の case の前に mod を足した形）には末尾が同じ宣言を出す
 #   4. flixlint の規則が facts を作り切り、違反 0 で終わる
-# 起こした常駐は最後に止める。
 set -uo pipefail
 version=$1 subpath=$2 fpkg_name=$3 toml_name=$4
 engine="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,7 +19,6 @@ store="$engine/build/fpkg-store/current/engine_full"
 log="$work/.smoke"
 [ -f "$store/package.fpkg" ] || { echo "[refactor-smoke] $store に束が無い（先に make sync-engine-full）"; exit 2; }
 
-[ ! -d "$work" ] || "$fge" checkd --stop "$work" >/dev/null 2>&1
 rm -rf "$work"
 mkdir -p "$work/lib" "$log"
 cp -R "$engine/testdata/refactor-smoke/." "$work/"
@@ -54,10 +52,9 @@ expect_missing() {
     else ok "$name"; fi
 }
 
-expect check "" "$fge" checkd .
-sleep 1
+expect check "" "$engine/bin/flix" check
 link
-expect check-after-relink "古い依存" "$fge" checkd .
+expect check-after-relink "" "$engine/bin/flix" check
 expect search "Shot.shiftY" "$fge" refactor search shiftY
 expect usages-field "src/Shot.flix" "$fge" refactor usages 'Camera3d.Camera3d#lensShift'
 expect usages-construct "Shot.literalCamera" "$fge" refactor usages 'Camera3d.Camera3d#lensShift' --all
@@ -71,7 +68,6 @@ if [ -n "$prep" ]; then
     expect flixlint "" "$FLIXLINT_DIR/bin/flixlint" --flix-jar "$jar" --shim "$FLIXLINT_SHIM" --rules lint/rules.flix --stage typed --build-dir build/flixlint src
 fi
 
-"$fge" checkd --stop "$work" >/dev/null 2>&1
 if [ "$fail" -ne 0 ]; then
     echo "[refactor-smoke] 落ちた（ログ ${log}）"
     exit 1

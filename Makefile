@@ -756,11 +756,11 @@ go-test-full: ### | go/ のテストの全部を cache なし（-count=1）で 1
 go-test-amd64: ### | arm64 の Mac で x86-64 の結果を確かめる（Rosetta。px の FMA のずれ）
 	@cd go && CGO_ENABLED=0 GOARCH=amd64 go test ./internal/px ./internal/pxlib ./internal/anim
 
-# engine の新しい型を使う小さなゲーム（testdata/refactor-smoke）で、checkd・bin/fge refactor・flixlint が通るかを確かめる。
+# engine の新しい型を使う小さなゲーム（testdata/refactor-smoke）で、check・bin/fge refactor・flixlint が通るかを確かめる。
 # 束は make sync-engine-full の置き場の物を使う（engine を直したら先に sync-engine-full）。中身は bin/refactor-smoke.sh。
 # WhyNot: bench やテンプレートで確かめない。それぞれの lib の束と常駐の状態が残っていて、道具の誤りと古い束の誤りを見分けられない。
 .PHONY: refactor-smoke
-refactor-smoke: ### | engine の新しい型を使う小さな場面で checkd（束の張り替えで常駐を起こし直す）・refactor search / usages・flixlint が通るか
+refactor-smoke: ### | engine の新しい型を使う小さな場面で check（束の張り替えの前と後）・refactor search / usages・flixlint が通るか
 	@bin/refactor-smoke.sh $(VERSION) $(ENGINE_FULL_SUBPATH) $(ENGINE_FULL_FPKG_NAME) $(ENGINE_FULL_TOML_NAME)
 
 ##@ lint
@@ -1024,8 +1024,6 @@ sync-engine-full-unlocked: gl-jar ### | sync-engine-full の中身（置き場�
 	# 固める前に型検査する。build-pkg はソースを zip にするだけで、コンパイルが通るかを
 	# 見ない。ここで検査しないと、壊れたエンジンが fpkg → Studio 同梱 → /Applications まで
 	# 全部 exit 0 で運ばれ、誰かが新しいゲームを産んだ時に初めて落ちる。
-	# WhyNot: 常駐 (bin/fge checkd) は使わない。symlink で束ねたこのパッケージでは常駐が
-	# 偽の緑を返す (checkd 自身がこの形を見つけたら素の CLI へ落ちるようにしてある)。
 	@echo "[sync-engine-full] 固める前に型検査"
 	cd $(ENGINE_FULL_DIR) && "$(FLIX)" check
 	@# WhyNot: symlink の package.fpkg を消してから組む — worktree-seed の古い形で main の build を指していると、build-pkg がその先（main）へ書く。

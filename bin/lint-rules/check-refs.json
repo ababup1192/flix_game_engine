@@ -26,7 +26,6 @@
     "docs/art-ref/*/*.md",
     "docs/flix-conventions.md",
     "docs/error-handling.md",
-    "docs/checkd.md",
     "agents-pack/AGENTS.core.md",
     "agents-pack/settings.json",
     "agents-pack/manifest.json",

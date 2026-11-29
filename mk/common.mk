@@ -53,7 +53,7 @@ mvn-cache-share: ### [ROOT=<dir>] | lib/cache を共有の置き場への symlin
 # このリポジトリ（engine なら main と全部の worktree）から起こして、親がいなくなったまま残っているプロセス
 # （ヘッドレスの Chrome・http.server・ゲームのウィンドウ・消した worktree の常駐）を一覧にする。人の普段の Chrome やアプリは拾わない。
 # 拾い方と止めない物の理由は bin/strays.sh の頭。
-strays: ## [KILL=1] [AGE=<分>] | このリポから起こして取り残されたプロセス（Chrome・http.server・ウィンドウ・常駐）を一覧に（KILL=1 で AGE 分より古い物を止める）
+strays: ## [KILL=1] [AGE=<分>] | このリポから起こして取り残されたプロセス（Chrome・http.server・ウィンドウ・窓なしのゲームの常駐）を一覧に（KILL=1 で AGE 分より古い物を止める）
 	@KILL="$(KILL)" AGE="$(AGE)" ROOT="$(STRAYS_ROOT)" "$(FGE_PREFIX)bin/strays.sh" "$(CURDIR)"
 
 # たまった git worktree のうち、main（INTO=<枝> で替える）に取り込み済み・未コミット 0・未追跡 0・使っているプロセス無し・
