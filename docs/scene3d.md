@@ -709,6 +709,40 @@ let tree = Scene3d.meshInstance(mesh, world) |> Scene3d.withDitherOpacity(0.4); 
 - MultiMesh3d の体は透かせない（いつも 1）
 - 「そのコマだけ材質を半透明に替える」書き方は、物が重なる所で前後が崩れ、材質の鍵が変わって batch も分かれる。透かすのは `withDitherOpacity` で
 
+### 風で揺らす（草・葉・旗。World Position Offset）
+
+草の板・葉・吊るした植物を、頂点シェーダーで揺らす（Unreal の材質の World Position Offset・SimpleGrassWind、Godot の `vertex()` の `VERTEX += …` と同じ考え）。
+CPU の仕事は増えない（時刻は場面の `time` を 1 つ渡すだけ・MultiMesh3d の 1 体ごとの値も増えない）。
+
+```flix
+let grass = Scene3d.texturedMaterial("tex3d:grass", ShaderDoc.FilterMode.Nearest)
+    |> Scene3d.withAlphaCutoff(0.4) |> Scene3d.withDoubleSided(true)
+    |> Scene3d.withWind({ strength = 0.12, weight = Scene3d.WindWeight.Height(0.6) | Scene3d.defaultWind() });
+let field = MultiMesh3d.build(card, 400, i -> worldOf(i)) |> MultiMesh3d.withMaterial(grass);
+{ multiMeshes = field :: Nil, time = 経った秒 | Scene3d.scene(cam, size) }
+```
+
+- `Scene3d.withWind(w, m)`: world の頂点に `Scene3d.windOffsetAt(w, 形の座標, world の位置, 頂点の色の R, 場面の time)` を足す。欄は
+  `direction`（地面の上の揺れる向き (x, z)・長さは使わない）・`strength`（揺れの幅の上限・world の長さ）・`frequency`（1 秒に揺れる回数）・
+  `wavelength`（風の波の間隔・隣の草と位相がずれる・0 以下でずらさない）・`weight`（揺れの重み）。既定は `Scene3d.defaultWind()`
+- 重み `WindWeight.Height(h)`: 形の座標の y ÷ h を 0..1 に丸めた値（**形の原点を根元に置いた板**なら根元は動かない）。
+  `WindWeight.VertexColorRed`: 頂点の色の R（DCC で幹を 0・枝先を 1 に塗った形。旗の竿側を 0 にする）
+- 式: 量 = (向きの x, 0, 向きの z) × strength × 重み × sin(2π (frequency × time − (world.x × 向きの x + world.z × 向きの z) / wavelength))。
+  根元は動かない・長さは strength 以下・1 / frequency 秒で同じ形に戻る。GL・WebGPU・CPU（SoftRaster3d）で同じ式（gl-parity の `windSway3d`）
+- 時刻は場面の `time`（`Scene3dCmd#time`）。**`time` を毎コマ進めない場面では揺れない**（描き出しは決まった時刻なので、同じ絵になる）
+- 位相は頂点の world の位置で決まるので、MultiMesh3d の体・instances・staticGroup の中の物が別々に揺れる（1 体ごとの値は要らない）
+- 法線は動かさない（光の向きは揺れる前のまま）
+- **影の地図は揺らさない**（3 つの描き手とも）。影の pass は材質を見ない深度だけのプログラムで描き、動かない物の影は控えに描いて写すため。
+  草が自分の影を受けると、光から遠ざかる向きに揺れた時に自分の揺れていない影の奥へ入り、揺れの周期で暗くなりうる。
+  気になる時は草に影を受けさせない場面にするか、`strength` を影の bias の内に収める
+- 視錐台の間引きは揺らす前の境界で行う（画面のふちで `strength` の分だけ早く消えうる）
+- 値の違う風の材質は 1 回の draw に混ぜない（batch・付け直し・WebGPU の持ち越しで分かれる）。`staticGroup` の中の風の物は StaticBatch でつながない
+  （つなぐと形の座標が world になり、高さの重みが地面からの高さでなくなる）。1 つの形と材質の物は 1 回の instanced draw のまま
+- 骨つきの物は曲げた後の形の座標で重みを取る。半透明・cutout・両面・`Output.Depth`（奥行きの書き出し）も揺れる
+- プログラムの版: 材質の鍵 `+wind`・頂点の字の鍵 `material.vs…+wind`（frag の字は風の無い版と同じ）。ブラウザ版は PC で一度その場面を通して
+  `web/shader-variants.json` に記録する（材質の形に `"wind": true`）
+- 外すのは `Scene3d.withoutWorldPositionOffset(m)`・読むのは `Scene3d.windOf(m)`
+
 ## デカール（壁・床に血・汚れ・弾痕・標示を貼る）
 
 形を作り直さずに、壁・床・道の上へ薄い板（mesh decal）を貼る（Unreal の mesh decal・Bevy の ForwardDecal と同じ考え）。ゲームが見るのは 3 つ:
