@@ -25,7 +25,7 @@ mod SoftRaster3d.TestSoftRaster3dSun {
         { intensity = 0.5 | Scene3d.directionalLight(Vec3.v3(0.0, -1.0, 0.0)) }
 
     def shadowSettings(): Scene3d.DirectionalShadow =
-        { mapSize = 256, bias = 0.02, normalBias = 0.0, pcfRadius = 0, strength = 0.8, distance = 50.0, casterReach = 20.0 }
+        { mapSize = 256, bias = 0.02, normalBias = 0.0, pcfRadius = 0, strength = 0.8, distance = 50.0, casterReach = 20.0, snapCells = 0 }
 
     def shadowed(): Scene3d.DirectionalLight =
         { shadow = Some(shadowSettings()) | downward() }

@@ -70,17 +70,19 @@ pub mod Scene3d {
     /// normalBias = 受ける点を、法線の向きに normalBias × 地図の 1 画素の world の幅だけずらしてから地図を引く量（法線マップを当てる前の法線で）・
     /// pcfRadius = 周りを平均する幅（画素）・strength = 影の濃さ（0〜1）・
     /// distance = カメラからどこまでに影を落とすか（Unity の Shadow Distance。min(distance, カメラの far) を使う）・
-    /// casterReach = 光の側へ、影を落とす物を拾う箱をどこまで延ばすか（画面の外の高い建物の影を拾う）。
+    /// casterReach = 光の側へ、影を落とす物を拾う箱をどこまで延ばすか（画面の外の高い建物の影を拾う）・
+    /// snapCells = 箱の中心を動かす格子の細かさ（0 = 地図の 1 画素ごと・既定。n > 0 = 半径の 1/n の格子ごとにしか動かさず、半径も段階に丸める。
+    /// 格子の中でカメラが動いても光の行列が同じなので、動かない物の影の控えを持ち越せる。代わりに箱が広がって影が少し粗くなる）。
     pub type alias DirectionalShadow = { mapSize = Int32, bias = Float64, normalBias = Float64, pcfRadius = Int32, strength = Float64,
-                                         distance = Float64, casterReach = Float64 }
+                                         distance = Float64, casterReach = Float64, snapCells = Int32 }
 
     /// 白・intensity 1・影なしの太陽。ほかの値は `{ intensity = 1.2, shadow = Some(Scene3d.directionalShadow()) | Scene3d.directionalLight(d) }` の形で替える。
     pub def directionalLight(direction: Vec3.Vec3): DirectionalLight =
         { direction = direction, color = Color.rgb(1.0, 1.0, 1.0), intensity = 1.0, shadow = None }
 
-    /// mapSize 2048・bias 0.05 m・normalBias 1・pcfRadius 1・strength 0.8・distance 150 m・casterReach 200 m の太陽の影。
+    /// mapSize 2048・bias 0.05 m・normalBias 1・pcfRadius 1・strength 0.8・distance 150 m・casterReach 200 m・snapCells 0 の太陽の影。
     pub def directionalShadow(): DirectionalShadow =
-        { mapSize = 2048, bias = 0.05, normalBias = 1.0, pcfRadius = 1, strength = 0.8, distance = 150.0, casterReach = 200.0 }
+        { mapSize = 2048, bias = 0.05, normalBias = 1.0, pcfRadius = 1, strength = 0.8, distance = 150.0, casterReach = 200.0, snapCells = 0 }
 
     /// 端末の区分ごとの太陽の影。Small（スマホ）= mapSize 1024・Medium と Large = 2048。ほかの欄は directionalShadow() と同じ。
     pub def directionalShadowFor(sizeClass: Display.SizeClass): DirectionalShadow = match sizeClass {

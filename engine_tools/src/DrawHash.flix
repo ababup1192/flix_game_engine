@@ -283,7 +283,9 @@ pub mod DrawHash {
                 out.writeInt(s#pcfRadius);
                 putF(out, s#strength);
                 putF(out, s#distance);
-                putF(out, s#casterReach)
+                putF(out, s#casterReach);
+                // WhyNot: 0（既定）の時に何も書かない — 欄を足す前の太陽の鍵の字を保ち、前からの描き出しのキャッシュを塗り直させない。
+                if (s#snapCells != 0) { out.writeByte(0x47); out.writeInt(s#snapCells) } else ()
         }
 
     // WhyNot: 環境マップの無い場面に印を書かない — environmentMap の欄を足す前の鍵の字を保ち、環境マップの無い場面のキャッシュの PNG を塗り直させない。

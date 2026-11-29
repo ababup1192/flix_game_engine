@@ -18,14 +18,14 @@ pub mod Scene3d.Internal.SunShadow {
         let distance = Float64.min(s#distance, cam#far);
         if (not (Float64.isFinite(distance) and Float64.isFinite(cam#near) and cam#near > 0.0 and distance > cam#near)) None
         else {
-            let (center, radius) = frustumSphereOf(cam, Scene3d.aspectOf(scene), distance);
+            let (center, sphereRadius) = frustumSphereOf(cam, Scene3d.aspectOf(scene), distance);
             let size = Int32.min(s#mapSize, Scene3d.maxShadowMapSize());
-            let texel = 2.0 * radius / Int32.toFloat64(size);
             let view = sunViewMatrix(direction);
             let c = Mat4.apply(view, center);
-            let snappedX = Float64.floor(c#x / texel) * texel;
-            let snappedY = Float64.floor(c#y / texel) * texel;
-            let depth = 0.0 - c#z;
+            let (radius, texel, cell) = boxOf(sphereRadius, size, s#snapCells);
+            let snappedX = Float64.floor(c#x / cell) * cell;
+            let snappedY = Float64.floor(c#y / cell) * cell;
+            let depth = if (s#snapCells > 0) 0.0 - Float64.floor(c#z / cell) * cell else 0.0 - c#z;
             let reach = Float64.max(0.0, s#casterReach);
             let proj = Mat4.orthographic({ left = snappedX - radius, right = snappedX + radius, bottom = snappedY - radius, top = snappedY + radius,
                                            near = depth - radius - reach, far = depth + radius });
@@ -35,6 +35,35 @@ pub mod Scene3d.Internal.SunShadow {
                    depthBias = Float64.max(0.0, s#bias) / (reach + 2.0 * radius), normalShift = Float64.max(0.0, s#normalBias) * texel,
                    forward = Camera3d.forward(cam), distance = distance, fadeWidth = Float64.max(distance * 0.1, 0.000001), radius = radius })
         }
+
+    /// 視錐台を囲む球の半径 r・地図の一辺 size・格子の細かさ n から、箱の半分の幅・地図の 1 画素の world の幅・中心を丸める格子の幅。
+    /// n = 0: 箱は r・格子は 1 画素。n > 0: r を段階（2 の累乗の 1/8 刻み）へ切り上げた r0 に、格子 r0 / n を 1 画素の整数倍へ切り下げた幅を足して箱にする
+    /// （中心が格子 1 つぶんずれても球が箱から出ない・中心は画素の整数倍だけ動くので影のふちが揺れない）。
+    // WhyNot: n > 0 で r をそのまま使わない — 寄り引きで distance や画角が少し動くたびに箱の幅が替わり、光の行列が毎コマ替わる。
+    pub def boxOf(r: Float64, size: Int32, n: Int32): (Float64, Float64, Float64) =
+        let pixels = Int32.toFloat64(size);
+        if (n <= 0) { let texel = 2.0 * r / pixels; (r, texel, texel) }
+        else {
+            let r0 = radiusStepOf(r);
+            let texel = 2.0 * r0 * (1.0 + 1.0 / Int32.toFloat64(n)) / pixels;
+            let cell = texel * Float64.max(1.0, Float64.floor(r0 / Int32.toFloat64(n) / texel));
+            (r0 + cell, texel, cell)
+        }
+
+    /// r 以上で一番小さい段階（2^k の 1/8 刻み: 2^k × (1 + j / 8)）。
+    pub def radiusStepOf(r: Float64): Float64 =
+        if (not (Float64.isFinite(r)) or r <= 0.0) r
+        else {
+            let step = powerOfTwoAtMost(r, 1.0) / 8.0;
+            Float64.ceil(r / step) * step
+        }
+
+    /// r 以下で一番大きい 2 の累乗（p から倍か半分にして探す）。
+    // WhyNot: log と pow で求めない — JVM と wasm で最下位ビットがずれうり、段階の境の r で光の行列が描き手ごとに分かれる。倍と半分は丸めが無い。
+    def powerOfTwoAtMost(r: Float64, p: Float64): Float64 =
+        if (p * 2.0 <= r) powerOfTwoAtMost(r, p * 2.0)
+        else if (p > r) powerOfTwoAtMost(r, p / 2.0)
+        else p
 
     /// カメラの視錐台のうち、前の向きの奥行きが near..far の部分を囲む球（中心, 半径）。式は Scene3d.directionalShadowOf の doc。
     def frustumSphereOf(cam: Camera3d.Camera3d, aspect: Float64, far: Float64): (Vec3.Vec3, Float64) =
