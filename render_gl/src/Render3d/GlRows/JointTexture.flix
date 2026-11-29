@@ -28,7 +28,7 @@ pub mod Render3d.GlRows.JointTexture {
             let texture = takeTexture(gl, state#joints, gen, heightFor(rows#limit, rows#used));
             gl.texSubImageRgba32f(0, 0, rows#joints * texelsPerJoint(), rows#used, buffer);
             gl.activeTexture(GlConst.TEXTURE0);
-            count(state, Counter.JointUploads, 1);
+            count(state#counts, Counter.JointUploads, 1);
             Some(texture#texId)
         }
 }

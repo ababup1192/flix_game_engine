@@ -178,10 +178,7 @@ pub mod Render3d.WebGpuRenderer {
             materials = WebGpuMaterials.Materials,
 
             layouts = Render3d.MaterialValues.Layouts,
-            countsHolder = Array[Int32, Static],
-            phaseNsHolder = Array[Int64, Static],
-            materialBuildsRef = Ref[List[FrameDiagnostics.ShaderBuild], Static],
-            clock = Render3d.Counts.Clock,
+            counts = Render3d.Counts.Holders,
             targets = Render3d.SceneTargets.Table[(Int32, Int32), SceneTarget],
             written = Ref[Set[(Int32, Int32)], Static],
             instances = Array[Buffer, Static],
@@ -267,8 +264,7 @@ pub mod Render3d.WebGpuRenderer {
             environmentSampler = gpu.createSampler("fge scene3d environment", FilterMode.LINEAR, FilterMode.LINEAR, AddressMode.REPEAT),
             meshes = MeshTable.fresh(), meshStore = freshStore(), materials = WebGpuMaterials.create(gpu, binding, shaders), layouts = Render3d.MaterialValues.freshLayouts(),
 
-            countsHolder = Array.repeat(Static, Render3d.Counts.counterSlots(), 0), phaseNsHolder = Array.repeat(Static, Render3d.Counts.phaseSlots(), 0i64),
-            materialBuildsRef = Ref.fresh(Static, Nil), clock = Render3d.Counts.systemClock(),
+            counts = Render3d.Counts.freshHolders(),
             targets = Render3d.SceneTargets.fresh(), written = Ref.fresh(Static, Set.empty()),
             instances = Array#{createInstanceBuffer(gpu, initialInstances() * Render3dWgsl.instanceBytes())} @ Static,
             instanceUsed = Array#{0} @ Static,
@@ -382,7 +378,7 @@ pub mod Render3d.WebGpuRenderer {
     /// 前に呼んでからの 3D の数（FrameDiagnostics.Scene3dCounts）を返して 0 に戻す。
     pub def takeCounts(r: Renderer): FrameDiagnostics.Scene3dCounts \ IO =
         let RendererData.RendererData(s) = r;
-        Render3d.Counts.takeCounts(s)
+        Render3d.Counts.takeCounts(s#counts)
 
     /// 2D の pass に paste を貼った時に呼ぶ（その描き先の値を、今の encoder の中で使い中と控える）。
     // WhyNot: prepare で書いた時の控えだけで済ませない — prepare から 2D の pass を積むまでの間に submit が入る（1 体ごとの値の buffer があふれる・
@@ -417,7 +413,7 @@ pub mod Render3d.WebGpuRenderer {
         Render3d.warnDroppedMeshes(planner, victims, preloaded#meshes);
         WebGpuStatic.endFrame(statics, gen, { meshes = MeshTable.takeDropped(s#meshes), textures = Render3d.TextureTable3d.takeDropped(WebGpuMaterials.texturesOf(materials)) });
         let dropped = List.length(victims);
-        Render3d.Counts.count(s, Render3d.Counts.Counter.MeshEvictions, dropped);
+        Render3d.Counts.count(s#counts, Render3d.Counts.Counter.MeshEvictions, dropped);
         // WhyNot: 捨てる物が無いコマで知らせない — 今のコマで使う形だけで上限を超えていると、毎コマ同じ知らせが出る（GL の Render3d.trimToBudget と同じ）。
         if (dropped == 0) ()
         else Log.warn("scene3d: メッシュの置き場が頂点 ${limits#vertices} を超えたので、古い形を ${dropped} 個捨てた")
@@ -443,10 +439,10 @@ pub mod Render3d.WebGpuRenderer {
         else {
             let gen = Array.get(0, s#gen);
             let rebuilds = Render3d.Preload.noteRebuild(planner, gen, held#rebuilds);
-            let uploaded = timed(s, Phase.Preload, () -> preloadCmd(r, host, gen, cmd));
+            let uploaded = timed(s#counts, Phase.Preload, () -> preloadCmd(r, host, gen, cmd));
             Ref.put({ rebuilds = rebuilds | uploaded }, preloaded)
         };
-        timed(s, Phase.Preload, () -> prepareGroups(r, host))
+        timed(s#counts, Phase.Preload, () -> prepareGroups(r, host))
 
     /// 宣言の集まりを場面ごとに持ち越しの行で先に作り（描かない・このコマの予算まで）、進み具合を返す。
     def prepareGroups(r: Renderer, host: Host): Scene3d.PreloadProgress \ IO =
@@ -473,7 +469,7 @@ pub mod Render3d.WebGpuRenderer {
         let mp = { base = 0, values = WebGpuMaterials.valuesBufferOf(materials), programs = Vector.empty(), format = RenderTarget.Format.Rgba8Unorm, samples = 1,
                    sceneLayout = s#sceneLayout, poseLayout = s#poseLayout, hasPoses = false, bound = Ref.fresh(Static, BoundPipeline.Unbound), groupRow = Array#{-1} @ Static,
                    groups = WebGpuMaterials.frameGroupsOf(materials), cacheable = false };
-        let noteBuild = name -> noteMaterialBuild(s, name, FrameDiagnostics.BuildReason.First);
+        let noteBuild = name -> noteMaterialBuild(s#counts, name, FrameDiagnostics.BuildReason.First);
         let missing = name -> Render3d.ScenePlan.warnOnce(planner, "preload:" + name, Render3d.Preload.missingTextureLine(name));
         let textures = groups |> List.flatMap(vg -> {
             let (v, g) = vg;
@@ -505,25 +501,25 @@ pub mod Render3d.WebGpuRenderer {
         else {
             // WhyNot: alpha to one を持つと答えない — 答えると計画が cutout を alpha to coverage の版にし、その版は描けない（Render3d.WebGpuMaterials の頭）。
             let caps = { alphaToOne = false, poseRowLimit = poseRowLimit() };
-            let (plans, grouped, poses, carried) = timed(s, Phase.Split, () -> {
+            let (plans, grouped, poses, carried) = timed(s#counts, Phase.Split, () -> {
                 let carried = cmds |> List.map(cmd -> WebGpuStatic.carriedOf(statics, staticBuilderOf(r, host), cmd#scene));
                 let perFrame = List.zip(cmds, carried) |> List.map(match (cmd, cs) -> (cmd, StaticRows.perFrameOf(cmd#scene, List.map(c -> c#rows, cs))));
                 let grouped = groupScenesWith(planner, caps, dest#samples, perFrame);
-                let orders = WebGpuMaterials.resolve(materials, name -> noteMaterialBuild(s, name, FrameDiagnostics.BuildReason.First), grouped#requests);
+                let orders = WebGpuMaterials.resolve(materials, name -> noteMaterialBuild(s#counts, name, FrameDiagnostics.BuildReason.First), grouped#requests);
                 List.forEach(scene -> noteSkips(host, skipsOf(grouped#members, scene)), grouped#scenes);
                 let (planned, rows) = planScenes(planner, caps, orders, grouped);
                 let shadowUses = Render3d.ShadowMaps.assign(planner, List.map(plan -> plan#shadowPlans, planned));
                 (List.zip(planned, shadowUses), grouped, packPoses(r, rows), carried)
             });
             let inputs = { members = grouped#members, poses = poses };
-            timed(s, Phase.Draw, () -> List.zip(plans, carried) |> List.mapWithIndex((i, pc) -> prepareScene(r, host, dest, inputs, i, pc)) |> List.toVector)
+            timed(s#counts, Phase.Draw, () -> List.zip(plans, carried) |> List.mapWithIndex((i, pc) -> prepareScene(r, host, dest, inputs, i, pc)) |> List.toVector)
         }
 
     /// 持ち越す集まりの行を作る材料（Render3d.WebGpuStatic）。
     def staticBuilderOf(r: Renderer, host: Host): WebGpuStatic.Builder \ IO =
         let RendererData.RendererData(s) = r;
         { gpu = s#gpu, planner = s#planner, materials = s#materials, allocator = countingAllocator(r),
-          noteBuild = name -> noteMaterialBuild(s, name, FrameDiagnostics.BuildReason.First),
+          noteBuild = name -> noteMaterialBuild(s#counts, name, FrameDiagnostics.BuildReason.First),
           tables = tablesOf(r, host), sourceOf = scene -> sourceOf(host#textureOf, scene), registered = registeredOf(r, host) }
 
     /// 前半の行の番号を振る表（今のコマの世代）。
@@ -611,9 +607,9 @@ pub mod Render3d.WebGpuRenderer {
         let shadowDraw = { encoder = encoder, notePass = host#notePass, stamp = host#stamp, meshStore = s#meshStore, instances = instances, instanceBase = staged#instanceBase,
                            poseGroup = staged#poseGroup, vertexModule = s#vertexModule, skinnedModule = s#skinnedModule, emptyLayout = s#emptyLayout,
                            emptyGroup = s#emptyGroup, poseLayout = s#poseLayout,
-                           created = () -> Render3d.Counts.count(s, Render3d.Counts.Counter.TargetRebuilds, 1),
+                           created = () -> Render3d.Counts.count(s#counts, Render3d.Counts.Counter.TargetRebuilds, 1),
                            unbound = n -> host#skip("3D の付けられなかった行の物（pipeline か group が無い・飛ばす）", n),
-                           carried = List.map(c -> WebGpuStatic.shadowRunnerOf(statics, gpu, Array.get(0, gen), c, WebGpuShadows.depthFormat()), carried), carriedKey = WebGpuStatic.keyOfCarried(carried), noteCache = Render3d.Counts.noteShadowCache(s),
+                           carried = List.map(c -> WebGpuStatic.shadowRunnerOf(statics, gpu, Array.get(0, gen), c, WebGpuShadows.depthFormat()), carried), carriedKey = WebGpuStatic.keyOfCarried(carried), noteCache = Render3d.Counts.noteShadowCache(s#counts),
                            billboard = drawShadowBillboardRow(r, host) };
         staged#shadows |> List.forEach(WebGpuShadows.encode(shadows, Array.get(0, gen), shadowDraw));
         let scene = plan#cmd#scene;
@@ -760,7 +756,7 @@ pub mod Render3d.WebGpuRenderer {
         let RendererData.RendererData(s) = r;
         let {gpu = gpu, meshStore = meshStore | _} = s;
         let inner = meshAllocator(gpu, meshStore);
-        { create = (handle, mesh) -> { Render3d.Counts.count(s, Render3d.Counts.Counter.MeshUploads, 1); inner#create(handle, mesh) }, destroy = inner#destroy }
+        { create = (handle, mesh) -> { Render3d.Counts.count(s#counts, Render3d.Counts.Counter.MeshUploads, 1); inner#create(handle, mesh) }, destroy = inner#destroy }
 
     /// 1 体ごとの値 instanceBytes・材質の値 valueBytes・姿勢 poseBytes（そろえの余りを含む）の、どれかが今の encoder の空きに入らないか。
     def needsFlush(r: Renderer, instanceBytes: Int32, valueBytes: Int32, poseBytes: Int32): Bool \ IO =
@@ -778,18 +774,18 @@ pub mod Render3d.WebGpuRenderer {
     /// 持ち越した集まり carried の行は、色の pass の行と、影の地図の pass ごとの影の行を数える。
     def countRows(r: Renderer, plan: ScenePlan[SpanBatch], passes: ScenePasses, shadows: List[ShadowPass], carried: List[Carried]): Unit \ IO =
         let RendererData.RendererData(s) = r;
-        shadows |> List.forEach(p -> discard countRowsOf(s, p#list));
-        shadows |> List.forEach(_ -> carried |> List.forEach(c -> WebGpuStatic.addRowCounts(s, c#shadowCounts)));
-        let (callsBefore, meshBefore) = Render3d.Counts.drawCallsSoFar(s);
-        carried |> List.forEach(c -> WebGpuStatic.addRowCounts(s, c#litCounts));
-        let drawn = passes |> List.sumWith(match (_, list) -> countRowsOf(s, list)) + List.sumWith(c -> c#litCounts#drawn + c#rows#combinedAway, carried);
+        shadows |> List.forEach(p -> discard countRowsOf(s#counts, p#list));
+        shadows |> List.forEach(_ -> carried |> List.forEach(c -> WebGpuStatic.addRowCounts(s#counts, c#shadowCounts)));
+        let (callsBefore, meshBefore) = Render3d.Counts.drawCallsSoFar(s#counts);
+        carried |> List.forEach(c -> WebGpuStatic.addRowCounts(s#counts, c#litCounts));
+        let drawn = passes |> List.sumWith(match (_, list) -> countRowsOf(s#counts, list)) + List.sumWith(c -> c#litCounts#drawn + c#rows#combinedAway, carried);
         let placed = StaticRows.placedCountOf(plan#cmd#scene, List.map(c -> c#rows, carried));
-        countInstances(s, placed + StaticRows.multiMeshCountOf(plan#cmd#scene), drawn);
-        passes |> List.forEach(pl -> Render3d.Counts.countBillboardRuns(s, snd(pl)));
-        let (callsAfter, meshAfter) = Render3d.Counts.drawCallsSoFar(s);
+        countInstances(s#counts, placed + StaticRows.multiMeshCountOf(plan#cmd#scene), drawn);
+        passes |> List.forEach(pl -> Render3d.Counts.countBillboardRuns(s#counts, snd(pl)));
+        let (callsAfter, meshAfter) = Render3d.Counts.drawCallsSoFar(s#counts);
         Render3d.ScenePlan.noteDrawCallHint(s#planner, callsAfter - callsBefore, meshAfter - meshBefore);
         Render3d.ScenePlan.noteStaticGroupHint(s#planner, placed, plan#cmd#scene);
-        Render3d.Counts.countDroppedLights(s, plan#cmd#scene)
+        Render3d.Counts.countDroppedLights(s#counts, plan#cmd#scene)
 
     /// stageScene の答え。shadows = 影の地図の pass（行の形は上げてある）・passes = 計画の pass ごとの (pass, 行, 行の values を送った位置（バイト）)（行の形と絵は上げてある）・
     /// poseGroup = 姿勢の group 2（姿勢の無い prepare は None）・environment = 環境マップの絵と mip のレベルの数（ensureEnvironment）。
@@ -830,7 +826,7 @@ pub mod Render3d.WebGpuRenderer {
         let code = layoutCodeOf(staged#variant);
         if (staged#sky and isColorPass(staged#spec)) {
             WebGpuSky.draw(sky, pass, target#format, target#samples, (code, sceneLayoutOf(r, code)));
-            Render3d.Counts.countDrawCall(s, Render3d.Counts.BatchBreak.Sky)
+            Render3d.Counts.countDrawCall(s#counts, Render3d.Counts.BatchBreak.Sky)
         } else ();
         let materialPass = (base: Int32, values: Buffer, programs: Vector[Option[WebGpuMaterials.Program]], groups: Ref[List[BindGroup], Static], cacheable: Bool) ->
             { base = base, values = values, programs = programs, format = target#format, samples = target#samples, sceneLayout = sceneLayoutOf(r, code),
@@ -990,7 +986,7 @@ pub mod Render3d.WebGpuRenderer {
             let floats = data.slice().order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer();
             discard data.position(0);
             packRows(rows#joints, posesInRowOrder(rows), floats);
-            Render3d.Counts.count(s, Render3d.Counts.Counter.JointUploads, 1);
+            Render3d.Counts.count(s#counts, Render3d.Counts.Counter.JointUploads, 1);
             Some({ data = data, bytes = bytes, written = Ref.fresh(Static, None) })
         }
 
@@ -1038,7 +1034,7 @@ pub mod Render3d.WebGpuRenderer {
     def registeredOf(r: Renderer, host: Host): WebGpuMaterials.Registered =
         let RendererData.RendererData(s) = r;
         { textureById = host#textureById, encoding = { encoder = host#encoder, notePass = host#notePass },
-          noteCopy = () -> Render3d.Counts.count(s, Render3d.Counts.Counter.MipCopies, 1) }
+          noteCopy = () -> Render3d.Counts.count(s#counts, Render3d.Counts.Counter.MipCopies, 1) }
 
     // ── 場面の値 ──
 

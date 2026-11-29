@@ -586,7 +586,7 @@ mod Render3d.TestStaticRows {
         let state = freshState();
         let loose = Scene3d.staticGroup("loose", List.range(1, 6) |> List.map(k -> (Int32.toString(k), plainBoxAt(Int32.toFloat64(k)))));
         paint(recordingGl(freshRecorded()), state, cmdOf({ groups = loose :: Nil | sceneOf(Nil) }) :: Nil);
-        let c = Render3d.Counts.takeCounts(state);
+        let c = Render3d.Counts.takeCounts(state#counts);
         Assert.assertEq(expected = (5, 5), (c#instances, c#drawn))
 
     /// GL の描き手で同じ集まりを色の場面と奥行きの書き出しの場面で描くと、控えは 2 つ（行の決め方が違う）。

@@ -37,7 +37,7 @@ mod Render3d.Material {
     /// 置いた物を候補に分け、材質を引き、batch に分けるまでを 1 回で通す（GL を持つ側の形。表は材質の batch が貼る絵の名前を引くのに要る）。
     pub def splitByMaterial(gl: GlContext, state: State, gen: Int64, outside: Scene3d.Instance3d -> Bool, wants: Scene3d.MaterialFields -> Bool, coverage: Bool,
                             instances: List[Scene3d.Instance3d]): ((List[SpanBatch], List[MaterialBatch[SpanBatch]]), MaterialTable) \ IO =
-        timed(state, Phase.Split, () -> {
+        timed(state#counts, Phase.Split, () -> {
             let (groups, requests) = groupInstances(state#planner, Render3d.ProgramKey.defaultShaderVariant(), outside, wants, coverage, instances);
             let table = resolveMaterials(gl, state, gen, requests);
             (splitGroups(groups, table#orders), table)
@@ -240,7 +240,7 @@ mod Render3d.Material {
     def mipCopyOf(gl: GlContext, state: State, gen: Int64, name: String, average: Mip.Average, t: RegisteredTexture): BoundTexture \ IO =
         let slot = TextureSlot.Copy(mipCopyKey(gl, name, average));
         let make = (handle: Int32) -> {
-            count(state, Counter.MipCopies, 1);
+            count(state#counts, Counter.MipCopies, 1);
             let w = Float64.tryToInt32(Float64.round(t#width)) |> Option.getWithDefault(1);
             let h = Float64.tryToInt32(Float64.round(t#height)) |> Option.getWithDefault(1);
             let up = mipCopyUpload(gl, state, average, t#texId, w, h);
@@ -292,7 +292,7 @@ mod Render3d.Material {
             RenderTexture.uploadArgbLevel(gl, 0, width, height, pixels);
             finishGpuMipped(gl, state, texId, width, height)
         } else {
-            let chain = timed(state, Phase.Mip, () -> Mip.build(average, { width = width, height = height, pixels = pixels }));
+            let chain = timed(state#counts, Phase.Mip, () -> Mip.build(average, { width = width, height = height, pixels = pixels }));
             { texId = uploadMipChain(gl, chain), levels = List.length(chain), bytes = chainBytes(chain) }
         }
 
@@ -305,7 +305,7 @@ mod Render3d.Material {
 
     /// bind 中の texId の段 0 から残りの段を GPU に作らせる（段の辺は Mip.build と同じ floor(n / 2)・1 × 1 まで）。
     def finishGpuMipped(gl: GlContext, state: State, texId: Int32, width: Int32, height: Int32): MippedUpload \ IO =
-        timed(state, Phase.Mip, () -> gl.generateMipmap(GlConst.TEXTURE_2D));
+        timed(state#counts, Phase.Mip, () -> gl.generateMipmap(GlConst.TEXTURE_2D));
         let sizes = mipSizesOf(width, height);
         gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_BASE_LEVEL, 0);
         gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_MAX_LEVEL, List.length(sizes) - 1);
@@ -329,7 +329,7 @@ mod Render3d.Material {
     /// half の絵を CPU で作った段（Mip.buildRgba16Float）ごと RGBA16F で上げる（1 画素 8 バイト）。
     // WhyNot: half の段を GPU に作らせない — 8bit の絵の Mip.build と同じく、CPU の描き出しと段の中身がそろわない。
     def uploadHalfMipped(gl: GlContext, state: State, width: Int32, height: Int32, halves: Vector[Int16]): MippedUpload \ IO =
-        let chain = timed(state, Phase.Mip, () -> Mip.buildRgba16Float(width, height, halves));
+        let chain = timed(state#counts, Phase.Mip, () -> Mip.buildRgba16Float(width, height, halves));
         let texId = gl.createTexture();
         gl.bindTexture(GlConst.TEXTURE_2D, texId);
         chain |> List.forEachWithIndex((level, entry) -> {
@@ -395,7 +395,7 @@ mod Render3d.Material {
     def texture3dBound(gl: GlContext, state: State, gen: Int64, average: Mip.Average, t: Texture3d.Texture3d): BoundTexture \ IO =
         let key = sceneTextureKey(gl, t, average);
         let make = (handle: Int32) -> {
-            count(state, Counter.Texture3dUploads, 1);
+            count(state#counts, Counter.Texture3dUploads, 1);
             match uploadTexture3d(gl, state, average, t) {
                 case Some(up) =>
                     Ref.put(Map.insert(handle, up#texId, Ref.get(state#textureIdsRef)), state#textureIdsRef);
@@ -546,7 +546,7 @@ mod Render3d.Material {
             + (if (kind#normalMap) ":nm" else "") + (if (kind#lightmap) ":lm" else "") + (if (kind#blend) ":bl" else "")
             + (if (kind#doubleSided) ":ds" else "") + (if (kind#coverage) ":cov" else "") + (if (kind#metallicRoughness) ":mr" else "") + (if (kind#screenAoOnBlend) ":ab" else "") + (if (kind#materialOcclusion) ":occ" else "") + (if (kind#wind) ":wind" else "")
             + String.replace(src = "+", dst = ":", Render3d.ProgramKey.variantKeyOf(kind#variant)) + ":${m#spec#name}";
-        noteMaterialBuild(state, label, reason);
+        noteMaterialBuild(state#counts, label, reason);
         let fragment = Render3d.ShaderLibrary.materialGlsl(state#shaders, kind, m#cutout, glsl);
         let vertex = Render3d.ShaderLibrary.optionalGlsl(state#shaders,
             ShaderSourceKey.MaterialVertex({ skinned = kind#skinned, uv = kind#uv, lightmap = kind#lightmap, psx = kind#variant#psx, wind = kind#wind }));

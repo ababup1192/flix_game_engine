@@ -7,13 +7,13 @@ mod Render3d.TestCounts {
 
     @Test
     def testNewCountersStartAtZero(): Unit \ {Assert, IO} =
-        let c = Render3d.Counts.takeCounts(freshState());
+        let c = Render3d.Counts.takeCounts(freshState()#counts);
         Assert.assertEq(expected = (0, 0, 0, 0, 0, 0, 0, Nil),
                         (c#meshUploads, c#meshEvictions, c#texture3dUploads, c#mipCopies, List.length(c#materialBuilds), c#jointUploads, c#targetRebuilds, c#cpuPhases))
 
     @Test
     def testCountedValuesAreTaken(): Unit \ {Assert, IO} =
-        let s = freshState();
+        let s = Render3d.Counts.freshHolders();
         Render3d.Counts.count(s, Counter.JointUploads, 3);
         Render3d.Counts.count(s, Counter.MipCopies, 1);
         Render3d.Counts.countDrawCall(s, BatchBreak.Mesh);
@@ -23,7 +23,7 @@ mod Render3d.TestCounts {
     /// draw call を 3 つ（影の地図 1・ビルボード 2）数えると、理由ごとの数の合計が drawCalls と同じ 3 になる。
     @Test
     def testDrawCallsAreCountedByReason(): Unit \ {Assert, IO} =
-        let s = freshState();
+        let s = Render3d.Counts.freshHolders();
         Render3d.Counts.countDrawCall(s, BatchBreak.ShadowPass);
         Render3d.Counts.countDrawCall(s, BatchBreak.Billboard);
         Render3d.Counts.countDrawCall(s, BatchBreak.Billboard);
@@ -39,13 +39,13 @@ mod Render3d.TestCounts {
         let plain = Scene3d.meshInstance(Render3d.FakeGl.plainTriangle(), Mat4.identity());
         let skinned = Render3d.FakeGl.skinnedAt(Render3d.FakeGl.poseAt(0.0));
         Render3d.FakeGl.paint(gl, s, Render3d.FakeGl.cmdOf(Render3d.FakeGl.sceneOf(plain :: plain :: skinned :: Nil)) :: Nil);
-        let c = Render3d.Counts.takeCounts(s);
+        let c = Render3d.Counts.takeCounts(s#counts);
         Assert.assertEq(expected = (2, "skinned 1 / mesh 1"),
                         (c#drawCalls, FrameDiagnostics.breaksText(FrameDiagnostics.scene3dBreakList(c#batchBreaks))))
 
     @Test
     def testTakeCountsResetsToZero(): Unit \ {Assert, IO} =
-        let s = freshState();
+        let s = Render3d.Counts.freshHolders();
         Render3d.Counts.count(s, Counter.MeshUploads, 2);
         Render3d.Counts.timed(s, Phase.Draw, () -> spin(1000i64));
         discard Render3d.Counts.takeCounts(s);
@@ -55,7 +55,7 @@ mod Render3d.TestCounts {
     @Test
     def testNestedPhaseIsNotCountedTwice(): Unit \ {Assert, IO} =
         let now = Ref.fresh(Static, 0i64);
-        let s = { clock = () -> Ref.get(now) | freshState() };
+        let s = { clock = () -> Ref.get(now) | Render3d.Counts.freshHolders() };
         let work = (ns: Int64) -> Ref.put(Ref.get(now) + ns, now);
         Render3d.Counts.timed(s, Phase.Draw, () -> { work(300i64); Render3d.Counts.timed(s, Phase.Split, () -> work(2000000i64)) });
         let c = Render3d.Counts.takeCounts(s);
@@ -64,7 +64,7 @@ mod Render3d.TestCounts {
 
     @Test
     def testMaterialBuildsAreTakenInOrder(): Unit \ {Assert, IO} =
-        let s = freshState();
+        let s = Render3d.Counts.freshHolders();
         Render3d.Counts.noteMaterialBuild(s, "a", FrameDiagnostics.BuildReason.First);
         Render3d.Counts.noteMaterialBuild(s, "b", FrameDiagnostics.BuildReason.First);
         let c = Render3d.Counts.takeCounts(s);
@@ -72,7 +72,7 @@ mod Render3d.TestCounts {
 
     @Test
     def testMaterialBuildsResetAfterTake(): Unit \ {Assert, IO} =
-        let s = freshState();
+        let s = Render3d.Counts.freshHolders();
         Render3d.Counts.noteMaterialBuild(s, "a", FrameDiagnostics.BuildReason.First);
         discard Render3d.Counts.takeCounts(s);
         Assert.assertEq(expected = 0, List.length(Render3d.Counts.takeCounts(s)#materialBuilds))

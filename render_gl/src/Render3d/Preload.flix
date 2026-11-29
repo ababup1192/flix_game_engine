@@ -16,7 +16,7 @@ mod Render3d.Preload {
     pub def preload(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
                     cmd: Scene3d.PreloadCmd): Scene3d.PreloadProgress \ IO =
         upload(gl, state, gen, textureOf, cmd);
-        timed(state, Phase.Preload, () -> prepareGroups(gl, state, gen, textureOf))
+        timed(state#counts, Phase.Preload, () -> prepareGroups(gl, state, gen, textureOf))
 
     /// 宣言 cmd の形と絵と材質のプログラムを上げる。最後に上げた宣言と同じ key なら何もしない（cmd の中身も読まない）。
     // WhyNot: instances を集まりと同じ 1 コマの予算で分けて上げない — 材質のプログラムを組む所（splitByMaterial）が全部の物を 1 回で候補に分けて組み、
@@ -27,7 +27,7 @@ mod Render3d.Preload {
         if (Ref.get(state#preloadRef)#builtKey == Some(cmd#key)) ()
         else {
             let rebuilds = noteRebuild(state#planner, gen, Ref.get(state#preloadRef)#rebuilds);
-            let uploaded = timed(state, Phase.Preload, () -> uploadCmd(gl, state, gen, textureOf, cmd));
+            let uploaded = timed(state#counts, Phase.Preload, () -> uploadCmd(gl, state, gen, textureOf, cmd));
             Ref.put({ rebuilds = rebuilds | uploaded }, state#preloadRef)
         }
 

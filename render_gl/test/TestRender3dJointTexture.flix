@@ -115,7 +115,7 @@ mod Render3d.TestJointTexture {
         let log = freshRecorded();
         let state = freshState();
         let texture = upload(recordingGl(log), state, 1i64, noRows(4096));
-        Assert.assertEq(expected = (None, Nil, 0), (texture, Ref.get(log#calls), Render3d.Counts.takeCounts(state)#jointUploads))
+        Assert.assertEq(expected = (None, Nil, 0), (texture, Ref.get(log#calls), Render3d.Counts.takeCounts(state#counts)#jointUploads))
 
     /// 16 行のテクスチャの次のコマで 17 行を上げても、テクスチャを 32 行に確保し直してから全部の行を 1 回で上げる（0 行目も 16 行目も読める）。
     @Test
@@ -222,7 +222,7 @@ mod Render3d.TestJointTexture {
         paintTo(gl, state, passDest(), cmdOf({ resolution = Scene3d.Resolution.Design | sceneOf(crowd) }) :: Nil);
         paint(gl, state, cmdOf({ spotLights = shadowSpot() :: Nil | sceneOf(crowd) }) :: Nil);
         Assert.assertEq(expected = (3, 3, 3, 4 :: 4 :: 4 :: 4 :: Nil, 1, Some(0)),
-            (Render3d.Counts.takeCounts(state)#jointUploads, List.length(Ref.get(log#uploaded)), Map.size(Ref.get(state#joints#texturesRef)),
+            (Render3d.Counts.takeCounts(state#counts)#jointUploads, List.length(Ref.get(log#uploaded)), Map.size(Ref.get(state#joints#texturesRef)),
              Ref.get(log#instanceCounts), timesCalled("texImageDepth24", log), List.head(Ref.get(log#targets))))
 
     /// prepare A → prepare B → A の draw の順でも、A の draw は A のテクスチャを貼ってから描く。
@@ -265,7 +265,7 @@ mod Render3d.TestJointTexture {
         let state = freshState();
         let pose = poseAt(1.0);
         paint(gl, state, cmdOf(sceneOf(skinnedAt(pose) :: Nil)) :: cmdOf(sceneOf(skinnedAt(pose) :: Nil)) :: Nil);
-        Assert.assertEq(expected = (1, Some(1)), (Render3d.Counts.takeCounts(state)#jointUploads, List.head(Ref.get(log#uploaded)) |> Option.map(fst)))
+        Assert.assertEq(expected = (1, Some(1)), (Render3d.Counts.takeCounts(state#counts)#jointUploads, List.head(Ref.get(log#uploaded)) |> Option.map(fst)))
 
     /// 骨の無い場面の prepare はテクスチャを作らない。
     @Test
@@ -274,7 +274,7 @@ mod Render3d.TestJointTexture {
         let gl = recordingGl(log);
         let state = freshState();
         paint(gl, state, cmdOf(sceneOf(Nil)) :: Nil);
-        Assert.assertEq(expected = (0, Nil), (Render3d.Counts.takeCounts(state)#jointUploads, Ref.get(log#allocated)))
+        Assert.assertEq(expected = (0, Nil), (Render3d.Counts.takeCounts(state#counts)#jointUploads, Ref.get(log#allocated)))
 
 
 }
