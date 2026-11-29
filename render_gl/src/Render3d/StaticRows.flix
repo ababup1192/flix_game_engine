@@ -335,20 +335,17 @@ mod Render3d.StaticRows {
                            lastStep = Array[Int64, Static] }
 
     /// 持ち越しの控え（a = backend が GPU に置いた物）。entries = 集まりの名前 → 控えの列（同じ名前でも中身の違う集まりを 1 コマに何場面かで描くと 2 つ以上）・
-    /// rebuilds = 名前 → (最後に作り直した世代, 続けて作り直したコマの数)・works = 名前 → 作りかけの列（行の決め方の鍵ごとに 1 つ）・
+    /// rebuilds = 名前 → 作り直した世代（新しい物が頭・Render3d.rebuildStreakLimit() 個まで）・works = 名前 → 作りかけの列（行の決め方の鍵ごとに 1 つ）・
     /// remakes = (名前, 行の決め方の鍵) → 作り終える前に別の値へ替わった回数（控えに当たるか作り終えたら 0 に戻す）・
     /// budget = (予算を決めたコマの世代, そのコマに少しずつ作るのを止める時刻（clock の時刻）, 予算切れの後の最低の時間を渡したコマの世代)・
     /// clock = 予算を測る時計。
-    pub type alias Cache[a] = { entries = Ref[Map[String, List[Entry[a]]], Static], rebuilds = Ref[Map[String, (Int64, Int32)], Static],
+    pub type alias Cache[a] = { entries = Ref[Map[String, List[Entry[a]]], Static], rebuilds = Ref[Map[String, List[Int64]], Static],
                                 works = Ref[Map[String, List[Work[a]]], Static], remakes = Ref[Map[(String, String), Int32], Static], budget = Array[Int64, Static],
                                 clock = Clock }
 
     pub def freshCache(): Cache[a] \ IO =
         { entries = Ref.fresh(Static, Map.empty()), rebuilds = Ref.fresh(Static, Map.empty()), works = Ref.fresh(Static, Map.empty()),
           remakes = Ref.fresh(Static, Map.empty()), budget = Array#{-1i64, 0i64, -1i64} @ Static, clock = Render3d.Counts.systemClock() }
-
-    /// この数のコマ続けて同じ名前の集まりを作り直したら、1 回知らせる。
-    def rebuildStreakLimit(): Int32 = 30
 
     /// 1 コマに少しずつ作る仕事へ使う時間（ns）。コマの初めて集まりを引いた時から数える。
     // WhyNot: ゲームから渡さない — 渡す口は pub が増え、先に払う宣言（withPreload3d）の形と一緒に決める。
@@ -559,18 +556,16 @@ mod Render3d.StaticRows {
 
     def isSameTint(a: Color, b: Color): Bool = a#r == b#r and a#g == b#g and a#b == b#b
 
-    /// name の集まりを gen に作り直したと控え、続けて作り直したコマが上限に届いたら 1 回知らせる。
+    /// name の集まりを gen に作り直したと控え、上限の数の作り直しが Render3d.Preload.rebuildWindow() の内に溜まったら 1 回知らせる。
+    // WhyNot: 続いたコマで数えない — 跳ぶ間だけ外す物が替わるような、飛び飛びの作り直し（179 コマに 34 回）で鳴らない。
     def noteRebuild(planner: Planner, cache: Cache[a], gen: Int64, name: String): Unit \ IO =
-        let streak = match Map.get(name, Ref.get(cache#rebuilds)) {
-            case Some((last, n)) if last == gen - 1i64 => n + 1
-            case Some((last, n)) if last == gen        => n
-            case _                                     => 1
-        };
-        Ref.put(Map.insert(name, (gen, streak), Ref.get(cache#rebuilds)), cache#rebuilds);
-        if (streak == rebuildStreakLimit())
+        let held = Map.getWithDefault(name, Nil, Ref.get(cache#rebuilds));
+        let next = if (List.head(held) == Some(gen)) held else List.take(Render3d.rebuildStreakLimit(), gen :: held);
+        Ref.put(Map.insert(name, next, Ref.get(cache#rebuilds)), cache#rebuilds);
+        if (Render3d.Preload.isRebuildingOften(next))
             warnOnce(planner, "@staticGroup:" + name,
-                "scene3d: 動かない物の集まり '${name}' を ${rebuildStreakLimit()} コマ続けて作り直した — 集まりは読み込みの時に 1 回作って毎コマ同じ値を渡す"
-                + "（毎コマ staticGroup を呼ぶ・withoutItems や withGroupTint に毎コマ違う値を渡すと持ち越せない・名前が場面の中で重なっていないかも確かめる）")
+                "scene3d: 動かない物の集まり '${name}' を ${Render3d.Preload.rebuildWindow()} コマの内に ${Render3d.rebuildStreakLimit()} 回作り直した — 集まりは読み込みの時に 1 回作って毎コマ同じ値を渡す"
+                + "（毎コマ staticGroup を呼ぶ・withoutItems や withGroupTint にコマごとに違う値を渡すと持ち越せない。動く物・隠す物は withoutItems で外して instances に置く・名前が場面の中で重なっていないかも確かめる）")
         else ()
 
     /// idle のコマより長く描かなかった集まりの物と、長く進めなかった作りかけを retire へ渡して控えから外す。

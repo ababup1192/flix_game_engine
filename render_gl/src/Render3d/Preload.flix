@@ -83,10 +83,10 @@ mod Render3d.Preload {
 
     /// 組み直しの回数を見るコマの幅。
     // WhyNot: uploadStreak のように続いたコマで数えない — key を 2 コマに 1 回変えるだけで続きが切れ、鳴らない。
-    def rebuildWindow(): Int64 = 300i64
+    pub def rebuildWindow(): Int64 = 300i64
 
     /// rebuilds（新しい物が頭）が上限の数まで溜まり、一番古い物まで rebuildWindow() の内か。
-    def isRebuildingOften(rebuilds: List[Int64]): Bool =
+    pub def isRebuildingOften(rebuilds: List[Int64]): Bool =
         List.length(rebuilds) >= rebuildStreakLimit() and (List.head(rebuilds) |> Option.getWithDefault(0i64)) - (List.last(rebuilds) |> Option.getWithDefault(0i64)) < rebuildWindow()
 
     /// cmd の置いた物を上げ、上げた物の控えを置き換えた状態を返す（前に上げた物は普通の物に戻る）。
