@@ -229,13 +229,17 @@ pub mod SortingLayer {
 
     /// inner が出した絵（逆順）と当たりに f を掛け、外の蓄積 outer の前へ積む。
     def mapped(f: List[Render.PlacedItem] -> List[Render.PlacedItem], inner: Walk[t, a], outer: Walk[t, a]): Walk[t, a] =
-        let items = if (List.isEmpty(inner#acc)) outer#acc
-                    else List.foldLeft((acc, placed) -> placed :: acc, outer#acc, f(List.reverse(inner#acc)));
+        let items = mappedItems(f, inner#acc, outer#acc);
         let hits = List.foldRight((entry, acc) -> match movedHit(f, entry) {
             case Some(moved) => moved :: acc
             case None        => acc
         }, outer#hits, inner#hits);
         { acc = items, hits = hits | inner }
+
+    /// inner が出した絵（逆順）に f を掛け、outer の前へ積む。
+    def mappedItems(f: List[Render.PlacedItem] -> List[Render.PlacedItem], inner: List[Render.PlacedItem], outer: List[Render.PlacedItem]): List[Render.PlacedItem] =
+        if (List.isEmpty(inner)) outer
+        else List.foldLeft((acc, placed) -> placed :: acc, outer, f(List.reverse(inner)))
 
     /// 当たり 1 つに f を掛ける。矩形を切り抜きの枠にした見えない箱を f に通し、出てきた枠（入れ子なら重なり）を読む。
     /// f が箱を消したら None（描かない物は押せない）。画面全体の当たりは動かさない。
@@ -284,7 +288,17 @@ pub mod SortingLayer {
     /// 中の z がまばらな葉は幅をそのまま使う —— 詰め直すと絵の数に log が掛かるため。天井を越えた分は天井で止める。
     def emitLeaf(items: List[Render.PlacedItem], st: Walk[t, a]): Walk[t, a] =
         match items {
-            case Nil         => st
+            case Nil => st
+            case _   =>
+                let (acc, next) = emitItems(items, st#acc, st#next, st#high);
+                { acc = acc, next = next | st }
+        }
+
+    /// emitLeaf の、空でない葉 items を acc の前へ積んだ列と、次に使う z。
+    // WhyNot: emitLeaf の本体に書かない — 層の型 t と当たりの型 a に依らない計算で、Walk を (t, a) ごとに開かせない。
+    def emitItems(items: List[Render.PlacedItem], before: List[Render.PlacedItem], next: Int32, ceiling: Int32): (List[Render.PlacedItem], Int32) =
+        match items {
+            case Nil         => (before, next)
             case first :: _ =>
                 let z0 = Render.zOf(first#item);
                 let (low, high) = List.foldLeft((acc, placed) -> {
@@ -292,11 +306,10 @@ pub mod SortingLayer {
                     let z = Render.zOf(placed#item);
                     (Int32.min(lo, z), Int32.max(hi, z))
                 }, (z0, z0), items);
-                let delta = st#next - low;
-                let ceiling = st#high;
+                let delta = next - low;
                 let acc = List.foldLeft((a, placed) ->
-                    { item = zMapped(z -> Int32.min(ceiling, z + delta), placed#item) | placed } :: a, st#acc, items);
-                { acc = acc, next = st#next + (high - low + 1) | st }
+                    { item = zMapped(z -> Int32.min(ceiling, z + delta), placed#item) | placed } :: a, before, items);
+                (acc, next + (high - low + 1))
         }
 
     // WhyNot: 同じ 10 行を UiRender・SortingLayer・App に 1 つずつ置く。pub にするとゲームから z を書き換えられ、

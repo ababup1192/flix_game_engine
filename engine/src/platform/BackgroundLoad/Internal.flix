@@ -23,35 +23,72 @@ pub mod BackgroundLoad.Internal {
     /// Covered(ms) は 1 本目は見込みを問わず始め、あとは ms に満たない間続ける。
     /// ここまでの ms は、このコマに機種が絵の登録に使った ms（AssetDownloads#spentMs）と前の step が使った ms（spec#spentMs）から数える。
     pub def step(spec: StepSpec[r, a], pending: BackgroundLoad.Pending): Option[(BackgroundLoad.Pending, List[(String, Result[String, a])])] \ {Fs.FileRead, IO} =
+        let { group = group, downloads = downloads, nowMs = nowMs, budget = budget, priority = priority, spentMs = spentMs } = spec;
+        let { keys = keys, pathsOf = pathsOf, costMs = initialMs | _ } = group;
+        match planOf({ downloads = downloads, pathsOf = pathsOf, keys = keys, initialMs = initialMs, nowMs = nowMs, priority = priority, spentMs = spentMs },
+                     budget, pending) {
+            case None       => None
+            case Some(plan) =>
+                let (costMs, decoded) = decodeWithin({ group = group, nowMs = nowMs, budget = budget, startMs = plan#startMs }, plan#order, plan#costMs, Nil);
+                let decodedStates = decoded |> List.map(entry -> { let (key, result) = entry; (key, stateAfterDecode(result)) });
+                let loaded = decoded |> List.filter(entry -> Result.isOk(snd(entry))) |> List.map(fst);
+                let failures = plan#failures |> List.map(entry -> { let (key, why) = entry; (key, Err(why)) });
+                nextPendingOf(downloads, pathsOf, budget, pending, plan, costMs, decodedStates, loaded)
+                    |> Option.map(next -> (next, List.append(failures, decoded)))
+        }
+
+    /// 解く前の段が決めた物。failures = このコマで初めて Failed になった鍵と理由・order = 解く順・
+    /// costMs = 解き始める時の見込みの ms・nowMs と startMs = コマの頭の時刻と、ここまでの ms を引いた時刻。
+    type alias Plan = {
+        failures = List[(String, String)],
+        states = Map[String, LoadProgress.LoadState],
+        sentPriority = List[String],
+        order = List[String],
+        reset = Bool,
+        nowMs = Float64,
+        startMs = Float64,
+        costMs = Float64
+    }
+
+    /// step の、解く前の段（鍵の状態を引き直し、頼み直し、解く順と見込みを決める）。待ちの鍵が無い時は None。
+    // WhyNot: step の本体に書かない — 解いた値の型 a に依らない段で、StepSpec を a ごとに何度も開かせない。
+    def planOf(src: { downloads = LoadProgress.AssetDownloads, pathsOf = String -> List[String], keys = List[String], initialMs = Float64,
+                      nowMs = Unit -> Float64 \ IO, priority = Unit -> List[String], spentMs = Float64 },
+               budget: LoadProgress.DecodeBudget, pending: BackgroundLoad.Pending): Option[Plan] \ IO =
+        let { downloads = downloads, pathsOf = pathsOf, keys = keys, initialMs = initialMs, nowMs = nowMsOf, priority = priority, spentMs = spentMs } = src;
         let unfinished = pending#states |> Map.filter(state -> state != LoadProgress.LoadState.Loaded);
         if (Map.isEmpty(unfinished)) None
         else {
-            let nowMs = spec#nowMs();
-            let startMs = nowMs - spec#downloads#spentMs() - spec#spentMs;
-            let refreshed = unfinished |> Map.mapWithKey((key, before) -> (before, settle(before, arrivalOf(spec#downloads, spec#group#pathsOf, key))));
+            let nowMs = nowMsOf();
+            let startMs = nowMs - downloads#spentMs() - spentMs;
+            let refreshed = unfinished |> Map.mapWithKey((key, before) -> (before, settle(before, arrivalOf(downloads, pathsOf, key))));
             let failures = refreshed |> Map.toList |> List.filterMap(entry -> {
                 let (key, (before, after)) = entry;
-                newFailureOf(before, after) |> Option.map(why -> (key, Err(why)))
+                newFailureOf(before, after) |> Option.map(why -> (key, why))
             });
             let states = Map.union(Map.map(snd, refreshed), pending#states);
-            let wanted = spec#priority();
+            let wanted = priority();
             let resent = if (wanted == pending#sentPriority) Nil else wanted |> List.filter(key -> isNotArrived(Map.get(key, states)));
             let regressed = regressedKeys(refreshed) |> List.filter(key -> not List.memberOf(key, resent));
-            requestPaths(spec#downloads, spec#group#pathsOf, List.append(resent, regressed));
-            let sentPriority = wanted;
-            let order = distinctInOrder(List.append(wanted, spec#group#keys))
+            requestPaths(downloads, pathsOf, List.append(resent, regressed));
+            let order = distinctInOrder(List.append(wanted, keys))
                 |> List.filter(key -> Map.get(key, states) == Some(LoadProgress.LoadState.Downloaded));
-            let reset = isEstimateResetDue(spec#budget, pending, nowMs, spec#group#costMs) and not List.isEmpty(order);
-            let (costMs, decoded) = decodeWithin({ group = spec#group, nowMs = spec#nowMs, budget = spec#budget, startMs = startMs },
-                                                 order, if (reset) spec#group#costMs else pending#costMs, Nil);
-            let decodedStates = decoded |> List.foldLeft((acc, entry) -> { let (key, result) = entry; Map.insert(key, stateAfterDecode(result), acc) }, states);
-            releaseLoaded(spec#downloads, spec#group#pathsOf, decodedStates, decoded);
-            let idleSinceMs = nextIdleSince(spec#budget, if (reset) -1.0 else pending#idleSinceMs, nowMs, not List.isEmpty(order) and List.isEmpty(decoded));
-            let next = { group = pending#group, states = decodedStates, sentPriority = sentPriority, costMs = costMs, idleSinceMs = idleSinceMs };
-            let unchanged = next#states == pending#states and next#sentPriority == pending#sentPriority and List.isEmpty(decoded)
-                and next#idleSinceMs == pending#idleSinceMs;
-            if (unchanged) None else Some((next, List.append(failures, decoded)))
+            let reset = isEstimateResetDue(budget, pending, nowMs, initialMs) and not List.isEmpty(order);
+            Some({ failures = failures, states = states, sentPriority = wanted, order = order, reset = reset, nowMs = nowMs, startMs = startMs,
+                   costMs = if (reset) initialMs else pending#costMs })
         }
+
+    /// step の、解いた後の段（道の生のバイトを捨て、次の待ちの表を組む）。何も変わらない時は None。
+    def nextPendingOf(downloads: LoadProgress.AssetDownloads, pathsOf: String -> List[String], budget: LoadProgress.DecodeBudget,
+                      pending: BackgroundLoad.Pending, plan: Plan, costMs: Float64,
+                      decoded: List[(String, LoadProgress.LoadState)], loaded: List[String]): Option[BackgroundLoad.Pending] \ IO =
+        let states = decoded |> List.foldLeft((acc, entry) -> { let (key, state) = entry; Map.insert(key, state, acc) }, plan#states);
+        releaseLoadedKeys(downloads, pathsOf, states, loaded);
+        let idleSinceMs = nextIdleSince(budget, if (plan#reset) -1.0 else pending#idleSinceMs, plan#nowMs, not List.isEmpty(plan#order) and List.isEmpty(decoded));
+        let next = { group = pending#group, states = states, sentPriority = plan#sentPriority, costMs = costMs, idleSinceMs = idleSinceMs };
+        let unchanged = next#states == pending#states and next#sentPriority == pending#sentPriority and List.isEmpty(decoded)
+            and next#idleSinceMs == pending#idleSinceMs;
+        if (unchanged) None else Some(next)
 
     /// 前は届いていた（Downloaded）のに、今は Queued・Failed へ戻った鍵（ほかのグループが道の生のバイトを捨てた）。
     // WhyNot: 優先順が変わるまで待たない — 戻った道は誰も頼まず、行列の後ろのまま取られない。
@@ -82,7 +119,11 @@ pub mod BackgroundLoad.Internal {
     /// decoded のうち解けた鍵の道の生のバイトを捨てる。states でまだ Loaded でない鍵も使う道は残す（同じ絵を貼る部屋）。
     pub def releaseLoaded(downloads: LoadProgress.AssetDownloads, pathsOf: String -> List[String],
                           states: Map[String, LoadProgress.LoadState], decoded: List[(String, Result[String, a])]): Unit \ IO =
-        let loaded = decoded |> List.filter(entry -> Result.isOk(snd(entry))) |> List.map(fst);
+        releaseLoadedKeys(downloads, pathsOf, states, decoded |> List.filter(entry -> Result.isOk(snd(entry))) |> List.map(fst))
+
+    /// releaseLoaded の、解けた鍵 loaded を受ける形。
+    def releaseLoadedKeys(downloads: LoadProgress.AssetDownloads, pathsOf: String -> List[String],
+                          states: Map[String, LoadProgress.LoadState], loaded: List[String]): Unit \ IO =
         if (List.isEmpty(loaded)) ()
         else {
             let stillNeeded = states |> Map.filter(state -> state != LoadProgress.LoadState.Loaded) |> Map.keysOf |> Set.toList
