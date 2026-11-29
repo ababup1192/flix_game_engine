@@ -168,25 +168,29 @@ mod Render3d.StaticRows {
     /// 作りかけの集まり。source = 持ち越す物（つなぐ前）・keys = Keys の段で取った source の鍵（来た順）・plan = つなぐ計画（Keys の段を終えて作る）・
     /// combined = 計画の描く物（頭から順に足す）・coverage = build と同じ・
     /// items = 描く物（つないだ後。Combine の段を終えて決まる）・meshes = その形（同じ値は 1 つ）・perFrame = 持ち越さない物・grouping = 候補分けの作りかけ・
-    /// requests = 分け終えた材質の問い合わせ・phase と next = 今の段とその段の次の番号・made = 置いた物（Place の後）。
-    /// 中身は BuildRec。
+    /// requests = 分け終えた材質の問い合わせ・phase と next = 今の段とその段の次の番号（ここまでが Job）・made = 置いた物（Place の後）。
     // WhyNot: Build・BuildSteps・場面を record の型のまま a に多相な def の間で渡さない — Scene3dCmd・CarriedRows・Work の欄が
     //   式ごとに型の木へ展開され、a ごとの Monomorph が重い。包んだ enum を渡し、開くのは欄を読む所だけ。
-    pub enum Build[a](BuildRec[a])
+    // WhyNot: a に依らない欄を made と 1 つの record に置かない — 段を進める大きな def が a に多相になり、a ごとに Monomorph で作り直される。
+    pub enum Build[a](Job, Ref[Option[a], Static])
 
-    type alias BuildRec[a] = {
+    /// 作りかけの集まりの、置いた物（a）に依らない部分。中身は JobRec。
+    enum Job(JobRec)
+
+    type alias JobRec = {
         source = Vector[Scene3d.Instance3d], keys = MutList[Scene3d.StaticBatch.ItemKeys, Static], plan = Ref[Vector[Scene3d.StaticBatch.PlanEntry], Static],
         combined = MutList[Scene3d.Instance3d, Static], coverage = Bool,
         items = Ref[Vector[Scene3d.Instance3d], Static], meshes = Ref[Vector[Mesh3d.Mesh3d], Static], perFrame = List[Scene3d.Instance3d], scene = SceneOf,
-        grouping = Ref[CarriedGrouping, Static], requests = Ref[Vector[MaterialRequest], Static], phase = Ref[BuildPhase, Static], next = Array[Int32, Static],
-        made = Ref[Option[a], Static]
+        grouping = Ref[CarriedGrouping, Static], requests = Ref[Vector[MaterialRequest], Static], phase = Ref[BuildPhase, Static], next = Array[Int32, Static]
     }
 
-    def buildRec(b: Build[a]): BuildRec[a] = match b { case Build.Build(r) => r }
+    def jobOf(b: Build[a]): Job = match b { case Build.Build(job, _) => job }
 
-    def phaseOf(b: Build[a]): Ref[BuildPhase, Static] = buildRec(b)#phase
+    def jobPhaseOf(job: Job): Ref[BuildPhase, Static] = match job { case Job.Job(r) => r#phase }
 
-    def madeOf(b: Build[a]): Ref[Option[a], Static] = buildRec(b)#made
+    def phaseOf(b: Build[a]): Ref[BuildPhase, Static] = jobPhaseOf(jobOf(b))
+
+    def madeOf(b: Build[a]): Ref[Option[a], Static] = match b { case Build.Build(_, made) => made }
 
     /// b の今の段。
     pub def buildPhaseOf(b: Build[a]): BuildPhase \ IO = Ref.get(phaseOf(b))
@@ -221,13 +225,16 @@ mod Render3d.StaticRows {
         startBuildOf(planner, coverage, SceneOf.SceneOf(scene), g)
 
     def startBuildOf(planner: Planner, coverage: Bool, boxed: SceneOf, g: Scene3d.StaticGroup): Build[a] \ IO =
+        Build.Build(startJobOf(planner, coverage, boxed, g), Ref.fresh(Static, None))
+
+    def startJobOf(planner: Planner, coverage: Bool, boxed: SceneOf, g: Scene3d.StaticGroup): Job \ IO =
         let (items, perFrame) = Scene3d.groupInstancesOf(g) |> List.partition(isCarriedItem);
         let combining = isCombining(planner);
         let drawn = if (combining) Nil else items;
-        Build.Build({ source = List.toVector(items), keys = MutList.empty(Static), plan = Ref.fresh(Static, Vector.empty()), combined = MutList.empty(Static), coverage = coverage,
+        Job.Job({ source = List.toVector(items), keys = MutList.empty(Static), plan = Ref.fresh(Static, Vector.empty()), combined = MutList.empty(Static), coverage = coverage,
           items = Ref.fresh(Static, List.toVector(drawn)), meshes = Ref.fresh(Static, distinctMeshesOf(drawn)), perFrame = perFrame, scene = boxed,
           grouping = Ref.fresh(Static, startCarried(planner, coverage, sceneRec(boxed), drawn)), requests = Ref.fresh(Static, Vector.empty()),
-          phase = Ref.fresh(Static, if (combining) BuildPhase.Keys else BuildPhase.Meshes), next = Array#{0} @ Static, made = Ref.fresh(Static, None) })
+          phase = Ref.fresh(Static, if (combining) BuildPhase.Keys else BuildPhase.Meshes), next = Array#{0} @ Static })
 
     /// items の形（同じ値は 1 つ・来た順）。
     // WhyNot: 中身の鍵で重なりを除かない — 鍵を取るのは Keys と Meshes の段の仕事（SHA-256 を 1 つずつ）で、ここで取ると 1 コマにまとめて払う。
@@ -255,11 +262,11 @@ mod Render3d.StaticRows {
     /// b の次の仕事を deadline までに始めてよいか。重い仕事（Place と、頂点の多い形を作る仕事）は heavyRoomNs 以上残っている時だけ。
     def hasRoomFor(clock: Clock, b: Build[a], deadline: Int64): Bool \ IO =
         let left = deadline - clock();
-        if (isHeavyNext(b)) left >= heavyRoomNs() else left > 0i64
+        if (isHeavyNext(jobOf(b))) left >= heavyRoomNs() else left > 0i64
 
-    /// b の次の仕事が重いか: Place（集まり 1 つの行を全部作る）か、heavyVertices 以上の頂点の形を作る仕事。
-    def isHeavyNext(b: Build[a]): Bool \ IO =
-        let Build.Build({ next = next, phase = phase, meshes = meshesRef | _ }) = b;
+    /// job の次の仕事が重いか: Place（集まり 1 つの行を全部作る）か、heavyVertices 以上の頂点の形を作る仕事。
+    def isHeavyNext(job: Job): Bool \ IO =
+        let Job.Job({ next = next, phase = phase, meshes = meshesRef | _ }) = job;
         let i = Array.get(0, next);
         match Ref.get(phase) {
             case BuildPhase.Place  => true
@@ -285,61 +292,78 @@ mod Render3d.StaticRows {
     // WhyNot: 枝を呼び出しで終えない — 1 回しか回らない stepBuild のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
     def stepOnce(planner: Planner, steps: StepsOf[a], b: Build[a]): Unit \ IO =
-        let Build.Build({ next = next, phase = phase, source = source, keys = keys, plan = planRef, combined = combined,
-                          meshes = meshesRef, grouping = grouping, requests = requestsRef, made = made | _ }) = b;
+        let Build.Build(job, made) = b;
+        match Ref.get(jobPhaseOf(job)) {
+            case BuildPhase.Place  => discard placeOf(planner, steps, b)
+            case BuildPhase.Upload => Ref.get(made) |> Option.forEach(uploadOne(steps, job))
+            case _                 => stepJob(planner, job, mesh -> prepareMeshOf(steps, mesh), request -> prepareMaterialOf(steps, request))
+        };
+        ()
+
+    /// job の Place より前の段の次の仕事を 1 つ進める。prepareMesh と prepareMaterial = BuildSteps の同じ名前の仕事。
+    // WhyNot: 枝を呼び出しで終えない — stepOnce と同じ。
+    @DontInline
+    def stepJob(planner: Planner, job: Job, prepareMesh: Mesh3d.Mesh3d -> Unit \ IO, prepareMaterial: MaterialRequest -> Unit \ IO): Unit \ IO =
+        let Job.Job({ next = next, phase = phase, source = source, keys = keys, plan = planRef, combined = combined,
+                      meshes = meshesRef, grouping = grouping, requests = requestsRef | _ }) = job;
         let i = Array.get(0, next);
         match Ref.get(phase) {
             case BuildPhase.Keys =>
-                if (i >= Vector.length(source)) enterCombine(b)
-                else stepTo(b, i, () -> MutList.push(Scene3d.StaticBatch.keysOf(Vector.get(i, source)), keys))
+                if (i >= Vector.length(source)) enterCombine(job)
+                else stepTo(job, i, () -> MutList.push(Scene3d.StaticBatch.keysOf(Vector.get(i, source)), keys))
             case BuildPhase.Combine =>
                 let plan = Ref.get(planRef);
-                if (i >= Vector.length(plan)) finishCombine(planner, b)
-                else stepTo(b, i, () -> MutList.push(Scene3d.StaticBatch.instanceOf(Vector.get(i, plan)), combined))
+                if (i >= Vector.length(plan)) finishCombine(planner, job)
+                else stepTo(job, i, () -> MutList.push(Scene3d.StaticBatch.instanceOf(Vector.get(i, plan)), combined))
             case BuildPhase.Meshes =>
                 let meshes = Ref.get(meshesRef);
-                if (i >= Vector.length(meshes)) enter(b, BuildPhase.Group)
-                else stepTo(b, i, () -> prepareMeshOf(steps, Vector.get(i, meshes)))
+                if (i >= Vector.length(meshes)) enter(job, BuildPhase.Group)
+                else stepTo(job, i, () -> prepareMesh(Vector.get(i, meshes)))
             case BuildPhase.Group =>
                 if (stepCarried(Ref.get(grouping), groupChunk())) {
                     let (_, _, requests, _) = carriedResultOf(Ref.get(grouping));
                     Ref.put(requests, requestsRef);
-                    enter(b, BuildPhase.Materials)
+                    enter(job, BuildPhase.Materials)
                 } else ()
             case BuildPhase.Materials =>
-                if (i >= Vector.length(Ref.get(requestsRef))) enter(b, BuildPhase.Place)
-                else stepTo(b, i, () -> prepareMaterialOf(steps, Vector.get(i, Ref.get(requestsRef))))
-            case BuildPhase.Place  => discard placeOf(planner, steps, b)
-            case BuildPhase.Upload => Ref.get(made) |> Option.forEach(uploadOne(steps, b, i))
+                if (i >= Vector.length(Ref.get(requestsRef))) enter(job, BuildPhase.Place)
+                else stepTo(job, i, () -> prepareMaterial(Vector.get(i, Ref.get(requestsRef))))
+            case BuildPhase.Place  => ()
+            case BuildPhase.Upload => ()
             case BuildPhase.Done   => ()
         };
         ()
 
     /// 取り終えた鍵からつなぐ計画を作り、Combine の段へ。
-    def enterCombine(b: Build[a]): Unit \ IO =
-        let Build.Build({ keys = keys, source = source, plan = plan | _ }) = b;
+    def enterCombine(job: Job): Unit \ IO =
+        let Job.Job({ keys = keys, source = source, plan = plan | _ }) = job;
         Ref.put(Scene3d.StaticBatch.planFromKeys(MutList.toVector(keys), source), plan);
-        enter(b, BuildPhase.Combine)
+        enter(job, BuildPhase.Combine)
 
-    /// 計画の描く物を作り終えた b の、描く物・形・候補分けを入れて Meshes の段へ。
-    def finishCombine(planner: Planner, b: Build[a]): Unit \ IO =
-        let Build.Build({ combined = combined, items = items, meshes = meshes, grouping = grouping, coverage = coverage, scene = scene | _ }) = b;
+    /// 計画の描く物を作り終えた job の、描く物・形・候補分けを入れて Meshes の段へ。
+    def finishCombine(planner: Planner, job: Job): Unit \ IO =
+        let Job.Job({ combined = combined, items = items, meshes = meshes, grouping = grouping, coverage = coverage, scene = scene | _ }) = job;
         let drawn = MutList.toList(combined);
         Ref.put(List.toVector(drawn), items);
         Ref.put(distinctMeshesOf(drawn), meshes);
         Ref.put(startCarried(planner, coverage, sceneRec(scene), drawn), grouping);
-        enter(b, BuildPhase.Meshes)
+        enter(job, BuildPhase.Meshes)
 
     /// 分け終えた b の行を作って置き、置いた物を返す（Upload の段へ進む）。
     def placeOf(planner: Planner, steps: StepsOf[a], b: Build[a]): a \ IO =
-        let Build.Build({ grouping = grouping, requests = requests, scene = scene, source = source, items = items, perFrame = perFrame, made = madeRef | _ }) = b;
-        let grouped = carriedResultOf(Ref.get(grouping));
-        let rows = rowsOf(planner, tablesOf(steps), resolveOf(steps, Ref.get(requests)), sceneRec(scene),
-                          { placed = Vector.length(source), drawn = Vector.length(Ref.get(items)) }, perFrame, grouped);
+        let Build.Build(job, madeRef) = b;
+        let rows = rowsOfJob(planner, tablesOf(steps), requests -> resolveOf(steps, requests), job);
         let made = placeWith(steps, rows);
         Ref.put(Some(made), madeRef);
-        enter(b, BuildPhase.Upload);
+        enter(job, BuildPhase.Upload);
         made
+
+    /// 分け終えた job の行（resolve = 材質の問い合わせに順の番号で答える。BuildSteps の resolve）。
+    def rowsOfJob(planner: Planner, tables: Tables, resolve: Vector[MaterialRequest] -> Vector[Int32] \ IO, job: Job): CarriedRows \ IO =
+        let Job.Job({ grouping = grouping, requests = requests, scene = scene, source = source, items = items, perFrame = perFrame | _ }) = job;
+        let grouped = carriedResultOf(Ref.get(grouping));
+        rowsOf(planner, tables, resolve(Ref.get(requests)), sceneRec(scene),
+               { placed = Vector.length(source), drawn = Vector.length(Ref.get(items)) }, perFrame, grouped)
 
     /// b を時計を見ずに全部の段まで進めて、置いた物を返す。
     def buildAll(planner: Planner, steps: StepsOf[a], b: Build[a]): a \ IO =
@@ -359,17 +383,20 @@ mod Render3d.StaticRows {
             stepUntil(planner, steps, b, phase)
         }
 
-    /// 置いた物 made の i 番目を上げる（残りが無ければ Done へ）。
-    def uploadOne(steps: StepsOf[a], b: Build[a], i: Int32, made: a): Unit \ IO =
-        if (i >= uploadCountOf(steps, made)) enter(b, BuildPhase.Done)
-        else stepTo(b, i, () -> uploadAtOf(steps, made, i))
+    /// 置いた物 made の、job の次の番号の物を上げる（残りが無ければ Done へ）。
+    def uploadOne(steps: StepsOf[a], job: Job, made: a): Unit \ IO =
+        let i = Array.get(0, nextOf(job));
+        if (i >= uploadCountOf(steps, made)) enter(job, BuildPhase.Done)
+        else stepTo(job, i, () -> uploadAtOf(steps, made, i))
 
-    def stepTo(b: Build[a], i: Int32, work: Unit -> Unit \ IO): Unit \ IO =
+    def nextOf(job: Job): Array[Int32, Static] = match job { case Job.Job(r) => r#next }
+
+    def stepTo(job: Job, i: Int32, work: Unit -> Unit \ IO): Unit \ IO =
         work();
-        Array.put(i + 1, 0, buildRec(b)#next)
+        Array.put(i + 1, 0, nextOf(job))
 
-    def enter(b: Build[a], phase: BuildPhase): Unit \ IO =
-        let Build.Build({ phase = phaseRef, next = next | _ }) = b;
+    def enter(job: Job, phase: BuildPhase): Unit \ IO =
+        let Job.Job({ phase = phaseRef, next = next | _ }) = job;
         Ref.put(phase, phaseRef);
         Array.put(0, 0, next)
 
