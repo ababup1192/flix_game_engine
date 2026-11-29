@@ -15,6 +15,8 @@ pub mod App {
 
     /// App の中身。ゲームからは読まない（ビルダーで組む）。エンジンの中の口（Flow・RemoteDebug など）が読む。
     pub def rec(app: App[w, ef]): Rec[w, ef] = match app { case App.App(r) => r }
+    /// app の音の混ぜ方（withMixer で決めた物。無ければ None）。
+    pub def mixerOf(app: App[w, ef]): Option[w -> AudioMixer.Mixer \ ef] = App.Internal.RecFields.mixerOf(rec(app))
 
     // ── システムが受け取る 1 フレームぶんの外界 ──
 

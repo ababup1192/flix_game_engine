@@ -101,7 +101,7 @@ mod VideoRender {
         };
         let sounds = manifest |> List.map(s -> (s#name, AudioMixdown.loadWav(rate, s#path))) |> List.toMap;
         let loopStarts = manifest |> List.filterMap(s -> AudioMixdown.loadLoopStart(rate, s#path) |> Option.map(at -> (s#name, at))) |> List.toMap;
-        let mixerOf = App.rec(app)#mixer;
+        let mixerOf = App.mixerOf(app);
         let mixFrames = shown |> List.map(p -> {
             let step = p#step;
             { plays = step#sounds, sustained = step#sustained,

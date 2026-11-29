@@ -122,6 +122,8 @@
   `pub enum App[w: Type, ef: Eff](Rec[w, ef])`
 - App の中身。ゲームからは読まない（ビルダーで組む）。エンジンの中の口（Flow・RemoteDebug など）が読む。
   `pub def rec(app: App[w, ef]): Rec[w, ef]`
+- app の音の混ぜ方（withMixer で決めた物。無ければ None）。
+  `pub def mixerOf(app: App[w, ef]): Option[w -> AudioMixer.Mixer \ ef]`
 - このフレームの入力と時計のスナップショット。キーの生読みはランナーが済ませてあるので、
   `pub type alias Frame = { down = Set[GameEngine.Key], justPressed = Set[GameEngine.Key], dt = Float64, viewport = Vec2.Vec2, cursor = Vec2.Vec2, mouseDown = Bool, mouseClicked = Bool, mouseButtons = Set[GameEngine.MouseButton], mouseClickedButtons = Set[GameEngine.MouseButton], mouseMoved = Bool, wheel = Float64, realNow = Clock.Time[Clock.Real], padTouched = Bool, padKind = GamepadMap.PadKind, leftStick = Vec2.Vec2, rightStick = Vec2.Vec2, mouseDelta = Vec2.Vec2, windowFocused = Bool, sizeClass = Display.SizeClass, diagnostics = Option[FrameDiagnostics.Diagnostics] }`
 - key がいま押されているか（押しっぱなしも true）。移動などの連続入力に。

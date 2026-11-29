@@ -139,7 +139,7 @@ mod VideoRender {
             case Ok(found) => found#config#soundManifest |> List.map(s -> (s#name, AudioMixdown.loadWav(rate, s#path))) |> List.toMap
             case Err(why)    => bug!("[video] project.json を読めない: ${why}")
         };
-        let mixerOf = App.rec(app)#mixer;
+        let mixerOf = App.mixerOf(app);
         let mixFrames = shown |> List.map(p -> {
             let step = p#step;
             { plays = step#sounds, sustained = step#sustained,
