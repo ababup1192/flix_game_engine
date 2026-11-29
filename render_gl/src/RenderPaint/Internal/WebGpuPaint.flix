@@ -54,6 +54,8 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     use RenderPaint.Internal.TextureTable
     use RenderPaint.Internal.TileTable
     use RenderPaint.Internal.WebGpuPaint.Scenes
+    use RenderPaint.Internal.WebGpuPaint.Targets
+    use RenderPaint.Internal.WebGpuPaint.VertexBuffers
     use RenderPaint.Internal.WebGpuPipelines
     use RenderPaint.Internal.WebGpuShader
     use RenderPaint.Internal.WebGpuSurfaces
@@ -73,86 +75,132 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         sizes = Array[Int32, Static]
     }
 
-    /// 塗りのコアの状態。作るのは create だけ。
+    /// 塗りのコアの状態。作るのは create だけ。役目ごとの欄の束（BindingFields・TextureFields・BufferFields・FrameStateFields・DiagnosticFields）と、どの def も読む欄。
+    // WhyNot: 約 55 欄を平らに並べない — PaintData を開く def のどれもが 55 欄の record の型を組み直し、render_gl のテストのコンパイルで Typer が重くなる。束を enum で包むと 13 欄になる。
     enum PaintData {
         case PaintData({
             gpu = WebGpu,
             designW = Float64,
             designH = Float64,
             clearColor = Color,
-            presentModule = ShaderModule,
-            frameLayout = BindGroupLayout,
-            imageLayout = BindGroupLayout,
-            floatImageLayout = BindGroupLayout,
-            presentLayout = BindGroupLayout,
-            uniform = Buffer,
-            frameGroup = BindGroup,
             // 形・blend・形式・標本・stencil の使い方ごとの pipeline と、mask の stencil の表。
             pipes = WebGpuPipelines.Pipelines,
-            // history へ写す pipeline（形式の番号 → pipeline。present と同じ WGSL で、1 画素ずつ写す）。
-            copyPipelines = Ref[Map[Int32, RenderPipeline], Static],
-            // 画面の形式と、中間の texture を写す pipeline。
-            presentPipeline = Ref[Option[(TextureFormat, RenderPipeline)], Static],
-            // 中間の texture を読む bind group（中間の texture を作り直したら作り直す）。
-            presentGroup = Ref[Option[BindGroup], Static],
-            nearestRepeat = Sampler,
-            linearRepeat = Sampler,
-            nearestClamp = Sampler,
-            linearClamp = Sampler,
-            // 1 × 1 の透明な黒（pass の頭で group 1 に付けておく）。
-            blank = TextureSlot,
-            slots = Ref[Map[Int32, TextureSlot], Static],
-            nextSlot = Array[Int32, Static],
-            registryRef = Ref[RenderAsset.TextureRegistry, Static],
-            textureKeyRef = Ref[Map[String, String], Static],
-            // レンダーターゲットと開いているターゲットの表（ターゲットの texture は slots の番号で引く）。
-            targets = TargetTable.Table,
-            // 標本を持つターゲットの描き先（slots の番号 → 標本つきの texture と標本の数。pass の終わりに slots の texture へ resolve する）。
-            msaaTargets = Ref[Map[Int32, (Texture, Int32)], Static],
-            // history へ写す元の bind group（写す元の描き先の slots の番号 → bind group。描き先を捨てる時に手放す）。
-            copyGroups = Ref[Map[Int32, BindGroup], Static],
-            // 窓いっぱいに広げて貼る絵（App.withLetterboxView の Pass）を、2 つの画素の間をなめらかにつないで読む bind group（slots の番号 → bind group。dropSlot が手放す）。
-            linearGroups = Ref[Map[Int32, BindGroup], Static],
-            lastFrame = Array[RenderPaint.Frame, Static],
-            // このコマ（か Pass）に溜まった 3D の場面と面（drawScene3d と drawSurface が積み、submitFrame が取り出す。新しい順）。
-            pendingScenes = Array[List[Scene3d.RenderCmd], Static],
-            pendingSurfaces = Array[List[DrawCmd.SurfaceRenderCmd], Static],
-            // 次の画面のコマで design の外へ広げる絵の名前（fillLetterbox が置き、submitFrame が取り出す）。
-            pendingLetterbox = Array[Option[String], Static],
-            // 面の program と pipeline の表。
-            surfaces = WebGpuSurfaces.Surfaces,
-            // スプライトの instance・多角形の頂点・draw ごとの値（RenderList の values）の Stream。
-            instances = Stream,
-            vertices = Stream,
-            values = Stream,
-            // 頂点の buffer の表: タイルの層の instance（番号 → buffer と、入る枚数）・static layer の頂点（番号 → buffer と、頂点の数）。番号は nextBuffer から振る。
-            tiles = TileTable.Table,
-            tileBuffers = Ref[Map[Int32, (Buffer, Int32)], Static],
-            staticBuffers = Ref[Map[Int32, (Buffer, Int32)], Static],
-            staticCache = RenderStatic.Cache,
-            nextBuffer = Array[Int32, Static],
-            // 中間の texture と、その画素の大きさ（幅・高さ）。
-            frameTexture = Array[Texture, Static],
-            frameSize = Array[Int32, Static],
-            encoder = Array[Option[CommandEncoder], Static],
-            // 0 = 今の encoder に積んだ pass の数・1 = このコマの submit の数・2 = 前のコマの submit の数・
-            // 3〜5 = takeSubmitCounts の後のコマの数・そのうち submit が 2 回以上のコマの数・1 コマの submit の一番多い回数。
-            frameCounters = Array[Int32, Static],
-            texWarnLog = Ref[Set[String], Static],
-            // 標本の数を丸めたと知らせ終えた描き先の名前（"MSAA " + 名前）。
-            msaaWarned = Ref[Set[String], Static],
-            // まだ描けずに飛ばした物の種類ごとの回数。
-            skips = SkippedDraws.Counts,
-            diagnosticsRef = DiagnosticsCollector.Collector,
-            drawCounts = RenderDrawCounts.Holder,
             // 3D の場面を描く所（2D の pass の前に場面を自分の texture へ描き、貼る行で貼る）。
             scenes3d = Render3d.WebGpuRenderer.Scenes,
             // Pass の history に前のコマの絵を写すか（偽なら毎回透明。GL の RenderPaint の keepHistory と同じ）。
             keepHistory = Bool,
             // pass ごとの GPU の時間を測る物（作る時は測らない物・ウィンドウの層が withGpuTimer で入れる）。
-            gpuTimer = WebGpuTimer.Timer
+            gpuTimer = WebGpuTimer.Timer,
+            bindings = BindingsOf,
+            textures = TexturesOf,
+            buffers = BuffersOf,
+            frameState = FrameStateOf,
+            diagnostics = DiagnosticsOf
         })
     }
+
+    /// shader module・layout・bind group・sampler と、作り直す pipeline。
+    type alias BindingFields = {
+        presentModule = ShaderModule,
+        frameLayout = BindGroupLayout,
+        imageLayout = BindGroupLayout,
+        floatImageLayout = BindGroupLayout,
+        presentLayout = BindGroupLayout,
+        uniform = Buffer,
+        frameGroup = BindGroup,
+        // history へ写す pipeline（形式の番号 → pipeline。present と同じ WGSL で、1 画素ずつ写す）。
+        copyPipelines = Ref[Map[Int32, RenderPipeline], Static],
+        // 画面の形式と、中間の texture を写す pipeline。
+        presentPipeline = Ref[Option[(TextureFormat, RenderPipeline)], Static],
+        // 中間の texture を読む bind group（中間の texture を作り直したら作り直す）。
+        presentGroup = Ref[Option[BindGroup], Static],
+        nearestRepeat = Sampler,
+        linearRepeat = Sampler,
+        nearestClamp = Sampler,
+        linearClamp = Sampler
+    }
+
+    enum BindingsOf(BindingFields)
+
+    /// 絵の表とレンダーターゲットの表。
+    type alias TextureFields = {
+        // 1 × 1 の透明な黒（pass の頭で group 1 に付けておく）。
+        blank = TextureSlot,
+        slots = Ref[Map[Int32, TextureSlot], Static],
+        nextSlot = Array[Int32, Static],
+        registryRef = Ref[RenderAsset.TextureRegistry, Static],
+        textureKeyRef = Ref[Map[String, String], Static],
+        // レンダーターゲットと開いているターゲットの表（ターゲットの texture は slots の番号で引く）。
+        targets = TargetTable.Table,
+        // 標本を持つターゲットの描き先（slots の番号 → 標本つきの texture と標本の数。pass の終わりに slots の texture へ resolve する）。
+        msaaTargets = Ref[Map[Int32, (Texture, Int32)], Static],
+        // history へ写す元の bind group（写す元の描き先の slots の番号 → bind group。描き先を捨てる時に手放す）。
+        copyGroups = Ref[Map[Int32, BindGroup], Static],
+        // 窓いっぱいに広げて貼る絵（App.withLetterboxView の Pass）を、2 つの画素の間をなめらかにつないで読む bind group（slots の番号 → bind group。dropSlot が手放す）。
+        linearGroups = Ref[Map[Int32, BindGroup], Static]
+    }
+
+    enum TexturesOf(TextureFields)
+
+    /// 頂点と値の buffer の表。
+    type alias BufferFields = {
+        // 面の program と pipeline の表。
+        surfaces = WebGpuSurfaces.Surfaces,
+        // スプライトの instance・多角形の頂点・draw ごとの値（RenderList の values）の Stream。
+        instances = Stream,
+        vertices = Stream,
+        values = Stream,
+        // 頂点の buffer の表: タイルの層の instance（番号 → buffer と、入る枚数）・static layer の頂点（番号 → buffer と、頂点の数）。番号は nextBuffer から振る。
+        tiles = TileTable.Table,
+        tileBuffers = Ref[Map[Int32, (Buffer, Int32)], Static],
+        staticBuffers = Ref[Map[Int32, (Buffer, Int32)], Static],
+        staticCache = RenderStatic.Cache,
+        nextBuffer = Array[Int32, Static]
+    }
+
+    enum BuffersOf(BufferFields)
+
+    /// 中間の texture とコマの間の控え。
+    type alias FrameStateFields = {
+        // 中間の texture と、その画素の大きさ（幅・高さ）。
+        frameTexture = Array[Texture, Static],
+        frameSize = Array[Int32, Static],
+        encoder = Array[Option[CommandEncoder], Static],
+        // 0 = 今の encoder に積んだ pass の数・1 = このコマの submit の数・2 = 前のコマの submit の数・
+        // 3〜5 = takeSubmitCounts の後のコマの数・そのうち submit が 2 回以上のコマの数・1 コマの submit の一番多い回数。
+        frameCounters = Array[Int32, Static],
+        lastFrame = Array[RenderPaint.Frame, Static],
+        // このコマ（か Pass）に溜まった 3D の場面と面（drawScene3d と drawSurface が積み、submitFrame が取り出す。新しい順）。
+        pendingScenes = Array[List[Scene3d.RenderCmd], Static],
+        pendingSurfaces = Array[List[DrawCmd.SurfaceRenderCmd], Static],
+        // 次の画面のコマで design の外へ広げる絵の名前（fillLetterbox が置き、submitFrame が取り出す）。
+        pendingLetterbox = Array[Option[String], Static]
+    }
+
+    enum FrameStateOf(FrameStateFields)
+
+    /// 知らせた名前と、診断の数。
+    type alias DiagnosticFields = {
+        texWarnLog = Ref[Set[String], Static],
+        // 標本の数を丸めたと知らせ終えた描き先の名前（"MSAA " + 名前）。
+        msaaWarned = Ref[Set[String], Static],
+        // まだ描けずに飛ばした物の種類ごとの回数。
+        skips = SkippedDraws.Counts,
+        diagnosticsRef = DiagnosticsCollector.Collector,
+        drawCounts = RenderDrawCounts.Holder
+    }
+
+    enum DiagnosticsOf(DiagnosticFields)
+
+    def bindingsOf(paint: Paint): BindingFields = match paint { case PaintData.PaintData({bindings = BindingsOf.BindingsOf(x) | _}) => x }
+
+    def texturesOf(paint: Paint): TextureFields = match paint { case PaintData.PaintData({textures = TexturesOf.TexturesOf(x) | _}) => x }
+
+    def buffersOf(paint: Paint): BufferFields = match paint { case PaintData.PaintData({buffers = BuffersOf.BuffersOf(x) | _}) => x }
+
+    def frameStateOf(paint: Paint): FrameStateFields = match paint { case PaintData.PaintData({frameState = FrameStateOf.FrameStateOf(x) | _}) => x }
+
+    def diagnosticsOf(paint: Paint): DiagnosticFields = match paint { case PaintData.PaintData({diagnostics = DiagnosticsOf.DiagnosticsOf(x) | _}) => x }
 
     pub type alias Paint = PaintData
 
@@ -182,64 +230,72 @@ pub mod RenderPaint.Internal.WebGpuPaint {
                                        scene3d = (WebGpu, BindGroupLayout, BindGroupLayout) -> Render3d.WebGpuRenderer.Scenes \ IO }): Paint \ IO =
         let designW = Int32.toFloat64(cfg#designWidth);
         let designH = Int32.toFloat64(cfg#designHeight);
-        let frameLayout = gpu.createBindGroupLayout(new BindGroupLayoutDesc("fge frame").buffer(0, ShaderStage.VERTEX, BufferBindingType.UNIFORM));
-        let imageLayoutDesc = new BindGroupLayoutDesc("fge image");
-        discard imageLayoutDesc.texture(0, ShaderStage.FRAGMENT, TextureSampleType.FLOAT).sampler(1, ShaderStage.FRAGMENT, SamplerBindingType.FILTERING);
-        let imageLayout = gpu.createBindGroupLayout(imageLayoutDesc);
-        let floatImageLayoutDesc = new BindGroupLayoutDesc("fge image r32float");
-        discard floatImageLayoutDesc.texture(0, ShaderStage.FRAGMENT, TextureSampleType.UNFILTERABLE_FLOAT).sampler(1, ShaderStage.FRAGMENT, SamplerBindingType.NON_FILTERING);
-        let floatImageLayout = gpu.createBindGroupLayout(floatImageLayoutDesc);
-        let presentLayout = gpu.createBindGroupLayout(new BindGroupLayoutDesc("fge present").texture(0, ShaderStage.FRAGMENT, TextureSampleType.FLOAT));
-        let uniform = gpu.createBuffer("fge projection", 64i64, Int32.bitwiseOr(BufferUsage.UNIFORM, BufferUsage.COPY_DST));
-        let projection = projectionBytes(designW, designH);
-        gpu.writeBuffer(uniform, 0i64, projection, 0, 64);
-        let frameGroup = gpu.createBindGroup(new BindGroupDesc("fge frame", frameLayout).buffer(0, uniform, 0i64, 64i64));
-        let nearestRepeat = gpu.createSampler("fge nearest repeat", FilterMode.NEAREST, FilterMode.NEAREST, AddressMode.REPEAT);
-        let linearRepeat = gpu.createSampler("fge linear repeat", FilterMode.LINEAR, FilterMode.NEAREST, AddressMode.REPEAT);
-        let nearestClamp = gpu.createSampler("fge nearest clamp", FilterMode.NEAREST, FilterMode.NEAREST, AddressMode.CLAMP_TO_EDGE);
-        let linearClamp = gpu.createSampler("fge linear clamp", FilterMode.LINEAR, FilterMode.NEAREST, AddressMode.CLAMP_TO_EDGE);
-        let blankTexture = gpu.createTexture("fge blank", 1, 1, TextureFormat.RGBA8_UNORM,
-                                             Int32.bitwiseOr(TextureUsage.TEXTURE_BINDING, TextureUsage.COPY_DST), 1, 1);
-        gpu.writeTexture(blankTexture, 0, 0, 0, 1, 1, ByteBuffer.allocateDirect(4), 0, 4);
-        let blankDesc = new BindGroupDesc("fge blank", imageLayout);
-        discard blankDesc.textureView(0, blankTexture.defaultView()).sampler(1, nearestRepeat);
-        let blank = { texture = blankTexture, width = 1, height = 1, group = gpu.createBindGroup(blankDesc) };
-        let pipes = WebGpuPipelines.fresh(gpu, frameLayout, imageLayout, (designW, designH));
+        let bindings = createBindings(gpu, designW, designH);
+        let pipes = WebGpuPipelines.fresh(gpu, bindings#frameLayout, bindings#imageLayout, (designW, designH));
         WebGpuPipelines.buildStartupPipelines(pipes);
         let paint = PaintData.PaintData({
-            gpu = gpu, designW = designW, designH = designH, clearColor = cfg#clearColor,
-            presentModule = gpu.createShaderModule("fge present", WebGpuShader.presentWgsl()),
-            frameLayout = frameLayout, imageLayout = imageLayout, floatImageLayout = floatImageLayout, presentLayout = presentLayout,
-            uniform = uniform, frameGroup = frameGroup,
-            pipes = pipes, copyPipelines = Ref.fresh(Static, Map.empty()), presentPipeline = Ref.fresh(Static, None),
-            presentGroup = Ref.fresh(Static, None),
-            nearestRepeat = nearestRepeat, linearRepeat = linearRepeat, nearestClamp = nearestClamp, linearClamp = linearClamp,
-            blank = blank, slots = Ref.fresh(Static, Map.empty()), nextSlot = Array#{1} @ Static,
-            registryRef = Ref.fresh(Static, Map.empty()), textureKeyRef = Ref.fresh(Static, Map.empty()),
-            targets = TargetTable.fresh(), msaaTargets = Ref.fresh(Static, Map.empty()), copyGroups = Ref.fresh(Static, Map.empty()),
-            linearGroups = Ref.fresh(Static, Map.empty()),
-            lastFrame = Array#{RenderPaint.emptyFrame()} @ Static,
-            pendingScenes = Array#{(Nil: List[Scene3d.RenderCmd])} @ Static,
-            pendingSurfaces = Array#{(Nil: List[DrawCmd.SurfaceRenderCmd])} @ Static,
-            pendingLetterbox = Array#{(None: Option[String])} @ Static,
-            surfaces = WebGpuSurfaces.fresh(gpu, { layout = frameLayout, group = frameGroup }, { nearest = nearestClamp, linear = linearClamp }),
-            instances = freshStream(gpu, "fge instances", vertexUsage(), 4096 * instanceBytes()),
-            vertices = freshStream(gpu, "fge vertices", vertexUsage(), 4096 * 4 * RenderList.vertexFloats()),
-            // 面の値も読むので uniform の buffer としても bind する。
-            values = freshStream(gpu, "fge values", Int32.bitwiseOr(vertexUsage(), BufferUsage.UNIFORM), 4096 * 4),
-            tiles = TileTable.fresh(), tileBuffers = Ref.fresh(Static, Map.empty()), staticBuffers = Ref.fresh(Static, Map.empty()),
-            staticCache = RenderStatic.freshCache(), nextBuffer = Array#{1} @ Static,
-            frameTexture = Array#{createFrameTexture(gpu, cfg#width, cfg#height)} @ Static,
-            frameSize = Array#{cfg#width, cfg#height} @ Static,
-            encoder = Array#{(None: Option[CommandEncoder])} @ Static,
-            frameCounters = Array#{0, 0, 0, 0, 0, 0} @ Static,
-            texWarnLog = Ref.fresh(Static, Set.empty()), msaaWarned = Ref.fresh(Static, Set.empty()), skips = SkippedDraws.fresh(),
-            diagnosticsRef = DiagnosticsCollector.fresh(), drawCounts = RenderDrawCounts.fresh(),
-            scenes3d = (cfg#scene3d)(gpu, pipes#sceneLayout, imageLayout),
-            keepHistory = true, gpuTimer = WebGpuTimer.off()
+            gpu = gpu, designW = designW, designH = designH, clearColor = cfg#clearColor, pipes = pipes,
+            scenes3d = (cfg#scene3d)(gpu, pipes#sceneLayout, bindings#imageLayout), keepHistory = true, gpuTimer = WebGpuTimer.off(),
+            bindings = BindingsOf.BindingsOf(bindings), textures = TexturesOf.TexturesOf(createTextures(gpu, bindings)),
+            buffers = BuffersOf.BuffersOf(createBuffers(gpu, bindings)), frameState = FrameStateOf.FrameStateOf(createFrameState(gpu, cfg#width, cfg#height)),
+            diagnostics = DiagnosticsOf.DiagnosticsOf(createDiagnostics())
         });
         installBuiltins(paint);
         paint
+
+    def createBindings(gpu: WebGpu, designW: Float64, designH: Float64): BindingFields \ IO =
+        let frameLayout = gpu.createBindGroupLayout(new BindGroupLayoutDesc("fge frame").buffer(0, ShaderStage.VERTEX, BufferBindingType.UNIFORM));
+        let imageLayoutDesc = new BindGroupLayoutDesc("fge image");
+        discard imageLayoutDesc.texture(0, ShaderStage.FRAGMENT, TextureSampleType.FLOAT).sampler(1, ShaderStage.FRAGMENT, SamplerBindingType.FILTERING);
+        let floatImageLayoutDesc = new BindGroupLayoutDesc("fge image r32float");
+        discard floatImageLayoutDesc.texture(0, ShaderStage.FRAGMENT, TextureSampleType.UNFILTERABLE_FLOAT).sampler(1, ShaderStage.FRAGMENT, SamplerBindingType.NON_FILTERING);
+        let uniform = gpu.createBuffer("fge projection", 64i64, Int32.bitwiseOr(BufferUsage.UNIFORM, BufferUsage.COPY_DST));
+        gpu.writeBuffer(uniform, 0i64, projectionBytes(designW, designH), 0, 64);
+        { presentModule = gpu.createShaderModule("fge present", WebGpuShader.presentWgsl()),
+          frameLayout = frameLayout, imageLayout = gpu.createBindGroupLayout(imageLayoutDesc),
+          floatImageLayout = gpu.createBindGroupLayout(floatImageLayoutDesc),
+          presentLayout = gpu.createBindGroupLayout(new BindGroupLayoutDesc("fge present").texture(0, ShaderStage.FRAGMENT, TextureSampleType.FLOAT)),
+          uniform = uniform, frameGroup = gpu.createBindGroup(new BindGroupDesc("fge frame", frameLayout).buffer(0, uniform, 0i64, 64i64)),
+          copyPipelines = Ref.fresh(Static, Map.empty()), presentPipeline = Ref.fresh(Static, None), presentGroup = Ref.fresh(Static, None),
+          nearestRepeat = gpu.createSampler("fge nearest repeat", FilterMode.NEAREST, FilterMode.NEAREST, AddressMode.REPEAT),
+          linearRepeat = gpu.createSampler("fge linear repeat", FilterMode.LINEAR, FilterMode.NEAREST, AddressMode.REPEAT),
+          nearestClamp = gpu.createSampler("fge nearest clamp", FilterMode.NEAREST, FilterMode.NEAREST, AddressMode.CLAMP_TO_EDGE),
+          linearClamp = gpu.createSampler("fge linear clamp", FilterMode.LINEAR, FilterMode.NEAREST, AddressMode.CLAMP_TO_EDGE) }
+
+    def createTextures(gpu: WebGpu, bindings: BindingFields): TextureFields \ IO =
+        let blankTexture = gpu.createTexture("fge blank", 1, 1, TextureFormat.RGBA8_UNORM,
+                                             Int32.bitwiseOr(TextureUsage.TEXTURE_BINDING, TextureUsage.COPY_DST), 1, 1);
+        gpu.writeTexture(blankTexture, 0, 0, 0, 1, 1, ByteBuffer.allocateDirect(4), 0, 4);
+        let blankDesc = new BindGroupDesc("fge blank", bindings#imageLayout);
+        discard blankDesc.textureView(0, blankTexture.defaultView()).sampler(1, bindings#nearestRepeat);
+        { blank = { texture = blankTexture, width = 1, height = 1, group = gpu.createBindGroup(blankDesc) },
+          slots = Ref.fresh(Static, Map.empty()), nextSlot = Array#{1} @ Static,
+          registryRef = Ref.fresh(Static, Map.empty()), textureKeyRef = Ref.fresh(Static, Map.empty()),
+          targets = TargetTable.fresh(), msaaTargets = Ref.fresh(Static, Map.empty()), copyGroups = Ref.fresh(Static, Map.empty()),
+          linearGroups = Ref.fresh(Static, Map.empty()) }
+
+    def createBuffers(gpu: WebGpu, bindings: BindingFields): BufferFields \ IO =
+        { surfaces = WebGpuSurfaces.fresh(gpu, { layout = bindings#frameLayout, group = bindings#frameGroup }, { nearest = bindings#nearestClamp, linear = bindings#linearClamp }),
+          instances = freshStream(gpu, "fge instances", vertexUsage(), 4096 * instanceBytes()),
+          vertices = freshStream(gpu, "fge vertices", vertexUsage(), 4096 * 4 * RenderList.vertexFloats()),
+          // 面の値も読むので uniform の buffer としても bind する。
+          values = freshStream(gpu, "fge values", Int32.bitwiseOr(vertexUsage(), BufferUsage.UNIFORM), 4096 * 4),
+          tiles = TileTable.fresh(), tileBuffers = Ref.fresh(Static, Map.empty()), staticBuffers = Ref.fresh(Static, Map.empty()),
+          staticCache = RenderStatic.freshCache(), nextBuffer = Array#{1} @ Static }
+
+    def createFrameState(gpu: WebGpu, width: Int32, height: Int32): FrameStateFields \ IO =
+        { frameTexture = Array#{createFrameTexture(gpu, width, height)} @ Static,
+          frameSize = Array#{width, height} @ Static,
+          encoder = Array#{(None: Option[CommandEncoder])} @ Static,
+          frameCounters = Array#{0, 0, 0, 0, 0, 0} @ Static,
+          lastFrame = Array#{RenderPaint.emptyFrame()} @ Static,
+          pendingScenes = Array#{(Nil: List[Scene3d.RenderCmd])} @ Static,
+          pendingSurfaces = Array#{(Nil: List[DrawCmd.SurfaceRenderCmd])} @ Static,
+          pendingLetterbox = Array#{(None: Option[String])} @ Static }
+
+    def createDiagnostics(): DiagnosticFields \ IO =
+        { texWarnLog = Ref.fresh(Static, Set.empty()), msaaWarned = Ref.fresh(Static, Set.empty()), skips = SkippedDraws.fresh(),
+          diagnosticsRef = DiagnosticsCollector.fresh(), drawCounts = RenderDrawCounts.fresh() }
 
     /// 起動画面の字とロゴを上げて名前で引けるようにする（GL の RenderSplash.install の分）。Render.lightAt と darkAt の組み込みの絵は、
     /// 描く物が引いた時に ensureRadialBuiltins が上げる。
@@ -289,7 +345,8 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     /// 画面の形式 format へ中間の texture を写す pipeline（形式が変われば作り直す）。
     def presentPipelineOf(paint: Paint, format: TextureFormat): RenderPipeline \ IO =
-        let PaintData.PaintData({gpu = gpu, presentLayout = presentLayout, presentModule = presentModule, presentPipeline = presentPipeline | _}) = paint;
+        let PaintData.PaintData({gpu = gpu | _}) = paint;
+        let {presentLayout = presentLayout, presentModule = presentModule, presentPipeline = presentPipeline | _} = bindingsOf(paint);
         let current = Ref.get(presentPipeline);
         let kept = current |> Option.filter(fp -> fst(fp).ordinal() == format.ordinal());
         match kept {
@@ -305,7 +362,9 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         }
 
     def presentGroupOf(paint: Paint): BindGroup \ IO =
-        let PaintData.PaintData({frameTexture = frameTexture, gpu = gpu, presentGroup = presentGroup, presentLayout = presentLayout | _}) = paint;
+        let PaintData.PaintData({gpu = gpu | _}) = paint;
+        let {presentGroup = presentGroup, presentLayout = presentLayout | _} = bindingsOf(paint);
+        let {frameTexture = frameTexture | _} = frameStateOf(paint);
         match Ref.get(presentGroup) {
             case Some(group) => group
             case None =>
@@ -322,7 +381,9 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     // WhyNot: R32_FLOAT の絵の group を imageLayout で作らない — unfilterable-float の絵は filterable の layout に入らず、group を作る所で誤りになる。
     //   スプライトがその group を読む pipeline は無い（R32Float の Pass は面の Spec と 3D の描き手だけが読む）。
     def addSlot(paint: Paint, texture: Texture, sampler: Sampler, width: Int32, height: Int32): Int32 \ IO =
-        let PaintData.PaintData({floatImageLayout = floatImageLayout, gpu = gpu, imageLayout = imageLayout, nextSlot = nextSlot, slots = slots | _}) = paint;
+        let PaintData.PaintData({gpu = gpu | _}) = paint;
+        let {floatImageLayout = floatImageLayout, imageLayout = imageLayout | _} = bindingsOf(paint);
+        let {nextSlot = nextSlot, slots = slots | _} = texturesOf(paint);
         let id = Array.get(0, nextSlot);
         Array.put(id + 1, 0, nextSlot);
         let layout = if (WebGpuPipelines.isR32Float(texture)) floatImageLayout else imageLayout;
@@ -334,7 +395,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     /// 番号 id の絵を捨てる（積んだ pass があれば先に submit する）。
     def dropSlot(paint: Paint, id: Int32): Unit \ IO =
-        let PaintData.PaintData({linearGroups = linearGroups, slots = slots | _}) = paint;
+        let {linearGroups = linearGroups, slots = slots | _} = texturesOf(paint);
         match Map.get(id, Ref.get(slots)) {
             case None => ()
             case Some(slot) =>
@@ -353,7 +414,8 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     /// 解いた画像（1 画素 4 バイトの RGBA・上の行から）を RGBA8_UNORM の絵にする。NEAREST・REPEAT。名前で引くには putTexture。
     pub def uploadRgba(paint: Paint, width: Int32, height: Int32, rgba: ByteBuffer): RenderAsset.TextureInfo \ IO =
-        let PaintData.PaintData({gpu = gpu, nearestRepeat = nearestRepeat | _}) = paint;
+        let PaintData.PaintData({gpu = gpu | _}) = paint;
+        let {nearestRepeat = nearestRepeat | _} = bindingsOf(paint);
         flushPending(paint);
         let texture = gpu.createTexture("fge image", width, height, TextureFormat.RGBA8_UNORM, imageUsage(), 1, 1);
         gpu.writeTexture(texture, 0, 0, 0, width, height, rgba, 0, width * 4);
@@ -361,7 +423,8 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     /// ARGB の int の列（行優先・上の行から）を BGRA8_UNORM の絵にする（little-endian に並べたバイトが B・G・R・A）。NEAREST・REPEAT。
     pub def uploadBgra(paint: Paint, width: Int32, height: Int32, argb: Vector[Int32]): RenderAsset.TextureInfo \ IO =
-        let PaintData.PaintData({gpu = gpu, nearestRepeat = nearestRepeat | _}) = paint;
+        let PaintData.PaintData({gpu = gpu | _}) = paint;
+        let {nearestRepeat = nearestRepeat | _} = bindingsOf(paint);
         flushPending(paint);
         let texture = gpu.createTexture("fge image", width, height, TextureFormat.BGRA8_UNORM, imageUsage(), 1, 1);
         gpu.writeTexture(texture, 0, 0, 0, width, height, argbBytes(argb), 0, width * 4);
@@ -369,7 +432,8 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     /// 字の距離場（1 画素 1 バイト・上の行から）を R8_UNORM の絵にする。LINEAR・REPEAT（シェーダーは .r を読む）。
     pub def uploadR8(paint: Paint, width: Int32, height: Int32, pixels: ByteBuffer): RenderAsset.TextureInfo \ IO =
-        let PaintData.PaintData({gpu = gpu, linearRepeat = linearRepeat | _}) = paint;
+        let PaintData.PaintData({gpu = gpu | _}) = paint;
+        let {linearRepeat = linearRepeat | _} = bindingsOf(paint);
         flushPending(paint);
         discard pixels.position(0);
         let texture = gpu.createTexture("fge font", width, height, TextureFormat.R8_UNORM, imageUsage(), 1, 1);
@@ -379,7 +443,8 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     /// uploadR8 で作った番号 id の絵の (x, y) から width × height を、字の距離場（1 画素 1 バイト・上の行から）で書き替える。
     // WhyNot: 積んだ pass を先に submit しない（rewriteSlot と違う）— 書くのは字を置いていない所だけで、前に置いた字の画素は変わらない。
     pub def writeR8Region(paint: Paint, id: Int32, x: Int32, y: Int32, width: Int32, height: Int32, pixels: ByteBuffer): Unit \ IO =
-        let PaintData.PaintData({gpu = gpu, slots = slots | _}) = paint;
+        let PaintData.PaintData({gpu = gpu | _}) = paint;
+        let {slots = slots | _} = texturesOf(paint);
         match Map.get(id, Ref.get(slots)) {
             case None       => ()
             case Some(slot) => gpu.writeTexture(slot#texture, 0, x, y, width, height, pixels, 0, width)
@@ -413,12 +478,12 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     /// device の上に作った物（pipeline・sampler・layout・bind group・texture・buffer・shader module）を全部手放す。device は呼ぶ側が捨てる。
     /// この後 paint は使えない。
     pub def release(paint: Paint): Unit \ IO =
-        let PaintData.PaintData({blank = blank, copyGroups = copyGroups, copyPipelines = copyPipelines, encoder = encoder, floatImageLayout = floatImageLayout, frameGroup = frameGroup,
-                                 frameLayout = frameLayout, frameTexture = frameTexture, gpuTimer = gpuTimer, imageLayout = imageLayout, instances = instances, linearClamp = linearClamp,
-                                 linearRepeat = linearRepeat, msaaTargets = msaaTargets, nearestClamp = nearestClamp, nearestRepeat = nearestRepeat, pipes = pipes,
-                                 presentGroup = presentGroup, presentLayout = presentLayout, presentModule = presentModule, presentPipeline = presentPipeline, scenes3d = scenes3d,
-                                 skips = skips, slots = slots, staticBuffers = staticBuffers, staticCache = staticCache, surfaces = surfaces, targets = targets, tileBuffers = tileBuffers,
-                                 uniform = uniform, values = values, vertices = vertices | _}) = paint;
+        let PaintData.PaintData({gpuTimer = gpuTimer, pipes = pipes, scenes3d = scenes3d | _}) = paint;
+        let {copyPipelines = copyPipelines, floatImageLayout = floatImageLayout, frameGroup = frameGroup, frameLayout = frameLayout, imageLayout = imageLayout, linearClamp = linearClamp, linearRepeat = linearRepeat, nearestClamp = nearestClamp, nearestRepeat = nearestRepeat, presentGroup = presentGroup, presentLayout = presentLayout, presentModule = presentModule, presentPipeline = presentPipeline, uniform = uniform | _} = bindingsOf(paint);
+        let {blank = blank, copyGroups = copyGroups, msaaTargets = msaaTargets, slots = slots, targets = targets | _} = texturesOf(paint);
+        let {instances = instances, staticBuffers = staticBuffers, staticCache = staticCache, surfaces = surfaces, tileBuffers = tileBuffers, values = values, vertices = vertices | _} = buffersOf(paint);
+        let {encoder = encoder, frameTexture = frameTexture | _} = frameStateOf(paint);
+        let {skips = skips | _} = diagnosticsOf(paint);
         warnTable(SkippedDraws.tableOf(skips, "終わり"));
         Array.put(None, 0, encoder);
         Map.forEach((_, slot) -> { slot#group.release(); slot#texture.destroy() }, Ref.get(slots));
@@ -441,7 +506,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         Map.forEach((_, pipeline) -> pipeline.release(), Ref.get(copyPipelines));
         Ref.put(Map.empty(), copyPipelines);
         Array.get(0, frameTexture).destroy();
-        RenderStatic.release(webGpuStaticAllocator(paint), staticCache);
+        RenderStatic.release(VertexBuffers.webGpuStaticAllocator(paint), staticCache);
         Map.forEach((_, b) -> fst(b).destroy(), Ref.get(tileBuffers));
         Map.forEach((_, b) -> fst(b).destroy(), Ref.get(staticBuffers));
         Ref.put(Map.empty(), staticBuffers);
@@ -465,7 +530,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     /// 絵の CPU の側の表。
     def textureTables(paint: Paint): TextureTable.Tables =
-        let PaintData.PaintData({registryRef = registryRef, textureKeyRef = textureKeyRef | _}) = paint;
+        let {registryRef = registryRef, textureKeyRef = textureKeyRef | _} = texturesOf(paint);
         { registryRef = registryRef, textureKeyRef = textureKeyRef }
 
     /// WebGPU で絵を上げる関数の組（どれも、そのコマに積んだ pass があれば先に submit する）。
@@ -477,7 +542,8 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     /// 番号 id の絵の画素を差し替える（積んだ pass があれば先に submit する）。
     def rewriteSlot(paint: Paint, id: Int32, width: Int32, height: Int32, argb: Vector[Int32]): Unit \ IO =
-        let PaintData.PaintData({gpu = gpu, slots = slots | _}) = paint;
+        let PaintData.PaintData({gpu = gpu | _}) = paint;
+        let {slots = slots | _} = texturesOf(paint);
         match Map.get(id, Ref.get(slots)) {
             case None => ()
             case Some(slot) =>
@@ -488,7 +554,8 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     // ── encoder と submit ──
 
     def encoderOf(paint: Paint): CommandEncoder \ IO =
-        let PaintData.PaintData({encoder = encoder, gpu = gpu | _}) = paint;
+        let PaintData.PaintData({gpu = gpu | _}) = paint;
+        let {encoder = encoder | _} = frameStateOf(paint);
         match Array.get(0, encoder) {
             case Some(e) => e
             case None =>
@@ -499,8 +566,9 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     /// 今の encoder を submit する（無ければ何もしない）。流れの buffer は頭から使い直せる（queue の書き込みは submit の順に並ぶ）。
     def submitEncoder(paint: Paint): Unit \ IO =
-        let PaintData.PaintData({encoder = encoder, frameCounters = frameCounters, gpu = gpu, instances = instances, scenes3d = scenes3d, surfaces = surfaces, values = values,
-                                 vertices = vertices | _}) = paint;
+        let PaintData.PaintData({gpu = gpu, scenes3d = scenes3d | _}) = paint;
+        let {instances = instances, surfaces = surfaces, values = values, vertices = vertices | _} = buffersOf(paint);
+        let {encoder = encoder, frameCounters = frameCounters | _} = frameStateOf(paint);
         match Array.get(0, encoder) {
             case None => ()
             case Some(e) =>
@@ -515,7 +583,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     /// このコマに積んだ pass があれば submit する（絵や buffer を作る・書く・捨てる前に呼ぶ）。
     def flushPending(paint: Paint): Unit \ IO =
-        let PaintData.PaintData({frameCounters = frameCounters | _}) = paint;
+        let {frameCounters = frameCounters | _} = frameStateOf(paint);
         if (Array.get(0, frameCounters) > 0) submitEncoder(paint) else ()
 
     // ── 1 回の renderCommands ──
@@ -573,7 +641,8 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     /// 送り方は planUpload が決める（伸ばす時はいつも submit の後になる — 伸ばす本は頭からでも入らないので、空きにも入らない）。
     /// values は面の値を uniform として読む位置（RenderList.surfaceValueAlign の 4 倍のバイト）が buffer の中でもその倍数になるよう、送る位置をそろえる。
     def upload(paint: Paint, instanceCount: Int32, vertexCount: Int32, values: Array[Float32, Static], valueCount: Int32): (Int32, Int32, Int32) \ IO =
-        let PaintData.PaintData({gpu = gpu, instances = instances, values = valueStream, vertices = vertices | _}) = paint;
+        let PaintData.PaintData({gpu = gpu | _}) = paint;
+        let {instances = instances, values = valueStream, vertices = vertices | _} = buffersOf(paint);
         let instanceSize = instanceCount * instanceBytes();
         let vertexSize = vertexCount * 4 * RenderList.vertexFloats();
         let valueSize = valueCount * 4;
@@ -593,7 +662,11 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     /// msaa = 標本を持つ描き先と標本の数（Some なら描くのはそちらで、pass の終わりに texture へ resolve する）。
     /// spec の depthStencil が DepthAndStencil なら、stencilKey の stencil（描き先と同じ大きさと標本の数）を 0 で clear して付ける。
     def openPass(paint: Paint, texture: Texture, msaa: Option[(Texture, Int32)], stencilKey: Int32, spec: PassSpec): RenderPass \ IO =
-        let PaintData.PaintData({blank = blank, frameCounters = frameCounters, frameGroup = frameGroup, gpuTimer = gpuTimer, instances = instances, pipes = pipes, targets = targets | _}) = paint;
+        let PaintData.PaintData({gpuTimer = gpuTimer, pipes = pipes | _}) = paint;
+        let {frameGroup = frameGroup | _} = bindingsOf(paint);
+        let {blank = blank, targets = targets | _} = texturesOf(paint);
+        let {instances = instances | _} = buffersOf(paint);
+        let {frameCounters = frameCounters | _} = frameStateOf(paint);
         let drawn = msaa |> Option.map(fst) |> Option.getWithDefault(texture);
         let view = drawn.defaultView();
         let desc = match RenderList.loadOpOf(spec) {
@@ -621,7 +694,8 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     /// 頂点の buffer の 0 番を、積む物 source（WebGpuRows.vertexSource*）の buffer にする（WebGpuRows.renderFrame の setVertices）。返すのはその buffer に入っている要素の数
     /// （タイルは枚数・static は頂点の数・stencil を 0 に戻す矩形は 6・スプライトと多角形はこのコマに送った分なので上限を設けない）。表に無い番号は 0（その行は描かない）。
     def setVertices(paint: Paint, pass: RenderPass, source: Int32, buffer: Int32): Int32 \ IO =
-        let PaintData.PaintData({instances = instances, pipes = pipes, staticBuffers = staticBuffers, tileBuffers = tileBuffers, vertices = vertices | _}) = paint;
+        let PaintData.PaintData({pipes = pipes | _}) = paint;
+        let {instances = instances, staticBuffers = staticBuffers, tileBuffers = tileBuffers, vertices = vertices | _} = buffersOf(paint);
         if (source == RenderFrame.Internal.WebGpuRows.vertexSourcePoly()) { bindWhole(pass, 0, Array.get(0, vertices#gpuBuffer)); Int32.maxValue() }
         else if (source == RenderFrame.Internal.WebGpuRows.vertexSourceStencilQuad()) { bindWhole(pass, 0, pipes#stencilResetQuad); 6 }
         else if (source == RenderFrame.Internal.WebGpuRows.vertexSourceTile()) bindCounted(pass, Map.get(buffer, Ref.get(tileBuffers)))
@@ -638,7 +712,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     /// 頂点の buffer の 1 番を、values の buffer の bytes の位置からにする。
     def setValues(paint: Paint, pass: RenderPass, bytes: Int32): Unit \ IO =
-        let PaintData.PaintData({values = values | _}) = paint;
+        let {values = values | _} = buffersOf(paint);
         let buffer = Array.get(0, values#gpuBuffer);
         pass.setVertexBuffer(1, buffer, Int32.toInt64(bytes), buffer.size() - Int32.toInt64(bytes))
 
@@ -650,14 +724,15 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     /// paintInto の、行の絵の bind group を groupFor で引く形（広げて貼る絵は linearGroupOf で読む）。
     def paintIntoWith(paint: Paint, groupFor: Int32 -> BindGroup \ IO, texture: Texture, msaa: Option[(Texture, Int32)], stencilKey: Int32,
                       pass: PassSpec, frame: RenderPaint.Frame): Unit \ IO =
-        let PaintData.PaintData({designH = designH, designW = designW, drawCounts = drawCounts, instances = instances, pipes = pipes, registryRef = registryRef,
-                                 slots = slots, staticCache = staticCache, surfaces = surfaces, texWarnLog = texWarnLog, values = valueStream,
-                                 vertices = vertices | _}) = paint;
+        let PaintData.PaintData({designH = designH, designW = designW, pipes = pipes | _}) = paint;
+        let {registryRef = registryRef, slots = slots | _} = texturesOf(paint);
+        let {instances = instances, staticCache = staticCache, surfaces = surfaces, values = valueStream, vertices = vertices | _} = buffersOf(paint);
+        let {drawCounts = drawCounts, texWarnLog = texWarnLog | _} = diagnosticsOf(paint);
         // WhyNot: 画面の形式を描き先に問わない — 画面は中間の texture（RGBA8）へ描き、present で画面の形式へ写す。
         let format = RenderList.targetFormatOf(pass) |> Option.getWithDefault(RenderTarget.Format.Rgba8Unorm);
         let samples = pass#samples;
         let {polygons = polygons, scenes = sceneCmds, sprites = sprites, staticLayers = staticLayers, surfaces = surfaceCmds, tileMaps = tileMaps | _} = frame;
-        let staticRanges = RenderStatic.resolve(webGpuStaticAllocator(paint), staticCache, staticLayers);
+        let staticRanges = RenderStatic.resolve(VertexBuffers.webGpuStaticAllocator(paint), staticCache, staticLayers);
         let textureOf = id -> Map.get(id, Ref.get(slots)) |> Option.map(slot -> slot#texture);
         let scenes = Scenes.prepare(paint, stencilKey, (format, samples), pass, sceneCmds);
         WebGpuRows.renderFrame({
@@ -681,74 +756,12 @@ pub mod RenderPaint.Internal.WebGpuPaint {
             skip = name -> skip(paint, name)
         })
 
-    // ── 頂点の buffer（タイルの層・static layer）──
-
-    /// 頂点の buffer の次の番号。
-    def takeBufferNumber(paint: Paint): Int32 \ IO =
-        let PaintData.PaintData({nextBuffer = nextBuffer | _}) = paint;
-        let id = Array.get(0, nextBuffer);
-        Array.put(id + 1, 0, nextBuffer);
-        id
-
-    /// floats の頭 count 個を入れた、頂点の buffer として読む GPU の buffer（積んだ pass があれば先に submit する）。
-    def createFilledBuffer(paint: Paint, label: String, floats: Array[Float32, Static], count: Int32): (Buffer, Int32) \ IO =
-        let PaintData.PaintData({gpu = gpu | _}) = paint;
-        flushPending(paint);
-        let bytes = Int32.max(4, 4 * count);
-        let buffer = createStreamBuffer(gpu, label, vertexUsage(), bytes);
-        writeFloats(paint, buffer, floats, count);
-        (buffer, bytes)
-
-    def writeFloats(paint: Paint, buffer: Buffer, floats: Array[Float32, Static], count: Int32): Unit \ IO =
-        let PaintData.PaintData({gpu = gpu | _}) = paint;
-        if (count <= 0) ()
-        else {
-            let data = ByteBuffer.allocateDirect(4 * count).order(ByteOrder.LITTLE_ENDIAN);
-            discard data.asFloatBuffer().put(0, floats, 0, count);
-            gpu.writeBuffer(buffer, 0i64, data, 0, 4 * count)
-        }
-
-    /// WebGPU でタイルの層の instance の buffer を作る・入れ直す・大きくする関数の組（積んだ pass があれば先に submit する）。
-    /// 大きくする時は同じ番号のまま buffer を捨てて作り直し、表を差し替える。
-    /// 表の値は (buffer, 入る枚数)。
-    def webGpuTileAllocator(paint: Paint): TileTable.TileAllocator =
-        let PaintData.PaintData({tileBuffers = tileBuffers | _}) = paint;
-        { create = (floats, count) -> {
-              let id = takeBufferNumber(paint);
-              let buffer = fst(createFilledBuffer(paint, "fge tiles", floats, count * TileTable.tileFloats()));
-              Ref.put(Map.insert(id, (buffer, count), Ref.get(tileBuffers)), tileBuffers);
-              id
-          },
-          write = (id, floats, count) -> Map.get(id, Ref.get(tileBuffers)) |> Option.forEach(match (buffer, _) -> {
-              flushPending(paint);
-              writeFloats(paint, buffer, floats, count * TileTable.tileFloats())
-          }),
-          grow = (id, floats, count) -> Map.get(id, Ref.get(tileBuffers)) |> Option.forEach(match (buffer, _) -> {
-              flushPending(paint);
-              buffer.destroy();
-              let grown = fst(createFilledBuffer(paint, "fge tiles", floats, count * TileTable.tileFloats()));
-              Ref.put(Map.insert(id, (grown, count), Ref.get(tileBuffers)), tileBuffers)
-          }) }
-
-    /// WebGPU で static layer の頂点の buffer を作る・捨てる関数の組（積んだ pass があれば先に submit する）。
-    def webGpuStaticAllocator(paint: Paint): RenderStatic.StaticAllocator =
-        let PaintData.PaintData({staticBuffers = staticBuffers | _}) = paint;
-        { create = (data, count) -> {
-              let id = takeBufferNumber(paint);
-              let buffer = fst(createFilledBuffer(paint, "fge static", data, count * RenderList.vertexFloats()));
-              Ref.put(Map.insert(id, (buffer, count), Ref.get(staticBuffers)), staticBuffers);
-              id
-          },
-          destroy = id -> Map.get(id, Ref.get(staticBuffers)) |> Option.forEach(match (buffer, _) -> {
-              flushPending(paint);
-              buffer.destroy();
-              Ref.put(Map.remove(id, Ref.get(staticBuffers)), staticBuffers)
-          }) }
-
     /// 番号 id の絵を、2 つの画素の間をなめらかにつないで読む bind group（無ければ作って控える）。表に無い番号は空の絵。
     // WhyNot: Pass の slot の sampler を linear に替えない — Pass を読むほかの描き物（後がけ・合成）は画素を 1 つずつ読む前提で組んである。
     def linearGroupOf(paint: Paint, id: Int32): BindGroup \ IO =
-        let PaintData.PaintData({blank = blank, gpu = gpu, imageLayout = imageLayout, linearClamp = linearClamp, linearGroups = linearGroups, slots = slots | _}) = paint;
+        let PaintData.PaintData({gpu = gpu | _}) = paint;
+        let {imageLayout = imageLayout, linearClamp = linearClamp | _} = bindingsOf(paint);
+        let {blank = blank, linearGroups = linearGroups, slots = slots | _} = texturesOf(paint);
         match (Map.get(id, Ref.get(linearGroups)), Map.get(id, Ref.get(slots))) {
             case (Some(group), _) => group
             case (None, Some(slot)) =>
@@ -761,14 +774,14 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         }
 
     def groupOf(paint: Paint, id: Int32): BindGroup \ IO =
-        let PaintData.PaintData({blank = blank, slots = slots | _}) = paint;
+        let {blank = blank, slots = slots | _} = texturesOf(paint);
         Map.get(id, Ref.get(slots)) |> Option.map(slot -> slot#group) |> Option.getWithDefault(blank#group)
 
     def skip(paint: Paint, name: String): Unit \ IO = skipMany(paint, name, 1)
 
     /// まだ描かない物 name を n 回飛ばしたと数える（種類ごとの初めの 1 回だけ知らせる）。
     def skipMany(paint: Paint, name: String, n: Int32): Unit \ IO =
-        let PaintData.PaintData({skips = skips | _}) = paint;
+        let {skips = skips | _} = diagnosticsOf(paint);
         if (SkippedDraws.add(skips, name, n)) Log.warn("[webgpu] まだ描かない: ${name}") else ()
 
     /// 飛ばした物の表 table があれば 1 回知らせる。
@@ -781,8 +794,10 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     /// Draw2d.renderCommands の中身。Pass が開いていればそこへ描いて false。開いていなければ中間の texture へ描き、控えを置いて true。
     def submitFrame(paint: Paint, sprites: List[RenderType.Drawable], tileMaps: List[RenderType.TileMapRenderCmd],
                     polygons: List[RenderType.PolygonCmd], staticLayers: List[GameEngine.StaticLayerCmd]): Bool \ IO =
-        let PaintData.PaintData({diagnosticsRef = diagnosticsRef, drawCounts = drawCounts, lastFrame = lastFrame, pendingLetterbox = pendingLetterbox, pendingScenes = pendingScenes,
-                                 pendingSurfaces = pendingSurfaces, scenes3d = scenes3d, targets = targets | _}) = paint;
+        let PaintData.PaintData({scenes3d = scenes3d | _}) = paint;
+        let {targets = targets | _} = texturesOf(paint);
+        let {lastFrame = lastFrame, pendingLetterbox = pendingLetterbox, pendingScenes = pendingScenes, pendingSurfaces = pendingSurfaces | _} = frameStateOf(paint);
+        let {diagnosticsRef = diagnosticsRef, drawCounts = drawCounts | _} = diagnosticsOf(paint);
         let scenes = List.reverse(Array.get(0, pendingScenes));
         Array.put(Nil, 0, pendingScenes);
         let surfaces = List.reverse(Array.get(0, pendingSurfaces));
@@ -790,7 +805,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         match TargetTable.activeSpec(targets) {
             case Some(spec) =>
                 // タイルの層と static layer は画面のコマの物（GL の RenderPaint.paintTarget と同じく Pass には乗せない）。
-                paintTarget(paint, spec, frameOf(sprites, Nil, polygons, Nil, surfaces, scenes, None));
+                Targets.paintTarget(paint, spec, frameOf(sprites, Nil, polygons, Nil, surfaces, scenes, None));
                 false
             case None =>
                 let screenFrame = frameOf(sprites, tileMaps, polygons, staticLayers, surfaces, scenes, Array.get(0, pendingLetterbox));
@@ -812,84 +827,15 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         { sprites = sprites, tileMaps = tileMaps, polygons = polygons, staticLayers = staticLayers, surfaces = surfaces, scenes = scenes,
           letterbox = letterbox }
 
-    /// 開いている Pass の texture へ描く（表に無い名前なら何もしない）。描く物（スプライト・面・3D の場面のビルボード）が自分の history を読むなら、pass を開く前に前のコマの絵を写す。
-    def paintTarget(paint: Paint, spec: RenderTarget.TargetSpec, frame: RenderPaint.Frame): Unit \ IO =
-        ensureRadialBuiltins(paint, frame);
-        let PaintData.PaintData({designH = designH, designW = designW, keepHistory = keepHistory, msaaTargets = msaaTargets, slots = slots, targets = targets | _}) = paint;
-        let history = TargetTable.historyFor(webGpuTargetAllocator(paint), textureTables(paint), targets, (designW, designH), spec,
-                                             isHistoryReadIn(spec#name, frame), keepHistory);
-        TargetTable.rowByName(targets, spec#name)
-            |> Option.flatMap(row -> Map.get(row#texture, Ref.get(slots)) |> Option.map(slot -> (row, slot)))
-            |> Option.forEach(match (row, slot) -> {
-                   let msaa = Map.get(row#texture, Ref.get(msaaTargets));
-                   let samples = msaa |> Option.map(snd) |> Option.getWithDefault(1);
-                   let pass = RenderList.targetPass((row#width, row#height), { texture = row#texture, format = row#format, load = spec#clear },
-                                                    DepthStencil.NoDepthStencil, samples, history);
-                   applyHistory(paint, row#texture, slot#texture, row#format, pass#history);
-                   paintInto(paint, slot#texture, msaa, row#texture, pass, frame)
-               })
-
     /// 描き先 name へ描く frame が name の history を読むか（GL の RenderPaint.paintTarget と同じく、スプライトと面と 3D の場面のビルボードを見る）。
     pub def isHistoryReadIn(name: String, frame: RenderPaint.Frame): Bool =
         let {scenes = scenes, sprites = sprites, surfaces = surfaces | _} = frame;
         TargetTable.isHistoryRead(name, sprites, surfaces) or Render3d.WebGpuRenderer.readsTexture(texture -> texture == RenderTarget.historyName(name), scenes)
 
-    /// pass を開く前の history の始末（TargetTable.historyFor の答え）を、同じ encoder へ積む。
-    /// sourceId・source = 開いている描き先の slots の番号と texture（resolve 済みの 1 標本）。
-    def applyHistory(paint: Paint, sourceId: Int32, source: Texture, format: RenderTarget.Format, history: PassHistory): Unit \ IO =
-        let PaintData.PaintData({frameCounters = frameCounters, slots = slots | _}) = paint;
-        match history {
-            case PassHistory.NoHistory           => ()
-            case PassHistory.CopyTo(n)           => Map.get(n, Ref.get(slots)) |> Option.forEach(h -> copyInto(paint, sourceId, source, h#texture, format))
-            case PassHistory.ClearTransparent(n) =>
-                Map.get(n, Ref.get(slots)) |> Option.forEach(h -> {
-                    let pass = encoderOf(paint).beginRenderPass(new RenderPassDesc("fge history").clearColor(h#texture.defaultView(), 0.0, 0.0, 0.0, 0.0));
-                    pass.end();
-                    Array.put(Array.get(0, frameCounters) + 1, 0, frameCounters)
-                })
-        }
-
-    /// source の画素を同じ大きさの dest へ 1 画素ずつ写す pass を積む（present と同じ WGSL・blend なし）。
-    // WhyNot: encoder の copyTextureToTexture で写さない — render_gl/java の WebGpu の口に足す事になり、GL の層の jar のハッシュとブラウザの実装が動く。
-    def copyInto(paint: Paint, sourceId: Int32, source: Texture, dest: Texture, format: RenderTarget.Format): Unit \ IO =
-        let PaintData.PaintData({frameCounters = frameCounters | _}) = paint;
-        let group = copyGroupOf(paint, sourceId, source);
-        let pass = encoderOf(paint).beginRenderPass(new RenderPassDesc("fge history copy").loadColor(dest.defaultView()));
-        pass.setPipeline(copyPipelineOf(paint, format));
-        pass.setBindGroup(0, group);
-        pass.draw(3, 1, 0, 0);
-        pass.end();
-        Array.put(Array.get(0, frameCounters) + 1, 0, frameCounters)
-
-    /// 描き先 sourceId を写す元として読む bind group（無ければ作って控える）。
-    def copyGroupOf(paint: Paint, sourceId: Int32, source: Texture): BindGroup \ IO =
-        let PaintData.PaintData({copyGroups = copyGroups, gpu = gpu, presentLayout = presentLayout | _}) = paint;
-        match Map.get(sourceId, Ref.get(copyGroups)) {
-            case Some(group) => group
-            case None =>
-                let group = gpu.createBindGroup(new BindGroupDesc("fge history copy", presentLayout).textureView(0, source.defaultView()));
-                Ref.put(Map.insert(sourceId, group, Ref.get(copyGroups)), copyGroups);
-                group
-        }
-
-    /// 形式 format の history へ写す pipeline（無ければ作る）。
-    def copyPipelineOf(paint: Paint, format: RenderTarget.Format): RenderPipeline \ IO =
-        let PaintData.PaintData({copyPipelines = copyPipelines, gpu = gpu, presentLayout = presentLayout, presentModule = presentModule | _}) = paint;
-        let key = WebGpuPipelines.formatCode(format);
-        match Map.get(key, Ref.get(copyPipelines)) {
-            case Some(pipeline) => pipeline
-            case None =>
-                let desc = new RenderPipelineDesc("fge history copy");
-                discard desc.bindGroupLayout(presentLayout).vertex(presentModule, "vs_present").fragment(presentModule, "fs_present");
-                discard desc.colorTarget(WebGpuPipelines.textureFormatOf(format));
-                let pipeline = gpu.createRenderPipeline(desc);
-                Ref.put(Map.insert(key, pipeline, Ref.get(copyPipelines)), copyPipelines);
-                pipeline
-        }
-
     def paintScreen(paint: Paint, frame: RenderPaint.Frame): Unit \ IO =
         ensureRadialBuiltins(paint, frame);
-        let PaintData.PaintData({clearColor = clearColor, designH = designH, designW = designW, frameSize = frameSize, frameTexture = frameTexture | _}) = paint;
+        let PaintData.PaintData({clearColor = clearColor, designH = designH, designW = designW | _}) = paint;
+        let {frameSize = frameSize, frameTexture = frameTexture | _} = frameStateOf(paint);
         let size = (Array.get(0, frameSize), Array.get(1, frameSize));
         let screen = RenderList.screenPass(size, (designW, designH), clearColor, DepthStencil.NoDepthStencil);
         let pass = if (fillLetterbox(paint, size, screen, frame#letterbox)) RenderList.withLetterboxKept(screen) else screen;
@@ -898,7 +844,9 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     /// 画面の pass に余りがあり、広げる絵 letterbox が登録簿にあれば、中間の texture の全面を viewport にした pass でその絵を窓いっぱいに広げて塗り、真を返す。
     /// 塗らなかった時は偽（本編の pass が余りを黒で塗る）。GL の RenderPaint.fillLetterbox と同じ。
     def fillLetterbox(paint: Paint, size: (Int32, Int32), screen: PassSpec, letterbox: Option[String]): Bool \ IO =
-        let PaintData.PaintData({clearColor = clearColor, designH = designH, designW = designW, frameTexture = frameTexture, registryRef = registryRef | _}) = paint;
+        let PaintData.PaintData({clearColor = clearColor, designH = designH, designW = designW | _}) = paint;
+        let {registryRef = registryRef | _} = texturesOf(paint);
+        let {frameTexture = frameTexture | _} = frameStateOf(paint);
         let texInfo = letterbox |> Option.filter(_ -> RenderList.hasLetterbox(screen))
                                 |> Option.flatMap(name -> Map.get(name, Ref.get(registryRef)) |> Option.map(info -> (name, info)));
         match texInfo {
@@ -912,15 +860,17 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     /// 最後に画面へ描いたコマを中間の texture へ描き直す（大きさが変わった時。控えも数も進めない）。続けて present を呼ぶ。
     pub def repaintLast(paint: Paint): Unit \ IO =
-        let PaintData.PaintData({lastFrame = lastFrame | _}) = paint;
+        let {lastFrame = lastFrame | _} = frameStateOf(paint);
         paintScreen(paint, Array.get(0, lastFrame))
 
     // ── 画面へ出す・読む・大きさ ──
 
     /// コマを締める。screen があれば中間の texture をそこへ写す pass を積み、encoder を submit する（surface の present は呼ぶ側）。
     pub def present(paint: Paint, screen: Option[Texture]): Unit \ IO =
-        let PaintData.PaintData({diagnosticsRef = diagnosticsRef, frameCounters = frameCounters, gpu = gpu, gpuTimer = gpuTimer, lastFrame = lastFrame, scenes3d = scenes3d,
-                                 skips = skips, surfaces = surfaces | _}) = paint;
+        let PaintData.PaintData({gpu = gpu, gpuTimer = gpuTimer, scenes3d = scenes3d | _}) = paint;
+        let {surfaces = surfaces | _} = buffersOf(paint);
+        let {frameCounters = frameCounters, lastFrame = lastFrame | _} = frameStateOf(paint);
+        let {diagnosticsRef = diagnosticsRef, skips = skips | _} = diagnosticsOf(paint);
         match screen {
             case None => ()
             case Some(target) =>
@@ -958,18 +908,18 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     /// 最後に画面へ描き終えたコマの 2D の draw call の数（GL の RenderPaint.lastDraw2dCounts と同じ物差し）。
     pub def lastDraw2dCounts(paint: Paint): FrameDiagnostics.Draw2dCounts \ IO =
-        let PaintData.PaintData({drawCounts = drawCounts | _}) = paint;
+        let {drawCounts = drawCounts | _} = diagnosticsOf(paint);
         RenderDrawCounts.lastScreenFrame(drawCounts)
 
     /// 前のコマ（present まで）の submit の数。
     pub def submitCount(paint: Paint): Int32 \ IO =
-        let PaintData.PaintData({frameCounters = frameCounters | _}) = paint;
+        let {frameCounters = frameCounters | _} = frameStateOf(paint);
         Array.get(2, frameCounters)
 
     /// 前にこれを呼んだ後のコマ（present の数）の submit の回数を読んで数え直す。frames = コマの数・twoOrMore = submit が 2 回以上のコマの数・most = 1 コマの一番多い回数。
     /// 半分を超えるコマが 2 回以上なら、upload を staging buffer へ移す目安。
     pub def takeSubmitCounts(paint: Paint): { frames = Int32, twoOrMore = Int32, most = Int32 } \ IO =
-        let PaintData.PaintData({frameCounters = frameCounters | _}) = paint;
+        let {frameCounters = frameCounters | _} = frameStateOf(paint);
         takeSubmitCountsOf(frameCounters)
 
     /// counters（frameCounters の並び）の 3〜5 を読んで 0 に戻す。
@@ -982,7 +932,8 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     /// 中間の texture を RGBA の生の画素で buf へ読む（幅 × 高さ × 4 バイト・GlOffscreen.readRgba と同じく下の行から）。present の後に呼ぶ。
     pub def readFrame(paint: Paint, buf: ByteBuffer): Unit \ IO =
-        let PaintData.PaintData({frameSize = frameSize, frameTexture = frameTexture, gpu = gpu | _}) = paint;
+        let PaintData.PaintData({gpu = gpu | _}) = paint;
+        let {frameSize = frameSize, frameTexture = frameTexture | _} = frameStateOf(paint);
         let width = Array.get(0, frameSize);
         let height = Array.get(1, frameSize);
         let bytesPerRow = (width * 4 + 255) / 256 * 256;
@@ -1006,7 +957,9 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     /// 中間の texture を width × height で作り直す（同じなら何もしない）。
     pub def resize(paint: Paint, width: Int32, height: Int32): Unit \ IO =
-        let PaintData.PaintData({frameSize = frameSize, frameTexture = frameTexture, gpu = gpu, presentGroup = presentGroup | _}) = paint;
+        let PaintData.PaintData({gpu = gpu | _}) = paint;
+        let {presentGroup = presentGroup | _} = bindingsOf(paint);
+        let {frameSize = frameSize, frameTexture = frameTexture | _} = frameStateOf(paint);
         if (Array.get(0, frameSize) == width and Array.get(1, frameSize) == height) ()
         else {
             flushPending(paint);
@@ -1018,72 +971,10 @@ pub mod RenderPaint.Internal.WebGpuPaint {
             Array.put(height, 1, frameSize)
         }
 
-    // ── Pass ──
-
-    /// RenderTarget.Target.beginTarget の中身。作り直すか・registry への載せ方は TargetTable が決める（標本の数が変われば作り直す）。
-    def beginTarget(paint: Paint, spec: RenderTarget.TargetSpec): Unit \ IO =
-        let PaintData.PaintData({designH = designH, designW = designW, targets = targets | _}) = paint;
-        discard TargetTable.begin(webGpuTargetAllocator(paint), textureTables(paint), targets, (designW, designH), spec)
-
-    def endTarget(paint: Paint): Unit \ IO =
-        let PaintData.PaintData({targets = targets | _}) = paint;
-        discard TargetTable.end(targets)
-
-    /// WebGPU でレンダーターゲットを作る・捨てる関数の組。表の番号は絵の表（slots）の番号（積んだ pass があれば先に submit する）。
-    def webGpuTargetAllocator(paint: Paint): TargetTable.TargetAllocator =
-        { create = spec -> createTargetSlot(paint, spec), destroy = id -> dropTargetSlot(paint, id) }
-
-    /// spec の 1 標本の texture（読む側が引く・history を写す元）を作り、標本が 2 以上なら標本つきの描き先も作って msaaTargets へ置く。
-    /// 標本の数は 1 か 4（RenderList.drawSamplesOf）。頼まれた数と違う時（標本 2 を 4 で描く）は名前ごとに 1 回知らせる。
-    def createTargetSlot(paint: Paint, spec: RenderTarget.TargetSpec): Int32 \ IO =
-        let PaintData.PaintData({gpu = gpu, msaaTargets = msaaTargets, nearestClamp = nearestClamp | _}) = paint;
-        flushPending(paint);
-        let format = WebGpuPipelines.textureFormatOf(spec#format);
-        let texture = gpu.createTexture("fge pass ${spec#name}", spec#width, spec#height, format,
-            Int32.bitwiseOr(TextureUsage.RENDER_ATTACHMENT, Int32.bitwiseOr(TextureUsage.TEXTURE_BINDING, TextureUsage.COPY_SRC)), 1, 1);
-        let id = addSlot(paint, texture, nearestClamp, spec#width, spec#height);
-        let samples = RenderList.drawSamplesOf(spec#samples, 1 :: 4 :: Nil);
-        if (samples > 1) {
-            let msaa = gpu.createTexture("fge pass ${spec#name} msaa", spec#width, spec#height, format, TextureUsage.RENDER_ATTACHMENT, 1, samples);
-            Ref.put(Map.insert(id, (msaa, samples), Ref.get(msaaTargets)), msaaTargets)
-        } else ();
-        if (samples > spec#samples and spec#samples > 1) warnMsaaRounded(paint, spec#name, spec#samples, samples) else ();
-        id
-
-    /// ターゲットの texture と、あれば標本を持つ描き先を捨てる（積んだ pass があれば先に submit する）。
-    def dropTargetSlot(paint: Paint, id: Int32): Unit \ IO =
-        let PaintData.PaintData({copyGroups = copyGroups, msaaTargets = msaaTargets, pipes = pipes | _}) = paint;
-        dropSlot(paint, id);
-        WebGpuPipelines.dropStencil(pipes, () -> flushPending(paint), id);
-        Map.get(id, Ref.get(msaaTargets)) |> Option.forEach(msaa -> {
-            fst(msaa).destroy();
-            Ref.put(Map.remove(id, Ref.get(msaaTargets)), msaaTargets)
-        });
-        Map.get(id, Ref.get(copyGroups)) |> Option.forEach(group -> {
-            group.release();
-            Ref.put(Map.remove(id, Ref.get(copyGroups)), copyGroups)
-        })
-
-    def warnMsaaRounded(paint: Paint, name: String, requested: Int32, drawn: Int32): Unit \ IO =
-        let PaintData.PaintData({msaaWarned = msaaWarned | _}) = paint;
-        let key = "MSAA ${name}";
-        if (Set.memberOf(key, Ref.get(msaaWarned))) ()
-        else {
-            Ref.put(Set.insert(key, Ref.get(msaaWarned)), msaaWarned);
-            Log.fellBack("render-target", name, "標本 ${Int32.toString(drawn)}",
-                         "WebGPU の描き先の標本は 1 か 4（標本 ${Int32.toString(requested)} は ${Int32.toString(drawn)} で描く）")
-        }
-
-    /// 描き先 fbW × fbH へ design を収めた時の倍率（黒帯の分は入れない）。
-    def pixelScaleOf(paint: Paint): Float64 \ IO =
-        let PaintData.PaintData({designH = designH, designW = designW, frameSize = frameSize | _}) = paint;
-        let (_, _, vpW, _) = RenderFrame.calcViewport(Array.get(0, frameSize), Array.get(1, frameSize), designW, designH);
-        Int32.toFloat64(vpW) / Float64.max(1.0, designW)
-
     // ── 診断 ──
 
     def noteDiagnostics(paint: Paint, f: FrameDiagnostics.Diagnostics -> FrameDiagnostics.Diagnostics): Unit \ IO =
-        let PaintData.PaintData({diagnosticsRef = diagnosticsRef | _}) = paint;
+        let {diagnosticsRef = diagnosticsRef | _} = diagnosticsOf(paint);
         DiagnosticsCollector.note(diagnosticsRef, f)
 
     /// 画面へ出すのに掛かった時間（getCurrentTexture から present まで）を診断の swap に足す。
@@ -1105,7 +996,8 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     // WhyNot: liveShaders を数えない — WebGPU の 2D は pipeline を作った数と消した数を持っていない。
     def consumeDiagnostics(paint: Paint): FrameDiagnostics.Diagnostics \ IO =
-        let PaintData.PaintData({diagnosticsRef = diagnosticsRef, drawCounts = drawCounts, scenes3d = scenes3d | _}) = paint;
+        let PaintData.PaintData({scenes3d = scenes3d | _}) = paint;
+        let {diagnosticsRef = diagnosticsRef, drawCounts = drawCounts | _} = diagnosticsOf(paint);
         let draw2d = RenderDrawCounts.take(drawCounts);
         DiagnosticsCollector.take(diagnosticsRef, draw2d, (scenes3d#takeCounts)(), 0)
 
@@ -1145,24 +1037,24 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     // WhyNot: 次の 5 つを handler の中に書かない — handler の def は a と ef で多相で、Paint の大きなレコードの型を式ごとに作り直す。
     def initTileBufferOf(paint: Paint, instances: List[GameEngine.TileInstance]): (GpuHandle.TileVao, Int32) \ IO =
-        let PaintData.PaintData({tiles = tiles | _}) = paint;
-        TileTable.init(webGpuTileAllocator(paint), tiles, instances)
+        let {tiles = tiles | _} = buffersOf(paint);
+        TileTable.init(VertexBuffers.webGpuTileAllocator(paint), tiles, instances)
 
     def updateTileBufferOf(paint: Paint, vaoId: GpuHandle.TileVao, instances: List[GameEngine.TileInstance]): (GpuHandle.TileVao, Int32) \ IO =
-        let PaintData.PaintData({tiles = tiles | _}) = paint;
-        TileTable.update(webGpuTileAllocator(paint), tiles, vaoId, instances)
+        let {tiles = tiles | _} = buffersOf(paint);
+        TileTable.update(VertexBuffers.webGpuTileAllocator(paint), tiles, vaoId, instances)
 
     def ensureTextureIn(paint: Paint, uploads: TextureTable.Uploads, tables: TextureTable.Tables, name: String, key: String,
                         width: Int32, height: Int32, argb: Vector[Int32]): Unit \ IO =
         TextureTable.ensureTexture(uploads, tables, () -> noteDiagnostics(paint, addTextureUpload(name)), name, key, width, height, argb)
 
     def textureInfoOf(paint: Paint, name: String): Option[RenderAsset.TextureInfo] \ IO =
-        let PaintData.PaintData({registryRef = registryRef | _}) = paint;
+        let {registryRef = registryRef | _} = texturesOf(paint);
         TextureTable.ensureRadialBuiltins(webGpuUploads(paint), textureTables(paint), () -> TextureTable.isRadialBuiltinName(name));
         Map.get(name, Ref.get(registryRef))
 
     def buildProgramOf(paint: Paint, spec: ShaderDoc.Spec): GpuHandle.ShaderProgram \ IO =
-        let PaintData.PaintData({surfaces = surfaces | _}) = paint;
+        let {surfaces = surfaces | _} = buffersOf(paint);
         GpuHandle.wrapShaderProgram(WebGpuSurfaces.buildProgram(surfaces, spec))
 
     /// 2D の描き物の列を paint で描く。onScreen = 画面（Pass の外）へ描いた時に、描き始めと描き終わりの時刻（System.nanoTime）と、
@@ -1196,11 +1088,11 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         (toScreen, paintFrom, paintTo)
 
     def queueSurface(paint: Paint, cmd: DrawCmd.SurfaceRenderCmd): Unit \ IO =
-        let PaintData.PaintData({pendingSurfaces = pendingSurfaces | _}) = paint;
+        let {pendingSurfaces = pendingSurfaces | _} = frameStateOf(paint);
         Array.put(cmd :: Array.get(0, pendingSurfaces), 0, pendingSurfaces)
 
     def queueLetterbox(paint: Paint, texture: String): Unit \ IO =
-        let PaintData.PaintData({pendingLetterbox = pendingLetterbox | _}) = paint;
+        let {pendingLetterbox = pendingLetterbox | _} = frameStateOf(paint);
         Array.put(Some(texture), 0, pendingLetterbox)
 
     /// 3D の場面は溜めて、次の renderCommands で 2D の pass の前に描き、2D の並びに z の位置で貼る（Render3d.WebGpuRenderer・WebGpuRows）。
@@ -1215,7 +1107,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         }
 
     def queueScene3d(paint: Paint, cmd: Scene3d.RenderCmd): Unit \ IO =
-        let PaintData.PaintData({pendingScenes = pendingScenes | _}) = paint;
+        let {pendingScenes = pendingScenes | _} = frameStateOf(paint);
         Array.put(cmd :: Array.get(0, pendingScenes), 0, pendingScenes)
 
     /// 1 コマごとの描く側の診断を paint で集める。
@@ -1229,7 +1121,8 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         }
 
     def setDiagnosticsEnabled(paint: Paint, on: Bool): Unit \ IO =
-        let PaintData.PaintData({diagnosticsRef = diagnosticsRef, gpuTimer = gpuTimer | _}) = paint;
+        let PaintData.PaintData({gpuTimer = gpuTimer | _}) = paint;
+        let {diagnosticsRef = diagnosticsRef | _} = diagnosticsOf(paint);
         DiagnosticsCollector.setEnabled(diagnosticsRef, on);
         WebGpuTimer.setOn(gpuTimer, on)
 
@@ -1237,13 +1130,13 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     pub def handleTarget(paint: Paint, f: Unit -> a \ ef): a \ (ef - RenderTarget.Target) + IO =
         run f() with handler RenderTarget.Target {
             def beginTarget(spec, k) = {
-                beginTarget(paint, spec);
+                Targets.beginTarget(paint, spec);
                 k(())
             }
             def endTarget(k) = {
-                endTarget(paint);
+                Targets.endTarget(paint);
                 k(())
             }
-            def pixelScale(k) = k(pixelScaleOf(paint))
+            def pixelScale(k) = k(Targets.pixelScaleOf(paint))
         }
 }

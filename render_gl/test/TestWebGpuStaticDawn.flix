@@ -9,7 +9,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
     import fge.webgpu.ShaderStage
     import fge.webgpu.TextureSampleType
     import fge.webgpu.WebGpu
-    use Render3d.WebGpuRenderer.{Dest, Host, RendererData, afterSubmit, endFrameWithin, prepare, takeCounts}
+    use Render3d.WebGpuRenderer.{Dest, Host, afterSubmit, endFrameWithin, prepare, storesOf, takeCounts}
 
     def camera(): Camera3d.Camera3d = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 1.0, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
 
@@ -58,7 +58,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
     def framesOf(gpu: WebGpu, vertices: Int32, frames: List[List[Scene3d.RenderCmd]]): (List[(Int32, Int32, Int32)], (Int32, Int32, Int32)) \ IO =
         let paste = layoutOf(gpu, true);
         let renderer = Render3d.WebGpuRenderer.create(gpu, paste, layoutOf(gpu, false));
-        let RendererData.RendererData({statics = statics | _}) = renderer;
+        let {statics = statics | _} = storesOf(renderer);
         let drawn = Ref.fresh(Static, 0);
         let seen = frames |> List.map(cmds -> {
             let encoder = gpu.createCommandEncoder("test");

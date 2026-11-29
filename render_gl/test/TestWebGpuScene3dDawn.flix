@@ -13,7 +13,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     import java.io.PrintStream
     import java.lang.RuntimeException
     import java.lang.System
-    use Render3d.WebGpuRenderer.{Dest, Host, Prepared, RendererData, afterSubmit, createInstanceBuffer, createPoseBuffer, endFrameWithin, ensureEnvironment, notePasted, packPoses, prepare, sendPoses}
+    use Render3d.WebGpuRenderer.{Dest, Host, Prepared, RendererData, afterSubmit, bindingsOf, createInstanceBuffer, createPoseBuffer, endFrameWithin, ensureEnvironment, notePasted, frameStateOf, packPoses, prepare, programsOf, sendPoses, storesOf}
 
     def camera(): Camera3d.Camera3d = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 1.0, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
 
@@ -80,7 +80,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     def posesAroundSubmit(gpu: WebGpu): (Int32, Bool, Int32, Bool) \ IO =
         let layout = pasteLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, imageLayout(gpu));
-        let RendererData.RendererData({poseGroups = poseGroups | _}) = renderer;
+        let {poseGroups = poseGroups | _} = frameStateOf(renderer);
         let rows = snd(Render3d.PoseRows.assignRow(Render3d.FakeGl.poseAt(1.0), Render3d.PoseRows.noRows(16)));
         let found = match packPoses(renderer, rows) {
             case None => (0, false, 0, false)
@@ -126,7 +126,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     def posesAcrossScenes(gpu: WebGpu, instanceBytes: Int32): (Int32, Int32) \ IO =
         let layout = pasteLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, imageLayout(gpu));
-        let RendererData.RendererData({instances = instances, poseGroups = poseGroups, poses = poses | _}) = renderer;
+        let {instances = instances, poseGroups = poseGroups, poses = poses | _} = frameStateOf(renderer);
         Array.get(0, instances).destroy();
         Array.put(createInstanceBuffer(gpu, instanceBytes), 0, instances);
         Array.get(0, poses).destroy();
@@ -186,7 +186,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     def shadowMapsAcrossPrepares(gpu: WebGpu, shadowed: Bool): (Int32, Int32, Int32, Int32) \ IO =
         let layout = pasteLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, imageLayout(gpu));
-        let RendererData.RendererData({poseGroups = poseGroups, sceneGroups = sceneGroups | _}) = renderer;
+        let {poseGroups = poseGroups, sceneGroups = sceneGroups | _} = frameStateOf(renderer);
         let encoder = gpu.createCommandEncoder("test");
         let flushes = Ref.fresh(Static, 0);
         let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> Ref.put(Ref.get(flushes) + 1, flushes), skip = (_, _) -> checked_ecast(()), textureOf = _ -> checked_ecast(None), textureById = _ -> checked_ecast(None), groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
@@ -250,7 +250,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     def preloadedVariants(gpu: WebGpu): (Int32, Bool) \ IO =
         let layout = pasteLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, imageLayout(gpu));
-        let RendererData.RendererData({variantFragments = variantFragments | _}) = renderer;
+        let {variantFragments = variantFragments | _} = programsOf(renderer);
         let encoder = gpu.createCommandEncoder("test");
         let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> checked_ecast(()), skip = (_, _) -> checked_ecast(()), textureOf = _ -> checked_ecast(None), textureById = _ -> checked_ecast(None), groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
         let variants = { pointShadows = true, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false } :: { pointShadows = false, physicalUnits = true, psx = false, skyIrradiance = false, ambientOcclusion = false } :: Nil;
@@ -267,7 +267,8 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     def preloadedCounts(gpu: WebGpu): (Int32, Int32, Int32, Int32, Int32, Int32, Int32) \ IO =
         let layout = pasteLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, imageLayout(gpu));
-        let RendererData.RendererData({materials = materials, meshes = meshTable, preloaded = preloaded | _}) = renderer;
+        let RendererData.RendererData({materials = materials | _}) = renderer;
+        let {meshes = meshTable, preloaded = preloaded | _} = storesOf(renderer);
         let encoder = gpu.createCommandEncoder("test");
         let flushes = Ref.fresh(Static, 0);
         let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> Ref.put(Ref.get(flushes) + 1, flushes), skip = (_, _) -> checked_ecast(()), textureOf = _ -> checked_ecast(None), textureById = _ -> checked_ecast(None), groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
@@ -306,7 +307,8 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     def keptAfterOverBudget(gpu: WebGpu): (Int32, Int32, Int32, Bool) \ IO =
         let layout = pasteLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, imageLayout(gpu));
-        let RendererData.RendererData({gen = gen, materials = materials, meshes = meshes, meshStore = meshStore | _}) = renderer;
+        let RendererData.RendererData({gen = gen, materials = materials | _}) = renderer;
+        let {meshes = meshes, meshStore = meshStore | _} = storesOf(renderer);
         let host = quietHost(gpu);
         discard Render3d.WebGpuRenderer.preload(renderer, host, preloadCmd("k"));
         Render3d.WebGpuRenderer.endFrame(renderer);
@@ -362,7 +364,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     def rebuildsAfterSettling(gpu: WebGpu): (Bool, Int32, Int32, Int32) \ IO =
         let layout = pasteLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, imageLayout(gpu));
-        let RendererData.RendererData({statics = statics | _}) = renderer;
+        let {statics = statics | _} = storesOf(renderer);
         let host = quietHost(gpu);
         let (groups, scene) = texturedGroups();
         let cmd = { groups = () -> groups, scenes = () -> scene :: Nil | Scene3d.preloadCmd("k", () -> Nil) };
@@ -465,7 +467,8 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
         let layout = pasteLayout(gpu);
         let image = imageLayout(gpu);
         let renderer = Render3d.WebGpuRenderer.create(gpu, layout, image);
-        let RendererData.RendererData({billboards = billboards, sceneLayout = sceneLayout, shadows = shadows | _}) = renderer;
+        let {sceneLayout = sceneLayout | _} = bindingsOf(renderer);
+        let {billboards = billboards, shadows = shadows | _} = storesOf(renderer);
         let plain = Render3d.ProgramKey.defaultShaderVariant();
         discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, plain, (0, sceneLayout));
         discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 4, plain, (0, sceneLayout));

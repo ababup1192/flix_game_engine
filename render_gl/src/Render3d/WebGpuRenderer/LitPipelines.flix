@@ -11,12 +11,12 @@ pub mod Render3d.WebGpuRenderer.LitPipelines {
     import fge.webgpu.VertexFormat
     use Render3d.ProgramKey.{ShaderVariant, variantKeyOf}
     use Render3d.ScenePlan.ScenePassSpec
-    use Render3d.WebGpuRenderer.{LitPipelineSlot, Renderer, RendererData, layoutCodeOf, litPipelineSlotOf, passCodeOf, sceneDepthFormat, sceneLayoutOf}
+    use Render3d.WebGpuRenderer.{LitPipelineSlot, Renderer, RendererData, bindingsOf, layoutCodeOf, programsOf, litPipelineSlotOf, passCodeOf, sceneDepthFormat, sceneLayoutOf}
     use RenderPaint.Internal.WebGpuPipelines
 
     /// pass の種類の frag（色の pass は変種 variant の光の frag・奥行きの書き出しは灰色の frag）。変種の光の frag は初めて要る時に作る（字が無ければ None）。
     def fragmentOf(r: Renderer, spec: ScenePassSpec, variant: ShaderVariant): Option[ShaderModule] \ IO =
-        let RendererData.RendererData({depthModule = depthModule, fragmentModule = fragmentModule | _}) = r;
+        let {depthModule = depthModule, fragmentModule = fragmentModule | _} = programsOf(r);
         let key = variantKeyOf(variant);
         match spec {
             case ScenePassSpec.Color if key == "" => Some(fragmentModule)
@@ -26,7 +26,8 @@ pub mod Render3d.WebGpuRenderer.LitPipelines {
 
     /// PS1 風の変種の頂点の色の頂点シェーダー（skinned なら骨つきの版。初めて要る時に作って控える・字が無ければ None）。
     def psxVertexModuleOf(r: Renderer, skinned: Bool): Option[ShaderModule] \ IO =
-        let RendererData.RendererData({gpu = gpu, psxVertexModules = psxVertexModules, shaders = shaders | _}) = r;
+        let RendererData.RendererData({gpu = gpu, shaders = shaders | _}) = r;
+        let {psxVertexModules = psxVertexModules | _} = programsOf(r);
         match Map.get(skinned, Ref.get(psxVertexModules)) {
             case Some(m) => m
             case None    =>
@@ -38,7 +39,8 @@ pub mod Render3d.WebGpuRenderer.LitPipelines {
 
     /// 変種 variant（鍵 key）の光の frag（初めて要る時に作って控える・字が無ければ None）。
     def variantFragmentOf(r: Renderer, variant: ShaderVariant, key: String): Option[ShaderModule] \ IO =
-        let RendererData.RendererData({gpu = gpu, shaders = shaders, variantFragments = variantFragments | _}) = r;
+        let RendererData.RendererData({gpu = gpu, shaders = shaders | _}) = r;
+        let {variantFragments = variantFragments | _} = programsOf(r);
         match Map.get(key, Ref.get(variantFragments)) {
             case Some(m) => m
             case None    =>
@@ -53,7 +55,7 @@ pub mod Render3d.WebGpuRenderer.LitPipelines {
     /// skin = 骨つきの版なら形の版のジョイントの番号の位置（バイト。group 1 は空・group 2 に姿勢）。表の面は時計回り（Render3d の頭の約束）で裏を間引き、深度は LESS で書く。variant = 場面の pass の変種（frag と group 0 の layout）。
     // WhyNot: 鍵にジョイントの番号の位置を入れない — 位置は形の版の末尾の 8 float（Render3d.WebGpuRows.floatsPerVertex）で、頂点のバイト数から 1 つに決まる。
     pub def pipelineOf(r: Renderer, format: RenderTarget.Format, samples: Int32, spec: ScenePassSpec, stride: Int32, skin: Option[Int32], variant: ShaderVariant): Option[RenderPipeline] \ IO =
-        let RendererData.RendererData({pipelines = pipelines, skinnedModule = skinnedModule, vertexModule = plainModule | _}) = r;
+        let {pipelines = pipelines, skinnedModule = skinnedModule, vertexModule = plainModule | _} = programsOf(r);
         let key = litPipelineSlotOf({ format = WebGpuPipelines.formatCode(format), samples = samples, pass = passCodeOf(spec), stride = stride, skinned = Option.nonEmpty(skin), variant = variantKeyOf(variant) });
         match Map.get(key, Ref.get(pipelines)) {
             case Some(p) => Some(p)
@@ -68,7 +70,9 @@ pub mod Render3d.WebGpuRenderer.LitPipelines {
     /// 頂点の色の pipeline を作って控える（pipelineOf の作る所）。
     def buildLitPipeline(r: Renderer, key: LitPipelineSlot, format: RenderTarget.Format, samples: Int32, stride: Int32, skin: Option[Int32], variant: ShaderVariant,
                          vertexModule: ShaderModule, fragmentModule: ShaderModule): RenderPipeline \ IO =
-        let RendererData.RendererData({emptyLayout = emptyLayout, gpu = gpu, pipelines = pipelines, poseLayout = poseLayout | _}) = r;
+        let RendererData.RendererData({gpu = gpu | _}) = r;
+        let {pipelines = pipelines | _} = programsOf(r);
+        let {emptyLayout = emptyLayout, poseLayout = poseLayout | _} = bindingsOf(r);
         let desc = new RenderPipelineDesc("fge scene3d lit");
         discard desc.bindGroupLayout(sceneLayoutOf(r, layoutCodeOf(variant))).vertex(vertexModule, "vs_main").fragment(fragmentModule, "fs_main");
         if (Option.nonEmpty(skin)) discard desc.bindGroupLayout(emptyLayout).bindGroupLayout(poseLayout) else ();

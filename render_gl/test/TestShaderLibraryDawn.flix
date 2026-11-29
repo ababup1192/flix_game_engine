@@ -9,7 +9,7 @@ mod Render3d.WebGpuRenderer.TestShaderLibraryDawn {
     import fge.webgpu.ShaderStage
     import fge.webgpu.TextureSampleType
     import fge.webgpu.WebGpu
-    use Render3d.WebGpuRenderer.{Dest, Host, RendererData, createFrom, prepare}
+    use Render3d.WebGpuRenderer.{Dest, Host, createFrom, prepare, storesOf}
     use Render3d.ShaderLibrary.{emptyCollection, unionCollection, collectionKeysOf}
 
     def isSkippable(why: String): Bool =
@@ -32,7 +32,7 @@ mod Render3d.WebGpuRenderer.TestShaderLibraryDawn {
         let image = layoutOf(gpu, "test image", false);
         let renderer = createFrom(gpu, paste, image, Render3d.WebGpuMaterials.ValuesBinding.Uniform,
                                   Render3d.ShaderLibrary.withoutRecording(Render3d.ShaderLibrary.providerOfTable(table)));
-        let RendererData.RendererData({billboards = billboards | _}) = renderer;
+        let {billboards = billboards | _} = storesOf(renderer);
         let encoder = gpu.createCommandEncoder("test");
         let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> checked_ecast(()), skip = (_, _) -> checked_ecast(()),
                            textureOf = _ -> checked_ecast(None), textureById = _ -> checked_ecast(None), groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };

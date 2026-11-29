@@ -149,23 +149,30 @@ pub mod GlOffscreen {
             if (status != GL30.GL_FRAMEBUFFER_COMPLETE) {
                 closeContext(p#context);
                 Err("FBO が完成しない status=${status}")
-            } else {
-                let paint0 = p#paint;
-                // history は毎回透明（App.Internal.Paint.paintOnce は字が欠けると描き直すので、写すと 2 回目以降が 1 回目の結果を読んで描き出しと割れる）。
-                let paint = { screenFramebuffer = fbo, keepHistory = false,
-                              frameArgsBase = { clearColor = cfg#background | paint0#frameArgsBase } | paint0 };
-                Ok(SessionData.SessionData({
-                    context = p#context, glLog = p#glLog, fbo = fbo, colorTex = colorTex, depthStencil = depthStencil,
-                    width = width, height = height, paint = paint, fonts = p#fonts,
-                    design = { x = Int32.toFloat64(config#designWidth), y = Int32.toFloat64(config#designHeight) },
-                    stamps = Ref.fresh(Static, p#stamps)
-                }))
-            }
+            } else Ok(sessionOf(prepared, { fbo = fbo, colorTex = colorTex, depthStencil = depthStencil, width = width, height = height }, cfg#background))
         } catch {
             case e: Throwable =>
                 closeContext(p#context);
                 Err("GL の用意に失敗: ${e.toString()}")
         }
+
+    /// 用意した物と作った FBO から session を組む。background = design の中の地の色。
+    def sessionOf(prepared: Prepared, fb: { fbo = Int32, colorTex = Int32, depthStencil = Int32, width = Int32, height = Int32 }, background: Color): Session \ IO =
+        let PreparedData.PreparedData({config = config, context = context, fonts = fonts, glLog = glLog, paint = paint0, stamps = stamps | _}) = prepared;
+        let {colorTex = colorTex, depthStencil = depthStencil, fbo = fbo, height = height, width = width} = fb;
+        SessionData.SessionData({
+            context = context, glLog = glLog, fbo = fbo, colorTex = colorTex, depthStencil = depthStencil,
+            width = width, height = height, paint = offscreenPaintOf(paint0, fbo, background), fonts = fonts,
+            design = { x = Int32.toFloat64(config#designWidth), y = Int32.toFloat64(config#designHeight) },
+            stamps = Ref.fresh(Static, stamps)
+        })
+
+    /// paint0 の描き先を fbo に、地の色を background にした塗りのコア。
+    /// history は毎回透明（App.Internal.Paint.paintOnce は字が欠けると描き直すので、写すと 2 回目以降が 1 回目の結果を読んで描き出しと割れる）。
+    def offscreenPaintOf(paint0: RenderPaint.Paint, fbo: Int32, background: Color): RenderPaint.Paint =
+        { screenFramebuffer = fbo, keepHistory = false, frameArgsBase = withClearColor(background, paint0#frameArgsBase) | paint0 }
+
+    def withClearColor(background: Color, args: RenderFrame.FrameArgs): RenderFrame.FrameArgs = { clearColor = background | args }
 
     /// 別の糸で用意している途中の物（prepareInBackground が作る）。
     enum PendingData {

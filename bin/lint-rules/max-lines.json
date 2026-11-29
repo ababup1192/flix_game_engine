@@ -11,10 +11,6 @@
   ],
   "maxLines": 1200,
   "hint": "読む所が見つからない大きさなので、役ごとに子のモジュールへ分ける（ゲームが呼ぶ関数は元のモジュールに残し、中身は <元>.Internal.<役> へ。例: App と App.Internal.*）。",
-  "exempt": {
-    "render_gl/src/RenderPaint/Internal/WebGpuPaint.flix::max-lines": "コンパイルの Monomorph を減らすため、handler の中身と Diagnostics の組み直しを型を固定した def に出して伸びた。出した def を役ごとに WebGpuPaint の子のモジュールへ移す時に外す"
-  },
-  "exemptLines": {
-    "render_gl/src/RenderPaint/Internal/WebGpuPaint.flix::max-lines": 1249
-  }
+  "exempt": {},
+  "exemptLines": {}
 }
