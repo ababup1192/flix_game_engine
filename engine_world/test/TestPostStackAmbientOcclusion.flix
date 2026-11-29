@@ -4,7 +4,7 @@ mod TestPostStackAmbientOcclusion {
 
     def size(): Vec2.Vec2 = { x = 320.0, y = 180.0 }
 
-    def camera(): Camera3d.Camera3d = { eye = Vec3.v3(0.0, 2.0, 10.0), yaw = 0.0, pitch = 0.0, fovY = 0.8, near = 0.1, far = 100.0, lensShift = Vec2.zero() }
+    def camera(): Camera3d.Camera3d = { eye = Vec3.v3(0.0, 2.0, 10.0), yaw = 0.0, pitch = 0.0, fovY = 0.8, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
 
     def sceneOf(w: Float64): Render.PlacedItem = Render.scene3d(Vec2.zero(), Scene3d.scene(camera(), { x = w, y = 180.0 }))
 

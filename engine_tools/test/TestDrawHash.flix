@@ -191,7 +191,7 @@ mod TestDrawHash {
 
     /// 置いた物 i 1 つだけの 3D の場面。
     def sceneWith(i: Scene3d.Instance3d): Scene3d.RenderCmd =
-        let camera = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero() };
+        let camera = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
         { at = Vec2.zero(), clip = None,
           scene = { instances = i :: Nil | Scene3d.scene(camera, { x = 64.0, y = 64.0 }) } }
 

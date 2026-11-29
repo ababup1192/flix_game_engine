@@ -734,9 +734,10 @@ pub mod Scene3d {
         if (len < 1.0e-6) fallback
         else Vec3.v3(0.0 - hz / len, 0.0, hx / len)
 
-    /// 場面の太陽の影の地図に描くビルボードの板の横の向き（太陽の無い場面はカメラの right）。GL・WebGPU・CPU の描き手がこれ 1 つを読む。
+    /// 場面の太陽の影の地図に描くビルボードの板の横の向き（太陽の無い場面はカメラの right。roll は 0 として）。GL・WebGPU・CPU の描き手がこれ 1 つを読む。
     pub def billboardShadowRightOfScene(scene: Scene3dCmd): Vec3.Vec3 =
-        let fallback = Camera3d.right(scene#camera);
+        // WhyNot: roll のあるカメラの right をそのまま使わない — 傾いた向きになり、影の板が地面に垂直に立たなくなる。
+        let fallback = Camera3d.right({ roll = 0.0 | scene#camera });
         directionalLightOf(scene) |> Option.map(l -> billboardShadowRightOf(sunTermsOf(l)#toward, fallback)) |> Option.getWithDefault(fallback)
 
     /// ビルボードが太陽の影を受ける点: 絵の中の縦の位置 v（0 = 絵の上・1 = 絵の下）の、影の地図に描いた板の真ん中の縦の線の上の点を、

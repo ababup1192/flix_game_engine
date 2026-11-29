@@ -431,7 +431,7 @@ mod TestRender {
     // 箱と 3D の場面は名前を出さない（3D の場面の中は BackgroundLoad が受け持つ）。
     @Test
     def testAssetNamesSkipsBoxesAndScenes3d(): Unit \ Assert =
-        let camera = { eye = Vec3.v3(0.0, 2.0, 10.0), yaw = 0.0, pitch = 0.0, fovY = 0.8, near = 0.1, far = 100.0, lensShift = Vec2.zero() };
+        let camera = { eye = Vec3.v3(0.0, 2.0, 10.0), yaw = 0.0, pitch = 0.0, fovY = 0.8, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
         let scene = Render.scene3d(Vec2.zero(), Scene3d.scene(camera, { x = 32.0, y = 18.0 }));
         let box = { at = Vec2.zero(), item = RawDraw.box({ x = 1.0, y = 1.0 }, red(), 0) };
         Assert.assertEq(expected = Set.empty(), Render.assetNames(scene :: box :: Nil))

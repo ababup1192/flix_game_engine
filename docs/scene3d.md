@@ -19,6 +19,7 @@ GL と WebGPU（窓・ブラウザ）と CPU（画面なしの描き出し・テ
   - [ドット絵のアトラスを貼る（mip のレベルの上限）](#ドット絵のアトラスを貼るmip-のレベルの上限)
   - [ビルボードを画素にそろえる（ゲームの側の手本）](#ビルボードを画素にそろえるゲームの側の手本)
   - [縦の線を平行のまま見下ろす（レンズシフト・HD-2D のカメラ）](#縦の線を平行のまま見下ろすレンズシフトhd-2d-のカメラ)
+  - [画面ごと傾ける（roll・鳥や飛行機の旋回）](#画面ごと傾けるroll鳥や飛行機の旋回)
 - [.gltf を glb にまとめる（外のファイルつきの glTF）](#gltf-を-glb-にまとめる外のファイルつきの-gltf)
 - [glb のノードを名前で引く](#glb-のノードを名前で引く)
 - [glb の emissive](#glb-の-emissive)
@@ -267,6 +268,20 @@ let camera = { far = 60.0, lensShift = Vec2.v2(0.0, 0.0 - (ta + tb) / 2.0 / (2.0
 - `pitch` を傾けてシフトで縦を直す形にはしない（縦の線が平行になるのは pitch 0 の時だけ）
 - 下へ大きくずらすと視錐台が横と下へ広がり、太陽の影の地図がその全部を覆おうとして粗くなる。`far` と `directionalShadow` の `distance` を、画面の上の端の地面までの距離の少し先（見下ろしの町なら 40〜60 m）に絞る
 - カメラは欄を全部字で書かず `Camera3d.camera(eye, yaw, pitch, fovY)` から `{ .. | }` で替える
+
+### 画面ごと傾ける（roll・鳥や飛行機の旋回）
+
+```flix
+// 旋回の速さに合わせて画面を傾ける（正の roll で左へ傾く = 左旋回で左の翼が下がる）
+let camera = { roll = 0.0 - turnRate * 0.35 | Camera3d.camera(eye, yaw, pitch, fovY) };
+```
+
+- `roll` は forward のまわりの傾き（ラジアン）。正で左へ傾き、`roll = π/2` で `Camera3d.right` が傾ける前の `up` になる（Unity の rotation の z と同じ向き）。既定は 0（今までの絵とバイトまで同じ・描き出しの鍵も同じ）
+- `Camera3d.right`・`up` が回るので、`viewMatrix`・`frustum`（間引き）・`worldToScreen`・`screenPointToRay`・空・かすみ・太陽の影の範囲がそろって傾く。GL・WebGPU・CPU の描き手ごとの設定は要らない
+- **ビルボードはカメラと一緒に傾く**（板は `right`・`up` に沿って立つので、画面の中では立ったままに見え、world の中では傾く）。影の地図に描く板は傾けない（地面に垂直のまま）
+- `lensShift` は傾いた画面の上下左右へずらす
+- 描いた絵を 2D で回して代わりにしない（照準のレイと間引きが傾きに合わず、画面の四隅が欠ける）
+- Camera3d を全部の欄を字で書いたゲームは、この版で `roll = 0.0` を足す（`bin/fge refactor add-field` は型を持つ engine の中でしか使えないので、ゲームの側では `{ .. | Camera3d.camera(..) }` の形へ直すのが早い。`bin/fge forbid` が知らせる）
 
 ## .gltf を glb にまとめる（外のファイルつきの glTF）
 

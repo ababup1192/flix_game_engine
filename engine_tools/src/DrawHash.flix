@@ -331,7 +331,7 @@ pub mod DrawHash {
         }
 
     def putCamera(out: DataOutputStream, c: Camera3d.Camera3d): Unit \ IO = match c {
-        case { eye = eye, yaw = yaw, pitch = pitch, fovY = fovY, near = near, far = far, lensShift = lensShift } =>
+        case { eye = eye, yaw = yaw, pitch = pitch, fovY = fovY, near = near, far = far, lensShift = lensShift, roll = roll } =>
             putVec3(out, eye);
             (yaw :: pitch :: fovY :: near :: far :: Nil) |> List.forEach(putF(out));
             // WhyNot: 0 の時に書くと、レンズシフトを使わない場面の鍵が全部変わり、描き出しのキャッシュとテープの指紋が外れる。
@@ -340,6 +340,12 @@ pub mod DrawHash {
                 out.writeByte(0x4c);
                 putF(out, lensShift#x);
                 putF(out, lensShift#y)
+            };
+            // WhyNot: レンズシフトと同じく、0 の時に書くと傾けない場面の鍵が全部変わる。
+            if (roll == 0.0) ()
+            else {
+                out.writeByte(0x52);
+                putF(out, roll)
             }
     }
 

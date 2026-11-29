@@ -4,7 +4,7 @@ mod TestSoftRaster3dPsx {
     import java.awt.image.BufferedImage
 
     def camera(): Camera3d.Camera3d =
-        { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.5707963267948966, near = 0.1, far = 100.0, lensShift = Vec2.zero() }
+        { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.5707963267948966, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
 
     /// 奥行き z に立つ板（x は left..right・y は −1..1）。
     def plate(color: Color, z: Float64, left: Float64, right: Float64): Scene3d.Instance3d =

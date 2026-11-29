@@ -27,7 +27,7 @@ mod MinimalCube {
 
     /// 時刻 t（秒）の場面。
     pub def scene(mesh: Mesh3d.Mesh3d, t: Float64): Scene3d.Scene3dCmd =
-        let camera = { eye = v(0.0, 1.2, -3.0), yaw = 0.0, pitch = 0.38, fovY = 0.873, near = 0.1, far = 100.0, lensShift = Vec2.zero() };
+        let camera = { eye = v(0.0, 1.2, -3.0), yaw = 0.0, pitch = 0.38, fovY = 0.873, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
         let sun = { intensity = 3.0 | Scene3d.directionalLight(v(-2.0, -4.0, 3.0)) };
         { instances = (Scene3d.meshInstance(mesh, Mat4.rotateY(t)) |> Scene3d.withMaterial(material())) :: Nil,
           directionalLight = Some(sun),

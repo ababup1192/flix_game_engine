@@ -170,7 +170,7 @@ World に Doc・アトラス・シェーダーの Spec・音の Mixer を平ら�
 | `Scene3d.ShadowMap` | 開いたレコード | 無し | 作る関数を足したい |
 | `Scene3d.Environment3d` | 開いたレコード | 無し（既定値は `Scene3d.scene` の中） | 作る関数を足したい。今は `{ ambient = .. \| s#environment }` |
 | `Scene3d.Scene3dCmd` | 開いたレコード | `Scene3d.scene` | そのまま |
-| `Camera3d.Camera3d` | 開いたレコード | 無し | 作る関数を足したい |
+| `Camera3d.Camera3d` | 開いたレコード | `Camera3d.camera` | 閉じた型へ移す（欄を全部字で書いた所は forbid の `camera3d-literal` が知らせる） |
 | `Transform3d.Transform3d` | 開いたレコード | `Transform3d.of` | そのまま |
 | `CharacterBody3d.Settings` | 開いたレコード | `CharacterBody3d.settings` | そのまま |
 | `Scene3d.Material3d` | 閉じた型 | `Scene3d.material`・`texturedMaterial` + `with*` | そのまま |

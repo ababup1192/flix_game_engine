@@ -2,7 +2,7 @@
 mod TestFrustum {
 
     /// 原点から +Z を向くカメラ（縦の画角 90°・near 1・far 100・縦横の比 1）。
-    def camera(): Camera3d.Camera3d = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = Num.pi() / 2.0, near = 1.0, far = 100.0, lensShift = Vec2.zero() }
+    def camera(): Camera3d.Camera3d = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = Num.pi() / 2.0, near = 1.0, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
 
     def frustum(): Frustum.Frustum = Camera3d.frustum(camera(), 1.0)
 
@@ -129,7 +129,7 @@ mod TestFrustum {
 // 箱を囲む球の先の判定（Frustum.intersectsBox）が、角 8 つだけで決めた答え（Frustum.cornersIntersect）と同じになるか。
 mod Frustum.TestSphereShortcut {
 
-    def camera(): Camera3d.Camera3d = { eye = Vec3.v3(1.0, 2.0, -3.0), yaw = 0.4, pitch = 0.2, fovY = 1.0, near = 0.5, far = 60.0, lensShift = Vec2.zero() }
+    def camera(): Camera3d.Camera3d = { eye = Vec3.v3(1.0, 2.0, -3.0), yaw = 0.4, pitch = 0.2, fovY = 1.0, near = 0.5, far = 60.0, lensShift = Vec2.zero(), roll = 0.0 }
 
     // 0 以上 1 未満の数の並び（同じ種からいつも同じ並び）。
     def unitAt(seed: Int32, k: Int32): Float64 =

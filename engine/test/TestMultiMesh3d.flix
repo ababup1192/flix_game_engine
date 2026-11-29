@@ -62,7 +62,7 @@ mod TestMultiMesh3d {
     /// 場面の描く物の全部は、instances・集まりの物・MultiMesh の体の順。
     @Test
     def testInstancesOfPutsMultiMeshesLast(): Unit \ Assert =
-        let camera = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero() };
+        let camera = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
         let one = Scene3d.meshInstance(box(), Mat4.translate(Vec3.v3(9.0, 9.0, 9.0)));
         let group = Scene3d.staticGroup("g", ("a", one) :: Nil);
         let scene = { instances = one :: Nil, groups = group :: Nil, multiMeshes = crowd(2) :: Nil | Scene3d.scene(camera, Vec2.v2(64.0, 64.0)) };
@@ -72,7 +72,7 @@ mod TestMultiMesh3d {
     /// MultiMesh だけの場面は描く物がある（影を落とす光が場面を見る）。0 体の MultiMesh だけなら無い。
     @Test
     def testMultiMeshOnlySceneHasDrawnInstance(): Unit \ Assert =
-        let camera = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero() };
+        let camera = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
         let sceneWith = (mm: MultiMesh3d.MultiMesh3d) -> { multiMeshes = mm :: Nil | Scene3d.scene(camera, Vec2.v2(64.0, 64.0)) };
         Assert.assertEq(expected = (true, false), (Scene3d.hasDrawnInstance(sceneWith(crowd(1))), Scene3d.hasDrawnInstance(sceneWith(crowd(0)))))
 }

@@ -90,7 +90,7 @@ mod Lighting {
 
     /// 道を見下ろすカメラ（HD-2D の町と同じくらいの俯角）。
     pub def camera(t: Float64): Camera3d.Camera3d =
-        { eye = Vec3.v3(0.0 + 1.5 * Num.sin(t * 0.25), 7.5, -7.0), yaw = 0.0, pitch = 0.62, fovY = 0.9, near = 0.3, far = 80.0, lensShift = Vec2.zero() }
+        { eye = Vec3.v3(0.0 + 1.5 * Num.sin(t * 0.25), 7.5, -7.0), yaw = 0.0, pitch = 0.62, fovY = 0.9, near = 0.3, far = 80.0, lensShift = Vec2.zero(), roll = 0.0 }
 
     pub def lampsScene(cfg: Config, t: Float64): Scene3d.Scene3dCmd =
         let spots = lampSpots() |> List.take(cfg#lamps);

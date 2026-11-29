@@ -8,7 +8,7 @@
 
 /// 縦の画角 1 ラジアン・near 0.1・far 100 のカメラ。
 def cameraAt(eye: Vec3.Vec3, yaw: Float64): Camera3d.Camera3d =
-    { eye = eye, yaw = yaw, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero() }
+    { eye = eye, yaw = yaw, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
 
 /// 色と強さを固定した点光源。
 def pointLightAt(x: Float64): Scene3d.PointLight =
@@ -262,7 +262,7 @@ def testPickLightsDropsLightsOutsideTheFrustum(): Unit \ Assert =
 /// 見下ろしのカメラ（高さ 13・pitch 0.82）では、目に近い画面の下の端の 8 本より、画面の真ん中の奥の 1 本を先に選ぶ。
 @Test
 def testPickLightsPrefersTheScreenCenterOverTheEye(): Unit \ Assert =
-    let camera = { eye = Vec3.v3(0.0, 13.0, -9.0), yaw = 0.0, pitch = 0.82, fovY = 0.75, near = 1.0, far = 80.0, lensShift = Vec2.zero() };
+    let camera = { eye = Vec3.v3(0.0, 13.0, -9.0), yaw = 0.0, pitch = 0.82, fovY = 0.75, near = 1.0, far = 80.0, lensShift = Vec2.zero(), roll = 0.0 };
     let lamp = (x: Float64, z: Float64) -> { position = Vec3.v3(x, 2.2, z), range = 2.0 | pointLightAt(0.0) };
     let bottom = List.range(0, 8) |> List.map(i -> lamp(-3.5 + Int32.toFloat64(i), -1.0));
     let center = Vec3.add(camera#eye, Vec3.mul(Camera3d.forward(camera), 16.0));

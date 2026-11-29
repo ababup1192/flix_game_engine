@@ -6,7 +6,7 @@ mod TestPointShadows {
     // 共通
     // ════════════════════════════════════════════════════════════════════
 
-    def camera(): Camera3d.Camera3d = { eye = Vec3.v3(0.0, 2.0, -10.0), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero() }
+    def camera(): Camera3d.Camera3d = { eye = Vec3.v3(0.0, 2.0, -10.0), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
 
     def lamp(x: Float64): Scene3d.PointLight =
         { position = Vec3.v3(x, 2.0, 0.0), color = Color.rgb(1.0, 1.0, 1.0), intensity = 1.0, range = 6.0 }

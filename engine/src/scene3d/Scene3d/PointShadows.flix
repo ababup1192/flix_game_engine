@@ -124,7 +124,8 @@ pub mod Scene3d.PointShadows {
     /// その板の横の向き（板から光への向きで billboardShadowRightOf。光が板の真上ならカメラの right）。大きさは shadowCasterFieldsOf の物。
     /// 板は地面に垂直に立て、光の方へ向けて描く（太陽の影の板と同じ約束で、向きだけ灯りごと・板ごとに変わる）。面ごとの間引きは描き手が face の視錐台で行う。
     pub def castingBillboardsOf(scene: Scene3d.Scene3dCmd, light: ShadowedPointLight): List[(Scene3d.BillboardFields, Vec3.Vec3)] =
-        let fallback = Camera3d.right(scene#camera);
+        // WhyNot: roll のあるカメラの right をそのまま使わない — 傾いた向きになり、影の板が地面に垂直に立たなくなる。
+        let fallback = Camera3d.right({ roll = 0.0 | scene#camera });
         scene#billboards |> List.map(Scene3d.billboardFieldsOf) |> List.filter(f -> {
             let c = Scene3d.shadowCasterFieldsOf(f);
             let reach = light#range + Float64.abs(c#size#x) + Float64.abs(c#size#y);

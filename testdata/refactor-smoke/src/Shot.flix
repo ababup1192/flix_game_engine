@@ -7,7 +7,7 @@ mod Shot {
 
     /// WhyNot: 欄を全部字で書く（Camera3d.camera の doc は勧めない形）。refactor usages がパッケージの record の組み立てを数えるかを見るため。
     pub def literalCamera(): Camera3d.Camera3d =
-        { eye = Vec3.v3(0.0, 1.0, 0.0), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero() }
+        { eye = Vec3.v3(0.0, 1.0, 0.0), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
 
     pub def shiftY(): Float64 = shiftedCamera()#lensShift#y
 

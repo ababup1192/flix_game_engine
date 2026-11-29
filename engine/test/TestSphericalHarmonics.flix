@@ -67,13 +67,13 @@ mod TestSphericalHarmonics {
     @Test
     def testZeroContributionKeepsDefaultVariant(): Unit \ Assert =
         let t = panorama(8, 4, 255, 255);
-        let scene = { environmentMap = Some(Scene3d.environmentMap(t)) | Scene3d.scene({ eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 10.0, lensShift = Vec2.zero() }, Vec2.v2(64.0, 48.0)) };
+        let scene = { environmentMap = Some(Scene3d.environmentMap(t)) | Scene3d.scene({ eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 10.0, lensShift = Vec2.zero(), roll = 0.0 }, Vec2.v2(64.0, 48.0)) };
         Assert.assertEq(expected = "", Scene3d.preloadVariantKey(Scene3d.preloadVariantOf(scene)))
 
     /// 割合が 0 より大きい場面は +sh の変種。
     @Test
     def testPositiveContributionUsesShVariant(): Unit \ Assert =
         let t = panorama(8, 4, 255, 255);
-        let scene = { environmentMap = Some(Scene3d.environmentMap(t) |> Scene3d.withSkyContribution(1.0)) | Scene3d.scene({ eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 10.0, lensShift = Vec2.zero() }, Vec2.v2(64.0, 48.0)) };
+        let scene = { environmentMap = Some(Scene3d.environmentMap(t) |> Scene3d.withSkyContribution(1.0)) | Scene3d.scene({ eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 10.0, lensShift = Vec2.zero(), roll = 0.0 }, Vec2.v2(64.0, 48.0)) };
         Assert.assertEq(expected = "+sh", Scene3d.preloadVariantKey(Scene3d.preloadVariantOf(scene)))
 }

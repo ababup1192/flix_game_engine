@@ -7,7 +7,7 @@ mod TestAutoPreload3d {
     def atlas(): FontAtlas =
         { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0, lineGap = 0.0, glyphs = Map.empty() }
 
-    def camera(): Camera3d.Camera3d = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 10.0, lensShift = Vec2.zero() }
+    def camera(): Camera3d.Camera3d = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 10.0, lensShift = Vec2.zero(), roll = 0.0 }
 
     /// groups を載せた空の場面。
     def sceneWith(groups: List[Scene3d.StaticGroup]): Scene3d.Scene3dCmd = { groups = groups | Scene3d.scene(camera(), design()) }

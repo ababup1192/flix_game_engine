@@ -83,7 +83,7 @@ mod TestHeadlessRenderSilhouette {
     def testSilhouetteSceneDrawsMultiMeshOnce(): Unit \ Assert =
         let tri = Mesh3d.fromPolygons({ points = Vec3.v3(0.0, 0.0, 0.0) :: Vec3.v3(1.0, 0.0, 0.0) :: Vec3.v3(0.0, 1.0, 0.0) :: Nil, color = Color.rgb(1.0, 0.0, 0.0) } :: Nil);
         let crowd = MultiMesh3d.build(tri, 4, i -> Mat4.translate(Vec3.v3(Int32.toFloat64(i), 0.0, 0.0)));
-        let camera = { eye = Vec3.v3(0.0, 0.0, -5.0), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero() };
+        let camera = { eye = Vec3.v3(0.0, 0.0, -5.0), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
         let cmd = { scene = { multiMeshes = crowd :: Nil | Scene3d.scene(camera, Vec2.v2(32.0, 32.0)) }, at = Vec2.zero(), clip = None };
         let out = HeadlessRender.silhouetteScenes(HeadlessRender.SilhouetteScope.WorldBand, cmd :: Nil);
         let drawn = out |> List.map(c -> (List.length(c#scene#instances), List.length(c#scene#multiMeshes)));

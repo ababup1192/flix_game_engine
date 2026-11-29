@@ -1,4 +1,4 @@
-<!-- engine v0.118.0 / 生成: 2026-11-28 -->
+<!-- engine v0.118.0 / 生成: 2026-11-29 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -165,8 +165,8 @@
 
 ## Camera3d — `engine/src/scene3d/Camera3d.flix`
 - eye = 目の位置・yaw / pitch = 向き（ラジアン。座標の約束はファイルの頭）・fovY = 縦の画角（ラジアン）・near / far = 写す奥行きの範囲。
-  `pub type alias Camera3d = { eye = Vec3.Vec3, yaw = Float64, pitch = Float64, fovY = Float64, near = Float64, far = Float64, lensShift = Vec2.Vec2 }`
-- 目の位置 eye から yaw・pitch の向きを見るカメラ（near 0.1・far 100・lensShift 0）。
+  `pub type alias Camera3d = { eye = Vec3.Vec3, yaw = Float64, pitch = Float64, fovY = Float64, near = Float64, far = Float64, lensShift = Vec2.Vec2, roll = Float64 }`
+- 目の位置 eye から yaw・pitch の向きを見るカメラ（near 0.1・far 100・lensShift 0・roll 0）。
   `pub def camera(eye: Vec3.Vec3, yaw: Float64, pitch: Float64, fovY: Float64): Camera3d`
 - レンズシフトが 0 か（0 の時は 0 の式を通らず、前と同じ値の行列を返すために使う）。
   `pub def hasLensShift(c: Camera3d): Bool`
@@ -174,9 +174,9 @@
   `pub def centerRayDirection(c: Camera3d, aspect: Float64): Vec3.Vec3`
 - 見ている向き（長さ 1）。
   `pub def forward(c: Camera3d): Vec3.Vec3`
-- 画面の右の向き（長さ 1）。
+- 画面の右の向き（長さ 1）。roll があれば forward のまわりに回した向き。
   `pub def right(c: Camera3d): Vec3.Vec3`
-- 画面の上の向き（長さ 1）。
+- 画面の上の向き（長さ 1）。roll があれば forward のまわりに回した向き。
   `pub def up(c: Camera3d): Vec3.Vec3`
 - world → GL の目の座標（右手系・−Z を見る）。左手系の前の向きを −Z へ写すので Z が反転する。
   `pub def viewMatrix(c: Camera3d): Mat4.Mat4`
@@ -1644,7 +1644,7 @@
   `pub def withReceiveShadows(on: Bool, b: Billboard3d): Billboard3d`
 - 影の地図に描くビルボードの板の横の向き（長さ 1・水平）。toward = 点から太陽への向き・fallback = 太陽が真上の時の向き（カメラの right）。
   `pub def billboardShadowRightOf(toward: Vec3.Vec3, fallback: Vec3.Vec3): Vec3.Vec3`
-- 場面の太陽の影の地図に描くビルボードの板の横の向き（太陽の無い場面はカメラの right）。GL・WebGPU・CPU の描き手がこれ 1 つを読む。
+- 場面の太陽の影の地図に描くビルボードの板の横の向き（太陽の無い場面はカメラの right。roll は 0 として）。GL・WebGPU・CPU の描き手がこれ 1 つを読む。
   `pub def billboardShadowRightOfScene(scene: Scene3dCmd): Vec3.Vec3`
 - ビルボードが太陽の影を受ける点: 絵の中の縦の位置 v（0 = 絵の上・1 = 絵の下）の、影の地図に描いた板の真ん中の縦の線の上の点を、
   `pub def billboardShadowPointOf(f: BillboardFields, toward: Vec3.Vec3, v: Float64): Vec3.Vec3`

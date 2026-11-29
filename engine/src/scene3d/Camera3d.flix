@@ -7,14 +7,17 @@ pub mod Camera3d {
     /// lensShift = 写す範囲を画面の上下左右へずらす量（Unity の Physical Camera の Lens Shift・Blender の Shift X/Y と同じ物）。
     /// 単位は画面の幅（x）と高さ（y）に対する比で、y = −0.5 なら画面の高さの半分だけ下を写す。向き（pitch）は変えないので、
     /// 水平のカメラ（pitch 0）で y を負にすると、縦の線は平行のまま地面だけが奥へすぼまる（HD-2D の見下ろし）。既定は `Vec2.zero()`。
+    /// roll = 画面ごとの傾き（ラジアン・forward のまわり）。正なら左へ傾く（左の翼が下がる・π/2 で right が傾ける前の up になる）。
+    /// Unity の rotation の z と同じ向き。right・up・viewMatrix・frustum・worldToScreen・screenPointToRay がそろって回り、
+    /// ビルボードも画面と一緒に傾く（板は right・up に沿うので、画面の中では立ったまま）。lensShift は回った画面の上下左右へずらす。既定は 0。
     pub type alias Camera3d = { eye = Vec3.Vec3, yaw = Float64, pitch = Float64, fovY = Float64, near = Float64, far = Float64,
-                                lensShift = Vec2.Vec2 }
+                                lensShift = Vec2.Vec2, roll = Float64 }
 
-    /// 目の位置 eye から yaw・pitch の向きを見るカメラ（near 0.1・far 100・lensShift 0）。
-    /// ほかの値は `{ far = 60.0, lensShift = Vec2.v2(0.0, -0.8) | Camera3d.camera(eye, yaw, pitch, fovY) }` の形で替える
+    /// 目の位置 eye から yaw・pitch の向きを見るカメラ（near 0.1・far 100・lensShift 0・roll 0）。
+    /// ほかの値は `{ far = 60.0, roll = 0.3 | Camera3d.camera(eye, yaw, pitch, fovY) }` の形で替える
     /// （欄を全部字で書くと、Camera3d に欄が増えた時に書いた所が全部コンパイルできなくなる）。
     pub def camera(eye: Vec3.Vec3, yaw: Float64, pitch: Float64, fovY: Float64): Camera3d =
-        { eye = eye, yaw = yaw, pitch = pitch, fovY = fovY, near = 0.1, far = 100.0, lensShift = Vec2.zero() }
+        { eye = eye, yaw = yaw, pitch = pitch, fovY = fovY, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
 
     /// レンズシフトが 0 か（0 の時は 0 の式を通らず、前と同じ値の行列を返すために使う）。
     pub def hasLensShift(c: Camera3d): Bool = c#lensShift#x != 0.0 or c#lensShift#y != 0.0
@@ -33,12 +36,21 @@ pub mod Camera3d {
     pub def forward(c: Camera3d): Vec3.Vec3 =
         Vec3.v3(Num.sin(c#yaw) * Num.cos(c#pitch), 0.0 - Num.sin(c#pitch), Num.cos(c#yaw) * Num.cos(c#pitch))
 
-    /// 画面の右の向き（長さ 1）。
+    /// 画面の右の向き（長さ 1）。roll があれば forward のまわりに回した向き。
     pub def right(c: Camera3d): Vec3.Vec3 =
+        // WhyNot: roll 0 の時も回すと、傾けないカメラ全部で毎回 cos・sin を引くことになるので回さない。
+        if (c#roll == 0.0) levelRight(c)
+        else Vec3.add(Vec3.mul(levelRight(c), Num.cos(c#roll)), Vec3.mul(levelUp(c), Num.sin(c#roll)))
+
+    /// 画面の上の向き（長さ 1）。roll があれば forward のまわりに回した向き。
+    pub def up(c: Camera3d): Vec3.Vec3 =
+        if (c#roll == 0.0) levelUp(c)
+        else Vec3.sub(Vec3.mul(levelUp(c), Num.cos(c#roll)), Vec3.mul(levelRight(c), Num.sin(c#roll)))
+
+    def levelRight(c: Camera3d): Vec3.Vec3 =
         Vec3.v3(Num.cos(c#yaw), 0.0, 0.0 - Num.sin(c#yaw))
 
-    /// 画面の上の向き（長さ 1）。
-    pub def up(c: Camera3d): Vec3.Vec3 =
+    def levelUp(c: Camera3d): Vec3.Vec3 =
         Vec3.v3(Num.sin(c#yaw) * Num.sin(c#pitch), Num.cos(c#pitch), Num.cos(c#yaw) * Num.sin(c#pitch))
 
     /// world → GL の目の座標（右手系・−Z を見る）。左手系の前の向きを −Z へ写すので Z が反転する。

@@ -93,7 +93,7 @@ pub mod SoftRaster3d {
         let sun = probe#sun |> Option.map(s -> SoftRaster3d.Sun.raw(s#toward, s#color, None)) |> Option.getWithDefault(SoftRaster3d.Sun.none());
         let sunLit = probe#sun |> Option.map(s -> s#lit) |> Option.getWithDefault(1.0);
         let scene = { lightUnits = probe#units, unitsPerMeter = probe#unitsPerMeter
-                      | Scene3d.scene({ eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 10.0, lensShift = Vec2.zero() }, Vec2.v2(1.0, 1.0)) };
+                      | Scene3d.scene({ eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 10.0, lensShift = Vec2.zero(), roll = 0.0 }, Vec2.v2(1.0, 1.0)) };
         let lights = SoftRaster3d.PointShadows.withSceneLighting(None, scene, compileLights(probe#environment, probe#pointLights, probe#spotLights, None, sun));
         let (r, g, b) = evalLight(lights, SoftRaster3d.PointShadows.allLit(), position#x, position#y, position#z, normal#x, normal#y, normal#z, sunLit, unoccluded());
         { r = r, g = g, b = b }

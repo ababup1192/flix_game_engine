@@ -506,6 +506,15 @@
       "hint": "Num.cos・Num.sin で作った組を Rot2 にすると、ブラウザ版と PC で向きの最下位ビットが分かれ、物理の World の指紋が揃わなくなる。角から作るなら Rot2.fromDegrees・fromRadians（PortableMath を通る）"
     },
     {
+      "id": "camera3d-literal",
+      "suffixes": [".flix"],
+      "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "engine_web/", "render_gl/", "src/engine/", "src/engine_world/", "src/engine_tools/", "src/render_gl/", "lib/", "build/"],
+      "notice": true,
+      "pattern": "\\{\\s*eye\\s*=[^|}]*\\bfovY\\s*=|\\bfovY\\s*=[^|}]*\\blensShift\\s*=",
+      "unlessLine": "\\|",
+      "hint": "Camera3d を全部の欄を字で書かず、{ far = …, roll = … | Camera3d.camera(eye, yaw, pitch, fovY) } の形で替える（0.119.0 で欄 roll が増えて字で書いた所は止まった。次の版で Camera3d は閉じた型へ移す）。engine の docs/migrations/0.119.0.md"
+    },
+    {
       "id": "app-with-passes",
       "suffixes": [".flix"],
       "skip": ["lib/", "build/"],
@@ -601,6 +610,7 @@
     }
   ],
   "exempt": {
+    "testdata/refactor-smoke/src/Shot.flix::camera3d-literal": "refactor usages がパッケージの中で Camera3d を全部の欄を字で書いた組み立てを数えるかを見る見本",
     "go/cmd_testselect_replay.go::go-exec-shell": "engine の開発だけで使う答え合わせ（make worktree-seed と門の make を流す）。ゲームには配らない",
     "go/internal/gates/check.go::go-exec-shell": "engine の開発だけで使う gates --check（engine の Makefile の門と表の食い違いを make -p で読む）",
     "go/internal/migrate/shoot.go::go-exec-shell": "migrate の撮り物は Windows の最初の版の外（plans/windows.md 5 節の #14）",

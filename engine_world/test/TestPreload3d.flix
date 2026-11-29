@@ -105,7 +105,7 @@ mod TestPreload3d {
     @Test
     def testGroupsAndScenesReadTheWorld(): Unit \ Assert =
         let group = Scene3d.staticGroup("floor", Nil);
-        let scene = Scene3d.scene({ eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 10.0, lensShift = Vec2.zero() }, design());
+        let scene = Scene3d.scene({ eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 10.0, lensShift = Vec2.zero(), roll = 0.0 }, design());
         let app = App.make(0) |> App.withPreload3d({ groups = world -> List.repeat(world, group), scenes = _ -> scene :: Nil | App.preload3d(_ -> "k", _ -> Nil) });
         let counts = App.Internal.Paint.preloadCmd(app, 0, 2) |> Option.map(cmd -> (List.length((cmd#groups)()), List.length((cmd#scenes)())));
         Assert.assertEq(expected = Some((2, 1)), counts)

@@ -180,7 +180,7 @@ mod Draw {
         let eye = flip(c#position);
         let d = Vec3.normalized(Vec3.sub(flip(c#target), eye));
         { eye = eye, yaw = Num.atan2(d#x, d#z), pitch = Num.asin(0.0 - d#y), fovY = c#fovY * Num.pi() / 180.0,
-          near = c#near, far = c#far, lensShift = Vec2.zero() }
+          near = c#near, far = c#far, lensShift = Vec2.zero(), roll = 0.0 }
 
     /// 時刻 t の物全部（物ごとに 1 つずつ置く）。
     pub def instances(kit: Kit, t: Float64): List[Scene3d.Instance3d] =

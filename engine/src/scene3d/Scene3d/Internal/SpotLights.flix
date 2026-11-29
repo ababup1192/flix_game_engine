@@ -24,7 +24,7 @@ pub mod Scene3d.Internal.SpotLights {
         let flat = Num.sqrt(dir#x * dir#x + dir#z * dir#z);
         let far = Float64.max(2.0, spot#range);
         { eye = spot#position, yaw = Num.atan2(dir#x, dir#z), pitch = Num.atan2(0.0 - dir#y, flat),
-          fovY = spot#fovY, near = Float64.min(1.0, far / 100.0), far = far, lensShift = Vec2.zero() }
+          fovY = spot#fovY, near = Float64.min(1.0, far / 100.0), far = far, lensShift = Vec2.zero(), roll = 0.0 }
 
     /// bias × near × (far − 1) / (far − near)（cameraOf の near と far）。
     // WhyNot: bias をそのまま引かない — 透視の奥行きの値の傾きは near に比例し、同じ bias が world で表す長さは near に反比例する。

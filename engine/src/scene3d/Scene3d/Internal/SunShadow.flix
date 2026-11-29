@@ -73,5 +73,5 @@ pub mod Scene3d.Internal.SunShadow {
     def sunViewMatrix(direction: Vec3.Vec3): Mat4.Mat4 =
         let flat = Num.sqrt(direction#x * direction#x + direction#z * direction#z);
         Camera3d.viewMatrix({ eye = Vec3.zero(), yaw = Num.atan2(direction#x, direction#z), pitch = Num.atan2(0.0 - direction#y, flat),
-                              fovY = 1.0, near = 1.0, far = 2.0, lensShift = Vec2.zero() })
+                              fovY = 1.0, near = 1.0, far = 2.0, lensShift = Vec2.zero(), roll = 0.0 })
 }

@@ -51,7 +51,7 @@ def testShadowPointAtTheTopIsTheBoardHeight(): Unit \ Assert =
 /// 影の地図に描くのは castShadows の板だけ（来た順）。
 @Test
 def testOnlyCastingBillboardsAreShadowCasters(): Unit \ Assert =
-    let camera = { eye = Vec3.v3(0.0, 2.0, -5.0), yaw = 0.0, pitch = 0.2, fovY = 1.0, near = 0.5, far = 100.0, lensShift = Vec2.zero() };
+    let camera = { eye = Vec3.v3(0.0, 2.0, -5.0), yaw = 0.0, pitch = 0.2, fovY = 1.0, near = 0.5, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
     let caster = shadowBoard() |> Scene3d.withCastShadows(true) |> Scene3d.withBillboardTint(Color.rgb(1.0, 0.0, 0.0));
     let scene = { billboards = shadowBoard() :: caster :: Nil | Scene3d.scene(camera, { x = 160.0, y = 90.0 }) };
     let found = Scene3d.shadowCastingBillboardsOf(Scene3d.frustumOf(scene), scene);
@@ -66,7 +66,7 @@ def testNewBillboardShadowCasterScaleIsOne(): Unit \ Assert =
 /// withShadowCasterScale(0.5, 0.5) の板は、影の地図に幅と高さを 0.5 倍で描く（見えている板の大きさは変えない）。
 @Test
 def testShadowCasterScaleShrinksOnlyTheShadowBoard(): Unit \ Assert =
-    let camera = { eye = Vec3.v3(0.0, 2.0, -5.0), yaw = 0.0, pitch = 0.2, fovY = 1.0, near = 0.5, far = 100.0, lensShift = Vec2.zero() };
+    let camera = { eye = Vec3.v3(0.0, 2.0, -5.0), yaw = 0.0, pitch = 0.2, fovY = 1.0, near = 0.5, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
     let caster = shadowBoard() |> Scene3d.withCastShadows(true) |> Scene3d.withShadowCasterScale(Vec2.v2(0.5, 0.5));
     let scene = { billboards = caster :: Nil | Scene3d.scene(camera, { x = 160.0, y = 90.0 }) };
     let found = Scene3d.shadowCastingBillboardsOf(Scene3d.frustumOf(scene), scene) |> List.map(f -> (f#size#x, f#size#y));
@@ -76,7 +76,7 @@ def testShadowCasterScaleShrinksOnlyTheShadowBoard(): Unit \ Assert =
 /// 倍率の成分が 0 の板は影の地図に描かない。
 @Test
 def testZeroShadowCasterScaleCastsNothing(): Unit \ Assert =
-    let camera = { eye = Vec3.v3(0.0, 2.0, -5.0), yaw = 0.0, pitch = 0.2, fovY = 1.0, near = 0.5, far = 100.0, lensShift = Vec2.zero() };
+    let camera = { eye = Vec3.v3(0.0, 2.0, -5.0), yaw = 0.0, pitch = 0.2, fovY = 1.0, near = 0.5, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
     let caster = shadowBoard() |> Scene3d.withCastShadows(true) |> Scene3d.withShadowCasterScale(Vec2.v2(0.0, 1.0));
     let scene = { billboards = caster :: Nil | Scene3d.scene(camera, { x = 160.0, y = 90.0 }) };
     Assert.assertEq(expected = 0, List.length(Scene3d.shadowCastingBillboardsOf(Scene3d.frustumOf(scene), scene)))
@@ -84,7 +84,7 @@ def testZeroShadowCasterScaleCastsNothing(): Unit \ Assert =
 /// 点光源の影: 光が板の西（−x）にあれば、板の横は光へ全面を向ける z の向き。range の外の板と castShadows でない板は描かない。
 @Test
 def testPointLightBillboardCastersFaceTheLight(): Unit \ Assert =
-    let camera = { eye = Vec3.v3(0.0, 2.0, -5.0), yaw = 0.0, pitch = 0.2, fovY = 1.0, near = 0.5, far = 100.0, lensShift = Vec2.zero() };
+    let camera = { eye = Vec3.v3(0.0, 2.0, -5.0), yaw = 0.0, pitch = 0.2, fovY = 1.0, near = 0.5, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
     let caster = shadowBoard() |> Scene3d.withCastShadows(true);
     let distant = Scene3d.billboard("chars", { position = { x = 0.0, y = 0.0 }, size = { x = 16.0, y = 24.0 } }, Vec3.v3(40.0, 0.0, 5.0), { x = 1.0, y = 1.5 })
         |> Scene3d.withCastShadows(true);

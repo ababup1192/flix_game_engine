@@ -18,7 +18,7 @@ mod FeaturedFox {
 
     /// 時刻 t（秒）の場面。
     pub def scene(fox: Model3d.Model3d, t: Float64): Scene3d.Scene3dCmd =
-        let camera = { eye = v(0.0, 1.2, -3.0), yaw = 0.0, pitch = 0.23, fovY = 0.873, near = 0.1, far = 100.0, lensShift = Vec2.zero() };
+        let camera = { eye = v(0.0, 1.2, -3.0), yaw = 0.0, pitch = 0.23, fovY = 0.873, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
         let sun = { intensity = 3.0, shadow = Some(Scene3d.directionalShadow()) | Scene3d.directionalLight(v(-2.0, -4.0, 3.0)) };
         let pose = Option.flatMap(skin -> fox#clips |> Map.valuesOf |> List.head |> Option.map(clip -> Pose3d.compute(skin, AnimationClip3d.sample(skin, clip, t, true))), fox#skin);
         let place = Mat4.scale(v(0.01, 0.01, 0.01));

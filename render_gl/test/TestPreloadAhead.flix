@@ -3,7 +3,7 @@
 mod Render3d.TestPreloadAhead {
     import fge.webgpu.WebGpu
 
-    def camera(): Camera3d.Camera3d = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 1.0, far = 100.0, lensShift = Vec2.zero() }
+    def camera(): Camera3d.Camera3d = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 1.0, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
 
     def scene(): Scene3d.Scene3dCmd = Scene3d.scene(camera(), { x = 64.0, y = 64.0 })
 
