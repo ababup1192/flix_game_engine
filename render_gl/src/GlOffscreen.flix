@@ -38,6 +38,7 @@ pub mod GlOffscreen {
     import java.util.concurrent.CountDownLatch
     import java.nio.ByteBuffer
     import java.nio.ByteOrder
+    import fge.gl.GlContext
 
     /// 文脈の持ち主（閉じる時の片付けが違う）。
     enum Context {
@@ -388,20 +389,24 @@ pub mod GlOffscreen {
     /// 入力・カーソル・窓の問いには「何も起きていない」で答える。画面のコマは最後の 1 枚が FBO に残る（readImage・readRgba で読む）ので、
     /// presentFrame は何もしない。
     pub def handle(session: Session, f: Unit -> a \ ef): a \ (ef - HandledEffects) + IO =
-        let SessionData.SessionData(s) = session;
-        let {design = design, fbo = fbo, fonts = fonts, glLog = glLog, height = height, width = width | _} = s;
-        let paint = s#paint;
-        let gl = glLog#gl;
-        let size = () -> checked_ecast((width, height));
+        let SessionData.SessionData({design = design, fbo = fbo, fonts = fonts, glLog = glLog, height = height, paint = paint, width = width | _}) = session;
+        let {gl = gl, onScreenFrame = onScreenFrame} = glLog;
+        let size: Unit -> (Int32, Int32) \ IO = () -> checked_ecast((width, height));
         GL30.glBindFramebuffer(GL30.GL_FRAMEBUFFER, fbo);
         // WhyNot 並びを変えない: op は内側の handler から順にたどるので、sprite ごとに呼ぶ GpuResources を一番内側に置く。
+        // WhyNot: 7 つの handler を 1 つの def で入れ子にしない — 引くエフェクトの式が段ごとに重なり、型検査が 1 つの def で 250MB を超える。
         RenderPaintHandlers.handleTarget(gl, paint, size, () ->
         handleWindowless(design, () ->
         RenderPaintHandlers.handleDiagnostics(paint, () ->
         Platform.runTasksInPlace(() ->
+        handleRendering(gl, paint, fonts, size, (_, _) -> onScreenFrame(), f)))))
+
+    /// f の中の Platform.Rendering（Draw3d・Draw2d・GpuResources）を paint で受ける（handle の内側の 3 段）。
+    def handleRendering(gl: GlContext, paint: RenderPaint.Paint, fonts: RenderPaint.Fonts, size: Unit -> (Int32, Int32) \ IO,
+                        onScreen: (Int64, Int64) -> Unit \ IO, f: Unit -> a \ ef): a \ (ef - Platform.Rendering) + IO =
         RenderPaintHandlers.handleDraw3d(false, paint, () ->
-        RenderPaintHandlers.handleDraw2d(gl, paint, size, (_, _) -> glLog#onScreenFrame(), () ->
-        RenderPaintHandlers.handleGpuResources(gl, paint, fonts, f)))))))
+        RenderPaintHandlers.handleDraw2d(gl, paint, size, onScreen, () ->
+        RenderPaintHandlers.handleGpuResources(gl, paint, fonts, f)))
 
     /// 窓の無い所の入力・窓・時計・注釈: 何も押されていない・閉じない・1/60 秒ずつ進む・注釈は書かない（WebGPU の 1 枚撮りの session も使う）。
     pub def handleWindowless(design: Vec2.Vec2, f: Unit -> a \ ef): a \ ef - Platform.Input - Platform.Window - Platform.FrameClock - Platform.Annotation =

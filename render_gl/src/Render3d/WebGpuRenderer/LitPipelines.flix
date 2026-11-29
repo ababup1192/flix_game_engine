@@ -53,13 +53,12 @@ pub mod Render3d.WebGpuRenderer.LitPipelines {
     /// skin = 骨つきの版なら形の版のジョイントの番号の位置（バイト。group 1 は空・group 2 に姿勢）。表の面は時計回り（Render3d の頭の約束）で裏を間引き、深度は LESS で書く。variant = 場面の pass の変種（frag と group 0 の layout）。
     // WhyNot: 鍵にジョイントの番号の位置を入れない — 位置は形の版の末尾の 8 float（Render3d.WebGpuRows.floatsPerVertex）で、頂点のバイト数から 1 つに決まる。
     pub def pipelineOf(r: Renderer, format: RenderTarget.Format, samples: Int32, spec: ScenePassSpec, stride: Int32, skin: Option[Int32], variant: ShaderVariant): Option[RenderPipeline] \ IO =
-        let RendererData.RendererData(s) = r;
-        let {pipelines = pipelines, skinnedModule = skinnedModule | _} = s;
+        let RendererData.RendererData({pipelines = pipelines, skinnedModule = skinnedModule, vertexModule = plainModule | _}) = r;
         let key = litPipelineSlotOf({ format = WebGpuPipelines.formatCode(format), samples = samples, pass = passCodeOf(spec), stride = stride, skinned = Option.nonEmpty(skin), variant = variantKeyOf(variant) });
         match Map.get(key, Ref.get(pipelines)) {
             case Some(p) => Some(p)
             case None =>
-                let vertexOf = if (variant#psx) psxVertexModuleOf(r, Option.nonEmpty(skin)) else Some(if (Option.nonEmpty(skin)) skinnedModule else s#vertexModule);
+                let vertexOf = if (variant#psx) psxVertexModuleOf(r, Option.nonEmpty(skin)) else Some(if (Option.nonEmpty(skin)) skinnedModule else plainModule);
                 match (vertexOf, fragmentOf(r, spec, variant)) {
                     case (Some(vertexModule), Some(fragmentModule)) => Some(buildLitPipeline(r, key, format, samples, stride, skin, variant, vertexModule, fragmentModule))
                     case _                                          => None
