@@ -39,12 +39,82 @@ func cmdRefactor(out, errOut *strings.Builder, rest []string, asJSON bool) int {
 	if asJSON {
 		rest = append(dropJSONFlag(rest), "--json")
 	}
+	if hasFlag(rest, "--cached") {
+		return runCached(out, errOut, root, rest)
+	}
+	rest, numbered := dropFlag(rest, "--numbered")
+	if numbered {
+		if op := firstWord(rest); op != "show" || hasFlag(rest, "--json") {
+			fmt.Fprintln(errOut, "refactor: --numbered は show だけ（--json は start を持つので要らない）")
+			return 2
+		}
+		var o strings.Builder
+		code := cmdRefactorRun(&o, errOut, root, rest)
+		out.WriteString(numberShown(o.String()))
+		return code
+	}
+	code := cmdRefactorRun(out, errOut, root, rest)
+	if isHelp(rest) {
+		out.WriteString(engineRefactorUsage)
+	}
+	return code
+}
+
+// engineRefactorUsage は bin/fge refactor が flixlint の操作の上に足した物の使い方（--help の後ろに出す）。
+const engineRefactorUsage = `
+  bin/fge が足した口:
+  usages --receiver T --what pattern                   型 T（record の alias か record を持つ enum の case）を record の
+                                                       パターン（let { a = … | _ } = e・case { … } =>）で分解している所を
+                                                       欄を問わず全部: file:line:col・囲む def・パターンに出る欄・| _ の有無
+                                                       （typed の索引と同じ走行の汎用の AST から。欄の組が同じ別の型があれば、
+                                                       型の名前が残っていない所は ? で並べて数えない）。--label x を付けると今まで通り
+  show … --numbered                                    本文の各行の頭に元のファイルの行番号（番号とタブ 1 つ）。--head・--lines と組める
+  search・show・outline … --cached                     前に作った宣言の索引（build/refactor/spans-<stage>.decl.tsv）を java を起こさずに読む。
+                                                       頭の 1 行に索引を作った時刻と、その後に直したファイルの数。直したファイルの
+                                                       答えは今の字から同じ名前を探し直して「直した」と目印を付ける。索引が無ければ
+                                                       作りに行かずに止まる。usages などほかの操作では断る（古い答えで直さないように）。
+                                                       engine の根では bench・engine_web は引かない
+`
+
+func dropFlag(rest []string, flag string) ([]string, bool) {
+	out := make([]string, 0, len(rest))
+	found := false
+	for _, x := range rest {
+		if x == flag {
+			found = true
+			continue
+		}
+		out = append(out, x)
+	}
+	return out, found
+}
+
+func firstWord(rest []string) string {
+	for _, x := range rest {
+		if !strings.HasPrefix(x, "-") {
+			return x
+		}
+	}
+	return ""
+}
+
+func isHelp(rest []string) bool {
+	return len(rest) == 0 || rest[0] == "help" || hasFlag(rest, "--help") || hasFlag(rest, "-h")
+}
+
+func cmdRefactorRun(out, errOut *strings.Builder, root string, rest []string) int {
 	if _, self := status.FindEngineDir(root, "mk/game.mk"); self {
 		reportRootSrcSync(root)
 	}
 	useEngineFlixlint(root, rest)
 	useEngineJava(engineDirOf(repoRoot()))
 	opts := refactor.Options{Run: heavyRunner, Verify: heavyVerify, Log: os.Stderr, Shared: sharedServer(root)}
+	if pq, ok, msg := parsePatternQuery(rest); msg != "" {
+		fmt.Fprintln(errOut, msg)
+		return 2
+	} else if ok {
+		return runPatternUsages(out, errOut, root, pq, opts)
+	}
 	q, ok := parseTreeQuery(rest)
 	trees, notes := refactorTrees(root)
 	gate := treeGate{path: filepath.Join(root, "build", "refactor", "trees-skip.json"), stamp: treeStamp, run: runTreeRefactor, mu: &sync.Mutex{}, ran: indexLogSince}
@@ -65,7 +135,7 @@ func cmdRefactor(out, errOut *strings.Builder, rest []string, asJSON bool) int {
 		},
 		mentions: treeMentions,
 	}
-	return r.run(out, errOut, rest, asJSON, q, trees, notes)
+	return r.run(out, errOut, rest, hasFlag(rest, "--json"), q, trees, notes)
 }
 
 // reportRootSrcSync は engine のルートで索引を作る前に、ルートの src/（索引の元）を各パッケージの src に追いつかせる。

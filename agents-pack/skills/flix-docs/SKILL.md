@@ -33,6 +33,9 @@ sync: 2026-10-26
 | 直す前に本文・呼び手・呼ぶ先・型を見る | `context <Mod.f>`（呼ぶ先の木は `trace`） | 呼び手と型を 1 つずつ探し直すたびに往復が増え、直し漏れが出る |
 | 名前の使われ所を探す | `usages <名前>` | 同じ名前の別物を拾う |
 | record の欄を読む・書く所を探す | `usages --label <欄> [--receiver <型>] [--read\|--write]` | `grep "press ="`・`grep "#press"` は別の型の同じ名前の欄・局所の名前まで拾い、読みと書きも分けない |
+| 型を record のパターン（`let { a = … \| _ } = s`）で分解している所を欄を問わず全部 | `usages --receiver <型> --what pattern` | `grep "\| _ } = state"` は変数の名前が違う所・改行した所を落とし、同じ欄の組の別の型も拾う |
+| 本文の中の直す行の番号 | `show <Mod.f> --numbered`（`--head`・`--lines N` と組める） | `grep -n` で行を探し直すと、同じ字の別の行に当たる |
+| 別の担当が書き換え中で索引を作れない・待てない時に宣言を引く | `search`・`show`・`outline` に `--cached` | 古い索引のまま答えるので、頭の 1 行の「直したファイル N」と答えの「直した」の目印を見る。usages などは断る |
 
 名前の書き方: def・型 alias は `Mod.名前`、record の欄は `<Alias>#<欄>`（`Camera3d.Camera3d#lensShift`）。
 enum と同じ名前の mod（companion）の case は `Enum.Case`（`Duration.Of`）で、mod の名前を前にもう 1 つ足さない（mod `Duration` の enum `Duration` の case でも `Duration.Duration.Of` とは書かない）。

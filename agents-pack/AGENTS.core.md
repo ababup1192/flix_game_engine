@@ -12,7 +12,10 @@ lint・フック・make の口で止まる決まりはここに書かない（�
 | 関数・型の本文だけを読む | `bin/fge refactor show <Mod.名前>` |
 | 使う所・呼び手を全部（直す所の洗い出し） | `bin/fge refactor usages <Mod.名前> [--callers]` |
 | record の欄を読む・書く所 | `bin/fge refactor usages --label <欄> [--receiver <型>] [--read\|--write]` |
+| 型を record のパターンで分解している所を欄を問わず全部 | `bin/fge refactor usages --receiver <型> --what pattern` |
 | 使われていない pub | `bin/fge refactor usages --unused` |
+| 本文の中の直す行の番号 | `bin/fge refactor show <Mod.名前> --numbered` |
+| 別の担当が書き換え中で索引を作れない・待てない時に宣言を引く | `search`・`show`・`outline` に `--cached` |
 
 grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を落とす。文字列・文書・JSON の値は grep のままで良い。詳しい表は `/flix-docs`。
 
@@ -240,6 +243,8 @@ grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を�
 | ゲーム固有の作業（bot・素材づくりなど project.json の tasks）を流す | `bin/fge task <名前> [K=V…]`（名前なしで一覧） |
 | 文書が消えた名前・無いファイルを指していないか | `make lint-doc-refs`（古い記録は `doc-refs.local.json` の skip） |
 | 関数・型の本文を読む・名前の一部で宣言を探す・ファイルの宣言の一覧（丸ごと読まない。理由は `/flix-docs`） | `bin/fge refactor show` / `search` / `outline` |
+| show の本文に元のファイルの行番号を付ける・java を起こさず前の索引で search / show / outline を引く（直したファイルの答えに目印・usages などは断る） | `bin/fge refactor show <名前> --numbered`・`--cached` |
+| 型 T を record のパターン（`let { a = … \| _ } = s`）で分解している所を欄を問わず全部 | `bin/fge refactor usages --receiver T --what pattern` |
 | 直す前に周り（本文・呼び手・呼ぶ先・型）を 1 回で見る | `bin/fge refactor context <名前>`・呼ぶ先の木は `trace` |
 | 名前の使われ所・呼び手を探す（grep より先に・読むのは道具が出した行だけ） | `bin/fge refactor usages <名前>`・欄を書く所だけは `--write` |
 | 使われない pub・use を探して消す・pub を外す | `bin/fge refactor usages --unused` → `remove-dead`・`make-private`・`remove-use` |
