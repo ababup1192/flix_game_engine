@@ -47,9 +47,12 @@ mod TestBackgroundLoads {
         let loader = HeadlessLoad.handle(() -> Model3d.loader());
         (Bundles.schoolGroup(bundles(), loader), Bundles.modelGroup("girl_student" :: Nil, Nil, loader))
 
+    // WhyNot: Controls.decodeBudget（遊んでいる最中は Idle(45)）を使わない — step の間の ms は実時間で引くので、機械が混むと
+    //   束の step の確かめだけで 45 ms を使い切り、人物が解かれずに落ちる。束の見込み（180 ms）のすぐ下の予算にして、
+    //   束は始まらず人物には余る形を、混み具合に依らず作る。予算の値そのものは testWaitingPersonRaisesTheBudget が見る。
     def appOf(res: Res.Res, bundleGroup: Bundles.Group, modelGroup: Bundles.Group): App.App[Resources.With[Res.Res, World.World], {}] =
         App.make(Resources.of(res, World.initial(res)))
-            |> App.withDecodeBudget(Resources.read(Controls.decodeBudget))
+            |> App.withDecodeBudget(_ -> LoadProgress.DecodeBudget.Idle(170.0))
             |> Controls.withBackgroundLoads({ bundleGroup = bundleGroup, modelGroup = modelGroup, downloads = downloads() })
 
     /// スマホで束を 1 本解いた後のように束の見込みが 180 ms へ上がっていても、届いた人物の鍵はそのコマで解かれ、少女の形が置かれる（束は始まらない）
