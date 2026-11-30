@@ -3,11 +3,13 @@ mod Render3d.Material {
     import fge.gl.GlConst
     import fge.gl.GlContext
     import java.nio.{ByteBuffer, ByteOrder}
+    import java.lang.Object
+    import java.util.{HashMap, Objects}
     use Render3d.Shadow.{putPointShadow, putShadow, putSunShadow}
     use Render3d.ShaderSourceKey
     use Render3d.Light.{putLights}
     use Render3d.Uniforms.{R3dUniform, put1f, put1i, put4f}
-    use Render3d.{BoundTexture, CameraData, MaterialEntry, MaterialPass, MeshDraw, ProgramUniforms, State, TextureSlot, TextureSource, bindDataTextureUnits, bindUnits, ensureTangents, environmentTextureUnit, lightmapTextureUnit, normalMapTextureUnit, programUniformsOf, putDepthRange, useMeshProgram, warnDroppedTextures, warnSceneOnce}
+    use Render3d.{BoundTexture, CameraData, MaterialEntry, MaterialPass, MeshDraw, ProgramUniforms, State, TextureRead, TextureSlot, TextureSource, bindDataTextureUnits, bindUnits, ensureTangents, environmentTextureUnit, lightmapTextureUnit, normalMapTextureUnit, programUniformsOf, putDepthRange, useMeshProgram, warnDroppedTextures, warnSceneOnce}
     use Render3d.ProgramKey.{materialKey, ProgramKind}
     use Render3d.Batch.{MaterialBatch, SpanBatch}
     use Scene3dRenderer.{RegisteredTexture}
@@ -62,7 +64,8 @@ mod Render3d.Material {
         }
 
     /// 材質 m（頭の物 head）の cutout・params・絵・法線マップ・lightmap を、今付いている entry のプログラムへ入れ、貼った unit を bound に控える。
-    pub def bindMaterial(gl: GlContext, state: State, gen: Int64, source: TextureSource, bound: Array[Int32, Static], entry: MaterialEntry,
+    /// 絵は場面の控え held から引く（無ければ引いて置く）。
+    pub def bindMaterial(gl: GlContext, state: State, gen: Int64, source: TextureSource, held: HeldTextures, bound: Array[Int32, Static], entry: MaterialEntry,
                          m: Scene3d.MaterialFields, head: MeshDraw): Unit \ IO =
         let locs = entry#uniforms#locs;
         put1f(gl, locs, R3dUniform.Cutout, RenderUtil.f32(Scene3d.cutoutUniformOf(m)));
@@ -71,9 +74,9 @@ mod Render3d.Material {
         //   compile3d が uParamN に割り当てた並び（0 にした後）と食い違う余地がある。uniform を宣言した側の並びで引く。
         entry#paramNames |> List.forEachWithIndex((i, name) ->
             put1f(gl, locs, R3dUniform.Param(i), RenderUtil.f32(Map.getWithDefault(name, 0.0, m#params))));
-        let units = bindMaterialTextures(gl, state, gen, source, entry, m);
-        bindNormalMap(gl, state, gen, source, entry, m);
-        bindLightmap(gl, state, gen, source, entry, head);
+        let units = bindMaterialTextures(gl, state, gen, source, held, entry, m);
+        bindNormalMap(gl, state, gen, source, held, entry, m);
+        bindLightmap(gl, state, gen, source, held, entry, head);
         if (entry#normalMapped) ensureTangents(gl, state, gen, head#fields#mesh) else ();
         Array.put(Int32.max(units, Array.get(1, bound)), 1, bound);
         if (entry#normalMapped) Array.put(1, 2, bound) else ();
@@ -140,12 +143,12 @@ mod Render3d.Material {
     /// lightmap を lightmap の unit に貼り、段の数・色空間・強さ・atlas の矩形を入れる（Clamp・段つきの Linear で読む）。lightmap を読まないプログラムは何もしない。
     /// 名前が場面の textures に無い絵は 0（黒）で読み、名前ごとに 1 回知らせる（材質の絵と同じ道）。
     // WhyNot: プログラムごとに 1 回だけ入れない — 同じ形と材質で lightmap だけ違う物は同じプログラムで続けて描かれ、前の物の絵と強さを引き継ぐ。
-    def bindLightmap(gl: GlContext, state: State, gen: Int64, source: TextureSource, entry: MaterialEntry, head: MeshDraw): Unit \ IO =
+    def bindLightmap(gl: GlContext, state: State, gen: Int64, source: TextureSource, held: HeldTextures, entry: MaterialEntry, head: MeshDraw): Unit \ IO =
         if (not entry#lightmapped) ()
         else Scene3d.lightmapOfFields(head#fields) |> Option.forEach(lm -> {
             let unit = lightmapTextureUnit();
             gl.activeTexture(GlConst.TEXTURE0 + unit);
-            let bound = resolveTextureAs(gl, state, gen, source, "lightmap の絵", lm#texture, Texture3d.TextureUse.Lightmap(lm#colorSpace));
+            let bound = resolveHeldAs(gl, state, gen, source, held, "lightmap の絵", lm#texture, Texture3d.TextureUse.Lightmap(lm#colorSpace));
             gl.bindTexture(GlConst.TEXTURE_2D, bound#texId);
             gl.bindSampler(unit, materialSampler(gl, state, Scene3d.Wrap.Clamp, ShaderDoc.FilterMode.Linear, bound#levels > 1));
             let locs = entry#uniforms#locs;
@@ -177,12 +180,12 @@ mod Render3d.Material {
         if (Option.isEmpty(scene#environmentMap)) () else gl.bindSampler(environmentTextureUnit(), 0)
 
     /// 法線マップを法線マップの unit に貼る（材質の wrap・Linear で読む）。法線マップを当てないプログラムは何もしない。
-    def bindNormalMap(gl: GlContext, state: State, gen: Int64, source: TextureSource, entry: MaterialEntry, m: Scene3d.MaterialFields): Unit \ IO =
+    def bindNormalMap(gl: GlContext, state: State, gen: Int64, source: TextureSource, held: HeldTextures, entry: MaterialEntry, m: Scene3d.MaterialFields): Unit \ IO =
         match (entry#normalMapped, m#normalMap) {
             case (true, Some(n)) =>
                 let unit = normalMapTextureUnit();
                 gl.activeTexture(GlConst.TEXTURE0 + unit);
-                let bound = resolveMaterialTexture(gl, state, gen, source, n#texture, Texture3d.TextureUse.NormalMap);
+                let bound = resolveMaterialTexture(gl, state, gen, source, held, n#texture, Texture3d.TextureUse.NormalMap);
                 gl.bindTexture(GlConst.TEXTURE_2D, bound#texId);
                 gl.bindSampler(unit, materialSampler(gl, state, m#wrap, ShaderDoc.FilterMode.Linear, bound#levels > 1));
                 let locs = entry#uniforms#locs;
@@ -194,7 +197,7 @@ mod Render3d.Material {
 
     /// 材質の絵を unit 0〜 に貼り、読み方（wrap と補間）の sampler を付けて、貼った数を返す。
     /// 名前は描く材質から引き直す（eqSpec は tex の名前を並びの番号で比べるので、名前だけ違う材質が同じプログラムを使う）。
-    def bindMaterialTextures(gl: GlContext, state: State, gen: Int64, source: TextureSource, entry: MaterialEntry, m: Scene3d.MaterialFields): Int32 \ IO =
+    def bindMaterialTextures(gl: GlContext, state: State, gen: Int64, source: TextureSource, held: HeldTextures, entry: MaterialEntry, m: Scene3d.MaterialFields): Int32 \ IO =
         if (List.isEmpty(entry#texReads)) 0
         else {
             let locs = entry#uniforms#locs;
@@ -203,7 +206,7 @@ mod Render3d.Material {
                 let (name, filter) = read;
                 // WhyNot: 引いてから unit を選ばない — 初めての絵は引く時に上げて今の unit に貼るので、前の unit に貼った絵を外してしまう。
                 gl.activeTexture(GlConst.TEXTURE0 + unit);
-                let bound = resolveMaterialTexture(gl, state, gen, source, name, Texture3d.TextureUse.MaterialTexture);
+                let bound = resolveMaterialTexture(gl, state, gen, source, held, name, Texture3d.TextureUse.MaterialTexture);
                 gl.bindTexture(GlConst.TEXTURE_2D, bound#texId);
                 gl.bindSampler(unit, materialSampler(gl, state, m#wrap, filter, bound#levels > 1));
                 put1f(gl, locs, R3dUniform.TexFlip(unit), if (bound#flipped) 1.0f32 else 0.0f32);
@@ -216,13 +219,55 @@ mod Render3d.Material {
     /// "tex3d:" は場面の textures（置き場に無ければ段ごと上げる）・ほかは全体の登録（段つきの写しを作る。レンダーターゲットは
     /// 毎コマ書き換わるので段を作らず、そのまま読む）・どちらにも無ければ透明な黒（名前ごとに 1 回知らせる）。
     /// half の絵（Texture3d.Format.Rgba16Float）は環境マップと lightmap の絵の約束なので、材質の絵としては透明な黒を貼る（絵ごとに 1 回知らせる。CPU の描き手と同じ 0）。
-    def resolveMaterialTexture(gl: GlContext, state: State, gen: Int64, source: TextureSource, name: String, textureUse: Texture3d.TextureUse): BoundTexture \ IO =
+    def resolveMaterialTexture(gl: GlContext, state: State, gen: Int64, source: TextureSource, held: HeldTextures, name: String,
+                               textureUse: Texture3d.TextureUse): BoundTexture \ IO =
         match findTexture(source, name) {
             case Some(TextureHit.Own(t)) if Texture3d.formatOf(t) == Texture3d.Format.Rgba16Float =>
                 warnSceneOnce(state, "@hdr-texture-in-material:" + name, Texture3d.Internal.hdrInMaterialLine(name));
                 { texId = blankTextureId(gl, state), flipped = false, levels = 1 }
-            case _ => resolveTextureAs(gl, state, gen, source, "材質の絵", name, textureUse)
+            case _ => resolveHeldAs(gl, state, gen, source, held, "材質の絵", name, textureUse)
         }
+
+    /// 場面 1 つの中で引いた材質の絵。使い方（heldUseOf の番号）ごとに、名前 → BoundTexture。drawScene が場面ごとに作り、行の絵を上げる時（uploadRows）に置き、
+    /// 貼る時（bindMaterial）に読む。控えに無い名前は引いて置く。
+    // WhyNot: 場面をまたいで持たない — 登録の絵の段つきの写しは元の版（copyStamp）が替わると TextureTable3d.ensure がコマの途中でも作り直し、番号が替わる。
+    //   場面 1 つの中では版が替わらず、絵を捨てるのはコマの終わりの sweepTextures3d だけなので、控えた番号は古くならない。
+    // WhyNot: 影の地図と SSAO の mask の絵をこれで引かない — 場面の行を上げる前に描くので、控えはまだ無い（今の resolveTextureAs で引く）。
+    // WhyNot: 鍵を (名前, TextureUse) の Flix の値にしない — java.util.HashMap は Java の equals と hashCode で比べ、Flix の値の等しさと合う保証が無い。
+    pub type alias HeldTextures = Array[HashMap[String, Object], Static]
+
+    pub def freshHeldTextures(): HeldTextures \ IO =
+        Array#{ new HashMap(), new HashMap(), new HashMap(), new HashMap() } @ Static
+
+    /// 使い方の HeldTextures の並びの番号。
+    def heldUseOf(textureUse: Texture3d.TextureUse): Int32 = match textureUse {
+        case Texture3d.TextureUse.MaterialTexture                    => 0
+        case Texture3d.TextureUse.NormalMap                          => 1
+        case Texture3d.TextureUse.Lightmap(Texture3d.ColorSpace.Srgb)   => 2
+        case Texture3d.TextureUse.Lightmap(Texture3d.ColorSpace.Linear) => 3
+    }
+
+    /// resolveTextureAs を、場面の控え held に名前と使い方が有ればその物、無ければ引いて held に置く形。
+    pub def resolveHeldAs(gl: GlContext, state: State, gen: Int64, source: TextureSource, held: HeldTextures, label: String, name: String,
+                          textureUse: Texture3d.TextureUse): BoundTexture \ IO =
+        let byName = Array.get(heldUseOf(textureUse), held);
+        let found = byName.get(name);
+        if (not Objects.isNull(found)) unchecked_cast(found as BoundTexture)
+        else {
+            let bound = resolveTextureAs(gl, state, gen, source, label, name, textureUse);
+            discard byName.put(name, unchecked_cast(bound as Object));
+            bound
+        }
+
+    /// プログラム entry と材質 m で頭の物 head の batch を描く時に貼る絵の (知らせの中の呼び名, 名前, 使い方)（材質の絵・法線マップ・lightmap。描く時の知らせと同じ呼び名・同じ段の鍵）。
+    pub def materialTextureNames(entry: MaterialEntry, m: Scene3d.MaterialFields, head: MeshDraw): List[TextureRead] =
+        let reads = if (List.isEmpty(entry#texReads)) Nil
+                    else Scene3d.materialTexReadsOf(m) |> List.take(Scene3d.maxMaterialTextures())
+                        |> List.map(nf -> ("材質の絵", fst(nf), Texture3d.TextureUse.MaterialTexture));
+        let normal = if (entry#normalMapped) m#normalMap |> Option.toList |> List.map(n -> ("材質の絵", n#texture, Texture3d.TextureUse.NormalMap)) else Nil;
+        let baked = if (entry#lightmapped) Scene3d.lightmapOfFields(head#fields) |> Option.toList
+                        |> List.map(lm -> ("lightmap の絵", lm#texture, Texture3d.TextureUse.Lightmap(lm#colorSpace))) else Nil;
+        List.flatten(reads :: normal :: baked :: Nil)
 
     /// resolveMaterialTexture の、見つからない時の知らせで何の絵かを label で言う版（知らせの鍵は名前ごとに共有）。
     /// textureUse = 貼る使い方（段の平均の仕方を決める）。
@@ -266,7 +311,10 @@ mod Render3d.Material {
     /// 表の番号 handle の GL のテクスチャ（作ってあれば。無ければ透明な黒）。
     def textureIdOf(gl: GlContext, state: State, handle: Int32): Int32 \ IO =
         let { textureIdsRef = textureIdsRef | _ } = state;
-        Map.get(handle, Ref.get(textureIdsRef)) |> Option.getWithDefault(blankTextureId(gl, state))
+        match Map.get(handle, Ref.get(textureIdsRef)) {
+            case Some(texId) => texId
+            case None        => blankTextureId(gl, state)
+        }
 
     /// 絵の表（Render3d.TextureTable3d）へ渡す、GL のテクスチャを捨てる関数。
     def destroyTexture(gl: GlContext, state: State): Int32 -> Unit \ IO =

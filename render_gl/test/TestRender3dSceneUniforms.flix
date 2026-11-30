@@ -1,5 +1,6 @@
 // TestRender3dSceneUniforms — GL の描き手が場面の値（目・光・影・時刻・出す物）を pass の中でプログラムごとに 1 回だけ置き、
 // それでも draw の直前にプログラムが持つ uniform の値が描く物ごとに正しい事を、uniform をプログラムごとに覚える偽の GL で固定する。
+// 材質の絵を場面 1 つの中で名前と使い方ごとに 1 回だけ引く事も、同じ偽の GL の場面で固定する。
 mod Render3d.TestSceneUniforms {
     import fge.gl.GlConst
     import fge.gl.GlContext
@@ -155,4 +156,20 @@ mod Render3d.TestSceneUniforms {
         let (_, one) = lastFrameOf(settledFrames(), mixedScene() :: Nil);
         let (_, two) = lastFrameOf(settledFrames(), mixedScene() :: mixedScene() :: Nil);
         Assert.assertEq(expected = Map.get("uAmbient", one) |> Option.map(n -> n * 2), Map.get("uAmbient", two))
+
+    /// 同じ絵の材質の物 n 個（形はばらばら）の場面を 2 コマ描き、2 コマ目に絵を引いた回数（段の作り方を GL に聞いた回数 prefersGpuMipmap）。
+    def textureLookupsOf(n: Int32): Int32 \ IO =
+        let log = Render3d.FakeGl.freshRecorded();
+        let gl = Render3d.FakeGl.recordingGl(log);
+        let state = Render3d.FakeGl.freshState();
+        let scene = { instances = List.range(0, n) |> List.map(i -> texturedAt(Int32.toFloat64(i))) | Scene3d.scene(camera(), { x = 64.0, y = 64.0 }) };
+        paintNumbered(gl, state, 1i64, Render3d.FakeGl.charsTexture, dest(), cmdOf(scene) :: Nil);
+        let before = Render3d.FakeGl.timesCalled("prefersGpuMipmap", log);
+        paintNumbered(gl, state, 2i64, Render3d.FakeGl.charsTexture, dest(), cmdOf(scene) :: Nil);
+        Render3d.FakeGl.timesCalled("prefersGpuMipmap", log) - before
+
+    // 場面 1 つの中で同じ絵を貼る物が増えても、絵を引くのは名前と使い方ごとに 1 回（上げる時に引いた物を貼る時に読む）。
+    @Test
+    def testSameTextureIsLookedUpOncePerScene(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = textureLookupsOf(2), textureLookupsOf(6))
 }

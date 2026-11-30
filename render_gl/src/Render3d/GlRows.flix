@@ -4,12 +4,12 @@
 mod Render3d.GlRows {
     import fge.gl.GlConst
     import fge.gl.GlContext
-    use Render3d.{CameraData, MaterialEntry, MaterialPass, MeshDraw, ProgramUniforms, SceneShadows, State, TextureSource, Programs, drawMeshRange, ensureTangents, materialTextureNames, meshEntry, meshEntryAt, programsOf, putDepthRange, skinnedProgramsOf, useMeshProgram, warnMissingTexture}
+    use Render3d.{CameraData, MaterialEntry, MaterialPass, MeshDraw, ProgramUniforms, SceneShadows, State, TextureSource, Programs, drawMeshRange, ensureTangents, meshEntry, meshEntryAt, programsOf, putDepthRange, skinnedProgramsOf, useMeshProgram, warnMissingTexture}
     use Render3d.ProgramKey.{ShaderVariant}
     use Render3d.Batch.{MaterialBatch, MeshBatch}
     use Render3d.Counts.{BatchBreak, countBillboardRuns, countDrawCall, countInstances}
     use Render3d.Light.{putLights}
-    use Render3d.Material.{MaterialTable, bindMaterial, drawWithLook, entryAt, freshBound, releaseBound, resolveTextureAs, useMaterial}
+    use Render3d.Material.{HeldTextures, MaterialTable, bindMaterial, drawWithLook, entryAt, freshBound, materialTextureNames, releaseBound, resolveHeldAs, useMaterial}
     use Render3d.SceneList.{SceneList, ScenePasses, SceneRowKind, billboardAt, breakSlotAt, countAt, firstInstanceAt, kindAt, materialHandleAt, textureIdAt, valuesAt, firstBillboardRowOf, firstBlendedRowOf, flagCoverage, flagDoubleSided, flagNormalMap, flagSameBinding, hasFlag, headAt, materialAt, meshAt, rowCountOf}
     use Render3d.Shadow.{putPointShadow, putShadow, putSunShadow}
     use Render3d.VariantPrograms.{litProgramOfVariant}
@@ -34,57 +34,58 @@ mod Render3d.GlRows {
 
     /// pass ごとの行の形を置き場へ上げる（無ければ。描く時は行の形の番号で引く・ビルボードの行は飛ばす）。材質の行（半透明の行も）の絵（材質の絵・法線マップ・lightmap）と
     /// タンジェントも上げる（間引いた物も今のコマで使った物として数える）。置いた物 total 個と描く物の数を足す。
-    /// 描き始める前に呼ぶ（初めての絵は引く時に今の unit へ貼るので、絵を引いたら unit 0 へ戻す）。
+    /// 描き始める前に呼ぶ（初めての絵は引く時に今の unit へ貼るので、絵を引いたら unit 0 へ戻す）。引いた絵は場面の控え held に置く。
     // WhyNot: 間引いた物を置き場で古いままにしない — 振り向くたびに形と絵を上げ直して止まり、毎コマ作り直しの知らせも鳴る。
     // WhyNot: 描く途中で上げない — WebGPU の backend は render pass の中で物を作れない。GL でも draw の間に bufferData と mip の生成が挟まる。
-    pub def uploadRows(gl: GlContext, state: State, gen: Int64, source: TextureSource, inputs: SceneInputs, total: Int32): Unit \ IO =
+    pub def uploadRows(gl: GlContext, state: State, gen: Int64, source: TextureSource, held: HeldTextures, inputs: SceneInputs, total: Int32): Unit \ IO =
         let { counts = counts | _ } = state;
         let touched = Array#{0, 0} @ Static;
-        inputs#passes |> List.forEach(pl -> uploadRowsFrom(gl, state, gen, source, inputs, snd(pl), touched, 0, rowCountOf(snd(pl))));
+        let at = { source = source, held = held, inputs = inputs, touched = touched };
+        inputs#passes |> List.forEach(pl -> uploadRowsFrom(gl, state, gen, at, snd(pl), 0, rowCountOf(snd(pl))));
         if (Array.get(0, touched) == 1) gl.activeTexture(GlConst.TEXTURE0) else ();
         countInstances(counts, total, Array.get(1, touched));
         inputs#passes |> List.forEach(pl -> countBillboardRuns(counts, snd(pl)))
 
-    def uploadRowsFrom(gl: GlContext, state: State, gen: Int64, source: TextureSource, inputs: SceneInputs, list: SceneList,
-                       touched: Array[Int32, Static], row: Int32, n: Int32): Unit \ IO =
+    /// uploadRows の 1 回で行をまたいで変わらない物。held = 場面の絵の控え・touched = [絵を引いたら 1, 行の描く物の数の合計]。
+    type alias RowUpload = { source = TextureSource, held = HeldTextures, inputs = SceneInputs, touched = Array[Int32, Static] }
+
+    def uploadRowsFrom(gl: GlContext, state: State, gen: Int64, at: RowUpload, list: SceneList, row: Int32, n: Int32): Unit \ IO =
         if (row >= n) ()
         else {
-            uploadRow(gl, state, gen, source, inputs, list, touched, row);
-            uploadRowsFrom(gl, state, gen, source, inputs, list, touched, row + 1, n)
+            uploadRow(gl, state, gen, at, list, row);
+            uploadRowsFrom(gl, state, gen, at, list, row + 1, n)
         }
 
-    /// touched = [絵を引いたら 1, 行の描く物の数の合計]。
-    def uploadRow(gl: GlContext, state: State, gen: Int64, source: TextureSource, inputs: SceneInputs, list: SceneList,
-                  touched: Array[Int32, Static], row: Int32): Unit \ IO =
-        if (kindAt(list, row) == SceneRowKind.Billboard) () else uploadMeshRow(gl, state, gen, source, inputs, list, touched, row);
+    def uploadRow(gl: GlContext, state: State, gen: Int64, at: RowUpload, list: SceneList, row: Int32): Unit \ IO =
+        if (kindAt(list, row) == SceneRowKind.Billboard) () else uploadMeshRow(gl, state, gen, at, list, row);
         // WhyNot: 末尾を呼び出しで終えない — 行が物の数だけある場面で uploadRowsFrom のループが JIT から外れる（docs/performance.md の 13 節）。
         ()
 
-    def uploadMeshRow(gl: GlContext, state: State, gen: Int64, source: TextureSource, inputs: SceneInputs, list: SceneList,
-                      touched: Array[Int32, Static], row: Int32): Unit \ IO =
+    def uploadMeshRow(gl: GlContext, state: State, gen: Int64, at: RowUpload, list: SceneList, row: Int32): Unit \ IO =
         let head = headAt(list, row);
+        let touched = at#touched;
         discard meshEntry(gl, state, gen, head#fields#mesh);
         Array.put(Array.get(1, touched) + countAt(list, row), 1, touched);
         materialAt(list, row) |> Option.forEach(m -> {
-            let material = entryAt(inputs#materials, materialHandleAt(list, row));
-            uploadTextures(gl, state, gen, source, touched, material, m, head);
+            let material = entryAt(at#inputs#materials, materialHandleAt(list, row));
+            uploadTextures(gl, state, gen, at, material, m, head);
             if (hasFlag(list, row, flagNormalMap())) ensureTangents(gl, state, gen, head#fields#mesh) else ()
         })
 
-    def uploadTextures(gl: GlContext, state: State, gen: Int64, source: TextureSource, touched: Array[Int32, Static], entry: MaterialEntry,
-                       m: Scene3d.MaterialFields, head: MeshDraw): Unit \ IO =
+    def uploadTextures(gl: GlContext, state: State, gen: Int64, at: RowUpload, entry: MaterialEntry, m: Scene3d.MaterialFields, head: MeshDraw): Unit \ IO =
         materialTextureNames(entry, m, head) |> List.forEach(read -> {
             let (label, name, textureUse) = read;
-            Array.put(1, 0, touched);
-            discard resolveTextureAs(gl, state, gen, source, label, name, textureUse)
+            Array.put(1, 0, at#touched);
+            discard resolveHeldAs(gl, state, gen, at#source, at#held, label, name, textureUse)
         })
 
     /// pass 1 つの行 list のうちビルボードの行の前（firstBillboardRowOf の前）を順に描く（形は uploadRows で上げてある）。頂点の色と骨つきの行は、プログラムが替わる所でプログラムと場面の値（目・光・影か、奥行きの範囲）を付ける。
     /// 材質の行は材質のプログラムが替わる所で付け替え、描く物の無い材質の行は飛ばす。描き終えたら材質の絵を貼った unit の sampler を外す。
-    /// ready = この pass で場面の値を置き終えたプログラム（PassPrograms）。
+    /// ready = この pass で場面の値を置き終えたプログラム（PassPrograms）・held = 場面の絵の控え（uploadRows が置いた物）。
     pub def drawRows(gl: GlContext, state: State, gen: Int64, camera: CameraData, pass: MaterialPass, eye: Vec3.Vec3, source: TextureSource,
-                     ready: PassPrograms, inputs: SceneInputs, list: SceneList): Unit \ IO =
-        drawRowsBetween(gl, state, gen, { camera = camera, pass = pass, eye = eye, source = source, inputs = inputs, list = list, bound = freshBound(), ready = ready },
+                     ready: PassPrograms, held: HeldTextures, inputs: SceneInputs, list: SceneList): Unit \ IO =
+        drawRowsBetween(gl, state, gen, { camera = camera, pass = pass, eye = eye, source = source, inputs = inputs, list = list, bound = freshBound(), ready = ready,
+                                          held = held },
                         0, firstBillboardRowOf(list))
 
     /// pass 1 つの中で、場面の値（View・Proj・光・影・時刻・DepthOut・DepthRange）を置き終えたプログラムの番号。pass ごとに作り、その pass の
@@ -96,14 +97,15 @@ mod Render3d.GlRows {
     /// 行 list の半透明の行（firstBlendedRowOf から・計画が遠い物から並べた）を、深度を読むが書かずに α で重ねて描く（色の pass だけ）。無ければ何もしない。
     /// 混ぜ方は glBlendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA)。描き終えたら blend を切り深度の書き込みを戻す。
     pub def drawBlendedRows(gl: GlContext, state: State, gen: Int64, camera: CameraData, eye: Vec3.Vec3, source: TextureSource,
-                            ready: PassPrograms, inputs: SceneInputs, list: SceneList): Unit \ IO =
+                            ready: PassPrograms, held: HeldTextures, inputs: SceneInputs, list: SceneList): Unit \ IO =
         let first = firstBlendedRowOf(list);
         if (first >= rowCountOf(list)) ()
         else {
             gl.depthMask(false);
             gl.enable(GlConst.BLEND);
             gl.blendFuncSeparate(GlConst.SRC_ALPHA, GlConst.ONE_MINUS_SRC_ALPHA, GlConst.ONE, GlConst.ONE_MINUS_SRC_ALPHA);
-            drawRowsBetween(gl, state, gen, { camera = camera, pass = MaterialPass.Color, eye = eye, source = source, inputs = inputs, list = list, bound = freshBound(), ready = ready },
+            drawRowsBetween(gl, state, gen, { camera = camera, pass = MaterialPass.Color, eye = eye, source = source, inputs = inputs, list = list, bound = freshBound(), ready = ready,
+                                              held = held },
                             first, rowCountOf(list));
             gl.disable(GlConst.BLEND);
             gl.depthMask(true)
@@ -122,10 +124,10 @@ mod Render3d.GlRows {
         }
 
     /// drawRows の 1 回で行をまたいで変わらない物。list = 描く pass の行・bound = 今付いているプログラムと貼った unit（Render3d.Material.freshBound）・
-    /// ready = この pass で場面の値を置き終えたプログラム。
+    /// ready = この pass で場面の値を置き終えたプログラム・held = 場面の絵の控え。
     type alias RowFrame = {
         camera = CameraData, pass = MaterialPass, eye = Vec3.Vec3, source = TextureSource, inputs = SceneInputs, list = SceneList, bound = Array[Int32, Static],
-        ready = PassPrograms
+        ready = PassPrograms, held = HeldTextures
     }
 
     def drawRow(gl: GlContext, state: State, gen: Int64, frame: RowFrame, row: Int32): Unit \ IO =
@@ -164,7 +166,7 @@ mod Render3d.GlRows {
             if (hasFlag(list, row, flagSameBinding())) ()
             else {
                 useMaterial(gl, state, frame#camera, frame#pass, frame#bound, frame#ready, entry);
-                bindMaterial(gl, state, gen, frame#source, frame#bound, entry, m, headAt(list, row))
+                bindMaterial(gl, state, gen, frame#source, frame#held, frame#bound, entry, m, headAt(list, row))
             };
             drawWithLook(gl, look, () -> drawRowRange(gl, state, entry#uniforms#locs, frame, row))
         })

@@ -610,6 +610,7 @@ GL・WebGPU・CPU の描き手は、カメラの視錐台の外の置いた物�
 3D の材質は読み込みで 1 回作って持つ（毎コマ `Scene3d.material` を呼ぶと、描き手のまとめ描きの分け方の控え（材質の値の参照が鍵）に当たらず、物ごとに材質の中身を比べ直す）。
 形も同じ値を使い回す。計画は、姿勢と lightmap の無い物の (材質の値, 形の値) の組が前の物と参照で同じ時、分け方を 1 体目から使い回す（1 万個の箱で計画が 6 ms → 3 ms 前後）。
 GL の backend（WebGL2 と PC の GL）は、場面の値（View・Proj・光・影・時刻・DepthOut・DepthRange）を pass 1 つの中でプログラムごとに 1 回だけ置く（持ち越した集まりがいくつあっても置き直さない・`Render3d.GlRows.PassPrograms`）。行ごとの uniform（Cutout・params・絵・InstanceBase）は毎回置く。
+材質の絵は場面 1 つの中で名前と使い方ごとに 1 回だけ引き（上げる時に引いた物を貼る時に読む・`Render3d.Material.HeldTextures`）、置き場に作ってある形は表の控えだけで引く。
 
 ---
 

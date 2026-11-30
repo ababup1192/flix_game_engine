@@ -614,9 +614,10 @@ mod Render3d {
         noteDroppedLights(state, scene);
         Render3d.ScenePlan.noteStaticGroupHint(planner, Render3d.StaticRows.itemCountOf(scene), scene);
         let camera = cameraOf(viewport, scene, environmentLevels, shadows, variant);
-        uploadSceneRows(gl, state, gen, source, inputs, scene);
+        let held = Render3d.Material.freshHeldTextures();
+        uploadSceneRows(gl, state, gen, source, held, inputs, scene);
         let ctx = { camera = camera, eye = sceneCamera#eye, source = source, billboard = Render3d.VariantPrograms.billboardProgramFor(gl, state, variant), scene = scene,
-                    aoMask = aoMask };
+                    aoMask = aoMask, held = held };
         let (callsBefore, meshBefore) = Render3d.Counts.drawCallsSoFar(counts);
         if (Render3d.GpuSpans.skipsColorDraws()) ()
         else if (Render3d.ScreenPasses.isShown(scene)) aoMask |> Option.forEach(Render3d.GlScreenPasses.drawShow(gl, state, viewport, scene))
@@ -636,14 +637,15 @@ mod Render3d {
         { view = view, proj = proj, lights = lights, shadows = shadows, variant = variant }
 
     /// 場面の joint texture と 1 体ごとの値のテクスチャを貼り、持ち越した集まりの行と場面の行の形と絵を上げる。
-    def uploadSceneRows(gl: GlContext, state: State, gen: Int64, source: TextureSource, inputs: SceneInputs, scene: Scene3d.Scene3dCmd): Unit \ IO =
+    def uploadSceneRows(gl: GlContext, state: State, gen: Int64, source: TextureSource, held: Render3d.Material.HeldTextures, inputs: SceneInputs,
+                        scene: Scene3d.Scene3dCmd): Unit \ IO =
         let carried = inputs#carried;
         Render3d.GlRows.DataTexture.bind(gl, jointTextureUnit(), inputs#jointTexture);
         Render3d.GlRows.DataTexture.bind(gl, instanceTextureUnit(), inputs#instanceTexture);
         Render3d.GlStatic.setTime(scene#time, carried);
-        carried |> List.forEach(c -> uploadRows(gl, state, gen, source, Render3d.GlStatic.inputsOf(inputs, c), 0));
+        carried |> List.forEach(c -> uploadRows(gl, state, gen, source, held, Render3d.GlStatic.inputsOf(inputs, c), 0));
         Render3d.Counts.countInstances(state#counts, 0, List.sumWith(c -> c#carried#rows#combinedAway, carried));
-        uploadRows(gl, state, gen, source, inputs, Render3d.StaticRows.itemCountOf(scene) + Render3d.StaticRows.multiMeshCountOf(scene))
+        uploadRows(gl, state, gen, source, held, inputs, Render3d.StaticRows.itemCountOf(scene) + Render3d.StaticRows.multiMeshCountOf(scene))
 
     def drawPasses(gl: GlContext, state: State, gen: Int64, ctx: PassContext, inputs: SceneInputs): Unit \ IO =
         inputs#passes |> List.forEach(match (spec, list) -> drawPass(gl, state, gen, ctx, MutSet.empty(Static), inputs, spec, list))
@@ -652,9 +654,10 @@ mod Render3d {
     def withPsxTarget(viewport: PixelBox, d: LightData): LightData \ IO =
         { psxTarget = Array#{ Int32.toFloat32(viewport#x), Int32.toFloat32(viewport#y), Int32.toFloat32(viewport#width), Int32.toFloat32(viewport#height) } @ Static | d }
 
-    /// drawPass が場面 1 つの中で pass をまたいで使う物。billboard = ビルボードのプログラム・aoMask = SSAO の mask の絵（+ao の場面だけ）。
+    /// drawPass が場面 1 つの中で pass をまたいで使う物。billboard = ビルボードのプログラム・aoMask = SSAO の mask の絵（+ao の場面だけ）・
+    /// held = この場面で引いた材質の絵（Render3d.Material.HeldTextures）。
     type alias PassContext = { camera = CameraData, eye = Vec3.Vec3, source = TextureSource, billboard = ProgramUniforms, scene = Scene3d.Scene3dCmd,
-                               aoMask = Option[Int32] }
+                               aoMask = Option[Int32], held = Render3d.Material.HeldTextures }
 
     /// 場面の pass spec の行 list を描く（形は uploadRows で上げてある）。色の pass は不透明の行 → ビルボードの行 → 半透明の行・奥行きの書き出しは不透明の行 → ビルボードの行。
     /// 持ち越した集まり（inputs#carried）の行は、不透明の行の前に描く（Render3d.GlStatic の頭）。
@@ -667,30 +670,20 @@ mod Render3d {
                 bindShadowMap(gl, inputs#shadows);
                 Render3d.GlScreenPasses.bindMask(gl, ctx#aoMask);
                 drawCarriedRows(gl, state, gen, ctx, MaterialPass.Color, ready, inputs);
-                drawRows(gl, state, gen, camera, MaterialPass.Color, ctx#eye, ctx#source, ready, inputs, list);
+                drawRows(gl, state, gen, camera, MaterialPass.Color, ctx#eye, ctx#source, ready, ctx#held, inputs, list);
                 drawBillboards(gl, state, ctx#billboard, camera, ctx#scene, list);
-                drawBlendedRows(gl, state, gen, camera, ctx#eye, ctx#source, ready, inputs, list);
+                drawBlendedRows(gl, state, gen, camera, ctx#eye, ctx#source, ready, ctx#held, inputs, list);
                 Render3d.GlScreenPasses.bindMask(gl, ctx#aoMask |> Option.map(_ -> 0));
                 unbindShadowMap(gl, inputs#shadows)
             case ScenePassSpec.DepthOut(dr) =>
                 drawCarriedRows(gl, state, gen, ctx, MaterialPass.Depth(dr), ready, inputs);
-                drawRows(gl, state, gen, camera, MaterialPass.Depth(dr), ctx#eye, ctx#source, ready, inputs, list);
+                drawRows(gl, state, gen, camera, MaterialPass.Depth(dr), ctx#eye, ctx#source, ready, ctx#held, inputs, list);
                 drawBillboards(gl, state, ctx#billboard, camera, ctx#scene, list)
         }
 
     def drawCarriedRows(gl: GlContext, state: State, gen: Int64, ctx: PassContext, pass: MaterialPass, ready: Render3d.GlRows.PassPrograms, inputs: SceneInputs): Unit \ IO =
         Render3d.GlStatic.withValues(gl, inputs#instanceTexture, c ->
-            drawRows(gl, state, gen, ctx#camera, pass, ctx#eye, ctx#source, ready, Render3d.GlStatic.inputsOf(inputs, c), c#carried#rows#list), inputs#carried)
-
-    /// プログラム entry と材質 m で頭の物 head の batch を描く時に貼る絵の (知らせの中の呼び名, 名前, 使い方)（材質の絵・法線マップ・lightmap。描く時の知らせと同じ呼び名・同じ段の鍵）。
-    def materialTextureNames(entry: MaterialEntry, m: Scene3d.MaterialFields, head: MeshDraw): List[TextureRead] =
-        let reads = if (List.isEmpty(entry#texReads)) Nil
-                    else Scene3d.materialTexReadsOf(m) |> List.take(Scene3d.maxMaterialTextures())
-                        |> List.map(nf -> ("材質の絵", fst(nf), Texture3d.TextureUse.MaterialTexture));
-        let normal = if (entry#normalMapped) m#normalMap |> Option.toList |> List.map(n -> ("材質の絵", n#texture, Texture3d.TextureUse.NormalMap)) else Nil;
-        let baked = if (entry#lightmapped) Scene3d.lightmapOfFields(head#fields) |> Option.toList
-                        |> List.map(lm -> ("lightmap の絵", lm#texture, Texture3d.TextureUse.Lightmap(lm#colorSpace))) else Nil;
-        List.flatten(reads :: normal :: baked :: Nil)
+            drawRows(gl, state, gen, ctx#camera, pass, ctx#eye, ctx#source, ready, ctx#held, Render3d.GlStatic.inputsOf(inputs, c), c#carried#rows#list), inputs#carried)
 
     /// 深度を使い始める: viewport と scissor を合わせ、地の色と深度を scissor の中だけ消し、深度とカリングを有効にする。
     def beginScene(gl: GlContext, viewport: PixelBox, scissor: PixelBox, background: Option[Color]): Unit \ IO =
@@ -820,7 +813,10 @@ mod Render3d {
     /// 形の表で引き（無ければ番号を振って上げる）、GPU に置いたメッシュを返す。どちらでも lastUsed を今の世代にする。
     def meshEntry(gl: GlContext, state: State, gen: Int64, mesh: Mesh3d.Mesh3d): MeshEntry \ IO =
         let { meshes = meshes, meshEntriesRef = meshEntriesRef | _ } = state;
-        meshEntryIn(meshEntriesRef, Render3d.MeshTable.ensure(meshes, meshAllocator(gl, state), gen, mesh))
+        let slot = Render3d.MeshTable.slotOf(meshes, gen, mesh);
+        // WhyNot: 置き場に有る形でも MeshTable.ensure を通さない — 毎コマ全部の行で meshAllocator の閉包 2 つの record を作るだけになる。
+        if (Array.get(0, slot#vertexCount) >= 0) meshEntryIn(meshEntriesRef, slot#handle)
+        else meshEntryIn(meshEntriesRef, Render3d.MeshTable.ensure(meshes, meshAllocator(gl, state), gen, mesh))
 
     /// 形の表の番号 handle のメッシュ（Render3d.SceneList の形の番号の欄。行を流す前に meshEntry で上げてある）。
     /// 上げていない番号は添え字 0 の空の形（drawMeshRange が描かずに飛ばす）。
