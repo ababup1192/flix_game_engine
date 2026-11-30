@@ -11,6 +11,7 @@ lint・フック・make の口で止まる決まりはここに書かない（�
 | 名前の一部から宣言を探す | `bin/fge refactor search <語>` |
 | 関数・型の本文だけを読む | `bin/fge refactor show <Mod.名前>` |
 | 使う所・呼び手を全部（直す所の洗い出し） | `bin/fge refactor usages <Mod.名前> [--callers]` |
+| record の欄を読む・書く所 | `bin/fge refactor usages --label <欄> [--receiver <型>] [--read\|--write]` |
 | 使われていない pub | `bin/fge refactor usages --unused` |
 
 grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を落とす。文字列・文書・JSON の値は grep のままで良い。詳しい表は `/flix-docs`。

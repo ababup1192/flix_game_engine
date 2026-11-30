@@ -87,27 +87,52 @@ func RunSearchFirst(out io.Writer, root, fallback string, in io.Reader) int {
 	if seen, readable := markInTranscript(agentTranscript(payload), searchFirstMark); !readable || seen {
 		return 0
 	}
-	name := nameOfPattern(pat)
 	project := projectRootOf(at)
-	if name == "" || project == "" {
+	if project == "" {
 		return 0
 	}
-	answer, late := runRefactor(project, time.Until(deadline), "usages", name)
+	args, strong := searchArgs(pat)
+	if args == nil {
+		return 0
+	}
+	query := strings.Join(args, " ")
+	answer, late := runRefactor(project, time.Until(deadline), append([]string{"usages"}, args...)...)
 	switch {
-	case late && strongName(pat):
+	case late && strong:
 		if seen, readable := markInTranscript(agentTranscript(payload), lateMark); !readable || seen {
 			return 0
 		}
 		denyWith(out, fmt.Sprintf("%s 索引が %s の答えに間に合わなかった（裏で作っている）。grep の代わりに打つ: cd %s && bin/fge refactor usages %s"+
-			"（本文は show <Mod.名前>・宣言は search <語>）。字で探すのが正しい物（文字列・コメント・ログ・文書）なら、同じ grep をもう一度流せば通る。",
-			lateMark, name, project, name))
-	case firstHit.MatchString(answer):
+			"（%s）。字で探すのが正しい物（文字列・コメント・ログ・文書）なら、同じ grep をもう一度流せば通る。",
+			lateMark, query, project, query, searchHint(args)))
+	case firstHit.MatchString(answer) || args[0] == "--label" && strings.Contains(answer, "--receiver"):
 		denyWith(out, fmt.Sprintf("%s grep の代わりに索引で引いた（cd %s && bin/fge refactor usages %s）:\n%s\n"+
 			"この答えで足りなければ、同じ grep をもう一度流せば通る（止めるのはこの担当の最初の 1 回だけ）。"+
-			"本文は bin/fge refactor show <Mod.名前>、宣言の一覧は search <語>。文字列・文書・JSON の値は grep のままで良い。",
-			searchFirstMark, project, name, clip(answer, 60)))
+			"%s。文字列・文書・JSON の値は grep のままで良い。",
+			searchFirstMark, project, query, clip(answer, 60), searchHint(args)))
 	}
 	return 0
+}
+
+// searchArgs は grep の字から usages に渡す引数と、索引の答えを見ずに止めてよいか（strong）を返す。引けなければ nil。
+// WhyNot: record の欄の形（`e#x`・`x =`）を名前の形の後に回さない。`w#gauge` から名前の語を取ると、w か gauge のどちらとも決まらない。
+// WhyNot: 欄の候補が並ぶだけの答え（同じ名前の欄が別の型にもある）でも止める。候補の型と --receiver が次の 1 手になる。
+func searchArgs(pat string) (args []string, strong bool) {
+	if label := fieldLabelOf(pat); label != "" {
+		return []string{"--label", label}, true
+	}
+	if name := nameOfPattern(pat); name != "" {
+		return []string{name}, strongName(pat)
+	}
+	return nil, false
+}
+
+// searchHint は止めた理由の後ろに添える、次に打つ口の案内。
+func searchHint(args []string) string {
+	if args[0] == "--label" {
+		return "欄が別の型にもあれば --receiver <型> か <型>#" + args[1] + " で 1 つに・書きだけは --write・読みだけは --read・直の読み書きの一覧は field-sites --label " + args[1]
+	}
+	return "本文は bin/fge refactor show <Mod.名前>・宣言の一覧は search <語>"
 }
 
 func denyWith(out io.Writer, reason string) {

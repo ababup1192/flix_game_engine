@@ -2,7 +2,8 @@ package hooks
 
 // hook-search-nudge (PostToolUse・Grep / Bash) — .flix の名前を字で探した後に、索引で引く道具を案内する。
 //
-// 当てる形: Grep の道具か、Bash の grep・rg・git grep で、探す字が名前（`def 名前`・`Mod.名前`・camelCase の語）で、
+// 当てる形: Grep の道具か、Bash の grep・rg・git grep で、探す字が名前（`def 名前`・`Mod.名前`・camelCase の語）か
+// record の欄（`e#x`・`x =`・`{ x =`）で、
 // 探す先が .flix（glob・type・パス・--include の .flix か、src/・test/ の下）の物。案内は additionalContext で返し、
 // 呼び出しは止めない。担当（セッション × サブエージェント × 記録のファイル）ごとに、名前の字の検索を数え、
 // 1 回目と、その後 Every 回ごとに案内する（数は <cache>/fge/search-nudge/<担当のハッシュ> に持つ）。
@@ -109,7 +110,7 @@ func nameSearchOf(p Payload, suffix string) (pat, dir string, ok bool) {
 	if pat := ti.str("pattern"); pat != "" && ti.str("command") == "" {
 		target := ti.str("glob") + " " + ti.str("path") + " " + ti.str("type")
 		at := resolveDir(cwd, ti.str("path"))
-		if !nameLike(pat) && !(lowerNameLike(pat) && namesFlixFile([]string{ti.str("path")}, suffix)) {
+		if !nameLike(pat) && fieldLabelOf(pat) == "" && !(lowerNameLike(pat) && namesFlixFile([]string{ti.str("path")}, suffix)) {
 			return "", "", false
 		}
 		if flixTarget(target, suffix) || ti.str("type") == "flix" {
@@ -144,7 +145,7 @@ func nameSearchOf(p Payload, suffix string) (pat, dir string, ok bool) {
 			}
 			rest = append(rest, w)
 		}
-		if pat == "" || !nameLike(pat) && !(lowerNameLike(pat) && namesFlixFile(rest, suffix)) {
+		if pat == "" || !nameLike(pat) && fieldLabelOf(pat) == "" && !(lowerNameLike(pat) && namesFlixFile(rest, suffix)) {
 			continue
 		}
 		if flixTarget(strings.Join(rest, " ")+" "+seg, suffix) || searchesFlixProject(seg, rest, dir) {
@@ -180,6 +181,29 @@ func nameLike(pat string) bool {
 		}
 	}
 	return false
+}
+
+var (
+	fieldHash   = regexp.MustCompile(`#([a-z][A-Za-z0-9_]*)`)
+	fieldAssign = regexp.MustCompile(`^\^?\s*(?:[{,]\s*)?([a-z][A-Za-z0-9_]*)\s*=(?:$|[^=>~])`)
+	fieldSpace  = strings.NewReplacer(`[[:space:]]*`, " ", `[[:space:]]+`, " ", `[[:space:]]\+`, " ", `\s*`, " ", `\s+`, " ",
+		`\s\+`, " ", `\s`, " ", ` *`, " ", ` +`, " ", ` \+`, " ", `\{`, "{", `\#`, "#", `\b`, "", `\=`, "=")
+)
+
+// fieldLabelOf は探す字が record の欄を探す形（`e#x`・`#x`・`x =`・`{ x =`・`, x =`）なら欄の名前 x を返す。違えば空。
+// WhyNot: `x ==`・`x =>`・`x !=`・`x <=` は欄の形と見ない。比べる式・match の腕・関数の型を探す grep まで止めてしまう。
+// WhyNot: 頭が欄の名前でない `let x =`・`def x =` は見ない。局所の名前と def の宣言は欄ではない。
+func fieldLabelOf(pat string) string {
+	for _, alt := range strings.Split(strings.ReplaceAll(pat, `\|`, "|"), "|") {
+		alt = fieldSpace.Replace(alt)
+		if m := fieldHash.FindStringSubmatch(alt); m != nil && !flixKeyword[m[1]] {
+			return m[1]
+		}
+		if m := fieldAssign.FindStringSubmatch(alt); m != nil && !flixKeyword[m[1]] && m[1] != "let" {
+			return m[1]
+		}
+	}
+	return ""
 }
 
 var allCaps = regexp.MustCompile(`^[A-Z][A-Z0-9_]+$`)

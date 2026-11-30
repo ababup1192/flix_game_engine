@@ -212,3 +212,82 @@ func TestSearchFirstLateStopDoesNotUseUpTheFirstStop(t *testing.T) {
 		t.Errorf("索引待ちで止めた後でも、答えのある最初の grep は止めるはず: %v %s", deny, reason)
 	}
 }
+
+func TestFieldLabelOfReadsTheLabelFromRecordFieldForms(t *testing.T) {
+	cases := map[string]string{
+		`press =`:            "press",
+		`gauge = `:           "gauge",
+		`#gauge`:             "gauge",
+		`w#gauge`:            "gauge",
+		`\#press`:            "press",
+		`{ press =`:          "press",
+		`\{ press =`:         "press",
+		`, press =`:          "press",
+		`^\s*press\s*=`:      "press",
+		`w#gauge = `:         "gauge",
+		`press = true`:       "press",
+		`TODO\|#hp`:          "hp",
+		`\bpress\b =`:        "press",
+		`press\s\+=\s*Some(`: "press",
+	}
+	for pat, want := range cases {
+		if got := fieldLabelOf(pat); got != want {
+			t.Errorf("%q: 欄 %q を引くはず（%q）", pat, want, got)
+		}
+	}
+}
+
+func TestFieldLabelOfLeavesComparisonsArrowsAndStringsAlone(t *testing.T) {
+	for _, pat := range []string{`press ==`, `press == true`, `x => y`, `case Some(x) =>`, `press != 0`, `press <= 3`,
+		`press >= 3`, `let press =`, `def press =`, `Game Over`, `press`, `#{`, `#[`, `"=" `, `a -> b`, `Press =`} {
+		if got := fieldLabelOf(pat); got != "" {
+			t.Errorf("%q は欄の形と見ないはず（%q）", pat, got)
+		}
+	}
+}
+
+func TestNameSearchOfCatchesRecordFieldGreps(t *testing.T) {
+	game, _ := firstFixture(t)
+	for _, c := range []string{`grep -rn "press =" src/`, `grep -rn "#gauge" src/`, `rg -n "gauge = " src`,
+		`grep -n "{ press =" src/World.flix`} {
+		p := Payload{"cwd": game, "tool_input": map[string]any{"command": c}}
+		if _, _, ok := nameSearchOf(p, ".flix"); !ok {
+			t.Errorf("欄の検索として拾うはず: %s", c)
+		}
+	}
+	for _, c := range []string{`grep -rn "press ==" src/`, `grep -rn "=> press" src/`, `grep -n "press =" docs/clock.md`} {
+		p := Payload{"cwd": game, "tool_input": map[string]any{"command": c}}
+		if _, _, ok := nameSearchOf(p, ".flix"); ok {
+			t.Errorf("比べる式・腕の矢印・文書の検索は拾わないはず: %s", c)
+		}
+	}
+}
+
+// labelScript は usages の引数をそのまま返し、欄の当たりを 1 行出す偽の bin/fge。
+const labelScript = "#!/bin/sh\necho \"usages $*\"\necho \"  src/World.flix:40:9  World.step  書き\"\n"
+
+func TestSearchFirstAnswersAFieldGrepWithUsagesLabel(t *testing.T) {
+	game, transcript := outlineFixture(t, labelScript)
+	deny, reason := runFirst(t, game, transcript, `grep -rn "press =" src/`)
+	if !deny || !strings.Contains(reason, "refactor usages --label press") || !strings.Contains(reason, "src/World.flix:40") ||
+		!strings.Contains(reason, "--receiver") {
+		t.Errorf("欄の grep は usages --label の答えと --receiver の案内で止めるはず: %v %s", deny, reason)
+	}
+}
+
+func TestSearchFirstStopsAFieldGrepOnTheCandidateTypes(t *testing.T) {
+	game, transcript := outlineFixture(t, "#!/bin/sh\necho 'refactor usages: 欄 scene は 2 個の型にあります。--receiver <型> か <型>#scene で 1 つに:'\necho '  A.B#scene（2 か所）'\n")
+	if deny, reason := runFirst(t, game, transcript, `grep -rn "w#scene" src/`); !deny || !strings.Contains(reason, "A.B#scene") {
+		t.Errorf("欄が別の型にもある時は、候補の型を返して止めるはず: %v %s", deny, reason)
+	}
+}
+
+func TestSearchFirstStopsAFieldGrepWithTheCommandWhenTheIndexIsLate(t *testing.T) {
+	game, transcript := outlineFixture(t, "#!/bin/sh\nsleep 5\n")
+	old := searchFirstLimit
+	searchFirstLimit = 200 * time.Millisecond
+	defer func() { searchFirstLimit = old }()
+	if deny, reason := runFirst(t, game, transcript, `grep -rn "#gauge" src/`); !deny || !strings.Contains(reason, "bin/fge refactor usages --label gauge") {
+		t.Errorf("索引が間に合わない時は、欄の usages --label を返して止めるはず: %v %s", deny, reason)
+	}
+}

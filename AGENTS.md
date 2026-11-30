@@ -26,6 +26,7 @@
 | 名前の一部から宣言を探す | `grep -rn "def foo"` / `"enum Foo"` | `bin/fge refactor search <語>` |
 | 関数・型の本文だけを読む | `grep -n -A30 "def foo"`・`sed -n 120,180p X.flix` | `bin/fge refactor show <Mod.名前>` |
 | 使う所・呼び手を全部（直す所の洗い出し） | `grep -rn "foo("`・`grep -rn "Mod.foo"` | `bin/fge refactor usages <Mod.名前> [--callers]` |
+| record の欄を読む・書く所 | `grep -rn "press ="`・`grep -rn "#press"` | `bin/fge refactor usages --label <欄> [--receiver <型>] [--read\|--write]` |
 | 使われていない pub | （grep では探せない） | `bin/fge refactor usages --unused` |
 
 grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を落とす。grep のままで良いのは文字列・文書（.md）・JSON の値・Makefile と設定だけ。
