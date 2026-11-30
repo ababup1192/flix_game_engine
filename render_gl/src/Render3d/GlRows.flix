@@ -81,22 +81,29 @@ mod Render3d.GlRows {
 
     /// pass 1 つの行 list のうちビルボードの行の前（firstBillboardRowOf の前）を順に描く（形は uploadRows で上げてある）。頂点の色と骨つきの行は、プログラムが替わる所でプログラムと場面の値（目・光・影か、奥行きの範囲）を付ける。
     /// 材質の行は材質のプログラムが替わる所で付け替え、描く物の無い材質の行は飛ばす。描き終えたら材質の絵を貼った unit の sampler を外す。
+    /// ready = この pass で場面の値を置き終えたプログラム（PassPrograms）。
     pub def drawRows(gl: GlContext, state: State, gen: Int64, camera: CameraData, pass: MaterialPass, eye: Vec3.Vec3, source: TextureSource,
-                     inputs: SceneInputs, list: SceneList): Unit \ IO =
-        drawRowsBetween(gl, state, gen, { camera = camera, pass = pass, eye = eye, source = source, inputs = inputs, list = list, bound = freshBound() },
+                     ready: PassPrograms, inputs: SceneInputs, list: SceneList): Unit \ IO =
+        drawRowsBetween(gl, state, gen, { camera = camera, pass = pass, eye = eye, source = source, inputs = inputs, list = list, bound = freshBound(), ready = ready },
                         0, firstBillboardRowOf(list))
+
+    /// pass 1 つの中で、場面の値（View・Proj・光・影・時刻・DepthOut・DepthRange）を置き終えたプログラムの番号。pass ごとに作り、その pass の
+    /// 持ち越した行・不透明の行・半透明の行で分け合う（2 回目からは useProgram だけ）。
+    // WhyNot: pass をまたいで分け合わない — 色の pass と奥行きの pass で DepthOut・DepthRange が違い、場面が違えば目と光が違う。
+    // WhyNot: 行ごとの uniform（Cutout・params・TexFlip・Lightmap・InstanceBase）をこれで飛ばさない — 同じプログラムでも行ごとに値が違う。
+    pub type alias PassPrograms = MutSet[Int32, Static]
 
     /// 行 list の半透明の行（firstBlendedRowOf から・計画が遠い物から並べた）を、深度を読むが書かずに α で重ねて描く（色の pass だけ）。無ければ何もしない。
     /// 混ぜ方は glBlendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA)。描き終えたら blend を切り深度の書き込みを戻す。
     pub def drawBlendedRows(gl: GlContext, state: State, gen: Int64, camera: CameraData, eye: Vec3.Vec3, source: TextureSource,
-                            inputs: SceneInputs, list: SceneList): Unit \ IO =
+                            ready: PassPrograms, inputs: SceneInputs, list: SceneList): Unit \ IO =
         let first = firstBlendedRowOf(list);
         if (first >= rowCountOf(list)) ()
         else {
             gl.depthMask(false);
             gl.enable(GlConst.BLEND);
             gl.blendFuncSeparate(GlConst.SRC_ALPHA, GlConst.ONE_MINUS_SRC_ALPHA, GlConst.ONE, GlConst.ONE_MINUS_SRC_ALPHA);
-            drawRowsBetween(gl, state, gen, { camera = camera, pass = MaterialPass.Color, eye = eye, source = source, inputs = inputs, list = list, bound = freshBound() },
+            drawRowsBetween(gl, state, gen, { camera = camera, pass = MaterialPass.Color, eye = eye, source = source, inputs = inputs, list = list, bound = freshBound(), ready = ready },
                             first, rowCountOf(list));
             gl.disable(GlConst.BLEND);
             gl.depthMask(true)
@@ -114,9 +121,11 @@ mod Render3d.GlRows {
             drawRowsFrom(gl, state, gen, frame, row + 1, n)
         }
 
-    /// drawRows の 1 回で行をまたいで変わらない物。list = 描く pass の行・bound = 今付いているプログラムと貼った unit（Render3d.Material.freshBound）。
+    /// drawRows の 1 回で行をまたいで変わらない物。list = 描く pass の行・bound = 今付いているプログラムと貼った unit（Render3d.Material.freshBound）・
+    /// ready = この pass で場面の値を置き終えたプログラム。
     type alias RowFrame = {
-        camera = CameraData, pass = MaterialPass, eye = Vec3.Vec3, source = TextureSource, inputs = SceneInputs, list = SceneList, bound = Array[Int32, Static]
+        camera = CameraData, pass = MaterialPass, eye = Vec3.Vec3, source = TextureSource, inputs = SceneInputs, list = SceneList, bound = Array[Int32, Static],
+        ready = PassPrograms
     }
 
     def drawRow(gl: GlContext, state: State, gen: Int64, frame: RowFrame, row: Int32): Unit \ IO =
@@ -137,7 +146,11 @@ mod Render3d.GlRows {
             if (mesh#program == Array.get(0, frame#bound)) ()
             else {
                 Array.put(mesh#program, 0, frame#bound);
-                useShapeProgram(gl, state, frame, skinned)
+                if (MutSet.memberOf(mesh#program, frame#ready)) gl.useProgram(mesh#program)
+                else {
+                    MutSet.add(mesh#program, frame#ready);
+                    useShapeProgram(gl, state, frame, skinned)
+                }
             };
             drawRowRange(gl, state, mesh#locs, frame, row)
         }
@@ -150,7 +163,7 @@ mod Render3d.GlRows {
             let look = { coverage = hasFlag(list, row, flagCoverage()), doubleSided = hasFlag(list, row, flagDoubleSided()) };
             if (hasFlag(list, row, flagSameBinding())) ()
             else {
-                useMaterial(gl, state, frame#camera, frame#pass, frame#bound, entry);
+                useMaterial(gl, state, frame#camera, frame#pass, frame#bound, frame#ready, entry);
                 bindMaterial(gl, state, gen, frame#source, frame#bound, entry, m, headAt(list, row))
             };
             drawWithLook(gl, look, () -> drawRowRange(gl, state, entry#uniforms#locs, frame, row))

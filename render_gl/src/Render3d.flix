@@ -646,7 +646,7 @@ mod Render3d {
         uploadRows(gl, state, gen, source, inputs, Render3d.StaticRows.itemCountOf(scene) + Render3d.StaticRows.multiMeshCountOf(scene))
 
     def drawPasses(gl: GlContext, state: State, gen: Int64, ctx: PassContext, inputs: SceneInputs): Unit \ IO =
-        inputs#passes |> List.forEach(match (spec, list) -> drawPass(gl, state, gen, ctx, inputs, spec, list))
+        inputs#passes |> List.forEach(match (spec, list) -> drawPass(gl, state, gen, ctx, MutSet.empty(Static), inputs, spec, list))
 
     /// 光の値 d の psxTarget を、描き先の矩形 viewport（GL の左下が原点の画素）にする（PS1 風の変種のディザの格子と頂点の丸めの描き先）。
     def withPsxTarget(viewport: PixelBox, d: LightData): LightData \ IO =
@@ -659,28 +659,28 @@ mod Render3d {
     /// 場面の pass spec の行 list を描く（形は uploadRows で上げてある）。色の pass は不透明の行 → ビルボードの行 → 半透明の行・奥行きの書き出しは不透明の行 → ビルボードの行。
     /// 持ち越した集まり（inputs#carried）の行は、不透明の行の前に描く（Render3d.GlStatic の頭）。
     // WhyNot: ビルボードの灰色と空の白を spec でなく scene#output で決めたままにする — 場面の pass が 1 つで spec と output が 1 対 1（空は行になっていない）。
-    def drawPass(gl: GlContext, state: State, gen: Int64, ctx: PassContext,
+    def drawPass(gl: GlContext, state: State, gen: Int64, ctx: PassContext, ready: Render3d.GlRows.PassPrograms,
                  inputs: SceneInputs, spec: ScenePassSpec, list: SceneList): Unit \ IO =
         let camera = ctx#camera;
         match spec {
             case ScenePassSpec.Color =>
                 bindShadowMap(gl, inputs#shadows);
                 Render3d.GlScreenPasses.bindMask(gl, ctx#aoMask);
-                drawCarriedRows(gl, state, gen, ctx, MaterialPass.Color, inputs);
-                drawRows(gl, state, gen, camera, MaterialPass.Color, ctx#eye, ctx#source, inputs, list);
+                drawCarriedRows(gl, state, gen, ctx, MaterialPass.Color, ready, inputs);
+                drawRows(gl, state, gen, camera, MaterialPass.Color, ctx#eye, ctx#source, ready, inputs, list);
                 drawBillboards(gl, state, ctx#billboard, camera, ctx#scene, list);
-                drawBlendedRows(gl, state, gen, camera, ctx#eye, ctx#source, inputs, list);
+                drawBlendedRows(gl, state, gen, camera, ctx#eye, ctx#source, ready, inputs, list);
                 Render3d.GlScreenPasses.bindMask(gl, ctx#aoMask |> Option.map(_ -> 0));
                 unbindShadowMap(gl, inputs#shadows)
             case ScenePassSpec.DepthOut(dr) =>
-                drawCarriedRows(gl, state, gen, ctx, MaterialPass.Depth(dr), inputs);
-                drawRows(gl, state, gen, camera, MaterialPass.Depth(dr), ctx#eye, ctx#source, inputs, list);
+                drawCarriedRows(gl, state, gen, ctx, MaterialPass.Depth(dr), ready, inputs);
+                drawRows(gl, state, gen, camera, MaterialPass.Depth(dr), ctx#eye, ctx#source, ready, inputs, list);
                 drawBillboards(gl, state, ctx#billboard, camera, ctx#scene, list)
         }
 
-    def drawCarriedRows(gl: GlContext, state: State, gen: Int64, ctx: PassContext, pass: MaterialPass, inputs: SceneInputs): Unit \ IO =
+    def drawCarriedRows(gl: GlContext, state: State, gen: Int64, ctx: PassContext, pass: MaterialPass, ready: Render3d.GlRows.PassPrograms, inputs: SceneInputs): Unit \ IO =
         Render3d.GlStatic.withValues(gl, inputs#instanceTexture, c ->
-            drawRows(gl, state, gen, ctx#camera, pass, ctx#eye, ctx#source, Render3d.GlStatic.inputsOf(inputs, c), c#carried#rows#list), inputs#carried)
+            drawRows(gl, state, gen, ctx#camera, pass, ctx#eye, ctx#source, ready, Render3d.GlStatic.inputsOf(inputs, c), c#carried#rows#list), inputs#carried)
 
     /// プログラム entry と材質 m で頭の物 head の batch を描く時に貼る絵の (知らせの中の呼び名, 名前, 使い方)（材質の絵・法線マップ・lightmap。描く時の知らせと同じ呼び名・同じ段の鍵）。
     def materialTextureNames(entry: MaterialEntry, m: Scene3d.MaterialFields, head: MeshDraw): List[TextureRead] =

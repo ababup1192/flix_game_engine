@@ -47,13 +47,18 @@ mod Render3d.Material {
     /// 材質を描く間に付けた物の控え。0 = 今のプログラム・1 = 貼った材質の絵の unit の数・2 = 法線マップを貼ったら 1・3 = lightmap を貼ったら 1。
     pub def freshBound(): Array[Int32, Static] \ IO = Array#{0, 0, 0, 0} @ Static
 
-    /// entry のプログラムが今の物と違えば付け替え、場面の値（目・光・影・時刻・出す物）を入れる。
-    pub def useMaterial(gl: GlContext, state: State, camera: CameraData, pass: MaterialPass, bound: Array[Int32, Static], entry: MaterialEntry): Unit \ IO =
+    /// entry のプログラムが今の物と違えば付け替え、この pass でまだなら（ready に無ければ）場面の値（目・光・影・時刻・出す物）を入れる。
+    pub def useMaterial(gl: GlContext, state: State, camera: CameraData, pass: MaterialPass, bound: Array[Int32, Static],
+                        ready: Render3d.GlRows.PassPrograms, entry: MaterialEntry): Unit \ IO =
         let program = entry#uniforms#program;
         if (program == Array.get(0, bound)) ()
         else {
             Array.put(program, 0, bound);
-            useMaterialProgram(gl, state, camera, pass, entry#uniforms)
+            if (MutSet.memberOf(program, ready)) gl.useProgram(program)
+            else {
+                MutSet.add(program, ready);
+                useMaterialProgram(gl, state, camera, pass, entry#uniforms)
+            }
         }
 
     /// 材質 m（頭の物 head）の cutout・params・絵・法線マップ・lightmap を、今付いている entry のプログラムへ入れ、貼った unit を bound に控える。
