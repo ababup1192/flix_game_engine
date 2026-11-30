@@ -1,4 +1,4 @@
-<!-- engine v0.121.0 / 生成: 2026-11-30 -->
+<!-- engine v0.122.0 / 生成: 2026-11-30 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_tools
