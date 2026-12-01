@@ -648,6 +648,8 @@ GL の backend（WebGL2 と PC の GL）は、場面の値（View・Proj・光�
 | PostStack（ポストエフェクト） | `App.withPostStackParams(w -> Stack, w -> PostParams)`。Stack は読み込みで 1 回作って Res に置く（`*.post.json` は `PostStack.loadOr`）。毎コマ動かす数（露出・ブルームとビネットの強さ・ピント・F 値・時刻）は `PostStack.noParams() \|> PostStack.withParams*` だけ | `App.withPostStack` で毎コマ `with*` の新しい Stack を返す・`noiseSize`・`mask` を動かす | Stack の参照が替わると手順の骨組みを毎コマ組み直す。`noiseSize`・`mask` はプログラムを作り直す | forbid の `post-stack-per-frame-stack`（知らせ） |
 | 回す物の中で「入っているか」を調べる | 先に `Set` / `Map` を 1 回作って引く | ループの中の `List.exists` / `List.memberOf` / `List.nth` | 頭から探すので物の数の二乗になる | `bin/fge quadratic`（新しく書いた行をコミットで止める） |
 
+`bin/fge view-perf` は、この表の「View の中で毎コマ作ると遅い」形を書いた時点で止める。入口は `Resources.view` に渡した式（`view =`・`withHudView` ほか全部がここを通る）で、そこから呼び出しを辿って届く def の中の `Scene3d.staticGroup`・`Mesh3d.from*`・`Texture3d.from*` は止める（コミットでは足した行だけ。今あるぶんは `--all` の一覧）。`Scene3d.material` / `withAlphaBlend` は値が毎コマ同じなら遅くないので知らせるだけ。軽いと決まった所は ゲームの `view-perf.local.json`（bin/lint-rules/ に置く・予定）の `exempt` に `"パス::def の名前"` と理由 1 行。読むのは `bin/fge refactor` の索引（`build/refactor/spans-resolved.tsv`）で、古ければコミット時に作り直す（温まっていれば 1 秒ほど・作り直しは数秒〜20 秒）。索引を作れない（型が通らない）差分は飛ばして知らせる。
+
 `@…-hint` は `FrameDiagnostics.Scene3dCounts` の数が 300 コマの内に 30 回を超えると 1 回出る知らせ（[scene3d.md](scene3d.md)）。
 
 ブラウザ（PC の Chrome・スマホ）で測る時の旗と比べ方は [web-export.md](web-export.md) の「ブラウザで重さを測る」。

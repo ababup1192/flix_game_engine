@@ -1,0 +1,67 @@
+# flixlint-spans 3 stage=resolved columns=kind,file,sl,sc,el,ec,sym,owner,extra adds=use,type-use,alias-decl,arg,param,aparam,alias-fields,inst
+def-decl	src/Engine.flix	3	13	3	17	Resources.view	Resources.view	pub ext=3:5:3:56
+param	src/Engine.flix	3	18	3	19	Resources.view	Resources.view	i=0 n=1 name=f type=(Int32)->Int32 tspan=3:21:3:35 reads=1 hidden=0 poly=0
+def-decl	src/Engine.flix	7	13	7	24	Scene3d.staticGroup	Scene3d.staticGroup	pub ext=7:5:7:45
+param	src/Engine.flix	7	25	7	26	Scene3d.staticGroup	Scene3d.staticGroup	i=0 n=1 name=n type=Int32 tspan=7:28:7:33 reads=1 hidden=0 poly=0
+def-decl	src/Engine.flix	8	13	8	21	Scene3d.material	Scene3d.material	pub ext=8:5:8:42
+param	src/Engine.flix	8	22	8	23	Scene3d.material	Scene3d.material	i=0 n=1 name=n type=Int32 tspan=8:25:8:30 reads=1 hidden=0 poly=0
+def-decl	src/Engine.flix	9	13	9	23	Scene3d.withParams	Scene3d.withParams	pub ext=9:5:9:58
+param	src/Engine.flix	9	24	9	25	Scene3d.withParams	Scene3d.withParams	i=0 n=2 name=k type=Int32 tspan=9:27:9:32 reads=1 hidden=0 poly=0
+param	src/Engine.flix	9	34	9	35	Scene3d.withParams	Scene3d.withParams	i=1 n=2 name=m type=Int32 tspan=9:37:9:42 reads=1 hidden=0 poly=0
+def-decl	src/Engine.flix	13	13	13	23	Mesh3d.fromArrays	Mesh3d.fromArrays	pub ext=13:5:13:44
+param	src/Engine.flix	13	24	13	25	Mesh3d.fromArrays	Mesh3d.fromArrays	i=0 n=1 name=n type=Int32 tspan=13:27:13:32 reads=1 hidden=0 poly=0
+def-decl	src/Engine.flix	14	13	14	24	Mesh3d.contentHash	Mesh3d.contentHash	pub ext=14:5:14:45
+param	src/Engine.flix	14	25	14	26	Mesh3d.contentHash	Mesh3d.contentHash	i=0 n=1 name=m type=Int32 tspan=14:28:14:33 reads=1 hidden=0 poly=0
+def-decl	src/Game.flix	3	9	3	14	Game.frame	Game.frame	ext=3:5:3:117
+param	src/Game.flix	3	15	3	16	Game.frame	Game.frame	i=0 n=1 name=t type=Int32 tspan=3:18:3:23 reads=4 hidden=0 poly=0
+def-use	src/Game.flix	3	34	3	40	Game.smooth	Game.frame	
+arg	src/Game.flix	3	41	3	42	Game.smooth	Game.frame	of=def-use at=3:34 i=0 n=1 aparam=0
+def-use	src/Game.flix	3	46	3	64	Scene3d.withParams	Game.frame	
+arg	src/Game.flix	3	65	3	66	Scene3d.withParams	Game.frame	of=def-use at=3:46 i=0 n=2 aparam=0
+arg	src/Game.flix	3	68	3	69	Scene3d.withParams	Game.frame	of=def-use at=3:46 i=1 n=2
+def-use	src/Game.flix	3	73	3	89	Scene3d.material	Game.frame	
+arg	src/Game.flix	3	90	3	91	Scene3d.material	Game.frame	of=def-use at=3:73 i=0 n=1 aparam=0
+def-use	src/Game.flix	3	95	3	114	Scene3d.staticGroup	Game.frame	
+arg	src/Game.flix	3	115	3	116	Scene3d.staticGroup	Game.frame	of=def-use at=3:95 i=0 n=1 aparam=0
+def-decl	src/Game.flix	6	9	6	13	Game.tail	Game.tail	ext=6:5:6:54
+param	src/Game.flix	6	14	6	15	Game.tail	Game.tail	i=0 n=1 name=t type=Int32 tspan=6:17:6:22 reads=1 hidden=0 poly=0
+def-use	src/Game.flix	6	33	6	51	Mesh3d.contentHash	Game.tail	
+arg	src/Game.flix	6	52	6	53	Mesh3d.contentHash	Game.tail	of=def-use at=6:33 i=0 n=1 aparam=0
+def-decl	src/Game.flix	8	9	8	15	Game.smooth	Game.smooth	ext=8:5:8:55
+param	src/Game.flix	8	16	8	17	Game.smooth	Game.smooth	i=0 n=1 name=t type=Int32 tspan=8:19:8:24 reads=1 hidden=0 poly=0
+def-use	src/Game.flix	8	35	8	52	Mesh3d.fromArrays	Game.smooth	
+arg	src/Game.flix	8	53	8	54	Mesh3d.fromArrays	Game.smooth	of=def-use at=8:35 i=0 n=1 aparam=0
+def-decl	src/Game.flix	11	9	11	13	Game.load	Game.load	ext=11:5:11:70
+def-use	src/Game.flix	11	25	11	44	Scene3d.staticGroup	Game.load	
+arg	src/Game.flix	11	45	11	46	Scene3d.staticGroup	Game.load	of=def-use at=11:25 i=0 n=1
+def-use	src/Game.flix	11	50	11	67	Mesh3d.fromArrays	Game.load	
+arg	src/Game.flix	11	68	11	69	Mesh3d.fromArrays	Game.load	of=def-use at=11:50 i=0 n=1
+def-decl	src/Game.flix	13	9	13	12	Game.hud	Game.hud	ext=13:5:13:39
+param	src/Game.flix	13	13	13	14	Game.hud	Game.hud	i=0 n=1 name=t type=Int32 tspan=13:16:13:21 reads=1 hidden=0 poly=0
+def-use	src/Game.flix	13	32	13	36	Game.tail	Game.hud	
+arg	src/Game.flix	13	37	13	38	Game.tail	Game.hud	of=def-use at=13:32 i=0 n=1 aparam=0
+def-decl	src/Game.flix	15	9	15	12	Game.app	Game.app	ext=15:5:16:61
+def-use	src/Game.flix	16	10	16	24	Resources.view	Game.app	
+arg	src/Game.flix	16	25	16	30	Game.frame	Game.app	of=def-use at=16:25 i=0 n=1 synth
+arg	src/Game.flix	16	25	16	30	Resources.view	Game.app	of=def-use at=16:10 i=0 n=1
+def-use	src/Game.flix	16	25	16	30	Game.frame	Game.app	
+def-use	src/Game.flix	16	33	16	47	Resources.view	Game.app	
+arg	src/Game.flix	16	48	16	51	Game.hud	Game.app	of=def-use at=16:48 i=0 n=1 synth
+arg	src/Game.flix	16	48	16	51	Resources.view	Game.app	of=def-use at=16:33 i=0 n=1
+def-use	src/Game.flix	16	48	16	51	Game.hud	Game.app	
+def-use	src/Game.flix	16	54	16	58	Game.load	Game.app	
+arg	src/Game.flix	16	58	16	60	Game.load	Game.app	of=def-use at=16:54 i=0 n=1
+def-decl	src/Game.flix	18	9	18	18	Game.lambdaApp	Game.lambdaApp	ext=18:5:19:50
+def-use	src/Game.flix	19	9	19	23	Resources.view	Game.lambdaApp	
+arg	src/Game.flix	19	24	19	49	Resources.view	Game.lambdaApp	of=def-use at=19:9 i=0 n=1
+def-use	src/Game.flix	19	29	19	46	Mesh3d.fromArrays	Game.lambdaApp	
+arg	src/Game.flix	19	47	19	48	Mesh3d.fromArrays	Game.lambdaApp	of=def-use at=19:29 i=0 n=1
+def-decl	src/Game.flix	21	9	21	13	Game.main	Game.main	ext=21:5:25:6
+match-arm	src/Game.flix	22	9	24	11		Game.main	match=22:9 pat=other at=22:13:22:22 guard=0
+match-site	src/Game.flix	22	9	24	11		Game.main	arms=1 wild=0 var=0 guard=0 enum=-
+def-use	src/Game.flix	22	25	22	28	Game.app	Game.main	
+arg	src/Game.flix	22	28	22	30	Game.app	Game.main	of=def-use at=22:25 i=0 n=1
+match-arm	src/Game.flix	23	9	24	11		Game.main	match=23:9 pat=wild at=23:13:23:14 guard=0
+match-site	src/Game.flix	23	9	24	11		Game.main	arms=1 wild=1 var=0 guard=0 enum=-
+def-use	src/Game.flix	23	17	23	26	Game.lambdaApp	Game.main	
+arg	src/Game.flix	23	26	23	28	Game.lambdaApp	Game.main	of=def-use at=23:17 i=0 n=1

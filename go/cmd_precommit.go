@@ -19,6 +19,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/notesrotate"
 	"github.com/ababup1192/flix_game_engine/go/internal/precommit"
 	"github.com/ababup1192/flix_game_engine/go/internal/quadratic"
+	"github.com/ababup1192/flix_game_engine/go/internal/viewperf"
 	"github.com/ababup1192/flix_game_engine/go/internal/recordwrap"
 	"github.com/ababup1192/flix_game_engine/go/internal/sprite"
 	"github.com/ababup1192/flix_game_engine/go/internal/stateshape"
@@ -68,6 +69,7 @@ func cmdPrecommit(out, errOut *strings.Builder, rest []string, _ bool) int {
 		"z-table":       lintOf(ztable.Run, abs),
 		"forbid":        lintOf(forbid.Run, abs),
 		"quadratic":     lintOf(quadratic.Run, abs),
+		"view-perf":     lintOf(viewperf.Run, abs),
 		"hoist":         lintOf(hoist.Run, abs),
 		"notes-rotate":  lintOf(notesrotate.Run, abs),
 		"record-wrap":   lintOf(recordwrap.Run, abs),

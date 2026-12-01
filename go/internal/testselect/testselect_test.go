@@ -163,7 +163,7 @@ func TestEngineWorldSrcSkipsOtherLayers(t *testing.T) {
 		"make check-docs-sync",
 		"make check-pkgs DIRS='bench/crowd2d bench/gl_parity bench/physics2d bench/scene3d bench/shader_cache_soak bench/sprite_stress bench/texture_upload bench/webgpu_check bench/webgpu_v1 bench/webgpu_v2'",
 		"make gl-parity",
-		"make go-test FRESH=.,precommit PKG=apidigest,apiindex,apireleased,docrefs,f32,fallback,flixdecl,forbid,headlessrun,quadratic",
+		"make go-test FRESH=.,precommit PKG=apidigest,apiindex,apireleased,docrefs,f32,fallback,flixdecl,forbid,headlessrun,quadratic,viewperf",
 		"make lint",
 		"make lint ONLY=template-rules",
 		"make new-game-check",

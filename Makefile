@@ -794,6 +794,7 @@ refactor-smoke: ### | engine の新しい型を使う小さな場面で check（
 #   max-lines      engine の src の .flix の行数の上限（超えた物は max-lines.json の exempt）
 #   value-discard  値を let _ = で捨てていないか（純粋な式だと Flix が呼び出しごと消す。docs/error-handling.md の決まり 3）
 #   quadratic      fold の中で蓄積を作り直す二乗の形（docs/performance.md「二乗を書かない」）
+#   view-perf      毎コマ通る View の中で staticGroup・Mesh3d.from*・材質を作っていないか（refactor の索引を読む。docs/performance.md の 12 節）
 #   hoist          ループの外に置いた式をラムダの中へ Flix が書き写す形（docs/performance.md）
 #   record-wrap    World が直接持つ大きな record を enum で包んでいるか（docs/flix-conventions.md「型の設計」）
 #   state-shape    状態の持ち方（Bool の欄の数・Option[Bool]・名指しの enum への case _・View の効果）
@@ -818,6 +819,7 @@ LINT_CMD_forbid        := forbid --all
 LINT_CMD_max-lines     := max-lines --all
 LINT_CMD_value-discard := value-discard --all
 LINT_CMD_quadratic     := quadratic --all
+LINT_CMD_view-perf      := view-perf --all
 LINT_CMD_hoist         := hoist --all
 LINT_CMD_record-wrap   := record-wrap --all
 LINT_CMD_state-shape   := state-shape --all
@@ -860,6 +862,7 @@ lint_sh = $(if $(LINT_CMD_$1),$(if $(filter $1,$(LINT_SELF_TEST)),bin/fge $(firs
 
 # ONLY が無い時は、今 0 件の物を 1 回で流す（コミット時のフックは触ったファイルだけを見るので、全量はここで見る）。
 # WhyNot: quadratic・fallback・jargon を既定の束にまだ入れない — 全量では前からの当たりが残っていて、ここが毎回赤になる。
+# WhyNot: view-perf も既定の束に入れない — 見る前に templates と bench の索引を作る（1 本数秒〜20 秒の java）。
 # WhyNot: 名前ごとのターゲットに分けて依存に並べない — make -j で並べると出力が混ざり、どの lint が落ちたか読めない。
 # WhyNot: 1 本ずつサブシェルで流す — 検査の 1 文が exit しても、後ろの lint の当たりを 1 回で見たい。
 LINT_DEFAULT := forbid max-lines value-discard hoist record-wrap state-shape doc-refs z-table f32 load-copy

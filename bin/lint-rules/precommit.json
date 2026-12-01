@@ -193,6 +193,17 @@
       }
     },
     {
+      "id": "view-perf",
+      "sub": "view-perf",
+      "flags": [],
+      "pass": "none",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ]
+      }
+    },
+    {
       "id": "hoist",
       "sub": "hoist",
       "flags": [],
