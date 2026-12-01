@@ -24,6 +24,28 @@ pub mod SoftRaster.Internal.DrawList {
         items = List[RItem]
     }
 
+    /// 作った絵（RasterReq#generated）を Pass の絵の表へ重ねる（同じ名前なら Pass の絵が勝つ）。
+    /// 実機は作った絵を GPU へ上げて名前で引かせるので、描き出しもファイルを経由せず同じ名前で引けるようにする。
+    def withGenerated(req: RasterReq, passImages: Map[String, PassImage]): Map[String, PassImage] \ IO =
+        match req#generated {
+            case Nil => passImages
+            case _   =>
+                let generated = req#generated |> List.foldLeft((acc, g) ->
+                    Map.insert(g#name, PassImage.Rgba8Unorm(argbImageOf(g#image)), acc), Map.empty());
+                Map.union(passImages, generated)
+        }
+
+    /// ImageData を TYPE_INT_ARGB の画像にする（辺が 0 以下か画素が足りない絵は、辺の 1 以上に切り上げた透明の画像）。
+    def argbImageOf(image: ImageData.ImageData): BufferedImage \ IO =
+        let w = Int32.max(1i32, image#width);
+        let h = Int32.max(1i32, image#height);
+        let out = new BufferedImage(w, h, 2i32);
+        if (Vector.length(image#argb) < w * h) out
+        else {
+            out.setRGB(0i32, 0i32, w, h, unchecked_cast(image#argb as Array[Int32, Static]), 0i32, w);
+            out
+        }
+
     /// 描く物を 1 列に並べ、読む絵を引いておく（drawAllInto と drawAllIntoHdr が同じこれを使う）。
     def planDraw(req: RasterReq, surfaces: List[SurfaceCmd],
                  extraFonts: Map[String, FontEntry], fontAntialias: FontAntialias,
@@ -120,9 +142,10 @@ pub mod SoftRaster.Internal.DrawList {
     /// texels = 縮んだターゲットへ拾う時のテクセル寸法（Some なら面は「その画素を拾うテクセルの点」で評価し、拾われない画素は飛ばす）。
     pub def drawAllInto(image: BufferedImage, req: RasterReq, surfaces: List[SurfaceCmd],
                     extraFonts: Map[String, FontEntry], fontAntialias: FontAntialias,
-                    extraImages: Map[String, PassImage],
+                    passImages: Map[String, PassImage],
                     warnLog: TexWarnLog, cache: Option[TextureCache],
                     texels: Option[(Int32, Int32)]): Unit \ IO = region rc {
+        let extraImages = withGenerated(req, passImages);
         let sf = Int32.toFloat64(req#scale);
         let plan = planDraw(req, surfaces, extraFonts, fontAntialias, extraImages, warnLog, cache);
         let textures = plan#textures;
@@ -159,8 +182,9 @@ pub mod SoftRaster.Internal.DrawList {
     /// 下書きは 0..1 なので、色が 1 を超える sprite は切られ、1 つの描き物の中の重なりは 8bit に丸めてから混ぜる（GL との近似）。
     pub def drawAllIntoHdr(canvas: HdrCanvas, req: RasterReq, surfaces: List[SurfaceCmd],
                        extraFonts: Map[String, FontEntry], fontAntialias: FontAntialias,
-                       extraImages: Map[String, PassImage],
+                       passImages: Map[String, PassImage],
                        warnLog: TexWarnLog, texels: Option[(Int32, Int32)]): Unit \ IO = region rc {
+        let extraImages = withGenerated(req, passImages);
         let sf = Int32.toFloat64(req#scale);
         let plan = planDraw(req, surfaces, extraFonts, fontAntialias, extraImages, warnLog, None);
         let textures = plan#textures;
@@ -184,7 +208,8 @@ pub mod SoftRaster.Internal.DrawList {
     /// drawAllInto の R32Float の描き先版。描くのは 3D の場面だけ（奥行きの絵の Pass。置き換えで赤に書く）。ほかの描き物は描かずに 1 回知らせる。
     pub def drawAllIntoR32(canvas: HdrCanvas, req: RasterReq, surfaces: List[SurfaceCmd],
                            extraFonts: Map[String, FontEntry], fontAntialias: FontAntialias,
-                           extraImages: Map[String, PassImage], warnLog: TexWarnLog): Unit \ IO =
+                           passImages: Map[String, PassImage], warnLog: TexWarnLog): Unit \ IO =
+        let extraImages = withGenerated(req, passImages);
         let sf = Int32.toFloat64(req#scale);
         let plan = planDraw(req, surfaces, extraFonts, fontAntialias, extraImages, warnLog, None);
         let (scenes, others) = List.partition(item -> match item {

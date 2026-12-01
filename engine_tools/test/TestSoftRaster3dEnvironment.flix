@@ -43,7 +43,7 @@ mod TestSoftRaster3dEnvironment {
               fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
                             ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
               outPath = "", shapeAntialias = true, textAntialias = true,
-              scenes = { at = Vec2.zero(), clip = None, scene = scene } :: Nil };
+              scenes = { at = Vec2.zero(), clip = None, scene = scene } :: Nil, generated = Nil };
         SoftRaster.renderToImageFull(req, Nil, Map.empty(), Map.empty())
 
     def channelAt(img: BufferedImage, shift: Int32, x: Int32, y: Int32): Int32 \ IO = Int32.bitwiseAnd(Int32.logicalRightShift(dist = shift, img.getRGB(x, y)), 255)

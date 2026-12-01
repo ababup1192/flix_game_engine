@@ -1252,6 +1252,8 @@
   `pub eff GpuResources { def updateTileBuffer(vaoId: GpuHandle.TileVao, instances: List[GameEngine.TileInstance]): (GpuHandle.TileVao, Int32) }`
 - 実行時に生成した画素を、名前付きテクスチャとして使えるようにする。
   `pub eff GpuResources { def ensureTexture(name: String, key: String, width: Int32, height: Int32, argb: Vector[Int32]): Unit }`
+- ensureTexture で上げた絵を GPU から捨て、同じ名前と key で上げ直せる状態に戻す。
+  `pub eff GpuResources { def dropTexture(name: String): Unit }`
 - アトラスにまだ無い字を、いま生成してアトラスに足す。
   `pub eff GpuResources { def ensureGlyphs(textureName: String, codepoints: Set[Int32]): Unit }`
 - `pub eff GpuResources { def getFontAtlas(name: String): FontAtlas }`

@@ -145,6 +145,11 @@ pub mod App {
     /// （同じ key の間は GPU へ上げ直さない）、baked = PxSpriteAtlas.bake の生成結果。
     pub type alias AtlasUpload = { texture = String, key = String, baked = PxSpriteAtlas.Baked }
 
+    /// コードで作った絵 1 枚の受け渡し。
+    /// name = 絵を引くときの名前（project.json の textures の名前と重ねない）、key = その画素の中身を決める全入力を
+    /// 1 文字列にまとめた物（同じ key の間は GPU へ上げ直さない・headless の描き出しの cache の鍵にも入る）、image = 画素。
+    pub type alias GeneratedTexture = { name = String, key = String, image = ImageData.ImageData }
+
     /// App の中身（欄の意味は右の // コメント・束の中の欄は App.Internal.RecFields の *Fields）。ゲームからは読まず、ビルダー（addSystem / withView など）で組む。
     /// w はゲームが持ち込む World の型、ef はシステム・絵・音・終了判定が帯びる効果（外の世界に触れる処理）の行
     /// （純粋なゲームは ef = {}）。
@@ -184,7 +189,7 @@ pub mod App {
           look = App.Internal.RecFields.LookOf.LookOf({ view = None, passes = _ -> checked_ecast(Render.passPlan(Nil)),
               postStack = None, screenClear = Color.rgb(0.0, 0.0, 0.0), camera = None, zoom = None, cameraBounds = None,
               parallaxLayers = Nil, hudView = None, letterboxView = None, staticLayers = None,
-              preload3d = None, autoPreload3d = AutoPreload3d.Cover, tileLayers = None, spriteAtlases = _ -> Nil, pixelSnap = _ -> 0.0 }),
+              preload3d = None, autoPreload3d = AutoPreload3d.Cover, tileLayers = None, spriteAtlases = _ -> Nil, generatedTextures = _ -> Nil, pixelSnap = _ -> 0.0 }),
           sound = App.Internal.RecFields.SoundOf.SoundOf({ audio = _worlds -> checked_ecast(Nil), sustained = _world -> checked_ecast(Nil), mixer = None }),
           tools = App.Internal.RecFields.ToolsOf.ToolsOf({ debugView = None, worldDump = None, annotationContext = None, statusLine = None,
               remoteRender = None, shot = None, remoteHandlers = Nil, fingerprint = None }),
@@ -301,6 +306,23 @@ pub mod App {
     /// 生成する仕事（bake）は World 側で 1 度だけ済ませ、ここには生成結果を渡すこと。
     pub def withSpriteAtlases(f: w -> List[AtlasUpload], app: App[w, ef]): App[w, ef] =
         App.App(App.Internal.RecFields.mapLook(g -> { spriteAtlases = f | g }, rec(app)))
+
+    /// コードで作った画素を、名前付きテクスチャとして使えるようにする（地形のむら・ミニマップ・マスクなど）。
+    /// withSpriteAtlases と同じ一覧に載り、同じ寿命を持つ:
+    /// - 毎コマ f を評価し、key が前のコマと同じ絵は GPU へ上げ直さない。
+    /// - 前のコマの一覧にあって今のコマに無い名前は GPU から捨てる（この 2 つの口で載せた名前だけ。project.json の textures の絵と
+    ///   Platform.GpuResources.ensureTexture を直に呼んだ絵には触らない）。捨てた名前を同じコマでまだ描くと、絵が無い時と同じ扱いになる。
+    /// - 画面ごとに一覧から外れる絵は、外れるたびに上げ直しになる。残したい絵は一覧に載せ続けること。
+    /// - ポーズ中・読み込み中も f は毎コマ評価される。
+    /// 画素は World か Resources に作り置きし、f は一覧を返すだけにすること（毎コマ塗らない）。key が 30 コマ続けて変わると警告する。
+    /// 画面なしの描き出し（HeadlessRender）には App.generatedTexturesOf で同じ一覧を渡せる。
+    pub def withGeneratedTextures(f: w -> List[GeneratedTexture], app: App[w, ef]): App[w, ef] =
+        App.App(App.Internal.RecFields.mapLook(g -> { generatedTextures = f | g }, rec(app)))
+
+    /// world の 1 コマで GPU に置く、作った絵の一覧（withSpriteAtlases の絵 + withGeneratedTextures の絵。同じ名前は後の方）。
+    /// 画面なしの描き出しが実機と同じ絵を得る口で、空の画素の絵は含めない。
+    pub def generatedTexturesOf(app: App[w, ef], world: w): List[GeneratedTexture] =
+        App.Internal.Paint.generatedTexturesIn(rec(app), world)
 
     /// 「1 度だけ GPU に生成して使い回す静的な絵」を 1 層で宣言する（id が "" の withStaticLayers と同じ）。key は静的な中身を決める全入力を
     /// 1 文字列にまとめたキャッシュキー（フロア id・テーマ・作り直しの世代番号など）で、変わったときだけエンジンが作り直す。

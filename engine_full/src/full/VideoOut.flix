@@ -238,7 +238,7 @@ pub mod VideoOut {
                     design = cfg#design, scale = cfg#scale, background = cfg#background,
                     texturePath = paths, fontTtf = cfg#fontTtf,
                     fontAtlas = cfg#fontAtlas, outPath = framePath(video#outDir, index),
-                    shapeAntialias = cfg#shapeAntialias, textAntialias = cfg#textAntialias, scenes = Render.drawScenes3d(items0) };
+                    shapeAntialias = cfg#shapeAntialias, textAntialias = cfg#textAntialias, scenes = Render.drawScenes3d(items0), generated = cfg#generated };
         // 字の縁の表は RenderCache.writeFramePng と同じ空（鍵と SoftRaster の塗りを同じ値から出す）。
         { req = req, surfaces = surfaces, extraFonts = video#extraFonts, fontAntialias = Map.empty() }
 

@@ -158,7 +158,7 @@ pub mod DrawHash {
         case { drawables = drawables, polygons = polygons, design = design, scale = scale,
                background = background, texturePath = texturePath, fontTtf = fontTtf,
                fontAtlas = fontAtlas, outPath = _outPath, shapeAntialias = shapeAntialias,
-               textAntialias = textAntialias, scenes = scenes } =>
+               textAntialias = textAntialias, scenes = scenes, generated = generated } =>
             putVec2(out, design);
             out.writeInt(scale);
             putColor(out, background);
@@ -179,6 +179,21 @@ pub mod DrawHash {
                 putStr(out, "scenes");
                 putSize(out, List.length(scenes));
                 scenes |> List.forEach(putScene3d(out))
+            };
+            // 作った絵（App.withGeneratedTextures）は、引く名前の物だけ名前と key と大きさを鍵に入れる（key は呼び手が中身ごとに替える約束）。
+            // 作った絵の無い絵の鍵は、欄を足す前と同じ。
+            // WhyNot: 画素を畳まない — 1 コマごとに全画素を SHA に通すと、cache で省きたい費用が鍵づくりで先に出る。
+            let usedGenerated = generated |> List.filter(g -> Set.memberOf(g#name, used)) |> Sort.sortStableBy(g -> g#name);
+            if (List.isEmpty(usedGenerated)) ()
+            else {
+                putStr(out, "generated");
+                putSize(out, List.length(usedGenerated));
+                usedGenerated |> List.forEach(g -> {
+                    putStr(out, g#name);
+                    putStr(out, g#key);
+                    out.writeInt(g#image#width);
+                    out.writeInt(g#image#height)
+                })
             }
     }
 

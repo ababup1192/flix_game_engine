@@ -99,6 +99,10 @@ pub mod PxSpriteAtlas {
         if (x < 0 or y < 0 or x >= baked#side or y >= baked#side) 0
         else Vector.get(y * baked#side + x, baked#pixels)
 
+    /// アトラスの画素を、描き手へ渡す ImageData にする（正方形・side が 0 の空のアトラスは 0×0）。
+    pub def toImage(baked: Baked): ImageData.ImageData =
+        { width = baked#side, height = baked#side, argb = baked#pixels }
+
     /// 生成した絵の一覧を「幅と高さを持つ絵の一覧」へ写す（HeadlessRender.imagePngs / imageTextureInfo 用。アトラスは正方形）。
     /// 生成の道具は engine_world の型を知らないので、素の形に直してから渡す。
     pub def asImages(uploads: List[{ texture = String, baked = Baked | r }]):

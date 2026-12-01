@@ -648,6 +648,10 @@ mod RenderPaint {
                                    () -> noteDiagnostics(paint, d -> { textureUploads = name :: d#textureUploads | d }),
                                    name, key, width, height, argb)
 
+    /// Platform.GpuResources.dropTexture の中身（決まりは TextureTable.dropTexture）。
+    pub def dropTexture(gl: GlContext, paint: Paint, name: String): Unit \ IO =
+        TextureTable.dropTexture(glUploads(gl), textureTables(paint), name)
+
     /// GL で絵を上げる関数の組。
     pub def glUploads(gl: GlContext): TextureTable.Uploads =
         { createArgb = (width, height, argb) -> RenderTexture.loadTextureFromPixels(gl, width, height, argb),

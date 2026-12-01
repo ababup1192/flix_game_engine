@@ -24,6 +24,7 @@ mod TestRenderPasses {
         { design = { x = 4.0, y = 4.0 }, scale = scale,
           background = { r = 0.0, g = 0.0, b = 0.0 },
           texturePath = Map.empty(),
+          generated = Nil,
           fontTtf = "../templates/game-starter/assets/Xolonium-Regular.ttf",
           fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
                         ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
@@ -105,8 +106,23 @@ mod TestRenderPasses {
             { drawables = DrawCmd.make({ position = { x = 1.0, y = 1.0 } | DrawCmd.toSpec(drawable("paper")) }) :: Nil,
               polygons = Nil, design = c#design, scale = c#scale, background = c#background,
               texturePath = c#texturePath, fontTtf = c#fontTtf, fontAtlas = c#fontAtlas,
-              outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil };
+              outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil, generated = Nil };
         let img = SoftRaster.renderToImageFull(req, Nil, Map.empty(), Map#{"paper" => SoftRaster.PassImage.Rgba8Unorm(paper)});
+        Assert.assertEq(expected = (255, 0, 255, 0), channels(img.getRGB(2i32, 2i32)))
+
+    // 作った絵（RasterReq#generated）は、ファイルも Pass も経由せず名前で引かれる（実機が GPU へ上げた絵を名前で引くのと同じ）。
+    // 2×2（左上=緑・右下=赤）を design (1,1) に置き scale=2 で描くと、出力 (2,2) は元画像 (0,0) の緑になる。
+    @Test
+    def testRenderToImageFullDrawsGeneratedImage(): Unit \ {Assert, IO} =
+        let c = cfg(2);
+        let image = { width = 2, height = 2, argb = Vector#{ argb(255, 0, 255, 0), 0, 0, argb(255, 255, 0, 0) } };
+        let req: SoftRaster.RasterReq =
+            { drawables = DrawCmd.make({ position = { x = 1.0, y = 1.0 } | DrawCmd.toSpec(drawable("paper")) }) :: Nil,
+              polygons = Nil, design = c#design, scale = c#scale, background = c#background,
+              texturePath = c#texturePath, fontTtf = c#fontTtf, fontAtlas = c#fontAtlas,
+              outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil,
+              generated = { name = "paper", key = "k1", image = image } :: Nil };
+        let img = SoftRaster.renderToImageFull(req, Nil, Map.empty(), Map.empty());
         Assert.assertEq(expected = (255, 0, 255, 0), channels(img.getRGB(2i32, 2i32)))
 
     // シェーダー面の tex 場が pass の描き出し（extraImages）を読める。
@@ -122,7 +138,7 @@ mod TestRenderPasses {
         let req: SoftRaster.RasterReq =
             { drawables = Nil, polygons = Nil, design = c#design, scale = c#scale,
               background = c#background, texturePath = c#texturePath, fontTtf = c#fontTtf,
-              fontAtlas = c#fontAtlas, outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil };
+              fontAtlas = c#fontAtlas, outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil, generated = Nil };
         let texOf = chan -> ShaderDoc.Field.Tex({ name = "paper", chan = chan });
         let surface: SoftRaster.SurfaceCmd =
             { rect = { position = { x = 0.0, y = 0.0 }, size = { x = 4.0, y = 4.0 } },
@@ -178,7 +194,7 @@ mod TestRenderPasses {
             { drawables = light :: Nil,
               polygons = Nil, design = { x = 256.0, y = 256.0 }, scale = c#scale,
               background = c#background, texturePath = c#texturePath, fontTtf = c#fontTtf,
-              fontAtlas = c#fontAtlas, outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil };
+              fontAtlas = c#fontAtlas, outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil, generated = Nil };
         let img = SoftRaster.renderToImageFull(req, Nil, Map.empty(), Map.empty());
         Assert.assertEq(expected = (255, 255, 255, 255) :: (255, 0, 0, 0) :: Nil,
             channels(img.getRGB(128i32, 128i32)) :: channels(img.getRGB(0i32, 0i32)) :: Nil)

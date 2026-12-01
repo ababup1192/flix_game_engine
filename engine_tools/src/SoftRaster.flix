@@ -52,7 +52,8 @@ pub mod SoftRaster {
         outPath = String,
         shapeAntialias = Bool,
         textAntialias = Bool,
-        scenes = List[Scene3d.RenderCmd]
+        scenes = List[Scene3d.RenderCmd],
+        generated = List[{ name = String, key = String, image = ImageData.ImageData }]
     }
 
     /// 描画品質ヒントの 2 つ組（面の縁 / 文字の縁と送り幅）。本体と下書き（blendedDraw）へ

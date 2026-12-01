@@ -160,6 +160,10 @@ pub mod Platform {
         /// argb は width×height の行優先（PxSpriteAtlas.bake の出力そのまま）。
         def ensureTexture(name: String, key: String, width: Int32, height: Int32,
                           argb: Vector[Int32]): Unit
+        /// ensureTexture で上げた絵を GPU から捨て、同じ名前と key で上げ直せる状態に戻す。
+        /// ensureTexture を通っていない名前（project.json の textures の絵）は何もしない。
+        /// 知らない名前も何もしない（毎コマ「今のコマに無い名前」を渡されても壊れない）。
+        def dropTexture(name: String): Unit
         /// アトラスにまだ無い字を、いま生成してアトラスに足す。
         /// textureName は FontAtlas#textureName（どのフォントかの目印）。
         /// 実行中に計算で作った字やプレイヤーが入れた名前を、消さずにここで追加生成する。

@@ -1026,6 +1026,10 @@ pub mod RenderPaint.Internal.WebGpuPaint {
                 ensureTextureIn(paint, uploads, tables, name, key, width, height, argb);
                 k(())
             }
+            def dropTexture(name, k) = {
+                TextureTable.dropTexture(uploads, tables, name);
+                k(())
+            }
             def ensureGlyphs(textureName, codepoints, k) = {
                 ensureGlyphsIn(paint, fonts, textureName, codepoints);
                 k(())

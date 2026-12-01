@@ -14,6 +14,7 @@ mod TestRenderPassesHdr {
         { design = { x = 4.0, y = 4.0 }, scale = scale,
           background = { r = 0.0, g = 0.0, b = 0.0 },
           texturePath = Map.empty(),
+          generated = Nil,
           fontTtf = "../templates/game-starter/assets/Xolonium-Regular.ttf",
           fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
                         ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
@@ -50,7 +51,7 @@ mod TestRenderPassesHdr {
     def req(c: HeadlessRender.RenderConfig, drawables: List[GameEngine.Drawable]): SoftRaster.RasterReq =
         { drawables = drawables, polygons = Nil, design = c#design, scale = c#scale, background = c#background,
           texturePath = c#texturePath, fontTtf = c#fontTtf, fontAtlas = c#fontAtlas,
-          outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil }
+          outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil, generated = Nil }
 
     /// 本編（8bit）で images を surfaces で読んだ絵の (x, y) の画素。
     def screenPixel(images: Map[String, SoftRaster.PassImage], surfaces: List[SoftRaster.SurfaceCmd],

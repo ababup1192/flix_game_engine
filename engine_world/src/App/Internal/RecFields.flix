@@ -73,6 +73,8 @@ pub mod App.Internal.RecFields {
         // 毎フレーム「同じ key なら何もしない」で呼ばれるので、生成する仕事は World 側で 1 度だけ
         // 済ませ、ここは生成結果を渡すだけにする。
         spriteAtlases = w -> List[App.AtlasUpload],
+        // コードで作った画素（withGeneratedTextures）。spriteAtlases と同じ一覧へ流れて、同じ寿命で GPU に置かれる。
+        generatedTextures = w -> List[App.GeneratedTexture],
         // カメラを何 px の升目に吸着させるか（0 = 吸着しない）。ドット絵のゲームは 1 にする。
         // World から読むので、Doc を保存して値が変わればその場で効く。
         pixelSnap = w -> Float64

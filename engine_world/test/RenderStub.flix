@@ -16,6 +16,10 @@ mod RenderStub {
         case Preload(String, List[String], Int32)
         /// drawScene3d（場面の groups の名前）。
         case Draw3d(List[String])
+        /// ensureTexture（名前・key）。
+        case Ensure(String, String)
+        /// dropTexture（名前）。
+        case Drop(String)
     }
 
     pub def design(): Vec2.Vec2 = { x = 8.0, y = 8.0 }
@@ -61,7 +65,8 @@ mod RenderStub {
         } with handler Platform.GpuResources {
             def initTileBuffer(_instances, _k) = bug!("unused")
             def updateTileBuffer(_vaoId, _instances, _k) = bug!("unused")
-            def ensureTexture(_name, _key, _w, _h, _argb, k) = k(())
+            def ensureTexture(name, key, _w, _h, _argb, k) = { note(RenderOp.Ensure(name, key)); k(()) }
+            def dropTexture(name, k) = { note(RenderOp.Drop(name)); k(()) }
             def ensureGlyphs(_textureName, _codepoints, k) = k(())
             def getFontAtlas(_name, k) = k(atlas())
             def getTextureInfo(_name, k) = k(None)

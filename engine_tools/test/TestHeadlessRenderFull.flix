@@ -43,7 +43,7 @@ mod TestHeadlessRenderFull {
         let req: SoftRaster.RasterReq =
             { drawables = drawables, polygons = Nil, design = c#design, scale = c#scale, background = c#background,
               texturePath = c#texturePath, fontTtf = c#fontTtf, fontAtlas = c#fontAtlas, outPath = "${outDir()}/direct.png",
-              shapeAntialias = c#shapeAntialias, textAntialias = c#textAntialias, scenes = Nil };
+              shapeAntialias = c#shapeAntialias, textAntialias = c#textAntialias, scenes = Nil, generated = Nil };
         SoftRaster.renderFull(req, surface() :: Nil, fonts, Map.empty());
         Assert.assertEq(expected = bytesOf("${outDir()}/direct.png"), bytesOf("${outDir()}/full.png"))
 

@@ -35,7 +35,7 @@ mod TestDrawHash {
                   design = { x = 320.0, y = 180.0 }, scale = 2, background = { r = 0.0, g = 0.0, b = 0.1 },
                   texturePath = Map#{ "hero" => "assets/hero.png" }, fontTtf = "assets/ui.ttf",
                   fontAtlas = atlas(8.0), outPath = "gallery/a.png",
-                  shapeAntialias = false, textAntialias = true, scenes = Nil },
+                  shapeAntialias = false, textAntialias = true, scenes = Nil, generated = Nil },
           surfaces = surface(0.5) :: Nil,
           extraFonts = Map#{ "font_girl" => { ttf = "assets/girl.ttf", atlas = atlas(9.0) } }, fontAntialias = Map.empty() }
 
@@ -72,6 +72,31 @@ mod TestDrawHash {
         let i = inputs();
         Assert.assertFalse(differs({ files = Map.insert("/tmp/base/assets/hero.png", "h1", i#files) | i },
                                    { req = { texturePath = Map#{ "hero" => "/tmp/base/assets/hero.png" } | f#req } | f }))
+
+    // ── 作った絵（generated）──
+
+    /// "gen" を引く sprite を足し、作った絵 name を key で持たせた Frame。
+    def withGenerated(name: String, key: String): DrawHash.Frame =
+        let f = frame();
+        { req = { drawables = sprite("gen", 0.0) :: f#req#drawables,
+                  generated = { name = name, key = key, image = { width = 1, height = 1, argb = Vector#{ 0 } } } :: Nil | f#req } | f }
+
+    /// 引かれる作った絵の key が変われば別の鍵（headless の cache が外れて塗り直す）。
+    @Test
+    def testGeneratedKeyChangesKey(): Unit \ Assert =
+        Assert.assertTrue(keyOf(inputs(), withGenerated("gen", "k1")) != keyOf(inputs(), withGenerated("gen", "k2")))
+
+    /// key が同じなら同じ鍵（cache が当たる）。
+    @Test
+    def testGeneratedSameKeySameKey(): Unit \ Assert =
+        Assert.assertEq(expected = keyOf(inputs(), withGenerated("gen", "k1")), keyOf(inputs(), withGenerated("gen", "k1")))
+
+    /// 引かれない名前の作った絵は鍵に入らない（使わない絵を替えても塗り直さない）。
+    @Test
+    def testUnusedGeneratedKeyDoesNotChangeKey(): Unit \ Assert =
+        let f = frame();
+        Assert.assertEq(expected = base(),
+                        keyOf(inputs(), { req = { generated = { name = "other", key = "k9", image = { width = 1, height = 1, argb = Vector#{ 0 } } } :: Nil | f#req } | f }))
 
     // ── 命令が違えば違う ──
 

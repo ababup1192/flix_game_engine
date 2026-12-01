@@ -18,6 +18,10 @@ mod RenderPaintHandlers {
                 RenderPaint.ensureTexture(gl, paint, name, key, width, height, argb);
                 k(())
             }
+            def dropTexture(name, k) = {
+                RenderPaint.dropTexture(gl, paint, name);
+                k(())
+            }
             def ensureGlyphs(textureName, codepoints, k) = {
                 RenderPaint.ensureGlyphs(fonts, textureName, codepoints);
                 if (Set.isEmpty(codepoints)) ()

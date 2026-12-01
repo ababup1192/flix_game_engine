@@ -4,7 +4,7 @@
 mod TestTextureTable {
     import java.nio.ByteBuffer
     use RenderPaint.Internal.TextureTable.{Tables, Uploads, ensureRadialBuiltins, ensureTexture, isRadialBuiltinName, isTextureRead, putRadialBuiltins, putTexture}
-    use RenderPaint.Internal.TextureTable.{opaqueRgbaOf}
+    use RenderPaint.Internal.TextureTable.{opaqueRgbaOf, dropTexture}
 
     // ── 組み立て ──
 
@@ -60,6 +60,42 @@ mod TestTextureTable {
         putTexture(tables, "gen", manifest);
         ensureTexture(recordingUploads(log), tables, () -> (), "gen", "k1", 8, 8, pixels(64));
         let kept = Map.get("gen", Ref.get(tables#registryRef)) |> Option.map(info -> GpuHandle.textureIdInt(info#id));
+        Assert.assertEq(expected = (Nil, Some(5)), (Ref.get(log), kept))
+
+    // ── dropTexture ──
+
+    /// 上げた絵を捨てると GPU の絵（番号 100）を捨て、登録簿と key の控えから消える。
+    @Test
+    def testDropRemovesGpuTextureRegistryAndKey(): Unit \ {Assert, IO} =
+        let log = Ref.fresh(Static, Nil);
+        let tables = freshTables();
+        let uploads = recordingUploads(log);
+        ensureTexture(uploads, tables, () -> (), "gen", "k1", 8, 8, pixels(64));
+        dropTexture(uploads, tables, "gen");
+        Assert.assertEq(expected = ("create 8x8" :: "drop 100" :: Nil, false, false),
+                        (List.reverse(Ref.get(log)), Map.memberOf("gen", Ref.get(tables#registryRef)), Map.memberOf("gen", Ref.get(tables#textureKeyRef))))
+
+    /// 捨てた後に同じ name と key で上げ直すと、早期 return せずに作り直す（key の控えが消えている）。
+    @Test
+    def testReuploadAfterDropWithSameKey(): Unit \ {Assert, IO} =
+        let log = Ref.fresh(Static, Nil);
+        let tables = freshTables();
+        let uploads = recordingUploads(log);
+        ensureTexture(uploads, tables, () -> (), "gen", "k1", 8, 8, pixels(64));
+        dropTexture(uploads, tables, "gen");
+        ensureTexture(uploads, tables, () -> (), "gen", "k1", 8, 8, pixels(64));
+        Assert.assertEq(expected = "create 8x8" :: "drop 100" :: "create 8x8" :: Nil, List.reverse(Ref.get(log)))
+
+    /// manifest で読んだ絵（key を持たない名前・番号 5）は捨てず、知らない名前も何もしない。
+    @Test
+    def testDropLeavesManifestAndUnknownNames(): Unit \ {Assert, IO} =
+        let log = Ref.fresh(Static, Nil);
+        let tables = freshTables();
+        let uploads = recordingUploads(log);
+        putTexture(tables, "manifest", { id = GpuHandle.wrapTextureId(5), width = 8.0, height = 8.0 });
+        dropTexture(uploads, tables, "manifest");
+        dropTexture(uploads, tables, "unknown");
+        let kept = Map.get("manifest", Ref.get(tables#registryRef)) |> Option.map(info -> GpuHandle.textureIdInt(info#id));
         Assert.assertEq(expected = (Nil, Some(5)), (Ref.get(log), kept))
 
     /// 組み込みの放射の絵は、光と闇の 2 枚を RadialBuiltin の辺の長さで作って名前で置く。

@@ -146,6 +146,8 @@
   `pub def warnOnceWith(seen: Ref[Set[String], Static]): String -> Unit`
 - 生成したドット絵アトラス 1 枚ぶんの受け渡し。
   `pub type alias AtlasUpload = { texture = String, key = String, baked = PxSpriteAtlas.Baked }`
+- コードで作った絵 1 枚の受け渡し。
+  `pub type alias GeneratedTexture = { name = String, key = String, image = ImageData.ImageData }`
 - App の中身（欄の意味は右の // コメント・束の中の欄は App.Internal.RecFields の *Fields）。ゲームからは読まず、ビルダー（addSystem / withView など）で組む。
   `pub type alias Rec[w: Type, ef: Eff] = { fonts = List[String], debug = Bool, pipelinedRendering = Bool, diagnostics = Bool, sim = App.Internal.RecFields.SimOf[w, ef], look = App.Internal.RecFields.LookOf[w, ef], sound = App.Internal.RecFields.SoundOf[w, ef], tools = App.Internal.RecFields.ToolsOf[w, ef], loading = App.Internal.RecFields.LoadingOf[w], window = App.Internal.RecFields.WindowDeclOf[w], scenes = App.Internal.RecFields.ScenesOf[w] }`
 - 初期 World だけを持つ空の App。絵はまだ無い（withView で繋ぐまで何も描かない）。
@@ -178,6 +180,10 @@
   `pub def withPixelSnap(f: w -> Float64, app: App[w, ef]): App[w, ef]`
 - ドット絵のアトラス（PxSpriteAtlas.bake の生成結果）を、名前付きテクスチャとして
   `pub def withSpriteAtlases(f: w -> List[AtlasUpload], app: App[w, ef]): App[w, ef]`
+- コードで作った画素を、名前付きテクスチャとして使えるようにする（地形のむら・ミニマップ・マスクなど）。
+  `pub def withGeneratedTextures(f: w -> List[GeneratedTexture], app: App[w, ef]): App[w, ef]`
+- world の 1 コマで GPU に置く、作った絵の一覧（withSpriteAtlases の絵 + withGeneratedTextures の絵。同じ名前は後の方）。
+  `pub def generatedTexturesOf(app: App[w, ef], world: w): List[GeneratedTexture]`
 - 「1 度だけ GPU に生成して使い回す静的な絵」を 1 層で宣言する（id が "" の withStaticLayers と同じ）。key は静的な中身を決める全入力を
   `pub def withStaticLayer(key: w -> GameEngine.StaticKey, build: w -> List[Render.PlacedItem], app: App[w, ef]): App[w, ef]`
 - 静的層 1 つの宣言。id = 層の名前（区画の座標など・GPU バッファは id ごとに 1 本）・key = その層の中身を決める入力のキャッシュキー・
@@ -2262,6 +2268,8 @@
   `pub def regionOf(baked: Baked, sprite: String, frame: String): Option[Rect2.Rect2]`
 - 画素 1 個(ARGB)。範囲外・未 bake は透明 0。PNG 書き出し(SoftRaster.writeRadialPng)の
   `pub def pixelAt(baked: Baked, x: Int32, y: Int32): Int32`
+- アトラスの画素を、描き手へ渡す ImageData にする（正方形・side が 0 の空のアトラスは 0×0）。
+  `pub def toImage(baked: Baked): ImageData.ImageData`
 - 生成した絵の一覧を「幅と高さを持つ絵の一覧」へ写す（HeadlessRender.imagePngs / imageTextureInfo 用。アトラスは正方形）。
   `pub def asImages(uploads: List[{ texture = String, baked = Baked | r }]): List[{ name = String, width = Int32, height = Int32, pixelAt = (Int32, Int32) -> Int32 }]`
 - シェルフパッキング(棚詰め): items を与えられた順に左→右へ詰め、行に収まらなければ

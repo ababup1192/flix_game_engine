@@ -31,6 +31,17 @@ pub mod RenderPaint.Internal.TextureTable {
     pub def removeTexture(tables: Tables, name: String): Unit \ IO =
         Ref.put(Map.remove(name, Ref.get(tables#registryRef)), tables#registryRef)
 
+    /// ensureTexture で上げた絵を、GPU・登録簿・key の控えからまとめて消す（消した後は同じ name と key で上げ直せる）。
+    /// key の控えが無い名前（manifest で読んだ絵）と知らない名前は何もしない。
+    // WhyNot: removeTexture だけで済ませない — key の控えが残ると、同じ key での上げ直しが早期 return して絵が消えたままになる。
+    pub def dropTexture(uploads: Uploads, tables: Tables, name: String): Unit \ IO =
+        let keys = Ref.get(tables#textureKeyRef);
+        if (Map.memberOf(name, keys)) {
+            Map.get(name, Ref.get(tables#registryRef)) |> Option.forEach(info -> uploads#drop(info));
+            removeTexture(tables, name);
+            Ref.put(Map.remove(name, keys), tables#textureKeyRef)
+        } else ()
+
     /// RGB（1 画素 3 バイト）の頭 count 画素を、alpha を 255 にした RGBA（4 バイト）の新しい入れ物へ写す。
     /// 3 バイトの形式を持たない backend（WebGPU）が createImage で alpha の無い絵を広げる。
     // WhyNot: 1 画素ずつ get と put を呼ばない — 入れ物の呼び出しが画素の数の 4 倍になる。配列へまとめて取って広げ、1 回で写す。

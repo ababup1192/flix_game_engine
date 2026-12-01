@@ -13,7 +13,8 @@ pub mod HeadlessRender {
     import java.io.File
 
     /// ゲームごとに 1 回宣言する生成設定。design を `scale` 倍に拡大して出力する。
-    /// texturePath は DrawCmd.DrawableSpec#texture 名 → PNG パス。fontAtlas はメトリクス、fontTtf は実サイズ生成用 TTF。
+    /// texturePath は DrawCmd.DrawableSpec#texture 名 → PNG パス。generated = コードで作った絵（App.generatedTexturesOf の一覧）。
+    /// ファイルを経由せず名前で引かれ、cache の鍵には引かれた絵の name と key と大きさが入る。fontAtlas はメトリクス、fontTtf は実サイズ生成用 TTF。
     ///
     /// `shapeAntialias` は面の縁のなめらかさ。**画素の格子に乗せる絵（ドット絵）は false にする** —
     /// true のままだと、宣言したパレットに無い中間色が面の縁に湧く。
@@ -29,6 +30,7 @@ pub mod HeadlessRender {
         scale          = Int32,
         background     = Color,
         texturePath    = Map[String, String],
+        generated = List[{ name = String, key = String, image = ImageData.ImageData }],
         fontTtf        = String,
         fontAtlas      = FontAtlas,
         outDir         = String,
@@ -51,7 +53,7 @@ pub mod HeadlessRender {
     pub def defaults(): RenderConfig =
         { design = { x = 640.0, y = 360.0 }, scale = 2,
           background = { r = 0.0, g = 0.0, b = 0.0 },
-          texturePath = Map.empty(), fontTtf = "", fontAtlas = blankAtlas(),
+          texturePath = Map.empty(), generated = Nil, fontTtf = "", fontAtlas = blankAtlas(),
           outDir = "gallery", frameW = 640, frameH = 360,
           gifDelayMs = 66, gifFps = 15,
           shapeAntialias = true, textAntialias = true }
@@ -95,13 +97,18 @@ pub mod HeadlessRender {
               height = Int32.toFloat64(height) })
     }
 
+    /// 作った絵の一覧（RenderConfig#generated）から「名前 → テクスチャの寸法」を引く関数を作る（Render.drawWith に渡す）。
+    pub def generatedTextureInfo(generated: List[{ name = String, key = String, image = ImageData.ImageData }]):
+            String -> Option[{ id = GpuHandle.TextureId, width = Float64, height = Float64 }] =
+        imageTextureInfo(generated |> List.map(g -> { name = g#name, width = g#image#width, height = g#image#height }))
+
     def reqOf(cfg: RenderConfig, drawables: List[GameEngine.Drawable],
               polygons: List[GameEngine.PolygonRenderCmd], outPath: String): SoftRaster.RasterReq =
         { drawables = drawables, polygons = polygons,
           design = cfg#design, scale = cfg#scale, background = cfg#background,
           texturePath = cfg#texturePath, fontTtf = cfg#fontTtf, fontAtlas = cfg#fontAtlas,
           outPath = outPath,
-          shapeAntialias = cfg#shapeAntialias, textAntialias = cfg#textAntialias, scenes = Nil }
+          shapeAntialias = cfg#shapeAntialias, textAntialias = cfg#textAntialias, scenes = Nil, generated = cfg#generated }
 
     def pngPath(cfg: RenderConfig, name: String): String = "${cfg#outDir}/${name}.png"
     def gifPath(cfg: RenderConfig, name: String): String = "${cfg#outDir}/${name}.gif"

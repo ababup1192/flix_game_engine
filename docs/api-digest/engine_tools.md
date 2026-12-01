@@ -79,13 +79,15 @@
 
 ## HeadlessRender — `engine_tools/src/HeadlessRender.flix`
 - ゲームごとに 1 回宣言する生成設定。design を `scale` 倍に拡大して出力する。
-  `pub type alias RenderConfig = { design = Vec2.Vec2, scale = Int32, background = Color, texturePath = Map[String, String], fontTtf = String, fontAtlas = FontAtlas, outDir = String, frameW = Int32, frameH = Int32, gifDelayMs = Int32, gifFps = Int32, shapeAntialias = Bool, textAntialias = Bool }`
+  `pub type alias RenderConfig = { design = Vec2.Vec2, scale = Int32, background = Color, texturePath = Map[String, String], generated = List[{ name = String, key = String, image = ImageData.ImageData }], fontTtf = String, fontAtlas = FontAtlas, outDir = String, frameW = Int32, frameH = Int32, gifDelayMs = Int32, gifFps = Int32, shapeAntialias = Bool, textAntialias = Bool }`
 - 欠けた欄の落ち先。ゲームごとに違うのは design / outDir / フォント / 画風のつまみだけなので、
   `pub def defaults(): RenderConfig`
 - 走行中に作った絵（ドット絵アトラスなど）を PNG に落とし、
   `pub def imagePngs(outDir: String, images: List[{ name = String, width = Int32, height = Int32, pixelAt = (Int32, Int32) -> Int32 }]): Map[String, String] \ IO`
 - 同じ絵の一覧から「名前 → テクスチャの寸法」を引く関数を作る（Render.drawWith に渡す）。
   `pub def imageTextureInfo(images: List[{ name = String, width = Int32, height = Int32 | r }]): String -> Option[{ id = GpuHandle.TextureId, width = Float64, height = Float64 }]`
+- 作った絵の一覧（RenderConfig#generated）から「名前 → テクスチャの寸法」を引く関数を作る（Render.drawWith に渡す）。
+  `pub def generatedTextureInfo(generated: List[{ name = String, key = String, image = ImageData.ImageData }]): String -> Option[{ id = GpuHandle.TextureId, width = Float64, height = Float64 }]`
 - タイル層・静的層を CPU へ投影したぶんを申告する（予算は 動的 = total − static で見る）。
   `pub def noteStaticItems(cfg: RenderConfig, name: String, staticItems: List[a]): Unit \ IO`
 - 描画コマンド列を 1 枚の PNG に生成する（World を介さない場面や、投影済みの静止画に使う）。
@@ -300,7 +302,7 @@
 
 ## SoftRaster — `engine_tools/src/SoftRaster.flix`
 - ラスタライズ要求。design 解像度の Drawable 群を `scale` 倍に拡大して `outPath` に PNG 出力。
-  `pub type alias RasterReq = { drawables = List[GameEngine.Drawable], polygons = List[GameEngine.PolygonRenderCmd], design = Vec2.Vec2, scale = Int32, background = Color, texturePath = Map[String, String], fontTtf = String, fontAtlas = FontAtlas, outPath = String, shapeAntialias = Bool, textAntialias = Bool, scenes = List[Scene3d.RenderCmd] }`
+  `pub type alias RasterReq = { drawables = List[GameEngine.Drawable], polygons = List[GameEngine.PolygonRenderCmd], design = Vec2.Vec2, scale = Int32, background = Color, texturePath = Map[String, String], fontTtf = String, fontAtlas = FontAtlas, outPath = String, shapeAntialias = Bool, textAntialias = Bool, scenes = List[Scene3d.RenderCmd], generated = List[{ name = String, key = String, image = ImageData.ImageData }] }`
 - 追加フォント 1 本（既定フォント以外も混ぜて描き出すとき）。ttf = 実サイズ描き出し用の TTF、
   `pub type alias FontEntry = { ttf = String, atlas = FontAtlas }`
 - 字の縁を本ごとに決める表（テクスチャ名 "font_…" → ならすか）。表に無い本は絵全体の RasterReq#textAntialias に従う

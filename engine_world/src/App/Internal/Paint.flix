@@ -137,17 +137,41 @@ pub mod App.Internal.Paint {
             case () => plain
         }
 
-    /// 生成したアトラスを描画部へ渡しておく（同じ key の間は何も起きない）。
+    /// 作った絵の一覧（withSpriteAtlases の絵 + withGeneratedTextures の絵）の 1 コマぶん。
     /// 同じ名前が 2 つ来たら後の方だけを使う — 両方渡すと毎フレーム key が入れ替わり、
-    /// 大きさが違えば 1 枚ずつ GPU に置き去りになる。
-    def uploadAtlases(uploads: List[App.AtlasUpload]): Unit \ Platform.GpuResources =
-        uploads
-            |> List.foldLeft((acc, a) -> Map.insert(a#texture, a, acc), Map.empty())
-            |> Map.forEach((_, a) ->
-                if (a#baked#side > 0)
-                    Platform.GpuResources.ensureTexture(a#texture, a#key,
-                        a#baked#side, a#baked#side, a#baked#pixels)
-                else ())
+    /// 大きさが違えば 1 枚ずつ GPU に置き去りになる。空の画素の絵は載せない。
+    pub def generatedTexturesIn(r: App.Rec[w, ef], world: w): List[App.GeneratedTexture] =
+        let look = App.Internal.RecFields.lookOf(r);
+        let fromAtlases = (look#spriteAtlases)(world)
+            |> List.map(a -> { name = a#texture, key = a#key, image = PxSpriteAtlas.toImage(a#baked) });
+        List.append(fromAtlases, (look#generatedTextures)(world))
+            |> List.foldLeft((acc, t) -> Map.insert(t#name, t, acc), Map.empty())
+            |> Map.valuesOf
+            |> List.filter(t -> t#image#width > 0 and t#image#height > 0)
+
+    /// key が同じ名前のまま続けて変わったコマ数がここに届いたら、毎コマ画素を作り直していると知らせる。
+    // WhyNot: 小さくしない — テーマ替えや面の切り替えで数コマ続けて変わるのは正常。大きくもしない — 気づくまで毎コマの上げ直しの費用を払い続ける。
+    def rebuildWarnFrames(): Int32 = 30
+
+    def changedRunOf(seen: Map[String, GeneratedSeen], t: App.GeneratedTexture): Int32 =
+        match Map.get(t#name, seen) {
+            case None    => 0
+            case Some(s) => if (s#key == t#key) 0 else s#changedRun + 1
+        }
+
+    /// 今のコマの作った絵を描画部へ渡し（同じ key の間は何も起きない）、前のコマにあって今のコマに無い名前を捨てる。
+    /// 返すのは次のコマへ持ち回す覚え。
+    def syncGenerated(warnOnce: String -> Unit, textures: List[App.GeneratedTexture],
+                      seen: Map[String, GeneratedSeen]): Map[String, GeneratedSeen] \ Platform.GpuResources =
+        let live = textures |> List.foldLeft((acc, t) -> Map.insert(t#name, t, acc), Map.empty());
+        Map.forEach((name, _) -> if (Map.memberOf(name, live)) () else Platform.GpuResources.dropTexture(name), seen);
+        Map.forEach((name, t) -> {
+            Platform.GpuResources.ensureTexture(name, t#key, t#image#width, t#image#height, t#image#argb);
+            if (changedRunOf(seen, t) == rebuildWarnFrames())
+                warnOnce("[withGeneratedTextures] 絵 '${name}' の key が ${Int32.toString(rebuildWarnFrames())} コマ続けて変わっている — 毎コマ画素を作り直して GPU へ上げ直していないか（画素は World か Resources に作り置きする）")
+            else ()
+        }, live);
+        live |> Map.map(t -> { key = t#key, changedRun = changedRunOf(seen, t) })
 
     /// debug 有効時だけ、画面右上に小さく fps を出す絵を組む（無効なら空 = 本番に一切出ない）。
     /// fps 表示は withView を使うゲームのみ（view = None の自前描画ゲームには出ない）—
@@ -246,13 +270,19 @@ pub mod App.Internal.Paint {
     /// preload3d = 前のコマに描き手が返した、先に上げる集まりの進み具合と、その宣言の key（次のコマの ViewCtx#preload3d）。
     /// autoPreload = View に初めて出た staticGroup を先に作る所の状態（App.Internal.AutoPreload）。
     /// postSkeleton = 前のコマに組んだ後がけの骨組み（withPostStack・withPostStackParams）。
+    /// generated = 前のコマに withGeneratedTextures・withSpriteAtlases で載せた絵の名前 → その key と、key が続けて変わったコマ数
+    /// （今のコマに無い名前を捨てるのと、毎コマ上げ直しの知らせに使う）。
     pub type alias TileCache =
         { gen = Int32, entries = Map[String, (Int32, String, GpuHandle.TileVao, Int32)], passTargets = Set[String],
+          generated = Map[String, GeneratedSeen],
           preload3d = (Option[GameEngine.StaticKey], Scene3d.PreloadProgress), autoPreload = App.Internal.AutoPreload.State, postSkeleton = Option[PostStack.Skeleton] }
+
+    /// 作った絵 1 枚の前のコマの覚え。changedRun = key が前のコマと違った状態が続いたコマ数。
+    pub type alias GeneratedSeen = { key = String, changedRun = Int32 }
 
     /// まだ何も生成していない起動時の持ち回し。
     pub def freshTileCache(): TileCache =
-        { gen = 0, entries = Map.empty(), passTargets = Set.empty(), preload3d = (None, Scene3d.noPreload()), autoPreload = App.Internal.AutoPreload.fresh(), postSkeleton = None }
+        { gen = 0, entries = Map.empty(), passTargets = Set.empty(), generated = Map.empty(), preload3d = (None, Scene3d.noPreload()), autoPreload = App.Internal.AutoPreload.fresh(), postSkeleton = None }
 
     /// camera 無しでも zoom があれば「画面中央の world 点 = design/2」を軸に据える正規化。
     /// App.composeScene・App.visibleOf・resolvedCamera が同じ規則を共有するための 1 点
@@ -510,14 +540,14 @@ pub mod App.Internal.Paint {
         match built {
             case None        => (tileCache, glyphSeen, budgetWarned)
             case Some(frame) =>
-                uploadAtlases((App.Internal.RecFields.lookOf(r)#spriteAtlases)(world));
+                let generated = syncGenerated(warnOnce, generatedTexturesIn(r, world), tileCache#generated);
                 let (shown, preloaded, auto) = preloadAndCover(app, warnOnce, design, world, frame, tileCache);
                 let passList = shown#plan#passes;
                 renderPasses(warnOnce, design, shown#plan);
                 Option.forEach(drawLetterbox(warnOnce, design), shown#letterbox);
                 let letterboxItems = Option.getWithDefault(Nil, shown#letterbox);
                 let cacheSeen = { passTargets = passList |> List.foldLeft((acc, p) -> Set.insert(p#name, acc), tileCache#passTargets)
-                                  | { preload3d = preloaded, autoPreload = auto, postSkeleton = frame#postSkeleton | tileCache } };
+                                  | { generated = generated, preload3d = preloaded, autoPreload = auto, postSkeleton = frame#postSkeleton | tileCache } };
                 let retained = shown#retained;
                 let items = shown#items;
                 // 字の欠け照合はレンダーターゲットの中の字も一緒に見る（ターゲットも本編と

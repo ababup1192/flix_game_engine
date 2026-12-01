@@ -55,7 +55,7 @@ mod TestSoftRaster3d {
               fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
                             ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
               outPath = "", shapeAntialias = true, textAntialias = true,
-              scenes = cmdOf(scene) :: Nil };
+              scenes = cmdOf(scene) :: Nil, generated = Nil };
         SoftRaster.renderToImageFull(req, Nil, Map.empty(), Map.map(SoftRaster.PassImage.Rgba8Unorm, images))
 
     def render(scene: Scene3d.Scene3dCmd): BufferedImage \ IO = renderWith(black(), Map.empty(), scene)

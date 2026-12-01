@@ -142,6 +142,7 @@ mod TestPassPlan {
             def initTileBuffer(_instances, _k) = bug!("unused")
             def updateTileBuffer(_vaoId, _instances, _k) = bug!("unused")
             def ensureTexture(_name, _key, _w, _h, _argb, k) = k(())
+            def dropTexture(_name, k) = k(())
             def ensureGlyphs(_textureName, _codepoints, k) = k(())
             def getFontAtlas(_name, _k) = bug!("unused")
             def getTextureInfo(_name, k) = k(None)
