@@ -24,7 +24,7 @@ func exportReuseStamp(p exportWebPaths) string { return filepath.Join(p.Work, "e
 // WhyNot: --no-browser-check を指紋の外に置かない — 確かめずに組んだ書き出しを、確かめる呼び出しで使い回す。
 func exportInputsFingerprint(p exportWebPaths, o exportWebOptions, id string, enc webEncoders) (string, error) {
 	h := sha256.New()
-	fmt.Fprintf(h, "rev\x00%s\nid\x00%s\nversion\x00%s\nnocheck\x00%v\ndraft\x00%v\ntelemetry\x00%v\n", exportReuseRevision, id, p.Version, o.NoBrowserCheck, o.Draft, o.Telemetry)
+	fmt.Fprintf(h, "rev\x00%s\nid\x00%s\nversion\x00%s\nnocheck\x00%v\ndraft\x00%v\ntelemetry\x00%v\natlasscale\x00%g\n", exportReuseRevision, id, p.Version, o.NoBrowserCheck, o.Draft, o.Telemetry, o.FontAtlasScale)
 	// WhyNot: 道具の道を symlink のまま入れない — brew は版を上げても道を変えず、先の Cellar の道だけが変わる。
 	for _, tool := range []string{enc.FFmpeg, enc.Cwebp, enc.Dwebp} {
 		if real, err := filepath.EvalSymlinks(tool); err == nil {

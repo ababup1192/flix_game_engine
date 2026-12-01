@@ -439,7 +439,8 @@ web-renderer-is = { if [ "$(2)" = webgpu ]; then grep -q 'renderer: webgpu:' $(1
 # WhyNot: /bin/sh に任せない — pipefail を持たない sh（古い dash など）では撮れなかった回が通る。
 webgpu-v1-check-web: SHELL := /bin/bash
 webgpu-v1-check-web: ### [WEB_EXPORT=off] | 同じ門のブラウザ版（rpg-starter の 6 コマ目を webgl2・既定の WebGPU・WebGPU の無い頁で撮って比べる）
-	@if [ "$(WEB_EXPORT)" != off ]; then bin/fge export-web templates/rpg-starter --out $(WEBGPU_V1_WEB)/rpg; fi
+	@# WhyNot: 既定の縮めた字のアトラス（fontAtlasScale 0.5）で PC と比べない — 距離場の辺が半分で、字の縁が PC の絵と数百画素ずれる。縮める道は上の gl・nogpu どうしの比べが通る。
+	@if [ "$(WEB_EXPORT)" != off ]; then bin/fge export-web templates/rpg-starter --out $(WEBGPU_V1_WEB)/rpg --font-atlas-scale 1; fi
 	@page=$(WEBGPU_V1_WEB)/rpg; { sed -n 1,3p $$page/index.html; cat bench/webgpu_v1/web/nogpu-head.html; sed -n '4,$$p' $$page/index.html; } > $$page/nogpu.html
 	@# WhyNot: 前の回の絵と記録を残したまま撮らない — 撮れなかった回に前の絵で比べて緑になる。
 	@rm -f $(WEBGPU_V1_WEB)/gl.png $(WEBGPU_V1_WEB)/gl.log $(WEBGPU_V1_WEB)/webgpu.png $(WEBGPU_V1_WEB)/webgpu.log $(WEBGPU_V1_WEB)/nogpu.png $(WEBGPU_V1_WEB)/nogpu.log

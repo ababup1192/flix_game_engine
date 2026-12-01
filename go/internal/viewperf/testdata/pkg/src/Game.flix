@@ -20,7 +20,7 @@ mod Game {
 
     def main(): Unit \ IO = {
         let (_, _, _) = app();
-        let _ = lambdaApp();
+        discard lambdaApp();
         ()
     }
 }

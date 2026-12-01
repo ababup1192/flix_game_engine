@@ -4,12 +4,12 @@
 //
 // ゲームに置く入口は 1 つ（新しい make の口は作らない。bin/headless-run が jar を作って流す）:
 //
-//   // src/E2e.flix
+//   // <ゲーム>/src/E2e.flix
 //   pub def serveHeadless(): Unit \ IO =
 //       let jobs = SceneRender.jobs();
 //       run { App.Headless.serveJobs(Game.app(Controls.loadDocs()), jobs) } with Fs.FileRead.runWithIO
 //
-//   // src/render/SceneRender.flix
+//   // <ゲーム>/src/render/SceneRender.flix
 //   pub def jobs(): List[App.Headless.Job] =
 //       App.Headless.job("SceneRender", "one", req -> oneJob(req)) :: Nil
 //   pub def oneJob(req: App.Headless.Request): Int32 \ IO = …   // App.Headless.envOf(req) だけを読む

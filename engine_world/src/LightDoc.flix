@@ -7,7 +7,7 @@
 //
 // 語彙（version 1）: トップレベルの darkness / rim / haloDiameterFactor / ambient /
 // shadowStrength / lights は全て
-// optional（省略時は Light.defaultXxx 相当の既定値）。色表記は ui.json と同じ
+// optional（省略時は Light の既定値相当の既定値）。色表記は ui.json と同じ
 // （UiDoc.colorOf に一本化。#rrggbb / {"hsv":...} / {"rgb":...}）。
 // "version" / "$schema" / "note" / "//" キーは fx.json / ui.json と同じ扱い。
 //

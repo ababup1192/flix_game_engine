@@ -6,12 +6,15 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+
+	"github.com/ababup1192/flix_game_engine/go/internal/fontbake"
 )
 
 const exportWebUsage = `使い方: fge export-web <ゲームのフォルダ> [--out <dir>] [--check] [--id <名前>] [--font-atlas-dir <dir>]
                        [--work <dir>] [--engine <dir>] [--keep-work] [--no-browser-check] [--reuse] [--show-leaks]
-                       [--apply-deferred] [--draft] [--telemetry]
+                       [--apply-deferred] [--draft] [--telemetry] [--font-atlas-scale <倍率>]
   ゲームをブラウザ版（TeaVM の WASM GC）へ書き出す。出力の既定は <ゲーム>/build/web。
   --check           作業フォルダで flix check だけ流す（web/WebMain.flix の型検査）
   --id              bundle.json の id（既定はゲームのフォルダの名前）
@@ -26,6 +29,7 @@ const exportWebUsage = `使い方: fge export-web <ゲームのフォルダ> [--
                     web.deferred・web.deferredFonts の後ろへ足す（無ければ候補を出すだけ。--reuse でも組み直す）
   --draft           門（遊べるまでの予算・4G のタイトル）が赤でも書き出し、bundle.json に draft のマーカーを付ける（web-check が拒むので公開できない。
                     緑なら旗無しと同じ物）。旗無しで赤なら、次に打つ手を出して書き出し先を消す
+  --font-atlas-scale <倍率>  project.json の web.compress.fontAtlasScale を、この書き出しだけ差し替える（1 で縮めない。PC の絵と字の画素を比べる門用）
   --telemetry       実機で測る版: 作業フォルダに写した WebMain の WebLayer.devTools() か App.DevTools.none() を WebLayer.devToolsTelemetry() に書き換えて組み
                     （ゲームのフォルダのファイルは触らない）、頁に fge-telemetry.js を入れる。Service Worker は切り、--draft を含み、draft のマーカーを付ける
                     （出す版ではない・web-check が拒む）。出力の既定は <ゲーム>/build/web-telemetry。受け手は bin/fge web-serve（docs/live-device.md）
@@ -43,6 +47,7 @@ type exportWebOptions struct {
 	Check, KeepWork, NoBrowserCheck, Reuse    bool
 	ShowLeaks, ApplyDeferred, Draft           bool
 	Telemetry                                 bool
+	FontAtlasScale                            float64 // 0 = project.json の値
 }
 
 func cmdExportWeb(out, errOut *strings.Builder, rest []string, _ bool) int {
@@ -103,6 +108,21 @@ func parseExportWebArgs(args []string) (exportWebOptions, error) {
 			o.Telemetry = true
 			// WhyNot: --draft と別に頼ませない — telemetry の wasm は +11% で起動の予算が赤になり得る。測る版は赤でも書き出し先を消さない。
 			o.Draft = true
+			continue
+		}
+		if name, val, hasEq := strings.Cut(a, "="); name == "--font-atlas-scale" {
+			if !hasEq {
+				if i+1 >= len(args) {
+					return o, fmt.Errorf("%s には値が要る", name)
+				}
+				i++
+				val = args[i]
+			}
+			f, err := strconv.ParseFloat(val, 64)
+			if err != nil || f < fontbake.MinDownscale || f > 1 {
+				return o, fmt.Errorf("%s は %g〜1 の数: %q", name, fontbake.MinDownscale, val)
+			}
+			o.FontAtlasScale = f
 			continue
 		}
 		if a == "--json" {

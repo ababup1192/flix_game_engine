@@ -177,8 +177,8 @@ pub mod Timeline {
     /// anchors の全部が済んだ後に置く（基準ごとに間を書ける）。どれの後に始まるかが拍ごとに変わる表
     /// （手番の時刻表のように、先の拍の数と種類で待ちが決まる物）を、置き直さずに 1 回で解く。
     ///
-    ///   Timeline.afterAll(List#{ (Place.AtEndOf(Key.Icon(0)), Duration.Seconds(0.2)),
-    ///                            (Place.AtEndOf(Key.Gauge), Duration.Seconds(0.0)) }, Key.Attack, Duration.Seconds(0.3))
+    ///   Timeline.afterAll(List#{ (Place.AtEndOf(TurnKey.Icon(0)), Duration.Seconds(0.2)),
+    ///                            (Place.AtEndOf(TurnKey.Gauge), Duration.Seconds(0.0)) }, TurnKey.Attack, Duration.Seconds(0.3))
     pub def afterAll(anchors: List[(Place[a], Duration)], tag: a, length: Duration): Step[a] =
         step(tag, Place.AfterAll(anchors), length)
 

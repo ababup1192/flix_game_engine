@@ -185,7 +185,7 @@ pub mod ProjectLoader {
     // ========================================================================
 
     /// プロジェクトディレクトリを再帰的に走査して *.scene.json を列挙する。
-    /// 返るパスは rootDir からの相対形 ("src/scenes/MenuScene.scene.json" 等)。
+    /// 返るパスは rootDir からの相対形 (<ゲーム>/src/scenes/MenuScene.scene.json なら "src/scenes/MenuScene.scene.json" 等)。
     /// IDE 側はこれを scene リストに表示し、クリックで loadScene に渡す。
     pub def findSceneFiles(rootDir: String): Result[String, List[String]] \ Fs.Glob =
         Fs.Glob.glob(rootDir, "**/*.scene.json")
@@ -353,7 +353,7 @@ pub mod ProjectLoader {
         }
 
     /// パスを単純連結する (rootDir + "/" + relative)。
-    /// 末尾スラッシュの重複は除去する。絶対パス化は OS の File.toAbsolutePath などに
+    /// 末尾スラッシュの重複は除去する。絶対パス化は OS の絶対パス化（java.io.File の toAbsolutePath）などに
     /// 委ねず、CWD ベースのパスで loadTexture/loadScene が動く前提。
     def joinPath(dir: String, rel: String): String =
         if (String.endsWith({suffix = "/"}, dir))

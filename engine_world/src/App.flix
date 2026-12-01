@@ -120,7 +120,7 @@ pub mod App {
           warnOnce = Log.warn, diagnostics = None, display = Display.desktop(design), preload3d = Scene3d.noPreload(), fixedAlpha = 0.0, physicsAlpha = 0.0 }
 
     /// 入力の側（update・テスト）で、押せる物の当たりを出すために View の木を組むときの ViewCtx
-    /// （`SortingLayer.pickFrom(点, View.layers(App.pickCtx(design), w))`）。字の形を持たないフォントで、
+    /// （`SortingLayer.pickFrom(点, <ゲーム>の View の layers(App.pickCtx(design), w))`）。字の形を持たないフォントで、
     /// 知らせは黙る（同じ木を描く compose の側で出る）。当たりの矩形は字の幅から作らない —— この ctx では幅が 0 になる。
     pub def pickCtx(design: Vec2.Vec2): ViewCtx =
         let blank = { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0,

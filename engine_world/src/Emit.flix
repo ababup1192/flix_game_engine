@@ -12,7 +12,7 @@
 //
 // 利用例（World に events = Emit.Events[Event] の欄。系は collectInto の戻りで events を毎回上書きする
 // ので、規則が World を作り直しても溜めは続く）:
-//   def lock(w: World): World \ Emit[Event] = { Emit.emit(Event.Locked); ... }
+//   def lock(w: World): World \ Emit[Event] = { Emit.emit(Locked); ... }
 //   def update(f: App.Frame, w: World): World =
 //       let (next, events) = Emit.collectInto(() -> rules(f, w), w#events);
 //       { events = events | next }

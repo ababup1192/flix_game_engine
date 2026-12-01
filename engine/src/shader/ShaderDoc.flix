@@ -182,7 +182,7 @@ pub mod ShaderDoc {
         /// of の中の tex / blur を filter の補間で読む（Unity Shader Graph の Sampler State 節）。入れ子なら内側が勝つ。
         /// use（shared）の中までは届かない — use は基準 uv で 1 回だけ評価する決まりと同じで、shared の側に自分の sampler を書く。
         case Sampler({ filter = FilterMode, of = Field })
-        /// 面を置く時に渡す数（Unity の Material.SetFloat・Godot の shader parameter と同じ「名前で渡す uniform」）。
+        /// 面を置く時に渡す数（Unity の Material の SetFloat・Godot の shader parameter と同じ「名前で渡す uniform」）。
         /// 値は Render.withShaderParams で面ごとに渡す。渡されなかった名前は 0（知らせは Render.drawShaders と
         /// Render.shaderSurfaces の側で、GL と描き出しのどちらでも出る）。名前は英数字と '_'（paramNameOk）。
         /// WhyNot: 毎フレーム変わる数を Const に入れない — Spec が変わり、実機は GLSL を作り直す。

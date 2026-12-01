@@ -2,7 +2,7 @@
 // .yarn を読むのは Go の build だけ（読み手を 1 つにする）。ここは木を読み、YarnRunner が木を直に辿る。
 //
 //   assets/talk/*.yarn ──bin/fge yarn build──▶ assets/talk/dialogue.json ──Yarn.loadOr──▶ Yarn.Program
-//   ゲームの enum ──Yarn.vocabJson（ゲームの Talk.vocab・make talk-vocab）──▶ assets/talk/vocab.json ──build の check が読む
+//   ゲームの enum ──Yarn.vocabJson（ゲームの vocab・make talk-vocab）──▶ assets/talk/vocab.json ──build の check が読む
 //
 // シナリオに書く物: 台詞・話し手・タグ（表情・後ろの場面など。値はゲームの enum の名前）・変数と <<if>>（会話の中で数えて分ける物）。
 // コードに書く物: どのノードを開くか・演出の順番。文字送りの速さ・ウィンドウの出入り・立ち絵・呼び名は Doc。
@@ -364,7 +364,7 @@ pub mod Yarn {
         "  \"commands\": ${list(vocab#commands)}\n" +
         "}\n"
 
-    /// 語彙を path に書く（書けたか）。ゲームの Talk.vocab が呼ぶ（bin/headless-run が jar を作った時・make talk-vocab）。
+    /// 語彙を path に書く（書けたか）。書き込みは Fs.FileWrite の中。
     pub def writeVocab(path: String, vocab: Vocab): Bool \ Fs.FileWrite =
         run { Fs.WriteFile.write({str = vocabJson(vocab)}, path) |> Result.isOk } with Fs.WriteFile.runWithFileWrite
 

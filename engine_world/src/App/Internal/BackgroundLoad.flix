@@ -3,7 +3,7 @@
 pub mod App.Internal.BackgroundLoad {
     import java.lang.System
 
-    /// step 1 回分の書き込み（App.Rec#backgroundSteps の 1 つが返す物）。world = 書いた後の World・
+    /// step 1 回分の書き込み（RecFields.LoadingFields の backgroundSteps の 1 つが返す物）。world = 書いた後の World・
     /// stored = 待ちの表の差し替えと解けた鍵の store を、別の World へもう一度当てる関数（書かなかった step は None）。
     pub type alias StepResult[w] = { world = w, stored = Option[{ keys = List[String], replay = w -> w }] }
 

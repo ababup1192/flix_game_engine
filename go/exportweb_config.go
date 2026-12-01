@@ -193,6 +193,9 @@ func loadExportConfig(o exportWebOptions) (exportConfig, *exportFailure) {
 	if c.Compress, err = resolveWebCompress(proj.Web); err != nil {
 		return c, exportFail(1, err)
 	}
+	if o.FontAtlasScale > 0 {
+		c.Compress.FontAtlasScale = o.FontAtlasScale
+	}
 	if c.Compress.Auto, err = loadWebAutoLossyRules(p.Engine); err != nil {
 		return c, exportFail(2, err)
 	}

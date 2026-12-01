@@ -1,4 +1,4 @@
-// Flow.Cli — flow を画面なしで流す headless の入口の中身（ゲームの src/E2e.flix の play がこれを呼ぶ）。
+// Flow.Cli — flow を画面なしで流す headless の入口の中身（<ゲーム>/src/E2e.flix の play がこれを呼ぶ）。
 // bin/fge flow run / make flow FLOW=e2e/x.flow がこの入口を描き出しの jar から流す（Flix を組み直さない）。
 // 語彙（e2e/vocab.json）は毎回書き直す —— bin/fge flow check（Go・JVM なし）が読む物を、ゲームの今の表にそろえる。
 //
