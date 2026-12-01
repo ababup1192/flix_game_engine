@@ -16,10 +16,16 @@ mod Render3d.TestGlslEsKeywords {
         "image1D", "image2D", "image3D", "imageCube", "imageBuffer"
     }
 
-    /// source の中で esReserved() の語に丸ごと当たる所（識別子の一部は数えない）。
-    def reservedWordsIn(pattern: Pattern, source: String): List[String] = unsafe IO {
-        let m = pattern.matcher(source);
-        def loop(acc) = if (m.find()) loop(m.group() :: acc) else List.reverse(acc);
+    /// source の中で reserved の語に丸ごと当たる所（識別子の一部は数えない）。字を語（英数字と _ の続き）に 1 回だけ区切り、Set で引く。
+    // WhyNot: 予約語を `\b(a|b|…)\b` の 1 本の正規表現にしない — 数十個の選択肢を字の全部の位置で試すので、数千本 × 数十 KB の字の全部で秒の単位になる。
+    def reservedWordsIn(words: Pattern, reserved: Set[String], source: String): List[String] = unsafe IO {
+        let m = words.matcher(source);
+        def loop(acc) =
+            if (not m.find()) List.reverse(acc)
+            else {
+                let w = m.group();
+                if (Set.memberOf(w, reserved)) loop(w :: acc) else loop(acc)
+            };
         loop(Nil)
     }
 
@@ -86,10 +92,11 @@ mod Render3d.TestGlslEsKeywords {
 
     @Test
     def testNoShaderUsesWordsReservedInGlslEs300(): Unit \ Assert =
-        let pattern = Pattern.compile("\\b(" + String.intercalate("|", esReserved()) + ")\\b");
+        let words = Pattern.compile("\\w+");
+        let reserved = List.toSet(esReserved());
         let found = sources() |> List.flatMap(entry -> {
             let (name, source) = entry;
-            reservedWordsIn(pattern, source) |> List.distinct |> List.map(w -> "${name}: ${w}")
+            reservedWordsIn(words, reserved, source) |> List.distinct |> List.map(w -> "${name}: ${w}")
         });
         Assert.assertEq(expected = Nil, List.take(10, found))
 }

@@ -135,6 +135,10 @@ mod TestShaderDump {
     def allSources(): List[(String, String)] =
         singles() ::: perVariant() ::: litVertices() ::: materialVertices() ::: materialFragments()
 
+    /// allSources を JVM の中で 1 回だけ組んだ物と、その組んだ時間（ms）。
+    def sharedSources(): (List[(String, String)], Int64) \ IO =
+        TestCorpus.memo("TestShaderDump.allSources", () -> allSources())
+
     def write(dir: String, name: String, text: String): Unit \ IO =
         let file = new File(dir, name);
         discard file.getParentFile().mkdirs();
@@ -144,10 +148,8 @@ mod TestShaderDump {
 
     @Test
     def testEverySourceIsBuiltAndCounted(): Unit \ {Assert, IO} =
-        let start = System.currentTimeMillis();
-        let sources = allSources();
+        let (sources, elapsed) = sharedSources();
         let total = sources |> List.foldLeft((acc, s) -> acc + String.length(snd(s)), 0);
-        let elapsed: Int64 = System.currentTimeMillis() - start;
         match Object.toOption(System.getenv("FLIX_GE_SHADER_DUMP")) {
             case Some(dir) =>
                 sources |> List.forEach(s -> write(dir, fst(s), snd(s)));
@@ -255,8 +257,8 @@ mod TestShaderDump {
 
     /// GLSL の全部の版が宣言する uniform は、どれも handle の表（Render3d.Uniforms）にある（GL の location を handle で引くため）。
     @Test
-    def testEveryGlslUniformIsInTheHandleTable(): Unit \ Assert =
-        let glsl = allSources() |> List.filter(s -> String.startsWith(prefix = "glsl/", fst(s))) |> List.map(snd);
+    def testEveryGlslUniformIsInTheHandleTable(): Unit \ {Assert, IO} =
+        let glsl = fst(sharedSources()) |> List.filter(s -> String.startsWith(prefix = "glsl/", fst(s))) |> List.map(snd);
         Assert.assertEq(expected = Nil, snd(Render3d.Uniforms.handlesOf(glsl)))
 
     /// 字 text の、英数字と _ と . の続き（r3d.uEye のような欄の読みを 1 つに数える）。

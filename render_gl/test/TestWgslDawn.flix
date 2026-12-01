@@ -347,6 +347,10 @@ mod TestWgslDawn {
         ("sky", head + Render3dWgsl.skyLightSource() +
                 "@fragment fn fs_main(@location(0) d: vec3f) -> @location(0) vec4f { return vec4f(skyAt(d), 1.0); }\n") :: Nil
 
+    /// 3D の frag・光の式・手書きの面の WGSL の全部（materialFragments ::: sceneFunctions ::: builtinSurfaces）を JVM の中で 1 回だけ組んだ物。
+    def sharedFragments(): List[(String, String)] \ IO =
+        fst(TestCorpus.memo("TestWgslDawn.fragments", () -> materialFragments() ::: copyFragments() ::: sceneFunctions() ::: builtinSurfaces()))
+
     /// 組めなかった物の (名前, 誤り) と、組んだ数。
     // WhyNot: わざと壊した WGSL で誤りを拾えるかをこのテストの中で確かめない — Dawn は誤りを標準エラーにも出し、テストの道具は
     //   標準エラーに出たテストを落とす。拾えることは、壊した WGSL の誤りの文が getCompilationInfo の "Error" の行で返るのを手で確かめた。
@@ -362,7 +366,7 @@ mod TestWgslDawn {
             let (name, spec, glow, metal) = v;
             ("material " + name, materialErrors(gpu, name, spec, glow, metal))
         });
-        let fragFails = (materialFragments() ::: copyFragments() ::: sceneFunctions() ::: builtinSurfaces()) |> List.map(nw -> {
+        let fragFails = sharedFragments() |> List.map(nw -> {
             let (name, wgsl) = nw;
             (name, compileErrors(gpu, name, wgsl))
         });
@@ -383,7 +387,7 @@ mod TestWgslDawn {
             let (name, spec, glow, metal) = v;
             ("material " + name, materialHarness(spec, glow, metal))
         });
-        (surfaces |> List.map(sp -> (sp#name, ShaderGen.Wgsl.compile(sp)#module))) ::: materials ::: materialFragments() ::: copyFragments() ::: sceneFunctions() ::: builtinSurfaces()
+        (surfaces |> List.map(sp -> (sp#name, ShaderGen.Wgsl.compile(sp)#module))) ::: materials ::: sharedFragments()
 
     /// GLSL にしか無い字（WGSL に出たら言葉の切り替え漏れ）。
     def glslOnlyTokens(): List[String] =
