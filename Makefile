@@ -174,6 +174,8 @@ TEST_UNKNOWN_PKGS := $(strip $(foreach p,$(TEST_PKGS),$(if $(call TEST_PKG_DIR,$
 # スクリプトに埋めると「command line cannot be assembled」で 1 本も走らない)。
 # 「1 本も走っていないのに green」の偽陽性は実行数ガードで落とす。
 # WhyNot: 逐次も xargs -P 1 にしない — xargs は子が非 0 で返しても次へ進み、最初の赤で止まらない。
+# 並列ではヒープの上限を 100/JOBS %（10〜50）に下げて bin/flix へ渡す。上限 50% のままだと JVM が 8 本とも GC を遅らせて膨らみ、
+# JOBS=8 で java の山が 43〜46GB、12% で 29〜30GB・実時間は 104 → 102 秒（64GB の機械・交互に 2 回ずつ・2026-12-02）。
 .PHONY: test
 test: sync-layers ## [ALL=1] [JOBS=<数>] | engine と 3 層のテスト（ALL=1 でテンプレートとテストを持つ bench も・既定は 8 本並べる・JOBS=1 で逐次。並列のログは .test-logs/）
 	@case "$(TEST_JOBS)" in ''|0|*[!0-9]*) echo "[test] JOBS は 1 以上の数にする（JOBS=$(TEST_JOBS)）"; exit 2;; esac; \
@@ -189,6 +191,8 @@ test: sync-layers ## [ALL=1] [JOBS=<数>] | engine と 3 層のテスト（ALL=1
 		exit 0; \
 	fi; \
 	mkdir -p .test-logs; \
+	pct=$$((100 / $(TEST_JOBS))); [ "$$pct" -lt 10 ] && pct=10; [ "$$pct" -gt 50 ] && pct=50; \
+	export FGE_MAX_RAM_PERCENT="$${FGE_MAX_RAM_PERCENT:-$$pct}"; \
 	$(if $(TEST_PKGS),for dir in $(TEST_RUN_DIRS); do n=$$(printf "%s" "$$dir" | tr / _ | tr -d .); rm -f ".test-logs/$$n.log" ".test-logs/$$n.fail"; done; ,rm -f .test-logs/*.log .test-logs/*.fail;) \
 	printf '%s\n' $(TEST_RUN_DIRS) | xargs -P $(TEST_JOBS) -n 1 sh -c ' \
 		dir="$$0"; [ -f "$$dir/flix.toml" ] || exit 0; \
