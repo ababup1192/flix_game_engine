@@ -22,7 +22,6 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
     // WhyNot: 写しを読む行が無い pass を 2 つに割らない — 割ると色と深度の書き出しと読み戻しがコマごとに増える（標本つきの描き先ではタイルの往復になる）。
     pub def encodeScene(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, onto: PassTarget): Unit \ IO =
         let RendererData.RendererData({planner = planner | _}) = r;
-        let {screen = screen | _} = storesOf(r);
         let list = staged#list;
         let readsCopy = Render3d.WebGpuRenderer.LitPipelines.isColorPass(staged#spec) and Render3d.SceneList.hasCopyRows(list);
         let wanted = readsCopy and Render3d.SceneList.needsCopy(list);
@@ -32,12 +31,17 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         else ();
         if (not readsCopy) encodePart(r, host, target, staged, onto, ScenePart.Whole)
         else if (not possible) encodePart(r, host, target, staged, onto, ScenePart.Single)
-        else {
-            encodePart(r, host, target, staged, onto, ScenePart.Early);
-            let proj = Render3d.matrixArray(Camera3d.projectionMatrix(staged#scene#camera, Scene3d.aspectOf(staged#scene)));
-            let copy = Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, { width = target#width, height = target#height, color = target#color, depth = target#depth }, proj);
-            encodePart(r, host, target, staged, { clear = None | onto }, ScenePart.Late(copy))
-        }
+        else encodeSplit(r, host, target, staged, onto)
+
+    /// 写しの前の pass・写しの pass・写しの後の pass を積む。
+    // WhyNot: encodeScene の本文に並べない — 大きな record の型（StagedPass・SceneTarget・PassTarget）が 1 つの本文に集まり、Typer が重い。
+    @DontInline
+    def encodeSplit(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, onto: PassTarget): Unit \ IO =
+        let {screen = screen | _} = storesOf(r);
+        encodePart(r, host, target, staged, onto, ScenePart.Early);
+        let proj = Render3d.matrixArray(Camera3d.projectionMatrix(staged#scene#camera, Scene3d.aspectOf(staged#scene)));
+        let copy = Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, { width = target#width, height = target#height, color = target#color, depth = target#depth }, proj);
+        encodePart(r, host, target, staged, { clear = None | onto }, ScenePart.Late(copy))
 
     /// encodeScene が 1 つの pass に描く行の範囲。Whole = 行の順（写しを読む行が無い pass と奥行きの書き出し）・Early = 写しの前（写しを読まない不透明の行 → ビルボード）・
     /// Late(写し) = 写しの後（写しを読む不透明の行 → 半透明の行。写し = None は何も無い写し）・Single = Early の次に写しなしの Late（1 つの pass のまま）。
@@ -59,6 +63,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
     }
 
     /// part の範囲の行を onto へ描く pass を積む。Late の pass は色と深度を残して始め、空と持ち越した集まりは描かない（Early の pass が描いた）。
+    @DontInline
     def encodePart(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, onto: PassTarget, part: ScenePart): Unit \ IO =
         let RendererData.RendererData({counts = counts, materials = materials | _}) = r;
         let {instances = instancesHolder | _} = frameStateOf(r);
