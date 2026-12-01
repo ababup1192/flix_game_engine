@@ -2,6 +2,7 @@
 
 /// 光の選びの中身。ゲームは呼ばない（Scene3d.pickLights を呼ぶ）。
 pub mod Scene3d.Internal.PointLights {
+    use Scene3d.{Scene3dCmd, maxSpotLights}
 
     /// 点光源の選び（Scene3d.pickLights の doc の点光源の段）。上限以下なら cmd の並びのまま。
     pub def pickPointLights(cmd: Scene3d.Scene3dCmd): List[Scene3d.PointLight] =
@@ -91,4 +92,8 @@ pub mod Scene3d.Internal.PointLights {
             "scene3d: ${kind}が ${Int32.toString(given)} 本ある — 上限 ${Int32.toString(limit)} 本を選び、残りは描かない（Scene3d.pickLights）";
         (if (d#points > 0) ("@lights:point", line("点光源", List.length(cmd#pointLights), Scene3d.maxPointLights())) :: Nil else Nil)
             ::: (if (d#spots > 0) ("@lights:spot", line("スポットライト", List.length(cmd#spotLights), Scene3d.maxSpotLights())) :: Nil else Nil)
+
+    pub def pickLights(cmd: Scene3dCmd): Scene3dCmd =
+        { pointLights = Scene3d.Internal.PointLights.pickPointLights(cmd),
+          spotLights = Scene3d.Internal.PointLights.nearest(maxSpotLights(), cmd#camera#eye, l -> l#position, cmd#spotLights) | cmd }
 }

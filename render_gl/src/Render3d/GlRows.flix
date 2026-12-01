@@ -4,7 +4,9 @@
 mod Render3d.GlRows {
     import fge.gl.GlConst
     import fge.gl.GlContext
-    use Render3d.{CameraData, MaterialEntry, MaterialPass, MeshDraw, ProgramUniforms, SceneShadows, State, TextureSource, Programs, drawMeshRange, ensureTangents, meshEntry, meshEntryAt, programsOf, putDepthRange, skinnedProgramsOf, useMeshProgram, warnMissingTexture}
+    use Render3d.{CameraData, MaterialEntry, MaterialPass, MeshDraw, ProgramUniforms, SceneShadows, State, TextureSource, Programs, drawMeshRange, putDepthRange, useMeshProgram, warnMissingTexture}
+    use Render3d.Internal.Meshes.{ensureTangents, meshEntry, meshEntryAt}
+    use Render3d.Internal.Programs.{programsOf, skinnedProgramsOf}
     use Render3d.ProgramKey.{ShaderVariant}
     use Render3d.Batch.{MaterialBatch, MeshBatch}
     use Render3d.Counts.{BatchBreak, countBillboardRuns, countDrawCall, countInstances}

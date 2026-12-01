@@ -209,13 +209,13 @@ mod Render3d.TestPreload {
     @Test
     def testMeshBudgetKeepsMarked(): Unit \ Assert =
         let entries = ("marked", 40, 1i64) :: ("a", 40, 5i64) :: ("b", 40, 6i64) :: Nil;
-        Assert.assertEq(expected = "a" :: Nil, Render3d.meshEvictions(100, 10i64, Set#{"marked"}, entries))
+        Assert.assertEq(expected = "a" :: Nil, Render3d.Internal.Eviction.meshEvictions(100, 10i64, Set#{"marked"}, entries))
 
     /// 今と前のコマで使った形は（Pass の場面は 1 つ前の世代）、上限を超えていても先に上げた物より後に回す。
     @Test
     def testMeshBudgetDropsMarkedBeforeLastFrame(): Unit \ Assert =
         let entries = ("marked", 80, 1i64) :: ("pass", 80, 9i64) :: ("now", 80, 10i64) :: Nil;
-        Assert.assertEq(expected = "marked" :: Nil, Render3d.meshEvictions(160, 10i64, Set#{"marked"}, entries))
+        Assert.assertEq(expected = "marked" :: Nil, Render3d.Internal.Eviction.meshEvictions(160, 10i64, Set#{"marked"}, entries))
 
     // ── 材質のプログラムの置き場 ──
 

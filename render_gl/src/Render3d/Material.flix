@@ -9,7 +9,9 @@ mod Render3d.Material {
     use Render3d.ShaderSourceKey
     use Render3d.Light.{putLights}
     use Render3d.Uniforms.{R3dUniform, put1f, put1i, put4f}
-    use Render3d.{BoundTexture, CameraData, MaterialEntry, MaterialPass, MeshDraw, ProgramUniforms, State, TextureRead, TextureSlot, TextureSource, bindDataTextureUnits, bindUnits, ensureTangents, environmentTextureUnit, lightmapTextureUnit, normalMapTextureUnit, programUniformsOf, putDepthRange, useMeshProgram, warnDroppedTextures, warnSceneOnce}
+    use Render3d.{BoundTexture, CameraData, MaterialEntry, MaterialPass, MeshDraw, ProgramUniforms, State, TextureRead, TextureSlot, TextureSource, environmentTextureUnit, lightmapTextureUnit, normalMapTextureUnit, putDepthRange, useMeshProgram, warnDroppedTextures, warnSceneOnce}
+    use Render3d.Internal.Programs.{bindDataTextureUnits, bindUnits, programUniformsOf}
+    use Render3d.Internal.Meshes.{ensureTangents}
     use Render3d.ProgramKey.{materialKey, ProgramKind}
     use Render3d.Batch.{MaterialBatch, SpanBatch}
     use Scene3dRenderer.{RegisteredTexture}

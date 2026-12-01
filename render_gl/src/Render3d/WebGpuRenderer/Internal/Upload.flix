@@ -1,0 +1,128 @@
+// Render3d.WebGpuRenderer.Internal.Upload — 場面の置いた物の値と骨の行列を GPU の buffer へ上げる所（instance の番号振り・CPU 側の置き場・送り・姿勢の行の詰めと bind group）。
+
+pub mod Render3d.WebGpuRenderer.Internal.Upload {
+
+    use Render3d.{MeshDraw, TextureSource}
+    use Render3d.Batch.{SpanBatch}
+    use Render3d.InstanceValues.{numberSpan}
+    use Render3d.ScenePlan.{ScenePlan}
+    use Render3d.SceneList.{ScenePasses, buildScenePasses, contextWith}
+    use Render3d.PoseRows.{PoseRows, floatCountOf, packRows, posesInRowOrder}
+    use Render3d.ShadowMaps.{ShadowMapUse, ShadowPass}
+    use Render3d.WebGpuRenderer.{Host, Poses, Renderer, RendererData, bindingsOf, createInstanceBuffer, createPoseBuffer, directBytes, flushHost, frameStateOf, sizeOf, stagingOf, storageAlignBytes, tablesOf}
+    import fge.webgpu.BindGroup
+    import fge.webgpu.BindGroupDesc
+    import java.nio.ByteBuffer
+    import java.nio.ByteOrder
+
+    /// 場面の頂点の色の batch・骨つきの batch・材質の batch（半透明も）と、影の地図の batch（world と姿勢の行だけ）に 1 体ごとの値の番号を振って CPU の入れ物へ詰め、
+    /// 計画の pass ごとの行の列と、uses の描き先への影の地図の pass と、詰めた値（送るのは呼ぶ側）を返す。source = 場面の絵を引く元（SceneList.sourceOf・host#textureOf）。
+    pub def numberInstances(r: Renderer, host: Host, source: TextureSource, members: MutList[MeshDraw, Static], plan: ScenePlan[SpanBatch], uses: List[ShadowMapUse]):
+            (ScenePasses, List[ShadowPass], { data = ByteBuffer, bytes = Int32 }) \ IO =
+        let RendererData.RendererData({gen = gen | _}) = r;
+        let {multiCarry = multiCarry, scratch = scratch | _} = stagingOf(r);
+        let bytes = Render3d.InstanceValues.countOf(plan) * Render3dWgsl.instanceBytes();
+        let raw = cpuInstancesFor(r, bytes);
+        let out = raw.asFloatBuffer();
+        let next = Array#{0} @ Static;
+        let numbered = Render3d.InstanceValues.mapBatchesWithMultiMeshes(mode -> numberSpan(out, scratch, Int32.maxValue(), next, members, mode),
+            Render3d.InstanceValues.numberMultiMesh(out, scratch, Int32.maxValue(), next, multiCarry, Array.get(0, gen)), plan);
+        let tables = tablesOf(r, host);
+        let ctx = contextWith(tables, source, numbered#cmd#scene);
+        (buildScenePasses(ctx, numbered), Render3d.ShadowMaps.buildPasses(ctx, uses, numbered), { data = raw, bytes = bytes })
+
+    /// bytes を書ける 1 体ごとの値の CPU の入れ物（足りなければ要る大きさか倍の大きい方へ作り直す）。
+    pub def cpuInstancesFor(r: Renderer, bytes: Int32): ByteBuffer \ IO =
+        let {cpuInstances = cpuInstances | _} = stagingOf(r);
+        let held = Array.get(0, cpuInstances);
+        if (held.capacity() >= bytes) held
+        else {
+            let grown = directBytes(Int32.max(bytes, 2 * held.capacity()));
+            Array.put(grown, 0, cpuInstances);
+            grown
+        }
+
+    /// bytes の 1 体ごとの値を buffer の空きへ書き、書いた位置（体の番号）を返す。空きに入らなければ積んだ pass を submit して頭から書き、
+    /// 頭からでも入らなければ buffer を要る大きさか倍の大きい方へ作り直す。
+    pub def sendInstances(r: Renderer, host: Host, data: ByteBuffer, bytes: Int32): Int32 \ IO =
+        let RendererData.RendererData({gpu = gpu | _}) = r;
+        let {instanceUsed = instanceUsed, instances = instances | _} = frameStateOf(r);
+        let capacity = sizeOf(Array.get(0, instances));
+        if (Array.get(0, instanceUsed) + bytes > capacity) flushHost(r, host) else ();
+        if (bytes > capacity) {
+            Array.get(0, instances).destroy();
+            Array.put(createInstanceBuffer(gpu, Int32.max(bytes, 2 * capacity)), 0, instances)
+        } else ();
+        let at = Array.get(0, instanceUsed);
+        if (bytes > 0) gpu.writeBuffer(Array.get(0, instances), Int32.toInt64(at), data, 0, bytes) else ();
+        Array.put(at + bytes, 0, instanceUsed);
+        at / Render3dWgsl.instanceBytes()
+
+    // ── 姿勢 ──
+
+    /// 1 回の prepare の姿勢 rows を CPU の入れ物へ詰める（頭の Render3dWgsl.poseHeaderBytes() に 1 行のジョイントの数）。姿勢が無ければ None。
+    /// 行をもらえなかった姿勢があれば 1 回知らせる（GL の Render3d.GlRows.JointTexture.upload と同じ文）。
+    /// 診断の JointUploads は GL と同じく prepare 1 回に 1 つ数える（submit の後に送り直した分は数えない）。
+    pub def packPoses(r: Renderer, rows: PoseRows): Option[Poses] \ IO =
+        let RendererData.RendererData({counts = counts, planner = planner | _}) = r;
+        let {cpuPoses = cpuPoses | _} = stagingOf(r);
+        if (rows#dropped > 0)
+            Render3d.ScenePlan.warnOnce(planner, "@joint-rows", Log.fellBackLine("scene3d", "1 回の prepare の違う姿勢", "最後の行の姿勢", "${rows#limit} 行を超えた（${rows#dropped} 個）"))
+        else ();
+        if (rows#used == 0) None
+        else {
+            let header = Render3dWgsl.poseHeaderBytes();
+            let bytes = header + 4 * floatCountOf(rows);
+            let held = Array.get(0, cpuPoses);
+            let data = if (held.capacity() >= bytes) held else {
+                let grown = directBytes(Int32.max(bytes, 2 * held.capacity()));
+                Array.put(grown, 0, cpuPoses);
+                grown
+            };
+            discard data.putInt(0, rows#joints);
+            discard data.position(header);
+            let floats = data.slice().order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer();
+            discard data.position(0);
+            packRows(rows#joints, posesInRowOrder(rows), floats);
+            Render3d.Counts.count(counts, Render3d.Counts.Counter.JointUploads, 1);
+            Some({ data = data, bytes = bytes, written = Ref.fresh(Static, None) })
+        }
+
+    /// 姿勢 p を今の encoder で送ってあるか。
+    pub def isWrittenNow(r: Renderer, p: Poses): Bool \ IO =
+        let {epoch = epoch | _} = frameStateOf(r);
+        let now = Array.get(0, epoch);
+        Option.exists(w -> fst(w) == now, Ref.get(p#written))
+
+    /// 姿勢 p の group 2（今の encoder で送ってなければ姿勢の buffer の空きへ送って作る）。呼ぶ前に needsFlush で空きを確かめておく。
+    /// それでも入らない（buffer を使っていない時に 1 つの prepare で足りない）なら、buffer を要る大きさか倍の大きい方へ作り直す。
+    // WhyNot: prepare の頭で 1 回だけ送らない — 場面の間で submit が入る（1 体ごとの値の buffer があふれる）と、次の prepare が同じ encoder の頭から書き、
+    //   まだ submit していない後の場面の姿勢を上書きする。submit の後の最初の場面で送り直す。
+    pub def sendPoses(r: Renderer, p: Poses): BindGroup \ IO =
+        let RendererData.RendererData({gpu = gpu | _}) = r;
+        let {poseLayout = poseLayout | _} = bindingsOf(r);
+        let {epoch = epochHolder, poseGroups = poseGroups, poses = poses, posesUsed = posesUsed | _} = frameStateOf(r);
+        let {bytes = bytes, data = data, written = written} = p;
+        let now = Array.get(0, epochHolder);
+        match Ref.get(written) {
+            case Some((epoch, group)) if epoch == now => group
+            case _ =>
+                let capacity = sizeOf(Array.get(0, poses));
+                if (Array.get(0, posesUsed) == 0 and bytes > capacity) {
+                    Array.get(0, poses).destroy();
+                    Array.put(createPoseBuffer(gpu, Int32.max(bytes, 2 * capacity)), 0, poses)
+                } else ();
+                let at = roundUp(Array.get(0, posesUsed), storageAlignBytes());
+                let buffer = Array.get(0, poses);
+                gpu.writeBuffer(buffer, Int32.toInt64(at), data, 0, bytes);
+                Array.put(at + bytes, 0, posesUsed);
+                let desc = new BindGroupDesc("fge scene3d poses", poseLayout);
+                discard desc.buffer(0, buffer, Int32.toInt64(at), Int32.toInt64(bytes));
+                let group = gpu.createBindGroup(desc);
+                Ref.put(group :: Ref.get(poseGroups), poseGroups);
+                Ref.put(Some((now, group)), written);
+                group
+        }
+
+    pub def roundUp(n: Int32, step: Int32): Int32 = ((n + step - 1) / step) * step
+}

@@ -15,6 +15,9 @@
 
 /// 3D の場面 1 つの中身（光・環境・置いた物・ビルボード）と、Shader 効果へ渡す命令。
 pub mod Scene3d {
+    use Scene3d.Internal.Preload.{isColorOutput}
+    use Scene3d.Internal.Instances.{hasShadowCasterSize, lightmapProblem, skinningOfFields, tintedBy, worldBoundsOfFields}
+    use Scene3d.Internal.MaterialBuild.{unitOf, withMetallicRoughnessOf, withPbrParams, withShaderKeys, withoutPbrParams}
 
     /// 点光源。range より遠い所には届かない。intensity の読み方は場面の LightUnits で決まる:
     /// Legacy（既定）= 光の真下の明るさの倍率。落ち方は (1 − d² / range²)²（光の所で intensity・range で 0）、拡散は albedo × 色 × intensity × facing。
@@ -127,14 +130,7 @@ pub mod Scene3d {
     ///   判定: 点を normalShift だけ法線へずらして matrix で写し、NDC の x・y が −1..1 の外なら影にしない。z × 0.5 + 0.5 − depthBias が地図の値以下なら照らされる。
     ///   薄め: カメラの前の向きの深さ d で fade = clamp01((distance − d) / fadeWidth)。受ける点の光の量に 1 − strength × fade × (1 − 照らされる割合) を掛ける。
     /// Output.Depth・置いた物の無い場面・mapSize が 0 以下・太陽を使えない時・distance が near 以下の時は None。
-    pub def directionalShadowOf(scene: Scene3dCmd): Option[SunShadowSetup] =
-        let castsShadow = match scene#output {
-            case Output.Color    => hasDrawnInstance(scene)
-            case Output.Depth(_) => false
-        };
-        if (not castsShadow) None
-        else directionalLightOf(scene) |> Option.flatMap(l ->
-            l#shadow |> Option.filter(s -> s#mapSize > 0) |> Option.flatMap(Scene3d.Internal.SunShadow.setupOf(scene, l#direction)))
+    pub def directionalShadowOf(scene: Scene3dCmd): Option[SunShadowSetup] = Scene3d.Internal.SunShadow.directionalShadowOf(scene)
 
     /// 点光源の影（光から見た 6 方向の深度を 1 枚の絵 atlas に並べる。Unity・Unreal の Shadow Atlas・Bevy の PointLightShadowMap に当たる）。
     /// maxShadowedLights = 影を落とす灯りの数の上限（0 以下で影なし・maxShadowedPointLights() で頭打ち。どの灯りかは Scene3d.PointShadows.atlasOf）・
@@ -309,17 +305,6 @@ pub mod Scene3d {
     /// 材質の絵を段の数 textureLevels の絵で読む時の段の数（GL の uniform・WebGPU の values・CPU の描き手が同じ数を使う）。
     pub def materialMipLevelsOf(m: MaterialFields, textureLevels: Int32): Int32 = Int32.min(textureLevels, m#maxMipLevels)
 
-    /// r の spec・emission・metallicRoughnessShade から導く欄（shaderHash・texReads）を、初めて読まれた時に求める形で作り直す。
-    /// この 3 つを替える口は全部ここを通す。
-    // WhyNot: 作る時にすぐ求めない — View で毎コマ材質を組み直すゲームでは、CPU の描き出しのように鍵を読まない描き手でも払うことになる。
-    // WhyNot: 鍵のための lock の表（memo）を置かない — Flix の Lazy は force を lock で守って 1 回だけ求め、鍵は材質の値が持つので、
-    //   別のスレッドから材質を読んでも表の取り合いが起きない。
-    // WhyNot: 絵の組を描き手の側の shaderHash の表に控えない — shaderHash は絵の名前を比べない鍵で、同じ木で別の絵を貼る材質が同じ鍵になる。
-    def withShaderKeys(r: MaterialFields): MaterialFields =
-        let (spec, emission, metallicRoughness) = (r#spec, r#emission, r#metallicRoughnessShade);
-        { shaderHash = lazy HashCollisionTest.maskHash(ShaderGen.hashMaterial(spec, emission, metallicRoughness)),
-          texReads = lazy ShaderDoc.materialTexReads(spec, emission, metallicRoughness) | r }
-
     /// 材質 m が読む絵の (名前, 補間) の組（ShaderDoc.materialTexReads と同じ並び・上限で切る前）。材質の値ごとに 1 回だけ数える。
     pub def materialTexReadsOf(m: MaterialFields): List[(String, ShaderDoc.FilterMode)] = force m#texReads
 
@@ -373,7 +358,6 @@ pub mod Scene3d {
     pub def windOffsetAt(w: Wind, local: Vec3.Vec3, world: Vec3.Vec3, vertexColorRed: Float64, time: Float64): Vec3.Vec3 =
         Scene3d.Internal.Wind.offsetOfValues(Scene3d.Internal.Wind.valuesOf(w), local, world, vertexColorRed, time)
 
-
     /// on が真なら半透明（窓ガラス・網・水面）: 色 = spec の色 × α + 下の色 × (1 − α)。深度は読むが書かない（奥の半透明も透けて見える）。
     /// 不透明の物とビルボードの後に、world の境界の真ん中が目から遠い物から描く（blendOrderOf）。1 つの物の中の三角形は並べ替えない。
     /// cutout と両方真なら、α が 0.5 未満の画素を捨ててから重ねる。影は落とさない・Output.Depth には書かない（奥にピントが合う）。
@@ -390,14 +374,10 @@ pub mod Scene3d {
     /// 光の計算の後に足す、自分で光る色（かすみに沈まない）。名前は替えなくてよい（GL は spec と emission の中身の鍵でプログラムを引く）。
     /// 毎コマ変わる数（明滅の強さ）は木の Const に入れず、ShaderDoc の param にして withParams で渡す（木の数が変わると GL がプログラムを組み直す）。
     /// emissionIntensity はそのまま残る（glb の emissive_strength の付いた材質で差し替えた色も、その倍率で光る。戻すなら withEmissionIntensity(1.0, ..)）。
-    pub def withEmission(s: ShaderDoc.Shade, m: Material3d): Material3d =
-        let MaterialData.MaterialData(r) = m;
-        MaterialData.MaterialData(withShaderKeys({ emission = Some(s) | r }))
+    pub def withEmission(s: ShaderDoc.Shade, m: Material3d): Material3d = Scene3d.Internal.MaterialBuild.withEmission(s, m)
 
     /// emission を外す（glb の emissive で光らせたくない時）。emissionIntensity も 1 に戻す。
-    pub def withoutEmission(m: Material3d): Material3d =
-        let MaterialData.MaterialData(r) = m;
-        MaterialData.MaterialData(withShaderKeys({ emission = None, emissionIntensity = 1.0 | r }))
+    pub def withoutEmission(m: Material3d): Material3d = Scene3d.Internal.MaterialBuild.withoutEmission(m)
 
     /// emission を線形の量に戻した後に掛ける倍率 k（既定 1。Godot の emission_energy_multiplier・Unity の Emission Intensity と同じ分け方）。
     /// 1 を超える明るさ（glTF の emissive_strength など）は emission の Spec に書かずにここで渡す — Spec は画面の値（sRGB の値）で、
@@ -408,10 +388,7 @@ pub mod Scene3d {
 
     /// spec の名前だけを替える（知らせの文面・GL のプログラムの名前に出る）。木の違う材質に別の名前を付けなくてよい
     /// — GL は spec と emission の中身の鍵でプログラムを引くので、同じ名前で木の違う材質が並んでも組み直さない。
-    pub def withSpecName(name: String, m: Material3d): Material3d =
-        let MaterialData.MaterialData(r) = m;
-        let spec = { name = name | r#spec };
-        MaterialData.MaterialData(withShaderKeys({ spec = spec | r }))
+    pub def withSpecName(name: String, m: Material3d): Material3d = Scene3d.Internal.MaterialBuild.withSpecName(name, m)
 
     /// 金属っぽさ metallic と粗さ roughness を付ける（Unity の Standard・Godot の StandardMaterial3D と同じ 2 つの値。どちらも 0..1 に丸める）。
     /// 鏡面ハイライトと空の映り込みが付き、拡散光は (1 − metallic) 倍になる。付けない材質の絵は変わらない。
@@ -419,53 +396,32 @@ pub mod Scene3d {
     /// withMetallicRoughnessShade の後に呼ぶと shade を値で書き替える（後に呼んだ物が勝つ）。
     /// glb の材質は、pbrMetallicRoughness に metallicFactor・roughnessFactor・metallicRoughnessTexture のどれかがあれば読み込む時に付く。
     // WhyNot: 場面の環境（Environment3d）に metallic を置かない — 材質ごとの値で、同じ場面に金属と木が並ぶ。
-    pub def withMetallicRoughness(metallic: Float64, roughness: Float64, m: Material3d): Material3d =
-        let MaterialData.MaterialData(r) = m;
-        let texture = r#metallicRoughness |> Option.flatMap(mr -> mr#texture);
-        withMetallicRoughnessOf({ metallic = unitOf(metallic), roughness = unitOf(roughness), texture = texture }, r)
+    pub def withMetallicRoughness(metallic: Float64, roughness: Float64, m: Material3d): Material3d = Scene3d.Internal.MaterialBuild.withMetallicRoughness(metallic, roughness, m)
 
     /// metallic と roughness を絵 texture から読む（glTF の metallicRoughnessTexture と同じ決まり: B = metallic・G = roughness）。
     /// 付いている metallic・roughness は絵の値に掛ける係数のまま残り、まだ無ければ 1・1（glTF の既定）。名前の決まりは Texture の Tex と同じ
     /// （"tex3d:" で始まれば場面の textures）。絵は材質の絵の上限（maxMaterialTextures）の 1 組に数える。
     /// withMetallicRoughness・withMetallicRoughnessShade とは後に呼んだ物が勝つ（どれも同じ欄を書き替える）。
-    pub def withMetallicRoughnessTexture(texture: String, m: Material3d): Material3d =
-        let MaterialData.MaterialData(r) = m;
-        let (metallic, roughness) = r#metallicRoughness |> Option.map(mr -> (mr#metallic, mr#roughness)) |> Option.getWithDefault((1.0, 1.0));
-        withMetallicRoughnessOf({ metallic = metallic, roughness = roughness, texture = Some(texture) }, r)
+    pub def withMetallicRoughnessTexture(texture: String, m: Material3d): Material3d = Scene3d.Internal.MaterialBuild.withMetallicRoughnessTexture(texture, m)
 
     /// metallic と roughness を色の場 shade で付ける（r = metallic・g = roughness・b は使わない。Godot の ShaderMaterial で METALLIC・ROUGHNESS を書くのに当たる）。
     /// 頂点の色で 2 枚の絵の roughness を混ぜる地面のように、値 1 つや絵 1 枚で書けない時に使う（docs/scene3d.md の「頂点の色で地面の絵を混ぜる」）。
     /// shade の場は材質の Spec と同じ物が書け、絵は材質の絵の上限（maxMaterialTextures）に数える。metallicRoughnessOf は None になる。
     /// withMetallicRoughness・withMetallicRoughnessTexture とは後に呼んだ物が勝つ（どれも同じ欄を書き替える）。
-    pub def withMetallicRoughnessShade(shade: ShaderDoc.Shade, m: Material3d): Material3d =
-        let MaterialData.MaterialData(r) = m;
-        MaterialData.MaterialData(withShaderKeys({ metallicRoughness = None, metallicRoughnessShade = Some(shade), params = withoutPbrParams(r#params) | r }))
+    pub def withMetallicRoughnessShade(shade: ShaderDoc.Shade, m: Material3d): Material3d = Scene3d.Internal.MaterialBuild.withMetallicRoughnessShade(shade, m)
 
     /// metallic と roughness を外す（glb の材質を今までのマットな絵に戻す時）。AO の絵（withOcclusionTexture）も描かなくなる（欄は残り、また付ければ描く）。
-    pub def withoutMetallicRoughness(m: Material3d): Material3d =
-        let MaterialData.MaterialData(r) = m;
-        MaterialData.MaterialData(withShaderKeys({ metallicRoughness = None, metallicRoughnessShade = None, params = withoutPbrParams(r#params) | r }))
+    pub def withoutMetallicRoughness(m: Material3d): Material3d = Scene3d.Internal.MaterialBuild.withoutMetallicRoughness(m)
 
     /// 付いている metallic と roughness（無ければ None）。
     pub def metallicRoughnessOf(m: Material3d): Option[MetallicRoughness] = materialFieldsOf(m)#metallicRoughness
-
-    def withMetallicRoughnessOf(mr: MetallicRoughness, r: MaterialFields): Material3d =
-        let shade = metallicRoughnessShadeOf(mr#texture, r#occlusion);
-        let params = withOcclusionParam(r#occlusion, withPbrParams(Some(mr), r#params));
-        MaterialData.MaterialData(withShaderKeys({ metallicRoughness = Some(mr), metallicRoughnessShade = Some(shade), params = params | r }))
 
     /// AO の絵 texture（R = 光の届く割合）を付ける（glTF の occlusionTexture。strength は 0..1 に丸める）。metallicRoughness を持つ材質の時だけ描き
     /// （持たない材質は欄だけ残り、withMetallicRoughness を後に呼べば描く）、絵は metallicRoughnessTexture と同じ名前なら同じ 1 枚を読む（ARM の絵）。
     /// 付けた材質は別のプログラム（+occ）を使う。毎コマ strength を変えてもプログラムは組み直さない（params の値）。
     // WhyNot: metallicRoughness の無い材質にも描かない — AO の値を運ぶのは metallicRoughness の色の b で、無い材質に足すと材質の部品の形（GLSL の out の引数・
     //   WGSL の struct）が 1 つ増える。glTF の書き出し（Blender）はどの材質にも roughness を書くので、読んだ glb の材質はいつも描く側に入る。
-    pub def withOcclusionTexture(texture: String, strength: Float64, m: Material3d): Material3d =
-        let MaterialData.MaterialData(r) = m;
-        let withAo = { occlusion = Some({ texture = texture, strength = unitOf(strength) }) | r };
-        match r#metallicRoughness {
-            case Some(mr) => withMetallicRoughnessOf(mr, withAo)
-            case None     => MaterialData.MaterialData(withAo)
-        }
+    pub def withOcclusionTexture(texture: String, strength: Float64, m: Material3d): Material3d = Scene3d.Internal.MaterialBuild.withOcclusionTexture(texture, strength, m)
 
     /// 付いている AO の絵（無ければ None。metallicRoughness が無くて描かない時も返す）。
     pub def occlusionOf(m: Material3d): Option[Occlusion] = materialFieldsOf(m)#occlusion
@@ -476,52 +432,10 @@ pub mod Scene3d {
     /// metallicRoughnessShade の b に AO を入れる時の strength の Param の名前。
     pub def pbrParamOcclusion(): String = "pbr:occlusion"
 
-    def withOcclusionParam(o: Option[Occlusion], params: Map[String, Float64]): Map[String, Float64] = match o {
-        case None    => params
-        case Some(v) => Map.insert(pbrParamOcclusion(), v#strength, params)
-    }
-
-    /// 0..1 に丸める（NaN は 0）。
-    def unitOf(x: Float64): Float64 = if (Float64.isNan(x)) 0.0 else Float64.max(0.0, Float64.min(1.0, x))
-
     /// metallicRoughnessShade の中の Param の名前（ほかの Param と重ならない字）。
     pub def pbrParamMetallic(): String = "pbr:metallic"
 
     pub def pbrParamRoughness(): String = "pbr:roughness"
-
-    /// r = metallic・g = roughness・b = AO の色。形は絵の名前だけで決まる（値は Param なので、値を替えても GLSL は同じ）。
-    /// b は occlusion があれば 1 − strength × (1 − 絵の R)・無ければ Const 0（描き手は hasMaterialOcclusion が偽なら b を読まない）。
-    // WhyNot: 値を Const で書かない — Const は GLSL の字に入り、値ごとに別のプログラムを組む（球を粗さで 10 個並べると 10 本）。
-    // WhyNot: AO を別の Shade の欄にしない — 欄を足すと材質を比べる所（eqMaterial・hashMaterial・limitMaterialTexReads・batch の鍵）を全部増やすことになる。
-    //   ARM の絵は名前が同じなので、ShaderDoc.materialTexReads が 1 組にまとめる。
-    def metallicRoughnessShadeOf(texture: Option[String], occlusion: Option[Occlusion]): ShaderDoc.Shade =
-        let factor = (name: String) -> ShaderDoc.Field.Param({ name = name });
-        let read = (name: String, chan: ShaderDoc.TexChan) -> match texture {
-            case None    => factor(name)
-            case Some(t) =>
-                ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Mul, a = factor(name),
-                                      b = ShaderDoc.Field.Sampler({ filter = ShaderDoc.FilterMode.Linear,
-                                                                   of = ShaderDoc.Field.Tex({ name = t, chan = chan }) }) })
-        };
-        let one = ShaderDoc.Field.Const(1.0);
-        let ao = match occlusion {
-            case None    => ShaderDoc.Field.Const(0.0)
-            case Some(o) =>
-                let red = ShaderDoc.Field.Sampler({ filter = ShaderDoc.FilterMode.Linear, of = ShaderDoc.Field.Tex({ name = o#texture, chan = ShaderDoc.TexChan.R }) });
-                ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Sub, a = one,
-                                      b = ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Mul, a = factor(pbrParamOcclusion()),
-                                                                b = ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Sub, a = one, b = red }) }) })
-        };
-        ShaderDoc.Shade.Rgb({ r = read(pbrParamMetallic(), ShaderDoc.TexChan.B), g = read(pbrParamRoughness(), ShaderDoc.TexChan.G), b = ao })
-
-    /// params に metallic・roughness の値を入れた物（mr が None なら入れない）。
-    def withPbrParams(mr: Option[MetallicRoughness], params: Map[String, Float64]): Map[String, Float64] = match mr {
-        case None     => params
-        case Some(v)  => Map.insert(pbrParamRoughness(), v#roughness, Map.insert(pbrParamMetallic(), v#metallic, params))
-    }
-
-    def withoutPbrParams(params: Map[String, Float64]): Map[String, Float64] =
-        Map.remove(pbrParamOcclusion(), Map.remove(pbrParamRoughness(), Map.remove(pbrParamMetallic(), params)))
 
     pub def withNormalMap(n: NormalMap, m: Material3d): Material3d =
         let MaterialData.MaterialData(r) = m;
@@ -538,14 +452,7 @@ pub mod Scene3d {
 
     /// 絵 1 枚 × 頂点の色の材質（絵の r・g・b に VertexColor の r・g・b を掛け、α は絵の α）。filter = 絵の読み方（ドット絵なら Nearest）。
     /// 頂点の色が灰色の形（Kd の無い OBJ の材質は 0.6）に貼ると、その分だけ暗くなる。
-    pub def texturedMaterial(texture: String, filter: ShaderDoc.FilterMode): Material3d =
-        let read = (chan: ShaderDoc.TexChan) -> ShaderDoc.Field.Sampler({ filter = filter, of = ShaderDoc.Field.Tex({ name = texture, chan = chan }) });
-        let tinted = (chan: ShaderDoc.TexChan) ->
-            ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Mul, a = read(chan), b = ShaderDoc.Field.VertexColor({ chan = chan }) });
-        material({ name = "scene3d:textured:${ToString.toString(filter)}", cycleRate = 0.0, bindings = Nil,
-                   out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Rgb({ r = tinted(ShaderDoc.TexChan.R), g = tinted(ShaderDoc.TexChan.G),
-                                                                            b = tinted(ShaderDoc.TexChan.B) }),
-                                              alpha = read(ShaderDoc.TexChan.A) }) })
+    pub def texturedMaterial(texture: String, filter: ShaderDoc.FilterMode): Material3d = Scene3d.Internal.MaterialBuild.texturedMaterial(texture, filter)
 
     /// 1 つの材質が読める (テクスチャ名, 補間) の組の上限（ShaderDoc.materialTexReads の並びの前から。法線マップは別枠）。
     /// 超えた組は描く時に 0 になり、材質ごとに 1 回知らせる（GL と CPU で同じ）。寸法だけを引く TexSize の名前も 1 組として数える（寸法は段 0 の数）。
@@ -628,19 +535,10 @@ pub mod Scene3d {
     ///   - mesh のジョイントの番号の最大 ≧ Pose のジョイントの数（skinningWarning が知らせる文を返す）
     pub def skinningOf(i: Instance3d): Option[Pose3d.Pose3d] = skinningOfFields(instanceFieldsOf(i))
 
-    def skinningOfFields(r: InstanceFields): Option[Pose3d.Pose3d] =
-        Option.flatMap(p -> Option.flatMap(top ->
-            if (top < Pose3d.jointCount(p)) Some(p) else None, Mesh3d.maxSkinJoint(r#mesh)), r#pose)
-
     /// skinningOf がジョイントの数の食い違いでバインドポーズへ落とす時の、知らせる 1 行（落とさない時は None）。
     /// 毎コマ通るので、呼ぶ側が形の contentHash ごとに初回 1 回だけ出す。
     // WhyNot: skinningOf の中で Log へ出さない — 純粋な関数は「初回だけ」を覚えられず、毎コマ同じ行が流れる。
-    pub def skinningWarning(i: Instance3d): Option[String] =
-        let r = instanceFieldsOf(i);
-        Option.flatMap(p -> Option.flatMap(top -> {
-            if (top < Pose3d.jointCount(p)) None
-            else Some("scene3d: 形のジョイントの番号 ${top} が Pose のジョイントの数 ${Pose3d.jointCount(p)} 以上なので、曲げずに描く")
-        }, Mesh3d.maxSkinJoint(r#mesh)), r#pose)
+    pub def skinningWarning(i: Instance3d): Option[String] = Scene3d.Internal.Instances.skinningWarning(i)
 
     /// 置いた物の中身を読む（GL・CPU・鍵が使う）。
     pub def instanceFieldsOf(i: Instance3d): InstanceFields =
@@ -650,10 +548,6 @@ pub mod Scene3d {
     /// 置いた物の world の境界（形の境界の 8 つの角を world で写した物を囲む AABB）。
     /// 骨つき（skinningOf が Some。Pose で形が境界の外へ出うる）と頂点の無い形は None。
     pub def worldBoundsOf(i: Instance3d): Option[Mesh3d.Bounds] = worldBoundsOfFields(instanceFieldsOf(i))
-
-    def worldBoundsOfFields(r: InstanceFields): Option[Mesh3d.Bounds] =
-        if (Option.nonEmpty(skinningOfFields(r)) or Mesh3d.vertexCount(r#mesh) == 0) None
-        else Some(Mesh3d.boundsOfPoints(Mesh3d.cornersOf(Mesh3d.bounds(r#mesh)) |> List.map(Mat4.apply(r#world))))
 
     /// 置いた物の、描く順を決める点（world の境界の真ん中。骨つきと頂点の無い形は world の原点）。
     pub def drawCenterOf(r: InstanceFields): Vec3.Vec3 =
@@ -675,20 +569,10 @@ pub mod Scene3d {
     pub def isOutsideFrustum(f: Frustum.Frustum, i: Instance3d): Bool = isOutsideFrustumFields(f, instanceFieldsOf(i))
 
     /// isOutsideFrustum の本体（置いた物の中身から。CPU の描き手が使う）。
-    pub def isOutsideFrustumFields(f: Frustum.Frustum, r: InstanceFields): Bool =
-        if (Option.nonEmpty(skinningOfFields(r)) or Mesh3d.vertexCount(r#mesh) == 0) false
-        else {
-            let b = Mesh3d.bounds(r#mesh);
-            not Frustum.intersectsBox(f, b#min, b#max, r#world)
-        }
+    pub def isOutsideFrustumFields(f: Frustum.Frustum, r: InstanceFields): Bool = Scene3d.Internal.Instances.isOutsideFrustumFields(f, r)
 
     /// ビルボードが視錐台 f の外か（外接球で見る。半径 = (size.x × max(|anchor.x|, |1 − anchor.x|), size.y × 同じ y) の長さ）。
-    pub def isBillboardOutsideFrustum(f: Frustum.Frustum, b: Billboard3d): Bool =
-        let r = billboardFieldsOf(b);
-        let reach = (a: Float64) -> Float64.max(Float64.abs(a), Float64.abs(1.0 - a));
-        let rx = r#size#x * reach(r#anchor#x);
-        let ry = r#size#y * reach(r#anchor#y);
-        not Frustum.intersectsSphere(f, r#position, Num.sqrt(rx * rx + ry * ry))
+    pub def isBillboardOutsideFrustum(f: Frustum.Frustum, b: Billboard3d): Bool = Scene3d.Internal.Instances.isBillboardOutsideFrustum(f, b)
 
     /// 場面の縦横の比（幅 / 高さ。高さは 1e-6 未満にしない）。GL と CPU の射影の行列と視錐台が同じ値を使う。
     pub def aspectOf(scene: Scene3dCmd): Float64 = scene#size#x / Float64.max(0.000001, scene#size#y)
@@ -726,29 +610,12 @@ pub mod Scene3d {
     pub def lightmapOf(i: Instance3d): Option[Lightmap] = lightmapOfFields(instanceFieldsOf(i))
 
     /// lightmapOf の本体（置いた物の中身から。描き出しの鍵が使う）。
-    pub def lightmapOfFields(f: InstanceFields): Option[Lightmap] =
-        if (Option.nonEmpty(lightmapProblem(f))) None
-        else f#lightmap |> Option.map(lm -> { intensity = if (lm#intensity > 0.0 and not Float64.isInfinite(lm#intensity)) lm#intensity else 0.0,
-                                              maxLevels = Int32.max(1, lm#maxLevels),
-                                              uvRect = if (Scene3d.Internal.LightmapRect.isUsable(lm#uvRect)) lm#uvRect else Scene3d.Internal.LightmapRect.whole() | lm })
+    pub def lightmapOfFields(f: InstanceFields): Option[Lightmap] = Scene3d.Internal.Instances.lightmapOfFields(f)
 
     /// 付けたのに使わない理由（1 行）。理由が重なる時は 1 行だけ（材質が無い → 骨つき → 2 本目の uv が無い → tex3d: でない の順）。
     /// 毎コマ通るので、呼ぶ側が名前ごとに初回 1 回だけ出す。
     /// 使える lightmap の uvRect が誤り（大きさが 0 以下・NaN・無限）なら、絵の全部で読んで最後にその 1 行。
-    pub def lightmapWarning(i: Instance3d): Option[String] =
-        let f = instanceFieldsOf(i);
-        match lightmapProblem(f) {
-            case Some(line) => Some(line)
-            case None       => f#lightmap |> Option.flatMap(lm -> Scene3d.Internal.LightmapRect.problemOf(lm#texture, lm#uvRect))
-        }
-
-    def lightmapProblem(f: InstanceFields): Option[String] =
-        f#lightmap |> Option.flatMap(lm ->
-            if (Option.isEmpty(f#material)) Some("scene3d: lightmap ${lm#texture} を付けた物に材質が無い — lightmap を使わずに描く（Scene3d.material で包む）")
-            else if (Option.nonEmpty(skinningOfFields(f))) Some("scene3d: lightmap ${lm#texture} は骨つきの物には使わない — 今の光で描く")
-            else if (Option.isEmpty(Mesh3d.uvs2(f#mesh))) Some("scene3d: lightmap ${lm#texture} を付けた形に 2 本目の uv が無い — lightmap を使わずに描く（glb の TEXCOORD_1 か Mesh3d.withUvs2）")
-            else if (not String.startsWith(prefix = Texture3d.namePrefix(), lm#texture)) Some("scene3d: lightmap の名前 ${lm#texture} は場面の textures の絵（Texture3d.name）でない — lightmap を使わずに描く")
-            else None)
+    pub def lightmapWarning(i: Instance3d): Option[String] = Scene3d.Internal.Instances.lightmapWarning(i)
 
     /// 置いた物が読む絵の名前（材質の tex 場と emission・法線マップ・使える lightmap）。材質の絵の上限（maxMaterialTextures）で切らずに全部。
     /// 描き出しが読む絵の組・描き出しの鍵の絵の一覧は、これから数える。
@@ -799,9 +666,6 @@ pub mod Scene3d {
     pub def shadowCasterFieldsOf(f: BillboardFields): BillboardFields =
         { size = Vec2.v2(f#size#x * f#shadowCasterScale#x, f#size#y * f#shadowCasterScale#y) | f }
 
-    /// 影の地図に描く大きさが残るか（shadowCasterScale の成分が両方とも正）。
-    def hasShadowCasterSize(f: BillboardFields): Bool = f#shadowCasterScale#x > 0.0 and f#shadowCasterScale#y > 0.0
-
     /// 太陽の影を受ける（Unity の Receive Shadows）。lit の時だけ効く。受ける点は絵の中の高さごとに 1 つ（billboardShadowPointOf）で、
     /// 建物の影に入ると絵の行ごとに暗くなる。
     pub def withReceiveShadows(on: Bool, b: Billboard3d): Billboard3d =
@@ -812,12 +676,7 @@ pub mod Scene3d {
     /// 太陽がカメラの後ろにある時にカメラの right と同じ向きになる（影の絵が見える絵と左右で合う）。
     // WhyNot: 太陽が前（逆光）の時にカメラの right へそろえ直さない — 光の側から見た板の絵は左右が返るのが本当の影の向きで、
     //   そろえ直すと太陽が真横を回る所で影の絵がぱっと左右に入れ替わる。
-    pub def billboardShadowRightOf(toward: Vec3.Vec3, fallback: Vec3.Vec3): Vec3.Vec3 =
-        let hx = toward#x;
-        let hz = toward#z;
-        let len = Num.sqrt(hx * hx + hz * hz);
-        if (len < 1.0e-6) fallback
-        else Vec3.v3(0.0 - hz / len, 0.0, hx / len)
+    pub def billboardShadowRightOf(toward: Vec3.Vec3, fallback: Vec3.Vec3): Vec3.Vec3 = Scene3d.Internal.Instances.billboardShadowRightOf(toward, fallback)
 
     /// 場面の太陽の影の地図に描くビルボードの板の横の向き（太陽の無い場面はカメラの right。roll は 0 として）。GL・WebGPU・CPU の描き手がこれ 1 つを読む。
     pub def billboardShadowRightOfScene(scene: Scene3dCmd): Vec3.Vec3 =
@@ -831,10 +690,7 @@ pub mod Scene3d {
     // WhyNot: 見えている板（カメラへ向く）の上の点で引かない — 影の地図の板は太陽へ向けて立てた別の向きで、見えている板の半分が自分の影に入る。
     // WhyNot: 太陽の方へ進めずに板の上の点で引かない — 点が自分の影の板の上に乗り、pcf の周りの画素で板の傾きの分だけ自分の影を拾う。
     // WhyNot: 太陽が高いほど進める長さを上限なしに伸ばさない — 点が上へ逃げ、軒下に立った板が軒の影から抜けて明るくなる。
-    pub def billboardShadowPointOf(f: BillboardFields, toward: Vec3.Vec3, v: Float64): Vec3.Vec3 =
-        let flat = Float64.max(billboardShadowMinFlat(), Num.sqrt(toward#x * toward#x + toward#z * toward#z));
-        let offset = billboardShadowOffsetOf(f) / flat;
-        Vec3.v3(f#position#x + toward#x * offset, f#position#y + (f#anchor#y - v) * f#size#y + toward#y * offset, f#position#z + toward#z * offset)
+    pub def billboardShadowPointOf(f: BillboardFields, toward: Vec3.Vec3, v: Float64): Vec3.Vec3 = Scene3d.Internal.Instances.billboardShadowPointOf(f, toward, v)
 
     /// 影を受ける点を板から水平に離す長さ（板の幅の半分）。billboardShadowPointOf が太陽の高さで割って太陽の方へ進める。
     pub def billboardShadowOffsetOf(f: BillboardFields): Float64 = 0.5 * Float64.abs(f#size#x)
@@ -843,9 +699,7 @@ pub mod Scene3d {
     pub def billboardShadowMinFlat(): Float64 = 0.25
 
     /// 太陽の影の地図に描くビルボード（castShadows が真で、影を落とす物の視錐台 frustum の中の物。来た順）。大きさは shadowCasterFieldsOf の物。
-    pub def shadowCastingBillboardsOf(frustum: Frustum.Frustum, scene: Scene3dCmd): List[BillboardFields] =
-        scene#billboards |> List.filter(b -> { let f = billboardFieldsOf(b); f#castShadows and hasShadowCasterSize(f) } and not isBillboardOutsideFrustum(frustum, b))
-            |> List.map(b -> shadowCasterFieldsOf(billboardFieldsOf(b)))
+    pub def shadowCastingBillboardsOf(frustum: Frustum.Frustum, scene: Scene3dCmd): List[BillboardFields] = Scene3d.Internal.Instances.shadowCastingBillboardsOf(frustum, scene)
 
     pub def withAnchor(a: Vec2.Vec2, b: Billboard3d): Billboard3d =
         let BillboardData.BillboardData(r) = b;
@@ -945,17 +799,7 @@ pub mod Scene3d {
         r
 
     /// 集まりの描く物（外した鍵の物を除き、tint を掛けた物・来た順）。
-    pub def groupInstancesOf(g: StaticGroup): List[Instance3d] =
-        let r = staticGroupFieldsOf(g);
-        let white = r#tint#r == 1.0 and r#tint#g == 1.0 and r#tint#b == 1.0;
-        r#items |> List.filterMap(match (key, i) ->
-            if (Set.memberOf(key, r#removed)) None
-            else if (white) Some(i)
-            else Some(tintedBy(r#tint, i)))
-
-    def tintedBy(c: Color, i: Instance3d): Instance3d =
-        let InstanceData.InstanceData(f) = i;
-        InstanceData.InstanceData({ tint = Color.rgb(f#tint#r * c#r, f#tint#g * c#g, f#tint#b * c#b) | f })
+    pub def groupInstancesOf(g: StaticGroup): List[Instance3d] = Scene3d.Internal.Instances.groupInstancesOf(g)
 
     /// 場面に描く物が 1 つでもあるか（集まりは外していない鍵が 1 つでもあるか・MultiMesh は 1 体でもあるか。先頭で止まり、描く物の列を作らない。描き手が影を落とすかを決める）。
     pub def hasDrawnInstance(scene: Scene3dCmd): Bool =
@@ -1131,9 +975,7 @@ pub mod Scene3d {
     /// （ゲームの側で選び直さない）。
     // WhyNot: スポットを点光源と同じ選び方にしない — 上限が 2 本で入れ替わりが少なく、影を落とすのは選んだ後の並びの最初の 1 本なので、
     //   重みで暗くした光が影の地図を持つと、光が消えかけても影だけ濃く残る。
-    pub def pickLights(cmd: Scene3dCmd): Scene3dCmd =
-        { pointLights = Scene3d.Internal.PointLights.pickPointLights(cmd),
-          spotLights = Scene3d.Internal.PointLights.nearest(maxSpotLights(), cmd#camera#eye, l -> l#position, cmd#spotLights) | cmd }
+    pub def pickLights(cmd: Scene3dCmd): Scene3dCmd = Scene3d.Internal.PointLights.pickLights(cmd)
 
     /// 上限を超えた光の本数（points = 点光源・spots = スポット）。上限以下なら 0。
     /// pickLights は画面の外の光も落とすが、ここでは数えない（数がカメラの向きで揺れないように、渡した本数 − 上限）。
@@ -1182,19 +1024,8 @@ pub mod Scene3d {
 
     /// 場面 scene を描く時に描き手が組む変種（先に上げる宣言に、遊びで出す場面の設定から渡す）。
     // WhyNot: Design の解像度の場面を +ao にしない — 奥行きの Pass の中の場面の矩形は 2D の並びを描く時まで決まらず、場面を先に描く所で mask の場所を決められない。
-    pub def preloadVariantOf(scene: Scene3dCmd): PreloadVariant =
-        { pointShadows = Option.nonEmpty(scene#pointShadows), physicalUnits = scene#lightUnits == LightUnits.Physical, psx = Scene3d.Psx.isOn(scene#psx),
-          skyIrradiance = Scene3d.Internal.SkyIrradiance.isOn(scene),
-          ambientOcclusion = isColorOutput(scene#output) and scene#resolution == Resolution.Native and (scene#screenInputs |> Option.exists(s -> Option.nonEmpty(screenInputsFieldsOf(s)#ambientOcclusion))) }
-
-    /// 色を書き出す場面か（Output.Color）。
-    def isColorOutput(o: Output): Bool = match o {
-        case Output.Color    => true
-        case Output.Depth(_) => false
-    }
+    pub def preloadVariantOf(scene: Scene3dCmd): PreloadVariant = Scene3d.Internal.Preload.preloadVariantOf(scene)
 
     /// 変種 v の字（"" = 既定・+ps・+pu・+psx・+sh・+ao の組。描き手のプログラムの鍵と同じ並び）。
-    pub def preloadVariantKey(v: PreloadVariant): String =
-        (if (v#pointShadows) "+ps" else "") + (if (v#physicalUnits) "+pu" else "") + (if (v#psx) "+psx" else "") + (if (v#skyIrradiance) "+sh" else "")
-            + (if (v#ambientOcclusion) "+ao" else "")
+    pub def preloadVariantKey(v: PreloadVariant): String = Scene3d.Internal.Preload.preloadVariantKey(v)
 }

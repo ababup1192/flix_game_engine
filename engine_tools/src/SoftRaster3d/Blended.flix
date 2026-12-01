@@ -36,8 +36,8 @@ pub mod SoftRaster3d.Blended {
                 let l2 = 1.0 - l0 - l1;
                 let z = l0 * z0 + l1 * z1 + l2 * z2;
                 let covered = inside(l0, own0) and inside(l1, own1) and inside(l2, own2) and z >= -1.0 and z <= 1.0 and z < Array.get(x, depth);
-                if (covered and Scene3d.ditherKeepsPixel(x, y, opacity) and not SoftRaster3d.isCutAway(material, blended#env#time, blended#env#affine, v, SoftRaster3d.Internal.perspectiveWeights(l0, l1, l2, q0, q1, q2))) {
-                    let (lr, lg, lb, sa) = SoftRaster3d.materialPixel(tri, material, Vector.get(mat, blended#bakes), shade, (x, y), l0, l1);
+                if (covered and Scene3d.ditherKeepsPixel(x, y, opacity) and not SoftRaster3d.Internal.Pixel.isCutAway(material, blended#env#time, blended#env#affine, v, SoftRaster3d.Internal.perspectiveWeights(l0, l1, l2, q0, q1, q2))) {
+                    let (lr, lg, lb, sa) = SoftRaster3d.Internal.Pixel.materialPixel(tri, material, Vector.get(mat, blended#bakes), shade, (x, y), l0, l1);
                     let (sr, sg, sb) = SoftRaster3d.Psx.quantized(blended#psx, x, y, SoftRaster3d.toSrgbColor(blended#env#lut, (lr, lg, lb)));
                     let a = SoftRaster3d.clamp01(sa);
                     let k = x * 4;

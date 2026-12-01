@@ -132,7 +132,7 @@ pub mod Render3d.GlScreenPasses {
             gl.activeTexture(GlConst.TEXTURE0 + 1);
             gl.bindTexture(GlConst.TEXTURE_2D, mask);
             gl.activeTexture(GlConst.TEXTURE0);
-            gl.bindVertexArray(Render3d.programsOf(gl, state)#quadVao);
+            gl.bindVertexArray(Render3d.Internal.Programs.programsOf(gl, state)#quadVao);
             gl.drawArrays(GlConst.TRIANGLES, 0, 3);
             gl.bindVertexArray(0);
             gl.useProgram(0)
@@ -151,7 +151,7 @@ pub mod Render3d.GlScreenPasses {
             case None =>
                 let vertex = Render3d.ShaderLibrary.glslOrBug(state#shaders, Render3d.ShaderSourceKey.SkyVertex);
                 let program = match Render3d.ShaderLibrary.optionalGlsl(state#shaders, Render3d.ShaderSourceKey.ScreenPassFragment(shared)) {
-                    case Some(fragment) => Render3d.compile(gl, vertex, fragment, "scene3d:screen:" + key)
+                    case Some(fragment) => Render3d.Internal.Programs.compile(gl, vertex, fragment, "scene3d:screen:" + key)
                     case None           => 0
                 };
                 let names = Render3d.ScreenPasses.depthName() :: Render3d.ScreenPasses.maskName() :: Render3d.ScreenPasses.uniformNames();

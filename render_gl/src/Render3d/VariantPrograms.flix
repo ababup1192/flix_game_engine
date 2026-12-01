@@ -1,9 +1,10 @@
 // Render3d.VariantPrograms — 3D の描き手（Render3d）の、場面のシェーダーの変種（Render3d.ProgramKey.ShaderVariant の +ps・+pu・+psx）の頂点の色とビルボードのプログラム。
-// 既定の変種は Render3d.programsOf・skinnedProgramsOf の物を返し、ほかはその変種の場面を初めて描く時に組んで State の表に持つ。材質のプログラムの変種は ProgramKind の欄（Render3d.Material）。
+// 既定の変種は Render3d.Internal.Programs.programsOf・skinnedProgramsOf の物を返し、ほかはその変種の場面を初めて描く時に組んで State の表に持つ。材質のプログラムの変種は ProgramKind の欄（Render3d.Material）。
 // 変種だけが持つ uniform（+ps の点光源の影・+pu の uInverseUnitsPerMeterSquared・+psx の uPsx など）の location は、その変種の GLSL の宣言から拾う（Render3d.Uniforms.locationsOf）。
 mod Render3d.VariantPrograms {
     import fge.gl.GlContext
-    use Render3d.{ProgramUniforms, State, bindDataTextureUnits, bindUnits, compileProgram, programsOf, skinnedProgramsOf}
+    use Render3d.{ProgramUniforms, State}
+    use Render3d.Internal.Programs.{bindDataTextureUnits, bindUnits, compileProgram, programsOf, skinnedProgramsOf}
     use Render3d.ProgramKey.{ShaderVariant, billboardVariantOf, variantKeyOf}
     use Render3d.Uniforms.{R3dUniform}
     use Render3d.ShaderSourceKey

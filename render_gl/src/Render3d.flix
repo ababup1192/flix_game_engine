@@ -23,19 +23,22 @@
 //   空は深度を消した後、深度を書かずに場面の矩形いっぱいの四角で塗る（向きは Scene3d.skyBasisOf・式は LightModel3d.skyModel）。
 // 先に上げた物（Render3d.Preload）は、置き場の上限で捨てる順を後ろへ回す。形と絵は上限に足りなければそれらも捨てて 1 回知らせ、材質のプログラムは大きさの上限が無いので必ず守る。
 mod Render3d {
+    use Render3d.Internal.SceneSetup.{beginScene, drawSky, endScene}
+    use Render3d.Internal.Eviction.{noteMaterialStreak, noteUploadStreak, trimToBudget}
+    use Render3d.Internal.Programs.{programsOf}
     import fge.gl.GlConst
     import fge.gl.GlContext
-    use Render3d.ShaderLibrary.{ShaderSources, glslOrBug}
+    use Render3d.ShaderLibrary.{ShaderSources}
     use Render3d.Light.{lightDataOf, putLights}
-    use Render3d.ProgramKey.{ProgramKind, ShaderVariant, defaultShaderVariant, shaderVariantOf, passVariantOf, billboardVariantOf, lightVariantOf, variantKeyOf, materialKey}
-    use Render3d.Batch.{MaterialBatch, MeshBatch}
+    use Render3d.ProgramKey.{ProgramKind, ShaderVariant, passVariantOf}
+    use Render3d.Batch.{MeshBatch}
     use Render3d.ScenePlan.{PlanCaps, ScenePassSpec, coverageOf, groupScenesWith, planScenes}
-    use Render3d.SceneList.{SceneList, billboardAt, buildScenePasses, contextOf, firstBillboardRowOf, firstBlendedRowOf, valuesAt}
+    use Render3d.SceneList.{SceneList, buildScenePasses, contextOf, firstBillboardRowOf, firstBlendedRowOf}
     use Render3d.GlRows.{SceneInputs, SceneItem, SceneTarget, drawBlendedRows, drawRows, uploadRows}
     use Render3d.Shadow.{bindShadowMap, renderShadows, sweepShadowTargets, unbindShadowMap}
-    use Render3d.Material.{MaterialTable, bindEnvironmentMap, releaseEnvironmentMap, blankTextureId, budgetEvictions, resolveMaterials, sweepMaterials, sweepTextures3d}
-    use Render3d.Counts.{BatchBreak, Counter, Phase, breakSlotOf, count, countDrawCall, countDrawCallAt, noteDroppedLights, takeCounts, timed}
-    use Render3d.Uniforms.{R3dUniform, UniformLocations, put1f, put1i, put2f, put3f, put4f, putMatrix4}
+    use Render3d.Material.{MaterialTable, bindEnvironmentMap, releaseEnvironmentMap, resolveMaterials, sweepMaterials, sweepTextures3d}
+    use Render3d.Counts.{BatchBreak, Counter, Phase, count, countDrawCallAt, noteDroppedLights, takeCounts, timed}
+    use Render3d.Uniforms.{R3dUniform, UniformLocations, put1i, put2f, put3f, putMatrix4}
 
     // ── 型 ──
 
@@ -149,7 +152,6 @@ mod Render3d {
     /// 材質の Tex の名前を絵に引く元。textureOf = 全体の登録（project.json・レンダーターゲット）・
     /// own = 場面の textures（Texture3d.name → 絵）。
     type alias TextureSource = { textureOf = String -> Option[Scene3dRenderer.RegisteredTexture] \ IO, own = Map[String, Texture3d.Texture3d] }
-
 
     /// 材質の 1 枚を貼る材料。levels = 段の数（1 なら段の無い sampler で段 0 を読む）。
     type alias BoundTexture = { texId = Int32, flipped = Bool, levels = Int32 }
@@ -686,77 +688,6 @@ mod Render3d {
         Render3d.GlStatic.withValues(gl, inputs#instanceTexture, c ->
             drawRows(gl, state, gen, ctx#camera, pass, ctx#eye, ctx#source, ready, ctx#held, Render3d.GlStatic.inputsOf(inputs, c), c#carried#rows#list), inputs#carried)
 
-    /// 深度を使い始める: viewport と scissor を合わせ、地の色と深度を scissor の中だけ消し、深度とカリングを有効にする。
-    def beginScene(gl: GlContext, viewport: PixelBox, scissor: PixelBox, background: Option[Color]): Unit \ IO =
-        gl.viewport(viewport#x, viewport#y, viewport#width, viewport#height);
-        gl.enable(GlConst.SCISSOR_TEST);
-        gl.scissor(scissor#x, scissor#y, scissor#width, scissor#height);
-        background |> Option.forEach(c -> {
-            gl.clearColor(RenderUtil.f32(c#r), RenderUtil.f32(c#g), RenderUtil.f32(c#b), 1.0f32);
-            gl.clear(GlConst.COLOR_BUFFER_BIT)
-        });
-        gl.depthMask(true);
-        gl.clearDepth(1.0);
-        gl.clear(GlConst.DEPTH_BUFFER_BIT);
-        gl.enable(GlConst.DEPTH_TEST);
-        gl.depthFunc(GlConst.LESS);
-        gl.enable(GlConst.CULL_FACE);
-        gl.frontFace(GlConst.CW);
-        gl.cullFace(GlConst.BACK);
-        gl.disable(GlConst.BLEND)
-
-    /// 場面の sky が Some なら、今の scissor の中を空で塗る（深度は書かない・深度の判定もしない）。beginScene の後に呼ぶ。
-    /// Output.Depth では白（一番奥）。sky と background が両方 Some なら 1 回だけ知らせる（background は beginScene に渡さない）。
-    def drawSky(gl: GlContext, state: State, viewport: PixelBox, scene: Scene3d.Scene3dCmd): Unit \ IO =
-        Scene3d.skyWarning(scene) |> Option.forEach(line -> warnSceneOnce(state, "@sky+background", line));
-        Scene3d.drawnSkyOf(scene) |> Option.forEach(sky -> {
-            let sp = skyProgramOf(gl, state);
-            if (sp#program == 0) ()
-            else {
-                let locs = sp#locs;
-                let f = Scene3d.skyFieldsOf(sky);
-                let basis = Scene3d.skyBasisOf(scene);
-                gl.disable(GlConst.DEPTH_TEST);
-                gl.disable(GlConst.CULL_FACE);
-                gl.useProgram(sp#program);
-                put4f(gl, locs, R3dUniform.Viewport, Int32.toFloat32(viewport#x), Int32.toFloat32(viewport#y),
-                      Int32.toFloat32(viewport#width), Int32.toFloat32(viewport#height));
-                putVec3(gl, locs, R3dUniform.Forward, basis#forward);
-                putVec3(gl, locs, R3dUniform.Right, basis#right);
-                putVec3(gl, locs, R3dUniform.Up, basis#up);
-                putLinearizedColor(gl, locs, R3dUniform.Zenith, f#zenith);
-                putLinearizedColor(gl, locs, R3dUniform.Horizon, f#horizon);
-                putLinearizedColor(gl, locs, R3dUniform.Ground, f#ground);
-                put1f(gl, locs, R3dUniform.Curve, RenderUtil.f32(Scene3d.skyCurveOf(sky)));
-                let background = Scene3d.backgroundEnvironmentOf(scene);
-                put1i(gl, locs, R3dUniform.EnvOn, if (Option.isEmpty(background)) 0 else 1);
-                put1f(gl, locs, R3dUniform.EnvIntensity, RenderUtil.f32(background |> Option.map(Scene3d.environmentIntensityOf) |> Option.getWithDefault(0.0)));
-                put1i(gl, locs, R3dUniform.EnvSrgb, Render3d.Light.environmentSrgbOf(background));
-                put1i(gl, locs, R3dUniform.DepthOut, match scene#output {
-                    case Scene3d.Output.Color    => 0
-                    case Scene3d.Output.Depth(_) => 1
-                });
-                // WhyNot: 空の三角形のために空の VAO を作らない — GL core は draw の時に何かの VAO を求め、四角の VAO の属性は空の頂点シェーダーが読まない。
-                gl.bindVertexArray(programsOf(gl, state)#quadVao);
-                gl.drawArrays(GlConst.TRIANGLES, 0, 3);
-                countDrawCall(state#counts, BatchBreak.Sky);
-                gl.bindVertexArray(0);
-                gl.useProgram(0);
-                gl.enable(GlConst.CULL_FACE);
-                gl.enable(GlConst.DEPTH_TEST)
-            }
-        })
-
-    /// 深度とカリングを切り、blend を 2D の既定（Normal）へ、program と VAO を外す。
-    def endScene(gl: GlContext): Unit \ IO =
-        gl.disable(GlConst.DEPTH_TEST);
-        gl.disable(GlConst.CULL_FACE);
-        gl.depthMask(true);
-        gl.enable(GlConst.BLEND);
-        RenderSprite.applyBlend(gl, DrawCmd.BlendMode.Normal);
-        gl.useProgram(0);
-        gl.bindVertexArray(0)
-
     /// victims に先に上げた形 preloaded が入っていたら、planner で 1 回だけ知らせる（GL と WebGPU の両方が呼ぶ）。
     pub def warnDroppedMeshes(planner: Render3d.ScenePlan.Planner, victims: List[String], preloaded: Set[String]): Unit \ IO =
         if (List.exists(k -> Set.memberOf(k, preloaded), victims))
@@ -790,7 +721,6 @@ mod Render3d {
         putMatrix4(gl, p#locs, R3dUniform.View, view);
         putMatrix4(gl, p#locs, R3dUniform.Proj, proj)
 
-
     /// 置き場の形 mesh = (VAO, 添え字の数) の、1 体ごとの値の first 番から count 体を 1 回の instanced draw で描く（どちらかが 0 以下なら何もしない）。
     /// why = 分かれた理由の Counts.breakSlotOf の番号（数えるだけ）。
     def drawMeshRange(gl: GlContext, state: State, locs: UniformLocations, why: Int32, mesh: (Int32, Int32), first: Int32, count: Int32): Unit \ IO =
@@ -810,161 +740,6 @@ mod Render3d {
         out
 
     // ── メッシュの置き場 ──
-
-    /// 形の表で引き（無ければ番号を振って上げる）、GPU に置いたメッシュを返す。どちらでも lastUsed を今の世代にする。
-    def meshEntry(gl: GlContext, state: State, gen: Int64, mesh: Mesh3d.Mesh3d): MeshEntry \ IO =
-        let { meshes = meshes, meshEntriesRef = meshEntriesRef | _ } = state;
-        let slot = Render3d.MeshTable.slotOf(meshes, gen, mesh);
-        // WhyNot: 置き場に有る形でも MeshTable.ensure を通さない — 毎コマ全部の行で meshAllocator の閉包 2 つの record を作るだけになる。
-        if (Array.get(0, slot#vertexCount) >= 0) meshEntryIn(meshEntriesRef, slot#handle)
-        else meshEntryIn(meshEntriesRef, Render3d.MeshTable.ensure(meshes, meshAllocator(gl, state), gen, mesh))
-
-    /// 形の表の番号 handle のメッシュ（Render3d.SceneList の形の番号の欄。行を流す前に meshEntry で上げてある）。
-    /// 上げていない番号は添え字 0 の空の形（drawMeshRange が描かずに飛ばす）。
-    def meshEntryAt(state: State, handle: Int32): MeshEntry \ IO =
-        let { meshEntriesRef = meshEntriesRef | _ } = state;
-        meshEntryIn(meshEntriesRef, handle)
-
-    def meshEntryIn(meshEntriesRef: Ref[Map[Int32, MeshEntry], Static], handle: Int32): MeshEntry \ IO =
-        Map.get(handle, Ref.get(meshEntriesRef)) |> Option.getWithDefault(
-            { vao = 0, vbo = 0, ibo = 0, skin = None, surface = None, tangents = Array#{0} @ Static, uv2 = None, indexCount = 0, vertexCount = 0 })
-
-    /// 形の表（Render3d.MeshTable）へ渡す、GL のメッシュを作る・捨てる関数の組。
-    def meshAllocator(gl: GlContext, state: State): Render3d.MeshTable.MeshAllocator =
-        let { uploadStreak = uploadStreak, counts = counts, meshEntriesRef = meshEntriesRef | _ } = state;
-        { create = (handle, mesh) -> {
-              Array.put(1, 2, uploadStreak);
-              count(counts, Counter.MeshUploads, 1);
-              let made = uploadMesh(gl, mesh);
-              Ref.put(Map.insert(handle, made, Ref.get(meshEntriesRef)), meshEntriesRef);
-              made#vertexCount
-          },
-          destroy = handle -> {
-              Map.get(handle, Ref.get(meshEntriesRef)) |> Option.forEach(deleteMesh(gl));
-              Ref.put(Map.remove(handle, Ref.get(meshEntriesRef)), meshEntriesRef)
-          } }
-
-    /// 形を GPU へ上げる（位置・法線・色を 9 個ずつ交互に並べた vbo と、添え字の ibo）。
-    def uploadMesh(gl: GlContext, mesh: Mesh3d.Mesh3d): MeshEntry \ IO =
-        let n = Mesh3d.vertexCount(mesh);
-        let vertices = interleave(mesh, n);
-        let indices = Mesh3d.indices(mesh);
-        let indexArray = Array.repeat(Static, Int32.max(1, Vector.length(indices)), 0);
-        indices |> Vector.forEachWithIndex((i, v) -> Array.put(v, i, indexArray));
-        let vao = gl.createVertexArray();
-        let vbo = gl.createBuffer();
-        let ibo = gl.createBuffer();
-        gl.bindVertexArray(vao);
-        gl.bindBuffer(GlConst.ARRAY_BUFFER, vbo);
-        gl.bufferData(GlConst.ARRAY_BUFFER, vertices, GlConst.STATIC_DRAW);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 3, GlConst.FLOAT, false, 36, 0);
-        gl.enableVertexAttribArray(1);
-        gl.vertexAttribPointer(1, 3, GlConst.FLOAT, false, 36, 12);
-        gl.enableVertexAttribArray(2);
-        gl.vertexAttribPointer(2, 3, GlConst.FLOAT, false, 36, 24);
-        let skin = uploadSkin(gl, mesh);
-        let surface = uploadSurface(gl, mesh);
-        let uv2 = uploadUv2(gl, mesh);
-        gl.bindBuffer(GlConst.ELEMENT_ARRAY_BUFFER, ibo);
-        gl.bufferData(GlConst.ELEMENT_ARRAY_BUFFER, indexArray, GlConst.STATIC_DRAW);
-        gl.bindVertexArray(0);
-        gl.bindBuffer(GlConst.ARRAY_BUFFER, 0);
-        gl.bindBuffer(GlConst.ELEMENT_ARRAY_BUFFER, 0);
-        { vao = vao, vbo = vbo, ibo = ibo, skin = skin, surface = surface, tangents = Array#{0} @ Static, uv2 = uv2, indexCount = Vector.length(indices),
-          vertexCount = n }
-
-    /// ジョイントの番号と重みを、bind 中の VAO の location 3・4 へ上げる（ジョイントの無い形は None・何もしない）。
-    /// 骨の無い版のプログラムはこの 2 つを宣言しないので、同じ VAO のまま曲げずに描ける。
-    def uploadSkin(gl: GlContext, mesh: Mesh3d.Mesh3d): Option[SkinBuffers] \ IO =
-        Mesh3d.skinJoints(mesh) |> Option.flatMap(joints ->
-            Mesh3d.skinWeights(mesh) |> Option.map(weights -> uploadSkinArrays(gl, joints, weights)))
-
-    def uploadSkinArrays(gl: GlContext, joints: Vector[Int32], weights: Vector[Float64]): SkinBuffers \ IO =
-        let jointArray = Array.repeat(Static, Int32.max(1, Vector.length(joints)), 0);
-        joints |> Vector.forEachWithIndex((i, j) -> Array.put(j, i, jointArray));
-        let weightArray = Array.repeat(Static, Int32.max(1, Vector.length(weights)), 0.0f32);
-        weights |> Vector.forEachWithIndex((i, w) -> Array.put(RenderUtil.f32(w), i, weightArray));
-        let jointVbo = gl.createBuffer();
-        gl.bindBuffer(GlConst.ARRAY_BUFFER, jointVbo);
-        gl.bufferData(GlConst.ARRAY_BUFFER, jointArray, GlConst.STATIC_DRAW);
-        gl.enableVertexAttribArray(3);
-        // WhyNot: glVertexAttribPointer で渡さない — float に直されて、シェーダーの ivec4 では番号として読めない。
-        gl.vertexAttribIPointer(3, 4, GlConst.INT, 16, 0);
-        let weightVbo = gl.createBuffer();
-        gl.bindBuffer(GlConst.ARRAY_BUFFER, weightVbo);
-        gl.bufferData(GlConst.ARRAY_BUFFER, weightArray, GlConst.STATIC_DRAW);
-        gl.enableVertexAttribArray(4);
-        gl.vertexAttribPointer(4, 4, GlConst.FLOAT, false, 16, 0);
-        { joints = jointVbo, weights = weightVbo }
-
-    /// 2 本目の uv（lightmap を読む UV）を、bind 中の VAO の location 7 へ別の vbo で上げる（2 本目の uv の無い形は None・何もしない）。
-    // WhyNot: 位置・法線・色や uv とタンジェントの vbo に混ぜない — 2 本目の uv の無い形の頂点バッファの中身を変えない。
-    def uploadUv2(gl: GlContext, mesh: Mesh3d.Mesh3d): Option[Int32] \ IO =
-        Mesh3d.uvs2(mesh) |> Option.map(uvs -> {
-            let data = Array.repeat(Static, Int32.max(1, Vector.length(uvs)), 0.0f32);
-            uvs |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), i, data));
-            let vbo = gl.createBuffer();
-            gl.bindBuffer(GlConst.ARRAY_BUFFER, vbo);
-            gl.bufferData(GlConst.ARRAY_BUFFER, data, GlConst.STATIC_DRAW);
-            gl.enableVertexAttribArray(7);
-            gl.vertexAttribPointer(7, 2, GlConst.FLOAT, false, 8, 0);
-            vbo
-        })
-
-    /// uv を、bind 中の VAO の location 5 へ上げる（uv の無い形は None・何もしない）。
-    /// 頂点の色と骨の無い版のプログラムは uv とタンジェントを宣言しないので、同じ VAO のまま描ける。
-    def uploadSurface(gl: GlContext, mesh: Mesh3d.Mesh3d): Option[Int32] \ IO =
-        Mesh3d.uvs(mesh) |> Option.map(uvs -> {
-            let data = Array.repeat(Static, Int32.max(1, Vector.length(uvs)), 0.0f32);
-            uvs |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), i, data));
-            let vbo = gl.createBuffer();
-            gl.bindBuffer(GlConst.ARRAY_BUFFER, vbo);
-            gl.bufferData(GlConst.ARRAY_BUFFER, data, GlConst.STATIC_DRAW);
-            gl.enableVertexAttribArray(5);
-            gl.vertexAttribPointer(5, 2, GlConst.FLOAT, false, 8, 0);
-            vbo
-        })
-
-    /// 形 mesh のタンジェントを、置き場の VAO の location 6 へ上げる（上げてある・uv の無い形は何もしない）。法線マップの材質で描く前に呼ぶ。
-    /// uv つきで法線マップの無いプログラムも aTangent を宣言するが、読んだ値は色に効かないので、上げていない間の既定の値のままで同じ絵になる。
-    def ensureTangents(gl: GlContext, state: State, gen: Int64, mesh: Mesh3d.Mesh3d): Unit \ IO =
-        let entry = meshEntry(gl, state, gen, mesh);
-        if (Array.get(0, entry#tangents) != 0) ()
-        else Mesh3d.tangents(mesh) |> Option.forEach(tangents -> {
-            let data = Array.repeat(Static, Int32.max(1, Vector.length(tangents)), 0.0f32);
-            tangents |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), i, data));
-            let vbo = gl.createBuffer();
-            gl.bindVertexArray(entry#vao);
-            gl.bindBuffer(GlConst.ARRAY_BUFFER, vbo);
-            gl.bufferData(GlConst.ARRAY_BUFFER, data, GlConst.STATIC_DRAW);
-            gl.enableVertexAttribArray(6);
-            gl.vertexAttribPointer(6, 4, GlConst.FLOAT, false, 16, 0);
-            gl.bindVertexArray(0);
-            gl.bindBuffer(GlConst.ARRAY_BUFFER, 0);
-            Array.put(vbo, 0, entry#tangents)
-        })
-
-    def interleave(mesh: Mesh3d.Mesh3d, n: Int32): Array[Float32, Static] \ IO =
-        let out = Array.repeat(Static, Int32.max(1, n * 9), 0.0f32);
-        let put = (offset: Int32, values: Vector[Float64]) ->
-            values |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), (i / 3) * 9 + offset + Int32.remainder(i, 3), out));
-        put(0, Mesh3d.positions(mesh));
-        put(3, Mesh3d.normals(mesh));
-        put(6, Mesh3d.colors(mesh));
-        out
-
-    def deleteMesh(gl: GlContext, entry: MeshEntry): Unit \ IO =
-        gl.deleteVertexArray(entry#vao);
-        gl.deleteBuffer(entry#vbo);
-        gl.deleteBuffer(entry#ibo);
-        entry#skin |> Option.forEach(s -> {
-            gl.deleteBuffer(s#joints);
-            gl.deleteBuffer(s#weights)
-        });
-        entry#surface |> Option.forEach(vbo -> gl.deleteBuffer(vbo));
-        if (Array.get(0, entry#tangents) != 0) gl.deleteBuffer(Array.get(0, entry#tangents)) else ();
-        entry#uv2 |> Option.forEach(vbo -> gl.deleteBuffer(vbo))
 
     /// 画面のコマを描き終えた後に 1 回呼ぶ。上限を超えた分のメッシュを捨て、毎コマの作り直しを知らせる。
     // WhyNot: しばらく使わなかった形を捨てない — たまにしか出ない物（蹴りの脚・手榴弾）を出すたびに上げ直し、そのコマが跳ねる。
@@ -989,53 +764,6 @@ mod Render3d {
         // WhyNot: 捨てた絵の番号で持ち越した集まりを外さない — GL は材質の絵を描く時に名前で引き（Render3d.Material）、持ち越した行の絵の番号を読まない。
         discard Render3d.TextureTable3d.takeDropped(textures3d);
         Render3d.GlStatic.endFrame(gl, statics, gen, Render3d.MeshTable.takeDropped(meshes))
-
-    /// 頂点の合計が上限に収まるまで、形を捨てる（捨てる順は meshEvictions・選ぶのは Render3d.MeshTable.trim）。捨てた形があれば真。
-    def trimToBudget(gl: GlContext, state: State, gen: Int64): Bool \ IO =
-        let { preloadRef = preloadRef, meshes = meshes, counts = counts, planner = planner | _ } = state;
-        let preloaded = Ref.get(preloadRef)#meshes;
-        let victims = Render3d.MeshTable.trim(meshes, meshAllocator(gl, state), gen, vertexBudget(), preloaded);
-        // WhyNot: 捨てる物が無いコマで知らせない — 今のコマで使う形だけで上限を超えていると、毎コマ同じ知らせが出る。
-        if (List.isEmpty(victims)) false
-        else {
-            noteEvictions(counts, planner, victims, preloaded);
-            true
-        }
-
-    def noteEvictions(counts: Render3d.Counts.Holders, planner: Render3d.ScenePlan.Planner, victims: List[String], preloaded: Set[String]): Unit \ IO =
-        count(counts, Counter.MeshEvictions, List.length(victims));
-        warnDroppedMeshes(planner, victims, preloaded);
-        Log.warn("scene3d: メッシュの置き場が頂点 ${vertexBudget()} を超えたので、古い形を ${List.length(victims)} 個捨てた")
-
-    /// entries = (鍵, 頂点の数, 最後に使った世代)。頂点の合計を vertexLimit に収めるために捨てる形の鍵。今と前のコマで使った物
-    /// （Pass の場面は画面のコマの 1 つ前の世代で描かれる）は選ばず、先に上げていない物から、最後に使ったのが古い順に選ぶ。
-    def meshEvictions(vertexLimit: Int32, gen: Int64, preloaded: Set[String], entries: List[(String, Int32, Int64)]): List[String] =
-        budgetEvictions({ count = Int32.maxValue(), size = Int32.toInt64(vertexLimit) }, gen - 1i64, entries |> List.map(e -> {
-            let (key, vertexCount, lastUsed) = e;
-            (key, { lastUsed = lastUsed, size = Int32.toInt64(vertexCount), counted = false, preloaded = Set.memberOf(key, preloaded) })
-        }))
-
-    def noteUploadStreak(uploadStreak: Array[Int32, Static]): Unit \ IO =
-        noteStreak(uploadStreak, "scene3d: 新しい形（Mesh3d）が ${rebuildStreakLimit()} コマ続けて GPU へ上がっている"
-            + " — 形を毎コマ作り直している。動きは形を作り直さず、置いた物の行列か tint で付ける")
-
-    /// 材質のプログラムを rebuildStreakLimit() コマ続けて新しく組んだら 1 回知らせる（鍵は木の中身なので、木の数を毎コマ変えると毎コマ組む）。
-    def noteMaterialStreak(materialStreak: Array[Int32, Static]): Unit \ IO =
-        noteStreak(materialStreak, "scene3d: 材質のプログラムを ${rebuildStreakLimit()} コマ続けて新しく組んでいる"
-            + " — 材質の木（spec か emission）の数を毎コマ変えている。毎コマ変わる数は ShaderDoc の param にして Scene3d.withParams で渡す（数に NaN があっても毎コマ組む）")
-
-    /// streak = [このことが続いたコマの数, 知らせ済みなら 1, このコマで起きたら 1]。コマの終わりに 1 回呼び、続いた数が上限に届いたら 1 回だけ message を出す。
-    def noteStreak(streak: Array[Int32, Static], message: String): Unit \ IO =
-        let happened = Array.get(2, streak) == 1;
-        Array.put(0, 2, streak);
-        let next = if (happened) Array.get(0, streak) + 1 else 0;
-        Array.put(next, 0, streak);
-        if (next >= rebuildStreakLimit() and Array.get(1, streak) == 0) {
-            Array.put(1, 1, streak);
-            Log.warn(message)
-        } else ()
-
-    // ── ビルボード ──
 
     /// 行 list のビルボードの行（firstBillboardRowOf から firstBlendedRowOf の前まで・同じ絵の板の並び）を描く（drawBillboardRuns）。
     def drawBillboards(gl: GlContext, state: State, p: ProgramUniforms, camera: CameraData, scene: Scene3d.Scene3dCmd, list: SceneList): Unit \ IO =
@@ -1083,115 +811,5 @@ mod Render3d {
         put3f(gl, locs, u, RenderUtil.f32(v#x), RenderUtil.f32(v#y), RenderUtil.f32(v#z))
 
     // ── プログラム ──
-
-    /// プログラムを初めて要る時に組む。組めなかったプログラムは 0 になり、その描き物は描かない（ゲームは止めない）。
-    def programsOf(gl: GlContext, state: State): Programs \ IO =
-        let { programsRef = programsRef | _ } = state;
-        match Ref.get(programsRef) {
-            case Some(p) => p
-            case None    => buildProgramsOnce(gl, state, programsRef)
-        }
-
-    def buildProgramsOnce(gl: GlContext, state: State, programsRef: Ref[Option[Programs], Static]): Programs \ IO =
-        let { shaders = shaders | _ } = state;
-        let made = buildPrograms(gl, shaders);
-        gl.activeTexture(GlConst.TEXTURE0 + blankTextureUnit());
-        gl.bindTexture(GlConst.TEXTURE_2D, blankTextureId(gl, state));
-        gl.activeTexture(GlConst.TEXTURE0);
-        Ref.put(Some(made), programsRef);
-        made
-
-    def buildPrograms(gl: GlContext, shaders: ShaderSources): Programs \ IO =
-        let v = defaultShaderVariant();
-        let glsl = glslOrBug(shaders);
-        let lit = compileProgram(gl, glsl(ShaderSourceKey.LitVertex(false, false)), glsl(ShaderSourceKey.LitFragment(v)), "scene3d:lit");
-        let depth = compileProgram(gl, glsl(ShaderSourceKey.MeshVertex(false)), glsl(ShaderSourceKey.DepthFragment), "scene3d:depth");
-        let billboard = compileProgram(gl, glsl(ShaderSourceKey.BillboardVertex(v, Render3dShaders.BillboardRight.ByUniform)), glsl(ShaderSourceKey.BillboardFragment(v)),
-                                       "scene3d:billboard");
-        let blit = compileProgram(gl, glsl(ShaderSourceKey.BlitVertex), glsl(ShaderSourceKey.BlitFragment), "scene3d:blit");
-        bindDataTextureUnits(gl, lit);
-        bindDataTextureUnits(gl, depth);
-        bindUnits(gl, billboard, (R3dUniform.Image, 0) :: Nil);
-        let (quadVao, quadVbo) = buildQuad(gl);
-        let (billboardVao, billboardVbo) = Render3d.GlRows.buildBillboardVao(gl, quadVbo);
-        { lit = lit, depth = depth, billboard = billboard, blit = blit, quadVao = quadVao, quadVbo = quadVbo,
-          billboardVao = billboardVao, billboardVbo = billboardVbo, billboardBuf = RenderBuf.make(gl, 64 * Render3d.SceneList.billboardValueFloats()) }
-
-    /// 空のプログラムを初めて要る時に組む。組めなかったプログラムは 0（空を描かず、地の色も塗らない）。
-    def skyProgramOf(gl: GlContext, state: State): ProgramUniforms \ IO =
-        let { skyRef = skyRef, shaders = shaders | _ } = state;
-        match Ref.get(skyRef) {
-            case Some(p) => p
-            case None =>
-                let made = compileProgram(gl, glslOrBug(shaders, ShaderSourceKey.SkyVertex), glslOrBug(shaders, ShaderSourceKey.SkyFragment), "scene3d:sky");
-                bindUnits(gl, made, (R3dUniform.EnvMap, environmentTextureUnit()) :: Nil);
-                Ref.put(Some(made), skyRef);
-                made
-        }
-
-    /// 骨つきの版を初めて要る時に組む。組めなかったプログラムは 0（骨つきの物はその種類だけ描かない）。
-    def skinnedProgramsOf(gl: GlContext, state: State): SkinnedPrograms \ IO =
-        let { skinnedRef = skinnedRef, shaders = shaders | _ } = state;
-        match Ref.get(skinnedRef) {
-            case Some(p) => p
-            case None =>
-                let made = buildSkinnedPrograms(gl, shaders);
-                Ref.put(Some(made), skinnedRef);
-                made
-        }
-
-    def buildSkinnedPrograms(gl: GlContext, shaders: ShaderSources): SkinnedPrograms \ IO =
-        let glsl = glslOrBug(shaders);
-        let lit = compileProgram(gl, glsl(ShaderSourceKey.LitVertex(true, false)), glsl(ShaderSourceKey.LitFragment(defaultShaderVariant())), "scene3d:lit:skin");
-        let depth = compileProgram(gl, glsl(ShaderSourceKey.MeshVertex(true)), glsl(ShaderSourceKey.DepthFragment), "scene3d:depth:skin");
-        bindDataTextureUnits(gl, lit);
-        bindDataTextureUnits(gl, depth);
-        { lit = lit, depth = depth }
-
-    /// 置いた物のプログラムの uInstanceTexture と、骨つきの版の uJointTexture をそれぞれの unit へ向ける（プログラムごとに 1 回。組めなかったプログラムは何もしない）。
-    def bindDataTextureUnits(gl: GlContext, p: ProgramUniforms): Unit \ IO =
-        bindUnits(gl, p, (R3dUniform.InstanceTexture, instanceTextureUnit()) :: (R3dUniform.JointTexture, jointTextureUnit()) :: Nil)
-
-    /// プログラム p の sampler の uniform を (handle, unit) の unit へ向ける（プログラムごとに 1 回。組めなかったプログラムは何もしない）。
-    def bindUnits(gl: GlContext, p: ProgramUniforms, units: List[(R3dUniform, Int32)]): Unit \ IO =
-        if (p#program == 0) ()
-        else {
-            gl.useProgram(p#program);
-            units |> List.forEach(uu -> put1i(gl, p#locs, fst(uu), snd(uu)));
-            gl.useProgram(0)
-        }
-
-    def compile(gl: GlContext, vertex: String, fragment: String, label: String): Int32 \ IO =
-        match RenderShader.tryCreateProgram(gl, vertex, fragment, label) {
-            case Some(p) => p
-            case None =>
-                Log.warnThen("scene3d: プログラム '${label}' が組めなかった — この種類の 3D の描き物は描かない", 0)
-        }
-
-    /// vertex と fragment のプログラムを組み、その GLSL が宣言した uniform の location を引く（組めなければ program が 0）。
-    def compileProgram(gl: GlContext, vertex: String, fragment: String, label: String): ProgramUniforms \ IO =
-        programUniformsOf(gl, compile(gl, vertex, fragment, label), vertex :: fragment :: Nil)
-
-    /// 組んだプログラム program と、その GLSL の字 sources が宣言した uniform の location。
-    // WhyNot: 組めなかったプログラム（0）の location を GL に聞かない — 0 は GL のプログラムでないので、聞いても −1 が返るだけで GL への呼び出しが増える。
-    def programUniformsOf(gl: GlContext, program: Int32, sources: List[String]): ProgramUniforms \ IO =
-        { program = program, locs = if (program == 0) Render3d.Uniforms.noLocations() else Render3d.Uniforms.locationsOf(gl, program, sources) }
-
-    /// 四角の 6 頂点（角の 0〜1。y は下向き = 絵の上が 0）。ビルボードと Design の重ねで共有する。
-    def buildQuad(gl: GlContext): (Int32, Int32) \ IO =
-        let vao = gl.createVertexArray();
-        let vbo = gl.createBuffer();
-        let corners = Array#{
-            0.0f32, 0.0f32,  1.0f32, 0.0f32,  1.0f32, 1.0f32,
-            0.0f32, 0.0f32,  1.0f32, 1.0f32,  0.0f32, 1.0f32
-        } @ Static;
-        gl.bindVertexArray(vao);
-        gl.bindBuffer(GlConst.ARRAY_BUFFER, vbo);
-        gl.bufferData(GlConst.ARRAY_BUFFER, corners, GlConst.STATIC_DRAW);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 2, GlConst.FLOAT, false, 8, 0);
-        gl.bindBuffer(GlConst.ARRAY_BUFFER, 0);
-        gl.bindVertexArray(0);
-        (vao, vbo)
 
 }

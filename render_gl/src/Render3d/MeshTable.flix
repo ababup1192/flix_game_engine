@@ -110,14 +110,14 @@ mod Render3d.MeshTable {
             if (n < 0) None else Some((s#handle, n, Array.get(0, s#lastUsed)))
         })
 
-    /// 頂点の合計が limit を超えていたら、Render3d.meshEvictions の順で GPU の形を捨て（作っていない番号で gen − 1 より前の物も外す）、捨てた形の鍵を返す。
+    /// 頂点の合計が limit を超えていたら、Render3d.Internal.Eviction.meshEvictions の順で GPU の形を捨て（作っていない番号で gen − 1 より前の物も外す）、捨てた形の鍵を返す。
     /// preloaded = 先に上げた形の鍵（後ろへ回す）。画面のコマの終わりに呼ぶ。
     pub def trim(table: Table, allocator: MeshAllocator, gen: Int64, limit: Int32, preloaded: Set[String]): List[String] \ IO =
         if (vertexTotalOf(table) <= limit) Nil
         else {
             let slots = Ref.get(table#slots);
             let created = createdOf(table);
-            let victims = Render3d.meshEvictions(limit, gen, preloaded, Map.toList(created) |> List.map(ke -> {
+            let victims = Render3d.Internal.Eviction.meshEvictions(limit, gen, preloaded, Map.toList(created) |> List.map(ke -> {
                 let (key, (_, n, lastUsed)) = ke;
                 (key, n, lastUsed)
             }));

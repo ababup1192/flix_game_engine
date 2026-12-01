@@ -54,7 +54,7 @@ pub mod Render3dGlsl {
     /// 変種 v の lightSource（v の feature が足す定義を含める）。
     pub def lightSourceFor(v: Render3d.ProgramKey.ShaderVariant): String = ShaderAst.Glsl.print(Render3dShaders.lightDefinitions(v, Render3dShaders.featureOf(v)))
 
-    /// 3D の色を作る最後の組み立て r3d_surfaceOut(albedoLinear, tint, light, emission, intensity, p, fogOn)（CPU の描き手は SoftRaster3d.materialColor と shadePixel）:
+    /// 3D の色を作る最後の組み立て r3d_surfaceOut(albedoLinear, tint, light, emission, intensity, p, fogOn)（CPU の描き手は SoftRaster3d.Internal.Pixel.materialColor と shadePixel）:
     /// 色 = albedoLinear × tint × light（fogOn ならかすみ）+ 線形へ戻した emission × intensity を、画面の値へ戻した物。
     /// albedoLinear は線形へ戻し済みの色（材質は r3d_srgbToLinear3(albedo.rgb)・ビルボードは絵・lit は頂点で戻した vColor）。
     // WhyNot: albedo をここで戻さない — lit の頂点の色は頂点シェーダーで戻してあり、ここで戻すと 2 回かかる。
@@ -87,7 +87,7 @@ pub mod Render3dGlsl {
     /// metallic と roughness を持つ材質の色 pbrAt(p, n, albedo × tint, 拡散の光, vec3(metallic, roughness, 0), 映り込み)（LightModel3d.pbrModel の木から作る）と、
     /// それが読む環境マップの読みと、かすみ → emission の組み立て r3d_surfaceOutLit(pbrAt の色, emission, intensity, p)。
     /// 色 = albedo × (1 − metallic) × light + 鏡面 + 映り込みをかすみに通してから、線形へ戻した emission × intensity を足して画面の値へ戻した物
-    /// （CPU の描き手は SoftRaster3d.materialPixel と materialColor）。
+    /// （CPU の描き手は SoftRaster3d.Internal.Pixel.materialPixel と materialColor）。
     // WhyNot: r3d_surfaceOut を使い回さない — あちらは albedo × tint × light を中で掛けるので、鏡面を足すには掛け算の前後を別に書く必要があり、
     //   持たない材質の GLSL の字を変えることになる。
     pub def metallicRoughnessSource(): String = metallicRoughnessSourceFor(Render3d.ProgramKey.defaultShaderVariant())

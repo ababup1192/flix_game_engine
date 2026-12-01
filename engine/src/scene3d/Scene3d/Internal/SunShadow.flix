@@ -2,6 +2,7 @@
 
 /// 太陽の中身。ゲームは呼ばない（Scene3d.directionalLightOf・Scene3d.directionalShadowOf を呼ぶ）。
 pub mod Scene3d.Internal.SunShadow {
+    use Scene3d.{Output, Scene3dCmd, SunShadowSetup, directionalLightOf, hasDrawnInstance, scene}
 
     /// 太陽を使わない理由（1 行）。使える時は None。
     pub def problemOf(l: Scene3d.DirectionalLight): Option[String] =
@@ -103,4 +104,13 @@ pub mod Scene3d.Internal.SunShadow {
         let flat = Num.sqrt(direction#x * direction#x + direction#z * direction#z);
         Camera3d.viewMatrix({ eye = Vec3.zero(), yaw = Num.atan2(direction#x, direction#z), pitch = Num.atan2(0.0 - direction#y, flat),
                               fovY = 1.0, near = 1.0, far = 2.0, lensShift = Vec2.zero(), roll = 0.0 })
+
+    pub def directionalShadowOf(scene: Scene3dCmd): Option[SunShadowSetup] =
+        let castsShadow = match scene#output {
+            case Output.Color    => hasDrawnInstance(scene)
+            case Output.Depth(_) => false
+        };
+        if (not castsShadow) None
+        else directionalLightOf(scene) |> Option.flatMap(l ->
+            l#shadow |> Option.filter(s -> s#mapSize > 0) |> Option.flatMap(Scene3d.Internal.SunShadow.setupOf(scene, l#direction)))
 }

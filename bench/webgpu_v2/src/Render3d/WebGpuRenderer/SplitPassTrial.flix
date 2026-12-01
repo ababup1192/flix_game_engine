@@ -26,7 +26,8 @@ pub mod Render3d.WebGpuRenderer.SplitPassTrial {
     import fge.webgpu.WebGpu
     use Render3d.{clipBox, sceneRect}
     use Render3d.ScenePlan.{groupScenes, planScenes}
-    use Render3d.WebGpuRenderer.{Host, Prepared, Renderer, RendererData, afterSubmit, encodeScene, endFrame, prepare, stageScene, targetOf, topLeftOf}
+    use Render3d.WebGpuRenderer.{Host, Prepared, Renderer, RendererData, afterSubmit, endFrame, prepare, stageScene, targetOf, topLeftOf}
+    use Render3d.WebGpuRenderer.Internal.Encode.encodeScene
     use RenderPaint.Internal.WebGpuPipelines
 
     /// 試しの道具。frame = 描き先（width × height）・frameGroup = 2D の pass の group 0（読まれない射影の値）。

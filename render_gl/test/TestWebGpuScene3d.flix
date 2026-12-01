@@ -6,7 +6,8 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3d {
     import java.nio.ByteOrder
     use Render3d.ScenePlan.ScenePassSpec
     use Render3d.ShadowMaps.ShadowSampling
-    use Render3d.WebGpuRenderer.{clearOf, skipsOf, topLeftOf}
+    use Render3d.WebGpuRenderer.{skipsOf, topLeftOf}
+    use Render3d.WebGpuRenderer.Internal.SceneGroup.{clearOf}
     use Render3d.WebGpuSceneValues.{packPassValues, packSceneValues, packShadowValues, sceneValueBytes}
 
     def camera(): Camera3d.Camera3d = { eye = Vec3.v3(1.0, 2.0, 3.0), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 1.0, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }

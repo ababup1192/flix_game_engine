@@ -1,8 +1,9 @@
 // Render3d.Preload — 3D の描き手（Render3d）の、遊びの途中で初めて出る物（形・絵・材質のプログラム）を描く前に GPU へ上げる所。約束は Render3d.flix の頭。
 mod Render3d.Preload {
     import fge.gl.GlContext
-    use Render3d.{PreloadState, State, TextureRead, TextureSlot, TextureSource, meshEntry, planCapsOf, programsOf, rebuildStreakLimit,
-                  skinnedProgramsOf, tablesOf, warnSceneOnce}
+    use Render3d.{PreloadState, State, TextureRead, TextureSlot, TextureSource, planCapsOf, rebuildStreakLimit, tablesOf, warnSceneOnce}
+    use Render3d.Internal.Meshes.{meshEntry}
+    use Render3d.Internal.Programs.{programsOf, skinnedProgramsOf}
     use Render3d.Batch.{MaterialBatch, SpanBatch}
     use Render3d.Counts.{Phase, timed}
     use Render3d.Material.{MaterialTable, entryAt, materialTextureNames, resolveMaterials, resolveTextureAs, splitByMaterial, textureSlotOf}

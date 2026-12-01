@@ -853,7 +853,7 @@ pub mod Render3dShaders {
     /// 空の frag の入口（式は LightModel3d.skyModel・向きは Scene3d.skyDirectionOf。NDC は画素の真ん中と描き先の大きさから・y は上へ）。
     /// 景色を背景に描く場面（GLSL は uEnvOn・WGSL は uSkyUp.w）は空の代わりに環境マップの絵を mip のレベル 0 で読む（Scene3d.backgroundEnvironmentOf。
     /// CPU の描き手は SoftRaster3d.Internal.environmentBackgroundAt）。bindings = WGSL の binding の宣言（GL の描き手は空）。
-    // WhyNot: 奥行きの書き出しの枝（uDepthOut）を WGSL に置かない — WebGPU の奥行きの書き出しの pass は空を描かず、地の色の白で消す（WebGpuRenderer.clearOf）。
+    // WhyNot: 奥行きの書き出しの枝（uDepthOut）を WGSL に置かない — WebGPU の奥行きの書き出しの pass は空を描かず、地の色の白で消す（WebGpuRenderer.Internal.SceneGroup.clearOf）。
     pub def skyFragment(bindings: List[Definition]): ShaderAst.FragmentEntry =
         let white = vec4Of(f("1.0"), f("1.0"), f("1.0"), f("1.0"));
         let width = uniform(Float.Float, pairedRef(ShaderAst.Ty.F32, "uViewport", "z", "vec4", "r3d.uSkyForward", "w"));

@@ -13,7 +13,8 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
     import java.io.PrintStream
     import java.lang.RuntimeException
     import java.lang.System
-    use Render3d.WebGpuRenderer.{Dest, Host, Prepared, RendererData, afterSubmit, bindingsOf, createInstanceBuffer, createPoseBuffer, endFrameWithin, ensureEnvironment, notePasted, frameStateOf, packPoses, prepare, programsOf, sendPoses, storesOf}
+    use Render3d.WebGpuRenderer.{Dest, Host, Prepared, RendererData, afterSubmit, bindingsOf, createInstanceBuffer, createPoseBuffer, endFrameWithin, ensureEnvironment, notePasted, frameStateOf, prepare, programsOf, storesOf}
+    use Render3d.WebGpuRenderer.Internal.Upload.{packPoses, sendPoses}
 
     def camera(): Camera3d.Camera3d = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 1.0, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
 

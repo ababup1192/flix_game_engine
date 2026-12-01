@@ -1,4 +1,4 @@
-// Render3d.WebGpuSky — 3D の空の WebGPU の backend（GL の Render3d.drawSky と対）。場面の色の pass の頭で、深度を書かずに描き先いっぱいを空で塗る。
+// Render3d.WebGpuSky — 3D の空の WebGPU の backend（GL の Render3d.Internal.SceneSetup.drawSky と対）。場面の色の pass の頭で、深度を書かずに描き先いっぱいを空で塗る。
 // bind group は 0 = 場面だけ（WebGpuRenderer の group 0）。空の 3 色と曲がりと画素の向きの材料を R3dScene から読む（Render3dWgsl.skyFragmentSource）。
 mod Render3d.WebGpuSky {
     import fge.webgpu.BindGroupLayout
@@ -55,7 +55,7 @@ mod Render3d.WebGpuSky {
         discard buf.putFloat(at + 4, RenderUtil.f32(v#y));
         discard buf.putFloat(at + 8, RenderUtil.f32(v#z))
 
-    /// 色の pass で空を描く場面か（sky がある場面と、sky が無く景色を背景に描く場面。GL の Render3d.drawSky と同じ Scene3d.drawnSkyOf）。
+    /// 色の pass で空を描く場面か（sky がある場面と、sky が無く景色を背景に描く場面。GL の Render3d.Internal.SceneSetup.drawSky と同じ Scene3d.drawnSkyOf）。
     pub def isDrawn(scene: Scene3d.Scene3dCmd): Bool = Option.nonEmpty(Scene3d.drawnSkyOf(scene))
 
     /// 開いた pass p へ空を描く（group 0 は付いている前提・pipeline は付け替える）。形式 format・標本 samples は描き先の物・

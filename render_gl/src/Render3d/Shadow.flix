@@ -3,8 +3,9 @@
 mod Render3d.Shadow {
     import fge.gl.GlConst
     import fge.gl.GlContext
-    use Render3d.{PointShadowUse, ProgramUniforms, SceneShadows, ShadowTarget, ShadowUse, SunShadowUse, State, drawMeshRange, matrixArray, meshEntry,
-                  programsOf, blankTextureUnit, pointShadowTextureUnit, shadowTextureUnit, sunShadowTextureUnit, skinnedProgramsOf, useMeshProgram}
+    use Render3d.{PointShadowUse, ProgramUniforms, SceneShadows, ShadowTarget, ShadowUse, SunShadowUse, State, drawMeshRange, matrixArray, blankTextureUnit, pointShadowTextureUnit, shadowTextureUnit, sunShadowTextureUnit, useMeshProgram}
+    use Render3d.Internal.Meshes.{meshEntry}
+    use Render3d.Internal.Programs.{programsOf, skinnedProgramsOf}
     use Render3d.GlRows.{drawBillboardRuns}
     use Render3d.Counts.{BatchBreak, Counter, count, countDrawCall}
     use Render3d.SceneList.{SceneList, SceneRowKind, billboardAt, breakSlotAt, countAt, firstBillboardRowOf, firstBlendedRowOf, firstInstanceAt, headAt, kindAt, rowCountOf, valuesAt}

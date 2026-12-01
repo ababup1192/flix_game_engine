@@ -99,7 +99,7 @@ mod Render3d.GlStatic {
         Ref.put(found, orders);
         found
 
-    def prepareMesh(gl: GlContext, state: State, gen: Int64, mesh: Mesh3d.Mesh3d): Unit \ IO = discard Render3d.meshEntry(gl, state, gen, mesh)
+    def prepareMesh(gl: GlContext, state: State, gen: Int64, mesh: Mesh3d.Mesh3d): Unit \ IO = discard Render3d.Internal.Meshes.meshEntry(gl, state, gen, mesh)
 
     def prepareMaterial(gl: GlContext, state: State, gen: Int64, request: MaterialRequest): Unit \ IO = discard resolveMaterials(gl, state, gen, Vector#{request})
 

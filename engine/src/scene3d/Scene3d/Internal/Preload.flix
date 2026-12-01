@@ -1,0 +1,20 @@
+// Scene3d.Internal.Preload — 描き出しを先に作る組（PreloadVariant）の判定。Scene3d の preloadVariantOf・preloadVariantKey の中身。
+
+pub mod Scene3d.Internal.Preload {
+    use Scene3d.{LightUnits, Output, PreloadVariant, Resolution, Scene3dCmd, scene, screenInputsFieldsOf}
+
+    /// 色を書き出す場面か（Output.Color）。
+    pub def isColorOutput(o: Output): Bool = match o {
+        case Output.Color    => true
+        case Output.Depth(_) => false
+    }
+
+    pub def preloadVariantOf(scene: Scene3dCmd): PreloadVariant =
+        { pointShadows = Option.nonEmpty(scene#pointShadows), physicalUnits = scene#lightUnits == LightUnits.Physical, psx = Scene3d.Psx.isOn(scene#psx),
+          skyIrradiance = Scene3d.Internal.SkyIrradiance.isOn(scene),
+          ambientOcclusion = isColorOutput(scene#output) and scene#resolution == Resolution.Native and (scene#screenInputs |> Option.exists(s -> Option.nonEmpty(screenInputsFieldsOf(s)#ambientOcclusion))) }
+
+    pub def preloadVariantKey(v: PreloadVariant): String =
+        (if (v#pointShadows) "+ps" else "") + (if (v#physicalUnits) "+pu" else "") + (if (v#psx) "+psx" else "") + (if (v#skyIrradiance) "+sh" else "")
+            + (if (v#ambientOcclusion) "+ao" else "")
+}

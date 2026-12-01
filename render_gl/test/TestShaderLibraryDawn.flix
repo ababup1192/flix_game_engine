@@ -1,6 +1,6 @@
 // ブラウザ版の前もって作るシェーダーの表（Render3d.ShaderLibrary）だけを引く WebGPU の描き手が、記録から広げた表で全部の字を引けることを、PC の Dawn で device を開いて確かめる。
 // 組まずに通すのは、Dawn のネイティブを配っていない機種と adapter が無い機械だけ（`[shader-library-dawn] SKIP:` の行を出す）。
-// WhyNot: mod TestShaderLibraryDawn にしない — 表の口で描き手を作る Render3d.WebGpuRenderer.createFrom と Host・prepare を、2D の描き手を通さずに呼ぶ。
+// WhyNot: mod TestShaderLibraryDawn にしない — 表の口で描き手を作る Render3d.WebGpuRenderer.Internal.Lifecycle.createFrom と Host・prepare を、2D の描き手を通さずに呼ぶ。
 mod Render3d.WebGpuRenderer.TestShaderLibraryDawn {
     import fge.webgpu.BindGroupLayout
     import fge.webgpu.BindGroupLayoutDesc
@@ -9,7 +9,8 @@ mod Render3d.WebGpuRenderer.TestShaderLibraryDawn {
     import fge.webgpu.ShaderStage
     import fge.webgpu.TextureSampleType
     import fge.webgpu.WebGpu
-    use Render3d.WebGpuRenderer.{Dest, Host, createFrom, prepare, storesOf}
+    use Render3d.WebGpuRenderer.{Dest, Host, prepare, storesOf}
+    use Render3d.WebGpuRenderer.Internal.Lifecycle.{createFrom}
     use Render3d.ShaderLibrary.{emptyCollection, unionCollection, collectionKeysOf}
 
     def isSkippable(why: String): Bool =

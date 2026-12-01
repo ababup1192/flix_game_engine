@@ -1,6 +1,7 @@
 // SoftRaster3d.ShadowMaps — CPU の描き手（SoftRaster3d）の影の地図を作る所（スポットの地図・太陽の地図と、そこへ描く castShadows のビルボード）。約束は SoftRaster3d の頭。
 mod SoftRaster3d.ShadowMaps {
-    use SoftRaster3d.{LightEye, Mat, Placed, Projection, SpotShadow, billboardQuadTris, binRows, coverRow, forEachRow, hoist, inkOf, instanceTris, rowMajorOf, spotShadowOf}
+    use SoftRaster3d.Internal.Pixel.{coverRow}
+    use SoftRaster3d.{LightEye, Mat, Placed, Projection, SpotShadow, billboardQuadTris, binRows, forEachRow, hoist, inkOf, instanceTris, rowMajorOf, spotShadowOf}
 
     /// spots（pickLights の後の並び）のうち shadow が Some の最初の 1 本の地図。mapSize が 0 以下なら影を落とさない。
     pub def shadowOf(instances: List[Placed], spots: List[Scene3d.SpotLight]): SpotShadow \ IO =

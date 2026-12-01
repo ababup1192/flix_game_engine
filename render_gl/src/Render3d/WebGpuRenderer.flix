@@ -12,64 +12,44 @@
 // WhyNot: 兄弟（Render3d.GlRows など）と同じく pub を外さない — 呼び手の RenderPaint.Internal.WebGpuPaint は Render3d の子孫でなく、pub でない子の mod には届かない
 //   （親の Render3d が pub でないので、別のパッケージのゲームからは見えない）。
 pub mod Render3d.WebGpuRenderer {
-    import fge.webgpu.AddressMode
+    use Render3d.WebGpuRenderer.Internal.Lifecycle.{createFrom, releaseBindings, releaseParts, releasePrograms, releaseStores}
+    use Render3d.WebGpuRenderer.Internal.SceneGroup.{clearOf, sceneGroupOf}
+    use Render3d.WebGpuRenderer.Internal.Encode.{drawShadowBillboardRow, encodeScene}
+    use Render3d.WebGpuRenderer.Internal.Upload.{isWrittenNow, numberInstances, packPoses, sendInstances, sendPoses}
     import fge.webgpu.BindGroup
-    import fge.webgpu.BindGroupDesc
     import fge.webgpu.BindGroupLayout
-    import fge.webgpu.BindGroupLayoutDesc
     import fge.webgpu.Buffer
-    import fge.webgpu.BufferBindingType
     import fge.webgpu.BufferUsage
     import fge.webgpu.CommandEncoder
-    import fge.webgpu.CompareFunction
-    import fge.webgpu.CullMode
-    import fge.webgpu.FilterMode
-    import fge.webgpu.FrontFace
-    import fge.webgpu.PrimitiveTopology
-    import fge.webgpu.RenderCommands
-    import fge.webgpu.RenderPass
     import fge.webgpu.RenderPassDesc
     import fge.webgpu.RenderPipeline
-    import fge.webgpu.RenderPipelineDesc
     import fge.webgpu.Sampler
-    import fge.webgpu.SamplerBindingType
     import fge.webgpu.ShaderModule
-    import fge.webgpu.ShaderStage
     import fge.webgpu.Texture
     import fge.webgpu.TextureFormat
-    import fge.webgpu.TextureSampleType
-    import fge.webgpu.TextureUsage
     import fge.webgpu.TextureView
-    import fge.webgpu.VertexFormat
     import fge.webgpu.WebGpu
     import java.nio.ByteBuffer
     import java.nio.ByteOrder
-    import java.nio.FloatBuffer
     import java.lang.Object
-    import java.util.Objects
-    use Render3d.{LightData, MeshDraw, PixelBox, TextureSlot, TextureSource, clipBox, matrixArray, sceneRect}
-    use Render3d.ProgramKey.{Group0Binding, ShaderVariant, defaultShaderVariant, passVariantOf, variantKeyOf}
-    use Render3d.Batch.{MeshBatch, SpanBatch}
-    use Render3d.InstanceValues.{PackMode, numberSpan}
-    use Render3d.Light.{lightDataOf}
-    use Render3d.ScenePlan.{Group, GroupedScene, MaterialRequest, PlanCaps, Planner, ScenePassSpec, ScenePlan, freshPlanner, groupScenesWith, isSkinned, planScenes}
-    use Render3d.SceneList.{SceneList, ScenePasses, buildScenePasses, contextWith, sourceOf}
-    use Render3d.Counts.{Phase, countDrawCallAt, countInstances, noteMaterialBuild, timed}
+    use Render3d.{MeshDraw, PixelBox, TextureSlot, TextureSource, clipBox, sceneRect}
+    use Render3d.ProgramKey.{Group0Binding, ShaderVariant, passVariantOf}
+    use Render3d.Batch.{SpanBatch}
+    use Render3d.ScenePlan.{Group, GroupedScene, MaterialRequest, PlanCaps, Planner, ScenePassSpec, ScenePlan, groupScenesWith, planScenes}
+    use Render3d.SceneList.{SceneList, ScenePasses, sourceOf}
+    use Render3d.Counts.{Phase, countInstances, noteMaterialBuild, timed}
     use Render3d.MeshTable
-    use Render3d.PoseRows.{PoseRows, floatCountOf, packRows, posesInRowOrder}
-    use Render3d.SceneList.{countAt, firstBillboardRowOf, firstBlendedRowOf, missingBillboardTexturesOf, rowCountOf, textureIdAt, valuesAt}
+    use Render3d.SceneList.{firstBillboardRowOf, firstBlendedRowOf, missingBillboardTexturesOf}
     use Render3d.WebGpuBillboards
     use Render3d.WebGpuMaterials
-    use Render3d.WebGpuMaterials.{BoundPipeline, ValuesBinding}
-    use Render3d.WebGpuRows.{MeshBuffers, MeshStore, RowDrawer, countRowsOf, drawRows, freshStore, meshAllocator, uploadRows}
+    use Render3d.WebGpuMaterials.{ValuesBinding}
+    use Render3d.WebGpuRows.{MeshStore, countRowsOf, meshAllocator, uploadRows}
     use Render3d.StaticRows
     use Render3d.WebGpuStatic
     use Render3d.WebGpuStatic.{Carried}
-    use Render3d.ShadowMaps.{ShadowMapUse, ShadowPass, ShadowSampling}
+    use Render3d.ShadowMaps.{ShadowMapUse, ShadowPass}
     use Render3d.WebGpuShadows
     use Render3d.WebGpuSky
-    use Render3d.WebGpuSceneValues
-    use RenderPaint.Internal.WebGpuPipelines
     use Render3d.WebGpuRenderer.Preloader
     use Render3d.WebGpuRenderer.Uniforms
 
@@ -286,66 +266,6 @@ pub mod Render3d.WebGpuRenderer {
     pub def createWith(gpu: WebGpu, pasteLayout: BindGroupLayout, imageLayout: BindGroupLayout, binding: ValuesBinding): Renderer \ IO =
         createFrom(gpu, pasteLayout, imageLayout, binding, Render3d.ShaderLibrary.recordingFromEnv(Render3dShaders.makeRuntimeProvider()))
 
-    // WhyNot: createWith に字を引く APIの引数を足して 1 本にしない — ブラウザの束から木で字を作る道（makeRuntimeProvider）へ届くと、wasm に木と printer が残る。
-    def createFrom(gpu: WebGpu, pasteLayout: BindGroupLayout, imageLayout: BindGroupLayout, binding: ValuesBinding, shaders: Render3d.ShaderLibrary.ShaderSources): Renderer \ IO =
-        let bindings = createBindings(gpu, pasteLayout);
-        let r = RendererData.RendererData({
-            gpu = gpu, planner = freshPlanner(Render3d.DrawMode.Instanced), counts = Render3d.Counts.freshHolders(), gen = Array#{1i64} @ Static,
-            materials = WebGpuMaterials.create(gpu, binding, shaders), shaders = shaders,
-            programs = ProgramsOf.ProgramsOf(createPrograms(gpu, shaders)), bindings = BindingsOf.BindingsOf(bindings),
-            frameState = FrameStateOf.FrameStateOf(createFrameState(gpu)), staging = StagingOf.StagingOf(createStaging()),
-            stores = StoresOf.StoresOf(createStores(gpu, bindings#sceneLayout, imageLayout, shaders))
-        });
-        // WhyNot: 画面（RGBA8・標本 1）の pipeline を初めて場面が出たコマで作らない — Dawn は pipeline を作り終えるまで待つので、そのコマが詰まる（WebGpuPipelines.buildStartupPipelines と同じ）。
-        discard Render3d.WebGpuRenderer.LitPipelines.pipelineOf(r, RenderTarget.Format.Rgba8Unorm, 1, ScenePassSpec.Color, 36, None, defaultShaderVariant());
-        r
-
-    def createPrograms(gpu: WebGpu, shaders: Render3d.ShaderLibrary.ShaderSources): ProgramFields \ IO =
-        let wgsl = Render3d.ShaderLibrary.wgslOrBug(shaders);
-        { vertexModule = gpu.createShaderModule("fge scene3d lit vs", wgsl(Render3d.ShaderSourceKey.LitVertex(false, false))),
-          skinnedModule = gpu.createShaderModule("fge scene3d skinned vs", wgsl(Render3d.ShaderSourceKey.LitVertex(true, false))),
-          psxVertexModules = Ref.fresh(Static, Map.empty()),
-          fragmentModule = gpu.createShaderModule("fge scene3d lit fs", wgsl(Render3d.ShaderSourceKey.LitFragment(defaultShaderVariant()))),
-          depthModule = gpu.createShaderModule("fge scene3d depth fs", wgsl(Render3d.ShaderSourceKey.DepthFragment)),
-          variantFragments = Ref.fresh(Static, Map.empty()), pipelines = Ref.fresh(Static, Map.empty()) }
-
-    def createBindings(gpu: WebGpu, pasteLayout: BindGroupLayout): BindingFields \ IO =
-        let poseDesc = new BindGroupLayoutDesc("fge scene3d poses");
-        discard poseDesc.buffer(0, ShaderStage.VERTEX, BufferBindingType.READ_ONLY_STORAGE);
-        let emptyLayout = gpu.createBindGroupLayout(new BindGroupLayoutDesc("fge scene3d empty"));
-        let blankImage = gpu.createTexture("fge scene3d blank", 1, 1, TextureFormat.RGBA8_UNORM,
-                                           Int32.bitwiseOr(TextureUsage.TEXTURE_BINDING, TextureUsage.COPY_DST), 1, 1);
-        gpu.writeTexture(blankImage, 0, 0, 0, 1, 1, ByteBuffer.allocateDirect(4), 0, 4);
-        { sceneLayout = gpu.createBindGroupLayout(Render3d.WebGpuRenderer.Group0.sceneLayoutDesc("fge scene3d", Set.empty())),
-          variantLayouts = Ref.fresh(Static, Map.empty()), pasteLayout = pasteLayout,
-          floatPasteLayout = gpu.createBindGroupLayout(WebGpuPipelines.sceneLayoutDescOf(true)),
-          poseLayout = gpu.createBindGroupLayout(poseDesc), emptyLayout = emptyLayout,
-          emptyGroup = gpu.createBindGroup(new BindGroupDesc("fge scene3d empty", emptyLayout)),
-          blankDepth = gpu.createTexture("fge scene3d blank depth", 1, 1, TextureFormat.DEPTH32_FLOAT, TextureUsage.TEXTURE_BINDING, 1, 1),
-          blankImage = blankImage,
-          environmentSampler = gpu.createSampler("fge scene3d environment", FilterMode.LINEAR, FilterMode.LINEAR, AddressMode.REPEAT) }
-
-    def createFrameState(gpu: WebGpu): FrameStateFields \ IO =
-        { written = Ref.fresh(Static, Set.empty()),
-          instances = Array#{createInstanceBuffer(gpu, initialInstances() * Render3dWgsl.instanceBytes())} @ Static, instanceUsed = Array#{0} @ Static,
-          poses = Array#{createPoseBuffer(gpu, initialPoseBytes())} @ Static, posesUsed = Array#{0} @ Static,
-          poseGroups = Ref.fresh(Static, Nil), epoch = Array#{0i64} @ Static, sceneGroups = Ref.fresh(Static, Nil) }
-
-    def createStaging(): StagingFields \ IO =
-        { cpuLight = directBytes(Render3dWgsl.lightValueBytes()), sceneOffsets = Render3d.UniformLayout.sceneOffsets(),
-          cpuScene = directBytes(WebGpuSceneValues.sceneValueBytes()), cpuCamera = directBytes(Render3dWgsl.cameraBytes()), cpuPaste = directBytes(16),
-          cpuInstances = Array#{directBytes(initialInstances() * Render3dWgsl.instanceBytes())} @ Static,
-          cpuPoses = Array#{directBytes(initialPoseBytes())} @ Static,
-          scratch = Array.repeat(Static, Render3dWgsl.instanceBytes() / 4, 0.0f32),
-          multiCarry = Render3d.InstanceValues.freshMultiCarry() }
-
-    def createStores(gpu: WebGpu, sceneLayout: BindGroupLayout, imageLayout: BindGroupLayout, shaders: Render3d.ShaderLibrary.ShaderSources): StoreFields \ IO =
-        { meshes = MeshTable.fresh(), meshStore = freshStore(), layouts = Render3d.MaterialValues.freshLayouts(),
-          targets = Render3d.SceneTargets.fresh(), screen = Render3d.WebGpuScreenPasses.create(gpu, shaders), shadows = WebGpuShadows.create(gpu),
-          sky = WebGpuSky.create(gpu, sceneLayout, shaders),
-          billboards = WebGpuBillboards.create(gpu, sceneLayout, imageLayout, shaders),
-          preloaded = Ref.fresh(Static, emptyPreloaded()), statics = WebGpuStatic.fresh() }
-
     def emptyPreloaded(): Preloaded =
         { builtKey = None, meshes = Set.empty(), textures = Set.empty(), rebuilds = Nil, pairs = Vector.empty(), settled = Set.empty() }
 
@@ -386,53 +306,6 @@ pub mod Render3d.WebGpuRenderer {
         releaseParts(r);
         releasePrograms(r);
         releaseBindings(r)
-
-    def releaseStores(r: Renderer): Unit \ IO =
-        let RendererData.RendererData({gpu = gpu, materials = materials | _}) = r;
-        let {pipelines = pipelines | _} = programsOf(r);
-        let {sceneGroups = sceneGroups | _} = frameStateOf(r);
-        let {meshStore = meshStore, meshes = meshes, statics = statics, targets = targets | _} = storesOf(r);
-        Render3d.SceneTargets.release(targets, targetAllocator(r));
-        Map.forEach((_, p) -> p.release(), Ref.get(pipelines));
-        Ref.put(Map.empty(), pipelines);
-        MeshTable.release(meshes, meshAllocator(gpu, meshStore));
-        WebGpuStatic.release(statics);
-        Ref.get(sceneGroups) |> List.forEach(e -> e#group.release());
-        Ref.put(Nil, sceneGroups);
-        WebGpuMaterials.release(materials)
-
-    def releaseParts(r: Renderer): Unit \ IO =
-        let {instances = instances, poses = poses | _} = frameStateOf(r);
-        let {billboards = billboards, screen = screen, shadows = shadows, sky = sky | _} = storesOf(r);
-        WebGpuShadows.release(shadows);
-        WebGpuSky.release(sky);
-        Render3d.WebGpuScreenPasses.release(screen);
-        WebGpuBillboards.release(billboards);
-        Array.get(0, instances).destroy();
-        Array.get(0, poses).destroy()
-
-    def releasePrograms(r: Renderer): Unit \ IO =
-        let {depthModule = depthModule, fragmentModule = fragmentModule, psxVertexModules = psxVertexModules, skinnedModule = skinnedModule,
-             variantFragments = variantFragments, vertexModule = vertexModule | _} = programsOf(r);
-        skinnedModule.release();
-        Map.forEach((_, m) -> m |> Option.forEach(found -> found.release()), Ref.get(psxVertexModules));
-        vertexModule.release();
-        fragmentModule.release();
-        depthModule.release();
-        Map.forEach((_, m) -> m |> Option.forEach(found -> found.release()), Ref.get(variantFragments))
-
-    def releaseBindings(r: Renderer): Unit \ IO =
-        let {blankDepth = blankDepth, blankImage = blankImage, emptyGroup = emptyGroup, emptyLayout = emptyLayout, environmentSampler = environmentSampler,
-             floatPasteLayout = floatPasteLayout, poseLayout = poseLayout, sceneLayout = sceneLayout, variantLayouts = variantLayouts | _} = bindingsOf(r);
-        emptyGroup.release();
-        emptyLayout.release();
-        poseLayout.release();
-        blankDepth.destroy();
-        blankImage.destroy();
-        environmentSampler.release();
-        Map.forEach((_, layout) -> layout.release(), Ref.get(variantLayouts));
-        floatPasteLayout.release();
-        sceneLayout.release()
 
     /// 場面のどれかのビルボードが、名前が isName に当たる絵を貼るか（GL の Render3d.readsTexture と同じ。2D の描き手が Pass の history の要否を決める）。
     // WhyNot: WebGpuPaint から Render3d.readsTexture を直に呼ばない — 親の Render3d は pub でない mod で、Render3d の子孫でない WebGpuPaint からは届かない（この mod の頭）。
@@ -497,7 +370,7 @@ pub mod Render3d.WebGpuRenderer {
         WebGpuStatic.endFrame(statics, gen, { meshes = MeshTable.takeDropped(meshes), textures = Render3d.TextureTable3d.takeDropped(WebGpuMaterials.texturesOf(materials)) });
         let dropped = List.length(victims);
         Render3d.Counts.count(counts, Render3d.Counts.Counter.MeshEvictions, dropped);
-        // WhyNot: 捨てる物が無いコマで知らせない — 今のコマで使う形だけで上限を超えていると、毎コマ同じ知らせが出る（GL の Render3d.trimToBudget と同じ）。
+        // WhyNot: 捨てる物が無いコマで知らせない — 今のコマで使う形だけで上限を超えていると、毎コマ同じ知らせが出る（GL の Render3d.Internal.Eviction.trimToBudget と同じ）。
         if (dropped == 0) ()
         else Log.warn("scene3d: メッシュの置き場が頂点 ${limits#vertices} を超えたので、古い形を ${dropped} 個捨てた")
 
@@ -701,79 +574,10 @@ pub mod Render3d.WebGpuRenderer {
                         { color = drawn.defaultView(), resolve = msaa |> Option.map(_ -> color.defaultView()),
                           clear = Some(clearOf(spec, scene)), depth = depth.defaultView(), viewport = full, scissor = full }))
 
-    /// 場面の group 0: 影の地図も環境マップも無い既定の変種の場面なら target の物。ほかは、スポットと太陽の影の地図（無い方は代わりの絵）を binding 1・2 に、
-    /// 環境マップの絵 environment（無ければ代わりの絵）を binding 3 に、変種 variant の場面は R3dLight（target#lightValues）を 6 に・+ps なら点光源の影の atlas
-    /// （無ければ代わりの絵）を 7 に付けた物を作る（submit の後に手放す）。影の地図の pass を積んだ後に呼ぶ（その間の submit で手放さない）。
-    /// 描き先と読む絵が同じ group は前のコマの物を使う（持ち越した集まりの bundle が group 0 を参照で比べて使い続ける）。
-    /// aoView = +ao の場面の SSAO の mask の view（binding 8・R3dAo は 9）。
-    def sceneGroupOf(r: Renderer, target: SceneTarget, shadows: List[ShadowPass], environment: Option[(Texture, Int32)], variant: ShaderVariant,
-                     aoView: Option[TextureView]): BindGroup \ IO =
-        let RendererData.RendererData({gen = genHolder, gpu = gpu | _}) = r;
-        let {blankDepth = blankDepth, blankImage = blankImage, environmentSampler = environmentSampler | _} = bindingsOf(r);
-        let {sceneGroups = sceneGroups | _} = frameStateOf(r);
-        let {shadows = shadowTable | _} = storesOf(r);
-        let code = layoutCodeOf(variant);
-        let bindings = Render3d.ProgramKey.group0Of(variant);
-        let has = (b: Group0Binding) -> Set.memberOf(b, bindings);
-        let {aoValues = aoValues, camera = camera, lightValues = lightValues, sceneGroup = targetGroup, sceneValues = sceneValues | _} = target;
-        if (code == 0 and List.isEmpty(shadows) and Option.isEmpty(environment)) targetGroup
-        else {
-            let viewFor = (kind: Int32) -> shadows |> List.find(p -> samplingCodeOf(p#map#sampling) == kind) |> Option.flatMap(p -> WebGpuShadows.viewOf(shadowTable, p#map#key))
-                                                  |> Option.getWithDefault(blankDepth.defaultView());
-            let envImage = environment |> Option.map(fst) |> Option.getWithDefault(blankImage);
-            let base: Vector[Object] = Vector#{checked_cast(sceneValues), checked_cast(camera), checked_cast(viewFor(0)), checked_cast(viewFor(1)),
-                                               checked_cast(envImage.defaultView())};
-            let aoMask = aoView |> Option.getWithDefault(blankImage.defaultView());
-            let extra: Vector[Object] = Vector.append(Vector.append(
-                if (has(Group0Binding.LightBuffer)) Vector#{checked_cast(lightValues)} else Vector.empty(),
-                if (has(Group0Binding.PointShadowAtlas)) Vector#{checked_cast(viewFor(2))} else Vector.empty()),
-                if (has(Group0Binding.AoMask)) Vector#{checked_cast(aoMask), checked_cast(aoValues)} else Vector.empty());
-            let parts = Vector.append(base, extra);
-            let gen = Array.get(0, genHolder);
-            match Ref.get(sceneGroups) |> List.find(e -> isSameParts(e#parts, parts)) {
-                case Some(e) =>
-                    Array.put(gen, 0, e#lastUsed);
-                    e#group
-                case None =>
-                    let desc = new BindGroupDesc("fge scene3d shadowed or environment", sceneLayoutOf(r, code));
-                    discard desc.buffer(0, sceneValues, 0i64, Int32.toInt64(WebGpuSceneValues.sceneValueBytes()));
-                    discard desc.textureView(1, viewFor(0)).textureView(2, viewFor(1));
-                    discard desc.textureView(3, envImage.defaultView()).sampler(4, environmentSampler).buffer(5, camera, 0i64, Int32.toInt64(Render3dWgsl.cameraBytes()));
-                    if (has(Group0Binding.LightBuffer)) discard desc.buffer(Render3dWgsl.lightBinding(), lightValues, 0i64, Int32.toInt64(Render3dWgsl.lightValueBytes())) else ();
-                    if (has(Group0Binding.PointShadowAtlas)) discard desc.textureView(Render3dWgsl.pointShadowMapBinding(), viewFor(2)) else ();
-                    if (has(Group0Binding.AoMask))
-                        discard desc.textureView(Render3dWgsl.aoMaskBinding(), aoMask).buffer(Render3dWgsl.aoMaskBinding() + 1, aoValues, 0i64, Int32.toInt64(Render3dWgsl.aoValueBytes()))
-                    else ();
-                    let group = gpu.createBindGroup(desc);
-                    Ref.put({ parts = parts, group = group, lastUsed = Array#{gen} @ Static } :: Ref.get(sceneGroups), sceneGroups);
-                    group
-            }
-        }
-
     /// 影の地図か環境マップを読む場面の group 0 の控え 1 つ。parts = 付けた物（描き先の値と目の buffer・スポットと太陽の影の地図の view・環境マップの view。参照で比べる）・
     /// lastUsed = 最後に使ったコマの世代（要素 1 つ）。
     // WhyNot: 鍵を影の地図の鍵（Render3d.ShadowMaps.Key）にしない — 地図の鍵は prepare ごとに場面の並びで決まり、同じ描き先が次のコマで別の地図を読む。付けた view そのもので比べる。
     type alias SceneGroup = { parts = Vector[Object], group = BindGroup, lastUsed = Array[Int64, Static] }
-
-    def isSameParts(a: Vector[Object], b: Vector[Object]): Bool \ IO =
-        Vector.length(a) == Vector.length(b) and Vector.forAll(i -> Objects.equals(Vector.get(i, a), Vector.get(i, b)), Vector.range(0, Vector.length(a)))
-
-    /// 影の地図の種類の番号（0 = スポット・1 = 太陽・2 = 点光源の atlas）。
-    def samplingCodeOf(s: ShadowSampling): Int32 = match s {
-        case ShadowSampling.Spot(_)  => 0
-        case ShadowSampling.Sun(_)   => 1
-        case ShadowSampling.Point(_) => 2
-    }
-
-    /// pass spec の地の色（GL の Render3d.drawScene の beginScene と drawSky と同じ）: 空の無い場面は background（無ければ透明）。
-    /// 奥行きの書き出しは、空を塗る場面（Scene3d.drawnSkyOf）なら一番奥の白。
-    def clearOf(spec: ScenePassSpec, scene: Scene3d.Scene3dCmd): (Float64, Float64, Float64, Float64) =
-        let background = if (Option.isEmpty(scene#sky)) scene#environment#background else None;
-        let ground = background |> Option.map(c -> (c#r, c#g, c#b, 1.0)) |> Option.getWithDefault((0.0, 0.0, 0.0, 0.0));
-        match spec {
-            case ScenePassSpec.DepthOut(_) if Option.nonEmpty(Scene3d.drawnSkyOf(scene)) => (1.0, 1.0, 1.0, 1.0)
-            case _                                                                       => ground
-        }
 
     /// 場面 1 つを描く前の仕事を済ませる: 1 体ごとの値と姿勢を送り、影の地図の pass と計画の pass ごとの行の形を上げ、場面の値を target の buffer へ書く。
     /// 返すのは影の地図の pass と、pass ごとの行と形と、1 体ごとの値の位置と姿勢の group。uses = 場面の影の地図の描き先。
@@ -895,257 +699,6 @@ pub mod Render3d.WebGpuRenderer {
         color = TextureView, resolve = Option[TextureView], clear = Option[(Float64, Float64, Float64, Float64)],
         depth = TextureView, viewport = (Int32, Int32, Int32, Int32), scissor = (Int32, Int32, Int32, Int32)
     }
-
-    /// 場面の pass 1 つの行を onto へ描く pass を積む（pipeline は行ごとに RowDrawer が付ける・場面の値は staged の group 0）。
-    def encodeScene(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, onto: PassTarget): Unit \ IO =
-        let RendererData.RendererData({counts = counts, materials = materials | _}) = r;
-        let {instances = instancesHolder | _} = frameStateOf(r);
-        let {meshStore = meshStore, sky = sky | _} = storesOf(r);
-        let {carried = carried, instanceBase = instanceBase, list = list, poseGroup = poseGroup, sceneGroup = sceneGroup, sky = drawsSky, spec = spec,
-             valuesBase = valuesBase, variant = variant | _} = staged;
-        let pass = beginScenePass(host, spec, onto);
-        pass.setBindGroup(0, sceneGroup);
-        let code = layoutCodeOf(variant);
-        if (drawsSky and Render3d.WebGpuRenderer.LitPipelines.isColorPass(spec)) {
-            WebGpuSky.draw(sky, pass, target#format, target#samples, (code, sceneLayoutOf(r, code)));
-            Render3d.Counts.countDrawCall(counts, Render3d.Counts.BatchBreak.Sky)
-        } else ();
-        runCarried(r, host, target, staged, pass);
-        // WhyNot: bundle を流した後に group 0 を付け直さずに描かない — bundle を流すと pass の bind group と頂点の buffer は付いていない形に戻る。
-        if (List.isEmpty(carried)) () else pass.setBindGroup(0, sceneGroup);
-        Option.forEach(g -> pass.setBindGroup(2, g), poseGroup);
-        let instances = Array.get(0, instancesHolder);
-        pass.setVertexBuffer(1, instances, 0i64, instances.size());
-        let mp = materialPassOf(r, target, staged, { base = valuesBase, values = WebGpuMaterials.valuesBufferOf(materials), programs = WebGpuMaterials.currentPrograms(materials),
-                                                      groups = WebGpuMaterials.frameGroupsOf(materials), cacheable = true });
-        let drawer = rowDrawerOf(r, host, target, staged, mp);
-        // WhyNot: 不透明の行・ビルボードの行・半透明の行を GL の drawPass のように 3 回に分けて流さない — 行の順（SceneList の頭）がその 3 つの順で、
-        //   GL が分ける理由の深度の書き込みと blend は WebGPU では pipeline ごとに決まっている。
-        if (Render3d.GpuSpans.skipsColorDraws()) () else drawRows(checked_cast(pass), meshStore, drawer, list, instanceBase);
-        pass.end()
-
-    /// spec の pass を onto へ開く（地の色か前の中身・深度は 1 で消す・viewport と scissor を付ける）。
-    def beginScenePass(host: Host, spec: ScenePassSpec, onto: PassTarget): RenderPass \ IO =
-        let desc = new RenderPassDesc("fge scene3d"); host#stamp(desc, Render3d.GpuSpans.passSpanOf(spec));
-        let {clear = clear, color = color, depth = depth, resolve = resolve, scissor = scissor, viewport = viewport} = onto;
-        match clear {
-            case Some((cr, cg, cb, ca)) => discard desc.clearColor(color, cr, cg, cb, ca)
-            case None                   => discard desc.loadColor(color)
-        };
-        Option.forEach(v -> discard desc.resolveTo(v), resolve);
-        discard desc.clearDepth(depth, 1.0);
-        let pass = host#encoder().beginRenderPass(desc);
-        host#notePass();
-        let (vx, vy, vw, vh) = viewport;
-        pass.setViewport(Int32.toFloat64(vx), Int32.toFloat64(vy), Int32.toFloat64(vw), Int32.toFloat64(vh), 0.0, 1.0);
-        let (sx, sy, sw, sh) = scissor;
-        pass.setScissorRect(sx, sy, sw, sh);
-        pass
-
-    /// 場面の持ち越した集まりを、描き先と pass の形ごとの bundle で pass へ流す（場面の行の前）。
-    // WhyNot: 持ち越した物を場面の行の後に描かない — 半透明の行は場面の行の末尾にあり、持ち越した不透明の物より後に重ねる。同じ深さで重なる面の勝ち方は GL（集まりを instances の後ろに並べる）と逆になりうる。
-    def runCarried(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, pass: RenderPass): Unit \ IO =
-        let RendererData.RendererData({gen = gen, gpu = gpu, materials = materials | _}) = r;
-        let {meshStore = meshStore, statics = statics | _} = storesOf(r);
-        let {carried = carried, sceneGroup = sceneGroup, spec = spec, targetKey = targetKey, variant = variant | _} = staged;
-        let {format = format, samples = samples | _} = target;
-        let bundleTarget = { color = Some(WebGpuPipelines.textureFormatOf(format)), depth = sceneDepthFormat(), samples = samples };
-        // WhyNot: 鍵に描き先を入れずに形式と標本だけにしない — group 0 は描き先ごとに違い、同じ集まりを 2 つの描き先の場面で描くと毎コマ積み直しになる。
-        let bundleKey = "color:${targetKey}:${WebGpuPipelines.formatCode(format)}:${samples}:${Render3d.WebGpuRenderer.LitPipelines.passCodeOf(spec)}${variantKeyOf(variant)}";
-        let epoch = WebGpuMaterials.textureEpochOf(materials);
-        (if (Render3d.GpuSpans.skipsColorDraws()) Nil else carried) |> List.forEach(c -> WebGpuStatic.runBundle(statics, gpu, Array.get(0, gen), c, bundleKey, sceneGroup, epoch, bundleTarget, (commands, groups) -> {
-            commands.setVertexBuffer(1, c#instances, 0i64, c#instances.size());
-            let mp = materialPassOf(r, target, staged, { base = 0, values = c#values, programs = c#programs, groups = groups, cacheable = false });
-            drawRows(commands, meshStore, rowDrawerOf(r, host, target, staged, mp), c#rows#list, 0)
-        }, pass))
-
-    /// 材質の行を描く時の値と program（base = 行の values を送った位置・groups = 作った group の控え・cacheable = group を控えて使い回すか）。
-    def materialPassOf(r: Renderer, target: SceneTarget, staged: StagedPass,
-                       src: { base = Int32, values = Buffer, programs = Vector[Option[WebGpuMaterials.Program]], groups = Ref[List[BindGroup], Static], cacheable = Bool }): WebGpuMaterials.MaterialPass \ IO =
-        let {poseLayout = poseLayout | _} = bindingsOf(r);
-        { base = src#base, values = src#values, programs = src#programs, format = target#format, samples = target#samples, sceneLayout = sceneLayoutOf(r, layoutCodeOf(staged#variant)),
-          poseLayout = poseLayout, hasPoses = Option.nonEmpty(staged#poseGroup), bound = Ref.fresh(Static, BoundPipeline.Unbound), groupRow = Array#{-1} @ Static,
-          groups = src#groups, cacheable = src#cacheable }
-
-    /// 場面の pass の行を描く時に pipeline と group を付ける関数の組（材質の行は mp の値と program で付ける）。
-    def rowDrawerOf(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, mp: WebGpuMaterials.MaterialPass): RowDrawer =
-        let RendererData.RendererData({materials = materials | _}) = r;
-        let {emptyGroup = emptyGroup | _} = bindingsOf(r);
-        let bindShape = (p: RenderCommands, mesh: MeshBuffers, skin: Option[Int32]) -> {
-            let key = BoundPipeline.Shape(Render3d.WebGpuRenderer.LitPipelines.passCodeOf(staged#spec), mesh#stride, Option.nonEmpty(skin));
-            if (Ref.get(mp#bound) == key) true
-            else match Render3d.WebGpuRenderer.LitPipelines.pipelineOf(r, target#format, target#samples, staged#spec, mesh#stride, skin, staged#variant) {
-                case None           => false
-                case Some(pipeline) =>
-                    p.setPipeline(pipeline);
-                    // WhyNot: 骨つきの版で group 1 を付けずに描かない — pipeline の layout に group 2 があると group 1 も付いていなければならず、前の材質の group 1 は layout が違う。
-                    if (Option.nonEmpty(skin)) p.setBindGroup(1, emptyGroup) else ();
-                    Ref.put(key, mp#bound);
-                    Array.put(-1, 0, mp#groupRow);
-                    true
-            }
-        };
-        { shape = (p, mesh) -> bindShape(p, mesh, None),
-          skinned = (p, mesh) -> Option.nonEmpty(staged#poseGroup) and Option.nonEmpty(mesh#skinAt) and bindShape(p, mesh, mesh#skinAt),
-          material = (p, list, row, mesh) -> WebGpuMaterials.bindRow(materials, mp, p, list, row, mesh),
-          billboard = (p, list, row) -> drawBillboardRow(r, host, mp, staged#variant, p, list, row),
-          unbound = n -> host#skip("3D の付けられなかった行の物（pipeline か group が無い・飛ばす）", n) }
-
-    /// ビルボードの行 row（同じ絵の板の並び）を 1 回の instanced draw で描く（貼る絵の group が無ければ偽）。絵が見つからなかった行（値の無い行・知らせは stageScene）は描かずに真。
-    /// 値は行の values を送った位置（mp#base）から頂点の buffer 0（instance ごと）として読む。
-    /// 付けた pipeline と group 1 は材質の行と共用の控え（mp）に書き、次の材質の行が付け直すようにする。
-    def drawBillboardRow(r: Renderer, host: Host, mp: WebGpuMaterials.MaterialPass, variant: ShaderVariant, p: RenderCommands, list: SceneList, row: Int32): Bool \ IO =
-        let RendererData.RendererData({materials = materials | _}) = r;
-        let {billboards = billboards | _} = storesOf(r);
-        let values = valuesAt(list, row);
-        let n = countAt(list, row);
-        match host#groupById(textureIdAt(list, row)) {
-            case _ if values < 0 => true
-            case None => false
-            case Some(group) =>
-                let bound = Ref.get(mp#bound) == BoundPipeline.Billboard or
-                    (match WebGpuBillboards.pipelineOf(billboards, mp#format, mp#samples, variant, (layoutCodeOf(variant), mp#sceneLayout)) {
-                        case None           => false
-                        case Some(pipeline) => p.setPipeline(pipeline); Ref.put(BoundPipeline.Billboard, mp#bound); true
-                    });
-                if (not bound) false
-                else {
-                    Array.put(-1, 0, mp#groupRow);
-                    p.setBindGroup(1, group);
-                    p.setVertexBuffer(0, WebGpuMaterials.valuesBufferOf(materials), Int32.toInt64(mp#base + 4 * values), Int32.toInt64(n) * WebGpuBillboards.valueBytes());
-                    p.draw(6, n, 0, 0);
-                    true
-                }
-        }
-
-    /// 影の地図のビルボードの行 row（同じ絵の板の並び）を描く（貼る絵の group が無ければ偽）。値は行の values を送った位置 valuesBase から頂点の buffer 0 として読む（場面の行の drawBillboardRow と同じ）。
-    /// group 0（光の目と板の向き）は pass の頭で付けてある。rightPerBillboard なら板の横の向きを行の値から読む pipeline（点光源の面）。
-    def drawShadowBillboardRow(r: Renderer, host: Host, p: RenderCommands, list: SceneList, row: Int32, valuesBase: Int32, rightPerBillboard: Bool): Bool \ IO =
-        let RendererData.RendererData({materials = materials | _}) = r;
-        let {billboards = billboards, shadows = shadows | _} = storesOf(r);
-        let values = valuesAt(list, row);
-        let n = countAt(list, row);
-        match host#groupById(textureIdAt(list, row)) {
-            case _ if values < 0 => true
-            case None => false
-            case Some(group) =>
-                p.setPipeline(WebGpuBillboards.shadowPipelineOf(billboards, WebGpuShadows.layoutOf(shadows), WebGpuShadows.depthFormat(), rightPerBillboard));
-                p.setBindGroup(1, group);
-                p.setVertexBuffer(0, WebGpuMaterials.valuesBufferOf(materials), Int32.toInt64(valuesBase + 4 * values), Int32.toInt64(n) * WebGpuBillboards.valueBytes());
-                p.draw(6, n, 0, 0);
-                true
-        }
-
-    /// 場面の頂点の色の batch・骨つきの batch・材質の batch（半透明も）と、影の地図の batch（world と姿勢の行だけ）に 1 体ごとの値の番号を振って CPU の入れ物へ詰め、
-    /// 計画の pass ごとの行の列と、uses の描き先への影の地図の pass と、詰めた値（送るのは呼ぶ側）を返す。source = 場面の絵を引く元（SceneList.sourceOf・host#textureOf）。
-    def numberInstances(r: Renderer, host: Host, source: TextureSource, members: MutList[MeshDraw, Static], plan: ScenePlan[SpanBatch], uses: List[ShadowMapUse]):
-            (ScenePasses, List[ShadowPass], { data = ByteBuffer, bytes = Int32 }) \ IO =
-        let RendererData.RendererData({gen = gen | _}) = r;
-        let {multiCarry = multiCarry, scratch = scratch | _} = stagingOf(r);
-        let bytes = Render3d.InstanceValues.countOf(plan) * Render3dWgsl.instanceBytes();
-        let raw = cpuInstancesFor(r, bytes);
-        let out = raw.asFloatBuffer();
-        let next = Array#{0} @ Static;
-        let numbered = Render3d.InstanceValues.mapBatchesWithMultiMeshes(mode -> numberSpan(out, scratch, Int32.maxValue(), next, members, mode),
-            Render3d.InstanceValues.numberMultiMesh(out, scratch, Int32.maxValue(), next, multiCarry, Array.get(0, gen)), plan);
-        let tables = tablesOf(r, host);
-        let ctx = contextWith(tables, source, numbered#cmd#scene);
-        (buildScenePasses(ctx, numbered), Render3d.ShadowMaps.buildPasses(ctx, uses, numbered), { data = raw, bytes = bytes })
-
-    /// bytes を書ける 1 体ごとの値の CPU の入れ物（足りなければ要る大きさか倍の大きい方へ作り直す）。
-    def cpuInstancesFor(r: Renderer, bytes: Int32): ByteBuffer \ IO =
-        let {cpuInstances = cpuInstances | _} = stagingOf(r);
-        let held = Array.get(0, cpuInstances);
-        if (held.capacity() >= bytes) held
-        else {
-            let grown = directBytes(Int32.max(bytes, 2 * held.capacity()));
-            Array.put(grown, 0, cpuInstances);
-            grown
-        }
-
-    /// bytes の 1 体ごとの値を buffer の空きへ書き、書いた位置（体の番号）を返す。空きに入らなければ積んだ pass を submit して頭から書き、
-    /// 頭からでも入らなければ buffer を要る大きさか倍の大きい方へ作り直す。
-    def sendInstances(r: Renderer, host: Host, data: ByteBuffer, bytes: Int32): Int32 \ IO =
-        let RendererData.RendererData({gpu = gpu | _}) = r;
-        let {instanceUsed = instanceUsed, instances = instances | _} = frameStateOf(r);
-        let capacity = sizeOf(Array.get(0, instances));
-        if (Array.get(0, instanceUsed) + bytes > capacity) flushHost(r, host) else ();
-        if (bytes > capacity) {
-            Array.get(0, instances).destroy();
-            Array.put(createInstanceBuffer(gpu, Int32.max(bytes, 2 * capacity)), 0, instances)
-        } else ();
-        let at = Array.get(0, instanceUsed);
-        if (bytes > 0) gpu.writeBuffer(Array.get(0, instances), Int32.toInt64(at), data, 0, bytes) else ();
-        Array.put(at + bytes, 0, instanceUsed);
-        at / Render3dWgsl.instanceBytes()
-
-    // ── 姿勢 ──
-
-    /// 1 回の prepare の姿勢 rows を CPU の入れ物へ詰める（頭の Render3dWgsl.poseHeaderBytes() に 1 行のジョイントの数）。姿勢が無ければ None。
-    /// 行をもらえなかった姿勢があれば 1 回知らせる（GL の Render3d.GlRows.JointTexture.upload と同じ文）。
-    /// 診断の JointUploads は GL と同じく prepare 1 回に 1 つ数える（submit の後に送り直した分は数えない）。
-    def packPoses(r: Renderer, rows: PoseRows): Option[Poses] \ IO =
-        let RendererData.RendererData({counts = counts, planner = planner | _}) = r;
-        let {cpuPoses = cpuPoses | _} = stagingOf(r);
-        if (rows#dropped > 0)
-            Render3d.ScenePlan.warnOnce(planner, "@joint-rows", Log.fellBackLine("scene3d", "1 回の prepare の違う姿勢", "最後の行の姿勢", "${rows#limit} 行を超えた（${rows#dropped} 個）"))
-        else ();
-        if (rows#used == 0) None
-        else {
-            let header = Render3dWgsl.poseHeaderBytes();
-            let bytes = header + 4 * floatCountOf(rows);
-            let held = Array.get(0, cpuPoses);
-            let data = if (held.capacity() >= bytes) held else {
-                let grown = directBytes(Int32.max(bytes, 2 * held.capacity()));
-                Array.put(grown, 0, cpuPoses);
-                grown
-            };
-            discard data.putInt(0, rows#joints);
-            discard data.position(header);
-            let floats = data.slice().order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer();
-            discard data.position(0);
-            packRows(rows#joints, posesInRowOrder(rows), floats);
-            Render3d.Counts.count(counts, Render3d.Counts.Counter.JointUploads, 1);
-            Some({ data = data, bytes = bytes, written = Ref.fresh(Static, None) })
-        }
-
-    /// 姿勢 p を今の encoder で送ってあるか。
-    def isWrittenNow(r: Renderer, p: Poses): Bool \ IO =
-        let {epoch = epoch | _} = frameStateOf(r);
-        let now = Array.get(0, epoch);
-        Option.exists(w -> fst(w) == now, Ref.get(p#written))
-
-    /// 姿勢 p の group 2（今の encoder で送ってなければ姿勢の buffer の空きへ送って作る）。呼ぶ前に needsFlush で空きを確かめておく。
-    /// それでも入らない（buffer を使っていない時に 1 つの prepare で足りない）なら、buffer を要る大きさか倍の大きい方へ作り直す。
-    // WhyNot: prepare の頭で 1 回だけ送らない — 場面の間で submit が入る（1 体ごとの値の buffer があふれる）と、次の prepare が同じ encoder の頭から書き、
-    //   まだ submit していない後の場面の姿勢を上書きする。submit の後の最初の場面で送り直す。
-    def sendPoses(r: Renderer, p: Poses): BindGroup \ IO =
-        let RendererData.RendererData({gpu = gpu | _}) = r;
-        let {poseLayout = poseLayout | _} = bindingsOf(r);
-        let {epoch = epochHolder, poseGroups = poseGroups, poses = poses, posesUsed = posesUsed | _} = frameStateOf(r);
-        let {bytes = bytes, data = data, written = written} = p;
-        let now = Array.get(0, epochHolder);
-        match Ref.get(written) {
-            case Some((epoch, group)) if epoch == now => group
-            case _ =>
-                let capacity = sizeOf(Array.get(0, poses));
-                if (Array.get(0, posesUsed) == 0 and bytes > capacity) {
-                    Array.get(0, poses).destroy();
-                    Array.put(createPoseBuffer(gpu, Int32.max(bytes, 2 * capacity)), 0, poses)
-                } else ();
-                let at = roundUp(Array.get(0, posesUsed), storageAlignBytes());
-                let buffer = Array.get(0, poses);
-                gpu.writeBuffer(buffer, Int32.toInt64(at), data, 0, bytes);
-                Array.put(at + bytes, 0, posesUsed);
-                let desc = new BindGroupDesc("fge scene3d poses", poseLayout);
-                discard desc.buffer(0, buffer, Int32.toInt64(at), Int32.toInt64(bytes));
-                let group = gpu.createBindGroup(desc);
-                Ref.put(group :: Ref.get(poseGroups), poseGroups);
-                Ref.put(Some((now, group)), written);
-                group
-        }
-
-    def roundUp(n: Int32, step: Int32): Int32 = ((n + step - 1) / step) * step
 
     /// 積んだ pass を submit し、1 体ごとの値と場面の値を頭から書けるようにする（積んだ pass が無く submit しなかった時も、書いた物を読む pass が無いので頭から書いてよい）。
     def flushHost(r: Renderer, host: Host): Unit \ IO =
