@@ -1,6 +1,8 @@
 // Render3d.StaticRows — 動かない物の集まり（Scene3d.staticGroup）の計画と描く行を、コマをまたいで持ち越す所（前半の側。GPU を呼ばない）。
 // 集まりごとに 1 回だけ候補に分け、1 体ごとの値を詰め、場面の pass の行（頂点の色と不透明の材質）と影の地図の行を作る（build）。backend は答えを GPU に置いて毎コマ描く。
-// 同じ集まりかは、名前・staticGroup で作った items の値そのもの（参照）・外した鍵・tint・行の決め方の鍵（色の場面か奥行きの書き出しか・変種・alpha to coverage）で見る（中身は比べない・Cache）。
+// 同じ集まりかは、名前・staticGroup で作った items の値そのもの（参照）・外した鍵・行の決め方の鍵（色の場面か奥行きの書き出しか・変種・alpha to coverage）で見る（中身は比べない・Cache）。
+// 集まりの tint は鍵に入れない。行は白の tint で作り、毎コマの tint は 1 体ごとの値の色の列だけを書き直す（setTint）。
+// WhyNot: tint を鍵に入れて替わるたびに作り直さない — 毎コマ違う色を渡すゲームで、行・buffer・bundle の全部が毎コマ作り直しになる。
 // 作る仕事は段（BuildPhase）に分けてあり、staticGroup を作り直した集まりは前の控えを描きながら 1 コマに決まった時間ずつ進める（ensure）。
 // 半透明（目から遠い順に毎コマ並べ直す）と骨つき（姿勢が毎コマ変わる）は持ち越さず、場面の計画へ通す（perFrameOf）。
 // WhyNot: 持ち越す物を視錐台で間引かない — 持ち越した行は目の位置に依らず、間引くと目が動くたびに作り直しになる（遠くを描かないのは、集まりを区画に分けてゲームが載せ外しする）。
@@ -11,7 +13,7 @@ mod Render3d.StaticRows {
     import java.nio.ByteOrder
     import java.util.IdentityHashMap
     use Render3d.Counts.Clock
-    use Render3d.InstanceValues.{PackMode, floatsPerInstance, numberSpan}
+    use Render3d.InstanceValues.{PackMode, floatsPerInstance, numberSpan, tintOffset}
     use Render3d.MaterialValues
     use Render3d.MeshTable
     use Render3d.ScenePlan.{CarriedGrouping, MaterialRequest, Planner, carriedResultOf, groupCarried, materialsInOrder, splitGroups, startCarried, stepCarried, warnOnce}
@@ -23,13 +25,23 @@ mod Render3d.StaticRows {
     pub def isCarriedItem(i: Scene3d.Instance3d): Bool =
         not Scene3d.isBlendedFields(Scene3d.instanceFieldsOf(i)) and Option.isEmpty(Scene3d.skinningOf(i))
 
-    /// 場面の計画へ通す物: instances と、持ち越した集まりの持ち越さない物（carried の perFrame）。
+    /// 場面の計画へ通す物: instances と、持ち越した集まりの持ち越さない物（carried の perFrame に、その集まり（scene の groups と同じ並び）の tint を掛けた物）。
     pub def perFrameOf(scene: Scene3d.Scene3dCmd, carried: List[CarriedRows]): List[Scene3d.Instance3d] =
         // WhyNot: 持ち越さない物が無い時に List.append を通さない — 第 1 引数の列を写し直すので、置いた物の数だけ毎コマ割り当てる。
-        match List.foldRight((c, acc) -> List.append(c#perFrame, acc), Nil, carried) {
-            case Nil  => scene#instances
-            case rest => List.append(scene#instances, rest)
+        if (List.forAll(c -> List.isEmpty(c#perFrame), carried)) scene#instances
+        else {
+            let tinted = List.zipWith((g, c) -> perFrameTintedBy(tintOf(g), c#perFrame), scene#groups, carried);
+            match List.foldRight((items, acc) -> List.append(items, acc), Nil, tinted) {
+                case Nil  => scene#instances
+                case rest => List.append(scene#instances, rest)
+            }
         }
+
+    /// items に集まりの tint c を掛けた物（白なら items のまま）。
+    // WhyNot: 持ち越さない物の tint を build の時に掛けて持たない — 色が替わるたびに作り直しになる。半透明と骨つきは数が少ないので、毎コマ掛ける。
+    def perFrameTintedBy(c: Color, items: List[Scene3d.Instance3d]): List[Scene3d.Instance3d] =
+        if (c#r == 1.0 and c#g == 1.0 and c#b == 1.0) items
+        else List.map(i -> { let t = Scene3d.instanceFieldsOf(i)#tint; Scene3d.withTint(Color.rgb(t#r * c#r, t#g * c#g, t#b * c#b), i) }, items)
 
     /// 場面の置いた物の数（instances と持ち越した集まりの物。MultiMesh の体は入れない・staticGroup を勧める知らせが数える数）。carried = 場面の持ち越した集まり。
     pub def placedCountOf(scene: Scene3d.Scene3dCmd, carried: List[CarriedRows]): Int32 =
@@ -62,10 +74,18 @@ mod Render3d.StaticRows {
     /// instances = 1 体ごとの値（list と shadowList の行の欄 3 が頭からの番号で指す）・instanceCount = その体の数・requests = 行の欄 1 が引く材質の問い合わせ・
     /// timeAt = list の values の中の uTime の位置（値の区画ごとに 1 つ）・time = values に書いた時刻（要素 1 つ）・placed = 持ち越す物の数・
     /// combinedAway = つないで描く物の数に出ない物の数（つないだ物の数 − つないだ形の数。描いた物の数へ足す）・meshSlots = 行の形の控え（毎コマ使った物にする）・perFrame = 集まりの持ち越さない物（半透明と骨つき。毎コマ場面の計画へ通す）。
+    /// litAt = 色の pass の物の instances の中の番号（影の地図の行の物は含めない）・baseTint = その物の集まりの tint を掛ける前の tint（sRGB の rgb を 3 つずつ）・
+    /// tint = instances の色の列に今書いてある集まりの tint（sRGB の rgb・要素 3 つ）。
     pub type alias CarriedRows = {
         list = SceneList, shadowList = SceneList, instances = ByteBuffer, instanceCount = Int32, requests = Vector[MaterialRequest],
-        timeAt = Vector[Int32], time = Array[Float64, Static], placed = Int32, combinedAway = Int32, meshSlots = Vector[MeshTable.Slot], perFrame = List[Scene3d.Instance3d]
+        timeAt = Vector[Int32], time = Array[Float64, Static], placed = Int32, combinedAway = Int32, meshSlots = Vector[MeshTable.Slot], perFrame = List[Scene3d.Instance3d],
+        litAt = Array[Int32, Static], baseTint = Array[Float64, Static], tint = Array[Float64, Static]
     }
+
+    /// 集まり g の tint を白にした集まり（行の骨組みと 1 体ごとの値は白で作り、tint は setTint で掛ける）。
+    def untintedOf(g: Scene3d.StaticGroup): Scene3d.StaticGroup = Scene3d.withGroupTint(Color.rgb(1.0, 1.0, 1.0), g)
+
+    def tintOf(g: Scene3d.StaticGroup): Color = Scene3d.staticGroupFieldsOf(g)#tint
 
     /// 集まり g の持ち越す物の行を 1 回で作る。resolve = 材質の問い合わせに順の番号で答える（backend。0 なら頂点の色で描く）・
     /// coverage = cutout を alpha to coverage の版にするか（carriedKeyOf に渡す物と同じ）・scene = 行の決め方（Output・変種）と絵の名前と時刻を引く場面。
@@ -73,17 +93,18 @@ mod Render3d.StaticRows {
     /// 1 回しか使わない形は 1 つの形につなぐ（Scene3d.StaticBatch・DrawMode.OneByOne ではつながない）。
     pub def build(planner: Planner, tables: Tables, resolve: Vector[MaterialRequest] -> Vector[Int32] \ ef, coverage: Bool, scene: Scene3d.Scene3dCmd,
                   g: Scene3d.StaticGroup): CarriedRows \ ef + IO =
-        let (items, perFrame) = Scene3d.groupInstancesOf(g) |> List.partition(isCarriedItem);
+        let (items, perFrame) = Scene3d.groupInstancesOf(untintedOf(g)) |> List.partition(isCarriedItem);
         let drawn = if (isCombining(planner)) Scene3d.StaticBatch.combineAll(items) else items;
         let (lit, shadow, requests, members) = groupCarried(planner, coverage, scene, drawn);
-        rowsOf(planner, tables, resolve(requests), scene, { placed = List.length(items), drawn = List.length(drawn) }, perFrame, (lit, shadow, requests, members))
+        rowsOf(planner, tables, resolve(requests), scene, { placed = List.length(items), drawn = List.length(drawn) }, perFrame, tintOf(g), (lit, shadow, requests, members))
 
     /// 集まりの 1 回しか使わない形をつなぐか（DrawMode.OneByOne は batch の鍵と順の比べ相手なので、つながずに物ごとに描く）。
     def isCombining(planner: Planner): Bool = planner#drawMode == Render3d.DrawMode.Instanced
 
     /// 候補に分けた答え grouped（groupCarried の形）と材質の答え orders から行を作る。counts = 持ち越す物の数（placed）と、つないだ後の描く物の数（drawn）。
+    /// 行は集まりの tint を掛けずに作り、tint は最後に色の列へ書く（perFrame は掛けない物のまま）。
     def rowsOf(planner: Planner, tables: Tables, orders: Vector[Int32], scene: Scene3d.Scene3dCmd, counts: { placed = Int32, drawn = Int32 }, perFrame: List[Scene3d.Instance3d],
-               grouped: (List[Render3d.ScenePlan.Group], List[Render3d.Batch.SpanBatch], Vector[MaterialRequest], MutList[Render3d.MeshDraw, Static])): CarriedRows \ IO =
+               tint: Color, grouped: (List[Render3d.ScenePlan.Group], List[Render3d.Batch.SpanBatch], Vector[MaterialRequest], MutList[Render3d.MeshDraw, Static])): CarriedRows \ IO =
         let (lit, shadow, requests, members) = grouped;
         let (plain, materials) = splitGroups(lit, orders);
         let opaque = materialsInOrder(planner, materials);
@@ -92,15 +113,89 @@ mod Render3d.StaticRows {
         let out = raw.asFloatBuffer();
         let scratch = Array.repeat(Static, floatsPerInstance(), 0.0f32);
         let next = Array#{0} @ Static;
-        let numberLit = numberSpan(out, scratch, Int32.maxValue(), next, members, PackMode.Lit);
+        let litSpans: MutList[LitSpan, Static] = MutList.empty(Static);
+        let numberLitSpan = numberSpan(out, scratch, Int32.maxValue(), next, members, PackMode.Lit);
+        let numberLit = (b: Render3d.Batch.SpanBatch) -> {
+            let numbered = numberLitSpan(b);
+            MutList.push({ first = numbered#first, start = b#start, count = numbered#count }, litSpans);
+            numbered
+        };
         let numberedPlain = List.map(numberLit, plain);
         let numberedOpaque = opaque |> List.map(d -> { handle = d#handle, order = d#order, kind = d#kind, material = d#material, batch = numberLit(d#batch) });
         let numberedShadow = List.map(numberSpan(out, scratch, Int32.maxValue(), next, members, PackMode.ShadowDepth), shadow);
         let ctx = contextOf(tables, scene);
         let list = buildSceneList(ctx, { plain = numberedPlain, skinned = Nil, opaque = numberedOpaque, blended = Nil, billboards = Nil });
         let shadowList = buildShadowList(ctx, numberedShadow, Nil, Nil);
-        { list = list, shadowList = shadowList, instances = raw, instanceCount = Array.get(0, next), requests = requests, timeAt = shareSameValues(list),
-          time = Array#{scene#time} @ Static, placed = counts#placed, combinedAway = counts#placed - counts#drawn, meshSlots = slotsOf(tables, list, shadowList), perFrame = perFrame }
+        let (litAt, baseTint) = litTintsOf(members, MutList.toList(litSpans));
+        let rows = { list = list, shadowList = shadowList, instances = raw, instanceCount = Array.get(0, next), requests = requests, timeAt = shareSameValues(list),
+                     time = Array#{scene#time} @ Static, placed = counts#placed, combinedAway = counts#placed - counts#drawn, meshSlots = slotsOf(tables, list, shadowList), perFrame = perFrame,
+                     litAt = litAt, baseTint = baseTint, tint = Array#{1.0, 1.0, 1.0} @ Static };
+        discard setTint(rows, tint);
+        rows
+
+    /// 色の pass の物の並び 1 つ。first = instances の中の頭の番号・start = members の中の頭・count = 数。
+    type alias LitSpan = { first = Int32, start = Int32, count = Int32 }
+
+    /// spans の物の instances の中の番号と、その物の tint（members の draw の tint・sRGB の rgb を 3 つずつ）。
+    def litTintsOf(members: MutList[Render3d.MeshDraw, Static], spans: List[LitSpan]): (Array[Int32, Static], Array[Float64, Static]) \ IO =
+        let n = List.sumWith(s -> s#count, spans);
+        let litAt = Array.repeat(Static, n, 0);
+        let base = Array.repeat(Static, 3 * n, 1.0);
+        let at = Array#{0} @ Static;
+        spans |> List.forEach(s -> fillLitFrom(members, litAt, base, at, s, 0));
+        (litAt, base)
+
+    // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る fillLitFrom のループが JIT から外れる（docs/performance.md の 13 節）。
+    def fillLitFrom(members: MutList[Render3d.MeshDraw, Static], litAt: Array[Int32, Static], base: Array[Float64, Static], at: Array[Int32, Static], s: LitSpan, k: Int32): Unit \ IO =
+        if (k >= s#count) ()
+        else {
+            fillLitOne(members, litAt, base, at, s, k);
+            fillLitFrom(members, litAt, base, at, s, k + 1)
+        }
+
+    @DontInline
+    def fillLitOne(members: MutList[Render3d.MeshDraw, Static], litAt: Array[Int32, Static], base: Array[Float64, Static], at: Array[Int32, Static], s: LitSpan, k: Int32): Unit \ IO =
+        let j = Array.get(0, at);
+        let tint = MutList.get(s#start + k, members)#fields#tint;
+        Array.put(s#first + k, j, litAt);
+        Array.put(tint#r, 3 * j, base);
+        Array.put(tint#g, 3 * j + 1, base);
+        Array.put(tint#b, 3 * j + 2, base);
+        Array.put(j + 1, 0, at)
+
+    /// 行の 1 体ごとの値の色の列を、集まりの tint を掛けた色にする（前と同じ色なら何もせず偽・書き直したら真）。
+    /// 偽なら instances は前のまま（backend は上げ直さない）。
+    // WhyNot: 影の地図の行の物の色は書かない — 影の行は色を読まない。
+    // WhyNot: 同じ集まりを tint の違う 2 つの場面で描く時に場面ごとに色を分けない — 書いた色は submit の前に効くので、後の場面の tint で両方を描く（setTime と同じ）。
+    //   場面ごとに違う色が要るなら、集まりを名前を変えて 2 つ作る。
+    pub def setTint(c: CarriedRows, tint: Color): Bool \ IO =
+        let now = c#tint;
+        if (Array.get(0, now) == tint#r and Array.get(1, now) == tint#g and Array.get(2, now) == tint#b) false
+        else {
+            Array.put(tint#r, 0, now);
+            Array.put(tint#g, 1, now);
+            Array.put(tint#b, 2, now);
+            writeTintFrom(c, tint, 0);
+            true
+        }
+
+    // WhyNot: 末尾を呼び出しで終えない — fillLitFrom と同じ。
+    def writeTintFrom(c: CarriedRows, tint: Color, k: Int32): Unit \ IO =
+        if (k >= Array.length(c#litAt)) ()
+        else {
+            writeTintOne(c, tint, k);
+            writeTintFrom(c, tint, k + 1)
+        }
+
+    @DontInline
+    def writeTintOne(c: CarriedRows, tint: Color, k: Int32): Unit \ IO =
+        let base = c#baseTint;
+        let mixed = Color.rgb(Array.get(3 * k, base) * tint#r, Array.get(3 * k + 1, base) * tint#g, Array.get(3 * k + 2, base) * tint#b);
+        let linear = if (mixed#r == 1.0 and mixed#g == 1.0 and mixed#b == 1.0) mixed else Texture3d.srgbToLinearColor(mixed);
+        let at = 4 * (Array.get(k, c#litAt) * floatsPerInstance() + tintOffset());
+        discard c#instances.putFloat(at, RenderUtil.f32(linear#r));
+        discard c#instances.putFloat(at + 4, RenderUtil.f32(linear#g));
+        discard c#instances.putFloat(at + 8, RenderUtil.f32(linear#b))
 
     /// 前の材質の行と同じ付け方（flagSameBinding）の行の値の位置を前の行の値へ向け、残った値の区画の uTime の位置を返す。
     // WhyNot: 同じ付け方の行の値を別々に残さない — 1 棟ずつの都市では行が物の数だけあり、毎コマ時刻を書き直す区画が物の数だけになる。値は前の行と同じ中身。
@@ -181,7 +276,8 @@ mod Render3d.StaticRows {
         source = Vector[Scene3d.Instance3d], keys = MutList[Scene3d.StaticBatch.ItemKeys, Static], plan = Ref[Vector[Scene3d.StaticBatch.PlanEntry], Static],
         combined = MutList[Scene3d.Instance3d, Static], coverage = Bool,
         items = Ref[Vector[Scene3d.Instance3d], Static], meshes = Ref[Vector[Mesh3d.Mesh3d], Static], perFrame = List[Scene3d.Instance3d], scene = SceneOf,
-        grouping = Ref[CarriedGrouping, Static], requests = Ref[Vector[MaterialRequest], Static], phase = Ref[BuildPhase, Static], next = Array[Int32, Static]
+        grouping = Ref[CarriedGrouping, Static], requests = Ref[Vector[MaterialRequest], Static], phase = Ref[BuildPhase, Static], next = Array[Int32, Static],
+        tint = Color
     }
 
     def jobOf(b: Build[a]): Job = match b { case Build.Build(job, _) => job }
@@ -228,13 +324,14 @@ mod Render3d.StaticRows {
         Build.Build(startJobOf(planner, coverage, boxed, g), Ref.fresh(Static, None))
 
     def startJobOf(planner: Planner, coverage: Bool, boxed: SceneOf, g: Scene3d.StaticGroup): Job \ IO =
-        let (items, perFrame) = Scene3d.groupInstancesOf(g) |> List.partition(isCarriedItem);
+        let (items, perFrame) = Scene3d.groupInstancesOf(untintedOf(g)) |> List.partition(isCarriedItem);
         let combining = isCombining(planner);
         let drawn = if (combining) Nil else items;
         Job.Job({ source = List.toVector(items), keys = MutList.empty(Static), plan = Ref.fresh(Static, Vector.empty()), combined = MutList.empty(Static), coverage = coverage,
           items = Ref.fresh(Static, List.toVector(drawn)), meshes = Ref.fresh(Static, distinctMeshesOf(drawn)), perFrame = perFrame, scene = boxed,
           grouping = Ref.fresh(Static, startCarried(planner, coverage, sceneRec(boxed), drawn)), requests = Ref.fresh(Static, Vector.empty()),
-          phase = Ref.fresh(Static, if (combining) BuildPhase.Keys else BuildPhase.Meshes), next = Array#{0} @ Static })
+          phase = Ref.fresh(Static, if (combining) BuildPhase.Keys else BuildPhase.Meshes), next = Array#{0} @ Static,
+          tint = tintOf(g) })
 
     /// items の形（同じ値は 1 つ・来た順）。
     // WhyNot: 中身の鍵で重なりを除かない — 鍵を取るのは Keys と Meshes の段の仕事（SHA-256 を 1 つずつ）で、ここで取ると 1 コマにまとめて払う。
@@ -360,10 +457,10 @@ mod Render3d.StaticRows {
 
     /// 分け終えた job の行（resolve = 材質の問い合わせに順の番号で答える。BuildSteps の resolve）。
     def rowsOfJob(planner: Planner, tables: Tables, resolve: Vector[MaterialRequest] -> Vector[Int32] \ IO, job: Job): CarriedRows \ IO =
-        let Job.Job({ grouping = grouping, requests = requests, scene = scene, source = source, items = items, perFrame = perFrame | _ }) = job;
+        let Job.Job({ grouping = grouping, requests = requests, scene = scene, source = source, items = items, perFrame = perFrame, tint = tint | _ }) = job;
         let grouped = carriedResultOf(Ref.get(grouping));
         rowsOf(planner, tables, resolve(Ref.get(requests)), sceneRec(scene),
-               { placed = Vector.length(source), drawn = Vector.length(Ref.get(items)) }, perFrame, grouped)
+               { placed = Vector.length(source), drawn = Vector.length(Ref.get(items)) }, perFrame, tint, grouped)
 
     /// b を時計を見ずに全部の段まで進めて、置いた物を返す。
     def buildAll(planner: Planner, steps: StepsOf[a], b: Build[a]): a \ IO =
@@ -402,25 +499,25 @@ mod Render3d.StaticRows {
 
     // ── 持ち越しの控え ──
 
-    /// 集まり 1 つの控え。items = staticGroup で作った items の値だけを鍵に持つ表（参照で比べる）・removed と tint = 作った時の外した鍵と色・
+    /// 集まり 1 つの控え。items = staticGroup で作った items の値だけを鍵に持つ表（参照で比べる）・removed = 作った時の外した鍵・
     /// payload = backend が置いた物・lastUsed = 最後に描いたコマの世代（要素 1 つ）。
     // WhyNot: items を Eq で比べない — 中身の比べは物の数だけ形と材質を辿り、持ち越しで省きたい仕事と同じ重さになる。
     /// variant = 作った時の行の決め方の鍵（carriedKeyOf。材質のプログラムの版と、材質を組む物が場面で違う）。
-    type alias Entry[a] = { items = IdentityHashMap[Object, Object], removed = Set[String], tint = Color, variant = String, payload = a, lastUsed = Array[Int64, Static] }
+    type alias Entry[a] = { items = IdentityHashMap[Object, Object], removed = Set[String], variant = String, payload = a, lastUsed = Array[Int64, Static] }
 
-    /// 作りかけの集まり 1 つ（作り直しの間は前の控えを描く）。items・removed・tint・variant = 作っている集まり（Entry と同じ）・
+    /// 作りかけの集まり 1 つ（作り直しの間は前の控えを描く）。items・removed・variant = 作っている集まり（Entry と同じ）・
     /// lastStep = 最後に進めたコマの世代（要素 1 つ）。
-    type alias Work[a] = { items = IdentityHashMap[Object, Object], removed = Set[String], tint = Color, variant = String, build = Build[a],
+    type alias Work[a] = { items = IdentityHashMap[Object, Object], removed = Set[String], variant = String, build = Build[a],
                            lastStep = Array[Int64, Static] }
 
     /// 持ち越しの控え（a = backend が GPU に置いた物）。entries = 集まりの名前 → 控えの列（同じ名前でも中身の違う集まりを 1 コマに何場面かで描くと 2 つ以上）・
     /// rebuilds = 名前 → 作り直した世代（新しい物が頭・Render3d.rebuildStreakLimit() 個まで）・
-    /// sameItemsRebuilds = 名前 → items の値は同じまま作り直した (世代, 替えた所)（noteSameItemsRebuild・並びは rebuilds と同じ）・works = 名前 → 作りかけの列（行の決め方の鍵ごとに 1 つ）・
+    /// sameItemsRebuilds = 名前 → items の値は同じまま外した鍵が替わって作り直した世代（noteSameItemsRebuild・並びは rebuilds と同じ）・works = 名前 → 作りかけの列（行の決め方の鍵ごとに 1 つ）・
     /// remakes = (名前, 行の決め方の鍵) → 作り終える前に別の値へ替わった回数（控えに当たるか作り終えたら 0 に戻す）・
     /// budget = (予算を決めたコマの世代, そのコマに少しずつ作るのを止める時刻（clock の時刻）, 予算切れの後の最低の時間を渡したコマの世代)・
     /// clock = 予算を測る時計。
     pub type alias Cache[a] = { entries = Ref[Map[String, List[Entry[a]]], Static], rebuilds = Ref[Map[String, List[Int64]], Static],
-                                sameItemsRebuilds = Ref[Map[String, List[(Int64, Int32)]], Static],
+                                sameItemsRebuilds = Ref[Map[String, List[Int64]], Static],
                                 works = Ref[Map[String, List[Work[a]]], Static], remakes = Ref[Map[(String, String), Int32], Static], budget = Array[Int64, Static],
                                 clock = Clock }
 
@@ -452,11 +549,11 @@ mod Render3d.StaticRows {
         };
         Array.get(1, cache#budget)
 
-    /// 集まり g の持ち越した物。名前・items の値・外した鍵・tint・行の決め方の鍵 variant（carriedKeyOf）が同じ控えがあればその物。
+    /// 集まり g の持ち越した物。名前・items の値・外した鍵・行の決め方の鍵 variant（carriedKeyOf）が同じ控えがあればその物（tint は見ない。呼ぶ側が setTint で合わせる）。
     /// 無ければ steps で作る: 同じ名前・同じ variant の控えがあって items の値だけが違う時（staticGroup を作り直した）は、その控えを描きながら
-    /// 1 コマに frameBudgetNs ずつ作り、作り終えたコマで替える。前の控えが無い時と、同じ items の値で外した鍵か tint だけが違う時は、このコマで全部作る。
+    /// 1 コマに frameBudgetNs ずつ作り、作り終えたコマで替える。前の控えが無い時と、同じ items の値で外した鍵だけが違う時は、このコマで全部作る。
     /// 作る時は、同じ名前の控えのうち今のコマで使っていない物を steps#retire へ渡す（今のコマで使った物は、ほかの場面が描くので残す）。gen = 今のコマの世代。
-    // WhyNot: 外した鍵と tint だけ替わった時に前の控えを描かない — 拾って消した物が作り終えるまで残って見え、手に持った物と二重になる。
+    // WhyNot: 外した鍵だけ替わった時に前の控えを描かない — 拾って消した物が作り終えるまで残って見え、手に持った物と二重になる。
     // WhyNot: 前の控えが無い集まりを分けて作らない — 半分だけ見える集まりは壊れた絵で、何も無いのも物が消えて見える。先に払うのは起動と暗転の間（withPreload3d）。
     pub def ensure(planner: Planner, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: Scene3d.Scene3dCmd,
                    steps: BuildSteps[a]): a \ IO =
@@ -484,7 +581,7 @@ mod Render3d.StaticRows {
                 }
         }
 
-    /// held のうち、f と同じ集まり（items の値・外した鍵・tint）を variant で作った控え。
+    /// held のうち、f と同じ集まり（items の値・外した鍵）を variant で作った控え。
     def sameEntryOf(f: Scene3d.StaticGroupFields, variant: String, items: Object, held: List[Entry[a]]): Option[Entry[a]] \ IO =
         List.find(e -> isSameGroup(f, e) and e#variant == variant and e#items.containsKey(items), held)
 
@@ -526,11 +623,11 @@ mod Render3d.StaticRows {
                 buildNow(planner, cache, gen, g, variant, coverage, scene, steps)
         }
 
-    /// f と同じ集まり（items の値・外した鍵・tint）を variant で作っている作りかけ。
+    /// f と同じ集まり（items の値・外した鍵）を variant で作っている作りかけ。
     def sameWorkOf(cache: Cache[a], f: Scene3d.StaticGroupFields, variant: String): Option[Work[a]] \ IO =
         let items = unchecked_cast(f#items as Object);
         Map.getWithDefault(f#name, Nil, Ref.get(cache#works))
-            |> List.find(w -> w#variant == variant and w#items.containsKey(items) and f#removed == w#removed and isSameTint(f#tint, w#tint))
+            |> List.find(w -> w#variant == variant and w#items.containsKey(items) and f#removed == w#removed)
 
     /// 先に上げる宣言の集まり g を、描かずに variant の行で作る。作り終えていればその物（控えを今のコマで使った物にする）、
     /// まだならこのコマの予算まで作りかけを進めて None（作り終えたコマはその物）。次の仕事に予算が残っていないコマは進めない（hasRoomFor）。
@@ -585,7 +682,7 @@ mod Render3d.StaticRows {
         dropWork(cache, f#name, variant, retire);
         let key: IdentityHashMap[Object, Object] = new IdentityHashMap();
         discard key.put(items, items);
-        let w = { items = key, removed = f#removed, tint = f#tint, variant = variant, build = startBuildOf(planner, coverage, scene, g), lastStep = Array#{gen} @ Static };
+        let w = { items = key, removed = f#removed, variant = variant, build = startBuildOf(planner, coverage, scene, g), lastStep = Array#{gen} @ Static };
         Ref.put(Map.insert(f#name, w :: Map.getWithDefault(f#name, Nil, Ref.get(cache#works)), Ref.get(cache#works)), cache#works);
         w
 
@@ -595,7 +692,7 @@ mod Render3d.StaticRows {
         let made = buildAll(planner, steps, startBuildOf(planner, coverage, scene, g));
         insertEntry(planner, cache, gen, Scene3d.staticGroupFieldsOf(g), variant, made, retireOf(steps))
 
-    /// 作り直しの間に描く控え: held のうち variant が同じで items の値が違う物（一番最近描いた物）。items の値が同じ控えがあれば None（外した鍵か tint だけが違う）。
+    /// 作り直しの間に描く控え: held のうち variant が同じで items の値が違う物（一番最近描いた物）。items の値が同じ控えがあれば None（外した鍵だけが違う）。
     @DontInline
     def shownWhileBuilding(held: List[Entry[a]], variant: String, items: Object): Option[Entry[a]] \ IO =
         let same = List.filter(e -> e#variant == variant, held);
@@ -644,20 +741,18 @@ mod Render3d.StaticRows {
     def insertEntry(planner: Planner, cache: Cache[a], gen: Int64, f: Scene3d.StaticGroupFields, variant: String, made: a, retire: a -> Unit \ IO): a \ IO =
         let items = unchecked_cast(f#items as Object);
         let held = Map.getWithDefault(f#name, Nil, Ref.get(cache#entries));
-        let cause = sameItemsCauseOf(f, variant, items, held);        let (usedNow, idle) = List.partition(e -> Array.get(0, e#lastUsed) == gen or e#variant != variant, held);
+        let removedOnly = isRemovedOnlyChange(f, variant, items, held);
+        let (usedNow, idle) = List.partition(e -> Array.get(0, e#lastUsed) == gen or e#variant != variant, held);
         List.forEach(e -> retire(e#payload), idle);
-        if (cause == 0) noteRebuild(planner, cache, gen, f#name) else noteSameItemsRebuild(planner, cache, gen, f#name, cause);
+        if (removedOnly) noteSameItemsRebuild(planner, cache, gen, f#name) else noteRebuild(planner, cache, gen, f#name);
         let key: IdentityHashMap[Object, Object] = new IdentityHashMap();
         discard key.put(items, items);
-        let entry = { items = key, removed = f#removed, tint = f#tint, variant = variant, payload = made, lastUsed = Array#{gen} @ Static };
+        let entry = { items = key, removed = f#removed, variant = variant, payload = made, lastUsed = Array#{gen} @ Static };
         Ref.put(Map.insert(f#name, entry :: usedNow, Ref.get(cache#entries)), cache#entries);
         made
 
-    /// 控え e の外した鍵と色が f と同じか（items の参照は呼ぶ側が比べる）。
-    def isSameGroup(f: Scene3d.StaticGroupFields, e: Entry[a]): Bool =
-        f#removed == e#removed and isSameTint(f#tint, e#tint)
-
-    def isSameTint(a: Color, b: Color): Bool = a#r == b#r and a#g == b#g and a#b == b#b
+    /// 控え e の外した鍵が f と同じか（items の参照は呼ぶ側が比べる）。
+    def isSameGroup(f: Scene3d.StaticGroupFields, e: Entry[a]): Bool = f#removed == e#removed
 
     /// name の集まりを gen に作り直したと控え、上限の数の作り直しが Render3d.Preload.rebuildWindow() の内に溜まったら 1 回知らせる。
     // WhyNot: 続いたコマで数えない — 跳ぶ間だけ外す物が替わるような、飛び飛びの作り直し（179 コマに 34 回）で鳴らない。
@@ -671,33 +766,24 @@ mod Render3d.StaticRows {
                 + "（毎コマ staticGroup を呼ぶと items の値が毎コマ新しくなり持ち越せない。動く物・隠す物は withoutItems で外して instances に置く・名前が場面の中で重なっていないかも確かめる）")
         else ()
 
-    /// held のうち items の値と variant が同じ控えに比べて、f が替えた所（1 = tint・2 = 外した鍵・両方なら 3）。そういう控えが無いか、どちらも同じなら 0。
-    def sameItemsCauseOf(f: Scene3d.StaticGroupFields, variant: String, items: Object, held: List[Entry[a]]): Int32 \ IO =
-        match List.find(e -> e#variant == variant and e#items.containsKey(items), held) {
-            case Some(e) => (if (isSameTint(f#tint, e#tint)) 0 else tintChanged()) + (if (f#removed == e#removed) 0 else removedChanged())
-            case None    => 0
-        }
+    /// held に items の値と variant が同じ控えがあり、f の外した鍵がその控えと違うか（items の値は同じまま、外す組だけが替わった作り直しか）。
+    def isRemovedOnlyChange(f: Scene3d.StaticGroupFields, variant: String, items: Object, held: List[Entry[a]]): Bool \ IO =
+        List.find(e -> e#variant == variant and e#items.containsKey(items), held) |> Option.exists(e -> f#removed != e#removed)
 
-    def tintChanged(): Int32 = 1
-
-    def removedChanged(): Int32 = 2
-
-    /// name の集まりを items の値は同じまま（cause = sameItemsCauseOf）gen に作り直したと控え、Render3d.Preload.rebuildWindow() の内に
+    /// name の集まりを items の値は同じまま外す組だけ替えて gen に作り直したと控え、Render3d.Preload.rebuildWindow() の内に
     /// Render3d.rebuildStreakLimit() 回溜まったら 1 回知らせる（どの集まりでも 1 回だけ）。
     // WhyNot: noteRebuild の @staticGroup:名前 と 1 つにしない — あちらは items の値を毎コマ作る書き方（読み込みで 1 回作れば直る）で、
-    //   こちらは型でも lint でも止められない withGroupTint・withoutItems の渡し方。直し方が違う。
-    def noteSameItemsRebuild(planner: Planner, cache: Cache[a], gen: Int64, name: String, cause: Int32): Unit \ IO =
+    //   こちらは型でも lint でも止められない withoutItems の渡し方。直し方が違う。
+    def noteSameItemsRebuild(planner: Planner, cache: Cache[a], gen: Int64, name: String): Unit \ IO =
         Render3d.ScenePlan.noteRemadeGroup(planner);
         let held = Map.getWithDefault(name, Nil, Ref.get(cache#sameItemsRebuilds));
-        let next = if (List.head(held) |> Option.exists(p -> fst(p) == gen)) held else List.take(Render3d.rebuildStreakLimit(), (gen, cause) :: held);
+        let next = if (List.head(held) == Some(gen)) held else List.take(Render3d.rebuildStreakLimit(), gen :: held);
         Ref.put(Map.insert(name, next, Ref.get(cache#sameItemsRebuilds)), cache#sameItemsRebuilds);
-        if (Render3d.Preload.isRebuildingOften(List.map(fst, next))) {
-            let count = (bit: Int32) -> List.count(p -> Int32.bitwiseAnd(snd(p), bit) != 0, next);
+        if (Render3d.Preload.isRebuildingOften(next))
             warnOnce(planner, "@static-group-rebuild-hint",
-                "scene3d: 動かない物の集まり '${name}' を、items は同じまま ${Render3d.Preload.rebuildWindow()} コマの内に ${List.length(next)} 回作り直した"
-                + "（tint が替わった ${count(tintChanged())} 回・外す組が替わった ${count(removedChanged())} 回）— withGroupTint の色はコマごとに変えず段階の切り替わりだけで替える。"
-                + "毎コマ色を変える物は集まりに入れず instances に置いて Scene3d.withTint で付ける。withoutItems は外す組が替わった時だけ新しい値を作り、同じ組の間は同じ値を渡す")
-        } else ()
+                "scene3d: 動かない物の集まり '${name}' を、items は同じまま ${Render3d.Preload.rebuildWindow()} コマの内に ${List.length(next)} 回作り直した（外す組が替わった）"
+                + " — withoutItems は外す組が替わった時だけ新しい値を作り、同じ組の間は同じ値を渡す。動く物は集まりに入れず instances に置く")
+        else ()
 
     /// idle のコマより長く描かなかった集まりの物と、長く進めなかった作りかけを retire へ渡して控えから外す。
     // WhyNot: 呼ぶ所へ展開させない — retire と中の lambda ごと backend の endFrame へ写され、呼び手の Simplifier が重い（clear・clearWhere・forEachHeld も同じ）。

@@ -3,7 +3,7 @@ mod Render3d.TestStaticRows {
     use Render3d.FakeGl.{camera, cmdOf, freshRecorded, freshState, paint, plainTriangle, poseAt, recordingGl, sceneOf, skinnedAt, stderrOf, timesCalled}
     use Render3d.SceneList.{countAt, flagSameBinding, hasFlag, rowCountOf, valuesAt}
     use Render3d.ScenePlan.{freshPlanner}
-    use Render3d.StaticRows.{BuildSteps, CarriedRows, build, buildingCountOf, carriedKeyOf, ensure, freshCache, isCarriedItem, perFrameOf, setTime, sizeOf,
+    use Render3d.StaticRows.{BuildSteps, CarriedRows, build, buildingCountOf, carriedKeyOf, ensure, freshCache, isCarriedItem, perFrameOf, setTime, setTint, sizeOf,
                              startBuild, stepBuild, sweep}
 
     import fge.gl.GlContext
@@ -80,18 +80,18 @@ mod Render3d.TestStaticRows {
         let without = (keys: Set[String]) -> Scene3d.withoutItems(keys, g);
         Assert.assertEq(expected = 2, buildsOver((1i64, g) :: (2i64, without(Set#{"b"})) :: (3i64, without(Set#{"b"})) :: Nil))
 
-    /// tint が変わったコマは作り直す。
+    /// tint が変わっても作り直さない（色の列だけを書き直す）。
     @Test
-    def testTintChangeRebuilds(): Unit \ {Assert, IO} =
+    def testTintChangeDoesNotRebuild(): Unit \ {Assert, IO} =
         let g = town();
         let tinted = Scene3d.withGroupTint(Color.rgb(1.0, 0.5, 0.5), g);
-        Assert.assertEq(expected = 2, buildsOver((1i64, g) :: (2i64, tinted) :: (3i64, tinted) :: Nil))
+        Assert.assertEq(expected = 1, buildsOver((1i64, g) :: (2i64, tinted) :: (3i64, tinted) :: Nil))
 
-    /// 同じ名前で中身の違う集まりを 1 コマに 2 つ描くと、両方を控え（今のコマで使った物は手放さない）、次のコマからは作り直さない。
+    /// 同じ名前で外す組の違う集まりを 1 コマに 2 つ描くと、両方を控え（今のコマで使った物は手放さない）、次のコマからは作り直さない。
     @Test
     def testSameNameTwoGroupsInOneFrameAreBothKept(): Unit \ {Assert, IO} =
         let g = town();
-        let tinted = Scene3d.withGroupTint(Color.rgb(1.0, 0.5, 0.5), g);
+        let tinted = Scene3d.withoutItems(Set#{"b"}, g);
         let retired = Ref.fresh(Static, 0);
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
@@ -158,15 +158,29 @@ mod Render3d.TestStaticRows {
         discard stderrOf(() -> List.range(1, 171) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), groupAt(gen), steps)));
         Assert.assertTrue(Set.memberOf("@static-group-rebuild-hint", Ref.get(planner#sceneWarnedRef)))
 
-    /// withGroupTint に毎コマ違う色を渡すと、items の値は同じままの作り直しとして知らせ、items の値を作り直した時の知らせは出さない。
+    /// withGroupTint に毎コマ違う色を渡しても、作り直さず、どちらの知らせも出さず、作り直しの数（remadeGroups）も 0。
     @Test
-    def testTintEveryFrameWarnsSameItemsRebuild(): Unit \ {Assert, IO} =
+    def testTintEveryFrameNeitherRebuildsNorWarns(): Unit \ {Assert, IO} =
+        let cache = frozenCache();
+        let planner = freshPlanner(Render3d.DrawMode.Instanced);
+        let builds = Ref.fresh(Static, 0);
+        let steps = countingSteps(builds, _ -> (), 0i64);
+        let g = town();
+        let tintedAt = (gen: Int32) -> Scene3d.withGroupTint(Color.rgb(1.0, Int32.toFloat64(gen) / 100.0, 0.5), g);
+        discard stderrOf(() -> List.range(1, 40) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), tintedAt(gen), steps)));
+        let warned = Ref.get(planner#sceneWarnedRef);
+        let remade = Render3d.ScenePlan.withRemadeCounts(planner, FrameDiagnostics.emptyScene3dCounts())#remadeGroups;
+        Assert.assertEq(expected = (1, false, false, 0), (Ref.get(builds), Set.memberOf("@static-group-rebuild-hint", warned), Set.memberOf("@staticGroup:town", warned), remade))
+
+    /// 外す組だけを毎コマ替えると、items の値は同じままの作り直しとして知らせ、items の値を作り直した時の知らせは出さない。
+    @Test
+    def testRemovedEveryFrameWarnsSameItemsRebuild(): Unit \ {Assert, IO} =
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let steps = countingSteps(Ref.fresh(Static, 0), _ -> (), 0i64);
         let g = town();
-        let tintedAt = (gen: Int32) -> Scene3d.withGroupTint(Color.rgb(1.0, Int32.toFloat64(gen) / 100.0, 0.5), g);
-        discard stderrOf(() -> List.range(1, 40) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), tintedAt(gen), steps)));
+        let hiddenAt = (gen: Int32) -> Scene3d.withoutItems(Set#{Int32.toString(gen)}, g);
+        discard stderrOf(() -> List.range(1, 40) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), hiddenAt(gen), steps)));
         let warned = Ref.get(planner#sceneWarnedRef);
         Assert.assertEq(expected = (true, false), (Set.memberOf("@static-group-rebuild-hint", warned), Set.memberOf("@staticGroup:town", warned)))
 
@@ -177,8 +191,8 @@ mod Render3d.TestStaticRows {
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let steps = countingSteps(Ref.fresh(Static, 0), _ -> (), 0i64);
         let g = town();
-        let tintedAt = (gen: Int32) -> Scene3d.withGroupTint(Color.rgb(1.0, Int32.toFloat64(gen) / 10.0, 0.5), g);
-        List.range(1, 5) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), tintedAt(gen), steps));
+        let hiddenAt = (gen: Int32) -> Scene3d.withoutItems(Set#{Int32.toString(gen)}, g);
+        List.range(1, 5) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), hiddenAt(gen), steps));
         let first = Render3d.ScenePlan.withRemadeCounts(planner, FrameDiagnostics.emptyScene3dCounts())#remadeGroups;
         let second = Render3d.ScenePlan.withRemadeCounts(planner, FrameDiagnostics.emptyScene3dCounts())#remadeGroups;
         Assert.assertEq(expected = (3, 0), (first, second))
@@ -582,6 +596,50 @@ mod Render3d.TestStaticRows {
         let again = setTime(rows, 2.5);
         Assert.assertEq(expected = (true, false, 2.5f32), (changed, again, Array.get(at, rows#list#values)))
 
+    /// 色の列の rgb（1 体ごとの値の中の tint）。k 番目の色の pass の物。
+    def tintColumnOf(rows: CarriedRows, k: Int32): (Float32, Float32, Float32) \ IO =
+        let at = 4 * (Array.get(k, rows#litAt) * Render3d.InstanceValues.floatsPerInstance() + Render3d.InstanceValues.tintOffset());
+        (rows#instances.getFloat(at), rows#instances.getFloat(at + 4), rows#instances.getFloat(at + 8))
+
+    def tintColumnsOf(rows: CarriedRows): List[(Float32, Float32, Float32)] \ IO =
+        List.range(0, Array.length(rows#litAt)) |> List.map(k -> tintColumnOf(rows, k))
+
+    /// tint を替えると色の列だけを書き直して真、同じ色なら偽（形も行も変わらない）。
+    @Test
+    def testSetTintWritesColorColumnOnlyWhenChanged(): Unit \ {Assert, IO} =
+        let rows = built(Scene3d.staticGroup("plain", ("a", plainBoxAt(1.0)) :: Nil));
+        let before = tintColumnOf(rows, 0);
+        let changed = setTint(rows, Color.rgb(0.5, 0.5, 0.5));
+        let again = setTint(rows, Color.rgb(0.5, 0.5, 0.5));
+        let half = RenderUtil.f32(Texture3d.srgbToLinear(0.5));
+        Assert.assertEq(expected = ((1.0f32, 1.0f32, 1.0f32), true, false, (half, half, half)), (before, changed, again, tintColumnOf(rows, 0)))
+
+    /// tint を掛けて作った行と、白で作ってから setTint で掛けた行は、色の列が同じ。
+    @Test
+    def testBuildWithTintEqualsSetTintAfterBuild(): Unit \ {Assert, IO} =
+        let c = Color.rgb(0.5, 0.25, 1.0);
+        let direct = built(Scene3d.withGroupTint(c, town()));
+        let later = built(town());
+        discard setTint(later, c);
+        Assert.assertEq(expected = tintColumnsOf(direct), tintColumnsOf(later))
+
+    /// 色を白に戻すと、白で作った色の列に戻る。
+    @Test
+    def testSetTintBackToWhiteRestoresColumns(): Unit \ {Assert, IO} =
+        let rows = built(town());
+        let white = tintColumnsOf(rows);
+        discard setTint(rows, Color.rgb(0.3, 0.6, 0.9));
+        discard setTint(rows, Color.rgb(1.0, 1.0, 1.0));
+        Assert.assertEq(expected = white, tintColumnsOf(rows))
+
+    /// 集まりの持ち越さない物には、その集まりの tint が毎コマ掛かる（行には入らない）。
+    @Test
+    def testPerFrameOfTintsNotCarriedItems(): Unit \ {Assert, IO} =
+        let glassy = glass() |> Scene3d.withTint(Color.rgb(0.5, 1.0, 1.0));
+        let g = Scene3d.withGroupTint(Color.rgb(0.5, 0.5, 1.0), Scene3d.staticGroup("mix", ("g", glassy) :: Nil));
+        let scene = { groups = g :: Nil | sceneOf(Nil) };
+        Assert.assertEq(expected = 0.25 :: Nil, perFrameOf(scene, built(g) :: Nil) |> List.map(i -> Scene3d.instanceFieldsOf(i)#tint#r))
+
     /// 目の位置が違う場面から作っても、行は同じ（持ち越した行は目に依らない）。
     @Test
     def testRowsDoNotDependOnCamera(): Unit \ {Assert, IO} =
@@ -604,6 +662,18 @@ mod Render3d.TestStaticRows {
         let scene = { groups = town() :: Nil | sceneOf(Nil) };
         List.range(0, 3) |> List.forEach(_ -> paint(gl, state, cmdOf(scene) :: Nil));
         Assert.assertEq(expected = 1, timesCalled("texSubImageRgba32f", log))
+
+    /// GL の描き手は、集まりの tint が替わったコマだけ 1 体ごとの値を上げ直し、集まりを作り直さない（テクスチャは 1 つのまま・作り直しの数 0）。
+    @Test
+    def testGlTintChangeReuploadsWithoutRebuild(): Unit \ {Assert, IO} =
+        let log = freshRecorded();
+        let gl = recordingGl(log);
+        let state = freshState();
+        let g = town();
+        let tints = 1.0 :: 1.0 :: 0.5 :: 0.25 :: Nil;
+        tints |> List.forEach(t -> paint(gl, state, cmdOf({ groups = Scene3d.withGroupTint(Color.rgb(1.0, t, 0.5), g) :: Nil | sceneOf(Nil) }) :: Nil));
+        let remade = Render3d.ScenePlan.withRemadeCounts(state#planner, FrameDiagnostics.emptyScene3dCounts())#remadeGroups;
+        Assert.assertEq(expected = (3, 1, 0), (timesCalled("texSubImageRgba32f", log), Render3d.GlStatic.sizeOf(state#statics), remade))
 
     /// GL の描き手は、つないで 1 つの形にした物も 1 つずつ描いた物に数える（置いた物の数と描いた物の数が合う）。
     @Test

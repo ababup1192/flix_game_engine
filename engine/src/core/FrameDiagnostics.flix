@@ -106,7 +106,7 @@ pub mod FrameDiagnostics {
     /// - shadowMapsReused / shadowMapsRedrawn: 影の地図（点光源の atlas は面 1 つ）のうち、staticGroup の物だけを描いた控えを写して使った数 / 控えを描き直した数。
     ///   描き直しが毎コマ続くなら、光の行列が毎コマ変わっている（太陽の向きを毎コマ回す・点光源が動く）
     /// - remadeMaterials: 前に組んだ材質と同じ木（ShaderDoc の spec・emission）を、新しく作った木で受けた数（毎コマ出るなら材質を毎コマ作り直している・@material-rebuild-hint）
-    /// - remadeGroups: 動かない物の集まり（staticGroup）を、items の値は同じまま作り直した数（withGroupTint の色か withoutItems の組が替わった・@static-group-rebuild-hint）
+    /// - remadeGroups: 動かない物の集まり（staticGroup）を、items の値は同じまま作り直した数（withoutItems の組が替わった・@static-group-rebuild-hint。withGroupTint の色だけが替わったコマは作り直さないので数えない）
     /// 作る関数は emptyScene3dCounts（`{ instances = 3 | FrameDiagnostics.emptyScene3dCounts() }`）。
     pub type alias Scene3dCounts = {
         instances = Int32, drawn = Int32, drawCalls = Int32, droppedPointLights = Int32, droppedSpotLights = Int32,

@@ -1757,7 +1757,7 @@
   `pub def staticGroup(name: String, items: List[(String, Instance3d)]): StaticGroup`
 - keys の鍵の物を描かない集まり（前に外した鍵に足す）。外す物を変えたコマは、描き手が持ち越しを作り直す。
   `pub def withoutItems(keys: Set[String], g: StaticGroup): StaticGroup`
-- 中の物の tint に c を掛ける集まり（前の withGroupTint の色は置き換える）。色を変えたコマは、描き手が持ち越しを作り直す。
+- 中の物の tint に c を掛ける集まり（前の withGroupTint の色は置き換える）。色は毎コマ変えてよい（描き手は持ち越しを作り直さず、1 体ごとの色だけを上げ直す）。
   `pub def withGroupTint(c: Color, g: StaticGroup): StaticGroup`
 - 集まりの中身を読む（描き手が使う）。
   `pub def staticGroupFieldsOf(g: StaticGroup): StaticGroupFields`

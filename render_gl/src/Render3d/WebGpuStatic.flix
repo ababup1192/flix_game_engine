@@ -73,7 +73,19 @@ mod Render3d.WebGpuStatic {
     pub def carriedOf(st: StaticCache, b: Builder, scene: Scene3d.Scene3dCmd): List[Carried] \ IO =
         let variant = StaticRows.carriedKeyOf(false, scene);
         let steps = stepsOf(st, b, scene);
-        scene#groups |> List.map(g -> StaticRows.ensure(b#planner, st#cache, b#tables#gen, g, variant, false, scene, steps))
+        scene#groups |> List.map(g -> {
+            let c = StaticRows.ensure(b#planner, st#cache, b#tables#gen, g, variant, false, scene, steps);
+            applyTint(b#gpu, c, g);
+            c
+        })
+
+    /// 集まり g の tint を持ち越した物 c の色の列へ合わせる（替わった時だけ 1 体ごとの値の buffer を書き直す。行・bundle は作り直さない）。
+    // WhyNot: bundle を積み直さない — bundle は buffer を参照するだけで、書き直した中身は次に流す時から効く。
+    def applyTint(gpu: WebGpu, c: Carried, g: Scene3d.StaticGroup): Unit \ IO =
+        if (StaticRows.setTint(c#rows, Scene3d.staticGroupFieldsOf(g)#tint)) {
+            let bytes = c#rows#instanceCount * Render3dWgsl.instanceBytes();
+            if (bytes > 0) gpu.writeBuffer(c#instances, 0i64, c#rows#instances, 0, bytes) else ()
+        } else ()
 
     /// 先に上げる宣言の集まり g を、場面 scene の行で描かずに作る（作り終えていれば真）。
     /// 作り終えた集まりの形と材質の絵は今のコマで使った物にする（描かない間も置き場の上限で捨てない）。

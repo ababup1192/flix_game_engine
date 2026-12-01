@@ -564,7 +564,7 @@ let ground = Scene3d.material({ name = "ground", cycleRate = 0.0, bindings = Nil
 半透明の材質と骨つきの形を MultiMesh3d に渡した時（初めて描くコマ）。
 
 同じ中身を作り直し続けている時も 1 回だけ知らせる（数は F3 の `3D uploads` の行と hitch の表の `remade materials`・`remade groups`、`scene3dCounts#remadeMaterials`・`remadeGroups`）:
-`@static-group-rebuild-hint`（staticGroup の items は同じまま、`withGroupTint` の色か `withoutItems` の組が替わって作り直すのが 300 コマの内に 30 回 → 色は段階の切り替わりだけで替える・毎コマ色の変わる物は instances に置いて `withTint`・外す組は替わった時だけ新しい値を作る）・
+`@static-group-rebuild-hint`（staticGroup の items は同じまま、`withoutItems` の組が替わって作り直すのが 300 コマの内に 30 回 → 外す組は替わった時だけ新しい値を作る・毎コマ出入りする物は集まりに入れず instances に置く）・
 `@material-rebuild-hint`（前に組んだ材質と同じ木を、新しく作った木で 30 コマ続けて受けた → 材質は読み込みで 1 回作って Resources に持つ・毎コマ変える数は `withParams`・1 体ごとの色と透けは `withTint`・`withDitherOpacity`）。
 items の値そのものを毎コマ作り直している時は、集まりの名前ごとの `@staticGroup:<名前>` が知らせる。
 
@@ -615,7 +615,7 @@ let town = Scene3d.staticGroup("town", buildings |> List.map(b -> (b#id, b#insta
 { groups = res#town :: Nil, instances = movers | Scene3d.scene(camera, size) }
 ```
 
-- 描き手は、同じ集まりが続くコマで計画と描く命令を持ち越す。同じ集まりかは、`staticGroup` で作った items の値そのもの・外した鍵・tint で見る
+- 描き手は、同じ集まりが続くコマで計画と描く命令を持ち越す。同じ集まりかは、`staticGroup` で作った items の値そのもの・外した鍵で見る（`withGroupTint` の色は見ない。色だけ替えたコマは 1 体ごとの色を上げ直す）
 - **毎コマ `staticGroup` を呼ばない**（絵は同じだが毎コマ作り直しになって遅い）。集まりは Resources に持つ
 - 中の 1 個だけ動かす・色を変える物は `Scene3d.withoutItems(鍵の Set, 集まり)` で外して `instances` に置く。外す物を変えたコマは持ち越しを作り直す（そのコマで全部作る）
 - 読み込みの後に `staticGroup` で作り直した集まり（後から届いた束を足した階など）は、同じ名前の前の集まりを描き続けながら 1 コマ数 ms ずつ作り、作り終えたコマで替わる（作り直しで 1 コマが止まらない）。
@@ -631,7 +631,8 @@ let town = Scene3d.staticGroup("town", buildings |> List.map(b -> (b#id, b#insta
     **集まりの中の絵つきの小物は tint を数種にそろえるとまとまる**（tint が物ごとに違うと 1 個ずつの draw に戻る）
   - つながない物: lightmap つき・骨の重みのある形・法線マップの材質・半透明。CPU の描き手（描き出し・gallery）はつながない（絵は同じ・`make gl-parity` の `staticBatch3d` と `staticBatchInstances3d`）
   - F8 の注釈が指す物の名前（`withName`）は、つないでも場面の値から引くので変わらない
-  - 集まりの tint（`withGroupTint`）を毎コマ変えない。替えたコマは、材質の無い物の頂点の色を掛け直して形を上げ直す
+  - 集まりの tint（`withGroupTint`）は毎コマ変えてよい。替えたコマは 1 体ごとの値の色だけを上げ直す（つないだ材質の無い物は中の物の tint だけを頂点の色に掛けておき、集まりの tint は後から掛ける。中の物の tint が白でない時は、前と比べて色がわずかに違いうる）
+  - 同じ集まりを 1 コマに違う色で 2 つの場面へ描かない（持ち越しは集まりごとに 1 つで、後の場面の色が両方に付く）。色違いで並べるなら名前の違う集まりにする
   - 初めて描く集まりを 1 コマで作る時（前の控えが無い時）は、つなぐ分だけそのコマが延びる（違う形 777 個・17 万頂点で 100 → 110〜125 ms）。遊ぶ最中に初めて見せる集まりは engine が黒の間に先に作る（「動かない物の集まりを先に作る」）
 - **影の地図も持ち越す**（Unity HDRP の cached shadow・Unreal の動く光の影の持ち越しと同じ形。書き方は変えない）。GPU の描き手（GL・WebGPU）は、影の地図ごと（太陽・スポットの地図 1 枚・点光源の atlas の面 1 つ）に
   集まりの物だけを描いた深度を控え、毎コマ控えを地図へ写してから、動く物（instances・MultiMesh・影を落とすビルボード）だけを上に描く。

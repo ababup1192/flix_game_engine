@@ -6,6 +6,7 @@
 mod Render3d.GlStatic {
     import fge.gl.GlConst
     import fge.gl.GlContext
+    import java.nio.FloatBuffer
     use Render3d.{State, instanceTextureUnit}
     use Render3d.Material.{MaterialTable, resolveMaterials}
     use Render3d.ScenePlan.{MaterialRequest}
@@ -58,8 +59,14 @@ mod Render3d.GlStatic {
                variant: String, g: Scene3d.StaticGroup): CarriedDraw \ IO =
         let held = ensureOf(gl, state, gen, tables, coverage, scene, variant, g);
         let table = resolveMaterials(gl, state, gen, held#rows#requests);
-        if (isSameOrders(table#orders, held#orders)) { carried = held, materials = table }
-        else remakeAll(gl, state, gen, tables, coverage, scene, variant, g)
+        let draw = if (isSameOrders(table#orders, held#orders)) { carried = held, materials = table }
+                   else remakeAll(gl, state, gen, tables, coverage, scene, variant, g);
+        applyTint(gl, state, draw#carried, g);
+        draw
+
+    /// 集まり g の tint を持ち越した物 c の色の列へ合わせる（替わった時だけ 1 体ごとの値のテクスチャを上げ直す。行・形は作り直さない）。
+    def applyTint(gl: GlContext, state: State, c: Carried, g: Scene3d.StaticGroup): Unit \ IO =
+        if (StaticRows.setTint(c#rows, Scene3d.staticGroupFieldsOf(g)#tint)) reuploadValues(gl, state#instances, c) else ()
 
     def isSameOrders(a: Vector[Int32], b: Vector[Int32]): Bool = a == b
 
@@ -105,20 +112,33 @@ mod Render3d.GlStatic {
 
     /// rows の 1 体ごとの値を新しいテクスチャへ上げて番号を返す（1 体ごとの値の unit を使い、unit 0 へ戻す）。
     def uploadValues(gl: GlContext, instances: Render3d.GlRows.DataTexture.DataTextures, rows: CarriedRows): Int32 \ IO =
-        let { instanceCount = instanceCount, instances = values | _ } = rows;
-        let count = Int32.max(1, instanceCount);
-        let height = Render3d.GlRows.Instancing.rowsFor(count);
+        let height = Render3d.GlRows.Instancing.rowsFor(Int32.max(1, rows#instanceCount));
+        let out = stagedValues(gl, instances, rows, height);
+        gl.activeTexture(GlConst.TEXTURE0 + instanceTextureUnit());
+        let texture = Render3d.GlRows.DataTexture.createTexture(gl, 0i64, height);
+        gl.texSubImageRgba32f(0, 0, Render3d.GlRows.DataTexture.textureWidth(), height, out);
+        gl.activeTexture(GlConst.TEXTURE0);
+        texture#texId
+
+    /// 置いた c の 1 体ごとの値のテクスチャへ、rows の今の 1 体ごとの値を全部上げ直す（色の列を書き直した後）。
+    // WhyNot: 色の列だけを上げ直さない — 1 体ごとの値は 1 体 8 texel を並べたテクスチャで、色は 1 体の最後の texel の rgb。texel の飛び飛びを書くより、全体を 1 回で上げる方が呼び出しが少ない。
+    def reuploadValues(gl: GlContext, instances: Render3d.GlRows.DataTexture.DataTextures, c: Carried): Unit \ IO =
+        let height = Render3d.GlRows.Instancing.rowsFor(Int32.max(1, c#rows#instanceCount));
+        let out = stagedValues(gl, instances, c#rows, height);
+        gl.activeTexture(GlConst.TEXTURE0 + instanceTextureUnit());
+        gl.bindTexture(GlConst.TEXTURE_2D, c#texture);
+        gl.texSubImageRgba32f(0, 0, Render3d.GlRows.DataTexture.textureWidth(), height, out);
+        gl.activeTexture(GlConst.TEXTURE0)
+
+    /// rows の 1 体ごとの値を、高さ height のテクスチャへ上げる形の置き場（prepare ごとに使い回す）へ写す。
+    def stagedValues(gl: GlContext, instances: Render3d.GlRows.DataTexture.DataTextures, rows: CarriedRows, height: Int32): FloatBuffer \ IO =
         let width = Render3d.GlRows.DataTexture.textureWidth();
         let out = Render3d.GlRows.DataTexture.bufferFor(gl, instances, height * width * 4);
         discard out.clear();
-        discard out.put(values.asFloatBuffer());
+        discard out.put(rows#instances.asFloatBuffer());
         discard out.position(0);
         discard out.limit(height * width * 4);
-        gl.activeTexture(GlConst.TEXTURE0 + instanceTextureUnit());
-        let texture = Render3d.GlRows.DataTexture.createTexture(gl, 0i64, height);
-        gl.texSubImageRgba32f(0, 0, width, height, out);
-        gl.activeTexture(GlConst.TEXTURE0);
-        texture#texId
+        out
 
     def retire(retired: Ref[List[Int32], Static]): Carried -> Unit \ IO = c -> Ref.put(c#texture :: Ref.get(retired), retired)
 

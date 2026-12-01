@@ -587,7 +587,7 @@ pub mod Scene3d {
     /// カメラと主役の間に入った葉・幹・柱を透かす時に使う。不透明の pass のまま描くので、並べ替えも深度の書き忘れも起きない。
     /// 影は残る（影の地図は o を読まない）。毎コマ o を変えてもプログラムを組み直さない（1 体ごとの値）。
     /// o が 1 未満の物は StaticBatch でつながない（つなぐと全部の物が同じ o になる）。staticGroup の中の物を毎コマ透かすなら、
-    /// withoutItems で外して instances に置く（集まりの値が変わるたびに持ち越しを作り直す。withGroupTint と同じ）。
+    /// withoutItems で外して instances に置く（外す組が変わったコマは持ち越しを作り直す）。
     // WhyNot: そのコマだけ材質を半透明（withAlphaBlend）に替えて透かさない — 半透明は深度を書かず遠い順に並べ直すので、重なった葉の前後が崩れ、
     //   材質の鍵が変わって batch も分かれる。
     pub def withDitherOpacity(o: Float64, i: Instance3d): Instance3d =
@@ -933,8 +933,8 @@ pub mod Scene3d {
         let StaticGroupData.StaticGroupData(r) = g;
         StaticGroupData.StaticGroupData({ removed = Set.union(r#removed, keys) | r })
 
-    /// 中の物の tint に c を掛ける集まり（前の withGroupTint の色は置き換える）。色を変えたコマは、描き手が持ち越しを作り直す。
-    // WhyNot: 毎コマ変わる色をここで渡さない書き方を勧める — 色は 1 体ごとの値に入るので、変わるたびに集まりの物を全部詰め直す。
+    /// 中の物の tint に c を掛ける集まり（前の withGroupTint の色は置き換える）。色は毎コマ変えてよい（描き手は持ち越しを作り直さず、1 体ごとの色だけを上げ直す）。
+    // WhyNot: 同じ集まりを 1 コマに違う色で 2 つの場面へ描かない — 描き手の持ち越しは集まりごとに 1 つで、後の場面の色が両方に付く。色違いで並べるなら名前の違う集まりにする。
     pub def withGroupTint(c: Color, g: StaticGroup): StaticGroup =
         let StaticGroupData.StaticGroupData(r) = g;
         StaticGroupData.StaticGroupData({ tint = c | r })

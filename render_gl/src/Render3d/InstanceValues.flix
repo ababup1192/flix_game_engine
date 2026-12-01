@@ -273,6 +273,9 @@ pub mod Render3d.InstanceValues {
         put(20, c01 * s); put(21, c11 * s); put(22, c21 * s);
         put(24, c02 * s); put(25, c12 * s); put(26, c22 * s)
 
+    /// 1 体ぶんの並びの中の tint の rgb の位置（putTint が書く所）。持ち越した行が tint だけを書き直す時に使う。
+    pub def tintOffset(): Int32 = 28
+
     // WhyNot: 白の tint で pow を回さない — 物の多くは白のままで、srgbToLinear(1) は 1 ちょうど。
     def putTint(c: Color, scratch: Array[Float32, Static]): Unit \ IO =
         if (c#r == 1.0 and c#g == 1.0 and c#b == 1.0) {

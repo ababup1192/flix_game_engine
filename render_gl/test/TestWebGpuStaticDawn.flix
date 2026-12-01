@@ -107,13 +107,22 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
         Assert.assertEq(expected = (1 :: 1 :: 1 :: Nil, 2, 0), (cachedOf(seen), recorded, errors))
     })
 
-    /// 同じ名前で tint の違う集まりを 2 つの場面で描くと、両方を控えて作り直さず、手放す物も出ない。
+    /// 同じ名前で外す組の違う集まりを 2 つの場面で描くと、両方を控えて作り直さず、手放す物も出ない。
     @Test
-    def testSameNameDifferentTintInTwoScenesKeepsBoth(): Unit \ {Assert, IO} = withDawn(gpu -> {
+    def testSameNameDifferentRemovedInTwoScenesKeepsBoth(): Unit \ {Assert, IO} = withDawn(gpu -> {
         let g = town();
-        let both = sceneWith(g) :: sceneWith(Scene3d.withGroupTint(Color.rgb(1.0, 0.5, 0.5), g)) :: Nil;
+        let both = sceneWith(g) :: sceneWith(Scene3d.withoutItems(Set#{"b"}, g)) :: Nil;
         let (seen, (recorded, _, errors)) = framesOf(gpu, 4000000, both :: both :: both :: Nil);
         Assert.assertEq(expected = ((2, 0) :: (2, 0) :: (2, 0) :: Nil, 2, 0), (List.map(match (c, r, _) -> (c, r), seen), recorded, errors))
+    })
+
+    /// 集まりの tint を毎コマ替えても、持ち越しは 1 つのまま・手放す物も出ず、bundle は最初に 1 回積むだけ（1 体ごとの値の buffer だけを書き直す）。
+    @Test
+    def testTintEveryFrameKeepsCarriedAndBundle(): Unit \ {Assert, IO} = withDawn(gpu -> {
+        let g = town();
+        let tintedAt = (t: Float64) -> sceneWith(Scene3d.withGroupTint(Color.rgb(1.0, t, 0.5), g)) :: Nil;
+        let (seen, (recorded, _, errors)) = framesOf(gpu, 4000000, tintedAt(1.0) :: tintedAt(0.75) :: tintedAt(0.5) :: tintedAt(0.25) :: Nil);
+        Assert.assertEq(expected = ((1, 0) :: (1, 0) :: (1, 0) :: (1, 0) :: Nil, 1, 0), (List.map(match (c, r, _) -> (c, r), seen), recorded, errors))
     })
 
     /// 形の置き場が上限を超えて形を捨てたコマの後は、持ち越しを全部作り直す（行の形の番号が別の形を指しうる）。
