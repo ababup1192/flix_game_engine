@@ -98,3 +98,37 @@ def testDitherNearestPicksClosest(): Unit \ Assert =
 @Test
 def testDitherToLevelsEightByEightSplitsMidValue(): Unit \ Assert =
     Assert.assertEq(expected = 32, List.range(0, 64) |> List.map(i -> Dither.toLevels(0.5, 2, Dither.BayerSize.Bayer8, Int32.remainder(i, 8), i / 8)) |> List.sum)
+
+/// fbmTile / valueTile: 周期の両端（x と x + period）が同じ値で、負の座標も同じ周期で巡る。
+@Test
+def testNoiseTileWrapsAtPeriod(): Unit \ Assert =
+    let p = { x = 4, y = 3 };
+    let pts = List.range(0, 12) |> List.map(i -> (Int32.toFloat64(i) * 0.375 - 1.5, Int32.toFloat64(i) * 0.25 - 1.0));
+    let at = (x, y) -> Noise.fbmTile(x, y, 4, p, 7);
+    let base = pts |> List.map(t -> at(fst(t), snd(t)));
+    let sameX = pts |> List.map(t -> at(fst(t) + 4.0, snd(t)));
+    let sameY = pts |> List.map(t -> at(fst(t), snd(t) - 3.0));
+    let negative = pts |> List.map(t -> at(fst(t) - 8.0, snd(t) + 6.0));
+    Assert.assertEq(expected = base, sameX);
+    Assert.assertEq(expected = base, sameY);
+    Assert.assertEq(expected = base, negative);
+    Assert.assertEq(expected = Noise.valueTile(0.25, 0.5, p, 3), Noise.valueTile(-3.75, 0.5, p, 3))
+
+/// fbmTile / valueTile: 周期の中（0 以上 period 未満）では周期が十分大きければ fbm・value と同じ値。
+@Test
+def testNoiseTileMatchesPlainInsidePeriod(): Unit \ Assert =
+    let big = { x = 1024, y = 1024 };
+    let pts = (0.5, 0.5) :: (1.25, 3.75) :: (10.5, 4.5) :: (100.3, 200.9) :: Nil;
+    let tile = pts |> List.map(t -> Noise.fbmTile(fst(t), snd(t), 3, big, 7));
+    let plain = pts |> List.map(t -> Noise.fbm(fst(t), snd(t), 3, 7));
+    let tileValue = pts |> List.map(t -> Noise.valueTile(fst(t), snd(t), big, 9));
+    let plainValue = pts |> List.map(t -> Noise.value(fst(t), snd(t), 9));
+    Assert.assertEq(expected = plain, tile);
+    Assert.assertEq(expected = plainValue, tileValue)
+
+/// fbmTile: 周期の中では位置で値が変わる（全部が同じ値に潰れていない）。
+@Test
+def testNoiseTileVariesInsidePeriod(): Unit \ Assert =
+    let p = { x = 4, y = 4 };
+    let values = List.range(0, 8) |> List.map(i -> Noise.fbmTile(Int32.toFloat64(i) * 0.5 + 0.25, 0.25, 2, p, 1));
+    Assert.assertTrue(List.length(List.distinct(values)) > 4)

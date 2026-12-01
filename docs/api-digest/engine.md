@@ -1113,6 +1113,10 @@
   `pub def value(x: Float64, y: Float64, seed: Int32): Float64`
 - value を octaves 枚（1 以上）重ねた noise（0..1）。1 枚ごとに座標を 2 倍・強さを半分にし、強さの合計で割って 0..1 に収める。
   `pub def fbm(x: Float64, y: Float64, octaves: Int32, seed: Int32): Float64`
+- 周期つきの value（0..1）。格子の番号を period（横・縦の格子の数・1 未満は 1）で折り返して hash に渡すので、
+  `pub def valueTile(x: Float64, y: Float64, period: {x = Int32, y = Int32}, seed: Int32): Float64`
+- valueTile を octaves 枚（1 以上）重ねた周期つきの fbm（0..1）。fbm と同じく枚ごとに座標を 2 倍・強さを半分・seed を 1 ずつずらし、
+  `pub def fbmTile(x: Float64, y: Float64, octaves: Int32, period: {x = Int32, y = Int32}, seed: Int32): Float64`
 - セル状のノイズ（0..1）。各セルに 1 つ置いた点のうち、一番近い点までの距離（1 を超えたら 1）。点の上で 0・セルの境で大きい。
   `pub def worley(x: Float64, y: Float64, seed: Int32): Float64`
 
