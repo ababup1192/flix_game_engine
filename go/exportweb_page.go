@@ -30,7 +30,11 @@ func webPreloads(b webBundle) []webPreload {
 	} else {
 		list = append(list, webPreload{"classes.wasm", "fetch"})
 	}
-	return append(list, webPreload{"wasm-gc-runtime.js", "script"}, webPreload{"fge-web.js", "script"})
+	list = append(list, webPreload{"wasm-gc-runtime.js", "script"}, webPreload{"fge-web.js", "script"})
+	if b.Telemetry {
+		list = append(list, webPreload{webTelemetrySource, "script"})
+	}
+	return list
 }
 
 // WhyNot: index.html に版を焼き込むだけにしない — GitHub Pages などの置き先は index.html にも max-age を付けて配り
@@ -39,6 +43,12 @@ func webPreloads(b webBundle) []webPreload {
 // switchesJS は頁の旗の読み手（engine_web/js/fge-switches.js の中身。前の engine で無ければ空）で、頭の起動役の前に埋める。
 // appHead は題と manifest とアイコンの行（webAppHead）で、head の閉じの前に置く。
 func stampWebIndex(html, hash string, preload []webPreload, switchesJS, appHead string) (string, error) {
+	return stampWebIndexWith(html, hash, preload, switchesJS, appHead, false)
+}
+
+// stampWebIndexWith は stampWebIndex に、telemetry の頁（bin/fge export-web --telemetry）の物を足せる形。
+// telemetry なら head に起動中の誤りの受け皿（webTelemetryEarlyScript）を置き、起動役が fge-web.js の次に fge-telemetry.js も読む。
+func stampWebIndexWith(html, hash string, preload []webPreload, switchesJS, appHead string, telemetry bool) (string, error) {
 	seen := map[string]bool{}
 	first := -1
 	for _, loc := range webScriptTagRe.FindAllStringSubmatchIndex(html, -1) {
@@ -57,8 +67,34 @@ func stampWebIndex(html, hash string, preload []webPreload, switchesJS, appHead 
 		return "", fmt.Errorf("script の行より前に </head> が無い。次: index.html の head を閉じる")
 	}
 	rest := webScriptTagRe.ReplaceAllString(html[first:], "")
-	return html[:head] + appHead + webSwitchesScript(switchesJS) + webHeadScript(hash, preload) + html[head:first] + webBootScript + strings.TrimLeft(rest, "\n"), nil
+	scripts := []string{"wasm-gc-runtime.js", "fge-web.js"}
+	early := ""
+	if telemetry {
+		scripts = append(scripts, webTelemetrySource)
+		early = webTelemetryEarlyScript
+	}
+	return html[:head] + appHead + webSwitchesScript(switchesJS) + early + webHeadScript(hash, preload) + html[head:first] + webBootScriptOf(scripts) + strings.TrimLeft(rest, "\n"), nil
 }
+
+// webTelemetrySource は telemetry の JS の置き場の名前（engine_web/js の中）。--telemetry の書き出しだけが頁に入れる。
+const webTelemetrySource = "fge-telemetry.js"
+
+// webTelemetryEarlyScript は telemetry の頁の head に置く、起動中の誤り（版の確かめ・wasm の読み込みより前）の受け皿。
+// 鍵（?fge=telemetry:<鍵>）が無い頁では何もしない。溜めた誤りは fge-telemetry.js が引き取って機械へ送る。
+// WhyNot: 誤りの受け皿を fge-telemetry.js だけに置かない — スマホで一番欲しい起動中の誤りは、その JS を読む前や wasm の読み込みの途中で出る。
+const webTelemetryEarlyScript = `<script>
+(function () {
+  if (typeof fgePageSwitches !== "function" || !fgePageSwitches().switches.telemetry) return;
+  var E = window.fgeTelemetryEarly = { list: [], live: null };
+  var note = function (t) { t = String(t).slice(0, 400); if (E.live) E.live(t); else if (E.list.length < 20) E.list.push(t); };
+  var text = function (a) { return a && a.stack ? a.stack : String(a); };
+  window.addEventListener("error", function (e) { note("error: " + (e.error && e.error.stack || e.message)); });
+  window.addEventListener("unhandledrejection", function (e) { note("unhandledrejection: " + text(e.reason)); });
+  var orig = console.error;
+  console.error = function () { note(Array.prototype.map.call(arguments, text).join(" ")); return orig.apply(console, arguments); };
+})();
+</script>
+`
 
 // webSwitchesSource は頁の旗の読み手の置き場の名前（engine_web/js の中）。
 const webSwitchesSource = "fge-switches.js"
@@ -160,6 +196,15 @@ func webHeadScript(hash string, preload []webPreload) string {
 })();
 </script>
 `
+}
+
+// webBootScriptOf は起動役: 版が決まってから、scripts を順に（async なしで）読む。
+func webBootScriptOf(scripts []string) string {
+	items := make([]string, 0, len(scripts))
+	for _, s := range scripts {
+		items = append(items, fmt.Sprintf("%q", s))
+	}
+	return strings.Replace(webBootScript, `["wasm-gc-runtime.js", "fge-web.js"]`, "["+strings.Join(items, ", ")+"]", 1)
 }
 
 const webBootScript = `<script>
@@ -298,6 +343,11 @@ func writeWebPageMeta(p exportWebPaths, b webBundle, teavmCore string) (string, 
 	if err := copyWebGlbWorker(filepath.Dir(p.WebJS), p.Out); err != nil {
 		return "", err
 	}
+	if b.Telemetry {
+		if err := copyFile(filepath.Join(filepath.Dir(p.WebJS), webTelemetrySource), filepath.Join(p.Out, webTelemetrySource)); err != nil {
+			return "", err
+		}
+	}
 	runtime, err := readZipEntry(teavmCore, "org/teavm/backend/wasm/wasm-gc-runtime.js")
 	if err != nil {
 		return "", err
@@ -323,7 +373,7 @@ func writeWebPageMeta(p exportWebPaths, b webBundle, teavmCore string) (string, 
 	if err != nil {
 		return "", err
 	}
-	html, err := stampWebIndex(withWebTitle(string(index), b.Title), hash, webPreloads(b), switches, webAppHead(b.Title, hash))
+	html, err := stampWebIndexWith(withWebTitle(string(index), b.Title), hash, webPreloads(b), switches, webAppHead(b.Title, hash), b.Telemetry)
 	if err != nil {
 		return "", fmt.Errorf("%s: %v", p.IndexHTML, err)
 	}
@@ -416,7 +466,9 @@ func brotliWindowBits(n int) int {
 func writeExportPage(c exportConfig, a *exportAssembly, w wasmBuild) (string, *exportFailure) {
 	p, b := c.Paths, &a.Bundle
 	ewLogf("⑦ 頁")
-	b.ServiceWorker = c.ServiceWorker
+	// WhyNot: telemetry の書き出しは Service Worker を入れない — 古い版を持ったままの端末で、直した頁ではなく前の頁を測ってしまう。
+	b.Telemetry = c.Telemetry
+	b.ServiceWorker = c.ServiceWorker && !b.Telemetry
 	bookedBudget := c.Budget
 	b.StartupBudget = &bookedBudget
 	b.FrameBudget = c.FrameBudget

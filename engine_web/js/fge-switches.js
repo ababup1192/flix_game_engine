@@ -4,7 +4,7 @@
 // WhyNot: 読み出しの関数の外で window を触らない — Service Worker（window が無い）にも同じ中身を埋める。
 "use strict";
 
-// 1 行 = 1 つの旗。field は window.fgeDev と読んだ結果の欄の名前・name は ?fge= の名前（小文字）・values は取れる値（無ければ真偽・"int" は正の整数）・
+// 1 行 = 1 つの旗。field は window.fgeDev と読んだ結果の欄の名前・name は ?fge= の名前（小文字）・values は取れる値（無ければ真偽・"int" は正の整数・"key" は [a-z0-9] の字）・
 // short は値だけで書ける語・legacy は前の鍵（読んだら知らせる。sw だけは期限なしで知らせない。?fge= の後に足した旗は持たない）。
 var FGE_SWITCHES = [
   { field: "fps", name: "fps", legacy: "fps" },
@@ -21,18 +21,21 @@ var FGE_SWITCHES = [
   { field: "usedAssets", name: "usedassets", legacy: "usedAssets" },
   { field: "webgpuFail", name: "webgpufail", values: ["prepare", "canvas"], short: [], legacy: "webgpuFail" },
   { field: "errors", name: "errors" },
-  { field: "noworker", name: "noworker" }
+  { field: "noworker", name: "noworker" },
+  { field: "telemetry", name: "telemetry", values: "key" }
 ];
 
 // 何も頼まれていない時の値。backend の "" は既定（WebGPU を使えれば WebGPU）。
 function fgeSwitchDefaults() {
   return { fps: false, backend: "", net: "", sw: true, input: "", orientation: "", size: "", glcheck: false, loadtime: false,
-           capture: 0, deferred: "", usedAssets: false, webgpuFail: "", errors: false, noworker: false };
+           capture: 0, deferred: "", usedAssets: false, webgpuFail: "", errors: false, noworker: false, telemetry: "" };
 }
 
 // 旗 s の字の値 raw を欄の値にする（読めなければ undefined）。前の鍵の真偽は "1" だけを真と読む。
+// values が "key" の旗は [a-z0-9] だけの字（8〜64 字）を字のまま返す。語を小文字にして読むので、受け手が作る鍵も小文字と数字だけ。
 function fgeSwitchValueOf(s, raw) {
   var v = String(raw).toLowerCase();
+  if (s.values === "key") return /^[a-z0-9]{8,64}$/.test(v) ? v : undefined;
   if (s.field === "sw") return v === "0" ? false : undefined;
   if (s.field === "backend") return v === "webgl2" || v === "gl" ? "webgl2" : (v === "webgpu" ? "" : undefined);
   if (s.values === "int") { var n = /^[0-9]+$/.test(v) ? parseInt(v, 10) : 0; return n > 0 ? n : undefined; }

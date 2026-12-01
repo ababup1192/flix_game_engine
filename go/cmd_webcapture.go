@@ -258,7 +258,12 @@ func serveLocalDir(dir string) (net.Listener, func(), error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	srv := &http.Server{Handler: http.FileServer(http.Dir(dir)), ReadHeaderTimeout: 10 * time.Second}
+	srv := &http.Server{Handler: staticDirHandler(dir), ReadHeaderTimeout: 10 * time.Second}
 	go srv.Serve(ln)
 	return ln, func() { srv.Close() }, nil
+}
+
+// staticDirHandler は書き出したフォルダを静的に配る物（web-capture・web-bench・書き出しの確かめと web-serve が共用）。
+func staticDirHandler(dir string) http.Handler {
+	return http.FileServer(http.Dir(dir))
 }

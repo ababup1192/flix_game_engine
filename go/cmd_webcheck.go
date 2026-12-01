@@ -295,6 +295,14 @@ type webCheckResult struct {
 	Leaks int
 }
 
+// webDraftAdvice は draft の束を直す次の 1 手。telemetry の書き出しは --draft を付けずに組み直しても出す版にならない。
+func webDraftAdvice(b *webBundle) string {
+	if b.Telemetry {
+		return "出す版は --telemetry を付けずに書き出す"
+	}
+	return "--draft を付けずに書き出し直す"
+}
+
 // runWebCheck は書き出し済みの束 dir を、束のファイルだけから計算し直して門に掛ける。
 // cond は --browser の時に門とは別に流す測りの条件（零の値なら流さない）。
 func runWebCheck(dir string, browser bool, cond webMeasureConditions) (webCheckResult, error) {
@@ -315,7 +323,7 @@ func runWebCheck(dir string, browser bool, cond webMeasureConditions) (webCheckR
 		g.Red = append(g.Red, strings.SplitN(err.Error(), "\n", 2)[0])
 	}
 	if b.Draft {
-		g.Red = append(g.Red, "draft の書き出し（"+strings.Join(b.DraftReasons, "・")+"）— --draft を付けずに書き出し直す")
+		g.Red = append(g.Red, "draft の書き出し（"+strings.Join(b.DraftReasons, "・")+"）— "+webDraftAdvice(&b))
 	}
 	g.Red = append(g.Red, webChecksRed(&b)...)
 	if fb := b.FrameBudget; fb != nil {

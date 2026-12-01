@@ -392,6 +392,8 @@
   `pub def none(): App.DevTools[w, {}]`
 - ブラウザ版の組。道具なし（none）と同じだが、URL のクエリ（鍵と値の並び・デコード済み）を始まりとして読む:
   `pub def browser(pairs: List[(String, String)]): App.DevTools[w, {}]`
+- ブラウザ版の組（browser）に、頁へ 1 秒ごとの要約（fps の元になる F3 の数・World の 1 行）を渡し、頁が受けた RemoteDebug の要求を実行する口を足した物。
+  `pub def browserWithTelemetry(pairs: List[(String, String)], port: App.Internal.DevTools.TelemetryPort): App.DevTools[w, {}]`
 - URL のクエリを始まりの名前と引数に変える（browser の読み方）。頁が使う鍵と、名前の無い鍵を外し、残りが無ければ None。
   `pub def startOfQuery(pairs: List[(String, String)]): Option[(String, Map[String, String])]`
 - ブラウザ版の頁（fge-web.js）が自分で読む URL の鍵。始まりの引数に混ぜない。頁の旗は全部 ?fge=<語>,<語>,… に並ぶ（docs/web-export.md の「頁の旗」）。
@@ -629,10 +631,12 @@
   `pub def renderUnsupportedText(): String`
 - GET /help の本文。プロトコルの自己記述（セッション冒頭に 1 回読む想定）。
   `pub def helpText(): String`
+- 応答の本文の渡し先（デスクトップは HTTP の Bridge へ respond・ブラウザ版は頁の telemetry の結果の行へ）。
+  `pub type alias Reply = String -> Unit \ IO`
 - リモートコマンド処理が次の実フレームへ持ち回す状態。
   `pub type alias RemoteNext[w] = { world = w, anno = Annotate.State, history = List[w], hold = Bool, stepState = App.StepState, record = List[Flow.Record.Item] }`
-- リクエスト 1 件を捌き、応答をブリッジへ書いてから次の状態を返す。
-  `pub def handleRemote(app: App.App[w, ef], bridge: Bridge, raw: String, ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + Platform.GpuResources + Fs.FileRead + IO)`
+- リクエスト 1 件を捌き、応答を reply へ渡してから次の状態を返す。
+  `pub def handleRemote(app: App.App[w, ef], reply: Reply, raw: String, ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + Platform.GpuResources + Fs.FileRead + IO)`
 - GET /shots の本文: ギャラリーの場面（App.withShots）の始まりの名前（shot:<場面>）と説明を 1 行ずつ。
   `pub def shotsText(app: App.App[w, ef]): String`
 - GET /starts の本文: 始まりの登録簿（App.withStarts）の名前・既定の引数・説明を 1 行ずつ。

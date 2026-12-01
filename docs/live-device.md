@@ -1,0 +1,127 @@
+# 実機の頁と開発の機械をつなぐ（telemetry と命令）
+
+同じ Wi-Fi のスマホで遊んでいる書き出しの頁から、fps・1 コマの CPU・描き手（backend）・F3 の数・World の 1 行・誤り・機種を開発の機械へ流し、
+逆に開発の機械（AI の担当を含む）から頁へ「この場面へ飛ぶ」「この操作を流して 8 秒測る」と命令する。人がスクショと説明をしなくて済む。
+ゲームは何も足さない（`App.withStatusLine`・`App.withStarts`・`App.withFlow`・`App.withFingerprint` をそのまま使う）。
+
+## 使い方（3 手）
+
+```bash
+# 1. 測る版を書き出す（出す版ではない。出力の既定は <ゲーム>/build/web-telemetry）
+bin/fge export-web . --telemetry
+
+# 2. 受け手を立てる。--lan は同じ Wi-Fi のスマホから開くため・--tls は WebGPU を測るため（下の「WebGPU の実機」）
+bin/fge web-serve build/web-telemetry --lan [--tls]
+#   → 鍵入りの URL と、スマホのカメラで読める QR が出る。頁を開いて「タッチして開始」を押す
+
+# 3. 流れを見る・命令を置く（別の端末タブで）
+bin/fge web-serve tail --k sample
+bin/fge web-serve push --wait 30 '{"op":"rd","raw":"GET /state"}'
+bin/fge web-serve push --wait 20 '{"op":"keys","steps":[{"s":3,"code":"ArrowUp"}],"measure":8}'
+```
+
+記録は書き出したフォルダの隣の `<フォルダ>.telemetry.jsonl`（1 行 1 件・64 MB を超えたら `….1.jsonl`）。`jq` で読める。
+`bin/fge web-serve` が書く `<記録>.server.json` を `push`・`tail` が探すので、同じフォルダで打てば口の番号は要らない（見つからなければ `--port`）。
+
+## 頁 → 機械（記録の行）
+
+行は全部 `k`（種類）・`sid`（頁を開くごとの名前）・`n`（頁の通し番号）・`at`（頁を開いてからの ms）・`recv`（受けた時刻）・`ip` を持つ。
+
+| `k` | 中身 |
+|---|---|
+| `hello` | 頁を開いた時に 1 回。`ua`・`platform`・`screen`・`dpr`・`inner`・`cores`・`memoryGb`・`net`・`gl`（WebGL2 の GPU 名）・`path`・`query`（始まりの名前と引数。鍵は含めない） |
+| `gpu` | WebGPU の adapter の名前（無ければ `no adapter`） |
+| `sample` | 2 秒ごと。`fps`・`worstGapMs`（最悪のコマ間隔）・`backend`・`cpu`（`median`・`p95`・`max` ms）・`lag`・`hidden`・`errors`（その間の誤り）・`resumed`・`wasm`（下） |
+| `result` | 命令の結果。`id`・`op`・`ok`・`text`（`rd` の応答）・`error`・`truncated`（32 KB に切った印） |
+| `ack` | 頁が命令を受け取った（受け手が書く） |
+| `hidden` / `bye` | 頁が裏へ回った・閉じた |
+| `dropped` | 32 KB を超えた行を受け手が捨てた印 |
+
+`sample#wasm`（1 秒ごとに wasm が渡す）: `frame`（telemetry の組が数えたコマ番号）・`updateMs`・`renderMs`・`status`（`App.withStatusLine` の 1 行。無いゲームは空）・
+`submitMs`・`swapMs`・`draw2d`・`drawItems`・`liveShaders`・`inst3d`・`drawn3d`・`calls3d`・`droppedLights`・`f3`（F3 と同じ行の並び）。
+
+送らない物: 入力の中身・保存の中身・cookie。送り先は頁を配った origin の `/telemetry` だけ。**画面を消した端末の頁は JS が丸ごと止まる**（実機で測った）ので、
+`hidden` の印は出ないことが多い。sample の途切れで判断する（点け直すと同じ `sid` のまま再開し、最初の 2 秒だけ遅い）。
+
+## 機械 → 頁（命令）
+
+命令は JSON 1 件。`op` は次の 4 つだけ（`eval` の類は置かない。受け手も知らない `op` を 400 で断る）。`sid` を省くと最後に `hello` した頁へ。
+
+```jsonc
+// RemoteDebug の要求をそのまま頁の wasm で捌く（PC の DEBUG の命令口と同じ実行器。結果は result の text）
+{"op":"rd","raw":"GET /state"}
+{"op":"rd","raw":"GET /starts"}
+{"op":"rd","raw":"POST /start?name=Lair&line=46"}
+{"op":"rd","raw":"POST /step\nstart title\ntap confirm\nexpect phase=Play"}
+{"op":"rd","raw":"POST /flow\nstart title\ntap confirm","hold":120}   // hold: 秒。止めたままにする上限（既定は無し）
+// キーの台本を流し、measure 秒のあいだ測る
+{"op":"keys","steps":[{"s":3,"code":"ArrowUp"},{"s":1}],"loop":false,"measure":8}
+// 測るだけ。diagnostics:false なら測る間だけ描き手の診断を切る
+{"op":"measure","seconds":8,"diagnostics":false}
+// 場面と backend を替えて開き直す（telemetry の鍵は持ち回る）
+{"op":"reload","query":"?talk=Lair&line=46&fge=webgl2"}
+```
+
+- `POST /perf` は頁では「no route」（HTTP のスレッドで描く道具なので）。`/render` も無い。
+- `measure` と `keys` の結果の欄は `bin/fge web-perf` の `raf` と同じ名前: `frames`・`intervalMedian`・`intervalP95`・`intervalP99`・`intervalMax`・`over10ms`・`over16ms`・
+  `cpuFrames`・`cpuMedian`・`cpuP95`・`cpuP99`・`cpuMean`。**CPU の取り方は違う**: `web-perf` は rAF の callback の中の時間、頁の telemetry は `fge-web.js` が 1 コマごとに控える CPU（wasm を再開してから戻るまで）。
+  比べるなら同じ側の数どうしで。ほかに `seconds`・`fps`・`hidden`・`hiddenSeen`（測る間に裏へ回ったか）・`backend`・`diagnostics`・`wasm`。
+- **命令は頁が受け取ったと返す（ack）まで受け手の行列に残る**。画面を消している間に置いた命令は、頁の JS が止まっていて消えていた（実機の T0）ので、ack の無いまま次の待ちが来たら戻して渡し直す。
+  頁は同じ `id` を 1 度しか実行しない。期限（既定 10 分・`push --ttl <秒>`）まで頁が受け取らなければ `ok:false`・`error:"expired"` の結果になる。
+- **止めたまま離れない**: AI の 1 手は 60 秒を超えやすいので、時間では戻さない。戻すのは受け手とのつながりが切れた時（命令の待ちが 3 回続けて外れた）だけで、頁が自分で `POST /resume` に相当する要求を流し、
+  次の sample に `resumed:"disconnected"` を出す。`hold` を付けた `rd` は、その秒の後に戻す。
+- `rd` は 30 秒で `ok:false`（頁が裏か止まっている）。結果は 32 KB に切って `truncated:true`。
+- `reload` の結果は読み直した後の頁が返す（`sid` は新しくなる。命令を `--sid` で名指しした場合は新しい `sid` で置き直す）。
+
+## 測る物は出す版と違う
+
+- `--telemetry` の頁は描き手の診断（F3 の数・draw の数・submit の ms）をいつも取る。診断の取得は 1 コマの重さに乗る。`measure` の `diagnostics:false` で測る間だけ切れる（切った道は `rd` の要求の列に診断を切る合図を並べ、wasm が取った後に測り始める）。
+- wasm が大きい（RemoteDebug の実行器と Flow の読み手が入る）。数は下の表。**出す版には入らない**（`make web-load-check` が wasm の関数名の 0 本で確かめる）。
+- 出す版の確かめ（`make web-load-check`）に出ない `console.error` が sample の `errors` に出ることがある（retro3d-horror-starter では scene3d の絵の予算の超過の 1 行。診断のせいかは未確認）。
+  telemetry の頁だけの現象かを見分けたい時は、同じゲームの出す版を `?fge=errors` で開いて並べる。
+- 起動の予算は赤になり得るので `--telemetry` は `--draft` を含み、書き出しに draft の印を付ける（理由「telemetry の書き出し」）。`bin/fge web-check` は拒む（出す版は `--telemetry` を付けずに書き出す）。
+
+差（headless の Chrome・WebGL2・rpg-starter（2D）と retro3d-horror-starter（3D））:
+
+| ゲーム | wasm（`classes.wasm.br`）出す版 → telemetry | 1 コマの CPU の中央値 診断あり / なし |
+|---|---|---|
+| rpg-starter（2D） | 1,075,256 → 1,233,766 バイト（+14.7%） | 1.70 ms / 1.60 ms |
+| retro3d-horror-starter（3D） | 1,503,226 → 1,663,705 バイト（+10.7%） | 9.90 ms / 9.80 ms |
+
+CPU は `make web-telemetry-check` が交互に 3 回ずつ測った中央値（Apple M2・WebGL2・3 秒ずつ）。差は 0.1 ms ほどで測りのゆらぎの内。
+**実機（スマホ）の WebGPU での差は未測定**（診断を切る・戻すコマで GPU の時間の測りが詰まらないかは、実機で `measure` の `diagnostics:false` を使って見る）。
+
+## 安全
+
+同じ Wi-Fi の誰かが命令を置けると、端末の頁を動かせてしまう。次の 5 枚で止める（`bin/fge web-serve` の `handler`・`go/cmd_webserve_test.go` が全部確かめる）。
+
+1. **使い捨ての鍵**: 起動ごとに `[a-z0-9]` の 24 字を作り、頁の URL に `?fge=telemetry:<鍵>` で入れる（素のクエリにすると始まりの名前と読まれる）。`/telemetry`・`/command`・`/command/ack` は鍵が合う時だけ受ける。
+   `sendBeacon` はヘッダを付けられないので、鍵は URL のクエリで渡す。旗は小文字にして読むので鍵も小文字と数字だけ。
+2. **Host ヘッダ** が IP の字か `localhost` の時だけ（DNS rebinding で別の名前から呼ばれない）。静的な頁も同じ。
+3. **`/command/push`・`/command/result`・`/tail`** は宛元が 127.0.0.1・`Origin` ヘッダ無し・push は `Content-Type: application/json` の時だけ（開発の機械のブラウザで開いた別のサイトから simple request で命令を置けない。CLI は `Origin` を付けない）。
+4. **宛元** は私設 IP・リンクローカル・ループバックだけ（外の回線から書けない）。
+5. **上限**: JSONL 64 MB（超えたら次のファイル）・POST の本文 256 KB・1 行 32 KB・命令 64 KB。命令の `op` は 4 つだけ。
+
+OS の注意: macOS は `0.0.0.0` で待つと受けの許可の窓が出る。Windows は Defender のファイアウォールが「パブリック」の網で止める（「プライベート」の網に切り替えるか許可を足す）。
+
+## WebGPU の実機
+
+LAN の `http://192.168.x.x` は secure context でないので WebGPU が無く、WebGL2 で動く。WebGPU の実機の数を測るには次のどちらか。
+
+- `bin/fge web-serve … --lan --tls`: 使い捨ての自己署名の証明書（LAN の IP 入り）で https にする。スマホは警告を 1 回許す（Android の Chrome で WebGPU が立つことを実機で確かめた）。
+- Android: `adb reverse tcp:<port> tcp:<port>` で端末の `localhost` を開発の機械へつなぐ（`localhost` は secure context）。
+
+`--telemetry` の書き出しは Service Worker を切るので、secure context になっても古い版が端末に残らない。
+
+## 実機で分かったこと
+
+- 実機（Android・Chrome 158・Adreno 750・retro3d-horror-starter）: WebGPU（`--tls`）60.1 fps・CPU 中央値 12.7 ms / WebGL2（LAN の http）59.9 fps・12.3 ms。
+  起動の最初のコマだけ CPU 194 ms・submit 392.8 ms（シェーダーを作る止まり）。
+- 画面を消すと頁の JS が丸ごと止まる（約 40 秒 sample が途切れた）。上の ack の理由。
+
+## 関連
+
+- `bin/fge web-perf`: ヘッドレスの Chrome で毎コマの固定費を測る（CPU の絞り・プロファイル）。実機の数は telemetry、手元の再現は web-perf。
+- [web-export.md](web-export.md): 書き出しと頁の旗。[web-capture.md](web-capture.md): 頁の画素を撮る。
+- 実装: `engine_web/js/fge-telemetry.js`（頁）・`App.DevTools.browserWithTelemetry`（wasm）・`go/cmd_webserve.go`（受け手）・`go/exportweb_telemetry.go`（`--telemetry` の書き換え）。
+  確かめ: `make web-telemetry-check`（engine のリポだけ・約 2 分）。

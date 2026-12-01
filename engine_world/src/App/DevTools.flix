@@ -15,6 +15,12 @@ pub mod App.DevTools {
     pub def browser(pairs: List[(String, String)]): App.DevTools[w, {}] =
         App.DevToolsFactory.DevToolsFactory(_ -> App.Internal.DevTools.browserOf(startOfQuery(pairs)))
 
+    /// ブラウザ版の組（browser）に、頁へ 1 秒ごとの要約（fps の元になる F3 の数・World の 1 行）を渡し、頁が受けた RemoteDebug の要求を実行する口を足した物。
+    /// 開発の機械から実機の頁を測るための組で、配る版には入れない: `bin/fge export-web --telemetry` が WebMain の入口の呼び先をこれに書き換えた時だけ使う（docs/live-device.md）。
+    // WhyNot: browser の中で実行時の旗から選ばない — 閉包の class は new に届かなければ TeaVM が入れないので、選ぶ分岐があると配る版の wasm にも入る。
+    pub def browserWithTelemetry(pairs: List[(String, String)], port: App.Internal.DevTools.TelemetryPort): App.DevTools[w, {}] =
+        App.DevToolsFactory.DevToolsFactory(app -> App.Internal.DevTools.telemetryOf(app, startOfQuery(pairs), port))
+
     /// URL のクエリを始まりの名前と引数に変える（browser の読み方）。頁が使う鍵と、名前の無い鍵を外し、残りが無ければ None。
     /// 同じ鍵が 2 つあれば後の値。
     pub def startOfQuery(pairs: List[(String, String)]): Option[(String, Map[String, String])] =

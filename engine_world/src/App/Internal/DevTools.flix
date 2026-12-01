@@ -25,7 +25,8 @@ pub mod App.Internal.DevTools {
         recorder = Option[Flow.Record.Recorder],           // 遊んだ記録（DEBUG の起動・FLOW_RECORD=0 で止まる）。None = 書かない
         hitches = Option[App.Internal.Hitch.HitchWatch],   // ヒッチの記録（DEBUG の起動だけ）。None = 見張らない
         watch = WatchState,                                // watchFile の保存検知（前のポーリングからの秒と、前に見えた更新時刻）
-        script = Option[App.Internal.InputScript.Playback]  // 入力の台本（FLIX_GE_INPUT_SCRIPT）。None = 実機の入力のまま
+        script = Option[App.Internal.InputScript.Playback], // 入力の台本（FLIX_GE_INPUT_SCRIPT）。None = 実機の入力のまま
+        frames = Int64                                      // telemetry の組が数えたコマ（ほかの組では 0 のまま）
     }
 
     /// 起動の World と、通った始まり（名前と書いた引数。登録簿が無ければ None）。
@@ -98,7 +99,7 @@ pub mod App.Internal.DevTools {
 
     /// 何も開いていない道具の状態。
     def emptyState(): State =
-        ToolsOf.ToolsOf({ bridge = None, remoteHold = false, recorder = None, hitches = None, watch = freshWatchState(), script = None })
+        ToolsOf.ToolsOf({ bridge = None, remoteHold = false, recorder = None, hitches = None, watch = freshWatchState(), script = None, frames = 0i64 })
 
     // ── 道具なし ──
 
@@ -133,6 +134,77 @@ pub mod App.Internal.DevTools {
     /// browserOf の、始まりを組めなかった時の 1 行の出し先を渡す形（TeaVM では System.err が console.error に届く）。
     pub def browserWith(start: Option[(String, Map[String, String])], warn: String -> Unit \ IO): Hooks[w, ef, {}] =
         hooksOf({ open = boot -> openBrowser(start, warn, boot) | noneRec() })
+
+    // ── ブラウザ版 + telemetry ──
+
+    /// telemetry の組が頁（fge-telemetry.js）と受け渡す口。due は前から 1 秒たったか（頁の時計）・send は 1 秒ごとの要約の JSON の字・
+    /// take は頁が受けた RemoteDebug の要求の字を 1 件（無ければ None）・reply はその応答の字（頁が結果の行にして機械へ返す）。
+    pub type alias TelemetryPort = {
+        due = Unit -> Bool \ IO,
+        send = String -> Unit \ IO,
+        take = Unit -> Option[String] \ IO,
+        reply = String -> Unit \ IO
+    }
+
+    /// measure の間だけ描き手の診断を切る・戻す合図（頁が要求の列へ置く。RemoteDebug の字ではない）。
+    pub def diagnosticsOffRequest(): String = "FGE diagnostics off"
+    pub def diagnosticsOnRequest(): String = "FGE diagnostics on"
+
+    /// ブラウザ版のフックの組に、遊んでいる頁へ 1 秒ごとの要約と、頁が受けた RemoteDebug の要求の実行を足した物。
+    /// 出す版の入口（WebLayer.devTools）からは届かない。作るのは bin/fge export-web --telemetry の書き出しだけ。
+    // WhyNot: 診断を「sample のコマだけ」入れない — wantsDiagnostics はコマの頭で読む純粋な関数で、Platform.Diagnostics を持つのは start と pollRemote だけ。
+    //   測る間だけ切る道（pollRemote）で足りる。
+    pub def telemetryOf(app: App[w, {}], start: Option[(String, Map[String, String])], port: TelemetryPort): Hooks[w, {}, {}] =
+        let line = App.Internal.RecFields.toolsOf(App.rec(app))#statusLine;
+        hooksOf({ start = st -> { Platform.Diagnostics.setDiagnosticsEnabled(true); st },
+                  wantsDiagnostics = _ -> true,
+                  holdsControl = st -> recOf(st)#remoteHold,
+                  pollRemote = (input, st) -> checked_ecast(pollPage(app, port, input, st)),
+                  endFrame = (st, timing, diag, world) -> telemetryFrame(port, line, timing, diag, world, st)
+                  | hooksRec(browserOf(start)) })
+
+    /// 頁が置いた要求 1 件を捌く。RemoteDebug の字（"POST /flow\n…"・"GET /state"）はデスクトップの命令口と同じ
+    /// App.RemoteDebug.handleRemote で捌いて応答を port の reply へ返し、診断の切り替えは World に触れずに済ます。
+    def pollPage(app: App[w, {}], port: TelemetryPort, input: RemoteInput[w], st: State):
+            Option[RemoteOutcome[w]] \ Platform.Window + Platform.GpuResources + Platform.Diagnostics + Fs.FileRead + IO =
+        match (port#take)() {
+            case None      => None
+            case Some(raw) =>
+                if (raw == diagnosticsOffRequest()) { Platform.Diagnostics.setDiagnosticsEnabled(false); None }
+                else if (raw == diagnosticsOnRequest()) { Platform.Diagnostics.setDiagnosticsEnabled(true); None }
+                else {
+                    let next = App.RemoteDebug.handleRemote(app, port#reply, raw,
+                        { world = input#world, anno = input#anno, history = input#history, hold = recOf(st)#remoteHold,
+                          stepState = input#stepState, record = Nil });
+                    Some(RemoteOutcome.Jumped({ world = next#world, anno = next#anno, history = next#history, stepState = next#stepState,
+                                               tools = ToolsOf.ToolsOf({ remoteHold = next#hold | recOf(st) }) }))
+                }
+        }
+
+    /// 描いた後: コマを数え、1 秒に 1 回だけ F3 の数と World の 1 行（App.withStatusLine）を JSON の字で頁へ渡す。
+    // WhyNot: 毎コマ字を組まない — F3 の字の組み立てが 1 コマの重さに乗る。頁の時計で 1 秒に 1 回だけ。
+    def telemetryFrame(port: TelemetryPort, line: Option[w -> String], timing: App.Internal.Hitch.FrameTiming,
+                       diag: Option[FrameDiagnostics.Diagnostics], world: w, st: State): State \ IO =
+        let s = recOf(st);
+        let n = s#frames + 1i64;
+        if ((port#due)()) {
+            let d = Option.getWithDefault(FrameDiagnostics.empty(), diag);
+            let c = d#scene3dCounts;
+            let status = match line { case Some(f) => f(world) case None => "" };
+            let lines = FrameDiagnostics.summaryLines(d) |> List.map(l -> "\"${jsonText(l)}\"") |> String.intercalate(",");
+            (port#send)("{\"frame\":${n},\"updateMs\":${nsToMs(timing#updateNs)},\"renderMs\":${nsToMs(timing#renderNs)},"
+              + "\"status\":\"${jsonText(status)}\",\"submitMs\":${nsToMs(d#submitNs)},\"swapMs\":${nsToMs(d#swapNs)},"
+              + "\"draw2d\":${d#draw2dCounts#drawCalls},\"drawItems\":${d#drawItems},\"liveShaders\":${d#liveShaders},"
+              + "\"inst3d\":${c#instances},\"drawn3d\":${c#drawn},\"calls3d\":${c#drawCalls},"
+              + "\"droppedLights\":${c#droppedPointLights + c#droppedSpotLights},\"f3\":[${lines}]}")
+        } else ();
+        ToolsOf.ToolsOf({ frames = n | s })
+
+    def nsToMs(ns: Int64): Float64 = Float64.floor(Int64.toFloat64(ns) / 10000.0) / 100.0
+
+    /// JSON の字の中へ入れられない文字（" と \ と改行）を逃がす。
+    def jsonText(s: String): String =
+        s |> String.replace(src = "\\", dst = "\\\\") |> String.replace(src = "\"", dst = "\\\"") |> String.replace(src = "\n", dst = " ")
 
     /// 頼まれた始まりで起動の World を組み、組めなければ warn に訳を出して先頭の始まりで組み直す。
     // WhyNot: 組めない時に止めない — 遊ぶ人が URL を書き換えただけで黒い画面になる。デスクトップの START と違い、直すのは作った人でない。
@@ -293,7 +365,7 @@ pub mod App.Internal.DevTools {
         if (String.startsWith(prefix = "POST /perf", raw))
             RemoteOutcome.Painted(App.Internal.Hitch.perfRun(app, input#warnOnce, input#design, b, App.RemoteDebug.parseRequest(raw), recOf(st)#hitches, input#painted))
         else {
-            let next = App.RemoteDebug.handleRemote(app, b, raw,
+            let next = App.RemoteDebug.handleRemote(app, text -> App.RemoteDebug.respond(text, b), raw,
                 { world = input#world, anno = input#anno, history = input#history, hold = recOf(st)#remoteHold,
                   stepState = input#stepState, record = Nil });
             recordItems(app, recOf(st)#recorder, next#record, next#world);

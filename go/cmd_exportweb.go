@@ -11,7 +11,7 @@ import (
 
 const exportWebUsage = `使い方: fge export-web <ゲームのフォルダ> [--out <dir>] [--check] [--id <名前>] [--font-atlas-dir <dir>]
                        [--work <dir>] [--engine <dir>] [--keep-work] [--no-browser-check] [--reuse] [--show-leaks]
-                       [--apply-deferred] [--draft]
+                       [--apply-deferred] [--draft] [--telemetry]
   ゲームをブラウザ版（TeaVM の WASM GC）へ書き出す。出力の既定は <ゲーム>/build/web。
   --check           作業フォルダで flix check だけ流す（web/WebMain.flix の型検査）
   --id              bundle.json の id（既定はゲームのフォルダの名前）
@@ -26,6 +26,9 @@ const exportWebUsage = `使い方: fge export-web <ゲームのフォルダ> [--
                     web.deferred・web.deferredFonts の後ろへ足す（無ければ候補を出すだけ。--reuse でも組み直す）
   --draft           門（遊べるまでの予算・4G のタイトル）が赤でも書き出し、bundle.json に draft のマーカーを付ける（web-check が拒むので公開できない。
                     緑なら旗無しと同じ物）。旗無しで赤なら、次に打つ手を出して書き出し先を消す
+  --telemetry       実機で測る版: 作業フォルダに写した WebMain の WebLayer.devTools() か App.DevTools.none() を WebLayer.devToolsTelemetry() に書き換えて組み
+                    （ゲームのフォルダのファイルは触らない）、頁に fge-telemetry.js を入れる。Service Worker は切り、--draft を含み、draft のマーカーを付ける
+                    （出す版ではない・web-check が拒む）。出力の既定は <ゲーム>/build/web-telemetry。受け手は bin/fge web-serve（docs/live-device.md）
   --show-leaks      作業フォルダかホームのパスが jar か wasm に残って止まった時、残った字を手元の画面に出す（既定は件数と場所だけ）
   環境変数: FLIX_GE_TEAVM_DIR（TeaVM の jar のフォルダ。無ければ Maven から取る）・JAVA・FLIX_JAR・
             FGE_CHROME（確かめに使う Chrome）・FLIX_GE_WEB_CHECK_WAIT（確かめで待つ秒・既定 90）
@@ -39,6 +42,7 @@ type exportWebOptions struct {
 	Game, Out, Work, Engine, ID, FontAtlasDir string
 	Check, KeepWork, NoBrowserCheck, Reuse    bool
 	ShowLeaks, ApplyDeferred, Draft           bool
+	Telemetry                                 bool
 }
 
 func cmdExportWeb(out, errOut *strings.Builder, rest []string, _ bool) int {
@@ -92,6 +96,12 @@ func parseExportWebArgs(args []string) (exportWebOptions, error) {
 			continue
 		}
 		if a == "--draft" {
+			o.Draft = true
+			continue
+		}
+		if a == "--telemetry" {
+			o.Telemetry = true
+			// WhyNot: --draft と別に頼ませない — telemetry の wasm は +11% で起動の予算が赤になり得る。測る版は赤でも書き出し先を消さない。
 			o.Draft = true
 			continue
 		}
@@ -172,6 +182,11 @@ func exportWeb(out, errOut *strings.Builder, o exportWebOptions) (int, *exportFa
 	if err := prepareExportProject(p); err != nil {
 		return 0, exportFail(2, err)
 	}
+	if o.Telemetry {
+		if err := useTelemetryEntry(p); err != nil {
+			return 0, exportFail(2, err)
+		}
+	}
 	if o.Check {
 		return runExportCheck(out, o, c)
 	}
@@ -234,11 +249,12 @@ func finishExport(out, errOut *strings.Builder, o exportWebOptions, c exportConf
 	b.Checks = &checks
 	g := exportGateOf(newWebSizeTable(p.Out), b, c.Budget)
 	v := exportVerdictOf(!g.green(), o.Draft, c.Budget)
-	if c.Shaders.Missing {
-		b.Draft, b.DraftReasons = true, draftReasonsOf(nil, c.Shaders)
+	// WhyNot: telemetry の書き出しは門が緑でも draft の印を付ける — 出す版ではなく、web-check が拒んで公開の道へ載せない。
+	if c.Shaders.Missing || o.Telemetry {
+		b.Draft, b.DraftReasons = true, draftReasonsWith(nil, c.Shaders, o.Telemetry)
 	}
 	if v == exportDraft {
-		b.Draft, b.DraftReasons = true, draftReasonsOf(g.Red, c.Shaders)
+		b.Draft, b.DraftReasons = true, draftReasonsWith(g.Red, c.Shaders, o.Telemetry)
 	}
 	var err error
 	// WhyNot: 確かめの結果を書き出し先の外（report）に置かない — gh-pages の根や play/ に写したフォルダを web-check が Chrome 無しで読めなくなる。
@@ -253,7 +269,7 @@ func finishExport(out, errOut *strings.Builder, o exportWebOptions, c exportConf
 			g = after
 			v = exportVerdictOf(true, o.Draft, c.Budget)
 			if v == exportDraft {
-				b.Draft, b.DraftReasons = true, draftReasonsOf(g.Red, c.Shaders)
+				b.Draft, b.DraftReasons = true, draftReasonsWith(g.Red, c.Shaders, o.Telemetry)
 				if hash, err = writeWebPageMeta(p, *b, w.TeavmCore); err != nil {
 					return 0, exportFail(1, err)
 				}
@@ -316,9 +332,17 @@ func exportStopText(out string, g webGate) string {
 
 // draftReasonsOf は draft の理由（門の赤 red と、記録の無い 3D のシェーダー）。
 func draftReasonsOf(red []string, shaders shaderBakePlan) []string {
+	return draftReasonsWith(red, shaders, false)
+}
+
+// draftReasonsWith は draftReasonsOf に、telemetry の書き出し（bin/fge export-web --telemetry）の理由を足せる形。
+func draftReasonsWith(red []string, shaders shaderBakePlan, telemetry bool) []string {
 	reasons := append([]string{}, red...)
 	if shaders.Missing {
 		reasons = append(reasons, shaderVariantsMissingReason)
+	}
+	if telemetry {
+		reasons = append(reasons, telemetryDraftReason)
 	}
 	return reasons
 }

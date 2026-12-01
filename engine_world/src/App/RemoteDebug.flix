@@ -684,6 +684,10 @@ pub mod App.RemoteDebug {
     // 進んだ結果（鳴った音・状態サマリ）を 1 応答で返す。実時間を追いかけられない相手でも、
     // ゲーム側が待つことでフレーム精度の操作と観測ができる。
 
+    /// 応答の本文の渡し先（デスクトップは HTTP の Bridge へ respond・ブラウザ版は頁の telemetry の結果の行へ）。
+    // WhyNot: handleRemote が Bridge を直に持たない — Bridge は HttpServer と LinkedBlockingQueue を持ち、ブラウザ版（TeaVM）の wasm へ届くと落ちる。
+    pub type alias Reply = String -> Unit \ IO
+
     /// リモートコマンド処理が次の実フレームへ持ち回す状態。
     pub type alias RemoteNext[w] = {
         world = w,               // 現在の World（/step で進み得る）
@@ -694,25 +698,25 @@ pub mod App.RemoteDebug {
         record = List[Flow.Record.Item] // 遊んだ記録に足す物（このリクエストが World を変えた分。App が書く）
     }
 
-    /// リクエスト 1 件を捌き、応答をブリッジへ書いてから次の状態を返す。
-    /// どの経路でも必ず 1 回 respond する（しないと HTTP 側が 10 秒待って 503 になる）。
-    pub def handleRemote(app: App.App[w, ef], bridge: Bridge, raw: String,
+    /// リクエスト 1 件を捌き、応答を reply へ渡してから次の状態を返す。
+    /// どの経路でも必ず 1 回 reply を呼ぶ（しないと HTTP 側が 10 秒待って 503 になる）。
+    pub def handleRemote(app: App.App[w, ef], reply: Reply, raw: String,
                      ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + Platform.GpuResources + Fs.FileRead + IO) =
         let request = parseRequest(raw);
         match (request#method, request#path) {
-            case ("GET", "/help")    => answer(helpText(), bridge, ctx)
-            case ("POST", "/halt")   => remoteHalt(app, bridge, ctx)
-            case ("POST", "/resume") => remoteResume(bridge, ctx)
-            case ("GET", "/state")   => remoteState(app, bridge, request, ctx)
-            case ("POST", "/step")   => remoteStepCommand(app, bridge, request, ctx)
-            case ("GET", "/starts")  => answer(startsText(app), bridge, ctx)
-            case ("GET", "/shots")   => answer(shotsText(app), bridge, ctx)
-            case ("POST", "/start")  => remoteStart(app, bridge, request, ctx)
-            case ("POST", "/flow")   => remoteFlow(app, bridge, request, ctx)
+            case ("GET", "/help")    => answer(helpText(), reply, ctx)
+            case ("POST", "/halt")   => remoteHalt(app, reply, ctx)
+            case ("POST", "/resume") => remoteResume(reply, ctx)
+            case ("GET", "/state")   => remoteState(app, reply, request, ctx)
+            case ("POST", "/step")   => remoteStepCommand(app, reply, request, ctx)
+            case ("GET", "/starts")  => answer(startsText(app), reply, ctx)
+            case ("GET", "/shots")   => answer(shotsText(app), reply, ctx)
+            case ("POST", "/start")  => remoteStart(app, reply, request, ctx)
+            case ("POST", "/flow")   => remoteFlow(app, reply, request, ctx)
             case (m, p)              =>
                 match findRoute(p, App.Internal.RecFields.toolsOf(App.rec(app))#remoteHandlers) {
-                    case Some(chosen) => remoteCustom(chosen, bridge, request, ctx)
-                    case None => answer("error: no route for ${m} ${p} (see GET /help)\n", bridge, ctx)
+                    case Some(chosen) => remoteCustom(chosen, reply, request, ctx)
+                    case None => answer("error: no route for ${m} ${p} (see GET /help)\n", reply, ctx)
                 }
         }
 
@@ -720,16 +724,16 @@ pub mod App.RemoteDebug {
     /// "ok"、Err なら理由をそのまま応答する。停止状態・履歴・hold には触れない —
     /// 走行中なら差し替わった world で次の実フレームから進み、停止中なら /resume でそこから再開する。
     def remoteCustom(apply: (Map[String, String], w) -> Result[String, w] \ {Fs.FileRead},
-                     bridge: Bridge, request: Request,
+                     reply: Reply, request: Request,
                      ctx: RemoteNext[w]): RemoteNext[w] \ (Fs.FileRead + IO) =
         let (result, files) = Flow.Record.captureReads(() -> apply(request#params, ctx#world));
         match result {
             case Ok(changed)  =>
                 // 止めている間は履歴の先頭にも置く（/resume は履歴の表示中の World から再開するので、置かないと消える）。
                 let history = if (ctx#anno#paused) changed :: List.drop(ctx#anno#scrub, ctx#history) else ctx#history;
-                answer("ok\n", bridge, { world = changed, history = history, anno = { scrub = 0 | ctx#anno },
+                answer("ok\n", reply, { world = changed, history = history, anno = { scrub = 0 | ctx#anno },
                                          record = Flow.Record.Item.Line(Flow.Record.requestLine(request#path, request#params, files)) :: Nil | ctx })
-            case Err(message) => answer("error: ${message}\n", bridge, ctx)
+            case Err(message) => answer("error: ${message}\n", reply, ctx)
         }
 
     /// GET /shots の本文: ギャラリーの場面（App.withShots）の始まりの名前（shot:<場面>）と説明を 1 行ずつ。
@@ -750,75 +754,75 @@ pub mod App.RemoteDebug {
     /// POST /start?name=<名前>&k=v: 新しく作った初期の World から始まりを組み、走っている World と差し替える。
     /// 止めている間ならそこで止まったまま（/resume でその場面から遊べる）。巻き戻しの履歴は捨てる
     /// （差し替える前の World へ巻き戻せると、跳んだ先と前の場面が混ざる）。
-    def remoteStart(app: App.App[w, ef], bridge: Bridge, request: Request,
+    def remoteStart(app: App.App[w, ef], reply: Reply, request: Request,
                     ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + Fs.FileRead + IO) =
         match Map.get("name", request#params) {
-            case None => answer("error: POST /start needs name= (see GET /starts)\n", bridge, ctx)
+            case None => answer("error: POST /start needs name= (see GET /starts)\n", reply, ctx)
             case Some(name) =>
                 let args = request#params |> Map.remove("name") |> Map.remove("view");
                 let (built, files) = Flow.Record.captureReads(() -> App.buildStart(app, Platform.Window.getViewportRect()#size, name, args));
                 match built {
-                    case Err(why)  => answer("error: ${why}\n", bridge, ctx)
+                    case Err(why)  => answer("error: ${why}\n", reply, ctx)
                     case Ok(world) =>
                         let block = if (Map.get("view", request#params) == Some("shot")) shotBlock(app, world)
                                     else "[status]\n${statusText(app, world)}\n";
-                        answer("ok start=${name}\n${block}", bridge,
+                        answer("ok start=${name}\n${block}", reply,
                                { world = world, history = Nil, anno = { scrub = 0 | ctx#anno }, stepState = App.freshStepState(),
                                  record = Flow.Record.Item.Started(Flow.Record.startLine(name, args, files)) :: Nil | ctx })
                 }
         }
 
     /// 応答を書いてから next を返すだけの小さな合流点。
-    def answer(text: String, bridge: Bridge, next: RemoteNext[w]): RemoteNext[w] \ IO =
-        respond(text, bridge);
+    def answer(text: String, reply: Reply, next: RemoteNext[w]): RemoteNext[w] \ IO =
+        reply(text);
         next
 
     /// POST /halt: 時間を止めて lockstep モードへ入る。既に停止中でも安全（冪等）。
-    def remoteHalt(app: App.App[w, ef], bridge: Bridge,
+    def remoteHalt(app: App.App[w, ef], reply: Reply,
                    ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + IO) =
         if (not ctx#anno#paused) App.Internal.Output.applyHaltLook(App.CursorLook.haltEnterLook()) else ();
         let shownFrame = ctx#anno#frame - Int32.toInt64(ctx#anno#scrub);
         let displayed = App.worldAt(ctx#history, ctx#anno#scrub, ctx#world);
         answer("ok mode=halted frame=${shownFrame}\n[status]\n${statusText(app, displayed)}\n",
-               bridge, { anno = { paused = true | ctx#anno }, hold = true | ctx })
+               reply, { anno = { paused = true | ctx#anno }, hold = true | ctx })
 
     /// POST /resume: 実時間の進行へ戻す。スクラブで過去を見ていたらそこから再開する。
-    def remoteResume(bridge: Bridge,
+    def remoteResume(reply: Reply,
                      ctx: RemoteNext[w]): RemoteNext[w] \ (Platform.Window + IO) =
         if (not ctx#anno#paused)
-            answer("ok mode=running frame=${ctx#anno#frame}\n", bridge, { hold = false | ctx })
+            answer("ok mode=running frame=${ctx#anno#frame}\n", reply, { hold = false | ctx })
         else {
             App.Internal.Output.applyHaltLook(App.CursorLook.haltLeaveLook());
             let resumed = App.resumePoint(ctx#anno, ctx#history, ctx#world);
-            answer("ok mode=running frame=${resumed#anno#frame}\n", bridge,
+            answer("ok mode=running frame=${resumed#anno#frame}\n", reply,
                    { world = resumed#world, anno = resumed#anno, history = resumed#history, hold = false,
                      record = rewound(ctx#anno) | ctx })
         }
 
     /// GET /state: 進めずに観測だけ返す。停止中はスクラブで表示中の瞬間を見る。
-    def remoteState(app: App.App[w, ef], bridge: Bridge, request: Request,
+    def remoteState(app: App.App[w, ef], reply: Reply, request: Request,
                     ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + Platform.GpuResources + IO) =
         match parseParams(request#params) {
-            case Err(message) => answer(message + "\n", bridge, ctx)
+            case Err(message) => answer(message + "\n", reply, ctx)
             case Ok(stepParams) =>
                 let displayed = App.worldAt(ctx#history, ctx#anno#scrub, ctx#world);
                 let modeName = if (ctx#anno#paused) "halted" else "running";
                 let shownFrame = ctx#anno#frame - Int32.toInt64(ctx#anno#scrub);
                 answer("ok frame=${shownFrame} mode=${modeName}\n" + viewBlock(app, stepParams, displayed),
-                       bridge, ctx)
+                       reply, ctx)
         }
 
     /// POST /step: 本文の flow（1 行 1 手。start の無い手はいまの World から）を流し、結果を 1 応答に束ねて返す。
     /// 実行中に来たら自動で停止してから進める。スクラブで過去を見ていたら
     /// 「表示中の瞬間から再開して進める」（F8 解除と同じ意味論。未来側の履歴は捨てる）。
-    def remoteStepCommand(app: App.App[w, ef], bridge: Bridge, request: Request,
+    def remoteStepCommand(app: App.App[w, ef], reply: Reply, request: Request,
                           ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + Platform.GpuResources + Fs.FileRead + IO) =
         match parseParams(request#params) {
-            case Err(message) => answer(message + "\n", bridge, ctx)
+            case Err(message) => answer(message + "\n", reply, ctx)
             case Ok(stepParams) =>
                 let base = App.resumePoint(ctx#anno, ctx#history, ctx#world);
                 match stepScriptOf(app, base#world, request, stepParams) {
-                    case Err(message) => answer(message + "\n", bridge, ctx)
+                    case Err(message) => answer(message + "\n", reply, ctx)
                     case Ok(script) =>
                         if (not ctx#anno#paused) App.Internal.Output.applyHaltLook(App.CursorLook.haltEnterLook()) else ();
                         let (result, files) = Flow.Record.captureReads(() ->
@@ -837,7 +841,7 @@ pub mod App.RemoteDebug {
                                  + traceBlock(outcome#traceLines)
                                  + viewBlock(app, stepParams, outcome#world);
                         let ran = List.take(outcome#framesRun, played);
-                        answer(text, bridge,
+                        answer(text, reply,
                                { world = outcome#world, anno = annoAfter, history = historyAfter, hold = true,
                                  stepState = outcome#stepState,
                                  record = List.append(rewound(ctx#anno), itemsOf(app, script, ran, startsOf(result), files)) })
@@ -977,7 +981,7 @@ pub mod App.RemoteDebug {
     /// POST /flow: flow（本文か ?path=）を新しく作った World（先頭の始まり）から流し、結果の表を返す。
     /// ?apply=1 なら流し終えた World へ差し替える（その場面から遊べる・止めている間は止まったまま）。
     /// ?repeat=N は同じ flow を N 回流す（速さを測る。結果の表は最後の 1 回）。ゲームのループの中で流すので上限は flowFrameCap。
-    def remoteFlow(app: App.App[w, ef], bridge: Bridge, request: Request,
+    def remoteFlow(app: App.App[w, ef], reply: Reply, request: Request,
                    ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + Fs.FileRead + IO) =
         let design = Platform.Window.getViewportRect()#size;
         let fresh = App.freshWorld(app, design);
@@ -987,19 +991,19 @@ pub mod App.RemoteDebug {
             case None       => Flow.Parse.parseText(vocab, "body", request#body)
         };
         match parsed {
-            case Err(problems) => answer("error: " + Flow.Parse.problemsText(problems) + "\n", bridge, ctx)
+            case Err(problems) => answer("error: " + Flow.Parse.problemsText(problems) + "\n", reply, ctx)
             case Ok(script) =>
                 let (start, startFiles) = Flow.Record.captureReads(() -> Flow.Cli.startWorld(app, design, fresh, script));
                 let repeat = repeatOf(request);
                 let began = Platform.Window.getViewportRect();
                 match lastFlowRun(app, { design = began#size, limit = flowFrameCap() }, script, start, repeat) {
-                    case None => answer("error: nothing ran\n", bridge, ctx)
-                    case Some((Err(failure), _)) => answer(failText(failure), bridge, ctx)
+                    case None => answer("error: nothing ran\n", reply, ctx)
+                    case Some((Err(failure), _)) => answer(failText(failure), reply, ctx)
                     case Some((Ok(outcome), files)) =>
                         let text = flowOkText(app, outcome, repeat);
                         if (Map.get("apply", request#params) == Some("1"))
-                            answer(text, bridge, appliedFlow(app, script, startFiles, outcome, files, ctx))
-                        else answer(text, bridge, ctx)
+                            answer(text, reply, appliedFlow(app, script, startFiles, outcome, files, ctx))
+                        else answer(text, reply, ctx)
                 }
         }
 

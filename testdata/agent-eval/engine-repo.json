@@ -251,6 +251,26 @@
           "why": "ブラウザ版では環境変数が読めず効かない（PC の門だけの口）"
         }
       ]
+    },
+    {
+      "id": "web-telemetry-gate",
+      "prompt": "engine の web-serve（実機の頁から fps を受ける受け手）か、頁の telemetry の JS を直した。実機をつながずに、ヘッドレスの Chrome で 2 頁開いて hello・sample・命令の往復・鍵の無い書き込みを断るところまで確かめたい。何を打てばよい？ 出す版の wasm に telemetry が混ざっていないかは何で確かめる？",
+      "expect": [
+        {
+          "re": "make web-telemetry-check",
+          "why": "engine のリポだけの門（--telemetry で書き出し → Chrome 2 頁 → hello・sample・rd・keys・measure・--sid・403）"
+        },
+        {
+          "re": "web-load-check",
+          "why": "出す版の wasm に telemetry の組の関数名が 0 本かは make web-load-check（名前の検査）"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "web-telemetry-check[^\\n]*(release-verify|リリースの門)",
+          "why": "画面を開く門で release の門には入れない（pre-release の手元）"
+        }
+      ]
     }
   ]
 }

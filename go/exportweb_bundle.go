@@ -60,6 +60,8 @@ type webBundle struct {
 	// Draft は --draft で門が赤のまま書き出した束か（web-check が拒む）。DraftReasons は赤の理由。
 	Draft        bool     `json:"draft,omitempty"`
 	DraftReasons []string `json:"draftReasons,omitempty"`
+	// Telemetry は bin/fge export-web --telemetry の書き出しか（fge-telemetry.js が入り、wasm に telemetry の組が入る。出す版ではない）。
+	Telemetry bool `json:"telemetry,omitempty"`
 }
 
 // withTouch は頁が起動の前に要る物（design の縦横比・パッド・ジェスチャー・向き）を束に足す。

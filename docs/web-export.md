@@ -38,6 +38,7 @@
 | `--work <dir>` | 作業フォルダ（既定 `<ゲーム>/build/web-export`）。中の `project/` にゲームを写して組む。`--reuse` の指紋（`export.inputs`）と `title-assets.json` もここに残る |
 | `--keep-work` | 終わった後も作業フォルダの `project/`（と途中の jar・`wasm/`）を消さずに残す。TeaVM や型検査で止まった所を作業フォルダの中で読み直す時に付ける |
 | `--reuse` | 書き出しの中身を決める物（写すゲームの全部・engine の束と jar・この `bin/fge`・変換の道具・`--id`・`--draft`・`--no-browser-check`）の指紋が前と同じで、書き出し先も前のままなら組まずに使い回す。使い回す時も門（web-check と同じ計算）は掛け直す。`--check`・`--apply-deferred` の時は使い回さない（`make tape` の `TAPE_WEB_REUSE=1` はこれ） |
+| `--telemetry` | 実機（スマホ）で測る版。作業フォルダの WebMain の `WebLayer.devTools()` か `App.DevTools.none()` を `WebLayer.devToolsTelemetry()` に書き換え（ゲームのファイルは触らない）、頁に `fge-telemetry.js` を入れる。Service Worker は切り、`--draft` を含み、draft の印（理由「telemetry の書き出し」）で出力の既定は `<ゲーム>/build/web-telemetry`。受け手は `bin/fge web-serve`（[live-device.md](live-device.md)）。出す版には付けない |
 | `--engine <dir>` | engine の根（既定は `bin/fge` の置き場から引く） |
 | `--font-atlas-dir <dir>` | `<dir>/<フォントの名前>.fontatlas` を使う（無ければ font-bake で作る） |
 
@@ -472,6 +473,7 @@ Worker はゲームと同じ wasm を起こし、`WebLayer.withProject3d` の入
 | `webgpuFail` | `webgpufail:prepare` / `webgpufail:canvas` | WebGPU の準備で落ちる道・canvas の描き先を作った後に落ちる道を起こす（WebGL2 へ落ちる道を手で確かめる時） |
 | `errors` | `errors` | console の誤りと知らせ・止まった理由・シェーダーが組めなかった行・描き手の行（`[webgpu]`・`[backend]`）を画面の下に重ね、一番上に GPU の名前と上限（WebGL2 の絵の枚数・頂点の uniform の数・WebGPU の storage buffer の数など）を出す。コンソールを開けないスマホで確かめる時に使う（欄は指を受けない・新しい行が上） |
 | `noworker` | `noworker` | 後回しの glb を Web Worker で解かず、メインで解く（上の「後回しの glb を Web Worker で解く」の前の道。止まりを比べる時と、Worker が悪さをする時の逃げ道） |
+| `telemetry` | `telemetry:<鍵>`（鍵は `[a-z0-9]` の 8〜64 字。鍵の無い `telemetry` は知らない語） | 遊んでいる頁の様子を配った機械（`bin/fge web-serve`）へ流し、機械の命令を受ける。`bin/fge export-web --telemetry` の書き出しだけが読む（出す版の頁は `fge-telemetry.js` を持たず、この旗は何もしない）。鍵は受け手が作り URL に入れる（[live-device.md](live-device.md)） |
 
 `WebLayer.devTools()` で起こすゲームは、クエリの最初の鍵を Start の名前・全部の鍵と値を引数にする（知らない名前なら先頭の始まりで開いて console.error に 1 行）。
 頁が読む鍵 `fge` と `sw`（`App.DevTools.pageQueryKeys`）は外すので、Start と旗の順を気にしなくてよい。ゲームの Start の名前に `fge` と `sw` は使えない。

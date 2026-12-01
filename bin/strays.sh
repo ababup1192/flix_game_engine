@@ -8,6 +8,7 @@
 # 拾う物（どれも「親が launchd（ppid 1）」= 起こした shell や道具が先に終わった物だけ）:
 #   chrome   … ヘッドレスの Chrome（--headless と、engine の道具が作る使い捨ての --user-data-dir: fge-web-capture-* / hd2d_cdp_*）
 #   server   … python3 -m http.server・jwebserver（今いるフォルダか --directory が根の下）
+#   web-serve … bin/fge web-serve（実機の頁を受ける常駐。push・tail は数えない。今いるフォルダが根の下）
 #   java など … java・python・bash・fge-go・ffmpeg・Blender で、コマンドの字か今いるフォルダが根の下にある物（ゲームのウィンドウ・描き出し・測り）
 #
 # WhyNot: 親のいるプロセスは拾わない — make run・make explore-serve を人が端末で流している間は親（make・shell）がいる。
@@ -52,6 +53,11 @@ while IFS= read -r line; do
     *--headless*--user-data-dir=*)
       udd=$(printf '%s' "$cmd" | sed -n 's/.*--user-data-dir=\([^ ]*\).*/\1/p')
       case "$udd" in */fge-web-capture-*|*/hd2d_cdp_*) kind=chrome; where=$udd ;; *) under "$udd" && { kind=chrome; where=$udd; } ;; esac ;;
+    *fge-go\ web-serve\ *|*fge\ web-serve\ *)
+      # 実機の頁を受ける web-serve（push・tail は短く終わる）。今いるフォルダが根の下なら取り残しとして出す。
+      case "$cmd" in *web-serve\ push*|*web-serve\ tail*) continue ;; esac
+      c=$(cwd_of "$pid")
+      if [ -n "$c" ] && under "$c"; then kind=web-serve; where=$c; else continue; fi ;;
     *http.server*|*jwebserver*|*SimpleHTTPServer*)
       d=$(printf '%s' "$cmd" | sed -n 's/.*--directory[ =]\([^ ]*\).*/\1/p')
       c=$(cwd_of "$pid")

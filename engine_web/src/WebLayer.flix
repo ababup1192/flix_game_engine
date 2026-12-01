@@ -27,6 +27,18 @@ pub mod WebLayer {
     pub def devTools(): App.DevTools[w, {}] \ IO =
         App.DevTools.browser(pairUp(Array.toList(Browser.queryPairs())))
 
+    /// devTools に、頁へ 1 秒ごとの要約を渡し、頁が受けた RemoteDebug の要求を実行する口（telemetry）を足した組。
+    /// 配る版には入れない: bin/fge export-web --telemetry が、作業フォルダに写した WebMain の `WebLayer.devTools()` か `App.DevTools.none()` をこれに書き換える（docs/live-device.md）。
+    // WhyNot: devTools の中で頁の旗から選ばない — 閉包の class は new に届かなければ TeaVM が入れないので、選ぶ分岐があると配る版の wasm にも入る。
+    pub def devToolsTelemetry(): App.DevTools[w, {}] \ IO =
+        App.DevTools.browserWithTelemetry(pairUp(Array.toList(Browser.queryPairs())),
+            { due = _ -> Browser.telemetryDue(), send = json -> Browser.telemetryFrame(json),
+              take = _ -> takeRemote(), reply = text -> Browser.telemetryReply(text) })
+
+    def takeRemote(): Option[String] \ IO =
+        let raw = Browser.telemetryTake();
+        if (Object.isNull(raw)) None else Some(raw)
+
     /// WebGpuDevice をブラウザの navigator.gpu で受ける（PC の WebGpuDevice.runDawn と対）。
     /// 待つ所（adapter・device・読み戻し）は Java の中で待ち、f は止まる形のまま書く。
     pub def runBrowserWebGpu(f: Unit -> a \ ef): a \ (ef - WebGpuDevice) + IO =

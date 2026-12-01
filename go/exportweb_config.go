@@ -118,14 +118,16 @@ func (f *exportFailure) discarding(out string) *exportFailure {
 
 // exportConfig は書き出しの前に読んで検査した物の一式（project.json の web 欄・道・後回しの計画）。
 type exportConfig struct {
-	Paths          exportWebPaths
-	Java           string
-	Project        exportProject
-	ID, Entry      string
-	Touch          webTouch
-	Compress       webCompress
-	StartPrompt    string
-	ServiceWorker  bool
+	Paths         exportWebPaths
+	Java          string
+	Project       exportProject
+	ID, Entry     string
+	Touch         webTouch
+	Compress      webCompress
+	StartPrompt   string
+	ServiceWorker bool
+	// Telemetry は --telemetry の書き出しか（実機で測る版。出す版ではない）。
+	Telemetry      bool
 	Budget         webStartupBudget
 	FrameBudget    *webFrameBudget
 	EmbedPlan      webEmbedPlan
@@ -174,6 +176,7 @@ func loadExportConfig(o exportWebOptions) (exportConfig, *exportFailure) {
 		return c, exportFail(code, err)
 	}
 	c.Paths = p
+	c.Telemetry = o.Telemetry
 	if c.Java, err = exportWebJava(p.Engine); err != nil {
 		return c, exportFail(1, err)
 	}

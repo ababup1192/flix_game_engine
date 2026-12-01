@@ -14,6 +14,22 @@ public final class Browser {
     @JSBody(script = "return fgeQueryPairs();")
     public static native String[] queryPairs();
 
+    /** 頁（fge-telemetry.js）が受けた RemoteDebug の要求の字を 1 件取り出す（無ければ null）。bin/fge export-web --telemetry の書き出しだけが使う。 */
+    @JSBody(script = "return window.fgeTelemetry ? fgeTelemetry.take() : null;")
+    public static native String telemetryTake();
+
+    /** 取り出した要求の応答の字を頁へ返す（頁が結果の行にして機械へ送る）。 */
+    @JSBody(params = {"text"}, script = "if (window.fgeTelemetry) fgeTelemetry.reply(text);")
+    public static native void telemetryReply(String text);
+
+    /** 前の要約から 1 秒たったか（たっていれば真を返し時刻を進める。字を組む前に問う）。 */
+    @JSBody(script = "return window.fgeTelemetry ? fgeTelemetry.due() : false;")
+    public static native boolean telemetryDue();
+
+    /** 1 秒ごとの要約（コマ数・場面・F3 の数）の JSON の字を頁へ渡す。 */
+    @JSBody(params = {"json"}, script = "if (window.fgeTelemetry) fgeTelemetry.frame(json);")
+    public static native void telemetryFrame(String json);
+
     /** 頁の旗 capture:&lt;n&gt; があるか（dt を固定して撮る時）。 */
     @JSBody(script = "return fgeCaptureFrame > 0;")
     public static native boolean isFrameCapture();

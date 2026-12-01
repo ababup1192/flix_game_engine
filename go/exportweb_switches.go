@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -28,7 +29,11 @@ type webPageSwitches struct {
 	WebgpuFail  string `json:"webgpuFail,omitempty"`
 	Errors      bool   `json:"errors,omitempty"`
 	NoWorker    bool   `json:"noworker,omitempty"`
+	Telemetry   string `json:"telemetry,omitempty"` // 受け手（bin/fge web-serve）の使い捨ての鍵。[a-z0-9] の字だけ
 }
+
+// webTelemetryKeyRe は telemetry の鍵の字（頁の読み手 fge-switches.js の "key" と同じ。語を小文字にして読むので小文字と数字だけ）。
+var webTelemetryKeyRe = regexp.MustCompile(`^[a-z0-9]{8,64}$`)
 
 // initScript は頁のどの script より先に流す、window.fgeDev を置く script。
 // WhyNot: 前に置かれた window.fgeDev を消さない — 同じ頁に 2 つの道具が旗を足す時（web-capture の --dev と自前の InitScript）に、後の物が前の物を消す。
@@ -55,7 +60,7 @@ var webLegacyPageKeys = []struct{ Field, Key string }{
 }
 
 // webSwitchesWithoutLegacy は ?fge= の後に足した旗（前の鍵を持たない）。
-var webSwitchesWithoutLegacy = []string{"errors", "noworker"}
+var webSwitchesWithoutLegacy = []string{"errors", "noworker", "telemetry"}
 
 // legacyQuery は旗を前の鍵の URL のクエリ（? を除く）にする。前の鍵を持たない欄があれば誤り。
 func (s webPageSwitches) legacyQuery() (string, error) {
@@ -165,6 +170,12 @@ func (s *webPageSwitches) applyWord(w string) bool {
 		return pick(&s.Deferred, "all")
 	case "webgpufail":
 		return pick(&s.WebgpuFail, "prepare", "canvas")
+	case "telemetry":
+		if !webTelemetryKeyRe.MatchString(value) {
+			return false
+		}
+		s.Telemetry = value
+		return true
 	}
 	return false
 }

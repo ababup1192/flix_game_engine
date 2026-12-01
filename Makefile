@@ -471,6 +471,7 @@ webgpu-v1-check-web: ### [WEB_EXPORT=off] | 同じ門のブラウザ版（rpg-st
 # WhyNot: gui にしない（webgpu-v1-check-web は gui） — 事故は engine を触った作業中に起きるので、affected で拾う。窓は開かない。
 # WhyNot: export-web の ⑨ に任せない — ⑨ は Chrome が無いと黙って飛ばし、console.error（engine の Log.warn・Worker から送り直した行）を数えない。
 # 書き出しは --draft（予算で書き出しを消さない）にして、ログの「遊べるまで … 約 X 秒 / 予算 Y 秒」を bin/web-budget-check.sh が読む。
+# 出す版の wasm に telemetry の組・RemoteDebug の実行器が 0 本か、頁に fge-telemetry.js が無いかも見る（bin/web-telemetry-tree-check.sh）。
 # 予算を超えたら止め、余裕が 1 秒を切ったら知らせる（engine の wasm が 200 KB 増えると 4G で約 1 秒延びる）。
 # WhyNot: 書き出しそのもの（--draft なし）で止めない — 止まると書き出しが消え、頁が描けるかの確かめまで進めない。
 # wasm の大きさ（classes.wasm.br）も書き出したゲームごとに testdata/web-size.tsv の記録と比べ、WEB_SIZE_GROWTH（既定 3）% を超えて増えたら止める
@@ -502,12 +503,25 @@ web-load-check: ### [WEB_LOAD_GAMES=<ゲーム…>] [WEB_EXPORT=off] | 3D のテ
 		done; \
 		bin/web-size-check.sh $$name $$dir; \
 		bin/web-shader-tree-check.sh $$name $$dir; \
+		bin/web-telemetry-tree-check.sh $$name $$dir; \
 	done
 	@echo "[web-load-check] OK"
 
 .PHONY: web-load-check-2d
 web-load-check-2d: ### | web-load-check を 2D の rpg-starter で（頁が描けるか・wasm の大きさ。リリースの門）
 	@$(MAKE) --no-print-directory web-load-check WEB_LOAD_GAMES=templates/rpg-starter
+
+# 実機の頁と開発の機械をつなぐ口（telemetry）の往復: rpg-starter を --telemetry で書き出し、受け手（web-serve と同じ物）の中で配って
+# ヘッドレスの Chrome 2 頁から hello・sample・rd・keys・measure・--sid・鍵と Origin の 403 を確かめる（bin/fge web-telemetry-check）。
+# WhyNot: release の門に入れない — 画面を開く門で、出す版の wasm には telemetry が入らない確かめは web-load-check が持つ。リリースの前に手元で（pre-release）。
+# WhyNot: 出す版の書き出し（build/web）と同じ置き場に書かない — telemetry の書き出しは draft の印が付き、web-check が拒む。
+WEB_TELEMETRY_OUT := build/web-telemetry-check
+.PHONY: web-telemetry-check
+web-telemetry-check: ### | rpg-starter を --telemetry で書き出し、ヘッドレスの Chrome 2 頁と受け手で telemetry の往復を確かめる（engine のリポだけ・約 2 分・画面を開く門）
+	@mkdir -p $(WEB_TELEMETRY_OUT)
+	@bin/fge export-web templates/rpg-starter --telemetry --reuse --out $(WEB_TELEMETRY_OUT)/rpg --work $(CURDIR)/$(WEB_TELEMETRY_OUT)/rpg-work --no-browser-check > $(WEB_TELEMETRY_OUT)/export.log 2>&1 \
+		|| { tail -30 $(WEB_TELEMETRY_OUT)/export.log; echo "[web-telemetry-check] rpg-starter を --telemetry で書き出せない ($(WEB_TELEMETRY_OUT)/export.log)"; exit 1; }
+	@bin/fge web-telemetry-check $(WEB_TELEMETRY_OUT)/rpg
 
 .PHONY: web-size-update
 web-size-update: ### [WEB_LOAD_GAMES=<ゲーム…>] [WEB_EXPORT=off] | web-load-check の書き出しの classes.wasm.br の大きさで testdata/web-size.tsv の記録を書き換える（増えを受け入れる時・理由はコミットに）

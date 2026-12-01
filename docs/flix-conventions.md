@@ -212,6 +212,8 @@ World に Doc・アトラス・シェーダーの Spec・音の Mixer を平ら�
   - WebGPU の backend が読むシェーダーの字（WGSL）は `ShaderGen.Wgsl`（`engine/src/shader/ShaderGen/Wgsl.flix`）が ShaderDoc の Spec から作る。GL の GLSL と同じ式の組み立てを使い、文の形が違う所だけをここに置く
 - 機種の差を、ビルドの時に同じ名前の **Flix のモジュール**を束ごとに差し替えて吸収しない（束ごとに別のファイルを組む手間が増え、片方の版は普段の型検査を通らない）。
   JVM のバイトコードを訳して動かす機種（ブラウザの TeaVM など）で足りない Java の部品は、訳す前の付け替えの道具で手当てする。
+- 例外は `bin/fge export-web --telemetry` の 1 か所だけ: 作業フォルダに写した WebMain の `WebLayer.devTools()` か `App.DevTools.none()` を `WebLayer.devToolsTelemetry()` に字で替える（差し替わるのは入口の呼び先 1 つで、engine の両方の関数は型検査をいつも通る）。
+  WhyNot: `devTools()` の中で実行時の旗から選ばない — TeaVM は届く所の解析で class を入れ、閉包の class は `new` に届かなければ入らないので、選ぶ分岐があると配る版の wasm にも telemetry の組（RemoteDebug の実行器込みで +11%）が入る。
 - 層を足す前に、2 つ目の実装がいつ・どこで要るかを 1 行で書く（エンジン拡張の相談の時に添える）。書けなければ足さない。
 - 2 つ目が無くなった層は外す（中身を呼ぶ所へ戻す）。
 - 名前は 2D 専用に `2d`・3D 専用に `3d`・共通は付けない（`Draw2d`・`Draw3d`・`Scene3d`・`Input`・`Window`）。Bevy と同じ小文字の `d`。

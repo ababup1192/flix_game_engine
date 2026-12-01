@@ -45,7 +45,7 @@ var fgeSwitches = (function () {
   if (typeof fgePageSwitches !== "function") {
     console.error("[fge] 頁の旗の読み手（fge-switches.js）が index.html に無い — 旗は効かない（bin/fge export-web で書き出し直す）");
     return { fps: false, backend: "", net: "", sw: true, input: "", orientation: "", size: "", glcheck: false, loadtime: false,
-             capture: 0, deferred: "", usedAssets: false, webgpuFail: "", errors: false };
+             capture: 0, deferred: "", usedAssets: false, webgpuFail: "", errors: false, noworker: false, telemetry: "" };
   }
   var read = fgePageSwitches();
   read.legacy.forEach(function (l) { console.warn("[fge] ?" + l.from + " は ?fge=" + l.to + " に替わった（次の版で読まなくなる）"); });
