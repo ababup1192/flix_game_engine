@@ -114,6 +114,9 @@ pub mod Platform {
         /// 遊びの途中で初めて出る物を GPU へ先に上げる。前と同じ cmd#key なら形と絵と材質は上げ直さず、集まり（cmd#groups）の作りかけだけを
         /// このコマの予算まで進める。答えは集まりの進み具合（計画を持たない描き手は Scene3d.noPreload()）。
         def preload3d(cmd: Scene3d.PreloadCmd): Scene3d.PreloadProgress
+        /// preload3d の、集まりを作る予算の締めを今から budgetMs ミリ秒後に開け直してから進める版（コマの世代は進めない）。
+        /// 最初のコマの前（ループの外）で、済むまで繰り返す時に使う。ゲームからは呼ばない。
+        def preload3dWithin(cmd: Scene3d.PreloadCmd, budgetMs: Int32): Scene3d.PreloadProgress
     }
 
     /// 描くのと重ねて進める仕事を 1 つずつ預ける口。
@@ -142,6 +145,7 @@ pub mod Platform {
         run f() with handler Draw3d {
             def drawScene3d(_cmd, k) = k(())
             def preload3d(_cmd, k) = k(Scene3d.noPreload())
+            def preload3dWithin(_cmd, _budgetMs, k) = k(Scene3d.noPreload())
         }
 
     /// GPU に置く資源（タイルのバッファ・テクスチャ・字・シェーダーのプログラム）を用意し、寸法を引く。

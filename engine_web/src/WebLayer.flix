@@ -130,6 +130,7 @@ pub mod WebLayer {
                 k(())
             }
             def preload3d(cmd, k) = k(Platform.Draw3d.preload3d(cmd))
+            def preload3dWithin(cmd, budgetMs, k) = k(Platform.Draw3d.preload3dWithin(cmd, budgetMs))
         }
 
     def sceneTextureNamesOf(scene: Scene3d.Scene3dCmd): List[String] =
@@ -251,7 +252,7 @@ pub mod WebLayer {
             handleAudio(state, () ->
             RenderPaintHandlers.handleTarget(gl, paint, framebufferSize, () ->
             RenderPaintHandlers.handleDiagnostics(paint, () ->
-            RenderPaintHandlers.handleDraw3d(not Browser.isFrameCapture(), paint, () ->
+            RenderPaintHandlers.handleDraw3dWith(not Browser.isFrameCapture(), not Browser.isFrameCapture() or Browser.isPreloadAheadBeforeLoop(), paint, () ->
             Platform.runTasksInPlace(() ->
             handleFrameClock(state, () ->
             handleScreen(gl, paint, framebufferSize, state, onPoll, fonts, f))))))));

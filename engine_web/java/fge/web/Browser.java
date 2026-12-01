@@ -34,6 +34,10 @@ public final class Browser {
     @JSBody(script = "return fgeCaptureFrame > 0;")
     public static native boolean isFrameCapture();
 
+    /** 頁の旗 preloadahead があるか（撮る頁でも、最初のコマの前の先作りだけを通す時）。 */
+    @JSBody(script = "return !!fgeSwitches.preloadahead;")
+    public static native boolean isPreloadAheadBeforeLoop();
+
     /** 頁の旗 capture:&lt;n&gt; の n（撮るコマ。無ければ 0）。 */
     @JSBody(script = "return fgeCaptureFrame;")
     public static native int captureFrame();

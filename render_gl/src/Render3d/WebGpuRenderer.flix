@@ -110,6 +110,7 @@ pub mod Render3d.WebGpuRenderer {
     pub type alias Scenes = {
         prepare = (Host, Dest, List[Scene3d.RenderCmd]) -> Prepared \ IO,
         preload = (Host, Scene3d.PreloadCmd) -> Scene3d.PreloadProgress \ IO,
+        preloadWithin = (Host, Scene3d.PreloadCmd, Int32) -> Scene3d.PreloadProgress \ IO,
         notePasted = Paste -> Unit \ IO,
         afterSubmit = Unit -> Unit \ IO,
         endFrame = Unit -> Unit \ IO,
@@ -134,6 +135,7 @@ pub mod Render3d.WebGpuRenderer {
     /// r を Scenes に包む。
     pub def scenesOf(r: Renderer): Scenes =
         { prepare = (host, dest, cmds) -> prepare(r, host, dest, cmds), preload = (host, cmd) -> preload(r, host, cmd),
+          preloadWithin = (host, cmd, budgetMs) -> preloadWithin(r, host, cmd, budgetMs),
           notePasted = paste -> notePasted(r, paste),
           afterSubmit = () -> afterSubmit(r), endFrame = () -> endFrame(r), takeCounts = () -> takeCounts(r),
           setDiagnostics = on -> setDiagnostics(r, on), release = () -> release(r) }
@@ -141,6 +143,7 @@ pub mod Render3d.WebGpuRenderer {
     /// 場面を描かない描き手（どの場面も貼る物なし・数は 0）。
     pub def none(): Scenes =
         { prepare = (_, _, cmds) -> List.toVector(List.map(_ -> (None: Option[Paste]), cmds)), preload = (_, _) -> Scene3d.noPreload(),
+          preloadWithin = (_, _, _) -> Scene3d.noPreload(),
           notePasted = _ -> (),
           afterSubmit = () -> (), endFrame = () -> (), takeCounts = () -> FrameDiagnostics.emptyScene3dCounts(),
           setDiagnostics = _ -> (), release = () -> () }
@@ -506,23 +509,11 @@ pub mod Render3d.WebGpuRenderer {
     type alias Preloaded = { builtKey = Option[DrawCmd.StaticKey], meshes = Set[String], textures = Set[TextureSlot], rebuilds = List[Int64],
                              pairs = Vector[(Scene3d.StaticGroup, Scene3d.Scene3dCmd)], settled = Set[Int32] }
 
-    /// 宣言 cmd の形と絵と材質の program と、画面の形式（RGBA8・標本 1）の pipeline を上げ（GL の Render3d.Preload.upload と同じ約束。
-    /// 最後に上げた宣言と同じ key なら上げ直さず、cmd の中身も読まない）、宣言の集まりをこのコマの予算まで先に作って進み具合を返す。
-    // WhyNot: pipeline を場面の描き先の形式ごとに作らない — 描き先の形式と標本は場面ごとに決まり、宣言の時には分からない（GL の coverageVersions と同じ）。
-    //   画面へ直に描く場面の形だけを作り、ほかは初めて描くコマで作る。
-    // WhyNot: instances を集まりと同じ 1 コマの予算で分けて上げない — GL の Render3d.Preload.upload と同じ（候補分けと program の組みを途中で止められない）。
-    pub def preload(r: Renderer, host: Host, cmd: Scene3d.PreloadCmd): Scene3d.PreloadProgress \ IO =
-        let RendererData.RendererData({counts = counts, gen = genHolder, planner = planner | _}) = r;
-        let {preloaded = preloaded | _} = storesOf(r);
-        let held = Ref.get(preloaded);
-        if (held#builtKey == Some(cmd#key)) ()
-        else {
-            let gen = Array.get(0, genHolder);
-            let rebuilds = Render3d.Preload.noteRebuild(planner, gen, held#rebuilds);
-            let uploaded = timed(counts, Phase.Preload, () -> Preloader.preloadCmd(r, host, gen, cmd));
-            Ref.put({ rebuilds = rebuilds | uploaded }, preloaded)
-        };
-        timed(counts, Phase.Preload, () -> Preloader.prepareGroups(r, host))
+    /// 宣言 cmd の形と絵と材質の program と pipeline を上げ、宣言の集まりをこのコマの予算まで先に作って進み具合を返す（中身は Preloader.preload）。
+    pub def preload(r: Renderer, host: Host, cmd: Scene3d.PreloadCmd): Scene3d.PreloadProgress \ IO = Preloader.preload(r, host, cmd)
+
+    /// preload の、集まりを作る予算の締めを今から budgetMs ミリ秒後に開け直してから進める版（世代は進めない・中身は Preloader.preloadWithin）。
+    pub def preloadWithin(r: Renderer, host: Host, cmd: Scene3d.PreloadCmd, budgetMs: Int32): Scene3d.PreloadProgress \ IO = Preloader.preloadWithin(r, host, cmd, budgetMs)
 
     // ── 1 回の renderCommands ──
 

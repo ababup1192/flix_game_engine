@@ -14,6 +14,8 @@ mod RenderStub {
         case Letterbox(String)
         /// preload3d（頼みの key・groups の名前・scenes の数）。
         case Preload(String, List[String], Int32)
+        /// preload3dWithin（頼みの key・予算 ms）。
+        case PreloadWithin(String, Int32)
         /// drawScene3d（場面の groups の名前）。
         case Draw3d(List[String])
         /// ensureTexture（名前・key）。
@@ -23,6 +25,26 @@ mod RenderStub {
     }
 
     pub def design(): Vec2.Vec2 = { x = 8.0, y = 8.0 }
+
+    /// 最初のコマの前の preloadBeforeLoop を流し、持ち越す (key, 進み具合) と、描き手が受けた頼みの並びを返す。
+    /// steps = preload3dWithin が 1 回ごとに返す進み具合（尽きたら最後の値を返し続ける）。
+    pub def preloadBeforeLoop(cmd: Option[Scene3d.PreloadCmd], steps: List[Scene3d.PreloadProgress], report: (Int32, Int32) -> Unit \ IO):
+            ((Option[GameEngine.StaticKey], Scene3d.PreloadProgress), List[RenderOp]) \ IO =
+        let log = Ref.fresh(Static, Nil);
+        let left = Ref.fresh(Static, steps);
+        let next = () -> match Ref.get(left) {
+            case p :: Nil  => p
+            case p :: rest => { Ref.put(rest, left); p }
+            case Nil       => Scene3d.noPreload()
+        };
+        let held = run {
+            App.Internal.Paint.preloadBeforeLoop(cmd, report)
+        } with handler Platform.Draw3d {
+            def drawScene3d(_cmd, k) = k(())
+            def preload3d(_cmd, k) = k(Scene3d.noPreload())
+            def preload3dWithin(c, budgetMs, k) = { Ref.put(RenderOp.PreloadWithin(c#key, budgetMs) :: Ref.get(log), log); k(next()) }
+        };
+        (held, List.reverse(Ref.get(log)))
 
     def atlas(): FontAtlas =
         { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0, lineGap = 0.0, glyphs = Map.empty() }
@@ -62,6 +84,7 @@ mod RenderStub {
         } with handler Platform.Draw3d {
             def drawScene3d(cmd, k) = { note(RenderOp.Draw3d(List.map(nameOf, cmd#scene#groups))); k(()) }
             def preload3d(cmd, k) = { note(RenderOp.Preload(cmd#key, List.map(nameOf, (cmd#groups)()), List.length((cmd#scenes)()))); k(preload) }
+            def preload3dWithin(cmd, budgetMs, k) = { note(RenderOp.PreloadWithin(cmd#key, budgetMs)); k(preload) }
         } with handler Platform.GpuResources {
             def initTileBuffer(_instances, _k) = bug!("unused")
             def updateTileBuffer(_vaoId, _instances, _k) = bug!("unused")

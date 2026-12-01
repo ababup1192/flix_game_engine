@@ -353,7 +353,8 @@ mod Render3d {
           takeCounts = () -> Render3d.ScenePlan.withRemadeCounts(state#planner, takeCounts(state#counts)),
           setDiagnostics = on -> Render3d.Counts.setEnabled(state#counts, on),
           readsTexture = readsTexture,
-          preload = (gen, textureOf, cmd) -> Render3d.Preload.preload(gl, state, gen, textureOf, cmd) }
+          preload = (gen, textureOf, cmd) -> Render3d.Preload.preload(gl, state, gen, textureOf, cmd),
+          preloadWithin = (gen, textureOf, cmd, budgetMs) -> Render3d.Preload.preloadWithin(gl, state, gen, textureOf, cmd, budgetMs) }
 
     /// 場面のどれかのビルボードが、名前が isName に当たる絵を貼るか（材質の Tex は数えない）。
     pub def readsTexture(isName: String -> Bool, scenes: List[Scene3d.RenderCmd]): Bool =

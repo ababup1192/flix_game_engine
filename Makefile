@@ -470,6 +470,7 @@ webgpu-v1-check-web: ### [WEB_EXPORT=off] | 同じ門のブラウザ版（rpg-st
 # 作業フォルダは門の置き場の中（--work）。テンプレートの build/web-export を使う別の書き出しとぶつからない。
 # WhyNot: gui にしない（webgpu-v1-check-web は gui） — 事故は engine を触った作業中に起きるので、affected で拾う。窓は開かない。
 # WhyNot: export-web の ⑨ に任せない — ⑨ は Chrome が無いと黙って飛ばし、console.error（engine の Log.warn・Worker から送り直した行）を数えない。
+# 撮る頁は最初のコマの前の先作り（P）を通さないので、WebGPU は ?fge=preloadahead を足した撮りも 1 枚撮り、旗なしの同じコマ番号の絵とバイトで比べる（P が画素を動かしていないこと）。
 # 書き出しは --draft（予算で書き出しを消さない）にして、ログの「遊べるまで … 約 X 秒 / 予算 Y 秒」を bin/web-budget-check.sh が読む。
 # 出す版の wasm に telemetry の組・RemoteDebug の実行器が 0 本か、頁に fge-telemetry.js が無いかも見る（bin/web-telemetry-tree-check.sh）。
 # 予算を超えたら止め、余裕が 1 秒を切ったら知らせる（engine の wasm が 200 KB 増えると 4G で約 1 秒延びる）。
@@ -501,6 +502,13 @@ web-load-check: ### [WEB_LOAD_GAMES=<ゲーム…>] [WEB_EXPORT=off] | 3D のテ
 			$(call web-renderer-is,$$log,$$backend) || { cat $$log; echo "[web-load-check] $$name の $$backend の頁が $$backend で描いたと名乗っていない ($$log)"; exit 1; }; \
 			echo "[web-load-check] $$name $$backend: $$(grep -m1 'renderer:' $$log | sed 's/^ *//') ・$$(grep -m1 'console.error:' $$log | sed 's/^ *//')"; \
 		done; \
+		log=$(WEB_LOAD_OUT)/$$name-webgpu-preloadahead.log; rm -f $$log; \
+		bin/fge web-capture index.html $(WEB_LOAD_OUT)/$$name-webgpu-preloadahead.png --dir $$dir --dev capture:$(WEB_LOAD_FRAMES),preloadahead --wait 90 \
+			--console-errors --console-allow $(WEB_CONSOLE_ALLOW) > $$log 2>&1 \
+			|| { cat $$log; echo "[web-load-check] $$name の ?fge=preloadahead の頁が $(WEB_LOAD_FRAMES) コマ目まで描けないか console に誤りが出た ($$log)"; exit 1; }; \
+		cmp -s $(WEB_LOAD_OUT)/$$name-webgpu.png $(WEB_LOAD_OUT)/$$name-webgpu-preloadahead.png \
+			|| { echo "[web-load-check] $$name の ?fge=preloadahead の絵が旗なしの同じコマ番号の絵と違う（最初のコマの前の先作りで画素が動いた）"; exit 1; }; \
+		echo "[web-load-check] $$name webgpu: ?fge=preloadahead の $(WEB_LOAD_FRAMES) コマ目は旗なしと同じ画素"; \
 		bin/web-size-check.sh $$name $$dir; \
 		bin/web-shader-tree-check.sh $$name $$dir; \
 		bin/web-telemetry-tree-check.sh $$name $$dir; \

@@ -1242,6 +1242,8 @@
   `pub eff Draw3d { def drawScene3d(cmd: Scene3d.RenderCmd): Unit }`
 - 遊びの途中で初めて出る物を GPU へ先に上げる。前と同じ cmd#key なら形と絵と材質は上げ直さず、集まり（cmd#groups）の作りかけだけを
   `pub eff Draw3d { def preload3d(cmd: Scene3d.PreloadCmd): Scene3d.PreloadProgress }`
+- preload3d の、集まりを作る予算の締めを今から budgetMs ミリ秒後に開け直してから進める版（コマの世代は進めない）。
+  `pub eff Draw3d { def preload3dWithin(cmd: Scene3d.PreloadCmd, budgetMs: Int32): Scene3d.PreloadProgress }`
 - 描くのと重ねて進める仕事を 1 つずつ預ける口。
   `pub eff Tasks`
 - `pub eff Tasks { def startTask(task: Unit -> JObject \ IO): Unit }`

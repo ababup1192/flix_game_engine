@@ -17,7 +17,8 @@ mod Scene3dRenderer {
         takeCounts = Unit -> FrameDiagnostics.Scene3dCounts \ IO,
         setDiagnostics = Bool -> Unit \ IO,
         readsTexture = (String -> Bool, List[Scene3d.RenderCmd]) -> Bool,
-        preload = (Int64, String -> Option[RegisteredTexture] \ IO, Scene3d.PreloadCmd) -> Scene3d.PreloadProgress \ IO
+        preload = (Int64, String -> Option[RegisteredTexture] \ IO, Scene3d.PreloadCmd) -> Scene3d.PreloadProgress \ IO,
+        preloadWithin = (Int64, String -> Option[RegisteredTexture] \ IO, Scene3d.PreloadCmd, Int32) -> Scene3d.PreloadProgress \ IO
     }
 
     /// そのコマ（か Pass）に準備した場面の並び。zIndexes の i 番目 = 番号 i の場面の z。
@@ -42,11 +43,12 @@ mod Scene3dRenderer {
           takeCounts = () -> checked_ecast(FrameDiagnostics.emptyScene3dCounts()),
           setDiagnostics = _ -> checked_ecast(()),
           readsTexture = (_, _) -> false,
-          preload = (_, _, _) -> checked_ecast(Scene3d.noPreload()) }
+          preload = (_, _, _) -> checked_ecast(Scene3d.noPreload()),
+          preloadWithin = (_, _, _, _) -> checked_ecast(Scene3d.noPreload()) }
 
     /// renderer の、先に上げる物の宣言を捨てる版。
     pub def withoutPreload(renderer: Renderer): Renderer =
-        { preload = none()#preload | renderer }
+        { preload = none()#preload, preloadWithin = none()#preloadWithin | renderer }
 
     /// 場面の無い並び。
     pub def noScenes(): Prepared = { zIndexes = Vector.empty(), draw = (_, _) -> checked_ecast(()) }

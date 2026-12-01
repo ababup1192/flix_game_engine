@@ -1099,14 +1099,14 @@ pub mod App {
     pub def launchWithDevTools(tools: DevTools[w, efTools], app: App[w, {}]): Unit \ (efTools + Platform.Services + LoadProgress + Fs.FileRead + Fs.FileWrite + IO) =
         let DevToolsFactory.DevToolsFactory(attach) = tools;
         let downloads = LoadProgress.downloads();
-        App.Internal.Runner.runLoop(app, attach(app), Some(downloads))
+        App.Internal.Runner.runLoop(app, attach(app), Some(downloads), (done, total) -> LoadProgress.report("preload3d", done, total))
 
     /// 系の中で IO を測る bench のための launch（effect を持つ App も受ける）。開発の道具は持たない。ゲームからは呼ばない
     /// （ゲームの src で書くと lint-forbid の launch-for-bench が止める）。届いていない物を待たない。
     // WhyNot: launch を効果多相に戻さない — 実機の入口が effect を持つ App を受けると、系が IO に触らないことを型で言えなくなる。
     // WhyNot: bench で待たない — 候補を捨てると、系が外へ出した IO が残る。
     pub def launchForBench(app: App[w, ef]): Unit \ (ef + Platform.Services + Fs.FileRead + Fs.FileWrite + IO) =
-        App.Internal.Runner.runLoop(app, App.Internal.DevTools.none(), None)
+        App.Internal.Runner.runLoop(app, App.Internal.DevTools.none(), None, (_, _) -> ())
 
     // WhyNot: 同じ 10 行を UiRender・SortingLayer・App に 1 つずつ置く。pub にするとゲームから z を書き換えられ、
     //   どの層に入るかが表から読めなくなる（Flix 0.77 にはパッケージの中だけで見える pub が無い）。

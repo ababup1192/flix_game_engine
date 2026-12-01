@@ -282,6 +282,10 @@ pub mod App.Internal.Paint {
     pub def freshTileCache(): TileCache =
         { gen = 0, entries = Map.empty(), passTargets = Set.empty(), generated = Map.empty(), preload3d = (None, Scene3d.noPreload()), autoPreload = App.Internal.AutoPreload.fresh(), postSkeleton = None }
 
+    /// freshTileCache の、最初のコマの前に作った物（preloadBeforeLoop の答え）を持ち越す版。
+    pub def freshTileCacheWith(preloaded: (Option[GameEngine.StaticKey], Scene3d.PreloadProgress)): TileCache =
+        { preload3d = preloaded | freshTileCache() }
+
     /// camera 無しでも zoom があれば「画面中央の world 点 = design/2」を軸に据える正規化。
     /// App.composeScene・App.visibleOf・resolvedCamera が同じ規則を共有するための 1 点
     /// （NaN も 1.0 と等しくないので Some 側へ落ち、下流の safeZoom が丸める）。
@@ -598,6 +602,31 @@ pub mod App.Internal.Paint {
                 case () => (coveredFrame(design, outcome#strip, outcome#cover, frame), (declaredKey, progress), outcome#state)
             }
         }
+
+    /// 最初のコマの前に、宣言 cmd（withPreload3d）の先に作る物を済むまで作り、最初のコマの tileCache#preload3d に入れる (宣言の key, 進み具合) を返す。
+    /// 1 回ごとに report(done, total) を呼ぶので、呼ぶ側は起動画面のゲージを動かせる。撮る文脈と先に作らない描き手は、最初の答えが total 0 なので 1 回で抜け、何も持ち越さない。
+    // WhyNot: 多相の def にしない — World の型ごとに 1 回の繰り返しの本体が写される。launchFrom は宣言 cmd を作る 1 行だけを多相で呼ぶ。
+    // WhyNot: 世代を進める空のコマ（renderCommands と presentFrame）を挟まない — 起動画面の上へ空のコマが出て、毎回の present の値段も払う。予算の締めだけを preload3dWithin で開け直す。
+    // WhyNot: 予算の締めを 1 回で長く取らない — 1 本の task が手を返さず、起動画面のゲージが止まる。
+    pub def preloadBeforeLoop(cmd: Option[Scene3d.PreloadCmd], report: (Int32, Int32) -> Unit \ efR):
+            (Option[GameEngine.StaticKey], Scene3d.PreloadProgress) \ (efR + Platform.Draw3d) =
+        match cmd {
+            case None    => (None, Scene3d.noPreload())
+            case Some(c) =>
+                let first = Platform.Draw3d.preload3dWithin(c, preloadBeforeLoopBudgetMs());
+                if (first#total <= 0) (None, Scene3d.noPreload())
+                else (Some(c#key), preloadUntilDone(c, first, report, 1))
+        }
+
+    /// 1 回の preload3dWithin で作りかけを進める予算（ミリ秒）。ブラウザの起動画面が手を返す間隔（50 ms）より短くする。
+    def preloadBeforeLoopBudgetMs(): Int32 = 40
+
+    /// 進み具合 progress が済むまで、report を呼びながら preload3dWithin を繰り返す。回数の上限は進まない描き手でループの前から出られなくなるのを止める。
+    def preloadUntilDone(c: Scene3d.PreloadCmd, progress: Scene3d.PreloadProgress, report: (Int32, Int32) -> Unit \ efR, n: Int32):
+            Scene3d.PreloadProgress \ (efR + Platform.Draw3d) =
+        report(progress#done, progress#total);
+        if (progress#done >= progress#total or n >= 1000) progress
+        else preloadUntilDone(c, Platform.Draw3d.preload3dWithin(c, preloadBeforeLoopBudgetMs()), report, n + 1)
 
     /// frame の 3D の場面（本編と Pass）から名前 strip の集まりを外し、cover なら design 全体を覆う黒を足した物。
     def coveredFrame(design: Vec2.Vec2, strip: Set[String], cover: Bool, frame: Built): Built =

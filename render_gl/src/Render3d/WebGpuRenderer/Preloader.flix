@@ -1,7 +1,7 @@
 // Render3d.WebGpuRenderer.Preloader — WebGPU の 3D の描き手の、先に上げる物（withPreload3d）の宣言の形・絵・材質の program と pipeline を上げ、集まりを先に作る所。
 // WebGpuRenderer の中身（ゲームは呼ばない）。
 pub mod Render3d.WebGpuRenderer.Preloader {
-    use Render3d.Counts.noteMaterialBuild
+    use Render3d.Counts.{Phase, noteMaterialBuild, timed}
     use Render3d.MeshTable
     use Render3d.ProgramKey.ShaderVariant
     use Render3d.ScenePlan.{ScenePassSpec, isSkinned}
@@ -10,6 +10,39 @@ pub mod Render3d.WebGpuRenderer.Preloader {
     use Render3d.WebGpuRows.MeshBuffers
     use Render3d.WebGpuStatic
     use Render3d.WebGpuRenderer.{Host, Preloaded, Renderer, RendererData, bindingsOf, countingAllocator, layoutCodeOf, registeredOf, sceneLayoutOf, staticBuilderOf, storesOf}
+
+    /// 宣言 cmd の形と絵と材質の program と、画面の形式（RGBA8・標本 1）の pipeline を上げ（GL の Render3d.Preload.upload と同じ約束。
+    /// 最後に上げた宣言と同じ key なら上げ直さず、cmd の中身も読まない）、宣言の集まりをこのコマの予算まで先に作って進み具合を返す。
+    // WhyNot: pipeline を場面の描き先の形式ごとに作らない — 描き先の形式と標本は場面ごとに決まり、宣言の時には分からない（GL の coverageVersions と同じ）。
+    //   画面へ直に描く場面の形だけを作り、ほかは初めて描くコマで作る。
+    // WhyNot: instances を集まりと同じ 1 コマの予算で分けて上げない — GL の Render3d.Preload.upload と同じ（候補分けと program の組みを途中で止められない）。
+    pub def preload(r: Renderer, host: Host, cmd: Scene3d.PreloadCmd): Scene3d.PreloadProgress \ IO =
+        let RendererData.RendererData({counts = counts | _}) = r;
+        preloadUpload(r, host, cmd);
+        timed(counts, Phase.Preload, () -> prepareGroups(r, host))
+
+    /// preload の、前と同じ key なら何もしない上げの所。
+    def preloadUpload(r: Renderer, host: Host, cmd: Scene3d.PreloadCmd): Unit \ IO =
+        let RendererData.RendererData({counts = counts, gen = genHolder, planner = planner | _}) = r;
+        let {preloaded = preloaded | _} = storesOf(r);
+        let held = Ref.get(preloaded);
+        if (held#builtKey == Some(cmd#key)) ()
+        else {
+            let gen = Array.get(0, genHolder);
+            let rebuilds = Render3d.Preload.noteRebuild(planner, gen, held#rebuilds);
+            let uploaded = timed(counts, Phase.Preload, () -> preloadCmd(r, host, gen, cmd));
+            Ref.put({ rebuilds = rebuilds | uploaded }, preloaded)
+        }
+
+    /// preload の、集まりを作る予算の締めを今から budgetMs ミリ秒後に開け直してから進める版（世代は進めない）。
+    pub def preloadWithin(r: Renderer, host: Host, cmd: Scene3d.PreloadCmd, budgetMs: Int32): Scene3d.PreloadProgress \ IO =
+        let RendererData.RendererData({counts = counts, gen = genHolder | _}) = r;
+        let {statics = statics | _} = storesOf(r);
+        preloadUpload(r, host, cmd);
+        Render3d.StaticRows.reopenBudget(statics#cache, Array.get(0, genHolder), Int32.toInt64(budgetMs) * 1000000i64);
+        let progress = timed(counts, Phase.Preload, () -> prepareGroups(r, host));
+        Render3d.StaticRows.clearBudget(statics#cache);
+        progress
 
     /// 宣言の集まりを場面ごとに持ち越しの行で先に作り（描かない・このコマの予算まで）、進み具合を返す。
     pub def prepareGroups(r: Renderer, host: Host): Scene3d.PreloadProgress \ IO =

@@ -14,22 +14,23 @@ import (
 // WhyNot: 道具の旗を URL のクエリで渡さない — WebLayer.devTools のゲームはクエリを Start の名前と引数に読むので、旗を足すたびに混ざる。
 // WhyNot: 字（"capture:6,usedassets"）のまま渡さない — 欄の名前の打ち間違いを Go の型で止められない。
 type webPageSwitches struct {
-	Fps         bool   `json:"fps,omitempty"`
-	Backend     string `json:"backend,omitempty"`
-	Net         string `json:"net,omitempty"`
-	Sw          *bool  `json:"sw,omitempty"`
-	Input       string `json:"input,omitempty"`
-	Orientation string `json:"orientation,omitempty"`
-	Size        string `json:"size,omitempty"`
-	Glcheck     bool   `json:"glcheck,omitempty"`
-	Loadtime    bool   `json:"loadtime,omitempty"`
-	Capture     int    `json:"capture,omitempty"`
-	Deferred    string `json:"deferred,omitempty"`
-	UsedAssets  bool   `json:"usedAssets,omitempty"`
-	WebgpuFail  string `json:"webgpuFail,omitempty"`
-	Errors      bool   `json:"errors,omitempty"`
-	NoWorker    bool   `json:"noworker,omitempty"`
-	Telemetry   string `json:"telemetry,omitempty"` // 受け手（bin/fge web-serve）の使い捨ての鍵。[a-z0-9] の字だけ
+	Fps          bool   `json:"fps,omitempty"`
+	Backend      string `json:"backend,omitempty"`
+	Net          string `json:"net,omitempty"`
+	Sw           *bool  `json:"sw,omitempty"`
+	Input        string `json:"input,omitempty"`
+	Orientation  string `json:"orientation,omitempty"`
+	Size         string `json:"size,omitempty"`
+	Glcheck      bool   `json:"glcheck,omitempty"`
+	Loadtime     bool   `json:"loadtime,omitempty"`
+	Capture      int    `json:"capture,omitempty"`
+	Deferred     string `json:"deferred,omitempty"`
+	UsedAssets   bool   `json:"usedAssets,omitempty"`
+	WebgpuFail   string `json:"webgpuFail,omitempty"`
+	Errors       bool   `json:"errors,omitempty"`
+	NoWorker     bool   `json:"noworker,omitempty"`
+	PreloadAhead bool   `json:"preloadahead,omitempty"`
+	Telemetry    string `json:"telemetry,omitempty"` // 受け手（bin/fge web-serve）の使い捨ての鍵。[a-z0-9] の字だけ
 }
 
 // webTelemetryKeyRe は telemetry の鍵の字（頁の読み手 fge-switches.js の "key" と同じ。語を小文字にして読むので小文字と数字だけ）。
@@ -60,7 +61,7 @@ var webLegacyPageKeys = []struct{ Field, Key string }{
 }
 
 // webSwitchesWithoutLegacy は ?fge= の後に足した旗（前の鍵を持たない）。
-var webSwitchesWithoutLegacy = []string{"errors", "noworker", "telemetry"}
+var webSwitchesWithoutLegacy = []string{"errors", "noworker", "preloadahead", "telemetry"}
 
 // legacyQuery は旗を前の鍵の URL のクエリ（? を除く）にする。前の鍵を持たない欄があれば誤り。
 func (s webPageSwitches) legacyQuery() (string, error) {
@@ -193,6 +194,8 @@ func (s *webPageSwitches) applyBare(w string) bool {
 		s.Errors = true
 	case "noworker":
 		s.NoWorker = true
+	case "preloadahead":
+		s.PreloadAhead = true
 	case "usedassets":
 		s.UsedAssets = true
 	case "webgl2", "gl", "webgpu":

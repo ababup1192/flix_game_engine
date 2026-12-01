@@ -23,6 +23,7 @@ mod LwjglEnv {
         frameShotDir = Option[String],
         splashShotPath = Option[String],
         fixedDt = Option[Float64],
+        preloadAheadBeforeLoop = Bool,
         portraitView = Option[Vec2.Vec2],
         backend = Backend
     }
@@ -30,6 +31,9 @@ mod LwjglEnv {
     /// 描き手が先に作る宣言（withPreload3d と、View に初めて出た staticGroup）を受けて作るか。dt を固定したウィンドウと FLIX_GE_FRAME_SHOT のウィンドウでは作らない。
     // WhyNot: 撮るウィンドウで先に作らない — 作り終えるコマが描き手の実時間で決まり、engine が出す黒の明けるコマが回ごとに違って、同じ操作の絵が揃わない。
     pub def isPreloadAhead(env: Settings): Bool = Option.isEmpty(env#fixedDt) and Option.isEmpty(env#frameShotDir)
+
+    /// 最初のコマの前の先作り（Platform.Draw3d.preload3dWithin）を受けて作るか。撮る文脈でも FLIX_GE_PRELOAD_AHEAD=1 なら作る（ループの中の先作りは isPreloadAhead のまま）。
+    pub def isPreloadAheadBeforeLoop(env: Settings): Bool = isPreloadAhead(env) or env#preloadAheadBeforeLoop
 
     /// 描く道。WebGpu = Dawn の WebGPU（既定。窓では、使えない機械なら理由を 1 行言って GL で起動する）・Gl = OpenGL 3.3。
     pub enum Backend with Eq, ToString {
@@ -79,6 +83,7 @@ mod LwjglEnv {
           frameShotDir = filled("FLIX_GE_FRAME_SHOT"),
           splashShotPath = filled("FLIX_GE_SPLASH_SHOT"),
           fixedDt = filled("FLIX_GE_FIXED_DT") |> Option.flatMap(text -> Result.toOption(parseFixedDt(text))),
+          preloadAheadBeforeLoop = filled("FLIX_GE_PRELOAD_AHEAD") |> Option.exists(value -> value != "0"),
           portraitView = filled("FLIX_GE_PORTRAIT") |> Option.filter(text -> text != "0") |> Option.flatMap(text -> Result.toOption(parsePortraitView(text))),
           backend = backendOf(env) }
 

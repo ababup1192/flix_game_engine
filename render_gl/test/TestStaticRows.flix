@@ -767,6 +767,30 @@ mod Render3d.TestStaticRows {
         List.range(1, 31) |> List.foldLeft((last, gen) ->
             if (Scene3d.isPreloaded(last) and last#total > 0) last else Render3d.Preload.preload(gl, state, Int32.toInt64(gen), noRegistered, cmd), { done = 0, total = 0 })
 
+    /// 世代を進めずに preloadWithin を繰り返すと、集まりが作り終わる（予算の締めを呼ぶたびに開け直す）。回数は 1 回の予算に見合う（この宣言は 1 集まりなので数回）。
+    @Test
+    def testGlPreloadWithinFinishesWithoutAdvancingTheGeneration(): Unit \ {Assert, IO} =
+        let gl = recordingGl(freshRecorded());
+        let state = freshState();
+        let cmd = { groups = () -> town() :: Nil, scenes = () -> sceneOf(Nil) :: Nil | Scene3d.preloadCmd("k", () -> Nil) };
+        let rounds = List.range(0, 100) |> List.foldLeft((acc, _) -> {
+            let (n, last) = acc;
+            if (last#total > 0 and last#done >= last#total) acc
+            else (n + 1, Render3d.Preload.preloadWithin(gl, state, 1i64, noRegistered, cmd, 8))
+        }, (0, { done = 0, total = 0 }));
+        Assert.assertEq(expected = (true, (1, 1)), (fst(rounds) <= 20, (snd(rounds)#done, snd(rounds)#total)))
+
+    /// preloadWithin が済んだ後は、同じ世代の次の通常の preload が切れた締めを引き継がず、自分の予算を決める（済んだ集まりを作り直さない）。
+    @Test
+    def testGlPreloadAfterWithinDoesNotInheritTheOpenedBudget(): Unit \ {Assert, IO} =
+        let gl = recordingGl(freshRecorded());
+        let state = freshState();
+        let cmd = { groups = () -> town() :: Nil, scenes = () -> sceneOf(Nil) :: Nil | Scene3d.preloadCmd("k", () -> Nil) };
+        discard List.range(0, 100) |> List.foldLeft((last, _) ->
+            if (last#total > 0 and last#done >= last#total) last else Render3d.Preload.preloadWithin(gl, state, 1i64, noRegistered, cmd, 8), { done = 0, total = 0 });
+        let next = Render3d.Preload.preload(gl, state, 1i64, noRegistered, cmd);
+        Assert.assertEq(expected = (1, 1), (next#done, next#total))
+
     /// 宣言の groups に同じ名前の集まりが 2 つあると、1 回知らせる。
     @Test
     def testDuplicateGroupNamesWarn(): Unit \ {Assert, IO} =

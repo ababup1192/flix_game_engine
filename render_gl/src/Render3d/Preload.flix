@@ -19,6 +19,16 @@ mod Render3d.Preload {
         upload(gl, state, gen, textureOf, cmd);
         timed(counts, Phase.Preload, () -> prepareGroups(gl, state, gen, textureOf))
 
+    /// preload の、集まりを作る予算の締めを今から budgetMs ミリ秒後に開け直してから進める版（世代は進めない）。
+    pub def preloadWithin(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
+                          cmd: Scene3d.PreloadCmd, budgetMs: Int32): Scene3d.PreloadProgress \ IO =
+        let { counts = counts | _ } = state;
+        upload(gl, state, gen, textureOf, cmd);
+        Render3d.StaticRows.reopenBudget(state#statics#cache, gen, Int32.toInt64(budgetMs) * 1000000i64);
+        let progress = timed(counts, Phase.Preload, () -> prepareGroups(gl, state, gen, textureOf));
+        Render3d.StaticRows.clearBudget(state#statics#cache);
+        progress
+
     /// 宣言 cmd の形と絵と材質のプログラムを上げる。最後に上げた宣言と同じ key なら何もしない（cmd の中身も読まない）。
     // WhyNot: instances を集まりと同じ 1 コマの予算で分けて上げない — 材質のプログラムを組む所（splitByMaterial）が全部の物を 1 回で候補に分けて組み、
     //   途中で止めて続きから組む形を持たない。分けるには物を区切って分け直す段と、それを進み具合に数える欄が GL と WebGPU の両方に要る。

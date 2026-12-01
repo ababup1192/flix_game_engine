@@ -36,7 +36,9 @@ pub mod App.Internal.Runner {
 
     /// 開発の道具（hooks）を開いて起動の World を組み、閉じるまでループを回し、道具を閉じる。
     /// downloads = 届いていない後回しの物を待つ時の機種の API（None は待たない: bench）。
-    pub def runLoop(app0: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], downloads: Option[LoadProgress.AssetDownloads]): Unit \ (ef + efTools + Platform.Services + Fs.FileRead + Fs.FileWrite + IO) =
+    /// report = 最初のコマの前に先に作る間、進み具合（済んだ数, 全部の数）を知らせる関数（起動画面のゲージを動かす。bench は何もしない）。
+    pub def runLoop(app0: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], downloads: Option[LoadProgress.AssetDownloads],
+                    report: (Int32, Int32) -> Unit \ efR): Unit \ (ef + efTools + efR + Platform.Services + Fs.FileRead + Fs.FileWrite + IO) =
         // 下ごしらえの間、画面にはバックエンドが最後に出した起動画面（「preparing game...」）が出たまま残る。
         // 長い下ごしらえは、ゲームが LoadProgress.report で区切りを知らせ、バックエンドの handler が起動画面を進める。
         // WhyNot: ここで起動画面を出し直さない — 間引きも中止スイッチも持たない 2 つ目の経路が生まれる。
@@ -47,7 +49,7 @@ pub mod App.Internal.Runner {
             // 知らない始まりの名前で黙って先頭の場面から始めると、別の場面を見て直していることに気づけない。
             case Err(why)  => System.err.println("[App] ${why}"); (opened, None)
             case Ok((world0, started)) =>
-                let play = () -> launchFrom(app, hooks, design, world0, isShotStart(started), downloads, opened);
+                let play = () -> launchFrom(app, hooks, design, world0, isShotStart(started), downloads, report, opened);
                 let (tools, world) = match App.Internal.DevTools.playbackOf(opened) {
                     case None         => play()
                     case Some(script) => App.Internal.InputScript.drive(script, play)
@@ -64,9 +66,10 @@ pub mod App.Internal.Runner {
     /// halted なら F8 で止めた状態から始める（止められる構成の時だけ。canDebug が偽ならふつうに動く）。
     // WhyNot: withPipelinedRendering の App で待たない — 照らす前に次のコマの traceFrame を預けてしまう順で、捨てる道が無い。
     def launchFrom(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], design: Vec2.Vec2, world0: w, halted: Bool,
-                   downloads: Option[LoadProgress.AssetDownloads],
-                   tools: App.Internal.DevTools.State): (App.Internal.DevTools.State, w) \ (ef + efTools + Platform.Services + Fs.FileRead + Fs.FileWrite + IO) =
+                   downloads: Option[LoadProgress.AssetDownloads], report: (Int32, Int32) -> Unit \ efR,
+                   tools: App.Internal.DevTools.State): (App.Internal.DevTools.State, w) \ (ef + efTools + efR + Platform.Services + Fs.FileRead + Fs.FileWrite + IO) =
         let flags = flagsOf(app);
+        let preloaded = App.Internal.Paint.preloadBeforeLoop(App.Internal.Paint.preloadCmd(app, 0, world0), report);
         let assets = if (flags#pipelined) None else Option.map(assetWatchOf, downloads);
         // 窓の宣言（withFullscreen）は最初のコマを描く前に当てる（起動した拍からその窓で見せる）。
         applyFullscreenOf(app, world0);
@@ -75,19 +78,19 @@ pub mod App.Internal.Runner {
         let haltedNow = halted and flags#canDebug;
         // F8 を押した時と同じ見た目（タイトルの印と十字のカーソル）を、止めた状態で始める時にも最初のコマの前に当てる。
         if (haltedNow) App.Internal.Output.applyHaltLook(App.CursorLook.haltEnterLook()) else ();
-        loop(app, hooks, initialState(app, flags, design, world0, haltedNow, started, assets))
+        loop(app, hooks, initialState(app, flags, design, world0, haltedNow, started, assets, preloaded))
 
     /// ループの最初の状態。キーと同じく、起動時にすでに押されているボタンは一度離すまでエッジにならない。
     /// カーソルの「前の位置」はまだ無い（None）ので、最初のフレームの mouseMoved は false。
     /// 固定ステップの状態（持ち越し秒と未消費エッジ）は空から始める。
     def initialState(app: App[w, ef], flags: Flags, design: Vec2.Vec2, world0: w, haltedNow: Bool, started: App.Internal.DevTools.State,
-                     assets: Option[AssetWatch]): LoopState[w] \ (Platform.Input + IO) =
+                     assets: Option[AssetWatch], preloaded: (Option[GameEngine.StaticKey], Scene3d.PreloadProgress)): LoopState[w] \ (Platform.Input + IO) =
         { design = design, world = world0, flags = flags, prevKeys = InputEvent.currentKeys(),
           prevMouseButtons = mouseButtonsHeld(),
           prevCursor = None, anno = { paused = haltedNow | Annotate.initial() }, history = Nil,
           stepState = App.freshStepState(),
           audio = AudioState.AudioState(Nil, AudioMixer.initial(), { oneShot = Set.empty(), looped = Set.empty() }),
-          tileCache = App.Internal.Paint.freshTileCache(),
+          tileCache = App.Internal.Paint.freshTileCacheWith(preloaded),
           glyphSeen = None, budgetWarned = false,
           warnOnce = App.warnOnceWith(Ref.fresh(Static, Set.empty())),
           cursorShown = App.CursorLook.State.Stale, captureShown = None, lastDiagnostics = LastDiagnostics.LastDiagnostics(None),

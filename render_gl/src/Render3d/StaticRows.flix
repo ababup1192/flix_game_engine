@@ -592,6 +592,15 @@ mod Render3d.StaticRows {
         };
         Array.get(1, cache#budget)
 
+    /// gen のコマの予算の締めを、今から budgetNs 後に開け直す（世代は進めない）。
+    // WhyNot: 世代を進めて開け直さない — 世代は形の追い出し（MeshTable.trim）の古さにも使うので、ループの外で進めると先に上げた形を捨てる。
+    pub def reopenBudget(cache: Cache[a], gen: Int64, budgetNs: Int64): Unit \ IO =
+        Array.put(gen, 0, cache#budget);
+        Array.put((cache#clock)() + budgetNs, 1, cache#budget)
+
+    /// 開け直した予算の締めを、どの世代にも使わない状態へ戻す（同じ世代の次のコマが、切れた締めを引き継がず自分の予算を決める）。
+    pub def clearBudget(cache: Cache[a]): Unit \ IO = Array.put(-1i64, 0, cache#budget)
+
     /// 集まり g の持ち越した物。名前・items の値・外した鍵・行の決め方の鍵 variant（carriedKeyOf）が同じ控えがあればその物（tint は見ない。呼ぶ側が setTint で合わせる）。
     /// 無ければ steps で作る: 同じ名前・同じ variant の控えがあって items の値だけが違う時（staticGroup を作り直した）は、その控えを描きながら
     /// 1 コマに frameBudgetNs ずつ作り、作り終えたコマで替える。前の控えが無い時と、同じ items の値で外した鍵だけが違う時は、このコマで全部作る。

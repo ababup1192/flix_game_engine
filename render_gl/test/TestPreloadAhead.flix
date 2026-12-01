@@ -27,6 +27,16 @@ mod Render3d.TestPreloadAhead {
     def testGlSkipsPreloadWhenNotAhead(): Unit \ {Assert, IO} =
         Assert.assertEq(expected = ((0, 0), (1, 2)), (glProgressOf(false), glProgressOf(true)))
 
+    /// preloadWithin も同じ: ahead が偽なら描き手を呼ばず済んだ進み具合（0 と 0）、真なら描き手の予算つきの先作りの答え。
+    @Test
+    def testGlWithinSkipsWhenNotAhead(): Unit \ {Assert, IO} =
+        let renderer = { preloadWithin = (_, _, _, budgetMs) -> checked_ecast({ done = budgetMs, total = 2 * budgetMs }) | Scene3dRenderer.none() };
+        let paint = RenderPaint.create(FakeGl.silent(), { designWidth = 64, designHeight = 64, clearColor = Color.rgb(0.0, 0.0, 0.0),
+                                                          screenFramebuffer = 0, scene3d = renderer, gpuTimer = RenderPaint.noFrameTimer() });
+        let skipped = RenderPaintHandlers.handleDraw3d(false, paint, () -> Platform.Draw3d.preload3dWithin(floorCmd(), 40));
+        let made = RenderPaintHandlers.handleDraw3d(true, paint, () -> Platform.Draw3d.preload3dWithin(floorCmd(), 40));
+        Assert.assertEq(expected = ((0, 0), (40, 80)), ((skipped#done, skipped#total), (made#done, made#total)))
+
     def isSkippable(why: String): Bool =
         String.contains({ substr = "WebGPU のネイティブはまだ配っていない" }, why) or
         String.contains({ substr = "adapter が無い" }, why) or String.contains({ substr = "No supported adapters" }, why)

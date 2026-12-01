@@ -391,6 +391,39 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
                                                                    { textureById = _ -> checked_ecast(None), encoding = { encoder = () -> gpu.createCommandEncoder("unused"), notePass = () -> checked_ecast(()) }, noteCopy = () -> checked_ecast(()) },
                                                                    Array.get(0, gen), Texture3d.name(small))
 
+    /// preloadWithin を世代を進めずに繰り返すと、Dawn の描き手でも宣言の集まり 4 つが作り終わり、誤りは 0 件で、その後の通常の preload は済んだまま。
+    @Test
+    def testPreloadWithinFinishesWithoutEndFrame(): Unit \ {Assert, IO} =
+        match WebGpuDevice.runDawn(() -> WebGpuDevice.requestDevice()) {
+            case Err(why) =>
+                if (isSkippable(why)) {
+                    println("[scene3d-dawn] SKIP: Dawn で開かない（${why}）");
+                    Assert.assertEq(expected = 0, 0)
+                } else
+                    Assert.assertEq(expected = "Dawn の device が開ける", why)
+            case Ok(gpu) =>
+                let found = withinRounds(gpu);
+                gpu.destroy();
+                Assert.assertEq(expected = (true, (4, 4), (4, 4), 0), found)
+        }
+
+    /// (100 回の内で済んだか, 済んだ時の進み具合, その後の通常の preload の進み具合, Dawn の誤りの数)。
+    def withinRounds(gpu: WebGpu): (Bool, (Int32, Int32), (Int32, Int32), Int32) \ IO =
+        let layout = pasteLayout(gpu);
+        let renderer = Render3d.WebGpuRenderer.create(gpu, layout, imageLayout(gpu));
+        let host = quietHost(gpu);
+        let (groups, scene) = texturedGroups();
+        let cmd = { groups = () -> groups, scenes = () -> scene :: Nil | Scene3d.preloadCmd("k", () -> Nil) };
+        let (rounds, last) = List.range(0, 100) |> List.foldLeft((acc, _) -> {
+            let (n, p) = acc;
+            if (p#total > 0 and p#done >= p#total) acc else (n + 1, Render3d.WebGpuRenderer.preloadWithin(renderer, host, cmd, 8))
+        }, (0, { done = 0, total = 0 }));
+        let after = Render3d.WebGpuRenderer.preload(renderer, host, cmd);
+        let found = (rounds < 100, (last#done, last#total), (after#done, after#total), gpu.errorCount());
+        Render3d.WebGpuRenderer.release(renderer);
+        layout.release();
+        found
+
     /// 控えにある集まりの物の 1 体ごとの値の buffer の参照の番号（作り直すと替わる）。
     def heldIdentities(st: Render3d.WebGpuStatic.StaticCache): Set[Int32] \ IO =
         let out = Ref.fresh(Static, Set.empty());

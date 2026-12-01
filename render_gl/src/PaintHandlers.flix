@@ -64,12 +64,18 @@ mod RenderPaintHandlers {
     /// 3D の場面を paint の列へ積む（出すのは同じ paint の Draw2d.renderCommands）。ahead = 先に作る宣言を受けて作るか
     /// （偽なら何もせず済んだ進み具合を返す。撮る文脈 — 1 枚撮り・dt を固定したウィンドウ・撮る頁 — で偽にする）。
     pub def handleDraw3d(ahead: Bool, paint: RenderPaint.Paint, f: Unit -> a \ ef): a \ (ef - Platform.Draw3d) + IO =
+        handleDraw3dWith(ahead, ahead, paint, f)
+
+    /// handleDraw3d の、最初のコマの前の先作り（preload3dWithin）だけを aheadBeforeLoop で別に決める版。
+    /// 撮る文脈でも前の先作りだけを通して、その絵を同期の道と比べる（ループの中の先作りは ahead のまま偽にして、黒の明けるコマを揺らさない）。
+    pub def handleDraw3dWith(ahead: Bool, aheadBeforeLoop: Bool, paint: RenderPaint.Paint, f: Unit -> a \ ef): a \ (ef - Platform.Draw3d) + IO =
         run f() with handler Platform.Draw3d {
             def drawScene3d(cmd, k) = {
                 RenderPaint.queueScene3d(paint, cmd);
                 k(())
             }
             def preload3d(cmd, k) = if (ahead) k(RenderPaint.preloadScene3d(paint, cmd)) else k(Scene3d.noPreload())
+            def preload3dWithin(cmd, budgetMs, k) = if (aheadBeforeLoop) k(RenderPaint.preloadScene3dWithin(paint, cmd, budgetMs)) else k(Scene3d.noPreload())
         }
 
     /// 1 コマごとの描く側の診断を paint で集める。

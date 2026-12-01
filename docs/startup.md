@@ -143,6 +143,13 @@ group が無いゲームは出ない。届くまでの見込みが `minSeconds` 
 - `"splash": { "afterTap": "none" }` で出さない・`"custom"` で絵と音を替える（`"logo"`・`"sound"` は束の中で後回しでない道。動きは engine の物）。
   動きまで自分の物にしたいゲームは `none` にしてタイトルの場面で出す。撮る頁（旗 `capture`）では出さない
 
+### 最初のコマの前に先に作る（`withPreload3d`）
+
+3D のゲームが `App.withPreload3d` で宣言した形・絵・材質・集まりは、起動画面の間（`App.launch` の中で、最初のコマを描く前）に engine が済むまで作る。作る間は `LoadProgress.report("preload3d", 済んだ数, 全部の数)` で起動画面のゲージが進み、手を返す（ゲームは何も書かない）。
+- 最初のコマの重さ（宣言した物の材質・形・集まりを払う分）が起動画面の間へ移る。押してから最初のコマまでは延び、最初のコマの後に黒で覆う間（`autoPreload3d` の Cover）が短くなる。CPU の総量は減らない
+- 撮る文脈（`FLIX_GE_FRAME_SHOT`・`FLIX_GE_FIXED_DT`・ブラウザの `capture:<n>`）と 3D を作らない描き手では何もしない。`?fge=preloadahead`（PC は `FLIX_GE_PRELOAD_AHEAD=1`）は、撮る道でもこの前の先作りだけを通す（ループの中の先作りは偽のまま）
+- 宣言の `key` が最初のコマで変わっていれば（届いた glb の数を入れている時など）、形と絵は最初のコマで上げ直す。集まりは作り直さない
+
 ### ループの中で区切って読む（`BackgroundLoad`・`App.withBackgroundLoad`）
 
 後回しにした 3D の部屋のように、届いてから解く（glb を読む・絵を貼る）物は、鍵ごとのグループ（`BackgroundLoad.Group`）にまとめる。

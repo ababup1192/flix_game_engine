@@ -859,6 +859,12 @@ mod RenderPaint {
         // WhyNot: 今の世代で呼ばない — 世代は画面を描く直前に進み、今の世代のまま作ると前のコマの切れた予算で進め、作った控えを画面のコマが使っていない物とみなす。
         scene3d#preload(Array.get(0, frameGenHolder) + 1i64, registeredTexture(paint), cmd)
 
+    /// Platform.Draw3d.preload3dWithin の中身。予算の締めを budgetMs で開け直して進める（世代は進めない）。
+    pub def preloadScene3dWithin(paint: Paint, cmd: Scene3d.PreloadCmd, budgetMs: Int32): Scene3d.PreloadProgress \ IO =
+        let {scene3d = scene3d | _} = paint;
+        let {frameGenHolder = frameGenHolder | _} = frameStateOf(paint);
+        scene3d#preloadWithin(Array.get(0, frameGenHolder) + 1i64, registeredTexture(paint), cmd, budgetMs)
+
     /// 使わなくなったシェーダープログラムを LRU で追い出す。
     def evictShaderPrograms(gl: GlContext, paint: Paint): Unit \ IO =
         let {fallbackShader = fallbackShader, programUsedAtRef = programUsedAtRef, shaderProgramCache = shaderProgramCache | _} = shadersOf(paint);

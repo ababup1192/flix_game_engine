@@ -24,6 +24,11 @@ pub mod RenderPaint.Internal.WebGpuPaint.Scenes {
         let PaintData.PaintData({scenes3d = scenes3d | _}) = paint;
         (scenes3d#preload)(hostOf(paint), cmd)
 
+    /// preload の、集まりを作る予算の締めを budgetMs で開け直す版（世代は進めない）。
+    pub def preloadWithin(paint: Paint, cmd: Scene3d.PreloadCmd, budgetMs: Int32): Scene3d.PreloadProgress \ IO =
+        let PaintData.PaintData({scenes3d = scenes3d | _}) = paint;
+        (scenes3d#preloadWithin)(hostOf(paint), cmd, budgetMs)
+
     /// 先に描いた場面 1 つ（prepare の答え）を、場面の矩形の scissor で貼り、その描き先の値を今の encoder の中で使い中と控える
     /// （描く物の無い場面は何もしない）。
     pub def paste(paint: Paint, target: (RenderTarget.Format, Int32), scene: Option[Render3d.WebGpuRenderer.Paste],

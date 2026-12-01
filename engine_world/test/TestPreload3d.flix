@@ -102,6 +102,45 @@ mod TestPreload3d {
         discard once(once(App.Internal.Paint.freshTileCache()));
         Assert.assertEq(expected = (1, 2) :: (0, 1) :: Nil, Ref.get(seen) |> List.map(p -> (p#done, p#total)))
 
+    // ── 最初のコマの前の先作り（preloadBeforeLoop） ──
+
+    def cmdOf(app: App[Int32, {}]): Option[Scene3d.PreloadCmd] = App.Internal.Paint.preloadCmd(app, 0, 0)
+
+    def progress(done: Int32, total: Int32): Scene3d.PreloadProgress = { done = done, total = total }
+
+    def reportedIn(seen: Ref[List[(Int32, Int32)], Static]): (Int32, Int32) -> Unit \ IO =
+        (done, total) -> Ref.put((done, total) :: Ref.get(seen), seen)
+
+    /// 済むまで予算つきの頼みを繰り返し、その key と進み具合を最初のコマへ持ち越す。
+    @Test
+    def testRepeatsUntilTheProgressIsDone(): Unit \ {Assert, IO} =
+        let seen = Ref.fresh(Static, Nil);
+        let (held, ops) = RenderStub.preloadBeforeLoop(cmdOf(planned(App.make(0))), progress(0, 3) :: progress(2, 3) :: progress(3, 3) :: Nil, reportedIn(seen));
+        Assert.assertEq(expected = (3, (Some("0:k"), (3, 3))), (List.length(ops), (fst(held), (snd(held)#done, snd(held)#total))))
+
+    /// 繰り返しのたびに report が呼ばれ、済んだ数は増えるだけ。
+    @Test
+    def testReportsEachRoundWithGrowingDone(): Unit \ {Assert, IO} =
+        let seen = Ref.fresh(Static, Nil);
+        discard RenderStub.preloadBeforeLoop(cmdOf(planned(App.make(0))), progress(0, 3) :: progress(2, 3) :: progress(3, 3) :: Nil, reportedIn(seen));
+        Assert.assertEq(expected = (0, 3) :: (2, 3) :: (3, 3) :: Nil, List.reverse(Ref.get(seen)))
+
+    /// 描き手が作らない（撮る文脈・窓なし。total 0）なら 1 回で抜け、何も持ち越さない。
+    @Test
+    def testNoPreloadLeavesAfterOneRoundAndCarriesNothing(): Unit \ {Assert, IO} =
+        let seen = Ref.fresh(Static, Nil);
+        let (held, ops) = RenderStub.preloadBeforeLoop(cmdOf(planned(App.make(0))), Scene3d.noPreload() :: Nil, reportedIn(seen));
+        Assert.assertEq(expected = (1, None, Nil), (List.length(ops), fst(held), Ref.get(seen)))
+
+    /// 最初のコマの頼みの key は持ち越した key と同じ（描き手は上げ直さない）。
+    @Test
+    def testFirstFrameKeyEqualsTheCarriedKey(): Unit \ {Assert, IO} =
+        let app = App.make(0) |> drawing |> planned;
+        let (held, _) = RenderStub.preloadBeforeLoop(cmdOf(app), progress(1, 1) :: Nil, (_, _) -> ());
+        let frameOps = snd(RenderStub.frame(app, Display.desktop(design()), 0, App.Internal.Paint.freshTileCacheWith(held), Scene3d.noPreload(), _ -> ()))
+            |> List.filterMap(op -> match op { case RenderStub.RenderOp.Preload(key, _, _) => Some(key) case _ => None });
+        Assert.assertEq(expected = (Some("0:k"), "0:k" :: Nil), (fst(held), frameOps))
+
     /// view の無い App は描かないので、宣言があっても頼みを出さない。
     @Test
     def testNoViewSendsNoRequest(): Unit \ {Assert, IO} =

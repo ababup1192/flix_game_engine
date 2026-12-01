@@ -1102,12 +1102,17 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     /// 3D の場面は溜めて、次の renderCommands で 2D の pass の前に描き、2D の並びに z の位置で貼る（Render3d.WebGpuRenderer・WebGpuRows）。
     /// 先に上げる物の宣言は、ahead なら その場で 3D の描き手に上げさせる（Scenes.preload）。偽なら何もせず済んだ進み具合を返す（撮る文脈で偽にする）。
     pub def handleDraw3d(ahead: Bool, paint: Paint, f: Unit -> a \ ef): a \ (ef - Platform.Draw3d) + IO =
+        handleDraw3dWith(ahead, ahead, paint, f)
+
+    /// handleDraw3d の、最初のコマの前の先作り（preload3dWithin）だけを aheadBeforeLoop で別に決める版（PaintHandlers.handleDraw3dWith と同じ）。
+    pub def handleDraw3dWith(ahead: Bool, aheadBeforeLoop: Bool, paint: Paint, f: Unit -> a \ ef): a \ (ef - Platform.Draw3d) + IO =
         run f() with handler Platform.Draw3d {
             def drawScene3d(cmd, k) = {
                 queueScene3d(paint, cmd);
                 k(())
             }
             def preload3d(cmd, k) = if (ahead) k(Scenes.preload(paint, cmd)) else k(Scene3d.noPreload())
+            def preload3dWithin(cmd, budgetMs, k) = if (aheadBeforeLoop) k(Scenes.preloadWithin(paint, cmd, budgetMs)) else k(Scene3d.noPreload())
         }
 
     def queueScene3d(paint: Paint, cmd: Scene3d.RenderCmd): Unit \ IO =
