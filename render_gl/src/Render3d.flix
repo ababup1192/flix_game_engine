@@ -137,14 +137,12 @@ mod Render3d {
     /// culled = 視錐台の外なので描かない（形と絵は今のコマで使った物として数え、GPU から捨てない）。
     type alias MeshDraw = { fields = Scene3d.InstanceFields, pose = Option[Pose3d.Pose3d], poseRow = Int32, culled = Bool }
 
-    /// 組んだ材質のプログラム 1 つ。spec・emission・metallicRoughness（材質の metallicRoughnessShade）は組んだ時の物（次に来た材質と比べる）。
-    /// known = 同じ GLSL を生むと確かめた材質の参照（最近使った順・Render3d.Material.knownMaterialLimit 個まで。参照が合えば木を比べない）。
+    /// 組んだ材質のプログラム 1 つ。built = 組んだ時の材質の木と、同じ GLSL を生むと確かめた材質の参照（Render3d.MaterialCacheCheck が次に来た材質と比べる）。
     /// paramNames = ShaderGen.compile3d が uParamN に割り当てた名前の並び・texReads = uTexN に貼る (名前, 補間) の並び
     /// （組んだ時の材質の名前。同じプログラムを名前だけ違う材質が使うので、貼る名前は描く材質から引き直す）。
     /// uniforms#program が 0 なら組めなかった。uParamN は paramNames の並び・uTexN・uTexFlipN・uTexLevelsN は texReads の並びの番号（R3dUniform.Param(i) など）。
     type alias MaterialEntry = {
-        spec = ShaderDoc.Spec, emission = Option[ShaderDoc.Shade], metallicRoughness = Option[ShaderDoc.Shade],
-        known = List[(ShaderDoc.Spec, Option[ShaderDoc.Shade], Option[ShaderDoc.Shade])], paramNames = List[String],
+        built = Render3d.MaterialCacheCheck.Built, paramNames = List[String],
         texReads = List[(String, ShaderDoc.FilterMode)], normalMapped = Bool, lightmapped = Bool, coverage = Bool, uniforms = ProgramUniforms, lastUsed = Int64
     }
 

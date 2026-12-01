@@ -5,7 +5,8 @@
   ],
   "extraDefSources": ["engine_tools/src"],
   "exempt": {
-    "BootFontData": "生成物（make boot-font）。索引は BootFont の行が案内する"
+    "BootFontData": "生成物（make boot-font）。索引は BootFont の行が案内する",
+    "HashCollisionTest": "engine のリポの門だけで使う試験の口（FGE_HASH_COLLIDE）。ゲームは呼ばない。案内は AGENTS.md の「検証」節"
   },
   "skipDirs": ["legacy"],
   "fileExts": ["flix", "json", "md", "png", "py", "sh"]

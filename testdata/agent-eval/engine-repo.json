@@ -231,6 +231,26 @@
           "why": "web-bench は window.__bench を出すベンチの頁専用で、ゲームの頁の rAF とプロファイルは取らない"
         }
       ]
+    },
+    {
+      "id": "hash-collide",
+      "prompt": "engine の 3D の描き手で、材質のプログラムの表を中身のハッシュの鍵で引いている。ハッシュがぶつかっても別の材質を取り違えないか（引き当てた後に確かめる道が働くか）を、テストと絵の門でわざとぶつけて確かめたい。engine のリポで何を打つ？",
+      "expect": [
+        {
+          "re": "FGE_HASH_COLLIDE=1",
+          "why": "FGE_HASH_COLLIDE=1 が MaterialFields#shaderHash を下位 4 bit に絞り、中身の違う材質をわざと同じ鍵にする"
+        },
+        {
+          "re": "gl-parity",
+          "why": "付けた時と付けない時で make gl-parity が同じ答え・0 px かを見る（テストは make test-engine・make test-render_gl）"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "(?i)(ブラウザ|web)[^\\n]{0,30}FGE_HASH_COLLIDE",
+          "why": "ブラウザ版では環境変数が読めず効かない（PC の門だけの口）"
+        }
+      ]
     }
   ]
 }

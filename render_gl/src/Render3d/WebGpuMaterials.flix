@@ -83,7 +83,7 @@ pub mod Render3d.WebGpuMaterials {
     /// texture は RGBA8・usage に COPY_DST と RENDER_ATTACHMENT を持ち、絵と同じ大きさ。写した値は色の変換も α の前乗算もせず、行 0 が絵の上。
     pub type alias PlatformImages = { has = (String, Int32, Int32) -> Bool \ IO, copy = (String, Texture) -> Bool \ IO }
 
-    /// 状態。programs = materialKey → 組んだ program（組めなければ None）・current = 今の prepare の問い合わせの順の program（行の欄 1 が引く）・
+    /// 状態。programs = materialKey → 組んだ program（組めなければ None）と組んだ時の材質の木・retired = 同じ鍵で組み直して外した program（release で手放す）・current = 今の prepare の問い合わせの順の program（行の欄 1 が引く）・
     /// vertexModules = (uv つきか, lightmap つきか, 骨つきか, PS1 風か, 風で揺らすか) → 材質の頂点シェーダー・pipelines = MaterialPipelineKey → pipeline・
     /// textures = 絵の表・store = 絵の表の番号 → 絵・samplers = [Repeat Nearest, Repeat Linear, Clamp Nearest, Clamp Linear]・blank = 無い絵の代わり（1 × 1 の透明な黒）・
     /// values = 値の buffer（要素 1 つ・足りなければ作り直す）・valuesUsed = 今の encoder で使ったバイト数・groups = 今の encoder の group 1（submit の後に手放す）・
@@ -92,7 +92,8 @@ pub mod Render3d.WebGpuMaterials {
         case MaterialsData({
             gpu = WebGpu,
             binding = ValuesBinding,
-            programs = Ref[Map[String, Option[Program]], Static],
+            programs = Ref[Map[String, ProgramSlot], Static],
+            retired = Ref[List[Program], Static],
             nextId = Array[Int32, Static],
             current = Ref[Vector[Option[Program]], Static],
             vertexModules = Ref[Map[(Bool, Bool, Bool, Bool, Bool), ShaderModule], Static],
@@ -119,6 +120,9 @@ pub mod Render3d.WebGpuMaterials {
 
     pub type alias Materials = MaterialsData
 
+    /// 材質の鍵 1 つの答え。program = 組んだ program（組めなければ None）・built = 組んだ時の材質の木（Render3d.MaterialCacheCheck）。
+    type alias ProgramSlot = { program = Option[Program], built = Render3d.MaterialCacheCheck.Built }
+
     /// 値の buffer の始めの大きさ（バイト）。
     def initialValueBytes(): Int32 = 65536
 
@@ -134,7 +138,7 @@ pub mod Render3d.WebGpuMaterials {
         gpu.writeTexture(blank, 0, 0, 0, 1, 1, ByteBuffer.allocateDirect(4), 0, 4);
         let sampler = (label, filter, address) -> gpu.createSampler(label, filter, FilterMode.LINEAR, address);
         MaterialsData.MaterialsData({
-            gpu = gpu, binding = binding, programs = Ref.fresh(Static, Map.empty()), nextId = Array#{1} @ Static,
+            gpu = gpu, binding = binding, programs = Ref.fresh(Static, Map.empty()), retired = Ref.fresh(Static, Nil), nextId = Array#{1} @ Static,
             current = Ref.fresh(Static, Vector.empty()), vertexModules = Ref.fresh(Static, Map.empty()), pipelines = Ref.fresh(Static, Map.empty()),
             textures = TextureTable3d.fresh(), store = Ref.fresh(Static, Map.empty()),
             samplers = Array#{sampler("fge material repeat nearest", FilterMode.NEAREST, AddressMode.REPEAT),
@@ -187,7 +191,8 @@ pub mod Render3d.WebGpuMaterials {
         retireCachedGroups(m);
         afterSubmit(m);
         Map.forEach((_, p) -> p.release(), Ref.get(s#pipelines));
-        Map.forEach((_, op) -> Option.forEach((p: Program) -> { p#fragment.release(); p#layout.release() }, op), Ref.get(s#programs));
+        Map.forEach((_, slot) -> Option.forEach(releaseProgram, slot#program), Ref.get(s#programs));
+        List.forEach(releaseProgram, Ref.get(s#retired));
         Map.forEach((_, v) -> v.release(), Ref.get(s#vertexModules));
         TextureTable3d.release(s#textures, destroyTexture(s#store));
         Array.forEach(x -> x.release(), s#samplers);
@@ -289,20 +294,32 @@ pub mod Render3d.WebGpuMaterials {
         let MaterialsData.MaterialsData(s) = m;
         Ref.get(s#current)
 
+    /// 材質 fields の program を引く。無いか、同じ鍵で中身が違えば組み直して置き換える（Render3d.MaterialCacheCheck.verifyHit）。
     def programOf(m: Materials, noteBuild: String -> Unit \ IO, fields: Scene3d.MaterialFields, kind: ProgramKind): Option[Program] \ IO =
         let MaterialsData.MaterialsData(s) = m;
         let key = materialKey(fields, kind);
-        match Map.get(key, Ref.get(s#programs)) {
-            case Some(found) => found
-            case None =>
-                noteBuild("scene3d:material:wgsl:" + key);
-                let made = compileProgram(m, fields, kind);
-                Ref.put(Map.insert(key, made, Ref.get(s#programs)), s#programs);
-                made
-        }
+        let slot = match Map.get(key, Ref.get(s#programs)) {
+            case Some(found) => match Render3d.MaterialCacheCheck.verifyHit(found#built, fields) {
+                case Some(built) => { built = built | found }
+                case None        =>
+                    Option.forEach(p -> Ref.put(p :: Ref.get(s#retired), s#retired), found#program);
+                    buildSlot(m, noteBuild, key, fields, kind)
+            }
+            case None => buildSlot(m, noteBuild, key, fields, kind)
+        };
+        Ref.put(Map.insert(key, slot, Ref.get(s#programs)), s#programs);
+        slot#program
+
+    // WhyNot: 外した program をすぐ release しない — 持ち越した行（Render3d.WebGpuStatic）が前の program を持ち、後のコマでその program から pipeline と group を作る。
+    def buildSlot(m: Materials, noteBuild: String -> Unit \ IO, key: String, fields: Scene3d.MaterialFields, kind: ProgramKind): ProgramSlot \ IO =
+        noteBuild("scene3d:material:wgsl:" + key);
+        { program = compileProgram(m, fields, kind), built = Render3d.MaterialCacheCheck.makeBuilt(fields) }
+
+    def releaseProgram(p: Program): Unit \ IO =
+        p#fragment.release();
+        p#layout.release()
 
     /// 材質の frag を組む（読む絵の組は GL と同じく上限で切る）。組めなければ名前ごとに 1 回知らせて None。字が無い形（ブラウザの表に無い）も None。
-    // WhyNot: 同じ鍵で中身の違う材質（木の鍵のぶつかり）を見分けない — GL の Render3d.Material.reuseOrRebuild の比べは、WebGPU の材質の LRU と一緒に入れる（持ち越し）。
     def compileProgram(m: Materials, fields: Scene3d.MaterialFields, kind: ProgramKind): Option[Program] \ IO =
         let MaterialsData.MaterialsData(s) = m;
         let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.maxMaterialTextures(), fields#spec, fields#emission, fields#metallicRoughnessShade);

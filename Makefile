@@ -387,6 +387,10 @@ bench: ### B=<名前>[,<名前>…] | bench へ渡すだけのターゲット（
 gl-parity:
 	@$(call bench_sh,gl-parity)
 
+.PHONY: hash-collide-check
+hash-collide-check: ## 材質のハッシュを下位 4 bit に絞って（FGE_HASH_COLLIDE=1）engine・render_gl のテストと gl-parity を流す（ぶつかっても同じ答え・0 px か）
+	@FGE_HASH_COLLIDE=1 $(MAKE) --no-print-directory test-engine test-render_gl gl-parity
+
 # 3D のシェーダーの字を全部の版で build/shader-dump/<OUT> へ書き出す（render_gl の TestShaderDump。直す前と後を diff -r で比べる）。
 shader-dump: sync-layers ## OUT=<名前> | 3D のシェーダーの字を全部の版で build/shader-dump/<OUT> へ書き出す（既定 after。before と diff -r で比べる）
 	@out="$(CURDIR)/build/shader-dump/$(or $(OUT),after)"; rm -rf "$$out"; mkdir -p "$$out"; \

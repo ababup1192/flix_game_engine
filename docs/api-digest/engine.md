@@ -1,4 +1,4 @@
-<!-- engine v0.122.0 / 生成: 2026-11-30 -->
+<!-- engine v0.122.0 / 生成: 2026-12-01 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -678,6 +678,10 @@
   `pub def wrapShaderProgram(v: Int32): ShaderProgram`
 - ハンドルから Int32 の実体を取り出す（描画時に使う）。
   `pub def shaderProgramInt(h: ShaderProgram): Int32`
+
+## HashCollisionTest — `engine/src/core/HashCollisionTest.flix`
+- FGE_HASH_COLLIDE=1 なら h の下位 4 bit、それ以外は h のまま。
+  `pub def maskHash(h: Int64): Int64`
 
 ## ImageData — `engine/src/core/ImageData.flix`
 - width × height・argb = ARGB（行優先・行 0 が絵の上）。数の食い違いは使う側（Texture3d.fromImage など）が確かめる。

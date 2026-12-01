@@ -317,7 +317,7 @@ pub mod Scene3d {
     // WhyNot: 絵の組を描き手の側の shaderHash の表に控えない — shaderHash は絵の名前を比べない鍵で、同じ木で別の絵を貼る材質が同じ鍵になる。
     def withShaderKeys(r: MaterialFields): MaterialFields =
         let (spec, emission, metallicRoughness) = (r#spec, r#emission, r#metallicRoughnessShade);
-        { shaderHash = lazy ShaderGen.hashMaterial(spec, emission, metallicRoughness),
+        { shaderHash = lazy HashCollisionTest.maskHash(ShaderGen.hashMaterial(spec, emission, metallicRoughness)),
           texReads = lazy ShaderDoc.materialTexReads(spec, emission, metallicRoughness) | r }
 
     /// 材質 m が読む絵の (名前, 補間) の組（ShaderDoc.materialTexReads と同じ並び・上限で切る前）。材質の値ごとに 1 回だけ数える。

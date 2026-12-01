@@ -120,10 +120,10 @@
       "id": "process-env-entry",
       "suffixes": [".flix"],
       "prefixes": ["engine/src/", "engine_world/src/", "engine_tools/src/", "templates/"],
-      "skip": ["engine_world/src/ProcessEnv.flix", "engine_tools/src/SoftRaster.flix", "engine_tools/src/SoftRaster3d.flix", "engine_tools/src/ToolsProcessEnv.flix"],
+      "skip": ["engine_world/src/ProcessEnv.flix", "engine_tools/src/SoftRaster.flix", "engine_tools/src/SoftRaster3d.flix", "engine_tools/src/ToolsProcessEnv.flix", "engine/src/core/HashCollisionTest.flix"],
       "skipDirs": ["test", "build", "lib"],
       "pattern": "\\bSystem\\.getenv\\b|\\bSys\\.Env\\.|\\bFlow\\.Cli\\.envOr\\b",
-      "hint": "環境変数は入口の頭で 1 回だけ読み、要る値を引数で奥へ渡す。入口の頭で App.Headless.envOf(req)（常駐の /run からも呼ぶ <名前>Job(req)）か ProcessEnv.snapshot() を読み、奥は Map[String, String] を引数で受ける（Flow.Cli.getEnvOr(env, 名前, 既定値)・Flow.Cli.mainOf(app, env) の形）。常駐では奥で読むと、要求の env ではなく常駐を起こした時の env が見える。例外は skip に並べたファイルだけ（ProcessEnv が読む 1 か所・engine_world が見えない engine_tools の写し ToolsProcessEnv と、出力に効かない調子の旗 FGE_SOFT_SERIAL。理由はその行の WhyNot）（engine の docs/design/render-speed.md 2.5 節）"
+      "hint": "環境変数は入口の頭で 1 回だけ読み、要る値を引数で奥へ渡す。入口の頭で App.Headless.envOf(req)（常駐の /run からも呼ぶ <名前>Job(req)）か ProcessEnv.snapshot() を読み、奥は Map[String, String] を引数で受ける（Flow.Cli.getEnvOr(env, 名前, 既定値)・Flow.Cli.mainOf(app, env) の形）。常駐では奥で読むと、要求の env ではなく常駐を起こした時の env が見える。例外は skip に並べたファイルだけ（ProcessEnv が読む 1 か所・engine_world が見えない engine_tools の写し ToolsProcessEnv と、出力に効かない調子の旗 FGE_SOFT_SERIAL と、engine のリポの門だけで使うハッシュの衝突の試験の口 FGE_HASH_COLLIDE（HashCollisionTest）。理由はその行の WhyNot）（engine の docs/design/render-speed.md 2.5 節）"
     },
     {
       "id": "process-exit-entry",
@@ -166,10 +166,10 @@
       "id": "engine-contract-system",
       "suffixes": [".flix"],
       "prefixes": ["engine/src/"],
-      "skip": [],
+      "skip": ["engine/src/core/HashCollisionTest.flix"],
       "skipDirs": ["test", "build", "lib"],
       "pattern": "\\bSystem\\.(?:[a-df-z]\\w*|e[a-qs-z]\\w*|er[a-qs-z]\\w*|err\\w+)",
-      "hint": "engine（契約層）で使ってよい System は stderr（System.err・Log が持つ）だけ。設定の値（System.getProperty）・時刻・プロセスの終わりは handler の側（render_gl・engine_tools・engine_world）で読み、値か effect の op で受け取る（engine の docs/migrations/0.81.0.md）"
+      "hint": "engine（契約層）で使ってよい System は stderr（System.err・Log が持つ）だけ（例外は skip の HashCollisionTest が門の試験の口 FGE_HASH_COLLIDE を読む 1 か所。理由はその行の WhyNot）。設定の値（System.getProperty）・時刻・プロセスの終わりは handler の側（render_gl・engine_tools・engine_world）で読み、値か effect の op で受け取る（engine の docs/migrations/0.81.0.md）"
     },
     {
       "id": "engine-jvm-old-calls",

@@ -555,35 +555,13 @@ mod Render3d.Material {
         Ref.put(Map.insert(key, entry, Ref.get(materialsRef)), materialsRef);
         entry
 
-    def sameMaterial(entry: MaterialEntry, m: Scene3d.MaterialFields): Bool =
-        ShaderGen.eqMaterial(entry#spec, entry#emission, entry#metallicRoughness, m#spec, m#emission, m#metallicRoughnessShade)
-
-    /// 同じ鍵の found を使い続けるか組み直すか。前に同じと確かめた参照なら木を比べない。
+    /// 同じ鍵の found を使い続けるか組み直すか（Render3d.MaterialCacheCheck.verifyHit）。
     def reuseOrRebuild(gl: GlContext, state: State, gen: Int64, slot: { key = String, kind = ProgramKind }, found: MaterialEntry,
                        m: Scene3d.MaterialFields): MaterialEntry \ IO =
-        match knownAfterHit(m, found#known) {
-            case Some(known)                    => { known = known, lastUsed = gen | found }
-            case None if sameMaterial(found, m) => { known = List.take(knownMaterialLimit(), (m#spec, m#emission, m#metallicRoughnessShade) :: found#known), lastUsed = gen | found }
-            case None                           => rebuildMaterial(gl, state, gen, slot, Some(found), m)
+        match Render3d.MaterialCacheCheck.verifyHit(found#built, m) {
+            case Some(built) => { built = built, lastUsed = gen | found }
+            case None        => rebuildMaterial(gl, state, gen, slot, Some(found), m)
         }
-
-    /// m の参照が known にあれば、それを頭へ動かした known（頭なら並べ直さない）。無ければ None。
-    def knownAfterHit(m: Scene3d.MaterialFields, known: List[(ShaderDoc.Spec, Option[ShaderDoc.Shade], Option[ShaderDoc.Shade])]): Option[List[(ShaderDoc.Spec, Option[ShaderDoc.Shade], Option[ShaderDoc.Shade])]] =
-        match known {
-            case k :: _ if isSameRef(m, k) => Some(known)
-            case _                         =>
-                let (hit, rest) = List.partition(isSameRef(m), known);
-                if (List.isEmpty(hit)) None else Some(List.append(hit, rest))
-        }
-
-    def isSameRef(m: Scene3d.MaterialFields, k: (ShaderDoc.Spec, Option[ShaderDoc.Shade], Option[ShaderDoc.Shade])): Bool =
-        let (spec, emission, metallicRoughness) = k;
-        ShaderGen.isSameSpec(spec, m#spec) and ShaderGen.isSameEmission(emission, m#emission) and ShaderGen.isSameEmission(metallicRoughness, m#metallicRoughnessShade)
-
-    /// 鍵ごとに覚えておく、同じと確かめた材質の参照の数。
-    // WhyNot: 最後に来た 1 つだけを覚えない — 同じプログラムを使う別の材質（絵の名前だけ違う物）が交互に来ると、1 つごとに木を比べ直す。
-    // WhyNot: 数を限らずに覚えない — 毎コマ材質を作り直すゲームでは、古い材質を持ち続けて増え続ける。
-    def knownMaterialLimit(): Int32 = 8
 
     /// 鍵 key の材質を組み直す。古いプログラムはすぐ消さず引退させる（同じコマの先の物がまだ使う）。
     def rebuildMaterial(gl: GlContext, state: State, gen: Int64, slot: { key = String, kind = ProgramKind }, old: Option[MaterialEntry],
@@ -627,8 +605,7 @@ mod Render3d.Material {
         let uniforms = programUniformsOf(gl, program, sources);
         bindDataTextureUnits(gl, uniforms);
         bindTextureUnits(gl, uniforms, List.length(glsl#texReads), kind#normalMap, kind#lightmap, kind#metallicRoughness);
-        { spec = m#spec, emission = m#emission, metallicRoughness = m#metallicRoughnessShade,
-          known = (m#spec, m#emission, m#metallicRoughnessShade) :: Nil, paramNames = glsl#paramNames, texReads = glsl#texReads, normalMapped = kind#normalMap,
+        { built = Render3d.MaterialCacheCheck.makeBuilt(m), paramNames = glsl#paramNames, texReads = glsl#texReads, normalMapped = kind#normalMap,
           lightmapped = kind#lightmap, coverage = kind#coverage,
           uniforms = uniforms, lastUsed = gen }
 
