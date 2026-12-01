@@ -1707,14 +1707,20 @@ precommit-dry: ### [FILES_FROM=<ファイル>] | ステージした物と作業�
 # テストを持たないパッケージ（bench）の型検査。bin/fge test-select が packages の check: true から DIRS を束ねる。
 # make -C <フォルダ> check を持つ所はそれ（webgpu_v1/v2 は木を組んでから・crowd2d などは bench/common の写しの比べも）・無ければ bin/flix check。
 .PHONY: check-pkgs
-check-pkgs: ### DIRS="<フォルダ…>" | テストを持たないパッケージを 1 つずつ型検査する（赤があっても最後まで流して並べる）
+# 並べる数は CHECK_PKGS_JOBS（既定 5。bench 10 本で 1 本ずつ 221 秒・3 本 124 秒・5 本 95 秒（他の担当の負荷が重い機械で）。1 で逐次）。ログは 1 本ずつ build/check-pkgs/ に分け、赤だけ最後に並べる。
+# WhyNot: bench どうしで書く場所を分けてある前提 — 各 bench は自分の build/ と bench/common の写しの読みだけを使う。共有の物を書く bench を足したら CHECK_PKGS_JOBS=1 に倒す。
+CHECK_PKGS_JOBS ?= 5
+check-pkgs: ### DIRS="<フォルダ…>" [CHECK_PKGS_JOBS=5] | テストを持たないパッケージを型検査する（既定 5 本ずつ並べる・赤があっても最後まで流して並べる）
 	@[ -n "$(DIRS)" ] || { echo "[check-pkgs] DIRS=\"<フォルダ…>\" を渡す"; exit 2; }; \
-	failed=""; for d in $(DIRS); do \
-	  [ -d "$$d" ] || { echo "[check-pkgs] $$d がありません"; failed="$$failed $$d"; continue; }; \
-	  echo "===== $$d ====="; \
-	  if [ -f "$$d/Makefile" ] && grep -q '^check:' "$$d/Makefile"; then $(MAKE) --no-print-directory -C "$$d" check || failed="$$failed $$d"; \
-	  else (cd "$$d" && "$(FLIX)" check) || failed="$$failed $$d"; fi; \
-	done; \
+	mkdir -p build/check-pkgs; rm -f build/check-pkgs/*.log build/check-pkgs/*.fail; \
+	printf '%s\n' $(DIRS) | xargs -P $(CHECK_PKGS_JOBS) -n 1 sh -c ' \
+		d="$$0"; n=$$(printf "%s" "$$d" | tr / _); log="build/check-pkgs/$$n.log"; \
+		if [ ! -d "$$d" ]; then echo "$$d がありません" > "$$log"; touch "build/check-pkgs/$$n.fail"; echo "[check-pkgs] 赤 $$d"; exit 0; fi; \
+		if [ -f "$$d/Makefile" ] && grep -q "^check:" "$$d/Makefile"; then $(MAKE) --no-print-directory -C "$$d" check > "$$log" 2>&1; \
+		else (cd "$$d" && "$(FLIX)" check) > "$$log" 2>&1; fi \
+		&& echo "[check-pkgs] OK $$d" || { touch "build/check-pkgs/$$n.fail"; echo "[check-pkgs] 赤 $$d"; }'; \
+	failed=""; for d in $(DIRS); do n=$$(printf "%s" "$$d" | tr / _); \
+		if [ -f "build/check-pkgs/$$n.fail" ]; then failed="$$failed $$d"; echo "===== $$d ====="; tail -40 "build/check-pkgs/$$n.log"; fi; done; \
 	if [ -n "$$failed" ]; then echo "[check-pkgs] 赤:$$failed"; exit 1; fi; echo "[check-pkgs] OK"
 
 # game-starter を build/new-game-check へ産み、make new-game の産声の確認（check → test → lint-flixlint → render-all）を通す。

@@ -429,7 +429,7 @@ func writeWebWasmBrotli(jsDir, out string) error {
 	if err != nil {
 		return err
 	}
-	br, err := brotliBytes(data)
+	br, err := brotliBytesCached(data, brotliCacheDir(jsDir))
 	if err != nil {
 		return fmt.Errorf("wasm を brotli で詰められない: %v", err)
 	}
