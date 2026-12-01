@@ -33,27 +33,38 @@ mod School {
 
     /// 後から届いた形の分だけ組み直す: 当たり判定は layout だけで決まるので prev のまま持ち越し、集まりは affected の階だけ組む。
     /// WhyNot: 届くたびに build し直さない — 当たり判定の箱の組み直しが 1 回 20 ms 超で、鍵 20 本弱が届く間に積もる。
-    pub def withArrivals(layout: Layout.Layout, assets: Assets, glow: SignGlow, moved: Layout.Prop -> Bool, affected: Set[Int32], prev: School): School =
+    pub def withArrivals(layout: Layout.Layout, assets: Assets, glow: SignGlow, moved: Layout.Prop -> Bool, affected: Set[Int32], arrived: List[Model3d.Model3d], prev: School): School =
         let materials = materialsOf(assets#surfaces, glow);
         let solids = if (layout#placeholder) solidsOf(layout) else Nil;
         { groups = layout#floors |> List.filter(f -> Set.memberOf(f#index, affected))
               |> List.foldLeft((acc, f) -> Map.insert(f#index, groupOf(layout, assets, materials, solids, moved, f), acc), prev#groups),
-          textures = texturesOf(assets) | prev }
+          textures = withArrivedTextures(arrived, prev#textures) | prev }
 
     /// 集まりを組み直さずに、場面に渡す絵だけを assets の今の物へ引き直す（持ち物のように、集まりへ入らず毎コマ別に描く形が届いた時）。
     /// WhyNot: 集まりが変わらない時に絵も据え置かない — 毎コマ別に描く形の絵が場面の絵に無く、黒（透明）で読まれる。
-    pub def withTextures(assets: Assets, prev: School): School = { textures = texturesOf(assets) | prev }
+    pub def withTextures(arrived: List[Model3d.Model3d], prev: School): School = { textures = withArrivedTextures(arrived, prev#textures) | prev }
 
-    /// 根の名前 name の形（建物 school_floor<n> か小物 prop_<名前>）が届くと、集まりが変わる階。
-    pub def floorsAffectedBy(layout: Layout.Layout, name: String): Set[Int32] =
-        match layout#floors |> List.find(f -> f#glb == "${name}.glb") {
-            case Some(f) => Set.singleton(f#index)
-            case None    =>
-                if (String.startsWith(prefix = "prop_", name)) {
-                    let key = String.dropLeft(5, name);
-                    layout#props |> List.filter(p -> p#prop == key) |> List.map(p -> p#floor) |> List.toSet
-                } else Set.empty()
-        }
+    /// 根の名前 name の形が置き場（建物の階か小物）に入るか。
+    pub def isPlacedRoot(layout: Layout.Layout, name: String): Bool =
+        String.startsWith(prefix = "prop_", name) or List.exists(f -> f#glb == "${name}.glb", layout#floors)
+
+    /// 根の名前 names の形（建物 school_floor<n> か小物 prop_<名前>）が届くと、集まりが変わる階。
+    /// WhyNot: 名前ごとに小物の表を舐めない — 束には根が何十とあり、表を 1 巡して届いた小物の名前に当たる行だけ拾う。
+    pub def floorsAffectedBy(layout: Layout.Layout, names: Set[String]): Set[Int32] =
+        let floorGlbs = layout#floors |> List.map(f -> (f#glb, f#index)) |> List.toMap;
+        let floors = Set.foldLeft((acc, name) -> match Map.get("${name}.glb", floorGlbs) {
+            case Some(i) => Set.insert(i, acc)
+            case None    => acc
+        }, Set.empty(), names);
+        let propKeys = names |> Set.toList |> List.filter(name -> not Map.memberOf("${name}.glb", floorGlbs) and String.startsWith(prefix = "prop_", name))
+                             |> List.map(name -> String.dropLeft(5, name)) |> List.toSet;
+        if (Set.isEmpty(propKeys)) floors
+        else layout#props |> List.foldLeft((acc, p) -> if (Set.memberOf(p#prop, propKeys)) Set.insert(p#floor, acc) else acc, floors)
+
+    /// 今の絵 prev に、届いた形 arrived の絵を足す（同じ名前は 1 枚・名前順）。
+    def withArrivedTextures(arrived: List[Model3d.Model3d], prev: List[Texture3d.Texture3d]): List[Texture3d.Texture3d] =
+        List.append(prev, arrived |> List.flatMap(m -> m#textures))
+            |> List.map(t -> (Texture3d.name(t), t)) |> List.toMap |> Map.valuesOf
 
     def texturesOf(assets: Assets): List[Texture3d.Texture3d] =
         List.append(Map.valuesOf(assets#surfaces),
