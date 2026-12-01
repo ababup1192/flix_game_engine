@@ -41,11 +41,12 @@ mod GameLint {
                 |> allowIn(Fn.Palette_write, "Makefile の口（make palette）が flix run --entrypoint で呼ぶ入口")
                 |> allowIn(Fn.Solve_main, "Makefile の口（make solve）が名前で呼ぶ入口")
                 |> allowIn(Fn.VideoAuditEntries_runAll, "動画の見回りが名前で呼ぶ入口の束（make video-entries の生成物）"),
-            customRule({ id = "test-calc", check = testCalc }),
+            customRule({ id = "test-calc", check = testCalc })
+                |> allowIn(Fn.TestTrace_allSteps, "全部の種の記録を 1 回だけ作って 3 つの決まりに当てる（種ごとの記録をつなぐだけで、期待値には使わない）"),
             customRule({ id = "test-branch", check = testBranch })
                 |> allowIn(Fn.Fixtures_board, "テストの盤の格子の書き誤りは bug! で止める（値で分けない）")
-                |> allowIn(Fn.TestTrace_testForecastMatchesWhatWaitingDoes, "性質テストの決まり（待ったフレームならどの拍でも崩れない式）。崩れた拍だけ説明を返す")
-                |> allowIn(Fn.TestTrace_testAtMostOneMoveAndOneTideSoundPerFrame, "性質テストの決まり（どのフレームでも音の数が崩れない式）。崩れた拍だけ説明を返す")
+                |> allowIn(Fn.TestTrace_forecastBreak, "性質テストの決まり（待ったフレームならどの拍でも崩れない式）。崩れた拍だけ説明を返す")
+                |> allowIn(Fn.TestTrace_soundBreak, "性質テストの決まり（どのフレームでも音の数が崩れない式）。崩れた拍だけ説明を返す")
         })
     })
 
