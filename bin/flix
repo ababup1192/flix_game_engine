@@ -146,6 +146,14 @@ fi
 if [ ! -L lib/cache ] && [ -f flix.toml ] && [ -x "$SCRIPT_DIR/mvn-cache-share.sh" ]; then
     "$SCRIPT_DIR/mvn-cache-share.sh" --pkg "$PWD"
 fi
+# コンパイルだけで終わる口（check・build 類）は JIT を C1 で止める。flix のコンパイラは 1 回走って終わるので、
+# C2 の最適化に使う CPU が元を取れず、render_gl の check で wall も CPU もほぼ半分になった（2026-12-02 の測り）。
+# WhyNot: run と test には付けない — ゲームとテストの実行は長く回る輪で、C2 の最適化が効く。
+# FGE_FULL_JIT=1 で外す（前後を測る時）。
+case "${1:-}" in
+    check|build|build-pkg|build-jar|build-fatjar)
+        [ "${FGE_FULL_JIT:-}" = 1 ] || FLAGS="-XX:TieredStopAtLevel=1 $FLAGS" ;;
+esac
 # WhyNot: 標準出力の文字コードを JVM の既定に任せない — ロケールの無い所（コンテナ・CI・素の sh）では ASCII で書き、
 # ログの日本語が ?????? になる。
 exec "$JAVA_CMD" -Xss32m -XX:MaxRAMPercentage=50 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 $FLAGS -jar "$FLIX_JAR" "$@"

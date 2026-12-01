@@ -786,14 +786,15 @@ go-test: ### [PKG=<名前>,…] [FRESH=<名前>,…] | go/ のテスト（PKG �
 
 .PHONY: go-test-full
 # 前のリリースのタグから go/ に差が無い時は cache ありで流し、外の Chrome・ffmpeg・cwebp を起こす所（main・cdp・tape・migrate・compare）だけ cache なしで流す。
+# WhyNot: go test の既定の 10 分に任せない — 外の Chrome と ffmpeg を起こす tape は、機械が混むと 1 パッケージで 10 分を超え、偽の赤になる。
 # WhyNot: 差が無い時の全部を cache なしにしない — go のソースが同じなら結果も同じで、変わりうるのは外の道具の版だけ。その版は go の test cache が追わないので、外を起こす所だけ毎回流し直す。
 go-test-full: ### | go/ のテスト（リリースの門。前のタグから go/ に差があれば全部 cache なし・無ければ cache あり＋外の Chrome・ffmpeg を起こす所だけ cache なし）
 	@cd go && last=$$(git describe --tags --abbrev=0 2>/dev/null); \
 	if [ -n "$$last" ] && git diff --quiet "$$last" -- . ; then \
 		echo "[go-test-full] $$last から go/ に差が無いので、外の道具を起こす所だけ cache なし"; \
-		CGO_ENABLED=0 go test ./... && CGO_ENABLED=0 go test -count=1 . ./internal/cdp/... ./internal/tape/... ./internal/migrate/... ./internal/compare/...; \
+		CGO_ENABLED=0 go test ./... && CGO_ENABLED=0 go test -count=1 -timeout 20m . ./internal/cdp/... ./internal/tape/... ./internal/migrate/... ./internal/compare/...; \
 	else \
-		CGO_ENABLED=0 go test -count=1 ./...; \
+		CGO_ENABLED=0 go test -count=1 -timeout 20m ./...; \
 	fi
 
 # arm64 の Mac で x86-64 の結果を確かめる（Rosetta）。arm64 は a*b+c を FMA にまとめることがあり、
