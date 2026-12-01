@@ -129,12 +129,33 @@ mod Render3d.TestSceneUniforms {
     /// 前のコマから描く物（持ち越した集まりが 2 つとも出来上がったコマ）の数。
     def settledFrames(): Int32 = 4
 
-    // 持ち越した集まり 2 つと場面の物が同じ材質のプログラムを使う場面の色の pass は、光（uAmbient）をプログラムごとに 1 回だけ置く
-    // （絵の材質・頂点の色・半透明の絵の材質の 3 本）。
+    /// 同じ描き手で scenes を frames コマ描き、全部のコマを通して uniform の名前ごとに値を入れた回数。
+    def setsOverFrames(frames: Int32, scenes: List[Scene3d.Scene3dCmd]): Map[String, Int32] \ IO =
+        let sim = freshSim();
+        let gl = simGl(sim);
+        let state = Render3d.FakeGl.freshState();
+        List.range(1, frames + 1) |> List.forEach(gen ->
+            paintNumbered(gl, state, Int32.toInt64(gen), Render3d.FakeGl.charsTexture, dest(), scenes |> List.map(cmdOf)));
+        Ref.get(sim#sets)
+
+    // 光が変わらない間は、光（uAmbient）をプログラムごとに最初の 1 回だけ置く（コマを重ねても増えない・絵の材質・頂点の色・半透明の絵の材質の 3 本まで）。
     @Test
-    def testLightsArePutOncePerProgramInAPass(): Unit \ {Assert, IO} =
+    def testLightsArePutOncePerProgramAcrossFrames(): Unit \ {Assert, IO} =
+        let n = setsOverFrames(settledFrames(), mixedScene() :: Nil) |> Map.get("uAmbient");
+        Assert.assertTrue(n |> Option.exists(k -> k >= 1 and k <= 3))
+
+    // 場面を 2 つ描いても、同じ光はプログラムごとに最初の 1 回のまま。
+    @Test
+    def testSecondSceneKeepsSameLights(): Unit \ {Assert, IO} =
+        let one = setsOverFrames(settledFrames(), mixedScene() :: Nil);
+        let two = setsOverFrames(settledFrames(), mixedScene() :: mixedScene() :: Nil);
+        Assert.assertEq(expected = Map.get("uAmbient", one), Map.get("uAmbient", two))
+
+    // 落ち着いたコマは、変わらない光を 1 本も置き直さない。
+    @Test
+    def testSettledFrameDoesNotPutLightsAgain(): Unit \ {Assert, IO} =
         let (_, sets) = lastFrameOf(settledFrames(), mixedScene() :: Nil);
-        Assert.assertEq(expected = Some(3), Map.get("uAmbient", sets))
+        Assert.assertEq(expected = None, Map.get("uAmbient", sets))
 
     // 色の pass の draw の直前に、どのプログラムも場面の光と目（uAmbient・uView）を持っている。
     @Test
@@ -149,13 +170,6 @@ mod Render3d.TestSceneUniforms {
         let (draws, _) = lastFrameOf(settledFrames(), depthScene() :: Nil);
         let lit = draws |> List.filter(d -> String.contains(substr = "uInstanceBase", d));
         Assert.assertTrue(not List.isEmpty(lit) and List.forAll(d -> String.contains(substr = "uDepthRange=", d), lit))
-
-    // 場面を 2 つ描くコマは、場面ごとに光を置き直す（前の場面の値を持ち越さない）。
-    @Test
-    def testEachSceneRePutsLights(): Unit \ {Assert, IO} =
-        let (_, one) = lastFrameOf(settledFrames(), mixedScene() :: Nil);
-        let (_, two) = lastFrameOf(settledFrames(), mixedScene() :: mixedScene() :: Nil);
-        Assert.assertEq(expected = Map.get("uAmbient", one) |> Option.map(n -> n * 2), Map.get("uAmbient", two))
 
     /// 同じ絵の材質の物 n 個（形はばらばら）の場面を 2 コマ描き、2 コマ目に絵を引いた回数（段の作り方を GL に聞いた回数 prefersGpuMipmap）。
     def textureLookupsOf(n: Int32): Int32 \ IO =

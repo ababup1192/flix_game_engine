@@ -123,10 +123,20 @@ mod Render3d.FakeGl {
             List.range(0, Vector.length(arr) / stride) |> List.map(k -> List.range(0, n) |> List.map(i -> Vector.get(k * stride + at + i, arr)))
         })
 
+    /// uniform の名前ごとに別の location（本物の GL と同じく、違う名前は違う location）。77 は instanceBaseLocation が使う。
+    def uniformLocationOf(known: MutMap[String, Int32, Static], firstLocation: Int32, name: String): Int32 \ IO = match MutMap.get(name, known) {
+        case Some(at) => at
+        case None     => let at = firstLocation + MutMap.size(known); MutMap.put(name, at, known); at
+    }
+
     /// 何も描かない GL。create で始まる呼び出しは連番、FBO の検査は完成、テクスチャの高さの上限は log#textureLimit、
-    /// Bool は log#booleans の答え、ほかは 1 と偽を返す。
-    pub def recordingGl(log: Recorded): GlContext \ IO =
+    /// Bool は log#booleans の答え、uniform の location は名前ごとに別の番号、ほかは 1 と偽を返す。
+    pub def recordingGl(log: Recorded): GlContext \ IO = recordingGlWithLocationBase(log, 100)
+
+    /// recordingGl の、uniform の location を firstLocation から振る版（ブラウザ版のように大きい location を返す GL）。
+    pub def recordingGlWithLocationBase(log: Recorded, firstLocation: Int32): GlContext \ IO =
         let next = Ref.fresh(Static, 1);
+        let uniformLocations = MutMap.empty(Static);
         let answers = new InvocationHandler {
             def invoke(_this: InvocationHandler, _proxy: Object, method: Method, args: Array[Object, Static]): Object \ IO =
                 let name = method.getName();
@@ -139,6 +149,7 @@ mod Render3d.FakeGl {
                     case "int" if name == "checkFramebufferStatus" => checked_cast(Integer.valueOf(GlConst.FRAMEBUFFER_COMPLETE))
                     case "int" if name == "getInteger"             => checked_cast(Integer.valueOf(Ref.get(log#textureLimit)))
                     case "int" if asksInstanceBase                 => checked_cast(Integer.valueOf(instanceBaseLocation()))
+                    case "int" if name == "getUniformLocation"     => checked_cast(Integer.valueOf(uniformLocationOf(uniformLocations, firstLocation, stringArg(args, 1))))
                     case "int"                                     => checked_cast(Integer.valueOf(1))
                     case "boolean"                                 => checked_cast(Boolean.valueOf(Map.getWithDefault(name, false, Ref.get(log#booleans))))
                     case "java.nio.IntBuffer"                      => checked_cast(IntBuffer.allocate(Int32.max(1, intArg(args, 0))))

@@ -2,7 +2,7 @@
 mod Render3d.Light {
     import fge.gl.GlContext
     use Render3d.{LightData}
-    use Render3d.Uniforms.{R3dUniform, UniformLocations, has, put1f, put1fv, put1i, put2fv, put3fv, put4f}
+    use Render3d.Uniforms.{R3dUniform, UniformLocations, has, putChanged1f, putChanged1fv, putChanged1i, putChanged2fv, putChanged3fv, putChanged4f}
 
     /// 場面の PS1 風の値の uniform（色の段の数 2^bits − 1・ディザの表の番号・ディザの強さ・アフィンの割合）。GL の uPsx と WGSL の R3dLight の psx。
     pub def psxValuesOf(scene: Scene3d.Scene3dCmd): Array[Float32, Static] \ IO =
@@ -117,34 +117,35 @@ mod Render3d.Light {
         Array.put(RenderUtil.f32(v#y), 3 * i + 1, out);
         Array.put(RenderUtil.f32(v#z), 3 * i + 2, out)
 
+    /// 場面の光をプログラムへ差す。前に差した値と同じ物は GL を呼ばない（ここで差す handle は putLights 以外から差さない）。
     pub def putLights(gl: GlContext, locs: UniformLocations, d: LightData): Unit \ IO =
-        put3fv(gl, locs, R3dUniform.Ambient, d#ambient);
-        put1f(gl, locs, R3dUniform.Hemisphere, d#hemisphere);
-        put1i(gl, locs, R3dUniform.ToonSteps, d#toonSteps);
-        put1i(gl, locs, R3dUniform.PointCount, d#pointCount);
-        put3fv(gl, locs, R3dUniform.PointPos, d#pointPos);
-        put3fv(gl, locs, R3dUniform.PointColor, d#pointColor);
-        put1fv(gl, locs, R3dUniform.PointRange, d#pointRange);
-        put1i(gl, locs, R3dUniform.SpotCount, d#spotCount);
-        put3fv(gl, locs, R3dUniform.SpotPos, d#spotPos);
-        put3fv(gl, locs, R3dUniform.SpotDir, d#spotDir);
-        put3fv(gl, locs, R3dUniform.SpotColor, d#spotColor);
-        put1fv(gl, locs, R3dUniform.SpotRange, d#spotRange);
-        put2fv(gl, locs, R3dUniform.SpotCone, d#spotCone);
-        put1i(gl, locs, R3dUniform.FogOn, d#fogOn);
-        put3fv(gl, locs, R3dUniform.FogColor, d#fogColor);
-        put2fv(gl, locs, R3dUniform.FogRange, d#fogRange);
-        put3fv(gl, locs, R3dUniform.Eye, d#eye);
-        put3fv(gl, locs, R3dUniform.SunDir, d#sunDir);
-        put3fv(gl, locs, R3dUniform.SunColor, d#sunColor);
-        put1f(gl, locs, R3dUniform.InverseUnitsPerMeterSquared, d#inverseUnitsPerMeterSquared);
-        putVec4(gl, locs, R3dUniform.Psx, d#psx);
-        putVec4(gl, locs, R3dUniform.PsxTarget, d#psxTarget);
-        put1f(gl, locs, R3dUniform.VertexSnap, d#vertexSnap);
-        put3fv(gl, locs, R3dUniform.Sh, d#sh);
-        put1f(gl, locs, R3dUniform.SkyContribution, d#skyContribution);
-        putVec4(gl, locs, R3dUniform.AoValues, d#aoValues);
-        put1i(gl, locs, R3dUniform.AoMask, Render3d.GlScreenPasses.maskTextureUnit());
+        putChanged3fv(gl, locs, R3dUniform.Ambient, d#ambient);
+        putChanged1f(gl, locs, R3dUniform.Hemisphere, d#hemisphere);
+        putChanged1i(gl, locs, R3dUniform.ToonSteps, d#toonSteps);
+        putChanged1i(gl, locs, R3dUniform.PointCount, d#pointCount);
+        putChanged3fv(gl, locs, R3dUniform.PointPos, d#pointPos);
+        putChanged3fv(gl, locs, R3dUniform.PointColor, d#pointColor);
+        putChanged1fv(gl, locs, R3dUniform.PointRange, d#pointRange);
+        putChanged1i(gl, locs, R3dUniform.SpotCount, d#spotCount);
+        putChanged3fv(gl, locs, R3dUniform.SpotPos, d#spotPos);
+        putChanged3fv(gl, locs, R3dUniform.SpotDir, d#spotDir);
+        putChanged3fv(gl, locs, R3dUniform.SpotColor, d#spotColor);
+        putChanged1fv(gl, locs, R3dUniform.SpotRange, d#spotRange);
+        putChanged2fv(gl, locs, R3dUniform.SpotCone, d#spotCone);
+        putChanged1i(gl, locs, R3dUniform.FogOn, d#fogOn);
+        putChanged3fv(gl, locs, R3dUniform.FogColor, d#fogColor);
+        putChanged2fv(gl, locs, R3dUniform.FogRange, d#fogRange);
+        putChanged3fv(gl, locs, R3dUniform.Eye, d#eye);
+        putChanged3fv(gl, locs, R3dUniform.SunDir, d#sunDir);
+        putChanged3fv(gl, locs, R3dUniform.SunColor, d#sunColor);
+        putChanged1f(gl, locs, R3dUniform.InverseUnitsPerMeterSquared, d#inverseUnitsPerMeterSquared);
+        putChanged4f(gl, locs, R3dUniform.Psx, d#psx);
+        putChanged4f(gl, locs, R3dUniform.PsxTarget, d#psxTarget);
+        putChanged1f(gl, locs, R3dUniform.VertexSnap, d#vertexSnap);
+        putChanged3fv(gl, locs, R3dUniform.Sh, d#sh);
+        putChanged1f(gl, locs, R3dUniform.SkyContribution, d#skyContribution);
+        putChanged4f(gl, locs, R3dUniform.AoValues, d#aoValues);
+        putChanged1i(gl, locs, R3dUniform.AoMask, Render3d.GlScreenPasses.maskTextureUnit());
         putReflection(gl, locs, d)
 
     /// 光の値 d の aoValues を、場面の描き先の大きさ width × height と scene の SSAO の lightAffect にする（+ao の frag の uAo）。
@@ -153,28 +154,25 @@ mod Render3d.Light {
                      |> Option.map(ScreenEffects3d.lightAffectOf) |> Option.getWithDefault(0.0);
         { aoValues = Array#{ Int32.toFloat32(width), Int32.toFloat32(height), RenderUtil.f32(affect), 0.0f32 } @ Static | d }
 
-    def putVec4(gl: GlContext, locs: UniformLocations, u: R3dUniform, v: Array[Float32, Static]): Unit \ IO =
-        put4f(gl, locs, u, Array.get(0, v), Array.get(1, v), Array.get(2, v), Array.get(3, v))
-
     /// 映り込みに使う空の 3 色と curve を渡す（metallic と roughness を持つ材質のプログラムだけが宣言している。無いプログラムは何も呼ばない）。
     // WhyNot: uZenith を宣言しないプログラムで残りの 11 個の handle を 1 つずつ引かない — 持たないプログラムが大半で、毎回 11 回の無駄な表引きになる。
     def putReflection(gl: GlContext, locs: UniformLocations, d: LightData): Unit \ IO =
         if (not has(R3dUniform.Zenith, locs)) ()
         else {
-            put3fv(gl, locs, R3dUniform.Zenith, d#reflectZenith);
-            put3fv(gl, locs, R3dUniform.Horizon, d#reflectHorizon);
-            put3fv(gl, locs, R3dUniform.Ground, d#reflectGround);
-            put1f(gl, locs, R3dUniform.Curve, d#reflectCurve);
-            put1i(gl, locs, R3dUniform.EnvOn, d#envOn);
+            putChanged3fv(gl, locs, R3dUniform.Zenith, d#reflectZenith);
+            putChanged3fv(gl, locs, R3dUniform.Horizon, d#reflectHorizon);
+            putChanged3fv(gl, locs, R3dUniform.Ground, d#reflectGround);
+            putChanged1f(gl, locs, R3dUniform.Curve, d#reflectCurve);
+            putChanged1i(gl, locs, R3dUniform.EnvOn, d#envOn);
             if (d#envOn == 0) ()
             else {
-                put1i(gl, locs, R3dUniform.EnvBoxOn, d#envBoxOn);
-                put3fv(gl, locs, R3dUniform.EnvBoxMin, d#envBoxMin);
-                put3fv(gl, locs, R3dUniform.EnvBoxMax, d#envBoxMax);
-                put3fv(gl, locs, R3dUniform.EnvBoxCenter, d#envBoxCenter);
-                put1f(gl, locs, R3dUniform.EnvLevels, d#envLevels);
-                put1f(gl, locs, R3dUniform.EnvIntensity, d#envIntensity);
-                put1i(gl, locs, R3dUniform.EnvSrgb, d#envSrgb)
+                putChanged1i(gl, locs, R3dUniform.EnvBoxOn, d#envBoxOn);
+                putChanged3fv(gl, locs, R3dUniform.EnvBoxMin, d#envBoxMin);
+                putChanged3fv(gl, locs, R3dUniform.EnvBoxMax, d#envBoxMax);
+                putChanged3fv(gl, locs, R3dUniform.EnvBoxCenter, d#envBoxCenter);
+                putChanged1f(gl, locs, R3dUniform.EnvLevels, d#envLevels);
+                putChanged1f(gl, locs, R3dUniform.EnvIntensity, d#envIntensity);
+                putChanged1i(gl, locs, R3dUniform.EnvSrgb, d#envSrgb)
             }
         }
 }
