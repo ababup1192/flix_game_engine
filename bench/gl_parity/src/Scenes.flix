@@ -249,7 +249,7 @@ mod Scenes {
         Render.Item.Sprite({ texture = "atlas", tint = { r = 1.0, g = 1.0, b = 1.0 },
             alpha = 1.0, scale = { x = spec#sx, y = spec#sy }, rotation = 0.0, centered = true,
             flipH = spec#fH, flipV = spec#fV,
-            regionRect = Some({ position = spec#srcPos, size = spec#srcSize }),
+            sourceRect = Some({ position = spec#srcPos, size = spec#srcSize }),
             zIndex = spec#z, blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 })
 
     def fullAtlas(sx: Float64, fH: Bool, fV: Bool, z: Int32): Render.Item =
@@ -258,7 +258,7 @@ mod Scenes {
 
     def spriteNearest(): Scene =
         { name = "spriteNearest", via = ShotVia.ViaTarget, repeats = 1, targets = Map.empty(), exact = true, passes = Nil, items =
-            // 等倍の全面（regionRect = 全面）
+            // 等倍の全面（sourceRect = 全面）
             at(40.0, 40.0, fullAtlas(1.0, false, false, 1)) ::
             // 左上 8x8 の区画を 2 倍
             at(80.0, 40.0, atlasSprite({ srcPos = { x = 0.0, y = 0.0 }, srcSize = { x = 8.0, y = 8.0 },
@@ -288,7 +288,7 @@ mod Scenes {
             Nil };
         { name = "passPaste", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = true, passes = p3 :: Nil, items =
             // 左上 80x45 を 2 倍（整数倍）で画面中央へ
-            Render.blitRegion({ name = "p3", design = { x = designW(), y = designH() },
+            Render.blitRegion({ name = "p3",
                                 src = { position = { x = 0.0, y = 0.0 }, size = { x = 80.0, y = 45.0 } },
                                 at = { x = 160.0, y = 90.0 }, size = { x = 160.0, y = 90.0 }, z = 2 }) ::
             Nil }
@@ -428,7 +428,7 @@ mod Scenes {
     def passLaterRead(): Scene =
         let la: Render.Pass = { name = "la", clear = RenderTarget.LoadOp.Clear(c8(40, 40, 40)), items =
             Render.shaderFill(passthroughSpec("lb"), { position = { x = 0.0, y = 0.0 }, size = { x = 160.0, y = designH() } }, 0.0, 1) ::
-            Render.blitRegion({ name = "lb", design = { x = designW(), y = designH() },
+            Render.blitRegion({ name = "lb",
                                 src = { position = { x = 0.0, y = 0.0 }, size = { x = designW(), y = designH() } },
                                 at = { x = 240.0, y = 90.0 }, size = { x = 160.0, y = designH() }, z = 2 }) ::
             Nil };
@@ -469,7 +469,7 @@ mod Scenes {
           targets = Map#{ name + "T" => { scale = scale | RenderTarget.defaultDescriptor() } }, exact = exact,
           passes = pass :: Nil, items =
             Render.shaderFill(passthroughSpec(name + "T"), { position = { x = 0.0, y = 0.0 }, size = { x = 160.0, y = designH() } }, 0.0, 1) ::
-            Render.blitRegion({ name = name + "T", design = { x = designW(), y = designH() },
+            Render.blitRegion({ name = name + "T",
                                 src = { position = { x = 160.0, y = 0.0 }, size = { x = 160.0, y = designH() } },
                                 at = { x = 240.0, y = 90.0 }, size = { x = 160.0, y = designH() }, z = 1 }) ::
             Nil }

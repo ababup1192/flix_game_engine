@@ -1703,12 +1703,12 @@
   `pub def lightmapWarning(i: Instance3d): Option[String]`
 - 置いた物が読む絵の名前（材質の tex 場と emission・法線マップ・使える lightmap）。材質の絵の上限（maxMaterialTextures）で切らずに全部。
   `pub def textureNamesOf(i: Instance3d): List[String]`
-- ビルボードの中身。texture と regionRect = 貼る絵（テクスチャの px）・position = 立てる world の点・
-  `pub type alias BillboardFields = { texture = String, regionRect = Rect2.Rect2, position = Vec3.Vec3, size = Vec2.Vec2, anchor = Vec2.Vec2, tint = Color, lit = Bool, castShadows = Bool, receiveShadows = Bool, shadowCasterScale = Vec2.Vec2 }`
+- ビルボードの中身。texture と sourceRect = 貼る絵（テクスチャの px）・position = 立てる world の点・
+  `pub type alias BillboardFields = { texture = String, sourceRect = Rect2.Rect2, position = Vec3.Vec3, size = Vec2.Vec2, anchor = Vec2.Vec2, tint = Color, lit = Bool, castShadows = Bool, receiveShadows = Bool, shadowCasterScale = Vec2.Vec2 }`
 - 深度つきのビルボード（ドット絵を 3D に立てる。閉じた型 — 欄を後から足してもゲームの値が壊れない）。
   `pub type alias Billboard3d = BillboardData`
 - anchor 足元の真ん中・tint 白・光を当てる・影を落とさない・影を受けない。
-  `pub def billboard(texture: String, regionRect: Rect2.Rect2, position: Vec3.Vec3, size: Vec2.Vec2): Billboard3d`
+  `pub def billboard(texture: String, sourceRect: Rect2.Rect2, position: Vec3.Vec3, size: Vec2.Vec2): Billboard3d`
 - 太陽の影の地図に描く（Unity の Cast Shadows・Godot の cast_shadow）。地図の中では、同じ大きさの板を地面に垂直に立て、
   `pub def withCastShadows(on: Bool, b: Billboard3d): Billboard3d`
 - 影の地図に描く板の大きさの倍率（x = 幅・y = 高さ。既定 (1, 1)）。見えている板は変えず、影だけを細く・短くする
@@ -2241,7 +2241,7 @@
 - 水平反転を設定する
   `pub def setFlipH(h: Bool, sprite: Sprite): Sprite`
 - テクスチャ内の切り出し矩形を設定する。None ならテクスチャ全体を使う
-  `pub def setRegionRect(rect: Option[Rect2.Rect2], sprite: Sprite): Sprite`
+  `pub def setSourceRect(rect: Option[Rect2.Rect2], sprite: Sprite): Sprite`
 - 格子分割の列数を設定する（スプライトシート用）
   `pub def setHframes(hframes: Int32, sprite: Sprite): Sprite`
 - 格子分割の行数を設定する（スプライトシート用）
@@ -2252,12 +2252,12 @@
   `pub def setOffset(offset: Vec2.Vec2, sprite: Sprite): Sprite`
 - Sprite を Drawable に変換する。
   `pub def toDrawable(sprite: Sprite, globalPos: Vec2.Vec2): GameEngine.Drawable \ Platform.GpuResources`
-- regionRect / hframes / vframes / frame と元テクスチャサイズから
+- sourceRect / hframes / vframes / frame と元テクスチャサイズから
   `pub def computeUv(sprite: Sprite, textureSize: Vec2.Vec2): {uvOffset = Vec2.Vec2, uvScale = Vec2.Vec2}`
 
 ## SpriteFrames — `engine/src/render2d/drawable/SpriteFrames.flix`
 - 1 フレームの定義
-  `pub type alias Frame = { texture = String, regionRect = Option[Rect2.Rect2], duration = Float64 }`
+  `pub type alias Frame = { texture = String, sourceRect = Option[Rect2.Rect2], duration = Float64 }`
 - 1 アニメーションの定義
   `pub type alias Animation = { loop = Bool, speed = Float64, frames = List[Frame] }`
 - 空の SpriteFrames を生成する
@@ -2270,7 +2270,7 @@
   `pub def animationNames(spriteFrames: SpriteFrames): List[String]`
 - 指定アニメ・フレーム index のテクスチャ名を返す（範囲外なら None）
   `pub def frameTexture(name: String, frame: Int32, spriteFrames: SpriteFrames): Option[String]`
-- 指定アニメ・フレーム index の regionRect（切り出し矩形）を返す。
+- 指定アニメ・フレーム index の sourceRect（切り出し矩形）を返す。
   `pub def frameRegion(name: String, frame: Int32, spriteFrames: SpriteFrames): Option[Rect2.Rect2]`
 
 ## StateHash — `engine/src/core/StateHash.flix`

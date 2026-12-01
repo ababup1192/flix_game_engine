@@ -230,7 +230,7 @@ pub mod UiStore {
     }
 
     /// 名前パスの sprite コンポーネントの texture と格子分割（hframes/vframes/frame）を差し替える。
-    /// regionRect / scale / flip / tint / zIndex は保持する。sprite を持たなければ no-op。
+    /// sourceRect / scale / flip / tint / zIndex は保持する。sprite を持たなければ no-op。
     /// スプライトシートの表示セルを実行時に切り替える（アニメ・状態差分）ために使う。
     pub def setSprite(spec: SpriteSpec, ui: UiWorld): UiWorld =
         let updated = idOf(spec#path, ui)

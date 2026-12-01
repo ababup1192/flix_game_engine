@@ -867,13 +867,27 @@ mod TestUiDoc {
         let got = skinBoxOf(skinDoc()) |> Option.map(b -> {
             let pieces = UiExtract.boxPlacedItems(b, { x = w, y = h }, texInfo);
             let allSkinSprites = pieces |> List.forAll(p -> match p#item {
-                case Render.Item.Sprite(s) => s#texture == "winSkin" and Option.nonEmpty(s#regionRect)
+                case Render.Item.Sprite(s) => s#texture == "winSkin" and Option.nonEmpty(s#sourceRect)
                 case _                     => false
             });
             (List.length(pieces), allSkinSprites,
              (pieces |> List.map(p -> (p#at#x, p#at#y)) |> List.toSet) == expectedOffsets)
         });
         Assert.assertEq(expected = Some((9, true, true)), got)
+
+    /// 九分割の 9 枚は、切り出した矩形 × scale で置き先にぴったり収まる（角 4 は 4×4 のまま・辺と中は 92 / 32 へ伸びる）。
+    /// 絵 12×12・角 4・箱 100×40: 列 (0,4)(4,92)(96,4)・行 (0,4)(4,32)(36,4)。
+    @Test
+    def testBoxSkinPiecesFillTheBox(): Unit \ Assert =
+        let texInfo = _ -> Some({ id = GpuHandle.wrapTextureId(0), width = 12.0, height = 12.0 });
+        let got = skinBoxOf(skinDoc()) |> Option.map(b ->
+            UiExtract.boxPlacedItems(b, { x = 100.0, y = 40.0 }, texInfo)
+                |> List.map(p -> { let r = Annotate.itemAabb(texInfo, p); (r#position#x, r#position#y, r#size#x, r#size#y) })
+                |> List.toSet);
+        Assert.assertEq(expected = Some(Set#{
+            (0.0, 0.0, 4.0, 4.0), (0.0, 4.0, 4.0, 32.0), (0.0, 36.0, 4.0, 4.0),
+            (4.0, 0.0, 92.0, 4.0), (4.0, 4.0, 92.0, 32.0), (4.0, 36.0, 92.0, 4.0),
+            (96.0, 0.0, 4.0, 4.0), (96.0, 4.0, 4.0, 32.0), (96.0, 36.0, 4.0, 4.0) }), got)
 
     @Test
     def testBoxSkinFailOpen(): Unit \ Assert =

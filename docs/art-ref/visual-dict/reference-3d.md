@@ -96,7 +96,7 @@
 | 空 | `sky = Some(Scene3d.gradientSky(天頂, 地平, 地面))`・寄り方は `Scene3d.withSkyCurve` | 2D の面を下に置いて地平の高さを手で計算しない。`sky` があると `background` は使われない |
 | 周りの景色を映す | `Scene3d.environmentMap(絵)` + `withEnvironmentIntensity` / `withEnvironmentBox` | 映るのは金属と粗さを持つ material だけ。室内は箱の補正を付ける |
 | ベイクした光 | `Scene3d.withLightmap({ intensity = .. \| Scene3d.lightmap(名前) }, instance)` | 骨なしの物だけ。lightmap の面に太陽の拡散は足されない（engine の `docs/lightmap.md`） |
-| 絵の板を 3D に立てる | `Scene3d.billboard(texture, regionRect, position, size)` + `withAnchor` / `withBillboardTint` / `unlit` | 炎や光る物は `unlit`。影は受けない |
+| 絵の板を 3D に立てる | `Scene3d.billboard(texture, sourceRect, position, size)` + `withAnchor` / `withBillboardTint` / `unlit` | 炎や光る物は `unlit`。影は受けない |
 | ドット絵と画素をそろえる / 窓の画素で描く | 場面の `resolution = Scene3d.Resolution.Design` / `Native` | Design の場面に MSAA は掛からない |
 | HDR の Pass | `RenderTarget.withHdr(RenderTarget.windowDescriptor())` を `targets` へ（`App.withPassPlan`） | 透明から始める Pass（`LoadOp.ClearTransparent`）の中の 3D は CPU の描き出しに出ない。`Clear(色)` で始める |
 | 後がけ全部（tonemap・bloom・ビネット・被写界深度・FXAA） | `App.withPostStackParams(Resources.read((res, _) -> res#post), w -> PostStack.noParams())`・値は `assets/post.json` を `PostStack.loadOr` で読み込みの時に 1 回（毎コマ Stack を作る `App.withPostStack` は手順を毎コマ組み直す） | 順・Pass・描き先はエンジンが決める。View の絵に掛かり HUD には掛からない |

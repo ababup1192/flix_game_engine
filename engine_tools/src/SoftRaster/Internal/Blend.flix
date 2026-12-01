@@ -85,8 +85,8 @@ pub mod SoftRaster.Internal.Blend {
             let base = if (String.isEmpty(d#texture)) { x = 1.0, y = 1.0 }
                        else match Map.get(d#texture, textures) {
                            // 表示の大きさは drawTextured と同じ「テクスチャ全寸 × scale」。
-                           // WhyNot: uvScale を掛けない — regionRect 付きの sprite（アトラスの 1 コマ）は scale の側で
-                           //   既に region の割合を掛けてあるので、二重に掛けると外形が小さくなり、Add / Multiply の合成が欠ける。
+                           // WhyNot: uvScale を掛けない — sourceRect 付きの sprite（アトラスの 1 コマ）は scale の側で
+                           //   toDrawablesAtlas が既に切り出しの割合を掛けてあるので、二重に掛けると外形が小さくなり、Add / Multiply の合成が欠ける。
                            case Some(img) =>
                                { x = Int32.toFloat64(img.getWidth()),
                                  y = Int32.toFloat64(img.getHeight()) }

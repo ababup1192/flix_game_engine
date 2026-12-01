@@ -136,6 +136,7 @@
         "texture": { "type": "string" },
         "regionRect": {
           "type": "object",
+          "description": "sprite widget: 絵の中の切り出す矩形（テクスチャの px）。表示の大きさは切り出した大きさ × scale。読み込むと SpriteComp の sourceRect になる（鍵の名前は書いてある ui.json のために残す）。",
           "properties": { "pos": { "$ref": "#/$defs/vec2" }, "size": { "$ref": "#/$defs/vec2" } },
           "required": ["pos", "size"]
         },

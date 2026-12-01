@@ -153,15 +153,11 @@ mod TestPxSpriteAtlas {
         let baked = PxSpriteAtlas.bake(d, resolver);
         let at: Vec2.Vec2 = { x = 100.0, y = 50.0 };
         let s = 3;
+        // 表示の大きさ = 切り出したコマ × scale（Annotate の外形と同じ）。flipH でも at から右へ伸びる。
         let quadRect = flip -> match PxSprite.drawQuad(d, baked, "px", "guy", "f0", at, flip, s, 7) {
-            case placed :: Nil => match placed#item {
-                case Render.Item.Sprite(sp) =>
-                    // 表示寸法 = side × scale(Drawable 規約)。flipH でも at から右へ伸びる。
-                    let wPx = sp#scale#x * Int32.toFloat64(baked#side);
-                    let hPx = sp#scale#y * Int32.toFloat64(baked#side);
-                    Some((placed#at#x, placed#at#y, wPx, hPx))
-                case _ => None
-            }
+            case placed :: Nil =>
+                let r = Annotate.itemAabb(_ -> None, placed);
+                Some((r#position#x, r#position#y, r#size#x, r#size#y))
             case _ => None
         };
         // anchor = (1,2)・格子 4×3・s=3: 左上 = (100-3, 50-6) = (97, 44)。幅 12・高 9。

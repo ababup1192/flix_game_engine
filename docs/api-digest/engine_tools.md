@@ -1,4 +1,4 @@
-<!-- engine v0.122.0 / 生成: 2026-11-30 -->
+<!-- engine v0.122.0 / 生成: 2026-12-01 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_tools
@@ -82,10 +82,10 @@
   `pub type alias RenderConfig = { design = Vec2.Vec2, scale = Int32, background = Color, texturePath = Map[String, String], fontTtf = String, fontAtlas = FontAtlas, outDir = String, frameW = Int32, frameH = Int32, gifDelayMs = Int32, gifFps = Int32, shapeAntialias = Bool, textAntialias = Bool }`
 - 欠けた欄の落ち先。ゲームごとに違うのは design / outDir / フォント / 画風のつまみだけなので、
   `pub def defaults(): RenderConfig`
-- 走行中に作った正方形の絵（ドット絵アトラスなど）を PNG に落とし、
-  `pub def imagePngs(outDir: String, images: List[{ name = String, side = Int32, pixelAt = (Int32, Int32) -> Int32 }]): Map[String, String] \ IO`
+- 走行中に作った絵（ドット絵アトラスなど）を PNG に落とし、
+  `pub def imagePngs(outDir: String, images: List[{ name = String, width = Int32, height = Int32, pixelAt = (Int32, Int32) -> Int32 }]): Map[String, String] \ IO`
 - 同じ絵の一覧から「名前 → テクスチャの寸法」を引く関数を作る（Render.drawWith に渡す）。
-  `pub def imageTextureInfo(images: List[{ name = String, side = Int32 | r }]): String -> Option[{ id = GpuHandle.TextureId, width = Float64, height = Float64 }]`
+  `pub def imageTextureInfo(images: List[{ name = String, width = Int32, height = Int32 | r }]): String -> Option[{ id = GpuHandle.TextureId, width = Float64, height = Float64 }]`
 - タイル層・静的層を CPU へ投影したぶんを申告する（予算は 動的 = total − static で見る）。
   `pub def noteStaticItems(cfg: RenderConfig, name: String, staticItems: List[a]): Unit \ IO`
 - 描画コマンド列を 1 枚の PNG に生成する（World を介さない場面や、投影済みの静止画に使う）。
@@ -381,6 +381,8 @@
   `pub def gradSample(tris: List[(DrawCmd.GradVertex, DrawCmd.GradVertex, DrawCmd.GradVertex)], at: Vec2.Vec2): Option[DrawCmd.VertexTint]`
 - size×size の正方形を pixelOf(x, y) で画素ごとに埋めて PNG に書く。
   `pub def writeRadialPng(size: Int32, pixelOf: (Int32, Int32) -> Int32, outPath: String): Unit \ IO`
+- width×height の矩形を pixelOf(x, y)（ARGB）で画素ごとに埋めて PNG に書く。辺が 0 以下なら 1 にする。
+  `pub def writePixelsPng(dims: { width = Int32, height = Int32 }, pixelOf: (Int32, Int32) -> Int32, outPath: String): Unit \ IO`
 
 ## SoftRaster3d — `engine_tools/src/SoftRaster3d.flix`
 - ビルボードの絵の α がこれ未満の画素は捨てる。

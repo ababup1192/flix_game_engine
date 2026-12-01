@@ -28,11 +28,10 @@ mod HudDraw {
     def icon(cell: Int32, x: Float64, y: Float64, side: Float64, z: Int32): Render.PlacedItem =
         let col = Int32.toFloat64(Int32.remainder(cell, atlasCols()));
         let row = Int32.toFloat64(cell / atlasCols());
-        // WhyNot: side / atlasCell() にしない — 升を切り出しても Sprite の scale は絵の全体（8 升）の大きさに掛かる。
-        let k = side / (atlasCell() * Int32.toFloat64(atlasCols()));
+        let k = side / atlasCell();
         Render.at(Vec2.v2(x, y), Render.Item.Sprite({
             texture = atlasTexture(), tint = white(), alpha = 1.0, scale = Vec2.v2(k, k), rotation = 0.0, centered = false,
-            flipH = false, flipV = false, regionRect = Some({ position = Vec2.v2(col * atlasCell(), row * atlasCell()), size = Vec2.v2(atlasCell(), atlasCell()) }),
+            flipH = false, flipV = false, sourceRect = Some({ position = Vec2.v2(col * atlasCell(), row * atlasCell()), size = Vec2.v2(atlasCell(), atlasCell()) }),
             zIndex = z, blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 }))
 
     def rect(x: Float64, y: Float64, w: Float64, hgt: Float64, rgba: (Float64, Float64, Float64, Float64), z: Int32): Render.PlacedItem =

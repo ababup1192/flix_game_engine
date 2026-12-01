@@ -447,10 +447,10 @@ pub mod DrawHash {
           out = ShaderDoc.Out.Fill({ shade = shade, alpha = ShaderDoc.Field.Const(1.0) }) }
 
     def putBillboard(out: DataOutputStream, b: Scene3d.BillboardFields): Unit \ IO = match b {
-        case { texture = texture, regionRect = regionRect, position = position, size = size,
+        case { texture = texture, sourceRect = sourceRect, position = position, size = size,
                anchor = anchor, tint = tint, lit = lit, castShadows = castShadows, receiveShadows = receiveShadows, shadowCasterScale = scale } =>
             putStr(out, texture);
-            putRect(out, regionRect);
+            putRect(out, sourceRect);
             putVec3(out, position);
             putVec2(out, size);
             putVec2(out, anchor);

@@ -35,7 +35,7 @@ mod MapView {
     /// 絵 1 枚を中心 center に、倍率 scale・傾き tilt（回転数）で置く。
     def spriteAt(texture: String, center: Vec2.Vec2, scale: Vec2.Vec2, tilt: Float64, alpha: Float64, z: Int32): Render.PlacedItem =
         { at = center, item = Item.Sprite({ texture = texture, tint = Color.rgb(1.0, 1.0, 1.0), alpha = alpha, scale = scale, rotation = tilt,
-                                             centered = true, flipH = false, flipV = false, regionRect = None, zIndex = z,
+                                             centered = true, flipH = false, flipV = false, sourceRect = None, zIndex = z,
                                              blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 }) }
 
     /// マップ 1 枚（奥から: 場面を沈める幕・紙・階の名前・線・丸・名前・今いる所）。

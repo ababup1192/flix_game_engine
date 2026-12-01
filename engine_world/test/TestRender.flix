@@ -596,4 +596,48 @@ mod TestRender {
         let placed = paramSurface() |> Render.withShaderParams(Map#{ "focus" => 0.25, "lift" => 0.5 });
         Assert.assertEq(expected = 0.75 :: Nil,
             Render.shaderSurfaces(placed :: Nil) |> List.map(sc -> ShaderEval.evalAlpha(sc#spec, { x = 0.5, y = 0.5 }, 0.0)))
+
+    // ── 切り出した Sprite の大きさ（表示 = 切り出した矩形 × scale・描き手は「絵の全体 × Drawable の scale」で張る）──
+
+    /// drawWith が作った Drawable の scale（描き手はこれに絵の全体の寸法を掛けて張る）。
+    def drawnScales(textureInfoOf: String -> Option[GameEngine.TextureInfo], placed: Render.PlacedItem): List[(Float64, Float64)] =
+        fst(Render.drawWith(textureInfoOf, placed :: Nil)) |> List.map(d -> { let v = DrawCmd.scaleOf(d); (v#x, v#y) })
+
+    def infoOf(width: Float64, height: Float64): String -> Option[GameEngine.TextureInfo] =
+        _ -> Some({ id = GpuHandle.wrapTextureId(0), width = width, height = height })
+
+    def rectOf(x: Float64, y: Float64, w: Float64, h: Float64): Rect2.Rect2 =
+        { position = { x = x, y = y }, size = { x = w, y = h } }
+
+    /// 512 の絵から 480×270 を切り出して scale 1 なら 480×270 に描く（Drawable の scale = 480/512・270/512）。
+    @Test
+    def testSpriteRegionShowsTheRectSize(): Unit \ Assert =
+        let placed = { at = { x = 0.0, y = 0.0 }, item = Render.spriteRegion("bg", rectOf(16.0, 16.0, 480.0, 270.0), 0) };
+        Assert.assertEq(expected = (0.9375, 0.52734375) :: Nil, drawnScales(infoOf(512.0, 512.0), placed))
+
+    /// 横長の絵（1024×256）から 128×64 を切り出しても、幅と高さを別々に割るので 128×64 に描く（128/1024・64/256）。
+    @Test
+    def testSpriteRegionOnWideTextureKeepsTheRectSize(): Unit \ Assert =
+        let placed = { at = { x = 0.0, y = 0.0 }, item = Render.spriteRegion("strip", rectOf(256.0, 64.0, 128.0, 64.0), 0) };
+        Assert.assertEq(expected = (0.125, 0.25) :: Nil, drawnScales(infoOf(1024.0, 256.0), placed))
+
+    /// 切り出しに掛けた scale 2 は、切り出した矩形の 2 倍（64 の絵の 16×8 → 32×16・Drawable の scale = 32/64・16/64）。
+    @Test
+    def testSpriteRegionScaleMultipliesTheRect(): Unit \ Assert =
+        let placed = { at = { x = 0.0, y = 0.0 }, item = Render.spriteRegion("sheet", rectOf(0.0, 0.0, 16.0, 8.0), 0) |> Render.scaled(2.0) };
+        Assert.assertEq(expected = (0.5, 0.25) :: Nil, drawnScales(infoOf(64.0, 64.0), placed))
+
+    /// 寸法が引けない絵は、切り出しを諦めて絵の全体を scale 倍で描く（scale 2 がそのまま残る）。
+    @Test
+    def testSpriteRegionOfUnknownTextureShowsTheWholeTextureTimesScale(): Unit \ Assert =
+        let placed = { at = { x = 0.0, y = 0.0 }, item = Render.spriteRegion("missing", rectOf(0.0, 0.0, 16.0, 8.0), 0) |> Render.scaled(2.0) };
+        Assert.assertEq(expected = (2.0, 2.0) :: Nil, drawnScales(_ -> None, placed))
+
+    /// blitRegion は src（80×45）を size（160×90）へ伸ばす。ターゲットが design の 2 倍（640×360）でも
+    /// 160×90 に描く（Drawable の scale = 160/640・90/360）。
+    @Test
+    def testBlitRegionDrawsAtSizeWhateverTheTargetResolution(): Unit \ Assert =
+        let placed = Render.blitRegion({ name = "p", src = rectOf(0.0, 0.0, 80.0, 45.0),
+                                         at = { x = 160.0, y = 90.0 }, size = { x = 160.0, y = 90.0 }, z = 2 });
+        Assert.assertEq(expected = (0.25, 0.25) :: Nil, drawnScales(infoOf(640.0, 360.0), placed))
 }

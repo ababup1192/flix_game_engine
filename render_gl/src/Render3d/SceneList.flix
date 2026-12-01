@@ -278,7 +278,7 @@ mod Render3d.SceneList {
         let h = Float64.max(1.0, t#height);
         let tint = right |> Option.map(r -> (r#x, r#y, r#z)) |> Option.getWithDefault({ let c = Texture3d.srgbToLinearColor(f#tint); (c#r, c#g, c#b) });
         let (c0, c1, c2) = tint;
-        let r = f#regionRect;
+        let r = f#sourceRect;
         let v0 = r#position#y / h;
         let dv = r#size#y / h;
         let flip = flipsV and t#flipped;

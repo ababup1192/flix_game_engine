@@ -26,7 +26,7 @@
   `pub type alias Clip = { row = Int32, frames = Int32, fps = Float64, looping = Bool }`
 - 時刻 t（ループは通し秒・単発は開始からの経過秒）でのコマ番号。
   `pub def frameAt(clip: Clip, t: Float64): Int32`
-- コマ番号からシート上の矩形を導く（コマ寸法は呼び手が渡す）。Render.sprite の regionRect 用。
+- コマ番号からシート上の矩形を導く（コマ寸法は呼び手が渡す）。Render.sprite の sourceRect 用。
   `pub def regionOf(frameW: Float64, frameH: Float64, clip: Clip, frame: Int32): Rect2.Rect2`
 - frameAt と regionOf をまとめた近道。
   `pub def regionAt(frameW: Float64, frameH: Float64, clip: Clip, t: Float64): Rect2.Rect2`
@@ -2248,12 +2248,12 @@
   `pub def bake(doc: PxSpriteDoc.Doc, resolver: String -> Color): Baked`
 - bake の Result 版。どの辺長でも全コマを詰められないときは Err で、既定値を使うかどうかを
   `pub def bakeChecked(doc: PxSpriteDoc.Doc, resolver: String -> Color): Result[String, Baked]`
-- (スプライト名, コマ名) → アトラス内矩形(Rect2・px)。regionRect(Item.Sprite)にそのまま渡せる。
+- (スプライト名, コマ名) → アトラス内矩形(Rect2・px)。sourceRect(Item.Sprite)にそのまま渡せる。
   `pub def regionOf(baked: Baked, sprite: String, frame: String): Option[Rect2.Rect2]`
 - 画素 1 個(ARGB)。範囲外・未 bake は透明 0。PNG 書き出し(SoftRaster.writeRadialPng)の
   `pub def pixelAt(baked: Baked, x: Int32, y: Int32): Int32`
-- 生成した絵の一覧を「正方形の絵の一覧」へ写す（HeadlessRender.imagePngs / imageTextureInfo 用）。
-  `pub def asImages(uploads: List[{ texture = String, baked = Baked | r }]): List[{ name = String, side = Int32, pixelAt = (Int32, Int32) -> Int32 }]`
+- 生成した絵の一覧を「幅と高さを持つ絵の一覧」へ写す（HeadlessRender.imagePngs / imageTextureInfo 用。アトラスは正方形）。
+  `pub def asImages(uploads: List[{ texture = String, baked = Baked | r }]): List[{ name = String, width = Int32, height = Int32, pixelAt = (Int32, Int32) -> Int32 }]`
 - シェルフパッキング(棚詰め): items を与えられた順に左→右へ詰め、行に収まらなければ
   `pub def shelfPack(side: Int32, items: List[(k, (Int32, Int32))]): Option[Map[k, (Int32, Int32)]] with Order[k]`
 - Color(0..1) → 不透明 ARGB。丸めは SoftRaster.byteOf と同一
@@ -2366,11 +2366,13 @@
 
 ## Render — `engine_world/src/Render.flix`
 - 傾き（rotation）の単位は「回転数」— 1 周 = 1.0・正で時計回り。ラジアンへの変換は
-  `pub enum Item { case Sprite({ texture = String, tint = Color, alpha = Float64, scale = Vec2.Vec2, rotation = Float64, centered = Bool, flipH = Bool, flipV = Bool, regionRect = Option[Rect2.Rect2], zIndex = Int32, blend = DrawCmd.BlendMode, maskPolys = List[List[Vec2.Vec2]], squashY = Float64 }) case Text({ text = String, fontAtlas = FontAtlas, fontSize = Float64, tint = Color, alpha = Float64, rotation = Float64, zIndex = Int32, wrapWidth = Option[Float64] }) case Box({ size = Vec2.Vec2, color = Color, alpha = Float64, rotation = Float64, style = Option[GameEngine.BoxStyle], zIndex = Int32, blend = DrawCmd.BlendMode }) case Poly({ vertices = List[Vec2.Vec2], color = Color, alpha = Float64, zIndex = Int32, blend = DrawCmd.BlendMode, grad = Option[List[DrawCmd.VertexTint]], triangles = Option[Vector[Int32]] }) case Clipped({ rect = Rect2.Rect2, inner = Item }) case Shader({ rect = Rect2.Rect2, spec = ShaderDoc.Spec, t = Float64, mask = List[List[Vec2.Vec2]], zIndex = Int32, blend = DrawCmd.BlendMode, alpha = Float64, params = Map[String, Float64] }) case Scene3d(Scene3d.Scene3dCmd) }`
+  `pub enum Item { case Sprite({ texture = String, tint = Color, alpha = Float64, scale = Vec2.Vec2, rotation = Float64, centered = Bool, flipH = Bool, flipV = Bool, sourceRect = Option[Rect2.Rect2], zIndex = Int32, blend = DrawCmd.BlendMode, maskPolys = List[List[Vec2.Vec2]], squashY = Float64 }) case Text({ text = String, fontAtlas = FontAtlas, fontSize = Float64, tint = Color, alpha = Float64, rotation = Float64, zIndex = Int32, wrapWidth = Option[Float64] }) case Box({ size = Vec2.Vec2, color = Color, alpha = Float64, rotation = Float64, style = Option[GameEngine.BoxStyle], zIndex = Int32, blend = DrawCmd.BlendMode }) case Poly({ vertices = List[Vec2.Vec2], color = Color, alpha = Float64, zIndex = Int32, blend = DrawCmd.BlendMode, grad = Option[List[DrawCmd.VertexTint]], triangles = Option[Vector[Int32]] }) case Clipped({ rect = Rect2.Rect2, inner = Item }) case Shader({ rect = Rect2.Rect2, spec = ShaderDoc.Spec, t = Float64, mask = List[List[Vec2.Vec2]], zIndex = Int32, blend = DrawCmd.BlendMode, alpha = Float64, params = Map[String, Float64] }) case Scene3d(Scene3d.Scene3dCmd) }`
 - 置き場所つきの描画物。View はこの列を組み、draw が描画命令へ変換する。
   `pub type alias PlacedItem = { at = Vec2.Vec2, item = Item }`
 - 全テクスチャ・等倍・中心原点のスプライト（最頻ケース）。反転が要るときは spriteFlipped。
   `pub def sprite(texture: String, zIndex: Int32): Item`
+- 絵の一部 rect（テクスチャの px）を切り出した、等倍・左上原点のスプライト。表示の大きさは rect の大きさ。
+  `pub def spriteRegion(texture: String, rect: Rect2.Rect2, zIndex: Int32): Item`
 - 反転付きスプライト。同型の Bool 2 つは取り違えやすいので名前で渡す。
   `pub def spriteFlipped(texture: String, zIndex: Int32, flip: { flipH = Bool, flipV = Bool }): Item`
 - `pub def text(content: String, fontAtlas: FontAtlas, fontSize: Float64, zIndex: Int32): Item`
@@ -2471,7 +2473,7 @@
 - レンダーターゲット（Pass の name）を design 全面へ等倍で貼る（中心置き）。ターゲットは
   `pub def blit(name: String, design: Vec2.Vec2, z: Int32): PlacedItem`
 - レンダーターゲット name の一部 src（ターゲット上の px 矩形）を、at を中心に size の
-  `pub def blitRegion(spec: { name = String, design = Vec2.Vec2, src = Rect2.Rect2, at = Vec2.Vec2, size = Vec2.Vec2, z = Int32 }): PlacedItem`
+  `pub def blitRegion(spec: { name = String, src = Rect2.Rect2, at = Vec2.Vec2, size = Vec2.Vec2, z = Int32 }): PlacedItem`
 - Pass 1 枚を描き出し側の宣言（engine_tools の HeadlessRender.PassSpec と同形のレコード）へ
   `pub def passSpecOf(textureInfoOf: String -> Option[GameEngine.TextureInfo] \ ef, p: Pass): PassSpecRec \ ef`
 - 描き出し側の Pass 1 枚の宣言（HeadlessRender.PassSpec と同じ欄）。
@@ -2892,7 +2894,7 @@
   `pub def errorBanner(atlas: FontAtlas, error: Option[String]): List[Render.PlacedItem]`
 
 ## TileScene — `engine_world/src/TileScene.flix`
-- Spec を regionRect 付き Sprite の PlacedItem 列に写す（world 座標のまま）。
+- Spec を sourceRect 付き Sprite の PlacedItem 列に写す（world 座標のまま）。
   `pub def toItems(spec: TileLayerSpec): List[Render.PlacedItem]`
 
 ## TileState — `engine_world/src/TileState.flix`
@@ -3490,7 +3492,7 @@
 - テキストの描画属性。
   `pub type alias TextComp = { text = String, font = String, fontSize = Float64, tint = Color, zIndex = Int32, wrap = TextWrap, fit = Option[TextFit] }`
 - スプライトの描画属性。
-  `pub type alias SpriteComp = { texture = String, regionRect = Option[Rect2.Rect2], scale = Vec2.Vec2, flipH = Bool, flipV = Bool, tint = Color, zIndex = Int32, hframes = Int32, vframes = Int32, frame = Int32 }`
+  `pub type alias SpriteComp = { texture = String, sourceRect = Option[Rect2.Rect2], scale = Vec2.Vec2, flipH = Bool, flipV = Bool, tint = Color, zIndex = Int32, hframes = Int32, vframes = Int32, frame = Int32 }`
 - hover 時の部分上書き（宣言 UI の ":hover" 相当）。全フィールド任意 — Some の
   `pub type alias HoverStyle = { color = Option[Color], borderColor = Option[Color], tint = Option[Color], alpha = Option[Float64] }`
 - 塗り潰し凸多角形（の集合）の描画属性。サイズは layout が決め、頂点はその矩形内へ置く。

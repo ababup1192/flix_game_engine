@@ -759,12 +759,12 @@ pub mod Scene3d {
         });
         List.append(fromMaterial, lightmapOf(i) |> Option.toList |> List.map(lm -> lm#texture))
 
-    /// ビルボードの中身。texture と regionRect = 貼る絵（テクスチャの px）・position = 立てる world の点・
+    /// ビルボードの中身。texture と sourceRect = 貼る絵（テクスチャの px）・position = 立てる world の点・
     /// size = world の幅と高さ・anchor = position に合わせる絵の中の点（0〜1。(0.5, 1) で足元の真ん中）・
     /// tint = 絵に掛ける色・lit = 光とかすみを当てるか・
     /// castShadows = 太陽と点光源の影の地図に描くか（withCastShadows）・receiveShadows = 太陽の影を受けるか（withReceiveShadows。lit の時だけ効く）・
     /// shadowCasterScale = 影の地図に描く板の幅と高さに掛ける倍率（withShadowCasterScale。既定 (1, 1)）。
-    pub type alias BillboardFields = { texture = String, regionRect = Rect2.Rect2, position = Vec3.Vec3, size = Vec2.Vec2,
+    pub type alias BillboardFields = { texture = String, sourceRect = Rect2.Rect2, position = Vec3.Vec3, size = Vec2.Vec2,
                                        anchor = Vec2.Vec2, tint = Color, lit = Bool, castShadows = Bool, receiveShadows = Bool,
                                        shadowCasterScale = Vec2.Vec2 }
 
@@ -774,8 +774,8 @@ pub mod Scene3d {
     pub type alias Billboard3d = BillboardData
 
     /// anchor 足元の真ん中・tint 白・光を当てる・影を落とさない・影を受けない。
-    pub def billboard(texture: String, regionRect: Rect2.Rect2, position: Vec3.Vec3, size: Vec2.Vec2): Billboard3d =
-        BillboardData.BillboardData({ texture = texture, regionRect = regionRect, position = position, size = size,
+    pub def billboard(texture: String, sourceRect: Rect2.Rect2, position: Vec3.Vec3, size: Vec2.Vec2): Billboard3d =
+        BillboardData.BillboardData({ texture = texture, sourceRect = sourceRect, position = position, size = size,
                                       anchor = { x = 0.5, y = 1.0 }, tint = Color.rgb(1.0, 1.0, 1.0), lit = true,
                                       castShadows = false, receiveShadows = false, shadowCasterScale = Vec2.one() })
 

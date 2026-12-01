@@ -42,7 +42,7 @@ pub mod Render.Internal.PassReads {
         let renamed = f(r#texture);
         if (renamed == r#texture) b
         else {
-            let base = Scene3d.billboard(renamed, r#regionRect, r#position, r#size)
+            let base = Scene3d.billboard(renamed, r#sourceRect, r#position, r#size)
                 |> Scene3d.withAnchor(r#anchor)
                 |> Scene3d.withBillboardTint(r#tint);
             if (r#lit) base else Scene3d.unlit(base)

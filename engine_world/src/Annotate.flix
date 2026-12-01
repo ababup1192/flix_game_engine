@@ -281,12 +281,13 @@ pub mod Annotate {
 
     /// 描画物 1 件を覆う矩形（デザイン座標）。回転は無視した外形の近似。
     /// 寸法の分からない Sprite は位置だけの点（サイズ 0）として扱う。
+    /// sourceRect 付きで寸法が引けない時だけ、描き手（絵の全体 × scale）と食い違う（ここは切り出し × scale）。
     pub def itemAabb(sizeOf: String -> Option[GameEngine.TextureInfo] \ ef,
                      placed: Render.PlacedItem): Rect2.Rect2 \ ef =
         let pos = placed#at;
         match placed#item {
             case Render.Item.Sprite(s) =>
-                let base = match s#regionRect {
+                let base = match s#sourceRect {
                     case Some(r) => r#size
                     case None    => match sizeOf(s#texture) {
                         case Some(info) => { x = info#width, y = info#height }

@@ -662,7 +662,7 @@ pub mod SoftRaster3d {
         SoftRaster3d.ShadowMaps.buildShadowMap(instances |> List.map(placedOf), SoftRaster3d.ShadowMaps.noBillboards(), eye, Frustum.ofClipMatrix(Mat4.mul(eye#proj, eye#view)), n)
 
     def inkOf(tex: ShaderEval.TexData, f: Scene3d.BillboardFields): Ink =
-        let r = f#regionRect;
+        let r = f#sourceRect;
         let x0 = Int32.max(0, Int32.min(tex#width - 1, SoftRaster3d.Internal.floorInt(r#position#x)));
         let y0 = Int32.max(0, Int32.min(tex#height - 1, SoftRaster3d.Internal.floorInt(r#position#y)));
         let x1 = Int32.max(x0 + 1, Int32.min(tex#width, SoftRaster3d.Internal.floorInt(r#position#x + r#size#x)));
@@ -778,7 +778,7 @@ pub mod SoftRaster3d {
         let right = basis#right;
         let up = basis#up;
         let facing = basis#facing;
-        let r = f#regionRect;
+        let r = f#sourceRect;
         let corner = (u: Float64, v: Float64) -> {
             let p = Vec3.add(f#position, Vec3.add(Vec3.mul(right, (u - f#anchor#x) * f#size#x),
                                                   Vec3.mul(up, (f#anchor#y - v) * f#size#y)));
@@ -1156,7 +1156,7 @@ pub mod SoftRaster3d {
             let Lights.Lights(_, _, _, _, _, _, _, _, sun, _, _, _, _, _, _) = lights;
             let (tx, ty, tz, _, _, _) = SoftRaster3d.Sun.terms(sun);
             let toward = Vec3.v3(tx, ty, tz);
-            let r = f#regionRect;
+            let r = f#sourceRect;
             let v = if (r#size#y == 0.0) 0.0 else (point#uv#y - r#position#y) / r#size#y;
             let p = Scene3d.billboardShadowPointOf(f, toward, v);
             sunLitOf(lights, (p#x, p#y, p#z), toward, point#normal)

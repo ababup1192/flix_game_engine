@@ -81,4 +81,20 @@ mod TestUiExtract {
         let comp = sixCharComp(UiWidget.TextWrap.WrapPx(30.0), None);
         let got = UiExtract.fittedFontSize(comp, sampleAtlas(), Some(30.0), 5.0);
         Assert.assertEq(expected = 10.0, got)
+
+    // ========================================================================
+    // sprite の格子分割 → 表示の大きさ
+    // ========================================================================
+
+    /// 64×32 の絵を 4×2 に割った 1 コマ（16×16）を scale 2 で描くと 32×32。描き手へ渡る scale は
+    /// 2 × 16/64 = 0.5・2 × 16/32 = 1.0（絵の全体 64×32 に掛けて 32×32）。
+    @Test
+    def testSpriteCellDrawsAtCellSizeTimesScale(): Unit \ Assert =
+        let sprite: UiWidget.SpriteComp =
+            { texture = "sheet", sourceRect = None, scale = { x = 2.0, y = 2.0 }, flipH = false, flipV = false,
+              tint = white(), zIndex = 0, hframes = 4, vframes = 2, frame = 5 };
+        let texInfo = _ -> Some({ id = GpuHandle.wrapTextureId(0), width = 64.0, height = 32.0 });
+        let item = UiExtract.spriteItem(sprite, texInfo);
+        let (ds, _) = Render.drawWith(texInfo, { at = { x = 0.0, y = 0.0 }, item = item } :: Nil);
+        Assert.assertEq(expected = (0.5, 1.0) :: Nil, ds |> List.map(d -> { let v = DrawCmd.scaleOf(d); (v#x, v#y) }))
 }

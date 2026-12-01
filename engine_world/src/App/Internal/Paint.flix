@@ -400,8 +400,8 @@ pub mod App.Internal.Paint {
         List.forEach(cmd -> Platform.Draw3d.drawScene3d(cmd), sceneCmds);
         let withoutSurfaces = if (List.isEmpty(shaderCmds)) items else Render.withoutShaders(items);
         let itemsToDraw = if (List.isEmpty(sceneCmds)) withoutSurfaces else Render.withoutScenes3d(withoutSurfaces);
-        // drawWith(getTextureInfo): regionRect 付き Sprite（PxSprite.drawQuad のアトラス 1 クアッド等）の UV を
-        // registry の寸法で解決する。regionRect 無しの絵は draw と同一の Drawable になる。
+        // drawWith(getTextureInfo): sourceRect 付き Sprite（PxSprite.drawQuad のアトラス 1 クアッド等）の UV を
+        // registry の寸法で解決する。sourceRect 無しの絵は draw と同一の Drawable になる。
         let (sprites, polygons) = Render.drawWith(name -> Platform.GpuResources.getTextureInfo(name), itemsToDraw);
         Platform.Draw2d.renderCommands(sprites, tiles, polygons, staticLayers)
 

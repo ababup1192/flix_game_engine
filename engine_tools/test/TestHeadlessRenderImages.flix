@@ -3,15 +3,15 @@ mod TestHeadlessRenderImages {
     import java.io.File
     import javax.imageio.ImageIO
 
-    def images(): List[{ name = String, side = Int32, pixelAt = (Int32, Int32) -> Int32 }] =
-        { name = "atlas", side = 8, pixelAt = (_, _) -> 0 }
-            :: { name = "empty", side = 0, pixelAt = (_, _) -> 0 } :: Nil
+    def images(): List[{ name = String, width = Int32, height = Int32, pixelAt = (Int32, Int32) -> Int32 }] =
+        { name = "atlas", width = 16, height = 8, pixelAt = (_, _) -> 0 }
+            :: { name = "empty", width = 0, height = 0, pixelAt = (_, _) -> 0 } :: Nil
 
+    /// 横長の絵（16×8）の幅と高さを別々に返す（UV と表示の大きさは両方の辺で解く）。
     @Test
-    def testTextureInfoReportsTheSide(): Unit \ Assert =
-        // UV を解くのに辺長が要る（PNG のパスだけでは足りない）。
+    def testTextureInfoReportsWidthAndHeight(): Unit \ Assert =
         let info = HeadlessRender.imageTextureInfo(images());
-        Assert.assertEq(expected = Some((8.0, 8.0)),
+        Assert.assertEq(expected = Some((16.0, 8.0)),
             info("atlas") |> Option.map(t -> (t#width, t#height)))
 
     @Test

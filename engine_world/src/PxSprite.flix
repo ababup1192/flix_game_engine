@@ -29,10 +29,10 @@ pub mod PxSprite {
                   item = RawDraw.box({ x = r#w, y = r#h }, resolver(r#key), z) })
 
     /// コマを「アトラス 1 クアッド」で描く(opt-in の GL 実行時最適化)。
-    /// baked(PxSpriteAtlas.bake 済み)の regionRect を貼った Item.Sprite 1 個を返す —
+    /// baked(PxSpriteAtlas.bake 済み)の sourceRect を貼った Item.Sprite 1 個を返す —
     /// box 列(draw)と同じ画素を被覆する(NEAREST・整数 scale・色は argbOf で同一丸め)。
     /// texture はアトラスを登録した論理名(GL は TextureRegistry、SoftRaster は texturePath の鍵)。
-    /// 注意: regionRect 付き Sprite は Render.drawWith(textureInfoOf)経路でだけ解決される。
+    /// 注意: sourceRect 付き Sprite は Render.drawWith(textureInfoOf)経路でだけ解決される。
     /// 既定の box 列と違い tint/blend は持たない最小形 — 必要なら呼び手がパイプ修飾で足す。
     pub def drawQuad(doc: PxSpriteDoc.Doc, baked: PxSpriteAtlas.Baked, texture: String,
                      sprite: String, frame: String, at: Vec2.Vec2,
@@ -41,7 +41,6 @@ pub mod PxSprite {
         else match (Map.get(sprite, doc#sprites), PxSpriteAtlas.regionOf(baked, sprite, frame)) {
             case (Some(sp), Some(rect)) => {
                 let s = Int32.toFloat64(scale);
-                let sideF = Int32.toFloat64(baked#side);
                 let ax = sp#anchor#x;
                 let ay = sp#anchor#y;
                 // 置き場所の規約は draw(box 列)と同一: 「anchor セルの左上 = at」。
@@ -53,12 +52,10 @@ pub mod PxSprite {
                       texture = texture,
                       tint = { r = 1.0, g = 1.0, b = 1.0 },
                       alpha = 1.0,
-                      // Drawable の表示寸法 = テクスチャ全寸 × scale なので、
-                      // 「コマ px × 整数 scale」になるよう辺長で割り戻す。
-                      scale = { x = s * rect#size#x / sideF, y = s * rect#size#y / sideF },
+                      scale = { x = s, y = s },
                       rotation = 0.0, centered = false,
                       flipH = flipX, flipV = false,
-                      regionRect = Some(rect), zIndex = z,
+                      sourceRect = Some(rect), zIndex = z,
                       blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 }) } :: Nil
             }
             case _ => Nil

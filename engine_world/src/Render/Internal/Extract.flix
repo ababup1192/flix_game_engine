@@ -31,7 +31,7 @@ pub mod Render.Internal.Extract {
     @DontInline
     def pushPlain(ds: MutList[GameEngine.Drawable, rc], placed: Render.PlacedItem): Bool \ rc =
         match placed#item {
-            case Render.Item.Sprite(s) if Option.isEmpty(s#regionRect) =>
+            case Render.Item.Sprite(s) if Option.isEmpty(s#sourceRect) =>
                 MutList.push(spriteDrawable(s#texture, s#tint, s#alpha, s#scale, s#rotation, s#centered, s#flipH, s#flipV,
                                             None, s#zIndex, s#blend, s#maskPolys, s#squashY, placed#at), ds);
                 true
@@ -84,15 +84,26 @@ pub mod Render.Internal.Extract {
         }
 
     /// 絵の中の範囲 region を UV の (始点, 大きさ) へ。region か絵の寸法が無ければ絵の全体。
-    def regionUv(regionRect: Option[Rect2.Rect2], info: Option[GameEngine.TextureInfo]): (Vec2.Vec2, Vec2.Vec2) =
-        match (regionRect, info) {
+    def regionUv(sourceRect: Option[Rect2.Rect2], info: Option[GameEngine.TextureInfo]): (Vec2.Vec2, Vec2.Vec2) =
+        match (sourceRect, info) {
             case (Some(rect), Some(ti)) => ({x = rect#position#x / ti#width, y = rect#position#y / ti#height},
                                             {x = rect#size#x / ti#width, y = rect#size#y / ti#height})
             case _                      => ({x = 0.0, y = 0.0}, {x = 1.0, y = 1.0})
         }
 
+    /// 切り出した矩形 region を scale 倍で見せるための、描き手へ渡す scale（= scale × region / 絵の寸法）。
+    /// region か絵の寸法が無ければ scale のまま（regionUv の UV も絵の全体になる）。
+    // WhyNot: scale × uvScale と書かない — 掛ける順で末尾の桁が変わり、整数倍の縁が 1 画素ずれうる。
+    def sourceScale(scale: Vec2.Vec2, sourceRect: Option[Rect2.Rect2], info: Option[GameEngine.TextureInfo]): Vec2.Vec2 =
+        match (sourceRect, info) {
+            case (Some(rect), Some(ti)) => {x = scale#x * rect#size#x / ti#width, y = scale#y * rect#size#y / ti#height}
+            case _                      => scale
+        }
+
     /// region atlas 対応の射影（drawWith のため）。textureSize を引いて UV を計算する
     /// （uvOffset = regionPos/texSize, uvScale = regionSize/texSize）。
+    /// 描き手は「テクスチャ全体の寸法 × scale」で張るので、scale に uvScale を掛けて
+    /// 表示の大きさを「切り出した矩形の大きさ × scale」にする（寸法が引けない時は絵の全体 × scale）。
     /// 非 region スプライト・text・box は pure 経路と同一。
     // WhyNot: 呼ぶ所へインライン展開させない — ループの 1 個ぶんに Shader 面の判定まで入り、メソッドが JIT の上限を超える。
     @DontInline
@@ -100,12 +111,14 @@ pub mod Render.Internal.Extract {
                          item: Render.Item, pos: Vec2.Vec2): List[GameEngine.Drawable] \ ef =
         match item {
             // WhyNot: region の無い絵も regionUv に通して済ませない — 寸法を引く textureInfoOf（effect）を 1 個ごとに払う。
-            case Render.Item.Sprite(s) if Option.isEmpty(s#regionRect) => Render.toDrawables(item, pos)
+            case Render.Item.Sprite(s) if Option.isEmpty(s#sourceRect) => Render.toDrawables(item, pos)
             case Render.Item.Sprite(s) =>
-                let (uvOff, uvScl) = regionUv(s#regionRect, textureInfoOf(s#texture));
+                let info = textureInfoOf(s#texture);
+                let (uvOff, uvScl) = regionUv(s#sourceRect, info);
+                let shown = sourceScale(s#scale, s#sourceRect, info);
                 squashedOrSame(s#squashY, DrawCmd.fromParts(
                    s#texture, pos,
-                   {x = s#scale#x * flipSign(s#flipH), y = s#scale#y * flipSign(s#flipV)},
+                   {x = shown#x * flipSign(s#flipH), y = shown#y * flipSign(s#flipV)},
                    radiansOf(s#rotation), s#tint, s#alpha, s#centered,
                    uvOff, uvScl, s#zIndex, None,
                    None, s#blend, s#maskPolys)) :: Nil
@@ -230,12 +243,14 @@ pub mod Render.Internal.Extract {
         let size = { x = hi#x - lo#x, y = hi#y - lo#y };
         if (size#x > 0.0 and size#y > 0.0) Some({ position = lo, size = size }) else None
 
+    /// 切り出しの無い Sprite の Drawable。sourceRect 付きは絵の寸法が要るので止まる —
+    /// 切り出す絵は `Render.drawWith(textureInfoOf)` で描く（toDrawablesAtlas が UV と大きさを解く）。
     pub def spriteDrawable(texture: String, tint: Color, alpha: Float64, scale: Vec2.Vec2,
                        rotation: Float64, centered: Bool, flipH: Bool, flipV: Bool,
-                       regionRect: Option[Rect2.Rect2], zIndex: Int32, blend: DrawCmd.BlendMode,
+                       sourceRect: Option[Rect2.Rect2], zIndex: Int32, blend: DrawCmd.BlendMode,
                        maskPolys: List[List[Vec2.Vec2]], squashY: Float64, pos: Vec2.Vec2): GameEngine.Drawable =
-        match regionRect {
-            case Some(_) => bug!("Render: region atlas not supported yet (pass regionRect=None)")
+        match sourceRect {
+            case Some(_) => bug!("Render: sourceRect needs the texture size — draw with Render.drawWith(textureInfoOf), or pass sourceRect=None")
             case None    =>
                 squashedOrSame(squashY, DrawCmd.fromParts(
                   texture,

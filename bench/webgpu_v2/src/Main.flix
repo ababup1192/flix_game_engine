@@ -118,7 +118,7 @@ mod V2Main {
                                   items = place(60.0, 60.0) :: place(110.0, 40.0) :: place(160.0, 24.0) :: Nil };
         let design = Room.design();
         { name = name, passes = pass :: Nil, targets = Map#{ "slant" => RenderTarget.withMsaa(4, RenderTarget.defaultDescriptor()) },
-          items = Render.blitRegion({ name = "slant", design = design, src = { position = Vec2.zero(), size = design },
+          items = Render.blitRegion({ name = "slant", src = { position = Vec2.zero(), size = design },
                                       at = { x = design#x * 0.5, y = design#y * 0.5 }, size = design, z = 1 }) :: Nil }
 
     def roomCase(name: String, kit: Room.Kit, yaw: Float64, resolution: Scene3d.Resolution): Case =
@@ -177,7 +177,7 @@ mod V2Main {
                                   items = Render.scene3d(Vec2.zero(), scene) :: Nil };
         let design = Room.design();
         { name = name, passes = pass :: Nil, targets = Map#{ "msaa" => RenderTarget.withMsaa(4, RenderTarget.defaultDescriptor()) },
-          items = Render.blitRegion({ name = "msaa", design = design, src = { position = Vec2.zero(), size = design },
+          items = Render.blitRegion({ name = "msaa", src = { position = Vec2.zero(), size = design },
                                       at = { x = design#x * 0.5, y = design#y * 0.5 }, size = design, z = 1 }) :: Nil }
 
     /// ビルボードの場面 scene（V2Billboards）を画面へ直に。看板の Pass を先に描く（ビルボードが貼る）。
@@ -212,7 +212,7 @@ mod V2Main {
     def billboardHistoryCase(kit: Room.Kit): Case =
         let design = Room.design();
         { name = "billboardHistory", passes = V2Billboards.trailPass(kit) :: Nil, targets = Map.empty(),
-          items = Render.blitRegion({ name = V2Billboards.trailName(), design = design, src = { position = Vec2.zero(), size = design },
+          items = Render.blitRegion({ name = V2Billboards.trailName(), src = { position = Vec2.zero(), size = design },
                                       at = { x = design#x * 0.5, y = design#y * 0.5 }, size = design, z = 1 }) :: Nil }
 
     /// 部屋（yaw 0.3）に PostStack の SSAO（半径 0.5・強さ 2）。mask = DebugView.AmbientOcclusion（mask の灰色だけ）。
@@ -243,7 +243,7 @@ mod V2Main {
         let pass: Render.Pass = { name = "halfDepth", clear = RenderTarget.LoadOp.Clear(Color.rgb(1.0, 1.0, 1.0)), items = Render.scene3d(Vec2.zero(), scene) :: Nil };
         let design = Room.design();
         { name = name, passes = pass :: Nil, targets = Map#{ "halfDepth" => RenderTarget.withHdr({ scale = 0.5 | RenderTarget.defaultDescriptor() }) },
-          items = Render.blitRegion({ name = "halfDepth", design = design, src = { position = Vec2.zero(), size = design },
+          items = Render.blitRegion({ name = "halfDepth", src = { position = Vec2.zero(), size = design },
                                       at = { x = design#x * 0.5, y = design#y * 0.5 }, size = design, z = 1 }) :: Nil }
 
     /// ゲームの被写界深度と同じ形: 白で消した Pass（1 を超える値を持つ Rgba16Float）に、地の色の無い部屋の奥行きの書き出しを描き、画面いっぱいに貼る。
@@ -253,7 +253,7 @@ mod V2Main {
         let pass: Render.Pass = { name = "depth", clear = RenderTarget.LoadOp.Clear(Color.rgb(1.0, 1.0, 1.0)), items = Render.scene3d(Vec2.zero(), scene) :: Nil };
         let design = Room.design();
         { name = "roomDepthPass", passes = pass :: Nil, targets = Map#{ "depth" => RenderTarget.withHdr(RenderTarget.defaultDescriptor()) },
-          items = Render.blitRegion({ name = "depth", design = design, src = { position = Vec2.zero(), size = design },
+          items = Render.blitRegion({ name = "depth", src = { position = Vec2.zero(), size = design },
                                       at = { x = design#x * 0.5, y = design#y * 0.5 }, size = design, z = 1 }) :: Nil }
 
     /// 標本 samples の Pass（design の解像度）に、斜めの細い棒 3 本（bench/gl_parity の msaaEdges の手すりと同じ形・頂点の色）の 3D の場面を描き、
@@ -271,7 +271,7 @@ mod V2Main {
         let pass: Render.Pass = { name = "rails", clear = RenderTarget.LoadOp.Clear(clear), items = Render.scene3d(Vec2.zero(), scene) :: Nil };
         let design = Room.design();
         { name = name, passes = pass :: Nil, targets = Map#{ "rails" => RenderTarget.withMsaa(samples, RenderTarget.defaultDescriptor()) },
-          items = Render.blitRegion({ name = "rails", design = design, src = { position = Vec2.zero(), size = design },
+          items = Render.blitRegion({ name = "rails", src = { position = Vec2.zero(), size = design },
                                       at = { x = design#x * 0.5, y = design#y * 0.5 }, size = design, z = 1 }) :: Nil }
 
     /// 場面ごとの許す差: 成分の差が 2 以上の画素の数（差が 1 の画素は数えない）と、違う画素の数の上限（±1 の全体のずれを拾う）。無い場面は (0, 0)。

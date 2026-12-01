@@ -44,12 +44,12 @@ pub mod UiWidget {
                                 wrap = TextWrap, fit = Option[TextFit] }
 
     /// スプライトの描画属性。
-    /// `texture`: テクスチャ名。`regionRect`: アトラス切り出し矩形（None で全体）。
+    /// `texture`: テクスチャ名。`sourceRect`: アトラス切り出し矩形（テクスチャの px・None で全体。ui.json の鍵は `regionRect`）。表示の大きさは切り出し × scale。
     /// `scale`: 拡大率。`flipH`/`flipV`: 反転。`tint`: 着色。`zIndex`: 重なり順。
     /// `hframes`/`vframes`: スプライトシートの格子分割（列数/行数、既定 1/1）。
-    /// `frame`: 表示セル index = row * hframes + col（既定 0）。regionRect=None かつ
+    /// `frame`: 表示セル index = row * hframes + col（既定 0）。sourceRect=None かつ
     /// hframes*vframes>1 のとき extract が frame からセル矩形を導く（engine Sprite と同じ規則）。
-    pub type alias SpriteComp = { texture = String, regionRect = Option[Rect2.Rect2],
+    pub type alias SpriteComp = { texture = String, sourceRect = Option[Rect2.Rect2],
                                   scale = Vec2.Vec2, flipH = Bool, flipV = Bool, tint = Color, zIndex = Int32,
                                   hframes = Int32, vframes = Int32, frame = Int32 }
 

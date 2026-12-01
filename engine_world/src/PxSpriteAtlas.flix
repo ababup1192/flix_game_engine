@@ -87,7 +87,7 @@ pub mod PxSpriteAtlas {
         else
             Log.warnThen("pxsprite fail-open: ${dropped} 個のコマがアトラスに入らないため描かれません", baked)
 
-    /// (スプライト名, コマ名) → アトラス内矩形(Rect2・px)。regionRect(Item.Sprite)にそのまま渡せる。
+    /// (スプライト名, コマ名) → アトラス内矩形(Rect2・px)。sourceRect(Item.Sprite)にそのまま渡せる。
     pub def regionOf(baked: Baked, sprite: String, frame: String): Option[Rect2.Rect2] =
         Map.get((sprite, frame), baked#regions) |> Option.map(r ->
             { position = { x = Int32.toFloat64(r#x), y = Int32.toFloat64(r#y) },
@@ -99,12 +99,12 @@ pub mod PxSpriteAtlas {
         if (x < 0 or y < 0 or x >= baked#side or y >= baked#side) 0
         else Vector.get(y * baked#side + x, baked#pixels)
 
-    /// 生成した絵の一覧を「正方形の絵の一覧」へ写す（HeadlessRender.imagePngs / imageTextureInfo 用）。
+    /// 生成した絵の一覧を「幅と高さを持つ絵の一覧」へ写す（HeadlessRender.imagePngs / imageTextureInfo 用。アトラスは正方形）。
     /// 生成の道具は engine_world の型を知らないので、素の形に直してから渡す。
     pub def asImages(uploads: List[{ texture = String, baked = Baked | r }]):
-            List[{ name = String, side = Int32, pixelAt = (Int32, Int32) -> Int32 }] =
+            List[{ name = String, width = Int32, height = Int32, pixelAt = (Int32, Int32) -> Int32 }] =
         uploads |> List.map(u ->
-            { name = u#texture, side = u#baked#side,
+            { name = u#texture, width = u#baked#side, height = u#baked#side,
               pixelAt = (x, y) -> pixelAt(u#baked, x, y) })
 
     /// シェルフパッキング(棚詰め): items を与えられた順に左→右へ詰め、行に収まらなければ

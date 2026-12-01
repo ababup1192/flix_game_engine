@@ -24,7 +24,7 @@ pub enum Sprite {
         offset = Vec2.Vec2,             // 描画オフセット
         flipH = Bool,                    // 水平反転
         flipV = Bool,                    // 垂直反転
-        regionRect = Option[Rect2.Rect2], // テクスチャ内の切り出し矩形（ピクセル単位）。None ならテクスチャ全体
+        sourceRect = Option[Rect2.Rect2], // テクスチャ内の切り出し矩形（ピクセル単位）。None ならテクスチャ全体
         hframes = Int32,                 // 格子分割の列数（デフォルト 1）
         vframes = Int32,                 // 格子分割の行数（デフォルト 1）
         frame = Int32                    // 表示セル index = row * hframes + col（デフォルト 0）
@@ -43,7 +43,7 @@ pub mod Sprite {
             offset = {x = 0.0, y = 0.0},
             flipH = false,
             flipV = false,
-            regionRect = None,
+            sourceRect = None,
             hframes = 1,
             vframes = 1,
             frame = 0
@@ -80,9 +80,9 @@ pub mod Sprite {
         Sprite.Sprite({flipH = h | r})
 
     /// テクスチャ内の切り出し矩形を設定する。None ならテクスチャ全体を使う
-    pub def setRegionRect(rect: Option[Rect2.Rect2], sprite: Sprite): Sprite =
+    pub def setSourceRect(rect: Option[Rect2.Rect2], sprite: Sprite): Sprite =
         let Sprite.Sprite(r) = sprite;
-        Sprite.Sprite({regionRect = rect | r})
+        Sprite.Sprite({sourceRect = rect | r})
 
     /// 格子分割の列数を設定する（スプライトシート用）
     pub def setHframes(hframes: Int32, sprite: Sprite): Sprite =
@@ -119,9 +119,9 @@ pub mod Sprite {
         };
         let texSize: Vec2.Vec2 = {x = texInfo#width, y = texInfo#height};
         let uv = Sprite.computeUv(sprite, texSize);
-        // 切り出しなし (regionRect=None, hframes=vframes=1, frame=0) かつ centered=false なら
+        // 切り出しなし (sourceRect=None, hframes=vframes=1, frame=0) かつ centered=false なら
         // 背景タイリング扱いで scale を uv にも反映する
-        let isFullTexture = Option.isEmpty(r#regionRect) and r#hframes == 1
+        let isFullTexture = Option.isEmpty(r#sourceRect) and r#hframes == 1
                             and r#vframes == 1 and r#frame == 0;
         let uvSc: Vec2.Vec2 =
             if (isFullTexture and not r#centered) r#transform#scale
@@ -154,13 +154,13 @@ pub mod Sprite {
             DrawCmd.BlendMode.Normal,
             Nil)
 
-    /// regionRect / hframes / vframes / frame と元テクスチャサイズから
+    /// sourceRect / hframes / vframes / frame と元テクスチャサイズから
     /// GPU シェーダ用の uvOffset / uvScale を計算する。
-    /// regionRect = None なら textureSize を atlas として使い、hframes×vframes でセル分割する。
+    /// sourceRect = None なら textureSize を atlas として使い、hframes×vframes でセル分割する。
     pub def computeUv(sprite: Sprite, textureSize: Vec2.Vec2):
                       {uvOffset = Vec2.Vec2, uvScale = Vec2.Vec2} =
         let Sprite.Sprite(r) = sprite;
-        let atlasPx = match r#regionRect {
+        let atlasPx = match r#sourceRect {
             case Some(rect) => rect
             case None       => Rect2.fromSize(textureSize)
         };

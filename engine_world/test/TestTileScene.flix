@@ -19,6 +19,13 @@ mod TestTileScene {
             |> List.head
             |> Option.map(p -> (p#at#x, p#at#y))
 
+    /// 64×64 のアトラスの 1 マス（16）は 16×16 に描く（描き手へ渡る scale = 16/64）。
+    @Test
+    def testTileDrawsAtTileSize(): Unit \ Assert =
+        let texInfo = _ -> Some({ id = GpuHandle.wrapTextureId(0), width = 64.0, height = 64.0 });
+        let (ds, _) = Render.drawWith(texInfo, TileScene.toItems(specOf(false)));
+        Assert.assertEq(expected = (0.25, 0.25) :: Nil, ds |> List.map(d -> { let v = DrawCmd.scaleOf(d); (v#x, v#y) }))
+
     /// マスの左上 = origin + px。反転しても同じ（覆う範囲は at から右下へ 1 マス）。
     @Test
     def testFlipKeepsTheTilePosition(): Unit \ Assert =

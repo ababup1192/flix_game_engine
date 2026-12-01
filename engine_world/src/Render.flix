@@ -16,15 +16,18 @@ pub mod Render {
     /// 回す軸は種類ごとに 1 つ: Box と Sprite は自分の中心、Text は置き場所。
     /// 集まりを丸ごと傾けるときは turnedAll を使う（軸の違いはそこが吸収する）。
     pub enum Item {
-        /// texture は handle 相当（String）。regionRect=None で全テクスチャ。UV は射影が計算。
-        /// （`region` は Flix 予約語なので engine と同じ `regionRect`）
+        /// texture は handle 相当（String）。sourceRect は絵の中の切り出す矩形（テクスチャの px）で、
+        /// 表示の大きさは「切り出した矩形の大きさ × scale」（None は絵の全体 × scale）。UV は射影が計算。
+        /// 切り出しは絵の寸法を引く `drawWith(textureInfoOf)` の道でだけ描ける。寸法が引けない絵は
+        /// 絵の全体 × scale で描かれ、Annotate の矩形（切り出し × scale）とだけ食い違う。
+        /// （`region` は Flix 予約語。engine の Sprite.Sprite・UiWidget と同じ名前と意味）
         /// maskPolys は多角形の型抜き（空 = 抜かない。masked で付ける）。頂点は表示クアッドの
         /// ローカル座標（design px・原点 = クアッドの左上・回転前）— rotation・反転は
         /// クアッドと同じ変換が掛かるので、形は 1 回定義すれば回転は rotation に任せられる。
         /// squashY は回した後で中心を軸に画面の縦へ掛ける率（1.0 = つぶさない。squashedY で付ける）。
         case Sprite({ texture = String, tint = Color, alpha = Float64,
                       scale = Vec2.Vec2, rotation = Float64, centered = Bool,
-                      flipH = Bool, flipV = Bool, regionRect = Option[Rect2.Rect2], zIndex = Int32,
+                      flipH = Bool, flipV = Bool, sourceRect = Option[Rect2.Rect2], zIndex = Int32,
                       blend = DrawCmd.BlendMode, maskPolys = List[List[Vec2.Vec2]], squashY = Float64 })
         /// wrapWidth = Some(w) で、w (design px) を超える字を次の行へ折り返す。None は折らない。
         /// alpha は字の濃さ 0..1（fade / fadeAll が書く。1.0 = 不透明）。
@@ -75,7 +78,15 @@ pub mod Render {
     pub def sprite(texture: String, zIndex: Int32): Item =
         Item.Sprite({ texture = texture, tint = white(), alpha = 1.0,
                             scale = {x = 1.0, y = 1.0}, rotation = 0.0, centered = true,
-                            flipH = false, flipV = false, regionRect = None, zIndex = zIndex,
+                            flipH = false, flipV = false, sourceRect = None, zIndex = zIndex,
+                            blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 })
+
+    /// 絵の一部 rect（テクスチャの px）を切り出した、等倍・左上原点のスプライト。表示の大きさは rect の大きさ。
+    /// 倍率・反転・中心原点はパイプ修飾で後がけする。
+    pub def spriteRegion(texture: String, rect: Rect2.Rect2, zIndex: Int32): Item =
+        Item.Sprite({ texture = texture, tint = white(), alpha = 1.0,
+                            scale = {x = 1.0, y = 1.0}, rotation = 0.0, centered = false,
+                            flipH = false, flipV = false, sourceRect = Some(rect), zIndex = zIndex,
                             blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 })
 
     /// 反転付きスプライト。同型の Bool 2 つは取り違えやすいので名前で渡す。
@@ -83,7 +94,7 @@ pub mod Render {
                           flip: { flipH = Bool, flipV = Bool }): Item =
         Item.Sprite({ texture = texture, tint = white(), alpha = 1.0,
                             scale = {x = 1.0, y = 1.0}, rotation = 0.0, centered = true,
-                            flipH = flip#flipH, flipV = flip#flipV, regionRect = None, zIndex = zIndex,
+                            flipH = flip#flipH, flipV = flip#flipV, sourceRect = None, zIndex = zIndex,
                             blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 })
 
     pub def text(content: String, fontAtlas: FontAtlas, fontSize: Float64, zIndex: Int32): Item =
@@ -745,17 +756,17 @@ pub mod Render {
         { at = { x = design#x / 2.0, y = design#y / 2.0 }, item = sprite(name, z) }
 
     /// レンダーターゲット name の一部 src（ターゲット上の px 矩形）を、at を中心に size の
-    /// 四角へ伸縮して貼る。描画の四角の大きさは「テクスチャ実寸 × scale」なので
-    /// scale = size / ターゲットの寸（ターゲットは常に design 解像度）。
+    /// 四角へ伸縮して貼る。表示の大きさは「切り出した src の大きさ × scale」なので
+    /// scale = size / src の大きさ（ターゲットの解像度に依らない）。
     /// 反転圧縮・パネルへの縮小・モザイク拡大が全部この 1 本で書ける。
     /// blend / alpha / tint / 反転は overItem + blended / fade / tinted 等で後がけする。
-    pub def blitRegion(spec: { name = String, design = Vec2.Vec2, src = Rect2.Rect2,
+    pub def blitRegion(spec: { name = String, src = Rect2.Rect2,
                                at = Vec2.Vec2, size = Vec2.Vec2, z = Int32 }): PlacedItem =
         { at = spec#at,
           item = Item.Sprite({ texture = spec#name, tint = white(), alpha = 1.0,
-              scale = { x = spec#size#x / spec#design#x, y = spec#size#y / spec#design#y },
+              scale = { x = spec#size#x / spec#src#size#x, y = spec#size#y / spec#src#size#y },
               rotation = 0.0, centered = true, flipH = false, flipV = false,
-              regionRect = Some(spec#src), zIndex = spec#z,
+              sourceRect = Some(spec#src), zIndex = spec#z,
               blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 }) }
 
     /// Pass 1 枚を描き出し側の宣言（engine_tools の HeadlessRender.PassSpec と同形のレコード）へ
@@ -1142,7 +1153,7 @@ pub mod Render {
         match item {
             case Item.Sprite(s) =>
                 Render.Internal.Extract.spriteDrawable(s#texture, s#tint, s#alpha, s#scale, s#rotation,
-                               s#centered, s#flipH, s#flipV, s#regionRect, s#zIndex, s#blend,
+                               s#centered, s#flipH, s#flipV, s#sourceRect, s#zIndex, s#blend,
                                s#maskPolys, s#squashY, pos) :: Nil
             case Item.Text(t) =>
                 Render.Internal.Extract.textDrawables(t#text, t#fontAtlas, t#fontSize, t#tint, t#alpha, t#rotation, t#zIndex, t#wrapWidth, pos)

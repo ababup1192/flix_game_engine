@@ -92,8 +92,8 @@ PxSprite の Doc と Journey(村の `Prologue.routeAt` の一般化)の2つだ�
       resolver 差し替えで生成し直すだけ)。PNG 出口は既存 `SoftRaster.writeRadialPng` に
       `pixelAt` を渡す — **GL と headless が同一 Baked を読む**。
     - **両モード**: `PxSprite.draw`(box 列・既定 — 村の生成バイト一致を守る)と
-      `PxSprite.drawQuad`(regionRect 付き Item.Sprite 1 個・opt-in)。App の view 経路は
-      `Render.draw` → `Render.drawWith(getTextureInfo)` に差し替え(regionRect 無しは
+      `PxSprite.drawQuad`(sourceRect 付き Item.Sprite 1 個・opt-in)。App の view 経路は
+      `Render.draw` → `Render.drawWith(getTextureInfo)` に差し替え(sourceRect 無しは
       同一 Drawable = 挙動不変)。検証: SoftRaster で両モードを生成して全画素バイト一致
       (editor_server/test/TestPxSpriteRaster — 非反転/flipX とも diff 0)。
     - **PreviewSprite**: 別リポの editor_server の PreviewSprite と POST /preview/sprite。

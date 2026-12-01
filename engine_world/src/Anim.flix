@@ -1,7 +1,7 @@
 // Anim — スプライトシートのコマ送りを「時刻の純関数」で導く。
 // 再生ヘッドの状態を持たない: ループは通し時刻から、単発は開始からの経過秒から、
 // いま何コマ目かを式で求めるだけ。だから巻き戻し・リプレイ・テストがそのまま効く。
-// 利用例: Render.sprite の regionRect に regionAt(...) を渡す。
+// 利用例: Render.sprite の sourceRect に regionAt(...) を渡す。
 
 pub mod Anim {
 
@@ -24,7 +24,7 @@ pub mod Anim {
             else Int32.min(raw, clip#frames - 1)
         }
 
-    /// コマ番号からシート上の矩形を導く（コマ寸法は呼び手が渡す）。Render.sprite の regionRect 用。
+    /// コマ番号からシート上の矩形を導く（コマ寸法は呼び手が渡す）。Render.sprite の sourceRect 用。
     pub def regionOf(frameW: Float64, frameH: Float64, clip: Clip, frame: Int32): Rect2.Rect2 =
         {position = {x = Int32.toFloat64(frame) * frameW, y = Int32.toFloat64(clip#row) * frameH},
          size     = {x = frameW, y = frameH}}

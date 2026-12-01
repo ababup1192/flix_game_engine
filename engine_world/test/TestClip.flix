@@ -155,10 +155,10 @@ mod TestClip {
         if (name == "sheet") Some({ id = GpuHandle.wrapTextureId(1), width = 64.0, height = 32.0 }) else None
 
     /// 欄を全部、既定でない値にした Sprite（反転 2 つ・傾き・左上原点・拡大・型抜き・色・濃さ・Add・縦のつぶし）。
-    def busySprite(texture: String, regionRect: Option[Rect2.Rect2]): Render.Item =
+    def busySprite(texture: String, sourceRect: Option[Rect2.Rect2]): Render.Item =
         Render.Item.Sprite({ texture = texture, tint = { r = 0.25, g = 0.5, b = 0.75 }, alpha = 0.5,
                              scale = { x = 2.0, y = 3.0 }, rotation = 0.125, centered = false,
-                             flipH = true, flipV = true, regionRect = regionRect, zIndex = 9,
+                             flipH = true, flipV = true, sourceRect = sourceRect, zIndex = 9,
                              blend = DrawCmd.BlendMode.Add,
                              maskPolys = ({ x = 0.0, y = 0.0 } :: { x = 4.0, y = 0.0 } :: { x = 0.0, y = 4.0 } :: Nil) :: Nil,
                              squashY = 0.5 })
@@ -218,13 +218,15 @@ mod TestClip {
                  :: placedAt(2.0, busySprite("sheet", None)) :: placedAt(3.0, busyBox()) :: Nil;
         Assert.assertEq(expected = perItemAtlasFields(items), fst(allFields(Render.drawWith(sheetInfo, items))))
 
-    /// region つき Sprite の UV は、region を絵の寸法（64 × 32）で割った始点と大きさ。ほかの欄は region 無しと同じ。
+    /// region つき Sprite の UV は、region を絵の寸法（64 × 32）で割った始点と大きさ。scale は region の割合を掛けた
+    /// (2 × 32/64, 3 × 16/32) を反転の符号つきで持つ。ほかの欄は region 無しと同じ。
     @Test
     def testDrawWithRegionSpriteUv(): Unit \ Assert =
         let whole = Render.toDrawables(busySprite("sheet", None), { x = 1.0, y = 2.0 });
         let (ds, _) = Render.drawWith(sheetInfo, placedAt(1.0, busySprite("sheet", Some(rect(16.0, 8.0, 32.0, 16.0)))) :: Nil);
         Assert.assertEq(
             expected = whole |> List.map(DrawCmd.withUv({ x = 16.0 / 64.0, y = 8.0 / 32.0 }, { x = 32.0 / 64.0, y = 16.0 / 32.0 }))
+                             |> List.map(DrawCmd.withScale({ x = -1.0, y = -1.5 }))
                              |> List.map(d -> "${d}"),
             ds |> List.map(d -> "${d}"))
 

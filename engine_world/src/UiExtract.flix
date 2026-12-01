@@ -24,7 +24,7 @@ pub mod UiExtract {
     /// UI entity を PlacedItem（置き場所つきの描画物）列へ射影する。可視 entity のみ・矩形が確定したもののみ。
     /// 並びは (zIndex, 階層深さ, order, id) で安定ソートする（背面から前面へ）。
     /// box → 単色塗り（alpha 反映。skin 指定時は九分割スキン）、text → 着色テキスト、sprite → スプライト。
-    /// 文字実寸は `atlasOf`、sprite のセル分割（frame→regionRect）のテクスチャ寸法は `textureInfoOf`
+    /// 文字実寸は `atlasOf`、sprite のセル分割（frame→sourceRect）のテクスチャ寸法は `textureInfoOf`
     /// で引く。どちらも呼び側が注入するので、画面なしのテストでは純粋関数を渡せる。
     pub def extract(ui: UiStore.UiWorld, rects: Map[EntityId, Rect2.Rect2],
                     vis: Map[EntityId, Bool], atlasOf: String -> FontAtlas \ ef,
@@ -206,20 +206,20 @@ pub mod UiExtract {
             let (sy, sh, dy, dh) = row;
             if (sw <= 0.0 or sh <= 0.0 or dw <= 0.0 or dh <= 0.0) None
             else Some({ at = ({ x = dx, y = dy }: Vec2.Vec2),
-                        item = slicePiece(box, texture, info,
+                        item = slicePiece(box, texture,
                                           { position = { x = sx, y = sy }, size = { x = sw, y = sh } },
                                           { x = dw, y = dh }) })
         }))
 
-    /// 九分割の 1 枚。レンダラは quad を「テクスチャ全体サイズ × scale」で張る（regionRect は
-    /// UV だけ）ので、置き先サイズ dst になる scale = dst / テクスチャ全体サイズ を渡す。
-    def slicePiece(box: UiWidget.BoxComp, texture: String, info: GameEngine.TextureInfo,
+    /// 九分割の 1 枚。表示の大きさは「切り出した src の大きさ × scale」なので、
+    /// 置き先サイズ dst になる scale = dst / src の大きさ を渡す（src の幅と高さは nineSlice が正に限る）。
+    def slicePiece(box: UiWidget.BoxComp, texture: String,
                    src: Rect2.Rect2, dst: Vec2.Vec2): Render.Item =
         Render.Item.Sprite({
             texture = texture, tint = { r = 1.0, g = 1.0, b = 1.0 }, alpha = box#alpha,
-            scale = { x = dst#x / info#width, y = dst#y / info#height },
+            scale = { x = dst#x / src#size#x, y = dst#y / src#size#y },
             rotation = 0.0, centered = false, flipH = false, flipV = false,
-            regionRect = Some(src), zIndex = box#zIndex, blend = DrawCmd.BlendMode.Normal,
+            sourceRect = Some(src), zIndex = box#zIndex, blend = DrawCmd.BlendMode.Normal,
             maskPolys = Nil, squashY = 1.0 })
 
     /// text の Item。atlasOf で font 名から FontAtlas を引き、wrap 宣言を実際の折り返し幅へ
@@ -263,47 +263,30 @@ pub mod UiExtract {
         else shrinkToFit(content, atlas, wrapW, rectHeight, fit, size - fit#step)
 
     /// sprite の Item。左上原点（centered=false）でレイアウト矩形の位置に合わせる。
-    /// regionRect を持たず格子分割（hframes*vframes>1）があるときは frame からセル矩形を導く
+    /// sourceRect を持たず格子分割（hframes*vframes>1）があるときは frame からセル矩形を導く
     /// （テクスチャ寸法は `textureInfoOf` で引く）。
     /// pub なのは UiDoc（Flex 経路）が同じ sprite 意味論で描くため — 経路で絵が変わらない契約。
     pub def spriteItem(sprite: UiWidget.SpriteComp,
                        textureInfoOf: String -> Option[GameEngine.TextureInfo] \ ef): Render.Item \ ef =
         let regionOpt = resolveRegion(sprite, textureInfoOf);
         Render.Item.Sprite({texture = sprite#texture, tint = sprite#tint, alpha = 1.0,
-                                  scale = regionAdjustedScale(sprite, regionOpt, textureInfoOf), rotation = 0.0, centered = false,
+                                  scale = sprite#scale, rotation = 0.0, centered = false,
                                   flipH = sprite#flipH, flipV = sprite#flipV,
-                                  regionRect = regionOpt, zIndex = sprite#zIndex,
+                                  sourceRect = regionOpt, zIndex = sprite#zIndex,
                                   blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0})
 
-    /// region 使用時の描画 scale 補正。レンダラは quad を「テクスチャ全体サイズ × scale」で張るため、
-    /// region（セル）描画では scale に regionSize/texSize を掛けて quad をセルサイズ × scale にする
-    /// （engine `spriteToDrawable` の drawScale と同じ補正。`Render.drawWith` は UV のみ計算し
-    /// scale を素通しするので、ここで織り込まないとアトラス全体サイズで巨大描画される）。
-    /// region なし・テクスチャ未登録のときは無補正。
-    def regionAdjustedScale(sprite: UiWidget.SpriteComp, regionOpt: Option[Rect2.Rect2],
-                            textureInfoOf: String -> Option[GameEngine.TextureInfo] \ ef): Vec2.Vec2 \ ef =
-        match regionOpt {
-            case None       => sprite#scale
-            case Some(rect) => match textureInfoOf(sprite#texture) {
-                case None       => sprite#scale
-                case Some(info) =>
-                    {x = sprite#scale#x * rect#size#x / info#width,
-                     y = sprite#scale#y * rect#size#y / info#height}
-            }
-        }
-
-    /// 表示セルの切り出し矩形を求める。regionRect が明示されていればそれを使う。
+    /// 表示セルの切り出し矩形を求める。sourceRect が明示されていればそれを使う。
     /// 無く格子分割がある場合はテクスチャ寸法を引き、frame をセルへ写す（engine Sprite.computeUv と
     /// 同じ規則: cellW=texW/hframes, cellH=texH/vframes, col=frame mod hframes, row=frame/hframes）。
     /// テクスチャ未登録・分割なしのときはテクスチャ全体（None）。
     def resolveRegion(sprite: UiWidget.SpriteComp,
                       textureInfoOf: String -> Option[GameEngine.TextureInfo] \ ef): Option[Rect2.Rect2] \ ef =
-        if (sprite#hframes * sprite#vframes > 1 and Option.isEmpty(sprite#regionRect))
+        if (sprite#hframes * sprite#vframes > 1 and Option.isEmpty(sprite#sourceRect))
             match textureInfoOf(sprite#texture) {
                 case None       => None
                 case Some(info) => Some(frameRect(info#width, info#height, sprite#hframes, sprite#vframes, sprite#frame))
             }
-        else sprite#regionRect
+        else sprite#sourceRect
 
     /// テクスチャ全体を hframes×vframes に等分し、frame 番目のセル矩形（左上原点・px）を返す。
     def frameRect(texWidth: Float64, texHeight: Float64, hframes: Int32, vframes: Int32, frame: Int32): Rect2.Rect2 =

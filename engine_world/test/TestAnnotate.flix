@@ -151,11 +151,23 @@ mod TestAnnotate {
         let sprite = Render.Item.Sprite({
             texture = "ball", tint = { r = 1.0, g = 1.0, b = 1.0 }, alpha = 1.0,
             scale = { x = 2.0, y = 2.0 }, rotation = 0.0, centered = true,
-            flipH = false, flipV = false, regionRect = None, zIndex = 0,
+            flipH = false, flipV = false, sourceRect = None, zIndex = 0,
             blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 });
         let sizeOf = _ -> Some({ id = GpuHandle.wrapTextureId(0), width = 10.0, height = 20.0 });
         let aabb = Annotate.itemAabb(sizeOf, { at = { x = 100.0, y = 100.0 }, item = sprite });
         Assert.assertEq(expected = (90.0, 80.0, 20.0, 40.0), rectTuple(aabb))
+
+    /// 切り出した Sprite の外形は描き手の大きさと同じ。64×32 の絵の 8×4 を scale 2 で (10, 20) に置くと
+    /// 外形は 16×8、描き手へ渡る scale は 0.25・0.25（絵の全体 64×32 に掛けて 16×8）。
+    @Test
+    def testItemAabbOfRegionSpriteMatchesTheDrawer(): Unit \ Assert =
+        let sizeOf = _ -> Some({ id = GpuHandle.wrapTextureId(0), width = 64.0, height = 32.0 });
+        let placed = { at = { x = 10.0, y = 20.0 },
+                       item = Render.spriteRegion("sheet", { position = { x = 8.0, y = 0.0 }, size = { x = 8.0, y = 4.0 } }, 0)
+                           |> Render.scaled(2.0) };
+        let (ds, _) = Render.drawWith(sizeOf, placed :: Nil);
+        Assert.assertEq(expected = ((10.0, 20.0, 16.0, 8.0), (0.25, 0.25) :: Nil),
+            (rectTuple(Annotate.itemAabb(sizeOf, placed)), ds |> List.map(d -> { let v = DrawCmd.scaleOf(d); (v#x, v#y) })))
 
     /// 寸法の分からないテクスチャのスプライトは、置き場所だけの点（サイズ 0）として扱う。
     @Test

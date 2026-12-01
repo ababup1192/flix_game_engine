@@ -517,7 +517,7 @@ pub mod UiDoc {
     def parseSprite(palette: Map[String, Color], map: Map[String, Json]): Result[JsonError, UiWidget.SpriteComp] =
         forM (
             texture    <- (DocJson.getAtKey(Root, "texture", map): Result[JsonError, String]);
-            regionRect <- parseRegionRectOpt(map);
+            sourceRect <- parseRegionRectOpt(map);
             scale      <- parseVec2Or("scale", {x = 1.0, y = 1.0}, map);
             flipHOpt   <- (DocJson.getAtKeyOpt(Root, "flipH", map): Result[JsonError, Option[Bool]]);
             flipVOpt   <- (DocJson.getAtKeyOpt(Root, "flipV", map): Result[JsonError, Option[Bool]]);
@@ -527,7 +527,7 @@ pub mod UiDoc {
             vframesOpt <- (DocJson.getAtKeyOpt(Root, "vframes", map): Result[JsonError, Option[Int32]]);
             frameOpt   <- (DocJson.getAtKeyOpt(Root, "frame", map): Result[JsonError, Option[Int32]])
         ) yield ({
-            texture = texture, regionRect = regionRect, scale = scale,
+            texture = texture, sourceRect = sourceRect, scale = scale,
             flipH = Option.getWithDefault(false, flipHOpt),
             flipV = Option.getWithDefault(false, flipVOpt),
             tint = Option.getWithDefault(white(), tintOpt),
@@ -808,7 +808,8 @@ pub mod UiDoc {
     def parseVec2Or(key: String, fallback: Vec2.Vec2, map: Map[String, Json]): Result[JsonError, Vec2.Vec2] =
         parseVec2Opt(key, map) |> Result.map(Option.getWithDefault(fallback))
 
-    /// "regionRect": {"pos": [x,y], "size": [w,h]} を Rect2 へ。欠落は None。
+    /// "regionRect": {"pos": [x,y], "size": [w,h]} を SpriteComp の sourceRect へ。欠落は None。
+    // WhyNot: JSON の鍵を "sourceRect" へ替えない — 書いてある ui.json と Studio のフォームが読めなくなる。
     def parseRegionRectOpt(map: Map[String, Json]): Result[JsonError, Option[Rect2.Rect2]] =
         match (DocJson.getAtKeyOpt(Root, "regionRect", map): Result[JsonError, Option[Map[String, Json]]]) {
             case Err(e)      => Err(e)

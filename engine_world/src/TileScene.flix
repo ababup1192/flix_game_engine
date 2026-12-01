@@ -2,7 +2,7 @@
 ///
 /// GPU 経路（インスタンシング・全タイル 1 draw call）はエンジンが面倒を見るが、
 /// ヘッドレス描き出し（SoftRaster）と F8 のズーム・パン中の画面はタイルチャンネルを使わない。
-/// そこでは toItems の CPU 投影（regionRect 付き Sprite の列）で同じ絵を出す。
+/// そこでは toItems の CPU 投影（sourceRect 付き Sprite の列）で同じ絵を出す。
 /// 両経路が同じ Spec から派生するので、絵柄の正は 1 箇所に保たれる。
 ///
 /// zIndex は動的な絵と同じ z 空間で解釈される — キャラより大きい zIndex を与えれば、
@@ -24,15 +24,15 @@ pub type alias TileLayerSpec = {
 
 pub mod TileScene {
 
-    /// Spec を regionRect 付き Sprite の PlacedItem 列に写す（world 座標のまま）。
+    /// Spec を sourceRect 付き Sprite の PlacedItem 列に写す（world 座標のまま）。
+    /// アトラスの寸法が 0 以下（読めていない）なら大きさ 0 の Sprite にして何も見せない。
     /// ヘッドレス描き出し・F8 停止画面・スナップショットテストが GPU 抜きで同じ絵を得るための投影。
     /// 走行中の毎フレームには使わない — タイル数ぶんの動的 item を数えてしまう。
     pub def toItems(spec: TileLayerSpec): List[Render.PlacedItem] =
         let atlas = spec#tileSet#atlasSource;
         let ts = atlas#tileSize;
-        // Sprite の表示寸法はテクスチャ全寸 × scale なので、1 タイル ts px になるよう割り戻す。
         let scale = if (atlas#texWidth <= 0.0 or atlas#texHeight <= 0.0) Vec2.zero()
-                    else ({ x = ts / atlas#texWidth, y = ts / atlas#texHeight }: Vec2.Vec2);
+                    else ({ x = 1.0, y = 1.0 }: Vec2.Vec2);
         let tilesOf = spec#tiles;
         tilesOf() |> List.map(tile ->
             { at = Vec2.add(spec#origin, tile#px),
@@ -43,7 +43,7 @@ pub mod TileScene {
                   scale = scale,
                   rotation = 0.0, centered = false,
                   flipH = tile#flipH, flipV = tile#flipV,
-                  regionRect = Some({ position = { x = tile#srcX, y = tile#srcY },
+                  sourceRect = Some({ position = { x = tile#srcX, y = tile#srcY },
                                       size = { x = ts, y = ts } }),
                   zIndex = spec#zIndex,
                   blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 }) })

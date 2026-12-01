@@ -661,16 +661,22 @@ pub mod SoftRaster {
     /// size×size の正方形を pixelOf(x, y) で画素ごとに埋めて PNG に書く。
     /// RadialGlow の画素計算（純関数）と AWT の画像バッファ操作を分けるための橋渡し
     /// （RadialGlow.haloPixel/maskPixel を pixelOf に部分適用して渡す）。
-    pub def writeRadialPng(size: Int32, pixelOf: (Int32, Int32) -> Int32, outPath: String): Unit \ IO = region rc {
-        let s = Int32.max(1i32, size);
-        let image = new BufferedImage(s, s, 2i32);
-        let buf: Array[Int32, rc] = Array.empty(rc, s * s);
+    pub def writeRadialPng(size: Int32, pixelOf: (Int32, Int32) -> Int32, outPath: String): Unit \ IO =
+        writePixelsPng({ width = size, height = size }, pixelOf, outPath)
+
+    /// width×height の矩形を pixelOf(x, y)（ARGB）で画素ごとに埋めて PNG に書く。辺が 0 以下なら 1 にする。
+    pub def writePixelsPng(dims: { width = Int32, height = Int32 }, pixelOf: (Int32, Int32) -> Int32,
+                           outPath: String): Unit \ IO = region rc {
+        let w = Int32.max(1i32, dims#width);
+        let h = Int32.max(1i32, dims#height);
+        let image = new BufferedImage(w, h, 2i32);
+        let buf: Array[Int32, rc] = Array.empty(rc, w * h);
         Array.forEachWithIndex((i, _) -> {
-            let x = Int32.remainder(i, s);
-            let y = i / s;
+            let x = Int32.remainder(i, w);
+            let y = i / w;
             Array.put(pixelOf(x, y), i, buf)
         }, buf);
-        image.setRGB(0i32, 0i32, s, s, buf, 0i32, s);
+        image.setRGB(0i32, 0i32, w, h, buf, 0i32, w);
         writePng(image, outPath)
     }
 

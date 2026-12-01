@@ -104,7 +104,7 @@ pub mod VideoOut {
     }
 
     /// ファイルの無い絵（ドット絵のアトラス）。SoftRaster へは PNG に落として texturePath で、GPU へは画素で載せる。
-    pub type alias Image = { name = String, side = Int32, pixelAt = (Int32, Int32) -> Int32 }
+    pub type alias Image = { name = String, width = Int32, height = Int32, pixelAt = (Int32, Int32) -> Int32 }
 
     /// 1 本の動画。soft = SoftRaster の設定（design・scale・地の色・字・絵のパス）、softFonts = SoftRaster の字のアトラス
     /// （名前 → HeadlessFont のアトラス）、scene = 字のアトラスの引き口 → World → 絵（GPU では GL のアトラスで呼ぶ）、
@@ -516,10 +516,10 @@ pub mod VideoOut {
         let (width, height) = GlOffscreen.sizeOf(session);
         // ファイルの無い絵を画素で載せる。
         video#images |> List.forEach(img -> {
-            let side = img#side;
+            let w = img#width;
             let pixelAt = img#pixelAt;
-            let argb = Vector.range(0, side * side) |> Vector.map(k -> pixelAt(Int32.modulo(k, side), k / side));
-            GlOffscreen.uploadImage(session, img#name, "video:${img#name}", side, side, argb)
+            let argb = Vector.range(0, w * img#height) |> Vector.map(k -> pixelAt(Int32.modulo(k, w), k / w));
+            GlOffscreen.uploadImage(session, img#name, "video:${img#name}", w, img#height, argb)
         });
         match startEncoders(settings#ffmpeg, video, width, height) {
             case Err(why) => Err(why)

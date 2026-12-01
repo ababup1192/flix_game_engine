@@ -73,7 +73,7 @@ mod V1Scenes {
         Render.Item.Sprite({ texture = texture, tint = { r = 1.0, g = 1.0, b = 1.0 },
             alpha = 1.0, scale = { x = spec#sx, y = spec#sx }, rotation = 0.0, centered = true,
             flipH = spec#fH, flipV = spec#fV,
-            regionRect = Some({ position = spec#srcPos, size = spec#srcSize }),
+            sourceRect = Some({ position = spec#srcPos, size = spec#srcSize }),
             zIndex = 1, blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 })
 
     def full(): Vec2.Vec2 = { x = 16.0, y = 16.0 }
@@ -140,7 +140,7 @@ mod V1Scenes {
             Nil }
 
     def pastedP3(): Render.PlacedItem =
-        Render.blitRegion({ name = "p3", design = { x = designW(), y = designH() },
+        Render.blitRegion({ name = "p3",
                             src = { position = { x = 0.0, y = 0.0 }, size = { x = 80.0, y = 45.0 } },
                             at = { x = 160.0, y = 90.0 }, size = { x = 160.0, y = 90.0 }, z = 2 })
 
@@ -165,7 +165,7 @@ mod V1Scenes {
 
     def generatedSprite(name: String, sx: Float64): Render.Item =
         Render.Item.Sprite({ texture = name, tint = { r = 1.0, g = 1.0, b = 1.0 }, alpha = 1.0, scale = { x = sx, y = sx },
-            rotation = 0.0, centered = false, flipH = false, flipV = false, regionRect = None,
+            rotation = 0.0, centered = false, flipH = false, flipV = false, sourceRect = None,
             zIndex = 3, blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 })
 
     /// 同じコマで 2 回上げる（2 回目は大きさが同じなので書き替え）。半透明の画素も持つ。
@@ -186,7 +186,7 @@ mod V1Scenes {
             at(10.0, 10.0, generatedSprite("gen", 8.0)) :: Nil };
         { name = "passThenGenerated", warmup = Nil, tiles = noTiles(), staticLayers = Nil, passes = pg :: Nil, targets = Map.empty(), submits = Some(2), items = () -> {
             Platform.GpuResources.ensureTexture("gen", "third", 8, 8, checkerArgb(8, argb(255, 64, 128, 255), argb(255, 255, 208, 64)));
-            Render.blitRegion({ name = "pg", design = { x = designW(), y = designH() },
+            Render.blitRegion({ name = "pg",
                                 src = { position = { x = 0.0, y = 0.0 }, size = { x = 160.0, y = 90.0 } },
                                 at = { x = 80.0, y = 45.0 }, size = { x = 160.0, y = 90.0 }, z = 1 }) ::
             at(200.0, 60.0, generatedSprite("gen", 8.0)) ::
@@ -228,7 +228,7 @@ mod V1Scenes {
     def polygonPass(): Scene =
         let pp: Render.Pass = { name = "pp", clear = RenderTarget.LoadOp.Clear(c8(16, 24, 40)), items = polygonItems() };
         { name = "polygonPass", warmup = Nil, tiles = noTiles(), staticLayers = Nil, passes = pp :: Nil, targets = Map.empty(), submits = Some(1), items = still(
-            Render.blitRegion({ name = "pp", design = { x = designW(), y = designH() },
+            Render.blitRegion({ name = "pp",
                                 src = { position = v(0.0, 0.0), size = v(160.0, 90.0) },
                                 at = v(80.0, 45.0), size = v(160.0, 90.0), z = 2 }) :: Nil) }
 
@@ -247,7 +247,7 @@ mod V1Scenes {
         let pf: Render.Pass = { name = "pf", clear = RenderTarget.LoadOp.Clear(c8(16, 24, 40)), items = ngonGrid(1) };
         { name = "polygonFlood", warmup = Nil, tiles = noTiles(), staticLayers = Nil, passes = pf :: Nil, targets = Map.empty(), submits = Some(2), items = still(
             List.append(ngonGrid(1),
-                Render.blitRegion({ name = "pf", design = { x = designW(), y = designH() },
+                Render.blitRegion({ name = "pf",
                                     src = { position = v(0.0, 0.0), size = v(160.0, 90.0) },
                                     at = v(160.0, 90.0), size = v(160.0, 90.0), z = 2 }) :: Nil)) }
 
@@ -330,12 +330,12 @@ mod V1Scenes {
     /// Pass name の history を (x, y) から等倍で、alpha で重ねる。
     def historyOf(name: String, x: Float64, y: Float64, alpha: Float64, z: Int32): Render.PlacedItem =
         at(x, y, Render.Item.Sprite({ texture = RenderTarget.historyName(name), tint = { r = 1.0, g = 1.0, b = 1.0 }, alpha = alpha,
-            scale = { x = 1.0, y = 1.0 }, rotation = 0.0, centered = false, flipH = false, flipV = false, regionRect = None,
+            scale = { x = 1.0, y = 1.0 }, rotation = 0.0, centered = false, flipH = false, flipV = false, sourceRect = None,
             zIndex = z, blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 }))
 
     /// Pass（か history）name の左上 160 × 90 を、本編の (x, y) を左上にして等倍で貼る（blitRegion の at は貼る先の中心）。
     def pasteQuarter(name: String, x: Float64, y: Float64, z: Int32): Render.PlacedItem =
-        Render.blitRegion({ name = name, design = designSize(), src = { position = v(0.0, 0.0), size = v(160.0, 90.0) },
+        Render.blitRegion({ name = name, src = { position = v(0.0, 0.0), size = v(160.0, 90.0) },
                             at = v(x + 80.0, y + 45.0), size = v(160.0, 90.0), z = z })
 
     def boxAt(x: Float64, y: Float64, color: Color, z: Int32): Render.PlacedItem = at(x, y, RawDraw.box(v(30.0, 30.0), color, z))
@@ -555,7 +555,7 @@ mod V1Scenes {
 
     def maskedSprite(spec: { tint = Color, rotation = Float64, flipH = Bool, blend = DrawCmd.BlendMode, z = Int32, mask = List[List[Vec2.Vec2]] }): Render.Item =
         Render.Item.Sprite({ texture = "atlas", tint = spec#tint, alpha = 1.0, scale = { x = 4.0, y = 4.0 }, rotation = spec#rotation,
-            centered = false, flipH = spec#flipH, flipV = false, regionRect = None, zIndex = spec#z, blend = spec#blend, maskPolys = spec#mask, squashY = 1.0 })
+            centered = false, flipH = spec#flipH, flipV = false, sourceRect = None, zIndex = spec#z, blend = spec#blend, maskPolys = spec#mask, squashY = 1.0 })
 
     def plainMask(tint: Color, z: Int32, mask: List[List[Vec2.Vec2]]): Render.Item =
         maskedSprite({ tint = tint, rotation = 0.0, flipH = false, blend = DrawCmd.BlendMode.Normal, z = z, mask = mask })
