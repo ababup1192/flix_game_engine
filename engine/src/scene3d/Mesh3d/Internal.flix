@@ -15,7 +15,7 @@ pub mod Mesh3d.Internal {
         let v = r#vertices;
         { positions = v#positions, normals = v#normals, colors = v#colors, indices = r#indices, skin = v#skin,
           uvs = v#uvSet |> Option.map(set -> set#uvs),
-          tangents = if (givenTangents) v#uvSet |> Option.map(set -> force set#tangents) else None,
+          tangents = if (givenTangents) v#uvSet |> Option.map(set -> Mesh3d.tangentsOf(set)) else None,
           uvs2 = v#uvs2, low = r#low, high = r#high, maxJoint = r#maxJoint }
 
     /// trustedPartsOf の逆。fromArrays → withUvs → withTangents → withUvs2 で作った形と、中身も中身の鍵も同じ形になる。
@@ -23,8 +23,8 @@ pub mod Mesh3d.Internal {
     pub def fromTrusted(a: TrustedArrays): Mesh3d.Mesh3d =
         let base = Mesh3d.arraysDigestOf(a#positions, a#normals, a#colors, a#indices, a#skin);
         let uvSet = a#uvs |> Option.map(uv -> match a#tangents {
-            case Some(t) => { uvs = uv, tangents = lazy t }
-            case None    => { uvs = uv, tangents = lazy Mesh3d.computeTangents(a#positions, a#normals, uv, a#indices) }
+            case Some(t) => { uvs = uv, tangents = Mesh3d.Tangents.Given(lazy t) }
+            case None    => { uvs = uv, tangents = Mesh3d.Tangents.Derived(lazy Mesh3d.computeTangents(a#positions, a#normals, uv, a#indices)) }
         });
         Mesh3d.Mesh3dData.Mesh3dData(Mesh3d.withDigests(Mesh3d.surfaceDigestOf(base, uvSet, a#uvs2), base, {
             vertices = { positions = a#positions, normals = a#normals, colors = a#colors, skin = a#skin, uvSet = uvSet, uvs2 = a#uvs2 },

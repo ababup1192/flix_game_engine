@@ -74,4 +74,51 @@ mod TestContentHash {
     @Test
     def testMeshSha256IsSixtyFourDigits(): Unit \ Assert =
         Assert.assertEq(expected = 64, String.length(Mesh3d.contentSha256(tri(1.0, Color.rgb(1.0, 1.0, 1.0)))))
+
+    // ── uv つきの形のタンジェントの比べ ──
+
+    def uvTri(): Mesh3d.Mesh3d =
+        match Mesh3d.withUvs(Vector#{ 0.0, 0.0, 1.0, 0.0, 0.0, 1.0 }, tri(1.0, Color.rgb(1.0, 1.0, 1.0))) {
+            case Ok(m)  => m
+            case Err(_) => tri(1.0, Color.rgb(1.0, 1.0, 1.0))
+        }
+
+    def givenTangents(x: Float64, m: Mesh3d.Mesh3d): Mesh3d.Mesh3d =
+        match Mesh3d.withTangents(Vector#{ x, 0.0, 0.0, 1.0, x, 0.0, 0.0, 1.0, x, 0.0, 0.0, 1.0 }, m) {
+            case Ok(t)  => t
+            case Err(_) => m
+        }
+
+    @Test
+    def testDerivedTangentsBuiltTwiceAreSameContent(): Unit \ Assert =
+        Assert.assertTrue(Mesh3d.isSameContent(uvTri(), uvTri()))
+
+    /// 同じ uv でタンジェントだけ違う 2 つは違う中身（描く法線マップの向きが変わる）。
+    @Test
+    def testGivenTangentsThatDifferAreNotSameContent(): Unit \ Assert =
+        Assert.assertFalse(Mesh3d.isSameContent(givenTangents(1.0, uvTri()), givenTangents(-1.0, uvTri())))
+
+    @Test
+    def testGivenTangentsThatMatchAreSameContent(): Unit \ Assert =
+        Assert.assertTrue(Mesh3d.isSameContent(givenTangents(1.0, uvTri()), givenTangents(1.0, uvTri())))
+
+    /// 求めた値と渡した値は、値が同じなら同じ中身・違えば違う中身。
+    @Test
+    def testDerivedAndGivenTangentsCompareByValue(): Unit \ Assert =
+        let derived = Option.getWithDefault(Vector.empty(), Mesh3d.tangents(uvTri()));
+        let same = match Mesh3d.withTangents(derived, uvTri()) {
+            case Ok(t)  => t
+            case Err(_) => uvTri()
+        };
+        Assert.assertEq(expected = (true, false), (Mesh3d.isSameContent(uvTri(), same), Mesh3d.isSameContent(uvTri(), givenTangents(-1.0, uvTri()))))
+
+    /// 求めた同士の比べはタンジェントを求めない: 番号が範囲の外の形（求めると例外）でも例外なしで比べられる。
+    @Test
+    def testDerivedTangentsAreNotComputedByComparison(): Unit \ Assert =
+        let broken = () -> Mesh3d.Internal.fromTrusted({
+            positions = Vector#{ 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0 }, normals = Vector#{ 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0 },
+            colors = Vector#{ 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0 }, indices = Vector#{ 0, 1, 99 }, skin = None,
+            uvs = Some(Vector#{ 0.0, 0.0, 1.0, 0.0, 0.0, 1.0 }), tangents = None, uvs2 = None,
+            low = Vec3.zero(), high = Vec3.zero(), maxJoint = None });
+        Assert.assertTrue(Mesh3d.isSameContent(broken(), broken()))
 }

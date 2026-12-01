@@ -19,7 +19,17 @@ pub mod Mesh3d {
     /// w = ±1 で cross(法線, xyz) × w が絵の上（−v）を向く）。
     // WhyNot: uvs と tangents を別々の Option にしない — uv があるのにタンジェントが無い形を型で作れなくする。
     // WhyNot: タンジェントを作る時に求めない — 法線マップの無い材質では読まれず、glb の 1 部屋で 60 ms を超える。
-    type alias UvSet = { uvs = Vector[Float64], tangents = Lazy[Vector[Float64]] }
+    type alias UvSet = { uvs = Vector[Float64], tangents = Tangents }
+
+    /// Derived = uv と形から求める値（同じ入力なら同じ値になる）・Given = withTangents などで外から渡された値。
+    // WhyNot: 内容の比べで Derived のタンジェントを求めない — 求めるのは法線マップの無い材質では読まれない分で、まとめる計画や表の引き当てのたびに 10 ms を超える。
+    enum Tangents { case Derived(Lazy[Vector[Float64]]) case Given(Lazy[Vector[Float64]]) }
+
+    /// タンジェントの値（求めていなければここで求める）。
+    def tangentsOf(set: UvSet): Vector[Float64] = match set#tangents {
+        case Tangents.Derived(t) => force t
+        case Tangents.Given(t)   => force t
+    }
 
     /// 頂点ごとに 4 つのジョイントの番号（スキンの中の何番目か）と重み（頂点 i の値は [4i, 4i + 4)）。
     pub type alias SkinWeights = { joints = Vector[Int32], weights = Vector[Float64] }
@@ -146,7 +156,7 @@ pub mod Mesh3d {
         let count = Vector.length(r#vertices#positions) / 3;
         if (Vector.length(uvs) != count * 2) Err("Mesh3d.withUvs: uvs の数が頂点の数 × 2（${count * 2}）でない")
         else if (Vector.exists(x -> not isFiniteNumber(x), uvs)) Err("Mesh3d.withUvs: uvs に NaN か無限がある")
-        else Ok(withUvSet({ uvs = uvs, tangents = lazy computeTangents(r#vertices#positions, r#vertices#normals, uvs, r#indices) }, r))
+        else Ok(withUvSet({ uvs = uvs, tangents = Tangents.Derived(lazy computeTangents(r#vertices#positions, r#vertices#normals, uvs, r#indices)) }, r))
 
     /// 外で求めたタンジェント（頂点ごとに x・y・z・w の 4 つ。glTF の TANGENT）で置き換える。xyz は長さ 1 にそろえる。
     /// uv が無い・数の食い違い・w が ±1 でない・xyz の長さが 0 か数でない、は Err。
@@ -168,7 +178,7 @@ pub mod Mesh3d {
                             let (n, w) = Vector.get(k, rows);
                             if (c == 3) w else component(c, n)
                         });
-                        Ok(withUvSet({ tangents = lazy unit | set }, r))
+                        Ok(withUvSet({ tangents = Tangents.Given(lazy unit) | set }, r))
                 }
         }
 
@@ -222,7 +232,7 @@ pub mod Mesh3d {
                 withDigests(digest, digest, { vertices = { positions = positions, normals = normals, colors = colors, skin = skin, uvSet = None, uvs2 = uvs2 },
                   indices = split#indices | r })
             };
-        withUvSet({ uvs = uvs, tangents = lazy computeTangents(moved#vertices#positions, moved#vertices#normals, uvs, moved#indices) }, moved)
+        withUvSet({ uvs = uvs, tangents = Tangents.Derived(lazy computeTangents(moved#vertices#positions, moved#vertices#normals, uvs, moved#indices)) }, moved)
 
     /// 元の並び values（頂点ごとに width 個）から、sources の頂点の順に写した並び。
     def pickRows(sources: Vector[Int32], width: Int32, values: Vector[a]): Vector[a] =
@@ -297,9 +307,9 @@ pub mod Mesh3d {
     def surfaceDigestOf(base: Digest, set: Option[UvSet], uvs2: Option[Vector[Float64]]): Digest =
         match (set, uvs2) {
             case (None, None)            => base
-            case (Some(s), None)         => chained(base, "uv", _ -> s#uvs :: force s#tangents :: Nil)
+            case (Some(s), None)         => chained(base, "uv", _ -> s#uvs :: tangentsOf(s) :: Nil)
             case (None, Some(second))    => chained(base, "uv2", _ -> second :: Nil)
-            case (Some(s), Some(second)) => chained(base, "uv+uv2", _ -> s#uvs :: force s#tangents :: second :: Nil)
+            case (Some(s), Some(second)) => chained(base, "uv+uv2", _ -> s#uvs :: tangentsOf(s) :: second :: Nil)
         }
 
     /// base の鍵に tag と floats を足した鍵（SHA-256 は "tag|base の字" を流す）。
@@ -563,9 +573,14 @@ pub mod Mesh3d {
         case _                  => false
     }
 
+    // WhyNot: Derived どうしでタンジェントを比べない — 呼ぶのは isSameContent だけで、位置・法線・番号と uv が同じと確かめた後なので、求めた値は同じ入力の純粋な関数の値で必ず等しい。
     def isSameUvSet(a: Option[UvSet], b: Option[UvSet]): Bool = match (a, b) {
         case (None, None)       => true
-        case (Some(x), Some(y)) => sameFloats(x#uvs, y#uvs) and sameFloats(force x#tangents, force y#tangents)
+        case (Some(x), Some(y)) =>
+            sameFloats(x#uvs, y#uvs) and (match (x#tangents, y#tangents) {
+                case (Tangents.Derived(_), Tangents.Derived(_)) => true
+                case _                                          => sameFloats(tangentsOf(x), tangentsOf(y))
+            })
         case _                  => false
     }
 
@@ -634,5 +649,5 @@ pub mod Mesh3d {
     pub def uvs2(m: Mesh3d): Option[Vector[Float64]] = recOf(m)#vertices#uvs2
 
     /// 頂点のタンジェント（頂点ごとに x・y・z・w の 4 つ。cross(法線, xyz) × w が絵の上を向く）。uv の無い形は None。
-    pub def tangents(m: Mesh3d): Option[Vector[Float64]] = recOf(m)#vertices#uvSet |> Option.map(set -> force set#tangents)
+    pub def tangents(m: Mesh3d): Option[Vector[Float64]] = recOf(m)#vertices#uvSet |> Option.map(set -> tangentsOf(set))
 }
