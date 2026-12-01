@@ -120,10 +120,10 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3d {
         let s = { sky = Some(sky()) | withBackground(Color.rgb(0.25, 0.5, 0.75), scene()) };
         Assert.assertEq(expected = (1.0, 1.0, 1.0, 1.0), clearOf(depthOut(), s))
 
-    /// 奥行きの書き出しで空の無い場面は background で消す（GL の beginScene と同じ）。
+    /// 奥行きの書き出しで空の無い場面も、background があっても白で消す（Pass の R32F は白が「遠い」）。
     @Test
-    def testDepthWithoutSkyClearsBackground(): Unit \ Assert =
-        Assert.assertEq(expected = (0.25, 0.5, 0.75, 1.0), clearOf(depthOut(), withBackground(Color.rgb(0.25, 0.5, 0.75), scene())))
+    def testDepthWithoutSkyClearsWhite(): Unit \ Assert =
+        Assert.assertEq(expected = (1.0, 1.0, 1.0, 1.0), clearOf(depthOut(), withBackground(Color.rgb(0.25, 0.5, 0.75), scene())))
 
     /// 色の pass で空のある場面は透明で消す（空は pass の頭で塗る・background は空があれば使わない）。
     @Test

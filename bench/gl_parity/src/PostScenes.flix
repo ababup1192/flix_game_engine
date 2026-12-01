@@ -45,6 +45,24 @@ mod PostScenes {
             PostStack.preset(PostStack.Preset.Neutral) |> PostStack.withAmbientOcclusion(Some(roomAo()))
                 |> PostStack.withHeightFog(Some({ density = 0.06, baseHeight = -2.0, heightFalloff = 0.3 | PostStack.heightFog() })))
 
+    def windowFog(): PostStack.HeightFog = { density = 0.06, baseHeight = -2.0, heightFalloff = 0.3 | PostStack.heightFog() }
+
+    /// 窓（空が見える穴）のある部屋に SSAO と高さの霧。空の奥行きは一番奥の白（ps_depth_far の消しの色）なので、霧が空にも掛かる。
+    pub def ambientOcclusionSkyFog3d(): Scenes.Scene =
+        sceneOf("ambientOcclusionSkyFog3d", Scenes.roomWindowWorld(true),
+            PostStack.preset(PostStack.Preset.Neutral) |> PostStack.withAmbientOcclusion(Some(roomAo())) |> PostStack.withHeightFog(Some(windowFog())))
+
+    /// 空の無い版（窓の向こうは background）。背景も奥行きは一番奥の白でなければ霧が掛からない。
+    pub def ambientOcclusionBackgroundFog3d(): Scenes.Scene =
+        sceneOf("ambientOcclusionBackgroundFog3d", Scenes.roomWindowWorld(false),
+            PostStack.preset(PostStack.Preset.Neutral) |> PostStack.withAmbientOcclusion(Some(roomAo())) |> PostStack.withHeightFog(Some(windowFog())))
+
+    /// 同じ場面の奥行き（DebugView.Depth）。空が白であることを GL と WebGPU の絵で直に比べる。
+    pub def ambientOcclusionSkyDepth3d(): Scenes.Scene =
+        sceneOf("ambientOcclusionSkyDepth3d", Scenes.roomWindowWorld(true),
+            PostStack.preset(PostStack.Preset.Neutral) |> PostStack.withAmbientOcclusion(Some(roomAo())) |> PostStack.withHeightFog(Some(windowFog()))
+                |> PostStack.withDebugView(PostStack.DebugView.Depth))
+
     /// SSAO と Physical の奥行きのぼかし（ぼかしも ps_depth_far を読む）。
     pub def ambientOcclusionFocus3d(): Scenes.Scene =
         sceneOf("ambientOcclusionFocus3d", Scenes.roomWorld(),

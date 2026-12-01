@@ -74,12 +74,12 @@ pub mod Render3d.WebGpuRenderer.Internal.SceneGroup {
     }
 
     /// pass spec の地の色（GL の Render3d.drawScene の beginScene と drawSky と同じ）: 空の無い場面は background（無ければ透明）。
-    /// 奥行きの書き出しは、空を塗る場面（Scene3d.drawnSkyOf）なら一番奥の白。
+    /// 奥行きの書き出しは空の有無に関わらず一番奥の白（透明な黒で消すと、置き換えで貼る ps_depth_far の空が距離 0 になり高さの霧が積もらない）。
     pub def clearOf(spec: ScenePassSpec, scene: Scene3d.Scene3dCmd): (Float64, Float64, Float64, Float64) =
         let background = if (Option.isEmpty(scene#sky)) scene#environment#background else None;
         let ground = background |> Option.map(c -> (c#r, c#g, c#b, 1.0)) |> Option.getWithDefault((0.0, 0.0, 0.0, 0.0));
         match spec {
-            case ScenePassSpec.DepthOut(_) if Option.nonEmpty(Scene3d.drawnSkyOf(scene)) => (1.0, 1.0, 1.0, 1.0)
-            case _                                                                       => ground
+            case ScenePassSpec.DepthOut(_) => (1.0, 1.0, 1.0, 1.0)
+            case _                         => ground
         }
 }

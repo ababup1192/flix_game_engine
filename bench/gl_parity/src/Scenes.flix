@@ -59,6 +59,7 @@ mod Scenes {
             :: PostScenes.postStackLook() :: PostScenes.postStackDepthBand() :: PostScenes.postStackCrt() :: PostScenes.postStackGlowPass() :: PostScenes.bloomCmpLuminance() :: PostScenes.bloomCmpLuminanceLow() :: PostScenes.bloomCmpPass()
             :: PostScenes.ambientOcclusionMask3d() :: PostScenes.ambientOcclusion3d()
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
+            :: PostScenes.ambientOcclusionSkyFog3d() :: PostScenes.ambientOcclusionBackgroundFog3d() :: PostScenes.ambientOcclusionSkyDepth3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()
             :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: hashCollide3d() :: Nil
 
@@ -1145,6 +1146,23 @@ mod Scenes {
     /// 床・奥の壁・左の壁と、床に置いた箱 3 つ（1 つは部屋の隅）の部屋（240 × 140・PostScenes の SSAO の場面が読む）。
     /// 環境の光が強く、太陽は影を落とさない（SSAO が暗くする所 = 箱の足元・壁と床の境・部屋の隅が、ほかの暗さと混ざらない）。
     pub def roomWorld(): List[Render.PlacedItem] = Render.scene3d({ x = 40.0, y = 20.0 }, roomScene()) :: Nil
+
+    /// roomWorld の奥の壁に窓の穴（x -1.5〜1.5・y 0.5〜2.5）を開け、グラデーションの空を足した部屋（窓から空が見える・SSAO と高さの霧の場面が読む）。
+    /// withSky = false は空を足さず、窓から environment の background（暗い青）が見える版。
+    pub def roomWindowWorld(withSky: Bool): List[Render.PlacedItem] = Render.scene3d({ x = 40.0, y = 20.0 }, roomWindowScene(withSky)) :: Nil
+
+    def roomWindowScene(withSky: Bool): Scene3d.Scene3dCmd =
+        let room = roomScene();
+        let v = Vec3.v3;
+        let wall = c8(190, 200, 210);
+        let frame = shape(boxOf(v(-6.0, -2.0, 16.0), v(-1.5, 4.0, 16.5), wall) ::: boxOf(v(1.5, -2.0, 16.0), v(6.0, 4.0, 16.5), wall)
+                          ::: boxOf(v(-1.5, -2.0, 16.0), v(1.5, 0.5, 16.5), wall) ::: boxOf(v(-1.5, 2.5, 16.0), v(1.5, 4.0, 16.5), wall));
+        let floor = shape(upQuad(-6.0, 6.0, 4.0, 16.5, -2.0, c8(200, 196, 188)) :: Nil);
+        let leftWall = shape(boxOf(v(-6.5, -2.0, 4.0), v(-6.0, 4.0, 16.5), c8(210, 200, 190)));
+        let boxes = shape(boxOf(v(-2.0, -2.0, 9.0), v(0.0, -0.6, 11.0), c8(180, 90, 70)) ::: boxOf(v(1.5, -2.0, 11.5), v(3.5, 1.0, 13.5), c8(80, 130, 180))
+                          ::: boxOf(v(-5.9, -2.0, 14.0), v(-4.0, 0.0, 15.9), c8(120, 170, 90)));
+        let sky = Scene3d.gradientSky(c8(40, 70, 150), c8(230, 190, 150), c8(60, 40, 30));
+        { instances = floor :: frame :: leftWall :: boxes :: Nil, sky = if (withSky) Some(sky) else None | room }
 
     /// roomWorld の場面（デカールの場面が的の列を足して描く）。
     pub def roomScene(): Scene3d.Scene3dCmd =
