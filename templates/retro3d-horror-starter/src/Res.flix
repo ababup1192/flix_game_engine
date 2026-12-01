@@ -53,7 +53,12 @@ mod Res {
     pub def withLoaded(key: String, result: Result[String, Model3d.Model3d], res: Res): Res = match result {
         case Ok(model) =>
             let (assets, people) = placeModel(res#layout, key, model, (res#assets, res#people));
-            { assets = assets, people = people, school = School.build(res#layout, assets, glowOf(res#look), movedOf(res#doors)) | res }
+            let affected = match Bundles.personOf(key) {
+                case Some(_) => Set.empty()
+                case None    => Bundles.roots(model) |> Map.keysOf |> Set.foldLeft((acc, name) -> Set.union(School.floorsAffectedBy(res#layout, name), acc), Set.empty())
+            };
+            let school = if (Set.isEmpty(affected)) res#school else School.withArrivals(res#layout, assets, glowOf(res#look), movedOf(res#doors), affected, res#school);
+            { assets = assets, people = people, school = school | res }
         case Err(why) => Log.warnThen("[school] ${key} を読めない（その物なしで続ける）: ${why}", res)
     }
 

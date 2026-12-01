@@ -29,9 +29,32 @@ mod School {
         let materials = materialsOf(assets#surfaces, glow);
         { collision = CollisionWorld3d.build(2.0, solids |> List.flatMap(s -> s#boxes)),
           groups = layout#floors |> List.map(f -> (f#index, groupOf(layout, assets, materials, solids, moved, f))) |> List.toMap,
-          textures = List.append(Map.valuesOf(assets#surfaces),
-                                 List.append(Map.valuesOf(assets#floors), Map.valuesOf(assets#props)) |> List.flatMap(m -> m#textures))
-              |> List.map(t -> (Texture3d.name(t), t)) |> List.toMap |> Map.valuesOf }
+          textures = texturesOf(assets) }
+
+    /// 後から届いた形の分だけ組み直す: 当たり判定は layout だけで決まるので prev のまま持ち越し、集まりは affected の階だけ組む。
+    /// WhyNot: 届くたびに build し直さない — 当たり判定の箱の組み直しが 1 回 20 ms 超で、鍵 20 本弱が届く間に積もる。
+    pub def withArrivals(layout: Layout.Layout, assets: Assets, glow: SignGlow, moved: Layout.Prop -> Bool, affected: Set[Int32], prev: School): School =
+        let materials = materialsOf(assets#surfaces, glow);
+        let solids = if (layout#placeholder) solidsOf(layout) else Nil;
+        { groups = layout#floors |> List.filter(f -> Set.memberOf(f#index, affected))
+              |> List.foldLeft((acc, f) -> Map.insert(f#index, groupOf(layout, assets, materials, solids, moved, f), acc), prev#groups),
+          textures = texturesOf(assets) | prev }
+
+    /// 根の名前 name の形（建物 school_floor<n> か小物 prop_<名前>）が届くと、集まりが変わる階。
+    pub def floorsAffectedBy(layout: Layout.Layout, name: String): Set[Int32] =
+        match layout#floors |> List.find(f -> f#glb == "${name}.glb") {
+            case Some(f) => Set.singleton(f#index)
+            case None    =>
+                if (String.startsWith(prefix = "prop_", name)) {
+                    let key = String.dropLeft(5, name);
+                    layout#props |> List.filter(p -> p#prop == key) |> List.map(p -> p#floor) |> List.toSet
+                } else Set.empty()
+        }
+
+    def texturesOf(assets: Assets): List[Texture3d.Texture3d] =
+        List.append(Map.valuesOf(assets#surfaces),
+                    List.append(Map.valuesOf(assets#floors), Map.valuesOf(assets#props)) |> List.flatMap(m -> m#textures))
+            |> List.map(t -> (Texture3d.name(t), t)) |> List.toMap |> Map.valuesOf
 
     // ── 当たり判定の箱 ──
 
