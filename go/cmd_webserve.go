@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -33,8 +34,8 @@ const webServeUsage = `使い方:
   fge web-serve push [--port <数>] [--sid <頁>] [--wait <秒>] [--ttl <秒>] '<命令の JSON>'
       実機の頁へ命令を置く。--wait は結果の行が来るまで待って、そのまま出す。sid を省くと最後に hello した頁
       例: push --wait 30 '{"op":"rd","raw":"GET /state"}'   push --wait 20 '{"op":"measure","seconds":8}'
-  fge web-serve tail [--port <数>] [--k sample|result|error|hello…]
-      流れてくる記録を 1 行ずつ出す（--k で種類を絞る）
+  fge web-serve tail [--port <数>] [--k sample|result|error|hello|startup…] [--json]
+      流れてくる記録を 1 行ずつ出す（--k で種類を絞る。startup は数行の要約にする・--json で生の JSON のまま）
   起動した web-serve は <記録>.server.json に口を書く。push・tail はそれを探す（見つからなければ --port）`
 
 // webServeAlphabet は鍵の字（頁の旗の読み手が語を小文字にして読むので、小文字と数字だけ）。
@@ -412,6 +413,8 @@ func telemetryOneLine(rec map[string]any) string {
 		return line
 	case "hello":
 		return fmt.Sprintf("[%s] hello %s  gl=%s", sid, str("ua"), str("gl"))
+	case "startup":
+		return fmt.Sprintf("[%s] startup(%s) %s  %s", sid, str("why"), str("backend"), startupTotalsLine(rec))
 	case "result":
 		return fmt.Sprintf("[%s] result id=%v ok=%v %s", sid, rec["id"], rec["ok"], str("error"))
 	default:
@@ -570,9 +573,11 @@ func cmdWebServePush(out, errOut *strings.Builder, args []string) int {
 }
 
 func cmdWebServeTail(errOut *strings.Builder, args []string) int {
-	port, kind := "", ""
+	port, kind, raw := "", "", false
 	for i := 0; i < len(args); i++ {
 		switch a := args[i]; a {
+		case "--json":
+			raw = true
 		case "--port", "--k":
 			if i+1 >= len(args) {
 				fmt.Fprintf(errOut, "%s の値がありません\n", a)
@@ -608,8 +613,18 @@ func cmdWebServeTail(errOut *strings.Builder, args []string) int {
 		fmt.Fprintf(errOut, "web-serve tail: %d\n", resp.StatusCode)
 		return 1
 	}
-	// 流れは長く続くので、行ごとにその場で書く（out にためない）。
-	_, _ = io.Copy(os.Stdout, resp.Body)
+	// 流れは長く続くので、行ごとにその場で書く（out にためない）。startup の行だけは数行の要約にする（--json で生のまま）。
+	sc := bufio.NewScanner(resp.Body)
+	sc.Buffer(make([]byte, 0, 64*1024), 256*1024)
+	for sc.Scan() {
+		line := sc.Bytes()
+		var rec map[string]any
+		if !raw && json.Unmarshal(line, &rec) == nil && rec["k"] == "startup" {
+			fmt.Fprintln(os.Stdout, startupReport(rec))
+			continue
+		}
+		os.Stdout.Write(append(append([]byte{}, line...), '\n'))
+	}
 	return 0
 }
 

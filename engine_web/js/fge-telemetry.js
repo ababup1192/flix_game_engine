@@ -1,8 +1,10 @@
 // fge-telemetry.js — 実機の頁の様子を開発の機械へ流し、機械が置いた命令を頁で実行する。bin/fge export-web --telemetry の書き出しだけが頁へ入れる（出す版の頁には無い）。
 // 動くのは URL に ?fge=telemetry:<鍵> がある時だけ。鍵と受け手は bin/fge web-serve が作る（使い方・命令の形・安全は docs/live-device.md）。
 // 送る物: 機種（UA・画面・GPU の名前）・URL のクエリ（始まりの名前と引数。鍵は除く）・fps・コマの間隔と CPU・描き手・F3 の数・World の 1 行・誤り。
+// 起動の止まりの内訳（k:"startup"）: GL の compile・link・状態の問い合わせ・上げ・最初の draw、WebGPU の module・pipeline・getCompilationInfo の待ち・submit の時間を、コマごとに数えて 1 行で送る（docs/live-device.md）。
 // 送らない物: 入力の中身・保存の中身・cookie。送り先は頁を配った origin の /telemetry だけ。
 // WhyNot: 任意の JS を実行する命令（eval）を置かない — 同じ Wi-Fi の誰かが命令を置けた時に、端末の頁を丸ごと動かせてしまう。決まった形の命令だけ。
+// WhyNot: 起動の内訳を wasm に置かない — 包むのはブラウザの API の呼び出しだけで足りる。頁の JS に閉じれば出す版の wasm・頁は 1 バイトも変わらない。
 // WhyNot: 毎コマ送らない — 回線とバッテリーを遊びの方が食う。2 秒ごとの要約と、その間の誤りだけを 3 秒ごとにまとめて送る。
 "use strict";
 (function () {
@@ -69,12 +71,161 @@
     var gl = document.createElement("canvas").getContext("webgl2");
     var dbg = gl && gl.getExtension("WEBGL_debug_renderer_info");
     hello.gl = gl ? (dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) : "none";
+    var supported = gl ? gl.getSupportedExtensions() || [] : [];
+    hello.glExt = {};
+    ["KHR_parallel_shader_compile", "EXT_color_buffer_float", "EXT_disjoint_timer_query_webgl2", "OES_texture_float_linear", "WEBGL_compressed_texture_astc", "WEBGL_compressed_texture_etc"].forEach(function (n) { hello.glExt[n] = supported.indexOf(n) >= 0; });
+    hello.glExtCount = supported.length;
   } catch (e) { hello.gl = "error"; }
+  // 頁が頼む描き手（WebGPU を使えず WebGL2 へ戻ったかは sample の backend が実際を言う）。
+  hello.backendWanted = typeof fgeWantWebGpu !== "undefined" && fgeWantWebGpu ? "webgpu" : "webgl2";
   push("hello", hello);
   if (navigator.gpu) navigator.gpu.requestAdapter().then(function (a) {
     var i = a && a.info || {};
-    push("gpu", { webgpu: [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(" ") || (a ? "adapter" : "no adapter") });
+    push("gpu", { webgpu: [i.vendor, i.architecture, i.device, i.description].filter(Boolean).join(" ") || (a ? "adapter" : "no adapter"),
+      features: a && a.features ? Array.from(a.features).sort() : [] });
   }, function () {});
+
+  // ── 起動の止まりの内訳（plans/startup-stall.md 段 0）──
+  // ブラウザの API（WebGL2・WebGPU）の呼び出しを包み、コマ（fgeFrameNo）ごとと名前ごとに ms を数える。起動の最初の 300 コマを k:"startup" の 1 行で送る。
+  // 列: f コマ番号（0 = 最初のコマの前）・at そのコマが終わった時刻（頁を開いてからの ms）・cpu そのコマの wasm の時間（await の待ちを含む）・
+  //     compile（compileShader・linkProgram・createShaderModule・createRenderPipeline の同期の時間）・query（getShaderParameter・getProgramParameter。同期の問い合わせ）・
+  //     draw1（program の最初の draw。ドライバが本当の compile を延ばしていればここに出る）・upload（texImage2D 類・bufferData・writeTexture・copyExternalImageToTexture）・
+  //     await（getCompilationInfo・createRenderPipelineAsync・requestDevice の「投げてから答えが来るまで」。実行でなく待ち。答えが来たコマに数える）・submit（queue.submit）・n（包んだ呼び出しの数）。
+  // WhyNot: cpu から await を引いた値を頁で作らない — 待ちは別の API の待ちと重なりうるので、引くのは読む側（tail の要約）が見積もりと断って出す。
+  // WhyNot: 重い呼び出しを全部残さない — 0.5 ms 以上の上位 20 本だけ。残りは名前ごとの回数・合計・最大で足りる。
+  // WhyNot: draw を毎回測らない — 描く道そのものを重くする。program ごとの最初の 1 回だけ。
+  var SU_FRAMES = 300, SU_TOP = 20, SU_BYTES = 26 * 1024;
+  var SU_COLS = ["f", "at", "cpu", "compile", "query", "draw1", "upload", "await", "submit", "n"];
+  var SU_AT = { cpu: 2, compile: 3, query: 4, draw1: 5, upload: 6, await: 7, submit: 8 };
+  var su = { cats: Object.create(null), rows: [], top: [], sent: false, longTasks: [] };
+  var suFrame = function () { return typeof fgeFrameNo === "number" ? fgeFrameNo : 0; };
+  var suRow = function () {
+    var f = suFrame(), r = su.rows[su.rows.length - 1];
+    if (!r || r[0] !== f) { r = [f, Math.round(performance.now()), 0, 0, 0, 0, 0, 0, 0, 0]; su.rows.push(r); }
+    return r;
+  };
+  var suTapped = function () { return typeof fgeBootTimes !== "undefined" && fgeBootTimes.tapAt >= 0; };
+  var suRec = function (col, name, ms, len) {
+    if (su.sent) return;
+    var c = su.cats[name] || (su.cats[name] = { n: 0, ms: 0, max: 0, preTapN: 0, preTapMs: 0 });
+    c.n++; c.ms += ms; if (ms > c.max) c.max = ms;
+    if (!suTapped()) { c.preTapN++; c.preTapMs += ms; }
+    var r = suRow(); r[SU_AT[col]] += ms; r[9]++;
+    if (ms >= 0.5 && (su.top.length < SU_TOP || ms > su.top[su.top.length - 1].ms)) {
+      var e = { name: name, ms: ms, f: r[0], at: Math.round(performance.now()) };
+      if (len) e.len = len;
+      su.top.push(e); su.top.sort(function (a, b) { return b.ms - a.ms; });
+      if (su.top.length > SU_TOP) su.top.pop();
+    }
+  };
+  var lens = typeof WeakMap === "function" && typeof WeakSet === "function" ? { shader: new WeakMap(), program: new WeakMap(), module: new WeakMap(), drawn: new WeakSet() } : null;
+  var wrapSync = function (proto, name, col, lenOf) {
+    var orig = proto && proto[name];
+    if (typeof orig !== "function") return;
+    proto[name] = function () {
+      var t = performance.now();
+      try { return orig.apply(this, arguments); }
+      finally { suRec(col, name, performance.now() - t, lenOf ? lenOf(this, arguments) : 0); }
+    };
+  };
+  // 返す Promise はそのまま返す（呼び手の誤りの扱いを変えない）。待ちは settle で数える。
+  var wrapAsync = function (proto, name, syncCol, lenOf) {
+    var orig = proto && proto[name];
+    if (typeof orig !== "function") return;
+    proto[name] = function () {
+      var t = performance.now(), p, len = lenOf ? lenOf(this, arguments) : 0;
+      try { p = orig.apply(this, arguments); }
+      finally { if (syncCol) suRec(syncCol, name, performance.now() - t, len); }
+      if (p && typeof p.then === "function") { var settle = function () { suRec("await", name + "#wait", performance.now() - t, len); }; p.then(settle, settle); }
+      return p;
+    };
+  };
+  if (lens) {
+    if (typeof WebGL2RenderingContext !== "undefined") {
+      var G = WebGL2RenderingContext.prototype, curProgram = null;
+      var shaderLen = function (_, a) { return lens.shader.get(a[0]) || 0; };
+      var programLen = function (_, a) { return lens.program.get(a[0]) || 0; };
+      var origSource = G.shaderSource, origAttach = G.attachShader, origUse = G.useProgram;
+      G.shaderSource = function (shader, src) { lens.shader.set(shader, String(src).length); return origSource.apply(this, arguments); };
+      G.attachShader = function (program, shader) { lens.program.set(program, (lens.program.get(program) || 0) + (lens.shader.get(shader) || 0)); return origAttach.apply(this, arguments); };
+      G.useProgram = function (program) { curProgram = program; return origUse.apply(this, arguments); };
+      wrapSync(G, "compileShader", "compile", shaderLen);
+      wrapSync(G, "linkProgram", "compile", programLen);
+      wrapSync(G, "getShaderParameter", "query", shaderLen);
+      wrapSync(G, "getProgramParameter", "query", programLen);
+      ["texImage2D", "texSubImage2D", "texImage3D", "texSubImage3D", "texStorage2D", "texStorage3D", "compressedTexImage2D", "generateMipmap", "bufferData"].forEach(function (n) { wrapSync(G, n, "upload"); });
+      ["drawArrays", "drawElements", "drawArraysInstanced", "drawElementsInstanced", "drawRangeElements"].forEach(function (n) {
+        var orig = G[n];
+        if (typeof orig !== "function") return;
+        G[n] = function () {
+          if (curProgram === null || lens.drawn.has(curProgram)) return orig.apply(this, arguments);
+          lens.drawn.add(curProgram);
+          var t = performance.now();
+          try { return orig.apply(this, arguments); }
+          finally { suRec("draw1", n, performance.now() - t, lens.program.get(curProgram) || 0); }
+        };
+      });
+    }
+    if (typeof GPUDevice !== "undefined") {
+      var D = GPUDevice.prototype;
+      var codeLen = function (_, a) { return a[0] && a[0].code ? a[0].code.length : 0; };
+      var origModule = D.createShaderModule;
+      D.createShaderModule = function () {
+        var t = performance.now(), m;
+        try { m = origModule.apply(this, arguments); }
+        finally { suRec("compile", "createShaderModule", performance.now() - t, codeLen(this, arguments)); }
+        try { lens.module.set(m, codeLen(this, arguments)); } catch (e) { /* 字数を数えるだけ */ }
+        return m;
+      };
+      wrapSync(D, "createRenderPipeline", "compile");
+      wrapSync(D, "createComputePipeline", "compile");
+      wrapAsync(D, "createRenderPipelineAsync", "compile");
+      wrapAsync(D, "createComputePipelineAsync", "compile");
+      if (typeof GPUShaderModule !== "undefined") wrapAsync(GPUShaderModule.prototype, "getCompilationInfo", null, function (self) { return lens.module.get(self) || 0; });
+      if (typeof GPUAdapter !== "undefined") wrapAsync(GPUAdapter.prototype, "requestDevice", null);
+      if (typeof GPUQueue !== "undefined") {
+        wrapSync(GPUQueue.prototype, "writeTexture", "upload");
+        wrapSync(GPUQueue.prototype, "copyExternalImageToTexture", "upload");
+        wrapSync(GPUQueue.prototype, "submit", "submit");
+      }
+    }
+  }
+  if (window.fgeStats && typeof fgeStats.cpu === "function") {
+    var origCpu = fgeStats.cpu;
+    fgeStats.cpu = function (ms) {
+      var r = suRow(); r[SU_AT.cpu] = ms; r[1] = Math.round(performance.now());
+      if (r[0] >= SU_FRAMES && !su.sent) sendStartup("frames");
+      return origCpu.apply(this, arguments);
+    };
+  }
+  try {
+    new PerformanceObserver(function (l) {
+      l.getEntries().forEach(function (e) { if (su.longTasks.length < 200) su.longTasks.push([Math.round(e.startTime), Math.round(e.duration)]); });
+    }).observe({ type: "longtask", buffered: true });
+  } catch (e) { /* longtask を持たないブラウザ */ }
+  var r1 = function (x) { return Math.round(x * 10) / 10; };
+  function sendStartup(why) {
+    var rows = su.rows.map(function (r) { return r.map(function (v, i) { return i === 0 || i === 1 || i === 9 ? v : r1(v); }); });
+    var totals = {}, over100 = 0, cpuMax = 0, cpuMaxF = 0;
+    SU_COLS.slice(2, 9).forEach(function (c, k) { totals[c] = r1(rows.reduce(function (a, r) { return a + r[2 + k]; }, 0)); });
+    rows.forEach(function (r) { if (r[0] > 0 && r[2] > 100) over100++; if (r[2] > cpuMax) { cpuMax = r[2]; cpuMaxF = r[0]; } });
+    var cats = {};
+    Object.keys(su.cats).forEach(function (n) { var c = su.cats[n]; cats[n] = { n: c.n, ms: r1(c.ms), max: r1(c.max), preTapN: c.preTapN, preTapMs: r1(c.preTapMs) }; });
+    var bt = typeof fgeBootTimes !== "undefined" ? fgeBootTimes : {};
+    var at = function (v) { return typeof v === "number" && v >= 0 ? Math.round(v) : null; };
+    var lt = su.longTasks.slice().sort(function (a, b) { return b[1] - a[1]; }).slice(0, 15).sort(function (a, b) { return a[0] - b[0]; });
+    var m = { why: why, backend: backendName(), frames: su.rows.length ? su.rows[su.rows.length - 1][0] : 0,
+      origin: { openAt: 0, readyAt: at(bt.readyAt), tapAt: at(bt.tapAt), firstFrameAt: at(bt.firstFrameAt), nowAt: Math.round(performance.now()) },
+      totals: totals, over100: over100, cpuMax: cpuMax, cpuMaxFrame: cpuMaxF, cats: cats,
+      top: su.top.map(function (e) { return { name: e.name, ms: r1(e.ms), f: e.f, at: e.at, len: e.len }; }), longTasks: lt, cols: SU_COLS, rows: rows };
+    if (bytesOf(JSON.stringify(m)) > SU_BYTES) {
+      // 1 行 32 KB の上限の内へ: 何も起きなかったコマの行を落とす（合計と名前ごとの数は残る）。
+      m.rows = rows.filter(function (r) { return r[0] === 0 || r[2] > 20 || r[3] + r[4] + r[5] + r[6] + r[7] + r[8] > 0.5; });
+      m.rowsThinned = true;
+    }
+    if (why === "frames") su.sent = true;
+    push("startup", m); flush(false);
+  }
 
   // 起動中の誤り（head の受け皿が溜めた分）を引き取り、以後は直に受ける。
   var errors = [];
@@ -131,6 +282,7 @@
   // 命令: { id, op: "rd", raw, hold? }  RemoteDebug の要求の字（"GET /state"・"POST /step\n<flow>"・"POST /start?name=…"・"POST /flow\n…"・"POST /resume"）
   //       { id, op: "keys", steps: [{ s: 秒, code?: KeyboardEvent.code }], loop?, measure?: 秒 }  キーの台本を流し、measure 秒のあいだ測る
   //       { id, op: "measure", seconds, diagnostics?: false }  測るだけ（false なら測る間だけ描き手の診断を切る）
+  //       { id, op: "startup" }  起動の内訳（k:"startup"）を今の分で 1 度送る（300 コマに届く前でも）
   //       { id, op: "reload", query }  頁を query（telemetry の鍵は持ち回す）で開き直す = 始まりの場面・引数・backend を替える
   var measuring = null, stopKeys = null, holdTimer = 0, polls = 0, pollFails = 0, seen = Object.create(null);
   var q95 = function (a, p) { return a.length ? +a[Math.min(a.length - 1, Math.floor(p * a.length))].toFixed(2) : null; };
@@ -203,6 +355,7 @@
       armHold(0);
       return new Promise(function (res) { rdItem(cmd.id, raw, function () { armHold(+cmd.hold || 0); res(); }); });
     }
+    if (cmd.op === "startup") { sendStartup("cmd"); sendResult({ id: cmd.id, op: "startup", ok: true }); return Promise.resolve(); }
     sendResult({ id: cmd.id, op: cmd.op, ok: false, error: "知らない命令" });
     return Promise.resolve();
   };
@@ -256,7 +409,7 @@
   requestAnimationFrame(tick);
   document.addEventListener("visibilitychange", function () { if (measuring && document.hidden) measuring.hiddenSeen = true; if (document.hidden) { push("hidden", {}); flush(true); } });
   setInterval(function () { flush(false); }, 3000);
-  addEventListener("pagehide", function () { push("bye", {}); flush(true); });
+  addEventListener("pagehide", function () { if (!su.sent && su.rows.length > 0) sendStartup("leave"); push("bye", {}); flush(true); });
   // hello を送って受け手に頁（sid）を知らせてから、命令の長い待ちを始める（sid を省いた命令は最後に hello した頁へ渡る）。
   flush(false).then(function () { polls++; pollLoop(); });
 })();

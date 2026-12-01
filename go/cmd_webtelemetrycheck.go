@@ -16,7 +16,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/cdp"
 )
 
-const webTelemetryCheckUsage = `使い方: fge web-telemetry-check <bin/fge export-web --telemetry で書き出したフォルダ>
+const webTelemetryCheckUsage = `使い方: fge web-telemetry-check <bin/fge export-web --telemetry で書き出したフォルダ> [--fge <?fge= の語（既定 webgl2。WebGPU は webgpu）>]
   その書き出しを受け手（web-serve と同じ物）の中で配り、ヘッドレスの Chrome で 2 頁開いて、telemetry の往復を確かめる:
   hello と sample（backend・F3・World の 1 行・コマ番号・buildMs・置いた物の内訳）・rd の往復（GET /state・GET /diag）・keys と measure の結果・--sid で 2 頁目を指せる・
   診断を切る measure・鍵の無い POST と Origin 付きの push が 403。engine のリポだけの門（make web-telemetry-check）`
@@ -79,6 +79,10 @@ func (c *telemetryCheck) push(sid, body string, wait int) (map[string]any, error
 }
 
 func cmdWebTelemetryCheck(out, errOut *strings.Builder, args []string) int {
+	words := "webgl2"
+	if len(args) == 3 && args[1] == "--fge" {
+		words, args = args[2], args[:1]
+	}
 	if len(args) != 1 {
 		fmt.Fprintln(errOut, webTelemetryCheckUsage)
 		return 2
@@ -131,7 +135,7 @@ func cmdWebTelemetryCheck(out, errOut *strings.Builder, args []string) int {
 	c := &telemetryCheck{out: out, base: "http://" + ln.Addr().String(), client: &http.Client{Timeout: 90 * time.Second}}
 	fmt.Fprintf(out, "[web-telemetry-check] %s を %s で配る\n", dir, c.base)
 
-	pageURL := c.base + "/index.html?fge=telemetry:" + key + ",webgl2"
+	pageURL := c.base + "/index.html?fge=telemetry:" + key + "," + words
 	var pages []*cdp.Page
 	for i := 0; i < 2; i++ {
 		page, err := openReadyPage(pageURL, "", webMeasureConditions{}, 90*time.Second)
@@ -179,6 +183,7 @@ func cmdWebTelemetryCheck(out, errOut *strings.Builder, args []string) int {
 	c.expect("hello の URL のクエリに鍵を残さない", hello != nil && !strings.Contains(fmt.Sprint(hello), key), "鍵が JSONL に出ている")
 	c.expect("sample に backend・fps・F3 の数・World の要約・コマ番号がある", sample != nil && sample["backend"] != nil && sample["fps"] != nil && hasWasmFields(sample),
 		fmt.Sprint(sample))
+	c.checkStartup(jsonl, hello)
 	var badErrors []string
 	for _, rec := range readJSONLFile(jsonl) {
 		if rec["k"] != "sample" {
@@ -251,6 +256,47 @@ func cmdWebTelemetryCheck(out, errOut *strings.Builder, args []string) int {
 	resp, err = http.Post(c.base+"/command/push", "text/plain", strings.NewReader(`{"op":"measure","seconds":1}`))
 	c.expect("Content-Type が application/json でない push は 403", err == nil && resp.StatusCode == 403, fmt.Sprint(err))
 	return c.finish(errOut)
+}
+
+// checkStartup は hello の拡張の欄と、起動の内訳（k:"startup"）が 1 頁につき 1 行で 32 KB の内に来ることを確かめる（docs/live-device.md「起動の止まりの内訳」）。
+// 起動から 300 コマで 1 行出る。待ちは頁の fps に任せる（headless は 60fps 近くで 5 秒ほど）。
+func (c *telemetryCheck) checkStartup(jsonl string, hello map[string]any) {
+	ext, _ := hello["glExt"].(map[string]any)
+	_, hasKhr := ext["KHR_parallel_shader_compile"].(bool)
+	c.expect("hello に拡張の有無（glExt.KHR_parallel_shader_compile）と backendWanted がある", hasKhr && hello["backendWanted"] != nil, fmt.Sprint(hello))
+	perSid := map[string]int{}
+	var line map[string]any
+	deadline := time.Now().Add(40 * time.Second)
+	for time.Now().Before(deadline) {
+		perSid, line = map[string]int{}, nil
+		for _, rec := range readJSONLFile(jsonl) {
+			if rec["k"] == "startup" && rec["why"] == "frames" {
+				sid, _ := rec["sid"].(string)
+				perSid[sid]++
+				line = rec
+			}
+		}
+		if len(perSid) >= 2 {
+			break
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	once := len(perSid) >= 2
+	for _, n := range perSid {
+		once = once && n == 1
+	}
+	c.expect("起動の内訳 k:\"startup\" が 300 コマで頁ごとに 1 行来る", once, fmt.Sprint(perSid))
+	if line == nil {
+		return
+	}
+	rows, _ := line["rows"].([]any)
+	cols, _ := line["cols"].([]any)
+	_, hasTotals := line["totals"].(map[string]any)
+	_, hasCats := line["cats"].(map[string]any)
+	raw, _ := json.Marshal(line)
+	c.expect("startup の行に cols・rows（コマごと）・totals・cats・origin があり 32 KB の内", len(rows) > 100 && len(cols) == 10 && hasTotals && hasCats && line["origin"] != nil && len(raw) < 32*1024, fmt.Sprintf("rows %d cols %d bytes %d", len(rows), len(cols), len(raw)))
+	// 情報だけ（headless の WebGL2 の数。plans/startup-stall.md の段 0）。
+	fmt.Fprintf(c.out, "  情報 %s\n", startupReport(line))
 }
 
 func (c *telemetryCheck) finish(errOut *strings.Builder) int {

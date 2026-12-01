@@ -33,7 +33,7 @@ const (
 var webServeSidRe = regexp.MustCompile(`^[a-z0-9]{1,32}$`)
 
 // webServeOps は機械が置ける命令（頁の fge-telemetry.js が知っている物だけ。eval の類は置かない）。
-var webServeOps = map[string]bool{"rd": true, "keys": true, "measure": true, "reload": true}
+var webServeOps = map[string]bool{"rd": true, "keys": true, "measure": true, "reload": true, "startup": true}
 
 // jsonlWriter は 1 行 1 件の JSONL を書き、上限を超えたら次のファイル（<名前>.1.jsonl …）へ移る。
 type jsonlWriter struct {

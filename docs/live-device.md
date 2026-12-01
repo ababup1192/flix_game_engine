@@ -29,8 +29,9 @@ bin/fge web-serve push --wait 20 '{"op":"keys","steps":[{"s":3,"code":"ArrowUp"}
 
 | `k` | 中身 |
 |---|---|
-| `hello` | 頁を開いた時に 1 回。`ua`・`platform`・`screen`・`dpr`・`inner`・`cores`・`memoryGb`・`net`・`gl`（WebGL2 の GPU 名）・`path`・`query`（始まりの名前と引数。鍵は含めない） |
-| `gpu` | WebGPU の adapter の名前（無ければ `no adapter`） |
+| `hello` | 頁を開いた時に 1 回。`ua`・`platform`・`screen`・`dpr`・`inner`・`cores`・`memoryGb`・`net`・`gl`（WebGL2 の GPU 名）・`glExt`（`KHR_parallel_shader_compile` ほか数本の拡張の有無）・`glExtCount`・`backendWanted`（頁が頼む描き手）・`path`・`query`（始まりの名前と引数。鍵は含めない） |
+| `gpu` | WebGPU の adapter の名前（無ければ `no adapter`）・`features`（adapter の機能の名前の並び） |
+| `startup` | 起動の内訳。起動から 300 コマで 1 行・命令 `startup` で今の分・頁を閉じる時に足りなければ `why:"leave"`（下の「起動の止まりの内訳」） |
 | `sample` | 2 秒ごと。`fps`・`worstGapMs`（最悪のコマ間隔）・`backend`・`cpu`（`median`・`p95`・`max` ms）・`lag`・`hidden`・`errors`（その間の誤り）・`resumed`・`wasm`（下） |
 | `result` | 命令の結果。`id`・`op`・`ok`・`text`（`rd` の応答）・`error`・`truncated`（32 KB に切った印） |
 | `ack` | 頁が命令を受け取った（受け手が書く） |
@@ -55,9 +56,40 @@ bin/fge web-serve push --wait 20 '{"op":"keys","steps":[{"s":3,"code":"ArrowUp"}
 送らない物: 入力の中身・保存の中身・cookie。送り先は頁を配った origin の `/telemetry` だけ。**画面を消した端末の頁は JS が丸ごと止まる**（実機で測った）ので、
 `hidden` の印は出ないことが多い。sample の途切れで判断する（点け直すと同じ `sid` のまま再開し、最初の 2 秒だけ遅い）。
 
+## 起動の止まりの内訳（`k:"startup"`）
+
+頁の JS だけで、ブラウザの API の呼び出しを包んで ms を数える（wasm も出す版の頁も変えない。`make web-load-check` の「出す版に telemetry の組が 0」は今まで通り）。
+包む物: WebGL2 の `compileShader`・`linkProgram`・`getShaderParameter`・`getProgramParameter`（同期の問い合わせ。ドライバの待ちが出る所）・
+上げの `texImage2D` 類・`bufferData`・`generateMipmap`、program ごとの**最初の** `draw*`（ドライバが本当の compile を延ばすとここに出る）。
+WebGPU の `createShaderModule`・`createRenderPipeline`・`createRenderPipelineAsync`・`getCompilationInfo` の待ち・`requestDevice` の待ち・`writeTexture`・`copyExternalImageToTexture`・`queue.submit`。
+ほかに Chrome の longtask（長いタスク）の上位 15 本。
+
+行の欄（`bin/fge web-serve tail --k startup` は下の数行に要約して出す。生の JSON は `--json`）:
+
+| 欄 | 中身 |
+|---|---|
+| `why` | `frames`（300 コマに届いた）・`cmd`（命令）・`leave`（頁を閉じた） |
+| `backend`・`frames` | 実際の描き手・最後のコマ番号（`fgeFrameNo`。押した後に wasm が回したコマ） |
+| `origin` | 頁を開いてからの ms（`performance.now`）: `openAt`=0・`readyAt`（「タッチして開始」が出た）・`tapAt`（押した）・`firstFrameAt`（最初のコマ）・`nowAt` |
+| `totals` | 列ごとの合計 ms（`cpu`・`compile`・`query`・`draw1`・`upload`・`await`・`submit`） |
+| `over100`・`cpuMax`・`cpuMaxFrame` | 最初のコマ以後で cpu が 100 ms を超えたコマの数・一番重いコマの cpu とその番号 |
+| `cats` | 呼び出しの名前ごと `n`（回数）・`ms`（合計）・`max`・`preTapN`・`preTapMs`（押す前の分）。`getCompilationInfo#wait` のように `#wait` は投げてから答えまでの待ち |
+| `top` | 0.5 ms 以上の遅い呼び出し上位 20 本 `name`・`ms`・`f`（コマ）・`at`・`len`（シェーダーの字数） |
+| `cols`・`rows` | コマごとの表。列は `f`（0 = 最初のコマの前）・`at`・`cpu`・`compile`・`query`・`draw1`・`upload`・`await`・`submit`・`n`（包んだ呼び出しの数）。32 KB を超える時は何も無いコマを落とし `rowsThinned:true` |
+| `longTasks` | `[開始 ms, 長さ ms]` |
+
+読み方:
+- **cpu は await の待ちを含む**（AnimationFrame の CPU は wasm を再開してから次に待つまで。`JSPromise.await` の間も進む）。wasm の実行 ≒ `cpu − await` は見積もり（tail の要約が出す）。
+- 起動の頭の止まりは `f=0`（最初のコマの前）の行か、押した後の最初の数コマに出る。`origin.tapAt` 以前の呼び出しは `cats` の `preTap*` に分かれる。
+- WebGL2 は `compile`・`query`・`draw1` を見る。`query` が大きければ同期の問い合わせの待ち（`KHR_parallel_shader_compile` を使う案 B の的）、`draw1` が大きければドライバが draw まで compile を延ばしている。
+  `glExt.KHR_parallel_shader_compile` が false の機種では案 B の「済んだか問う」が使えない。
+- WebGPU は `createShaderModule`・`createRenderPipeline` の同期の時間と、`getCompilationInfo#wait`・`createRenderPipelineAsync#wait` の待ち（案 D の的）。最初の submit の重さは `submit`。
+- 測る手: `bin/fge web-serve push '{"op":"reload","query":""}'`（頁を開き直す）→ 押す → `bin/fge web-serve tail --k startup`。`{"op":"startup"}` で 300 コマを待たずに今の分を出せる。
+  WebGPU は `--tls`、WebGL2 は `reload` の `query` に `?fge=webgl2`。
+
 ## 機械 → 頁（命令）
 
-命令は JSON 1 件。`op` は次の 4 つだけ（`eval` の類は置かない。受け手も知らない `op` を 400 で断る）。`sid` を省くと最後に `hello` した頁へ。
+命令は JSON 1 件。`op` は次の 5 つだけ（`eval` の類は置かない。受け手も知らない `op` を 400 で断る）。`sid` を省くと最後に `hello` した頁へ。
 
 ```jsonc
 // RemoteDebug の要求をそのまま頁の wasm で捌く（PC の DEBUG の命令口と同じ実行器。結果は result の text）
@@ -70,6 +102,8 @@ bin/fge web-serve push --wait 20 '{"op":"keys","steps":[{"s":3,"code":"ArrowUp"}
 {"op":"keys","steps":[{"s":3,"code":"ArrowUp"},{"s":1}],"loop":false,"measure":8}
 // 測るだけ。diagnostics:false なら測る間だけ描き手の診断を切る
 {"op":"measure","seconds":8,"diagnostics":false}
+// 起動の内訳（k:"startup"）を今の分で 1 度送る
+{"op":"startup"}
 // 場面と backend を替えて開き直す（telemetry の鍵は持ち回る）
 {"op":"reload","query":"?talk=Lair&line=46&fge=webgl2"}
 ```
@@ -117,7 +151,7 @@ CPU は `make web-telemetry-check` が交互に 3 回ずつ測った中央値（
 2. **Host ヘッダ** が IP の字か `localhost` の時だけ（DNS rebinding で別の名前から呼ばれない）。静的な頁も同じ。
 3. **`/command/push`・`/command/result`・`/tail`** は宛元が 127.0.0.1・`Origin` ヘッダ無し・push は `Content-Type: application/json` の時だけ（開発の機械のブラウザで開いた別のサイトから simple request で命令を置けない。CLI は `Origin` を付けない）。
 4. **宛元** は私設 IP・リンクローカル・ループバックだけ（外の回線から書けない）。
-5. **上限**: JSONL 64 MB（超えたら次のファイル）・POST の本文 256 KB・1 行 32 KB・命令 64 KB。命令の `op` は 4 つだけ。
+5. **上限**: JSONL 64 MB（超えたら次のファイル）・POST の本文 256 KB・1 行 32 KB・命令 64 KB。命令の `op` は 5 つだけ。
 
 OS の注意: macOS は `0.0.0.0` で待つと受けの許可の窓が出る。Windows は Defender のファイアウォールが「パブリック」の網で止める（「プライベート」の網に切り替えるか許可を足す）。
 
