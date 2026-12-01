@@ -467,7 +467,7 @@ pub mod Render3dShaders {
     /// 1 体ごとの画素の模様で残す割合（Scene3d.withDitherOpacity。1 で全部描く。1 体ごとの値の 31 番）。
     pub def ditherVarying(): ShaderAst.Varying = varyingOf("vDither", ShaderAst.Ty.F32, 9, ShaderAst.Interp.Flat)
 
-    /// 描き先の左上を 0 とする画素 p の Bayer のしきい値 (表の値 + 0.5) / 16（Scene3d.Psx.bayerThresholdAt）。
+    /// 描き先の左上を 0 とする画素 p の Bayer のしきい値 (表の値 + 0.5) / 16（Dither.bayer4）。
     pub def ditherThreshold(): Definition =
         let (pp, p) = param(IVec2.IVec2, "p");
         let (declI, idx) = let_("i", add(mul(paren(bitAnd(y(p), i(3))), i(4)), paren(bitAnd(x(p), i(3)))));
