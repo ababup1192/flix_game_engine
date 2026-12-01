@@ -19,7 +19,7 @@ mod TestShaderRectSize {
 
     /// 面の大きさ size で、uv の位置の α。
     def alphaAt(size: Vec2.Vec2, f: Field, uv: Vec2.Vec2): Float64 =
-        ShaderEval.evalAlpha(ShaderDoc.bindRectSize(size, alphaSpec(f)), uv, 0.0)
+        ShaderEval.evalAlpha(ShaderDoc.Internal.bindRectSize(size, alphaSpec(f)), uv, 0.0)
 
     @Test
     def testGlslFragmentDeclaresURectSizeOnlyWhenRead(): Unit \ Assert =
@@ -45,7 +45,7 @@ mod TestShaderRectSize {
     def testUsesRectSizeLooksInsideChildren(): Unit \ Assert =
         let inner = Field.Un({ op = ShaderDoc.UnOp.Fract, of = pxU() });
         Assert.assertEq(expected = (true, false),
-            (ShaderDoc.usesRectSize(alphaSpec(inner)), ShaderDoc.usesRectSize(ShaderDoc.demoSurface())))
+            (ShaderDoc.Internal.usesRectSize(alphaSpec(inner)), ShaderDoc.Internal.usesRectSize(ShaderDoc.demoSurface())))
 
     @Test
     def testRectSizeSurvivesAJsonRoundTrip(): Unit \ Assert =
@@ -64,9 +64,9 @@ mod TestShaderRectSize {
     def testMaterialThatReadsRectSizeIsFlagged(): Unit \ Assert =
         let glow = Shade.Rgb({ r = rectU(), g = Field.Const(0.0), b = Field.Const(0.0) });
         Assert.assertEq(expected = (true, true, false),
-            (ShaderDoc.materialUsesRectSize(alphaSpec(rectU()), None, None),
-             ShaderDoc.materialUsesRectSize(alphaSpec(Field.Const(1.0)), Some(glow), None),
-             ShaderDoc.materialUsesRectSize(alphaSpec(Field.Const(1.0)), None, None)))
+            (ShaderDoc.Internal.materialUsesRectSize(alphaSpec(rectU()), None, None),
+             ShaderDoc.Internal.materialUsesRectSize(alphaSpec(Field.Const(1.0)), Some(glow), None),
+             ShaderDoc.Internal.materialUsesRectSize(alphaSpec(Field.Const(1.0)), None, None)))
 
     // ── Bayer ──
 

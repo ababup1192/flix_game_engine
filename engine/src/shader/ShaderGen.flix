@@ -202,7 +202,7 @@ pub mod ShaderGen {
             "out vec4 outColor;\n" ::
             "uniform float uTime;\n" ::
             "uniform float uAlpha;\n" ::
-            (if (ShaderDoc.usesRectSize(spec)) "uniform vec2 uRectSize;\n" else "") ::
+            (if (ShaderDoc.Internal.usesRectSize(spec)) "uniform vec2 uRectSize;\n" else "") ::
             texUniformDecls(reads) ::
             paramUniformDecls(params) ::
             preludeSource() ::
@@ -244,7 +244,7 @@ pub mod ShaderGen {
     /// materialOcclusion = metallicRoughness の色の b が材質の AO（Scene3d.hasMaterialOcclusion）で、真なら materialEval の metalRough は vec3（z = AO）・
     /// 偽なら vec2（b は読まない。metalRoughWidth）。metallicRoughness が None なら materialOcclusion は見ない。
     pub def compile3d(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool): MaterialGlsl =
-        ShaderDoc.requireNoRectSize(spec, emission, metallicRoughness, compile3dUnchecked(spec, emission, metallicRoughness, materialOcclusion))
+        ShaderDoc.Internal.requireNoRectSize(spec, emission, metallicRoughness, compile3dUnchecked(spec, emission, metallicRoughness, materialOcclusion))
 
     def compile3dUnchecked(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool): MaterialGlsl =
         let reads = ShaderDoc.materialTexReads(spec, emission, metallicRoughness);

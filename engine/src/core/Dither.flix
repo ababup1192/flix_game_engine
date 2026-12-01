@@ -12,10 +12,6 @@ pub mod Dither {
     pub def bayer8(x: Int32, y: Int32): Float64 =
         (Int32.toFloat64(bayer8Index(x, y)) + 0.5) / 64.0
 
-    /// 4×4 の Bayer 行列（行優先・0〜15）。GPU の描き手へ表として渡す時に使う。
-    pub def bayer4Table(): List[Int32] =
-        List.range(0, 16) |> List.map(i -> bayer4Index(Int32.remainder(i, 4), i / 4))
-
     /// ならしに使う Bayer 行列の大きさ（Bayer4 = 4 画素周期・Bayer8 = 8 画素周期でなめらか）。
     pub enum BayerSize {
         case Bayer4

@@ -194,7 +194,7 @@ pub mod ShaderEval {
     /// 3D の材質（Scene3d.Material3d の spec・emission・metallicRoughness・params）を組み直す。Param は params の値の Const に置き換える
     /// （ShaderDoc.bindParams）。evalCompiled3 / evalMaterial3 に画素ごとに渡す。
     pub def compileMaterial(input: MaterialInput): CompiledSpec =
-        ShaderDoc.requireNoRectSize(input#spec, input#emission, input#metallicRoughness, compileMaterialUnchecked(input))
+        ShaderDoc.Internal.requireNoRectSize(input#spec, input#emission, input#metallicRoughness, compileMaterialUnchecked(input))
 
     def compileMaterialUnchecked(input: MaterialInput): CompiledSpec =
         let mips = input#textures |> Map.filter(chain -> Vector.length(chain) > 1);
@@ -559,7 +559,7 @@ pub mod ShaderEval {
             // 描き出しは Render.shaderSurfaces が値の表で Const に置き換えてから渡す（ShaderDoc.bindParams）。
             // ここへ来るのは表を通さずに評価した時で、渡されなかった名前と同じく 0。
             case ShaderDoc.Field.Param(_)      => Node.Missing
-            // 描き出しは Render.shaderSurfaces が面の大きさの Const に置き換えてから渡す（ShaderDoc.bindRectSize）。表を通さずに評価した時は 0。
+            // 描き出しは Render.shaderSurfaces が面の大きさの Const に置き換えてから渡す（ShaderDoc.Internal.bindRectSize）。表を通さずに評価した時は 0。
             case ShaderDoc.Field.RectSize(_)   => Node.Missing
             case ShaderDoc.Field.Sampler(sm)    =>
                 compileField({ linear = sm#filter == ShaderDoc.FilterMode.Linear | sampling }, ids, scope, texEnv, sm#of)

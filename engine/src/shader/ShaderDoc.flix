@@ -641,28 +641,6 @@ pub mod ShaderDoc {
             case _             => found
         }, false, field))
 
-    /// Spec が RectSize を読むか（GLSL の fragment が uRectSize を宣言するか）。
-    pub def usesRectSize(spec: Spec): Bool =
-        fieldsOf(spec) |> List.exists(containsRectSize)
-
-    /// Spec の RectSize を、面の大きさ size（design の px）の Const に置き換える。描き出し（CPU）はこれを通した Spec を評価する
-    /// （bindParams と同じ道で、DrawHash の鍵にも大きさが入る）。GL と WebGPU は Spec を置き換えず、面の rect の uniform を読む。
-    pub def bindRectSize(size: Vec2.Vec2, spec: Spec): Spec =
-        if (not usesRectSize(spec)) spec
-        else mapSpecFields(rewriteField(node -> match node {
-            case Field.RectSize(rs) => Field.Const(match rs#axis {
-                case Axis.U => size#x
-                case Axis.V => size#y
-            })
-            case other              => other
-        }), spec)
-
-    def containsRectSize(field: Field): Bool =
-        foldField((found, f) -> match f {
-            case Field.RectSize(_) => true
-            case _                 => found
-        }, false, field)
-
     /// 4×4 の Bayer のしきい値の場（Dither.bayer4 と同じ表。(行列の値 + 0.5) ÷ 16）。px・py は画素の座標（design の px）の場で、
     /// 面の左上から数えるなら `Bin(Mul, Uv(U), RectSize(U))` と `Bin(Mul, Uv(V), RectSize(V))`。負でも Dither と同じ周期で並ぶ。
     /// 模様の原点は面の左上なので、隣り合う 2 つの面では目がずれる。そろえたい時は面の位置を Param で渡し、px・py に足す。
@@ -700,17 +678,6 @@ pub mod ShaderDoc {
             Field.Un({ op = UnOp.Fract, of = binOf(BinOp.Mul, f, Field.Const(unit)) })) })
 
     def binOf(op: BinOp, a: Field, b: Field): Field = Field.Bin({ op = op, a = a, b = b })
-
-    /// 材質（Spec・emission・metallicRoughness）が RectSize を読むか。
-    pub def materialUsesRectSize(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade]): Bool =
-        materialFields(spec, emission, metallicRoughness) |> List.exists(containsRectSize)
-
-    /// 3D の材質（rect の無い所）が RectSize を読んでいたら止める。読ませると 0 のまま黙って模様が潰れるので、組む時に 1 回だけ確かめる。
-    /// 戻り値 result をそのまま返す形にするのは、値を使わない呼び方だと Flix が純粋な式ごと消して止まらないため。
-    pub def requireNoRectSize(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade], result: a): a =
-        if (materialUsesRectSize(spec, emission, metallicRoughness))
-            bug!("ShaderDoc.Field.RectSize は 3D の材質では読めない（rect が無い）— 面（Item.Shader）の spec にだけ置く")
-        else result
 
     /// ベクトルの長さ。成分を並べて渡す（2 つなら xy、3 つなら xyz）。空なら 0。
     pub def lengthOf(parts: List[Field]): Field =

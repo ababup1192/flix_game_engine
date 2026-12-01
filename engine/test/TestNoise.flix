@@ -62,7 +62,7 @@ def testDitherBayer8WrapsNegativeCoordinates(): Unit \ Assert =
 /// bayer4Table は PS1 向けの表と同じ並び（Scene3d.Psx が持っていた 16 個）。
 @Test
 def testDitherBayer4TableKeepsOrder(): Unit \ Assert =
-    Assert.assertEq(expected = 0 :: 8 :: 2 :: 10 :: 12 :: 4 :: 14 :: 6 :: 3 :: 11 :: 1 :: 9 :: 15 :: 7 :: 13 :: 5 :: Nil, Dither.bayer4Table())
+    Assert.assertEq(expected = 0 :: 8 :: 2 :: 10 :: 12 :: 4 :: 14 :: 6 :: 3 :: 11 :: 1 :: 9 :: 15 :: 7 :: 13 :: 5 :: Nil, Dither.Internal.bayer4Table())
 
 /// bayer8 の 8×8 は 0〜63 のしきい値が 1 回ずつ（(値 + 0.5) ÷ 64 を昇順に並べると 64 個の等間隔になる）。
 @Test

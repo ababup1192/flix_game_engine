@@ -184,8 +184,6 @@
   `pub def withGeneratedTextures(f: w -> List[GeneratedTexture], app: App[w, ef]): App[w, ef]`
 - withSpriteAtlases に渡す一覧を、withGeneratedTextures と同じ作った絵の形にする（画面なしの描き出しが同じ一覧を RenderConfig へ載せる時に使う）。
   `pub def generatedOfAtlases(uploads: List[AtlasUpload]): List[GeneratedTexture]`
-- world の 1 コマで GPU に置く、作った絵の一覧（withSpriteAtlases の絵 + withGeneratedTextures の絵。同じ名前は後の方）。
-  `pub def generatedTexturesOf(app: App[w, ef], world: w): List[GeneratedTexture]`
 - 「1 度だけ GPU に生成して使い回す静的な絵」を 1 層で宣言する（id が "" の withStaticLayers と同じ）。key は静的な中身を決める全入力を
   `pub def withStaticLayer(key: w -> GameEngine.StaticKey, build: w -> List[Render.PlacedItem], app: App[w, ef]): App[w, ef]`
 - 静的層 1 つの宣言。id = 層の名前（区画の座標など・GPU バッファは id ごとに 1 本）・key = その層の中身を決める入力のキャッシュキー・
@@ -2308,8 +2306,6 @@
   `pub def load(p: String): Doc \ Fs.FileRead`
 
 ## PxTerrain — `engine_world/src/PxTerrain.flix`
-- 4x4 Bayer の敷居 0..1。同じ (x, y) からは同じ値が出る（何度描いても同じ絵）。
-  `pub def bayer4(x: Int32, y: Int32): Float64`
 - 上端と下端が場所ごとに動く帯を敷く。
   `pub def fill(spec: { z = Int32, span = { x0 = Float64, x1 = Float64 }, topAt = Float64 -> Float64, bottomAt = Float64 -> Float64, rampAt = Vec2.Vec2 -> Vector[Color], valueAt = Vec2.Vec2 -> Float64, cell = Float64 }) : List[Render.PlacedItem]`
 

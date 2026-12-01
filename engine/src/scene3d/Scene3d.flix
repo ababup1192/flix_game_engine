@@ -583,7 +583,7 @@ pub mod Scene3d {
         InstanceData.InstanceData({ tint = c | r })
 
     /// 置いた物を画素の模様で透かす（スクリーンドア）。o = 残す画素の割合（0..1 に丸める・1 で全部描く・0 で色の pass に描かない）。
-    /// 4×4 の Bayer の表（Dither.bayer4Table）で、しきい値 (表の値 + 0.5) / 16 が o 以上の画素を捨てる（ditherKeepsPixel）。
+    /// 4×4 の Bayer の表（Dither.Internal.bayer4Table）で、しきい値 (表の値 + 0.5) / 16 が o 以上の画素を捨てる（ditherKeepsPixel）。
     /// カメラと主役の間に入った葉・幹・柱を透かす時に使う。不透明の pass のまま描くので、並べ替えも深度の書き忘れも起きない。
     /// 影は残る（影の地図は o を読まない）。毎コマ o を変えてもプログラムを組み直さない（1 体ごとの値）。
     /// o が 1 未満の物は StaticBatch でつながない（つなぐと全部の物が同じ o になる）。staticGroup の中の物を毎コマ透かすなら、

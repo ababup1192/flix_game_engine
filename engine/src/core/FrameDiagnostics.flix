@@ -177,20 +177,32 @@ pub mod FrameDiagnostics {
 
     /// 2 コマぶんの数を足す（cpuPhases は同じ名前どうしを足し、初めて出た順に並べる）。
     pub def addScene3dCounts(a: Scene3dCounts, b: Scene3dCounts): Scene3dCounts =
-        let names = List.append(a#cpuPhases, b#cpuPhases) |> List.map(fst) |> List.distinct;
-        let total = List.append(a#cpuPhases, b#cpuPhases) |> List.foldLeft((acc, p) -> Map.insertWith((x, y) -> x + y, fst(p), snd(p), acc), Map.empty());
-        { instances = a#instances + b#instances, drawn = a#drawn + b#drawn, drawCalls = a#drawCalls + b#drawCalls,
-          droppedPointLights = a#droppedPointLights + b#droppedPointLights, droppedSpotLights = a#droppedSpotLights + b#droppedSpotLights,
-          meshUploads = a#meshUploads + b#meshUploads, meshEvictions = a#meshEvictions + b#meshEvictions,
-          texture3dUploads = a#texture3dUploads + b#texture3dUploads, mipCopies = a#mipCopies + b#mipCopies,
-          materialBuilds = List.append(a#materialBuilds, b#materialBuilds), jointUploads = a#jointUploads + b#jointUploads,
-          targetRebuilds = a#targetRebuilds + b#targetRebuilds,
+        let { instances = a_instances, drawn = a_drawn, drawCalls = a_drawCalls, droppedPointLights = a_droppedPointLights,
+              droppedSpotLights = a_droppedSpotLights, meshUploads = a_meshUploads, meshEvictions = a_meshEvictions,
+              texture3dUploads = a_texture3dUploads, mipCopies = a_mipCopies, materialBuilds = a_materialBuilds, jointUploads = a_jointUploads,
+              targetRebuilds = a_targetRebuilds, cpuPhases = a_cpuPhases, batchBreaks = a_batchBreaks, billboardRuns = a_billboardRuns,
+              billboardImages = a_billboardImages, shadowMapsReused = a_shadowMapsReused, shadowMapsRedrawn = a_shadowMapsRedrawn,
+              remadeMaterials = a_remadeMaterials, remadeGroups = a_remadeGroups, instanceKinds = a_instanceKinds | _ } = a;
+        let { instances = b_instances, drawn = b_drawn, drawCalls = b_drawCalls, droppedPointLights = b_droppedPointLights,
+              droppedSpotLights = b_droppedSpotLights, meshUploads = b_meshUploads, meshEvictions = b_meshEvictions,
+              texture3dUploads = b_texture3dUploads, mipCopies = b_mipCopies, materialBuilds = b_materialBuilds, jointUploads = b_jointUploads,
+              targetRebuilds = b_targetRebuilds, cpuPhases = b_cpuPhases, batchBreaks = b_batchBreaks, billboardRuns = b_billboardRuns,
+              billboardImages = b_billboardImages, shadowMapsReused = b_shadowMapsReused, shadowMapsRedrawn = b_shadowMapsRedrawn,
+              remadeMaterials = b_remadeMaterials, remadeGroups = b_remadeGroups, instanceKinds = b_instanceKinds | _ } = b;
+        let names = List.append(a_cpuPhases, b_cpuPhases) |> List.map(fst) |> List.distinct;
+        let total = List.append(a_cpuPhases, b_cpuPhases) |> List.foldLeft((acc, p) -> Map.insertWith((x, y) -> x + y, fst(p), snd(p), acc), Map.empty());
+        { instances = a_instances + b_instances, drawn = a_drawn + b_drawn, drawCalls = a_drawCalls + b_drawCalls,
+          droppedPointLights = a_droppedPointLights + b_droppedPointLights, droppedSpotLights = a_droppedSpotLights + b_droppedSpotLights,
+          meshUploads = a_meshUploads + b_meshUploads, meshEvictions = a_meshEvictions + b_meshEvictions,
+          texture3dUploads = a_texture3dUploads + b_texture3dUploads, mipCopies = a_mipCopies + b_mipCopies,
+          materialBuilds = List.append(a_materialBuilds, b_materialBuilds), jointUploads = a_jointUploads + b_jointUploads,
+          targetRebuilds = a_targetRebuilds + b_targetRebuilds,
           cpuPhases = names |> List.map(n -> (n, Map.getWithDefault(n, 0i64, total))),
-          batchBreaks = addScene3dBatchBreaks(a#batchBreaks, b#batchBreaks),
-          billboardRuns = a#billboardRuns + b#billboardRuns, billboardImages = a#billboardImages + b#billboardImages,
-          shadowMapsReused = a#shadowMapsReused + b#shadowMapsReused, shadowMapsRedrawn = a#shadowMapsRedrawn + b#shadowMapsRedrawn,
-          remadeMaterials = a#remadeMaterials + b#remadeMaterials, remadeGroups = a#remadeGroups + b#remadeGroups,
-          instanceKinds = addInstanceKinds(a#instanceKinds, b#instanceKinds) }
+          batchBreaks = addScene3dBatchBreaks(a_batchBreaks, b_batchBreaks),
+          billboardRuns = a_billboardRuns + b_billboardRuns, billboardImages = a_billboardImages + b_billboardImages,
+          shadowMapsReused = a_shadowMapsReused + b_shadowMapsReused, shadowMapsRedrawn = a_shadowMapsRedrawn + b_shadowMapsRedrawn,
+          remadeMaterials = a_remadeMaterials + b_remadeMaterials, remadeGroups = a_remadeGroups + b_remadeGroups,
+          instanceKinds = addInstanceKinds(a_instanceKinds, b_instanceKinds) }
 
     /// 作ったシェーダー 1 つ。
     pub type alias ShaderBuild = { name = String, reason = BuildReason }

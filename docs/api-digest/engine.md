@@ -397,8 +397,6 @@
   `pub def bayer4(x: Int32, y: Int32): Float64`
 - 8×8 の Bayer のしきい値（(行列の値 + 0.5) ÷ 64）。8 画素の周期。
   `pub def bayer8(x: Int32, y: Int32): Float64`
-- 4×4 の Bayer 行列（行優先・0〜15）。GPU の描き手へ表として渡す時に使う。
-  `pub def bayer4Table(): List[Int32]`
 - ならしに使う Bayer 行列の大きさ（Bayer4 = 4 画素周期・Bayer8 = 8 画素周期でなめらか）。
   `pub enum BayerSize { case Bayer4 case Bayer8 }`
 - 0..1 の値 v（範囲の外は端に寄せる）を levels 段（2 以上）のどれかに丸めた段の番号（0〜levels − 1）。
@@ -2108,18 +2106,10 @@
   `pub def usesBlur(spec: Spec): Bool`
 - Spec が割り算（BinOp.Div）を使うか（GLSL の sg_div を宣言するか）。
   `pub def usesDiv(spec: Spec): Bool`
-- Spec が RectSize を読むか（GLSL の fragment が uRectSize を宣言するか）。
-  `pub def usesRectSize(spec: Spec): Bool`
-- Spec の RectSize を、面の大きさ size（design の px）の Const に置き換える。描き出し（CPU）はこれを通した Spec を評価する
-  `pub def bindRectSize(size: Vec2.Vec2, spec: Spec): Spec`
 - 4×4 の Bayer のしきい値の場（Dither.bayer4 と同じ表。(行列の値 + 0.5) ÷ 16）。px・py は画素の座標（design の px）の場で、
   `pub def bayer4(px: Field, py: Field): Field`
 - 8×8 の Bayer のしきい値の場（Dither.bayer8 と同じ表。(行列の値 + 0.5) ÷ 64）。px・py・原点は bayer4 と同じ。
   `pub def bayer8(px: Field, py: Field): Field`
-- 材質（Spec・emission・metallicRoughness）が RectSize を読むか。
-  `pub def materialUsesRectSize(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade]): Bool`
-- 3D の材質（rect の無い所）が RectSize を読んでいたら止める。読ませると 0 のまま黙って模様が潰れるので、組む時に 1 回だけ確かめる。
-  `pub def requireNoRectSize(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade], result: a): a`
 - ベクトルの長さ。成分を並べて渡す（2 つなら xy、3 つなら xyz）。空なら 0。
   `pub def lengthOf(parts: List[Field]): Field`
 - 長さ 1 にそろえた成分。長さ 0 のベクトルは 0 のまま（Div の 0 割りの決まり）。

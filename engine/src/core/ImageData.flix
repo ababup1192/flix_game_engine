@@ -58,7 +58,12 @@ pub mod ImageData {
         }
 
     /// w × h を 1 色（ARGB）で塗った絵。w か h が 0 以下なら空の絵。
-    pub def fill(w: Int32, h: Int32, argb: Int32): ImageData = generate(w, h, (_, _) -> argb)
+    pub def fill(w: Int32, h: Int32, argb: Int32): ImageData =
+        let width = Int32.max(0, w);
+        let height = Int32.max(0, h);
+        region rc {
+            { width = width, height = height, argb = Array.toVector(Array.repeat(rc, width * height, argb)) }
+        }
 
     /// 画素 at の ARGB。絵の外は 0（透明な黒）で、PixelBuffer.get と同じ。
     pub def get(at: {x = Int32, y = Int32}, image: ImageData): Int32 =

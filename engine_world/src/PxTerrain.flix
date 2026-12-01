@@ -1,3 +1,4 @@
+// lint-view: 対象外 — 地形の升目を 1 色ずつ並べる部品で View ではない（絵の質感は呼び手が rampAt・valueAt で決める）
 // PxTerrain — 側面・斜め視点の自然地形（丘・砂丘・崖・水際）を高さの関数から
 // 1px 単位のドット絵として描く純粋なビルダー。上端 y(x)・下端 y(x)・明るさの場
 // valueAt・色の列 rampAt を渡すと、その帯を埋める PlacedItem の束が返る。
@@ -25,7 +26,7 @@
 pub mod PxTerrain {
 
     /// 4x4 Bayer の敷居 0..1。同じ (x, y) からは同じ値が出る（何度描いても同じ絵）。
-    pub def bayer4(x: Int32, y: Int32): Float64 =
+    def bayer4(x: Int32, y: Int32): Float64 =
         let row = match Int32.remainder(Int32.abs(y), 4) {
             case 0 => 0 :: 8 :: 2 :: 10 :: Nil
             case 1 => 12 :: 4 :: 14 :: 6 :: Nil

@@ -1026,7 +1026,7 @@ pub mod Render {
             match leaf {
                 case Item.Shader(s) =>
                     Some({ rect = { position = placed#at, size = s#rect#size },
-                           spec = ShaderDoc.bindRectSize(s#rect#size, ShaderDoc.bindParams(s#params, foldAlpha(s#alpha, s#spec))), time = s#t,
+                           spec = ShaderDoc.Internal.bindRectSize(s#rect#size, ShaderDoc.bindParams(s#params, foldAlpha(s#alpha, s#spec))), time = s#t,
                            mask = s#mask |> List.map(poly ->
                                poly |> List.map(v -> Vec2.add(placed#at, v))),
                            zIndex = s#zIndex, blend = s#blend })

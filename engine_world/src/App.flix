@@ -315,7 +315,7 @@ pub mod App {
     /// - 画面ごとに一覧から外れる絵は、外れるたびに上げ直しになる。残したい絵は一覧に載せ続けること。
     /// - ポーズ中・読み込み中も f は毎コマ評価される。
     /// 画素は World か Resources に作り置きし、f は一覧を返すだけにすること（毎コマ塗らない）。key が 30 コマ続けて変わると警告する。
-    /// 画面なしの描き出し（HeadlessRender）には App.generatedTexturesOf で同じ一覧を渡せる。
+    /// 画面なしの描き出し（HeadlessRender）には App.generatedOfAtlases と App.buildFrame の generated で同じ一覧を渡せる。
     pub def withGeneratedTextures(f: w -> List[GeneratedTexture], app: App[w, ef]): App[w, ef] =
         App.App(App.Internal.RecFields.mapLook(g -> { generatedTextures = f | g }, rec(app)))
 
@@ -325,7 +325,7 @@ pub mod App {
 
     /// world の 1 コマで GPU に置く、作った絵の一覧（withSpriteAtlases の絵 + withGeneratedTextures の絵。同じ名前は後の方）。
     /// 画面なしの描き出しが実機と同じ絵を得る口で、空の画素の絵は含めない。
-    pub def generatedTexturesOf(app: App[w, ef], world: w): List[GeneratedTexture] =
+    def generatedTexturesOf(app: App[w, ef], world: w): List[GeneratedTexture] =
         App.Internal.Paint.generatedTexturesIn(rec(app), world)
 
     /// 「1 度だけ GPU に生成して使い回す静的な絵」を 1 層で宣言する（id が "" の withStaticLayers と同じ）。key は静的な中身を決める全入力を

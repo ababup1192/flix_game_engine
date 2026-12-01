@@ -35,7 +35,7 @@ grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を�
 | 画面ごと動かす・縮める・薄める | `ZStack.mapItems(Render.scaledAllAround(..))` |
 | sprite-stacking（輪切りを回して重ねる）でカメラを上下に傾ける・回した絵を平行四辺形につぶす | `Render.squashedY(k, Render.turned(t, 絵))`（回した後で中心を軸に縦を k 倍・1.0 = そのまま。`Render.scaled` の縦で代わりにしない — 回す前に掛かるので長方形のまま） |
 | 絵（アトラス・1 枚絵）の一部を切り出して描く | `Render.spriteRegion(絵, 矩形, z)`（大きさ = 切り出し × scale。scale を絵の寸法で割らない） |
-| コードで作った画素（地形のむら・ミニマップ・マスク）を名前付きテクスチャにする・描き出しでも同じ絵を出す | `App.withGeneratedTextures`（一覧に無い名前は捨てる・画素は World か Resources に作り置き）・描き出しは `HeadlessRender` の `RenderConfig#generated` に `App.generatedTexturesOf` か `App.generatedOfAtlases`（PNG を経由する配管を書かない） |
+| コードで作った画素（地形のむら・ミニマップ・マスク）を名前付きテクスチャにする・描き出しでも同じ絵を出す | `App.withGeneratedTextures`（一覧に無い名前は捨てる・画素は World か Resources に作り置き）・描き出しは `HeadlessRender` の `RenderConfig#generated` に `App.generatedOfAtlases`（PNG を経由する配管を書かない） |
 | 閉じるボタンで「終了しますか？」・ゲームから終了 | `App.withCloseRequest` + `App.quitWhen` |
 | 設定の画面でウィンドウ ⇄ 全画面をその場で切り替える | `App.withFullscreen`（World から宣言・系で `setFullscreen` を呼ばない） |
 | パッドの Start でメニュー・ポーズを開く・パッドの機種（Steam か）で案内の絵を替える | Start は `Key.Menu`（`Enter` ではない）・Select は `Key.Backspace`・機種は `frame#padKind`（engine の `docs/gamepad.md`） |

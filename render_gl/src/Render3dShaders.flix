@@ -183,8 +183,8 @@ pub mod Render3dShaders {
     /// PS1 の 4×4 のディザの表（Scene3d.Psx.psxTable）。
     pub def psxTable(): Definition = table("r3d_psxTable", Scene3d.Psx.psxTable())
 
-    /// Bayer の 4×4 の表（Dither.bayer4Table）。
-    pub def bayerTable(): Definition = table("r3d_bayerTable", Dither.bayer4Table())
+    /// Bayer の 4×4 の表（Dither.Internal.bayer4Table）。
+    pub def bayerTable(): Definition = table("r3d_bayerTable", Dither.Internal.bayer4Table())
 
     /// 描き先の左上を 0 とする画素 p のディザの量（uPsx.y = 表の番号 Scene3d.Psx.patternCode）。
     pub def psxDither(): Definition =

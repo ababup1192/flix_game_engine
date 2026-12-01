@@ -159,7 +159,7 @@ mod WgslRows {
 
     def surfaceGlUniforms(spec: ShaderDoc.Spec): List[(String, RowUniform)] =
         ("uTime", RowUniform.FloatValue(time())) :: ("uAlpha", RowUniform.FloatValue(1.0)) ::
-        (if (ShaderDoc.usesRectSize(spec)) ("uRectSize", RowUniform.Vec2Value(rectWidth(), rectHeight())) :: Nil else Nil) :::
+        (if (ShaderDoc.Internal.usesRectSize(spec)) ("uRectSize", RowUniform.Vec2Value(rectWidth(), rectHeight())) :: Nil else Nil) :::
         List.mapWithIndex((k, _) -> ("uParam${k}", RowUniform.FloatValue(paramValue(k))), ShaderDoc.paramNames(spec)) :::
         List.mapWithIndex((k, _) -> ("uTexFlip${k}", RowUniform.FloatValue(0.0)), ShaderDoc.texReads(spec))
 

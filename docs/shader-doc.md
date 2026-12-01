@@ -253,7 +253,7 @@ vignette・熱い溶岩を **JSON の保存だけで即調整できる**形で�
 
 ### 面の大きさ（`rectSize`）と Bayer **[新]**
 
-- 実機は面の矩形の uniform（`uRectSize`・WebGPU は values の RectSize の欄）、描き出しは `Render.shaderSurfaces` が面の大きさの定数に置き換えて評価する（`ShaderDoc.bindRectSize`。Param と同じ道）。
+- 実機は面の矩形の uniform（`uRectSize`・WebGPU は values の RectSize の欄）、描き出しは `Render.shaderSurfaces` が面の大きさの定数に置き換えて評価する（`ShaderDoc.Internal.bindRectSize`。Param と同じ道）。
 - Bayer の木は `ShaderDoc.bayer4(px, py)` / `bayer8(px, py)`（Field の種類ではなく、`floor`・`fract`・四則でビットを取り出して表の値を組む helper）。値は `Dither.bayer4` / `bayer8` と同じ表。
   px・py は `Uv × RectSize`。原点は面の左上なので、隣り合う 2 つの面では目がずれる。そろえたい時は面の位置を `param` で渡して足す（docs/modules/light.md の手本）。
 
