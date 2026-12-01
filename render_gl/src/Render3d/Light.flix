@@ -145,6 +145,8 @@ mod Render3d.Light {
         putChanged3fv(gl, locs, R3dUniform.Sh, d#sh);
         putChanged1f(gl, locs, R3dUniform.SkyContribution, d#skyContribution);
         putChanged4f(gl, locs, R3dUniform.AoValues, d#aoValues);
+        // 写しの絵の矩形は場面の描き先の矩形（psxTarget）と同じ値。
+        putChanged4f(gl, locs, R3dUniform.OpaqueCopyFrame, d#psxTarget);
         putChanged1i(gl, locs, R3dUniform.AoMask, Render3d.GlScreenPasses.maskTextureUnit());
         putReflection(gl, locs, d)
 

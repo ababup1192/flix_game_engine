@@ -94,4 +94,24 @@ mod Render3d.TestOpaqueCopyPass {
         let f = glass();
         let m = ShaderGen.compile3d(f#spec, f#emission, f#metallicRoughnessShade, false);
         Assert.assertEq(expected = (false, true), (String.contains(substr = "sg_copyRead", m#functions), String.contains(substr = "emission = vec3(0.0, 0.0, 0.0);", m#functions) or String.contains(substr = "emission = vec3(0.0", m#functions)))
+
+    // ── GL の描き手（呼び出しの記録）──
+
+    def painted(m: Scene3d.Material3d): List[String] \ IO =
+        let log = Render3d.FakeGl.freshRecorded();
+        let quad = Mesh3d.fromPolygons({ points = Vec3.v3(-1.0, -1.0, 3.0) :: Vec3.v3(-1.0, 1.0, 3.0) :: Vec3.v3(1.0, 1.0, 3.0) :: Vec3.v3(1.0, -1.0, 3.0) :: Nil, color = { r = 1.0, g = 1.0, b = 1.0 } } :: Nil);
+        Render3d.FakeGl.paintWithChars(log, Render3d.FakeGl.sceneOf(Scene3d.meshInstance(quad, Mat4.identity()) |> Scene3d.withMaterial(m) :: Nil));
+        Ref.get(log#calls)
+
+    def callsTo(name: String, calls: List[String]): Int32 = List.length(List.filter(c -> String.startsWith(prefix = name, c), calls))
+
+    /// 写しを読む材質のある場面は、深度の絵（DEPTH24_STENCIL8）を作って色と深度を blit する。読まない場面は作らず blit もしない。
+    @Test
+    def testCopySceneBlitsDepthAndColor(): Unit \ {Assert, IO} =
+        let behind = (c: ShaderDoc.TexChan) -> ShaderDoc.Field.SceneColor({ chan = c, refraction = 0.0, dx = ShaderDoc.Field.Const(0.0), dy = ShaderDoc.Field.Const(0.0) });
+        let reading = Scene3d.material(glass()#spec) |> Scene3d.withEmission(ShaderDoc.Shade.Rgb({ r = behind(ShaderDoc.TexChan.R), g = behind(ShaderDoc.TexChan.G), b = behind(ShaderDoc.TexChan.B) }));
+        let withCopy = painted(reading);
+        let without = painted(Scene3d.material(plain()#spec));
+        Assert.assertEq(expected = (1, true, 0, 0),
+                        (callsTo("texImageDepth24Stencil8", withCopy), callsTo("blitFramebuffer", withCopy) >= 2, callsTo("texImageDepth24Stencil8", without), callsTo("blitFramebuffer", without)))
 }

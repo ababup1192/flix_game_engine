@@ -616,20 +616,21 @@ mod Render3d.Material {
         };
         let uniforms = programUniformsOf(gl, program, sources);
         bindDataTextureUnits(gl, uniforms);
-        bindTextureUnits(gl, uniforms, List.length(glsl#texReads), kind#normalMap, kind#lightmap, kind#metallicRoughness);
+        bindTextureUnits(gl, uniforms, List.length(glsl#texReads), kind#normalMap, kind#lightmap, kind#metallicRoughness, kind#opaqueCopy);
         { built = Render3d.MaterialCacheCheck.makeBuilt(m), paramNames = glsl#paramNames, texReads = glsl#texReads, normalMapped = kind#normalMap,
           lightmapped = kind#lightmap, coverage = kind#coverage,
           uniforms = uniforms, lastUsed = gen }
 
     /// uTexN を unit N へ、uNormalMap を法線マップの unit へ向ける（プログラムごとに 1 回。組めなかったプログラムと、
     /// 絵も法線マップも無い材質は何もしない）。
-    def bindTextureUnits(gl: GlContext, p: ProgramUniforms, count: Int32, normalMap: Bool, lightmap: Bool, environment: Bool): Unit \ IO =
-        if (count == 0 and not normalMap and not lightmap and not environment) ()
+    def bindTextureUnits(gl: GlContext, p: ProgramUniforms, count: Int32, normalMap: Bool, lightmap: Bool, environment: Bool, opaqueCopy: Bool): Unit \ IO =
+        if (count == 0 and not normalMap and not lightmap and not environment and not opaqueCopy) ()
         else bindUnits(gl, p, List.flatten(
             (if (environment) (R3dUniform.EnvMap, environmentTextureUnit()) :: Nil else Nil) ::
             (List.range(0, count) |> List.map(unit -> (R3dUniform.Tex(unit), unit))) ::
             (if (normalMap) (R3dUniform.NormalMap, normalMapTextureUnit()) :: Nil else Nil) ::
-            (if (lightmap) (R3dUniform.Lightmap, lightmapTextureUnit()) :: Nil else Nil) :: Nil))
+            (if (lightmap) (R3dUniform.Lightmap, lightmapTextureUnit()) :: Nil else Nil) ::
+            (if (opaqueCopy) (R3dUniform.OpaqueCopy, Render3d.GlOpaqueCopy.copyTextureUnit()) :: Nil else Nil) :: Nil))
 
     /// 同じ鍵で木の違う材質の置き場が thrashLimit() を超えたら、鍵ごとに 1 回知らせる。
     def warnMaterialThrash(state: State, key: String, name: String): Unit \ IO =

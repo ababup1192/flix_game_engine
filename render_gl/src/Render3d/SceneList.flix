@@ -28,7 +28,8 @@ mod Render3d.SceneList {
 
     pub type alias SceneList = {
         rows = Array[Int32, Static], heads = Array[MeshDraw, Static], materials = Array[Scene3d.MaterialFields, Static], firstMaterial = Int32, firstBillboard = Int32,
-        firstBlended = Int32, billboards = Array[Scene3d.BillboardFields, Static], count = Int32, values = Array[Float32, Static], reads = Array[Int32, Static]
+        firstBlended = Int32, billboards = Array[Scene3d.BillboardFields, Static], count = Int32, values = Array[Float32, Static], reads = Array[Int32, Static],
+        firstCopy = Int32, blendedCopy = Int32
     }
 
     /// 場面 1 つの pass と、その pass で流す行の列（列の順に pass を積む）。
@@ -105,6 +106,8 @@ mod Render3d.SceneList {
     pub def flagSameBinding(): Int32 = 8
     /// lightmap の版（絵の組の末尾が行の頭の物の lightmap）。
     pub def flagLightmap(): Int32 = 16
+    /// 不透明の写しを読む材質（ProgramKind の opaqueCopy）。
+    pub def flagReadsCopy(): Int32 = 32
 
     def rowStride(): Int32 = 11
 
@@ -128,6 +131,21 @@ mod Render3d.SceneList {
 
     /// 半透明の材質の行の頭（無ければ rowCountOf と同じ）。
     pub def firstBlendedRowOf(list: SceneList): Int32 = list#firstBlended
+
+    /// 写しの後の不透明の行の頭（無ければ firstBillboardRowOf と同じ）。不透明の行は写しを読まない物が先・読む物が後に並ぶ。
+    pub def firstCopyRowOf(list: SceneList): Int32 = list#firstCopy
+
+    /// 写しを読む材質の行が（視錐台の外の物も含めて）あるか。あれば場面は内側の描き先へ描く。
+    pub def hasCopyRows(list: SceneList): Bool = list#firstCopy < list#firstBillboard or list#blendedCopy > 0
+
+    /// 写しを読む材質の描く物が 1 つでも視錐台の中にあるか（無いコマは写しを作らない）。
+    pub def needsCopy(list: SceneList): Bool \ IO =
+        anyCopyRowDrawn(list, list#firstCopy, list#firstBillboard) or anyCopyRowDrawn(list, list#firstBlended, list#count)
+
+    def anyCopyRowDrawn(list: SceneList, row: Int32, end: Int32): Bool \ IO =
+        if (row >= end) false
+        else if (countAt(list, row) > 0 and hasFlag(list, row, flagReadsCopy())) true
+        else anyCopyRowDrawn(list, row + 1, end)
 
     /// 絵が見つからなかったビルボードの行の絵の名前（行の順）。
     pub def missingBillboardTexturesOf(list: SceneList): List[String] \ IO =
@@ -195,7 +213,9 @@ mod Render3d.SceneList {
         let runs = draws#billboards |> List.map(b -> (b, textureOfBillboard(ctx, b#fields))) |> billboardRunsOf;
         let firstBlended = firstBillboard + List.length(runs);
         let count = firstBlended + List.length(draws#blended);
-        let opaque = layoutPairsOf(ctx, draws#opaque);
+        // WhyNot: 写しを読む不透明の材質を写しの後に回すため、不透明の行の並びを写しを読まない物 → 読む物にする（それぞれの中の順は変えない）。
+        let (copyOpaque, plainOpaque) = List.partition(d -> d#kind#opaqueCopy, draws#opaque);
+        let opaque = layoutPairsOf(ctx, List.append(plainOpaque, copyOpaque));
         let blended = layoutPairsOf(ctx, draws#blended);
         let both = List.append(opaque, blended);
         let materialTotal = List.sumWith(dl -> Option.getWithDefault(0, Option.map(MaterialValues.valueSizeOf, snd(dl))), both);
@@ -203,6 +223,7 @@ mod Render3d.SceneList {
         let list = { rows = Array.repeat(Static, Int32.max(1, count * rowStride()), 0), heads = Array.empty(Static, count),
                      materials = Array.empty(Static, count - shapes), firstMaterial = shapes, firstBillboard = firstBillboard, firstBlended = firstBlended,
                      billboards = runHeadsOf(runs), count = count,
+                     firstCopy = firstBillboard - List.length(copyOpaque), blendedCopy = List.length(List.filter(d -> d#kind#opaqueCopy, draws#blended)),
                      values = Array.repeat(Static, Int32.max(1, materialTotal + billboardFloatsOf(runs)), 0.0f32),
                      reads = Array.repeat(Static, Int32.max(1, readTotal * MaterialValues.readStride()), 0) };
         let next = Array#{0, 0, 0} @ Static;
@@ -306,7 +327,7 @@ mod Render3d.SceneList {
             |> shadowRunsOf;
         let count = shapes + List.length(runs);
         let list = { rows = Array.repeat(Static, Int32.max(1, count * rowStride()), 0), heads = Array.empty(Static, count),
-                     materials = Array.empty(Static, 0), firstMaterial = shapes, firstBillboard = shapes, firstBlended = count,
+                     materials = Array.empty(Static, 0), firstMaterial = shapes, firstBillboard = shapes, firstBlended = count, firstCopy = shapes, blendedCopy = 0,
                      billboards = runHeadsOf(runs), count = count,
                      values = Array.repeat(Static, Int32.max(1, billboardFloatsOf(runs)), 0.0f32),
                      reads = Array.repeat(Static, 1, 0) };
@@ -395,7 +416,7 @@ mod Render3d.SceneList {
 
     def flagsOf(d: MaterialBatch[MeshBatch]): Int32 =
         let bit = (on, value) -> if (on) value else 0;
-        bit(d#material#doubleSided, flagDoubleSided()) + bit(d#kind#coverage, flagCoverage()) + bit(d#kind#normalMap, flagNormalMap()) + bit(d#kind#lightmap, flagLightmap())
+        bit(d#material#doubleSided, flagDoubleSided()) + bit(d#kind#coverage, flagCoverage()) + bit(d#kind#normalMap, flagNormalMap()) + bit(d#kind#lightmap, flagLightmap()) + bit(d#kind#opaqueCopy, flagReadsCopy())
 
     /// 材質の batch d が 1 つの draw call に分かれた理由（優先の順は FrameDiagnostics.Scene3dBatchBreaks）。previous = 同じ並びで前に描いた batch。
     /// 形が前と違って材質が同じ時だけ Mesh（形も材質も同じで分かれたのは、材質の絵の組が違う時）。

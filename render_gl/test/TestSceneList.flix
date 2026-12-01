@@ -542,6 +542,33 @@ mod Render3d.TestSceneList {
                                    blendedBatch(1, 6, 0.2, batchOf(triangle(3.0), 2, 1)) :: blendedBatch(2, 7, 0.3, batchOf(triangle(4.0), 3, 1)) :: Nil);
         Assert.assertEq(expected = (2, 4, 2 :: 3 :: Nil), (Render3d.SceneList.firstBlendedRowOf(list), rowCountOf(list), column(list, firstInstanceAt) |> List.drop(2)))
 
+    def copyBatch(handle: Int32, order: Int32, red: Float64, b: MeshBatch): MaterialBatch[MeshBatch] =
+        { kind = { opaqueCopy = true | plainKind() } | materialBatch(handle, order, red, b) }
+
+    /// 写しを読む不透明の材質の行は、読まない不透明の行の後ろ（ビルボードの前）へ並び、firstCopyRowOf がその頭を指す。それぞれの中の順は変えない。
+    @Test
+    def testCopyRowsFollowPlainOpaqueRows(): Unit \ {Assert, IO} =
+        let list = listWithBlended(Nil, copyBatch(0, 1, 0.1, batchOf(triangle(1.0), 0, 1)) :: materialBatch(1, 2, 0.2, batchOf(triangle(2.0), 1, 1)) ::
+                                        materialBatch(2, 3, 0.3, batchOf(triangle(3.0), 2, 1)) :: Nil, Nil);
+        Assert.assertEq(expected = (2, 3, 1 :: 2 :: 0 :: Nil, (false, false, true)),
+                        (Render3d.SceneList.firstCopyRowOf(list), Render3d.SceneList.firstBillboardRowOf(list), column(list, firstInstanceAt),
+                         (hasFlag(list, 0, Render3d.SceneList.flagReadsCopy()), hasFlag(list, 1, Render3d.SceneList.flagReadsCopy()), hasFlag(list, 2, Render3d.SceneList.flagReadsCopy()))))
+
+    /// 写しを読む行が無い場面は firstCopyRowOf が firstBillboardRowOf と同じで、写しを作らない。
+    @Test
+    def testNoCopyRowsNeedNoCopy(): Unit \ {Assert, IO} =
+        let list = listWithBlended(Nil, materialBatch(0, 1, 0.1, batchOf(triangle(1.0), 0, 1)) :: Nil, Nil);
+        Assert.assertEq(expected = (true, false, false),
+                        (Render3d.SceneList.firstCopyRowOf(list) == Render3d.SceneList.firstBillboardRowOf(list), Render3d.SceneList.hasCopyRows(list), Render3d.SceneList.needsCopy(list)))
+
+    /// 写しを読む行の描く物が 0（視錐台の外）なら、行はあっても写しを作らない。半透明の行が読む場合も行がある・描く物があれば作る。
+    @Test
+    def testCopyIsNeededOnlyForDrawnRows(): Unit \ {Assert, IO} =
+        let culled = listWithBlended(Nil, copyBatch(0, 1, 0.1, batchOf(triangle(1.0), 0, 0)) :: Nil, Nil);
+        let blended = listWithBlended(Nil, Nil, { kind = { blend = true, opaqueCopy = true | plainKind() } | blendedBatch(0, 1, 0.1, batchOf(triangle(1.0), 0, 1)) } :: Nil);
+        Assert.assertEq(expected = (true, false, true, true),
+                        (Render3d.SceneList.hasCopyRows(culled), Render3d.SceneList.needsCopy(culled), Render3d.SceneList.hasCopyRows(blended), Render3d.SceneList.needsCopy(blended)))
+
     /// 半透明の行が無ければ firstBlendedRowOf は行の数と同じ。
     @Test
     def testNoBlendedRowsPointsAtEnd(): Unit \ {Assert, IO} =

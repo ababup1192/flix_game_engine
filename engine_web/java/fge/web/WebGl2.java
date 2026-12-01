@@ -250,6 +250,10 @@ public final class WebGl2 implements GlContext {
     @JSBody(params = {"w", "h"}, script = "fgeGl.texImage2D(fgeGl.TEXTURE_2D, 0, fgeGl.DEPTH_COMPONENT24, w, h, 0, fgeGl.DEPTH_COMPONENT, fgeGl.UNSIGNED_INT, null);")
     private static native void jsTexImageDepth24(int width, int height);
     public void texImageDepth24(int width, int height) { jsTexImageDepth24(width, height); }
+    /** 場面の描き先の深度（DEPTH24_STENCIL8）から blit する先。WebGL2 は UNSIGNED_INT_24_8 とだけ組める。 */
+    @JSBody(params = {"w", "h"}, script = "fgeGl.texImage2D(fgeGl.TEXTURE_2D, 0, fgeGl.DEPTH24_STENCIL8, w, h, 0, fgeGl.DEPTH_STENCIL, fgeGl.UNSIGNED_INT_24_8, null);")
+    private static native void jsTexImageDepth24Stencil8(int width, int height);
+    public void texImageDepth24Stencil8(int width, int height) { jsTexImageDepth24Stencil8(width, height); }
 
     @JSBody(params = {"w", "h"}, script = "fgeGl.texImage2D(fgeGl.TEXTURE_2D, 0, fgeGl.R32F, w, h, 0, fgeGl.RED, fgeGl.FLOAT, null);")
     private static native void jsTexImageR32fZero(int width, int height);

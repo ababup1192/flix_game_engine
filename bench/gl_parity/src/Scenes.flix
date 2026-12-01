@@ -61,7 +61,7 @@ mod Scenes {
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
             :: PostScenes.ambientOcclusionSkyFog3d() :: PostScenes.ambientOcclusionBackgroundFog3d() :: PostScenes.ambientOcclusionSkyDepth3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()
-            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: normalLayers3d() :: castShadowsOff3d() :: hashCollide3d() :: Nil
+            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: castShadowsOff3d() :: hashCollide3d() :: Nil
 
     /// B 段階の scene のうち、違う画素の数に上限を置く物（名前 → 許す画素数）。3D の場面は GL と CPU で三角形の縁の
     /// 画素の取り方と浮動小数の丸めが違い、バイトでは一致しない（docs/backend-parity.md の Shader 面と同じ扱い）。
@@ -166,6 +166,8 @@ mod Scenes {
         case "staticBatchInstances3d" => Some(100)
         case "windSway3d"      => Some(300)
         case "normalLayers3d"  => Some(2400)
+        // CPU の描き手は葉 SceneColor・SceneDepthDifference を読めない所の値（0・1000）で描く間（C1e まで）、GL との比べは全画素を許す。
+        case "opaqueCopy3d"    => Some(33600)
         case "castShadowsOff3d" => Some(100)
         case "hashCollide3d"   => Some(400)
         case "sameDepthOrder3d" => Some(400)
@@ -2027,6 +2029,41 @@ mod Scenes {
         let light = { position = Vec3.v3(-7.0, 1.0, 8.0), color = c8(255, 255, 255), intensity = 1.2, range = 20.0 };
         let base = flatScene({ x = 104.0, y = 180.0 }, 1, plate :: Nil, Nil);
         { textures = tex :: Nil, pointLights = light :: Nil, time = time, environment = { ambient = c8(40, 40, 40) | base#environment } | base }
+
+    /// 不透明の写しを読む材質の場面: 市松の壁の前に SceneColor で歪めるガラスの板・床に刺さる煙の板（床との距離で縁を薄くする）・坂の岸の水の板。
+    def opaqueCopy3d(): Scene =
+        let tex = bumpTexture();
+        let none = ShaderDoc.Field.Const(0.0);
+        let behind = (c: ShaderDoc.TexChan, k: Float64) -> ShaderDoc.Field.SceneColor({ chan = c, refraction = k, dx = none, dy = none });
+        let fill = (name: String, shade: ShaderDoc.Shade, alpha: ShaderDoc.Field) ->
+            Scene3d.material({ name = name, cycleRate = 0.0, bindings = Nil, out = ShaderDoc.Out.Fill({ shade = shade, alpha = alpha }) });
+        let glass = fill("parity_copy_glass", ShaderDoc.Shade.Solid(c8(10, 10, 10)), ShaderDoc.Field.Const(1.0))
+            |> Scene3d.withNormalMap({ texture = Texture3d.name(tex), strength = 1.0 })
+            |> Scene3d.withEmission(ShaderDoc.Shade.Rgb({ r = behind(ShaderDoc.TexChan.R, 0.12), g = behind(ShaderDoc.TexChan.G, 0.12), b = behind(ShaderDoc.TexChan.B, 0.12) }));
+        let edge = ShaderDoc.Field.Smoothstep({ lo = 0.0, hi = 0.8, of = ShaderDoc.Field.SceneDepthDifference({ vertical = false }) });
+        let smoke = fill("parity_copy_smoke", ShaderDoc.Shade.Solid(c8(230, 230, 230)), ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Mul, a = ShaderDoc.Field.Const(0.85), b = edge }))
+            |> Scene3d.withAlphaBlend(true);
+        let depthTint = ShaderDoc.Field.Smoothstep({ lo = 0.0, hi = 6.0, of = ShaderDoc.Field.SceneDepthDifference({ vertical = false }) });
+        let scale = (f: ShaderDoc.Field, k: Float64) -> ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Mul, a = f, b = ShaderDoc.Field.Const(k) });
+        let water = fill("parity_copy_water", ShaderDoc.Shade.Solid(c8(0, 0, 0)), ShaderDoc.Field.Const(1.0))
+            |> Scene3d.withEmission(ShaderDoc.Shade.Rgb({ r = scale(behind(ShaderDoc.TexChan.R, 0.0), 0.6), g = scale(behind(ShaderDoc.TexChan.G, 0.0), 0.8),
+                                                         b = ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Add, a = scale(behind(ShaderDoc.TexChan.B, 0.0), 0.9), b = scale(depthTint, 0.25) }) }));
+        let cell = (i: Int32, j: Int32) -> facingQuad(-6.0 + 2.0 * Int32.toFloat64(i), -4.0 + 2.0 * Int32.toFloat64(i), -4.0 + 2.0 * Int32.toFloat64(j), -2.0 + 2.0 * Int32.toFloat64(j), 20.0,
+                                                      if (Int32.remainder(i + j, 2) == 0) c8(230, 230, 230) else c8(40, 60, 160));
+        let wall = shape(List.range(0, 6) |> List.flatMap(i -> List.range(0, 4) |> List.map(j -> cell(i, j))));
+        let flat = (x0: Float64, x1: Float64, y: Float64, z0: Float64, z1: Float64) ->
+            Mesh3d.fromPolygons({ points = Vec3.v3(x0, y, z0) :: Vec3.v3(x0, y, z1) :: Vec3.v3(x1, y, z1) :: Vec3.v3(x1, y, z0) :: Nil, color = c8(255, 255, 255) } :: Nil);
+        let floor = Scene3d.meshInstance(flat(0.5, 6.0, -3.0, 6.0, 20.0), Mat4.identity())
+            |> Scene3d.withMaterial(fill("parity_copy_floor", ShaderDoc.Shade.Solid(c8(150, 120, 80)), ShaderDoc.Field.Const(1.0)) |> Scene3d.withDoubleSided(true));
+        let slope = Scene3d.meshInstance(Mesh3d.fromPolygons({ points = Vec3.v3(-6.0, -3.5, 8.0) :: Vec3.v3(-6.0, -1.0, 18.0) :: Vec3.v3(-1.0, -1.0, 18.0) :: Vec3.v3(-1.0, -3.5, 8.0) :: Nil, color = c8(160, 140, 90) } :: Nil), Mat4.identity())
+            |> Scene3d.withMaterial(fill("parity_copy_slope", ShaderDoc.Shade.Solid(c8(160, 140, 90)), ShaderDoc.Field.Const(1.0)) |> Scene3d.withDoubleSided(true));
+        let pond = Scene3d.meshInstance(flat(-6.0, -1.0, -2.2, 8.0, 18.0), Mat4.identity()) |> Scene3d.withMaterial(water |> Scene3d.withDoubleSided(true));
+        let pane = Scene3d.meshInstance(texturedQuad(-4.0, -0.5, -2.2, 2.2, 12.0, 0.0, 2.0), Mat4.identity()) |> Scene3d.withMaterial(glass);
+        let plume = Scene3d.meshInstance(Mesh3d.fromPolygons(facingQuad(1.5, 5.5, -4.0, 0.5, 14.0, c8(255, 255, 255)) :: Nil), Mat4.identity()) |> Scene3d.withMaterial(smoke);
+        let base = flatScene({ x = 240.0, y = 140.0 }, 1, wall :: floor :: slope :: pond :: pane :: plume :: Nil, Nil);
+        let scene = { textures = tex :: Nil, environment = { ambient = c8(255, 255, 255) | base#environment } | base };
+        { name = "opaqueCopy3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 40.0, y = 20.0 }, scene) :: Nil }
 
     /// 同じ 1 枚の絵を 2 通りの倍率と流れで重ねる板（時刻 0・3.7）と、1 通りを倍率 3 で流す板（時刻 1.3）。
     def normalLayers3d(): Scene =

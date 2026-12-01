@@ -388,7 +388,7 @@ mod Render3d {
         // 影の地図は Design の場面より先に描く — Design の場面の塗りがその地図を読む。
         let shadows = timed(counts, Phase.Shadows, () -> renderShadows(gl, state, gen, instanceTexture, measure, List.zip(shadowPasses, carried)));
         let designCount = Array#{0} @ Static;
-        let shared = { materials = materials, jointTexture = jointTexture, instanceTexture = instanceTexture, framebuffer = framebuffer };
+        let shared = { materials = materials, jointTexture = jointTexture, instanceTexture = instanceTexture, framebuffer = framebuffer, samples = samples };
         let items = List.zip(List.zip(plans, lists), List.zip(shadows, carried))
             |> List.map(sceneItemOfPlan(gl, state, gen, textureOf, format, designCount, shared));
         let movedTarget = Array.get(0, designCount) > 0 or List.exists(hasShadowMap, shadows);
@@ -396,7 +396,7 @@ mod Render3d {
         items
 
     /// prepareScenes の、どの場面にも同じ inputs の欄。
-    type alias SharedInputs = { materials = MaterialTable, jointTexture = Option[Int32], instanceTexture = Option[Int32], framebuffer = Int32 }
+    type alias SharedInputs = { materials = MaterialTable, jointTexture = Option[Int32], instanceTexture = Option[Int32], framebuffer = Int32, samples = Int32 }
 
     /// 場面 1 つの計画・行・影の地図・持ち越した集まり（pls）から 2D の並びへ出す形（sceneItemOf）。
     def sceneItemOfPlan(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
@@ -404,7 +404,7 @@ mod Render3d {
                         pls: ((Render3d.ScenePlan.ScenePlan[MeshBatch], Render3d.SceneList.ScenePasses), (SceneShadows, List[Render3d.GlStatic.CarriedDraw]))): SceneItem \ IO =
         let ((plan, passes), (shadow, cs)) = pls;
         let inputs = { passes = passes, materials = shared#materials, shadows = shadow, jointTexture = shared#jointTexture,
-                       instanceTexture = shared#instanceTexture, carried = cs, framebuffer = shared#framebuffer };
+                       instanceTexture = shared#instanceTexture, carried = cs, framebuffer = shared#framebuffer, samples = shared#samples };
         sceneItemOf(gl, state, gen, textureOf, format, designCount, inputs, plan#cmd)
 
     /// s が影の地図を 1 枚でも持つか（描き先を替えた）。
@@ -499,7 +499,7 @@ mod Render3d {
         if (rect#width <= 0 or rect#height <= 0 or scissor#width <= 0 or scissor#height <= 0) ()
         else match item#target {
             case SceneTarget.Native(inputs)       => timed(state#counts, Phase.Draw, () -> drawScene(gl, state, gen, textureOf,
-                                                         { viewport = rect, scissor = scissor, fillBackground = true }, inputs, scene))
+                                                         { viewport = rect, scissor = scissor, fillBackground = true, target = inputs#framebuffer, samples = inputs#samples }, inputs, scene))
             case SceneTarget.Design(Some(target)) => blitDesign(gl, state, rect, scissor, target)
             case SceneTarget.Design(None)         => ()
         };
@@ -548,7 +548,7 @@ mod Render3d {
             gl.disable(GlConst.SCISSOR_TEST);
             gl.clearColor(0.0f32, 0.0f32, 0.0f32, 0.0f32);
             gl.clear(GlConst.COLOR_BUFFER_BIT);
-            timed(state#counts, Phase.Draw, () -> drawScene(gl, state, gen, textureOf, { viewport = full, scissor = full, fillBackground = true }, inputs, cmd#scene));
+            timed(state#counts, Phase.Draw, () -> drawScene(gl, state, gen, textureOf, { viewport = full, scissor = full, fillBackground = true, target = RenderTargetGl.drawFramebuffer(target), samples = 1 }, inputs, cmd#scene));
             gl.disable(GlConst.SCISSOR_TEST);
             Some(target)
         }
@@ -598,8 +598,38 @@ mod Render3d {
     /// 場面 1 つを、今 bind されている描き先の area へ描く。描き終えたら深度・カリングを切り、blend・program・VAO を戻す。
     /// viewport と scissor は呼ぶ側が戻す。stencil には触らない（mask 付きの Shader 面が使う）。
     def drawScene(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
-                  area: { viewport = PixelBox, scissor = PixelBox, fillBackground = Bool }, inputs: SceneInputs,
-                  scene: Scene3d.Scene3dCmd): Unit \ IO =
+                  area: SceneArea, inputs: SceneInputs, scene: Scene3d.Scene3dCmd): Unit \ IO =
+        if (area#target == 0 and List.exists(pl -> Render3d.SceneList.hasCopyRows(snd(pl)), inputs#passes)) drawSceneInternally(gl, state, gen, textureOf, area, inputs, scene)
+        else drawSceneTo(gl, state, gen, textureOf, area, inputs, scene)
+
+    /// 場面を描く矩形。target = 描き先の FBO（0 は窓）・samples = その標本の数。
+    type alias SceneArea = { viewport = PixelBox, scissor = PixelBox, fillBackground = Bool, target = Int32, samples = Int32 }
+
+    /// 写しを読む材質のある場面を、窓へ直に描く代わりに内側の描き先（標本なし・DEPTH24_STENCIL8）へ描き、終えたら窓の scissor の中へ写す。
+    /// 窓に前から描いてある物は描く前に内側へ写して、重ねて描く場面（背景も空も無い）が窓の上のまま重なるようにする。
+    // WhyNot: 窓の深度を直に読まない — 窓の深度の形式は機種で違い、glBlitFramebuffer は深度の形式が同じでないと INVALID_OPERATION になる。
+    // WhyNot: 写しを読む材質が視錐台の中にあるかで内側へ描くかを決めない — 水が画面を出入りするたびに描き先が替わり、縁がコマごとに揺れる。
+    def drawSceneInternally(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
+                            area: SceneArea, inputs: SceneInputs, scene: Scene3d.Scene3dCmd): Unit \ IO =
+        let { viewport = viewport, scissor = scissor | _ } = area;
+        let inner = designTarget(gl, state, gen, (-1, RenderTarget.Format.Rgba8Unorm), viewport#width, viewport#height);
+        let local = { x = scissor#x - viewport#x, y = scissor#y - viewport#y, width = scissor#width, height = scissor#height | scissor };
+        let copyRegion = (readFbo: Int32, drawFbo: Int32, a: PixelBox, b: PixelBox) -> {
+            gl.disable(GlConst.SCISSOR_TEST);
+            gl.bindFramebuffer(GlConst.READ_FRAMEBUFFER, readFbo);
+            gl.bindFramebuffer(GlConst.DRAW_FRAMEBUFFER, drawFbo);
+            gl.blitFramebuffer(a#x, a#y, a#x + a#width, a#y + a#height, b#x, b#y, b#x + b#width, b#y + b#height, GlConst.COLOR_BUFFER_BIT, GlConst.NEAREST)
+        };
+        copyRegion(0, inner#fbo, scissor, local);
+        gl.bindFramebuffer(GlConst.FRAMEBUFFER, inner#fbo);
+        drawSceneTo(gl, state, gen, textureOf,
+                    { viewport = { x = 0, y = 0, width = viewport#width, height = viewport#height | viewport }, scissor = local, target = inner#fbo, samples = 1 | area },
+                    { framebuffer = inner#fbo | inputs }, scene);
+        copyRegion(inner#fbo, 0, local, scissor);
+        gl.bindFramebuffer(GlConst.FRAMEBUFFER, 0)
+
+    def drawSceneTo(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
+                    area: SceneArea, inputs: SceneInputs, scene: Scene3d.Scene3dCmd): Unit \ IO =
         let { timeHolder = timeHolder, counts = counts, planner = planner | _ } = state;
         let { time = time, sky = sky, environment = environment, textures = sceneTextures, camera = sceneCamera | _ } = scene;
         let { viewport = viewport, scissor = scissor, fillBackground = fillBackground | _ } = area;
@@ -618,8 +648,9 @@ mod Render3d {
         let camera = cameraOf(viewport, scene, environmentLevels, shadows, variant);
         let held = Render3d.Material.freshHeldTextures();
         uploadSceneRows(gl, state, gen, source, held, inputs, scene);
+        let copy = if (area#samples <= 1 and area#target != 0) Some({ source = area#target, rect = viewport, scissor = scissor }) else None;
         let ctx = { camera = camera, eye = sceneCamera#eye, source = source, billboard = Render3d.VariantPrograms.billboardProgramFor(gl, state, variant), scene = scene,
-                    aoMask = aoMask, held = held };
+                    aoMask = aoMask, held = held, copy = copy };
         let (callsBefore, meshBefore) = Render3d.Counts.drawCallsSoFar(counts);
         if (Render3d.GpuSpans.skipsColorDraws()) ()
         else if (Render3d.ScreenPasses.isShown(scene)) aoMask |> Option.forEach(Render3d.GlScreenPasses.drawShow(gl, state, viewport, scene))
@@ -660,7 +691,20 @@ mod Render3d {
     /// drawPass が場面 1 つの中で pass をまたいで使う物。billboard = ビルボードのプログラム・aoMask = SSAO の mask の絵（+ao の場面だけ）・
     /// held = この場面で引いた材質の絵（Render3d.Material.HeldTextures）。
     type alias PassContext = { camera = CameraData, eye = Vec3.Vec3, source = TextureSource, billboard = ProgramUniforms, scene = Scene3d.Scene3dCmd,
-                               aoMask = Option[Int32], held = Render3d.Material.HeldTextures }
+                               aoMask = Option[Int32], held = Render3d.Material.HeldTextures, copy = Option[CopySource] }
+
+    /// 写しを作る元。source = 場面の描き先の FBO（標本なし）・rect = 場面の矩形・scissor = 描く範囲。
+    type alias CopySource = { source = Int32, rect = PixelBox, scissor = PixelBox }
+
+    /// 写しを作って貼る（写しの後の組が視錐台の中に無い・標本つきの描き先・RGBA16F に描けない機種は、何も無い写しのまま）。
+    def bindOpaqueCopy(gl: GlContext, state: State, ctx: PassContext, list: SceneList): Unit \ IO =
+        if (not Render3d.SceneList.needsCopy(list)) ()
+        else match ctx#copy {
+            case None =>
+                warnSceneOnce(state, "@opaque-copy-msaa", "scene3d: 標本つきの描き先では不透明の写しを作れない — SceneColor は 0・SceneDepthDifference は 1000 を返す")
+            case Some(c) =>
+                Render3d.GlOpaqueCopy.make(gl, state, c#source, c#rect, c#scissor, ctx#camera#proj) |> Option.forEach(tex -> Render3d.GlOpaqueCopy.bind(gl, tex))
+        }
 
     /// 場面の pass spec の行 list を描く（形は uploadRows で上げてある）。色の pass は不透明の行 → ビルボードの行 → 半透明の行・奥行きの書き出しは不透明の行 → ビルボードの行。
     /// 持ち越した集まり（inputs#carried）の行は、不透明の行の前に描く（Render3d.GlStatic の頭）。
@@ -672,10 +716,16 @@ mod Render3d {
             case ScenePassSpec.Color =>
                 bindShadowMap(gl, inputs#shadows);
                 Render3d.GlScreenPasses.bindMask(gl, ctx#aoMask);
+                let readsCopy = Render3d.SceneList.hasCopyRows(list);
+                if (readsCopy) Render3d.GlOpaqueCopy.bind(gl, Render3d.GlOpaqueCopy.emptyCopyOf(gl, state#screenPasses#emptyCopy)) else ();
                 drawCarriedRows(gl, state, gen, ctx, MaterialPass.Color, ready, inputs);
-                drawRows(gl, state, gen, camera, MaterialPass.Color, ctx#eye, ctx#source, ready, ctx#held, inputs, list);
+                Render3d.GlRows.drawRowsSpan(gl, state, gen, camera, MaterialPass.Color, ctx#eye, ctx#source, ready, ctx#held, inputs, list, 0, Render3d.SceneList.firstCopyRowOf(list));
                 drawBillboards(gl, state, ctx#billboard, camera, ctx#scene, list);
+                if (readsCopy) bindOpaqueCopy(gl, state, ctx, list) else ();
+                Render3d.GlRows.drawRowsSpan(gl, state, gen, camera, MaterialPass.Color, ctx#eye, ctx#source, ready, ctx#held, inputs, list,
+                                             Render3d.SceneList.firstCopyRowOf(list), firstBillboardRowOf(list));
                 drawBlendedRows(gl, state, gen, camera, ctx#eye, ctx#source, ready, ctx#held, inputs, list);
+                if (readsCopy) Render3d.GlOpaqueCopy.bind(gl, 0) else ();
                 Render3d.GlScreenPasses.bindMask(gl, ctx#aoMask |> Option.map(_ -> 0));
                 unbindShadowMap(gl, inputs#shadows)
             case ScenePassSpec.DepthOut(dr) =>

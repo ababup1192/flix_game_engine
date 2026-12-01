@@ -22,7 +22,7 @@ mod Render3d.GlRows {
     /// instanceTexture = その prepare の 1 体ごとの値のテクスチャ（描く物が無ければ None）・carried = 場面の持ち越した集まり（Render3d.GlStatic）。
     pub type alias SceneInputs = {
         passes = ScenePasses, materials = MaterialTable, shadows = SceneShadows,
-        jointTexture = Option[Int32], instanceTexture = Option[Int32], carried = List[Render3d.GlStatic.CarriedDraw], framebuffer = Int32
+        jointTexture = Option[Int32], instanceTexture = Option[Int32], carried = List[Render3d.GlStatic.CarriedDraw], framebuffer = Int32, samples = Int32
     }
 
     /// 場面をどう 2D の並びへ出すか。Native = その場で描く・Design = 先に描いておいた描き先を貼る（大きさの無い場面は None で、何も出さない）。
@@ -89,6 +89,13 @@ mod Render3d.GlRows {
         drawRowsBetween(gl, state, gen, { camera = camera, pass = pass, eye = eye, source = source, inputs = inputs, list = list, bound = freshBound(), ready = ready,
                                           held = held },
                         0, firstBillboardRowOf(list))
+
+    /// drawRows の、行 first から end の前までだけを描く版（写しを作る前と後で不透明の行を分ける）。
+    pub def drawRowsSpan(gl: GlContext, state: State, gen: Int64, camera: CameraData, pass: MaterialPass, eye: Vec3.Vec3, source: TextureSource,
+                         ready: PassPrograms, held: HeldTextures, inputs: SceneInputs, list: SceneList, first: Int32, end: Int32): Unit \ IO =
+        drawRowsBetween(gl, state, gen, { camera = camera, pass = pass, eye = eye, source = source, inputs = inputs, list = list, bound = freshBound(), ready = ready,
+                                          held = held },
+                        first, end)
 
     /// pass 1 つの中で、場面の値（View・Proj・光・影・時刻・DepthOut・DepthRange）を置き終えたプログラムの番号。pass ごとに作り、その pass の
     /// 持ち越した行・不透明の行・半透明の行で分け合う（2 回目からは useProgram だけ）。

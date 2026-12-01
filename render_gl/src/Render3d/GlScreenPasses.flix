@@ -15,11 +15,12 @@ pub mod Render3d.GlScreenPasses {
     /// 描き手が持つ物。programs = pass の種類ごとのプログラム（初めて要る時に組む）・targets = mask の描き先 2 枚と大きさ（大きさが変わったら作り直す）・
     /// white = mask を描けない場面の代わりの絵（1 画素の 1 = 暗くしない。初めて要る時に作る）。
     pub type alias Data = { programs = Ref[Map[String, Program], Static], targets = Ref[Option[(Int32, Int32, MaskTarget, MaskTarget)], Static],
-                            white = Ref[Option[Int32], Static] }
+                            white = Ref[Option[Int32], Static], copy = Render3d.GlOpaqueCopy.Cache, emptyCopy = Render3d.GlOpaqueCopy.EmptyCache }
 
     /// 何も持たない Data。
     pub def fresh(): Data \ IO =
-        { programs = Ref.fresh(Static, Map.empty()), targets = Ref.fresh(Static, None), white = Ref.fresh(Static, None) }
+        { programs = Ref.fresh(Static, Map.empty()), targets = Ref.fresh(Static, None), white = Ref.fresh(Static, None),
+          copy = Render3d.GlOpaqueCopy.freshCache(), emptyCopy = Render3d.GlOpaqueCopy.freshEmptyCache() }
 
     /// mask を描けない場面の代わりの絵（1 画素の白）。
     def whiteOf(gl: GlContext, state: State): Int32 \ IO =
@@ -139,7 +140,7 @@ pub mod Render3d.GlScreenPasses {
         }
 
     /// pass の種類 kind のプログラム（初めて要る時に組む。ぼかしの 2 つは同じプログラム）。
-    def programOf(gl: GlContext, state: State, kind: ScreenPassKind): Program \ IO =
+    pub def programOf(gl: GlContext, state: State, kind: ScreenPassKind): Program \ IO =
         let shared = match kind {
             case ScreenPassKind.AoBlurV => ScreenPassKind.AoBlurH
             case other                  => other
@@ -154,7 +155,8 @@ pub mod Render3d.GlScreenPasses {
                     case Some(fragment) => Render3d.Internal.Programs.compile(gl, vertex, fragment, "scene3d:screen:" + key)
                     case None           => 0
                 };
-                let names = Render3d.ScreenPasses.depthName() :: Render3d.ScreenPasses.maskName() :: Render3d.ScreenPasses.uniformNames();
+                let names = Render3d.ScreenPasses.depthName() :: Render3d.ScreenPasses.maskName() :: Render3d.ScreenPasses.uniformNames() :::
+                            Render3d.OpaqueCopyPass.colorName() :: Render3d.OpaqueCopyPass.depthName() :: Render3d.OpaqueCopyPass.uniformNames();
                 let locs = if (program == 0) Map.empty()
                            else names |> List.foldLeft((acc, n) -> {
                                let loc = gl.getUniformLocation(program, n);
@@ -206,5 +208,6 @@ pub mod Render3d.GlScreenPasses {
         Ref.get(d#targets) |> Option.forEach(e -> { let (_, _, a, b) = e; destroyTarget(gl, a); destroyTarget(gl, b) });
         Ref.put(None, d#targets);
         Map.forEach((_, p) -> if (p#program == 0) () else gl.deleteProgram(p#program), Ref.get(d#programs));
-        Ref.put(Map.empty(), d#programs)
+        Ref.put(Map.empty(), d#programs);
+        Render3d.GlOpaqueCopy.release(gl, state)
 }

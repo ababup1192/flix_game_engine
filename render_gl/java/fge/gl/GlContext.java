@@ -121,6 +121,11 @@ public interface GlContext {
     /** 今 bind している TEXTURE_2D の置き場を 24 ビットの深度で確保する（中身は描いて決める）。 */
     void texImageDepth24(int width, int height);
     /**
+     * 今 bind している TEXTURE_2D の置き場を DEPTH24_STENCIL8 で確保する（中身は blit か描いて決める）。
+     * WhyNot: texImageDepth24 の DEPTH_COMPONENT24 の絵にしない — 場面の描き先の深度（DEPTH24_STENCIL8 の renderbuffer）から glBlitFramebuffer で写す先は、同じ形式でないと INVALID_OPERATION になる。
+     */
+    void texImageDepth24Stencil8(int width, int height);
+    /**
      * 今 bind している TEXTURE_2D の置き場を RGBA32F で確保する（中身は texSubImageRgba32f で書く。書いていない所の値は決まらない）。
      * 読む時の filter は NEAREST にする。WebGL2 の RGBA32F は LINEAR で読むと不完全なテクスチャになり、読むと 0 が返る。
      */
