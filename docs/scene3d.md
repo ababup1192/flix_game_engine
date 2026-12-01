@@ -38,6 +38,7 @@ GL と WebGPU（窓・ブラウザ）と CPU（画面なしの描き出し・テ
 - [空（グラデーション）](#空グラデーション)
 - [半透明と両面（窓ガラス・網・水面）](#半透明と両面窓ガラス網水面)
 - [流れる法線マップ（水・溶岩・川・同じ絵の細かい凹凸）](#流れる法線マップ水溶岩川同じ絵の細かい凹凸)
+- [奥を読む（屈折・柔らかい粒子）](#奥を読む屈折柔らかい粒子)
 - [デカール（壁・床に血・汚れ・弾痕・標示を貼る）](#デカール壁床に血汚れ弾痕標示を貼る)
 - [細い物の欠けを抑える（MSAA）](#細い物の欠けを抑えるmsaa)
 - [画面の歪み（熱のゆらぎ・水の中・魔法）](#画面の歪み熱のゆらぎ水の中魔法)
@@ -802,6 +803,39 @@ let rock = base |> Scene3d.withNormalLayers("tex3d:rockN", { strength = 1.0, til
 - 値の違う流れの材質は 1 回の draw に混ぜない（batch・付け直し・WebGPU の持ち越しで分かれる）
 - プログラムの版: 材質の鍵 `+nl`・frag の鍵 `material.fs…+nl`（頂点の字は変わらない）。ブラウザ版は PC で一度その場面を通して `web/shader-variants.json` に記録する（材質の形に `"normalLayers": true`）
 - GL・WebGPU・CPU（SoftRaster3d）で同じ式（gl-parity の `normalLayers3d` と、式の行 `exprTbnLayers`）
+
+## 奥を読む（屈折・柔らかい粒子）
+
+材質の式から、**不透明の物を描き終えた時の画面**（写し）を読める。ガラス・氷・陽炎の板の向こうを歪めて見せる（Unity の Scene Color・Unreal の SceneColor）と、煙や霧の板が床に刺さる線を柔らかく消す（Scene Depth Difference・Soft Particles）に使う。
+
+```flix
+// ガラス越しに奥を歪めて見せる（色は光を当てずに emission へ。歪みは法線マップの傾きから engine が足す）
+let behind = (c: ShaderDoc.TexChan) -> ShaderDoc.Field.SceneColor({ chan = c, refraction = 0.03, dx = ShaderDoc.Field.Const(0.0), dy = ShaderDoc.Field.Const(0.0) });
+let glass = base |> Scene3d.withNormalMap({ texture = "tex3d:glassBumps", strength = 1.0 })
+                 |> Scene3d.withEmission(ShaderDoc.Shade.Rgb({ r = behind(ShaderDoc.TexChan.R), g = behind(ShaderDoc.TexChan.G), b = behind(ShaderDoc.TexChan.B) }));
+// 柔らかい粒子: 床に刺さる所の α を 0 へ近づける（床までの距離 0..0.3 で 0..1）
+let gap = ShaderDoc.Field.SceneDepthDifference({ vertical = false });
+let alpha = ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Mul, a = smokeShape, b = ShaderDoc.Field.Smoothstep({ lo = 0.0, hi = 0.3, of = gap }) });
+```
+
+- `Field.SceneColor({ chan, refraction, dx, dy })` = 写しをこの画素の位置からずらして読んだ色。ずらす量は **法線マップの傾き × `refraction`**（法線マップの無い平らな板は歪まない）に、ゲームが書く `(dx, dy)`（画面の uv。陽炎の板なら `FbmTile` を時刻で流した値）を足す。ずらした先がこの画素より手前の物なら、ずらさない点で読み直す（手前の物は歪めない）
+- `Field.SceneDepthDifference({ vertical })` = この画素から奥の**不透明な面**までの距離（場面の長さ）。`vertical = true` は縦の深さ（距離に目の向きの y の大きさを掛ける）
+- 色は「画面の値」（Spec のほかの色と同じ）で、**1 を超える明るさは場面の描き先が `Rgba16Float` の時だけ**残る。`Rgba8` の場面では 1 で頭打ちになる
+- **読めない所の値**: `SceneColor` は 0・`SceneDepthDifference` は 1000（奥に何も無い扱い）。2D の Spec・後がけ・ビルボード・写しを作れない場面で、その材質の鍵ごとに 1 回知らせる。奥に何も無い画素の `SceneDepthDifference` も 1000
+- これらを読む材質は、描き手が**不透明の物の後・半透明の物の前**に描く（不透明なら深度を書く）。**影の地図には描かない**（`withInstanceCastShadows` を書き忘れても底に影を落とさない）。光を当てる `Out` の色には置かず、`withEmission` に置く
+- `PostStack.withDistortion` との使い分け: 画面全体（陽炎の場面・水の中の場面）は後がけの `withDistortion`、場所に付いた物（ガラスの板・陽炎の板・水面）は `SceneColor`。`SceneColor` は奥行きを見て手前の物を歪めない。`PostStack.Read.SceneColor`（後がけの宣言）と `ShaderDoc.Field.SceneColor`（材質の葉）は別の型
+
+### 映らない・弱く映る物
+
+| 物・場面 | 起きること |
+|---|---|
+| MSAA の描き先（`RenderTarget.withMsaa`） | 写しが無い（C2 まで）。葉は読めない所の値になる |
+| `staticGroup`・持ち越した bundle の中の、写しを読む材質 | 写しが無い（C2 まで） |
+| 写しの後に描く物どうし（水・ガラス・柔らかい粒子） | 互いを写さない（Godot・Unity と同じ） |
+| `Rgba8` の場面 | 写しの色が 1 で頭打ちになる（屈折の向こうの灯りが白く平らになる） |
+| `Rgba16Float` に描けない機種（WebGL2 で `EXT_color_buffer_float` が無い） | 写しを作らず葉は読めない所の値。`@screen-effects-no-float-target` を 1 回知らせる |
+| 窓へ直に描く場面で写しを読む材質がある時 | 内側の描き先（標本なし）へ描いて窓へ写し戻すので、窓の MSAA が効かない |
+| 透けて見える底（SSAO の場面） | 水面の AO が掛かり、底の隅の暗がりが消える |
 
 ## デカール（壁・床に血・汚れ・弾痕・標示を貼る）
 
