@@ -16,27 +16,41 @@ pub mod Dither {
     pub def bayer4Table(): List[Int32] =
         List.range(0, 16) |> List.map(i -> bayer4Index(Int32.remainder(i, 4), i / 4))
 
+    /// ならしに使う Bayer 行列の大きさ（Bayer4 = 4 画素周期・Bayer8 = 8 画素周期でなめらか）。
+    pub enum BayerSize {
+        case Bayer4
+        case Bayer8
+    }
+
     /// 0..1 の値 v（範囲の外は端に寄せる）を levels 段（2 以上）のどれかに丸めた段の番号（0〜levels − 1）。
-    /// 段の間の値は画素 (x, y) の bayer4 のしきい値で上下の段へ振り分け、平らな値でも細かい模様になる。levels が 2 未満なら 0。
-    pub def toLevels(v: Float64, levels: Int32, x: Int32, y: Int32): Int32 =
+    /// 段の間の値は画素 (x, y) の size のしきい値（bayer4 / bayer8）で上下の段へ振り分け、平らな値でも細かい模様になる。levels が 2 未満なら 0。
+    pub def toLevels(v: Float64, levels: Int32, size: BayerSize, x: Int32, y: Int32): Int32 =
         if (levels < 2) 0
         else {
             let scaled = Float64.max(0.0, Float64.min(1.0, v)) * Int32.toFloat64(levels - 1);
             let base = Float64.floor(scaled);
-            let bump = if (scaled - base > bayer4(x, y)) 1 else 0;
+            let threshold = match size {
+                case BayerSize.Bayer4 => bayer4(x, y)
+                case BayerSize.Bayer8 => bayer8(x, y)
+            };
+            let bump = if (scaled - base > threshold) 1 else 0;
             Int32.min(levels - 1, (Float64.tryToInt32(base) |> Option.getWithDefault(0)) + bump)
         }
 
     /// palette（ARGB）のうち color（ARGB）に一番近い色。近さは RGB の差の 2 乗の和（alpha は見ない）で、同じ近さなら先の色。
     /// palette が空なら color のまま。
     pub def nearest(palette: Vector[Int32], color: Int32): Int32 =
-        let (best, _) = palette
-            |> Vector.foldLeft((acc, candidate) -> {
-                let (_, bestDistance) = acc;
-                let d = rgbDistance(candidate, color);
-                if (d < bestDistance) (candidate, d) else acc
-            }, (color, Int32.maxValue()));
-        best
+        nearestFrom(palette, color, 0, color, Int32.maxValue())
+
+    /// palette の i 番目以降から一番近い色を探す（best・bestDistance = ここまでの勝ち）。画素ごとに呼ばれるので、タプルを作らず末尾再帰で回す。
+    def nearestFrom(palette: Vector[Int32], color: Int32, i: Int32, best: Int32, bestDistance: Int32): Int32 =
+        if (i >= Vector.length(palette)) best
+        else {
+            let candidate = Vector.get(i, palette);
+            let d = rgbDistance(candidate, color);
+            if (d < bestDistance) nearestFrom(palette, color, i + 1, candidate, d)
+            else nearestFrom(palette, color, i + 1, best, bestDistance)
+        }
 
     /// 4×4 の行列の値。2×2 の行列 [[0, 2], [3, 1]] を 2 段重ねた形（下位ビットが細かい模様）。
     def bayer4Index(x: Int32, y: Int32): Int32 =

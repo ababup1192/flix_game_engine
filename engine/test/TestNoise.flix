@@ -73,14 +73,14 @@ def testDitherBayer8UsesEveryLevelOnce(): Unit \ Assert =
 /// toLevels: 平らな 0.5 を 2 段へ丸めると、4×4 の半分が 1 になる。両端の値は模様にならない。
 @Test
 def testDitherToLevelsSplitsMidValue(): Unit \ Assert =
-    let ones = List.range(0, 16) |> List.map(i -> Dither.toLevels(0.5, 2, Int32.remainder(i, 4), i / 4)) |> List.sum;
-    let ends = (Dither.toLevels(0.0, 4, 2, 3) :: Dither.toLevels(1.0, 4, 2, 3) :: Dither.toLevels(-3.0, 4, 0, 0) :: Dither.toLevels(7.0, 4, 1, 1) :: Nil);
+    let ones = List.range(0, 16) |> List.map(i -> Dither.toLevels(0.5, 2, Dither.BayerSize.Bayer4, Int32.remainder(i, 4), i / 4)) |> List.sum;
+    let ends = (Dither.toLevels(0.0, 4, Dither.BayerSize.Bayer4, 2, 3) :: Dither.toLevels(1.0, 4, Dither.BayerSize.Bayer4, 2, 3) :: Dither.toLevels(-3.0, 4, Dither.BayerSize.Bayer4, 0, 0) :: Dither.toLevels(7.0, 4, Dither.BayerSize.Bayer4, 1, 1) :: Nil);
     Assert.assertEq(expected = (8, 0 :: 3 :: 0 :: 3 :: Nil), (ones, ends))
 
 /// toLevels: 段が 2 未満なら 0。
 @Test
 def testDitherToLevelsBelowTwoIsZero(): Unit \ Assert =
-    Assert.assertEq(expected = 0, Dither.toLevels(0.9, 1, 0, 0))
+    Assert.assertEq(expected = 0, Dither.toLevels(0.9, 1, Dither.BayerSize.Bayer4, 0, 0))
 
 def opaque(r: Int32, g: Int32, b: Int32): Int32 =
     Int32.bitwiseOr(Int32.leftShift(255, 24), Int32.bitwiseOr(Int32.leftShift(r, 16), Int32.bitwiseOr(Int32.leftShift(g, 8), b)))
@@ -93,3 +93,8 @@ def testDitherNearestPicksClosest(): Unit \ Assert =
     let picked = (Dither.nearest(palette, opaque(32, 0, 0)) :: Dither.nearest(palette, opaque(224, 48, 48)) :: Dither.nearest(palette, opaque(240, 240, 240))
         :: Dither.nearest(tied, opaque(0, 0, 1)) :: Dither.nearest(Vector#{}, opaque(18, 52, 86)) :: Nil);
     Assert.assertEq(expected = opaque(0, 0, 0) :: opaque(255, 0, 0) :: opaque(255, 255, 255) :: opaque(0, 0, 0) :: opaque(18, 52, 86) :: Nil, picked)
+
+/// toLevels（8×8）: 平らな 0.5 を 2 段へ丸めると、8×8 の半分（32 画素）が 1 になる。
+@Test
+def testDitherToLevelsEightByEightSplitsMidValue(): Unit \ Assert =
+    Assert.assertEq(expected = 32, List.range(0, 64) |> List.map(i -> Dither.toLevels(0.5, 2, Dither.BayerSize.Bayer8, Int32.remainder(i, 8), i / 8)) |> List.sum)

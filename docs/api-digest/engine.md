@@ -399,8 +399,10 @@
   `pub def bayer8(x: Int32, y: Int32): Float64`
 - 4×4 の Bayer 行列（行優先・0〜15）。GPU の描き手へ表として渡す時に使う。
   `pub def bayer4Table(): List[Int32]`
+- ならしに使う Bayer 行列の大きさ（Bayer4 = 4 画素周期・Bayer8 = 8 画素周期でなめらか）。
+  `pub enum BayerSize { case Bayer4 case Bayer8 }`
 - 0..1 の値 v（範囲の外は端に寄せる）を levels 段（2 以上）のどれかに丸めた段の番号（0〜levels − 1）。
-  `pub def toLevels(v: Float64, levels: Int32, x: Int32, y: Int32): Int32`
+  `pub def toLevels(v: Float64, levels: Int32, size: BayerSize, x: Int32, y: Int32): Int32`
 - palette（ARGB）のうち color（ARGB）に一番近い色。近さは RGB の差の 2 乗の和（alpha は見ない）で、同じ近さなら先の色。
   `pub def nearest(palette: Vector[Int32], color: Int32): Int32`
 

@@ -29,35 +29,35 @@ pub mod Noise {
 
     /// value を octaves 枚（1 以上）重ねた noise（0..1）。1 枚ごとに座標を 2 倍・強さを半分にし、強さの合計で割って 0..1 に収める。
     /// 枚ごとに seed を 1 ずつずらす。octaves が 1 未満なら 1 枚。
+    /// 重ねるほど値は 0.5 付近に寄る。色を段に分ける時は、使う側で値を広げ直す（端の色が出にくい）。
     pub def fbm(x: Float64, y: Float64, octaves: Int32, seed: Int32): Float64 =
-        let (sum, norm, _) = List.range(0, Int32.max(1, octaves))
-            |> List.foldLeft(((acc, i) -> {
-                let (s, n, scale) = acc;
-                let amp = 1.0 / scale;
-                (s + amp * value(x * scale, y * scale, seed + i), n + amp, scale * 2.0)
-            }), (0.0, 0.0, 1.0));
-        sum / norm
+        fbmLoop(x, y, Int32.max(1, octaves), seed, 0, 1.0, 0.0, 0.0)
+
+    /// fbm の 1 枚ずつの足し込み（i 枚目・scale = 2^i・sum = 重ねた値・norm = 強さの合計）。
+    def fbmLoop(x: Float64, y: Float64, octaves: Int32, seed: Int32, i: Int32, scale: Float64, sum: Float64, norm: Float64): Float64 =
+        if (i >= octaves) sum / norm
+        else {
+            let amp = 1.0 / scale;
+            fbmLoop(x, y, octaves, seed, i + 1, scale * 2.0, sum + amp * value(x * scale, y * scale, seed + i), norm + amp)
+        }
 
     /// セル状のノイズ（0..1）。各セルに 1 つ置いた点のうち、一番近い点までの距離（1 を超えたら 1）。点の上で 0・セルの境で大きい。
     pub def worley(x: Float64, y: Float64, seed: Int32): Float64 =
-        let cx = toCell(x);
-        let cy = toCell(y);
-        let nearest = neighborOffsets()
-            |> List.foldLeft((best, offset) -> {
-                let (ox, oy) = offset;
-                let gx = cx + ox;
-                let gy = cy + oy;
-                let dx = Int32.toFloat64(gx) + hash2Unit(gx, gy, seed) - x;
-                let dy = Int32.toFloat64(gy) + hash2Unit(gx, gy, Int32.bitwiseXor(seed, 0x5bd1e995)) - y;
-                Float64.min(best, dx * dx + dy * dy)
-            }, 4.0);
-        Float64.min(1.0, PortableMath.sqrt(nearest))
+        Float64.min(1.0, PortableMath.sqrt(worleyLoop(x, y, toCell(x), toCell(y), seed, 0, 4.0)))
+
+    /// worley の隣 9 セルの走査（i = 0〜8 が左上から右下。best = ここまでの距離の 2 乗の最小）。
+    def worleyLoop(x: Float64, y: Float64, cx: Int32, cy: Int32, seed: Int32, i: Int32, best: Float64): Float64 =
+        if (i >= 9) best
+        else {
+            let gx = cx + Int32.remainder(i, 3) - 1;
+            let gy = cy + i / 3 - 1;
+            let dx = Int32.toFloat64(gx) + hash2Unit(gx, gy, seed) - x;
+            let dy = Int32.toFloat64(gy) + hash2Unit(gx, gy, Int32.bitwiseXor(seed, 0x5bd1e995)) - y;
+            worleyLoop(x, y, cx, cy, seed, i + 1, Float64.min(best, dx * dx + dy * dy))
+        }
 
     /// 格子の番号（floor した値。Int32 に収まらない座標は 0）。
     def toCell(v: Float64): Int32 = Float64.tryToInt32(Float64.floor(v)) |> Option.getWithDefault(0)
-
-    def neighborOffsets(): List[(Int32, Int32)] =
-        (-1, -1) :: (0, -1) :: (1, -1) :: (-1, 0) :: (0, 0) :: (1, 0) :: (-1, 1) :: (0, 1) :: (1, 1) :: Nil
 
     /// PCG の出力段（O'Neill の pcg_hash）。Int32 の掛け算はあふれて丸まるので、JVM と wasm で同じビットになる。
     def pcg(v: Int32): Int32 =
