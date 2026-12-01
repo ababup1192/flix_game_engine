@@ -235,15 +235,20 @@ mod SfxRender {
         let hush = (ms: Int32) -> SfxSynth.tone(cfg(), 1.0, 0.0, ms);
         SfxSynth.sequence(crinkle(0.22, 70) :: hush(25) :: crinkle(0.14, 55) :: hush(35) :: SfxSynth.fade(crinkle(0.09, 120)) :: Nil)
 
-    /// 書き出す音の一式（名前は project.json の sounds と同じ）。
-    def sounds(): List[(String, List[Float64])] =
-        let steps = List.range(0, 6) |> List.map(k -> ("step_${Int32.toString(k)}", step(k)));
+    /// 書き出す音の表（名前は project.json の sounds と同じ）。合成は呼ぶまで走らない。
+    // WhyNot: 名前と合成を別々の表にしない — 足し忘れで名前だけ載る・音だけ書き出される食い違いが出る。
+    def table(): List[(String, Unit -> List[Float64])] =
+        let steps = List.range(0, 6) |> List.map(k -> ("step_${Int32.toString(k)}", () -> step(k)));
         List.append(steps,
-            ("door_classroom", doorClassroom()) :: ("door_old", doorOld()) :: ("door_rattle", doorRattle()) :: ("door_unlock", doorUnlock()) ::
-            ("clock", clock()) :: ("amb_quiet", ambQuiet()) :: ("wind", wind()) :: ("pickup", pickup()) :: ("paper", paper()) :: Nil)
+            ("door_classroom", () -> doorClassroom()) :: ("door_old", () -> doorOld()) :: ("door_rattle", () -> doorRattle()) :: ("door_unlock", () -> doorUnlock()) ::
+            ("clock", () -> clock()) :: ("amb_quiet", () -> ambQuiet()) :: ("wind", () -> wind()) :: ("pickup", () -> pickup()) :: ("paper", () -> paper()) :: Nil)
 
-    /// 書き出す音の名前の集まり。
-    pub def names(): Set[String] = sounds() |> List.map(fst) |> List.toSet
+    /// 書き出す音の一式を合成する。
+    def sounds(): List[(String, List[Float64])] =
+        table() |> List.map(e -> { let (name, synth) = e; (name, synth()) })
+
+    /// 書き出す音の名前の集まり（合成しない）。
+    pub def names(): Set[String] = table() |> List.map(fst) |> List.toSet
 
     /// 書き出す音の全部の中でいちばん大きい山（1 以上なら WAV で割れる）。
     pub def loudestPeak(): Float64 =
