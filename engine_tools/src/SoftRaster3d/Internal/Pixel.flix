@@ -251,6 +251,14 @@ pub mod SoftRaster3d.Internal.Pixel {
         let neighbors = neighborPoints(env#affine, v, nextWeights);
         let facingPoint = if (area < 0.0) { normal = Vec3.mul(point#normal, -1.0) | point } else point;
         let lightNormal = mappedNormal(normalMappingOf(material), facingPoint, neighbors, tangentAt(v, weights), env#time);
+        // 写しを読む葉の入力（写しを持つ描きの時だけ求める）。GL の copyArgumentStatements と同じ値: 画素の位置（行は下が 0）・法線マップの傾きの目の空間の x・y・目からの距離と向きの y。
+        let frame = env#copy;
+        let copying = frame#active;
+        let reach = if (copying) Num.sqrt((px - ex) * (px - ex) + (py - ey) * (py - ey) + (pz - ez) * (pz - ez)) else 0.0;
+        let copyInput = { active = copying, fragX = Int32.toFloat64(fst(pixel)) + 0.5, fragY = frame#height - Int32.toFloat64(snd(pixel)) - 0.5,
+                          bendX = if (copying) Vec3.dot(Vec3.sub(lightNormal, facingPoint#normal), frame#right) else 0.0,
+                          bendY = if (copying) Vec3.dot(Vec3.sub(lightNormal, facingPoint#normal), frame#up) else 0.0, viewDistance = reach,
+                          viewY = if (copying) (py - ey) / Float64.max(reach, 1.0e-4) else 0.0 };
         let sunLit = sunLitOf(env#lights, (px, py, pz), facingPoint#normal, lightNormal);
         let pointLit = SoftRaster3d.PointShadows.pointLitOf(env#lights, (px, py, pz), facingPoint#normal, lightNormal);
         // WhyNot: 光を材質の値より先に求めない — 材質の AO（環境の光に掛ける）は材質の値を読んだ後で分かる。どちらの枝も光は 1 回だけ求める。
@@ -278,7 +286,7 @@ pub mod SoftRaster3d.Internal.Pixel {
                                                        physical, inverseUnits, materialAo);
             applyFog(env#fog, ex, ey, ez, px, py, pz, cr, cg, cb)
         };
-        materialColor(material, env#lut, env#time, point, neighbors, litFogged, glossyFogged)
+        materialColor(material, env#lut, env#time, point, neighbors, copyInput, litFogged, glossyFogged)
 
     /// ビルボード ink の画素 point（uv の欄は絵の px）が受ける太陽の影の割合。影を受けない物は 1。
     /// 受ける点は Scene3d.billboardShadowPointOf・点をずらす向きは太陽への向き・光の計算の法線はカメラへ向く向き（GL の billboardFragmentSource と同じ）。
@@ -308,12 +316,15 @@ pub mod SoftRaster3d.Internal.Pixel {
     /// Spec の出口の albedo.rgb と emission を線形の量へ戻してから計算する（色は線形の量のまま返す）。
     // WhyNot: emission にかすみを掛けない — 自分で光る物（溶岩・目）は遠くでもかすみに沈まずに見えてほしい。
     /// metallic と roughness を持つ材質（sample#metallicRoughness が Some）は、litFogged の代わりに glossyFogged（albedo × tint・metallic・roughness・材質の AO）で光を当てる。
+    /// copy = 写しを読む葉の入力（active が偽なら読まない）。
     pub def materialColor(m: Mat, lut: Texture3d.ColorLut, time: Float64, point: ShaderEval.SurfacePoint, neighbors: (ShaderEval.SurfacePoint, ShaderEval.SurfacePoint),
+                      copy: SoftRaster3d.CopyInput,
                       litFogged: ((Float64, Float64, Float64)) -> (Float64, Float64, Float64),
                       glossyFogged: ((Float64, Float64, Float64), Float64, Float64, Float64) -> (Float64, Float64, Float64)): (Float64, Float64, Float64, Float64) =
         let Mat.Mat(compiled, _, tr, tg, tb, _, intensity) = m;
         let (nextX, nextY) = neighbors;
-        let sample = ShaderEval.evalMaterial3Mip(compiled, point, nextX, nextY, time);
+        let sample = if (copy#active) ShaderEval.evalMaterial3MipCopy(compiled, point, nextX, nextY, time, copy#fragX, copy#fragY, copy#bendX, copy#bendY, copy#viewDistance, copy#viewY)
+                     else ShaderEval.evalMaterial3Mip(compiled, point, nextX, nextY, time);
         let a = sample#albedo;
         let e = sample#emission;
         // WhyNot: emission の無い材質（0 の色）を変換に通さない — 0 は変換しても 0 で、材質の画素ごとに 3 回の表引きが無駄になる。

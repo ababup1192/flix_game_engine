@@ -2177,6 +2177,8 @@
   `pub type alias MaterialInput = { spec = ShaderDoc.Spec, emission = Option[ShaderDoc.Shade], metallicRoughness = Option[ShaderDoc.Shade], readsMaterialOcclusion = Bool, params = Map[String, Float64], textures = Map[String, Vector[TexData]], repeat = Bool }`
 - 3D の材質（Scene3d.Material3d の spec・emission・metallicRoughness・params）を組み直す。Param は params の値の Const に置き換える
   `pub def compileMaterial(input: MaterialInput): CompiledSpec`
+- compileMaterial の、不透明の写し copy（rgb = 色・a = 目からの直線の距離・行は下が 0）を SceneColor・SceneDepthDifference の葉が読める版。
+  `pub def compileMaterialWithCopy(input: MaterialInput, copy: HdrTexture): CompiledSpec`
 - 画素 1 つ（uv = (u, v)・時刻 t）の (r, g, b, α)。値は evalPixelAlphaTex と同じ。
   `pub def evalCompiled(compiled: CompiledSpec, u: Float64, v: Float64, t: Float64): (Float64, Float64, Float64, Float64)`
 - 3D のメッシュの画素 1 つの入力。world = 画素の world の点・normal = 外向きの法線（長さは問わない）・
@@ -2189,6 +2191,8 @@
   `pub def evalMaterial3(compiled: CompiledSpec, point: SurfacePoint, t: Float64): MaterialSample`
 - evalMaterial3 の、段つきの絵を lod で読む版。nextX・nextY = 右隣・下隣の画素の入力（隣が三角形の外でも、重みを外へ延ばした値）。
   `pub def evalMaterial3Mip(compiled: CompiledSpec, center: SurfacePoint, nextX: SurfacePoint, nextY: SurfacePoint, t: Float64): MaterialSample`
+- evalMaterial3Mip の、写し（compileMaterialWithCopy で組んだ材質の葉 SceneColor・SceneDepthDifference）の画素ごとの入力つき版。
+  `pub def evalMaterial3MipCopy(compiled: CompiledSpec, center: SurfacePoint, nextX: SurfacePoint, nextY: SurfacePoint, t: Float64, fragX: Float64, fragY: Float64, bendX: Float64, bendY: Float64, viewDistance: Float64, viewY: Float64): MaterialSample`
 - 段の列 chain の uv (u, v) の r・g・b を lod で読む（sampleMip と同じ読み方。3D の法線マップが読む）。
   `pub def sampleMipRgb(chain: Vector[TexData], sampling: { linear = Bool, repeat = Bool }, lod: Float64, u: Float64, v: Float64): (Float64, Float64, Float64)`
 - sampleMipRgb の half の段の列の版（値は線形の量のまま・1 を超えても切らない）。

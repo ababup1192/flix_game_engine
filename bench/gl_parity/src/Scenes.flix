@@ -166,8 +166,10 @@ mod Scenes {
         case "staticBatchInstances3d" => Some(100)
         case "windSway3d"      => Some(300)
         case "normalLayers3d"  => Some(2400)
-        // CPU の描き手は葉 SceneColor・SceneDepthDifference を読めない所の値（0・1000）で描く間（C1e まで）、GL との比べは全画素を許す。
-        case "opaqueCopy3d"    => Some(33600)
+        // 測った差は 205 px（最大 ±19・2026-12-02）。違うのは「ずらした先が物の縁にかかるガラスの画素」と「距離が smoothstep の幅の内にある煙の床際の 1 行」で、
+        // どちらも GL の 24bit の奥行きと CPU の Float64 の奥行きが縁で入れ替わると、写しの距離か色が隣の物から読まれて値が跳ねる。
+        // WhyNot: 縁にかかる画素を結果と独立に数えて上限にしない — 場面の三角形の縁の数え方（L 計画 3.4 の (a)）を別に作る手間に見合わず、測った値に余裕（約 1.5 倍）を持たせた。
+        case "opaqueCopy3d"    => Some(300)
         case "castShadowsOff3d" => Some(100)
         case "hashCollide3d"   => Some(400)
         case "sameDepthOrder3d" => Some(400)

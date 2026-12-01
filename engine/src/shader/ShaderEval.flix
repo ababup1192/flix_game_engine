@@ -163,6 +163,9 @@ pub mod ShaderEval {
         case TexBlurGroup(Int32, Int32, Vector[Int32], Vector[Int32], Float64, Float64, Int32, Vector[Float64], Vector[Node], Bool, Int32) // 幅, 高さ, 画素, shift の列, 半径 x/y, taps, 点の表, amount の列, REPEAT, 先頭の置き場（NEAREST だけ）
         case TexF(Int32, Int32, Vector[Float32], Int32, Bool, Bool)   // Tex の Rgba16Float 版（幅, 高さ, 値, 成分の位置, Linear, REPEAT）
         case TexBlurF(Int32, Int32, Vector[Float32], Int32, Float64, Float64, Int32, Vector[Float64], Node, Bool, Bool) // TexBlur の Rgba16Float 版
+        // 不透明の写し（rgb = 色・a = 目からの直線の距離。行は下が 0・GL の絵と同じ並び）を読む葉。画素の位置・法線マップの傾き・目からの距離は値の置き場の copySlot から読む。
+        case SceneColor(Int32, Int32, Vector[Float32], Int32, Float64, Node, Node)   // 幅, 高さ, 値, 成分の位置, refraction, dx, dy
+        case SceneDepthDifference(Int32, Int32, Vector[Float32], Bool)               // 幅, 高さ, 値, vertical
     }
 
     /// 面の色。Color は (r, g, b) の位置で持つ。
@@ -194,20 +197,25 @@ pub mod ShaderEval {
     /// 3D の材質（Scene3d.Material3d の spec・emission・metallicRoughness・params）を組み直す。Param は params の値の Const に置き換える
     /// （ShaderDoc.bindParams）。evalCompiled3 / evalMaterial3 に画素ごとに渡す。
     pub def compileMaterial(input: MaterialInput): CompiledSpec =
-        ShaderDoc.Internal.requireNoRectSize(input#spec, input#emission, input#metallicRoughness, compileMaterialUnchecked(input))
+        ShaderDoc.Internal.requireNoRectSize(input#spec, input#emission, input#metallicRoughness, compileMaterialUnchecked(input, None))
 
-    def compileMaterialUnchecked(input: MaterialInput): CompiledSpec =
+    /// compileMaterial の、不透明の写し copy（rgb = 色・a = 目からの直線の距離・行は下が 0）を SceneColor・SceneDepthDifference の葉が読める版。
+    /// 写しは不透明の物を描き終えてから出来るので、写しを読む材質だけ、その後に組み直す。画素ごとの入力は evalMaterial3MipCopy で渡す。
+    pub def compileMaterialWithCopy(input: MaterialInput, copy: HdrTexture): CompiledSpec =
+        ShaderDoc.Internal.requireNoRectSize(input#spec, input#emission, input#metallicRoughness, compileMaterialUnchecked(input, Some(copy)))
+
+    def compileMaterialUnchecked(input: MaterialInput, copy: Option[HdrTexture]): CompiledSpec =
         let mips = input#textures |> Map.filter(chain -> Vector.length(chain) > 1);
         let level0 = input#textures |> Map.filterMap(Vector.head);
         compileWith(ShaderDoc.bindParams(input#params, input#spec), Option.map(ShaderDoc.bindShadeParams(input#params), input#emission),
                     Option.map(ShaderDoc.bindShadeParams(input#params), input#metallicRoughness), input#readsMaterialOcclusion,
-                    { linear = false, repeat = input#repeat, mips = mips }, Map.map(TexImage.Rgba8Unorm, level0))
+                    { linear = false, repeat = input#repeat, mips = mips, copy = copy }, Map.map(TexImage.Rgba8Unorm, level0))
 
     /// tex / blur の読み方。linear = Linear で読むか（Sampler の内側）・repeat = 0..1 の外の uv を繰り返すか（3D の材質の Wrap）・
     /// mips = 段の列を持つ絵（3D の材質だけ。tex はここにある名前なら lod を求めて段を読む）。
-    type alias Sampling = { linear = Bool, repeat = Bool, mips = Map[String, Vector[TexData]] }
+    type alias Sampling = { linear = Bool, repeat = Bool, mips = Map[String, Vector[TexData]], copy = Option[HdrTexture] }
 
-    def clampSampling(): Sampling = { linear = false, repeat = false, mips = Map.empty() }
+    def clampSampling(): Sampling = { linear = false, repeat = false, mips = Map.empty(), copy = None }
 
     def compileWith(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], readsMaterialOcclusion: Bool, sampling: Sampling,
                     texEnv: Map[String, TexImage]): CompiledSpec = region rc {
@@ -302,6 +310,8 @@ pub mod ShaderEval {
     def readsSurface(spec: ShaderDoc.Spec): Bool =
         ShaderDoc.usesWorld3d(spec) or (ShaderDoc.fieldsOf(spec) |> List.exists(field -> ShaderDoc.foldField((found, f) -> match f {
             case ShaderDoc.Field.VertexColor(_) => true
+            case ShaderDoc.Field.SceneColor(_)  => true
+            case ShaderDoc.Field.SceneDepthDifference(_) => true
             case _                              => found
         }, false, field)))
 
@@ -309,8 +319,11 @@ pub mod ShaderEval {
     def specOfShade(shade: ShaderDoc.Shade): ShaderDoc.Spec =
         { name = "", cycleRate = 0.0, bindings = Nil, out = ShaderDoc.Out.Fill({ shade = shade, alpha = ShaderDoc.Field.Const(1.0) }) }
 
-    /// World（x, y, z）・Normal（x, y, z）・頂点の色（r, g, b）の置き場の数。値の置き場の先頭に取る。
-    def inputSlots(): Int32 = 9
+    /// World（x, y, z）・Normal（x, y, z）・頂点の色（r, g, b）・写しの入力 6 つ（copySlot）の置き場の数。値の置き場の先頭に取る。
+    def inputSlots(): Int32 = 15
+
+    /// 写しを読む葉の入力の置き場の先頭（画素の位置 x・y（行は下が 0・画素の真ん中）・法線マップの傾きの目の空間の x・y・目からの距離・目からの向きの y）。
+    def copySlot(): Int32 = 9
 
     /// World / Normal の axis の値の置き場の添字。
     def inputIndex(normal: Bool, axis: ShaderDoc.Axis3): Int32 =
@@ -385,12 +398,25 @@ pub mod ShaderEval {
     /// 段つきの絵を読まない材質は evalMaterial3 と同じ（隣を評価しない）。
     // WhyNot: 真ん中の bindings の値を隣の評価に使い回さない — atWorld を shared に書く形では座標が bindings で決まり、差が 0 になって段 0 に落ちる。
     pub def evalMaterial3Mip(compiled: CompiledSpec, center: SurfacePoint, nextX: SurfacePoint, nextY: SurfacePoint, t: Float64): MaterialSample =
+        evalMaterial3MipWith(compiled, center, nextX, nextY, t, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+
+    /// evalMaterial3Mip の、写し（compileMaterialWithCopy で組んだ材質の葉 SceneColor・SceneDepthDifference）の画素ごとの入力つき版。
+    /// fragX・fragY = 画素の位置（行は下が 0・画素の真ん中）・bendX・bendY = 法線マップの前と後の法線の差を目の空間へ移した x・y（法線マップの無い材質は 0）・
+    /// viewDistance = 目からこの画素までの直線の距離・viewY = 目からこの画素への向きの y。
+    // WhyNot: 6 つを record や組にまとめない — 画素ごとに呼ぶので、作る分が塗りに乗る。
+    pub def evalMaterial3MipCopy(compiled: CompiledSpec, center: SurfacePoint, nextX: SurfacePoint, nextY: SurfacePoint, t: Float64,
+                                 fragX: Float64, fragY: Float64, bendX: Float64, bendY: Float64, viewDistance: Float64, viewY: Float64): MaterialSample =
+        evalMaterial3MipWith(compiled, center, nextX, nextY, t, true, fragX, fragY, bendX, bendY, viewDistance, viewY)
+
+    def evalMaterial3MipWith(compiled: CompiledSpec, center: SurfacePoint, nextX: SurfacePoint, nextY: SurfacePoint, t: Float64, copy: Bool,
+                             fragX: Float64, fragY: Float64, bendX: Float64, bendY: Float64, viewDistance: Float64, viewY: Float64): MaterialSample =
         match compiled {
             case Compiled.Compiled(bindings, shade, alpha, cycleRate, size, withInputs, emission, metal, mipCount) => region rc {
                 let env: Array[Float64, rc] = Array.repeat(rc, size, 0.0);
                 let pass = (point: SurfacePoint, mode: Float64) -> {
                     if (mipCount > 0) Array.put(mode, size - 1, env) else ();
                     if (withInputs) putInputs(point, env) else ();
+                    if (withInputs and copy) putCopyInputs(fragX, fragY, bendX, bendY, viewDistance, viewY, env) else ();
                     fillEnv(bindings, if (withInputs) inputSlots() else 0, point#uv#x, point#uv#y, t, env);
                     sampleMaterial(shade, alpha, emission, metal, cycleRate, point, t, env)
                 };
@@ -440,6 +466,15 @@ pub mod ShaderEval {
         if (withInputs) putInputs(point, env) else ();
         fillEnv(bindings, if (withInputs) inputSlots() else 0, point#uv#x, point#uv#y, t, env);
         env
+
+    def putCopyInputs(fragX: Float64, fragY: Float64, bendX: Float64, bendY: Float64, viewDistance: Float64, viewY: Float64, env: Array[Float64, r]): Unit \ r =
+        let slot = copySlot();
+        Array.put(fragX, slot, env);
+        Array.put(fragY, slot + 1, env);
+        Array.put(bendX, slot + 2, env);
+        Array.put(bendY, slot + 3, env);
+        Array.put(viewDistance, slot + 4, env);
+        Array.put(viewY, slot + 5, env)
 
     def putInputs(point: SurfacePoint, env: Array[Float64, r]): Unit \ r =
         let (world, normal, color) = (point#world, point#normal, point#color);
@@ -567,9 +602,15 @@ pub mod ShaderEval {
             case ShaderDoc.Field.World(w)       => Node.Ref(inputIndex(false, w#axis))
             case ShaderDoc.Field.Normal(n)      => Node.Ref(inputIndex(true, n#axis))
             case ShaderDoc.Field.VertexColor(vc) => vertexColorNode(vc#chan)
-            // 写しを読める描き手（C1 の描き手）が入るまで、読めない所の値（SceneColor 0・SceneDepthDifference 1000）。
-            case ShaderDoc.Field.SceneColor(_)   => Node.Const(0.0)
-            case ShaderDoc.Field.SceneDepthDifference(_) => Node.Const(1000.0)
+            // 写しを渡されない組み直し（2D・写しを作る前）は読めない所の値（SceneColor 0・SceneDepthDifference 1000）。
+            case ShaderDoc.Field.SceneColor(sc)  => match sampling#copy {
+                case Some(HdrTextureData.HdrTextureData(w, h, values)) => Node.SceneColor(w, h, values, texChanIndex(sc#chan), sc#refraction, sub(sc#dx), sub(sc#dy))
+                case None                                              => Node.Const(0.0)
+            }
+            case ShaderDoc.Field.SceneDepthDifference(sd) => match sampling#copy {
+                case Some(HdrTextureData.HdrTextureData(w, h, values)) => Node.SceneDepthDifference(w, h, values, sd#vertical)
+                case None                                              => Node.Const(1000.0)
+            }
         }
 
     /// 絵 img を読むぼかしの節（amount は組み直した場）。
@@ -822,7 +863,37 @@ pub mod ShaderEval {
             case Node.TexBlurF(w, h, values, chan, rx, ry, taps, points, amount, linear, repeat) =>
                 let k = evalNode(amount, x, y, t, env);
                 blurTexF(w, h, values, chan, linear, repeat, taps, points, x, y, rx * k, ry * k)
+            case Node.SceneColor(w, h, values, chan, refraction, fdx, fdy) =>
+                sceneColorAt(w, h, values, chan, refraction, evalNode(fdx, x, y, t, env), evalNode(fdy, x, y, t, env), env)
+            case Node.SceneDepthDifference(w, h, values, vertical) => sceneDepthDifferenceAt(w, h, values, vertical, env)
         }
+
+    /// SceneColor: 写しを、画素の位置から bend × refraction + (dx, dy) だけずらした点で読む（色は Linear・距離は最も近い画素）。
+    /// ずらした先の距離がこの画素より手前なら、ずらさない点で読み直す（手前の物を写り込ませない）。範囲の外は端。GL の sg_copyRead と同じ式。
+    // WhyNot: 距離を Linear で読まない — 物の縁で前後の距離が混ざり、手前かどうかの判定が縁で揺れる。
+    def sceneColorAt(w: Int32, h: Int32, values: Vector[Float32], chan: Int32, refraction: Float64, dx: Float64, dy: Float64, env: Array[Float64, r]): Float64 \ r =
+        let slot = copySlot();
+        let fw = Int32.toFloat64(w);
+        let fh = Int32.toFloat64(h);
+        let hereU = Array.get(slot, env) / fw;
+        let hereV = Array.get(slot + 1, env) / fh;
+        let thereU = Num.clamp01(hereU + Array.get(slot + 2, env) * refraction + dx);
+        let thereV = Num.clamp01(hereV + Array.get(slot + 3, env) * refraction + dy);
+        let tx = clampTexel(Float64.floor(thereU * fw), w);
+        let ty = clampTexel(Float64.floor(thereV * fh), h);
+        let nearer = Float32.toFloat64(Vector.get((ty * w + tx) * 4 + 3, values));
+        if (nearer < Array.get(slot + 4, env)) sampleTexFLinear(w, h, values, chan, hereU, hereV, clampTexel)
+        else sampleTexFLinear(w, h, values, chan, thereU, thereV, clampTexel)
+
+    /// SceneDepthDifference: この画素の奥の不透明な面までの距離の差（vertical なら目の向きの y を掛けた縦の深さ）。奥に何も無い画素は 1000。GL の sg_copyDepthDifference と同じ式。
+    def sceneDepthDifferenceAt(w: Int32, h: Int32, values: Vector[Float32], vertical: Bool, env: Array[Float64, r]): Float64 \ r =
+        let slot = copySlot();
+        let tx = clampTexel(Float64.floor(Array.get(slot, env)), w);
+        let ty = clampTexel(Float64.floor(Array.get(slot + 1, env)), h);
+        let behind = Float32.toFloat64(Vector.get((ty * w + tx) * 4 + 3, values));
+        let slant = if (vertical) Float64.abs(Array.get(slot + 5, env)) else 1.0;
+        if (behind >= 60000.0) 1000.0
+        else Float64.min(Float64.max(behind - Array.get(slot + 4, env), 0.0) * slant, 1000.0)
 
     /// 段つきの絵の節 id を座標 (x, y) で読む（値の置き場の最後の番号で、段 0 を読むか・隣の座標を控えるか・lod を求めて読むか）。
     def evalMipTex(id: Int32, chain: Vector[TexData], shift: Int32, sampling: { linear = Bool, repeat = Bool },

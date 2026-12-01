@@ -16,7 +16,7 @@ pub mod Render3d.OpaqueCopyPass {
     pub def depthName(): String = "uCopyDepth"
 
     /// 奥に何も無い画素の距離（half の最大。SceneDepthDifference は読む所で 1000 に丸める）。
-    pub def emptyDistance(): Float64 = 65504.0
+    pub def emptyDistance(): Float64 = Scene3d.Internal.OpaqueCopy.emptyDistance()
 
     def vec4Ref(name: String, field: String): ShaderAst.UniformRef =
         { name = name, ty = ShaderAst.Ty.Vec4, glsl = Some({ base = name, swizzle = "" }), wgsl = Some({ base = "cp." + field, swizzle = "" }),
