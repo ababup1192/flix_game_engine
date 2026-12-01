@@ -16,7 +16,8 @@ pub mod Render3d.WebGpuRenderer.Targets {
                                       Int32.bitwiseOr(TextureUsage.RENDER_ATTACHMENT, TextureUsage.TEXTURE_BINDING), 1, 1);
         let msaa = if (shape#samples > 1) Some(gpu.createTexture("fge scene3d msaa", shape#width, shape#height, format, TextureUsage.RENDER_ATTACHMENT, 1, shape#samples))
                    else None;
-        let depth = gpu.createTexture("fge scene3d depth", shape#width, shape#height, sceneDepthFormat(), TextureUsage.RENDER_ATTACHMENT, 1, shape#samples);
+        let depth = gpu.createTexture("fge scene3d depth", shape#width, shape#height, sceneDepthFormat(),
+                                      Int32.bitwiseOr(TextureUsage.RENDER_ATTACHMENT, TextureUsage.TEXTURE_BINDING), 1, shape#samples);
         let uniformUsage = Int32.bitwiseOr(BufferUsage.UNIFORM, BufferUsage.COPY_DST);
         let sceneValues = gpu.createBuffer("fge scene3d values", Int32.toInt64(WebGpuSceneValues.sceneValueBytes()), uniformUsage);
         let camera = gpu.createBuffer("fge scene3d camera", Int32.toInt64(Render3dWgsl.cameraBytes()), uniformUsage);
@@ -31,7 +32,7 @@ pub mod Render3d.WebGpuRenderer.Targets {
         discard pasteDesc.textureView(0, color.defaultView()).buffer(1, paste, 0i64, 16i64);
         { width = shape#width, height = shape#height, format = shape#format, samples = shape#samples, color = color, msaa = msaa, depth = depth,
           sceneValues = sceneValues, camera = camera, sceneGroup = gpu.createBindGroup(sceneDesc),
-          paste = paste, pasteGroup = gpu.createBindGroup(pasteDesc), lightValues = lightValues, aoValues = aoValues }
+          paste = paste, pasteGroup = gpu.createBindGroup(pasteDesc), lightValues = lightValues, aoValues = aoValues, copy = Ref.fresh(Static, None) }
 
     pub def destroyTarget(t: SceneTarget): Unit \ IO =
         t#sceneGroup.release();
@@ -43,5 +44,6 @@ pub mod Render3d.WebGpuRenderer.Targets {
         t#camera.destroy();
         t#paste.destroy();
         t#lightValues.destroy();
-        t#aoValues.destroy()
+        t#aoValues.destroy();
+        Render3d.WebGpuScreenPasses.destroyCopy(t#copy)
 }

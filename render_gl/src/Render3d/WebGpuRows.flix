@@ -155,6 +155,10 @@ mod Render3d.WebGpuRows {
     pub def drawRows(pass: RenderCommands, store: MeshStore, drawer: RowDrawer, list: SceneList, instanceBase: Int32): Unit \ IO =
         drawRowsFrom(pass, { meshes = Ref.get(store), drawer = drawer, list = list, instanceBase = instanceBase }, 0, rowCountOf(list))
 
+    /// drawRows の、行 first から end の前までだけを描く版（写しを作る前と後で不透明の行を分ける）。
+    pub def drawRowsSpan(pass: RenderCommands, store: MeshStore, drawer: RowDrawer, list: SceneList, instanceBase: Int32, first: Int32, end: Int32): Unit \ IO =
+        drawRowsFrom(pass, { meshes = Ref.get(store), drawer = drawer, list = list, instanceBase = instanceBase }, first, end)
+
     /// drawRows の 1 回で行をまたいで変わらない物。
     type alias Draws = { meshes = Map[Int32, MeshBuffers], drawer = RowDrawer, list = SceneList, instanceBase = Int32 }
 

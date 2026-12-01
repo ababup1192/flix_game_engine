@@ -141,6 +141,17 @@ mod Render3d.TestShaderLibrary {
         let names = Render3d.ShaderLibrary.requiredKeysOf(occlusionCollection()) |> List.map(Render3d.ShaderSourceKey.toKeyString) |> List.toSet;
         Assert.assertTrue(Set.memberOf("material.fs+uv+mr+occ+tex/", names))
 
+    def copyCollection(on: Bool): CollectionKeys =
+        let kind = { skinned = false, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false,
+                     metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = on, variant = Render3d.ProgramKey.defaultShaderVariant() };
+        Render3d.ShaderLibrary.shapeKeys(kind, false, true)
+
+    /// 記録に写しを読む材質があれば、書き出しは写しの pass の frag も作る（写しを読む材質の無い記録は作らない）。
+    @Test
+    def testOpaqueCopyShapeExpandsToCopyPassFragment(): Unit \ Assert =
+        let has = (c: CollectionKeys) -> Render3d.ShaderLibrary.requiredKeysOf(c) |> List.map(Render3d.ShaderSourceKey.toKeyString) |> List.exists(n -> String.contains(substr = "screen.fs.opaque-copy", n));
+        Assert.assertEq(expected = (true, false), (has(copyCollection(true)), has(copyCollection(false))))
+
     /// 材質の AO の形は記録のファイルを通しても残る。
     @Test
     def testOcclusionShapeRoundTrips(): Unit \ Assert =

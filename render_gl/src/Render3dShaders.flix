@@ -693,11 +693,12 @@ pub mod Render3dShaders {
         let frag = ShaderAst.rawExpr(Vec2.Vec2, "gl_FragCoord.xy", "r3d_fragCoord.xy", ShaderAst.fragCoord() :: Nil, false);
         let (declFrag, _) = let_("sg_frag", frag);
         // WhyNot: WGSL で uView を読まない — 材質の frag の bind group に camera の値は無い（頂点だけ）。目の向きの右と上は空の frag と同じ r3d の欄から読む。
+        // WhyNot: 空の右と上をそのまま内積に使わない — 空の基底は画角と縦横比で伸ばしてあり（uSkyRight・uSkyUp）、GL の View の行（単位の長さ）と同じにするため正規化する。
         let delta = sub(after, before);
         let axis = (glslBase: String, wgslBase: String) -> uniform(Vec3.Vec3, pairedRef(ShaderAst.Ty.Vec3, glslBase, "", "vec3", wgslBase, "xyz"));
         let zero = vec2Of(f("0.0"), f("0.0"));
         let (declBendGlsl, _) = let_("sg_bend", if (bent) ShaderAst.xy(ShaderAst.mulMV(u(Mat4.Mat4, R3dUniform.View), ShaderAst.vec4FromVec3(delta, f("0.0")))) else zero);
-        let (declBendWgsl, _) = let_("sg_bend", if (bent) vec2Of(dot(delta, axis("uRight", "r3d.uSkyRight")), dot(delta, axis("uUp", "r3d.uSkyUp"))) else zero);
+        let (declBendWgsl, _) = let_("sg_bend", if (bent) vec2Of(dot(delta, normalize(axis("uRight", "r3d.uSkyRight"))), dot(delta, normalize(axis("uUp", "r3d.uSkyUp")))) else zero);
         let declBend = ShaderAst.onlyIn(ShaderAst.Lang.Glsl, declBendGlsl :: Nil) :: ShaderAst.onlyIn(ShaderAst.Lang.Wgsl, declBendWgsl :: Nil) :: Nil;
         let (declReach, reach) = let_("sg_reach", sub(world, eye()));
         let reachLength = ShaderAst.length(reach);

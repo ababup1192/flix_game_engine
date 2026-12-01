@@ -33,6 +33,7 @@ pub mod Render3d.WebGpuMaterials {
     import fge.webgpu.TextureFormat
     import fge.webgpu.TextureSampleType
     import fge.webgpu.TextureUsage
+    import fge.webgpu.TextureView
     import fge.webgpu.VertexFormat
     import fge.webgpu.WebGpu
     import java.nio.ByteBuffer
@@ -102,6 +103,8 @@ pub mod Render3d.WebGpuMaterials {
             store = Ref[Map[Int32, GpuTexture], Static],
             samplers = Array[Sampler, Static],
             blank = Texture,
+            emptyCopy = Texture,
+            emptyFrame = Buffer,
             values = Array[Buffer, Static],
             valuesUsed = Array[Int32, Static],
             groups = Ref[List[BindGroup], Static],
@@ -137,6 +140,8 @@ pub mod Render3d.WebGpuMaterials {
     pub def create(gpu: WebGpu, binding: ValuesBinding, shaders: Render3d.ShaderLibrary.ShaderSources): Materials \ IO =
         let blank = gpu.createTexture("fge material blank", 1, 1, TextureFormat.RGBA8_UNORM, Int32.bitwiseOr(TextureUsage.TEXTURE_BINDING, TextureUsage.COPY_DST), 1, 1);
         gpu.writeTexture(blank, 0, 0, 0, 1, 1, ByteBuffer.allocateDirect(4), 0, 4);
+        let emptyCopy = gpu.createTexture("fge material empty copy", 1, 1, TextureFormat.RGBA16_FLOAT, Int32.bitwiseOr(TextureUsage.TEXTURE_BINDING, TextureUsage.COPY_DST), 1, 1);
+        gpu.writeTexture(emptyCopy, 0, 0, 0, 1, 1, emptyCopyBytes(), 0, 8);
         let sampler = (label, filter, address) -> gpu.createSampler(label, filter, FilterMode.LINEAR, address);
         MaterialsData.MaterialsData({
             gpu = gpu, binding = binding, programs = Ref.fresh(Static, Map.empty()), nextId = Array#{1} @ Static,
@@ -146,7 +151,8 @@ pub mod Render3d.WebGpuMaterials {
                               sampler("fge material repeat linear", FilterMode.LINEAR, AddressMode.REPEAT),
                               sampler("fge material clamp nearest", FilterMode.NEAREST, AddressMode.CLAMP_TO_EDGE),
                               sampler("fge material clamp linear", FilterMode.LINEAR, AddressMode.CLAMP_TO_EDGE)} @ Static,
-            blank = blank, values = Array#{createValueBuffer(gpu, initialValueBytes())} @ Static, valuesUsed = Array#{0} @ Static,
+            blank = blank, emptyCopy = emptyCopy, emptyFrame = gpu.createBuffer("fge material empty copy frame", 16i64, Int32.bitwiseOr(BufferUsage.UNIFORM, BufferUsage.COPY_DST)),
+            values = Array#{createValueBuffer(gpu, initialValueBytes())} @ Static, valuesUsed = Array#{0} @ Static,
             groups = Ref.fresh(Static, Nil), warned = Ref.fresh(Static, Set.empty()), textureEpoch = Array#{0i64} @ Static,
             mipmaps = Render3d.WebGpuMipmaps.create(gpu, shaders),
             platformImages = Ref.fresh(Static, None),
@@ -154,6 +160,12 @@ pub mod Render3d.WebGpuMaterials {
             textureSerial = Array#{0i64} @ Static, groupCache = new HashMap(), valuesSerial = Array#{0i64} @ Static,
             frame = Array#{0i64} @ Static, groupStats = Array#{0i64, 0i64} @ Static, remade = Array#{0} @ Static
         })
+
+    /// 何も無い写しの 1 画素（rgb = 0・距離 = half の最大 65504 = 0x7BFF。GL の Render3d.GlOpaqueCopy.emptyCopyOf と同じ）。
+    def emptyCopyBytes(): ByteBuffer \ IO =
+        let bytes = ByteBuffer.allocateDirect(8).order(ByteOrder.LITTLE_ENDIAN);
+        discard bytes.putShort(6, 31743i16);
+        bytes
 
     /// 機種の側に持つ絵を写す口を images にする（作った時は口が無く、その絵は上げない）。
     // WhyNot: create の引数にしない — create を呼ぶ所（bench と Dawn の門）は機種の側の絵を持たず、全部に「口が無い」を書き足すことになる。
@@ -197,6 +209,8 @@ pub mod Render3d.WebGpuMaterials {
         TextureTable3d.release(s#textures, destroyTexture(s#store));
         Array.forEach(x -> x.release(), s#samplers);
         s#blank.destroy();
+        s#emptyCopy.destroy();
+        s#emptyFrame.destroy();
         Array.get(0, s#values).destroy();
         Render3d.WebGpuMipmaps.release(s#mipmaps)
 
@@ -338,10 +352,8 @@ pub mod Render3d.WebGpuMaterials {
     def compileProgram(m: Materials, fields: Scene3d.MaterialFields, kind: ProgramKind): Option[Program] \ IO =
         let MaterialsData.MaterialsData(s) = m;
         let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.maxMaterialTextures(), fields#spec, fields#emission, fields#metallicRoughnessShade);
-        // WhyNot: 写しを読む材質の kind を WGSL へ渡さない — WebGPU の描き手が写しの絵を束ねる（C1d）までは、葉は読めない所の値で組み、写しの binding は増やさない。
-        let wgslKind = { opaqueCopy = false | kind };
-        let wgsl = ShaderGen.Wgsl.compile3d(spec, emission, metallicRoughness, kind#materialOcclusion, 1);
-        let fragment = Render3d.ShaderLibrary.materialWgsl(s#shaders, wgslKind, fields#cutout, wgsl);
+        let wgsl = ShaderGen.Wgsl.compile3dOpaqueCopy(spec, emission, metallicRoughness, kind#materialOcclusion, 1, kind#opaqueCopy);
+        let fragment = Render3d.ShaderLibrary.materialWgsl(s#shaders, kind, fields#cutout, wgsl);
         let vertex = Render3d.ShaderLibrary.optionalWgsl(s#shaders, vertexKeyOf(kind#uv, kind#lightmap, kind#skinned, kind#variant#psx, kind#wind));
         match (fragment, vertex) {
             case (Some(f), Some(vs)) => compileModule(m, spec#name, kind, wgsl, valuesDeclared(s#binding, f), valuesDeclared(s#binding, vs))
@@ -361,7 +373,7 @@ pub mod Render3d.WebGpuMaterials {
                 let id = Array.get(0, s#nextId);
                 Array.put(id + 1, 0, s#nextId);
                 let texCount = List.length(wgsl#texReads);
-                Some({ id = id, kind = kind, fragment = module, layout = createLayout(m, texCount, kind#uv and kind#normalMap, kind#lightmap, kind#wind),
+                Some({ id = id, kind = kind, fragment = module, layout = createLayout(m, texCount, kind#uv and kind#normalMap, kind#lightmap, kind#wind, kind#opaqueCopy),
                        slotCount = List.length(wgsl#slots), texCount = texCount, vertexSource = vertexSource })
         }
 
@@ -384,7 +396,7 @@ pub mod Render3d.WebGpuMaterials {
     /// group 1 の layout（sg と r3dDraw は dynamic offset で行の値の位置を渡す）: 0 = sg・1 + 2k と 2 + 2k = 材質の絵と sampler・Render3dWgsl.drawBinding() = r3dDraw・その次の 2 つ = 法線マップと sampler・
     /// その次の 2 つ = lightmap と sampler（Render3dWgsl.drawDeclarations と同じ番号）。wind の版は sg と r3dDraw をvertex ステージにも見せる（Render3dWgsl.MeshVertex の風の宣言）。
     // WhyNot: 全部の版で sg と r3dDraw をvertex ステージに見せない — 風を使わない材質の layout まで変わる。
-    def createLayout(m: Materials, texCount: Int32, normalMapped: Bool, lightmapped: Bool, wind: Bool): BindGroupLayout \ IO =
+    def createLayout(m: Materials, texCount: Int32, normalMapped: Bool, lightmapped: Bool, wind: Bool, opaqueCopy: Bool): BindGroupLayout \ IO =
         let MaterialsData.MaterialsData(s) = m;
         let kind = match s#binding {
             case ValuesBinding.Uniform => BufferBindingType.UNIFORM
@@ -398,6 +410,11 @@ pub mod Render3d.WebGpuMaterials {
             discard desc.texture(1 + 2 * k, ShaderStage.FRAGMENT, TextureSampleType.FLOAT).sampler(2 + 2 * k, ShaderStage.FRAGMENT, SamplerBindingType.FILTERING));
         if (normalMapped) discard desc.texture(draw + 1, ShaderStage.FRAGMENT, TextureSampleType.FLOAT).sampler(draw + 2, ShaderStage.FRAGMENT, SamplerBindingType.FILTERING) else ();
         if (lightmapped) discard desc.texture(draw + 3, ShaderStage.FRAGMENT, TextureSampleType.FLOAT).sampler(draw + 4, ShaderStage.FRAGMENT, SamplerBindingType.FILTERING) else ();
+        // 写しは textureLoad（距離・補間なし）と textureSampleLevel（色・Linear）の両方で読む。矩形は行ごとに変わらないので dynamic offset を持たない。
+        if (opaqueCopy) {
+            let at = ShaderGen.Wgsl.copyBinding();
+            discard desc.texture(at, ShaderStage.FRAGMENT, TextureSampleType.FLOAT).sampler(at + 1, ShaderStage.FRAGMENT, SamplerBindingType.FILTERING).buffer(at + 2, ShaderStage.FRAGMENT, BufferBindingType.UNIFORM)
+        } else ();
         s#gpu.createBindGroupLayout(desc)
 
     // ── 材質の絵 ──
@@ -666,12 +683,17 @@ pub mod Render3d.WebGpuMaterials {
     /// format・samples = 描き先・sceneLayout = group 0 の layout・poseLayout = group 2（姿勢）の layout・hasPoses = pass の頭で group 2 を付けたか・
     /// bound = 今の pipeline・groupRow = 最後に group 1 を付けた行（要素 1 つ・-1 = 付けていないか、付けた物が材質の group でない）・
     /// groups = 作った group 1 の置き場（今の encoder の物は frameGroupsOf・bundle に積む物は bundle の持ち主の置き場）・
-    /// cacheable = 値が Materials の値の buffer（valuesBufferOf）にあり、group 1 をコマをまたいで控えてよいか（持ち越した集まりの bundle は自分の buffer を持つので偽）。
+    /// cacheable = 値が Materials の値の buffer（valuesBufferOf）にあり、group 1 をコマをまたいで控えてよいか（持ち越した集まりの bundle は自分の buffer を持つので偽）・
+    /// copy = 写しを読む材質が束ねる写し（None は何も無い写し）。
     pub type alias MaterialPass = {
         base = Int32, values = Buffer, programs = Vector[Option[Program]], format = RenderTarget.Format, samples = Int32, sceneLayout = BindGroupLayout,
         poseLayout = BindGroupLayout, hasPoses = Bool, bound = Ref[BoundPipeline, Static], groupRow = Array[Int32, Static], groups = Ref[List[BindGroup], Static],
-        cacheable = Bool
+        cacheable = Bool, copy = Option[CopyBinding]
     }
+
+    /// 写しを読む材質の group 1 へ束ねる写し。view = RGBA16F の写しの絵・frame = 場面の矩形の vec4f（x・上からの y・幅・高さ）の buffer。
+    /// 場面が写しを作れない時（作らないコマ・標本つきの描き先）は None で、Materials が持つ何も無い写しを束ねる。
+    pub type alias CopyBinding = { view = TextureView, frame = Buffer }
 
     /// 行 row の材質の pipeline と group 1 を pass に付ける（描けない行は偽。骨つきの材質は pass に姿勢の group が無いか、形にジョイントが無ければ偽・
     /// lightmap の材質は形に 2 本目の uv が無ければ偽）。前の材質の行と同じ付け方（flagSameBinding）の行は group を付け直さない。
@@ -704,7 +726,8 @@ pub mod Render3d.WebGpuMaterials {
     /// 控えに入れない group は submit の後に手放す。
     def buildGroup(m: Materials, mp: MaterialPass, p: Program, list: SceneList, row: Int32): BindGroup \ IO =
         let MaterialsData.MaterialsData(s) = m;
-        if (not mp#cacheable) {
+        // WhyNot: 写しを読む材質の group を控えない — 写しの絵は場面の描き先ごと・コマごとに変わり、控えの鍵に入らない。
+        if (not mp#cacheable or p#kind#opaqueCopy) {
             let group = makeGroup(m, mp, p, list, row);
             Ref.put(group :: Ref.get(mp#groups), mp#groups);
             group
@@ -761,6 +784,14 @@ pub mod Render3d.WebGpuMaterials {
         if (p#kind#lightmap) {
             let k = MaterialValues.lightmapReadAt(p#texCount, normalMapped);
             discard desc.textureView(draw + 3, textureAt(k).defaultView()).sampler(draw + 4, samplerAt(k))
+        } else ();
+        if (p#kind#opaqueCopy) {
+            let at = ShaderGen.Wgsl.copyBinding();
+            let (view, frame) = match mp#copy {
+                case Some(c) => (c#view, c#frame)
+                case None    => (s#emptyCopy.defaultView(), s#emptyFrame)
+            };
+            discard desc.textureView(at, view).sampler(at + 1, Array.get(3, s#samplers)).buffer(at + 2, frame, 0i64, 16i64)
         } else ();
         s#gpu.createBindGroup(desc)
 

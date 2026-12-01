@@ -182,7 +182,7 @@ pub mod Render3d.ShaderLibrary {
 
     /// 記録 c から、書き出しで作る字の鍵（両方の言語の分。字の無い言語は表を作る時に飛ばす）。
     /// いつも（既定の一式）: 既定の変種の頂点の色とビルボード・空・奥行き・blit・置いた物の頂点・ビルボードの影の frag。
-    /// 変種ごと: 頂点の色（骨つきと無し）・ビルボード・+ao なら画面の上の pass。材質の形 × 変種ごと: 材質の頂点と frag（cutout の形は coverage の真偽の両方）。
+    /// 変種ごと: 頂点の色（骨つきと無し）・ビルボード・+ao なら画面の上の pass。写しを読む材質の形があれば写しの pass の frag。材質の形 × 変種ごと: 材質の頂点と frag（cutout の形は coverage の真偽の両方）。
     // WhyNot: 材質の形を変種ごとに記録しない — 同じ形が変種の数だけ行になり、変種を切り替えるゲームの記録が漏れやすい。作る数は増えるが字は似ていて縮む。
     pub def requiredKeysOf(c: CollectionKeys): List[ShaderSourceKey] =
         let recorded = Map.valuesOf(c#variants);
@@ -191,7 +191,8 @@ pub mod Render3d.ShaderLibrary {
                      ShaderSourceKey.BillboardVertex(defaultShaderVariant(), Render3dShaders.BillboardRight.PerBillboard) :: Nil;
         let perVariant = (defaultShaderVariant() :: recorded) |> List.flatMap(variantSourceKeys);
         let perShape = Map.valuesOf(c#materialShapes) |> List.flatMap(s -> recorded |> List.flatMap(shapeSourceKeys(s)));
-        (always ::: perVariant ::: perShape) |> distinctKeys
+        let copyPass = if (Map.valuesOf(c#materialShapes) |> List.exists(s -> s#opaqueCopy)) ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy) :: Nil else Nil;
+        (always ::: perVariant ::: perShape ::: copyPass) |> distinctKeys
 
     def variantSourceKeys(v: ShaderVariant): List[ShaderSourceKey] =
         let bv = billboardVariantOf(v);

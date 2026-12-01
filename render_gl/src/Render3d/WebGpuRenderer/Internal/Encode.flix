@@ -7,7 +7,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
     use Render3d.SceneList.{SceneList, countAt, textureIdAt, valuesAt}
     use Render3d.{WebGpuBillboards, WebGpuMaterials, WebGpuShadows, WebGpuSky, WebGpuStatic}
     use Render3d.WebGpuMaterials.{BoundPipeline}
-    use Render3d.WebGpuRows.{MeshBuffers, RowDrawer, drawRows}
+    use Render3d.WebGpuRows.{MeshBuffers, RowDrawer, drawRows, drawRowsSpan}
     use RenderPaint.Internal.{WebGpuPipelines}
     use Render3d.WebGpuRenderer.{Host, PassTarget, Renderer, RendererData, SceneTarget, StagedPass, bindingsOf, frameStateOf, layoutCodeOf, sceneDepthFormat, sceneLayoutOf, storesOf}
     import fge.webgpu.BindGroup
@@ -17,35 +17,89 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
     import fge.webgpu.RenderPassDesc
 
     /// 場面の pass 1 つの行を onto へ描く pass を積む（pipeline は行ごとに RowDrawer が付ける・場面の値は staged の group 0）。
+    /// 色の pass で写しを読む材質の行がある時は、写しを読まない不透明の行とビルボードを描いて pass を閉じ、写しを作ってから、写しを読む不透明の行と半透明の行を
+    /// 色と深度を残した次の pass で描く（写しを読む行があっても今のコマに写す必要が無い・写せない描き先は、何も無い写しを束ねて 1 つの pass のまま描く）。
+    // WhyNot: 写しを読む行が無い pass を 2 つに割らない — 割ると色と深度の書き出しと読み戻しがコマごとに増える（標本つきの描き先ではタイルの往復になる）。
     pub def encodeScene(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, onto: PassTarget): Unit \ IO =
+        let RendererData.RendererData({planner = planner | _}) = r;
+        let {screen = screen | _} = storesOf(r);
+        let list = staged#list;
+        let readsCopy = Render3d.WebGpuRenderer.LitPipelines.isColorPass(staged#spec) and Render3d.SceneList.hasCopyRows(list);
+        let wanted = readsCopy and Render3d.SceneList.needsCopy(list);
+        let possible = wanted and Render3d.WebGpuScreenPasses.canCopy(target#samples, target#format);
+        if (wanted and not possible)
+            Render3d.ScenePlan.warnOnce(planner, "@opaque-copy-msaa", "scene3d: 標本つきの描き先では不透明の写しを作れない — SceneColor は 0・SceneDepthDifference は 1000 を返す")
+        else ();
+        if (not readsCopy) encodePart(r, host, target, staged, onto, ScenePart.Whole)
+        else if (not possible) encodePart(r, host, target, staged, onto, ScenePart.Single)
+        else {
+            encodePart(r, host, target, staged, onto, ScenePart.Early);
+            let proj = Render3d.matrixArray(Camera3d.projectionMatrix(staged#scene#camera, Scene3d.aspectOf(staged#scene)));
+            let copy = Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, { width = target#width, height = target#height, color = target#color, depth = target#depth }, proj);
+            encodePart(r, host, target, staged, { clear = None | onto }, ScenePart.Late(copy))
+        }
+
+    /// encodeScene が 1 つの pass に描く行の範囲。Whole = 行の順（写しを読む行が無い pass と奥行きの書き出し）・Early = 写しの前（写しを読まない不透明の行 → ビルボード）・
+    /// Late(写し) = 写しの後（写しを読む不透明の行 → 半透明の行。写し = None は何も無い写し）・Single = Early の次に写しなしの Late（1 つの pass のまま）。
+    enum ScenePart {
+        case Whole
+        case Early
+        case Late(Option[WebGpuMaterials.CopyBinding])
+        case Single
+    }
+
+    def isLate(part: ScenePart): Bool = match part {
+        case ScenePart.Late(_) => true
+        case _                 => false
+    }
+
+    def copyOfPart(part: ScenePart): Option[WebGpuMaterials.CopyBinding] = match part {
+        case ScenePart.Late(c) => c
+        case _                 => None
+    }
+
+    /// part の範囲の行を onto へ描く pass を積む。Late の pass は色と深度を残して始め、空と持ち越した集まりは描かない（Early の pass が描いた）。
+    def encodePart(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, onto: PassTarget, part: ScenePart): Unit \ IO =
         let RendererData.RendererData({counts = counts, materials = materials | _}) = r;
         let {instances = instancesHolder | _} = frameStateOf(r);
         let {meshStore = meshStore, sky = sky | _} = storesOf(r);
         let {carried = carried, instanceBase = instanceBase, list = list, poseGroup = poseGroup, sceneGroup = sceneGroup, sky = drawsSky, spec = spec,
              valuesBase = valuesBase, variant = variant | _} = staged;
-        let pass = beginScenePass(host, spec, onto);
+        let late = isLate(part);
+        let pass = beginScenePass(host, spec, onto, late);
         pass.setBindGroup(0, sceneGroup);
         let code = layoutCodeOf(variant);
-        if (drawsSky and Render3d.WebGpuRenderer.LitPipelines.isColorPass(spec)) {
+        if (not late and drawsSky and Render3d.WebGpuRenderer.LitPipelines.isColorPass(spec)) {
             WebGpuSky.draw(sky, pass, target#format, target#samples, (code, sceneLayoutOf(r, code)));
             Render3d.Counts.countDrawCall(counts, Render3d.Counts.BatchBreak.Sky)
         } else ();
-        runCarried(r, host, target, staged, pass);
+        if (late) () else runCarried(r, host, target, staged, pass);
         // WhyNot: bundle を流した後に group 0 を付け直さずに描かない — bundle を流すと pass の bind group と頂点の buffer は付いていない形に戻る。
-        if (List.isEmpty(carried)) () else pass.setBindGroup(0, sceneGroup);
+        if (late or List.isEmpty(carried)) () else pass.setBindGroup(0, sceneGroup);
         Option.forEach(g -> pass.setBindGroup(2, g), poseGroup);
         let instances = Array.get(0, instancesHolder);
         pass.setVertexBuffer(1, instances, 0i64, instances.size());
+        let copy = copyOfPart(part);
         let mp = materialPassOf(r, target, staged, { base = valuesBase, values = WebGpuMaterials.valuesBufferOf(materials), programs = WebGpuMaterials.currentPrograms(materials),
-                                                      groups = WebGpuMaterials.frameGroupsOf(materials), cacheable = true });
+                                                      groups = WebGpuMaterials.frameGroupsOf(materials), cacheable = true, copy = copy });
         let drawer = rowDrawerOf(r, host, target, staged, mp);
-        // WhyNot: 不透明の行・ビルボードの行・半透明の行を GL の drawPass のように 3 回に分けて流さない — 行の順（SceneList の頭）がその 3 つの順で、
-        //   GL が分ける理由の深度の書き込みと blend は WebGPU では pipeline ごとに決まっている。
-        if (Render3d.GpuSpans.skipsColorDraws()) () else drawRows(checked_cast(pass), meshStore, drawer, list, instanceBase);
+        // WhyNot: 色の pass の不透明の行・ビルボードの行・半透明の行を GL の drawPass のように 3 回に分けて流さない — 行の順（SceneList の頭）がその 3 つの順で、
+        //   GL が分ける理由の深度の書き込みと blend は WebGPU では pipeline ごとに決まっている。分けるのは写しを読む行の前後だけ。
+        if (Render3d.GpuSpans.skipsColorDraws()) ()
+        else {
+            let draw = (first: Int32, end: Int32) -> drawRowsSpan(checked_cast(pass), meshStore, drawer, list, instanceBase, first, end);
+            let (fc, fb, fl, n) = (Render3d.SceneList.firstCopyRowOf(list), Render3d.SceneList.firstBillboardRowOf(list), Render3d.SceneList.firstBlendedRowOf(list), Render3d.SceneList.rowCountOf(list));
+            match part {
+                case ScenePart.Whole   => draw(0, n)
+                case ScenePart.Early   => { draw(0, fc); draw(fb, fl) }
+                case ScenePart.Late(_) => { draw(fc, fb); draw(fl, n) }
+                case ScenePart.Single  => { draw(0, fc); draw(fb, fl); draw(fc, fb); draw(fl, n) }
+            }
+        };
         pass.end()
 
-    /// spec の pass を onto へ開く（地の色か前の中身・深度は 1 で消す・viewport と scissor を付ける）。
-    pub def beginScenePass(host: Host, spec: ScenePassSpec, onto: PassTarget): RenderPass \ IO =
+    /// spec の pass を onto へ開く（地の色か前の中身・深度は 1 で消す（keepDepth なら前の中身を残す）・viewport と scissor を付ける）。
+    pub def beginScenePass(host: Host, spec: ScenePassSpec, onto: PassTarget, keepDepth: Bool): RenderPass \ IO =
         let desc = new RenderPassDesc("fge scene3d"); host#stamp(desc, Render3d.GpuSpans.passSpanOf(spec));
         let {clear = clear, color = color, depth = depth, resolve = resolve, scissor = scissor, viewport = viewport} = onto;
         match clear {
@@ -53,7 +107,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
             case None                   => discard desc.loadColor(color)
         };
         Option.forEach(v -> discard desc.resolveTo(v), resolve);
-        discard desc.clearDepth(depth, 1.0);
+        if (keepDepth) discard desc.loadDepthStencil(depth, false) else discard desc.clearDepth(depth, 1.0);
         let pass = host#encoder().beginRenderPass(desc);
         host#notePass();
         let (vx, vy, vw, vh) = viewport;
@@ -75,17 +129,18 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         let epoch = WebGpuMaterials.textureEpochOf(materials);
         (if (Render3d.GpuSpans.skipsColorDraws()) Nil else carried) |> List.forEach(c -> WebGpuStatic.runBundle(statics, gpu, Array.get(0, gen), c, bundleKey, sceneGroup, epoch, bundleTarget, (commands, groups) -> {
             commands.setVertexBuffer(1, c#instances, 0i64, c#instances.size());
-            let mp = materialPassOf(r, target, staged, { base = 0, values = c#values, programs = c#programs, groups = groups, cacheable = false });
+            let mp = materialPassOf(r, target, staged, { base = 0, values = c#values, programs = c#programs, groups = groups, cacheable = false, copy = None });
             drawRows(commands, meshStore, rowDrawerOf(r, host, target, staged, mp), c#rows#list, 0)
         }, pass))
 
     /// 材質の行を描く時の値と program（base = 行の values を送った位置・groups = 作った group の控え・cacheable = group を控えて使い回すか）。
     pub def materialPassOf(r: Renderer, target: SceneTarget, staged: StagedPass,
-                       src: { base = Int32, values = Buffer, programs = Vector[Option[WebGpuMaterials.Program]], groups = Ref[List[BindGroup], Static], cacheable = Bool }): WebGpuMaterials.MaterialPass \ IO =
+                       src: { base = Int32, values = Buffer, programs = Vector[Option[WebGpuMaterials.Program]], groups = Ref[List[BindGroup], Static], cacheable = Bool,
+                              copy = Option[WebGpuMaterials.CopyBinding] }): WebGpuMaterials.MaterialPass \ IO =
         let {poseLayout = poseLayout | _} = bindingsOf(r);
         { base = src#base, values = src#values, programs = src#programs, format = target#format, samples = target#samples, sceneLayout = sceneLayoutOf(r, layoutCodeOf(staged#variant)),
           poseLayout = poseLayout, hasPoses = Option.nonEmpty(staged#poseGroup), bound = Ref.fresh(Static, BoundPipeline.Unbound), groupRow = Array#{-1} @ Static,
-          groups = src#groups, cacheable = src#cacheable }
+          groups = src#groups, cacheable = src#cacheable, copy = src#copy }
 
     /// 場面の pass の行を描く時に pipeline と group を付ける関数の組（材質の行は mp の値と program で付ける）。
     pub def rowDrawerOf(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, mp: WebGpuMaterials.MaterialPass): RowDrawer =

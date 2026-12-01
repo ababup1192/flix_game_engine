@@ -69,7 +69,7 @@ pub mod Render3d.WebGpuRenderer.Preloader {
         let allocator = countingAllocator(r);
         let mp = { base = 0, values = WebGpuMaterials.valuesBufferOf(materials), programs = Vector.empty(), format = RenderTarget.Format.Rgba8Unorm, samples = 1,
                    sceneLayout = sceneLayout, poseLayout = poseLayout, hasPoses = false, bound = Ref.fresh(Static, BoundPipeline.Unbound), groupRow = Array#{-1} @ Static,
-                   groups = WebGpuMaterials.frameGroupsOf(materials), cacheable = false };
+                   groups = WebGpuMaterials.frameGroupsOf(materials), cacheable = false, copy = None };
         let noteBuild = name -> noteMaterialBuild(counts, name, FrameDiagnostics.BuildReason.First);
         let missing = name -> Render3d.ScenePlan.warnOnce(planner, "preload:" + name, Render3d.Preload.missingTextureLine(name));
         let textures = groups |> List.flatMap(vg -> {

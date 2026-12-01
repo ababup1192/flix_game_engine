@@ -56,11 +56,12 @@ pub mod Render3d.WebGpuRenderer {
     /// 場面 1 つの描き先と、その場面の値の buffer と bind group（2D の描き手の描き先の鍵とそのコマの場面の番号ごとに 1 つ・大きさか形式か標本が変われば作り直す）。
     /// color = 貼る時に読む 1 標本の texture・msaa = 標本つきの描き先（標本 1 なら None）・depth = 深度（DEPTH24_PLUS）・
     /// sceneValues = Render3dWgsl の R3dScene・camera = R3dCamera・sceneGroup = group 0・paste = 貼る矩形（WebGpuShader.sceneWgsl の Paste）・pasteGroup = 貼る形の group 1・
-    /// lightValues = 変種の場面の R3dLight（Render3dWgsl.variantDeclarations。既定の場面は読まない）。
+    /// lightValues = 変種の場面の R3dLight（Render3dWgsl.variantDeclarations。既定の場面は読まない）・copy = 不透明の写しの作業の絵（写しを読む材質のある場面が初めて写す時に作る）。
     type alias SceneTarget = {
         width = Int32, height = Int32, format = RenderTarget.Format, samples = Int32,
         color = Texture, msaa = Option[Texture], depth = Texture,
-        sceneValues = Buffer, camera = Buffer, sceneGroup = BindGroup, paste = Buffer, pasteGroup = BindGroup, lightValues = Buffer, aoValues = Buffer
+        sceneValues = Buffer, camera = Buffer, sceneGroup = BindGroup, paste = Buffer, pasteGroup = BindGroup, lightValues = Buffer, aoValues = Buffer,
+        copy = Ref[Option[Render3d.WebGpuScreenPasses.OpaqueCopyTargets], Static]
     }
 
     /// 2D の描き手から借りる物。encoder = 今のコマの encoder・notePass = encoder に pass を 1 つ積んだと知らせる・
@@ -585,7 +586,7 @@ pub mod Render3d.WebGpuRenderer {
         let {carried = carried, scene = scene, sceneGroup = sceneGroup, targetKey = targetKey, variant = variant} = p;
         staged#passes |> List.forEach(match (spec, list, valuesBase) ->
             encodeScene(r, host, target, { spec = spec, list = list, instanceBase = staged#instanceBase, valuesBase = valuesBase, poseGroup = staged#poseGroup,
-                                           sceneGroup = sceneGroup, sky = WebGpuSky.isDrawn(scene), carried = carried, targetKey = targetKey, variant = variant },
+                                           sceneGroup = sceneGroup, sky = WebGpuSky.isDrawn(scene), carried = carried, targetKey = targetKey, variant = variant, scene = scene },
                         { color = drawn.defaultView(), resolve = msaa |> Option.map(_ -> color.defaultView()),
                           clear = Some(clearOf(spec, scene)), depth = depth.defaultView(), viewport = full, scissor = full }))
 
@@ -704,9 +705,9 @@ pub mod Render3d.WebGpuRenderer {
 
     /// encodeScene が描く pass 1 つ。valuesBase = 行の values を送った位置（バイト）・poseGroup = 姿勢の group 2・sceneGroup = 場面の group 0（sceneGroupOf）・
     /// sky = 色の pass の頭で空を描くか（WebGpuSky.isDrawn）・carried = 場面の持ち越した集まり（空の後・行の前に描く）・targetKey = 描き先の鍵の字・
-    /// variant = 場面の pass の変種（passVariantOf。pass の pipeline の group 0 の layout と frag を決める）。
+    /// variant = 場面の pass の変種（passVariantOf。pass の pipeline の group 0 の layout と frag を決める）・scene = 場面（写しの pass が射影の行列を読む）。
     type alias StagedPass = { spec = ScenePassSpec, list = SceneList, instanceBase = Int32, valuesBase = Int32, poseGroup = Option[BindGroup], sceneGroup = BindGroup,
-                              sky = Bool, carried = List[Carried], targetKey = String, variant = ShaderVariant }
+                              sky = Bool, carried = List[Carried], targetKey = String, variant = ShaderVariant, scene = Scene3d.Scene3dCmd }
 
     /// 場面を描く pass の描き先。color = 描く view・resolve = 標本つきの描き先なら resolve する先・clear = 消す色（None なら前の中身に描き足す）・
     /// depth = 深度の view（いつも 1 で消す）・viewport と scissor = 描き先の左上が原点の (x, y, 幅, 高さ)。
