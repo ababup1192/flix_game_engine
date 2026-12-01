@@ -146,7 +146,7 @@ func TestTemplateSrcRunsOnlyThatTemplate(t *testing.T) {
 		"make lint",
 		"make lint ONLY=template-rules",
 		"make precommit-dry FILES_FROM=" + filesFrom,
-		"make render-all",
+		"make render-par",
 		"make test JOBS=1 PKGS=rpg-starter",
 	})
 }
@@ -169,7 +169,7 @@ func TestEngineWorldSrcSkipsOtherLayers(t *testing.T) {
 		"make lint",
 		"make lint ONLY=template-rules",
 		"make precommit-dry FILES_FROM=" + filesFrom,
-		"make render-all",
+		"make render-par",
 		"make sync-engine-full",
 		"make sync-engine-full-web",
 		"make test JOBS=6 PKGS='engine_world hd2d-starter hd2d_town retro3d-horror-starter rpg-starter sound-novel-starter tidepool-starter'",
