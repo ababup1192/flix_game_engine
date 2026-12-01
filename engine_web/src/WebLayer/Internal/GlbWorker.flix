@@ -60,14 +60,18 @@ pub mod WebLayer.Internal.GlbWorker {
         }
 
     /// 鍵（道と版）の glb を Worker で解いた結果（LoadProgress.AssetDownloads#preparsedOf）。まだ・無い・解けなかった時は None。
+    /// 起動の glb で Worker が解いている最中なら、結果が届くか上限が来るまで止まる（その間は頁へ手を返す）。後回しの glb は待たない。
     pub def preparsedOf(key: String): Option[LoadProgress.Preparsed] \ IO =
+        GlbWorkerJs.awaitParsed(key);
         if (not GlbWorkerJs.hasParsed(key)) None
         else {
             let text = GlbWorkerJs.text(key);
             let strings = startsOf(intsOf(key, "strLens")) |> Vector.map(span -> String.slice(start = fst(span), end = fst(span) + snd(span), text));
-            let f64s = startsOf(intsOf(key, "f64Lens")) |> slicesOf(GlbWorkerJs.floats(key, "f64"));
-            let i32s = startsOf(intsOf(key, "i32Lens")) |> slicesOf(GlbWorkerJs.ints(key, "i32"));
-            Some(LoadProgress.Internal.makePreparsed({ strings = strings, ints = intsOf(key, "ints"), floats = floatsOf(key, "floats"), f64s = f64s, i32s = i32s }))
+            let f64s = startsOf(intsOf(key, "f64Lens")) |> Vector.map(span -> floatsPart(key, "f64", span));
+            let i32s = startsOf(intsOf(key, "i32Lens")) |> Vector.map(span -> intsPart(key, "i32", span));
+            let parts = LoadProgress.Internal.makePreparsed({ strings = strings, ints = intsOf(key, "ints"), floats = floatsOf(key, "floats"), f64s = f64s, i32s = i32s });
+            GlbWorkerJs.takeParsed(key);
+            Some(parts)
         }
 
     def intsOf(key: String, field: String): Vector[Int32] \ IO = unchecked_cast(GlbWorkerJs.ints(key, field) as Vector[Int32])
@@ -79,12 +83,10 @@ pub mod WebLayer.Internal.GlbWorker {
         let (_, spans) = Vector.foldLeft((acc, n) -> { let (at, out) = acc; (at + n, (at, n) :: out) }, (0, Nil), lengths);
         List.toVector(List.reverse(spans))
 
-    /// all を spans で切った配列の並び。
-    def slicesOf(all: Array[t, Static], spans: Vector[(Int32, Int32)]): Vector[Vector[t]] \ IO =
-        spans |> Vector.map(span -> {
-            let (start, length) = span;
-            let part = Array.copyOfRange(Static, start, start + length, all);
-            let v: Vector[t] = unchecked_cast(part as Vector[t]);
-            v
-        })
+    /// 結果の欄 field を span（始まり, 長さ）で切った配列（欄全体を写してから切り直さず、1 本ずつ写す）。
+    def floatsPart(key: String, field: String, span: (Int32, Int32)): Vector[Float64] \ IO =
+        unchecked_cast(GlbWorkerJs.floatsPart(key, field, fst(span), snd(span)) as Vector[Float64])
+
+    def intsPart(key: String, field: String, span: (Int32, Int32)): Vector[Int32] \ IO =
+        unchecked_cast(GlbWorkerJs.intsPart(key, field, fst(span), snd(span)) as Vector[Int32])
 }

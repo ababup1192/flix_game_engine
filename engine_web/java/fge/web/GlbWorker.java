@@ -136,6 +136,53 @@ public final class GlbWorker {
     @JSBody(params = {"key", "field"}, script = "return fgeGlbParsedOf(key)[field];")
     private static native Float64Array floatField(String key, String field);
 
+    /** 起動の glb を Worker が解いている最中で、結果を待つ価値がある鍵か（後回しの glb・Worker を使えない時は偽）。 */
+    @JSBody(params = {"key"}, script = "return fgeGlbParsedWillWait(key);")
+    private static native boolean willWait(String key);
+
+    /** 結果が届く・失敗・上限のどれかで呼ばれる。 */
+    @JSFunctor
+    private interface Settled extends JSObject {
+        void settled();
+    }
+
+    @JSBody(params = {"key", "done"}, script = "fgeGlbParsedWait(key, done);")
+    private static native void startWait(String key, Settled done);
+
+    @Async
+    private static native int waitParsed(String key);
+
+    private static void waitParsed(String key, AsyncCallback<Integer> callback) {
+        startWait(key, () -> callback.complete(0));
+    }
+
+    /** 起動の glb の結果が Worker から届くまで止まる（上限は頁の fgeGlbBootWaitLimitMs。待つ必要が無い鍵はすぐ戻る）。 */
+    public static void awaitParsed(String key) {
+        if (willWait(key)) {
+            waitParsed(key);
+        }
+    }
+
+    /** 起動の glb の解いた形を、引き終えた後に表から捨てる。 */
+    @JSBody(params = {"key"}, script = "fgeGlbParsedTake(key);")
+    public static native void takeParsed(String key);
+
+    @JSBody(params = {"key", "field", "start", "length"}, script = "return fgeGlbParsedOf(key)[field].subarray(start, start + length);")
+    private static native Int32Array intSlice(String key, String field, int start, int length);
+
+    @JSBody(params = {"key", "field", "start", "length"}, script = "return fgeGlbParsedOf(key)[field].subarray(start, start + length);")
+    private static native Float64Array floatSlice(String key, String field, int start, int length);
+
+    /** 結果の数の並びの欄の一部（i32）。1 本ずつ写す（欄全体を写してから切り直さない）。 */
+    public static int[] intsPart(String key, String field, int start, int length) {
+        return intSlice(key, field, start, length).copyToJavaArray();
+    }
+
+    /** 結果の小数の並びの欄の一部（f64）。 */
+    public static double[] floatsPart(String key, String field, int start, int length) {
+        return floatSlice(key, field, start, length).copyToJavaArray();
+    }
+
     /** 結果の数の並びの欄（strLens・ints・f64Lens・i32・i32Lens）。 */
     public static int[] ints(String key, String field) {
         return intField(key, field).copyToJavaArray();

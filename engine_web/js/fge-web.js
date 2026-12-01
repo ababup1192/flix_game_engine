@@ -2104,7 +2104,8 @@ function fgeDeferredStart() {
   if (fgeDeferred.started || !fgeDeferred.wasmReady || !fgeDeferred.bootReady) return;
   fgeDeferred.started = true;
   fgeDeferred.queue = fgeDeferred.entries.filter(function (e) { return e.state === "queued"; });
-  if (fgeDeferred.entries.some(fgeGlbWorkerWants)) fgeGlbWorkerEnsure();
+  if (fgeDeferred.entries.some(fgeGlbWorkerWants) || fgeGlbBootEntries.some(fgeGlbWorkerWants)) fgeGlbWorkerEnsure();
+  fgeGlbBootParse();
   fgeDeferredPump();
 }
 function fgeDeferredPump() {
@@ -2184,6 +2185,60 @@ var fgeGlbWorkerIdleMs = 10000;
 var fgeGlbWorkerTimeoutMs = 30000;
 
 function fgeGlbWorkerExpected() { return fgeDeferred.entries.some(fgeGlbWorkerWants); }
+
+// ── 起動の束の glb（後回しでない）も、押す前に Worker で解く ──
+// 起動の glb は押す前に取り終えている。押す間に解いておけば、押した後のメインは写して組むだけになる。
+// 結果は後回しの glb と同じ表（fgeGlbParsed）へ置く。wasm の Model3d.decode が同じ口（preparsedOf）で引く。
+// WhyNot: 起動の glb の道を fgeDeferred.entries へ入れない — 取る・捨てる・再取得の道（pump・release・retry）が起動の素材にまで効いてしまう。
+var fgeGlbBootEntries = [];
+var fgeGlbBootByKey = new Map();
+var fgeGlbBootWaitLimitMs = 300;
+// WhyNot: 撮る頁（capture）では頼まない — 押さずに main を呼ぶので、メインが解く間に後回しの glb が届く量が撮るコマ（N コマ目）の場面を決めている。
+// 起動の glb の解きが早く終わると場面の中身が増え、WebGL2 の頁で 64 枚の絵の上限の知らせが出る（deferred:all の頁なら今でも出る・ゲームの上限の話）。門の時刻を動かさない。
+function fgeGlbBootNote(path, bytes) {
+  if (!/\.glb$/i.test(path) || fgeCaptureFrame > 0) return;
+  var e = { path: path, file: true, image: false, sounds: [], gen: 0, state: "queued", bytes: bytes.length, boot: true, bootBytes: bytes, waiters: [] };
+  fgeGlbBootEntries.push(e);
+  fgeGlbBootByKey.set(fgeNormPath(fgePlatformKey(path)), e);
+}
+// WhyNot: project.json が届く前に頼まない — fgeGlbWorkerGltf() は最初に読んだ字を覚え、gltf の選択肢が空のまま固まる。起動の素材がそろった後（fgeDeferredStart）だけ呼ぶ。
+function fgeGlbBootParse() {
+  fgeGlbBootEntries.forEach(function (e) {
+    if (e.state !== "queued") return;
+    if (!fgeGlbWorkerParse(e, 0, e.bootBytes)) e.state = "downloaded";
+    else e.parsingId = fgeGlbWorker.nextId - 1;
+  });
+}
+// 結果を待つ価値がある鍵か。起動の glb で、Worker が解いている最中のものだけ（後回しの glb はループの中で待たない）。
+// Worker が使えない（broken・off）なら待たずにメインで解く。
+function fgeGlbParsedWillWait(key) {
+  var e = fgeGlbBootByKey.get(fgeNormPath(key));
+  var ws = fgeGlbWorker.state;
+  return e !== undefined && e.state === "parsing" && (ws === "starting" || ws === "ready");
+}
+// 結果が届く（または失敗・上限）まで待ってから done を呼ぶ。上限はここへ着いてから数える。
+// 上限を越えたら頼みを捨ててメインで解く（後から来た結果は表に置かない）。
+// WhyNot: 押した時や main を呼ぶ前に待たない — main が decode に着く頃（押して約 250 ms 後）には終わっていることが多く、先に待つと上限まで両方払う。
+function fgeGlbParsedWait(key, done) {
+  var e = fgeGlbBootByKey.get(fgeNormPath(key));
+  if (e === undefined || e.state !== "parsing") { done(); return; }
+  var timer = setTimeout(function () {
+    var w = fgeGlbWorker;
+    var p = w.pending.get(e.parsingId);
+    if (p) { w.pending.delete(e.parsingId); fgeGlbWorkerFallBack(p); }
+    console.warn("[fge] 起動の glb " + e.path + " の Worker の結果を " + fgeGlbBootWaitLimitMs + " ms 待った — メインで解く");
+  }, fgeGlbBootWaitLimitMs);
+  e.waiters.push(function () { clearTimeout(timer); done(); });
+}
+function fgeGlbBootSettled(e) {
+  if (!e.boot) return;
+  e.bootBytes = null;
+  var waiters = e.waiters;
+  e.waiters = [];
+  waiters.forEach(function (f) { f(); });
+}
+// 起動の glb の解いた形を、引いた後に表から捨てる（後回しの glb は release が捨てる。起動の素材の生のバイトは捨てない）。
+function fgeGlbParsedTake(key) { if (fgeGlbBootByKey.has(fgeNormPath(key))) fgeGlbParsed.delete(fgeNormPath(key)); }
 
 // 頁の wasm が読み込みの間に 1 度、受け渡しの道（積む → つなぐ → 表から写す）を通す時の入れ物（Worker の中の物と同じ形）。
 var fgeGlbWorkerResult = null;
@@ -2274,9 +2329,11 @@ function fgeGlbWorkerParse(e, gen, bytes) {
 function fgeGlbWorkerFallBack(p) {
   clearTimeout(p.timer);
   if (p.e.gen !== p.gen || p.e.state !== "parsing") return;
-  fgePreholdGlbImages(p.e.path, p.bytes);
+  // WhyNot: 起動の glb の絵を取り直さない — 取った時に fgePreholdGlbImages を通してある。
+  if (!p.e.boot) fgePreholdGlbImages(p.e.path, p.bytes);
   p.e.state = "downloaded";
-  fgeDeferredNote(p.e);
+  if (!p.e.boot) fgeDeferredNote(p.e);
+  fgeGlbBootSettled(p.e);
 }
 
 // Worker を止め、残りの頼みを全部メインへ戻す（この頁ではもう Worker を使わない）。
@@ -2330,7 +2387,8 @@ function fgeGlbWorkerOnMessage(ev) {
       if (fgeImages.has(id)) g.bitmap.close(); else fgeImages.set(id, g.bitmap);
     });
     p.e.state = "downloaded";
-    fgeDeferredNote(p.e);
+    if (!p.e.boot) fgeDeferredNote(p.e);
+    fgeGlbBootSettled(p.e);
   } else {
     clearTimeout(p.timer);
     fgeGlbWorkerCloseImages(m);
@@ -2583,6 +2641,7 @@ async function fgeBoot() {
       var bytes = await fgeFetchAsset(path);
       fgeAssets.set(fgeNormPath(path), bytes);
       fgePreholdGlbImages(fgeNormPath(path), bytes);
+      fgeGlbBootNote(fgeNormPath(path), bytes);
     };
   }).concat(sounds.map(function (s) {
     return async function () {

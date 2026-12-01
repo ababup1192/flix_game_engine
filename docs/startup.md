@@ -176,7 +176,8 @@ App.make(...)
   `Covered` は 1 本目の後も ms に満たない間 2 本目を始めるので（2 束で約 70 ms）、暗転中とマップを開いている間だけにする（手本は retro3d-horror-starter の `Controls.decodeBudget`）。
   ブラウザの後回しの glb は、頁が Web Worker で先に解いてから「届いた」と言い、`Model3d.decode` は組むだけになる（M4 Pro の Chrome で primitive 200 個前後の束 1 つが
   4 ms 前後・頂点 5 万の束で 7 ms 前後・CPU 4 倍の絞りで 15〜20 ms / 28〜32 ms。[web-export.md](web-export.md) の「後回しの glb を Web Worker で解く」）。上の 35 ms 前後と `costMs` の目安は
-  Worker を使わない道（`?fge=noworker`・Worker を作れない頁）と、起動の束（後回しにしない glb）の値。
+  Worker を使わない道（`?fge=noworker`・Worker を作れない頁）の値。起動の束（後回しにしない glb）も押す前に Worker で解くので、押した後のメインは組むだけになる
+  （retro3d の 2 本で CPU 4 倍の headless 約 380〜470 → 約 100 ms）。
   ブラウザでは届いた 2D の絵を登録する量も同じ予算に従う（step が毎コマ `AssetDownloads#setBudget` へ渡し、登録に使った ms は
   `AssetDownloads#spentMs` で解く側の ms に足すので、1 コマで予算を 2 回使わない）。グループが複数あっても、前のグループが使った ms を次へ渡すので予算は 1 コマに 1 つ。
 - 解いた鍵の道の生のバイトは捨てる（`AssetDownloads#release`。まだ解いていない鍵も使う道は残す）。捨てた道は `stateOf` が `Queued` と言い、

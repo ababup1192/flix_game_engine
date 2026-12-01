@@ -441,7 +441,12 @@ Worker はゲームと同じ wasm を起こし、`WebLayer.withProject3d` の入
 - Worker の中の知らせ（`console.warn`・`console.error`）は頁へ送り、`[glb-worker]` を頭に付けて出す（`?fge=errors` に載る）
 - Worker は wasm を自分で取る（gzip の道は同じ `classes.wasm?v=` でブラウザのコンパイル済みのコードを使い回す・brotli の道は `.br` を取って Worker の中で解く）。
   頁が先に取っているので HTTP のキャッシュか Service Worker から来る（Service Worker は Worker の取る物も受け持つ）。COOP / COEP は要らない（SharedArrayBuffer を使わない）
-- 起動の束（`web.deferred` に入れない glb）と、ゲームが自分で作るバイトは今まで通りメインで解く
+- 起動の束（`web.deferred` に入れない glb）も、押す前（wasm と起動の素材がそろった時）に同じ Worker へ頼んで解く。結果は同じ表に置かれ、`Model3d.decode` が同じ口で引く。
+  押した時に解き終えていなければ、`decode` に着いた所で結果を待つ（Worker が起動中でも待つ。上限は着いてから 300 ms・超えたらメインで解き、後から来た結果は捨てる。
+  Worker が使えない（`broken`・`off`）時は待たずにメインで解く）。待つのは起動の glb だけで、`web.deferred` の glb はループの中で待たない。引いた結果はその場で捨てる。
+  retro3d（起動の glb 2 本・1.4 MB）で、押した後のメインの glTF は CPU 4 倍の headless で約 380〜470 ms から約 100 ms（押して→最初のコマは約 1.15〜1.4 秒から約 0.84 秒）。
+  撮る頁（`capture:N`・`web-load-check` の頁）は押さずに main を呼び、メインが解く間に後回しの glb が届く量が撮るコマの場面を決めているので、起動の glb を Worker へ頼まない（門の時刻を動かさない。
+  Worker の道の確かめは、押す操作のある頁（`bin/fge web-perf` ほか）と `?fge=noworker` との比べで取る）。ゲームが自分で作るバイトは今まで通りメインで解く
 - `WebLayer.withProject`（2D の入口）のゲームは Worker を持たない（頁は Worker の失敗を受けてメインで解く）
 - メモリ: 2 つ目の wasm の instance（Worker）と、Worker の結果（頂点は Float64 で glb の倍ほど）を頁が持つ。結果は鍵を解いた後の `AssetDownloads#release`（BackgroundLoad が呼ぶ）で捨てるので、release を呼ばずに読むゲームでは glb のバイトと二重に残る
 
