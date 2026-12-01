@@ -13,8 +13,8 @@
     "b": 0.06
   },
   "maxDeltaTime": 0.05,
-  "// scene3dTextureBudgetCount": "校舎の glb が持つ別々の絵は 71 枚あり、間引く物の材質も毎コマ引くので全部が「今使っている」扱いになる。engine の既定 64 のままだと使用中の絵まで捨てて黒く読むため、余裕を見て 128 にする。合計は 10 MB 未満で scene3dTextureBudgetMB（256）には遠い。絵を atlas に寄せて枚数を減らさない — 材質ごとに UV を張り直すことになり画素が変わる。",
-  "scene3dTextureBudgetCount": 128,
+  "// scene3dTextureBudgetCount": "校舎の glb が持つ別々の絵は 71 枚あり、間引く物の材質も毎コマ引くので全部が「今使っている」扱いになる。engine の既定 64 のままだと使用中の絵まで捨てて黒く読む。WebGPU の描き手は同じ場面で 132 枚を数えるので、128 でも足りず、余裕を見て 256 にする。合計は 10 MB 未満で scene3dTextureBudgetMB（256）には遠い。絵を atlas に寄せて枚数を減らさない — 材質ごとに UV を張り直すことになり画素が変わる。",
+  "scene3dTextureBudgetCount": 256,
   "textures": [
     {
       "name": "floor_label_1f",
