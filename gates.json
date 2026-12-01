@@ -26,7 +26,7 @@
     {"id": "flix-work", "about": "触ったパッケージの型検査（素の bin/flix check）", "cmd": "bin/fge hook-flix-work（Stop の hook）", "select": "never", "input": {"suffixes": [".flix"]}, "runs": ["hook"], "time": "1s"},
     {"id": "go-build", "noReuse": "bin/fge-go を作るのが目的の副作用の門で、緑でも bin/ が消えていれば作り直す", "about": "go/ を bin/fge-go と配る先ごとの 5 種に組む（go の変更は作り直すまで門に効かない）", "make": "go-build", "select": "go", "runs": ["manual"], "time": "30s", "prereq": true},
     {"id": "go-test", "about": "go/ のテスト（PKG=<名前>,… で go/internal/<名前> だけ・. は main。FRESH=<名前>,… はその分を -count=1 で流し直す）", "make": "go-test", "select": "go", "runs": ["manual"], "time": "5〜10s（cache あり。tape を FRESH にすると約 5 分）"},
-    {"id": "render-all", "about": "テンプレートの gallery を描き直す（生成）", "make": "render-all", "select": "package", "runs": ["manual"], "time": "2m30s"},
+    {"id": "render-all", "about": "テンプレートの gallery を描き直す（生成・make render-par でテンプレートを並べて流す）", "make": "render-par", "select": "package", "runs": ["manual"], "time": "8m30s（hd2d-starter の 4 枚で決まる）"},
     {"id": "refactor-smoke", "about": "engine の新しい型を使う小さな場面で check・refactor・flixlint が通るか", "make": "refactor-smoke", "input": {"prefixes": ["testdata/refactor-smoke/"]}, "docsInput": {"prefixes": ["docs/api-digest.md", "docs/api-digest/"]}, "runs": ["manual"], "time": "27s"},
     {"id": "baseline-check", "noReuse": "基準（PARITY_BASELINE・木の外）との比べで決まる", "about": "基準の版（bench/baseline）との比べ", "make": "baseline-check", "select": "hold", "hold": "基準の版（bench/baseline）との比べ。版を上げる段の終わりと描き手を触った後に手で", "runs": ["manual"], "time": "?"},
     {"id": "check-external", "noReuse": "外のゲームの写しと基準（木の外）で決まる", "about": "外のゲームの型検査（置き場の fpkg で）", "make": "check-external", "select": "hold", "hold": "外のゲームの写しと基準の版（bench/baseline）を要る。版を上げる段の終わりに手で", "runs": ["manual"], "time": "?"},
