@@ -16,7 +16,8 @@ mod Render3d.TestMeshTable {
     /// 呼ばれた順を控える MeshAllocator（頂点の数は形のまま）。
     def recordingAllocator(log: Ref[List[String], Static]): MeshTable.MeshAllocator =
         { create = (h, mesh) -> { Ref.put("create ${h}" :: Ref.get(log), log); Mesh3d.vertexCount(mesh) },
-          destroy = h -> Ref.put("destroy ${h}" :: Ref.get(log), log) }
+          destroy = h -> Ref.put("destroy ${h}" :: Ref.get(log), log),
+          ensureTangents = (_, _) -> () }
 
     def destroyRecorder(log: Ref[List[String], Static]): Int32 -> Unit \ IO = h -> Ref.put("destroy ${h}" :: Ref.get(log), log)
 

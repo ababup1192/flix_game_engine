@@ -14,12 +14,12 @@ mod Render3d.WebGpuRows {
     import java.nio.ByteBuffer
     import java.nio.ByteOrder
     use Render3d.MeshTable
-    use Render3d.SceneList.{SceneList, SceneRowKind, breakSlotAt, countAt, firstInstanceAt, headAt, kindAt, meshAt, rowCountOf, valuesAt}
+    use Render3d.SceneList.{SceneList, SceneRowKind, breakSlotAt, countAt, firstInstanceAt, flagNormalMap, hasFlag, headAt, kindAt, meshAt, rowCountOf, valuesAt}
 
     /// GPU に置いた形 1 つ。vertices = 頂点を交互に並べた buffer（並びはこのファイルの頭）・stride = 頂点 1 つのバイト数・
-    /// hasUv = uv とタンジェントを持つ（36 バイト目から）・uv2At = 2 本目の uv の位置（バイト・2 本目の uv つきの形だけ）・
+    /// hasUv = uv とタンジェントの欄を持つ（36 バイト目から）・tangented = タンジェントの欄に値を書いた（法線マップの材質で描く形だけ。それ以外は 0 のまま）・uv2At = 2 本目の uv の位置（バイト・2 本目の uv つきの形だけ）・
     /// skinAt = ジョイントの番号と重みの位置（バイト・重みつきの形だけ）・indices = 添え字（u32）。
-    pub type alias MeshBuffers = { vertices = Buffer, indices = Buffer, indexCount = Int32, vertexCount = Int32, stride = Int32, hasUv = Bool,
+    pub type alias MeshBuffers = { vertices = Buffer, indices = Buffer, indexCount = Int32, vertexCount = Int32, stride = Int32, hasUv = Bool, tangented = Ref[Bool, Static],
                                    uv2At = Option[Int32], skinAt = Option[Int32] }
 
     /// 形の表の番号 → GPU に置いた形。
@@ -48,7 +48,8 @@ mod Render3d.WebGpuRows {
           destroy = handle -> {
               Map.get(handle, Ref.get(store)) |> Option.forEach(destroyMesh);
               Ref.put(Map.remove(handle, Ref.get(store)), store)
-          } }
+          },
+          ensureTangents = (handle, mesh) -> Map.get(handle, Ref.get(store)) |> Option.forEach(buffers -> writeTangents(gpu, buffers, mesh)) }
 
     /// 形 mesh の頂点 1 つの float の数（並びはこのファイルの頭）。
     pub def floatsPerVertex(mesh: Mesh3d.Mesh3d): Int32 =
@@ -61,8 +62,12 @@ mod Render3d.WebGpuRows {
     def skinFloatAt(mesh: Mesh3d.Mesh3d): Int32 =
         9 + (if (Option.isEmpty(Mesh3d.uvs(mesh))) 0 else 6) + (if (Option.isEmpty(Mesh3d.uvs2(mesh))) 0 else 2)
 
-    /// 形の頂点を版の並びで交互に詰める（タンジェントの無い uv つきの形は 0 のタンジェント）。
-    pub def interleaveVersion(mesh: Mesh3d.Mesh3d): Array[Float32, Static] \ IO =
+    /// 形の頂点を版の並びで交互に詰める（タンジェントも詰める。タンジェントの無い uv つきの形は 0 のタンジェント）。
+    pub def interleaveVersion(mesh: Mesh3d.Mesh3d): Array[Float32, Static] \ IO = interleaveWith(mesh, true)
+
+    /// interleaveVersion の、タンジェントの欄を詰めるかを選ぶ版（偽なら 0 のまま）。
+    // WhyNot: 偽の時に Mesh3d.tangents を呼ばない — 初めて呼ぶ時に全頂点のタンジェントを計算するので、法線マップを使わない形の上げが重くなる。
+    def interleaveWith(mesh: Mesh3d.Mesh3d, withTangents: Bool): Array[Float32, Static] \ IO =
         let n = Mesh3d.vertexCount(mesh);
         let width = floatsPerVertex(mesh);
         let out = Array.repeat(Static, Int32.max(1, n * width), 0.0f32);
@@ -73,7 +78,7 @@ mod Render3d.WebGpuRows {
         put(6, 3, Mesh3d.colors(mesh));
         Mesh3d.uvs(mesh) |> Option.forEach(uvs -> {
             put(9, 2, uvs);
-            Mesh3d.tangents(mesh) |> Option.forEach(put(11, 4))
+            if (withTangents) Mesh3d.tangents(mesh) |> Option.forEach(put(11, 4)) else ()
         });
         Mesh3d.uvs2(mesh) |> Option.forEach(put(uv2FloatAt(mesh), 2));
         let skinAt = skinFloatAt(mesh);
@@ -86,7 +91,7 @@ mod Render3d.WebGpuRows {
     // WhyNot: 添え字を 1 つずつ詰めない — Flix の Vector は JVM の int[] のままで、1 回で写せる（WebGpuPaint.argbBytes と同じ）。
     def uploadMesh(gpu: WebGpu, mesh: Mesh3d.Mesh3d): MeshBuffers \ IO =
         let n = Mesh3d.vertexCount(mesh);
-        let vertices = interleaveVersion(mesh);
+        let vertices = interleaveWith(mesh, false);
         let indices = Mesh3d.indices(mesh);
         let indexCount = Vector.length(indices);
         let vertexBytes = 4 * Array.length(vertices);
@@ -100,7 +105,20 @@ mod Render3d.WebGpuRows {
         let indexBuffer = gpu.createBuffer("fge mesh3d indices", Int32.toInt64(indexBytes), Int32.bitwiseOr(BufferUsage.INDEX, BufferUsage.COPY_DST));
         gpu.writeBuffer(indexBuffer, 0i64, indexData, 0, indexBytes);
         { vertices = vertexBuffer, indices = indexBuffer, indexCount = indexCount, vertexCount = n, stride = 4 * floatsPerVertex(mesh),
-          hasUv = Option.nonEmpty(Mesh3d.uvs(mesh)), uv2At = Mesh3d.uvs2(mesh) |> Option.map(_ -> 4 * uv2FloatAt(mesh)), skinAt = Mesh3d.skinJoints(mesh) |> Option.map(_ -> 4 * skinFloatAt(mesh)) }
+          hasUv = Option.nonEmpty(Mesh3d.uvs(mesh)), tangented = Ref.fresh(Static, false), uv2At = Mesh3d.uvs2(mesh) |> Option.map(_ -> 4 * uv2FloatAt(mesh)), skinAt = Mesh3d.skinJoints(mesh) |> Option.map(_ -> 4 * skinFloatAt(mesh)) }
+
+    /// 形のタンジェントの欄を、上げてある頂点の buffer へ書く（書いてある・uv の無い形は何もしない）。法線マップの材質で描く前に呼ぶ。
+    // WhyNot: 法線マップの有無で頂点の並び（stride）を変えない — stride ごとに pipeline が要り、同じ形を後から法線マップの材質で描く時に buffer と形の番号の付け替えが要る。
+    def writeTangents(gpu: WebGpu, buffers: MeshBuffers, mesh: Mesh3d.Mesh3d): Unit \ IO =
+        if (Ref.get(buffers#tangented) or not buffers#hasUv) ()
+        else {
+            Ref.put(true, buffers#tangented);
+            let vertices = interleaveWith(mesh, true);
+            let vertexBytes = 4 * Array.length(vertices);
+            let vertexData = ByteBuffer.allocateDirect(vertexBytes).order(ByteOrder.LITTLE_ENDIAN);
+            discard vertexData.asFloatBuffer().put(vertices);
+            gpu.writeBuffer(buffers#vertices, 0i64, vertexData, 0, vertexBytes)
+        }
 
     def destroyMesh(e: MeshBuffers): Unit \ IO =
         e#vertices.destroy();
@@ -124,7 +142,11 @@ mod Render3d.WebGpuRows {
         }
 
     def uploadRow(up: Uploads, list: SceneList, row: Int32): Unit \ IO =
-        if (kindAt(list, row) == SceneRowKind.Billboard) () else discard MeshTable.ensure(up#table, up#allocator, up#gen, headAt(list, row)#fields#mesh);
+        if (kindAt(list, row) == SceneRowKind.Billboard) () else {
+            let mesh = headAt(list, row)#fields#mesh;
+            let handle = MeshTable.ensure(up#table, up#allocator, up#gen, mesh);
+            if (hasFlag(list, row, flagNormalMap())) (up#allocator#ensureTangents)(handle, mesh) else ()
+        };
         // WhyNot: 末尾を呼び出しで終えない — 行が物の数だけある場面で uploadRowsFrom のループが JIT から外れる（docs/performance.md の 13 節）。
         ()
 

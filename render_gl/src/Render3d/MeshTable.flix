@@ -14,10 +14,12 @@ mod Render3d.MeshTable {
     // WhyNot: 形を強い参照で持たない — ゲームが手放した形の頂点を、置き場の上限で捨てるまで CPU にも抱え続ける。
     pub type alias Slot = { handle = Int32, vertexCount = Array[Int32, Static], lastUsed = Array[Int64, Static], shape = WeakReference[Object] }
 
-    /// backend が形を作る・捨てる関数の組。create(番号, 形) = 形を GPU に作って番号で控え、頂点の数を返す・destroy(番号) = 捨てる。
+    /// backend が形を作る・捨てる関数の組。create(番号, 形) = 形を GPU に作って番号で控え、頂点の数を返す・destroy(番号) = 捨てる・
+    /// ensureTangents(番号, 形) = 法線マップの材質で描く形のタンジェントを、まだ GPU に無ければ上げる（GL は形の作りで済むので何もしない）。
     pub type alias MeshAllocator = {
         create = (Int32, Mesh3d.Mesh3d) -> Int32 \ IO,
-        destroy = Int32 -> Unit \ IO
+        destroy = Int32 -> Unit \ IO,
+        ensureTangents = (Int32, Mesh3d.Mesh3d) -> Unit \ IO
     }
 
     /// 表。slots = 鍵 → 控え・free = 捨てた後に使い回す番号・next = まだ使っていない一番小さい番号（要素 1 つ）・vertexTotal = 作った形の頂点の合計（要素 1 つ）・

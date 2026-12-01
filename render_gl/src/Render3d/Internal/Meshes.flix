@@ -38,7 +38,8 @@ pub mod Render3d.Internal.Meshes {
           destroy = handle -> {
               Map.get(handle, Ref.get(meshEntriesRef)) |> Option.forEach(deleteMesh(gl));
               Ref.put(Map.remove(handle, Ref.get(meshEntriesRef)), meshEntriesRef)
-          } }
+          },
+          ensureTangents = (_, _) -> () }
 
     /// 形を GPU へ上げる（位置・法線・色を 9 個ずつ交互に並べた vbo と、添え字の ibo）。
     pub def uploadMesh(gl: GlContext, mesh: Mesh3d.Mesh3d): MeshEntry \ IO =

@@ -287,6 +287,40 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
         layout.release();
         (meshes, slots, levels, firstFlushes, kept, Ref.get(flushes), errors)
 
+    /// 法線マップの無い材質で先に上げた uv つきの形は、後から法線マップの材質で描く前に ensureTangents を呼ぶとタンジェントの欄を書く（uv の無い形は書かない）。
+    @Test
+    def testTangentsAreWrittenOnlyWhenANormalMappedRowComesLater(): Unit \ {Assert, IO} =
+        match WebGpuDevice.runDawn(() -> WebGpuDevice.requestDevice()) {
+            case Err(why) =>
+                if (isSkippable(why)) {
+                    println("[scene3d-dawn] SKIP: Dawn で開かない（${why}）");
+                    Assert.assertEq(expected = 0, 0)
+                } else
+                    Assert.assertEq(expected = "Dawn の device が開ける", why)
+            case Ok(gpu) =>
+                let found = tangentedAfterUpload(gpu);
+                gpu.destroy();
+                Assert.assertEq(expected = (false, true, false, 0), found)
+        }
+
+    /// (法線マップ無しで上げた直後の欄・ensureTangents の後の欄・uv の無い形の ensureTangents の後の欄, Dawn の誤りの数)。
+    def tangentedAfterUpload(gpu: WebGpu): (Bool, Bool, Bool, Int32) \ IO =
+        let table = Render3d.MeshTable.fresh();
+        let store = Render3d.WebGpuRows.freshStore();
+        let allocator = Render3d.WebGpuRows.meshAllocator(gpu, store);
+        let plain = Render3d.FakeGl.plainTriangle();
+        let withUv = Mesh3d.withBoxUvs(1.0, plain);
+        let tangentedOf = (mesh: Mesh3d.Mesh3d) -> {
+            let handle = Render3d.MeshTable.ensure(table, allocator, 1i64, mesh);
+            Map.get(handle, Ref.get(store)) |> Option.map(b -> Ref.get(b#tangented)) |> Option.getWithDefault(true)
+        };
+        let before = tangentedOf(withUv);
+        (allocator#ensureTangents)(Render3d.MeshTable.ensure(table, allocator, 1i64, withUv), withUv);
+        let after = tangentedOf(withUv);
+        (allocator#ensureTangents)(Render3d.MeshTable.ensure(table, allocator, 1i64, plain), plain);
+        let noUv = tangentedOf(plain);
+        (before, after, noUv, gpu.errorCount())
+
     /// 上限を超えた endFrame は、先に上げた形と絵より、後で使った先に上げていない形と絵を先に捨てる（使った世代は先に上げた物の方が古い）。
     /// 上限は先に上げた形 2 つ（頂点 6）と絵 1 枚がちょうど入る大きさ。
     @Test

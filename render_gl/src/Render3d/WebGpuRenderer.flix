@@ -663,7 +663,7 @@ pub mod Render3d.WebGpuRenderer {
         let RendererData.RendererData({counts = counts, gpu = gpu | _}) = r;
         let {meshStore = meshStore | _} = storesOf(r);
         let inner = meshAllocator(gpu, meshStore);
-        { create = (handle, mesh) -> { Render3d.Counts.count(counts, Render3d.Counts.Counter.MeshUploads, 1); inner#create(handle, mesh) }, destroy = inner#destroy }
+        { create = (handle, mesh) -> { Render3d.Counts.count(counts, Render3d.Counts.Counter.MeshUploads, 1); inner#create(handle, mesh) }, destroy = inner#destroy, ensureTangents = inner#ensureTangents }
 
     /// 1 体ごとの値 instanceBytes・材質の値 valueBytes・姿勢 poseBytes（そろえの余りを含む）の、どれかが今の encoder の空きに入らないか。
     def needsFlush(r: Renderer, instanceBytes: Int32, valueBytes: Int32, poseBytes: Int32): Bool \ IO =
