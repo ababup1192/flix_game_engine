@@ -195,6 +195,11 @@ func Sin(x float64) float64 {
 	if x == 0 || math.IsInf(x, 0) || math.IsNaN(x) {
 		return math.Sin(x)
 	}
+	if v, err, ok := sinDD(x); ok {
+		if f, sure := roundedIfSure(v, err); sure {
+			return f
+		}
+	}
 	s, _ := sinCosBig(x, mathPrec)
 	return toF64(s)
 }
@@ -202,6 +207,11 @@ func Sin(x float64) float64 {
 func Cos(x float64) float64 {
 	if math.IsInf(x, 0) || math.IsNaN(x) {
 		return math.NaN()
+	}
+	if v, err, ok := cosDD(x); ok {
+		if f, sure := roundedIfSure(v, err); sure {
+			return f
+		}
 	}
 	_, c := sinCosBig(x, mathPrec)
 	return toF64(c)
