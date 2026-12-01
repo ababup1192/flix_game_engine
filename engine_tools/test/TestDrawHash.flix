@@ -303,6 +303,14 @@ mod TestDrawHash {
                           and flowing(None, 0.0) != flowing(None, 0.1) and flowing(None, 0.1) != flowing(None, 0.2)
                           and flowing(None, 0.1) != flowing(Some(layer(2.7, 0.0)), 0.1))
 
+    // 影を落とさない置いた物は鍵を変え、真に戻せば付ける前と同じ鍵になる。
+    @Test
+    def testInstanceCastShadowsChangesKeyOnlyWhenOff(): Unit \ Assert =
+        let plain = sceneKeyOf(paintedTriangle(false));
+        let quiet = sceneKeyOf(paintedTriangle(false) |> Scene3d.withInstanceCastShadows(false));
+        let back = sceneKeyOf(paintedTriangle(false) |> Scene3d.withInstanceCastShadows(false) |> Scene3d.withInstanceCastShadows(true));
+        Assert.assertTrue(plain != quiet and plain == back)
+
     // 材質の半透明（blend）と両面（doubleSided）は、それぞれ鍵を変える（偽の時は何も書かない）。
     @Test
     def testMaterialBlendAndDoubleSidedChangeKey(): Unit \ Assert =

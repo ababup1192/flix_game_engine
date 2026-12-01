@@ -61,7 +61,7 @@ mod Scenes {
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
             :: PostScenes.ambientOcclusionSkyFog3d() :: PostScenes.ambientOcclusionBackgroundFog3d() :: PostScenes.ambientOcclusionSkyDepth3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()
-            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: normalLayers3d() :: hashCollide3d() :: Nil
+            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: normalLayers3d() :: castShadowsOff3d() :: hashCollide3d() :: Nil
 
     /// B 段階の scene のうち、違う画素の数に上限を置く物（名前 → 許す画素数）。3D の場面は GL と CPU で三角形の縁の
     /// 画素の取り方と浮動小数の丸めが違い、バイトでは一致しない（docs/backend-parity.md の Shader 面と同じ扱い）。
@@ -166,6 +166,7 @@ mod Scenes {
         case "staticBatchInstances3d" => Some(100)
         case "windSway3d"      => Some(300)
         case "normalLayers3d"  => Some(2400)
+        case "castShadowsOff3d" => Some(100)
         case "hashCollide3d"   => Some(400)
         case "sameDepthOrder3d" => Some(400)
         case "pbrSpheres3d"    => Some(200)
@@ -776,6 +777,22 @@ mod Scenes {
         { name = "pointShadowPhysical3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
             Render.scene3d({ x = 0.0, y = 0.0 }, shadowed) ::
             Render.scene3d({ x = 160.0, y = 0.0 }, physical) :: Nil }
+
+    // ── 影を落とさない置いた物（Scene3d.withInstanceCastShadows）。B 段階 ──
+    // 床の上の箱の中に影つきの点光源を置く。左は箱が影を落とす（箱の外の床は暗い）・右は箱だけ影を落とさない（箱の外の床も照らされる）。
+
+    def castShadowsBoxScene(quiet: Bool): Scene3d.Scene3dCmd =
+        let lamp = { position = Vec3.v3(0.0, 1.0, 10.0), color = c8(255, 220, 180), intensity = 1.4, range = 14.0 };
+        let box = shape(boxOf(Vec3.v3(-1.5, -2.0, 8.5), Vec3.v3(1.5, 2.5, 11.5), c8(120, 120, 140)))
+            |> (if (quiet) Scene3d.withInstanceCastShadows(false) else x -> x);
+        let floor = shape(upQuad(-8.0, 8.0, 2.0, 18.0, -2.0, c8(200, 200, 200)) :: Nil);
+        Scene3d.withPointShadows({ maxShadowedLights = 1, mapSize = 256, bias = 0.03 | Scene3d.pointShadowMap() },
+                                 { pointLights = lamp :: Nil, spotLights = Nil, instances = floor :: box :: Nil | shadowScene(false) })
+
+    def castShadowsOff3d(): Scene =
+        { name = "castShadowsOff3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 0.0, y = 0.0 }, castShadowsBoxScene(false)) ::
+            Render.scene3d({ x = 160.0, y = 0.0 }, castShadowsBoxScene(true)) :: Nil }
 
     // ── scene 20: ジョイントで曲げた板（Scene3d.withPose → GL は骨つきの版のプログラム・CPU は SoftRaster3d のスキニング）。B 段階 ──
     // 縦に長い板 2 枚を、根のジョイント（下の端）と上のジョイント（真ん中）で曲げる。左は頂点の色・右は材質（縞）で、

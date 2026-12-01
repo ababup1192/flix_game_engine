@@ -291,6 +291,9 @@ mod Render3d.ScenePlan {
         levels = Array[Int32, Static], subs = Array[Int32, Static], next = Array[Int32, Static]
     }
 
+    /// 置いた物 i の影を影の地図に描くか（withInstanceCastShadows）。持ち越す集まりの影の束から外す物を選ぶ。
+    def castsShadow(i: Scene3d.Instance3d): Bool = Scene3d.instanceFieldsOf(i)#castShadows
+
     /// groupCarried の作りかけを始める（まだ 1 つも分けない）。
     pub def startCarried(planner: Planner, coverage: Bool, scene: Scene3d.Scene3dCmd, items: List[Scene3d.Instance3d]): CarriedGrouping \ IO =
         let tables = freshTables();
@@ -298,7 +301,7 @@ mod Render3d.ScenePlan {
         let variant = Render3d.ProgramKey.passVariantOf(scene);
         let placed = List.toArray(Static, items);
         let shadow = match spec {
-            case ScenePassSpec.Color       => Some(placeWorkOf(grouping(planner, tables, _ -> false, _ -> false, false, variant), placed))
+            case ScenePassSpec.Color       => Some(placeWorkOf(grouping(planner, tables, _ -> false, _ -> false, false, variant), List.toArray(Static, List.filter(castsShadow, items))))
             case ScenePassSpec.DepthOut(_) => None
         };
         { tables = tables, lit = placeWorkOf(grouping(planner, tables, _ -> false, materialWantedIn(spec), coverage, variant), placed), shadow = shadow,
@@ -710,12 +713,18 @@ mod Render3d.ScenePlan {
 
     // ── 影 ──
 
+    /// 影の地図に描く物か（半透明でなく、withInstanceCastShadows が偽でない）。
+    // WhyNot: 閉包を作らず名前の付いた関数のまま filter に渡す — 置いた物ごとに通る道で、毎コマ閉包を作らない。
+    def isShadowCasting(i: Scene3d.Instance3d): Bool =
+        let f = Scene3d.instanceFieldsOf(i);
+        f#castShadows and not Scene3d.isBlendedFields(f)
+
     /// 影を落とす光（スポットと太陽）ごとに、影の地図を描く batch を分ける。スポットの次に太陽。無ければ空。
     /// 太陽を使えない理由（Scene3d.directionalLightWarning）は、影の有無に関わらずここで鍵ごとに初回 1 回だけ知らせる（場面ごとにここを通る）。
     // WhyNot: 半透明の物に影を落とさせない — 影の地図は 0 か 1 の奥行きで、薄い色ガラスが真っ黒な影を落とす。
     def shadowPlansOf(planner: Planner, tables: Tables, scene: Scene3d.Scene3dCmd, drawn: List[Scene3d.Instance3d]): List[ShadowPlan[SpanBatch]] \ IO =
         Scene3d.directionalLightWarning(scene) |> Option.forEach(line -> warnShadowOnce(planner, "@sun:direction", line));
-        let solid = drawn |> List.filter(i -> not Scene3d.isBlendedFields(Scene3d.instanceFieldsOf(i)));
+        let solid = List.filter(isShadowCasting, drawn);
         shadowCastersOf(planner, scene) |> List.map(found -> {
             let (light, caster) = found;
             let outside = Scene3d.isOutsideFrustum(caster#frustum);

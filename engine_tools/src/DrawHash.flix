@@ -383,7 +383,7 @@ pub mod DrawHash {
         }
 
     def putInstance(out: DataOutputStream, i: Scene3d.InstanceFields): Unit \ IO = match i {
-        case { mesh = mesh, world = world, tint = tint, material = material, pose = pose, lightmap = _, name = _, ditherOpacity = ditherOpacity } =>
+        case { mesh = mesh, world = world, tint = tint, material = material, pose = pose, lightmap = _, name = _, ditherOpacity = ditherOpacity, castShadows = castShadows } =>
             putStr(out, Mesh3d.contentSha256(mesh));
             Mat4.toColumns(world) |> Vector.forEach(putF(out));
             putColor(out, tint);
@@ -394,7 +394,9 @@ pub mod DrawHash {
             putPose(out, pose);
             putLightmap(out, Scene3d.lightmapOfFields(i));
             // WhyNot: 1（既定）の時に何も書かない — 欄を足す前の置いた物の鍵の字を保ち、前からの描き出しのキャッシュを塗り直させない。
-            if (ditherOpacity != 1.0) { out.writeByte(0x64); putF(out, ditherOpacity) } else ()
+            if (ditherOpacity != 1.0) { out.writeByte(0x64); putF(out, ditherOpacity) } else ();
+            // WhyNot: 真（既定）の時に何も書かない — 欄を足す前の置いた物の鍵の字を保つ。偽は影の地図の絵が変わるので鍵を変える。
+            if (castShadows) () else out.writeByte(0x73)
     }
 
     // WhyNot: None にも印のバイトを書かない — lightmap の欄を足す前の鍵の字を保ち、lightmap の無い場面のキャッシュの PNG を塗り直させない。

@@ -1722,7 +1722,7 @@
 - 1 つの材質が読める (テクスチャ名, 補間) の組の上限（ShaderDoc.materialTexReads の並びの前から。法線マップは別枠）。
   `pub def maxMaterialTextures(): Int32`
 - 置いた物の中身。mesh = 形・world = 形の座標 → world の行列・tint = 頂点の色に掛ける色・material = 材質（None なら頂点の色）・
-  `pub type alias InstanceFields = { mesh = Mesh3d.Mesh3d, world = Mat4.Mat4, tint = Color, material = Option[Material3d], pose = Option[Pose3d.Pose3d], lightmap = Option[Lightmap], name = String, ditherOpacity = Float64 }`
+  `pub type alias InstanceFields = { mesh = Mesh3d.Mesh3d, world = Mat4.Mat4, tint = Color, material = Option[Material3d], pose = Option[Pose3d.Pose3d], lightmap = Option[Lightmap], name = String, ditherOpacity = Float64, castShadows = Bool }`
 - 3D のベイクした光（Blender などで前もって計算した光の絵。2D の Light.lightMapPass とは別）。
   `pub type alias Lightmap = { texture = String, colorSpace = Texture3d.ColorSpace, intensity = Float64, maxLevels = Int32, uvRect = Rect2.Rect2 }`
 - 置いた物（閉じた型 — 欄を後から足しても、ゲームの書いた値が壊れない）。
@@ -1732,6 +1732,8 @@
 - `pub def withTint(c: Color, i: Instance3d): Instance3d`
 - 置いた物を画素の模様で透かす（スクリーンドア）。o = 残す画素の割合（0..1 に丸める・1 で全部描く・0 で色の pass に描かない）。
   `pub def withDitherOpacity(o: Float64, i: Instance3d): Instance3d`
+- 置いた物が影の地図（太陽・スポット・点光源）に描かれるかを決める（既定 真）。偽の物は色の pass・奥行きの場面には今どおり描く。
+  `pub def withInstanceCastShadows(on: Bool, i: Instance3d): Instance3d`
 - 画素の模様で残す割合（既定 1）。
   `pub def ditherOpacityOf(i: Instance3d): Float64`
 - 色の pass に描かない物か（ditherOpacity が 0 以下。影の地図には描く）。GL・WebGPU・CPU の描き手が同じ判定を使う。
@@ -1993,7 +1995,7 @@
   `pub enum PlanEntry { case Single(Scene3d.Instance3d) case Combine(List[Scene3d.Instance3d]) }`
 - 置いた物 1 つの鍵（keysOf）。shape = 形の中身の鍵（1 回しか使わないかを数える）・unit = つなぐ単位の鍵（つながない物は None）。
   `pub type alias ItemKeys = { shape = String, unit = Option[String] }`
-- i をつないでよいか: lightmap・骨の重み・法線マップ・風の無い物で、画素の模様で透かしていない物（ditherOpacity が 1）。
+- i をつないでよいか: lightmap・骨の重み・法線マップ・風の無い物で、影を落とす物（castShadows が真）で、画素の模様で透かしていない物（ditherOpacity が 1）。
   `pub def isCombinable(i: Scene3d.Instance3d): Bool`
 - i の鍵（形の中身の鍵を初めて読む形は、ここで頂点を舐める。描き手は 1 つずつ前もって取る）。
   `pub def keysOf(i: Scene3d.Instance3d): ItemKeys`

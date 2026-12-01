@@ -570,10 +570,14 @@ pub mod SoftRaster3d {
     def sceneLightsOf(scene: Scene3d.Scene3dCmd, picked: Scene3d.Scene3dCmd, isDepth: Bool, materialTextures: Map[String, Vector[ShaderEval.TexData]],
                       solid: List[Placed]): Lights \ IO =
         let textureOf = (name: String) -> Map.get(name, materialTextures) |> Option.flatMap(Vector.head);
-        let shadow = if (isDepth) None else SoftRaster3d.ShadowMaps.shadowOf(solid, picked#spotLights);
-        let sun = SoftRaster3d.ShadowMaps.sunOf(solid, textureOf, scene);
-        let pointShadows = if (isDepth) None else SoftRaster3d.PointShadows.build(solid, textureOf, picked);
+        let casters = List.filter(castsShadow, solid);
+        let shadow = if (isDepth) None else SoftRaster3d.ShadowMaps.shadowOf(casters, picked#spotLights);
+        let sun = SoftRaster3d.ShadowMaps.sunOf(casters, textureOf, scene);
+        let pointShadows = if (isDepth) None else SoftRaster3d.PointShadows.build(casters, textureOf, picked);
         SoftRaster3d.PointShadows.withSceneLighting(pointShadows, picked, compileLinearLights(picked#environment, picked#pointLights, picked#spotLights, shadow, sun))
+
+    /// 置いた物が影の地図に描かれるか（withInstanceCastShadows）。
+    def castsShadow(p: Placed): Bool = p#fields#castShadows
 
     /// 置いた物の材質が両面（doubleSided）か。
     def isDoubleSided(p: Placed): Bool =

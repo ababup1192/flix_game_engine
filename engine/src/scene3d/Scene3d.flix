@@ -474,9 +474,11 @@ pub mod Scene3d {
     /// pose = ジョイントの行列（None ならバインドポーズのまま。曲げるかどうかは skinningOf で決める）・
     /// lightmap = ベイクした光（None なら無し。使うかどうかは lightmapOf で決める）・
     /// name = 置いた物の名前（withName。空なら無し。F8 の注釈が 3D の場面の中の物を名前で指す。絵には出ない）・
-    /// ditherOpacity = 画素の模様で残す割合（0..1・既定 1。withDitherOpacity で入れる）。
+    /// ditherOpacity = 画素の模様で残す割合（0..1・既定 1。withDitherOpacity で入れる）・
+    /// castShadows = 太陽・スポット・点光源の影の地図に描くか（既定 真。withInstanceCastShadows で入れる。色の pass と奥行きの場面には描く）。
     pub type alias InstanceFields = { mesh = Mesh3d.Mesh3d, world = Mat4.Mat4, tint = Color, material = Option[Material3d],
-                                      pose = Option[Pose3d.Pose3d], lightmap = Option[Lightmap], name = String, ditherOpacity = Float64 }
+                                      pose = Option[Pose3d.Pose3d], lightmap = Option[Lightmap], name = String, ditherOpacity = Float64,
+                                      castShadows = Bool }
 
     /// 3D のベイクした光（Blender などで前もって計算した光の絵。2D の Light.lightMapPass とは別）。
     /// texture = 絵の名前（Texture3d.name。場面の textures から引く）・colorSpace = 8bit の絵の値の意味・
@@ -495,7 +497,7 @@ pub mod Scene3d {
     /// 形を world の行列で置く（tint 白・材質なし）。
     pub def meshInstance(mesh: Mesh3d.Mesh3d, world: Mat4.Mat4): Instance3d =
         InstanceData.InstanceData({ mesh = mesh, world = world, tint = Color.rgb(1.0, 1.0, 1.0), material = None, pose = None, lightmap = None, name = "",
-                                    ditherOpacity = 1.0 })
+                                    ditherOpacity = 1.0, castShadows = true })
 
     pub def withTint(c: Color, i: Instance3d): Instance3d =
         let InstanceData.InstanceData(r) = i;
@@ -512,6 +514,14 @@ pub mod Scene3d {
     pub def withDitherOpacity(o: Float64, i: Instance3d): Instance3d =
         let InstanceData.InstanceData(r) = i;
         InstanceData.InstanceData({ ditherOpacity = unitOf(o) | r })
+
+    /// 置いた物が影の地図（太陽・スポット・点光源）に描かれるかを決める（既定 真）。偽の物は色の pass・奥行きの場面には今どおり描く。
+    /// 光る箱・炎・一人称の手のように、自分で光って影を落とさない物に使う（中に置いた点光源を自分の箱が遮らない）。
+    /// staticGroup の中の物は影の束から外れ、StaticBatch でつながない。MultiMesh3d には効かない。ビルボードは `withCastShadows`。
+    // WhyNot: 影を避けるために材質を半透明にしない — 半透明は写し・映り込みに入らず、材質の鍵が変わって batch が分かれる。
+    pub def withInstanceCastShadows(on: Bool, i: Instance3d): Instance3d =
+        let InstanceData.InstanceData(r) = i;
+        InstanceData.InstanceData({ castShadows = on | r })
 
     /// 画素の模様で残す割合（既定 1）。
     pub def ditherOpacityOf(i: Instance3d): Float64 = instanceFieldsOf(i)#ditherOpacity
