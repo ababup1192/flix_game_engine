@@ -7,7 +7,7 @@
 // 画面へ置くのは、FXAA があれば最後の Pass をならした面・無ければ本編の面（ps_post を作らない）か最後の Pass の写し。
 pub mod PostStack.Internal.Passes {
 
-    use PostStack.{Fields, Issue, Bloom, Vignette, ColorGrade, ViewTransform, DepthOfField, Quality, Msaa, CustomAt, CustomPass, Read, DebugView, Distortion, DistortionMask}
+    use PostStack.{Fields, Issue, Bloom, BloomSource, Vignette, ColorGrade, ViewTransform, DepthOfField, Quality, Msaa, CustomAt, CustomPass, Read, DebugView, Distortion, DistortionMask}
     use ShaderDoc.{Axis, BinOp, Field, Shade, Out, TexChan, UnOp}
     use PostStack.Internal.Waves
     import java.lang.{Object => JObject}
@@ -306,9 +306,15 @@ pub mod PostStack.Internal.Passes {
 
     def isCrtVisible(c: PostStack.Crt): Bool = c#compositeBlur > 0.0 or c#scanlines > 0.0 or c#chromaBleed > 0.0
 
+    /// source が Pass のブルームは名前の Pass を 8 bit のまま読むので、場面を 16F にする理由にしない。
+    def isLuminanceBloom(b: Bloom): Bool = match b#source {
+        case BloomSource.Luminance => true
+        case BloomSource.Pass(_)   => false
+    }
+
     /// 場面の Pass を 1 を超える値を持てる形にするか（ブルーム・露出・曲線が 1 を超える値を読む時と、自分の Spec がある時）。
     def isHdrNeeded(f: Fields): Bool =
-        Option.nonEmpty(f#bloom) or not isStandard(f#viewTransform) or f#exposure != 0.0 or not List.isEmpty(f#custom)
+        Option.exists(isLuminanceBloom, f#bloom) or not isStandard(f#viewTransform) or f#exposure != 0.0 or not List.isEmpty(f#custom)
 
     def isStandard(v: ViewTransform): Bool = match v {
         case ViewTransform.Standard => true
@@ -512,11 +518,24 @@ pub mod PostStack.Internal.Passes {
         { name = "ps_linear", cycleRate = 0.0, bindings = Nil, out = rgbOf(t(TexChan.R), t(TexChan.G), t(TexChan.B)) }
 
     /// 場面の明るい所だけを残す（明るさが threshold から threshold + smoothness の間でなめらかに 0 → 1）。toLin = 線形へ戻してから比べる。
-    def brightSpec(source: String, toLin: Bool, b: Bloom): ShaderDoc.Spec =
-        let read = chan -> {
-            let t = linear(Field.Tex({ name = source, chan = chan }));
-            if (toLin) toLinear(t) else t
-        };
+    def brightSpec(current: String, toLin: Bool, b: Bloom): ShaderDoc.Spec = match b#source {
+        case BloomSource.Luminance => lumaBrightSpec(current, toLin, b)
+        case BloomSource.Pass(p)   => passBrightSpec(p#name, toLin)
+    }
+
+    def readScene(source: String, toLin: Bool, chan: TexChan): Field =
+        let t = linear(Field.Tex({ name = source, chan = chan }));
+        if (toLin) toLinear(t) else t
+
+    /// 名前の Pass の色をそのまま明るい所にする。線形の view transform の時は場面と同じく線形へ戻して読む。
+    // WhyNot: threshold で切らない — 光る物だけの Pass は光らせたい物しか持たないので、切ると暗い灯りがにじまなくなるだけ。
+    // WhyNot: gain を持たない — 倍率は最後に strength が掛かるので同じ絵になり、8 bit で作り直された環境では gain を掛けた所が 1 で切られる。
+    def passBrightSpec(source: String, toLin: Bool): ShaderDoc.Spec =
+        let chan = c -> readScene(source, toLin, c);
+        { name = "ps_bright", cycleRate = 0.0, bindings = Nil, out = rgbOf(chan(TexChan.R), chan(TexChan.G), chan(TexChan.B)) }
+
+    def lumaBrightSpec(source: String, toLin: Bool, b: Bloom): ShaderDoc.Spec =
+        let read = readScene(source, toLin);
         let luma = PostProcess.luma709(read(TexChan.R), read(TexChan.G), read(TexChan.B));
         let over = Field.Smoothstep({ lo = b#threshold, hi = b#threshold + Float64.max(0.01, b#smoothness), of = luma });
         let chan = c -> mul(read(c), Field.Ref("over"));

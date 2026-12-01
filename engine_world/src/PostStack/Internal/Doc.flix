@@ -11,7 +11,7 @@ pub mod PostStack.Internal.Doc {
     use Util.Json.Json
     use Util.Json.Json.{JObject, JArray, JNull}
     use Util.Json.JsonError
-    use PostStack.{Fields, Stack, StackData, Bloom, Vignette, ColorGrade, ViewTransform, DepthOfField, Quality, Msaa, Preset, Distortion, DistortionMask, HeightFog, FogNoise}
+    use PostStack.{Fields, Stack, StackData, Bloom, BloomSource, Vignette, ColorGrade, ViewTransform, DepthOfField, Quality, Msaa, Preset, Distortion, DistortionMask, HeightFog, FogNoise}
 
     pub def load(path: String): Result[JsonError, Stack] \ Fs.FileRead =
         DocJson.readJson(path) |> Result.flatMap(fromJson)
@@ -123,8 +123,24 @@ pub mod PostStack.Internal.Doc {
 
     def bloomFrom(m: Map[String, Json], b: Bloom): Result[JsonError, Bloom] =
         forM (threshold <- numOr("threshold", b#threshold, m); smoothness <- numOr("smoothness", b#smoothness, m);
-              size <- numOr("size", b#size, m); strength <- numOr("strength", b#strength, m))
-        yield { threshold = threshold, smoothness = smoothness, size = size, strength = strength }
+              size <- numOr("size", b#size, m); strength <- numOr("strength", b#strength, m);
+              source <- bloomSourceFrom(Map.get("source", m), b#source))
+        yield { threshold = threshold, smoothness = smoothness, size = size, strength = strength, source = source }
+
+    def bloomSourceFrom(json: Option[Json], start: BloomSource): Result[JsonError, BloomSource] = match json {
+        case None             => Ok(start)
+        case Some(JObject(m)) => bloomSourceOfObject(m, start)
+        case Some(_)          => Err(err("bloom.source は object で書く"))
+    }
+
+    def bloomSourceOfObject(m: Map[String, Json], start: BloomSource): Result[JsonError, BloomSource] = match kindOf(m) {
+        case Some("Luminance") => Ok(BloomSource.Luminance)
+        case Some("Pass")      =>
+            Map.get("name", m) |> Option.flatMap(JsonCodec.expectString) |> Option.map(n -> BloomSource.Pass({ name = n }))
+                |> Option.toOk(err("bloom.source の Pass は name（Pass の名前）を書く"))
+        case Some(other)       => Ok(Log.fellBackThen("post", "bloom.source ${other}", "出発点の source", "知らない kind", start))
+        case None              => Err(err("bloom.source は kind を書く"))
+    }
 
     def ambientOcclusionFrom(m: Map[String, Json], a: PostStack.AmbientOcclusion): Result[JsonError, PostStack.AmbientOcclusion] =
         forM (radius <- numOr("radius", a#radius, m); intensity <- numOr("intensity", a#intensity, m); power <- numOr("power", a#power, m);

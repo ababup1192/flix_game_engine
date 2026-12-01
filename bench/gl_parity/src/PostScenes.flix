@@ -2,7 +2,7 @@
 // 1 枚目は HDR の 2D の絵に今の見え方（AcesNarkowicz・ブルーム・ビネット・FXAA）・2 枚目は 3D の場面に奥行きのぼかし（DepthBand）。
 mod PostScenes {
 
-    use fge::{Color, Decal3d, PostStack, Render, Scene3d, ShaderDoc, Vec2, Vec3}
+    use fge::{Color, Decal3d, DrawCmd, PostStack, RawDraw, Render, RenderTarget, Scene3d, ShaderDoc, Vec2, Vec3}
 
     def size(): Vec2.Vec2 = { x = Scenes.designW(), y = Scenes.designH() }
 
@@ -17,7 +17,7 @@ mod PostScenes {
             PostStack.preset(PostStack.Preset.Neutral)
                 |> PostStack.withViewTransform(PostStack.ViewTransform.AcesNarkowicz({ whitePoint = 4.0, saturationAfter = 0.06 }))
                 |> PostStack.withExposure(-0.3)
-                |> PostStack.withBloom(Some({ threshold = 0.9, smoothness = 0.6, size = 0.04, strength = 0.8 }))
+                |> PostStack.withBloom(Some({ threshold = 0.9, smoothness = 0.6, size = 0.04, strength = 0.8 | PostStack.bloom() }))
                 |> PostStack.withVignette(Some({ strength = 0.35, inner = 0.35, outer = 1.05, center = { x = 0.5, y = 0.5 } }))
                 |> PostStack.withFxaa(true))
 
@@ -78,4 +78,99 @@ mod PostScenes {
         sceneOf("postStackDepthBand", Scenes.sunWorld(),
             PostStack.preset(PostStack.Preset.Neutral)
                 |> PostStack.withDepthOfField(Some(PostStack.DepthOfField.DepthBand({ focusDistance = 11.0, range = 6.0, band = 0.2, soft = 0.4, blur = 0.01 }))))
+
+    // ── 光る物だけの Pass をブルームの元にする（BloomSource.Pass）。ゲームの側の書き方の手本 ──
+
+    /// 部屋の物 1 つ。glow = 光る物（光る Pass にそのままの色で描く）。光らない物は Render.silhouette で黒になり、奥の灯りを隠す。
+    // WhyNot: 灯りを角丸にしない — 角丸の縁は GL だけが AA を掛け、ブルームが差を広げて GL と CPU の比べが ±89 割れる。
+    type alias Prop = { at = Vec2.Vec2, size = Vec2.Vec2, color = Color, glow = Bool, z = Int32 }
+
+    def prop(x: Float64, y: Float64, w: Float64, h: Float64, c: Color, glow: Bool, z: Int32): Prop =
+        { at = { x = x, y = y }, size = { x = w, y = h }, color = c, glow = glow, z = z }
+
+    /// 暗い壁と床・灯り 3 つ・灯りの 1 つを半分隠す手前の柱。
+    def roomProps(): List[Prop] =
+        prop(0.0, 0.0, 320.0, 130.0, c8(26, 23, 33), false, 0)
+            :: prop(0.0, 130.0, 320.0, 50.0, c8(41, 31, 26), false, 0)
+            :: prop(50.0, 50.0, 20.0, 20.0, c8(255, 191, 89), true, 1)
+            :: prop(150.0, 40.0, 20.0, 20.0, c8(115, 217, 255), true, 1)
+            :: prop(250.0, 55.0, 20.0, 20.0, c8(255, 115, 153), true, 1)
+            :: prop(250.0, 0.0, 14.0, 180.0, c8(13, 13, 15), false, 5)
+            :: Nil
+
+    def c8(r: Int32, g: Int32, b: Int32): Color = Color.rgb(Int32.toFloat64(r) / 255.0, Int32.toFloat64(g) / 255.0, Int32.toFloat64(b) / 255.0)
+
+    def drawProp(p: Prop): Render.PlacedItem = { at = p#at, item = RawDraw.box(p#size, p#color, p#z) }
+
+    /// 部屋の物の列。world 用と光る Pass 用は、この 1 つの列から 2 回描く。
+    def roomItems(): List[Render.PlacedItem] = roomProps() |> List.map(drawProp)
+
+    /// 光る物はそのまま・光らない物は黒の影絵。
+    def glowItems(): List[Render.PlacedItem] =
+        let glowing = roomProps() |> List.filter(p -> p#glow) |> List.map(drawProp);
+        let shadows = roomProps() |> List.filter(p -> not p#glow) |> List.map(drawProp) |> Render.silhouetteAll;
+        List.append(glowing, shadows)
+
+    def glowPlan(items: List[Render.PlacedItem]): Render.PassPlan =
+        let pass = { name = "glow", clear = RenderTarget.LoadOp.Clear(Color.rgb(0.0, 0.0, 0.0)), items = items };
+        { targets = Map#{ "glow" => { scale = 0.5 | RenderTarget.windowDescriptor() } } | Render.passPlan(pass :: Nil) }
+
+    def glowSource(): PostStack.BloomSource = PostStack.BloomSource.Pass({ name = "glow" })
+
+    def sceneWith(name: String, world: List[Render.PlacedItem], game: Render.PassPlan, b: PostStack.Bloom): Scenes.Scene =
+        let built = PostStack.build({ size = size(), clear = Color.rgb(0.0, 0.0, 0.0), world = world },
+                                    PostStack.preset(PostStack.Preset.Neutral) |> PostStack.withBloom(Some(b)));
+        { name = name, via = Scenes.ShotVia.ViaScreen, repeats = 1, targets = Map.union(game#targets, built#plan#targets), exact = false,
+          passes = List.append(game#passes, built#plan#passes), items = built#present :: Nil }
+
+    /// 暗い部屋に灯り 3 つ・手前の柱が右の灯りを半分隠す。ブルームは光る物だけの Pass（glow）から取る。
+    pub def postStackGlowPass(): Scenes.Scene =
+        sceneWith("postStackGlowPass", roomItems(), glowPlan(glowItems()), { size = 0.05, strength = 2.0, source = glowSource() | PostStack.bloom() })
+
+    // ── 比べの 3 枚: 同じ部屋でブルームの元だけを替える（Luminance 1.0・Luminance を下げた物・Pass） ──
+
+    /// 比べの部屋の物。lamp = 灯り（光る Pass に描く）・hdr = 場面に 2 回足して 1 を超える明るさにする強い灯り。
+    type alias CmpProp = { prop = Prop, lamp = Bool, hdr = Bool }
+
+    def cmpProp(x: Float64, y: Float64, w: Float64, h: Float64, c: Color, lamp: Bool, hdr: Bool, z: Int32): CmpProp =
+        { prop = prop(x, y, w, h, c, lamp, z), lamp = lamp, hdr = hdr }
+
+    /// 暗い壁と床・強い灯り 2 つ・暗めの青い灯り 1 つ・白い張り紙と明るい窓（灯りではない）・右の灯りを半分隠す柱。
+    def cmpProps(): List[CmpProp] =
+        cmpProp(0.0, 0.0, 320.0, 130.0, c8(26, 23, 33), false, false, 0)
+            :: cmpProp(0.0, 130.0, 320.0, 50.0, c8(41, 31, 26), false, false, 0)
+            :: cmpProp(40.0, 50.0, 20.0, 20.0, c8(255, 191, 89), true, true, 1)
+            :: cmpProp(140.0, 95.0, 20.0, 20.0, c8(90, 110, 230), true, false, 1)
+            :: cmpProp(250.0, 55.0, 20.0, 20.0, c8(255, 115, 153), true, true, 1)
+            :: cmpProp(90.0, 30.0, 30.0, 40.0, c8(240, 240, 232), false, false, 1)
+            :: cmpProp(180.0, 20.0, 44.0, 32.0, c8(215, 228, 255), false, false, 1)
+            :: cmpProp(250.0, 0.0, 14.0, 180.0, c8(13, 13, 15), false, false, 5)
+            :: Nil
+
+    def cmpWorldOf(p: CmpProp): List[Render.PlacedItem] =
+        let base = drawProp(p#prop);
+        if (p#hdr) base :: { item = base#item |> Render.blended(DrawCmd.BlendMode.Add) | base } :: Nil
+        else base :: Nil
+
+    def cmpGlowItems(): List[Render.PlacedItem] =
+        let lamps = cmpProps() |> List.filter(p -> p#lamp) |> List.map(p -> drawProp(p#prop));
+        let others = cmpProps() |> List.filter(p -> not p#lamp) |> List.map(p -> drawProp(p#prop)) |> Render.silhouetteAll;
+        List.append(lamps, others)
+
+    def cmpSceneOf(name: String, b: PostStack.Bloom, game: Render.PassPlan): Scenes.Scene =
+        sceneWith(name, cmpProps() |> List.flatMap(cmpWorldOf), game, b)
+
+    def cmpBloom(): PostStack.Bloom = { size = 0.05, strength = 1.0 | PostStack.bloom() }
+
+    /// 場面の明るさを threshold 1.0 で切る（強い灯りだけがにじみ、暗めの青い灯りはにじまない）。
+    pub def bloomCmpLuminance(): Scenes.Scene =
+        cmpSceneOf("bloomCmpLuminance", cmpBloom(), Render.passPlan(Nil))
+
+    /// threshold を暗めの青い灯りがにじむ所まで下げる（張り紙と窓もにじむ）。
+    pub def bloomCmpLuminanceLow(): Scenes.Scene =
+        cmpSceneOf("bloomCmpLuminanceLow", { threshold = 0.12, smoothness = 0.15 | cmpBloom() }, Render.passPlan(Nil))
+
+    /// 灯りだけを描いた Pass から取る（光らない物は黒の影絵）。強さは Luminance 1.0 の場面と同じくらいのにじみにそろえる。
+    pub def bloomCmpPass(): Scenes.Scene =
+        cmpSceneOf("bloomCmpPass", { strength = 5.0, source = glowSource() | cmpBloom() }, glowPlan(cmpGlowItems()))
 }

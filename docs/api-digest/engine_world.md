@@ -2026,7 +2026,11 @@
 
 ## PostStack — `engine_world/src/PostStack.flix`
 - ブルーム（明るい所をにじませて足す）。threshold = にじみ始める明るさ（1 を超える所が光る所）・smoothness = threshold から
-  `pub type alias Bloom = { threshold = Float64, smoothness = Float64, size = Float64, strength = Float64 }`
+  `pub type alias Bloom = { threshold = Float64, smoothness = Float64, size = Float64, strength = Float64, source = BloomSource }`
+- ブルームの明るい所を取る元。Luminance = 場面の明るさを threshold と smoothness で切る・
+  `pub enum BloomSource { case Luminance case Pass({ name = String }) }`
+- `pub def eq(a: BloomSource, b: BloomSource): Bool`
+- `pub def toString(s: BloomSource): String`
 - 画面の縁を暗くする。画面の真ん中 center（0..1）から inner〜outer の距離（縦横比を直し、高さ = 1）で、1 から 1 − strength へ落ちる。
   `pub type alias Vignette = { strength = Float64, inner = Float64, outer = Float64, center = Vec2.Vec2 }`
 - 色の仕上げ（Blender の compositor の Color Balance（Lift / Gamma / Gain）と Hue/Saturation/Value の Saturation の式を写した物。Blender の絵とは未比較）。
@@ -2432,6 +2436,10 @@
   `pub def snapped(step: Float64, item: Item): Item`
 - snapped の列版（置き場所も升目に載せる）。
   `pub def snappedAll(step: Float64, items: List[PlacedItem]): List[PlacedItem]`
+- 光る Pass に描く黒い影絵（光らない物が奥の灯りを隠すために使う）。描かない物は None。
+  `pub def silhouette(item: Item): Option[Item]`
+- 列ごと影絵にする（影絵にならない物は列から外れる）。
+  `pub def silhouetteAll(items: List[PlacedItem]): List[PlacedItem]`
 - 絵の色を差し替える（Sprite だけに効く。白 = 元の絵のまま）。同じ 1 枚の絵を、
   `pub def tinted(color: Color, item: Item): Item`
 - tinted の列版。

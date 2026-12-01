@@ -38,6 +38,6 @@ mod FeaturedFox {
             |> App.withView((_ctx, t) -> checked_ecast(Render.scene3d(Vec2.zero(), scene(fox, t)) :: Nil))
             |> App.withPostStack(_ -> checked_ecast(PostStack.preset(PostStack.Preset.Neutral)
                 |> PostStack.withViewTransform(PostStack.ViewTransform.AcesNarkowicz({ whitePoint = 4.0, saturationAfter = 0.0 }))
-                |> PostStack.withBloom(Some({ threshold = 0.85, smoothness = 0.5, size = 0.04, strength = 0.6 }))
+                |> PostStack.withBloom(Some({ threshold = 0.85, smoothness = 0.5, size = 0.04, strength = 0.6 | PostStack.bloom() }))
                 |> PostStack.withMsaa(PostStack.Msaa.X4)))
 }

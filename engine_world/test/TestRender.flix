@@ -640,4 +640,136 @@ mod TestRender {
         let placed = Render.blitRegion({ name = "p", src = rectOf(0.0, 0.0, 80.0, 45.0),
                                          at = { x = 160.0, y = 90.0 }, size = { x = 160.0, y = 90.0 }, z = 2 });
         Assert.assertEq(expected = (0.25, 0.25) :: Nil, drawnScales(infoOf(640.0, 360.0), placed))
+
+    // ── silhouette（光る Pass の黒い影絵）: 表の行ごとに 1 本 ──
+
+    def isBlack(c: Color): Bool = c#r == 0.0 and c#g == 0.0 and c#b == 0.0
+
+    def rgb(r: Float64, g: Float64, b: Float64): Color = { r = r, g = g, b = b }
+
+    def styleColors(style: Option[GameEngine.BoxStyle]): List[Color] = match style {
+        case None     => Nil
+        case Some(st) =>
+            let DrawCmd.BoxStyle.BoxStyle(_, _, br, bg, bb, _, sr, sg, sb, _, _, _, _, kr, kg, kb, _, _) = st;
+            rgb(br, bg, bb) :: rgb(sr, sg, sb) :: rgb(kr, kg, kb) :: Nil
+    }
+
+    /// 描き物が持つ色を全部（Box の枠・縞・市松と Poly の頂点色を含む）。色を持たない Shader と Scene3d は空。
+    def colorsOf(item: Render.Item): List[Color] = match item {
+        case Render.Item.Sprite(sp) => sp#tint :: Nil
+        case Render.Item.Text(x)    => x#tint :: Nil
+        case Render.Item.Box(b)     => b#color :: styleColors(b#style)
+        case Render.Item.Poly(po)   => po#color :: (po#grad |> Option.map(List.map(v -> v#color)) |> Option.getWithDefault(Nil))
+        case Render.Item.Clipped(c) => colorsOf(c#inner)
+        case Render.Item.Shader(_)  => Nil
+        case Render.Item.Scene3d(_) => Nil
+    }
+
+    def alphaOf(item: Render.Item): Float64 = match item {
+        case Render.Item.Sprite(sp) => sp#alpha
+        case Render.Item.Text(x)    => x#alpha
+        case Render.Item.Box(b)     => b#alpha
+        case Render.Item.Poly(po)   => po#alpha
+        case Render.Item.Clipped(c) => alphaOf(c#inner)
+        case Render.Item.Shader(sh) => sh#alpha
+        case Render.Item.Scene3d(_) => 1.0
+    }
+
+    /// (影絵にする前に黒でない色がある, 影絵の色が全部黒)。前を確かめないと、元から黒の物で通ってしまう。
+    def blackening(item: Render.Item): (Bool, Option[Bool]) =
+        (not List.forAll(isBlack, colorsOf(item)), Render.silhouette(item) |> Option.map(sh -> List.forAll(isBlack, colorsOf(sh))))
+
+    def litBox(): Render.Item =
+        RawDraw.box({ x = 4.0, y = 4.0 }, red(), 0)
+            |> Render.outline(rgb(0.0, 1.0, 0.0), 1.0)
+            |> Render.striped({ color = rgb(0.0, 0.0, 1.0), alpha = 1.0, width = 1.0, period = 2.0, dir = 1 })
+            |> Render.checker({ color = rgb(1.0, 1.0, 0.0), alpha = 1.0, cell = 2.0 })
+
+    def gradPoly(): Render.Item =
+        Render.gradPolygon({ pos = { x = 0.0, y = 0.0 }, color = red(), alpha = 1.0 }
+            :: { pos = { x = 4.0, y = 0.0 }, color = rgb(0.0, 1.0, 0.0), alpha = 1.0 }
+            :: { pos = { x = 0.0, y = 3.0 }, color = rgb(0.0, 0.0, 1.0), alpha = 0.5 } :: Nil, 0)
+
+    def addAndMultiply(item: Render.Item): List[Option[Render.Item]] =
+        Render.silhouette(Render.blended(DrawCmd.BlendMode.Add, item)) :: Render.silhouette(Render.blended(DrawCmd.BlendMode.Multiply, item)) :: Nil
+
+    @Test
+    def testSilhouetteSpriteTintsBlackAndKeepsAlpha(): Unit \ Assert =
+        let lit = Render.sprite("t", 0) |> Render.tinted(red()) |> Render.fade(0.4);
+        Assert.assertEq(expected = ((true, Some(true)), Some(0.4)),
+                        (blackening(lit), Render.silhouette(lit) |> Option.map(alphaOf)))
+
+    @Test
+    def testSilhouetteBoxPaintsTheColorAndTheBorderStripeAndCheckerBlack(): Unit \ Assert =
+        Assert.assertEq(expected = (true, Some(true)), blackening(litBox()))
+
+    def widthsOf(item: Render.Item): Option[(Float64, Float64)] = match item {
+        case Render.Item.Box(b) => b#style |> Option.map(borderAndCell)
+        case _                  => None
+    }
+
+    def borderAndCell(st: GameEngine.BoxStyle): (Float64, Float64) =
+        let DrawCmd.BoxStyle.BoxStyle(_, bw, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, kc) = st;
+        (bw, kc)
+
+    @Test
+    def testSilhouetteBoxKeepsTheBorderWidthAndTheCheckerCell(): Unit \ Assert =
+        Assert.assertEq(expected = Some((1.0, 2.0)), Render.silhouette(litBox()) |> Option.flatMap(widthsOf))
+
+    @Test
+    def testSilhouettePolyPaintsTheColorBlack(): Unit \ Assert =
+        Assert.assertEq(expected = (true, Some(true)),
+                        blackening(RawDraw.polygon({ x = 0.0, y = 0.0 } :: { x = 4.0, y = 0.0 } :: { x = 0.0, y = 3.0 } :: Nil, red(), 0)))
+
+    @Test
+    def testSilhouetteGradientPolyPaintsEveryVertexBlackAndKeepsTheVertexAlpha(): Unit \ Assert =
+        let alphas = (item: Render.Item) -> match item {
+            case Render.Item.Poly(po) => po#grad |> Option.map(List.map(v -> v#alpha))
+            case _                    => None
+        };
+        Assert.assertEq(expected = ((true, Some(true)), Some(Some(1.0 :: 1.0 :: 0.5 :: Nil))),
+                        (blackening(gradPoly()), Some(Render.silhouette(gradPoly()) |> Option.flatMap(alphas))))
+
+    @Test
+    def testSilhouetteSpriteBoxAndPolyWithAddOrMultiplyAreNone(): Unit \ Assert =
+        let items = Render.sprite("t", 0) :: litBox() :: gradPoly() :: Nil;
+        Assert.assertEq(expected = true,
+                        List.forAll(Option.isEmpty, List.flatMap(addAndMultiply, items)))
+
+    @Test
+    def testSilhouetteTextPaintsTheColorBlack(): Unit \ Assert =
+        Assert.assertEq(expected = (true, Some(true)), blackening(Render.textTinted("AB", testAtlas(), 1.0, red(), 0)))
+
+    @Test
+    def testSilhouetteShaderIsNone(): Unit \ Assert =
+        let spec: ShaderDoc.Spec = { name = "water", cycleRate = 0.0, bindings = Nil,
+            out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid({ r = 0.0, g = 0.3, b = 1.0 }), alpha = ShaderDoc.Field.Const(0.5) }) };
+        let placed = Render.shaderFill(spec, rectOf(0.0, 0.0, 4.0, 4.0), 0.0, 0);
+        Assert.assertEq(expected = true, Option.isEmpty(Render.silhouette(placed#item)))
+
+    @Test
+    def testSilhouetteScene3dIsNone(): Unit \ Assert =
+        let camera = { eye = Vec3.v3(0.0, 2.0, 10.0), yaw = 0.0, pitch = 0.0, fovY = 0.8, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
+        let placed = Render.scene3d(Vec2.zero(), Scene3d.scene(camera, { x = 8.0, y = 8.0 }));
+        Assert.assertEq(expected = true, Option.isEmpty(Render.silhouette(placed#item)))
+
+    @Test
+    def testSilhouetteClippedPaintsTheInnerBlackAndKeepsTheRect(): Unit \ Assert =
+        let clipped = Render.clipped(rectOf(1.0, 2.0, 3.0, 4.0), litBox());
+        let rectOfClip = (item: Render.Item) -> match item {
+            case Render.Item.Clipped(c) => Some((c#rect#position#x, c#rect#position#y, c#rect#size#x, c#rect#size#y))
+            case _                      => None
+        };
+        Assert.assertEq(expected = ((true, Some(true)), Some(Some((1.0, 2.0, 3.0, 4.0)))),
+                        (blackening(clipped), Some(Render.silhouette(clipped) |> Option.flatMap(rectOfClip))))
+
+    @Test
+    def testSilhouetteClippedAroundAnAddItemIsNone(): Unit \ Assert =
+        Assert.assertEq(expected = true, Option.isEmpty(Render.silhouette(Render.clipped(rectOf(0.0, 0.0, 4.0, 4.0), Render.blended(DrawCmd.BlendMode.Add, litBox())))))
+
+    @Test
+    def testSilhouetteAllDropsTheItemsWithoutOneAndKeepsThePlacement(): Unit \ Assert =
+        let items = { at = { x = 5.0, y = 6.0 }, item = litBox() }
+            :: { at = { x = 0.0, y = 0.0 }, item = Render.blended(DrawCmd.BlendMode.Add, litBox()) } :: Nil;
+        Assert.assertEq(expected = ((5.0, 6.0) :: Nil), Render.silhouetteAll(items) |> List.map(p -> (p#at#x, p#at#y)))
 }

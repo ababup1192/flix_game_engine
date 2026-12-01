@@ -31,7 +31,7 @@ mod TestPostStack {
 
     def neutral(): PostStack.Stack = PostStack.preset(PostStack.Preset.Neutral)
 
-    def bloom(): PostStack.Bloom = { threshold = 1.0, smoothness = 0.5, size = 0.04, strength = 0.6 }
+    def bloom(): PostStack.Bloom = { threshold = 1.0, smoothness = 0.5, size = 0.04, strength = 0.6, source = PostStack.BloomSource.Luminance }
 
     def band(): PostStack.DepthOfField = PostStack.DepthOfField.DepthBand({ focusDistance = 10.0, range = 4.0, band = 0.25, soft = 0.5, blur = 0.004 })
 
@@ -54,6 +54,63 @@ mod TestPostStack {
     def testBloomAddsBrightAndTwoBlurPasses(): Unit \ Assert =
         Assert.assertEq(expected = "ps_scene" :: "ps_bright" :: "ps_bloomA" :: "ps_bloomB" :: Nil,
                         passNames(neutral() |> PostStack.withBloom(Some(bloom()))))
+
+    def glowBloom(): PostStack.Bloom = { source = PostStack.BloomSource.Pass({ name = "glow" }) | bloom() }
+
+    def brightReads(b: PostStack.Bloom): List[String] =
+        built(Nil, neutral() |> PostStack.withBloom(Some(b)))#plan#passes
+            |> List.find(p -> p#name == "ps_bright")
+            |> Option.map(p -> List.flatMap(shaderReads, p#items))
+            |> Option.getWithDefault(Nil)
+
+    def shaderReads(item: Render.PlacedItem): List[String] = match item#item {
+        case Render.Item.Shader(sh) => ShaderDoc.texNames(sh#spec)
+        case _                      => Nil
+    }
+
+    @Test
+    def testLuminanceSourceKeepsTheSamePassOrder(): Unit \ Assert =
+        Assert.assertEq(expected = passNames(neutral() |> PostStack.withBloom(Some(bloom()))),
+                        passNames(neutral() |> PostStack.withBloom(Some({ source = PostStack.BloomSource.Luminance | bloom() }))))
+
+    @Test
+    def testPassSourceKeepsTheSamePassOrder(): Unit \ Assert =
+        Assert.assertEq(expected = "ps_scene" :: "ps_bright" :: "ps_bloomA" :: "ps_bloomB" :: Nil,
+                        passNames(neutral() |> PostStack.withBloom(Some(glowBloom()))))
+
+    @Test
+    def testLuminanceSourceBrightReadsTheScene(): Unit \ Assert =
+        Assert.assertEq(expected = PostStack.sceneName() :: Nil, brightReads(bloom()))
+
+    @Test
+    def testPassSourceBrightReadsTheNamedPass(): Unit \ Assert =
+        Assert.assertEq(expected = "glow" :: Nil, brightReads(glowBloom()))
+
+    @Test
+    def testPassSourceKeepsTheSceneEightBit(): Unit \ Assert =
+        Assert.assertEq(expected = RenderTarget.Format.Rgba8Unorm, sceneFormat(neutral() |> PostStack.withBloom(Some(glowBloom()))))
+
+    @Test
+    def testPassSourceAskedForAnUndeclaredPassIsReportedOnlyByThePassPlan(): Unit \ Assert =
+        let b = built(Nil, neutral() |> PostStack.withBloom(Some(glowBloom())));
+        let resolved = Render.resolvePassReads(Set#{ "glow" }, b#plan);
+        Assert.assertEq(expected = (Nil, Render.PassPlanIssue.ReadsUndeclaredTarget("ps_bright", "glow") :: Nil),
+                        (b#issues, resolved#issues))
+
+    @Test
+    def testDocReadsThePassSourceAndKeepsItWhenOnlyTheStrengthIsWritten(): Unit \ Assert =
+        let read = parsed("{\"bloom\": {\"source\": {\"kind\": \"Pass\", \"name\": \"glow\"}, \"strength\": 1.5}}")
+            |> Result.toOption |> Option.flatMap(PostStack.bloomOf) |> Option.map(b -> (b#source, b#strength));
+        Assert.assertEq(expected = Some((PostStack.BloomSource.Pass({ name = "glow" }), 1.5)), read)
+
+    @Test
+    def testDocReadsTheLuminanceSourceByDefault(): Unit \ Assert =
+        let read = parsed("{\"bloom\": {\"strength\": 1.5}}") |> Result.toOption |> Option.flatMap(PostStack.bloomOf) |> Option.map(b -> b#source);
+        Assert.assertEq(expected = Some(PostStack.BloomSource.Luminance), read)
+
+    @Test
+    def testDocPassSourceNeedsAName(): Unit \ Assert =
+        Assert.assertEq(expected = true, Result.isErr(parsed("{\"bloom\": {\"source\": {\"kind\": \"Pass\"}}}")))
 
     @Test
     def testDepthBandAddsDepthAndSoftPasses(): Unit \ Assert =

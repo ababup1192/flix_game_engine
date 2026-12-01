@@ -113,7 +113,7 @@ mod SceneBench {
     /// view transform の見比べの後がけ（ブルームと FXAA は同じ・露出 0）。
     def lookOf(vt: PostStack.ViewTransform): PostStack.Stack =
         PostStack.preset(PostStack.Preset.Neutral) |> PostStack.withViewTransform(vt) |> PostStack.withFxaa(true)
-            |> PostStack.withBloom(Some({ threshold = 1.0, smoothness = 0.5, size = 0.04, strength = 0.45 }))
+            |> PostStack.withBloom(Some({ threshold = 1.0, smoothness = 0.5, size = 0.04, strength = 0.45 | PostStack.bloom() }))
 
     /// デスクトップとブラウザの入口が同じ App を組む。
     pub def app(plan: BenchRun.Plan, emit: String -> Unit \ IO, scene: Scene): App.App[World, IO] =

@@ -56,7 +56,7 @@ mod Scenes {
             :: billboardShadowOf(BillboardShadowYard.SunSide.Axis, "billboardShadowAxis")
             :: billboardShadowOf(BillboardShadowYard.SunSide.Diagonal, "billboardShadowDiagonal")
             :: billboardShadowOf(BillboardShadowYard.SunSide.Side, "billboardShadowSide")
-            :: PostScenes.postStackLook() :: PostScenes.postStackDepthBand() :: PostScenes.postStackCrt()
+            :: PostScenes.postStackLook() :: PostScenes.postStackDepthBand() :: PostScenes.postStackCrt() :: PostScenes.postStackGlowPass() :: PostScenes.bloomCmpLuminance() :: PostScenes.bloomCmpLuminanceLow() :: PostScenes.bloomCmpPass()
             :: PostScenes.ambientOcclusionMask3d() :: PostScenes.ambientOcclusion3d()
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()

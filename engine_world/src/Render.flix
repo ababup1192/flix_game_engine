@@ -48,7 +48,8 @@ pub mod Render {
         /// PiP やパネル内スクロール用（world に追従する clip 矩形は v1 対象外）。
         case Clipped({ rect = Rect2.Rect2, inner = Item })
         /// 宣言シェーダーで矩形 rect を塗る面（水面など）。GL 経路では Platform.Draw2d.drawSurface が本物の
-        /// シェーダーで描き、GL の無い経路（SoftRaster / F8 注釈）では代表色のベタ塗りに落ちる。
+        /// シェーダーで描き、SoftRaster の描き出しは ShaderEval で画素ごとに塗る。代表色のベタ塗りに落ちるのは
+        /// drawWith だけを通る道と F8 注釈。
         /// rect はスクリーン空間 px（uv=0..1 がこの矩形）、t は world#time（uTime に渡す）。
         /// mask = この面を切り抜く多角形の列（rect 左上からの相対座標）。空なら矩形そのまま。
         /// 非空なら GL でステンシルへ書き込んで「多角形の内側だけ」塗る（丸い池形など任意形に抜く）。
@@ -205,7 +206,7 @@ pub mod Render {
     /// 宣言シェーダーで矩形 rect を塗る面（PlacedItem）。at に rect の左上を入れる —
     /// 描画は at を置き場所に使うので、withCamera 下では at がカメラ変換を受けて面が追従する
     /// （カメラ無しなら at は rect#position のままで画面固定）。t は uTime に渡す秒（world#time など）。
-    /// GL 経路では Platform.Draw2d.drawSurface が本物のシェーダーで描き、GL の無い経路では代表色ベタ塗りに落ちる。
+    /// GL 経路では Platform.Draw2d.drawSurface が本物のシェーダーで描き、SoftRaster の描き出しは ShaderEval で画素ごとに塗る。
     pub def shaderFill(spec: ShaderDoc.Spec, rect: Rect2.Rect2, t: Float64, zIndex: Int32): PlacedItem =
         { at = rect#position,
           item = Item.Shader({ rect = rect, spec = spec, t = t, mask = Nil, zIndex = zIndex, alpha = 1.0,
@@ -502,6 +503,16 @@ pub mod Render {
 
     def snapVec(step: Float64, v: Vec2.Vec2): Vec2.Vec2 =
         { x = Float64.round(v#x / step) * step, y = Float64.round(v#y / step) * step }
+
+    /// 光る Pass に描く黒い影絵（光らない物が奥の灯りを隠すために使う）。描かない物は None。
+    /// Normal の Sprite・Box・Poly と Text は色（Box の枠・縞・市松、Poly のグラデーションの頂点色を含む）を黒にして α は元のまま。
+    /// Add と Multiply の物は None（全画面の暗くするオーバーレイやハロを影絵にすると灯りが全部消える）。
+    /// Shader の面と Scene3d も None（半透明の水面や 3D の場面が丸ごと黒い箱になる）。Clipped は中身を影絵にして同じ rect で切る。
+    pub def silhouette(item: Item): Option[Item] = Render.Internal.Silhouette.of(item)
+
+    /// 列ごと影絵にする（影絵にならない物は列から外れる）。
+    pub def silhouetteAll(items: List[PlacedItem]): List[PlacedItem] =
+        items |> List.filterMap(placed -> silhouette(placed#item) |> Option.map(item -> { item = item | placed }))
 
     /// 絵の色を差し替える（Sprite だけに効く。白 = 元の絵のまま）。同じ 1 枚の絵を、
     /// 色だけ変えて使い回すための関数 — 木や草を 1 本ずつわずかに違う色にすると、

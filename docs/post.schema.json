@@ -40,7 +40,16 @@
         "threshold": { "type": "number", "minimum": 0, "maximum": 8, "label": "しきい（Threshold）", "description": "にじみ始める明るさ（1 を超える所が光る所）" },
         "smoothness": { "type": "number", "minimum": 0, "maximum": 4, "label": "なめらかさ（Smoothness）", "description": "しきいからにじみ切るまでの明るさの幅" },
         "size": { "type": "number", "minimum": 0, "maximum": 0.2, "label": "広さ（Size）", "description": "にじみの半径（画面の高さを 1 とした長さ）。Blender の Size とはぼかし方が違う" },
-        "strength": { "type": "number", "minimum": 0, "maximum": 2, "label": "強さ（Strength）" }
+        "strength": { "type": "number", "minimum": 0, "maximum": 2, "label": "強さ（Strength）" },
+        "source": {
+          "type": "object", "label": "元",
+          "description": "にじませる明るい所を取る元。Luminance（既定）= 場面の明るさを threshold と smoothness で切る。Pass = 名前の Pass の色をそのまま使う（Pass の時は threshold と smoothness が効かない・明るさは strength で決める）。指した Pass が無い時は ReadsUndeclaredTarget の警告が出て、ブルームは効かない",
+          "properties": {
+            "kind": { "type": "string", "enum": ["Luminance", "Pass"], "label": "種類" },
+            "name": { "type": "string", "label": "Pass の名前（Pass）", "description": "App.withPassPlan で足した Pass の名前" }
+          },
+          "required": ["kind"]
+        }
       }
     },
     "colorGrade": {

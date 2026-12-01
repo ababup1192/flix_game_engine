@@ -20,8 +20,33 @@ pub mod PostStack {
     // ── 効果ごとの欄 ──
 
     /// ブルーム（明るい所をにじませて足す）。threshold = にじみ始める明るさ（1 を超える所が光る所）・smoothness = threshold から
-    /// にじみ切るまでの幅・size = にじみの半径（画面の高さを 1 とした長さ）・strength = 足す強さ。
-    pub type alias Bloom = { threshold = Float64, smoothness = Float64, size = Float64, strength = Float64 }
+    /// にじみ切るまでの幅・size = にじみの半径（画面の高さを 1 とした長さ）・strength = 足す強さ・source = 明るい所を取る元（既定 Luminance）。
+    pub type alias Bloom = { threshold = Float64, smoothness = Float64, size = Float64, strength = Float64, source = BloomSource }
+
+    /// ブルームの明るい所を取る元。Luminance = 場面の明るさを threshold と smoothness で切る・
+    /// Pass = 名前の Pass（ゲームが withPassPlan で足した物か BeforeBloom の自分の Pass）の色をそのまま使う（threshold と smoothness は効かない）。
+    /// 光る物だけを描いた Pass を指せば、場面の明るさと関係なく決めた物だけがにじむ。明るさは strength で決める。
+    /// 指した名前の Pass が無い時、ブルームは黒を読んで効かない。PostStack は知らせない（今まで宣言されていた名前なら Render.PassPlanIssue.ReadsUndeclaredTarget が知らせる）。
+    // WhyNot: Eq と ToString を derive しない — payload が record の enum は derive できない。
+    pub enum BloomSource {
+        case Luminance
+        case Pass({ name = String })
+    }
+
+    instance Eq[BloomSource] {
+        pub def eq(a: BloomSource, b: BloomSource): Bool = match (a, b) {
+            case (BloomSource.Luminance, BloomSource.Luminance) => true
+            case (BloomSource.Pass(x), BloomSource.Pass(y))     => x#name == y#name
+            case _                                              => false
+        }
+    }
+
+    instance ToString[BloomSource] {
+        pub def toString(s: BloomSource): String = match s {
+            case BloomSource.Luminance => "Luminance"
+            case BloomSource.Pass(p)   => "Pass(${p#name})"
+        }
+    }
 
     /// 画面の縁を暗くする。画面の真ん中 center（0..1）から inner〜outer の距離（縦横比を直し、高さ = 1）で、1 から 1 − strength へ落ちる。
     pub type alias Vignette = { strength = Float64, inner = Float64, outer = Float64, center = Vec2.Vec2 }
@@ -173,7 +198,7 @@ pub mod PostStack {
     // ── 効果ごとの既定値（`{ strength = 0.9 | PostStack.bloom() }` の形で替える。post.json で効果の欄を書いた時の出発点も同じ値） ──
 
     /// threshold 1・smoothness 0.5・size 0.04・strength 0.6 のブルーム。
-    pub def bloom(): Bloom = { threshold = 1.0, smoothness = 0.5, size = 0.04, strength = 0.6 }
+    pub def bloom(): Bloom = { threshold = 1.0, smoothness = 0.5, size = 0.04, strength = 0.6, source = BloomSource.Luminance }
 
     /// strength 0.3・inner 0.35・outer 1.05・画面の真ん中のビネット。
     pub def vignette(): Vignette = { strength = 0.3, inner = 0.35, outer = 1.05, center = { x = 0.5, y = 0.5 } }
@@ -233,7 +258,7 @@ pub mod PostStack {
     pub def preset(p: Preset): Stack =
         let n = neutralFields();
         let agx = (exposure: Float64) -> { exposure = exposure, viewTransform = ViewTransform.AgX, fxaa = true | n };
-        let presetBloom = (threshold, smoothness, size, strength) -> Some({ threshold = threshold, smoothness = smoothness, size = size, strength = strength });
+        let presetBloom = (threshold, smoothness, size, strength) -> Some({ threshold = threshold, smoothness = smoothness, size = size, strength = strength, source = BloomSource.Luminance });
         let saturated = (k: Float64) -> Some({ lift = Color.rgb(1.0, 1.0, 1.0), gamma = Color.rgb(1.0, 1.0, 1.0), gain = Color.rgb(1.0, 1.0, 1.0), saturation = k });
         StackData.StackData(match p {
             case Preset.Neutral       => n
