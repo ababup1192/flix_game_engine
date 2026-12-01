@@ -40,6 +40,7 @@
   - 組み方: 部屋の物を 1 つの列で持ち、**同じ列から world 用と光る Pass 用の 2 回描く**。光る物はそのままの色で、光らない物は `Render.silhouetteAll`（列ごと）か `Render.silhouette`（1 つ・`Option`）で黒の影絵にして奥の灯りを隠す。Pass は `App.withPassPlan` で足し、`PostStack.withBloom(Some({ size = .., strength = .. , source = PostStack.BloomSource.Pass({ name = "glow" }) | PostStack.bloom() }))` で指す（post.json は `"source": { "kind": "Pass", "name": "glow" }`）。写経元は bench/gl_parity の `PostScenes.postStackGlowPass`。
   - fade・turned・Clipped は、列に掛けてから 2 回描けば world と光る Pass の両方に掛かる。
   - 明るさは bloom の `strength` で決める（Pass の色は 0..1・threshold と smoothness は効かない）。Pass は場面の 1 を超えた明るさを持たないので、`Luminance` の時と同じ strength では弱く出る。数倍から合わせる（比べの場面 `bloomCmpPass` は Luminance の 1.0 に対して 5.0）。「この灯りだけ 3 倍」は、ほかの灯りを 1/3 に下げて `strength` を 3 倍にして書く。
+  - 灯りの揺らぎのように strength を毎コマ動かす時は、`withPostStack` で毎コマ新しい Stack を返さない（Pass の並びと Spec を毎コマ組み直す）。Stack は Resources に 1 回作り置き、動かす数だけ `App.withPostStackParams(stackOf, w -> PostStack.noParams() |> PostStack.withParamsBloomStrength(s))` で渡す。
   - `Render.silhouette` は Shader の面と Scene3d を影絵にしない（None・半透明の水面や 3D の場面が黒い箱になるため）ので、不透明な壁でも灯りを隠さない。隠したい時は、同じ大きさの黒い Box を光る Pass に置く。Add と Multiply の物も None（暗くするオーバーレイやハロが灯りを全部消すため）。
   - 光る Pass の描き先は PostStack の `tune#basis` と `bloomScale` に揃える（手本は Window の 0.5）。fog と distortion は通らない（霧の奥の灯りも光る・歪めても光の位置は歪まない）。
   - 光る Pass の items も字の照合・予算の数え（`warnOverBudget` の上限 2000）・`assetNames` に入る。2 回描くと予算を 2 倍使うが、GPU の手間も実際に 2 倍。
