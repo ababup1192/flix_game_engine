@@ -45,8 +45,8 @@ mod View {
         List.append(v#school#textures, v#peopleTextures)
 
     /// 先に組むシェーダーの変種（校舎の場面と同じ設定の版。App.withPreload3d の variants）。
-    pub def preloadVariants(res: Res.Res, w: World.World): List[Scene3d.PreloadVariant] =
-        preloadScenes(res, w) |> List.map(Scene3d.preloadVariantOf)
+    pub def preloadVariants(res: Res.Res, _w: World.World): List[Scene3d.PreloadVariant] =
+        Scene3d.preloadVariantOf(SchoolView.variantSceneOf(Res.lookOf(res))) :: Nil
 
     /// 3D の場面: 校舎の場面と、目の前の物があればその場面（アイテム画面の間は間に暗い幕）。
     pub def frame(_ctx: App.ViewCtx, res: Res.Res, w: World.World): List[Render.PlacedItem] =

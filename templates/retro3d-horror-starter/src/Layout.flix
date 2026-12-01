@@ -39,12 +39,13 @@ mod Layout {
     pub type alias Start = { pos = Vec3.Vec3, yaw = Float64 }
 
     /// placeholder = 仮の表（tools/placeholder_layout.py が書いた物。glb が無い前提で箱を絵にする）。
-    pub type alias Layout = { placeholder = Bool, floors = List[Floor], props = List[Prop], signs = List[Sign], lights = List[Light], start = Start }
+    /// clocks = props のうち壁の時計（毎コマの Sounds.hums が全 props を舐めないよう、読む時に抜いておく）。
+    pub type alias Layout = { placeholder = Bool, floors = List[Floor], props = List[Prop], clocks = List[Prop], signs = List[Sign], lights = List[Light], start = Start }
 
     pub def path(): String = "assets/school/layout.json"
 
     /// 階の無い表（読めなかった時の受け皿。歩く床も無い）。
-    pub def empty(): Layout = { placeholder = true, floors = Nil, props = Nil, signs = Nil, lights = Nil, start = { pos = Vec3.zero(), yaw = 0.0 } }
+    pub def empty(): Layout = { placeholder = true, floors = Nil, props = Nil, clocks = Nil, signs = Nil, lights = Nil, start = { pos = Vec3.zero(), yaw = 0.0 } }
 
     /// 表を読む。読めない・形が違えば Err（どの欄かの文つき）。
     pub def load(p: String): Result[String, Layout] \ Fs.FileRead =
@@ -64,8 +65,9 @@ mod Layout {
             case None => Err("layout.json に spawn（pos と yaw）が無い")
             case Some(_) if List.isEmpty(floors) => Err("layout.json に floors が無い")
             case Some(s) =>
+                let props = listOf("props", propOf, root);
                 Ok({ placeholder = JsonCodec.boolOr("placeholder", false, root), floors = floors,
-                     props = listOf("props", propOf, root), signs = listOf("signs", signOf, root),
+                     props = props, clocks = List.filter(p -> String.startsWith(prefix = "wall_clock", p#prop), props), signs = listOf("signs", signOf, root),
                      lights = listOf("lights", lightOf, root), start = s })
         }
 
@@ -180,6 +182,16 @@ mod Layout {
 
     /// 高さ y に一番近い床の階の番号（階段の途中は近い方）。
     pub def floorIndexAt(y: Float64, l: Layout): Int32 =
-        l#floors |> List.minimumBy((a, b) -> Float64.abs(a#y - y) <=> Float64.abs(b#y - y))
-            |> Option.map(f -> f#index) |> Option.getWithDefault(1)
+        match l#floors {
+            case Nil       => 1
+            case f :: rest => nearestFloorIndex(y, rest, f#index, Float64.abs(f#y - y))
+        }
+
+    // WhyNot: List.minimumBy + Option を使わない — 毎コマ人物の数だけ呼ばれ、比べるたびの関数と Option の確保が 1 コマの CPU に見えた。同じ距離は先の階を取る。
+    def nearestFloorIndex(y: Float64, fs: List[Floor], best: Int32, bestDist: Float64): Int32 = match fs {
+        case Nil       => best
+        case f :: rest =>
+            let d = Float64.abs(f#y - y);
+            if (d < bestDist) nearestFloorIndex(y, rest, f#index, d) else nearestFloorIndex(y, rest, best, bestDist)
+    }
 }

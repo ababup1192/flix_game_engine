@@ -48,7 +48,7 @@ mod Sounds {
     /// 大きさの上限は mixer のバス（sound.kind.json の ambience・clock）。
     pub def hums(res: Res.Res, w: World.World): List[App.Sustain] =
         let feet = World.feetOf(w);
-        let near = res#layout#props |> List.filter(p -> String.startsWith(prefix = "wall_clock", p#prop) and Float64.abs(p#pos#y - feet#y - 2.4) < 1.6)
+        let near = res#layout#clocks |> List.filter(p -> Float64.abs(p#pos#y - feet#y - 2.4) < 1.6)
             |> List.map(p -> distance(p#pos, feet)) |> List.minimum;
         let clock = near |> Option.map(gainAt(Res.soundOf(res)#clockFalloff)) |> Option.filter(v -> v > 0.0)
             |> Option.map(v -> { name = "clock", volume = v, pitch = 1.0 }) |> Option.toList;

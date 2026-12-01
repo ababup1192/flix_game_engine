@@ -33,6 +33,10 @@ mod SchoolView {
           time = v#t
         | Scene3d.scene(camera, size()) } |> Scene3d.withPsx(LookDoc.psxLookOf(l#psx))
 
+    /// 先に組むシェーダーの変種を決める場面（変種は psx の有無などの設定だけで決まるので、人も灯りも持たない）。
+    pub def variantSceneOf(l: LookDoc.Rec): Scene3d.Scene3dCmd =
+        Scene3d.scene(Camera3d.camera(Vec3.zero(), 0.0, 0.0, 1.0), size()) |> Scene3d.withPsx(LookDoc.psxLookOf(l#psx))
+
     /// 目のカメラ（1 枚目と 2 枚目の場面で同じ物）。
     pub def cameraOf(v: In): Camera3d.Camera3d =
         let l = v#look;
