@@ -511,6 +511,8 @@
 - 60fps の予算で、起動直後の 120 コマはヒッチに数えず（起動の区間に出す）、前 10 コマ・落ち着き 30 コマ・1 件 600 コマ・1 実行 10 件。
   `pub def defaultConfig(): Config`
 - `pub def fresh(config: Config): Detector`
+- buildNs を、描く所の時間 renderNs とそのコマの診断 d から出す形（telemetry と GET /diag が Row を作らずに引く）。
+  `pub def buildNsOf(renderNs: Int64, d: FrameDiagnostics.Diagnostics): Int64`
 - 重いコマか: 仕事が予算を超えた・swap まで含めて予算の 2 倍を超えた（GPU やドライバで止まった）・シェーダーを作った。
   `pub def isSlow(config: Config, row: Row): Bool`
 - 1 コマ進める。1 件が閉じたらそれを返す。

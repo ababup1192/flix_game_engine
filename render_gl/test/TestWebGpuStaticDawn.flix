@@ -160,6 +160,34 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
         Assert.assertEq(expected = (1 :: 1 :: 1 :: Nil, 7, 0), (cachedOf(seen), recorded, errors))
     })
 
+    /// frames を 1 コマずつ描き、コマごとの置いた物の内訳（grouped, groupedPerFrame, loose, looseBatchable）。診断を集める旗を入れて描く。
+    def kindsCountsOf(gpu: WebGpu, frames: List[List[Scene3d.RenderCmd]]): List[(Int32, Int32, Int32, Int32)] \ IO =
+        let paste = layoutOf(gpu, true);
+        let renderer = Render3d.WebGpuRenderer.create(gpu, paste, layoutOf(gpu, false));
+        Render3d.WebGpuRenderer.setDiagnostics(renderer, true);
+        let seen = frames |> List.map(cmds -> {
+            let encoder = gpu.createCommandEncoder("test");
+            let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> checked_ecast(()),
+                               skip = (_, _) -> checked_ecast(()), textureOf = _ -> checked_ecast(None), textureById = _ -> checked_ecast(None),
+                               groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
+            discard prepare(renderer, host, dest(), cmds);
+            gpu.submit(encoder.finish());
+            let k = takeCounts(renderer)#instanceKinds;
+            afterSubmit(renderer);
+            endFrameWithin(renderer, { vertices = 4000000, textures = { count = 64, size = 67108864i64 } });
+            (k#grouped, k#groupedPerFrame, k#loose, k#looseBatchable)
+        });
+        Render3d.WebGpuRenderer.release(renderer);
+        paste.release();
+        seen
+
+    /// 集まり（不透明 3）と instances（不透明 1）の場面の内訳は、GL の描き手（Render3d.TestCounts）と同じ関数を通り、同じ数になる。持ち越した 2 コマ目も変わらない。
+    @Test
+    def testInstanceKindsMatchTheScene(): Unit \ {Assert, IO} = withDawn(gpu -> {
+        let cmd = { scene = { instances = quadAt(1.0) :: Nil | sceneWith(town())#scene } | sceneWith(town()) };
+        Assert.assertEq(expected = (3, 0, 1, 1) :: (3, 0, 1, 1) :: Nil, kindsCountsOf(gpu, (cmd :: Nil) :: (cmd :: Nil) :: Nil))
+    })
+
     /// frames を 1 コマずつ描き、コマごとの影の地図の控えの (使い回した数, 描き直した数) と device の誤りの数。
     def shadowCacheCountsOf(gpu: WebGpu, frames: List[List[Scene3d.RenderCmd]]): (List[(Int32, Int32)], Int32) \ IO =
         let paste = layoutOf(gpu, true);

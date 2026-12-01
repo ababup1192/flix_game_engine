@@ -816,7 +816,8 @@ mod RenderPaint {
         DiagnosticsCollector.note(paint#diagnosticsRef, f)
 
     pub def setDiagnosticsEnabled(paint: Paint, on: Bool): Unit \ IO =
-        DiagnosticsCollector.setEnabled(paint#diagnosticsRef, on)
+        DiagnosticsCollector.setEnabled(paint#diagnosticsRef, on);
+        (paint#scene3d#setDiagnostics)(on)
 
     /// 溜まった診断を取り出して空に戻す。liveShaders は起動からの作った数 − 消した数・draw2dCounts は前に取り出してから画面へ塗り終えたコマの数・scene3dCounts は前に取り出してからの数。
     pub def consumeDiagnostics(paint: Paint): FrameDiagnostics.Diagnostics \ IO =

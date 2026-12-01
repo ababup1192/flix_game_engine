@@ -6,6 +6,7 @@ mod Scene3dRenderer {
     /// 画面のコマを描き終えたら endFrame を 1 回。
     /// prepare の引数 = (画面のコマの世代, 2D の絵の登録を名前で引く関数, 描き終えた後に戻す描き先, 積んだ順の場面)。
     /// endFrame の引数 = 世代。takeCounts = 前に呼んでからの 3D の数を返して 0 に戻す。
+    /// setDiagnostics = 診断を集めているかを渡す（偽の間は、診断を読む人のためだけの集計を止める。起動と設定の切り替えで呼ぶ）。
     /// readsTexture(isName, scenes) = 場面のどれかのビルボードが、名前が isName に当たる絵を貼るか（材質の Tex は数えない。Pass が自分の前のコマの写しを読むかを決める）。
     /// preload の引数 = (世代, 2D の絵の登録を名前で引く関数, 先に上げる物の宣言)。その場で上げ（前と同じ key なら上げ直さない）、集まりの作りかけを進めて
     /// 進み具合を返す。コマの描き始めの前に呼ぶ。
@@ -14,6 +15,7 @@ mod Scene3dRenderer {
         prepare = (Int64, String -> Option[RegisteredTexture] \ IO, Dest, List[Scene3d.RenderCmd]) -> Prepared \ IO,
         endFrame = Int64 -> Unit \ IO,
         takeCounts = Unit -> FrameDiagnostics.Scene3dCounts \ IO,
+        setDiagnostics = Bool -> Unit \ IO,
         readsTexture = (String -> Bool, List[Scene3d.RenderCmd]) -> Bool,
         preload = (Int64, String -> Option[RegisteredTexture] \ IO, Scene3d.PreloadCmd) -> Scene3d.PreloadProgress \ IO
     }
@@ -38,6 +40,7 @@ mod Scene3dRenderer {
         { prepare = (_, _, _, _) -> checked_ecast(noScenes()),
           endFrame = _ -> checked_ecast(()),
           takeCounts = () -> checked_ecast(FrameDiagnostics.emptyScene3dCounts()),
+          setDiagnostics = _ -> checked_ecast(()),
           readsTexture = (_, _) -> false,
           preload = (_, _, _) -> checked_ecast(Scene3d.noPreload()) }
 

@@ -57,6 +57,49 @@ mod Render3d.StaticRows {
     /// 場面の MultiMesh の体の数（診断の置いた物の数に足す）。
     pub def multiMeshCountOf(scene: Scene3d.Scene3dCmd): Int32 = List.sumWith(MultiMesh3d.countOf, scene#multiMeshes)
 
+    /// 場面の置いた物の内訳（FrameDiagnostics.InstanceKinds）。場面だけから出すので、GL と WebGPU の答えは同じ。
+    /// 集まりの持ち越す物と持ち越さない物の分け方は build と同じ（集まりの値ごとに cache へ控え、集まりの数だけ引く）。
+    /// withBatchable が偽なら looseBatchable は 0（材質と骨を見る手間を、診断を集めている間だけにする）。
+    pub def instanceKindsOf(cache: IdentityCache.IdentityCache, withBatchable: Bool, scene: Scene3d.Scene3dCmd): FrameDiagnostics.InstanceKinds \ IO =
+        instanceKindsWith(g -> groupSplitOf(cache, g), withBatchable, scene)
+
+    /// instanceKindsOf の、集まり 1 つの分け方（持ち越す数, 持ち越さない数）を渡す形。
+    pub def instanceKindsWith(split: Scene3d.StaticGroup -> (Int32, Int32) \ IO, withBatchable: Bool, scene: Scene3d.Scene3dCmd): FrameDiagnostics.InstanceKinds \ IO =
+        let (grouped, perFrame) = List.foldLeft((acc, g) -> { let (a, b) = split(g); (fst(acc) + a, snd(acc) + b) }, (0, 0), scene#groups);
+        { grouped = grouped, groupedPerFrame = perFrame, loose = List.length(scene#instances),
+          looseBatchable = if (withBatchable) List.count(isCarriedItem, scene#instances) else 0, multiMesh = multiMeshCountOf(scene) }
+
+    /// 集まり g の外していない物のうち、持ち越す数と持ち越さない数（build の分け方）。同じ値を cache に控えていれば分けない。
+    def groupSplitOf(cache: IdentityCache.IdentityCache, g: Scene3d.StaticGroup): (Int32, Int32) \ IO =
+        cachedSplit(cache, splitOf, g)
+
+    /// 集まり g の分け方を cache から引き、無ければ split で分けて控える（同じ値の集まりを分けるのは 1 回）。
+    pub def cachedSplit(cache: IdentityCache.IdentityCache, split: Scene3d.StaticGroup -> (Int32, Int32) \ IO, g: Scene3d.StaticGroup): (Int32, Int32) \ IO =
+        let key = unchecked_cast(g as Object);
+        match IdentityCache.lookup(cache, key) {
+            case Some(found) =>
+                let counts = unchecked_cast(found as Array[Int32, Static]);
+                (Array.get(0, counts), Array.get(1, counts))
+            case None =>
+                let (n, m) = split(g);
+                IdentityCache.put(cache, key, unchecked_cast((Array#{n, m} @ Static) as Object));
+                (n, m)
+        }
+
+    // WhyNot: 集まりの tint を掛けて分けない — 持ち越すかは tint に依らず（build は白で作る）、色を毎コマ替える集まりが毎コマ控えを外す。
+    def splitOf(g: Scene3d.StaticGroup): (Int32, Int32) =
+        let (carried, perFrame) = Scene3d.groupInstancesOf(untintedOf(g)) |> List.partition(isCarriedItem);
+        (List.length(carried), List.length(perFrame))
+
+    /// 場面 scene の置いた物の内訳を counts へ足す（内訳の欄は instances と同じく 1 場面ごとに足す）。
+    pub def countKinds(counts: Render3d.Counts.Holders, scene: Scene3d.Scene3dCmd): Unit \ IO =
+        let k = instanceKindsOf(counts#kindsCache, Render3d.Counts.isEnabled(counts), scene);
+        Render3d.Counts.count(counts, Render3d.Counts.Counter.Grouped, k#grouped);
+        Render3d.Counts.count(counts, Render3d.Counts.Counter.GroupedPerFrame, k#groupedPerFrame);
+        Render3d.Counts.count(counts, Render3d.Counts.Counter.Loose, k#loose);
+        Render3d.Counts.count(counts, Render3d.Counts.Counter.LooseBatchable, k#looseBatchable);
+        Render3d.Counts.count(counts, Render3d.Counts.Counter.MultiMesh, k#multiMesh)
+
     /// 場面 scene の持ち越した行の決め方の鍵（ensure の variant）。色の場面か奥行きの書き出しか・場面の pass の変種（Render3d.ProgramKey.passVariantOf）・
     /// coverage = cutout を alpha to coverage の版にするか（Render3d.ScenePlan.coverageOf）。
     // WhyNot: 奥行きの書き出しの場面で色の場面の行を使わない — 奥行きの書き出しは cutout でも両面でも風でもない材質を頂点の色の道で描き、変種も既定で、行が違う。

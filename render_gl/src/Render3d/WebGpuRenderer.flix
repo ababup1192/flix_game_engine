@@ -114,6 +114,7 @@ pub mod Render3d.WebGpuRenderer {
         afterSubmit = Unit -> Unit \ IO,
         endFrame = Unit -> Unit \ IO,
         takeCounts = Unit -> FrameDiagnostics.Scene3dCounts \ IO,
+        setDiagnostics = Bool -> Unit \ IO,
         release = Unit -> Unit \ IO
     }
 
@@ -134,13 +135,15 @@ pub mod Render3d.WebGpuRenderer {
     pub def scenesOf(r: Renderer): Scenes =
         { prepare = (host, dest, cmds) -> prepare(r, host, dest, cmds), preload = (host, cmd) -> preload(r, host, cmd),
           notePasted = paste -> notePasted(r, paste),
-          afterSubmit = () -> afterSubmit(r), endFrame = () -> endFrame(r), takeCounts = () -> takeCounts(r), release = () -> release(r) }
+          afterSubmit = () -> afterSubmit(r), endFrame = () -> endFrame(r), takeCounts = () -> takeCounts(r),
+          setDiagnostics = on -> setDiagnostics(r, on), release = () -> release(r) }
 
     /// 場面を描かない描き手（どの場面も貼る物なし・数は 0）。
     pub def none(): Scenes =
         { prepare = (_, _, cmds) -> List.toVector(List.map(_ -> (None: Option[Paste]), cmds)), preload = (_, _) -> Scene3d.noPreload(),
           notePasted = _ -> (),
-          afterSubmit = () -> (), endFrame = () -> (), takeCounts = () -> FrameDiagnostics.emptyScene3dCounts(), release = () -> () }
+          afterSubmit = () -> (), endFrame = () -> (), takeCounts = () -> FrameDiagnostics.emptyScene3dCounts(),
+          setDiagnostics = _ -> (), release = () -> () }
 
     /// 描き手の状態。役目ごとの欄の束（ProgramFields・BindingFields・FrameStateFields・StagingFields・StoreFields）と、どの def も読む欄。
     /// counts = 3D の診断の数・gen = 画面のコマの世代（endFrame で進む）・shaders = シェーダーの字の引き元。
@@ -451,6 +454,11 @@ pub mod Render3d.WebGpuRenderer {
     pub def takeCounts(r: Renderer): FrameDiagnostics.Scene3dCounts \ IO =
         let RendererData.RendererData({counts = counts, planner = planner | _}) = r;
         Render3d.ScenePlan.withRemadeCounts(planner, Render3d.Counts.takeCounts(counts))
+
+    /// 診断を集めているかを渡す（偽の間は looseBatchable など、診断を読む人のためだけの集計を止める）。
+    pub def setDiagnostics(r: Renderer, on: Bool): Unit \ IO =
+        let RendererData.RendererData({counts = counts | _}) = r;
+        Render3d.Counts.setEnabled(counts, on)
 
     /// 2D の pass に paste を貼った時に呼ぶ（その描き先の値を、今の encoder の中で使い中と控える）。
     // WhyNot: prepare で書いた時の控えだけで済ませない — prepare から 2D の pass を積むまでの間に submit が入る（1 体ごとの値の buffer があふれる・
@@ -872,6 +880,7 @@ pub mod Render3d.WebGpuRenderer {
         let drawn = passes |> List.sumWith(match (_, list) -> countRowsOf(counts, list)) + List.sumWith(c -> c#litCounts#drawn + c#rows#combinedAway, carried);
         let placed = StaticRows.placedCountOf(scene, List.map(c -> c#rows, carried));
         countInstances(counts, placed + StaticRows.multiMeshCountOf(scene), drawn);
+        StaticRows.countKinds(counts, scene);
         passes |> List.forEach(pl -> Render3d.Counts.countBillboardRuns(counts, snd(pl)));
         let (callsAfter, meshAfter) = Render3d.Counts.drawCallsSoFar(counts);
         Render3d.ScenePlan.noteDrawCallHint(planner, callsAfter - callsBefore, meshAfter - meshBefore);
@@ -906,7 +915,7 @@ pub mod Render3d.WebGpuRenderer {
         let pass = beginScenePass(host, spec, onto);
         pass.setBindGroup(0, sceneGroup);
         let code = layoutCodeOf(variant);
-        if (drawsSky and isColorPass(spec)) {
+        if (drawsSky and Render3d.WebGpuRenderer.LitPipelines.isColorPass(spec)) {
             WebGpuSky.draw(sky, pass, target#format, target#samples, (code, sceneLayoutOf(r, code)));
             Render3d.Counts.countDrawCall(counts, Render3d.Counts.BatchBreak.Sky)
         } else ();
@@ -951,7 +960,7 @@ pub mod Render3d.WebGpuRenderer {
         let {format = format, samples = samples | _} = target;
         let bundleTarget = { color = Some(WebGpuPipelines.textureFormatOf(format)), depth = sceneDepthFormat(), samples = samples };
         // WhyNot: 鍵に描き先を入れずに形式と標本だけにしない — group 0 は描き先ごとに違い、同じ集まりを 2 つの描き先の場面で描くと毎コマ積み直しになる。
-        let bundleKey = "color:${targetKey}:${WebGpuPipelines.formatCode(format)}:${samples}:${passCodeOf(spec)}${variantKeyOf(variant)}";
+        let bundleKey = "color:${targetKey}:${WebGpuPipelines.formatCode(format)}:${samples}:${Render3d.WebGpuRenderer.LitPipelines.passCodeOf(spec)}${variantKeyOf(variant)}";
         let epoch = WebGpuMaterials.textureEpochOf(materials);
         (if (Render3d.GpuSpans.skipsColorDraws()) Nil else carried) |> List.forEach(c -> WebGpuStatic.runBundle(statics, gpu, Array.get(0, gen), c, bundleKey, sceneGroup, epoch, bundleTarget, (commands, groups) -> {
             commands.setVertexBuffer(1, c#instances, 0i64, c#instances.size());
@@ -972,7 +981,7 @@ pub mod Render3d.WebGpuRenderer {
         let RendererData.RendererData({materials = materials | _}) = r;
         let {emptyGroup = emptyGroup | _} = bindingsOf(r);
         let bindShape = (p: RenderCommands, mesh: MeshBuffers, skin: Option[Int32]) -> {
-            let key = BoundPipeline.Shape(passCodeOf(staged#spec), mesh#stride, Option.nonEmpty(skin));
+            let key = BoundPipeline.Shape(Render3d.WebGpuRenderer.LitPipelines.passCodeOf(staged#spec), mesh#stride, Option.nonEmpty(skin));
             if (Ref.get(mp#bound) == key) true
             else match Render3d.WebGpuRenderer.LitPipelines.pipelineOf(r, target#format, target#samples, staged#spec, mesh#stride, skin, staged#variant) {
                 case None           => false
@@ -1181,18 +1190,7 @@ pub mod Render3d.WebGpuRenderer {
 
     def targetAllocator(r: Renderer): Render3d.SceneTargets.Allocator[SceneTarget] = { create = Render3d.WebGpuRenderer.Targets.createTarget(r), destroy = Render3d.WebGpuRenderer.Targets.destroyTarget }
 
-    def isColorPass(spec: ScenePassSpec): Bool = match spec {
-        case ScenePassSpec.Color       => true
-        case ScenePassSpec.DepthOut(_) => false
-    }
-
-    /// pass の種類の番号（pipeline の鍵）。
-    def passCodeOf(spec: ScenePassSpec): Int32 = match spec {
-        case ScenePassSpec.Color       => 0
-        case ScenePassSpec.DepthOut(_) => 1
-    }
-
-    /// 頂点の色の pipeline の鍵（format = formatCode・pass = passCodeOf・stride = 頂点のバイト数・skinned = 骨つきか・variant = variantKeyOf）。
+    /// 頂点の色の pipeline の鍵（format = formatCode・pass = LitPipelines.passCodeOf・stride = 頂点のバイト数・skinned = 骨つきか・variant = variantKeyOf）。
     type alias LitPipelineKey = { format = Int32, samples = Int32, pass = Int32, stride = Int32, skinned = Bool, variant = String }
     // WhyNot: レコードを Map の鍵に直に使わない — レコードは Order を持てない。並べ方は litPipelineSlotOf の 1 か所だけにして、呼ぶ側は欄の名前で書く。
     enum LitPipelineSlot with Eq, Order { case LitPipelineSlot(Int32, Int32, Int32, Int32, Bool, String) }

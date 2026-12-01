@@ -26,8 +26,44 @@ pub mod App.Internal.DevTools {
         hitches = Option[App.Internal.Hitch.HitchWatch],   // ヒッチの記録（DEBUG の起動だけ）。None = 見張らない
         watch = WatchState,                                // watchFile の保存検知（前のポーリングからの秒と、前に見えた更新時刻）
         script = Option[App.Internal.InputScript.Playback], // 入力の台本（FLIX_GE_INPUT_SCRIPT）。None = 実機の入力のまま
-        frames = Int64                                      // telemetry の組が数えたコマ（ほかの組では 0 のまま）
+        frames = Int64,                                     // telemetry の組が数えたコマ（ほかの組では 0 のまま）
+        last = Option[LastFrame]                            // 最後に診断を受けたコマ（GET /diag の答え。診断を集めない間は None のまま）
     }
+
+    /// GET /diag が返す、最後に診断を受けたコマ。frame = そのコマの番号。
+    // WhyNot: record の型エイリアスのまま StateRec の欄に置かない — 診断は欄の多い record で、StateRec を開く def のどれもが中身を展開し直す。
+    enum LastFrame(LastFrameRec)
+
+    type alias LastFrameRec = { frame = Int64, timing = App.Internal.Hitch.FrameTiming, diag = FrameDiagnostics.Diagnostics }
+
+    /// diag を受けたコマなら、それを最後のコマとして控える（診断を集めていないコマは前の値のまま）。
+    def withLast(s: StateRec, frame: Int64, timing: App.Internal.Hitch.FrameTiming, diag: Option[FrameDiagnostics.Diagnostics]): StateRec =
+        match diag {
+            case Some(d) => { last = Some(LastFrame.LastFrame({ frame = frame, timing = timing, diag = d })) | s }
+            case None    => s
+        }
+
+    /// GET /diag の答え（JSON 1 行）。frame = 控えたコマの番号・diag = FrameDiagnostics.toJson・timing = ms。
+    /// 止めている間と POST /step で進めたコマは endFrame が呼ばれないので、答えは止める前のコマの値。
+    def diagText(st: State): String = match recOf(st)#last {
+        case None                          => FrameDiagnostics.jsonObject(("error", FrameDiagnostics.jsonString("no frame diagnosed yet")) :: Nil)
+        case Some(LastFrame.LastFrame(r)) =>
+            let t = r#timing;
+            FrameDiagnostics.jsonObject(("frame", Int64.toString(r#frame)) :: ("diag", FrameDiagnostics.toJson(r#diag)) ::
+                ("timing", FrameDiagnostics.jsonObject(("updateMs", "${nsToMs(t#updateNs)}") ::
+                    ("buildMs", "${nsToMs(App.HitchDetector.buildNsOf(t#renderNs, r#diag))}") ::
+                    ("submitMs", "${nsToMs(r#diag#submitNs)}") :: ("swapMs", "${nsToMs(r#diag#swapNs)}") ::
+                    ("renderMs", "${nsToMs(t#renderNs)}") :: Nil)) :: Nil)
+    }
+
+    def isDiagRequest(raw: String): Bool =
+        let request = App.RemoteDebug.parseRequest(raw);
+        request#method == "GET" and request#path == "/diag"
+
+    /// 頁が置いた要求 raw が GET /diag なら、答えを port の reply へ返して真（RemoteDebug の handleRemote には渡さない）。
+    // WhyNot: handleRemote の中で捌かない — handleRemote は道具の State を受けず、最後のコマの診断を持たない。
+    pub def answerDiag(port: TelemetryPort, st: State, raw: String): Bool \ IO =
+        if (isDiagRequest(raw)) { (port#reply)(diagText(st)); true } else false
 
     /// 起動の World と、通った始まり（名前と書いた引数。登録簿が無ければ None）。
     pub type alias Booted[w] = Result[String, (w, Option[(String, Map[String, String])])]
@@ -99,7 +135,7 @@ pub mod App.Internal.DevTools {
 
     /// 何も開いていない道具の状態。
     def emptyState(): State =
-        ToolsOf.ToolsOf({ bridge = None, remoteHold = false, recorder = None, hitches = None, watch = freshWatchState(), script = None, frames = 0i64 })
+        ToolsOf.ToolsOf({ bridge = None, remoteHold = false, recorder = None, hitches = None, watch = freshWatchState(), script = None, frames = 0i64, last = None })
 
     // ── 道具なし ──
 
@@ -172,6 +208,7 @@ pub mod App.Internal.DevTools {
             case Some(raw) =>
                 if (raw == diagnosticsOffRequest()) { Platform.Diagnostics.setDiagnosticsEnabled(false); None }
                 else if (raw == diagnosticsOnRequest()) { Platform.Diagnostics.setDiagnosticsEnabled(true); None }
+                else if (answerDiag(port, st, raw)) None
                 else {
                     let next = App.RemoteDebug.handleRemote(app, port#reply, raw,
                         { world = input#world, anno = input#anno, history = input#history, hold = recOf(st)#remoteHold,
@@ -193,12 +230,13 @@ pub mod App.Internal.DevTools {
             let status = match line { case Some(f) => f(world) case None => "" };
             let lines = FrameDiagnostics.summaryLines(d) |> List.map(l -> "\"${jsonText(l)}\"") |> String.intercalate(",");
             (port#send)("{\"frame\":${n},\"updateMs\":${nsToMs(timing#updateNs)},\"renderMs\":${nsToMs(timing#renderNs)},"
+              + "\"buildMs\":${nsToMs(App.HitchDetector.buildNsOf(timing#renderNs, d))},\"diag\":${FrameDiagnostics.toJson(d)},"
               + "\"status\":\"${jsonText(status)}\",\"submitMs\":${nsToMs(d#submitNs)},\"swapMs\":${nsToMs(d#swapNs)},"
               + "\"draw2d\":${d#draw2dCounts#drawCalls},\"drawItems\":${d#drawItems},\"liveShaders\":${d#liveShaders},"
               + "\"inst3d\":${c#instances},\"drawn3d\":${c#drawn},\"calls3d\":${c#drawCalls},"
               + "\"droppedLights\":${c#droppedPointLights + c#droppedSpotLights},\"f3\":[${lines}]}")
         } else ();
-        ToolsOf.ToolsOf({ frames = n | s })
+        ToolsOf.ToolsOf({ frames = n | withLast(s, n, timing, diag) })
 
     def nsToMs(ns: Int64): Float64 = Float64.floor(Int64.toFloat64(ns) / 10000.0) / 100.0
 
@@ -256,7 +294,7 @@ pub mod App.Internal.DevTools {
     /// 描いた後: ヒッチの見張りへコマを渡す。
     def endDesktop(app: App[w, {}], st: State, timing: App.Internal.Hitch.FrameTiming, diag: Option[FrameDiagnostics.Diagnostics], world: w): State \ IO =
         let s = recOf(st);
-        ToolsOf.ToolsOf({ hitches = App.Internal.Hitch.watchHitches(app, s#hitches, s#recorder, timing, diag, world) | s })
+        ToolsOf.ToolsOf({ hitches = App.Internal.Hitch.watchHitches(app, s#hitches, s#recorder, timing, diag, world) | withLast(s, timing#frame, timing, diag) })
 
     /// 記録を開き（DEBUG で FLOW_RECORD が 0 でない時）、起動の World を組み、通ったら記録の頭を書いて命令口を開く。
     /// FLIX_GE_INPUT_SCRIPT があれば台本を読む（読めなければ起動の誤りにする — 台本のつもりで実機の入力のまま走ると、門が何も確かめずに通る）。
@@ -364,7 +402,10 @@ pub mod App.Internal.DevTools {
     def answerRemote(app: App[w, {}], b: App.RemoteDebug.Bridge, raw: String, input: RemoteInput[w], st: State): RemoteOutcome[w] \ Platform.Window + Platform.Rendering + RenderTarget.Target + Platform.Diagnostics + Fs.FileRead + IO =
         if (String.startsWith(prefix = "POST /perf", raw))
             RemoteOutcome.Painted(App.Internal.Hitch.perfRun(app, input#warnOnce, input#design, b, App.RemoteDebug.parseRequest(raw), recOf(st)#hitches, input#painted))
-        else {
+        else if (isDiagRequest(raw)) {
+            App.RemoteDebug.respond(diagText(st), b);
+            RemoteOutcome.Painted(input#painted)
+        } else {
             let next = App.RemoteDebug.handleRemote(app, text -> App.RemoteDebug.respond(text, b), raw,
                 { world = input#world, anno = input#anno, history = input#history, hold = recOf(st)#remoteHold,
                   stepState = input#stepState, record = Nil });

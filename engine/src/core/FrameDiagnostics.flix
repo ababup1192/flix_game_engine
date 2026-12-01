@@ -107,14 +107,32 @@ pub mod FrameDiagnostics {
     ///   描き直しが毎コマ続くなら、光の行列が毎コマ変わっている（太陽の向きを毎コマ回す・点光源が動く）
     /// - remadeMaterials: 前に組んだ材質と同じ木（ShaderDoc の spec・emission）を、新しく作った木で受けた数（毎コマ出るなら材質を毎コマ作り直している・@material-rebuild-hint）
     /// - remadeGroups: 動かない物の集まり（staticGroup）を、items の値は同じまま作り直した数（withoutItems の組が替わった・@static-group-rebuild-hint。withGroupTint の色だけが替わったコマは作り直さないので数えない）
+    /// - instanceKinds: instances の内訳（欄の意味は InstanceKinds）
     /// 作る関数は emptyScene3dCounts（`{ instances = 3 | FrameDiagnostics.emptyScene3dCounts() }`）。
     pub type alias Scene3dCounts = {
         instances = Int32, drawn = Int32, drawCalls = Int32, droppedPointLights = Int32, droppedSpotLights = Int32,
         meshUploads = Int32, meshEvictions = Int32, texture3dUploads = Int32, mipCopies = Int32, materialBuilds = List[ShaderBuild],
         jointUploads = Int32, targetRebuilds = Int32, cpuPhases = List[(String, Int64)], batchBreaks = Scene3dBatchBreaks,
         billboardRuns = Int32, billboardImages = Int32, shadowMapsReused = Int32, shadowMapsRedrawn = Int32,
-        remadeMaterials = Int32, remadeGroups = Int32
+        remadeMaterials = Int32, remadeGroups = Int32, instanceKinds = InstanceKinds
     }
+
+    /// 置いた物（Scene3dCounts#instances）の内訳。足すと instances になる。
+    /// - grouped: 集まり（staticGroup）の外していない物のうち、持ち越して描く物（不透明で骨の無い物）
+    /// - groupedPerFrame: 集まりの中の半透明と骨つき（持ち越さず毎コマ場面の計画へ通す物。staticGroup に入れても減らない）
+    /// - loose: Scene3dCmd#instances の物（withoutItems で集まりから外して instances に置いた物も入る）
+    /// - looseBatchable: loose のうち不透明で骨の無い物（staticGroup に入れて減る物）。診断を集めている間だけ数え、切っている間は 0
+    /// - multiMesh: MultiMesh の体の数
+    pub type alias InstanceKinds = { grouped = Int32, groupedPerFrame = Int32, loose = Int32, looseBatchable = Int32, multiMesh = Int32 }
+
+    /// 内訳が全部 0。
+    pub def emptyInstanceKinds(): InstanceKinds =
+        { grouped = 0, groupedPerFrame = 0, loose = 0, looseBatchable = 0, multiMesh = 0 }
+
+    /// 2 つの内訳を足す。
+    pub def addInstanceKinds(a: InstanceKinds, b: InstanceKinds): InstanceKinds =
+        { grouped = a#grouped + b#grouped, groupedPerFrame = a#groupedPerFrame + b#groupedPerFrame, loose = a#loose + b#loose,
+          looseBatchable = a#looseBatchable + b#looseBatchable, multiMesh = a#multiMesh + b#multiMesh }
 
     /// 3D の draw call が分かれた理由ごとの数。3D は batch を鍵でまとめてから描くので、draw call 1 つを 1 つの理由に数える（合計は drawCalls）。
     /// 当てはまる理由が 2 つ以上ある時は、shadowPass → billboard → sky → transparent → lightmap → skinned → material → mesh の順で先に当てはまった 1 つ。
@@ -144,7 +162,7 @@ pub mod FrameDiagnostics {
         { instances = 0, drawn = 0, drawCalls = 0, droppedPointLights = 0, droppedSpotLights = 0,
           meshUploads = 0, meshEvictions = 0, texture3dUploads = 0, mipCopies = 0, materialBuilds = Nil,
           jointUploads = 0, targetRebuilds = 0, cpuPhases = Nil, batchBreaks = emptyScene3dBatchBreaks(), billboardRuns = 0, billboardImages = 0,
-          shadowMapsReused = 0, shadowMapsRedrawn = 0, remadeMaterials = 0, remadeGroups = 0 }
+          shadowMapsReused = 0, shadowMapsRedrawn = 0, remadeMaterials = 0, remadeGroups = 0, instanceKinds = emptyInstanceKinds() }
 
     /// 上げ直した物と捨てた物の数を 1 行に（どれも 0 なら "-"）。並びは Scene3dCounts の欄の順。
     pub def uploadsText(c: Scene3dCounts): String =
@@ -171,7 +189,8 @@ pub mod FrameDiagnostics {
           batchBreaks = addScene3dBatchBreaks(a#batchBreaks, b#batchBreaks),
           billboardRuns = a#billboardRuns + b#billboardRuns, billboardImages = a#billboardImages + b#billboardImages,
           shadowMapsReused = a#shadowMapsReused + b#shadowMapsReused, shadowMapsRedrawn = a#shadowMapsRedrawn + b#shadowMapsRedrawn,
-          remadeMaterials = a#remadeMaterials + b#remadeMaterials, remadeGroups = a#remadeGroups + b#remadeGroups }
+          remadeMaterials = a#remadeMaterials + b#remadeMaterials, remadeGroups = a#remadeGroups + b#remadeGroups,
+          instanceKinds = addInstanceKinds(a#instanceKinds, b#instanceKinds) }
 
     /// 作ったシェーダー 1 つ。
     pub type alias ShaderBuild = { name = String, reason = BuildReason }
@@ -211,6 +230,89 @@ pub mod FrameDiagnostics {
         (if (c#instances == 0) Nil
          else ("3D uploads ${uploadsText(c)}") :: ("3D cpu ${cpuPhasesText(c)}") ::
               ("3D batch breaks ${breaksText(scene3dBreakList(c#batchBreaks))}") :: Nil)
+
+    // ── JSON ──
+
+    // WhyNot: 列を上限なしで出さない — 頁の送りは 1 行 32 KB を超えると sample ごと消え、材質を毎コマ作り直すゲームで診断が丸ごと読めなくなる。
+    def jsonListLimit(): Int32 = 16
+
+    def jsonNameLimit(): Int32 = 64
+
+    /// d を JSON の字 1 つにする（改行なし・時間は ms の小数 2 桁・測れない GPU の時間は null）。
+    /// " と \ と制御文字は \u00XX まで逃がし、日本語はそのまま。
+    /// 列は 16 件・名前は 64 字で切り、切った時だけ最上位に "truncated":true が付く。
+    pub def toJson(d: Diagnostics): String =
+        let c = d#scene3dCounts;
+        let (builds, cutBuilds) = cappedJson(d#shaderBuilds, shaderBuildJson);
+        let (materials, cutMaterials) = cappedJson(c#materialBuilds, shaderBuildJson);
+        let (uploads, cutUploads) = cappedJson(d#textureUploads, name -> jsonString(clippedName(name)));
+        let (passes, cutPasses) = cappedJson(d#gpuPasses, p -> jsonObject(("name", jsonString(clippedName(fst(p)))) :: ("ms", msText(snd(p))) :: Nil));
+        let gpu = match d#gpuNs { case Some(ns) => msText(ns) case None => "null" };
+        let head = ("submitMs", msText(d#submitNs)) :: ("swapMs", msText(d#swapNs)) :: ("gpuMs", gpu) :: ("gpuPasses", passes) ::
+                   ("drawItems", intJson(d#drawItems)) :: ("glyphsAdded", intJson(d#glyphsAdded)) ::
+                   ("liveShaders", intJson(d#liveShaders)) :: ("shaderDeletes", intJson(d#shaderDeletes)) ::
+                   ("shaderBuilds", builds) :: ("textureUploads", uploads) ::
+                   ("draw2d", jsonObject(("drawCalls", intJson(d#draw2dCounts#drawCalls)) ::
+                                         ("batchBreaks", countsJson(draw2dBreakList(d#draw2dCounts#batchBreaks))) :: Nil)) ::
+                   ("scene3d", scene3dJson(c, materials)) :: Nil;
+        jsonObject(if (cutBuilds or cutMaterials or cutUploads or cutPasses) List.append(head, ("truncated", "true") :: Nil) else head)
+
+    def scene3dJson(c: Scene3dCounts, materials: String): String =
+        let k = c#instanceKinds;
+        let instances = jsonObject(("total", intJson(c#instances)) :: ("grouped", intJson(k#grouped)) ::
+                                   ("groupedPerFrame", intJson(k#groupedPerFrame)) :: ("loose", intJson(k#loose)) ::
+                                   ("looseBatchable", intJson(k#looseBatchable)) :: ("multiMesh", intJson(k#multiMesh)) :: Nil);
+        jsonObject(
+            ("instances", instances) :: ("drawn", intJson(c#drawn)) :: ("drawCalls", intJson(c#drawCalls)) ::
+            ("droppedPointLights", intJson(c#droppedPointLights)) :: ("droppedSpotLights", intJson(c#droppedSpotLights)) ::
+            ("meshUploads", intJson(c#meshUploads)) :: ("meshEvictions", intJson(c#meshEvictions)) ::
+            ("texture3dUploads", intJson(c#texture3dUploads)) :: ("mipCopies", intJson(c#mipCopies)) ::
+            ("materialBuilds", materials) :: ("jointUploads", intJson(c#jointUploads)) ::
+            ("targetRebuilds", intJson(c#targetRebuilds)) ::
+            ("cpuPhases", jsonObject(c#cpuPhases |> List.map(p -> (fst(p), msText(snd(p)))))) ::
+            ("batchBreaks", countsJson(scene3dBreakList(c#batchBreaks))) ::
+            ("billboardRuns", intJson(c#billboardRuns)) :: ("billboardImages", intJson(c#billboardImages)) ::
+            ("shadowMapsReused", intJson(c#shadowMapsReused)) :: ("shadowMapsRedrawn", intJson(c#shadowMapsRedrawn)) ::
+            ("remadeMaterials", intJson(c#remadeMaterials)) :: ("remadeGroups", intJson(c#remadeGroups)) :: Nil)
+
+    def intJson(n: Int32): String = Int32.toString(n)
+
+    /// 先頭から 16 件を f で字にした配列と、切ったか。
+    def cappedJson(xs: List[a], f: a -> String): (String, Bool) =
+        (jsonArray(List.take(jsonListLimit(), xs) |> List.map(f)), List.length(xs) > jsonListLimit())
+
+    def shaderBuildJson(b: ShaderBuild): String =
+        let why = match b#reason {
+            case BuildReason.First      => "first"
+            case BuildReason.Changed(s) => "changed: ${s}"
+        };
+        jsonObject(("name", jsonString(clippedName(b#name))) :: ("reason", jsonString(clippedName(why))) :: Nil)
+
+    def clippedName(s: String): String = String.takeLeft(jsonNameLimit(), s)
+
+    /// 理由の名前と数を { "名前": 数 } に。
+    def countsJson(named: List[(String, Int32)]): String =
+        jsonObject(named |> List.map(p -> (fst(p), intJson(snd(p)))))
+
+    /// 鍵と、すでに JSON の字になっている値の組から { } を作る。
+    pub def jsonObject(fields: List[(String, String)]): String =
+        "{" + (fields |> List.map(f -> "${jsonString(fst(f))}:${snd(f)}") |> String.intercalate(",")) + "}"
+
+    pub def jsonArray(items: List[String]): String = "[" + String.intercalate(",", items) + "]"
+
+    /// s を JSON の字（" で囲む）にする。
+    pub def jsonString(s: String): String =
+        "\"" + (String.toList(s) |> List.map(jsonChar) |> String.intercalate("")) + "\""
+
+    def jsonChar(ch: Char): String =
+        let cp = Char.toBmpCodePoint(ch);
+        if (ch == '"') "\\\""
+        else if (ch == '\\') "\\\\"
+        else if (cp < 32) "\\u00${hexDigit(cp / 16)}${hexDigit(Int32.remainder(cp, 16))}"
+        else "${ch}"
+
+    def hexDigit(n: Int32): String =
+        "0123456789abcdef" |> String.toList |> List.nth(n) |> Option.map(ch -> "${ch}") |> Option.getWithDefault("0")
 
     /// 一番多い理由の字（どれも 0 なら空）。
     def topBreakText(breaks: List[(String, Int32)]): String = match topBreak(breaks) {

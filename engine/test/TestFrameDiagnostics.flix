@@ -116,4 +116,54 @@ mod TestFrameDiagnostics {
         let built = { name = "scene3d:material:a", reason = FrameDiagnostics.BuildReason.First };
         let c = { materialBuilds = built :: built :: Nil | FrameDiagnostics.emptyScene3dCounts() };
         Assert.assertEq(expected = "material 2", FrameDiagnostics.uploadsText(c))
+
+    // ── toJson ──
+
+    // 欄の鍵が全部出る（instances は total と内訳の入れ子）。
+    @Test
+    def testToJsonHasEveryKey(): Unit \ Assert =
+        let json = FrameDiagnostics.toJson(FrameDiagnostics.empty());
+        let keys = "submitMs" :: "swapMs" :: "gpuMs" :: "gpuPasses" :: "drawItems" :: "glyphsAdded" :: "liveShaders" :: "shaderDeletes" :: "shaderBuilds"
+                   :: "textureUploads" :: "draw2d" :: "scene3d" :: "instances" :: "total" :: "grouped" :: "groupedPerFrame" :: "loose" :: "looseBatchable"
+                   :: "multiMesh" :: "drawn" :: "drawCalls" :: "materialBuilds" :: "cpuPhases" :: "batchBreaks" :: "remadeGroups" :: Nil;
+        Assert.assertEq(expected = Nil, keys |> List.filter(k -> not String.contains(substr = "\"${k}\":", json)))
+
+    // 測れない GPU の時間は null（0 ms と取り違えない）・ms は小数 2 桁・内訳の数がそのまま出る。
+    @Test
+    def testToJsonValues(): Unit \ Assert =
+        let kinds = { grouped = 5, groupedPerFrame = 2, loose = 900, looseBatchable = 880, multiMesh = 3 };
+        let d = { submitNs = 2000000i64, scene3dCounts = { instances = 910, instanceKinds = kinds | FrameDiagnostics.emptyScene3dCounts() } | FrameDiagnostics.empty() };
+        let json = FrameDiagnostics.toJson(d);
+        Assert.assertTrue(String.contains(substr = "\"submitMs\":2.00", json) and String.contains(substr = "\"gpuMs\":null", json)
+                          and String.contains(substr = "\"instances\":{\"total\":910,\"grouped\":5,\"groupedPerFrame\":2,\"loose\":900,\"looseBatchable\":880,\"multiMesh\":3}", json))
+
+    // " と \ と制御文字（改行・タブ・0x01）は逃がし、日本語はそのまま。
+    @Test
+    def testToJsonEscapesControlCharsAndKeepsJapanese(): Unit \ Assert =
+        let d = { textureUploads = "a\"b\\c\nd\te\u0001f日本" :: Nil | FrameDiagnostics.empty() };
+        Assert.assertTrue(String.contains(substr = "\"textureUploads\":[\"a\\\"b\\\\c\\u000ad\\u0009e\\u0001f日本\"]", FrameDiagnostics.toJson(d)))
+
+    // 材質の列は 16 件で切り、切った時だけ truncated が付く。名前は 64 字で切る。
+    @Test
+    def testToJsonCapsListsAndNames(): Unit \ Assert =
+        let build = (i: Int32) -> { name = String.repeat(100, "x") + Int32.toString(i), reason = FrameDiagnostics.BuildReason.First };
+        let many = List.range(0, 20) |> List.map(build);
+        let json = FrameDiagnostics.toJson({ scene3dCounts = { materialBuilds = many | FrameDiagnostics.emptyScene3dCounts() } | FrameDiagnostics.empty() });
+        let names = List.length(String.splitOn({substr = "\"name\":"}, json));
+        Assert.assertEq(expected = (17, true, false, false),
+                        (names, String.contains(substr = "\"truncated\":true", json), String.contains(substr = String.repeat(65, "x"), json),
+                         String.contains(substr = "\"truncated\"", FrameDiagnostics.toJson(FrameDiagnostics.empty()))))
+
+    // 改行を含まない 1 行（telemetry の 1 行にも HTTP の 1 行にも載る）。
+    @Test
+    def testToJsonIsOneLine(): Unit \ Assert =
+        Assert.assertFalse(String.contains(substr = "\n", FrameDiagnostics.toJson({ textureUploads = "a\nb" :: Nil | FrameDiagnostics.empty() })))
+
+    // 内訳は足し算で和になる。
+    @Test
+    def testAddScene3dCountsSumsInstanceKinds(): Unit \ Assert =
+        let a = { instanceKinds = { grouped = 1, loose = 2 | FrameDiagnostics.emptyInstanceKinds() } | FrameDiagnostics.emptyScene3dCounts() };
+        let b = { instanceKinds = { grouped = 10, looseBatchable = 4 | FrameDiagnostics.emptyInstanceKinds() } | FrameDiagnostics.emptyScene3dCounts() };
+        let k = FrameDiagnostics.addScene3dCounts(a, b)#instanceKinds;
+        Assert.assertEq(expected = (11, 2, 4), (k#grouped, k#loose, k#looseBatchable))
 }

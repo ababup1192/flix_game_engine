@@ -351,6 +351,7 @@ mod Render3d {
         { prepare = (gen, textureOf, dest, cmds) -> prepareNumbered(gl, state, gen, textureOf, dest, cmds),
           endFrame = gen -> endFrame(gl, state, gen),
           takeCounts = () -> Render3d.ScenePlan.withRemadeCounts(state#planner, takeCounts(state#counts)),
+          setDiagnostics = on -> Render3d.Counts.setEnabled(state#counts, on),
           readsTexture = readsTexture,
           preload = (gen, textureOf, cmd) -> Render3d.Preload.preload(gl, state, gen, textureOf, cmd) }
 
@@ -643,6 +644,7 @@ mod Render3d {
         Render3d.GlStatic.setTime(scene#time, carried);
         carried |> List.forEach(c -> uploadRows(gl, state, gen, source, held, Render3d.GlStatic.inputsOf(inputs, c), 0));
         Render3d.Counts.countInstances(state#counts, 0, List.sumWith(c -> c#carried#rows#combinedAway, carried));
+        Render3d.StaticRows.countKinds(state#counts, scene);
         uploadRows(gl, state, gen, source, held, inputs, Render3d.StaticRows.itemCountOf(scene) + Render3d.StaticRows.multiMeshCountOf(scene))
 
     def drawPasses(gl: GlContext, state: State, gen: Int64, ctx: PassContext, inputs: SceneInputs): Unit \ IO =

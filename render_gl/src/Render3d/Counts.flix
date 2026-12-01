@@ -5,10 +5,12 @@ mod Render3d.Counts {
     use Render3d.{State, warnSceneOnce}
 
     /// 数える入れ物（描き手の状態の counts の欄に持つ）。countsHolder = Counter と BatchBreak の数・phaseNsHolder = Phase の時間（ns）・
-    /// materialBuildsRef = 組んだ材質のプログラム（新しい物が頭）・clock = 区間を測る時計（timed）。
+    /// materialBuildsRef = 組んだ材質のプログラム（新しい物が頭）・clock = 区間を測る時計（timed）・
+    /// enabledRef = 診断を集めているか（setEnabled。真の間だけ数える物の旗）・kindsCache = 集まりの値 → 持ち越す物と持ち越さない物の数の控え（Render3d.StaticRows.countKinds）。
     // WhyNot: 描き手の状態の record を行多相で受けない — 欄の多い状態を渡すたびに、コンパイラがその型を丸ごと単一化し直す（docs/performance.md の 14 節）。
     pub type alias Holders = {
-        countsHolder = Array[Int32, Static], phaseNsHolder = Array[Int64, Static], materialBuildsRef = Ref[List[FrameDiagnostics.ShaderBuild], Static], clock = Clock
+        countsHolder = Array[Int32, Static], phaseNsHolder = Array[Int64, Static], materialBuildsRef = Ref[List[FrameDiagnostics.ShaderBuild], Static], clock = Clock,
+        enabledRef = Ref[Bool, Static], kindsCache = IdentityCache.IdentityCache
     }
 
     /// 今の時刻（ns）を返す時計。描き手は systemClock、テストは進め方を決めた物を渡す。
@@ -20,13 +22,20 @@ mod Render3d.Counts {
     /// 0 の数と空の控えの入れ物（時計は systemClock）。
     pub def freshHolders(): Holders \ IO =
         { countsHolder = Array.repeat(Static, counterSlots(), 0), phaseNsHolder = Array.repeat(Static, phaseSlots(), 0i64),
-          materialBuildsRef = Ref.fresh(Static, Nil), clock = systemClock() }
+          materialBuildsRef = Ref.fresh(Static, Nil), clock = systemClock(), enabledRef = Ref.fresh(Static, false), kindsCache = IdentityCache.fresh() }
+
+    /// 診断を集めている間だけ数える物（置いた物の内訳の looseBatchable）の旗を入れる。
+    // WhyNot: 旗を場面ごとの引数で渡さない — 先に上げる道（preload）は描き先を受けず、渡す形だと漏れる。
+    pub def setEnabled(state: Holders, on: Bool): Unit \ IO = Ref.put(on, state#enabledRef)
+
+    /// 診断を集めているか。
+    pub def isEnabled(state: Holders): Bool \ IO = Ref.get(state#enabledRef)
 
     /// 数える物。並びは countsHolder の添え字（slotOf）。
     pub enum Counter {
         case Instances, Drawn, DrawCalls, DroppedPointLights, DroppedSpotLights,
              MeshUploads, MeshEvictions, Texture3dUploads, MipCopies, JointUploads, TargetRebuilds, BillboardRuns, BillboardImages,
-             ShadowMapsReused, ShadowMapsRedrawn
+             ShadowMapsReused, ShadowMapsRedrawn, Grouped, GroupedPerFrame, Loose, LooseBatchable, MultiMesh
     }
 
     /// draw call が分かれた理由（FrameDiagnostics.Scene3dBatchBreaks の欄）。並びは countsHolder の添え字（breakSlotOf）。
@@ -67,10 +76,15 @@ mod Render3d.Counts {
         case Counter.BillboardImages    => 20
         case Counter.ShadowMapsReused   => 21
         case Counter.ShadowMapsRedrawn  => 22
+        case Counter.Grouped            => 23
+        case Counter.GroupedPerFrame    => 24
+        case Counter.Loose              => 25
+        case Counter.LooseBatchable     => 26
+        case Counter.MultiMesh          => 27
     }
 
     /// countsHolder の長さ。
-    pub def counterSlots(): Int32 = 23
+    pub def counterSlots(): Int32 = 28
 
     def phaseSlotOf(p: Phase): Int32 = match p {
         case Phase.Shadows  => 0
@@ -132,8 +146,11 @@ mod Render3d.Counts {
                             material = breakAt(BatchBreak.Material), mesh = breakAt(BatchBreak.Mesh) },
             billboardRuns = at(Counter.BillboardRuns), billboardImages = at(Counter.BillboardImages),
             shadowMapsReused = at(Counter.ShadowMapsReused), shadowMapsRedrawn = at(Counter.ShadowMapsRedrawn),
-            remadeMaterials = 0, remadeGroups = 0
+            remadeMaterials = 0, remadeGroups = 0,
+            instanceKinds = { grouped = at(Counter.Grouped), groupedPerFrame = at(Counter.GroupedPerFrame), loose = at(Counter.Loose),
+                              looseBatchable = at(Counter.LooseBatchable), multiMesh = at(Counter.MultiMesh) }
         };
+        IdentityCache.advance(state#kindsCache);
         Ref.put(Nil, state#materialBuildsRef);
         List.range(0, Array.length(h)) |> List.forEach(i -> Array.put(0, i, h));
         List.range(0, Array.length(ns)) |> List.forEach(i -> Array.put(0i64, i, ns));

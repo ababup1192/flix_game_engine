@@ -38,7 +38,19 @@ bin/fge web-serve push --wait 20 '{"op":"keys","steps":[{"s":3,"code":"ArrowUp"}
 | `dropped` | 32 KB を超えた行を受け手が捨てた印 |
 
 `sample#wasm`（1 秒ごとに wasm が渡す）: `frame`（telemetry の組が数えたコマ番号）・`updateMs`・`renderMs`・`status`（`App.withStatusLine` の 1 行。無いゲームは空）・
-`submitMs`・`swapMs`・`draw2d`・`drawItems`・`liveShaders`・`inst3d`・`drawn3d`・`calls3d`・`droppedLights`・`f3`（F3 と同じ行の並び）。
+`submitMs`・`swapMs`・`draw2d`・`drawItems`・`liveShaders`・`inst3d`・`drawn3d`・`calls3d`・`droppedLights`・`f3`（F3 と同じ行の並び）・
+`buildMs`・`diag`（そのコマの診断の全部。`GET /diag` の `diag` と同じ形）。
+
+- `buildMs` = 描く所の時間（`renderMs`）− `submitMs` − `swapMs`（View を組む・シェーダーを作る・字を足す。PC の `hitch.md` の「組み立て」と同じ）。
+  `App.withPipelinedRendering` の App では `updateMs` は「描いた後に World を進め終わるのを待った時間」なので、`updateMs` と `buildMs` を足して 1 コマの重さにしない。
+- `diag#scene3d#instances` は置いた物の内訳: `total`（今までの `inst3d`）= `grouped` + `groupedPerFrame` + `loose` + `multiMesh`。
+  - `grouped`: staticGroup の外していない物のうち、持ち越して描く物（不透明で骨の無い物）。
+  - `groupedPerFrame`: staticGroup の中の半透明と骨つき。持ち越さず毎コマ場面の計画へ通る物なので、**staticGroup に入れても減らない**。
+  - `loose`: `instances` に置いた物（`withoutItems` で外して `instances` に置き直した物も入る）。`looseBatchable`: その `loose` のうち不透明で骨の無い物で、**staticGroup に入れて減る物**。
+    診断を集めている間だけ数える（切っている間は 0）。`looseBatchable` が多ければ staticGroup へ。
+  - `multiMesh`: MultiMesh の体の数。
+- `diag` の列（`shaderBuilds`・`materialBuilds`・`textureUploads`・`gpuPasses`）は 16 件で切り、名前は 64 字で切る。切った時だけ最上位に `"truncated":true`。測れない `gpuMs` は `null`。
+- `diag` は `--telemetry` の頁では毎コマ取り、`sample#wasm` へは 1 秒に 1 コマぶんだけ入る（1 秒の間の出来事は見えない）。
 
 送らない物: 入力の中身・保存の中身・cookie。送り先は頁を配った origin の `/telemetry` だけ。**画面を消した端末の頁は JS が丸ごと止まる**（実機で測った）ので、
 `hidden` の印は出ないことが多い。sample の途切れで判断する（点け直すと同じ `sid` のまま再開し、最初の 2 秒だけ遅い）。
@@ -62,6 +74,10 @@ bin/fge web-serve push --wait 20 '{"op":"keys","steps":[{"s":3,"code":"ArrowUp"}
 {"op":"reload","query":"?talk=Lair&line=46&fge=webgl2"}
 ```
 
+- `GET /diag` は最後に描いたコマの診断を JSON 1 行で返す（`frame`・`diag`・`timing` の `updateMs`・`buildMs`・`submitMs`・`swapMs`・`renderMs`）。
+  PC（`DEBUG_HTTP_PORT` の命令口）と頁（`{"op":"rd","raw":"GET /diag"}`）で同じ形。RemoteDebug の `handleRemote` ではなく DevTools の組が答える。
+  **止めている間（`POST /halt`）と `POST /step` で進めたコマは入らない**: 答えは止める前のコマの値で、`frame` がそのコマの番号。診断を集めていなければ `{"error":"no frame diagnosed yet"}`。
+  `GET /state` の書式（`ok frame=… mode=…`）は変わらない。
 - `POST /perf` は頁では「no route」（HTTP のスレッドで描く道具なので）。`/render` も無い。
 - `measure` と `keys` の結果の欄は `bin/fge web-perf` の `raf` と同じ名前: `frames`・`intervalMedian`・`intervalP95`・`intervalP99`・`intervalMax`・`over10ms`・`over16ms`・
   `cpuFrames`・`cpuMedian`・`cpuP95`・`cpuP99`・`cpuMean`。**CPU の取り方は違う**: `web-perf` は rAF の callback の中の時間、頁の telemetry は `fge-web.js` が 1 コマごとに控える CPU（wasm を再開してから戻るまで）。
@@ -76,6 +92,7 @@ bin/fge web-serve push --wait 20 '{"op":"keys","steps":[{"s":3,"code":"ArrowUp"}
 ## 測る物は出す版と違う
 
 - `--telemetry` の頁は描き手の診断（F3 の数・draw の数・submit の ms）をいつも取る。診断の取得は 1 コマの重さに乗る。`measure` の `diagnostics:false` で測る間だけ切れる（切った道は `rd` の要求の列に診断を切る合図を並べ、wasm が取った後に測り始める）。
+  診断を切ると描き手へも旗が渡り、`looseBatchable` の集計は止まる。**実行時間を比べる時は `diagnostics:false` で外す**（診断あり・なしの差は下の表）。
 - wasm が大きい（RemoteDebug の実行器と Flow の読み手が入る）。数は下の表。**出す版には入らない**（`make web-load-check` が wasm の関数名の 0 本で確かめる）。
 - 出す版の確かめ（`make web-load-check`）に出ない `console.error` が sample の `errors` に出ることがある（retro3d-horror-starter では scene3d の絵の予算の超過の 1 行。診断のせいかは未確認）。
   telemetry の頁だけの現象かを見分けたい時は、同じゲームの出す版を `?fge=errors` で開いて並べる。

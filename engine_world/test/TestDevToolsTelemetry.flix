@@ -27,6 +27,58 @@ mod App.Internal.DevTools.TestTelemetry {
             case other => Assert.assertEq(expected = 2, List.length(other))
         }
 
+    def diagOf(instances: Int32): FrameDiagnostics.Diagnostics =
+        { submitNs = 1000000i64, swapNs = 500000i64,
+          scene3dCounts = { instances = instances, instanceKinds = { loose = instances, looseBatchable = instances | FrameDiagnostics.emptyInstanceKinds() }
+                            | FrameDiagnostics.emptyScene3dCounts() } | FrameDiagnostics.empty() }
+
+    /// diag つきでコマを締め、頁が置いた要求 request を捌かせて、返した応答の字（無ければ None）を返す。
+    def askOver(request: String, frames: Int32): Option[String] \ IO =
+        let replies = Ref.fresh(Static, Nil);
+        let port = { take = _ -> Some(request), reply = text -> Ref.put(text :: Ref.get(replies), replies) | portOf(false, Ref.fresh(Static, Nil)) };
+        let hooks = App.Internal.DevTools.telemetryOf(App.make(0), None, port);
+        let st = List.range(0, frames) |> List.foldLeft((acc, _) -> App.Internal.DevTools.hookEndFrame(hooks, acc, timing(), Some(diagOf(900)), 0), openState(hooks));
+        discard App.Internal.DevTools.answerDiag(port, st, request);
+        List.head(Ref.get(replies))
+
+    // GET /diag は最後の診断を JSON 1 行で返し、frame・diag の内訳・timing の buildMs（描く所 − submit − swap）を含む。
+    @Test
+    def testGetDiagAnswersTheLastFrameAsJson(): Unit \ {Assert, IO} =
+        match askOver("GET /diag", 3) {
+            case Some(json) =>
+                Assert.assertTrue(String.contains(substr = "{\"frame\":3,\"diag\":{", json) and String.contains(substr = "\"looseBatchable\":900", json)
+                                  and String.contains(substr = "\"timing\":{\"updateMs\":2.0,\"buildMs\":1.5,", json) and not String.contains(substr = "\n", json))
+            case None => Assert.assertTrue(false)
+        }
+
+    // 診断を受ける前の GET /diag は error の 1 行（空を返さない）。
+    @Test
+    def testGetDiagBeforeAnyFrameSaysSo(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = Some("{\"error\":\"no frame diagnosed yet\"}"), askOver("GET /diag", 0))
+
+    // GET /state など GET /diag でない要求は横取りせず、RemoteDebug の handleRemote へ渡す（/state の書式は RemoteDebug のまま）。
+    @Test
+    def testOtherRequestsAreNotIntercepted(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = (None, None, None), (askOver("GET /state", 1), askOver("POST /diag", 1), askOver("GET /diagram", 1)))
+
+    // GET /diag は /help の一覧に出る。
+    @Test
+    def testHelpListsDiag(): Unit \ Assert =
+        Assert.assertTrue(String.contains(substr = "GET  /diag", App.RemoteDebug.helpText()))
+
+    // sample の JSON に buildMs と diag が入る（既存の鍵はそのまま）。
+    @Test
+    def testSummaryCarriesBuildMsAndDiag(): Unit \ {Assert, IO} =
+        let sent = Ref.fresh(Static, Nil);
+        let hooks = App.Internal.DevTools.telemetryOf(App.make(0), None, portOf(true, sent));
+        discard App.Internal.DevTools.hookEndFrame(hooks, openState(hooks), timing(), Some(diagOf(900)), 0);
+        match Ref.get(sent) {
+            case json :: _ =>
+                Assert.assertTrue(String.contains(substr = "\"buildMs\":1.5", json) and String.contains(substr = "\"inst3d\":900", json)
+                                  and String.contains(substr = "\"diag\":{\"submitMs\":1.00", json) and String.contains(substr = "\"looseBatchable\":900", json))
+            case Nil => Assert.assertTrue(false)
+        }
+
     @Test
     def testSendsNothingWhenNotDue(): Unit \ {Assert, IO} =
         let sent = Ref.fresh(Static, Nil);

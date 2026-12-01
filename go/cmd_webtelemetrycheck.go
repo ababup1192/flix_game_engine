@@ -18,7 +18,7 @@ import (
 
 const webTelemetryCheckUsage = `使い方: fge web-telemetry-check <bin/fge export-web --telemetry で書き出したフォルダ>
   その書き出しを受け手（web-serve と同じ物）の中で配り、ヘッドレスの Chrome で 2 頁開いて、telemetry の往復を確かめる:
-  hello と sample（backend・F3・World の 1 行・コマ番号）・rd の往復（GET /state）・keys と measure の結果・--sid で 2 頁目を指せる・
+  hello と sample（backend・F3・World の 1 行・コマ番号・buildMs・置いた物の内訳）・rd の往復（GET /state・GET /diag）・keys と measure の結果・--sid で 2 頁目を指せる・
   診断を切る measure・鍵の無い POST と Origin 付きの push が 403。engine のリポだけの門（make web-telemetry-check）`
 
 func init() {
@@ -202,6 +202,13 @@ func cmdWebTelemetryCheck(out, errOut *strings.Builder, args []string) int {
 	text, _ := r["text"].(string)
 	c.expect("push --wait の rd GET /state が結果の行で返る（sid を省くと最後に hello した頁）", err == nil && r["ok"] == true && strings.HasPrefix(text, "ok frame="), fmt.Sprint(err, r))
 	lastSid, _ := r["sid"].(string)
+	// GET /diag は RemoteDebug でなく頁の telemetry の組が答える JSON 1 行（frame・diag の内訳・timing の buildMs）。
+	var diagReply map[string]any
+	rd, derr := c.push("", `{"op":"rd","raw":"GET /diag"}`, 30)
+	dtext, _ := rd["text"].(string)
+	jerr := json.Unmarshal([]byte(dtext), &diagReply)
+	c.expect("rd GET /diag が JSON で返り、frame・内訳・buildMs がある", derr == nil && rd["ok"] == true && jerr == nil && diagReply["frame"] != nil &&
+		hasInstanceKinds(diagReply["diag"]) && diagReply["timing"] != nil && !strings.Contains(dtext, "no route"), fmt.Sprint(derr, jerr, rd))
 	c.expect("sid を省いた命令は最後に hello した頁へ渡る", lastSid == sids[len(sids)-1], fmt.Sprintf("結果の sid %s・hello の並び %v", lastSid, sids))
 	// 3. keys と measure
 	r, err = c.push("", `{"op":"keys","steps":[{"s":0.5,"code":"ArrowUp"},{"s":0.5}],"measure":3}`, 40)
@@ -267,7 +274,20 @@ func hasWasmFields(sample map[string]any) bool {
 		return false
 	}
 	f3, isList := w["f3"].([]any)
-	return w["frame"] != nil && w["status"] != nil && isList && len(f3) > 0
+	return w["frame"] != nil && w["status"] != nil && isList && len(f3) > 0 && w["buildMs"] != nil && hasInstanceKinds(w["diag"])
+}
+
+// diag の scene3d.instances に、置いた物の内訳の鍵が全部ある（total と 5 つの内訳）。
+func hasInstanceKinds(diag any) bool {
+	d, _ := diag.(map[string]any)
+	s, _ := d["scene3d"].(map[string]any)
+	k, _ := s["instances"].(map[string]any)
+	for _, name := range []string{"total", "grouped", "groupedPerFrame", "loose", "looseBatchable", "multiMesh"} {
+		if _, ok := k[name]; !ok {
+			return false
+		}
+	}
+	return true
 }
 
 func readJSONLFile(path string) []map[string]any {

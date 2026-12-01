@@ -1121,9 +1121,10 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         }
 
     def setDiagnosticsEnabled(paint: Paint, on: Bool): Unit \ IO =
-        let PaintData.PaintData({gpuTimer = gpuTimer | _}) = paint;
+        let PaintData.PaintData({gpuTimer = gpuTimer, scenes3d = scenes3d | _}) = paint;
         let {diagnosticsRef = diagnosticsRef | _} = diagnosticsOf(paint);
         DiagnosticsCollector.setEnabled(diagnosticsRef, on);
+        (scenes3d#setDiagnostics)(on);
         WebGpuTimer.setOn(gpuTimer, on)
 
     /// Pass の切り替えを paint で受ける。

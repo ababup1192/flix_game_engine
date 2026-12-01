@@ -11,8 +11,19 @@ pub mod Render3d.WebGpuRenderer.LitPipelines {
     import fge.webgpu.VertexFormat
     use Render3d.ProgramKey.{ShaderVariant, variantKeyOf}
     use Render3d.ScenePlan.ScenePassSpec
-    use Render3d.WebGpuRenderer.{LitPipelineSlot, Renderer, RendererData, bindingsOf, layoutCodeOf, programsOf, litPipelineSlotOf, passCodeOf, sceneDepthFormat, sceneLayoutOf}
+    use Render3d.WebGpuRenderer.{LitPipelineSlot, Renderer, RendererData, bindingsOf, layoutCodeOf, programsOf, litPipelineSlotOf, sceneDepthFormat, sceneLayoutOf}
     use RenderPaint.Internal.WebGpuPipelines
+
+    pub def isColorPass(spec: ScenePassSpec): Bool = match spec {
+        case ScenePassSpec.Color       => true
+        case ScenePassSpec.DepthOut(_) => false
+    }
+
+    /// pass の種類の番号（pipeline の鍵）。
+    pub def passCodeOf(spec: ScenePassSpec): Int32 = match spec {
+        case ScenePassSpec.Color       => 0
+        case ScenePassSpec.DepthOut(_) => 1
+    }
 
     /// pass の種類の frag（色の pass は変種 variant の光の frag・奥行きの書き出しは灰色の frag）。変種の光の frag は初めて要る時に作る（字が無ければ None）。
     def fragmentOf(r: Renderer, spec: ScenePassSpec, variant: ShaderVariant): Option[ShaderModule] \ IO =

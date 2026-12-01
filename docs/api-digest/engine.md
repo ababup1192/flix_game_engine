@@ -539,7 +539,13 @@
 - 一番多い理由と数（同じ数なら欄の順で先の物・どれも 0 なら None）。
   `pub def topBreak(breaks: List[(String, Int32)]): Option[(String, Int32)]`
 - 3D の場面の数（Diagnostics#scene3dCounts）。
-  `pub type alias Scene3dCounts = { instances = Int32, drawn = Int32, drawCalls = Int32, droppedPointLights = Int32, droppedSpotLights = Int32, meshUploads = Int32, meshEvictions = Int32, texture3dUploads = Int32, mipCopies = Int32, materialBuilds = List[ShaderBuild], jointUploads = Int32, targetRebuilds = Int32, cpuPhases = List[(String, Int64)], batchBreaks = Scene3dBatchBreaks, billboardRuns = Int32, billboardImages = Int32, shadowMapsReused = Int32, shadowMapsRedrawn = Int32, remadeMaterials = Int32, remadeGroups = Int32 }`
+  `pub type alias Scene3dCounts = { instances = Int32, drawn = Int32, drawCalls = Int32, droppedPointLights = Int32, droppedSpotLights = Int32, meshUploads = Int32, meshEvictions = Int32, texture3dUploads = Int32, mipCopies = Int32, materialBuilds = List[ShaderBuild], jointUploads = Int32, targetRebuilds = Int32, cpuPhases = List[(String, Int64)], batchBreaks = Scene3dBatchBreaks, billboardRuns = Int32, billboardImages = Int32, shadowMapsReused = Int32, shadowMapsRedrawn = Int32, remadeMaterials = Int32, remadeGroups = Int32, instanceKinds = InstanceKinds }`
+- 置いた物（Scene3dCounts#instances）の内訳。足すと instances になる。
+  `pub type alias InstanceKinds = { grouped = Int32, groupedPerFrame = Int32, loose = Int32, looseBatchable = Int32, multiMesh = Int32 }`
+- 内訳が全部 0。
+  `pub def emptyInstanceKinds(): InstanceKinds`
+- 2 つの内訳を足す。
+  `pub def addInstanceKinds(a: InstanceKinds, b: InstanceKinds): InstanceKinds`
 - 3D の draw call が分かれた理由ごとの数。3D は batch を鍵でまとめてから描くので、draw call 1 つを 1 つの理由に数える（合計は drawCalls）。
   `pub type alias Scene3dBatchBreaks = { shadowPass = Int32, billboard = Int32, sky = Int32, transparent = Int32, lightmap = Int32, skinned = Int32, material = Int32, mesh = Int32 }`
 - どの理由も 0。
@@ -562,6 +568,13 @@
   `pub def empty(): Diagnostics`
 - 画面の隅に出す数行（ms は小数 2 桁）。描くのはゲームの字の部品（出す所と見た目はゲームが決める）。
   `pub def summaryLines(d: Diagnostics): List[String]`
+- d を JSON の字 1 つにする（改行なし・時間は ms の小数 2 桁・測れない GPU の時間は null）。
+  `pub def toJson(d: Diagnostics): String`
+- 鍵と、すでに JSON の字になっている値の組から { } を作る。
+  `pub def jsonObject(fields: List[(String, String)]): String`
+- `pub def jsonArray(items: List[String]): String`
+- s を JSON の字（" で囲む）にする。
+  `pub def jsonString(s: String): String`
 
 ## Frustum — `engine/src/scene3d/Frustum.flix`
 - `pub type alias Frustum = FrustumData`

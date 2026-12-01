@@ -41,7 +41,10 @@ pub mod App.HitchDetector {
         DetectorState.DetectorState({ config = config, recent = Nil, open = None, written = 0, startup = Nil, startupTaken = false })
 
     /// 組み立て: 描く所から送る・swap を引いた残り（View を組む・シェーダーを作る・字を足す）。
-    def buildNs(row: Row): Int64 = Int64.max(0i64, row#renderNs - row#diag#submitNs - row#diag#swapNs)
+    def buildNs(row: Row): Int64 = buildNsOf(row#renderNs, row#diag)
+
+    /// buildNs を、描く所の時間 renderNs とそのコマの診断 d から出す形（telemetry と GET /diag が Row を作らずに引く）。
+    pub def buildNsOf(renderNs: Int64, d: FrameDiagnostics.Diagnostics): Int64 = Int64.max(0i64, renderNs - d#submitNs - d#swapNs)
 
     /// その他: 1 周から更新と描く所を引いた残り（入力の取り込み・音・記録）。
     def otherNs(row: Row): Int64 = Int64.max(0i64, row#totalNs - row#updateNs - row#renderNs)

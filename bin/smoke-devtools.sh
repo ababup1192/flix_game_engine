@@ -35,6 +35,7 @@ if [ -z "$PORT" ]; then echo "[smoke-devtools] FAIL 名簿に載らない（${LO
 echo "[smoke-devtools] ok   名簿に載った（port ${PORT}）"
 U=http://127.0.0.1:$PORT
 expect "/help" "remote debug protocol" "$(curl -s -m 20 $U/help)"
+expect "/diag" '{"frame":' "$(curl -s -m 20 $U/diag)"
 expect "/halt" "ok mode=halted" "$(curl -s -m 20 -X POST $U/halt)"
 expect "/step" "ok stepped=" "$(curl -s -m 60 -X POST $U/step --data-binary $'wait 5\n')"
 expect "/resume" "ok mode=running" "$(curl -s -m 20 -X POST $U/resume)"

@@ -639,6 +639,8 @@ pub mod App.RemoteDebug {
         + "\n"
         + "GET  /help                    this text\n"
         + "GET  /state?view=&rect=       observe without advancing\n"
+        + "GET  /diag                    last drawn frame's diagnostics and timing as one JSON line (frame, diag, timing).\n"
+        + "     not updated while halted or during POST /step: it answers the frame before the halt\n"
         + "POST /halt                    pause the game (lockstep mode)\n"
         + "POST /resume                  resume realtime play\n"
         + "POST /render                  run the game's registered render (App.onRenderRequest)\n"
