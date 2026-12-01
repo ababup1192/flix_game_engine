@@ -36,7 +36,7 @@ mod Res {
 
     /// GPU に登録するアトラスの論理名（View の drawQuad と Main の withSpriteAtlases が
     /// この名前で待ち合わせる）。
-    def atlasName(): String = "px"
+    pub def atlasName(): String = "px"
 
     /// GPU と描き出しへ渡すアトラスの一覧（Main の withSpriteAtlases と SceneRender・VideoRender が同じ物を使う）。
     pub def atlases(res: Res): List[{ texture = String, key = String, baked = PxSpriteAtlas.Baked }] =

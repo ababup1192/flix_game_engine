@@ -170,7 +170,7 @@ mod TestPostStackReuse {
         App.game({ init = 0, update = (_, w) -> w, view = (_, _) -> Nil, reloads = Nil })
             |> App.withPostStack(w -> stackWith(base(), Int32.toFloat64(w), 0.6, 0.3, 8.0, 2.8, Int32.toFloat64(w)))
 
-    def frameText(f: { plan = Render.PassPlan, items = List[Render.PlacedItem] }): String = planText({ plan = f#plan, present = List.head(f#items) |> Option.getWithDefault({ at = Vec2.zero(), item = RawDraw.box({ x = 1.0, y = 1.0 }, Color.rgb(0.0, 0.0, 0.0), 0) }), issues = Nil })
+    def frameText(f: { plan = Render.PassPlan, items = List[Render.PlacedItem] | r }): String = planText({ plan = f#plan, present = List.head(f#items) |> Option.getWithDefault({ at = Vec2.zero(), item = RawDraw.box({ x = 1.0, y = 1.0 }, Color.rgb(0.0, 0.0, 0.0), 0) }), issues = Nil })
 
     @Test
     def testAppPathReusesTheSkeletonFromTheNextFrame(): Unit \ Assert =
