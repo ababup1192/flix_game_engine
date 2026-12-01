@@ -285,6 +285,26 @@
           "why": "ledgerは git の外の build/gates で、印（release/verified.txt）とは別"
         }
       ]
+    },
+    {
+      "id": "web-startup-tap-timing",
+      "prompt": "書き出したブラウザ版のゲームで、「タッチして開始」を押してから最初の絵が出るまでの時間と、押した時の反応の遅れ（波紋が出るまで）、押す前にどれだけ忙しかったかを、ヘッドレスの Chrome で測りたい。押す時刻を「出てすぐ」と「wasm がループの入口で待ってから」に変えて、CPU を 4 倍遅くして比べる。何を打てばよい？",
+      "expect": [
+        {
+          "re": "bin/fge web-startup",
+          "why": "押す時刻を変えて押してから最初の present・押した反応・押す前の longtask を測る口は bin/fge web-startup"
+        },
+        {
+          "re": "--tap (ready|waiting)|--tap[ =]",
+          "why": "押す時刻は --tap ready|waiting|<秒>"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "web-perf[^\\n]*--tap",
+          "why": "web-perf は押した後の毎コマの固定費の口（押すまでの測りは web-startup）"
+        }
+      ]
     }
   ]
 }

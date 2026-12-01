@@ -247,7 +247,7 @@ func runWebBrowserChecks(dir string, b *webBundle, startKeys []string, opt webBr
 	}
 	if opt.Speed {
 		if log.Step != nil {
-			log.Step("押した後の速さ: 押してから最初のコマまでを測る（回線を絞らない・%s）", opt.Cond.label())
+			log.Step("押した後の速さ: 押してから最初の絵までを測る（回線を絞らない・%s）", opt.Cond.label())
 		}
 		r.Timing = measureWebTapTimingRows(dir, opt.Cond, webLoadCheckWait())
 	}

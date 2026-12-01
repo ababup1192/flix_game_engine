@@ -25,7 +25,14 @@ func startupReport(rec map[string]any) string {
 	backend, _ := rec["backend"].(string)
 	fmt.Fprintf(&b, "[%s] startup(%s) backend=%s  %s\n", sid, why, backend, startupTotalsLine(rec))
 	if o, ok := rec["origin"].(map[string]any); ok {
-		fmt.Fprintf(&b, "  起点(頁を開いてからの ms)  ready=%v  tap=%v  firstFrame=%v  now=%v\n", o["readyAt"], o["tapAt"], o["firstFrameAt"], o["nowAt"])
+		fmt.Fprintf(&b, "  起点(頁を開いてからの ms)  ready=%v  main=%v  gate=%v  tap=%v  firstFrame=%v  firstPresent=%v  now=%v\n",
+			o["readyAt"], o["mainAt"], o["gateAt"], o["tapAt"], o["firstFrameAt"], o["firstPresentAt"], o["nowAt"])
+	}
+	if o, ok := rec["origin"].(map[string]any); ok && num(o["gateWaitMs"]) > 0 {
+		fmt.Fprintf(&b, "  ループの入口で押すまで待った %v ms（f=0 の update に混ざる。読む時は引く）\n", o["gateWaitMs"])
+	}
+	if line := startupAtTapLine(rec); line != "" {
+		b.WriteString(line + "\n")
 	}
 	if cpu, aw := startupCpuAwait(rec); cpu > 0 {
 		fmt.Fprintf(&b, "  見積もり  wasm の実行 ≒ cpu − await = %.1f ms（cpu %.1f・await %.1f）\n", cpu-aw, cpu, aw)
@@ -54,8 +61,11 @@ func startupReport(rec map[string]any) string {
 			}
 		}
 	}
+	if lt, ok := rec["longTasksPreTap"].([]any); ok && len(lt) > 0 {
+		fmt.Fprintf(&b, "  長いタスク・押す前 [開始 ms, 長さ ms] %v\n", lt)
+	}
 	if lt, ok := rec["longTasks"].([]any); ok && len(lt) > 0 {
-		fmt.Fprintf(&b, "  長いタスク [開始 ms, 長さ ms] %v\n", lt)
+		fmt.Fprintf(&b, "  長いタスク・押した後 [開始 ms, 長さ ms] %v\n", lt)
 	}
 	if th, _ := rec["rowsThinned"].(bool); th {
 		fmt.Fprintf(&b, "  （コマの行は 32 KB に収めるため、何も無いコマを落とした）\n")
@@ -88,4 +98,16 @@ func startupCpuAwait(rec map[string]any) (cpu, await float64) {
 		await += num(row[ai])
 	}
 	return cpu, await
+}
+
+// startupAtTapLine は押した時点で残っていた起動の仕事（atTap）を 1 行にする。無ければ空（押す前に始めない頁・前の版の頁）。
+func startupAtTapLine(rec map[string]any) string {
+	t, ok := rec["atTap"].(map[string]any)
+	if !ok {
+		return ""
+	}
+	boot, _ := t["bootGlb"].(map[string]any)
+	deferred, _ := t["deferredGlb"].(map[string]any)
+	return fmt.Sprintf("  押した時  ループの入口で待っていた=%v  起動の glb 全%v・解き終え%v・解き中%v・上限越え%v  後回しの glb 全%v・届いた%v  押す前の忙しさ=%v ms",
+		t["gateReached"], boot["total"], boot["parsed"], boot["parsing"], boot["fellBack"], deferred["total"], deferred["arrived"], t["preTapBusyMs"])
 }

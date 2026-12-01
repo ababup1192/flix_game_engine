@@ -70,13 +70,14 @@ WebGPU の `createShaderModule`・`createRenderPipeline`・`createRenderPipeline
 |---|---|
 | `why` | `frames`（300 コマに届いた）・`cmd`（命令）・`leave`（頁を閉じた） |
 | `backend`・`frames` | 実際の描き手・最後のコマ番号（`fgeFrameNo`。押した後に wasm が回したコマ） |
-| `origin` | 頁を開いてからの ms（`performance.now`）: `openAt`=0・`readyAt`（「タッチして開始」が出た）・`tapAt`（押した）・`firstFrameAt`（最初のコマ）・`nowAt` |
+| `origin` | 頁を開いてからの ms（`performance.now`）: `openAt`=0・`readyAt`（「タッチして開始」が出た）・`mainAt`（main を呼んだ）・`gateAt`（wasm がループの入口 `Browser.started` に着いた。押す前に着けば押す前の時刻）・`tapAt`（押した）・`firstFrameAt`（押した後にループが動き出した）・`firstPresentAt`（最初の present = 絵が出た）・`gateWaitMs`（ループの入口で押すまで待った ms。最初のコマの update（iterStart から測る）にこの分が混ざるので、読む時は f=0 の update から引く）・`nowAt` |
+| `atTap` | 押した時点の起動の仕事の残り（押す前に main を回す頁だけ）: `gateReached`（ループの入口で待っていたか）・`bootGlb {total, parsed, parsing, queued, fellBack}`（起動の glb の Worker での解き。`fellBack` は上限を越えてメインで解いた数）・`deferredGlb {total, arrived}`・`preTapBusyMs`（押す前の longtask の計）。`glbFellBack` は今までの上限越えの数 |
 | `totals` | 列ごとの合計 ms（`cpu`・`compile`・`query`・`draw1`・`upload`・`await`・`submit`） |
 | `over100`・`cpuMax`・`cpuMaxFrame` | 最初のコマ以後で cpu が 100 ms を超えたコマの数・一番重いコマの cpu とその番号 |
 | `cats` | 呼び出しの名前ごと `n`（回数）・`ms`（合計）・`max`・`preTapN`・`preTapMs`（押す前の分）。`getCompilationInfo#wait` のように `#wait` は投げてから答えまでの待ち |
 | `top` | 0.5 ms 以上の遅い呼び出し上位 20 本 `name`・`ms`・`f`（コマ）・`at`・`len`（シェーダーの字数） |
-| `cols`・`rows` | コマごとの表。列は `f`（0 = 最初のコマの前）・`at`・`cpu`・`compile`・`query`・`draw1`・`upload`・`await`・`submit`・`n`（包んだ呼び出しの数）。32 KB を超える時は何も無いコマを落とし `rowsThinned:true` |
-| `longTasks` | `[開始 ms, 長さ ms]` |
+| `cols`・`rows` | コマごとの表。列は `f`（0 = 最初のコマの前）・`at`・`cpu`・`compile`・`query`・`draw1`・`upload`・`await`・`submit`・`n`（包んだ呼び出しの数）・`pre`（1 = 押す前の行。押した時に `f=0` の行を閉じ、押した後の `f=0` は別の行になる）。32 KB を超える時は何も無いコマを落とし `rowsThinned:true` |
+| `longTasksPreTap`・`longTasks` | `[開始 ms, 長さ ms]`。押した時刻より前に始まった物と、後の物を別に上位 15 本ずつ |
 
 読み方:
 - **cpu は await の待ちを含む**（AnimationFrame の CPU は wasm を再開してから次に待つまで。`JSPromise.await` の間も進む）。wasm の実行 ≒ `cpu − await` は見積もり（tail の要約が出す）。

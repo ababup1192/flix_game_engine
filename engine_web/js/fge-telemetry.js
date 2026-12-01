@@ -90,18 +90,19 @@
   // 列: f コマ番号（0 = 最初のコマの前）・at そのコマが終わった時刻（頁を開いてからの ms）・cpu そのコマの wasm の時間（await の待ちを含む）・
   //     compile（compileShader・linkProgram・createShaderModule・createRenderPipeline の同期の時間）・query（getShaderParameter・getProgramParameter。同期の問い合わせ）・
   //     draw1（program の最初の draw。ドライバが本当の compile を延ばしていればここに出る）・upload（texImage2D 類・bufferData・writeTexture・copyExternalImageToTexture）・
-  //     await（getCompilationInfo・createRenderPipelineAsync・requestDevice の「投げてから答えが来るまで」。実行でなく待ち。答えが来たコマに数える）・submit（queue.submit）・n（包んだ呼び出しの数）。
+  //     await（getCompilationInfo・createRenderPipelineAsync・requestDevice の「投げてから答えが来るまで」。実行でなく待ち。答えが来たコマに数える）・submit（queue.submit）・n（包んだ呼び出しの数）・
+//     pre（1 = 押す前に作った行。押す前に main を回す頁では、押す前と押した後の仕事が f=0 に混ざらないよう、押した時に f=0 の行を閉じて別の行にする）。
   // WhyNot: cpu から await を引いた値を頁で作らない — 待ちは別の API の待ちと重なりうるので、引くのは読む側（tail の要約）が見積もりと断って出す。
   // WhyNot: 重い呼び出しを全部残さない — 0.5 ms 以上の上位 20 本だけ。残りは名前ごとの回数・合計・最大で足りる。
   // WhyNot: draw を毎回測らない — 描く道そのものを重くする。program ごとの最初の 1 回だけ。
   var SU_FRAMES = 300, SU_TOP = 20, SU_BYTES = 26 * 1024;
-  var SU_COLS = ["f", "at", "cpu", "compile", "query", "draw1", "upload", "await", "submit", "n"];
+  var SU_COLS = ["f", "at", "cpu", "compile", "query", "draw1", "upload", "await", "submit", "n", "pre"];
   var SU_AT = { cpu: 2, compile: 3, query: 4, draw1: 5, upload: 6, await: 7, submit: 8 };
-  var su = { cats: Object.create(null), rows: [], top: [], sent: false, longTasks: [] };
+  var su = { cats: Object.create(null), rows: [], top: [], sent: false, longTasks: [], longTasksPreTap: [] };
   var suFrame = function () { return typeof fgeFrameNo === "number" ? fgeFrameNo : 0; };
   var suRow = function () {
     var f = suFrame(), r = su.rows[su.rows.length - 1];
-    if (!r || r[0] !== f) { r = [f, Math.round(performance.now()), 0, 0, 0, 0, 0, 0, 0, 0]; su.rows.push(r); }
+    if (!r || r[0] !== f || (r[10] === 1 && suTapped())) { r = [f, Math.round(performance.now()), 0, 0, 0, 0, 0, 0, 0, 0, suTapped() ? 0 : 1]; su.rows.push(r); }
     return r;
   };
   var suTapped = function () { return typeof fgeBootTimes !== "undefined" && fgeBootTimes.tapAt >= 0; };
@@ -200,12 +201,16 @@
   }
   try {
     new PerformanceObserver(function (l) {
-      l.getEntries().forEach(function (e) { if (su.longTasks.length < 200) su.longTasks.push([Math.round(e.startTime), Math.round(e.duration)]); });
+      l.getEntries().forEach(function (e) {
+        // 押す前（押した時刻より前に始まった task）と押した後で別の箱へ入れる。押す前の 400〜600 ms の塊が、押した後の上位 15 本を占めないように。
+        var pre = !suTapped() || e.startTime < fgeBootTimes.tapAt, box = pre ? su.longTasksPreTap : su.longTasks;
+        if (box.length < 200) box.push([Math.round(e.startTime), Math.round(e.duration)]);
+      });
     }).observe({ type: "longtask", buffered: true });
   } catch (e) { /* longtask を持たないブラウザ */ }
   var r1 = function (x) { return Math.round(x * 10) / 10; };
   function sendStartup(why) {
-    var rows = su.rows.map(function (r) { return r.map(function (v, i) { return i === 0 || i === 1 || i === 9 ? v : r1(v); }); });
+    var rows = su.rows.map(function (r) { return r.map(function (v, i) { return i === 0 || i === 1 || i >= 9 ? v : r1(v); }); });
     var totals = {}, over100 = 0, cpuMax = 0, cpuMaxF = 0;
     SU_COLS.slice(2, 9).forEach(function (c, k) { totals[c] = r1(rows.reduce(function (a, r) { return a + r[2 + k]; }, 0)); });
     rows.forEach(function (r) { if (r[0] > 0 && r[2] > 100) over100++; if (r[2] > cpuMax) { cpuMax = r[2]; cpuMaxF = r[0]; } });
@@ -213,11 +218,15 @@
     Object.keys(su.cats).forEach(function (n) { var c = su.cats[n]; cats[n] = { n: c.n, ms: r1(c.ms), max: r1(c.max), preTapN: c.preTapN, preTapMs: r1(c.preTapMs) }; });
     var bt = typeof fgeBootTimes !== "undefined" ? fgeBootTimes : {};
     var at = function (v) { return typeof v === "number" && v >= 0 ? Math.round(v) : null; };
-    var lt = su.longTasks.slice().sort(function (a, b) { return b[1] - a[1]; }).slice(0, 15).sort(function (a, b) { return a[0] - b[0]; });
+    var worst = function (list) { return list.slice().sort(function (a, b) { return b[1] - a[1]; }).slice(0, 15).sort(function (a, b) { return a[0] - b[0]; }); };
+    var busy = su.longTasksPreTap.reduce(function (a, t) { return a + t[1]; }, 0);
+    var tapped = bt.atTap ? Object.assign({}, bt.atTap, { preTapBusyMs: busy }) : null;
     var m = { why: why, backend: backendName(), frames: su.rows.length ? su.rows[su.rows.length - 1][0] : 0,
-      origin: { openAt: 0, readyAt: at(bt.readyAt), tapAt: at(bt.tapAt), firstFrameAt: at(bt.firstFrameAt), nowAt: Math.round(performance.now()) },
+      origin: { openAt: 0, readyAt: at(bt.readyAt), mainAt: at(bt.mainAt), gateAt: at(bt.gateAt), tapAt: at(bt.tapAt), firstFrameAt: at(bt.firstFrameAt), firstPresentAt: at(bt.firstPresentAt), nowAt: Math.round(performance.now()),
+        gateWaitMs: bt.gateAt >= 0 && bt.tapAt > bt.gateAt ? Math.round(bt.tapAt - bt.gateAt) : 0 },
+      atTap: tapped, glbFellBack: typeof fgeGlbBootFellBackCount === "function" ? fgeGlbBootFellBackCount() : 0,
       totals: totals, over100: over100, cpuMax: cpuMax, cpuMaxFrame: cpuMaxF, cats: cats,
-      top: su.top.map(function (e) { return { name: e.name, ms: r1(e.ms), f: e.f, at: e.at, len: e.len }; }), longTasks: lt, cols: SU_COLS, rows: rows };
+      top: su.top.map(function (e) { return { name: e.name, ms: r1(e.ms), f: e.f, at: e.at, len: e.len }; }), longTasksPreTap: worst(su.longTasksPreTap), longTasks: worst(su.longTasks), cols: SU_COLS, rows: rows };
     if (bytesOf(JSON.stringify(m)) > SU_BYTES) {
       // 1 行 32 KB の上限の内へ: 何も起きなかったコマの行を落とす（合計と名前ごとの数は残る）。
       m.rows = rows.filter(function (r) { return r[0] === 0 || r[2] > 20 || r[3] + r[4] + r[5] + r[6] + r[7] + r[8] > 0.5; });

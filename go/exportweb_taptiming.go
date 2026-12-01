@@ -18,19 +18,25 @@ type webBootTimes struct {
 	TapEventAt   float64 `json:"tapEventAt"`
 	TapPaintAt   float64 `json:"tapPaintAt"`
 	FirstFrameAt float64 `json:"firstFrameAt"`
+	// FirstPresentAt は最初の絵が出た時刻（前の engine の頁は持たず、-1 でなければ頁が持つ）。
+	FirstPresentAt *float64 `json:"firstPresentAt"`
 }
 
 // webTapTiming は 1 回の起動の速さ。
 type webTapTiming struct {
 	ReadySeconds      float64 // 開いてから「タッチして開始」が出るまで
-	FirstFrameSeconds float64 // 押してから最初のコマまで
+	FirstFrameSeconds float64 // 押してから最初の絵が出る（firstPresentAt）まで。この欄を持たない前の頁は最初のコマ（firstFrameAt）まで
 	TapPaintMs        float64 // 押してから、押した後の最初の rAF（波紋が描ける所）まで
 }
 
 func webTapTimingOf(t webBootTimes) webTapTiming {
+	first := t.FirstFrameAt
+	if t.FirstPresentAt != nil {
+		first = *t.FirstPresentAt
+	}
 	return webTapTiming{
 		ReadySeconds:      t.ReadyAt / 1000,
-		FirstFrameSeconds: (t.FirstFrameAt - t.TapEventAt) / 1000,
+		FirstFrameSeconds: (first - t.TapEventAt) / 1000,
 		TapPaintMs:        t.TapPaintAt - t.TapEventAt,
 	}
 }
@@ -95,7 +101,7 @@ func tapAndReadTiming(page *cdp.Page, wait time.Duration) (webTapTiming, error) 
 	if err := page.PressKey("Enter", 0); err != nil {
 		return webTapTiming{}, err
 	}
-	if err := page.WaitFor(`fgeBootTimes.firstFrameAt >= 0 && fgeBootTimes.tapPaintAt >= 0`, wait); err != nil {
+	if err := page.WaitFor(`(fgeBootTimes.firstPresentAt === undefined ? fgeBootTimes.firstFrameAt : fgeBootTimes.firstPresentAt) >= 0 && fgeBootTimes.tapPaintAt >= 0`, wait); err != nil {
 		return webTapTiming{}, fmt.Errorf("押した後に最初のコマが出ない: %v", err)
 	}
 	var t webBootTimes
@@ -156,7 +162,7 @@ func writeWebTapTimingRows(w io.Writer, rows []webTapTimingRow) {
 			fmt.Fprintf(w, "  %s: 測れなかった（%s）\n", r.Label, r.Why)
 			continue
 		}
-		fmt.Fprintf(w, "  %s: タッチして開始まで %.2f 秒・押してから最初のコマ %.2f 秒・押してから波紋まで %.0f ms\n",
+		fmt.Fprintf(w, "  %s: タッチして開始まで %.2f 秒・押してから最初の絵 %.2f 秒・押してから波紋まで %.0f ms\n",
 			r.Label, r.Timing.ReadySeconds, r.Timing.FirstFrameSeconds, r.Timing.TapPaintMs)
 	}
 }

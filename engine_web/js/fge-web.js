@@ -1745,7 +1745,19 @@ function fgeSplashPlacePrompt() {
 // 起動の時刻（performance.now の ms）。書き出しの確かめ（押した後の速さの測り）が読む: readyAt「タッチして開始」が出た・
 // tapAt 押した操作を受けた・tapEventAt その操作が起きた（event.timeStamp）・tapPaintAt 押した後の最初の rAF（波紋が描ける所）・firstFrameAt 最初のコマ。
 // WhyNot: 押した後の最初の rAF を押した処理の頭の時刻で代えない — main は押した処理と同じタスクで走るので、波紋が画面に出るのは main が手を返した後になる。
-window.fgeBootTimes = { readyAt: -1, tapAt: -1, tapEventAt: -1, tapPaintAt: -1, firstFrameAt: -1 };
+// mainAt main を呼んだ・gateAt wasm がループの入口（Browser.started）に着いた・firstPresentAt 最初の present（絵が出た）・atTap 押した時点の起動の仕事の残り（fgeNoteAtTap）。
+window.fgeBootTimes = { readyAt: -1, tapAt: -1, tapEventAt: -1, tapPaintAt: -1, firstFrameAt: -1, mainAt: -1, gateAt: -1, firstPresentAt: -1, atTap: null };
+// 押した時点で残っていた起動の仕事の数（atTap）。起動の glb は Worker がまだ解いている数・後回しの glb は届いていない数が分かる。
+function fgeNoteAtTap() {
+  var boot = { total: fgeGlbBootEntries.length, parsed: 0, parsing: 0, queued: 0, fellBack: 0 };
+  fgeGlbBootEntries.forEach(function (e) {
+    if (e.state === "parsing") boot.parsing++; else if (e.state === "queued") boot.queued++; else boot.parsed++;
+    if (e.fellBack) boot.fellBack++;
+  });
+  var glbs = fgeDeferred.entries.filter(function (e) { return e.file && !e.image && /\.glb$/i.test(e.path); });
+  var arrived = glbs.filter(function (e) { return e.state === "downloaded" || e.state === "parsing" || e.state === "loaded" || e.state === "released"; }).length;
+  window.fgeBootTimes.atTap = { gateReached: window.fgeBootTimes.gateAt >= 0, bootGlb: boot, deferredGlb: { total: glbs.length, arrived: arrived } };
+}
 function fgeSplashReady() {
   window.fgeBootTimes.readyAt = performance.now();
   fgeSplash.ready = true;
@@ -1819,6 +1831,7 @@ var fgeBootShown = true;
 // WhyNot: 最初の pollEvents で起動の画面を外さない — 最初のコマから届いていない物を待つと、外した下に前の頁の色だけが出る。
 // 起動の画面は 0.25 秒で薄れさせて外す（下から最初のコマが出る）。薄れる間に押した物は下のゲームへ通す。
 function fgeFramePresented() {
+  if (window.fgeBootTimes.firstPresentAt < 0) window.fgeBootTimes.firstPresentAt = performance.now();
   if (!fgeBootShown || fgeSplash.running || fgeAfterTap.showing || window.fgeLoadWait !== null) return;
   fgeBootShown = false;
   var boot = document.getElementById("fge-boot");
@@ -1830,6 +1843,7 @@ function fgeFramePresented() {
 }
 function fgeStarted() {
   window.fgeBootTimes.firstFrameAt = performance.now();
+  if (window.fgeBootTimes.gateAt < 0) window.fgeBootTimes.gateAt = window.fgeBootTimes.firstFrameAt;
   fgeSplash.running = false;
   fgeWireFpsOverlay();
   if (fgeDecodeTimes !== null) console.log("[loadtime] 最初のコマまで " + performance.now().toFixed(0) + " ms");
@@ -2225,10 +2239,14 @@ function fgeGlbParsedWait(key, done) {
   var timer = setTimeout(function () {
     var w = fgeGlbWorker;
     var p = w.pending.get(e.parsingId);
-    if (p) { w.pending.delete(e.parsingId); fgeGlbWorkerFallBack(p); }
+    if (p) { w.pending.delete(e.parsingId); e.fellBack = true; fgeGlbWorkerFallBack(p); }
     console.warn("[fge] 起動の glb " + e.path + " の Worker の結果を " + fgeGlbBootWaitLimitMs + " ms 待った — メインで解く");
   }, fgeGlbBootWaitLimitMs);
   e.waiters.push(function () { clearTimeout(timer); done(); });
+}
+// 上限を越えてメインで解いた起動の glb の数（押した後も数え続ける）。
+function fgeGlbBootFellBackCount() {
+  return fgeGlbBootEntries.filter(function (e) { return e.fellBack; }).length;
 }
 function fgeGlbBootSettled(e) {
   if (!e.boot) return;
@@ -2690,6 +2708,7 @@ async function fgeBoot() {
       fgeAudio.ctx.resume();
       fgeAudio.started = true;
       fgeNoteTap();
+      fgeNoteAtTap();
       fgeNetStartClock();
       fgeSplashTapped(e);
       fgeAfterTapStart();
@@ -2726,6 +2745,7 @@ async function fgeBoot() {
     }
   }
   fgeNetStartClock();
+  window.fgeBootTimes.mainAt = performance.now();
   try {
     teavm.exports.main([]);
   } catch (e) {
