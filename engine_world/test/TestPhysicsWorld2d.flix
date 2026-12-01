@@ -52,24 +52,16 @@ mod TestPhysicsWorld2d {
 
     // ── 決定性 ──
 
-    /// 同じ場面を 2 回流すと 300 刻みの後の指紋が同じ
+    /// 物 60 個の場面の 300 刻みの後の指紋が、(1) 同じ場面を最初から流し直しても、(2) 体を足す順を逆にしても、
+    /// (3) 100 刻み目の World を取っておいてそこから流し直しても（巻き戻し）、同じになる。
+    // WhyNot: 3 本の @Test に分けない — 3 本とも同じ 300 刻みの基準を別々に流していた。基準 1 回を 3 つの比べに使い、1 つの assertEq にタプルでまとめる。
     @Test
-    def testSameInputSameHash(): Unit \ Assert =
-        Assert.assertEq(expected = PhysicsWorld2d.stateHash(advance(300, pile(60))), PhysicsWorld2d.stateHash(advance(300, pile(60))))
-
-    /// 体を足す順を逆にしても 300 刻みの後の指紋が同じ
-    @Test
-    def testInsertOrderDoesNotMatter(): Unit \ Assert =
-        let backward = List.range(0, 60) |> List.reverse |> List.foldLeft((w, k) -> PhysicsWorld2d.insert(10 + k, pieceOf(k), w), emptyWorld()) |> withJar;
-        Assert.assertEq(expected = PhysicsWorld2d.stateHash(advance(300, pile(60))), PhysicsWorld2d.stateHash(advance(300, backward)))
-
-    /// 100 刻み目の World を取っておき、そこから流し直すと同じ指紋になる（巻き戻し）
-    @Test
-    def testRewindReplaysSameHash(): Unit \ Assert =
+    def testSameHashWhenReplayedReorderedOrRewound(): Unit \ Assert =
         let saved = advance(100, pile(60));
-        let first = advance(200, saved);
-        let again = advance(200, saved);
-        Assert.assertEq(expected = PhysicsWorld2d.stateHash(first), PhysicsWorld2d.stateHash(again))
+        let reference = PhysicsWorld2d.stateHash(advance(200, saved));
+        let backward = List.range(0, 60) |> List.reverse |> List.foldLeft((w, k) -> PhysicsWorld2d.insert(10 + k, pieceOf(k), w), emptyWorld()) |> withJar;
+        Assert.assertEq(expected = (reference, reference, reference),
+            (PhysicsWorld2d.stateHash(advance(300, pile(60))), PhysicsWorld2d.stateHash(advance(300, backward)), PhysicsWorld2d.stateHash(advance(200, saved))))
 
     /// 物 100 個・600 刻みの指紋は基準の値（JVM と wasm の比べの元。ソルバーを替えたら撮り直す）
     @Test
