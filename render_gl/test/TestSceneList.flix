@@ -90,7 +90,7 @@ mod Render3d.TestSceneList {
     /// 同じ材質で形が違う行は Mesh・違う材質の行は Material で分かれる。
     @Test
     def testMaterialRowsBreakByMeshOrMaterial(): Unit \ {Assert, IO} =
-        let list = listOf(Nil, Nil, materialBatch(0, 3, 0.1, batchOf(triangle(1.0), 0, 1)) :: materialBatch(1, 3, 0.1, batchOf(triangle(2.0), 1, 1))
+        let list = listOf(Nil, Nil, materialBatch(0, 3, 0.1, batchOf(triangle(1.0), 0, 1)) :: materialBatch(0, 3, 0.1, batchOf(triangle(2.0), 1, 1))
                                     :: materialBatch(2, 4, 0.9, batchOf(triangle(2.0), 2, 1)) :: Nil);
         Assert.assertEq(expected = breakSlotOf(BatchBreak.Material) :: breakSlotOf(BatchBreak.Mesh) :: breakSlotOf(BatchBreak.Material) :: Nil, column(list, breakSlotAt))
 
@@ -98,7 +98,7 @@ mod Render3d.TestSceneList {
     @Test
     def testCulledMaterialRowKeepsPrevious(): Unit \ {Assert, IO} =
         let list = listOf(Nil, Nil, materialBatch(0, 3, 0.1, batchOf(triangle(1.0), 0, 1)) :: materialBatch(1, 4, 0.9, batchOf(triangle(2.0), 1, 0))
-                                    :: materialBatch(2, 3, 0.1, batchOf(triangle(3.0), 1, 1)) :: Nil);
+                                    :: materialBatch(0, 3, 0.1, batchOf(triangle(3.0), 1, 1)) :: Nil);
         Assert.assertEq(expected = breakSlotOf(BatchBreak.Mesh), breakSlotAt(list, 2))
 
     /// 両面の材質と alpha to coverage の版はフラグに立つ。
@@ -109,11 +109,17 @@ mod Render3d.TestSceneList {
         let list = listOf(Nil, Nil, d :: Nil);
         Assert.assertEq(expected = (true, true), (hasFlag(list, 0, flagDoubleSided()), hasFlag(list, 0, flagCoverage())))
 
-    /// 同じ材質の値で形だけ違う 2 つ目の行は、前の行の付け方のまま描ける。
+    /// 同じ材質の値（同じプログラムの番号）で形だけ違う 2 つ目の行は、前の行の付け方のまま描ける。
     @Test
     def testSameMaterialOtherMeshKeepsBinding(): Unit \ {Assert, IO} =
-        let list = listOf(Nil, Nil, materialBatch(0, 3, 0.1, batchOf(triangle(1.0), 0, 1)) :: materialBatch(1, 3, 0.1, batchOf(triangle(2.0), 1, 1)) :: Nil);
+        let list = listOf(Nil, Nil, materialBatch(0, 3, 0.1, batchOf(triangle(1.0), 0, 1)) :: materialBatch(0, 3, 0.1, batchOf(triangle(2.0), 1, 1)) :: Nil);
         Assert.assertEq(expected = (false, true), (hasFlag(list, 0, flagSameBinding()), hasFlag(list, 1, flagSameBinding())))
+
+    /// 材質の値と params が同じでも、プログラムの番号が違う行は付け直す（木の鍵の同じ違う木を、前の行のプログラムで描かない）。
+    @Test
+    def testOtherProgramHandleRebinds(): Unit \ {Assert, IO} =
+        let list = listOf(Nil, Nil, materialBatch(0, 3, 0.1, batchOf(triangle(1.0), 0, 1)) :: materialBatch(1, 3, 0.1, batchOf(triangle(2.0), 1, 1)) :: Nil);
+        Assert.assertFalse(hasFlag(list, 1, flagSameBinding()))
 
     /// params が前の行と違う行は付け直す。
     @Test

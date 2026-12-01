@@ -4,7 +4,8 @@
 pub mod Scene3d.Internal.MaterialKey {
 
     /// 形のつなぎ（staticGroup）が見る材質の鍵（描き手の batch の鍵と、絵の名前と、emissionIntensity）。
-    // WhyNot: 木を比べて同じ材質か確かめない — 描き手の batch も shaderHash で同じ木と見なしていて、つないだ形はその batch の頭の木で描かれる。
+    /// 木の欄は 64 bit のハッシュ（shaderHash）で、違う木が同じ鍵になりうる。同じ鍵の物を 1 つにまとめる所は木を比べて確かめる
+    /// （Scene3d.StaticBatch.planFromKeys・Decal3d.Internal.Merge.withCheckedKeys）。
     pub def materialKeyOf(m: Scene3d.MaterialFields): String =
         let wrap = if (m#wrap == Scene3d.Wrap.Clamp) "clamp" else "repeat";
         let reads = Scene3d.materialTexReadsOf(m) |> List.map(match (name, filter) -> "${name}:${filter}") |> String.intercalate(",");

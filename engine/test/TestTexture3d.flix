@@ -65,25 +65,45 @@ mod TestTexture3d {
         let decoder = ImageData.decoderOf(_ -> checked_ecast(Ok({ width = 2, height = 2, argb = Vector#{ 0 } })));
         Assert.assertTrue(Result.isErr(Texture3d.decodeUsing(decoder, Vector#{ 1i8 })))
 
-    /// 同じ画素なら同じ鍵、1 画素違えば違う鍵。
+    /// 同じ画素なら同じ鍵。
     @Test
     def testContentHashFollowsPixels(): Unit \ Assert =
         let again = Texture3d.fromArgb(2, 2, quad()) |> Result.map(Texture3d.contentHash);
-        let changed = Texture3d.fromArgb(2, 2, Vector.update(0, -1, quad())) |> Result.map(Texture3d.contentHash);
-        Assert.assertEq(expected = (true, false),
-            (again == Ok(Texture3d.contentHash(quadTexture())), changed == Ok(Texture3d.contentHash(quadTexture()))))
+        Assert.assertEq(expected = Ok(Texture3d.contentHash(quadTexture())), again)
 
-    /// 寸法が違えば、画素の並びが同じでも鍵が違う（2 × 2 と 4 × 1）。
+    /// 1 画素違えば名前（中身の 64 bit の鍵）が違う。
+    // WhyNot: contentHash の違いで見ない — make hash-collide-check は contentHash を下位 4 bit に絞り、違う画素を同じ鍵にする（名前は絞らない）。
     @Test
-    def testContentHashIncludesSize(): Unit \ Assert =
+    def testNameFollowsPixels(): Unit \ Assert =
+        let changed = Texture3d.fromArgb(2, 2, Vector.update(0, -1, quad())) |> Result.map(Texture3d.name);
+        Assert.assertTrue(changed != Ok(Texture3d.name(quadTexture())))
+
+    /// 寸法が違えば、画素の並びが同じでも名前が違う（2 × 2 と 4 × 1）。
+    @Test
+    def testNameIncludesSize(): Unit \ Assert =
         Assert.assertEq(expected = false,
-            Texture3d.fromArgb(4, 1, quad()) |> Result.map(Texture3d.contentHash) == Ok(Texture3d.contentHash(quadTexture())))
+            Texture3d.fromArgb(4, 1, quad()) |> Result.map(Texture3d.name) == Ok(Texture3d.name(quadTexture())))
 
-    /// 名前は "tex3d:" と鍵の頭 16 字。
+    /// 名前は "tex3d:" と 16 進 16 字。
     @Test
-    def testNameIsPrefixAndHashHead(): Unit \ Assert =
+    def testNameIsPrefixAndSixteenHexDigits(): Unit \ Assert =
         let t = quadTexture();
-        Assert.assertEq(expected = "tex3d:" + String.takeLeft(16, Texture3d.contentHash(t)), Texture3d.name(t))
+        let digits = String.drop(6, Texture3d.name(t));
+        Assert.assertEq(expected = (true, 16, true),
+            (String.startsWith(prefix = "tex3d:", Texture3d.name(t)), String.length(digits), String.forAll(c -> Char.isDigit(c) or (c >= 'a' and c <= 'f'), digits)))
+
+    /// 画素の同じ 2 枚は同じ中身・1 画素違う絵と寸法の違う絵は違う中身。
+    @Test
+    def testIsSameContentComparesPixelsAndSize(): Unit \ Assert =
+        let other = (w: Int32, h: Int32, argb: Vector[Int32]) -> Texture3d.fromArgb(w, h, argb) |> Result.map(Texture3d.isSameContent(quadTexture()));
+        Assert.assertEq(expected = (Ok(true), Ok(false), Ok(false)),
+            (other(2, 2, quad()), other(2, 2, Vector.update(0, -1, quad())), other(4, 1, quad())))
+
+    /// 中身の SHA-256 は 16 進 64 字で、1 画素違えば違う。
+    @Test
+    def testContentSha256FollowsPixels(): Unit \ Assert =
+        let changed = Texture3d.fromArgb(2, 2, Vector.update(0, -1, quad())) |> Result.map(Texture3d.contentSha256);
+        Assert.assertEq(expected = (64, true), (String.length(Texture3d.contentSha256(quadTexture())), changed != Ok(Texture3d.contentSha256(quadTexture()))))
 
     /// srgbToLinearColor は 3 成分をそれぞれ srgbToLinear へ通す（0.5 は約 0.214）。
     @Test
@@ -153,10 +173,14 @@ mod TestTexture3d {
         Assert.assertEq(expected = Texture3d.fromPlatformImage(platformImage("a.jpg@v1")) |> Result.map(Texture3d.contentHash),
             Texture3d.fromPlatformImage(platformImage("a.jpg@v1")) |> Result.map(Texture3d.contentHash))
 
-    /// 版が違えば違う中身の鍵。
+    /// 版が違えば違う名前（中身の 64 bit の鍵）で、違う中身。
     @Test
-    def testPlatformImageHashDiffersByVersion(): Unit \ Assert =
-        Assert.assertTrue((Texture3d.fromPlatformImage(platformImage("a.jpg@v1")) |> Result.map(Texture3d.contentHash)) != (Texture3d.fromPlatformImage(platformImage("a.jpg@v2")) |> Result.map(Texture3d.contentHash)))
+    def testPlatformImageNameDiffersByVersion(): Unit \ Assert =
+        let v1 = Texture3d.fromPlatformImage(platformImage("a.jpg@v1"));
+        let v2 = Texture3d.fromPlatformImage(platformImage("a.jpg@v2"));
+        Assert.assertEq(expected = (true, Ok(false)),
+            ((v1 |> Result.map(Texture3d.name)) != (v2 |> Result.map(Texture3d.name)),
+             Result.flatMap(a -> Result.map(Texture3d.isSameContent(a), v2), v1)))
 
     /// 機種の側の絵も辺が 0 なら Err。
     @Test

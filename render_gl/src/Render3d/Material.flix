@@ -451,11 +451,11 @@ mod Render3d.Material {
 
     // ── 場面の絵の置き場 ──
 
-    /// 場面の絵を contentHash と段の作り方で引き、無ければ段つきで上げる（uploadTexture3d）。どちらでも lastUsed を今の世代にする。
+    /// 場面の絵を中身の鍵と段の作り方で引き（Render3d.TextureTable3d.sceneSlotOf）、無ければ段つきで上げる（uploadTexture3d）。どちらでも lastUsed を今の世代にする。
     /// 上げられなかった絵は透明な黒を貼る（絵ごとに 1 回知らせ、Render3d.TextureTable3d.retryFrames の後に試し直す）。
     def texture3dBound(gl: GlContext, state: State, gen: Int64, average: Mip.Average, t: Texture3d.Texture3d): BoundTexture \ IO =
         let { counts = counts, textureIdsRef = textureIdsRef, textures3d = textures3d | _ } = state;
-        let key = sceneTextureKey(gl, t, average);
+        let slot = TextureTable3d.sceneSlotOf(textures3d, gen, t, mipKeyOf(gl, average));
         let make = (handle: Int32) -> {
             count(counts, Counter.Texture3dUploads, 1);
             match uploadTexture3d(gl, state, average, t) {
@@ -463,22 +463,20 @@ mod Render3d.Material {
                     Ref.put(Map.insert(handle, up#texId, Ref.get(textureIdsRef)), textureIdsRef);
                     Some({ levels = up#levels, bytes = up#bytes })
                 case None =>
-                    warnSceneOnce(state, "platform:" + key, "scene3d: 場面の絵 '${Texture3d.name(t)}' を機種の側から上げられない — 0（黒・透明）で読む");
+                    warnSceneOnce(state, "platform:" + ToString.toString(slot), "scene3d: 場面の絵 '${Texture3d.name(t)}' を機種の側から上げられない — 0（黒・透明）で読む");
                     None
             }
         };
-        match TextureTable3d.ensure(textures3d, destroyTexture(gl, state), gen, TextureSlot.Scene(key), "", make) {
+        match TextureTable3d.ensure(textures3d, destroyTexture(gl, state), gen, slot, "", make) {
             case Some((handle, c)) => { texId = textureIdOf(gl, state, handle), flipped = false, levels = c#levels }
             case None              => { texId = blankTextureId(gl, state), flipped = false, levels = 1 }
         }
 
-    def sceneTextureKey(gl: GlContext, t: Texture3d.Texture3d, average: Mip.Average): String \ IO = Texture3d.contentHash(t) + ":" + mipKeyOf(gl, average)
-
-    /// 名前 name の絵を使い方 textureUse で gl に貼る時の置き場の鍵。source のどこにも無い名前は None。
-    pub def textureSlotOf(gl: GlContext, source: TextureSource, name: String, textureUse: Texture3d.TextureUse): Option[TextureSlot] \ IO =
+    /// 名前 name の絵を使い方 textureUse で gl に貼る時の、絵の表 table の鍵（gen = 今のコマの世代）。source のどこにも無い名前は None。
+    pub def textureSlotOf(gl: GlContext, table: TextureTable3d.Table, gen: Int64, source: TextureSource, name: String, textureUse: Texture3d.TextureUse): Option[TextureSlot] \ IO =
         let average = Texture3d.mipAverageOf(Texture3d.mipSpaceOf(textureUse));
         findTexture(source, name) |> Option.map(hit -> match hit {
-            case TextureHit.Own(t)        => TextureSlot.Scene(sceneTextureKey(gl, t, average))
+            case TextureHit.Own(t)        => TextureTable3d.sceneSlotOf(table, gen, t, mipKeyOf(gl, average))
             case TextureHit.Registered(_) => TextureSlot.Copy(mipCopyKey(gl, name, average))
         })
 
@@ -543,35 +541,30 @@ mod Render3d.Material {
     // ── 材質のプログラムの置き場 ──
 
 
-    /// 材質のプログラムを引く。無いか、同じ鍵で中身が違えば組み直す。組めなかった材質は uniforms#program が 0（頂点の色で描く）。
+    /// 材質のプログラムを引く。無ければ組む。同じ鍵で中身（木）が違えば、鍵に "#番号" を足した次の鍵を引く（Render3d.MaterialCacheCheck.verifyHit）。
+    /// 組めなかった材質は uniforms#program が 0（頂点の色で描く）。
+    // WhyNot: 同じ鍵で中身の違う材質を、その鍵の 1 つの置き場で組み直さない — 2 つが同じコマに来ると毎コマ組み直し、
+    //   引退させたプログラムの番号を GL が次に組むプログラムへ使い回して、持ち越した行（Render3d.GlStatic）が別の材質で描く。
     def lookupMaterial(gl: GlContext, state: State, gen: Int64, m: Scene3d.MaterialFields, kind: ProgramKind): MaterialEntry \ IO =
-        let { materialsRef = materialsRef | _ } = state;
         let key = materialKey(m, kind);
-        let cache = Ref.get(materialsRef);
-        let entry = match Map.get(key, cache) {
-            case Some(found) => reuseOrRebuild(gl, state, gen, { key = key, kind = kind }, found, m)
-            case None        => rebuildMaterial(gl, state, gen, { key = key, kind = kind }, None, m)
-        };
-        Ref.put(Map.insert(key, entry, Ref.get(materialsRef)), materialsRef);
-        entry
+        lookupMaterialAt(gl, state, gen, m, kind, key, key, 1)
 
-    /// 同じ鍵の found を使い続けるか組み直すか（Render3d.MaterialCacheCheck.verifyHit）。
-    def reuseOrRebuild(gl: GlContext, state: State, gen: Int64, slot: { key = String, kind = ProgramKind }, found: MaterialEntry,
-                       m: Scene3d.MaterialFields): MaterialEntry \ IO =
-        match Render3d.MaterialCacheCheck.verifyHit(found#built, m) {
-            case Some(built) => { built = built, lastUsed = gen | found }
-            case None        => rebuildMaterial(gl, state, gen, slot, Some(found), m)
+    def lookupMaterialAt(gl: GlContext, state: State, gen: Int64, m: Scene3d.MaterialFields, kind: ProgramKind, base: String, key: String, next: Int32): MaterialEntry \ IO =
+        let { materialsRef = materialsRef | _ } = state;
+        match Map.get(key, Ref.get(materialsRef)) {
+            case Some(found) => match Render3d.MaterialCacheCheck.verifyHit(found#built, m) {
+                case Some(built) =>
+                    let entry = { built = built, lastUsed = gen | found };
+                    Ref.put(Map.insert(key, entry, Ref.get(materialsRef)), materialsRef);
+                    entry
+                case None => lookupMaterialAt(gl, state, gen, m, kind, base, "${base}#${Int32.toString(next)}", next + 1)
+            }
+            case None =>
+                if (next > thrashLimit()) warnMaterialThrash(state, base, m#spec#name) else ();
+                let entry = buildMaterial(gl, state, gen, m, kind, FrameDiagnostics.BuildReason.First);
+                Ref.put(Map.insert(key, entry, Ref.get(materialsRef)), materialsRef);
+                entry
         }
-
-    /// 鍵 key の材質を組み直す。古いプログラムはすぐ消さず引退させる（同じコマの先の物がまだ使う）。
-    def rebuildMaterial(gl: GlContext, state: State, gen: Int64, slot: { key = String, kind = ProgramKind }, old: Option[MaterialEntry],
-                        m: Scene3d.MaterialFields): MaterialEntry \ IO =
-        old |> Option.forEach(e -> {
-            if (e#lastUsed == gen) warnMaterialThrash(state, slot#key, m#spec#name) else ();
-            retireMaterial(state, e)
-        });
-        let reason = if (Option.isEmpty(old)) FrameDiagnostics.BuildReason.First else FrameDiagnostics.BuildReason.Changed("spec か emission か metallicRoughness の木");
-        buildMaterial(gl, state, gen, m, slot#kind, reason)
 
     /// 材質のプログラムを組み、組んだ理由 reason と一緒に診断へ控える。読む絵の組が Scene3d.maxMaterialTextures() を超える材質は、
     /// 後ろの組を 0 にして組み、1 回知らせる。
@@ -619,20 +612,20 @@ mod Render3d.Material {
             (if (normalMap) (R3dUniform.NormalMap, normalMapTextureUnit()) :: Nil else Nil) ::
             (if (lightmap) (R3dUniform.Lightmap, lightmapTextureUnit()) :: Nil else Nil) :: Nil))
 
-    def retireMaterial(state: State, e: MaterialEntry): Unit \ IO =
-        let { retiredMaterialsRef = retiredMaterialsRef | _ } = state;
-        if (e#uniforms#program == 0) ()
-        else Ref.put(e#uniforms#program :: Ref.get(retiredMaterialsRef), retiredMaterialsRef)
-
+    /// 同じ鍵で木の違う材質の置き場が thrashLimit() を超えたら、鍵ごとに 1 回知らせる。
     def warnMaterialThrash(state: State, key: String, name: String): Unit \ IO =
         let { thrashWarnedRef = thrashWarnedRef | _ } = state;
         let warned = Ref.get(thrashWarnedRef);
         if (Set.memberOf(key, warned)) ()
         else {
             Ref.put(Set.insert(key, warned), thrashWarnedRef);
-            Log.warn("scene3d: 中身の違う材質の鍵（ShaderGen.hashMaterial）が同じコマにぶつかった（'${name}'）"
-                + " — 毎コマ組み直している。spec か emission の数に NaN があれば直す（NaN は自分とも等しくない）。無ければ engine の不具合")
+            Log.warn("scene3d: 中身の違う材質の鍵（ShaderGen.hashMaterial）に ${Int32.toString(thrashLimit())} を超える材質がぶつかった（'${name}'）"
+                + " — そのたびにプログラムを組んでいる。spec か emission の数に NaN があれば直す（NaN は自分とも等しくない）。無ければ engine の不具合")
         }
+
+    /// 1 つの鍵に並べる、木の違う材質のプログラムの数の目安（超えたら知らせる）。
+    // WhyNot: 64 bit の鍵の偶然のぶつかりで知らせない — 2 つ目からは "#番号" の鍵で正しく描ける。目安を超えるのは、毎コマ自分と等しくない木（NaN）を作る時。
+    def thrashLimit(): Int32 = 8
 
     /// 引退した材質のプログラムを消し、使われない材質を LRU で追い出す（画面のコマの終わりに 1 回。捨てる物は materialEvictions）。
     pub def sweepMaterials(gl: GlContext, state: State, gen: Int64): Unit \ IO =

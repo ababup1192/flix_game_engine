@@ -60,7 +60,7 @@ mod Scenes {
             :: PostScenes.ambientOcclusionMask3d() :: PostScenes.ambientOcclusion3d()
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()
-            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: Nil
+            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: hashCollide3d() :: Nil
 
     /// B 段階の scene のうち、違う画素の数に上限を置く物（名前 → 許す画素数）。3D の場面は GL と CPU で三角形の縁の
     /// 画素の取り方と浮動小数の丸めが違い、バイトでは一致しない（docs/backend-parity.md の Shader 面と同じ扱い）。
@@ -111,6 +111,7 @@ mod Scenes {
     /// デカールの 2 つ（Apple Silicon で decal3d 183 px ±108・decalAmbientOcclusion3d 214 px ±1）: decal3d の ±1 は lightmap の板の texel の境の補間の丸め
     /// （lightmapBaked3d と同じ）・±108 は浅い角で見る床の板の Nearest の texel の境の 1 列（7 px・psxFloor3d と同じ割れ）。板を片方だけ描き落とすと、
     /// 一番小さい cutout の板（1.5 角）でも約 410 px が違う。decalAmbientOcclusion3d は SSAO の場面と同じ mask の ±1。板が SSAO を受けるのを片方だけ落とすと、約 640 px（±17）が違う。
+    /// hashCollide3d（Apple Silicon で 0 px）: 軸にそろった板だけ。make hash-collide-check で鍵がぶつかった時に確かめが外れると、列の板が隣の色になり 2,000 px を超える。
     pub def toleranceOf(name: String): Option[Int32] = match name {
         case "decal3d"                   => Some(300)
         case "decalAmbientOcclusion3d"   => Some(320)
@@ -162,6 +163,7 @@ mod Scenes {
         case "staticBatch3d"   => Some(100)
         case "staticBatchInstances3d" => Some(100)
         case "windSway3d"      => Some(300)
+        case "hashCollide3d"   => Some(400)
         case "sameDepthOrder3d" => Some(400)
         case "pbrSpheres3d"    => Some(200)
         case "pbrNoSky3d"      => Some(100)
@@ -1963,4 +1965,47 @@ mod Scenes {
             Render.scene3d({ x = 0.0, y = 0.0 }, windSwayScene(0.0)) ::
             Render.scene3d({ x = 108.0, y = 0.0 }, windSwayScene(0.6)) ::
             Render.scene3d({ x = 216.0, y = 0.0 }, windSwayScene(1.3)) :: Nil }
+
+    // ── 中身の違う形・材質・絵が同じ鍵になる場面（make hash-collide-check は鍵を下位 4 bit に絞るので、18 個の中で必ずぶつかる）。B 段階 ──
+    // 上から: 頂点の色の違う 18 枚の形（材質なし）・同じ形に色の木の違う 18 個の材質・同じ形に色の違う 18 枚の絵・
+    // staticGroup の中で材質 18 個に 2 枚ずつ（1 回しか使わない形をつなぐ単位）。鍵で引き当てた後に確かめないと、ぶつかった列の板が隣の色で描かれる。
+    def collideColor(k: Int32): Color = c8(40 + k * 11, 230 - k * 9, 60 + Int32.remainder(k * 37, 180))
+
+    def collideColumnX(k: Int32): Float64 = -9.8 + Int32.toFloat64(k) * 1.15
+
+    def collideSolid(k: Int32): Scene3d.Material3d =
+        Scene3d.material({ name = "parity:collide:${k}", cycleRate = 0.0, bindings = Nil,
+                           out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid(collideColor(k)), alpha = ShaderDoc.Field.Const(1.0) }) })
+
+    def collideTexture(k: Int32): Texture3d.Texture3d =
+        let c = collideColor(17 - k);
+        let k8 = (x: Float64) -> Float64.round(x * 255.0) |> Float64.tryToInt32 |> Option.getWithDefault(0);
+        let argb = Int32.bitwiseOr(Int32.bitwiseOr(Int32.leftShift(255, 24), Int32.leftShift(k8(c#r), 16)), Int32.bitwiseOr(Int32.leftShift(k8(c#g), 8), k8(c#b)));
+        match Texture3d.fromArgb(2, 2, Vector#{ argb, argb, argb, argb }) {
+            case Ok(t)  => t
+            case Err(e) => bug!(e)
+        }
+
+    def hashCollide3d(): Scene =
+        let z = 12.0;
+        let shapes = List.range(0, 18) |> List.map(k ->
+            shape(facingQuad(collideColumnX(k), collideColumnX(k) + 0.9, 3.4, 5.4, z, collideColor(k)) :: Nil));
+        let plate = Mesh3d.fromPolygons(facingQuad(0.0, 0.9, 0.0, 2.0, z, c8(255, 255, 255)) :: Nil);
+        let solids = List.range(0, 18) |> List.map(k ->
+            Scene3d.meshInstance(plate, Mat4.translate(Vec3.v3(collideColumnX(k), 1.0, 0.0))) |> Scene3d.withMaterial(collideSolid(k)));
+        let textures = List.range(0, 18) |> List.map(collideTexture);
+        let painted = texturedQuad(0.0, 0.9, 0.0, 2.0, z, 0.0, 1.0);
+        let pictures = textures |> List.mapWithIndex((k, t) ->
+            Scene3d.meshInstance(painted, Mat4.translate(Vec3.v3(collideColumnX(k), -1.4, 0.0)))
+                |> Scene3d.withMaterial(Scene3d.texturedMaterial(Texture3d.name(t), ShaderDoc.FilterMode.Nearest)));
+        let grouped = List.range(0, 36) |> List.map(k -> {
+            let (column, half) = (k / 2, Int32.remainder(k, 2));
+            let y0 = -5.4 + Int32.toFloat64(half) * 1.05;
+            (Int32.toString(k), shape(facingQuad(collideColumnX(column), collideColumnX(column) + 0.9, y0, y0 + 0.95, z, c8(255, 255, 255)) :: Nil)
+                |> Scene3d.withMaterial(collideSolid(17 - column)))
+        });
+        let base = flatScene({ x = 240.0, y = 140.0 }, 1, List.flatten(shapes :: solids :: pictures :: Nil), Nil);
+        let scene = { textures = textures, groups = Scene3d.staticGroup("parity:collide", grouped) :: Nil | base };
+        { name = "hashCollide3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 40.0, y = 20.0 }, scene) :: Nil }
 }

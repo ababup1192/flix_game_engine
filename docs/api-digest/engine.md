@@ -342,6 +342,28 @@
 - loadOrBuild に加えて、build の中の Fs.FileTest（exists 系）と Fs.DirList（一覧）も記録する。
   `pub def loadOrBuildWithDirs(cache: Cache[a], params: String, extraFiles: List[String], build: Unit -> a \ ef): a \ (ef - Fs.FileRead - Fs.FileTest - Fs.DirList) + Fs.FileRead + Fs.FileTest + Fs.DirList + IO`
 
+## ContentHash — `engine/src/core/ContentHash.flix`
+- 何も混ぜていない鍵。
+  `pub def start(): Int64`
+- 鍵 h へ 64 bit の語 word を 1 つ強く混ぜる（ShaderGen.hashMaterial と同じ混ぜ方）。
+  `pub def mix(word: Int64, h: Int64): Int64`
+- 字 s（長さと UTF-16 の並び）を混ぜる。
+  `pub def mixString(s: String, h: Int64): Int64`
+- 数の並び v（長さと値のビット）を混ぜる。
+  `pub def mixInt32s(v: Vector[Int32], h: Int64): Int64`
+- 数の並び v（長さと値のビット）を混ぜる。
+  `pub def mixInt16s(v: Vector[Int16], h: Int64): Int64`
+- 浮動小数の並び v（長さと値のビット。NaN は 1 つのビットにまとめ、-0.0 と 0.0 は分ける）を混ぜる。
+  `pub def mixFloat64s(v: Vector[Float64], h: Int64): Int64`
+- a と b が同じ並びか（同じ値の並びなら比べずに真）。
+  `pub def isSameInt32s(a: Vector[Int32], b: Vector[Int32]): Bool`
+- a と b が同じ並びか（同じ値の並びなら比べずに真）。
+  `pub def isSameInt16s(a: Vector[Int16], b: Vector[Int16]): Bool`
+- a と b のビットが同じ並びか（NaN は 1 つのビットにまとめ、-0.0 と 0.0 は分ける。同じ値の並びなら比べずに真）。
+  `pub def isSameFloat64s(a: Vector[Float64], b: Vector[Float64]): Bool`
+- 鍵の 16 進の字（いつも 16 字）。
+  `pub def toHex(h: Int64): String`
+
 ## Decal3d — `engine/src/scene3d/Decal3d.flix`
 - 貼る 1 枚。
   `pub type alias Decal = { material = Scene3d.Material3d, center = Vec3.Vec3, normal = Vec3.Vec3, size = Vec3.Vec3, rotation = Float64, uvRect = Rect2.Rect2, angleCutoff = Float64, offset = Option[Float64] }`
@@ -923,8 +945,12 @@
   `pub def fromObj(objText: String, mtlText: String): Result[String, Mesh3d]`
 - 頂点の色に k を掛けた形（1 を超えてよい。材質は絵 × 頂点の色なので、2 で頂点の色の 0.5 が絵のままの明るさになる）。
   `pub def scaleColors(k: Float64, m: Mesh3d): Mesh3d`
-- 中身の鍵（位置・色・番号の SHA-256 の 16 進。uv つきは uv とタンジェントも）。同じ中身なら同じ字になる。GL はこれで頂点バッファを引く。
+- 中身の鍵（位置・色・番号の 64 bit の鍵の 16 進 16 字・ContentHash。uv つきは uv とタンジェントも）。同じ中身なら同じ字になる。
   `pub def contentHash(m: Mesh3d): String`
+- 中身の SHA-256（16 進 64 字。contentHash と同じ並びを流す）。引き当てた後に頂点を比べる道の無い鍵（ディスクに残す鍵）に使う。初めて読む時に 1 回だけ求める。
+  `pub def contentSha256(m: Mesh3d): String`
+- a と b の頂点と番号が同じか（位置・法線・色・番号・骨の重み・uv とタンジェント・2 本目の uv。浮動小数はビットで比べる）。
+  `pub def isSameContent(a: Mesh3d, b: Mesh3d): Bool`
 - 中身の鍵を key から作った物に差し替えた形（中身はそのまま）。key は、同じ key なら同じ中身だと呼ぶ側が約束できる字
   `pub def withContentKey(key: String, m: Mesh3d): Mesh3d`
 - 軸にそろった箱（AABB）の最小と最大の角。
@@ -1878,7 +1904,7 @@
   `pub type alias ItemKeys = { shape = String, unit = Option[String] }`
 - i をつないでよいか: lightmap・骨の重み・法線マップ・風の無い物で、画素の模様で透かしていない物（ditherOpacity が 1）。
   `pub def isCombinable(i: Scene3d.Instance3d): Bool`
-- i の鍵（形の中身の鍵を初めて読む形は、ここで SHA-256 を取る。描き手は 1 つずつ前もって取る）。
+- i の鍵（形の中身の鍵を初めて読む形は、ここで頂点を舐める。描き手は 1 つずつ前もって取る）。
   `pub def keysOf(i: Scene3d.Instance3d): ItemKeys`
 - items（持ち越す物・来た順）をつなぐ計画（planFromKeys に keysOf の鍵を渡す形）。
   `pub def planOf(items: List[Scene3d.Instance3d]): Vector[PlanEntry]`
@@ -2333,9 +2359,13 @@
 - `pub def height(t: Texture3d): Int32`
 - 画素の在りか。
   `pub def sourceOf(t: Texture3d): Source`
-- 中身の鍵（16 進）。同じ画素なら同じ字になる。
+- 中身の鍵（64 bit の 16 進 16 字・ContentHash）。同じ画素なら同じ字になる。違う画素が同じ字になることはありうるので、
   `pub def contentHash(t: Texture3d): String`
-- 材質の Tex の読み先の名前（"tex3d:" + contentHash の頭 16 字）。場面の textures に入れた絵はこの名前で引く。
+- 中身の SHA-256（16 進 64 字。Argb は寸法と画素・PlatformImage は寸法と key の字・Rgba16Float は寸法と half のビット）。
+  `pub def contentSha256(t: Texture3d): String`
+- a と b が同じ中身か（寸法と在りかの種類が同じで、画素・half のビット・機種の側の絵の key が同じ）。
+  `pub def isSameContent(a: Texture3d, b: Texture3d): Bool`
+- 材質の Tex の読み先の名前（"tex3d:" + 中身の 64 bit の鍵の 16 進 16 字）。場面の textures に入れた絵はこの名前で引く。
   `pub def name(t: Texture3d): String`
 - 場面の textures から引く名前の頭（GL と CPU が名前の引き分けに使う）。
   `pub def namePrefix(): String`

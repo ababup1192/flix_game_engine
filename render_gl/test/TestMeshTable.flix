@@ -160,6 +160,64 @@ mod Render3d.TestMeshTable {
     def plainKind(): Render3d.ProgramKey.ProgramKind =
         { skinned = false, uv = true, normalMap = true, lightmap = false, blend = false, doubleSided = true, coverage = false, metallicRoughness = true, screenAoOnBlend = false, materialOcclusion = false, wind = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false } }
 
+    // ── 鍵の同じ違う中身（make hash-collide-check は鍵を下位 4 bit に絞るので、絵の 20 枚もここでぶつかる）──
+
+    /// 鍵を同じにした頂点の違う 2 つの形は別の番号・頂点の同じ別の値は前の番号。
+    @Test
+    def testSameKeyOtherVerticesGetsOwnHandle(): Unit \ {Assert, IO} =
+        let table = MeshTable.fresh();
+        let a = MeshTable.numberOf(table, 1i64, Mesh3d.withContentKey("same", triangle(1.0)));
+        let b = MeshTable.numberOf(table, 1i64, Mesh3d.withContentKey("same", triangle(2.0)));
+        let again = MeshTable.numberOf(table, 2i64, Mesh3d.withContentKey("same", triangle(2.0)));
+        Assert.assertEq(expected = (0, 1, 1), (a, b, again))
+
+    /// 鍵を同じにした頂点の違う形は、GPU にも別々に作る。
+    @Test
+    def testSameKeyOtherVerticesIsCreatedTwice(): Unit \ {Assert, IO} =
+        let log = Ref.fresh(Static, Nil);
+        let table = MeshTable.fresh();
+        discard MeshTable.ensure(table, recordingAllocator(log), 1i64, Mesh3d.withContentKey("same", triangle(1.0)));
+        discard MeshTable.ensure(table, recordingAllocator(log), 1i64, Mesh3d.withContentKey("same", triangle(2.0)));
+        Assert.assertEq(expected = "create 0" :: "create 1" :: Nil, List.reverse(Ref.get(log)))
+
+    def pixel(argb: Int32): Texture3d.Texture3d = match Texture3d.fromArgb(1, 1, Vector#{ argb }) {
+        case Ok(t)  => t
+        case Err(e) => bug!(e)
+    }
+
+    /// 色の違う 20 枚の絵は 20 の鍵・画素の同じ別の値は前の鍵。
+    @Test
+    def testEveryPictureGetsOwnSceneSlot(): Unit \ {Assert, IO} =
+        let table = TextureTable3d.fresh();
+        let slots = List.range(0, 20) |> List.map(k -> TextureTable3d.sceneSlotOf(table, 1i64, pixel(k * 4099), "Raw"));
+        let again = TextureTable3d.sceneSlotOf(table, 2i64, pixel(7 * 4099), "Raw");
+        Assert.assertEq(expected = (20, List.nth(7, slots)), (List.toSet(slots) |> Set.size, Some(again)))
+
+    def caps(): Render3d.ScenePlan.PlanCaps = { alphaToOne = false, poseRowLimit = 4096 }
+
+    /// 計画の候補の描く物の数（場面 1 つ）。
+    def groupCountsOf(instances: List[Scene3d.Instance3d]): List[Int32] \ IO =
+        let planner = Render3d.ScenePlan.freshPlanner(Render3d.DrawMode.Instanced);
+        Render3d.ScenePlan.groupScenes(planner, caps(), 1, Render3d.FakeGl.cmdOf(Render3d.FakeGl.sceneOf(instances)) :: Nil)#scenes
+            |> List.flatMap(s -> s#groups) |> List.map(g -> g#batch#count)
+
+    /// 鍵を同じにした頂点の違う形は 1 つの候補にまとめない・頂点の同じ別の値はまとめる。
+    @Test
+    def testSameKeyOtherVerticesSplitsGroups(): Unit \ {Assert, IO} =
+        let at = (m: Mesh3d.Mesh3d) -> Scene3d.meshInstance(m, Mat4.translate(Vec3.v3(0.0, 0.0, 3.0)));
+        Assert.assertEq(expected = (1 :: 1 :: Nil, 2 :: Nil),
+            (groupCountsOf(at(Mesh3d.withContentKey("same", triangle(1.0))) :: at(Mesh3d.withContentKey("same", triangle(2.0))) :: Nil),
+             groupCountsOf(at(triangle(1.0)) :: at(triangle(1.0)) :: Nil)))
+
+    /// 色の木の違う材質 18 個を同じ形に貼ると、材質ごとに 1 つの候補になる（hash-collide-check で木の鍵がぶつかっても混ぜない）。
+    @Test
+    def testEveryMaterialTreeGetsOwnGroup(): Unit \ {Assert, IO} =
+        let solid = (k: Int32) -> Scene3d.material({ name = "collide:${k}", cycleRate = 0.0, bindings = Nil,
+            out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid({ r = Int32.toFloat64(k) / 20.0, g = 0.5, b = 0.5 }), alpha = ShaderDoc.Field.Const(1.0) }) });
+        let shape = triangle(1.0);
+        let placed = List.range(0, 36) |> List.map(k -> Scene3d.meshInstance(shape, Mat4.translate(Vec3.v3(0.0, 0.0, 3.0))) |> Scene3d.withMaterial(solid(k / 2)));
+        Assert.assertEq(expected = List.repeat(18, 2), groupCountsOf(placed))
+
     /// WebGPU が描く版は alpha to coverage の無い版（骨つき・uv・法線マップ・lightmap・半透明・両面・metallic と roughness は描く）。
     @Test
     def testDrawableKinds(): Unit \ Assert =

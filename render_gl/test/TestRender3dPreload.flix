@@ -249,7 +249,8 @@ mod Render3d.TestPreload {
     def testTextureSlotIsFoundOnlyInTheSource(): Unit \ {Assert, IO} =
         let source = sourceWith(texture() :: Nil, "wall");
         let gl = fakeGl();
-        let found = name -> Render3d.Material.textureSlotOf(gl, source, name, Texture3d.TextureUse.MaterialTexture) |> Option.nonEmpty;
+        let table = Render3d.TextureTable3d.fresh();
+        let found = name -> Render3d.Material.textureSlotOf(gl, table, 1i64, source, name, Texture3d.TextureUse.MaterialTexture) |> Option.nonEmpty;
         Assert.assertEq(expected = (true, true, false, false), (found(Texture3d.name(texture())), found("wall"), found("tex3d:none"), found("none")))
 
     // ── 知らせ ──

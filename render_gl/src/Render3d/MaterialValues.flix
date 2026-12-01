@@ -17,8 +17,8 @@ mod Render3d.MaterialValues {
     /// 材質の値の並びの元。readCount = 読む絵の組の数（Scene3d.maxMaterialTextures() で切った後）・paramNames = uParamN の名前の並び。
     pub type alias Layout = { readCount = Int32, paramNames = List[String] }
 
-    /// 材質の木の鍵（MaterialFields#shaderHash）→ 並びの元。
-    pub type alias Layouts = Ref[Map[Int64, Layout], Static]
+    /// 材質の木の鍵（MaterialFields#shaderHash）→ 並びの元と、それを数えた材質の木（Render3d.MaterialCacheCheck）。
+    pub type alias Layouts = Ref[Map[Int64, (Layout, Render3d.MaterialCacheCheck.Built)], Static]
 
     pub def freshLayouts(): Layouts \ IO = Ref.fresh(Static, Map.empty())
 
@@ -35,19 +35,24 @@ mod Render3d.MaterialValues {
     /// 絵の組 1 つの個数。
     pub def readStride(): Int32 = 3
 
-    /// 材質 m の並びの元（木の鍵ごとに 1 回だけ求める）。
+    /// 材質 m の並びの元（木の鍵ごとに 1 回だけ求める。鍵で引き当てた後は、数えた材質と同じ木かを確かめ、違えば数え直して置き換える）。
     // WhyNot: 毎コマ木から uParamN の並びを数え直さない — 材質の行は物の数だけあり、木を回すのが行の数だけ増える。
     pub def layoutOf(layouts: Layouts, m: Scene3d.MaterialFields): Layout \ IO =
         let key = force m#shaderHash;
-        match Map.get(key, Ref.get(layouts)) {
-            case Some(found) => found
-            case None =>
-                let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.maxMaterialTextures(), m#spec, m#emission, m#metallicRoughnessShade);
-                let made = { readCount = List.length(ShaderDoc.materialTexReads(spec, emission, metallicRoughness)),
-                             paramNames = ShaderDoc.materialParamNames(spec, emission, metallicRoughness) };
-                Ref.put(Map.insert(key, made, Ref.get(layouts)), layouts);
-                made
-        }
+        let (layout, built) = match Map.get(key, Ref.get(layouts)) {
+            case Some((found, built)) => match Render3d.MaterialCacheCheck.verifyHit(built, m) {
+                case Some(known) => (found, known)
+                case None        => (countLayout(m), Render3d.MaterialCacheCheck.makeBuilt(m))
+            }
+            case None => (countLayout(m), Render3d.MaterialCacheCheck.makeBuilt(m))
+        };
+        Ref.put(Map.insert(key, (layout, built), Ref.get(layouts)), layouts);
+        layout
+
+    def countLayout(m: Scene3d.MaterialFields): Layout =
+        let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.maxMaterialTextures(), m#spec, m#emission, m#metallicRoughnessShade);
+        { readCount = List.length(ShaderDoc.materialTexReads(spec, emission, metallicRoughness)),
+          paramNames = ShaderDoc.materialParamNames(spec, emission, metallicRoughness) }
 
     /// layout の材質 1 つが values に取る個数（2 つの区画）。
     pub def valueSizeOf(layout: Layout): Int32 =
@@ -108,7 +113,7 @@ mod Render3d.MaterialValues {
         // WhyNot: half の絵を材質の色と法線マップの読みに貼らない — 環境マップと lightmap の絵の約束で、GL と CPU の描き手は 0 で読む。
         let hdrInMaterial = textureUse != Texture3d.TextureUse.Lightmap(Texture3d.ColorSpace.Srgb) and textureUse != Texture3d.TextureUse.Lightmap(Texture3d.ColorSpace.Linear)
             and TextureTable3d.isHalfTexture(naming#source, name);
-        let found = if (hdrInMaterial) None else TextureTable3d.readOf(naming#gpuMip, naming#source, name, textureUse);
+        let found = if (hdrInMaterial) None else TextureTable3d.readOf(naming#textures, naming#gen, naming#gpuMip, naming#source, name, textureUse);
         let handle = found |> Option.map(sl -> TextureTable3d.numberOf(naming#textures, naming#gen, fst(sl))) |> Option.getWithDefault(-1);
         Array.put(handle, at, reads);
         Array.put(filter, at + 1, reads);

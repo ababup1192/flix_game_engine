@@ -10,7 +10,7 @@ pub mod Decal3d.Internal.Merge {
 
     /// 貼った板の置いた物の列と、飛ばした的の知らせ（1 的 1 行）。
     pub def build(decals: List[Decal3d.Decal], targets: List[Scene3d.Instance3d]): (List[Scene3d.Instance3d], List[String]) =
-        let prepared = List.map(prepare, decals);
+        let prepared = withCheckedKeys(List.map(prepare, decals));
         let perTarget = List.map(t -> placeOnTarget(prepared, Scene3d.instanceFieldsOf(t)), targets);
         (List.flatMap(fst, perTarget), List.filterMap(snd, perTarget))
 
@@ -23,6 +23,27 @@ pub mod Decal3d.Internal.Merge {
         let rule = Clip.settingsOf(d);
         { rule = rule, material = material, key = Scene3d.Internal.MaterialKey.fullMaterialKeyOf(Scene3d.materialFieldsOf(material)),
           bounds = Clip.boundsOf(rule#box) }
+
+    /// ds の材質の鍵を、材質の木で確かめた鍵にした列（鍵が同じで木が前の物と違えば "#番号" を足す）。
+    // WhyNot: 材質の鍵（fullMaterialKeyOf）だけで同じ材質と見なさない — 鍵の木の欄は 64 bit のハッシュ（shaderHash）で、違う木が同じ鍵になりうる。
+    //   同じ鍵の板は 1 つの形にして頭の材質で描くので、取り違えると別の色で描く。
+    def withCheckedKeys(ds: List[PreparedDecal]): List[PreparedDecal] =
+        let step = (acc: (Map[String, List[(String, Scene3d.MaterialFields)]], List[PreparedDecal]), d: PreparedDecal) -> {
+            let (seen, out) = acc;
+            let fields = Scene3d.materialFieldsOf(d#material);
+            let known = Map.getWithDefault(d#key, Nil, seen);
+            match List.find(kf -> isSameTree(snd(kf), fields), known) {
+                case Some((checked, _)) => (seen, { key = checked | d } :: out)
+                case None               =>
+                    let checked = if (List.isEmpty(known)) d#key else "${d#key}#${Int32.toString(List.length(known))}";
+                    (Map.insert(d#key, (checked, fields) :: known, seen), { key = checked | d } :: out)
+            }
+        };
+        let (_, out) = List.foldLeft(step, (Map.empty(), Nil), ds);
+        List.reverse(out)
+
+    def isSameTree(a: Scene3d.MaterialFields, b: Scene3d.MaterialFields): Bool =
+        ShaderGen.eqMaterial(a#spec, a#emission, a#metallicRoughnessShade, b#spec, b#emission, b#metallicRoughnessShade)
 
     def placeOnTarget(ds: List[PreparedDecal], f: Scene3d.InstanceFields): (List[Scene3d.Instance3d], Option[String]) =
         match skipReasonOf(f) {

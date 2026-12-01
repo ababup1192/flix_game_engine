@@ -3,6 +3,7 @@
 /// GPU に置く形（閉じた型 — 作る関数からだけ作り、中身と contentHash が食い違わない）。
 /// 頂点は面ごとに分けて持つ（面の法線を各頂点へ写すため、隣の面と頂点を共有しない）。
 pub mod Mesh3d {
+    import java.lang.Double
     import java.nio.ByteBuffer
     import java.security.MessageDigest
 
@@ -23,11 +24,18 @@ pub mod Mesh3d {
     /// 頂点ごとに 4 つのジョイントの番号（スキンの中の何番目か）と重み（頂点 i の値は [4i, 4i + 4)）。
     pub type alias SkinWeights = { joints = Vector[Int32], weights = Vector[Float64] }
 
-    /// hash = 中身の鍵・baseHash = uv を足す前の鍵（uv の無い形は hash と同じ）。どちらも初めて読む時に取る。
-    // WhyNot: 作る時に鍵を取らない — glb から作る形は、描かれない（まとめた形）か withContentKey で鍵を差し替える物が多く、
-    //   取った SHA-256 が捨てられる（ブラウザでは 1 つ 10 ms を超える）。
-    type alias Mesh3dRec = { vertices = Vertices, indices = Vector[Int32], hash = Lazy[String], baseHash = Lazy[String], low = Vec3.Vec3, high = Vec3.Vec3,
+    /// content = 中身の鍵・base = uv を足す前の鍵（uv の無い形は content と同じ）・hash = contentHash の答え（content の 64 bit の鍵の 16 進）。どれも初めて読む時に取る。
+    // WhyNot: 作る時に鍵を取らない — glb から作る形は、描かれない（まとめた形）か withContentKey で鍵を差し替える物が多く、取った鍵が捨てられる。
+    type alias Mesh3dRec = { vertices = Vertices, indices = Vector[Int32], content = Digest, base = Digest, hash = Lazy[String], low = Vec3.Vec3, high = Vec3.Vec3,
                              maxJoint = Option[Int32] }
+
+    /// 中身の鍵の 2 本: key = 64 bit の鍵（ContentHash・描き手の表が引く）・sha = SHA-256 の 16 進（確かめの道の無い鍵が引く）。
+    // WhyNot: SHA-256 を 1 本だけ持たない — ブラウザでは 1 つ 10 ms を超え、描き手の表の鍵には要らない（引き当てた後に頂点を比べる）。
+    type alias Digest = { key = Lazy[Int64], sha = Lazy[String] }
+
+    /// content と base の鍵を持たせた形（hash も content から作り直す）。
+    def withDigests(content: Digest, base: Digest, r: Mesh3dRec): Mesh3dRec =
+        { content = content, base = base, hash = lazy ContentHash.toHex(HashCollisionTest.maskHash(force content#key)) | r }
 
     enum Mesh3dData { case Mesh3dData(Mesh3dRec) }
 
@@ -67,16 +75,18 @@ pub mod Mesh3d {
             (Array.toVector(pos), Array.toVector(nor), Array.toVector(col), Array.toVector(idx))
         };
         let (low, high) = boundsOfPositions(positions);
-        let hash = lazy hashOf(positions, colors, indices);
-        Mesh3dData.Mesh3dData({
+        // 法線は位置から決まるので鍵に入れない。
+        let digest = digestFrom("polygons", positions :: colors :: Nil, indices :: Nil);
+        Mesh3dData.Mesh3dData(withDigests(digest, digest, {
             vertices = { positions = positions, normals = normals, colors = colors, skin = None, uvSet = None, uvs2 = None },
             indices = indices,
-            hash = hash,
-            baseHash = hash,
+            content = digest,
+            base = digest,
+            hash = lazy "",
             low = low,
             high = high,
             maxJoint = None
-        })
+        }))
 
     /// 頂点の並びから作る。positions・normals・colors は頂点ごとに 3 つ、indices は 3 つで三角 1 枚（表は外から見て時計回り）。
     /// skin = 頂点ごとに 4 つのジョイントの番号と重み（重みは足して 1 に直す）。
@@ -99,16 +109,17 @@ pub mod Mesh3d {
             };
             Result.map(skin -> {
                 let (low, high) = boundsOfPositions(positions);
-                let hash = lazy arraysHashOf(positions, arrays#normals, arrays#colors, arrays#indices, skin);
-                Mesh3dData.Mesh3dData({
+                let digest = arraysDigestOf(positions, arrays#normals, arrays#colors, arrays#indices, skin);
+                Mesh3dData.Mesh3dData(withDigests(digest, digest, {
                     vertices = { positions = positions, normals = arrays#normals, colors = arrays#colors, skin = skin, uvSet = None, uvs2 = None },
                     indices = arrays#indices,
-                    hash = hash,
-                    baseHash = hash,
+                    content = digest,
+                    base = digest,
+                    hash = lazy "",
                     low = low,
                     high = high,
                     maxJoint = Option.map(sw -> Vector.foldLeft(Int32.max, 0, sw#joints), skin)
-                })
+                }))
             }, skinR)
         }
 
@@ -128,7 +139,7 @@ pub mod Mesh3d {
 
     /// uv を付ける（頂点ごとに u・v の 2 つ）。タンジェントは三角形の辺と uv の差から求める（初めて読む時に 1 回・GL と CPU は同じ値を読む）。
     /// uv の決まりの写し: (0, 0) が絵の左上・v は絵の下へ増える（glTF と 2D の面の Uv と同じ）。
-    /// 作るのは読み込みの時に 1 回（毎コマ呼ぶと、そのたびに中身の鍵の SHA を取り直す）。
+    /// 作るのは読み込みの時に 1 回（毎コマ呼ぶと、そのたびに中身の鍵を取り直す）。
     /// 数が頂点の数 × 2 でない・NaN・無限は Err。
     pub def withUvs(uvs: Vector[Float64], m: Mesh3d): Result[String, Mesh3d] =
         let r = recOf(m);
@@ -207,9 +218,9 @@ pub mod Mesh3d {
                 let colors = pickRows(sources, 3, v#colors);
                 let skin = Option.map(sw -> { joints = pickRows(sources, 4, sw#joints), weights = pickRows(sources, 4, sw#weights) }, v#skin);
                 let uvs2 = Option.map(pickRows(sources, 2), v#uvs2);
-                let hash = lazy arraysHashOf(positions, normals, colors, split#indices, skin);
-                { vertices = { positions = positions, normals = normals, colors = colors, skin = skin, uvSet = None, uvs2 = uvs2 },
-                  indices = split#indices, hash = hash, baseHash = hash | r }
+                let digest = arraysDigestOf(positions, normals, colors, split#indices, skin);
+                withDigests(digest, digest, { vertices = { positions = positions, normals = normals, colors = colors, skin = skin, uvSet = None, uvs2 = uvs2 },
+                  indices = split#indices | r })
             };
         withUvSet({ uvs = uvs, tangents = lazy computeTangents(moved#vertices#positions, moved#vertices#normals, uvs, moved#indices) }, moved)
 
@@ -269,7 +280,7 @@ pub mod Mesh3d {
     }
 
     def withUvSet(set: UvSet, r: Mesh3dRec): Mesh3d =
-        Mesh3dData.Mesh3dData({ vertices = { uvSet = Some(set) | r#vertices }, hash = lazySurfaceHash(r#baseHash, Some(set), r#vertices#uvs2) | r })
+        Mesh3dData.Mesh3dData(withDigests(surfaceDigestOf(r#base, Some(set), r#vertices#uvs2), r#base, { vertices = { uvSet = Some(set) | r#vertices } | r }))
 
     /// 2 本目の uv（lightmap を読む UV。頂点ごとに u・v の 2 つ・(0, 0) が絵の左上）を付ける。Unity の uv2・Godot の UV2・
     /// Bevy の ATTRIBUTE_UV_1・glTF の TEXCOORD_1 にあたる。タンジェントは作らない（法線マップは 1 本目の uv で読む）。
@@ -279,23 +290,22 @@ pub mod Mesh3d {
         let count = Vector.length(r#vertices#positions) / 3;
         if (Vector.length(uvs) != count * 2) Err("Mesh3d.withUvs2: uvs の数が頂点の数 × 2（${count * 2}）でない")
         else if (Vector.exists(x -> not isFiniteNumber(x), uvs)) Err("Mesh3d.withUvs2: uvs に NaN か無限がある")
-        else Ok(Mesh3dData.Mesh3dData({ vertices = { uvs2 = Some(uvs) | r#vertices }, hash = lazySurfaceHash(r#baseHash, r#vertices#uvSet, Some(uvs)) | r }))
+        else Ok(Mesh3dData.Mesh3dData(withDigests(surfaceDigestOf(r#base, r#vertices#uvSet, Some(uvs)), r#base, { vertices = { uvs2 = Some(uvs) | r#vertices } | r })))
 
     /// uv の欄（1 本目の uv とタンジェント・2 本目の uv）を足した中身の鍵。withUvSet と withUvs2 のどちらの順で付けても同じ鍵になる。
     // WhyNot: uv の無い形の鍵に uv の欄を足さない — 前からある形の鍵（GL の頂点バッファ・描き出しの鍵）を変えない。2 本目の uv の無い形も同じ。
-    def lazySurfaceHash(baseHash: Lazy[String], set: Option[UvSet], uvs2: Option[Vector[Float64]]): Lazy[String] =
+    def surfaceDigestOf(base: Digest, set: Option[UvSet], uvs2: Option[Vector[Float64]]): Digest =
         match (set, uvs2) {
-            case (None, None) => baseHash
-            case _            => lazy surfaceHashOf(force baseHash, set, uvs2)
+            case (None, None)            => base
+            case (Some(s), None)         => chained(base, "uv", _ -> s#uvs :: force s#tangents :: Nil)
+            case (None, Some(second))    => chained(base, "uv2", _ -> second :: Nil)
+            case (Some(s), Some(second)) => chained(base, "uv+uv2", _ -> s#uvs :: force s#tangents :: second :: Nil)
         }
 
-    def surfaceHashOf(baseHash: String, set: Option[UvSet], uvs2: Option[Vector[Float64]]): String =
-        match (set, uvs2) {
-            case (None, None)          => baseHash
-            case (Some(s), None)       => digestOf("uv|${baseHash}", s#uvs :: force s#tangents :: Nil, Nil)
-            case (None, Some(second))  => digestOf("uv2|${baseHash}", second :: Nil, Nil)
-            case (Some(s), Some(second)) => digestOf("uv+uv2|${baseHash}", s#uvs :: force s#tangents :: second :: Nil, Nil)
-        }
+    /// base の鍵に tag と floats を足した鍵（SHA-256 は "tag|base の字" を流す）。
+    def chained(base: Digest, tag: String, floats: Unit -> List[Vector[Float64]]): Digest =
+        { key = lazy keyOf(ContentHash.mixString(tag, force base#key), floats(), Nil),
+          sha = lazy digestOf("${tag}|${force base#sha}", floats(), Nil) }
 
     /// 頂点ごとのタンジェント（x・y・z・w）。三角形ごとに
     ///   t = (e1·dv2 − e2·dv1) / det（u が増える向き）・b = (e2·du1 − e1·du2) / det（v が増える向き）
@@ -362,12 +372,21 @@ pub mod Mesh3d {
         (Vec3.v3(Vector.get(k * 4, v), Vector.get(k * 4 + 1, v), Vector.get(k * 4 + 2, v)), Vector.get(k * 4 + 3, v))
 
     // WhyNot: fromPolygons と同じ字にしない — 法線は位置から決まらず外から来るので、法線と重みも鍵に入れる（同じ位置で法線だけ違う形を取り違えない）。
-    def arraysHashOf(positions: Vector[Float64], normals: Vector[Float64], colors: Vector[Float64], indices: Vector[Int32],
-                     skin: Option[SkinWeights]): String =
+    def arraysDigestOf(positions: Vector[Float64], normals: Vector[Float64], colors: Vector[Float64], indices: Vector[Int32],
+                       skin: Option[SkinWeights]): Digest =
         match skin {
-            case None     => digestOf("arrays", positions :: normals :: colors :: Nil, indices :: Nil)
-            case Some(sw) => digestOf("arrays+skin", positions :: normals :: colors :: sw#weights :: Nil, indices :: sw#joints :: Nil)
+            case None     => digestFrom("arrays", positions :: normals :: colors :: Nil, indices :: Nil)
+            case Some(sw) => digestFrom("arrays+skin", positions :: normals :: colors :: sw#weights :: Nil, indices :: sw#joints :: Nil)
         }
+
+    /// tag と並びの鍵の 2 本（どちらも初めて読む時に取る）。
+    def digestFrom(tag: String, floats: List[Vector[Float64]], ints: List[Vector[Int32]]): Digest =
+        { key = lazy keyOf(ContentHash.mixString(tag, ContentHash.start()), floats, ints), sha = lazy digestOf(tag, floats, ints) }
+
+    /// 鍵 seed に並び（長さと値のビット）を順に足した 64 bit の鍵。
+    def keyOf(seed: Int64, floats: List[Vector[Float64]], ints: List[Vector[Int32]]): Int64 =
+        let withFloats = List.foldLeft((h, v) -> ContentHash.mixFloat64s(v, h), seed, floats);
+        List.foldLeft((h, v) -> ContentHash.mixInt32s(v, h), withFloats, ints)
 
     /// 鍵の字（SHA-256 の 16 進）。tag の字と、各並びの長さと値のバイト（Float64 は IEEE 754 のビットのまま）を順に流す。
     // WhyNot: 値を文字列につないでから SHA を取らない — 頂点 16 万の形で Double.toString だけで数十 ms かかる。
@@ -412,10 +431,6 @@ pub mod Mesh3d {
             (Vec3.v3(lowOf(axis(0)), lowOf(axis(1)), lowOf(axis(2))),
              Vec3.v3(highOf(axis(0)), highOf(axis(1)), highOf(axis(2))))
         }
-
-    // 法線は位置から決まるので鍵に入れない。
-    def hashOf(positions: Vector[Float64], colors: Vector[Float64], indices: Vector[Int32]): String =
-        digestOf("polygons", positions :: colors :: Nil, indices :: Nil)
 
     /// Wavefront OBJ と .mtl の字から作る。読むのは v・vt・f（v/vt/vn の形は 1 番目と 2 番目の番号・負の番号はその行までの頂点から数える）・
     /// usemtl と .mtl の newmtl・Kd。ほかの行は読み飛ばす。.mtl に無い材質と Kd の無い材質は灰色。
@@ -518,19 +533,52 @@ pub mod Mesh3d {
             Log.fellBackThen("scene3d", "Mesh3d.scaleColors の k ${k}", "1 倍", "NaN・負・無限は掛けられない", m)
         else {
             let r = recOf(m);
-            let tag = (h: Lazy[String]) -> lazy digestOf("colorScale|${k}|${force h}", Nil, Nil);
-            Mesh3dData.Mesh3dData({ vertices = { colors = Vector.map(c -> c * k, r#vertices#colors) | r#vertices }, hash = tag(r#hash), baseHash = tag(r#baseHash) | r })
+            let tag = (d: Digest) -> ({ key = lazy ContentHash.mix(Double.doubleToLongBits(k), ContentHash.mixString("colorScale", force d#key)),
+                                        sha = lazy digestOf("colorScale|${k}|${force d#sha}", Nil, Nil) }: Digest);
+            Mesh3dData.Mesh3dData(withDigests(tag(r#content), tag(r#base), { vertices = { colors = Vector.map(c -> c * k, r#vertices#colors) | r#vertices } | r }))
         }
 
-    /// 中身の鍵（位置・色・番号の SHA-256 の 16 進。uv つきは uv とタンジェントも）。同じ中身なら同じ字になる。GL はこれで頂点バッファを引く。
+    /// 中身の鍵（位置・色・番号の 64 bit の鍵の 16 進 16 字・ContentHash。uv つきは uv とタンジェントも）。同じ中身なら同じ字になる。
+    /// 違う中身が同じ字になることはありうるので、鍵で引き当てた後は isSameContent で確かめる（GL はこれで頂点バッファを引いて頂点を比べる）。
     pub def contentHash(m: Mesh3d): String = force recOf(m)#hash
+
+    /// 中身の SHA-256（16 進 64 字。contentHash と同じ並びを流す）。引き当てた後に頂点を比べる道の無い鍵（ディスクに残す鍵）に使う。初めて読む時に 1 回だけ求める。
+    pub def contentSha256(m: Mesh3d): String = force recOf(m)#content#sha
+
+    /// a と b の頂点と番号が同じか（位置・法線・色・番号・骨の重み・uv とタンジェント・2 本目の uv。浮動小数はビットで比べる）。
+    /// withContentKey で鍵を差し替えた形も頂点で比べる。
+    pub def isSameContent(a: Mesh3d, b: Mesh3d): Bool =
+        let (va, vb) = (recOf(a)#vertices, recOf(b)#vertices);
+        sameInts(recOf(a)#indices, recOf(b)#indices) and sameFloats(va#positions, vb#positions) and sameFloats(va#normals, vb#normals)
+            and sameFloats(va#colors, vb#colors) and isSameSkin(va#skin, vb#skin) and isSameUvSet(va#uvSet, vb#uvSet)
+            and (match (va#uvs2, vb#uvs2) {
+                case (None, None)       => true
+                case (Some(x), Some(y)) => sameFloats(x, y)
+                case _                  => false
+            })
+
+    def isSameSkin(a: Option[SkinWeights], b: Option[SkinWeights]): Bool = match (a, b) {
+        case (None, None)       => true
+        case (Some(x), Some(y)) => sameInts(x#joints, y#joints) and sameFloats(x#weights, y#weights)
+        case _                  => false
+    }
+
+    def isSameUvSet(a: Option[UvSet], b: Option[UvSet]): Bool = match (a, b) {
+        case (None, None)       => true
+        case (Some(x), Some(y)) => sameFloats(x#uvs, y#uvs) and sameFloats(force x#tangents, force y#tangents)
+        case _                  => false
+    }
+
+    def sameFloats(x: Vector[Float64], y: Vector[Float64]): Bool = ContentHash.isSameFloat64s(x, y)
+
+    def sameInts(x: Vector[Int32], y: Vector[Int32]): Bool = ContentHash.isSameInt32s(x, y)
 
     /// 中身の鍵を key から作った物に差し替えた形（中身はそのまま）。key は、同じ key なら同じ中身だと呼ぶ側が約束できる字
     /// （ブラウザの書き出しの道と版 — ImageData.ImageDecoder の versionedKey）。後から uv を付けると、その uv は鍵に足す。
     // WhyNot: 読み直しで中身が変わりうる道（デスクトップの開発中のファイル）を key にしない — GL が前の中身の頂点バッファを使い続ける。
     pub def withContentKey(key: String, m: Mesh3d): Mesh3d =
-        let keyed = lazy digestOf("key|${key}", Nil, Nil);
-        Mesh3dData.Mesh3dData({ hash = keyed, baseHash = keyed | recOf(m) })
+        let keyed = { key = lazy ContentHash.mixString(key, ContentHash.mixString("key", ContentHash.start())), sha = lazy digestOf("key|${key}", Nil, Nil) };
+        Mesh3dData.Mesh3dData(withDigests(keyed, keyed, recOf(m)))
 
     /// 軸にそろった箱（AABB）の最小と最大の角。
     pub type alias Bounds = { min = Vec3.Vec3, max = Vec3.Vec3 }

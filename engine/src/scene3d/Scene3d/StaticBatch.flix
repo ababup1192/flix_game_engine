@@ -32,7 +32,7 @@ pub mod Scene3d.StaticBatch {
             and not (f#material |> Option.exists(m -> Option.nonEmpty(Scene3d.windOf(m))))
             and not (f#material |> Option.exists(m -> Option.nonEmpty(Scene3d.materialFieldsOf(m)#normalMap)))
 
-    /// i の鍵（形の中身の鍵を初めて読む形は、ここで SHA-256 を取る。描き手は 1 つずつ前もって取る）。
+    /// i の鍵（形の中身の鍵を初めて読む形は、ここで頂点を舐める。描き手は 1 つずつ前もって取る）。
     pub def keysOf(i: Scene3d.Instance3d): ItemKeys =
         { shape = Mesh3d.contentHash(Scene3d.instanceFieldsOf(i)#mesh), unit = if (isCombinable(i)) Some(unitKeyOf(i)) else None }
 
@@ -43,13 +43,45 @@ pub mod Scene3d.StaticBatch {
 
     /// items をつなぐ計画。keys = items と同じ並びの keysOf の鍵。1 回しか使わない形でつないでよい物を、
     /// つなぐ単位ごとに Combine へまとめ（頂点の数の上限で分ける）、頭の物の場所に置く。ほかの物と、単位に 1 つしか無い物は Single で元の場所に置く。
+    /// 形の鍵が同じでも頂点が違う物は別の形として数え、単位の鍵が同じでも材質の木が違う物は別の単位にする（checkedKeysOf）。
+    // WhyNot: 形の鍵（Mesh3d.contentHash）と単位の鍵（unitKeyOf）だけで同じと見なさない — どちらも 64 bit のハッシュを含み、違う中身が同じ鍵になりうる。
+    //   つないだ形は頭の物の材質で描くので、単位を取り違えると別の色で描く。
     pub def planFromKeys(keys: Vector[ItemKeys], items: Vector[Scene3d.Instance3d]): Vector[PlanEntry] = region rc {
-        let counts = Vector.foldLeft((acc, k) -> Map.insertWith((a, b) -> a + b, k#shape, 1, acc), Map.empty(), keys);
+        let fields = Vector.map(Scene3d.instanceFieldsOf, items);
+        let shapes = checkedKeysOf(Mesh3d.isSameContent, Vector.zipWith((k, f) -> (Some(k#shape), f#mesh), keys, fields));
+        let units = checkedKeysOf(isSameMaterialTree, Vector.zipWith((k, f) -> (k#unit, f#material |> Option.map(Scene3d.materialFieldsOf)), keys, fields));
+        let checked = Vector.zipWith((shape, unit) -> { shape = Option.getWithDefault("", shape), unit = unit }, shapes, units);
+        let counts = Vector.foldLeft((acc, k) -> Map.insertWith((a, b) -> a + b, k#shape, 1, acc), Map.empty(), checked);
         let chunks: MutList[(List[Scene3d.Instance3d], Int32), rc] = MutList.empty(rc);
         let open: MutMap[String, Int32, rc] = MutMap.empty(rc);
         let slots: MutList[Slot, rc] = MutList.empty(rc);
-        Vector.zip(keys, items) |> Vector.forEach(match (k, i) -> placeOne(chunks, open, slots, onceUnitOf(counts, k), i));
+        Vector.zip(checked, items) |> Vector.forEach(match (k, i) -> placeOne(chunks, open, slots, onceUnitOf(counts, k), i));
         MutList.toList(slots) |> List.toVector |> Vector.map(slot -> entryOf(chunks, slot))
+    }
+
+    /// 鍵と値の組の並びの鍵を、値で確かめた鍵にした並び。鍵が同じで値が前の物と same でなければ "#番号" を足す（鍵が None の物は None のまま）。
+    def checkedKeysOf(same: (v, v) -> Bool, pairs: Vector[(Option[String], v)]): Vector[Option[String]] =
+        let step = (acc: (Map[String, List[(String, v)]], List[Option[String]]), kv: (Option[String], v)) -> {
+            let (seen, out) = acc;
+            match kv {
+                case (None, _)          => (seen, None :: out)
+                case (Some(key), value) =>
+                    let known = Map.getWithDefault(key, Nil, seen);
+                    match List.find(kn -> same(snd(kn), value), known) {
+                        case Some((checked, _)) => (seen, Some(checked) :: out)
+                        case None               =>
+                            let checked = if (List.isEmpty(known)) key else "${key}#${Int32.toString(List.length(known))}";
+                            (Map.insert(key, (checked, value) :: known, seen), Some(checked) :: out)
+                    }
+            }
+        };
+        let (_, out) = Vector.foldLeft(step, (Map.empty(), Nil), pairs);
+        List.reverse(out) |> List.toVector
+
+    def isSameMaterialTree(a: Option[Scene3d.MaterialFields], b: Option[Scene3d.MaterialFields]): Bool = match (a, b) {
+        case (None, None)       => true
+        case (Some(x), Some(y)) => ShaderGen.eqMaterial(x#spec, x#emission, x#metallicRoughnessShade, y#spec, y#emission, y#metallicRoughnessShade)
+        case _                  => false
     }
 
     /// i を、つなぐ単位 unit があればその形へ、無ければそのまま描く物として slots に置く。

@@ -1,7 +1,7 @@
 // Texture3d — 3D の場面（Scene3d）の部品。座標の約束は scene3d/Scene3d.flix の頭。
 
 /// 3D の材質が読む絵（閉じた型 — 作る関数からだけ作り、画素と contentHash が食い違わない）。
-/// 場面の textures に入れると、材質の Tex が name の名前で読む。GL は contentHash ごとに 1 回だけ GPU へ上げる。
+/// 場面の textures に入れると、材質の Tex が name の名前で読む。GL は同じ画素の絵を 1 回だけ GPU へ上げる（contentHash で引いて画素を比べる）。
 pub mod Texture3d {
     import java.lang.Math
     import java.nio.ByteBuffer
@@ -22,10 +22,12 @@ pub mod Texture3d {
         case Rgba16Float
     }
 
-    /// width × height・source = 画素の在りか・hash = 中身の鍵（Argb は寸法と画素の SHA-256・PlatformImage は寸法と key の SHA-256。16 進）。
-    /// name = name の答え（作る時に 1 回だけ作る）・irradiance = 正距円筒の景色として求めた拡散の光（SphericalHarmonics.fromEquirectangular。初めて読んだ時に 1 回だけ求める）。
+    /// width × height・source = 画素の在りか・key = 中身の 64 bit の鍵（ContentHash。寸法と画素・PlatformImage は寸法と key の字）・
+    /// hash = contentHash の答え（key の 16 進）・sha = contentSha256 の答え・name = name の答え・
+    /// irradiance = 正距円筒の景色として求めた拡散の光（SphericalHarmonics.fromEquirectangular）。どれも初めて読んだ時に 1 回だけ求める。
     // WhyNot: 拡散の光を環境マップ（Scene3d.EnvironmentMap）の値に持たせない — ゲームは環境マップを毎コマ作り直すので、絵（読み込みで 1 回作る）に持たせないと毎コマ求め直す。
-    type alias Texture3dRec = { width = Int32, height = Int32, source = Source, hash = String, name = String,
+    // WhyNot: 鍵を作る時に求めない — 縮めて捨てる絵（limitSize の元）と、描かれずに終わる絵の分まで画素を舐める。
+    type alias Texture3dRec = { width = Int32, height = Int32, source = Source, key = Lazy[Int64], hash = Lazy[String], sha = Lazy[String], name = Lazy[String],
                                 irradiance = Lazy[Option[SphericalHarmonics.SphericalHarmonics]] }
 
     enum Texture3dData { case Texture3dData(Texture3dRec) }
@@ -34,13 +36,18 @@ pub mod Texture3d {
 
     def recOf(t: Texture3d): Texture3dRec = let Texture3dData.Texture3dData(r) = t; r
 
-    /// 作る口は全部ここを通す（hash から name を作る）。
+    /// 作る口は全部ここを通す（鍵から name を作る）。
     // WhyNot: name を呼ぶたびに字をつながない — 描き手が場面の textures の Map を作るたびに、絵の数だけ作り直す。
-    def made(width: Int32, height: Int32, source: Source, hash: String): Texture3d =
-        madeWith(width, height, source, hash, lazy Texture3d.Internal.equirectangularIrradianceOf(width, height, source))
+    def made(width: Int32, height: Int32, source: Source): Texture3d =
+        madeWith(width, height, source, lazy Texture3d.Internal.equirectangularIrradianceOf(width, height, source))
 
-    def madeWith(width: Int32, height: Int32, source: Source, hash: String, irradiance: Lazy[Option[SphericalHarmonics.SphericalHarmonics]]): Texture3d =
-        Texture3dData.Texture3dData({ width = width, height = height, source = source, hash = hash, name = namePrefix() + String.takeLeft(16, hash),
+    // WhyNot: name を HashCollisionTest.maskHash を通した鍵から作らない — 名前は材質の Tex が絵を引く唯一の目印で、確かめの道が無い（絞ると別の絵を同じ名前で引く）。
+    def madeWith(width: Int32, height: Int32, source: Source, irradiance: Lazy[Option[SphericalHarmonics.SphericalHarmonics]]): Texture3d =
+        let key = lazy keyOf(width, height, source);
+        Texture3dData.Texture3dData({ width = width, height = height, source = source, key = key,
+                                      hash = lazy ContentHash.toHex(HashCollisionTest.maskHash(force key)),
+                                      sha = lazy shaOf(width, height, source),
+                                      name = lazy (namePrefix() + ContentHash.toHex(force key)),
                                       irradiance = irradiance })
 
     /// 辺の上限（GL 3.3 が約束する大きさより大きいが、今の GPU なら作れる）。
@@ -50,13 +57,13 @@ pub mod Texture3d {
     pub def fromArgb(width: Int32, height: Int32, argb: Vector[Int32]): Result[String, Texture3d] =
         checkSides("Texture3d.fromArgb", width, height) |> Result.flatMap(_ ->
             if (Vector.length(argb) != width * height) Err("Texture3d.fromArgb: argb の数が ${width} × ${height} でない")
-            else Ok(made(width, height, Source.Argb(argb), hashOf(width, height, argb))))
+            else Ok(made(width, height, Source.Argb(argb))))
 
     /// 機種の側に解いて持つ絵から作る（ImageData.ImageDecoder の platformImage が返した物）。辺の決まりは fromArgb と同じ。
     /// 画素を読まないので、中身の鍵は key から作る（同じ key なら同じ画素、という機種の約束に頼る）。
     pub def fromPlatformImage(image: ImageData.PlatformImage): Result[String, Texture3d] =
         checkSides("Texture3d.fromPlatformImage", image#width, image#height)
-            |> Result.map(_ -> made(image#width, image#height, Source.PlatformImage(image#key), keyHashOf(image#width, image#height, image#key)))
+            |> Result.map(_ -> made(image#width, image#height, Source.PlatformImage(image#key)))
 
     def checkSides(label: String, width: Int32, height: Int32): Result[String, Unit] =
         if (width <= 0 or height <= 0) Err("${label}: 辺が 0 以下（${width} × ${height}）")
@@ -80,11 +87,11 @@ pub mod Texture3d {
             let (w, h, halves) = decoded;
             let source = Source.Rgba16Float(halves);
             let irradiance = Texture3d.Internal.equirectangularIrradianceOf(w, h, source);
-            madeWith(w, h, source, halvesHashOf(w, h, halves), lazy irradiance)
+            madeWith(w, h, source, lazy irradiance)
         })
 
     def madeHalves(width: Int32, height: Int32, halves: Vector[Int16]): Texture3d =
-        made(width, height, Source.Rgba16Float(halves), halvesHashOf(width, height, halves))
+        made(width, height, Source.Rgba16Float(halves))
 
     /// 絵の画素の形式（機種の側の絵は Rgba8Unorm）。
     pub def formatOf(t: Texture3d): Format = match recOf(t)#source {
@@ -102,8 +109,8 @@ pub mod Texture3d {
 
     /// 道 path から読んだバイト bytes の絵。機種が道の絵を自分の側に持てるなら（decoder の platformImage）それを使い、
     /// 持てなければ decodeUsing で bytes を解く。読めない・辺が決まりの外、は Err。
-    // WhyNot: ブラウザでいつも bytes を解かない — 解いた画素を GPU から wasm へ読み戻し、中身の鍵の SHA-256 も取るので、
-    //   1 枚 50 ms ほど止まる。機種の側の絵は GL の描き手がそのまま GPU へ上げる。
+    // WhyNot: ブラウザでいつも bytes を解かない — 解いた画素を GPU から wasm へ読み戻し、中身の鍵も画素から取るので、
+    //   1 枚数十 ms 止まる。機種の側の絵は GL の描き手がそのまま GPU へ上げる。
     pub def decodeAtUsing(decoder: ImageData.ImageDecoder, path: String, bytes: Vector[Int8]): Result[String, Texture3d] \ IO =
         match (decoder#platformImage)(path) {
             case Some(image) => fromPlatformImage(image)
@@ -117,11 +124,26 @@ pub mod Texture3d {
     /// 画素の在りか。
     pub def sourceOf(t: Texture3d): Source = recOf(t)#source
 
-    /// 中身の鍵（16 進）。同じ画素なら同じ字になる。
-    pub def contentHash(t: Texture3d): String = recOf(t)#hash
+    /// 中身の鍵（64 bit の 16 進 16 字・ContentHash）。同じ画素なら同じ字になる。違う画素が同じ字になることはありうるので、
+    /// 鍵で引き当てた後は isSameContent で確かめる（描き手の絵の表）。初めて読む時に 1 回だけ画素を舐める。
+    pub def contentHash(t: Texture3d): String = force recOf(t)#hash
 
-    /// 材質の Tex の読み先の名前（"tex3d:" + contentHash の頭 16 字）。場面の textures に入れた絵はこの名前で引く。
-    pub def name(t: Texture3d): String = recOf(t)#name
+    /// 中身の SHA-256（16 進 64 字。Argb は寸法と画素・PlatformImage は寸法と key の字・Rgba16Float は寸法と half のビット）。
+    /// 引き当てた後に画素を比べる道の無い鍵（ディスクに残す鍵）に使う。初めて読む時に 1 回だけ求める。
+    pub def contentSha256(t: Texture3d): String = force recOf(t)#sha
+
+    /// a と b が同じ中身か（寸法と在りかの種類が同じで、画素・half のビット・機種の側の絵の key が同じ）。
+    pub def isSameContent(a: Texture3d, b: Texture3d): Bool =
+        let (ra, rb) = (recOf(a), recOf(b));
+        ra#width == rb#width and ra#height == rb#height and (match (ra#source, rb#source) {
+            case (Source.Argb(x), Source.Argb(y))               => ContentHash.isSameInt32s(x, y)
+            case (Source.PlatformImage(x), Source.PlatformImage(y)) => x == y
+            case (Source.Rgba16Float(x), Source.Rgba16Float(y)) => ContentHash.isSameInt16s(x, y)
+            case _                                              => false
+        })
+
+    /// 材質の Tex の読み先の名前（"tex3d:" + 中身の 64 bit の鍵の 16 進 16 字）。場面の textures に入れた絵はこの名前で引く。
+    pub def name(t: Texture3d): String = force recOf(t)#name
 
     /// 場面の textures から引く名前の頭（GL と CPU が名前の引き分けに使う）。
     pub def namePrefix(): String = "tex3d:"
@@ -136,7 +158,7 @@ pub mod Texture3d {
         else match r#source {
             case Source.Argb(argb) =>
                 let small = Mip.shrinkTo(maxSide, { width = r#width, height = r#height, pixels = argb });
-                made(small#width, small#height, Source.Argb(small#pixels), hashOf(small#width, small#height, small#pixels))
+                made(small#width, small#height, Source.Argb(small#pixels))
             case Source.PlatformImage(key) =>
                 Log.warnThen("Texture3d.limitSize: 機種の側の絵 ${key}（${r#width} × ${r#height}）は ${maxSide} へ縮めない", t)
             case Source.Rgba16Float(halves) =>
@@ -276,6 +298,21 @@ pub mod Texture3d {
     def glslFloat(x: Float64): String =
         let s = Float64.toString(x);
         if (String.contains(substr = ".", s) or String.contains(substr = "E", s)) s else s + ".0"
+
+    /// 中身の 64 bit の鍵（在りかの種類の印・寸法・中身）。
+    def keyOf(width: Int32, height: Int32, source: Source): Int64 =
+        let sized = (tag: Int64) -> ContentHash.start() |> ContentHash.mix(tag) |> ContentHash.mix(Int32.toInt64(width)) |> ContentHash.mix(Int32.toInt64(height));
+        match source {
+            case Source.Argb(argb)          => sized(1i64) |> ContentHash.mixInt32s(argb)
+            case Source.PlatformImage(key)  => sized(2i64) |> ContentHash.mixString(key)
+            case Source.Rgba16Float(halves) => sized(3i64) |> ContentHash.mixInt16s(halves)
+        }
+
+    def shaOf(width: Int32, height: Int32, source: Source): String = match source {
+        case Source.Argb(argb)          => hashOf(width, height, argb)
+        case Source.PlatformImage(key)  => keyHashOf(width, height, key)
+        case Source.Rgba16Float(halves) => halvesHashOf(width, height, halves)
+    }
 
     def keyHashOf(width: Int32, height: Int32, key: String): String =
         unsafe IO {

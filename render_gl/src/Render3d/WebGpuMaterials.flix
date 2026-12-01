@@ -83,7 +83,7 @@ pub mod Render3d.WebGpuMaterials {
     /// texture は RGBA8・usage に COPY_DST と RENDER_ATTACHMENT を持ち、絵と同じ大きさ。写した値は色の変換も α の前乗算もせず、行 0 が絵の上。
     pub type alias PlatformImages = { has = (String, Int32, Int32) -> Bool \ IO, copy = (String, Texture) -> Bool \ IO }
 
-    /// 状態。programs = materialKey → 組んだ program（組めなければ None）と組んだ時の材質の木・retired = 同じ鍵で組み直して外した program（release で手放す）・current = 今の prepare の問い合わせの順の program（行の欄 1 が引く）・
+    /// 状態。programs = materialKey → 組んだ program（組めなければ None）と組んだ時の材質の木（鍵の同じ木の違う材質は鍵に "#番号" を足した所）・current = 今の prepare の問い合わせの順の program（行の欄 1 が引く）・
     /// vertexModules = (uv つきか, lightmap つきか, 骨つきか, PS1 風か, 風で揺らすか) → 材質の頂点シェーダー・pipelines = MaterialPipelineKey → pipeline・
     /// textures = 絵の表・store = 絵の表の番号 → 絵・samplers = [Repeat Nearest, Repeat Linear, Clamp Nearest, Clamp Linear]・blank = 無い絵の代わり（1 × 1 の透明な黒）・
     /// values = 値の buffer（要素 1 つ・足りなければ作り直す）・valuesUsed = 今の encoder で使ったバイト数・groups = 今の encoder の group 1（submit の後に手放す）・
@@ -93,7 +93,6 @@ pub mod Render3d.WebGpuMaterials {
             gpu = WebGpu,
             binding = ValuesBinding,
             programs = Ref[Map[String, ProgramSlot], Static],
-            retired = Ref[List[Program], Static],
             nextId = Array[Int32, Static],
             current = Ref[Vector[Option[Program]], Static],
             vertexModules = Ref[Map[(Bool, Bool, Bool, Bool, Bool), ShaderModule], Static],
@@ -138,7 +137,7 @@ pub mod Render3d.WebGpuMaterials {
         gpu.writeTexture(blank, 0, 0, 0, 1, 1, ByteBuffer.allocateDirect(4), 0, 4);
         let sampler = (label, filter, address) -> gpu.createSampler(label, filter, FilterMode.LINEAR, address);
         MaterialsData.MaterialsData({
-            gpu = gpu, binding = binding, programs = Ref.fresh(Static, Map.empty()), retired = Ref.fresh(Static, Nil), nextId = Array#{1} @ Static,
+            gpu = gpu, binding = binding, programs = Ref.fresh(Static, Map.empty()), nextId = Array#{1} @ Static,
             current = Ref.fresh(Static, Vector.empty()), vertexModules = Ref.fresh(Static, Map.empty()), pipelines = Ref.fresh(Static, Map.empty()),
             textures = TextureTable3d.fresh(), store = Ref.fresh(Static, Map.empty()),
             samplers = Array#{sampler("fge material repeat nearest", FilterMode.NEAREST, AddressMode.REPEAT),
@@ -192,7 +191,6 @@ pub mod Render3d.WebGpuMaterials {
         afterSubmit(m);
         Map.forEach((_, p) -> p.release(), Ref.get(s#pipelines));
         Map.forEach((_, slot) -> Option.forEach(releaseProgram, slot#program), Ref.get(s#programs));
-        List.forEach(releaseProgram, Ref.get(s#retired));
         Map.forEach((_, v) -> v.release(), Ref.get(s#vertexModules));
         TextureTable3d.release(s#textures, destroyTexture(s#store));
         Array.forEach(x -> x.release(), s#samplers);
@@ -294,23 +292,27 @@ pub mod Render3d.WebGpuMaterials {
         let MaterialsData.MaterialsData(s) = m;
         Ref.get(s#current)
 
-    /// 材質 fields の program を引く。無いか、同じ鍵で中身が違えば組み直して置き換える（Render3d.MaterialCacheCheck.verifyHit）。
+    /// 材質 fields の program を引く。無ければ組む。同じ鍵で中身（木）が違えば、鍵に "#番号" を足した次の鍵を引く（Render3d.MaterialCacheCheck.verifyHit）。
+    // WhyNot: 同じ鍵で中身の違う材質を、その鍵の 1 つの置き場で組み直さない — 2 つが同じコマに来ると毎コマ組み直し、持ち越した行が前の program を指したまま残る。
     def programOf(m: Materials, noteBuild: String -> Unit \ IO, fields: Scene3d.MaterialFields, kind: ProgramKind): Option[Program] \ IO =
-        let MaterialsData.MaterialsData(s) = m;
         let key = materialKey(fields, kind);
-        let slot = match Map.get(key, Ref.get(s#programs)) {
-            case Some(found) => match Render3d.MaterialCacheCheck.verifyHit(found#built, fields) {
-                case Some(built) => { built = built | found }
-                case None        =>
-                    Option.forEach(p -> Ref.put(p :: Ref.get(s#retired), s#retired), found#program);
-                    buildSlot(m, noteBuild, key, fields, kind)
-            }
-            case None => buildSlot(m, noteBuild, key, fields, kind)
-        };
-        Ref.put(Map.insert(key, slot, Ref.get(s#programs)), s#programs);
-        slot#program
+        programAt(m, noteBuild, fields, kind, key, key, 1)
 
-    // WhyNot: 外した program をすぐ release しない — 持ち越した行（Render3d.WebGpuStatic）が前の program を持ち、後のコマでその program から pipeline と group を作る。
+    def programAt(m: Materials, noteBuild: String -> Unit \ IO, fields: Scene3d.MaterialFields, kind: ProgramKind, base: String, key: String, next: Int32): Option[Program] \ IO =
+        let MaterialsData.MaterialsData(s) = m;
+        match Map.get(key, Ref.get(s#programs)) {
+            case Some(found) => match Render3d.MaterialCacheCheck.verifyHit(found#built, fields) {
+                case Some(built) =>
+                    Ref.put(Map.insert(key, { built = built | found }, Ref.get(s#programs)), s#programs);
+                    found#program
+                case None => programAt(m, noteBuild, fields, kind, base, "${base}#${Int32.toString(next)}", next + 1)
+            }
+            case None =>
+                let slot = buildSlot(m, noteBuild, key, fields, kind);
+                Ref.put(Map.insert(key, slot, Ref.get(s#programs)), s#programs);
+                slot#program
+        }
+
     def buildSlot(m: Materials, noteBuild: String -> Unit \ IO, key: String, fields: Scene3d.MaterialFields, kind: ProgramKind): ProgramSlot \ IO =
         noteBuild("scene3d:material:wgsl:" + key);
         { program = compileProgram(m, fields, kind), built = Render3d.MaterialCacheCheck.makeBuilt(fields) }
@@ -444,7 +446,8 @@ pub mod Render3d.WebGpuMaterials {
             let reads = textureReadsOf(fields, p#texCount, p#kind#normalMap, p#kind#lightmap, head);
             let up = uploadsOf(source, registered, gen);
             reads |> List.forEach(match (name, textureUse) -> ensureTexture(m, up, name, textureUse));
-            let found = reads |> List.map(match (name, textureUse) -> (name, TextureTable3d.readOf(false, source, name, textureUse) |> Option.map(fst)));
+            let MaterialsData.MaterialsData(s) = m;
+            let found = reads |> List.map(match (name, textureUse) -> (name, TextureTable3d.readOf(s#textures, gen, false, source, name, textureUse) |> Option.map(fst)));
             found |> List.forEach(match (name, slot) -> if (Option.isEmpty(slot) and String.startsWith(prefix = Texture3d.namePrefix(), name)) missing(name) else ());
             found |> List.filterMap(snd)
         })
@@ -460,7 +463,7 @@ pub mod Render3d.WebGpuMaterials {
         let MaterialsData.MaterialsData(s) = m;
         let average = Texture3d.mipAverageOf(Texture3d.mipSpaceOf(textureUse));
         let hit = TextureTable3d.findTexture(up#source, name);
-        match (hit |> Option.flatMap(TextureTable3d.readOfHit(false, name, textureUse)), hit) {
+        match (hit |> Option.flatMap(TextureTable3d.readOfHit(s#textures, up#gen, false, name, textureUse)), hit) {
             case (Some((slot, _)), Some(TextureHit.Own(t))) =>
                 discard TextureTable3d.ensure(s#textures, destroyTexture(s#store), up#gen, slot, "", handle -> { noteTextureMade(m); uploadTexture3d(m, up, handle, average, t) })
             case (Some((slot, _)), Some(TextureHit.Registered(t))) =>
@@ -488,7 +491,7 @@ pub mod Render3d.WebGpuMaterials {
     pub def ensureEnvironmentTexture(m: Materials, source: TextureSource, registered: Registered, gen: Int64, name: String): Option[(Texture, Int32)] \ IO =
         let MaterialsData.MaterialsData(s) = m;
         ensureTexture(m, uploadsOf(source, registered, gen), name, Texture3d.TextureUse.MaterialTexture);
-        TextureTable3d.readOf(false, source, name, Texture3d.TextureUse.MaterialTexture)
+        TextureTable3d.readOf(s#textures, gen, false, source, name, Texture3d.TextureUse.MaterialTexture)
             |> Option.flatMap(read -> Map.get(TextureTable3d.numberOf(s#textures, gen, fst(read)), Ref.get(s#store)))
             |> Option.map(g -> (g#texture, g#levels))
 

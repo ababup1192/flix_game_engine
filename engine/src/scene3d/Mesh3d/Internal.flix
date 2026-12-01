@@ -21,20 +21,21 @@ pub mod Mesh3d.Internal {
     /// trustedPartsOf の逆。fromArrays → withUvs → withTangents → withUvs2 で作った形と、中身も中身の鍵も同じ形になる。
     // WhyNot: fromArrays を通さない — 範囲の確かめと bounds を求め直す分がメインのスレッドに残り、頂点の多い束で 4 倍の絞りの 40 ms を超える。
     pub def fromTrusted(a: TrustedArrays): Mesh3d.Mesh3d =
-        let base = lazy Mesh3d.arraysHashOf(a#positions, a#normals, a#colors, a#indices, a#skin);
+        let base = Mesh3d.arraysDigestOf(a#positions, a#normals, a#colors, a#indices, a#skin);
         let uvSet = a#uvs |> Option.map(uv -> match a#tangents {
             case Some(t) => { uvs = uv, tangents = lazy t }
             case None    => { uvs = uv, tangents = lazy Mesh3d.computeTangents(a#positions, a#normals, uv, a#indices) }
         });
-        Mesh3d.Mesh3dData.Mesh3dData({
+        Mesh3d.Mesh3dData.Mesh3dData(Mesh3d.withDigests(Mesh3d.surfaceDigestOf(base, uvSet, a#uvs2), base, {
             vertices = { positions = a#positions, normals = a#normals, colors = a#colors, skin = a#skin, uvSet = uvSet, uvs2 = a#uvs2 },
             indices = a#indices,
-            hash = Mesh3d.lazySurfaceHash(base, uvSet, a#uvs2),
-            baseHash = base,
+            content = base,
+            base = base,
+            hash = lazy "",
             low = a#low,
             high = a#high,
             maxJoint = a#maxJoint
-        })
+        }))
 
     /// parts をつないだ形（uv なし）。Gltf の meshOfParts が全部の primitive から作る形と同じ中身になる
     /// （parts はどれも同じ skinned で作った物・頂点の番号は 3 の倍数ずつ）。

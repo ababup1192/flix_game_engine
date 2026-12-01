@@ -25,7 +25,7 @@ pub mod SoftRaster.Internal.Texture {
         let billboardKeys = sceneCmds |> List.flatMap(s -> s#billboards |> List.map(b -> sceneTexKeyOf(Scene3d.billboardFieldsOf(b)#texture, Texture3d.TextureUse.MaterialTexture)));
         let lookup = (name: String) ->
             if (String.startsWith(prefix = Texture3d.namePrefix(), name))
-                Map.get(name, ownTextures) |> Option.map(t -> (sceneTexDataOf(warnLog, t), Some("tex3d:" + Texture3d.contentHash(t))))
+                Map.get(name, ownTextures) |> Option.map(t -> (sceneTexDataOf(warnLog, t), Some("tex3d:" + Texture3d.contentSha256(t))))
             else Map.get(name, textures) |> Option.map(img -> (texDataOf(img), fileMipKey(mipSource, name)));
         let mippedSet = List.toSet(mippedKeys);
         let withMaterials = mippedKeys |> List.foldLeft((acc, key) -> match lookup(fst(key)) {
@@ -95,6 +95,7 @@ pub mod SoftRaster.Internal.Texture {
         }
 
     /// 段を作る元の絵の出どころ。paths = 名前 → ファイル・rendered = 描き出したばかりの絵の名前（段を作らない）・cache = 書き出し 1 回の間の控え。
+    // WhyNot: 場面の絵の段の控えを Texture3d.contentHash で引かない — 64 bit のハッシュで、引き当てた後に画素を比べる道が無い（控えは書き出し 1 回をまたぐ）。
     pub type alias MipSource = { paths = Map[String, String], rendered = Set[String], cache = Option[TextureCache] }
 
     /// ファイルの絵の段の控えの鍵（パスと更新時刻。保存し直した絵は別の鍵になる）。ファイルでない絵は None（控えない）。

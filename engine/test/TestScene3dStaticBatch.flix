@@ -229,4 +229,26 @@ mod TestScene3dStaticBatch {
         let a = combined(plainAt(1.0) :: plainAt(2.0) :: Nil)#mesh;
         let b = combined(plainAt(1.0) |> Scene3d.withTint(Color.rgb(0.5, 1.0, 1.0)) :: plainAt(2.0) :: Nil)#mesh;
         Assert.assertFalse(Mesh3d.contentHash(a) == Mesh3d.contentHash(b))
+
+    // ── 鍵の同じ違う中身（make hash-collide-check で鍵を絞ると、ここでぶつかる）──
+
+    /// 色 k の材質（木が k ごとに違う）。
+    def solidMaterial(k: Int32): Scene3d.Material3d =
+        Scene3d.material({ name = "collide:${k}", cycleRate = 0.0, bindings = Nil,
+                           out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid(Color.rgb(Int32.toFloat64(k) / 20.0, 0.5, 0.5)), alpha = ShaderDoc.Field.Const(1.0) }) })
+
+    def specNameOf(i: Scene3d.Instance3d): String =
+        Scene3d.instanceFieldsOf(i)#material |> Option.map(m -> Scene3d.materialFieldsOf(m)#spec#name) |> Option.getWithDefault("-")
+
+    /// 木の違う材質 18 個に 2 つずつ、1 回しか使わない形を置くと、材質ごとに 1 つずつつなぎ、つないだ物の材質はどれも 1 つ。
+    @Test
+    def testEveryMaterialTreeBecomesItsOwnCombine(): Unit \ Assert =
+        let items = List.range(0, 36) |> List.map(k -> triAt(1.0 + Int32.toFloat64(k) * 0.1, 0.0, white()) |> Scene3d.withMaterial(solidMaterial(k / 2)));
+        let plan = Scene3d.StaticBatch.planOf(items) |> Vector.toList;
+        let namesOf = (e: PlanEntry) -> match e {
+            case PlanEntry.Single(i)     => specNameOf(i) :: Nil
+            case PlanEntry.Combine(list) => List.map(specNameOf, list) |> List.distinct
+        };
+        Assert.assertEq(expected = (List.repeat(18, "c2"), List.range(0, 18) |> List.map(k -> "collide:${k}" :: Nil)),
+            (shapeOf(List.toVector(plan)), List.map(namesOf, plan)))
 }

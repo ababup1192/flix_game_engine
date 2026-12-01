@@ -18,17 +18,18 @@ mod Render3d.ScenePlan {
     /// shapeSplitScenesRef = draw call が多く、その半分超が形の違いで分かれた場面が続いた数（noteDrawCallHint）・
     /// sameShapeScenesRef = instances に同じ形と材質の物が多い場面が続いた数（noteSameShapeHint）・
     /// spreadScenesRef = 散らばりすぎた MultiMesh のある場面が続いた数（Render3d.MultiMeshPlan.noteSpreadHint）・
-    /// verified = 候補の頭の材質が聞いた材質と同じ GLSL を生むと確かめた組の、コマをまたぐ控え（verifiedHandle）。
+    /// verified = 候補の頭の材質が聞いた材質と同じ GLSL を生むと確かめた組の、コマをまたぐ控え（verifiedHandle）・
+    /// shapes = 候補の頭の形と同じ頂点と確かめた形の組の、コマをまたぐ控え（levelOf）。
     pub type alias Planner = {
         drawMode = DrawMode, sceneWarnedRef = Ref[Set[String], Static], skinWarnedRef = Ref[Set[String], Static], shadowWarnedRef = Ref[Set[String], Static],
         crowdedScenesRef = Ref[Int32, Static], shapeSplitScenesRef = Ref[Int32, Static], sameShapeScenesRef = Ref[Int32, Static], spreadScenesRef = Ref[Int32, Static],
-        verified = VerifiedPairs
+        verified = VerifiedPairs, shapes = Render3d.ContentMatch.Checked
     }
 
     pub def freshPlanner(drawMode: DrawMode): Planner \ IO =
         { drawMode = drawMode, sceneWarnedRef = Ref.fresh(Static, Set.empty()), skinWarnedRef = Ref.fresh(Static, Set.empty()),
           shadowWarnedRef = Ref.fresh(Static, Set.empty()), crowdedScenesRef = Ref.fresh(Static, 0), shapeSplitScenesRef = Ref.fresh(Static, 0),
-          sameShapeScenesRef = Ref.fresh(Static, 0), spreadScenesRef = Ref.fresh(Static, 0), verified = freshVerifiedPairs() }
+          sameShapeScenesRef = Ref.fresh(Static, 0), spreadScenesRef = Ref.fresh(Static, 0), verified = freshVerifiedPairs(), shapes = Render3d.ContentMatch.fresh() }
 
     /// 確かめた組（候補の頭の材質の値 → 聞いた材質の値。どちらも参照）を 2 世代で持つ: now = 今のコマ・before = 1 つ前のコマ。
     /// 描き手の画面のコマの終わり（endPlannerFrame）で before を捨てて now を before にするので、2 コマ続けて使わなかった組は落ちる。
@@ -45,7 +46,8 @@ mod Render3d.ScenePlan {
     pub def endPlannerFrame(planner: Planner): Unit \ IO =
         let v = planner#verified;
         Ref.put(Ref.get(v#now), v#before);
-        Ref.put(new IdentityHashMap(), v#now)
+        Ref.put(new IdentityHashMap(), v#now);
+        Render3d.ContentMatch.advance(planner#shapes)
 
     /// 今のコマと 1 つ前のコマに控えた組の数（テストが寿命を見る）。
     pub def verifiedPairCounts(planner: Planner): (Int32, Int32) \ IO =
@@ -380,14 +382,16 @@ mod Render3d.ScenePlan {
 
     def freshSplit(): Split \ IO =
         { buckets = (new HashMap(): HashMap[String, Object]), firstTexture = MutList.empty(Static), subCount = MutList.empty(Static),
-          extraSubs = Ref.fresh(Static, (Map.empty(): Map[(Int32, Int32), Int32])), plainSeen = new IdentityHashMap() }
+          extraSubs = Ref.fresh(Static, (Map.empty(): Map[(Int32, Int32), Int32])), plainSeen = new IdentityHashMap(), heads = MutList.empty(Static) }
 
-    /// (形, 鍵) の候補の番号を振る控え。buckets = 形の鍵の字 → (batch の鍵の番号 → 候補の番号)・firstTexture = 候補ごとの最初の絵の並びの番号・
+    /// (形, 鍵) の候補の番号を振る控え。buckets = 形の鍵の字 → (batch の鍵の番号 → その鍵の候補の番号の列)・firstTexture = 候補ごとの最初の絵の並びの番号・
     /// subCount = 候補ごとの絵の並びの数・extraSubs = (候補, 2 つ目からの絵の並び) → その中の番号・
-    /// plainSeen = 姿勢・lightmap の無い物の、材質の値（参照）→ 形の値（参照）→ その組を初めて分けた物の番号（seenByMeshOf）。
+    /// plainSeen = 姿勢・lightmap の無い物の、材質の値（参照）→ 形の値（参照）→ その組を初めて分けた物の番号（seenByMeshOf）・
+    /// heads = 候補ごとの頭の物の形と材質（形の鍵と batch の鍵が同じ別の物を、同じ候補に入れてよいか比べる相手）。
     pub type alias Split = {
         buckets = HashMap[String, Object], firstTexture = MutList[Int32, Static], subCount = MutList[Int32, Static],
-        extraSubs = Ref[Map[(Int32, Int32), Int32], Static], plainSeen = IdentityHashMap[Object, Object]
+        extraSubs = Ref[Map[(Int32, Int32), Int32], Static], plainSeen = IdentityHashMap[Object, Object],
+        heads = MutList[(Mesh3d.Mesh3d, Option[MaterialRequest]), Static]
     }
 
     def placeFrom(g: Grouping, split: Split, placed: Array[Scene3d.Instance3d, Static], draws: Array[MeshDraw, Static], placements: Array[Placement, Static],
@@ -447,7 +451,7 @@ mod Render3d.ScenePlan {
         let d = meshDrawOf(g#planner, g#outside, item);
         let p = placementOf(g, d);
         if (p#needsUv and not hasUv(d)) warnNoUv(g#planner, d, p) else ();
-        let level = levelOf(split, d, p);
+        let level = levelOf(g#planner, split, d, p);
         Array.put(d, i, draws);
         Array.put(p, i, placements);
         Array.put(level, i, levels);
@@ -550,33 +554,55 @@ mod Render3d.ScenePlan {
                 slot
         }
 
-    /// d の (形, batch の鍵) の候補の番号（鍵が無ければ新しい番号）。
-    def levelOf(split: Split, d: MeshDraw, p: Placement): Int32 \ IO =
-        if (p#key < 0) newLevel(split, p#texture)
+    /// d の (形, batch の鍵) の候補の番号（鍵が無ければ新しい番号）。形の鍵と batch の鍵が同じでも、頭の物と頂点か材質の木が違えば別の候補にする
+    /// （候補の物は頭の物の形と材質のプログラムで描く。鍵は 64 bit のハッシュを含み、違う中身が同じ鍵になりうる）。
+    def levelOf(planner: Planner, split: Split, d: MeshDraw, p: Placement): Int32 \ IO =
+        if (p#key < 0) newLevel(split, d, p)
         else {
             let byKey = bucketOf(split#buckets, Mesh3d.contentHash(d#fields#mesh));
-            match Map.get(p#key, Ref.get(byKey)) {
+            let known = Map.getWithDefault(p#key, Nil, Ref.get(byKey));
+            match List.find(level -> isSameHead(planner, MutList.get(level, split#heads), d, p), known) {
                 case Some(level) => level
                 case None        =>
-                    let level = newLevel(split, p#texture);
-                    Ref.put(Map.insert(p#key, level, Ref.get(byKey)), byKey);
+                    let level = newLevel(split, d, p);
+                    Ref.put(Map.insert(p#key, level :: known, Ref.get(byKey)), byKey);
                     level
             }
         }
 
-    def newLevel(split: Split, texture: Int32): Int32 \ IO =
+    def newLevel(split: Split, d: MeshDraw, p: Placement): Int32 \ IO =
         let level = MutList.size(split#firstTexture);
-        MutList.push(texture, split#firstTexture);
+        MutList.push(p#texture, split#firstTexture);
         MutList.push(1, split#subCount);
+        MutList.push((d#fields#mesh, p#surface), split#heads);
         level
 
-    def bucketOf(buckets: HashMap[String, Object], name: String): Ref[Map[Int32, Int32], Static] \ IO =
+    /// 候補の頭 head と d が同じ頂点の形で、同じプログラムの材質か（材質の比べは verifiedHandle と同じ控えを引く）。
+    def isSameHead(planner: Planner, head: (Mesh3d.Mesh3d, Option[MaterialRequest]), d: MeshDraw, p: Placement): Bool \ IO =
+        let (mesh, surface) = head;
+        isSameShape(planner, mesh, d#fields#mesh) and (match (surface, p#surface) {
+            case (None, None)                 => true
+            case (Some((a, _)), Some((b, _))) => isSameMaterialTree(planner, a, b)
+            case _                            => false
+        })
+
+    def isSameShape(planner: Planner, head: Mesh3d.Mesh3d, asked: Mesh3d.Mesh3d): Bool \ IO =
+        Render3d.ContentMatch.isSame(planner#shapes, unchecked_cast(head as Object), unchecked_cast(asked as Object),
+            (a, b) -> Mesh3d.isSameContent(unchecked_cast(a as Mesh3d.Mesh3d), unchecked_cast(b as Mesh3d.Mesh3d)))
+
+    def isSameMaterialTree(planner: Planner, head: Scene3d.MaterialFields, asked: Scene3d.MaterialFields): Bool \ IO =
+        let (headObj, askedObj) = (unchecked_cast(head as Object), unchecked_cast(asked as Object));
+        if (isSameObject(headObj, askedObj) or wasVerified(planner#verified, headObj, askedObj)) true
+        else if (isSameProgram(head, asked)) { noteVerified(planner#verified, headObj, askedObj); true }
+        else false
+
+    def bucketOf(buckets: HashMap[String, Object], name: String): Ref[Map[Int32, List[Int32]], Static] \ IO =
         let found = buckets.get(name);
         if (Objects.isNull(found)) {
-            let made: Ref[Map[Int32, Int32], Static] = Ref.fresh(Static, Map.empty());
+            let made: Ref[Map[Int32, List[Int32]], Static] = Ref.fresh(Static, Map.empty());
             discard buckets.put(name, unchecked_cast(made as Object));
             made
-        } else unchecked_cast(found as Ref[Map[Int32, Int32], Static])
+        } else unchecked_cast(found as Ref[Map[Int32, List[Int32]], Static])
 
     /// 候補 level の中の、材質の絵の並び texture の番号（初めて来た並びは次の番号）。
     def subOf(split: Split, level: Int32, texture: Int32): Int32 \ IO =

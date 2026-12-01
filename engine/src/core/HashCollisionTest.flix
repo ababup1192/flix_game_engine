@@ -1,7 +1,7 @@
-// HashCollisionTest — 中身のハッシュ（MaterialFields#shaderHash）がぶつかった時に、引き当てた後の確かめの道が働くかを
+// HashCollisionTest — 中身のハッシュ（MaterialFields#shaderHash・Mesh3d.contentHash・Texture3d.contentHash）がぶつかった時に、引き当てた後の確かめの道が働くかを
 // engine のリポの門（テスト・gl-parity）で試す口。環境変数 FGE_HASH_COLLIDE=1 の時だけハッシュを下位 4 bit に絞り、
 // 中身の違う物が同じ鍵になる場面をわざと作る。ブラウザ版（TeaVM）では System.getenv が null なので常に切り。
-// 描き出しのキャッシュの鍵（DrawHash）は絞らない（確かめの道が無く、ディスクに残る）。
+// 描き出しのキャッシュの鍵（DrawHash の SHA-256）と絵の名前（Texture3d.name）は絞らない（確かめの道が無い）。
 pub mod HashCollisionTest {
     import java.lang.System
 

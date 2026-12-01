@@ -272,4 +272,15 @@ mod TestDecal3d {
             :: Scene3d.withEmissionIntensity(2.0, base) :: Scene3d.withWrap(Scene3d.Wrap.Clamp, base) :: Scene3d.withMaxMipLevels(1, base)
             :: Scene3d.Internal.MaterialFlags.withScreenAoOnBlend(base) :: Nil;
         Assert.assertEq(expected = List.length(variants), List.map(keyOf, variants) |> List.toSet |> Set.size)
+
+    /// 木の違う材質 18 個のデカールを同じ壁に投げると、材質ごとに 1 枚の板になり、板の材質は来た順の 18 個
+    /// （make hash-collide-check は材質の木の鍵を下位 4 bit に絞るので、鍵の同じ違う木がここでぶつかる）。
+    @Test
+    def testEveryMaterialTreeBecomesItsOwnPlate(): Unit \ Assert =
+        let solid = (k: Int32) -> Scene3d.material({ name = "collide:${k}", cycleRate = 0.0, bindings = Nil,
+            out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid(Color.rgb(Int32.toFloat64(k) / 20.0, 0.5, 0.5)), alpha = ShaderDoc.Field.Const(1.0) }) });
+        let decals = List.range(0, 18) |> List.map(k -> Decal3d.decal(solid(k), Vec3.v3(0.0, 0.0, 0.0), Vec3.v3(0.0, 0.0, 1.0)));
+        let names = Decal3d.buildInstances(decals, wall() :: Nil)
+            |> List.map(i -> fieldsOf(i)#material |> Option.map(m -> Scene3d.materialFieldsOf(m)#spec#name) |> Option.getWithDefault("-"));
+        Assert.assertEq(expected = List.range(0, 18) |> List.map(k -> "collide:${k}"), names)
 }

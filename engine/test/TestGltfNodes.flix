@@ -125,11 +125,11 @@ mod TestGltf.Nodes {
             (count(Model3d.partsOfNode(nodeAt(1, m), m)), Map.get(1, Model3d.partsByNode(m)) |> Option.map(count),
              Map.get(2, Model3d.partsByNode(m)) |> Option.map(count)))
 
-    /// 部品の形の焼き込みはノードの一覧を足す前と同じ: 骨つきの two_joints.glb の部品の contentHash はノードの一覧を足す前のコードで取った字のまま。
+    /// 部品の形の焼き込みはノードの一覧を足す前と同じ: 骨つきの two_joints.glb の部品の contentSha256 はノードの一覧を足す前のコードで取った字のまま。
     @Test
     def testSkinnedPartHashIsPinned(): Unit \ {Assert, Fs.FileRead, IO} =
         Assert.assertEq(expected = "aefde75a5ab7292b284f15fb1a10cb8e011056adc6aebf2cc06202f5394aab40" :: Nil,
-            TestGltf.twoJoints()#parts |> List.map(p -> Mesh3d.contentHash(p#mesh)))
+            TestGltf.twoJoints()#parts |> List.map(p -> Mesh3d.contentSha256(p#mesh)))
 
     // ════════════════════════════════════════════════════════════════════
     // mesh の無い glb

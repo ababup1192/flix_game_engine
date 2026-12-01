@@ -121,7 +121,7 @@ pub mod DrawHash {
         let md = MessageDigest.getInstance("SHA-256");
         let buffered = new BufferedOutputStream(new DigestOutputStream(OutputStream.nullOutputStream(), md), 65536i32);
         let out = new DataOutputStream(buffered);
-        putStr(out, "fge-drawhash/1");
+        putStr(out, "fge-drawhash/2");
         putStr(out, encodingName(encoding));
         putStr(out, inputs#engine);
         putStr(out, inputs#runtime);
@@ -323,13 +323,14 @@ pub mod DrawHash {
         putF(out, f#curve)
 
     // WhyNot: 絵の無い場面にも数を書かない — textures の欄を足す前の鍵の字を保ち、絵の無い場面のキャッシュの PNG を塗り直させない。
-    // WhyNot: 画素を畳まない — 作る時に中身から求めた contentHash が中身の代わりになる（GL が絵を上げる鍵と同じ）。
+    // WhyNot: 画素を畳まない — 中身の SHA-256（Texture3d.contentSha256）が中身の代わりになる。
+    // WhyNot: Texture3d.contentHash を書かない — 64 bit のハッシュで、違う画素が同じ鍵になりうる（描き手の表は引き当てた後に画素を比べるが、この鍵には確かめの道が無い）。
     def putSceneTextures(out: DataOutputStream, textures: List[Texture3d.Texture3d]): Unit \ IO =
         if (List.isEmpty(textures)) ()
         else {
             out.writeByte(0x54);
             putSize(out, List.length(textures));
-            textures |> List.forEach(t -> putStr(out, Texture3d.contentHash(t)))
+            textures |> List.forEach(t -> putStr(out, Texture3d.contentSha256(t)))
         }
 
     def putCamera(out: DataOutputStream, c: Camera3d.Camera3d): Unit \ IO = match c {
@@ -351,10 +352,10 @@ pub mod DrawHash {
             }
     }
 
-    // WhyNot: メッシュの頂点を畳まない — 作る時に中身から求めた contentHash が中身の代わりになる（GL が頂点バッファを引く鍵と同じ）。
+    // WhyNot: メッシュの頂点を畳まない — 中身の SHA-256（Mesh3d.contentSha256）が中身の代わりになる（Mesh3d.contentHash は 64 bit で確かめの道が無い）。
     // WhyNot: 置いた物の名前（Scene3d.withName）を鍵に書かない — 絵に出ず、名前を付けただけで 3D の描き出しのキャッシュが全部描き直しになる。
     def putMultiMesh(out: DataOutputStream, r: MultiMesh3d.MultiMeshFields): Unit \ IO =
-        putStr(out, Mesh3d.contentHash(r#mesh));
+        putStr(out, Mesh3d.contentSha256(r#mesh));
         putSize(out, Vector.length(r#transforms));
         r#transforms |> Vector.forEach(putF(out));
         match r#colors {
@@ -368,7 +369,7 @@ pub mod DrawHash {
 
     def putInstance(out: DataOutputStream, i: Scene3d.InstanceFields): Unit \ IO = match i {
         case { mesh = mesh, world = world, tint = tint, material = material, pose = pose, lightmap = _, name = _, ditherOpacity = ditherOpacity } =>
-            putStr(out, Mesh3d.contentHash(mesh));
+            putStr(out, Mesh3d.contentSha256(mesh));
             Mat4.toColumns(world) |> Vector.forEach(putF(out));
             putColor(out, tint);
             match material {

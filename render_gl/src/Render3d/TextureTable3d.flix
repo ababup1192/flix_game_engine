@@ -1,23 +1,29 @@
 // Render3d.TextureTable3d — 3D の材質の絵の置き場の表（Render3d.TextureSlot → 番号・段の数・大きさ・最後に使ったコマ）を、GL（Render3d.Material）と
 // WebGPU（Render3d.WebGpuRenderer）が同じ関数で育てる。番号を振る・作り直すか・上げられなかった絵をいつ試し直すか・上限で捨てる物を選ぶのはここ。
 // GPU の絵を作る（make）・捨てる（destroy）所だけを backend の関数で受け、backend は番号から自分の物を引く。
+// 場面の絵の鍵（sceneSlotOf）は Texture3d.contentHash で引き当て、控えの絵（弱い参照）と画素を比べて確かめる（Render3d.ContentMatch）。
+// 中身の違う絵が同じ鍵に当たったら、鍵に "#番号" を足した次の鍵を引く。
 // 番号は計画の行の絵の組（Render3d.SceneList の reads）に載り、行を流す時に backend が作る（numberOf で振ってから ensure で作る）。
 // WhyNot: 表を backend ごとに持たない — 上限の数え方・先に上げた物の守り方・試し直しの間が 2 本に分かれ、片方だけ直す事になる（Render3d.MeshTable と同じ）。
 mod Render3d.TextureTable3d {
+    import java.lang.Object
+    import java.lang.ref.WeakReference
     use Render3d.{TextureSlot, TextureSource}
     use Render3d.Material.{Budget, budgetEvictions, isOverBudget}
 
     /// 作った絵の中身。levels = 段の数・bytes = 段を合わせた置き場の大きさ・stamp = 作り直しの鍵（段つきの写しは元の絵の番号と版・場面の絵は ""）。
     pub type alias Created = { levels = Int32, bytes = Int64, stamp = String }
 
-    /// 絵 1 枚の控え。handle = 番号・created = 作った物（まだなら None）・lastUsed = 最後に使ったコマの世代（要素 1 つ）。
-    pub type alias Entry = { handle = Int32, created = Option[Created], lastUsed = Array[Int64, Static] }
+    /// 絵 1 枚の控え。handle = 番号・created = 作った物（まだなら None）・lastUsed = 最後に使ったコマの世代（要素 1 つ）・
+    /// picture = この番号に作る場面の絵（弱い参照。sceneSlotOf が引き当てた絵と画素を比べる相手。全体の登録の絵の写しは None）。
+    pub type alias Entry = { handle = Int32, created = Option[Created], lastUsed = Array[Int64, Static], picture = Option[WeakReference[Object]] }
 
     /// 表。entries = 鍵 → 控え・free = 捨てた後に使い回す番号・next = まだ使っていない一番小さい番号（要素 1 つ）・
-    /// retry = 作れなかった鍵 → 最後に試したコマの世代（retryFrames の間は試さない）・dropped = 前に takeDropped を呼んでから捨てた番号。
+    /// retry = 作れなかった鍵 → 最後に試したコマの世代（retryFrames の間は試さない）・dropped = 前に takeDropped を呼んでから捨てた番号・
+    /// checked = 控えの絵と画素を比べて同じと確かめた組。
     pub type alias Table = {
         entries = Ref[Map[TextureSlot, Entry], Static], free = Ref[List[Int32], Static], next = Array[Int32, Static], retry = Ref[Map[TextureSlot, Int64], Static],
-        dropped = Ref[List[Int32], Static]
+        dropped = Ref[List[Int32], Static], checked = Render3d.ContentMatch.Checked
     }
 
     /// 名前で引いた絵。Own = 場面の textures の絵・Registered = 全体の登録の絵。
@@ -52,16 +58,16 @@ mod Render3d.TextureTable3d {
     pub def levelsOf(width: Int32, height: Int32): Int32 =
         if (width <= 1 and height <= 1) 1 else 1 + levelsOf(Int32.max(1, width / 2), Int32.max(1, height / 2))
 
-    /// 材質の絵の名前 name を使い方 textureUse で貼る時の、表の鍵と段の数（計画が行の reads と values に書く）。
+    /// 材質の絵の名前 name を使い方 textureUse で貼る時の、表 table の鍵と段の数（計画が行の reads と values に書く。gen = 今のコマの世代）。
     /// gpuMip は mipKeyOf と同じ。上下を返して読む全体の登録の絵（レンダーターゲット）と、どこにも無い名前は None（表に載せない）。
-    pub def readOf(gpuMip: Bool, source: TextureSource, name: String, textureUse: Texture3d.TextureUse): Option[(TextureSlot, Int32)] \ IO =
-        findTexture(source, name) |> Option.flatMap(readOfHit(gpuMip, name, textureUse))
+    pub def readOf(table: Table, gen: Int64, gpuMip: Bool, source: TextureSource, name: String, textureUse: Texture3d.TextureUse): Option[(TextureSlot, Int32)] \ IO =
+        findTexture(source, name) |> Option.flatMap(readOfHit(table, gen, gpuMip, name, textureUse))
 
     /// readOf の、名前 name を引いた絵 hit が既にある形。
-    pub def readOfHit(gpuMip: Bool, name: String, textureUse: Texture3d.TextureUse, hit: TextureHit): Option[(TextureSlot, Int32)] =
+    pub def readOfHit(table: Table, gen: Int64, gpuMip: Bool, name: String, textureUse: Texture3d.TextureUse, hit: TextureHit): Option[(TextureSlot, Int32)] \ IO =
         let mipKey = mipKeyOf(gpuMip, Texture3d.mipAverageOf(Texture3d.mipSpaceOf(textureUse)));
         match hit {
-            case TextureHit.Own(t)        => Some((TextureSlot.Scene(Texture3d.contentHash(t) + ":" + mipKey), levelsOf(Texture3d.width(t), Texture3d.height(t))))
+            case TextureHit.Own(t)        => Some((sceneSlotOf(table, gen, t, mipKey), levelsOf(Texture3d.width(t), Texture3d.height(t))))
             case TextureHit.Registered(t) =>
                 if (t#flipped) None
                 else Some((TextureSlot.Copy(name + ":" + mipKey), levelsOf(roundSide(t#width), roundSide(t#height))))
@@ -76,7 +82,48 @@ mod Render3d.TextureTable3d {
     /// 空の表。
     pub def fresh(): Table \ IO =
         { entries = Ref.fresh(Static, Map.empty()), free = Ref.fresh(Static, Nil), next = Array#{0} @ Static, retry = Ref.fresh(Static, Map.empty()),
-          dropped = Ref.fresh(Static, Nil) }
+          dropped = Ref.fresh(Static, Nil), checked = Render3d.ContentMatch.fresh() }
+
+    /// 場面の絵 t を段の作り方 mipKey（mipKeyOf）で置く鍵（無ければ控えを作って番号を振る。GPU には作らない）。lastUsed を gen にする。
+    /// 同じ鍵の控えの絵と画素が違えば、鍵に "#番号" を足した次の鍵を引く。
+    pub def sceneSlotOf(table: Table, gen: Int64, t: Texture3d.Texture3d, mipKey: String): TextureSlot \ IO =
+        Render3d.ContentMatch.advanceTo(table#checked, gen);
+        let base = Texture3d.contentHash(t);
+        sceneSlotAt(table, gen, t, base, mipKey, base, 1)
+
+    /// 控えの絵が捨てられていて、前のコマから使っていない控えは、別の鍵へ退けて slot に t の控えを作り直す（画素を比べられない）。
+    // WhyNot: 控えの絵が捨てられた控えを次の鍵へ飛ばすだけにしない — 絵を作り直しては手放すゲームで、鍵の列が長くなり続ける。
+    def sceneSlotAt(table: Table, gen: Int64, t: Texture3d.Texture3d, base: String, mipKey: String, key: String, next: Int32): TextureSlot \ IO =
+        let slot = TextureSlot.Scene(key + ":" + mipKey);
+        let entries = Ref.get(table#entries);
+        match Map.get(slot, entries) {
+            case None        => putScene(table, gen, t, slot, entries)
+            case Some(found) =>
+                if (isSamePicture(table, found, t)) { Array.put(gen, 0, found#lastUsed); slot }
+                else if (isGonePicture(found) and Array.get(0, found#lastUsed) < gen - 1i64)
+                    putScene(table, gen, t, slot, Map.insert(TextureSlot.Scene("${key}!${Int32.toString(found#handle)}:${mipKey}"), found, Map.remove(slot, entries)))
+                else sceneSlotAt(table, gen, t, base, mipKey, "${base}#${Int32.toString(next)}", next + 1)
+        }
+
+    def putScene(table: Table, gen: Int64, t: Texture3d.Texture3d, slot: TextureSlot, entries: Map[TextureSlot, Entry]): TextureSlot \ IO =
+        let picture: Object = unchecked_cast(t as Object);
+        Render3d.ContentMatch.keep(table#checked, picture);
+        let entry = { handle = takeHandle(table), created = None, lastUsed = Array#{gen} @ Static,
+                      picture = Some(Render3d.ContentMatch.weakOf(picture)) };
+        Ref.put(Map.insert(slot, entry, entries), table#entries);
+        Ref.put(Map.remove(slot, Ref.get(table#retry)), table#retry);
+        slot
+
+    def isSamePicture(table: Table, e: Entry, t: Texture3d.Texture3d): Bool \ IO = match e#picture {
+        case Some(w) => Render3d.ContentMatch.isSameWeak(table#checked, w, unchecked_cast(t as Object),
+                            (a, b) -> Texture3d.isSameContent(unchecked_cast(a as Texture3d.Texture3d), unchecked_cast(b as Texture3d.Texture3d)))
+        case None    => false
+    }
+
+    def isGonePicture(e: Entry): Bool \ IO = match e#picture {
+        case Some(w) => Render3d.ContentMatch.isGone(w)
+        case None    => true
+    }
 
     /// 鍵 slot の番号（無ければ振る。GPU には作らない）。どちらでも lastUsed を gen にする。
     pub def numberOf(table: Table, gen: Int64, slot: TextureSlot): Int32 \ IO = touch(table, gen, slot)#handle
@@ -86,7 +133,7 @@ mod Render3d.TextureTable3d {
         let entries = Ref.get(table#entries);
         match Map.get(slot, entries) {
             case Some(found) => Array.put(gen, 0, found#lastUsed); found
-            case None        => putEntry(table, entries, slot, { handle = takeHandle(table), created = None, lastUsed = Array#{gen} @ Static })
+            case None        => putEntry(table, entries, slot, { handle = takeHandle(table), created = None, lastUsed = Array#{gen} @ Static, picture = None })
         }
 
     def putEntry(table: Table, entries: Map[TextureSlot, Entry], slot: TextureSlot, entry: Entry): Entry \ IO =

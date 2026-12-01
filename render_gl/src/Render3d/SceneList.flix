@@ -405,10 +405,11 @@ mod Render3d.SceneList {
         else if (Option.exists(p -> isSameMaterial(p, d) and not isSameMesh(p, d), previous)) BatchBreak.Mesh
         else BatchBreak.Material
 
-    /// 順の番号・材質の木の鍵・params が同じか。
+    /// 順の番号・材質のプログラムの番号・params が同じか。
+    // WhyNot: 材質の木の鍵（shaderHash）で同じプログラムと見なさない — 64 bit のハッシュで、違う木が同じ鍵になりうる（番号は計画が木で確かめた物）。
     def isSameMaterial(a: MaterialBatch[MeshBatch], b: MaterialBatch[MeshBatch]): Bool =
         a#order == b#order
-            and force a#material#shaderHash == force b#material#shaderHash
+            and a#handle == b#handle
             and a#material#params == b#material#params
 
     def isSameMesh(a: MaterialBatch[MeshBatch], b: MaterialBatch[MeshBatch]): Bool =

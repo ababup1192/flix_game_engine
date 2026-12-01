@@ -1,12 +1,18 @@
 // Render3d.MeshTable — 3D の形の置き場の表（Mesh3d.contentHash → 番号・頂点の数・最後に使ったコマ）を、GL（Render3d）と WebGPU（Render3d.WebGpuRenderer）が同じ関数で育てる。
+// 鍵で引き当てた形は、控えの形（弱い参照）と頂点を比べて確かめる（Render3d.ContentMatch。同じ形の値なら比べない・確かめた組は 2 世代控える）。
+// 中身の違う形が同じ鍵に当たったら、鍵に "#番号" を足した次の鍵を引く。
 // 番号を振る・上限で捨てる物を選ぶのはここ。GPU の形を作る・捨てる所だけを backend ごとの関数の record（MeshAllocator）で受け、backend は番号から自分の物を引く。
 // 番号は計画の行（Render3d.SceneList の形の番号の欄）に載り、行を流す時に backend が作る（numberOf で振ってから ensure で作る）。
 // WhyNot: 表を backend ごとに持たない — 捨てる順・頂点の上限・先に上げた物の守り方が 2 本に分かれ、片方だけ直す事になる（RenderPaint.Internal.TargetTable と同じ）。
 mod Render3d.MeshTable {
+    import java.lang.Object
+    import java.lang.ref.WeakReference
 
-    /// 形 1 つの控え。handle = 番号・vertexCount = GPU に作った形の頂点の数（要素 1 つ。まだ作っていなければ -1）・lastUsed = 最後に使ったコマの世代（要素 1 つ）。
+    /// 形 1 つの控え。handle = 番号・vertexCount = GPU に作った形の頂点の数（要素 1 つ。まだ作っていなければ -1）・lastUsed = 最後に使ったコマの世代（要素 1 つ）・
+    /// shape = この番号に作る形（弱い参照。鍵で引き当てた形と頂点を比べる相手）。
     // WhyNot: lastUsed を Map の値に持ち直さない — batch ごとに Map の道を作り直すことになり、小物の多い場面の代金が増える。
-    pub type alias Slot = { handle = Int32, vertexCount = Array[Int32, Static], lastUsed = Array[Int64, Static] }
+    // WhyNot: 形を強い参照で持たない — ゲームが手放した形の頂点を、置き場の上限で捨てるまで CPU にも抱え続ける。
+    pub type alias Slot = { handle = Int32, vertexCount = Array[Int32, Static], lastUsed = Array[Int64, Static], shape = WeakReference[Object] }
 
     /// backend が形を作る・捨てる関数の組。create(番号, 形) = 形を GPU に作って番号で控え、頂点の数を返す・destroy(番号) = 捨てる。
     pub type alias MeshAllocator = {
@@ -15,16 +21,16 @@ mod Render3d.MeshTable {
     }
 
     /// 表。slots = 鍵 → 控え・free = 捨てた後に使い回す番号・next = まだ使っていない一番小さい番号（要素 1 つ）・vertexTotal = 作った形の頂点の合計（要素 1 つ）・
-    /// dropped = 前に takeDropped を呼んでから捨てた番号。
+    /// dropped = 前に takeDropped を呼んでから捨てた番号・checked = 控えの形と頂点を比べて同じと確かめた組。
     pub type alias Table = {
         slots = Ref[Map[String, Slot], Static], free = Ref[List[Int32], Static], next = Array[Int32, Static], vertexTotal = Array[Int32, Static],
-        dropped = Ref[List[Int32], Static]
+        dropped = Ref[List[Int32], Static], checked = Render3d.ContentMatch.Checked
     }
 
     /// 空の表。
     pub def fresh(): Table \ IO =
         { slots = Ref.fresh(Static, Map.empty()), free = Ref.fresh(Static, Nil), next = Array#{0} @ Static, vertexTotal = Array#{0} @ Static,
-          dropped = Ref.fresh(Static, Nil) }
+          dropped = Ref.fresh(Static, Nil), checked = Render3d.ContentMatch.fresh() }
 
     /// 形 mesh の番号（無ければ振る。GPU には作らない）。どちらでも lastUsed を gen にする。
     pub def numberOf(table: Table, gen: Int64, mesh: Mesh3d.Mesh3d): Int32 \ IO = (slotOf(table, gen, mesh))#handle
@@ -42,16 +48,37 @@ mod Render3d.MeshTable {
 
     /// 形 mesh の控え（無ければ番号を振る。GPU には作らない）。lastUsed を gen にする。
     pub def slotOf(table: Table, gen: Int64, mesh: Mesh3d.Mesh3d): Slot \ IO =
-        let key = Mesh3d.contentHash(mesh);
-        match Map.get(key, Ref.get(table#slots)) {
+        Render3d.ContentMatch.advanceTo(table#checked, gen);
+        let base = Mesh3d.contentHash(mesh);
+        slotAt(table, gen, mesh, base, base, 1)
+
+    /// 鍵 key から mesh と同じ頂点の控えを探す（中身の違う形の控えなら base + "#" + next の鍵へ進む）。
+    /// 控えの形が捨てられていて、前のコマから使っていない控えは、別の鍵へ退けて key に mesh の控えを作り直す（頂点を比べられない）。
+    // WhyNot: 控えの形が捨てられた控えを次の鍵へ飛ばすだけにしない — 形を作り直しては手放すゲームで、鍵の列が長くなり続ける。
+    def slotAt(table: Table, gen: Int64, mesh: Mesh3d.Mesh3d, base: String, key: String, next: Int32): Slot \ IO =
+        let slots = Ref.get(table#slots);
+        match Map.get(key, slots) {
+            case None        => putSlot(table, gen, mesh, key, slots)
             case Some(found) =>
-                Array.put(gen, 0, found#lastUsed);
-                found
-            case None =>
-                let made = { handle = takeHandle(table), vertexCount = Array#{-1} @ Static, lastUsed = Array#{gen} @ Static };
-                Ref.put(Map.insert(key, made, Ref.get(table#slots)), table#slots);
-                made
+                if (isSameShape(table, found, mesh)) {
+                    Array.put(gen, 0, found#lastUsed);
+                    found
+                } else if (Render3d.ContentMatch.isGone(found#shape) and Array.get(0, found#lastUsed) < gen - 1i64)
+                    putSlot(table, gen, mesh, key, Map.insert("${key}!${Int32.toString(found#handle)}", found, slots))
+                else slotAt(table, gen, mesh, base, "${base}#${Int32.toString(next)}", next + 1)
         }
+
+    def putSlot(table: Table, gen: Int64, mesh: Mesh3d.Mesh3d, key: String, slots: Map[String, Slot]): Slot \ IO =
+        let shape: Object = unchecked_cast(mesh as Object);
+        Render3d.ContentMatch.keep(table#checked, shape);
+        let made = { handle = takeHandle(table), vertexCount = Array#{-1} @ Static, lastUsed = Array#{gen} @ Static,
+                     shape = Render3d.ContentMatch.weakOf(shape) };
+        Ref.put(Map.insert(key, made, slots), table#slots);
+        made
+
+    def isSameShape(table: Table, s: Slot, mesh: Mesh3d.Mesh3d): Bool \ IO =
+        Render3d.ContentMatch.isSameWeak(table#checked, s#shape, unchecked_cast(mesh as Object),
+            (a, b) -> Mesh3d.isSameContent(unchecked_cast(a as Mesh3d.Mesh3d), unchecked_cast(b as Mesh3d.Mesh3d)))
 
     /// 控え slots の lastUsed を gen にする（行を持ち越した形を、表を引き直さずに今のコマで使った物にする）。
     pub def touchSlots(slots: Vector[Slot], gen: Int64): Unit \ IO =

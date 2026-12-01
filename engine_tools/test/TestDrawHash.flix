@@ -179,7 +179,7 @@ mod TestDrawHash {
     // 3D の場面の無いコマの鍵は、場面の欄を足す前の字のまま（キャッシュの PNG を全部塗り直させない）。
     @Test
     def testKeyWithoutScenesIsPinned(): Unit \ Assert =
-        Assert.assertEq(expected = "e3776a9ffd5da514e0cc778f0ed7dc2601af86f301a4511b20119acea365dacf", base())
+        Assert.assertEq(expected = "69e2e7ddd32657ca80882e186ab03b1ef450360d116c702457082d795471fef2", base())
 
     /// 赤い三角 1 枚を world の行列 world で置いた 3D の場面。
     def sceneAt(world: Mat4.Mat4): Scene3d.RenderCmd = sceneWith(Scene3d.meshInstance(redTriangle(), world))
@@ -398,7 +398,7 @@ mod TestDrawHash {
     @Test
     def testSceneKeyWithoutPoseIsPinned(): Unit \ Assert =
         let f = frame();
-        Assert.assertEq(expected = "73983f80c098083aae3bb0301e8f088057b10d4b1b24c064e066cecfedee2262", keyOf(inputs(), { req = { scenes = sceneAt(Mat4.identity()) :: Nil | f#req } | f }))
+        Assert.assertEq(expected = "151fbef55535a0c492a4d7270203c209cda170eee7690866a677e08103ae9c9f", keyOf(inputs(), { req = { scenes = sceneAt(Mat4.identity()) :: Nil | f#req } | f }))
 
     // ビルボードの castShadows は鍵を変え、lit でない板の receiveShadows（効かない値）は鍵を変えない。
     @Test
@@ -432,7 +432,7 @@ mod TestDrawHash {
     // innerFovY が None のスポットの場面の鍵は、欄を足す前の字のまま（使わない場面のキャッシュの PNG を塗り直させない）。
     @Test
     def testSceneKeyWithSpotWithoutInnerIsPinned(): Unit \ Assert =
-        Assert.assertEq(expected = "079522657a2743ff47948197f16ba251df139c50f19ce24b3a738a6f510c8402", keyWithSpot(None))
+        Assert.assertEq(expected = "05ce2e7a51dcf4839414376b526662f2e60d1e5358ccaa10aaad1ed07491a20f", keyWithSpot(None))
 
     /// engine のテストの資材 textured_two_materials.glb（emissive の無い 2 つの材質）を絵つきで読んで並べた場面の鍵。
     /// テストは .layers/engine_tools で流れる。
@@ -454,7 +454,7 @@ mod TestDrawHash {
     // emissive の無い glb を loadTextured で読んだ場面の鍵は、glb の emissive を読む前の字のまま（spec 名が変わらない。metallic・roughness は既存の口では読まない。doubleSided は glb の値のまま材質に当たる）。
     @Test
     def testSceneKeyWithGlbWithoutEmissiveIsPinned(): Unit \ IO + Assert =
-        Assert.assertEq(expected = "30b2a03b17d32e9ce8bdb397e08cd07ca69b777d8da1d9d8df75a09ad95ee7ae", keyWithTexturedGlb())
+        Assert.assertEq(expected = "513056d8877c36c3e8f03c1341f3fb37e6cfb3c1d95371bc30f4c6a75bfebeed", keyWithTexturedGlb())
 
     /// 材質 m を付けた赤い三角形 1 つの場面の鍵。
     def keyWithMaterial(m: Scene3d.Material3d): String =
@@ -488,6 +488,23 @@ mod TestDrawHash {
         let i = inputs();
         let filesWith = (sha: String) -> { files = Map.insert("assets/tree.png", sha, i#files) | i };
         Assert.assertTrue(keyOf(filesWith("x1"), withBoard) != keyOf(filesWith("x2"), withBoard))
+
+    // 場面の絵と形の鍵は中身の SHA-256 で畳む: 1 画素違う絵・1 頂点違う形は鍵を変え、中身の同じ別の値は同じ鍵（64 bit の contentHash は書かない）。
+    @Test
+    def testSceneTextureAndMeshKeysFollowSha256(): Unit \ Assert =
+        let f = frame();
+        let base = sceneAt(Mat4.identity());
+        let texture = (argb: Int32) -> match Texture3d.fromArgb(1, 1, Vector#{ argb }) {
+            case Ok(t)  => t
+            case Err(e) => bug!(e)
+        };
+        let withTexture = (t: Texture3d.Texture3d) -> keyOf(inputs(), { req = { scenes = { scene = { textures = t :: Nil | base#scene } | base } :: Nil | f#req } | f });
+        let moved = Mesh3d.fromPolygons({ points = Vec3.v3(0.0, 1.0, 0.0) :: Vec3.v3(1.0, 1.0, 0.0) :: Vec3.v3(1.0, 0.5, 0.0) :: Nil,
+                                          color = { r = 1.0, g = 0.0, b = 0.0 } } :: Nil);
+        let withMesh = (m: Mesh3d.Mesh3d) -> keyOf(inputs(), { req = { scenes = sceneWith(Scene3d.meshInstance(m, Mat4.identity())) :: Nil | f#req } | f });
+        Assert.assertEq(expected = (true, false, true, false),
+            (withTexture(texture(1)) == withTexture(texture(1)), withTexture(texture(1)) == withTexture(texture(2)),
+             withMesh(redTriangle()) == withMesh(redTriangle()), withMesh(redTriangle()) == withMesh(moved)))
 
     // ── 指紋が欠けたら鍵を作らない ──
 
