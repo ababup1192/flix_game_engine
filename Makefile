@@ -1258,9 +1258,10 @@ studio-parity: ### [STUDIO=<パス>|none] | Studio の check-agents-parity を�
 # web-load-check も一員 — 3D のブラウザ版が TeaVM に無いメソッドで落ちても、テストと PC の門には出ない（0.117.0 の前の Float.float16ToFloat）。
 # 画面を開く門（SUITE=gui の中身）も入れる。ledgerに同じ木の緑があれば飛ばせるので、手で 1 回流してから release へ進む二度手間を無くす。
 # WhyNot: 画面を開く門を release の外に置かない — 手で流す手順が 1 つ残り、同じ木の門を 2 回流すことになる。
+# new-game-check も一員 — 選びの表では engine だけを直した時に選ばれないので、engine の API の変化で産声（game-starter）が壊れるのを版ごとに 1 回は拾う。
 # 同時に流す門の数（gates.json の writes を宣言して重ならない門が続く所だけ並ぶ。GATE_JOBS=1 で全部順に）。
 GATE_JOBS ?= 3
-RELEASE_GATES := release-guard sync $(RELEASE_TEST) gl-parity web-load-check go-test-full determinism gl-capture-check smoke-devtools webgpu-v1-check-web physics2d-same web-telemetry-check
+RELEASE_GATES := release-guard sync $(RELEASE_TEST) gl-parity web-load-check go-test-full determinism gl-capture-check smoke-devtools webgpu-v1-check-web physics2d-same web-telemetry-check new-game-check
 .PHONY: release
 release: release-verify ### [JOBS=1] | release-verify と同じ
 
