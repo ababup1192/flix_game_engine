@@ -57,7 +57,7 @@ mod Res {
                 case Some(_) => Set.empty()
                 case None    => Bundles.roots(model) |> Map.keysOf |> Set.foldLeft((acc, name) -> Set.union(School.floorsAffectedBy(res#layout, name), acc), Set.empty())
             };
-            let school = if (Set.isEmpty(affected)) res#school else School.withArrivals(res#layout, assets, glowOf(res#look), movedOf(res#doors), affected, res#school);
+            let school = if (Set.isEmpty(affected)) School.withTextures(assets, res#school) else School.withArrivals(res#layout, assets, glowOf(res#look), movedOf(res#doors), affected, res#school);
             { assets = assets, people = people, school = school | res }
         case Err(why) => Log.warnThen("[school] ${key} を読めない（その物なしで続ける）: ${why}", res)
     }

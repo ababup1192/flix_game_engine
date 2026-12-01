@@ -24,6 +24,21 @@ mod TestSchoolCheck {
         let arrived = Map.union(bundlesLoaded, modelsLoaded) |> Map.foldLeftWithKey((acc, key, result) -> Res.withLoaded(key, result, acc), bare);
         (shapeOf(Res.build(docs)#school), shapeOf(arrived#school))
 
+    /// 校舎の束が全部届いた後に、人物と持ち物の束が届いた時の、場面に渡す絵の名前（持ち物は集まりに入らないので、絵だけが増える）。
+    def texturesWithModelsLast(): List[String] \ Fs.FileRead + IO =
+        let docs = run { HeadlessLoad.handle(Controls.loadDocs) } with Fs.FileRead.runWithIO;
+        let (bundlesLoaded, _) = run { HeadlessLoad.handle(() -> BackgroundLoad.start(docs#bundleGroup)) } with Fs.FileRead.runWithIO;
+        let (modelsLoaded, _) = run { HeadlessLoad.handle(() -> BackgroundLoad.start(docs#modelGroup)) } with Fs.FileRead.runWithIO;
+        let bare = Res.build({ assets = { floors = Map.empty(), props = Map.empty() | docs#assets } | docs });
+        let place = (loaded, start) -> Map.foldLeftWithKey((acc, key, result) -> Res.withLoaded(key, result, acc), start, loaded);
+        snd(shapeOf(place(modelsLoaded, place(bundlesLoaded, bare))#school))
+
+    /// 持ち物が最後に届いても、場面に渡す絵に持ち物の絵が入る
+    @Test
+    def testItemsArrivingLastStillReachTheSceneTextures(): Unit \ Assert + Fs.FileRead + IO =
+        let docs = run { HeadlessLoad.handle(Controls.loadDocs) } with Fs.FileRead.runWithIO;
+        Assert.assertEq(expected = snd(shapeOf(Res.build(docs)#school)), texturesWithModelsLast())
+
     /// 後から 1 つずつ届いた形を withLoaded で置いた校舎は、全部を最初から読んで組んだ校舎と、階ごとの集まりと絵が同じ
     @Test
     def testArrivalsBuildTheSameSchoolAsLoadingEverythingUpFront(): Unit \ Assert + Fs.FileRead + IO =

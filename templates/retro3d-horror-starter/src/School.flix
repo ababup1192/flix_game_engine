@@ -40,6 +40,10 @@ mod School {
               |> List.foldLeft((acc, f) -> Map.insert(f#index, groupOf(layout, assets, materials, solids, moved, f), acc), prev#groups),
           textures = texturesOf(assets) | prev }
 
+    /// 集まりを組み直さずに、場面に渡す絵だけを assets の今の物へ引き直す（持ち物のように、集まりへ入らず毎コマ別に描く形が届いた時）。
+    /// WhyNot: 集まりが変わらない時に絵も据え置かない — 毎コマ別に描く形の絵が場面の絵に無く、黒（透明）で読まれる。
+    pub def withTextures(assets: Assets, prev: School): School = { textures = texturesOf(assets) | prev }
+
     /// 根の名前 name の形（建物 school_floor<n> か小物 prop_<名前>）が届くと、集まりが変わる階。
     pub def floorsAffectedBy(layout: Layout.Layout, name: String): Set[Int32] =
         match layout#floors |> List.find(f -> f#glb == "${name}.glb") {
