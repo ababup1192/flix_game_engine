@@ -193,7 +193,7 @@ mod TestMine {
     @Test
     def testCrystalOutOfOrderPutsThemOut(): Unit \ Assert + Fs.FileRead =
         let after = Fixtures.play(Fixtures.tap(Fixtures.confirm()), inMap("mine_b3", "5", "9", "up", Map#{"opened" => "b3_crystal_e"}));
-        Assert.assertEq(expected = (Some(false), false), (Fixtures.isOpenedOf("mine_b3", "b3_crystal_e", after), Fixtures.isFlagSetOf("b3_crystals", after)))
+        Assert.assertEq(expected = (Some(false), false), (Fixtures.openedOf("mine_b3", "b3_crystal_e", after), Fixtures.isFlagSetOf("b3_crystals", after)))
 
     /// 南の岸（16, 21）から湖へは、旗 b3_crystals が立つと飛び石（16, 20）へ進め、立つ前は進めない。
     @Test
@@ -216,7 +216,7 @@ mod TestMine {
         let h = Fixtures.started("talk", Map#{"node" => "MimicWon", "map" => "mine_b3", "x" => "30", "y" => "26", "facing" => "down",
                                               "party" => "luka,mina,toto", "quest" => "accepted", "flags" => "b3_room", "gold" => "0"});
         let sent = Fixtures.play(Fixtures.confirmEach(3), h);
-        Assert.assertEq(expected = (300, Some(true)), (Fixtures.goldOf(sent), Fixtures.isOpenedOf("mine_b3", "b3_mimic", sent)))
+        Assert.assertEq(expected = (300, Some(true)), (Fixtures.goldOf(sent), Fixtures.openedOf("mine_b3", "b3_mimic", sent)))
 
     /// ミナの父に話して会話を送り切ると、仲間全員の HP が最大に戻る（<<heal>>）。
     @Test

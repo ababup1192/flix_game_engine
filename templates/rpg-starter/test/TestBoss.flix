@@ -65,7 +65,7 @@ mod TestBoss {
             |> Option.map(b3 -> Resources.of(res, World.placeField(b3, { x = 16, y = 5 }, Dir4.Dir4.Up, wiped#world)));
         let again = back |> Option.map(h -> reportWith(6, h));
         Assert.assertEq(expected = (Some("village"), Quest.Quest.Accepted, Some(false), Some("Battle")),
-            (Fixtures.mapOf(wiped), Fixtures.questOf(wiped), Fixtures.isOpenedOf("mine_b3", "b3_boss", wiped),
+            (Fixtures.mapOf(wiped), Fixtures.questOf(wiped), Fixtures.openedOf("mine_b3", "b3_boss", wiped),
              again |> Option.map(h -> "${World.sceneKindOf(h#world)}")))
 
     // ══════════════════════════════════════════════════════
@@ -81,7 +81,7 @@ mod TestBoss {
         let after = Fixtures.play(Fixtures.confirmEach(8), h);
         let arrival = Fixtures.exitOf("mine_b3", "to_surface", h) |> Option.map(e -> (e#to, (e#spawnX, e#spawnY)));
         Assert.assertEq(expected = (Quest.Quest.BossDown, Some(true), arrival),
-            (Fixtures.questOf(after), Fixtures.isOpenedOf("mine_b3", "b3_boss", after),
+            (Fixtures.questOf(after), Fixtures.openedOf("mine_b3", "b3_boss", after),
              Fixtures.mapOf(after) |> Option.flatMap(map -> Fixtures.heroOf(after) |> Option.map(hero -> (map, fst(hero))))))
 
     /// 歩いては通らない出口（edge = none）はどのマスにも置かれない（着いても端から出ても移らない）。

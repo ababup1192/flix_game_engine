@@ -192,14 +192,14 @@ mod TestWorldMap {
     /// 開けた宝箱は旗が立つ。
     @Test
     def testChestRaisesItsFlag(): Unit \ Assert + Fs.FileRead =
-        Assert.assertEq(expected = Some(true), Fixtures.isOpenedOf("mine_b1", "b1_kawa", Fixtures.play(Fixtures.tap(Fixtures.confirm()), facingTheChest())))
+        Assert.assertEq(expected = Some(true), Fixtures.openedOf("mine_b1", "b1_kawa", Fixtures.play(Fixtures.tap(Fixtures.confirm()), facingTheChest())))
 
     /// メニューの しらべる でも宝箱が開く（Root の右下）。
     @Test
     def testSearchFromTheMenuOpensTheChest(): Unit \ Assert + Fs.FileRead =
         let keys = Fixtures.tap(Fixtures.cancel()) ::: Fixtures.tap(Fixtures.down()) ::: Fixtures.tap(Fixtures.down()) :::
                    Fixtures.tap(Fixtures.right()) ::: Fixtures.tap(Fixtures.confirm());
-        Assert.assertEq(expected = Some(true), Fixtures.isOpenedOf("mine_b1", "b1_kawa", Fixtures.play(keys, facingTheChest())))
+        Assert.assertEq(expected = Some(true), Fixtures.openedOf("mine_b1", "b1_kawa", Fixtures.play(keys, facingTheChest())))
 
     /// B3 の扉 b3_door の下（16, 6）で上を向いた所（ふくろは空）。
     def facingTheDoor(): Fixtures.Run \ Fs.FileRead =
@@ -208,13 +208,13 @@ mod TestWorldMap {
     /// 鍵が無いと扉は開かない（旗は立たない）。
     @Test
     def testDoorStaysShutWithoutTheKey(): Unit \ Assert + Fs.FileRead =
-        Assert.assertEq(expected = Some(false), Fixtures.isOpenedOf("mine_b3", "b3_door", Fixtures.play(Fixtures.tap(Fixtures.confirm()), facingTheDoor())))
+        Assert.assertEq(expected = Some(false), Fixtures.openedOf("mine_b3", "b3_door", Fixtures.play(Fixtures.tap(Fixtures.confirm()), facingTheDoor())))
 
     /// 鍵（Doc の key）が有ると扉が開いて旗が立つ。
     @Test
     def testDoorOpensWithTheKey(): Unit \ Assert + Fs.FileRead =
         let h = Fixtures.withDoorKey("mine_b3", "b3_door", facingTheDoor());
-        Assert.assertEq(expected = Some(true), Fixtures.isOpenedOf("mine_b3", "b3_door", Fixtures.play(Fixtures.tap(Fixtures.confirm()), h)))
+        Assert.assertEq(expected = Some(true), Fixtures.openedOf("mine_b3", "b3_door", Fixtures.play(Fixtures.tap(Fixtures.confirm()), h)))
 
     /// 開いた扉のマスへは歩いて入れる（知らせを閉じてから上へ 1 マス）。
     @Test

@@ -217,7 +217,7 @@ mod Fixtures {
         Map.get(map, h#resources#maps) |> Option.flatMap(doc -> List.find(o -> o#id == id, MapDoc.rec(doc)#objects))
 
     /// マップの id の宝箱・扉を開けたか（マップが無ければ None）。
-    pub def isOpenedOf(map: String, id: String, h: Run): Option[Bool] =
+    pub def openedOf(map: String, id: String, h: Run): Option[Bool] =
         MapDoc.idOf(h#resources#maps, map) |> Option.map(m -> Progress.isOpened(m, id, h#world#progress))
 
     /// マップの id の出入口（無ければ None）。
@@ -395,8 +395,9 @@ mod Fixtures {
     /// マップの名前の順に、そのマップへ入る出入口の着くマスに立った時の曲。
     pub def fieldTracksOf(res: Res.Res): List[Option[Bgm.Track]] \ Fs.FileRead =
         let arrivals = res#maps |> Map.valuesOf |> List.flatMap(m -> MapDoc.rec(m)#exits) |> List.map(e -> (e#to, (e#spawnX, e#spawnY))) |> List.toMap;
+        let built = app();
         MapDoc.names() |> List.map(name -> Map.get(name, arrivals) |> Option.flatMap(cell -> {
-            let h = started("field", Map#{"map" => name, "x" => Int32.toString(fst(cell)), "y" => Int32.toString(snd(cell))});
+            let h = App.startOrBug(built, "field", Map#{"map" => name, "x" => Int32.toString(fst(cell)), "y" => Int32.toString(snd(cell))});
             Controls.trackOf(h#resources, h#world)
         }))
 
