@@ -11,7 +11,7 @@ mod TestPostStackReuse {
 
     def inputOf(world: List[Render.PlacedItem]): PostStack.BuildInput = { size = size(), clear = Color.rgb(0.0, 0.0, 0.0), world = world }
 
-    def bloom(): PostStack.Bloom = { threshold = 1.0, smoothness = 0.5, size = 0.04, strength = 0.6 }
+    def bloom(): PostStack.Bloom = { threshold = 1.0, smoothness = 0.5, size = 0.04, strength = 0.6, source = PostStack.BloomSource.Luminance }
 
     def vignette(): PostStack.Vignette = PostStack.vignette()
 
