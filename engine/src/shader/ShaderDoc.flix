@@ -197,6 +197,13 @@ pub mod ShaderDoc {
         /// 3D のメッシュに塗る時の、画素の頂点の色の chan の成分（R・G・B は 0..1。A はいつも 1）。置いた物の tint は入らない
         /// （tint は材質の色の後で掛かる）。uv の変換を受けない。2D の面では 1。
         case VertexColor({ chan = TexChan })
+        /// 不透明の物を描き終えた時の画面の色の chan 成分を、この画素の位置から (法線マップの傾き × refraction + (dx, dy)) だけずらして読んだ値
+        /// （Unity の Scene Color。ガラス・氷・陽炎の板の向こうを歪める）。3D の材質だけが読め、2D の Spec・後がけ・ビルボードと、
+        /// 写しを作れない場面では 0。写しを読む材質は不透明の後に描かれ、影の地図に描かれない。
+        case SceneColor({ chan = TexChan, refraction = Float64, dx = Field, dy = Field })
+        /// この画素から奥の不透明な面までの目からの距離（場面の長さ。Unity の Scene Depth Difference）。vertical なら縦の深さ。
+        /// 読めない所（2D・後がけ・ビルボード・写しを作れない場面・奥に何も無い画素）では 1000。柔らかい粒子（床に刺さる線を薄くする）や水の厚みに使う。
+        case SceneDepthDifference({ vertical = Bool })
     }
 
     /// 面の色（rgb）。
@@ -411,6 +418,8 @@ pub mod ShaderDoc {
             case Field.World(_)        => acc1
             case Field.Normal(_)       => acc1
             case Field.VertexColor(_)  => acc1
+            case Field.SceneColor(sc)  => foldField(f, foldField(f, acc1, sc#dx), sc#dy)
+            case Field.SceneDepthDifference(_) => acc1
         }
 
     /// Spec の tex / blur が読むテクスチャ名を f で書き換える（形は変えない）。
@@ -489,6 +498,8 @@ pub mod ShaderDoc {
             case Field.World(_)        => field
             case Field.Normal(_)       => field
             case Field.VertexColor(_)  => field
+            case Field.SceneColor(sc)  => Field.SceneColor({ dx = go(sc#dx), dy = go(sc#dy) | sc })
+            case Field.SceneDepthDifference(_) => field
         };
         node(filter, rebuilt)
 
@@ -612,6 +623,8 @@ pub mod ShaderDoc {
             case Field.World(_)        => None
             case Field.Normal(_)       => None
             case Field.VertexColor(_)  => None
+            case Field.SceneColor(_)   => None
+            case Field.SceneDepthDifference(_) => None
         }
 
     /// 負の指数の pow の底の下限（GLSL と CPU が同じ値を読む）。
@@ -708,6 +721,15 @@ pub mod ShaderDoc {
             dx = Field.Bin({ op = BinOp.Sub, a = Field.World({ axis = onU }), b = Field.Uv({ axis = Axis.U }) }),
             dy = Field.Bin({ op = BinOp.Sub, a = Field.World({ axis = onV }), b = Field.Uv({ axis = Axis.V }) }),
             of = field })
+
+    /// 材質（Spec と emission と metallicRoughness）が SceneColor か SceneDepthDifference（不透明の写し）を読むか。
+    /// 読む材質は不透明の後に描かれ、影の地図に描かれない。
+    pub def readsOpaqueCopy(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade]): Bool =
+        materialFields(spec, emission, metallicRoughness) |> List.exists(field -> foldField((found, f) -> match f {
+            case Field.SceneColor(_)           => true
+            case Field.SceneDepthDifference(_) => true
+            case _                             => found
+        }, false, field))
 
     /// Spec が World か Normal を読むか（2D の面に置くと 0 になるので知らせる物）。
     pub def usesWorld3d(spec: Spec): Bool =

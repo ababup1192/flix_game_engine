@@ -3,6 +3,17 @@
 pub mod Scene3d.Internal.Instances {
     use Scene3d.{Billboard3d, BillboardFields, Instance3d, InstanceData, InstanceFields, Lightmap, Scene3dCmd, StaticGroup, billboardFieldsOf, billboardShadowMinFlat, billboardShadowOffsetOf, instanceFieldsOf, scene, shadowCasterFieldsOf, staticGroupFieldsOf}
 
+    /// 置いた物が影の地図（太陽・スポット・点光源）に描かれるか: withInstanceCastShadows が偽でなく、材質が奥の透ける読み（SceneColor・SceneDepthDifference）を持たない。
+    /// 奥が透けて見える物（水・ガラス）は影を落とさない方が正しく、書き忘れの余地が無いよう Spec から決める。
+    // WhyNot: 映り込みだけの材質（Reflections.ScreenSpace）は外さない — 床・壁・車の下の影は消えない。
+    pub def castsShadowFields(f: InstanceFields): Bool = f#castShadows and not seesThroughOf(f)
+
+    /// 置いた物の材質が奥の透ける読みを持つか（材質の値ごとに初めて読んだ時に求めた Lazy）。
+    def seesThroughOf(f: InstanceFields): Bool = match f#material {
+        case None    => false
+        case Some(m) => force Scene3d.materialFieldsOf(m)#seesThrough
+    }
+
     pub def skinningOfFields(r: InstanceFields): Option[Pose3d.Pose3d] =
         Option.flatMap(p -> Option.flatMap(top ->
             if (top < Pose3d.jointCount(p)) Some(p) else None, Mesh3d.maxSkinJoint(r#mesh)), r#pose)

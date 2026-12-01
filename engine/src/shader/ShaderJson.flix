@@ -29,7 +29,7 @@
 pub mod ShaderJson {
     import java.math.{BigDecimal => JBigDecimal}
     use Util.Json.Json
-    use Util.Json.Json.{JObject, JArray, JNumber, JString}
+    use Util.Json.Json.{JObject, JArray, JNumber, JString, JBool}
     use Util.Json.JsonError
     use Util.Json.JsonError.JsonError.Decode
     use Util.Json.JsonError.DecodeErrorKind.TypeMismatch
@@ -482,6 +482,20 @@ pub mod ShaderJson {
                 forM (axis <- parseAxis3(m)) yield ShaderDoc.Field.Normal({ axis = axis })
             case "vertexColor" =>
                 forM (chan <- parseChan(m)) yield ShaderDoc.Field.VertexColor({ chan = chan })
+            case "sceneColor" =>
+                forM (
+                    chan       <- parseChan(m);
+                    refraction <- numAt("refraction", m);
+                    dxJson     <- reqKey("dx", m);
+                    dx         <- parseField(dxJson);
+                    dyJson     <- reqKey("dy", m);
+                    dy         <- parseField(dyJson)
+                ) yield ShaderDoc.Field.SceneColor({ chan = chan, refraction = refraction, dx = dx, dy = dy })
+            case "sceneDepthDifference" =>
+                forM (vertical <- reqKey("vertical", m) |> Result.flatMap(j -> match j {
+                    case JBool(b) => Ok(b)
+                    case _        => Err(err("'vertical' must be a boolean"))
+                })) yield ShaderDoc.Field.SceneDepthDifference({ vertical = vertical })
             case other => Err(err("unknown field kind: '${other}'"))
         }
 
@@ -851,6 +865,11 @@ pub mod ShaderJson {
                 JObject(Map#{ "kind" => JString("normal"), "axis" => JString(axis3Str(n#axis)) })
             case ShaderDoc.Field.VertexColor(vc) =>
                 JObject(Map#{ "kind" => JString("vertexColor"), "chan" => JString(chanStr(vc#chan)) })
+            case ShaderDoc.Field.SceneColor(sc) =>
+                JObject(Map#{ "kind" => JString("sceneColor"), "chan" => JString(chanStr(sc#chan)), "refraction" => num(sc#refraction),
+                              "dx" => fieldToJson(sc#dx), "dy" => fieldToJson(sc#dy) })
+            case ShaderDoc.Field.SceneDepthDifference(sd) =>
+                JObject(Map#{ "kind" => JString("sceneDepthDifference"), "vertical" => JBool(sd#vertical) })
         }
 
     def filterStr(f: ShaderDoc.FilterMode): String =

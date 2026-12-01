@@ -577,7 +577,7 @@ pub mod SoftRaster3d {
         SoftRaster3d.PointShadows.withSceneLighting(pointShadows, picked, compileLinearLights(picked#environment, picked#pointLights, picked#spotLights, shadow, sun))
 
     /// 置いた物が影の地図に描かれるか（withInstanceCastShadows）。
-    def castsShadow(p: Placed): Bool = p#fields#castShadows
+    def castsShadow(p: Placed): Bool = Scene3d.Internal.Instances.castsShadowFields(p#fields)
 
     /// 置いた物の材質が両面（doubleSided）か。
     def isDoubleSided(p: Placed): Bool =

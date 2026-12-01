@@ -567,6 +567,9 @@ pub mod ShaderEval {
             case ShaderDoc.Field.World(w)       => Node.Ref(inputIndex(false, w#axis))
             case ShaderDoc.Field.Normal(n)      => Node.Ref(inputIndex(true, n#axis))
             case ShaderDoc.Field.VertexColor(vc) => vertexColorNode(vc#chan)
+            // 写しを読める描き手（C1 の描き手）が入るまで、読めない所の値（SceneColor 0・SceneDepthDifference 1000）。
+            case ShaderDoc.Field.SceneColor(_)   => Node.Const(0.0)
+            case ShaderDoc.Field.SceneDepthDifference(_) => Node.Const(1000.0)
         }
 
     /// 絵 img を読むぼかしの節（amount は組み直した場）。

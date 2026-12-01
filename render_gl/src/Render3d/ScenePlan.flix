@@ -292,7 +292,7 @@ mod Render3d.ScenePlan {
     }
 
     /// 置いた物 i の影を影の地図に描くか（withInstanceCastShadows）。持ち越す集まりの影の束から外す物を選ぶ。
-    def castsShadow(i: Scene3d.Instance3d): Bool = Scene3d.instanceFieldsOf(i)#castShadows
+    def castsShadow(i: Scene3d.Instance3d): Bool = Scene3d.Internal.Instances.castsShadowFields(Scene3d.instanceFieldsOf(i))
 
     /// groupCarried の作りかけを始める（まだ 1 つも分けない）。
     pub def startCarried(planner: Planner, coverage: Bool, scene: Scene3d.Scene3dCmd, items: List[Scene3d.Instance3d]): CarriedGrouping \ IO =
@@ -713,11 +713,11 @@ mod Render3d.ScenePlan {
 
     // ── 影 ──
 
-    /// 影の地図に描く物か（半透明でなく、withInstanceCastShadows が偽でない）。
+    /// 影の地図に描く物か（半透明でなく、withInstanceCastShadows が偽でなく、奥の透ける読みの材質でない）。
     // WhyNot: 閉包を作らず名前の付いた関数のまま filter に渡す — 置いた物ごとに通る道で、毎コマ閉包を作らない。
     def isShadowCasting(i: Scene3d.Instance3d): Bool =
         let f = Scene3d.instanceFieldsOf(i);
-        f#castShadows and not Scene3d.isBlendedFields(f)
+        Scene3d.Internal.Instances.castsShadowFields(f) and not Scene3d.isBlendedFields(f)
 
     /// 影を落とす光（スポットと太陽）ごとに、影の地図を描く batch を分ける。スポットの次に太陽。無ければ空。
     /// 太陽を使えない理由（Scene3d.directionalLightWarning）は、影の有無に関わらずここで鍵ごとに初回 1 回だけ知らせる（場面ごとにここを通る）。

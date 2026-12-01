@@ -231,6 +231,9 @@ pub mod ShaderGen.Internal.SpecKey {
             case (Field.World(ra), Field.World(rb))               => ra#axis == rb#axis
             case (Field.Normal(ra), Field.Normal(rb))             => ra#axis == rb#axis
             case (Field.VertexColor(ra), Field.VertexColor(rb))   => ra#chan == rb#chan
+            case (Field.SceneColor(ra), Field.SceneColor(rb))     =>
+                ra#chan == rb#chan and ra#refraction == rb#refraction and eqField(ix, ra#dx, rb#dx) and eqField(ix, ra#dy, rb#dy)
+            case (Field.SceneDepthDifference(ra), Field.SceneDepthDifference(rb)) => ra#vertical == rb#vertical
             case (Field.TexBlur(ra), Field.TexBlur(rb))           =>
                 ix(ra#name, rb#name) and ra#chan == rb#chan and eqVec2(ra#radius, rb#radius)
                     and ra#taps == rb#taps and eqField(ix, ra#amount, rb#amount)
@@ -382,6 +385,8 @@ pub mod ShaderGen.Internal.SpecKey {
             case Field.Normal(_)       => 38i64
             case Field.VertexColor(_)  => 39i64
             case Field.RectSize(_)     => 40i64
+            case Field.SceneColor(_)   => 41i64
+            case Field.SceneDepthDifference(_) => 42i64
         }
 
     // WhyNot: 呼ぶ所へインラインさせない — hashMaterial・hashShade へ展開されて 8,000 バイトを超え、JVM が JIT しない（毎コマ材質を組み直すゲームでは材質ごとに通る）。
@@ -451,6 +456,8 @@ pub mod ShaderGen.Internal.SpecKey {
             case Field.Normal(r)       => hashShown(tok, r#axis)
             case Field.VertexColor(r)  => hashShown(tok, r#chan)
             case Field.RectSize(r)     => hashShown(tok, r#axis)
+            case Field.SceneColor(r)   => hashShown(tok, r#chan); fl(r#refraction); sub(r#dx); sub(r#dy)
+            case Field.SceneDepthDifference(r) => i(if (r#vertical) 1 else 0)
             case _                     => ()
         }
 }

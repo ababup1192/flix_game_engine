@@ -12,7 +12,8 @@ pub mod Scene3d.Internal.MaterialBuild {
     pub def withShaderKeys(r: MaterialFields): MaterialFields =
         let (spec, emission, metallicRoughness) = (r#spec, r#emission, r#metallicRoughnessShade);
         { shaderHash = lazy HashCollisionTest.maskHash(ShaderGen.hashMaterial(spec, emission, metallicRoughness)),
-          texReads = lazy ShaderDoc.materialTexReads(spec, emission, metallicRoughness) | r }
+          texReads = lazy ShaderDoc.materialTexReads(spec, emission, metallicRoughness),
+          seesThrough = lazy ShaderDoc.readsOpaqueCopy(spec, emission, metallicRoughness) | r }
 
     pub def withMetallicRoughnessOf(mr: MetallicRoughness, r: MaterialFields): Material3d =
         let shade = metallicRoughnessShadeOf(mr#texture, r#occlusion);

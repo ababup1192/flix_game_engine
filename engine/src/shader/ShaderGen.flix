@@ -800,6 +800,9 @@ pub mod ShaderGen {
             case ShaderDoc.Field.World(w)  => scene3dRead(worldKey(), w#axis, env)
             case ShaderDoc.Field.Normal(n) => scene3dRead(normalKey(), n#axis, env)
             case ShaderDoc.Field.VertexColor(vc) => vertexColorRead(vc#chan, env)
+            // 写しを読める描き手（C1 の描き手）が入るまで、読めない所の値（SceneColor 0・SceneDepthDifference 1000）。
+            case ShaderDoc.Field.SceneColor(_)   => "0.0"
+            case ShaderDoc.Field.SceneDepthDifference(_) => "1000.0"
             // 2D の面の頂点の uniform と同じ値（design の px）。使う Spec だけ fragment が宣言する（usesRectSize）。3D の材質では読めない（compile3d が止める）。
             case ShaderDoc.Field.RectSize(rs) =>
                 let axis = match rs#axis {
