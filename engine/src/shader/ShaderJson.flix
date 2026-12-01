@@ -474,6 +474,8 @@ pub mod ShaderJson {
                     ok   <- if (ShaderDoc.paramNameOk(name)) Ok(name)
                             else Err(err("param name must be letters, digits or '_' (got '${name}')"))
                 ) yield ShaderDoc.Field.Param({ name = ok })
+            case "rectSize" =>
+                forM (axis <- parseAxis(m)) yield ShaderDoc.Field.RectSize({ axis = axis })
             case "world" =>
                 forM (axis <- parseAxis3(m)) yield ShaderDoc.Field.World({ axis = axis })
             case "normal" =>
@@ -841,6 +843,8 @@ pub mod ShaderJson {
                               "of" => fieldToJson(sm#of) })
             case ShaderDoc.Field.Param(pm) =>
                 JObject(Map#{ "kind" => JString("param"), "name" => JString(pm#name) })
+            case ShaderDoc.Field.RectSize(rs) =>
+                JObject(Map#{ "kind" => JString("rectSize"), "axis" => JString(axisStr(rs#axis)) })
             case ShaderDoc.Field.World(w) =>
                 JObject(Map#{ "kind" => JString("world"), "axis" => JString(axis3Str(w#axis)) })
             case ShaderDoc.Field.Normal(n) =>

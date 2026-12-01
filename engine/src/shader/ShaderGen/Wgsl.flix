@@ -93,6 +93,10 @@ pub mod ShaderGen.Wgsl {
     /// materialOcclusion は ShaderGen.compile3d と同じ（真なら SgMaterial の metalRough は vec3f・z = AO）。
     pub def compile3d(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool,
                       group: Int32): MaterialWgsl =
+        ShaderDoc.requireNoRectSize(spec, emission, metallicRoughness, compile3dUnchecked(spec, emission, metallicRoughness, materialOcclusion, group))
+
+    def compile3dUnchecked(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool,
+                           group: Int32): MaterialWgsl =
         let reads = ShaderDoc.materialTexReads(spec, emission, metallicRoughness);
         let params = ShaderDoc.materialParamNames(spec, emission, metallicRoughness);
         let readsTextures = not List.isEmpty(reads);

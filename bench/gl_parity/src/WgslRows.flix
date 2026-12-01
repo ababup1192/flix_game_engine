@@ -75,6 +75,7 @@ mod WgslRows {
         ("texSize", Field.TexSize({ name = "b", axis = Axis.U })) ::
         ("samplerLinear", Field.Sampler({ filter = FilterMode.Linear, of = Field.Tex({ name = "c", chan = TexChan.A }) })) ::
         ("param", Field.Param({ name = "p" })) ::
+        ("rectSize", Field.RectSize({ axis = Axis.U })) ::
         ("world", Field.World({ axis = Axis3.Y })) ::
         ("vertexColor", Field.VertexColor({ chan = TexChan.R })) :: Nil
 
@@ -129,6 +130,11 @@ mod WgslRows {
     def texturesOf(reads: List[(String, FilterMode)]): List[RowTexture] =
         List.mapWithIndex((k, rf) -> textureOf(k, "uTex${k}", snd(rf)), reads)
 
+    /// RectSize を読む行の面の大きさ（design の px）。
+    def rectWidth(): Float64 = 96.0
+
+    def rectHeight(): Float64 = 48.0
+
     def paramValue(k: Int32): Float64 = 0.3 + 0.17 * Int32.toFloat64(k)
 
     /// 画素 i の uv（GLSL と WGSL で同じ式）。
@@ -153,6 +159,7 @@ mod WgslRows {
 
     def surfaceGlUniforms(spec: ShaderDoc.Spec): List[(String, RowUniform)] =
         ("uTime", RowUniform.FloatValue(time())) :: ("uAlpha", RowUniform.FloatValue(1.0)) ::
+        (if (ShaderDoc.usesRectSize(spec)) ("uRectSize", RowUniform.Vec2Value(rectWidth(), rectHeight())) :: Nil else Nil) :::
         List.mapWithIndex((k, _) -> ("uParam${k}", RowUniform.FloatValue(paramValue(k))), ShaderDoc.paramNames(spec)) :::
         List.mapWithIndex((k, _) -> ("uTexFlip${k}", RowUniform.FloatValue(0.0)), ShaderDoc.texReads(spec))
 
@@ -160,6 +167,8 @@ mod WgslRows {
     def slotValue(levels: Int32, slot: ShaderGen.Wgsl.UniformSlot): Float64 = match slot {
         case ShaderGen.Wgsl.UniformSlot.Time         => time()
         case ShaderGen.Wgsl.UniformSlot.Alpha        => 1.0
+        case ShaderGen.Wgsl.UniformSlot.RectSizeX    => rectWidth()
+        case ShaderGen.Wgsl.UniformSlot.RectSizeY    => rectHeight()
         case ShaderGen.Wgsl.UniformSlot.TexLevels(_) => Int32.toFloat64(levels)
         case ShaderGen.Wgsl.UniformSlot.Param(k)     => paramValue(k)
         case _                                       => 0.0

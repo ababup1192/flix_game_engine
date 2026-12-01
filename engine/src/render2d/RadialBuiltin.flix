@@ -26,7 +26,7 @@ pub mod RadialBuiltin {
     /// 翳りは darkPixels を使う。
     pub def lightPixels(): Vector[Int32] =
         pixels((x, y) -> {
-            let v = toByte(falloff(normalizedRadius(x, y)));
+            let v = toByte(Num.smoothFalloff(normalizedRadius(x, y)));
             let v2 = (v * v + 127) / 255;
             argb(255, v2, v2, v2)
         })
@@ -37,7 +37,7 @@ pub mod RadialBuiltin {
     /// Add に使うと常に明るく足されて翳りにならない — Multiply 専用。
     pub def darkPixels(): Vector[Int32] =
         pixels((x, y) -> {
-            let v = toByte(1.0 - falloff(normalizedRadius(x, y)));
+            let v = toByte(1.0 - Num.smoothFalloff(normalizedRadius(x, y)));
             argb(255, v, v, v)
         })
 
@@ -49,13 +49,6 @@ pub mod RadialBuiltin {
             Array.put(pixelOf(Int32.remainder(i, s), i / s), i, buf), buf);
         Array.toVector(buf)
     }
-
-    /// 中心 0 → 縁 1 の距離 t を濃さ 0..1 へ写す減衰（smoothstep: x²(3−2x)、x = 1−t）。
-    /// 直線減衰にしないのは、縁で傾きが 0 にならず正方形の輪郭が急な切り替わりとして
-    /// 見えてしまうため（engine_world の Render.glowAt とも同じ式で、絵の系統が揃う）。
-    def falloff(t: Float64): Float64 =
-        let x = Num.clamp01(1.0 - t);
-        x * x * (3.0 - 2.0 * x)
 
     /// 画素 (x, y) の、テクスチャ中心からの距離を 0（中心）→ 1（縁）に正規化した値。
     def normalizedRadius(x: Int32, y: Int32): Float64 =

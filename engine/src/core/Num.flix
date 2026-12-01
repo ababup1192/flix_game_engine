@@ -11,6 +11,14 @@ pub mod Num {
     pub def clamp01(x: Float64): Float64 =
         Float64.max(0.0, Float64.min(1.0, x))
 
+    /// 中心 0 → 縁 1 の距離 t を濃さ 0..1 へ写す減衰（x = 1−t を 0..1 に収めて x²(3−2x)）。
+    /// t=0 で 1・t=1 で 0 になり、両端の傾きが 0 なので縁が急な切り替わりに見えない
+    /// （直線減衰だと縁の傾きが残り、正方形の輪郭が見えてしまう）。
+    /// 0 → 1 に上がる lo/hi つきの smoothstep とは向きが逆なので、その名前は使わない。
+    pub def smoothFalloff(t: Float64): Float64 =
+        let x = clamp01(1.0 - t);
+        x * x * (3.0 - 2.0 * x)
+
     /// lo 以上 hi 以下に収める。lo > hi のときは lo を返す（範囲が無いので下端に丸める）。
     pub def clamp(lo: Float64, hi: Float64, x: Float64): Float64 =
         Float64.max(lo, Float64.min(hi, x))

@@ -64,6 +64,7 @@ mod TestShaderGenFieldKinds {
         :: Field.World({ axis = Axis3.Y })
         :: Field.Normal({ axis = Axis3.Z })
         :: Field.VertexColor({ chan = TexChan.R })
+        :: Field.RectSize({ axis = Axis.V })
         :: Nil
 
     /// 全部の種類を bindings に並べた材質（鍵の値を固定する相手）。
@@ -81,6 +82,7 @@ mod TestShaderGenFieldKinds {
         :: ("TexBlur.taps",     base, blur(TexChan.B, 1.0, 2.0, 7, c(0.5)))
         :: ("TexBlur.amount",   base, blur(TexChan.B, 1.0, 2.0, 5, c(0.75)))
         :: ("TexSize.axis",     Field.TexSize({ name = "b", axis = Axis.U }), Field.TexSize({ name = "b", axis = Axis.V }))
+        :: ("RectSize.axis",    Field.RectSize({ axis = Axis.U }), Field.RectSize({ axis = Axis.V }))
         :: ("VertexColor.chan", Field.VertexColor({ chan = TexChan.R }), Field.VertexColor({ chan = TexChan.A }))
         :: Nil
 
@@ -112,5 +114,5 @@ mod TestShaderGenFieldKinds {
     /// 全部の種類を持つ材質の鍵の値（ShaderGen の書き方を替えても変わらない事を見る）。
     @Test
     def testAllKindsHashIsPinned(): Unit \ Assert =
-        Assert.assertEq(expected = -4558135234618744269i64, ShaderGen.hashMaterial(allKindsSpec(), None, None))
+        Assert.assertEq(expected = -1128566935676417587i64, ShaderGen.hashMaterial(allKindsSpec(), None, None))
 }

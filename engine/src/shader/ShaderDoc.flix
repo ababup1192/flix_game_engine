@@ -175,6 +175,10 @@ pub mod ShaderDoc {
         /// `Div(Const(1), TexSize)` で作る。縮んだ Pass は縮んだ後の数・3D の材質の中では段 0 の数。無い名前は 0（Div で割れば 0）。
         /// 読みとして数える（texReads に Nearest で入り、同じ名前の tex / blur があればその sampler に相乗りする）。
         case TexSize({ name = String, axis = Axis })
+        /// 今塗っている面（rect）の axis（U = 幅・V = 高さ）の大きさ（design の px。窓の実画素ではない）。`Uv × RectSize` で面の左上から数えた px になり、
+        /// 面の大きさが違っても同じ px の模様（市松・ディザの目）が書ける。PostStack の全画面の段では design の大きさ（`fullFill(size, …)` の size）。
+        /// 3D の材質には rect が無いので読めない（0 で黙って模様が潰れるのを避けるため、Scene3d の材質を組む時に止める）。
+        case RectSize({ axis = Axis })
         /// of の中の tex / blur を filter の補間で読む（Unity Shader Graph の Sampler State 節）。入れ子なら内側が勝つ。
         /// use（shared）の中までは届かない — use は基準 uv で 1 回だけ評価する決まりと同じで、shared の側に自分の sampler を書く。
         case Sampler({ filter = FilterMode, of = Field })
@@ -401,6 +405,7 @@ pub mod ShaderDoc {
             case Field.Shift(sh)       => foldField(f, foldField(f, foldField(f, acc1, sh#dx), sh#dy), sh#of)
             case Field.TexBlur(bl)     => foldField(f, acc1, bl#amount)
             case Field.TexSize(_)      => acc1
+            case Field.RectSize(_)     => acc1
             case Field.Sampler(sm)     => foldFieldScoped(f, sm#filter, acc1, sm#of)
             case Field.Param(_)        => acc1
             case Field.World(_)        => acc1
@@ -478,6 +483,7 @@ pub mod ShaderDoc {
             case Field.Shift(sh)       => Field.Shift({ dx = go(sh#dx), dy = go(sh#dy), of = go(sh#of) })
             case Field.TexBlur(bl)     => Field.TexBlur({ amount = go(bl#amount) | bl })
             case Field.TexSize(_)      => field
+            case Field.RectSize(_)     => field
             case Field.Sampler(sm)     => Field.Sampler({ of = rewriteFieldScoped(node, sm#filter)(sm#of) | sm })
             case Field.Param(_)        => field
             case Field.World(_)        => field
@@ -600,6 +606,7 @@ pub mod ShaderDoc {
             case Field.Tex(_)          => None
             case Field.TexBlur(_)      => None
             case Field.TexSize(_)      => None
+            case Field.RectSize(_)     => None
             case Field.Sampler(_)      => None
             case Field.Param(_)        => None
             case Field.World(_)        => None
@@ -633,6 +640,77 @@ pub mod ShaderDoc {
             case Field.Bin(bn) => found or bn#op == BinOp.Div
             case _             => found
         }, false, field))
+
+    /// Spec が RectSize を読むか（GLSL の fragment が uRectSize を宣言するか）。
+    pub def usesRectSize(spec: Spec): Bool =
+        fieldsOf(spec) |> List.exists(containsRectSize)
+
+    /// Spec の RectSize を、面の大きさ size（design の px）の Const に置き換える。描き出し（CPU）はこれを通した Spec を評価する
+    /// （bindParams と同じ道で、DrawHash の鍵にも大きさが入る）。GL と WebGPU は Spec を置き換えず、面の rect の uniform を読む。
+    pub def bindRectSize(size: Vec2.Vec2, spec: Spec): Spec =
+        if (not usesRectSize(spec)) spec
+        else mapSpecFields(rewriteField(node -> match node {
+            case Field.RectSize(rs) => Field.Const(match rs#axis {
+                case Axis.U => size#x
+                case Axis.V => size#y
+            })
+            case other              => other
+        }), spec)
+
+    def containsRectSize(field: Field): Bool =
+        foldField((found, f) -> match f {
+            case Field.RectSize(_) => true
+            case _                 => found
+        }, false, field)
+
+    /// 4×4 の Bayer のしきい値の場（Dither.bayer4 と同じ表。(行列の値 + 0.5) ÷ 16）。px・py は画素の座標（design の px）の場で、
+    /// 面の左上から数えるなら `Bin(Mul, Uv(U), RectSize(U))` と `Bin(Mul, Uv(V), RectSize(V))`。負でも Dither と同じ周期で並ぶ。
+    /// 模様の原点は面の左上なので、隣り合う 2 つの面では目がずれる。そろえたい時は面の位置を Param で渡し、px・py に足す。
+    /// `Bin(Step, しきい値, 値)` や `Quantize` と組むとディザの段々の面になる。
+    /// WhyNot: Field の case にしない — Un(Floor)・Un(Fract)・四則でビットを取り出して組めるので、3 つの描き手を直さずに済む。
+    pub def bayer4(px: Field, py: Field): Field =
+        bayerThreshold(bayer4Index(px, py), 1.0 / 16.0)
+
+    /// 8×8 の Bayer のしきい値の場（Dither.bayer8 と同じ表。(行列の値 + 0.5) ÷ 64）。px・py・原点は bayer4 と同じ。
+    pub def bayer8(px: Field, py: Field): Field =
+        bayerThreshold(bayer8Index(px, py), 1.0 / 64.0)
+
+    def bayerThreshold(index: Field, step: Float64): Field =
+        binOf(BinOp.Mul, binOf(BinOp.Add, index, Field.Const(0.5)), Field.Const(step))
+
+    def bayer4Index(px: Field, py: Field): Field =
+        binOf(BinOp.Add,
+              binOf(BinOp.Mul, Field.Const(4.0), bayer2Index(bitOf(px, 0.5), bitOf(py, 0.5))),
+              bayer2Index(bitOf(px, 0.25), bitOf(py, 0.25)))
+
+    def bayer8Index(px: Field, py: Field): Field =
+        binOf(BinOp.Add,
+              binOf(BinOp.Mul, Field.Const(4.0), bayer4Index(px, py)),
+              bayer2Index(bitOf(px, 0.125), bitOf(py, 0.125)))
+
+    /// 2×2 の行列 [[0, 2], [3, 1]] の (bx, by)（0 か 1）= 2bx + 3by − 4bx·by。
+    def bayer2Index(bx: Field, by: Field): Field =
+        binOf(BinOp.Sub,
+              binOf(BinOp.Add, binOf(BinOp.Mul, Field.Const(2.0), bx), binOf(BinOp.Mul, Field.Const(3.0), by)),
+              binOf(BinOp.Mul, Field.Const(4.0), binOf(BinOp.Mul, bx, by)))
+
+    /// 座標 f の整数部のあるビット（0 か 1）。unit = 2 の −(k+1) 乗（k 番目のビット）。f ÷ 2^(k+1) の小数部が 0.5 以上かで決まる。
+    def bitOf(f: Field, unit: Float64): Field =
+        Field.Un({ op = UnOp.Floor, of = binOf(BinOp.Mul, Field.Const(2.0),
+            Field.Un({ op = UnOp.Fract, of = binOf(BinOp.Mul, f, Field.Const(unit)) })) })
+
+    def binOf(op: BinOp, a: Field, b: Field): Field = Field.Bin({ op = op, a = a, b = b })
+
+    /// 材質（Spec・emission・metallicRoughness）が RectSize を読むか。
+    pub def materialUsesRectSize(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade]): Bool =
+        materialFields(spec, emission, metallicRoughness) |> List.exists(containsRectSize)
+
+    /// 3D の材質（rect の無い所）が RectSize を読んでいたら止める。読ませると 0 のまま黙って模様が潰れるので、組む時に 1 回だけ確かめる。
+    /// 戻り値 result をそのまま返す形にするのは、値を使わない呼び方だと Flix が純粋な式ごと消して止まらないため。
+    pub def requireNoRectSize(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade], result: a): a =
+        if (materialUsesRectSize(spec, emission, metallicRoughness))
+            bug!("ShaderDoc.Field.RectSize は 3D の材質では読めない（rect が無い）— 面（Item.Shader）の spec にだけ置く")
+        else result
 
     /// ベクトルの長さ。成分を並べて渡す（2 つなら xy、3 つなら xyz）。空なら 0。
     pub def lengthOf(parts: List[Field]): Field =

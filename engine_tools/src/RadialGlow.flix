@@ -24,12 +24,6 @@ pub mod RadialGlow {
     /// 0(中心)→1(縁)を素通しする既定カーブ（直線減衰）。
     pub def linearCurve(t: Float64): Float64 = Num.clamp01(1.0 - t)
 
-    /// smoothstep(3t²-2t³) で減衰する既定カーブ。縁の階調がなめらかで、
-    /// linear よりバンディングが出にくい。
-    pub def smoothstepCurve(t: Float64): Float64 =
-        let x = Num.clamp01(1.0 - t);
-        x * x * (3.0 - 2.0 * x)
-
     /// maskPixel が「穴」として使う既定の平坦部の広さ（0..1、画像半径に対する比率）。
     /// Light.singleLightItems のスケール計算がこの値を前提に「穴の実寸半径 = light#radius」
     /// を逆算するため、maskTexture を描き出す側とスケールを計算する側が同じ値を見る必要がある。

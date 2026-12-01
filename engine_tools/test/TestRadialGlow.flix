@@ -33,11 +33,11 @@ mod TestRadialGlow {
         let (aEdge, _, _, _) = channels(RadialGlow.haloPixel(RadialGlow.linearCurve, 1.0));
         Assert.assertEq(expected = true, a0 > aMid and aMid > aEdge)
 
-    // smoothstepCurve でも同じ端点（t=0→255, t=1→0）を通る。
+    // Num.smoothFalloff でも同じ端点（t=0→255, t=1→0）を通る。
     @Test
     def testHaloPixelSmoothstepEndpoints(): Unit \ Assert =
-        let centerAlpha = RadialGlow.haloPixel(RadialGlow.smoothstepCurve, 0.0) |> channels |> fst4;
-        let edgeAlpha = RadialGlow.haloPixel(RadialGlow.smoothstepCurve, 1.0) |> channels |> fst4;
+        let centerAlpha = RadialGlow.haloPixel(Num.smoothFalloff, 0.0) |> channels |> fst4;
+        let edgeAlpha = RadialGlow.haloPixel(Num.smoothFalloff, 1.0) |> channels |> fst4;
         Assert.assertEq(expected = (255, 0), (centerAlpha, edgeAlpha))
 
     // ── maskPixel: alpha は常に不透明固定、rgb だけが curve で変わる ──

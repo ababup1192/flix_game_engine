@@ -8,6 +8,18 @@ mod TestNum {
             (Num.clamp01(-3.0), Num.clamp01(0.25), Num.clamp01(9.0)))
 
     @Test
+    def testSmoothFalloffGoesFromOneToZeroAndFlattensAtBothEnds(): Unit \ Assert =
+        // 中心 1・縁 0・中間 0.5・範囲外は収める。式は x²(3−2x)（x = 1−t）。
+        Assert.assertEq(expected = (1.0, 0.5, 0.0, 1.0, 0.0),
+            (Num.smoothFalloff(0.0), Num.smoothFalloff(0.5), Num.smoothFalloff(1.0),
+             Num.smoothFalloff(-2.0), Num.smoothFalloff(5.0)))
+
+    @Test
+    def testSmoothFalloffAtQuarterMatchesTheClosedForm(): Unit \ Assert =
+        // t=0.25 → x=0.75 → 0.5625 × 1.5 = 0.84375
+        Assert.assertEq(expected = 0.84375, Num.smoothFalloff(0.25))
+
+    @Test
     def testClampFallsToLowEndWhenRangeIsEmpty(): Unit \ Assert =
         // lo > hi は範囲が無い。下端に丸める（呼び側が気付けるよう黙って通さない）。
         Assert.assertEq(expected = (2.0, 5.0), (Num.clamp(2.0, 8.0, -1.0), Num.clamp(5.0, 1.0, 3.0)))

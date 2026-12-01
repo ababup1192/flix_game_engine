@@ -236,6 +236,7 @@ pub mod ShaderGen.Internal.SpecKey {
                     and ra#taps == rb#taps and eqField(ix, ra#amount, rb#amount)
             case (Field.TexSize(ra), Field.TexSize(rb))           =>
                 ix(ra#name, rb#name) and ra#axis == rb#axis
+            case (Field.RectSize(ra), Field.RectSize(rb))         => ra#axis == rb#axis
             case _                                                => false
         }
 
@@ -380,6 +381,7 @@ pub mod ShaderGen.Internal.SpecKey {
             case Field.World(_)        => 37i64
             case Field.Normal(_)       => 38i64
             case Field.VertexColor(_)  => 39i64
+            case Field.RectSize(_)     => 40i64
         }
 
     // WhyNot: 呼ぶ所へインラインさせない — hashMaterial・hashShade へ展開されて 8,000 バイトを超え、JVM が JIT しない（毎コマ材質を組み直すゲームでは材質ごとに通る）。
@@ -448,6 +450,7 @@ pub mod ShaderGen.Internal.SpecKey {
             case Field.World(r)        => hashShown(tok, r#axis)
             case Field.Normal(r)       => hashShown(tok, r#axis)
             case Field.VertexColor(r)  => hashShown(tok, r#chan)
+            case Field.RectSize(r)     => hashShown(tok, r#axis)
             case _                     => ()
         }
 }

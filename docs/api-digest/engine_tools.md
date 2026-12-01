@@ -158,8 +158,6 @@
   `pub def maskPixel(curve: Float64 -> Float64, t: Float64): Int32`
 - 0(中心)→1(縁)を素通しする既定カーブ（直線減衰）。
   `pub def linearCurve(t: Float64): Float64`
-- smoothstep(3t²-2t³) で減衰する既定カーブ。縁の階調がなめらかで、
-  `pub def smoothstepCurve(t: Float64): Float64`
 - maskPixel が「穴」として使う既定の平坦部の広さ（0..1、画像半径に対する比率）。
   `pub def defaultHoleFrac(): Float64`
 - t が holeFrac 以下なら完全に素通し（1.0 固定）、それ以降は残り区間へ curve を

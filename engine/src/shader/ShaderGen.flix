@@ -202,6 +202,7 @@ pub mod ShaderGen {
             "out vec4 outColor;\n" ::
             "uniform float uTime;\n" ::
             "uniform float uAlpha;\n" ::
+            (if (ShaderDoc.usesRectSize(spec)) "uniform vec2 uRectSize;\n" else "") ::
             texUniformDecls(reads) ::
             paramUniformDecls(params) ::
             preludeSource() ::
@@ -243,6 +244,9 @@ pub mod ShaderGen {
     /// materialOcclusion = metallicRoughness の色の b が材質の AO（Scene3d.hasMaterialOcclusion）で、真なら materialEval の metalRough は vec3（z = AO）・
     /// 偽なら vec2（b は読まない。metalRoughWidth）。metallicRoughness が None なら materialOcclusion は見ない。
     pub def compile3d(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool): MaterialGlsl =
+        ShaderDoc.requireNoRectSize(spec, emission, metallicRoughness, compile3dUnchecked(spec, emission, metallicRoughness, materialOcclusion))
+
+    def compile3dUnchecked(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool): MaterialGlsl =
         let reads = ShaderDoc.materialTexReads(spec, emission, metallicRoughness);
         let params = ShaderDoc.materialParamNames(spec, emission, metallicRoughness);
         let readsTextures = not List.isEmpty(reads);
@@ -796,6 +800,13 @@ pub mod ShaderGen {
             case ShaderDoc.Field.World(w)  => scene3dRead(worldKey(), w#axis, env)
             case ShaderDoc.Field.Normal(n) => scene3dRead(normalKey(), n#axis, env)
             case ShaderDoc.Field.VertexColor(vc) => vertexColorRead(vc#chan, env)
+            // 2D の面の頂点の uniform と同じ値（design の px）。使う Spec だけ fragment が宣言する（usesRectSize）。3D の材質では読めない（compile3d が止める）。
+            case ShaderDoc.Field.RectSize(rs) =>
+                let axis = match rs#axis {
+                    case ShaderDoc.Axis.U => "x"
+                    case ShaderDoc.Axis.V => "y"
+                };
+                if (isWgsl(tex)) "sg.uRectSize" + String.toUpperCase(axis) else "uRectSize." + axis
             case ShaderDoc.Field.TexBlur(bl) =>
                 let i = Map.get(bl#name, tex) |> Option.getWithDefault(0);
                 let chan = match bl#chan {

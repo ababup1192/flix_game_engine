@@ -87,6 +87,8 @@ mod TestWgslDawn {
         :: Field.Normal({ axis = Axis3.Z })
         :: Field.VertexColor({ chan = TexChan.R })
         :: Field.VertexColor({ chan = TexChan.A })
+        :: Field.RectSize({ axis = Axis.U })
+        :: Field.RectSize({ axis = Axis.V })
         :: Nil
 
     def allKindsBindings(): List[(String, Field)] =

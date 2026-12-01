@@ -134,7 +134,7 @@ pub mod Render {
                 let kf = Int32.toFloat64(k);
                 let ringRadius = radius * (1.0 - kf / n);
                 // 輪 k が受け持つ範囲の中央の距離（0=中心, 1=縁）で目標の濃さを決める。
-                let target = c -> look#alpha * smoothFalloff(1.0 - (c + 0.5) / n);
+                let target = c -> look#alpha * Num.smoothFalloff(1.0 - (c + 0.5) / n);
                 let before = if (k == 0) 0.0 else target(kf - 1.0);
                 let goal = target(kf);
                 // Add は足し算で濃さが積もる。Normal / Multiply は「上に重ねるほど
@@ -160,12 +160,6 @@ pub mod Render {
                             alpha = 1.0, rotation = 0.0, style = Some(solidStyle()),
                             zIndex = zIndex, blend = DrawCmd.BlendMode.Normal })
                  |> rounded(radius) }
-
-    /// 中心 0 → 縁 1 の距離を濃さ倍率に写す減衰（RadialGlow.smoothstepCurve と同じ式）。
-    /// engine_world は engine_tools（RadialGlow の住処）に依存できないため、式だけ揃える。
-    def smoothFalloff(t: Float64): Float64 =
-        let x = Float64.max(0.0, Float64.min(1.0, 1.0 - t));
-        x * x * (3.0 - 2.0 * x)
 
     /// 切り上げの Int32（輪の数の見積もり用。非負前提）。
     def ceilI(x: Float64): Int32 =
@@ -1032,7 +1026,7 @@ pub mod Render {
             match leaf {
                 case Item.Shader(s) =>
                     Some({ rect = { position = placed#at, size = s#rect#size },
-                           spec = ShaderDoc.bindParams(s#params, foldAlpha(s#alpha, s#spec)), time = s#t,
+                           spec = ShaderDoc.bindRectSize(s#rect#size, ShaderDoc.bindParams(s#params, foldAlpha(s#alpha, s#spec))), time = s#t,
                            mask = s#mask |> List.map(poly ->
                                poly |> List.map(v -> Vec2.add(placed#at, v))),
                            zIndex = s#zIndex, blend = s#blend })
