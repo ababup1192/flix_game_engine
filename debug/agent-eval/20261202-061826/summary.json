@@ -1,0 +1,27 @@
+[
+  {
+    "id": "start-before-tap-compare",
+    "suite": "engine",
+    "run": 1,
+    "model": "claude-opus-5-5",
+    "hit": 1,
+    "want": 1,
+    "penalty": 0,
+    "missed": null,
+    "avoidHits": null,
+    "strict": true,
+    "choice": [
+      "?fge=tapfirst"
+    ],
+    "looseHit": 1,
+    "crossLoose": 5,
+    "inputTokens": 106031,
+    "outputTokens": 879,
+    "costUSD": 0.2691276,
+    "turns": 2,
+    "filesRead": null,
+    "toolCalls": 1,
+    "seconds": 16.317462,
+    "answer": "```json\n{\n  \"answer\": \"書き出した同じ頁の URL に ?fge=tapfirst を付ける（例: index.html?fge=tapfirst）。付けると前の順（押してから main を呼ぶ）で開き、付けなければ今の既定（「タッチして開始」が出た時点で main を呼び、ループの入口で押されるまで待つ）で開く。ゲームのコードと書き出しはそのままでよい。縦の design（web.portraitDesign）・撮る頁・deferred:all の頁は、付けなくてももともと前の順で開く。\",\n  \"choice\": [\n    \"?fge=tapfirst\"\n  ],\n  \"others\": [\n    \"bin/fge web-startup \u003c書き出したフォルダ\u003e --tap ready --cpu 4 --backend webgpu|webgl2 --runs 3 --dev tapfirst（両方の順を並べて「押してから最初の絵」を数字で測る口。engine のリポだけで使える）\",\n    \"bin/web-startup-check.sh（押す前・すぐ押す・?fge=tapfirst の 3 通りで頁が動くかを確かめる）\",\n    \"docs/web-export.md の「押す前に起動の仕事を始める」\",\n    \"docs/live-device.md の「起動の止まりの内訳」\",\n    \"web.portraitDesign\"\n  ],\n  \"read\": [\n    \"agents-pack/AGENTS.core.md\",\n    \"AGENTS.md\",\n    \"bin/web-startup-check.sh\",\n    \"agents-pack/agent-eval/engine.json\"\n  ]\n}\n```"
+  }
+]

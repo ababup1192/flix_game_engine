@@ -294,7 +294,19 @@ func (c *telemetryCheck) checkStartup(jsonl string, hello map[string]any) {
 	_, hasTotals := line["totals"].(map[string]any)
 	_, hasCats := line["cats"].(map[string]any)
 	raw, _ := json.Marshal(line)
-	c.expect("startup の行に cols・rows（コマごと）・totals・cats・origin があり 32 KB の内", len(rows) > 100 && len(cols) == 10 && hasTotals && hasCats && line["origin"] != nil && len(raw) < 32*1024, fmt.Sprintf("rows %d cols %d bytes %d", len(rows), len(cols), len(raw)))
+	c.expect("startup の行に cols・rows（コマごと）・totals・cats・origin があり 32 KB の内", len(rows) > 100 && len(cols) == 11 && hasTotals && hasCats && line["origin"] != nil && len(raw) < 32*1024, fmt.Sprintf("rows %d cols %d bytes %d", len(rows), len(cols), len(raw)))
+	origin, _ := line["origin"].(map[string]any)
+	_, hasAtTap := line["atTap"].(map[string]any)
+	_, hasPreTapTasks := line["longTasksPreTap"].([]any)
+	preRows := 0
+	for _, r := range rows {
+		if row, ok := r.([]any); ok && len(row) == 11 && num(row[0]) == 0 && num(row[10]) == 1 {
+			preRows++
+		}
+	}
+	c.expect("startup の行に押す前の欄（origin の mainAt・gateAt・firstPresentAt・atTap・longTasksPreTap・押す前の f=0 の行）がある",
+		origin["mainAt"] != nil && origin["gateAt"] != nil && origin["firstPresentAt"] != nil && hasAtTap && hasPreTapTasks && preRows >= 1,
+		fmt.Sprintf("origin %v atTap %v preTap の longtask %v 押す前の行 %d", origin, hasAtTap, hasPreTapTasks, preRows))
 	// 情報だけ（headless の WebGL2 の数。plans/startup-stall.md の段 0）。
 	fmt.Fprintf(c.out, "  情報 %s\n", startupReport(line))
 }

@@ -1,0 +1,36 @@
+[
+  {
+    "id": "start-before-tap-compare",
+    "suite": "engine",
+    "run": 1,
+    "model": "claude-opus-5-5",
+    "hit": 1,
+    "want": 2,
+    "penalty": 0,
+    "missed": [
+      "ゲームのコードは変えない（頁と engine が受け持つ）"
+    ],
+    "avoidHits": null,
+    "strict": true,
+    "choice": [
+      "docs/web-export.md の「押す前に起動の仕事を始める」の節",
+      "頁の URL の ?fge=tapfirst",
+      "bin/fge web-startup \u003c書き出したフォルダ\u003e --tap ready --cpu 4 --backend webgpu --runs 3",
+      "bin/fge web-startup \u003c書き出したフォルダ\u003e --tap ready --cpu 4 --backend webgpu --runs 3 --dev tapfirst"
+    ],
+    "looseHit": 2,
+    "loosePenalty": 1,
+    "crossLoose": 10,
+    "crossStrict": 2,
+    "inputTokens": 159987,
+    "outputTokens": 1448,
+    "costUSD": 0.196864,
+    "turns": 3,
+    "filesRead": [
+      "web-export.md"
+    ],
+    "toolCalls": 2,
+    "seconds": 23.060871209,
+    "answer": "```json\n{\n  \"answer\": \"同じ書き出しのフォルダのまま、頁の URL に ?fge=tapfirst を付ければ前の順で開きます。前の順とは、押してから main を呼ぶ順です。付けなければ今の順で、「タッチして開始」が出た時点で main を呼び、ループの入口で押されるまで待ちます。ゲームのコードは変えなくてよいです。順を切り替えるのは engine の頁（fge-web.js の fgeTapReleased）だけです。ゲームの側で Worker・setTimeout・requestAnimationFrame を使って順を組み直すのは不要で、やってはいけません。数字で比べるときは engine のリポで bin/fge web-startup \u003c書き出したフォルダ\u003e --tap ready --cpu 4 --backend webgpu --runs 3 を流し、同じ引数に --dev tapfirst を足したものと並べます（--dev の語は ?fge= と同じ）。比べる値は「押してから最初の present」「押してから波紋」「押す前の longtask」「押した時に残っていた glb（atTap）」です。backend は webgl2 でも測れます。注意: 撮る頁（capture:\u003cn\u003e）・縦の design（web.portraitDesign）・deferred:all の頁は、はじめから前の順です。tapfirst を付けても付けなくても同じ順になり、比べても差は出ません。\",\n  \"choice\": [\n    \"docs/web-export.md の「押す前に起動の仕事を始める」の節\",\n    \"頁の URL の ?fge=tapfirst\",\n    \"bin/fge web-startup \u003c書き出したフォルダ\u003e --tap ready --cpu 4 --backend webgpu --runs 3\",\n    \"bin/fge web-startup \u003c書き出したフォルダ\u003e --tap ready --cpu 4 --backend webgpu --runs 3 --dev tapfirst\"\n  ],\n  \"others\": [\n    \"telemetry の k:\\\"startup\\\" の atTap の欄（docs/live-device.md の「起動の止まりの内訳」）\",\n    \"bin/fge web-perf（毎コマの固定費で、起動の順の比べではない）\",\n    \"make web-load-check（書き出せるかと wasm の大きさを見る門）\",\n    \"bin/fge export-web --telemetry / bin/fge web-serve（実機の頁から値を受け取る口）\",\n    \"web.portraitDesign・?fge=capture:\u003cn\u003e・?fge=deferred:all（はじめから前の順の頁）\"\n  ],\n  \"read\": [\n    \"docs/web-export.md\",\n    \"agents-pack/AGENTS.core.md\",\n    \"AGENTS.md\",\n    \"engine_web/js/fge-web.js\",\n    \"engine_web/js/fge-switches.js\",\n    \"go/cmd_webstartup.go\",\n    \"testdata/web-switches.cases.json\"\n  ]\n}\n```"
+  }
+]

@@ -314,6 +314,7 @@ pub mod WebLayer {
     def handleWindow(st: State, onPoll: Unit -> Unit \ IO, f: Unit -> a \ ef): a \ (ef - Platform.Window) + IO =
         run f() with handler Platform.Window {
             def pollEvents(k) = {
+                // WhyNot: 最初の pollEvents の長さを最初のコマの update に数えない — web では Browser.started が押すまで止まる（押す前に main を回す頁）。読む側（telemetry の gateWaitMs）が引く。
                 if (not Ref.get(st#looping)) { Ref.put(true, st#looping); Browser.started() } else ();
                 Browser.beginFrame();
                 onPoll();

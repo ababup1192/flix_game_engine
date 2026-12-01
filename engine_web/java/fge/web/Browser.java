@@ -123,12 +123,32 @@ public final class Browser {
     public static native boolean isFullscreen();
 
     /** 起動の進み具合を頁のバーに出す。 */
-    @JSBody(params = {"phase", "done", "total"}, script = "fgeProgress(phase, done, total);")
+    @JSBody(params = {"phase", "done", "total"}, script = "fgeProgressFromGame(phase, done, total);")
     public static native void progress(String phase, int done, int total);
 
-    /** 起動の進み具合のバーを消して canvas を見せる。 */
+    /** 頁が「押してよい」と言っているか（押す前に main を回さない頁はいつも真）。 */
+    @JSBody(script = "return fgeTapReleased();")
+    private static native boolean tapReleased();
+
     @JSBody(script = "fgeStarted();")
-    public static native void started();
+    private static native void markStarted();
+
+    /**
+     * ループの最初の入口。頁が押す前に main を回す頁では、押されるまでここで手を返しながら待つ。
+     * 押した後は 1 コマ余分に待つ — 押した処理が描いた波紋が先に画面へ出て、その後に最初のコマが走る。
+     * 撮る頁・?fge=tapfirst・縦の design・deferred:all の頁は 1 回目の判定で抜け、手を返さずに今と同じ順で通る。
+     * 最後に、起動の進み具合のバーを消して canvas を見せる。
+     * WhyNot: 専用の @Async を足さない — AnimationFrame.waitFrame が既に待てる。待つ口を Platform の op にもしない（押すのを待つのは頁だけの話で、実装が 1 つ）。
+     */
+    public static void started() {
+        if (!tapReleased()) {
+            while (!tapReleased()) {
+                AnimationFrame.waitFrame();
+            }
+            AnimationFrame.waitFrame();
+        }
+        markStarted();
+    }
 
     /** ループを抜けた後の「おわり」の画面を出す。 */
     @JSBody(script = "fgeEnded();")

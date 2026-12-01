@@ -1,0 +1,37 @@
+[
+  {
+    "id": "start-before-tap-compare",
+    "suite": "engine",
+    "run": 1,
+    "model": "claude-opus-5-5",
+    "hit": 1,
+    "want": 2,
+    "penalty": 0,
+    "missed": [
+      "ゲームのコードは変えない（頁と engine が受け持つ）"
+    ],
+    "avoidHits": null,
+    "strict": true,
+    "choice": [
+      "docs/web-export.md の「押す前に起動の仕事を始める」節",
+      "頁の URL の ?fge=tapfirst",
+      "bin/fge web-startup \u003c書き出したフォルダ\u003e --tap ready --cpu 4 --backend webgpu|webgl2 --runs 3",
+      "bin/fge web-startup \u003c書き出したフォルダ\u003e --tap ready --cpu 4 --backend webgpu|webgl2 --runs 3 --dev tapfirst"
+    ],
+    "looseHit": 2,
+    "loosePenalty": 1,
+    "crossLoose": 10,
+    "crossStrict": 2,
+    "inputTokens": 219761,
+    "outputTokens": 1697,
+    "costUSD": 0.2316918,
+    "turns": 4,
+    "filesRead": [
+      "cmd_webstartup.go",
+      "web-export.md"
+    ],
+    "toolCalls": 3,
+    "seconds": 25.690906666,
+    "answer": "```json\n{\n  \"answer\": \"頁の URL に ?fge=tapfirst を付けると前の順（押してから main を呼ぶ）で開きます。付けなければ今の順（「タッチして開始」が出た時点で main を呼び、ループの入口で押されるまで待つ）です。同じ書き出しのフォルダのまま、URL の ?fge=tapfirst の有無だけで比べられます。ゲームのコードは変えなくてかまいません。順を決めているのは engine の頁（fge-web.js）と wasm の Browser.started() で、ゲームの側で setTimeout や Worker を使って順を組む必要はありません。数字で比べたい時は、同じフォルダを bin/fge web-startup で 2 回測ります。1 回は旗なし、もう 1 回は --dev tapfirst を付けます（例: bin/fge web-startup \u003c書き出したフォルダ\u003e --tap ready --cpu 4 --backend webgpu --runs 3 と、同じ形に --dev tapfirst を足した物）。出てきた tapToPresentMs（押してから最初の絵）と tapToNextMs を並べて見ます。tapfirst の回では gateMinusTapMs が負になりません。負でないことで、前の順で開いた回だと確かめられます。気をつける所: 縦の design（web.portraitDesign）の頁、撮る頁（capture:\u003cn\u003e）、deferred:all の頁は、旗を付けなくても前の順で開きます。この頁どうしでは差が出ません。また bin/fge web-startup は engine のリポだけで打てる口で、知らせるだけの測りです（門ではありません）。\",\n  \"choice\": [\n    \"docs/web-export.md の「押す前に起動の仕事を始める」節\",\n    \"頁の URL の ?fge=tapfirst\",\n    \"bin/fge web-startup \u003c書き出したフォルダ\u003e --tap ready --cpu 4 --backend webgpu|webgl2 --runs 3\",\n    \"bin/fge web-startup \u003c書き出したフォルダ\u003e --tap ready --cpu 4 --backend webgpu|webgl2 --runs 3 --dev tapfirst\"\n  ],\n  \"others\": [\n    \"bin/fge web-startup --tap waiting（押す前に main を回す頁で、ループの入口に着いてから押す測り方）\",\n    \"make web-startup-check / bin/web-startup-check.sh（押す前・すぐ押す・tapfirst の 3 通りが動くかの確かめ）\",\n    \"telemetry の k:\\\"startup\\\" の atTap（bin/fge export-web --telemetry・docs/live-device.md の「起動の止まりの内訳」）\",\n    \"bin/fge web-perf（毎コマの固定費の測り。起動の順とは別）\",\n    \"?fge=deferred:all・web.portraitDesign・capture:\u003cn\u003e（もともと前の順になる頁）\",\n    \"agents-pack/AGENTS.core.md の早見表の該当行\"\n  ],\n  \"read\": [\n    \"docs/web-export.md\",\n    \"go/cmd_webstartup.go\",\n    \"engine_web/js/fge-web.js\",\n    \"engine_web/js/fge-switches.js\",\n    \"bin/web-startup-check.sh\",\n    \"agents-pack/AGENTS.core.md\",\n    \"AGENTS.md\"\n  ]\n}\n```"
+  }
+]

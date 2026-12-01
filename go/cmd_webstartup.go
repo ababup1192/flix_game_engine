@@ -112,8 +112,8 @@ func webStartupTapDelay(v string) (time.Duration, error) {
 // webStartupInit は頁の longtask・console の数・押した後の最初の描き（rAF の後の task）を拾う。
 // WhyNot: 押した後の最初の rAF の頭（tapPaintAt）で反応を測らない — wasm が rAF の中で長く走ると、波紋が描かれる前の時刻を取る。rAF の後の setTimeout(0) は、その rAF の絵が出た後の task。
 const webStartupInit = `(()=>{const L=window.__lt=[];try{new PerformanceObserver(l=>{l.getEntries().forEach(e=>L.push([e.startTime,e.duration]))}).observe({type:"longtask",buffered:true})}catch(e){}
-const C=window.__cons={err:0,warn:0,glbMain:0};const ce=console.error.bind(console),cw=console.warn.bind(console);
-console.error=function(){C.err++;ce.apply(null,arguments)};
+const C=window.__cons={err:0,warn:0,glbMain:0,errs:[]};const ce=console.error.bind(console),cw=console.warn.bind(console);
+console.error=function(){C.err++;if(C.errs.length<5)C.errs.push(String(arguments[0]).slice(0,300));ce.apply(null,arguments)};
 console.warn=function(){C.warn++;if(/メインで解く/.test(String(arguments[0])))C.glbMain++;cw.apply(null,arguments)};
 window.__tapNext=-1;
 const mark=e=>{if(window.__tapNext!==-1)return;if(e.type==="pointerup"&&e.pointerType==="mouse")return;const b=window.fgeBootTimes;if(!b||b.readyAt<0||b.tapAt>=0)return;window.__tapNext=-2;requestAnimationFrame(()=>setTimeout(()=>{window.__tapNext=performance.now()},0))};
@@ -134,9 +134,10 @@ type webStartupRaw struct {
 	} `json:"boot"`
 	LT   [][2]float64 `json:"lt"`
 	Cons struct {
-		Err     int `json:"err"`
-		Warn    int `json:"warn"`
-		GlbMain int `json:"glbMain"`
+		Errs    []string `json:"errs"`
+		Err     int      `json:"err"`
+		Warn    int      `json:"warn"`
+		GlbMain int      `json:"glbMain"`
 	} `json:"cons"`
 	TapNext  float64 `json:"tapNext"`
 	Backend  string  `json:"backend"`
@@ -164,13 +165,15 @@ type webStartupRun struct {
 	ConsoleErrors     int             `json:"consoleErrors"`
 	ConsoleWarns      int             `json:"consoleWarns"`
 	PageError         string          `json:"pageError,omitempty"`
+	ConsoleErrorTexts []string        `json:"consoleErrorTexts,omitempty"`
+	PhaseBeforeTap    string          `json:"phaseBeforeTap"` // 押す直前の起動画面の字（押す前に main を回す頁は ready のまま）
 }
 
-func webStartupOf(r webStartupRaw) webStartupRun {
+func webStartupOf(r webStartupRaw, phase string) webStartupRun {
 	b := r.Boot
 	run := webStartupRun{Backend: r.Backend, ReadyToTapMs: b.TapEventAt - b.ReadyAt, TapToPresentMs: b.FirstPresentAt - b.TapEventAt,
 		TapToNextMs: r.TapNext - b.TapEventAt, TapToFirstFrameMs: b.FirstFrameAt - b.TapEventAt, AtTap: b.AtTap, GlbFellBack: r.FellBack,
-		GlbMainFallbacks: r.Cons.GlbMain, ConsoleErrors: r.Cons.Err, ConsoleWarns: r.Cons.Warn, PageError: r.Error}
+		GlbMainFallbacks: r.Cons.GlbMain, ConsoleErrors: r.Cons.Err, ConsoleWarns: r.Cons.Warn, ConsoleErrorTexts: r.Cons.Errs, PageError: r.Error, PhaseBeforeTap: phase}
 	if b.GateAt >= 0 {
 		d := b.GateAt - b.TapEventAt
 		run.GateMinusTapMs = &d
@@ -287,6 +290,8 @@ func webStartupOnce(url, swInit string, o webStartupOptions, delay time.Duration
 	} else {
 		time.Sleep(delay)
 	}
+	var phase string
+	_ = page.Eval(`fgeSplash.phase`, &phase)
 	for i := 0; i < 100; i++ {
 		_ = page.PressKey("Enter", 0)
 		var tapped bool
@@ -316,7 +321,7 @@ func webStartupOnce(url, swInit string, o webStartupOptions, delay time.Duration
 			_ = os.WriteFile(profile, p.Profile, 0o644)
 		}
 	}
-	return webStartupOf(raw), nil
+	return webStartupOf(raw, phase), nil
 }
 
 // webStartupMedian は数の欄ごとの中央値（回の数が偶数なら上の方）。

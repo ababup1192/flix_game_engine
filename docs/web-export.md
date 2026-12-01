@@ -395,6 +395,23 @@ bin/fge web-check <書き出したフォルダ>
 
 iOS の Safari で `navigation.transferSize` が 0 のままの版では、いつも `version.txt` の答えを待ってから出す（壊れはせず、往復 1 回分遅いだけ）。
 
+### 押す前に起動の仕事を始める
+
+頁は wasm と起動の素材がそろって「タッチして開始」を出した時に、押すのを待たずに `main` を呼ぶ。ループの前の仕事（Doc・`Game.app`・絵とフォント・GPU の device・最初のコマの前の先作り・起動の glb の解き）が押すまでの間に済み、押した後は最初のコマだけになる。
+wasm は最初の `pollEvents`（`Browser.started()`）で、押されるまで `AnimationFrame.waitFrame` を繰り返して待つ（押した後は波紋が先に描かれるよう 1 コマ余分に待つ）。待つか待たないかの分かれ目は `fge-web.js` の `fgeTapReleased` の 1 か所。
+
+| 頁 | 順 |
+|---|---|
+| ふつうの頁 | `main` → ループの入口で待つ → 押す → 最初のコマ |
+| 撮る頁（`capture:<n>`）・`?fge=tapfirst`・縦の design（`web.portraitDesign`）・`deferred:all` | 今まで通り、押してから `main`（ループの入口で待たない） |
+
+- 押す前は起動画面の字とゲージを書き替えない（ready のまま）。押した時、まだ `main` の途中なら、その時点の段と進みを出す。
+- 入力の配線・全画面・pointer lock の受け手は押した処理の中。押した操作そのものは最初のコマへ届かない（今と同じ）。`webglcontextlost` の受け手だけは WebGL2 の文脈を取った直後に付く。
+- `net:4g` の時計は押した時から。起動の glb を Worker で解く待ちの上限（300 ms）は押す前は数えず（安全の網 10 秒）、押した時に待っていればその時から数える。
+- 押す前に `main` が落ちたら「タッチして開始」を隠す。押した時の起動の glb と後回しの glb の残りは telemetry の `k:"startup"` の `atTap` に出る（[live-device.md](live-device.md)）。
+- 逃げ道・前後の比べは `?fge=tapfirst`。測るのは `bin/fge web-startup <書き出したフォルダ> --tap ready|<秒>|waiting --cpu 4 --backend webgpu|webgl2 --runs 3`
+  （押して→最初の present・押して→波紋・押す前の longtask・`atTap`。engine のリポだけの口で、知らせるだけの門ではない）。
+
 ### Service Worker（2 回目からの起動）
 
 書き出しは根に `sw.js`（元は `engine_web/js/fge-sw.js`）を置き、頁は「タッチして開始」を出した後に書き出しのフォルダの scope で登録する。
@@ -479,6 +496,7 @@ Worker はゲームと同じ wasm を起こし、`WebLayer.withProject3d` の入
 | `errors` | `errors` | console の誤りと知らせ・止まった理由・シェーダーが組めなかった行・描き手の行（`[webgpu]`・`[backend]`）を画面の下に重ね、一番上に GPU の名前と上限（WebGL2 の絵の枚数・頂点の uniform の数・WebGPU の storage buffer の数など）を出す。コンソールを開けないスマホで確かめる時に使う（欄は指を受けない・新しい行が上） |
 | `noworker` | `noworker` | 後回しの glb を Web Worker で解かず、メインで解く（上の「後回しの glb を Web Worker で解く」の前の道。止まりを比べる時と、Worker が悪さをする時の逃げ道） |
 | `preloadahead` | `preloadahead` | 撮る頁（`capture:<n>`）でも、最初のコマの前の先作り（`App.withPreload3d` の宣言を起動画面の間に済むまで作る）だけを通す。ループの中の先作りは撮る時のまま偽なので、黒の明けるコマは揺れない。同期の道（旗なし）の同じコマ番号の絵と 0 px で比べる時に付ける（PC は `FLIX_GE_PRELOAD_AHEAD=1`） |
+| `tapfirst` | `tapfirst` | 押してから `main` を呼ぶ（押す前に起動の仕事を始めない今までの順）。押す前に始める頁と比べる時・困った時の逃げ道。撮る頁と縦の design の頁と `deferred:all` はもともとこの順 |
 | `telemetry` | `telemetry:<鍵>`（鍵は `[a-z0-9]` の 8〜64 字。鍵の無い `telemetry` は知らない語） | 遊んでいる頁の様子を配った機械（`bin/fge web-serve`）へ流し、機械の命令を受ける。`bin/fge export-web --telemetry` の書き出しだけが読む（出す版の頁は `fge-telemetry.js` を持たず、この旗は何もしない）。鍵は受け手が作り URL に入れる（[live-device.md](live-device.md)） |
 
 `WebLayer.devTools()` で起こすゲームは、クエリの最初の鍵を Start の名前・全部の鍵と値を引数にする（知らない名前なら先頭の始まりで開いて console.error に 1 行）。

@@ -45,7 +45,7 @@ var fgeSwitches = (function () {
   if (typeof fgePageSwitches !== "function") {
     console.error("[fge] 頁の旗の読み手（fge-switches.js）が index.html に無い — 旗は効かない（bin/fge export-web で書き出し直す）");
     return { fps: false, backend: "", net: "", sw: true, input: "", orientation: "", size: "", glcheck: false, loadtime: false,
-             capture: 0, deferred: "", usedAssets: false, webgpuFail: "", errors: false, noworker: false, preloadahead: false, telemetry: "" };
+             capture: 0, deferred: "", usedAssets: false, webgpuFail: "", errors: false, noworker: false, preloadahead: false, tapfirst: false, telemetry: "" };
   }
   var read = fgePageSwitches();
   read.legacy.forEach(function (l) { console.warn("[fge] ?" + l.from + " は ?fge=" + l.to + " に替わった（次の版で読まなくなる）"); });
@@ -392,6 +392,13 @@ function fgeInitWebGl2() {
   // WhyNot: 行の揃えを既定の 4 のままにしない — 字の距離場（1 画素 1 バイト）は行を詰めて渡すので、幅が 4 の倍数でないと texImage2D が足りないと言って断る。
   fgeGl.pixelStorei(fgeGl.UNPACK_ALIGNMENT, 1);
   fgeGl = fgeCheckedGl(fgeGl);
+  // 人の決定（コンテキストロスト）: 戻すのは頁の読み直しとセーブから。
+  // WhyNot: 入力の配線（fgeWireInput）の中に置かない — 押す前に main を呼ぶ頁は押すまで配線しないので、押す前に失った文脈を誰も受けない。
+  // WhyNot: 頁の起動の道（fgeBoot）に置かない — WebGPU から WebGL2 へ落ちる道（fgeFallbackToWebGl2）が通らず、落ちた先の文脈の受け手が無い。
+  fgeCanvas.addEventListener("webglcontextlost", function (e) {
+    e.preventDefault();
+    fgeError("画面の描き先（WebGL）が失われました。頁を読み直すと、最後のセーブから続けられます。");
+  });
 }
 
 // WebGPU を使えなかった時: 理由を console に出して WebGL2 の文脈を取る。canvas が既に webgpu の文脈を持っていれば同じ canvas から WebGL2 は取れないので、
@@ -1112,11 +1119,6 @@ function fgeWireInput() {
   document.addEventListener("contextmenu", function (e) { if (!(e.target.closest && e.target.closest("#fge-error"))) e.preventDefault(); });
   document.addEventListener("gesturestart", function (e) { e.preventDefault(); });
   document.addEventListener("dblclick", function (e) { e.preventDefault(); });
-  // 人の決定（コンテキストロスト）: 戻すのは頁の読み直しとセーブから。
-  fgeCanvas.addEventListener("webglcontextlost", function (e) {
-    e.preventDefault();
-    fgeError("画面の描き先（WebGL）が失われました。頁を読み直すと、最後のセーブから続けられます。");
-  });
 }
 
 // ── 使った素材の記録（頁の旗 usedAssets。書き出しが後回しの候補を出すのに window.fgeUsedAssets を読む）──
@@ -1392,6 +1394,12 @@ var fgeSplashColors = { backdrop: "#0b0e12", white: "#ffffff", brand: "rgb(158,2
 function fgeProgress(phase, done, total) {
   fgeSplash.phase = phase;
   fgeSplash.ratio = total > 0 ? Math.max(0, Math.min(1, done / total)) : null;
+}
+// wasm（LoadProgress）が起動の進みを知らせる口。押す前に main を回す頁では、押すまで画面の字とゲージを書き替えず、控えに置く（押した時に出す）。
+// WhyNot: 押す前も画面を進めない — 人は押すかどうかを決めるだけで、main の長い task の間は動くゲージが止まって見え、「タッチして開始」の下で嘘になる。
+function fgeProgressFromGame(phase, done, total) {
+  if (fgeTapState.holding) { fgeTapState.held = [phase, done, total]; return; }
+  fgeProgress(phase, done, total);
 }
 function fgeSplashInit(bundle) {
   var data = bundle.splash || {};
@@ -1747,6 +1755,20 @@ function fgeSplashPlacePrompt() {
 // WhyNot: 押した後の最初の rAF を押した処理の頭の時刻で代えない — main は押した処理と同じタスクで走るので、波紋が画面に出るのは main が手を返した後になる。
 // mainAt main を呼んだ・gateAt wasm がループの入口（Browser.started）に着いた・firstPresentAt 最初の present（絵が出た）・atTap 押した時点の起動の仕事の残り（fgeNoteAtTap）。
 window.fgeBootTimes = { readyAt: -1, tapAt: -1, tapEventAt: -1, tapPaintAt: -1, firstFrameAt: -1, mainAt: -1, gateAt: -1, firstPresentAt: -1, atTap: null };
+// 押す前に main を回す頁の状態。early: その道の頁か・holding: 押すまで起動画面の進みを控えに置く・held: その控え。
+var fgeTapState = { early: false, holding: false, held: null };
+// 押す前に main を呼ぶ頁か。呼ばない頁（撮る・?fge=tapfirst・縦の design・deferred:all）は今の順（押してから main）。
+// WhyNot: 縦の design の頁を押す前に始めない — 向きを測るのは押した後の main で、押すまでに端末を回すと取り逃がす。deferred:all は後回しが届くまで main を待つ旗で、net:4g と重なると押す前の待ちが 60 秒で誤りになる。
+function fgeStartsBeforeTap() {
+  if (fgeCaptureFrame > 0 || fgeSwitches.tapfirst || fgeSwitches.deferred === "all") return false;
+  return !(fgeSplash.data && fgeSplash.data.portraitDesign);
+}
+// wasm のループの入口（Browser.started）が、手を返しながら押されたかを問う。押す前に main を回さない頁はいつも真（1 回目の判定で抜け、手を返さない）。
+// WhyNot: Browser.started に専用の @Async を足さない — AnimationFrame.waitFrame（既に @Async）を繰り返せば待てる。
+function fgeTapReleased() {
+  if (window.fgeBootTimes.gateAt < 0) window.fgeBootTimes.gateAt = performance.now();
+  return !fgeTapState.early || fgeSplash.tapped;
+}
 // 押した時点で残っていた起動の仕事の数（atTap）。起動の glb は Worker がまだ解いている数・後回しの glb は届いていない数が分かる。
 function fgeNoteAtTap() {
   var boot = { total: fgeGlbBootEntries.length, parsed: 0, parsing: 0, queued: 0, fellBack: 0 };
@@ -1852,6 +1874,8 @@ function fgeEnded() { fgeShow("fge-end", true); }
 function fgeError(message) {
   var el = document.getElementById("fge-error");
   if (el) { el.textContent = message; el.style.display = ""; }
+  // WhyNot: 押す前に main が落ちた頁に「タッチして開始」を残さない — 押しても何も起きない。
+  if (fgeTapState.early && !fgeSplash.tapped && window.fgeBootTimes.mainAt >= 0) fgeShow("fge-start", false);
   console.error(message);
   fgeNameWasmFrames(message);
   // WhyNot: 撮る道具に待ち切らせない — 止まった頁は合図を出さないので、絵の遅れと見分けが付かないまま上限の秒数を待つ。
@@ -2207,6 +2231,10 @@ function fgeGlbWorkerExpected() { return fgeDeferred.entries.some(fgeGlbWorkerWa
 var fgeGlbBootEntries = [];
 var fgeGlbBootByKey = new Map();
 var fgeGlbBootWaitLimitMs = 300;
+// 押す前に main を回す頁では、押す前の待ちに 300 ms の上限を数えない（上限は押した後の待ちを前提に決めた値で、押す前に越えるとメインでも解いて二重に払う）。
+// 押した時に待っていれば、その時から 300 ms を数え直す。押す前の上限は安全の網だけ。
+var fgeGlbBootPreTapLimitMs = 10000;
+var fgeGlbBootLimits = [];
 // WhyNot: 撮る頁（capture）では頼まない — 押さずに main を呼ぶので、メインが解く間に後回しの glb が届く量が撮るコマ（N コマ目）の場面を決めている。
 // 起動の glb の解きが早く終わると場面の中身が増え、WebGL2 の頁で 64 枚の絵の上限の知らせが出る（deferred:all の頁なら今でも出る・ゲームの上限の話）。門の時刻を動かさない。
 function fgeGlbBootNote(path, bytes) {
@@ -2236,13 +2264,28 @@ function fgeGlbParsedWillWait(key) {
 function fgeGlbParsedWait(key, done) {
   var e = fgeGlbBootByKey.get(fgeNormPath(key));
   if (e === undefined || e.state !== "parsing") { done(); return; }
-  var timer = setTimeout(function () {
-    var w = fgeGlbWorker;
-    var p = w.pending.get(e.parsingId);
-    if (p) { w.pending.delete(e.parsingId); e.fellBack = true; fgeGlbWorkerFallBack(p); }
-    console.warn("[fge] 起動の glb " + e.path + " の Worker の結果を " + fgeGlbBootWaitLimitMs + " ms 待った — メインで解く");
-  }, fgeGlbBootWaitLimitMs);
-  e.waiters.push(function () { clearTimeout(timer); done(); });
+  var limit = { timer: 0, ms: 0 };
+  limit.arm = function (ms) {
+    clearTimeout(limit.timer);
+    limit.ms = ms;
+    limit.timer = setTimeout(function () {
+      var w = fgeGlbWorker;
+      var p = w.pending.get(e.parsingId);
+      if (p) { w.pending.delete(e.parsingId); e.fellBack = true; fgeGlbWorkerFallBack(p); }
+      console.warn("[fge] 起動の glb " + e.path + " の Worker の結果を " + limit.ms + " ms 待った — メインで解く");
+    }, ms);
+  };
+  fgeGlbBootLimits.push(limit);
+  limit.arm(fgeTapState.early && !fgeSplash.tapped ? fgeGlbBootPreTapLimitMs : fgeGlbBootWaitLimitMs);
+  e.waiters.push(function () {
+    clearTimeout(limit.timer);
+    fgeGlbBootLimits.splice(fgeGlbBootLimits.indexOf(limit), 1);
+    done();
+  });
+}
+// 押した時: 押す前から待っている結果の上限を、その時から数え直す。
+function fgeGlbBootRestartLimits() {
+  fgeGlbBootLimits.slice().forEach(function (limit) { limit.arm(fgeGlbBootWaitLimitMs); });
 }
 // 上限を越えてメインで解いた起動の glb の数（押した後も数え続ける）。
 function fgeGlbBootFellBackCount() {
@@ -2699,29 +2742,79 @@ async function fgeBoot() {
   // WhyNot: click だけで待たない — iOS の Safari は押せる要素（ボタン・リンク・cursor: pointer）の上でしか指のタップを click にしないので、最初のタップが届かない。
   // 指の pointerup と touchend は操作に数えられる。
   var events = ["keydown", "click", "pointerup", "touchend"];
+  // 押した操作の中でしか出来ない仕事（音・押した印・起動画面の波紋）。押す前に main を回す頁もそうでない頁も同じ。
+  var onTapped = function (e) {
+    fgeNoteTapTime(e);
+    // iOS の消音スイッチで WebAudio が黙らないように（Safari 17 以降）。
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (err) { /* 無い版 */ }
+    fgeAudio.ctx.resume();
+    fgeAudio.started = true;
+    fgeNoteTap();
+    fgeNoteAtTap();
+    fgeNetStartClock();
+    fgeSplashTapped(e);
+    fgeAfterTapStart();
+  };
+  var persistStorage = function () {
+    if (navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().then(function (granted) {
+        console.log("[fge] storage.persist: " + (granted ? "granted（セーブは消されにくい）" : "denied（ブラウザが容量に困るとセーブが消えうる）"));
+      }, function () { /* 頼めない頁 */ });
+    }
+  };
+  var callMain = function (teavm) {
+    window.fgeBootTimes.mainAt = performance.now();
+    try {
+      teavm.exports.main([]);
+    } catch (e) {
+      fgeError("止まりました: " + (e && e.stack || e));
+    }
+  };
+  if (fgeStartsBeforeTap()) {
+    // 押す前に main を呼ぶ道。ループの前の仕事（Doc・絵とフォント・device・先作り）が押すまでの間に済み、押した後は最初のコマだけになる。
+    // wasm はループの入口（Browser.started）で押されるまで止まる。入力の配線は押した処理の中 — 押す前に配線すると、押した操作が最初のコマへ届いてタイトルが飛ぶ。
+    // WhyNot: 押す前に wasm が使う物（canvas の大きさ・WebGL2 の文脈）は押す前に用意する — main がそれを読む。
+    var wasm0 = await wasmLoad;
+    if (wasm0 === null) return;
+    fgeResizeCanvas();
+    new ResizeObserver(fgeResizeCanvas).observe(fgeCanvas);
+    window.addEventListener("resize", fgeResizeCanvas);
+    if (!fgeWantWebGpu) fgeInitWebGl2();
+    fgeTapState.early = true;
+    fgeTapState.holding = true;
+    var tappedEarly = new Promise(function (resolve) {
+      var go = function (e) {
+        if (e.type === "pointerup" && e.pointerType === "mouse") return;
+        onTapped(e);
+        fgeTapState.holding = false;
+        // 押した時にループの入口で待っていたら、最初のコマはすぐ出るので「starting up...」のまま。まだ main の途中なら、その時点の段と進みを出す。
+        if (fgeTapState.held !== null && window.fgeBootTimes.gateAt < 0) fgeProgress.apply(null, fgeTapState.held);
+        fgeTapState.held = null;
+        fgeGlbBootRestartLimits();
+        fgeWireInput();
+        fgeWireMouseCapture();
+        fgeApplyFullscreen();
+        events.forEach(function (name) { window.removeEventListener(name, go); });
+        resolve();
+      };
+      events.forEach(function (name) { window.addEventListener(name, go); });
+    });
+    // 押す処理を登録した後に main の最初の長い塊が走るように、次の task で呼ぶ。
+    setTimeout(function () { callMain(wasm0); }, 0);
+    await tappedEarly;
+    persistStorage();
+    return;
+  }
   if (fgeCaptureFrame <= 0) await new Promise(function (resolve) {
     var go = function (e) {
       if (e.type === "pointerup" && e.pointerType === "mouse") return;
-      fgeNoteTapTime(e);
-      // iOS の消音スイッチで WebAudio が黙らないように（Safari 17 以降）。
-      try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* 無い版 */ }
-      fgeAudio.ctx.resume();
-      fgeAudio.started = true;
-      fgeNoteTap();
-      fgeNoteAtTap();
-      fgeNetStartClock();
-      fgeSplashTapped(e);
-      fgeAfterTapStart();
+      onTapped(e);
       events.forEach(function (name) { window.removeEventListener(name, go); });
       resolve();
     };
     events.forEach(function (name) { window.addEventListener(name, go); });
   });
-  if (navigator.storage && navigator.storage.persist) {
-    navigator.storage.persist().then(function (granted) {
-      console.log("[fge] storage.persist: " + (granted ? "granted（セーブは消されにくい）" : "denied（ブラウザが容量に困るとセーブが消えうる）"));
-    }, function () { /* 頼めない頁 */ });
-  }
+  persistStorage();
 
   fgeResizeCanvas();
   new ResizeObserver(fgeResizeCanvas).observe(fgeCanvas);
@@ -2745,12 +2838,7 @@ async function fgeBoot() {
     }
   }
   fgeNetStartClock();
-  window.fgeBootTimes.mainAt = performance.now();
-  try {
-    teavm.exports.main([]);
-  } catch (e) {
-    fgeError("止まりました: " + (e && e.stack || e));
-  }
+  callMain(teavm);
 }
 
 // ── Service Worker（2 回目からの起動。中身は engine_web/js/fge-sw.js・docs/web-export.md の「起動の始まりと 2 回目からの起動」）──

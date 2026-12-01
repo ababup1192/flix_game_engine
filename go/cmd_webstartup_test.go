@@ -27,7 +27,7 @@ func TestWebStartupOfSplitsLongTasksAtTap(t *testing.T) {
 	if err := json.Unmarshal([]byte(text), &raw); err != nil {
 		t.Fatal(err)
 	}
-	r := webStartupOf(raw)
+	r := webStartupOf(raw, "ready")
 	if r.TapToPresentMs != 410 || r.TapToNextMs != 40 {
 		t.Errorf("押してからの数: present=%v next=%v", r.TapToPresentMs, r.TapToNextMs)
 	}
