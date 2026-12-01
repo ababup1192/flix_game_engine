@@ -87,12 +87,17 @@ mod TestWgslDawn {
         :: Field.Normal({ axis = Axis3.Z })
         :: Field.VertexColor({ chan = TexChan.R })
         :: Field.VertexColor({ chan = TexChan.A })
-        :: Field.RectSize({ axis = Axis.U })
-        :: Field.RectSize({ axis = Axis.V })
         :: Nil
+
+    /// 面だけが読める場（3D の材質には rect が無い）。
+    def faceOnlyKinds(): List[Field] =
+        Field.RectSize({ axis = Axis.U }) :: Field.RectSize({ axis = Axis.V }) :: Nil
 
     def allKindsBindings(): List[(String, Field)] =
         List.zipWithIndex(allKinds()) |> List.map(p -> ("k${fst(p)}", snd(p)))
+
+    def allFaceKindsBindings(): List[(String, Field)] =
+        List.zipWithIndex(List.append(allKinds(), faceOnlyKinds())) |> List.map(p -> ("k${fst(p)}", snd(p)))
 
     def red(): Color = { r = 0.9, g = 0.2, b = 0.1 }
 
@@ -110,8 +115,8 @@ mod TestWgslDawn {
     def allKindsSpecs(): List[ShaderDoc.Spec] =
         shades() |> List.flatMap(ns -> {
             let (name, shade) = ns;
-            fill("all-${name}", 0.0, allKindsBindings(), shade, Field.Ref("k2")) ::
-            fill("all-${name}-cycle", 0.5, allKindsBindings(), shade, Field.Ref("k2")) :: Nil
+            fill("all-${name}", 0.0, allFaceKindsBindings(), shade, Field.Ref("k2")) ::
+            fill("all-${name}-cycle", 0.5, allFaceKindsBindings(), shade, Field.Ref("k2")) :: Nil
         })
 
     /// 値で分かれる分岐（ぼかしの半径が絵の値で 0 になる）の後で絵を読む面。WGSL の uniformity に触れる形。
