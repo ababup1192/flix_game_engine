@@ -10,6 +10,8 @@ pub mod PostStack.Internal.Passes {
     use PostStack.{Fields, Issue, Bloom, Vignette, ColorGrade, ViewTransform, DepthOfField, Quality, Msaa, CustomAt, CustomPass, Read, DebugView, Distortion, DistortionMask}
     use ShaderDoc.{Axis, BinOp, Field, Shade, Out, TexChan, UnOp}
     use PostStack.Internal.Waves
+    import java.lang.{Object => JObject}
+    import java.lang.ref.WeakReference
     use PostStack.Internal.Waves.Wave
 
     def depthPass(): String = PostStack.depthName()
@@ -37,7 +39,7 @@ pub mod PostStack.Internal.Passes {
     }
 
     /// 奥行きのぼかしの、場面から作る奥行きの絵（ps_depth_far を読む時は None）と、本編の面が ps_depth として読む奥行きの値・離れ具合（0 = くっきり・1 = ぼかし切る）。
-    type alias Focus = { depthItem = Option[Render.PlacedItem], depth = Field, amount = Field, blur = Float64, params = Map[String, Float64] }
+    type alias Focus = { depthItem = Option[Render.PlacedItem], depth = Field, amount = Field, blur = Float64, params = Map[String, Float64], source = DepthSource }
 
     /// 目からの距離の奥行きの絵の読み方。name = Pass の名前・range = 値に掛けて場面の長さへ戻す数・linear = Linear で読むか（R32Float は最も近い画素）。
     type alias DepthSource = { name = String, range = Float64, linear = Bool }
@@ -91,7 +93,53 @@ pub mod PostStack.Internal.Passes {
                 :: (if (wantsAo and hasLargest and not hasFar) Issue.AmbientOcclusionNeedsNative :: Nil else Nil)
                 :: Nil)
 
-    pub def build(input: PostStack.BuildInput, f: Fields): { plan = Render.PassPlan, present = Render.PlacedItem, issues = List[Issue] } =
+    type alias Built = { plan = Render.PassPlan, present = Render.PlacedItem, issues = List[Issue] }
+
+    /// 骨組み: 面の Spec と、Spec だけで決まる Pass の並び。毎コマ変わる数（Param）と World の絵は持たない。
+    /// main・distort は数を付ける前の面（毎コマ Render.withShaderParams で数を付ける）。finishing は main が bare の物で、毎コマ main の所だけ差し替える。
+    pub type alias Bare = { before = List[Entry], bloom = List[Entry], soft = List[Entry], main = Render.PlacedItem,
+                            finishing = Finishing, distort = Option[Render.PlacedItem] }
+
+    type alias Finishing = { passes = List[Entry], present = Render.PlacedItem }
+
+    /// 骨組みが場面から受ける形: 霧の Pass が有るか・奥行きのぼかしの半径と読む奥行きの出所。Stack が同じでもこれが替われば組み直す。
+    type alias Tail = { fogOn = Bool, focus = Option[(Float64, String, Float64, Bool)] }
+
+    /// 前のコマの骨組み。source = resolveQuality の前の Stack（参照で比べる）・fields = 画面の区分で Quality を決めた後の欄（毎コマの数を差す前）。
+    // WhyNot: Stack を == で比べない — Spec を持つ欄は中身を辿る比べになり、控えで省きたい仕事と同じ重さになる。
+    pub type alias Skel = { source = PostStack.Stack, sizeClass = Display.SizeClass, size = Vec2.Vec2, fields = Fields, tail = Tail, bare = Bare }
+
+    // WhyNot: Objects.equals で比べない — Flix の値が equals を中身の比べにした時に、木を辿る比べへ黙って戻る。
+    def isSameRef(a: x, b: x): Bool =
+        unsafe IO {
+            let held = new WeakReference(unchecked_cast(a as JObject));
+            held.refersTo(unchecked_cast(b as JObject))
+        }
+
+    /// a と b が同じ骨組みの面を持つか（使い回したか）。
+    pub def isSameBare(a: Skel, b: Skel): Bool = isSameRef(a#bare, b#bare)
+
+    /// 控えを使わずに組む（App を通さない描き方と描き出し）。
+    pub def build(input: PostStack.BuildInput, f: Fields): Built =
+        let r = assemble(input, f, None);
+        r#built
+
+    /// 前のコマの骨組み prev が同じ Stack・画面の区分・大きさ・場面から決まる形なら、Spec を組み直さずに使い回す。
+    /// params は毎コマ差し込む数（Spec に書き込まれない欄だけ）。
+    pub def buildReusing(prev: Option[Skel], sizeClass: Display.SizeClass, input: PostStack.BuildInput, stack: PostStack.Stack, params: PostStack.PostParams):
+            { plan = Render.PassPlan, present = Render.PlacedItem, issues = List[Issue], skel = Skel } =
+        let same = prev |> Option.filter(k -> k#sizeClass == sizeClass and k#size#x == input#size#x and k#size#y == input#size#y and isSameRef(k#source, stack));
+        let base = match same {
+            case Some(k) => k#fields
+            case None    => PostStack.fieldsOf(PostStack.resolveQuality(sizeClass, stack))
+        };
+        let f = PostStack.applyParams(params, base);
+        let r = assemble(input, f, same |> Option.map(k -> (k#tail, k#bare)));
+        { plan = r#built#plan, present = r#built#present, issues = r#built#issues,
+          skel = { source = stack, sizeClass = sizeClass, size = input#size, fields = base, tail = r#tail, bare = r#bare } }
+
+    /// reuse = 前のコマの (場面から受ける形, 骨組み)。形が今と同じ時だけ骨組みを使う。
+    def assemble(input: PostStack.BuildInput, f: Fields, reuse: Option[(Tail, Bare)]): { built = Built, tail = Tail, bare = Bare } =
         let tune = tuningOf(f#quality);
         let size = input#size;
         let aspect = size#x / size#y;
@@ -113,21 +161,41 @@ pub mod PostStack.Internal.Passes {
         let issues = issuesOf(cs#reserved, wantsDepth, List.length(scenes), Option.nonEmpty(largest), Option.nonEmpty(f#ambientOcclusion), Option.nonEmpty(dp#far));
         let sceneTarget = RenderTarget.withMsaa(samplesOf(f#msaa), sceneLikeTarget);
         let scenePass = entryOf(PostStack.sceneName(), RenderTarget.LoadOp.Clear(input#clear), screenWorldOf(f, dp#far, largestAt, input#world), sceneTarget);
-        let beforePasses = cs#before |> List.map(c -> entryOf(c#name, clearBlack(), fullFill(size, c#spec) :: Nil, hdrAt(c#scale)));
         let depthItem = depthItemFor(dp#focus, cs#customDepth or fogNeedsDepthPass, largest);
-        let toLinear = isLinear(f#viewTransform);
-        let softPasses = dp#focus |> Option.map(softPassesOf(size, aspect, current, toLinear, tune)) |> Option.getWithDefault(Nil);
-        let bloomPasses = f#bloom |> Option.map(bloomPassesOf(size, aspect, current, toLinear, tune)) |> Option.getWithDefault(Nil);
+        let tail = { fogOn = not List.isEmpty(fogPasses), focus = dp#focus |> Option.map(fo -> (fo#blur, fo#source#name, fo#source#range, fo#source#linear)) };
+        let bare = match reuse {
+            case Some((t, b)) if t#fogOn == tail#fogOn and t#focus == tail#focus => b
+            case _                         => bareOf(size, aspect, f, cs, tune, current, afterFog, distortion, dp#focus)
+        };
         let focusParams = dp#focus |> Option.map(fo -> fo#params) |> Option.getWithDefault(Map.empty());
-        let main = Render.withShaderParams(Map.union(paramsOf(f), focusParams), fullFill(size, mainSpec(aspect, current, f, dp#focus)));
-        let finishing = finishingOf(size, f#fxaa, f#crt |> Option.filter(isCrtVisible), main, cs#after);
-        let all = List.flatten(Option.toList(farEntryOf(dp#far, largest)) :: (scenePass :: beforePasses)
+        let main = Render.withShaderParams(Map.union(paramsOf(f), focusParams), bare#main);
+        let finishing = withMain(main, bare#finishing);
+        let distortPasses = distortEntriesOf(size, f#time, sceneLikeTarget, distortion, bare#distort);
+        let all = List.flatten(Option.toList(farEntryOf(dp#far, largest)) :: (scenePass :: bare#before)
             :: depthEntriesOf(tune, fogNeedsDepthPass and not dp#fogOwnDepth, depthItem)
-            :: fogDepthEntriesOf(dp#fogOwnDepth, fogScene) :: fogPasses :: distortEntriesOf(size, f#time, afterFog, sceneLikeTarget, distortion)
-            :: softPasses :: bloomPasses :: finishing#passes :: Nil);
-        planOf(all, finishing#present, issues)
+            :: fogDepthEntriesOf(dp#fogOwnDepth, fogScene) :: fogPasses :: distortPasses
+            :: bare#soft :: bare#bloom :: finishing#passes :: Nil);
+        { built = planOf(all, finishing#present, issues), tail = tail, bare = bare }
 
-    def planOf(all: List[Entry], present: Render.PlacedItem, issues: List[Issue]): { plan = Render.PassPlan, present = Render.PlacedItem, issues = List[Issue] } =
+    /// Spec の面（Const に書き込まれる欄だけで決まる物）を組む。
+    def bareOf(size: Vec2.Vec2, aspect: Float64, f: Fields, cs: Customs, tune: Tuning, current: String, afterFog: String,
+               distortion: Option[Distortion], focus: Option[Focus]): Bare =
+        let toLinear = isLinear(f#viewTransform);
+        let main = fullFill(size, mainSpec(aspect, current, f, focus));
+        { before = cs#before |> List.map(c -> entryOf(c#name, clearBlack(), fullFill(size, c#spec) :: Nil, hdrAt(c#scale))),
+          bloom = f#bloom |> Option.map(bloomPassesOf(size, aspect, current, toLinear, tune)) |> Option.getWithDefault(Nil),
+          soft = focus |> Option.map(softPassesOf(size, aspect, current, toLinear, tune)) |> Option.getWithDefault(Nil),
+          main = main,
+          finishing = finishingOf(size, f#fxaa, f#crt |> Option.filter(isCrtVisible), main, cs#after),
+          distort = distortion |> Option.map(d -> fullFill(size, distortSpec(size, afterFog, d))) }
+
+    /// 骨組みの本編の面を、数を付けた main に差し替える（置き場所は finishingOf の決まり: 無ければ画面へ直に・有れば先頭の ps_post）。
+    def withMain(main: Render.PlacedItem, fin: Finishing): Finishing = match fin#passes {
+        case Nil              => { present = main | fin }
+        case (post, d) :: rest => { passes = ({ items = main :: Nil | post }, d) :: rest | fin }
+    }
+
+    def planOf(all: List[Entry], present: Render.PlacedItem, issues: List[Issue]): Built =
         { plan = { targets = List.toMap(List.map(e -> (fst(e)#name, snd(e)), all)) | Render.passPlan(List.map(fst, all)) },
           present = present, issues = issues }
 
@@ -206,13 +274,11 @@ pub mod PostStack.Internal.Passes {
         case None          => Nil
     }
 
-    def distortEntriesOf(size: Vec2.Vec2, time: Float64, source: String, target: RenderTarget.Descriptor, distortion: Option[Distortion]): List[Entry] = match distortion {
-        case Some(d) =>
-            entryOf(distortPass(), clearBlack(),
-                    Render.withShaderParams(distortParams(size, time, d), fullFill(size, distortSpec(size, source, d))) :: Nil,
-                    target) :: Nil
-        case None    => Nil
-    }
+    def distortEntriesOf(size: Vec2.Vec2, time: Float64, target: RenderTarget.Descriptor, distortion: Option[Distortion], bare: Option[Render.PlacedItem]): List[Entry] =
+        match (distortion, bare) {
+            case (Some(d), Some(item)) => entryOf(distortPass(), clearBlack(), Render.withShaderParams(distortParams(size, time, d), item) :: Nil, target) :: Nil
+            case _                     => Nil
+        }
 
     /// 本編の面の後ろ: ps_post と自分の AfterViewTransform の Pass、画面へ置く面。crt があれば FXAA の後（FXAA は ps_fxaa へ描く）に CRT のにじみの面を置く。
     def finishingOf(size: Vec2.Vec2, fxaa: Bool, crt: Option[PostStack.Crt], main: Render.PlacedItem, after: List[CustomPass]):
@@ -339,7 +405,8 @@ pub mod PostStack.Internal.Passes {
                 let away = mul(k(2.0), Field.Un({ op = UnOp.Abs, of = sub(Field.Ref("ps_depth"), k(0.5)) }));
                 Some({ depthItem = Some(depthItemOf(s, b#focusDistance - b#range, 2.0 * b#range, false)),
                        depth = depthField({ name = depthPass(), range = 1.0, linear = true }),
-                       amount = Field.Smoothstep({ lo = b#band, hi = b#band + b#soft, of = away }), blur = b#blur, params = Map.empty() })
+                       amount = Field.Smoothstep({ lo = b#band, hi = b#band + b#soft, of = away }), blur = b#blur, params = Map.empty(),
+                       source = { name = depthPass(), range = 1.0, linear = true } })
             }
         case DepthOfField.Physical(cam) =>
             let cmd = snd(s);
@@ -354,7 +421,7 @@ pub mod PostStack.Internal.Passes {
                 let dist = mul(Field.Ref("ps_depth"), k(source#range));
                 let ratio = Field.Bin({ op = BinOp.Div, a = Field.Un({ op = UnOp.Abs, of = sub(dist, p("ps_focus")) }), b = dist });
                 Some({ depthItem = if (Option.isEmpty(far)) Some(depthItemOf(s, 0.0, cmd#camera#far, false)) else None, depth = depthField(source), amount = Field.Un({ op = UnOp.Sat, of = mul(ratio, p("ps_cocGain")) }), blur = physicalBlur(),
-                       params = Map#{ "ps_focus" => cam#focusDistance * unit, "ps_cocGain" => gain } })
+                       params = Map#{ "ps_focus" => cam#focusDistance * unit, "ps_cocGain" => gain }, source = source })
             }
     }
 

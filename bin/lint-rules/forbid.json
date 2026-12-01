@@ -369,6 +369,30 @@
       "hint": "数の関数は Num へ移した: Num.sqrt・Num.sin・Num.cos・Num.atan2・Num.pi・Num.tau（引数と値は同じ。mount = \"fge\" のゲームは use fge::{…} に Num も足す）。Vec2 の旧い名前は 0.84.0 で消えた（engine の docs/migrations/0.77.0.md）"
     },
     {
+      "id": "post-stack-per-frame-stack",
+      "suffixes": [
+        ".flix"
+      ],
+      "prefixes": [
+        "src/",
+        "templates/"
+      ],
+      "skip": [
+        "src/engine/",
+        "src/engine_world/",
+        "src/engine_tools/",
+        "src/render_gl/"
+      ],
+      "skipDirs": [
+        "test",
+        "build",
+        "lib"
+      ],
+      "notice": true,
+      "pattern": "\\bApp\\.withPostStack\\(|\\|>\\s*withPostStack\\(",
+      "hint": "App.withPostStackParams(w -> Stack, w -> PostStack.PostParams)。Stack は読み込みで 1 回作って Resources に置き（`*.post.json` は PostStack.loadOr）、毎コマ動かす数（露出・ブルームとビネットの強さ・ピント・時刻）は PostParams だけで渡す。withPostStack は毎コマ Stack を作ると手順（Pass の並びと Spec）も毎コマ組み直す（ブラウザの WebGL2 で毎コマ 1.3〜1.6 ms）。型は変わらず、withPostStack は 2 版後に外す"
+    },
+    {
       "id": "gltf-old-loaders",
       "suffixes": [
         ".flix"

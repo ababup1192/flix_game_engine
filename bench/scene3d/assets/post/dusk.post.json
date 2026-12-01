@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "title": "夕方の屋外（scene3d の後がけの手本）",
+  "note": "preset が出発点で、書いた欄だけが上書き。exposure を下げると全体が暗くなる（POST=doc で読む。POST=1 は同じ値をコードで書いた物）",
+  "preset": "DuskOutdoor",
+  "exposure": -0.3
+}

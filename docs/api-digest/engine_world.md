@@ -1,4 +1,4 @@
-<!-- engine v0.122.0 / 生成: 2026-11-30 -->
+<!-- engine v0.122.0 / 生成: 2026-12-01 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -166,6 +166,8 @@
   `pub def withPassPlan(f: w -> Render.PassPlan \ ef, app: App[w, ef]): App[w, ef]`
 - 画面全体の後がけ（PostStack: 奥行きのぼかし・ブルーム・色の仕上げ・ビネット・露出・トーンマップ・FXAA）を繋ぐ。
   `pub def withPostStack(f: w -> PostStack.Stack \ ef, app: App[w, ef]): App[w, ef]`
+- withPostStack の、手順を毎コマ組み直さない形。stackOf は Resources（読み込みの時に 1 回作った Stack・`*.post.json` を PostStack.loadOr で読んだ物）から
+  `pub def withPostStackParams(stackOf: w -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, app: App[w, ef]): App[w, ef]`
 - 画面の地の色（後がけの場面の Pass を消す色の既定）。実機は起動で project.json の clearColor を入れる。描き出しは ProjectLoader の clearColor を渡す。
   `pub def withScreenClear(c: Color, app: App[w, ef]): App[w, ef]`
 - 既定フォント以外に使うフォントの名前を宣言する（project.json の fonts[].name と同じ字）。
@@ -2142,6 +2144,28 @@
   `pub type alias BuildInput = { size = Vec2.Vec2, clear = Color, world = List[Render.PlacedItem] }`
 - 先に描く Pass の計画・world の代わりに画面へ置く面 1 枚・組み方の問題。
   `pub def build(input: BuildInput, s: Stack): { plan = Render.PassPlan, present = Render.PlacedItem, issues = List[Issue] }`
+- `pub type alias PostParams = ParamsData`
+- 何も上書きしない束（Stack の値のまま）。
+  `pub def noParams(): PostParams`
+- 時間で動く後がけ（歪みと霧のむら）の時刻（Stack の withTime と同じ）。
+  `pub def withParamsTime(t: Clock.Time[c], p: PostParams): PostParams`
+- 露出（stop の数。Stack の withExposure と同じ）。
+  `pub def withParamsExposure(stops: Float64, p: PostParams): PostParams`
+- ブルームの強さ（Stack にブルームがある時だけ効く）。
+  `pub def withParamsBloomStrength(s: Float64, p: PostParams): PostParams`
+- ビネットの強さ（Stack にビネットがある時だけ効く）。
+  `pub def withParamsVignetteStrength(s: Float64, p: PostParams): PostParams`
+- ピントの奥行き（Stack の奥行きのぼかしがある時だけ効く。Physical は m・DepthBand は場面の長さ）。
+  `pub def withParamsFocusDistance(d: Float64, p: PostParams): PostParams`
+- Physical の F 値（0 以下にするとぼかさない）。
+  `pub def withParamsFStop(n: Float64, p: PostParams): PostParams`
+- `pub type alias Skeleton = SkeletonData`
+- 組んだ答え + 次のコマへ持ち回す骨組み。
+  `pub type alias Reused = { plan = Render.PassPlan, present = Render.PlacedItem, issues = List[Issue], skeleton = Skeleton }`
+- build の、前のコマの骨組み prev を使い回す形（App.withPostStack と withPostStackParams の道）。
+  `pub def buildReusing(prev: Option[Skeleton], sizeClass: Display.SizeClass, input: BuildInput, stack: Stack, params: PostParams): Reused`
+- a と b が同じ骨組みの面を持つか（次のコマが組み直さず使い回したか。テストと診断の口）。
+  `pub def isSameSkeleton(a: Skeleton, b: Skeleton): Bool`
 - Auto を画面の区分で決めた Stack（スマホは Low・ほかは Medium）。App.withPostStack は描く前にこれを通す。
   `pub def resolveQuality(sizeClass: Display.SizeClass, s: Stack): Stack`
 - 問題 1 件の知らせの字。

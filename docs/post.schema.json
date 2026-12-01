@@ -8,6 +8,7 @@
     "$schema": { "type": "string" },
     "version": { "type": "integer", "enum": [1], "label": "版" },
     "title": { "type": "string", "label": "題", "description": "この仕上げの名前（絵には影響しない）" },
+    "note": { "type": "string", "label": "メモ", "description": "いじると何が変わるか（絵には影響しない）" },
     "preset": {
       "type": "string", "label": "出発点",
       "enum": ["Neutral", "DuskOutdoor", "NightOutdoor", "SunnyCity", "EveningBeach", "Cave", "NightCorridor", "TorchRoom"],

@@ -6,7 +6,7 @@
 //   初めての 1 回（FIRST=1 / FIRST=skin / FIRST=preload）… Field の場面で、集まりを初めて載せる・別の値へ替える・骨つきの人物を出すコマの最悪を測る（src/First.flix）
 //   光る球の場面（SCENE=orb）… 暗い部屋に強く光る緑の球・ろうそく・赤い瓶・本（src/Orb.flix。view transform の見比べ用）
 // PSX=dither|full で部屋を PS1 風の描き方（Scene3d.PsxLook・src/PsxRoom.flix）で描く（Design の解像度・板目の床。PSX=off は同じ場面を切って描く）。
-// POST=1 で画面全体の後がけ（App.withPostStack の夕方の屋外の preset）を掛ける（後がけの重さを前後で比べる・PostStack の手本）。
+// POST=1 で画面全体の後がけ（App.withPostStackParams の夕方の屋外の preset。POST=doc は同じ見た目を assets/post/dusk.post.json から読む）を掛ける（後がけの重さを前後で比べる・PostStack の手本）。
 // 描く道は実機と同じ（App の view → App.Internal.Paint.submitGpuItems → Platform.Draw3d.drawScene3d）。
 use fge::LwjglLayer
 
@@ -128,9 +128,16 @@ mod SceneBench {
         case _                => app0
     }
 
+    /// つまみの表の post の、`*.post.json` から読む形（doc = assets/post/dusk.post.json）。読み込みで 1 回だけ読み、withPost へ渡す。
+    pub def postLoadedOf(knobs: Map[String, String]): Option[PostStack.Stack] \ Fs.FileRead = match Map.get("post", knobs) {
+        case Some("doc") => Some(PostStack.loadOr(PostStack.preset(PostStack.Preset.Neutral), "assets/post/dusk.post.json"))
+        case _           => postOf(knobs)
+    }
+
     /// 後がけの手本: View は場面を返すだけで、トーンマップ・ブルーム・ビネット・FXAA の Pass は PostStack が組む。
+    /// Stack は読み込みで 1 回作った物をそのまま返し、毎コマ動かす時刻だけを PostParams で渡す（手順は組み直さない）。
     pub def withPost(post: Option[PostStack.Stack], app0: App.App[World, IO]): App.App[World, IO] = match post {
-        case Some(s) => app0 |> App.withPostStack(w -> checked_ecast(s |> PostStack.withTime(w#now)))
+        case Some(s) => app0 |> App.withPostStackParams(_ -> checked_ecast(s), w -> checked_ecast(PostStack.noParams() |> PostStack.withParamsTime(w#now)))
         case None    => app0
     }
 
@@ -166,7 +173,7 @@ mod SceneBench {
                     System.exit(1)
                 case Ok(scene) =>
                     app(planOf(knobs), BenchEnv.emit, scene)
-                        |> withPost(postOf(knobs))
+                        |> withPost(postLoadedOf(knobs))
                         |> App.quitWhen((_frame, w) -> checked_ecast(w#progress#done))
                         |> App.launchForBench
             }

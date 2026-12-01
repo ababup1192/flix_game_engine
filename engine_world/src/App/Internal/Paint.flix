@@ -74,41 +74,61 @@ pub mod App.Internal.Paint {
     /// 画面には後がけの面と HUD を置く。計画の名前が重なれば後がけを掛けずに 1 行知らせる。
     pub def buildFrame(app: App[w, ef], design: Vec2.Vec2, base: App.ViewCtx, world: w,
                     toItems: (App.ViewCtx, w) -> List[Render.PlacedItem] \ ef): FramePlan \ ef =
+        buildFrameReusing(app, design, base, world, toItems, None)
+
+    /// buildFrame の、前のコマの後がけの骨組み skeleton を使い回す形（実機の毎コマ）。FramePlan#skeleton が次のコマの skeleton。
+    pub def buildFrameReusing(app: App[w, ef], design: Vec2.Vec2, base: App.ViewCtx, world: w,
+                    toItems: (App.ViewCtx, w) -> List[Render.PlacedItem] \ ef, skeleton: Option[PostStack.Skeleton]): FramePlan \ ef =
         let r = App.rec(app);
         let layers = sceneLayers(app, design, base, world, toItems);
         let gamePlan = (App.Internal.RecFields.lookOf(r)#passes)(world);
         match App.Internal.RecFields.lookOf(r)#postStack {
-            case None       => { plan = gamePlan, items = List.append(layers#world, layers#hud) }
-            case Some(post) => App.Internal.RecFields.postStackFnOf(post)({ base = base, design = design, clear = App.Internal.RecFields.lookOf(r)#screenClear, world = world, layers = layers, plan = gamePlan })
+            case None       => { plan = gamePlan, items = List.append(layers#world, layers#hud), skeleton = skeleton }
+            case Some(post) => App.Internal.RecFields.postStackFnOf(post)({ base = base, design = design, clear = App.Internal.RecFields.lookOf(r)#screenClear, world = world, layers = layers, plan = gamePlan, skeleton = skeleton })
         }
 
     /// 1 コマの Pass の計画と画面の絵。
-    pub type alias FramePlan = { plan = Render.PassPlan, items = List[Render.PlacedItem] }
+    /// skeleton = 次のコマへ持ち回す後がけの骨組み（後がけが無いコマは受け取った物のまま）。
+    pub type alias FramePlan = { plan = Render.PassPlan, items = List[Render.PlacedItem], skeleton = Option[PostStack.Skeleton] }
 
     /// 後がけ（withPostStack）へ渡す 1 コマ。base = View の ViewCtx の元・clear = 画面の地の色・
     /// layers = camera を掛けた View の絵と HUD の絵（sceneLayers）・plan = withPassPlan の計画。
     pub type alias PostInput[w] = {
         base = App.ViewCtx, design = Vec2.Vec2, clear = Color, world = w,
-        layers = { world = List[Render.PlacedItem], hud = List[Render.PlacedItem] }, plan = Render.PassPlan
+        layers = { world = List[Render.PlacedItem], hud = List[Render.PlacedItem] }, plan = Render.PassPlan, skeleton = Option[PostStack.Skeleton]
     }
 
     /// withPostStack の f で 1 コマに後がけを掛ける。world の絵を後がけの Pass へ回し、画面には後がけの面と HUD を置く。
-    /// 計画の名前が重なれば後がけを掛けずに 1 行知らせる。
+    /// 計画の名前が重なれば後がけを掛けずに 1 行知らせる。f が同じ Stack の参照を返し続ける間は、骨組みを使い回す。
     // WhyNot: App に w -> PostStack.Stack のまま持たせて buildFrame から呼ばない — 後がけを使わないゲームのブラウザ版の wasm にも
     //   PostStack の組み立てが全部入る（TeaVM は届く関数を残すので、ここへ届くのを withPostStack を呼んだ時だけにする）。
     pub def applyPostStack(f: w -> PostStack.Stack \ ef, input: PostInput[w]): FramePlan \ ef =
+        applyStack(f(input#world), PostStack.noParams(), postFrameOf(input))
+
+    /// withPostStackParams の stackOf と paramsOf で 1 コマに後がけを掛ける。毎コマ組み直すのは paramsOf の数だけ。
+    pub def applyPostStackParams(stackOf: w -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, input: PostInput[w]): FramePlan \ ef =
+        applyStack(stackOf(input#world), paramsOf(input#world), postFrameOf(input))
+
+    /// PostInput から world を除いた物（applyStack を World の型ごとに写さない）。
+    type alias PostFrame = { base = App.ViewCtx, design = Vec2.Vec2, clear = Color,
+                             layers = { world = List[Render.PlacedItem], hud = List[Render.PlacedItem] }, plan = Render.PassPlan, skeleton = Option[PostStack.Skeleton] }
+
+    def postFrameOf(input: PostInput[w]): PostFrame =
+        { base = input#base, design = input#design, clear = input#clear, layers = input#layers, plan = input#plan, skeleton = input#skeleton }
+
+    def applyStack(stack: PostStack.Stack, params: PostStack.PostParams, input: PostFrame): FramePlan =
         let base = input#base;
         let layers = input#layers;
         let gamePlan = input#plan;
-        let plain = { plan = gamePlan, items = List.append(layers#world, layers#hud) };
-        let stack = PostStack.resolveQuality(base#display#sizeClass, f(input#world));
-        let built = PostStack.build({ size = input#design, clear = PostStack.backgroundOf(stack) |> Option.getWithDefault(input#clear), world = layers#world }, stack);
+        let plain = { plan = gamePlan, items = List.append(layers#world, layers#hud), skeleton = input#skeleton };
+        let built = PostStack.buildReusing(input#skeleton, base#display#sizeClass,
+            { size = input#design, clear = PostStack.backgroundOf(stack) |> Option.getWithDefault(input#clear), world = layers#world }, stack, params);
         let reserved = gamePlan#passes |> List.filter(p -> String.startsWith(prefix = PostStack.reservedPrefix(), p#name))
             |> List.map(p -> "[post] withPassPlan の Pass '${p#name}' が ps_ で始まる（ps_ は PostStack の Pass。名前を替える）");
         let noted = List.append(built#issues |> List.map(issue -> "[post] ${PostStack.issueText(issue)}"), reserved) |> List.forEach(base#warnOnce);
         match (noted, Render.mergePassPlans(gamePlan, built#plan)) {
-            case ((), Ok(plan))     => { plan = plan, items = built#present :: layers#hud }
-            case ((), Err(clashes)) => warnClashesThen(base#warnOnce, clashes, plain)
+            case ((), Ok(plan))     => { plan = plan, items = built#present :: layers#hud, skeleton = Some(built#skeleton) }
+            case ((), Err(clashes)) => warnClashesThen(base#warnOnce, clashes, { skeleton = Some(built#skeleton) | plain })
         }
 
     /// 重なった名前を 1 つずつ知らせて plain を返す。
@@ -225,13 +245,14 @@ pub mod App.Internal.Paint {
     /// Pass の中で、このコマで宣言していない古いターゲットを読んだのを見分ける（Render.resolvePassReads）。
     /// preload3d = 前のコマに描き手が返した、先に上げる集まりの進み具合と、その宣言の key（次のコマの ViewCtx#preload3d）。
     /// autoPreload = View に初めて出た staticGroup を先に作る所の状態（App.Internal.AutoPreload）。
+    /// postSkeleton = 前のコマに組んだ後がけの骨組み（withPostStack・withPostStackParams）。
     pub type alias TileCache =
         { gen = Int32, entries = Map[String, (Int32, String, GpuHandle.TileVao, Int32)], passTargets = Set[String],
-          preload3d = (Option[GameEngine.StaticKey], Scene3d.PreloadProgress), autoPreload = App.Internal.AutoPreload.State }
+          preload3d = (Option[GameEngine.StaticKey], Scene3d.PreloadProgress), autoPreload = App.Internal.AutoPreload.State, postSkeleton = Option[PostStack.Skeleton] }
 
     /// まだ何も生成していない起動時の持ち回し。
     pub def freshTileCache(): TileCache =
-        { gen = 0, entries = Map.empty(), passTargets = Set.empty(), preload3d = (None, Scene3d.noPreload()), autoPreload = App.Internal.AutoPreload.fresh() }
+        { gen = 0, entries = Map.empty(), passTargets = Set.empty(), preload3d = (None, Scene3d.noPreload()), autoPreload = App.Internal.AutoPreload.fresh(), postSkeleton = None }
 
     /// camera 無しでも zoom があれば「画面中央の world 点 = design/2」を軸に据える正規化。
     /// App.composeScene・App.visibleOf・resolvedCamera が同じ規則を共有するための 1 点
@@ -445,7 +466,7 @@ pub mod App.Internal.Paint {
     /// items = 画面の絵（見え方と重ね物を掛けた後）・plan = 計画の問題を直した Pass の列・letterbox = 余りへ塗る絵（余りの無いコマは None）・
     /// tiles = タイル層の宣言（見え方が等倍の時だけ）・retained = 見え方が等倍か（タイル層と静的層を GPU の道で描くか）。
     pub type alias Built = { items = List[Render.PlacedItem], plan = Render.PassPlan, letterbox = Option[List[Render.PlacedItem]],
-                             tiles = List[TileLayerSpec], retained = Bool }
+                             tiles = List[TileLayerSpec], retained = Bool, postSkeleton = Option[PostStack.Skeleton] }
 
     /// 組み立てた 1 コマが名前で引く絵とフォント（画面・Pass の中・余りの絵・タイル層のアトラス）。3D の場面の中は数えない。
     pub def assetNamesOf(built: Built): Set[String] =
@@ -462,7 +483,7 @@ pub mod App.Internal.Paint {
         App.Internal.RecFields.lookOf(r)#view |> Option.map(App.Internal.RecFields.viewFnOf) |> Option.map(toItems -> {
             let atlas = Platform.GpuResources.getFontAtlas("default");
             let ctx = ctxWithLook(baseCtx(app, design, display, atlas, warnOnce, diagnostics), progressFor(app, tileCache, world), look);
-            let frame = buildFrame(app, design, ctx, world, toItems);
+            let frame = buildFrameReusing(app, design, ctx, world, toItems, tileCache#postSkeleton);
             let plan = notePassIssues(warnOnce, Render.resolvePassReads(tileCache#passTargets, frame#plan));
             let letterboxItems = letterboxItemsOf(app, design, ctx, world);
             // タイル層と静的層は GPU 側でカメラを掛けるので、見え方（F8 のズーム・パン）を掛けられない。
@@ -477,7 +498,7 @@ pub mod App.Internal.Paint {
             // fixed は本番ビルドで Nil — 空の append で本編全件を cons し直さない。
             let items = if (List.isEmpty(look#fixed)) inspected else List.append(inspected, look#fixed);
             let tiles = if (retained) (App.Internal.RecFields.lookOf(r)#tileLayers |> Option.map(f -> f(world)) |> Option.getWithDefault(Nil)) else Nil;
-            { items = items, plan = plan, letterbox = letterboxItems, tiles = tiles, retained = retained }
+            { items = items, plan = plan, letterbox = letterboxItems, tiles = tiles, retained = retained, postSkeleton = frame#skeleton }
         })
 
     /// buildPainted で組んだ 1 コマを描き手へ渡す（アトラスの上げ・先に上げる 3D・Pass・余り・字の用意・タイル層・本編の順）。
@@ -496,7 +517,7 @@ pub mod App.Internal.Paint {
                 Option.forEach(drawLetterbox(warnOnce, design), shown#letterbox);
                 let letterboxItems = Option.getWithDefault(Nil, shown#letterbox);
                 let cacheSeen = { passTargets = passList |> List.foldLeft((acc, p) -> Set.insert(p#name, acc), tileCache#passTargets)
-                                  | { preload3d = preloaded, autoPreload = auto | tileCache } };
+                                  | { preload3d = preloaded, autoPreload = auto, postSkeleton = frame#postSkeleton | tileCache } };
                 let retained = shown#retained;
                 let items = shown#items;
                 // 字の欠け照合はレンダーターゲットの中の字も一緒に見る（ターゲットも本編と

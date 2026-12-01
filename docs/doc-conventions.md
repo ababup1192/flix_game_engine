@@ -282,7 +282,7 @@ flix_ge_dungeon の assets/ がこの規約の実例になっている:
 ```flix
 // 読み込みで 1 回読んで World（か Resources）に持ち、View の側で渡す
 let post = PostStack.loadOr(PostStack.preset(PostStack.Preset.NightOutdoor), "assets/game.post.json");
-app |> App.withPostStack(w -> w#post)
+app |> App.withPostStackParams(w -> w#post, w -> PostStack.noParams())
 ```
 
 - 効果の欄（`bloom`・`vignette`・`colorGrade`）は欄ごとに出発点へ混ぜる。`null` はその効果を外す

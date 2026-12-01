@@ -52,10 +52,16 @@ default_scenes=(
 # 名前を --only で挙げた時だけ撮る場面。形は「<フォルダ>:<START>|<撮った物の名前>|<環境変数>=<値> …」（| の後ろは場面の引数でも書ける）。
 # WhyNot: PS1 風の部屋を default_scenes に入れない — 入れると make gl-capture-check の全部の回が今の基準のファイル（PS1 風を持たない）と
 #   食い違い、基準の全部を撮り直すことになる。PS1 風は別の基準のファイルで守る（Makefile の GL_CAPTURE_BASELINE_PSX）。
+# WhyNot: 後がけ（scene3d-post__*）を default_scenes に入れない — PS1 風と同じく、基準のファイルに無い場面を足すと全部の回が食い違う。
+#   後がけの手順の使い回し（PostStack の骨組み）を直した時に SCENES=scene3d-post で撮り、直す前の木と SHA を並べる。
 # WhyNot: 名前を scene3d__psx にしない — __ の前が頭なので、--only scene3d が PS1 風まで拾い、scene3d の基準と食い違う。
 named_scenes=(
 	"bench/scene3d:|scene3d-psx__dither|PSX=dither"
 	"bench/scene3d:|scene3d-psx__full|PSX=full"
+	"bench/scene3d:|scene3d-post__dusk|POST=1"
+	"bench/scene3d:|scene3d-post__doc|POST=doc"
+	"bench/scene3d:|scene3d-post__haze|POST=haze"
+	"bench/scene3d:|scene3d-post__fog|POST=fog"
 )
 # 場面の字（<フォルダ>:<START>[|<名前>|<環境変数> …]）を割る。
 scene_game() { local s=${1%%|*}; echo "${s%%:*}"; }

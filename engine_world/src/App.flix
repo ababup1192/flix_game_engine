@@ -238,8 +238,16 @@ pub mod App {
     /// 掛けるのは View（と視差レイヤ）が返す絵の全部で、HUD（withHudView）とデバッグの重ねには掛けない — 掛けたくない UI は HUD に置く。
     /// withTileLayers・withStaticLayer の層は描き手が画面へ直に描き、後がけの面（全画面・不透明・z 0）より奥の層は隠れ、手前の層は後がけ無しで出る（後がけを掛けるなら View の絵にする）。
     /// Pass は withPassPlan の計画の後ろに足される（名前は ps_ で始まる）。View が描かない所の色は PostStack.withBackground（既定は project.json の clearColor）。
+    /// f が毎コマ新しい Stack を作ると、手順（Pass の並びと Spec）も毎コマ組み直す。毎コマ動かす数がある時は withPostStackParams を使う。
     pub def withPostStack(f: w -> PostStack.Stack \ ef, app: App[w, ef]): App[w, ef] =
         App.App(App.Internal.RecFields.mapLook(g -> { postStack = Some(App.Internal.RecFields.PostStackFn.PostStackFn(input -> App.Internal.Paint.applyPostStack(f, input))) | g }, rec(app)))
+
+    /// withPostStack の、手順を毎コマ組み直さない形。stackOf は Resources（読み込みの時に 1 回作った Stack・`*.post.json` を PostStack.loadOr で読んだ物）から
+    /// 同じ値を返す（Doc を読み直した時だけ別の値になり、手順が組み直される）。毎コマ動かす数は paramsOf だけが渡す
+    /// （PostStack.PostParams に入る欄だけ。noiseSize・mask のように動かすと program を作り直す欄は型に入らない）。
+    /// 掛ける範囲・HUD・Pass の名前は withPostStack と同じ。
+    pub def withPostStackParams(stackOf: w -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, app: App[w, ef]): App[w, ef] =
+        App.App(App.Internal.RecFields.mapLook(g -> { postStack = Some(App.Internal.RecFields.PostStackFn.PostStackFn(input -> App.Internal.Paint.applyPostStackParams(stackOf, paramsOf, input))) | g }, rec(app)))
 
     /// 画面の地の色（後がけの場面の Pass を消す色の既定）。実機は起動で project.json の clearColor を入れる。描き出しは ProjectLoader の clearColor を渡す。
     pub def withScreenClear(c: Color, app: App[w, ef]): App[w, ef] = App.App(App.Internal.RecFields.mapLook(g -> { screenClear = c | g }, rec(app)))
@@ -996,7 +1004,8 @@ pub mod App {
     /// 実機の毎コマと同じ物で、画面なしの描き出しが App から同じ絵を組む口。問題の知らせは base の warnOnce へ。
     pub def buildFrame(app: App[w, ef], design: Vec2.Vec2, base: ViewCtx, world: w,
                        toItems: (ViewCtx, w) -> List[Render.PlacedItem] \ ef): { plan = Render.PassPlan, items = List[Render.PlacedItem] } \ ef =
-        App.Internal.Paint.buildFrame(app, design, base, world, toItems)
+        let frame = App.Internal.Paint.buildFrame(app, design, base, world, toItems);
+        { plan = frame#plan, items = frame#items }
 
     /// 一時停止を抜ける地点: スクラブで表示していた瞬間の World を現在とし、
     /// 履歴とフレーム番号もそこを基準に数え直す（未来側の履歴は捨てる）。

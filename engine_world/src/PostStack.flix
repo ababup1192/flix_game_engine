@@ -8,9 +8,10 @@
 // 掛ける範囲は View が返す絵の全部（App.withPostStack）。HUD（App.withHudView）とデバッグの重ねには掛からない —
 // トーンマップもぼかしも掛けたくない UI（会話の窓・メニュー・字幕）は HUD に置く。
 //
-// 使い方: `App.withPostStack(w -> PostStack.preset(PostStack.Preset.DuskOutdoor) |> PostStack.withExposure(-0.3))`。
-// Doc から読むなら読み込みの時に 1 回 `PostStack.loadOr(PostStack.preset(PostStack.Preset.Neutral), "assets/post.json")`（schema は engine の docs/post.schema.json）
-// を Resources に置き、withPostStack の関数はそれを返す（毎コマ読まない）。
+// 使い方: 読み込みの時に 1 回 Stack を作って Resources に置く（`PostStack.preset(PostStack.Preset.DuskOutdoor) |> PostStack.withExposure(-0.3)`、
+// Doc から読むなら `PostStack.loadOr(PostStack.preset(PostStack.Preset.Neutral), "assets/post.json")`・schema は engine の docs/post.schema.json）。
+// `App.withPostStackParams(Resources.read((res, _) -> res#post), w -> PostStack.noParams() |> PostStack.withParamsTime(w#now))` — 毎コマ動かす数は PostParams だけで渡す。
+// 毎コマ新しい Stack を返す `App.withPostStack` は手順（Pass の並びと Spec）も毎コマ組み直す。
 // App を通さない描き方（自前の Pass の並び・描き出し）は build が計画と画面へ置く面を返す。
 pub mod PostStack {
 
@@ -367,6 +368,81 @@ pub mod PostStack {
     /// 計画は自分の Pass の計画の後ろに足す（Render.mergePassPlans）。
     pub def build(input: BuildInput, s: Stack): { plan = Render.PassPlan, present = Render.PlacedItem, issues = List[Issue] } =
         PostStack.Internal.Passes.build(input, fieldsOf(s))
+
+    // ── 毎コマ差し込む数（App.withPostStackParams） ──
+
+    /// 毎コマ動かしてよい数だけの束（Stack の同じ欄を上書きする。言わない欄は Stack の値のまま）。
+    /// 描き手の program を作り直す欄（noiseSize・mask・Const に書き込まれる欄）は入れない — 型で毎コマ動かせない。
+    /// 歪みの strength も入れない（0 と 0 でない値の間で Pass が増減し、骨組みが替わる）。
+    enum ParamsData {
+        case ParamsData(ParamsRec)
+    }
+
+    type alias ParamsRec = { time = Option[Float64], exposure = Option[Float64], bloomStrength = Option[Float64], vignetteStrength = Option[Float64],
+                             focusDistance = Option[Float64], fStop = Option[Float64] }
+
+    pub type alias PostParams = ParamsData
+
+    /// 何も上書きしない束（Stack の値のまま）。
+    pub def noParams(): PostParams =
+        ParamsData.ParamsData({ time = None, exposure = None, bloomStrength = None, vignetteStrength = None, focusDistance = None, fStop = None })
+
+    def mapParams(f: ParamsRec -> ParamsRec, p: PostParams): PostParams =
+        match p { case ParamsData.ParamsData(r) => ParamsData.ParamsData(f(r)) }
+
+    /// 時間で動く後がけ（歪みと霧のむら）の時刻（Stack の withTime と同じ）。
+    pub def withParamsTime(t: Clock.Time[c], p: PostParams): PostParams = mapParams(r -> { time = Some(Clock.secondsOf(t)) | r }, p)
+
+    /// 露出（stop の数。Stack の withExposure と同じ）。
+    pub def withParamsExposure(stops: Float64, p: PostParams): PostParams = mapParams(r -> { exposure = Some(stops) | r }, p)
+
+    /// ブルームの強さ（Stack にブルームがある時だけ効く）。
+    pub def withParamsBloomStrength(s: Float64, p: PostParams): PostParams = mapParams(r -> { bloomStrength = Some(s) | r }, p)
+
+    /// ビネットの強さ（Stack にビネットがある時だけ効く）。
+    pub def withParamsVignetteStrength(s: Float64, p: PostParams): PostParams = mapParams(r -> { vignetteStrength = Some(s) | r }, p)
+
+    /// ピントの奥行き（Stack の奥行きのぼかしがある時だけ効く。Physical は m・DepthBand は場面の長さ）。
+    pub def withParamsFocusDistance(d: Float64, p: PostParams): PostParams = mapParams(r -> { focusDistance = Some(d) | r }, p)
+
+    /// Physical の F 値（0 以下にするとぼかさない）。
+    pub def withParamsFStop(n: Float64, p: PostParams): PostParams = mapParams(r -> { fStop = Some(n) | r }, p)
+
+    /// 上書きを Stack の欄へ差した物（形は変わらない — 効果の有る無しは Stack のまま）。
+    def applyParams(p: PostParams, f: Fields): Fields =
+        let ParamsData.ParamsData(r) = p;
+        let withOr = (o: Option[Float64], base: Float64) -> Option.getWithDefault(base, o);
+        let dof = f#depthOfField |> Option.map(d -> match d {
+            case DepthOfField.Physical(c)  => DepthOfField.Physical({ focusDistance = withOr(r#focusDistance, c#focusDistance), fStop = withOr(r#fStop, c#fStop) })
+            case DepthOfField.DepthBand(b) => DepthOfField.DepthBand({ focusDistance = withOr(r#focusDistance, b#focusDistance) | b })
+        });
+        { time = withOr(r#time, f#time), exposure = withOr(r#exposure, f#exposure),
+          bloom = f#bloom |> Option.map(b -> { strength = withOr(r#bloomStrength, b#strength) | b }),
+          vignette = f#vignette |> Option.map(v -> { strength = withOr(r#vignetteStrength, v#strength) | v }),
+          depthOfField = dof | f }
+
+    // ── 骨組みの控え（App が LoopState で持ち回す） ──
+
+    /// 前のコマに組んだ手順の骨組み（Spec の面・Pass の並び）。Stack の同じ参照・画面の大きさ・場面から決まる形が同じ間は、次のコマが組み直さず使い回す。
+    enum SkeletonData {
+        case SkeletonData(PostStack.Internal.Passes.Skel)
+    }
+
+    pub type alias Skeleton = SkeletonData
+
+    /// 組んだ答え + 次のコマへ持ち回す骨組み。
+    pub type alias Reused = { plan = Render.PassPlan, present = Render.PlacedItem, issues = List[Issue], skeleton = Skeleton }
+
+    /// build の、前のコマの骨組み prev を使い回す形（App.withPostStack と withPostStackParams の道）。
+    /// stack は resolveQuality の前の値（参照で同じかを見る）・params は毎コマ差し込む数。答えは build(input, resolveQuality(sizeClass, stack の上書き後)) と同じ。
+    pub def buildReusing(prev: Option[Skeleton], sizeClass: Display.SizeClass, input: BuildInput, stack: Stack, params: PostParams): Reused =
+        let r = PostStack.Internal.Passes.buildReusing(prev |> Option.map(s -> match s { case SkeletonData.SkeletonData(k) => k }), sizeClass, input, stack, params);
+        { plan = r#plan, present = r#present, issues = r#issues, skeleton = SkeletonData.SkeletonData(r#skel) }
+
+    /// a と b が同じ骨組みの面を持つか（次のコマが組み直さず使い回したか。テストと診断の口）。
+    pub def isSameSkeleton(a: Skeleton, b: Skeleton): Bool = match (a, b) {
+        case (SkeletonData.SkeletonData(x), SkeletonData.SkeletonData(y)) => PostStack.Internal.Passes.isSameBare(x, y)
+    }
 
     /// Auto を画面の区分で決めた Stack（スマホは Low・ほかは Medium）。App.withPostStack は描く前にこれを通す。
     /// Low の SSAO は mask を半分以下の解像度・6 点に抑える（ゲームが書いた値より重くはしない）。
