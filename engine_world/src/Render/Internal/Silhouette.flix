@@ -6,7 +6,7 @@ pub mod Render.Internal.Silhouette {
         match item {
             case Render.Item.Sprite(s)  => ifNormal(s#blend, Render.Item.Sprite({ tint = black() | s }))
             case Render.Item.Text(x)    => Some(Render.Item.Text({ tint = black() | x }))
-            case Render.Item.Box(b)     => ifNormal(b#blend, Render.Item.Box({ color = black(), style = Option.map(blackStyle, b#style) | b }))
+            case Render.Item.Box(b)     => ifNormal(b#blend, Render.Item.Box({ color = black(), style = Option.map(DrawCmd.mapColors(_ -> black()), b#style) | b }))
             case Render.Item.Poly(p)    => ifNormal(p#blend, Render.Item.Poly({ color = black(), grad = Option.map(List.map(blackVertex), p#grad) | p }))
             case Render.Item.Shader(_)  => None
             case Render.Item.Scene3d(_) => None
@@ -22,8 +22,4 @@ pub mod Render.Internal.Silhouette {
     }
 
     def blackVertex(v: DrawCmd.VertexTint): DrawCmd.VertexTint = { color = black() | v }
-
-    def blackStyle(st: GameEngine.BoxStyle): GameEngine.BoxStyle =
-        let DrawCmd.BoxStyle.BoxStyle(rad, bw, _, _, _, ba, _, _, _, sa, sw, sp, sd, _, _, _, ka, kc) = st;
-        DrawCmd.BoxStyle.BoxStyle(rad, bw, 0.0, 0.0, 0.0, ba, 0.0, 0.0, 0.0, sa, sw, sp, sd, 0.0, 0.0, 0.0, ka, kc)
 }

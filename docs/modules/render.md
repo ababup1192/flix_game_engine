@@ -39,12 +39,12 @@
 - **光る物だけをにじませる（PostStack の `BloomSource.Pass` の手本）** — 灯りでない明るい物（白い張り紙・明るい窓）までにじむ時は、場面の明るさで切る `Luminance`（既定）をやめ、光る物だけを描いた Pass を元に指す。
   - 組み方: 部屋の物を 1 つの列で持ち、**同じ列から world 用と光る Pass 用の 2 回描く**。光る物はそのままの色で、光らない物は `Render.silhouetteAll`（列ごと）か `Render.silhouette`（1 つ・`Option`）で黒の影絵にして奥の灯りを隠す。Pass は `App.withPassPlan` で足し、`PostStack.withBloom(Some({ size = .., strength = .. , source = PostStack.BloomSource.Pass({ name = "glow" }) | PostStack.bloom() }))` で指す（post.json は `"source": { "kind": "Pass", "name": "glow" }`）。写経元は bench/gl_parity の `PostScenes.postStackGlowPass`。
   - fade・turned・Clipped は、列に掛けてから 2 回描けば world と光る Pass の両方に掛かる。
-  - 明るさは bloom の `strength` で決める（Pass の色は 0..1・threshold と smoothness は効かない）。「この灯りだけ 3 倍」は、ほかの灯りを 1/3 に下げて `strength` を 3 倍にして書く。
+  - 明るさは bloom の `strength` で決める（Pass の色は 0..1・threshold と smoothness は効かない）。Pass は場面の 1 を超えた明るさを持たないので、`Luminance` の時と同じ strength では弱く出る。数倍から合わせる（比べの場面 `bloomCmpPass` は Luminance の 1.0 に対して 5.0）。「この灯りだけ 3 倍」は、ほかの灯りを 1/3 に下げて `strength` を 3 倍にして書く。
   - `Render.silhouette` は Shader の面と Scene3d を影絵にしない（None・半透明の水面や 3D の場面が黒い箱になるため）ので、不透明な壁でも灯りを隠さない。隠したい時は、同じ大きさの黒い Box を光る Pass に置く。Add と Multiply の物も None（暗くするオーバーレイやハロが灯りを全部消すため）。
   - 光る Pass の描き先は PostStack の `tune#basis` と `bloomScale` に揃える（手本は Window の 0.5）。fog と distortion は通らない（霧の奥の灯りも光る・歪めても光の位置は歪まない）。
   - 光る Pass の items も字の照合・予算の数え（`warnOverBudget` の上限 2000）・`assetNames` に入る。2 回描くと予算を 2 倍使うが、GPU の手間も実際に 2 倍。
   - 光る Pass では角丸を避ける（角丸の縁は GL だけが AA を掛け、ブルームで GL と CPU の差が広がる）。避けられない場面は比べを `exact = false` にする。
-  - 指した名前の Pass が無い時は、PostStack は知らせ直さず（`Render.PassPlanIssue.ReadsUndeclaredTarget` が知らせる）ブルームは黒を読んで効かない。
+  - 指した名前の Pass が無い時、ブルームは黒を読んで効かない。前のコマまでに宣言した名前なら `Render.PassPlanIssue.ReadsUndeclaredTarget` が知らせるが、一度も宣言していない名前（綴りの間違い）は絵の名前として読まれ、何も知らせない。効かない時は名前を `App.withPassPlan` の Pass と照らす。
 - **ExposureAdaptation** — 露出を、ゲームが決めた場所の狙いの明るさへ時間をかけて近づける純粋な関数（明るい所へ入った直後の白飛び）。絵を測る自動露出ではない（AutoExposure の名前は空けてある）。
 - **Render** — 「何をどう見せたいか」だけ書いた Item を、描画部が食べられる形に変換する。
 - **RawDraw** — 単色ベタの図形プリミティブ（box / circle / star / ellipse / sector / ngon など）。材料であって、View に直接並べる完成品ではない。正当な用途は HUD 下地・デバッグ描画・fail-open の仮板。

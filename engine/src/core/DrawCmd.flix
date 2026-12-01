@@ -187,6 +187,18 @@ pub mod DrawCmd {
                           sr, sg, sb, sa, sw, sp, sd,
                           color#r, color#g, color#b, alpha, cell)
 
+    /// 枠・縞・市松の 3 つの色を f で写す（濃さ・幅・周期・セルはそのまま）。
+    pub def mapColors(f: Color -> Color, st: BoxStyle): BoxStyle =
+        let BoxStyle.BoxStyle(rad, bw, br, bg, bb, ba,
+                              sr, sg, sb, sa, sw, sp, sd,
+                              kr, kg, kb, ka, kc) = st;
+        let border  = f({ r = br, g = bg, b = bb });
+        let stripe  = f({ r = sr, g = sg, b = sb });
+        let checker = f({ r = kr, g = kg, b = kb });
+        BoxStyle.BoxStyle(rad, bw, border#r, border#g, border#b, ba,
+                          stripe#r, stripe#g, stripe#b, sa, sw, sp, sd,
+                          checker#r, checker#g, checker#b, ka, kc)
+
     /// px の長さを持つフィールド（角丸・枠線幅・縞の幅と周期・市松のセル）を一括で factor 倍する。
     /// zoom やスケール適用が同じ表を見るための共通ヘルパ。
     pub def scalePx(factor: Float64, st: BoxStyle): BoxStyle =

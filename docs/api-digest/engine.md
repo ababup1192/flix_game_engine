@@ -417,6 +417,8 @@
   `pub def withStripe(color: Color, alpha: Float64, width: Float64, period: Float64, dir: Int32, st: BoxStyle): BoxStyle`
 - 市松（色・濃さ・セル一辺）を差し替える。
   `pub def withChecker(color: Color, alpha: Float64, cell: Float64, st: BoxStyle): BoxStyle`
+- 枠・縞・市松の 3 つの色を f で写す（濃さ・幅・周期・セルはそのまま）。
+  `pub def mapColors(f: Color -> Color, st: BoxStyle): BoxStyle`
 - px の長さを持つフィールド（角丸・枠線幅・縞の幅と周期・市松のセル）を一括で factor 倍する。
   `pub def scalePx(factor: Float64, st: BoxStyle): BoxStyle`
 - clip 矩形（design px・スクリーン空間）を出力ピクセルの整数矩形 (x0, y0, x1, y1) へ写す
