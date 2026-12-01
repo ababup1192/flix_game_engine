@@ -980,6 +980,6 @@ pub mod Render3dShaders {
         case Render3d.ShaderSourceKey.MaterialVertex(k)         => Some(Render3dWgsl.materialVertexSourceOf(k#uv, k#lightmap, k#skinned, k#psx, k#wind))
         case Render3d.ShaderSourceKey.MaterialFragmentTemplate(kind, readsTextures) => Some(Render3dWgsl.materialFragmentTemplate(kind, readsTextures))
         case Render3d.ShaderSourceKey.ScreenPassFragment(kind)  =>
-            Some(ShaderAst.Wgsl.fragment(Render3d.ScreenPasses.fragment(kind, Render3d.ScreenPasses.wgslBindings() :: Nil)))
+            Some(ShaderAst.Wgsl.fragment(Render3d.ScreenPasses.fragment(kind, Render3d.ScreenPasses.wgslBindingsOf(kind) :: Nil)))
     }
 }

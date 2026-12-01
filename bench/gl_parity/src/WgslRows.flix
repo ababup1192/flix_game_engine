@@ -77,7 +77,9 @@ mod WgslRows {
         ("param", Field.Param({ name = "p" })) ::
         ("rectSize", Field.RectSize({ axis = Axis.U })) ::
         ("world", Field.World({ axis = Axis3.Y })) ::
-        ("vertexColor", Field.VertexColor({ chan = TexChan.R })) :: Nil
+        ("vertexColor", Field.VertexColor({ chan = TexChan.R })) ::
+        ("sceneColor", Field.SceneColor({ chan = TexChan.G, refraction = 0.03, dx = c(0.1), dy = c(0.2) })) ::
+        ("sceneDepthDifference", Field.SceneDepthDifference({ vertical = false })) :: Nil
 
     def fill(name: String, cycleRate: Float64, shade: Shade, alpha: Field): ShaderDoc.Spec =
         { name = name, cycleRate = cycleRate, bindings = Nil, out = Out.Fill({ shade = shade, alpha = alpha }) }

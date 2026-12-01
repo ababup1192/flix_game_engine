@@ -31,6 +31,8 @@ mod Render3d.ShaderSourceKey {
         case Render3d.ScreenPasses.ScreenPassKind.AoBlurH => "ao-blur-h"
         case Render3d.ScreenPasses.ScreenPassKind.AoBlurV => "ao-blur-v"
         case Render3d.ScreenPasses.ScreenPassKind.ShowAo  => "show-ao"
+        case Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy   => "opaque-copy"
+        case Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyMs => "opaque-copy-ms"
     }
 
     def flag(on: Bool, text: String): String = if (on) text else ""

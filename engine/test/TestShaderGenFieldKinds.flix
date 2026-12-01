@@ -65,6 +65,8 @@ mod TestShaderGenFieldKinds {
         :: Field.Normal({ axis = Axis3.Z })
         :: Field.VertexColor({ chan = TexChan.R })
         :: Field.RectSize({ axis = Axis.V })
+        :: Field.SceneColor({ chan = TexChan.G, refraction = 0.03, dx = c(0.1), dy = c(0.2) })
+        :: Field.SceneDepthDifference({ vertical = true })
         :: Nil
 
     /// 全部の種類を bindings に並べた材質（鍵の値を固定する相手）。
@@ -84,6 +86,10 @@ mod TestShaderGenFieldKinds {
         :: ("TexSize.axis",     Field.TexSize({ name = "b", axis = Axis.U }), Field.TexSize({ name = "b", axis = Axis.V }))
         :: ("RectSize.axis",    Field.RectSize({ axis = Axis.U }), Field.RectSize({ axis = Axis.V }))
         :: ("VertexColor.chan", Field.VertexColor({ chan = TexChan.R }), Field.VertexColor({ chan = TexChan.A }))
+        :: ("SceneColor.chan", Field.SceneColor({ chan = TexChan.R, refraction = 0.03, dx = c(0.0), dy = c(0.0) }), Field.SceneColor({ chan = TexChan.G, refraction = 0.03, dx = c(0.0), dy = c(0.0) }))
+        :: ("SceneColor.refraction", Field.SceneColor({ chan = TexChan.R, refraction = 0.03, dx = c(0.0), dy = c(0.0) }), Field.SceneColor({ chan = TexChan.R, refraction = 0.04, dx = c(0.0), dy = c(0.0) }))
+        :: ("SceneColor.dx", Field.SceneColor({ chan = TexChan.R, refraction = 0.03, dx = c(0.0), dy = c(0.0) }), Field.SceneColor({ chan = TexChan.R, refraction = 0.03, dx = c(0.5), dy = c(0.0) }))
+        :: ("SceneDepthDifference.vertical", Field.SceneDepthDifference({ vertical = true }), Field.SceneDepthDifference({ vertical = false }))
         :: Nil
 
     @Test
@@ -114,5 +120,5 @@ mod TestShaderGenFieldKinds {
     /// 全部の種類を持つ材質の鍵の値（ShaderGen の書き方を替えても変わらない事を見る）。
     @Test
     def testAllKindsHashIsPinned(): Unit \ Assert =
-        Assert.assertEq(expected = -1128566935676417587i64, ShaderGen.hashMaterial(allKindsSpec(), None, None))
+        Assert.assertEq(expected = -6857546712630844656i64, ShaderGen.hashMaterial(allKindsSpec(), None, None))
 }

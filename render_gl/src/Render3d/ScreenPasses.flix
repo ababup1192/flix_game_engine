@@ -14,9 +14,16 @@ pub mod Render3d.ScreenPasses {
                    let_, var_, assign, ifInline, ifBlock, ret, param, call, arg, uniform, toFloat, toInt}
 
     /// 画面の上の pass の種類（並べる順）。AoMask = 奥行きから mask を作る・AoBlurH と AoBlurV = 奥行きを見て mask をぼかす・
-    /// ShowAo = mask を場面の色として出す（PostStack.DebugView.AmbientOcclusion）。
+    /// ShowAo = mask を場面の色として出す（PostStack.DebugView.AmbientOcclusion）・
+    /// OpaqueCopy と OpaqueCopyMs = 不透明の物を描き終えた場面の色と奥行きから、写し（rgb = 色・a = 目からの距離）を作る
+    /// （Render3d.OpaqueCopyPass。Ms は標本つきの奥行きを読む WGSL だけの版）。
     pub enum ScreenPassKind with Eq, Order, ToString {
-        case AoMask, AoBlurH, AoBlurV, ShowAo
+        case AoMask, AoBlurH, AoBlurV, ShowAo, OpaqueCopy, OpaqueCopyMs
+    }
+
+    /// 画面の上の pass を回す段。BeforeColor = 場面の色の pass の前（SSAO の mask）・AfterOpaque = 不透明の物を描き終えた後（写し）。
+    pub enum ScreenStage with Eq, ToString {
+        case BeforeColor, AfterOpaque
     }
 
     /// 画面の上の pass が描く内側の絵の形式（GL は R8・WebGPU は R8_UNORM。形式の字は 2 つの描き手がこの case から 1 か所で決める）。
@@ -25,8 +32,9 @@ pub mod Render3d.ScreenPasses {
     }
 
     /// 画面の上の pass の 1 行。kind = 種類・scaled = mask の大きさの描き先へ描くか（偽なら場面の描き先へ）・
-    /// readsMask = 前の pass の mask を読むか・dir = ぼかしの向き・format = 描く内側の絵の形式（scaled の時だけ読む）。
-    pub type alias ScreenPass = { kind = ScreenPassKind, scaled = Bool, readsMask = Bool, dir = (Float32, Float32), format = ScreenTargetFormat }
+    /// readsMask = 前の pass の mask を読むか・dir = ぼかしの向き・format = 描く内側の絵の形式（scaled の時だけ読む）・stage = 回す段（今の pass は全部 BeforeColor）。
+    pub type alias ScreenPass = { kind = ScreenPassKind, scaled = Bool, readsMask = Bool, dir = (Float32, Float32), format = ScreenTargetFormat,
+                                    stage = ScreenStage }
 
     /// 場面の技の値 inputs の pass の並び（技の無い物は出さない。show なら最後に ShowAo）。
     pub def passesOf(inputs: Scene3d.ScreenInputs): List[ScreenPass] =
@@ -35,15 +43,15 @@ pub mod Render3d.ScreenPasses {
         match fields#ambientOcclusion {
             case None    => Nil
             case Some(_) =>
-                { kind = ScreenPassKind.AoMask, scaled = true, readsMask = false, dir = (0.0f32, 0.0f32), format = r8 } ::
-                { kind = ScreenPassKind.AoBlurH, scaled = true, readsMask = true, dir = (1.0f32, 0.0f32), format = r8 } ::
-                { kind = ScreenPassKind.AoBlurV, scaled = true, readsMask = true, dir = (0.0f32, 1.0f32), format = r8 } ::
+                { kind = ScreenPassKind.AoMask, scaled = true, readsMask = false, dir = (0.0f32, 0.0f32), format = r8, stage = ScreenStage.BeforeColor } ::
+                { kind = ScreenPassKind.AoBlurH, scaled = true, readsMask = true, dir = (1.0f32, 0.0f32), format = r8, stage = ScreenStage.BeforeColor } ::
+                { kind = ScreenPassKind.AoBlurV, scaled = true, readsMask = true, dir = (0.0f32, 1.0f32), format = r8, stage = ScreenStage.BeforeColor } ::
                 (if (fields#show == Some(ScreenEffects3d.ScreenDebug.AmbientOcclusion)) showPass() :: Nil else Nil)
         }
 
     /// mask を場面の色として出す pass（PostStack.DebugView.AmbientOcclusion）。
     pub def showPass(): ScreenPass =
-        { kind = ScreenPassKind.ShowAo, scaled = false, readsMask = true, dir = (0.0f32, 0.0f32), format = ScreenTargetFormat.R8 }
+        { kind = ScreenPassKind.ShowAo, scaled = false, readsMask = true, dir = (0.0f32, 0.0f32), format = ScreenTargetFormat.R8, stage = ScreenStage.BeforeColor }
 
     /// 場面 scene が色の代わりに mask を出すか。
     pub def isShown(scene: Scene3d.Scene3dCmd): Bool =
@@ -99,6 +107,13 @@ pub mod Render3d.ScreenPasses {
             "@group(0) @binding(0) var<uniform> ss: SsaoValues;\n" +
             "@group(0) @binding(1) var uSsaoDepth: texture_2d<f32>;\n" +
             "@group(0) @binding(2) var uSsaoMask: texture_2d<f32>;\n")
+
+    /// pass kind の WGSL の group 0 の宣言（写しの pass は Render3d.OpaqueCopyPass の宣言・ほかは SSAO の宣言）。
+    pub def wgslBindingsOf(kind: ScreenPassKind): Definition = match kind {
+        case ScreenPassKind.OpaqueCopy   => Render3d.OpaqueCopyPass.wgslBindings(false)
+        case ScreenPassKind.OpaqueCopyMs => Render3d.OpaqueCopyPass.wgslBindings(true)
+        case _                           => wgslBindings()
+    }
 
     /// SsaoValues のバイト数（vec4 が 8 つ）。
     pub def valueBytes(): Int32 = 8 * 16
@@ -258,6 +273,11 @@ pub mod Render3d.ScreenPasses {
             case ScreenPassKind.AoBlurH => emitGray(call(Float.Float, blurAt(), arg(p) :: Nil)) :: Nil
             case ScreenPassKind.AoBlurV => emitGray(call(Float.Float, blurAt(), arg(p) :: Nil)) :: Nil
             case ScreenPassKind.ShowAo  => emitGray(screenMaskAt(maskTex(), p, zw(target()))) :: Nil
+            case _                      => Nil
         };
-        { inputName = "SsaoIn", declarations = bindings, inputs = Nil, body = body, writesColor = true }
+        match kind {
+            case ScreenPassKind.OpaqueCopy   => Render3d.OpaqueCopyPass.fragment(false, bindings)
+            case ScreenPassKind.OpaqueCopyMs => Render3d.OpaqueCopyPass.fragment(true, bindings)
+            case _                           => { inputName = "SsaoIn", declarations = bindings, inputs = Nil, body = body, writesColor = true }
+        }
 }

@@ -10,9 +10,10 @@ pub mod ShaderAst {
 
     // ── 型 ──
 
-    /// 値の型（printer が宣言の型の字を選ぶ）。Texture2d は色の絵・DepthTexture2d は奥行きの絵（GLSL はどちらも sampler2D）。
+    /// 値の型（printer が宣言の型の字を選ぶ）。Texture2d は色の絵・DepthTexture2d は奥行きの絵（GLSL はどちらも sampler2D）・
+    /// DepthTexture2dMs は標本つきの奥行きの絵（WGSL の texture_depth_multisampled_2d。WebGL2 に sampler2DMS が無いので GLSL の字は使わない）。
     pub enum Ty with Eq, ToString {
-        case F32, I32, U32, Bool, Vec2, Vec3, Vec4, IVec2, IVec4, Mat3, Mat4, Texture2d, DepthTexture2d, Sampler, Void
+        case F32, I32, U32, Bool, Vec2, Vec3, Vec4, IVec2, IVec4, Mat3, Mat4, Texture2d, DepthTexture2d, DepthTexture2dMs, Sampler, Void
     }
 
     /// 式の型のマーカー（Expr[t] の t）。値は持たない。
@@ -28,6 +29,7 @@ pub mod ShaderAst {
     pub enum Mat4 { case Mat4 }
     pub enum Tex { case Tex }
     pub enum DepthTex { case DepthTex }
+    pub enum DepthTexMs { case DepthTexMs }
 
     /// 四則と符号を返すのが両方の言語で組める型。
     pub trait Numeric[t] {}
@@ -89,6 +91,10 @@ pub mod ShaderAst {
         case TargetDepthTexel
         /// GPU が描いた色の描き先（R32Float・R8 など）の赤を画素で読む（行の数え方は TargetDepthTexel と同じ）。
         case TargetTexel
+        /// 標本つきの奥行きの描き先の標本 0 を画素で読む（行の数え方は TargetDepthTexel と同じ）。
+        case TargetDepthTexelMs
+        /// 色の描き先（RGBA16Float など）を画素で読んだ vec4（行の数え方は TargetDepthTexel と同じ）。
+        case TargetColorTexel
         case Fract, Sqrt, Pow, Cos, Sin
     }
 
@@ -375,6 +381,7 @@ pub mod ShaderAst {
     instance Marker[Mat4] { pub def tyOfMarker(_x: Mat4): Ty = Ty.Mat4 }
     instance Marker[Tex] { pub def tyOfMarker(_x: Tex): Ty = Ty.Texture2d }
     instance Marker[DepthTex] { pub def tyOfMarker(_x: DepthTex): Ty = Ty.DepthTexture2d }
+    instance Marker[DepthTexMs] { pub def tyOfMarker(_x: DepthTexMs): Ty = Ty.DepthTexture2dMs }
 
     def tyOfWitness(w1: t): Ty with Marker[t] = Marker.tyOfMarker(w1)
 
@@ -604,6 +611,12 @@ pub mod ShaderAst {
 
     /// GPU が描いた奥行きの描き先 map の画素 texel の奥行き（行は GL の数え方。WGSL で描いた地図は行 0 が上なので、WGSL の字は読む直前に行を返す）。
     pub def targetDepthTexel(map: Expr[DepthTex], texel: Expr[IVec2]): Expr[Float] = builtin(BuiltinFn.TargetDepthTexel, nodeOf(map) :: nodeOf(texel) :: Nil, Ty.F32)
+
+    /// 標本つきの奥行きの描き先 map の標本 0 の、画素 texel の奥行き（行は GL の数え方）。
+    pub def targetDepthTexelMs(map: Expr[DepthTexMs], texel: Expr[IVec2]): Expr[Float] = builtin(BuiltinFn.TargetDepthTexelMs, nodeOf(map) :: nodeOf(texel) :: Nil, Ty.F32)
+
+    /// 色の描き先 map（RGBA16Float など）の画素 texel の色（行は GL の数え方）。
+    pub def targetColorTexel(map: Expr[Tex], texel: Expr[IVec2]): Expr[Vec4] = builtin(BuiltinFn.TargetColorTexel, nodeOf(map) :: nodeOf(texel) :: Nil, Ty.Vec4)
 
     /// mix(a1, b1, f32)。
     pub def mixS(a1: Expr[t], b1: Expr[t], s: Expr[Float]): Expr[t] with FloatLike[t] = builtin(BuiltinFn.Mix, nodeOf(a1) :: nodeOf(b1) :: nodeOf(s) :: Nil, tyOf(a1))

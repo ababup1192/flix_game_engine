@@ -20,6 +20,7 @@ pub mod ShaderAst.Wgsl {
         case Ty.Mat4           => "mat4x4f"
         case Ty.Texture2d      => "texture_2d<f32>"
         case Ty.DepthTexture2d => "texture_depth_2d"
+        case Ty.DepthTexture2dMs => "texture_depth_multisampled_2d"
         case Ty.Sampler        => "sampler"
         case Ty.Void           => ShaderAst.invalidOrBug("ShaderAst.Wgsl: void の値は無い")
     }
@@ -84,6 +85,8 @@ pub mod ShaderAst.Wgsl {
         case BuiltinFn.TextureSize      => "vec2i(textureDimensions(" + args(xs) + ", 0))"
         case BuiltinFn.TargetDepthTexel => depthTexelLoad(xs)
         case BuiltinFn.TargetTexel      => depthTexelLoad(xs) + ".r"
+        case BuiltinFn.TargetDepthTexelMs => multisampledTexelLoad(xs)
+        case BuiltinFn.TargetColorTexel => depthTexelLoad(xs)
         case _                          => builtinName(fun) + "(" + args(xs) + ")"
     }
 
@@ -100,6 +103,15 @@ pub mod ShaderAst.Wgsl {
             let at = exprAt(ShaderAst.atomPrec(), texel);
             "textureLoad(${m}, vec2i(${at}.x, i32(textureDimensions(${m}, 0).y) - 1 - ${at}.y), 0)"
         case _ => ShaderAst.invalidOrBug("ShaderAst.Wgsl: targetDepthTexel の引数が 2 つでない")
+    }
+
+    /// GL の行の数え方の画素で、標本つきの奥行きの地図（行 0 が上）の標本 0 を読む字（textureDimensions に段の引数が要らない）。
+    def multisampledTexelLoad(xs: List[Node]): String = match xs {
+        case map :: texel :: Nil =>
+            let m = exprAt(0, map);
+            let at = exprAt(ShaderAst.atomPrec(), texel);
+            "textureLoad(${m}, vec2i(${at}.x, i32(textureDimensions(${m}).y) - 1 - ${at}.y), 0)"
+        case _ => ShaderAst.invalidOrBug("ShaderAst.Wgsl: targetDepthTexelMs の引数が 2 つでない")
     }
 
     def raw(n: Node): String = match n {

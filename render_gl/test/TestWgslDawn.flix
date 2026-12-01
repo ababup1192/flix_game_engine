@@ -302,6 +302,8 @@ mod TestWgslDawn {
         ("frag screen ao mask", ShaderAst.Wgsl.fragment(Render3d.ScreenPasses.fragment(Render3d.ScreenPasses.ScreenPassKind.AoMask, Render3d.ScreenPasses.wgslBindings() :: Nil))) ::
         ("frag screen ao blur", ShaderAst.Wgsl.fragment(Render3d.ScreenPasses.fragment(Render3d.ScreenPasses.ScreenPassKind.AoBlurH, Render3d.ScreenPasses.wgslBindings() :: Nil))) ::
         ("frag screen ao show", ShaderAst.Wgsl.fragment(Render3d.ScreenPasses.fragment(Render3d.ScreenPasses.ScreenPassKind.ShowAo, Render3d.ScreenPasses.wgslBindings() :: Nil))) ::
+        ("frag screen opaque copy", ShaderAst.Wgsl.fragment(Render3d.ScreenPasses.fragment(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy, Render3d.ScreenPasses.wgslBindingsOf(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy) :: Nil))) ::
+        ("frag screen opaque copy ms", ShaderAst.Wgsl.fragment(Render3d.ScreenPasses.fragment(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyMs, Render3d.ScreenPasses.wgslBindingsOf(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyMs) :: Nil))) ::
         ("vertex screen", ShaderAst.Wgsl.vertex(Render3dShaders.skyVertex())) ::
         ("frag depth", Render3dWgsl.depthFragmentSource()) ::
         ("vertex lit", Render3dWgsl.litVertexSource(false)) ::
