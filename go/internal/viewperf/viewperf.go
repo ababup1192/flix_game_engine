@@ -468,12 +468,12 @@ func git(root string, args ...string) (string, error) {
 }
 
 // addedLines はステージした差分で足された行 (root からの相対のパス → 行番号)。
-func addedLines(root string) (map[string]map[int]bool, error) {
+func addedLines(root string) (map[string]map[int]string, error) {
 	diff, err := git(root, "diff", "--cached", "-U0", "--diff-filter=ACMR")
 	if err != nil {
 		return nil, err
 	}
-	added := map[string]map[int]bool{}
+	added := map[string]map[int]string{}
 	path, lineno := "", 0
 	for _, line := range pxlib.SplitLines(diff) {
 		switch {
@@ -486,9 +486,9 @@ func addedLines(root string) (map[string]map[int]bool, error) {
 			}
 		case path != "" && strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++"):
 			if added[path] == nil {
-				added[path] = map[int]bool{}
+				added[path] = map[int]string{}
 			}
-			added[path][lineno] = true
+			added[path][lineno] = line[1:]
 			lineno++
 		}
 	}
@@ -516,7 +516,7 @@ func Run(out, errOut *strings.Builder, root string, args []string) (int, error) 
 			named = append(named, a)
 		}
 	}
-	var added map[string]map[int]bool
+	var added map[string]map[int]string
 	var pkgs []string
 	switch {
 	case all:
@@ -530,8 +530,9 @@ func Run(out, errOut *strings.Builder, root string, args []string) (int, error) 
 			return 2, err
 		}
 		set := map[string]bool{}
-		for path := range added {
-			if !rules.InScope(path) {
+		short := rules.shortNames()
+		for path, lines := range added {
+			if !rules.InScope(path) || !mentionsAny(lines, short) {
 				continue
 			}
 			if pkg, ok := rules.pkgOf(root, path); ok {
@@ -559,7 +560,7 @@ func Run(out, errOut *strings.Builder, root string, args []string) (int, error) 
 			return 2, err
 		}
 		for _, h := range rules.Scan(uses, args, pkg) {
-			if added != nil && !added[h.Path][h.Line] {
+			if _, ok := added[h.Path][h.Line]; added != nil && !ok {
 				continue
 			}
 			hits = append(hits, h)
@@ -615,6 +616,29 @@ func report(out, errOut *strings.Builder, rules *Rules, hits []Hit, all, warn bo
 		return 0
 	}
 	return 1
+}
+
+// shortNames は規則の関数の短い名前 (Mod.name の name)。
+func (r *Rules) shortNames() []string {
+	var out []string
+	for n := range r.byName {
+		out = append(out, n[strings.LastIndex(n, ".")+1:])
+	}
+	return out
+}
+
+// mentionsAny は足した行のどれかに名前が出るか。
+// WhyNot: 索引を作り直す前にこれで絞る — 当たりの行は必ず足した行で、そこに規約の関数の名前が無ければ
+// 当たりようが無い。絞らないと .flix を足すたびに java（数秒〜20 秒）が走る。
+func mentionsAny(lines map[int]string, names []string) bool {
+	for _, text := range lines {
+		for _, n := range names {
+			if strings.Contains(text, n) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func uniqueRules(hits []Hit) []*Rule {

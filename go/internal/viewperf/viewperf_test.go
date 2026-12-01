@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func repoRoot(t *testing.T) string {
@@ -183,6 +184,37 @@ func TestStagedNothingRelevantIsQuietAndFast(t *testing.T) {
 	var out, errOut strings.Builder
 	if code, err := Run(&out, &errOut, root, nil); err != nil || code != 0 {
 		t.Fatalf("code=%d err=%v %s", code, err, errOut.String())
+	}
+}
+
+// 足した行に規約の関数の名前が無ければ、索引を作り直さずに飛ばす (java を起こさない)。
+func TestIndexIsRefreshedOnlyWhenAddedLinesMentionARuleName(t *testing.T) {
+	for _, tc := range []struct {
+		name, from, to string
+		want           bool
+	}{
+		{"名前なし", "def hud(t: Int32): Int32 = tail(t)", "def hud(t: Int32): Int32 = tail(t + 1)", false},
+		{"名前あり", "def smooth(t: Int32): Int32 = Mesh3d.fromArrays(t)", "def smooth(t: Int32): Int32 = Mesh3d.fromArrays(t + 1)", true},
+	} {
+		root := writeGame(t)
+		runGit(t, root, "init", "-q")
+		runGit(t, root, "add", ".")
+		runGit(t, root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
+		put(t, root, "src/Game.flix", strings.Replace(readFile(t, filepath.Join(root, "src/Game.flix")), tc.from, tc.to, 1))
+		runGit(t, root, "add", ".")
+		// 索引をソースより古くして、作り直しが要る状態にする
+		old := time.Now().Add(-time.Hour)
+		if err := os.Chtimes(filepath.Join(root, SpansPath), old, old); err != nil {
+			t.Fatal(err)
+		}
+		called := false
+		Refresh = func(string) error { called = true; return os.ErrInvalid }
+		var out, errOut strings.Builder
+		_, err := Run(&out, &errOut, root, nil)
+		Refresh = nil
+		if err != nil || called != tc.want {
+			t.Errorf("%s: Refresh が呼ばれたか=%v (欲しいのは %v) err=%v", tc.name, called, tc.want, err)
+		}
 	}
 }
 
