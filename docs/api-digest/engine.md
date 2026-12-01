@@ -1,4 +1,4 @@
-<!-- engine v0.122.0 / 生成: 2026-12-01 -->
+<!-- engine v0.122.0 / 生成: 2026-12-02 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -1627,8 +1627,10 @@
   `pub enum Wrap with Eq { case Repeat case Clamp }`
 - 法線マップ。texture = 絵の名前（タンジェント空間・緑が絵の上）・strength = でこぼこの強さ（1 で絵のまま）。
   `pub type alias NormalMap = { texture = String, strength = Float64 }`
+- 流れる法線マップの 1 通り。strength = でこぼこの強さ（NormalMap と同じ意味）・tiling = uv の倍率（0 より大きい）・scroll = 1 秒に uv がずれる量（uv × tiling の後に足す）。
+  `pub type alias NormalLayer = { strength = Float64, tiling = Float64, scroll = Vec2.Vec2 }`
 - 材質の中身。spec の Out の色 = 光を当てる前の色・params = spec の Param・
-  `pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade], normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64, metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64], texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset] }`
+  `pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade], normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64, metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64], texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset], normalFlows = Option[(NormalLayer, Option[NormalLayer])] }`
 - 頂点シェーダーが world の頂点を動かす量（Unreal の材質の World Position Offset）。Wind = 風で揺らす。
   `pub enum WorldPositionOffset { case Wind(Wind) }`
 - 揺れの重み（0 = 動かない・1 = strength まで動く）。Height(h) = 形の座標（world の行列を掛ける前・骨つきは曲げた後）の y を h で割って 0..1 に丸めた値
@@ -1708,7 +1710,10 @@
 - metallicRoughnessShade の中の Param の名前（ほかの Param と重ならない字）。
   `pub def pbrParamMetallic(): String`
 - `pub def pbrParamRoughness(): String`
-- `pub def withNormalMap(n: NormalMap, m: Material3d): Material3d`
+- 法線マップを 1 通り、止めて読む（withNormalLayers の流れは外す。後に呼んだ方が勝つ）。
+  `pub def withNormalMap(n: NormalMap, m: Material3d): Material3d`
+- 法線マップの絵 texture（1 枚）を、倍率と流れの違う 1 通り a と、あれば 2 通り目 b で重ねて流す（水・溶岩・川・同じ絵の細かい凹凸）。
+  `pub def withNormalLayers(texture: String, a: NormalLayer, b: Option[NormalLayer], m: Material3d): Material3d`
 - `pub def withWrap(w: Wrap, m: Material3d): Material3d`
 - 材質の中身を読む（GL・CPU・鍵が使う）。
   `pub def materialFieldsOf(m: Material3d): MaterialFields`

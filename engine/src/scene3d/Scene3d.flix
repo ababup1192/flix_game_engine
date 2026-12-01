@@ -227,9 +227,12 @@ pub mod Scene3d {
     /// 法線マップ。texture = 絵の名前（タンジェント空間・緑が絵の上）・strength = でこぼこの強さ（1 で絵のまま）。
     pub type alias NormalMap = { texture = String, strength = Float64 }
 
+    /// 流れる法線マップの 1 通り。strength = でこぼこの強さ（NormalMap と同じ意味）・tiling = uv の倍率（0 より大きい）・scroll = 1 秒に uv がずれる量（uv × tiling の後に足す）。
+    pub type alias NormalLayer = { strength = Float64, tiling = Float64, scroll = Vec2.Vec2 }
+
     /// 材質の中身。spec の Out の色 = 光を当てる前の色・params = spec の Param・
     /// cutout = 真なら α が cutoutThreshold 未満の画素を捨てる・cutoutThreshold = cutout の境の α（0..1・既定 0.5。withAlphaCutoff で入れる）・emission = 光の計算の後に足す、自分で光る色・
-    /// normalMap = 法線マップ（None なら頂点の法線のまま）・wrap = spec の Tex が 0..1 の外の uv を読む時の読み方（法線マップにも掛かる）・
+    /// normalMap = 法線マップ（None なら頂点の法線のまま）・normalFlows = 法線マップを倍率と流れの違う 2 通りまでで重ねる値（withNormalLayers で入れる。None なら 1 通りを止めて読む）・wrap = spec の Tex が 0..1 の外の uv を読む時の読み方（法線マップにも掛かる）・
     /// blend = 真なら spec の α で下の絵に重ねる半透明（深度は読むが書かない。描く順は blendOrderOf）・
     /// doubleSided = 真なら裏の面も描く（裏の面は光の計算の法線を裏返す）・
     /// emissionIntensity = emission を線形の量に戻した後に掛ける倍率（PointLight の intensity と同じ意味・既定 1）・
@@ -248,7 +251,8 @@ pub mod Scene3d {
                                       normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64,
                                       metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64],
                                       texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool,
-                                      occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset] }
+                                      occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset],
+                                      normalFlows = Option[(NormalLayer, Option[NormalLayer])] }
 
     /// 頂点シェーダーが world の頂点を動かす量（Unreal の材質の World Position Offset）。Wind = 風で揺らす。
     // WhyNot: 風の値を MaterialFields に平らに並べない — 後で足すカメラを向く板（billboard）も同じ頂点シェーダーの差し込みで、どちらか 1 つしか当てない。
@@ -287,7 +291,7 @@ pub mod Scene3d {
                                     blend = false, doubleSided = false, emissionIntensity = 1.0,
                                     metallicRoughness = None, metallicRoughnessShade = None, shaderHash = lazy 0i64, texReads = lazy Nil,
                                     maxMipLevels = Int32.maxValue(), screenAoOnBlend = false, occlusion = None,
-                                    cutoutThreshold = defaultCutoutThreshold(), worldPositionOffset = None } |> withShaderKeys)
+                                    cutoutThreshold = defaultCutoutThreshold(), worldPositionOffset = None, normalFlows = None } |> withShaderKeys)
 
     /// spec の Tex の絵を読む mip のレベルの数を levels までにする（1 以上に直す。1 なら縮んでも元の絵だけを読む）。
     /// ドット絵のアトラスを貼る材質で、遠くや斜めで 1 つのタイルが 1 画素より小さく縮んだ所に隣のタイルの色が混ざるのを止める（atlasMipLevelsFor）。
@@ -437,9 +441,17 @@ pub mod Scene3d {
 
     pub def pbrParamRoughness(): String = "pbr:roughness"
 
+    /// 法線マップを 1 通り、止めて読む（withNormalLayers の流れは外す。後に呼んだ方が勝つ）。
     pub def withNormalMap(n: NormalMap, m: Material3d): Material3d =
         let MaterialData.MaterialData(r) = m;
-        MaterialData.MaterialData({ normalMap = Some(n) | r })
+        MaterialData.MaterialData({ normalMap = Some(n), normalFlows = None | r })
+
+    /// 法線マップの絵 texture（1 枚）を、倍率と流れの違う 1 通り a と、あれば 2 通り目 b で重ねて流す（水・溶岩・川・同じ絵の細かい凹凸）。
+    /// 傾きは足して長さ 1 に戻す。読む uv は uv × tiling + 折り返した scroll × 場面の time。b の強さが 0 なら 2 通り目は足さない。
+    /// 倍率 1・scroll 0・1 通りだけなら withNormalMap と同じ値になる。後に呼んだ方が勝つ（withNormalMap は流れを外す）。
+    /// 材質は読み込みで 1 回作って持つ（毎コマ作り直さない。流れは場面の time だけで進む）。
+    pub def withNormalLayers(texture: String, a: NormalLayer, b: Option[NormalLayer], m: Material3d): Material3d =
+        MaterialData.MaterialData(Scene3d.Internal.NormalLayers.fieldsWith(texture, a, b, materialFieldsOf(m)))
 
     pub def withWrap(w: Wrap, m: Material3d): Material3d =
         let MaterialData.MaterialData(r) = m;

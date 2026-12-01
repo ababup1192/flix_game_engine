@@ -36,7 +36,7 @@ mod Render3d.TestShaderLibrary {
             flags() |> List.flatMap(lightmap -> flags() |> List.flatMap(blend -> flags() |> List.flatMap(doubleSided ->
                 flags() |> List.flatMap(coverage -> flags() |> List.map(metallic ->
                     { skinned = false, uv = uv, normalMap = normalMap, lightmap = lightmap, blend = blend, doubleSided = doubleSided,
-                      coverage = coverage, metallicRoughness = metallic, screenAoOnBlend = false, materialOcclusion = false, wind = false, variant = v })))))
+                      coverage = coverage, metallicRoughness = metallic, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, variant = v })))))
         })
 
     def metalOf(k: Render3d.ProgramKey.ProgramKind): Option[Shade] =
@@ -86,7 +86,7 @@ mod Render3d.TestShaderLibrary {
 
     def sampleCollection(): CollectionKeys =
         let kind = { skinned = false, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = true, coverage = false,
-                     metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, variant = { psx = true | Render3d.ProgramKey.defaultShaderVariant() } };
+                     metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, variant = { psx = true | Render3d.ProgramKey.defaultShaderVariant() } };
         unionCollection(Render3d.ShaderLibrary.shapeKeys(kind, true, true), variantKeys({ pointShadows = true | Render3d.ProgramKey.defaultShaderVariant() }))
 
     def keysOf(c: CollectionKeys): (Set[String], Set[String]) = (Map.keysOf(c#variants), Map.keysOf(c#materialShapes))
@@ -116,7 +116,7 @@ mod Render3d.TestShaderLibrary {
 
     def decalCollection(): CollectionKeys =
         let kind = { skinned = false, uv = true, normalMap = false, lightmap = false, blend = true, doubleSided = false, coverage = false,
-                     metallicRoughness = false, screenAoOnBlend = true, materialOcclusion = false, wind = false, variant = { ambientOcclusion = true | Render3d.ProgramKey.defaultShaderVariant() } };
+                     metallicRoughness = false, screenAoOnBlend = true, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, variant = { ambientOcclusion = true | Render3d.ProgramKey.defaultShaderVariant() } };
         Render3d.ShaderLibrary.shapeKeys(kind, false, true)
 
     /// 記録に SSAO を受ける半透明の形（デカールの板）があれば、書き出しはその +ab の frag を作る。
@@ -132,7 +132,7 @@ mod Render3d.TestShaderLibrary {
 
     def occlusionCollection(): CollectionKeys =
         let kind = { skinned = false, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false,
-                     metallicRoughness = true, screenAoOnBlend = false, materialOcclusion = true, wind = false, variant = Render3d.ProgramKey.defaultShaderVariant() };
+                     metallicRoughness = true, screenAoOnBlend = false, materialOcclusion = true, wind = false, normalLayers = false, opaqueCopy = false, variant = Render3d.ProgramKey.defaultShaderVariant() };
         Render3d.ShaderLibrary.shapeKeys(kind, false, true)
 
     /// 記録に材質の AO の形があれば、書き出しはその +occ の frag を作る。

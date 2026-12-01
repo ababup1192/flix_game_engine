@@ -222,14 +222,15 @@ mod Render3d.ScenePlan {
         { skinned = isSkinned(d), uv = uv, normalMap = Option.nonEmpty(m#normalMap) and uv, lightmap = Option.nonEmpty(Scene3d.lightmapOfFields(d#fields)),
           blend = m#blend, doubleSided = m#doubleSided, coverage = isCoverageCutout(coverage, m),
           metallicRoughness = Option.nonEmpty(m#metallicRoughnessShade), screenAoOnBlend = Render3d.ProgramKey.screenAoOnBlendOf(variant, m),
-          materialOcclusion = Scene3d.hasMaterialOcclusion(m), wind = Option.nonEmpty(Scene3d.windOfFields(m)), variant = variant }
+          materialOcclusion = Scene3d.hasMaterialOcclusion(m), wind = Option.nonEmpty(Scene3d.windOfFields(m)),
+          normalLayers = Option.nonEmpty(m#normalFlows) and Option.nonEmpty(m#normalMap) and uv, opaqueCopy = false, variant = variant }
 
     /// プログラムの版の欄を 1 つの数にした物（Render3d.ProgramKey.materialKey の版の部分と同じ欄）。
     // WhyNot: Render3d.Batch.kindBits を使わない — あちらは batch にしない版（lightmap・blend）を落とした batch の鍵で、材質の問い合わせは別のプログラムの版を分けなければいけない。
     def kindCodeOf(kind: ProgramKind): Int32 =
         let bit = (on, value) -> if (on) value else 0;
         bit(kind#skinned, 1) + bit(kind#uv, 2) + bit(kind#normalMap, 4) + bit(kind#lightmap, 8) + bit(kind#blend, 16) + bit(kind#doubleSided, 32)
-            + bit(kind#coverage, 64) + bit(kind#metallicRoughness, 128) + bit(kind#screenAoOnBlend, 8192) + bit(kind#materialOcclusion, 16384) + bit(kind#wind, 32768) + Render3d.ProgramKey.kindCodeBitsOf(kind#variant)
+            + bit(kind#coverage, 64) + bit(kind#metallicRoughness, 128) + bit(kind#screenAoOnBlend, 8192) + bit(kind#materialOcclusion, 16384) + bit(kind#wind, 32768) + bit(kind#normalLayers, 65536) + bit(kind#opaqueCopy, 131072) + Render3d.ProgramKey.kindCodeBitsOf(kind#variant)
 
     // ── 候補に分ける ──
 

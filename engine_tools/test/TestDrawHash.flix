@@ -289,6 +289,20 @@ mod TestDrawHash {
     def testUnusedLightmapKeyEqualsKeyWithoutLightmap(): Unit \ Assert =
         Assert.assertEq(expected = sceneKeyOf(paintedTriangle(false)), sceneKeyOf(bakedTriangle(false, 2.0)))
 
+    // 流れる法線マップは、1 通りを止めた物なら withNormalMap と同じ鍵・流れる物は鍵を変え、2 通り目や流れの速さが違っても鍵が違う。
+    @Test
+    def testNormalLayersChangeKeyOnlyWhenTheyFlow(): Unit \ Assert =
+        let withMaterial = (f: Scene3d.Material3d -> Scene3d.Material3d) -> {
+            let i = paintedTriangle(false);
+            let m = Scene3d.instanceFieldsOf(i)#material |> Option.map(f);
+            sceneKeyOf(m |> Option.map(mm -> Scene3d.withMaterial(mm, i)) |> Option.getWithDefault(i))
+        };
+        let layer = (tiling: Float64, sy: Float64) -> { strength = 1.0, tiling = tiling, scroll = { x = 0.0, y = sy } };
+        let flowing = (second: Option[Scene3d.NormalLayer], sy: Float64) -> withMaterial(Scene3d.withNormalLayers("tex3d:n", layer(1.0, sy), second));
+        Assert.assertTrue(withMaterial(Scene3d.withNormalMap({ texture = "tex3d:n", strength = 1.0 })) == flowing(None, 0.0)
+                          and flowing(None, 0.0) != flowing(None, 0.1) and flowing(None, 0.1) != flowing(None, 0.2)
+                          and flowing(None, 0.1) != flowing(Some(layer(2.7, 0.0)), 0.1))
+
     // 材質の半透明（blend）と両面（doubleSided）は、それぞれ鍵を変える（偽の時は何も書かない）。
     @Test
     def testMaterialBlendAndDoubleSidedChangeKey(): Unit \ Assert =

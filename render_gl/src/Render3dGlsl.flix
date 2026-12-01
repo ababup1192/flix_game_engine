@@ -109,6 +109,9 @@ pub mod Render3dGlsl {
     // WhyNot: 長さ 0 のタンジェントで傾けない — normalize が NaN を出し、画素が黒く抜ける。その画素は n のまま。
     pub def applyNormalMapSource(): String = ShaderAst.Glsl.print(Render3dShaders.applyNormalMap() :: Nil)
 
+    /// 同じ絵を 2 通りで読んだ rgb を重ねて傾ける applyNormalLayers(n, tangent, sa, sb, ca, cb)（CPU の描き手は SoftRaster3d.applyNormalLayers）。
+    pub def applyNormalLayersSource(): String = ShaderAst.Glsl.print(Render3dShaders.applyNormalLayers() :: Nil)
+
     /// 奥行きの書き出し（Output.Depth）の形だけの frag（本文は Render3dShaders.depthFragment）。
     pub def depthFragmentSource(): String = ShaderAst.Glsl.fragment(Render3dShaders.depthFragment(Nil))
 

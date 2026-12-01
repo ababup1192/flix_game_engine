@@ -131,7 +131,7 @@ pub mod Render3d.WebGpuMaterials {
     def valueAlignBytes(): Int32 = 4 * MaterialValues.valueAlign()
 
     /// r3dDraw の binding の大きさ（Render3dWgsl の R3dDraw: f32 が 6 つ・16 バイトにそろえた vec4f が 1 つ。風の版は頂点シェーダーの R3dDraw の vec4f 2 つまで）。
-    def drawValueBytesOf(wind: Bool): Int64 = if (wind) 80i64 else 48i64
+    pub def drawValueBytesOf(kind: Render3d.ProgramKey.ProgramKind): Int64 = if (kind#normalLayers) 112i64 else if (kind#wind) 80i64 else 48i64
 
     /// shaders = 材質の frag と頂点シェーダーの字を引く API。
     pub def create(gpu: WebGpu, binding: ValuesBinding, shaders: Render3d.ShaderLibrary.ShaderSources): Materials \ IO =
@@ -747,7 +747,7 @@ pub mod Render3d.WebGpuMaterials {
         Array.put(Array.get(0, s#groupStats) + 1i64, 0, s#groupStats);
         let buffer = mp#values;
         let desc = new BindGroupDesc("fge material", p#layout);
-        discard desc.buffer(Render3dWgsl.drawBinding(), buffer, 0i64, drawValueBytesOf(p#kind#wind));
+        discard desc.buffer(Render3dWgsl.drawBinding(), buffer, 0i64, drawValueBytesOf(p#kind));
         discard desc.buffer(0, buffer, Int32.toInt64(valueAlignBytes()), Int32.toInt64(roundUp(4 * p#slotCount, 16)));
         let store = Ref.get(s#store);
         let textureAt = (k: Int32) -> Map.get(readAt(list, row, k, 0), store) |> Option.map(g -> g#texture) |> Option.getWithDefault(s#blank);

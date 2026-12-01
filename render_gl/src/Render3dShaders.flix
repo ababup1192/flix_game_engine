@@ -157,6 +157,30 @@ pub mod Render3dShaders {
             declB :: declM :: declP ::
             ret(ternary(lt(dot(p, p), f("1e-12")), n, normalize(p))) :: Nil)
 
+    /// 外向きの法線 n を、同じ法線マップの絵を 2 通りで読んだ rgb ca・cb とタンジェントで傾ける（SoftRaster3d.applyNormalLayers と同じ式）。
+    /// 2 通りの傾き (x, y, z) を x・y は足し算・z は掛け算で重ねる（Unity の Normal Blend の既定）。cb の強さ sb が 0 なら cb の z は 1（足さない）。
+    // WhyNot: Reoriented Normal Mapping にしない — 水や細かい凹凸の小さな傾きでは差が見えず、式が長くなって CPU と GPU の照らしが増える。
+    // WhyNot: 最後の normalize を If の文にしない — applyNormalMap と同じ（select は両側を計算するが、長さ 0 の側の NaN は捨てられる）。
+    pub def applyNormalLayers(): Definition =
+        let (pn, n) = param(Vec3.Vec3, "n");
+        let (pt, tangent) = param(Vec4.Vec4, "tangent");
+        let (psa, sa) = param(Float.Float, "sa");
+        let (psb, sb) = param(Float.Float, "sb");
+        let (pca, ca) = param(Vec3.Vec3, "ca");
+        let (pcb, cb) = param(Vec3.Vec3, "cb");
+        let (declT, t) = var_("t", sub(xyz(tangent), mulS(n, dot(n, xyz(tangent)))));
+        let (declB, bitangent) = let_("b", mulS(cross(n, t), w(tangent)));
+        let axis = (v: Expr[Float]) -> sub(mul(v, f("2.0")), f("1.0"));
+        let layerZ = ternary(lt(f("0.0"), sb), axis(z(cb)), f("1.0"));
+        let (declM, m) = let_("m", vec3Of(add(mul(axis(x(ca)), sa), mul(axis(x(cb)), sb)), add(mul(axis(y(ca)), sa), mul(axis(y(cb)), sb)), mul(axis(z(ca)), layerZ)));
+        let (declP, p) = let_("p", add(add(mulS(t, x(m)), mulS(bitangent, y(m))), mulS(n, z(m))));
+        ShaderAst.function("applyNormalLayers", ShaderAst.Ty.Vec3, pn :: pt :: psa :: psb :: pca :: pcb :: Nil,
+            declT ::
+            ifInline(lt(dot(t, t), f("1e-12")), ret(n)) ::
+            assign(t, normalize(t)) ::
+            declB :: declM :: declP ::
+            ret(ternary(lt(dot(p, p), f("1e-12")), n, normalize(p))) :: Nil)
+
     /// 向き d（長さ 1）で環境マップを読む座標（LightModel3d.environmentUvOf と同じ式）。
     // WhyNot: 極（向きが真上・真下）の atan を言語に任せない — 引数が両方 0 の atan は値が決まらない。Flix の atan2 は 0 を返すので、同じ 0 にそろえる。
     // WhyNot: 極で atan2 を選ばない形を If の文にしない — select は両側を計算するが、atan2(0, 0) の値は捨てられる（Flix の atan2 と同じ 0 を選ぶ）。
@@ -376,6 +400,25 @@ pub mod Render3dShaders {
                                u(Float.Float, R3dUniform.NormalLevels), uv);
         ShaderAst.function("normalMapped", ShaderAst.Ty.Vec3, pn :: pu :: pt :: Nil,
             ret(call(Vec3.Vec3, applyNormalMap(), arg(n) :: arg(tangent) :: arg(u(Float.Float, R3dUniform.NormalStrength)) :: arg(ShaderAst.rgb(texel)) :: Nil)) :: Nil)
+
+    /// 外向きの法線 n を、同じ法線マップの絵を倍率と流れの違う 2 通りで読んで重ねた傾きで傾けた n'（applyNormalLayers）。
+    /// 読む uv = uv × 倍率 + 折り返した流れ（uNormalLayerOffsets = (1 通り目の x, y, 2 通り目の x, y)・uNormalLayerParams = (倍率 2 つ, 強さ 2 つ)。
+    /// Scene3d.Internal.NormalLayers.valuesOf の並び）。
+    // WhyNot: 2 通り目の読みを強さ 0 で飛ばさない — 読みの段を選ぶ微分（dFdx）は分かれの中では値が決まらない（normalMapped と同じ）。2 通りとも if の外で読む。
+    // WhyNot: 流れの量を uTime から GPU で求めない — fract(scroll × time) を Float64 で CPU が求めて渡す方が、長く遊んでも float32 の桁で崩れない。
+    pub def normalLayered(part: MaterialPart): Definition =
+        let (pn, n) = param(Vec3.Vec3, "n");
+        let (pu, uv) = param(Vec2.Vec2, "uv");
+        let (pt, tangent) = param(Vec4.Vec4, "tangent");
+        let offsets = u(Vec4.Vec4, R3dUniform.NormalLayerOffsets);
+        let layers = u(Vec4.Vec4, R3dUniform.NormalLayerParams);
+        let readAt = (tiling: Expr[Float], offset: Expr[Vec2]) ->
+            ShaderAst.rgb(texMipRead(part, R3dUniform.NormalMap, u(Float.Float, R3dUniform.NormalFlip), "uNormalMapSampler",
+                                     u(Float.Float, R3dUniform.NormalLevels), add(mulS(uv, tiling), offset)));
+        ShaderAst.function("normalLayered", ShaderAst.Ty.Vec3, pn :: pu :: pt :: Nil,
+            ret(call(Vec3.Vec3, applyNormalLayers(),
+                     arg(n) :: arg(tangent) :: arg(z(layers)) :: arg(w(layers)) ::
+                     arg(readAt(x(layers), ShaderAst.xy(offsets))) :: arg(readAt(y(layers), ShaderAst.zw(offsets))) :: Nil)) :: Nil)
 
     /// lightmap の色 lightmapColor(2 本目の uv)。段つきの Linear で読む（段は Lightmap の maxLevels まで）。2 本目の uv の絵は場面の textures だけから引くので上下の反転は無い。
     /// 読む uv = uv2 × uLightmapUvRect.zw + uLightmapUvRect.xy（Lightmap の uvRect）。
@@ -665,7 +708,7 @@ pub mod Render3dShaders {
         let faceNormal = if (surface#doubleSided) facing else outward;
         let bent =
             if (isNormalMapped(surface))
-                call(Vec3.Vec3, normalMapped(part),
+                call(Vec3.Vec3, if (surface#normalLayers) normalLayered(part) else normalMapped(part),
                      arg(faceNormal) :: arg(ShaderAst.ref(Vec2.Vec2, "vUv")) :: arg(ShaderAst.varying(Vec4.Vec4, tangentVarying())) :: Nil)
             else faceNormal;
         let (declN, n) = let_("n", bent);

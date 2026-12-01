@@ -644,6 +644,7 @@ GL の backend（WebGL2 と PC の GL）は、場面の値（View・Proj・光�
 | 1 体ごとに色を替える | `Scene3d.withTint` | 色の違う材質を毎コマ作る | 1 体ごとの値なので材質も batch も変わらない | `@material-rebuild-hint` |
 | 同じ形の動く粒・群れ・弾・草が 2,000 体以上 | `MultiMesh3d.build` を場面の `multiMeshes` に載せる | `instances` に 1 体ずつ | 1 回の instanced draw になる | — |
 | 後から届く素材（段の glb・絵）を遊びを止めずに解く | `App.withDecodeBudget` で `LoadProgress.DecodeBudget` の `Idle(ms)`（タップ待ち・タイトル）か `Covered(ms)`（暗転中）を返し、解きを 1 コマに収める | 届いたコマにまとめて解く・解く間ずっと止める | 1 コマに解く量を決めるので止まりが 1 回の ms の上限に収まる | — |
+| 法線マップを流す（水・溶岩・川・同じ絵の細かい凹凸） | 読み込みで 1 回 `Scene3d.withNormalLayers(絵, a, Some(b))` の材質を作って Resources に持ち、場面の `time` を進める | 毎コマ `Texture3d.from*` で法線マップの絵を作り直して流す | 絵の作り直しは毎コマ CPU と GPU への上げ直し。流れは場面の時刻だけで進み、CPU の仕事は増えない | `bin/fge view-perf`（`Texture3d.from*`） |
 | 材質（`Scene3d.material` など） | 読み込みで 1 回作って Resources に持つ。毎コマ変える数は `Scene3d.withParams` | View の中で材質を毎コマ作る | 同じ木でも作り直すたびにプログラムの表を引き直す | `@material-rebuild-hint` |
 | PostStack（ポストエフェクト） | `App.withPostStackParams(w -> Stack, w -> PostParams)`。Stack は読み込みで 1 回作って Res に置く（`*.post.json` は `PostStack.loadOr`）。毎コマ動かす数（露出・ブルームとビネットの強さ・ピント・F 値・時刻）は `PostStack.noParams() \|> PostStack.withParams*` だけ | `App.withPostStack` で毎コマ `with*` の新しい Stack を返す・`noiseSize`・`mask` を動かす | Stack の参照が替わると手順の骨組みを毎コマ組み直す。`noiseSize`・`mask` はプログラムを作り直す | forbid の `post-stack-per-frame-stack`（知らせ） |
 | 回す物の中で「入っているか」を調べる | 先に `Set` / `Map` を 1 回作って引く | ループの中の `List.exists` / `List.memberOf` / `List.nth` | 頭から探すので物の数の二乗になる | `bin/fge quadratic`（新しく書いた行をコミットで止める） |

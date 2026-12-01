@@ -32,9 +32,9 @@ mod Render3d.Batch {
     }
 
     /// プログラムの版（kindBits）・木の鍵（MaterialFields#shaderHash）・wrap が Clamp か・cutout の境の α（Scene3d.cutoutUniformOf）・params・法線マップの (絵の名前, 強さ)・mip のレベルの数の上限・
-    /// 風の値（Scene3d.Internal.Wind.uniformOf）。
+    /// 風の値（Scene3d.Internal.Wind.uniformOf）と法線マップの流れの鍵（Scene3d.Internal.NormalLayers.keyOf。時刻を含まない）。
     // WhyNot: 同じ shaderHash の木を比べて確かめない — 比べるのは物の数だけ木を辿る手間で、batch の分だけ材質の解決を減らした意味が消える。64 ビットの鍵の衝突は、batch の頭の木で描く絵の誤りになるだけで止まらない。
-    pub type alias SurfaceKey = (Int32, Int64, Bool, Float64, Map[String, Float64], Option[(String, Float64)], Int32, Vector[Float64])
+    pub type alias SurfaceKey = (Int32, Int64, Bool, Float64, Map[String, Float64], Option[(String, Float64)], Int32, (Vector[Float64], List[Float64]))
 
     /// 置いた物 d の鍵（batch にしない物は None）。surface = 描く材質とプログラムの版（無ければ頂点の色で描く）。
     /// DrawMode.OneByOne は全部の物を batch にしない。
@@ -46,13 +46,14 @@ mod Render3d.Batch {
             case Some((m, kind)) if m#blend or kind#lightmap => None
             case Some((m, kind))                             =>
                 Some(BatchKey.Surface((kindBits(kind), force m#shaderHash, m#wrap == Scene3d.Wrap.Clamp, Scene3d.cutoutUniformOf(m), m#params,
-                                       m#normalMap |> Option.map(n -> (n#texture, n#strength)), m#maxMipLevels, Scene3d.Internal.Wind.uniformOf(m))))
+                                       m#normalMap |> Option.map(n -> (n#texture, n#strength)), m#maxMipLevels,
+                                       (Scene3d.Internal.Wind.uniformOf(m), Scene3d.Internal.NormalLayers.keyOf(m)))))
         }
 
     /// 鍵に入るプログラムの版（lightmap と blend は batch にしないので入らない）。
     def kindBits(kind: ProgramKind): Int32 =
         let bit = (on, value) -> if (on) value else 0;
-        bit(kind#skinned, 1) + bit(kind#uv, 2) + bit(kind#normalMap, 4) + bit(kind#doubleSided, 8) + bit(kind#coverage, 16) + bit(kind#metallicRoughness, 32) + bit(kind#materialOcclusion, 64) + bit(kind#wind, 128)
+        bit(kind#skinned, 1) + bit(kind#uv, 2) + bit(kind#normalMap, 4) + bit(kind#doubleSided, 8) + bit(kind#coverage, 16) + bit(kind#metallicRoughness, 32) + bit(kind#materialOcclusion, 64) + bit(kind#wind, 128) + bit(kind#normalLayers, 256) + bit(kind#opaqueCopy, 512)
 
     // ── 答え合わせの見本（groupInOrder・groupByTextures・batchOf・shapeBatches）──
     // WhyNot: 計画の本番（Render3d.ScenePlan.groupWith）から呼ばない・消さない — 本番は材質の値ごとの控えと配列で同じ並びを作り、

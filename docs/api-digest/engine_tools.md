@@ -1,4 +1,4 @@
-<!-- engine v0.122.0 / 生成: 2026-12-01 -->
+<!-- engine v0.122.0 / 生成: 2026-12-02 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_tools
@@ -419,6 +419,8 @@
   `pub enum Projection { case Perspective(Float64) case Orthographic }`
 - 影の地図を描く光の目。
   `pub type alias LightEye = { view = Mat4.Mat4, proj = Mat4.Mat4, projection = Projection }`
+- 外向きの法線 n（長さ 1）を、同じ法線マップの絵を 2 通りで読んだ rgb a・b とタンジェント raw・w で傾けた法線（GL の applyNormalLayers と同じ式）。
+  `pub def applyNormalLayers(n: Vec3.Vec3, raw: Vec3.Vec3, w: Float64, strengths: (Float64, Float64), a: (Float64, Float64, Float64), b: (Float64, Float64, Float64)): Vec3.Vec3`
 - 外向きの法線 n（長さ 1）を、タンジェント raw（長さはそろえない）・w（±1）と法線マップの rgb c で傾けた法線（式はファイルの頭）。
   `pub def applyNormalMap(n: Vec3.Vec3, raw: Vec3.Vec3, w: Float64, strength: Float64, c: (Float64, Float64, Float64)): Vec3.Vec3`
 

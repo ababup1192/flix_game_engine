@@ -365,6 +365,7 @@ mod Render3d.SceneList {
     def isSameBinding(a: MaterialBatch[MeshBatch], b: MaterialBatch[MeshBatch]): Bool =
         not b#kind#lightmap and isSameMaterial(a, b) and Scene3d.cutoutUniformOf(a#material) == Scene3d.cutoutUniformOf(b#material) and a#material#wrap == b#material#wrap
             and Scene3d.Internal.Wind.uniformOf(a#material) == Scene3d.Internal.Wind.uniformOf(b#material)
+            and Scene3d.Internal.NormalLayers.keyOf(a#material) == Scene3d.Internal.NormalLayers.keyOf(b#material)
             and a#material#maxMipLevels == b#material#maxMipLevels
             and normalMapKeyOf(a#material) == normalMapKeyOf(b#material) and textureReadsOf(a#material) == textureReadsOf(b#material)
 

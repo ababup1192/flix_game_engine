@@ -103,11 +103,13 @@ pub mod Render3d.ProgramKey {
     /// screenAoOnBlend = 半透明でも画面の上の SSAO の mask を読む（screenAoOnBlendOf が真の時だけ）・
     /// occlusion = 材質の AO の絵を環境の光と映り込みに掛ける（Scene3d.hasMaterialOcclusion。metallicRoughness が真の時だけ真）・
     /// wind = 頂点シェーダーが world の頂点を風で揺らす（Scene3d.withWind。frag の字は変えない）・
+    /// normalLayers = 法線マップを倍率と流れの違う 2 通りで重ねて読む（Scene3d.withNormalLayers。normalMap が真の時だけ真）・
+    /// opaqueCopy = 不透明の写しを読む材質（写しの段が入るまで偽のまま）・
     /// variant = 場面のシェーダーの変種。
     // WhyNot: blend・doubleSided・coverage・metallicRoughness・screenAoOnBlend・materialOcclusion と変種を uniform で切り替えない — 使わない材質の GLSL の字が変わり、
     //   どの GPU でも同じ絵になる保証が崩れる。どれも偽の版は、それらを足す前と 1 字も同じ GLSL を組む。
     pub type alias ProgramKind = { skinned = Bool, uv = Bool, normalMap = Bool, lightmap = Bool, blend = Bool, doubleSided = Bool, coverage = Bool,
-                                   metallicRoughness = Bool, screenAoOnBlend = Bool, materialOcclusion = Bool, wind = Bool, variant = ShaderVariant }
+                                   metallicRoughness = Bool, screenAoOnBlend = Bool, materialOcclusion = Bool, wind = Bool, normalLayers = Bool, opaqueCopy = Bool, variant = ShaderVariant }
 
     /// 材質 m を変種 v で描く時に、半透明でも SSAO の mask を読むか（Scene3d.MaterialFields#screenAoOnBlend）。
     // WhyNot: 材質の欄をそのまま版に入れない — +ao の無い場面で同じ字のプログラムを 2 回組み、記録の行も増える。
@@ -120,6 +122,7 @@ pub mod Render3d.ProgramKey {
     pub def materialKey(m: Scene3d.MaterialFields, kind: ProgramKind): String =
         "3d" + (if (kind#skinned) "+skin" else "") + (if (kind#uv) "+uv" else "") + (if (kind#normalMap) "+nm" else "") + (if (kind#lightmap) "+lm" else "")
             + (if (kind#blend) "+bl" else "") + (if (kind#doubleSided) "+ds" else "") + (if (kind#coverage) "+cov" else "")
-            + (if (kind#metallicRoughness) "+mr" else "") + (if (kind#screenAoOnBlend) "+ab" else "") + (if (kind#materialOcclusion) "+occ" else "") + (if (kind#wind) "+wind" else "") + variantKeyOf(kind#variant)
+            + (if (kind#metallicRoughness) "+mr" else "") + (if (kind#screenAoOnBlend) "+ab" else "") + (if (kind#materialOcclusion) "+occ" else "") + (if (kind#wind) "+wind" else "") + (if (kind#normalLayers) "+nl" else "") + (if (kind#opaqueCopy) "+oc" else "")
+            + variantKeyOf(kind#variant)
             + ":" + Int64.toString(force m#shaderHash)
 }

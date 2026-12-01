@@ -1,7 +1,8 @@
 // Render3d.MaterialValues — 不透明の材質の行の draw ごとの値（Render3d.SceneList の values）と絵の組（reads）を計画の側で書く所。
 // 値の並びは材質ごとに 2 つの区画: 頭の drawValueFloats() 個 = 物ごとの値（Render3dWgsl の R3dDraw: cutout・法線マップの強さ・法線マップの段の数・lightmap の段の数・
 // lightmap の色空間（sRGB なら 1）・lightmap の強さ・2 つ空けて lightmap の atlas の矩形（x・y・幅・高さ。R3dDraw の vec4 の 16 バイトそろえ）・
-// 風の版だけ 12〜19 番に Scene3d.Internal.Wind.uniformOf の 8 つ（頂点シェーダーの uWindWave・uWindShape））、
+// 風の版だけ 12〜19 番に Scene3d.Internal.Wind.uniformOf の 8 つ（頂点シェーダーの uWindWave・uWindShape）・
+// 流れる法線マップの版だけ 20〜27 番に Scene3d.Internal.NormalLayers.uniformOf の 8 つ（frag の uNormalLayerOffsets・uNormalLayerParams））、
 // 続く区画 = ShaderGen.Wgsl.compile3d の slots の並び（uTime・uTexLevelsN・uParamN）。どちらの区画の頭も valueAlign() 個（256 バイト）の倍数の位置。
 // 絵の組は 1 つ readStride() 個: 0 = 絵の表の番号（Render3d.TextureTable3d。無い絵・上下を返して読む全体の登録の絵は -1）・1 = 補間（0 Nearest・1 Linear）・2 = 読み方（0 Repeat・1 Clamp）。
 // 並びは材質の絵（ShaderDoc.materialTexReads を上限で切った物）→ 法線マップ（法線マップの版だけ）→ lightmap（lightmap の版だけ・Clamp と段つきの Linear で読む）。
@@ -85,6 +86,7 @@ mod Render3d.MaterialValues {
         layout#paramNames |> List.forEachWithIndex((i, name) ->
             Array.put(RenderUtil.f32(Map.getWithDefault(name, 0.0, m#params)), sg + 1 + layout#readCount + i, values));
         Array.put(RenderUtil.f32(Scene3d.cutoutUniformOf(m)), at, values);
+        if (d#kind#normalLayers) Scene3d.Internal.NormalLayers.uniformOf(m, time) |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), at + 20 + i, values)) else ();
         if (d#kind#wind) Scene3d.Internal.Wind.uniformOf(m) |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), at + 12 + i, values)) else ();
         if (d#kind#normalMap) m#normalMap |> Option.forEach(n -> {
             let levels = putRead(naming, n#texture, Texture3d.TextureUse.NormalMap, (1, wrap), reads, readAt + readStride() * layout#readCount);

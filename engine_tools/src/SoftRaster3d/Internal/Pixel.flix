@@ -131,24 +131,42 @@ pub mod SoftRaster3d.Internal.Pixel {
         }
 
     /// 光の計算に使う法線（法線マップが無ければ point の法線のまま。式はファイルの頭）。法線マップは段つきの Linear で読む
-    /// （lod は uv の右隣と下隣との差から Mip.lodOf）。
+    /// （lod は uv の右隣と下隣との差から Mip.lodOf）。流れる法線マップ（nm#flows）は time の時刻の値で 2 通りを読んで重ねる。
     pub def mappedNormal(normal: Option[NormalMapping], point: ShaderEval.SurfacePoint, neighbors: (ShaderEval.SurfacePoint, ShaderEval.SurfacePoint),
-                     tangent: (Vec3.Vec3, Float64)): Vec3.Vec3 =
-        let n = point#normal;
-        match normal {
-            case None => n
-            case Some(nm) =>
-                let (raw, w) = tangent;
-                let (nextX, nextY) = neighbors;
-                let (u, uvV) = (point#uv#x, point#uv#y);
-                let lod = match Vector.head(nm#texture) {
-                    case Some(base) =>
-                        Mip.lodOf({ dudx = nextX#uv#x - u, dvdx = nextX#uv#y - uvV, dudy = nextY#uv#x - u, dvdy = nextY#uv#y - uvV },
-                                  base#width, base#height, Vector.length(nm#texture))
-                    case None => 0.0
-                };
-                applyNormalMap(n, raw, w, nm#strength, ShaderEval.sampleMipRgb(nm#texture, { linear = true, repeat = nm#repeat }, lod, u, uvV))
-        }
+                     tangent: (Vec3.Vec3, Float64), time: Float64): Vec3.Vec3 =
+        normal |> Option.map(nm -> mappedWith(nm, point, neighbors, tangent, time)) |> Option.getWithDefault(point#normal)
+
+    def mappedWith(nm: NormalMapping, point: ShaderEval.SurfacePoint, neighbors: (ShaderEval.SurfacePoint, ShaderEval.SurfacePoint),
+                   tangent: (Vec3.Vec3, Float64), time: Float64): Vec3.Vec3 = match nm#flows {
+        case None        =>
+            let (raw, w) = tangent;
+            applyNormalMap(point#normal, raw, w, nm#strength, layerRgb(nm, point, neighbors, (1.0, 0.0, 0.0)))
+        case Some(flows) => layeredNormal(nm, flows, point, neighbors, tangent, time)
+    }
+
+    /// 法線マップの絵 nm を、uv × tiling + (offset x, y) で段つきの Linear で読んだ rgb（tiling = 1・offset 0 は流れの無い読みと同じ。lod は倍率を掛けた uv の隣との差から）。
+    def layerRgb(nm: NormalMapping, point: ShaderEval.SurfacePoint, neighbors: (ShaderEval.SurfacePoint, ShaderEval.SurfacePoint),
+                 layer: (Float64, Float64, Float64)): (Float64, Float64, Float64) =
+        let (tiling, offX, offY) = layer;
+        let (nextX, nextY) = neighbors;
+        let (u, uvV) = (point#uv#x, point#uv#y);
+        let lod = match Vector.head(nm#texture) {
+            case Some(base) =>
+                Mip.lodOf({ dudx = tiling * (nextX#uv#x - u), dvdx = tiling * (nextX#uv#y - uvV), dudy = tiling * (nextY#uv#x - u), dvdy = tiling * (nextY#uv#y - uvV) },
+                          base#width, base#height, Vector.length(nm#texture))
+            case None => 0.0
+        };
+        ShaderEval.sampleMipRgb(nm#texture, { linear = true, repeat = nm#repeat }, lod, u * tiling + offX, uvV * tiling + offY)
+
+    /// 流れる法線マップ（GPU の normalLayered と同じ値: Scene3d.Internal.NormalLayers.valuesOf の 8 つ・SoftRaster3d.applyNormalLayers）の法線。
+    def layeredNormal(nm: NormalMapping, flows: (Scene3d.NormalLayer, Option[Scene3d.NormalLayer]), point: ShaderEval.SurfacePoint,
+                      neighbors: (ShaderEval.SurfacePoint, ShaderEval.SurfacePoint), tangent: (Vec3.Vec3, Float64), time: Float64): Vec3.Vec3 =
+        let v = Scene3d.Internal.NormalLayers.valuesOf(flows, time);
+        let at = (i: Int32) -> Vector.get(i, v);
+        let (raw, w) = tangent;
+        let a = layerRgb(nm, point, neighbors, (at(4), at(0), at(1)));
+        let b = layerRgb(nm, point, neighbors, (at(5), at(2), at(3)));
+        SoftRaster3d.applyNormalLayers(point#normal, raw, w, (at(6), at(7)), a, b)
 
     /// cutout の材質 m で、この画素の α が材質のしきい値未満か（cutout でない材質は捨てない）。
     pub def isCutAway(m: Mat, time: Float64, affine: Float64, v: Vector[Float64], weights: (Float64, Float64, Float64, Float64)): Bool =
@@ -232,7 +250,7 @@ pub mod SoftRaster3d.Internal.Pixel {
         let nextWeights = neighborWeights(tri, pixel, l0, l1);
         let neighbors = neighborPoints(env#affine, v, nextWeights);
         let facingPoint = if (area < 0.0) { normal = Vec3.mul(point#normal, -1.0) | point } else point;
-        let lightNormal = mappedNormal(normalMappingOf(material), facingPoint, neighbors, tangentAt(v, weights));
+        let lightNormal = mappedNormal(normalMappingOf(material), facingPoint, neighbors, tangentAt(v, weights), env#time);
         let sunLit = sunLitOf(env#lights, (px, py, pz), facingPoint#normal, lightNormal);
         let pointLit = SoftRaster3d.PointShadows.pointLitOf(env#lights, (px, py, pz), facingPoint#normal, lightNormal);
         // WhyNot: 光を材質の値より先に求めない — 材質の AO（環境の光に掛ける）は材質の値を読んだ後で分かる。どちらの枝も光は 1 回だけ求める。

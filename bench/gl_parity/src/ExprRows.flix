@@ -106,7 +106,7 @@ mod ExprRows {
     /// GPU で読み返した値（行ごと・描きごとに 256 × 4 個）。
     pub type alias GlRows = {
         tree = List[Vector[Float32]], toon = List[Vector[Float32]], shadowedLight = Vector[Float32], brokenFalloff = Vector[Float32], brokenCone = Vector[Float32],
-        shadow = List[Vector[Float32]], tbn = Vector[Float32], lightmap = Vector[Float32],
+        shadow = List[Vector[Float32]], tbn = Vector[Float32], tbnLayers = List[Vector[Float32]], lightmap = Vector[Float32],
         colorSpace = List[Vector[Float32]], surface = List[Vector[Float32]], pbr = List[Vector[Float32]], envDirection = List[Vector[Float32]],
         sunLight = List[Vector[Float32]], sunPbr = List[Vector[Float32]], sunLit = Vector[Float32]
     }
@@ -301,6 +301,25 @@ mod ExprRows {
         "    ivec2 at = ivec2(int(gl_FragCoord.x), 0);\n" +
         "    fragColor = vec4(applyNormalMap(texelFetch(uIn1, at, 0).xyz, texelFetch(uIn0, at, 0), uStrength, texelFetch(uIn2, at, 0).xyz), 1.0);\n" +
         "}\n"
+
+    /// 流れる法線マップの重ね（applyNormalLayers。2 通り目の rgb は 1 通り目の rgb の成分を回した物・強さは uSa と uSb）。
+    def tbnLayersFragment(): String =
+        "#version 330 core\n" +
+        "out vec4 fragColor;\n" +
+        "uniform sampler2D uIn0;\n" +
+        "uniform sampler2D uIn1;\n" +
+        "uniform sampler2D uIn2;\n" +
+        "uniform float uSa;\n" +
+        "uniform float uSb;\n" +
+        Render3dGlsl.applyNormalLayersSource() +
+        "void main() {\n" +
+        "    ivec2 at = ivec2(int(gl_FragCoord.x), 0);\n" +
+        "    vec3 c = texelFetch(uIn2, at, 0).xyz;\n" +
+        "    fragColor = vec4(applyNormalLayers(texelFetch(uIn1, at, 0).xyz, texelFetch(uIn0, at, 0), uSa, uSb, c, c.zxy), 1.0);\n" +
+        "}\n"
+
+    /// tbnLayersFragment の描き 2 回の uniform（強さの組 (sa, sb)。2 通り目の強さが 0 の組は、2 通り目を足さない）。
+    def tbnLayersStrengths(): List[(Float64, Float64)] = (1.5, 0.7) :: (1.0, 0.0) :: Nil
 
     /// lightmap の段つきの読み（3D の描き手の sg_texMip は lod を微分から決めた後、この textureLod で読む）。
     def lightmapFragment(): String =
@@ -502,6 +521,8 @@ mod ExprRows {
                           rowTexture("uIn0", inputs#shadowPoints, pr -> pr#a) :: shadowMapTexture(inputs#shadow) :: Nil,
                           shadowRadii() |> List.map(r -> shadowUniforms(inputs#shadow, r)));
             tbn <- GlOffscreen.drawFloatRows(tbnFragment(), count(), probeTextures(inputs#tbn), (("uStrength", RowUniform.FloatValue(inputs#strength)) :: Nil) :: Nil);
+            tbnLayers <- GlOffscreen.drawFloatRows(tbnLayersFragment(), count(), probeTextures(inputs#tbn),
+                             tbnLayersStrengths() |> List.map(sab -> ("uSa", RowUniform.FloatValue(fst(sab))) :: ("uSb", RowUniform.FloatValue(snd(sab))) :: Nil));
             lightmap <- GlOffscreen.drawFloatRows(lightmapFragment(), count(),
                             rowTexture("uIn0", inputs#lightmapUv, pr -> pr#a) :: chainTexture(inputs#chain) :: Nil, Nil :: Nil);
             colorSpace <- GlOffscreen.drawFloatRows(colorSpaceFragment(), count(), rowTexture("uIn0", inputs#colorSpace, pr -> pr#a) :: Nil, colorSpaceSets());
@@ -516,7 +537,7 @@ mod ExprRows {
                                                 (sunShadowUniforms(inputs) :: Nil))
         ) yield {
             tree = tree, toon = toon, shadowedLight = firstOf(shadowedLight), brokenFalloff = firstOf(brokenFalloff), brokenCone = firstOf(brokenCone),
-            shadow = shadow, tbn = firstOf(tbn), lightmap = firstOf(lightmap),
+            shadow = shadow, tbn = firstOf(tbn), tbnLayers = tbnLayers, lightmap = firstOf(lightmap),
             colorSpace = colorSpace, surface = surface, pbr = pbr, envDirection = envDirection,
             sunLight = sunLight, sunPbr = sunPbr, sunLit = firstOf(sunLit)
         }
@@ -759,6 +780,18 @@ mod ExprRows {
             Some(relDiff(rgbAt(rows#tbn, i), (v#x, v#y, v#z)))
         }))
 
+    /// 流れる法線マップの重ね。強さの組ごとの GPU の行と CPU の SoftRaster3d.applyNormalLayers の差。
+    def tbnLayersOutcome(inputs: Inputs, rows: GlRows): Outcome =
+        outcomeOf(List.zip(tbnLayersStrengths(), rows#tbnLayers) |> List.flatMap(set -> {
+            let (sab, gpu) = set;
+            inputs#tbn |> List.mapWithIndex((i, pr) -> {
+                let (_, _, _, w) = pr#a;
+                let (cx, cy, cz, _) = pr#c;
+                let v = SoftRaster3d.applyNormalLayers(xyz(pr#b), xyz(pr#a), w, sab, (cx, cy, cz), (cz, cx, cy));
+                Some(relDiff(rgbAt(gpu, i), (v#x, v#y, v#z)))
+            })
+        }))
+
     def lightmapOutcome(inputs: Inputs, rows: GlRows): Outcome =
         outcomeOf(inputs#lightmapUv |> List.mapWithIndex((i, pr) -> {
             let (u, v, lod, _) = pr#a;
@@ -963,6 +996,7 @@ mod ExprRows {
                     ("[parity] ${pad("exprBroken")} E  ${verdict(brokenOk)} (壊した式の差 減衰 ${sci(brokenFalloff)}・cone ${sci(brokenCone)}・どちらも ${sci(brokenAtLeast())} を超えるはず)", brokenOk) ::
                     ("[parity] ${pad("exprPcf")} E  ${verdict(shadowOk)} (最大の差 ${sci(shadowWorst)} 段・上限 1 段・一部だけ影の組 ${partial})", shadowOk) ::
                     lineOf("exprTbn", tbnOutcome(inputs, rows), limitTree()) ::
+                    lineOf("exprTbnLayers", tbnLayersOutcome(inputs, rows), limitTree()) ::
                     lineOf("exprLightmapLod", lightmapOutcome(inputs, rows), limitTexture()) ::
                     lineOf("exprColorSpace", colorSpaceOutcome(inputs, rows), limitTree()) ::
                     lineOf("exprSurfaceOut", surfaceOutcome(inputs, rows), limitTree()) ::

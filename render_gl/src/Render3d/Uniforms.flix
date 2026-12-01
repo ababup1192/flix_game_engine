@@ -24,7 +24,7 @@ pub mod Render3d.Uniforms {
         case Tex(Int32)
         case TexFlip(Int32)
         case TexLevels(Int32)
-        case NormalMap, NormalStrength, NormalFlip, NormalLevels
+        case NormalMap, NormalStrength, NormalFlip, NormalLevels, NormalLayerOffsets, NormalLayerParams
         case Lightmap, LightmapLevels, LightmapUvRect, LightmapSrgb, LightmapIntensity
         case Right, Up, RightPerBillboard, Facing, Image, Viewport, Forward
         case AoMask, AoValues
@@ -131,6 +131,8 @@ pub mod Render3d.Uniforms {
             case R3dUniform.NormalStrength  => row("uNormalStrength", "float")
             case R3dUniform.NormalFlip      => row("uNormalFlip", "float")
             case R3dUniform.NormalLevels    => row("uNormalLevels", "float")
+            case R3dUniform.NormalLayerOffsets => row("uNormalLayerOffsets", "vec4")
+            case R3dUniform.NormalLayerParams  => row("uNormalLayerParams", "vec4")
             case R3dUniform.Lightmap        => row("uLightmap", "sampler2D")
             case R3dUniform.LightmapLevels  => row("uLightmapLevels", "float")
             case R3dUniform.LightmapUvRect  => row("uLightmapUvRect", "vec4")
@@ -159,7 +161,7 @@ pub mod Render3d.Uniforms {
         R3dUniform.Zenith :: R3dUniform.Horizon :: R3dUniform.Ground :: R3dUniform.Curve :: R3dUniform.EnvOn :: R3dUniform.EnvBoxOn :: R3dUniform.EnvBoxMin ::
         R3dUniform.EnvBoxMax :: R3dUniform.EnvBoxCenter :: R3dUniform.EnvMap :: R3dUniform.EnvLevels :: R3dUniform.EnvIntensity :: R3dUniform.EnvSrgb ::
         R3dUniform.DepthRange :: R3dUniform.DepthOut :: R3dUniform.Cutout :: R3dUniform.Time :: R3dUniform.WindWave :: R3dUniform.WindShape ::
-        R3dUniform.NormalMap :: R3dUniform.NormalStrength :: R3dUniform.NormalFlip :: R3dUniform.NormalLevels ::
+        R3dUniform.NormalMap :: R3dUniform.NormalStrength :: R3dUniform.NormalFlip :: R3dUniform.NormalLevels :: R3dUniform.NormalLayerOffsets :: R3dUniform.NormalLayerParams ::
         R3dUniform.Lightmap :: R3dUniform.LightmapLevels :: R3dUniform.LightmapUvRect :: R3dUniform.LightmapSrgb :: R3dUniform.LightmapIntensity ::
         R3dUniform.Right :: R3dUniform.Up :: R3dUniform.RightPerBillboard :: R3dUniform.Facing :: R3dUniform.Image :: R3dUniform.Viewport :: R3dUniform.Forward ::
         R3dUniform.AoMask :: R3dUniform.AoValues :: Nil
@@ -433,6 +435,8 @@ pub mod Render3d.Uniforms {
             case R3dUniform.NormalStrength  => (Ty.F32, draw("uNormalStrength"))
             case R3dUniform.NormalFlip      => (Ty.F32, None)
             case R3dUniform.NormalLevels    => (Ty.F32, draw("uNormalLevels"))
+            case R3dUniform.NormalLayerOffsets => (Ty.Vec4, draw("uNormalLayerOffsets"))
+            case R3dUniform.NormalLayerParams  => (Ty.Vec4, draw("uNormalLayerParams"))
             case R3dUniform.Lightmap        => (Ty.Texture2d, at("uLightmap"))
             case R3dUniform.LightmapLevels  => (Ty.F32, draw("uLightmapLevels"))
             case R3dUniform.LightmapUvRect  => (Ty.Vec4, draw("uLightmapUvRect"))

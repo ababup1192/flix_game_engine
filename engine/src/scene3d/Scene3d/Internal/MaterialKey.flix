@@ -13,7 +13,7 @@ pub mod Scene3d.Internal.MaterialKey {
         let cutout = if (m#cutout and m#cutoutThreshold != Scene3d.defaultCutoutThreshold()) "true@${m#cutoutThreshold}" else "${m#cutout}";
         "${force m#shaderHash}|${wrap}|${cutout}|${m#doubleSided}|${m#emissionIntensity}|${m#maxMipLevels}|${reads}|${params}"
 
-    /// materialKeyOf に、つながない材質（半透明・法線マップ・metallicRoughness・screenAoOnBlend・風）の欄も足した鍵。
+    /// materialKeyOf に、つながない材質（半透明・法線マップ・法線マップの流れ・metallicRoughness・screenAoOnBlend・風）の欄も足した鍵。
     /// 欄の違う材質の物を 1 つの形につないで、頭の材質で描いてしまわない所（デカールのつなぎ）が使う。
     // WhyNot: materialKeyOf そのものに欄を足さない — staticGroup は半透明と法線マップの物をつながないので、足すと既存の鍵の字だけが変わる。
     pub def fullMaterialKeyOf(m: Scene3d.MaterialFields): String =
@@ -21,5 +21,7 @@ pub mod Scene3d.Internal.MaterialKey {
         let pbr = m#metallicRoughness |> Option.map(r -> "${r#metallic},${r#roughness},${r#texture}") |> Option.getWithDefault("-");
         // WhyNot: 風の無い材質に wind の欄を書かない — 欄を足す前の鍵の字を保つ。
         let wind = Scene3d.windOfFields(m) |> Option.map(w -> "|wind=${Scene3d.Internal.Wind.valuesOf(w)}") |> Option.getWithDefault("");
-        "${materialKeyOf(m)}|blend=${m#blend}|normal=${normal}|pbr=${pbr}|ab=${m#screenAoOnBlend}${wind}"
+        // WhyNot: 法線マップが流れない材質に flow の欄を書かない — 欄を足す前の鍵の字を保つ。
+        let flow = if (Option.isEmpty(m#normalFlows)) "" else "|flow=${Scene3d.Internal.NormalLayers.keyOf(m)}";
+        "${materialKeyOf(m)}|blend=${m#blend}|normal=${normal}|pbr=${pbr}|ab=${m#screenAoOnBlend}${wind}${flow}"
 }

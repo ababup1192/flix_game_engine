@@ -359,8 +359,8 @@ pub mod SoftRaster3d {
     /// 置いた物 1 つの材質。組み直した Spec（Param は値に置き換え済み）・cutout の境の α（cutout でなければ 0。Scene3d.cutoutUniformOf）・置いた物の tint r, g, b（線形の量）・法線マップ・emissionIntensity。
     enum Mat { case Mat(ShaderEval.CompiledSpec, Float64, Float64, Float64, Float64, Option[NormalMapping], Float64) }
 
-    /// 当てる法線マップ。絵の段の列・strength・0..1 の外の uv を繰り返すか。
-    type alias NormalMapping = { texture = Vector[ShaderEval.TexData], strength = Float64, repeat = Bool }
+    /// 当てる法線マップ。絵の段の列・strength・0..1 の外の uv を繰り返すか・流れる 2 通りまでの値（Scene3d.withNormalLayers。None なら止めて 1 通り）。
+    type alias NormalMapping = { texture = Vector[ShaderEval.TexData], strength = Float64, repeat = Bool, flows = Option[(Scene3d.NormalLayer, Option[Scene3d.NormalLayer])] }
 
     /// 置いた物 1 つに貼る lightmap。絵の段の列（half の絵は Linear）・Srgb で読むか・intensity・読む段の数の上限・atlas の中の矩形。
     type alias Baked = { texture = SoftRaster3d.Internal.MipChain, srgb = Bool, intensity = Float64, maxLevels = Int32, uvRect = Rect2.Rect2 }
@@ -394,7 +394,7 @@ pub mod SoftRaster3d {
                                                     repeat = repeat });
         let normal = if (not hasUv) None else f#normalMap |> Option.map(n ->
             { texture = Map.getWithDefault((n#texture, Texture3d.mipSpaceOf(Texture3d.TextureUse.NormalMap)), blackTexture(), textures),
-              strength = n#strength, repeat = repeat });
+              strength = n#strength, repeat = repeat, flows = f#normalFlows });
         let t = Texture3d.srgbToLinearColor(tint);
         Mat.Mat(compiled, Scene3d.cutoutUniformOf(f), t#r, t#g, t#b, normal, f#emissionIntensity)
 
@@ -865,6 +865,24 @@ pub mod SoftRaster3d {
 
     /// 奥行きで補正した重み（perspectiveWeights の値）の、横隣と縦隣の画素の組。
     type alias NeighborWeights = ((Float64, Float64, Float64, Float64), (Float64, Float64, Float64, Float64))
+
+    /// 外向きの法線 n（長さ 1）を、同じ法線マップの絵を 2 通りで読んだ rgb a・b とタンジェント raw・w で傾けた法線（GL の applyNormalLayers と同じ式）。
+    /// 2 通りの傾き (x, y, z) を足して（x・y は足し算・z は掛け算。Unity の Normal Blend の既定と同じ）長さ 1 に戻す。strengths = (1 通り目, 2 通り目) の強さ。
+    /// 2 通り目の強さが 0 なら 2 通り目の z は 1（足さない）。
+    // WhyNot: Reoriented Normal Mapping にしない — 水や細かい凹凸の小さな傾きでは差が見えず、式が長くなって GPU と CPU の照らしが増える。
+    pub def applyNormalLayers(n: Vec3.Vec3, raw: Vec3.Vec3, w: Float64, strengths: (Float64, Float64), a: (Float64, Float64, Float64), b: (Float64, Float64, Float64)): Vec3.Vec3 =
+        let ortho = Vec3.sub(raw, Vec3.mul(n, Vec3.dot(n, raw)));
+        if (Vec3.dot(ortho, ortho) < 1.0e-12) n
+        else {
+            let t = Vec3.normalized(ortho);
+            let bitangent = Vec3.mul(Vec3.cross(n, t), w);
+            let (sa, sb) = strengths;
+            let ((ar, ag, ab), (br, bg, bb)) = (a, b);
+            let (mx, my) = ((ar * 2.0 - 1.0) * sa + (br * 2.0 - 1.0) * sb, (ag * 2.0 - 1.0) * sa + (bg * 2.0 - 1.0) * sb);
+            let mz = (ab * 2.0 - 1.0) * (if (0.0 < sb) bb * 2.0 - 1.0 else 1.0);
+            let p = Vec3.add(Vec3.add(Vec3.mul(t, mx), Vec3.mul(bitangent, my)), Vec3.mul(n, mz));
+            if (Vec3.dot(p, p) < 1.0e-12) n else Vec3.normalized(p)
+        }
 
     /// 外向きの法線 n（長さ 1）を、タンジェント raw（長さはそろえない）・w（±1）と法線マップの rgb c で傾けた法線（式はファイルの頭）。
     /// GL の applyNormalMap（Render3dGlsl）と同じ式で、gl-parity の式の行が値をそろえて確かめる。

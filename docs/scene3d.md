@@ -36,6 +36,7 @@ GL と WebGPU（窓・ブラウザ）と CPU（画面なしの描き出し・テ
   - [動かない物をまとめる（staticGroup）](#動かない物をまとめるstaticgroup)
 - [空（グラデーション）](#空グラデーション)
 - [半透明と両面（窓ガラス・網・水面）](#半透明と両面窓ガラス網水面)
+- [流れる法線マップ（水・溶岩・川・同じ絵の細かい凹凸）](#流れる法線マップ水溶岩川同じ絵の細かい凹凸)
 - [デカール（壁・床に血・汚れ・弾痕・標示を貼る）](#デカール壁床に血汚れ弾痕標示を貼る)
 - [細い物の欠けを抑える（MSAA）](#細い物の欠けを抑えるmsaa)
 - [画面の歪み（熱のゆらぎ・水の中・魔法）](#画面の歪み熱のゆらぎ水の中魔法)
@@ -755,6 +756,35 @@ let field = MultiMesh3d.build(card, 400, i -> worldOf(i)) |> MultiMesh3d.withMat
 - プログラムの版: 材質の鍵 `+wind`・頂点の字の鍵 `material.vs…+wind`（frag の字は風の無い版と同じ）。ブラウザ版は PC で一度その場面を通して
   `web/shader-variants.json` に記録する（材質の形に `"wind": true`）
 - 外すのは `Scene3d.withoutWorldPositionOffset(m)`・読むのは `Scene3d.windOf(m)`
+
+## 流れる法線マップ（水・溶岩・川・同じ絵の細かい凹凸）
+
+法線マップの絵 1 枚を、倍率と流れる速さの違う 2 通りで重ねて読む（Unity の Normal Blend・Unreal の Panner を 2 つ重ねた水の材質と同じ考え）。
+CPU が毎コマ法線マップの絵を作り直さず、場面の `time` だけで流れる。
+
+```flix
+// 読み込みで 1 回作って Resources に持つ（材質を毎コマ作らない）
+let water = base |> Scene3d.withNormalLayers("tex3d:ripple",
+    { strength = 0.5, tiling = 1.0, scroll = { x = 0.02, y = -0.05 } },
+    Some({ strength = 0.3, tiling = 2.7, scroll = { x = -0.04, y = 0.03 } }));
+// 溶岩: 1 通りをゆっくり流す
+let lava = base |> Scene3d.withNormalLayers("tex3d:crust", { strength = 1.0, tiling = 1.0, scroll = { x = 0.0, y = 0.01 } }, None);
+// 同じ絵の細かい凹凸を足す（止めて重ねる）
+let rock = base |> Scene3d.withNormalLayers("tex3d:rockN", { strength = 1.0, tiling = 1.0, scroll = Vec2.zero() },
+                                           Some({ strength = 0.4, tiling = 6.0, scroll = Vec2.zero() }));
+{ time = 経った秒 | Scene3d.scene(cam, size) }
+```
+
+- `Scene3d.NormalLayer = { strength, tiling, scroll }`。`strength` は `withNormalMap` と同じ意味、`tiling` は uv の倍率（0 以下は 1 に戻して 1 行知らせる）、`scroll` は 1 秒に uv がずれる量
+- **絵は 1 枚**（型で 1 つしか書けない）。2 通り目は `Option` で、3 通り目は書けない。違う絵 2 枚の重ね（Unity の Detail Normal Map）は材質の絵の枠の段の平均で傾きが崩れるので書けない
+- 読む uv は `uv × tiling + offset`（`offset = fract(scroll × 場面の time)` を CPU が Float64 で求めて渡す。`Spec` の `Scaled` と同じ順）。傾きの重ね方は whiteout（x・y は足し算・z は掛け算）。2 通り目の強さが 0 なら足さない
+- 長く遊んでも崩れない: scroll を 2 の累乗の分数（1/64 など）にすると 2²⁰ 秒の後も offset は bit まで同じ。ほかの値でも折り返した値を Float64 で求めるので float32 の桁が足りなくなる事はない
+- **後に呼んだ方が勝つ**: `withNormalMap` は流れを外し、`withNormalLayers` は法線マップの欄も入れ直す。`withNormalLayers(t, { strength = s, tiling = 1.0, scroll = Vec2.zero() }, None)` は `withNormalMap({ texture = t, strength = s })` と同じ値になる
+- 2 回の読みはどちらも段つきの Linear（法線マップの unit 1 つ・texture unit は増えない）。倍率を上げるので、流すには絵が繰り返す必要がある（材質の `wrap` は既定の Repeat のまま）
+- 毎コマ変わるのは場面の時刻だけなので、**`staticGroup` の外の材質でも毎コマの CPU は増えない**。法線マップの材質は `staticGroup` の StaticBatch でつながない（今までと同じ）
+- 値の違う流れの材質は 1 回の draw に混ぜない（batch・付け直し・WebGPU の持ち越しで分かれる）
+- プログラムの版: 材質の鍵 `+nl`・frag の鍵 `material.fs…+nl`（頂点の字は変わらない）。ブラウザ版は PC で一度その場面を通して `web/shader-variants.json` に記録する（材質の形に `"normalLayers": true`）
+- GL・WebGPU・CPU（SoftRaster3d）で同じ式（gl-parity の `normalLayers3d` と、式の行 `exprTbnLayers`）
 
 ## デカール（壁・床に血・汚れ・弾痕・標示を貼る）
 

@@ -54,9 +54,12 @@ pub mod Render3dWgsl {
     /// 法線マップは drawBinding() + 1・+ 2、lightmap は + 3・+ 4（使う版だけ宣言する）。並びは Render3d.MaterialValues の物ごとの値の区画と同じ。
     // WhyNot: 法線マップの読みの v を上下に返す値（GLSL の uNormalFlip）を持たない — WebGPU の描き先の texture は上の行が先で、ほかの絵と同じ向き。
     // WhyNot: uCutout を i32 にしない — 値は計画の Float32 の values から読み、整数の bit で書く道を持たない。
-    def drawDeclarations(normalMapped: Bool, lightmap: Bool): String =
+    // WhyNot: 流れる法線マップの欄を全部の版の R3dDraw に足さない — 使わない材質の frag の字が変わる。流れる版だけ、風の欄（頂点シェーダーが宣言する 48〜80 バイト）の場所を
+    //   uWindPad0・1 で空け、80〜112 バイトに uNormalLayerOffsets・uNormalLayerParams を置く（Render3d.MaterialValues の 20〜27 番）。
+    def drawDeclarations(normalMapped: Bool, normalLayers: Bool, lightmap: Bool): String =
         let b = drawBinding();
-        "struct R3dDraw { uCutout: f32, uNormalStrength: f32, uNormalLevels: f32, uLightmapLevels: f32, uLightmapSrgb: f32, uLightmapIntensity: f32, uLightmapUvRect: vec4f };\n" +
+        let layerFields = if (normalLayers) ", uWindPad0: vec4f, uWindPad1: vec4f, uNormalLayerOffsets: vec4f, uNormalLayerParams: vec4f" else "";
+        "struct R3dDraw { uCutout: f32, uNormalStrength: f32, uNormalLevels: f32, uLightmapLevels: f32, uLightmapSrgb: f32, uLightmapIntensity: f32, uLightmapUvRect: vec4f" + layerFields + " };\n" +
         "@group(1) @binding(${b}) var<uniform> r3dDraw: R3dDraw;\n" +
         (if (normalMapped) "@group(1) @binding(${b + 1}) var uNormalMap: texture_2d<f32>;\n@group(1) @binding(${b + 2}) var uNormalMapSampler: sampler;\n" else "") +
         (if (lightmap) "@group(1) @binding(${b + 3}) var uLightmap: texture_2d<f32>;\n@group(1) @binding(${b + 4}) var uLightmapSampler: sampler;\n" else "")
@@ -92,6 +95,9 @@ pub mod Render3dWgsl {
     // WhyNot: 長さ 0 の p の normalize を if で避けない — select は両側を計算するが、NaN の側は捨てられる。
     pub def applyNormalMapSource(): String = ShaderAst.Wgsl.print(Render3dShaders.applyNormalMap() :: Nil)
 
+    /// Render3dGlsl.applyNormalLayersSource と同じ式。
+    pub def applyNormalLayersSource(): String = ShaderAst.Wgsl.print(Render3dShaders.applyNormalLayers() :: Nil)
+
     /// group 0 の場面と変種 v の binding の宣言（frag の入口の declarations）。
     def sceneBindings(v: Render3d.ProgramKey.ShaderVariant, more: String): List[ShaderAst.Definition] =
         Render3dShaders.wgslDeclarations("r3d_bindings", sceneDeclarations() + variantDeclarations(v) + more) :: Nil
@@ -99,13 +105,13 @@ pub mod Render3dWgsl {
     /// 材質の frag（本文は Render3dShaders.materialFragmentBody）。入口は fs_main・varying の struct は R3dIn。
     /// 材質の部品は group 1 で作った物（ShaderGen.Wgsl.compile3d(…, materialOcclusion, 1)）を渡す。materialEval と cutoutAlpha は vUv・vWorld・vNormal・vColor を名前で読む（本文が局所の値に置く）。
     pub def materialFragmentSource(m: ShaderGen.Wgsl.MaterialWgsl, surface: Render3d.ProgramKey.ProgramKind): String =
-        let bindings = sceneBindings(surface#variant, drawDeclarations(Render3dShaders.isNormalMapped(surface), surface#lightmap));
+        let bindings = sceneBindings(surface#variant, drawDeclarations(Render3dShaders.isNormalMapped(surface), surface#normalLayers, surface#lightmap));
         ShaderAst.Wgsl.fragment(Render3dShaders.materialFragment(surface, Render3dShaders.wgslMaterialPart(m), bindings))
 
     /// materialFragmentSource の、材質の部品の所が空いた字（Render3d.ShaderLibrary.withMaterialPart で WGSL の材質の部品を入れる）。
     /// readsTextures = 入れる部品が絵を読むか。
     pub def materialFragmentTemplate(surface: Render3d.ProgramKey.ProgramKind, readsTextures: Bool): String =
-        let bindings = sceneBindings(surface#variant, drawDeclarations(Render3dShaders.isNormalMapped(surface), surface#lightmap));
+        let bindings = sceneBindings(surface#variant, drawDeclarations(Render3dShaders.isNormalMapped(surface), surface#normalLayers, surface#lightmap));
         ShaderAst.Wgsl.fragment(Render3dShaders.materialFragment(surface, Render3dShaders.templateMaterialPart(ShaderAst.Lang.Wgsl, surface, readsTextures), bindings))
 
     /// 奥行きの書き出し（Output.Depth）の形だけの frag（Render3dGlsl.depthFragmentSource と同じ本文）。頂点シェーダーは litVertexSource。入口は fs_main。

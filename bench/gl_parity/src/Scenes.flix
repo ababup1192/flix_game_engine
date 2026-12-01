@@ -61,7 +61,7 @@ mod Scenes {
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
             :: PostScenes.ambientOcclusionSkyFog3d() :: PostScenes.ambientOcclusionBackgroundFog3d() :: PostScenes.ambientOcclusionSkyDepth3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()
-            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: hashCollide3d() :: Nil
+            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: normalLayers3d() :: hashCollide3d() :: Nil
 
     /// B 段階の scene のうち、違う画素の数に上限を置く物（名前 → 許す画素数）。3D の場面は GL と CPU で三角形の縁の
     /// 画素の取り方と浮動小数の丸めが違い、バイトでは一致しない（docs/backend-parity.md の Shader 面と同じ扱い）。
@@ -165,6 +165,7 @@ mod Scenes {
         case "staticBatch3d"   => Some(100)
         case "staticBatchInstances3d" => Some(100)
         case "windSway3d"      => Some(300)
+        case "normalLayers3d"  => Some(2400)
         case "hashCollide3d"   => Some(400)
         case "sameDepthOrder3d" => Some(400)
         case "pbrSpheres3d"    => Some(200)
@@ -1998,6 +1999,26 @@ mod Scenes {
             Render.scene3d({ x = 0.0, y = 0.0 }, windSwayScene(0.0)) ::
             Render.scene3d({ x = 108.0, y = 0.0 }, windSwayScene(0.6)) ::
             Render.scene3d({ x = 216.0, y = 0.0 }, windSwayScene(1.3)) :: Nil }
+
+    /// 流れる法線マップ（Scene3d.withNormalLayers）の板 1 枚の場面。time = 場面の時刻・a と b = 2 通り（b が None なら 1 通り）。
+    def normalLayersScene(time: Float64, a: Scene3d.NormalLayer, b: Option[Scene3d.NormalLayer]): Scene3d.Scene3dCmd =
+        let tex = bumpTexture();
+        let material = Scene3d.material({ name = "parity_normal_layers3d", cycleRate = 0.0, bindings = Nil,
+                                          out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid(c8(220, 220, 220)), alpha = ShaderDoc.Field.Const(1.0) }) })
+            |> Scene3d.withNormalLayers(Texture3d.name(tex), a, b);
+        let plate = Scene3d.meshInstance(texturedQuad(-4.0, 4.0, -6.0, 6.0, 10.0, 0.0, 2.0), Mat4.identity()) |> Scene3d.withMaterial(material);
+        let light = { position = Vec3.v3(-7.0, 1.0, 8.0), color = c8(255, 255, 255), intensity = 1.2, range = 20.0 };
+        let base = flatScene({ x = 104.0, y = 180.0 }, 1, plate :: Nil, Nil);
+        { textures = tex :: Nil, pointLights = light :: Nil, time = time, environment = { ambient = c8(40, 40, 40) | base#environment } | base }
+
+    /// 同じ 1 枚の絵を 2 通りの倍率と流れで重ねる板（時刻 0・3.7）と、1 通りを倍率 3 で流す板（時刻 1.3）。
+    def normalLayers3d(): Scene =
+        let first = { strength = 1.0, tiling = 1.0, scroll = { x = 0.2, y = -0.1 } };
+        let second = { strength = 0.6, tiling = 2.5, scroll = { x = -0.15, y = 0.1 } };
+        { name = "normalLayers3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 0.0, y = 0.0 }, normalLayersScene(0.0, first, Some(second))) ::
+            Render.scene3d({ x = 108.0, y = 0.0 }, normalLayersScene(3.7, first, Some(second))) ::
+            Render.scene3d({ x = 216.0, y = 0.0 }, normalLayersScene(1.3, { tiling = 3.0, scroll = { x = 0.05, y = 0.0 } | first }, None)) :: Nil }
 
     // ── 中身の違う形・材質・絵が同じ鍵になる場面（make hash-collide-check は鍵を下位 4 bit に絞るので、18 個の中で必ずぶつかる）。B 段階 ──
     // 上から: 頂点の色の違う 18 枚の形（材質なし）・同じ形に色の木の違う 18 個の材質・同じ形に色の違う 18 枚の絵・

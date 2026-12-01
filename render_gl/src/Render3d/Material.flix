@@ -72,6 +72,7 @@ mod Render3d.Material {
         let locs = entry#uniforms#locs;
         put1f(gl, locs, R3dUniform.Cutout, RenderUtil.f32(Scene3d.cutoutUniformOf(m)));
         putWind(gl, locs, m);
+        putNormalLayers(gl, state, locs, m);
         // WhyNot: ShaderDoc.materialParamValues で並べない — あちらは上限を超えた tex を 0 にする前の Spec から名前を拾い、
         //   compile3d が uParamN に割り当てた並び（0 にした後）と食い違う余地がある。uniform を宣言した側の並びで引く。
         entry#paramNames |> List.forEachWithIndex((i, name) ->
@@ -92,6 +93,17 @@ mod Render3d.Material {
             let at = (i: Int32) -> RenderUtil.f32(Vector.get(i, v));
             put4f(gl, locs, R3dUniform.WindWave, at(0), at(1), at(2), at(3));
             put4f(gl, locs, R3dUniform.WindShape, at(4), at(5), at(6), at(7))
+        }
+
+    /// 流れる法線マップの版のプログラムに uNormalLayerOffsets・uNormalLayerParams を入れる（時刻は場面の time。宣言していないプログラムは何もしない）。
+    def putNormalLayers(gl: GlContext, state: State, locs: Render3d.Uniforms.UniformLocations, m: Scene3d.MaterialFields): Unit \ IO =
+        if (not Render3d.Uniforms.has(R3dUniform.NormalLayerOffsets, locs)) ()
+        else {
+            let { timeHolder = timeHolder | _ } = state;
+            let v = Scene3d.Internal.NormalLayers.uniformOf(m, Array.get(0, timeHolder));
+            let at = (i: Int32) -> RenderUtil.f32(Vector.get(i, v));
+            put4f(gl, locs, R3dUniform.NormalLayerOffsets, at(0), at(1), at(2), at(3));
+            put4f(gl, locs, R3dUniform.NormalLayerParams, at(4), at(5), at(6), at(7))
         }
 
     /// drawMesh を、look#coverage なら alpha to coverage を付けて（cutout を discard でなく出す α を標本の数に使って抜き、書く α は 1。GL_SAMPLE_ALPHA_TO_ONE）・
