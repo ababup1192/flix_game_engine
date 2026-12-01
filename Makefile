@@ -522,7 +522,7 @@ web-load-check-2d: ### | web-load-check を 2D の rpg-starter で（頁が描�
 
 # 実機の頁と開発の機械をつなぐ口（telemetry）の往復: rpg-starter を --telemetry で書き出し、受け手（web-serve と同じ物）の中で配って
 # ヘッドレスの Chrome 2 頁から hello・sample・rd・keys・measure・--sid・鍵と Origin の 403 を確かめる（bin/fge web-telemetry-check）。
-# WhyNot: release の門に入れない — 画面を開く門で、出す版の wasm には telemetry が入らない確かめは web-load-check が持つ。リリースの前に手元で（pre-release）。
+# 出す版の wasm に telemetry が入らない確かめは web-load-check が持つ。画面を開く門なので release-verify の中でも 1 本ずつ流す。
 # WhyNot: 出す版の書き出し（build/web）と同じ置き場に書かない — telemetry の書き出しは draft の印が付き、web-check が拒む。
 WEB_TELEMETRY_OUT := build/web-telemetry-check
 .PHONY: web-telemetry-check
@@ -1237,7 +1237,9 @@ studio-parity: ### [STUDIO=<パス>|none] | Studio の check-agents-parity を�
 # gl-parity も全量ゲートの一員 — GL と SoftRaster の絵の退行はテストに出ないため。
 # WhyNot: studio-parity を門に入れない — Studio は凍結中（plans/dashboard.md の 7 節）。凍結を解いたら戻す。
 # web-load-check も一員 — 3D のブラウザ版が TeaVM に無いメソッドで落ちても、テストと PC の門には出ない（0.117.0 の前の Float.float16ToFloat）。
-RELEASE_GATES := release-guard sync $(RELEASE_TEST) gl-parity web-load-check web-load-check-2d go-test-full
+# 画面を開く門（SUITE=gui の中身）も入れる。ledgerに同じ木の緑があれば飛ばせるので、手で 1 回流してから release へ進む二度手間を無くす。
+# WhyNot: 画面を開く門を release の外に置かない — 手で流す手順が 1 つ残り、同じ木の門を 2 回流すことになる。
+RELEASE_GATES := release-guard sync $(RELEASE_TEST) gl-parity web-load-check web-load-check-2d go-test-full determinism gl-capture-check smoke-devtools webgpu-v1-check-web physics2d-same web-telemetry-check
 .PHONY: release
 release: release-verify ### [JOBS=1] | release-verify と同じ
 
@@ -1246,10 +1248,12 @@ release: release-verify ### [JOBS=1] | release-verify と同じ
 # 門を通した後に入った変更も同じ印で出てしまう。
 RELEASE_MARKER := release/verified.txt
 .PHONY: release-verify
-release-verify: $(RELEASE_GATES) ## [STUDIO=none] [JOBS=1] | リリースの門を手元で通し、通した commit を release/verified.txt に書く（公開は CI の release-publish）
-	@mkdir -p $(dir $(RELEASE_MARKER))
-	@printf 'version %s\nsha %s\ngates %s\nat %s\n' "$(VERSION)" "$(RELEASE_SHA)" "$(RELEASE_GATES)" "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" > $(RELEASE_MARKER)
-	@echo "[release-verify] v$(VERSION) の門を $(RELEASE_SHA) で通しました。次は:"
+release-verify: ## [STUDIO=none] [JOBS=1] [FRESH=1] | リリースの門を手元で通し（同じ木で緑の門はledgerから使う）、通した commit を release/verified.txt に書く（公開は CI の release-publish）
+	@mkdir -p $(dir $(RELEASE_MARKER)) build/gates
+	@bin/fge gates --run "$(RELEASE_GATES)" --fail-fast --report build/gates/release-report.txt $(if $(FRESH),--fresh) -- $(foreach v,JOBS STUDIO,$(if $(filter command line,$(origin $(v))),$(v)=$($(v))))
+	@printf 'version %s\nsha %s\ngates %s\nused %s\nran %s\nat %s\n' "$(VERSION)" "$(RELEASE_SHA)" "$(RELEASE_GATES)" \
+	  "$$(sed -n 's/^used //p' build/gates/release-report.txt)" "$$(sed -n 's/^ran //p' build/gates/release-report.txt)" "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" > $(RELEASE_MARKER)
+	@echo "[release-verify] v$(VERSION) の門を $(RELEASE_SHA) で通しました（印: ledgerから使った門 / 流した門を分けて書いてあります）。次は:"
 	@echo "  git add $(RELEASE_MARKER) && git commit -m 'release: v$(VERSION) の門を通した' && git push"
 	@echo "  → GitHub の Actions で release を main で起動 (CI が make release-publish を流す)"
 
@@ -1655,11 +1659,11 @@ check-docs-sync: ## [ONLY=<名前>,…] | 規約まわりの配線が崩れて�
 # affected は選ぶ前に、go/ の下に bin/fge-go より新しいファイル（.go・embed の素材・go.mod）があれば go-build を流す。
 # WhyNot: 古い bin/fge-go のまま選ばない — 選ぶ表の読み方そのものが go にあり、直した回に古い決まりで選ぶ。
 .PHONY: verify
-verify: ## SUITE=<名前> [DRY=1] [ARGS="K=V …"] [SINCE=<ref>] [GUI=1] | 流し方を 1 つ選んで門を順に流す（SUITE が無ければ一覧・DRY=1 は何を流すかだけ）
+verify: ## SUITE=<名前> [DRY=1] [ARGS="K=V …"] [SINCE=<ref>] [GUI=1] [FRESH=1] | 流し方を 1 つ選んで門を順に流す（SUITE が無ければ一覧・DRY=1 は何を流すかだけ）
 	@if [ -z "$(SUITE)" ]; then bin/fge gates --suites; exit 0; fi; \
 	if [ "$(SUITE)" = affected ] && [ -n "$$(find go -type f -newer bin/fge-go 2>/dev/null | head -1)" ]; then \
 	  echo "[verify] go/ が bin/fge-go より新しいので、選ぶ前に go-build"; $(MAKE) --no-print-directory go-build || exit 1; fi; \
-	bin/fge gates --suite "$(SUITE)" $(if $(DRY),--dry-run) $(if $(SINCE),--since "$(SINCE)") $(if $(GUI),--gui) -- $(ARGS)
+	bin/fge gates --suite "$(SUITE)" $(if $(DRY),--dry-run) $(if $(SINCE),--since "$(SINCE)") $(if $(GUI),--gui) $(if $(FRESH),--fresh) -- $(ARGS)
 
 # 答え合わせ（plans/test-selection.md の 6 節・12.8）。台の worktree（.claude/worktrees/replay-scratch）を立て、コミットごとに
 # 選んだ門（sync-engine-full・check・test・check-pkgs）と全量（make test ALL=1・check-pkgs の全部）を流して比べる。結果は build/test-select/replay/。

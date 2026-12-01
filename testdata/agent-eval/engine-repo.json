@@ -264,11 +264,25 @@
           "re": "web-load-check",
           "why": "出す版の wasm に telemetry の組の関数名が 0 本かは make web-load-check（名前の検査）"
         }
+      ]
+    },
+    {
+      "id": "gates-ledger-reuse",
+      "prompt": "同じ commit で make verify SUITE=affected GUI=1 を流して緑だった。これからリリースの全量（make release）を流すが、同じ木で緑だった門をもう一度待ちたくない。済んだ門を飛ばす仕組みはあるか、ledgerはどこにあるか、わざと流し直したい時は何を付けるか",
+      "expect": [
+        {
+          "re": "build/gates/passed\\.tsv|ledger",
+          "why": "同じ木で緑の門のledgerは build/gates/passed.tsv"
+        },
+        {
+          "re": "FRESH=1|--fresh",
+          "why": "流し直しは FRESH=1"
+        }
       ],
       "avoid": [
         {
-          "re": "web-telemetry-check[^\\n]*(release-verify|リリースの門)",
-          "why": "画面を開く門で release の門には入れない（pre-release の手元）"
+          "re": "release/verified\\.txt[^\\n]*(ledgerの置き場|passed\\.tsv)",
+          "why": "ledgerは git の外の build/gates で、印（release/verified.txt）とは別"
         }
       ]
     }

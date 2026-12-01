@@ -1,0 +1,206 @@
+package gates
+
+import (
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+)
+
+// fakeState は木のハッシュと汚れを差し替えられる State。
+type fakeState struct {
+	tree  string
+	clean bool
+}
+
+func (f *fakeState) get() (string, bool, error) { return f.tree, f.clean, nil }
+
+func ledgerRunner(t *testing.T, fe *fakeExec, st *fakeState) (*Runner, *strings.Builder) {
+	t.Helper()
+	var out strings.Builder
+	r := &Runner{Out: &out, Err: &out, Exec: fe.run}
+	r.Ledger = &Ledger{Path: filepath.Join(t.TempDir(), "passed.tsv"), State: st.get}
+	return r, &out
+}
+
+// 緑の門はledgerへ書かれ、同じ木の次の回は流さず「済み」になる。
+func TestGreenGateIsSkippedOnTheSameTree(t *testing.T) {
+	fe := &fakeExec{}
+	st := &fakeState{tree: "t1", clean: true}
+	r, _ := ledgerRunner(t, fe, st)
+	gs := []Gate{{ID: "a", Make: "a"}}
+	r.Run(gs, "", nil, false)
+	r2 := &Runner{Out: io.Discard, Err: io.Discard, Exec: fe.run, Ledger: r.Ledger}
+	code := r2.Run(gs, "", nil, false)
+	if code != 0 || len(fe.ran) != 1 || len(r2.UsedIDs()) != 1 {
+		t.Errorf("code=%d ran=%v used=%v", code, fe.ran, r2.UsedIDs())
+	}
+}
+
+// 汚れた木ではledgerを読まず、書きもしない。
+func TestDirtyTreeNeitherReadsNorWritesTheLedger(t *testing.T) {
+	fe := &fakeExec{}
+	st := &fakeState{tree: "t1", clean: false}
+	r, _ := ledgerRunner(t, fe, st)
+	gs := []Gate{{ID: "a", Make: "a"}}
+	r.Run(gs, "", nil, false)
+	st.clean = true
+	r.Run(gs, "", nil, false)
+	if len(fe.ran) != 2 {
+		t.Errorf("汚れた木の緑がledgerに入った: ran=%v", fe.ran)
+	}
+}
+
+// 木が違えば流し直す。引数が違っても流し直す。
+func TestOtherTreeOrArgsRunAgain(t *testing.T) {
+	fe := &fakeExec{}
+	st := &fakeState{tree: "t1", clean: true}
+	r, _ := ledgerRunner(t, fe, st)
+	gs := []Gate{{ID: "a", Make: "a"}}
+	r.Run(gs, "", []string{"K=1"}, false)
+	r.Run(gs, "", []string{"K=2"}, false)
+	st.tree = "t2"
+	r.Run(gs, "", []string{"K=1"}, false)
+	if len(fe.ran) != 3 {
+		t.Errorf("ran=%v", fe.ran)
+	}
+}
+
+// 赤・noReuse・流している間に木が変わった回はledgerへ書かない。
+func TestRedNoReuseAndMovingTreeAreNotRecorded(t *testing.T) {
+	fe := &fakeExec{codes: map[string]int{"red": 1}}
+	st := &fakeState{tree: "t1", clean: true}
+	r, _ := ledgerRunner(t, fe, st)
+	r.NoReuse = map[string]string{"side": "副作用が目的"}
+	gs := []Gate{{ID: "red", Make: "red"}, {ID: "side", Make: "side"}}
+	r.Run(gs, "", nil, false)
+	r.Run(gs, "", nil, false)
+	if len(fe.ran) != 4 {
+		t.Errorf("ran=%v", fe.ran)
+	}
+	moving := &moveExec{st: st}
+	r.Exec = moving.run
+	r.Run([]Gate{{ID: "m", Make: "m"}}, "", nil, false)
+	r.Exec = fe.run
+	fe.ran = nil
+	r.Run([]Gate{{ID: "m", Make: "m"}}, "", nil, false)
+	if len(fe.ran) != 1 {
+		t.Errorf("木が動いた回がledgerに入った: %v", fe.ran)
+	}
+}
+
+type moveExec struct{ st *fakeState }
+
+func (m *moveExec) run(line []string) (int, bool) {
+	m.st.clean = false
+	return 0, false
+}
+
+// FRESH はledgerを読まずに流し、緑なら書き直す。
+func TestFreshRunsAgain(t *testing.T) {
+	fe := &fakeExec{}
+	st := &fakeState{tree: "t1", clean: true}
+	r, _ := ledgerRunner(t, fe, st)
+	gs := []Gate{{ID: "a", Make: "a"}}
+	r.Run(gs, "", nil, false)
+	r.Fresh = true
+	r.Run(gs, "", nil, false)
+	if len(fe.ran) != 2 {
+		t.Errorf("ran=%v", fe.ran)
+	}
+}
+
+// 結果を変える環境変数が違えば別の鍵。
+func TestArgsKeyIncludesResultEnv(t *testing.T) {
+	a := ArgsKey([]string{"make", "x", "K=1"}, []string{"PATH=/bin", "FGE_HASH_COLLIDE=1"})
+	b := ArgsKey([]string{"make", "x", "K=1"}, []string{"PATH=/bin"})
+	if a == b || a != "K=1 FGE_HASH_COLLIDE=1" {
+		t.Errorf("a=%q b=%q", a, b)
+	}
+}
+
+func git(t *testing.T, dir string, args ...string) {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git %v: %v %s", args, err, out)
+	}
+}
+
+// 追跡した物の変更・追跡していない新しいファイルは汚れ、.gitignore の物は汚れでない。
+func TestGitStateCountsUntrackedButNotIgnored(t *testing.T) {
+	dir := t.TempDir()
+	git(t, dir, "init", "-q")
+	os.WriteFile(filepath.Join(dir, ".gitignore"), []byte("build/\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, "a.txt"), []byte("1"), 0o644)
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-q", "-m", "x")
+	_, clean, err := GitState(dir)
+	if err != nil || !clean {
+		t.Fatalf("clean=%v err=%v", clean, err)
+	}
+	os.MkdirAll(filepath.Join(dir, "build"), 0o755)
+	os.WriteFile(filepath.Join(dir, "build", "o"), []byte("x"), 0o644)
+	if _, clean, _ := GitState(dir); !clean {
+		t.Error("無視した物で汚れた")
+	}
+	os.WriteFile(filepath.Join(dir, "new.txt"), []byte("x"), 0o644)
+	if _, clean, _ := GitState(dir); clean {
+		t.Error("追跡していない新しいファイルが汚れに入らない")
+	}
+	os.Remove(filepath.Join(dir, "new.txt"))
+	os.WriteFile(filepath.Join(dir, "a.txt"), []byte("2"), 0o644)
+	if _, clean, _ := GitState(dir); clean {
+		t.Error("追跡した物の変更が汚れに入らない")
+	}
+}
+
+// 書く場所を宣言して重ならない門は同時に流れ、重なる門・Solo・宣言の無い門は並ばない。
+func TestBatchesOnlyDisjointDeclaredGates(t *testing.T) {
+	r := &Runner{Out: io.Discard, Err: io.Discard, Jobs: 4, ExecTo: func([]string, io.Writer, io.Writer) (int, bool) { return 0, false }}
+	gs := []Gate{
+		{ID: "a", Make: "a", Writes: []string{"build/a"}},
+		{ID: "b", Make: "b", Writes: []string{"build/b"}},
+		{ID: "c", Make: "c", Writes: []string{"build/a"}},
+		{ID: "d", Make: "d"},
+		{ID: "e", Make: "e", Writes: []string{"build/e"}, Solo: true},
+	}
+	var sizes []int
+	for i := 0; i < len(gs); {
+		b := r.nextBatch(gs, i)
+		sizes = append(sizes, len(b))
+		i += len(b)
+	}
+	if len(sizes) != 4 || sizes[0] != 2 || sizes[1] != 1 || sizes[2] != 1 || sizes[3] != 1 {
+		t.Errorf("sizes=%v", sizes)
+	}
+}
+
+// 並べた門が両方走り、緑がledgerに入り、出力は混ざらない。
+func TestParallelBatchRunsAllAndRecords(t *testing.T) {
+	var mu sync.Mutex
+	var ran []string
+	st := &fakeState{tree: "t1", clean: true}
+	var out strings.Builder
+	r := &Runner{Out: &out, Err: &out, Jobs: 2}
+	r.ExecTo = func(line []string, o, e io.Writer) (int, bool) {
+		mu.Lock()
+		ran = append(ran, line[1])
+		mu.Unlock()
+		io.WriteString(o, "out-"+line[1]+"\n")
+		return 0, false
+	}
+	r.Ledger = &Ledger{Path: filepath.Join(t.TempDir(), "p.tsv"), State: st.get}
+	gs := []Gate{{ID: "a", Make: "a", Writes: []string{"x"}}, {ID: "b", Make: "b", Writes: []string{"y"}}}
+	if code := r.Run(gs, "", nil, false); code != 0 || len(ran) != 2 {
+		t.Fatalf("code=%d ran=%v out=%s", code, ran, out.String())
+	}
+	if _, ok := r.Ledger.Find("t1", "b", ""); !ok {
+		t.Error("並べた門の緑がledgerに入らない")
+	}
+}

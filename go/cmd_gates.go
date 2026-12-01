@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/gates"
@@ -91,7 +93,7 @@ func cmdGates(out, errOut *strings.Builder, rest []string, asJSON bool) int {
 			fmt.Fprintf(out, "  make verify SUITE=%-9s %s\n      %s\n", s.Name, s.About, what)
 		}
 		return 0
-	case hasFlag(rest, "--suite"):
+	case hasFlag(rest, "--suite"), hasFlag(rest, "--run"):
 		return runSuite(errOut, root, f, rest)
 	}
 	all, err := gates.All(root, f)
@@ -132,14 +134,17 @@ func cmdGates(out, errOut *strings.Builder, rest []string, asJSON bool) int {
 func runSuite(errOut *strings.Builder, root string, f *gates.File, rest []string) int {
 	name := argAfter(rest, "--suite")
 	if s, ok := f.FindSuite(name); ok && s.Select {
-		return runSelected(errOut, root, rest)
+		return runSelected(errOut, root, f, rest)
 	}
 	all, err := gates.All(root, f)
 	if err != nil {
 		return orAbort(errOut, 2, err)
 	}
-	list, note, err := gates.Resolve(f, all, name)
-	if err != nil {
+	var list []gates.Gate
+	var note string
+	if names := argAfter(rest, "--run"); names != "" {
+		list = gates.ByMakeNames(all, strings.Fields(names))
+	} else if list, note, err = gates.Resolve(f, all, name); err != nil {
 		return orAbort(errOut, 2, err)
 	}
 	var extra []string
@@ -149,11 +154,40 @@ func runSuite(errOut *strings.Builder, root string, f *gates.File, rest []string
 			break
 		}
 	}
-	return gates.NewRunner(os.Stdout, os.Stderr, root).Run(list, note, extra, hasFlag(rest, "--dry-run"))
+	r := newRunner(root, all, rest)
+	code := r.Run(list, note, extra, hasFlag(rest, "--dry-run"))
+	writeReport(r, argAfter(rest, "--report"))
+	return code
+}
+
+// newRunner はledger（同じ木で緑の門を飛ばす）と並べる数を付けた Runner。
+// FRESH=1（環境）か --fresh はledgerを読まずに流し直す。--jobs <数> は同時に流す門の上限。
+func newRunner(root string, all []gates.Gate, rest []string) *gates.Runner {
+	r := gates.NewRunner(os.Stdout, os.Stderr, root)
+	r.Ledger = gates.NewLedger(root)
+	r.SetNoReuse(all)
+	r.Fresh = hasFlag(rest, "--fresh") || os.Getenv("FRESH") != ""
+	r.FailFast = hasFlag(rest, "--fail-fast")
+	if n, err := strconv.Atoi(argAfter(rest, "--jobs")); err == nil {
+		r.Jobs = n
+	}
+	return r
+}
+
+// writeReport は流した門とledgerから使った門を path へ書く（release-verify の印が読む）。
+func writeReport(r *gates.Runner, path string) {
+	if path == "" {
+		return
+	}
+	body := "used " + strings.Join(r.UsedIDs(), " ") + "\nran " + strings.Join(r.RanIDs(), " ") + "\n"
+	_ = os.MkdirAll(filepath.Dir(path), 0o755)
+	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "[verify] --report を書けません: %v\n", err)
+	}
 }
 
 // runSelected は suite affected: test-select の答えを Runner へ渡す。--dry-run は答え（理由つき）を出すだけ。
-func runSelected(errOut *strings.Builder, root string, rest []string) int {
+func runSelected(errOut *strings.Builder, root string, f *gates.File, rest []string) int {
 	var opts []string
 	var extra []string
 	for i, a := range rest {
@@ -186,7 +220,13 @@ func runSelected(errOut *strings.Builder, root string, rest []string) int {
 	if len(plan.AllBecause) > 0 {
 		note += "\n[verify] 全部にしたファイル（安全側）: " + strings.Join(plan.AllBecause, "・")
 	}
-	r := gates.NewRunner(os.Stdout, os.Stderr, root)
+	all, err := gates.All(root, f)
+	if err != nil {
+		return orAbort(errOut, 2, err)
+	}
+	r := newRunner(root, all, rest)
 	r.NotRun = plan.NotRun(a.gui)
-	return r.Run(list, note, extra, false)
+	code := r.Run(list, note, extra, false)
+	writeReport(r, argAfter(rest, "--report"))
+	return code
 }

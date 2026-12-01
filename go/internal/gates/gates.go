@@ -47,6 +47,12 @@ type Gate struct {
 	DocsInput *precommit.Matcher `json:"docsInput"`
 	// Covers はこの門が中身を全部流す、ほかの門の id の頭。
 	Covers []string `json:"covers"`
+	// NoReuse はledgerの緑を使い回さない理由（結果が木だけで決まらない・副作用が目的の門）。空なら使い回す。
+	NoReuse string `json:"noReuse"`
+	// Writes は門が書く場所（build/<門>・templates/<名前>/build など）。宣言した門だけが、重ならない門と同時に流れる。
+	Writes []string `json:"writes"`
+	// Solo は書く場所を宣言していても並べない門（窓や GPU を開く・時間を測る・外の取り物）。
+	Solo bool `json:"solo"`
 	// From は読んだファイル（gates.json・precommit.json・hooks.json）。JSON には書かない。
 	From string `json:"-"`
 }
