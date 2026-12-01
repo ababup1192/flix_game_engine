@@ -1234,7 +1234,41 @@ function fgeTexImageBitmap(path, alpha) {
 }
 
 // 版は道の後ろの最後の @ から。
-function fgePlatformKey(path) { return fgeNormPath(path) + "@" + fgeVersion; }
+function fgePlatformKey(path) { var n = fgeNormPath(path); return (fgeImageContentId(n) || n) + "@" + fgeVersion; }
+
+// glb の中の絵の id（"<glb の道>@<版>#image<k>"）を、書き出しが bundle.json に書いた内容の id（glbImages）へ引く。
+// 表に無い（実行時に増えた glb・衝突で外された絵）は null = 道の id のまま。
+// WhyNot: 頁でバイトのハッシュを取らない — 同期で返す必要があり（wasm が同じ絵を二重に解く）、重複の判定は書き出しで済ませられる。
+var fgeGlbImageIds = new Map();
+function fgeImageContentId(id) {
+  if (fgeGlbImageIds.size === 0) return null;
+  var at = id.lastIndexOf("#image");
+  if (at < 0) return null;
+  var k = Number(id.slice(at + 6));
+  var base = id.slice(0, at);
+  var tail = "@" + fgeVersion;
+  if (base.length >= tail.length && base.endsWith(tail)) base = base.slice(0, base.length - tail.length);
+  var ids = fgeGlbImageIds.get(base);
+  var c = ids && ids[k];
+  return c ? "fgeimg:" + c : null;
+}
+// 同じ内容の id の絵の解き中（内容の id → Promise<null | 誤り>）。
+var fgeImagePending = new Map();
+// 解いた bitmap を id の絵として持つ。同じ内容の id を持っていれば bitmap は捨てて、その絵の別名を張る。
+function fgeAdoptImage(id, bitmap) {
+  var c = fgeImageContentId(id) || id;
+  var held = fgeImages.get(c);
+  if (held) bitmap.close(); else { fgeImages.set(c, bitmap); held = bitmap; }
+  fgeImages.set(id, held);
+}
+// 内容の id c の絵を解いて id の絵にする（解き中は 1 本だけ）。誤りは Promise の値で返す（成功は null）。
+function fgeDecodeImagePart(id, c, part) {
+  var pr = createImageBitmap(new Blob([part], { type: fgeImageTypeOfBytes(part) }), { premultiplyAlpha: "none", colorSpaceConversion: "none" })
+    .then(function (bitmap) { fgeAdoptImage(id, bitmap); return null; }, function (e) { return e || new Error("解けない"); })
+    .then(function (err) { if (fgeImagePending.get(c) === pr) fgeImagePending.delete(c); return err; });
+  fgeImagePending.set(c, pr);
+  return pr;
+}
 function fgeTexImagePlatform(key) { return fgeTexImageBitmap(key.slice(0, key.lastIndexOf("@")), true); }
 // WhyNot: 読み直しを「無い」にしない — 2 つの部屋が同じ jpg を貼ると、後の部屋の読み込みが道を読めずに落ちる。空のバイトでも platformImage が持っている絵を使う。
 var fgeHeldImages = new Set();
@@ -1266,10 +1300,18 @@ function fgeHoldImageBytes(id, bytes, done) {
   var label = "[loadtime] hold " + p + "（" + bytes.length + " バイト）";
   if (fgeDecodeTimes !== null) console.time(label);
   var finish = function () { if (fgeDecodeTimes !== null) console.timeEnd(label); done(); };
-  createImageBitmap(new Blob([bytes], { type: fgeImageTypeOfBytes(bytes) }), { premultiplyAlpha: "none", colorSpaceConversion: "none" }).then(function (bitmap) {
-    fgeImages.set(p, bitmap);
-    finish();
-  }, function (e) { console.warn("[fge] 絵 " + p + " を解けない: " + (e && e.message || e)); finish(); });
+  var c = fgeImageContentId(p) || p;
+  var decode = function () {
+    fgeDecodeImagePart(p, c, bytes).then(function (err) {
+      if (err) console.warn("[fge] 絵 " + p + " を解けない: " + (err && err.message || err));
+      finish();
+    });
+  };
+  // WhyNot: done を同期で呼ばない — 呼び手は「後から 1 回」を前提にしている。
+  var held = function () { fgeImages.set(p, fgeImages.get(c)); Promise.resolve().then(finish); };
+  if (fgeImages.has(c)) held();
+  else if (fgeImagePending.has(c)) fgeImagePending.get(c).then(function () { if (fgeImages.has(c)) held(); else decode(); });
+  else decode();
 }
 
 // 届いた glb（path・bytes）の中の絵を、届いた時に ImageBitmap へ解いておく（id は Gltf.fromGlbTexturedKeyedUsingOptions が
@@ -1291,9 +1333,14 @@ function fgePreholdGlbImages(path, bytes) {
       var part = bytes.subarray(start, start + bv.byteLength);
       var id = fgeNormPath(key + "#image" + k);
       if (fgeImages.has(id)) return;
-      createImageBitmap(new Blob([part], { type: fgeImageTypeOfBytes(part) }), { premultiplyAlpha: "none", colorSpaceConversion: "none" }).then(function (bitmap) {
-        if (fgeImages.has(id)) bitmap.close(); else fgeImages.set(id, bitmap);
-      }, function () { /* wasm が読む時に解き直して知らせる */ });
+      var c = fgeImageContentId(id) || id;
+      if (fgeImages.has(c)) { fgeImages.set(id, fgeImages.get(c)); return; }
+      if (fgeImagePending.has(c)) {
+        fgeImagePending.get(c).then(function () { if (!fgeImages.has(id) && fgeImages.has(c)) fgeImages.set(id, fgeImages.get(c)); });
+        return;
+      }
+      // 解けない絵は wasm が読む時に解き直して知らせる
+      fgeDecodeImagePart(id, c, part);
     });
   } catch (e) { /* 壊れた glb は wasm が読む時に知らせる */ }
 }
@@ -2451,7 +2498,7 @@ function fgeGlbWorkerOnMessage(ev) {
     fgeGlbParsed.set(key, { text: m.text, strLens: m.strLens, ints: m.ints, floats: m.floats, f64: m.f64, f64Lens: m.f64Lens, i32: m.i32, i32Lens: m.i32Lens });
     m.images.forEach(function (g) {
       var id = fgeNormPath(key + "#image" + g.index);
-      if (fgeImages.has(id)) g.bitmap.close(); else fgeImages.set(id, g.bitmap);
+      fgeAdoptImage(id, g.bitmap);
     });
     p.e.state = "downloaded";
     if (!p.e.boot) fgeDeferredNote(p.e);
@@ -2653,6 +2700,7 @@ async function fgeBoot() {
   fgeCanvas = document.getElementById("fge-canvas");
   var bundle = JSON.parse(fgeDecoder.decode(await fgeFetchBytes("bundle.json")));
   fgeBundle = bundle;
+  Object.keys(bundle.glbImages || {}).forEach(function (glb) { fgeGlbImageIds.set(fgeNormPath(glb), bundle.glbImages[glb]); });
   document.title = bundle.title || document.title;
   fgeGameId = bundle.id || "game";
   fgeWeb.virtualPad = bundle.virtualPad || null;

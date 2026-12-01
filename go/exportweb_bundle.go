@@ -62,6 +62,9 @@ type webBundle struct {
 	DraftReasons []string `json:"draftReasons,omitempty"`
 	// Telemetry は bin/fge export-web --telemetry の書き出しか（fge-telemetry.js が入り、wasm に telemetry の組が入る。出す版ではない）。
 	Telemetry bool `json:"telemetry,omitempty"`
+	// GlbImages は glb の道 → その glb の images[k] の内容の id（"<SHA-256 の頭 16 桁>-<バイト長>"・無い所は ""）。
+	// 頁が同じ絵を glb をまたいで 1 枚にまとめる（exportweb_glbimages.go）。表に無い glb は頁が道の id のまま扱う。
+	GlbImages map[string][]string `json:"glbImages,omitempty"`
 }
 
 // withTouch は頁が起動の前に要る物（design の縦横比・パッド・ジェスチャー・向き）を束に足す。
@@ -349,5 +352,6 @@ func assembleWebBundle(o exportWebOptions, c exportConfig) (exportAssembly, *exp
 		return a, exportFail(1, err)
 	}
 	setWebArrivalSeconds(sizes, &b)
+	b.GlbImages = buildWebGlbImages(p.Out, &b)
 	return exportAssembly{Bundle: b, Atlases: atlases, Report: report, Enc: enc}, nil
 }

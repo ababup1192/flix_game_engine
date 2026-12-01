@@ -119,7 +119,7 @@ window.__tapNext=-1;
 const mark=e=>{if(window.__tapNext!==-1)return;if(e.type==="pointerup"&&e.pointerType==="mouse")return;const b=window.fgeBootTimes;if(!b||b.readyAt<0||b.tapAt>=0)return;window.__tapNext=-2;requestAnimationFrame(()=>setTimeout(()=>{window.__tapNext=performance.now()},0))};
 ["keydown","click","pointerup","touchend"].forEach(n=>window.addEventListener(n,mark,true))})()`
 
-const webStartupRead = `({boot:window.fgeBootTimes,lt:window.__lt||[],cons:window.__cons||{},tapNext:window.__tapNext,backend:window.fgeWebGpuTaken?"webgpu":"webgl2",error:(document.getElementById("fge-error")||{}).textContent||"",frame:typeof fgeFrameNo==="number"?fgeFrameNo:-1,fellBack:typeof fgeGlbBootFellBackCount==="function"?fgeGlbBootFellBackCount():-1})`
+const webStartupRead = `({boot:window.fgeBootTimes,lt:window.__lt||[],cons:window.__cons||{},tapNext:window.__tapNext,backend:window.fgeWebGpuTaken?"webgpu":"webgl2",error:(document.getElementById("fge-error")||{}).textContent||"",frame:typeof fgeFrameNo==="number"?fgeFrameNo:-1,fellBack:typeof fgeGlbBootFellBackCount==="function"?fgeGlbBootFellBackCount():-1,images:(()=>{if(typeof fgeImages==="undefined")return [-1,-1];const s=new Set(fgeImages.values());let px=0;s.forEach(b=>{px+=b.width*b.height});return [s.size,px]})()})`
 
 type webStartupRaw struct {
 	Boot struct {
@@ -139,11 +139,12 @@ type webStartupRaw struct {
 		Warn    int      `json:"warn"`
 		GlbMain int      `json:"glbMain"`
 	} `json:"cons"`
-	TapNext  float64 `json:"tapNext"`
-	Backend  string  `json:"backend"`
-	Error    string  `json:"error"`
-	Frame    int     `json:"frame"`
-	FellBack int     `json:"fellBack"`
+	TapNext  float64    `json:"tapNext"`
+	Backend  string     `json:"backend"`
+	Error    string     `json:"error"`
+	Frame    int        `json:"frame"`
+	FellBack int        `json:"fellBack"`
+	Images   [2]float64 `json:"images"`
 }
 
 // webStartupRun は 1 回の起動の数（ms は頁を開いてからの performance.now の差）。
@@ -162,6 +163,9 @@ type webStartupRun struct {
 	AtTap             json.RawMessage `json:"atTap"`
 	GlbFellBack       int             `json:"glbFellBack"`
 	GlbMainFallbacks  int             `json:"glbMainFallbacks"`
+	GateMinusMainMs   float64         `json:"gateMinusMainMs"`
+	ImageCount        int             `json:"imageCount"`  // fgeImages の値の種類（同じ ImageBitmap の別名は 1 枚）
+	ImagePixels       float64         `json:"imagePixels"` // その画素の合計（GPU の量の見込み）
 	ConsoleErrors     int             `json:"consoleErrors"`
 	ConsoleWarns      int             `json:"consoleWarns"`
 	PageError         string          `json:"pageError,omitempty"`
@@ -174,6 +178,10 @@ func webStartupOf(r webStartupRaw, phase string) webStartupRun {
 	run := webStartupRun{Backend: r.Backend, ReadyToTapMs: b.TapEventAt - b.ReadyAt, TapToPresentMs: b.FirstPresentAt - b.TapEventAt,
 		TapToNextMs: r.TapNext - b.TapEventAt, TapToFirstFrameMs: b.FirstFrameAt - b.TapEventAt, AtTap: b.AtTap, GlbFellBack: r.FellBack,
 		GlbMainFallbacks: r.Cons.GlbMain, ConsoleErrors: r.Cons.Err, ConsoleWarns: r.Cons.Warn, ConsoleErrorTexts: r.Cons.Errs, PageError: r.Error, PhaseBeforeTap: phase}
+	run.ImageCount, run.ImagePixels = int(r.Images[0]), r.Images[1]
+	if b.GateAt >= 0 && b.MainAt >= 0 {
+		run.GateMinusMainMs = b.GateAt - b.MainAt
+	}
 	if b.GateAt >= 0 {
 		d := b.GateAt - b.TapEventAt
 		run.GateMinusTapMs = &d
