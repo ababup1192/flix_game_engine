@@ -363,33 +363,24 @@ mod Render3d.TestSceneList {
         discard Render3d.ScenePlan.requestOf(second, colliding(0.1), plainKind());
         Assert.assertEq(expected = 1, Render3d.ScenePlan.verifiedHandle(planner, second, Render3d.ScenePlan.requestOf(second, head, plainKind()), head, plainKind()))
 
-    /// 確かめた組は次のコマへ持ち越し、2 コマ続けて使わなければ落ちる。
+    /// 確かめた組の控え（Planner#verified）を引いても引かなくても、同じ材質の番号は同じ（毎コマ控えを捨てた道と、控えを持ち越した道の答えが同じ）。
     @Test
-    def testVerifiedPairsDropAfterTwoIdleFrames(): Unit \ {Assert, IO} =
-        let planner = freshPlanner(Render3d.DrawMode.Instanced);
-        let tables = Render3d.ScenePlan.freshTables();
+    def testVerifiedHandleSameWithAndWithoutRetainedPairs(): Unit \ {Assert, IO} =
         let asked = fieldsOf(0.1);
         let head = fieldsOf(0.1);
-        discard Render3d.ScenePlan.verifiedHandle(planner, tables, Render3d.ScenePlan.requestOf(tables, asked, plainKind()), head, plainKind());
-        Render3d.ScenePlan.endPlannerFrame(planner);
-        let afterOne = Render3d.ScenePlan.verifiedPairCounts(planner);
-        Render3d.ScenePlan.endPlannerFrame(planner);
-        Assert.assertEq(expected = ((0, 1), (0, 0)), (afterOne, Render3d.ScenePlan.verifiedPairCounts(planner)))
-
-    /// 1 つ前のコマに確かめた組を使うと、今のコマへ移る（続けて使う組は落ちない）。
-    @Test
-    def testVerifiedPairUsedAgainMovesToNow(): Unit \ {Assert, IO} =
-        let planner = freshPlanner(Render3d.DrawMode.Instanced);
-        let asked = fieldsOf(0.1);
-        let head = fieldsOf(0.1);
-        let once = () -> {
-            let tables = Render3d.ScenePlan.freshTables();
-            discard Render3d.ScenePlan.verifiedHandle(planner, tables, Render3d.ScenePlan.requestOf(tables, asked, plainKind()), head, plainKind())
+        let other = { shaderHash = lazy (force asked#shaderHash) | fieldsOf(0.9) };
+        let handlesOver = (forget: Bool) -> {
+            let planner = freshPlanner(Render3d.DrawMode.Instanced);
+            List.range(0, 4) |> List.map(_ -> {
+                let tables = Render3d.ScenePlan.freshTables();
+                let first = Render3d.ScenePlan.verifiedHandle(planner, tables, Render3d.ScenePlan.requestOf(tables, asked, plainKind()), head, plainKind());
+                let second = Render3d.ScenePlan.verifiedHandle(planner, tables, Render3d.ScenePlan.requestOf(tables, other, plainKind()), other, plainKind());
+                Render3d.ScenePlan.endPlannerFrame(planner);
+                if (forget) { Render3d.ScenePlan.endPlannerFrame(planner); Render3d.ScenePlan.endPlannerFrame(planner) } else ();
+                (first, second)
+            })
         };
-        once();
-        Render3d.ScenePlan.endPlannerFrame(planner);
-        once();
-        Assert.assertEq(expected = (1, 1), Render3d.ScenePlan.verifiedPairCounts(planner))
+        Assert.assertEq(expected = handlesOver(true), handlesOver(false))
 
     /// 形 X・Y・X は、X の 2 体・Y の 1 体の候補になる。
     @Test

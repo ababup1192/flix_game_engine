@@ -19,55 +19,70 @@ mod Render3d.ScenePlan {
     /// sameShapeScenesRef = instances に同じ形と材質の物が多い場面が続いた数（noteSameShapeHint）・
     /// spreadScenesRef = 散らばりすぎた MultiMesh のある場面が続いた数（Render3d.MultiMeshPlan.noteSpreadHint）・
     /// verified = 候補の頭の材質が聞いた材質と同じ GLSL を生むと確かめた組の、コマをまたぐ控え（verifiedHandle）・
-    /// shapes = 候補の頭の形と同じ頂点と確かめた形の組の、コマをまたぐ控え（levelOf）。
+    /// shapes = 候補の頭の形と同じ頂点と確かめた形の組の、コマをまたぐ控え（levelOf）・
+    /// remade = 同じ中身の作り直しの数 [今のコマの材質（noteRemadeMaterials）, 材質の続いたコマ, 前に引き取ってからの材質, 前に引き取ってからの集まり（noteRemadeGroup）]。
     pub type alias Planner = {
         drawMode = DrawMode, sceneWarnedRef = Ref[Set[String], Static], skinWarnedRef = Ref[Set[String], Static], shadowWarnedRef = Ref[Set[String], Static],
         crowdedScenesRef = Ref[Int32, Static], shapeSplitScenesRef = Ref[Int32, Static], sameShapeScenesRef = Ref[Int32, Static], spreadScenesRef = Ref[Int32, Static],
-        verified = VerifiedPairs, shapes = Render3d.ContentMatch.Checked
+        verified = IdentityCache.IdentityCache, shapes = Render3d.ContentMatch.Checked, remade = Array[Int32, Static]
     }
 
     pub def freshPlanner(drawMode: DrawMode): Planner \ IO =
         { drawMode = drawMode, sceneWarnedRef = Ref.fresh(Static, Set.empty()), skinWarnedRef = Ref.fresh(Static, Set.empty()),
           shadowWarnedRef = Ref.fresh(Static, Set.empty()), crowdedScenesRef = Ref.fresh(Static, 0), shapeSplitScenesRef = Ref.fresh(Static, 0),
-          sameShapeScenesRef = Ref.fresh(Static, 0), spreadScenesRef = Ref.fresh(Static, 0), verified = freshVerifiedPairs(), shapes = Render3d.ContentMatch.fresh() }
+          sameShapeScenesRef = Ref.fresh(Static, 0), spreadScenesRef = Ref.fresh(Static, 0), verified = IdentityCache.fresh(), shapes = Render3d.ContentMatch.fresh(),
+          remade = Array#{0, 0, 0, 0} @ Static }
 
-    /// 確かめた組（候補の頭の材質の値 → 聞いた材質の値。どちらも参照）を 2 世代で持つ: now = 今のコマ・before = 1 つ前のコマ。
-    /// 描き手の画面のコマの終わり（endPlannerFrame）で before を捨てて now を before にするので、2 コマ続けて使わなかった組は落ちる。
-    /// 材質の値は作った後に変わらないので、同じ参照の組なら答えも同じ。
-    pub type alias VerifiedPairs = { now = Ref[IdentityHashMap[Object, Object], Static], before = Ref[IdentityHashMap[Object, Object], Static] }
-
-    def freshVerifiedPairs(): VerifiedPairs \ IO = { now = Ref.fresh(Static, new IdentityHashMap()), before = Ref.fresh(Static, new IdentityHashMap()) }
-
-    /// 1 コマに控える組の上限（超えた分は控えずに毎回比べる）。
-    pub def verifiedPairLimit(): Int32 = 8192
-
-    /// 描き手の画面のコマの終わりに 1 回呼ぶ。
+    /// 描き手の画面のコマの終わりに 1 回呼ぶ（確かめた組の世代を進め、作り直しの知らせの数を締める）。
     // WhyNot: Pass ごとの prepare で世代を進めない — 1 コマに何度も進むと、前のコマの組が次のコマまで残らない。
     pub def endPlannerFrame(planner: Planner): Unit \ IO =
-        let v = planner#verified;
-        Ref.put(Ref.get(v#now), v#before);
-        Ref.put(new IdentityHashMap(), v#now);
-        Render3d.ContentMatch.advance(planner#shapes)
-
-    /// 今のコマと 1 つ前のコマに控えた組の数（テストが寿命を見る）。
-    pub def verifiedPairCounts(planner: Planner): (Int32, Int32) \ IO =
-        (Ref.get(planner#verified#now).size(), Ref.get(planner#verified#before).size())
+        IdentityCache.advance(planner#verified);
+        Render3d.ContentMatch.advance(planner#shapes);
+        noteMaterialRebuildHint(planner)
 
     // WhyNot: Objects.equals で比べない — Flix の値が equals を中身の比べにした時に、木を辿る比べへ黙って戻る（ShaderGen.isSameSpec と同じ）。
     def isSameObject(a: Object, b: Object): Bool \ IO = new WeakReference(a).refersTo(b)
 
-    /// head の値を asked の値と比べて同じと確かめてあるか（1 つ前のコマの控えに当たったら今のコマへ移す）。
-    def wasVerified(v: VerifiedPairs, head: Object, asked: Object): Bool \ IO =
-        let found = Ref.get(v#now).get(head);
-        if (not Objects.isNull(found) and isSameObject(found, asked)) true
-        else {
-            let old = Ref.get(v#before).get(head);
-            if (not Objects.isNull(old) and isSameObject(old, asked)) { noteVerified(v, head, asked); true } else false
-        }
+    /// head の値を asked の値と比べて同じと確かめてあるか。
+    def wasVerified(v: IdentityCache.IdentityCache, head: Object, asked: Object): Bool \ IO =
+        IdentityCache.lookup(v, head) |> Option.exists(found -> isSameObject(found, asked))
 
-    def noteVerified(v: VerifiedPairs, head: Object, asked: Object): Unit \ IO =
-        let now = Ref.get(v#now);
-        if (now.size() < verifiedPairLimit()) discard now.put(head, asked) else ()
+    def noteVerified(v: IdentityCache.IdentityCache, head: Object, asked: Object): Unit \ IO = IdentityCache.put(v, head, asked)
+
+    // ── 同じ中身の作り直しの数と知らせ（@material-rebuild-hint・@static-group-rebuild-hint）──
+
+    /// 材質の表（GL の Render3d.Material・WebGPU の Render3d.WebGpuMaterials）が、前に組んだ材質と同じ木を、知らない参照の木で n 回引いた（Render3d.MaterialCacheCheck.Verdict.SameTree）。
+    pub def noteRemadeMaterials(planner: Planner, n: Int32): Unit \ IO =
+        let r = planner#remade;
+        Array.put(Array.get(0, r) + n, 0, r);
+        Array.put(Array.get(2, r) + n, 2, r)
+
+    /// 動かない物の集まりを、items の値は同じまま作り直した（Render3d.StaticRows）。
+    pub def noteRemadeGroup(planner: Planner): Unit \ IO =
+        let r = planner#remade;
+        Array.put(Array.get(3, r) + 1, 3, r)
+
+    /// counts に、前に呼んでからの同じ中身の作り直しの数（remadeMaterials・remadeGroups）を入れて返し、数を 0 に戻す。
+    pub def withRemadeCounts(planner: Planner, counts: FrameDiagnostics.Scene3dCounts): FrameDiagnostics.Scene3dCounts \ IO =
+        let r = planner#remade;
+        let (materials, groups) = (Array.get(2, r), Array.get(3, r));
+        Array.put(0, 2, r);
+        Array.put(0, 3, r);
+        { remadeMaterials = materials, remadeGroups = groups | counts }
+
+    /// 同じ木の材質を知らない参照で引いたコマが Render3d.rebuildStreakLimit() コマ続いたら、1 回だけ知らせる（コマの終わりに 1 回）。
+    // WhyNot: 1 コマの数で知らせない — 読み込みの途中に同じ木の材質が何コマかに分かれて届くのは正しい使い方。
+    // WhyNot: 材質の値（MaterialFields）の参照で数えない — withParams・withTint・withAlphaBlend は木の参照をそのまま渡すので、毎コマ呼んでも木を比べ直さない。
+    def noteMaterialRebuildHint(planner: Planner): Unit \ IO =
+        let r = planner#remade;
+        let streak = if (Array.get(0, r) > 0) Array.get(1, r) + 1 else 0;
+        Array.put(0, 0, r);
+        Array.put(streak, 1, r);
+        if (streak >= Render3d.rebuildStreakLimit())
+            warnOnce(planner, "@material-rebuild-hint", "scene3d: 前に組んだ材質と同じ木（ShaderDoc の spec・emission）を、新しく作った木で ${streak} コマ続けて受けている — "
+                + "材質は読み込みの時に 1 回作って Resources に持ち、毎コマ同じ値を渡す。毎コマ変える数は ShaderDoc の param にして Scene3d.withParams で、"
+                + "1 体ごとの色と透け具合は Scene3d.withTint・Scene3d.withDitherOpacity で渡す（木を作り直すと毎コマ木のハッシュと木の比べを払う）")
+        else ()
 
     /// 置いた物が staticHintInstances() 個を超え、staticGroup が 1 つも無い場面が staticHintScenes() 回続いたら、1 回だけ知らせる（GL と WebGPU が場面ごとに呼ぶ）。
     /// placed = 場面の instances と集まりの物の数（MultiMesh の体は入れない・Render3d.StaticRows.placedCountOf / itemCountOf）。

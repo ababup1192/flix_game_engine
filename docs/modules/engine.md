@@ -165,6 +165,7 @@
 - **Rot2** — 2D の向き（cos・sin の組・長さ 1）。物理の体の向き。角度から作る口は PortableMath を通る。
 - **StateHash** — Float64 のビットを流す 64 bit の FNV-1a の指紋（物理の World の stateHash）。
 - **ContentHash** — 数の並びと字を 64 bit の鍵にする非暗号のハッシュ（Mesh3d.contentHash・Texture3d.contentHash の元）。違う中身が同じ鍵になりうるので、鍵で引き当てた後は中身を比べる（isSameInt32s など）。
+- **IdentityCache** — 値の参照（同一性）を鍵に答えを引く 2 世代の控え（4,096 組まで・2 世代引かなかった組と上限を超えた古い組は落ち、呼ぶ側が比べ直す）。描き手の「前に同じと確かめた組」の置き場。
 - **Sort** — 安定な並べ替え（マージソート）。標準の List.sort 族は並んだ入力で二乗になるので、エンジンはここを通す（sortStable・sortStableBy・sortStableWith）。
 - **ProjectLoader** — project.json を読み込んで engine 起動用の設定 + scene ファイル列挙を提供する。engine とゲームが共通で読む唯一の真実。
 - **Rect2** — 2D の矩形を「左上の座標」と「幅・高さ」で表し、当たり・包含・膨張などを計算する。

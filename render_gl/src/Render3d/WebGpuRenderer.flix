@@ -449,8 +449,8 @@ pub mod Render3d.WebGpuRenderer {
 
     /// 前に呼んでからの 3D の数（FrameDiagnostics.Scene3dCounts）を返して 0 に戻す。
     pub def takeCounts(r: Renderer): FrameDiagnostics.Scene3dCounts \ IO =
-        let RendererData.RendererData({counts = counts | _}) = r;
-        Render3d.Counts.takeCounts(counts)
+        let RendererData.RendererData({counts = counts, planner = planner | _}) = r;
+        Render3d.ScenePlan.withRemadeCounts(planner, Render3d.Counts.takeCounts(counts))
 
     /// 2D の pass に paste を貼った時に呼ぶ（その描き先の値を、今の encoder の中で使い中と控える）。
     // WhyNot: prepare で書いた時の控えだけで済ませない — prepare から 2D の pass を積むまでの間に submit が入る（1 体ごとの値の buffer があふれる・
@@ -476,7 +476,7 @@ pub mod Render3d.WebGpuRenderer {
         let preloaded = Ref.get(preloadedRef);
         let droppedTextures = WebGpuMaterials.endFrame(materials, gen, limits#textures, preloaded#textures);
         Render3d.warnDroppedTextures(planner, droppedTextures, preloaded#textures);
-        Render3d.ScenePlan.endPlannerFrame(planner);
+        Render3d.ScenePlan.noteRemadeMaterials(planner, WebGpuMaterials.takeRemadeCount(materials)); Render3d.ScenePlan.endPlannerFrame(planner);
         discard WebGpuShadows.endFrame(shadows, gen);
         let (usedGroups, idleGroups) = List.partition(e -> Array.get(0, e#lastUsed) >= gen, Ref.get(sceneGroups));
         List.forEach(e -> e#group.release(), idleGroups);

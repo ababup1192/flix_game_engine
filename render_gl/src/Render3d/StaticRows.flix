@@ -414,16 +414,19 @@ mod Render3d.StaticRows {
                            lastStep = Array[Int64, Static] }
 
     /// 持ち越しの控え（a = backend が GPU に置いた物）。entries = 集まりの名前 → 控えの列（同じ名前でも中身の違う集まりを 1 コマに何場面かで描くと 2 つ以上）・
-    /// rebuilds = 名前 → 作り直した世代（新しい物が頭・Render3d.rebuildStreakLimit() 個まで）・works = 名前 → 作りかけの列（行の決め方の鍵ごとに 1 つ）・
+    /// rebuilds = 名前 → 作り直した世代（新しい物が頭・Render3d.rebuildStreakLimit() 個まで）・
+    /// sameItemsRebuilds = 名前 → items の値は同じまま作り直した (世代, 替えた所)（noteSameItemsRebuild・並びは rebuilds と同じ）・works = 名前 → 作りかけの列（行の決め方の鍵ごとに 1 つ）・
     /// remakes = (名前, 行の決め方の鍵) → 作り終える前に別の値へ替わった回数（控えに当たるか作り終えたら 0 に戻す）・
     /// budget = (予算を決めたコマの世代, そのコマに少しずつ作るのを止める時刻（clock の時刻）, 予算切れの後の最低の時間を渡したコマの世代)・
     /// clock = 予算を測る時計。
     pub type alias Cache[a] = { entries = Ref[Map[String, List[Entry[a]]], Static], rebuilds = Ref[Map[String, List[Int64]], Static],
+                                sameItemsRebuilds = Ref[Map[String, List[(Int64, Int32)]], Static],
                                 works = Ref[Map[String, List[Work[a]]], Static], remakes = Ref[Map[(String, String), Int32], Static], budget = Array[Int64, Static],
                                 clock = Clock }
 
     pub def freshCache(): Cache[a] \ IO =
-        { entries = Ref.fresh(Static, Map.empty()), rebuilds = Ref.fresh(Static, Map.empty()), works = Ref.fresh(Static, Map.empty()),
+        { entries = Ref.fresh(Static, Map.empty()), rebuilds = Ref.fresh(Static, Map.empty()), sameItemsRebuilds = Ref.fresh(Static, Map.empty()),
+          works = Ref.fresh(Static, Map.empty()),
           remakes = Ref.fresh(Static, Map.empty()), budget = Array#{-1i64, 0i64, -1i64} @ Static, clock = Render3d.Counts.systemClock() }
 
     /// 1 コマに少しずつ作る仕事へ使う時間（ns）。コマの初めて集まりを引いた時から数える。
@@ -641,9 +644,9 @@ mod Render3d.StaticRows {
     def insertEntry(planner: Planner, cache: Cache[a], gen: Int64, f: Scene3d.StaticGroupFields, variant: String, made: a, retire: a -> Unit \ IO): a \ IO =
         let items = unchecked_cast(f#items as Object);
         let held = Map.getWithDefault(f#name, Nil, Ref.get(cache#entries));
-        let (usedNow, idle) = List.partition(e -> Array.get(0, e#lastUsed) == gen or e#variant != variant, held);
+        let cause = sameItemsCauseOf(f, variant, items, held);        let (usedNow, idle) = List.partition(e -> Array.get(0, e#lastUsed) == gen or e#variant != variant, held);
         List.forEach(e -> retire(e#payload), idle);
-        noteRebuild(planner, cache, gen, f#name);
+        if (cause == 0) noteRebuild(planner, cache, gen, f#name) else noteSameItemsRebuild(planner, cache, gen, f#name, cause);
         let key: IdentityHashMap[Object, Object] = new IdentityHashMap();
         discard key.put(items, items);
         let entry = { items = key, removed = f#removed, tint = f#tint, variant = variant, payload = made, lastUsed = Array#{gen} @ Static };
@@ -665,8 +668,36 @@ mod Render3d.StaticRows {
         if (Render3d.Preload.isRebuildingOften(next))
             warnOnce(planner, "@staticGroup:" + name,
                 "scene3d: 動かない物の集まり '${name}' を ${Render3d.Preload.rebuildWindow()} コマの内に ${Render3d.rebuildStreakLimit()} 回作り直した — 集まりは読み込みの時に 1 回作って毎コマ同じ値を渡す"
-                + "（毎コマ staticGroup を呼ぶ・withoutItems や withGroupTint にコマごとに違う値を渡すと持ち越せない。動く物・隠す物は withoutItems で外して instances に置く・名前が場面の中で重なっていないかも確かめる）")
+                + "（毎コマ staticGroup を呼ぶと items の値が毎コマ新しくなり持ち越せない。動く物・隠す物は withoutItems で外して instances に置く・名前が場面の中で重なっていないかも確かめる）")
         else ()
+
+    /// held のうち items の値と variant が同じ控えに比べて、f が替えた所（1 = tint・2 = 外した鍵・両方なら 3）。そういう控えが無いか、どちらも同じなら 0。
+    def sameItemsCauseOf(f: Scene3d.StaticGroupFields, variant: String, items: Object, held: List[Entry[a]]): Int32 \ IO =
+        match List.find(e -> e#variant == variant and e#items.containsKey(items), held) {
+            case Some(e) => (if (isSameTint(f#tint, e#tint)) 0 else tintChanged()) + (if (f#removed == e#removed) 0 else removedChanged())
+            case None    => 0
+        }
+
+    def tintChanged(): Int32 = 1
+
+    def removedChanged(): Int32 = 2
+
+    /// name の集まりを items の値は同じまま（cause = sameItemsCauseOf）gen に作り直したと控え、Render3d.Preload.rebuildWindow() の内に
+    /// Render3d.rebuildStreakLimit() 回溜まったら 1 回知らせる（どの集まりでも 1 回だけ）。
+    // WhyNot: noteRebuild の @staticGroup:名前 と 1 つにしない — あちらは items の値を毎コマ作る書き方（読み込みで 1 回作れば直る）で、
+    //   こちらは型でも lint でも止められない withGroupTint・withoutItems の渡し方。直し方が違う。
+    def noteSameItemsRebuild(planner: Planner, cache: Cache[a], gen: Int64, name: String, cause: Int32): Unit \ IO =
+        Render3d.ScenePlan.noteRemadeGroup(planner);
+        let held = Map.getWithDefault(name, Nil, Ref.get(cache#sameItemsRebuilds));
+        let next = if (List.head(held) |> Option.exists(p -> fst(p) == gen)) held else List.take(Render3d.rebuildStreakLimit(), (gen, cause) :: held);
+        Ref.put(Map.insert(name, next, Ref.get(cache#sameItemsRebuilds)), cache#sameItemsRebuilds);
+        if (Render3d.Preload.isRebuildingOften(List.map(fst, next))) {
+            let count = (bit: Int32) -> List.count(p -> Int32.bitwiseAnd(snd(p), bit) != 0, next);
+            warnOnce(planner, "@static-group-rebuild-hint",
+                "scene3d: 動かない物の集まり '${name}' を、items は同じまま ${Render3d.Preload.rebuildWindow()} コマの内に ${List.length(next)} 回作り直した"
+                + "（tint が替わった ${count(tintChanged())} 回・外す組が替わった ${count(removedChanged())} 回）— withGroupTint の色はコマごとに変えず段階の切り替わりだけで替える。"
+                + "毎コマ色を変える物は集まりに入れず instances に置いて Scene3d.withTint で付ける。withoutItems は外す組が替わった時だけ新しい値を作り、同じ組の間は同じ値を渡す")
+        } else ()
 
     /// idle のコマより長く描かなかった集まりの物と、長く進めなかった作りかけを retire へ渡して控えから外す。
     // WhyNot: 呼ぶ所へ展開させない — retire と中の lambda ごと backend の endFrame へ写され、呼び手の Simplifier が重い（clear・clearWhere・forEachHeld も同じ）。

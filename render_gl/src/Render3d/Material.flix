@@ -550,14 +550,19 @@ mod Render3d.Material {
         lookupMaterialAt(gl, state, gen, m, kind, key, key, 1)
 
     def lookupMaterialAt(gl: GlContext, state: State, gen: Int64, m: Scene3d.MaterialFields, kind: ProgramKind, base: String, key: String, next: Int32): MaterialEntry \ IO =
-        let { materialsRef = materialsRef | _ } = state;
+        let { materialsRef = materialsRef, planner = planner | _ } = state;
+        let keep = (found: MaterialEntry, built: Render3d.MaterialCacheCheck.Built) -> {
+            let entry = { built = built, lastUsed = gen | found };
+            Ref.put(Map.insert(key, entry, Ref.get(materialsRef)), materialsRef);
+            entry
+        };
         match Map.get(key, Ref.get(materialsRef)) {
-            case Some(found) => match Render3d.MaterialCacheCheck.verifyHit(found#built, m) {
-                case Some(built) =>
-                    let entry = { built = built, lastUsed = gen | found };
-                    Ref.put(Map.insert(key, entry, Ref.get(materialsRef)), materialsRef);
-                    entry
-                case None => lookupMaterialAt(gl, state, gen, m, kind, base, "${base}#${Int32.toString(next)}", next + 1)
+            case Some(found) => match Render3d.MaterialCacheCheck.verify(found#built, m) {
+                case Render3d.MaterialCacheCheck.Verdict.Known(built)    => keep(found, built)
+                case Render3d.MaterialCacheCheck.Verdict.SameTree(built) =>
+                    Render3d.ScenePlan.noteRemadeMaterials(planner, 1);
+                    keep(found, built)
+                case Render3d.MaterialCacheCheck.Verdict.Differs => lookupMaterialAt(gl, state, gen, m, kind, base, "${base}#${Int32.toString(next)}", next + 1)
             }
             case None =>
                 if (next > thrashLimit()) warnMaterialThrash(state, base, m#spec#name) else ();

@@ -147,10 +147,10 @@
       "id": "engine-contract-import",
       "suffixes": [".flix"],
       "prefixes": ["engine/src/"],
-      "skip": [],
+      "skip": ["engine/src/core/IdentityCache.flix"],
       "skipDirs": ["test", "build", "lib"],
       "pattern": "\\bimport\\s+\\S",
-      "hint": "engine（契約層）は型と純粋な関数だけを持つ。import してよいのは java.lang.{Math, Float, Double, Object, Throwable, System（stderr だけ）}・java.math.*・java.security.MessageDigest・java.nio.ByteBuffer・java.lang.ref.WeakReference。スレッド（java.util.concurrent）・絵のデコード（java.awt・javax.imageio）・プロセス・ファイル（java.io.File）・開発の道具（java.lang.management・com.sun）は handler の側（render_gl・engine_tools・engine_world）へ置き、effect の op（LoadProgress.runTasks・imageDecoder など）で受け取る（engine の docs/migrations/0.81.0.md）",
+      "hint": "engine（契約層）は型と純粋な関数だけを持つ。import してよいのは java.lang.{Math, Float, Double, Object, Throwable, System（stderr だけ）}・java.math.*・java.security.MessageDigest・java.nio.ByteBuffer・java.lang.ref.WeakReference（例外は skip の IdentityCache が参照で引く表 java.util.IdentityHashMap を使う 1 か所。理由はそのファイルの WhyNot）。スレッド（java.util.concurrent）・絵のデコード（java.awt・javax.imageio）・プロセス・ファイル（java.io.File）・開発の道具（java.lang.management・com.sun）は handler の側（render_gl・engine_tools・engine_world）へ置き、effect の op（LoadProgress.runTasks・imageDecoder など）で受け取る（engine の docs/migrations/0.81.0.md）",
       "unlessLine": "^\\s*import\\s+(?:java\\.lang\\.\\{\\s*(?:Math|Float|Double|Object|Throwable|System)(?:\\s*=>\\s*\\w+)?(?:\\s*,\\s*(?:Math|Float|Double|Object|Throwable|System)(?:\\s*=>\\s*\\w+)?)*\\s*\\}|java\\.lang\\.(?:Math|Float|Double|Object|Throwable|System)|java\\.math\\.[\\w.{}=> ,]+|java\\.security\\.MessageDigest|java\\.nio\\.ByteBuffer|java\\.lang\\.ref\\.WeakReference)\\s*(?://.*)?$"
     },
     {

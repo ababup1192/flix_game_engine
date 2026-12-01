@@ -146,7 +146,7 @@ mod Render3d.TestStaticRows {
         List.range(1, 40) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), g, steps));
         Assert.assertFalse(Set.memberOf("@staticGroup:town", Ref.get(planner#sceneWarnedRef)))
 
-    /// 外す物が 5 コマに 1 回替わる（170 コマで 34 回の作り直し・続いたコマは無い）と知らせる。
+    /// 外す物が 5 コマに 1 回替わる（170 コマで 34 回の作り直し・続いたコマは無い）と、items の値は同じままの作り直しとして知らせる。
     @Test
     def testScatteredRebuildsWarn(): Unit \ {Assert, IO} =
         let cache = frozenCache();
@@ -156,7 +156,32 @@ mod Render3d.TestStaticRows {
         let hidden = Scene3d.withoutItems(Set#{"b"}, g);
         let groupAt = (gen: Int32) -> if (Int32.remainder(gen / 5, 2) == 0) g else hidden;
         discard stderrOf(() -> List.range(1, 171) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), groupAt(gen), steps)));
-        Assert.assertTrue(Set.memberOf("@staticGroup:town", Ref.get(planner#sceneWarnedRef)))
+        Assert.assertTrue(Set.memberOf("@static-group-rebuild-hint", Ref.get(planner#sceneWarnedRef)))
+
+    /// withGroupTint に毎コマ違う色を渡すと、items の値は同じままの作り直しとして知らせ、items の値を作り直した時の知らせは出さない。
+    @Test
+    def testTintEveryFrameWarnsSameItemsRebuild(): Unit \ {Assert, IO} =
+        let cache = frozenCache();
+        let planner = freshPlanner(Render3d.DrawMode.Instanced);
+        let steps = countingSteps(Ref.fresh(Static, 0), _ -> (), 0i64);
+        let g = town();
+        let tintedAt = (gen: Int32) -> Scene3d.withGroupTint(Color.rgb(1.0, Int32.toFloat64(gen) / 100.0, 0.5), g);
+        discard stderrOf(() -> List.range(1, 40) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), tintedAt(gen), steps)));
+        let warned = Ref.get(planner#sceneWarnedRef);
+        Assert.assertEq(expected = (true, false), (Set.memberOf("@static-group-rebuild-hint", warned), Set.memberOf("@staticGroup:town", warned)))
+
+    /// items の値は同じまま作り直した数が、診断の数（remadeGroups）に入り、引き取ると 0 に戻る。
+    @Test
+    def testSameItemsRebuildsAreCounted(): Unit \ {Assert, IO} =
+        let cache = frozenCache();
+        let planner = freshPlanner(Render3d.DrawMode.Instanced);
+        let steps = countingSteps(Ref.fresh(Static, 0), _ -> (), 0i64);
+        let g = town();
+        let tintedAt = (gen: Int32) -> Scene3d.withGroupTint(Color.rgb(1.0, Int32.toFloat64(gen) / 10.0, 0.5), g);
+        List.range(1, 5) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), tintedAt(gen), steps));
+        let first = Render3d.ScenePlan.withRemadeCounts(planner, FrameDiagnostics.emptyScene3dCounts())#remadeGroups;
+        let second = Render3d.ScenePlan.withRemadeCounts(planner, FrameDiagnostics.emptyScene3dCounts())#remadeGroups;
+        Assert.assertEq(expected = (3, 0), (first, second))
 
     /// 区画を時々載せ替える程度（300 コマに 6 回）の作り直しは知らせない。
     @Test
@@ -168,7 +193,7 @@ mod Render3d.TestStaticRows {
         let hidden = Scene3d.withoutItems(Set#{"b"}, g);
         let groupAt = (gen: Int32) -> if (Int32.remainder(gen / 50, 2) == 0) g else hidden;
         List.range(1, 301) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), groupAt(gen), steps));
-        Assert.assertFalse(Set.memberOf("@staticGroup:town", Ref.get(planner#sceneWarnedRef)))
+        Assert.assertFalse(Set.memberOf("@static-group-rebuild-hint", Ref.get(planner#sceneWarnedRef)))
 
     // ── 少しずつ作る ──
 

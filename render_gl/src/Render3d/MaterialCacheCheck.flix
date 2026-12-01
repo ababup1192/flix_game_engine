@@ -14,12 +14,28 @@ mod Render3d.MaterialCacheCheck {
     pub def makeBuilt(m: Scene3d.MaterialFields): Built =
         { spec = m#spec, emission = m#emission, metallicRoughness = m#metallicRoughnessShade, known = refOf(m) :: Nil }
 
-    /// 鍵で引き当てた built を材質 m に使ってよいなら、m の参照を頭にした built。中身が違えば None（呼ぶ側が組み直す）。
-    pub def verifyHit(built: Built, m: Scene3d.MaterialFields): Option[Built] =
+    /// verify の答え。Known = 同じと確かめた参照だった・SameTree = 知らない参照だったが木が同じだった（木を比べた）・Differs = 木が違う。
+    /// Known と SameTree は m の参照を頭にした built を持つ。
+    pub enum Verdict {
+        case Known(Built)
+        case SameTree(Built)
+        case Differs
+    }
+
+    /// 鍵で引き当てた built を材質 m に使ってよいか（Differs なら呼ぶ側が組み直す）。
+    pub def verify(built: Built, m: Scene3d.MaterialFields): Verdict =
         match knownAfterHit(m, built#known) {
-            case Some(known)                    => Some({ known = known | built })
-            case None if isSameTree(built, m)   => Some({ known = List.take(knownLimit(), refOf(m) :: built#known) | built })
-            case None                           => None
+            case Some(known)                    => Verdict.Known({ known = known | built })
+            case None if isSameTree(built, m)   => Verdict.SameTree({ known = List.take(knownLimit(), refOf(m) :: built#known) | built })
+            case None                           => Verdict.Differs
+        }
+
+    /// verify の、使ってよいなら m の参照を頭にした built・違えば None の形。
+    pub def verifyHit(built: Built, m: Scene3d.MaterialFields): Option[Built] =
+        match verify(built, m) {
+            case Verdict.Known(b)    => Some(b)
+            case Verdict.SameTree(b) => Some(b)
+            case Verdict.Differs     => None
         }
 
     def refOf(m: Scene3d.MaterialFields): KnownRef = (m#spec, m#emission, m#metallicRoughnessShade)

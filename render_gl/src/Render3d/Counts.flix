@@ -114,6 +114,7 @@ mod Render3d.Counts {
         result
 
     /// 前に呼んでからの数と区間の時間を返し、0 に戻す。区間は一度も測らなかった物を除く。
+    /// remadeMaterials・remadeGroups は 0（数えるのは計画の側・Render3d.ScenePlan.withRemadeCounts で入れる）。
     pub def takeCounts(state: Holders): FrameDiagnostics.Scene3dCounts \ IO =
         let h = state#countsHolder;
         let at = (c: Counter) -> Array.get(slotOf(c), h);
@@ -130,7 +131,8 @@ mod Render3d.Counts {
                             transparent = breakAt(BatchBreak.Transparent), lightmap = breakAt(BatchBreak.Lightmap), skinned = breakAt(BatchBreak.Skinned),
                             material = breakAt(BatchBreak.Material), mesh = breakAt(BatchBreak.Mesh) },
             billboardRuns = at(Counter.BillboardRuns), billboardImages = at(Counter.BillboardImages),
-            shadowMapsReused = at(Counter.ShadowMapsReused), shadowMapsRedrawn = at(Counter.ShadowMapsRedrawn)
+            shadowMapsReused = at(Counter.ShadowMapsReused), shadowMapsRedrawn = at(Counter.ShadowMapsRedrawn),
+            remadeMaterials = 0, remadeGroups = 0
         };
         Ref.put(Nil, state#materialBuildsRef);
         List.range(0, Array.length(h)) |> List.forEach(i -> Array.put(0, i, h));

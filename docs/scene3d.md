@@ -563,6 +563,11 @@ let ground = Scene3d.material({ name = "ground", cycleRate = 0.0, bindings = Nil
 `@same-shape-hint`（instances に同じ形と材質の物が 2,000 体以上）・`@multimesh-spread-hint`（MultiMesh の境界が far の 2 倍超）・
 半透明の材質と骨つきの形を MultiMesh3d に渡した時（初めて描くコマ）。
 
+同じ中身を作り直し続けている時も 1 回だけ知らせる（数は F3 の `3D uploads` の行と hitch の表の `remade materials`・`remade groups`、`scene3dCounts#remadeMaterials`・`remadeGroups`）:
+`@static-group-rebuild-hint`（staticGroup の items は同じまま、`withGroupTint` の色か `withoutItems` の組が替わって作り直すのが 300 コマの内に 30 回 → 色は段階の切り替わりだけで替える・毎コマ色の変わる物は instances に置いて `withTint`・外す組は替わった時だけ新しい値を作る）・
+`@material-rebuild-hint`（前に組んだ材質と同じ木を、新しく作った木で 30 コマ続けて受けた → 材質は読み込みで 1 回作って Resources に持つ・毎コマ変える数は `withParams`・1 体ごとの色と透けは `withTint`・`withDitherOpacity`）。
+items の値そのものを毎コマ作り直している時は、集まりの名前ごとの `@staticGroup:<名前>` が知らせる。
+
 ### 同じ形の動く物をたくさん（MultiMesh3d）
 
 Godot の MultiMesh・three.js の InstancedMesh に当たる。形 1 つと i 体目の行列を返す関数を渡し、場面の `multiMeshes` に載せる。

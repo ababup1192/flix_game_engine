@@ -45,6 +45,55 @@ mod Render3d.TestMaterialCacheCheck {
                                                        Some(Render3d.MaterialCacheCheck.makeBuilt(colliding(0.1))));
         Assert.assertEq(expected = 8, knownCountOf(built))
 
+    /// 知らない参照で同じ木の材質は SameTree・控えにある参照は Known・木が違えば Differs。
+    @Test
+    def testVerdictTellsKnownSameTreeAndDiffers(): Unit \ Assert =
+        let m = colliding(0.1);
+        let built = Render3d.MaterialCacheCheck.makeBuilt(m);
+        let kindOf = (v: Render3d.MaterialCacheCheck.Verdict) -> match v {
+            case Render3d.MaterialCacheCheck.Verdict.Known(_)    => "known"
+            case Render3d.MaterialCacheCheck.Verdict.SameTree(_) => "same tree"
+            case Render3d.MaterialCacheCheck.Verdict.Differs     => "differs"
+        };
+        Assert.assertEq(expected = ("known", "same tree", "differs"),
+            (kindOf(Render3d.MaterialCacheCheck.verify(built, m)), kindOf(Render3d.MaterialCacheCheck.verify(built, colliding(0.1))),
+             kindOf(Render3d.MaterialCacheCheck.verify(built, colliding(0.9)))))
+
+    // ── 同じ木の材質を毎コマ作り直す知らせ（@material-rebuild-hint）──
+
+    /// 同じ木の材質を知らない参照で引いたコマが続くと 1 回知らせ、診断の数（remadeMaterials）にも入る。
+    @Test
+    def testRemadeMaterialsEveryFrameWarns(): Unit \ {Assert, IO} =
+        let planner = Render3d.ScenePlan.freshPlanner(Render3d.DrawMode.Instanced);
+        discard Render3d.FakeGl.stderrOf(() -> List.range(0, 40) |> List.forEach(_ -> {
+            Render3d.ScenePlan.noteRemadeMaterials(planner, 2);
+            Render3d.ScenePlan.endPlannerFrame(planner)
+        }));
+        let counts = Render3d.ScenePlan.withRemadeCounts(planner, FrameDiagnostics.emptyScene3dCounts());
+        Assert.assertEq(expected = (true, 80), (Set.memberOf("@material-rebuild-hint", Ref.get(planner#sceneWarnedRef)), counts#remadeMaterials))
+
+    /// 同じ木の材質を知らない参照で引いたコマが 1 コマおきなら知らせない（読み込みの途中に届く材質）。
+    @Test
+    def testScatteredRemadeMaterialsDoNotWarn(): Unit \ {Assert, IO} =
+        let planner = Render3d.ScenePlan.freshPlanner(Render3d.DrawMode.Instanced);
+        List.range(0, 80) |> List.forEach(i -> {
+            if (Int32.remainder(i, 2) == 0) Render3d.ScenePlan.noteRemadeMaterials(planner, 1) else ();
+            Render3d.ScenePlan.endPlannerFrame(planner)
+        });
+        Assert.assertFalse(Set.memberOf("@material-rebuild-hint", Ref.get(planner#sceneWarnedRef)))
+
+    /// GL の表で、同じ木の材質を毎コマ新しく作って引くと remadeMaterials に数え、同じ値を引き続けると数えない。
+    @Test
+    def testGlTableCountsRemadeMaterialsOnly(): Unit \ {Assert, IO} =
+        let held = materialOf(0.3);
+        let countOver = (next: Int32 -> Scene3d.MaterialFields) -> {
+            let gl = recordingGl(freshRecorded());
+            let state = freshState();
+            List.range(1, 5) |> List.forEach(gen -> discard glProgramOf(gl, state, Int32.toInt64(gen), next(gen)));
+            Render3d.ScenePlan.withRemadeCounts(state#planner, FrameDiagnostics.emptyScene3dCounts())#remadeMaterials
+        };
+        Assert.assertEq(expected = (3, 0), (countOver(_ -> materialOf(0.3)), countOver(_ -> held)))
+
     // ── GL の表 ──
 
     /// 材質 m を世代 gen で引いたプログラムの番号。

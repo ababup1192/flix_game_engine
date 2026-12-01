@@ -87,7 +87,8 @@ pub mod Render3d.WebGpuMaterials {
     /// vertexModules = (uv つきか, lightmap つきか, 骨つきか, PS1 風か, 風で揺らすか) → 材質の頂点シェーダー・pipelines = MaterialPipelineKey → pipeline・
     /// textures = 絵の表・store = 絵の表の番号 → 絵・samplers = [Repeat Nearest, Repeat Linear, Clamp Nearest, Clamp Linear]・blank = 無い絵の代わり（1 × 1 の透明な黒）・
     /// values = 値の buffer（要素 1 つ・足りなければ作り直す）・valuesUsed = 今の encoder で使ったバイト数・groups = 今の encoder の group 1（submit の後に手放す）・
-    /// bound = 今の pass で最後に付けた (pipeline の鍵の番号, 行の値の位置)・warned = 知らせ済みの材質の名前。
+    /// bound = 今の pass で最後に付けた (pipeline の鍵の番号, 行の値の位置)・warned = 知らせ済みの材質の名前・
+    /// remade = 前に引き取ってから、組んだ材質と同じ木を知らない参照の木で引いた数（要素 1 つ・takeRemadeCount）。
     enum MaterialsData {
         case MaterialsData({
             gpu = WebGpu,
@@ -113,7 +114,8 @@ pub mod Render3d.WebGpuMaterials {
             groupCache = HashMap[String, Object],
             valuesSerial = Array[Int64, Static],
             frame = Array[Int64, Static],
-            groupStats = Array[Int64, Static]
+            groupStats = Array[Int64, Static],
+            remade = Array[Int32, Static]
         })
     }
 
@@ -150,7 +152,7 @@ pub mod Render3d.WebGpuMaterials {
             platformImages = Ref.fresh(Static, None),
             shaders = shaders,
             textureSerial = Array#{0i64} @ Static, groupCache = new HashMap(), valuesSerial = Array#{0i64} @ Static,
-            frame = Array#{0i64} @ Static, groupStats = Array#{0i64, 0i64} @ Static
+            frame = Array#{0i64} @ Static, groupStats = Array#{0i64, 0i64} @ Static, remade = Array#{0} @ Static
         })
 
     /// 機種の側に持つ絵を写す口を images にする（作った時は口が無く、その絵は上げない）。
@@ -212,6 +214,13 @@ pub mod Render3d.WebGpuMaterials {
         sweepCachedGroups(m, gen);
         Array.put(gen + 1i64, 0, s#frame);
         fst(TextureTable3d.sweep(s#textures, destroyTexture(s#store), gen, budget, preloaded))
+
+    /// 前に呼んでから、組んだ材質と同じ木を知らない参照の木で引いた数（Render3d.MaterialCacheCheck.Verdict.SameTree）を返して 0 に戻す。
+    pub def takeRemadeCount(m: Materials): Int32 \ IO =
+        let MaterialsData.MaterialsData(s) = m;
+        let n = Array.get(0, s#remade);
+        Array.put(0, 0, s#remade);
+        n
 
     /// group 1 の控えの上限（超えたら控えを全部、今の encoder の submit の後に手放す物へ回す）。
     pub def groupCacheLimit(): Int32 = 4096
@@ -301,11 +310,15 @@ pub mod Render3d.WebGpuMaterials {
     def programAt(m: Materials, noteBuild: String -> Unit \ IO, fields: Scene3d.MaterialFields, kind: ProgramKind, base: String, key: String, next: Int32): Option[Program] \ IO =
         let MaterialsData.MaterialsData(s) = m;
         match Map.get(key, Ref.get(s#programs)) {
-            case Some(found) => match Render3d.MaterialCacheCheck.verifyHit(found#built, fields) {
-                case Some(built) =>
+            case Some(found) => match Render3d.MaterialCacheCheck.verify(found#built, fields) {
+                case Render3d.MaterialCacheCheck.Verdict.Known(built) =>
                     Ref.put(Map.insert(key, { built = built | found }, Ref.get(s#programs)), s#programs);
                     found#program
-                case None => programAt(m, noteBuild, fields, kind, base, "${base}#${Int32.toString(next)}", next + 1)
+                case Render3d.MaterialCacheCheck.Verdict.SameTree(built) =>
+                    Array.put(Array.get(0, s#remade) + 1, 0, s#remade);
+                    Ref.put(Map.insert(key, { built = built | found }, Ref.get(s#programs)), s#programs);
+                    found#program
+                case Render3d.MaterialCacheCheck.Verdict.Differs => programAt(m, noteBuild, fields, kind, base, "${base}#${Int32.toString(next)}", next + 1)
             }
             case None =>
                 let slot = buildSlot(m, noteBuild, key, fields, kind);

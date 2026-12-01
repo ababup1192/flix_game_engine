@@ -350,7 +350,7 @@ mod Render3d {
         let state = fresh(textureBudgetOf(config), drawMode, shaders);
         { prepare = (gen, textureOf, dest, cmds) -> prepareNumbered(gl, state, gen, textureOf, dest, cmds),
           endFrame = gen -> endFrame(gl, state, gen),
-          takeCounts = () -> takeCounts(state#counts),
+          takeCounts = () -> Render3d.ScenePlan.withRemadeCounts(state#planner, takeCounts(state#counts)),
           readsTexture = readsTexture,
           preload = (gen, textureOf, cmd) -> Render3d.Preload.preload(gl, state, gen, textureOf, cmd) }
 
