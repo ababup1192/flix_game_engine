@@ -53,4 +53,45 @@ mod Render3d.TestOpaqueCopyPass {
         Assert.assertEq(expected = (true, false, true, true),
                         (String.contains(substr = "var uCopyDepth: texture_depth_2d;", one), String.contains(substr = "multisampled", one),
                          String.contains(substr = "var uCopyDepth: texture_depth_multisampled_2d;", many), String.contains(substr = "textureDimensions(uCopyDepth).y", many)))
+
+    // ── 葉の字（C1b の残り）──
+
+    def copyKind(): Render3d.ProgramKey.ProgramKind = { normalMap = true, uv = true | kindOf(glass()) }
+
+    def glslFragment(kind: Render3d.ProgramKey.ProgramKind): String =
+        let f = glass();
+        Render3dGlsl.materialFragmentSource(ShaderGen.compile3dOpaqueCopy(f#spec, f#emission, f#metallicRoughnessShade, false, kind#opaqueCopy), kind)
+
+    def indexOfText(needle: String, hay: String): Int32 =
+        Option.getWithDefault(-1, String.indexOf(substr = needle, hay))
+
+    /// 写しを読む材質の frag は materialEval に sg_frag・sg_bend・sg_view を渡し、読まない材質は今のまま（引数が増えない）。
+    @Test
+    def testGlslPassesCopyArguments(): Unit \ Assert =
+        let copy = glslFragment(copyKind());
+        let plainText = glslFragment({ opaqueCopy = false | copyKind() });
+        Assert.assertEq(expected = (true, true, false, false),
+                        (String.contains(substr = "materialEval(albedo, emission, sg_frag, sg_bend, sg_view);", copy), String.contains(substr = "uniform sampler2D uOpaqueCopy;", copy),
+                         String.contains(substr = "sg_frag", plainText), String.contains(substr = "uOpaqueCopy", plainText)))
+
+    /// 写しを読む材質だけ、法線マップの法線 n を materialEval より先に求める（sg_bend が法線マップの後の法線を読むため）。
+    @Test
+    def testNormalComesBeforeMaterialEvalOnlyForCopy(): Unit \ Assert =
+        let before = (text: String) -> indexOfText("vec3 n = ", text) < indexOfText("materialEval(albedo", text);
+        Assert.assertEq(expected = (true, false), (before(glslFragment(copyKind())), before(glslFragment({ opaqueCopy = false | copyKind() }))))
+
+    /// 葉の GLSL は写しを Linear で 1 回・距離を texelFetch で 1 回読み、ずらした先が手前なら元の点で読み直す。
+    @Test
+    def testLeafReadsCopyOnceEachAndFallsBackWhenNearer(): Unit \ Assert =
+        let glsl = glslFragment(copyKind());
+        Assert.assertEq(expected = (true, true, true),
+                        (String.contains(substr = "texelFetch(uOpaqueCopy, texel, 0).a", glsl), String.contains(substr = "textureLod(uOpaqueCopy, nearer < view.x ? here : there, 0.0)", glsl),
+                         String.contains(substr = "sg_copyRead(0.03", glsl)))
+
+    /// 写しを読まない版（ShaderGen.compile3d）の葉は 0 と 1000 のまま。
+    @Test
+    def testPlainCompileKeepsUnreadableValues(): Unit \ Assert =
+        let f = glass();
+        let m = ShaderGen.compile3d(f#spec, f#emission, f#metallicRoughnessShade, false);
+        Assert.assertEq(expected = (false, true), (String.contains(substr = "sg_copyRead", m#functions), String.contains(substr = "emission = vec3(0.0, 0.0, 0.0);", m#functions) or String.contains(substr = "emission = vec3(0.0", m#functions)))
 }

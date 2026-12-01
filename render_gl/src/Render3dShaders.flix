@@ -675,13 +675,34 @@ pub mod Render3dShaders {
     /// 材質の部品の materialEval を呼び、albedo・emission（metallicRoughness なら metalRough も）を局所の値に置く文（GLSL は out の引数・WGSL は struct を返す）。
     /// metalRough の成分の数は ShaderGen.metalRoughWidth（materialOcclusion なら 3 = z が材質の AO）。
     // WhyNot: 木の call で書かない — ShaderGen の部品の materialEval は GLSL では out の引数で返し、WGSL では struct を返すので、1 つの呼び方の形にならない。
-    def materialEval(metallicRoughness: Bool, materialOcclusion: Bool): ShaderAst.Statement =
+    /// opaqueCopy = 写しを読む材質（materialEval の引数に sg_frag・sg_bend・sg_view が増える。copyArgumentStatements が先に置く）。
+    def materialEval(metallicRoughness: Bool, materialOcclusion: Bool, opaqueCopy: Bool): ShaderAst.Statement =
         let head = "vec4 albedo;\nvec3 emission;\n";
-        let wgslHead = "let material = materialEval(vUv, vWorld, vNormal, vColor);\nlet albedo = material.albedo;\nlet emission = material.emission;";
+        let extraGlsl = if (opaqueCopy) ", sg_frag, sg_bend, sg_view" else "";
+        let extraWgsl = if (opaqueCopy) ", sg_frag, sg_bend, sg_view" else "";
+        let wgslHead = "let material = materialEval(vUv, vWorld, vNormal, vColor" + extraWgsl + ");\nlet albedo = material.albedo;\nlet emission = material.emission;";
         if (metallicRoughness)
-            ShaderAst.rawStatement(head + "vec${ShaderGen.metalRoughWidth(materialOcclusion)} metalRough;\nmaterialEval(albedo, emission, metalRough);",
+            ShaderAst.rawStatement(head + "vec${ShaderGen.metalRoughWidth(materialOcclusion)} metalRough;\nmaterialEval(albedo, emission, metalRough" + extraGlsl + ");",
                                    wgslHead + "\nlet metalRough = material.metalRough;")
-        else ShaderAst.rawStatement(head + "materialEval(albedo, emission);", wgslHead)
+        else ShaderAst.rawStatement(head + "materialEval(albedo, emission" + extraGlsl + ");", wgslHead)
+
+    /// 写しを読む材質の materialEval へ渡す 3 つの値を局所に置く文: sg_frag = 画素の位置（GL は左下・WGSL は左上が原点）・
+    /// sg_bend = 法線マップの前（before）と後（after）の法線の差を目の空間へ移した xy（法線マップの無い材質は 0）・
+    /// sg_view = (目からこの画素までの直線の距離, 目からの向きの y)。
+    def copyArgumentStatements(world: Expr[Vec3], before: Expr[Vec3], after: Expr[Vec3], bent: Bool): List[ShaderAst.Statement] =
+        let frag = ShaderAst.rawExpr(Vec2.Vec2, "gl_FragCoord.xy", "r3d_fragCoord.xy", ShaderAst.fragCoord() :: Nil, false);
+        let (declFrag, _) = let_("sg_frag", frag);
+        // WhyNot: WGSL で uView を読まない — 材質の frag の bind group に camera の値は無い（頂点だけ）。目の向きの右と上は空の frag と同じ r3d の欄から読む。
+        let delta = sub(after, before);
+        let axis = (glslBase: String, wgslBase: String) -> uniform(Vec3.Vec3, pairedRef(ShaderAst.Ty.Vec3, glslBase, "", "vec3", wgslBase, "xyz"));
+        let zero = vec2Of(f("0.0"), f("0.0"));
+        let (declBendGlsl, _) = let_("sg_bend", if (bent) ShaderAst.xy(ShaderAst.mulMV(u(Mat4.Mat4, R3dUniform.View), ShaderAst.vec4FromVec3(delta, f("0.0")))) else zero);
+        let (declBendWgsl, _) = let_("sg_bend", if (bent) vec2Of(dot(delta, axis("uRight", "r3d.uSkyRight")), dot(delta, axis("uUp", "r3d.uSkyUp"))) else zero);
+        let declBend = ShaderAst.onlyIn(ShaderAst.Lang.Glsl, declBendGlsl :: Nil) :: ShaderAst.onlyIn(ShaderAst.Lang.Wgsl, declBendWgsl :: Nil) :: Nil;
+        let (declReach, reach) = let_("sg_reach", sub(world, eye()));
+        let reachLength = ShaderAst.length(reach);
+        let (declView, _) = let_("sg_view", vec2Of(reachLength, div(y(reach), ShaderAst.max(reachLength, f("1e-4")))));
+        declFrag :: (declBend ::: declReach :: declView :: Nil)
 
     /// 材質の frag の main の本文（画素の模様の discard → 材質の値 → cutout の discard → uDepthOut の枝 → 表裏 → 法線 → 影 → 光 → PBR → 出口）。
     /// 光の式は頂点の色のプログラムと同じで、頂点の色の代わりに materialEval の albedo を使う（頂点の色は材質の Spec が VertexColor で読む）。
@@ -743,8 +764,12 @@ pub mod Render3dShaders {
             else
                 toScreen(call(Vec3.Vec3, surfaceOut(),
                               arg(toLinear3(ShaderAst.rgb(albedo))) :: arg(tint) :: arg(light) :: arg(emission) :: arg(intensity) :: arg(world) :: arg(ShaderAst.bool(true)) :: Nil)) :: Nil;
-        (ditherDiscard() :: materialNames(surface)) ::: (materialEval(surface#metallicRoughness, occluded) :: Nil) ::: cutout ::: (depthOut :: Nil) :::
-        (if (surface#doubleSided) declFacing :: Nil else Nil) ::: (declN :: Nil) ::: shadowsBeforeLight(feature, { point = world, shift = faceNormal, normal = n, screenAo = not surface#blend or surface#screenAoOnBlend }) :::
+        // WhyNot: 写しを読まない材質の順を替えない — 法線マップを材質の値より先に求めるのは、SceneColor が法線マップの傾きを読む材質だけ（字を今のままに保つ）。
+        let facingStatements = if (surface#doubleSided) declFacing :: Nil else Nil;
+        let beforeEval = if (surface#opaqueCopy) facingStatements ::: (declN :: Nil) ::: copyArgumentStatements(world, faceNormal, n, isNormalMapped(surface)) else Nil;
+        let afterEval = if (surface#opaqueCopy) Nil else facingStatements ::: (declN :: Nil);
+        (ditherDiscard() :: materialNames(surface)) ::: beforeEval ::: (materialEval(surface#metallicRoughness, occluded, surface#opaqueCopy) :: Nil) ::: cutout ::: (depthOut :: Nil) :::
+        afterEval ::: shadowsBeforeLight(feature, { point = world, shift = faceNormal, normal = n, screenAo = not surface#blend or surface#screenAoOnBlend }) :::
         occlusionStatements ::: (declLight :: Nil) ::: shade
 
     /// 頂点の色のプログラムの frag の main の本文（画素の模様の discard の後に光を当てる。vColor は頂点シェーダーが線形へ戻し済み）。

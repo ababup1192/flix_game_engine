@@ -28,6 +28,7 @@ pub mod Render3d.Uniforms {
         case Lightmap, LightmapLevels, LightmapUvRect, LightmapSrgb, LightmapIntensity
         case Right, Up, RightPerBillboard, Facing, Image, Viewport, Forward
         case AoMask, AoValues
+        case OpaqueCopy, OpaqueCopyFrame
     }
 
     /// uniform の表の 1 行: name = GLSL の名前（location を引く字）・glsl = GLSL の宣言の型の字・length = 配列の長さ（GLSL の宣言の [N]）。
@@ -123,6 +124,8 @@ pub mod Render3d.Uniforms {
             case R3dUniform.WindShape       => row("uWindShape", "vec4")
             case R3dUniform.AoMask          => row("uAoMask", "sampler2D")
             case R3dUniform.AoValues        => row("uAo", "vec4")
+            case R3dUniform.OpaqueCopy      => row("uOpaqueCopy", "sampler2D")
+            case R3dUniform.OpaqueCopyFrame => row("uOpaqueCopyFrame", "vec4")
             case R3dUniform.Param(i)        => row("uParam${i}", "float")
             case R3dUniform.Tex(i)          => row("uTex${i}", "sampler2D")
             case R3dUniform.TexFlip(i)      => row("uTexFlip${i}", "float")
@@ -164,7 +167,7 @@ pub mod Render3d.Uniforms {
         R3dUniform.NormalMap :: R3dUniform.NormalStrength :: R3dUniform.NormalFlip :: R3dUniform.NormalLevels :: R3dUniform.NormalLayerOffsets :: R3dUniform.NormalLayerParams ::
         R3dUniform.Lightmap :: R3dUniform.LightmapLevels :: R3dUniform.LightmapUvRect :: R3dUniform.LightmapSrgb :: R3dUniform.LightmapIntensity ::
         R3dUniform.Right :: R3dUniform.Up :: R3dUniform.RightPerBillboard :: R3dUniform.Facing :: R3dUniform.Image :: R3dUniform.Viewport :: R3dUniform.Forward ::
-        R3dUniform.AoMask :: R3dUniform.AoValues :: Nil
+        R3dUniform.AoMask :: R3dUniform.AoValues :: R3dUniform.OpaqueCopy :: R3dUniform.OpaqueCopyFrame :: Nil
 
     /// GLSL の名前から番号の無い handle を引く表（handleIn に渡す）。
     pub type alias NameTable = Map[String, R3dUniform]
@@ -427,6 +430,8 @@ pub mod Render3d.Uniforms {
             case R3dUniform.WindShape       => (Ty.Vec4, draw("uWindShape"))
             case R3dUniform.AoMask          => (Ty.Texture2d, at("uAoMask"))
             case R3dUniform.AoValues        => (Ty.Vec4, at("r3dAo.uValues"))
+            case R3dUniform.OpaqueCopy      => (Ty.Texture2d, None)
+            case R3dUniform.OpaqueCopyFrame => (Ty.Vec4, None)
             case R3dUniform.Param(_)        => (Ty.F32, None)
             case R3dUniform.Tex(_)          => (Ty.Texture2d, None)
             case R3dUniform.TexFlip(_)      => (Ty.F32, None)

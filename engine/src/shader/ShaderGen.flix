@@ -244,31 +244,46 @@ pub mod ShaderGen {
     /// materialOcclusion = metallicRoughness の色の b が材質の AO（Scene3d.hasMaterialOcclusion）で、真なら materialEval の metalRough は vec3（z = AO）・
     /// 偽なら vec2（b は読まない。metalRoughWidth）。metallicRoughness が None なら materialOcclusion は見ない。
     pub def compile3d(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool): MaterialGlsl =
-        ShaderDoc.Internal.requireNoRectSize(spec, emission, metallicRoughness, compile3dUnchecked(spec, emission, metallicRoughness, materialOcclusion))
+        compile3dOpaqueCopy(spec, emission, metallicRoughness, materialOcclusion, false)
 
-    def compile3dUnchecked(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool): MaterialGlsl =
+    /// compile3d の、不透明の写し（SceneColor・SceneDepthDifference の元の絵）を読める版。opaqueCopy が真の時だけ、materialEval（と cutout の α）の引数が
+    /// `vec2 sg_frag, vec2 sg_bend, vec2 sg_view` の 3 つ増え、写しの絵 `uniform sampler2D uOpaqueCopy` とその矩形 `uniform vec4 uOpaqueCopyFrame` を宣言する。
+    /// sg_frag = 画素の位置（gl_FragCoord.xy・左下が原点）・sg_bend = 法線マップの前と後の法線の差を目の空間へ移した xy（法線マップの無い材質は 0）・
+    /// sg_view = (目からこの画素までの直線の距離, 目からこの画素への向きの y)。偽なら字は compile3d のまま（葉は 0 と 1000）。
+    pub def compile3dOpaqueCopy(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool,
+                                opaqueCopy: Bool): MaterialGlsl =
+        ShaderDoc.Internal.requireNoRectSize(spec, emission, metallicRoughness, compile3dUnchecked(spec, emission, metallicRoughness, materialOcclusion, opaqueCopy))
+
+    /// 写しを読む材質の materialEval の増える引数（GLSL）。
+    def copyParamsGlsl(): String = "vec2 sg_frag, vec2 sg_bend, vec2 sg_view"
+
+    def compile3dUnchecked(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool,
+                           opaqueCopy: Bool): MaterialGlsl =
         let reads = ShaderDoc.materialTexReads(spec, emission, metallicRoughness);
         let params = ShaderDoc.materialParamNames(spec, emission, metallicRoughness);
         let readsTextures = not List.isEmpty(reads);
         let width = metalRoughWidth(materialOcclusion);
-        let stmts = materialStatements(spec, emission, metallicRoughness, width, withParamScope(params, texScopeFrom(reads)), readsTextures);
+        let scope = withParamScope(params, texScopeFrom(reads));
+        let stmts = materialStatements(spec, emission, metallicRoughness, width, if (opaqueCopy) Map.insert(copyModeKey(), 0, scope) else scope, readsTextures);
         let indent = (lines: List[String]) -> lines |> List.map(st -> "    " + st + "\n") |> joinParts;
         let cutoutFunction = match stmts#cutout {
             case None => ""
             case Some(lines) =>
                 joinParts(
-                    "float materialCutoutAlpha() {\n" ::
+                    "float materialCutoutAlpha(" + (if (opaqueCopy) copyParamsGlsl() else "") + ") {\n" ::
                     "    vec2 sg_uv = vUv;\n" ::
                     "    vec3 sg_normal = normalize(vNormal);\n" ::
                     indent(lines) ::
                     "}\n" :: Nil)
         };
-        { uniforms = "uniform float uTime;\n" + texUniformDecls(reads) + texLevelDecls(reads) + paramUniformDecls(params),
+        { uniforms = "uniform float uTime;\n" + texUniformDecls(reads) + texLevelDecls(reads) + paramUniformDecls(params) + (if (opaqueCopy) copyUniformDecls() else ""),
           functions = joinParts(
               preludeSource() ::
               (if (readsTextures) blurSourceWith(e -> "textureLod(tex, " + e + ", 0.0)") + texMipSource() else "") ::
               divSource() ::
-              "void materialEval(out vec4 albedo, out vec3 emission" + (if (Option.nonEmpty(metallicRoughness)) ", out vec${width} metalRough" else "") + ") {\n" ::
+              (if (opaqueCopy) copySource() else "") ::
+              "void materialEval(out vec4 albedo, out vec3 emission" + (if (Option.nonEmpty(metallicRoughness)) ", out vec${width} metalRough" else "") +
+                  (if (opaqueCopy) ", " + copyParamsGlsl() else "") + ") {\n" ::
               "    vec2 sg_uv = vUv;\n" ::
               "    vec3 sg_normal = normalize(vNormal);\n" ::
               indent(stmts#eval) ::
@@ -276,7 +291,7 @@ pub mod ShaderGen {
               cutoutFunction :: Nil),
           paramNames = params,
           texReads = reads,
-          cutoutAlpha = if (readsTextures) "materialCutoutAlpha()" else "albedo.a" }
+          cutoutAlpha = if (not readsTextures) "albedo.a" else if (opaqueCopy) "materialCutoutAlpha(sg_frag, sg_bend, sg_view)" else "materialCutoutAlpha()" }
 
     /// 材質の文: eval = albedo・emission・metalRough へ代入する文（binding の宣言から）・cutout = 絵を読む材質だけ、mip のレベル 0 で読み直した α を返す文。
     /// tex = 絵と Param の番号の表（wgslModeKey() があれば WGSL の字）・readsTextures = 材質が絵を読むか。
@@ -360,6 +375,32 @@ pub mod ShaderGen {
         "    float rho = max(length(dx * size), length(dy * size));\n" +
         "    float lod = (levels <= 1.0 || rho <= 1.0) ? 0.0 : min(levels - 1.0, log2(rho));\n" +
         "    return textureLod(tex, vec2(c.x, mix(c.y, 1.0 - c.y, flip)), lod);\n" +
+        "}\n"
+
+    /// fieldExpr が不透明の写しを読む字を出すか（写しを読む材質の materialEval と cutout の α）を引く鍵。tex の表に同居させる。
+    def copyModeKey(): String = "@mode:copy"
+
+    def copyUniformDecls(): String = "uniform sampler2D uOpaqueCopy;\nuniform vec4 uOpaqueCopyFrame;\n"
+
+    /// 不透明の写し（rgb = 場面の色・a = 目からの直線の距離・奥に何も無い画素の a は half の最大 65504）を読む関数。
+    /// sg_copyRead は色を Linear で 1 回・距離を最も近い画素で 1 回読み、ずらした先が今の画素より手前なら、ずらさない点で読み直す（手前の物を写り込ませない）。
+    /// ずらし量 = bend × refraction + extra（写しの絵の uv。上が正）。範囲の外は端の画素。
+    // WhyNot: 距離を Linear で読まない — 物の縁で前後の距離が混ざり、手前かどうかの判定が縁で揺れる。
+    def copySource(): String =
+        "vec4 sg_copyRead(float refraction, vec2 extra, vec2 frag, vec2 bend, vec2 view) {\n" +
+        "    vec2 size = vec2(textureSize(uOpaqueCopy, 0));\n" +
+        "    vec2 here = (frag - uOpaqueCopyFrame.xy) / size;\n" +
+        "    vec2 there = clamp(here + bend * refraction + extra, vec2(0.0), vec2(1.0));\n" +
+        "    ivec2 texel = clamp(ivec2(there * size), ivec2(0), ivec2(size) - ivec2(1));\n" +
+        "    float nearer = texelFetch(uOpaqueCopy, texel, 0).a;\n" +
+        "    return textureLod(uOpaqueCopy, nearer < view.x ? here : there, 0.0);\n" +
+        "}\n" +
+        "float sg_copyDepthDifference(vec2 frag, vec2 view, float vertical) {\n" +
+        "    vec2 size = vec2(textureSize(uOpaqueCopy, 0));\n" +
+        "    ivec2 texel = clamp(ivec2(frag - uOpaqueCopyFrame.xy), ivec2(0), ivec2(size) - ivec2(1));\n" +
+        "    float behind = texelFetch(uOpaqueCopy, texel, 0).a;\n" +
+        "    float slant = mix(1.0, abs(view.y), vertical);\n" +
+        "    return behind >= 60000.0 ? 1000.0 : min(max(behind - view.x, 0.0) * slant, 1000.0);\n" +
         "}\n"
 
     /// 割り算（BinOp.Div）。割る数が 0 なら 0。割り算を使う Spec にだけ足す。
@@ -800,9 +841,14 @@ pub mod ShaderGen {
             case ShaderDoc.Field.World(w)  => scene3dRead(worldKey(), w#axis, env)
             case ShaderDoc.Field.Normal(n) => scene3dRead(normalKey(), n#axis, env)
             case ShaderDoc.Field.VertexColor(vc) => vertexColorRead(vc#chan, env)
-            // 写しを読める描き手（C1 の描き手）が入るまで、読めない所の値（SceneColor 0・SceneDepthDifference 1000）。
-            case ShaderDoc.Field.SceneColor(_)   => "0.0"
-            case ShaderDoc.Field.SceneDepthDifference(_) => "1000.0"
+            // 写しを読めない材質（copyModeKey が無い）は読めない所の値（SceneColor 0・SceneDepthDifference 1000）。
+            case ShaderDoc.Field.SceneColor(sc) =>
+                if (not Map.memberOf(copyModeKey(), tex)) "0.0"
+                else markRead("sg_copyRead(" + f(sc#refraction) + ", vec2(" + fieldExpr(sc#dx, uv, env, tex) + ", " + fieldExpr(sc#dy, uv, env, tex) +
+                              "), sg_frag, sg_bend, sg_view)") + chanSuffix(sc#chan)
+            case ShaderDoc.Field.SceneDepthDifference(sd) =>
+                if (not Map.memberOf(copyModeKey(), tex)) "1000.0"
+                else "sg_copyDepthDifference(sg_frag, sg_view, " + (if (sd#vertical) "1.0" else "0.0") + ")"
             // 2D の面の頂点の uniform と同じ値（design の px）。使う Spec だけ fragment が宣言する（usesRectSize）。3D の材質では読めない（compile3d が止める）。
             case ShaderDoc.Field.RectSize(rs) =>
                 let axis = match rs#axis {
@@ -874,6 +920,13 @@ pub mod ShaderGen {
             case Some(glslVar) => glslVar + axis3Suffix(axis)
             case None          => "0.0"
         }
+
+    def chanSuffix(chan: ShaderDoc.TexChan): String = match chan {
+        case ShaderDoc.TexChan.R => ".r"
+        case ShaderDoc.TexChan.G => ".g"
+        case ShaderDoc.TexChan.B => ".b"
+        case ShaderDoc.TexChan.A => ".a"
+    }
 
     /// 頂点の色の chan の成分。A と、3D の変数の無い 2D の面は 1.0。
     def vertexColorRead(chan: ShaderDoc.TexChan, env: Map[String, String]): String =

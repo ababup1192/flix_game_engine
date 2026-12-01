@@ -338,8 +338,10 @@ pub mod Render3d.WebGpuMaterials {
     def compileProgram(m: Materials, fields: Scene3d.MaterialFields, kind: ProgramKind): Option[Program] \ IO =
         let MaterialsData.MaterialsData(s) = m;
         let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.maxMaterialTextures(), fields#spec, fields#emission, fields#metallicRoughnessShade);
+        // WhyNot: 写しを読む材質の kind を WGSL へ渡さない — WebGPU の描き手が写しの絵を束ねる（C1d）までは、葉は読めない所の値で組み、写しの binding は増やさない。
+        let wgslKind = { opaqueCopy = false | kind };
         let wgsl = ShaderGen.Wgsl.compile3d(spec, emission, metallicRoughness, kind#materialOcclusion, 1);
-        let fragment = Render3d.ShaderLibrary.materialWgsl(s#shaders, kind, fields#cutout, wgsl);
+        let fragment = Render3d.ShaderLibrary.materialWgsl(s#shaders, wgslKind, fields#cutout, wgsl);
         let vertex = Render3d.ShaderLibrary.optionalWgsl(s#shaders, vertexKeyOf(kind#uv, kind#lightmap, kind#skinned, kind#variant#psx, kind#wind));
         match (fragment, vertex) {
             case (Some(f), Some(vs)) => compileModule(m, spec#name, kind, wgsl, valuesDeclared(s#binding, f), valuesDeclared(s#binding, vs))

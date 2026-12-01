@@ -7,7 +7,7 @@
 /// 絵の k 番目（texReads の並び）は binding 1 + 2k の texture_2d<f32>（`uTexK`）と 2 + 2k の sampler（`uTexKSampler`）。
 /// GL の描き先と違い、WebGPU の描き先の texture は上の行が先なので、読む uv の上下は返さない（GLSL の uTexFlipN は無い）。
 pub mod ShaderGen.Wgsl {
-    use ShaderGen.{joinParts, wgslModeKey, withParamScope, texScopeFrom, mainStatements, materialStatements, metalRoughWidth}
+    use ShaderGen.{joinParts, wgslModeKey, copyModeKey, withParamScope, texScopeFrom, mainStatements, materialStatements, metalRoughWidth}
 
     /// draw ごとの値の 1 つ（`SgValues` の欄。並びの順が uniform buffer の Float32 の位置）。
     /// RectPos・RectSize = 2D の面の矩形（px）・Time = uTime・Alpha = 面の濃さ（uAlpha）・TexLevels(k) = k 番の絵の mip のレベルの数（3D の材質）・Param(k) = paramNames の k 番。
@@ -93,31 +93,43 @@ pub mod ShaderGen.Wgsl {
     /// materialOcclusion は ShaderGen.compile3d と同じ（真なら SgMaterial の metalRough は vec3f・z = AO）。
     pub def compile3d(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool,
                       group: Int32): MaterialWgsl =
-        ShaderDoc.Internal.requireNoRectSize(spec, emission, metallicRoughness, compile3dUnchecked(spec, emission, metallicRoughness, materialOcclusion, group))
+        compile3dOpaqueCopy(spec, emission, metallicRoughness, materialOcclusion, group, false)
+
+    /// compile3d の、不透明の写しを読める版（ShaderGen.compile3dOpaqueCopy と同じ引数の増え方）。opaqueCopy が真の時だけ、materialEval と materialCutoutAlpha の引数が
+    /// `sg_frag: vec2f, sg_bend: vec2f, sg_view: vec2f` の 3 つ増え、declarations に写しの絵（binding copyBinding()・その sampler・矩形の vec4f）が入る。
+    /// sg_frag = 画素の位置（@builtin(position)・左上が原点）。写しの絵の行は上が 0（GL と違い、ずらしの y を反転して読む）。
+    pub def compile3dOpaqueCopy(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool,
+                                group: Int32, opaqueCopy: Bool): MaterialWgsl =
+        ShaderDoc.Internal.requireNoRectSize(spec, emission, metallicRoughness, compile3dUnchecked(spec, emission, metallicRoughness, materialOcclusion, group, opaqueCopy))
+
+    /// 写しを読む材質の絵の binding（色の絵 = この番号・sampler = +1・矩形 = +2）。絵を読む材質の binding（1 + 2k）の後ろ。
+    pub def copyBinding(): Int32 = 1 + 2 * Scene3d.maxMaterialTextures()
 
     def compile3dUnchecked(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool,
-                           group: Int32): MaterialWgsl =
+                           group: Int32, opaqueCopy: Bool): MaterialWgsl =
         let reads = ShaderDoc.materialTexReads(spec, emission, metallicRoughness);
         let params = ShaderDoc.materialParamNames(spec, emission, metallicRoughness);
         let readsTextures = not List.isEmpty(reads);
-        let tex = Map.insert(wgslModeKey(), 0, withParamScope(params, texScopeFrom(reads)));
+        let scope = Map.insert(wgslModeKey(), 0, withParamScope(params, texScopeFrom(reads)));
+        let tex = if (opaqueCopy) Map.insert(copyModeKey(), 0, scope) else scope;
         let width = if (Option.isEmpty(metallicRoughness)) 2 else metalRoughWidth(materialOcclusion);
         let stmts = materialStatements(spec, emission, metallicRoughness, width, tex, readsTextures);
         let slots = UniformSlot.Time :: List.append(List.mapWithIndex((k, _) -> UniformSlot.TexLevels(k), reads), paramSlots(params));
         let head = uniformLets(slots) + "    let sg_uv = vUv;\n    let sg_normal = normalize(vNormal);\n";
         let indent = (lines: List[String]) -> lines |> List.map(st -> "    " + st + "\n") |> joinParts;
-        let args = "vUv: vec2f, vWorld: vec3f, vNormal: vec3f, vColor: vec3f";
+        let args = "vUv: vec2f, vWorld: vec3f, vNormal: vec3f, vColor: vec3f" + (if (opaqueCopy) ", sg_frag: vec2f, sg_bend: vec2f, sg_view: vec2f" else "");
         let cutoutFunction = match stmts#cutout {
             case None        => ""
             case Some(lines) => "fn materialCutoutAlpha(" + args + ") -> f32 {\n" + head + indent(lines) + "}\n"
         };
-        { declarations = valuesDecl(group, slots) + textureDecls(group, reads),
+        { declarations = valuesDecl(group, slots) + textureDecls(group, reads) + (if (opaqueCopy) copyDecls(group) else ""),
           functions = joinParts(
               prelude() ::
               powiSource() ::
               smoothstepSource() ::
               (if (readsTextures) blurSource() + texMipSource() else "") ::
               divSource() ::
+              (if (opaqueCopy) copySource() else "") ::
               "struct SgMaterial { albedo: vec4f, emission: vec3f, metalRough: vec${width}f };\n" ::
               "fn materialEval(" + args + ") -> SgMaterial {\n" ::
               head ::
@@ -129,7 +141,9 @@ pub mod ShaderGen.Wgsl {
           slots = slots,
           paramNames = params,
           texReads = reads,
-          cutoutAlpha = if (readsTextures) "materialCutoutAlpha(vUv, vWorld, vNormal, vColor)" else "albedo.a" }
+          cutoutAlpha = if (not readsTextures) "albedo.a"
+                        else if (opaqueCopy) "materialCutoutAlpha(vUv, vWorld, vNormal, vColor, sg_frag, sg_bend, sg_view)"
+                        else "materialCutoutAlpha(vUv, vWorld, vNormal, vColor)" }
 
     def paramSlots(params: List[String]): List[UniformSlot] = List.mapWithIndex((k, _) -> UniformSlot.Param(k), params)
 
@@ -157,6 +171,30 @@ pub mod ShaderGen.Wgsl {
         }) |> joinParts
 
     /// 式が素の名前で読む値（uTime・uParamN・uTexLevelsN）を、関数の頭で sg の欄から受ける。式の字を GLSL と同じに保つため。
+    def copyDecls(group: Int32): String =
+        "@group(${group}) @binding(${copyBinding()}) var uOpaqueCopy: texture_2d<f32>;\n" +
+        "@group(${group}) @binding(${copyBinding() + 1}) var uOpaqueCopySampler: sampler;\n" +
+        "@group(${group}) @binding(${copyBinding() + 2}) var<uniform> sgCopyFrame: vec4f;\n"
+
+    /// 写しを読む関数（ShaderGen.copySource と同じ式。矩形 sgCopyFrame は (x, 上からの y, 幅, 高さ)・写しの絵の行は上が 0 なのでずらしの y を反転する）。
+    // WhyNot: textureSample を使わない — 手前なのかの分かれの中で読むので、WGSL の一様さの検査に掛かる。
+    def copySource(): String =
+        "fn sg_copyRead(refraction: f32, extra: vec2f, frag: vec2f, bend: vec2f, view: vec2f) -> vec4f {\n" +
+        "    let size = vec2f(textureDimensions(uOpaqueCopy, 0));\n" +
+        "    let here = (frag - sgCopyFrame.xy) / size;\n" +
+        "    let there = clamp(here + vec2f(1.0, -1.0) * (bend * refraction + extra), vec2f(0.0), vec2f(1.0));\n" +
+        "    let texel = clamp(vec2i(there * size), vec2i(0), vec2i(size) - vec2i(1));\n" +
+        "    let nearer = textureLoad(uOpaqueCopy, texel, 0).a;\n" +
+        "    return textureSampleLevel(uOpaqueCopy, uOpaqueCopySampler, select(there, here, nearer < view.x), 0.0);\n" +
+        "}\n" +
+        "fn sg_copyDepthDifference(frag: vec2f, view: vec2f, vertical: f32) -> f32 {\n" +
+        "    let size = vec2f(textureDimensions(uOpaqueCopy, 0));\n" +
+        "    let texel = clamp(vec2i(frag - sgCopyFrame.xy), vec2i(0), vec2i(size) - vec2i(1));\n" +
+        "    let behind = textureLoad(uOpaqueCopy, texel, 0).a;\n" +
+        "    let slant = mix(1.0, abs(view.y), vertical);\n" +
+        "    return select(min(max(behind - view.x, 0.0) * slant, 1000.0), 1000.0, behind >= 60000.0);\n" +
+        "}\n"
+
     def uniformLets(slots: List[UniformSlot]): String =
         slots |> List.filter(s -> match s {
             case UniformSlot.Time         => true

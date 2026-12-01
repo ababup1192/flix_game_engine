@@ -256,7 +256,29 @@ mod TestWgslDawn {
         let bit = (b: Bool, ch: String) -> if (b) ch else "-";
         bit(k#uv, "u") + bit(k#normalMap, "n") + bit(k#normalLayers, "L") + bit(k#lightmap, "l") + bit(k#blend, "b") + bit(k#doubleSided, "d") + bit(k#coverage, "c") + bit(k#metallicRoughness, "m")
             + bit(k#variant#pointShadows, "s") + bit(k#variant#physicalUnits, "p") + bit(k#variant#psx, "x")
-            + bit(k#variant#ambientOcclusion, "o") + bit(k#screenAoOnBlend, "a")
+            + bit(k#variant#ambientOcclusion, "o") + bit(k#screenAoOnBlend, "a") + bit(k#opaqueCopy, "C")
+
+    /// 写しを読む材質（葉 SceneColor と SceneDepthDifference）の変種。ガラス（法線マップの傾きでずらす）と、絵を読んで床に刺さる所を薄くする粒子。
+    def copyVariants(): List[(String, ShaderDoc.Spec, Option[Shade], Option[Shade])] =
+        let behind = (chan: TexChan) -> Field.SceneColor({ chan = chan, refraction = 0.03, dx = Field.Param({ name = "dx" }), dy = c(0.0) });
+        let glass = fill("copy-glass", 0.0, Nil, Shade.Rgb({ r = c(0.2), g = c(0.3), b = c(0.4) }), c(1.0));
+        let glassGlow = Some(Shade.Rgb({ r = behind(TexChan.R), g = behind(TexChan.G), b = behind(TexChan.B) }));
+        let soft = Field.Smoothstep({ lo = 0.0, hi = 0.3, of = Field.SceneDepthDifference({ vertical = true }) });
+        let particle = fill("copy-soft", 0.0, Nil,
+                            Shade.Rgb({ r = Field.Tex({ name = "albedo", chan = TexChan.R }), g = Field.Tex({ name = "albedo", chan = TexChan.G }),
+                                        b = Field.Tex({ name = "albedo", chan = TexChan.B }) }),
+                            Field.Bin({ op = BinOp.Mul, a = Field.Tex({ name = "albedo", chan = TexChan.A }), b = soft }));
+        ("copy-glass", glass, glassGlow, None) :: ("copy-soft", particle, None, None) ::
+        ("copy-soft-depth", fill("copy-soft-depth", 0.0, Nil, Shade.Rgb({ r = c(0.5), g = c(0.5), b = c(0.5) }), Field.SceneDepthDifference({ vertical = false })), None, None) :: Nil
+
+    /// 写しを読む材質の frag: 写しを読む版の kind（opaqueCopy 真）の、法線マップの有無・両面・metallicRoughness の組。
+    def copyFragments(): List[(String, String)] =
+        let kinds = programKinds() |> List.filter(k -> (not k#blend) and (not k#coverage) and (not k#lightmap)) |> List.map(k -> { opaqueCopy = true | k });
+        copyVariants() |> List.flatMap(v -> {
+            let (name, spec, glow, metal) = v;
+            let m = ShaderGen.Wgsl.compile3dOpaqueCopy(spec, glow, metal, false, 1, true);
+            kinds |> List.map(k -> ("frag ${name} ${kindLabel(k)}", Render3dWgsl.materialFragmentSource(m, k)))
+        })
 
     /// 3D の材質の frag の変種: 絵を読む材質と読まない材質は ProgramKind の全部の組・ほかの材質は 2 つの組。
     def materialFragments(): List[(String, String)] =
@@ -340,7 +362,7 @@ mod TestWgslDawn {
             let (name, spec, glow, metal) = v;
             ("material " + name, materialErrors(gpu, name, spec, glow, metal))
         });
-        let fragFails = (materialFragments() ::: sceneFunctions() ::: builtinSurfaces()) |> List.map(nw -> {
+        let fragFails = (materialFragments() ::: copyFragments() ::: sceneFunctions() ::: builtinSurfaces()) |> List.map(nw -> {
             let (name, wgsl) = nw;
             (name, compileErrors(gpu, name, wgsl))
         });
@@ -361,7 +383,7 @@ mod TestWgslDawn {
             let (name, spec, glow, metal) = v;
             ("material " + name, materialHarness(spec, glow, metal))
         });
-        (surfaces |> List.map(sp -> (sp#name, ShaderGen.Wgsl.compile(sp)#module))) ::: materials ::: materialFragments() ::: sceneFunctions() ::: builtinSurfaces()
+        (surfaces |> List.map(sp -> (sp#name, ShaderGen.Wgsl.compile(sp)#module))) ::: materials ::: materialFragments() ::: copyFragments() ::: sceneFunctions() ::: builtinSurfaces()
 
     /// GLSL にしか無い字（WGSL に出たら言葉の切り替え漏れ）。
     def glslOnlyTokens(): List[String] =
