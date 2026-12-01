@@ -37,7 +37,7 @@ func TestStartupReportShowsAtTapAndPreTapLongTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := startupReport(rec)
-	for _, want := range []string{"gate=1700", "firstPresent=2300", "ループの入口で待っていた=true", "起動の glb 全3", "後回しの glb 全5・届いた2", "押す前の忙しさ=1400 ms", "長いタスク・押す前", "長いタスク・押した後"} {
+	for _, want := range []string{"gate=1700", "firstPresent=2300", "最初の present の前で待っていた=true", "起動の glb 全3", "後回しの glb 全5・届いた2", "押す前の忙しさ=1400 ms", "長いタスク・押す前", "長いタスク・押した後"} {
 		if !strings.Contains(got, want) {
 			t.Errorf("要約に %q が無い:\n%s", want, got)
 		}

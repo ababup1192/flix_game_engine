@@ -58,10 +58,6 @@ public final class Browser {
     @JSBody(script = "fgeFrameDrawn();")
     public static native void frameDrawn();
 
-    /** 1 コマを画面へ出した（WebGL2 と WebGPU の頁のどちらも）。待ちの無いコマを初めて出した時に起動の画面を外す。 */
-    @JSBody(script = "fgeFramePresented();")
-    public static native void framePresented();
-
     /** 開発者の道具の console へ 1 行。 */
     @JSBody(params = {"line"}, script = "console.log(line);")
     public static native void log(String line);
@@ -130,24 +126,46 @@ public final class Browser {
     @JSBody(script = "return fgeTapReleased();")
     private static native boolean tapReleased();
 
+    /** 最初のコマの描きを終えて、押されるのを待つ所に着いたと頁へ知らせる（gateAt）。 */
+    @JSBody(script = "fgeGateReached();")
+    private static native void gateReached();
+
     @JSBody(script = "fgeStarted();")
     private static native void markStarted();
 
+    @JSBody(script = "fgeFramePresented();")
+    private static native void notePresented();
+
+    private static boolean startMarked = false;
+
     /**
-     * ループの最初の入口。頁が押す前に main を回す頁では、押されるまでここで手を返しながら待つ。
-     * 押した後は 1 コマ余分に待つ — 押した処理が描いた波紋が先に画面へ出て、その後に最初のコマが走る。
-     * 撮る頁・?fge=tapfirst・縦の design・deferred:all の頁は 1 回目の判定で抜け、手を返さずに今と同じ順で通る。
-     * 最後に、起動の進み具合のバーを消して canvas を見せる。
-     * WhyNot: 専用の @Async を足さない — AnimationFrame.waitFrame が既に待てる。待つ口を Platform の op にもしない（押すのを待つのは頁だけの話で、実装が 1 つ）。
+     * ループの最初の入口（最初の pollEvents）。押す前に main を回す頁でまだ押されていなければ何もしない（最初のコマの計算と描きは押す前に済ませる）。
+     * 押された後・撮る頁・?fge=tapfirst・縦の design・deferred:all の頁は、手を返さずにすぐ起動の合図（fgeStarted）を出す。
      */
     public static void started() {
-        if (!tapReleased()) {
+        if (startMarked || !tapReleased()) return;
+        markStarted();
+        startMarked = true;
+    }
+
+    /**
+     * 1 コマを画面へ出した（WebGL2 と WebGPU の頁のどちらも。待ちの無いコマを初めて出した時に起動の画面を外す）。
+     * 最初のコマの present。押す前に main を回す頁でまだ押されていなければ、描き終えたところで押されるまで手を返しながら待つ。
+     * 押した後は波紋が先に描かれるよう 1 コマ余分に待ってから起動の合図を出し、絵が出たと頁へ知らせる。
+     * WhyNot: 専用の @Async を足さない — AnimationFrame.waitFrame が既に待てる。待つ口を Platform の op にもしない（押すのを待つのは頁だけの話で、実装が 1 つ）。
+     * WhyNot: AnimationFrame の lastTick を戻さない — waitTick を呼ぶのは presentFrame の中のここより後だけで、待つ間は lastTick が 0 のまま。
+     */
+    public static void framePresented() {
+        if (!startMarked) {
+            gateReached();
             while (!tapReleased()) {
                 AnimationFrame.waitFrame();
             }
             AnimationFrame.waitFrame();
+            markStarted();
+            startMarked = true;
         }
-        markStarted();
+        notePresented();
     }
 
     /** ループを抜けた後の「おわり」の画面を出す。 */

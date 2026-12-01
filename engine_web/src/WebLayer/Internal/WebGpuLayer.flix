@@ -277,7 +277,7 @@ pub mod WebLayer.Internal.WebGpuLayer {
     def handleWindow(st: State, screen: Screen, onPoll: Unit -> Unit \ IO, f: Unit -> a \ ef): a \ (ef - Platform.Window) + IO =
         run f() with handler Platform.Window {
             def pollEvents(k) = {
-                // WhyNot: 最初の pollEvents の長さを最初のコマの update に数えない — web では Browser.started が押すまで止まる（押す前に main を回す頁）。読む側（telemetry の gateWaitMs）が引く。
+                // WhyNot: 最初の pollEvents で押すのを待たない — web で押すまで止まるのは最初の present の前（Browser.framePresented）で、最初のコマの計算と描きは押す前に済ませる。
                 if (not Ref.get(st#looping)) { Ref.put(true, st#looping); Browser.started() } else ();
                 Browser.beginFrame();
                 followCanvasSize(screen);

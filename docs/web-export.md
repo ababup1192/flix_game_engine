@@ -397,16 +397,16 @@ iOS の Safari で `navigation.transferSize` が 0 のままの版では、い�
 
 ### 押す前に起動の仕事を始める
 
-頁は wasm と起動の素材がそろって「タッチして開始」を出した時に、押すのを待たずに `main` を呼ぶ。ループの前の仕事（Doc・`Game.app`・絵とフォント・GPU の device・最初のコマの前の先作り・起動の glb の解き）が押すまでの間に済み、押した後は最初のコマだけになる。
-wasm は最初の `pollEvents`（`Browser.started()`）で、押されるまで `AnimationFrame.waitFrame` を繰り返して待つ（押した後は波紋が先に描かれるよう 1 コマ余分に待つ）。待つか待たないかの分かれ目は `fge-web.js` の `fgeTapReleased` の 1 か所。
+頁は wasm と起動の素材がそろって「タッチして開始」を出した時に、押すのを待たずに `main` を呼ぶ。ループの前の仕事（Doc・`Game.app`・絵とフォント・GPU の device・最初のコマの前の先作り・起動の glb の解き）が押すまでの間に済み、最初のコマの計算と描きも押すまでの間に済み、押した後は最初の present だけになる。
+wasm は最初のコマを描き終えた後、最初の present（`Browser.framePresented()`）の前で、押されるまで `AnimationFrame.waitFrame` を繰り返して待つ（押した後は波紋が先に描かれるよう 1 コマ余分に待つ）。最初の `pollEvents`（`Browser.started()`）は押された後の時だけ起動の合図を出す。待つか待たないかの分かれ目は `fge-web.js` の `fgeTapReleased` の 1 か所。
 
 | 頁 | 順 |
 |---|---|
-| ふつうの頁 | `main` → ループの入口で待つ → 押す → 最初のコマ |
-| 撮る頁（`capture:<n>`）・`?fge=tapfirst`・縦の design（`web.portraitDesign`）・`deferred:all` | 今まで通り、押してから `main`（ループの入口で待たない） |
+| ふつうの頁 | `main` → 最初のコマの計算と描き → present の前で待つ → 押す → present |
+| 撮る頁（`capture:<n>`）・`?fge=tapfirst`・縦の design（`web.portraitDesign`）・`deferred:all` | 今まで通り、押してから `main`（present の前で待たない） |
 
 - 押す前は起動画面の字とゲージを書き替えない（ready のまま）。押した時、まだ `main` の途中なら、その時点の段と進みを出す。
-- 入力の配線・全画面・pointer lock の受け手は押した処理の中。押した操作そのものは最初のコマへ届かない（今と同じ）。`webglcontextlost` の受け手だけは WebGL2 の文脈を取った直後に付く。
+- 入力の配線・全画面・pointer lock の受け手は押した処理の中。押した操作そのものは最初のコマへ届かない（今と同じ）。最初のコマが押す前に宣言した pointer lock は、押した処理で（指のタップ以外の時だけ）当て直す。`webglcontextlost` の受け手だけは WebGL2 の文脈を取った直後に付く。
 - `net:4g` の時計は押した時から。起動の glb を Worker で解く待ちの上限（300 ms）は押す前は数えず（安全の網 10 秒）、押した時に待っていればその時から数える。
 - 押す前に `main` が落ちたら「タッチして開始」を隠す。押した時の起動の glb と後回しの glb の残りは telemetry の `k:"startup"` の `atTap` に出る（[live-device.md](live-device.md)）。
 - 逃げ道・前後の比べは `?fge=tapfirst`。測るのは `bin/fge web-startup <書き出したフォルダ> --tap ready|<秒>|waiting --cpu 4 --backend webgpu|webgl2 --runs 3`

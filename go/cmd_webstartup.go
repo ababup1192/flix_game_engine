@@ -15,10 +15,10 @@ import (
 
 const webStartupUsage = "使い方: fge web-startup <書き出したフォルダ> [--tap ready|waiting|<秒>] [--cpu <倍>] [--backend webgpu|webgl2] [--dev <語,語…>] [--runs <回>] [--size WxH] [--profile <file.cpuprofile>] [--out <file.json>]\n" +
 	"  書き出したゲームをヘッドレスの Chrome で開き、「タッチして開始」を押す時刻を変えて、押してから最初の絵が出るまで・押してから次に描かれるまで・押す前の忙しさを JSON で出す（知らせるだけの測り・門ではない・engine のリポだけの口）\n" +
-	"  --tap ready = 出たらすぐ押す・<秒> = 出てから置いて押す・waiting = wasm がループの入口（gateAt）で押されるのを待つ印が立ってから 0.3 秒後に押す（押す前に main を回す頁だけ）。既定は ready\n" +
+	"  --tap ready = 出たらすぐ押す・<秒> = 出てから置いて押す・waiting = wasm が最初のコマを描き終えて最初の present の前（gateAt）で押されるのを待つ印が立ってから 0.3 秒後に押す（押す前に main を回す頁だけ）。既定は ready\n" +
 	"  --cpu 既定 4・--runs 既定 3（中央値も出す）・--dev は頁の旗（例 tapfirst・net:4g。語は ?fge= と同じ）・--profile は 1 回目の ready からの CPU プロファイル\n" +
-	"  出す数: tapToPresentMs（押して→最初の present）・tapToNextMs（押して→次に描かれる = rAF の後の task）・gateMinusTapMs（負なら押す前にループの入口へ着いた）・\n" +
-	"  preTapBusyMs・postTap3sBusyMs（longtask の計）・gateWaitMs（1 コマ目の update に混ざる押すまでの待ち。読む側が引く）・atTap・consoleErrors・glbMainFallbacks"
+	"  出す数: tapToPresentMs（押して→最初の present）・tapToNextMs（押して→次に描かれる = rAF の後の task）・gateMinusTapMs（負なら押す前に最初の present の前へ着いた）・\n" +
+	"  preTapBusyMs・postTap3sBusyMs（longtask の計）・gateWaitMs（最初の present の前で押すまで待った ms）・atTap・consoleErrors・glbMainFallbacks"
 
 func init() {
 	register("web-startup",
@@ -177,7 +177,7 @@ func webStartupOf(r webStartupRaw, phase string) webStartupRun {
 	if b.GateAt >= 0 {
 		d := b.GateAt - b.TapEventAt
 		run.GateMinusTapMs = &d
-		// ループの入口で押すまで待った分。最初のコマの update に混ざる（Runner の iterStart から測る update）ので、読む側が引く。
+		// 最初の present の前で押すまで待った分。
 		if d < 0 {
 			run.GateWaitMs = -d
 		}
@@ -284,7 +284,7 @@ func webStartupOnce(url, swInit string, o webStartupOptions, delay time.Duration
 	}
 	if o.Tap == "waiting" {
 		if err := page.WaitFor(`fgeBootTimes.gateAt>=0`, 60*time.Second); err != nil {
-			return webStartupRun{}, fmt.Errorf("wasm がループの入口で待つ印（gateAt）が立たない（押す前に main を回す頁でない・または 60 秒で届かない）: %v", err)
+			return webStartupRun{}, fmt.Errorf("wasm が最初の present の前で待つ印（gateAt）が立たない（押す前に main を回す頁でない・または 60 秒で届かない）: %v", err)
 		}
 		time.Sleep(300 * time.Millisecond)
 	} else {

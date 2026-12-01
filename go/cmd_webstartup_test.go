@@ -38,7 +38,7 @@ func TestWebStartupOfSplitsLongTasksAtTap(t *testing.T) {
 		t.Errorf("押した後 3 秒の longtask は押した後 3 秒の分だけ: %v", r.PostTap3sBusyMs)
 	}
 	if r.GateMinusTapMs == nil || *r.GateMinusTapMs != -290 || r.GateWaitMs != 290 {
-		t.Errorf("ループの入口の待ち: %v wait=%v", r.GateMinusTapMs, r.GateWaitMs)
+		t.Errorf("最初の present の前の待ち: %v wait=%v", r.GateMinusTapMs, r.GateWaitMs)
 	}
 	if r.GlbMainFallbacks != 1 || r.GlbFellBack != 1 {
 		t.Errorf("上限越え: %+v", r)

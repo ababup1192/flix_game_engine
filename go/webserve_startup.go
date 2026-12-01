@@ -29,7 +29,7 @@ func startupReport(rec map[string]any) string {
 			o["readyAt"], o["mainAt"], o["gateAt"], o["tapAt"], o["firstFrameAt"], o["firstPresentAt"], o["nowAt"])
 	}
 	if o, ok := rec["origin"].(map[string]any); ok && num(o["gateWaitMs"]) > 0 {
-		fmt.Fprintf(&b, "  ループの入口で押すまで待った %v ms（f=0 の update に混ざる。読む時は引く）\n", o["gateWaitMs"])
+		fmt.Fprintf(&b, "  最初の present の前で押すまで待った %v ms\n", o["gateWaitMs"])
 	}
 	if line := startupAtTapLine(rec); line != "" {
 		b.WriteString(line + "\n")
@@ -108,6 +108,6 @@ func startupAtTapLine(rec map[string]any) string {
 	}
 	boot, _ := t["bootGlb"].(map[string]any)
 	deferred, _ := t["deferredGlb"].(map[string]any)
-	return fmt.Sprintf("  押した時  ループの入口で待っていた=%v  起動の glb 全%v・解き終え%v・解き中%v・上限越え%v  後回しの glb 全%v・届いた%v  押す前の忙しさ=%v ms",
+	return fmt.Sprintf("  押した時  最初の present の前で待っていた=%v  起動の glb 全%v・解き終え%v・解き中%v・上限越え%v  後回しの glb 全%v・届いた%v  押す前の忙しさ=%v ms",
 		t["gateReached"], boot["total"], boot["parsed"], boot["parsing"], boot["fellBack"], deferred["total"], deferred["arrived"], t["preTapBusyMs"])
 }

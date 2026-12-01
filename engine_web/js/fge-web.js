@@ -1032,6 +1032,10 @@ function fgeSetMouseCaptured(on) {
   if (on) { if (!fgePointer.touch) fgeRequestMouseCapture(); return; }
   if (document.pointerLockElement === fgeCanvas) { c.releasing = true; document.exitPointerLock(); }
 }
+// WhyNot: fgeWireMouseCapture に入れない — 押す前に描く最初のコマが lock を頼み、Promise を返さない版は失敗を pointerlockerror だけで知らせる。押した後に付けると asking が立ったままになり、以後の頼みが全部止まる。
+function fgeWirePointerLockError() {
+  document.addEventListener("pointerlockerror", function () { fgeMouseCapture.asking = false; });
+}
 function fgeWireMouseCapture() {
   document.addEventListener("pointerlockchange", function () {
     var c = fgeMouseCapture;
@@ -1043,7 +1047,6 @@ function fgeWireMouseCapture() {
     if (!locked && c.wanted && !c.releasing && document.hasFocus() && document.visibilityState === "visible") fgeLatch.Escape = true;
     if (!locked) c.releasing = false;
   });
-  document.addEventListener("pointerlockerror", function () { fgeMouseCapture.asking = false; });
   // WhyNot: mousedown で頼まない — Android の Chrome は指のタップにも互換の mousedown を出し、lock が掛かると指が全部 canvas へ吸われて画面のパッドに届かない。
   window.addEventListener("pointerdown", function (e) { if (e.pointerType === "mouse") fgeRequestMouseCapture(); });
   // WhyNot: Esc で頼み直さない — Esc で放した状態の Esc（メニューの閉じる）で、また掛かる。
@@ -1753,7 +1756,7 @@ function fgeSplashPlacePrompt() {
 // 起動の時刻（performance.now の ms）。書き出しの確かめ（押した後の速さの測り）が読む: readyAt「タッチして開始」が出た・
 // tapAt 押した操作を受けた・tapEventAt その操作が起きた（event.timeStamp）・tapPaintAt 押した後の最初の rAF（波紋が描ける所）・firstFrameAt 最初のコマ。
 // WhyNot: 押した後の最初の rAF を押した処理の頭の時刻で代えない — main は押した処理と同じタスクで走るので、波紋が画面に出るのは main が手を返した後になる。
-// mainAt main を呼んだ・gateAt wasm がループの入口（Browser.started）に着いた・firstPresentAt 最初の present（絵が出た）・atTap 押した時点の起動の仕事の残り（fgeNoteAtTap）。
+// mainAt main を呼んだ・gateAt wasm が最初のコマを描き終えて、押されるのを待つ所（最初の present の前）に着いた・firstPresentAt 最初の present（絵が出た）・atTap 押した時点の起動の仕事の残り（fgeNoteAtTap）。
 window.fgeBootTimes = { readyAt: -1, tapAt: -1, tapEventAt: -1, tapPaintAt: -1, firstFrameAt: -1, mainAt: -1, gateAt: -1, firstPresentAt: -1, atTap: null };
 // 押す前に main を回す頁の状態。early: その道の頁か・holding: 押すまで起動画面の進みを控えに置く・held: その控え。
 var fgeTapState = { early: false, holding: false, held: null };
@@ -1763,11 +1766,14 @@ function fgeStartsBeforeTap() {
   if (fgeCaptureFrame > 0 || fgeSwitches.tapfirst || fgeSwitches.deferred === "all") return false;
   return !(fgeSplash.data && fgeSplash.data.portraitDesign);
 }
-// wasm のループの入口（Browser.started）が、手を返しながら押されたかを問う。押す前に main を回さない頁はいつも真（1 回目の判定で抜け、手を返さない）。
-// WhyNot: Browser.started に専用の @Async を足さない — AnimationFrame.waitFrame（既に @Async）を繰り返せば待てる。
+// wasm が、押されたかを問う（Browser.started と Browser.framePresented）。押す前に main を回さない頁はいつも真（1 回目の判定で抜け、手を返さない）。
+// WhyNot: 待つ口に専用の @Async を足さない — AnimationFrame.waitFrame（既に @Async）を繰り返せば待てる。
 function fgeTapReleased() {
-  if (window.fgeBootTimes.gateAt < 0) window.fgeBootTimes.gateAt = performance.now();
   return !fgeTapState.early || fgeSplash.tapped;
+}
+// 最初のコマの計算と描きを終えて、押されるのを待つ所に着いた。測る側（web-startup の --tap waiting・telemetry の gateWaitMs）が読む。
+function fgeGateReached() {
+  if (window.fgeBootTimes.gateAt < 0) window.fgeBootTimes.gateAt = performance.now();
 }
 // 押した時点で残っていた起動の仕事の数（atTap）。起動の glb は Worker がまだ解いている数・後回しの glb は届いていない数が分かる。
 function fgeNoteAtTap() {
@@ -2771,8 +2777,8 @@ async function fgeBoot() {
     }
   };
   if (fgeStartsBeforeTap()) {
-    // 押す前に main を呼ぶ道。ループの前の仕事（Doc・絵とフォント・device・先作り）が押すまでの間に済み、押した後は最初のコマだけになる。
-    // wasm はループの入口（Browser.started）で押されるまで止まる。入力の配線は押した処理の中 — 押す前に配線すると、押した操作が最初のコマへ届いてタイトルが飛ぶ。
+    // 押す前に main を呼ぶ道。ループの前の仕事（Doc・絵とフォント・device・先作り）が押すまでの間に済み、最初のコマの計算と描きも押すまでの間に済み、押した後は最初の present だけになる。
+    // wasm は最初のコマを計算して描いた後、最初の present（Browser.framePresented）の前で押されるまで止まる。入力の配線は押した処理の中 — 押す前に配線すると、押した操作が最初のコマへ届いてタイトルが飛ぶ。
     // WhyNot: 押す前に wasm が使う物（canvas の大きさ・WebGL2 の文脈）は押す前に用意する — main がそれを読む。
     var wasm0 = await wasmLoad;
     if (wasm0 === null) return;
@@ -2780,6 +2786,7 @@ async function fgeBoot() {
     new ResizeObserver(fgeResizeCanvas).observe(fgeCanvas);
     window.addEventListener("resize", fgeResizeCanvas);
     if (!fgeWantWebGpu) fgeInitWebGl2();
+    fgeWirePointerLockError();
     fgeTapState.early = true;
     fgeTapState.holding = true;
     var tappedEarly = new Promise(function (resolve) {
@@ -2787,13 +2794,16 @@ async function fgeBoot() {
         if (e.type === "pointerup" && e.pointerType === "mouse") return;
         onTapped(e);
         fgeTapState.holding = false;
-        // 押した時にループの入口で待っていたら、最初のコマはすぐ出るので「starting up...」のまま。まだ main の途中なら、その時点の段と進みを出す。
+        // 押した時に最初のコマの描きが済んで待っていたら、最初の present はすぐ出るので「starting up...」のまま。まだ main の途中なら、その時点の段と進みを出す。
         if (fgeTapState.held !== null && window.fgeBootTimes.gateAt < 0) fgeProgress.apply(null, fgeTapState.held);
         fgeTapState.held = null;
         fgeGlbBootRestartLimits();
         fgeWireInput();
         fgeWireMouseCapture();
         fgeApplyFullscreen();
+        // 最初のコマが押す前に宣言した lock を、押した操作の中で当て直す。指のタップでは当てない（fgeSetMouseCaptured の WhyNot と同じ）。
+        if (e.pointerType || e.type === "touchend") fgePointer.touch = e.pointerType === "touch" || e.type === "touchend";
+        if (!fgePointer.touch) fgeRequestMouseCapture();
         events.forEach(function (name) { window.removeEventListener(name, go); });
         resolve();
       };
@@ -2822,6 +2832,7 @@ async function fgeBoot() {
   // WebGPU で描く頁は文脈を取らずに main を呼ぶ（main が準備を全部済ませてから webgpu の文脈を取る。準備で落ちれば Browser.initWebGl2 が取る）。
   if (!fgeWantWebGpu) fgeInitWebGl2();
   fgeWireInput();
+  fgeWirePointerLockError();
   fgeWireMouseCapture();
   var teavm = await wasmLoad;
   if (teavm === null) return;

@@ -1,10 +1,10 @@
 #!/bin/bash
 # 押す前に起動の仕事を始める頁（既定）が、押す前・すぐ押す・?fge=tapfirst の 3 通りで動くか。
 # 使い方: bin/web-startup-check.sh <名前> <書き出したフォルダ> [<backend>]（backend の既定は webgpu）
-#   押す前の頁（ループの入口で待ってから押す）: 最初の絵が出る・誤りと console.error（WebFs と scene3d の知らせを除く）が 0・起動の glb の上限越え（「メインで解く」の warn）が 0・
-#     押す直前の起動画面の字が ready のまま・押す前にループの入口へ着いている
+#   押す前の頁（最初のコマを描き終えて最初の present の前で待ってから押す）: 最初の絵が出る・誤りと console.error（WebFs と scene3d の知らせを除く）が 0・起動の glb の上限越え（「メインで解く」の warn）が 0・
+#     押す直前の起動画面の字が ready のまま・押す前に最初の present の前へ着いている
 #   すぐ押す頁: 最初の絵が出る・誤りと console.error（WebFs と scene3d の知らせを除く）が 0
-#   ?fge=tapfirst の頁: 最初の絵が出る・誤りと console.error（WebFs と scene3d の知らせを除く）が 0・ループの入口は押した後に着く
+#   ?fge=tapfirst の頁: 最初の絵が出る・誤りと console.error（WebFs と scene3d の知らせを除く）が 0・最初の present の前の待ちは通らない（押した後に起動の合図が出る）
 # WhyNot: 時間の長さを門にしない — 機械の混み具合で揺れる。測りは bin/fge web-startup で別に取る（知らせるだけ）。
 set -euo pipefail
 name="$1"; dir="$2"; backend="${3:-webgpu}"
@@ -31,9 +31,9 @@ for kind in ("waiting", "ready", "tapfirst"):
 w = run("waiting")
 if w["glbMainFallbacks"] != 0: bad.append(f"waiting: 起動の glb の上限越え（メインで解く）が {w['glbMainFallbacks']} 件")
 if w["phaseBeforeTap"] != "ready": bad.append(f"waiting: 押す直前の起動画面の字が ready でない（{w['phaseBeforeTap']}）")
-if w["gateMinusTapMs"] is None or w["gateMinusTapMs"] >= 0: bad.append("waiting: 押す前にループの入口へ着いていない")
+if w["gateMinusTapMs"] is None or w["gateMinusTapMs"] >= 0: bad.append("waiting: 押す前に最初の present の前へ着いていない")
 t = run("tapfirst")
-if t["gateMinusTapMs"] is not None and t["gateMinusTapMs"] < 0: bad.append("tapfirst: 押す前にループの入口へ着いた（今の順の頁ではない）")
+if t["gateMinusTapMs"] is not None and t["gateMinusTapMs"] < 0: bad.append("tapfirst: 押す前に最初の present の前へ着いた（今の順の頁ではない）")
 if bad:
     print(f"[web-startup] {name} {backend}: NG")
     for b in bad: print("  " + b)

@@ -70,7 +70,7 @@ WebGPU の `createShaderModule`・`createRenderPipeline`・`createRenderPipeline
 |---|---|
 | `why` | `frames`（300 コマに届いた）・`cmd`（命令）・`leave`（頁を閉じた） |
 | `backend`・`frames` | 実際の描き手・最後のコマ番号（`fgeFrameNo`。押した後に wasm が回したコマ） |
-| `origin` | 頁を開いてからの ms（`performance.now`）: `openAt`=0・`readyAt`（「タッチして開始」が出た）・`mainAt`（main を呼んだ）・`gateAt`（wasm がループの入口 `Browser.started` に着いた。押す前に着けば押す前の時刻）・`tapAt`（押した）・`firstFrameAt`（押した後にループが動き出した）・`firstPresentAt`（最初の present = 絵が出た）・`gateWaitMs`（ループの入口で押すまで待った ms。最初のコマの update（iterStart から測る）にこの分が混ざるので、読む時は f=0 の update から引く）・`nowAt` |
+| `origin` | 頁を開いてからの ms（`performance.now`）: `openAt`=0・`readyAt`（「タッチして開始」が出た）・`mainAt`（main を呼んだ）・`gateAt`（wasm が最初のコマを描き終えて、最初の present の前で押されるのを待つ所に着いた。押す前に着けば押す前の時刻）・`tapAt`（押した）・`firstFrameAt`（押した後にループが動き出した）・`firstPresentAt`（最初の present = 絵が出た）・`gateWaitMs`（最初の present の前で押すまで待った ms。最初のコマの update には混ざらない）・`nowAt` |
 | `atTap` | 押した時点の起動の仕事の残り（押す前に main を回す頁だけ）: `gateReached`（ループの入口で待っていたか）・`bootGlb {total, parsed, parsing, queued, fellBack}`（起動の glb の Worker での解き。`fellBack` は上限を越えてメインで解いた数）・`deferredGlb {total, arrived}`・`preTapBusyMs`（押す前の longtask の計）。`glbFellBack` は今までの上限越えの数 |
 | `totals` | 列ごとの合計 ms（`cpu`・`compile`・`query`・`draw1`・`upload`・`await`・`submit`） |
 | `over100`・`cpuMax`・`cpuMaxFrame` | 最初のコマ以後で cpu が 100 ms を超えたコマの数・一番重いコマの cpu とその番号 |
