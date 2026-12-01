@@ -1,0 +1,47 @@
+// Water3d — 池・運河の水の板の見た目を決める値（Settings）と、その Doc（*.water.json）の読み込み。
+// 材質を組む物（`Water3d.material`（予定））は、写し・画面の上の映り込みが engine に入ってから足す。
+pub mod Water3d {
+
+    use Scene3d.NormalLayer
+
+    /// 水の見た目の値。Doc（docs/water.schema.json）と同じ欄。コードで替えるときは `{ roughness = 0.1 | Water3d.defaults() }` と書く（欄を足しても壊れない）。
+    /// 色は sRGB の 0..1。absorption は線形の量で 1 m あたり（色ごと）。unitsPerMeter は 1 m にあたる場面の長さ。
+    pub type alias Settings = {
+        normalTexture = String,
+        flowA = NormalLayer,
+        flowB = NormalLayer,
+        shallowColor = Color,
+        deepColor = Color,
+        absorption = Color,
+        refraction = Float64,
+        roughness = Float64,
+        foamWidth = Float64,
+        foamColor = Color,
+        unitsPerMeter = Float64
+    }
+
+    /// 夜の運河向けの既定値。
+    /// WhyNot: absorption を赤 > 緑 > 青にして 1 m で赤 0.64・青 0.94 だけ残す — 水は赤から先に吸うので深さで青緑に寄り、1〜2 m の底が灯りの下で少し見える強さ。
+    /// 強くすると夜は底が真っ黒になり、弱いと水に見えない。
+    /// shallowColor を明るい青緑にするのは、透けた底に掛かる色で、暗い色だと夜の運河が潰れるため。deepColor は光を当てる側なので暗い藍にし、灯りの映りが主役になる。
+    /// flowA と flowB の tiling を整数比にしないのは、2 通りの繰り返しが揃って縞に見えるのを避けるため。向きも逆にする。
+    /// unitsPerMeter 1.0 は場面の長さ 1 を 1 m とする。
+    pub def defaults(): Settings = {
+        normalTexture = "water_normal",
+        flowA = { strength = 0.6, tiling = 4.0, scroll = Vec2.v2(0.02, 0.01) },
+        flowB = { strength = 0.4, tiling = 6.7, scroll = Vec2.v2(-0.015, 0.025) },
+        shallowColor = { r = 0.55, g = 0.80, b = 0.85 },
+        deepColor = { r = 0.04, g = 0.14, b = 0.20 },
+        absorption = { r = 0.45, g = 0.12, b = 0.06 },
+        refraction = 0.04,
+        roughness = 0.08,
+        foamWidth = 0.25,
+        foamColor = { r = 0.85, g = 0.92, b = 0.95 },
+        unitsPerMeter = 1.0
+    }
+
+    /// path の *.water.json を読む。ファイルが無いのは正常系で黙って defaults()。
+    /// 有るのに読めない・壊れている時は defaults() で続けて 1 行知らせる。Doc に無い欄は欄ごとに defaults() の値で読む。
+    pub def loadOr(path: String): Settings \ Fs.FileRead =
+        Water3d.Internal.Doc.loadOr(defaults(), path)
+}
