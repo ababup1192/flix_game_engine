@@ -65,7 +65,7 @@ func MakeStrip(ffmpeg, video, out string, duration float64) (Strip, error) {
 	w, h, cols, rows := stripGrid(n)
 	vf := fmt.Sprintf("fps=%d,scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d,tile=%dx%d", StripPerSec, w, h, w, h, cols, rows)
 	cmd := exec.Command(ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-i", video,
-		"-vf", vf, "-frames:v", "1", "-q:v", "4", out)
+		"-an", "-vf", vf, "-frames:v", "1", "-q:v", "4", out)
 	if msg, err := cmd.CombinedOutput(); err != nil {
 		return Strip{}, fmt.Errorf("strip.jpg を作れない（ffmpeg -vf %q）: %v\n%s", vf, err, msg)
 	}
