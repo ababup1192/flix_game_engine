@@ -40,6 +40,7 @@
   },
   "exempt": {
     "engine_tools/src/SoftRaster.flix::writePixelsPng::w": "w は欄の読みと Int32.max の 1 回で、画素ごとに書き写されても重さにならない",
+    "engine_full/src/full/VideoOut.flix::sizeInfoOf": "imageTextureInfo へ渡すだけで、表は imageTextureInfo が Ref を通してラムダの外に留めている",
     "engine_tools/src/HeadlessRender.flix::generatedTextureInfo": "imageTextureInfo へ渡すだけで、表は imageTextureInfo が Ref を通してラムダの外に留めている",
     "engine_tools/src/HeadlessRender.flix::imageTextureInfo": "Render.drawWith に関数で渡す API。表は Ref を通してラムダの外に留めてある（doc の WhyNot）",
     "engine/src/shader/ShaderGen/Internal/SpecKey.flix::namePairing": "返すラムダは rc の Ref を読み書きする比べで、組み立てる重い式は無い。呼び手は 2 つの木を比べる 1 回ごとに 1 度だけ呼ぶ",

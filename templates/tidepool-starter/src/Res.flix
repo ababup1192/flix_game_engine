@@ -52,7 +52,11 @@ mod Res {
           stages = stagesOf(docs#rules, docs#levels) }
 
     /// GPU に登録するアトラスの論理名（View の drawQuad と Main の withSpriteAtlases がこの名前で待ち合わせる）。
-    pub def atlasName(): String = "px"
+    def atlasName(): String = "px"
+
+    /// GPU と描き出しへ渡すアトラスの一覧（Main の withSpriteAtlases と SceneRender・VideoRender が同じ物を使う）。
+    pub def atlases(res: Res): List[{ texture = String, key = String, baked = PxSpriteAtlas.Baked }] =
+        { texture = atlasName(), key = res#atlasKey, baked = res#atlas } :: Nil
 
     /// Doc から遊べる面の列を組む（組めない面は飛ばして 1 行ずつ言う。LevelsDoc.boardsOf）。
     def stagesOf(rules: RulesDoc.Doc, levels: LevelsDoc.Doc): Vector[Stage] =

@@ -319,6 +319,10 @@ pub mod App {
     pub def withGeneratedTextures(f: w -> List[GeneratedTexture], app: App[w, ef]): App[w, ef] =
         App.App(App.Internal.RecFields.mapLook(g -> { generatedTextures = f | g }, rec(app)))
 
+    /// withSpriteAtlases に渡す一覧を、withGeneratedTextures と同じ作った絵の形にする（画面なしの描き出しが同じ一覧を RenderConfig へ載せる時に使う）。
+    pub def generatedOfAtlases(uploads: List[AtlasUpload]): List[GeneratedTexture] =
+        uploads |> List.map(a -> { name = a#texture, key = a#key, image = PxSpriteAtlas.toImage(a#baked) })
+
     /// world の 1 コマで GPU に置く、作った絵の一覧（withSpriteAtlases の絵 + withGeneratedTextures の絵。同じ名前は後の方）。
     /// 画面なしの描き出しが実機と同じ絵を得る口で、空の画素の絵は含めない。
     pub def generatedTexturesOf(app: App[w, ef], world: w): List[GeneratedTexture] =
@@ -1024,10 +1028,12 @@ pub mod App {
 
     /// 1 コマの Pass の計画（withPassPlan の計画に withPostStack の Pass を足した物）と画面の絵（後がけを掛けた物）。
     /// 実機の毎コマと同じ物で、画面なしの描き出しが App から同じ絵を組む口。問題の知らせは base の warnOnce へ。
+    /// generated = そのコマで GPU に置く作った絵（generatedTexturesOf）。RenderConfig#generated へそのまま載せる。
     pub def buildFrame(app: App[w, ef], design: Vec2.Vec2, base: ViewCtx, world: w,
-                       toItems: (ViewCtx, w) -> List[Render.PlacedItem] \ ef): { plan = Render.PassPlan, items = List[Render.PlacedItem] } \ ef =
+                       toItems: (ViewCtx, w) -> List[Render.PlacedItem] \ ef):
+            { plan = Render.PassPlan, items = List[Render.PlacedItem], generated = List[GeneratedTexture] } \ ef =
         let frame = App.Internal.Paint.buildFrame(app, design, base, world, toItems);
-        { plan = frame#plan, items = frame#items }
+        { plan = frame#plan, items = frame#items, generated = generatedTexturesOf(app, world) }
 
     /// 一時停止を抜ける地点: スクラブで表示していた瞬間の World を現在とし、
     /// 履歴とフレーム番号もそこを基準に数え直す（未来側の履歴は捨てる）。

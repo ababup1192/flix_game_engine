@@ -36,7 +36,11 @@ mod Res {
 
     /// GPU に登録するアトラスの論理名（View の drawQuad と Main の withSpriteAtlases が
     /// この名前で待ち合わせる）。
-    pub def atlasName(): String = "px"
+    def atlasName(): String = "px"
+
+    /// GPU と描き出しへ渡すアトラスの一覧（Main の withSpriteAtlases と SceneRender・VideoRender が同じ物を使う）。
+    pub def atlases(res: Res): List[{ texture = String, key = String, baked = PxSpriteAtlas.Baked }] =
+        { texture = atlasName(), key = res#atlasKey, baked = res#atlas } :: Nil
 
     /// 「中の色 → (明るい色, 暗い色)」の対応。文字は sprite.json の legend に合わせる。
     /// 色そのものでなく文字の並びなので、これは絵の構造 = コード側に置く。

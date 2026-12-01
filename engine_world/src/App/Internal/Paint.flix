@@ -142,9 +142,7 @@ pub mod App.Internal.Paint {
     /// 大きさが違えば 1 枚ずつ GPU に置き去りになる。空の画素の絵は載せない。
     pub def generatedTexturesIn(r: App.Rec[w, ef], world: w): List[App.GeneratedTexture] =
         let look = App.Internal.RecFields.lookOf(r);
-        let fromAtlases = (look#spriteAtlases)(world)
-            |> List.map(a -> { name = a#texture, key = a#key, image = PxSpriteAtlas.toImage(a#baked) });
-        List.append(fromAtlases, (look#generatedTextures)(world))
+        List.append(App.generatedOfAtlases((look#spriteAtlases)(world)), (look#generatedTextures)(world))
             |> List.foldLeft((acc, t) -> Map.insert(t#name, t, acc), Map.empty())
             |> Map.valuesOf
             |> List.filter(t -> t#image#width > 0 and t#image#height > 0)

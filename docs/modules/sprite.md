@@ -13,6 +13,7 @@
 | ドット絵の塗りに光を当てる（ふち光・接地影・ディザ・地肌の粒） | PxShade（実例: `templates/game-starter/src/ThemeDoc.flix`） |
 | ドット絵を握るところで回す・左上でそろえて並べる | PxSprite.drawQuadTurned / drawQuadTopLeft |
 | 生成したドット絵アトラスを名前付きテクスチャとして使う（1 体 = 1 クアッド） | App.withSpriteAtlases（実例: `templates/tidepool-starter/src/Main.flix`） |
+| コードで作った画素を名前付きテクスチャとして使う（一覧から外れた名前は捨てる・描き出しは RenderConfig#generated） | App.withGeneratedTextures / App.generatedTexturesOf / HeadlessRender.generatedTextureInfo |
 | ドット絵の輪郭をにじませない（カメラと頂点を画素の升目に載せる） | App.withPixelSnap / Render.snapped（実例: `templates/rpg-starter/src/Game.flix`） |
 
 ## モジュール 1 行紹介

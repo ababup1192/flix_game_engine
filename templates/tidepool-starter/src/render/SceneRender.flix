@@ -64,22 +64,12 @@ mod SceneRender {
         discard (new File(outDir)).mkdirs();
         let atlas = HeadlessFont.buildUiAtlas(ttf(), ttf());
         let res = Res.build(run { Controls.loadDocs() } with Fs.FileRead.runWithIO);
-        let (cfg, texInfo) = withAtlasOf(cfgOf(outDir, atlas, ThemeDoc.rec(res#theme)#bg), res);
+        let generated = App.generatedOfAtlases(Res.atlases(res));
+        let cfg = { generated = generated | cfgOf(outDir, atlas, ThemeDoc.rec(res#theme)#bg) };
+        let texInfo = HeadlessRender.generatedTextureInfo(generated);
         let ctx = App.viewCtxOf(atlas, design());
         Shots.names() |> List.filter(keep) |> List.filterMap(name ->
             Shots.worldOf(name, res) |> Option.map(w -> shoot(cfg, texInfo, ctx, res, w, name)))
-
-    /// 実機が GPU へ上げるのと同じアトラスの画素を PNG に落とし、「そこから貼れる cfg」と
-    /// texInfo を返す（描き出しは PNG からしか絵を読めない）。View が drawQuad で貼るので、
-    /// これを通さないとドット絵が仮色の板になる。
-    /// 置き場所は生成先でなく debug/ に固定する — gallery/ に混ぜると、絵の顔ぶれを
-    /// 突き合わせる reference-check が「増えた絵」として落とす。
-    def withAtlasOf(cfg: HeadlessRender.RenderConfig, res: Res.Res):
-            (HeadlessRender.RenderConfig, String -> Option[GameEngine.TextureInfo]) \ IO =
-        let images = PxSpriteAtlas.asImages(
-            { texture = Res.atlasName(), baked = res#atlas } :: Nil);
-        ({ texturePath = HeadlessRender.imagePngs("debug", images) | cfg },
-         HeadlessRender.imageTextureInfo(images))
 
     /// 1 場面を PNG に生成し、生成したファイルパスを返す。
     /// 宣言シェーダーの面は draw に渡さず（渡すと代表色のベタ塗りになる）、

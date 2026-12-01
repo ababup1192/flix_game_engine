@@ -106,6 +106,12 @@ pub mod VideoOut {
     /// ファイルの無い絵（ドット絵のアトラス）。SoftRaster へは PNG に落として texturePath で、GPU へは画素で載せる。
     pub type alias Image = { name = String, width = Int32, height = Int32, pixelAt = (Int32, Int32) -> Int32 }
 
+    /// ファイルの無い絵（images）と作った絵（soft#generated）の「名前 → 寸法」を引く関数（Render.drawWith に渡す）。
+    def sizeInfoOf(video: Video[w]): String -> Option[{ id = GpuHandle.TextureId, width = Float64, height = Float64 }] =
+        HeadlessRender.imageTextureInfo(List.append(
+            video#images |> List.map(img -> { name = img#name, width = img#width, height = img#height }),
+            video#soft#generated |> List.map(g -> { name = g#name, width = g#image#width, height = g#image#height })))
+
     /// 1 本の動画。soft = SoftRaster の設定（design・scale・地の色・字・絵のパス）、softFonts = SoftRaster の字のアトラス
     /// （名前 → HeadlessFont のアトラス）、scene = 字のアトラスの引き口 → World → 絵（GPU では GL のアトラスで呼ぶ）、
     /// wanted = 書くコマ（一部だけ描き直す口。全部でない時は SoftRaster で塗る）。
@@ -228,11 +234,11 @@ pub mod VideoOut {
                     case Some((_, sc)) => Some({ id = GpuHandle.wrapTextureId(0),
                                                  width = sc#rect#size#x * Int32.toFloat64(cfg#scale),
                                                  height = sc#rect#size#y * Int32.toFloat64(cfg#scale) })
-                    case None          => HeadlessRender.imageTextureInfo(video#images)(name)
+                    case None          => sizeInfoOf(video)(name)
                 };
                 let withBaked = Map.foldLeftWithKey((acc, name, entry) -> Map.insert(name, fst(entry), acc), cfg#texturePath, baked);
                 (List.append(pasted, Render.withoutScenes3d(Render.withoutShaders(items0))), Nil, infoOf, withBaked)
-            } else (Render.withoutScenes3d(Render.withoutShaders(items0)), Render.shaderSurfaces(items0), HeadlessRender.imageTextureInfo(video#images), cfg#texturePath);
+            } else (Render.withoutScenes3d(Render.withoutShaders(items0)), Render.shaderSurfaces(items0), sizeInfoOf(video), cfg#texturePath);
         let (drawables, polygons) = Render.drawWith(info, items);
         let req = { drawables = drawables, polygons = polygons,
                     design = cfg#design, scale = cfg#scale, background = cfg#background,
@@ -271,7 +277,7 @@ pub mod VideoOut {
                     design = cfg#design, scale = cfg#scale, background = cfg#background,
                     texturePath = cfg#texturePath, fontTtf = cfg#fontTtf,
                     fontAtlas = cfg#fontAtlas, outPath = "",
-                    shapeAntialias = cfg#shapeAntialias, textAntialias = cfg#textAntialias, scenes = Nil };
+                    shapeAntialias = cfg#shapeAntialias, textAntialias = cfg#textAntialias, scenes = Nil, generated = cfg#generated };
         let full = SoftRaster.renderToImageCached(req, sc :: Nil, video#extraFonts, Map.empty(), warnLog, textures);
         // 面の位置と大きさは design px。書き出した絵は出力の画素なので scale 倍で切り抜く。
         let px = v -> roundInt(v * Int32.toFloat64(cfg#scale));
@@ -358,7 +364,7 @@ pub mod VideoOut {
     def passImages(video: Video[w], warn: String -> Unit \ IO, frame: DrawHash.Frame, plan: Render.PassPlan): Map[String, SoftRaster.PassImage] \ IO =
         if (List.isEmpty(plan#passes)) Map.empty()
         else {
-            let prepared = Render.passSpecsOf(HeadlessRender.imageTextureInfo(video#images), plan);
+            let prepared = Render.passSpecsOf(sizeInfoOf(video), plan);
             prepared#issues |> List.forEach(issue -> warn("[video] pass: ${issue}"));
             HeadlessRender.passImagesOf({ texturePath = frame#req#texturePath | video#soft }, video#extraFonts, Map.empty(), prepared#specs)
         }
@@ -392,7 +398,8 @@ pub mod VideoOut {
     // WhyNot: ファイルの無い絵（video#images）を WebGPU へ上げない — 上げる口が GpuOffscreen に無く、使うのはドット絵の動画（全部のコマを GL で塗る道）だけ。
     def openWebGpu(video: Video[w]): Result[String, GpuOffscreen.Session] \ IO =
         let cfg = video#soft;
-        if (not List.isEmpty(video#images)) Err("ファイルの無い絵（${Int32.toString(List.length(video#images))} 枚）を WebGPU へ上げる口が無い")
+        let files = List.length(video#images) + List.length(video#soft#generated);
+        if (files > 0) Err("ファイルの無い絵（${Int32.toString(files)} 枚）を WebGPU へ上げる口が無い")
         else match run { ProjectLoader.loadProject(".") } with Fs.FileRead.runWithIO {
             case Err(why)   => Err("project.json を読めない: ${why}")
             case Ok(loaded) => GpuOffscreen.openWebGpuOnly({ config = { clearColor = cfg#background | sizedConfig(cfg#design, loaded#config) }, scale = cfg#scale })
@@ -521,6 +528,8 @@ pub mod VideoOut {
             let argb = Vector.range(0, w * img#height) |> Vector.map(k -> pixelAt(Int32.modulo(k, w), k / w));
             GlOffscreen.uploadImage(session, img#name, "video:${img#name}", w, img#height, argb)
         });
+        video#soft#generated |> List.forEach(g ->
+            GlOffscreen.uploadImage(session, g#name, "video:${g#name}:${g#key}", g#image#width, g#image#height, g#image#argb));
         match startEncoders(settings#ffmpeg, video, width, height) {
             case Err(why) => Err(why)
             case Ok(procs) =>

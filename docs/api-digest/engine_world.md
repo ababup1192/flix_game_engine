@@ -182,6 +182,8 @@
   `pub def withSpriteAtlases(f: w -> List[AtlasUpload], app: App[w, ef]): App[w, ef]`
 - コードで作った画素を、名前付きテクスチャとして使えるようにする（地形のむら・ミニマップ・マスクなど）。
   `pub def withGeneratedTextures(f: w -> List[GeneratedTexture], app: App[w, ef]): App[w, ef]`
+- withSpriteAtlases に渡す一覧を、withGeneratedTextures と同じ作った絵の形にする（画面なしの描き出しが同じ一覧を RenderConfig へ載せる時に使う）。
+  `pub def generatedOfAtlases(uploads: List[AtlasUpload]): List[GeneratedTexture]`
 - world の 1 コマで GPU に置く、作った絵の一覧（withSpriteAtlases の絵 + withGeneratedTextures の絵。同じ名前は後の方）。
   `pub def generatedTexturesOf(app: App[w, ef], world: w): List[GeneratedTexture]`
 - 「1 度だけ GPU に生成して使い回す静的な絵」を 1 層で宣言する（id が "" の withStaticLayers と同じ）。key は静的な中身を決める全入力を
@@ -357,7 +359,7 @@
 - ViewCtx を 1 つ受けて、view・hudView・視差レイヤの絵に camera を掛けて 1 コマぶん並べる（窓なしで呼べる）。
   `pub def buildSceneItems(app: App[w, ef], design: Vec2.Vec2, base: ViewCtx, world: w, toItems: (ViewCtx, w) -> List[Render.PlacedItem] \ ef): List[Render.PlacedItem] \ ef`
 - 1 コマの Pass の計画（withPassPlan の計画に withPostStack の Pass を足した物）と画面の絵（後がけを掛けた物）。
-  `pub def buildFrame(app: App[w, ef], design: Vec2.Vec2, base: ViewCtx, world: w, toItems: (ViewCtx, w) -> List[Render.PlacedItem] \ ef): { plan = Render.PassPlan, items = List[Render.PlacedItem] } \ ef`
+  `pub def buildFrame(app: App[w, ef], design: Vec2.Vec2, base: ViewCtx, world: w, toItems: (ViewCtx, w) -> List[Render.PlacedItem] \ ef): { plan = Render.PassPlan, items = List[Render.PlacedItem], generated = List[GeneratedTexture] } \ ef`
 - 時間スクラブ用に持ち回す直近の World の数（60fps で約 30 秒）。
   `pub def historyLimit(): Int32`
 - 開発の道具（リモートデバッグの命令口・ゲームの名簿・flow の記録・ヒッチの見張り・Doc の保存検知・F8 の注釈の書き出し・

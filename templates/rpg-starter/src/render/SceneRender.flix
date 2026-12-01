@@ -69,11 +69,10 @@ mod SceneRender {
         let atlas = HeadlessFont.buildUiAtlas(ttf(), ttf());
         let res = run { Res.load() } with Fs.FileRead.runWithIO;
         let ctx = App.viewCtxOf(atlas, design());
-        let images = PxSpriteAtlas.asImages(Res.atlases(res));
-        // WhyNot: アトラスの PNG を gallery/ に置かない — 描いた場面の顔ぶれに混ざり、reference-check が「増えた絵」と読む。
-        let cfg = { texturePath = HeadlessRender.imagePngs("debug", images)
+        let generated = App.generatedOfAtlases(Res.atlases(res));
+        let cfg = { generated = generated
                     | cfgOf(outDir, atlas, Palette.resolve(res#palette, "ink")) };
-        let texInfo = HeadlessRender.imageTextureInfo(images);
+        let texInfo = HeadlessRender.generatedTextureInfo(generated);
         Shots.names() |> List.filter(keep) |> List.filterMap(name ->
             Shots.worldOf(name, res) |> Option.map(w -> {
                 let (drawables, polygons) = Render.drawWith(texInfo, worldItems(ctx, res, w));

@@ -13,8 +13,7 @@ def main(): Unit \ IO =
             App.loadAndLaunch(() -> {
                 Game.app(Controls.loadDocs())
                     // ドット絵を作った 1 枚を GPU へ上げる（鍵が同じ間は上げ直さない）。
-                    |> App.withSpriteAtlases(Resources.read((res, _) ->
-                        { texture = Res.atlasName(), key = res#atlasKey, baked = res#atlas } :: Nil))
+                    |> App.withSpriteAtlases(Resources.read((res, _) -> Res.atlases(res)))
                     // 動かない絵（画面の縁の枠）は 1 度だけ GPU に作り、鍵が変わるまで使い回す。
                     |> App.withStaticLayer(Resources.read((res, _) -> View.staticKey(res#theme)),
                                            Resources.read((res, _) -> View.frameBorder(res#theme)))

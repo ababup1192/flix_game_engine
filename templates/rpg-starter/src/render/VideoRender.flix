@@ -127,17 +127,16 @@ mod VideoRender {
             case None    => bug!("[video] 撮るコマが無い")
         };
         let res = Resources.read((r, _) -> r, first);
-        let images = PxSpriteAtlas.asImages(Res.atlases(res));
         let design = WindowView.design();
         // ドット絵なので面の縁も字の縁もならさない（SceneRender と同じ設定）。
         let soft = { design = design, scale = size#scale, background = Palette.resolve(res#palette, "ink"),
                      fontTtf = ttf, fontAtlas = atlas, outDir = outDir(),
                      frameW = pixels(design#x, size#scale), frameH = pixels(design#y, size#scale),
-                     texturePath = HeadlessRender.imagePngs("debug", images),
+                     generated = App.generatedOfAtlases(Res.atlases(res)),
                      shapeAntialias = false, textAntialias = false | HeadlessRender.defaults() };
         let painter = VideoOut.writeFrames(settings,
             { outDir = outDir(), fps = size#fps, soft = soft, softFonts = _ -> atlas, extraFonts = Map.empty(),
-              images = images, scene = sceneOf, wanted = _ -> true, bakeSurfaces = false, encoders = Nil },
+              images = Nil, scene = sceneOf, wanted = _ -> true, bakeSurfaces = false, encoders = Nil },
             worlds);
         println("[video] コマ: ${outDir()}（${painter}）")
 
