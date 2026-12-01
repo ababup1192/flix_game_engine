@@ -160,7 +160,8 @@ TEST_DIRS := $(ENGINE_DIR) $(LAYER_DIRS)
 # 1 つのパッケージ ($$dir) のテストを流す形 (test・test-<名前> が共有する)。
 PKG_TEST = (cd "$$dir" && "$(CURDIR)/bin/with-sample-tests" . "$(FLIX_TEST)" test)
 # WhyNot: JOBS と ALL をシェルの環境から受けない — 環境に JOBS がある機械で make test が黙って並列になる。コマンド行から来た時だけ効かせる。
-TEST_JOBS := $(if $(filter command line,$(origin JOBS)),$(JOBS),1)
+# 既定は 8（12 コア・64 GB の機械で JOBS=6・8・12 を測り、8 で最遅のパッケージ 1 本の時間に届き、12 は JVM が 10 本同時になってメモリだけ 1.5 倍になった）。逐次は JOBS=1。
+TEST_JOBS := $(if $(filter command line,$(origin JOBS)),$(JOBS),8)
 # PKGS="<名前…>" は選んだパッケージだけ（名前の引き方は test-% と同じ。bin/fge test-select が束ねる）。
 TEST_PKGS := $(if $(filter command line,$(origin PKGS)),$(PKGS))
 TEST_PKG_DIR = $(if $(filter $(1),$(LAYER_PKGS)),$(LAYER_ROOT)/$(1),$(if $(wildcard templates/$(1)/flix.toml),templates/$(1),$(if $(wildcard bench/$(1)/flix.toml),bench/$(1),$(if $(wildcard $(1)/flix.toml),$(1)))))
@@ -174,7 +175,7 @@ TEST_UNKNOWN_PKGS := $(strip $(foreach p,$(TEST_PKGS),$(if $(call TEST_PKG_DIR,$
 # 「1 本も走っていないのに green」の偽陽性は実行数ガードで落とす。
 # WhyNot: 逐次も xargs -P 1 にしない — xargs は子が非 0 で返しても次へ進み、最初の赤で止まらない。
 .PHONY: test
-test: sync-layers ## [ALL=1] [JOBS=<数>] | engine と 3 層のテスト（ALL=1 でテンプレートとテストを持つ bench も・JOBS で並べて流す。並列のログは .test-logs/）
+test: sync-layers ## [ALL=1] [JOBS=<数>] | engine と 3 層のテスト（ALL=1 でテンプレートとテストを持つ bench も・既定は 8 本並べる・JOBS=1 で逐次。並列のログは .test-logs/）
 	@case "$(TEST_JOBS)" in ''|0|*[!0-9]*) echo "[test] JOBS は 1 以上の数にする（JOBS=$(TEST_JOBS)）"; exit 2;; esac; \
 	$(if $(and $(TEST_PKGS),$(filter command line,$(origin ALL))),echo "[test] PKGS と ALL は一緒に使えない"; exit 2;) \
 	$(if $(TEST_UNKNOWN_PKGS),echo "[test] 知らないパッケージ（flix.toml が無い）: $(TEST_UNKNOWN_PKGS)"; exit 2;) \
@@ -208,10 +209,10 @@ test: sync-layers ## [ALL=1] [JOBS=<数>] | engine と 3 層のテスト（ALL=1
 	echo "[test] all green ($$ran packages)"
 
 # リリースの門の全量（テンプレートを含む・並列）。逐次に倒すのは make release JOBS=1。
-OLD_PAR_JOBS := $(or $(TEST_PAR_JOBS),6)# 古い書き方: TEST_PAR_JOBS は 1 リリース後に消す
+OLD_PAR_JOBS := $(or $(TEST_PAR_JOBS),8)# 古い書き方: TEST_PAR_JOBS は 1 リリース後に消す
 RELEASE_TEST_JOBS = $(or $(if $(filter command line,$(origin JOBS)),$(JOBS)),$(OLD_PAR_JOBS))
 .PHONY: test-release
-test-release: ### [JOBS=6] | リリースの門のテスト（make test ALL=1 JOBS=6 と同じ）
+test-release: ### [JOBS=8] | リリースの門のテスト（make test ALL=1 と同じ）
 	@$(MAKE) --no-print-directory test ALL=1 JOBS=$(RELEASE_TEST_JOBS)
 
 # 古い書き方: test-par・test-all・test-par-all は 1 リリース後に消す
@@ -430,6 +431,9 @@ webgpu-v1-check: ### | WebGPU の 2D の描き手の PC の門（画面なしの
 # 既定の頁の renderer に webgpu: が無い・webgl2 の頁か WebGPU の無い頁の renderer に webgpu: がある・WebGL2 の絵と違う・console の誤りがある、のどれかで exit 1。
 # PC の WebGPU (make webgpu-v1-check の w1) があれば、それとも比べる (alpha は見ない)。書き出しを省くなら WEB_EXPORT=off。先に make sync-engine-full-web。
 WEBGPU_V1_WEB := $(WEBGPU_V1_OUT)/web
+# 書き出しは web-load-check-2d と同じ場所・同じ旗（--draft --no-browser-check --reuse）で、指紋が同じなら 2 本目は使い回す（約 1 分 15 秒の TeaVM を 1 回にする）。
+# WhyNot: この門だけ別の置き場・別の旗で書き出さない — 指紋の入力（--out・--draft・--no-browser-check）が分かれて、同じ rpg-starter を 2 回組む。
+WEBGPU_V1_PAGE = $(WEB_LOAD_OUT)/rpg-starter
 # $(call web-renderer-is,<web-capture のログ>,webgpu|webgl2) は頁が名乗った描き手が合うかの shell の式（webgpu-v1-check-web と web-load-check）。
 # WhyNot: webgl2 を「webgpu: が無い」だけで見ない — 撮れずに renderer の行が無いログでも通る。
 # WEB_CONSOLE_ALLOW は web-capture --console-errors で数えない行（WebFs が saves/ の外へ書かない知らせだけ。ブラウザ版に行き先が無いのは作りの通り）。
@@ -439,14 +443,16 @@ web-renderer-is = { if [ "$(2)" = webgpu ]; then grep -q 'renderer: webgpu:' $(1
 # WhyNot: /bin/sh に任せない — pipefail を持たない sh（古い dash など）では撮れなかった回が通る。
 webgpu-v1-check-web: SHELL := /bin/bash
 webgpu-v1-check-web: ### [WEB_EXPORT=off] | 同じ門のブラウザ版（rpg-starter の 6 コマ目を webgl2・既定の WebGPU・WebGPU の無い頁で撮って比べる）
-	@# WhyNot: 既定の縮めた字のアトラス（fontAtlasScale 0.5）で PC と比べない — 距離場の辺が半分で、字の縁が PC の絵と数百画素ずれる。縮める道は上の gl・nogpu どうしの比べが通る。
-	@if [ "$(WEB_EXPORT)" != off ]; then bin/fge export-web templates/rpg-starter --out $(WEBGPU_V1_WEB)/rpg --font-atlas-scale 1; fi
-	@page=$(WEBGPU_V1_WEB)/rpg; { sed -n 1,3p $$page/index.html; cat bench/webgpu_v1/web/nogpu-head.html; sed -n '4,$$p' $$page/index.html; } > $$page/nogpu.html
+	@# WhyNot: 既定の縮めた字のアトラス（fontAtlasScale 0.5）で PC と比べない — 距離場の辺が半分で、字の縁が PC の絵と数百画素ずれる。縮める道は上の gl・nogpu どうしの比べが通る。旗が指紋に入るので web-load-check-2d の書き出しとは使い回さない。
+	@mkdir -p $(WEBGPU_V1_WEB) $(WEB_LOAD_OUT)
+	@if [ "$(WEB_EXPORT)" != off ]; then bin/fge export-web templates/rpg-starter --out $(WEBGPU_V1_PAGE) --work $(CURDIR)/$(WEB_LOAD_OUT)/rpg-starter-work --draft --no-browser-check --reuse --font-atlas-scale 1 > $(WEB_LOAD_OUT)/rpg-starter-export.log 2>&1 \
+		|| { tail -30 $(WEB_LOAD_OUT)/rpg-starter-export.log; echo "[webgpu-v1-check-web] rpg-starter をブラウザ版へ書き出せない ($(WEB_LOAD_OUT)/rpg-starter-export.log)"; exit 1; }; fi
+	@page=$(WEBGPU_V1_PAGE); { sed -n 1,3p $$page/index.html; cat bench/webgpu_v1/web/nogpu-head.html; sed -n '4,$$p' $$page/index.html; } > $$page/nogpu.html
 	@# WhyNot: 前の回の絵と記録を残したまま撮らない — 撮れなかった回に前の絵で比べて緑になる。
 	@rm -f $(WEBGPU_V1_WEB)/gl.png $(WEBGPU_V1_WEB)/gl.log $(WEBGPU_V1_WEB)/webgpu.png $(WEBGPU_V1_WEB)/webgpu.log $(WEBGPU_V1_WEB)/nogpu.png $(WEBGPU_V1_WEB)/nogpu.log
 	@set -e -o pipefail; for row in "gl|index.html|capture:6,deferred:all,webgl2" "webgpu|index.html|capture:6,deferred:all" "nogpu|nogpu.html|capture:6,deferred:all"; do \
 		IFS='|' read -r name url dev <<< "$$row"; \
-		bin/fge web-capture "$$url" $(WEBGPU_V1_WEB)/$$name.png --dir $(WEBGPU_V1_WEB)/rpg --dev "$$dev" --size 640x600 --wait 90 --console-errors --console-allow $(WEB_CONSOLE_ALLOW) | tee $(WEBGPU_V1_WEB)/$$name.log \
+		bin/fge web-capture "$$url" $(WEBGPU_V1_WEB)/$$name.png --dir $(WEBGPU_V1_PAGE) --dev "$$dev" --size 640x600 --wait 90 --console-errors --console-allow $(WEB_CONSOLE_ALLOW) | tee $(WEBGPU_V1_WEB)/$$name.log \
 			|| { echo "[webgpu-v1-check-web] $$name を撮れなかった ($(WEBGPU_V1_WEB)/$$name.log)"; exit 1; }; \
 	done
 	@$(call web-renderer-is,$(WEBGPU_V1_WEB)/webgpu.log,webgpu) || { echo "[webgpu-v1-check-web] 既定の頁が WebGPU で描いていない"; exit 1; }
@@ -460,6 +466,11 @@ webgpu-v1-check-web: ### [WEB_EXPORT=off] | 同じ門のブラウザ版（rpg-st
 		bin/fge pixel-diff $(WEBGPU_V1_WEB)/webgpu.png $(WEBGPU_V1_OUT)/w1/rpg-starter__title/frame-6.png --ignore-alpha \
 			--name rpg-starter__title-web-vs-pc --tolerance $(WEBGPU_V1_TOL) --out $(WEBGPU_V1_WEB)/diff-web-vs-pc.png; \
 	else echo "[webgpu-v1-check-web] PC の WebGPU の絵が無いので比べない (先に make webgpu-v1-check)"; fi
+	@# 2D の wasm の大きさ・シェーダーの木・telemetry の組がリリースの門から消えないよう、同じ書き出しをここで見る（web-load-check-2d はリリースの門から外した）。
+	@bin/web-size-check.sh rpg-starter $(WEBGPU_V1_PAGE)
+	@bin/web-shader-tree-check.sh rpg-starter $(WEBGPU_V1_PAGE)
+	@bin/web-telemetry-tree-check.sh rpg-starter $(WEBGPU_V1_PAGE)
+	@rm -f $(WEBGPU_V1_PAGE)/nogpu.html
 	@echo "[webgpu-v1-check-web] OK"
 
 # 3D のゲームをブラウザ版へ書き出し、ヘッドレスの Chrome の WebGPU と WebGL2 の頁で数コマ描けて、console の誤りが 0 件かを見る。
@@ -490,7 +501,7 @@ web-load-check: ### [WEB_LOAD_GAMES=<ゲーム…>] [WEB_EXPORT=off] | 3D のテ
 	@set -e -o pipefail; for game in $(WEB_LOAD_GAMES); do \
 		name=$$(basename $$game); dir=$(WEB_LOAD_OUT)/$$name; \
 		if [ "$(WEB_EXPORT)" != off ]; then \
-			bin/fge export-web $$game --out $$dir --work $(CURDIR)/$(WEB_LOAD_OUT)/$$name-work --draft --no-browser-check > $(WEB_LOAD_OUT)/$$name-export.log 2>&1 \
+			bin/fge export-web $$game --out $$dir --work $(CURDIR)/$(WEB_LOAD_OUT)/$$name-work --draft --no-browser-check --reuse > $(WEB_LOAD_OUT)/$$name-export.log 2>&1 \
 				|| { tail -30 $(WEB_LOAD_OUT)/$$name-export.log; echo "[web-load-check] $$name をブラウザ版へ書き出せない ($(WEB_LOAD_OUT)/$$name-export.log)"; exit 1; }; \
 			bin/web-budget-check.sh $$name $(WEB_LOAD_OUT)/$$name-export.log; \
 		fi; \
@@ -538,7 +549,7 @@ web-size-update: ### [WEB_LOAD_GAMES=<ゲーム…>] [WEB_EXPORT=off] | web-load
 		name=$$(basename $$game); dir=$(WEB_LOAD_OUT)/$$name; \
 		if [ "$(WEB_EXPORT)" != off ]; then \
 			mkdir -p $(WEB_LOAD_OUT); \
-			bin/fge export-web $$game --out $$dir --work $(CURDIR)/$(WEB_LOAD_OUT)/$$name-work --draft --no-browser-check > $(WEB_LOAD_OUT)/$$name-export.log 2>&1; \
+			bin/fge export-web $$game --out $$dir --work $(CURDIR)/$(WEB_LOAD_OUT)/$$name-work --draft --no-browser-check --reuse > $(WEB_LOAD_OUT)/$$name-export.log 2>&1; \
 		fi; \
 		bin/web-size-check.sh $$name $$dir --update; \
 	done
@@ -774,8 +785,16 @@ go-test: ### [PKG=<名前>,…] [FRESH=<名前>,…] | go/ のテスト（PKG �
 	$(if $(FRESH),&& CGO_ENABLED=0 go test -count=1 $(call GO_PKG_PATHS,$(FRESH)))
 
 .PHONY: go-test-full
-go-test-full: ### | go/ のテストの全部を cache なし（-count=1）で 1 回（リリースの門。作業中の go-test が cache に任せる tape の Chrome・ffmpeg の版の変化もここで拾う）
-	@cd go && CGO_ENABLED=0 go test -count=1 ./...
+# 前のリリースのタグから go/ に差が無い時は cache ありで流し、外の Chrome・ffmpeg・cwebp を起こす所（main・cdp・tape・migrate・compare）だけ cache なしで流す。
+# WhyNot: 差が無い時の全部を cache なしにしない — go のソースが同じなら結果も同じで、変わりうるのは外の道具の版だけ。その版は go の test cache が追わないので、外を起こす所だけ毎回流し直す。
+go-test-full: ### | go/ のテスト（リリースの門。前のタグから go/ に差があれば全部 cache なし・無ければ cache あり＋外の Chrome・ffmpeg を起こす所だけ cache なし）
+	@cd go && last=$$(git describe --tags --abbrev=0 2>/dev/null); \
+	if [ -n "$$last" ] && git diff --quiet "$$last" -- . ; then \
+		echo "[go-test-full] $$last から go/ に差が無いので、外の道具を起こす所だけ cache なし"; \
+		CGO_ENABLED=0 go test ./... && CGO_ENABLED=0 go test -count=1 . ./internal/cdp/... ./internal/tape/... ./internal/migrate/... ./internal/compare/...; \
+	else \
+		CGO_ENABLED=0 go test -count=1 ./...; \
+	fi
 
 # arm64 の Mac で x86-64 の結果を確かめる（Rosetta）。arm64 は a*b+c を FMA にまとめることがあり、
 # 包み忘れると境目の画素だけが Mac と Windows でずれる（px の積は float64(…) か dot で包む）。
@@ -1239,7 +1258,9 @@ studio-parity: ### [STUDIO=<パス>|none] | Studio の check-agents-parity を�
 # web-load-check も一員 — 3D のブラウザ版が TeaVM に無いメソッドで落ちても、テストと PC の門には出ない（0.117.0 の前の Float.float16ToFloat）。
 # 画面を開く門（SUITE=gui の中身）も入れる。ledgerに同じ木の緑があれば飛ばせるので、手で 1 回流してから release へ進む二度手間を無くす。
 # WhyNot: 画面を開く門を release の外に置かない — 手で流す手順が 1 つ残り、同じ木の門を 2 回流すことになる。
-RELEASE_GATES := release-guard sync $(RELEASE_TEST) gl-parity web-load-check web-load-check-2d go-test-full determinism gl-capture-check smoke-devtools webgpu-v1-check-web physics2d-same web-telemetry-check
+# 同時に流す門の数（gates.json の writes を宣言して重ならない門が続く所だけ並ぶ。GATE_JOBS=1 で全部順に）。
+GATE_JOBS ?= 3
+RELEASE_GATES := release-guard sync $(RELEASE_TEST) gl-parity web-load-check go-test-full determinism gl-capture-check smoke-devtools webgpu-v1-check-web physics2d-same web-telemetry-check
 .PHONY: release
 release: release-verify ### [JOBS=1] | release-verify と同じ
 
@@ -1250,7 +1271,7 @@ RELEASE_MARKER := release/verified.txt
 .PHONY: release-verify
 release-verify: ## [STUDIO=none] [JOBS=1] [FRESH=1] | リリースの門を手元で通し（同じ木で緑の門はledgerから使う）、通した commit を release/verified.txt に書く（公開は CI の release-publish）
 	@mkdir -p $(dir $(RELEASE_MARKER)) build/gates
-	@bin/fge gates --run "$(RELEASE_GATES)" --fail-fast --report build/gates/release-report.txt $(if $(FRESH),--fresh) -- $(foreach v,JOBS STUDIO,$(if $(filter command line,$(origin $(v))),$(v)=$($(v))))
+	@bin/fge gates --run "$(RELEASE_GATES)" --fail-fast --jobs $(GATE_JOBS) --report build/gates/release-report.txt $(if $(FRESH),--fresh) -- $(foreach v,JOBS STUDIO,$(if $(filter command line,$(origin $(v))),$(v)=$($(v))))
 	@printf 'version %s\nsha %s\ngates %s\nused %s\nran %s\nat %s\n' "$(VERSION)" "$(RELEASE_SHA)" "$(RELEASE_GATES)" \
 	  "$$(sed -n 's/^used //p' build/gates/release-report.txt)" "$$(sed -n 's/^ran //p' build/gates/release-report.txt)" "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" > $(RELEASE_MARKER)
 	@echo "[release-verify] v$(VERSION) の門を $(RELEASE_SHA) で通しました（印: ledgerから使った門 / 流した門を分けて書いてあります）。次は:"
@@ -1663,7 +1684,7 @@ verify: ## SUITE=<名前> [DRY=1] [ARGS="K=V …"] [SINCE=<ref>] [GUI=1] [FRESH=
 	@if [ -z "$(SUITE)" ]; then bin/fge gates --suites; exit 0; fi; \
 	if [ "$(SUITE)" = affected ] && [ -n "$$(find go -type f -newer bin/fge-go 2>/dev/null | head -1)" ]; then \
 	  echo "[verify] go/ が bin/fge-go より新しいので、選ぶ前に go-build"; $(MAKE) --no-print-directory go-build || exit 1; fi; \
-	bin/fge gates --suite "$(SUITE)" $(if $(DRY),--dry-run) $(if $(SINCE),--since "$(SINCE)") $(if $(GUI),--gui) $(if $(FRESH),--fresh) -- $(ARGS)
+	bin/fge gates --suite "$(SUITE)" $(if $(DRY),--dry-run) $(if $(SINCE),--since "$(SINCE)") $(if $(GUI),--gui) $(if $(FRESH),--fresh) --jobs $(GATE_JOBS) -- $(ARGS)
 
 # 答え合わせ（plans/test-selection.md の 6 節・12.8）。台の worktree（.claude/worktrees/replay-scratch）を立て、コミットごとに
 # 選んだ門（sync-engine-full・check・test・check-pkgs）と全量（make test ALL=1・check-pkgs の全部）を流して比べる。結果は build/test-select/replay/。

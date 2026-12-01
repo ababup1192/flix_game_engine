@@ -46,7 +46,7 @@ allowed-tools: Read, Grep, Glob, Bash
 - [ ] 5. lib/ を消したコピーで外部 fetch 検証（fpkg と toml に加え、GL の層の jar `fge-gl-<ハッシュ>.jar` も置き場の Release から取れて build と run が通るか）
 ```
 
-手元の `make release` は release-guard → `sync` → `test-release`（全量ゲート・`make test ALL=1 JOBS=6` と同じ）→ `gl-parity` → `web-load-check`（3D のブラウザ版が書き出せて読めるか）→ `go-test-full` →
+手元の `make release` は release-guard → `sync` → `test-release`（全量ゲート・`make test ALL=1`（JOBS 既定 8）と同じ）→ `gl-parity` → `web-load-check`（3D のブラウザ版が書き出せて読めるか。2D の rpg-starter の wasm の大きさは `webgpu-v1-check-web` が同じ書き出しで見る）→ `go-test-full`（前のタグから go/ に差が無ければ cache あり＋外の Chrome・ffmpeg を起こす所だけ cache なし）→
 画面を開く門（determinism・gl-capture-check・smoke-devtools・webgpu-v1-check-web・physics2d-same・web-telemetry-check）を通して印を書くだけで、公開はしない。
 各門は `bin/fge gates` のledger（`build/gates/passed.tsv`）を引き、作業ツリーがきれいで同じ木・同じ門・同じ引数の緑があれば流さず「済み」にする
 （作業中に `make verify SUITE=affected GUI=1` を同じ木で流してあれば、その分は飛ぶ）。印 `release/verified.txt` の `used` がledgerから使った門、`ran` が流した門。
@@ -118,6 +118,6 @@ CI の `make release-publish` は版を出す前に `make gl-jar-publish` で置
 - **`make release` は未コミットで中断する**: `gallery/` や `NOTES.md` は git 管理外なので
   `git status` に出ない＝残っていても邪魔しない。出ている差分だけ全部コミットする
 
-**全量ゲート**は `make test ALL=1 JOBS=6`（テンプレートを含む全パッケージ並列・実時間 ≈ 最遅パッケージ 1 本分・ログは `.test-logs/`）。
+**全量ゲート**は `make test ALL=1`（JOBS 既定 8）（テンプレートを含む全パッケージ並列・実時間 ≈ 最遅パッケージ 1 本分・ログは `.test-logs/`）。
 併せて `make gl-parity` を回して A 段階の全一致（全 scene 0 px）を確認する（GL と SoftRaster の絵の退行はテストに出ない）。
 並列版に不審な挙動があれば逐次へフォールバックする（`make test ALL=1` / `make release JOBS=1`）。

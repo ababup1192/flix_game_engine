@@ -29,7 +29,9 @@ func (e fakeEnv) GoImporters(names []string) ([]string, error) {
 
 func (e fakeEnv) GoExecPkgs() ([]string, error) { return e.execs, nil }
 
-func (e fakeEnv) GoAllPkgs() ([]string, error) { return []string{".", "gates", "precommit", "px", "tape"}, nil }
+func (e fakeEnv) GoAllPkgs() ([]string, error) {
+	return []string{".", "gates", "precommit", "px", "tape"}, nil
+}
 
 func (e fakeEnv) FpkgStale() (bool, string) {
 	if e.stale {
@@ -166,9 +168,7 @@ func TestEngineWorldSrcSkipsOtherLayers(t *testing.T) {
 		"make go-test FRESH=.,precommit PKG=apidigest,apiindex,apireleased,docrefs,f32,fallback,flixdecl,forbid,headlessrun,quadratic,viewperf",
 		"make lint",
 		"make lint ONLY=template-rules",
-		"make new-game-check",
 		"make precommit-dry FILES_FROM=" + filesFrom,
-		"make refactor-smoke",
 		"make render-all",
 		"make sync-engine-full",
 		"make sync-engine-full-web",
@@ -511,5 +511,28 @@ func TestTestTimeWithoutPackageTimeKeepsGateText(t *testing.T) {
 	tb.pkgs["hd2d-starter"].TestTime = ""
 	if got := testTimeOf(tb, []string{"hd2d-starter", "rpg-starter"}, "門の文"); got != "門の文" {
 		t.Errorf("time %q", got)
+	}
+}
+
+// 狭い道具の門（材質のハッシュ・telemetry・物理・refactor の索引・new-game）は、engine を触っただけでは選ばれず、
+// その道具のファイルを触った時だけ選ばれる。
+func TestNarrowGatesFollowOnlyTheirOwnFiles(t *testing.T) {
+	narrow := []string{"hash-collide-check", "web-telemetry-check", "physics2d-same", "refactor-smoke", "new-game-check"}
+	p := plan(t, env, Options{GUI: true}, files("engine/src/Draw2d.flix")...)
+	for _, id := range narrow {
+		if has(runIDs(p), id) {
+			t.Errorf("engine を 1 行触っただけで %s が選ばれた: %v", id, lines(p))
+		}
+	}
+	for file, id := range map[string]string{
+		"engine/src/scene3d/Scene3d/Internal/MaterialKey.flix": "hash-collide-check",
+		"engine_web/js/fge-telemetry.js":                       "web-telemetry-check",
+		"engine_world/src/PhysicsWorld2d.flix":                 "physics2d-same",
+		"docs/api-digest.md":                                   "refactor-smoke",
+		"agents-pack/AGENTS.core.md":                           "new-game-check",
+	} {
+		if q := plan(t, env, Options{GUI: true}, files(file)...); !has(runIDs(q), id) {
+			t.Errorf("%s を触ったのに %s が選ばれない: %v", file, id, lines(q))
+		}
 	}
 }
