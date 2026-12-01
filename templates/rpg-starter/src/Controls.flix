@@ -315,10 +315,14 @@ mod Controls {
             :: Resources.reloadRow("recolors", RecolorsDoc.path(), res -> Res.withRecolors(RecolorsDoc.load(RecolorsDoc.path()), res), unchanged)
             :: Resources.reloadRow("mixer", Res.mixerPath(), res -> Res.withMixer(Res.loadMixer(), res), unchanged)
             :: Resources.reloadUnnamedRow(Talk.dialoguePath(), res -> Res.withDialogue(Talk.load(), res), (_, w) -> WorldTalk.close(w))
-            :: Resources.reloadUnnamedRow(Palette.path(), reloadSprites, unchanged)
+            :: DocTable.withoutReloadAll(Resources.reloadUnnamedRow(Palette.path(), reloadSprites, unchanged))
             :: List.append(
-                MapDoc.names() |> List.map(name -> Resources.reloadRow("map", MapDoc.pathOf(name), res -> Res.withMaps(MapDoc.loadTable(res#items), res), WorldField.settle)),
-                Sheet.all() |> List.map(id -> Resources.reloadRow("sprite", Sheet.pathOf(id), reloadSprites, unchanged)))
+                MapDoc.names() |> List.map(name -> DocTable.withoutReloadAll(Resources.reloadRow("map", MapDoc.pathOf(name), res -> Res.withMaps(MapDoc.loadTable(res#items), res), WorldField.settle))),
+                // F1 の一括は、色票・絵・マップを読んで作る派生物（アトラスと地面の層）を下の 1 行にまとめる。保存即反映は保存した行だけが読み直す。
+                // WhyNot: 上の行を F1 でも流さない — 行ごとに全マップと全アトラスを作り直し、F1 1 回で MapArt.build が 180 回走っていた。
+                // この行は items・foes・recolors の行より後ろに置く（マップの読みは新しい items を、色違いの敵は新しい foes と recolors を使う）。
+                DocTable.withoutWatch(Resources.reloadUnnamedRow(Palette.path(), reloadMapsAndSprites, WorldField.settle))
+                    :: (Sheet.all() |> List.map(id -> DocTable.withoutReloadAll(Resources.reloadRow("sprite", Sheet.pathOf(id), reloadSprites, unchanged)))))
 
     def settleParty(res: Res.Res, w: World.World): World.World =
         WorldBattle.settle(res, { party = Party.settle(res#party, res#items, w#party) | w })
@@ -326,6 +330,13 @@ mod Controls {
     def settleItems(res: Res.Res, w: World.World): World.World =
         { party = Party.settle(res#party, res#items, w#party), bag = Bag.settle(res#items, w#bag) | w }
 
+    def loadSprites(): Map[Sheet.SheetId,PxSpriteDoc.Doc] \ Fs.FileRead =
+        Sheet.all() |> List.map(id -> (id, PxSpriteDoc.load(Sheet.pathOf(id)))) |> List.toMap
+
     def reloadSprites(res: Res.Res): Res.Res \ Fs.FileRead =
-        Res.withSprites(Palette.load(), Sheet.all() |> List.map(id -> (id, PxSpriteDoc.load(Sheet.pathOf(id)))) |> List.toMap, res)
+        Res.withSprites(Palette.load(), loadSprites(), res)
+
+    /// F1 の一括: 色票・全部の絵・全部のマップを 1 回ずつ読み、派生物を 1 回ずつ組む。
+    def reloadMapsAndSprites(res: Res.Res): Res.Res \ Fs.FileRead =
+        Res.withMapsAndSprites(Palette.load(), loadSprites(), MapDoc.loadTable(res#items), res)
 }

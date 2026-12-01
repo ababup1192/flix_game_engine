@@ -275,7 +275,11 @@ mod Res {
 
     /// 絵か色票を差し替えたら、アトラスと地面の層（アトラスの中の場所を持つ）を作り直す。
     pub def withSprites(palette: Palette.Palette, sprites: Map[SheetId, PxSpriteDoc.Doc], res: Res): Res =
+        withMapsAndSprites(palette, sprites, res#maps, res)
+
+    /// 色票・絵・マップを一緒に差し替える。アトラス・地面の層・色違いの敵のアトラスを 1 回ずつだけ作る（F1 の一括読み直し用）。
+    pub def withMapsAndSprites(palette: Palette.Palette, sprites: Map[SheetId, PxSpriteDoc.Doc], maps: MapDoc.Table, res: Res): Res =
         let sheets = sheetsOf(palette, sprites);
-        { palette = palette, sprites = sprites, sheets = sheets, arts = artsOf(palette, sheets, res#maps),
+        { palette = palette, sprites = sprites, sheets = sheets, maps = maps, arts = artsOf(palette, sheets, maps),
           foeSheets = foeSheetsOf(palette, sprites, res#foes, res#recolors) | res }
 }

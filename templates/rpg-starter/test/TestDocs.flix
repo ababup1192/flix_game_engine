@@ -1,6 +1,6 @@
 // JSON 橋渡しのテスト（1 Doc につき最大 3 本まで）と、Doc どうし・会話の語彙の食い違い。
 mod TestDocs {
-    use fge::{Yarn}
+    use fge::{DocTable, Resources, Yarn}
 
     // ══════════════════════════════════════════════════════
     // MapDoc
@@ -187,4 +187,43 @@ mod TestDocs {
     def testTalkVocabMatchesTheCode(): Unit \ Assert + Fs.FileRead =
         Assert.assertEq(expected = Ok(String.trim(Yarn.vocabJson(Talk.vocabOf(MapDoc.loadTable(ItemsDoc.load(ItemsDoc.path())), TextDoc.load(TextDoc.path()))))),
             Fs.FileRead.read(Talk.vocabPath()) |> Result.map(String.trim))
+
+    // ══════════════════════════════════════════════════════
+    // F1 の一括読み直し（Controls.docTable）
+    // ══════════════════════════════════════════════════════
+
+    /// 絵と地面の層の指紋: アトラスと色違いの敵のアトラスの鍵（画素のハッシュを含む）・マップ・地面の層。
+    def reloadShapeOf(r: Res.Res): (Map[Sheet.SheetId, String], Map[String, String], Map[String, List[String]], Map[String, (List[(Sheet.SheetId, Int32, Int32)], Int32, Int32)]) =
+        (Map.map(sheet -> sheet#key, r#sheets), Map.map(sheet -> sheet#key, r#foeSheets), Map.map(m -> MapDoc.rec(m)#rows, r#maps),
+         Map.map(a -> (MapArt.rec(a)#layers |> List.map(l -> (l#sheet, l#depth, List.length(l#tiles))), Map.size(MapArt.rec(a)#moving), List.length(MapArt.rec(a)#shadows)), r#arts))
+
+    /// F1 の一括（DocTable.reloadAll）は、マップを空にして壊した描く元からでも、起動の Res.build と同じ絵・マップ・地面の層に戻す。
+    @Test
+    def testReloadAllRebuildsWhatStartupBuilds(): Unit \ Assert + Fs.FileRead =
+        let h = Fixtures.started("title", Map.empty());
+        let stale = Resources.of(Res.withMaps(Map.empty(), h#resources), h#world);
+        Assert.assertEq(expected = reloadShapeOf(Res.build(Res.loadDocs())), reloadShapeOf(DocTable.reloadAll(Controls.docTable(), stale)#resources))
+
+    /// 表のうち docId の行だけを、表の並びのまま 1 行ずつ読み直す（保存を検知した時と同じ行の流し方）。
+    def reloadedByRows(docId: String, rows: List[DocTable.Entry[Resources.With[Res.Res, World.World]]], start: Resources.With[Res.Res, World.World]):
+            Resources.With[Res.Res, World.World] \ Fs.FileRead =
+        rows |> List.filter(r -> r#docId == Some(docId)) |> List.foldLeft((acc, r) -> { let f = r#reload; f(acc) }, start)
+
+    /// 保存即反映の行は今までどおり、保存した種類の物（マップの行はマップと地面の層・絵の行は絵と地面の層）を読み直して、起動と同じ形にする。
+    @Test
+    def testSavedMapAndSpriteRowsStillRebuildTheirOwn(): Unit \ Assert + Fs.FileRead =
+        let h = Fixtures.started("title", Map.empty());
+        let reloadedBy = (docId: String, stale: Res.Res) -> reloadShapeOf(reloadedByRows(docId, Controls.docTable(), Resources.of(stale, h#world))#resources);
+        let fresh = reloadShapeOf(h#resources);
+        Assert.assertEq(expected = (fresh, fresh),
+            (reloadedBy("map", Res.withMaps(Map.empty(), h#resources)), reloadedBy("sprite", Res.withSprites(Palette.load(), Map.empty(), h#resources))))
+
+    /// いるマップが消えた時の収め（WorldField.settle）は 1 回で済む（2 回目は何も動かさない）。F1 の一括が収めを 1 回にしても結果が同じ。
+    @Test
+    def testSettleAfterTheMapVanishedIsDoneInOnePass(): Unit \ Assert + Fs.FileRead =
+        let h = Fixtures.started("field", Map#{"map" => "mine_b1", "x" => "26", "y" => "9"});
+        let res = Res.withMaps(Map.remove("mine_b1", h#resources#maps), h#resources);
+        let once = WorldField.settle(res, h#world);
+        Assert.assertEq(expected = (E2e.fingerprint(once), true),
+            (E2e.fingerprint(WorldField.settle(res, once)), E2e.fingerprint(once) != E2e.fingerprint(h#world)))
 }

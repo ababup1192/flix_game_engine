@@ -48,7 +48,8 @@ mod GameLint {
                 |> allowIn(Fn.BotRun_play, "Makefile の口（make bot）が名前で呼ぶ入口")
                 |> allowIn(Fn.BalanceSim_play, "Makefile の口（make balance）が名前で呼ぶ入口")
                 |> allowIn(Fn.VideoAuditEntries_runAll, "engine の動画の見回りが名前で呼ぶ入口（bin/fge video-entries の生成物）"),
-            customRule({ id = "test-calc", check = testCalc }),
+            customRule({ id = "test-calc", check = testCalc })
+                |> allowIn(Fn.TestDocs_reloadedByRows, "保存を検知した時と同じ行の流し方（表の並びのまま 1 行ずつ）を写す道具。期待値には使わない"),
             customRule({ id = "test-branch", check = testBranch })
                 |> allowIn(Fn.Fixtures_strideStartOf, "歩きの enum（World.Stride）から歩き始めの時刻を取り出すだけ（値で分けない）")
                 |> allowIn(Fn.Fixtures_foeId, "Doc に無い敵の名前はテストの前提の破れなので bug! で止めるだけ（値で分けない）")
