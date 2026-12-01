@@ -53,7 +53,8 @@ pub mod Num {
     /// マスの並びが 0 の両側で揃う。Int32 に収まらない大きさは 0（画面・マス目の範囲では
     /// 起きない）。
     pub def floorInt(x: Float64): Int32 =
-        Float64.floor(x) |> Float64.tryToInt32 |> Option.getWithDefault(0)
+        let f = Float64.floor(x);
+        if (f >= -2147483648.0 and f <= 2147483647.0) Float64.truncateToInt32(f) else 0
 
     /// 最も近い整数へ丸めて Int32 に落とす（0.5 は上へ）。負でも床基準（-1.5 → -1）。
     pub def roundInt(x: Float64): Int32 =

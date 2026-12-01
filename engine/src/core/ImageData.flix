@@ -35,8 +35,27 @@ pub mod ImageData {
     pub def generate(w: Int32, h: Int32, f: (Int32, Int32) -> Int32): ImageData =
         let width = Int32.max(0, w);
         let height = Int32.max(0, h);
-        { width = width, height = height,
-          argb = Vector.range(0, width * height) |> Vector.map(i -> f(Int32.remainder(i, width), i / width)) }
+        region rc {
+            let pixels = Array.repeat(rc, width * height, 0);
+            generateRows(0, height, width, f, pixels);
+            { width = width, height = height, argb = Array.toVector(pixels) }
+        }
+
+    /// 行 y 以上 height 未満を埋める。
+    /// WhyNot: 番号の Vector を作って map しない — 画素の数だけ Vector と余りと割り算が増え、ブラウザ版（wasm）で時間に出る。自分への末尾再帰は JIT を妨げない。
+    def generateRows[r: Eff](y: Int32, height: Int32, width: Int32, f: (Int32, Int32) -> Int32, pixels: Array[Int32, r]): Unit \ r =
+        if (y >= height) ()
+        else {
+            generateSpan(y, 0, width, f, pixels);
+            generateRows(y + 1, height, width, f, pixels)
+        }
+
+    def generateSpan[r: Eff](y: Int32, x: Int32, width: Int32, f: (Int32, Int32) -> Int32, pixels: Array[Int32, r]): Unit \ r =
+        if (x >= width) ()
+        else {
+            Array.put(f(x, y), y * width + x, pixels);
+            generateSpan(y, x + 1, width, f, pixels)
+        }
 
     /// w × h を 1 色（ARGB）で塗った絵。w か h が 0 以下なら空の絵。
     pub def fill(w: Int32, h: Int32, argb: Int32): ImageData = generate(w, h, (_, _) -> argb)

@@ -34,7 +34,7 @@ pub mod Dither {
                 case BayerSize.Bayer8 => bayer8(x, y)
             };
             let bump = if (scaled - base > threshold) 1 else 0;
-            Int32.min(levels - 1, (Float64.tryToInt32(base) |> Option.getWithDefault(0)) + bump)
+            Int32.min(levels - 1, Float64.truncateToInt32(base) + bump)
         }
 
     /// palette（ARGB）のうち color（ARGB）に一番近い色。近さは RGB の差の 2 乗の和（alpha は見ない）で、同じ近さなら先の色。
