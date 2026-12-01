@@ -17,6 +17,10 @@
     "test",
     "node_modules"
   ],
+  "stopSkipDirNames": [
+    "lint",
+    "sim"
+  ],
   "exempt": {
     "render_gl/src/FontCache.flix::fontHash": "N は SHA-256 の先頭 8 バイトで決まっている（組む文字列は常に 16 文字）。ゲームが N を決めない"
   }

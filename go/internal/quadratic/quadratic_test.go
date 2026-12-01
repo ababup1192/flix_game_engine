@@ -225,3 +225,53 @@ func TestNearScanOnlyNotifies(t *testing.T) {
 		t.Fatalf("code=%d\n%s\n%s", code, out2.String(), errOut2.String())
 	}
 }
+
+// ループの中の List.exists / memberOf / nth は止める側 (代わりの物を出す)。List.filter は知らせるだけ。
+func TestNearStopFiresOnExistsMemberOfNth(t *testing.T) {
+	for _, tc := range []struct{ src, want string }{
+		{"def f(): Bool = List.forAll(a -> List.exists(b -> a == b, bs), as)", "List.exists"},
+		{"def f(): List[Int32] = List.filter(a -> List.memberOf(a, bs), as)", "List.memberOf"},
+		{"def f(): List[Int32] = List.map(i -> List.nth(i, bs), List.range(0, 9))", "List.nth"},
+	} {
+		hits := ScanNear("a.flix", tc.src)
+		if len(hits) != 1 || !hits[0].Stop || hits[0].Scan != tc.want {
+			t.Fatalf("%q: %+v", tc.src, hits)
+		}
+	}
+	if hits := ScanNear("a.flix", "def f(): Unit = List.map(x -> List.filter(p, xs), ys)"); len(hits) != 1 || hits[0].Stop {
+		t.Fatalf("List.filter は止めない: %+v", hits)
+	}
+}
+
+func TestNearStopExitsOneOnNamedFilesButNotOnAll(t *testing.T) {
+	root := writeRepo(t, `{"src/Old.flix::old":"N は 3"}`)
+	body := "mod M {\n    def has(xs: List[Int32], ys: List[Int32]): List[Int32] =\n        xs |> List.filter(x -> List.memberOf(x, ys))\n}\n"
+	if err := os.WriteFile(filepath.Join(root, "src/M.flix"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut strings.Builder
+	code, err := Run(&out, &errOut, root, []string{"src/M.flix"})
+	if err != nil || code != 1 || !strings.Contains(errOut.String(), "src/M.flix:3 (has)") || !strings.Contains(errOut.String(), "Set") {
+		t.Fatalf("code=%d err=%v\n%s", code, err, errOut.String())
+	}
+	var out2, errOut2 strings.Builder
+	if code, _ := Run(&out2, &errOut2, root, []string{"--all"}); code != 0 || !strings.Contains(out2.String(), "src/M.flix:3 (has)") {
+		t.Fatalf("--all は知らせるだけ: code=%d\n%s\n%s", code, out2.String(), errOut2.String())
+	}
+}
+
+func TestNearStopExemptAndSkipDirs(t *testing.T) {
+	body := "mod M {\n    def has(xs: List[Int32], ys: List[Int32]): List[Int32] =\n        xs |> List.filter(x -> List.memberOf(x, ys))\n}\n"
+	root := writeRepo(t, `{"src/M.flix::has":"ys は 3 件で決まっている"}`)
+	if err := os.WriteFile(filepath.Join(root, "src/M.flix"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut strings.Builder
+	if code, _ := Run(&out, &errOut, root, []string{"src/M.flix"}); code != 0 {
+		t.Fatalf("exempt が効かない: code=%d\n%s", code, errOut.String())
+	}
+	rules := &Rules{StopSkipDirNames: []string{"lint"}}
+	if rules.stopApplies("templates/x/lint/rules.flix") || !rules.stopApplies("src/M.flix") {
+		t.Fatal("stopSkipDirNames の扱いが違う")
+	}
+}

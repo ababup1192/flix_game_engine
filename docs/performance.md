@@ -631,6 +631,25 @@ GL の backend（WebGL2 と PC の GL）は、場面の値（View・Proj・光�
 | 3D のビルボード（木・人・草）が多くて draw call が数百 | 同じ絵の板を続けて `billboards` に並べる（描き手が 1 回の instanced draw にまとめる） | 来た順は描き手が崩さない（重なりの前後が来た順で決まるため）。効き目は `drawCalls` の `billboard`（[scene3d.md](scene3d.md) の「ビルボードの draw の数」） |
 | 3D で初めて出る物のコマだけ跳ねる（mipmap 作り・材質のプログラムの組み立て） | `App.withPreload3d({ textures = .., variants = .. \| App.preload3d(key, instances) })` | 視錐台の外へ置いて毎コマ描かせない。点光源の影と Physical の場面は `variants` に `Scene3d.preloadVariantOf(場面)`（変種のプログラムも先に組む）。骨つきの物は姿勢を付けたまま渡す。`tex3d:` の絵は `textures` に渡す。上げるのは起動と読み直しのコマで、そのコマは長くなる。`key` に時刻を混ぜると毎コマ組み直す（300 コマの内に 30 回変わると知らせる） |
 
+### 3D の View を書く前の表（速い手法）
+
+3D の View を書く前に、やりたいことの行を引く。遅い手法の方が素直に書けるので、引かずに書くと遅い形になる。
+行の API はどれもこの版にある。
+
+| やりたいこと | 速い手法 | 遅い手法 | 理由 | 止める・知らせる名前 |
+|---|---|---|---|---|
+| 動かない物を数百〜数千個並べる（飾り・木・建物） | 読み込みで 1 回 `Scene3d.staticGroup` を作って Resources に持ち、毎コマ `groups` に載せる | View の中で毎コマ `staticGroup` を呼ぶ・`instances` に全部並べる | 作るたびに中身のハッシュを数え、描く側も集まりを作り直す | `@static-group-rebuild-hint`（集まりを同じ items のまま作り直すと知らせる） |
+| 集まりの色を変える | `Scene3d.withGroupTint`（毎コマ変えてよい） | 色ごとに `staticGroup` を作り直す | 色だけ替わったコマは 1 体ごとの色の列だけ上げ直す | `@static-group-rebuild-hint` |
+| 物を透かす（前に来た葉・壁） | `Scene3d.withDitherOpacity` | 材質を半透明に替える（`withAlphaBlend` を毎コマ） | 材質の鍵が変わって batch が分かれ、重なりの前後も崩れる | `@material-rebuild-hint` |
+| 1 体ごとに色を替える | `Scene3d.withTint` | 色の違う材質を毎コマ作る | 1 体ごとの値なので材質も batch も変わらない | `@material-rebuild-hint` |
+| 同じ形の動く粒・群れ・弾・草が 2,000 体以上 | `MultiMesh3d.build` を場面の `multiMeshes` に載せる | `instances` に 1 体ずつ | 1 回の instanced draw になる | — |
+| 後から届く素材（段の glb・絵）を遊びを止めずに解く | `App.withDecodeBudget` で `LoadProgress.DecodeBudget` の `Idle(ms)`（タップ待ち・タイトル）か `Covered(ms)`（暗転中）を返し、解きを 1 コマに収める | 届いたコマにまとめて解く・解く間ずっと止める | 1 コマに解く量を決めるので止まりが 1 回の ms の上限に収まる | — |
+| 材質（`Scene3d.material` など） | 読み込みで 1 回作って Resources に持つ。毎コマ変える数は `Scene3d.withParams` | View の中で材質を毎コマ作る | 同じ木でも作り直すたびにプログラムの表を引き直す | `@material-rebuild-hint` |
+| PostStack（ポストエフェクト） | `App.withPostStackParams(w -> Stack, w -> PostParams)`。Stack は読み込みで 1 回作って Res に置く（`*.post.json` は `PostStack.loadOr`）。毎コマ動かす数（露出・ブルームとビネットの強さ・ピント・F 値・時刻）は `PostStack.noParams() \|> PostStack.withParams*` だけ | `App.withPostStack` で毎コマ `with*` の新しい Stack を返す・`noiseSize`・`mask` を動かす | Stack の参照が替わると手順の骨組みを毎コマ組み直す。`noiseSize`・`mask` はプログラムを作り直す | forbid の `post-stack-per-frame-stack`（知らせ） |
+| 回す物の中で「入っているか」を調べる | 先に `Set` / `Map` を 1 回作って引く | ループの中の `List.exists` / `List.memberOf` / `List.nth` | 頭から探すので物の数の二乗になる | `bin/fge quadratic`（新しく書いた行をコミットで止める） |
+
+`@…-hint` は `FrameDiagnostics.Scene3dCounts` の数が 300 コマの内に 30 回を超えると 1 回出る知らせ（[scene3d.md](scene3d.md)）。
+
 ブラウザ（PC の Chrome・スマホ）で測る時の旗と比べ方は [web-export.md](web-export.md) の「ブラウザで重さを測る」。
 
 ### 静的層を区画に分ける
@@ -643,7 +662,7 @@ GL の backend（WebGL2 と PC の GL）は、場面の値（View・Proj・光�
 - **重なり順**: 並びの順が同じ z の中の前後になる（前の層が奥）。区画どうしで同じ z の多角形が重ならないなら、並びの順は絵に効かない。
 - **headless**: 描き出しはゲームが静的な items を自分で描く。区画に分けたら `List.flatMap(s -> (s#items)(), specs)` を描いて `HeadlessRender.noteStaticItems` に渡す。
 
-`bin/fge quadratic` は perf-near-scan として、回すラムダの本体とそこから呼ぶ同じファイルの def の中の `List.filter` / `exists` / `find` を知らせる（止めない。回す物の大きさは字から分からない）。
+`bin/fge quadratic` は perf-near-scan として、回すラムダの本体とそこから呼ぶ同じファイルの def の中の `List.filter` / `exists` / `find` / `memberOf` / `nth` を知らせる。止めるのは `exists` / `memberOf` / `nth` の新しく書いた行だけ（コミット・ファイル指定。今あるぶんは `--all` では知らせるだけ・`lint` と `sim` の dir は対象外）。`filter` / `find` は回す物の大きさが字から分からないので知らせるだけ。
 小さいと決まった列は `quadratic.local.json` の `exempt` へ理由つきで載せると黙る。
 
 2D の群れで `SpatialGrid` と `FlowField` の得を確かめるのは `make bench B=crowd2d-cpu`（窓なし）と `make bench B=crowd2d-bench`（窓あり・`bench/crowd2d`）。

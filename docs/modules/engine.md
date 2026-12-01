@@ -77,6 +77,7 @@
 | 3D の形（頂点・法線・色・三角形）を作る・箱や板を組む・uv を付ける（withUvs・withBoxUvs） | Mesh3d |
 | 壁・床・道に汚れ・血・弾痕・標示を貼る（形の上の薄い板・mesh decal。読み込みか当たった時に 1 回・毎コマ呼ばない・骨つきの的には貼らない） | Decal3d.buildInstances（値は Decal3d.decal） |
 | 同じ形の動く物をたくさん（群れ・弾・草）1 回の instanced draw で描く（Godot の MultiMesh。動かない物は Scene3d.staticGroup） | MultiMesh3d.build（Scene3d の multiMeshes に載せる） |
+| 3D の View を書く前に、速い手法を引く（動かない飾りを並べる・透かす・1 体ごとの色・集まりの色・毎コマの粒・後から届く素材を解く・材質・PostStack・遅い・重い・コマが止まる） | docs/performance.md の「3D の View を書く前の表（速い手法）」（staticGroup・withDitherOpacity・withTint・withGroupTint・MultiMesh3d・withDecodeBudget・withParams。遅い書き方の知らせは `@static-group-rebuild-hint`・`@material-rebuild-hint`） |
 | 3D の材質に貼る絵を場面に持たせる（PNG / JPEG を読む・中身のハッシュの名前） | Texture3d（Scene3d.texturedMaterial と組む） |
 | 絵の縮小の段（mip）を作る・3D の絵を読む段を選ぶ（GPU と CPU で同じ式） | Mip（build / lodOf） |
 | 3D の視点（位置・向き・画角）を持ちたい | Camera3d |

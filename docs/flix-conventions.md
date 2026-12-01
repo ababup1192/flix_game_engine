@@ -247,8 +247,10 @@ N はゲームが決める。エンジンは N を知らない（今のテンプ
   先に `(キー, 要素)` を作って `sortBy(fst)` で並べ、最後に戻す。
   キー列が同じなら並びはビット同一になるので、この置き換えで絵は変わらない
 
-初めの 2 つ（`List.foldLeft` の中の `List.append` と、文字列を 1 回ごとに足す形）は
-`bin/fge quadratic` がコミットで足した行を見て止める。残りの 3 つを機械で裁く lint は無い。
+初めの 2 つ（`List.foldLeft` の中の `List.append` と、文字列を 1 回ごとに足す形）と、
+3 つ目と 4 つ目のうちループの中の `List.exists` / `List.memberOf` / `List.nth` は
+`bin/fge quadratic` がコミットで足した行を見て止める（今ある行は `--all` では知らせるだけ・
+小さいと決まった列は `exempt` へ理由つきで）。`sortBy` の重いキーを機械で裁く lint は無い。
 基準・測り方・残っている二乗の一覧は engine リポの `docs/performance.md`。
 
 ## その他の落とし穴

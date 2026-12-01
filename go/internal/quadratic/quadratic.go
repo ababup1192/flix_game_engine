@@ -41,6 +41,9 @@ type rulesFile struct {
 	SkipDirNames  *[]string `json:"skipDirNames"`
 	// Exempt は「残すと決めた二乗」。鍵は "パス::def の名前"、値は残す理由 (1 行必須)。
 	Exempt *map[string]string `json:"exempt"`
+	// StopSkipDirNames は、ループの中の List.exists / memberOf / nth を止めない dir の名前
+	// (遊ぶ間に通らない lint の規則・bot の道具)。無くてよい。
+	StopSkipDirNames []string `json:"stopSkipDirNames"`
 }
 
 // Rules は検査が使う規約。すべて JSON から来る。
@@ -49,6 +52,8 @@ type Rules struct {
 	SkipPrefixes  []string
 	SkipDirNames  []string
 	Exempt        map[string]string
+	// StopSkipDirNames は rulesFile の同名の欄と同じ。
+	StopSkipDirNames []string
 }
 
 // LoadRules は規約データを読む。
@@ -87,7 +92,7 @@ func LoadRules(root string) (*Rules, error) {
 		return nil, err
 	}
 	return &Rules{ScopeSuffixes: *f.ScopeSuffixes, SkipPrefixes: *f.SkipPrefixes,
-		SkipDirNames: *f.SkipDirNames, Exempt: exempt}, nil
+		SkipDirNames: *f.SkipDirNames, Exempt: exempt, StopSkipDirNames: f.StopSkipDirNames}, nil
 }
 
 // mergeLocal はゲームの除外 (LocalPath) を足す。ファイルが無ければ何もしない。
@@ -133,6 +138,21 @@ func (r *Rules) InScope(rel string) bool {
 	parts := strings.Split(rel, "/")
 	for _, dir := range parts[:len(parts)-1] {
 		for _, name := range r.SkipDirNames {
+			if dir == name {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// stopApplies は、そのファイルのループの中の探しを止める側に数えるか。
+// WhyNot: 「毎コマ通る def」かどうかは字からは分からないので、遊ぶ間に通らない dir だけを外し、
+// 残りは除外 (exempt) に N が小さい理由を書かせる。
+func (r *Rules) stopApplies(rel string) bool {
+	parts := strings.Split(rel, "/")
+	for _, dir := range parts[:len(parts)-1] {
+		for _, name := range r.StopSkipDirNames {
 			if dir == name {
 				return false
 			}
@@ -298,15 +318,19 @@ func Run(out, errOut *strings.Builder, root string, args []string) (int, error) 
 			return 2, err
 		}
 	}
-	reportNear(out, rules, near)
+	reportNear(out, rules, near, all)
 	return report(out, errOut, root, rules, hits, near, all, warn), nil
 }
 
 func report(out, errOut *strings.Builder, root string, rules *Rules, hits []Hit, near []NearHit, all, warn bool) int {
 	var bad []Hit
+	var badNear []NearHit
 	live := map[string]bool{}
 	for _, h := range near {
 		live[h.key()] = true
+		if _, ok := rules.Exempt[h.key()]; !ok && !all && h.Stop && rules.stopApplies(h.Path) {
+			badNear = append(badNear, h)
+		}
 	}
 	for _, h := range hits {
 		live[h.key()] = true
@@ -333,6 +357,16 @@ func report(out, errOut *strings.Builder, root string, rules *Rules, hits []Hit,
 			fmt.Fprintf(errOut, "[lint-quadratic] 古い除外 %d 件。quadratic.local.json か quadratic.json の exempt から消してください\n", len(stale))
 			code = 1
 		}
+	}
+	if len(badNear) > 0 {
+		for _, h := range badNear {
+			fmt.Fprintf(errOut, "!! %s:%d (%s) %s の中で %s を呼んでいます (回している所 %d 行目)\n", h.Path, h.Line, h.Def, h.Loop, h.Scan, h.LoopLine)
+		}
+		fmt.Fprintf(errOut, "[lint-quadratic] ループの中の List.exists / List.memberOf / List.nth %d 件。頭から探すので、回す物と同じ大きさなら二乗になります。"+
+			"\n  代わりに: 判定は先に Set (番号や名前で引くなら Map) を 1 回作って Set.memberOf / Map.get、List.nth は 1 巡 (List.zip / mapWithIndex / foldLeft) で済ませる"+
+			" (docs/flix-conventions.md「二乗を書かない」・docs/performance.md の速い手法の表)。"+
+			"\n  小さいと決まった列なら quadratic.local.json (ゲーム) か quadratic.json (エンジン) の exempt へ \"パス::def の名前\" と理由 1 行\n", len(badNear))
+		code = 1
 	}
 	if len(bad) == 0 {
 		if code == 0 {
