@@ -96,7 +96,12 @@ pub mod CollisionShape3d {
 
     /// 箱の全部の数が有限か。
     pub def isFinite(b: Box3d): Bool =
-        List.forAll(v -> Float64.isFinite(v#x) and Float64.isFinite(v#y) and Float64.isFinite(v#z), b#center :: b#ax :: b#ay :: b#az :: b#half :: Nil)
+        isFiniteVec(b#center) and isFiniteVec(b#ax) and isFiniteVec(b#ay) and isFiniteVec(b#az) and isFiniteVec(b#half)
+
+    /// 3 成分とも有限か。x - x は有限なら 0・NaN と無限大なら NaN になるので、足した 1 つの値を 0 と比べるだけで足りる。
+    // WhyNot: List に詰めて Float64.isFinite を 15 回呼ばない — 箱ごとに List とクロージャを作り、TeaVM の wasm では build の 4 割近くを占めた。
+    def isFiniteVec(v: Vec3.Vec3): Bool =
+        (v#x - v#x) + (v#y - v#y) + (v#z - v#z) == 0.0
 
     /// 箱の 8 つの角（world）。
     pub def cornersOfBox(b: Box3d): List[Vec3.Vec3] =

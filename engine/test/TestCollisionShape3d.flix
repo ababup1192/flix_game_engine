@@ -63,6 +63,23 @@ mod TestCollisionShape3d {
             (Option.nonEmpty(CollisionShape3d.boxOfMesh(quad, Mat4.identity())), Option.nonEmpty(CollisionShape3d.boxOfMesh(quad, nan)),
              Option.nonEmpty(CollisionShape3d.boxOfMesh(Mesh3d.fromPolygons(Nil), Mat4.identity()))))
 
+    /// 箱のどの欄でも、NaN・+無限大・-無限大が 1 つ入れば有限でない（5 つの向き × 3 成分 × 3 種の壊れ方 = 45 通りが全部 false）。
+    /// Float64 の最大値の箱と普通の箱は有限。
+    @Test
+    def testIsFiniteRejectsNaNAndInfinityInAnyField(): Unit \ Assert =
+        let base = CollisionShape3d.box3d(Vec3.v3(1.0, 2.0, 3.0), Vec3.v3(0.5, 0.5, 0.5));
+        let bad = Float64.nan() :: Float64.positiveInfinity() :: Float64.negativeInfinity() :: Nil;
+        let spoil = (which: Int32, c: Int32, x: Float64) -> {
+            let pick = (v: Vec3.Vec3, w: Int32) ->
+                if (which == w) Vec3.v3(if (c == 0) x else v#x, if (c == 1) x else v#y, if (c == 2) x else v#z) else v;
+            { center = pick(base#center, 0), ax = pick(base#ax, 1), ay = pick(base#ay, 2), az = pick(base#az, 3), half = pick(base#half, 4) }
+        };
+        let results = List.range(0, 5) |> List.flatMap(which -> List.range(0, 3) |> List.flatMap(c -> bad |> List.map(x -> CollisionShape3d.isFinite(spoil(which, c, x)))));
+        let big = Float64.maxValue();
+        let huge = CollisionShape3d.box3d(Vec3.v3(big, -big, big), Vec3.v3(big, big, big));
+        Assert.assertEq(expected = (45, 0, true, true),
+            (List.length(results), List.length(List.filter(r -> r, results)), CollisionShape3d.isFinite(huge), CollisionShape3d.isFinite(base)))
+
     // ════════════════════════════════════════════════════════════════════
     // 問い
     // ════════════════════════════════════════════════════════════════════
