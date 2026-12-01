@@ -54,6 +54,7 @@ vignette・熱い溶岩を **JSON の保存だけで即調整できる**形で�
 | `hash1` / `hash2` | `scale`, `seed`, (`comp`), (`bucket`) | 升目ごとの乱数（`hash2` は成分指定） |
 | `tex` **[新19]** | `name`, (`chan`="r"/"g"/"b"/"a"、既定 "r") | 名前つきテクスチャ（pass の生成した絵や普通のテクスチャ）を今の uv で標本した 1 チャンネル |
 | `texSize` **[新]** | `name`, `axis`("u"/"v") | 名前つきテクスチャの幅（`u`）・高さ（`v`）のテクセルの数。1 テクセルずつずらすなら `{"kind":"math2","op":"div","a":{"kind":"const","value":1},"b":{"kind":"texSize",…}}` を `shift` の `dx` / `dy` に。縮んだ pass は縮んだ後の数・3D の材質の中では段 0 の数・無い名前は 0（割れば 0） |
+| `rectSize` **[新]** | `axis`("u"/"v") | 今塗っている面（rect）の幅（`u`）・高さ（`v`）。design の px で、窓の実画素ではない。`uv × rectSize` が面の左上から数えた px になり、面の大きさが違っても同じ粒のディザ・市松が書ける。PostStack の全画面の段では design の大きさ。3D の材質には rect が無いので置けない（材質を組む時に止まる） |
 | `blur` **[新]** | `name`, (`chan`), `radius{x,y}`, `taps`(既定 24), `amount`（場） | テクスチャをぼかして標本した 1 チャンネル。今の uv のまわり `radius × amount` の円に `taps` 個の点を黄金角で撒いて平均する（GLSL と CPU で同じ点）。実写の背景をピンぼけにする・切り替えの頭でピントを外す（実例: `templates/sound-novel-starter/src/Backdrop.flix`） |
 
 **形**
@@ -249,6 +250,12 @@ vignette・熱い溶岩を **JSON の保存だけで即調整できる**形で�
   scale は design でも窓でも 0 より大きく 1 以下で、外の値（2.0 など）は 1 に直して `[render] pass: … scale … の外` と 1 回知らせる。
   描き出し（CPU）では、Window の Pass を sprite で貼ると design の寸法に縮めた絵になる（面の tex で読むと書き出しの画素のまま）。
   描き出しは同じ計画を `Render.passSpecsOf` に渡す。sprite で貼ると常に Nearest（1 テクセルが塊になる）・なめらかに広げるなら面で `sampler` を通して読む。
+
+### 面の大きさ（`rectSize`）と Bayer **[新]**
+
+- 実機は面の矩形の uniform（`uRectSize`・WebGPU は values の RectSize の欄）、描き出しは `Render.shaderSurfaces` が面の大きさの定数に置き換えて評価する（`ShaderDoc.bindRectSize`。Param と同じ道）。
+- Bayer の木は `ShaderDoc.bayer4(px, py)` / `bayer8(px, py)`（Field の種類ではなく、`floor`・`fract`・四則でビットを取り出して表の値を組む helper）。値は `Dither.bayer4` / `bayer8` と同じ表。
+  px・py は `Uv × RectSize`。原点は面の左上なので、隣り合う 2 つの面では目がずれる。そろえたい時は面の位置を `param` で渡して足す（docs/modules/light.md の手本）。
 
 ### テクセルの数（`texSize`）と読みの数え方 **[新]**
 

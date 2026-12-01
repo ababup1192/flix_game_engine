@@ -47,7 +47,7 @@ mod Scenes {
             :: castShadow() :: paramRead() :: depthRed() :: afterScene3d() :: sceneBetweenBoxes() :: materialStripes() :: spotShadow() :: skinBend()
             :: texturedBox() :: normalBump() :: skinNormal()
             :: mipFloor() :: mipFloorScaled() :: mipFloorWorld() :: psxFloor3d() :: psxBox3d() :: psxSkin3d() :: vertexColorTexture3d() :: gltfTextured() :: windowPass3d()
-            :: hdrPass() :: hdrWindowHalf() :: hdrMultiply() :: texSizeScaled() :: tonemap() :: fxaa()
+            :: hdrPass() :: hdrWindowHalf() :: hdrMultiply() :: texSizeScaled() :: rectBayer() :: tonemap() :: fxaa()
             :: lightmapBaked3d() :: lightmapNormal3d() :: spotSoftEdge3d() :: gltfEmissive3d() :: cullOffscreen3d()
             :: skyGradient3d() :: glassPane3d() :: doubleSided3d() :: msaaEdges()
             :: linearOverlap3d() :: mipSrgbAverage3d() :: emissionIntensity3d() :: skinCrowd() :: skinCrowdRows() :: instanceRows() :: batchKeys3d() :: sameDepthOrder3d()
@@ -139,6 +139,7 @@ mod Scenes {
         case "windowPass3d"    => Some(300)
         case "hdrWindowHalf"   => Some(3500)
         case "texSizeScaled"   => Some(100)
+        case "rectBayer"       => Some(0)
         case "tonemap"         => Some(7000)
         case "fxaa"            => Some(300)
         case "postStackLook"      => Some(3000)
@@ -1236,6 +1237,20 @@ mod Scenes {
         { name = "texSizeScaled", via = ShotVia.ViaScreen, repeats = 1,
           targets = Map#{ "tszT" => { scale = 0.5 | RenderTarget.defaultDescriptor() } }, exact = false, passes = pass :: Nil, items =
             Render.shaderFill(spec, { position = { x = 0.0, y = 0.0 }, size = { x = designW(), y = designH() } }, 0.0, 1) :: Nil }
+
+    // ── scene 32b: 大きさの違う 2 つの面に、面の左上から数えた design の px の Bayer 4×4（ShaderDoc.bayer4）で、横の坂を 2 値に丸めて塗る。B 段階 ──
+    // RectSize を取り違える（面の大きさでなく窓や design の大きさで数える）と、目の周期が px とずれて面の中が丸ごと違う。
+    def rectBayer(): Scene =
+        let px = axis -> ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Mul, a = ShaderDoc.Field.Uv({ axis = axis }), b = ShaderDoc.Field.RectSize({ axis = axis }) });
+        let level = ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Add, a = ShaderDoc.Field.Const(0.1),
+                                          b = ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Mul, a = ShaderDoc.Field.Const(0.8), b = ShaderDoc.Field.Uv({ axis = ShaderDoc.Axis.U }) }) });
+        let dither = ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Step, a = ShaderDoc.bayer4(px(ShaderDoc.Axis.U), px(ShaderDoc.Axis.V)), b = level });
+        let spec: ShaderDoc.Spec = { name = "parity_rect_bayer", cycleRate = 0.0, bindings = Nil,
+            out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Rgb({ r = dither, g = dither, b = ShaderDoc.Field.Const(0.5) }),
+                                       alpha = ShaderDoc.Field.Const(1.0) }) };
+        { name = "rectBayer", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.shaderFill(spec, { position = { x = 8.0, y = 8.0 }, size = { x = 150.0, y = 70.0 } }, 0.0, 1) ::
+            Render.shaderFill(spec, { position = { x = 170.0, y = 20.0 }, size = { x = 130.0, y = 150.0 } }, 0.0, 1) :: Nil }
 
     // ── scene 33: Rgba16Float の Pass を AcesFitted（既定の露出・白の点）でトーンマップして画面へ。B 段階（曲線の式の float32 と float64 の丸め）──
     def tonemap(): Scene =

@@ -43,6 +43,7 @@
 | shader.json を読み書きしたい | ShaderJson |
 | 1 を超える明るさの Pass を 0..1 に収めたい（トーンマップ・露出・白の点）・縁のギザギザをならしたい（FXAA）・明るさ（709）を場で作りたい | 画面全体なら engine_world の PostStack（`App.withPostStack`）。式の部品は PostProcess（tonemapped / tonemappedWith / fxaaSpec / luma709。使い方は [shader-doc.md](../shader-doc.md) の「後処理」） |
 | 面の中でテクスチャ（Pass）のテクセルの数を読む・1 テクセルずつずらす | ShaderDoc.Field.TexSize（`Div(Const(1), TexSize)` がずらす量） |
+| 面の中で px を数える（面の大きさが違っても同じ粒のディザ・市松・縞。PostStack の全画面の段では design の大きさ） | ShaderDoc.Field.RectSize（`Uv × RectSize` が面の左上から数えた px。3D の材質では読めない）+ ShaderDoc.bayer4 / bayer8（しきい値の場。段々の光の手本は docs/modules/light.md） |
 | 入力・ウィンドウ・時計・描く・GPU の資源の effect を知りたい（テストの偽物を役割ごとに張る） | Platform（`Platform.Input`・`Window`・`FrameClock`・`Draw2d`・`Draw3d`・`GpuResources`・`Diagnostics`・`Annotation`、束は `Platform.Services`） |
 | シェーダー面を描く・GPU のプログラムを作る effect を知りたい | Platform.Draw2d.drawSurface・Platform.GpuResources.buildProgram（型は DrawCmd.SurfaceRenderCmd） |
 | 1 コマで作ったシェーダー・足した字・塗りと swap の時間を知りたい（ヒッチの記録の材料） | FrameDiagnostics |
@@ -65,6 +66,7 @@
 | 凹みのある多角形を三角形に分割したい | Triangulate |
 | GL の uniform に渡す前の数値変換・丸めをしたい | RenderUtil |
 | 0〜1 に収める・小数部だけ残す（core 側の基礎計算） | Num |
+| 中心 1 → 縁 0 になめらかに落ちる濃さ（縁の傾きが 0。lo/hi を取る smoothstep とは向きが逆） | Num.smoothFalloff |
 | 列を安定に並べ替える（同じ鍵は来た順・どんな入力でも n log n） | Sort |
 | 物理の向きを角度でなく cos・sin の組で持つ・回す・角度から作る（JVM と wasm で同じビット） | Rot2（docs/physics.md） |
 | sin・cos・atan2 を JVM と wasm で同じビットで出す（物理の中・物理へ渡す向き） | PortableMath |

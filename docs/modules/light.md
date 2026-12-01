@@ -23,6 +23,29 @@
 | 時刻で世界の色を変える（朝の青・夕の橙・夜の紺）・影の向きと長さを回す | Daylight |
 | 見下ろしの落ち影を置く（接地の暗がり + 時刻で回る日影） | Daylight.groundShadow |
 | 光側は暖色・影側は寒色へ近づけて階調を増やす | Color.warm / Color.cool |
+| 段々の光（ドット絵調の輪・ディザの光）を面 1 枚で作る | ShaderDoc.bayer4 / bayer8 + Field.Quantize + Field.RectSize（下の手本。専用の部品は無い） |
+| 下がる落ち方（中心 1 → 縁 0・縁の傾きが 0）を自分で計算する | Num.smoothFalloff |
+
+## 段々の光の手本
+
+専用の部品は置かない。光の強さの場に Bayer のしきい値を足して `Quantize` で段に切ると、段の境がディザの粒になる。
+`ShaderDoc.bayer4(px, py)` の px・py は `Uv × RectSize`（面の左上から数えた design の px）。
+面の大きさが違っても、粒の大きさは同じ px になる。模様の原点は面の左上なので、隣り合う 2 つの光の面では目がずれる。
+そろえたい時は、面の位置を `Param` で渡して px・py に足す（`Bin(Add, px, Param("originX"))`・`Render.withShaderParams` で面ごとに渡す）。
+3D の材質には rect が無いので、`RectSize` を読む Spec は 3D の材質に置けない（置くと材質を組む時に止まる）。
+
+```flix
+use ShaderDoc.{Field, Shade, Out, Axis, BinOp, UnOp}
+
+/// steps 段のディザつきの光の輪。Render.shaderFill で置き、Render.blended(Add) で重ねる。
+def bandedLight(steps: Int32, color: Color): ShaderDoc.Spec =
+    let px = axis -> Field.Bin({ op = BinOp.Mul, a = Field.Uv({ axis = axis }), b = Field.RectSize({ axis = axis }) });
+    let glow = Field.Un({ op = UnOp.Sat, of = Field.Bin({ op = BinOp.Sub, a = Field.Const(1.0),
+                   b = Field.Bin({ op = BinOp.Mul, a = Field.Const(2.0), b = Field.Radial({ cx = 0.5, cy = 0.5 }) }) }) });
+    let nudge = Field.Bin({ op = BinOp.Mul, a = ShaderDoc.bayer4(px(Axis.U), px(Axis.V)), b = Field.Const(1.0 / Int32.toFloat64(steps)) });
+    let banded = Field.Quantize({ of = Field.Bin({ op = BinOp.Add, a = glow, b = nudge }), steps = steps });
+    { name = "banded_light", cycleRate = 0.0, bindings = Nil, out = Out.Fill({ shade = Shade.Solid(color), alpha = banded }) }
+```
 
 ## モジュール 1 行紹介
 
