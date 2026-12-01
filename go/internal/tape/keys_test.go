@@ -48,10 +48,23 @@ const uiState = `JSON.stringify({t: video.currentTime, paused: video.paused, rat
   open: openId, mode, sel: sel && sel.track, anns: anns.length, edits: Object.keys(edits), focus: document.activeElement.id || document.activeElement.tagName,
   toast: $("toast").textContent, form, scrim: $("scrim").classList.contains("on")})`
 
+// chromeSlots は同時に走らせる Chrome の組の数の上限。
+// WhyNot: -parallel（既定は CPU の数）に任せない — 混んだ機械で Chrome を何十も起こすと rAF が遅れ、待ちの timeout で偽の赤が出る。
+var chromeSlots = make(chan struct{}, 4)
+
+// acquireChrome は t を並列にし、Chrome を使う枠が空くまで待つ。枠はテストの終わりで返す。
+func acquireChrome(t *testing.T) {
+	t.Helper()
+	t.Parallel()
+	chromeSlots <- struct{}{}
+	t.Cleanup(func() { <-chromeSlots })
+}
+
 // runUICases は cases を 1 本ずつ確かめる。Chrome は view ごとに 1 つ起こして使い回し、1 本ごとに頁を開き直す。
 // WhyNot: 1 本ずつ Chrome を起こさない — 起こすのに 3 秒ほどかかり、本数の分だけ全量が延びる
 func runUICases(t *testing.T, url string, cases []uiCase) {
 	skipWithoutChrome(t)
+	acquireChrome(t)
 	pages := map[view]*cdp.Page{}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -84,9 +85,30 @@ func copyFile(t *testing.T, src, dst string) {
 	}
 }
 
+// buildSite はテスト全体で 1 つの site を共有する。
+// WhyNot: テストごとに作り直さない — ffmpeg でのコマ切りが毎回 1 本ごとに走り、読むだけの頁を作るのに全量の大半を使っていた。
+// 頁は読むだけで、状態（localStorage）は本数ごとに起こす Chrome の側にあるので、共有しても混ざらない。
+var (
+	sharedSiteOnce sync.Once
+	sharedSite     site
+)
+
 func buildSite(t *testing.T) site {
 	t.Helper()
-	root := t.TempDir()
+	sharedSiteOnce.Do(func() { sharedSite = makeSite(t) })
+	if sharedSite.root == "" {
+		t.Skip("共有の site を作れていない（最初の 1 本が skip か失敗した）")
+	}
+	return sharedSite
+}
+
+// makeSite は 1 つ分の site を、テスト全体の置き場（videoCacheDir）の下に作る。
+func makeSite(t *testing.T) site {
+	t.Helper()
+	root, err := os.MkdirTemp(videoCacheDir, "site-")
+	if err != nil {
+		t.Fatal(err)
+	}
 	mp4 := os.Getenv(envMP4)
 	if mp4 == "" {
 		mp4 = filepath.Join(root, "src.mp4")
@@ -118,9 +140,8 @@ func buildSite(t *testing.T) site {
 	write("other", renderFile(t, otherPath, sampleStrip))
 	// WhyNot: 1 つの origin に並べると、モックと雛形が同じ localStorage の鍵（tape4:<game>:<commit>）を読み合い、前の頁の注釈が混ざる。
 	serve := func(dir string) string {
-		srv := httptest.NewServer(http.FileServer(http.Dir(filepath.Join(root, dir))))
-		t.Cleanup(srv.Close)
-		return srv.URL + "/"
+		// WhyNot: Close を t.Cleanup に付けない — 最初に作った 1 本の終わりで閉じ、後の本数が使えなくなる。パッケージの終わりに go test が止める。
+		return httptest.NewServer(http.FileServer(http.Dir(filepath.Join(root, dir)))).URL + "/"
 	}
 	return site{root: root, mockURL: serve("mock"), tapeURL: serve("tape"), otherURL: serve("other")}
 }
