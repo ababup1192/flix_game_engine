@@ -94,7 +94,7 @@ pub mod GpuOffscreen {
             println("[backend] webgpu: ${gpu.adapterInfo()}");
             let paint = WebGpuPaint.create(gpu, { designWidth = config#designWidth, designHeight = config#designHeight,
                                                   clearColor = config#clearColor, width = width, height = height,
-                                                  scene3d = Render3d.WebGpuRenderer.makeScenes }) |> WebGpuPaint.withoutHistory;
+                                                  scene3d = (g, p, i) -> Render3d.WebGpuRenderer.makeScenesFor(config, g, p, i) }) |> WebGpuPaint.withoutHistory;
             LwjglLayer.Internal.WebGpuWindowLayer.loadTextures(paint, config#textureManifest, (_, _) -> checked_ecast(()));
             let fonts = LwjglLayer.Internal.WebGpuWindowLayer.loadFonts(paint, config, (_, _, _) -> checked_ecast(()));
             let stamps = config#textureManifest

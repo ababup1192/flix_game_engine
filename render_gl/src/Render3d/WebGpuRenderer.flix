@@ -103,11 +103,25 @@ pub mod Render3d.WebGpuRenderer {
     pub def makeScenes(gpu: WebGpu, pasteLayout: BindGroupLayout, imageLayout: BindGroupLayout): Scenes \ IO =
         scenesOf(create(gpu, pasteLayout, imageLayout))
 
-    /// makeScenes の、機種の側に持つ絵（Texture3d.Source.PlatformImage）を copy で GPU へ写す版（ブラウザの頁）。
+    /// makeScenes の、project.json の絵の置き場の上限（scene3dTextureBudgetMB・Count。GL の Render3d.makeRendererWith と同じ値）を使う版。
+    pub def makeScenesFor(config: GameEngine.EngineConfig, gpu: WebGpu, pasteLayout: BindGroupLayout, imageLayout: BindGroupLayout): Scenes \ IO =
+        scenesOf(createFrom(gpu, pasteLayout, imageLayout, ValuesBinding.Uniform, Render3d.ShaderLibrary.recordingFromEnv(Render3dShaders.makeRuntimeProvider()),
+                            textureBudgetOf(config)))
+
+    /// config の 2 つのキーから場面の絵の置き場の上限を組む（GL の Render3d.fresh と同じく、どちらも 1 以上）。
+    def textureBudgetOf(config: GameEngine.EngineConfig): Render3d.Material.Budget =
+        let b = Render3d.textureBudgetOf(config);
+        { count = Int32.max(1, b#count), size = Int32.toInt64(Int32.max(1, b#megabytes)) * 1048576i64 }
+
+    /// project.json を読まない時（テスト）の絵の置き場の上限（GameEngine の既定）。
+    def defaultTextureBudget(): Render3d.Material.Budget =
+        { count = GameEngine.defaultScene3dTextureBudgetCount(), size = Int32.toInt64(GameEngine.defaultScene3dTextureBudgetMB()) * 1048576i64 }
+
+    /// makeScenesFor の、機種の側に持つ絵（Texture3d.Source.PlatformImage）を copy で GPU へ写す版（ブラウザの頁）。
     /// シェーダーの字は provider（書き出しの時に作った表）から引き、記録しない。
-    pub def makeScenesWithPlatformImages(images: WebGpuMaterials.PlatformImages, provider: Render3d.ShaderSourceProvider,
+    pub def makeScenesWithPlatformImages(config: GameEngine.EngineConfig, images: WebGpuMaterials.PlatformImages, provider: Render3d.ShaderSourceProvider,
                                          gpu: WebGpu, pasteLayout: BindGroupLayout, imageLayout: BindGroupLayout): Scenes \ IO =
-        let r = createFrom(gpu, pasteLayout, imageLayout, ValuesBinding.Uniform, Render3d.ShaderLibrary.withoutRecording(provider));
+        let r = createFrom(gpu, pasteLayout, imageLayout, ValuesBinding.Uniform, Render3d.ShaderLibrary.withoutRecording(provider), textureBudgetOf(config));
         let RendererData.RendererData({materials = materials | _}) = r;
         WebGpuMaterials.setPlatformImages(images, materials);
         scenesOf(r)
@@ -134,6 +148,7 @@ pub mod Render3d.WebGpuRenderer {
     enum RendererData {
         case RendererData({
             gpu = WebGpu,
+            textureBudget = Render3d.Material.Budget,
             planner = Planner,
             counts = Render3d.Counts.Holders,
             gen = Array[Int64, Static],
@@ -264,7 +279,8 @@ pub mod Render3d.WebGpuRenderer {
     /// create の、材質の値の binding の形を選ぶ版（uniform と storage の比べ・bench/webgpu_v2）。シェーダーの字はその場で木から作る
     /// （環境変数 FLIX_GE_SHADER_VARIANTS があれば使った鍵を記録する）。
     pub def createWith(gpu: WebGpu, pasteLayout: BindGroupLayout, imageLayout: BindGroupLayout, binding: ValuesBinding): Renderer \ IO =
-        createFrom(gpu, pasteLayout, imageLayout, binding, Render3d.ShaderLibrary.recordingFromEnv(Render3dShaders.makeRuntimeProvider()))
+        createFrom(gpu, pasteLayout, imageLayout, binding, Render3d.ShaderLibrary.recordingFromEnv(Render3dShaders.makeRuntimeProvider()),
+                   defaultTextureBudget())
 
     def emptyPreloaded(): Preloaded =
         { builtKey = None, meshes = Set.empty(), textures = Set.empty(), rebuilds = Nil, pairs = Vector.empty(), settled = Set.empty() }
@@ -344,10 +360,9 @@ pub mod Render3d.WebGpuRenderer {
 
     /// 画面のコマを締めて submit した後に 1 回呼ぶ。頂点の上限を超えた形と、置き場の上限を超えた材質の絵（先に上げた物は後へ回す）と、
     /// しばらく描かなかった場面の描き先を捨てて、世代を進める。
-    // WhyNot: project.json の scene3dTextureBudgetMB・Count を読まない — WebGPU の描き手を作る所（WebGpuPaint）に config が届いていない。届けるのは engine の口に触れる時（持ち越し）。
     pub def endFrame(r: Renderer): Unit \ IO =
-        endFrameWithin(r, { vertices = Render3d.vertexBudget(),
-                            textures = { count = GameEngine.defaultScene3dTextureBudgetCount(), size = Int32.toInt64(GameEngine.defaultScene3dTextureBudgetMB()) * 1048576i64 } })
+        let RendererData.RendererData({textureBudget = textureBudget | _}) = r;
+        endFrameWithin(r, { vertices = Render3d.vertexBudget(), textures = textureBudget })
 
     /// endFrame の、形の頂点の上限 vertices と材質の絵の置き場の上限 textures を受ける版。
     def endFrameWithin(r: Renderer, limits: { vertices = Int32, textures = Render3d.Material.Budget }): Unit \ IO =

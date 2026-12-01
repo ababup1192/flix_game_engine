@@ -32,7 +32,7 @@ mod Render3d.WebGpuRenderer.TestShaderLibraryDawn {
         let paste = layoutOf(gpu, "test paste", true);
         let image = layoutOf(gpu, "test image", false);
         let renderer = createFrom(gpu, paste, image, Render3d.WebGpuMaterials.ValuesBinding.Uniform,
-                                  Render3d.ShaderLibrary.withoutRecording(Render3d.ShaderLibrary.providerOfTable(table)));
+                                  Render3d.ShaderLibrary.withoutRecording(Render3d.ShaderLibrary.providerOfTable(table)), Render3d.WebGpuRenderer.defaultTextureBudget());
         let {billboards = billboards | _} = storesOf(renderer);
         let encoder = gpu.createCommandEncoder("test");
         let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> checked_ecast(()), skip = (_, _) -> checked_ecast(()),
