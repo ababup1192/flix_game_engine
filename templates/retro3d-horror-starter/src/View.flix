@@ -12,7 +12,7 @@
 // 押せる物の当たりは絵と同じ木に ZStack.hit で積む（promptLayers）。描く compose と押した物を選ぶ
 // SortingLayer.pickFrom（Controls）が同じ木を読むので、当たりの表を別に書かない。
 mod View {
-    use fge::{App, Camera3d, Color, Display, GameEngine, Num, RawDraw, Render, Scene3d, SortingLayer, TextDraw, UiTypewriter, Vec2, ZStack}
+    use fge::{App, Camera3d, Color, Display, GameEngine, Num, RawDraw, Render, Scene3d, SortingLayer, TextDraw, Texture3d, UiTypewriter, Vec2, ZStack}
     use ZOrder.Layer
 
     /// 3D の場面に要る値を写す（View の中で World を読むのは入口とここだけ）。2 枚目の場面の物も一緒に組む。
@@ -32,6 +32,21 @@ mod View {
 
     /// 全部の階の動かない物の集まりを先に作る時の、校舎の場面（App.withPreload3d の scenes。描く時と同じ光と psx の版）。
     pub def preloadScenes(res: Res.Res, w: World.World): List[Scene3d.Scene3dCmd] = SchoolView.sceneOf(fst(inputOf(res, w))) :: Nil
+
+    /// 動く物（人物・床の物と鍵の戸・目の前の物）を先に GPU へ上げる時の置いた物（App.withPreload3d の instances。描く時と同じ物）。
+    // WhyNot: 全階の人物は上げない — 人物は今見える階の分だけ組む（CastView）ので、他の階は階段室で見える時に初めて上がる。
+    pub def preloadInstances(res: Res.Res, w: World.World): List[Scene3d.Instance3d] =
+        let (v, overlay) = inputOf(res, w);
+        List.append(v#people, List.append(v#props, overlay))
+
+    /// 置いた物の材質が "tex3d:" の名前で読む絵（App.withPreload3d の textures。描く時の場面の textures と同じ物）。
+    pub def preloadTextures(res: Res.Res, w: World.World): List[Texture3d.Texture3d] =
+        let v = fst(inputOf(res, w));
+        List.append(v#school#textures, v#peopleTextures)
+
+    /// 先に組むシェーダーの変種（校舎の場面と同じ設定の版。App.withPreload3d の variants）。
+    pub def preloadVariants(res: Res.Res, w: World.World): List[Scene3d.PreloadVariant] =
+        preloadScenes(res, w) |> List.map(Scene3d.preloadVariantOf)
 
     /// 3D の場面: 校舎の場面と、目の前の物があればその場面（アイテム画面の間は間に暗い幕）。
     pub def frame(_ctx: App.ViewCtx, res: Res.Res, w: World.World): List[Render.PlacedItem] =
