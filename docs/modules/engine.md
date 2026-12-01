@@ -68,6 +68,9 @@
 | 列を安定に並べ替える（同じ鍵は来た順・どんな入力でも n log n） | Sort |
 | 物理の向きを角度でなく cos・sin の組で持つ・回す・角度から作る（JVM と wasm で同じビット） | Rot2（docs/physics.md） |
 | sin・cos・atan2 を JVM と wasm で同じビットで出す（物理の中・物理へ渡す向き） | PortableMath |
+| コードで絵の画素を作る（全画素を式で決める・塗り替えられる描き先に円・線・矩形を描く）・出した絵を ImageData にする | ImageData.generate / fill / get・PixelBuffer（empty・set・get・fillRect・disk・line・toImage。region で閉じる。2D の画素の道具） |
+| コードで絵を作る時のむらのある値（値のノイズ・fbm・セル状）を PC とブラウザで同じ値で出す | Noise（hash2・hash2Unit・value・fbm・worley。整数の hash + float の四則。GPU の noise とは別式） |
+| 少ない段数・少ない色へ丸める（Bayer のしきい値・段への丸め・palette の一番近い色）。負の座標も正しい | Dither（bayer4・bayer8・toLevels・nearest・bayer4Table。Scene3d.Psx.ditherAt の元の表） |
 | 状態の Float64 のビットを 64 bit の指紋にする（決定性・巻き戻しのテスト） | StateHash |
 | 数の並び（画素・頂点）の中身を速い 64 bit の鍵にする（引き当てた後に中身を比べる表の鍵。ディスクに残す鍵は SHA-256） | ContentHash |
 | 3D の位置・向きのベクトルを計算したい（左手系・X 東・Y 上・Z 北） | Vec3 |
@@ -163,6 +166,9 @@
 - **JoyoKanji** — フォントアトラスに書き込む常用漢字 + UI 記号のコードポイント列。
 - **Num** — 数の小さな道具（0〜1 に収める・小数部だけ残す・周期で折り返す）。書き方の揺れをなくすため 1 箇所にまとめる。
 - **PortableMath** — 足し引き掛け割りと平方根だけで書いた sin・cos・atan2。JVM と wasm で同じビットを返す（物理の中で使う）。
+- **PixelBuffer** — 2D の画素の道具。コードで絵を作る時の書き換えられる描き先（ARGB）。region で閉じ、toImage で ImageData にする。
+- **Noise** — 2D の画素の道具。整数の hash（PCG）と float の四則だけの value・fbm・worley。JVM と wasm で同じ値。
+- **Dither** — 2D の画素の道具。Bayer のしきい値・段への丸め・palette の一番近い色。Scene3d.Psx の表の元。
 - **Rot2** — 2D の向き（cos・sin の組・長さ 1）。物理の体の向き。角度から作る口は PortableMath を通る。
 - **StateHash** — Float64 のビットを流す 64 bit の FNV-1a の指紋（物理の World の stateHash）。
 - **ContentHash** — 数の並びと字を 64 bit の鍵にする非暗号のハッシュ（Mesh3d.contentHash・Texture3d.contentHash の元）。違う中身が同じ鍵になりうるので、鍵で引き当てた後は中身を比べる（isSameInt32s など）。

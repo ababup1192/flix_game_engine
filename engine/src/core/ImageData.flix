@@ -29,4 +29,20 @@ pub mod ImageData {
 
     /// 何も解かず、いつも Err を返すデコーダー（絵を読まないテストの handler 用）。
     pub def failingDecoder(reason: String): ImageDecoder = decoderOf(_ -> checked_ecast(Err(reason)))
+
+    /// w × h の全画素を f(x, y)（ARGB・x が右・y が下）で決めた絵。コードで作る絵（地形のむら・型紙・ミニマップ）の入口。w か h が 0 以下なら空の絵。
+    /// 画素は f の 1 回きりの評価で決まる（描き足す形は PixelBuffer）。
+    pub def generate(w: Int32, h: Int32, f: (Int32, Int32) -> Int32): ImageData =
+        let width = Int32.max(0, w);
+        let height = Int32.max(0, h);
+        { width = width, height = height,
+          argb = Vector.range(0, width * height) |> Vector.map(i -> f(Int32.remainder(i, width), i / width)) }
+
+    /// w × h を 1 色（ARGB）で塗った絵。w か h が 0 以下なら空の絵。
+    pub def fill(w: Int32, h: Int32, argb: Int32): ImageData = generate(w, h, (_, _) -> argb)
+
+    /// 画素 at の ARGB。絵の外は 0（透明な黒）で、PixelBuffer.get と同じ。
+    pub def get(at: {x = Int32, y = Int32}, image: ImageData): Int32 =
+        if (at#x < 0 or at#y < 0 or at#x >= image#width or at#y >= image#height) 0
+        else Vector.get(at#y * image#width + at#x, image#argb)
 }

@@ -602,7 +602,7 @@ pub mod Scene3d {
 
     /// 描き先の左上を 0 とする画素 (x, y) を、残す割合 opacity の物で残すか（GPU の frag の discard と同じ式）。
     pub def ditherKeepsPixel(x: Int32, y: Int32, opacity: Float64): Bool =
-        opacity >= 1.0 or Scene3d.Psx.bayerThresholdAt(x, y) < opacity
+        opacity >= 1.0 or Dither.bayer4(x, y) < opacity
 
     pub def withMaterial(m: Material3d, i: Instance3d): Instance3d =
         let InstanceData.InstanceData(r) = i;

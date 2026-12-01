@@ -1,0 +1,95 @@
+// Noise・Dither（PC とブラウザで同じ値になる 2D の画素の道具）
+
+/// hash2 の値の表。期待値は PCG の式を別の言語（Python の整数）で書き直して出した物で、実装から写していない。
+/// ブラウザ（wasm）の頁も同じ表を console へ出して照らす。
+@Test
+def testNoiseHash2MatchesTable(): Unit \ Assert =
+    let actual = (Noise.hash2(0, 0, 0) :: Noise.hash2(1, 0, 0) :: Noise.hash2(0, 1, 0) :: Noise.hash2(5, 7, 3) :: Noise.hash2(-3, 4, 9)
+        :: Noise.hash2(100, -200, 12345) :: Noise.hash2(2147483647, -2147483648, -1) :: Nil);
+    Assert.assertEq(expected = 2145236065 :: -880059546 :: -919170025 :: -156614267 :: 1457577441 :: 1992665199 :: 364750458 :: Nil, actual)
+
+/// value の値の表（符号つきの座標・格子の上でない点）。float の四則だけなので、別の言語の同じ式とビットまで一致する。
+@Test
+def testNoiseValueMatchesTable(): Unit \ Assert =
+    let actual = (Noise.value(0.5, 0.5, 0) :: Noise.value(1.25, 3.75, 7) :: Noise.value(-2.3, 5.1, 7)
+        :: Noise.value(10.5, -4.5, 42) :: Noise.value(0.3, 0.9, 1) :: Nil);
+    Assert.assertEq(expected = 0.7223209887742996 :: 0.7610467377817258 :: 0.18075871279144273 :: 0.5880506783723831 :: 0.8049869345607757 :: Nil, actual)
+
+/// fbm の値の表（枚数 2・3・4）。
+@Test
+def testNoiseFbmMatchesTable(): Unit \ Assert =
+    let actual = (Noise.fbm(0.5, 0.5, 3, 0) :: Noise.fbm(1.25, 3.75, 4, 7) :: Noise.fbm(-2.3, 5.1, 2, 7) :: Nil);
+    Assert.assertEq(expected = 0.6384603296007428 :: 0.6409413856143753 :: 0.16255316367212921 :: Nil, actual)
+
+/// worley の値の表。
+@Test
+def testNoiseWorleyMatchesTable(): Unit \ Assert =
+    let actual = (Noise.worley(0.5, 0.5, 0) :: Noise.worley(1.25, 3.75, 7) :: Noise.worley(-2.3, 5.1, 7)
+        :: Noise.worley(10.5, -4.5, 42) :: Nil);
+    Assert.assertEq(expected = 0.024274149861413956 :: 0.7267865772568329 :: 0.608729131896754 :: 0.2671061288687466 :: Nil, actual)
+
+/// 整数の格子点の上の value は、その点の hash2Unit そのもの（補間が格子点でずれない）。
+@Test
+def testNoiseValueEqualsHashOnLattice(): Unit \ Assert =
+    Assert.assertEq(expected = Noise.hash2Unit(3, -2, 5), Noise.value(3.0, -2.0, 5))
+
+/// 0.37 刻みの点 i で、value・fbm・worley がどれも 0..1 に収まるか。
+def isInUnitRangeAt(i: Int32): Bool =
+    let x = Int32.toFloat64(Int32.remainder(i, 30) - 15) * 0.37;
+    let y = Int32.toFloat64(i / 30 - 15) * 0.37;
+    let inUnit = v -> v >= 0.0 and v <= 1.0;
+    inUnit(Noise.value(x, y, 1)) and inUnit(Noise.fbm(x, y, 5, 1)) and inUnit(Noise.worley(x, y, 1))
+
+/// 0.37 刻みの 900 点で、value・fbm・worley はどれも 0..1 に収まる。
+@Test
+def testNoiseStaysInUnitRange(): Unit \ Assert =
+    Assert.assertTrue(List.range(0, 900) |> List.forAll(isInUnitRangeAt))
+
+/// 4 つの画素ずつの bayer4 は 4 画素周期で、負の座標も正の側の同じ位置と同じ値になる（bayer4(-1, -1) = bayer4(3, 3)）。
+@Test
+def testDitherBayer4WrapsNegativeCoordinates(): Unit \ Assert =
+    let negative = (Dither.bayer4(-1, -1) :: Dither.bayer4(-4, 0) :: Dither.bayer4(-3, -2) :: Dither.bayer4(5, -7) :: Nil);
+    let positive = (Dither.bayer4(3, 3) :: Dither.bayer4(0, 0) :: Dither.bayer4(1, 2) :: Dither.bayer4(1, 1) :: Nil);
+    Assert.assertEq(expected = positive, negative)
+
+/// bayer8 も同じに 8 画素周期で、負の座標が正の側と合う。
+@Test
+def testDitherBayer8WrapsNegativeCoordinates(): Unit \ Assert =
+    let negative = (Dither.bayer8(-1, -1) :: Dither.bayer8(-8, 3) :: Dither.bayer8(-5, -6) :: Nil);
+    let positive = (Dither.bayer8(7, 7) :: Dither.bayer8(0, 3) :: Dither.bayer8(3, 2) :: Nil);
+    Assert.assertEq(expected = positive, negative)
+
+/// bayer4Table は PS1 向けの表と同じ並び（Scene3d.Psx が持っていた 16 個）。
+@Test
+def testDitherBayer4TableKeepsOrder(): Unit \ Assert =
+    Assert.assertEq(expected = 0 :: 8 :: 2 :: 10 :: 12 :: 4 :: 14 :: 6 :: 3 :: 11 :: 1 :: 9 :: 15 :: 7 :: 13 :: 5 :: Nil, Dither.bayer4Table())
+
+/// bayer8 の 8×8 は 0〜63 のしきい値が 1 回ずつ（(値 + 0.5) ÷ 64 を昇順に並べると 64 個の等間隔になる）。
+@Test
+def testDitherBayer8UsesEveryLevelOnce(): Unit \ Assert =
+    let actual = List.range(0, 64) |> List.map(i -> Dither.bayer8(Int32.remainder(i, 8), i / 8)) |> Sort.sortStable;
+    Assert.assertEq(expected = List.range(0, 64) |> List.map(i -> (Int32.toFloat64(i) + 0.5) / 64.0), actual)
+
+/// toLevels: 平らな 0.5 を 2 段へ丸めると、4×4 の半分が 1 になる。両端の値は模様にならない。
+@Test
+def testDitherToLevelsSplitsMidValue(): Unit \ Assert =
+    let ones = List.range(0, 16) |> List.map(i -> Dither.toLevels(0.5, 2, Int32.remainder(i, 4), i / 4)) |> List.sum;
+    let ends = (Dither.toLevels(0.0, 4, 2, 3) :: Dither.toLevels(1.0, 4, 2, 3) :: Dither.toLevels(-3.0, 4, 0, 0) :: Dither.toLevels(7.0, 4, 1, 1) :: Nil);
+    Assert.assertEq(expected = (8, 0 :: 3 :: 0 :: 3 :: Nil), (ones, ends))
+
+/// toLevels: 段が 2 未満なら 0。
+@Test
+def testDitherToLevelsBelowTwoIsZero(): Unit \ Assert =
+    Assert.assertEq(expected = 0, Dither.toLevels(0.9, 1, 0, 0))
+
+def opaque(r: Int32, g: Int32, b: Int32): Int32 =
+    Int32.bitwiseOr(Int32.leftShift(255, 24), Int32.bitwiseOr(Int32.leftShift(r, 16), Int32.bitwiseOr(Int32.leftShift(g, 8), b)))
+
+/// nearest: 一番近い色・同じ近さなら先・空の palette は元の色。
+@Test
+def testDitherNearestPicksClosest(): Unit \ Assert =
+    let palette = Vector#{opaque(0, 0, 0), opaque(255, 0, 0), opaque(255, 255, 255)};
+    let tied = Vector#{opaque(0, 0, 0), opaque(0, 0, 2)};
+    let picked = (Dither.nearest(palette, opaque(32, 0, 0)) :: Dither.nearest(palette, opaque(224, 48, 48)) :: Dither.nearest(palette, opaque(240, 240, 240))
+        :: Dither.nearest(tied, opaque(0, 0, 1)) :: Dither.nearest(Vector#{}, opaque(18, 52, 86)) :: Nil);
+    Assert.assertEq(expected = opaque(0, 0, 0) :: opaque(255, 0, 0) :: opaque(255, 255, 255) :: opaque(0, 0, 0) :: opaque(18, 52, 86) :: Nil, picked)

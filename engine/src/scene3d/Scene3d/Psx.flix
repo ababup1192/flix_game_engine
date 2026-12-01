@@ -26,20 +26,12 @@ pub mod Scene3d.Psx {
         let i = Int32.remainder(Int32.remainder(y, 4) + 4, 4) * 4 + Int32.remainder(Int32.remainder(x, 4) + 4, 4);
         match pattern {
             case Scene3d.DitherPattern.Psx      => Int32.toFloat64(List.nth(i, psxTable()) |> Option.getWithDefault(0)) / 8.0
-            case Scene3d.DitherPattern.Bayer4x4 => (Int32.toFloat64(List.nth(i, bayer4Table()) |> Option.getWithDefault(0)) + 0.5) / 16.0 - 0.5
+            case Scene3d.DitherPattern.Bayer4x4 => Dither.bayer4(x, y) - 0.5
             case Scene3d.DitherPattern.Off      => 0.0
         }
 
-    /// 画素 (x, y)（上の行が y = 0）の Bayer のしきい値 (Bayer の値 + 0.5) ÷ 16（1/32〜31/32）。Scene3d.withDitherOpacity の画素の模様が使う。
-    pub def bayerThresholdAt(x: Int32, y: Int32): Float64 =
-        let i = Int32.remainder(Int32.remainder(y, 4) + 4, 4) * 4 + Int32.remainder(Int32.remainder(x, 4) + 4, 4);
-        (Int32.toFloat64(List.nth(i, bayer4Table()) |> Option.getWithDefault(0)) + 0.5) / 16.0
-
     /// PS1 の GPU のディザの表（行優先 4×4・8 bit の値に足す量）。
     pub def psxTable(): List[Int32] = -4 :: 0 :: -3 :: 1 :: 2 :: -2 :: 3 :: -1 :: -3 :: 1 :: -4 :: 0 :: 3 :: -1 :: 2 :: -2 :: Nil
-
-    /// 4×4 の Bayer 行列（行優先・0〜15）。
-    pub def bayer4Table(): List[Int32] = 0 :: 8 :: 2 :: 10 :: 12 :: 4 :: 14 :: 6 :: 3 :: 11 :: 1 :: 9 :: 15 :: 7 :: 13 :: 5 :: Nil
 
     /// ディザの表の番号（描き手の uniform・CPU の分岐で使う。Psx = 0・Bayer4x4 = 1・Off = 2）。
     pub def patternCode(pattern: Scene3d.DitherPattern): Int32 = match pattern {

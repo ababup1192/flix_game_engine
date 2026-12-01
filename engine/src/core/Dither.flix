@@ -1,0 +1,61 @@
+/// Dither — 2D の画素の道具。コードで絵を作る時の、少ない段数・少ない色へ丸める時の「ならし」（Bayer の並びのディザ）と色の丸め。
+/// Scene3d.DitherPattern・Scene3d.Psx.ditherAt（3D の描き手が画面の色へ足す量）とは別の物。表の元はこの mod で、Psx と Render3dShaders もここを呼ぶ。
+/// 座標は負でも正しく数える（x と y は 2 の冪の下位ビットを取るので、負の側も正の側と同じ周期で並ぶ）。
+/// WhyNot: PxTerrain の Bayer（abs の剰余）には寄せない — 負の側の並びが変わり、描き出し済みの地形の絵が変わる。
+pub mod Dither {
+
+    /// 4×4 の Bayer のしきい値（(行列の値 + 0.5) ÷ 16 で 1/32〜31/32）。上の行が y = 0。4 画素の周期。
+    pub def bayer4(x: Int32, y: Int32): Float64 =
+        (Int32.toFloat64(bayer4Index(x, y)) + 0.5) / 16.0
+
+    /// 8×8 の Bayer のしきい値（(行列の値 + 0.5) ÷ 64）。8 画素の周期。
+    pub def bayer8(x: Int32, y: Int32): Float64 =
+        (Int32.toFloat64(bayer8Index(x, y)) + 0.5) / 64.0
+
+    /// 4×4 の Bayer 行列（行優先・0〜15）。GPU の描き手へ表として渡す時に使う。
+    pub def bayer4Table(): List[Int32] =
+        List.range(0, 16) |> List.map(i -> bayer4Index(Int32.remainder(i, 4), i / 4))
+
+    /// 0..1 の値 v（範囲の外は端に寄せる）を levels 段（2 以上）のどれかに丸めた段の番号（0〜levels − 1）。
+    /// 段の間の値は画素 (x, y) の bayer4 のしきい値で上下の段へ振り分け、平らな値でも細かい模様になる。levels が 2 未満なら 0。
+    pub def toLevels(v: Float64, levels: Int32, x: Int32, y: Int32): Int32 =
+        if (levels < 2) 0
+        else {
+            let scaled = Float64.max(0.0, Float64.min(1.0, v)) * Int32.toFloat64(levels - 1);
+            let base = Float64.floor(scaled);
+            let bump = if (scaled - base > bayer4(x, y)) 1 else 0;
+            Int32.min(levels - 1, (Float64.tryToInt32(base) |> Option.getWithDefault(0)) + bump)
+        }
+
+    /// palette（ARGB）のうち color（ARGB）に一番近い色。近さは RGB の差の 2 乗の和（alpha は見ない）で、同じ近さなら先の色。
+    /// palette が空なら color のまま。
+    pub def nearest(palette: Vector[Int32], color: Int32): Int32 =
+        let (best, _) = palette
+            |> Vector.foldLeft((acc, candidate) -> {
+                let (_, bestDistance) = acc;
+                let d = rgbDistance(candidate, color);
+                if (d < bestDistance) (candidate, d) else acc
+            }, (color, Int32.maxValue()));
+        best
+
+    /// 4×4 の行列の値。2×2 の行列 [[0, 2], [3, 1]] を 2 段重ねた形（下位ビットが細かい模様）。
+    def bayer4Index(x: Int32, y: Int32): Int32 =
+        4 * bayer2Index(Int32.bitwiseAnd(x, 1), Int32.bitwiseAnd(y, 1))
+            + bayer2Index(Int32.bitwiseAnd(Int32.rightShift(x, 1), 1), Int32.bitwiseAnd(Int32.rightShift(y, 1), 1))
+
+    def bayer8Index(x: Int32, y: Int32): Int32 =
+        4 * bayer4Index(x, y)
+            + bayer2Index(Int32.bitwiseAnd(Int32.rightShift(x, 2), 1), Int32.bitwiseAnd(Int32.rightShift(y, 2), 1))
+
+    /// 2×2 の行列 [[0, 2], [3, 1]] の (bx, by)（0 か 1）。
+    def bayer2Index(bx: Int32, by: Int32): Int32 = 2 * bx + 3 * by - 4 * bx * by
+
+    def rgbDistance(a: Int32, b: Int32): Int32 =
+        let dr = channel(16, a) - channel(16, b);
+        let dg = channel(8, a) - channel(8, b);
+        let db = channel(0, a) - channel(0, b);
+        dr * dr + dg * dg + db * db
+
+    def channel(shift: Int32, argb: Int32): Int32 =
+        Int32.bitwiseAnd(Int32.logicalRightShift(dist = shift, argb), 255)
+}

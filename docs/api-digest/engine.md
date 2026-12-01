@@ -392,6 +392,18 @@
 - 区分の決め方。主な pointer が指でなければ Large。指なら、画面の短い辺（論理 px）が 600 未満で Small・それ以上で Medium
   `pub def sizeClassOf(coarsePointer: Bool, shortSide: Float64): SizeClass`
 
+## Dither — `engine/src/core/Dither.flix`
+- 4×4 の Bayer のしきい値（(行列の値 + 0.5) ÷ 16 で 1/32〜31/32）。上の行が y = 0。4 画素の周期。
+  `pub def bayer4(x: Int32, y: Int32): Float64`
+- 8×8 の Bayer のしきい値（(行列の値 + 0.5) ÷ 64）。8 画素の周期。
+  `pub def bayer8(x: Int32, y: Int32): Float64`
+- 4×4 の Bayer 行列（行優先・0〜15）。GPU の描き手へ表として渡す時に使う。
+  `pub def bayer4Table(): List[Int32]`
+- 0..1 の値 v（範囲の外は端に寄せる）を levels 段（2 以上）のどれかに丸めた段の番号（0〜levels − 1）。
+  `pub def toLevels(v: Float64, levels: Int32, x: Int32, y: Int32): Int32`
+- palette（ARGB）のうち color（ARGB）に一番近い色。近さは RGB の差の 2 乗の和（alpha は見ない）で、同じ近さなら先の色。
+  `pub def nearest(palette: Vector[Int32], color: Int32): Int32`
+
 ## DrawCmd — `engine/src/core/DrawCmd.flix`
 - ピクセルの重ね方（ブレンドモード）。
   `pub enum BlendMode with Eq, Order, ToString { case Normal case Add case Multiply }`
@@ -742,6 +754,12 @@
   `pub def decoderOf(decode: Vector[Int8] -> Result[String, ImageData] \ IO): ImageDecoder`
 - 何も解かず、いつも Err を返すデコーダー（絵を読まないテストの handler 用）。
   `pub def failingDecoder(reason: String): ImageDecoder`
+- w × h の全画素を f(x, y)（ARGB・x が右・y が下）で決めた絵。コードで作る絵（地形のむら・型紙・ミニマップ）の入口。w か h が 0 以下なら空の絵。
+  `pub def generate(w: Int32, h: Int32, f: (Int32, Int32) -> Int32): ImageData`
+- w × h を 1 色（ARGB）で塗った絵。w か h が 0 以下なら空の絵。
+  `pub def fill(w: Int32, h: Int32, argb: Int32): ImageData`
+- 画素 at の ARGB。絵の外は 0（透明な黒）で、PixelBuffer.get と同じ。
+  `pub def get(at: {x = Int32, y = Int32}, image: ImageData): Int32`
 
 ## InputEvent — `engine/src/render2d/InputEvent.flix`
 - 現在押されているキーのセットを取得する（GameEngine.allKeys() を全て走査）
@@ -1084,6 +1102,18 @@
 - 1 体ずつの置いた物に作り直した並び（CPU の描き手と描き出しの鍵が使う。来た順）。全部の体を作るので、毎コマ呼ぶ道（GL・WebGPU の描き手）では使わない。
   `pub def toInstances(mm: MultiMesh3d): List[Scene3d.Instance3d]`
 
+## Noise — `engine/src/core/Noise.flix`
+- 格子点 (x, y) と seed から決まる 32 bit の hash（PCG）。同じ入力は PC でもブラウザでも同じ値。
+  `pub def hash2(x: Int32, y: Int32, seed: Int32): Int32`
+- hash2 を 0 以上 1 未満の値にしたもの（下 8 bit を捨てた 24 bit を 2^24 で割る）。画素ごとのばらつきの元。
+  `pub def hash2Unit(x: Int32, y: Int32, seed: Int32): Float64`
+- 値のノイズ（0..1）。整数の格子点に hash2Unit の値を置き、間を 3x²−2x³ のなめらかな重みでつなぐ。
+  `pub def value(x: Float64, y: Float64, seed: Int32): Float64`
+- value を octaves 枚（1 以上）重ねた noise（0..1）。1 枚ごとに座標を 2 倍・強さを半分にし、強さの合計で割って 0..1 に収める。
+  `pub def fbm(x: Float64, y: Float64, octaves: Int32, seed: Int32): Float64`
+- セル状のノイズ（0..1）。各セルに 1 つ置いた点のうち、一番近い点までの距離（1 を超えたら 1）。点の上で 0・セルの境で大きい。
+  `pub def worley(x: Float64, y: Float64, seed: Int32): Float64`
+
 ## Num — `engine/src/core/Num.flix`
 - 0 以上 1 以下に収める。濃さ・進み具合・混ぜ具合など「0〜1 のはずの値」を
   `pub def clamp01(x: Float64): Float64`
@@ -1117,6 +1147,30 @@
   `pub def tau(): Float64`
 - 円周率（値の源は tau — 2 で割るのは倍精度で正確）。
   `pub def pi(): Float64`
+
+## PixelBuffer — `engine/src/core/PixelBuffer.flix`
+- width × height の画素。範囲の外への書き込みは捨て、読むと 0 を返す（はみ出す線や円をそのまま描けるように）。
+  `pub type alias PixelBuffer[r: Eff] = { width = Int32, height = Int32, pixels = Array[Int32, r] }`
+- 整数の座標。
+  `pub type alias Point = { x = Int32, y = Int32 }`
+- 左上 (x, y) から幅 width・高さ height の長方形。
+  `pub type alias Rect = { x = Int32, y = Int32, width = Int32, height = Int32 }`
+- 中心 center・半径 radius（画素の数）の円。
+  `pub type alias Disk = { center = Point, radius = Int32 }`
+- 全画素が 0（透明な黒）の w × h の描き先。w か h が 0 以下なら空。
+  `pub def empty[r: Eff](rc: Region[r], w: Int32, h: Int32): PixelBuffer[r] \ r`
+- 画素 at を argb にする。範囲の外は何もしない。
+  `pub def set[r: Eff](at: Point, argb: Int32, buffer: PixelBuffer[r]): Unit \ r`
+- 画素 at の ARGB。範囲の外は 0。
+  `pub def get[r: Eff](at: Point, buffer: PixelBuffer[r]): Int32 \ r`
+- rect を argb で塗る。範囲の外にはみ出した分は捨てる。
+  `pub def fillRect[r: Eff](rect: Rect, argb: Int32, buffer: PixelBuffer[r]): Unit \ r`
+- 中心からの距離が radius 以下の画素を argb で塗る（radius が 0 なら中心の 1 画素・負なら何もしない）。
+  `pub def disk[r: Eff](shape: Disk, argb: Int32, buffer: PixelBuffer[r]): Unit \ r`
+- startAt から endAt までの 1 画素幅の線を argb で引く（両端を含む・範囲の外の画素は捨てる）。
+  `pub def line[r: Eff](startAt: Point, endAt: Point, argb: Int32, buffer: PixelBuffer[r]): Unit \ r`
+- いまの画素を ImageData に写す（以後 buffer を書き換えても出した絵は変わらない）。
+  `pub def toImage[r: Eff](buffer: PixelBuffer[r]): ImageData.ImageData \ r`
 
 ## Platform — `engine/src/platform/Platform.flix`
 - キー・マウス・ゲームパッドの今の状態を読む。
@@ -1912,12 +1966,8 @@
   `pub def isOn(look: Scene3d.PsxLook): Bool`
 - ディザの表の値（4×4 の格子の x・y。上の行が y = 0）。色の 1 段（2^(8 − ビット数) の 8 bit の段）を 1 とした量で、ditherStrength を掛ける前。
   `pub def ditherAt(pattern: Scene3d.DitherPattern, x: Int32, y: Int32): Float64`
-- 画素 (x, y)（上の行が y = 0）の Bayer のしきい値 (Bayer の値 + 0.5) ÷ 16（1/32〜31/32）。Scene3d.withDitherOpacity の画素の模様が使う。
-  `pub def bayerThresholdAt(x: Int32, y: Int32): Float64`
 - PS1 の GPU のディザの表（行優先 4×4・8 bit の値に足す量）。
   `pub def psxTable(): List[Int32]`
-- 4×4 の Bayer 行列（行優先・0〜15）。
-  `pub def bayer4Table(): List[Int32]`
 - ディザの表の番号（描き手の uniform・CPU の分岐で使う。Psx = 0・Bayer4x4 = 1・Off = 2）。
   `pub def patternCode(pattern: Scene3d.DitherPattern): Int32`
 - 画面の値の色の 1 成分 c（0..1）を、ビット数 bits・ディザの量 d（ditherAt × 強さ。1 段 = 1）で丸めた値（3 つの描き手が同じ式を書く）:
