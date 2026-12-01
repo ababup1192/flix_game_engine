@@ -104,9 +104,12 @@ mod TestLoadProgress {
         (result, Nil)
 
     /// 例外の後に残りを止めない handler は、例外の決まりの検査に引っかかる。
+    // WhyNot: sleepMs を何もしない物にして待ちを省かない — 残りの仕事が実際に眠り続けていることが、この検査の見る事そのもの。
+    //   10 倍の速さで進む時計（眠りも待ちも実時間の 1/10）にして、検査が見る時間の比は変えず、待ちの約 1 秒を 0.1 秒にする。
     @Test
     def testFailureCheckCatchesAHandlerThatLeavesTheRestRunning(): Unit \ {Assert, IO} =
-        Assert.assertFalse(List.isEmpty(LoadProgress.Conformance.failureViolations({ handle = leavingTheRestRunning | harness() })))
+        let fast = { sleepMs = ms -> Thread.sleep(ms / 10i64), nowMs = () -> System.currentTimeMillis() * 10i64 | harness() };
+        Assert.assertFalse(List.isEmpty(LoadProgress.Conformance.failureViolations({ handle = leavingTheRestRunning | fast })))
 
     @Test
     def testRunNoopRunsTasksInOrder(): Unit \ {Assert, IO} =
