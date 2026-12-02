@@ -139,7 +139,7 @@ mod Render3d.StaticRows {
     pub def build(planner: Planner, tables: Tables, resolve: Vector[MaterialRequest] -> Vector[Int32] \ ef, coverage: Bool, scene: Scene3d.Scene3dCmd,
                   g: Scene3d.StaticGroup): CarriedRows \ ef + IO =
         let (items, perFrame) = Scene3d.groupInstancesOf(untintedOf(g)) |> List.partition(isCarriedItem);
-        let drawn = if (isCombining(planner)) Scene3d.StaticBatch.combineAll(items) else items;
+        let drawn = if (isCombining(planner)) Scene3d.StaticBatch.combineAllWith(planner#combineMode, items) else items;
         let (lit, shadow, requests, members) = groupCarried(planner, coverage, scene, drawn);
         rowsOf(planner, tables, resolve(requests), scene, { placed = List.length(items), drawn = List.length(drawn) }, perFrame, tintOf(g), (lit, shadow, requests, members))
 
@@ -491,12 +491,12 @@ mod Render3d.StaticRows {
         let i = Array.get(0, next);
         match Ref.get(phase) {
             case BuildPhase.Keys =>
-                if (i >= Vector.length(source)) enterCombine(job)
-                else stepTo(job, i, () -> MutList.push(Scene3d.StaticBatch.keysOf(Vector.get(i, source)), keys))
+                if (i >= Vector.length(source)) enterCombine(planner, job)
+                else stepTo(job, i, () -> MutList.push(Scene3d.StaticBatch.keysWith(planner#combineMode, Vector.get(i, source)), keys))
             case BuildPhase.Combine =>
                 let plan = Ref.get(planRef);
                 if (i >= Vector.length(plan)) finishCombine(planner, job)
-                else stepTo(job, i, () -> MutList.push(Scene3d.StaticBatch.instanceOf(Vector.get(i, plan)), combined))
+                else stepTo(job, i, () -> MutList.push(Scene3d.StaticBatch.instanceWith(planner#combineMode, Vector.get(i, plan)), combined))
             case BuildPhase.Meshes =>
                 let meshes = Ref.get(meshesRef);
                 if (i >= Vector.length(meshes)) enter(job, BuildPhase.Group)
@@ -516,10 +516,10 @@ mod Render3d.StaticRows {
         };
         ()
 
-    /// 取り終えた鍵からつなぐ計画を作り、Combine の段へ。
-    def enterCombine(job: Job): Unit \ IO =
+    /// 取り終えた鍵からつなぐ計画を作り、Combine の段へ（繋ぎ方は鍵を取った時と同じ planner の combineMode）。
+    def enterCombine(planner: Planner, job: Job): Unit \ IO =
         let Job.Job({ keys = keys, source = source, plan = plan | _ }) = job;
-        Ref.put(Scene3d.StaticBatch.planFromKeys(MutList.toVector(keys), source), plan);
+        Ref.put(Scene3d.StaticBatch.planFromKeysWith(planner#combineMode, MutList.toVector(keys), source), plan);
         enter(job, BuildPhase.Combine)
 
     /// 計画の描く物を作り終えた job の、描く物・形・候補分けを入れて Meshes の段へ。

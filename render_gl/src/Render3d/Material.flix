@@ -600,12 +600,12 @@ mod Render3d.Material {
         let glsl = ShaderGen.compile3dOpaqueCopy(spec, emission, metallicRoughness, kind#materialOcclusion, kind#opaqueCopy, kind#screenReflections);
         let label = "scene3d:material" + (if (kind#skinned) ":skin" else "") + (if (kind#uv) ":uv" else "")
             + (if (kind#normalMap) ":nm" else "") + (if (kind#lightmap) ":lm" else "") + (if (kind#blend) ":bl" else "")
-            + (if (kind#doubleSided) ":ds" else "") + (if (kind#coverage) ":cov" else "") + (if (kind#metallicRoughness) ":mr" else "") + (if (kind#screenAoOnBlend) ":ab" else "") + (if (kind#materialOcclusion) ":occ" else "") + (if (kind#wind) ":wind" else "")
+            + (if (kind#doubleSided) ":ds" else "") + (if (kind#coverage) ":cov" else "") + (if (kind#metallicRoughness) ":mr" else "") + (if (kind#screenAoOnBlend) ":ab" else "") + (if (kind#materialOcclusion) ":occ" else "") + (if (kind#wind) ":wind" else "") + (if (kind#vertexTint) ":vt" else "")
             + String.replace(src = "+", dst = ":", Render3d.ProgramKey.variantKeyOf(kind#variant)) + ":${m#spec#name}";
         noteMaterialBuild(counts, label, reason);
         let fragment = Render3d.ShaderLibrary.materialGlsl(shaders, kind, m#cutout, glsl);
         let vertex = Render3d.ShaderLibrary.optionalGlsl(shaders,
-            ShaderSourceKey.MaterialVertex({ skinned = kind#skinned, uv = kind#uv, lightmap = kind#lightmap, psx = kind#variant#psx, wind = kind#wind }));
+            ShaderSourceKey.MaterialVertex({ skinned = kind#skinned, uv = kind#uv, lightmap = kind#lightmap, psx = kind#variant#psx, wind = kind#wind, tint = kind#vertexTint }));
         let (program, sources) = match (vertex, fragment) {
             case (Some(vs), Some(fs)) => match RenderShader.tryCreateProgram(gl, vs, fs, label) {
                 case Some(p) => (p, vs :: fs :: Nil)

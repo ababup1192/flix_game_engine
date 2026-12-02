@@ -20,15 +20,22 @@ mod Render3d.ScenePlan {
     /// spreadScenesRef = 散らばりすぎた MultiMesh のある場面が続いた数（Render3d.MultiMeshPlan.noteSpreadHint）・
     /// verified = 候補の頭の材質が聞いた材質と同じ GLSL を生むと確かめた組の、コマをまたぐ控え（verifiedHandle）・
     /// shapes = 候補の頭の形と同じ頂点と確かめた形の組の、コマをまたぐ控え（levelOf）・
-    /// remade = 同じ中身の作り直しの数 [今のコマの材質（noteRemadeMaterials）, 材質の続いたコマ, 前に引き取ってからの材質, 前に引き取ってからの集まり（noteRemadeGroup）]。
+    /// remade = 同じ中身の作り直しの数 [今のコマの材質（noteRemadeMaterials）, 材質の続いたコマ, 前に引き取ってからの材質, 前に引き取ってからの集まり（noteRemadeGroup）]・
+    /// combineMode = 集まりを繋ぐ時の繋ぎ方（Scene3d.StaticBatch.CombineMode。頂点の tint を読めるのは GL の描き手だけなので freshGlPlanner だけが旗を立てる）。
     pub type alias Planner = {
-        drawMode = DrawMode, sceneWarnedRef = Ref[Set[String], Static], skinWarnedRef = Ref[Set[String], Static], shadowWarnedRef = Ref[Set[String], Static],
+        drawMode = DrawMode, combineMode = Scene3d.StaticBatch.CombineMode, sceneWarnedRef = Ref[Set[String], Static], skinWarnedRef = Ref[Set[String], Static], shadowWarnedRef = Ref[Set[String], Static],
         crowdedScenesRef = Ref[Int32, Static], shapeSplitScenesRef = Ref[Int32, Static], sameShapeScenesRef = Ref[Int32, Static], spreadScenesRef = Ref[Int32, Static],
         verified = IdentityCache.IdentityCache, shapes = Render3d.ContentMatch.Checked, remade = Array[Int32, Static]
     }
 
-    pub def freshPlanner(drawMode: DrawMode): Planner \ IO =
-        { drawMode = drawMode, sceneWarnedRef = Ref.fresh(Static, Set.empty()), skinWarnedRef = Ref.fresh(Static, Set.empty()),
+    /// 旗の無い繋ぎ方の計画の状態（WebGPU の描き手とテスト）。
+    pub def freshPlanner(drawMode: DrawMode): Planner \ IO = plannerWith({ vertexTints = false, sharedShapes = false }, drawMode)
+
+    /// GL の描き手の計画の状態（頂点の tint を読む版を持つので、その繋ぎ方の旗を立てる）。
+    pub def freshGlPlanner(drawMode: DrawMode): Planner \ IO = plannerWith({ vertexTints = false, sharedShapes = false }, drawMode)
+
+    def plannerWith(combineMode: Scene3d.StaticBatch.CombineMode, drawMode: DrawMode): Planner \ IO =
+        { drawMode = drawMode, combineMode = combineMode, sceneWarnedRef = Ref.fresh(Static, Set.empty()), skinWarnedRef = Ref.fresh(Static, Set.empty()),
           shadowWarnedRef = Ref.fresh(Static, Set.empty()), crowdedScenesRef = Ref.fresh(Static, 0), shapeSplitScenesRef = Ref.fresh(Static, 0),
           sameShapeScenesRef = Ref.fresh(Static, 0), spreadScenesRef = Ref.fresh(Static, 0), verified = IdentityCache.fresh(), shapes = Render3d.ContentMatch.fresh(),
           remade = Array#{0, 0, 0, 0} @ Static }
@@ -229,14 +236,15 @@ mod Render3d.ScenePlan {
           blend = m#blend, doubleSided = m#doubleSided, coverage = isCoverageCutout(coverage, m),
           metallicRoughness = Option.nonEmpty(m#metallicRoughnessShade), screenAoOnBlend = Render3d.ProgramKey.screenAoOnBlendOf(variant, m),
           materialOcclusion = Scene3d.hasMaterialOcclusion(m), wind = Option.nonEmpty(Scene3d.windOfFields(m)),
-          normalLayers = Option.nonEmpty(m#normalFlows) and Option.nonEmpty(m#normalMap) and uv, opaqueCopy = force m#seesThrough or ssr, screenReflections = ssr, transmissionFresnel = m#transmissionFresnel and Option.nonEmpty(m#metallicRoughnessShade), variant = variant }
+          normalLayers = Option.nonEmpty(m#normalFlows) and Option.nonEmpty(m#normalMap) and uv, opaqueCopy = force m#seesThrough or ssr, screenReflections = ssr, transmissionFresnel = m#transmissionFresnel and Option.nonEmpty(m#metallicRoughnessShade),
+          vertexTint = Option.nonEmpty(Mesh3d.Internal.vertexTintsOf(d#fields#mesh)), variant = variant }
 
     /// プログラムの版の欄を 1 つの数にした物（Render3d.ProgramKey.materialKey の版の部分と同じ欄）。
     // WhyNot: Render3d.Batch.kindBits を使わない — あちらは batch にしない版（lightmap・blend）を落とした batch の鍵で、材質の問い合わせは別のプログラムの版を分けなければいけない。
     def kindCodeOf(kind: ProgramKind): Int32 =
         let bit = (on, value) -> if (on) value else 0;
         bit(kind#skinned, 1) + bit(kind#uv, 2) + bit(kind#normalMap, 4) + bit(kind#lightmap, 8) + bit(kind#blend, 16) + bit(kind#doubleSided, 32)
-            + bit(kind#coverage, 64) + bit(kind#metallicRoughness, 128) + bit(kind#screenAoOnBlend, 8192) + bit(kind#materialOcclusion, 16384) + bit(kind#wind, 32768) + bit(kind#normalLayers, 65536) + bit(kind#opaqueCopy, 131072) + bit(kind#screenReflections, 262144) + bit(kind#transmissionFresnel, 524288) + Render3d.ProgramKey.kindCodeBitsOf(kind#variant)
+            + bit(kind#coverage, 64) + bit(kind#metallicRoughness, 128) + bit(kind#screenAoOnBlend, 8192) + bit(kind#materialOcclusion, 16384) + bit(kind#wind, 32768) + bit(kind#normalLayers, 65536) + bit(kind#opaqueCopy, 131072) + bit(kind#screenReflections, 262144) + bit(kind#transmissionFresnel, 524288) + bit(kind#vertexTint, 1048576) + Render3d.ProgramKey.kindCodeBitsOf(kind#variant)
 
     // ── 候補に分ける ──
 

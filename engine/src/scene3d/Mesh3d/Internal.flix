@@ -27,7 +27,7 @@ pub mod Mesh3d.Internal {
             case None    => { uvs = uv, tangents = Mesh3d.Tangents.Derived(lazy Mesh3d.computeTangents(a#positions, a#normals, uv, a#indices)) }
         });
         Mesh3d.Mesh3dData.Mesh3dData(Mesh3d.withDigests(Mesh3d.surfaceDigestOf(base, uvSet, a#uvs2), base, {
-            vertices = { positions = a#positions, normals = a#normals, colors = a#colors, skin = a#skin, uvSet = uvSet, uvs2 = a#uvs2 },
+            vertices = { positions = a#positions, normals = a#normals, colors = a#colors, skin = a#skin, uvSet = uvSet, uvs2 = a#uvs2, tints = None },
             indices = a#indices,
             content = base,
             base = base,
@@ -36,6 +36,17 @@ pub mod Mesh3d.Internal {
             high = a#high,
             maxJoint = a#maxJoint
         }))
+
+    /// 頂点ごとの線形の tint（頂点 i の r・g・b は [3i, 3i + 3)）を持たせた形。中身の鍵は作り直さない（呼ぶ側が後で withContentKey で tint を含む鍵にする）。
+    /// 数が頂点の数 × 3 でなければ bug!（呼ぶのは Scene3d.StaticBatch だけで、同じ頂点の数から作る）。
+    pub def withVertexTintsOrBug(tints: Vector[Float64], m: Mesh3d.Mesh3d): Mesh3d.Mesh3d =
+        let r = Mesh3d.recOf(m);
+        if (Vector.length(tints) != Vector.length(r#vertices#positions))
+            bug!("Mesh3d.Internal.withVertexTintsOrBug: tint の数 ${Vector.length(tints)} が頂点の数 × 3（${Vector.length(r#vertices#positions)}）と食い違う")
+        else Mesh3d.Mesh3dData.Mesh3dData({ vertices = { tints = Some(tints) | r#vertices } | r })
+
+    /// m の頂点ごとの線形の tint（withVertexTintsOrBug で付けた形だけ。ほかは None）。
+    pub def vertexTintsOf(m: Mesh3d.Mesh3d): Option[Vector[Float64]] = Mesh3d.recOf(m)#vertices#tints
 
     /// parts をつないだ形（uv なし）。Gltf の meshOfParts が全部の primitive から作る形と同じ中身になる
     /// （parts はどれも同じ skinned で作った物・頂点の番号は 3 の倍数ずつ）。

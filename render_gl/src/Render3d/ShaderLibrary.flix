@@ -214,11 +214,15 @@ pub mod Render3d.ShaderLibrary {
         let kindOf = (coverage: Bool) -> { skinned = s#skinned, uv = s#uv, normalMap = s#normalMap, lightmap = s#lightmap, blend = s#blend,
                                            doubleSided = s#doubleSided, coverage = coverage, metallicRoughness = s#metallicRoughness,
                                            screenAoOnBlend = s#screenAoOnBlend and v#ambientOcclusion, materialOcclusion = s#materialOcclusion, wind = s#wind,
-                                           normalLayers = s#normalLayers, opaqueCopy = s#opaqueCopy, screenReflections = s#screenReflections, transmissionFresnel = s#transmissionFresnel, variant = v };
+                                           normalLayers = s#normalLayers, opaqueCopy = s#opaqueCopy, screenReflections = s#screenReflections, transmissionFresnel = s#transmissionFresnel, vertexTint = false, variant = v };
         // WhyNot: 材質の頂点の鍵を 1 本にしない — GL は lightmap をそのまま読み、WebGPU は骨つきでない時だけ読むので、骨つきの lightmap の形で鍵が分かれる。
-        let vertex = ShaderSourceKey.MaterialVertex({ skinned = s#skinned, uv = s#uv, lightmap = s#lightmap, psx = v#psx, wind = s#wind });
-        let bakedVertex = ShaderSourceKey.MaterialVertex({ skinned = s#skinned, uv = s#uv, lightmap = s#lightmap and not s#skinned, psx = v#psx, wind = s#wind });
-        vertex :: bakedVertex :: (coverages |> List.map(c -> ShaderSourceKey.MaterialFragmentTemplate(kindOf(c), s#readsTextures)))
+        let vertex = ShaderSourceKey.MaterialVertex({ skinned = s#skinned, uv = s#uv, lightmap = s#lightmap, psx = v#psx, wind = s#wind, tint = false });
+        let bakedVertex = ShaderSourceKey.MaterialVertex({ skinned = s#skinned, uv = s#uv, lightmap = s#lightmap and not s#skinned, psx = v#psx, wind = s#wind, tint = false });
+        // 頂点の tint の版は記録に無い（版は形から決まる）。Scene3d.StaticBatch が繋いでよい形（骨・lightmap・風・半透明・法線マップの無い形）にだけ足す。
+        // WhyNot: 記録の形（MaterialShape）に vertexTint を足さない — 全部のゲームが記録し直すまで、ブラウザ版で繋いだ形が描かれない（表に無い鍵は描かない）。
+        let tinted = if (not s#skinned and not s#lightmap and not s#wind and not s#blend and not s#normalMap)
+            ShaderSourceKey.MaterialVertex({ skinned = false, uv = s#uv, lightmap = false, psx = v#psx, wind = false, tint = true }) :: Nil else Nil;
+        vertex :: bakedVertex :: tinted ::: (coverages |> List.map(c -> ShaderSourceKey.MaterialFragmentTemplate(kindOf(c), s#readsTextures)))
 
     def distinctKeys(keys: List[ShaderSourceKey]): List[ShaderSourceKey] =
         keys |> List.foldLeft((acc, k) -> {

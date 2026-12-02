@@ -230,6 +230,29 @@ mod TestScene3dStaticBatch {
         let b = combined(plainAt(1.0) |> Scene3d.withTint(Color.rgb(0.5, 1.0, 1.0)) :: plainAt(2.0) :: Nil)#mesh;
         Assert.assertFalse(Mesh3d.contentHash(a) == Mesh3d.contentHash(b))
 
+    // ── 頂点ごとの tint（Mesh3d.Internal.withVertexTintsOrBug）──
+
+    def plainMesh(): Mesh3d.Mesh3d = Scene3d.instanceFieldsOf(plainAt(1.0))#mesh
+
+    def tintsOf(r: Float64): Vector[Float64] = Vector#{r, 0.5, 0.25, r, 0.5, 0.25, r, 0.5, 0.25}
+
+    @Test
+    def testVertexTintsAreReadBack(): Unit \ Assert =
+        Assert.assertEq(expected = (None, Some(tintsOf(0.75))),
+            (Mesh3d.Internal.vertexTintsOf(plainMesh()), Mesh3d.Internal.vertexTintsOf(Mesh3d.Internal.withVertexTintsOrBug(tintsOf(0.75), plainMesh()))))
+
+    @Test
+    def testVertexTintsMakeDifferentContent(): Unit \ Assert =
+        Assert.assertFalse(Mesh3d.isSameContent(plainMesh(), Mesh3d.Internal.withVertexTintsOrBug(tintsOf(0.75), plainMesh())))
+
+    @Test
+    def testDifferentVertexTintsMakeDifferentContent(): Unit \ Assert =
+        Assert.assertFalse(Mesh3d.isSameContent(Mesh3d.Internal.withVertexTintsOrBug(tintsOf(0.75), plainMesh()), Mesh3d.Internal.withVertexTintsOrBug(tintsOf(0.5), plainMesh())))
+
+    @Test
+    def testSameVertexTintsMakeSameContent(): Unit \ Assert =
+        Assert.assertTrue(Mesh3d.isSameContent(Mesh3d.Internal.withVertexTintsOrBug(tintsOf(0.75), plainMesh()), Mesh3d.Internal.withVertexTintsOrBug(tintsOf(0.75), plainMesh())))
+
     // ── 鍵の同じ違う中身（make hash-collide-check で鍵を絞ると、ここでぶつかる）──
 
     /// 色 k の材質（木が k ごとに違う）。

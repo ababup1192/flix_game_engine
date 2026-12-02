@@ -6,16 +6,16 @@ mod Render3dGlsl.MeshVertex {
     /// 骨の無い・uv の無い版。psx なら頂点を丸める。
     pub def meshSource(psx: Bool): String =
         meshSourceOf({ declarations = "", prelude = "", position = "vec4(aPos, 1.0)", normal = "aNormal", tangent = None, uv2 = false,
-                       vertexColorToLinear = false, psx = psx, wind = false })
+                       vertexColorToLinear = false, psx = psx, wind = false, vertexTint = false })
 
     /// 頂点の色のプログラム（lit）の版。頂点の色を線形の量へ戻してから渡す。
     pub def litSource(skinned: Bool, psx: Bool): String =
         if (skinned)
             meshSourceOf({ declarations = skinDeclarations() + Render3dGlsl.colorSpaceSource(), prelude = skinPrelude(), position = "skin * vec4(aPos, 1.0)",
-                           normal = "mat3(skin) * aNormal", tangent = None, uv2 = false, vertexColorToLinear = true, psx = psx, wind = false })
+                           normal = "mat3(skin) * aNormal", tangent = None, uv2 = false, vertexColorToLinear = true, psx = psx, wind = false, vertexTint = false })
         else
             meshSourceOf({ declarations = Render3dGlsl.colorSpaceSource(), prelude = "", position = "vec4(aPos, 1.0)", normal = "aNormal",
-                           tangent = None, uv2 = false, vertexColorToLinear = true, psx = psx, wind = false })
+                           tangent = None, uv2 = false, vertexColorToLinear = true, psx = psx, wind = false, vertexTint = false })
 
     /// 骨つきの・uv の無い版。
     pub def skinnedSource(psx: Bool): String =
@@ -28,12 +28,16 @@ mod Render3dGlsl.MeshVertex {
             uv2 = false,
             vertexColorToLinear = false,
             psx = psx,
-            wind = false })
+            wind = false, vertexTint = false })
 
     /// 材質のプログラムの版。wind なら world の頂点を r3d_windOffset で動かす（Scene3d.withWind）。
-    pub def materialSource(kind: { skinned = Bool, uv = Bool, lightmap = Bool }, psx: Bool, wind: Bool): String =
+    pub def materialSource(kind: { skinned = Bool, uv = Bool, lightmap = Bool }, psx: Bool, wind: Bool): String = materialSourceTinted(kind, psx, wind, false)
+
+    /// tint なら頂点ごとの線形の tint（location 8）を 1 体ごとの tint に掛ける版の materialSource（Scene3d.StaticBatch が tint の違う物を繋いだ形）。
+    /// 偽の版は materialSource と 1 字も同じ。
+    pub def materialSourceTinted(kind: { skinned = Bool, uv = Bool, lightmap = Bool }, psx: Bool, wind: Bool, tint: Bool): String =
         let plain = { declarations = "", prelude = "", position = "vec4(aPos, 1.0)", normal = "aNormal", tangent = None, uv2 = false,
-                      vertexColorToLinear = false, psx = psx, wind = wind };
+                      vertexColorToLinear = false, psx = psx, wind = wind, vertexTint = tint };
         let skinned = { declarations = skinDeclarations(), prelude = skinPrelude(), position = "skin * vec4(aPos, 1.0)", normal = "mat3(skin) * aNormal" | plain };
         match (kind#skinned, kind#uv, kind#lightmap) {
             case (false, false, false) => meshSourceOf(plain)
@@ -110,10 +114,11 @@ mod Render3dGlsl.MeshVertex {
     /// tangent = model の左上 3×3 を掛ける前のタンジェントの xyz（vec3。uv の無い形は None で vUv・vTangent を出さない）。
     /// タンジェントの w には model の左上 3×3 の行列式の符号を掛ける（鏡写しの置き方で絵の上の向きを保つ）。
     /// vertexColorToLinear = 頂点の色を r3d_srgbToLinear3 に通すか（declarations に Render3dGlsl.colorSpaceSource() を入れる）・
-    /// wind = world の頂点に r3d_windOffset(形の座標, world, 頂点の色, uTime, uWindWave, uWindShape) を足すか（法線は動かさない）。
+    /// wind = world の頂点に r3d_windOffset(形の座標, world, 頂点の色, uTime, uWindWave, uWindShape) を足すか（法線は動かさない）・
+    /// vertexTint = 頂点ごとの線形の tint（location 8 の aTint）を vTint に掛けるか（三角形は 1 つの物の中で閉じ、vTint は flat なので、どの頂点から取っても同じ）。
     // WhyNot: タンジェントを normalMatrix で写さない — 法線の行列は面に垂直な向きを保つための物で、面の上の向きは model のまま写る。
     def meshSourceOf(parts: { declarations = String, prelude = String, position = String, normal = String,
-                              tangent = Option[String], uv2 = Bool, vertexColorToLinear = Bool, psx = Bool, wind = Bool }): String =
+                              tangent = Option[String], uv2 = Bool, vertexColorToLinear = Bool, psx = Bool, wind = Bool, vertexTint = Bool }): String =
         // WhyNot: 画面の上でまっすぐつなぐ uv を noperspective で出さない — GLSL ES 3.00（WebGL2）には無い語で、スマホの GL ES の上の ANGLE ではコンパイルが落ちる。
         // uv と w を掛けて遠近で補正する普通の varying で送り、フラグメントで w で割り戻すと同じ値になる（gl_Position が決まった後に書く）。
         let affineUv = match parts#tangent {
@@ -132,6 +137,7 @@ mod Render3dGlsl.MeshVertex {
         "layout (location = 1) in vec3 aNormal;\n" +
         "layout (location = 2) in vec3 aColor;\n" +
         parts#declarations +
+        (if (parts#vertexTint) "layout (location = 8) in vec3 aTint;\n" else "") +
         (if (parts#psx) vertexSnapSource() else "") +
         (if (parts#wind) windDeclarations() else "") +
         instanceDeclarations() +
@@ -141,6 +147,7 @@ mod Render3dGlsl.MeshVertex {
         "out vec3 vColor;\n" +
         "void main() {\n" +
         instancePrelude() +
+        (if (parts#vertexTint) "    vTint = instanceTint.rgb * aTint;\n" else "") +
         parts#prelude +
         (if (parts#wind)
             "    vec4 localPosition = " + parts#position + ";\n" +

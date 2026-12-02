@@ -20,6 +20,7 @@
 
 - 作るのは記録 `web/shader-variants.json` にある分だけ: 使った場面の変種（`+psx`・`+ps` など）と材質の形（uv・cutout・両面など）。
   `make run`・`make debug`（`fge run`・`fge debug`。Studio から走らせた時も）で 3D の場面を通すと、描き手が新しい鍵を見た時に書き足す。git に入れる
+- staticGroup で繋いだ形の材質の頂点の字（鍵の末尾が `+vt`・WebGL2 だけ）は、記録の材質の形から書き出しの側で自動で足す（記録し直さなくてよい）
 - 記録が無い 3D のゲームの書き出しは止まる。`--draft` の時だけ既定の一式で書き出し、draft の理由に「web/shader-variants.json が無い」が付く
 - 記録に無い鍵の場面は、console に `shader fail-open: <鍵> を描かないに替えました — web/shader-variants.json に無い…` を鍵ごとに 1 回出す
   （頂点の色の物とビルボードは描かない・材質は「頂点の色に替えました」で頂点の色で描く・SSAO は「SSAO なしに替えました」で掛けない）。直し方は PC でその場面を一度通してから書き出し直す

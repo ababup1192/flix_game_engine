@@ -354,7 +354,7 @@ pub mod Render3d.WebGpuMaterials {
         let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.maxMaterialTextures(), fields#spec, fields#emission, fields#metallicRoughnessShade);
         let wgsl = ShaderGen.Wgsl.compile3dOpaqueCopy(spec, emission, metallicRoughness, kind#materialOcclusion, 1, kind#opaqueCopy, kind#screenReflections);
         let fragment = Render3d.ShaderLibrary.materialWgsl(s#shaders, kind, fields#cutout, wgsl);
-        let vertex = Render3d.ShaderLibrary.optionalWgsl(s#shaders, vertexKeyOf(kind#uv, kind#lightmap, kind#skinned, kind#variant#psx, kind#wind));
+        let vertex = Render3d.ShaderLibrary.optionalWgsl(s#shaders, vertexKeyOf(kind#uv, kind#lightmap, kind#skinned, kind#variant#psx, kind#wind, kind#vertexTint));
         match (fragment, vertex) {
             case (Some(f), Some(vs)) => compileModule(m, spec#name, kind, wgsl, valuesDeclared(s#binding, f), valuesDeclared(s#binding, vs))
             case _                  => None
@@ -876,8 +876,9 @@ pub mod Render3d.WebGpuMaterials {
                 made
         }
 
-    /// 材質の頂点シェーダーの鍵（lightmap は骨つきでない時だけ読む）。
-    def vertexKeyOf(uv: Bool, lightmap: Bool, skinned: Bool, psx: Bool, wind: Bool): Render3d.ShaderSourceKey =
-        Render3d.ShaderSourceKey.MaterialVertex({ skinned = skinned, uv = uv, lightmap = lightmap and not skinned, psx = psx, wind = wind })
+    /// 材質の頂点シェーダーの鍵（lightmap は骨つきでない時だけ読む）。tint = 頂点ごとの tint の版（WGSL の字は無いので、来たら字の無い鍵として知らせる）。
+    // WhyNot: tint を決め打ちの false にしない — 頂点の tint を持つ形が来た時に、黙って白の tint で描く。
+    def vertexKeyOf(uv: Bool, lightmap: Bool, skinned: Bool, psx: Bool, wind: Bool, tint: Bool): Render3d.ShaderSourceKey =
+        Render3d.ShaderSourceKey.MaterialVertex({ skinned = skinned, uv = uv, lightmap = lightmap and not skinned, psx = psx, wind = wind, tint = tint })
 }
 

@@ -39,6 +39,10 @@ pub mod Render3dGlsl {
     pub def materialVertexSourceOf(kind: { skinned = Bool, uv = Bool, lightmap = Bool }, psx: Bool, wind: Bool): String =
         Render3dGlsl.MeshVertex.materialSource(kind, psx, wind)
 
+    /// tint なら頂点ごとの線形の tint（location 8）を 1 体ごとの tint に掛ける版の materialVertexSourceOf（偽の版は 1 字も同じ）。
+    pub def materialVertexSourceTinted(kind: { skinned = Bool, uv = Bool, lightmap = Bool }, psx: Bool, wind: Bool, tint: Bool): String =
+        Render3dGlsl.MeshVertex.materialSourceTinted(kind, psx, wind, tint)
+
     /// 頂点シェーダーへ数を渡すテクスチャの幅（texel）。
     pub def dataTextureWidth(): Int32 = Skin3d.maxJoints() * 4
 
