@@ -211,10 +211,15 @@ pub mod Render3d.ShaderLibrary {
 
     def shapeSourceKeys(s: MaterialShape, v: ShaderVariant): List[ShaderSourceKey] =
         let coverages = if (s#cutout and not s#blend) true :: false :: Nil else false :: Nil;
-        let kindOf = (coverage: Bool) -> { skinned = s#skinned, uv = s#uv, normalMap = s#normalMap, lightmap = s#lightmap, blend = s#blend,
+        // WhyNot: +smask の場面で +smask の frag だけを作らない — 同じ場面のベイクしていない物（骨つき・名前の無い物・合わない物）は Render3d.ScenePlan.kindOf が +smask を外した版で引く。
+        //   骨つきと lightmap の形は +smask の版で描かれないので作らない。
+        let variants = if (not v#bakedShadows) v :: Nil
+                       else if (s#skinned or s#lightmap) Render3d.ProgramKey.litVariantOf(v) :: Nil
+                       else v :: Render3d.ProgramKey.litVariantOf(v) :: Nil;
+        let kindOf = (coverage: Bool, kv: ShaderVariant) -> { skinned = s#skinned, uv = s#uv, normalMap = s#normalMap, lightmap = s#lightmap, blend = s#blend,
                                            doubleSided = s#doubleSided, coverage = coverage, metallicRoughness = s#metallicRoughness,
                                            screenAoOnBlend = s#screenAoOnBlend and v#ambientOcclusion, materialOcclusion = s#materialOcclusion, wind = s#wind,
-                                           normalLayers = s#normalLayers, opaqueCopy = s#opaqueCopy, screenReflections = s#screenReflections, transmissionFresnel = s#transmissionFresnel, vertexTint = false, variant = v };
+                                           normalLayers = s#normalLayers, opaqueCopy = s#opaqueCopy, screenReflections = s#screenReflections, transmissionFresnel = s#transmissionFresnel, vertexTint = false, variant = kv };
         // WhyNot: 材質の頂点の鍵を 1 本にしない — GL は lightmap をそのまま読み、WebGPU は骨つきでない時だけ読むので、骨つきの lightmap の形で鍵が分かれる。
         let vertex = ShaderSourceKey.MaterialVertex({ skinned = s#skinned, uv = s#uv, lightmap = s#lightmap, psx = v#psx, wind = s#wind, tint = false });
         let bakedVertex = ShaderSourceKey.MaterialVertex({ skinned = s#skinned, uv = s#uv, lightmap = s#lightmap and not s#skinned, psx = v#psx, wind = s#wind, tint = false });
@@ -223,7 +228,7 @@ pub mod Render3d.ShaderLibrary {
         // WhyNot: 記録の形（MaterialShape）に vertexTint を足さない — 全部のゲームが記録し直すまで、ブラウザ版で繋いだ形が描かれない（表に無い鍵は描かない）。
         let tinted = if (not s#skinned and not s#lightmap and not s#wind and not s#blend and not s#normalMap)
             ShaderSourceKey.MaterialVertex({ skinned = false, uv = s#uv, lightmap = false, psx = v#psx, wind = false, tint = true }) :: Nil else Nil;
-        vertex :: bakedVertex :: shadowmaskVertex :: tinted ::: (coverages |> List.map(c -> ShaderSourceKey.MaterialFragmentTemplate(kindOf(c), s#readsTextures)))
+        vertex :: bakedVertex :: shadowmaskVertex :: tinted ::: (variants |> List.flatMap(kv -> coverages |> List.map(c -> ShaderSourceKey.MaterialFragmentTemplate(kindOf(c, kv), s#readsTextures))))
 
     def distinctKeys(keys: List[ShaderSourceKey]): List[ShaderSourceKey] =
         keys |> List.foldLeft((acc, k) -> {

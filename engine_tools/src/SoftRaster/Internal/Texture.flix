@@ -25,7 +25,7 @@ pub mod SoftRaster.Internal.Texture {
         // WhyNot: ベイクした影の絵に mip のレベルを作らない — GPU の描き手はレベル 0 だけを読む（Render3dShaders.pointShadowsBaked）。
         let billboardKeys = sceneCmds |> List.flatMap(s -> List.append(
             s#billboards |> List.map(b -> sceneTexKeyOf(Scene3d.billboardFieldsOf(b)#texture, Texture3d.TextureUse.MaterialTexture)),
-            s#bakedShadows |> Option.map(d -> d#textures |> List.map(t -> sceneTexKeyOf(Texture3d.name(t), Texture3d.TextureUse.MaterialTexture))) |> Option.getWithDefault(Nil)));
+            s#bakedShadows |> Option.map(d -> Scene3d.Internal.Baked.texturesOf(d) |> List.map(t -> sceneTexKeyOf(Texture3d.name(t), Texture3d.TextureUse.MaterialTexture))) |> Option.getWithDefault(Nil)));
         let lookup = (name: String) ->
             if (String.startsWith(prefix = Texture3d.namePrefix(), name))
                 Map.get(name, ownTextures) |> Option.map(t -> (sceneTexDataOf(warnLog, t), Some("tex3d:" + Texture3d.contentSha256(t))))

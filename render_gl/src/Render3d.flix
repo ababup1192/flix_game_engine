@@ -108,17 +108,17 @@ mod Render3d {
     pub type alias SceneShadows = { spot = Option[ShadowUse], sun = Option[SunShadowUse], point = Option[PointShadowUse] }
 
     /// 影の地図を落とす光の種類。Spot = pickLights の後のスポットの並びの番号・Sun = 太陽（その地図の約束 Scene3d.directionalShadowOf の値）・
-    /// Point = 点光源の影の atlas の 1 面（light の面 face。0〜5・bakedOnly = その灯りの地図をだれも読まず、面に何も描かないか・
+    /// Point = 点光源の影の atlas の 1 面（light の面 face。0〜5・unread = その灯りの地図をベイクした物しか受けず、面に動く物を描かないか（持ち越した集まりは描く）・
     /// slots = 場面のベイクした影の灯りの枠の表（Scene3d.Internal.Baked.slotsOf。ベイクした影の無い場面は空）。
     enum ShadowLight {
         case Spot(Int32)
         case Sun(Scene3d.SunShadowSetup)
-        case Point({ atlas = Scene3d.PointShadows.Atlas, light = Scene3d.PointShadows.ShadowedPointLight, face = Int32, bakedOnly = Bool, slots = Vector[Scene3d.Internal.Baked.Slot] })
+        case Point({ atlas = Scene3d.PointShadows.Atlas, light = Scene3d.PointShadows.ShadowedPointLight, face = Int32, unread = Bool, slots = Vector[Scene3d.Internal.Baked.Slot] })
     }
 
-    /// 灯り light の地図をだれも読まない点光源の面か（その面は物を選ばず、並べず、鍵も作らない空の面になる）。
-    def isBakedOnly(light: ShadowLight): Bool = match light {
-        case ShadowLight.Point(p) => p#bakedOnly
+    /// 灯り light の地図をベイクした物しか受けない点光源の面か（その面は集まりの外の物と影を落とすビルボードを選ばず、並べない）。
+    def isUnreadFace(light: ShadowLight): Bool = match light {
+        case ShadowLight.Point(p) => p#unread
         case _                    => false
     }
 
@@ -318,6 +318,8 @@ mod Render3d {
     def environmentTextureUnit(): Int32 = 12
 
     /// ベイクした影の絵の 1 枚目と 2 枚目を貼るテクスチャの unit（色の pass の間、+smask の材質の frag のために貼っておく）。
+    /// 16 を超える番号は、GL 3.3 と WebGL2 が約束する unit の合計（32 以上）の内。1 つの frag で使える sampler の上限 16 に対して、+smask の材質の frag は
+    /// 材質の絵 6・法線マップ・スポットと太陽と点光源の影・環境マップ・SSAO の mask・写し・ベイクした影 2 の 15 まで（lightmap と骨は +smask の物に付かない）で、余りは 1。
     // WhyNot: lightmap の unit と共有しない — 1 つの場面の中で lightmap つきの物とベイクした物が並び、材質ごとに貼り直すことになる。
     def bakedTextureUnits(): (Int32, Int32) = (17, 18)
 

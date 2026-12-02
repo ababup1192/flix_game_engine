@@ -308,9 +308,9 @@
 - ベイクの設定。texelSize = texel 1 つの world の長さ（小さいほど細かく、絵が大きい）・path = 書く JSON の道（絵はその横に「名前_番号.png」で書く）・
   `pub type alias Config = { texelSize = Float64, path = String, maxChannels = Int32 }`
 - ベイクの答え。json = 書いた JSON の道・images = 書いた絵の道・report = 数の報告（1 行ずつ。ベイクしなかった物と灯りの数を含む）。
-  `pub type alias Result = { json = String, images = List[String], report = List[String] }`
+  `pub type alias BakeOutput = { json = String, images = List[String], report = List[String] }`
 - 場面 scene（点光源の影つき）の動かない物をベイクし、config#path に JSON を、その横に絵を書く。
-  `pub def bake(config: Config, scene: Scene3d.Scene3dCmd): Result.Result[String, ShadowmaskBake.Result] \ IO`
+  `pub def bake(config: Config, scene: Scene3d.Scene3dCmd): Result.Result[String, BakeOutput] \ IO`
 
 ## SoftRaster — `engine_tools/src/SoftRaster.flix`
 - ラスタライズ要求。design 解像度の Drawable 群を `scale` 倍に拡大して `outPath` に PNG 出力。

@@ -40,6 +40,7 @@ pub mod Render3dWgsl {
     pub def aoMaskBinding(): Int32 = 8
 
     /// 変種 +smask の group 0 のベイクした影の絵の binding（1 枚目。2 枚目はその次。読む sampler は環境マップの uEnvSampler）。
+    // WhyNot: GL と同じ Clamp の sampler を group 0 に足さない — 面の矩形は絵の端から余白 1 texel 以上離れていて、レベル 0 の Linear で読む隣は端を越えないので、REPEAT の uEnvSampler でも同じ値になる。
     pub def bakedAtlasBinding(): Int32 = 10
 
     /// R3dAo のバイト数（uValues = (場面の描き先の幅, 高さ, lightAffect, 0)）。

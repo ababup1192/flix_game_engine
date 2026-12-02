@@ -100,8 +100,45 @@ mod Render3d.TestPointShadowVariants {
 
     @Test
     def testBakedValuesCarryChannelAndMoving(): Unit \ Assert =
-        let slots = Vector#{ Scene3d.Internal.Baked.unbakedSlot(), { channel = 4, moving = true, readsMap = true, movers = "a" :: Nil } };
+        let slots = Vector#{ Scene3d.Internal.Baked.unbakedSlot(), { channel = 4, moving = true, readsMap = true, dynamicCasters = "a" :: Nil } };
         Assert.assertEq(expected = (4.0f32, 1.0f32), Render3d.Shadow.bakedValuesAt(slots, 1))
+
+    /// r3d_pointShadowsBaked の GLSL と WGSL の本文が、同じ決め方（読む絵・channel の選び・濃さの式・動く物の時の暗い方）を同じ順で持つ。
+    /// 手書きの 2 本なので、片方だけ直すとここで止まる。
+    def bakedBodyLines(): List[(String, String)] =
+        ("textureLod(uBakedA, uv2, 0.0)", "textureSampleLevel(uBakedA, uEnvSampler, uv2, 0.0)") ::
+        ("textureLod(uBakedB, uv2, 0.0)", "textureSampleLevel(uBakedB, uEnvSampler, uv2, 0.0)") ::
+        ("i < 8;", "i < 8;") ::
+        ("vec4 shadowed = uPointShadow[i];", "let shadowed = r3dLight.uPointShadow[i];") ::
+        ("vec4 baked = uBaked[i];", "let baked = r3dLight.uBaked[i];") ::
+        ("if (baked.x < 0.0 || shadowed.x < 0.0) {", "if (baked.x < 0.0 || shadowed.x < 0.0) {") ::
+        ("r3d_pointLit[i] = r3d_pointShadowLit(i, p, g, n);", "r3d_pointLit[i] = r3d_pointShadowLit(i, p, g, n);") ::
+        ("int c = int(baked.x);", "let c = i32(baked.x);") ::
+        ("vec4 t = c >= 3 ? tb : ta;", "let t = select(ta, tb, c >= 3);") ::
+        ("int k = c - (c >= 3 ? 3 : 0);", "let k = c - select(0, 3, c >= 3);") ::
+        ("float v = k == 0 ? t.x : (k == 1 ? t.y : t.z);", "let v = select(select(t.x, t.y, k == 1), t.z, k == 2);") ::
+        ("float lit = 1.0 - shadowed.w * (1.0 - v);", "var lit = 1.0 - shadowed.w * (1.0 - v);") ::
+        ("if (baked.y > 0.5) { lit = min(lit, r3d_pointShadowLit(i, p, g, n)); }", "if (baked.y > 0.5) { lit = min(lit, r3d_pointShadowLit(i, p, g, n)); }") ::
+        ("r3d_pointLit[i] = lit;", "r3d_pointLit[i] = lit;") :: Nil
+
+    /// text の中に parts が前から順に出てくるか。
+    def inOrder(parts: List[String], text: String): Bool =
+        parts |> List.foldLeft((acc, part) -> acc |> Option.flatMap(start ->
+            String.indexOf(substr = part, String.dropLeft(start, text)) |> Option.map(found -> start + found + String.length(part))), Some(0)) |> Option.nonEmpty
+
+    @Test
+    def testBakedBodiesOfBothLanguagesHaveTheSameSteps(): Unit \ Assert =
+        let glsl = Render3dGlsl.materialFragmentSource(solidGlsl(), bakedKind());
+        let wgsl = Render3dWgsl.materialFragmentSource(solidWgsl(), bakedKind());
+        Assert.assertEq(expected = (true, true), (inOrder(List.map(fst, bakedBodyLines()), glsl), inOrder(List.map(snd, bakedBodyLines()), wgsl)))
+
+    /// 2 枚目の絵（channel 3〜5）は、channel から 3 を引いた位置の成分を 2 枚目から読む（GLSL と WGSL の両方）。
+    @Test
+    def testBakedBodiesReadTheSecondImageFromChannelThree(): Unit \ Assert =
+        let glsl = Render3dGlsl.materialFragmentSource(solidGlsl(), bakedKind());
+        let wgsl = Render3dWgsl.materialFragmentSource(solidWgsl(), bakedKind());
+        Assert.assertEq(expected = (true, true, true, true),
+            (has("c >= 3 ? tb : ta", glsl), has("(c >= 3 ? 3 : 0)", glsl), has("select(ta, tb, c >= 3)", wgsl), has("select(0, 3, c >= 3)", wgsl)))
 
     @Test
     def testPointShadowDeclaresAtlasUniformsOnlyInPs(): Unit \ Assert =
@@ -365,4 +402,13 @@ mod Render3d.TestPointShadowVariants {
         let base = Render3dWgsl.billboardVertexSource();
         Assert.assertEq(expected = (true, base), (has("let right = r3dCamera.uRight.xyz;", base),
             String.replace(src = "let right = v.aTintOffset.xyz;", dst = "let right = r3dCamera.uRight.xyz;", Render3dWgsl.billboardRowRightVertexSource())))
+}
+
+// WebGPU の材質の pipeline の鍵: 同じ program でも group 0 の layout（+smask の場面のベイクしていない物は場面の layout で描く）が違えば別の pipeline。
+mod Render3d.WebGpuMaterials.TestPipelineKey {
+
+    @Test
+    def testPipelineKeyHoldsTheSceneLayout(): Unit \ Assert =
+        let key = (layout: Int32) -> Render3d.WebGpuMaterials.materialPipelineSlotOf({ program = 1, format = 0, samples = 1, stride = 48, sceneLayout = layout });
+        Assert.assertFalse(key(1) == key(3))
 }

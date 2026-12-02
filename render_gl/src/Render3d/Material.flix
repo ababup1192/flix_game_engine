@@ -189,12 +189,13 @@ mod Render3d.Material {
                 bound#levels
         }
 
-    /// 場面のベイクした影の絵（1 枚目と 2 枚目。無い 2 枚目は 1 枚目と同じ絵）を bakedTextureUnits に貼る（Clamp・mip なしの Linear）。+smask でない場面は何もしない。
-    /// 名前が場面の textures に無い絵は 0（黒）で読み、名前ごとに 1 回知らせる。場面を描く前に 1 回呼ぶ。
+    /// 場面のベイクした影の絵（1 枚目と 2 枚目。無い 2 枚目は 1 枚目と同じ絵）を bakedTextureUnits に貼る（Clamp・mip のレベル 0 だけを読む Linear）。+smask でない場面は何もしない。
+    /// 絵が場面の textures に無い場面は、灯りの枠の表（Scene3d.Internal.Baked.slotsOf）がどの枠も channel −1 にして地図で受けるので、ここで貼った代わりの絵は読まれない。場面を描く前に 1 回呼ぶ。
+    // WhyNot: mip を作らない上げ方を足さない — 材質の絵と同じ置き場と鍵（TextureTable3d）で上げる。読むのはレベル 0 だけで、mip の分 GPU の中の大きさが 1/3 増える。
     pub def bindBakedAtlases(gl: GlContext, state: State, gen: Int64, source: TextureSource, scene: Scene3d.Scene3dCmd): Unit \ IO =
         if (not Render3d.ProgramKey.passVariantOf(scene)#bakedShadows) ()
         else scene#bakedShadows |> Option.forEach(b -> {
-            let names = b#textures |> List.map(Texture3d.name);
+            let names = Scene3d.Internal.Baked.texturesOf(b) |> List.map(Texture3d.name);
             let (unitA, unitB) = bakedTextureUnits();
             let put = (unit: Int32, name: String) -> {
                 gl.activeTexture(GlConst.TEXTURE0 + unit);

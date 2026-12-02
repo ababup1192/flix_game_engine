@@ -11,13 +11,15 @@ mod Render3d.VariantPrograms {
     use Render3d.ShaderLibrary.{optionalGlsl, recordVariant}
 
     /// 変種 v の頂点の色の（skinned なら骨つきの版の）プログラム。字が無い変種（ブラウザの表に無い）は 0 のプログラム（描かない）。
-    pub def litProgramOfVariant(gl: GlContext, state: State, v: ShaderVariant, skinned: Bool): ProgramUniforms \ IO =
+    pub def litProgramOfVariant(gl: GlContext, state: State, frameVariant: ShaderVariant, skinned: Bool): ProgramUniforms \ IO =
+        // WhyNot: 場面の変種のまま頂点の色の frag を引かない — 頂点の色の物は 2 本目の uv を持たず、+smask の版は書き出しの表に記録しない（Render3d.ShaderLibrary.variantSourceKeys）。
+        let v = Render3d.ProgramKey.litVariantOf(frameVariant);
         let key = variantKeyOf(v);
         if (key == "") (if (skinned) skinnedProgramsOf(gl, state)#lit else programsOf(gl, state)#lit)
         else match Map.get((key, skinned), Ref.get(state#variantLitRef)) {
             case Some(p) => p
             case None =>
-                recordVariant(state#shaders, v);
+                recordVariant(state#shaders, frameVariant);
                 let label = "scene3d:lit" + (if (skinned) ":skin" else "") + key;
                 let made = compileOptional(gl, optionalGlsl(state#shaders, ShaderSourceKey.LitVertex(skinned, v#psx)),
                                            optionalGlsl(state#shaders, ShaderSourceKey.LitFragment(v)), label);

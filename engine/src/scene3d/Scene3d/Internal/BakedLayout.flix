@@ -27,9 +27,12 @@ pub mod Scene3d.Internal.BakedLayout {
     pub def texelPointOf(texel: Float64, island: Island, i: Int32, j: Int32): (Float64, Float64, Float64) =
         pointOf(island#axis, island#plane, island#uMin + (Int32.toFloat64(i) + 0.5) * texel, island#vMin + (Int32.toFloat64(j) + 0.5) * texel)
 
-    /// 形（world に置いた頂点の位置と法線・番号）の面の並び。軸にそろっていない面と、平らでない面は Err。
+    /// 形（world に置いた頂点の位置と法線・番号）の面の並び。軸にそろっていない面・平らでない面・2 つの面に入る頂点（2 本目の uv を 1 つしか持てない）は Err。
     pub def islandsOf(texel: Float64, positions: Vector[Float64], normals: Vector[Float64], indices: Vector[Int32]): Result[String, List[Island]] =
-        partsOf(indices) |> List.foldLeft((acc, part) -> match acc {
+        let parts = partsOf(indices);
+        let count = parts |> List.sumWith(List.length);
+        if (Set.size(parts |> List.flatten |> List.toSet) != count) Err("Scene3d.BakedLayout: 2 つの面に入る頂点がある（離れた三角形が頂点の番号を分け合う）— ベイクする物は面ごとに頂点を持つ形にする")
+        else parts |> List.foldLeft((acc, part) -> match acc {
             case Err(e)   => Err(e)
             case Ok(done) => islandOf(texel, positions, normals, part) |> Result.map(found -> match found { case Some(island) => island :: done case None => done })
         }, Ok(Nil)) |> Result.map(List.reverse)

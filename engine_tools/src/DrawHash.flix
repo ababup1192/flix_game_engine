@@ -248,7 +248,7 @@ pub mod DrawHash {
             if (lightUnits == Scene3d.LightUnits.Physical) { out.writeByte(0x55); putF(out, unitsPerMeter) } else ();
             if (Scene3d.Psx.isOn(psx)) putPsx(out, psx) else ();
             screenInputs |> Option.forEach(i -> putScreenInputs(out, Scene3d.screenInputsFieldsOf(i)));
-            bakedShadows |> Option.forEach(b -> { out.writeByte(0x56); putStr(out, b#uid) })
+            bakedShadows |> Option.forEach(b -> { out.writeByte(0x56); putStr(out, Scene3d.Internal.Baked.uidOf(b)) })
     }
 
     // WhyNot: 技の無い場面に印を書かない — 欄を足す前の鍵の字を保ち、キャッシュの PNG を塗り直させない。

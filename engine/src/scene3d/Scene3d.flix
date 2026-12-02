@@ -158,14 +158,15 @@ pub mod Scene3d {
     pub def withPointShadows(m: PointShadowMap, scene: Scene3dCmd): Scene3dCmd = { pointShadows = Some(m) | scene }
 
     /// 動かない点光源の影を前もってベイクした物（engine_tools の ShadowmaskBake.bake が書く JSON と絵。中身は Internal）。
-    /// ゲームは Scene3d.BakedShadows.loadOr で読んで withBakedShadows へ渡すだけ。
-    pub type alias BakedShadows = Scene3d.Internal.Baked.Data
+    /// ゲームは Scene3d.BakedShadows.load で読んで withBakedShadows へ渡すだけ。
+    pub type alias BakedShadows = Scene3d.Internal.Baked.Baked
 
     /// 場面にベイクした影を付ける: 名前（withName）・材質・形・world がベイクした時と合う置いた物（instances と集まりの中）は、点光源の影の地図を読まずにベイクした値で受ける
-    /// （灯りの範囲にベイクしていない物・影を落とすビルボード・MultiMesh が入った時だけ、地図も読んで暗い方を使う）。点光源の影（withPointShadows）が無い場面では何も変えない。
+    /// （灯りの範囲にベイクしていない物・影を落とすビルボード・MultiMesh が入った時だけ、地図も読んで暗い方を使う）。点光源の影（withPointShadows）が無い場面では、どの物にも当てず絵も足さない。
     /// 形か world か影の地図の設定がベイクした時と違う物は影の地図で受け、描き手が 1 回知らせる。毎コマ呼んでよい（集まりは焼き終えていれば同じ値を返す）。
+    /// withPointShadows の後に呼ぶ（前に呼ぶと置いた物に当てず、後から点光源の影を付けた時に描き手が 1 回知らせる）。
     pub def withBakedShadows(b: BakedShadows, scene: Scene3dCmd): Scene3dCmd =
-        if (Option.isEmpty(scene#pointShadows)) scene else Scene3d.Internal.Baked.applyTo(b, scene)
+        if (Option.isEmpty(scene#pointShadows)) { bakedShadows = Some(Scene3d.Internal.Baked.unappliedOf(b)) | scene } else Scene3d.Internal.Baked.applyTo(b, scene)
 
     /// 1 つの場面で影を落とす点光源の上限。
     pub def maxShadowedPointLights(): Int32 = 8

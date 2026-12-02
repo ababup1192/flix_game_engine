@@ -11,7 +11,8 @@ pub mod Scene3d.Internal.Preload {
 
     pub def preloadVariantOf(scene: Scene3dCmd): PreloadVariant =
         { pointShadows = Option.nonEmpty(scene#pointShadows), physicalUnits = scene#lightUnits == LightUnits.Physical, psx = Scene3d.Psx.isOn(scene#psx),
-          skyIrradiance = Scene3d.Internal.SkyIrradiance.isOn(scene), bakedShadows = Option.nonEmpty(scene#pointShadows) and Option.nonEmpty(scene#bakedShadows),
+          skyIrradiance = Scene3d.Internal.SkyIrradiance.isOn(scene),
+          bakedShadows = Option.nonEmpty(scene#pointShadows) and Option.exists(Scene3d.Internal.Baked.isApplied, scene#bakedShadows),
           ambientOcclusion = isColorOutput(scene#output) and scene#resolution == Resolution.Native and (scene#screenInputs |> Option.exists(s -> Option.nonEmpty(screenInputsFieldsOf(s)#ambientOcclusion))) }
 
     pub def preloadVariantKey(v: PreloadVariant): String =

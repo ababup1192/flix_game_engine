@@ -1,5 +1,6 @@
 // ShadowmaskBake と CPU の描き手のベイクした影: ベイクした JSON と絵を書くこと・読み戻した影で受けた絵が影の地図の絵とほぼ同じこと・
-// ベイクした物は地図ではなくベイクした値で受けること（影を落とした物を場面から外しても、ベイクした影は残る）・名前の重なりは誤り。
+// ベイクした物は地図ではなくベイクした値で受けること（影を落とした物を場面から外しても、ベイクした影は残る）・名前の重なりと 0 以下の設定と書けない道は誤り・
+// CPU の描き手が 2 枚目の絵（channel 3〜5）を読むこと。
 // 場面は 32×32（design・倍率 1）。2 × 2 の白い床の上に、灯りと床の間に小さな板（上と下の 2 面）を浮かべる。
 mod TestShadowmaskBake {
     import java.awt.image.BufferedImage
@@ -96,4 +97,48 @@ mod TestShadowmaskBake {
         let dir = Files.createTempDirectory("fge-shadowmask").toString();
         let twice = placed("floor", quad(3.0, 4.0, 0.0, true) :: Nil);
         Assert.assertTrue(Result.isErr(ShadowmaskBake.bake({ texelSize = 0.1, path = "${dir}/room.json", maxChannels = 6 }, sceneOf(floor() :: twice :: Nil))))
+
+    @Test
+    def testZeroTexelSizeIsAnError(): Unit \ Assert + IO =
+        let dir = Files.createTempDirectory("fge-shadowmask").toString();
+        Assert.assertTrue(Result.isErr(ShadowmaskBake.bake({ texelSize = 0.0, path = "${dir}/room.json", maxChannels = 6 }, sceneOf(floor() :: lid() :: Nil))))
+
+    @Test
+    def testUnwritablePathIsAnError(): Unit \ Assert + IO =
+        Assert.assertTrue(Result.isErr(ShadowmaskBake.bake({ texelSize = 0.1, path = "/dev/null/fge-shadowmask/room.json", maxChannels = 6 }, sceneOf(floor() :: lid() :: Nil))))
+}
+
+// CPU の描き手のベイクした影（SoftRaster3d.PointShadows.litAt）: 2 枚目の絵（channel 3〜5）の成分を読み、灯りの濃さを掛ける。
+mod SoftRaster3d.PointShadows.TestBakedPages {
+
+    /// 2 × 2 の絵 1 枚（全部の画素が argb）。
+    def page(argb: Int32): ShaderEval.TexData = { width = 2, height = 2, pixels = Vector.repeat(4, argb) }
+
+    /// 灯りの枠の channel が channel の時の、ベイクした物の点の影の割合（1 枚目は白・2 枚目は r = 1・g = 0x80 / 255・b = 0x40 / 255）と、その灯りの濃さ。
+    def bakedLitWith(channel: Int32): (Float64, Float64) =
+        let camera = { near = 0.1, far = 100.0 | Camera3d.camera(Vec3.v3(1.0, 4.0, -2.0), 0.0, 0.95, 1.0) };
+        let floor = Mesh3d.fromPolygons({ points = Vec3.v3(0.0, 0.0, 0.0) :: Vec3.v3(0.0, 0.0, 2.0) :: Vec3.v3(2.0, 0.0, 2.0) :: Vec3.v3(2.0, 0.0, 0.0) :: Nil,
+                                          color = { r = 1.0, g = 1.0, b = 1.0 } } :: Nil);
+        let scene = { instances = Scene3d.meshInstance(floor, Mat4.identity()) :: Nil,
+                      pointLights = { position = Vec3.v3(1.0, 2.2, 1.0), color = { r = 1.0, g = 1.0, b = 1.0 }, intensity = 2.0, range = 6.0 } :: Nil
+                      | Scene3d.scene(camera, { x = 32.0, y = 32.0 }) } |> Scene3d.withPointShadows(Scene3d.pointShadowMap());
+        let atlas = match Scene3d.PointShadows.atlasOf(Scene3d.pickLights(scene)) { case Some(a) => a case None => bug!("atlas が無い") };
+        let light = match List.head(atlas#lights) { case Some(l) => l case None => bug!("灯りが無い") };
+        let at = (i: Int32) -> i == light#pointIndex;
+        let lights = Vector.range(0, Scene3d.maxPointLights()) |> Vector.map(i -> if (at(i)) Some((light, Vector.empty())) else None);
+        let slots = Vector.range(0, Scene3d.maxPointLights()) |> Vector.map(i ->
+            if (at(i)) { channel = channel, moving = false, readsMap = false, dynamicCasters = Nil } else Scene3d.Internal.Baked.unbakedSlot());
+        let maps = SoftRaster3d.PointShadows.PointShadowMaps.PointShadowMaps(atlas, lights, { slots = slots, pages = Vector#{ page(-1), page(-32704) } });
+        let lit = SoftRaster3d.PointShadows.litAt(Some(maps), Some((0.5, 0.5)), Vec3.v3(1.0, 0.0, 1.0), Vec3.v3(0.0, 1.0, 0.0), Vec3.v3(0.0, 1.0, 0.0));
+        (Vector.get(light#pointIndex, lit), light#strength)
+
+    @Test
+    def testCpuReadsGreenOfTheSecondImageForChannelFour(): Unit \ Assert =
+        let (lit, strength) = bakedLitWith(4);
+        Assert.assertTrue(Float64.abs(lit - (1.0 - strength * (1.0 - 128.0 / 255.0))) < 1.0e-6)
+
+    @Test
+    def testCpuReadsBlueOfTheSecondImageForChannelFive(): Unit \ Assert =
+        let (lit, strength) = bakedLitWith(5);
+        Assert.assertTrue(Float64.abs(lit - (1.0 - strength * (1.0 - 64.0 / 255.0))) < 1.0e-6)
 }

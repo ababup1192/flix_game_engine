@@ -756,7 +756,7 @@ mod Render3d.ScenePlan {
         shadowCastersOf(planner, scene) |> List.map(found -> {
             let (light, caster) = found;
             let outside = Scene3d.isOutsideFrustum(caster#frustum);
-            let groups = if (Render3d.isBakedOnly(light)) Nil
+            let groups = if (Render3d.isUnreadFace(light)) Nil
                 else groupWith(grouping(planner, tables, outside, _ -> false, false, defaultShaderVariant(), false), solid) |> List.map(gr -> gr#batch);
             let (skinned, plain) = List.partition(b -> isSkinned(b#head), groups);
             { caster = caster, light = light, plain = plain, skinned = skinned }
@@ -764,8 +764,9 @@ mod Render3d.ScenePlan {
 
 
     /// 場面のベイクした影の灯りの枠の表（Scene3d.Internal.Baked.slotsOf。+smask でない場面は空）。場面の点光源の影の面を作る時に 1 回だけ求め、
-    /// 面と色の pass の uBaked が同じ表を読む。合わない物と動く物は 1 回ずつ知らせる。
+    /// 面と色の pass の uBaked が同じ表を読む。合わない物と動く物と、点光源の影より前に付けたベイクした影は 1 回ずつ知らせる。
     def bakedSlotsOf(planner: Planner, scene: Scene3d.Scene3dCmd, atlas: Scene3d.PointShadows.Atlas): Vector[Scene3d.Internal.Baked.Slot] \ IO =
+        Scene3d.Internal.Baked.orderWarningOf(scene) |> Option.forEach(kl -> warnOnce(planner, fst(kl), snd(kl)));
         if (not Render3d.ProgramKey.passVariantOf(scene)#bakedShadows) Vector.empty()
         else match scene#bakedShadows {
             case None    => Vector.empty()
@@ -773,9 +774,10 @@ mod Render3d.ScenePlan {
                 let frame = Scene3d.Internal.Baked.frameOf(b, scene);
                 Scene3d.Internal.Baked.warningsOf(b, frame, scene) |> List.forEach(kl -> warnOnce(planner, fst(kl), snd(kl)));
                 let slots = Scene3d.Internal.Baked.slotsOf(b, frame, atlas#lights);
-                let names = slots |> Vector.toList |> List.filter(s -> s#channel >= 0) |> List.flatMap(s -> s#movers) |> List.distinct;
+                let names = slots |> Vector.toList |> List.filter(s -> s#channel >= 0) |> List.flatMap(s -> s#dynamicCasters) |> List.distinct;
                 if (List.isEmpty(names)) ()
-                else warnOnce(planner, "@baked-moving", "scene3d: ベイクした影の灯りの範囲にベイクしていない動く物がある（その灯りは影の地図も読む）: ${String.intercalate(",", List.take(8, names))}");
+                else warnOnce(planner, "@baked-moving", "scene3d: ベイクした影の灯りの範囲にベイクしていない物がある（その灯りはベイクした物も影の地図を読む。"
+                    + "名前の無い物・材質の無い物・ベイクしていない静物も数える）: ${String.intercalate(",", List.take(8, names))}");
                 slots
         }
 
@@ -801,13 +803,14 @@ mod Render3d.ScenePlan {
                     warnShadowOnce(planner, "pointPcf", "scene3d: 点光源の影の pcfRadius ${m#pcfRadius} は面の一辺 ${atlas#tileSize} に対して大きい — ${atlas#pcfRadius} で数える")
                 else ()
             });
-            // WhyNot: 空の面にして面ごと外さない — 外すと場面に点光源の面が 1 つも無くなり、受ける側が atlas を引けず、ベイクした値の channel も渡らない。
-            // 空の面は 1 回だけ描いて（空の鍵）以後は持ち越す。動く物が入ると鍵が替わって描き直す。
+            // WhyNot: だれも読まない灯りの面を外さない — 外すと場面に点光源の面が 1 つも無くなり、受ける側が atlas を引けず、ベイクした値の channel も渡らない。
+            // WhyNot: 持ち越した集まりもその面から外さない — 持ち越した集まりは場面ごとに 1 つの並びで、どの影の面にも同じ物を描く（面ごとに選ぶ道が無い）。
+            //   読まない面に描くだけで絵は変わらず、中身が同じ面は前のコマから持ち越して描き直さない。
             let slots = bakedSlotsOf(planner, scene, atlas);
-            let isEmptyFace = (light: Scene3d.PointShadows.ShadowedPointLight) ->
+            let isUnread = (light: Scene3d.PointShadows.ShadowedPointLight) ->
                 light#pointIndex < Vector.length(slots) and { let s = Vector.get(light#pointIndex, slots); s#channel >= 0 and not s#readsMap };
             atlas#lights |> List.flatMap(light -> List.range(0, 6) |> List.map(face ->
-                (ShadowLight.Point({ atlas = atlas, light = light, face = face, bakedOnly = isEmptyFace(light), slots = slots }),
+                (ShadowLight.Point({ atlas = atlas, light = light, face = face, unread = isUnread(light), slots = slots }),
                  { matrix = Vector.get(face, light#faces), frustum = Vector.get(face, light#frustums),
                    settings = { mapSize = atlas#tileSize, bias = atlas#bias, pcfRadius = atlas#pcfRadius, strength = light#strength } })))
         })

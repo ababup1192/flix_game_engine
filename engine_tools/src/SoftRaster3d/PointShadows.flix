@@ -27,15 +27,17 @@ mod SoftRaster3d.PointShadows {
             PointShadowMaps.PointShadowMaps(atlas, Vector.range(0, Scene3d.maxPointLights()) |> Vector.map(i -> Map.get(i, maps)), bakedReadsOf(textureOf, scene, atlas))
         })
 
-    /// 場面 scene（applyTo の後）のベイクした影を読む材料（+smask でない場面は空。絵が無ければ白（照らされる）で読む物を作らず、その場面は地図で受ける）。
+    /// 場面 scene（applyTo の後）のベイクした影を読む材料（+smask でない場面は空）。絵が見つからない場面は表を空にして、どの物も地図で受ける
+    /// （GL と WebGPU も同じ: Scene3d.Internal.Baked.slotsOf が、絵が場面の textures に無ければどの枠も channel −1 にする）。
     def bakedReadsOf(textureOf: String -> Option[ShaderEval.TexData], scene: Scene3d.Scene3dCmd, atlas: Scene3d.PointShadows.Atlas): BakedReads =
         let none = { slots = Vector.empty(), pages = Vector.empty() };
         if (not Scene3d.preloadVariantOf(scene)#bakedShadows) none
         else match scene#bakedShadows {
             case None    => none
             case Some(b) =>
-                let pages = b#textures |> List.map(Texture3d.name) |> List.filterMap(textureOf) |> List.toVector;
-                if (Vector.length(pages) < List.length(b#textures)) none
+                let textures = Scene3d.Internal.Baked.texturesOf(b);
+                let pages = textures |> List.map(Texture3d.name) |> List.filterMap(textureOf) |> List.toVector;
+                if (Vector.length(pages) < List.length(textures)) none
                 else { slots = Scene3d.Internal.Baked.slotsOf(b, Scene3d.Internal.Baked.frameOf(b, scene), atlas#lights), pages = pages }
         }
 

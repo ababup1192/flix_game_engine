@@ -1,15 +1,12 @@
 // ShadowmaskBake — 動かない点光源の影を CPU でベイクする（PC だけ）。場面の名前のついた置いた物の面ごとに texel を切り、CPU の描き手（SoftRaster3d）が引く点光源の影と同じ式
 // （SoftRaster3d.PointShadows の地図と pointShadowLitAt。影の濃さは 1）で、灯りごとの「照らされる割合」を texel の中心で求めて絵の channel に置く。
-// 遊ぶ側は Scene3d.withBakedShadows が、同じ形から同じ並べ方（Scene3d.Internal.BakedLayout）で 2 本目の uv を作って読む。
-// WhyNot: ブラウザの中でベイクしない — wasm の SoftRaster では地図を作るだけで数十秒かかる。
-// ShadowmaskBake — 動かない点光源の影を CPU でベイクする（PC だけ）。場面の名前のついた置いた物の面ごとに texel を切り、CPU の描き手（SoftRaster3d）が引く点光源の影と同じ式
-// （SoftRaster3d.PointShadows の地図と pointShadowLitAt。影の濃さは 1）で、灯りごとの「照らされる割合」を texel の中心で求めて絵の channel に置く。
-// 遊ぶ側は Scene3d.BakedShadows.loadOr で読み、Scene3d.withBakedShadows が同じ形から同じ並べ方（Scene3d.Internal.BakedLayout）で 2 本目の uv を作って読む。
+// 遊ぶ側は Scene3d.BakedShadows.load で読み、Scene3d.withBakedShadows が同じ形から同じ並べ方（Scene3d.Internal.BakedLayout）で 2 本目の uv を作って読む。
 // WhyNot: ブラウザの中でベイクしない — wasm の SoftRaster では地図を作るだけで数十秒かかる。
 pub mod ShadowmaskBake {
     import java.awt.image.BufferedImage
     import java.io.File
     import java.io.FileWriter
+    import java.lang.Exception
     import java.util.Objects
     import javax.imageio.ImageIO
     use Scene3d.Internal.BakedLayout.{Island, Placement}
@@ -20,9 +17,10 @@ pub mod ShadowmaskBake {
     pub type alias Config = { texelSize = Float64, path = String, maxChannels = Int32 }
 
     /// ベイクの答え。json = 書いた JSON の道・images = 書いた絵の道・report = 数の報告（1 行ずつ。ベイクしなかった物と灯りの数を含む）。
-    pub type alias Result = { json = String, images = List[String], report = List[String] }
+    pub type alias BakeOutput = { json = String, images = List[String], report = List[String] }
 
     /// 面の矩形の余白の texel。
+    // WhyNot: 計画の 2 texel にしない — 読むのは mip のレベル 0 だけで、Linear で読む隣は 1 texel まで。塗り分けも隣の texel までは見ていない（灯りの channel の重なりは texel の中心で数える）。
     def margin(): Int32 = 1
 
     /// 絵の幅（画素）。
@@ -47,21 +45,33 @@ pub mod ShadowmaskBake {
     type alias Face = { island = Island, x = Int32, y = Int32 }
 
     /// 場面 scene（点光源の影つき）の動かない物をベイクし、config#path に JSON を、その横に絵を書く。
-    /// ベイクする物は Scene3d.Internal.Baked.isBakeable な物（名前・材質があり、骨・lightmap・自分の 2 本目の uv の無い物）。軸にそろっていない面の物はベイクせず報告に数える（遊ぶ時は影の地図で受ける）。
-    /// 名前が重なる・集まり（staticGroup）の中の材質のある物に名前が無い・灯りが 30 本を超える・絵が 4096 画素に入らない・書けない時は Err。
-    pub def bake(config: Config, scene: Scene3d.Scene3dCmd): Result.Result[String, ShadowmaskBake.Result] \ IO =
-        match SoftRaster3d.Internal.Shadowmask.mapsOf(scene) {
+    /// scene は遊ぶ時に動く物（人・車・扉・骨つきの物・MultiMesh・影を落とすビルボード）を外した場面を渡す — 渡した物の影は全部ベイクした絵に入り、動かしても絵に残る。
+    /// ベイクする物は Scene3d.Internal.Baked.isBakeable な物（名前・材質があり、骨・lightmap・自分の 2 本目の uv の無い物）。軸にそろっていない・平らでない・頂点を分け合う面の物はベイクせず報告に数える。
+    /// ベイクしない静物（その物と、材質の無い物・名前の無い物）は遊ぶ時に影の地図で受け、灯りの範囲にあると動く物に数える（その灯りはベイクした物も地図を読む）ので、報告に数を出す。
+    /// texelSize か maxChannels が 0 以下・名前が重なる・集まり（staticGroup）の中の材質のある物に名前が無い・灯りが 30 本を超える・絵が 4096 画素に入らない・書けない時は Err。
+    pub def bake(config: Config, scene: Scene3d.Scene3dCmd): Result.Result[String, BakeOutput] \ IO =
+        if (not (config#texelSize > 0.0) or config#maxChannels <= 0) Err("ShadowmaskBake: texelSize（${config#texelSize}）と maxChannels（${config#maxChannels}）は 0 より大きくする")
+        else match SoftRaster3d.Internal.Shadowmask.mapsOf(scene) {
             case None                => Err("ShadowmaskBake: 場面に点光源の影（Scene3d.withPointShadows）か置いた物が無い")
             case Some((atlas, maps)) =>
                 if (List.length(scene#pointLights) > 30) Err("ShadowmaskBake: 灯りが 30 本を超える（${List.length(scene#pointLights)}）")
                 else match (prepareAll(config, scene), scene#pointShadows) {
                     case (Err(e), _)                    => Err(e)
                     case (Ok(_), None)                  => Err("ShadowmaskBake: 場面に点光源の影（Scene3d.withPointShadows）が無い")
-                    case (Ok((prepared, skipped)), Some(m)) => bakeWith(config, scene, Scene3d.Internal.Baked.settingsOf(m), atlas, List.toVector(maps), prepared, skipped)
+                    case (Ok((prepared, skipped)), Some(m)) => bakeWith(config, scene, Scene3d.Internal.Baked.settingsOf(m), atlas, List.toVector(maps), prepared, skipped, unbakeableReportOf(scene))
                 }
         }
 
-    /// ベイクする物の並べ方と、軸にそろっていない面でベイクしない物の名前。
+    /// 影を落とすがベイクしない静物（材質の無い物・名前の無い物・骨つきの物）の数の報告（無ければ Nil）。
+    def unbakeableReportOf(scene: Scene3d.Scene3dCmd): List[String] =
+        let casting = Scene3d.instancesOf(scene) |> List.map(Scene3d.instanceFieldsOf) |> List.filter(f -> f#castShadows and not Scene3d.Internal.Baked.isBakeable(f));
+        let plain = casting |> List.count(f -> Option.isEmpty(f#material));
+        let unnamed = casting |> List.count(f -> Option.nonEmpty(f#material) and String.isEmpty(f#name));
+        let posed = casting |> List.count(f -> Option.nonEmpty(f#material) and not String.isEmpty(f#name) and Option.nonEmpty(f#pose));
+        if (plain + unnamed + posed == 0) Nil
+        else ("影を落とすがベイクしない物: 材質なし ${plain}・名前なし ${unnamed}・骨つき ${posed}（遊ぶ時は動く物に数え、範囲の灯りはベイクした物も影の地図を読む）") :: Nil
+
+    /// ベイクする物の並べ方と、面が並べられずにベイクしない物の名前。
     def prepareAll(config: Config, scene: Scene3d.Scene3dCmd): Result.Result[String, (List[Prepared], List[String])] =
         let unnamed = scene#groups |> List.flatMap(g -> Scene3d.staticGroupFieldsOf(g)#items) |> List.map(kv -> Scene3d.instanceFieldsOf(snd(kv)))
             |> List.count(f -> String.isEmpty(f#name) and Option.nonEmpty(f#material));
@@ -78,7 +88,7 @@ pub mod ShadowmaskBake {
             }
         }, Ok((Nil, Nil))) |> Result.map(pair -> (List.reverse(fst(pair)), List.reverse(snd(pair))))
 
-    /// f の面の並べ方（軸にそろっていない・平らでない面の物は None）。面の矩形が絵の幅に入らない時は Err。
+    /// f の面の並べ方（軸にそろっていない・平らでない・頂点を分け合う面の物は None）。面の矩形が絵の幅に入らない時は Err。
     def prepare(config: Config, f: InstanceFields): Result.Result[String, Option[Prepared]] =
         let positions = Scene3d.Internal.BakedLayout.worldPositionsOf(Mat4.asRows(f#world), Mesh3d.positions(f#mesh));
         let normals = Scene3d.Internal.BakedLayout.worldNormalsOf(Mat4.asRows(Mat4.normalMatrix(f#world)), Mesh3d.normals(f#mesh));
@@ -107,7 +117,7 @@ pub mod ShadowmaskBake {
         (placed, rowY + rowHeight)
 
     def bakeWith(config: Config, scene: Scene3d.Scene3dCmd, settings: Scene3d.Internal.Baked.Settings, atlas: Scene3d.PointShadows.Atlas,
-                 maps: Vector[SoftRaster3d.Internal.Shadowmask.LightMaps], prepared: List[Prepared], skipped: List[String]): Result.Result[String, ShadowmaskBake.Result] \ IO =
+                 maps: Vector[SoftRaster3d.Internal.Shadowmask.LightMaps], prepared: List[Prepared], skipped: List[String], unbakeable: List[String]): Result.Result[String, BakeOutput] \ IO =
         let (origins, atlasHeight) = packBlocks(prepared);
         if (atlasHeight > 4096) Err("ShadowmaskBake: 絵の高さ ${atlasHeight} が 4096 画素に入らない — texelSize を粗くする")
         else {
@@ -122,25 +132,26 @@ pub mod ShadowmaskBake {
             let masks = collectMasks(config, lamps, faces);
             let (channels, needed) = colorLights(Vector.length(lamps), masks, Int32.min(config#maxChannels, Scene3d.Internal.Baked.channelsPerTexture() * Scene3d.Internal.Baked.maxTextures()));
             let images = paint(config, atlas, maps, lamps, channels, atlasHeight, faces);
-            let lights = scene#pointLights |> List.zipWithIndex |> List.map(e -> { let (k, l) = e; { position = l#position, channel = Vector.get(k, channels) } });
+            let lights = scene#pointLights |> List.zipWithIndex |> List.map(e -> { let (k, l) = e; { position = l#position, range = l#range, channel = Vector.get(k, channels) } });
             let objects = prepared |> List.map(p -> {
                 let (bx, by) = Map.getWithDefault(p#name, (0, 0), origins);
                 (p#name, { x = bx, y = by, width = p#width, height = p#height, hash = p#hash, world = p#world, vertices = p#vertices })
             }) |> List.toMap;
             let (folder, base) = splitPath(config#path);
             let names = images |> List.mapWithIndex((i, _) -> "${base}_${i}.png");
-            let baked = { uid = "", texelSize = config#texelSize, margin = margin(), atlasWidth = atlasWidth(), atlasHeight = atlasHeight, settings = settings,
-                          lights = lights, objects = objects, images = names, textures = Nil, cache = IdentityCache.fresh(), frames = IdentityCache.fresh() };
+            let table = { texelSize = config#texelSize, margin = margin(), atlasWidth = atlasWidth(), atlasHeight = atlasHeight, settings = settings,
+                          lights = lights, objects = objects, images = names };
             let paths = names |> List.map(n -> folder + n);
             let texels = faces |> List.foldLeft((acc, f) -> acc + f#island#w * f#island#h, 0);
             let unbaked = lights |> List.filter(l -> l#channel < 0) |> List.length;
             let report = ("置いた物 ${List.length(prepared)}・面 ${List.length(faces)}・texel ${texels}（余白を含む画素 ${List.sumWith(f -> (f#island#w + 2 * margin()) * (f#island#h + 2 * margin()), faces)}）") ::
                          ("絵 ${atlasWidth()} × ${atlasHeight} を ${List.length(images)} 枚・灯り ${List.length(lights)} 本・塗り分けに要る channel ${needed}（使える ${config#maxChannels}）・ベイクしない灯り ${unbaked} 本") ::
                          (if (List.isEmpty(skipped)) Nil
-                          else ("軸にそろっていない面でベイクしない物 ${List.length(skipped)} 個（影の地図で受ける）: ${String.intercalate(",", List.take(8, skipped))}") :: Nil);
-            writeText(config#path, Scene3d.Internal.Baked.toJson(baked));
-            List.zip(paths, images) |> List.forEach(e -> writePng(fst(e), snd(e)));
-            Ok({ json = config#path, images = paths, report = report })
+                          else ("軸にそろっていない・平らでない・頂点を分け合う面でベイクしない物 ${List.length(skipped)} 個（影の地図で受ける）: ${String.intercalate(",", List.take(8, skipped))}") :: Nil) :::
+                         unbakeable;
+            let written = writeText(config#path, Scene3d.Internal.Baked.toJson(table))
+                |> Result.flatMap(_ -> List.zip(paths, images) |> List.traverse(e -> writePng(fst(e), snd(e))));
+            written |> Result.map(_ -> { json = config#path, images = paths, report = report })
         }
 
     /// 道 path の (フォルダ（末尾の / まで）, 拡張子を外したファイルの名前)。
@@ -267,17 +278,26 @@ pub mod ShadowmaskBake {
                 }
             }))
 
-    /// 絵を PNG（アルファなし）で path へ書く。
-    def writePng(path: String, image: Image): Unit \ IO =
-        let img = new BufferedImage(image#width, image#height, 1i32);
-        img.setRGB(0i32, 0i32, image#width, image#height, image#rgb, 0i32, image#width);
-        discard ImageIO.write(img, "png", fileIn(path))
+    /// 絵を PNG（アルファなし）で path へ書く（書けなければ Err）。
+    def writePng(path: String, image: Image): Result.Result[String, Unit] \ IO =
+        try {
+            let img = new BufferedImage(image#width, image#height, 1i32);
+            img.setRGB(0i32, 0i32, image#width, image#height, image#rgb, 0i32, image#width);
+            if (ImageIO.write(img, "png", fileIn(path))) Ok(()) else Err("ShadowmaskBake: ${path} に PNG を書けない")
+        } catch {
+            case e: Exception => Err("ShadowmaskBake: ${path} を書けない（${e.getMessage()}）")
+        }
 
-    /// 字 text を path へ書く。
-    def writeText(path: String, text: String): Unit \ IO =
-        let out = new FileWriter(fileIn(path));
-        out.write(text);
-        out.close()
+    /// 字 text を path へ書く（書けなければ Err）。
+    def writeText(path: String, text: String): Result.Result[String, Unit] \ IO =
+        try {
+            let out = new FileWriter(fileIn(path));
+            out.write(text);
+            out.close();
+            Ok(())
+        } catch {
+            case e: Exception => Err("ShadowmaskBake: ${path} を書けない（${e.getMessage()}）")
+        }
 
     /// path の File（フォルダが無ければ作る）。
     def fileIn(path: String): File \ IO =

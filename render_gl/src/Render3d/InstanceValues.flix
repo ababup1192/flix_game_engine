@@ -59,7 +59,7 @@ pub mod Render3d.InstanceValues {
         if (List.isEmpty(plan#multis)) mapped
         else {
             let sceneFrustum = Scene3d.frustumOf(plan#cmd#scene);
-            let casters = List.map(sp -> if (Render3d.isBakedOnly(sp#light)) None else Some(sp#caster#frustum), mapped#shadowPlans);
+            let casters = List.map(sp -> if (Render3d.isUnreadFace(sp#light)) None else Some(sp#caster#frustum), mapped#shadowPlans);
             let numbered = List.map(numberedMultiOf(g, sceneFrustum, casters), plan#multis);
             let draws = mapped#draws;
             let shadowPlans = mapped#shadowPlans |> List.mapWithIndex((k, sp) -> { plain = List.append(sp#plain, shadowExtraOf(numbered, k)) | sp });

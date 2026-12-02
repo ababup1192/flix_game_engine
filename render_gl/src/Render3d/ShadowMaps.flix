@@ -110,7 +110,7 @@ mod Render3d.ShadowMaps {
 
     /// 点光源の面 1 つの描き先。場面の atlas の鍵は場面で初めての面が決め（sceneAtlas）、同じ大きさの atlas の何枚目かは prepare の中で数える（usedAtlases）。
     def atlasUseOf(table: Table, gen: Int64, usedAtlases: Ref[Map[(Int32, Int32), Int32], Static], sceneAtlas: Ref[Option[(Key, Scene3d.PointShadows.Atlas)], Static], view: Mat4.Mat4,
-                   p: { atlas = Scene3d.PointShadows.Atlas, light = Scene3d.PointShadows.ShadowedPointLight, face = Int32, bakedOnly = Bool, slots = Vector[Scene3d.Internal.Baked.Slot] }): ShadowMapUse \ IO =
+                   p: { atlas = Scene3d.PointShadows.Atlas, light = Scene3d.PointShadows.ShadowedPointLight, face = Int32, unread = Bool, slots = Vector[Scene3d.Internal.Baked.Slot] }): ShadowMapUse \ IO =
         let (key, placed) = match Ref.get(sceneAtlas) {
             case Some(found) => found
             case None        =>
@@ -209,7 +209,7 @@ mod Render3d.ShadowMaps {
             case ShadowLight.Spot(_)  =>
                 { map = m, list = Render3d.SceneList.buildShadowList(ctx, sp#plain, sp#skinned, Nil), billboardRight = right, rightPerBillboard = false, contents = None }
             case ShadowLight.Point(p) =>
-                let boards = if (p#bakedOnly) Nil
+                let boards = if (p#unread) Nil
                     else Scene3d.PointShadows.castingBillboardsOf(scene, p#light) |> List.filter(fr -> isBoardInside(sp#caster#frustum, fst(fr)))
                         |> List.map(fr -> (fst(fr), Some(snd(fr))));
                 { map = m, list = Render3d.SceneList.buildShadowList(ctx, sp#plain, sp#skinned, boards), billboardRight = right, rightPerBillboard = true, contents = None }

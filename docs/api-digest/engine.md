@@ -1608,7 +1608,7 @@
 - 場面に点光源の影を付ける（Scene3dCmd の pointShadows = Some(m)）。
   `pub def withPointShadows(m: PointShadowMap, scene: Scene3dCmd): Scene3dCmd`
 - 動かない点光源の影を前もってベイクした物（engine_tools の ShadowmaskBake.bake が書く JSON と絵。中身は Internal）。
-  `pub type alias BakedShadows = Scene3d.Internal.Baked.Data`
+  `pub type alias BakedShadows = Scene3d.Internal.Baked.Baked`
 - 場面にベイクした影を付ける: 名前（withName）・材質・形・world がベイクした時と合う置いた物（instances と集まりの中）は、点光源の影の地図を読まずにベイクした値で受ける
   `pub def withBakedShadows(b: BakedShadows, scene: Scene3dCmd): Scene3dCmd`
 - 1 つの場面で影を落とす点光源の上限。
@@ -1966,7 +1966,7 @@
 
 ## Scene3d.BakedShadows — `engine/src/scene3d/Scene3d/BakedShadows.flix`
 - path の JSON（ShadowmaskBake.bake が書いた物）と、その JSON と同じフォルダの絵（JSON の images の PNG）を読む。読み込み（ループの前）で 1 回呼ぶ。
-  `pub def loadOr(path: String, default: Option[Scene3d.BakedShadows]): Option[Scene3d.BakedShadows] \ Fs.FileRead + IO + LoadProgress`
+  `pub def load(path: String): Option[Scene3d.BakedShadows] \ Fs.FileRead + IO + LoadProgress`
 
 ## Scene3d.PointShadows — `engine/src/scene3d/Scene3d/PointShadows.flix`
 - 影を落とす点光源 1 本の材料。pointIndex = pickLights の後の点光源の並びの番号・slot = atlas の塊の番号（0 から）・

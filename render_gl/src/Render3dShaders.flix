@@ -619,8 +619,11 @@ pub mod Render3dShaders {
                                    wgsl = generatedBody("r3d_pointShadowsBaked", ShaderAst.Lang.Wgsl, lazy pointShadowsBakedText(ShaderAst.Lang.Wgsl), pointLit() :: pointShadowLit() :: Nil),
                                    deps = Nil, derivative = false })
 
+    /// r3d_pointShadowsBaked の本文の字（GLSL と WGSL の 2 本。食い違いは TestPointShadowVariants が式の行ごとに止める）。
+    // WhyNot: ShaderAst の木で書かない — 木には uniform の配列を回る変数で引く節と、レベルを決めて絵を読む節が無い（r3d_pointShadowLit も木の外の字）。
     def pointShadowsBakedText(lang: ShaderAst.Lang): String =
         let n = Int32.toString(Scene3d.maxPointLights());
+        let per = Int32.toString(Scene3d.Internal.Baked.channelsPerTexture());
         if (lang == ShaderAst.Lang.Glsl)
             "void r3d_pointShadowsBaked(vec3 p, vec3 g, vec3 n, vec2 uv2) {\n" +
             "    vec4 ta = textureLod(uBakedA, uv2, 0.0);\n" +
@@ -632,8 +635,8 @@ pub mod Render3dShaders {
             "            r3d_pointLit[i] = r3d_pointShadowLit(i, p, g, n);\n" +
             "        } else {\n" +
             "            int c = int(baked.x);\n" +
-            "            vec4 t = c >= 3 ? tb : ta;\n" +
-            "            int k = c - (c >= 3 ? 3 : 0);\n" +
+            "            vec4 t = c >= ${per} ? tb : ta;\n" +
+            "            int k = c - (c >= ${per} ? ${per} : 0);\n" +
             "            float v = k == 0 ? t.x : (k == 1 ? t.y : t.z);\n" +
             "            float lit = 1.0 - shadowed.w * (1.0 - v);\n" +
             "            if (baked.y > 0.5) { lit = min(lit, r3d_pointShadowLit(i, p, g, n)); }\n" +
@@ -652,8 +655,8 @@ pub mod Render3dShaders {
             "            r3d_pointLit[i] = r3d_pointShadowLit(i, p, g, n);\n" +
             "        } else {\n" +
             "            let c = i32(baked.x);\n" +
-            "            let t = select(ta, tb, c >= 3);\n" +
-            "            let k = c - select(0, 3, c >= 3);\n" +
+            "            let t = select(ta, tb, c >= ${per});\n" +
+            "            let k = c - select(0, ${per}, c >= ${per});\n" +
             "            let v = select(select(t.x, t.y, k == 1), t.z, k == 2);\n" +
             "            var lit = 1.0 - shadowed.w * (1.0 - v);\n" +
             "            if (baked.y > 0.5) { lit = min(lit, r3d_pointShadowLit(i, p, g, n)); }\n" +

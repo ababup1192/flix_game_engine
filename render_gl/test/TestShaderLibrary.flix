@@ -141,6 +141,34 @@ mod Render3d.TestShaderLibrary {
         let names = Render3d.ShaderLibrary.requiredKeysOf(occlusionCollection()) |> List.map(Render3d.ShaderSourceKey.toKeyString) |> List.toSet;
         Assert.assertTrue(Set.memberOf("material.fs+uv+mr+occ+tex/", names))
 
+    /// ベイクした影の場面（+ps+smask）の材質の形（uv つき・絵を読む）。
+    def smaskKind(): Render3d.ProgramKey.ProgramKind =
+        { skinned = false, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false,
+          metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, vertexTint = false,
+          variant = { pointShadows = true, bakedShadows = true | Render3d.ProgramKey.defaultShaderVariant() } }
+
+    def smaskNames(): Set[String] =
+        Render3d.ShaderLibrary.requiredKeysOf(Render3d.ShaderLibrary.shapeKeys(smaskKind(), false, true)) |> List.map(Render3d.ShaderSourceKey.toKeyString) |> List.toSet
+
+    /// +smask の場面の記録から、同じ場面のベイクしていない物が引く +ps の材質の frag も作る。
+    @Test
+    def testBakedShadowShapeAlsoExpandsToThePointShadowFragment(): Unit \ Assert =
+        let unbaked = Render3d.ShaderSourceKey.MaterialFragmentTemplate({ variant = { bakedShadows = false | smaskKind()#variant } | smaskKind() }, true);
+        Assert.assertTrue(Set.memberOf(Render3d.ShaderSourceKey.toKeyString(unbaked), smaskNames()))
+
+    /// +smask の場面の記録から、+smask の材質の frag も作る。
+    @Test
+    def testBakedShadowShapeExpandsToTheBakedFragment(): Unit \ Assert =
+        Assert.assertTrue(Set.memberOf(Render3d.ShaderSourceKey.toKeyString(Render3d.ShaderSourceKey.MaterialFragmentTemplate(smaskKind(), true)), smaskNames()))
+
+    /// +smask の場面の記録から、頂点の色の物が引く +ps の lit の frag を作る（+smask の lit は作らない）。
+    @Test
+    def testBakedShadowSceneExpandsToThePointShadowLitFragment(): Unit \ Assert =
+        let v = smaskKind()#variant;
+        Assert.assertEq(expected = (true, false),
+            (Set.memberOf(Render3d.ShaderSourceKey.toKeyString(Render3d.ShaderSourceKey.LitFragment({ bakedShadows = false | v })), smaskNames()),
+             Set.memberOf(Render3d.ShaderSourceKey.toKeyString(Render3d.ShaderSourceKey.LitFragment(v)), smaskNames())))
+
     def copyCollection(on: Bool): CollectionKeys =
         let kind = { skinned = false, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false,
                      metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = on, screenReflections = false, transmissionFresnel = false, vertexTint = false, variant = Render3d.ProgramKey.defaultShaderVariant() };

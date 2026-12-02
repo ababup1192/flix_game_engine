@@ -663,18 +663,20 @@ pub mod Render3d.WebGpuRenderer {
                     (blankImage, 1)
             })
 
-    /// 場面のベイクした影の絵 2 枚（足りない 2 枚目は透明な黒の代わりの絵。ベイクした影の無い場面は None）。絵が見つからなければ代わりの絵で読み、名前ごとに 1 回知らせる。
+    /// 場面のベイクした影の絵 2 枚（足りない 2 枚目は透明な黒の代わりの絵。+smask でない場面は None）。
+    /// 絵が場面の textures に無い場面は、灯りの枠の表（Scene3d.Internal.Baked.slotsOf）がどの枠も channel −1 にして地図で受けるので、代わりの絵は読まれない（GL の bindBakedAtlases と同じ）。
+    // WhyNot: mip を作らない上げ方を足さない — 材質の絵と同じ置き場と鍵（TextureTable3d）で上げる。読むのはレベル 0 だけで、mip の分 GPU の中の大きさが 1/3 増える。
     def ensureBakedAtlases(r: Renderer, host: Host, source: TextureSource, gen: Int64, scene: Scene3d.Scene3dCmd): Option[(Texture, Texture)] \ IO =
         let RendererData.RendererData({materials = materials, planner = planner | _}) = r;
         let {blankImage = blankImage | _} = bindingsOf(r);
         let atlasOf = (name: String) -> match WebGpuMaterials.ensureEnvironmentTexture(materials, source, registeredOf(r, host), gen, name) {
             case Some(found) => fst(found)
             case None =>
-                Render3d.ScenePlan.warnOnce(planner, "missing:" + name, "scene3d: ベイクした影の絵 '${name}' が見つからない — 影を引かない（場面の textures にベイクした影の絵を入れる）");
+                Render3d.ScenePlan.warnOnce(planner, "missing:" + name, "scene3d: ベイクした影の絵 '${name}' が見つからない — 影の地図で受ける（場面の textures にベイクした影の絵を入れる）");
                 blankImage
         };
-        scene#bakedShadows |> Option.filter(_ -> Option.nonEmpty(scene#pointShadows)) |> Option.map(b -> {
-            let names = b#textures |> List.map(Texture3d.name);
+        scene#bakedShadows |> Option.filter(_ -> passVariantOf(scene)#bakedShadows) |> Option.map(b -> {
+            let names = Scene3d.Internal.Baked.texturesOf(b) |> List.map(Texture3d.name);
             let first = names |> List.head |> Option.map(atlasOf) |> Option.getWithDefault(blankImage);
             let second = names |> List.nth(1) |> Option.map(atlasOf) |> Option.getWithDefault(blankImage);
             (first, second)
