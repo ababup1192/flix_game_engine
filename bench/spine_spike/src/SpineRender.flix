@@ -31,7 +31,7 @@ mod SpineRender {
 
     pub def heroine(): Unit \ IO + Fs.FileRead = render(heroineShot())
 
-    pub def heroineWave(): Unit \ IO + Fs.FileRead = render({ name = "heroine_wave", animation = "wave", frames = 90 | heroineShot() })
+    pub def heroineWave(): Unit \ IO + Fs.FileRead = render({ name = "heroine_wave", animation = "wave", frames = 150 | heroineShot() })
 
     def dollShot(): Shot = {
         name = "spine_wave", dir = "assets", skeleton = "doll.json", atlas = "doll.atlas", animation = "wave",

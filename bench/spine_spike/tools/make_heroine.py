@@ -25,7 +25,8 @@ LOCK_BOTTOM = 1230
 SHOULDER = (250, 830)      # 手を振る腕の肩（二の腕が回る中心）
 ELBOW = (100, 1150)        # ひじ（前腕と手が回る中心）
 ARM_SPLIT = ((100, 1150), (205, 890))   # この線の左が前腕と手・右が二の腕
-ARM_BLEND = 24
+UNDER_REACH = 70           # 二の腕が前腕の下へはみ出す幅（ひじの近く）
+CUFF_Y = 850               # 袖口の白い所の下端（ここより上へは二の腕をはみ出させない）
 EYES_BOX = (340, 455, 690, 590)   # x0, y0, x1, y1
 MOUTH_BOX = (470, 620, 585, 695)
 
@@ -112,7 +113,7 @@ def crop_layer(name, img, keep):
         for x in range(W):
             i = (y * W + x) * 4
             a = keep(x, y)
-            if a <= 0 or img[i + 3] == 0:
+            if a <= 0 or img[i + 3] < 8:
                 continue
             buf[i:i + 3] = img[i:i + 3]
             buf[i + 3] = int(img[i + 3] * a)
@@ -149,7 +150,7 @@ def arm_side(x, y):
 
 
 def add_wave_layers(layers, body_src):
-    """手を振る版: 腕を消した体・二の腕・前腕と手。前腕と二の腕は継ぎ目を ARM_BLEND 画素重ねてぼかす。"""
+    """手を振る版: 腕を消した体・二の腕・前腕と手。前腕を上に重ね、二の腕は前腕の下へはみ出させる。"""
     arm_src, body_wave_src = load("arm_wave.png"), load("body_no_left_arm.png")
     if arm_src is None or body_wave_src is None or body_src is None:
         print("手を振る腕の元（arm_wave.png・body_no_left_arm.png）が無いので、手を振る版は作らない")
@@ -158,12 +159,31 @@ def add_wave_layers(layers, body_src):
     print("body_no_left_arm のずれ (%d,%d) 差 %.1f" % (dx, dy, err))
     layers["body_wave"] = crop_layer("body_wave", shifted(body_wave_src, dx, dy), lambda x, y: 1.0)
 
+    # 前腕を上に重ねる。二の腕はひじの近くだけ前腕の側へ不透明のまま広くはみ出させ、前腕が回っても下地が切れないようにする
+    # （両方を薄くぼかして重ねると、回した時に両方が薄い所だけが残り、すき間に見える）。
     def fore(x, y):
-        return max(0.0, min(1.0, 0.5 - arm_side(x, y) / ARM_BLEND))
+        return max(0.0, min(1.0, 0.5 - arm_side(x, y) / 4.0))
+
+    def reach_at(y):
+        """はみ出す幅。ひじの近くで UNDER_REACH、上へ行くほど細くし、袖口の白い所（CUFF_Y）の手前で 0 にする。"""
+        if y >= 950:
+            return UNDER_REACH
+        if y >= 880:
+            return 50 + (UNDER_REACH - 50) * (y - 880) / 70
+        if y >= CUFF_Y:
+            return 50 * (y - CUFF_Y) / (880 - CUFF_Y)
+        return 0
 
     def upper(x, y):
-        return max(0.0, min(1.0, 0.5 + arm_side(x, y) / ARM_BLEND + 0.5))
+        return max(0.0, min(1.0, (arm_side(x, y) + reach_at(y)) / 12.0))
 
+    upper_part, fore_part = load("arm_upper_part.png"), load("arm_fore_part.png")
+    if upper_part is not None and fore_part is not None:
+        # 関節の重なりまで描き込んだパーツがあればそれを使う（1 枚を線で割ると、前腕を振った時に陰だった所が空く）。
+        # WhyNot offset_of: 2 枚はそれぞれ相手の部分を持たないので、周りの帯を比べても位置は決まらない。arm_wave と同じ位置で描かせている。
+        for name, part in (("arm_upper", upper_part), ("arm_fore", fore_part)):
+            layers[name] = crop_layer(name, part, lambda x, y: 1.0)
+        return
     layers["arm_upper"] = crop_layer("arm_upper", arm_src, upper)
     layers["arm_fore"] = crop_layer("arm_fore", arm_src, fore)
 
@@ -331,24 +351,30 @@ def eased2(points):
 
 
 def wave_animation(layers):
-    """顔の横で手を振る 3 秒。前腕を左右に 4 往復・二の腕と頭も少しついてくる。"""
-    swings = [(0.0, 0)]
-    t = 0.25
-    for i in range(9):
-        swings.append((round(t, 3), 13 if i % 2 == 0 else -9))
-        t += 0.3
-    swings.append((3.0, 0))
+    """腕を下ろした立ち姿から、前腕を体の前を通して振り上げ、顔の横でゆっくり手を振り、また下ろす 5 秒。
+    外回りで上げると手が画面の外へ出るので、体の前を通す（前腕の角度は負の向き）。
+    下ろした腕の絵と振り上げる腕のパーツは、前腕が速く動いている瞬間に差し替える（止まった所で替えると絵の違いが見える）。"""
+    up, down = 0.33, 4.15            # 差し替える時刻
+    fore = [(0.0, -172), (up, -172), (0.95, 6), (1.15, -2)]
+    t, i = 1.6, 0
+    while t < 3.6:
+        fore.append((round(t, 3), 6 if i % 2 == 0 else -8))
+        t += 0.55
+        i += 1
+    fore += [(3.7, 0), (down, -172), (5.0, -172)]
+    upper = [(0.0, 6), (up, 6), (1.0, -2), (2.0, 1.5), (3.0, -1), (3.7, 0), (down, 6), (5.0, 6)]
     anim = idle_animation(layers)
-    anim["bones"]["arm_fore"] = {"rotate": eased(swings)}
-    anim["bones"]["arm_upper"] = {"rotate": eased([(0, 0), (0.8, 2.0), (1.6, -1.0), (2.4, 2.0), (3.0, 0)])}
-    anim["bones"]["head"]["rotate"] = eased([(0, 0), (0.9, -3.0), (2.2, -2.2), (3.0, 0)])
-    anim["slots"]["body"] = {"attachment": [{"time": 0, "name": "body_wave"}]}
-    anim["slots"]["arm_upper"] = {"attachment": [{"time": 0, "name": "arm_upper"}]}
-    anim["slots"]["arm_fore"] = {"attachment": [{"time": 0, "name": "arm_fore"}]}
+    anim["bones"]["arm_fore"] = {"rotate": eased(fore)}
+    anim["bones"]["arm_upper"] = {"rotate": eased(upper)}
+    anim["bones"]["head"]["rotate"] = eased([(0, 0), (0.7, -1.0), (1.6, -3.0), (3.2, -2.0), (4.3, 0.5), (5.0, 0)])
+    anim["slots"]["body"] = {"attachment": [{"time": 0, "name": "body"}, {"time": up, "name": "body_wave"}, {"time": down, "name": "body"}]}
+    for slot in ("arm_upper", "arm_fore"):
+        anim["slots"][slot] = {"attachment": [{"time": 0, "name": None}, {"time": up, "name": slot}, {"time": down, "name": None}]}
     if "eyes_closed" in layers:
-        anim["slots"]["eyes_closed"] = {"attachment": [{"time": 0, "name": None}, {"time": 2.3, "name": "eyes_closed"}, {"time": 2.43, "name": None}]}
+        anim["slots"]["eyes_closed"] = {"attachment": [{"time": 0, "name": None}, {"time": 3.9, "name": "eyes_closed"}, {"time": 4.03, "name": None}]}
     if "mouth_open" in layers:
-        anim["slots"]["mouth_open"] = {"attachment": [{"time": 0, "name": None}, {"time": 0.4, "name": "mouth_open"}, {"time": 1.3, "name": None}]}
+        anim["slots"]["mouth_open"] = {"attachment": [{"time": 0, "name": None}, {"time": 1.0, "name": "mouth_open"}, {"time": 1.8, "name": None},
+                                                      {"time": 2.3, "name": "mouth_open"}, {"time": 2.7, "name": None}]}
     return anim
 
 
