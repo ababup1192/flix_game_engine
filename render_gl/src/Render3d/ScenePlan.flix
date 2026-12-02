@@ -756,10 +756,17 @@ mod Render3d.ScenePlan {
         shadowCastersOf(planner, scene) |> List.map(found -> {
             let (light, caster) = found;
             let outside = Scene3d.isOutsideFrustum(caster#frustum);
-            let groups = groupWith(grouping(planner, tables, outside, _ -> false, false, defaultShaderVariant(), false), solid) |> List.map(gr -> gr#batch);
+            let groups = if (isBakedOnly(light)) Nil
+                else groupWith(grouping(planner, tables, outside, _ -> false, false, defaultShaderVariant(), false), solid) |> List.map(gr -> gr#batch);
             let (skinned, plain) = List.partition(b -> isSkinned(b#head), groups);
             { caster = caster, light = light, plain = plain, skinned = skinned }
         })
+
+    /// 灯り light がベイクした値だけで受けられて、影の地図を読まない点光源の面か（その面は物を選ばず、並べず、鍵も作らない空の面になる）。
+    pub def isBakedOnly(light: ShadowLight): Bool = match light {
+        case ShadowLight.Point(p) => p#bakedOnly
+        case _                    => false
+    }
 
     /// 影を落とす光（スポットがあれば先・太陽・点光源の面の順）。Output.Depth の場面と、置いた物の無い場面は空。
     def shadowCastersOf(planner: Planner, scene: Scene3d.Scene3dCmd): List[(ShadowLight, ShadowCaster)] \ IO =
@@ -783,8 +790,11 @@ mod Render3d.ScenePlan {
                     warnShadowOnce(planner, "pointPcf", "scene3d: 点光源の影の pcfRadius ${m#pcfRadius} は面の一辺 ${atlas#tileSize} に対して大きい — ${atlas#pcfRadius} で数える")
                 else ()
             });
+            // WhyNot: 空の面にして面ごと外さない — 外すと場面に点光源の面が 1 つも無くなり、受ける側が atlas を引けず、ベイクした値の channel も渡らない。
+            // 空の面は 1 回だけ描いて（空の鍵）以後は持ち越す。動く物が入ると鍵が替わって描き直す。
+            let movers = if (Render3d.ProgramKey.passVariantOf(scene)#bakedShadows) scene#bakedShadows |> Option.map(b -> (b, Scene3d.Internal.Baked.movingCasterBoxesOf(scene))) else None;
             atlas#lights |> List.flatMap(light -> List.range(0, 6) |> List.map(face ->
-                (ShadowLight.Point({ atlas = atlas, light = light, face = face }),
+                (ShadowLight.Point({ atlas = atlas, light = light, face = face, bakedOnly = movers |> Option.exists(m -> Scene3d.Internal.Baked.readsOnlyBaked(fst(m), snd(m), light#position, light#range)) }),
                  { matrix = Vector.get(face, light#faces), frustum = Vector.get(face, light#frustums),
                    settings = { mapSize = atlas#tileSize, bias = atlas#bias, pcfRadius = atlas#pcfRadius, strength = light#strength } })))
         })

@@ -59,7 +59,7 @@ pub mod Render3d.InstanceValues {
         if (List.isEmpty(plan#multis)) mapped
         else {
             let sceneFrustum = Scene3d.frustumOf(plan#cmd#scene);
-            let casters = List.map(sp -> sp#caster#frustum, mapped#shadowPlans);
+            let casters = List.map(sp -> if (Render3d.ScenePlan.isBakedOnly(sp#light)) None else Some(sp#caster#frustum), mapped#shadowPlans);
             let numbered = List.map(numberedMultiOf(g, sceneFrustum, casters), plan#multis);
             let draws = mapped#draws;
             let shadowPlans = mapped#shadowPlans |> List.mapWithIndex((k, sp) -> { plain = List.append(sp#plain, shadowExtraOf(numbered, k)) | sp });
@@ -70,10 +70,10 @@ pub mod Render3d.InstanceValues {
     /// 番号を振った MultiMesh 1 つ。lit = 場面の pass の視錐台に掛かるか・shadows = 影の地図の pass ごとに掛かるか・batch = 詰めた batch（どの pass にも掛からなければ None）。
     type alias NumberedMulti = { planned = Render3d.MultiMeshPlan.Planned, lit = Bool, shadows = List[Bool], batch = Option[MeshBatch] }
 
-    def numberedMultiOf(g: MultiMesh3d.MultiMesh3d -> MeshBatch \ ef, sceneFrustum: Frustum.Frustum, casters: List[Frustum.Frustum],
+    def numberedMultiOf(g: MultiMesh3d.MultiMesh3d -> MeshBatch \ ef, sceneFrustum: Frustum.Frustum, casters: List[Option[Frustum.Frustum]],
                         mp: Render3d.MultiMeshPlan.Planned): NumberedMulti \ ef =
         let lit = Render3d.MultiMeshPlan.isVisibleIn(sceneFrustum, mp#mesh);
-        let shadows = List.map(c -> Render3d.MultiMeshPlan.isVisibleIn(c, mp#mesh), casters);
+        let shadows = List.map(c -> Option.exists(f -> Render3d.MultiMeshPlan.isVisibleIn(f, mp#mesh), c), casters);
         let batch = if (lit or List.exists(identity, shadows)) Some(g(mp#mesh)) else None;
         { planned = mp, lit = lit, shadows = shadows, batch = batch }
 

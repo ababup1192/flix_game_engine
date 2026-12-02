@@ -107,11 +107,11 @@ mod Render3d {
     pub type alias SceneShadows = { spot = Option[ShadowUse], sun = Option[SunShadowUse], point = Option[PointShadowUse] }
 
     /// 影の地図を落とす光の種類。Spot = pickLights の後のスポットの並びの番号・Sun = 太陽（その地図の約束 Scene3d.directionalShadowOf の値）・
-    /// Point = 点光源の影の atlas の 1 面（light の面 face。0〜5）。
+    /// Point = 点光源の影の atlas の 1 面（light の面 face。0〜5・bakedOnly = その灯りが、ベイクした値だけで受けられて地図を読まない灯りか）。
     enum ShadowLight {
         case Spot(Int32)
         case Sun(Scene3d.SunShadowSetup)
-        case Point({ atlas = Scene3d.PointShadows.Atlas, light = Scene3d.PointShadows.ShadowedPointLight, face = Int32 })
+        case Point({ atlas = Scene3d.PointShadows.Atlas, light = Scene3d.PointShadows.ShadowedPointLight, face = Int32, bakedOnly = Bool })
     }
 
     /// 影の地図の描き先 1 枚（深度テクスチャだけを付けた FBO）。width と height = 画素（2d-array は layer 1 枚の大きさ）・layers = 2d-array の layer の数（0 は 2D の絵）。

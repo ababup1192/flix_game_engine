@@ -180,6 +180,10 @@ pub mod Scene3d.Internal.Baked {
 
     def everything(): Mesh3d.Bounds = { min = Vec3.v3(-1.0e30, -1.0e30, -1.0e30), max = Vec3.v3(1.0e30, 1.0e30, 1.0e30) }
 
+    /// 位置 position・範囲 range の灯りが、ベイクした値で受けられ（channel がある）、範囲に動く物（movers。movingCasterBoxesOf）が無い（影の地図を読まない）か。
+    pub def readsOnlyBaked(d: Data, movers: List[(String, Mesh3d.Bounds)], position: Vec3.Vec3, range: Float64): Bool =
+        channelOf(d, position) >= 0 and not List.exists(m -> isNear(snd(m), position, range), movers)
+
     /// 箱 box が、位置 center・半径 radius の球に重なるか。
     pub def isNear(box: Mesh3d.Bounds, center: Vec3.Vec3, radius: Float64): Bool =
         let clamp = (v: Float64, lo: Float64, hi: Float64) -> Float64.max(lo, Float64.min(hi, v));

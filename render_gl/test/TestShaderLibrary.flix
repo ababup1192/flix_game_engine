@@ -74,7 +74,7 @@ mod Render3d.TestShaderLibrary {
     @Test
     def testBillboardFragmentDependsOnlyOnBillboardVariant(): Unit \ Assert =
         let all = flags() |> List.flatMap(ao -> flags() |> List.flatMap(ps -> flags() |> List.flatMap(pu -> flags() |> List.flatMap(psx -> flags() |> List.map(sh ->
-            { pointShadows = ps, physicalUnits = pu, psx = psx, skyIrradiance = sh, ambientOcclusion = ao })))));
+            { pointShadows = ps, physicalUnits = pu, psx = psx, skyIrradiance = sh, ambientOcclusion = ao, bakedShadows = false })))));
         let differs = all |> List.filter(v -> {
             let bv = Render3d.ProgramKey.billboardVariantOf(v);
             Render3dWgsl.billboardFragmentSourceFor(v) != Render3dWgsl.billboardFragmentSourceFor(bv) or
