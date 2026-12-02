@@ -83,9 +83,15 @@ pub mod App.Internal.Paint {
         let layers = sceneLayers(app, design, base, world, toItems);
         let gamePlan = (App.Internal.RecFields.lookOf(r)#passes)(world);
         match App.Internal.RecFields.lookOf(r)#postStack {
-            case None       => { plan = gamePlan, items = List.append(layers#world, layers#hud), skeleton = skeleton }
+            case None       => { plan = gamePlan, items = worldThenHud(layers#world, layers#hud), skeleton = skeleton }
             case Some(post) => App.Internal.RecFields.postStackFnOf(post)({ base = base, design = design, clear = App.Internal.RecFields.lookOf(r)#screenClear, world = world, layers = layers, plan = gamePlan, skeleton = skeleton })
         }
+
+    /// View の絵の後ろに HUD の絵を並べた列。HUD が無ければ world をそのまま返す。
+    // WhyNot: List.append(world, Nil) に任せない — append は l1 を裏返してから積み直すので、HUD の無いゲームでも
+    //   毎コマ world の長さの cons を 2 列作る（2000 個で 1 コマ約 96 KB。plans の frame-alloc）。
+    def worldThenHud(world: List[Render.PlacedItem], hud: List[Render.PlacedItem]): List[Render.PlacedItem] =
+        if (List.isEmpty(hud)) world else List.append(world, hud)
 
     /// 1 コマの Pass の計画と画面の絵。
     /// skeleton = 次のコマへ持ち回す後がけの骨組み（後がけが無いコマは受け取った物のまま）。
@@ -120,7 +126,6 @@ pub mod App.Internal.Paint {
         let base = input#base;
         let layers = input#layers;
         let gamePlan = input#plan;
-        let plain = { plan = gamePlan, items = List.append(layers#world, layers#hud), skeleton = input#skeleton };
         let built = PostStack.buildReusing(input#skeleton, base#display#sizeClass,
             { size = input#design, clear = PostStack.backgroundOf(stack) |> Option.getWithDefault(input#clear), world = layers#world }, stack, params);
         let reserved = gamePlan#passes |> List.filter(p -> String.startsWith(prefix = PostStack.reservedPrefix(), p#name))
@@ -128,7 +133,10 @@ pub mod App.Internal.Paint {
         let noted = List.append(built#issues |> List.map(issue -> "[post] ${PostStack.issueText(issue)}"), reserved) |> List.forEach(base#warnOnce);
         match (noted, Render.mergePassPlans(gamePlan, built#plan)) {
             case ((), Ok(plan))     => { plan = plan, items = built#present :: layers#hud, skeleton = Some(built#skeleton) }
-            case ((), Err(clashes)) => warnClashesThen(base#warnOnce, clashes, { skeleton = Some(built#skeleton) | plain })
+            // 後がけを掛けない画面（View の絵 + HUD）は、名前が重なった時だけ組む。
+            // WhyNot: let で先に組まない — 使うのはこの枝だけなのに、毎コマ world の長さの cons を作る。
+            case ((), Err(clashes)) =>
+                warnClashesThen(base#warnOnce, clashes, { plan = gamePlan, items = worldThenHud(layers#world, layers#hud), skeleton = Some(built#skeleton) })
         }
 
     /// 重なった名前を 1 つずつ知らせて plain を返す。

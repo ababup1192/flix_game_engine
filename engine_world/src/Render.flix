@@ -917,7 +917,10 @@ pub mod Render {
     /// 素材にすると、文どうしがその 32bit で衝突した時点で 64bit 指紋も丸ごと潰れるため。
     pub def glyphFingerprint(items: List[PlacedItem]): Int64 =
         items |> List.foldLeft((acc, placed) -> {
-            let (leaf, _clip) = unwrapClip(placed#item, None);
+            let leaf = match placed#item {
+                case Item.Clipped(_) => fst(unwrapClip(placed#item, None))
+                case other           => other
+            };
             match leaf {
                 case Item.Text(t) =>
                     let withTexture = acc * 1099511628211i64 + Int32.toInt64(Hash.hash(t#fontAtlas#textureName));
@@ -983,7 +986,10 @@ pub mod Render {
     pub def drawShaders(programOf: ShaderDoc.Spec -> GpuHandle.ShaderProgram \ ef,
                         items: List[PlacedItem]): List[DrawCmd.SurfaceRenderCmd] \ ef =
         let surfaces = items |> List.filterMap(placed -> {
-            let (leaf, _clip) = unwrapClip(placed#item, None);
+            let leaf = match placed#item {
+                case Item.Clipped(_) => fst(unwrapClip(placed#item, None))
+                case other           => other
+            };
             match leaf {
                 case Item.Shader(s) => Some((placed, s))
                 case _              => None
@@ -1081,12 +1087,15 @@ pub mod Render {
     /// 位置は placed#at（カメラの平行移動とズームを済ませた点）、大きさは scaled 済みの cmd#size。
     /// Clipped の矩形（入れ子は交差）は命令の clip に写す — GL はその矩形と場面の矩形の重なりの外を描かない。
     pub def drawScenes3d(items: List[PlacedItem]): List[Scene3d.RenderCmd] =
-        items |> List.filterMap(placed -> {
-            let (leaf, clip) = unwrapClip(placed#item, None);
-            match leaf {
-                case Item.Scene3d(sc) => Some({ at = placed#at, clip = clip, scene = sc })
-                case _                => None
-            }
+        items |> List.filterMap(placed -> match placed#item {
+            case Item.Scene3d(sc) => Some({ at = placed#at, clip = None, scene = sc })
+            case Item.Clipped(_)  =>
+                let (leaf, clip) = unwrapClip(placed#item, None);
+                match leaf {
+                    case Item.Scene3d(sc) => Some({ at = placed#at, clip = clip, scene = sc })
+                    case _                => None
+                }
+            case _                => None
         })
 
     /// 3D の場面を除いた PlacedItem 列（GL 経路と CPU の描き出しで drawWith に渡す前に外す — 場面は drawScenes3d が
@@ -1119,6 +1128,8 @@ pub mod Render {
         { drawables = ds, polygons = ps, surfaces = shaderSurfaces(items), scenes = drawScenes3d(items) }
 
     /// Clipped を剥がし、(芯の item, 有効な clip 矩形) を返す。入れ子の clip 矩形は交差する。
+    // WhyNot: 毎コマ全件を回す呼び手（glyphFingerprint・drawShaders・drawScenes3d・Extract.pushPlaced）は Clipped の時だけ呼ぶ — 返すたびに
+    //   箱（Value$・48 B）が出来、2000 個 × 3 本で 1 コマ約 290 KB。leafOf などの小さな def に包んでも呼び出しが残る限り箱も残る。
     def unwrapClip(item: Item, clip: Option[Rect2.Rect2]): (Item, Option[Rect2.Rect2]) =
         match item {
             case Item.Clipped(c) =>

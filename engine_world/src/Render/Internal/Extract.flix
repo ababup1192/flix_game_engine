@@ -50,19 +50,33 @@ pub mod Render.Internal.Extract {
                    ds: MutList[GameEngine.Drawable, rc], ps: MutList[GameEngine.PolygonRenderCmd, rc],
                    placed: Render.PlacedItem): Unit \ ef + rc =
         let at = placed#at;
-        let (leaf, clip) = Render.unwrapClip(placed#item, None);
+        // Clipped でない物は Render.unwrapClip を呼ばない（呼ぶと返す値の箱とタプルを 1 個ごとに作る。Render.unwrapClip の WhyNot）。
         // clip 矩形が無いときは刻まない。作りたての Drawable / 描画命令は clip = None なので、
         // ここで None を書き直すと、同じ値を入れ直すためだけにフィールドの
         // 抜き差しが描く物の数だけ走る（clip 矩形を使う画面はごく一部）。
+        match placed#item {
+            case Render.Item.Clipped(_) => pushClipped(toDs, ds, ps, placed)
+            case Render.Item.Poly(p)    => MutList.push(polyCmd(at, p), ps)
+            case other                  => toDs(other, at) |> List.forEach(d -> MutList.push(d, ds))
+        };
+        // WhyNot: この () を消さない — match の枝の呼び出しが末尾になり、drawInto のループが JIT から外れる。
+        ()
+
+    /// Clipped の placed 1 個ぶん（pushPlaced の clip のある枝）。剥がした芯に、交差した clip 矩形を刻んで積む。
+    // WhyNot: pushPlaced の中へ書き下さない — pushPlaced は drawInto のループから毎個呼ばれ、8000 バイトを超えると JIT されない。
+    //   clip のある画面はごく一部なので、枝ごと別の def に出して pushPlaced を小さく保つ。
+    def pushClipped(toDs: (Render.Item, Vec2.Vec2) -> List[GameEngine.Drawable] \ ef,
+                    ds: MutList[GameEngine.Drawable, rc], ps: MutList[GameEngine.PolygonRenderCmd, rc],
+                    placed: Render.PlacedItem): Unit \ ef + rc =
+        let at = placed#at;
+        let (leaf, clip) = Render.unwrapClip(placed#item, None);
         match (leaf, clip) {
             case (Render.Item.Poly(p), None)    => MutList.push(polyCmd(at, p), ps)
             case (Render.Item.Poly(p), Some(_)) => MutList.push({ clip = clip | polyCmd(at, p) }, ps)
             case (other, None)                  => toDs(other, at) |> List.forEach(d -> MutList.push(d, ds))
             case (other, Some(_))               =>
                 toDs(other, at) |> List.forEach(d -> MutList.push(DrawCmd.withClip(clip, d), ds))
-        };
-        // WhyNot: この () を消さない — match の枝の呼び出しが末尾になり、drawInto のループが JIT から外れる。
-        ()
+        }
 
     /// Poly を置き場所 pos の描画命令へ（全頂点に pos を加算）。
     def polyCmd(pos: Vec2.Vec2,
