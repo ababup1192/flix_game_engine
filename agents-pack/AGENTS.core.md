@@ -59,7 +59,7 @@ grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を�
 | PS1 の頃のテレビのにじみ（画素とディザの網目が横に溶ける・走査線・色のにじみ） | `App.withPostStack(_ -> PostStack.preset(PostStack.Preset.Neutral) \|> PostStack.withCrt(Some({ compositeBlur = 1.5, scanlines = 0.3 \| PostStack.crt() })))`（仕上がりの一番後・HUD には掛からない・Spec で横のぼかしを手で組まない・engine の `docs/scene3d.md` の「テレビのにじみ」） |
 | 3D の場面を PS1 風に（15 ビットの色とディザ・頂点の揺れ・テクスチャの歪み） | `Scene3d.withPsx({ colorDepth = 5, vertexSnap = 1.0, affineTextureMapping = 0.3 \| Scene3d.psxOff() })` + `resolution = Scene3d.Resolution.Design`（既定は切・格子は描き先の画素・奥へ黒く溶かすのは `Environment3d.fog` の黒の DistanceFog。PostStack や Spec で色を丸めない・engine の `docs/scene3d.md` の「PS1 風の描き方」） |
 | 明るい所へ入った直後に白飛びして、だんだん目が慣れる | `ExposureAdaptation.step`（World の明るさを狙いへ寄せる・dt は実時間）→ `computeExposure` → `PostStack.withExposure`（絵は測らない） |
-| 3D の View を書く前（動かない飾りを並べる・透かす・色を替える・粒・後から届く素材・材質。遅い形が一番素直に書ける） | engine の `docs/performance.md` の「3D の View を書く前の表（速い手法）」を引く。引かずに書いた View は未着手として扱う（`visual-dict.md` と同じ） |
+| 3D の View を書く前（動かない飾りを並べる・透かす・色を替える・粒・後から届く素材・材質。遅い形が一番素直に書ける） | `/scene3d-look` → engine の `docs/art-ref/visual-dict.md` の共通の手順と `visual-dict/3d.md` の 3D の手順（カメラ・粗さ・形・光・露出・材質・HUD）。手順 3 で engine の `docs/performance.md` の「3D の View を書く前の表（速い手法）」を引く。引かずに書いた View は未着手として扱う |
 | 毎コマ通る View の中で `Scene3d.staticGroup`・`Mesh3d.from*`・`Texture3d.from*`・材質を作ってしまっていないか調べる（コミットで新しく書いた行は止まる） | `bin/fge view-perf`（コミット時は足した行だけ・`--all` で全部の一覧。入口は `Resources.view` に渡した式から届く def。直し方は当たりに出る: 読み込みで 1 回作って Resources に置く。軽いと決まった所は ゲームの view-perf.local.json の exempt に理由つき） |
 | 後がけ（画面全体のぼかし・ブルーム・色調補正）を付ける | `App.withPostStackParams(w -> Stack, w -> PostStack.PostParams)`。Stack は読み込みで 1 回作って Res に置く（`*.post.json` は `PostStack.loadOr`）。毎コマ動かす数（露出・ブルームとビネットの強さ・ピント・F 値・時刻）は `PostStack.noParams() \|> PostStack.withParams*` だけで渡す（毎コマ新しい Stack を返す `withPostStack` は手順を毎コマ組み直す） |
 | 3D の場面の光・空・かすみ・露出・bloom の値を決める（夕方の屋外・夜の部屋・洞窟など） | engine の `docs/art-ref/visual-dict/reference-3d.md`（見た目の名前 → 値の組・Pass の並びの手本・見た目が悪い時の切り分け。前のゲームの値を写す前に引く） |
@@ -314,7 +314,7 @@ grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を�
 - **テストはルール・進行・収支と、JSON とコードの橋渡しだけ**。期待値は Doc の既定値から導く（`/quality-assurance`）。
 - 生成したコードは初学者が読める形に（読む順の README・毎フレームの流れの doc は `templates/` にある形を保つ）。
 - 区切りごとに `NOTES.md` の先頭へ「今どこまで・次やること」を 3 行。広い探索はサブエージェントに任せ、結論だけ返させる。
-- 絵を描く前に `.claude/rules/drawing.md` を読む。入口はドット絵 `/pixel-art`・格子に乗らない絵 `/smooth-render`。
+- 絵を描く前に `.claude/rules/drawing.md` を読む。入口はドット絵 `/pixel-art`・格子に乗らない 2D の絵 `/smooth-render`・3D の場面 `/scene3d-look`。
   絵を委ねる親は prompt に「N 周まで」と文で書かず、drawing.md の「絵の周回」を指す（周を任せる時は snap の `--max N`）。
 - 作業に入る前に当たるスキル（一覧は末尾）を読む。サブエージェントには rules とスキルの自動読みが効かないので、
   委ねる親は読ませる rules とスキルを prompt で名指しする。

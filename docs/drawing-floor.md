@@ -11,8 +11,9 @@
 
 - **画風を先に決めて `AGENTS.local.md` に 2〜3 行**（何を見て育った絵か・色・何をしないか）。既定の画風は無く、
   テンプレや他のゲームの見た目を持ってこない。満たせない性質は、理由をそこへ書いて例外にする。
-- 先に読む物: ドット絵は `.claude/skills/pixel-art/SKILL.md`（表のお題の行だけ）・格子に乗らない絵は
-  `.claude/skills/smooth-render/SKILL.md`・新しい画面の画風決めと部品探しは engine の `docs/art-ref/visual-dict.md`（box と circle で組み始める前に節だけ引く）。
+- 先に読む物: 新しい画面の画風決めと部品探しは engine の `docs/art-ref/visual-dict.md`（box と circle で組み始める前に節だけ引く）。
+  そこから描き方で分かれる: ドット絵は `.claude/skills/pixel-art/SKILL.md`（表のお題の行だけ）・格子に乗らない 2D の絵は
+  `.claude/skills/smooth-render/SKILL.md`・3D の場面（`Scene3d`・glb）は `.claude/skills/scene3d-look/SKILL.md`。
 
 ## 良し悪しは人が決める
 
@@ -89,13 +90,20 @@ pixel-art の「困った時」の表から、その節だけを引く
 sprite Doc 直下の `palette` のどれかに**実体が無いと Studio が仮色で塗る**
 （編集画面と実機で配色が食い違う）。
 
-## 画素の格子に乗せない絵（シェーダーの面・なめらかな輪郭・高解像度）
+## 画素の格子に乗せない 2D の絵（シェーダーの面・なめらかな輪郭・高解像度）
 
 **面を `ShaderDoc` で塗る前・なめらかな輪郭で絵を組む前に
 `.claude/skills/smooth-render/SKILL.md` を読む**（エッジの硬さの使い分け・面積と彩度・
 質感の重ね方・なめらかな面に出る縞（banding）の消し方）。
 ドット絵の作法（色数の切り詰め・ディザ・タイル）をここへ持ち込むと品質が落ちる。
 `Field` / `Shade` の語彙そのものは `docs/shader-doc.md` が正。
+
+## 3D の場面（`Scene3d`・glb・ボクセル）
+
+**3D の View を書く前に `.claude/skills/scene3d-look/SKILL.md` を読み、engine の
+`docs/art-ref/visual-dict/3d.md` の手順（カメラ・粗さ・形・光・露出・材質・3D の上の HUD）を埋める。**
+3D の見た目は光・露出・かすみ・材質の値で決まるので、2D の面の作法（`/smooth-render` の塗り重ね・
+`/pixel-art` の色の予算）で直さない。3D の上に置く HUD や持ち物の窓だけは 2D の描き方を 1 つ選ぶ。
 
 ## 絵の周回の理由
 

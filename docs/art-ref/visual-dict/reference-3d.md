@@ -90,13 +90,13 @@
 | スポット | `Scene3d.spotLight(position, target, fovY)` を `{ .. \| }` で替える | 2 本まで（`Scene3d.maxSpotLights()`）。縁の輪は `innerFovY` でぼかす |
 | 太陽 | `Scene3d.directionalLight(direction)` を `directionalLight = Some(..)` | 1 つまで。足したら ambient を下げる。点光源を遠くに置いて代わりにしない |
 | 落とした光の数を見る | `ctx#diagnostics` の `scene3dCounts#droppedPointLights` / `droppedSpotLights`・画面なしは `Scene3d.droppedLightsOf` | 8 番目と 9 番目の境で遠い光が点いたり消えたりする。離れた小さな光はまとめる |
-| 影 | スポットは `shadow = Some({ mapSize, bias, pcfRadius, strength })`・太陽は `Scene3d.directionalShadow()` | 影を落とすのはスポット 1 本 + 太陽 1 つ。太陽の `bias` は world の m。ビルボードは影を受けない |
+| 影 | スポットは `shadow = Some({ mapSize, bias, pcfRadius, strength })`・太陽は `Scene3d.directionalShadow()` | 影を落とすのはスポット 1 本 + 太陽 1 つ。太陽の `bias` は world の m。ビルボードは既定で影を落とさず受けない（`Scene3d.withCastShadows` / `withReceiveShadows`・engine の `docs/scene3d.md` の「ビルボードの影」） |
 | ambient と hemisphere・toon | `environment = { ambient, hemisphere, toonSteps, fog, background }`（`Scene3d.Environment3d`） | `Scene3d.scene()` の ambient は白 |
 | かすみ | `fog = Some({ color, near, far })`（`Scene3d.DistanceFog`） | 空にはかすみが掛からない。地平の色とそろえると継ぎ目が消える |
 | 空 | `sky = Some(Scene3d.gradientSky(天頂, 地平, 地面))`・寄り方は `Scene3d.withSkyCurve` | 2D の面を下に置いて地平の高さを手で計算しない。`sky` があると `background` は使われない |
 | 周りの景色を映す | `Scene3d.environmentMap(絵)` + `withEnvironmentIntensity` / `withEnvironmentBox` | 映るのは金属と粗さを持つ material だけ。室内は箱の補正を付ける |
 | ベイクした光 | `Scene3d.withLightmap({ intensity = .. \| Scene3d.lightmap(名前) }, instance)` | 骨なしの物だけ。lightmap の面に太陽の拡散は足されない（engine の `docs/lightmap.md`） |
-| 絵の板を 3D に立てる | `Scene3d.billboard(texture, sourceRect, position, size)` + `withAnchor` / `withBillboardTint` / `unlit` | 炎や光る物は `unlit`。影は受けない |
+| 絵の板を 3D に立てる | `Scene3d.billboard(texture, sourceRect, position, size)` + `withAnchor` / `withBillboardTint` / `unlit` | 炎や光る物は `unlit`。影は既定で落とさず受けない（上の「影」の行） |
 | ドット絵と画素をそろえる / 窓の画素で描く | 場面の `resolution = Scene3d.Resolution.Design` / `Native` | Design の場面に MSAA は掛からない |
 | HDR の Pass | `RenderTarget.withHdr(RenderTarget.windowDescriptor())` を `targets` へ（`App.withPassPlan`） | 透明から始める Pass（`LoadOp.ClearTransparent`）の中の 3D は CPU の描き出しに出ない。`Clear(色)` で始める |
 | 後がけ全部（tonemap・bloom・ビネット・被写界深度・FXAA） | `App.withPostStackParams(Resources.read((res, _) -> res#post), w -> PostStack.noParams())`・値は `assets/post.json` を `PostStack.loadOr` で読み込みの時に 1 回（毎コマ Stack を作る `App.withPostStack` は手順を毎コマ組み直す） | 順・Pass・描き先はエンジンが決める。View の絵に掛かり HUD には掛からない |

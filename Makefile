@@ -1597,12 +1597,17 @@ DOCS_SYNC_SH_skill-links = if grep -rn '](\.\./' agents-pack/skills/; then \
 	  echo "[check-docs-sync] NG: 上の相対リンクは skills フォルダの外を指していて、コピー先のゲームで切れます。「engine リポの docs/...」の文言参照にしてください"; exit 1; \
 	fi
 
-DOCS_SYNC_DESC_skill-frontmatter = skill の frontmatter に name と description があるか
+# WhyNot: 長さと「使う。」の文を見るのは配る skill だけ — ゲームの頭で毎回読む一覧に載るのは配る側で、engine だけの skill は engine の担当しか読まない。
+# 「頭に分野の語とファイルの形を置く」は機械で決められないので、人がレビューで見る（plans/agent-docs-by-game-kind.md の 5.3）。
+SKILL_DESC_MAX := 250
+DOCS_SYNC_DESC_skill-frontmatter = skill の frontmatter に name と description があり、配る skill の description が $(SKILL_DESC_MAX) 字以内で「〜使う。」の文を持つか
 DOCS_SYNC_SH_skill-frontmatter = ok=1; \
 	for f in .claude/skills/*/SKILL.md agents-pack/skills/*/SKILL.md; do \
 	  if ! grep -q '^name:' $$f; then echo "[check-docs-sync] NG: $$f に name がありません"; ok=0; fi; \
 	  if ! grep -q '^description:' $$f; then echo "[check-docs-sync] NG: $$f に description がありません"; ok=0; fi; \
-	done; [ $$ok = 1 ]
+	done; \
+	$(PYTHON3) -c 'import re,sys; bad=[f"{p}: description が {len(d)} 字（上限 {sys.argv[1]}）か「使う。」の文が無い" for p in sys.argv[2:] for d in [re.search(r"^description: *\"?(.*?)\"?$$", open(p, encoding="utf-8").read(), re.M).group(1)] if len(d) > int(sys.argv[1]) or "使う。" not in d]; [print("[check-docs-sync] NG: " + b) for b in bad]; sys.exit(1 if bad else 0)' $(SKILL_DESC_MAX) agents-pack/skills/*/SKILL.md || ok=0; \
+	[ $$ok = 1 ]
 
 # WhyNot: critique-render を本文の一致から外す — engine の側は描き出しの口（make render・gallery）の直しと一緒にそろえる。
 # それまでは sync 印の一致だけを見る。そろえたらここから消す。
