@@ -33,8 +33,6 @@ const exportWebUsage = `使い方: fge export-web <ゲームのフォルダ> [--
   --telemetry       実機で測る版: 作業フォルダに写した WebMain の WebLayer.devTools() か App.DevTools.none() を WebLayer.devToolsTelemetry() に書き換えて組み
                     （ゲームのフォルダのファイルは触らない）、頁に fge-telemetry.js を入れる。Service Worker は切り、--draft を含み、draft のマーカーを付ける
                     （出す版ではない・web-check が拒む）。出力の既定は <ゲーム>/build/web-telemetry。受け手は bin/fge web-serve（docs/live-device.md）
-  --single-thread   flix build-fatjar を 1 スレッドで流す（Flix の内部の番号が並列の順で揺れ、同じ入力でも wasm の大きさが ±0.1% 揺れるのを止める。
-                    大きさを記録と比べる門用。指紋に入る・組みは数秒延びる）
   --show-leaks      作業フォルダかホームのパスが jar か wasm に残って止まった時、残った字を手元の画面に出す（既定は件数と場所だけ）
   環境変数: FLIX_GE_TEAVM_DIR（TeaVM の jar のフォルダ。無ければ Maven から取る）・JAVA・FLIX_JAR・
             FGE_CHROME（確かめに使う Chrome）・FLIX_GE_WEB_CHECK_WAIT（確かめで待つ秒・既定 90）
@@ -48,7 +46,6 @@ type exportWebOptions struct {
 	Game, Out, Work, Engine, ID, FontAtlasDir string
 	Check, KeepWork, NoBrowserCheck, Reuse    bool
 	ShowLeaks, ApplyDeferred, Draft           bool
-	SingleThread                              bool
 	Telemetry                                 bool
 	FontAtlasScale                            float64 // 0 = project.json の値
 }
@@ -93,10 +90,6 @@ func parseExportWebArgs(args []string) (exportWebOptions, error) {
 		}
 		if a == "--reuse" {
 			o.Reuse = true
-			continue
-		}
-		if a == "--single-thread" {
-			o.SingleThread = true
 			continue
 		}
 		if a == "--show-leaks" {

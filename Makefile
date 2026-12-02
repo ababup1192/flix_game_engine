@@ -437,7 +437,7 @@ webgpu-v1-check: ### | WebGPU の 2D の描き手の PC の門（画面なしの
 # 既定の頁の renderer に webgpu: が無い・webgl2 の頁か WebGPU の無い頁の renderer に webgpu: がある・WebGL2 の絵と違う・console の誤りがある、のどれかで exit 1。
 # PC の WebGPU (make webgpu-v1-check の w1) があれば、それとも比べる (alpha は見ない)。書き出しを省くなら WEB_EXPORT=off。先に make sync-engine-full-web。
 WEBGPU_V1_WEB := $(WEBGPU_V1_OUT)/web
-# 書き出しは web-load-check-2d と同じ場所・同じ旗（--draft --no-browser-check --single-thread --reuse）で、指紋が同じなら 2 本目は使い回す（約 1 分 15 秒の TeaVM を 1 回にする）。
+# 書き出しは web-load-check-2d と同じ場所・同じ旗（--draft --no-browser-check --reuse）で、指紋が同じなら 2 本目は使い回す（約 1 分 15 秒の TeaVM を 1 回にする）。
 # WhyNot: この門だけ別の置き場・別の旗で書き出さない — 指紋の入力（--out・--draft・--no-browser-check）が分かれて、同じ rpg-starter を 2 回組む。
 WEBGPU_V1_PAGE = $(WEB_LOAD_OUT)/rpg-starter
 # $(call web-renderer-is,<web-capture のログ>,webgpu|webgl2) は頁が名乗った描き手が合うかの shell の式（webgpu-v1-check-web と web-load-check）。
@@ -451,7 +451,7 @@ webgpu-v1-check-web: SHELL := /bin/bash
 webgpu-v1-check-web: ### [WEB_EXPORT=off] | 同じ門のブラウザ版（rpg-starter の 6 コマ目を webgl2・既定の WebGPU・WebGPU の無い頁で撮って比べる）
 	@# WhyNot: 既定の縮めた字のアトラス（fontAtlasScale 0.5）で PC と比べない — 距離場の辺が半分で、字の縁が PC の絵と数百画素ずれる。縮める道は上の gl・nogpu どうしの比べが通る。旗が指紋に入るので web-load-check-2d の書き出しとは使い回さない。
 	@mkdir -p $(WEBGPU_V1_WEB) $(WEB_LOAD_OUT)
-	@if [ "$(WEB_EXPORT)" != off ]; then bin/fge export-web templates/rpg-starter --out $(WEBGPU_V1_PAGE) --work $(CURDIR)/$(WEB_LOAD_OUT)/rpg-starter-work --draft --no-browser-check --single-thread --reuse --font-atlas-scale 1 > $(WEB_LOAD_OUT)/rpg-starter-export.log 2>&1 \
+	@if [ "$(WEB_EXPORT)" != off ]; then bin/fge export-web templates/rpg-starter --out $(WEBGPU_V1_PAGE) --work $(CURDIR)/$(WEB_LOAD_OUT)/rpg-starter-work --draft --no-browser-check --reuse --font-atlas-scale 1 > $(WEB_LOAD_OUT)/rpg-starter-export.log 2>&1 \
 		|| { tail -30 $(WEB_LOAD_OUT)/rpg-starter-export.log; echo "[webgpu-v1-check-web] rpg-starter をブラウザ版へ書き出せない ($(WEB_LOAD_OUT)/rpg-starter-export.log)"; exit 1; }; fi
 	@page=$(WEBGPU_V1_PAGE); { sed -n 1,3p $$page/index.html; cat bench/webgpu_v1/web/nogpu-head.html; sed -n '4,$$p' $$page/index.html; } > $$page/nogpu.html
 	@# WhyNot: 前の回の絵と記録を残したまま撮らない — 撮れなかった回に前の絵で比べて緑になる。
@@ -497,8 +497,8 @@ webgpu-v1-check-web: ### [WEB_EXPORT=off] | 同じ門のブラウザ版（rpg-st
 # wasm の大きさ（classes.wasm.br）も書き出したゲームごとに testdata/web-size.tsv の記録と比べ、WEB_SIZE_GROWTH（既定 3）% を超えて増えたら止める
 # （bin/web-size-check.sh）。増えを受け入れるのは make web-size-update。2D（rpg-starter）は web-load-check-2d でリリースの門にだけ流す。
 # WhyNot: 前の版の Release の wasm と比べない — 版を跨いだ取り物が要り、手元で作業中に差を見られない。記録はコミットの差で追える。
-# WhyNot: --reuse を外して大きさを揃えない — 作業場所が古いのが原因ではなく、flix の並列コンパイルが内部の番号を並列の順で振るため、
-# きれいな作業場所どうしでも同じ入力で ±0.1%（約 1 KB）揺れた。--single-thread で番号を決め、使い回しでも同じバイトにする。
+# WhyNot: 大きさを決まった値に揃えようとしない — 同じ jar を TeaVM に 2 回渡しても classes.wasm のクラス番号の範囲がずれ、.br が 1.5 MB のうち約 ±1 KB（±0.1%）揺れる。
+# flix の fatjar を --threads 1 にしても、TeaVM の側を JVM の CPU 1 つにしても止まらなかった（実測）。上限 WEB_SIZE_GROWTH の 3% の方が揺れより 30 倍大きいので門としては足りる。
 # WhyNot: 2D を作業中の門に入れない — 書き出しが 1 回 1 分半かかり、3D と engine_web を触るたびに倍になる。2D の wasm を太らせる変更はリリースまでに拾えば足りる。
 WEB_LOAD_GAMES   ?= templates/retro3d-horror-starter
 WEB_LOAD_OUT     := build/web-load-check
@@ -510,7 +510,7 @@ web-load-check: ### [WEB_LOAD_GAMES=<ゲーム…>] [WEB_EXPORT=off] | 3D のテ
 	@set -e -o pipefail; for game in $(WEB_LOAD_GAMES); do \
 		name=$$(basename $$game); dir=$(WEB_LOAD_OUT)/$$name; \
 		if [ "$(WEB_EXPORT)" != off ]; then \
-			bin/fge export-web $$game --out $$dir --work $(CURDIR)/$(WEB_LOAD_OUT)/$$name-work --draft --no-browser-check --single-thread --reuse > $(WEB_LOAD_OUT)/$$name-export.log 2>&1 \
+			bin/fge export-web $$game --out $$dir --work $(CURDIR)/$(WEB_LOAD_OUT)/$$name-work --draft --no-browser-check --reuse > $(WEB_LOAD_OUT)/$$name-export.log 2>&1 \
 				|| { tail -30 $(WEB_LOAD_OUT)/$$name-export.log; echo "[web-load-check] $$name をブラウザ版へ書き出せない ($(WEB_LOAD_OUT)/$$name-export.log)"; exit 1; }; \
 			bin/web-budget-check.sh $$name $(WEB_LOAD_OUT)/$$name-export.log; \
 		fi; \
@@ -560,7 +560,7 @@ web-size-update: ### [WEB_LOAD_GAMES=<ゲーム…>] [WEB_EXPORT=off] | web-load
 		name=$$(basename $$game); dir=$(WEB_LOAD_OUT)/$$name; \
 		if [ "$(WEB_EXPORT)" != off ]; then \
 			mkdir -p $(WEB_LOAD_OUT); \
-			bin/fge export-web $$game --out $$dir --work $(CURDIR)/$(WEB_LOAD_OUT)/$$name-work --draft --no-browser-check --single-thread --reuse > $(WEB_LOAD_OUT)/$$name-export.log 2>&1; \
+			bin/fge export-web $$game --out $$dir --work $(CURDIR)/$(WEB_LOAD_OUT)/$$name-work --draft --no-browser-check --reuse > $(WEB_LOAD_OUT)/$$name-export.log 2>&1; \
 		fi; \
 		bin/web-size-check.sh $$name $$dir --update; \
 	done

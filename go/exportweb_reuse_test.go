@@ -117,17 +117,6 @@ func engineFixture(t *testing.T) exportWebPaths {
 	return p
 }
 
-func TestReuseExportRebuildsWhenSingleThreadChanges(t *testing.T) {
-	p, _ := reuseFixture(t)
-	single, err := exportInputsFingerprint(p, exportWebOptions{SingleThread: true}, "game", webEncoders{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if single == mustFingerprint(t, p) {
-		t.Fatal("1 スレッドで組んだ書き出しを、並列で組む呼び出しで使い回す")
-	}
-}
-
 func TestReuseExportRebuildsWhenBrowserCheckTurnsOn(t *testing.T) {
 	p, _ := reuseFixture(t)
 	skipped, err := exportInputsFingerprint(p, exportWebOptions{NoBrowserCheck: true}, "game", webEncoders{})
