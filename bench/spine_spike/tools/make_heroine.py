@@ -373,7 +373,7 @@ def wave_animation(layers):
     """腕を下ろした立ち姿から、上げた腕へクロスフェードで差し替え、顔の横でゆっくり手を振り、またクロスフェードで戻す 5 秒。
     腕を消した体（body_base）を下に敷き、腕のある体（body）を上で薄くしていくので、変わるのは腕の所だけになる。
     WhyNot 途中の姿勢の絵を差し込む: 別々に生成した絵は袖や手の形がそろわず、差し替えた瞬間の段差が大きい。"""
-    fade_in, fade_out, span = 0.35, 3.75, 0.3
+    fade_in, fade_out, span = 0.3, 3.7, 0.6
     fore = [(0.0, 26), (fade_in, 26), (fade_in + span, -5), (fade_in + span + 0.18, 1)]
     t, i = fade_in + span + 0.45, 0
     while t < fade_out - 0.2:
