@@ -143,11 +143,19 @@ pub mod Scene3d.Internal.Baked {
     def needsBaking(d: Data, g: StaticGroup): Bool =
         staticGroupFieldsOf(g)#items |> List.exists(kv -> Option.nonEmpty(objectFor(d, instanceFieldsOf(snd(kv)))))
 
+    // WhyNot: 集まりを毎コマ作り直さない — 集まりの値が毎コマ替わると、描き手が持ち越した行と影の面の鍵が外れ、毎コマ作り直して影の面も描き直す。元の集まりの参照で引いて同じ値を返す。
     def applyToGroup(d: Data, g: StaticGroup): StaticGroup =
-        if (not needsBaking(d, g)) g
-        else {
-            let r = staticGroupFieldsOf(g);
-            StaticGroupData.StaticGroupData({ items = r#items |> List.map(kv -> (fst(kv), applyToInstance(d, snd(kv)))) | r })
+        let key = unchecked_cast(g as Object);
+        match unsafe IO { IdentityCache.lookup(d#cache, key) } {
+            case Some(found) => unchecked_cast(found as StaticGroup)
+            case None =>
+                let made = if (not needsBaking(d, g)) g
+                           else {
+                               let r = staticGroupFieldsOf(g);
+                               StaticGroupData.StaticGroupData({ items = r#items |> List.map(kv -> (fst(kv), applyToInstance(d, snd(kv)))) | r })
+                           };
+                unsafe IO { IdentityCache.put(d#cache, key, unchecked_cast(made as Object)) };
+                made
         }
 
     /// 場面 scene の置いた物（instances と集まりの中）のうちベイクした物の形へ 2 本目の uv を付け、ベイクした影の絵を場面の textures に足し、場面にベイクした影を付ける。
