@@ -496,6 +496,7 @@ Worker はゲームと同じ wasm を起こし、`WebLayer.withProject3d` の入
 | `errors` | `errors` | console の誤りと知らせ・止まった理由・シェーダーが組めなかった行・描き手の行（`[webgpu]`・`[backend]`）を画面の下に重ね、一番上に GPU の名前と上限（WebGL2 の絵の枚数・頂点の uniform の数・WebGPU の storage buffer の数など）を出す。コンソールを開けないスマホで確かめる時に使う（欄は指を受けない・新しい行が上） |
 | `noworker` | `noworker` | 後回しの glb を Web Worker で解かず、メインで解く（上の「後回しの glb を Web Worker で解く」の前の道。止まりを比べる時と、Worker が悪さをする時の逃げ道） |
 | `preloadahead` | `preloadahead` | 撮る頁（`capture:<n>`）でも、最初のコマの前の先作り（`App.withPreload3d` の宣言を起動画面の間に済むまで作る）だけを通す。ループの中の先作りは撮る時のまま偽なので、黒の明けるコマは揺れない。同期の道（旗なし）の同じコマ番号の絵と 0 px で比べる時に付ける（PC は `FLIX_GE_PRELOAD_AHEAD=1`） |
+| `shadowCacheOff` | `shadowcache-off` | 点光源の影の面を前のコマと同じでも毎コマ全部描く（持ち越した絵と比べる時・engine のリポの試しの旗。PC の `FLIX_GE_SHADOW_CACHE=off` と同じ） |
 | `tapfirst` | `tapfirst` | 押してから `main` を呼ぶ（押す前に起動の仕事を始めない今までの順）。押す前に始める頁と比べる時・困った時の逃げ道。撮る頁と縦の design の頁と `deferred:all` はもともとこの順 |
 | `telemetry` | `telemetry:<鍵>`（鍵は `[a-z0-9]` の 8〜64 字。鍵の無い `telemetry` は知らない語） | 遊んでいる頁の様子を配った機械（`bin/fge web-serve`）へ流し、機械の命令を受ける。`bin/fge export-web --telemetry` の書き出しだけが読む（出す版の頁は `fge-telemetry.js` を持たず、この旗は何もしない）。鍵は受け手が作り URL に入れる（[live-device.md](live-device.md)） |
 

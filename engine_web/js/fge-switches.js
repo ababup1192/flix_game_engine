@@ -24,13 +24,14 @@ var FGE_SWITCHES = [
   { field: "noworker", name: "noworker" },
   { field: "preloadahead", name: "preloadahead" },
   { field: "tapfirst", name: "tapfirst" },
+  { field: "shadowCacheOff", name: "shadowcache-off" },
   { field: "telemetry", name: "telemetry", values: "key" }
 ];
 
 // 何も頼まれていない時の値。backend の "" は既定（WebGPU を使えれば WebGPU）。
 function fgeSwitchDefaults() {
   return { fps: false, backend: "", net: "", sw: true, input: "", orientation: "", size: "", glcheck: false, loadtime: false,
-           capture: 0, deferred: "", usedAssets: false, webgpuFail: "", errors: false, noworker: false, preloadahead: false, tapfirst: false, telemetry: "" };
+           capture: 0, deferred: "", usedAssets: false, webgpuFail: "", errors: false, noworker: false, preloadahead: false, tapfirst: false, shadowCacheOff: false, telemetry: "" };
 }
 
 // 旗 s の字の値 raw を欄の値にする（読めなければ undefined）。前の鍵の真偽は "1" だけを真と読む。

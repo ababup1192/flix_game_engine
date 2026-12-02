@@ -30,6 +30,10 @@ public final class Browser {
     @JSBody(params = {"json"}, script = "if (window.fgeTelemetry) fgeTelemetry.frame(json);")
     public static native void telemetryFrame(String json);
 
+    /** 頁の旗 shadowcache-off があるか（点光源の影の面を毎コマ全部描く。持ち越した絵と比べる時）。 */
+    @JSBody(script = "return !!fgeSwitches.shadowCacheOff;")
+    public static native boolean isShadowCacheOff();
+
     /** 頁の旗 capture:&lt;n&gt; があるか（dt を固定して撮る時）。 */
     @JSBody(script = "return fgeCaptureFrame > 0;")
     public static native boolean isFrameCapture();

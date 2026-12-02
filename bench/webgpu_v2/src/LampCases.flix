@@ -28,6 +28,12 @@ mod V2Lamps {
         };
         Scene3d.meshInstance(Mesh3d.fromPolygons(List.range(0, 20) |> List.flatMap(i -> List.range(0, 24) |> List.map(j -> tile(i, j)))), Mat4.identity())
 
+    /// night に、点光源の影（4 本）と x = mover に置いた動く箱を足した物（影の持ち越しの比べ用。箱は 1 つの形で、灯りの周りの面のいくつかに入る）。
+    pub def nightShadowed(dx: Float64, mover: Float64, size: Vec2.Vec2): Scene3d.Scene3dCmd =
+        let box = Scene3d.meshInstance(Mesh3d.fromPolygons(up(-1.0, 1.0, -1.0, 1.0, Color.rgb(0.8, 0.3, 0.2)) :: Nil), Mat4.translate(Vec3.v3(mover, 1.0, 4.0)));
+        let base = night(dx, size);
+        { instances = box :: base#instances | base } |> Scene3d.withPointShadows({ maxShadowedLights = 4, mapSize = 256 | Scene3d.pointShadowMap() })
+
     /// カメラを x へ dx だけずらした夜の町（大きさ size）。
     pub def night(dx: Float64, size: Vec2.Vec2): Scene3d.Scene3dCmd =
         let camera = { eye = Vec3.v3(dx, 13.0, -9.0), yaw = 0.0, pitch = 0.82, fovY = 0.75, near = 1.0, far = 80.0, lensShift = Vec2.zero(), roll = 0.0 };

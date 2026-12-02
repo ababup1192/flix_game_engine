@@ -498,6 +498,38 @@ mod V2Main {
 
     // ── 比べる ──
 
+    // ── 影の持ち越し（点光源の面を前のコマと同じなら描き直さない）の比べ ──
+
+    /// i コマ目: カメラは 1 コマごとに少しずつ動き（灯りの選びが入れ替わる）、動く箱は 7 コマごとにだけ動き、同じコマに 2 つの場面（同じ表を共有）を並べる。
+    def carryFrame(i: Int32): Case =
+        let w = Room.design()#x / 2.0;
+        let dx = 0.15 * Int32.toFloat64(i);
+        let mover = Int32.toFloat64(i / 7) * 0.5 - 2.0;
+        let panel = (k: Int32, shift: Float64) -> Render.scene3d({ x = w * Int32.toFloat64(k), y = 0.0 }, V2Lamps.nightShadowed(dx + shift, mover, { x = w, y = Room.design()#y }));
+        { name = "carry${Int32.toString(i)}", passes = Nil, targets = Map.empty(), items = panel(0, 0.0) :: panel(1, 3.0) :: Nil }
+
+    def carryFrames(): Int32 = 60
+
+    /// 持ち越す・持ち越さない（試しの旗と同じ。Render3d.GpuSpans.isShadowCacheOff）で 1 コマずつ描いて読む。
+    def carryRun(off: Bool, shoot: Case -> ByteBuffer \ IO): List[ByteBuffer] \ IO =
+        if (off) discard System.setProperty("fge.shadowCacheOff", "1") else discard System.clearProperty("fge.shadowCacheOff");
+        List.range(0, carryFrames()) |> List.map(i -> shoot(carryFrame(i)))
+
+    /// 持ち越した 60 コマが、毎コマ全部描いた 60 コマと 1 画素も違わないか（GL と WebGPU の両方）。
+    def carryCheck(session: GlOffscreen.Session, paint: WebGpuPaint.Paint, fonts: RenderPaint.Fonts, width: Int32, height: Int32): Bool \ IO =
+        let shootGlOnce = (c: Case) -> { GlOffscreen.handle(session, () -> drawFrame(c)); let b = GlOffscreen.freshBuffer(session); GlOffscreen.readRgba(session, b); b };
+        let shootGpuOnce = (c: Case) -> { handle(paint, fonts, () -> drawFrame(c)); let b = ByteBuffer.allocateDirect(width * height * 4); WebGpuPaint.readFrame(paint, b); b };
+        let glCarried = carryRun(false, shootGlOnce);
+        let glFull = carryRun(true, shootGlOnce);
+        let gpuCarried = carryRun(false, shootGpuOnce);
+        let gpuFull = carryRun(true, shootGpuOnce);
+        discard System.clearProperty("fge.shadowCacheOff");
+        let differs = (xs: List[ByteBuffer], ys: List[ByteBuffer]) -> List.zip(xs, ys) |> List.mapWithIndex((i, p) -> (i, diffOf(fst(p), snd(p), width * height)#pixels)) |> List.filter(r -> snd(r) > 0);
+        let glBad = differs(glCarried, glFull);
+        let gpuBad = differs(gpuCarried, gpuFull);
+        println("[webgpu-v2] carry  ${if (List.isEmpty(glBad) and List.isEmpty(gpuBad)) "OK" else "NG"}  持ち越した ${Int32.toString(carryFrames())} コマと毎コマ描いた物の違う画素: GL ${Int32.toString(List.length(glBad))} コマ・WebGPU ${Int32.toString(List.length(gpuBad))} コマ");
+        List.isEmpty(glBad) and List.isEmpty(gpuBad)
+
     /// 2 枚の差: 違う画素の数・成分の差の最大（0〜255）・差が 2 以上の画素の数。
     type alias Diff = { pixels = Int32, maxDelta = Int32, overOne = Int32 }
 
@@ -613,6 +645,7 @@ mod V2Main {
                 let postMsaaOk = isMsaaApplied(byName, "postMsaa", "post", width, height);
                 let msaaOk = railsMsaaOk and postMsaaOk;
                 printSlantFlipProbe(byName, width, height);
+                let carryOk = carryCheck(session, paint, fonts, width, height);
                 let design = (Int32.toFloat64(config#designWidth), Int32.toFloat64(config#designHeight));
                 let trial = SplitPassTrial.open(gpu, width, height, design);
                 let storageTrial = SplitPassTrial.openWith(gpu, width, height, design, Render3d.WebGpuMaterials.ValuesBinding.Storage);
@@ -636,7 +669,7 @@ mod V2Main {
                 println("[webgpu-v2] errors ${Int32.toString(errors)}${if (errors == 0) "" else " last=[${lastError}]"}");
                 WebGpuPaint.release(paint);
                 gpu.destroy();
-                Ok(errors == 0 and msaaOk and List.forAll(snd, rows))
+                Ok(errors == 0 and msaaOk and carryOk and List.forAll(snd, rows))
         }
 }
 
