@@ -1,4 +1,4 @@
-// TestStarts — 始まりの登録簿とギャラリーの場面が実機と同じ App から組めること・板の絵が project.json の textures に揃っていること。
+// TestStarts — 始まりの登録簿と描き出しの場面が実機と同じ App から組めること・板の絵が project.json の textures に揃っていること。
 // 読むのは assets の本物の Doc と絵（ゲームで Doc を書き換えても守る性質だけを見る）。
 mod TestStarts {
     use fge::{App, DocJson, JsonCodec, Resources, Vec2}
@@ -6,7 +6,7 @@ mod TestStarts {
     def res(): Res.Res \ IO =
         Res.loadOrBugIo(Map.empty())
 
-    /// 立ち始めとギャラリーの場面の先頭は、通れるマスに立つ。
+    /// 立ち始めと描き出しの場面の先頭は、通れるマスに立つ。
     @Test
     def testEveryShotLeaderStandsOnAnOpenCell(): Unit \ {Assert, IO} =
         let r = res();

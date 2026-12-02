@@ -1,4 +1,4 @@
-// MenuView — フィールドのメニューの絵（HUD）。配置は gallery/item.png: 左上に項目（2 列 × 3 行）・右に一覧・
+// MenuView — フィールドのメニューの絵（HUD）。配置は make render SHOT=item の絵: 左上に項目（2 列 × 3 行）・右に一覧・
 // 左の中ほどに誰を選ぶ小さいウィンドウ・下につよさ。どのウィンドウを出すかは ViewMenu.menuIn がページから決める。
 mod MenuView {
     use fge::{Rect2, Render, Vec2, ZStack}

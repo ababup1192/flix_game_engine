@@ -27,7 +27,7 @@
 | 窓がフォーカスを失った・取り戻したのを知る | frame#windowFocused |
 | 遊んだ通りに再生して、最初に食い違ったフレームを指す | Flow.Record（DEBUG の起動で自動・`make flow FLOW=debug/flow-record/latest.flow`・指紋は App.withFingerprint） |
 | 実機の記録が画面なしの再生と同じ World になるか（決定性の門） | engine の `make determinism`・World 全体の要約は WorldHash（`expect world=`）・外の値は App.withWorldSummaryMask（docs/flow.md） |
-| ギャラリーの 1 枚と同じ World から実機で開く | App.withShots（`<ゲーム>/src/Shots.flix`）+ `SHOT=<場面> make run`（docs/flow.md） |
+| 描き出しの場面と同じ World から実機で開く | App.withShots（`<ゲーム>/src/Shots.flix`）+ `SHOT=<場面> make run`（docs/flow.md） |
 | e2e のテスト・動画の手順を 1 行 1 手で書いて画面なしで流す（待ちは問いが立つまで・失敗は行番号つき） | Flow（App.withFlow の表・`make flow FLOW=e2e/x.flow`・`bin/fge flow check`。実例: `templates/tidepool-starter/e2e/level1.flow`） |
 | でたらめなキー・マウス操作で「どう遊んでも崩れない決まり」を確かめる（性質テスト）・画面なしで実機と同じ経路を流す | PropertyTest（forAll / generate / firstBroken）+ App.trace（実例: `templates/tidepool-starter/test/TestTrace.flix`） |
 

@@ -135,7 +135,7 @@ func TestRenderLogsAreExcludedButFailsShow(t *testing.T) {
 
 func TestReferenceOKCountsMatches(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "gallery", "title.png"), "絵")
+	write(t, filepath.Join(root, "build", "shots", "title.png"), "絵")
 	// "絵" の sha256。
 	write(t, filepath.Join(root, "reference", "SHA256SUMS.txt"),
 		"91ec0fa1c48b4d67e4d4c8f0ef9e6d2d0c9f0e6f8a0a0d5a5f2b0b8a0a3c1d2e  title.png\n")
@@ -145,9 +145,22 @@ func TestReferenceOKCountsMatches(t *testing.T) {
 	}
 }
 
+func TestReferenceReadsLegacyGalleryAndSaysItCanGo(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "gallery", "title.png"), "絵")
+	write(t, filepath.Join(root, "reference", "SHA256SUMS.txt"), strings.Repeat("0", 64)+"  title.png\n")
+	lines := build(t, root)
+	if find(t, lines, "reference NG") == "" {
+		t.Error("古い置き場 gallery/ だけのゲームを比べていません")
+	}
+	if find(t, lines, "gallery/ が残っています") == "" {
+		t.Errorf("gallery/ が残っている知らせが出ません: %v", lines)
+	}
+}
+
 func TestReferenceBadListCutAtFour(t *testing.T) {
 	root := t.TempDir()
-	write(t, filepath.Join(root, "gallery", "keep.png"), "絵")
+	write(t, filepath.Join(root, "build", "shots", "keep.png"), "絵")
 	var sums strings.Builder
 	for _, n := range []string{"a", "b", "c", "d", "e", "f"} {
 		sums.WriteString(strings.Repeat("0", 64) + "  " + n + ".png\n")

@@ -1,4 +1,4 @@
-// HeadlessLoad — 画面なしの道（e2e・動画・gallery・テスト）で読み込みを流す LoadProgress の handler。
+// HeadlessLoad — 画面なしの道（e2e・動画・比べる描き出し・テスト）で読み込みを流す LoadProgress の handler。
 // 仕事をスレッドの pool で回し、stb_image のデコーダーを返す（実機の LwjglLayer と同じ決まり。知らせは捨てるか onReport へ）。
 // 絵を解く読み込みの関数を画面なしで流すなら LoadProgress.runNoop ではなく HeadlessLoad.handle で包む（runNoop は順に回し、絵を解こうとすると bug! で止まる）。
 // 決まり（知らせの並び・50 ms ごとの知らせ・例外で抜ける）は LoadProgress.Conformance で確かめる。

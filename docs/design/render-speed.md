@@ -6,7 +6,7 @@
 
 - 柱 1: 窓なしのゲームを常駐させる
 - 柱 2: 描く命令のハッシュで比べる。別の担当が作っている（engine のブランチ `ababup1192/drawhash`）
-- 柱 3: 人が見る絵だけ GPU で塗る
+- 柱 3: 人が見る絵だけ GPU で塗る（動画と、見る 1 枚の `make render SHOT=`。比べる全場面は SoftRaster）
 
 柱 2 については、口を読み合わせるだけにする。読んだのは `engine_tools/src/DrawHash.flix` と `RenderCache.flix`（2026-10-19 時点で未コミット）。
 比べの基準の写しのキャッシュ（`spike/compare-cache` の `go/internal/compare/basecache.go`）は、柱 2 と同じ段で入れる。
@@ -80,11 +80,12 @@ pub def errOf(req: Request): java.io.PrintStream
 /// 常駐が受ける入口 1 つ。name は bin/headless-run に渡す名前（"SceneRender.one"）。
 // 欄の名前は launch（run は Flix の予約語で欄に置けない）。
 pub type alias Job = { name = String, kind = JobKind, launch = Request -> Int32 \ IO }
-/// 静止画（常駐で流す）か、動画（GPU で塗るなら常駐に送らない）か。
+/// 静止画（常駐で流す）か、GPU で塗る入口（動画・見る 1 枚。GPU で塗るなら常駐に送らない）か。
 pub enum JobKind with Eq { case Still, case Video }
 /// 名前は "<モジュール>.<関数>" に組む。
 pub def job(module: String, fn: String, run: Request -> Int32 \ IO): Job
 pub def videoJob(module: String, fn: String, run: Request -> Int32 \ IO): Job
+pub def gpuJob(module: String, fn: String, run: Request -> Int32 \ IO): Job
 
 /// 窓なしのゲーム（/start・/step・view=shot）+ 入口の束（/run）で待ち受ける。
 pub def serveJobs(app: App.App[w, ef], jobs: List[Job]): Unit \ ef + Fs.FileRead + IO
@@ -129,7 +130,9 @@ HTTP の口（今の `/help /starts /state /start /step /quit` に足す）:
 | `GET /hello` | 常駐の名乗り | `pid`・`dir`・`manifest`（2.3 節の中身の指紋）・`jobs`（束の名前）・`busy`（仕事の列で走っている要求の名前か空）・`served`（流した数） |
 | `POST /run?entry=SceneRender.one` | 本文は呼ぶ側の環境変数（`KEY=VALUE` の行） | 1 行ずつの流れ。`o <字>`（標準出力）・`e <字>`（標準エラー）・最後に `x <終了コード>` か `x oom` か `x stale` か `x needs-gl` |
 
-- **動画の入口は束の中で先に名乗る。** `Job` に `kind = JobKind`（`Still` / `Video`）を持たせ、`App.Headless.videoJob(…)` で組む。
+- **GPU で塗る入口（動画・見る 1 枚）は束の中で先に名乗る。** `Job` に `kind = JobKind`（`Still` / `Video`）を持たせ、動画は `App.Headless.videoJob(…)`・見る 1 枚（`SceneRender.one`）は `App.Headless.gpuJob(…)` で組む。
+  **GPU の 1 枚は常駐を通らない。** 常駐の JVM は前の入口が先に AWT を使っているので GL の connect が効かず、device も毎回作り直しになる。
+  常駐で流れるのは CPU の入口と、`FGE_GPU=off` の時の 1 枚だけ。何枚も見たい時は `make render SHOT="a b c"` で 1 回の JVM に並べる（device・フォント・テクスチャは最初の 1 枚で用意する）。
   クライアントは `/hello` の `jobs` で kind を見て、`Video` で `FGE_GPU` が `off` でなければ、常駐に送らず最初から素の道で流す（3.3 節）。
   `x needs-gl` はその守りの漏れを拾う最後の砦で、`Still` と名乗った入口が GL を開こうとした時に返る。flow を流しきってから open する入口では
   それまでの出力が出ているので、クライアントは区切りの 1 行を出してから素の道で流し直し、lint の漏れとして知らせる。
@@ -281,8 +284,9 @@ agent-eval のお題 1 本と、リリース前の 1 回に入れる。毎回は
 |---|---|---|
 | 動画の mp4（`*-video`・flow の動画） | **GPU**。使えなければ SoftRaster | 人が見る物で、塗りが 93% を占める |
 | 動画の比べ（compare の動画の行） | 柱 2 の鍵の列で比べる。違うコマだけ SoftRaster で塗って並べる（3.5 節） | GPU と SoftRaster は、文字と多角形の縁が近似の関係（`docs/backend-parity.md`） |
-| 静止画（render・render-all・reference-check） | SoftRaster のまま | 基準とバイトで比べるので。速くするのは柱 2 のキャッシュ |
-| 1 枚撮り（`view=shot`・talk shot） | SoftRaster のまま | 塗りは 1 s 前後で、柱 1 の方が効く |
+| 見る 1 枚（`make render SHOT=`。人と AI が見る） | **GPU が既定**（`GpuShot.renderShots` で App の view を塗る。使えなければ 1 行知らせて SoftRaster） | 実機と同じ道で速い（retro3d の corridor で GPU 2.95 s・SoftRaster 19.9 s） |
+| 比べる全場面（render-all・reference-check・reference-update・render-budget・compare・`fge resident verify`） | SoftRaster のまま（compare と verify は `FGE_GPU=off` で固定） | 基準とバイトで比べるので。速くするのは柱 2 のキャッシュ（[docs/headless-render-recipe.md](../headless-render-recipe.md) の 9 節） |
+| 会話のプレビュー（`GpuShot.shotOf`・Studio） | GPU | device を待ち受けの間持つ |
 
 **GPU の道は、View から実機と同じ形で組み直す。** 理由は 3 つ。
 

@@ -87,7 +87,7 @@ include $(subst $(fge_space),\$(fge_space),$(ENGINE))/mk/common.mk
 
 ##@ 遊ぶ・確かめる
 # RUN_SECONDS=N を付けると N 秒でゲームを止める（run・debug。起動して確かめるだけの時。止め忘れでウィンドウが残らない）。
-# SHOT=<場面> を付けると、ギャラリーの 1 枚（gallery/<場面>.png）と同じ World から DEBUG の起動で開き、F8 で止めた状態でウィンドウが出る
+# SHOT=<場面> を付けると、描き出しの 1 枚（make render SHOT=<場面>）と同じ World から DEBUG の起動で開き、F8 で止めた状態でウィンドウが出る
 # （START=shot:<場面>。場面の名前は make render の SHOTS と同じ・App.withShots）。F8 で動き出す。
 # WhyNot: kill でゲームの pid だけを止めない — headless-run が java を子として起こすので、子が残る。プロセスの組ごと止める。
 # run・debug・render・render-all・check・test・flow の中身は bin/fge（Go）が持ち、ここは別名（Windows は make 無しで bin/fge を打つ）。
@@ -99,7 +99,7 @@ WITH_RUN_SECONDS = sh -c
 else
 WITH_RUN_SECONDS = perl -e '$$t = shift; $$p = fork; if (!$$p) { setpgrp(0, 0); exec @ARGV } $$timed = 0; $$SIG{ALRM} = sub { $$timed = 1; kill "TERM", -$$p; sleep 2; kill "KILL", -$$p }; alarm $$t; waitpid($$p, 0); exit($$timed ? 0 : $$? >> 8)' $(RUN_SECONDS) sh -c
 endif
-run: ## [SHOT=<場面>] [RUN_SECONDS=N] | ゲームを起動する（SHOT はギャラリーの 1 枚と同じ World から F8 で止めた状態で開く）
+run: ## [SHOT=<場面>] [RUN_SECONDS=N] | ゲームを起動する（SHOT は描き出しの 1 枚と同じ World から F8 で止めた状態で開く）
 	@$(WITH_RUN_SECONDS) '$(FGE_RUN) run $(if $(SHOT),SHOT="$(SHOT)")'
 
 debug: ## [RUN_SECONDS=N] | 保存即反映（watchFile）と F8 を有効にして起動する
@@ -188,17 +188,17 @@ endif
 ##@ 描き出し
 # 色票を持つゲームでは、入力が変わっていれば先に作り直してから描く。
 # パレットなどの作り置きは、project.json の prebuild なら bin/fge が先に作り直す（PALETTE は project.json に移す前のゲームの分）。
-render-all: $(PALETTE) ## | 全部 gallery/ へ描き出す（決定的）
+render-all: $(PALETTE) ## | 比べる全場面を build/shots/ へ（CPU・決定的・人が見る絵は make render SHOT=）
 	@$(FGE_RUN) render --all
 
-# 1 枚だけ debug/<場面>.png へ描き出す（gallery/ は render-all だけが書く）。
+# 見る 1 枚を debug/<場面>.png へ GPU で塗る（FGE_GPU=off で CPU）。build/shots/ は render-all だけが書く。
 # SHOTS を決めていないゲームは project.json の shots を読む（help の一覧と使い方に出す）。
 SHOTS ?= $(shell fge=bin/fge; "$$fge" --list 2>/dev/null | grep -qx headless || fge="$(ENGINE)/bin/fge"; "$$fge" render --list 2>/dev/null)
-render: ## SHOT=<場面> | 1 枚だけ debug/<場面>.png へ描き出す（場面の名前は一覧の最後）
+render: ## SHOT=<場面> | GPU で塗る見る 1 枚を debug/<場面>.png へ（FGE_GPU=off で CPU・場面の名前は一覧の最後）
 	@if [ -z "$(SHOT)" ]; then \
-		echo "usage: make render SHOT=<場面>   1 枚だけ debug/<場面>.png へ描き出す"; \
+		echo "usage: make render SHOT=<場面>   GPU で塗る見る 1 枚を debug/<場面>.png へ（FGE_GPU=off で CPU）"; \
 		$(if $(word 2,$(SHOTS)),echo "       make render SHOT=\"$(word 1,$(SHOTS)) $(word 2,$(SHOTS))\"  何枚か";) \
-		echo "       make render-all           全部 gallery/ へ描き出す"; \
+		echo "       make render-all           比べる全場面を build/shots/ へ（CPU・決定的）"; \
 		echo "  場面: $(SHOTS)"; \
 		$(if $(RENDER_NOTE),echo "  $(RENDER_NOTE)";) \
 		exit 1; \
@@ -208,8 +208,8 @@ render: ## SHOT=<場面> | 1 枚だけ debug/<場面>.png へ描き出す（場�
 # 音を目視できる 1 枚にする (debug/sounds.png と、BGM の WAV があれば debug/music.png)。
 # 1 音 1 段で、波形とスペクトログラムに名前・長さ・サンプルレート・ピーク振幅が付く。
 #
-# WhyNot: gallery/ へは書かない。描き出した物は git に入れない決まりで、
-# debug/ が目視用の置き場だから。
+# WhyNot: build/shots/ へは書かない。そこは比べる描き出しの置き場で、reference-check が
+# 名前の集合を突き合わせるから。debug/ が目視用の置き場。
 gallery-sounds: ## | 効果音を debug/sounds/ に集め、波形とスペクトログラムを debug/sounds.png に描く
 	@$(FGE_PICK); \
 	sfx=$$(ls assets/sfx/*.wav 2>/dev/null); \
@@ -234,12 +234,12 @@ reference-check: render-all ## | 描き出した絵をリファレンス画像�
 # 基準を作り直す回はキャッシュを写さず全部塗り、前のキャッシュと突き合わせる（docs/render-cache.md）。
 # 写した絵を基準にすると、キャッシュが汚れていた時にそれが正しい絵として固まる。
 reference-update: export FGE_RENDER_CACHE := verify
-reference-update: render-all ## [BUDGET=accept] | いまの gallery をリファレンス画像として更新する
+reference-update: render-all ## [BUDGET=accept] | いまの build/shots/ の絵をリファレンス画像として更新する
 	@"$(ENGINE)/bin/fge" reference update $(if $(BUDGET),BUDGET="$(BUDGET)")
 
-# 絵の値段（1 場面が組んだ描き物の数）を、render-all が gallery/ に残した記録で裁く。描き直さないので軽い。
+# 絵の値段（1 場面が組んだ描き物の数）を、render-all が build/shots/ に残した記録で裁く。描き直さないので軽い。
 # 上限は engine の bin/lint-rules/check-render-budget.json・場面ごとの上限は reference/ITEMS.caps.tsv。
-render-budget: ### | gallery/ の記録で 1 場面の描き物の数を予算と比べる（描き直さない・render-all の後）
+render-budget: ### | build/shots/ の記録で 1 場面の描き物の数を予算と比べる（描き直さない・render-all の後）
 	@$(FGE_PICK); "$$fge" check-render-budget .
 
 # 基準の版（BASE）と今の作業場を同じ描き出しで並べる。SHOTS はゲームの Makefile が全場面の

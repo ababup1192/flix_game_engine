@@ -16,10 +16,10 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 | `make check`  | 型検査だけ走らせる（一番速い確認） |
 | `make test`   | テストを実行する |
 | `bin/fge task palette` | Studio 用の色の写し(`assets/tidepool.palette.json`)を作り直す |
-| `make render-all`   | ギャラリー PNG を全部描き出す（決定的） |
-| `make render SHOT=play` | その場面だけ `debug/play.png` へ描き出す（場面は title play flood dam clear washed ending quit） |
+| `make render-all`   | 比べる全場面を `build/shots/` へ描き出す（CPU・決定的。人は見ない） |
+| `make render SHOT=play` | その場面だけ `debug/play.png` へ描き出す（GPU が既定・CPU に固定は `FGE_GPU=off`）（場面は title play flood dam clear washed ending quit） |
 | `make reference-check`  | 描き出した絵をリファレンス画像とバイト比較する |
-| `make reference-update` | いまの gallery をリファレンス画像として更新する |
+| `make reference-update` | いまの `build/shots/` をリファレンス画像として更新する |
 | `make solve` | 面を幅優先で解き、最少手数・解き方・面の指紋を `assets/tidepool.levels.json` に書く（面を直したら回す） |
 | `make flow FLOW=e2e/level1.flow` | 題名の画面から面 1 をクリアするまでを画面なしで流す |
 
@@ -62,7 +62,8 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 
 - **画風は最初に決めて `AGENTS.local.md` に書く**。この骨組みの見た目は一例で、
   そのまま引き継ぐ物ではありません（決め方は engine の `docs/art-ref/visual-dict.md`）。
-- `make render-all` で `gallery/` に決定的な PNG を描き出し、`make reference-update` で更新、`make reference-check` で防護。
+- 見る絵は直した場面だけ `make render SHOT=<場面>`（GPU・`debug/`）、動きは動画かテープ。
+- `make render-all` で `build/shots/` に決定的な PNG を描き出し、`make reference-update` で更新、`make reference-check` で防護。
 
 ## AI エージェント向け指針の配布（sync-agents）
 

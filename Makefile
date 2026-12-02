@@ -250,7 +250,7 @@ test-%: ## <名前> | 1 つだけテスト（例: make test-rpg-starter / test-e
 
 ##@ 描き出し
 # ── render ────────────────────────────────────────────────
-# 各テンプレのギャラリー・効果音などの生成物を一括で描き出し直す。
+# 各テンプレの比べる全場面（build/shots/・CPU）を一括で描き出し直す。
 # 対象は「Makefile に render-all ターゲットを持つ template」だけ。
 # テンプレ側の素の `render` は場面名 (SHOT) を要求して失敗するので、ここからは必ず render-all を打つ。
 # $$dir のテンプレが render-all を持つか (自前で書いたか game.mk を取り込んだか)。
@@ -326,26 +326,28 @@ render-par: ### [RENDER_PAR_JOBS=4] | make render-all を並べて流す
 	fi; \
 	echo "[render-par] all done ($$ran templates)"
 
-# 直した絵の「前 (リファレンス画像)」と「後 (gallery)」を左右に並べて <dir>/debug/diff/ に描き出す。
+# 直した絵の「前 (リファレンス画像)」と「後 (比べる描き出し build/shots/)」を左右に並べて <dir>/debug/diff/ に描き出す。
 # bench はバイトが違うことしか言わないので、どこがどう変わったかを目で追えるようにする物。
 # 描き出すのは変わった絵だけ — どれが変わったかは cmp が決め、名前だけ工具へ渡す。
 #
 # リファレンス画像の PNG は git 管理外（追跡するのは SHA256SUMS.txt だけ）なので、clone 直後は
 # 「前」が手元に無い。その時は一度 make render-all && make reference-update で今の絵を基準に置く。
 .PHONY: diff
-diff: sync-layers ## DIR=<dir> | 直す前（リファレンス画像）と後（gallery）を左右に並べて <dir>/debug/diff/ に描き出す
+diff: sync-layers ## DIR=<dir> | 直す前（リファレンス画像）と後（build/shots）を左右に並べて <dir>/debug/diff/ に描き出す
 	@test -n "$(DIR)" || { echo "使い方: make diff DIR=templates/rpg-starter"; exit 1; }
 	@ls "$(DIR)"/reference/*.png > /dev/null 2>&1 || { \
 		echo "[diff] $(DIR)/reference に比べる前の絵がありません。"; \
 		echo "       リファレンス画像の PNG は git 管理外です。まず make -C $(DIR) render-all && make -C $(DIR) reference-update で基準を置いてください。"; \
 		exit 1; }
-	@names=$$(cd "$(DIR)" && for f in gallery/*.png; do \
+	@shots=$$(cd "$(DIR)" && dirname "$$(ls -t build/shots/*.png gallery/*.png 2>/dev/null | head -n 1)"); \
+	[ "$$shots" = . ] && shots=build/shots; \
+	names=$$(cd "$(DIR)" && for f in $$shots/*.png; do \
 		n=$$(basename "$$f"); \
 		if [ ! -f "reference/$$n" ]; then echo "[diff] 比べる前がありません (新しい場面): $$n" >&2; \
 		elif ! cmp -s "$$f" "reference/$$n"; then printf '%s,' "$$n"; fi; \
 	done); \
 	if [ -z "$$names" ]; then echo "[diff] 変わった絵はありません"; else \
-		cd $(LAYER_ROOT)/$(ENGINE_TOOLS_DIR) && DIFF_DIR="$(abspath $(DIR))" DIFF_NAMES="$$names" \
+		cd $(LAYER_ROOT)/$(ENGINE_TOOLS_DIR) && DIFF_DIR="$(abspath $(DIR))" DIFF_SHOTS="$$shots" DIFF_NAMES="$$names" \
 			JAVA_TOOL_OPTIONS="-Djava.awt.headless=true" "$(FLIX)" run --entrypoint ReferenceDiff.pairs; \
 	fi
 
@@ -664,22 +666,25 @@ check-external: ### [BASELINE=<dir>] | 外のゲームの写しを今の engine 
 		bin/check-external.sh --compare $(BASELINE)/external.tsv build/check-external/now.tsv
 
 # 今の描き出しを基準 (PARITY_BASELINE) と比べる (bin/baseline-check.sh): gl-parity の行と絵の SHA・3D の部屋の CPU の絵。
-# GALLERY=1 でテンプレの render-all も流し、gallery の絵 (前から reference-check が落ちる場面も) を比べる (基準は GALLERY_BASE か PARITY_BASELINE)。
+# SHOTS_CHECK=1 でテンプレの render-all も流し、build/shots の絵 (前から reference-check が落ちる場面も) を比べる (基準は SHOTS_BASE か PARITY_BASELINE)。
+# GALLERY=1・GALLERY_BASE は古い名前。1 版だけ同じ物として受ける。
 # ONLY_2D=1 は 3D の場面の行と絵・式の行・room.png を除いて比べ、ONLY_KNOWN=1 は基準に無い名前の行と絵を飛ばす。
 # COMPARE_MAX=<控えのフォルダ> は 3D の各行の差の数と max を控えの gl-parity.txt と並べて出す (知らせるだけ)。
 # 先に make sync-engine-full。段の終わりと、描き手を触った後に回す。
 # WhyNot: 描き出しの基準を BASELINE と分ける — BASELINE は check-external と upgrade の基準で、3D の絵だけを撮り直す版で動かすと外のゲームの基準まで替わる。
 PARITY_BASELINE ?= bench/baseline/0.79.0
 .PHONY: baseline-check
-baseline-check: ### [GALLERY=1] [ONLY_2D=1] [ONLY_KNOWN=1] [GALLERY_BASE=<dir>] [COMPARE_MAX=<dir>] | gl-parity の行と絵・3D の部屋の CPU の絵（とテンプレの gallery）を基準（PARITY_BASELINE）と比べる
+SHOTS_CHECK ?= $(GALLERY)
+SHOTS_BASE ?= $(GALLERY_BASE)
+baseline-check: ### [SHOTS_CHECK=1] [ONLY_2D=1] [ONLY_KNOWN=1] [SHOTS_BASE=<dir>] [COMPARE_MAX=<dir>] | gl-parity の行と絵・3D の部屋の CPU の絵（とテンプレの build/shots）を基準（PARITY_BASELINE）と比べる
 	@mkdir -p build/baseline
 	@bin/check-fpkg-fresh.sh
 	@# WhyNot: gl-parity が exit 1 でも止めない — 差の数が許容を超えた行も、基準との違いとして下で並べて見せる。組めずに止まった時は行が無いので下が落とす。
 	@$(MAKE) --no-print-directory gl-parity > build/baseline/gl-parity.log 2>&1; echo "[baseline] make gl-parity の終わり: $$?"
 	@FGE_RENDER_CACHE=off $(MAKE) --no-print-directory bench B=scene3d-still > build/baseline/scene3d-still.log 2>&1
-	@if [ -n "$(GALLERY)" ]; then for t in rpg-starter sound-novel-starter tidepool-starter; do \
+	@if [ -n "$(SHOTS_CHECK)" ]; then for t in rpg-starter sound-novel-starter tidepool-starter; do \
 		$(MAKE) --no-print-directory -C templates/$$t render-all > build/baseline/render-$$t.log 2>&1 || exit 1; done; fi
-	@bin/baseline-check.sh $(PARITY_BASELINE) build/baseline/gl-parity.log $(if $(GALLERY),--gallery) $(if $(GALLERY_BASE),--gallery-base $(GALLERY_BASE)) \
+	@bin/baseline-check.sh $(PARITY_BASELINE) build/baseline/gl-parity.log $(if $(SHOTS_CHECK),--shots) $(if $(SHOTS_BASE),--shots-base $(SHOTS_BASE)) \
 		$(if $(ONLY_2D),--only-2d) $(if $(ONLY_KNOWN),--only-known) $(if $(COMPARE_MAX),--compare-max $(COMPARE_MAX))
 
 # 開発の道具（App.DevTools）の smoke (bin/smoke-devtools.sh): テンプレ (SMOKE_TEMPLATE・既定 rpg-starter) を隠しウィンドウの DEBUG で起こし、
@@ -1609,9 +1614,8 @@ DOCS_SYNC_SH_skill-frontmatter = ok=1; \
 	$(PYTHON3) -c 'import re,sys; bad=[f"{p}: description が {len(d)} 字（上限 {sys.argv[1]}）か「使う。」の文が無い" for p in sys.argv[2:] for d in [re.search(r"^description: *\"?(.*?)\"?$$", open(p, encoding="utf-8").read(), re.M).group(1)] if len(d) > int(sys.argv[1]) or "使う。" not in d]; [print("[check-docs-sync] NG: " + b) for b in bad]; sys.exit(1 if bad else 0)' $(SKILL_DESC_MAX) agents-pack/skills/*/SKILL.md || ok=0; \
 	[ $$ok = 1 ]
 
-# WhyNot: critique-render を本文の一致から外す — engine の側は描き出しの口（make render・gallery）の直しと一緒にそろえる。
-# それまでは sync 印の一致だけを見る。そろえたらここから消す。
-SKILL_SYNC_BODY_SKIP := critique-render
+# 本文の一致から一時的に外す skill（sync 印の一致だけを見る）。今は無い。
+SKILL_SYNC_BODY_SKIP :=
 DOCS_SYNC_DESC_skill-sync = 同名スキルのフォルダの中身が両側で 1 字も違わないか
 DOCS_SYNC_SH_skill-sync = ok=1; \
 	for d in agents-pack/skills/*/; do \

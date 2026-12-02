@@ -1,7 +1,7 @@
 # ゲーム開発の入口。
 #   make        … ゲームを起動する（ウィンドウが開く・WASD / 矢印で歩く・クリックでマウスの視点・Esc で放す / 終了の確認）
 #   make help   … 共通の口の一覧（run / test / check / 描き出し / status …）
-#   make render SHOT=<場面> … 1 枚だけ debug/<場面>.png へ描き出す（CPU で描く）
+#   make render SHOT=<場面> … 1 枚だけ debug/<場面>.png へ描き出す（GPU が既定で数秒・CPU に固定は FGE_GPU=off）
 #   make sfx    … 効果音を全部合成し直して assets/sfx/ へ書く（src/render/SfxRender.flix）
 #   make bundles … 校舎の glb を束（assets/school/bundle/）へまとめ直す
 #   make web    … ブラウザ版を build/web へ書き出す（手元で開く手順は README の「ブラウザで遊ぶ」）

@@ -74,7 +74,7 @@ mod World {
         case Screen.Walk(p) => { screen = Screen.Walk(PartyOf.PartyOf(f(partyRec(p)))) | w }
     }
 
-    /// 先頭をマス (c, r) に face を向けて立たせ直す（始まりとギャラリーの場面）。
+    /// 先頭をマス (c, r) に face を向けて立たせ直す（始まりと描き出しの場面）。
     pub def placeLeader(res: Res.Res, c: Int32, r: Int32, face: Facing.Dir, w: World): World =
         { screen = Screen.Walk(partyAt(res, c, r, face)) | w }
 

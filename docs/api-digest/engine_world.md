@@ -296,11 +296,11 @@
   `pub type alias Start[w] = { name = String, doc = String, args = Map[String, String], build = (w, Map[String, String]) -> Result[String, w] }`
 - 始まりの登録簿を繋ぐ。繋いだゲームは起動もここを通る（環境変数 START が無ければ先頭の始まり）。
   `pub def withStarts(starts: List[Start[w]], app: App[w, ef]): App[w, ef]`
-- ギャラリーの場面（make render-all が描く 1 枚）を組む関数を、始まりとして繋ぐ。name は場面の名前（gallery/<名前>.png と同じ字）で、
+- 描き出しの場面（make render-all が描く 1 枚）を組む関数を、始まりとして繋ぐ。name は場面の名前（build/shots/<名前>.png と同じ字）で、
   `pub def withShots(shots: List[Start[w]], app: App[w, ef]): App[w, ef]`
-- ギャラリーの場面の始まりの名前（`shot:<場面>`）。
+- 描き出しの場面の始まりの名前（`shot:<場面>`）。
   `pub def shotStartName(scene: String): String`
-- 始まりの名前がギャラリーの場面（`shot:` で始まる）か。
+- 始まりの名前が描き出しの場面（`shot:` で始まる）か。
   `pub def isShotName(name: String): Bool`
 - withShots で繋いだ場面の名前（登録順・shot: を付けない字）。
   `pub def shotNames(app: App[w, ef]): List[String]`
@@ -440,7 +440,7 @@
   `pub def errOf(req: Request): PrintStream`
 - 今のプロセスの env と標準出力・標準エラーで作る要求（素の道の入口が使う）。
   `pub def requestFromProcess(): Request \ IO`
-- 静止画（常駐で流す）か、動画（GPU で塗るなら常駐に送らない）か。
+- 静止画（常駐で流す）か、GPU で塗りうる入口（動画・gpuJob の見る 1 枚。FGE_GPU=off の時だけ常駐に送る）か。
   `pub enum JobKind with Eq, ToString { case Still, case Video }`
 - 常駐が受ける入口 1 つ。name は bin/headless-run に渡す名前（"SceneRender.one"）。launch の戻り値は終了コード。
   `pub type alias Job = { name = String, kind = JobKind, launch = Request -> Int32 \ IO }`
@@ -450,6 +450,8 @@
   `pub def job(module: String, fn: String, launch: Request -> Int32 \ IO): Job`
 - 動画の入口。
   `pub def videoJob(module: String, fn: String, launch: Request -> Int32 \ IO): Job`
+- GPU で塗る静止画の入口（make render SHOT= の SceneRender.one）。動画の入口と同じく、FGE_GPU=off の時だけ常駐で流す。
+  `pub def gpuJob(module: String, fn: String, launch: Request -> Int32 \ IO): Job`
 - /run の終わりの印。
   `pub enum RunEnd with Eq, ToString { case Exited(Int32), case Oom, case Stale, case Busy, case UnknownEntry, case NeedsGl }`
 - 入口の標準出力の 1 行。
@@ -494,9 +496,9 @@
   `pub def pngPathOf(block: String): Option[String]`
 - [shot] の答えが書いたファイル: PNG と、隣の描き物の表（<名前>.items.tsv）。撮れていなければ空。
   `pub def shotFilesOf(block: String): List[String]`
-- 描き出した 1 枚（gallery/<名前>.png）の隣に置く記録 gallery/<名前>.json の中身: その絵の World を組む始まり（shot:<名前>）・
+- 描き出した 1 枚（build/shots/<名前>.png）の隣に置く記録 build/shots/<名前>.json の中身: その絵の World を組む始まり（shot:<名前>）・
   `pub def shotRecordText(name: String, fingerprint: Option[String], engineVersion: String): String`
-- gallery/<名前>.json を書く（shotRecordText）。fingerprint は指紋の元の字（ゲームの withFingerprint と同じ関数で作る）。
+- build/shots/<名前>.json を書く（shotRecordText）。fingerprint は指紋の元の字（ゲームの withFingerprint と同じ関数で作る）。
   `pub def writeShotRecord(outDir: String, name: String, fingerprint: Option[String]): Unit \ IO`
 - 入口の中身。FGE_SHOT があれば 1 枚撮って終わり、無ければ待ち受ける（/run は無し）。
   `pub def serve(app: App.App[w, ef]): Unit \ ef + Fs.FileRead + IO`
@@ -645,7 +647,7 @@
   `pub type alias RemoteNext[w] = { world = w, anno = Annotate.State, history = List[w], hold = Bool, stepState = App.StepState, record = List[Flow.Record.Item] }`
 - リクエスト 1 件を捌き、応答を reply へ渡してから次の状態を返す。
   `pub def handleRemote(app: App.App[w, ef], reply: Reply, raw: String, ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + Platform.GpuResources + Fs.FileRead + IO)`
-- GET /shots の本文: ギャラリーの場面（App.withShots）の始まりの名前（shot:<場面>）と説明を 1 行ずつ。
+- GET /shots の本文: 描き出しの場面（App.withShots）の始まりの名前（shot:<場面>）と説明を 1 行ずつ。
   `pub def shotsText(app: App.App[w, ef]): String`
 - GET /starts の本文: 始まりの登録簿（App.withStarts）の名前・既定の引数・説明を 1 行ずつ。
   `pub def startsText(app: App.App[w, ef]): String`
@@ -2588,7 +2590,7 @@
   `pub def addClock(spec: { clockOf = w -> Clock.Clock[c], withClock = (Clock.Clock[c], w) -> w, paceOf = (res, w) -> Clock.Pace[c, why] }, app: App.App[With[res, w], ef]): App.App[With[res, w], ef]`
 - 始まりの登録簿の 1 行（App.Start の、build が描く元も受ける形）。build は描く元を読んで World を組む。
   `pub type alias Start[res, w] = { name = String, doc = String, args = Map[String, String], build = (res, w, Map[String, String]) -> Result[String, w] }`
-- ギャラリーの場面の始まり（App.withShots へ渡す）。names = 場面の名前（gallery/<名前>.png と同じ字）・
+- 描き出しの場面の始まり（App.withShots へ渡す）。names = 場面の名前（build/shots/<名前>.png と同じ字）・
   `pub def shotsOf(names: List[String], worldOf: (String, res) -> Option[w]): List[App.Start[With[res, w]]]`
 - 始まりの登録簿の 1 行を組の行へ持ち上げる（build は World を組み、描く元はそのまま）。
   `pub def liftStart(start: Start[res, w]): App.Start[With[res, w]]`

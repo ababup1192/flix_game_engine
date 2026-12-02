@@ -12,7 +12,7 @@
     },
     "rows": {
       "kind": "list",
-      "label": "場面（1 行 = gallery/<name>.png 1 枚のラベル）",
+      "label": "場面（1 行 = SHOT=<name> の 1 枚のラベル）",
       "fields": {
         "name": {
           "type": "string",

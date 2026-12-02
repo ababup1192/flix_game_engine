@@ -23,7 +23,7 @@ func init() {
 		"--game <dir> で機械に合う fge-go を 1 つだけゲームの bin/ へ置く（Windows は今の物を .old に退けてから）",
 		cmdSyncFgeGo)
 	register("reference",
-		"check | update [BUDGET=accept] で gallery/ の絵をリファレンス画像（reference/SHA256SUMS.txt）と比べる / 基準を作り直す",
+		"check | update [BUDGET=accept] で比べる描き出し（build/shots/）の絵をリファレンス画像（reference/SHA256SUMS.txt）と比べる / 基準を作り直す",
 		cmdReference)
 	register("engine-upgrade",
 		"[TO=<版>] [REFERENCE=1] でゲームの engine の版に追随する / TO= の版へ上げる（make engine-upgrade の中身）",

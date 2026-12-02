@@ -1,5 +1,5 @@
 // TestDeterminism — 決定性の門の部品: 記録が Frame の窓のフォーカスとパッドの機種を残すこと・閉じる時の World 全体の要約・
-// 入力の台本（App.Internal.InputScript）・ギャラリーの場面の始まり（App.withShots）。
+// 入力の台本（App.Internal.InputScript）・描き出しの場面の始まり（App.withShots）。
 mod TestDeterminism {
     use GameEngine.Key
 
@@ -223,7 +223,7 @@ mod TestDeterminism {
         Assert.assertEq(expected = (1, 1, 2), (withLeft, withRight, anyStick))
 
     // ========================================================================
-    // ギャラリーの場面の始まり（App.withShots）
+    // 描き出しの場面の始まり（App.withShots）
     // ========================================================================
 
     def shotApp(): App.App[Int32, {}] =
@@ -241,7 +241,7 @@ mod TestDeterminism {
     // 知らない場面は shot の名前の案つきで止まる。
     @Test
     def testUnknownShotSuggests(): Unit \ Assert + Fs.FileRead =
-        Assert.assertEq(expected = Err("ギャラリーの場面 'tem' は App.withShots に無い（もしかして: ten）"),
+        Assert.assertEq(expected = Err("描き出しの場面 'tem' は App.withShots に無い（もしかして: ten）"),
                         App.buildStart(shotApp(), Vec2.zero(), "shot:tem", Map.empty()))
 
     // withWorldSummaryMask で置き換えた欄は、World 全体の要約に効かない。
@@ -267,14 +267,14 @@ mod TestDeterminism {
         writeScript(path, "wait 1f new=Z\n");
         Assert.assertTrue(Result.isErr(App.Internal.InputScript.framesOf(path)))
 
-    // gallery/<名前>.json は shot:<名前> の始まりと 8 字の指紋と版を書く。
+    // build/shots/<名前>.json は shot:<名前> の始まりと 8 字の指紋と版を書く。
     @Test
     def testShotRecordText(): Unit \ Assert =
         Assert.assertEq(expected = "{\n  \"start\": \"shot:quit\",\n  \"args\": {},\n  \"flow\": null,\n  \"frames\": 0,\n" +
                                    "  \"fingerprint\": \"${Flow.fingerprintOf("Title")}\",\n  \"engineVersion\": \"0.83.0\"\n}\n",
                         App.Headless.shotRecordText("quit", Some("Title"), "0.83.0"))
 
-    // GET /shots はギャラリーの場面を shot:<場面> の名前で並べる。
+    // GET /shots は描き出しの場面を shot:<場面> の名前で並べる。
     @Test
     def testShotsText(): Unit \ Assert =
         Assert.assertEq(expected = "shot:ten\t10 の場面\n", App.RemoteDebug.shotsText(shotApp()))

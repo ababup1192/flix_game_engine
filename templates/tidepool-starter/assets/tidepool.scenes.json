@@ -1,7 +1,7 @@
 {
   "version": 1,
   "title": "場面の説明",
-  "note": "gallery/ に描き出す場面の説明。name は SceneRender.shotNames() の名前とそろえる。ここを直すと Studio のギャラリーのカードの題と一言が変わる（絵そのものは変わらない）。",
+  "note": "描き出しの場面（make render SHOT=<name>・make render-all）の説明。name は SceneRender.shotNames() の名前とそろえる。ここを直すと Studio のギャラリーのカードの題と一言が変わる（絵そのものは変わらない）。",
   "rows": [
     {
       "name": "title",

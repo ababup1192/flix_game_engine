@@ -457,11 +457,17 @@ func TestLocalGateMissingIsSilent(t *testing.T) {
 	}
 }
 
-// driftRepo はリファレンス 1 枚（a.png）を持つゲームの根を作り、前のコミットの後に描き出した gallery を置く。
-func driftRepo(t *testing.T, galleryBytes string) string {
+// driftRepo はリファレンス 1 枚（a.png）を持つゲームの根を作り、前のコミットの後に描き出した絵を build/shots/ に置く。
+func driftRepo(t *testing.T, shotBytes string) string {
+	t.Helper()
+	return driftRepoIn(t, "build/shots", shotBytes)
+}
+
+// driftRepoIn は driftRepo の描き出しの置き場 shots を選べる形。
+func driftRepoIn(t *testing.T, shots, shotBytes string) string {
 	t.Helper()
 	root := fakeRepo(t)
-	for _, d := range []string{"reference", "gallery", "src"} {
+	for _, d := range []string{"reference", shots, "src"} {
 		os.MkdirAll(filepath.Join(root, d), 0o755)
 	}
 	sum := sha256.Sum256([]byte("same"))
@@ -480,7 +486,7 @@ func driftRepo(t *testing.T, galleryBytes string) string {
 	git("commit", "-q", "-m", "base")
 	old := time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
 	os.Chtimes(filepath.Join(root, "reference", "SHA256SUMS.txt"), old, old)
-	os.WriteFile(filepath.Join(root, "gallery", "a.png"), []byte(galleryBytes), 0o644)
+	os.WriteFile(filepath.Join(root, shots, "a.png"), []byte(shotBytes), 0o644)
 	return root
 }
 
@@ -489,6 +495,14 @@ func TestReferenceDriftStopsRenderedDiff(t *testing.T) {
 	parent, _, _, code := gateRun(t, root, []string{"--files", "src/View.flix"}, okLints(t), nil)
 	if code == 0 || !strings.Contains(parent, "絵の差") || !strings.Contains(parent, "a.png") {
 		t.Errorf("描き出した差のあるコミットが通った: parent=%q code=%d", parent, code)
+	}
+}
+
+func TestReferenceDriftReadsLegacyGalleryOfAnOlderGame(t *testing.T) {
+	root := driftRepoIn(t, "gallery", "changed")
+	parent, _, _, code := gateRun(t, root, []string{"--files", "src/View.flix"}, okLints(t), nil)
+	if code == 0 || !strings.Contains(parent, "gallery/") || !strings.Contains(parent, "a.png") {
+		t.Errorf("古い置き場の差のあるコミットが通った: parent=%q code=%d", parent, code)
 	}
 }
 
@@ -529,7 +543,7 @@ func TestReferenceDriftInEngineLayout(t *testing.T) {
 	}
 	os.MkdirAll(tpl, 0o755)
 	os.Rename(tpl+"-tmp", filepath.Join(tpl, "reference"))
-	os.Rename(filepath.Join(game, "gallery"), filepath.Join(tpl, "gallery"))
+	os.Rename(filepath.Join(game, "build"), filepath.Join(tpl, "build"))
 	os.MkdirAll(filepath.Join(root, "engine", "src"), 0o755)
 	os.WriteFile(filepath.Join(root, "engine", "src", "Draw.flix"), []byte("mod Draw {}\n"), 0o644)
 	exec.Command("git", "-C", root, "init", "-q").Run()

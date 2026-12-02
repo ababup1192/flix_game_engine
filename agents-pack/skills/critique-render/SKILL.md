@@ -13,14 +13,15 @@ sync: 2026-11-16
 1. ゲームの設計原則を読む（共通部はこのファイル群と AGENTS.md、
    ゲーム固有の原則 — 文字なし等 — は **AGENTS.local.md** を参照）。
 2. 描き出しを実行する:
-   - 絵: `bin/fge render --all`（gallery/ に全場面）や `bin/fge render <場面名>`（debug/ に 1 枚）
-     （場面名の無い `bin/fge render` は使い方を出して失敗する。全部いるときだけ `--all`）
+   - 絵: 見たい場面だけ `bin/fge render <場面名>…`（GPU が既定で `debug/<場面名>.png`・CPU に固定は `FGE_GPU=off`）
+     （場面名の無い `bin/fge render` は使い方を出して失敗する。全場面を眺める口は無い。動きを見るならその場面の動画かテープ。
+     `bin/fge render --all` は reference と比べるための CPU の描き出し（`build/shots/`）で、批評で見る物ではない）
    - 音: `make gallery-sounds`（macOS か Linux で。assets/sfx/*.wav を debug/sounds/ に集め、debug/sounds.png を描く。
      BGM の WAV（assets/music/ か assets/bgm/）があるときだけ debug/music.png も描く）
      音どうしの聞こえ方（BGM と効果音の音量差・効果音の間だけ BGM を下げる・籠もらせる・連打の間引き）は
      WAV を作り直さず mixer.json（`App.withMixer` + `AudioMixer`）で直す。混ぜた後の音を聴くなら
      `AudioMixdown` で実機と同じ規則の WAV に書き出す（engine の docs/audio.md）
-3. 出力を読む。all.png・各場面 PNG は Read で目視、音は sounds.png（1 音 1 段の波形と
+3. 出力を読む。各場面 PNG は Read で目視、音は sounds.png（1 音 1 段の波形と
    スペクトログラム。名前・長さ(ms)・サンプルレート・ピーク振幅つき）を Read で目視し、
    debug/sounds/*.wav を聴く。BGM があれば music.png も同じ見方で見る。ループ GIF（コマ 0 に
    戻る演出）が対象にあれば、目視の前に

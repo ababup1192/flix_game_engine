@@ -2,7 +2,7 @@ package renderbudget
 
 // renderbudget — 絵の値段（1 場面が組んだ描き物の数）を裁くゲート。
 //
-//	fge-go check-render-budget <ゲームのルート>              gallery を裁く
+//	fge-go check-render-budget <ゲームのルート>              比べる描き出し（build/shots/）を裁く
 //	fge-go check-render-budget <ルート> --gate <旧ITEMS.tsv>  基準の更新を裁く
 //	fge-go check-render-budget <ルート> --brief              直し方の助言を出さない
 //	fge-go check-render-budget --root DIR ...               規約データを読む先を差し替える
@@ -18,6 +18,7 @@ import (
 	"unicode"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/pxlib"
+	"github.com/ababup1192/flix_game_engine/go/internal/shotsdir"
 )
 
 // kvLine は `k=v\tk=v` 1 行のサイドカーの中身。ok=false は読めなかった印。
@@ -208,12 +209,12 @@ func asInt(fields map[string]string, key string, fallback int64) int64 {
 	return n
 }
 
-// sceneNames は gallery/*.png の名前。サイドカーの残骸を基準に混ぜないための唯一の正。
-func sceneNames(gallery string) []string {
-	if info, err := os.Stat(gallery); err != nil || !info.IsDir() {
+// sceneNames は描き出しの *.png の名前。サイドカーの残骸を基準に混ぜないための唯一の正。
+func sceneNames(shots string) []string {
+	if info, err := os.Stat(shots); err != nil || !info.IsDir() {
 		return nil
 	}
-	f, err := os.Open(gallery)
+	f, err := os.Open(shots)
 	if err != nil {
 		return nil
 	}
@@ -240,17 +241,17 @@ type stat struct {
 	reason     string
 }
 
-func measure(gallery string, names []string) map[string]stat {
+func measure(shots string, names []string) map[string]stat {
 	out := map[string]stat{}
 	for _, name := range names {
-		items := readKV(filepath.Join(gallery, name+".items.tsv"))
-		staticKV := readKV(filepath.Join(gallery, name+".static.tsv"))
+		items := readKV(filepath.Join(shots, name+".items.tsv"))
+		staticKV := readKV(filepath.Join(shots, name+".static.tsv"))
 		var static int64
 		if staticKV.truthy() {
 			static = asInt(staticKV.fields, "static", 0)
 		}
 		if !items.ok {
-			// 古い engine で生成した gallery。黙らせないが、落としもしない。
+			// 古い engine で生成した描き出し。黙らせないが、落としもしない。
 			reason := ""
 			if staticKV.truthy() {
 				reason = "静的層の申告だけがあり計測がありません（残骸か呼び順の誤り）"
@@ -303,10 +304,10 @@ func (r *Rules) driftLimit(base int64) int64 {
 }
 
 // judge は (赤の行, 注意の行, 計測できた場面数) を返す。
-func (r *Rules) judge(root, galleryDir, baselinePath string, gate bool) (red, note []string, measured int) {
-	gallery := filepath.Join(root, galleryDir)
-	names := sceneNames(gallery)
-	stats := measure(gallery, names)
+func (r *Rules) judge(root, shotsDir, baselinePath string, gate bool) (red, note []string, measured int) {
+	shots := filepath.Join(root, shotsDir)
+	names := sceneNames(shots)
+	stats := measure(shots, names)
 	caps, capless := r.capsOf(root)
 	base := baselineOf(baselinePath)
 
@@ -384,7 +385,8 @@ func Run(out, errOut *strings.Builder, rulesRoot string, args []string) (int, er
 		}
 	}
 
-	red, note, measured := rules.judge(root, "gallery", baselinePath, gate)
+	shots := shotsdir.PickAndNote(root, errOut)
+	red, note, measured := rules.judge(root, shots, baselinePath, gate)
 
 	for _, line := range note {
 		fmt.Fprintf(out, "[budget] %s\n", line)

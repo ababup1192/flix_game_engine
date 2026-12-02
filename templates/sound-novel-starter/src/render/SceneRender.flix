@@ -1,12 +1,12 @@
-// SceneRender — ゲーム画面を画面なしで PNG に描き出す（スナップショット比較用）。
-// 実行: make render-all → gallery/*.png と gallery/<場面>.json（場面の正は novel.shots.json・World を組むのは Shots）
-//       make render SHOT=nvl → debug/nvl.png（1 枚だけ）。small-<場面> は同じ場面を小さい画面（スマホ）の並べ方で描く。
+// SceneRender — ゲーム画面を画面なしで PNG に描き出す。
+// 実行: make render-all → build/shots/*.png と build/shots/<場面>.json（比べる全場面。CPU（SoftRaster）で決定的に描く。場面の正は novel.shots.json・World を組むのは Shots）
+//       make render SHOT=nvl → debug/nvl.png（見る 1 枚。GPU で実機と同じ道で塗る・GPU が無ければ CPU）。small-<場面> は同じ場面を小さい画面（スマホ）の並べ方で描く。
 //       portrait-<場面> は縦に持ったスマホ（390×844 → 縦の design 540×1169）、portrait-short-<場面> は太い縦の画面（360×640 → 540×960）で描く
 //       make render SHOT=credits VIEW=phone は SHOT の場面を縦に持ったスマホで 1 枚描く（novel.shots.json のどの場面でも。名前は portrait-<場面>）
 // 背景のぼかしは宣言シェーダーの面なので、draw には渡さず ShaderEval が画素ごとに塗る（Render.shaderSurfaces）。
 // 写真は project.json の textures をそのまま読む（実機と同じ名前 → 同じファイル）。
 mod SceneRender {
-    use fge::{App, DocJson, Display, FontAtlas, HeadlessFont, HeadlessLoad, HeadlessRender, JsonCodec, Log, ProjectLoader, Render, SoftRaster, Suggest, Vec2}
+    use fge::{App, DocJson, Display, FontAtlas, GpuShot, HeadlessFont, HeadlessLoad, HeadlessRender, JsonCodec, Log, ProjectLoader, Render, Resources, SoftRaster, Suggest, Vec2}
 
     import java.io.File
     import java.lang.ProcessHandle
@@ -114,11 +114,11 @@ mod SceneRender {
 
     /// 常駐（App.Headless.serveJobs）が /run で流す入口の束。E2e.serveHeadless が束ねる。
     pub def jobs(): List[App.Headless.Job] =
-        App.Headless.job("SceneRender", "one", req -> oneJob(req)) ::
+        App.Headless.gpuJob("SceneRender", "one", req -> oneJob(req)) ::
         App.Headless.job("SceneRender", "all", req -> allJob(req)) :: Nil
 
 
-    pub def allShots(): List[String] \ IO = shotsInto("gallery", _ -> true)
+    pub def allShots(): List[String] \ IO = shotsInto(HeadlessRender.shotsDir(), _ -> true)
 
     /// 渡した World を 1 枚描いて、そのパスを返す（App.onShotRequest。Studio の会話のプレビュー・bin/fge talk shot）。
     pub def shotOf(res: Res.Res, w: World.World): String \ IO =
@@ -128,8 +128,12 @@ mod SceneRender {
 
     pub def one(): Unit \ IO = App.Headless.exitWith(oneJob(App.Headless.requestFromProcess()))
 
+    /// novel.shots.json の場面は GPU（FGE_GPU。既定は GPU を試し、使えなければ CPU）で実機と同じ App の view を塗る。
+    /// 小さい画面・縦の画面・描く元を替えた場面は CPU で描く（GPU の 1 枚はデスクトップ版の実機の画面と描く元でしか塗れない）。
     pub def oneJob(req: App.Headless.Request): Int32 \ IO =
         let env = App.Headless.envOf(req);
+        let mode = GpuShot.modeOf(env);
+        GpuShot.connect(mode);
         let phone = Map.get("VIEW", env) == Some("phone");
         let wanted = Map.getWithDefault("SHOT", "", env) |> String.splitOn(substr = " ")
             |> List.map(String.trim) |> List.filter(n -> not String.isEmpty(n)) |> List.map(n -> if (phone) phoneNameOf(n) else n);
@@ -142,8 +146,21 @@ mod SceneRender {
             println("[render] SHOT=<場面> に使えるのは: ${List.join(" ", names)}（場面の正は ${ShotsDoc.path()}）");
             1
         } else {
-            let picked = List.toSet(wanted);
-            discard shotsWith("debug", onDemandPortraitShots(loaded), n -> Set.memberOf(n, picked));
+            let regular = List.toSet(Shots.names(loaded));
+            let shots = wanted |> List.filter(n -> Set.memberOf(n, regular))
+                |> List.filterMap(name -> Shots.worldOf(name, loaded) |> Option.map(w -> (name, w)));
+            discard (new File("debug")).mkdirs();
+            let painted = if (List.isEmpty(shots)) None else GpuShot.renderShots(mode, 1, Game.app(loaded, Saves.fresh(loaded#kind), 0i64),
+                shots |> List.map(nw -> { let (name, w) = nw; (Resources.of(loaded, w), "debug/${name}.png") }));
+            let onCpu = match painted {
+                case Some(paths) =>
+                    shots |> List.forEach(nw -> { let (name, w) = nw; App.Headless.writeShotRecord("debug", name, Some(E2e.fingerprint(loaded, w))) });
+                    paths |> List.forEach(path -> println("rendered: ${path}"));
+                    wanted |> List.filter(n -> not Set.memberOf(n, regular))
+                case None => wanted
+            };
+            let picked = List.toSet(onCpu);
+            if (Set.isEmpty(picked)) () else discard shotsWith("debug", onDemandPortraitShots(loaded), n -> Set.memberOf(n, picked));
             0
         }
 
@@ -226,7 +243,7 @@ mod SceneRender {
     def phoneNameOf(name: String): String = if (String.startsWith(prefix = "portrait-", name)) name else "portrait-${name}"
 
     /// make render SHOT=<場面> VIEW=phone で 1 枚だけ撮れる縦の画面の場面: portraitShots に無い novel.shots.json の場面を、縦に持ったスマホで。
-    // WhyNot: portraitShots（render-all の一覧）へ全部を足さない — gallery と基準の絵が場面の数だけ増え、縦で崩れやすい所を選んだ一覧でなくなる。
+    // WhyNot: portraitShots（render-all の一覧）へ全部を足さない — 比べる描き出しと基準の絵が場面の数だけ増え、縦で崩れやすい所を選んだ一覧でなくなる。
     def onDemandPortraitShots(res: Res.Res): List[(String, String, Vec2.Vec2)] =
         let listed = portraitShots() |> List.map(match (name, _, _) -> name) |> List.toSet;
         Shots.names(res) |> List.map(scene -> ("portrait-${scene}", scene, Display.defaultPortraitView()))

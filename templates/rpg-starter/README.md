@@ -20,8 +20,8 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 | `make debug` | 保存即反映(watchFile)と F8 を有効にして起動 |
 | `make check` | 型検査だけ（一番速い確認） |
 | `make test` | テスト（規則・Doc・会話・音の表） |
-| `make render SHOT=village` | その場面だけ `debug/village.png` へ描き出す（場面は `title village quest join world cave dungeon1 dungeon2 dungeon3 battle magic item equip boss clear ending`） |
-| `make render-all` | ギャラリー PNG を全部 `gallery/` へ描き出す（決定的） |
+| `make render SHOT=village` | その場面だけ `debug/village.png` へ描き出す（GPU が既定・CPU に固定は `FGE_GPU=off`）（場面は `title village quest join world cave dungeon1 dungeon2 dungeon3 battle magic item equip boss clear ending`） |
+| `make render-all` | 比べる全場面を `build/shots/` へ描き出す（CPU・決定的。人は見ない） |
 | `make reference-check` / `make reference-update` | 描き出した絵をリファレンス画像と比べる / いまの絵で更新する |
 | `make flow FLOW=e2e/quest_join.flow` | 手順書を画面なしで流す（`e2e/` に村・依頼・店と宿・ワールド・坑道 3 階・戦い・呪文・ボス・報告とエンディング） |
 | `make bot` | 自動の通しプレイ。タイトルからエンディングまでを種を変えて流し、`debug/bot.md` に時間・戦った数・Lv を書く（`BOT_RUNS=10`） |

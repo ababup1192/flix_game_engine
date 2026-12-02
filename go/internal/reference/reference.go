@@ -1,4 +1,4 @@
-// Package reference はリファレンス画像（reference/SHA256SUMS.txt）と gallery/ の絵を比べる・基準を作り直す
+// Package reference はリファレンス画像（reference/SHA256SUMS.txt）と比べる全場面の描き出し（build/shots/）の絵を比べる・基準を作り直す
 // （fge reference check / update・make reference-check / reference-update の中身）。
 //
 // SHA256SUMS.txt の形は shasum -a 256 の出力のまま（"<ハッシュ>  <名前>"・名前はバイト順）。
@@ -17,6 +17,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/ababup1192/flix_game_engine/go/internal/shotsdir"
 )
 
 const (
@@ -77,9 +79,9 @@ func Run(dir string, args []string, d Deps) int {
 	return 2
 }
 
-// galleryPNGs は gallery/ 直下の *.png の名前（バイト順）。
-func galleryPNGs(dir string) ([]string, error) {
-	entries, err := os.ReadDir(filepath.Join(dir, "gallery"))
+// shotPNGs は描き出しの置き場 shots（dir からの相対）直下の *.png の名前（バイト順）。
+func shotPNGs(dir, shots string) ([]string, error) {
+	entries, err := os.ReadDir(filepath.Join(dir, shots))
 	if err != nil {
 		return nil, err
 	}
@@ -131,7 +133,7 @@ func readSums(path string) ([]sumLine, error) {
 	return out, sc.Err()
 }
 
-// Check は gallery/*.png を SHA256SUMS.txt と比べ、続けて絵の値段を見る。
+// Check は描き出しの *.png を SHA256SUMS.txt と比べ、続けて絵の値段を見る。
 //
 // WhyNot: 一覧に載っている名前だけを照らさない — 増えた絵を見逃す。名前の集合を先に比べて、増減も退行として落とす。
 func Check(dir string, d Deps) int {
@@ -141,9 +143,10 @@ func Check(dir string, d Deps) int {
 		fmt.Fprintf(d.Err, "いまの絵を基準にしてよければ make reference-update（bin/fge reference update）を実行してください。\n")
 		return 1
 	}
-	actual, err := galleryPNGs(dir)
+	shots := shotsdir.PickAndNote(dir, d.Err)
+	actual, err := shotPNGs(dir, shots)
 	if err != nil {
-		fmt.Fprintf(d.Err, "error: gallery/ がありません。先に make render-all を実行してください\n")
+		fmt.Fprintf(d.Err, "error: %s/ がありません。先に make render-all を実行してください\n", shots)
 		return 1
 	}
 	sums, err := readSums(sumsPath)
@@ -184,7 +187,7 @@ func Check(dir string, d Deps) int {
 	}
 	failed := 0
 	for _, s := range sums {
-		got, err := sha256File(filepath.Join(dir, "gallery", s.name))
+		got, err := sha256File(filepath.Join(dir, shots, s.name))
 		if err != nil || got != s.hash {
 			fmt.Fprintf(d.Out, "%s: FAILED\n", s.name)
 			failed++
@@ -210,15 +213,16 @@ var (
 	staticRe = regexp.MustCompile(`static=([0-9]*)`)
 )
 
-// Update はいまの gallery/*.png を reference/ に写し、SHA256SUMS.txt と絵の値段の基準 ITEMS.tsv を作り直す。
+// Update はいまの描き出しの *.png を reference/ に写し、SHA256SUMS.txt と絵の値段の基準 ITEMS.tsv を作り直す。
 func Update(dir string, acceptBudget bool, d Deps) int {
-	names, err := galleryPNGs(dir)
+	shots := shotsdir.PickAndNote(dir, d.Err)
+	names, err := shotPNGs(dir, shots)
 	if err != nil {
-		fmt.Fprintf(d.Err, "error: gallery/ がありません。先に make render-all を実行してください\n")
+		fmt.Fprintf(d.Err, "error: %s/ がありません。先に make render-all を実行してください\n", shots)
 		return 1
 	}
 	if len(names) == 0 {
-		fmt.Fprintf(d.Err, "error: gallery/*.png が 1 枚もありません。先に make render-all を実行してください\n")
+		fmt.Fprintf(d.Err, "error: %s/*.png が 1 枚もありません。先に make render-all を実行してください\n", shots)
 		return 1
 	}
 	refDir := filepath.Join(dir, "reference")
@@ -235,7 +239,7 @@ func Update(dir string, acceptBudget bool, d Deps) int {
 	}
 	var sums strings.Builder
 	for _, n := range names {
-		src := filepath.Join(dir, "gallery", n)
+		src := filepath.Join(dir, shots, n)
 		body, err := os.ReadFile(src)
 		if err != nil {
 			fmt.Fprintf(d.Err, "error: %v\n", err)
@@ -249,12 +253,12 @@ func Update(dir string, acceptBudget bool, d Deps) int {
 		fmt.Fprintf(&sums, "%s  %s\n", hex.EncodeToString(sum[:]), n)
 	}
 	// WhyNot: reference/ へ手で置いた PNG（Studio のジャンルカードが読む title.png 等）を一覧に載せない —
-	// check が gallery と名前の集合を突き合わせるので「消えた」扱いで必ず落ちる。
+	// check が描き出しと名前の集合を突き合わせるので「消えた」扱いで必ず落ちる。
 	if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(sumsRel)), []byte(sums.String()), 0o644); err != nil {
 		fmt.Fprintf(d.Err, "error: %v\n", err)
 		return 1
 	}
-	items := buildItems(dir, names)
+	items := buildItems(dir, shots, names)
 	if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(itemsRel)), []byte(items), 0o644); err != nil {
 		fmt.Fprintf(d.Err, "error: %v\n", err)
 		return 1
@@ -266,17 +270,17 @@ func Update(dir string, acceptBudget bool, d Deps) int {
 	return 0
 }
 
-// buildItems は ITEMS.tsv の本文。行にするのは gallery にある PNG の名前で、記録（<名前>.items.tsv）がある物だけ。
-// WhyNot: 改名で残ったサイドカーやシルエット（*_sil）の残骸を基準に混ぜない — 名前は gallery の PNG から引く。
-func buildItems(dir string, names []string) string {
+// buildItems は ITEMS.tsv の本文。行にするのは描き出しにある PNG の名前で、記録（<名前>.items.tsv）がある物だけ。
+// WhyNot: 改名で残ったサイドカーやシルエット（*_sil）の残骸を基準に混ぜない — 名前は描き出しの PNG から引く。
+func buildItems(dir, shots string, names []string) string {
 	var b strings.Builder
 	for _, n := range names {
 		base := strings.TrimSuffix(n, ".png")
-		total, ok := firstNumber(filepath.Join(dir, "gallery", base+".items.tsv"), totalRe)
+		total, ok := firstNumber(filepath.Join(dir, shots, base+".items.tsv"), totalRe)
 		if !ok {
 			continue
 		}
-		static, sok := firstNumber(filepath.Join(dir, "gallery", base+".static.tsv"), staticRe)
+		static, sok := firstNumber(filepath.Join(dir, shots, base+".static.tsv"), staticRe)
 		if !sok {
 			static = 0
 		}

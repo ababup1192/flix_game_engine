@@ -255,12 +255,12 @@ flow には読み直す所に `saveload` の 1 行を書く。`make flow` はそ
   2 本で Doc が食い違うことがある（保存しながら `make flow` を回さない）。
 - `saveload` を持つ flow は 2 回流すので、その flow の時間は 2 倍。
 
-### ギャラリーの 1 枚から実機で開く（App.withShots・SHOT）
+### 描き出しの場面から実機で開く（App.withShots・SHOT）
 
-ギャラリーの場面（`make render-all` が描く 1 枚）を組む関数は、ゲームの `<ゲーム>/src/Shots.flix`（描き出しの物を引かない純粋なモジュール）に置き、
+描き出しの場面（`make render SHOT=` と `make render-all` が描く 1 枚）を組む関数は、ゲームの `<ゲーム>/src/Shots.flix`（描き出しの物を引かない純粋なモジュール）に置き、
 `App.withShots(Resources.shotsOf(Shots.names(), Shots.worldOf))` で始まりとして繋ぐ（命令口の `GET /shots` が一覧を返す）。引く名前は `shot:<場面>`（`START=shot:quit`・flow の `start shot:quit`）。描き出しと実機が同じ関数で World を組む。
 `SHOT=<場面> make run` は DEBUG の起動でその World から開き、F8 で止めた状態で窓が出る（F8 で動き出す）。配る版の起動（DEBUG でない）では開かない。
-描き出しは 1 枚ごとに `gallery/<場面>.json`（`App.Headless.writeShotRecord`: 始まり・引数・flow・コマ数・指紋・engine の版）を書く。
+描き出しは 1 枚ごとに `<置き場>/<場面>.json`（見る 1 枚は `debug/`・比べる全場面は `build/shots/`。`App.Headless.writeShotRecord`: 始まり・引数・flow・コマ数・指紋・engine の版）を書く。
 
 ### 実機の dt を固定する（FLIX_GE_FIXED_DT）
 

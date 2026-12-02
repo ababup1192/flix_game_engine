@@ -93,7 +93,7 @@ pub mod App.Headless {
     pub def requestFromProcess(): Request \ IO =
         RequestData.RequestData({ env = ProcessEnv.snapshot(), out = System.out, err = System.err })
 
-    /// 静止画（常駐で流す）か、動画（GPU で塗るなら常駐に送らない）か。
+    /// 静止画（常駐で流す）か、GPU で塗りうる入口（動画・gpuJob の見る 1 枚。FGE_GPU=off の時だけ常駐に送る）か。
     pub enum JobKind with Eq, ToString {
         case Still,
         case Video
@@ -113,6 +113,12 @@ pub mod App.Headless {
 
     /// 動画の入口。
     pub def videoJob(module: String, fn: String, launch: Request -> Int32 \ IO): Job =
+        { name = "${module}.${fn}", kind = JobKind.Video, launch = launch }
+
+    /// GPU で塗る静止画の入口（make render SHOT= の SceneRender.one）。動画の入口と同じく、FGE_GPU=off の時だけ常駐で流す。
+    // WhyNot: 常駐で GPU に塗らせない — 常駐の JVM は前の入口が先に AWT を使っているので GL の文脈を作れず（GlOffscreen.connect）、
+    //   device も入口ごとに作り直しになる。
+    pub def gpuJob(module: String, fn: String, launch: Request -> Int32 \ IO): Job =
         { name = "${module}.${fn}", kind = JobKind.Video, launch = launch }
 
     // ── 行を組む・解く（純粋） ──
@@ -255,11 +261,11 @@ pub mod App.Headless {
                 png :: "${stem}.items.tsv" :: Nil
         }
 
-    // ── ギャラリーの 1 枚の記録 ──
+    // ── 描き出しの 1 枚の記録 ──
 
-    /// 描き出した 1 枚（gallery/<名前>.png）の隣に置く記録 gallery/<名前>.json の中身: その絵の World を組む始まり（shot:<名前>）・
+    /// 描き出した 1 枚（build/shots/<名前>.png）の隣に置く記録 build/shots/<名前>.json の中身: その絵の World を組む始まり（shot:<名前>）・
     /// 引数・flow（今の場面は始まりだけで組むので null）・流したコマ数・World の指紋（withFingerprint の字の 8 字の指紋）・組んだ engine の版。
-    /// 後でその 1 枚から実機で遊び始める道具（F8 の強化とギャラリージャンプ）が読む。`SHOT=<名前> make run` は名前から同じ始まりを開く。
+    /// 後でその 1 枚から実機で遊び始める道具（F8 の強化と描き出しの場面へのジャンプ）が読む。`SHOT=<名前> make run` は名前から同じ始まりを開く。
     pub def shotRecordText(name: String, fingerprint: Option[String], engineVersion: String): String =
         let quoted = (text: String) -> "\"" + String.replace(src = "\"", dst = "\\\"", String.replace(src = "\\", dst = "\\\\", text)) + "\"";
         "{\n" +
@@ -271,7 +277,7 @@ pub mod App.Headless {
         "  \"engineVersion\": ${quoted(engineVersion)}\n" +
         "}\n"
 
-    /// gallery/<名前>.json を書く（shotRecordText）。fingerprint は指紋の元の字（ゲームの withFingerprint と同じ関数で作る）。
+    /// build/shots/<名前>.json を書く（shotRecordText）。fingerprint は指紋の元の字（ゲームの withFingerprint と同じ関数で作る）。
     /// engine の版は作業場の flix.toml の flix_game_engine の version（読めなければ空）。書けなくても描き出しは止めない。
     pub def writeShotRecord(outDir: String, name: String, fingerprint: Option[String]): Unit \ IO =
         let toml = run { Fs.FileRead.read("flix.toml") } with Fs.FileRead.runWithIO;

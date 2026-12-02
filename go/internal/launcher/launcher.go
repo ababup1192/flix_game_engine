@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/shellrun"
+	"github.com/ababup1192/flix_game_engine/go/internal/shotsdir"
 	"github.com/ababup1192/flix_game_engine/go/internal/status"
 )
 
@@ -161,10 +162,17 @@ func (l *Launcher) Render(shots []string, vars map[string]string) int {
 	return l.Headless("SceneRender.one", merge(map[string]string{"SHOT": strings.Join(shots, " ")}, vars))
 }
 
-// RenderAll は全部の場面を gallery/ へ描き出し、成否にかかわらずヘッドレスのゲームの常駐を止める（make render-all）。
+// RenderAll は比べる全場面を build/shots/ へ描き出し、成否にかかわらずヘッドレスのゲームの常駐を止める（make render-all）。
+//
+// WhyNot: 描く前に build/shots/ を空にするのは、途中で落ちた回の絵が前の回の絵と混ざって比べられないように。
+// gallery/ を空にしないのは、人が置いた絵が混ざりうるから。
 func (l *Launcher) RenderAll(vars map[string]string) int {
 	if code := l.RunPrebuild(); code != 0 {
 		return code
+	}
+	if err := os.RemoveAll(filepath.Join(l.Root, filepath.FromSlash(shotsdir.Dir))); err != nil {
+		fmt.Fprintf(l.Stderr, "[fge] %s/ を空にできません: %v\n", shotsdir.Dir, err)
+		return 2
 	}
 	code := l.Headless("SceneRender.all", vars)
 	l.stopResident()

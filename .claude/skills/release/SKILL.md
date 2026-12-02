@@ -18,7 +18,7 @@ allowed-tools: Read, Grep, Glob, Bash
 
 **「挙動を変えていない」と主張するリファクタの時だけ**やる。機能追加リリースでは不要。
 
-**`gallery/` は git 管理外なので `git status` では見えない。** 生成した絵の一致は
+**比べる描き出しの `build/shots/` は git 管理外なので `git status` では見えない。** 生成した絵の一致は
 `make reference-check` の SHA 突き合わせで見る。
 
 1. ルートの `make render-par`（不審なら逐次の `make render-all`）。どちらも各テンプレで
@@ -28,8 +28,8 @@ allowed-tools: Read, Grep, Glob, Bash
 2. `git status` で assets/sfx の差分ゼロを確認（音や素材の退行はここに出る）
 3. `for d in templates/*/; do [ "$d" = templates/game-starter/ ] || make -C "$d" reference-check; done` で全テンプレの絵が基準と一致するか確認
    （game-starter はトークンを入れたままの写し元で組めないので外す）
-4. 基準を持たない絵は、生成し直した `gallery/` を自分で目視する
-   （`.claude/skills/critique-render` の手順）
+4. 基準を持たない絵は、その場面を `make render SHOT=<場面名>` で撮って目視する
+   （`.claude/skills/critique-render` の手順。`build/shots/` は比べるための置き場で、見る物ではない）
 
 `bin/fge images` も併せて通す（生成した絵が git に紛れ込んでいないか）。
 
@@ -60,7 +60,7 @@ CI ではテストを流し直さない（スナップショットが OS と JRE
 gl-capture-check が基準との字のふちのような小さい差を「小さい差で通した」と出しても止まらない（物差しは `docs/backend-parity.md` の「小さい差で通す」）。
 止まった時だけ `build/gl-capture/diff/` の絵を見て、意図した変化なら `make gl-capture-baseline` で撮り直して基準の .sha256 を同じコミットに入れる。
 
-配る物を手元で組まないのは、作業ツリーを写すと git の管理外の `debug/`・`gallery/`・`packages.lock` まで
+配る物を手元で組まないのは、作業ツリーを写すと git の管理外の `debug/`・`build/`・`gallery/`（古い置き場）・`packages.lock` まで
 同梱 zip に入るため（0.67.0・0.68.0 は tidepool-starter の録画で 1.2 GB になった）。CI のきれいな checkout から
 組んだ物が正。
 
@@ -115,7 +115,7 @@ CI の `make release-publish` は版を出す前に `make gl-jar-publish` で置
   リリース前に一巡させる。既知の赤が残ったままだとゲートで止まる
 - **並列の `make test JOBS=<数>` の偽 FAIL**: ログが依存解決で途切れテスト 0 本なら並列の食い合い。
   当該パッケージを単体 `make test-<name>` で確かめ、必要なら `make release JOBS=1`（逐次）
-- **`make release` は未コミットで中断する**: `gallery/` や `NOTES.md` は git 管理外なので
+- **`make release` は未コミットで中断する**: `build/shots/` や `NOTES.md` は git 管理外なので
   `git status` に出ない＝残っていても邪魔しない。出ている差分だけ全部コミットする
 
 **全量ゲート**は `make test ALL=1`（JOBS 既定 8）（テンプレートを含む全パッケージ並列・実時間 ≈ 最遅パッケージ 1 本分・ログは `.test-logs/`）。

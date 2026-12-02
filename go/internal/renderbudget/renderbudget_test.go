@@ -38,10 +38,10 @@ func run(t *testing.T, root string, args ...string) (string, string, int) {
 
 func TestInsideBudgetIsGreen(t *testing.T) {
 	root := fixture(t, map[string]string{
-		"gallery/town.png":        "",
-		"gallery/town.items.tsv":  "total=120\tpasses=1\tsurfaces=1\n",
-		"gallery/town.static.tsv": "static=20\n",
-		"reference/ITEMS.tsv":     "town\tdynamic=100\tstatic=20\n",
+		"build/shots/town.png":        "",
+		"build/shots/town.items.tsv":  "total=120\tpasses=1\tsurfaces=1\n",
+		"build/shots/town.static.tsv": "static=20\n",
+		"reference/ITEMS.tsv":         "town\tdynamic=100\tstatic=20\n",
 	})
 	out, errOut, code := run(t, root)
 	if code != 0 {
@@ -57,9 +57,9 @@ func TestInsideBudgetIsGreen(t *testing.T) {
 
 func TestOverDefaultCapFails(t *testing.T) {
 	root := fixture(t, map[string]string{
-		"gallery/town.png":        "",
-		"gallery/town.items.tsv":  "total=2500\n",
-		"gallery/town.static.tsv": "static=100\n",
+		"build/shots/town.png":        "",
+		"build/shots/town.items.tsv":  "total=2500\n",
+		"build/shots/town.static.tsv": "static=100\n",
 	})
 	out, errOut, code := run(t, root)
 	if code != 1 {
@@ -79,9 +79,9 @@ func TestOverDefaultCapFails(t *testing.T) {
 
 func TestBriefHidesAdvice(t *testing.T) {
 	root := fixture(t, map[string]string{
-		"gallery/town.png":        "",
-		"gallery/town.items.tsv":  "total=2500\n",
-		"gallery/town.static.tsv": "static=100\n",
+		"build/shots/town.png":        "",
+		"build/shots/town.items.tsv":  "total=2500\n",
+		"build/shots/town.static.tsv": "static=100\n",
 	})
 	_, errOut, code := run(t, root, "--brief")
 	if code != 1 {
@@ -94,9 +94,9 @@ func TestBriefHidesAdvice(t *testing.T) {
 
 func TestSceneCapOverridesDefault(t *testing.T) {
 	files := map[string]string{
-		"gallery/town.png":         "",
-		"gallery/town.items.tsv":   "total=500\n",
-		"reference/ITEMS.caps.tsv": "town\tcap=400\tnote=盤は毎フレーム組み直す\n",
+		"build/shots/town.png":       "",
+		"build/shots/town.items.tsv": "total=500\n",
+		"reference/ITEMS.caps.tsv":   "town\tcap=400\tnote=盤は毎フレーム組み直す\n",
 	}
 	root := fixture(t, files)
 	_, errOut, code := run(t, root)
@@ -113,9 +113,9 @@ func TestSceneCapOverridesDefault(t *testing.T) {
 
 func TestCapWithoutNoteFails(t *testing.T) {
 	root := fixture(t, map[string]string{
-		"gallery/town.png":         "",
-		"gallery/town.items.tsv":   "total=10\n",
-		"reference/ITEMS.caps.tsv": "town\tcap=9999\n",
+		"build/shots/town.png":       "",
+		"build/shots/town.items.tsv": "total=10\n",
+		"reference/ITEMS.caps.tsv":   "town\tcap=9999\n",
 	})
 	_, errOut, code := run(t, root)
 	if code != 1 {
@@ -132,8 +132,8 @@ func TestCapWithoutNoteFails(t *testing.T) {
 
 func TestCaplessOrderFollowsFile(t *testing.T) {
 	root := fixture(t, map[string]string{
-		"gallery/a.png":            "",
-		"gallery/a.items.tsv":      "total=1\n",
+		"build/shots/a.png":        "",
+		"build/shots/a.items.tsv":  "total=1\n",
 		"reference/ITEMS.caps.tsv": "zz\tcap=1\naa\tcap=2\nzz\tcap=3\n",
 	})
 	_, errOut, _ := run(t, root)
@@ -147,9 +147,9 @@ func TestCaplessOrderFollowsFile(t *testing.T) {
 
 func TestDriftOverBaselineFails(t *testing.T) {
 	root := fixture(t, map[string]string{
-		"gallery/town.png":       "",
-		"gallery/town.items.tsv": "total=1000\n",
-		"reference/ITEMS.tsv":    "town\tdynamic=100\n",
+		"build/shots/town.png":       "",
+		"build/shots/town.items.tsv": "total=1000\n",
+		"reference/ITEMS.tsv":        "town\tdynamic=100\n",
 	})
 	_, errOut, code := run(t, root)
 	if code != 1 {
@@ -162,9 +162,9 @@ func TestDriftOverBaselineFails(t *testing.T) {
 
 func TestGateChangesVerbAndHead(t *testing.T) {
 	root := fixture(t, map[string]string{
-		"gallery/town.png":        "",
-		"gallery/town.items.tsv":  "total=1000\n",
-		"reference/ITEMS.old.tsv": "town\tdynamic=100\n",
+		"build/shots/town.png":       "",
+		"build/shots/town.items.tsv": "total=1000\n",
+		"reference/ITEMS.old.tsv":    "town\tdynamic=100\n",
 	})
 	_, errOut, code := run(t, root, "--gate", filepath.Join(root, "reference", "ITEMS.old.tsv"))
 	if code != 1 {
@@ -184,9 +184,9 @@ func TestGateChangesVerbAndHead(t *testing.T) {
 func TestDriftFloorKeepsSmallScenesQuiet(t *testing.T) {
 	// 基準 10 なら上限は max(15, 210) = 210。小さい場面は倍でも鳴らない。
 	root := fixture(t, map[string]string{
-		"gallery/town.png":       "",
-		"gallery/town.items.tsv": "total=200\n",
-		"reference/ITEMS.tsv":    "town\tdynamic=10\n",
+		"build/shots/town.png":       "",
+		"build/shots/town.items.tsv": "total=200\n",
+		"reference/ITEMS.tsv":        "town\tdynamic=10\n",
 	})
 	_, errOut, code := run(t, root)
 	if code != 0 {
@@ -196,9 +196,9 @@ func TestDriftFloorKeepsSmallScenesQuiet(t *testing.T) {
 
 func TestStaticExceedsTotalFails(t *testing.T) {
 	root := fixture(t, map[string]string{
-		"gallery/town.png":        "",
-		"gallery/town.items.tsv":  "total=50\n",
-		"gallery/town.static.tsv": "static=80\n",
+		"build/shots/town.png":        "",
+		"build/shots/town.items.tsv":  "total=50\n",
+		"build/shots/town.static.tsv": "static=80\n",
 	})
 	_, errOut, code := run(t, root)
 	if code != 1 {
@@ -211,8 +211,8 @@ func TestStaticExceedsTotalFails(t *testing.T) {
 
 func TestStaticWithoutItemsFails(t *testing.T) {
 	root := fixture(t, map[string]string{
-		"gallery/town.png":        "",
-		"gallery/town.static.tsv": "static=80\n",
+		"build/shots/town.png":        "",
+		"build/shots/town.static.tsv": "static=80\n",
 	})
 	_, errOut, code := run(t, root)
 	if code != 1 {
@@ -224,7 +224,7 @@ func TestStaticWithoutItemsFails(t *testing.T) {
 }
 
 func TestNoSidecarsIsNoteOnly(t *testing.T) {
-	root := fixture(t, map[string]string{"gallery/town.png": ""})
+	root := fixture(t, map[string]string{"build/shots/town.png": ""})
 	out, errOut, code := run(t, root)
 	if code != 0 {
 		t.Fatalf("終了コードが %d (期待 0)", code)
@@ -240,8 +240,8 @@ func TestNoSidecarsIsNoteOnly(t *testing.T) {
 func TestEmptyStaticSidecarIsTreatedAsAbsent(t *testing.T) {
 	// 中身が空の static.tsv は「無い」と同じ扱いで、残骸として鳴らない。
 	root := fixture(t, map[string]string{
-		"gallery/town.png":        "",
-		"gallery/town.static.tsv": "\n",
+		"build/shots/town.png":        "",
+		"build/shots/town.static.tsv": "\n",
 	})
 	out, errOut, code := run(t, root)
 	if code != 0 {
@@ -255,8 +255,8 @@ func TestEmptyStaticSidecarIsTreatedAsAbsent(t *testing.T) {
 func TestEmptyItemsSidecarCountsAsZero(t *testing.T) {
 	// 中身が空の items.tsv は「読めた空の dict」なので total=0 として扱われる。
 	root := fixture(t, map[string]string{
-		"gallery/town.png":       "",
-		"gallery/town.items.tsv": "\n",
+		"build/shots/town.png":       "",
+		"build/shots/town.items.tsv": "\n",
 	})
 	out, _, code := run(t, root)
 	if code != 0 {
@@ -267,20 +267,32 @@ func TestEmptyItemsSidecarCountsAsZero(t *testing.T) {
 	}
 }
 
-func TestNoGalleryIsSilent(t *testing.T) {
+func TestLegacyGalleryOfAnOlderGameIsJudged(t *testing.T) {
+	t.Setenv("FGE_SHOTS_NOTED", "")
+	root := fixture(t, map[string]string{
+		"gallery/town.png":       "",
+		"gallery/town.items.tsv": "total=3000\n",
+	})
+	_, errOut, code := run(t, root)
+	if code == 0 || !strings.Contains(errOut, "gallery/ は古い置き場") {
+		t.Errorf("古い置き場の絵を裁いていない: %d %q", code, errOut)
+	}
+}
+
+func TestNoShotsIsSilent(t *testing.T) {
 	root := fixture(t, map[string]string{"reference/ITEMS.tsv": "town\tdynamic=1\n"})
 	out, errOut, code := run(t, root)
 	if code != 0 || out != "" || errOut != "" {
-		t.Errorf("gallery が無いのに何か出た: %d %q %q", code, out, errOut)
+		t.Errorf("描き出しが無いのに何か出た: %d %q %q", code, out, errOut)
 	}
 }
 
 func TestScenesAreSortedByName(t *testing.T) {
 	root := fixture(t, map[string]string{
-		"gallery/b.png":       "",
-		"gallery/b.items.tsv": "total=3000\n",
-		"gallery/a.png":       "",
-		"gallery/a.items.tsv": "total=3000\n",
+		"build/shots/b.png":       "",
+		"build/shots/b.items.tsv": "total=3000\n",
+		"build/shots/a.png":       "",
+		"build/shots/a.items.tsv": "total=3000\n",
 	})
 	_, errOut, _ := run(t, root)
 	if !strings.Contains(errOut, "  a: ") || strings.Index(errOut, "  a: ") > strings.Index(errOut, "  b: ") {
@@ -291,9 +303,9 @@ func TestScenesAreSortedByName(t *testing.T) {
 func TestRowMissingWantedKeyIsDropped(t *testing.T) {
 	// dynamic を持たない行は基準の表に入らない (ドリフト判定に使われない)。
 	root := fixture(t, map[string]string{
-		"gallery/town.png":       "",
-		"gallery/town.items.tsv": "total=1000\n",
-		"reference/ITEMS.tsv":    "town\tstatic=100\n",
+		"build/shots/town.png":       "",
+		"build/shots/town.items.tsv": "total=1000\n",
+		"reference/ITEMS.tsv":        "town\tstatic=100\n",
 	})
 	_, errOut, code := run(t, root)
 	if code != 0 {
@@ -303,9 +315,9 @@ func TestRowMissingWantedKeyIsDropped(t *testing.T) {
 
 func TestCommentAndBlankLinesAreSkipped(t *testing.T) {
 	root := fixture(t, map[string]string{
-		"gallery/town.png":       "",
-		"gallery/town.items.tsv": "total=1000\n",
-		"reference/ITEMS.tsv":    "# town\tdynamic=100\n\ntown\tdynamic=900\n",
+		"build/shots/town.png":       "",
+		"build/shots/town.items.tsv": "total=1000\n",
+		"reference/ITEMS.tsv":        "# town\tdynamic=100\n\ntown\tdynamic=900\n",
 	})
 	_, errOut, code := run(t, root)
 	if code != 0 {
@@ -332,8 +344,8 @@ func TestPyParseInt(t *testing.T) {
 
 func TestNonNumericFieldFallsBackToZero(t *testing.T) {
 	root := fixture(t, map[string]string{
-		"gallery/town.png":       "",
-		"gallery/town.items.tsv": "total=abc\n",
+		"build/shots/town.png":       "",
+		"build/shots/town.items.tsv": "total=abc\n",
 	})
 	out, _, code := run(t, root)
 	if code != 0 || out != "budget OK: 1 場面すべて予算の内側です\n" {
@@ -344,8 +356,8 @@ func TestNonNumericFieldFallsBackToZero(t *testing.T) {
 func TestDefaultRootIsCurrentDirectory(t *testing.T) {
 	// 引数が無いときの根は "."。
 	root := fixture(t, map[string]string{
-		"gallery/town.png":       "",
-		"gallery/town.items.tsv": "total=3000\n",
+		"build/shots/town.png":       "",
+		"build/shots/town.items.tsv": "total=3000\n",
 	})
 	cwd, err := os.Getwd()
 	if err != nil {

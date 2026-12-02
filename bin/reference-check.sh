@@ -1,5 +1,5 @@
 #!/bin/sh
-# make reference-check の中身。生成したばかりの gallery/*.png を reference/SHA256SUMS.txt と突き合わせる。
+# make reference-check の中身。生成したばかりの比べる描き出し（build/shots/*.png）を reference/SHA256SUMS.txt と突き合わせる。
 #
 # shasum -c は「一覧に載っている名前」しか見ないので、増えた絵を黙って見逃す。
 # 名前の集合そのものを先に比べて、増減も退行として落とす。
@@ -15,17 +15,25 @@ if [ ! -f "$sums" ]; then
 	exit 1
 fi
 
-if [ ! -d gallery ]; then
-	echo "error: gallery/ がありません。先に make render-all を実行してください" >&2
+# 比べる全場面の描き出しの置き場。build/shots/ と古い置き場 gallery/ のうち、PNG の一番新しい方（go/internal/shotsdir.Pick と同じ選び方）。
+shots=$(dirname "$(ls -t build/shots/*.png gallery/*.png 2>/dev/null | head -n 1)")
+[ "$shots" = . ] && shots=build/shots
+if ls gallery/*.png > /dev/null 2>&1; then
+	echo "note: gallery/ は古い置き場です — SceneRender の allShots を HeadlessRender.shotsDir()（build/shots）へ。gallery/ は消してかまいません" >&2
+fi
+
+if [ ! -d "$shots" ]; then
+	echo "error: $shots/ がありません。先に make render-all を実行してください" >&2
 	exit 1
 fi
 
+here=$(pwd)
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 # 一覧の行は "<ハッシュ>  <ファイル名>" 形式。名前だけ取り出して並べ替える。
 sed 's/^[0-9a-f]*  //' "$sums" | sort > "$tmp/expected"
-(cd gallery && ls *.png 2>/dev/null || true) | sort > "$tmp/actual"
+(cd "$shots" && ls *.png 2>/dev/null || true) | sort > "$tmp/actual"
 
 if ! diff -q "$tmp/expected" "$tmp/actual" > /dev/null; then
 	echo "reference-check NG: 絵の顔ぶれが変わりました" >&2
@@ -35,7 +43,7 @@ if ! diff -q "$tmp/expected" "$tmp/actual" > /dev/null; then
 	exit 1
 fi
 
-(cd gallery && shasum -a 256 -c ../"$sums")
+(cd "$shots" && shasum -a 256 -c "$here/$sums")
 echo "reference-check OK: $(wc -l < "$tmp/expected" | tr -d ' ') 枚すべてリファレンス画像と一致しました"
 
 # 絵が同じでも値段が変わっていることはある（box 列と 1 コマ 1 クアッドは画素が同一）。

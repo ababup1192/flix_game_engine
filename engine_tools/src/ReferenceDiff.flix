@@ -1,4 +1,4 @@
-// ReferenceDiff — 直す前（リファレンス画像）と直した後（gallery）を左右に並べた 1 枚に描き出す。
+// ReferenceDiff — 直す前（リファレンス画像）と直した後（make render-all の比べる描き出し）を左右に並べた 1 枚に描き出す。
 //
 // bench はバイトが違うことしか言わないので、「どこがどう変わったか」は人が 2 枚を
 // 切り替えて探すことになる。並べて 1 枚にすれば、目を動かすだけで済む。
@@ -24,6 +24,7 @@ pub mod ReferenceDiff {
     /// pairs の中身。env は入口の頭で読んだ環境変数の表。
     pub def pairsOf(env: Map[String, String]): Unit \ IO =
         let dir = Map.getWithDefault("DIFF_DIR", ".", env);
+        let shots = Map.getWithDefault("DIFF_SHOTS", HeadlessRender.shotsDir(), env);
         let names = Map.getWithDefault("DIFF_NAMES", "", env)
             |> String.splitOn(substr = ",")
             |> List.map(String.trim)
@@ -31,13 +32,13 @@ pub mod ReferenceDiff {
         if (List.isEmpty(names))
             println("[diff] 並べる絵がありません（DIFF_NAMES が空）")
         else
-            List.forEach(name -> pairOne(dir, name), names)
+            List.forEach(name -> pairOne(dir, shots, name), names)
 
-    /// 1 枚ぶん: reference/<name> と gallery/<name> を読んで debug/diff/<name> へ並べて書く。
-    /// 寸法が違うときは描き出さない — 縮尺の違う 2 枚を並べても比べたことにならない。
-    def pairOne(dir: String, name: String): Unit \ IO =
+    /// 1 枚ぶん: reference/<name> と <shots>/<name>（比べる描き出しの置き場。DIFF_SHOTS・既定は HeadlessRender.shotsDir）を読んで
+    /// debug/diff/<name> へ並べて書く。寸法が違うときは描き出さない — 縮尺の違う 2 枚を並べても比べたことにならない。
+    def pairOne(dir: String, shots: String, name: String): Unit \ IO =
         let beforePath = "${dir}/reference/${name}";
-        let afterPath = "${dir}/gallery/${name}";
+        let afterPath = "${dir}/${shots}/${name}";
         match (readPng(beforePath), readPng(afterPath)) {
             case (Some(before), Some(after)) =>
                 let bw = before.getWidth();

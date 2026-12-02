@@ -17,7 +17,8 @@ import (
 )
 
 // OutputDirs は「書いたファイル」を探すフォルダ（ゲームの根からの相対）。
-var OutputDirs = []string{"gallery", "debug"}
+// WhyNot: 古い置き場 gallery/ を外さないのは、外のゲームの SceneRender がまだそこへ書くから。
+var OutputDirs = []string{"build/shots", "gallery", "debug"}
 
 // isIgnoredOutput は書いたファイルの表に入れない物か（rel は / 区切り）。
 func isIgnoredOutput(rel string) bool {
@@ -34,7 +35,7 @@ var keptBuildFiles = map[string]bool{
 
 // ShouldCopy はゲームの根からの相対パス rel（/ 区切り）を一時の写しへ写すか。isDir はフォルダか。
 //
-// WhyNot: debug/ と gallery/ を写さないのは、前の生成物が残ると「流した回が書いた」と
+// WhyNot: debug/・gallery/・build/shots/ を写さないのは、前の生成物が残ると「流した回が書いた」と
 // 「元からあった」を分けられないため。build/ を丸ごと写さないのは、常駐の名乗り
 // （resident.json）や鍵まで写って、写しの常駐が元の根の常駐を指すため。
 func ShouldCopy(rel string, isDir bool) bool {

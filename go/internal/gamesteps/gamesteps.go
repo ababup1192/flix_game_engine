@@ -76,7 +76,7 @@ func (r *Runner) Check(game string) error { return r.step(game, []string{"check"
 // Test はゲームのテスト。
 func (r *Runner) Test(game string) error { return r.step(game, []string{"test"}, "test") }
 
-// RenderAll は全部の場面を gallery/ へ描き出す。
+// RenderAll は比べる全場面を build/shots/ へ描き出す。
 func (r *Runner) RenderAll(game string) error {
 	return r.step(game, []string{"render", "--all"}, "render-all")
 }

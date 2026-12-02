@@ -122,7 +122,7 @@ Maven へ取りに行く**ので、flix は `bin/flix`・`bin/fge`・make から
 SubagentStop で走り、他人が編集中の赤で止まる）。設定でサブエージェントが使えないときは、
 黙って全部自分でやらず**止まっていることを人へ言う**。
 
-絵に触る担当には**「画素の差が出たら入れる前に止めて報告」**を依頼文に書く。前のコミットの後に描き出した gallery が
+絵に触る担当には**「画素の差が出たら入れる前に止めて報告」**を依頼文に書く。前のコミットの後に `make render-all` で描き出した比べる絵（`build/shots/`）が
 リファレンスと違うままのコミットは pre-commit が止める（意図した差は `make reference-update` の SHA256SUMS.txt を同じコミットに入れて通す）。
 片付け: 担当が終わったら `make strays`（取り残された Chrome・http.server・ウィンドウ・窓なしのゲームの常駐）、worktree がたまったら `make worktree-gc`（どちらも一覧が先・止める / 消すのは `KILL=1` / `APPLY=1`）。
 
@@ -149,8 +149,10 @@ lint 群（矩形だけの View・色票・画像の量・画素の並び・コ�
 
 ### 生成した絵は git に入れない
 
-生成した `gallery/` と `reference/*.png` は git 管理外。人に見せる絵は
-[docs/gallery/](docs/gallery/README.md) へ選んでコピー、退行検知は
+生成した絵（`debug/`・`build/shots/`）と `reference/*.png` は git 管理外。
+見る絵は欲しい分だけ撮る: 直した場面を `make render SHOT=<場面>`（GPU が既定・`debug/<場面>.png`）で 1 枚、動きはその場面の動画かテープ。
+`make render-all` は退行を止めるための比べる全場面（CPU・`build/shots/`・人は見ない。[docs/headless-render-recipe.md](docs/headless-render-recipe.md)）。
+人に見せる絵は [docs/gallery/](docs/gallery/README.md) へ選んでコピー、退行検知は
 `templates/*/reference/SHA256SUMS.txt`（例外は Studio が読む `reference/title.png` のみ）。
 違反はコミット時に pre-commit ゲートが止める（配線 `make hooks`、理屈ごと `bin/fge precommit`）。
 

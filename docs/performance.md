@@ -433,7 +433,8 @@ N が定数なので実害は無いと判断している。**N を決めるの�
 なので SHA が 1 ビットも動かない）。見ていたのは人の目の fps だけだった、その穴を埋める。
 
 **どこで数えるか**: `engine_tools/src/HeadlessRender.flix` の PNG 系 5 変種が、描き出すたびに
-PNG の隣へ `gallery/<場面>.items.tsv`（`total` / `passes` / `surfaces`）を常時書く。
+PNG の隣へ `<置き場>/<場面>.items.tsv`（`total` / `passes` / `surfaces`）を常時書く（比べる全場面は `build/shots/`。
+GPU で塗る見る 1 枚の道は HeadlessRender を通らないので書かない。値段の記録は比べる描き出しの物）。
 env でも引数でも切れない — 消せる検査は消えるので。
 
 **判定** `$(ENGINE)/bin/fge check-render-budget`（`make reference-check` と `make status` が呼ぶ）:

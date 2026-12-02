@@ -1,8 +1,8 @@
 // SceneRender — 場面を画面なしで PNG に描き出す。
-// 実行: make render-all → gallery/<場面>.png
-//       make render SHOT=village → debug/village.png（1 枚だけ）
+// 実行: make render SHOT=village → debug/village.png（見る 1 枚。GPU で実機と同じ道で塗る・GPU が無ければ CPU）
+//       make render-all → build/shots/<場面>.png（比べる全場面。CPU（SoftRaster）で決定的に描く）
 mod SceneRender {
-    use fge::{App, CameraRig, Color, FontAtlas, HeadlessFont, HeadlessRender, PxSpriteAtlas, Render, TileScene, Vec2}
+    use fge::{App, CameraRig, Color, FontAtlas, GpuShot, HeadlessFont, HeadlessRender, PxSpriteAtlas, Render, Resources, TileScene, Vec2}
 
     import java.io.File
 
@@ -30,7 +30,7 @@ mod SceneRender {
 
     /// 常駐（App.Headless.serveJobs）が /run で流す入口の束。
     pub def jobs(): List[App.Headless.Job] =
-        App.Headless.job("SceneRender", "one", req -> oneJob(req)) ::
+        App.Headless.gpuJob("SceneRender", "one", req -> oneJob(req)) ::
         App.Headless.job("SceneRender", "all", req -> allJob(req)) :: Nil
 
     /// 実機と同じ絵: タイル層・world（カメラを掛ける）・HUD（動画の VideoRender も同じ物で描く）。
@@ -41,15 +41,19 @@ mod SceneRender {
         App.composeScene(Some(center), 1.0, design(),
             { world = List.append(tiles, View.frame(seen, res, w)), hud = View.hud(seen, res, w) })
 
-    /// 全部の場面を gallery/ へ。描いた PNG のパス列を返す。
+    /// 全部の場面を比べる描き出しの置き場（HeadlessRender.shotsDir）へ。描いた PNG のパス列を返す。
     pub def allShots(): List[String] \ IO =
-        shotsInto("gallery", _ -> true)
+        shotsInto(HeadlessRender.shotsDir(), _ -> true)
 
     /// SHOT で指した場面だけを debug/ へ描き出す。
     pub def one(): Unit \ IO = App.Headless.exitWith(oneJob(App.Headless.requestFromProcess()))
 
+    /// GPU（FGE_GPU。既定は GPU を試し、使えなければ CPU）で実機と同じ App の view を塗る。
     def oneJob(req: App.Headless.Request): Int32 \ IO =
-        let wanted = Map.getWithDefault("SHOT", "", App.Headless.envOf(req)) |> String.splitOn(substr = " ")
+        let env = App.Headless.envOf(req);
+        let mode = GpuShot.modeOf(env);
+        GpuShot.connect(mode);
+        let wanted = Map.getWithDefault("SHOT", "", env) |> String.splitOn(substr = " ")
             |> List.map(String.trim) |> List.filter(n -> not String.isEmpty(n));
         let known = List.toSet(Shots.names());
         let unknown = wanted |> List.filter(n -> not Set.memberOf(n, known));
@@ -59,15 +63,29 @@ mod SceneRender {
             1
         } else {
             let picked = List.toSet(wanted);
-            discard shotsInto("debug", n -> Set.memberOf(n, picked));
+            let res = loadRes();
+            discard (new File("debug")).mkdirs();
+            let shots = Shots.names() |> List.filter(n -> Set.memberOf(n, picked))
+                |> List.filterMap(name -> Shots.worldOf(name, res) |> Option.map(w -> (name, w)));
+            let painted = GpuShot.renderShots(mode, 3, Game.appOf(res, None),
+                shots |> List.map(nw -> { let (name, w) = nw; (Resources.of(res, w), "debug/${name}.png") }));
+            match painted {
+                case Some(paths) =>
+                    shots |> List.forEach(nw -> { let (name, w) = nw; App.Headless.writeShotRecord("debug", name, Some(E2e.fingerprint(w))) });
+                    paths |> List.forEach(path -> println("rendered: ${path}"))
+                case None => discard shotsWith(res, "debug", n -> Set.memberOf(n, picked))
+            };
             0
         }
 
+    def loadRes(): Res.Res \ IO = run { Res.load() } with Fs.FileRead.runWithIO
+
     /// keep が真を返す場面だけを outDir へ描き出し、そのパス列を返す。
-    def shotsInto(outDir: String, keep: String -> Bool): List[String] \ IO =
+    def shotsInto(outDir: String, keep: String -> Bool): List[String] \ IO = shotsWith(loadRes(), outDir, keep)
+
+    def shotsWith(res: Res.Res, outDir: String, keep: String -> Bool): List[String] \ IO =
         discard (new File(outDir)).mkdirs();
         let atlas = HeadlessFont.buildUiAtlas(ttf(), ttf());
-        let res = run { Res.load() } with Fs.FileRead.runWithIO;
         let ctx = App.viewCtxOf(atlas, design());
         let generated = App.generatedOfAtlases(Res.atlases(res));
         let cfg = { generated = generated

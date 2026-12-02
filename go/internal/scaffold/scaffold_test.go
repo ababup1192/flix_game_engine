@@ -221,12 +221,12 @@ func TestCreateDoesNotCarryGeneratedOrExcludedPaths(t *testing.T) {
 	if err := w.create(t, "linux"); err != nil {
 		t.Fatal(err)
 	}
-	for _, rel := range []string{"lib/cache/y", "build", "debug/d", "gallery/g.png", ".devbox", ".test-logs", "sample-test"} {
+	for _, rel := range []string{"lib/cache/y", "build", "debug/d", "gallery", ".devbox", ".test-logs", "sample-test"} {
 		if exists(w.game, rel) {
 			t.Errorf("%s を運んでいます", rel)
 		}
 	}
-	for _, rel := range []string{"gallery", "reference", "debug", "atelier", "new-game.exclude"} {
+	for _, rel := range []string{"reference", "debug", "atelier", "new-game.exclude"} {
 		if !exists(w.game, rel) {
 			t.Errorf("%s がありません", rel)
 		}

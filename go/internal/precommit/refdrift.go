@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/ababup1192/flix_game_engine/go/internal/shotsdir"
 )
 
 // ReferenceDrift は「描き出した絵がリファレンスと違うのに、そのままコミットする」を止める決まり。
@@ -28,12 +30,13 @@ func (d ReferenceDrift) enabled() bool {
 	return len(d.Affects.AnyOf)+len(d.Affects.Suffixes)+len(d.Affects.Prefixes) > 0
 }
 
-type refPair struct{ base, sums, gallery string }
+// game はゲームの根（作業場の根からの相対・自分なら "."）。
+type refPair struct{ base, sums, game string }
 
 // refPairs はゲームなら自分 1 組、engine の作業場なら templates/* の組。
 func refPairs(root string) []refPair {
 	if fileExists(filepath.Join(root, "reference", "SHA256SUMS.txt")) {
-		return []refPair{{"", "reference/SHA256SUMS.txt", "gallery"}}
+		return []refPair{{"", "reference/SHA256SUMS.txt", "."}}
 	}
 	sums, _ := filepath.Glob(filepath.Join(root, "templates", "*", "reference", "SHA256SUMS.txt"))
 	sort.Strings(sums)
@@ -41,7 +44,7 @@ func refPairs(root string) []refPair {
 	for _, s := range sums {
 		rel, _ := filepath.Rel(root, filepath.Dir(filepath.Dir(s)))
 		rel = filepath.ToSlash(rel)
-		out = append(out, refPair{rel + "/", rel + "/reference/SHA256SUMS.txt", rel + "/gallery"})
+		out = append(out, refPair{rel + "/", rel + "/reference/SHA256SUMS.txt", rel})
 	}
 	return out
 }
@@ -51,11 +54,11 @@ func fileExists(p string) bool {
 	return err == nil && !info.IsDir()
 }
 
-// checkReferenceDrift は、絵を変えうるファイルをコミットする時に、前のコミットより後に描き出した gallery が
+// checkReferenceDrift は、絵を変えうるファイルをコミットする時に、前のコミットより後に描き出した比べる絵（build/shots/）が
 // reference/SHA256SUMS.txt と違えば止める。SHA256SUMS.txt も同じコミットに入れていれば（make reference-update した = 意図した差のマーカー）通す。
 //
 // WhyNot: 描き出しをここで流さない — 1 本で数十秒〜数分かかり、コミットのたびには払えない。
-// 前のコミットより後に描き出した gallery だけを見る（描き出していないなら何も言わない）。描いて差を見たのに入れる、を止める物。
+// 前のコミットより後に描き出した絵だけを見る（描き出していないなら何も言わない）。描いて差を見たのに入れる、を止める物。
 func (r *runner) checkReferenceDrift(staged []string) []string {
 	d := r.rules.ReferenceDrift
 	if !d.enabled() {
@@ -78,7 +81,9 @@ func (r *runner) checkReferenceDrift(staged []string) []string {
 		if !touched {
 			continue
 		}
-		newest, bad, err := galleryDrift(filepath.Join(r.root, p.sums), filepath.Join(r.root, p.gallery))
+		game := filepath.Join(r.root, p.game)
+		shots, _ := shotsdir.Pick(game)
+		newest, bad, err := shotsDrift(filepath.Join(r.root, p.sums), filepath.Join(game, shots))
 		if err != nil || newest.IsZero() || len(bad) == 0 {
 			continue
 		}
@@ -95,7 +100,7 @@ func (r *runner) checkReferenceDrift(staged []string) []string {
 		if len(bad) > 4 {
 			shown, more = bad[:4], fmt.Sprintf(" ほか %d 枚", len(bad)-4)
 		}
-		problems = append(problems, fmt.Sprintf("%s: 前のコミットの後に描き出した gallery がリファレンスと %d 枚違う（%s%s）", name, len(bad), strings.Join(shown, " "), more))
+		problems = append(problems, fmt.Sprintf("%s: 前のコミットの後に描き出した %s/ がリファレンスと %d 枚違う（%s%s）", name, shots, len(bad), strings.Join(shown, " "), more))
 	}
 	return problems
 }
@@ -112,8 +117,8 @@ func (r *runner) headCommitTime() time.Time {
 	return time.Unix(sec, 0)
 }
 
-// galleryDrift は gallery の一番新しい PNG の時刻と、SHA256SUMS.txt と食い違う名前（足りない・余分・中身違い）を返す。
-func galleryDrift(sumsPath, gallery string) (time.Time, []string, error) {
+// shotsDrift は描き出しの置き場 shots の一番新しい PNG の時刻と、SHA256SUMS.txt と食い違う名前（足りない・余分・中身違い）を返す。
+func shotsDrift(sumsPath, shots string) (time.Time, []string, error) {
 	f, err := os.Open(sumsPath)
 	if err != nil {
 		return time.Time{}, nil, err
@@ -127,7 +132,7 @@ func galleryDrift(sumsPath, gallery string) (time.Time, []string, error) {
 			want[strings.TrimPrefix(fields[1], "*")] = fields[0]
 		}
 	}
-	pngs, _ := filepath.Glob(filepath.Join(gallery, "*.png"))
+	pngs, _ := filepath.Glob(filepath.Join(shots, "*.png"))
 	if len(pngs) == 0 {
 		return time.Time{}, nil, nil
 	}

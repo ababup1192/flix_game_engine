@@ -16,10 +16,10 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 | `make check`  | 型検査だけ走らせる（一番速い確認） |
 | `make test`   | テストを実行する |
 | `bin/fge task palette` | Studio 用の色の写し(`assets/__NAME__.palette.json`)を作り直す |
-| `make render-all`   | ギャラリー PNG を全部描き出す（決定的） |
-| `make render SHOT=main` | その場面だけ `debug/main.png` へ描き出す |
+| `make render-all`   | 比べる全場面を `build/shots/` へ描き出す（CPU・決定的。人は見ない） |
+| `make render SHOT=main` | その場面だけ `debug/main.png` へ描き出す（GPU が既定・CPU に固定は `FGE_GPU=off`） |
 | `make reference-check`  | 描き出した絵をリファレンス画像とバイト比較する |
-| `make reference-update` | いまの gallery をリファレンス画像として更新する |
+| `make reference-update` | いまの `build/shots/` をリファレンス画像として更新する |
 | `make atelier-preview` | atelier/ の候補と assets/ の現行を debug/atelier/ に描き出す |
 | `make flow FLOW=e2e/walk.flow` | 手順書（1 行 1 手）を画面なしで実機と同じ道に流す |
 | `START="at x=40 y=40" make run` | 始まりの登録簿（`src/Starts.flix`）の場面から起動する |
@@ -65,7 +65,8 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 
 - **画風は最初に決めて `AGENTS.local.md` に書く**。この骨組みの見た目は一例で、
   そのまま引き継ぐ物ではありません（好みの聞き取りは `/style-interview`、部品選びは engine の `docs/art-ref/visual-dict.md`）。
-- `make render-all` で `gallery/` に決定的な PNG を描き出し、`make reference-update` で更新、`make reference-check` で防護。
+- 見る絵は直した場面だけ `make render SHOT=<場面>`（GPU・`debug/`）、動きは動画かテープ。
+- `make render-all` で `build/shots/` に決定的な PNG を描き出し、`make reference-update` で更新、`make reference-check` で防護。
 - 候補のスプライト・テーマは `atelier/` に置き、`make atelier-preview` で `debug/atelier/` に描き出して目視。
 
 ## AI エージェント向け指針の配布（sync-agents）

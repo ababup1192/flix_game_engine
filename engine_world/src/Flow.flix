@@ -157,7 +157,7 @@ pub mod Flow {
     def driveVocab(table: Table[w]): List[(String, String)] =
         table#drives |> List.map(row -> (row#name, row#doc))
 
-    /// 始まりの登録簿の名前・説明・引数と、ギャラリーの場面（shot:<場面> の名前）の同じ物。
+    /// 始まりの登録簿の名前・説明・引数と、描き出しの場面（shot:<場面> の名前）の同じ物。
     @DontInline
     def startVocab(app: App.App[w, ef]): List[(String, String, Map[String, String])] =
         let { starts = starts, shots = shots | _ } = App.Internal.RecFields.scenesOf(App.rec(app));

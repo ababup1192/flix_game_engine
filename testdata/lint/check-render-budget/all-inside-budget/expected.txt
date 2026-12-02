@@ -1,2 +1,3 @@
+note: gallery/ は古い置き場です — SceneRender の allShots を HeadlessRender.shotsDir()（build/shots）へ。gallery/ は消してかまいません
 budget OK: 1 場面すべて予算の内側です
 [exit=0]

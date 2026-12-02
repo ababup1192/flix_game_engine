@@ -21,7 +21,7 @@ mod Game {
             |> App.withDocTable(Controls.docTable())
             // 好きな場面から起動する・テストと flow が場面を名前で組む（START="at col=13 row=47" など）。
             |> App.withStarts(Starts.all() |> List.map(Resources.liftStart))
-            // ギャラリーの場面を実機でも開く（START=shot:title。描き出しと同じ World から始まる）。
+            // 描き出しの場面を実機でも開く（START=shot:title。描き出しと同じ World から始まる）。
             |> App.withShots(Resources.shotsOf(Shots.names(), Shots.worldOf))
             // e2e/<名前>.flow の語彙（役・問い）と、記録の再生が比べる指紋。
             |> App.withFlow(E2e.table())

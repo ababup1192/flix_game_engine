@@ -39,6 +39,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/heavy"
 	"github.com/ababup1192/flix_game_engine/go/internal/proposal"
 	"github.com/ababup1192/flix_game_engine/go/internal/rendercache"
+	"github.com/ababup1192/flix_game_engine/go/internal/shotsdir"
 	"github.com/ababup1192/flix_game_engine/go/internal/useengine"
 	"github.com/ababup1192/flix_game_engine/go/internal/videos"
 	"github.com/ababup1192/flix_game_engine/go/internal/wavfile"
@@ -327,9 +328,10 @@ func renderBoth(o Options, wt string, cached *side) (*side, *side, error) {
 	if cached != nil {
 		base = cached
 	} else {
-		collectSide(o, base, baseStart)
+		// WhyNot: BASE 側で gallery/ の知らせを出さない — 古い版で描くので gallery/ に書くのが正しく、直す物が無い。
+		collectSide(o, base, baseStart, nil)
 	}
-	collectSide(o, cur, curStart)
+	collectSide(o, cur, curStart, o.Err)
 	return base, cur, nil
 }
 
@@ -349,15 +351,16 @@ func renderSteps(o Options) [][]string {
 			steps = append(steps, []string{o.Make, v})
 		}
 	case len(o.Shots) > 0:
-		steps = append(steps, []string{o.Make, "render", "SHOT=" + strings.Join(o.Shots, " ")})
+		// WhyNot: make render SHOT= の既定の GPU で描かない — GPU の絵は機械とドライバで縁が変わり、前と後の差に混ざる。
+		steps = append(steps, []string{o.Make, "render", "SHOT=" + strings.Join(o.Shots, " "), "FGE_GPU=off"})
 	default:
 		steps = append(steps, []string{o.Make, "render-all"})
 	}
 	return steps
 }
 
-// collectSide は描き出した後の絵・音・動画を拾う（鍵の外）。
-func collectSide(o Options, s *side, start time.Time) {
+// collectSide は描き出した後の絵・音・動画を拾う（鍵の外）。note が nil でなければ古い置き場の知らせをそこへ出す。
+func collectSide(o Options, s *side, start time.Time, note io.Writer) {
 	dir := s.dir
 	if len(o.Videos) > 0 {
 		collect(s.videos, filepath.Join(dir, o.VideoDir), ".mp4", start, true)
@@ -371,7 +374,7 @@ func collectSide(o Options, s *side, start time.Time) {
 			}
 		}
 	} else {
-		collect(s.images, filepath.Join(dir, "gallery"), ".png", start, false)
+		collect(s.images, filepath.Join(dir, pickShots(dir, note)), ".png", start, false)
 	}
 	// 音の表は JVM を使わない軽い段なので鍵の外で流す。
 	if wavs, _ := filepath.Glob(filepath.Join(dir, "assets", "sfx", "*.wav")); len(wavs) > 0 {
@@ -394,6 +397,15 @@ func collectSide(o Options, s *side, start time.Time) {
 		rel, _ := filepath.Rel(dir, p)
 		s.sounds[rel] = p
 	}
+}
+
+// pickShots は比べる全場面の描き出しの置き場（dir からの相対）。
+func pickShots(dir string, note io.Writer) string {
+	if note == nil {
+		shots, _ := shotsdir.Pick(dir)
+		return shots
+	}
+	return shotsdir.PickAndNote(dir, note)
 }
 
 // collect は root の下で ext の物を集める。since より古い物は前の描き出しの残りなので外す。

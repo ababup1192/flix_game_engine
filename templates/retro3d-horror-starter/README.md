@@ -18,10 +18,10 @@
 | `make debug`  | 保存即反映(watchFile)と F8 を有効にして起動 |
 | `make check`  | 型検査だけ走らせる（一番速い確認） |
 | `make test`   | テストを実行する |
-| `make render-all`   | ギャラリーの PNG を全部描き出す（CPU で描く・決定的） |
-| `make render SHOT=corridor` | その場面だけ `debug/corridor.png` へ描き出す（場面の一覧は Makefile の SHOTS） |
+| `make render-all`   | 比べる全場面を `build/shots/` へ描き出す（CPU・決定的。人は見ない） |
+| `make render SHOT=corridor` | その場面だけ `debug/corridor.png` へ描き出す（GPU が既定・CPU に固定は `FGE_GPU=off`）（場面の一覧は Makefile の SHOTS） |
 | `make reference-check`  | 描き出した絵をリファレンス画像と比べる |
-| `make reference-update` | いまの gallery をリファレンス画像として更新する |
+| `make reference-update` | いまの `build/shots/` をリファレンス画像として更新する |
 | `make sfx`     | 効果音を全部合成し直して `assets/sfx/` へ書く（`src/render/SfxRender.flix`） |
 | `make gallery-sounds` | 効果音の波形と高さの図を `debug/sounds.png` に描く |
 | `make bundles` | 校舎の glb を束（`assets/school/bundle/`）へまとめ直す |
@@ -55,7 +55,7 @@ make web        # 校舎の束を作り直し（make bundles）、build/web へ�
 | `School.flix`・`Layout.flix`・`Blocks.flix`・`Bundles.flix` | 校舎の配置の表（部屋・階段・壁の当たり・灯り）と束の読み込み |
 | `Cast.flix`・`Items.flix`・`PaperMap.flix`・`RoomCaption.flix` | 人物と会話・持ち物と鍵・紙の地図・部屋の名前 |
 | `Sounds.flix` | どの音をいつ鳴らすか（足音・戸・風・拾う）と続く音（空気・時計）・音の通り道 |
-| `render/SceneRender.flix`・`render/SfxRender.flix`・`render/VideoRender.flix` | ギャラリーの描き出し・効果音の合成・動画 |
+| `render/SceneRender.flix`・`render/SfxRender.flix`・`render/VideoRender.flix` | 場面の描き出し（見る 1 枚は GPU・比べる全場面は CPU）・効果音の合成・動画 |
 | `web/WebMain.flix` | ブラウザの入口 |
 
 ## Doc（assets/）
@@ -68,7 +68,7 @@ make web        # 校舎の束を作り直し（make bundles）、build/web へ�
 | `characters.kind.json` | 人物の置き場所と話しかけ方（台詞は `talk/night.yarn` → `bin/fge yarn build` で `talk/dialogue.json`） |
 | `items.kind.json` | 拾える物と鍵のかかった部屋 |
 | `player.keys.json` | キーの割り当て |
-| `night_school.scenes.json` | ギャラリーの場面の題と一言 |
+| `night_school.scenes.json` | 描き出しの場面の題と一言（Studio のカード） |
 
 それぞれに Studio 用の schema（sections 方言）が並び、`project.json` の `editor.resources` が宣言している。
 

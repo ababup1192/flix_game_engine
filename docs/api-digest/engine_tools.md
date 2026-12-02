@@ -82,6 +82,8 @@
   `pub type alias RenderConfig = { design = Vec2.Vec2, scale = Int32, background = Color, texturePath = Map[String, String], generated = List[{ name = String, key = String, image = ImageData.ImageData }], fontTtf = String, fontAtlas = FontAtlas, outDir = String, frameW = Int32, frameH = Int32, gifDelayMs = Int32, gifFps = Int32, shapeAntialias = Bool, textAntialias = Bool }`
 - 欠けた欄の落ち先。ゲームごとに違うのは design / outDir / フォント / 画風のつまみだけなので、
   `pub def defaults(): RenderConfig`
+- 比べる全場面の描き出し（make render-all・SoftRaster で決定的）の置き場。reference-check・reference-update・render-budget・
+  `pub def shotsDir(): String`
 - 走行中に作った絵（ドット絵アトラスなど）を PNG に落とし、
   `pub def imagePngs(outDir: String, images: List[{ name = String, width = Int32, height = Int32, pixelAt = (Int32, Int32) -> Int32 }]): Map[String, String] \ IO`
 - 同じ絵の一覧から「名前 → テクスチャの寸法」を引く関数を作る（Render.drawWith に渡す）。

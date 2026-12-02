@@ -1,4 +1,4 @@
-// ShotsDoc — novel.shots.json（描き出しの場面: make render の SHOT とギャラリーの並びの正）の宣言ドキュメント層。
+// ShotsDoc — novel.shots.json（描き出しの場面: make render の SHOT と make render-all の並びの正）の宣言ドキュメント層。
 // 場面ごとの値（ノード・何番目の台詞か・変数・開く画面・マウス・秒）だけを持ち、World の組み立ては Shots のコードが受け持つ。
 // fail-open — Doc が読めなければ場面は無し。1 場面が読めない（名前が無い・知らない画面）時は 1 行言ってその場面だけ飛ばす。
 mod ShotsDoc {

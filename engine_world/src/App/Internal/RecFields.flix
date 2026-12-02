@@ -175,13 +175,13 @@ pub mod App.Internal.RecFields {
     /// r の window の欄を f で置き換えた Rec。
     pub def mapWindowDecl(f: WindowDeclFields[w] -> WindowDeclFields[w], r: App.Rec[w, ef]): App.Rec[w, ef] = { window = WindowDeclOf.WindowDeclOf(f(windowOf(r))) | r }
 
-    /// App.Rec の scenes の欄: 外への出力・始まりの登録簿・ギャラリーの場面・flow の語彙。
+    /// App.Rec の scenes の欄: 外への出力・始まりの登録簿・描き出しの場面・flow の語彙。
     pub type alias ScenesFields[w: Type] = {
         // 鍵が変わったフレームに 1 回書く外への出力（addOutput・withDocTable）の列・追加順。
         outputs = List[App.Output[w]],
         // 始まりの登録簿（withStarts）。START・/start・flow の start・テストが名前で場面を組む。
         starts = List[App.Start[w]],
-        // ギャラリーの場面の始まり（withShots）。名前は shot:<場面> で引く（starts の一覧と先頭には混ぜない）。
+        // 描き出しの場面の始まり（withShots）。名前は shot:<場面> で引く（starts の一覧と先頭には混ぜない）。
         shots = List[App.Start[w]],
         // flow（e2e/<名前>.flow）の語彙の表: 役・問い・名前付きの操作・入力を受けられるか・返事の通し番号（withFlow）。
         flow = FlowOf[w]

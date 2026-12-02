@@ -21,7 +21,7 @@
 | `TileMap3d.flix`・`Faces.flix` | 地図から面と板を組む（Godot の GridMap・Unity の Tilemap に当たる） |
 | `TownScene.flix`・`TownLook.flix`・`TownCamera.flix` | 1 コマの 3D の場面・昼の見た目の Doc・レンズと目の位置 |
 | `CollisionGrid.flix`・`FollowTrail.flix`・`Walkers.flix`・`Facing.flix` | 通れるマスと円の滑り・隊列の道・歩きの帯のコマ・向き |
-| `Shots.flix`・`render/SceneRender.flix` | ギャラリーの場面（title・start・avenue・quit）と CPU の描き出し |
+| `Shots.flix`・`render/SceneRender.flix` | 描き出しの場面（title・start・avenue・quit）と描き出し（見る 1 枚は GPU・比べる全場面は CPU） |
 | `web/WebMain.flix` | ブラウザの入口 |
 
 ## Doc（assets/）

@@ -1,8 +1,8 @@
 # ゲーム開発の入口。
 #   make        … ゲームを起動する（ウィンドウが開く）
 #   make help   … 共通の口の一覧（run / test / check / 描き出し / status …）
-#   make render SHOT=<場面> … 1 枚だけ debug/<場面>.png へ描き出す
-#   make render-all          … 全部 gallery/ へ描き出す
+#   make render SHOT=<場面> … 1 枚だけ debug/<場面>.png へ描き出す（GPU が既定で数秒・CPU に固定は FGE_GPU=off）
+#   make render-all          … 比べる全場面を build/shots/ へ描き出す（CPU・決定的。reference-check が読む・人は見ない）
 #   make bot / make balance  … 自動の通しプレイ / つり合いのシミュレーション（下に詳しく）
 #   make video               … 1 周を縮めた紹介の動画 = debug/video/rune.mp4（手順は e2e/video.flow）
 #

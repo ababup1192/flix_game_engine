@@ -27,7 +27,7 @@ my_render/
     Scene.flix     # 場面（絵の中身）
     render/
       SceneRender.flix # entrypoint（SceneRender.all）
-      Gallery.flix     # 描き出しの設定 + renderGif 呼び出し
+      SceneGif.flix    # 描き出しの設定 + renderGif 呼び出し
 ```
 
 ## 2. flix.toml — 依存の借り方
@@ -92,15 +92,15 @@ mod Scene {
 ## 5. 描き出しの設定 + HeadlessRender 呼び出し
 
 ```flix
-// src/render/Gallery.flix
-mod Gallery {
+// src/render/SceneGif.flix
+mod SceneGif {
     def scale(): Int32 = 2
     def ttfPath(): String = "assets/Xolonium-Regular.ttf"
 
     def config(atlas: FontAtlas): HeadlessRender.RenderConfig =
         { design = Scene.design(), scale = scale(), background = Color.rgb8(16, 18, 42),
           texturePath = Map.empty(), fontTtf = ttfPath(), fontAtlas = atlas,
-          outDir = "gallery", frameW = 320 * scale(), frameH = 240 * scale(),
+          outDir = "debug", frameW = 320 * scale(), frameH = 240 * scale(),
           gifDelayMs = 110, gifFps = 9 }
 
     // 描き出す時刻の並び。乱数や実時間に依存させない（決定的な場面にする）。
@@ -110,14 +110,14 @@ mod Gallery {
         let atlas = HeadlessFont.buildAtlas("ui", ttfPath());
         let toCmds = t -> Render.draw(Scene.itemsAt(t));
         discard HeadlessRender.renderGif(config(atlas), timeSteps(), 1, toCmds, "my_scene");
-        println("描き出しました: gallery/my_scene.gif, gallery/frames/my_scene/0..11.png")
+        println("描き出しました: debug/my_scene.gif, debug/frames/my_scene/0..11.png")
 }
 ```
 
 ```flix
 // src/render/SceneRender.flix — entrypoint
 mod SceneRender {
-    pub def all(): Unit \ IO = Gallery.renderAll()
+    pub def all(): Unit \ IO = SceneGif.renderAll()
 }
 ```
 
@@ -165,15 +165,61 @@ check:
 検査は、描き出した PNG のパスさえ渡せばリポジトリ外からでも使える）:
 
 ```bash
-bin/fge view path/to/my_render/src/render/Gallery.flix   # 矩形と円だけになっていないか
-bin/fge digest gallery/my_scene.png                       # 目視の前に数値で当たりを付ける
+bin/fge view path/to/my_render/src/render/SceneGif.flix  # 矩形と円だけになっていないか
+bin/fge digest debug/my_scene.png                         # 目視の前に数値で当たりを付ける
 ```
 
-最後に `gallery/my_scene.gif` か `gallery/frames/my_scene/*.png` を実際に開いて目で見る。
+最後に `debug/my_scene.gif` か `debug/frames/my_scene/*.png` を実際に開いて目で見る。
 絵の下限 5 性質（面に階調か質感 / 主役が背景から分離 / 層が分かれている / 時間が流れている /
 形が物として読める）を満たしているかは、機械では最後まで判定できない。造形が怪しいときは
 `HeadlessRender.silhouettePng`（シルエットの描き出し — 対象を黒・背景を白）で形だけを取り出して見る
 （写経例は [docs/drawing-floor.md](drawing-floor.md)）。
+
+## 9. ゲームの描き出し: 見る 1 枚（GPU）と比べる全場面（CPU）
+
+テンプレートから作ったゲームの描き出し（`<ゲーム>/src/render/SceneRender.flix`）は、用途の違う 2 つの口を持つ。
+ほかの文書で「比べる描き出し」「見る 1 枚」と書いた時は、この節を指す。
+
+| 口 | 描き手 | 置き場 | 誰が使う |
+|---|---|---|---|
+| `make render SHOT=<場面>`（`SHOT="a b c"` で 1 回の JVM に並べる）・`bin/fge render <場面>…` | **GPU が既定**（実機と同じ App の view を WebGPU → GL で塗る。GPU が使えなければ 1 行知らせて CPU） | `debug/<場面>.png`・`.json` | 人と AI が見る |
+| `make render-all`・`bin/fge render --all` | **CPU**（SoftRaster・決定的） | `build/shots/<場面>.png`・`.json`・`.items.tsv`・`.static.tsv` | `reference-check`・`reference-update`・`render-budget`・pre-commit の基準とのずれ・`make compare`・`make diff`。人は見ない |
+
+- `FGE_GPU`: 無し = GPU を試し、駄目なら CPU・`off` = いつも CPU・`on` = GPU だけ（使えなければ止める）。
+  retro3d の corridor で GPU 2.95 秒・CPU 19.9 秒だった。
+- 比べる全場面を CPU で描くのは、SHA で比べるため。GPU の絵は機械とドライバで縁の画素が変わる
+  （[docs/backend-parity.md](backend-parity.md) の「近似の関係」）。`make compare` と `bin/fge resident verify` も CPU に固定する（`FGE_GPU=off`）。
+- 見る 1 枚（GPU）と、compare・`make diff` が並べる絵（CPU）は、字と縁の画素が少し違う。前後を並べて比べる時は compare の絵どうしで。
+- 全場面を GPU で眺める口は無い。見る物は欲しい分だけ撮る: 1 枚は `make render SHOT=`、動きはその場面の動画かテープ。
+- `build/shots/` は `make render-all` が描く前に空にする（`build/` の生成物）。古いゲームが `gallery/` に書いていても読み手は両方を読み、
+  PNG の新しい方を使って 1 行知らせる。
+- 常駐（`HEADLESS_RESIDENT=1`）は CPU の入口だけを流す。GPU で塗る入口（`App.Headless.gpuJob`。動画と見る 1 枚）は常駐を通らず、
+  `FGE_GPU=off` の時だけ常駐で CPU の 1 枚を描く（[docs/design/render-speed.md](design/render-speed.md)）。
+- sound-novel の `small-*`・`portrait-*`・`cast-sample` のように、画面の大きさや描く元を替えた場面は App の view で塗れないので、見る 1 枚も CPU。
+
+形（写経元は `templates/retro3d-horror-starter/src/render/SceneRender.flix` の `oneJob`・`allShots`・`jobs`）:
+
+```flix
+pub def allShots(): List[String] \ IO = shotsInto(HeadlessRender.shotsDir(), _ -> true)
+
+def oneJob(req: App.Headless.Request): Int32 \ IO =
+    let env = App.Headless.envOf(req);
+    let mode = GpuShot.modeOf(env);
+    GpuShot.connect(mode);                 // AWT を使う前に 1 回
+    // SHOT の名前の検査・res を 1 回だけ読む・選んだ場面を (Resources.of(res, w), "debug/<名前>.png") の列に
+    match GpuShot.renderShots(mode, scale, Game.app(docs), shots) {
+        case Some(paths) => // 指紋の記録（App.Headless.writeShotRecord("debug", …)）を書く
+        case None        => // CPU の道（shotsWith(res, "debug", keep)）で描き直す
+    }
+
+pub def jobs(): List[App.Headless.Job] =
+    App.Headless.gpuJob("SceneRender", "one", req -> oneJob(req)) ::
+    App.Headless.job("SceneRender", "all", req -> allJob(req)) :: Nil
+```
+
+`scale` は CPU の描き出しと同じにする（GPU と CPU の絵が同じ大きさで並ぶ）。GPU の道は App の view を塗るので、
+SceneRender の CPU 用の組み立て（`sceneOf`）は通らない。描き出しの表（`debug/ui-overflow.tsv`・`z-audit.tsv`）を書くゲームは、
+表を CPU の組み立てから書く形を残す。古い版からの直し方は [docs/migrations/0.124.0.md](migrations/0.124.0.md)。
 
 ## pass（レンダーターゲット）を使う場面
 

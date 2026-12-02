@@ -1,10 +1,10 @@
-// SceneRender — ゲーム画面を画面なしで CPU（SoftRaster）の PNG に生成する（スナップショット比較用）。
-// 実行: make render-all → gallery/<場面>.png
-//       make render SHOT=corridor → debug/corridor.png（1 枚だけ）
+// SceneRender — ゲーム画面を画面なしで PNG に描き出す。
+// 実行: make render SHOT=corridor → debug/corridor.png（見る 1 枚。GPU で実機と同じ道で塗る・GPU が無ければ CPU）
+//       make render-all → build/shots/<場面>.png（比べる全場面。CPU（SoftRaster）で決定的に描く）
 // 描くのは実機と同じ View.frame（3D の場面・320×240）に View.hud（部屋の名前・紙のマップ・終了の確認の窓）を重ねた物。
 // マップの絵は project.json の textures と同じ物を MapView.textures のパスで読む。
 mod SceneRender {
-    use fge::{App, Color, DocJson, HeadlessFont, HeadlessLoad, HeadlessRender, JsonCodec, PostStack, Render, Scene3d, Vec2, Vec3}
+    use fge::{App, Color, DocJson, GpuShot, HeadlessFont, HeadlessLoad, HeadlessRender, JsonCodec, PostStack, Render, Resources, Scene3d, Vec2, Vec3}
 
     import java.io.File
 
@@ -21,8 +21,9 @@ mod SceneRender {
     def design(): Vec2.Vec2 = { x = World.width(), y = World.height() }
 
     /// 描く元（実機の起動と同じ Controls.loadDocs から組む。絵は javax.imageio で解く）。
-    def loadRes(): Res.Res \ IO =
-        Res.build(run { HeadlessLoad.handle(Controls.loadDocs) } with Fs.FileRead.runWithIO)
+    def loadRes(): Res.Res \ IO = Res.build(loadDocs())
+
+    def loadDocs(): Res.Docs \ IO = run { HeadlessLoad.handle(Controls.loadDocs) } with Fs.FileRead.runWithIO
 
     // ── 決定的な場面（スナップショット） ──
 
@@ -35,18 +36,22 @@ mod SceneRender {
 
     /// 常駐（App.Headless.serveJobs）が /run で流す入口の束。
     pub def jobs(): List[App.Headless.Job] =
-        App.Headless.job("SceneRender", "one", req -> oneJob(req)) ::
+        App.Headless.gpuJob("SceneRender", "one", req -> oneJob(req)) ::
         App.Headless.job("SceneRender", "all", req -> allJob(req)) :: Nil
 
-    /// 全部の場面を gallery/ へ生成し、PNG のパス列を返す — 走行中のゲームへの POST /render（Main の App.onRenderRequest）もこれを呼ぶ。
-    pub def allShots(): List[String] \ IO = shotsInto("gallery", _ -> true)
+    /// 全部の場面を比べる描き出しの置き場（HeadlessRender.shotsDir）へ生成し、PNG のパス列を返す — 走行中のゲームへの POST /render（Main の App.onRenderRequest）もこれを呼ぶ。
+    pub def allShots(): List[String] \ IO = shotsInto(HeadlessRender.shotsDir(), _ -> true)
 
     /// SHOT で指した場面だけを debug/ へ生成する（スナップショットを汚さない）。
     pub def one(): Unit \ IO = App.Headless.exitWith(oneJob(App.Headless.requestFromProcess()))
 
     /// SceneRender.one の中身（常駐の /run からも呼ぶ）。env は要求の表（App.Headless.envOf）だけを読む。
+    /// GPU（FGE_GPU。既定は GPU を試し、使えなければ CPU）で実機と同じ App の view を塗る。
     def oneJob(req: App.Headless.Request): Int32 \ IO =
-        let wanted = Map.getWithDefault("SHOT", "", App.Headless.envOf(req)) |> String.splitOn(substr = " ")
+        let env = App.Headless.envOf(req);
+        let mode = GpuShot.modeOf(env);
+        GpuShot.connect(mode);
+        let wanted = Map.getWithDefault("SHOT", "", env) |> String.splitOn(substr = " ")
             |> List.map(String.trim) |> List.filter(n -> not String.isEmpty(n));
         let known = List.toSet(Shots.names());
         let unknown = wanted |> List.filter(n -> not Set.memberOf(n, known));
@@ -56,16 +61,29 @@ mod SceneRender {
             1
         } else {
             let picked = List.toSet(wanted);
-            discard shotsInto("debug", n -> Set.memberOf(n, picked));
+            let docs = loadDocs();
+            let res = Res.build(docs);
+            discard (new File("debug")).mkdirs();
+            let shots = Shots.names() |> List.filter(n -> Set.memberOf(n, picked))
+                |> List.filterMap(name -> Shots.worldOf(name, res) |> Option.map(w -> (name, w)));
+            let painted = GpuShot.renderShots(mode, 2, Game.app(docs),
+                shots |> List.map(nw -> { let (name, w) = nw; (Resources.of(res, w), "debug/${name}.png") }));
+            match painted {
+                case Some(paths) =>
+                    shots |> List.forEach(nw -> { let (name, w) = nw; App.Headless.writeShotRecord("debug", name, Some(E2e.fingerprint(res, w))) });
+                    paths |> List.forEach(path -> println("rendered: ${path}"))
+                case None => discard shotsWith(res, "debug", n -> Set.memberOf(n, picked))
+            };
             0
         }
 
     /// keep が真を返す場面だけを outDir へ生成し、そのファイルパス列を返す。
-    def shotsInto(outDir: String, keep: String -> Bool): List[String] \ IO =
+    def shotsInto(outDir: String, keep: String -> Bool): List[String] \ IO = shotsWith(loadRes(), outDir, keep)
+
+    def shotsWith(res: Res.Res, outDir: String, keep: String -> Bool): List[String] \ IO =
         discard (new File(outDir)).mkdirs();
         let font = ttf();
         let atlas = HeadlessFont.buildUiAtlas(font, font);
-        let res = loadRes();
         // 窓と同じ 2 倍（640×480）で描く: 3D は 320×240 のまま補間なしで拡げ、字（HUD）は 2 倍の画素でなめらかに描く。
         let cfg = { design = design(), scale = 2, background = Color.rgb(0.0, 0.0, 0.0), fontTtf = font, fontAtlas = atlas,
                     outDir = outDir, frameW = 640, frameH = 480,

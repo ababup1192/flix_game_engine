@@ -231,14 +231,14 @@ pub mod SoftRaster {
         renderToImageWithCache(req, surfaces, extraFonts, Map.empty(), extraImages, warnLog, None)
 
     /// texturePath の画像を 1 回だけ読むためのキャッシュ（ファイルのパス → ARGB にそろえた画像）。
-    /// コマ列（動画 1 本・ギャラリー 1 周）の前に 1 本作って持ち回ると、2 コマ目からは
+    /// コマ列（動画 1 本・全場面の描き出し 1 周）の前に 1 本作って持ち回ると、2 コマ目からは
     /// ファイルを読まない。スレッドをまたいで共有してよい（読むだけ・同じ物を 2 回入れても同じ絵）。
     /// 寿命は 1 回の描き出しの間だけにする — 長く持つと、保存し直した絵に気づかない。
     /// 読めなかったファイルは控えない（次のコマでまた探す・今と同じ振る舞い）。
     /// 2 つ目の表は RenderCache が使う、読んだ画像の画素の指紋（パス → SHA-256）。鍵と塗りが同じ画像を
     /// 見るよう、指紋は必ずこの表の画像から取る。
     /// 3 つ目の表はフォント（TTF のパス → 読んだ Font とアトラスごとのグリフの逆引き表）。1 枚描くたびに
-    /// TTF を読み直して表を組み直すと、ギャラリー 1 周で数秒になる。寿命は画像と同じ。
+    /// TTF を読み直して表を組み直すと、全場面の描き出し 1 周で数秒になる。寿命は画像と同じ。
     /// 4 つ目の表は 3D の材質が読む絵の段（Mip.build。鍵は "tex3d:" + Texture3d の contentHash か、"file:" + パス + 更新時刻）。
     /// 5 つ目の表はシェーダー面の、混ぜる前の画素の列（SoftRaster.Internal.Surface の memoKeyOf → 列）、6 つ目は 1 回見た面の鍵。
     pub enum TextureCache(ConcurrentHashMap[String, BufferedImage], ConcurrentHashMap[String, String],

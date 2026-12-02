@@ -13,8 +13,8 @@ import (
 )
 
 func TestShouldCopySkipsGeneratedAndGit(t *testing.T) {
-	for _, rel := range []string{".git", "debug", "gallery", "build/headless/resident.json", "build/headless/proj/artifact"} {
-		if ShouldCopy(rel, !strings.Contains(rel, ".json")) {
+	for _, rel := range []string{".git", "debug", "gallery", "build/shots", "build/shots/title.png", "build/headless/resident.json", "build/headless/proj/artifact"} {
+		if ShouldCopy(rel, !strings.Contains(rel, ".")) {
 			t.Errorf("%s を写した", rel)
 		}
 	}
@@ -203,12 +203,13 @@ func TestCopyTreeLeavesOutGenerated(t *testing.T) {
 func TestSnapshotOutputsSkipsDebugHeadless(t *testing.T) {
 	d := t.TempDir()
 	writeFile(t, filepath.Join(d, "debug", "headless", "x.log"), "x")
-	writeFile(t, filepath.Join(d, "gallery", "t.png"), "t")
+	writeFile(t, filepath.Join(d, "build", "shots", "t.png"), "t")
+	writeFile(t, filepath.Join(d, "gallery", "old.png"), "o")
 	got, err := SnapshotOutputs(d)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(got.SortedPaths(), []string{"gallery/t.png"}) {
+	if !reflect.DeepEqual(got.SortedPaths(), []string{"build/shots/t.png", "gallery/old.png"}) {
 		t.Fatalf("%v", got)
 	}
 }
@@ -227,6 +228,20 @@ func SnapshotAll(root string) ([]string, error) {
 		return nil
 	})
 	return out, err
+}
+
+func TestClearOutputsEmptiesShotsAndKeepsDebugHeadless(t *testing.T) {
+	d := t.TempDir()
+	writeFile(t, filepath.Join(d, "debug", "headless", "x.log"), "x")
+	writeFile(t, filepath.Join(d, "build", "shots", "t.png"), "t")
+	writeFile(t, filepath.Join(d, "build", "headless", "headless.jar"), "j")
+	if err := clearOutputs(d); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := SnapshotAll(d)
+	if !reflect.DeepEqual(got, []string{"build/headless/headless.jar", "debug/headless/x.log"}) {
+		t.Fatalf("%v", got)
+	}
 }
 
 func TestWithoutPrefixesDropsMatching(t *testing.T) {

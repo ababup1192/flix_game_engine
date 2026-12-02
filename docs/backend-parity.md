@@ -4,7 +4,7 @@
 
 1. **式の所は 1 つの元から出す**（`LightModel3d`・`ShaderDoc` の形）。新しい式を GLSL と Flix に手で 2 回書かない。
 2. **絵の退行の元にならない物は「GL だけ」と書いて CPU に足さない**（MSAA と同じ扱い。例: インスタンス描きは CPU では普通の輪で描くので、足す物は無い）。
-3. CPU に足すかの物差しは「その属性を使った場面を、gallery と reference で退行を止めたいか」。止めたくない物は 2 にする。
+3. CPU に足すかの物差しは「その属性を使った場面を、比べる描き出し（`make render-all` の `build/shots/`）と reference で退行を止めたいか」。止めたくない物は 2 にする。
 
 絵を描く経路は 2 つある。**どちらも同じ指定（`GameEngine.Drawable` / `PolygonRenderCmd`）を
 受け取り、同じ絵になっているべき**。
@@ -64,8 +64,9 @@ CPU の描き手は道を分けず、置いた順で先の物が勝つ。重ね�
 
 この開発の流儀は 3 つとも「SoftRaster が実機と同じ絵を写している」前提に乗っている:
 
-- 絵の開発ループ（生成して目視して直す）
-- リグレッション防護（gallery とスナップショットのバイト比較）
+- 絵の開発ループの前後の比べ（`make compare`・`make diff` は SoftRaster の絵どうしを並べる。見る 1 枚の `make render SHOT=` は GPU が既定で、
+  下の表の「近似」の所（字・多角形の縁）が SoftRaster と少し違う。前後を並べる時は compare の絵どうしで見る）
+- リグレッション防護（比べる描き出しの `build/shots/` と reference のバイト比較。docs/headless-render-recipe.md の 9 節）
 - 「挙動を変えていない」の機械証明（生成前後のバイト一致）
 
 SoftRaster が指定を黙って落とすと、**スナップショットは「実機と違う絵」を正しいものとして固定する**。
@@ -225,10 +226,10 @@ sound-novel の talk の 1 コマ分（92 画素・±3〜4 のゆっくりした
 | `scene3d.txt` | 3D の部屋の CPU の絵の SHA-256 と、CPU で描く時間の中央値 | `FGE_RENDER_CACHE=off make bench B=scene3d-still`・`make bench B=scene3d-cpu` |
 | `gl-parity-cpu.tsv` | gl-parity の場面ごとの CPU の描く時間の中央値（同じ機械で前後を並べて見る。門にしない） | `make bench B=gl-parity-cpu` |
 | `reference.txt` | テンプレの reference-check の結果（前から落ちる場面も） | 各テンプレで `make reference-check` |
-| `reference-gallery.sha256` | テンプレの gallery の絵の SHA-256（前から落ちる場面も絵が前と同じかを見る） | 各テンプレで `make render-all` |
+| `reference-gallery.sha256` | テンプレの比べる描き出し（`build/shots/`）の絵の SHA-256（ファイル名は前のまま・前から落ちる場面も絵が前と同じかを見る） | 各テンプレで `make render-all` |
 | `external.tsv`・`external.tsv.revs` | 外のゲームの写しの型検査で通った物と、ファイル・番号ごとのエラーの数／その時の写しの src・test の指紋 | `bin/check-external.sh`（比べるのは `make check-external`） |
 | `upgrade/<ゲーム>.patch` | 0.76 の移行を済ませていないゲームの写しを、移行メモどおりに上げる差分（ゲームの本体には当てない） | 写しを手で直して `diff -ru` |
 
-比べる口: `make baseline-check`（gl-parity の行・CPU の絵・3D の部屋。`GALLERY=1` でテンプレの gallery も）・`make check-external`・
+比べる口: `make baseline-check`（gl-parity の行・CPU の絵・3D の部屋。`SHOTS_CHECK=1` でテンプレの `build/shots/` も・基準の置き場は `SHOTS_BASE`）・`make check-external`・
 `make gl-capture-check`（基準の SHA とも比べ、違うコマは小さい差なら通す。同じ機械だけ）・`make bench B=gl-parity-cpu` と `make bench B=scene3d-cpu` の中央値を `gl-parity-cpu.tsv`・`scene3d.txt` と見比べる（時間は門にしない）。
 CPU の 3D の絵の一部は毎回のテストでも守る（engine_tools の `TestSoftRaster3dPinned`: 光・影・半球の光・霧・トゥーンの段の 32×32 の 2 枚の画素の SHA-256）。

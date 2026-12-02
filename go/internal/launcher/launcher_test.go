@@ -79,6 +79,23 @@ func TestRenderAllRunsSceneRenderAllHeadless(t *testing.T) {
 	}
 }
 
+func TestRenderAllEmptiesShotsDirAndKeepsGallery(t *testing.T) {
+	l, _, _ := newTestLauncher(t, "")
+	stale := filepath.Join(l.Root, "build", "shots", "gone.png")
+	kept := filepath.Join(l.Root, "gallery", "mine.png")
+	for _, p := range []string{stale, kept} {
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		os.WriteFile(p, []byte("x"), 0o644)
+	}
+	l.RenderAll(nil)
+	if _, err := os.Stat(stale); err == nil {
+		t.Error("前の回の build/shots/ の絵が残った")
+	}
+	if _, err := os.Stat(kept); err != nil {
+		t.Error("gallery/ の絵を消した")
+	}
+}
+
 func TestRenderPassesShotsJoinedBySpace(t *testing.T) {
 	l, calls, _ := newTestLauncher(t, "")
 	l.Render([]string{"title", "boss"}, nil)

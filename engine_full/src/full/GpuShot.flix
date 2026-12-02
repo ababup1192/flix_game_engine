@@ -1,4 +1,4 @@
-// GpuShot — 窓なしのゲームの 1 枚撮り（Studio の会話のプレビュー・bin/fge talk shot）を GPU で塗る。
+// GpuShot — 窓なしの 1 枚撮り（make render SHOT= の renderShots・Studio の会話のプレビューと bin/fge talk shot の shotOf）を GPU で塗る。
 // 塗る道は実機と同じ（App の view → Render.drawWith → render_gl の塗りのコア）で、行き先が窓ではなく
 // GpuOffscreen の描き先になるだけ（描き手は窓と同じ FLIX_GE_BACKEND で選び、既定は WebGPU）。device・フォント・テクスチャは
 // 最初の 1 枚で用意し、待ち受けの間持ち続ける。WebGPU が使えなければ GL で、GL も使えない所（画面の無い機械）では、
@@ -81,6 +81,55 @@ pub mod GpuShot {
                     case _ => soft(world)
                 }
             }
+        }
+
+    /// 窓サーバへ先に繋ぐ（renderShots を使う入口の頭で、AWT を使う前に 1 回呼ぶ。Off では何もしない）。
+    pub def connect(mode: Mode): Unit \ IO =
+        if (mode == Mode.Off) () else GlOffscreen.connect()
+
+    /// 場面の World と書く先の PNG のパスの組を、App の view で GPU に塗って書く（make render SHOT= の 1 枚・人と AI が見る絵）。
+    /// scale = design の何倍の画素で塗るか。session は全部を撮る間だけ開き、最後に閉じる。
+    /// 戻り値は書いたパスの列。Off・GPU が使えない・塗る途中の例外・WebGPU の誤りが 1 件以上の時は None
+    /// （Auto は理由を 1 行知らせる。呼ぶ側がその回を SoftRaster で描き直す）。On でそうなったら止める。
+    /// 入口の頭で connect(mode) を呼んでおく。
+    // WhyNot: shotOf のように device を持ち続けない — 1 回の描き出しは撮り終えたら JVM ごと終わり、持つ先が無い。
+    // WhyNot: WebGPU の誤りが出た絵を返さない — 誤りの出た命令は描かれず、欠けた絵を見て判断させてしまう。
+    pub def renderShots(mode: Mode, scale: Int32, app: App.App[w, ef], shots: List[(w, String)]):
+            Option[List[String]] \ (ef - GpuOffscreen.HandledEffects) + IO =
+        if (mode == Mode.Off) None
+        else match openSession(scale) {
+            case Err(why) => unavailable(mode, why)
+            case Ok(session) =>
+                println("[render] GPU で塗る（${GpuOffscreen.painterOf(session)}）");
+                let painted = try {
+                    Ok(paintAll(session, app, shots))
+                } catch {
+                    case e: Throwable => Err("塗る途中で例外: ${e.toString()}")
+                };
+                let (errors, last) = GpuOffscreen.errorsOf(session);
+                GpuOffscreen.close(session);
+                match painted {
+                    case Err(why)                => unavailable(mode, why)
+                    case Ok(_) if errors > 0     => unavailable(mode, "WebGPU の誤りが ${Int32.toString(errors)} 件（最後: ${last}）")
+                    case Ok(written)             => Some(written)
+                }
+        }
+
+    def paintAll(session: GpuOffscreen.Session, app: App.App[w, ef], shots: List[(w, String)]):
+            List[String] \ (ef - GpuOffscreen.HandledEffects) + IO =
+        let (_, written) = shots |> List.foldLeft((acc, shot) -> {
+            let (cache, paths) = acc;
+            let (world, path) = shot;
+            let next = GpuOffscreen.handle(session, () -> App.Internal.Paint.paintOnce(app, world, cache));
+            (next, writeFastPng(GpuOffscreen.readImage(session), path) :: paths)
+        }, (App.Internal.Paint.freshTileCache(), Nil));
+        List.reverse(written)
+
+    def unavailable(mode: Mode, why: String): Option[a] \ IO =
+        if (mode == Mode.On) bug!("FGE_GPU=on だが GPU で塗れない: ${why}")
+        else {
+            println("[render] GPU で塗れない: ${why} — SoftRaster で塗る（FGE_GPU=off で初めから SoftRaster）");
+            None
         }
 
     def openSession(scale: Int32): Result[String, GpuOffscreen.Session] \ IO =

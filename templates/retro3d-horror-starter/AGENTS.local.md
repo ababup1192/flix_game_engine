@@ -39,4 +39,4 @@ sync で AGENTS.md に入るので、重複して書かない。書いたら eng
 
 - Doc は保存すると走っているゲームにその場で映る。校舎の glb と layout.json だけは起動し直す。
 - ゲームが読むのは束（`assets/school/bundle/*.glb`）。元の glb か `layout.json` を替えたら `bin/fge task bundles`（`bin/fge task bundles-check`（macOS と Linux は `make bundles-check` も） で束が古くないかを見る）。
-- 描き出し（`make render` / `render-all`）は CPU で描く。
+- 見る 1 枚（`make render SHOT=`）は GPU で塗る（GPU が無ければ CPU）。比べる全場面（`render-all`）は CPU で描く。

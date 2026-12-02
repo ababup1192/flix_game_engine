@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # baseline-check.sh — 今の描き出しの結果を基準（bench/baseline/<版>/）と比べる。違いがあれば exit 1。
 #
-#   bin/baseline-check.sh <基準のフォルダ> <gl-parity のログ> [--gallery] [--gallery-base <フォルダ>] [--only-2d] [--only-known]
+#   bin/baseline-check.sh <基準のフォルダ> <gl-parity のログ> [--shots] [--shots-base <フォルダ>] [--only-2d] [--only-known]
 #                         [--compare-max <控えのフォルダ>]
 #
 # 先に流しておく物（make baseline-check が順に流す）: make gl-parity（ログを渡す）・FGE_RENDER_CACHE=off make bench B=scene3d-still。
-#   --gallery               テンプレの gallery/*.png（make render-all の後）も reference-gallery.sha256 と比べる
-#   --gallery-base <フォルダ> gallery の基準の reference-gallery.sha256 を <基準のフォルダ> でなくこのフォルダから読む（--gallery と一緒に）
+#   --shots                 テンプレの比べる描き出し（build/shots/*.png・make render-all の後）も reference-gallery.sha256 と比べる
+#   --shots-base <フォルダ>  その基準の reference-gallery.sha256 を <基準のフォルダ> でなくこのフォルダから読む（--shots と一緒に）
+#                           （--gallery・--gallery-base は古い名前。同じ物として受ける）
 #   --only-2d               ログの [parity3d] の名前の行（3D の場面を持つ scene）と E 段階の行（3D の式）を、基準と今の両方から除いて比べる。
 #                           CPU と GL の絵の SHA も [parity3d] の名前の物を除き、3D の部屋の room.png は比べない
 #   --only-known            基準に無い名前の行と絵は飛ばす（基準を撮った後で足した scene を比べない）
@@ -16,7 +17,7 @@
 # 比べる物と強さ:
 #   gl-parity の行      … 場面ごとの「一致 / 差 N px」が基準と同じか（減った行も違いとして落とす。良くなったなら基準と上限を取り直す合図）
 #                         式の行（E 段階）は基準と比べず並べて見せ、上限を超えた行があれば落とす（測った差の値は GPU ごとに違う）
-#   CPU の絵の SHA-256  … gl-parity の soft/・3D の部屋の room.png・テンプレの gallery は GPU に依らないので、同じ JDK・同じ CPU の種類なら違えば退行
+#   CPU の絵の SHA-256  … gl-parity の soft/・3D の部屋の room.png・テンプレの build/shots は GPU に依らないので、同じ JDK・同じ CPU の種類なら違えば退行
 #                         （Math.sin などは JIT の組み込みで 1 ulp ずれてよいので、JDK や CPU の種類を替えた時は取り直す）
 #   GL の絵の SHA-256   … gl-parity の gl/ は同じ機械でだけ比べられるので、違いは数えて知らせるだけ（exit を変えない）
 #
@@ -26,15 +27,15 @@
 set -euo pipefail
 
 engine=$(cd "$(dirname "$0")/.." && pwd)
-usage="usage: $0 <基準のフォルダ> <gl-parity のログ> [--gallery] [--gallery-base <フォルダ>] [--only-2d] [--only-known] [--compare-max <フォルダ>]"
+usage="usage: $0 <基準のフォルダ> <gl-parity のログ> [--shots] [--shots-base <フォルダ>] [--only-2d] [--only-known] [--compare-max <フォルダ>]"
 if [ $# -lt 2 ]; then echo "$usage" >&2; exit 2; fi
 base=$1 parity_log=$2
 shift 2
 gallery=0 gallery_base="" only_2d=0 only_known=0 compare_max=""
 while [ $# -gt 0 ]; do
 	case $1 in
-		--gallery) gallery=1 ;;
-		--gallery-base) [ $# -ge 2 ] || { echo "$usage" >&2; exit 2; }; gallery_base=$2; shift ;;
+		--shots | --gallery) gallery=1 ;;
+		--shots-base | --gallery-base) [ $# -ge 2 ] || { echo "$usage" >&2; exit 2; }; gallery_base=$2; shift ;;
 		--only-2d) only_2d=1 ;;
 		--only-known) only_known=1 ;;
 		--compare-max) [ $# -ge 2 ] || { echo "$usage" >&2; exit 2; }; compare_max=$2; shift ;;
@@ -42,7 +43,7 @@ while [ $# -gt 0 ]; do
 	esac
 	shift
 done
-if [ -n "$gallery_base" ] && [ "$gallery" = 0 ]; then echo "--gallery-base は --gallery と一緒に使う" >&2; exit 2; fi
+if [ -n "$gallery_base" ] && [ "$gallery" = 0 ]; then echo "--shots-base は --shots と一緒に使う" >&2; exit 2; fi
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 failed=0
@@ -151,12 +152,15 @@ if [ "$gallery" = 1 ]; then
 	gallery_from=${gallery_base:-$base}
 	grep -v '^#' "$gallery_from/reference-gallery.sha256" > "$tmp/gallery-base"
 	for t in $(awk '{ split($2, p, "/"); print p[1] }' "$tmp/gallery-base" | sort -u); do
-		(cd "$engine/templates/$t/gallery" && shasum -a 256 *.png | sed "s|  |  $t/|")
+		# 古い版の SceneRender が書いた gallery/ が新しければそちら（go/internal/shotsdir.Pick と同じ選び方）。
+		shots=$(cd "$engine/templates/$t" && dirname "$(ls -t build/shots/*.png gallery/*.png 2>/dev/null | head -n 1)")
+		[ "$shots" = . ] && shots=build/shots
+		(cd "$engine/templates/$t/$shots" && shasum -a 256 *.png | sed "s|  |  $t/|")
 	done > "$tmp/gallery-now"
 	if diff -u "$tmp/gallery-base" "$tmp/gallery-now" > "$tmp/gallery-diff"; then
-		echo "[baseline] テンプレの gallery: 基準（${gallery_from}）とバイト一致（$(wc -l < "$tmp/gallery-now" | tr -d ' ') 枚）"
+		echo "[baseline] テンプレの build/shots: 基準（${gallery_from}）とバイト一致（$(wc -l < "$tmp/gallery-now" | tr -d ' ') 枚）"
 	else
-		echo "[baseline] テンプレの gallery が基準（${gallery_from}）と違う:"; grep '^[-+][0-9a-f]' "$tmp/gallery-diff"; failed=1
+		echo "[baseline] テンプレの build/shots が基準（${gallery_from}）と違う:"; grep '^[-+][0-9a-f]' "$tmp/gallery-diff"; failed=1
 	fi
 fi
 

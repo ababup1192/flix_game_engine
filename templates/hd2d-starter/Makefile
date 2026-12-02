@@ -1,8 +1,8 @@
 # ゲーム開発の入口。
 #   make        … ゲームを起動する（ウィンドウが開く・矢印キーか WASD で歩く・Esc で終了の確認）
 #   make help   … 共通の口の一覧（run / test / check / 描き出し / status …）
-#   make render SHOT=<場面> … 1 枚だけ debug/<場面>.png へ描き出す（CPU で描くので 1 枚 10 秒ほど）
-#   make render-all          … 全部 gallery/ へ描き出す
+#   make render SHOT=<場面> … 1 枚だけ debug/<場面>.png へ描き出す（GPU が既定で数秒・CPU に固定は FGE_GPU=off）
+#   make render-all          … 比べる全場面を build/shots/ へ描き出す（CPU・決定的。reference-check が読む・人は見ない）
 #   make flow FLOW=e2e/walk.flow … 画面なしで歩きの手順を流す
 #
 # 描き方の重さは環境変数で差し替える: make run SHADOW_MAP=2048 DOF=0 POST=0

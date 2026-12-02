@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// JobKindVideo は /hello の job= 行で動画の入口を表す字。
+// JobKindVideo は /hello の job= 行で GPU で塗りうる入口（動画・App.Headless.gpuJob の見る 1 枚）を表す字。
 const JobKindVideo = "video"
 
 // Job は常駐が受ける入口 1 つ。
@@ -174,7 +174,7 @@ type Want struct {
 
 // Judge は /hello を見て、常駐に頼むか・落とすかと、その訳を返す。
 //
-// WhyNot: 動画の入口を FGE_GPU=off の時しか送らないのは、GPU で塗る入口を常駐の糸で
+// WhyNot: GPU で塗る入口（動画・見る 1 枚）を FGE_GPU=off の時しか送らないのは、GPU で塗る入口を常駐の糸で
 // 流すと GL を開けない（GL は主スレッドの 1 本だけ。設計 3.3）ため。
 func Judge(h Hello, w Want) (Verdict, string) {
 	if w.Manifest == "" {
@@ -198,7 +198,7 @@ func Judge(h Hello, w Want) (Verdict, string) {
 		return Refuse, w.Entry + " は常駐の入口の束に無い"
 	}
 	if job.Kind == JobKindVideo && w.Env["FGE_GPU"] != "off" {
-		return Refuse, w.Entry + " は動画の入口（FGE_GPU=off の時だけ常駐で流す）"
+		return Refuse, w.Entry + " は GPU で塗る入口（動画・見る 1 枚。FGE_GPU=off の時だけ常駐で流す）"
 	}
 	return Use, ""
 }

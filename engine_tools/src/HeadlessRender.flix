@@ -1,4 +1,4 @@
-// HeadlessRender — ギャラリーを描き出す共通配管。描画コマンド列を PNG に、
+// HeadlessRender — 場面を PNG・GIF に描き出す共通配管（比べる全場面 make render-all・動画のコマ）。描画コマンド列を PNG に、
 // フレーム列を GIF＋コマ別 PNG に描き出し、ReferenceSite 用のフィルムストリップ情報を返す。
 //
 // 各ゲームは「1回だけ宣言する設定（RenderConfig）」と「World → 描画コマンドへの投影」だけ用意すれば、
@@ -54,9 +54,14 @@ pub mod HeadlessRender {
         { design = { x = 640.0, y = 360.0 }, scale = 2,
           background = { r = 0.0, g = 0.0, b = 0.0 },
           texturePath = Map.empty(), generated = Nil, fontTtf = "", fontAtlas = blankAtlas(),
-          outDir = "gallery", frameW = 640, frameH = 360,
+          outDir = shotsDir(), frameW = 640, frameH = 360,
           gifDelayMs = 66, gifFps = 15,
           shapeAntialias = true, textAntialias = true }
+
+    /// 比べる全場面の描き出し（make render-all・SoftRaster で決定的）の置き場。reference-check・reference-update・render-budget・
+    /// make compare がここを読む。人が見る 1 枚（make render SHOT=）は debug/ へ書く。
+    // WhyNot: ゲームの根の直下（gallery/）に置かない — 人が開いて見る置き場に見え、見る 1 枚（GPU）と比べる描き出し（CPU）が混ざる。
+    pub def shotsDir(): String = "build/shots"
 
     /// 字の無いフォントアトラス（defaults の落ち先）。文字を描くなら呼ぶ側が
     /// HeadlessFont.buildUiAtlas などで作った物を載せる。
@@ -68,7 +73,7 @@ pub mod HeadlessRender {
     /// 「名前 → PNG パス」の表を返す。RenderConfig#texturePath にそのまま入れられる。
     ///
     /// 実機は画素をそのまま GPU へ上げられるが、生成（SoftRaster）はファイルからしか
-    /// 絵を読めない。この差をゲームごとに埋めていると、生成し忘れた絵だけが gallery で
+    /// 絵を読めない。この差をゲームごとに埋めていると、生成し忘れた絵だけが描き出しで
     /// 消えてスナップショットが実機を守れなくなる — だから配管はここが持つ。
     pub def imagePngs(outDir: String,
                       images: List[{ name = String, width = Int32, height = Int32,

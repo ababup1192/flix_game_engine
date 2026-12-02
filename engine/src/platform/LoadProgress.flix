@@ -125,7 +125,7 @@ pub mod LoadProgress {
     /// 知らせを捨て、仕事を順に回す handler（headless の描き出し・動画・テスト・flow の再生）。
     /// imageDecoder を受け取ると止まる（絵を解くなら HeadlessLoad.handle）。
     // WhyNot: runNoop のデコーダーを Err にしない — ゲームの読み込みは絵が読めないと既定値で続けるので、
-    // コンパイルは通ったまま e2e・動画・gallery から部品が黙って消える。
+    // コンパイルは通ったまま e2e・動画・比べる描き出しから部品が黙って消える。
     pub def runNoop(f: Unit -> a \ ef): a \ (ef - LoadProgress) + IO =
         run f() with handler LoadProgress {
             def report(_phase, _done, _total, k) = k(())

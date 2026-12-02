@@ -267,7 +267,7 @@ func Create(r Request, d Deps) error {
 	if err := copyTemplate(tplDir, r.Game); err != nil {
 		return err
 	}
-	for _, sub := range []string{"gallery", "reference", "debug", "atelier"} {
+	for _, sub := range []string{"reference", "debug", "atelier"} {
 		if err := os.MkdirAll(filepath.Join(r.Game, sub), 0o755); err != nil {
 			return err
 		}

@@ -15,10 +15,10 @@ import (
 // 子の出力は端末へそのまま流す。
 
 const launchUsage = `使い方（ゲームの根で）:
-  bin/fge run [SHOT=<場面>] [K=V…]        ゲームを起動する（SHOT はギャラリーの 1 枚と同じ World から F8 で止めた状態で開く）
+  bin/fge run [SHOT=<場面>] [K=V…]        ゲームを起動する（SHOT は描き出しの 1 枚と同じ World から F8 で止めた状態で開く）
   bin/fge debug [K=V…]                    保存即反映（watchFile）と F8 を有効にして起動する
-  bin/fge render <場面>… [K=V…]           1 枚ずつ debug/<場面>.png へ描き出す
-  bin/fge render --all [K=V…]             全部 gallery/ へ描き出す（決定的）
+  bin/fge render <場面>… [K=V…]           見る 1 枚ずつ debug/<場面>.png へ GPU で塗る（FGE_GPU=off で CPU）
+  bin/fge render --all [K=V…]             比べる全場面を build/shots/ へ描き出す（CPU・決定的）
   bin/fge render --list                   場面の名前（project.json の shots）
   bin/fge headless <Mod.entry> [K=V…]     ヘッドレスの入口を 1 つ流す（K=V は環境変数）
   bin/fge task [<名前> [K=V…]]            project.json の tasks を流す（名前なしで一覧）
@@ -29,7 +29,7 @@ const launchUsage = `使い方（ゲームの根で）:
 func init() {
 	register("run", "ゲームを起動する（make run。SHOT=<場面> で F8 で止めた場面から）", launchCmd(runPlay(false)))
 	register("debug", "保存即反映と F8 を有効にして起動する（make debug）", launchCmd(runPlay(true)))
-	register("render", "場面を描き出す: <場面>… は debug/・--all は gallery/（make render・render-all）", launchCmd(runRender))
+	register("render", "場面を描き出す: <場面>… は debug/・--all は build/shots/（make render・render-all）", launchCmd(runRender))
 	register("headless", "ヘッドレスの入口を 1 つ流す: <Mod.entry> [K=V…]（make の HEADLESS_RUN と同じ）", launchCmd(runHeadless))
 	register("task", "project.json の tasks（ゲーム固有の作業）を流す: <名前> [K=V…]・名前なしで一覧", launchCmd(runTask))
 	register("lint-flixlint", "lint/rules.flix の規則を型つきの AST で見る（make lint-flixlint・FLIXLINT_STAGE=typed）", launchCmd(func(l *launcher.Launcher, args []string) int {
@@ -103,8 +103,8 @@ func runRender(l *launcher.Launcher, args []string) int {
 		delete(vars, "SHOT")
 	}
 	if len(shots) == 0 {
-		fmt.Fprintln(os.Stderr, "使い方: bin/fge render <場面>…   1 枚ずつ debug/<場面>.png へ描き出す")
-		fmt.Fprintln(os.Stderr, "        bin/fge render --all     全部 gallery/ へ描き出す")
+		fmt.Fprintln(os.Stderr, "使い方: bin/fge render <場面>…   見る 1 枚ずつ debug/<場面>.png へ GPU で塗る（FGE_GPU=off で CPU）")
+		fmt.Fprintln(os.Stderr, "        bin/fge render --all     比べる全場面を build/shots/ へ描き出す")
 		if len(l.Project.Shots) > 0 {
 			fmt.Fprintf(os.Stderr, "  場面: %s\n", strings.Join(l.Project.Shots, " "))
 		}

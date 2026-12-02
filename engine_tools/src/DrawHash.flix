@@ -318,7 +318,7 @@ pub mod DrawHash {
         putSkyIrradiance(out, e)
 
     /// 景色の拡散の光の割合と渡した係数（割合 0 は何も書かない）。絵から求めた係数は絵の中身の鍵で足りる。
-    // WhyNot: 割合 0 の時も書かない — 景色の拡散を使わない場面の鍵の字を変えない（gallery の PNG を塗り直さない）。
+    // WhyNot: 割合 0 の時も書かない — 景色の拡散を使わない場面の鍵の字を変えない（比べる描き出しの PNG を塗り直さない）。
     def putSkyIrradiance(out: DataOutputStream, e: Scene3d.EnvironmentMap): Unit \ IO =
         let k = Scene3d.skyContributionOf(e);
         if (k <= 0.0) ()
@@ -409,7 +409,7 @@ pub mod DrawHash {
             putStr(out, ToString.toString(colorSpace));
             putF(out, intensity);
             out.writeInt(maxLevels);
-            // WhyNot: 絵の全部の矩形（既定）を書かない — 矩形を足す前の lightmap の物の鍵の字を保つ（gallery の PNG を塗り直させない）。
+            // WhyNot: 絵の全部の矩形（既定）を書かない — 矩形を足す前の lightmap の物の鍵の字を保つ（比べる描き出しの PNG を塗り直させない）。
             if (Scene3d.Internal.LightmapRect.isWhole(uvRect)) ()
             else { out.writeByte(0x52); putF(out, uvRect#position#x); putF(out, uvRect#position#y); putF(out, uvRect#size#x); putF(out, uvRect#size#y) }
     }

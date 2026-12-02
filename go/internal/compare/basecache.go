@@ -217,7 +217,7 @@ func collectCached(o Options, s *side) {
 			}
 		}
 	} else {
-		collect(s.images, filepath.Join(s.dir, "gallery"), ".png", time.Time{}, false)
+		collect(s.images, filepath.Join(s.dir, pickShots(s.dir, nil)), ".png", time.Time{}, false)
 	}
 	for _, sheet := range []string{"sounds.png", "music.png"} {
 		if p := filepath.Join(s.dir, "debug", sheet); isFile(p) {

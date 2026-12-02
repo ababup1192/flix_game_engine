@@ -236,7 +236,7 @@ SoftRaster は `DrawCmd` を CPU で描くだけで GPU を知らない。retain
 |------|------|---------|-------------|
 | 本番描画（GL） | DrawCmd + StaticRangeCmd | あり | **retained 提出に変更** |
 | スナップショット（`make test-fe_rogue`） | DrawCmd → SoftRaster | なし | **変更なし。だが retained を通らない = retained の退行を検知できない** |
-| 生成（gallery PNG） | DrawCmd → SoftRaster | なし | 変更なし |
+| 比べる描き出し（`build/shots/` の PNG） | DrawCmd → SoftRaster | なし | 変更なし |
 
 - **訂正（v1 の誤り）**: 「スナップショット 1165/0 で安全」は誤り。1165/0 は **fe_rogue を壊していないことの確認**であって、retained（GL 経路の変更）の安全を何も担保しない。C1 の z 順破綻はまさに GL 経路で起きるので SoftRaster スナップショットは素通しする。
 - retained を使うのは dungeon（別リポ `flix_ge_dungeon`）で、`make test-fe_rogue` は fe_rogue のもの。**retained の絵を守るスナップショットは現状どこにも無い（§4.3 で対策）。**

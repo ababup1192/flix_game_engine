@@ -42,9 +42,9 @@ func git(t *testing.T, dir string, args ...string) {
 	}
 }
 
-// 描き出しの代わりに src/ の PNG を gallery/ へ写すだけのゲーム。
+// 描き出しの代わりに src/ の PNG を build/shots/ へ写すだけのゲーム。
 const makefile = `render-all:
-	mkdir -p gallery && cp src/*.png gallery/
+	mkdir -p build/shots && cp src/*.png build/shots/
 gallery-sounds:
 	@true
 `
@@ -104,6 +104,40 @@ func TestCompareFindsChangedImageAndCleansUp(t *testing.T) {
 	out, _ := exec.Command("git", "-C", game, "worktree", "list").Output()
 	if strings.Count(string(out), "\n") != 1 {
 		t.Fatalf("基準の worktree が残った:\n%s", out)
+	}
+}
+
+// 古い版（BASE）は gallery/ に書き、今の版は build/shots/ に書く。両方を同じ名前で突き合わせる。
+func TestCompareReadsLegacyGalleryOnTheBaseSide(t *testing.T) {
+	game := t.TempDir()
+	git(t, game, "init", "-q")
+	legacy := strings.ReplaceAll(makefile, "build/shots", "gallery")
+	os.WriteFile(filepath.Join(game, "Makefile"), []byte(legacy), 0o644)
+	os.WriteFile(filepath.Join(game, "flix.toml"),
+		[]byte(`"github:ababup1192/flix_game_engine" = { version = "0.1.0" }`+"\n"), 0o644)
+	writePNG(t, filepath.Join(game, "src", "same.png"), color.RGBA{255, 255, 255, 255})
+	writePNG(t, filepath.Join(game, "src", "moved.png"), color.RGBA{255, 0, 0, 255})
+	git(t, game, "add", ".")
+	git(t, game, "commit", "-qm", "base")
+	os.WriteFile(filepath.Join(game, "Makefile"), []byte(makefile), 0o644)
+	writePNG(t, filepath.Join(game, "src", "moved.png"), color.RGBA{0, 0, 255, 255})
+	os.WriteFile(filepath.Join(game, "local.mk"), []byte("ENGINE := "+fakeEngine(t)+"\n"), 0o644)
+
+	code := Run([]string{"--base", "HEAD"}, Options{
+		Game: game, Out: io.Discard, Err: io.Discard,
+		HeavyOpts: heavy.Options{Lock: filepath.Join(t.TempDir(), "lock"), Err: io.Discard},
+	})
+	if code != 0 {
+		t.Fatalf("compare が %d で終わった", code)
+	}
+	report, err := os.ReadFile(filepath.Join(game, "debug", "compare", "report.tsv"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"image\tsame.png\tsame", "image\tmoved.png\tdiff"} {
+		if !strings.Contains(string(report), want) {
+			t.Fatalf("report.tsv に %q がない:\n%s", want, report)
+		}
 	}
 }
 

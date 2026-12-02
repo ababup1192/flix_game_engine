@@ -1,9 +1,9 @@
-// SceneRender — ゲーム画面を画面なしで CPU（SoftRaster）の PNG に生成する（スナップショット比較用）。
-// 実行: make render-all → gallery/<場面>.png
-//       make render SHOT=title → debug/title.png（1 枚だけ）
-// 描くのは実機と同じ View.frame（3D の場面）に View.postOf（ポストプロセス）を掛け、View.hud（終了の確認の窓）を重ねた物。
+// SceneRender — ゲーム画面を画面なしで PNG に描き出す。
+// 実行: make render SHOT=title → debug/title.png（見る 1 枚。GPU で実機と同じ道で塗る・GPU が無ければ CPU）
+//       make render-all → build/shots/<場面>.png（比べる全場面。CPU（SoftRaster）で決定的に描く）
+// CPU で描くのは実機と同じ View.frame（3D の場面）に View.postOf（ポストプロセス）を掛け、View.hud（終了の確認の窓）を重ねた物。
 mod SceneRender {
-    use fge::{App, Color, Filmstrip, HeadlessFont, HeadlessRender, PostStack, Render, Scene3d}
+    use fge::{App, Color, Filmstrip, GpuShot, HeadlessFont, HeadlessRender, PostStack, Render, Resources, Scene3d}
 
     import java.awt.image.BufferedImage
     import java.io.File
@@ -29,18 +29,22 @@ mod SceneRender {
 
     /// 常駐（App.Headless.serveJobs）が /run で流す入口の束。
     pub def jobs(): List[App.Headless.Job] =
-        App.Headless.job("SceneRender", "one", req -> oneJob(req)) ::
+        App.Headless.gpuJob("SceneRender", "one", req -> oneJob(req)) ::
         App.Headless.job("SceneRender", "all", req -> allJob(req)) :: Nil
 
-    /// 全部の場面を gallery/ へ生成し、PNG のパス列を返す — 走行中のゲームへの POST /render（Main の App.onRenderRequest）もこれを呼ぶ。
-    pub def allShots(): List[String] \ IO = shotsInto("gallery", _ -> true)
+    /// 全部の場面を比べる描き出しの置き場（HeadlessRender.shotsDir）へ生成し、PNG のパス列を返す — 走行中のゲームへの POST /render（Main の App.onRenderRequest）もこれを呼ぶ。
+    pub def allShots(): List[String] \ IO = shotsInto(HeadlessRender.shotsDir(), _ -> true)
 
     /// SHOT で指した場面だけを debug/ へ生成する（スナップショットを汚さない）。
     pub def one(): Unit \ IO = App.Headless.exitWith(oneJob(App.Headless.requestFromProcess()))
 
     /// SceneRender.one の中身（常駐の /run からも呼ぶ）。env は要求の表（App.Headless.envOf）だけを読む。
+    /// GPU（FGE_GPU。既定は GPU を試し、使えなければ CPU）で実機と同じ App の view を塗る。
     def oneJob(req: App.Headless.Request): Int32 \ IO =
-        let wanted = Map.getWithDefault("SHOT", "", App.Headless.envOf(req)) |> String.splitOn(substr = " ")
+        let env = App.Headless.envOf(req);
+        let mode = GpuShot.modeOf(env);
+        GpuShot.connect(mode);
+        let wanted = Map.getWithDefault("SHOT", "", env) |> String.splitOn(substr = " ")
             |> List.map(String.trim) |> List.filter(n -> not String.isEmpty(n));
         let known = List.toSet(Shots.names());
         let unknown = wanted |> List.filter(n -> not Set.memberOf(n, known));
@@ -50,15 +54,27 @@ mod SceneRender {
             1
         } else {
             let picked = List.toSet(wanted);
-            discard shotsInto("debug", n -> Set.memberOf(n, picked));
+            let res = loadRes();
+            discard (new File("debug")).mkdirs();
+            let shots = Shots.names() |> List.filter(n -> Set.memberOf(n, picked))
+                |> List.filterMap(name -> Shots.worldOf(name, res) |> Option.map(w -> (name, w)));
+            let painted = GpuShot.renderShots(mode, 1, Game.app(res),
+                shots |> List.map(nw -> { let (name, w) = nw; (Resources.of(res, w), "debug/${name}.png") }));
+            match painted {
+                case Some(paths) =>
+                    shots |> List.forEach(nw -> { let (name, w) = nw; App.Headless.writeShotRecord("debug", name, Some(E2e.fingerprint(res, w))) });
+                    paths |> List.forEach(path -> println("rendered: ${path}"))
+                case None => discard shotsWith(res, "debug", n -> Set.memberOf(n, picked))
+            };
             0
         }
 
     /// keep が真を返す場面だけを outDir へ生成し、そのファイルパス列を返す。
-    def shotsInto(outDir: String, keep: String -> Bool): List[String] \ IO =
+    def shotsInto(outDir: String, keep: String -> Bool): List[String] \ IO = shotsWith(loadRes(), outDir, keep)
+
+    def shotsWith(res: Res.Res, outDir: String, keep: String -> Bool): List[String] \ IO =
         discard (new File(outDir)).mkdirs();
         let atlas = HeadlessFont.buildUiAtlas(ttf(), ttf());
-        let res = loadRes();
         let cfg = { design = View.size(), scale = 1, background = Color.rgb(0.0, 0.0, 0.0), fontTtf = ttf(), fontAtlas = atlas,
                     outDir = outDir, frameW = Float64.round(View.size()#x) |> Float64.tryToInt32 |> Option.getWithDefault(1280),
                     frameH = Float64.round(View.size()#y) |> Float64.tryToInt32 |> Option.getWithDefault(720) | HeadlessRender.defaults() };
@@ -79,7 +95,7 @@ mod SceneRender {
 
     /// 1 枚を outDir/<name>.png へ書く。title だけ View.size() で描いてから titleSize() へ面積の平均で縮める。
     // WhyNot: title の 1280×720 を renderImageFull（キャッシュを通さない口）で描かない — warm でも毎回塗り直しになる。
-    // 作業用の置き場（build/）へ renderPngFull で書けば描き出しのキャッシュから写せる。gallery/ へは置かない
+    // 作業用の置き場（build/）へ renderPngFull で書けば描き出しのキャッシュから写せる。比べる描き出しの置き場（HeadlessRender.shotsDir）へは置かない
     // （title だけ値段の記録（items.tsv）が増え、絵の値段の検査の対象が変わる）。
     def writeShot(cfg: HeadlessRender.RenderConfig, scene: HeadlessRender.Scene, name: String): Unit \ IO =
         if (name == "title") {

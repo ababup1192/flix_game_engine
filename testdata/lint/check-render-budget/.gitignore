@@ -1,0 +1,2 @@
+# 見本の偽ゲームは比べる描き出しを repo/build/shots/ に置く（根の build/ の除外を外す）
+!*/repo/build/

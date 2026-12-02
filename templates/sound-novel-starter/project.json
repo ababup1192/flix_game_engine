@@ -189,7 +189,7 @@
       {
         "id": "shots",
         "pattern": "assets/novel.shots.json",
-        "title": "描き出しの場面（make render の SHOT とギャラリーの並び）",
+        "title": "描き出しの場面（make render の SHOT と Studio のギャラリーの並び）",
         "role": "tuning",
         "schema": "assets/shots.schema.json"
       },

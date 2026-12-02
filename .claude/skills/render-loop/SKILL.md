@@ -6,7 +6,8 @@ allowed-tools: Read, Grep, Glob, Bash, Edit, Write
 
 # 絵の開発ループ（生成）
 
-決定的な場面をヘッドレス生成で `debug/` に生成し（スナップショットの外）、目視で批評 → 修正 → 再生成を回す。
+直した場面を `make render SHOT=<場面>` で `debug/` に撮り（GPU が既定・実機と同じ App の view を塗る）、目視で批評 → 修正 → 撮り直しを回す。
+動きを見る時はその場面の動画かテープ。全場面を眺める口は無い（見る物は欲しい分だけ撮る）。
 
 ## 見る前に数値（bench → img-digest → 目視の順）
 
@@ -16,24 +17,25 @@ allowed-tools: Read, Grep, Glob, Bash, Edit, Write
    digest も目視も要らない
 2. 不一致の名前が出た時だけ、その名前を渡して数値で当たりを付ける:
    ```
-   bin/fge digest reference/ gallery/ battle.png   # 名前を挙げた絵だけ要約
+   bin/fge digest reference/ build/shots/ battle.png   # 名前を挙げた絵だけ要約
    bin/fge digest old.png new.png               # 2 枚だけ比べる
    ```
    差分画素率・変化した領域・色数・明るさが数行で出る
 3. **画像を開くのは最終確認の 1 回だけ**
 
 - 機械的リファクタ（分割・Doc 化）は「前後の PNG バイト一致」で見た目不変を証明する
-- リグレッション防護はリファレンス画像（`gallery/` vs `reference/` のバイト比較）に任せる
+- リグレッション防護はリファレンス画像（`make render-all` が CPU で描く `build/shots/` と `reference/` のバイト比較）に任せる。
+  `build/shots/` は比べるための置き場で、人は見ない（docs/headless-render-recipe.md）
 
 ## 描き出すのは触った 1 枚だけ
 
-ゲーム側（テンプレ側）の描き出しは 3 つに分かれている。**既定の手は「1 枚だけ」**:
+ゲーム側（テンプレ側）の描き出しは 3 つに分かれている。**既定の手は「1 枚だけ」**（GPU で数秒。CPU に固定は `FGE_GPU=off`）:
 
 | やりたいこと | コマンド |
 |---|---|
 | 直した場面 1 枚だけ | `make render SHOT=title` |
-| 何枚か | `make render SHOT="title walk clear"` |
-| 全部（リファレンス画像と突き合わせる直前） | `make render-all` |
+| 何枚か | `make render SHOT="title walk clear"`（1 回の JVM で並べて撮る） |
+| 比べる全場面（リファレンス画像と突き合わせる直前・CPU・`build/shots/`） | `make render-all` |
 
 素の `make render` は使い方を出して失敗する。**どの場面を見たいかは自分で決めてから打つ。**
 
@@ -66,12 +68,14 @@ engine リポでテンプレを横断するときも同じで、ルートの `ma
 
 ## 直したら前後を並べて見せる
 
-`make diff DIR=<game>`。変わった絵だけ `debug/diff/` に「左=前・右=後」で生成できる。
+`make diff DIR=<game>`（またはゲームの `make compare BASE=<ref>`）。変わった絵だけ `debug/diff/` に「左=前・右=後」で生成できる。
+どちらも CPU の絵どうしを並べる。`make render SHOT=` の見る 1 枚（GPU）は字と縁の画素が少し違う（docs/backend-parity.md）ので、
+前後の比べには見る 1 枚を混ぜない。
 **ファイル名を並べるだけにしない** — 人が 2 枚を切り替えて差を探す羽目になる。
 
 **画素の差が出たら、入れる前に止めて報告する。** 狙っていない場面の差は退行かもしれない。人が「その差でよい」と言ってから
 `make reference-update` で SHA256SUMS.txt を直し、直しと同じコミットに入れる（これが意図した差のマーカー）。
-前のコミットの後に描き出した gallery がリファレンスと違うのに SHA256SUMS.txt を入れずにコミットすると、pre-commit が止める。
+前のコミットの後に描き出した比べる絵（`build/shots/`）がリファレンスと違うのに SHA256SUMS.txt を入れずにコミットすると、pre-commit が止める。
 
 ## ループ GIF を生成したら継ぎ目を確かめる
 
@@ -86,7 +90,7 @@ engine リポでテンプレを横断するときも同じで、ルートの `ma
 docs/headless-render-recipe.md。リファレンス画像の更新は `make -C templates/<name> reference-update`（bin/reference-update.sh）、
 比較は `make -C templates/<name> reference-check`（bin/reference-check.sh）。git に入るのは SHA256SUMS.txt と title.png だけ。
 守ることは 2 つ: 調整中の画は `debug/` 行きの別 entrypoint に分けてリファレンス画像を汚さない・
-テストは検証だけ（描き出しは `SceneRender.all` の仕事）。
+テストは検証だけ（描き出しは `SceneRender.all` の仕事）。見る 1 枚を GPU で撮る `oneJob` の形も同じ文書にある。
 
 ## 3D と post process は途中の Pass の絵で切り分ける
 
@@ -99,7 +103,7 @@ docs/headless-render-recipe.md。リファレンス画像の更新は `make -C t
 
 ```
 - [ ] 1. 壊れている物（落ちる・黒い穴・スナップショット退行）が無いか見た。あれば聴かずに直す
-- [ ] 2. 直す場面を 1 枚だけ描き出して目視した（make -C <game> render SHOT=<場面名>）
+- [ ] 2. 直す場面を 1 枚だけ撮って目視した（make -C <game> render SHOT=<場面名>・動きは動画かテープ）
 - [ ] 3. 候補を 3 つまでに絞って人に出した（1 つ 1 行 + 絵か再現手順）
 - [ ] 4. 選ばれた 1 つだけを直した（他に手を広げていない）
 - [ ] 5. make diff DIR=<game> で前後を並べて見せた

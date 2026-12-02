@@ -1,6 +1,6 @@
 package reference
 
-// What: update が作る SHA256SUMS.txt と ITEMS.tsv の形（shasum -a 256 と同じ・名前はバイト順・gallery の名前だけ）、
+// What: update が作る SHA256SUMS.txt と ITEMS.tsv の形（shasum -a 256 と同じ・名前はバイト順・描き出しの名前だけ）、
 // check が増えた絵・消えた絵・中身の違う絵を落とし、一致すれば絵の値段の判定まで流すこと、BUDGET=accept の扱い。
 
 import (
@@ -60,9 +60,9 @@ func deps(f *fakeFge) (Deps, *strings.Builder) {
 
 func TestUpdateWritesShasumFormatInByteOrder(t *testing.T) {
 	dir := t.TempDir()
-	put(t, dir, "gallery/b.png", "B")
-	put(t, dir, "gallery/A.png", "A")
-	put(t, dir, "gallery/b.items.tsv", "x")
+	put(t, dir, "build/shots/b.png", "B")
+	put(t, dir, "build/shots/A.png", "A")
+	put(t, dir, "build/shots/b.items.tsv", "x")
 	put(t, dir, "reference/title.png", "T")
 	d, _ := deps(&fakeFge{})
 	if code := Update(dir, false, d); code != 0 {
@@ -76,11 +76,11 @@ func TestUpdateWritesShasumFormatInByteOrder(t *testing.T) {
 
 func TestUpdateWritesItemsFromTheRecords(t *testing.T) {
 	dir := t.TempDir()
-	put(t, dir, "gallery/main.png", "M")
-	put(t, dir, "gallery/main.items.tsv", "scene=main\ttotal=120\n")
-	put(t, dir, "gallery/main.static.tsv", "static=20\n")
-	put(t, dir, "gallery/quit.png", "Q")
-	put(t, dir, "gallery/old.items.tsv", "total=5\n")
+	put(t, dir, "build/shots/main.png", "M")
+	put(t, dir, "build/shots/main.items.tsv", "scene=main\ttotal=120\n")
+	put(t, dir, "build/shots/main.static.tsv", "static=20\n")
+	put(t, dir, "build/shots/quit.png", "Q")
+	put(t, dir, "build/shots/old.items.tsv", "total=5\n")
 	d, _ := deps(&fakeFge{})
 	Update(dir, false, d)
 	if got := get(t, dir, "reference/ITEMS.tsv"); got != "main\tdynamic=100\tstatic=20\n" {
@@ -90,7 +90,7 @@ func TestUpdateWritesItemsFromTheRecords(t *testing.T) {
 
 func TestUpdateJudgesTheBudgetBeforeCopying(t *testing.T) {
 	dir := t.TempDir()
-	put(t, dir, "gallery/main.png", "M")
+	put(t, dir, "build/shots/main.png", "M")
 	f := &fakeFge{fail: true}
 	d, _ := deps(f)
 	if code := Update(dir, false, d); code == 0 {
@@ -103,7 +103,7 @@ func TestUpdateJudgesTheBudgetBeforeCopying(t *testing.T) {
 
 func TestBudgetAcceptSkipsTheGate(t *testing.T) {
 	dir := t.TempDir()
-	put(t, dir, "gallery/main.png", "M")
+	put(t, dir, "build/shots/main.png", "M")
 	f := &fakeFge{fail: true}
 	d, _ := deps(f)
 	if code := Run(dir, []string{"update", "BUDGET=accept"}, d); code != 0 || len(f.calls) != 0 {
@@ -111,18 +111,28 @@ func TestBudgetAcceptSkipsTheGate(t *testing.T) {
 	}
 }
 
-func TestUpdateWithoutGalleryFails(t *testing.T) {
+func TestUpdateWithoutShotsFails(t *testing.T) {
 	d, _ := deps(&fakeFge{})
 	if Update(t.TempDir(), false, d) == 0 {
-		t.Error("gallery が無いのに通しています")
+		t.Error("描き出しが無いのに通しています")
 	}
 }
 
-func checked(t *testing.T, gallery map[string]string, sums string) (int, string, *fakeFge) {
+func TestCheckReadsLegacyGalleryOfAnOlderGame(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "gallery/a.png", "A")
+	put(t, dir, "reference/SHA256SUMS.txt", hashOf("A")+"  a.png\n")
+	d, out := deps(&fakeFge{})
+	if code := Check(dir, d); code != 0 {
+		t.Errorf("code=%d out=%s", code, out.String())
+	}
+}
+
+func checked(t *testing.T, shots map[string]string, sums string) (int, string, *fakeFge) {
 	t.Helper()
 	dir := t.TempDir()
-	for n, b := range gallery {
-		put(t, dir, "gallery/"+n, b)
+	for n, b := range shots {
+		put(t, dir, "build/shots/"+n, b)
 	}
 	put(t, dir, "reference/SHA256SUMS.txt", sums)
 	f := &fakeFge{}

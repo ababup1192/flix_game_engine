@@ -535,6 +535,9 @@ pub mod App.Internal.Paint {
 
     /// buildPainted で組んだ 1 コマを描き手へ渡す（アトラスの上げ・先に上げる 3D・Pass・余り・字の用意・タイル層・本編の順）。
     /// 画面へ出す（presentFrame）のは呼ぶ側。built が None（view = None）なら何もしない。
+    // WhyNot: renderFrame へインライン展開させない — 3D と Pass を持つ App を GpuOffscreen.handle の下で描く閉包（paintOnce）が
+    //   JVM の 1 メソッドの上限（64KB）を超える。
+    @DontInline
     pub def submitPainted(app: App[w, ef], warnOnce: String -> Unit, design: Vec2.Vec2, world: w, built: Option[Built],
                           tileCache: TileCache, glyphSeen: Option[Int64], budgetWarned: Bool):
             (TileCache, Option[Int64], Bool) \ (ef + Platform.Rendering + RenderTarget.Target + IO) =

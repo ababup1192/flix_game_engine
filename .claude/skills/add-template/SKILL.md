@@ -56,7 +56,7 @@ allowed-tools: Read, Grep, Glob, Bash, Edit, Write
 Studio のジャンルカードのサムネイルは `GET /genesis/title` がこれを読む（無いと空絵になる）。
 生成に `title` シーンを 1 枚足してリファレンス画像を更新する。
 
-更新は `make -C templates/<name> reference-update`。これが `gallery/*.png` を `reference/` へ写し、
+更新は `make -C templates/<name> reference-update`。これが `make render-all` の比べる全場面（CPU・`build/shots/*.png`）を `reference/` へ写し、
 **`reference/SHA256SUMS.txt` まで作り直す**。git に入るのはこの一覧と `title.png` だけで、
 他のリファレンス画像 PNG は管理外（`make reference-check` は一覧と突き合わせて退行を見る）。
 `SHA256SUMS.txt` を作り忘れると、clone した人の `make reference-check` が「リファレンス画像がまだ作られていません」で止まる。

@@ -35,6 +35,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/mvncache"
 	"github.com/ababup1192/flix_game_engine/go/internal/posts"
 	"github.com/ababup1192/flix_game_engine/go/internal/renderbudget"
+	"github.com/ababup1192/flix_game_engine/go/internal/shotsdir"
 	"github.com/ababup1192/flix_game_engine/go/internal/syncagents"
 )
 
@@ -191,27 +192,33 @@ func (c *ctx) isFileAny(rel string) bool {
 	return err == nil
 }
 
-// referencePair は (名前, reference/SHA256SUMS.txt, gallery/) の組。
-type referencePair struct{ name, sums, gallery string }
+// referencePair は (名前, reference/SHA256SUMS.txt, ゲームの根) の組。
+type referencePair struct{ name, sums, game string }
+
+// shotsOf はゲームの根 game の下で読む描き出しの置き場（c.root からの相対）と、古い置き場 gallery/ に PNG が残っているか。
+func (c *ctx) shotsOf(game string) (string, bool) {
+	dir, note := shotsdir.Pick(c.abs(game))
+	return path.Join(game, dir), note != ""
+}
 
 // referencePairs はゲームリポなら自分 1 組、engine リポなら templates 全部。
 func (c *ctx) referencePairs() []referencePair {
 	if c.isFile("reference/SHA256SUMS.txt") {
-		return []referencePair{{".", "reference/SHA256SUMS.txt", "gallery"}}
+		return []referencePair{{".", "reference/SHA256SUMS.txt", "."}}
 	}
 	sums := c.glob("templates/*/reference/SHA256SUMS.txt")
 	sort.Strings(sums)
 	var pairs []referencePair
 	for _, s := range sums {
 		base := pyDirname(pyDirname(s))
-		pairs = append(pairs, referencePair{pyBasename(base), s, base + "/gallery"})
+		pairs = append(pairs, referencePair{pyBasename(base), s, base})
 	}
 	return pairs
 }
 
 // checkReference は一致した枚数と食い違い一覧を返す。
 // err はファイルが読めなかったとき（呼ぶ側はその組を飛ばす）。
-func (c *ctx) checkReference(sums, gallery string) (int, []string, error) {
+func (c *ctx) checkReference(sums, shots string) (int, []string, error) {
 	text, err := readTextPy(c.abs(sums))
 	if err != nil {
 		return 0, nil, err
@@ -231,7 +238,7 @@ func (c *ctx) checkReference(sums, gallery string) (int, []string, error) {
 		expected[name] = parts[0]
 	}
 	actual := map[string]bool{}
-	for _, p := range c.glob(gallery + "/*.png") {
+	for _, p := range c.glob(shots + "/*.png") {
 		actual[pyBasename(p)] = true
 	}
 	bad := map[string]bool{}
@@ -247,7 +254,7 @@ func (c *ctx) checkReference(sums, gallery string) (int, []string, error) {
 	}
 	ok := 0
 	for _, name := range order {
-		p := gallery + "/" + name
+		p := shots + "/" + name
 		if !c.isFile(p) {
 			continue
 		}
@@ -287,12 +294,16 @@ func sectionReference(c *ctx, out *[]string) {
 	if len(pairs) == 0 {
 		return
 	}
-	var oks []string
+	var oks, legacy []string
 	for _, pair := range pairs {
-		if !c.isDir(pair.gallery) {
+		shots, hasLegacy := c.shotsOf(pair.game)
+		if hasLegacy {
+			legacy = append(legacy, pair.name)
+		}
+		if !c.isDir(shots) {
 			continue // 未生成は「情報なし」。生成してから比べる
 		}
-		ok, bad, err := c.checkReference(pair.sums, pair.gallery)
+		ok, bad, err := c.checkReference(pair.sums, shots)
 		if err != nil {
 			continue
 		}
@@ -313,13 +324,18 @@ func sectionReference(c *ctx, out *[]string) {
 	if len(oks) > 0 {
 		*out = append(*out, "reference OK: "+strings.Join(oks, " "))
 	}
+	// WhyNot: gallery/ を status が消さないのは、人が置いた絵が混ざりうるから（片付けは人の rm -rf gallery）。
+	if len(legacy) > 0 {
+		*out = append(*out, "gallery/ が残っています: "+strings.Join(legacy, " ")+
+			" — 比べる描き出しは build/shots/ へ移りました（SceneRender の allShots を HeadlessRender.shotsDir() へ）。gallery/ は消してかまいません")
+	}
 }
 
 func sectionBudget(c *ctx, out *[]string) {
 	if c.isDir("templates") {
 		return // engine リポ自身。テンプレごとの判定は make reference-check の仕事
 	}
-	if !c.isDir("gallery") {
+	if shots, _ := c.shotsOf("."); !c.isDir(shots) {
 		return
 	}
 	engine := gameEngineDir(c.root)

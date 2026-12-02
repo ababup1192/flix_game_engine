@@ -22,7 +22,7 @@
     },
     "shots": {
       "type": "array",
-      "description": "場面の一覧（この並びがギャラリーの並び）",
+      "description": "場面の一覧（この並びが描き出しと Studio のギャラリーの並び）",
       "items": {
         "type": "object",
         "required": [
@@ -32,7 +32,7 @@
         "properties": {
           "name": {
             "type": "string",
-            "description": "場面の名前（gallery/<name>.png・SHOT=<name>・START=shot:<name>）"
+            "description": "場面の名前（SHOT=<name>・START=shot:<name>・描き出しの <name>.png）"
           },
           "node": {
             "type": "string",

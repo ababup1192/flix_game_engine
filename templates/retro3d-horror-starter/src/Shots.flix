@@ -1,5 +1,5 @@
-// Shots — ギャラリーの場面（make render-all の 1 枚）の World を組む。描き出し（SceneRender）と実機（Game の App.withShots。
-// START=shot:<場面>）が同じ関数で組むので、実機で開いた場面はギャラリーの絵と同じ World から始まる。
+// Shots — 描き出しの場面（make render-all の 1 枚）の World を組む。描き出し（SceneRender）と実機（Game の App.withShots。
+// START=shot:<場面>）が同じ関数で組むので、実機で開いた場面は描き出しの絵と同じ World から始まる。
 // 立つ所は配置の表（部屋の範囲・階段の坂）から導く — 仮の校舎でも作り込んだ校舎でも同じ名前で同じ種類の場面になる。
 // WhyNot: 描き出しの物（HeadlessRender・HeadlessFont・java.io）を引かない — Game.app から engine_tools へつながり、ブラウザ版で組めなくなる。
 mod Shots {

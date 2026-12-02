@@ -18,8 +18,8 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 | `make debug`  | 保存即反映(watchFile)と F8 を有効にして起動 |
 | `make check`  | 型検査だけ（一番速い確認） |
 | `make test`   | テスト（規則・Doc の橋渡し・性質テスト） |
-| `make render SHOT=nvl` | その場面だけ `debug/nvl.png` へ描き出す（場面は `title nvl adv choice lane engawa night morning log save load settings ask credits`） |
-| `make render-all` | ギャラリー PNG を全部描き出す |
+| `make render SHOT=nvl` | その場面だけ `debug/nvl.png` へ描き出す（GPU が既定・CPU に固定は `FGE_GPU=off`）（場面は `title nvl adv choice lane engawa night morning log save load settings ask credits`） |
+| `make render-all` | 比べる全場面を `build/shots/` へ描き出す（CPU・決定的。人は見ない） |
 | `make flow FLOW=e2e/true_ending.flow` | タイトル画面から結末までを画面なしで流す（`e2e/bookmark.flow` はセーブとロード） |
 | `bin/fge yarn build assets/talk` | シナリオを直した後に木（`assets/talk/dialogue.json`）を書き直す（エンジンの `bin/fge`） |
 | `bin/fge snd build art/sfx.snd.star` | 環境音・効果音を作り直す（`atelier/sfx/` に書く。採用は `assets/sfx/` へ写す） |

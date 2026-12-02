@@ -252,7 +252,9 @@ func (v *verifier) touch() ([]string, error) {
 	return done, nil
 }
 
-// runEnv は呼んだ人の env に HEADLESS_RESIDENT を決めて足す。
+// runEnv は呼んだ人の env に HEADLESS_RESIDENT を決めて足し、描き手を CPU に固定する（FGE_GPU=off）。
+//
+// WhyNot: GPU の既定のまま比べない — GPU で塗る入口（gpuJob）は常駐を通らないので、常駐の側を比べたことにならない。
 //
 // WhyNot: MAKEFLAGS・MAKELEVEL を落とすのは、verify を make の中から呼んだ時に、外の make の
 // -j や変数の上書きが写しの make へ漏れて、素の道と常駐で違う旗のまま比べることになるため。
@@ -260,12 +262,12 @@ func runEnv(env map[string]string, resident string) []string {
 	var out []string
 	for k, val := range env {
 		switch k {
-		case "HEADLESS_RESIDENT", "MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES":
+		case "HEADLESS_RESIDENT", "FGE_GPU", "MAKEFLAGS", "MFLAGS", "MAKELEVEL", "MAKEOVERRIDES":
 			continue
 		}
 		out = append(out, k+"="+val)
 	}
-	return append(out, "HEADLESS_RESIDENT="+resident)
+	return append(out, "HEADLESS_RESIDENT="+resident, "FGE_GPU=off")
 }
 
 // makeVars はゲームの根の make が読む ENGINE（絶対パス）と SHOTS を引く。
@@ -308,7 +310,7 @@ func unresolved(root string) string {
 	return ""
 }
 
-// clearOutputs は gallery/ と debug/ の中身を消す（debug/headless は残す）。
+// clearOutputs は OutputDirs の中身を消す（debug/headless は残す）。
 func clearOutputs(root string) error {
 	for _, dir := range OutputDirs {
 		entries, err := os.ReadDir(filepath.Join(root, dir))
@@ -331,7 +333,7 @@ func clearOutputs(root string) error {
 	return nil
 }
 
-// SnapshotOutputs は gallery/ と debug/ の下のファイル（debug/headless を除く）の表。
+// SnapshotOutputs は OutputDirs の下のファイル（debug/headless を除く）の表。
 func SnapshotOutputs(root string) (FileTable, error) {
 	t := FileTable{}
 	for _, dir := range OutputDirs {

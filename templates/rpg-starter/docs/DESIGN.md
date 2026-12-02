@@ -183,7 +183,7 @@ View（*View.flix）  ───→  規則の側（World・World*.flix・Battle�
 - TestDocs が dialogue.json の全コマンドの引数を Doc で引けるか見る（give の道具は items、open はそのノードを流すマップの objects の id（種類は問わない。扉と番をする者）、fight の敵は foes・ノードは Yarn、warp はマップの exits）。
 - 1 行の台詞 = 1 枚のウィンドウ（4 行まで。幅 224px に折る。全角で 1 行 22 字）。収まらない台詞は TestDocs.testEveryLineFitsTheTalkWindow が止め、画面では後ろの 4 行を出す（先頭で切らない）。話し手があれば `むらおさ「…」` の形（呼び名は `rpg.text.json`）。
 - 文字送りは `UiTypewriter`（`rules.cps`・Play の時計の dt）。決定で「出し切る」→ もう 1 回で次の行。1 フレームに決定は 1 回だけ使う。続きがあれば ▼。
-- 選択肢は会話のウィンドウの右上に小さいウィンドウ（`gallery/quest.png` の形）。カーソルは `WorldTalk.moveCursor`。
+- 選択肢は会話のウィンドウの右上に小さいウィンドウ（場面 `quest` の描き出しの形）。カーソルは `WorldTalk.moveCursor`。
 
 ### 4.3 出会い（`WorldField.countStep`）
 
@@ -206,7 +206,7 @@ View（*View.flix）  ───→  規則の側（World・World*.flix・Battle�
 - **戦いの間の正は `Battle.Rec` の party と bag**（World の party と bag は触らない）。勝った時・逃げた時に party と bag を一緒に World へ書き戻す（全滅の時は書き戻した後に全滅の決まりを当てる）。Doc を読み直した時は Battle.Rec の party と foes の両方を新しい最大に収める。
 - resolveRound は敵が途中で全滅したら、そこで Beat を止める（残りの行動は流さない）。仲間が全滅した時も同じ。
 - 取消は 1 つ前のページ（最初のページなら前の仲間の選び直し。`WorldBattle.cancel`）。コマンドは たたかう・じゅもん・どうぐ・ぼうぎょ・にげる（`World.BattleCommand`）。
-- **呼び分け**: 同じ名前が 2 体以上なら `コケだまA` `コケだまB`（出た順）。敵の一覧のウィンドウは名前ごとに数を出す（`gallery/battle.png` の形）。
+- **呼び分け**: 同じ名前が 2 体以上なら `コケだまA` `コケだまB`（出た順）。敵の一覧のウィンドウは名前ごとに数を出す（場面 `battle` の描き出しの形）。
 - **行動順**: `すばやさ × (1 + 0.25 × r)` の大きい順（r は Dice）。同じ値は仲間が先。
 - **ダメージ**（数は rules）: `max(1, round((ちから − まもり ÷ 2) × (1 − spread + 2 × spread × r)))`、spread 既定 0.125。
   会心（`critRate` 既定 1/32。仲間の通常攻撃だけ）はまもりを 0 として 1.5 倍。呪文は `power × (0.9 + 0.2 × r)` でまもりを見ない。ヒールは最大 HP で止める。
@@ -231,7 +231,7 @@ View（*View.flix）  ───→  規則の側（World・World*.flix・Battle�
 
 ### 4.6 メニュー（`WorldMenu.flix`）
 
-フィールドで X を押すと `Menu(Root(0))`。配置は `gallery/item.png`（左上に 2 列 × 3 行・右に一覧・下につよさ）。手順は 2.4 の MenuPage と 1 対 1。
+フィールドで X を押すと `Menu(Root(0))`。配置は 場面 `item` の描き出し（左上に 2 列 × 3 行・右に一覧・下につよさ）。手順は 2.4 の MenuPage と 1 対 1。
 
 | 項目 | ページの順 |
 |---|---|
@@ -241,7 +241,7 @@ View（*View.flix）  ───→  規則の側（World・World*.flix・Battle�
 | そうび | EquipWho → EquipSlot → EquipPick（今の物はふくろへ戻す。付けられない人の物は出さない） |
 | はなす / しらべる | 4.1 の決定と同じ関数 |
 
-`gallery/item.png` の一覧ウィンドウの題「ルカ」は「どうぐ」に替わる（ふくろは 3 人で 1 つ）。
+場面 `item` の一覧ウィンドウの題「ルカ」は「どうぐ」に替わる（ふくろは 3 人で 1 つ）。
 
 ### 4.7 店と宿（`WorldShop.flix`）
 

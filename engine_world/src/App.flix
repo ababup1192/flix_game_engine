@@ -531,7 +531,7 @@ pub mod App {
     /// リモートデバッグの `view=shot`（`POST /step?view=shot` に `start talk node=… line=…` を送ると、
     /// 場面を組んで撮るまでが 1 往復）と、窓なしのゲーム（App.Headless.serve）が呼ぶ。
     /// f はゲームループの中で呼ばれる（撮っている間、窓は止まる）。World を変えない・GL に触れない関数に限る。
-    /// 書き先はゲームが決める（例 debug/shot/<名前>.png。gallery/ に書くと reference-check が「増えた絵」と言う）。
+    /// 書き先はゲームが決める（例 debug/shot/<名前>.png。比べる描き出しの置き場（HeadlessRender.shotsDir）に書くと reference-check が「増えた絵」と言う）。
     pub def onShotRequest(f: w -> String \ IO, app: App[w, ef]): App[w, ef] =
         App.App(App.Internal.RecFields.mapTools(g -> { shot = Some(f) | g }, rec(app)))
 
@@ -730,19 +730,19 @@ pub mod App {
     pub def withStarts(starts: List[Start[w]], app: App[w, ef]): App[w, ef] =
         App.App(App.Internal.RecFields.mapScenes(g -> { starts = starts | g }, rec(app)))
 
-    /// ギャラリーの場面（make render-all が描く 1 枚）を組む関数を、始まりとして繋ぐ。name は場面の名前（gallery/<名前>.png と同じ字）で、
+    /// 描き出しの場面（make render-all が描く 1 枚）を組む関数を、始まりとして繋ぐ。name は場面の名前（build/shots/<名前>.png と同じ字）で、
     /// 引くときは `shot:<名前>`（START・flow の start・POST /start・`SHOT=<名前> make run`）。描き出しと実機が同じ関数で World を組むので、
-    /// 実機で開いた場面はギャラリーの絵と同じ World から始まる（実機の起動では F8 で止めた状態で窓が開く）。
+    /// 実機で開いた場面は描き出しの絵と同じ World から始まる（実機の起動では F8 で止めた状態で窓が開く）。
     /// 実機の START で引けるのは DEBUG の起動だけ（配る版の起動で場面の作り物を開かない）。画面なしの道（flow・テスト）はいつも引ける。
     /// withStarts の一覧（GET /starts・起動の既定の先頭）には混ぜない。build は withStarts と同じく純粋に書く
-    /// （新しく作った初期の World を受けるが、ギャラリーと同じ World にするには、描き出しと同じ初めの World から組む）。
+    /// （新しく作った初期の World を受けるが、描き出しと同じ World にするには、描き出しと同じ初めの World から組む）。
     pub def withShots(shots: List[Start[w]], app: App[w, ef]): App[w, ef] =
         App.App(App.Internal.RecFields.mapScenes(g -> { shots = shots | g }, rec(app)))
 
-    /// ギャラリーの場面の始まりの名前（`shot:<場面>`）。
+    /// 描き出しの場面の始まりの名前（`shot:<場面>`）。
     pub def shotStartName(scene: String): String = "${shotPrefix()}${scene}"
 
-    /// 始まりの名前がギャラリーの場面（`shot:` で始まる）か。
+    /// 始まりの名前が描き出しの場面（`shot:` で始まる）か。
     pub def isShotName(name: String): Bool = String.startsWith(prefix = shotPrefix(), name)
 
     def shotPrefix(): String = "shot:"
@@ -751,13 +751,13 @@ pub mod App {
     pub def shotNames(app: App[w, ef]): List[String] =
         App.Internal.RecFields.scenesOf(rec(app))#shots |> List.map(shot -> shot#name)
 
-    /// 名前の始まり（shot: で始まればギャラリーの場面）。無ければ、近い名前の案つきの理由。
+    /// 名前の始まり（shot: で始まれば描き出しの場面）。無ければ、近い名前の案つきの理由。
     def findStart(app: App[w, ef], name: String): Result[String, Start[w]] =
         let r = rec(app);
         if (isShotName(name)) {
             let scene = String.dropLeft(String.length(shotPrefix()), name);
             App.Internal.RecFields.scenesOf(r)#shots |> List.find(shot -> shot#name == scene)
-                |> Option.toOk("ギャラリーの場面 '${scene}' は App.withShots に無い${Suggest.hint(scene, shotNames(app))}")
+                |> Option.toOk("描き出しの場面 '${scene}' は App.withShots に無い${Suggest.hint(scene, shotNames(app))}")
         } else
             App.Internal.RecFields.scenesOf(r)#starts |> List.find(start -> start#name == name)
                 |> Option.toOk("始まり '${name}' は登録簿に無い${Suggest.hint(name, startNames(app))}")

@@ -45,7 +45,7 @@ mod Game {
             |> App.withMixer(Resources.read(Sounds.mixer))
             // 好きな場面から起動する・テストと flow が場面を名前で組む（START="at x=-4.5 z=2 yaw=0" など）。
             |> App.withStarts(Starts.all() |> List.map(Resources.liftStart))
-            // ギャラリーの場面を実機でも開く（START=shot:corridor。描き出しと同じ World から始まる）。
+            // 描き出しの場面を実機でも開く（START=shot:corridor。描き出しと同じ World から始まる）。
             |> App.withShots(Resources.shotsOf(Shots.names(), Shots.worldOf))
             // e2e/<名前>.flow の語彙（役・問い）と、記録の再生が比べる指紋。
             |> App.withFlow(E2e.table())
