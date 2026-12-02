@@ -115,8 +115,12 @@ mod RenderStatic {
     /// 連続配置する。レンジ目次（z / blend / clip ごとの開始頂点・頂点数）も同時に作る。
     /// 同 z 内は入力順を保つ（動的側の stableByZ と同じ安定性）。
     def bake(alloc: StaticAllocator, key: DrawCmd.StaticKey, polys: List[DrawCmd.PolygonRenderCmd]): Entry \ IO =
-        // z 昇順・同 z は入力順（安定）に並べ替える。
-        let sorted = stableByZ(pc -> pc#zIndex, polys);
+        // 絵つきは静的層に入れない。頂点が 6 floats（位置と色）で uv を持てず、入れると白い形で作られる。
+        // WhyNot: static 用に uv つきの buffer と絵ごとのレンジを足さない — 静的層は 1 層 1 draw call の単色の道で、
+        //   絵つきは動的な Poly（毎コマの TexPoly の行）で描く。
+        let plain = List.filter(pc -> Option.isEmpty(pc#texture), polys);
+        // 外したことを知らせるのは呼び側（App の polys のサンク）— ここで stderr へ書くとテストが落ちる。
+        let sorted = stableByZ(pc -> pc#zIndex, plain);
         // 各多角形を三角形化して 6 floats/頂点の配列にし、(頂点配列列, レンジ目次) にまとめる。
         // レンジは「連続する同 z・同 blend・同 clip」でまとめる。
         // 展開（単色の耳切り / grad の扇割り＋頂点色）は RenderSprite.polyVertsRev に共通化。

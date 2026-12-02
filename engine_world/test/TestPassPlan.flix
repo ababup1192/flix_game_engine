@@ -12,6 +12,13 @@ mod TestPassPlan {
     def spriteOf(name: String): Render.PlacedItem =
         { at = { x = 2.0, y = 2.0 }, item = Render.sprite(name, 1) }
 
+    /// 名前のテクスチャを貼った三角形 1 枚の絵つき多角形。
+    def texPolyOf(name: String): Render.PlacedItem =
+        let vs = { pos = { x = 0.0, y = 0.0 }, uv = { x = 0.0, y = 0.0 } }
+            :: { pos = { x = 4.0, y = 0.0 }, uv = { x = 1.0, y = 0.0 } }
+            :: { pos = { x = 0.0, y = 4.0 }, uv = { x = 0.0, y = 1.0 } } :: Nil;
+        { at = { x = 2.0, y = 2.0 }, item = Render.texturedPolygon(name, vs, Vector#{0, 1, 2}, 1) }
+
     def pass(name: String, items: List[Render.PlacedItem]): Render.Pass =
         { name = name, clear = RenderTarget.LoadOp.ClearTransparent, items = items }
 
@@ -26,6 +33,7 @@ mod TestPassPlan {
         p#items |> List.flatMap(placed -> match placed#item {
             case Render.Item.Shader(sh) => ShaderDoc.texNames(sh#spec)
             case Render.Item.Sprite(sp) => sp#texture :: Nil
+            case Render.Item.Poly(pl)   => Option.toList(Option.map(t -> t#name, pl#texture))
             case _                      => Nil
         })
 
@@ -72,6 +80,14 @@ mod TestPassPlan {
         let plan = Render.passPlan(pass("a", spriteOf("b") :: spriteOf("a") :: Nil) :: pass("b", Nil) :: Nil);
         let passes = Render.resolvePassReads(Set.empty(), plan)#plan#passes;
         Assert.assertEq(expected = ("@missing:b" :: "a@history" :: Nil) :: Nil :: Nil, List.map(readsIn, passes))
+
+    // 絵つき多角形が貼る名前も sprite と同じに読みとして数える（後ろの Pass は知らせて見つからない名前へ・自分は history へ）。
+    @Test
+    def testTexturedPolygonReadIsRenamedLikeSprite(): Unit \ Assert =
+        let plan = Render.passPlan(pass("a", texPolyOf("b") :: texPolyOf("a") :: texPolyOf("plain") :: Nil) :: pass("b", Nil) :: Nil);
+        let resolved = Render.resolvePassReads(Set.empty(), plan);
+        Assert.assertEq(expected = (Render.PassPlanIssue.ReadsLaterPass("a", "b") :: Nil, ("@missing:b" :: "a@history" :: "plain" :: Nil) :: Nil :: Nil),
+                        (resolved#issues, List.map(readsIn, resolved#plan#passes)))
 
     // 同じ名前の 2 回目は列から外れ、'@' を含む名前も外れる。
     @Test

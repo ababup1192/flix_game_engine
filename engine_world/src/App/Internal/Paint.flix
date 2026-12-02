@@ -240,7 +240,10 @@ pub mod App.Internal.Paint {
                       // 多角形へ直してから渡す — 静的層が生成するのは多角形チャンネルだけ。
                       polys = () -> {
                           let (_, polys) = Render.draw(Render.boxesAsPolys(items()));
-                          polys },
+                          // 絵つきは焼けず（RenderStatic.bake が外す）、サンクは作り直しの時だけ呼ばれるので 1 回だけ知らせる。
+                          let skipped = List.count(pc -> not Option.isEmpty(pc#texture), polys);
+                          if (skipped == 0) polys
+                          else Log.warnThen("static layer ${spec#id}: 絵つきの多角形 ${Int32.toString(skipped)} 個は静的層に焼けないので描かれない（動的な Item で置く）", polys) },
                       viewOffset = viewOffset, viewScale = viewScale, halfDesign = halfDesign }
                 })
 

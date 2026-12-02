@@ -477,10 +477,11 @@ pub mod HeadlessRender {
         else images |> Map.insert(name, SoftRaster.resampleNearestPass(img, dw, dh))
                     |> Map.insert(SoftRaster.texelsName(name), img)
 
-    /// pass が name を読むか（面の tex / blur か sprite の texture）。
+    /// pass が name を読むか（面の tex / blur・sprite・絵つき多角形の texture）。
     def passReads(name: String, p: PassSpec): Bool =
         List.exists(sc -> List.memberOf(name, ShaderDoc.texNames(sc#spec)), p#surfaces)
             or List.exists(d -> DrawCmd.toSpec(d)#texture == name, p#drawables)
+            or List.exists(pc -> Option.exists(t -> t#name == name, pc#texture), p#polygons)
             or List.exists(c -> List.exists(b -> Scene3d.billboardFieldsOf(b)#texture == name, c#scene#billboards), p#scenes)
 
     /// pass と同じテクセル寸法・同じ形式の全画素透明の 1 枚。

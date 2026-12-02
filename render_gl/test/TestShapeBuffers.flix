@@ -127,6 +127,21 @@ mod TestShapeBuffers {
     def testSameKeyBakesOnce(): Unit \ {Assert, IO} =
         Assert.assertEq(expected = "create 6" :: Nil, staticCallsOf("a" :: "a" :: Nil))
 
+    def texturedSquare(): DrawCmd.PolygonRenderCmd =
+        { texture = Some({ name = "skin", uvs = { x = 0.0, y = 0.0 } :: { x = 1.0, y = 0.0 } :: { x = 1.0, y = 1.0 } :: { x = 0.0, y = 1.0 } :: Nil }) | squareAt(8.0, 1) }
+
+    /// 絵つきの多角形は静的層に入れない（uv を持てず白い形になる）。四角 1 つ + 絵つき 1 つでも buffer は四角の 6 頂点だけ。
+    @Test
+    def testTexturedPolygonIsNotBakedBesidePlain(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = "create 6" :: Nil,
+                        framesCallsOf((layerOf("", "m", squareAt(0.0, 0) :: texturedSquare() :: Nil) :: Nil) :: Nil))
+
+    /// 絵つきだけの層は範囲を 1 つも出さない。
+    @Test
+    def testTexturedPolygonAloneBakesNoRange(): Unit \ {Assert, IO} =
+        let ranges = RenderStatic.resolve(recordingStatic(Ref.fresh(Static, Nil)), RenderStatic.freshCache(), layerOf("", "o", texturedSquare() :: Nil) :: Nil);
+        Assert.assertEq(expected = 0, List.length(ranges))
+
     /// 鍵が替われば古い buffer（101）を捨ててから作り直す。
     @Test
     def testKeyChangeDestroysThenCreates(): Unit \ {Assert, IO} =

@@ -1,18 +1,17 @@
 # 2D の textured mesh（絵を貼った三角形の列）を engine に足す案
 
-状態: **A 案（PolygonRenderCmd に任意の texture）で S0・S1・S2・S3 済み**（12-02・人が A 案を了承）。S4 は未着手。
+状態: **A 案（PolygonRenderCmd に任意の texture）で S0・S1・S2・S3 済み**（12-02・人が A 案を了承）。S4 も済み（12-03）。
 S2: GL は `ListRowKind.TexPoly`（1 個 1 行・頂点は多角形の VBO に 1 頂点 2 枠）と専用のシェーダー・sampler（双線形・端は端の色）で描く。
 gl_parity の `texturedPolygon` は B 段階 310 px ±1（許容 500）。
 S3: WebGPU は同じ `TexPoly` の行を専用の pipeline（`WebGpuRows.shapeTexPoly`・`WebGpuShader.texPolyWgsl`・頂点は多角形の buffer を stride 48）で描き、
 絵は双線形・clamp-to-edge の group（`WebGpuPaint.linearGroupOf`）で読む。頂点の送る位置は 2 枠の倍数にそろえる。描き先は上下逆に格納しないので v は返さない。
 bench/webgpu_v1 の `texturedPolygon`・`texturedPolygonPass`（Pass の絵を貼る）は GL と 0 px。ブラウザ書き出しの絵の記録（`WebLayer.recordDrawnTextures`）にも名前を入れた。
-S4 に足した穴: static layer を作る道（`RenderSprite.polyVertsRev`）は texture を見ない（絵つきを static に入れると白い形で作られる）・ブラウザの WebGL2 では未確認。
+S4 済み: static layer は絵つきを入れずに外して 1 行知らせる（`RenderStatic.bake`・案 b。uv つきの buffer を足さない）・Pass の読み（`PassReads`・`HeadlessRender.passReads`）に絵つきの名前を数える・agents-pack の早見表の行とお題 `textured-polygon`・docs/backend-parity.md の注記。
+ブラウザ: private リポ ababup1192/spine-spike の立ち絵の頁（`make web`・絵つきの多角形が 17 枚の絵で約 20 個）を `bin/fge web-capture --dev capture:60,webgl2` と既定の WebGPU で撮り、どちらも描けて console の誤りは 0 件（Chrome・M4 Pro）。WebGL2 と WebGPU の差は 520 px / 303,750 px・max ±121（三角形の継ぎ目と背景の縁に散る）。
 発端は Spine 形式の立ち絵を Live2D 風に動かす試作（engine の外の private リポ ababup1192/spine-spike へ移した）。
 
 S1 で入れた物: `DrawCmd.PolyTexture`・`PolygonRenderCmd#texture`・`DrawCmd.texturedTriangles`・`Render.texturedPolygon`・
 SoftRaster の塗り（`SoftRaster.Internal.TexturedPolygon`）・キャッシュの鍵と使った絵の一覧・GPU の道では外して 1 回知らせる。
-S4 に回した物: Pass の読みの書き換え（`Render.Internal.PassReads` が多角形の絵の名前を見ない）・ブラウザで絵つきの多角形を描く場面の確かめ・
-agents-pack の早見表とお題（新しい API の決まり）。
 
 ## 何を足すか
 

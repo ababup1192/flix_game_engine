@@ -251,6 +251,17 @@ mod TestRenderPasses {
               fonts = Map.empty(), fontAntialias = Map.empty() }, "history");
         Assert.assertEq(expected = (255, 0, 0, 0), readPixel("build/test/renderpasses_history/history.png", 1, 1))
 
+    /// 自分の history を絵つきの多角形だけで貼る pass にも、history の画像（全画素透明の 1 枚）が渡る。
+    @Test
+    def testPassHistoryReadByTexturedPolygonIsSupplied(): Unit \ {Assert, IO} =
+        let history = RenderTarget.historyName("paper");
+        let poly = { texture = Some({ name = history, uvs = { x = 0.0, y = 0.0 } :: { x = 1.0, y = 0.0 } :: { x = 0.0, y = 1.0 } :: Nil })
+                     | { vertices = { x = 0.0, y = 0.0 } :: { x = 4.0, y = 0.0 } :: { x = 0.0, y = 4.0 } :: Nil,
+                         color = { r = 1.0, g = 1.0, b = 1.0 }, alpha = 1.0, zIndex = 0, clip = None,
+                         blend = DrawCmd.BlendMode.Normal, grad = None, triangles = None, texture = None } };
+        let images = HeadlessRender.passImagesOf(cfg(1), Map.empty(), Map.empty(), { polygons = poly :: Nil | emptyPass(RenderTarget.LoadOp.ClearTransparent) } :: Nil);
+        Assert.assertEq(expected = true, Map.memberOf(history, images))
+
     // ── 縮んだ pass（RenderTarget.Descriptor の scale）──
 
     /// x = 2..4 の白い箱（design 4×4・整数座標）。

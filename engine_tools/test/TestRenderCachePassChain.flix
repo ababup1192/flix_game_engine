@@ -16,6 +16,9 @@ mod TestRenderCachePassChain {
           color = { r = 0.5, g = 0.2, b = 0.1 }, alpha = 1.0, zIndex = 1, clip = None,
           blend = DrawCmd.BlendMode.Normal, grad = None, triangles = None, texture = None }
 
+    def texturedPolygon(texture: String): GameEngine.PolygonRenderCmd =
+        { texture = Some({ name = texture, uvs = { x = 0.0, y = 0.0 } :: { x = 1.0, y = 0.0 } :: { x = 0.0, y = 1.0 } :: Nil }) | polygon() }
+
     def surface(time: Float64): SoftRaster.SurfaceCmd =
         { rect = { position = { x = 0.0, y = 0.0 }, size = { x = 64.0, y = 64.0 } },
           spec = ShaderDoc.waterVeins(), time = time, mask = Nil, zIndex = 2,
@@ -125,6 +128,14 @@ mod TestRenderCachePassChain {
     @Test
     def testEarlierPassContentChangesKey(): Unit \ {Assert, IO} =
         Assert.assertNeq(unexpected = base(), withFirst({ drawables = sprite("hero", 99.0) :: Nil | first() }))
+
+    /// 前の pass の絵を貼るのが絵つき多角形だけでも、後の pass の鍵は前の pass の中身に付いてくる。
+    @Test
+    def testTexturedPolygonReadChainsEarlierPass(): Unit \ {Assert, IO} =
+        let reader = { drawables = Nil, surfaces = Nil, polygons = texturedPolygon("bloom") :: Nil | second() };
+        let changedFirst = { drawables = sprite("hero", 99.0) :: Nil | first() };
+        Assert.assertNeq(unexpected = keyOf(config(), first() :: reader :: Nil, "t1"),
+                         keyOf(config(), changedFirst :: reader :: Nil, "t1"))
 
     /// pass が引くテクスチャの中身が違えば鍵が変わる。
     @Test

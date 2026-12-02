@@ -7,12 +7,13 @@ pub mod Render.Internal.PassReads {
     /// 読んではいけない名前の置き換え先（必ず存在しない名前 — 面は黒・sprite は貼らない）。
     pub def missingName(name: String): String = "@missing:" + name
 
-    /// items の読み先の名前（面の tex / blur と sprite の texture）を初出順・重複なしで。面の名前は texNamesOf に覚える。
+    /// items の読み先の名前（面の tex / blur・sprite と絵つき多角形の texture）を初出順・重複なしで。面の名前は texNamesOf に覚える。
     pub def passReadNames(texNamesOf: IdentityHashMap[JObject, JObject], items: List[Render.PlacedItem]): List[String] \ IO =
         items |> List.flatMap(placed -> {
             let (leaf, _clip) = Render.unwrapClip(placed#item, None);
             match leaf {
                 case Render.Item.Sprite(sp)  => sp#texture :: Nil
+                case Render.Item.Poly(pl)    => Option.toList(Option.map(t -> t#name, pl#texture))
                 case Render.Item.Shader(sh)  => Render.cachedBySpec(texNamesOf, ShaderDoc.texNames, sh#spec)
                 case Render.Item.Scene3d(sc) => sc#billboards |> List.map(b -> Scene3d.billboardFieldsOf(b)#texture)
                 case _                       => Nil
@@ -26,10 +27,11 @@ pub mod Render.Internal.PassReads {
         if (List.forAll(name -> f(name) == name, names)) spec
         else ShaderDoc.renameTex(f, spec)
 
-    /// 面の tex / blur（renameSpec）と sprite の texture（f）の名前を替える（Clipped の中まで）。
+    /// 面の tex / blur（renameSpec）と sprite・絵つき多角形の texture（f）の名前を替える（Clipped の中まで）。
     pub def renameReads(f: String -> String, renameSpec: ShaderDoc.Spec -> ShaderDoc.Spec \ IO, item: Render.Item): Render.Item \ IO =
         onLeafIO(leaf -> match leaf {
             case Render.Item.Sprite(sp)  => Render.Item.Sprite({ texture = f(sp#texture) | sp })
+            case Render.Item.Poly(pl)    => Render.Item.Poly({ texture = Option.map(t -> { name = f(t#name) | t }, pl#texture) | pl })
             case Render.Item.Shader(sh)  => Render.Item.Shader({ spec = renameSpec(sh#spec) | sh })
             case Render.Item.Scene3d(sc) => Render.Item.Scene3d({ billboards = List.map(renameBillboard(f), sc#billboards) | sc })
             case other            => other

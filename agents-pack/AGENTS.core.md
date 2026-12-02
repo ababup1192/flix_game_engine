@@ -103,6 +103,7 @@ grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を�
 | たくさんの物から近くの物だけを引く（群れの押し合い・範囲の当たり） | `SpatialGrid.buildBy` + `foldNearIndex`（`f` はその場のラムダ） |
 | 群れが同じ相手を追う・共有の歩数の地図（塗り直しは秒で間引く） | `FlowField.build` + `downhill` / `stepsAt`・間引きは `Clock.tick` |
 | 2D の動かない絵（影・壁・地形の多角形）の一部だけが変わる（置き物を壊す・掘る）たびにコマが止まる | `App.withStaticLayers(w -> 区画ごとの { id, key, items = () -> .. })`（key が変わった区画だけ GPU へ上げ直す・区画は 16〜32 マス角・key は World に持つ区画ごとの世代番号・items はサンク。全体の key を変えて `withStaticLayer` 1 枚を作り直さない・engine の `docs/performance.md` の「静的層を区画に分ける」） |
+| 1 枚の絵を三角形の列で曲げて貼る（髪・布・旗・2D の骨アニメの mesh・立ち絵の呼吸） | `Render.texturedPolygon(絵の名前, [{ pos, uv }], Vector#{0,1,2,..}, z)`（pos は置き場所からの相対・uv は絵の左上 (0,0)・右下 (1,1)・頂点を毎コマ動かして曲げる・色は `tinted` で掛ける・Pass の絵も貼れる・静的層（`withStaticLayers`）には入らない — 動的な Item で置く。engine の `docs/backend-parity.md`） |
 | F3 の診断の行を出す・出さないを切り替える | World には切り替えの `Bool` だけを置き、行は View か HUD で `ctx#diagnostics \|> Option.map(FrameDiagnostics.summaryLines)` から描く（系で `frame#diagnostics` を World へ写すと lint-forbid の `frame-diagnostics-in-system` が止める。再生と食い違うため） |
 | 演出の待ちが先の拍で変わる（全部が済んでから始める・置き直さない） | `Timeline.afterAll`（基準ごとに間）→ `Timeline.build` |
 | 演出をスキップで飛ばす・読み終えを待つ・続きを後から足す（音は飛ばし、命令は飛ばした所の物も当てる） | `Timeline.PlaybackLog`（`resumeOn` / `skipToNextWait`）→ `playheadOn`・`soundsOnWall`・`startedOnWall`。表は毎フレーム組み直し、変えるのは後ろへ足すのと今より後ろを縮めるだけ |
