@@ -7,7 +7,7 @@ S3: WebGPU は同じ `TexPoly` の行を専用の pipeline（`WebGpuRows.shapeTe
 絵は双線形・clamp-to-edge の group（`WebGpuPaint.linearGroupOf`）で読む。頂点の送る位置は 2 枠の倍数にそろえる。描き先は上下逆に格納しないので v は返さない。
 bench/webgpu_v1 の `texturedPolygon`・`texturedPolygonPass`（Pass の絵を貼る）は GL と 0 px。ブラウザ書き出しの絵の記録（`WebLayer.recordDrawnTextures`）にも名前を入れた。
 S4 に足した穴: static layer を作る道（`RenderSprite.polyVertsRev`）は texture を見ない（絵つきを static に入れると白い形で作られる）・ブラウザの WebGL2 では未確認。
-発端は bench/spine_spike（Spine 形式の立ち絵を Live2D 風に動かす試作）。
+発端は Spine 形式の立ち絵を Live2D 風に動かす試作（engine の外の private リポ ababup1192/spine-spike へ移した）。
 
 S1 で入れた物: `DrawCmd.PolyTexture`・`PolygonRenderCmd#texture`・`DrawCmd.texturedTriangles`・`Render.texturedPolygon`・
 SoftRaster の塗り（`SoftRaster.Internal.TexturedPolygon`）・キャッシュの鍵と使った絵の一覧・GPU の道では外して 1 回知らせる。
