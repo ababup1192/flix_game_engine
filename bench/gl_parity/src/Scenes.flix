@@ -178,7 +178,8 @@ mod Scenes {
         case "opaqueCopyMsaa3d" => Some(2200)
         // 測った差は 191 px（最大 ±19・2026-12-02）。デカールを写しの前に描かないと水越しの赤い板が消えて、板の面積（千 px 以上）が違う。
         case "opaqueCopyDecal3d" => Some(500)
-        // 測った差は後で入れる（2026-12-02）。
+        // 測った差は opaqueCopyTwoStage3d が 169 px（最大 ±92）・screenReflection3d が 586 px（最大 ±6・2026-12-02）。写しの 2 段目と反射の線の当たりが無いと、床の映り込みか水の中の床が丸ごと違って桁が変わる。
+        // 当たりの境の画素（確からしさ 0.05〜0.95）を結果と独立に数える形は作らず、測った値の約 2.5 倍を上限にした。
         case "opaqueCopyTwoStage3d" => Some(500)
         case "screenReflection3d" => Some(1500)
         case "castShadowsOff3d" => Some(100)
