@@ -76,3 +76,22 @@ def testPixelBufferToImageIsSnapshot(): Unit \ Assert =
         (image#argb, PixelBuffer.get({ x = 0, y = 0 }, buffer))
     };
     Assert.assertEq(expected = (Vector#{0, 0}, 4), (before, after))
+
+/// 12×8 の画素（x は −6.. ・y は −3..・負の座標を含む）の v = 0.3 + i / 400・段 3 での段の番号。
+def ditherSweep(size: Dither.BayerSize): Vector[Int32] =
+    List.toVector(List.map(i -> Dither.toLevels(0.3 + Int32.toFloat64(i) / 400.0, 3, size, Int32.remainder(i, 12) - 6, i / 12 - 3), List.range(0, 96)))
+
+/// toLevels の Bayer4 での段の並び。
+@Test
+def testDitherToLevelsBayer4Sweep(): Unit \ Assert =
+    Assert.assertEq(expected = Vector#{0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 2, 1}, ditherSweep(Dither.BayerSize.Bayer4))
+
+/// toLevels の Bayer8 での段の並び。
+@Test
+def testDitherToLevelsBayer8Sweep(): Unit \ Assert =
+    Assert.assertEq(expected = Vector#{0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 1, 1, 2, 1}, ditherSweep(Dither.BayerSize.Bayer8))
+
+/// 範囲の外の値は端の段へ寄り、段が 2 未満なら 0。
+@Test
+def testDitherToLevelsClampsAndDegenerate(): Unit \ Assert =
+    Assert.assertEq(expected = Vector#{0, 1, 0, 6}, Vector#{Dither.toLevels(-0.5, 2, Dither.BayerSize.Bayer4, 0, 0), Dither.toLevels(1.5, 2, Dither.BayerSize.Bayer4, 0, 0), Dither.toLevels(0.7, 1, Dither.BayerSize.Bayer8, 1, 1), Dither.toLevels(0.7, 9, Dither.BayerSize.Bayer8, -3, -5)})

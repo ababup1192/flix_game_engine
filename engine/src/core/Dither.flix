@@ -20,17 +20,19 @@ pub mod Dither {
 
     /// 0..1 の値 v（範囲の外は端に寄せる）を levels 段（2 以上）のどれかに丸めた段の番号（0〜levels − 1）。
     /// 段の間の値は画素 (x, y) の size のしきい値（bayer4 / bayer8）で上下の段へ振り分け、平らな値でも細かい模様になる。levels が 2 未満なら 0。
+    /// WhyNot: Float64.max / min / floor と bayer4 / bayer8 の割り算を使わない — 画素ごとに呼ばれ、ブラウザ版（wasm）では Math の呼び出しと Float64 の往復が時間に出る。しきい値は 2 の冪を掛けて整数と比べても同じ結果（ビット単位で厳密）。
     pub def toLevels(v: Float64, levels: Int32, size: BayerSize, x: Int32, y: Int32): Int32 =
         if (levels < 2) 0
         else {
-            let scaled = Float64.max(0.0, Float64.min(1.0, v)) * Int32.toFloat64(levels - 1);
-            let base = Float64.floor(scaled);
-            let threshold = match size {
-                case BayerSize.Bayer4 => bayer4(x, y)
-                case BayerSize.Bayer8 => bayer8(x, y)
+            let clamped = if (v < 0.0) 0.0 else if (v > 1.0) 1.0 else v;
+            let scaled = clamped * Int32.toFloat64(levels - 1);
+            let base = Float64.truncateToInt32(scaled);
+            let frac = scaled - Int32.toFloat64(base);
+            let bump = match size {
+                case BayerSize.Bayer4 => if (frac * 32.0 > Int32.toFloat64(2 * bayer4Index(x, y) + 1)) 1 else 0
+                case BayerSize.Bayer8 => if (frac * 128.0 > Int32.toFloat64(2 * bayer8Index(x, y) + 1)) 1 else 0
             };
-            let bump = if (scaled - base > threshold) 1 else 0;
-            Int32.min(levels - 1, Float64.truncateToInt32(base) + bump)
+            Int32.min(levels - 1, base + bump)
         }
 
     /// palette（ARGB）のうち color（ARGB）に一番近い色。近さは RGB の差の 2 乗の和（alpha は見ない）で、同じ近さなら先の色。
