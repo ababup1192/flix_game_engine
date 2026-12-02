@@ -10,6 +10,7 @@ pub mod Render3d.GlOpaqueCopy {
     import java.nio.ByteBuffer
     import java.nio.ByteOrder
     use Render3d.{PixelBox, State}
+    use Render3d.GlOpaqueCopy.Internal.{MsaaSource, Resolve, cachedLimit, isCopyable, keyOf, roundedExtent}
 
     /// 写しの絵を貼る texture unit（材質の絵 0〜5・法線マップ・lightmap・環境マップ・mask の 15 までの外）。
     pub def copyTextureUnit(): Int32 = 16
@@ -18,17 +19,11 @@ pub mod Render3d.GlOpaqueCopy {
     /// out = 写しの絵（copy）を描く FBO・resolve = 標本つきの描き先を標本なしへまとめる中継（標本なしの描き先は None）。
     pub type alias Targets = { width = Int32, height = Int32, stage = Int32, color = Int32, depth = Int32, out = Int32, copy = Int32, resolve = Option[Resolve] }
 
-    /// 標本つきの描き先を、同じ座標のまま標本なしへまとめる中継。fbo = 色（描き先と同じ形式）と深度（DEPTH24_STENCIL8）の FBO・
-    /// extentW × extentH = 場面の矩形の右上までを覆う大きさ（描き先の左下から数える）。
-    pub type alias Resolve = { fbo = Int32, color = Int32, depth = Int32, extentW = Int32, extentH = Int32 }
+    /// 作業の絵の置き場。(鍵, 作業の絵) を新しく使った順に並べる（先頭が最新。作れなかった機種は None を覚え、毎コマ試し直さない）。
+    // WhyNot: Map にしない — 枠は数枠で、Map.remove の単相化が wasm を数 KB 増やす。
+    pub type alias Cache = Ref[List[(String, Option[Targets])], Static]
 
-    /// 標本つきの描き先の色の形式と、場面の矩形の右上（描き先の左下から数えた大きさ）。
-    pub type alias MsaaSource = { format = RenderTarget.Format, extentW = Int32, extentH = Int32 }
-
-    /// 作業の絵の置き場（鍵は矩形の大きさと標本つきの描き先の中継の形。同じコマに標本つきと標本なしの場面があっても作り直さない）。作れなかった機種は None を覚え、毎コマ試し直さない。
-    pub type alias Cache = Ref[Map[String, Option[Targets]], Static]
-
-    pub def freshCache(): Cache \ IO = Ref.fresh(Static, Map.empty())
+    pub def freshCache(): Cache \ IO = Ref.fresh(Static, Nil)
 
     /// 奥に何も無い写し（色 0・距離 65504 の 1 画素）の置き場（0 は未作成）。写しを作らない時と、写しを作る前に描く物（持ち越した集まり）が読む。
     pub type alias EmptyCache = Ref[Option[Int32], Static]
@@ -101,8 +96,7 @@ pub mod Render3d.GlOpaqueCopy {
 
     /// 中継を作る。FBO が完成しなければ全部消して None。
     def createResolve(gl: GlContext, source: MsaaSource): Option[Resolve] \ IO =
-        resolveTexture(gl, source#extentW, source#extentH, source#format) |> Option.map(color -> createResolveOn(gl, source, color))
-            |> Option.flatMap(identity)
+        resolveTexture(gl, source#extentW, source#extentH, source#format) |> Option.flatMap(color -> createResolveOn(gl, source, color))
 
     def createResolveOn(gl: GlContext, source: MsaaSource, color: Int32): Option[Resolve] \ IO =
         let depth = depthTexture(gl, source#extentW, source#extentH);
@@ -149,26 +143,20 @@ pub mod Render3d.GlOpaqueCopy {
         gl.deleteTexture(t#depth);
         gl.deleteTexture(t#copy)
 
-    /// 置き場に残す作業の絵の数（これを超えたら全部手放して作り直す）。
-    def cachedLimit(): Int32 = 4
-
-    /// 作業の絵の置き場の鍵（矩形の大きさと、標本つきの描き先の色の形式・中継の大きさ）。
-    pub def keyOf(w: Int32, h: Int32, msaa: Option[MsaaSource]): String =
-        match msaa {
-            case None    => "${w}x${h}"
-            case Some(m) => "${w}x${h}:${ToString.toString(m#format)}:${m#extentW}x${m#extentH}"
-        }
-
     /// 大きさ w × h の作業の絵（msaa = 標本つきの描き先の中継の形）。無ければ作る。作れない機種は 1 回知らせて None。
     def targetsOf(gl: GlContext, state: State, w: Int32, h: Int32, msaa: Option[MsaaSource]): Option[Targets] \ IO =
         let cache = state#screenPasses#copy;
         let key = keyOf(w, h, msaa);
-        match Map.get(key, Ref.get(cache)) {
-            case Some(made) => made
+        let held = Ref.get(cache);
+        match List.find(e -> fst(e) == key, held) {
+            case Some(entry) =>
+                Ref.put(entry :: List.filter(e -> fst(e) != key, held), cache);
+                snd(entry)
             case None =>
-                if (Map.size(Ref.get(cache)) >= cachedLimit()) releaseAll(gl, cache) else ();
+                let kept = List.take(cachedLimit() - 1, held);
+                List.drop(cachedLimit() - 1, held) |> List.forEach(e -> snd(e) |> Option.forEach(t -> destroy(gl, t)));
                 let made = create(gl, w, h, msaa);
-                Ref.put(Map.insert(key, made, Ref.get(cache)), cache);
+                Ref.put((key, made) :: kept, cache);
                 if (Option.isEmpty(made))
                     Render3d.ScenePlan.warnOnce(state#planner, "@screen-effects-no-float-target",
                         "@screen-effects-no-float-target この描き先は RGBA16F の FBO を作れない（不透明の写しを作れず、SceneColor は 0・SceneDepthDifference は 1000 を返す）")
@@ -177,8 +165,8 @@ pub mod Render3d.GlOpaqueCopy {
         }
 
     def releaseAll(gl: GlContext, cache: Cache): Unit \ IO =
-        Ref.get(cache) |> Map.forEach((_, made) -> made |> Option.forEach(t -> destroy(gl, t)));
-        Ref.put(Map.empty(), cache)
+        Ref.get(cache) |> List.forEach(e -> snd(e) |> Option.forEach(t -> destroy(gl, t)));
+        Ref.put(Nil, cache)
 
     /// 場面の描き先の FBO source（DEPTH24_STENCIL8 の深度つき。msaa = 標本つきならその色の形式）の矩形 rect から写しの絵を作り、その絵（texture の番号）を返す（作れない機種は None）。
     /// proj = 射影の行列（列優先 16 個）。描き終えたら FBO を source・viewport を rect・scissor を scissor・深度とカリングを有効に戻す
@@ -187,31 +175,44 @@ pub mod Render3d.GlOpaqueCopy {
     //   中継は場面の矩形の右上までを覆う大きさで作り、同じ座標で受けてから、標本なしどうしの blit で矩形を原点へ詰める（こちらは座標が違ってよい）。
     // WhyNot: 標本つきの色を stage の RGBA16F へ直に blit しない — 標本つきの読み手は書き手と形式が同じでないと INVALID_OPERATION になる。描き先と同じ形式の中継へまとめてから読む。
     pub def make(gl: GlContext, state: State, source: Int32, rect: PixelBox, scissor: PixelBox, msaa: Option[RenderTarget.Format], proj: Array[Float32, Static]): Option[Int32] \ IO =
-        if (msaa == Some(RenderTarget.Format.R32Float)) None
+        // WhyNot: 矩形が描き先の左下の外へはみ出す場面は標本つきでは写さない — 中継の左下が描き先の原点で、負の座標は同じ座標で受けられない。
+        if (Option.exists(f -> not isCopyable(f), msaa) or (Option.nonEmpty(msaa) and (rect#x < 0 or rect#y < 0))) None
         else {
-            let stagedFrom = msaa |> Option.map(f -> { format = f, extentW = rect#x + rect#width, extentH = rect#y + rect#height });
-            targetsOf(gl, state, rect#width, rect#height, stagedFrom) |> Option.map(t -> {
-                gl.disable(GlConst.SCISSOR_TEST);
-                let blit = (readFbo: Int32, drawFbo: Int32, dx: Int32, dy: Int32) -> {
-                    gl.bindFramebuffer(GlConst.READ_FRAMEBUFFER, readFbo);
-                    gl.bindFramebuffer(GlConst.DRAW_FRAMEBUFFER, drawFbo);
-                    gl.blitFramebuffer(rect#x, rect#y, rect#x + rect#width, rect#y + rect#height, dx, dy, dx + rect#width, dy + rect#height,
-                                       GlConst.COLOR_BUFFER_BIT + GlConst.DEPTH_BUFFER_BIT, GlConst.NEAREST)
-                };
-                match t#resolve {
-                    case None    => blit(source, t#stage, 0, 0)
-                    case Some(r) => { blit(source, r#fbo, rect#x, rect#y); blit(r#fbo, t#stage, 0, 0) }
-                };
+            targetsOf(gl, state, rect#width, rect#height, msaa |> Option.map(msaaSourceOf(rect))) |> Option.map(t -> {
+                stageFrom(gl, source, rect, t);
                 drawCopy(gl, state, t, proj);
-                gl.bindFramebuffer(GlConst.FRAMEBUFFER, source);
-                gl.viewport(rect#x, rect#y, rect#width, rect#height);
-                gl.enable(GlConst.SCISSOR_TEST);
-                gl.scissor(scissor#x, scissor#y, scissor#width, scissor#height);
-                gl.enable(GlConst.DEPTH_TEST);
-                gl.enable(GlConst.CULL_FACE);
+                restoreScene(gl, source, rect, scissor);
                 t#copy
             })
         }
+
+    /// 標本つきの描き先（色の形式 format）の矩形 rect を受ける中継の形。
+    def msaaSourceOf(rect: PixelBox, format: RenderTarget.Format): MsaaSource =
+        { format = format, extentW = roundedExtent(rect#x + rect#width), extentH = roundedExtent(rect#y + rect#height) }
+
+    /// 描き先 source の矩形 rect の色と深度を、座標 (dx, dy) から rect と同じ大きさで drawFbo へ写す（NEAREST）。
+    def blitRect(gl: GlContext, rect: PixelBox, readFbo: Int32, drawFbo: Int32, dx: Int32, dy: Int32): Unit \ IO =
+        gl.bindFramebuffer(GlConst.READ_FRAMEBUFFER, readFbo);
+        gl.bindFramebuffer(GlConst.DRAW_FRAMEBUFFER, drawFbo);
+        gl.blitFramebuffer(rect#x, rect#y, rect#x + rect#width, rect#y + rect#height, dx, dy, dx + rect#width, dy + rect#height,
+                           GlConst.COLOR_BUFFER_BIT + GlConst.DEPTH_BUFFER_BIT, GlConst.NEAREST)
+
+    /// 描き先 source の矩形 rect の色と深度を t の stage へ写す（標本つきは中継を通す）。
+    def stageFrom(gl: GlContext, source: Int32, rect: PixelBox, t: Targets): Unit \ IO =
+        gl.disable(GlConst.SCISSOR_TEST);
+        match t#resolve {
+            case None    => blitRect(gl, rect, source, t#stage, 0, 0)
+            case Some(r) => blitRect(gl, rect, source, r#fbo, rect#x, rect#y); blitRect(gl, rect, r#fbo, t#stage, 0, 0)
+        }
+
+    /// 場面の描き始めの状態（FBO・viewport・scissor・深度とカリング）へ戻す。
+    def restoreScene(gl: GlContext, source: Int32, rect: PixelBox, scissor: PixelBox): Unit \ IO =
+        gl.bindFramebuffer(GlConst.FRAMEBUFFER, source);
+        gl.viewport(rect#x, rect#y, rect#width, rect#height);
+        gl.enable(GlConst.SCISSOR_TEST);
+        gl.scissor(scissor#x, scissor#y, scissor#width, scissor#height);
+        gl.enable(GlConst.DEPTH_TEST);
+        gl.enable(GlConst.CULL_FACE)
 
     /// 作業の色と深度（stage）を、写しの pass で copy へ詰める。
     def drawCopy(gl: GlContext, state: State, t: Targets, proj: Array[Float32, Static]): Unit \ IO =

@@ -520,6 +520,13 @@ mod Render3d.TestStaticRows {
         let answer = (requests: Vector[Render3d.ScenePlan.MaterialRequest]) -> Vector.map(_ -> 3, requests);
         build(freshPlanner(Render3d.DrawMode.Instanced), freshTables(), answer, false, sceneOf(Nil), g)
 
+    /// 持ち越した行はビルボードも半透明の行も持たない（carriedSpanOf の前提: 不透明の行の終わりと行の数が同じ）。
+    @Test
+    def testCarriedRowsHaveNoBillboardOrBlendedRows(): Unit \ {Assert, IO} =
+        let list = built(Scene3d.staticGroup("g", ("a", boxAt(1.0)) :: ("g", glass() |> Scene3d.withName("glass")) :: Nil))#list;
+        Assert.assertEq(expected = (true, true), (Render3d.SceneList.firstBillboardRowOf(list) == Render3d.SceneList.rowCountOf(list),
+                                                  Render3d.SceneList.firstBlendedRowOf(list) == Render3d.SceneList.rowCountOf(list)))
+
     /// 集まりの持ち越さない物は perFrame に入り、色の場面の計画へ instances の後ろに通る。
     @Test
     def testPerFrameOfAddsNotCarriedItemsAfterInstances(): Unit \ {Assert, IO} =

@@ -728,17 +728,18 @@ mod Render3d {
         let camera = ctx#camera;
         let carriedLists = carriedListsOf(inputs);
         let readsCopy = Render3d.SceneList.hasCopyRowsWith(list, carriedLists);
+        let opaque = (first: Int32, end: Int32) -> Render3d.GlRows.drawRowsSpan(gl, state, gen, camera, MaterialPass.Color, ctx#eye, ctx#source, ready, ctx#held, inputs, list, first, end);
+        let blended = (first: Int32, end: Int32) -> Render3d.GlRows.drawBlendedSpan(gl, state, gen, camera, ctx#eye, ctx#source, ready, ctx#held, inputs, list, first, end);
+        let (fc, fb, afterDecals) = (Render3d.SceneList.firstCopyRowOf(list), firstBillboardRowOf(list), Render3d.SceneList.firstAfterDecalRowOf(list));
         if (readsCopy) Render3d.GlOpaqueCopy.bind(gl, Render3d.GlOpaqueCopy.emptyCopyOf(gl, state#screenPasses#emptyCopy)) else ();
         drawCarriedRows(gl, state, gen, ctx, MaterialPass.Color, ready, inputs, CarriedPart.BeforeCopy);
-        Render3d.GlRows.drawRowsSpan(gl, state, gen, camera, MaterialPass.Color, ctx#eye, ctx#source, ready, ctx#held, inputs, list, 0, Render3d.SceneList.firstCopyRowOf(list));
+        opaque(0, fc);
         drawBillboards(gl, state, ctx#billboard, camera, ctx#scene, list);
-        let afterDecals = Render3d.SceneList.firstAfterDecalRowOf(list);
-        Render3d.GlRows.drawBlendedSpan(gl, state, gen, camera, ctx#eye, ctx#source, ready, ctx#held, inputs, list, firstBlendedRowOf(list), afterDecals);
+        blended(firstBlendedRowOf(list), afterDecals);
         if (readsCopy) bindOpaqueCopy(gl, state, ctx, Render3d.SceneList.needsCopyWith(list, carriedLists)) else ();
         drawCarriedRows(gl, state, gen, ctx, MaterialPass.Color, ready, inputs, CarriedPart.AfterCopy);
-        Render3d.GlRows.drawRowsSpan(gl, state, gen, camera, MaterialPass.Color, ctx#eye, ctx#source, ready, ctx#held, inputs, list,
-                                     Render3d.SceneList.firstCopyRowOf(list), firstBillboardRowOf(list));
-        Render3d.GlRows.drawBlendedSpan(gl, state, gen, camera, ctx#eye, ctx#source, ready, ctx#held, inputs, list, afterDecals, Render3d.SceneList.rowCountOf(list));
+        opaque(fc, fb);
+        blended(afterDecals, Render3d.SceneList.rowCountOf(list));
         if (readsCopy) Render3d.GlOpaqueCopy.bind(gl, 0) else ()
 
     /// 場面の持ち越した集まりの行（写しを読む行があるかの判定に渡す）。
