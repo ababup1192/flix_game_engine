@@ -177,6 +177,10 @@ def add_wave_layers(layers, body_src):
     def upper(x, y):
         return max(0.0, min(1.0, (arm_side(x, y) + reach_at(y)) / 12.0))
 
+    for name in ("arm_raise1", "arm_raise2"):
+        src = load(name + ".png")
+        if src is not None:
+            layers[name] = crop_layer(name, src, lambda x, y: 1.0)
     upper_part, fore_part = load("arm_upper_part.png"), load("arm_fore_part.png")
     if upper_part is not None and fore_part is not None:
         # 関節の重なりまで描き込んだパーツがあればそれを使う（1 枚を線で割ると、前腕を振った時に陰だった所が空く）。
@@ -292,8 +296,8 @@ def write_skeleton(layers):
         x, y = bones_world[name]
         bones.append({"name": name, "parent": parents[name], "x": round(x - px, 2), "y": round(y - py, 2)})
     slot_bone = {"body": "body", "head": "head", "lock_l": "lock_l", "lock_r": "lock_r", "eyes_closed": "head", "mouth_open": "head",
-                 "arm_upper": "arm_upper", "arm_fore": "arm_fore"}
-    order = ["body", "arm_upper", "head", "eyes_closed", "mouth_open", "lock_l", "lock_r", "arm_fore"]
+                 "arm_upper": "arm_upper", "arm_fore": "arm_fore", "arm_raise1": "body"}
+    order = ["body", "arm_upper", "head", "eyes_closed", "mouth_open", "lock_l", "lock_r", "arm_raise1", "arm_fore"]
     slots, skin = [], {}
     for name in order:
         if name not in layers:
@@ -307,6 +311,13 @@ def write_skeleton(layers):
         cx, cy = spine((x0 + w / 2, y0 + h / 2))
         bx, by = bones_world[slot_bone[name]]
         skin[name] = {name: {"x": round(cx - bx, 2), "y": round(cy - by, 2), "width": w, "height": h}}
+    for slot in [s for s in slots if s["name"] == "arm_raise1"]:
+        slot["name"] = "arm_pose"
+        skin["arm_pose"] = skin.pop("arm_raise1")
+        if "arm_raise2" in layers:
+            x0, y0, w, h = layers["arm_raise2"]
+            cx, cy = spine((x0 + w / 2, y0 + h / 2))
+            skin["arm_pose"]["arm_raise2"] = {"x": round(cx, 2), "y": round(cy, 2), "width": w, "height": h}
     if "body_wave" in layers:
         x0, y0, w, h = layers["body_wave"]
         cx, cy = spine((x0 + w / 2, y0 + h / 2))
@@ -351,27 +362,34 @@ def eased2(points):
 
 
 def wave_animation(layers):
-    """腕を下ろした立ち姿から、前腕を体の前を通して振り上げ、顔の横でゆっくり手を振り、また下ろす 5 秒。
-    外回りで上げると手が画面の外へ出るので、体の前を通す（前腕の角度は負の向き）。
-    下ろした腕の絵と振り上げる腕のパーツは、前腕が速く動いている瞬間に差し替える（止まった所で替えると絵の違いが見える）。"""
-    up, down = 0.33, 4.15            # 差し替える時刻
-    fore = [(0.0, -172), (up, -172), (0.95, 6), (1.15, -2)]
-    t, i = 1.6, 0
-    while t < 3.6:
+    """腕を下ろした立ち姿から、途中の姿勢の絵 2 枚を差し替えて腕を上げ、顔の横でゆっくり手を振り、同じ絵を逆にたどって下ろす 5 秒。
+    WhyNot 前腕を回して上げる: 実際の腕はひじが曲がって前腕が手前へ起きる。奥行きの動きは平らな絵を回しても表せず、肘が逆へ曲がって見える。"""
+    hold = 0.12                      # 途中の姿勢 1 枚を見せる長さ
+    up = 0.3                         # 上げ始め
+    rig = up + hold * 2              # 振るパーツに替わる時刻
+    lower = 3.75                     # 下ろし始め
+    back = lower + 0.12 + hold * 2   # 立ち姿に戻る時刻
+    fore = [(0.0, -12), (rig, -12), (rig + 0.2, 5), (rig + 0.38, -1)]
+    t, i = rig + 0.6, 0
+    while t < lower - 0.2:
         fore.append((round(t, 3), 6 if i % 2 == 0 else -8))
         t += 0.55
         i += 1
-    fore += [(3.7, 0), (down, -172), (5.0, -172)]
-    upper = [(0.0, 6), (up, 6), (1.0, -2), (2.0, 1.5), (3.0, -1), (3.7, 0), (down, 6), (5.0, 6)]
+    fore += [(lower, 0), (lower + 0.12, -12), (5.0, -12)]
+    upper = [(0.0, 3), (rig, 3), (rig + 0.4, -1), (2.2, 1.0), (3.2, -0.8), (lower, 0), (lower + 0.12, 3), (5.0, 3)]
     anim = idle_animation(layers)
     anim["bones"]["arm_fore"] = {"rotate": eased(fore)}
     anim["bones"]["arm_upper"] = {"rotate": eased(upper)}
     anim["bones"]["head"]["rotate"] = eased([(0, 0), (0.7, -1.0), (1.6, -3.0), (3.2, -2.0), (4.3, 0.5), (5.0, 0)])
-    anim["slots"]["body"] = {"attachment": [{"time": 0, "name": "body"}, {"time": up, "name": "body_wave"}, {"time": down, "name": "body"}]}
+    anim["slots"]["body"] = {"attachment": [{"time": 0, "name": "body"}, {"time": up, "name": "body_wave"}, {"time": back, "name": "body"}]}
     for slot in ("arm_upper", "arm_fore"):
-        anim["slots"][slot] = {"attachment": [{"time": 0, "name": None}, {"time": up, "name": slot}, {"time": down, "name": None}]}
+        anim["slots"][slot] = {"attachment": [{"time": 0, "name": None}, {"time": rig, "name": slot}, {"time": lower + 0.12, "name": None}]}
+    if "arm_raise2" in layers:
+        anim["slots"]["arm_pose"] = {"attachment": [
+            {"time": 0, "name": None}, {"time": up, "name": "arm_raise1"}, {"time": up + hold, "name": "arm_raise2"}, {"time": rig, "name": None},
+            {"time": lower + 0.12, "name": "arm_raise2"}, {"time": lower + 0.12 + hold, "name": "arm_raise1"}, {"time": back, "name": None}]}
     if "eyes_closed" in layers:
-        anim["slots"]["eyes_closed"] = {"attachment": [{"time": 0, "name": None}, {"time": 3.9, "name": "eyes_closed"}, {"time": 4.03, "name": None}]}
+        anim["slots"]["eyes_closed"] = {"attachment": [{"time": 0, "name": None}, {"time": 3.3, "name": "eyes_closed"}, {"time": 3.43, "name": None}]}
     if "mouth_open" in layers:
         anim["slots"]["mouth_open"] = {"attachment": [{"time": 0, "name": None}, {"time": 1.0, "name": "mouth_open"}, {"time": 1.8, "name": None},
                                                       {"time": 2.3, "name": "mouth_open"}, {"time": 2.7, "name": None}]}
