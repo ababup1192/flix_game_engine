@@ -14,5 +14,5 @@ grep 代わりの重い作業になってしまうため）。調べたいモジ
 | パッケージ | モジュール数 | 宣言数 | ファイル |
 |---|---|---|---|
 | engine | 97 | 1325 | [api-digest/engine.md](api-digest/engine.md) |
-| engine_world | 141 | 1857 | [api-digest/engine_world.md](api-digest/engine_world.md) |
-| engine_tools | 28 | 240 | [api-digest/engine_tools.md](api-digest/engine_tools.md) |
+| engine_world | 141 | 1858 | [api-digest/engine_world.md](api-digest/engine_world.md) |
+| engine_tools | 28 | 241 | [api-digest/engine_tools.md](api-digest/engine_tools.md) |
