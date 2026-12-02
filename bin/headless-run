@@ -208,6 +208,13 @@ build_dispatcher() {
     echo "// 環境変数 FGE_ENTRY の名前の入口を 1 つ流す（main はファイル直下の def main()。だから関数の名前は main にしない）。"
     echo "mod $main {"
     echo "    import java.lang.System"
+    echo "    import java.lang.Class"
+    echo "    import java.lang.ClassLoader"
+    echo "    import java.lang.Throwable"
+    echo "    import java.io.BufferedReader"
+    echo "    import java.io.FileInputStream"
+    echo "    import java.io.FileReader"
+    echo "    import java.util.zip.ZipInputStream"
     echo ""
     echo "    pub def dispatch(): Unit \\ IO ="
     echo "        let name = System.getenv(\"FGE_ENTRY\");"
@@ -215,7 +222,42 @@ build_dispatcher() {
     printf '%s\n' "$entries" | while IFS= read -r e; do
         echo "            case \"$e\" => $e()"
     done
+    echo "            case \"__fge_aot_train\" => aotTrain()"
     echo "            case _ => bug!(\"headless-run: 知らない入口 \${name}\")"
+    echo "        }"
+    echo ""
+    echo "    // AOT キャッシュの作り手（headless-run が裏で流す）。jar の全クラスを初期化せずに読むだけで、副作用は無い。"
+    echo "    def aotTrain(): Unit \\ IO ="
+    echo "        let loader = ClassLoader.getSystemClassLoader();"
+    echo "        let list = System.getenv(\"FGE_AOT_CLASSES\");"
+    echo "        if (Object.isNull(list)) {"
+    echo "            let zin = new ZipInputStream(new FileInputStream(System.getProperty(\"java.class.path\")));"
+    echo "            aotLoadAll(zin, loader);"
+    echo "            zin.close()"
+    echo "        } else {"
+    echo "            let r = new BufferedReader(new FileReader(list));"
+    echo "            aotLoadListed(r, loader);"
+    echo "            r.close()"
+    echo "        }"
+    echo ""
+    echo "    def aotLoadListed(r: BufferedReader, loader: ClassLoader): Unit \\ IO ="
+    echo "        let cn = r.readLine();"
+    echo "        if (Object.isNull(cn)) ()"
+    echo "        else {"
+    echo "            try { discard Class.forName(cn, false, loader) } catch { case _: Throwable => () };"
+    echo "            aotLoadListed(r, loader)"
+    echo "        }"
+    echo ""
+    echo "    def aotLoadAll(zin: ZipInputStream, loader: ClassLoader): Unit \\ IO ="
+    echo "        let e = zin.getNextEntry();"
+    echo "        if (Object.isNull(e)) ()"
+    echo "        else {"
+    echo "            let n = e.getName();"
+    echo "            if (String.endsWith(suffix = \".class\", n) and not String.startsWith(prefix = \"META-INF\", n) and not String.contains(substr = \"-\", n)) {"
+    echo "                let cn = String.map(c -> if (c == '/') '.' else c, String.dropRight(6, n));"
+    echo "                try { discard Class.forName(cn, false, loader) } catch { case _: Throwable => () }"
+    echo "            } else ();"
+    echo "            aotLoadAll(zin, loader)"
     echo "        }"
     echo "}"
 }
@@ -647,6 +689,122 @@ else
     # 窓ありは付けない: 1 コマの p99 が少し伸びる（遊ぶ手触りに出る）。
     java_flags="$java_gl_flags -Xss32m -XX:MaxRAMPercentage=50 -XX:+UseSerialGC -Djava.awt.headless=true $java_enc_flags"
 fi
+# 窓なしの JVM の起動を AOT キャッシュ（JDK 25 の JEP 483/514）で縮める。plans/headless-aot.md。
+# 1 回目: 普段の実行に -Xlog:class+load を付け、読んだクラスの名前を $out/aot/<鍵>.<pid>.log に残す。
+# 2 回目: 終わった記録があれば、裏で（nice・待たせない）一覧のクラスだけを読む入口 __fge_aot_train を
+#         -XX:AOTCacheOutput で流してキャッシュを作る。3 回目から -XX:AOTCache で使う。
+# 鍵は jar・JDK・旗のどれかが変われば変わる（JVM も合わないキャッシュは黙って使わないが、古い物を使い続けないため）。
+# 止める: FGE_HEADLESS_AOT=0（off も同じ）。何をしたかを出す: FGE_HEADLESS_AOT=verbose。
+aot_args=()
+aot_note() {
+    if [ "${FGE_HEADLESS_AOT:-}" = verbose ]; then echo "[headless-run] aot: $*" >&2; fi
+}
+aot_enabled() {
+    [ "$gl" = 0 ] || return 1
+    [ "$msys" = 0 ] || return 1
+    case "${FGE_HEADLESS_AOT:-}" in 0|off) return 1 ;; esac
+    [ "$java_major" -ge 25 ] 2>/dev/null || { aot_note "JDK ${java_major}（25 から）"; return 1; }
+    # WhyNot: 人が付けた AOT・CDS・クラスの記録の旗と重ねない — 同じ旗が二つあると後ろが勝ち、どちらが効いたか読めない。
+    case " ${HEADLESS_JAVA_OPTS:-} " in
+        *AOTCache*|*AOTConfiguration*|*AOTMode*|*SharedArchiveFile*|*Xshare*|*class+load*) aot_note "HEADLESS_JAVA_OPTS に AOT/CDS の旗"; return 1 ;;
+    esac
+    # WhyNot: CI では作らない・記録しない — 1 回きりの機械では作る手間が戻らず、裏の JVM が並びの計測を乱す。
+    [ -z "${CI:-}" ] || { aot_note "CI"; return 1; }
+    return 0
+}
+# 記録 $1 を一覧にし、キャッシュを作る（裏で流す。呼んだ側は待たない）。
+aot_spawn_trainer() {
+    (
+        set +e
+        # WhyNot: 呼んだ側の fd を持ったままにしない — make や $(…) が出力の管の閉じを待ち、裏の 1 秒を待たされる。
+        exec </dev/null >/dev/null 2>&1 3>&- 4>&- 5>&- 6>&- 7>&- 8>&- 9>&-
+        # 鍵（$aot_lock）は呼んだ側が取ってある。外すのはここ（下の trap）。
+        trainer_pid=""
+        tmp="$aot_dir/$aot_key.tmp"
+        list="$aot_dir/$aot_key.classes"
+        trap '[ -n "$trainer_pid" ] && kill "$trainer_pid" 2>/dev/null; rm -f "$tmp" "$list"; rmdir "$aot_lock" 2>/dev/null' EXIT
+        trap 'exit 1' INT TERM HUP
+        # 行は「[0.010s][info][class,load] java.lang.Object source: jrt:/java.base」。出どころは問わず全部拾う（JDK のクラスも
+        # キャッシュに入る）。名前に / のある物は隠れたクラス（ラムダなど）で、名前では読めないので外す。
+        awk '$3 == "source:" && $2 !~ /\// { print $2 }' "$1" | sort -u > "$list"
+        [ -s "$list" ] || { rm -f "$1"; exit 0; }
+        jarf="$(jar_target)"
+        jsize="$(wc -c < "$jarf" | tr -d ' ')"
+        jmtime="$(mtime_of "$jarf")"
+        # shellcheck disable=SC2086
+        env FGE_AOT_CLASSES="$list" FGE_ENTRY=__fge_aot_train nice -n 10 \
+            "$java_cmd" $java_flags ${HEADLESS_JAVA_OPTS:-} -XX:AOTCacheOutput="$tmp" -jar "$jarf" &
+        trainer_pid=$!
+        wait "$trainer_pid"
+        rc=$?
+        trainer_pid=""
+        # 作っている間に jar が作り直されたら、出来た物は古い jar の物なので捨てる（失敗の印も付けない）。
+        if [ "$(wc -c < "$jarf" | tr -d ' ')" != "$jsize" ] || [ "$(mtime_of "$jarf")" != "$jmtime" ]; then
+            exit 0
+        fi
+        if [ "$rc" = 0 ] && [ -s "$tmp" ]; then
+            mv -f "$tmp" "$aot_cache"
+            rm -f "$aot_dir/$aot_key".*.log "$aot_cache.failed"
+            # 新しい 3 つだけ残す（別の jar・JDK の物は使われない）。
+            # shellcheck disable=SC2012
+            ls -t "$aot_dir"/*.aot 2>/dev/null | tail -n +4 | while IFS= read -r old; do rm -f "$old"; done
+        else
+            echo "rc=$rc" > "$aot_cache.failed"
+            rm -f "$1"
+        fi
+    ) &
+}
+if aot_enabled; then
+    aot_dir="$out/aot"
+    aot_jar="$(jar_target)"
+    aot_key="$({
+        printf '%s\n%s\n%s\n' "$aot_jar" "$(wc -c < "$aot_jar" | tr -d ' ')" "$(mtime_of "$aot_jar")"
+        cat "$out/jar.manifest" 2>/dev/null || true
+        printf '%s\n%s\n%s\n' "$java_version_out" "$java_flags" "${HEADLESS_JAVA_OPTS:-}"
+    } | cksum | awk '{ print $1 }')"
+    aot_cache="$aot_dir/$aot_key.aot"
+    aot_lock="$aot_dir/$aot_key.lock"
+    if [ -f "$aot_cache" ]; then
+        aot_args=(-XX:AOTCache="$aot_cache" "-Xlog:aot*=off" "-Xlog:cds*=off")
+        aot_note "使う $aot_cache"
+    elif mkdir -p "$aot_dir" 2>/dev/null && [ -w "$aot_dir" ]; then
+        # 1 日より古い記録・失敗の印・鍵（作る途中で落ちた物）は捨てる。
+        find "$aot_dir" -maxdepth 1 \( -name '*.log' -o -name '*.failed' \) -mmin +1440 -exec rm -f {} + 2>/dev/null || true
+        find "$aot_dir" -maxdepth 1 -name '*.lock' -type d -mmin +30 -exec rmdir {} + 2>/dev/null || true
+        aot_done_log=""
+        aot_logs=0
+        for f in "$aot_dir"/*.log; do
+            [ -f "$f" ] || continue
+            aot_logs=$((aot_logs + 1))
+            case "$f" in "$aot_dir/$aot_key".*.log) ;; *) continue ;; esac
+            p="${f%.log}"
+            p="${p##*.}"
+            # 名前の pid が生きていれば、その実行がまだ書いている（pid が別の物に使い回されていても待つだけで害はない）。
+            if ! kill -0 "$p" 2>/dev/null && [ -s "$f" ]; then aot_done_log="$f"; fi
+        done
+        if [ -n "$aot_done_log" ]; then
+            if [ -f "$aot_cache.failed" ]; then
+                aot_note "前に作れなかった（$aot_cache.failed。1 日たてばまた試す）"
+            # WhyNot: 鍵を裏の側で取らない — 同時に来た 2 本がどちらも「作る」と言ってしまう（作るのは 1 本でも）。
+            elif ! mkdir "$aot_lock" 2>/dev/null; then
+                aot_note "ほかの実行が作っている"
+            else
+                echo "[headless-run] 起動を速くするキャッシュ（AOT）を裏で作る（1 回だけ・待たない。止めるなら FGE_HEADLESS_AOT=0）" >&2
+                aot_spawn_trainer "$aot_done_log"
+            fi
+        elif [ "$aot_logs" -lt 3 ]; then
+            aot_log="$aot_dir/$aot_key.$$.log"
+            # WhyNot: -Xlog の file= に : , = 空白のある道を渡さない — JVM がそこで旗を切り、開けないと起動ごと止まる。
+            case "$aot_log" in
+                *[:,=\ ]*) aot_note "記録の道に使えない字（${aot_log}）" ;;
+                # exec で pid は変わらないので、$$ がそのまま java の pid になる。
+                *) aot_args=("-Xlog:class+load=info:file=$aot_log"); aot_note "記録 $aot_log" ;;
+            esac
+        fi
+    else
+        aot_note "$aot_dir に書けない"
+    fi
+fi
 # HEADLESS_JAVA_OPTS は空白で分けて既定の後ろに足す（同じ旗は後ろが勝つ）。
 # shellcheck disable=SC2086
-FGE_ENTRY="$entry" exec "$java_cmd" $java_flags ${HEADLESS_JAVA_OPTS:-} -jar "$(jar_target)"
+FGE_ENTRY="$entry" exec "$java_cmd" $java_flags ${HEADLESS_JAVA_OPTS:-} ${aot_args[@]+"${aot_args[@]}"} -jar "$(jar_target)"
