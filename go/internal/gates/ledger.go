@@ -34,14 +34,15 @@ type Ledger struct {
 	State func() (tree string, clean bool, err error)
 }
 
-// NewLedger は root のledger。
-func NewLedger(root string) *Ledger {
-	return &Ledger{Path: filepath.Join(root, LedgerPath), State: func() (string, bool, error) { return GitState(root) }}
+// NewLedger は root のledger。ignoreUntracked に当たる追跡していないファイルは汚れに数えない（nil なら全部数える）。
+func NewLedger(root string, ignoreUntracked func(path string) bool) *Ledger {
+	return &Ledger{Path: filepath.Join(root, LedgerPath), State: func() (string, bool, error) { return GitState(root, ignoreUntracked) }}
 }
 
 // GitState は HEAD の木のハッシュと、作業ツリーがきれいか。
 // 追跡していないファイル（.gitignore の外）も汚れとして数える — 新しいテストや .flix 1 本で結果が変わるため。
-func GitState(root string) (string, bool, error) {
+// ignoreUntracked に当たる追跡していないファイルだけは数えない（計画・手元の記録の置き場。門が読まない所）。
+func GitState(root string, ignoreUntracked func(path string) bool) (string, bool, error) {
 	run := func(args ...string) (string, error) {
 		cmd := exec.Command("git", args...)
 		cmd.Dir = root
@@ -52,11 +53,25 @@ func GitState(root string) (string, bool, error) {
 	if err != nil {
 		return "", false, err
 	}
-	st, err := run("status", "--porcelain", "--untracked-files=normal")
+	st, err := run("status", "--porcelain", "-z", "--untracked-files=normal")
 	if err != nil {
 		return "", false, err
 	}
-	return tree, st == "", nil
+	return tree, cleanStatus(st, ignoreUntracked), nil
+}
+
+// cleanStatus は git status --porcelain -z の出力がきれいか。追跡した物の変更は全部汚れ。
+func cleanStatus(st string, ignoreUntracked func(path string) bool) bool {
+	for _, e := range strings.Split(st, "\x00") {
+		if e == "" {
+			continue
+		}
+		path, untracked := strings.CutPrefix(e, "?? ")
+		if !untracked || ignoreUntracked == nil || !ignoreUntracked(path) {
+			return false
+		}
+	}
+	return true
 }
 
 // ArgsKey はledgerの鍵の引数（make の行の口の後ろ＋結果を変える環境変数）。

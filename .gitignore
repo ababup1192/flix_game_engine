@@ -82,3 +82,4 @@ templates/*/devbox.lock
 .lwjgl/
 # サブエージェントの worktree の置き場（Claude Code が作る作業用のフォルダ）
 .claude/worktrees/
+.claude/fi-index.tmp

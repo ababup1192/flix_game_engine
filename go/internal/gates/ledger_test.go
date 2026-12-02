@@ -140,22 +140,22 @@ func TestGitStateCountsUntrackedButNotIgnored(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "a.txt"), []byte("1"), 0o644)
 	git(t, dir, "add", ".")
 	git(t, dir, "commit", "-q", "-m", "x")
-	_, clean, err := GitState(dir)
+	_, clean, err := GitState(dir, nil)
 	if err != nil || !clean {
 		t.Fatalf("clean=%v err=%v", clean, err)
 	}
 	os.MkdirAll(filepath.Join(dir, "build"), 0o755)
 	os.WriteFile(filepath.Join(dir, "build", "o"), []byte("x"), 0o644)
-	if _, clean, _ := GitState(dir); !clean {
+	if _, clean, _ := GitState(dir, nil); !clean {
 		t.Error("無視した物で汚れた")
 	}
 	os.WriteFile(filepath.Join(dir, "new.txt"), []byte("x"), 0o644)
-	if _, clean, _ := GitState(dir); clean {
+	if _, clean, _ := GitState(dir, nil); clean {
 		t.Error("追跡していない新しいファイルが汚れに入らない")
 	}
 	os.Remove(filepath.Join(dir, "new.txt"))
 	os.WriteFile(filepath.Join(dir, "a.txt"), []byte("2"), 0o644)
-	if _, clean, _ := GitState(dir); clean {
+	if _, clean, _ := GitState(dir, nil); clean {
 		t.Error("追跡した物の変更が汚れに入らない")
 	}
 }
@@ -202,5 +202,30 @@ func TestParallelBatchRunsAllAndRecords(t *testing.T) {
 	}
 	if _, ok := r.Ledger.Find("t1", "b", ""); !ok {
 		t.Error("並べた門の緑がledgerに入らない")
+	}
+}
+
+// 置き場（ignoreUntracked）の下の追跡していないファイルは汚れでなく、置き場の外の物と追跡した物の変更は汚れ。
+func TestGitStateSkipsUntrackedInIgnoredPlaces(t *testing.T) {
+	dir := t.TempDir()
+	git(t, dir, "init", "-q")
+	os.WriteFile(filepath.Join(dir, "a.txt"), []byte("1"), 0o644)
+	git(t, dir, "add", ".")
+	git(t, dir, "commit", "-q", "-m", "x")
+	ignore := func(p string) bool { return strings.HasPrefix(p, "plans/") }
+	os.MkdirAll(filepath.Join(dir, "plans", "deep"), 0o755)
+	os.WriteFile(filepath.Join(dir, "plans", "deep", "p.md"), []byte("x"), 0o644)
+	if _, clean, _ := GitState(dir, ignore); !clean {
+		t.Error("置き場の下の追跡していないファイルで汚れた")
+	}
+	os.MkdirAll(filepath.Join(dir, "docs"), 0o755)
+	os.WriteFile(filepath.Join(dir, "docs", "d.md"), []byte("x"), 0o644)
+	if _, clean, _ := GitState(dir, ignore); clean {
+		t.Error("置き場の外の追跡していないファイルが汚れに入らない")
+	}
+	os.RemoveAll(filepath.Join(dir, "docs"))
+	os.WriteFile(filepath.Join(dir, "a.txt"), []byte("2"), 0o644)
+	if _, clean, _ := GitState(dir, ignore); clean {
+		t.Error("追跡した物の変更が汚れに入らない")
 	}
 }

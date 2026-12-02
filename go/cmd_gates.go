@@ -154,7 +154,7 @@ func runSuite(errOut *strings.Builder, root string, f *gates.File, rest []string
 			break
 		}
 	}
-	r := newRunner(root, all, rest)
+	r := newRunner(root, f, all, rest)
 	code := r.Run(list, note, extra, hasFlag(rest, "--dry-run"))
 	writeReport(r, argAfter(rest, "--report"))
 	return code
@@ -162,9 +162,10 @@ func runSuite(errOut *strings.Builder, root string, f *gates.File, rest []string
 
 // newRunner はledger（同じ木で緑の門を飛ばす）と並べる数を付けた Runner。
 // FRESH=1（環境）か --fresh はledgerを読まずに流し直す。--jobs <数> は同時に流す門の上限。
-func newRunner(root string, all []gates.Gate, rest []string) *gates.Runner {
+func newRunner(root string, f *gates.File, all []gates.Gate, rest []string) *gates.Runner {
 	r := gates.NewRunner(os.Stdout, os.Stderr, root)
-	r.Ledger = gates.NewLedger(root)
+	r.Ledger = gates.NewLedger(root, f.LedgerIgnoresUntracked.Match)
+	r.Load = gates.SystemLoad
 	r.SetNoReuse(all)
 	r.Fresh = hasFlag(rest, "--fresh") || os.Getenv("FRESH") != ""
 	r.FailFast = hasFlag(rest, "--fail-fast")
@@ -224,7 +225,7 @@ func runSelected(errOut *strings.Builder, root string, f *gates.File, rest []str
 	if err != nil {
 		return orAbort(errOut, 2, err)
 	}
-	r := newRunner(root, all, rest)
+	r := newRunner(root, f, all, rest)
 	r.NotRun = plan.NotRun(a.gui)
 	code := r.Run(list, note, extra, false)
 	writeReport(r, argAfter(rest, "--report"))

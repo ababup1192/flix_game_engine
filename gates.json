@@ -120,6 +120,7 @@
   ],
   "wiring": {"anyOf": [{"basenames": ["Makefile", "flix.toml", "devbox.json", "devbox.lock"]}, {"suffixes": [".mk"]}, {"prefixes": ["mk/", ".github/", "lib/", "nix/"]}, {"prefixes": ["bin/"], "exceptPrefixes": ["bin/lint-rules/"]}]},
   "inert": {"anyOf": [{"prefixes": ["plans/", "spikes/", "release/", ".vscode/", "debug/"]}, {"prefixes": ["docs/"], "exceptPrefixes": []}]},
+  "ledgerIgnoresUntracked": {"prefixes": ["plans/", "spikes/", ".vscode/", "debug/"]},
   "goReads": [
     {"about": "engine 側の src を読む go のテスト（api-digest・doc の参照・fallback・forbid・precommit ほか）", "reads": {"prefixes": ["engine/src/", "engine_world/src/", "engine_tools/src/", "render_gl/src/"]}, "pkgs": ["apidigest", "apiindex", "apireleased", "docrefs", "f32", "fallback", "flixdecl", "forbid", "headlessrun", "precommit", "quadratic", "viewperf", "."]},
     {"about": "templates/ の本物を読む go のテスト（yarn の template_vocab が sound-novel-starter の語彙。tape の shrink が読むのは mk/tape.mk で wiring が拾う。ほかの go のテストの templates/ は一時フォルダの作り物）", "reads": {"prefixes": ["templates/sound-novel-starter/"]}, "pkgs": ["yarn"]},

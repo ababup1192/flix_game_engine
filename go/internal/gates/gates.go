@@ -112,6 +112,8 @@ type File struct {
 	GoReads  []GoRead          `json:"goReads"`
 	Wiring   precommit.Matcher `json:"wiring"`
 	Inert    precommit.Matcher `json:"inert"`
+	// LedgerIgnoresUntracked は、追跡していないファイルがあっても門の結果のledgerが木を汚れと見ない場所（計画・手元の記録）。
+	LedgerIgnoresUntracked precommit.Matcher `json:"ledgerIgnoresUntracked"`
 }
 
 // Load は gates.json を読む。無ければ os.ErrNotExist を包んで返す。
