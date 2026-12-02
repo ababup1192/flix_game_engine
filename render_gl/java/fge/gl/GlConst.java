@@ -32,6 +32,7 @@ public final class GlConst {
     public static final int PACK_ALIGNMENT = 0x0D05;
     public static final int MAX_TEXTURE_SIZE = 0x0D33;
     public static final int TEXTURE_2D = 0x0DE1;
+    public static final int TEXTURE_2D_ARRAY = 0x8C1A;
     public static final int UNSIGNED_BYTE = 0x1401;
     public static final int INT = 0x1404;
     public static final int UNSIGNED_INT = 0x1405;

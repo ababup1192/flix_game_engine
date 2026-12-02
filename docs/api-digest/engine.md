@@ -840,7 +840,7 @@
 ## LightModel3d.PointShadowCodegen — `engine/src/scene3d/LightModel3d/PointShadowCodegen.flix`
 - GLSL の float r3d_pointShadowLit(int i, vec3 p, vec3 g, vec3 n)（uniform の宣言は ShaderAst が読んだ handle から出す）。
   `pub def toGlsl(): String`
-- WGSL の fn r3d_pointShadowLit(i, p, g, n) -> f32（場面の値は r3d と r3dLight の欄。atlas の行は読む時だけ高さ − 1 − 行 に返す）。
+- WGSL の fn r3d_pointShadowLit(i, p, g, n) -> f32（場面の値は r3d と r3dLight の欄。面の行は読む時だけ一辺 − 1 − 行 に返す）。
   `pub def toWgsl(): String`
 - CPU の描き手の pointShadowLitAt の def の字（生成するファイルの mod の中に置く）。countLit = 面の地図・一辺・左下の画素 (x, y)・幅・比べる値・0・0 → 数 の関数の名前。
   `pub def toFlix(countLit: String): String`

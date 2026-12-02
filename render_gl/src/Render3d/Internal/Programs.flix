@@ -23,6 +23,7 @@ pub mod Render3d.Internal.Programs {
         let made = buildPrograms(gl, shaders);
         gl.activeTexture(GlConst.TEXTURE0 + blankTextureUnit());
         gl.bindTexture(GlConst.TEXTURE_2D, blankTextureId(gl, state));
+        Render3d.Shadow.bindBlankPointShadow(gl, state);
         gl.activeTexture(GlConst.TEXTURE0);
         Ref.put(Some(made), programsRef);
         made

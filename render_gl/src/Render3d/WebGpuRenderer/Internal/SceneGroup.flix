@@ -22,7 +22,7 @@ pub mod Render3d.WebGpuRenderer.Internal.SceneGroup {
     pub def sceneGroupOf(r: Renderer, target: SceneTarget, shadows: List[ShadowPass], environment: Option[(Texture, Int32)], variant: ShaderVariant,
                      aoView: Option[TextureView]): BindGroup \ IO =
         let RendererData.RendererData({gen = genHolder, gpu = gpu | _}) = r;
-        let {blankDepth = blankDepth, blankImage = blankImage, environmentSampler = environmentSampler | _} = bindingsOf(r);
+        let {blankDepth = blankDepth, blankDepthArray = blankDepthArray, blankImage = blankImage, environmentSampler = environmentSampler | _} = bindingsOf(r);
         let {sceneGroups = sceneGroups | _} = frameStateOf(r);
         let {shadows = shadowTable | _} = storesOf(r);
         let code = layoutCodeOf(variant);
@@ -32,7 +32,7 @@ pub mod Render3d.WebGpuRenderer.Internal.SceneGroup {
         if (code == 0 and List.isEmpty(shadows) and Option.isEmpty(environment)) targetGroup
         else {
             let viewFor = (kind: Int32) -> shadows |> List.find(p -> samplingCodeOf(p#map#sampling) == kind) |> Option.flatMap(p -> WebGpuShadows.viewOf(shadowTable, p#map#key))
-                                                  |> Option.getWithDefault(blankDepth.defaultView());
+                                                  |> Option.getWithDefault(if (kind == 2) blankDepthArray.defaultView() else blankDepth.defaultView());
             let envImage = environment |> Option.map(fst) |> Option.getWithDefault(blankImage);
             let base: Vector[Object] = Vector#{checked_cast(sceneValues), checked_cast(camera), checked_cast(viewFor(0)), checked_cast(viewFor(1)),
                                                checked_cast(envImage.defaultView())};

@@ -146,7 +146,7 @@ function fgeCheckedGl(gl) {
 }
 
 function fgeEsSource(src) {
-  var head = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n";
+  var head = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp sampler2DArray;\n";
   var m = /^\s*#version[^\n]*\n/.exec(src);
   return m ? head + src.slice(m[0].length) : head + src;
 }

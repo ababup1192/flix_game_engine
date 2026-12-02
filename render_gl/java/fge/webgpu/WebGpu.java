@@ -43,6 +43,12 @@ public interface WebGpu {
     Texture createTexture(String label, int width, int height, TextureFormat format, int usage,
                           int mipLevelCount, int sampleCount);
 
+    /**
+     * layers 枚（2 枚以上）の 2d-array の texture（1 枚 width × height・段 1・標本 1）。usage は TextureUsage の旗。
+     * createView と defaultView は全 layer を 2d-array として見る view を返す。layer 1 枚だけの view は Texture#createLayerView。
+     */
+    Texture createTextureArray(String label, int width, int height, int layers, TextureFormat format, int usage);
+
     Sampler createSampler(String label, FilterMode filter, FilterMode mipmapFilter, AddressMode address);
 
     ShaderModule createShaderModule(String label, String wgsl);

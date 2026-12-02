@@ -20,6 +20,7 @@ pub mod ShaderAst.Wgsl {
         case Ty.Mat4           => "mat4x4f"
         case Ty.Texture2d      => "texture_2d<f32>"
         case Ty.DepthTexture2d => "texture_depth_2d"
+        case Ty.DepthTexture2dArray => "texture_depth_2d_array"
         case Ty.DepthTexture2dMs => "texture_depth_multisampled_2d"
         case Ty.Sampler        => "sampler"
         case Ty.Void           => ShaderAst.invalidOrBug("ShaderAst.Wgsl: void の値は無い")

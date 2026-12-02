@@ -10,8 +10,8 @@ mod Render3d.ShadowMaps {
     use Render3d.ScenePlan.{Planner, ScenePlan, warnShadowOnce}
     use Render3d.SceneList.{SceneList}
 
-    /// 影の地図の描き先 1 枚の鍵: Key(一辺の画素, 同じ prepare の中で同じ一辺の何枚目か)・Atlas(幅, 高さ, 同じ prepare の中で同じ大きさの atlas の何枚目か)
-    /// （点光源の影の atlas。Scene3d.PointShadows.Atlas）。作るのは keyOf と atlasKeyOf。
+    /// 影の地図の描き先 1 枚の鍵: Key(一辺の画素, 同じ prepare の中で同じ一辺の何枚目か)・Atlas(面の一辺の画素, layer の数, 同じ prepare の中で同じ形の atlas の何枚目か)
+    /// （点光源の影の atlas。1 layer = 灯り 1 本の 1 面の 2d-array。Scene3d.PointShadows.Atlas）。作るのは keyOf と atlasKeyOf。
     pub enum Key with Eq, Order, ToString {
         case Key(Int32, Int32)
         case Atlas(Int32, Int32, Int32)
@@ -19,18 +19,24 @@ mod Render3d.ShadowMaps {
 
     pub def keyOf(size: Int32, ordinal: Int32): Key = Key.Key(size, ordinal)
 
-    pub def atlasKeyOf(width: Int32, height: Int32, ordinal: Int32): Key = Key.Atlas(width, height, ordinal)
+    pub def atlasKeyOf(tileSize: Int32, layers: Int32, ordinal: Int32): Key = Key.Atlas(tileSize, layers, ordinal)
 
-    /// 鍵の描き先の (幅, 高さ) の画素。
+    /// 鍵の描き先の (幅, 高さ) の画素（Atlas は layer 1 枚の大きさ）。
     pub def extentOf(key: Key): (Int32, Int32) = match key {
         case Key.Key(size, _)          => (size, size)
-        case Key.Atlas(width, height, _) => (width, height)
+        case Key.Atlas(size, _, _)     => (size, size)
     }
 
-    /// 鍵の (一辺の画素, 何枚目か)（Atlas は (幅, 何枚目か)）。
+    /// 鍵の描き先の layer の数（2d-array になるのは Atlas だけ。ほかは 0）。
+    pub def layerCountOf(key: Key): Int32 = match key {
+        case Key.Key(_, _)           => 0
+        case Key.Atlas(_, layers, _) => layers
+    }
+
+    /// 鍵の (一辺の画素, 何枚目か)。
     pub def pairOf(key: Key): (Int32, Int32) = match key {
         case Key.Key(size, ordinal)      => (size, ordinal)
-        case Key.Atlas(width, _, ordinal) => (width, ordinal)
+        case Key.Atlas(size, _, ordinal) => (size, ordinal)
     }
 
     /// 色の pass が影の地図を引く値（Render3dGlsl の uShadow* と uSun* の欄）。Spot = スポットの影（spotIndex = pickLights の後のスポットの並びの番号）・
@@ -43,9 +49,9 @@ mod Render3d.ShadowMaps {
         case Point(Scene3d.PointShadows.Atlas)
     }
 
-    /// 描き先の中の面 1 つ（点光源の影の atlas の 1 面）。x と y = 原点の画素（行 0 が ndc.y = −1 の数え方・Scene3d.PointShadows.tileOriginOf）・size = 一辺の画素。
-    /// GL はこのまま viewport と scissor に置き、WebGPU は (x, 高さ − (y + size)) に置く。
-    pub type alias Tile = { x = Int32, y = Int32, size = Int32 }
+    /// 描き先の中の面 1 つ（点光源の影の atlas の 1 面）。layer = 2d-array の番号（灯りの slot × 6 + 面）・size = 一辺の画素。
+    /// viewport は layer の全体。
+    pub type alias Tile = { layer = Int32, size = Int32 }
 
     /// 影を落とす光 1 つに決めた描き先と引く値。view = world → 光の clip（地図を描く頂点シェーダーの目の行列。射影は単位行列）・
     /// tile = 描き先の中の描く面（None なら描き先の全体。点光源の影の atlas の面は Some）。
@@ -70,7 +76,7 @@ mod Render3d.ShadowMaps {
 
     /// prepare 1 回の場面ごとの影の材料（場面の並び・場面の中はスポットの次に太陽、その次に点光源の面）に、描き先と引く値を決める（同じ並び）。
     /// 一辺が上限を超えた地図は上限で描き、スポットの pcfRadius は上限で頭打ちにする（どちらも種類ごとに 1 回知らせる）。
-    /// 点光源の面は、場面ごとに 1 枚の atlas（Atlas の鍵）の、その面の塊（tile）へ描く。
+    /// 点光源の面は、場面ごとに 1 枚の atlas（Atlas の鍵）の、その面の layer（tile）へ描く。
     // WhyNot: 同じ一辺の地図を場面をまたいで使い回さない — GL は全部の場面の地図を描き終えてから塗るので、同じ一辺の場面が 2 つ（1 つの場面のスポットと太陽でも）あれば地図を分ける。
     pub def assign(planner: Planner, plans: List[List[ShadowPlan[b]]]): List[List[ShadowMapUse]] \ IO =
         let used = Ref.fresh(Static, (Map.empty(): Map[Int32, Int32]));
@@ -97,8 +103,15 @@ mod Render3d.ShadowMaps {
             case Some(k) => k
             case None    => nextAtlasKey(usedAtlases, sceneAtlas, atlas)
         };
-        let (x, y) = Scene3d.PointShadows.tileOriginOf(atlas, p#light#slot, p#face);
-        { key = key, view = view, sampling = ShadowSampling.Point(atlas), tile = Some({ x = x, y = y, size = atlas#tileSize }) }
+        { key = key, view = view, sampling = ShadowSampling.Point(atlas), tile = Some({ layer = p#light#slot * facesPerLight() + p#face, size = atlas#tileSize }) }
+
+    /// 灯り 1 本の面の数（layer は slot × この数 + 面。塗りのシェーダーの uPointShadowAtlas.y）。
+    pub def facesPerLight(): Int32 = 6
+
+    /// atlas の layer の数。atlas の塊の数（横 × 縦）× 灯り 1 本の面の数で、本数は設定の上限で決まりコマの本数では変わらない。
+    // WhyNot: 影を落とす灯りの数（atlas#lights）で数えない — コマごとに数が変わり、描き先を作り直す。
+    pub def layerCountOfAtlas(atlas: Scene3d.PointShadows.Atlas): Int32 =
+        atlas#blocksPerRow * (atlas#height / (2 * atlas#tileSize)) * facesPerLight()
 
     def mapSizeOf(planner: Planner, m: Scene3d.ShadowMap): Int32 \ IO =
         if (m#mapSize > maxShadowMapSize()) {
@@ -107,10 +120,10 @@ mod Render3d.ShadowMaps {
         } else m#mapSize
 
     def nextAtlasKey(usedAtlases: Ref[Map[(Int32, Int32), Int32], Static], sceneAtlas: Ref[Option[Key], Static], atlas: Scene3d.PointShadows.Atlas): Key \ IO =
-        let extent = (atlas#width, atlas#height);
-        let ordinal = Map.getWithDefault(extent, 0, Ref.get(usedAtlases));
-        Ref.put(Map.insert(extent, ordinal + 1, Ref.get(usedAtlases)), usedAtlases);
-        let made = atlasKeyOf(atlas#width, atlas#height, ordinal);
+        let shape = (atlas#tileSize, layerCountOfAtlas(atlas));
+        let ordinal = Map.getWithDefault(shape, 0, Ref.get(usedAtlases));
+        Ref.put(Map.insert(shape, ordinal + 1, Ref.get(usedAtlases)), usedAtlases);
+        let made = atlasKeyOf(atlas#tileSize, layerCountOfAtlas(atlas), ordinal);
         Ref.put(Some(made), sceneAtlas);
         made
 

@@ -58,6 +58,8 @@ pub mod Render3d.WebGpuRenderer.Internal.Lifecycle {
           poseLayout = gpu.createBindGroupLayout(poseDesc), emptyLayout = emptyLayout,
           emptyGroup = gpu.createBindGroup(new BindGroupDesc("fge scene3d empty", emptyLayout)),
           blankDepth = gpu.createTexture("fge scene3d blank depth", 1, 1, TextureFormat.DEPTH32_FLOAT, TextureUsage.TEXTURE_BINDING, 1, 1),
+          // WhyNot: layer 1 枚で作らない — 1 枚の texture の既定の view は 2d で、2d-array の binding に付けられない。
+          blankDepthArray = gpu.createTextureArray("fge scene3d blank depth array", 1, 1, 2, TextureFormat.DEPTH32_FLOAT, TextureUsage.TEXTURE_BINDING),
           blankImage = blankImage,
           environmentSampler = gpu.createSampler("fge scene3d environment", FilterMode.LINEAR, FilterMode.LINEAR, AddressMode.REPEAT) }
 
@@ -117,12 +119,13 @@ pub mod Render3d.WebGpuRenderer.Internal.Lifecycle {
         Map.forEach((_, m) -> m |> Option.forEach(found -> found.release()), Ref.get(variantFragments))
 
     pub def releaseBindings(r: Renderer): Unit \ IO =
-        let {blankDepth = blankDepth, blankImage = blankImage, emptyGroup = emptyGroup, emptyLayout = emptyLayout, environmentSampler = environmentSampler,
+        let {blankDepth = blankDepth, blankDepthArray = blankDepthArray, blankImage = blankImage, emptyGroup = emptyGroup, emptyLayout = emptyLayout, environmentSampler = environmentSampler,
              floatPasteLayout = floatPasteLayout, poseLayout = poseLayout, sceneLayout = sceneLayout, variantLayouts = variantLayouts | _} = bindingsOf(r);
         emptyGroup.release();
         emptyLayout.release();
         poseLayout.release();
         blankDepth.destroy();
+        blankDepthArray.destroy();
         blankImage.destroy();
         environmentSampler.release();
         Map.forEach((_, layout) -> layout.release(), Ref.get(variantLayouts));

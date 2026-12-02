@@ -180,7 +180,7 @@ pub mod Render3d.WebGpuRenderer {
     /// layout と、代わりに付ける物。poseLayout = group 2（姿勢）の layout・
     /// emptyLayout と emptyGroup = 骨つきの頂点の色の pipeline の group 1（材質を読まない版で、group 2 の前を埋める）・
     /// variantLayouts = 変種の場面の group 0 の layout（layoutCodeOf の番号 → sceneLayout に変種の binding を足した物。初めて要る時に作る）・
-    /// blankDepth と blankImage = 影の地図と環境マップの代わり（影は場面の値が切るので読まれない・環境マップは絵が見つからない時に透明な黒として読む）。
+    /// blankDepth と blankDepthArray と blankImage = 影の地図（blankDepthArray は点光源の影の 2d-array）と環境マップの代わり（影は場面の値が切るので読まれない・環境マップは絵が見つからない時に透明な黒として読む）。
     type alias BindingFields = {
         sceneLayout = BindGroupLayout,
         variantLayouts = Ref[Map[Int32, BindGroupLayout], Static],
@@ -190,6 +190,7 @@ pub mod Render3d.WebGpuRenderer {
         emptyLayout = BindGroupLayout,
         emptyGroup = BindGroup,
         blankDepth = Texture,
+        blankDepthArray = Texture,
         blankImage = Texture,
         environmentSampler = Sampler
     }

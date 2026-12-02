@@ -28,7 +28,7 @@ pub mod Render3dWgsl {
             Render3d.UniformLayout.structSource("R3dLight", Render3d.UniformLayout.lightFields()) +
             "@group(0) @binding(${lightBinding()}) var<uniform> r3dLight: R3dLight;\n"
         case Render3d.ProgramKey.Group0Binding.PointShadowAtlas =>
-            "@group(0) @binding(${pointShadowMapBinding()}) var uPointShadowMap: texture_depth_2d;\n"
+            "@group(0) @binding(${pointShadowMapBinding()}) var uPointShadowMap: texture_depth_2d_array;\n"
         case Render3d.ProgramKey.Group0Binding.AoMask =>
             "@group(0) @binding(${aoMaskBinding()}) var uAoMask: texture_2d<f32>;\n" +
             "struct R3dAo { uValues: vec4f };\n@group(0) @binding(${aoMaskBinding() + 1}) var<uniform> r3dAo: R3dAo;\n"

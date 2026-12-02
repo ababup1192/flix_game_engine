@@ -121,14 +121,14 @@ mod Render3d.TestPointShadowVariants {
     def testWgslVariantBindingsFollowTheSceneGroup(): Unit \ Assert =
         Assert.assertEq(expected = (true, true, false),
             (has("@group(0) @binding(6) var<uniform> r3dLight: R3dLight;", Render3dWgsl.variantDeclarations(physical())),
-             has("@group(0) @binding(7) var uPointShadowMap: texture_depth_2d;", Render3dWgsl.variantDeclarations(shadowed())),
+             has("@group(0) @binding(7) var uPointShadowMap: texture_depth_2d_array;", Render3dWgsl.variantDeclarations(shadowed())),
              has("binding(7)", Render3dWgsl.variantDeclarations(physical()))))
 
     @Test
-    def testWgslAtlasRowIsFlippedOnlyWhenRead(): Unit \ Assert =
+    def testWgslFaceRowIsFlippedOnlyWhenRead(): Unit \ Assert =
         let wgsl = Render3dWgsl.lightSourceFor(shadowed());
         Assert.assertEq(expected = (true, true),
-            (has("let t = origin + clamp(center + vec2i(dx, dy), vec2i(0), last);", wgsl), has("textureLoad(uPointShadowMap, vec2i(t.x, top - t.y), 0)", wgsl)))
+            (has("let t = clamp(center + vec2i(dx, dy), vec2i(0), last);", wgsl), has("textureLoad(uPointShadowMap, vec2i(t.x, last.y - t.y), layer, 0)", wgsl)))
 
     @Test
     def testWgslBillboardIgnoresPointShadows(): Unit \ Assert =
@@ -211,46 +211,51 @@ mod Render3d.TestPointShadowVariants {
         Assert.assertTrue(Vector.forAll(c -> { let (slot, _, _, _) = c; slot == -1.0f32 }, Vector.drop(1, values#lights)))
 
     @Test
-    def testAtlasUniformIsTileColumnsScalePcf(): Unit \ Assert =
+    def testAtlasUniformIsTileFacesPerLightScalePcf(): Unit \ Assert =
         let atlas = atlasOf(lampScene(lamp() :: Nil));
         let values = Render3d.Shadow.pointShadowUseOf(5, atlas);
-        Assert.assertEq(expected = (32.0f32, 1.0f32, RenderUtil.f32(atlas#guardScale), 1.0f32), values#atlas)
+        Assert.assertEq(expected = (32.0f32, 6.0f32, RenderUtil.f32(atlas#guardScale), 1.0f32), values#atlas)
 
     // ── atlas の pass（GL）──
 
     @Test
-    def testAtlasIsOneDepthTextureOfThreeByTwoTiles(): Unit \ {Assert, IO} =
+    def testAtlasIsOneDepthArrayOfSixFaces(): Unit \ {Assert, IO} =
         let log = freshRecorded();
         paint(recordingGl(log), freshState(), cmdOf(lampScene(lamp() :: Nil)) :: Nil);
-        Assert.assertEq(expected = (96, 64) :: Nil, Ref.get(log#depthTextures))
+        Assert.assertEq(expected = (32, 32, 6) :: Nil, atlasArrays(log))
 
     @Test
-    def testAtlasFacesSetViewportPerTile(): Unit \ {Assert, IO} =
+    def testAtlasFacesAttachTheirLayerAndDrawIntoTheWholeLayer(): Unit \ {Assert, IO} =
         let log = freshRecorded();
         paint(recordingGl(log), freshState(), cmdOf(lampScene(lamp() :: Nil)) :: Nil);
-        let tiles = Ref.get(log#viewports) |> List.reverse |> List.filter(v -> { let (_, _, w, _) = v; w == 32 });
-        Assert.assertEq(expected = (0, 0, 32, 32) :: (32, 0, 32, 32) :: (64, 0, 32, 32) :: (0, 32, 32, 32) :: (32, 32, 32, 32) :: (64, 32, 32, 32) :: Nil, tiles)
+        let faces = Ref.get(log#viewports) |> List.reverse |> List.filter(v -> { let (_, _, w, _) = v; w == 32 });
+        // 先頭の 0 は描き先を作る時に付ける layer 0。
+        Assert.assertEq(expected = (0 :: 1 :: 2 :: 3 :: 4 :: 5 :: Nil, List.repeat(6, (0, 0, 32, 32))), (List.drop(1, List.reverse(Ref.get(log#attachedLayers))), faces))
 
     @Test
-    def testAtlasIsClearedOnce(): Unit \ {Assert, IO} =
+    def testEveryAtlasFaceIsCleared(): Unit \ {Assert, IO} =
         let log = freshRecorded();
         paint(recordingGl(log), freshState(), cmdOf({ pointLights = Nil | lampScene(Nil) }) :: Nil);
         let base = timesCalled("clear", log);
         let log2 = freshRecorded();
         paint(recordingGl(log2), freshState(), cmdOf(lampScene(lamp() :: Nil)) :: Nil);
-        Assert.assertEq(expected = base + 1, timesCalled("clear", log2))
+        Assert.assertEq(expected = base + 6, timesCalled("clear", log2))
 
     @Test
     def testNoShadowedLampDrawsNoAtlas(): Unit \ {Assert, IO} =
         let log = freshRecorded();
         paint(recordingGl(log), freshState(), cmdOf(lampScene(Nil)) :: Nil);
-        Assert.assertEq(expected = 0, timesCalled("texImageDepth24", log))
+        Assert.assertEq(expected = (0, Nil), (timesCalled("texImageDepth24", log), atlasArrays(log)))
 
     @Test
     def testTwoShadowedScenesUseTwoAtlases(): Unit \ {Assert, IO} =
         let log = freshRecorded();
         paint(recordingGl(log), freshState(), cmdOf(lampScene(lamp() :: Nil)) :: cmdOf(lampScene(lamp() :: Nil)) :: Nil);
-        Assert.assertEq(expected = 2, timesCalled("texImageDepth24", log))
+        Assert.assertEq(expected = 2, List.length(atlasArrays(log)))
+
+    /// atlas の 2d-array（点光源の影が無い間に貼る 1 × 1 × 1 の blank は除く）。
+    def atlasArrays(log: Render3d.FakeGl.Recorded): List[(Int32, Int32, Int32)] \ IO =
+        Ref.get(log#depthArrays) |> List.reverse |> List.filter(a -> { let (_, _, layers) = a; layers > 1 })
 
     @Test
     def testShrunkAtlasWarnsOnce(): Unit \ {Assert, IO} =

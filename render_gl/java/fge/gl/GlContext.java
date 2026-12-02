@@ -121,6 +121,11 @@ public interface GlContext {
     /** 今 bind している TEXTURE_2D の置き場を 24 ビットの深度で確保する（中身は描いて決める）。 */
     void texImageDepth24(int width, int height);
     /**
+     * 今 bind している TEXTURE_2D_ARRAY の置き場を 24 ビットの深度の layers 枚（1 枚 width × height）で確保する（中身は描いて決める）。
+     * WhyNot: texImageDepth24 の layer を 1 枚の 2D の絵に並べて済ませない — layer ごとに描き先を付け替えて、読む側が layer の番号で引けるようにする。
+     */
+    void texImageDepth24Array(int width, int height, int layers);
+    /**
      * 今 bind している TEXTURE_2D の置き場を DEPTH24_STENCIL8 で確保する（中身は blit か描いて決める）。
      * WhyNot: texImageDepth24 の DEPTH_COMPONENT24 の絵にしない — 場面の描き先の深度（DEPTH24_STENCIL8 の renderbuffer）から glBlitFramebuffer で写す先は、同じ形式でないと INVALID_OPERATION になる。
      */
@@ -142,6 +147,8 @@ public interface GlContext {
     void bindFramebuffer(int target, int framebuffer);
     int checkFramebufferStatus(int target);
     void framebufferTexture2D(int target, int attachment, int textarget, int texture, int level);
+    /** 2d-array の texture の段 level の layer 1 枚を FBO の attachment に付ける。 */
+    void framebufferTextureLayer(int target, int attachment, int texture, int level, int layer);
     void framebufferRenderbuffer(int target, int attachment, int renderbuffertarget, int renderbuffer);
     /** 今 bind している FBO の色の出口を切る（深度だけを描く FBO）。 */
     void useNoColorBuffer();

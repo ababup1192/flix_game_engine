@@ -96,8 +96,8 @@ mod Render3d {
         forward = Array[Float32, Static], distance = Float64, fadeWidth = Float64
     }
 
-    /// 塗りのシェーダーへ渡す点光源の影（Scene3d.PointShadows.atlasOf の値を uniform の並びにした物・pointShadowUseOf）。tex = atlas（深度テクスチャ）・
-    /// lights = uPointShadow の点光源 8 本分の (slot, A, B, strength)（影を落とさない灯りは slot −1）・atlas = uPointShadowAtlas の (S, 塊の横の数, s, pcf)・
+    /// 塗りのシェーダーへ渡す点光源の影（Scene3d.PointShadows.atlasOf の値を uniform の並びにした物・pointShadowUseOf）。tex = atlas（深度の 2d-array）・
+    /// lights = uPointShadow の点光源 8 本分の (slot, A, B, strength)（影を落とさない灯りは slot −1）・atlas = uPointShadowAtlas の (S, 灯り 1 本の面の数, s, pcf)・
     /// bias = uPointShadowBias の (bias, normalBias)。
     pub type alias PointShadowUse = { tex = Int32, lights = Vector[(Float32, Float32, Float32, Float32)], atlas = (Float32, Float32, Float32, Float32), bias = (Float32, Float32) }
 
@@ -112,8 +112,9 @@ mod Render3d {
         case Point({ atlas = Scene3d.PointShadows.Atlas, light = Scene3d.PointShadows.ShadowedPointLight, face = Int32 })
     }
 
-    /// 影の地図の描き先 1 枚（深度テクスチャだけを付けた FBO）。width と height = 画素。作る・捨てるのは寿命の表（Render3d.ShadowMaps）が決める。
-    type alias ShadowTarget = { fbo = Int32, tex = Int32, width = Int32, height = Int32 }
+    /// 影の地図の描き先 1 枚（深度テクスチャだけを付けた FBO）。width と height = 画素（2d-array は layer 1 枚の大きさ）・layers = 2d-array の layer の数（0 は 2D の絵）。
+    /// 作る・捨てるのは寿命の表（Render3d.ShadowMaps）が決める。
+    type alias ShadowTarget = { fbo = Int32, tex = Int32, width = Int32, height = Int32, layers = Int32 }
 
     /// 影を落とす光 1 つ（光の種類に依らない）。matrix = world → 光の clip（Scene3d が Float64 で出す）・
     /// frustum = 影を落とす物の間引き・settings = mapSize・bias・pcfRadius・strength。
@@ -252,6 +253,8 @@ mod Render3d {
 
         // 見つからない材質の絵に貼る 1 × 1 の透明な黒（0 は未作成）。
         blankTexture = Array[Int32, Static],
+        // 点光源の影が無い間、その unit に貼っておく 1 × 1 × 1 の深度の 2d-array（0 は未作成）。
+        blankDepthArray = Array[Int32, Static],
 
         // 前に takeCounts してからの数・CPU の区間の時間・組んだ材質のプログラムと、区間を測る時計（FrameDiagnostics.Diagnostics.scene3dCounts の元）。
         counts = Render3d.Counts.Holders,
@@ -288,7 +291,8 @@ mod Render3d {
     /// 太陽の影の地図を貼るテクスチャの unit（0〜12 と 14 は使用中。GL 3.3 と WebGL2 が約束する 16 の内）。
     def sunShadowTextureUnit(): Int32 = 13
 
-    /// 点光源の影の atlas を貼るテクスチャの unit（0〜13 は使用中。GL 3.3 と WebGL2 が約束する 16 の内）。
+    /// 点光源の影の atlas（2d-array）を貼るテクスチャの unit（0〜13 は使用中。GL 3.3 と WebGL2 が約束する 16 の内）。
+    /// 影の無い間も、sampler2DArray は 2D の絵と同じ unit を指せないので（draw が INVALID_OPERATION）、この unit に blank の 2d-array を貼っておく。
     def pointShadowTextureUnit(): Int32 = 14
 
     /// 材質の法線マップを貼るテクスチャの unit（材質の絵は 0〜5）。
@@ -334,7 +338,7 @@ mod Render3d {
           shadowMaps = Render3d.ShadowMaps.fresh(), shadowTargetsRef = Ref.fresh(Static, Map.empty()), textures3d = Render3d.TextureTable3d.fresh(), textureIdsRef = Ref.fresh(Static, Map.empty()),
           layoutsRef = Render3d.MaterialValues.freshLayouts(),
           materialSamplers = Array#{0, 0, 0, 0, 0, 0, 0, 0} @ Static,
-          blankTexture = Array#{0} @ Static, counts = Render3d.Counts.freshHolders(), preloadRef = Ref.fresh(Static, Render3d.Preload.empty()),
+          blankTexture = Array#{0} @ Static, blankDepthArray = Array#{0} @ Static, counts = Render3d.Counts.freshHolders(), preloadRef = Ref.fresh(Static, Render3d.Preload.empty()),
           joints = Render3d.GlRows.DataTexture.freshTextures(), instances = Render3d.GlRows.DataTexture.freshTextures(),
           planner = Render3d.ScenePlan.freshPlanner(drawMode), statics = Render3d.GlStatic.fresh(), multiCarry = Render3d.InstanceValues.freshMultiCarry() }
 
@@ -714,7 +718,7 @@ mod Render3d {
                 Render3d.GlScreenPasses.bindMask(gl, ctx#aoMask);
                 drawColorRows(gl, state, gen, ctx, ready, inputs, list);
                 Render3d.GlScreenPasses.bindMask(gl, ctx#aoMask |> Option.map(_ -> 0));
-                unbindShadowMap(gl, inputs#shadows)
+                unbindShadowMap(gl, state, inputs#shadows)
             case ScenePassSpec.DepthOut(dr) =>
                 drawCarriedRows(gl, state, gen, ctx, MaterialPass.Depth(dr), ready, inputs, CarriedPart.Whole);
                 drawRows(gl, state, gen, camera, MaterialPass.Depth(dr), ctx#eye, ctx#source, ready, ctx#held, inputs, list);

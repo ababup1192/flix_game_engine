@@ -11,16 +11,6 @@ mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
     import fge.webgpu.WebGpu
     use Render3d.WebGpuRenderer.{Dest, Host, prepare}
 
-    // ── 面の viewport の y ──
-
-    @Test
-    def testBottomTileIsDrawnAtTheBottomRowsOfTheAtlas(): Unit \ Assert =
-        Assert.assertEq(expected = (32, 32, 32), Render3d.WebGpuShadows.tileViewportOf(64, { x = 32, y = 0, size = 32 }))
-
-    @Test
-    def testTopTileIsDrawnAtTheTopRowsOfTheAtlas(): Unit \ Assert =
-        Assert.assertEq(expected = (64, 0, 32), Render3d.WebGpuShadows.tileViewportOf(64, { x = 64, y = 32, size = 32 }))
-
     // ── 変種の場面を Dawn で描く ──
 
     def dest(): Dest =

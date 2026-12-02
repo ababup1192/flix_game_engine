@@ -26,19 +26,16 @@ mod Render3d.Shadow {
     // WhyNot: viewport をここで戻さない — glGet で前の値を読まない決まりで、この後に描く Design の場面と
     //   2D の並び（RenderFrame.renderFrameMixed）が、どちらも描き始めに自分の viewport を置く。
     /// ビルボードの行は行に入れた絵の番号（行を作る時に全体の登録から引いた物）で描く。
-    /// 点光源の影の atlas は鍵ごとに初めの面の前に 1 回だけ全体を消し、面ごとに viewport と scissor を面の塊に置いて描く。
+    /// 点光源の影の atlas は 2d-array で、面ごとにその layer を描き先にして消してから描く。
     /// passes の組の 2 つ目 = 場面の持ち越した集まり（影の行を場面の行の後に描く）・instanceTexture = その prepare の 1 体ごとの値のテクスチャ（集まりの行を描いた後に貼り直す）。
     /// measure = 地図 1 枚（atlas は面 1 つ）を描く GPU の時間を光の種類の区間（Render3d.GpuSpans.shadowSpanOf）として測る関数（Scene3dRenderer.Dest#measure）。
     pub def renderShadows(gl: GlContext, state: State, gen: Int64, instanceTexture: Option[Int32], measure: (String, Unit -> Unit \ IO) -> Unit \ IO,
                           passes: List[(List[ShadowPass], List[Render3d.GlStatic.CarriedDraw])]): List[SceneShadows] \ IO =
-        let cleared = Ref.fresh(Static, (Set.empty(): Set[Key]));
         let shadows = passes |> List.map(pc -> {
             let (scenePasses, carried) = pc;
             let casts = scenePasses |> List.filterMap(pass -> shadowTarget(gl, state, gen, pass#map#key) |> Option.map(target -> {
-                let first = not Set.memberOf(pass#map#key, Ref.get(cleared));
-                Ref.put(Set.insert(pass#map#key, Ref.get(cleared)), cleared);
                 measure(Render3d.GpuSpans.shadowSpanOf(pass#map#sampling), () ->
-                    renderShadowMap(gl, state, gen, target, pass, first, { carried = carried, restore = instanceTexture }));
+                    renderShadowMap(gl, state, gen, target, pass, { carried = carried, restore = instanceTexture }));
                 castOf(target, pass#map#sampling)
             }));
             { spot = List.findMap(spotOf, casts), sun = List.findMap(sunOf, casts), point = List.findMap(pointOf, casts) }
@@ -75,7 +72,7 @@ mod Render3d.Shadow {
                 (Int32.toFloat32(l#slot), f(a), f(b), f(l#strength))
         });
         { tex = tex, lights = lights,
-          atlas = (Int32.toFloat32(atlas#tileSize), Int32.toFloat32(atlas#blocksPerRow), f(atlas#guardScale), Int32.toFloat32(atlas#pcfRadius)),
+          atlas = (Int32.toFloat32(atlas#tileSize), Int32.toFloat32(Render3d.ShadowMaps.facesPerLight()), f(atlas#guardScale), Int32.toFloat32(atlas#pcfRadius)),
           bias = (f(atlas#bias), f(atlas#normalBias)) }
 
     /// 鍵 key の影の描き先（無ければ寿命の表が作らせる。引けない鍵は None で、その地図は描かない）。
@@ -90,7 +87,9 @@ mod Render3d.Shadow {
         let { counts = counts, shadowTargetsRef = shadowTargetsRef | _ } = state;
         { create = key -> {
               count(counts, Counter.TargetRebuilds, 1);
-              let made = createShadowTarget(gl, Render3d.ShadowMaps.extentOf(key));
+              let layers = Render3d.ShadowMaps.layerCountOf(key);
+              let made = if (layers > 0) createLayeredShadowTarget(gl, fst(Render3d.ShadowMaps.extentOf(key)), layers)
+                         else createShadowTarget(gl, Render3d.ShadowMaps.extentOf(key));
               Ref.put(Map.insert(key, made, Ref.get(shadowTargetsRef)), shadowTargetsRef)
           },
           destroy = key -> {
@@ -123,7 +122,28 @@ mod Render3d.Shadow {
         gl.framebufferTexture2D(GlConst.FRAMEBUFFER, GlConst.DEPTH_ATTACHMENT, GlConst.TEXTURE_2D, tex, 0);
         gl.useNoColorBuffer();
         checkShadowFramebuffer(gl, width, height);
-        { fbo = fbo, tex = tex, width = width, height = height }
+        { fbo = fbo, tex = tex, width = width, height = height, layers = 0 }
+
+    /// layers 枚の深度を持つ 2d-array だけを付けた FBO を作る（点光源の影の atlas。作った FBO は bind したまま。layer 0 を付けてあり、描く前に面ごとに付け直す）。
+    // WhyNot: layer ごとに FBO を作らない — 面の数ぶん FBO が増え、寿命の表が捨てる時の数も増える。付け直しは pass ごとの 1 回で足りる。
+    def createLayeredShadowTarget(gl: GlContext, size: Int32, layers: Int32): ShadowTarget \ IO =
+        gl.activeTexture(GlConst.TEXTURE0 + pointShadowTextureUnit());
+        let tex = gl.createTexture();
+        gl.bindTexture(GlConst.TEXTURE_2D_ARRAY, tex);
+        gl.texImageDepth24Array(size, size, layers);
+        gl.texParameteri(GlConst.TEXTURE_2D_ARRAY, GlConst.TEXTURE_MIN_FILTER, GlConst.NEAREST);
+        gl.texParameteri(GlConst.TEXTURE_2D_ARRAY, GlConst.TEXTURE_MAG_FILTER, GlConst.NEAREST);
+        gl.texParameteri(GlConst.TEXTURE_2D_ARRAY, GlConst.TEXTURE_WRAP_S, GlConst.CLAMP_TO_EDGE);
+        gl.texParameteri(GlConst.TEXTURE_2D_ARRAY, GlConst.TEXTURE_WRAP_T, GlConst.CLAMP_TO_EDGE);
+        gl.texParameteri(GlConst.TEXTURE_2D_ARRAY, GlConst.TEXTURE_COMPARE_MODE, GlConst.NONE);
+        gl.bindTexture(GlConst.TEXTURE_2D_ARRAY, 0);
+        gl.activeTexture(GlConst.TEXTURE0);
+        let fbo = gl.createFramebuffer();
+        gl.bindFramebuffer(GlConst.FRAMEBUFFER, fbo);
+        gl.framebufferTextureLayer(GlConst.FRAMEBUFFER, GlConst.DEPTH_ATTACHMENT, tex, 0, 0);
+        gl.useNoColorBuffer();
+        checkShadowFramebuffer(gl, size, size);
+        { fbo = fbo, tex = tex, width = size, height = size, layers = layers }
 
     def checkShadowFramebuffer(gl: GlContext, width: Int32, height: Int32): Unit \ IO =
         let status = gl.checkFramebufferStatus(GlConst.FRAMEBUFFER);
@@ -132,10 +152,9 @@ mod Render3d.Shadow {
         else ()
 
     /// 影の地図を描く: 光から見た置いた物の一番近い面の深度。行は骨の無い物 → 骨つきの物 → castShadows のビルボードの順（Render3d.SceneList.buildShadowList）。
-    /// first = この描き先へ今の renderShadows で初めて描くか（atlas は初めての面の前だけ全体を消す）・
     /// carried = 場面の持ち越した集まり（場面の行の後にその影の行を描く）と、描いた後に貼り直す 1 体ごとの値のテクスチャ restore。
     /// 集まりの行は、動かない物だけの控え（Render3d.GlShadowCache）に描いて写す。鍵が前と同じなら控えを描き直さずに写すだけ。
-    def renderShadowMap(gl: GlContext, state: State, gen: Int64, target: ShadowTarget, pass: ShadowPass, first: Bool,
+    def renderShadowMap(gl: GlContext, state: State, gen: Int64, target: ShadowTarget, pass: ShadowPass,
                         carried: { carried = List[Render3d.GlStatic.CarriedDraw], restore = Option[Int32] }): Unit \ IO =
         let depth = programsOf(gl, state)#depth;
         let drawable = depth#program != 0 and not Render3d.GpuSpans.skipsShadowDraws();
@@ -145,10 +164,9 @@ mod Render3d.Shadow {
         gl.bindFramebuffer(GlConst.FRAMEBUFFER, target#fbo);
         match pass#map#tile {
             case None    => clearWholeTarget(gl, target)
-            case Some(t) => beginTile(gl, t, first)
+            case Some(t) => beginLayer(gl, target, t)
         };
-        let (ox, oy) = pass#map#tile |> Option.map(t -> (t#x, t#y)) |> Option.getWithDefault((0, 0));
-        cached |> Option.forEach(match (e, _) -> Render3d.GlShadowCache.copyInto(gl, e, target, ox, oy));
+        cached |> Option.forEach(match (e, _) -> Render3d.GlShadowCache.copyInto(gl, e, target));
         if (not drawable) ()
         else {
             beginDepthOnly(gl);
@@ -206,18 +224,15 @@ mod Render3d.Shadow {
         gl.clearDepth(1.0);
         gl.clear(GlConst.DEPTH_BUFFER_BIT)
 
-    /// atlas の面の塊 t へ描き始める（first なら先に atlas の全体を消す）。
-    // WhyNot: viewport だけで面を分けない — 三角形は viewport の外へ切られるが、描き先の外周の画素の丸めを scissor でも止めておく（面どうしの深度が混ざると継ぎ目に筋が出る）。
-    def beginTile(gl: GlContext, t: Render3d.ShadowMaps.Tile, first: Bool): Unit \ IO =
+    /// atlas の面 t の layer を描き先に付け、深度を 1 で消す。
+    // WhyNot: 面を消さずに前のコマの深度へ描き足さない — 持ち越さない今は毎コマ全部の面を描き直すので、残った深度は前のコマの物で影が二重になる。
+    def beginLayer(gl: GlContext, target: ShadowTarget, t: Render3d.ShadowMaps.Tile): Unit \ IO =
+        gl.framebufferTextureLayer(GlConst.FRAMEBUFFER, GlConst.DEPTH_ATTACHMENT, target#tex, 0, t#layer);
+        gl.viewport(0, 0, t#size, t#size);
+        gl.disable(GlConst.SCISSOR_TEST);
         gl.depthMask(true);
-        if (first) {
-            gl.disable(GlConst.SCISSOR_TEST);
-            gl.clearDepth(1.0);
-            gl.clear(GlConst.DEPTH_BUFFER_BIT)
-        } else ();
-        gl.viewport(t#x, t#y, t#size, t#size);
-        gl.enable(GlConst.SCISSOR_TEST);
-        gl.scissor(t#x, t#y, t#size, t#size)
+        gl.clearDepth(1.0);
+        gl.clear(GlConst.DEPTH_BUFFER_BIT)
 
     /// 行 list のビルボードの行を、ビルボードのプログラムで影の地図へ描く: 板の横は pass#billboardRight（点光源の面は板ごとの値の向き）・縦は world の上・目は光の行列（射影は単位行列）。
     /// uDepthOut = 1 で、絵の α < 0.5 の画素を捨てた後に色を出さずに返る（描き先に色は無い）。同じ絵の板の並びを 1 回の instanced draw で描く（Render3d.GlRows.drawBillboardRuns）。
@@ -298,18 +313,40 @@ mod Render3d.Shadow {
     pub def bindShadowMap(gl: GlContext, shadows: SceneShadows): Unit \ IO =
         shadows#spot |> Option.forEach(s -> bindToUnit(gl, shadowTextureUnit(), s#tex));
         shadows#sun |> Option.forEach(s -> bindToUnit(gl, sunShadowTextureUnit(), s#tex));
-        shadows#point |> Option.forEach(s -> bindToUnit(gl, pointShadowTextureUnit(), s#tex))
+        shadows#point |> Option.forEach(s -> bindArrayToUnit(gl, pointShadowTextureUnit(), s#tex))
 
-    /// 影の地図を外す — 次のコマに同じテクスチャを描き先に付けた時、貼ったままだと読み書きが重なる。
-    pub def unbindShadowMap(gl: GlContext, shadows: SceneShadows): Unit \ IO =
+    /// 影の地図を外す — 次のコマに同じテクスチャを描き先に付けた時、貼ったままだと読み書きが重なる。点光源の atlas は blank の 2d-array に戻す（bindBlankPointShadow）。
+    pub def unbindShadowMap(gl: GlContext, state: State, shadows: SceneShadows): Unit \ IO =
         shadows#spot |> Option.forEach(_ -> bindToUnit(gl, shadowTextureUnit(), 0));
         shadows#sun |> Option.forEach(_ -> bindToUnit(gl, sunShadowTextureUnit(), 0));
-        shadows#point |> Option.forEach(_ -> bindToUnit(gl, pointShadowTextureUnit(), 0))
+        shadows#point |> Option.forEach(_ -> { bindBlankPointShadow(gl, state); gl.activeTexture(GlConst.TEXTURE0) })
 
     def bindToUnit(gl: GlContext, unit: Int32, tex: Int32): Unit \ IO =
         gl.activeTexture(GlConst.TEXTURE0 + unit);
         gl.bindTexture(GlConst.TEXTURE_2D, tex);
         gl.activeTexture(GlConst.TEXTURE0)
+
+    def bindArrayToUnit(gl: GlContext, unit: Int32, tex: Int32): Unit \ IO =
+        gl.activeTexture(GlConst.TEXTURE0 + unit);
+        gl.bindTexture(GlConst.TEXTURE_2D_ARRAY, tex);
+        gl.activeTexture(GlConst.TEXTURE0)
+
+    /// 点光源の影の unit に blank の深度の 2d-array（1 × 1 × 1・初めて要る時に作る）を貼る。active な unit は点光源の影の unit のまま返す。
+    // WhyNot: 何も貼らずに（テクスチャ 0 で）sampler を指さない — macOS の GL が起動のたびにログへ書く。2D の blank を貼らない — sampler2DArray と sampler2D が同じ unit を指す draw は INVALID_OPERATION。
+    pub def bindBlankPointShadow(gl: GlContext, state: State): Unit \ IO =
+        let { blankDepthArray = blankDepthArray | _ } = state;
+        gl.activeTexture(GlConst.TEXTURE0 + pointShadowTextureUnit());
+        let held = Array.get(0, blankDepthArray);
+        if (held != 0) gl.bindTexture(GlConst.TEXTURE_2D_ARRAY, held)
+        else {
+            let tex = gl.createTexture();
+            gl.bindTexture(GlConst.TEXTURE_2D_ARRAY, tex);
+            gl.texImageDepth24Array(1, 1, 1);
+            gl.texParameteri(GlConst.TEXTURE_2D_ARRAY, GlConst.TEXTURE_MIN_FILTER, GlConst.NEAREST);
+            gl.texParameteri(GlConst.TEXTURE_2D_ARRAY, GlConst.TEXTURE_MAG_FILTER, GlConst.NEAREST);
+            gl.texParameteri(GlConst.TEXTURE_2D_ARRAY, GlConst.TEXTURE_COMPARE_MODE, GlConst.NONE);
+            Array.put(tex, 0, blankDepthArray)
+        }
 
     pub def putShadow(gl: GlContext, locs: UniformLocations, shadow: Option[ShadowUse]): Unit \ IO =
         // WhyNot: 影のある場面でだけ uShadowMap を入れない — 影の無い場面で unit 0 のままになり、描き先の色テクスチャが unit 0 に残ると、
@@ -345,11 +382,11 @@ mod Render3d.Shadow {
         }
 
     /// 点光源の影の uniform を入れる（putShadow と同じ決まり。変種 +ps でないプログラムは何もしない・影の無い場面は全部の slot が −1 で、
-    /// uPointShadowMap は何も貼っていない blank の unit を指す）。
+    /// uPointShadowMap は blank の 2d-array を貼ってある点光源の影の unit を指す）。
     pub def putPointShadow(gl: GlContext, locs: UniformLocations, shadow: Option[PointShadowUse]): Unit \ IO =
         if (not has(R3dUniform.PointShadowMap, locs)) ()
         else {
-            put1i(gl, locs, R3dUniform.PointShadowMap, if (Option.isEmpty(shadow)) blankTextureUnit() else pointShadowTextureUnit());
+            put1i(gl, locs, R3dUniform.PointShadowMap, pointShadowTextureUnit());
             match shadow {
                 case None    => putPointShadowsOff(gl, locs, 0)
                 case Some(s) =>

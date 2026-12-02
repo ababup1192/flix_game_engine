@@ -1,5 +1,5 @@
 // Render3d.GlShadowCache — 影の地図に動かない物（staticGroup の持ち越した行）だけを描いた深度の控え（GL の backend。WebGPU は Render3d.WebGpuShadowCache）。
-// 控えは地図 1 枚か atlas の面 1 つの大きさの深度の FBO で、鍵（Render3d.ShadowMaps.cacheKeyOf）が同じなら描き直さない。
+// 控えは地図 1 枚か atlas の面 1 つ（layer 1 枚）の大きさの深度の FBO で、鍵（Render3d.ShadowMaps.cacheKeyOf）が同じなら描き直さない。
 // 毎コマ、影の地図の面へ控えを glBlitFramebuffer（深度・NEAREST）で写し、その上に動く物だけを描く。
 // WhyNot: 控えを読んで frag depth を書く三角形で写さない — 深度は 24 bit で、float を経て書くと丸めが 1 段ずれうる。blit は値をそのまま写す。
 mod Render3d.GlShadowCache {
@@ -20,13 +20,13 @@ mod Render3d.GlShadowCache {
     pub def ensure(gl: GlContext, c: Cache, gen: Int64, key: String, size: Int32): (Entry, Bool) \ IO =
         ShadowCacheTable.ensure(c, gen, key, () -> { target = Render3d.Shadow.createShadowTarget(gl, (size, size)) })
 
-    /// 控え e の深度を、描き先 dest の (x, y) から一辺 e の大きさへ写す（GL の左下が原点）。終えたら描き先 dest を FRAMEBUFFER に bind する。
-    /// scissor は呼ぶ側が面の塊に置いたままでよい（写す矩形は面の塊と同じ）。
-    pub def copyInto(gl: GlContext, e: Entry, dest: ShadowTarget, x: Int32, y: Int32): Unit \ IO =
+    /// 控え e の深度を、描き先 dest（今付いている layer か 2D の絵）の左下から一辺 e の大きさへ写す。終えたら描き先 dest を FRAMEBUFFER に bind する。
+    /// scissor は呼ぶ側が切っておく（写す矩形は描き先の全体）。
+    pub def copyInto(gl: GlContext, e: Entry, dest: ShadowTarget): Unit \ IO =
         let size = e#target#width;
         gl.bindFramebuffer(GlConst.READ_FRAMEBUFFER, e#target#fbo);
         gl.bindFramebuffer(GlConst.DRAW_FRAMEBUFFER, dest#fbo);
-        gl.blitFramebuffer(0, 0, size, size, x, y, x + size, y + size, GlConst.DEPTH_BUFFER_BIT, GlConst.NEAREST);
+        gl.blitFramebuffer(0, 0, size, size, 0, 0, size, size, GlConst.DEPTH_BUFFER_BIT, GlConst.NEAREST);
         gl.bindFramebuffer(GlConst.FRAMEBUFFER, dest#fbo)
 
     /// 画面のコマの終わりに 1 回: 残す数（Render3d.ShadowCacheTable.endFrame）を超える控えを、古く使った物から消す（このコマの描きは GL の命令の順で済んでいる）。

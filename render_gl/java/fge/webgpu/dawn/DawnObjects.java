@@ -77,6 +77,21 @@ final class DawnObjects {
             return new DawnTextureView(view);
         }
 
+        @Override public fge.webgpu.TextureView createLayerView(int layer) {
+            WGPUTextureViewDescriptor desc = new WGPUTextureViewDescriptor();
+            desc.setFormat(DawnFormats.textureFormat(format));
+            desc.setDimension(WGPUTextureViewDimension._2D);
+            desc.setBaseMipLevel(0);
+            desc.setMipLevelCount(1);
+            desc.setBaseArrayLayer(layer);
+            desc.setArrayLayerCount(1);
+            desc.setAspect(WGPUTextureAspect.All);
+            WGPUTextureView view = new WGPUTextureView();
+            texture.createView(desc, view);
+            desc.dispose();
+            return new DawnTextureView(view);
+        }
+
         @Override public fge.webgpu.TextureView defaultView() {
             if (defaultView == null) defaultView = (DawnTextureView) createView();
             return defaultView;

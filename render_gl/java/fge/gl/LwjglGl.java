@@ -121,6 +121,9 @@ public final class LwjglGl implements GlContext {
     public void texImageDepth24(int width, int height) {
         GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL14.GL_DEPTH_COMPONENT24, width, height, 0, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, 0L);
     }
+    public void texImageDepth24Array(int width, int height, int layers) {
+        GL12.glTexImage3D(GL30.GL_TEXTURE_2D_ARRAY, 0, GL14.GL_DEPTH_COMPONENT24, width, height, layers, 0, GL11.GL_DEPTH_COMPONENT, GL11.GL_FLOAT, 0L);
+    }
     public void texImageDepth24Stencil8(int width, int height) {
         GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_DEPTH24_STENCIL8, width, height, 0, GL30.GL_DEPTH_STENCIL, GL30.GL_UNSIGNED_INT_24_8, 0L);
     }
@@ -140,6 +143,9 @@ public final class LwjglGl implements GlContext {
     public int checkFramebufferStatus(int target) { return GL30.glCheckFramebufferStatus(target); }
     public void framebufferTexture2D(int target, int attachment, int textarget, int texture, int level) {
         GL30.glFramebufferTexture2D(target, attachment, textarget, texture, level);
+    }
+    public void framebufferTextureLayer(int target, int attachment, int texture, int level, int layer) {
+        GL30.glFramebufferTextureLayer(target, attachment, texture, level, layer);
     }
     public void framebufferRenderbuffer(int target, int attachment, int renderbuffertarget, int renderbuffer) {
         GL30.glFramebufferRenderbuffer(target, attachment, renderbuffertarget, renderbuffer);

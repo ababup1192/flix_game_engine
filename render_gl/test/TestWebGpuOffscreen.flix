@@ -81,6 +81,7 @@ mod WebGpuOffscreen.TestWebGpuOffscreen {
             def destroy(_this: WebGpu): Unit \ IO = Ref.put(Ref.get(destroyed) + 1, destroyed)
             def createBuffer(_this: WebGpu, _label: String, _size: Int64, _usage: Int32): Buffer = unused()
             def createTexture(_this: WebGpu, _label: String, _w: Int32, _h: Int32, _f: TextureFormat, _u: Int32, _m: Int32, _s: Int32): Texture = unused()
+            def createTextureArray(_this: WebGpu, _label: String, _w: Int32, _h: Int32, _l: Int32, _f: TextureFormat, _u: Int32): Texture = unused()
             def createSampler(_this: WebGpu, _label: String, _f: FilterMode, _m: FilterMode, _a: AddressMode): Sampler = unused()
             def createShaderModule(_this: WebGpu, _label: String, _wgsl: String): ShaderModule = unused()
             def getCompilationInfo(_this: WebGpu, _m: ShaderModule): String = unused()

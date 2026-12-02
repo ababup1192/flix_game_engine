@@ -112,6 +112,16 @@ final class BrowserObjects {
             return new BrowserTextureView(texture.createView(desc));
         }
 
+        @Override public fge.webgpu.TextureView createLayerView(int layer) {
+            GPUDescriptor.TextureView desc = GPUDescriptor.create();
+            desc.setDimension("2d");
+            desc.setBaseMipLevel(0);
+            desc.setMipLevelCount(1);
+            desc.setBaseArrayLayer(layer);
+            desc.setArrayLayerCount(1);
+            return new BrowserTextureView(texture.createView(desc));
+        }
+
         @Override public fge.webgpu.TextureView defaultView() {
             if (defaultView == null) defaultView = new BrowserTextureView(texture.createView());
             return defaultView;

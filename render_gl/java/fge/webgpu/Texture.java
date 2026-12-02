@@ -18,6 +18,11 @@ public interface Texture {
     TextureView createView(int baseMip, int mipCount);
 
     /**
+     * layer 1 枚だけを見る 2d の view（2d-array の texture の layer 番号。render pass の描き先にできる）。新しい view で、呼び手が release する。
+     */
+    TextureView createLayerView(int layer);
+
+    /**
      * texture が持つ view（createView と同じ見え方）。texture と寿命が同じで、呼び手は release しない。
      * 毎コマ描く描き先はこちらを使う（毎コマ view を作って手放す手間を省く）。
      */
