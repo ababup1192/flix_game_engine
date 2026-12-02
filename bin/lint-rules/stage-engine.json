@@ -132,6 +132,91 @@
       "why": ".claude/rules/error-handling.md は芯だけなので、詳しい所はここを引く"
     },
     {
+      "src": "docs/scene3d.md",
+      "dest": "docs/scene3d.md",
+      "why": "早見表・skills・art-ref が指す分野の文書（3D・ブラウザ版・ノベル・音・セーブ・性能など）。無いと zip や Studio から入れたゲームで指す先が切れる。bin/fge check-refs が配る文書の指す docs を bundleRequired と突き合わせる"
+    },
+    {
+      "src": "docs/web-export.md",
+      "dest": "docs/web-export.md"
+    },
+    {
+      "src": "docs/novel.md",
+      "dest": "docs/novel.md"
+    },
+    {
+      "src": "docs/startup.md",
+      "dest": "docs/startup.md"
+    },
+    {
+      "src": "docs/performance.md",
+      "dest": "docs/performance.md"
+    },
+    {
+      "src": "docs/migrate-diff.md",
+      "dest": "docs/migrate-diff.md"
+    },
+    {
+      "src": "docs/save-compat.md",
+      "dest": "docs/save-compat.md"
+    },
+    {
+      "src": "docs/audio.md",
+      "dest": "docs/audio.md"
+    },
+    {
+      "src": "docs/pacing.md",
+      "dest": "docs/pacing.md"
+    },
+    {
+      "src": "docs/lightmap.md",
+      "dest": "docs/lightmap.md"
+    },
+    {
+      "src": "docs/web-capture.md",
+      "dest": "docs/web-capture.md"
+    },
+    {
+      "src": "docs/steam-deck.md",
+      "dest": "docs/steam-deck.md"
+    },
+    {
+      "src": "docs/render-cache.md",
+      "dest": "docs/render-cache.md"
+    },
+    {
+      "src": "docs/physics.md",
+      "dest": "docs/physics.md"
+    },
+    {
+      "src": "docs/live-device.md",
+      "dest": "docs/live-device.md"
+    },
+    {
+      "src": "docs/gamepad.md",
+      "dest": "docs/gamepad.md"
+    },
+    {
+      "src": "docs/flow.md",
+      "dest": "docs/flow.md"
+    },
+    {
+      "src": "docs/dual-grid.md",
+      "dest": "docs/dual-grid.md"
+    },
+    {
+      "src": "docs/dist.md",
+      "dest": "docs/dist.md"
+    },
+    {
+      "src": "docs/check-results.md",
+      "dest": "docs/check-results.md"
+    },
+    {
+      "src": "docs/backend-parity.md",
+      "dest": "docs/backend-parity.md"
+    },
+    {
       "src": "docs/api-digest/*.md",
       "dest": "docs/api-digest"
     },

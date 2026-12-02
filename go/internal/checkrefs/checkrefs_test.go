@@ -202,6 +202,30 @@ func TestExistsInWithGlob(t *testing.T) {
 	}
 }
 
+// 配る文書が一式に無い docs を指すと止まり、一式にある docs と docs 以外の道は通る。
+func TestShippedDocRefsMustBeInBundle(t *testing.T) {
+	root := t.TempDir()
+	p := filepath.Join(root, "agents-pack", "AGENTS.core.md")
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "engine の docs/scene3d.md・docs/art-ref/visual-dict.md・bin/fge・docs/modules/*.md\n"
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c := newChecker(t)
+	c.root = root
+	c.rules.ShippedDocs = []string{"agents-pack/*.md"}
+	c.rules.BundleRequired = []string{"docs/art-ref/*.md"}
+	var problems []string
+	if err := c.checkShippedDocRefs(&problems); err != nil {
+		t.Fatal(err)
+	}
+	if len(problems) != 1 || !strings.Contains(problems[0], "docs/scene3d.md") {
+		t.Fatalf("一式に無い docs/scene3d.md の 1 件だけが出るはず: %v", problems)
+	}
+}
+
 // 組み立てで名前を付け替えて作る物 (package.fpkg → engine_full.fpkg) は、元がリポにあれば書き損じではない。
 // 元も無ければ今までどおり止める。
 func TestBundleManifestAcceptsRenamedArtifact(t *testing.T) {

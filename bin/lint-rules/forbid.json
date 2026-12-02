@@ -1,5 +1,5 @@
 {
-  "note": "lint-forbid（古い書き方を 1 行の正規表現で止め、代わりに使う物を出す）の規約データ。この JSON が source of truth で、bin/fge forbid はこれとゲームの bin/lint-rules/forbid.local.json（ゲーム固有の規則と除外。配り直しでも残る）を足して読む。1 件 = {id, suffixes / basenames / prefixes（見るファイル）, skip, skipDirs（パスのどの段にあっても見ないフォルダ名）, whenProject（そのファイルのプロジェクトの .flix に当たるときだけ効く）, notice（true なら当たりを知らせるだけで止めない。旧い名前を消すまでの数版に使う）, pattern, unlessLine（この行なら見逃す）, rawLine（true なら .flix でも文字列の中身を消さずに見る。コメントは落とす）, hint（代わりに何を使うか。必須）}。.flix は文字列とコメントを除いてから当てる。文脈の要る物（z の表 = z-table・let _ = = value-discard）は専用の lint が持つ。除外は exempt に \"パス::id\" と理由 1 行。コミット時に見るのは .flix と .java と Makefile と project.json と go/ の .go だけ（precommit.json の forbid の when）。ほかの種類のファイルに規則を足すなら、そちらも足す。",
+  "note": "lint-forbid（古い書き方を 1 行の正規表現で止め、代わりに使う物を出す）の規約データ。この JSON が source of truth で、bin/fge forbid はこれとゲームの bin/lint-rules/forbid.local.json（ゲーム固有の規則と除外。配り直しでも残る）を足して読む。1 件 = {id, suffixes / basenames / prefixes（見るファイル）, skip, skipDirs（パスのどの段にあっても見ないフォルダ名）, whenProject（そのファイルのプロジェクトの .flix に当たるときだけ効く）, notice（true なら当たりを知らせるだけで止めない。旧い名前を消すまでの数版に使う）, pattern, unlessLine（この行なら見逃す）, rawLine（true なら .flix でも文字列の中身を消さずに見る。コメントは落とす）, hint（代わりに何を使うか。必須）}。.flix は文字列とコメントを除いてから当てる。文脈の要る物（z の表 = z-table・let _ = = value-discard）は専用の lint が持つ。除外は exempt に \"パス::id\" と理由 1 行。コミット時に見るのは .flix と .java と Makefile と project.json と go/ の .go と、配る手引き（agents-pack・.claude/skills・docs/art-ref）の .md だけ（precommit.json の forbid の when）。ほかの種類のファイルに規則を足すなら、そちらも足す。",
   "rules": [
     {
       "id": "teavm-jso-outside-fge-web",
@@ -574,6 +574,13 @@
       "pattern": "\\bmake (test-par-all|test-par|test-all)\\b|\\bTEST=test(-all|-par|-par-all)?\\b|\\bTEST_PAR_JOBS\\b",
       "unlessLine": "古い書き方|古い口",
       "hint": "engine のテストの口は make test 1 つ（ALL=1 でテンプレートも・JOBS=<数> で並べて流す）。test-par-all → make test ALL=1 JOBS=6、test-all → make test ALL=1、test-par → make test JOBS=6、release の TEST=test-all → make release JOBS=1、TEST_PAR_JOBS → JOBS（engine の plans/gates-tidy.md 6 節）"
+    },
+    {
+      "id": "version-history-in-shipped-docs",
+      "prefixes": ["agents-pack/", ".claude/skills/", "docs/art-ref/"],
+      "suffixes": [".md"],
+      "pattern": "\\b0\\.\\d+\\.\\d+ ?(で消えた|より前の|から入った|で入った|で替わった|から使える)",
+      "hint": "配る手引き（早見表・skills・art-ref）に版の歴史を書かない。全ゲームが毎回読むので、今の書き方だけを書く。版上げで要る話は engine の docs/migrations/<版>.md へ（bin/fge migration-notes が版上げの時に焼く）"
     },
     {
       "id": "go-exec-shell",

@@ -41,9 +41,8 @@ sync: 2026-10-26
 enum と同じ名前の mod（companion）の case は `Enum.Case`（`Duration.Of`）で、mod の名前を前にもう 1 つ足さない（mod `Duration` の enum `Duration` の case でも `Duration.Duration.Of` とは書かない）。
 当たらない時は、名前の末尾（最後の . の後）が同じ宣言が答えに並ぶ（flixlint 0.9.1 から）。
 
-engine を直して `make sync-engine-full` した後も、そのまま引いてよい: check・索引・lint は毎回 1 回きりの JVM で、
+engine を上げて lib の束が替わった後も、そのまま引いてよい: check・索引・lint は毎回 1 回きりの JVM で、
 今の lib の束を読む。
-engine の根の usages は bench の索引も引くが、欄・名前の字を含まない bench は問わない（型つきの索引を作りに行かない）。
 
 ## 名前と引数
 

@@ -177,6 +177,16 @@
             "suffixes": [
               ".go"
             ]
+          },
+          {
+            "prefixes": [
+              "agents-pack/",
+              ".claude/skills/",
+              "docs/art-ref/"
+            ],
+            "suffixes": [
+              ".md"
+            ]
           }
         ]
       }

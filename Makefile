@@ -1604,17 +1604,26 @@ DOCS_SYNC_SH_skill-frontmatter = ok=1; \
 	  if ! grep -q '^description:' $$f; then echo "[check-docs-sync] NG: $$f に description がありません"; ok=0; fi; \
 	done; [ $$ok = 1 ]
 
-DOCS_SYNC_DESC_skill-sync = 同名スキルの sync 印が両側で一致するか
+# WhyNot: critique-render を本文の一致から外す — engine の側は描き出しの口（make render・gallery）の直しと一緒にそろえる。
+# それまでは sync 印の一致だけを見る。そろえたらここから消す。
+SKILL_SYNC_BODY_SKIP := critique-render
+DOCS_SYNC_DESC_skill-sync = 同名スキルのフォルダの中身が両側で 1 字も違わないか
 DOCS_SYNC_SH_skill-sync = ok=1; \
 	for d in agents-pack/skills/*/; do \
 	  s=$$(basename $$d); \
-	  if [ -f ".claude/skills/$$s/SKILL.md" ]; then \
-	    a=$$(grep '^sync:' "$$d/SKILL.md" | head -1); \
-	    b=$$(grep '^sync:' ".claude/skills/$$s/SKILL.md" | head -1); \
-	    if [ -z "$$a" ] || [ "$$a" != "$$b" ]; then \
-	      echo "[check-docs-sync] NG: skill $$s の sync 印が不一致（agents-pack=$$a / .claude=$${b}）。片方を直したらもう片方へ内容を移植し、両方の sync: を同じ日付に上げる"; ok=0; \
-	    fi; \
-	  fi; \
+	  [ -d ".claude/skills/$$s" ] || continue; \
+	  case " $(SKILL_SYNC_BODY_SKIP) " in \
+	    *" $$s "*) \
+	      a=$$(grep '^sync:' "$$d/SKILL.md" | head -1); \
+	      b=$$(grep '^sync:' ".claude/skills/$$s/SKILL.md" | head -1); \
+	      if [ -z "$$a" ] || [ "$$a" != "$$b" ]; then \
+	        echo "[check-docs-sync] NG: skill $$s の sync 印が不一致（agents-pack=$$a / .claude=$${b}）"; ok=0; \
+	      fi ;; \
+	    *) \
+	      if ! diff -r "agents-pack/skills/$$s" ".claude/skills/$$s" >/dev/null; then \
+	        echo "[check-docs-sync] NG: skill $$s の中身が agents-pack/skills と .claude/skills で違います（diff -r agents-pack/skills/$$s .claude/skills/$$s）。同じ中身にし、engine でだけ要る所は engine だけの skill（verify・release・render-loop）か AGENTS.md へ移す"; ok=0; \
+	      fi ;; \
+	  esac; \
 	done; [ $$ok = 1 ]
 
 DOCS_SYNC_DESC_old-prim-names = 図形プリミティブの旧名 Render.box 等が docs/ と AGENTS.md に残っていないか
@@ -1632,7 +1641,7 @@ DOCS_SYNC_SH_manifest = bin/fge sync-agents --check-manifest
 DOCS_SYNC_DESC_follow-latest = 版によらないスキル（manifest の followLatest）の中のコマンドが followLatest.commands にあるか
 DOCS_SYNC_SH_follow-latest = bin/fge sync-agents --check-follow-latest
 
-DOCS_SYNC_DESC_check-refs = Makefile / templates / agents-pack の参照先が実在するか
+DOCS_SYNC_DESC_check-refs = Makefile / templates / agents-pack の参照先が実在し、配る文書が指す docs が配る一式に在るか
 DOCS_SYNC_SH_check-refs = bin/fge check-refs
 
 DOCS_SYNC_DESC_api-index = pub def を持つモジュールが API 索引に載っているか

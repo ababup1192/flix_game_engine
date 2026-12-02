@@ -223,6 +223,7 @@ func (m *matcher) Group1(s string, sp span) string {
 // Rules は検査が使う規約。すべて JSON から来る。
 type Rules struct {
 	BundleRequired      []string
+	ShippedDocs         []string
 	BundleSkipOnWindows map[string]bool
 	BundleWindowsExtra  []string
 	TemplateRequired    []string
@@ -245,7 +246,8 @@ type Rules struct {
 
 type rulesFile struct {
 	BundleRequired        *[]string `json:"bundleRequired"`
-	BundleSkipOnWindows   *[]string `json:"bundleSkipOnWindows"`
+	ShippedDocs           *[]string `json:"shippedDocs"`
+	BundleSkipOnWindows  *[]string `json:"bundleSkipOnWindows"`
 	BundleWindowsExtra    *[]string `json:"bundleWindowsExtra"`
 	TemplateRequired      *[]string `json:"templateRequired"`
 	SkipMarks             *[]string `json:"skipMarks"`
@@ -282,6 +284,7 @@ func LoadRules(root string) (*Rules, error) {
 		p    *[]string
 	}{
 		{"bundleRequired", f.BundleRequired},
+		{"shippedDocs", f.ShippedDocs},
 		{"bundleSkipOnWindows", f.BundleSkipOnWindows},
 		{"bundleWindowsExtra", f.BundleWindowsExtra},
 		{"templateRequired", f.TemplateRequired},
@@ -323,6 +326,7 @@ func LoadRules(root string) (*Rules, error) {
 	}
 	r := &Rules{
 		BundleRequired:      *f.BundleRequired,
+		ShippedDocs:         *f.ShippedDocs,
 		BundleSkipOnWindows: setOf(*f.BundleSkipOnWindows),
 		BundleWindowsExtra:  *f.BundleWindowsExtra,
 		TemplateRequired:    *f.TemplateRequired,

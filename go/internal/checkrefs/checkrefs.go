@@ -459,6 +459,49 @@ func (c *checker) checkAgentsPack(problems *[]string, dist map[string]bool) erro
 	return nil
 }
 
+// checkShippedDocRefs は、ゲームへ配る文書（check-refs.json の shippedDocs）が名指す docs/*.md が
+// 配る一式（bundleRequired）に入っているかを見る。
+// WhyNot: engine のリポに在るかだけで済ませない — Release の zip や Studio の同梱から入れたゲームには
+// 一式の物しか無く、リポにだけ在る文書を指す行はそこで切れる。
+// WhyNot: 配る一式の docs が指す先まで辿らない — docs/migrations や performance.md は engine の中の計画・設計の
+// 文書も指し、辿ると engine の作業の文書まで一式へ入れることになる。
+func (c *checker) checkShippedDocRefs(problems *[]string) error {
+	var files []string
+	for _, pattern := range c.rules.ShippedDocs {
+		files = append(files, pathlibGlob(c.root, pattern)...)
+	}
+	sort.Slice(files, func(i, j int) bool { return pathLess(files[i], files[j]) })
+	for _, rel := range files {
+		text, err := readText(joinPath(c.root, rel))
+		if err != nil {
+			return err
+		}
+		for _, ref := range c.extractPaths(text) {
+			if !strings.HasPrefix(ref, "docs/") || !strings.HasSuffix(ref, ".md") || hasMagic(ref) {
+				continue
+			}
+			if c.inBundle(ref) {
+				continue
+			}
+			*problems = append(*problems, fmt.Sprintf(
+				"%s: %s が配る一式 (check-refs.json の bundleRequired) にありません"+
+					" — zip や Studio から入れたゲームで切れます。一式に足す (stage-engine.json と bundleRequired) か、指すのをやめる",
+				rel, ref))
+		}
+	}
+	return nil
+}
+
+// inBundle は rel が bundleRequired のどれかに当たるか。
+func (c *checker) inBundle(rel string) bool {
+	for _, pat := range c.rules.BundleRequired {
+		if fnmatchPy(rel, pat) {
+			return true
+		}
+	}
+	return false
+}
+
 // checkTemplatesShape は base/templates/*/ の 1 本ずつが複製元として成り立つかを見る。
 func (c *checker) checkTemplatesShape(problems *[]string, base, label string) []string {
 	templates := joinPath(base, "templates")
@@ -734,6 +777,9 @@ func Run(out, errOut *strings.Builder, root string, args []string) (int, error) 
 	if err := c.checkAgentsPack(&problems, dist); err != nil {
 		return 2, err
 	}
+	if err := c.checkShippedDocRefs(&problems); err != nil {
+		return 2, err
+	}
 	c.checkTemplatesShape(&problems, c.root, "engine")
 	c.checkBundleManifest(&problems)
 
@@ -744,6 +790,6 @@ func Run(out, errOut *strings.Builder, root string, args []string) (int, error) 
 		fmt.Fprintln(errOut, "\n参照した先を実在させるか、参照の方を直してください。")
 		return 1, nil
 	}
-	fmt.Fprintln(out, "OK: Makefile / templates / agents-pack の参照は全て実在します")
+	fmt.Fprintln(out, "OK: Makefile / templates / agents-pack の参照は全て実在し、配る文書が指す docs は配る一式に入っています")
 	return 0, nil
 }

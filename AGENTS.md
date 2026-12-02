@@ -35,6 +35,7 @@
 grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を落とす。grep のままで良いのは文字列・文書（.md）・JSON の値・Makefile と設定だけ。
 
 - **どこで流すか**: engine の .flix は engine 直下で `bin/fge refactor …`。ゲーム・テンプレートの .flix はそのフォルダで流す（`cd <ゲーム> && bin/fge refactor …`。`bin/fge` の無い `templates/*` は `../../bin/fge refactor …`）。
+- **engine の根で引く時**: engine を直して `make sync-engine-full` した後もそのまま引いてよい（check・索引・lint は毎回 1 回きりの JVM で、今の lib の束を読む）。usages は bench の索引も引くが、欄・名前の字を含まない bench は問わない（型つきの索引を作りに行かない）。
 - **refactor が落ちたら grep へ戻らない**: 出たログ（`build/refactor/*.log`）を読んで直す。java は PATH の物が動かなければ engine の devbox の jdk を自分で使う。
 - **サブエージェントに .flix を読ませる・書かせる時**は、依頼文にこの表を貼り、報告に「refactor で引いた回数と、.flix に grep を使った所とその理由」を書かせる（AGENTS.md を読めと書くだけでは守られなかった）。
 
