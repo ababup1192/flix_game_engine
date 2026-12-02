@@ -52,6 +52,11 @@ func parseTestSelectArgs(rest []string) testSelectArgs {
 
 // buildPlan は差分を集めて選ぶ。precommit-dry に渡す一覧も書く。
 func buildPlan(root string, a testSelectArgs) (*testselect.Plan, error) {
+	return buildPlanTo(root, a, true)
+}
+
+// buildPlanTo は writeList が false なら変わったファイルの一覧（precommit-dry が読む）を書き換えない。
+func buildPlanTo(root string, a testSelectArgs, writeList bool) (*testselect.Plan, error) {
 	f, err := gates.Load(root)
 	if err != nil {
 		return nil, err
@@ -68,12 +73,14 @@ func buildPlan(root string, a testSelectArgs) (*testselect.Plan, error) {
 			list = append(list, c.Path)
 		}
 	}
-	listPath := filepath.Join(root, testSelectFilesFrom)
-	if err := os.MkdirAll(filepath.Dir(listPath), 0o755); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(listPath, []byte(strings.Join(list, "\n")+"\n"), 0o644); err != nil {
-		return nil, err
+	if writeList {
+		listPath := filepath.Join(root, testSelectFilesFrom)
+		if err := os.MkdirAll(filepath.Dir(listPath), 0o755); err != nil {
+			return nil, err
+		}
+		if err := os.WriteFile(listPath, []byte(strings.Join(list, "\n")+"\n"), 0o644); err != nil {
+			return nil, err
+		}
 	}
 	env := &testselect.RealEnv{Root: root}
 	return testselect.Select(testselect.NewTable(f), changes, env, testselect.ByFeeds,

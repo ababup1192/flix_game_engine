@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -227,7 +228,69 @@ func runSelected(errOut *strings.Builder, root string, f *gates.File, rest []str
 	}
 	r := newRunner(root, f, all, rest)
 	r.NotRun = plan.NotRun(a.gui)
+	if !a.isFiles && !r.Fresh {
+		useBaseTree(root, a, plan, r, extra)
+	}
 	code := r.Run(list, note, extra, false)
 	writeReport(r, argAfter(rest, "--report"))
 	return code
+}
+
+// baseTreeCandidates は前の木の候補に見るledgerの木の数。
+const baseTreeCandidates = 10
+
+// useBaseTree は、ledgerの最近の木のうち今の木との差が一番小さい木を前の木に選び、その木からの差で選び直す。
+// 前の木で緑だった門は、差で選ばれなければ「済み」（r.Covered）、選ばれれば差の分の引数で流す（r.Narrow）。
+// WhyNot: 前の木が今の木の祖先かは見ない — 木どうしの差は rebase で入った他人の変更も含むので、その分の門は差から選ばれる。
+// WhyNot: release では使わない — 出す版の確かめは同じ木の緑だけを信じる（runSelected は affected だけの道）。
+func useBaseTree(root string, a testSelectArgs, plan *testselect.Plan, r *gates.Runner, extra []string) {
+	tree, clean, err := r.Ledger.State()
+	if err != nil || !clean {
+		return
+	}
+	base, n := "", -1
+	for _, t := range r.Ledger.RecentTrees(baseTreeCandidates) {
+		if t == tree {
+			continue
+		}
+		out, err := exec.Command("git", "-C", root, "diff", "--name-only", t, tree).Output()
+		if err != nil {
+			continue
+		}
+		if c := strings.Count(string(out), "\n"); n < 0 || c < n {
+			base, n = t, c
+		}
+	}
+	if base == "" {
+		return
+	}
+	since := a
+	since.since = base
+	basePlan, err := buildPlanTo(root, since, false)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "[verify] 前の木 %.9s からの差を選べないので、前の木の緑は使いません: %v\n", base, err)
+		return
+	}
+	again := map[string]gates.Gate{}
+	for _, l := range basePlan.Run {
+		again[l.ID] = l.Gate()
+	}
+	r.Covered, r.Narrow, r.BaseTree = map[string]gates.Entry{}, map[string]gates.Gate{}, base
+	for _, l := range plan.Run {
+		g := l.Gate()
+		e, ok := r.Ledger.Find(base, g.ID, gates.ArgsKey(g.MakeLine(extra), r.Env))
+		if !ok {
+			continue
+		}
+		ng, selected := again[g.ID]
+		switch {
+		case !selected:
+			r.Covered[g.ID] = e
+		case gates.ShellLine(ng.MakeLine(extra)) != gates.ShellLine(g.MakeLine(extra)):
+			r.Narrow[g.ID] = ng
+		}
+	}
+	if len(r.Covered)+len(r.Narrow) > 0 {
+		fmt.Fprintf(os.Stdout, "[verify] 前の木 %.9s（差 %d ファイル）で緑だった門: 済みにする %d 本・差の分だけ流す %d 本\n", base, n, len(r.Covered), len(r.Narrow))
+	}
 }

@@ -229,3 +229,50 @@ func TestGitStateSkipsUntrackedInIgnoredPlaces(t *testing.T) {
 		t.Error("追跡した物の変更が汚れに入らない")
 	}
 }
+
+// 前の木の緑（Covered）は流さず済みにして今の木へ引き継ぎ、Narrow は狭い門を流して元の引数で今の木へ書く。
+func TestBaseTreeGreensAreCoveredOrNarrowed(t *testing.T) {
+	fe := &fakeExec{}
+	st := &fakeState{tree: "t2", clean: true}
+	r, _ := ledgerRunner(t, fe, st)
+	r.BaseTree = "t1"
+	r.Covered = map[string]Entry{"a": {Tree: "t1", Gate: "a", Args: "", Secs: 30}}
+	r.Narrow = map[string]Gate{"b": {ID: "b", Make: "b-narrow"}}
+	gs := []Gate{{ID: "a", Make: "a"}, {ID: "b", Make: "b"}}
+	if code := r.Run(gs, "", nil, false); code != 0 {
+		t.Fatalf("code=%d", code)
+	}
+	if strings.Join(fe.ran, " ") != "b-narrow" {
+		t.Errorf("流した門 %v（b-narrow だけのはず）", fe.ran)
+	}
+	_, okA := r.Ledger.Find("t2", "a", "")
+	_, okB := r.Ledger.Find("t2", "b", "")
+	if !okA || !okB {
+		t.Errorf("今の木へ書かれていない: a=%v b=%v", okA, okB)
+	}
+}
+
+// FRESH の時は前の木の緑を使わず、元の門を流す。
+func TestFreshIgnoresBaseTreeGreens(t *testing.T) {
+	fe := &fakeExec{}
+	st := &fakeState{tree: "t2", clean: true}
+	r, _ := ledgerRunner(t, fe, st)
+	r.Fresh = true
+	r.Covered = map[string]Entry{"a": {Tree: "t1", Gate: "a"}}
+	r.Narrow = map[string]Gate{"b": {ID: "b", Make: "b-narrow"}}
+	r.Run([]Gate{{ID: "a", Make: "a"}, {ID: "b", Make: "b"}}, "", nil, false)
+	if strings.Join(fe.ran, " ") != "a b" {
+		t.Errorf("流した門 %v（a b のはず）", fe.ran)
+	}
+}
+
+// 最近の木は新しい順に重ならず並ぶ。
+func TestRecentTreesNewestFirstDistinct(t *testing.T) {
+	l := &Ledger{Path: filepath.Join(t.TempDir(), "p.tsv")}
+	for _, tr := range []string{"t1", "t2", "t1", "t3"} {
+		l.Add(Entry{Tree: tr, Gate: "g"})
+	}
+	if got := strings.Join(l.RecentTrees(2), " "); got != "t3 t1" {
+		t.Errorf("got %q", got)
+	}
+}

@@ -33,6 +33,12 @@ type Runner struct {
 	FailFast bool
 	// Jobs は同時に流す門の上限（1 以下で順番）。
 	Jobs int
+	// Covered は前の木（BaseTree）で緑で、その木からの差では選ばれない門 → その緑。同じ木の緑が無い時に「済み」にする（affected だけ）。
+	Covered map[string]Entry
+	// Narrow は前の木で緑で、その木からの差で選び直すと引数が狭くなる門 → 狭い方の門。ledger には元の引数で書く。
+	Narrow map[string]Gate
+	// BaseTree は Covered と Narrow を作った前の木。
+	BaseTree string
 	// Load は機械のロードアベレージ（nil なら混みを知らせない）。
 	Load func() (float64, bool)
 	// Results は流した順の結果（ledgerから使った物も入る）。
@@ -301,15 +307,23 @@ func (r *Runner) runBatch(batch []Gate, first, total int, extra []string) ([]Res
 				fmt.Fprintf(r.Out, "\n[verify] (%d/%d) %s  — 済み（%s・%d 秒。同じ木で緑。流し直すなら FRESH=1）\n", n, total, res[k].Line, e.At.Local().Format("01-02 15:04"), e.Secs)
 				continue
 			}
+			if e, ok := r.Covered[g.ID]; ok {
+				res[k].Used, res[k].Entry = true, e
+				fmt.Fprintf(r.Out, "\n[verify] (%d/%d) %s  — 済み（前の木 %s で %s に緑・%d 秒。その木からの差では選ばれない。流し直すなら FRESH=1）\n", n, total, res[k].Line, short(r.BaseTree), e.At.Local().Format("01-02 15:04"), e.Secs)
+				continue
+			}
 		}
 		todo = append(todo, k)
 		fmt.Fprintf(r.Out, "\n[verify] (%d/%d) %s  — %s（目安 %s）\n", n, total, res[k].Line, g.About, g.Time)
+		if ng, ok := r.narrowed(g, clean); ok {
+			fmt.Fprintf(r.Out, "[verify]   前の木 %s で緑なので、その木からの差の分だけ流します: %s\n", short(r.BaseTree), ShellLine(ng.MakeLine(extra)))
+		}
 	}
 	signaled := false
 	if len(todo) == 1 || r.ExecTo == nil || len(todo) == 0 {
 		for _, k := range todo {
 			start := time.Now()
-			res[k].Code, signaled = r.Exec(batch[k].MakeLine(extra))
+			res[k].Code, signaled = r.Exec(r.lineFor(batch[k], extra, clean))
 			res[k].Took = time.Since(start)
 		}
 	} else {
@@ -323,7 +337,7 @@ func (r *Runner) runBatch(batch []Gate, first, total int, extra []string) ([]Res
 			go func(k int) {
 				defer wg.Done()
 				start := time.Now()
-				res[k].Code, sigs[k] = r.ExecTo(batch[k].MakeLine(extra), bufs[k], bufs[k])
+				res[k].Code, sigs[k] = r.ExecTo(r.lineFor(batch[k], extra, clean), bufs[k], bufs[k])
 				res[k].Took = time.Since(start)
 			}(k)
 		}
@@ -344,6 +358,14 @@ func (r *Runner) runBatch(batch []Gate, first, total int, extra []string) ([]Res
 	tree2, clean2 := r.state()
 	if !clean2 || tree2 != tree {
 		return res, false
+	}
+	// 前の木から引き継いだ緑も今の木へ書く — 次の affected がこの木を前の木に選んだ時に、また流さないため。
+	for k, x := range res {
+		if x.Used && x.Entry.Tree != tree {
+			if err := r.Ledger.Add(Entry{Tree: tree, Gate: batch[k].ID, Args: keys[k], At: x.Entry.At, Secs: x.Entry.Secs}); err != nil {
+				fmt.Fprintf(r.Err, "[verify] ledgerへ書けません（流した結果は有効）: %v\n", err)
+			}
+		}
 	}
 	for _, k := range todo {
 		if reusable[k] && res[k].Code == 0 {
@@ -368,4 +390,27 @@ func ByMakeNames(all []Gate, names []string) []Gate {
 		out = append(out, Gate{ID: n, About: "make " + n, Make: n, Time: "?"})
 	}
 	return out
+}
+
+// narrowed は g の代わりに流す狭い門（前の木の緑があり、作業ツリーがきれいで、流し直しの指定が無い時だけ）。
+func (r *Runner) narrowed(g Gate, clean bool) (Gate, bool) {
+	if !clean || r.Fresh || r.NoReuse[g.ID] != "" {
+		return Gate{}, false
+	}
+	ng, ok := r.Narrow[g.ID]
+	return ng, ok
+}
+
+func (r *Runner) lineFor(g Gate, extra []string, clean bool) []string {
+	if ng, ok := r.narrowed(g, clean); ok {
+		return ng.MakeLine(extra)
+	}
+	return g.MakeLine(extra)
+}
+
+func short(tree string) string {
+	if len(tree) > 9 {
+		return tree[:9]
+	}
+	return tree
 }

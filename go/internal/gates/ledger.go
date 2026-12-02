@@ -131,3 +131,23 @@ func (l *Ledger) Add(e Entry) error {
 	_, err = fmt.Fprintf(f, "%s\t%s\t%s\t%s\t%d\n", e.Tree, e.Gate, e.Args, e.At.UTC().Format(time.RFC3339), e.Secs)
 	return err
 }
+
+// RecentTrees は新しい行から数えて、別々の木を n 個まで（新しい順）。
+func (l *Ledger) RecentTrees(n int) []string {
+	data, err := os.ReadFile(l.Path)
+	if err != nil {
+		return nil
+	}
+	rows := strings.Split(strings.TrimSpace(string(data)), "\n")
+	seen := map[string]bool{}
+	var out []string
+	for i := len(rows) - 1; i >= 0 && len(out) < n; i-- {
+		c := strings.Split(rows[i], "\t")
+		if len(c) != 5 || seen[c[0]] {
+			continue
+		}
+		seen[c[0]] = true
+		out = append(out, c[0])
+	}
+	return out
+}
