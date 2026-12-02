@@ -155,7 +155,7 @@ mod Render3d.Shadow {
     /// 影の地図を描く: 光から見た置いた物の一番近い面の深度。行は骨の無い物 → 骨つきの物 → castShadows のビルボードの順（Render3d.SceneList.buildShadowList）。
     /// carried = 場面の持ち越した集まり（場面の行の後にその影の行を描く）と、描いた後に貼り直す 1 体ごとの値のテクスチャ restore。
     /// 集まりの行は、動かない物だけの控え（Render3d.GlShadowCache）に描いて写す。鍵が前と同じなら控えを描き直さずに写すだけ。
-    /// 点光源の面は、前にその layer へ描いた中身の鍵（Render3d.ShadowMaps.layerKeyOf）と同じなら、何も積まずに前の深度を使う。
+    /// 点光源の面は、前にその layer へ描いた中身の鍵（Render3d.ShadowMaps.withLayerCarry）と同じなら、何も積まずに前の深度を使う。
     def renderShadowMap(gl: GlContext, state: State, gen: Int64, target: ShadowTarget, pass: ShadowPass,
                         carried: { carried = List[Render3d.GlStatic.CarriedDraw], restore = Option[Int32], carriedKey = String }): Unit \ IO =
         let { shadowMaps = shadowMaps, counts = counts, statics = statics | _ } = state;

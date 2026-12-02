@@ -154,7 +154,7 @@ mod Render3d.WebGpuShadows {
         Map.forEach((_, l) -> { l#view.release(); l#group.release(); l#camera.destroy() }, Ref.get(t#layers));
         t#depth.destroy()
 
-    /// 点光源の影の面（pass#map#tile が Some）は、その layer に最後に描いた中身の鍵と同じなら pass を積まない（Render3d.ShadowMaps.layerKeyOf）。
+    /// 点光源の影の面（pass#map#tile が Some）は、その layer に最後に描いた中身の鍵と同じなら pass を積まない（Render3d.ShadowMaps.withLayerCarry）。
     /// 影の地図の pass 1 つを積む: 描き先を（無ければ作って）光の目の値を書き、深度を 1 で消して行を形だけで描く。呼ぶ前に needsFlush で submit を済ませておく。
     /// 点光源の影の atlas の面（pass#map#tile が Some）は、その layer の view を描き先にして消してから描く（viewport は layer の全体）。
     /// 骨つきの行は姿勢の group 2 がある時だけ描く。裏の面も描く（GL の Render3d.Shadow と同じ）。ビルボードの行は draw#billboard が描く（values は staged#valuesBase から）。
