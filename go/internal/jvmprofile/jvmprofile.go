@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"io"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/hugemethod"
 )
@@ -28,15 +30,30 @@ type JVMInfo struct {
 	Args string
 }
 
+type threadRef struct {
+	JavaName string `json:"javaName"`
+}
+
+func (t *threadRef) name() string {
+	if t == nil {
+		return ""
+	}
+	return t.JavaName
+}
+
 type rawEvent struct {
 	Type   string `json:"type"`
 	Values struct {
-		PID           int64  `json:"pid"`
-		JavaArguments string `json:"javaArguments"`
-		SampledThread *struct {
-			JavaName string `json:"javaName"`
-		} `json:"sampledThread"`
-		StackTrace *struct {
+		PID         int64   `json:"pid"`
+		Weight      float64 `json:"weight"`
+		SumOfPauses string  `json:"sumOfPauses"`
+		ObjectClass *struct {
+			Name string `json:"name"`
+		} `json:"objectClass"`
+		JavaArguments string     `json:"javaArguments"`
+		SampledThread *threadRef `json:"sampledThread"`
+		EventThread   *threadRef `json:"eventThread"`
+		StackTrace    *struct {
 			Frames []struct {
 				Method struct {
 					Name string `json:"name"`
@@ -49,27 +66,49 @@ type rawEvent struct {
 	} `json:"values"`
 }
 
+// Alloc は jdk.ObjectAllocationSample の 1 標本。Bytes は JFR が見積もった、その標本が代表する割り当ての量。
+type Alloc struct {
+	PID    int
+	Thread string
+	Frames []string
+	Class  string
+	Bytes  int64
+}
+
+// GCStats は jdk.GarbageCollection の回数と停止の合計。
+type GCStats struct {
+	Count  int           `json:"count"`
+	Pauses time.Duration `json:"pausesNs"`
+}
+
+// Recording は 1 つの JFR から読んだ物。
+type Recording struct {
+	Samples []Sample
+	Allocs  []Alloc
+	GC      GCStats
+	Info    *JVMInfo
+}
+
 // Read は jfr print --json の出力から標本と JVM の情報を読む。pid は JFR のファイル名から来る値（JVMInformation が無い時の代わり）。
-func Read(r io.Reader, pid int) ([]Sample, *JVMInfo, error) {
+func Read(r io.Reader, pid int) (Recording, error) {
+	var rec Recording
 	dec := json.NewDecoder(r)
 	for {
 		tok, err := dec.Token()
 		if err != nil {
-			return nil, nil, fmt.Errorf("JFR の JSON に events がありません: %w", err)
+			return rec, fmt.Errorf("JFR の JSON に events がありません: %w", err)
 		}
 		if s, ok := tok.(string); ok && s == "events" {
 			break
 		}
 	}
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('[') {
-		return nil, nil, fmt.Errorf("JFR の JSON の events が配列ではありません")
+		return rec, fmt.Errorf("JFR の JSON の events が配列ではありません")
 	}
-	var samples []Sample
-	var info *JVMInfo
 	for dec.More() {
 		var ev rawEvent
 		if err := dec.Decode(&ev); err != nil {
-			return nil, nil, fmt.Errorf("JFR の JSON を読めません: %w", err)
+			return rec, fmt.Errorf("JFR の JSON を読めません: %w", err)
 		}
 		switch ev.Type {
 		case "jdk.JVMInformation":
@@ -77,22 +116,86 @@ func Read(r io.Reader, pid int) ([]Sample, *JVMInfo, error) {
 			if ev.Values.PID != 0 {
 				p = int(ev.Values.PID)
 			}
-			info = &JVMInfo{PID: p, Args: ev.Values.JavaArguments}
-		case "jdk.ExecutionSample":
+			rec.Info = &JVMInfo{PID: p, Args: ev.Values.JavaArguments}
+		case "jdk.GarbageCollection":
+			rec.GC.Count++
+			rec.GC.Pauses += parseISODuration(ev.Values.SumOfPauses)
+		case "jdk.ExecutionSample", "jdk.ObjectAllocationSample":
 			if ev.Values.StackTrace == nil || len(ev.Values.StackTrace.Frames) == 0 {
 				continue
 			}
-			s := Sample{PID: pid}
-			if ev.Values.SampledThread != nil {
-				s.Thread = ev.Values.SampledThread.JavaName
+			thread := ev.Values.SampledThread.name()
+			if ev.Type == "jdk.ObjectAllocationSample" {
+				// WhyNot: 割り当ての標本の thread は eventThread で、sampledThread ではない。
+				thread = ev.Values.EventThread.name()
 			}
+			frames := make([]string, 0, len(ev.Values.StackTrace.Frames))
 			for _, f := range ev.Values.StackTrace.Frames {
-				s.Frames = append(s.Frames, FrameName(f.Method.Type.Name, f.Method.Name))
+				frames = append(frames, FrameName(f.Method.Type.Name, f.Method.Name))
 			}
-			samples = append(samples, s)
+			if ev.Type == "jdk.ExecutionSample" {
+				rec.Samples = append(rec.Samples, Sample{PID: pid, Thread: thread, Frames: frames})
+			} else if ev.Values.ObjectClass != nil {
+				rec.Allocs = append(rec.Allocs, Alloc{PID: pid, Thread: thread, Frames: frames, Class: TypeName(ev.Values.ObjectClass.Name), Bytes: int64(ev.Values.Weight)})
+			}
 		}
 	}
-	return samples, info, nil
+	return rec, nil
+}
+
+// parseISODuration は JFR の JSON の時間（PT0.0123S・PT1M2.5S）を読む。読めなければ 0。
+func parseISODuration(s string) time.Duration {
+	rest, ok := strings.CutPrefix(s, "PT")
+	if !ok {
+		return 0
+	}
+	var total time.Duration
+	num := ""
+	for _, c := range rest {
+		if (c >= '0' && c <= '9') || c == '.' {
+			num += string(c)
+			continue
+		}
+		v, err := strconv.ParseFloat(num, 64)
+		num = ""
+		if err != nil {
+			return 0
+		}
+		switch c {
+		case 'H':
+			total += time.Duration(v * float64(time.Hour))
+		case 'M':
+			total += time.Duration(v * float64(time.Minute))
+		case 'S':
+			total += time.Duration(v * float64(time.Second))
+		}
+	}
+	return total
+}
+
+// TypeName は割り当てた型（objectClass の名前・/ 区切り）を表に出す名前へ直す。
+// Flix の def・closure は FrameName と同じ「モジュール.関数」、配列は int[] や java.lang.Object[]、ほかは Java のクラス名。
+func TypeName(class string) string {
+	dims := 0
+	for strings.HasPrefix(class, "[") {
+		dims++
+		class = class[1:]
+	}
+	if dims > 0 {
+		prims := map[string]string{"I": "int", "J": "long", "D": "double", "F": "float", "Z": "boolean", "B": "byte", "C": "char", "S": "short"}
+		if p, ok := prims[class]; ok {
+			class = p
+		} else {
+			class = strings.TrimSuffix(strings.TrimPrefix(class, "L"), ";")
+		}
+	}
+	name := class
+	if n, ok := hugemethod.FlixName(class); ok {
+		name = trimCopyNumbers(n)
+	} else {
+		name = strings.TrimPrefix(strings.ReplaceAll(class, "/", "."), flixPkgPrefix)
+	}
+	return name + strings.Repeat("[]", dims)
 }
 
 const flixPkgPrefix = "$pkg$github$ababup1192$flix_game_engine."
@@ -162,6 +265,8 @@ type Report struct {
 	JVMs         []JVM  `json:"jvms"`
 	Self         []Row  `json:"self"`
 	Inclusive    []Row  `json:"inclusive"`
+	// Alloc は --alloc の時だけ付く。
+	Alloc *AllocReport `json:"alloc,omitempty"`
 }
 
 // MinSamples は表に混ぜる JVM の標本の下限。これより少ない JVM（コンパイルだけで終わる flix など）は 1 行にまとめる。
@@ -279,6 +384,9 @@ func Text(rep Report) string {
 		fmt.Fprintf(&b, "・スレッド %s", rep.Thread)
 	}
 	b.WriteString("）\n")
+	if rep.Alloc != nil {
+		b.WriteString(GCLine(rep.Alloc) + "\n")
+	}
 	for _, j := range rep.JVMs {
 		if j.Sparse {
 			continue
@@ -293,6 +401,9 @@ func Text(rep Report) string {
 	}
 	table("自分の時間（stack の先頭）", rep.Self)
 	table("含む時間（stack のどこかにある）", rep.Inclusive)
+	if rep.Alloc != nil {
+		b.WriteString(AllocText(rep.Alloc))
+	}
 	n, total := 0, 0
 	for _, j := range rep.JVMs {
 		if j.Sparse {

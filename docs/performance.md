@@ -13,7 +13,7 @@
 
 **重さを調べる口の振り分け**（どれも知らせるだけで門ではない。**直す前に 1 回測り、上位の表を報告に貼る**）:
 
-- JVM（テスト・描き出し・PC 版）: `bin/fge jvm-profile -- <コマンド>`（13 節）
+- JVM（テスト・描き出し・PC 版）: `bin/fge jvm-profile -- <コマンド>`（割り当ては `--alloc`・13 節）
 - ブラウザ版: `bin/fge web-perf --profile`
 - コンパイル: `flix check --top`（14 節）
 

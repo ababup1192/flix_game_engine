@@ -13,11 +13,11 @@ func readSample(t *testing.T) ([]Sample, *JVMInfo) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	samples, info, err := Read(f, 7)
+	rec, err := Read(f, 7)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return samples, info
+	return rec.Samples, rec.Info
 }
 
 func TestReadKeepsSamplesAndJvmInformation(t *testing.T) {

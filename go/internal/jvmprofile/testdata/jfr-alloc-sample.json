@@ -1,0 +1,205 @@
+{
+  "recording": {
+    "events": [
+      {
+        "type": "jdk.ObjectAllocationSample",
+        "values": {
+          "eventThread": {
+            "javaName": "main"
+          },
+          "stackTrace": {
+            "truncated": false,
+            "frames": [
+              {
+                "method": {
+                  "type": {
+                    "name": "Bar"
+                  },
+                  "name": "alloc"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "Bar"
+                  },
+                  "name": "main"
+                },
+                "type": "Interpreted"
+              }
+            ]
+          },
+          "objectClass": {
+            "name": "[I"
+          },
+          "weight": 16743072
+        }
+      },
+      {
+        "type": "jdk.ObjectAllocationSample",
+        "values": {
+          "eventThread": {
+            "javaName": "main"
+          },
+          "stackTrace": {
+            "truncated": false,
+            "frames": [
+              {
+                "method": {
+                  "type": {
+                    "name": "Bar"
+                  },
+                  "name": "alloc"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "Bar"
+                  },
+                  "name": "main"
+                },
+                "type": "Interpreted"
+              }
+            ]
+          },
+          "objectClass": {
+            "name": "[I"
+          },
+          "weight": 1005680
+        }
+      },
+      {
+        "type": "jdk.ObjectAllocationSample",
+        "values": {
+          "eventThread": {
+            "javaName": "main"
+          },
+          "stackTrace": {
+            "truncated": false,
+            "frames": [
+              {
+                "method": {
+                  "type": {
+                    "name": "Bar"
+                  },
+                  "name": "alloc"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "Bar"
+                  },
+                  "name": "main"
+                },
+                "type": "Interpreted"
+              }
+            ]
+          },
+          "objectClass": {
+            "name": "[I"
+          },
+          "weight": 1005680
+        }
+      },
+      {
+        "type": "jdk.GarbageCollection",
+        "values": {
+          "name": "G1New",
+          "sumOfPauses": "PT0.002215791S",
+          "longestPause": "PT0.002215791S"
+        }
+      },
+      {
+        "type": "jdk.GarbageCollection",
+        "values": {
+          "name": "G1Full",
+          "sumOfPauses": "PT0.005397166S",
+          "longestPause": "PT0.005397166S"
+        }
+      },
+      {
+        "type": "jdk.ObjectAllocationSample",
+        "values": {
+          "eventThread": {
+            "javaName": "main"
+          },
+          "stackTrace": {
+            "truncated": false,
+            "frames": [
+              {
+                "method": {
+                  "type": {
+                    "name": "$pkg$github$ababup1192$flix_game_engine/Render3d/ScenePlan/Def$shrinkByArea$1063480"
+                  },
+                  "name": "staticApply"
+                },
+                "type": "JIT compiled"
+              }
+            ]
+          },
+          "objectClass": {
+            "name": "$pkg$github$ababup1192$flix_game_engine/Render3d/Tuple3"
+          },
+          "weight": 1000
+        }
+      },
+      {
+        "type": "jdk.ObjectAllocationSample",
+        "values": {
+          "eventThread": {
+            "javaName": "main"
+          },
+          "stackTrace": {
+            "truncated": false,
+            "frames": [
+              {
+                "method": {
+                  "type": {
+                    "name": "$pkg$github$ababup1192$flix_game_engine/Render3d/ScenePlan/Def$shrinkByArea$1063481"
+                  },
+                  "name": "staticApply"
+                },
+                "type": "JIT compiled"
+              }
+            ]
+          },
+          "objectClass": {
+            "name": "[Ljava/lang/Object;"
+          },
+          "weight": 500
+        }
+      },
+      {
+        "type": "jdk.ObjectAllocationSample",
+        "values": {
+          "eventThread": {
+            "javaName": "worker"
+          },
+          "stackTrace": {
+            "truncated": false,
+            "frames": [
+              {
+                "method": {
+                  "type": {
+                    "name": "java/util/HashMap"
+                  },
+                  "name": "put"
+                },
+                "type": "JIT compiled"
+              }
+            ]
+          },
+          "objectClass": {
+            "name": "java/lang/Integer"
+          },
+          "weight": 24
+        }
+      }
+    ]
+  }
+}

@@ -15,11 +15,12 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/jvmprofile"
 )
 
-const jvmProfileUsage = "使い方: fge jvm-profile [--out <dir>] [--top N] [--thread <名前>] [--interval 10ms] -- <コマンド…>\n" +
+const jvmProfileUsage = "使い方: fge jvm-profile [--out <dir>] [--top N] [--thread <名前>] [--interval 10ms] [--alloc] -- <コマンド…>\n" +
 	"  コマンド（例 make -C templates/hd2d-starter render SHOT=title・make test-engine・make run）を JFR を付けて流し、\n" +
 	"  終わったら JVM ごとの標本を読んで、Flix の名前（Mod.fn）に直した自分の時間と含む時間の上位 N 件（既定 20）を出す\n" +
 	"  --out（既定 build/jvm-profile）に rec-<pid>.jfr・collapsed.txt（flame graph 用・speedscope と flamegraph.pl で開ける）・summary.json を書く\n" +
 	"  --thread は 1 つのスレッドの標本だけを数える（既定は全部）・--interval は標本の間隔（既定 10ms）\n" +
+	"  --alloc は割り当て（jdk.ObjectAllocationSample）も読み、割り当てた場所と型の上位をバイトで出す（collapsed-alloc.txt・summary.json の alloc・GC の回数と停止の合計の 1 行）\n" +
 	"  ブラウザ版は bin/fge web-perf --profile の役目（JIT は inline するので、JVM と wasm で重い所が違う）。知らせるだけで門ではない"
 
 func init() {
@@ -32,6 +33,7 @@ func init() {
 
 type jvmProfileOptions struct {
 	Out, Thread string
+	Alloc       bool
 	Top         int
 	Interval    time.Duration
 	Command     []string
@@ -41,6 +43,10 @@ func parseJvmProfileArgs(args []string) (jvmProfileOptions, error) {
 	o := jvmProfileOptions{Out: filepath.Join("build", "jvm-profile"), Top: 20, Interval: 10 * time.Millisecond}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
+		if a == "--alloc" {
+			o.Alloc = true
+			continue
+		}
 		if a == "--" {
 			o.Command = args[i+1:]
 			break
@@ -188,6 +194,8 @@ func cmdJvmProfile(out, errOut *strings.Builder, args []string) int {
 	}
 	recs, _ := filepath.Glob(filepath.Join(outAbs, "rec-*.jfr"))
 	var samples []jvmprofile.Sample
+	var allocs []jvmprofile.Alloc
+	var gc jvmprofile.GCStats
 	infos := map[int]jvmprofile.JVMInfo{}
 	for _, rec := range recs {
 		m := jfrFileName.FindStringSubmatch(filepath.Base(rec))
@@ -195,14 +203,17 @@ func cmdJvmProfile(out, errOut *strings.Builder, args []string) int {
 			continue
 		}
 		pid, _ := strconv.Atoi(m[1])
-		got, info, err := printJfr(jfr, rec, pid)
+		got, err := printJfr(jfr, rec, pid, o.Alloc)
 		if err != nil {
 			fmt.Fprintf(errOut, "jvm-profile: %s: %v\n", rec, err)
 			continue
 		}
-		samples = append(samples, got...)
-		if info != nil {
-			infos[pid] = *info
+		samples = append(samples, got.Samples...)
+		allocs = append(allocs, got.Allocs...)
+		gc.Count += got.GC.Count
+		gc.Pauses += got.GC.Pauses
+		if got.Info != nil {
+			infos[pid] = *got.Info
 		}
 	}
 	if len(samples) == 0 {
@@ -214,6 +225,9 @@ func cmdJvmProfile(out, errOut *strings.Builder, args []string) int {
 	}
 	rep := jvmprofile.Build(samples, infos, o.Thread, o.Top, jvmprofile.MinSamples)
 	rep.Interval = o.Interval.String()
+	if o.Alloc {
+		rep.Alloc = jvmprofile.BuildAlloc(allocs, gc, o.Thread, o.Top)
+	}
 	if rep.Samples == 0 {
 		fmt.Fprintf(errOut, "jvm-profile: スレッド %q の標本が 0 個です\n", o.Thread)
 	}
@@ -223,6 +237,9 @@ func cmdJvmProfile(out, errOut *strings.Builder, args []string) int {
 	}
 	if err == nil {
 		err = writeFileMkdir(filepath.Join(outAbs, "collapsed.txt"), []byte(jvmprofile.Collapsed(samples, o.Thread)))
+	}
+	if err == nil && o.Alloc {
+		err = writeFileMkdir(filepath.Join(outAbs, "collapsed-alloc.txt"), []byte(jvmprofile.CollapsedAlloc(allocs, o.Thread)))
 	}
 	if err != nil {
 		fmt.Fprintf(errOut, "jvm-profile: %v\n", err)
@@ -237,27 +254,28 @@ func cmdJvmProfile(out, errOut *strings.Builder, args []string) int {
 }
 
 // printJfr は jfr print --json で JFR の標本と JVM の情報を読む（標準出力を流しながら読む）。
-func printJfr(jfr, rec string, pid int) ([]jvmprofile.Sample, *jvmprofile.JVMInfo, error) {
-	cmd := exec.Command(jfr, "print", "--json", "--stack-depth", "256", "--events", "jdk.ExecutionSample,jdk.JVMInformation", rec)
+func printJfr(jfr, rec string, pid int, alloc bool) (jvmprofile.Recording, error) {
+	events := "jdk.ExecutionSample,jdk.JVMInformation"
+	if alloc {
+		events += ",jdk.ObjectAllocationSample,jdk.GarbageCollection"
+	}
+	cmd := exec.Command(jfr, "print", "--json", "--stack-depth", "256", "--events", events, rec)
 	cmd.Env = withoutJavaToolOptions(os.Environ())
 	pipe, err := cmd.StdoutPipe()
 	if err != nil {
-		return nil, nil, err
+		return jvmprofile.Recording{}, err
 	}
 	if err := cmd.Start(); err != nil {
-		return nil, nil, err
+		return jvmprofile.Recording{}, err
 	}
-	samples, info, readErr := jvmprofile.Read(pipe, pid)
+	got, readErr := jvmprofile.Read(pipe, pid)
 	// 読み終えてから待つ（読み残しがあると jfr が書き込みで止まる）。
 	if readErr != nil {
 		_ = cmd.Process.Kill()
 	}
 	waitErr := cmd.Wait()
 	if readErr != nil {
-		return nil, nil, readErr
+		return got, readErr
 	}
-	if waitErr != nil {
-		return nil, nil, waitErr
-	}
-	return samples, info, nil
+	return got, waitErr
 }
