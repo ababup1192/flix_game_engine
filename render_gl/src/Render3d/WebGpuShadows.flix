@@ -257,7 +257,25 @@ mod Render3d.WebGpuShadows {
         let (skyContribution, sh) = Scene3d.Internal.SkyIrradiance.valuesOf(scene);
         let shAt = at(Render3d.UniformLayout.LightField.Sh);
         sh |> Vector.forEachWithIndex((i, c) -> discard buf.putFloat(shAt + 16 * (i / 3) + 4 * Int32.remainder(i, 3), RenderUtil.f32(c)));
-        discard buf.putFloat(at(Render3d.UniformLayout.LightField.SkyContribution), RenderUtil.f32(skyContribution))
+        discard buf.putFloat(at(Render3d.UniformLayout.LightField.SkyContribution), RenderUtil.f32(skyContribution));
+        packBakedValues(buf, at(Render3d.UniformLayout.LightField.Baked), scene, samplings |> List.findMap(pointAtlasOf))
+
+    /// 点光源の番号 i ごとの (ベイクした絵の channel（−1 はベイクしていない）, 灯りの範囲にベイクしていない動く物があるか, 0, 0) を uBaked へ詰める。
+    // WhyNot: 動く物の有無を灯りの重み（pickPointLights の明るさ）で見ない — channel は灯りの位置だけで決まり、重みで灯りの枠が替わってもベイクした値は同じ。
+    def packBakedValues(buf: ByteBuffer, at: Int32, scene: Scene3d.Scene3dCmd, atlas: Option[Scene3d.PointShadows.Atlas]): Unit \ IO =
+        let baked = scene#bakedShadows |> Option.filter(_ -> Option.nonEmpty(atlas));
+        let movers = baked |> Option.map(_ -> Scene3d.Internal.Baked.movingCasterBoxesOf(scene)) |> Option.getWithDefault(Nil);
+        let lights = atlas |> Option.map(a1 -> a1#lights) |> Option.getWithDefault(Nil);
+        List.range(0, Scene3d.maxPointLights()) |> List.forEach(i -> {
+            let found = lights |> List.find(l -> l#pointIndex == i);
+            let channel = match (baked, found) {
+                case (Some(b), Some(l)) => Scene3d.Internal.Baked.channelOf(b, l#position)
+                case _                  => -1
+            };
+            let moving = found |> Option.exists(l -> List.exists(box -> Scene3d.Internal.Baked.isNear(box, l#position, l#range), movers));
+            let base = at + 16 * i;
+            discard buf.putFloat(base, Int32.toFloat32(channel)).putFloat(base + 4, if (moving) 1.0f32 else 0.0f32).putFloat(base + 8, 0.0f32).putFloat(base + 12, 0.0f32)
+        })
 
     def pointAtlasOf(s: Render3d.ShadowMaps.ShadowSampling): Option[Scene3d.PointShadows.Atlas] = match s {
         case Render3d.ShadowMaps.ShadowSampling.Point(a) => Some(a)

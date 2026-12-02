@@ -354,7 +354,7 @@ pub mod Render3d.WebGpuMaterials {
         let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.maxMaterialTextures(), fields#spec, fields#emission, fields#metallicRoughnessShade);
         let wgsl = ShaderGen.Wgsl.compile3dOpaqueCopy(spec, emission, metallicRoughness, kind#materialOcclusion, 1, kind#opaqueCopy, kind#screenReflections);
         let fragment = Render3d.ShaderLibrary.materialWgsl(s#shaders, kind, fields#cutout, wgsl);
-        let vertex = Render3d.ShaderLibrary.optionalWgsl(s#shaders, vertexKeyOf(kind#uv, kind#lightmap, kind#skinned, kind#variant#psx, kind#wind, kind#vertexTint));
+        let vertex = Render3d.ShaderLibrary.optionalWgsl(s#shaders, vertexKeyOf(kind#uv, Render3d.ProgramKey.readsUv2(kind), kind#skinned, kind#variant#psx, kind#wind, kind#vertexTint));
         match (fragment, vertex) {
             case (Some(f), Some(vs)) => compileModule(m, spec#name, kind, wgsl, valuesDeclared(s#binding, f), valuesDeclared(s#binding, vs))
             case _                  => None
@@ -488,7 +488,7 @@ pub mod Render3d.WebGpuMaterials {
         let (fields, kind) = request;
         let program = if (isDrawable(kind)) programOf(m, noteBuild, fields, kind) else None;
         program |> Option.toList |> List.flatMap(p -> {
-            mesh |> Option.filter(b -> (not p#kind#skinned or Option.nonEmpty(b#skinAt)) and (not p#kind#lightmap or Option.nonEmpty(b#uv2At)))
+            mesh |> Option.filter(b -> (not p#kind#skinned or Option.nonEmpty(b#skinAt)) and (not Render3d.ProgramKey.readsUv2(p#kind) or Option.nonEmpty(b#uv2At)))
                  |> Option.forEach(b -> discard pipelineOf(m, mp, p, b));
             let reads = textureReadsOf(fields, p#texCount, p#kind#normalMap, p#kind#lightmap, head);
             let up = uploadsOf(source, registered, gen);
@@ -718,7 +718,7 @@ pub mod Render3d.WebGpuMaterials {
         let program = if (handle >= 0 and handle < Vector.length(current)) Vector.get(handle, current) else None;
         let valuesOk = valuesAt(list, row) >= 0;
         match program {
-            case Some(p) if valuesOk and (not p#kind#skinned or (mp#hasPoses and Option.nonEmpty(mesh#skinAt))) and (not p#kind#lightmap or Option.nonEmpty(mesh#uv2At)) =>
+            case Some(p) if valuesOk and (not p#kind#skinned or (mp#hasPoses and Option.nonEmpty(mesh#skinAt))) and (not Render3d.ProgramKey.readsUv2(p#kind) or Option.nonEmpty(mesh#uv2At)) =>
                 let key = BoundPipeline.Material(p#id, mesh#stride);
                 if (Ref.get(mp#bound) == key) () else {
                     pass.setPipeline(pipelineOf(m, mp, p, mesh));
@@ -845,7 +845,7 @@ pub mod Render3d.WebGpuMaterials {
                 if (skinned) discard desc.bindGroupLayout(mp#poseLayout) else ();
                 discard desc.vertexBuffer(mesh#stride, false).attribute(VertexFormat.FLOAT32X3, 0, 0).attribute(VertexFormat.FLOAT32X3, 12, 1).attribute(VertexFormat.FLOAT32X3, 24, 2);
                 if (p#kind#uv) discard desc.attribute(VertexFormat.FLOAT32X2, 36, 11).attribute(VertexFormat.FLOAT32X4, 44, 12) else ();
-                if (p#kind#lightmap and not skinned) mesh#uv2At |> Option.forEach(at -> discard desc.attribute(VertexFormat.FLOAT32X2, at, 13)) else ();
+                if (Render3d.ProgramKey.readsUv2(p#kind) and not skinned) mesh#uv2At |> Option.forEach(at -> discard desc.attribute(VertexFormat.FLOAT32X2, at, 13)) else ();
                 if (skinned) mesh#skinAt |> Option.forEach(at -> discard desc.attribute(VertexFormat.FLOAT32X4, at, 14).attribute(VertexFormat.FLOAT32X4, at + 16, 15)) else ();
                 discard desc.vertexBuffer(Render3dWgsl.instanceBytes(), true);
                 discard desc.attribute(VertexFormat.FLOAT32X4, 0, 3).attribute(VertexFormat.FLOAT32X4, 16, 4);
@@ -867,7 +867,7 @@ pub mod Render3d.WebGpuMaterials {
     def vertexModuleOf(m: Materials, p: Program): ShaderModule \ IO =
         let MaterialsData.MaterialsData(s) = m;
         let k = p#kind;
-        let key = (k#uv, k#lightmap and not k#skinned, k#skinned, k#variant#psx, k#wind);
+        let key = (k#uv, Render3d.ProgramKey.readsUv2(k) and not k#skinned, k#skinned, k#variant#psx, k#wind);
         match Map.get(key, Ref.get(s#vertexModules)) {
             case Some(found) => found
             case None =>

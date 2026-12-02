@@ -12,13 +12,13 @@ pub mod Render3d.ProgramKey {
 
     /// 変種のフラグ（ShaderVariant の欄 1 つ）。
     pub enum VariantFlag with Eq, Order {
-        case PointShadows, PhysicalUnits, Psx, SkyIrradiance, AmbientOcclusion
+        case PointShadows, PhysicalUnits, Psx, SkyIrradiance, AmbientOcclusion, BakedShadows
     }
 
     /// WebGPU の場面の group 0 に変種が足す binding（Render3dWgsl.variantDeclarations と WebGpuRenderer.Group0.sceneLayoutDesc が並べる順）。
-    /// LightBuffer = R3dLight の buffer・PointShadowAtlas = 点光源の影の atlas・AoMask = SSAO の mask の絵と R3dAo の buffer。
+    /// LightBuffer = R3dLight の buffer・PointShadowAtlas = 点光源の影の atlas・AoMask = SSAO の mask の絵と R3dAo の buffer・BakedAtlas = ベイクした影の絵 2 枚。
     pub enum Group0Binding with Eq, Order, ToString {
-        case LightBuffer, PointShadowAtlas, AoMask
+        case LightBuffer, PointShadowAtlas, AoMask, BakedAtlas
     }
 
     /// 変種のフラグの表の 1 行。key = 鍵の字（Scene3d.preloadVariantKey と同じ）・kindCodeBit = 材質の版を 1 つの数にする時の bit・
@@ -34,19 +34,24 @@ pub mod Render3d.ProgramKey {
         { flag = VariantFlag.PhysicalUnits, key = "+pu",  kindCodeBit = 512,  billboard = true,  group0 = Group0Binding.LightBuffer :: Nil } ::
         { flag = VariantFlag.Psx,           key = "+psx", kindCodeBit = 1024, billboard = true,  group0 = Group0Binding.LightBuffer :: Nil } ::
         { flag = VariantFlag.SkyIrradiance, key = "+sh",  kindCodeBit = 2048, billboard = true,  group0 = Group0Binding.LightBuffer :: Nil } ::
-        { flag = VariantFlag.AmbientOcclusion, key = "+ao", kindCodeBit = 4096, billboard = true, group0 = Group0Binding.AoMask :: Nil } :: Nil
+        { flag = VariantFlag.AmbientOcclusion, key = "+ao", kindCodeBit = 4096, billboard = true, group0 = Group0Binding.AoMask :: Nil } ::
+        { flag = VariantFlag.BakedShadows,  key = "+smask", kindCodeBit = 1048576, billboard = false,
+          group0 = Group0Binding.LightBuffer :: Group0Binding.PointShadowAtlas :: Group0Binding.BakedAtlas :: Nil } :: Nil
 
     /// 変種 v のフラグの集まり（render_gl へ入る所で 1 回だけ変える）。
     pub def flagsOf(v: ShaderVariant): Set[VariantFlag] =
         let on = (b: Bool, flag: VariantFlag) -> if (b) flag :: Nil else Nil;
         List.toSet(on(v#pointShadows, VariantFlag.PointShadows) ::: on(v#physicalUnits, VariantFlag.PhysicalUnits) ::: on(v#psx, VariantFlag.Psx)
-                   ::: on(v#skyIrradiance, VariantFlag.SkyIrradiance) ::: on(v#ambientOcclusion, VariantFlag.AmbientOcclusion))
+                   ::: on(v#skyIrradiance, VariantFlag.SkyIrradiance) ::: on(v#ambientOcclusion, VariantFlag.AmbientOcclusion) ::: on(v#bakedShadows, VariantFlag.BakedShadows))
 
     /// フラグの集まり flags の変種。
     pub def variantOf(flags: Set[VariantFlag]): ShaderVariant =
         { pointShadows = Set.memberOf(VariantFlag.PointShadows, flags), physicalUnits = Set.memberOf(VariantFlag.PhysicalUnits, flags),
           psx = Set.memberOf(VariantFlag.Psx, flags), skyIrradiance = Set.memberOf(VariantFlag.SkyIrradiance, flags),
-          ambientOcclusion = Set.memberOf(VariantFlag.AmbientOcclusion, flags) }
+          ambientOcclusion = Set.memberOf(VariantFlag.AmbientOcclusion, flags), bakedShadows = Set.memberOf(VariantFlag.BakedShadows, flags) }
+
+    /// 変種 v の、ベイクした影の旗（+smask）を外した版。頂点の色のプログラム（材質の無い物）は 2 本目の uv を持たないので、この版の frag で描く（group 0 の layout は場面の変種のまま）。
+    pub def litVariantOf(v: ShaderVariant): ShaderVariant = { bakedShadows = false | v }
 
     /// 変種 v が WebGPU の場面の group 0 に足す binding。
     pub def group0Of(v: ShaderVariant): Set[Group0Binding] =
@@ -56,7 +61,7 @@ pub mod Render3d.ProgramKey {
     // WhyNot: flagsOf の Set を作らない — 材質の問い合わせが置いた物 1 つごとに通り（kindCodeBitsOf）、
     // 毎コマ数千の Set と表の行を作って捨てる。フラグが 1 つも無い変種（たいていの場面）は表も作らない。
     pub def rowsOf(v: ShaderVariant): List[FlagRow] =
-        if (not (v#pointShadows or v#physicalUnits or v#psx or v#skyIrradiance or v#ambientOcclusion)) Nil
+        if (not (v#pointShadows or v#physicalUnits or v#psx or v#skyIrradiance or v#ambientOcclusion or v#bakedShadows)) Nil
         else flagRows() |> List.filter(row -> isFlagOn(v, row#flag))
 
     def isFlagOn(v: ShaderVariant, flag: VariantFlag): Bool = match flag {
@@ -65,6 +70,7 @@ pub mod Render3d.ProgramKey {
         case VariantFlag.Psx              => v#psx
         case VariantFlag.SkyIrradiance    => v#skyIrradiance
         case VariantFlag.AmbientOcclusion => v#ambientOcclusion
+        case VariantFlag.BakedShadows     => v#bakedShadows
     }
 
     /// 点光源の影なし・Legacy の光・PS1 風なし・景色の拡散の光なしの変種。
@@ -118,6 +124,10 @@ pub mod Render3d.ProgramKey {
     // WhyNot: 材質の欄をそのまま版に入れない — +ao の無い場面で同じ字のプログラムを 2 回組み、記録の行も増える。
     pub def screenAoOnBlendOf(v: ShaderVariant, m: Scene3d.MaterialFields): Bool =
         v#ambientOcclusion and m#blend and m#screenAoOnBlend
+
+    /// kind のプログラムが 2 本目の uv（頂点の location 13・varying の vUv2）を読むか: lightmap を読む版と、ベイクした影を読む版（+smask）。
+    // WhyNot: ベイクした影を kind の欄（lightmap の隣）に足さない — ProgramKind を組む所（描き手・記録・テスト）が全部変わる。ベイクした物だけ変種の旗を残せば、鍵と版の bit は表の 1 行で足りる。
+    pub def readsUv2(kind: ProgramKind): Bool = kind#lightmap or kind#variant#bakedShadows
 
     /// 材質のプログラムの鍵（2D の Shader 面の鍵 = spec の名前 と重ならない）。骨つき・uv つき・法線マップつき・lightmap つきの版は GLSL が違うので別の鍵。
     /// 材質の側は spec と emission の中身の鍵（MaterialFields#shaderHash）なので、同じ名前で木の違う材質が並んでも組み直さず、ゲームは名前を分けなくてよい。

@@ -232,12 +232,15 @@ mod Render3d.ScenePlan {
     pub def kindOf(coverage: Bool, variant: ShaderVariant, d: MeshDraw, m: Scene3d.MaterialFields): ProgramKind =
         let uv = hasUv(d);
         let ssr = m#reflections == Scene3d.Reflections.ScreenSpace and Option.nonEmpty(m#metallicRoughnessShade);
+        // WhyNot: ベイクした影の変種（+smask）を場面の全部の物に付けない — ベイクしていない物は 2 本目の uv を持たず、ベイクした絵ではなく影の地図で受ける。
+        let drawVariant = if (variant#bakedShadows and not isSkinned(d) and Scene3d.Internal.Baked.isBakedFields(d#fields) and Option.isEmpty(Scene3d.lightmapOfFields(d#fields))) variant
+                          else { bakedShadows = false | variant };
         { skinned = isSkinned(d), uv = uv, normalMap = Option.nonEmpty(m#normalMap) and uv, lightmap = Option.nonEmpty(Scene3d.lightmapOfFields(d#fields)),
           blend = m#blend, doubleSided = m#doubleSided, coverage = isCoverageCutout(coverage, m),
           metallicRoughness = Option.nonEmpty(m#metallicRoughnessShade), screenAoOnBlend = Render3d.ProgramKey.screenAoOnBlendOf(variant, m),
           materialOcclusion = Scene3d.hasMaterialOcclusion(m), wind = Option.nonEmpty(Scene3d.windOfFields(m)),
           normalLayers = Option.nonEmpty(m#normalFlows) and Option.nonEmpty(m#normalMap) and uv, opaqueCopy = force m#seesThrough or ssr, screenReflections = ssr, transmissionFresnel = m#transmissionFresnel and Option.nonEmpty(m#metallicRoughnessShade),
-          vertexTint = Option.nonEmpty(Mesh3d.Internal.vertexTintsOf(d#fields#mesh)), variant = variant }
+          vertexTint = Option.nonEmpty(Mesh3d.Internal.vertexTintsOf(d#fields#mesh)), variant = drawVariant }
 
     /// プログラムの版の欄を 1 つの数にした物（Render3d.ProgramKey.materialKey の版の部分と同じ欄）。
     // WhyNot: Render3d.Batch.kindBits を使わない — あちらは batch にしない版（lightmap・blend）を落とした batch の鍵で、材質の問い合わせは別のプログラムの版を分けなければいけない。

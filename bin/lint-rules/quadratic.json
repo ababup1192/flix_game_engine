@@ -23,6 +23,12 @@
   ],
   "exempt": {
     "render_gl/src/FontCache.flix::fontHash": "N は SHA-256 の先頭 8 バイトで決まっている（組む文字列は常に 16 文字）。ゲームが N を決めない",
-    "render_gl/src/Render3d/ShadowMaps.flix::contentKeyOf": "面の行の数（形の種類。動く物の数ではない）で回る。staticGroup にしない形が数百ある場面は行も数百になり、その場面の面ごとに二乗になりうる（その場面は staticGroup にまとめる）"
+    "render_gl/src/Render3d/ShadowMaps.flix::contentKeyOf": "面の行の数（形の種類。動く物の数ではない）で回る。staticGroup にしない形が数百ある場面は行も数百になり、その場面の面ごとに二乗になりうる（その場面は staticGroup にまとめる）",
+    "engine/src/scene3d/Scene3d/Internal/BakedLayout.flix::partsOf": "探す列は 1 つの面の頂点の番号（四角 1 枚で 4〜6 個・多角形でも数十）で、形の頂点の数では増えない",
+    "engine/src/scene3d/Scene3d/Internal/BakedLayout.flix::addNew": "partsOf と同じ（1 つの面の頂点の番号だけを探す）",
+    "engine_tools/src/ShadowmaskBake.flix::firstFree": "探す列は隣り合う灯りの channel（灯りは 30 本まで）",
+    "engine_tools/src/ShadowmaskBake.flix::putChannel": "絵の枚数（2〜3）を引く",
+    "engine_tools/src/ShadowmaskBake.flix::colorLights": "灯りの数（30 本まで）で回る",
+    "render_gl/src/Render3d/WebGpuShadows.flix::packBakedValues": "点光源の数（maxPointLights = 8）と影の灯り（8 本）と動く物の箱の数で回る。動く物の箱はベイクしていない影を落とす物だけで、ベイクした場面では少ない"
   }
 }

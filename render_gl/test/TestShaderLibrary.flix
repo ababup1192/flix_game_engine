@@ -44,7 +44,7 @@ mod Render3d.TestShaderLibrary {
 
     def variants(): List[Render3d.ProgramKey.ShaderVariant] =
         Render3d.ProgramKey.defaultShaderVariant() ::
-        { pointShadows = true, physicalUnits = false, psx = true, skyIrradiance = true, ambientOcclusion = true } :: Nil
+        { pointShadows = true, physicalUnits = false, psx = true, skyIrradiance = true, ambientOcclusion = true, bakedShadows = false } :: Nil
 
     /// (鍵, 直に print した字, 部品を入れた字) の組。
     def materialPairs(): List[(String, String, String)] =

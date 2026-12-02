@@ -304,6 +304,19 @@
 - ループ点つきのステレオの曲を `dir/名前.wav` へ書き出す（wavBytesStereoLooped。ディレクトリは無ければ作る）。
   `pub def renderLoopedStereo(cfg: Config, dir: String, name: String, left: List[Float64], right: List[Float64], loopStart: Int32): Unit \ IO`
 
+## ShadowmaskBake — `engine_tools/src/ShadowmaskBake.flix`
+- texelSize = texel 1 つの world の長さ・margin = 面の矩形の余白の texel・atlasWidth = 絵の幅（画素）・maxChannels = 使ってよい channel の数（絵 1 枚で 3 つ）・
+  `pub type alias Config = { texelSize = Float64, margin = Int32, atlasWidth = Int32, maxChannels = Int32, influenceFloor = Float64, flickerPeak = Float64 }`
+- `pub def defaultConfig(): Config`
+- ベイクした絵 1 枚（RGB。1 画素は 0xRRGGBB）。
+  `pub type alias Image = { width = Int32, height = Int32, rgb = Array[Int32, Static] }`
+- baked = ベイクした影（絵は textures に入れていない。toJson の字と images の PNG を素材に置く）・images = 絵・report = 数の報告（1 行ずつ）。
+  `pub type alias BakeResult = { baked = Scene3d.Internal.Baked.Data, images = List[Image], report = List[String] }`
+- 場面 scene（点光源の影つき）の、名前のついた置いた物をベイクする。軸にそろっていない面・名前の重なり・灯りが 30 本を超える・絵が 4096 画素に入らない時は Err。
+  `pub def bake(config: Config, scene: Scene3d.Scene3dCmd): Result[String, BakeResult] \ IO`
+- 絵を PNG（アルファなし）で path へ書く。
+  `pub def writePng(path: String, image: Image): Unit \ IO`
+
 ## SoftRaster — `engine_tools/src/SoftRaster.flix`
 - ラスタライズ要求。design 解像度の Drawable 群を `scale` 倍に拡大して `outPath` に PNG 出力。
   `pub type alias RasterReq = { drawables = List[GameEngine.Drawable], polygons = List[GameEngine.PolygonRenderCmd], design = Vec2.Vec2, scale = Int32, background = Color, texturePath = Map[String, String], fontTtf = String, fontAtlas = FontAtlas, outPath = String, shapeAntialias = Bool, textAntialias = Bool, scenes = List[Scene3d.RenderCmd], generated = List[{ name = String, key = String, image = ImageData.ImageData }] }`
@@ -447,6 +460,10 @@
   `pub def allLit(): Vector[Float64]`
 - 場面（pickLights の後）の点光源の影の地図を描く（影が無ければ None）。instances = 影を落とす不透明の物・
   `pub def build(instances: List[Placed], textureOf: String -> Option[ShaderEval.TexData], scene: Scene3d.Scene3dCmd): Option[PointShadowMaps] \ IO`
+- ベイクする道具の材料: 場面 scene の全部の点光源（影の濃さ 1。番号と slot は点光源の並びのまま）の 6 面の地図と、地図の設定（atlas の lights は使わない）。
+  `pub def bakeMapsOf(scene: Scene3d.Scene3dCmd): Option[(Scene3d.PointShadows.Atlas, List[(Scene3d.PointShadows.ShadowedPointLight, Vector[Vector[Float64]])])] \ IO`
+- ベイクする道具が 1 点の 1 本の灯りの影の割合を引く（litAt と同じ式）。
+  `pub def bakedLitAt(atlas: Scene3d.PointShadows.Atlas, entry: (Scene3d.PointShadows.ShadowedPointLight, Vector[Vector[Float64]]), p: Vec3.Vec3, g: Vec3.Vec3, n: Vec3.Vec3): Float64`
 - 点 p（g = 形の法線・n = 光の計算の法線）で、点光源の番号ごとの影の割合（maxPointLights() 個。影を落とさない・光が届かない・面が背を向けた灯りは 1）。
   `pub def litAt(set: Option[PointShadowMaps], p: Vec3.Vec3, g: Vec3.Vec3, n: Vec3.Vec3): Vector[Float64]`
 - lights に場面の点光源の影と光の量の読み方（Physical か・1 / max(unitsPerMeter², 1e−12)）と景色の拡散の光（GL の uniform と同じ値）を入れた物。

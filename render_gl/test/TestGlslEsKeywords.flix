@@ -43,9 +43,9 @@ mod Render3d.TestGlslEsKeywords {
                         ("pointShadows", k#variant#pointShadows) :: ("physicalUnits", k#variant#physicalUnits) :: ("psx", k#variant#psx) :: Nil) + "]"
 
     def variants(): List[Render3d.ProgramKey.ShaderVariant] =
-        List.flatMap(ps -> List.flatMap(pu -> List.map(px -> { pointShadows = ps, physicalUnits = pu, psx = px, skyIrradiance = false, ambientOcclusion = false }, bools()), bools()), bools()) :::
-        { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = true } ::
-        { pointShadows = true, physicalUnits = true, psx = true, skyIrradiance = true, ambientOcclusion = true } :: Nil
+        List.flatMap(ps -> List.flatMap(pu -> List.map(px -> { pointShadows = ps, physicalUnits = pu, psx = px, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false }, bools()), bools()), bools()) :::
+        { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = true, bakedShadows = false } ::
+        { pointShadows = true, physicalUnits = true, psx = true, skyIrradiance = true, ambientOcclusion = true, bakedShadows = false } :: Nil
 
     def kindsOf(v: Render3d.ProgramKey.ShaderVariant): List[Render3d.ProgramKey.ProgramKind] =
         List.flatMap(sk -> List.flatMap(uv -> List.flatMap(nm -> List.flatMap(lm -> List.flatMap(bl -> List.flatMap(ds -> List.flatMap(cv -> List.map(mr ->

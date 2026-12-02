@@ -571,7 +571,7 @@ pub mod Render3dShaders {
         let psxUv = surface#uv and surface#variant#psx;
         (worldVarying() :: normalVarying() :: colorVarying() :: tintVarying() :: emissionIntensityVarying() :: Nil) :::
         (if (psxUv) uvPerspectiveVarying() :: Nil else if (surface#uv) uvVarying() :: Nil else Nil) :::
-        (if (surface#lightmap) uv2Varying() :: Nil else Nil) :::
+        (if (surface#lightmap or surface#variant#bakedShadows) uv2Varying() :: Nil else Nil) :::
         (if (isNormalMapped(surface)) tangentVarying() :: Nil else Nil) :::
         (if (psxUv) uvAffineVarying() :: Nil else Nil) :::
         (ditherVarying() :: Nil)
@@ -582,8 +582,9 @@ pub mod Render3dShaders {
     // ── feature の関数（変種のフラグが名前のある点に差し込む物） ──
 
     /// 光の計算の前の点: point = 点・shift = 点をずらす向きの法線（法線マップを当てる前・裏の面は裏返した物）・normal = 光の計算の法線・
-    /// screenAo = 画面の上の SSAO の mask を読むか（半透明の材質は読まない — 奥行きの絵に入らない物で、奥の面の値を拾う）。
-    pub type alias LightPoint = { point = Expr[Vec3], shift = Expr[Vec3], normal = Expr[Vec3], screenAo = Bool }
+    /// screenAo = 画面の上の SSAO の mask を読むか（半透明の材質は読まない — 奥行きの絵に入らない物で、奥の面の値を拾う）・
+    /// uv2 = ベイクした影を読む 2 本目の uv（変種 +smask の材質だけ Some）。
+    pub type alias LightPoint = { point = Expr[Vec3], shift = Expr[Vec3], normal = Expr[Vec3], screenAo = Bool, uv2 = Option[Expr[Vec2]] }
 
     /// シェーダーの名前のある点ごとの差し込み（木 → 木）。declarations = 光の式の定義の並びを差し替える・beforeLight = 光の計算の前の文を差し替える・
     /// colorOut = 画面の値の色を出す前に通す式・spotShadow = スポットの影の割合の関数を差し替える・clipOut = vertex が出す clip の位置（GL の clip）を通す式。
@@ -595,9 +596,71 @@ pub mod Render3dShaders {
         { declarations = ds -> ds, beforeLight = (_, ss) -> ss, colorOut = c -> c, spotShadow = d -> d, clipOut = c -> c }
 
     /// 点光源の影（+ps）: 光の計算の前に r3d_pointShadowsAt で r3d_pointLit を埋める。
-    pub def pointShadowsFeature(): ShaderFeature =
-        { declarations = ds -> ds ::: pointShadowsAt() :: Nil,
-          beforeLight = (at, ss) -> ss ::: ShaderAst.callStmt(pointShadowsAt(), arg(at#point) :: arg(at#shift) :: arg(at#normal) :: Nil) :: Nil | noFeature() }
+    pub def pointShadowsFeature(): ShaderFeature = pointShadowsFeatureFor(false)
+
+    /// pointShadowsFeature の、ベイクした影の変種（+smask）の版: 2 本目の uv を持つ描き物は r3d_pointShadowsAt の代わりに r3d_pointShadowsBaked で埋める。
+    // WhyNot: r3d_pointShadowsAt の引数に uv を足さない — ベイクした影を付けない場面の字（TestPointShadowVariants の既定の WGSL）が変わる。
+    pub def pointShadowsFeatureFor(baked: Bool): ShaderFeature =
+        { declarations = ds -> ds ::: (if (baked) pointShadowsAt() :: pointShadowsBaked() :: Nil else pointShadowsAt() :: Nil),
+          beforeLight = (at, ss) -> ss ::: (match (baked, at#uv2) {
+              case (true, Some(uv2)) => ShaderAst.callStmt(pointShadowsBaked(), arg(at#point) :: arg(at#shift) :: arg(at#normal) :: arg(uv2) :: Nil)
+              case _                 => ShaderAst.callStmt(pointShadowsAt(), arg(at#point) :: arg(at#shift) :: arg(at#normal) :: Nil)
+          }) :: Nil | noFeature() }
+
+    /// ベイクした影を読む物の点光源ごとの影の割合 r3d_pointShadowsBaked(p, g, n, uv2)（本文は両方の言語の字）。
+    /// ベイクした絵（2 枚・RGB が灯り 3 本分）を光のループの前で 1 回だけ読み、枠 i の channel（R3dLight の uBaked[i].x。−1 はベイクしていない）で値を選ぶ。
+    /// 値は強さ（uPointShadow[i].w）を掛けた物。uBaked[i].y が真（その灯りの範囲にベイクしていない動く物がある）なら、影の地図の値と比べて暗い方を使う。
+    // WhyNot: 光の式の木の中で読まない — pointShadowsAt と同じく、PBR の材質は拡散と鏡面の 2 つのループを回し、1 本につき 2 回読むことになる。
+    // WhyNot: 画素ごとに channel を引く texture 読みを灯りごとに分けない — ベイクした絵の読みは 2 回で、枠の数に依らない。
+    pub def pointShadowsBaked(): Definition =
+        ShaderAst.externFunction({ name = "r3d_pointShadowsBaked", ret = ShaderAst.Ty.Void,
+                                   params = ShaderAst.Ty.Vec3 :: ShaderAst.Ty.Vec3 :: ShaderAst.Ty.Vec3 :: ShaderAst.Ty.Vec2 :: Nil,
+                                   glsl = generatedBody("r3d_pointShadowsBaked", ShaderAst.Lang.Glsl, lazy pointShadowsBakedText(ShaderAst.Lang.Glsl), pointLit() :: pointShadowLit() :: Nil),
+                                   wgsl = generatedBody("r3d_pointShadowsBaked", ShaderAst.Lang.Wgsl, lazy pointShadowsBakedText(ShaderAst.Lang.Wgsl), pointLit() :: pointShadowLit() :: Nil),
+                                   deps = Nil, derivative = false })
+
+    def pointShadowsBakedText(lang: ShaderAst.Lang): String =
+        let n = Int32.toString(Scene3d.maxPointLights());
+        if (lang == ShaderAst.Lang.Glsl)
+            "void r3d_pointShadowsBaked(vec3 p, vec3 g, vec3 n, vec2 uv2) {\n" +
+            "    vec4 ta = textureLod(uBakedA, uv2, 0.0);\n" +
+            "    vec4 tb = textureLod(uBakedB, uv2, 0.0);\n" +
+            "    for (int i = 0; i < ${n}; i++) {\n" +
+            "        vec4 shadowed = uPointShadow[i];\n" +
+            "        vec4 baked = uBaked[i];\n" +
+            "        if (baked.x < 0.0 || shadowed.x < 0.0) {\n" +
+            "            r3d_pointLit[i] = r3d_pointShadowLit(i, p, g, n);\n" +
+            "        } else {\n" +
+            "            int c = int(baked.x);\n" +
+            "            vec4 t = c >= 3 ? tb : ta;\n" +
+            "            int k = c - (c >= 3 ? 3 : 0);\n" +
+            "            float v = k == 0 ? t.x : (k == 1 ? t.y : t.z);\n" +
+            "            float lit = 1.0 - shadowed.w * (1.0 - v);\n" +
+            "            if (baked.y > 0.5) { lit = min(lit, r3d_pointShadowLit(i, p, g, n)); }\n" +
+            "            r3d_pointLit[i] = lit;\n" +
+            "        }\n" +
+            "    }\n" +
+            "}\n"
+        else
+            "fn r3d_pointShadowsBaked(p: vec3f, g: vec3f, n: vec3f, uv2: vec2f) {\n" +
+            "    let ta = textureSampleLevel(uBakedA, uEnvSampler, uv2, 0.0);\n" +
+            "    let tb = textureSampleLevel(uBakedB, uEnvSampler, uv2, 0.0);\n" +
+            "    for (var i = 0; i < ${n}; i++) {\n" +
+            "        let shadowed = r3dLight.uPointShadow[i];\n" +
+            "        let baked = r3dLight.uBaked[i];\n" +
+            "        if (baked.x < 0.0 || shadowed.x < 0.0) {\n" +
+            "            r3d_pointLit[i] = r3d_pointShadowLit(i, p, g, n);\n" +
+            "        } else {\n" +
+            "            let c = i32(baked.x);\n" +
+            "            let t = select(ta, tb, c >= 3);\n" +
+            "            let k = c - select(0, 3, c >= 3);\n" +
+            "            let v = select(select(t.x, t.y, k == 1), t.z, k == 2);\n" +
+            "            var lit = 1.0 - shadowed.w * (1.0 - v);\n" +
+            "            if (baked.y > 0.5) { lit = min(lit, r3d_pointShadowLit(i, p, g, n)); }\n" +
+            "            r3d_pointLit[i] = lit;\n" +
+            "        }\n" +
+            "    }\n" +
+            "}\n"
 
     /// PS1 風（+psx）: 出す色を r3d_colorDepth で丸め、clip の位置を r3d_vertexSnap で丸める。
     pub def psxFeature(): ShaderFeature =
@@ -626,7 +689,12 @@ pub mod Render3dShaders {
 
     /// 変種 v の feature（表の行の順に当てる）。
     pub def featureOf(v: Render3d.ProgramKey.ShaderVariant): ShaderFeature =
-        Render3d.ProgramKey.rowsOf(v) |> List.foldLeft((acc, row) -> andThen(acc, featureOfFlag(row#flag)), noFeature())
+        Render3d.ProgramKey.rowsOf(v) |> List.foldLeft((acc, row) -> andThen(acc, featureOfRow(v, row#flag)), noFeature())
+
+    def featureOfRow(v: Render3d.ProgramKey.ShaderVariant, flag: Render3d.ProgramKey.VariantFlag): ShaderFeature = match flag {
+        case Render3d.ProgramKey.VariantFlag.PointShadows => pointShadowsFeatureFor(v#bakedShadows)
+        case _                                            => featureOfFlag(flag)
+    }
 
     /// 変種のフラグ flag の feature。
     pub def featureOfFlag(flag: Render3d.ProgramKey.VariantFlag): ShaderFeature = match flag {
@@ -635,6 +703,7 @@ pub mod Render3dShaders {
         case Render3d.ProgramKey.VariantFlag.Psx              => psxFeature()
         case Render3d.ProgramKey.VariantFlag.SkyIrradiance    => noFeature()
         case Render3d.ProgramKey.VariantFlag.AmbientOcclusion => screenAoFeature()
+        case Render3d.ProgramKey.VariantFlag.BakedShadows     => noFeature()
     }
 
     /// スポットの影を受けないプログラムの spotShadow（いつも 1）。
@@ -790,7 +859,8 @@ pub mod Render3dShaders {
         let beforeEval = if (surface#opaqueCopy) facingStatements ::: (declN :: Nil) ::: copyArgumentStatements(world, faceNormal, n, isNormalMapped(surface)) else Nil;
         let afterEval = if (surface#opaqueCopy) Nil else facingStatements ::: (declN :: Nil);
         (ditherDiscard() :: materialNames(surface)) ::: beforeEval ::: (materialEval(surface#metallicRoughness, occluded, surface#opaqueCopy) :: Nil) ::: cutout ::: (depthOut :: Nil) :::
-        afterEval ::: shadowsBeforeLight(feature, { point = world, shift = faceNormal, normal = n, screenAo = not surface#blend or surface#screenAoOnBlend }) :::
+        afterEval ::: shadowsBeforeLight(feature, { point = world, shift = faceNormal, normal = n, screenAo = not surface#blend or surface#screenAoOnBlend,
+                                                                                        uv2 = if (surface#variant#bakedShadows) Some(ShaderAst.varying(Vec2.Vec2, uv2Varying())) else None }) :::
         occlusionStatements ::: (declLight :: Nil) ::: shade
 
     /// 頂点の色のプログラムの frag の main の本文（画素の模様の discard の後に光を当てる。vColor は頂点シェーダーが線形へ戻し済み）。
@@ -802,7 +872,7 @@ pub mod Render3dShaders {
                          arg(ShaderAst.varying(Vec3.Vec3, colorVarying())) :: arg(ShaderAst.varying(Vec3.Vec3, tintVarying())) ::
                          arg(call(Vec3.Vec3, lightAt(Render3d.ProgramKey.lightVariantOf(v), feature#spotShadow(spotShadow())), arg(world) :: arg(n) :: Nil)) :: arg(ShaderAst.vec3Splat(f("0.0"))) :: arg(f("1.0")) ::
                          arg(world) :: arg(ShaderAst.bool(true)) :: Nil);
-        (ditherDiscard() :: declN :: Nil) ::: shadowsBeforeLight(feature, { point = world, shift = n, normal = n, screenAo = true }) :::
+        (ditherDiscard() :: declN :: Nil) ::: shadowsBeforeLight(feature, { point = world, shift = n, normal = n, screenAo = true, uv2 = None }) :::
         (ShaderAst.emit(ShaderAst.vec4FromVec3(feature#colorOut(color), f("1.0"))) :: Nil)
 
     /// 材質の frag の入口。bindings = WGSL の binding の宣言（wgslDeclarations。GL の描き手は空）。
@@ -923,7 +993,7 @@ pub mod Render3dShaders {
                  declLit ::
                  ifInline(ShaderAst.eq(lit, i(2)), assign(ShaderAst.readGlobal(Float.Float, sunLit()), call(Float.Float, sunLitAt(), arg(shadowPoint) :: arg(sunDir) :: arg(facing) :: Nil))) ::
                  declLight ::
-                 feature#beforeLight({ point = world, shift = facing, normal = facing, screenAo = true }, Nil) :::
+                 feature#beforeLight({ point = world, shift = facing, normal = facing, screenAo = true, uv2 = None }, Nil) :::
                  ifInline(litOn, assign(light, call(Vec3.Vec3, lightAt(Render3d.ProgramKey.lightVariantOf(bv), feature#spotShadow(spotShadow())), arg(world) :: arg(facing) :: Nil))) ::
                  ShaderAst.emit(ShaderAst.vec4FromVec3(feature#colorOut(color), f("1.0"))) :: Nil }
 

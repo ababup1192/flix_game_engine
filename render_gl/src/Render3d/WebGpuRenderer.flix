@@ -299,7 +299,7 @@ pub mod Render3d.WebGpuRenderer {
         else match Map.get(code, Ref.get(variantLayouts)) {
             case Some(layout) => layout
             case None =>
-                let bindings = (Group0Binding.LightBuffer :: Group0Binding.PointShadowAtlas :: Group0Binding.AoMask :: Nil)
+                let bindings = (Group0Binding.LightBuffer :: Group0Binding.PointShadowAtlas :: Group0Binding.AoMask :: Group0Binding.BakedAtlas :: Nil)
                     |> List.filter(b -> Int32.bitwiseAnd(code, Render3d.WebGpuRenderer.Group0.group0Bit(b)) != 0) |> List.toSet;
                 let layout = gpu.createBindGroupLayout(Render3d.WebGpuRenderer.Group0.sceneLayoutDesc("fge scene3d variant " + Int32.toString(code), bindings));
                 Ref.put(Map.insert(code, layout, Ref.get(variantLayouts)), variantLayouts);
@@ -551,7 +551,7 @@ pub mod Render3d.WebGpuRenderer {
         let scene = plan#cmd#scene;
         let variant = passVariantOf(scene);
         let aoView = if (variant#ambientOcclusion) Some(Render3d.WebGpuRenderer.Group0.encodeScreenMask(r, host, target, placed, scene)) else None;
-        let sceneGroup = sceneGroupOf(r, target, List.map(st -> st#pass, staged#shadows), staged#environment, variant, aoView);
+        let sceneGroup = sceneGroupOf(r, target, List.map(st -> st#pass, staged#shadows), staged#environment, variant, aoView, staged#baked);
         Scene3d.skyWarning(scene) |> Option.forEach(line -> Render3d.ScenePlan.warnOnce(planner, "@sky+background", line));
         Scene3d.Internal.SkyIrradiance.warningsOf(scene) |> List.forEach(kl -> Render3d.ScenePlan.warnOnce(planner, fst(kl), snd(kl)));
         let {key = placedKey, rect = rect} = placed;
@@ -623,8 +623,9 @@ pub mod Render3d.WebGpuRenderer {
             Render3d.ScenePlan.warnOnce(planner, "@billboard:" + name, Render3d.missingBillboardTextureLine(name))));
         countRows(r, plan, passes, shadows, carried);
         let environment = ensureEnvironment(r, host, source, gen, scene);
+        let baked = ensureBakedAtlases(r, host, source, gen, scene);
         Uniforms.writeSceneValues(r, target, plan, shadows, environment);
-        { shadows = stagedShadows, passes = staged, instanceBase = instanceBase, poseGroup = poseGroup, environment = environment }
+        { shadows = stagedShadows, passes = staged, instanceBase = instanceBase, poseGroup = poseGroup, environment = environment, baked = baked }
 
     /// 場面の pass と影の地図の pass と持ち越した集まりの行の形と絵を上げる。
     def uploadScene(r: Renderer, host: Host, source: TextureSource, scene: Scene3d.Scene3dCmd,
@@ -661,6 +662,23 @@ pub mod Render3d.WebGpuRenderer {
                         + "（tex3d: の名前は場面の textures に、ほかは project.json の textures に同名の宣言があるか確認）");
                     (blankImage, 1)
             })
+
+    /// 場面のベイクした影の絵 2 枚（足りない 2 枚目は透明な黒の代わりの絵。ベイクした影の無い場面は None）。絵が見つからなければ代わりの絵で読み、名前ごとに 1 回知らせる。
+    def ensureBakedAtlases(r: Renderer, host: Host, source: TextureSource, gen: Int64, scene: Scene3d.Scene3dCmd): Option[(Texture, Texture)] \ IO =
+        let RendererData.RendererData({materials = materials, planner = planner | _}) = r;
+        let {blankImage = blankImage | _} = bindingsOf(r);
+        let atlasOf = (name: String) -> match WebGpuMaterials.ensureEnvironmentTexture(materials, source, registeredOf(r, host), gen, name) {
+            case Some(found) => fst(found)
+            case None =>
+                Render3d.ScenePlan.warnOnce(planner, "missing:" + name, "scene3d: ベイクした影の絵 '${name}' が見つからない — 影を引かない（場面の textures にベイクした影の絵を入れる）");
+                blankImage
+        };
+        scene#bakedShadows |> Option.filter(_ -> Option.nonEmpty(scene#pointShadows)) |> Option.map(b -> {
+            let names = b#textures |> List.map(Texture3d.name);
+            let first = names |> List.head |> Option.map(atlasOf) |> Option.getWithDefault(blankImage);
+            let second = names |> List.nth(1) |> Option.map(atlasOf) |> Option.getWithDefault(blankImage);
+            (first, second)
+        })
 
     /// 形を作るたびに MeshUploads を数える、形の表へ渡す関数の組。
     def countingAllocator(r: Renderer): MeshTable.MeshAllocator =
@@ -704,7 +722,7 @@ pub mod Render3d.WebGpuRenderer {
     /// stageScene の答え。shadows = 影の地図の pass（行の形は上げてある）・passes = 計画の pass ごとの (pass, 行, 行の values を送った位置（バイト）)（行の形と絵は上げてある）・
     /// poseGroup = 姿勢の group 2（姿勢の無い prepare は None）・environment = 環境マップの絵と mip のレベルの数（ensureEnvironment）。
     type alias Staged = { shadows = List[WebGpuShadows.StagedShadow], passes = List[(ScenePassSpec, SceneList, Int32)], instanceBase = Int32, poseGroup = Option[BindGroup],
-                          environment = Option[(Texture, Int32)] }
+                          environment = Option[(Texture, Int32)], baked = Option[(Texture, Texture)] }
 
     /// encodeScene が描く pass 1 つ。valuesBase = 行の values を送った位置（バイト）・poseGroup = 姿勢の group 2・sceneGroup = 場面の group 0（sceneGroupOf）・
     /// sky = 色の pass の頭で空を描くか（WebGpuSky.isDrawn）・carried = 場面の持ち越した集まり（空の後・行の前に描く）・targetKey = 描き先の鍵の字・

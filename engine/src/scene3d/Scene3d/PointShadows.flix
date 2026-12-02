@@ -75,7 +75,8 @@ pub mod Scene3d.PointShadows {
             if (Float64.isNan(weight)) 1.0 else weight
         }
 
-    def shadowedPointLightOf(guard: Float64, index: Int32, slot: Int32, strength: Float64, light: Scene3d.PointLight): ShadowedPointLight =
+    /// 点光源 light（pickLights の後の番号 index・atlas の塊の番号 slot・影の濃さ strength）の影の材料（面の行列と間引きの錐を含む）。ベイクする道具（ShadowmaskBake）が全部の灯りに作る。
+    pub def shadowedPointLightOf(guard: Float64, index: Int32, slot: Int32, strength: Float64, light: Scene3d.PointLight): ShadowedPointLight =
         let far = Float64.max(2.0, light#range);
         let near = Float64.min(1.0, far / 100.0);
         let faces = List.range(0, 6) |> List.map(f -> faceMatrixOf(light#position, near, far, guard, f)) |> List.toVector;

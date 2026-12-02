@@ -258,7 +258,7 @@ mod ExprRows {
 
     // ── GPU ──
 
-    def defaultVariant(): Scene3d.PreloadVariant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false }
+    def defaultVariant(): Scene3d.PreloadVariant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false }
 
     /// 3D の描き手の既定の変種の光の式と、それと一緒に置く定義（Render3dGlsl.lightSource の定義）。
     def lightDefinitions(): List[ShaderAst.Definition] = Render3dShaders.lightDefinitions(defaultVariant(), Render3dShaders.featureOf(defaultVariant()))

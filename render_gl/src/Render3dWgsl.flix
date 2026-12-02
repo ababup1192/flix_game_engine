@@ -32,10 +32,15 @@ pub mod Render3dWgsl {
         case Render3d.ProgramKey.Group0Binding.AoMask =>
             "@group(0) @binding(${aoMaskBinding()}) var uAoMask: texture_2d<f32>;\n" +
             "struct R3dAo { uValues: vec4f };\n@group(0) @binding(${aoMaskBinding() + 1}) var<uniform> r3dAo: R3dAo;\n"
+        case Render3d.ProgramKey.Group0Binding.BakedAtlas =>
+            "@group(0) @binding(${bakedAtlasBinding()}) var uBakedA: texture_2d<f32>;\n@group(0) @binding(${bakedAtlasBinding() + 1}) var uBakedB: texture_2d<f32>;\n"
     }
 
     /// 変種 +ao の group 0 の SSAO の mask の binding（R3dAo の buffer はその次）。
     pub def aoMaskBinding(): Int32 = 8
+
+    /// 変種 +smask の group 0 のベイクした影の絵の binding（1 枚目。2 枚目はその次。読む sampler は環境マップの uEnvSampler）。
+    pub def bakedAtlasBinding(): Int32 = 10
 
     /// R3dAo のバイト数（uValues = (場面の描き先の幅, 高さ, lightAffect, 0)）。
     pub def aoValueBytes(): Int32 = 16

@@ -72,7 +72,7 @@ pub mod Render3d.WebGpuRenderer.LitPipelines {
             case Some(p) => Some(p)
             case None =>
                 let vertexOf = if (variant#psx) psxVertexModuleOf(r, Option.nonEmpty(skin)) else Some(if (Option.nonEmpty(skin)) skinnedModule else plainModule);
-                match (vertexOf, fragmentOf(r, spec, variant)) {
+                match (vertexOf, fragmentOf(r, spec, Render3d.ProgramKey.litVariantOf(variant))) {
                     case (Some(vertexModule), Some(fragmentModule)) => Some(buildLitPipeline(r, key, format, samples, stride, skin, variant, vertexModule, fragmentModule))
                     case _                                          => None
                 }

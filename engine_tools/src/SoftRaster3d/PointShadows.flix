@@ -1,5 +1,5 @@
 // SoftRaster3d.PointShadows — CPU の描き手（SoftRaster3d）の点光源の影（面ごとの地図と、画素ごとの影の割合）。約束は Scene3d.PointShadows.atlasOf の doc。
-mod SoftRaster3d.PointShadows {
+pub mod SoftRaster3d.PointShadows {
     use SoftRaster3d.{LightEye, Placed, Projection}
 
     /// 場面の点光源の影。atlas の値と、点光源の番号（pickLights の後の並び・maxPointLights() 個）ごとの影を落とす灯りと面 6 枚の地図（影を落とさない灯りは None）。
@@ -22,6 +22,23 @@ mod SoftRaster3d.PointShadows {
             }) |> List.toMap;
             PointShadowMaps.PointShadowMaps(atlas, Vector.range(0, Scene3d.maxPointLights()) |> Vector.map(i -> Map.get(i, maps)))
         })
+
+    /// ベイクする道具の材料: 場面 scene の全部の点光源（影の濃さ 1。番号と slot は点光源の並びのまま）の 6 面の地図と、地図の設定（atlas の lights は使わない）。
+    /// 影を落とす物は場面の置いた物のうち castShadows が真の全部（ビルボードは入れない）。点光源の影が無い場面・置いた物の無い場面は None。
+    pub def bakeMapsOf(scene: Scene3d.Scene3dCmd): Option[(Scene3d.PointShadows.Atlas, List[(Scene3d.PointShadows.ShadowedPointLight, Vector[Vector[Float64]])])] \ IO =
+        Scene3d.PointShadows.atlasOf(scene) |> Option.map(atlas -> {
+            let casters = Scene3d.instancesOf(scene) |> List.map(SoftRaster3d.placedOf) |> List.filter(SoftRaster3d.castsShadow);
+            let maps = scene#pointLights |> List.zipWithIndex |> List.map(entry -> {
+                let (index, light) = entry;
+                let shadowed = Scene3d.PointShadows.shadowedPointLightOf(atlas#guardScale, index, index, 1.0, light);
+                (shadowed, facesOf(casters, Nil, atlas, shadowed))
+            });
+            (atlas, maps)
+        })
+
+    /// ベイクする道具が 1 点の 1 本の灯りの影の割合を引く（litAt と同じ式）。
+    pub def bakedLitAt(atlas: Scene3d.PointShadows.Atlas, entry: (Scene3d.PointShadows.ShadowedPointLight, Vector[Vector[Float64]]), p: Vec3.Vec3, g: Vec3.Vec3, n: Vec3.Vec3): Float64 =
+        litOf(atlas, Some(entry), p, g, n)
 
     def facesOf(instances: List[Placed], casters: List[(Scene3d.BillboardFields, ShaderEval.TexData, Vec3.Vec3)],
                 atlas: Scene3d.PointShadows.Atlas, light: Scene3d.PointShadows.ShadowedPointLight): Vector[Vector[Float64]] \ IO =

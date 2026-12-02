@@ -201,7 +201,7 @@ pub mod Render3d.ShaderLibrary {
             ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.AoMask) ::
             ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.AoBlurH) ::
             ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.ShowAo) :: Nil else Nil;
-        ShaderSourceKey.LitVertex(false, v#psx) :: ShaderSourceKey.LitVertex(true, v#psx) :: ShaderSourceKey.LitFragment(v) ::
+        ShaderSourceKey.LitVertex(false, v#psx) :: ShaderSourceKey.LitVertex(true, v#psx) :: ShaderSourceKey.LitFragment(Render3d.ProgramKey.litVariantOf(v)) ::
         ShaderSourceKey.BillboardVertex(bv, Render3dShaders.BillboardRight.ByUniform) ::
         ShaderSourceKey.BillboardVertex(webGpuBillboardVertexVariant(bv), Render3dShaders.BillboardRight.Camera) ::
         ShaderSourceKey.BillboardFragment(bv) :: screen
@@ -218,11 +218,12 @@ pub mod Render3d.ShaderLibrary {
         // WhyNot: 材質の頂点の鍵を 1 本にしない — GL は lightmap をそのまま読み、WebGPU は骨つきでない時だけ読むので、骨つきの lightmap の形で鍵が分かれる。
         let vertex = ShaderSourceKey.MaterialVertex({ skinned = s#skinned, uv = s#uv, lightmap = s#lightmap, psx = v#psx, wind = s#wind, tint = false });
         let bakedVertex = ShaderSourceKey.MaterialVertex({ skinned = s#skinned, uv = s#uv, lightmap = s#lightmap and not s#skinned, psx = v#psx, wind = s#wind, tint = false });
+        let shadowmaskVertex = ShaderSourceKey.MaterialVertex({ skinned = s#skinned, uv = s#uv, lightmap = (s#lightmap or v#bakedShadows) and not s#skinned, psx = v#psx, wind = s#wind, tint = false });
         // 頂点の tint の版は記録に無い（版は形から決まる）。Scene3d.StaticBatch が繋いでよい形（骨・lightmap・風・半透明・法線マップの無い形）にだけ足す。
         // WhyNot: 記録の形（MaterialShape）に vertexTint を足さない — 全部のゲームが記録し直すまで、ブラウザ版で繋いだ形が描かれない（表に無い鍵は描かない）。
         let tinted = if (not s#skinned and not s#lightmap and not s#wind and not s#blend and not s#normalMap)
             ShaderSourceKey.MaterialVertex({ skinned = false, uv = s#uv, lightmap = false, psx = v#psx, wind = false, tint = true }) :: Nil else Nil;
-        vertex :: bakedVertex :: tinted ::: (coverages |> List.map(c -> ShaderSourceKey.MaterialFragmentTemplate(kindOf(c), s#readsTextures)))
+        vertex :: bakedVertex :: shadowmaskVertex :: tinted ::: (coverages |> List.map(c -> ShaderSourceKey.MaterialFragmentTemplate(kindOf(c), s#readsTextures)))
 
     def distinctKeys(keys: List[ShaderSourceKey]): List[ShaderSourceKey] =
         keys |> List.foldLeft((acc, k) -> {

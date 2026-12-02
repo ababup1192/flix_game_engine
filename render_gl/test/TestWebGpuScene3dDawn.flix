@@ -254,7 +254,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
         let {variantFragments = variantFragments | _} = programsOf(renderer);
         let encoder = gpu.createCommandEncoder("test");
         let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> checked_ecast(()), skip = (_, _) -> checked_ecast(()), textureOf = _ -> checked_ecast(None), textureById = _ -> checked_ecast(None), groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
-        let variants = { pointShadows = true, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false } :: { pointShadows = false, physicalUnits = true, psx = false, skyIrradiance = false, ambientOcclusion = false } :: Nil;
+        let variants = { pointShadows = true, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false } :: { pointShadows = false, physicalUnits = true, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false } :: Nil;
         discard Render3d.WebGpuRenderer.preload(renderer, host, { variants = variants | preloadCmd("v") });
         let built = not Map.isEmpty(Ref.get(variantFragments));
         discard encoder.finish();
@@ -542,7 +542,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3dDawn {
         discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 4, plain, (0, sceneLayout));
         discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, { physicalUnits = true | plain }, (1, Render3d.WebGpuRenderer.sceneLayoutOf(renderer, 1)));
         discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, { pointShadows = true | plain }, (3, Render3d.WebGpuRenderer.sceneLayoutOf(renderer, 3)));
-        discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, { pointShadows = true, physicalUnits = true, psx = false, skyIrradiance = false, ambientOcclusion = false }, (3, Render3d.WebGpuRenderer.sceneLayoutOf(renderer, 3)));
+        discard Render3d.WebGpuBillboards.pipelineOf(billboards, RenderTarget.Format.Rgba8Unorm, 1, { pointShadows = true, physicalUnits = true, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false }, (3, Render3d.WebGpuRenderer.sceneLayoutOf(renderer, 3)));
         discard Render3d.WebGpuBillboards.shadowPipelineOf(billboards, Render3d.WebGpuShadows.layoutOf(shadows), Render3d.WebGpuShadows.depthFormat(), false);
         discard Render3d.WebGpuBillboards.shadowPipelineOf(billboards, Render3d.WebGpuShadows.layoutOf(shadows), Render3d.WebGpuShadows.depthFormat(), true);
         let errors = gpu.errorCount();

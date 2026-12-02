@@ -18,9 +18,9 @@ pub mod Render3d.WebGpuRenderer.Internal.SceneGroup {
     /// 環境マップの絵 environment（無ければ代わりの絵）を binding 3 に、変種 variant の場面は R3dLight（target#lightValues）を 6 に・+ps なら点光源の影の atlas
     /// （無ければ代わりの絵）を 7 に付けた物を作る（submit の後に手放す）。影の地図の pass を積んだ後に呼ぶ（その間の submit で手放さない）。
     /// 描き先と読む絵が同じ group は前のコマの物を使う（持ち越した集まりの bundle が group 0 を参照で比べて使い続ける）。
-    /// aoView = +ao の場面の SSAO の mask の view（binding 8・R3dAo は 9）。
+    /// aoView = +ao の場面の SSAO の mask の view（binding 8・R3dAo は 9）・baked = +smask の場面のベイクした影の絵 2 枚（binding 10・11）。
     pub def sceneGroupOf(r: Renderer, target: SceneTarget, shadows: List[ShadowPass], environment: Option[(Texture, Int32)], variant: ShaderVariant,
-                     aoView: Option[TextureView]): BindGroup \ IO =
+                     aoView: Option[TextureView], baked: Option[(Texture, Texture)]): BindGroup \ IO =
         let RendererData.RendererData({gen = genHolder, gpu = gpu | _}) = r;
         let {blankDepth = blankDepth, blankDepthArray = blankDepthArray, blankImage = blankImage, environmentSampler = environmentSampler | _} = bindingsOf(r);
         let {sceneGroups = sceneGroups | _} = frameStateOf(r);
@@ -37,10 +37,12 @@ pub mod Render3d.WebGpuRenderer.Internal.SceneGroup {
             let base: Vector[Object] = Vector#{checked_cast(sceneValues), checked_cast(camera), checked_cast(viewFor(0)), checked_cast(viewFor(1)),
                                                checked_cast(envImage.defaultView())};
             let aoMask = aoView |> Option.getWithDefault(blankImage.defaultView());
-            let extra: Vector[Object] = Vector.append(Vector.append(
+            let bakedViews = baked |> Option.map(ab -> (fst(ab).defaultView(), snd(ab).defaultView())) |> Option.getWithDefault((blankImage.defaultView(), blankImage.defaultView()));
+            let extra: Vector[Object] = Vector.append(Vector.append(Vector.append(
                 if (has(Group0Binding.LightBuffer)) Vector#{checked_cast(lightValues)} else Vector.empty(),
                 if (has(Group0Binding.PointShadowAtlas)) Vector#{checked_cast(viewFor(2))} else Vector.empty()),
-                if (has(Group0Binding.AoMask)) Vector#{checked_cast(aoMask), checked_cast(aoValues)} else Vector.empty());
+                if (has(Group0Binding.AoMask)) Vector#{checked_cast(aoMask), checked_cast(aoValues)} else Vector.empty()),
+                if (has(Group0Binding.BakedAtlas)) Vector#{checked_cast(fst(bakedViews)), checked_cast(snd(bakedViews))} else Vector.empty());
             let parts = Vector.append(base, extra);
             let gen = Array.get(0, genHolder);
             match Ref.get(sceneGroups) |> List.find(e -> isSameParts(e#parts, parts)) {
@@ -57,6 +59,7 @@ pub mod Render3d.WebGpuRenderer.Internal.SceneGroup {
                     if (has(Group0Binding.AoMask))
                         discard desc.textureView(Render3dWgsl.aoMaskBinding(), aoMask).buffer(Render3dWgsl.aoMaskBinding() + 1, aoValues, 0i64, Int32.toInt64(Render3dWgsl.aoValueBytes()))
                     else ();
+                    if (has(Group0Binding.BakedAtlas)) discard desc.textureView(Render3dWgsl.bakedAtlasBinding(), fst(bakedViews)).textureView(Render3dWgsl.bakedAtlasBinding() + 1, snd(bakedViews)) else ();
                     let group = gpu.createBindGroup(desc);
                     Ref.put({ parts = parts, group = group, lastUsed = Array#{gen} @ Static } :: Ref.get(sceneGroups), sceneGroups);
                     group

@@ -25,6 +25,8 @@ pub mod Render3d.WebGpuRenderer.Group0 {
             case Group0Binding.PointShadowAtlas => discard desc.textureArray(Render3dWgsl.pointShadowMapBinding(), ShaderStage.FRAGMENT, TextureSampleType.DEPTH)
             case Group0Binding.AoMask           =>
                 discard desc.texture(Render3dWgsl.aoMaskBinding(), ShaderStage.FRAGMENT, TextureSampleType.FLOAT).buffer(Render3dWgsl.aoMaskBinding() + 1, ShaderStage.FRAGMENT, BufferBindingType.UNIFORM)
+            case Group0Binding.BakedAtlas       =>
+                discard desc.texture(Render3dWgsl.bakedAtlasBinding(), ShaderStage.FRAGMENT, TextureSampleType.FLOAT).texture(Render3dWgsl.bakedAtlasBinding() + 1, ShaderStage.FRAGMENT, TextureSampleType.FLOAT)
         });
         desc
 
@@ -33,6 +35,7 @@ pub mod Render3d.WebGpuRenderer.Group0 {
         case Group0Binding.LightBuffer      => 1
         case Group0Binding.PointShadowAtlas => 2
         case Group0Binding.AoMask           => 4
+        case Group0Binding.BakedAtlas       => 8
     }
 
     /// 場面の SSAO の mask の pass を積み、mask の view を返す（+ao の場面だけが呼ぶ。奥行きの Pass が見つからない場面は 1 回知らせて代わりの絵（1 = 暗くしない）を返す）。

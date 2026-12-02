@@ -212,7 +212,7 @@ pub mod DrawHash {
         case { size = size, camera = camera, instances = _, groups = _, multiMeshes = multiMeshes, billboards = billboards,
                pointLights = pointLights, spotLights = spotLights, directionalLight = _, environment = environment,
                resolution = resolution, output = output, zIndex = zIndex, time = time, textures = textures, sky = sky, environmentMap = environmentMap, unitsPerMeter = unitsPerMeter,
-               pointShadows = pointShadows, lightUnits = lightUnits, psx = psx, screenInputs = screenInputs } =>
+               pointShadows = pointShadows, lightUnits = lightUnits, psx = psx, screenInputs = screenInputs, bakedShadows = bakedShadows } =>
             out.writeDouble(time);
             putVec2(out, size);
             putCamera(out, camera);
@@ -247,7 +247,8 @@ pub mod DrawHash {
             pointShadows |> Option.forEach(putPointShadowMap(out));
             if (lightUnits == Scene3d.LightUnits.Physical) { out.writeByte(0x55); putF(out, unitsPerMeter) } else ();
             if (Scene3d.Psx.isOn(psx)) putPsx(out, psx) else ();
-            screenInputs |> Option.forEach(i -> putScreenInputs(out, Scene3d.screenInputsFieldsOf(i)))
+            screenInputs |> Option.forEach(i -> putScreenInputs(out, Scene3d.screenInputsFieldsOf(i)));
+            bakedShadows |> Option.forEach(b -> { out.writeByte(0x56); putStr(out, b#uid) })
     }
 
     // WhyNot: 技の無い場面に印を書かない — 欄を足す前の鍵の字を保ち、キャッシュの PNG を塗り直させない。

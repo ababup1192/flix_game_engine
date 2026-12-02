@@ -157,6 +157,21 @@ pub mod Scene3d {
     /// 場面に点光源の影を付ける（Scene3dCmd の pointShadows = Some(m)）。
     pub def withPointShadows(m: PointShadowMap, scene: Scene3dCmd): Scene3dCmd = { pointShadows = Some(m) | scene }
 
+    /// 動かない点光源の影を前もってベイクした物（ShadowmaskBake が作る JSON と絵。Internal の Baked.Data）。ゲームは読んで withBakedShadows へ渡すだけ。
+    pub type alias BakedShadows = Scene3d.Internal.Baked.Data
+
+    /// ShadowmaskBake が書いた JSON の字 text と、ベイクした絵（PNG を Texture3d にした物。灯りの channel 3 つごとに 1 枚・先頭から）を読む。読めない・絵が足りない時は Err。
+    pub def parseBakedShadows(text: String, textures: List[Texture3d.Texture3d]): Result[String, BakedShadows] \ IO = Scene3d.Internal.Baked.parse(text, textures)
+
+    /// ベイクした影の JSON の字（ShadowmaskBake が絵 PNG と一緒に素材へ書く。絵は含まない）。
+    pub def bakedShadowsToJson(b: BakedShadows): String = Scene3d.Internal.Baked.toJson(b)
+
+    /// 場面にベイクした影を付ける: 名前（withName）・形・world がベイクした時と合う置いた物（instances と集まりの中）は、点光源の影の地図を読まずにベイクした値で受ける
+    /// （灯りの範囲にベイクしていない物が入った時だけ、地図も読んで暗い方を使う）。点光源の影（withPointShadows）が無い場面では何も変えない。
+    /// 毎コマ呼んでよい（集まりは焼き終えていれば同じ値を返す）。
+    pub def withBakedShadows(b: BakedShadows, scene: Scene3dCmd): Scene3dCmd =
+        if (Option.isEmpty(scene#pointShadows)) scene else Scene3d.Internal.Baked.applyTo(b, scene)
+
     /// 1 つの場面で影を落とす点光源の上限。
     pub def maxShadowedPointLights(): Int32 = 8
 
@@ -769,7 +784,8 @@ pub mod Scene3d {
                                   pointLights = List[PointLight], spotLights = List[SpotLight], directionalLight = Option[DirectionalLight], environment = Environment3d,
                                   resolution = Resolution, output = Output, zIndex = Int32, time = Float64,
                                   textures = List[Texture3d.Texture3d], sky = Option[Sky3d], environmentMap = Option[EnvironmentMap], unitsPerMeter = Float64,
-                                  pointShadows = Option[PointShadowMap], lightUnits = LightUnits, psx = PsxLook, screenInputs = Option[ScreenInputs] }
+                                  pointShadows = Option[PointShadowMap], lightUnits = LightUnits, psx = PsxLook, screenInputs = Option[ScreenInputs],
+                                  bakedShadows = Option[BakedShadows] }
 
     // WhyNot: 開いたレコードにしない — 奥行きの Pass の名前と range は PostStack が場面の camera から 1 回だけ決める値で、ゲームが欄を 1 つだけ書き替えると 3 つの描き手が別の奥行きを読む。
     enum ScreenInputsData { case ScreenInputsData(ScreenInputsFields) }
@@ -797,7 +813,7 @@ pub mod Scene3d {
         { size = size, camera = camera, instances = Nil, groups = Nil, multiMeshes = Nil, billboards = Nil, pointLights = Nil, spotLights = Nil, directionalLight = None,
           environment = { ambient = Color.rgb(1.0, 1.0, 1.0), hemisphere = 0.0, toonSteps = 0, fog = None, background = None },
           resolution = Resolution.Native, output = Output.Color, zIndex = 0, time = 0.0, textures = Nil, sky = None, environmentMap = None,
-          unitsPerMeter = 1.0, pointShadows = None, lightUnits = LightUnits.Legacy, psx = psxOff(), screenInputs = None }
+          unitsPerMeter = 1.0, pointShadows = None, lightUnits = LightUnits.Legacy, psx = psxOff(), screenInputs = None, bakedShadows = None }
 
     /// 1 m が場面の長さのいくつかを言う（既定 1 = glTF・Blender と同じ）。Blender の 1 m を 16 で置いた場面は 16。
     pub def withUnitsPerMeter(k: Float64, scene: Scene3dCmd): Scene3dCmd = { unitsPerMeter = k | scene }
@@ -1057,8 +1073,9 @@ pub mod Scene3d {
     /// 先に組むシェーダーの変種（場面の設定で決まる版）。pointShadows = 点光源の影を引く版（場面の pointShadows が Some・描き手の鍵の +ps）・
     /// physicalUnits = Physical の光の版（場面の lightUnits が Physical・+pu）・psx = PS1 風の版（場面の psx が Scene3d.Psx.isOn・+psx）。どれも偽なら既定の版（いつも組む）。
     /// skyIrradiance = 景色の拡散の光を混ぜる版（環境マップがあり skyContribution が 0 より大きい・+sh）・
-    /// ambientOcclusion = 画面の上の SSAO の mask を読む版（screenInputs に ambientOcclusion がある色の場面・+ao）。
-    pub type alias PreloadVariant = { pointShadows = Bool, physicalUnits = Bool, psx = Bool, skyIrradiance = Bool, ambientOcclusion = Bool }
+    /// ambientOcclusion = 画面の上の SSAO の mask を読む版（screenInputs に ambientOcclusion がある色の場面・+ao）・
+    /// bakedShadows = ベイクした影を読む版（場面の bakedShadows が Some で pointShadows も Some・+smask。ベイクした物の描き物だけがこの版を使い、ほかの描き物は同じ場面でもこの旗を外した版）。
+    pub type alias PreloadVariant = { pointShadows = Bool, physicalUnits = Bool, psx = Bool, skyIrradiance = Bool, ambientOcclusion = Bool, bakedShadows = Bool }
 
     /// 場面 scene を描く時に描き手が組む変種（先に上げる宣言に、遊びで出す場面の設定から渡す）。
     // WhyNot: Design の解像度の場面を +ao にしない — 奥行きの Pass の中の場面の矩形は 2D の並びを描く時まで決まらず、場面を先に描く所で mask の場所を決められない。

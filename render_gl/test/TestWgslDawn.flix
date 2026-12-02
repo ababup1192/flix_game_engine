@@ -248,7 +248,7 @@ mod TestWgslDawn {
             flags |> List.flatMap(lightmap -> flags |> List.flatMap(blend -> flags |> List.flatMap(doubleSided ->
                 flags |> List.flatMap(coverage -> flags |> List.map(metallic ->
                     { skinned = false, uv = uv, normalMap = normalMap, lightmap = lightmap, blend = blend, doubleSided = doubleSided,
-                      coverage = coverage, metallicRoughness = metallic, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, vertexTint = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false } })))))
+                      coverage = coverage, metallicRoughness = metallic, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, vertexTint = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false } })))))
         });
         plain ::: (plain |> List.filter(k -> k#normalMap) |> List.map(k -> { normalLayers = true | k }))
 
@@ -306,21 +306,21 @@ mod TestWgslDawn {
     def sceneFunctions(): List[(String, String)] =
         let head = Render3dWgsl.sceneDeclarations() + Render3dWgsl.lightSource();
         ("frag lit", Render3dWgsl.litFragmentSource()) ::
-        ("frag lit +ps", Render3dWgsl.litFragmentSourceFor({ pointShadows = true, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false })) ::
-        ("frag lit +pu", Render3dWgsl.litFragmentSourceFor({ pointShadows = false, physicalUnits = true, psx = false, skyIrradiance = false, ambientOcclusion = false })) ::
-        ("frag lit +ps+pu", Render3dWgsl.litFragmentSourceFor({ pointShadows = true, physicalUnits = true, psx = false, skyIrradiance = false, ambientOcclusion = false })) ::
-        ("frag billboard +pu", Render3dWgsl.billboardFragmentSourceFor({ pointShadows = true, physicalUnits = true, psx = false, skyIrradiance = false, ambientOcclusion = false })) ::
-        ("frag lit +psx", Render3dWgsl.litFragmentSourceFor({ pointShadows = false, physicalUnits = false, psx = true, skyIrradiance = false, ambientOcclusion = false })) ::
-        ("frag billboard +psx", Render3dWgsl.billboardFragmentSourceFor({ pointShadows = false, physicalUnits = false, psx = true, skyIrradiance = false, ambientOcclusion = false })) ::
+        ("frag lit +ps", Render3dWgsl.litFragmentSourceFor({ pointShadows = true, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false })) ::
+        ("frag lit +pu", Render3dWgsl.litFragmentSourceFor({ pointShadows = false, physicalUnits = true, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false })) ::
+        ("frag lit +ps+pu", Render3dWgsl.litFragmentSourceFor({ pointShadows = true, physicalUnits = true, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false })) ::
+        ("frag billboard +pu", Render3dWgsl.billboardFragmentSourceFor({ pointShadows = true, physicalUnits = true, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false })) ::
+        ("frag lit +psx", Render3dWgsl.litFragmentSourceFor({ pointShadows = false, physicalUnits = false, psx = true, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false })) ::
+        ("frag billboard +psx", Render3dWgsl.billboardFragmentSourceFor({ pointShadows = false, physicalUnits = false, psx = true, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false })) ::
         ("vertex lit +psx", Render3dWgsl.litVertexSourceFor(false, true)) ::
         ("vertex lit skinned +psx", Render3dWgsl.litVertexSourceFor(true, true)) ::
         ("vertex material uv +psx", Render3dWgsl.materialVertexSourceFor(true, false, false, true)) ::
         ("vertex material uv skinned +psx", Render3dWgsl.materialVertexSourceFor(true, false, true, true)) ::
         ("vertex material +psx", Render3dWgsl.materialVertexSourceFor(false, true, false, true)) ::
-        ("vertex billboard +psx", Render3dWgsl.billboardVertexSourceFor({ pointShadows = false, physicalUnits = false, psx = true, skyIrradiance = false, ambientOcclusion = false })) ::
-        ("frag lit +ao", Render3dWgsl.litFragmentSourceFor({ pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = true })) ::
-        ("frag lit +ps+pu+psx+sh+ao", Render3dWgsl.litFragmentSourceFor({ pointShadows = true, physicalUnits = true, psx = true, skyIrradiance = true, ambientOcclusion = true })) ::
-        ("frag billboard +ao", Render3dWgsl.billboardFragmentSourceFor({ pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = true })) ::
+        ("vertex billboard +psx", Render3dWgsl.billboardVertexSourceFor({ pointShadows = false, physicalUnits = false, psx = true, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false })) ::
+        ("frag lit +ao", Render3dWgsl.litFragmentSourceFor({ pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = true, bakedShadows = false })) ::
+        ("frag lit +ps+pu+psx+sh+ao", Render3dWgsl.litFragmentSourceFor({ pointShadows = true, physicalUnits = true, psx = true, skyIrradiance = true, ambientOcclusion = true, bakedShadows = false })) ::
+        ("frag billboard +ao", Render3dWgsl.billboardFragmentSourceFor({ pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = true, bakedShadows = false })) ::
         ("frag screen ao mask", ShaderAst.Wgsl.fragment(Render3d.ScreenPasses.fragment(Render3d.ScreenPasses.ScreenPassKind.AoMask, Render3d.ScreenPasses.wgslBindings() :: Nil))) ::
         ("frag screen ao blur", ShaderAst.Wgsl.fragment(Render3d.ScreenPasses.fragment(Render3d.ScreenPasses.ScreenPassKind.AoBlurH, Render3d.ScreenPasses.wgslBindings() :: Nil))) ::
         ("frag screen ao show", ShaderAst.Wgsl.fragment(Render3d.ScreenPasses.fragment(Render3d.ScreenPasses.ScreenPassKind.ShowAo, Render3d.ScreenPasses.wgslBindings() :: Nil))) ::
@@ -440,6 +440,6 @@ mod TestWgslDawn {
     @Test
     def testNormalMappedFragmentDoesNotFlipRows(): Unit \ Assert =
         let textured = fill("textured", 0.0, Nil, Shade.Solid(red()), Field.Tex({ name = "albedo", chan = TexChan.A }));
-        let kind = { skinned = false, uv = true, normalMap = true, lightmap = true, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, vertexTint = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false } };
+        let kind = { skinned = false, uv = true, normalMap = true, lightmap = true, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, vertexTint = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false } };
         Assert.assertFalse(String.contains(substr = "Flip", Render3dWgsl.materialFragmentSource(ShaderGen.Wgsl.compile3d(textured, None, None, false, 1), kind)))
 }

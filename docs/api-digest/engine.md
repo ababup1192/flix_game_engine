@@ -1607,6 +1607,14 @@
   `pub def pointShadowMapFor(sizeClass: Display.SizeClass): PointShadowMap`
 - 場面に点光源の影を付ける（Scene3dCmd の pointShadows = Some(m)）。
   `pub def withPointShadows(m: PointShadowMap, scene: Scene3dCmd): Scene3dCmd`
+- 動かない点光源の影を前もってベイクした物（ShadowmaskBake が作る JSON と絵。Internal の Baked.Data）。ゲームは読んで withBakedShadows へ渡すだけ。
+  `pub type alias BakedShadows = Scene3d.Internal.Baked.Data`
+- ShadowmaskBake が書いた JSON の字 text と、ベイクした絵（PNG を Texture3d にした物。灯りの channel 3 つごとに 1 枚・先頭から）を読む。読めない・絵が足りない時は Err。
+  `pub def parseBakedShadows(text: String, textures: List[Texture3d.Texture3d]): Result[String, BakedShadows] \ IO`
+- ベイクした影の JSON の字（ShadowmaskBake が絵 PNG と一緒に素材へ書く。絵は含まない）。
+  `pub def bakedShadowsToJson(b: BakedShadows): String`
+- 場面にベイクした影を付ける: 名前（withName）・形・world がベイクした時と合う置いた物（instances と集まりの中）は、点光源の影の地図を読まずにベイクした値で受ける
+  `pub def withBakedShadows(b: BakedShadows, scene: Scene3dCmd): Scene3dCmd`
 - 1 つの場面で影を落とす点光源の上限。
   `pub def maxShadowedPointLights(): Int32`
 - 光の量の読み方（Godot の Use Physical Light Units に当たる切り替え）。
@@ -1834,7 +1842,7 @@
 - ビルボードの中身を読む（GL・CPU・鍵が使う）。
   `pub def billboardFieldsOf(b: Billboard3d): BillboardFields`
 - 場面 1 つ。size = 描き物の大きさ（位置は PlacedItem の at。Shader 面と同じ決まり）・zIndex = 2D の並びの中の重なり順・
-  `pub type alias Scene3dCmd = { size = Vec2.Vec2, camera = Camera3d.Camera3d, instances = List[Instance3d], groups = List[StaticGroup], multiMeshes = List[MultiMesh3d.MultiMesh3d], billboards = List[Billboard3d], pointLights = List[PointLight], spotLights = List[SpotLight], directionalLight = Option[DirectionalLight], environment = Environment3d, resolution = Resolution, output = Output, zIndex = Int32, time = Float64, textures = List[Texture3d.Texture3d], sky = Option[Sky3d], environmentMap = Option[EnvironmentMap], unitsPerMeter = Float64, pointShadows = Option[PointShadowMap], lightUnits = LightUnits, psx = PsxLook, screenInputs = Option[ScreenInputs] }`
+  `pub type alias Scene3dCmd = { size = Vec2.Vec2, camera = Camera3d.Camera3d, instances = List[Instance3d], groups = List[StaticGroup], multiMeshes = List[MultiMesh3d.MultiMesh3d], billboards = List[Billboard3d], pointLights = List[PointLight], spotLights = List[SpotLight], directionalLight = Option[DirectionalLight], environment = Environment3d, resolution = Resolution, output = Output, zIndex = Int32, time = Float64, textures = List[Texture3d.Texture3d], sky = Option[Sky3d], environmentMap = Option[EnvironmentMap], unitsPerMeter = Float64, pointShadows = Option[PointShadowMap], lightUnits = LightUnits, psx = PsxLook, screenInputs = Option[ScreenInputs], bakedShadows = Option[BakedShadows] }`
 - 画面の上の技（SSAO）の入力（閉じた型。作るのは Scene3d.screenInputs）。
   `pub type alias ScreenInputs = ScreenInputsData`
 - ScreenInputs の中身。depth = 奥行きの Pass の名前（R32Float・赤が目からの距離 / depthRange）・depthRange = その range（Scene3d.Internal.ScreenInputs.depthRangeOf）・
@@ -1954,7 +1962,7 @@
 - 進み具合 p が全部済んでいるか。
   `pub def isPreloaded(p: PreloadProgress): Bool`
 - 先に組むシェーダーの変種（場面の設定で決まる版）。pointShadows = 点光源の影を引く版（場面の pointShadows が Some・描き手の鍵の +ps）・
-  `pub type alias PreloadVariant = { pointShadows = Bool, physicalUnits = Bool, psx = Bool, skyIrradiance = Bool, ambientOcclusion = Bool }`
+  `pub type alias PreloadVariant = { pointShadows = Bool, physicalUnits = Bool, psx = Bool, skyIrradiance = Bool, ambientOcclusion = Bool, bakedShadows = Bool }`
 - 場面 scene を描く時に描き手が組む変種（先に上げる宣言に、遊びで出す場面の設定から渡す）。
   `pub def preloadVariantOf(scene: Scene3dCmd): PreloadVariant`
 - 変種 v の字（"" = 既定・+ps・+pu・+psx・+sh・+ao の組。描き手のプログラムの鍵と同じ並び）。
@@ -1967,6 +1975,8 @@
   `pub type alias Atlas = { tileSize = Int32, blocksPerRow = Int32, width = Int32, height = Int32, pcfRadius = Int32, bias = Float64, normalBias = Float64, guardScale = Float64, lights = List[ShadowedPointLight], requestedSize = Int32 }`
 - 点光源の影の約束（GL・WebGPU・CPU で同じ）。scene は pickLights の後の場面。
   `pub def atlasOf(scene: Scene3d.Scene3dCmd): Option[Atlas]`
+- 点光源 light（pickLights の後の番号 index・atlas の塊の番号 slot・影の濃さ strength）の影の材料（面の行列と間引きの錐を含む）。ベイクする道具（ShadowmaskBake）が全部の灯りに作る。
+  `pub def shadowedPointLightOf(guard: Float64, index: Int32, slot: Int32, strength: Float64, light: Scene3d.PointLight): ShadowedPointLight`
 - 面 f（0〜5 = +X・−X・+Y・−Y・+Z・−Z）の前の向き F・上 U・右 R（R × U = F。Camera3d の right × up = forward と同じ向き）。
   `pub def basisOf(face: Int32): { right = Vec3.Vec3, up = Vec3.Vec3, forward = Vec3.Vec3 }`
 - 面 f の world → 光の clip の行列 = perspective(s, s, near, far) × ofLinearRows(R, U, −F) × translate(−位置)（s = guard）。
