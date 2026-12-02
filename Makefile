@@ -1047,8 +1047,13 @@ gl-jar-publish: gl-jar-pin-check $(GL_JAR) ### | 置き場の Release fge-gl-<�
 # pin のずれが「口が壊れている」と読まれて門が黙って開く。
 .PHONY: precommit-local
 # テンプレートの lint/rules.flix は、ステージした物（STAGED_FILE・1 行 1 つ）にそのテンプレートのファイルがある時だけ流す（1 本 7 秒ほど）。
-precommit-local: gl-jar-pin-check ### | bin/fge precommit が流すエンジンの門（gl-jar-pin-check・LwjglLoad と HeadlessLoad の写し・触ったテンプレートの lint/rules.flix）
+precommit-local: gl-jar-pin-check ### | bin/fge precommit が流すエンジンの門（gl-jar-pin-check・LwjglLoad と HeadlessLoad の写し・触ったテンプレートの lint/rules.flix・sync が作った src の symlink の入れ忘れ）
 	@$(LINT_SH_load-copy)
+	@links=$$(git ls-files --others --exclude-standard -- src engine_full/src); \
+	if [ -n "$$links" ]; then \
+	  echo "[precommit-local] sync が作った symlink が git に入っていません。git add して同じコミットへ入れてください（根の src と engine_full/src は symlink を追跡する）:"; \
+	  echo "$$links" | sed "s/^/  /"; exit 1; \
+	fi
 	@if [ -n "$(STAGED_FILE)" ] && [ -f "$(STAGED_FILE)" ]; then \
 	  for t in $(TEMPLATE_RULES_DIRS); do \
 	    if grep -q "^$$t/" "$(STAGED_FILE)"; then \
