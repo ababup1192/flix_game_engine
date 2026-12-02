@@ -113,8 +113,8 @@ pub mod Scene3d.Internal.Baked {
                 case Some((_, m)) => m
                 case None         =>
                     let made = layoutMesh(d, o, f);
-                    unsafe IO { IdentityCache.put(d#cache, key, unchecked_cast((f#name, made) as Object)) };
-                    made
+                    // WhyNot: put を値の捨てられる文にしない — 純粋と見える unsafe の文は消され、控えへ入らず毎コマ並べ直す。控えた値を返す。
+                    unsafe IO { IdentityCache.put(d#cache, key, unchecked_cast((f#name, made) as Object)); made }
             }
         })
 
@@ -154,8 +154,7 @@ pub mod Scene3d.Internal.Baked {
                                let r = staticGroupFieldsOf(g);
                                StaticGroupData.StaticGroupData({ items = r#items |> List.map(kv -> (fst(kv), applyToInstance(d, snd(kv)))) | r })
                            };
-                unsafe IO { IdentityCache.put(d#cache, key, unchecked_cast(made as Object)) };
-                made
+                unsafe IO { IdentityCache.put(d#cache, key, unchecked_cast(made as Object)); made }
         }
 
     /// 場面 scene の置いた物（instances と集まりの中）のうちベイクした物の形へ 2 本目の uv を付け、ベイクした影の絵を場面の textures に足し、場面にベイクした影を付ける。
