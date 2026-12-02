@@ -1118,7 +1118,7 @@
 - セル状のノイズ（0..1）。各セルに 1 つ置いた点のうち、一番近い点までの距離（1 を超えたら 1）。点の上で 0・セルの境で大きい。
   `pub def worley(x: Float64, y: Float64, seed: Int32): Float64`
 - buildField で作る場の種類。それぞれ、同じ名前の 1 点版（value・fbm）と同じ値を返す。
-  `pub enum FieldKind { case Value case Fbm(Int32) }`
+  `pub enum FieldKind { case Value case Fbm(Int32) case Worley }`
 - 座標 (xs[i], ys[j]) の値を、種類に対応する 1 点版（Noise.value・Noise.fbm）に同じ座標と seed を渡した値と 1 ビットも違わずに並べた配列（行優先・添字 j * width + i）。
   `pub def buildField[r: Eff](rc: Region[r], kind: FieldKind, xs: Array[Float64, r], ys: Array[Float64, r], seed: Int32): Array[Float64, r] \ r`
 

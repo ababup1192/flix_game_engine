@@ -208,6 +208,16 @@ def testNoiseBuildFieldFbmSingleOctaveMatchesPoints(): Unit \ Assert =
 def testNoiseBuildFieldFbmFiveOctavesMatchesPoints(): Unit \ Assert =
     Assert.assertEq(expected = 0, fieldMismatchesAll(Noise.FieldKind.Fbm(5), (x, y) -> Noise.fbm(x, y, 5, 7)))
 
+@Test
+def testNoiseBuildFieldWorleyMatchesPoints(): Unit \ Assert =
+    Assert.assertEq(expected = 0, fieldMismatchesAll(Noise.FieldKind.Worley, (x, y) -> Noise.worley(x, y, 7)))
+
+/// 座標が昇順で 1 つずつセルを越える（step 1・負から正）並びと、セルを飛ぶ並び（step 2.5・逆順）。
+@Test
+def testNoiseBuildFieldWorleyCellStepsMatchPoints(): Unit \ Assert =
+    Assert.assertEq(expected = 0, fieldMismatches(Noise.FieldKind.Worley, (x, y) -> Noise.worley(x, y, 7), 30, 25, i -> Int32.toFloat64(i) - 12.5, i -> Int32.toFloat64(i) - 9.5)
+        + fieldMismatches(Noise.FieldKind.Worley, (x, y) -> Noise.worley(x, y, 7), 20, 20, i -> 40.0 - Int32.toFloat64(i) * 2.5, i -> 30.0 - Int32.toFloat64(i) * 2.5))
+
 /// octaves が 0 と負の時は 1 枚（1 点版と同じ）。
 @Test
 def testNoiseBuildFieldFbmZeroAndNegativeOctavesMatchPoints(): Unit \ Assert =

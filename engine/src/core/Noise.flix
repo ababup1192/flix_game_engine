@@ -104,6 +104,8 @@ pub mod Noise {
         case Value
         /// fbm（重ねる枚数。1 未満は 1 枚）。
         case Fbm(Int32)
+        /// worley。
+        case Worley
     }
 
     /// 座標 (xs[i], ys[j]) の値を、種類に対応する 1 点版（Noise.value・Noise.fbm）に同じ座標と seed を渡した値と 1 ビットも違わずに並べた配列（行優先・添字 j * width + i）。
@@ -121,6 +123,7 @@ pub mod Noise {
                 match kind {
                     case FieldKind.Value => planeInto(rc, out, xs, ys, w, h, seed, 1.0, false)
                     case FieldKind.Fbm(octaves) => fbmInto(rc, out, xs, ys, w, h, seed, Int32.max(1, octaves))
+                    case FieldKind.Worley => worleyInto(rc, out, xs, ys, w, h, seed)
                 }
             } else ();
             out
@@ -238,6 +241,108 @@ pub mod Noise {
             else Array.put(v, base + i, out);
             rowPixels(out, colT, tl, tr, bl, br, w, ty, amp, accumulate, base, i + 1)
         }
+
+    /// worley の場。1 点版の worleyLoop を、セルの点（格子の番号と seed だけで決まる）を列ごとに 3 × 3 セルぶん、3 行の帯で持って使い回す形に並べた物（9 近傍の順・式は同じ）。
+    /// 表の大きさは width の定数倍で、格子の数に依らない。
+    def worleyInto[r: Eff](rc: Region[r], out: Array[Float64, r], xs: Array[Float64, r], ys: Array[Float64, r], w: Int32, h: Int32, seed: Int32): Unit \ r =
+        let cells = Array.repeat(rc, w, 0);
+        cellsLoop(xs, cells, w, 0);
+        let aX = Array.repeat(rc, 3 * w, 0.0);
+        let aY = Array.repeat(rc, 3 * w, 0.0);
+        let bX = Array.repeat(rc, 3 * w, 0.0);
+        let bY = Array.repeat(rc, 3 * w, 0.0);
+        let cX = Array.repeat(rc, 3 * w, 0.0);
+        let cY = Array.repeat(rc, 3 * w, 0.0);
+        worleyRows(out, xs, ys, cells, aX, aY, bX, bY, cX, cY, w, h, seed, 0, 0, false)
+
+    /// 列 i の中心のセルの番号（toCell(x)）。
+    def cellsLoop[r: Eff](xs: Array[Float64, r], cells: Array[Int32, r], w: Int32, i: Int32): Unit \ r =
+        if (i >= w) ()
+        else {
+            Array.put(toCell(Array.get(i, xs)), i, cells);
+            cellsLoop(xs, cells, w, i + 1)
+        }
+
+    /// 行 j。中心のセル行 cy が前の行と同じなら帯をそのまま使い、1 進んだら 3 行を 1 つずらして新しい 1 行だけ作る（配列を入れ替えて渡す）。
+    def worleyRows[r: Eff](out: Array[Float64, r], xs: Array[Float64, r], ys: Array[Float64, r], cells: Array[Int32, r],
+                           aX: Array[Float64, r], aY: Array[Float64, r], bX: Array[Float64, r], bY: Array[Float64, r], cX: Array[Float64, r], cY: Array[Float64, r],
+                           w: Int32, h: Int32, seed: Int32, j: Int32, prevCy: Int32, started: Bool): Unit \ r =
+        if (j >= h) ()
+        else {
+            let y = Array.get(j, ys);
+            let cy = toCell(y);
+            if (started and cy == prevCy) {
+                worleyPixels(out, xs, y, aX, aY, bX, bY, cX, cY, j * w, w, 0);
+                worleyRows(out, xs, ys, cells, aX, aY, bX, bY, cX, cY, w, h, seed, j + 1, cy, true)
+            } else if (started and cy == prevCy + 1) {
+                pointsInto(aX, aY, cells, cy + 1, seed, w, 0);
+                worleyPixels(out, xs, y, bX, bY, cX, cY, aX, aY, j * w, w, 0);
+                worleyRows(out, xs, ys, cells, bX, bY, cX, cY, aX, aY, w, h, seed, j + 1, cy, true)
+            } else {
+                pointsInto(aX, aY, cells, cy - 1, seed, w, 0);
+                pointsInto(bX, bY, cells, cy, seed, w, 0);
+                pointsInto(cX, cY, cells, cy + 1, seed, w, 0);
+                worleyPixels(out, xs, y, aX, aY, bX, bY, cX, cY, j * w, w, 0);
+                worleyRows(out, xs, ys, cells, aX, aY, bX, bY, cX, cY, w, h, seed, j + 1, cy, true)
+            }
+        }
+
+    /// セル行 gy の点（x・y を、格子の番号に足した値）を列ごとに 3 セル（cx − 1・cx・cx + 1）ぶん置く（添字 i * 3 + c）。
+    /// 隣の列と中心のセルが同じなら 3 セルを写し、1 進んだなら 2 セルを写して右の 1 セルだけ作る。
+    def pointsInto[r: Eff](dstX: Array[Float64, r], dstY: Array[Float64, r], cells: Array[Int32, r], gy: Int32, seed: Int32, w: Int32, i: Int32): Unit \ r =
+        if (i >= w) ()
+        else {
+            let cx = Array.get(i, cells);
+            let prevSame = i > 0 and cx == Array.get(i - 1, cells);
+            let prevNext = i > 0 and cx == Array.get(i - 1, cells) + 1;
+            let b = i * 3;
+            if (prevSame) {
+                copyCell(dstX, dstY, b - 3, b);
+                copyCell(dstX, dstY, b - 2, b + 1);
+                copyCell(dstX, dstY, b - 1, b + 2)
+            } else if (prevNext) {
+                copyCell(dstX, dstY, b - 2, b);
+                copyCell(dstX, dstY, b - 1, b + 1);
+                cellPoint(dstX, dstY, cx + 1, gy, seed, b + 2)
+            } else {
+                cellPoint(dstX, dstY, cx - 1, gy, seed, b);
+                cellPoint(dstX, dstY, cx, gy, seed, b + 1);
+                cellPoint(dstX, dstY, cx + 1, gy, seed, b + 2)
+            };
+            pointsInto(dstX, dstY, cells, gy, seed, w, i + 1)
+        }
+
+    def copyCell[r: Eff](dstX: Array[Float64, r], dstY: Array[Float64, r], src: Int32, dst: Int32): Unit \ r =
+        Array.put(Array.get(src, dstX), dst, dstX);
+        Array.put(Array.get(src, dstY), dst, dstY)
+
+    /// セル (gx, gy) の点。1 点版の worleyLoop の dx・dy の「toFloat64(gx) + hash2Unit(...)」までと同じ式。
+    def cellPoint[r: Eff](dstX: Array[Float64, r], dstY: Array[Float64, r], gx: Int32, gy: Int32, seed: Int32, at: Int32): Unit \ r =
+        Array.put(Int32.toFloat64(gx) + hash2Unit(gx, gy, seed), at, dstX);
+        Array.put(Int32.toFloat64(gy) + hash2Unit(gx, gy, Int32.bitwiseXor(seed, 0x5bd1e995)), at, dstY)
+
+    /// 1 行ぶんの画素。帯の 3 行（上・中・下）を 1 点版の順（i = 0〜8）で走査して一番近い点までの距離（1 を超えたら 1）を置く。
+    def worleyPixels[r: Eff](out: Array[Float64, r], xs: Array[Float64, r], y: Float64,
+                             aX: Array[Float64, r], aY: Array[Float64, r], bX: Array[Float64, r], bY: Array[Float64, r], cX: Array[Float64, r], cY: Array[Float64, r],
+                             base: Int32, w: Int32, i: Int32): Unit \ r =
+        if (i >= w) ()
+        else {
+            let x = Array.get(i, xs);
+            let b = i * 3;
+            let best = nearestInRow(cX, cY, b, x, y, nearestInRow(bX, bY, b, x, y, nearestInRow(aX, aY, b, x, y, 4.0)));
+            Array.put(Float64.min(1.0, PortableMath.sqrt(best)), base + i, out);
+            worleyPixels(out, xs, y, aX, aY, bX, bY, cX, cY, base, w, i + 1)
+        }
+
+    /// 点 b・b + 1・b + 2（左・中・右のセル）への距離の 2 乗の最小（best は前の行までの最小）。
+    def nearestInRow[r: Eff](px: Array[Float64, r], py: Array[Float64, r], b: Int32, x: Float64, y: Float64, best: Float64): Float64 \ r =
+        let dx0 = Array.get(b, px) - x;
+        let dy0 = Array.get(b, py) - y;
+        let dx1 = Array.get(b + 1, px) - x;
+        let dy1 = Array.get(b + 1, py) - y;
+        let dx2 = Array.get(b + 2, px) - x;
+        let dy2 = Array.get(b + 2, py) - y;
+        Float64.min(Float64.min(Float64.min(best, dx0 * dx0 + dy0 * dy0), dx1 * dx1 + dy1 * dy1), dx2 * dx2 + dy2 * dy2)
 
     /// 格子の番号（floor した値。Int32 に収まらない座標は 0）。
     /// WhyNot: tryToInt32 の Option を使わない — 画素ごとに通り、ブラウザ版（wasm）では Option の割り当てが時間に出る。NaN は比較が偽で 0。
