@@ -74,8 +74,13 @@ mod SpineDoc {
         animations = Map[String, Animation]
     }
 
-    /// atlas の 1 ページ。regions は名前 → 絵の中の矩形（左上が原点の画素）。
-    pub type alias Atlas = { page = String, regions = Map[String, Rect2.Rect2] }
+    /// atlas の 1 枚の絵。width・height は画素（size: が無ければ 0）。
+    pub type alias AtlasPage = { name = String, width = Float64, height = Float64 }
+
+    /// region が載っているページの名前と、その絵の中の矩形（左上が原点の画素）。
+    pub type alias AtlasRegion = { page = String, rect = Rect2.Rect2 }
+
+    pub type alias Atlas = { pages = List[AtlasPage], regions = Map[String, AtlasRegion] }
 
     // ---- skeleton の JSON ----
 
@@ -217,27 +222,47 @@ mod SpineDoc {
 
     // ---- atlas のテキスト ----
 
-    /// atlas のテキストを読む。最初のページだけ・rotate と offsets（余白を詰めた region）は読まない。
-    /// 4.x の "bounds:" と、古い形の "xy:" + "size:" の両方を読む。
+    /// atlas のテキストを読む。ページは空行で区切られ、ページ名の行・ページの属性（size:）・region の並びが続く。
+    /// rotate と offsets（余白を詰めた region）は読まない。4.x の "bounds:" と、古い形の "xy:" + "size:" の両方を読む。
     pub def parseAtlas(text: String): Atlas =
-        let lines = TextSplit.lines(text) |> List.map(String.trim) |> List.filter(l -> not String.isEmpty(l));
-        let page = List.head(lines) |> Option.getWithDefault("");
-        let step = (acc, line) -> match String.indexOf({ substr = ":" }, line) {
-            case None    => { current = Some(line), regions = acc#regions }
-            case Some(i) => match acc#current {
-                case None       => acc
-                case Some(name) =>
-                    let key = String.takeLeft(i, line) |> String.trim;
-                    let nums = String.dropLeft(i + 1, line) |> TextSplit.split(",")
-                        |> List.filterMap(s -> Float64.fromString(String.trim(s)));
-                    let old = Map.get(name, acc#regions)
-                        |> Option.getWithDefault({ position = { x = 0.0, y = 0.0 }, size = { x = 0.0, y = 0.0 } });
-                    { current = acc#current, regions = Map.insert(name, regionField(key, nums, old), acc#regions) }
-            }
-        };
-        let folded = lines |> List.drop(1) |> List.foldLeft(step, { current = None, regions = Map.empty() });
-        // ページの属性（size: filter: など）は region の名前の前に出るので current が None のまま捨てられる。
-        { page = page, regions = folded#regions }
+        let start = { expectPage = true, page = None, currentRegion = None, pages = Nil, regions = Map.empty() };
+        let folded = TextSplit.lines(text) |> List.map(String.trim) |> List.foldLeft(atlasLine, start);
+        { pages = List.reverse(folded#pages), regions = folded#regions }
+
+    type alias AtlasState = {
+        expectPage = Bool,
+        page = Option[String],
+        currentRegion = Option[String],
+        pages = List[AtlasPage],
+        regions = Map[String, AtlasRegion]
+    }
+
+    def atlasLine(acc: AtlasState, line: String): AtlasState =
+        if (String.isEmpty(line)) { expectPage = true, currentRegion = None | acc }
+        else if (acc#expectPage)
+            { expectPage = false, page = Some(line), currentRegion = None,
+              pages = { name = line, width = 0.0, height = 0.0 } :: acc#pages | acc }
+        else match String.indexOf({ substr = ":" }, line) {
+            case None    => { currentRegion = Some(line) | acc }
+            case Some(i) =>
+                let key = String.takeLeft(i, line) |> String.trim;
+                let nums = String.dropLeft(i + 1, line) |> TextSplit.split(",")
+                    |> List.filterMap(s -> Float64.fromString(String.trim(s)));
+                match (acc#currentRegion, acc#page) {
+                    case (Some(name), Some(page)) =>
+                        let old = Map.get(name, acc#regions) |> Option.map(r -> r#rect)
+                            |> Option.getWithDefault({ position = { x = 0.0, y = 0.0 }, size = { x = 0.0, y = 0.0 } });
+                        { regions = Map.insert(name, { page = page, rect = regionField(key, nums, old) }, acc#regions) | acc }
+                    case (None, _) => { pages = pageField(key, nums, acc#pages) | acc }
+                    case _         => acc
+                }
+        }
+
+    /// 今のページ（列の頭）の size: だけを読む。format・filter・repeat・pma は描き手が決めるので捨てる。
+    def pageField(key: String, nums: List[Float64], pages: List[AtlasPage]): List[AtlasPage] = match (key, nums, pages) {
+        case ("size", w :: h :: _, p :: rest) => { width = w, height = h | p } :: rest
+        case _                                => pages
+    }
 
     def regionField(key: String, nums: List[Float64], r: Rect2.Rect2): Rect2.Rect2 = match (key, nums) {
         case ("bounds", x :: y :: w :: h :: _) => { position = { x = x, y = y }, size = { x = w, y = h } }
