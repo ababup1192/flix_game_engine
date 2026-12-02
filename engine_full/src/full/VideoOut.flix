@@ -521,43 +521,12 @@ pub mod VideoOut {
 
     def paintGl(settings: Settings, video: Video[w], passesOf: PassesOf[w], baked: Baked, session: GlOffscreen.Session, jobs: List[(Int32, w)]): Result[String, Map[Int32, String]] \ IO =
         let (width, height) = GlOffscreen.sizeOf(session);
-        // ファイルの無い絵を画素で載せる。
-        video#images |> List.forEach(img -> {
-            let w = img#width;
-            let pixelAt = img#pixelAt;
-            let argb = Vector.range(0, w * img#height) |> Vector.map(k -> pixelAt(Int32.modulo(k, w), k / w));
-            GlOffscreen.uploadImage(session, img#name, "video:${img#name}", w, img#height, argb)
-        });
-        video#soft#generated |> List.forEach(g ->
-            GlOffscreen.uploadImage(session, g#name, "video:${g#name}:${g#key}", g#image#width, g#image#height, g#image#argb));
+        uploadVideoImages(session, video#images, video#soft#generated);
         match startEncoders(settings#ffmpeg, video, width, height) {
             case Err(why) => Err(why)
             case Ok(procs) =>
-                let outs = procs |> List.map(proc -> proc.getOutputStream());
-                let buf = GlOffscreen.freshBuffer(session);
-                let keySession = RenderCache.freshSession();
-                let keyTextures = SoftRaster.freshTextureCache();
                 let keys: ConcurrentHashMap[Int32, String] = new ConcurrentHashMap();
-                region rc {
-                    // 鍵は別の糸で（SoftRaster の命令を組むのは GL と無関係なので、塗りと重ねる）。region の終わりで待つ。
-                    spawn (jobs |> List.forEach(p -> {
-                        let (i, w) = p;
-                        discard keys.put(i, keyWithoutPainting(keySession, keyTextures, video, passesOf, baked, i, w))
-                    })) @ rc;
-                    let bytes: Array[Int8, rc] = Array.empty(rc, width * height * 4);
-                    let seen: ConcurrentHashMap[String, String] = new ConcurrentHashMap();
-                    discard jobs |> List.foldLeft((known, p) -> {
-                        let (i, w) = p;
-                        noteProgress(video#outDir, i);
-                        let next = paintOne(video, passesOf, warnOnceIn(seen), session, known, w);
-                        GlOffscreen.readRgba(session, buf);
-                        discard buf.rewind();
-                        discard buf.get(bytes);
-                        outs |> List.forEach(out -> out.write(bytes));
-                        next
-                    }, Set.empty());
-                    outs |> List.forEach(out -> out.close())
-                };
+                streamGlFrames(video, passesOf, baked, session, procs, keys, width, height, jobs);
                 let code = procs |> List.foldLeft((worst, proc) -> Int32.max(worst, proc.waitFor()), 0);
                 // 最後のコマ（GL に残っている）を last.png に。
                 discard ImageIO.write(GlOffscreen.readImage(session), "png", new File("${video#outDir}/last.png"));
@@ -567,6 +536,52 @@ pub mod VideoOut {
                 }, Map.empty());
                 if (code != 0) Err("ffmpeg が ${Int32.toString(code)} で終わった") else Ok(table)
         }
+
+    /// ファイルの無い絵を画素で載せる。
+    def uploadVideoImages(session: GlOffscreen.Session, images: List[Image],
+                          generated: List[{ name = String, key = String, image = ImageData.ImageData }]): Unit \ IO =
+        images |> List.forEach(img -> {
+            let w = img#width;
+            let pixelAt = img#pixelAt;
+            let argb = Vector.range(0, w * img#height) |> Vector.map(k -> pixelAt(Int32.modulo(k, w), k / w));
+            GlOffscreen.uploadImage(session, img#name, "video:${img#name}", w, img#height, argb)
+        });
+        generated |> List.forEach(g ->
+            GlOffscreen.uploadImage(session, g#name, "video:${g#name}:${g#key}", g#image#width, g#image#height, g#image#argb))
+
+    def streamGlFrames(video: Video[w], passesOf: PassesOf[w], baked: Baked, session: GlOffscreen.Session, procs: List[Process],
+                       keys: ConcurrentHashMap[Int32, String], width: Int32, height: Int32, jobs: List[(Int32, w)]): Unit \ IO =
+        let outs = procs |> List.map(proc -> proc.getOutputStream());
+        let buf = GlOffscreen.freshBuffer(session);
+        let keySession = RenderCache.freshSession();
+        let keyTextures = SoftRaster.freshTextureCache();
+        region rc {
+            // 鍵は別の糸で（SoftRaster の命令を組むのは GL と無関係なので、塗りと重ねる）。region の終わりで待つ。
+            spawn (jobs |> List.forEach(p -> {
+                let (i, w) = p;
+                discard keys.put(i, keyWithoutPainting(keySession, keyTextures, video, passesOf, baked, i, w))
+            })) @ rc;
+            let bytes: Array[Int8, rc] = Array.empty(rc, width * height * 4);
+            let seen: ConcurrentHashMap[String, String] = new ConcurrentHashMap();
+            discard jobs |> List.foldLeft((known, p) -> {
+                let (i, w) = p;
+                noteProgress(video#outDir, i);
+                let next = paintOne(video, passesOf, warnOnceIn(seen), session, known, w);
+                GlOffscreen.readRgba(session, buf);
+                copyFrameBytes(buf, bytes, outs);
+                next
+            }, Set.empty());
+            outs |> List.forEach(out -> out.close())
+        }
+
+    /// GL から読んだ 1 コマの画素を、ffmpeg の全部の入口へ書く。
+    // WhyNot: streamGlFrames の fold の中へ書き戻さない — spawn のある region の中で、region の配列を渡して
+    // Java の重載メソッド（ByteBuffer.get・OutputStream.write）を呼ぶと、Flix 0.80 の型推論が def 1 つに
+    // 1 GB・7.8 秒を使う（engine_full の check の 62%）。型を書いたこの def に出すと 41 MB・0.1 秒。
+    def copyFrameBytes(buf: ByteBuffer, bytes: Array[Int8, r], outs: List[OutputStream]): Unit \ {IO, r} =
+        discard buf.rewind();
+        discard buf.get(bytes);
+        outs |> List.forEach(out -> out.write(bytes))
 
     /// 1 コマを GL へ塗る（Pass を宣言順に描いてから本編）。初めて出る字（Pass の中の字も）があればアトラスを育てて組み直す（最大 3 回）。
     /// known = これまでに描いた Pass の名前。返すのは次の known。
