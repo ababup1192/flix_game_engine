@@ -717,7 +717,17 @@ Flix 0.78 の出すバイトコードには JIT から外れる形が 2 つあ�
 
 ### JIT から外れたループの見つけ方
 
-時間や割り当てでは見分けにくい。**どのメソッドがインタプリタで回っているか**を直に見る。ゲームのフォルダで:
+時間や割り当てでは見分けにくい。**どのメソッドがインタプリタで回っているか**を直に見る。
+
+JFR の標本を取って「どの関数が重いか」を見るだけなら、手で `JAVA_TOOL_OPTIONS` と `jfr print` を叩く代わりに `bin/fge jvm-profile`（engine のリポの口）を使う。
+子の JVM 全部に pid ごとの JFR を付け、Flix の名前（`Mod.fn`）に直した自分の時間と含む時間の上位、`collapsed.txt`（speedscope・flamegraph.pl で開ける）、`summary.json` を出す。
+`--thread main` で 1 スレッドに絞れる。ブラウザ版は `bin/fge web-perf --profile` の役目（JIT は inline するので、JVM と wasm で重い所が違う）:
+
+```sh
+bin/fge jvm-profile --top 30 -- make -C templates/hd2d-starter render SHOT=title
+```
+
+下の手順は、インタプリタの frame だけを数えたい時と、`jvm-profile` を使えない時の中身。ゲームのフォルダで:
 
 ```sh
 # 1. JIT が途中から切り替えるのを諦めたまま（OSR）のループを出す。Flix の関数の名前に直し、後から通った物は外す

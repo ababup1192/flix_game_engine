@@ -1,0 +1,505 @@
+{
+  "recording": {
+    "events": [
+      {
+        "type": "jdk.JVMInformation",
+        "values": {
+          "pid": 64026,
+          "javaArguments": "Foo"
+        }
+      },
+      {
+        "type": "jdk.ExecutionSample",
+        "values": {
+          "startTime": "2026-12-02T09:18:24.085928500+09:00",
+          "sampledThread": {
+            "osName": "main",
+            "osThreadId": 5123,
+            "javaName": "main",
+            "javaThreadId": 3,
+            "group": {
+              "parent": {
+                "parent": null,
+                "name": "system"
+              },
+              "name": "main"
+            },
+            "virtual": false
+          },
+          "stackTrace": {
+            "truncated": false,
+            "frames": [
+              {
+                "method": {
+                  "type": {
+                    "name": "sun/nio/ch/ChannelInputStream"
+                  },
+                  "name": "read"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "sun/nio/ch/ChannelInputStream"
+                  },
+                  "name": "read"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "java/io/InputStream"
+                  },
+                  "name": "read"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "java/util/Properties$LineReader"
+                  },
+                  "name": "readLine"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "java/util/Properties"
+                  },
+                  "name": "load0"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "java/util/Properties"
+                  },
+                  "name": "load"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "java/security/Security$SecPropLoader"
+                  },
+                  "name": "loadFromPath"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "java/security/Security$SecPropLoader"
+                  },
+                  "name": "loadMaster"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "java/security/Security$SecPropLoader"
+                  },
+                  "name": "loadAll"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "java/security/Security"
+                  },
+                  "name": "initialize"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "java/security/Security"
+                  },
+                  "name": "<clinit>"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "jdk/internal/misc/Unsafe"
+                  },
+                  "name": "ensureClassInitialized0"
+                },
+                "type": "Native"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "jdk/internal/misc/Unsafe"
+                  },
+                  "name": "ensureClassInitialized"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "java/lang/invoke/MethodHandles$Lookup"
+                  },
+                  "name": "ensureInitialized"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "jdk/internal/access/SharedSecrets"
+                  },
+                  "name": "ensureClassInitialized"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "jdk/internal/access/SharedSecrets"
+                  },
+                  "name": "getJavaSecurityPropertiesAccess"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "jdk/jfr/internal/JDKEvents"
+                  },
+                  "name": "emitInitialSecurityProperties"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "jdk.jfr.internal.JDKEvents$$Lambda/0x00001c000106aad8"
+                  },
+                  "name": "run"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "jdk/jfr/internal/periodic/JavaEventTask"
+                  },
+                  "name": "execute"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "jdk/jfr/internal/periodic/PeriodicTask"
+                  },
+                  "name": "run"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "jdk/jfr/internal/periodic/PeriodicEvents"
+                  },
+                  "name": "doChunkBegin"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "jdk/jfr/internal/PlatformRecorder"
+                  },
+                  "name": "start"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "jdk/jfr/internal/PlatformRecording"
+                  },
+                  "name": "start"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "jdk/jfr/Recording"
+                  },
+                  "name": "start"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "jdk/jfr/internal/dcmd/DCmdStart"
+                  },
+                  "name": "execute"
+                },
+                "type": "Interpreted"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "jdk/jfr/internal/dcmd/AbstractDCmd"
+                  },
+                  "name": "execute"
+                },
+                "type": "Interpreted"
+              }
+            ]
+          },
+          "state": "STATE_RUNNABLE"
+        }
+      },
+      {
+        "type": "jdk.ExecutionSample",
+        "values": {
+          "startTime": "2026-12-02T09:18:24.099506083+09:00",
+          "sampledThread": {
+            "osName": "main",
+            "osThreadId": 5123,
+            "javaName": "main",
+            "javaThreadId": 3,
+            "group": {
+              "parent": {
+                "parent": null,
+                "name": "system"
+              },
+              "name": "main"
+            },
+            "virtual": false
+          },
+          "stackTrace": {
+            "truncated": false,
+            "frames": [
+              {
+                "method": {
+                  "type": {
+                    "name": "Foo"
+                  },
+                  "name": "f"
+                },
+                "type": "JIT compiled"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "Foo"
+                  },
+                  "name": "main"
+                },
+                "type": "Interpreted"
+              }
+            ]
+          },
+          "state": "STATE_RUNNABLE"
+        }
+      },
+      {
+        "type": "jdk.ExecutionSample",
+        "values": {
+          "startTime": "2026-12-02T09:18:24.181564500+09:00",
+          "sampledThread": {
+            "osName": "main",
+            "osThreadId": 5123,
+            "javaName": "main",
+            "javaThreadId": 3,
+            "group": {
+              "parent": {
+                "parent": null,
+                "name": "system"
+              },
+              "name": "main"
+            },
+            "virtual": false
+          },
+          "stackTrace": {
+            "truncated": false,
+            "frames": [
+              {
+                "method": {
+                  "type": {
+                    "name": "Foo"
+                  },
+                  "name": "f"
+                },
+                "type": "JIT compiled"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "Foo"
+                  },
+                  "name": "main"
+                },
+                "type": "Interpreted"
+              }
+            ]
+          },
+          "state": "STATE_RUNNABLE"
+        }
+      },
+      {
+        "type": "jdk.ExecutionSample",
+        "values": {
+          "startTime": "2026-12-02T09:18:24+09:00",
+          "sampledThread": {
+            "javaName": "main",
+            "javaThreadId": 3
+          },
+          "stackTrace": {
+            "truncated": false,
+            "frames": [
+              {
+                "method": {
+                  "type": {
+                    "name": "$pkg$github$ababup1192$flix_game_engine/Render3d/ScenePlan/Def$shrinkByArea$1063480"
+                  },
+                  "name": "staticApply",
+                  "descriptor": "()V"
+                },
+                "lineNumber": 1,
+                "bytecodeIndex": 0,
+                "type": "JIT compiled"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "$pkg$github$ababup1192$flix_game_engine/Render3d/ScenePlan/Clo$render$77$3"
+                  },
+                  "name": "invoke",
+                  "descriptor": "()V"
+                },
+                "lineNumber": 1,
+                "bytecodeIndex": 0,
+                "type": "JIT compiled"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "Main/Def$main$9"
+                  },
+                  "name": "staticApply",
+                  "descriptor": "()V"
+                },
+                "lineNumber": 1,
+                "bytecodeIndex": 0,
+                "type": "JIT compiled"
+              }
+            ]
+          },
+          "state": "STATE_RUNNABLE"
+        }
+      },
+      {
+        "type": "jdk.ExecutionSample",
+        "values": {
+          "startTime": "2026-12-02T09:18:24+09:00",
+          "sampledThread": {
+            "javaName": "main",
+            "javaThreadId": 3
+          },
+          "stackTrace": {
+            "truncated": false,
+            "frames": [
+              {
+                "method": {
+                  "type": {
+                    "name": "$pkg$github$ababup1192$flix_game_engine/Render3d/ScenePlan/Def$shrinkByArea$1063480"
+                  },
+                  "name": "staticApply",
+                  "descriptor": "()V"
+                },
+                "lineNumber": 1,
+                "bytecodeIndex": 0,
+                "type": "JIT compiled"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "$pkg$github$ababup1192$flix_game_engine/Render3d/ScenePlan/Def$shrinkByArea$1063481"
+                  },
+                  "name": "staticApply",
+                  "descriptor": "()V"
+                },
+                "lineNumber": 1,
+                "bytecodeIndex": 0,
+                "type": "JIT compiled"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "Main/Def$main$9"
+                  },
+                  "name": "staticApply",
+                  "descriptor": "()V"
+                },
+                "lineNumber": 1,
+                "bytecodeIndex": 0,
+                "type": "JIT compiled"
+              }
+            ]
+          },
+          "state": "STATE_RUNNABLE"
+        }
+      },
+      {
+        "type": "jdk.ExecutionSample",
+        "values": {
+          "startTime": "2026-12-02T09:18:24+09:00",
+          "sampledThread": {
+            "javaName": "worker",
+            "javaThreadId": 3
+          },
+          "stackTrace": {
+            "truncated": false,
+            "frames": [
+              {
+                "method": {
+                  "type": {
+                    "name": "java/util/HashMap"
+                  },
+                  "name": "get",
+                  "descriptor": "()V"
+                },
+                "lineNumber": 1,
+                "bytecodeIndex": 0,
+                "type": "JIT compiled"
+              },
+              {
+                "method": {
+                  "type": {
+                    "name": "Main/Def$main$9"
+                  },
+                  "name": "staticApply",
+                  "descriptor": "()V"
+                },
+                "lineNumber": 1,
+                "bytecodeIndex": 0,
+                "type": "JIT compiled"
+              }
+            ]
+          },
+          "state": "STATE_RUNNABLE"
+        }
+      }
+    ]
+  }
+}
