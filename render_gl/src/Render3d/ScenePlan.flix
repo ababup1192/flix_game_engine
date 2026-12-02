@@ -756,17 +756,12 @@ mod Render3d.ScenePlan {
         shadowCastersOf(planner, scene) |> List.map(found -> {
             let (light, caster) = found;
             let outside = Scene3d.isOutsideFrustum(caster#frustum);
-            let groups = if (isBakedOnly(light)) Nil
+            let groups = if (Render3d.isBakedOnly(light)) Nil
                 else groupWith(grouping(planner, tables, outside, _ -> false, false, defaultShaderVariant(), false), solid) |> List.map(gr -> gr#batch);
             let (skinned, plain) = List.partition(b -> isSkinned(b#head), groups);
             { caster = caster, light = light, plain = plain, skinned = skinned }
         })
 
-    /// 灯り light がベイクした値だけで受けられて、影の地図を読まない点光源の面か（その面は物を選ばず、並べず、鍵も作らない空の面になる）。
-    pub def isBakedOnly(light: ShadowLight): Bool = match light {
-        case ShadowLight.Point(p) => p#bakedOnly
-        case _                    => false
-    }
 
     /// 影を落とす光（スポットがあれば先・太陽・点光源の面の順）。Output.Depth の場面と、置いた物の無い場面は空。
     def shadowCastersOf(planner: Planner, scene: Scene3d.Scene3dCmd): List[(ShadowLight, ShadowCaster)] \ IO =

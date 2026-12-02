@@ -136,7 +136,7 @@ mod Render3d.TestPointShadowVariants {
 
     @Test
     def testLightValueBytesHoldEightCastersAndTail(): Unit \ Assert =
-        Assert.assertEq(expected = 336, Render3dWgsl.lightValueBytes())
+        Assert.assertEq(expected = 464, Render3dWgsl.lightValueBytes())
 
     /// +sh の GLSL だけが景色の拡散の光の uniform を持つ（既定の字には無い）。
     @Test

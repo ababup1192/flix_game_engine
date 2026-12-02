@@ -114,6 +114,12 @@ mod Render3d {
         case Point({ atlas = Scene3d.PointShadows.Atlas, light = Scene3d.PointShadows.ShadowedPointLight, face = Int32, bakedOnly = Bool })
     }
 
+    /// 灯り light がベイクした値だけで受けられて、影の地図を読まない点光源の面か（その面は物を選ばず、並べず、鍵も作らない空の面になる）。
+    def isBakedOnly(light: ShadowLight): Bool = match light {
+        case ShadowLight.Point(p) => p#bakedOnly
+        case _                    => false
+    }
+
     /// 影の地図の描き先 1 枚（深度テクスチャだけを付けた FBO）。width と height = 画素（2d-array は layer 1 枚の大きさ）・layers = 2d-array の layer の数（0 は 2D の絵）。
     /// 作る・捨てるのは寿命の表（Render3d.ShadowMaps）が決める。
     type alias ShadowTarget = { fbo = Int32, tex = Int32, width = Int32, height = Int32, layers = Int32 }
