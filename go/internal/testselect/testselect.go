@@ -42,6 +42,8 @@ type Change struct {
 	Deleted bool
 	// VersionOnly は flix.toml の差が version の行だけの時（--files・新しいファイルでは立てない）。
 	VersionOnly bool
+	// JarPinOnly は flix.toml の差が GL の層の jar の pin（fge-gl-<ハッシュ>）の行だけの時（--files・新しいファイルでは立てない）。
+	JarPinOnly bool
 }
 
 // FileClass は Classify の答え 1 つ。
@@ -173,6 +175,10 @@ func classifyOne(t *Table, c Change) FileClass {
 	case path.Base(p) == "flix.toml" && c.VersionOnly:
 		fc.Kind = KindVersion
 		return fc
+	case path.Base(p) == "flix.toml" && c.JarPinOnly:
+		// WhyNot: wiring（全部）に倒さない — pin は render_gl/java の中身から make gl-jar-pin が作る行で、効く先は render_gl とその下流だけ。
+		fc.Kind = KindPackage
+		fc.Package = JarPinPackage
 	case t.File.Wiring.Match(p):
 		fc.Kind = KindWiring
 		fc.All = owner == nil

@@ -38,6 +38,7 @@ func Changes(root, since string) ([]Change, error) {
 		c := Change{Path: p, Deleted: strings.HasPrefix(status, "D")}
 		if filepath.Base(p) == "flix.toml" && strings.HasPrefix(status, "M") {
 			c.VersionOnly = versionOnly(root, base, p)
+			c.JarPinOnly = jarPinOnly(root, base, p)
 		}
 		list = append(list, c)
 	}
@@ -77,17 +78,7 @@ func versionOnly(root, base, p string) bool {
 
 // VersionOnlyDiff は -U0 の diff の足した行と消した行が、全部 version = "…" の行か。
 func VersionOnlyDiff(diff string) bool {
-	n := 0
-	for _, l := range strings.Split(diff, "\n") {
-		if strings.HasPrefix(l, "+++") || strings.HasPrefix(l, "---") || !(strings.HasPrefix(l, "+") || strings.HasPrefix(l, "-")) {
-			continue
-		}
-		if !versionLine.MatchString(l) {
-			return false
-		}
-		n++
-	}
-	return n > 0
+	return onlyLinesLike(diff, versionLine)
 }
 
 func git(root string, args ...string) (string, error) {
@@ -319,4 +310,33 @@ func sortedKeys(m map[string]bool) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// JarPinPackage は GL の層の jar の pin が変わった時に変わったとみなすパッケージ。
+const JarPinPackage = "render_gl"
+
+var jarPinLine = regexp.MustCompile(`^[+-]\s*"fge-gl-[0-9a-f]{12}\.jar"\s*=\s*"url:[^"]*/fge-gl-[0-9a-f]{12}\.jar"\s*$`)
+
+func jarPinOnly(root, base, p string) bool {
+	diff, err := git(root, "diff", "-U0", base, "--", p)
+	return err == nil && JarPinOnlyDiff(diff)
+}
+
+// JarPinOnlyDiff は -U0 の diff の足した行と消した行が、全部 GL の層の jar の pin の行か。
+func JarPinOnlyDiff(diff string) bool {
+	return onlyLinesLike(diff, jarPinLine)
+}
+
+func onlyLinesLike(diff string, re *regexp.Regexp) bool {
+	n := 0
+	for _, l := range strings.Split(diff, "\n") {
+		if strings.HasPrefix(l, "+++") || strings.HasPrefix(l, "---") || !(strings.HasPrefix(l, "+") || strings.HasPrefix(l, "-")) {
+			continue
+		}
+		if !re.MatchString(l) {
+			return false
+		}
+		n++
+	}
+	return n > 0
 }

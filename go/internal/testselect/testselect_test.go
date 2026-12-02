@@ -536,3 +536,33 @@ func TestNarrowGatesFollowOnlyTheirOwnFiles(t *testing.T) {
 		}
 	}
 }
+
+// 根の flix.toml の差が GL の jar の pin の行だけなら、全部にせず render_gl と下流だけ（engine 単独のテストは選ばない）。
+func TestJarPinOnlyRootTomlRunsRenderGlDownstream(t *testing.T) {
+	p := plan(t, env, Options{}, Change{Path: "flix.toml", JarPinOnly: true})
+	if len(p.AllBecause) != 0 || !hasVar(p, "test", "PKGS", "hd2d-starter hd2d_town render_gl retro3d-horror-starter rpg-starter sound-novel-starter tidepool-starter") {
+		t.Errorf("all=%v run=%v", p.AllBecause, lines(p))
+	}
+}
+
+// pin の行だけの -U0 の差を pin の差と読む。
+func TestJarPinOnlyDiffAcceptsPinLines(t *testing.T) {
+	d := "--- a/flix.toml\n+++ b/flix.toml\n@@ -9 +9 @@\n" +
+		"-\"fge-gl-7f46d84937d1.jar\" = \"url:https://github.com/o/r/releases/download/fge-gl-7f46d84937d1/fge-gl-7f46d84937d1.jar\"\n" +
+		"+\"fge-gl-30cbd4f7d1db.jar\" = \"url:https://github.com/o/r/releases/download/fge-gl-30cbd4f7d1db/fge-gl-30cbd4f7d1db.jar\"\n"
+	if !JarPinOnlyDiff(d) {
+		t.Error("pin の行だけの差を pin の差と読まない")
+	}
+}
+
+// pin の行と別の行（version・ほかの jar）が混ざれば pin の差と読まない。
+func TestJarPinOnlyDiffRejectsOtherLines(t *testing.T) {
+	d := "@@ -2 +2 @@\n-version = \"0.1.0\"\n+version = \"0.2.0\"\n" +
+		"@@ -9 +9 @@\n-\"fge-gl-7f46d84937d1.jar\" = \"url:https://x/fge-gl-7f46d84937d1.jar\"\n+\"fge-gl-30cbd4f7d1db.jar\" = \"url:https://x/fge-gl-30cbd4f7d1db.jar\"\n"
+	if JarPinOnlyDiff(d) {
+		t.Error("version の行が混ざった差を pin の差と読んだ")
+	}
+	if JarPinOnlyDiff("@@ -9 +9 @@\n-\"lwjgl.jar\" = \"url:https://x/lwjgl-3.3.jar\"\n+\"lwjgl.jar\" = \"url:https://x/lwjgl-3.4.jar\"\n") {
+		t.Error("ほかの jar の行を pin の差と読んだ")
+	}
+}
