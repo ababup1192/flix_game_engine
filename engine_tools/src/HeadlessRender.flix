@@ -310,6 +310,40 @@ pub mod HeadlessRender {
         target = RenderTarget.Descriptor
     }
 
+    /// pass 1 枚を塗る命令。塗る道（renderPassImageFonts）と鍵の道（passKeyInputsOf）が同じ物を使う。
+    // WhyNot: 鍵の道で命令を組み直さない — 塗りにだけ入力を足して鍵に入れ忘れると、古い絵がキャッシュから出る。
+    def passReqOf(cfg: RenderConfig, p: PassSpec): SoftRaster.RasterReq =
+        let exportScale = if (p#target#basis == RenderTarget.Basis.Window) cfg#scale else 1;
+        { scale = exportScale, scenes = p#scenes | reqOf(cfg, p#drawables, p#polygons, "") }
+
+    /// passes を描き出しのキャッシュの鍵にするための入力（pass を塗る前に鍵を作る）。frame に出ない塗り方は label に入る。
+    /// 描き出し（renderPngFull）の中身で、RenderCache.writePlainPngPassed へ渡す。
+    pub def passKeyInputsOf(cfg: RenderConfig, fonts: Map[String, SoftRaster.FontEntry], fontAntialias: SoftRaster.FontAntialias,
+                            passes: List[PassSpec]): List[RenderCache.Internal.PassChain.PassKeyInput] =
+        passes |> List.map(p -> {
+            name = p#name, label = passLabelOf(cfg, p),
+            frame = { req = passReqOf(cfg, p), surfaces = p#surfaces, extraFonts = fonts, fontAntialias = fontAntialias }
+        })
+
+    // 全欄を名前つきで受ける（閉じた record の match）。PassSpec に欄が増えるとここがコンパイルで止まり、鍵に入れ忘れたまま偽の緑になるのを防ぐ。
+    // drawables・polygons・surfaces・scenes は passReqOf と frame で鍵に入るのでここでは入れない。
+    def passLabelOf(cfg: RenderConfig, p: PassSpec): String = match p {
+        case { name = name, clear = clear, drawables = _drawables, polygons = _polygons, surfaces = _surfaces,
+               scenes = _scenes, target = target } =>
+            "${name};${loadOpLabel(clear)};${targetLabel(target)};export ${Int32.toString(cfg#scale)}"
+    }
+
+    def loadOpLabel(clear: RenderTarget.LoadOp): String = match clear {
+        case RenderTarget.LoadOp.Clear(c)         => "clear ${c#r} ${c#g} ${c#b}"
+        case RenderTarget.LoadOp.Keep             => "keep"
+        case RenderTarget.LoadOp.ClearTransparent => "clearTransparent"
+    }
+
+    def targetLabel(target: RenderTarget.Descriptor): String = match target {
+        case { scale = scale, basis = basis, format = format, samples = samples } =>
+            "scale ${scale} basis ${basis} format ${format} samples ${Int32.toString(samples)}"
+    }
+
     /// pass 1 枚を描き出す（形式は p#target#format。Rgba8Unorm は Rgba8Unorm・Rgba16Float は Rgba16Float の絵）。Design の基準は design 解像度
     /// （scale = 1）で描く — GL のターゲットが design ×1 のテクスチャなので、ここで cfg#scale を掛けると本編に貼るときの拡大と二重になる。
     /// clear が Clear ならその色（不透明）で塗ってから — prev は見ない（GL の glClear と
@@ -336,7 +370,7 @@ pub mod HeadlessRender {
                              p: PassSpec, prev: Option[SoftRaster.PassImage]): SoftRaster.PassImage \ IO =
         let window = p#target#basis == RenderTarget.Basis.Window;
         let exportScale = if (window) cfg#scale else 1;
-        let req = { scale = exportScale, scenes = p#scenes | reqOf(cfg, p#drawables, p#polygons, "") };
+        let req = passReqOf(cfg, p);
         let (tw, th) = RenderTarget.texelSizeOf(cfg#design, Int32.toFloat64(exportScale), p#target);
         let (clear, base) = match p#clear {
             case RenderTarget.LoadOp.Clear(c)         => (Some(c), None)
@@ -376,10 +410,10 @@ pub mod HeadlessRender {
         let passSurfaces = scene#passes |> List.foldLeft((acc, p) -> acc + List.length(p#surfaces), 0);
         writeItemStats(cfg, name, List.length(scene#drawables) + List.length(scene#polygons) + passItems,
                        passItems, List.length(scene#surfaces) + passSurfaces);
-        let images = passImagesOf(cfg, scene#fonts, scene#fontAntialias, scene#passes);
         warnDropped(scene#drawables, name);
-        RenderCache.writePlainPngAntialias({ scenes = scene#scenes | reqOf(cfg, scene#drawables, scene#polygons, pngPath(cfg, name)) },
-            scene#surfaces, scene#fonts, scene#fontAntialias, images)
+        RenderCache.writePlainPngPassed({ scenes = scene#scenes | reqOf(cfg, scene#drawables, scene#polygons, pngPath(cfg, name)) },
+            scene#surfaces, scene#fonts, scene#fontAntialias, passKeyInputsOf(cfg, scene#fonts, scene#fontAntialias, scene#passes),
+            () -> passImagesOf(cfg, scene#fonts, scene#fontAntialias, scene#passes))
 
     /// CPU で描く 1 枚に要る物（engine_world の Render.softSceneOf が同じ形のレコードを返す）。
     /// drawables は Shader 面と 3D の場面を外して下ろした物（代わりの矩形と二重にしない）。

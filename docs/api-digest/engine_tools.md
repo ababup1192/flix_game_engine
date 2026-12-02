@@ -110,6 +110,8 @@
   `pub def silhouettePngWith(cfg: RenderConfig, scope: SilhouetteScope, drawables: List[GameEngine.Drawable], polygons: List[GameEngine.PolygonRenderCmd], surfaces: List[SoftRaster.SurfaceCmd], name: String): Unit \ IO`
 - pass 1 枚ぶんの宣言（Render.Pass のコマンド列版）。name はそのままテクスチャ名になり、
   `pub type alias PassSpec = { name = String, clear = RenderTarget.LoadOp, drawables = List[GameEngine.Drawable], polygons = List[GameEngine.PolygonRenderCmd], surfaces = List[SoftRaster.SurfaceCmd], scenes = List[Scene3d.RenderCmd], target = RenderTarget.Descriptor }`
+- passes を描き出しのキャッシュの鍵にするための入力（pass を塗る前に鍵を作る）。frame に出ない塗り方は label に入る。
+  `pub def passKeyInputsOf(cfg: RenderConfig, fonts: Map[String, SoftRaster.FontEntry], fontAntialias: SoftRaster.FontAntialias, passes: List[PassSpec]): List[RenderCache.Internal.PassChain.PassKeyInput]`
 - pass 1 枚を描き出す（形式は p#target#format。Rgba8Unorm は Rgba8Unorm・Rgba16Float は Rgba16Float の絵）。Design の基準は design 解像度
   `pub def renderPassImage(cfg: RenderConfig, p: PassSpec, prev: Option[SoftRaster.PassImage]): SoftRaster.PassImage \ IO`
 - renderPassImage の「先に生成したターゲットも参照できる」版。`images` は既に生成した pass の
@@ -208,18 +210,14 @@
   `pub def storePaintedPng(session: Session, painter: String, key: String, image: BufferedImage, outPath: String): Unit \ IO`
 - 1 コマの鍵（writeFramePng がキャッシュに使うのと同じ物）。鍵を作れなければ None。
   `pub def keyOf(session: Session, encoding: DrawHash.PngEncoding, frame: DrawHash.Frame, extraImages: Map[String, SoftRaster.PassImage], textures: SoftRaster.TextureCache): Option[DrawHash.Key] \ IO`
+- pass を持つ 1 枚（SoftRaster.render* の書き方・フルカラー）を req#outPath へ書く。pass の絵は鍵が外れた時だけ paintPasses で塗る。
+  `pub def writePlainPngPassed(req: SoftRaster.RasterReq, surfaces: List[SoftRaster.SurfaceCmd], extraFonts: Map[String, SoftRaster.FontEntry], fontAntialias: SoftRaster.FontAntialias, passes: List[PassChain.PassKeyInput], paintPasses: Unit -> Map[String, SoftRaster.PassImage] \ IO): Unit \ IO`
 - 前に inputs から書いた一式（noteWrittenFiles で控えた物）が、そのままのバイト列で残っているか。
   `pub def writtenFilesKept(inputs: String): Bool \ IO`
 - files（パスの列）を inputs から書いたと控える（次の writtenFilesKept が当たるように）。
   `pub def noteWrittenFiles(inputs: String, files: List[String]): Unit \ IO`
 - Pass の絵の SHA-256。Rgba8Unorm は imageDigest・Rgba16Float は形式の名前と寸法と half の bit を指紋に入れる
   `pub def passImageDigest(image: SoftRaster.PassImage): String \ IO`
-- 塗る道のソースか（純粋）。fpkg の中の engine と engine_tools のソースと、画素に効くネイティブの版を持つ flix.toml。
-  `pub def isPaintEntry(name: String): Bool`
-- flix.toml の [mvn-dependencies] の行だけ（純粋）。画像を読む lwjgl-stb と WebGPU（Dawn）の版が入る。
-  `pub def mvnDependenciesOf(toml: String): String`
-- fpkg の中身（名前とバイト列）から塗る道の指紋を作る。名前順に畳むので並びに依らない。
-  `pub def paintDigestOf(entries: List[(String, Array[Int8, Static])]): String \ IO`
 - packages.lock の字から、エンジンの版の fpkg の SHA-256（`fpkg = "sha256:…"`）を取り出す（純粋）。無ければ None。
   `pub def lockedEngineDigestOf(version: String, lock: String): Option[String]`
 - JVM の起動旗のうち、塗った絵を変えうる物だけ（純粋）。Java2D・AWT・Swing・字の設定（`-Dsun.java2d.*`・`-Dawt.*`・

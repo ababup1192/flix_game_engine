@@ -13,7 +13,6 @@ pub mod RenderCache {
     import java.lang.Exception
     import java.lang.{Float => JFloat}
     import java.lang.RuntimeException
-    import java.lang.{String => JString}
     import java.lang.System
     import java.lang.Thread
     import java.lang.management.ManagementFactory
@@ -27,6 +26,7 @@ pub mod RenderCache {
     import java.util.concurrent.ConcurrentHashMap
     import java.util.concurrent.atomic.AtomicLong
     import java.util.zip.ZipFile
+    use RenderCache.Internal.PassChain
     import javax.imageio.ImageIO
 
     /// キャッシュの使い方。
@@ -159,6 +159,12 @@ pub mod RenderCache {
     /// テクスチャの指紋は `textures` の中の画像（塗る時に使う物）から取る。
     pub def keyOf(session: Session, encoding: DrawHash.PngEncoding, frame: DrawHash.Frame,
                   extraImages: Map[String, SoftRaster.PassImage], textures: SoftRaster.TextureCache): Option[DrawHash.Key] \ IO =
+        keyWithImages(session, encoding, frame, textures, used ->
+            extraImages |> Map.filterWithKey((name, _) -> Set.memberOf(name, used)) |> Map.map(passImageDigest))
+
+    /// keyOf の、命令が引く名前の絵の指紋（used = 引く名前）を呼ぶ側が決める版。
+    def keyWithImages(session: Session, encoding: DrawHash.PngEncoding, frame: DrawHash.Frame, textures: SoftRaster.TextureCache,
+                      imagesOf: Set[String] -> Map[String, String] \ IO): Option[DrawHash.Key] \ IO =
         let SessionData.SessionData(s) = session;
         let used = DrawHash.usedTextures(frame);
         let texturePaths = frame#req#texturePath
@@ -169,15 +175,34 @@ pub mod RenderCache {
                              else fileDigest(s#fileDigests, p);
                 digest |> Option.map(d -> (p, d))
             }) |> List.toMap;
-            let images = extraImages
-                |> Map.filterWithKey((name, _) -> Set.memberOf(name, used))
-                |> Map.map(passImageDigest);
-            DrawHash.computeKeyCached(s#atlases, { engine = s#engine, runtime = s#runtime, files = files, images = images }, encoding, frame)
+            DrawHash.computeKeyCached(s#atlases, { engine = s#engine, runtime = s#runtime, files = files, images = imagesOf(used) }, encoding, frame)
         } catch {
             case ex: RuntimeException =>
                 warnOnce("key", "鍵を作れない（${ex.getMessage()}）— その絵は塗る");
                 None
         }
+
+    /// pass を持つ 1 枚（SoftRaster.render* の書き方・フルカラー）を req#outPath へ書く。pass の絵は鍵が外れた時だけ paintPasses で塗る。
+    /// 鍵は pass の入力の連なり（PassChain.chainKey）と本編の入力から作るので、当たれば pass を 1 枚も塗らずに写す。
+    // WhyNot: pass の絵を先に塗ってから writePlainPngAntialias へ渡さない — 鍵は pass の絵の画素から作る形になり、
+    // 当たる時も pass を全部塗る（面のシェーダーを CPU で解く費用が毎回かかる）。
+    // WhyNot: 各 pass の絵をキャッシュへ別に入れない — pass の絵は Rgba16Float などで、PNG に落とすと形が変わる。
+    // 本編の PNG が当たれば pass は要らないので、外れた時に pass から塗り直すだけで足りる。
+    pub def writePlainPngPassed(req: SoftRaster.RasterReq, surfaces: List[SoftRaster.SurfaceCmd],
+                                extraFonts: Map[String, SoftRaster.FontEntry], fontAntialias: SoftRaster.FontAntialias,
+                                passes: List[PassChain.PassKeyInput],
+                                paintPasses: Unit -> Map[String, SoftRaster.PassImage] \ IO): Unit \ IO =
+        let session = freshSession();
+        let SessionData.SessionData(s) = session;
+        let frame = { req = req, surfaces = surfaces, extraFonts = extraFonts, fontAntialias = fontAntialias };
+        let warnLog = SoftRaster.freshTexWarnLog();
+        let key = match s#root {
+            case None    => None
+            case Some(_) => PassChain.chainKey(passes, frame, (f, standIns) ->
+                keyWithImages(session, DrawHash.PngEncoding.Plain, f, s#textures, _ -> standIns))
+        };
+        let paint = () -> SoftRaster.renderToImageCachedAntialias(req, surfaces, extraFonts, fontAntialias, paintPasses(), warnLog, s#textures);
+        settle(session, DrawHash.PngEncoding.Plain, req#outPath, key, paint)
 
     // WhyNot: 鍵と塗りを別の関数に分けない — 鍵に入れる値（frame・extraImages・textures）と塗りに渡す値が
     // 同じ 1 か所から出ていないと、塗りにだけ入力を足して鍵に入れ忘れる（偽の緑）。
@@ -185,13 +210,18 @@ pub mod RenderCache {
                  extraImages: Map[String, SoftRaster.PassImage],
                  warnLog: SoftRaster.TexWarnLog, textures: SoftRaster.TextureCache): Unit \ IO =
         let SessionData.SessionData(s) = session;
-        let outPath = frame#req#outPath;
         let paint = () -> SoftRaster.renderToImageCachedAntialias(frame#req, frame#surfaces, frame#extraFonts, frame#fontAntialias,
                                                                   extraImages, warnLog, textures);
         let key = match s#root {
             case None    => None
             case Some(_) => keyOf(session, encoding, frame, extraImages, textures)
         };
+        settle(session, encoding, frame#req#outPath, key, paint)
+
+    /// 鍵があれば置き場から写し、無ければ（外れた・verify・鍵なし）paint で塗って置き場へ入れる。
+    def settle(session: Session, encoding: DrawHash.PngEncoding, outPath: String, key: Option[DrawHash.Key],
+               paint: Unit -> BufferedImage \ IO): Unit \ IO =
+        let SessionData.SessionData(s) = session;
         match (s#root, key) {
             case (Some(dir), Some(k)) =>
                 let stored = storedPath(dir, k);
@@ -533,7 +563,7 @@ pub mod RenderCache {
             ""
         } else try {
             let zip = new ZipFile(fpkg);
-            let names = zip.stream().toArray() |> Array.toList |> List.map(e -> e.toString()) |> List.filter(isPaintEntry);
+            let names = zip.stream().toArray() |> Array.toList |> List.map(e -> e.toString()) |> List.filter(RenderCache.Internal.PaintDigest.isPaintEntry);
             let entries = names |> List.map(name -> {
                 let entry = zip.getEntry(name);
                 let input = zip.getInputStream(entry);
@@ -542,39 +572,10 @@ pub mod RenderCache {
                 (name, bytes)
             });
             zip.close();
-            paintDigestOf(entries)
+            RenderCache.Internal.PaintDigest.paintDigestOf(entries)
         } catch {
             case ex: IOException => warnOnce("fpkg", "エンジンの fpkg を読めない（${ex.getMessage()}）— 鍵を作らず塗る"); ""
         }
-
-    /// 塗る道のソースか（純粋）。fpkg の中の engine と engine_tools のソースと、画素に効くネイティブの版を持つ flix.toml。
-    pub def isPaintEntry(name: String): Bool =
-        name == "flix.toml" or
-            ((String.startsWith(prefix = "src/engine/", name) or String.startsWith(prefix = "src/engine_tools/", name))
-                and String.endsWith(suffix = ".flix", name))
-
-    /// flix.toml の [mvn-dependencies] の行だけ（純粋）。画像を読む lwjgl-stb と WebGPU（Dawn）の版が入る。
-    // WhyNot: flix.toml を丸ごと畳まない — 版の字と、描き出しに効かない GL の jar の鍵（fge-gl-…）が毎回変わり、鍵が毎回変わる。
-    pub def mvnDependenciesOf(toml: String): String =
-        TextSplit.lines(toml)
-            |> List.map(String.trim)
-            |> List.dropWhile(line -> line != "[mvn-dependencies]")
-            |> List.drop(1)
-            |> List.takeWhile(line -> not String.startsWith(prefix = "[", line))
-            |> List.filter(line -> not String.isEmpty(line) and not String.startsWith(prefix = "#", line))
-            |> String.intercalate("\n")
-
-    /// fpkg の中身（名前とバイト列）から塗る道の指紋を作る。名前順に畳むので並びに依らない。
-    pub def paintDigestOf(entries: List[(String, Array[Int8, Static])]): String \ IO =
-        let md = MessageDigest.getInstance("SHA-256");
-        md.update("fge-paint-source/2".getBytes("UTF-8"));
-        Sort.sortStableBy(fst, List.filter(e -> isPaintEntry(fst(e)), entries)) |> List.forEach(e -> {
-            let (name, raw) = e;
-            let bytes = if (name == "flix.toml") mvnDependenciesOf(new JString(raw, "UTF-8")).getBytes("UTF-8") else raw;
-            md.update("${name}\n${Int32.toString(Array.length(bytes))}\n".getBytes("UTF-8"));
-            md.update(bytes)
-        });
-        HexFormat.of().formatHex(md.digest())
 
     /// packages.lock の字から、エンジンの版の fpkg の SHA-256（`fpkg = "sha256:…"`）を取り出す（純粋）。無ければ None。
     pub def lockedEngineDigestOf(version: String, lock: String): Option[String] =
