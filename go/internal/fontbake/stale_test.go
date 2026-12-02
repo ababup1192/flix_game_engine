@@ -141,3 +141,37 @@ func TestPackFilesIsEmptyWithNoFonts(t *testing.T) {
 		t.Error("1 本も無いのに揃っていると見た")
 	}
 }
+
+func TestJavaKeyChangesWhenJdkChanges(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "jdk-a/java", "a")
+	writeFile(t, root, "jdk-b/java", "bb")
+	a := Runner{Java: filepath.Join(root, "jdk-a", "java")}.JavaKey()
+	b := Runner{Java: filepath.Join(root, "jdk-b", "java")}.JavaKey()
+	if a == b {
+		t.Errorf("JDK を替えても指紋が同じ: %q", a)
+	}
+	if again := (Runner{Java: filepath.Join(root, "jdk-a", "java")}).JavaKey(); again != a {
+		t.Errorf("同じ JDK で指紋が変わった: %q → %q", a, again)
+	}
+}
+
+func TestJavaKeyFollowsSymlinkToTheJdk(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, root, "jdk/java", "a")
+	link := filepath.Join(root, "java")
+	if err := os.Symlink(filepath.Join(root, "jdk", "java"), link); err != nil {
+		t.Skip(err)
+	}
+	before := Runner{Java: link}.JavaKey()
+	writeFile(t, root, "jdk2/java", "bbb")
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(root, "jdk2", "java"), link); err != nil {
+		t.Fatal(err)
+	}
+	if after := (Runner{Java: link}).JavaKey(); after == before {
+		t.Errorf("symlink の先の JDK が替わっても指紋が同じ: %q", after)
+	}
+}

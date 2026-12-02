@@ -106,6 +106,26 @@ func (r Runner) JarKey() (string, error) {
 	return r.jarKey(string(tomlBytes), string(lockBytes), src), nil
 }
 
+// JavaKey は生成する入口を流す JDK の指紋（実体のパス・大きさ・更新時刻）。JDK が替わると字の計測がずれるので、生成した物が古いかの材料に混ぜる。
+// java を見つけられない時は Java の字のまま（その時は流す所で止まる）。
+// 穴: macOS の /usr/bin/java（実体を辿れない入口）を渡されると、JAVA_HOME で JDK を替えても指紋が変わらない（bin/fge は devbox・nix の java を
+// 先に選び、そのパスには JDK ごとのハッシュが入るので、今の使い方では起きにくい）。
+// WhyNot: java -version を流さない — JVM を 1 本起こすので、新しいかを確かめるだけの回（--if-stale）が 0.3 秒ほど延びる。
+func (r Runner) JavaKey() string {
+	path := r.Java
+	if found, err := exec.LookPath(path); err == nil {
+		path = found
+	}
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		path = real
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		return r.Java
+	}
+	return fmt.Sprintf("%s %d %d", path, info.Size(), info.ModTime().UnixNano())
+}
+
 // EnsureJar は生成する入口の jar を返す（指紋が同じなら前の物・違えば組み直す）。
 func (r Runner) EnsureJar() (string, error) {
 	tomlBytes, lockBytes, src, err := r.jarInputs()

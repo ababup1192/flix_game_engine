@@ -40,7 +40,7 @@
 | `--reuse` | 書き出しの中身を決める物（写すゲームの全部・engine の束と jar・この `bin/fge`・変換の道具・`--id`・`--draft`・`--no-browser-check`）の指紋が前と同じで、書き出し先も前のままなら組まずに使い回す。使い回す時も門（web-check と同じ計算）は掛け直す。`--check`・`--apply-deferred` の時は使い回さない（`make tape` の `TAPE_WEB_REUSE=1` はこれ） |
 | `--telemetry` | 実機（スマホ）で測る版。作業フォルダの WebMain の `WebLayer.devTools()` か `App.DevTools.none()` を `WebLayer.devToolsTelemetry()` に書き換え（ゲームのファイルは触らない）、頁に `fge-telemetry.js` を入れる。Service Worker は切り、`--draft` を含み、draft の印（理由「telemetry の書き出し」）で出力の既定は `<ゲーム>/build/web-telemetry`。受け手は `bin/fge web-serve`（[live-device.md](live-device.md)）。出す版には付けない |
 | `--engine <dir>` | engine の根（既定は `bin/fge` の置き場から引く） |
-| `--font-atlas-dir <dir>` | `<dir>/<フォントの名前>.fontatlas` を使う（無ければ font-bake で作る） |
+| `--font-atlas-dir <dir>` | `<dir>/<フォントの名前>.fontatlas` を使う（無ければ font-bake で作る。渡さない時は作業フォルダの `font-atlas/` へ `font-bake --if-stale` で作り、前と同じなら作り直さない） |
 
 | 環境変数 | 何をする |
 |---|---|
@@ -83,7 +83,7 @@ Flix はゲームの .flix の位置（`bug!`・match の網羅漏れ・`???` �
 - 生成した後に足した文言の字は、今まで通り実行中に足す（遅いのはその字だけ）。字の集合が古いかは起動では見ない
 - `glyphs: used` でも生成した物が勝つ（起動時の字の走査をしない）。生成した後の字まで起動時にそろえたいなら `make font-bake` を流し直す
 - 初回は生成する入口の jar を組むので数分かかる（2 回目からは生成するだけ・新しければ 1 秒かからない）
-- `--if-stale` は `fonts.json` の `inputs`（engine の jar・字の集合・フォントの中身と fontSize）が同じなら作らずに抜ける。字の漏れがあった回（`--no-gate` でも）と `.key` が無い時は新しいと見ない
+- `--if-stale` は `fonts.json` の `inputs`（engine の jar・JDK・字の集合・フォントの中身と fontSize）が同じなら作らずに抜ける（使い回した回は「止めない字」の知らせを出さない）。字の漏れがあった回（`--no-gate` でも）と `.key` が無い時は新しいと見ない
 - 生成物は `build/` の下（git に入れない）。`make dist-*` は前に `--if-stale --no-gate` で生成し、`game/font-atlas/` へ詰める（起動は `build/font-atlas` → `font-atlas` の順に見る）
 - 読まない時: `glyphs: all`・`FLIX_GE_BAKED_FONT=0`・`.key` が無い / 合わない（1 行言って今まで通りに生成する）
 

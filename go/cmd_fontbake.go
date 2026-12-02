@@ -245,13 +245,14 @@ func newFontBakeRunner(game string) (fontbake.Runner, error) {
 	return fontbake.Runner{GameDir: game, FlixJar: flixJar, Java: java, Log: os.Stderr}, nil
 }
 
-// bakeInputs は生成した物が古いかを決める指紋（fontbake.InputsKey）を今の jar の指紋で作る。
+// bakeInputs は生成した物が古いかを決める指紋（fontbake.InputsKey）を今の jar の指紋と JDK の指紋で作る。
+// WhyNot: JDK を jar の指紋（Runner.jarKey）へ混ぜない — jar は JDK に依らないので、JDK を替えただけで jar を組み直す（1〜数分）ことになる。
 func bakeInputs(runner fontbake.Runner, game, glyphs string, cs *fontbake.Charset) (string, error) {
 	jarKey, err := runner.JarKey()
 	if err != nil {
 		return "", err
 	}
-	return fontbake.InputsKey(game, jarKey, glyphs, cs.WithASCII())
+	return fontbake.InputsKey(game, jarKey+"\njava="+runner.JavaKey(), glyphs, cs.WithASCII())
 }
 
 // writeFontsManifest は fonts.json を書く。inputs が空なら指紋を書かない（次の --if-stale は作り直す）。

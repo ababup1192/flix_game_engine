@@ -244,7 +244,10 @@ func runFontBake(game, dir string) int {
 		ewLogf("自分の実行ファイルが分からない: %v", err)
 		return 2
 	}
-	c := exec.Command(exe, "font-bake", game, dir)
+	// --if-stale: engine の jar・JDK・字の集合・フォントが前に作った時と同じなら作り直さない（JVM を起こして 1 回 4.4 秒）。
+	// 字の漏れのあった回は指紋を書かない（cmd_fontbake.go）ので、漏れがあれば毎回作り直して止まる（門は落ちない）。
+	// 使い回した回は「止めない字」（開発の道具の所にしか無い字）の知らせを出さない。
+	c := exec.Command(exe, "font-bake", game, dir, "--if-stale")
 	c.Stdout, c.Stderr = exportWebLog, exportWebLog
 	if err := c.Run(); err != nil {
 		var ee *exec.ExitError
