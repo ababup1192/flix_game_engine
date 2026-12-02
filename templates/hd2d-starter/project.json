@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "agentDocs": { "topics": ["3d", "2d-pixel", "web"] },
   "title": "HD-2D の町",
   "designWidth": 1280,
   "designHeight": 720,

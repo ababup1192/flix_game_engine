@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "agentDocs": { "topics": ["3d", "web"] },
   "gltf": { "vertexColors": true },
   "title": "夜の校舎",
   "designWidth": 320,

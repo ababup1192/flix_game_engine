@@ -5,8 +5,8 @@ package syncagents
 //
 // WhyNot: 配り先を丸ごとミラーにしないのは、ゲームが .claude/rules/ などへ自分の
 // ファイル (例: art-style.md) を足すため。ミラーにすると engine の一覧に無いそれまで消す。
-// WhyNot: 名前の印 (接頭辞) で見分けないのは、配る物の名前がそのまま読み手への入口
-// (drawing.md・skill 名) で、印を付けると AGENTS.md や skill の参照を全部書き換えることになるため。
+// WhyNot: 名前の目印 (接頭辞) で見分けないのは、配る物の名前がそのまま読み手への入口
+// (drawing.md・skill 名) で、目印を付けると AGENTS.md や skill の参照を全部書き換えることになるため。
 
 import (
 	"encoding/json"
@@ -26,6 +26,22 @@ type ledgerFile struct {
 	Dirs    map[string][]string `json:"dirs"`
 	// FollowLatest は版によらないスキルの名前 → 写した engine の版。
 	FollowLatest map[string]string `json:"followLatest,omitempty"`
+	// Detected は配った時の自動の判定（分野 → 目印の数）。status が「前の配りより目印が増えた分野」だけを知らせるのに使う。
+	// WhyNot: omitempty にしない — 目印が 0 の配りも {} で残し、欄が null のまま（分野を分ける前の版の配り）と見分ける。
+	Detected map[string]int `json:"detected"`
+}
+
+// ReadDetected は game の ledger に残した、前の配りの時の分野の目印の数（無ければ ok=false）。
+func ReadDetected(rulesRoot, game string) (map[string]int, bool) {
+	r, err := LoadRules(rulesRoot)
+	if err != nil {
+		return nil, false
+	}
+	f, ok := loadLedgerFile(pyJoin(pyPath(game), r.LedgerPath))
+	if !ok || f.Detected == nil {
+		return nil, false
+	}
+	return f.Detected, true
 }
 
 // loadLedgerFile は前の回の一覧を読む。無い・壊れているときは ok=false（消し込みを飛ばす）。
@@ -41,11 +57,11 @@ func loadLedgerFile(path string) (ledgerFile, bool) {
 	return f, true
 }
 
-func writeLedger(path string, dirs map[string][]string, follow map[string]string) error {
+func writeLedger(path string, dirs map[string][]string, follow map[string]string, detected map[string]int) error {
 	if len(follow) == 0 {
 		follow = nil
 	}
-	data, err := json.MarshalIndent(ledgerFile{Version: 1, Note: ledgerNote, Dirs: dirs, FollowLatest: follow}, "", "  ")
+	data, err := json.MarshalIndent(ledgerFile{Version: 1, Note: ledgerNote, Dirs: dirs, FollowLatest: follow, Detected: detected}, "", "  ")
 	if err != nil {
 		return err
 	}

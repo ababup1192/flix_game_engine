@@ -215,7 +215,7 @@ func RefreshFollowLatest(root, game, version string) ([]string, error) {
 	if len(done) == 0 {
 		return nil, nil
 	}
-	if err := writeLedger(ledgerPath, ledger.Dirs, ledger.FollowLatest); err != nil {
+	if err := writeLedger(ledgerPath, ledger.Dirs, ledger.FollowLatest, ledger.Detected); err != nil {
 		return done, err
 	}
 	return done, nil

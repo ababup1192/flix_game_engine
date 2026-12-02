@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ababup1192/flix_game_engine/go/internal/agentdocs"
 	"github.com/ababup1192/flix_game_engine/go/internal/cmdhint"
 	"github.com/ababup1192/flix_game_engine/go/internal/mvncache"
 	"github.com/ababup1192/flix_game_engine/go/internal/syncagents"
@@ -50,6 +51,8 @@ type Request struct {
 	Template string
 	// W・H は人が渡した字のまま（空なら既定）。
 	W, H string
+	// Topics は project.json の agentDocs.topics を上書きする分野（"3d,web" の形・空ならテンプレートの値のまま）。
+	Topics string
 	// PackNote は配った engine の時に最後の「配られた物は版上げで上書きされる」の 1 行を出すか（fge new は自分で出すので false）。
 	PackNote bool
 	// NextSteps は最後の「次にやること」の案内を出すか（fge new は自分で出すので false）。
@@ -146,6 +149,11 @@ func Validate(r Request) (Request, error) {
 	}
 	if r.Title == "" {
 		r.Title = r.Name
+	}
+	if r.Topics != "" {
+		if _, err := agentdocs.ParseTopicsFlag(r.Topics); err != nil {
+			return r, fmt.Errorf("TOPICS: %v", err)
+		}
 	}
 	return r, nil
 }
@@ -272,6 +280,11 @@ func Create(r Request, d Deps) error {
 	}
 	if err := rewriteFile(filepath.Join(r.Game, "AGENTS.local.md"), func(s string) string { return WithStyleNote(s, r.Template) }); err != nil {
 		return err
+	}
+	if r.Topics != "" {
+		if err := writeTopics(filepath.Join(r.Game, "project.json"), r.Topics); err != nil {
+			return err
+		}
 	}
 	// WhyNot: 配った engine では local.mk を書かない — ENGINE はゲームの Makefile が flix.toml の版から決める（版を上げると一緒に替わる）。
 	if !IsBundle(r.Engine) {
@@ -478,6 +491,23 @@ func replaceTokens(game string, tokens [][2]string) error {
 }
 
 // rewriteFile はファイルを fn で書き換える（無ければ何もしない・変わらなければ書かない）。
+// writeTopics は産んだゲームの project.json の agentDocs.topics を topics（"3d,web"）に替える。
+func writeTopics(p, topics string) error {
+	list, err := agentdocs.ParseTopicsFlag(topics)
+	if err != nil {
+		return err
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return fmt.Errorf("--topics を書く project.json が読めません: %v", err)
+	}
+	after, err := agentdocs.WithTopics(string(b), list)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(p, []byte(after), 0o644)
+}
+
 func rewriteFile(p string, fn func(string) string) error {
 	b, err := os.ReadFile(p)
 	if os.IsNotExist(err) {

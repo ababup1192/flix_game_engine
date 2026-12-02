@@ -86,9 +86,72 @@ func TestSyncWritesAgentsMd(t *testing.T) {
 		"- `alpha` — 〜のときに使う。\n" +
 		"- `beta` — 引き金の無い説明。\n" +
 		"- `delta` — A のときなど。\n" +
-		"- `gamma` — \n"
+		"- `gamma` — \n\n" +
+		"## 早見表の引き方（bin/fge guide）\n\n" +
+		"下の早見表は全部の分野の節を載せています。長いので、読み切れない時は語で引く: `bin/fge guide <語>`（節ごとは `bin/fge guide <分野>`）。\n" +
+		"分野を決める・変える: project.json の `agentDocs.topics`（例 `[\"3d\",\"web\"]`・全部は `[\"all\"]`）を直して `make sync-agents`。\n"
 	if string(body) != want {
 		t.Errorf("AGENTS.md が\n%q\n期待\n%q", string(body), want)
+	}
+}
+
+// sectionedCore は早見表を節に分けた core（共通・3D・ノベル）。
+const sectionedCore = "# core\n\n## .flix の名前を探す\n\n名前の表\n\n## 判断の向き\n\n- 向き\n\n" +
+	"## やりたいこと → 道具（早見表）\n\n前置き\n\n" +
+	"### 共通\n\n| やりたいこと | 使う道具 |\n|---|---|\n| 並べる | Sort |\n\n" +
+	"### 3D\n\n| やりたいこと | 使う道具 |\n|---|---|\n| 光 | Scene3d |\n\n" +
+	"### ノベル\n\n| やりたいこと | 使う道具 |\n|---|---|\n| 立ち絵 | Novel |\n| 枠 | Novel |\n"
+
+func TestSyncKeepsOnlyChosenTopicSections(t *testing.T) {
+	root := fixture(t)
+	write(t, root, "agents-pack/AGENTS.core.md", sectionedCore, 0o644)
+	game := t.TempDir()
+	write(t, game, "project.json", "{\n  \"version\": 1,\n  \"agentDocs\": { \"topics\": [\"3d\"] }\n}\n", 0o644)
+	run(t, root, "--game", game, "--version", "1.2.3")
+	body, _ := os.ReadFile(filepath.Join(game, "AGENTS.md"))
+	s := string(body)
+	for _, want := range []string{"(engine v1.2.3). topics=3d. 編集しないで", "| 光 | Scene3d |", "| 並べる | Sort |",
+		"- ノベルの行（2 行）は外しています: `bin/fge guide novel`"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("%q が無い:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "| 立ち絵 | Novel |") {
+		t.Errorf("外した節の行が載っている:\n%s", s)
+	}
+}
+
+func TestSyncPutsStyleAndSkillsBeforeTable(t *testing.T) {
+	root := fixture(t)
+	write(t, root, "agents-pack/AGENTS.core.md", sectionedCore, 0o644)
+	game := t.TempDir()
+	write(t, game, "AGENTS.local.md", "# 固有\n\n## どこを直すか\n\n長い表\n\n## この画面の画風\n\n- 色は 3 つ\n", 0o644)
+	run(t, root, "--game", game)
+	body, _ := os.ReadFile(filepath.Join(game, "AGENTS.md"))
+	s := string(body)
+	order := []string{"## 判断の向き", "## この画面の画風", "## 配られているスキル", "## 早見表の引き方", "## どこを直すか", "### 共通"}
+	last := -1
+	for _, h := range order {
+		i := strings.Index(s, h)
+		if i <= last {
+			t.Fatalf("%q の位置 %d が前の見出しより前（並び %v）:\n%s", h, i, order, s)
+		}
+		last = i
+	}
+	if strings.Count(s, "## この画面の画風") != 1 {
+		t.Errorf("画風の節が 2 回ある:\n%s", s)
+	}
+}
+
+func TestEngineTemplatesFitCodexHead(t *testing.T) {
+	r, err := LoadRules(repoRoot())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var errOut strings.Builder
+	bad, err := checkTemplateHeads(&errOut, pyResolve(repoRoot()), r)
+	if err != nil || bad != 0 {
+		t.Errorf("頭に必ず要る物が %d バイトを超えるテンプレートがある: %v\n%s", CodexHeadBytes, err, errOut.String())
 	}
 }
 
@@ -114,7 +177,7 @@ func TestSyncAppendsLocalDoc(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasSuffix(string(body), "- `gamma` — \n\nゲーム固有\n") {
+	if !strings.HasSuffix(string(body), "`make sync-agents`。\n\nゲーム固有\n") {
 		t.Errorf("AGENTS.local.md の付き方が違う: %q", string(body))
 	}
 }

@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "agentDocs": { "topics": ["all"] },
   "title": "__TITLE__",
   "designWidth": __W__,
   "designHeight": __H__,

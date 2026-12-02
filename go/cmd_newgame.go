@@ -17,7 +17,7 @@ func init() {
 	// WhyNot: new-game と sync-fge-go を engineOnly にするのは、写す元（templates/・engine_full の束・配る fge-go）が engine にしか無いため。
 	// 全体の fge の `fge new` は scaffold を直に呼ぶので、こちらを通らない。
 	registerEngineOnly("new-game",
-		"--game <絶対パス> --name <名前> [--title] [--w] [--h] [--template] [--no-pack-note] でテンプレートから新しいゲームを作る（make new-game の中身）",
+		"--game <絶対パス> --name <名前> [--title] [--w] [--h] [--template] [--topics 3d,web] [--no-pack-note] でテンプレートから新しいゲームを作る（make new-game の中身）",
 		cmdNewGame)
 	registerEngineOnly("sync-fge-go",
 		"--game <dir> で機械に合う fge-go を 1 つだけゲームの bin/ へ置く（Windows は今の物を .old に退けてから）",
@@ -43,6 +43,7 @@ func cmdNewGame(_, errOut *strings.Builder, rest []string, _ bool) int {
 	fs.StringVar(&r.W, "w", "", "design の幅（既定 480）")
 	fs.StringVar(&r.H, "h", "", "design の高さ（既定 300）")
 	fs.StringVar(&r.Template, "template", "", "写すテンプレート（既定 "+scaffold.DefaultTemplate+"）")
+	fs.StringVar(&r.Topics, "topics", "", "AGENTS.md に載せる分野（3d,web のように・既定はテンプレートの project.json の agentDocs.topics）")
 	fs.BoolVar(&noPackNote, "no-pack-note", false, "最後の「配られた物は版上げで上書きされる」の 1 行を出さない")
 	if err := fs.Parse(dropJSONFlag(rest)); err != nil {
 		return 2

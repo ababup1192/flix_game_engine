@@ -347,6 +347,11 @@ check-docs-sync: ### | 規約の配線ずれの軽い検査（CLAUDE.md・AGENTS
 	done; \
 	if [ "$$ok" = "1" ]; then echo "[check-docs-sync] OK"; else exit 1; fi
 
+# ゲームの中から AGENTS.md・skills・rules を配り直す（project.json の agentDocs.topics を直した後など）。中身は engine の sync-agents。
+.PHONY: sync-agents
+sync-agents: ### | engine の agents-pack をこのゲームへ配り直す（分野 project.json の agentDocs.topics を変えた後）
+	@$(MAKE) -C "$(ENGINE)" sync-agents GAME="$(CURDIR)"
+
 ##@ flow・語彙
 # flow（e2e/<名前>.flow）を画面なしで流す。入口はゲームの E2e.play（中身は Flow.Cli.main）。
 # 描き出しの jar を使うので、flow を直して流し直すのに Flix を組み直さない（jar は src が変わった時だけ作り直す）。
@@ -382,10 +387,12 @@ src: ## Q=<名前> | ゲームの src/ の pub 定義を 1 行で引く（.flix 
 # WhyNot: heavy の鍵を取らない（bin/fge heavy でも包まない）のは、claude -p は返事を待つ間ほとんど
 #   CPU を使わず、鍵を取ると数十分ほかの作業場の check・test・リリースを止めるため。
 #   同時に走る claude -p の本数は、fge agent-eval がマシン全体の枠（/tmp/fge-agent-eval.slots・既定 3）で守る。
+# AGENT_EVAL_ENGINE=<bin/fge stage-engine で組んだ一式> で、配る物だけを読ませて測る（engine のリポを丸ごと読めると、AGENTS.md から外した節も拾えてしまう）。
+AGENT_EVAL_ENGINE ?= $(ENGINE)
 agent-eval: ### [ONLY=id,…] [LABEL=名前] | 何も教えていない claude にお題（agent-eval/*.json）を渡し、選んだ道具を採点して表に
 	@ls agent-eval/*.json >/dev/null 2>&1 || { echo "[agent-eval] agent-eval/*.json がありません（engine 側で make sync-agents GAME=$(CURDIR)）"; exit 1; }
 	@$(FGE_PICK); \
-	"$$fge" agent-eval $(foreach f,$(wildcard agent-eval/*.json),--tasks $(f)) --add-dir "$(ENGINE)" \
+	"$$fge" agent-eval $(foreach f,$(wildcard agent-eval/*.json),--tasks $(f)) --add-dir "$(AGENT_EVAL_ENGINE)" \
 		$(if $(ONLY),--only $(ONLY)) $(if $(LABEL),--label $(LABEL)) $(if $(JOBS),--jobs $(JOBS)) \
 		$(if $(REPEAT),--repeat $(REPEAT))
 
@@ -400,7 +407,7 @@ agent-eval-release: ### [REPEAT=3] [OVERWRITE=1] | エンジンの版ごとに�
 	@ver=$$(sed -n 's/^VERSION *:= *//p' "$(ENGINE)/Makefile" | head -1); \
 	test -n "$$ver" || { echo "[agent-eval] $(ENGINE)/Makefile に VERSION が見当たりません"; exit 1; }; \
 	$(FGE_PICK); \
-	"$$fge" agent-eval $(foreach f,$(wildcard agent-eval/*.json),--tasks $(f)) --add-dir "$(ENGINE)" \
+	"$$fge" agent-eval $(foreach f,$(wildcard agent-eval/*.json),--tasks $(f)) --add-dir "$(AGENT_EVAL_ENGINE)" \
 		--repeat $(or $(REPEAT),$(AGENT_EVAL_REPEAT)) --label "v$$ver" \
 		--history agent-eval/history --version "$$ver" $(if $(JOBS),--jobs $(JOBS)) $(if $(OVERWRITE),--overwrite)
 

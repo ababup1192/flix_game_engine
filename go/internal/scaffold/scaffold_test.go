@@ -175,6 +175,27 @@ func TestCreateReplacesTokensWithDefaultSize(t *testing.T) {
 	}
 }
 
+func TestCreateWritesTopicsIntoProjectJSON(t *testing.T) {
+	e := bundleEngine(t)
+	put(t, e, "templates/rpg-starter/project.json", "{\n  \"version\": 1,\n  \"agentDocs\": { \"topics\": [\"2d-pixel\", \"web\"] },\n  \"title\": \"__TITLE__\"\n}\n")
+	w := newWorld(t, e)
+	err := Create(Request{Engine: e, Game: w.game, Name: "tide_pool", Template: "rpg-starter", Topics: "3d,web", GOOS: "linux", GOARCH: "amd64"}, w.deps())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, w.game, "project.json"); !strings.Contains(got, `"agentDocs": { "topics": ["3d", "web"] },`) {
+		t.Errorf("project.json: %s", got)
+	}
+}
+
+func TestValidateRefusesUnknownTopic(t *testing.T) {
+	e := bundleEngine(t)
+	_, err := Validate(Request{Engine: e, Game: filepath.Join(t.TempDir(), "g"), Name: "g", Template: "rpg-starter", Topics: "3d,vr"})
+	if err == nil {
+		t.Error("知らない分野を通した")
+	}
+}
+
 func TestCreateLeavesBinaryFilesUntouched(t *testing.T) {
 	w := newWorld(t, bundleEngine(t))
 	if err := w.create(t, "linux"); err != nil {

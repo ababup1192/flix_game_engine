@@ -1834,10 +1834,10 @@ engine-full-fresh: ### | engine_full.fpkg が古くないか（古ければ作�
 	[ -z "$$why" ] || { echo "error: sync-engine-full の後も束が古いままです:"; echo "$$why" | sed 's/^/  /'; exit 1; }
 
 .PHONY: new-game
-new-game: engine-full-fresh ## GAME=/abs/path NAME=<名前> [TITLE=] [W=] [H=] [TEMPLATE=] [PACK_NOTE=0] | 新しいゲームを 1 コマンドで産む（check → test → render-all まで通す）
+new-game: engine-full-fresh ## GAME=/abs/path NAME=<名前> [TITLE=] [W=] [H=] [TEMPLATE=] [TOPICS=3d,web] [PACK_NOTE=0] | 新しいゲームを 1 コマンドで産む（check → test → render-all まで通す）
 	@[ -n "$(IS_BUNDLE)" ] || $(MAKE) --no-print-directory go-build GO_OSARCH="$(GO_HOST)"
 	@bin/fge new-game --game "$(GAME)" --name "$(NAME)" --title "$$NG_TITLE" --w "$(W)" --h "$(H)" --template "$(TEMPLATE)" \
-	  $(if $(filter 0,$(PACK_NOTE)),--no-pack-note)
+	  $(if $(TOPICS),--topics "$(TOPICS)") $(if $(filter 0,$(PACK_NOTE)),--no-pack-note)
 
 # ── ゲームの engine バージョン追随 ────────────────────────────────
 # ゲームの flix.toml が指す flix_game_engine のバージョンをこの engine の $(VERSION) へ上げ、

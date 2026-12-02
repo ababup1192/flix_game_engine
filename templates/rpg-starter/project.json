@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "agentDocs": { "topics": ["2d-pixel", "web"] },
   "title": "ルーネの泉",
   "designWidth": 256,
   "designHeight": 240,

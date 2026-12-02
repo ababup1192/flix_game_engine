@@ -27,6 +27,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ababup1192/flix_game_engine/go/internal/agentdocs"
 	"github.com/ababup1192/flix_game_engine/go/internal/agenteval"
 	"github.com/ababup1192/flix_game_engine/go/internal/cmdhint"
 	"github.com/ababup1192/flix_game_engine/go/internal/fgehome"
@@ -34,6 +35,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/mvncache"
 	"github.com/ababup1192/flix_game_engine/go/internal/posts"
 	"github.com/ababup1192/flix_game_engine/go/internal/renderbudget"
+	"github.com/ababup1192/flix_game_engine/go/internal/syncagents"
 )
 
 // ctx は 1 回の組み立てが見る世界。root がすべての相対パスの基準。
@@ -435,6 +437,7 @@ func sectionPack(c *ctx, out *[]string) {
 		return
 	}
 	engine := gameEngineDir(c.root)
+	topicsGrown(c, head, engine, out)
 	if engine == "" {
 		return
 	}
@@ -443,6 +446,29 @@ func sectionPack(c *ctx, out *[]string) {
 		*out = append(*out, fmt.Sprintf(
 			"pack     古い (この AGENTS.md は engine v%s / いまの engine は v%s)。"+
 				"engine 側で %s を再実行", m[1], cur, cmdhint.Command("sync-agents", `GAME="`+c.root+`"`)))
+	}
+}
+
+// topicsGrown は、AGENTS.md に載せていない分野の目印が前の配りより増えていれば 1 行ずつ出す。
+// WhyNot: 目印があるだけでは言わない — 人が project.json でわざと外した分野を毎回言うことになる。前の配りより増えた時だけ。
+// WhyNot: 減った方向は言わない — 載せ過ぎは誤りにならない。
+func topicsGrown(c *ctx, head, engine string, out *[]string) {
+	stamp := agentdocs.StampTopics(head)
+	if stamp.All {
+		return
+	}
+	prev, ok := syncagents.ReadDetected(c.root, c.root)
+	if !ok {
+		return
+	}
+	det := agentdocs.Detect(c.root, engine)
+	for _, t := range agentdocs.Names {
+		if stamp.Has(t) || det.Count(t) <= prev[t] {
+			continue
+		}
+		*out = append(*out, fmt.Sprintf(
+			"pack     %s の目印が増えた（%s）→ project.json の agentDocs.topics に %s を足して make sync-agents（それまでは bin/fge guide %s）",
+			t, det.Describe(t), t, t))
 	}
 }
 

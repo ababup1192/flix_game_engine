@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "agentDocs": { "topics": ["novel", "web"] },
   "title": "雪どけを待たない便り",
   "designWidth": 540,
   "designHeight": 1170,

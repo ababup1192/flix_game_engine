@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/ababup1192/flix_game_engine/go/internal/agentdocs"
 	"github.com/ababup1192/flix_game_engine/go/internal/cmdhint"
 	"github.com/ababup1192/flix_game_engine/go/internal/fgehome"
 	"github.com/ababup1192/flix_game_engine/go/internal/fgeinstall"
@@ -31,7 +32,7 @@ const (
 // DefaultTemplate は scaffold（make new-game）の TEMPLATE の既定と同じ。
 const DefaultTemplate = scaffold.DefaultTemplate
 
-const usage = `使い方: fge new <フォルダ名> [--template <名>] [--name <パッケージ名>] [--title <題>] [--engine <版>]
+const usage = `使い方: fge new <フォルダ名> [--template <名>] [--name <パッケージ名>] [--title <題>] [--topics 3d,web] [--engine <版>]
         fge new --list [--engine <版>]`
 
 // Deps は外の世界（網・git・置き場）とつなぐ所。テストは差し替える。
@@ -86,6 +87,7 @@ type options struct {
 	name     string
 	title    string
 	engine   string
+	topics   string
 	list     bool
 }
 
@@ -99,6 +101,7 @@ func parseArgs(args []string, errOut io.Writer) (options, error) {
 	fs.StringVar(&o.name, "name", "", "Flix のパッケージ名（既定はフォルダ名の - を _ に替えた物）")
 	fs.StringVar(&o.title, "title", "", "ウィンドウの題（既定はパッケージ名）")
 	fs.StringVar(&o.engine, "engine", "", "使う engine の版（既定は手元の最新、無ければ Release の最新）")
+	fs.StringVar(&o.topics, "topics", "", "AGENTS.md に載せる分野（3d,web のように。3d・3d-perf・2d-pixel・2d-smooth・novel・web・web-publish・tools・all。既定はテンプレートの値）")
 	fs.BoolVar(&o.list, "list", false, "テンプレートの一覧")
 	var positional []string
 	for {
@@ -304,6 +307,11 @@ func create(o options, d Deps) (Result, error) {
 	if !templateNameRe.MatchString(template) {
 		return Result{}, fmt.Errorf("テンプレート名 %q は読めません（一覧は fge new --list）", template)
 	}
+	if o.topics != "" {
+		if _, err := agentdocs.ParseTopicsFlag(o.topics); err != nil {
+			return Result{}, err
+		}
+	}
 	// WhyNot: engine を取るより先に道具を見る — 300 MB を落とした後に git が無いと分かっても、人は何もできない。
 	if missing := missingTools(d.LookPath, d.NeedsMake()); len(missing) > 0 {
 		return Result{}, fmt.Errorf("%s が見つかりません。%s", strings.Join(missing, "・"), installHint(d.GOOS, missing))
@@ -337,7 +345,7 @@ func create(o options, d Deps) (Result, error) {
 	}
 
 	d.progressf("[fge new] 2/3 %s を %s から作ります（check → test → 描き出しまで流すので 2〜3 分かかります）\n", o.folder, template)
-	req := scaffold.Request{Engine: inst.EngineDir, Game: dir, Name: pkg, Title: o.title, Template: template, GOOS: d.GOOS, GOARCH: d.GOARCH}
+	req := scaffold.Request{Engine: inst.EngineDir, Game: dir, Name: pkg, Title: o.title, Template: template, Topics: o.topics, GOOS: d.GOOS, GOARCH: d.GOARCH}
 	if err := d.Create(req); err != nil {
 		removeHalfMade(dir, d.Progress)
 		return Result{}, fmt.Errorf("ゲームを作る途中で止まりました: %v（上の出力に理由があります）", err)

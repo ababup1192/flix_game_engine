@@ -46,6 +46,13 @@ func TestParseArgsReadsFlagsAfterTheFolder(t *testing.T) {
 	}
 }
 
+func TestParseArgsReadsTopics(t *testing.T) {
+	o, err := parseArgs([]string{"voxel", "--topics", "3d,web"}, &strings.Builder{})
+	if err != nil || o.topics != "3d,web" {
+		t.Fatalf("o=%+v err=%v", o, err)
+	}
+}
+
 func TestInstallHintNamesXcodeOnMacOS(t *testing.T) {
 	if !strings.Contains(installHint("darwin", []string{"make"}), "xcode-select --install") {
 		t.Fatal("macOS の入れ方が無い")

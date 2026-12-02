@@ -24,6 +24,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/ababup1192/flix_game_engine/go/internal/agentdocs"
 )
 
 // Pattern は答えの文に当てる正規表現 1 つ。why は外れたときに表へ出す一言。
@@ -42,6 +44,8 @@ type Task struct {
 	Expect []Pattern `json:"expect"`
 	Avoid  []Pattern `json:"avoid"`
 	Note   string    `json:"note"`
+	// Topics はお題の分野（3d・novel…・agentdocs.Names）。無ければ共通。ゲームの分野（AGENTS.md の topics=）と重ならないお題は流さない。
+	Topics []string `json:"topics,omitempty"`
 }
 
 // Suite はお題の JSON 1 枚（エンジン共通・ゲーム固有で分けて置く）。
@@ -106,7 +110,7 @@ func points(hit, penalty, want int) int {
 //
 // WhyNot: Agent を外すのは、サブエージェントの読み物は親の記録に出ず、
 // 読んだファイル数とトークンが数えられなくなるため。
-var allowedTools = "Read,Grep,Glob,Skill,Bash(make api:*),Bash(make src:*),Bash(make module:*),Bash(make help),Bash(bin/fge api:*),Bash(bin/fge src:*),Bash(bin/fge module:*),Bash(grep:*),Bash(rg:*),Bash(ls:*),Bash(head:*),Bash(tail:*),Bash(sed -n:*),Bash(find:*),Bash(cat:*),Bash(wc:*)"
+var allowedTools = "Read,Grep,Glob,Skill,Bash(make api:*),Bash(make src:*),Bash(make module:*),Bash(make help),Bash(bin/fge api:*),Bash(bin/fge src:*),Bash(bin/fge module:*),Bash(bin/fge guide:*),Bash(grep:*),Bash(rg:*),Bash(ls:*),Bash(head:*),Bash(tail:*),Bash(sed -n:*),Bash(find:*),Bash(cat:*),Bash(wc:*)"
 var disallowedTools = "Edit,Write,NotebookEdit,Agent"
 
 // Run はサブコマンドの入口。
@@ -127,7 +131,10 @@ func Run(out, errOut io.Writer, args []string) (int, error) {
 		return 2, err
 	}
 	started := time.Now()
-	jobs := selectJobs(suites, opt.only)
+	jobs, skipped := filterTopics(selectJobs(suites, opt.only), gameTopics("."), opt.only)
+	if skipped > 0 {
+		fmt.Fprintf(errOut, "[agent-eval] このゲームの分野（AGENTS.md の topics=）に無い分野のお題 %d 本を飛ばしました（--only で名指しすれば流す）\n", skipped)
+	}
 	if len(jobs) == 0 {
 		return 2, errors.New("走らせるお題がありません（--tasks と --only を見直す）")
 	}
@@ -399,6 +406,46 @@ func selectJobs(suites []Suite, only map[string]bool) []job {
 		}
 	}
 	return jobs
+}
+
+// gameTopics は dir の AGENTS.md の見出しから分野を読む（無い・topics= が無ければ全部）。
+func gameTopics(dir string) agentdocs.Choice {
+	b, err := os.ReadFile(filepath.Join(dir, "AGENTS.md"))
+	if err != nil {
+		return agentdocs.Choice{All: true}
+	}
+	head := string(b)
+	if i := strings.Index(head, "\n"); i >= 0 {
+		head = head[:i]
+	}
+	return agentdocs.StampTopics(head)
+}
+
+// filterTopics はゲームの分野と重ならないお題を外す（only で名指ししたお題は残す）。外した本数も返す。
+// WhyNot: 外した分野のお題も流して点を混ぜない — AGENTS.md に載せていない行を問うお題は、載せたゲームとは別の物を測る。
+func filterTopics(jobs []job, game agentdocs.Choice, only map[string]bool) ([]job, int) {
+	if game.All {
+		return jobs, 0
+	}
+	var kept []job
+	skipped := 0
+	for _, j := range jobs {
+		if only[j.task.ID] || len(j.task.Topics) == 0 || anyTopic(game, j.task.Topics) {
+			kept = append(kept, j)
+			continue
+		}
+		skipped++
+	}
+	return kept, skipped
+}
+
+func anyTopic(game agentdocs.Choice, topics []string) bool {
+	for _, t := range topics {
+		if game.Has(t) {
+			return true
+		}
+	}
+	return false
 }
 
 // runAll はお題 × 回数を走らせる。結果はお題の順・回の順に並ぶ。

@@ -1,5 +1,6 @@
 {
   "version": 1,
+  "agentDocs": { "topics": ["2d-smooth"] },
   "title": "潮だまり",
   "designWidth": 640,
   "designHeight": 360,
