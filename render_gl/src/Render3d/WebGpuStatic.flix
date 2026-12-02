@@ -30,9 +30,11 @@ mod Render3d.WebGpuStatic {
     /// 持ち越した集まり 1 つを GPU に置いた物。rows = 前半の行・programs = 行の欄 1 が引く材質の program・instances = 1 体ごとの値の buffer（頭から）・
     /// values = 材質の値の buffer（rows#list#values を頭から）・textureRows = 毎コマ材質の絵を使った物にする行（値を分け合わない材質の行）・
     /// bundles = 積んだ bundle（鍵 = 描き先・形式・標本・pass の字）・litCounts と shadowCounts = 色の pass の行と影の地図の行の診断の数（作った時に 1 回数える）・
-    /// textureHandles = 行が読む材質の絵の表の番号（作った時に 1 回集める）・serial = 置いた時の通し番号（影の地図の控えの鍵）。
+    /// textureHandles = 行が読む材質の絵の表の番号（作った時に 1 回集める）・serial = 置いた時の通し番号（影の地図の控えの鍵）・
+    /// textureReads = textureRows の行が読む絵の (名前, 使い方)（作った時に 1 回集める・WebGpuMaterials.textureReadsAt）。
     pub type alias Carried = {
         rows = CarriedRows, programs = Vector[Option[WebGpuMaterials.Program]], instances = Buffer, values = Buffer, textureRows = Vector[Int32],
+        textureReads = Vector[(String, Texture3d.TextureUse)],
         bundles = Ref[Map[String, Bundle], Static], litCounts = RowCounts, shadowCounts = RowCounts, textureHandles = Set[Int32], serial = Int64
     }
 
@@ -145,8 +147,9 @@ mod Render3d.WebGpuStatic {
         let instances = b#gpu.createBuffer("fge scene3d static instances", Int32.toInt64(Int32.max(Render3dWgsl.instanceBytes(), instanceBytes)),
                                            Int32.bitwiseOr(BufferUsage.VERTEX, BufferUsage.COPY_DST));
         if (instanceBytes > 0) b#gpu.writeBuffer(instances, 0i64, rows#instances, 0, instanceBytes) else ();
+        let textureRows = ownBindingRows(rows#list);
         { rows = rows, programs = programs, instances = instances, values = WebGpuMaterials.createValuesOf(b#materials, "fge scene3d static values", rows#list#values),
-          textureRows = ownBindingRows(rows#list), bundles = Ref.fresh(Static, Map.empty()), litCounts = rowCountsOf(rows#list), shadowCounts = rowCountsOf(rows#shadowList),
+          textureRows = textureRows, textureReads = WebGpuMaterials.textureReadsAt(rows#list, textureRows), bundles = Ref.fresh(Static, Map.empty()), litCounts = rowCountsOf(rows#list), shadowCounts = rowCountsOf(rows#shadowList),
           textureHandles = Set.union(textureHandlesOf(rows#list), textureHandlesOf(rows#shadowList)), serial = serial }
 
     /// 置いた集まりの通し番号（作り直すたびに増える）。
@@ -226,7 +229,9 @@ mod Render3d.WebGpuStatic {
     // WhyNot: 同じ集まりを時刻の違う 2 つの場面で描く時に場面ごとに値を分けない — 書いた値は submit の前に効くので、後の場面の時刻で両方を描く。材質の時刻が絵に効く集まりは場面ごとに別の集まりにする。
     pub def stage(gpu: WebGpu, materials: WebGpuMaterials.Materials, source: TextureSource, registered: WebGpuMaterials.Registered, gen: Int64, time: Float64, c: Carried): Unit \ IO =
         MeshTable.touchSlots(c#rows#meshSlots, gen);
-        WebGpuMaterials.uploadTexturesAt(materials, source, registered, gen, c#rows#list, c#textureRows);
+        // WhyNot: 絵が有るかの確かめを、集まりの絵が捨てられたコマ以外で飛ばさない — 登録の絵が作り直された時と場面の絵が描き替わった時もここで作り直し、
+        //   bundle は絵の世代で積み直す（runBundle）。飛ばすと持ち越した集まりが古い絵のままになる。同じ絵を読む行は 1 回にまとめて引く。
+        WebGpuMaterials.uploadReads(materials, source, registered, gen, c#textureReads);
         // WhyNot: 上げた絵（textureRows）だけを使った物にして済ませない — 影の地図の行が読む絵の番号も持ち越していて、古いまま捨てられるとその集まりを作り直す（endFrame）。
         Render3d.TextureTable3d.touchHandles(WebGpuMaterials.texturesOf(materials), gen, c#textureHandles);
         if (StaticRows.setTime(c#rows, time)) {

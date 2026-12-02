@@ -446,15 +446,30 @@ pub mod Render3d.WebGpuMaterials {
     def uploadsOf(source: TextureSource, registered: Registered, gen: Int64): TextureUploads \ IO =
         { source = source, registered = registered, gen = gen, srgbSeen = new HashSet(), linearSeen = new HashSet() }
 
-    /// 行 row の reads と同じ並び（材質の絵 → 法線マップ → lightmap）で絵を作る。材質の絵の枚数は reads の数から法線マップと lightmap を引いた数。
+    /// 行 row の reads と同じ並び（材質の絵 → 法線マップ → lightmap）で絵を作る。
     def uploadRowTextures(m: Materials, up: TextureUploads, list: SceneList, row: Int32, f: Scene3d.MaterialFields): Unit \ IO =
-        let normal = if (hasFlag(list, row, flagNormalMap())) f#normalMap else None;
-        let baked = if (hasFlag(list, row, flagLightmap())) Scene3d.lightmapOfFields(headAt(list, row)#fields) else None;
-        let colorCount = readCountAt(list, row) - (if (Option.isEmpty(normal)) 0 else 1) - (if (Option.isEmpty(baked)) 0 else 1);
-        Scene3d.materialTexReadsOf(f) |> List.forEachWithIndex((k, nf) ->
-            if (k < colorCount) ensureTexture(m, up, fst(nf), Texture3d.TextureUse.MaterialTexture) else ());
-        normal |> Option.forEach(n -> ensureTexture(m, up, n#texture, Texture3d.TextureUse.NormalMap));
-        baked |> Option.forEach(lm -> ensureTexture(m, up, lm#texture, Texture3d.TextureUse.Lightmap(lm#colorSpace)))
+        rowTextureReadsOf(list, row, f) |> List.forEach(match (name, textureUse) -> ensureTexture(m, up, name, textureUse))
+
+    /// 材質 f の行 row が読む絵の (名前, 使い方)（行の reads と同じ並び）。材質の絵の枚数は reads の数から法線マップと lightmap を引いた数。
+    def rowTextureReadsOf(list: SceneList, row: Int32, f: Scene3d.MaterialFields): List[(String, Texture3d.TextureUse)] \ IO =
+        let head = headAt(list, row);
+        let normalMapped = hasFlag(list, row, flagNormalMap()) and Option.nonEmpty(f#normalMap);
+        let lightmapped = hasFlag(list, row, flagLightmap()) and Option.nonEmpty(Scene3d.lightmapOfFields(head#fields));
+        let colorCount = readCountAt(list, row) - (if (normalMapped) 1 else 0) - (if (lightmapped) 1 else 0);
+        textureReadsOf(f, colorCount, normalMapped, lightmapped, head)
+
+    /// 行 rows の材質の絵の (名前, 使い方) を uploadTexturesAt が作る順に並べ、同じ名前と色空間の 2 回目を除いた物（uploadReads が読む）。
+    pub def textureReadsAt(list: SceneList, rows: Vector[Int32]): Vector[(String, Texture3d.TextureUse)] \ IO =
+        let srgbSeen: HashSet[String] = new HashSet();
+        let linearSeen: HashSet[String] = new HashSet();
+        rows |> Vector.flatMap(row -> materialAt(list, row) |> Option.toList |> List.flatMap(f -> rowTextureReadsOf(list, row, f)) |> List.toVector)
+             |> Vector.filter(match (name, textureUse) ->
+                    (if (Texture3d.mipSpaceOf(textureUse) == Texture3d.ColorSpace.Srgb) srgbSeen else linearSeen).add(name))
+
+    /// uploadTexturesAt の、textureReadsAt で先に集めた絵 reads を作る形（行ごとに材質を読み直さない）。
+    pub def uploadReads(m: Materials, source: TextureSource, registered: Registered, gen: Int64, reads: Vector[(String, Texture3d.TextureUse)]): Unit \ IO =
+        let up = uploadsOf(source, registered, gen);
+        reads |> Vector.forEach(match (name, textureUse) -> ensureTexture(m, up, name, textureUse))
 
     /// 材質 f で頭の物 head を描く時に読む絵の (名前, 使い方)（並びは材質の絵 colorCount 枚 → 法線マップ → lightmap。行の reads と同じ）。
     def textureReadsOf(f: Scene3d.MaterialFields, colorCount: Int32, normalMapped: Bool, lightmapped: Bool, head: MeshDraw): List[(String, Texture3d.TextureUse)] =

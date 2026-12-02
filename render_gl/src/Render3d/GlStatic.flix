@@ -14,8 +14,9 @@ mod Render3d.GlStatic {
     use Render3d.StaticRows.{CarriedRows}
 
     /// 持ち越した集まり 1 つを GPU に置いた物。rows = 前半の行・orders = 作った時の材質の問い合わせへの答え（プログラムの番号）・texture = 1 体ごとの値のテクスチャ・
-    /// serial = 置いた時の通し番号（影の地図の控えの鍵。テクスチャの番号は消した後に使い回されるので鍵にしない）。
-    pub type alias Carried = { rows = CarriedRows, orders = Vector[Int32], texture = Int32, serial = Int64 }
+    /// serial = 置いた時の通し番号（影の地図の控えの鍵。テクスチャの番号は消した後に使い回されるので鍵にしない）・
+    /// known = 初めて上げたコマに控えた、次のコマから上げる時に要る物（upload）。
+    pub type alias Carried = { rows = CarriedRows, orders = Vector[Int32], texture = Int32, serial = Int64, known = Ref[Option[Render3d.GlRows.KnownUploads], Static] }
 
     /// 場面を描く時に使う、持ち越した集まり 1 つ。materials = このコマに引き直した材質の表（行の欄 1 で引く）。
     pub type alias CarriedDraw = { carried = Carried, materials = MaterialTable }
@@ -104,7 +105,7 @@ mod Render3d.GlStatic {
     def prepareMaterial(gl: GlContext, state: State, gen: Int64, request: MaterialRequest): Unit \ IO = discard resolveMaterials(gl, state, gen, Vector#{request})
 
     def placeRows(gl: GlContext, state: State, orders: Ref[Vector[Int32], Static], rows: CarriedRows): Carried \ IO =
-        { rows = rows, orders = Ref.get(orders), texture = uploadValues(gl, state#instances, rows), serial = nextSerial(state#statics#placed) }
+        { rows = rows, orders = Ref.get(orders), texture = uploadValues(gl, state#instances, rows), serial = nextSerial(state#statics#placed), known = Ref.fresh(Static, None) }
 
     def noUploads(_: Carried): Int32 = 0
 
@@ -157,6 +158,19 @@ mod Render3d.GlStatic {
     pub def inputsOf(inputs: Render3d.GlRows.SceneInputs, c: CarriedDraw): Render3d.GlRows.SceneInputs =
         { passes = List.map(match (spec, _) -> (spec, c#carried#rows#list), inputs#passes), materials = c#materials,
           instanceTexture = Some(c#carried#texture), carried = Nil | inputs }
+
+    /// 持ち越した集まり c の行の形と絵を上げる（場面の inputs の pass ごとに Render3d.GlRows.uploadRows と同じ答え）。held = 場面の絵の控え。
+    /// 初めのコマは行ごとに上げて、次のコマから要る物を控える。次のコマからは Render3d.GlRows.uploadKnown で上げる。
+    // WhyNot: 材質の表が替わった時に控えを作り直さない — 表の番号が作った時と違えば集まりごと作り直す（drawOf）ので、控えは新しい集まりで空から始まる。
+    pub def upload(gl: GlContext, state: State, gen: Int64, source: Render3d.TextureSource, held: Render3d.Material.HeldTextures,
+                   inputs: Render3d.GlRows.SceneInputs, c: CarriedDraw): Unit \ IO =
+        let carried = c#carried;
+        match Ref.get(carried#known) {
+            case Some(known) => Render3d.GlRows.uploadKnown(gl, state, gen, source, held, carried#rows#meshSlots, List.length(inputs#passes), known)
+            case None        =>
+                Render3d.GlRows.uploadRows(gl, state, gen, source, held, inputsOf(inputs, c), 0);
+                Ref.put(Some(Render3d.GlRows.knownUploadsOf(c#materials, carried#rows#list)), carried#known)
+        }
 
     /// 場面の時刻 time を持ち越した行の values へ書く（材質の uTime を行の値から読む）。
     pub def setTime(time: Float64, carried: List[CarriedDraw]): Unit \ IO =

@@ -4,7 +4,7 @@
 mod Render3d.GlRows {
     import fge.gl.GlConst
     import fge.gl.GlContext
-    use Render3d.{CameraData, MaterialEntry, MaterialPass, MeshDraw, ProgramUniforms, SceneShadows, State, TextureSource, Programs, drawMeshRange, putDepthRange, useMeshProgram, warnMissingTexture}
+    use Render3d.{CameraData, MaterialEntry, MaterialPass, MeshDraw, ProgramUniforms, SceneShadows, State, TextureRead, TextureSource, Programs, drawMeshRange, putDepthRange, useMeshProgram, warnMissingTexture}
     use Render3d.Internal.Meshes.{ensureTangents, meshEntry, meshEntryAt}
     use Render3d.Internal.Programs.{programsOf, skinnedProgramsOf}
     use Render3d.ProgramKey.{ShaderVariant}
@@ -80,6 +80,54 @@ mod Render3d.GlRows {
             Array.put(1, 0, at#touched);
             discard resolveHeldAs(gl, state, gen, at#source, at#held, label, name, textureUse)
         })
+
+    /// 持ち越した集まりの行を、1 回目の uploadRows の後のコマで上げる時に要る物。reads = 行が貼る絵（uploadRows が引く順・同じ (名前, 使い方) の 2 回目は除く）・
+    /// tangents = 法線マップの行の形・drawn = 行の描く物の数の合計（pass 1 つ分）。
+    pub type alias KnownUploads = { reads = List[TextureRead], tangents = List[Mesh3d.Mesh3d], drawn = Int32 }
+
+    /// 行 list を材質の表 materials で上げる時の KnownUploads。
+    pub def knownUploadsOf(materials: MaterialTable, list: SceneList): KnownUploads \ IO = region rc {
+        let reads = MutList.empty(rc);
+        let seen = MutSet.empty(rc);
+        let tangents = MutList.empty(rc);
+        let drawn = Ref.fresh(rc, 0);
+        Vector.range(0, rowCountOf(list)) |> Vector.forEach(row ->
+            if (kindAt(list, row) == SceneRowKind.Billboard) ()
+            else {
+                let head = headAt(list, row);
+                Ref.put(Ref.get(drawn) + countAt(list, row), drawn);
+                materialAt(list, row) |> Option.forEach(m -> {
+                    materialTextureNames(entryAt(materials, materialHandleAt(list, row)), m, head) |> List.forEach(read -> {
+                        let (_, name, textureUse) = read;
+                        if (MutSet.memberOf((name, textureUse), seen)) ()
+                        else {
+                            MutSet.add((name, textureUse), seen);
+                            MutList.push(read, reads)
+                        }
+                    });
+                    if (hasFlag(list, row, flagNormalMap())) MutList.push(head#fields#mesh, tangents) else ()
+                })
+            });
+        { reads = MutList.toList(reads), tangents = MutList.toList(tangents), drawn = Ref.get(drawn) }
+    }
+
+    /// 持ち越した集まりの行の形と絵を、行ごとに引き直さずに上げる（uploadRows と同じ答え・passes = 場面の pass の数・slots = 集まりの形の控え）。
+    /// 形は今の世代にするだけにし、絵は known#reads を 1 回ずつ引く。
+    // WhyNot: 形が GPU に有るかを行ごとに確かめない — 形の置き場が捨てた番号を持つ集まりはコマの終わりに作り直す（Render3d.GlStatic.endFrame）ので、残った集まりの形は捨てられていない。
+    // WhyNot: 絵を引くのは飛ばさない — GL は捨てた絵の番号で持ち越した集まりを作り直さず、場面の絵が描き替わっても集まりは同じなので、ここで引かないと描く途中で上げる。
+    pub def uploadKnown(gl: GlContext, state: State, gen: Int64, source: TextureSource, held: HeldTextures, slots: Vector[Render3d.MeshTable.Slot], passes: Int32,
+                        known: KnownUploads): Unit \ IO =
+        if (passes <= 0) countInstances(state#counts, 0, 0)
+        else {
+            Render3d.MeshTable.touchSlots(slots, gen);
+            known#reads |> List.forEach(read -> {
+                let (label, name, textureUse) = read;
+                discard resolveHeldAs(gl, state, gen, source, held, label, name, textureUse)
+            });
+            if (List.isEmpty(known#reads)) () else gl.activeTexture(GlConst.TEXTURE0);
+            known#tangents |> List.forEach(mesh -> ensureTangents(gl, state, gen, mesh));
+            countInstances(state#counts, 0, passes * known#drawn)
+        }
 
     /// pass 1 つの行 list のうちビルボードの行の前（firstBillboardRowOf の前）を順に描く（形は uploadRows で上げてある）。頂点の色と骨つきの行は、プログラムが替わる所でプログラムと場面の値（目・光・影か、奥行きの範囲）を付ける。
     /// 材質の行は材質のプログラムが替わる所で付け替え、描く物の無い材質の行は飛ばす。描き終えたら材質の絵を貼った unit の sampler を外す。

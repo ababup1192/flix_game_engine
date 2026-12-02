@@ -676,7 +676,7 @@ mod Render3d {
         Render3d.GlRows.DataTexture.bind(gl, jointTextureUnit(), inputs#jointTexture);
         Render3d.GlRows.DataTexture.bind(gl, instanceTextureUnit(), inputs#instanceTexture);
         Render3d.GlStatic.setTime(scene#time, carried);
-        carried |> List.forEach(c -> uploadRows(gl, state, gen, source, held, Render3d.GlStatic.inputsOf(inputs, c), 0));
+        carried |> List.forEach(Render3d.GlStatic.upload(gl, state, gen, source, held, inputs));
         Render3d.Counts.countInstances(state#counts, 0, List.sumWith(c -> c#carried#rows#combinedAway, carried));
         Render3d.StaticRows.countKinds(state#counts, scene);
         uploadRows(gl, state, gen, source, held, inputs, Render3d.StaticRows.itemCountOf(scene) + Render3d.StaticRows.multiMeshCountOf(scene))
