@@ -451,6 +451,83 @@ mod Render3d.TestStaticRows {
         let rows = build(freshPlanner(Render3d.DrawMode.OneByOne), freshTables(), answer, false, sceneOf(Nil), g);
         Assert.assertEq(expected = 0, rows#combinedAway)
 
+    // ── 付け直しの要らない組に集める（inBindingOrder）──
+
+    /// 幅 side の uv（と lightmap なら 2 本目の uv）つきの三角形。
+    def uvBoxMesh(side: Float64, baked: Bool): Mesh3d.Mesh3d =
+        let plain = Scene3d.instanceFieldsOf(plainBoxAt(side))#mesh;
+        let withUv = Mesh3d.withUvs(Vector#{ 0.0, 0.0, 1.0, 0.0, 0.0, 1.0 }, plain) |> Result.flatMap(m -> if (baked) Mesh3d.withUvs2(Vector#{ 0.0, 0.0, 1.0, 0.0, 0.0, 1.0 }, m) else Ok(m));
+        match withUv {
+            case Ok(m)  => m
+            case Err(e) => bug!(e)
+        }
+
+    /// 形 1〜6 を 2 つずつ（instancing の行になる）置き、形 k に材質 materialAt(k) を付けた集まり。行は形の順に来るので、材質が交互に並ぶ。
+    def alternating(name: String, baked: Option[String], materialAt: Int32 -> Scene3d.Material3d): Scene3d.StaticGroup =
+        Scene3d.staticGroup(name, List.range(0, 12) |> List.map(i -> {
+            let k = Int32.modulo(i, 6) + 1;
+            let placed = Scene3d.meshInstance(uvBoxMesh(Int32.toFloat64(k), Option.nonEmpty(baked)), Mat4.translate(Vec3.v3(Int32.toFloat64(i), 0.0, 0.0)))
+                |> Scene3d.withMaterial(materialAt(k));
+            let lit = match baked {
+                case Some(lm) => Scene3d.withLightmap(Scene3d.lightmap(lm), placed)
+                case None     => placed
+            };
+            (Int32.toString(i), lit)
+        }))
+
+    def texturedBy(k: Int32): Scene3d.Material3d =
+        Scene3d.texturedMaterial(if (Int32.modulo(k, 2) == 1) "wa" else "wb", ShaderDoc.FilterMode.Nearest)
+
+    def sameBindingRowsOf(rows: CarriedRows): Int32 \ IO =
+        List.range(0, rowCountOf(rows#list)) |> List.count(row -> hasFlag(rows#list, row, flagSameBinding()))
+
+    def textureOfRow(rows: CarriedRows, row: Int32): List[String] \ IO =
+        Render3d.SceneList.materialAt(rows#list, row) |> Option.toList |> List.flatMap(m -> Scene3d.materialTexReadsOf(m) |> List.map(fst))
+
+    /// 同じ program で絵の組が交互に来る行は、絵の組ごとに続けて並び、組の 2 行目からは付け直さない（6 行・2 組 → 4 行）。描く物の数は同じ。
+    @Test
+    def testCarriedRowsGatherSameTextures(): Unit \ {Assert, IO} =
+        let rows = built(alternating("tex", None, texturedBy));
+        let firstThree = List.range(0, 3) |> List.map(textureOfRow(rows));
+        Assert.assertEq(expected = (6, 4, true, 24, 12, 0), (rowCountOf(rows#list), sameBindingRowsOf(rows), List.forAll(t -> t == ("wa" :: Nil), firstThree),
+                                                          rows#instanceCount, rows#placed, rows#combinedAway))
+
+    /// 絵の名前が同じで wrap だけが違う材質は別の組になり、それぞれの組の中で付け直さない（6 行・2 組 → 4 行）。
+    @Test
+    def testCarriedRowsSplitByWrap(): Unit \ {Assert, IO} =
+        let wrapped = (k: Int32) -> Scene3d.texturedMaterial("wa", ShaderDoc.FilterMode.Nearest)
+            |> Scene3d.withWrap(if (Int32.modulo(k, 2) == 1) Scene3d.Wrap.Repeat else Scene3d.Wrap.Clamp);
+        let rows = built(alternating("wrap", None, wrapped));
+        Assert.assertEq(expected = (6, 4), (rowCountOf(rows#list), sameBindingRowsOf(rows)))
+
+    /// 1 体ずつ描く描き方（DrawMode.OneByOne）は並べない（物の来た順のまま・材質が交互）。
+    @Test
+    def testOneByOneKeepsArrivalOrder(): Unit \ {Assert, IO} =
+        let answer = (requests: Vector[Render3d.ScenePlan.MaterialRequest]) -> Vector.map(_ -> 3, requests);
+        let rows = build(freshPlanner(Render3d.DrawMode.OneByOne), freshTables(), answer, false, sceneOf(Nil), alternating("one", None, texturedBy));
+        Assert.assertEq(expected = ("wa" :: Nil, "wb" :: Nil, 0), (textureOfRow(rows, 0), textureOfRow(rows, 1), sameBindingRowsOf(rows)))
+
+    /// lightmap の行は組に集めない（来た順のまま・付け直す）。置いた物とつないだ物の数も変わらない。
+    @Test
+    def testLightmappedRowsKeepArrivalOrder(): Unit \ {Assert, IO} =
+        let t = match Texture3d.fromArgb(2, 2, Vector#{0, 0, 0, 0}) {
+            case Ok(made) => made
+            case Err(e)   => bug!(e)
+        };
+        let answer = (requests: Vector[Render3d.ScenePlan.MaterialRequest]) -> Vector.map(_ -> 3, requests);
+        let rows = build(freshPlanner(Render3d.DrawMode.Instanced), freshTables(), answer, false, { textures = t :: Nil | sceneOf(Nil) },
+                         alternating("baked", Some(Texture3d.name(t)), texturedBy));
+        let textures = List.range(0, rowCountOf(rows#list)) |> List.map(row -> textureOfRow(rows, row) |> List.take(1));
+        let alternates = List.zip(textures, List.drop(1, textures)) |> List.forAll(match (a, b) -> a != b);
+        Assert.assertEq(expected = (true, 0, 12, 0), (alternates, sameBindingRowsOf(rows), rows#placed, rows#combinedAway))
+
+    /// 集めて値の区画を分け合った後も、時刻は全部の区画の uTime に書く。
+    @Test
+    def testSetTimeWritesEveryGatheredBlock(): Unit \ {Assert, IO} =
+        let rows = built(alternating("time", None, texturedBy));
+        discard setTime(rows, 3.5);
+        Assert.assertEq(expected = (true, true), (not Vector.isEmpty(rows#timeAt), Vector.forAll(at -> Array.get(at, rows#list#values) == 3.5f32, rows#timeAt)))
+
     /// 形 7 種・材質 2 種の物 80 個の集まり（候補分けの区切り groupChunk をまたぐ）。
     def city(): Scene3d.StaticGroup =
         let shapes = List.range(1, 8) |> List.map(k -> boxAt(Int32.toFloat64(k)));

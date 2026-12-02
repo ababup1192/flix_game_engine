@@ -16,6 +16,7 @@ mod Render3d.StaticRows {
     use Render3d.InstanceValues.{PackMode, floatsPerInstance, numberSpan, tintOffset}
     use Render3d.MaterialValues
     use Render3d.MeshTable
+    use Render3d.Batch.{MaterialBatch, SpanBatch}
     use Render3d.ScenePlan.{CarriedGrouping, MaterialRequest, Planner, carriedResultOf, groupCarried, materialsInOrder, splitGroups, startCarried, stepCarried, warnOnce}
     use Render3d.SceneList.{SceneList, Tables, buildSceneList, buildShadowList, contextOf, flagSameBinding, hasFlag, headAt, rowCountOf, setValuesAt, valuesAt}
 
@@ -150,7 +151,7 @@ mod Render3d.StaticRows {
                tint: Color, grouped: (List[Render3d.ScenePlan.Group], List[Render3d.Batch.SpanBatch], Vector[MaterialRequest], MutList[Render3d.MeshDraw, Static])): CarriedRows \ IO =
         let (lit, shadow, requests, members) = grouped;
         let (plain, materials) = splitGroups(lit, orders);
-        let opaque = materialsInOrder(planner, materials);
+        let opaque = inBindingOrder(planner, materialsInOrder(planner, materials));
         let total = List.sumWith(b -> b#count, plain) + List.sumWith(d -> d#batch#count, opaque) + List.sumWith(b -> b#count, shadow);
         let raw = ByteBuffer.allocateDirect(Int32.max(4, 4 * floatsPerInstance() * total)).order(ByteOrder.LITTLE_ENDIAN);
         let out = raw.asFloatBuffer();
@@ -175,6 +176,46 @@ mod Render3d.StaticRows {
                      litAt = litAt, baseTint = baseTint, tint = Array#{1.0, 1.0, 1.0} @ Static };
         discard setTint(rows, tint);
         rows
+
+    /// 描く順に並んだ材質の batch（materialsInOrder の答え）を、付け直しの要らない組（Render3d.SceneList.isSameBinding）ごとに集めた並び。
+    /// 組は頭の batch が来た順・組の中は来た順。描く物の無い batch は組の頭として比べず、来た所に 1 つで置く。DrawMode.OneByOne は並べない。
+    /// 不透明の行の順は同じ深さの面の勝ち方しか変えない（持ち越す物に半透明は無い・isCarriedItem）。
+    // WhyNot: 来た順のまま描かない — 同じ program の中で絵の組の違う行が置いた順に交互に来て、行ごとに材質の絵と値を付け直す（retro3d で約 380 行のうち 25 行しか飛ばせなかった）。
+    // WhyNot: 組を鍵だけで決めない — 鍵と isSameBinding の欄が食い違いうる。鍵は候補を絞るだけで組は isSameBinding が決めるので、組の中の続く行は必ず付け直しを飛ばす。
+    // WhyNot: 場面の毎コマの行は並べない — 毎コマの代金になり、行の大半は持ち越しの行。
+    def inBindingOrder(planner: Planner, batches: List[MaterialBatch[SpanBatch]]): List[MaterialBatch[SpanBatch]] =
+        match planner#drawMode {
+            case Render3d.DrawMode.Instanced => bindingRunsOf(batches)
+            case Render3d.DrawMode.OneByOne  => batches
+        }
+
+    // WhyNot: 全部の組の頭と線形に比べない — lightmap の行（必ず付け直す）と 1 棟 1 材質の都市では組の数が行の数に近く、比べる回数が 2 乗になる
+    //   （ScenePlan.inDrawOrder と同じ理由）。候補は (順の番号, handle, 絵の名前の並び) で引き、組を決めるのは isSameBinding だけ。
+    def bindingRunsOf(batches: List[MaterialBatch[SpanBatch]]): List[MaterialBatch[SpanBatch]] = region rc {
+        let runs = MutList.empty(rc);
+        let candidates = Ref.fresh(rc, (Map.empty(): Map[(Int32, Int32, List[String]), List[Int32]]));
+        batches |> List.forEach(d ->
+            if (d#batch#count <= 0 or d#kind#lightmap) pushRun(rc, runs, d)
+            else {
+                let key = (d#order, d#handle, Scene3d.materialTexReadsOf(d#material) |> List.map(fst));
+                let found = Map.getWithDefault(key, Nil, Ref.get(candidates)) |> List.find(i -> Render3d.SceneList.isSameBinding(headOfRun(runs, i), d));
+                match found {
+                    case Some(i) => MutList.push(d, MutList.get(i, runs))
+                    case None    =>
+                        Ref.put(Map.insertWith((fresh, old) -> fresh ::: old, key, MutList.size(runs) :: Nil, Ref.get(candidates)), candidates);
+                        pushRun(rc, runs, d)
+                }
+            });
+        MutList.toList(runs) |> List.flatMap(MutList.toList)
+    }
+
+    def pushRun(rc: Region[r], runs: MutList[MutList[MaterialBatch[SpanBatch], r], r], d: MaterialBatch[SpanBatch]): Unit \ r =
+        let group = MutList.empty(rc);
+        MutList.push(d, group);
+        MutList.push(group, runs)
+
+    def headOfRun(runs: MutList[MutList[MaterialBatch[SpanBatch], r], r], i: Int32): MaterialBatch[SpanBatch] \ r =
+        MutList.get(0, MutList.get(i, runs))
 
     /// 色の pass の物の並び 1 つ。first = instances の中の頭の番号・start = members の中の頭・count = 数。
     type alias LitSpan = { first = Int32, start = Int32, count = Int32 }

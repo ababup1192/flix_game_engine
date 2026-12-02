@@ -419,7 +419,8 @@ mod Render3d.SceneList {
         Array.put(readAt + readCount, 2, next)
 
     /// b を a の後に、プログラムと値と絵を付け直さずに描けるか（lightmap は物ごとに絵が違うので付け直す）。
-    def isSameBinding(a: MaterialBatch[MeshBatch], b: MaterialBatch[MeshBatch]): Bool =
+    /// 持ち越す行を付け直しの要らない組に集める所（Render3d.StaticRows.inBindingOrder）も同じ判定を使う。
+    pub def isSameBinding(a: MaterialBatch[x], b: MaterialBatch[y]): Bool =
         not b#kind#lightmap and isSameMaterial(a, b) and Scene3d.cutoutUniformOf(a#material) == Scene3d.cutoutUniformOf(b#material) and a#material#wrap == b#material#wrap
             and Scene3d.Internal.Wind.uniformOf(a#material) == Scene3d.Internal.Wind.uniformOf(b#material)
             and Scene3d.Internal.NormalLayers.keyOf(a#material) == Scene3d.Internal.NormalLayers.keyOf(b#material)
@@ -465,7 +466,7 @@ mod Render3d.SceneList {
 
     /// 順の番号・材質のプログラムの番号・params が同じか。
     // WhyNot: 材質の木の鍵（shaderHash）で同じプログラムと見なさない — 64 bit のハッシュで、違う木が同じ鍵になりうる（番号は計画が木で確かめた物）。
-    def isSameMaterial(a: MaterialBatch[MeshBatch], b: MaterialBatch[MeshBatch]): Bool =
+    def isSameMaterial(a: MaterialBatch[x], b: MaterialBatch[y]): Bool =
         a#order == b#order
             and a#handle == b#handle
             and a#material#params == b#material#params
