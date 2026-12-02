@@ -10,6 +10,7 @@
   "defPattern": "^\\s*(?:pub\\s+)?def\\s+([a-zA-Z][A-Za-z0-9_]*)",
   "stringPattern": "\"(?:[^\"\\\\\\n]|\\\\.)*\"",
   "exempt": {
+    "engine/src/core/Noise.flix::buildField": "正当 B: width * height が Int32 を超える座標の配列を渡すのは呼ぶ側の前提違反（読み込みではない。配列を作る前に止めないと、あふれた長さで黙って別の大きさの場が返る）",
     "engine/src/shader/ShaderDoc/Internal.flix::requireNoRectSize": "正当 B: 3D の材質に rect は無く、RectSize を置くのは spec の書き誤り（読み込みではない。0 で黙って模様が潰れるより、材質を組む時に止める）",
     "engine/src/scene3d/LightModel3d/Codegen.flix::toWgsl": "正当 B: 木が引数の並びに無い入力を読むのはエンジンの光の式の書き誤り（toGlsl と同じ前提。生成するのは engine の中の決まった木だけで、読み込みの途中ではない）",
     "engine/src/scene3d/LightModel3d/Codegen.flix::wgslScalarField": "正当 B: 点光源に円錐の縁を読むのは光の式の書き誤りで、木を作る所が止める（glslScalarField と同じ前提）",

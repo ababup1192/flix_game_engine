@@ -98,6 +98,147 @@ pub mod Noise {
             worleyLoop(x, y, cx, cy, seed, i + 1, Float64.min(best, dx * dx + dy * dy))
         }
 
+    /// buildField で作る場の種類。それぞれ、同じ名前の 1 点版（value・fbm）と同じ値を返す。
+    pub enum FieldKind {
+        /// value。
+        case Value
+        /// fbm（重ねる枚数。1 未満は 1 枚）。
+        case Fbm(Int32)
+    }
+
+    /// 座標 (xs[i], ys[j]) の値を、種類に対応する 1 点版（Noise.value・Noise.fbm）に同じ座標と seed を渡した値と 1 ビットも違わずに並べた配列（行優先・添字 j * width + i）。
+    /// width = xs の長さ・height = ys の長さ。どちらかが 0 なら空の配列。width * height が Int32 にあふれたら bug!（呼ぶ側の前提違反）。
+    /// xs・ys は呼ぶ側が自分の式で 1 回作る（昇順でなくてよい。同じ格子の中に並ぶほど hash を引き直さずに済み速い）。
+    /// 画素ごとに value / fbm を呼ぶと画素ごとに格子の角の hash を引き直す。画面いっぱいの場はこの口で 1 回作って Array.get で引く。
+    /// WhyNot: 表の大きさを格子の数で取らない — cell が細かい時や fbm の上の枚で格子の数が画素より増え、メモリが先に尽きる。列の数（width）までに収める。
+    pub def buildField[r: Eff](rc: Region[r], kind: FieldKind, xs: Array[Float64, r], ys: Array[Float64, r], seed: Int32): Array[Float64, r] \ r =
+        let w = Array.length(xs);
+        let h = Array.length(ys);
+        if (Int32.toInt64(w) * Int32.toInt64(h) > 2147483647i64) bug!("Noise.buildField: width * height が Int32 を超えた")
+        else {
+            let out = Array.repeat(rc, w * h, 0.0);
+            if (w > 0 and h > 0) {
+                match kind {
+                    case FieldKind.Value => planeInto(rc, out, xs, ys, w, h, seed, 1.0, false)
+                    case FieldKind.Fbm(octaves) => fbmInto(rc, out, xs, ys, w, h, seed, Int32.max(1, octaves))
+                }
+            } else ();
+            out
+        }
+
+    /// fbm の場。枚ごとに座標を scale 倍・強さを 1 / scale・seed を 1 ずつずらして足し込み（1 点版の fbmLoop と足す順が同じ）、最後に強さの合計で割る。
+    def fbmInto[r: Eff](rc: Region[r], out: Array[Float64, r], xs: Array[Float64, r], ys: Array[Float64, r], w: Int32, h: Int32, seed: Int32, octaves: Int32): Unit \ r =
+        let sx = Array.repeat(rc, w, 0.0);
+        let sy = Array.repeat(rc, h, 0.0);
+        let norm = octavesLoop(rc, out, xs, ys, sx, sy, w, h, seed, octaves, 0, 1.0, 0.0);
+        divideAll(out, norm, 0, w * h)
+
+    def octavesLoop[r: Eff](rc: Region[r], out: Array[Float64, r], xs: Array[Float64, r], ys: Array[Float64, r], sx: Array[Float64, r], sy: Array[Float64, r],
+                            w: Int32, h: Int32, seed: Int32, octaves: Int32, i: Int32, scale: Float64, norm: Float64): Float64 \ r =
+        if (i >= octaves) norm
+        else {
+            let amp = 1.0 / scale;
+            scaleInto(xs, sx, scale, 0);
+            scaleInto(ys, sy, scale, 0);
+            planeInto(rc, out, sx, sy, w, h, seed + i, amp, true);
+            octavesLoop(rc, out, xs, ys, sx, sy, w, h, seed, octaves, i + 1, scale * 2.0, norm + amp)
+        }
+
+    def scaleInto[r: Eff](src: Array[Float64, r], dst: Array[Float64, r], scale: Float64, i: Int32): Unit \ r =
+        if (i >= Array.length(src)) ()
+        else {
+            Array.put(Array.get(i, src) * scale, i, dst);
+            scaleInto(src, dst, scale, i + 1)
+        }
+
+    def divideAll[r: Eff](out: Array[Float64, r], norm: Float64, i: Int32, n: Int32): Unit \ r =
+        if (i >= n) ()
+        else {
+            Array.put(Array.get(i, out) / norm, i, out);
+            divideAll(out, norm, i + 1, n)
+        }
+
+    /// value 1 枚ぶんの場を out へ書く（accumulate なら out[k] + amp * v を足す・でなければ v を置く）。
+    /// 1 点版の value を、x だけ・y だけで決まる部分（floor・fade・pcg(ix + s)）を列・行ごとに 1 回、角の値を hash に渡す番号が同じ間は使い回して並べ替えた物（式と演算の順は同じ）。
+    def planeInto[r: Eff](rc: Region[r], out: Array[Float64, r], sx: Array[Float64, r], sy: Array[Float64, r], w: Int32, h: Int32, seed: Int32, amp: Float64, accumulate: Bool): Unit \ r =
+        let s = pcg(seed);
+        let colLeft = Array.repeat(rc, w, 0);
+        let colRight = Array.repeat(rc, w, 0);
+        let colT = Array.repeat(rc, w, 0.0);
+        columnsLoop(sx, colLeft, colRight, colT, s, w, 0);
+        let topL = Array.repeat(rc, w, 0.0);
+        let topR = Array.repeat(rc, w, 0.0);
+        let botL = Array.repeat(rc, w, 0.0);
+        let botR = Array.repeat(rc, w, 0.0);
+        rowsLoop(out, sy, colLeft, colRight, colT, topL, topR, botL, botR, w, h, amp, accumulate, 0, 0, false)
+
+    /// 列 i の hash の元（pcg(ix + s)・pcg(ix + 1 + s)）と、横の重み tx。
+    def columnsLoop[r: Eff](sx: Array[Float64, r], colLeft: Array[Int32, r], colRight: Array[Int32, r], colT: Array[Float64, r], s: Int32, w: Int32, i: Int32): Unit \ r =
+        if (i >= w) ()
+        else {
+            let x = Array.get(i, sx);
+            let fx0 = Float64.floor(x);
+            let ix = toCell(fx0);
+            Array.put(pcg(ix + s), i, colLeft);
+            Array.put(pcg(ix + 1 + s), i, colRight);
+            Array.put(fade(x - fx0), i, colT);
+            columnsLoop(sx, colLeft, colRight, colT, s, w, i + 1)
+        }
+
+    /// 行 j。上の角の番号 iy が前の行と同じなら角をそのまま使い、前の行の下の番号（iy + 1）と同じなら下の角を上へ移して新しい下の角だけ作る（配列を入れ替えて渡す）。
+    def rowsLoop[r: Eff](out: Array[Float64, r], sy: Array[Float64, r], colLeft: Array[Int32, r], colRight: Array[Int32, r], colT: Array[Float64, r],
+                         topL: Array[Float64, r], topR: Array[Float64, r], botL: Array[Float64, r], botR: Array[Float64, r],
+                         w: Int32, h: Int32, amp: Float64, accumulate: Bool, j: Int32, prevIy: Int32, started: Bool): Unit \ r =
+        if (j >= h) ()
+        else {
+            let y = Array.get(j, sy);
+            let fy0 = Float64.floor(y);
+            let iy = toCell(fy0);
+            let ty = fade(y - fy0);
+            if (started and iy == prevIy) {
+                rowPixels(out, colT, topL, topR, botL, botR, w, ty, amp, accumulate, j * w, 0);
+                rowsLoop(out, sy, colLeft, colRight, colT, topL, topR, botL, botR, w, h, amp, accumulate, j + 1, iy, true)
+            } else if (started and iy == prevIy + 1) {
+                cornersInto(topL, topR, colLeft, colRight, iy + 1, w, 0);
+                rowPixels(out, colT, botL, botR, topL, topR, w, ty, amp, accumulate, j * w, 0);
+                rowsLoop(out, sy, colLeft, colRight, colT, botL, botR, topL, topR, w, h, amp, accumulate, j + 1, iy, true)
+            } else {
+                cornersInto(topL, topR, colLeft, colRight, iy, w, 0);
+                cornersInto(botL, botR, colLeft, colRight, iy + 1, w, 0);
+                rowPixels(out, colT, topL, topR, botL, botR, w, ty, amp, accumulate, j * w, 0);
+                rowsLoop(out, sy, colLeft, colRight, colT, topL, topR, botL, botR, w, h, amp, accumulate, j + 1, iy, true)
+            }
+        }
+
+    /// 行番号 row の左右の角の値（toUnit(pcg(row + 列の hash の元))）。隣の列と hash の元が同じなら、前の列の角を写して pcg を引かない。
+    def cornersInto[r: Eff](dstL: Array[Float64, r], dstR: Array[Float64, r], colLeft: Array[Int32, r], colRight: Array[Int32, r], row: Int32, w: Int32, i: Int32): Unit \ r =
+        if (i >= w) ()
+        else {
+            let left = Array.get(i, colLeft);
+            let right = Array.get(i, colRight);
+            let l = if (i > 0 and left == Array.get(i - 1, colLeft)) Array.get(i - 1, dstL)
+                    else if (i > 0 and left == Array.get(i - 1, colRight)) Array.get(i - 1, dstR)
+                    else toUnit(pcg(row + left));
+            let rt = if (i > 0 and right == Array.get(i - 1, colRight)) Array.get(i - 1, dstR) else toUnit(pcg(row + right));
+            Array.put(l, i, dstL);
+            Array.put(rt, i, dstR);
+            cornersInto(dstL, dstR, colLeft, colRight, row, w, i + 1)
+        }
+
+    /// 1 行ぶんの画素（上の角 tl・tr と下の角 bl・br を tx で混ぜ、ty で混ぜる）。
+    def rowPixels[r: Eff](out: Array[Float64, r], colT: Array[Float64, r], tl: Array[Float64, r], tr: Array[Float64, r], bl: Array[Float64, r], br: Array[Float64, r],
+                          w: Int32, ty: Float64, amp: Float64, accumulate: Bool, base: Int32, i: Int32): Unit \ r =
+        if (i >= w) ()
+        else {
+            let tx = Array.get(i, colT);
+            let top = mix(Array.get(i, tl), Array.get(i, tr), tx);
+            let bottom = mix(Array.get(i, bl), Array.get(i, br), tx);
+            let v = mix(top, bottom, ty);
+            if (accumulate) Array.put(Array.get(base + i, out) + amp * v, base + i, out)
+            else Array.put(v, base + i, out);
+            rowPixels(out, colT, tl, tr, bl, br, w, ty, amp, accumulate, base, i + 1)
+        }
+
     /// 格子の番号（floor した値。Int32 に収まらない座標は 0）。
     /// WhyNot: tryToInt32 の Option を使わない — 画素ごとに通り、ブラウザ版（wasm）では Option の割り当てが時間に出る。NaN は比較が偽で 0。
     def toCell(v: Float64): Int32 = Num.floorInt(v)

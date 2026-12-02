@@ -167,6 +167,62 @@ def testNoiseFbmTileSweepDigest(): Unit \ Assert =
 def testNoiseWorleySweepDigest(): Unit \ Assert =
     Assert.assertEq(expected = -5678163252595678009i64, sweepDigest(i -> Noise.worley(sweepX(i), sweepY(i), i)))
 
+/// buildField の場の画素と、同じ座標を 1 点版へ渡した値が一致しない画素の数。
+def fieldMismatches(kind: Noise.FieldKind, one: (Float64, Float64) -> Float64, w: Int32, h: Int32, fx: Int32 -> Float64, fy: Int32 -> Float64): Int32 =
+    region rc {
+        let xs = Array.init(rc, fx, w);
+        let ys = Array.init(rc, fy, h);
+        let field = Noise.buildField(rc, kind, xs, ys, 7);
+        fieldBad(field, one, fx, fy, w, 0, 0)
+    }
+
+def fieldBad[r: Eff](field: Array[Float64, r], one: (Float64, Float64) -> Float64, fx: Int32 -> Float64, fy: Int32 -> Float64, w: Int32, k: Int32, bad: Int32): Int32 \ r =
+    if (k >= Array.length(field)) bad
+    else {
+        let same = Array.get(k, field) == one(fx(Int32.remainder(k, w)), fy(k / w));
+        fieldBad(field, one, fx, fy, w, k + 1, if (same) bad else bad + 1)
+    }
+
+/// 座標の並びの型（昇順でない・細かい・格子の上・格子より粗い・1 行だけ・1 列だけ）を表にして、種類ごとに全部の不一致を足す。
+def fieldMismatchesAll(kind: Noise.FieldKind, one: (Float64, Float64) -> Float64): Int32 =
+    fieldMismatches(kind, one, 20, 20, i -> sweepX(i * 13), i -> sweepY(i * 13))
+        + fieldMismatches(kind, one, 60, 45, i -> Int32.toFloat64(i) * 0.05 - 2.0, i -> Int32.toFloat64(i) * 0.05 - 1.5)
+        + fieldMismatches(kind, one, 15, 13, i -> Int32.toFloat64(i) * 3.3 - 20.0, i -> Int32.toFloat64(i) * 3.3 - 17.0)
+        + fieldMismatches(kind, one, 41, 33, i -> Int32.toFloat64(i - 10) / 4.0, i -> Int32.toFloat64(i - 8) / 4.0)
+        + fieldMismatches(kind, one, 23, 1, i -> Int32.toFloat64(i) * 0.37 - 3.0, _ -> 0.5)
+        + fieldMismatches(kind, one, 1, 17, _ -> -0.25, i -> Int32.toFloat64(i) * 0.37 - 3.0)
+
+@Test
+def testNoiseBuildFieldValueMatchesPoints(): Unit \ Assert =
+    Assert.assertEq(expected = 0, fieldMismatchesAll(Noise.FieldKind.Value, (x, y) -> Noise.value(x, y, 7)))
+
+@Test
+def testNoiseBuildFieldFbmMatchesPoints(): Unit \ Assert =
+    Assert.assertEq(expected = 0, fieldMismatchesAll(Noise.FieldKind.Fbm(3), (x, y) -> Noise.fbm(x, y, 3, 7)))
+
+@Test
+def testNoiseBuildFieldFbmSingleOctaveMatchesPoints(): Unit \ Assert =
+    Assert.assertEq(expected = 0, fieldMismatchesAll(Noise.FieldKind.Fbm(1), (x, y) -> Noise.fbm(x, y, 1, 7)))
+
+@Test
+def testNoiseBuildFieldFbmFiveOctavesMatchesPoints(): Unit \ Assert =
+    Assert.assertEq(expected = 0, fieldMismatchesAll(Noise.FieldKind.Fbm(5), (x, y) -> Noise.fbm(x, y, 5, 7)))
+
+/// octaves が 0 と負の時は 1 枚（1 点版と同じ）。
+@Test
+def testNoiseBuildFieldFbmZeroAndNegativeOctavesMatchPoints(): Unit \ Assert =
+    Assert.assertEq(expected = 0, fieldMismatchesAll(Noise.FieldKind.Fbm(0), (x, y) -> Noise.fbm(x, y, 0, 7)) + fieldMismatchesAll(Noise.FieldKind.Fbm(-2), (x, y) -> Noise.fbm(x, y, -2, 7)))
+
+/// width か height が 0 なら空の配列。
+@Test
+def testNoiseBuildFieldEmptyAxisIsEmpty(): Unit \ Assert =
+    let lengths = region rc {
+        let none = Array.init(rc, _ -> 0.0, 0);
+        let some = Array.init(rc, _ -> 0.0, 5);
+        (Array.length(Noise.buildField(rc, Noise.FieldKind.Value, none, some, 1)), Array.length(Noise.buildField(rc, Noise.FieldKind.Value, some, none, 1)))
+    };
+    Assert.assertEq(expected = (0, 0), lengths)
+
 @Test
 def testNoiseHash2UnitSweepDigest(): Unit \ Assert =
     Assert.assertEq(expected = 8869329638485268679i64, sweepDigest(i -> Noise.hash2Unit(i * 31 - 5000, 7 * i - 900, i)))
