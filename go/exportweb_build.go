@@ -236,7 +236,11 @@ func buildWasm(o exportWebOptions, c exportConfig) (wasmBuild, *exportFailure) {
 	p, java := c.Paths, c.Java
 	fatLog := filepath.Join(p.Work, "fatjar.log")
 	ewLogf("① flix build-fatjar（ログ %s）", fatLog)
-	if runLogged(p.Project, fatLog, false, java, "-Xss64m", "-jar", p.FlixJar, "build-fatjar", "--entrypoint", "WebMain.main") != 0 {
+	fatArgs := []string{"-Xss64m", "-jar", p.FlixJar, "build-fatjar", "--entrypoint", "WebMain.main"}
+	if o.SingleThread {
+		fatArgs = append(fatArgs, "--threads", "1")
+	}
+	if runLogged(p.Project, fatLog, false, java, fatArgs...) != 0 {
 		return wasmBuild{}, exportFailf(1, "%s\nfge export-web: flix build-fatjar が失敗した（ログ %s）。\n  次: 上の誤りを直すか、--check で型検査だけ流す\n",
 			tailFile(fatLog, 40), fatLog)
 	}

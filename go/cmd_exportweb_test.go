@@ -51,6 +51,13 @@ func TestParseExportWebArgsReadsValueFlags(t *testing.T) {
 	}
 }
 
+func TestParseExportWebArgsReadsSingleThread(t *testing.T) {
+	o, err := parseExportWebArgs([]string{"game", "--single-thread"})
+	if err != nil || !o.SingleThread {
+		t.Errorf("--single-thread を読めない: %+v %v", o, err)
+	}
+}
+
 func TestParseExportWebArgsRejectsUnknownFlag(t *testing.T) {
 	if _, err := parseExportWebArgs([]string{"game", "--nope"}); err == nil {
 		t.Error("知らない引数は誤りのはず")
