@@ -259,3 +259,9 @@ def testNoiseBuildFieldEmptyAxisIsEmpty(): Unit \ Assert =
 @Test
 def testNoiseHash2UnitSweepDigest(): Unit \ Assert =
     Assert.assertEq(expected = 8869329638485268679i64, sweepDigest(i -> Noise.hash2Unit(i * 31 - 5000, 7 * i - 900, i)))
+
+/// hash2 の 2,000 点（負の座標・大きい座標・seed が負を含む）を 1 つの Int64 へ畳んだ値。期待値は PCG の式を Python の整数で書き直して出した物。
+@Test
+def testNoiseHash2WideSweepDigest(): Unit \ Assert =
+    let digest = List.foldLeft((acc, i) -> acc * 1000003i64 + Int32.toInt64(Noise.hash2(i * 7919 - 300000, 104729 * i - 70000000, i * i - 1000)), 7i64, List.range(0, 2000));
+    Assert.assertEq(expected = 3245847177447272490i64, digest)

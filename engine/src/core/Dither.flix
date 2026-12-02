@@ -69,5 +69,5 @@ pub mod Dither {
         dr * dr + dg * dg + db * db
 
     def channel(shift: Int32, argb: Int32): Int32 =
-        Int32.bitwiseAnd(Int32.logicalRightShift(dist = shift, argb), 255)
+        Int32.bitwiseAnd(Int32.rightShift(argb, shift), 255)
 }

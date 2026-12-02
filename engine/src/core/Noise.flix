@@ -361,14 +361,17 @@ pub mod Noise {
     def toCell(v: Float64): Int32 = Num.floorInt(v)
 
     /// PCG の出力段（O'Neill の pcg_hash）。Int32 の掛け算はあふれて丸まるので、JVM と wasm で同じビットになる。
+    /// WhyNot: Int32.logicalRightShift を使わない — 名前つきの引数の record を作って分岐を通る def で、画素ごとに何度も呼ぶ pcg ではブラウザ版（wasm）の時間の 4 割が
+    /// そこに出た。算術シフトに下位ビットの mask を掛けても同じビットになる。
     def pcg(v: Int32): Int32 =
         let state = v * 747796405 + -1403630843;
-        let shift = Int32.logicalRightShift(dist = 28, state) + 4;
-        let word = Int32.bitwiseXor(Int32.logicalRightShift(dist = shift, state), state) * 277803737;
-        Int32.bitwiseXor(Int32.logicalRightShift(dist = 22, word), word)
+        let shift = Int32.bitwiseAnd(Int32.rightShift(state, 28), 15) + 4;
+        let moved = Int32.bitwiseAnd(Int32.rightShift(state, shift), Int32.leftShift(1, 32 - shift) - 1);
+        let word = Int32.bitwiseXor(moved, state) * 277803737;
+        Int32.bitwiseXor(Int32.bitwiseAnd(Int32.rightShift(word, 22), 1023), word)
 
     def toUnit(h: Int32): Float64 =
-        Int32.toFloat64(Int32.logicalRightShift(dist = 8, h)) / 16777216.0
+        Int32.toFloat64(Int32.bitwiseAnd(Int32.rightShift(h, 8), 16777215)) / 16777216.0
 
     def fade(t: Float64): Float64 = t * t * (3.0 - 2.0 * t)
 
