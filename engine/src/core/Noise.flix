@@ -98,7 +98,7 @@ pub mod Noise {
             worleyLoop(x, y, cx, cy, seed, i + 1, Float64.min(best, dx * dx + dy * dy))
         }
 
-    /// buildField で作る場の種類。それぞれ、同じ名前の 1 点版（value・fbm）と同じ値を返す。
+    /// buildField で作る場の種類。それぞれ、同じ名前の 1 点版（value・fbm・worley・valueTile・fbmTile）と同じ値を返す。
     pub enum FieldKind {
         /// value。
         case Value
@@ -106,9 +106,13 @@ pub mod Noise {
         case Fbm(Int32)
         /// worley。
         case Worley
+        /// valueTile（格子の数 = 周期。1 未満は 1）。
+        case ValueTile({x = Int32, y = Int32})
+        /// fbmTile（重ねる枚数・最初の枚の周期。枚数 1 未満は 1・周期 1 未満は 1）。
+        case FbmTile(Int32, {x = Int32, y = Int32})
     }
 
-    /// 座標 (xs[i], ys[j]) の値を、種類に対応する 1 点版（Noise.value・Noise.fbm）に同じ座標と seed を渡した値と 1 ビットも違わずに並べた配列（行優先・添字 j * width + i）。
+    /// 座標 (xs[i], ys[j]) の値を、種類に対応する 1 点版（Noise.value・fbm・worley・valueTile・fbmTile）に同じ座標と seed を渡した値と 1 ビットも違わずに並べた配列（行優先・添字 j * width + i）。
     /// width = xs の長さ・height = ys の長さ。どちらかが 0 なら空の配列。width * height が Int32 にあふれたら bug!（呼ぶ側の前提違反）。
     /// xs・ys は呼ぶ側が自分の式で 1 回作る（昇順でなくてよい。同じ格子の中に並ぶほど hash を引き直さずに済み速い）。
     /// 画素ごとに value / fbm を呼ぶと画素ごとに格子の角の hash を引き直す。画面いっぱいの場はこの口で 1 回作って Array.get で引く。
@@ -121,30 +125,34 @@ pub mod Noise {
             let out = Array.repeat(rc, w * h, 0.0);
             if (w > 0 and h > 0) {
                 match kind {
-                    case FieldKind.Value => planeInto(rc, out, xs, ys, w, h, seed, 1.0, false)
-                    case FieldKind.Fbm(octaves) => fbmInto(rc, out, xs, ys, w, h, seed, Int32.max(1, octaves))
+                    case FieldKind.Value => planeInto(rc, out, xs, ys, w, h, seed, 1.0, false, false, 1, 1)
+                    case FieldKind.Fbm(octaves) => fbmInto(rc, out, xs, ys, w, h, seed, Int32.max(1, octaves), false, 1, 1)
                     case FieldKind.Worley => worleyInto(rc, out, xs, ys, w, h, seed)
+                    case FieldKind.ValueTile(period) => planeInto(rc, out, xs, ys, w, h, seed, 1.0, false, true, Int32.max(1, period#x), Int32.max(1, period#y))
+                    case FieldKind.FbmTile(octaves, period) => fbmInto(rc, out, xs, ys, w, h, seed, Int32.max(1, octaves), true, Int32.max(1, period#x), Int32.max(1, period#y))
                 }
             } else ();
             out
         }
 
     /// fbm の場。枚ごとに座標を scale 倍・強さを 1 / scale・seed を 1 ずつずらして足し込み（1 点版の fbmLoop と足す順が同じ）、最後に強さの合計で割る。
-    def fbmInto[r: Eff](rc: Region[r], out: Array[Float64, r], xs: Array[Float64, r], ys: Array[Float64, r], w: Int32, h: Int32, seed: Int32, octaves: Int32): Unit \ r =
+    /// wrap の時は枚ごとに周期も 2 倍にする（1 点版の fbmTile の px * cells と同じ。Int32 のあふれ方も同じ）。
+    def fbmInto[r: Eff](rc: Region[r], out: Array[Float64, r], xs: Array[Float64, r], ys: Array[Float64, r], w: Int32, h: Int32, seed: Int32, octaves: Int32,
+                        wrap: Bool, px: Int32, py: Int32): Unit \ r =
         let sx = Array.repeat(rc, w, 0.0);
         let sy = Array.repeat(rc, h, 0.0);
-        let norm = octavesLoop(rc, out, xs, ys, sx, sy, w, h, seed, octaves, 0, 1.0, 0.0);
+        let norm = octavesLoop(rc, out, xs, ys, sx, sy, w, h, seed, octaves, wrap, px, py, 0, 1.0, 1, 0.0);
         divideAll(out, norm, 0, w * h)
 
     def octavesLoop[r: Eff](rc: Region[r], out: Array[Float64, r], xs: Array[Float64, r], ys: Array[Float64, r], sx: Array[Float64, r], sy: Array[Float64, r],
-                            w: Int32, h: Int32, seed: Int32, octaves: Int32, i: Int32, scale: Float64, norm: Float64): Float64 \ r =
+                            w: Int32, h: Int32, seed: Int32, octaves: Int32, wrap: Bool, px: Int32, py: Int32, i: Int32, scale: Float64, cells: Int32, norm: Float64): Float64 \ r =
         if (i >= octaves) norm
         else {
             let amp = 1.0 / scale;
             scaleInto(xs, sx, scale, 0);
             scaleInto(ys, sy, scale, 0);
-            planeInto(rc, out, sx, sy, w, h, seed + i, amp, true);
-            octavesLoop(rc, out, xs, ys, sx, sy, w, h, seed, octaves, i + 1, scale * 2.0, norm + amp)
+            planeInto(rc, out, sx, sy, w, h, seed + i, amp, true, wrap, px * cells, py * cells);
+            octavesLoop(rc, out, xs, ys, sx, sy, w, h, seed, octaves, wrap, px, py, i + 1, scale * 2.0, cells * 2, norm + amp)
         }
 
     def scaleInto[r: Eff](src: Array[Float64, r], dst: Array[Float64, r], scale: Float64, i: Int32): Unit \ r =
@@ -163,53 +171,57 @@ pub mod Noise {
 
     /// value 1 枚ぶんの場を out へ書く（accumulate なら out[k] + amp * v を足す・でなければ v を置く）。
     /// 1 点版の value を、x だけ・y だけで決まる部分（floor・fade・pcg(ix + s)）を列・行ごとに 1 回、角の値を hash に渡す番号が同じ間は使い回して並べ替えた物（式と演算の順は同じ）。
-    def planeInto[r: Eff](rc: Region[r], out: Array[Float64, r], sx: Array[Float64, r], sy: Array[Float64, r], w: Int32, h: Int32, seed: Int32, amp: Float64, accumulate: Bool): Unit \ r =
+    /// wrap なら格子の番号を周期（px・py は 1 以上）で折り返す（1 点版の valueWrapped）。
+    def planeInto[r: Eff](rc: Region[r], out: Array[Float64, r], sx: Array[Float64, r], sy: Array[Float64, r], w: Int32, h: Int32, seed: Int32, amp: Float64, accumulate: Bool,
+                          wrap: Bool, px: Int32, py: Int32): Unit \ r =
         let s = pcg(seed);
         let colLeft = Array.repeat(rc, w, 0);
         let colRight = Array.repeat(rc, w, 0);
         let colT = Array.repeat(rc, w, 0.0);
-        columnsLoop(sx, colLeft, colRight, colT, s, w, 0);
+        columnsLoop(sx, colLeft, colRight, colT, s, wrap, px, w, 0);
         let topL = Array.repeat(rc, w, 0.0);
         let topR = Array.repeat(rc, w, 0.0);
         let botL = Array.repeat(rc, w, 0.0);
         let botR = Array.repeat(rc, w, 0.0);
-        rowsLoop(out, sy, colLeft, colRight, colT, topL, topR, botL, botR, w, h, amp, accumulate, 0, 0, false)
+        rowsLoop(out, sy, colLeft, colRight, colT, topL, topR, botL, botR, w, h, amp, accumulate, wrap, py, 0, 0, 0, false)
 
     /// 列 i の hash の元（pcg(ix + s)・pcg(ix + 1 + s)）と、横の重み tx。
-    def columnsLoop[r: Eff](sx: Array[Float64, r], colLeft: Array[Int32, r], colRight: Array[Int32, r], colT: Array[Float64, r], s: Int32, w: Int32, i: Int32): Unit \ r =
+    def columnsLoop[r: Eff](sx: Array[Float64, r], colLeft: Array[Int32, r], colRight: Array[Int32, r], colT: Array[Float64, r], s: Int32, wrap: Bool, px: Int32, w: Int32, i: Int32): Unit \ r =
         if (i >= w) ()
         else {
             let x = Array.get(i, sx);
             let fx0 = Float64.floor(x);
-            let ix = toCell(fx0);
+            let ix = if (wrap) Int32.modulo(toCell(fx0), px) else toCell(fx0);
+            let ix1 = if (wrap) Int32.modulo(ix + 1, px) else ix + 1;
             Array.put(pcg(ix + s), i, colLeft);
-            Array.put(pcg(ix + 1 + s), i, colRight);
+            Array.put(pcg(ix1 + s), i, colRight);
             Array.put(fade(x - fx0), i, colT);
-            columnsLoop(sx, colLeft, colRight, colT, s, w, i + 1)
+            columnsLoop(sx, colLeft, colRight, colT, s, wrap, px, w, i + 1)
         }
 
-    /// 行 j。上の角の番号 iy が前の行と同じなら角をそのまま使い、前の行の下の番号（iy + 1）と同じなら下の角を上へ移して新しい下の角だけ作る（配列を入れ替えて渡す）。
+    /// 行 j。上の角の番号 iy が前の行と同じなら角をそのまま使い、前の行の下の番号（iy1。折り返す時は iy + 1 とは限らない）と同じなら下の角を上へ移して新しい下の角だけ作る（配列を入れ替えて渡す）。
     def rowsLoop[r: Eff](out: Array[Float64, r], sy: Array[Float64, r], colLeft: Array[Int32, r], colRight: Array[Int32, r], colT: Array[Float64, r],
                          topL: Array[Float64, r], topR: Array[Float64, r], botL: Array[Float64, r], botR: Array[Float64, r],
-                         w: Int32, h: Int32, amp: Float64, accumulate: Bool, j: Int32, prevIy: Int32, started: Bool): Unit \ r =
+                         w: Int32, h: Int32, amp: Float64, accumulate: Bool, wrap: Bool, py: Int32, j: Int32, prevIy: Int32, prevIy1: Int32, started: Bool): Unit \ r =
         if (j >= h) ()
         else {
             let y = Array.get(j, sy);
             let fy0 = Float64.floor(y);
-            let iy = toCell(fy0);
+            let iy = if (wrap) Int32.modulo(toCell(fy0), py) else toCell(fy0);
+            let iy1 = if (wrap) Int32.modulo(iy + 1, py) else iy + 1;
             let ty = fade(y - fy0);
             if (started and iy == prevIy) {
                 rowPixels(out, colT, topL, topR, botL, botR, w, ty, amp, accumulate, j * w, 0);
-                rowsLoop(out, sy, colLeft, colRight, colT, topL, topR, botL, botR, w, h, amp, accumulate, j + 1, iy, true)
-            } else if (started and iy == prevIy + 1) {
-                cornersInto(topL, topR, colLeft, colRight, iy + 1, w, 0);
+                rowsLoop(out, sy, colLeft, colRight, colT, topL, topR, botL, botR, w, h, amp, accumulate, wrap, py, j + 1, iy, iy1, true)
+            } else if (started and iy == prevIy1) {
+                cornersInto(topL, topR, colLeft, colRight, iy1, w, 0);
                 rowPixels(out, colT, botL, botR, topL, topR, w, ty, amp, accumulate, j * w, 0);
-                rowsLoop(out, sy, colLeft, colRight, colT, botL, botR, topL, topR, w, h, amp, accumulate, j + 1, iy, true)
+                rowsLoop(out, sy, colLeft, colRight, colT, botL, botR, topL, topR, w, h, amp, accumulate, wrap, py, j + 1, iy, iy1, true)
             } else {
                 cornersInto(topL, topR, colLeft, colRight, iy, w, 0);
-                cornersInto(botL, botR, colLeft, colRight, iy + 1, w, 0);
+                cornersInto(botL, botR, colLeft, colRight, iy1, w, 0);
                 rowPixels(out, colT, topL, topR, botL, botR, w, ty, amp, accumulate, j * w, 0);
-                rowsLoop(out, sy, colLeft, colRight, colT, topL, topR, botL, botR, w, h, amp, accumulate, j + 1, iy, true)
+                rowsLoop(out, sy, colLeft, colRight, colT, topL, topR, botL, botR, w, h, amp, accumulate, wrap, py, j + 1, iy, iy1, true)
             }
         }
 

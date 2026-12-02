@@ -212,6 +212,29 @@ def testNoiseBuildFieldFbmFiveOctavesMatchesPoints(): Unit \ Assert =
 def testNoiseBuildFieldWorleyMatchesPoints(): Unit \ Assert =
     Assert.assertEq(expected = 0, fieldMismatchesAll(Noise.FieldKind.Worley, (x, y) -> Noise.worley(x, y, 7)))
 
+/// 周期 3 本（小さい・1・縦横で違う）の ValueTile。負の座標・周期の境・周期 1 を含む。
+@Test
+def testNoiseBuildFieldValueTileMatchesPoints(): Unit \ Assert =
+    Assert.assertEq(expected = 0, fieldMismatchesAll(Noise.FieldKind.ValueTile({ x = 4, y = 3 }), (x, y) -> Noise.valueTile(x, y, { x = 4, y = 3 }, 7))
+        + fieldMismatchesAll(Noise.FieldKind.ValueTile({ x = 1, y = 1 }), (x, y) -> Noise.valueTile(x, y, { x = 1, y = 1 }, 7))
+        + fieldMismatchesAll(Noise.FieldKind.ValueTile({ x = 7, y = 2 }), (x, y) -> Noise.valueTile(x, y, { x = 7, y = 2 }, 7)))
+
+/// 周期が 0 と負の時は 1（1 点版と同じ）。
+@Test
+def testNoiseBuildFieldValueTileNonPositivePeriodMatchesPoints(): Unit \ Assert =
+    Assert.assertEq(expected = 0, fieldMismatchesAll(Noise.FieldKind.ValueTile({ x = 0, y = -3 }), (x, y) -> Noise.valueTile(x, y, { x = 0, y = -3 }, 7)))
+
+@Test
+def testNoiseBuildFieldFbmTileMatchesPoints(): Unit \ Assert =
+    Assert.assertEq(expected = 0, fieldMismatchesAll(Noise.FieldKind.FbmTile(3, { x = 4, y = 3 }), (x, y) -> Noise.fbmTile(x, y, 3, { x = 4, y = 3 }, 7))
+        + fieldMismatchesAll(Noise.FieldKind.FbmTile(5, { x = 3, y = 5 }), (x, y) -> Noise.fbmTile(x, y, 5, { x = 3, y = 5 }, 7)))
+
+/// octaves が 0 と負・周期が 1 の FbmTile。
+@Test
+def testNoiseBuildFieldFbmTileDegenerateMatchesPoints(): Unit \ Assert =
+    Assert.assertEq(expected = 0, fieldMismatchesAll(Noise.FieldKind.FbmTile(0, { x = 4, y = 3 }), (x, y) -> Noise.fbmTile(x, y, 0, { x = 4, y = 3 }, 7))
+        + fieldMismatchesAll(Noise.FieldKind.FbmTile(-1, { x = 1, y = 1 }), (x, y) -> Noise.fbmTile(x, y, -1, { x = 1, y = 1 }, 7)))
+
 /// 座標が昇順で 1 つずつセルを越える（step 1・負から正）並びと、セルを飛ぶ並び（step 2.5・逆順）。
 @Test
 def testNoiseBuildFieldWorleyCellStepsMatchPoints(): Unit \ Assert =
