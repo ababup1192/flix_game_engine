@@ -10,7 +10,7 @@ pub mod SoftRaster3d.ScreenReflections {
     // WhyNot: 画素ごとの辿りを呼び手のラムダの中に置かない — 1 画素ぶんが大きく、呼び手の @DontInline の外へ畳まれると JIT が諦める。
     @DontInline
     pub def at(src: Source, meter: Float64, p: (Float64, Float64, Float64), n: (Float64, Float64, Float64), roughness: Float64): (Float64, Float64, Float64, Float64) =
-        if (not src#perspective or roughness > 0.3) none()
+        if (not src#perspective or roughness > ScreenEffects3d.Internal.ssrMaxRoughness()) none()
         else {
             let m = src#view;
             let row = (k: Int32, v: (Float64, Float64, Float64), w: Float64) -> {
@@ -22,9 +22,9 @@ pub mod SoftRaster3d.ScreenReflections {
             let incident = normalized(pv);
             let r = reflect(incident, nv);
             let (_, _, rz) = r;
-            let away = smooth(0.0, 0.3, -rz);
+            let away = smooth(0.0, ScreenEffects3d.Internal.ssrAwayFade(), -rz);
             if (away <= 0.0) none()
-            else march(src, meter, pv, r, away, 0, 0.0, 0.3 * meter)
+            else march(src, meter, pv, r, away, 0, 0.0, ScreenEffects3d.Internal.ssrFirstStride() * meter)
         }
 
     def none(): (Float64, Float64, Float64, Float64) = (0.0, 0.0, 0.0, 0.0)
@@ -61,25 +61,25 @@ pub mod SoftRaster3d.ScreenReflections {
 
     def march(src: Source, meter: Float64, pv: (Float64, Float64, Float64), r: (Float64, Float64, Float64), away: Float64,
               k: Int32, t: Float64, step: Float64): (Float64, Float64, Float64, Float64) =
-        if (k >= 16) none()
+        if (k >= ScreenEffects3d.Internal.ssrSteps()) none()
         else {
             let nextT = t + step;
             let (_, _, dq, scene) = probe(src, nextT, pv, r);
             if (scene < 0.0) none()
-            else if (dq > scene and scene < 60000.0 and dq - scene < 0.5 * meter + step) {
+            else if (dq > scene and scene < 60000.0 and dq - scene < ScreenEffects3d.Internal.ssrThickness() * meter + step) {
                 let hi = refine(src, pv, r, 0, t, nextT);
                 let (u, v, _, _) = probe(src, hi, pv, r);
-                let edge = smooth(0.0, 0.1, Float64.min(Float64.min(u, 1.0 - u), Float64.min(v, 1.0 - v)));
-                let reach = 1.0 - smooth(0.75, 1.0, Int32.toFloat64(k) / 16.0);
+                let edge = smooth(0.0, ScreenEffects3d.Internal.ssrEdgeFade(), Float64.min(Float64.min(u, 1.0 - u), Float64.min(v, 1.0 - v)));
+                let reach = 1.0 - smooth(ScreenEffects3d.Internal.ssrReachFade(), 1.0, Int32.toFloat64(k) / Int32.toFloat64(ScreenEffects3d.Internal.ssrSteps()));
                 let (cr, cg, cb) = sampleColor(src#copy, u, v);
                 (cr, cg, cb, edge * reach * away)
             }
-            else march(src, meter, pv, r, away, k + 1, nextT, step * 1.2)
+            else march(src, meter, pv, r, away, k + 1, nextT, step * ScreenEffects3d.Internal.ssrStrideGrowth())
         }
 
     /// 4 回の二分で、線上の lo（手前）と hi（奥へ入った点）の間の奥へ入る境を詰めて、hi を返す。
     def refine(src: Source, pv: (Float64, Float64, Float64), r: (Float64, Float64, Float64), j: Int32, lo: Float64, hi: Float64): Float64 =
-        if (j >= 4) hi
+        if (j >= ScreenEffects3d.Internal.ssrRefineSteps()) hi
         else {
             let mid = 0.5 * (lo + hi);
             let (_, _, dq, scene) = probe(src, mid, pv, r);

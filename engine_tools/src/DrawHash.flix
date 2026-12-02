@@ -259,7 +259,9 @@ pub mod DrawHash {
             putF(out, ao#radius); putF(out, ao#intensity); putF(out, ao#power); out.writeInt(ao#taps);
             putF(out, ao#thickness); putF(out, ao#scale); putF(out, ao#lightAffect)
         });
-        f#show |> Option.forEach(_ -> out.writeByte(0x53))
+        f#show |> Option.forEach(_ -> out.writeByte(0x53));
+        // WhyNot: 映り込みを辿る時に何も書かない — 欄を足す前の場面の鍵の字を保つ。
+        if (f#reflections) () else out.writeByte(0x52)
 
     // WhyNot: PS1 風を切った場面に印を書かない — 欄を足す前の鍵の字を保ち、キャッシュの PNG を塗り直させない。
     def putPsx(out: DataOutputStream, look: Scene3d.PsxLook): Unit \ IO =

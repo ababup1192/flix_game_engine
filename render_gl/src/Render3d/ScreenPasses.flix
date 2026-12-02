@@ -136,7 +136,7 @@ pub mod Render3d.ScreenPasses {
         { eye = v4(scene#camera#eye, fields#depthRange), forward = v4(forward, ao#radius * upm), right = v4(right, ao#thickness * upm),
           up = v4(up, Scene3d.Internal.ScreenInputs.projScaleOf(scene#camera, rh)),
           params = (f(ao#intensity), f(ScreenEffects3d.powerOf(ao)), Int32.toFloat32(ScreenEffects3d.tapsOf(ao)),
-                    f(Int32.toFloat64(rh) * ScreenEffects3d.maxRadiusFraction())),
+                    f(Int32.toFloat64(rh) * ScreenEffects3d.Internal.maxRadiusFraction())),
           rect = (Int32.toFloat32(rx), Int32.toFloat32(ry), Int32.toFloat32(rw), Int32.toFloat32(rh)) }
 
     // ── 式 ──
@@ -194,14 +194,14 @@ pub mod Render3d.ScreenPasses {
         let toEye = sub(xyz(eye()), p);
         let (declN, n) = var_("n", ternary(lt(dot(nn, nn), f("1e-20")), normalize(toEye), normalize(nn)));
         let (declR, rPix) = let_("rPix", ShaderAst.minOf(div(mul(w(forward()), w(up())), ShaderAst.max(mul(d0, w(eye())), f("1e-6"))), w(params())));
-        let (declIgn, ign) = let_("ign", ShaderAst.fract(mul(constant(ScreenEffects3d.noiseC()),
-            ShaderAst.fract(add(mul(constant(ScreenEffects3d.noiseA()), toFloat(x(m))), mul(constant(ScreenEffects3d.noiseB()), toFloat(y(m))))))));
+        let (declIgn, ign) = let_("ign", ShaderAst.fract(mul(constant(ScreenEffects3d.Internal.noiseC()),
+            ShaderAst.fract(add(mul(constant(ScreenEffects3d.Internal.noiseA()), toFloat(x(m))), mul(constant(ScreenEffects3d.Internal.noiseB()), toFloat(y(m))))))));
         let (declTaps, taps) = let_("taps", toInt(z(params())));
         let (declSum, sum) = var_("sum", f("0.0"));
         let thick = w(right());
         let tap = (ix: Expr[Int]) -> {
             let (declT, t) = let_("t", div(add(toFloat(ix), f("0.5")), z(params())));
-            let (declA, a) = let_("a", mul(f("6.283185307179586"), add(ign, mul(t, constant(ScreenEffects3d.spiralTurns())))));
+            let (declA, a) = let_("a", mul(f("6.283185307179586"), add(ign, mul(t, constant(ScreenEffects3d.Internal.spiralTurns())))));
             let (declRr, rr) = let_("rr", mul(rPix, t));
             let off = (v: Expr[Float]) -> toInt(floor(add(mul(v, rr), f("0.5"))));
             let (declQ, q) = let_("q", add(c, ivec2Of(off(ShaderAst.cos(a)), off(ShaderAst.sin(a)))));
@@ -209,7 +209,7 @@ pub mod Render3d.ScreenPasses {
             let (declV, v) = let_("v", sub(pointCall(q, dq), p));
             let (declVv, vv) = let_("vv", dot(v, v));
             let (declFall, fall) = let_("fall", clamp(sub(f("1.0"), div(vv, mul(thick, thick))), f("0.0"), f("1.0")));
-            let contribution = mul(ShaderAst.max(sub(div(dot(v, n), ShaderAst.sqrt(add(vv, constant(ScreenEffects3d.epsilon())))), constant(ScreenEffects3d.bias())), f("0.0")), fall);
+            let contribution = mul(ShaderAst.max(sub(div(dot(v, n), ShaderAst.sqrt(add(vv, constant(ScreenEffects3d.Internal.epsilon())))), constant(ScreenEffects3d.Internal.bias())), f("0.0")), fall);
             declT :: declA :: declRr :: declQ :: declDq ::
             ifBlock(lt(dq, f("1.0")), declV :: declVv :: declFall :: assign(sum, add(sum, contribution)) :: Nil) :: Nil
         };
@@ -235,16 +235,16 @@ pub mod Render3d.ScreenPasses {
         let (pm, m) = param(IVec2.IVec2, "m");
         let maskOf = (q: Expr[IVec2]) -> call(Float.Float, maskAt(), arg(q) :: Nil);
         let (declC, c) = let_("c", depthCall(call(IVec2.IVec2, centerOf(), arg(m) :: Nil)));
-        let (declSum, sum) = var_("sum", mul(constant(ScreenEffects3d.blurCenterWeight()), maskOf(m)));
-        let (declW, total) = var_("total", constant(ScreenEffects3d.blurCenterWeight()));
+        let (declSum, sum) = var_("sum", mul(constant(ScreenEffects3d.Internal.blurCenterWeight()), maskOf(m)));
+        let (declW, total) = var_("total", constant(ScreenEffects3d.Internal.blurCenterWeight()));
         let step = ivec(xy(dir()));
         let tap = (ix: Expr[Int]) -> {
             let (declQ, q) = let_("q", add(m, ShaderAst.mulIS(step, ix)));
             let (declMq, mq) = let_("mq", clampI(q, ShaderAst.ivec2Splat(i(0)), sub(ivec(zw(target())), ShaderAst.ivec2Splat(i(1)))));
-            let (declWk, wk) = let_("wk", ternary(ShaderAst.eq(abs(toFloat(ix)), f("1.0")), constant(ScreenEffects3d.blurNearWeight()), constant(ScreenEffects3d.blurFarWeight())));
+            let (declWk, wk) = let_("wk", ternary(ShaderAst.eq(abs(toFloat(ix)), f("1.0")), constant(ScreenEffects3d.Internal.blurNearWeight()), constant(ScreenEffects3d.Internal.blurFarWeight())));
             let (declDq, dq) = let_("dq", depthCall(call(IVec2.IVec2, centerOf(), arg(mq) :: Nil)));
             declQ :: declMq :: declWk :: declDq ::
-            ifBlock(and_(ne(ix, i(0)), le(abs(sub(dq, c)), mul(constant(ScreenEffects3d.blurDepthTolerance()), c))),
+            ifBlock(and_(ne(ix, i(0)), le(abs(sub(dq, c)), mul(constant(ScreenEffects3d.Internal.blurDepthTolerance()), c))),
                     assign(sum, add(sum, mul(wk, maskOf(mq)))) :: assign(total, add(total, wk)) :: Nil) :: Nil
         };
         ShaderAst.function("ssao_blurAt", ShaderAst.Ty.F32, pm :: Nil,

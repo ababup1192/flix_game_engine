@@ -417,31 +417,31 @@ pub mod ShaderGen {
         "vec4 sg_ssr(vec3 p, vec3 n, float roughness, mat4 view, mat4 proj, float inverseUnits2) {\n" +
         "    vec3 pv = (view * vec4(p, 1.0)).xyz;\n" +
         "    vec3 r = reflect(normalize(pv), normalize(mat3(view) * n));\n" +
-        "    float away = smoothstep(0.0, 0.3, -r.z);\n" +
-        "    if (roughness > 0.3 || away <= 0.0) return vec4(0.0);\n" +
+        "    float away = smoothstep(0.0, ${ScreenEffects3d.Internal.ssrAwayFade()}, -r.z);\n" +
+        "    if (roughness > ${ScreenEffects3d.Internal.ssrMaxRoughness()} || away <= 0.0) return vec4(0.0);\n" +
         "    float meter = inversesqrt(max(inverseUnits2, 1e-12));\n" +
         "    vec2 size = vec2(textureSize(uOpaqueCopy, 0));\n" +
         "    float t = 0.0;\n" +
-        "    float step = 0.3 * meter;\n" +
-        "    for (int k = 0; k < 16; k++) {\n" +
+        "    float step = ${ScreenEffects3d.Internal.ssrFirstStride()} * meter;\n" +
+        "    for (int k = 0; k < ${ScreenEffects3d.Internal.ssrSteps()}; k++) {\n" +
         "        float prevT = t;\n" +
         "        t += step;\n" +
         "        vec4 probe = sg_ssrProbe(t, pv, r, proj, size);\n" +
         "        if (probe.w < 0.0) return vec4(0.0);\n" +
-        "        if (probe.z > probe.w && probe.w < 60000.0 && probe.z - probe.w < 0.5 * meter + step) {\n" +
+        "        if (probe.z > probe.w && probe.w < 60000.0 && probe.z - probe.w < ${ScreenEffects3d.Internal.ssrThickness()} * meter + step) {\n" +
         "            float lo = prevT;\n" +
         "            float hi = t;\n" +
-        "            for (int j = 0; j < 4; j++) {\n" +
+        "            for (int j = 0; j < ${ScreenEffects3d.Internal.ssrRefineSteps()}; j++) {\n" +
         "                float mid = 0.5 * (lo + hi);\n" +
         "                vec4 m = sg_ssrProbe(mid, pv, r, proj, size);\n" +
         "                if (m.w >= 0.0 && m.z > m.w) hi = mid; else lo = mid;\n" +
         "            }\n" +
         "            vec4 end = sg_ssrProbe(hi, pv, r, proj, size);\n" +
-        "            float edge = smoothstep(0.0, 0.1, min(min(end.x, 1.0 - end.x), min(end.y, 1.0 - end.y)));\n" +
-        "            float reach = 1.0 - smoothstep(0.75, 1.0, float(k) / 16.0);\n" +
+        "            float edge = smoothstep(0.0, ${ScreenEffects3d.Internal.ssrEdgeFade()}, min(min(end.x, 1.0 - end.x), min(end.y, 1.0 - end.y)));\n" +
+        "            float reach = 1.0 - smoothstep(${ScreenEffects3d.Internal.ssrReachFade()}, 1.0, float(k) / ${ScreenEffects3d.Internal.ssrSteps()}.0);\n" +
         "            return vec4(textureLod(uOpaqueCopy, end.xy, 0.0).rgb, edge * reach * away);\n" +
         "        }\n" +
-        "        step *= 1.2;\n" +
+        "        step *= ${ScreenEffects3d.Internal.ssrStrideGrowth()};\n" +
         "    }\n" +
         "    return vec4(0.0);\n" +
         "}\n"

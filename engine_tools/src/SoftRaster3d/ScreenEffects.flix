@@ -56,7 +56,7 @@ pub mod SoftRaster3d.ScreenEffects {
         { eye = scene#camera#eye, forward = forward, right = right, up = up, range = input#depthRange,
           radius = ao#radius * scene#unitsPerMeter, thickness = ao#thickness * scene#unitsPerMeter,
           projScale = Scene3d.Internal.ScreenInputs.projScaleOf(scene#camera, rh), intensity = ao#intensity, power = ScreenEffects3d.powerOf(ao),
-          taps = ScreenEffects3d.tapsOf(ao), maxRadius = Int32.toFloat64(rh) * ScreenEffects3d.maxRadiusFraction() }
+          taps = ScreenEffects3d.tapsOf(ao), maxRadius = Int32.toFloat64(rh) * ScreenEffects3d.Internal.maxRadiusFraction() }
 
     /// 場面の矩形の中の画素 (qx, qy)（矩形に収める）の奥行きの値。
     def depthAt(input: Input, qx: Int32, qy: Int32): Float64 =
@@ -100,11 +100,11 @@ pub mod SoftRaster3d.ScreenEffects {
             let n = if (Vec3.dot(n0, toEye) < 0.0) Vec3.mul(n0, -1.0) else n0;
             let rPix = Float64.min(f#radius * f#projScale / Float64.max(d0 * f#range, 1.0e-6), f#maxRadius);
             let fract = (v: Float64) -> v - Float64.floor(v);
-            let ign = fract(ScreenEffects3d.noiseC() * fract(ScreenEffects3d.noiseA() * Int32.toFloat64(mx) + ScreenEffects3d.noiseB() * Int32.toFloat64(my)));
+            let ign = fract(ScreenEffects3d.Internal.noiseC() * fract(ScreenEffects3d.Internal.noiseA() * Int32.toFloat64(mx) + ScreenEffects3d.Internal.noiseB() * Int32.toFloat64(my)));
             let tapsF = Int32.toFloat64(f#taps);
             let sum = List.range(0, f#taps) |> List.foldLeft((acc, ti) -> {
                 let t = (Int32.toFloat64(ti) + 0.5) / tapsF;
-                let a = 6.283185307179586 * (ign + t * ScreenEffects3d.spiralTurns());
+                let a = 6.283185307179586 * (ign + t * ScreenEffects3d.Internal.spiralTurns());
                 let rr = rPix * t;
                 let qx = cx + floorInt(Num.cos(a) * rr + 0.5);
                 let qy = cy + floorInt(Num.sin(a) * rr + 0.5);
@@ -114,7 +114,7 @@ pub mod SoftRaster3d.ScreenEffects {
                     let v = Vec3.sub(pointAt(input, f, qx, qy, dq), p);
                     let vv = Vec3.dot(v, v);
                     let fall = Num.clamp01(1.0 - vv / (f#thickness * f#thickness));
-                    acc + Float64.max(Vec3.dot(v, n) / Num.sqrt(vv + ScreenEffects3d.epsilon()) - ScreenEffects3d.bias(), 0.0) * fall
+                    acc + Float64.max(Vec3.dot(v, n) / Num.sqrt(vv + ScreenEffects3d.Internal.epsilon()) - ScreenEffects3d.Internal.bias(), 0.0) * fall
                 }
             }, 0.0);
             Float64.pow(base = Num.clamp01(1.0 - f#intensity * sum / tapsF), f#power)
@@ -127,14 +127,14 @@ pub mod SoftRaster3d.ScreenEffects {
         let c = depthOfMask(mx, my);
         if (c >= 1.0) maskAt(mx, my)
         else {
-            let start = (ScreenEffects3d.blurCenterWeight() * maskAt(mx, my), ScreenEffects3d.blurCenterWeight());
+            let start = (ScreenEffects3d.Internal.blurCenterWeight() * maskAt(mx, my), ScreenEffects3d.Internal.blurCenterWeight());
             let (sum, total) = (-2 :: -1 :: 1 :: 2 :: Nil) |> List.foldLeft((acc, k) -> {
                 let (s, w) = acc;
                 let qx = clampInt(mx + k * sx, 0, mw - 1);
                 let qy = clampInt(my + k * sy, 0, mh - 1);
-                let wk = if (Int32.abs(k) == 1) ScreenEffects3d.blurNearWeight() else ScreenEffects3d.blurFarWeight();
+                let wk = if (Int32.abs(k) == 1) ScreenEffects3d.Internal.blurNearWeight() else ScreenEffects3d.Internal.blurFarWeight();
                 let dq = depthOfMask(qx, qy);
-                if (Float64.abs(dq - c) <= ScreenEffects3d.blurDepthTolerance() * c) (s + wk * maskAt(qx, qy), w + wk) else acc
+                if (Float64.abs(dq - c) <= ScreenEffects3d.Internal.blurDepthTolerance() * c) (s + wk * maskAt(qx, qy), w + wk) else acc
             }, start);
             sum / total
         }

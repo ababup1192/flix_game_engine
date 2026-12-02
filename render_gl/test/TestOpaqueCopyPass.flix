@@ -34,7 +34,7 @@ mod Render3d.TestOpaqueCopyPass {
     /// 今ある画面の上の pass は全部 BeforeColor の段（動きを変えない）。
     @Test
     def testExistingPassesAreBeforeColor(): Unit \ Assert =
-        let inputs = Scene3d.screenInputs({ depth = "d", depthRange = 10.0, ambientOcclusion = Some(ScreenEffects3d.ambientOcclusion()), show = None });
+        let inputs = Scene3d.screenInputs({ depth = "d", depthRange = 10.0, ambientOcclusion = Some(ScreenEffects3d.ambientOcclusion()), show = None, reflections = true });
         Assert.assertTrue(Render3d.ScreenPasses.passesOf(inputs) |> List.forAll(p -> p#stage == ScreenStage.BeforeColor))
 
     /// 写しの pass の GLSL は色と奥行きの絵を texelFetch で読み、距離の外（奥行き 1）は 65504 を返す。

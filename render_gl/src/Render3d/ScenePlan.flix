@@ -253,7 +253,7 @@ mod Render3d.ScenePlan {
     /// 候補に分ける時に変わらない物。variant = 場面のシェーダーの変種・cache = 材質の値（同じ 1 つの値）→ 頂点の形の番号 → Placement。
     pub type alias Grouping = {
         planner = Planner, tables = Tables, outside = Scene3d.Instance3d -> Bool, wants = Scene3d.MaterialFields -> Bool, coverage = Bool,
-        variant = ShaderVariant, cache = IdentityHashMap[Object, Object]
+        variant = ShaderVariant, reflectionsOff = Bool, cache = IdentityHashMap[Object, Object]
     }
 
     /// 1 回の prepare の場面を候補に分け、backend に聞く材質を、その材質の物が初めて来た順に並べる。samples = 描き先の標本の数。
@@ -302,10 +302,10 @@ mod Render3d.ScenePlan {
         let variant = Render3d.ProgramKey.passVariantOf(scene);
         let placed = List.toArray(Static, items);
         let shadow = match spec {
-            case ScenePassSpec.Color       => Some(placeWorkOf(grouping(planner, tables, _ -> false, _ -> false, false, variant), List.toArray(Static, List.filter(castsShadow, items))))
+            case ScenePassSpec.Color       => Some(placeWorkOf(grouping(planner, tables, _ -> false, _ -> false, false, variant, false), List.toArray(Static, List.filter(castsShadow, items))))
             case ScenePassSpec.DepthOut(_) => None
         };
-        { tables = tables, lit = placeWorkOf(grouping(planner, tables, _ -> false, materialWantedIn(spec), coverage, variant), placed), shadow = shadow,
+        { tables = tables, lit = placeWorkOf(grouping(planner, tables, _ -> false, materialWantedIn(spec), coverage, variant, Scene3d.Internal.ScreenInputs.reflectionsOff(scene)), placed), shadow = shadow,
           litGroups = Ref.fresh(Static, None), shadowGroups = Ref.fresh(Static, None) }
 
     /// c の物を count 個まで分け進める。全部を分け終えたら真。
@@ -357,12 +357,12 @@ mod Render3d.ScenePlan {
     pub def groupInstances(planner: Planner, variant: ShaderVariant, outside: Scene3d.Instance3d -> Bool, wants: Scene3d.MaterialFields -> Bool, coverage: Bool,
                            instances: List[Scene3d.Instance3d]): (List[Group], Vector[MaterialRequest]) \ IO =
         let tables = freshTables();
-        let groups = groupWith(grouping(planner, tables, outside, wants, coverage, variant), instances);
+        let groups = groupWith(grouping(planner, tables, outside, wants, coverage, variant, false), instances);
         (groups, MutList.toArray(Static, tables#requests) |> Array.toVector)
 
     def grouping(planner: Planner, tables: Tables, outside: Scene3d.Instance3d -> Bool, wants: Scene3d.MaterialFields -> Bool, coverage: Bool,
-                 variant: ShaderVariant): Grouping \ IO =
-        { planner = planner, tables = tables, outside = outside, wants = wants, coverage = coverage, variant = variant, cache = new IdentityHashMap() }
+                 variant: ShaderVariant, reflectionsOff: Bool): Grouping \ IO =
+        { planner = planner, tables = tables, outside = outside, wants = wants, coverage = coverage, variant = variant, reflectionsOff = reflectionsOff, cache = new IdentityHashMap() }
 
     /// 場面 scene の色の pass で cutout を alpha to coverage の版にするか（標本を持つ Native の描き先で、backend が alpha to one を持つ時）。
     /// samples = 描き先の標本の数。奥行きの書き出しの場面は版を聞かないので偽。
@@ -383,11 +383,11 @@ mod Render3d.ScenePlan {
         let mainPass = passSpecOf(scene#output);
         let variant = Render3d.ProgramKey.passVariantOf(scene);
         let groups = match mainPass {
-            case ScenePassSpec.Color => groupWith(grouping(planner, tables, outside, materialWantedIn(mainPass), coverage, variant), drawn)
+            case ScenePassSpec.Color => groupWith(grouping(planner, tables, outside, materialWantedIn(mainPass), coverage, variant, Scene3d.Internal.ScreenInputs.reflectionsOff(scene)), drawn)
             case ScenePassSpec.DepthOut(_) =>
                 // WhyNot: 半透明の物を描かない — 奥行きを書くと、ピントの Pass がガラスの手前に合う。
                 let solidInstances = List.filter(i -> not Scene3d.isBlendedFields(Scene3d.instanceFieldsOf(i)), drawn);
-                groupWith(grouping(planner, tables, outside, materialWantedIn(mainPass), false, variant), solidInstances)
+                groupWith(grouping(planner, tables, outside, materialWantedIn(mainPass), false, variant, false), solidInstances)
         };
         let multis = Render3d.MultiMeshPlan.groupedOf(planner, tables, materialWantedIn(mainPass), coverage, variant, scene#multiMeshes);
         Render3d.MultiMeshPlan.noteSpreadHint(planner, scene);
@@ -521,7 +521,11 @@ mod Render3d.ScenePlan {
     def materialPlacement(g: Grouping, d: MeshDraw, m: Scene3d.MaterialFields): Placement \ IO =
         if (not (g#wants)(m)) plainPlacement(g, d)
         else {
-            let kind = kindOf(g#coverage, g#variant, d, m);
+            if (m#reflections == Scene3d.Reflections.ScreenSpace and Option.isEmpty(m#metallicRoughnessShade))
+                warnOnce(g#planner, "@ssr-no-pbr:" + m#spec#name, "scene3d: 材質 '${m#spec#name}' の映り込みは ScreenSpace だが withMetallicRoughness が無い — 映り込みは出ない")
+            else ();
+            // WhyNot: 切る時に材質の値 m を替えない — プログラムの版（kind）と写しの段だけが変わればよく、材質の値の同一性（cache・鍵）は保つ。
+            let kind = kindOf(g#coverage, g#variant, d, if (g#reflectionsOff) { reflections = Scene3d.Reflections.EnvironmentMap | m } else m);
             let names = Scene3d.materialTexReadsOf(m) |> List.map(fst);
             { surface = Some((m, kind)), handle = requestOf(g#tables, m, kind), key = keySlotOf(g#tables, batchKeyOf(g#planner#drawMode, d, Some((m, kind)))),
               texture = textureSlotOf(g#tables, names), needsUv = Option.nonEmpty(m#normalMap) }
@@ -729,7 +733,7 @@ mod Render3d.ScenePlan {
         shadowCastersOf(planner, scene) |> List.map(found -> {
             let (light, caster) = found;
             let outside = Scene3d.isOutsideFrustum(caster#frustum);
-            let groups = groupWith(grouping(planner, tables, outside, _ -> false, false, defaultShaderVariant()), solid) |> List.map(gr -> gr#batch);
+            let groups = groupWith(grouping(planner, tables, outside, _ -> false, false, defaultShaderVariant(), false), solid) |> List.map(gr -> gr#batch);
             let (skinned, plain) = List.partition(b -> isSkinned(b#head), groups);
             { caster = caster, light = light, plain = plain, skinned = skinned }
         })

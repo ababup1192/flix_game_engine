@@ -4,6 +4,11 @@
 /// 画面の上の技の奥行きと向きの中身。ゲームは呼ばない。
 pub mod Scene3d.Internal.ScreenInputs {
 
+    /// 場面で材質の映り込み ScreenSpace を切るか（PostStack の画質が Low の場面。画面の上の技の入力が無い場面は切らない）。
+    // WhyNot: PostStack の無い場面でも切る口を足さない — 画質は PostStack の値で、場面の欄を足すと pub が増える。
+    pub def reflectionsOff(scene: Scene3d.Scene3dCmd): Bool =
+        scene#screenInputs |> Option.exists(i -> not Scene3d.screenInputsFieldsOf(i)#reflections)
+
     /// 奥行きの絵の range（目からの距離 / range を 0..1 で書く）。far の面の一番遠い隅までの距離（lens shift で隅が外へ出る分を含む）。
     // WhyNot: range を far にしない — 奥行きの絵は目からの距離で、far の面は目の向きの奥行きなので、画面の隅の物が far の手前で 1.0 に切られ、何も無い画素と見分けがつかない。
     pub def depthRangeOf(camera: Camera3d.Camera3d, size: Vec2.Vec2): Float64 =

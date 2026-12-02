@@ -210,32 +210,32 @@ pub mod ShaderGen.Wgsl {
         "    let pv = (view * vec4f(p, 1.0)).xyz;\n" +
         "    let nv = normalize((view * vec4f(n, 0.0)).xyz);\n" +
         "    let r = reflect(normalize(pv), nv);\n" +
-        "    let away = smoothstep(0.0, 0.3, -r.z);\n" +
-        "    if (roughness > 0.3 || away <= 0.0) { return vec4f(0.0); }\n" +
+        "    let away = smoothstep(0.0, ${ScreenEffects3d.Internal.ssrAwayFade()}, -r.z);\n" +
+        "    if (roughness > ${ScreenEffects3d.Internal.ssrMaxRoughness()} || away <= 0.0) { return vec4f(0.0); }\n" +
         "    let meter = inverseSqrt(max(inverseUnits2, 1e-12));\n" +
         "    let size = vec2f(textureDimensions(uOpaqueCopy, 0));\n" +
         "    var t = 0.0;\n" +
-        "    var stride = 0.3 * meter;\n" +
-        "    for (var k = 0; k < 16; k++) {\n" +
+        "    var stride = ${ScreenEffects3d.Internal.ssrFirstStride()} * meter;\n" +
+        "    for (var k = 0; k < ${ScreenEffects3d.Internal.ssrSteps()}; k++) {\n" +
         "        let prevT = t;\n" +
         "        t += stride;\n" +
         "        let probe = sg_ssrProbe(t, pv, r, proj, size);\n" +
         "        if (probe.w < 0.0) { return vec4f(0.0); }\n" +
-        "        if (probe.z > probe.w && probe.w < 60000.0 && probe.z - probe.w < 0.5 * meter + stride) {\n" +
+        "        if (probe.z > probe.w && probe.w < 60000.0 && probe.z - probe.w < ${ScreenEffects3d.Internal.ssrThickness()} * meter + stride) {\n" +
         "            var lo = prevT;\n" +
         "            var hi = t;\n" +
-        "            for (var j = 0; j < 4; j++) {\n" +
+        "            for (var j = 0; j < ${ScreenEffects3d.Internal.ssrRefineSteps()}; j++) {\n" +
         "                let mid = 0.5 * (lo + hi);\n" +
         "                let m = sg_ssrProbe(mid, pv, r, proj, size);\n" +
         "                if (m.w >= 0.0 && m.z > m.w) { hi = mid; } else { lo = mid; }\n" +
         "            }\n" +
         "            let end = sg_ssrProbe(hi, pv, r, proj, size);\n" +
-        "            let edge = smoothstep(0.0, 0.1, min(min(end.x, 1.0 - end.x), min(end.y, 1.0 - end.y)));\n" +
-        "            let reach = 1.0 - smoothstep(0.75, 1.0, f32(k) / 16.0);\n" +
+        "            let edge = smoothstep(0.0, ${ScreenEffects3d.Internal.ssrEdgeFade()}, min(min(end.x, 1.0 - end.x), min(end.y, 1.0 - end.y)));\n" +
+        "            let reach = 1.0 - smoothstep(${ScreenEffects3d.Internal.ssrReachFade()}, 1.0, f32(k) / ${ScreenEffects3d.Internal.ssrSteps()}.0);\n" +
         "            let color = textureSampleLevel(uOpaqueCopy, uOpaqueCopySampler, vec2f(end.x, 1.0 - end.y), 0.0).rgb;\n" +
         "            return vec4f(color, edge * reach * away);\n" +
         "        }\n" +
-        "        stride *= 1.2;\n" +
+        "        stride *= ${ScreenEffects3d.Internal.ssrStrideGrowth()};\n" +
         "    }\n" +
         "    return vec4f(0.0);\n" +
         "}\n"

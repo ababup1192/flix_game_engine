@@ -231,7 +231,7 @@ pub mod Scene3d {
     pub type alias NormalLayer = { strength = Float64, tiling = Float64, scroll = Vec2.Vec2 }
 
     /// 材質の映り込みの元。EnvironmentMap = 環境マップ（無ければ空の色）・ScreenSpace = 不透明の写しの上で反射の線を辿り、当たらない所だけ環境マップへ戻す。
-    pub enum Reflections with Eq {
+    pub enum Reflections with Eq, ToString {
         case EnvironmentMap
         case ScreenSpace
     }
@@ -777,9 +777,10 @@ pub mod Scene3d {
     pub type alias ScreenInputs = ScreenInputsData
 
     /// ScreenInputs の中身。depth = 奥行きの Pass の名前（R32Float・赤が目からの距離 / depthRange）・depthRange = その range（Scene3d.Internal.ScreenInputs.depthRangeOf）・
-    /// ambientOcclusion = SSAO の値（None なら掛けない）・show = 場面の色の代わりに出す内側の絵（PostStack.DebugView）。
+    /// ambientOcclusion = SSAO の値（None なら掛けない）・show = 場面の色の代わりに出す内側の絵（PostStack.DebugView）・
+    /// reflections = 材質の映り込み ScreenSpace を辿るか（偽なら環境マップのまま。PostStack の画質が Low の時に偽）。
     pub type alias ScreenInputsFields = { depth = String, depthRange = Float64, ambientOcclusion = Option[ScreenEffects3d.AmbientOcclusion],
-                                          show = Option[ScreenEffects3d.ScreenDebug] }
+                                          show = Option[ScreenEffects3d.ScreenDebug], reflections = Bool }
 
     /// 画面の上の技の入力を作る（PostStack が奥行きを描く場面に入れる。ゲームは呼ばない — PostStack.withAmbientOcclusion を使う）。
     pub def screenInputs(fields: ScreenInputsFields): ScreenInputs = ScreenInputsData.ScreenInputsData(fields)

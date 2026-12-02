@@ -222,7 +222,7 @@ mod Render3d.TestShaderLibrary {
                         billboards = board() :: Nil, spotLights = shadowSpot() :: Nil | mixed };
         let lamp = { position = Vec3.v3(0.0, 1.0, 0.0), color = { r = 1.0, g = 1.0, b = 1.0 }, intensity = 1.0, range = 10.0 };
         let shadowed = { pointLights = lamp :: Nil | grouped } |> Scene3d.withPointShadows({ maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() });
-        let ao = { screenInputs = Some(Scene3d.screenInputs({ depth = "d", depthRange = 10.0, ambientOcclusion = Some(ScreenEffects3d.ambientOcclusion()), show = None })) | grouped };
+        let ao = { screenInputs = Some(Scene3d.screenInputs({ depth = "d", depthRange = 10.0, ambientOcclusion = Some(ScreenEffects3d.ambientOcclusion()), show = None, reflections = true })) | grouped };
         grouped :: Scene3d.withPsx(Scene3d.psxPreset(), grouped) :: shadowed :: depth(grouped) :: ao :: Nil
 
     /// 表 table だけを引く描き手で場面 all を target へ描いた時の (標準エラー, instanced の draw の数)。

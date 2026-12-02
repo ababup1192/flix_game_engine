@@ -8,7 +8,7 @@ mod Render3d.TestScreenPasses {
 
     def inputs(show: Bool): Scene3d.ScreenInputs =
         Scene3d.screenInputs({ depth = "d", depthRange = 10.0, ambientOcclusion = Some(ScreenEffects3d.ambientOcclusion()),
-                               show = if (show) Some(ScreenEffects3d.ScreenDebug.AmbientOcclusion) else None })
+                               show = if (show) Some(ScreenEffects3d.ScreenDebug.AmbientOcclusion) else None, reflections = true })
 
     @Test
     def testAmbientOcclusionKeyIsAo(): Unit \ Assert =
@@ -37,7 +37,7 @@ mod Render3d.TestScreenPasses {
 
     @Test
     def testNoAmbientOcclusionHasNoPasses(): Unit \ Assert =
-        let none = Scene3d.screenInputs({ depth = "d", depthRange = 10.0, ambientOcclusion = None, show = None });
+        let none = Scene3d.screenInputs({ depth = "d", depthRange = 10.0, ambientOcclusion = None, show = None, reflections = true });
         Assert.assertEq(expected = 0, List.length(Render3d.ScreenPasses.passesOf(none)))
 
     // ── texture と sampler の約束（WebGL2 の MAX_TEXTURE_IMAGE_UNITS・WebGPU の maxSampledTexturesPerShaderStage と maxSamplersPerShaderStage はどれも 16） ──

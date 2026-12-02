@@ -239,7 +239,7 @@ pub mod PostStack.Internal.Passes {
         let show = if (f#debugView == DebugView.AmbientOcclusion) Some(ScreenEffects3d.ScreenDebug.AmbientOcclusion) else None;
         match (far, largestAt) {
             case (Some(d), Some(i)) =>
-                withScreenInputsAt(i, Scene3d.screenInputs({ depth = d#name, depthRange = d#range, ambientOcclusion = f#ambientOcclusion, show = show }), world)
+                withScreenInputsAt(i, Scene3d.screenInputs({ depth = d#name, depthRange = d#range, ambientOcclusion = f#ambientOcclusion, show = show, reflections = match f#quality { case Quality.Low => false case _ => true } }), world)
             case _                  => world
         }
 

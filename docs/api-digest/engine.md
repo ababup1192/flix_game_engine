@@ -1634,7 +1634,7 @@
 - 流れる法線マップの 1 通り。strength = でこぼこの強さ（NormalMap と同じ意味）・tiling = uv の倍率（0 より大きい）・scroll = 1 秒に uv がずれる量（uv × tiling の後に足す）。
   `pub type alias NormalLayer = { strength = Float64, tiling = Float64, scroll = Vec2.Vec2 }`
 - 材質の映り込みの元。EnvironmentMap = 環境マップ（無ければ空の色）・ScreenSpace = 不透明の写しの上で反射の線を辿り、当たらない所だけ環境マップへ戻す。
-  `pub enum Reflections with Eq { case EnvironmentMap case ScreenSpace }`
+  `pub enum Reflections with Eq, ToString { case EnvironmentMap case ScreenSpace }`
 - 材質の中身。spec の Out の色 = 光を当てる前の色・params = spec の Param・
   `pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade], normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64, metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64], texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, decal = Bool, occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset], normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], reflections = Reflections }`
 - 頂点シェーダーが world の頂点を動かす量（Unreal の材質の World Position Offset）。Wind = 風で揺らす。
@@ -1834,7 +1834,7 @@
 - 画面の上の技（SSAO）の入力（閉じた型。作るのは Scene3d.screenInputs）。
   `pub type alias ScreenInputs = ScreenInputsData`
 - ScreenInputs の中身。depth = 奥行きの Pass の名前（R32Float・赤が目からの距離 / depthRange）・depthRange = その range（Scene3d.Internal.ScreenInputs.depthRangeOf）・
-  `pub type alias ScreenInputsFields = { depth = String, depthRange = Float64, ambientOcclusion = Option[ScreenEffects3d.AmbientOcclusion], show = Option[ScreenEffects3d.ScreenDebug] }`
+  `pub type alias ScreenInputsFields = { depth = String, depthRange = Float64, ambientOcclusion = Option[ScreenEffects3d.AmbientOcclusion], show = Option[ScreenEffects3d.ScreenDebug], reflections = Bool }`
 - 画面の上の技の入力を作る（PostStack が奥行きを描く場面に入れる。ゲームは呼ばない — PostStack.withAmbientOcclusion を使う）。
   `pub def screenInputs(fields: ScreenInputsFields): ScreenInputs`
 - s の中身。
@@ -2035,24 +2035,6 @@
   `pub def lightAffectOf(ao: AmbientOcclusion): Float64`
 - 場面の描き先 width × height の画素に対する mask の大きさ（1 画素以上）。
   `pub def maskSizeOf(ao: AmbientOcclusion, width: Int32, height: Int32): (Int32, Int32)`
-- 寄与から引く cos の閾（平らな面の小さな凹凸を数えない）。
-  `pub def bias(): Float64`
-- |Q − P|² に足す小さな値（場面の長さ²）。
-  `pub def epsilon(): Float64`
-- tap の渦の巻き数。
-  `pub def spiralTurns(): Float64`
-- 調べる半径の画素の上限（場面の高さに対する割合。目の前の面で tap が画面の端まで飛ばないように）。
-  `pub def maxRadiusFraction(): Float64`
-- interleaved gradient noise の 3 つの係数（Jimenez 2014）: ign = fract(c × fract(a × x + b × y))。
-  `pub def noiseA(): Float64`
-- `pub def noiseB(): Float64`
-- `pub def noiseC(): Float64`
-- ぼかしの重み（真ん中から 0・1・2 画素）。
-  `pub def blurCenterWeight(): Float64`
-- `pub def blurNearWeight(): Float64`
-- `pub def blurFarWeight(): Float64`
-- ぼかしで外す奥行きの違い（真ん中の奥行きに対する割合）。
-  `pub def blurDepthTolerance(): Float64`
 
 ## ShaderDoc — `engine/src/shader/ShaderDoc.flix`
 - 位置 (u,v) のどちらの軸を読むか。

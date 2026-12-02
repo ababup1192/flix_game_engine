@@ -82,6 +82,13 @@ mod TestPostStackAmbientOcclusion {
         let s = withAo() |> PostStack.withQuality(PostStack.Quality.Auto) |> PostStack.resolveQuality(Display.SizeClass.Small);
         Assert.assertEq(expected = Some((0.5, 6)), PostStack.ambientOcclusionOf(s) |> Option.map(a -> (a#scale, a#taps)))
 
+    /// 画質 Low の PostStack は画面の上の技の入力で材質の映り込み（ScreenSpace）を切り、Medium は切らない。
+    @Test
+    def testLowQualityTurnsOffScreenSpaceReflections(): Unit \ Assert =
+        let offOf = (q: PostStack.Quality) -> screenInputsIn(built(sceneOf(320.0) :: Nil, withAo() |> PostStack.withQuality(q))#plan, "ps_scene")
+            |> List.filterMap(x -> x) |> List.map(i -> not Scene3d.screenInputsFieldsOf(i)#reflections);
+        Assert.assertEq(expected = (true :: Nil, false :: Nil), (offOf(PostStack.Quality.Low), offOf(PostStack.Quality.Medium)))
+
     // ── post.json ──
 
     @Test
