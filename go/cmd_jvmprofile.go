@@ -85,19 +85,30 @@ func parseJvmProfileArgs(args []string) (jvmProfileOptions, error) {
 func jvmProfileEnv(env []string, outAbs string, interval time.Duration) []string {
 	flags := fmt.Sprintf("-XX:StartFlightRecording=filename=%s,settings=profile,jdk.ExecutionSample#period=%dms -XX:FlightRecorderOptions=stackdepth=256 -Xlog:jfr+startup=off",
 		filepath.Join(outAbs, "rec-%p.jfr"), interval.Milliseconds())
-	out := make([]string, 0, len(env)+1)
-	existing := ""
+	out := make([]string, 0, len(env)+2)
+	existing, headless := "", ""
 	for _, e := range env {
 		if v, ok := strings.CutPrefix(e, "JAVA_TOOL_OPTIONS="); ok {
 			existing = v
 			continue
 		}
+		if v, ok := strings.CutPrefix(e, "HEADLESS_JAVA_OPTS="); ok {
+			headless = v
+			continue
+		}
 		out = append(out, e)
 	}
+	// WhyNot: JAVA_TOOL_OPTIONS だけに頼らない — mk/game.mk の HEADLESS_RUN（make render ほか）はこれを "-Djava.awt.headless=true" で
+	// 置き換えるので、描き出しの JVM には旗が届かない。bin/headless-run が java の旗へ足す HEADLESS_JAVA_OPTS にも同じ物を渡す。
+	// 同じ filename を 2 度指しても JFR は 1 つのファイルへ書くので、標本は倍にならない。
+	opts := flags
 	if existing != "" {
-		flags = existing + " " + flags
+		opts = existing + " " + flags
 	}
-	return append(out, "JAVA_TOOL_OPTIONS="+flags)
+	if headless != "" {
+		flags = headless + " " + flags
+	}
+	return append(out, "JAVA_TOOL_OPTIONS="+opts, "HEADLESS_JAVA_OPTS="+flags)
 }
 
 // withoutJavaToolOptions は env から JAVA_TOOL_OPTIONS を外す。
