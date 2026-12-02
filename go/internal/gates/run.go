@@ -33,6 +33,8 @@ type Runner struct {
 	FailFast bool
 	// Jobs は同時に流す門の上限（1 以下で順番）。
 	Jobs int
+	// Load は機械のロードアベレージ（nil なら混みを知らせない）。
+	Load func() (float64, bool)
 	// Results は流した順の結果（ledgerから使った物も入る）。
 	Results []Result
 }
@@ -143,6 +145,13 @@ func (r *Runner) Run(gates []Gate, note string, extra []string, dryRun bool) int
 	if note != "" {
 		fmt.Fprintln(r.Out, note)
 	}
+	busyAtStart := ""
+	if !dryRun {
+		busyAtStart = r.busyNote()
+		if busyAtStart != "" {
+			fmt.Fprintln(r.Out, busyAtStart)
+		}
+	}
 	if dryRun {
 		for _, g := range gates {
 			fmt.Fprintln(r.Out, ShellLine(g.MakeLine(extra)))
@@ -207,6 +216,9 @@ func (r *Runner) Run(gates []Gate, note string, extra []string, dryRun bool) int
 				}
 			}
 		}
+	}
+	if busyAtStart != "" {
+		fmt.Fprintln(r.Out, "[verify] 始めた時に機械が混んでいました（秒は目安より長く出ています）")
 	}
 	if len(failed) > 0 {
 		fmt.Fprintf(r.Out, "[verify] 赤: %s\n", strings.Join(failed, " "))
