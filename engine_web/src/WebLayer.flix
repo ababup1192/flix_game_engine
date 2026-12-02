@@ -20,6 +20,7 @@ pub mod WebLayer {
     import fge.web.webgpu.BrowserWebGpu
     import fge.webgpu.BindGroupLayout
     import fge.webgpu.WebGpu
+    import java.lang.System
     import java.lang.Throwable
 
     /// ブラウザ版の開発の道具の組。頁の URL のクエリを始まりの名前と引数として読む（読み方は App.DevTools.browser）。
@@ -84,6 +85,8 @@ pub mod WebLayer {
         else withProject3dPage(rootDir, f)
 
     def withProject3dPage(rootDir: String, f: Unit -> a \ ef): a \ ef - Platform.Services - LoadProgress + IO + Fs.FileRead =
+        // 3D の描き手は環境変数を持たないブラウザでも System の property で試しの旗を読む（Render3d.GpuSpans.isShadowCacheOff）。
+        if (Browser.isShadowCacheOff()) discard System.setProperty("fge.shadowCacheOff", "1") else ();
         WebLayer.Internal.GlbWorker.warmUp();
         let config = loadBootConfigOrBug(rootDir);
         let shaders = WebLayer.Internal.WebShaderLibrary.provider();

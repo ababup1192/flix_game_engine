@@ -1001,7 +1001,7 @@ pub mod Render3dShaders {
         case Render3d.ShaderSourceKey.MeshVertex(skinned)       =>
             Some(if (skinned) Render3dGlsl.skinnedMeshVertexSource() else Render3dGlsl.meshVertexSource())
         case Render3d.ShaderSourceKey.MaterialVertex(k)         =>
-            Some(Render3dGlsl.materialVertexSourceOf({ skinned = k#skinned, uv = k#uv, lightmap = k#lightmap }, k#psx, k#wind))
+            Some(Render3dGlsl.materialVertexSourceTinted({ skinned = k#skinned, uv = k#uv, lightmap = k#lightmap }, k#psx, k#wind, k#tint))
         case Render3d.ShaderSourceKey.MaterialFragmentTemplate(kind, readsTextures) => Some(Render3dGlsl.materialFragmentTemplate(kind, readsTextures))
         // WhyNot: OpaqueCopyMs の GLSL を作らない — 標本つきの奥行きを読む版は WGSL だけで、GL は標本を blit でまとめてから OpaqueCopy を読む（WebGL2 に sampler2DMS が無い）。
         case Render3d.ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyMs) => None
@@ -1025,7 +1025,9 @@ pub mod Render3dShaders {
         case Render3d.ShaderSourceKey.BlitVertex                => None
         case Render3d.ShaderSourceKey.BlitFragment              => None
         case Render3d.ShaderSourceKey.MeshVertex(_)             => None
-        case Render3d.ShaderSourceKey.MaterialVertex(k)         => Some(Render3dWgsl.materialVertexSourceOf(k#uv, k#lightmap, k#skinned, k#psx, k#wind))
+        // WhyNot: 頂点の tint の版の WGSL を作らない — 繋ぐ時に頂点の tint を作るのは GL の描き手だけ（Render3d.ScenePlan.freshGlPlanner）。
+        case Render3d.ShaderSourceKey.MaterialVertex(k)         =>
+            if (k#tint) None else Some(Render3dWgsl.materialVertexSourceOf(k#uv, k#lightmap, k#skinned, k#psx, k#wind))
         case Render3d.ShaderSourceKey.MaterialFragmentTemplate(kind, readsTextures) => Some(Render3dWgsl.materialFragmentTemplate(kind, readsTextures))
         case Render3d.ShaderSourceKey.ScreenPassFragment(kind)  =>
             Some(ShaderAst.Wgsl.fragment(Render3d.ScreenPasses.fragment(kind, Render3d.ScreenPasses.wgslBindingsOf(kind) :: Nil)))

@@ -8,7 +8,7 @@
 ///   3. 面 = |d.x| ≥ |d.y| かつ |d.x| ≥ |d.z| なら X・ほかに |d.y| ≥ |d.z| なら Y・ほかは Z（成分が 0 以上なら + の面。番号は basisOf）。
 ///      along = d·F・rx = d·R・uy = d·U（basisOf の向き）。along ≤ near なら 1。
 ///   4. refDepth = (A − B / max(along − bias, near)) × 0.5 + 0.5・真ん中の画素 = clamp(floor((s × (rx, uy) / along × 0.5 + 0.5) × S), 0, S − 1)。
-///   5. PCF は (x + dx, y + dy) を 0..S − 1 に寄せてから面の原点（tileOriginOf）を足し、refDepth ≤ 地図の値 の数を数える。
+///   5. PCF は (x + dx, y + dy) を 0..S − 1 に寄せてから、layer（灯りの slot × 6 + 面。uPointShadowAtlas.y = 灯り 1 本の面の数）の地図を読み、refDepth ≤ 地図の値 の数を数える。
 ///      影の割合 = 1 − strength × (1 − 数 / (2 pcf + 1)²)。
 // WhyNot: LightModel3d の木（ScalarExpr・Vec3Expr）に足さない — 木は整数・床関数・面の選び・地図を読むループを持たない。
 //   足すと光の式の 3 つの出口と使わない文の落とし方が全部それを扱うことになり、木を読む人の範囲が広がる。
@@ -304,7 +304,7 @@ pub mod LightModel3d.PointShadowCodegen {
         gpuProgram(Dialect.Glsl, program()) +
         "}\n"
 
-    /// WGSL の fn r3d_pointShadowLit(i, p, g, n) -> f32（場面の値は r3d と r3dLight の欄。atlas の行は読む時だけ高さ − 1 − 行 に返す）。
+    /// WGSL の fn r3d_pointShadowLit(i, p, g, n) -> f32（場面の値は r3d と r3dLight の欄。面の行は読む時だけ一辺 − 1 − 行 に返す）。
     pub def toWgsl(): String =
         "fn r3d_pointShadowLit(i: i32, p: vec3f, g: vec3f, n: vec3f) -> f32 {\n" +
         "    let shadowed = r3dLight.uPointShadow[i];\n" +
@@ -361,7 +361,7 @@ pub mod LightModel3d.PointShadowCodegen {
         "        rx = ${gpuText(dialect, row#right)};\n" +
         "        uy = ${gpuText(dialect, row#up)};\n"
 
-    // WhyNot: 周りの画素を atlas の画素で端へ寄せない — 面の塊の外へ出ると隣の面の深度を読む。面の中（0..S − 1）で寄せてから原点を足す。
+    // WhyNot: 周りの画素を寄せずに読まない — layer の外へ出た画素は GL と WebGPU で値が決まらず、CPU の描き手が面の中（0..S − 1）へ寄せた画素の組を読むのとずれる。
     def gpuCountLit(dialect: Dialect, x: String, y: String, refDepth: String, tile: String): String =
         let strength = gpuText(dialect, Expr.In(Input.Strength));
         match dialect {
@@ -369,16 +369,14 @@ pub mod LightModel3d.PointShadowCodegen {
                 "    int size = int(${tile});\n" +
                 "    ivec2 last = ivec2(size - 1);\n" +
                 "    ivec2 center = clamp(ivec2(floor((vec2(${x}, ${y}) * 0.5 + 0.5) * ${tile})), ivec2(0), last);\n" +
-                "    int slot = int(shadowed.x);\n" +
-                "    int columns = int(uPointShadowAtlas.y);\n" +
-                "    ivec2 origin = ivec2((slot % columns) * 3 * size + (face % 3) * size, (slot / columns) * 2 * size + (face / 3) * size);\n" +
+                "    int layer = int(shadowed.x) * int(uPointShadowAtlas.y) + face;\n" +
                 "    int pcf = int(uPointShadowAtlas.w);\n" +
                 "    int lit = 0;\n" +
                 "    int total = 0;\n" +
                 "    for (int dy = -pcf; dy <= pcf; dy++) {\n" +
                 "        for (int dx = -pcf; dx <= pcf; dx++) {\n" +
-                "            ivec2 t = origin + clamp(center + ivec2(dx, dy), ivec2(0), last);\n" +
-                "            if (${refDepth} <= texelFetch(uPointShadowMap, t, 0).r) lit++;\n" +
+                "            ivec2 t = clamp(center + ivec2(dx, dy), ivec2(0), last);\n" +
+                "            if (${refDepth} <= texelFetch(uPointShadowMap, ivec3(t, layer), 0).r) lit++;\n" +
                 "            total++;\n" +
                 "        }\n" +
                 "    }\n" +
@@ -388,17 +386,14 @@ pub mod LightModel3d.PointShadowCodegen {
                 "    let size = i32(${tile});\n" +
                 "    let last = vec2i(size - 1);\n" +
                 "    let center = clamp(vec2i(floor((vec2f(${x}, ${y}) * 0.5 + 0.5) * ${tile})), vec2i(0), last);\n" +
-                "    let slot = i32(shadowed.x);\n" +
-                "    let columns = i32(r3dLight.uPointShadowAtlas.y);\n" +
-                "    let origin = vec2i((slot % columns) * 3 * size + (face % 3) * size, (slot / columns) * 2 * size + (face / 3) * size);\n" +
+                "    let layer = i32(shadowed.x) * i32(r3dLight.uPointShadowAtlas.y) + face;\n" +
                 "    let pcf = i32(r3dLight.uPointShadowAtlas.w);\n" +
-                "    let top = i32(textureDimensions(uPointShadowMap, 0).y) - 1;\n" +
                 "    var lit = 0;\n" +
                 "    var total = 0;\n" +
                 "    for (var dy = -pcf; dy <= pcf; dy++) {\n" +
                 "        for (var dx = -pcf; dx <= pcf; dx++) {\n" +
-                "            let t = origin + clamp(center + vec2i(dx, dy), vec2i(0), last);\n" +
-                "            if (${refDepth} <= textureLoad(uPointShadowMap, vec2i(t.x, top - t.y), 0)) { lit++; }\n" +
+                "            let t = clamp(center + vec2i(dx, dy), vec2i(0), last);\n" +
+                "            if (${refDepth} <= textureLoad(uPointShadowMap, vec2i(t.x, last.y - t.y), layer, 0)) { lit++; }\n" +
                 "            total++;\n" +
                 "        }\n" +
                 "    }\n" +

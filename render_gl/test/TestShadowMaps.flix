@@ -44,19 +44,19 @@ mod Render3d.TestShadowMaps {
     /// 同じ一辺の地図は、場面をまたいでも同じ prepare の中で何枚目かの番号で分かれる（一辺が違えば 0 から）。
     @Test
     def testSameSizeAcrossScenesGetsNextOrdinal(): Unit \ {Assert, IO} =
-        let uses = ShadowMaps.assign(planner(), (spotPlan(64, 0, 0) :: Nil) :: (spotPlan(64, 0, 0) :: spotPlan(128, 0, 1) :: Nil) :: Nil);
+        let uses = ShadowMaps.assign(planner(), ShadowMaps.fresh(), 0i64, (spotPlan(64, 0, 0) :: Nil) :: (spotPlan(64, 0, 0) :: spotPlan(128, 0, 1) :: Nil) :: Nil);
         Assert.assertEq(expected = ((64, 0) :: Nil) :: ((64, 1) :: (128, 0) :: Nil) :: Nil, keysOf(uses))
 
     /// 上限を超える一辺は上限の一辺の鍵で描く。
     @Test
     def testOversizedMapUsesTheLimit(): Unit \ {Assert, IO} =
-        let uses = quietly(() -> ShadowMaps.assign(planner(), (spotPlan(Scene3d.maxShadowMapSize() * 2, 0, 0) :: Nil) :: Nil));
+        let uses = quietly(() -> ShadowMaps.assign(planner(), ShadowMaps.fresh(), 0i64, (spotPlan(Scene3d.maxShadowMapSize() * 2, 0, 0) :: Nil) :: Nil));
         Assert.assertEq(expected = ((Scene3d.maxShadowMapSize(), 0) :: Nil) :: Nil, keysOf(uses))
 
     /// スポットの pcfRadius は上限で頭打ちにし、負は 0 にする。
     @Test
     def testSpotPcfIsClamped(): Unit \ {Assert, IO} =
-        let uses = quietly(() -> ShadowMaps.assign(planner(), (spotPlan(64, Scene3d.maxShadowPcfRadius() + 3, 0) :: spotPlan(32, -2, 1) :: Nil) :: Nil));
+        let uses = quietly(() -> ShadowMaps.assign(planner(), ShadowMaps.fresh(), 0i64, (spotPlan(64, Scene3d.maxShadowPcfRadius() + 3, 0) :: spotPlan(32, -2, 1) :: Nil) :: Nil));
         Assert.assertEq(expected = (Scene3d.maxShadowPcfRadius() :: 0 :: Nil) :: Nil, uses |> List.map(List.map(pcfOf)))
 
     // ── 寿命 ──
@@ -90,4 +90,63 @@ mod Render3d.TestShadowMaps {
         discard ShadowMaps.ensure(table, recordingAllocator(log), 1i64, ShadowMaps.keyOf(64, 0));
         discard ShadowMaps.sweep(table, recordingAllocator(log), 2i64 + Render3d.idleTargetFrames());
         Assert.assertTrue(ShadowMaps.ensure(table, recordingAllocator(log), 3i64 + Render3d.idleTargetFrames(), ShadowMaps.keyOf(64, 0)))
+
+    // ── 点光源の layer の塊の置き方 ──
+
+    def lampAt(x: Float64): Scene3d.PointLight = { position = Vec3.v3(x, 1.0, 0.0), color = { r = 1.0, g = 1.0, b = 1.0 }, intensity = 1.0, range = 10.0 }
+
+    /// 影を落とす灯り 2 本（x = −1 と 1）の atlas（slot 0・1）。
+    def twoLampAtlas(): Scene3d.PointShadows.Atlas =
+        let scene = { pointLights = lampAt(-1.0) :: lampAt(1.0) :: Nil | Render3d.FakeGl.sceneOf(Scene3d.meshInstance(Render3d.FakeGl.plainTriangle(), Mat4.identity()) :: Nil) }
+            |> Scene3d.withPointShadows({ maxShadowedLights = 2, mapSize = 32 | Scene3d.pointShadowMap() });
+        match Scene3d.PointShadows.atlasOf(Scene3d.pickLights(scene)) {
+            case Some(a) => a
+            case None    => bug!("atlas が無い")
+        }
+
+    def blocksOf(a: Scene3d.PointShadows.Atlas): List[(Float64, Int32)] = a#lights |> List.map(l -> (l#position#x, l#slot))
+
+    /// 灯りの並びが入れ替わっても、同じ灯りは同じ塊に置く。
+    @Test
+    def testSwappedLightsKeepTheirBlocks(): Unit \ {Assert, IO} =
+        let atlas = twoLampAtlas();
+        let swapped = { lights = atlas#lights |> List.reverse |> List.mapWithIndex((i, l) -> { slot = i | l }) | atlas };
+        let table = ShadowMaps.fresh();
+        let key = ShadowMaps.atlasKeyOf(atlas#tileSize, ShadowMaps.layerCountOfAtlas(atlas), 0);
+        let before = blocksOf(ShadowMaps.placeLights(table, 1i64, key, atlas)) |> Sort.sortStable;
+        let after = blocksOf(ShadowMaps.placeLights(table, 2i64, key, swapped)) |> Sort.sortStable;
+        Assert.assertEq(expected = before, after)
+
+    /// 新しい灯りは、今のコマで置いた灯りの塊を奪わない。
+    @Test
+    def testNewLightDoesNotTakeTheBlockOfAPlacedLight(): Unit \ {Assert, IO} =
+        let atlas = twoLampAtlas();
+        let table = ShadowMaps.fresh();
+        let key = ShadowMaps.atlasKeyOf(atlas#tileSize, ShadowMaps.layerCountOfAtlas(atlas), 0);
+        let placed = blocksOf(ShadowMaps.placeLights(table, 1i64, key, atlas)) |> List.map(snd);
+        Assert.assertEq(expected = 2, List.length(List.distinct(placed)))
+
+    /// 塊が全部埋まっている時に新しい灯りが来ても、今のコマの灯りの塊は奪わない（来た灯りの数が上限の時は、前の灯りの塊を使い回す）。
+    @Test
+    def testFullBlocksAreReusedByNewLights(): Unit \ {Assert, IO} =
+        let atlas = twoLampAtlas();
+        let capacity = ShadowMaps.layerCountOfAtlas(atlas) / ShadowMaps.facesPerLight();
+        let table = ShadowMaps.fresh();
+        let key = ShadowMaps.atlasKeyOf(atlas#tileSize, ShadowMaps.layerCountOfAtlas(atlas), 0);
+        discard ShadowMaps.placeLights(table, 1i64, key, atlas);
+        let moved = { lights = atlas#lights |> List.map(l -> { position = { x = l#position#x + 5.0 | l#position } | l }) | atlas };
+        let blocks = blocksOf(ShadowMaps.placeLights(table, 2i64, key, moved)) |> List.map(snd);
+        Assert.assertEq(expected = (2, true), (List.length(List.distinct(blocks)), List.forAll(b -> b >= 0 and b < capacity, blocks)))
+
+    /// 離れて戻った灯りは、その間に塊を取られていなければ同じ塊へ戻る。
+    @Test
+    def testReturningLightKeepsItsBlockWhenFree(): Unit \ {Assert, IO} =
+        let atlas = twoLampAtlas();
+        let table = ShadowMaps.fresh();
+        let key = ShadowMaps.atlasKeyOf(atlas#tileSize, ShadowMaps.layerCountOfAtlas(atlas), 0);
+        let first = blocksOf(ShadowMaps.placeLights(table, 1i64, key, atlas)) |> Sort.sortStable;
+        let alone = { lights = List.take(1, atlas#lights) | atlas };
+        discard ShadowMaps.placeLights(table, 2i64, key, alone);
+        let back = blocksOf(ShadowMaps.placeLights(table, 3i64, key, atlas)) |> Sort.sortStable;
+        Assert.assertEq(expected = first, back)
 }

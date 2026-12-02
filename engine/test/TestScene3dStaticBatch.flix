@@ -230,6 +230,117 @@ mod TestScene3dStaticBatch {
         let b = combined(plainAt(1.0) |> Scene3d.withTint(Color.rgb(0.5, 1.0, 1.0)) :: plainAt(2.0) :: Nil)#mesh;
         Assert.assertFalse(Mesh3d.contentHash(a) == Mesh3d.contentHash(b))
 
+    // ── 頂点ごとの tint（Mesh3d.Internal.withVertexTintsOrBug）──
+
+    def plainMesh(): Mesh3d.Mesh3d = Scene3d.instanceFieldsOf(plainAt(1.0))#mesh
+
+    def tintsOf(r: Float64): Vector[Float64] = Vector#{r, 0.5, 0.25, r, 0.5, 0.25, r, 0.5, 0.25}
+
+    @Test
+    def testVertexTintsAreReadBack(): Unit \ Assert =
+        Assert.assertEq(expected = (None, Some(tintsOf(0.75))),
+            (Mesh3d.Internal.vertexTintsOf(plainMesh()), Mesh3d.Internal.vertexTintsOf(Mesh3d.Internal.withVertexTintsOrBug(tintsOf(0.75), plainMesh()))))
+
+    @Test
+    def testVertexTintsMakeDifferentContent(): Unit \ Assert =
+        Assert.assertFalse(Mesh3d.isSameContent(plainMesh(), Mesh3d.Internal.withVertexTintsOrBug(tintsOf(0.75), plainMesh())))
+
+    @Test
+    def testDifferentVertexTintsMakeDifferentContent(): Unit \ Assert =
+        Assert.assertFalse(Mesh3d.isSameContent(Mesh3d.Internal.withVertexTintsOrBug(tintsOf(0.75), plainMesh()), Mesh3d.Internal.withVertexTintsOrBug(tintsOf(0.5), plainMesh())))
+
+    @Test
+    def testSameVertexTintsMakeSameContent(): Unit \ Assert =
+        Assert.assertTrue(Mesh3d.isSameContent(Mesh3d.Internal.withVertexTintsOrBug(tintsOf(0.75), plainMesh()), Mesh3d.Internal.withVertexTintsOrBug(tintsOf(0.75), plainMesh())))
+
+    // ── 頂点の tint で繋ぐ（CombineMode の vertexTints）──
+
+    def tintMode(): Scene3d.StaticBatch.CombineMode = { vertexTints = true, sharedShapes = false }
+
+    def planWith(mode: Scene3d.StaticBatch.CombineMode, items: List[Scene3d.Instance3d]): Vector[PlanEntry] =
+        let all = List.toVector(items);
+        Scene3d.StaticBatch.planFromKeysWith(mode, Vector.map(Scene3d.StaticBatch.keysWith(mode), all), all)
+
+    def combinedWith(items: List[Scene3d.Instance3d]): Scene3d.InstanceFields =
+        Scene3d.instanceFieldsOf(Scene3d.StaticBatch.combineWith(tintMode(), items))
+
+    @Test
+    def testVertexTintsJoinTexturedTintsIntoOneUnit(): Unit \ Assert =
+        let red = Color.rgb(1.0, 0.5, 0.5);
+        let items = texturedAt(1.0, red) :: texturedAt(2.0, white()) :: texturedAt(3.0, red) :: Nil;
+        Assert.assertEq(expected = "c3" :: Nil, shapeOf(planWith(tintMode(), items)))
+
+    @Test
+    def testFalseFlagsKeepThePlan(): Unit \ Assert =
+        let red = Color.rgb(1.0, 0.5, 0.5);
+        let items = texturedAt(1.0, red) :: texturedAt(2.0, white()) :: texturedAt(3.0, red) :: Nil;
+        Assert.assertEq(expected = shapeOf(Scene3d.StaticBatch.planOf(items)), shapeOf(planWith({ vertexTints = false, sharedShapes = false }, items)))
+
+    @Test
+    def testMixedTintsGoToVerticesAndPlacementIsWhite(): Unit \ Assert =
+        let red = Color.rgb(1.0, 0.5, 0.5);
+        let f = combinedWith(texturedAt(1.0, red) :: texturedAt(2.0, white()) :: Nil);
+        let half = Texture3d.srgbToLinear(0.5);
+        let expected = Vector#{1.0, half, half, 1.0, half, half, 1.0, half, half, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0};
+        Assert.assertEq(expected = (Some(expected), (1.0, 1.0, 1.0)), (Mesh3d.Internal.vertexTintsOf(f#mesh), (f#tint#r, f#tint#g, f#tint#b)))
+
+    @Test
+    def testSameTintsKeepTheOldShape(): Unit \ Assert =
+        let red = Color.rgb(1.0, 0.5, 0.5);
+        let f = combinedWith(texturedAt(1.0, red) :: texturedAt(2.0, red) :: Nil);
+        Assert.assertEq(expected = (None, (1.0, 0.5, 0.5)), (Mesh3d.Internal.vertexTintsOf(f#mesh), (f#tint#r, f#tint#g, f#tint#b)))
+
+    @Test
+    def testVertexTintsKeepVertexColorsUnbaked(): Unit \ Assert =
+        let red = Color.rgb(1.0, 0.5, 0.5);
+        Assert.assertEq(expected = Some(1.0), Vector.nth(1, Mesh3d.colors(combinedWith(texturedAt(1.0, red) :: texturedAt(2.0, white()) :: Nil)#mesh)))
+
+    @Test
+    def testVertexTintsSplitContentKey(): Unit \ Assert =
+        let red = Color.rgb(1.0, 0.5, 0.5);
+        let blue = Color.rgb(0.5, 0.5, 1.0);
+        let a = combinedWith(texturedAt(1.0, red) :: texturedAt(2.0, white()) :: Nil)#mesh;
+        let b = combinedWith(texturedAt(1.0, blue) :: texturedAt(2.0, white()) :: Nil)#mesh;
+        Assert.assertFalse(Mesh3d.contentHash(a) == Mesh3d.contentHash(b))
+
+    @Test
+    def testPlainItemsStillBakeWithVertexTints(): Unit \ Assert =
+        let half = Color.rgb(0.5, 0.5, 0.5);
+        let f = combinedWith(triAt(1.0, 0.0, half) |> Scene3d.withTint(half) :: plainAt(2.0) :: Nil);
+        Assert.assertEq(expected = None, Mesh3d.Internal.vertexTintsOf(f#mesh))
+
+    // ── 2 回以上使う小さな形も繋ぐ（CombineMode の sharedShapes）──
+
+    def sharedMode(): Scene3d.StaticBatch.CombineMode = { vertexTints = false, sharedShapes = true }
+
+    /// 形 mesh を xs の位置に置いた物。
+    def placedAt(mesh: Mesh3d.Mesh3d, xs: List[Float64]): List[Scene3d.Instance3d] =
+        xs |> List.map(x -> Scene3d.meshInstance(mesh, Mat4.translate(Vec3.v3(x, 0.0, 0.0))))
+
+    @Test
+    def testSharedSmallShapeIsCombined(): Unit \ Assert =
+        let items = placedAt(plainMesh(), 1.0 :: 2.0 :: 3.0 :: Nil) ::: plainAt(5.0) :: Nil;
+        Assert.assertEq(expected = "c4" :: Nil, shapeOf(planWith(sharedMode(), items)))
+
+    @Test
+    def testSharedShapeStaysInstancedWithoutTheFlag(): Unit \ Assert =
+        let items = placedAt(plainMesh(), 1.0 :: 2.0 :: 3.0 :: Nil) ::: plainAt(5.0) :: Nil;
+        Assert.assertEq(expected = "1" :: "1" :: "1" :: "1" :: Nil, shapeOf(planWith({ vertexTints = false, sharedShapes = false }, items)))
+
+    /// 使う回数 × 頂点の数が 4096 以下の形は繋ぎ、超える形は繋がない（頂点 1365 × 3 回 = 4095・1368 × 3 回 = 4104）。
+    @Test
+    def testSharedShapeLimitIsUsesTimesVertices(): Unit \ Assert =
+        let mesh = (count: Int32) -> Scene3d.instanceFieldsOf(bigAt(count, 0.0))#mesh;
+        let inside = placedAt(mesh(1365), 1.0 :: 2.0 :: 3.0 :: Nil);
+        let outside = placedAt(mesh(1368), 1.0 :: 2.0 :: 3.0 :: Nil);
+        Assert.assertEq(expected = ("c3" :: Nil, "1" :: "1" :: "1" :: Nil), (shapeOf(planWith(sharedMode(), inside)), shapeOf(planWith(sharedMode(), outside))))
+
+    /// 2 回使う頂点 2046 の形（4092）は繋ぐ。
+    @Test
+    def testSharedShapeUsedTwiceUnderTheLimit(): Unit \ Assert =
+        let mesh = Scene3d.instanceFieldsOf(bigAt(2046, 0.0))#mesh;
+        Assert.assertEq(expected = "c2" :: Nil, shapeOf(planWith(sharedMode(), placedAt(mesh, 1.0 :: 2.0 :: Nil))))
+
     // ── 鍵の同じ違う中身（make hash-collide-check で鍵を絞ると、ここでぶつかる）──
 
     /// 色 k の材質（木が k ごとに違う）。

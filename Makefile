@@ -23,7 +23,7 @@ FLIX_TEST := $(CURDIR)/bin/flix
 
 # 全パッケージ共通のバージョン (lockstep)。sync 先ディレクトリ名や release の
 # asset 名に使う。make bump FROM=x TO=y で各 flix.toml と一緒に上げる。
-VERSION := 0.124.0
+VERSION := 0.125.0
 
 # engine は契約層 (依存ゼロ)。render_gl / engine_world / engine_tools はその上に載る層。
 ENGINE_DIR       := engine
@@ -592,6 +592,16 @@ webgpu-check-same: webgpu-check-web ### | PC とブラウザの門を同じ機�
 	done; \
 	[ -z "$$bad" ] || { echo "[webgpu-check-same] 違う:$$bad"; exit 1; }; \
 	echo "[webgpu-check-same] OK"
+
+# 点光源の影の面の持ち越し（前のコマと中身が同じ面の pass を積まない）が、毎コマ全部描いた絵と GL・WebGPU の両方で 0 px か、
+# 持ち越す回で面を省き切った回では省いていないか（空振りでない事）を、bench/webgpu_v2 の carry の行だけで見る。matDepth など別の場面の比べは流さない。
+SHADOW_CARRY_LOG ?= build/shadow-carry-check.log
+.PHONY: shadow-carry-check
+shadow-carry-check: ### | 点光源の影の持ち越しの比べ（60 コマを持ち越した絵と毎コマ描いた絵で GL・WebGPU とも 0 px・省いた面が 0 でない）。先に make sync-engine-full
+	@mkdir -p $(dir $(SHADOW_CARRY_LOG))
+	@V2_ONLY=carry $(MAKE) --no-print-directory -C bench/webgpu_v2 run > $(SHADOW_CARRY_LOG) 2>&1; code=$$?; \
+	grep -a '\[webgpu-v2\] carry' $(SHADOW_CARRY_LOG) || tail -20 $(SHADOW_CARRY_LOG); \
+	[ $$code -eq 0 ] && echo "[shadow-carry-check] OK" || { echo "[shadow-carry-check] NG ($(SHADOW_CARRY_LOG))"; exit 1; }
 
 # 2D の物理（PhysicsWorld2d）の指紋が PC（JVM）とブラウザ（wasm）で同じかを、bench/physics2d の 4 場面で比べる。重さも同じ行に出る。
 PHYSICS2D_PC_OUT  ?= build/physics2d-same/pc.txt

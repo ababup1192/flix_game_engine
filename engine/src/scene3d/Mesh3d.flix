@@ -10,10 +10,11 @@ pub mod Mesh3d {
     /// 多角形 1 つ: 頂点の列（3 つ以上・凸・外から見て時計回り）と色。
     pub type alias Polygon = { points = List[Vec3.Vec3], color = Color }
 
-    /// 頂点の欄（頂点 i の値は [3i, 3i + 3) の 3 つ）。uvSet = 絵の上の位置とタンジェント（uv の無い形は None）。
+    /// 頂点の欄（頂点 i の値は [3i, 3i + 3) の 3 つ）。uvSet = 絵の上の位置とタンジェント（uv の無い形は None）・
+    /// tints = 頂点ごとの線形の tint（Scene3d.StaticBatch が tint の違う物を 1 つの形につないだ時だけ。Mesh3d.Internal.withVertexTintsOrBug）。
     // WhyNot: 欄を並びの位置で持たない — 骨の重みなどを後から足した時、位置で読む所が全部ずれる。
     type alias Vertices = { positions = Vector[Float64], normals = Vector[Float64], colors = Vector[Float64], skin = Option[SkinWeights],
-                            uvSet = Option[UvSet], uvs2 = Option[Vector[Float64]] }
+                            uvSet = Option[UvSet], uvs2 = Option[Vector[Float64]], tints = Option[Vector[Float64]] }
 
     /// 頂点ごとの uv（[2i, 2i + 2)。(0, 0) が絵の左上・v は絵の下へ増える）とタンジェント（[4i, 4i + 4)。xyz は u が増える向きの単位ベクトル・
     /// w = ±1 で cross(法線, xyz) × w が絵の上（−v）を向く）。
@@ -88,7 +89,7 @@ pub mod Mesh3d {
         // 法線は位置から決まるので鍵に入れない。
         let digest = digestFrom("polygons", positions :: colors :: Nil, indices :: Nil);
         Mesh3dData.Mesh3dData(withDigests(digest, digest, {
-            vertices = { positions = positions, normals = normals, colors = colors, skin = None, uvSet = None, uvs2 = None },
+            vertices = { positions = positions, normals = normals, colors = colors, skin = None, uvSet = None, uvs2 = None, tints = None },
             indices = indices,
             content = digest,
             base = digest,
@@ -121,7 +122,7 @@ pub mod Mesh3d {
                 let (low, high) = boundsOfPositions(positions);
                 let digest = arraysDigestOf(positions, arrays#normals, arrays#colors, arrays#indices, skin);
                 Mesh3dData.Mesh3dData(withDigests(digest, digest, {
-                    vertices = { positions = positions, normals = arrays#normals, colors = arrays#colors, skin = skin, uvSet = None, uvs2 = None },
+                    vertices = { positions = positions, normals = arrays#normals, colors = arrays#colors, skin = skin, uvSet = None, uvs2 = None, tints = None },
                     indices = arrays#indices,
                     content = digest,
                     base = digest,
@@ -229,7 +230,7 @@ pub mod Mesh3d {
                 let skin = Option.map(sw -> { joints = pickRows(sources, 4, sw#joints), weights = pickRows(sources, 4, sw#weights) }, v#skin);
                 let uvs2 = Option.map(pickRows(sources, 2), v#uvs2);
                 let digest = arraysDigestOf(positions, normals, colors, split#indices, skin);
-                withDigests(digest, digest, { vertices = { positions = positions, normals = normals, colors = colors, skin = skin, uvSet = None, uvs2 = uvs2 },
+                withDigests(digest, digest, { vertices = { positions = positions, normals = normals, colors = colors, skin = skin, uvSet = None, uvs2 = uvs2, tints = None },
                   indices = split#indices | r })
             };
         withUvSet({ uvs = uvs, tangents = Tangents.Derived(lazy computeTangents(moved#vertices#positions, moved#vertices#normals, uvs, moved#indices)) }, moved)
@@ -435,12 +436,18 @@ pub mod Mesh3d {
         let count = Vector.length(positions) / 3;
         if (count == 0) (Vec3.zero(), Vec3.zero())
         else {
-            let axis = (offset: Int32) -> List.range(0, count) |> List.map(i -> Vector.get(i * 3 + offset, positions));
-            let lowOf = (vs: List[Float64]) -> List.foldLeft(Float64.min, Float64.maxValue(), vs);
-            let highOf = (vs: List[Float64]) -> List.foldLeft(Float64.max, Float64.minValue(), vs);
-            (Vec3.v3(lowOf(axis(0)), lowOf(axis(1)), lowOf(axis(2))),
-             Vec3.v3(highOf(axis(0)), highOf(axis(1)), highOf(axis(2))))
+            let n = count * 3;
+            (Vec3.v3(lowFrom(positions, n, 0, Float64.maxValue()), lowFrom(positions, n, 1, Float64.maxValue()), lowFrom(positions, n, 2, Float64.maxValue())),
+             Vec3.v3(highFrom(positions, n, 0, Float64.minValue()), highFrom(positions, n, 1, Float64.minValue()), highFrom(positions, n, 2, Float64.minValue())))
         }
+
+    // WhyNot: 軸ごとに List を作って畳まない — 頂点の数の箱入りの値を軸ごとに 2 回作り、小さな形を沢山繋いだ形（Scene3d.StaticBatch）を作るコマが延びる。
+    //   Vector.get の純粋な末尾再帰はただのループになる（ContentHash と同じ）。畳む順と Float64.min・max は前と同じなので答えも同じ。
+    def lowFrom(v: Vector[Float64], n: Int32, i: Int32, acc: Float64): Float64 =
+        if (i >= n) acc else lowFrom(v, n, i + 3, Float64.min(acc, Vector.get(i, v)))
+
+    def highFrom(v: Vector[Float64], n: Int32, i: Int32, acc: Float64): Float64 =
+        if (i >= n) acc else highFrom(v, n, i + 3, Float64.max(acc, Vector.get(i, v)))
 
     /// Wavefront OBJ と .mtl の字から作る。読むのは v・vt・f（v/vt/vn の形は 1 番目と 2 番目の番号・負の番号はその行までの頂点から数える）・
     /// usemtl と .mtl の newmtl・Kd。ほかの行は読み飛ばす。.mtl に無い材質と Kd の無い材質は灰色。
@@ -555,17 +562,19 @@ pub mod Mesh3d {
     /// 中身の SHA-256（16 進 64 字。contentHash と同じ並びを流す）。引き当てた後に頂点を比べる道の無い鍵（ディスクに残す鍵）に使う。初めて読む時に 1 回だけ求める。
     pub def contentSha256(m: Mesh3d): String = force recOf(m)#content#sha
 
-    /// a と b の頂点と番号が同じか（位置・法線・色・番号・骨の重み・uv とタンジェント・2 本目の uv。浮動小数はビットで比べる）。
+    /// a と b の頂点と番号が同じか（位置・法線・色・番号・骨の重み・uv とタンジェント・2 本目の uv・頂点ごとの tint。浮動小数はビットで比べる）。
     /// withContentKey で鍵を差し替えた形も頂点で比べる。
     pub def isSameContent(a: Mesh3d, b: Mesh3d): Bool =
         let (va, vb) = (recOf(a)#vertices, recOf(b)#vertices);
         sameInts(recOf(a)#indices, recOf(b)#indices) and sameFloats(va#positions, vb#positions) and sameFloats(va#normals, vb#normals)
             and sameFloats(va#colors, vb#colors) and isSameSkin(va#skin, vb#skin) and isSameUvSet(va#uvSet, vb#uvSet)
-            and (match (va#uvs2, vb#uvs2) {
-                case (None, None)       => true
-                case (Some(x), Some(y)) => sameFloats(x, y)
-                case _                  => false
-            })
+            and isSameOptionalFloats(va#uvs2, vb#uvs2) and isSameOptionalFloats(va#tints, vb#tints)
+
+    def isSameOptionalFloats(a: Option[Vector[Float64]], b: Option[Vector[Float64]]): Bool = match (a, b) {
+        case (None, None)       => true
+        case (Some(x), Some(y)) => sameFloats(x, y)
+        case _                  => false
+    }
 
     def isSameSkin(a: Option[SkinWeights], b: Option[SkinWeights]): Bool = match (a, b) {
         case (None, None)       => true

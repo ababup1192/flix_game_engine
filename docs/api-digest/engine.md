@@ -1,4 +1,4 @@
-<!-- engine v0.124.0 / 生成: 2026-12-02 -->
+<!-- engine v0.125.0 / 生成: 2026-12-02 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -555,7 +555,7 @@
 - 一番多い理由と数（同じ数なら欄の順で先の物・どれも 0 なら None）。
   `pub def topBreak(breaks: List[(String, Int32)]): Option[(String, Int32)]`
 - 3D の場面の数（Diagnostics#scene3dCounts）。
-  `pub type alias Scene3dCounts = { instances = Int32, drawn = Int32, drawCalls = Int32, droppedPointLights = Int32, droppedSpotLights = Int32, meshUploads = Int32, meshEvictions = Int32, texture3dUploads = Int32, mipCopies = Int32, materialBuilds = List[ShaderBuild], jointUploads = Int32, targetRebuilds = Int32, cpuPhases = List[(String, Int64)], batchBreaks = Scene3dBatchBreaks, billboardRuns = Int32, billboardImages = Int32, shadowMapsReused = Int32, shadowMapsRedrawn = Int32, remadeMaterials = Int32, remadeGroups = Int32, instanceKinds = InstanceKinds }`
+  `pub type alias Scene3dCounts = { instances = Int32, drawn = Int32, drawCalls = Int32, droppedPointLights = Int32, droppedSpotLights = Int32, meshUploads = Int32, meshEvictions = Int32, texture3dUploads = Int32, mipCopies = Int32, materialBuilds = List[ShaderBuild], jointUploads = Int32, targetRebuilds = Int32, cpuPhases = List[(String, Int64)], batchBreaks = Scene3dBatchBreaks, billboardRuns = Int32, billboardImages = Int32, shadowMapsReused = Int32, shadowMapsRedrawn = Int32, shadowPasses = Int32, shadowPassesSkipped = Int32, remadeMaterials = Int32, remadeGroups = Int32, instanceKinds = InstanceKinds }`
 - 置いた物（Scene3dCounts#instances）の内訳。足すと instances になる。
   `pub type alias InstanceKinds = { grouped = Int32, groupedPerFrame = Int32, loose = Int32, looseBatchable = Int32, multiMesh = Int32 }`
 - 内訳が全部 0。
@@ -844,7 +844,7 @@
 ## LightModel3d.PointShadowCodegen — `engine/src/scene3d/LightModel3d/PointShadowCodegen.flix`
 - GLSL の float r3d_pointShadowLit(int i, vec3 p, vec3 g, vec3 n)（uniform の宣言は ShaderAst が読んだ handle から出す）。
   `pub def toGlsl(): String`
-- WGSL の fn r3d_pointShadowLit(i, p, g, n) -> f32（場面の値は r3d と r3dLight の欄。atlas の行は読む時だけ高さ − 1 − 行 に返す）。
+- WGSL の fn r3d_pointShadowLit(i, p, g, n) -> f32（場面の値は r3d と r3dLight の欄。面の行は読む時だけ一辺 − 1 − 行 に返す）。
   `pub def toWgsl(): String`
 - CPU の描き手の pointShadowLitAt の def の字（生成するファイルの mod の中に置く）。countLit = 面の地図・一辺・左下の画素 (x, y)・幅・比べる値・0・0 → 数 の関数の名前。
   `pub def toFlix(countLit: String): String`
@@ -997,7 +997,7 @@
   `pub def contentHash(m: Mesh3d): String`
 - 中身の SHA-256（16 進 64 字。contentHash と同じ並びを流す）。引き当てた後に頂点を比べる道の無い鍵（ディスクに残す鍵）に使う。初めて読む時に 1 回だけ求める。
   `pub def contentSha256(m: Mesh3d): String`
-- a と b の頂点と番号が同じか（位置・法線・色・番号・骨の重み・uv とタンジェント・2 本目の uv。浮動小数はビットで比べる）。
+- a と b の頂点と番号が同じか（位置・法線・色・番号・骨の重み・uv とタンジェント・2 本目の uv・頂点ごとの tint。浮動小数はビットで比べる）。
   `pub def isSameContent(a: Mesh3d, b: Mesh3d): Bool`
 - 中身の鍵を key から作った物に差し替えた形（中身はそのまま）。key は、同じ key なら同じ中身だと呼ぶ側が約束できる字
   `pub def withContentKey(key: String, m: Mesh3d): Mesh3d`
@@ -2009,18 +2009,30 @@
   `pub type alias ItemKeys = { shape = String, unit = Option[String] }`
 - i をつないでよいか: lightmap・骨の重み・法線マップ・風の無い物で、影を落とす物（castShadows が真）で、画素の模様で透かしていない物（ditherOpacity が 1）。
   `pub def isCombinable(i: Scene3d.Instance3d): Bool`
+- 繋ぎ方の旗（描き手が選ぶ）。vertexTints = 材質のある物を tint の違いを越えて繋ぐ（違う時は頂点ごとの線形の tint を形に持たせる。
+  `pub type alias CombineMode = { vertexTints = Bool, sharedShapes = Bool }`
 - i の鍵（形の中身の鍵を初めて読む形は、ここで頂点を舐める。描き手は 1 つずつ前もって取る）。
   `pub def keysOf(i: Scene3d.Instance3d): ItemKeys`
+- mode で繋ぐ時の i の鍵（keysOf の旗を受ける形）。
+  `pub def keysWith(mode: CombineMode, i: Scene3d.Instance3d): ItemKeys`
 - items（持ち越す物・来た順）をつなぐ計画（planFromKeys に keysOf の鍵を渡す形）。
   `pub def planOf(items: List[Scene3d.Instance3d]): Vector[PlanEntry]`
 - items をつなぐ計画。keys = items と同じ並びの keysOf の鍵。1 回しか使わない形でつないでよい物を、
   `pub def planFromKeys(keys: Vector[ItemKeys], items: Vector[Scene3d.Instance3d]): Vector[PlanEntry]`
+- mode で繋ぐ計画（planFromKeys の旗を受ける形・keys は同じ mode の keysWith の鍵）。
+  `pub def planFromKeysWith(mode: CombineMode, keys: Vector[ItemKeys], items: Vector[Scene3d.Instance3d]): Vector[PlanEntry]`
 - 計画の 1 つの描く物（Combine はここでつなぐ）。
   `pub def instanceOf(e: PlanEntry): Scene3d.Instance3d`
+- mode で繋ぐ時の計画の 1 つの描く物（instanceOf の旗を受ける形）。
+  `pub def instanceWith(mode: CombineMode, e: PlanEntry): Scene3d.Instance3d`
 - items をつないだ物（planOf の並びのまま instanceOf を当てる。1 回で全部作る形）。
   `pub def combineAll(items: List[Scene3d.Instance3d]): List[Scene3d.Instance3d]`
+- mode で items をつないだ物（combineAll の旗を受ける形）。
+  `pub def combineAllWith(mode: CombineMode, items: List[Scene3d.Instance3d]): List[Scene3d.Instance3d]`
 - group（同じ単位の物・2 つ以上）を 1 つの形につないで置いた物。world は単位行列。
   `pub def combine(group: List[Scene3d.Instance3d]): Scene3d.Instance3d`
+- mode で group をつないだ物（combine の旗を受ける形）。mode の vertexTints が真で、材質のある物の tint が単位の中で違う時は、
+  `pub def combineWith(mode: CombineMode, group: List[Scene3d.Instance3d]): Scene3d.Instance3d`
 
 ## ScreenEffects3d — `engine/src/scene3d/ScreenEffects3d.flix`
 - SSAO の値（Godot の Environment の ssao_*・Unity URP の SSAO と同じ物）。

@@ -358,18 +358,39 @@ mod Render3d.SceneList {
         let (f, right) = board;
         let w = Float64.max(1.0, t#width);
         let h = Float64.max(1.0, t#height);
-        let tint = right |> Option.map(r -> (r#x, r#y, r#z)) |> Option.getWithDefault({ let c = Texture3d.srgbToLinearColor(f#tint); (c#r, c#g, c#b) });
-        let (c0, c1, c2) = tint;
         let r = f#sourceRect;
         let v0 = r#position#y / h;
         let dv = r#size#y / h;
         let flip = flipsV and t#flipped;
         let receives = f#lit and f#receiveShadows;
-        let floats = f#position#x :: f#position#y :: f#position#z :: (if (receives) 2.0 else if (f#lit) 1.0 else 0.0) ::
-                     f#anchor#x :: f#anchor#y :: f#size#x :: f#size#y ::
-                     r#position#x / w :: (if (flip) 1.0 - v0 else v0) :: r#size#x / w :: (if (flip) 0.0 - dv else dv) ::
-                     c0 :: c1 :: c2 :: (if (receives) Scene3d.billboardShadowOffsetOf(f) else 0.0) :: Nil;
-        floats |> List.forEachWithIndex((i, x) -> Array.put(RenderUtil.f32(x), at + i, values))
+        // WhyNot: 16 個を List に並べてから forEachWithIndex で書かない — 板 1 枚ごとに箱入りの Float64 の cons を 16 個と
+        //   tint のタプル・closure を作る（hd2d で 1 コマ約 500 枚。plans の frame-alloc）。欄の順はそのまま 1 つずつ書く。
+        // WhyNot: `0.0 - dv` を `-dv` に替えない — dv が 0 の時に +0.0 と −0.0 で Float32 のビットが変わる。
+        Array.put(RenderUtil.f32(f#position#x), at, values);
+        Array.put(RenderUtil.f32(f#position#y), at + 1, values);
+        Array.put(RenderUtil.f32(f#position#z), at + 2, values);
+        Array.put(RenderUtil.f32(if (receives) 2.0 else if (f#lit) 1.0 else 0.0), at + 3, values);
+        Array.put(RenderUtil.f32(f#anchor#x), at + 4, values);
+        Array.put(RenderUtil.f32(f#anchor#y), at + 5, values);
+        Array.put(RenderUtil.f32(f#size#x), at + 6, values);
+        Array.put(RenderUtil.f32(f#size#y), at + 7, values);
+        Array.put(RenderUtil.f32(r#position#x / w), at + 8, values);
+        Array.put(RenderUtil.f32(if (flip) 1.0 - v0 else v0), at + 9, values);
+        Array.put(RenderUtil.f32(r#size#x / w), at + 10, values);
+        Array.put(RenderUtil.f32(if (flip) 0.0 - dv else dv), at + 11, values);
+        // 横の向きがあれば tint の rgb の欄へ。無ければ tint を線形へ戻す（Texture3d.srgbToLinearColor と同じ式を成分ごとに）。
+        match right {
+            case Some(side) =>
+                Array.put(RenderUtil.f32(side#x), at + 12, values);
+                Array.put(RenderUtil.f32(side#y), at + 13, values);
+                Array.put(RenderUtil.f32(side#z), at + 14, values)
+            case None =>
+                let c = f#tint;
+                Array.put(RenderUtil.f32(Texture3d.srgbToLinear(c#r)), at + 12, values);
+                Array.put(RenderUtil.f32(Texture3d.srgbToLinear(c#g)), at + 13, values);
+                Array.put(RenderUtil.f32(Texture3d.srgbToLinear(c#b)), at + 14, values)
+        };
+        Array.put(RenderUtil.f32(if (receives) Scene3d.billboardShadowOffsetOf(f) else 0.0), at + 15, values)
 
     /// 材質の batch ごとの値の並びの元（描く物の無い batch は None で、値を書かない）。
     def layoutPairsOf(ctx: Context, ds: List[MaterialBatch[MeshBatch]]): List[(MaterialBatch[MeshBatch], Option[MaterialValues.Layout])] \ IO =

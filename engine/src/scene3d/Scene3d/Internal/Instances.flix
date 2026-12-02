@@ -20,7 +20,38 @@ pub mod Scene3d.Internal.Instances {
 
     pub def worldBoundsOfFields(r: InstanceFields): Option[Mesh3d.Bounds] =
         if (Option.nonEmpty(skinningOfFields(r)) or Mesh3d.vertexCount(r#mesh) == 0) None
-        else Some(Mesh3d.boundsOfPoints(Mesh3d.cornersOf(Mesh3d.bounds(r#mesh)) |> List.map(Mat4.apply(r#world))))
+        else Some(worldBoxOf(Mesh3d.bounds(r#mesh), Mat4.asRows(r#world)))
+
+    /// 箱 b の 8 つの角を行列 m（Mat4.asRows の行優先の 16 個）で写して囲む箱。
+    /// Mesh3d.boundsOfPoints(Mesh3d.cornersOf(b) |> List.map(Mat4.apply(m))) とビットまで同じ値を返す:
+    /// 角の順は cornersOf と同じ・写す式は Mat4.apply と同じ順に左から足す・畳み方は reduceLeft と同じ（最初の角を初値にして Float64.min(acc, 次)）。
+    // WhyNot: cornersOf と List.map と boundsOfPoints で書かない — 角と写した点の List・軸ごとの List（6 本）と、apply の中の
+    //   cell の返す値の箱を、置いた物 1 個ごとに毎コマ作る（plans の frame-alloc）。
+    // WhyNot: ±∞ から畳まない・Math.min や < に替えない — Float64.min は `if (x <= y) x else y` なので −0.0 と NaN では引数の順で答えが変わる。
+    //   今の畳み方と同じ順・同じ関数で畳まないと、境目の値の最後の桁や符号が変わる。
+    // WhyNot: 行列の欄を角ごとに Vector.get で読まない — 12 個を頭で 1 回だけ読む。
+    def worldBoxOf(b: Mesh3d.Bounds, m: Vector[Float64]): Mesh3d.Bounds =
+        let m00 = Vector.get(0, m);  let m01 = Vector.get(1, m);  let m02 = Vector.get(2, m);  let m03 = Vector.get(3, m);
+        let m10 = Vector.get(4, m);  let m11 = Vector.get(5, m);  let m12 = Vector.get(6, m);  let m13 = Vector.get(7, m);
+        let m20 = Vector.get(8, m);  let m21 = Vector.get(9, m);  let m22 = Vector.get(10, m); let m23 = Vector.get(11, m);
+        let lx = b#min#x; let ly = b#min#y; let lz = b#min#z;
+        let hx = b#max#x; let hy = b#max#y; let hz = b#max#z;
+        // 角 0〜7 = cornersOf の順（x → y → z の順に lo / hi を替える）。
+        let x0 = m00 * lx + m01 * ly + m02 * lz + m03; let y0 = m10 * lx + m11 * ly + m12 * lz + m13; let z0 = m20 * lx + m21 * ly + m22 * lz + m23;
+        let x1 = m00 * hx + m01 * ly + m02 * lz + m03; let y1 = m10 * hx + m11 * ly + m12 * lz + m13; let z1 = m20 * hx + m21 * ly + m22 * lz + m23;
+        let x2 = m00 * lx + m01 * hy + m02 * lz + m03; let y2 = m10 * lx + m11 * hy + m12 * lz + m13; let z2 = m20 * lx + m21 * hy + m22 * lz + m23;
+        let x3 = m00 * hx + m01 * hy + m02 * lz + m03; let y3 = m10 * hx + m11 * hy + m12 * lz + m13; let z3 = m20 * hx + m21 * hy + m22 * lz + m23;
+        let x4 = m00 * lx + m01 * ly + m02 * hz + m03; let y4 = m10 * lx + m11 * ly + m12 * hz + m13; let z4 = m20 * lx + m21 * ly + m22 * hz + m23;
+        let x5 = m00 * hx + m01 * ly + m02 * hz + m03; let y5 = m10 * hx + m11 * ly + m12 * hz + m13; let z5 = m20 * hx + m21 * ly + m22 * hz + m23;
+        let x6 = m00 * lx + m01 * hy + m02 * hz + m03; let y6 = m10 * lx + m11 * hy + m12 * hz + m13; let z6 = m20 * lx + m21 * hy + m22 * hz + m23;
+        let x7 = m00 * hx + m01 * hy + m02 * hz + m03; let y7 = m10 * hx + m11 * hy + m12 * hz + m13; let z7 = m20 * hx + m21 * hy + m22 * hz + m23;
+        let minX = Float64.min(Float64.min(Float64.min(Float64.min(Float64.min(Float64.min(Float64.min(x0, x1), x2), x3), x4), x5), x6), x7);
+        let minY = Float64.min(Float64.min(Float64.min(Float64.min(Float64.min(Float64.min(Float64.min(y0, y1), y2), y3), y4), y5), y6), y7);
+        let minZ = Float64.min(Float64.min(Float64.min(Float64.min(Float64.min(Float64.min(Float64.min(z0, z1), z2), z3), z4), z5), z6), z7);
+        let maxX = Float64.max(Float64.max(Float64.max(Float64.max(Float64.max(Float64.max(Float64.max(x0, x1), x2), x3), x4), x5), x6), x7);
+        let maxY = Float64.max(Float64.max(Float64.max(Float64.max(Float64.max(Float64.max(Float64.max(y0, y1), y2), y3), y4), y5), y6), y7);
+        let maxZ = Float64.max(Float64.max(Float64.max(Float64.max(Float64.max(Float64.max(Float64.max(z0, z1), z2), z3), z4), z5), z6), z7);
+        { min = Vec3.v3(minX, minY, minZ), max = Vec3.v3(maxX, maxY, maxZ) }
 
     pub def lightmapProblem(f: InstanceFields): Option[String] =
         f#lightmap |> Option.flatMap(lm ->

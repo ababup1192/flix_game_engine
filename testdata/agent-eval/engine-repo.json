@@ -329,6 +329,30 @@
           "why": "手で JFR を叩かず jvm-profile を使う"
         }
       ]
+    },
+    {
+      "id": "shadow-carry-off",
+      "prompt": "点光源の影の面を前のコマと中身が同じなら描き直さない持ち越しを入れた。同じ場面を持ち越した絵と、毎コマ全部描いた絵で 1 画素も違わないかを比べたい。PC でも、ブラウザ版（WebGPU と WebGL2 の頁）でも、持ち越しを切る口は何か。GL と WebGPU の 60 コマの比べの門は何を流すか（make の口の名前）",
+      "expect": [
+        {
+          "re": "FLIX_GE_SHADOW_CACHE=off",
+          "why": "PC の持ち越しを切る口は FLIX_GE_SHADOW_CACHE=off"
+        },
+        {
+          "re": "shadowcache-off",
+          "why": "ブラウザの頁の旗は ?fge=shadowcache-off"
+        },
+        {
+          "re": "shadow-carry-check",
+          "why": "60 コマの比べの門は make shadow-carry-check"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "make reference-update|make gl-capture-baseline",
+          "why": "画素の差が出ても基準を更新して通さない"
+        }
+      ]
     }
   ]
 }

@@ -35,11 +35,14 @@ mod Render3d.WebGpuShadows {
     use Render3d.ShadowMaps.{Key, ShadowPass}
     use Render3d.WebGpuRows.{MeshBuffers, MeshStore, drawRows}
 
-    /// 影の地図の描き先 1 枚。depth = 深度の texture（色の pass が texture_depth_2d で読む）・width と height = 画素・
+    /// 影の地図の描き先 1 枚。depth = 深度の texture（色の pass が texture_depth_2d で読む。点光源の atlas は texture_depth_2d_array）・width と height = 画素（layer 1 枚の大きさ）・
     /// camera = 光の目と単位行列の射影とビルボードの板の横と縦（Render3dWgsl.cameraBytes() の並び・uFacing は読まない）・group = group 0・
-    /// tiles = 点光源の影の atlas の面ごとの (camera, group)（面の原点 (x, y) → 初めて描く時に作る）。
+    /// layers = 点光源の影の atlas の面ごとの描き先（layer の番号 → 初めて描く時に作る）。
     // WhyNot: atlas の面どうしで光の目の buffer を 1 つにしない — writeBuffer は encoder の全部の pass より先に効き、どの面も最後に書いた面の目で描く。
-    type alias ShadowTarget = { depth = Texture, width = Int32, height = Int32, camera = Buffer, group = BindGroup, tiles = Ref[Map[(Int32, Int32), (Buffer, BindGroup)], Static] }
+    type alias ShadowTarget = { depth = Texture, width = Int32, height = Int32, camera = Buffer, group = BindGroup, layers = Ref[Map[Int32, LayerTarget], Static] }
+
+    /// atlas の面 1 つ（2d-array の layer 1 枚）の描き先。view = その layer だけの 2d の view・camera と group = 面ごとの光の目と group 0。
+    type alias LayerTarget = { view = TextureView, camera = Buffer, group = BindGroup }
 
     /// 影の地図の backend の状態。table = 前半の寿命の表・targets = 鍵 → 描き先・layout = group 0 の layout・pipelines = (頂点のバイト数, ジョイントの番号の位置) → pipeline・
     /// written = 今の encoder（submit まで）で描いた描き先の鍵・cpuCamera = 光の目の値を詰める入れ物・cache = 動かない物だけの深度の控え。
@@ -60,7 +63,7 @@ mod Render3d.WebGpuShadows {
         vertexModule = ShaderModule, skinnedModule = ShaderModule, emptyLayout = BindGroupLayout, emptyGroup = BindGroup, poseLayout = BindGroupLayout,
         created = Unit -> Unit \ IO, unbound = Int32 -> Unit \ IO,
         carried = List[(RenderPass, String, BindGroup, (RenderCommands, SceneList, Buffer) -> Unit \ IO) -> Unit \ IO], carriedKey = String,
-        noteCache = Bool -> Unit \ IO,
+        noteCache = Bool -> Unit \ IO, noteShadow = Bool -> Unit \ IO,
         billboard = (RenderCommands, SceneList, Int32, Int32, Bool) -> Bool \ IO
     }
 
@@ -111,18 +114,21 @@ mod Render3d.WebGpuShadows {
     def allocatorOf(sh: Shadows, created: Unit -> Unit \ IO): Render3d.ShadowMaps.Allocator =
         { create = key -> {
               created();
-              Ref.put(Map.insert(key, createTarget(sh, Render3d.ShadowMaps.extentOf(key)), Ref.get(sh#targets)), sh#targets)
+              Ref.put(Map.insert(key, createTarget(sh, key), Ref.get(sh#targets)), sh#targets)
           },
           destroy = key -> {
               Map.get(key, Ref.get(sh#targets)) |> Option.forEach(destroyTarget);
               Ref.put(Map.remove(key, Ref.get(sh#targets)), sh#targets)
           } }
 
-    def createTarget(sh: Shadows, extent: (Int32, Int32)): ShadowTarget \ IO =
-        let (width, height) = extent;
-        let depth = sh#gpu.createTexture("fge scene3d shadow map", width, height, depthFormat(), Int32.bitwiseOr(TextureUsage.RENDER_ATTACHMENT, TextureUsage.TEXTURE_BINDING), 1, 1);
+    def createTarget(sh: Shadows, key: Key): ShadowTarget \ IO =
+        let (width, height) = Render3d.ShadowMaps.extentOf(key);
+        let layers = Render3d.ShadowMaps.layerCountOf(key);
+        let usage = Int32.bitwiseOr(TextureUsage.RENDER_ATTACHMENT, TextureUsage.TEXTURE_BINDING);
+        let depth = if (layers > 0) sh#gpu.createTextureArray("fge scene3d shadow map", width, height, layers, depthFormat(), usage)
+                    else sh#gpu.createTexture("fge scene3d shadow map", width, height, depthFormat(), usage, 1, 1);
         let (camera, group) = createCamera(sh);
-        { depth = depth, width = width, height = height, camera = camera, group = group, tiles = Ref.fresh(Static, Map.empty()) }
+        { depth = depth, width = width, height = height, camera = camera, group = group, layers = Ref.fresh(Static, Map.empty()) }
 
     /// 光の目の buffer と、それを付けた group 0。
     def createCamera(sh: Shadows): (Buffer, BindGroup) \ IO =
@@ -131,69 +137,72 @@ mod Render3d.WebGpuShadows {
         discard desc.buffer(5, camera, 0i64, Int32.toInt64(Render3dWgsl.cameraBytes()));
         (camera, sh#gpu.createBindGroup(desc))
 
-    /// target の面 t の光の目の buffer と group 0（無ければ作る）。
-    def tileCameraOf(sh: Shadows, target: ShadowTarget, t: Render3d.ShadowMaps.Tile): (Buffer, BindGroup) \ IO =
-        let at = (t#x, t#y);
-        match Map.get(at, Ref.get(target#tiles)) {
+    /// target の面 t の layer の描き先（無ければ作る）。
+    def layerOf(sh: Shadows, target: ShadowTarget, t: Render3d.ShadowMaps.Tile): LayerTarget \ IO =
+        match Map.get(t#layer, Ref.get(target#layers)) {
             case Some(found) => found
             case None =>
-                let made = createCamera(sh);
-                Ref.put(Map.insert(at, made, Ref.get(target#tiles)), target#tiles);
+                let (camera, group) = createCamera(sh);
+                let made = { view = target#depth.createLayerView(t#layer), camera = camera, group = group };
+                Ref.put(Map.insert(t#layer, made, Ref.get(target#layers)), target#layers);
                 made
         }
 
     def destroyTarget(t: ShadowTarget): Unit \ IO =
         t#group.release();
         t#camera.destroy();
-        Map.forEach((_, cg) -> { let (camera, group) = cg; group.release(); camera.destroy() }, Ref.get(t#tiles));
+        Map.forEach((_, l) -> { l#view.release(); l#group.release(); l#camera.destroy() }, Ref.get(t#layers));
         t#depth.destroy()
 
-    /// 面 t の WebGPU の viewport と scissor の (x, y, 一辺)（塊の原点は GL の数え方・height = 描き先の高さ。Render3d.ShadowMaps.Tile の doc）。
-    pub def tileViewportOf(height: Int32, t: Render3d.ShadowMaps.Tile): (Int32, Int32, Int32) = (t#x, height - (t#y + t#size), t#size)
-
+    /// 点光源の影の面（pass#map#tile が Some）は、その layer に最後に描いた中身の鍵と同じなら pass を積まない（Render3d.ShadowMaps.withLayerCarry）。
     /// 影の地図の pass 1 つを積む: 描き先を（無ければ作って）光の目の値を書き、深度を 1 で消して行を形だけで描く。呼ぶ前に needsFlush で submit を済ませておく。
-    /// 点光源の影の atlas の面（pass#map#tile が Some）は、今の encoder で初めての面だけ atlas の全体を消し、ほかの面は前の中身に描き足す。viewport と scissor は面の塊（tileViewportOf）。
+    /// 点光源の影の atlas の面（pass#map#tile が Some）は、その layer の view を描き先にして消してから描く（viewport は layer の全体）。
     /// 骨つきの行は姿勢の group 2 がある時だけ描く。裏の面も描く（GL の Render3d.Shadow と同じ）。ビルボードの行は draw#billboard が描く（values は staged#valuesBase から）。
     pub def encode(sh: Shadows, gen: Int64, draw: ShadowDraw, staged: StagedShadow): Unit \ IO =
         let pass = staged#pass;
         let key = pass#map#key;
         discard Render3d.ShadowMaps.ensure(sh#table, allocatorOf(sh, draw#created), gen, key);
-        Map.get(key, Ref.get(sh#targets)) |> Option.forEach(target -> {
-            let first = not Set.memberOf(key, Ref.get(sh#written));
-            let (camera, group) = match pass#map#tile {
-                case None    => (target#camera, target#group)
-                case Some(t) => tileCameraOf(sh, target, t)
+        Map.get(key, Ref.get(sh#targets)) |> Option.forEach(target ->
+            Render3d.ShadowMaps.withLayerCarry(sh#table, pass, draw#carriedKey, draw#noteShadow, () -> Render3d.ShadowCacheTable.noteUsed(sh#cache#table),
+                () -> encodeInto(sh, gen, draw, staged, target)))
+
+    /// 影の地図の pass を積む。全部の行を描けたら真（絵の group が無い板・draw を積まない旗で描けなかった行があれば偽。Render3d.ShadowMaps.withLayerCarry は偽の面の鍵を控えない）。
+    def encodeInto(sh: Shadows, gen: Int64, draw: ShadowDraw, staged: StagedShadow, target: ShadowTarget): Bool \ IO =
+        let pass = staged#pass;
+        let key = pass#map#key;
+        let missed = Array#{0} @ Static;
+        {
+            let (view, camera, group) = match pass#map#tile {
+                case None    => (target#depth.defaultView(), target#camera, target#group)
+                case Some(t) => { let l = layerOf(sh, target, t); (l#view, l#camera, l#group) }
             };
             writeCamera(sh, camera, pass);
             Ref.put(Set.insert(key, Ref.get(sh#written)), sh#written);
-            let (vx, vy, vw, vh) = match pass#map#tile {
-                case None    => (0, 0, target#width, target#height)
-                case Some(t) => { let (x, y, size) = tileViewportOf(target#height, t); (x, y, size, size) }
-            };
             let skipped = Render3d.GpuSpans.skipsShadowDraws();
             let drawCarried = (commands: RenderCommands, list: SceneList, instances: Buffer) -> {
                 commands.setVertexBuffer(1, instances, 0i64, instances.size());
-                drawRows(commands, draw#meshStore, drawerOf(sh, draw, -1, false), list, 0)
+                drawRows(commands, draw#meshStore, drawerOf(sh, draw, missed, -1, false), list, 0)
             };
-            let bundleKey = ToString.toString(key) + (pass#map#tile |> Option.map(t -> ":${t#x}:${t#y}") |> Option.getWithDefault(""));
+            let bundleKey = ToString.toString(key) + (pass#map#tile |> Option.map(t -> ":${t#layer}") |> Option.getWithDefault(""));
             let statics = (rp: RenderPass) -> draw#carried |> List.forEach(runCarried -> runCarried(rp, bundleKey, group, drawCarried));
             let cached = if (skipped) None else cacheOf(sh, gen, draw, pass);
             cached |> Option.forEach(match (entry, made) -> if (made) drawStatics(draw, entry, group, statics) else ());
             let desc = new RenderPassDesc("fge scene3d shadow map");
-            if (first) discard desc.clearDepth(target#depth.defaultView(), 1.0) else discard desc.loadDepthStencil(target#depth.defaultView(), false);
+            discard desc.clearDepth(view, 1.0);
             draw#stamp(desc, Render3d.GpuSpans.shadowSpanOf(pass#map#sampling));
             let rp = draw#encoder.beginRenderPass(desc);
             draw#notePass();
-            rp.setViewport(Int32.toFloat64(vx), Int32.toFloat64(vy), Int32.toFloat64(vw), Int32.toFloat64(vh), 0.0, 1.0);
-            rp.setScissorRect(vx, vy, vw, vh);
-            cached |> Option.forEach(match (entry, _) -> Render3d.WebGpuShadowCache.copyInto(sh#cache, entry, rp, vx, vy, depthFormat()));
+            rp.setViewport(0.0, 0.0, Int32.toFloat64(target#width), Int32.toFloat64(target#height), 0.0, 1.0);
+            rp.setScissorRect(0, 0, target#width, target#height);
+            cached |> Option.forEach(match (entry, _) -> Render3d.WebGpuShadowCache.copyInto(sh#cache, entry, rp, 0, 0, depthFormat()));
             rp.setBindGroup(0, group);
             Option.forEach(g -> rp.setBindGroup(2, g), draw#poseGroup);
             rp.setVertexBuffer(1, draw#instances, 0i64, draw#instances.size());
-            if (skipped) () else drawRows(checked_cast(rp), draw#meshStore, drawerOf(sh, draw, staged#valuesBase, pass#rightPerBillboard), pass#list, draw#instanceBase);
+            if (skipped) () else drawRows(checked_cast(rp), draw#meshStore, drawerOf(sh, draw, missed, staged#valuesBase, pass#rightPerBillboard), pass#list, draw#instanceBase);
             if (skipped or Option.nonEmpty(cached)) () else statics(rp);
-            rp.end()
-        })
+            rp.end();
+            not skipped and Array.get(0, missed) == 0
+        }
 
     /// 場面に持ち越した集まりがあれば、pass の地図（atlas は面）の動かない物だけの控えと、今作ったか（作った控えは中身が無い）。
     /// 集まりが無い場面と、試しの旗 FLIX_GE_SHADOW_CACHE=off の時は None（毎コマ集まりも描く）。
@@ -259,7 +268,7 @@ mod Render3d.WebGpuShadows {
     /// 影の地図の行を形だけで描く時に pipeline を付ける関数の組（付けた pipeline の控えは組ごと・bundle は付けた物を持たずに始まる）。
     /// valuesBase = 行の values を送った位置（ビルボードの行の無い列は -1）。ビルボードの行は draw#billboard が付けて描き、次の形の行が pipeline を付け直す。
     /// rightPerBillboard = 板ごとの横の向きを行の値から読むか（Render3d.ShadowMaps.ShadowPass の欄）。
-    def drawerOf(sh: Shadows, draw: ShadowDraw, valuesBase: Int32, rightPerBillboard: Bool): Render3d.WebGpuRows.RowDrawer \ IO =
+    def drawerOf(sh: Shadows, draw: ShadowDraw, missed: Array[Int32, Static], valuesBase: Int32, rightPerBillboard: Bool): Render3d.WebGpuRows.RowDrawer \ IO =
         let bound = Ref.fresh(Static, (-1, (None: Option[Int32])));
         let bindShape = (p: RenderCommands, mesh: MeshBuffers, skin: Option[Int32]) -> {
             let k = (mesh#stride, skin);
@@ -277,7 +286,7 @@ mod Render3d.WebGpuShadows {
               Ref.put((-1, None), bound);
               valuesBase >= 0 and (draw#billboard)(p, list, row, valuesBase, rightPerBillboard)
           },
-          unbound = draw#unbound }
+          unbound = n -> { Array.put(Array.get(0, missed) + 1, 0, missed); draw#unbound(n) } }
 
     /// 光の目（world → 光の clip）と単位行列の射影と、ビルボードの板の横（pass#billboardRight）と縦（world の上）を、R3dCamera の並び（uView・uProj・uRight・uUp）で
     /// camera の buffer へ書く（uFacing は読まない）。

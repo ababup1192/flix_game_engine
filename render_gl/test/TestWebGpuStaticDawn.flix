@@ -208,13 +208,13 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
         paste.release();
         (seen, gpu.errorCount())
 
-    /// 点光源 1 本の影（atlas の面 6 つ）の場面を 3 コマ描くと、動かない物の控えは最初のコマに 6 面とも描き、続くコマは 6 面とも使い回す（device の誤りは無い）。
+    /// 点光源 1 本の影（atlas の面 6 つ）の場面を 3 コマ描くと、動かない物の控えは最初のコマに 6 面とも描き、続くコマは 6 面とも pass を積まない（控えの数えは増えない・device の誤りは無い）。
     @Test
     def testPointShadowCacheIsReusedAcrossFrames(): Unit \ {Assert, IO} = withDawn(gpu -> {
         let lamp = { position = Vec3.v3(0.0, 0.0, 6.0), color = { r = 1.0, g = 1.0, b = 1.0 }, intensity = 1.0, range = 20.0 };
         let shadowed = { maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() };
         let frame = { scene = Scene3d.withPointShadows(shadowed, { pointLights = lamp :: Nil | sceneWith(town())#scene }) | sceneWith(town()) } :: Nil;
-        Assert.assertEq(expected = ((0, 6) :: (6, 0) :: (6, 0) :: Nil, 0), shadowCacheCountsOf(gpu, frame :: frame :: frame :: Nil))
+        Assert.assertEq(expected = ((0, 6) :: (0, 0) :: (0, 0) :: Nil, 0), shadowCacheCountsOf(gpu, frame :: frame :: frame :: Nil))
     })
 
     /// 灯りが動いたコマは、その灯りの面の控えを描き直す。

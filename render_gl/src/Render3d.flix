@@ -28,6 +28,7 @@ mod Render3d {
     use Render3d.Internal.Programs.{programsOf}
     import fge.gl.GlConst
     import fge.gl.GlContext
+    import java.nio.FloatBuffer
     use Render3d.ShaderLibrary.{ShaderSources}
     use Render3d.Light.{lightDataOf, putLights}
     use Render3d.ProgramKey.{ProgramKind, ShaderVariant, passVariantOf}
@@ -44,7 +45,7 @@ mod Render3d {
 
     /// シェーダーの字の種類（言語を持たない鍵・鍵の字は Render3d.ShaderSourceKey.toKeyString）。新しい pass のシェーダーは case を足し、
     /// 字を引く API の 2 つの実体（Render3dShaders.makeRuntimeProvider と書き出しの表）の match に足す。LitVertex(骨つきか, PS1 風か)・LitFragment(場面の変種)・BillboardVertex(変種, 板の横の向き)・BillboardFragment(ビルボードの変種)・
-    /// MeshVertex(骨つきか)・MaterialVertex(材質の頂点の形。wind = 風で揺らす版)・MaterialFragmentTemplate(材質の形, 材質が絵を読むか)・ScreenPassFragment(画面の上の pass)。
+    /// MeshVertex(骨つきか)・MaterialVertex(材質の頂点の形。wind = 風で揺らす版・tint = 頂点ごとの tint を掛ける版)・MaterialFragmentTemplate(材質の形, 材質が絵を読むか)・ScreenPassFragment(画面の上の pass)。
     /// MaterialFragmentTemplate の字は材質の部品の所が空いた物（Render3d.ShaderLibrary.withMaterialPart で埋める）。
     pub enum ShaderSourceKey {
         case LitVertex(Bool, Bool)
@@ -58,7 +59,7 @@ mod Render3d {
         case BlitVertex
         case BlitFragment
         case MeshVertex(Bool)
-        case MaterialVertex({ skinned = Bool, uv = Bool, lightmap = Bool, psx = Bool, wind = Bool })
+        case MaterialVertex({ skinned = Bool, uv = Bool, lightmap = Bool, psx = Bool, wind = Bool, tint = Bool })
         case MaterialFragmentTemplate(Render3d.ProgramKey.ProgramKind, Bool)
         case ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind)
     }
@@ -69,11 +70,12 @@ mod Render3d {
     /// GPU に置いたメッシュ 1 つ（Render3d.MeshTable の番号で引く）。vbo は位置・法線・色の 9 個ずつを交互に並べた物。
     /// skin = ジョイントの番号と重みの VBO（ジョイントの無い形は None）。
     /// surface = uv（location 5）の VBO（uv の無い形は None）。tangents = タンジェント（location 6）の VBO（要素 1 つ・0 はまだ上げていない）。
+    /// uv2 = 2 本目の uv（location 7）の VBO・tint = 頂点ごとの線形の tint（location 8・Scene3d.StaticBatch が繋いだ形だけ）の VBO（無い形は None）。
     // WhyNot: uv を位置・法線・色の並びへ混ぜない — uv の無い形まで stride が伸び、uv の無い形の頂点バッファの中身が変わる。
     // WhyNot: タンジェントを uv と同じ VBO で形を上げる時に上げない — 法線マップの材質で描く時まで求めずに済ませる（Mesh3d が初めて読む時に求める）。
     pub type alias MeshEntry = {
         vao = Int32, vbo = Int32, ibo = Int32, skin = Option[SkinBuffers], surface = Option[Int32], tangents = Array[Int32, Static], uv2 = Option[Int32],
-        indexCount = Int32, vertexCount = Int32
+        tint = Option[Int32], indexCount = Int32, vertexCount = Int32
     }
 
     /// 頂点ごとのジョイントの番号（ivec4・location 3）と重み（vec4・location 4）の VBO。
@@ -96,8 +98,8 @@ mod Render3d {
         forward = Array[Float32, Static], distance = Float64, fadeWidth = Float64
     }
 
-    /// 塗りのシェーダーへ渡す点光源の影（Scene3d.PointShadows.atlasOf の値を uniform の並びにした物・pointShadowUseOf）。tex = atlas（深度テクスチャ）・
-    /// lights = uPointShadow の点光源 8 本分の (slot, A, B, strength)（影を落とさない灯りは slot −1）・atlas = uPointShadowAtlas の (S, 塊の横の数, s, pcf)・
+    /// 塗りのシェーダーへ渡す点光源の影（Scene3d.PointShadows.atlasOf の値を uniform の並びにした物・pointShadowUseOf）。tex = atlas（深度の 2d-array）・
+    /// lights = uPointShadow の点光源 8 本分の (slot, A, B, strength)（影を落とさない灯りは slot −1）・atlas = uPointShadowAtlas の (S, 灯り 1 本の面の数, s, pcf)・
     /// bias = uPointShadowBias の (bias, normalBias)。
     pub type alias PointShadowUse = { tex = Int32, lights = Vector[(Float32, Float32, Float32, Float32)], atlas = (Float32, Float32, Float32, Float32), bias = (Float32, Float32) }
 
@@ -112,8 +114,9 @@ mod Render3d {
         case Point({ atlas = Scene3d.PointShadows.Atlas, light = Scene3d.PointShadows.ShadowedPointLight, face = Int32 })
     }
 
-    /// 影の地図の描き先 1 枚（深度テクスチャだけを付けた FBO）。width と height = 画素。作る・捨てるのは寿命の表（Render3d.ShadowMaps）が決める。
-    type alias ShadowTarget = { fbo = Int32, tex = Int32, width = Int32, height = Int32 }
+    /// 影の地図の描き先 1 枚（深度テクスチャだけを付けた FBO）。width と height = 画素（2d-array は layer 1 枚の大きさ）・layers = 2d-array の layer の数（0 は 2D の絵）。
+    /// 作る・捨てるのは寿命の表（Render3d.ShadowMaps）が決める。
+    type alias ShadowTarget = { fbo = Int32, tex = Int32, width = Int32, height = Int32, layers = Int32 }
 
     /// 影を落とす光 1 つ（光の種類に依らない）。matrix = world → 光の clip（Scene3d が Float64 で出す）・
     /// frustum = 影を落とす物の間引き・settings = mapSize・bias・pcfRadius・strength。
@@ -252,6 +255,8 @@ mod Render3d {
 
         // 見つからない材質の絵に貼る 1 × 1 の透明な黒（0 は未作成）。
         blankTexture = Array[Int32, Static],
+        // 点光源の影が無い間、その unit に貼っておく 1 × 1 × 1 の深度の 2d-array（0 は未作成）。
+        blankDepthArray = Array[Int32, Static],
 
         // 前に takeCounts してからの数・CPU の区間の時間・組んだ材質のプログラムと、区間を測る時計（FrameDiagnostics.Diagnostics.scene3dCounts の元）。
         counts = Render3d.Counts.Holders,
@@ -288,7 +293,8 @@ mod Render3d {
     /// 太陽の影の地図を貼るテクスチャの unit（0〜12 と 14 は使用中。GL 3.3 と WebGL2 が約束する 16 の内）。
     def sunShadowTextureUnit(): Int32 = 13
 
-    /// 点光源の影の atlas を貼るテクスチャの unit（0〜13 は使用中。GL 3.3 と WebGL2 が約束する 16 の内）。
+    /// 点光源の影の atlas（2d-array）を貼るテクスチャの unit（0〜13 は使用中。GL 3.3 と WebGL2 が約束する 16 の内）。
+    /// 影の無い間も、sampler2DArray は 2D の絵と同じ unit を指せないので（draw が INVALID_OPERATION）、この unit に blank の 2d-array を貼っておく。
     def pointShadowTextureUnit(): Int32 = 14
 
     /// 材質の法線マップを貼るテクスチャの unit（材質の絵は 0〜5）。
@@ -334,9 +340,9 @@ mod Render3d {
           shadowMaps = Render3d.ShadowMaps.fresh(), shadowTargetsRef = Ref.fresh(Static, Map.empty()), textures3d = Render3d.TextureTable3d.fresh(), textureIdsRef = Ref.fresh(Static, Map.empty()),
           layoutsRef = Render3d.MaterialValues.freshLayouts(),
           materialSamplers = Array#{0, 0, 0, 0, 0, 0, 0, 0} @ Static,
-          blankTexture = Array#{0} @ Static, counts = Render3d.Counts.freshHolders(), preloadRef = Ref.fresh(Static, Render3d.Preload.empty()),
+          blankTexture = Array#{0} @ Static, blankDepthArray = Array#{0} @ Static, counts = Render3d.Counts.freshHolders(), preloadRef = Ref.fresh(Static, Render3d.Preload.empty()),
           joints = Render3d.GlRows.DataTexture.freshTextures(), instances = Render3d.GlRows.DataTexture.freshTextures(),
-          planner = Render3d.ScenePlan.freshPlanner(drawMode), statics = Render3d.GlStatic.fresh(), multiCarry = Render3d.InstanceValues.freshMultiCarry() }
+          planner = Render3d.ScenePlan.freshGlPlanner(drawMode), statics = Render3d.GlStatic.fresh(), multiCarry = Render3d.InstanceValues.freshMultiCarry() }
 
     /// 2D の描き手へ渡す 3D の描き手を、空の置き場で作る。場面の絵の置き場の上限は config（project.json）から読む。
     /// シェーダーの字はその場で木から作る（環境変数 FLIX_GE_SHADER_VARIANTS があれば使った鍵を記録する・Render3d.ShaderLibrary.recordingFromEnv）。
@@ -435,10 +441,10 @@ mod Render3d {
         let planner = state#planner;
         let (planned, rows) = planScenes(planner, caps, materials#orders, grouped);
         let joints = Render3d.GlRows.JointTexture.upload(gl, state, gen, rows);
-        let (numbered, instances) = Render3d.GlRows.Instancing.upload(gl, state, gen, planned, grouped#members);
+        let (numbered, instances, values) = Render3d.GlRows.Instancing.upload(gl, state, gen, planned, grouped#members);
         let contexts = List.zipWith(contextOfPlan(tables), numbered, carried);
         let lists = List.zipWith(buildScenePasses, contexts, numbered);
-        let shadowPasses = shadowPassesOf(planner, contexts, numbered);
+        let shadowPasses = shadowPassesOf(planner, state#shadowMaps, gen, values, contexts, numbered);
         { plans = numbered, lists = lists, materials = materials, jointTexture = joints, instanceTexture = instances, shadowPasses = shadowPasses, carried = carried }
 
     @DontInline
@@ -463,10 +469,15 @@ mod Render3d {
         Render3d.SceneList.withCarriedCopyOf(List.map(c -> c#carried#rows#list, carried), contextOf(tables, plan#cmd#scene))
 
     @DontInline
-    def shadowPassesOf(planner: Render3d.ScenePlan.Planner, contexts: List[Render3d.SceneList.Context],
-                       numbered: List[Render3d.ScenePlan.ScenePlan[MeshBatch]]): List[List[Render3d.ShadowMaps.ShadowPass]] \ IO =
-        let shadowUses = Render3d.ShadowMaps.assign(planner, List.map(plan -> plan#shadowPlans, numbered));
-        List.zipWith((ctxUses, plan) -> Render3d.ShadowMaps.buildPasses(fst(ctxUses), snd(ctxUses), plan), List.zip(contexts, shadowUses), numbered)
+    def shadowPassesOf(planner: Render3d.ScenePlan.Planner, table: Render3d.ShadowMaps.Table, gen: Int64, values: Option[FloatBuffer],
+                       contexts: List[Render3d.SceneList.Context], numbered: List[Render3d.ScenePlan.ScenePlan[MeshBatch]]): List[List[Render3d.ShadowMaps.ShadowPass]] \ IO =
+        let shadowUses = Render3d.ShadowMaps.assign(planner, table, gen, List.map(plan -> plan#shadowPlans, numbered));
+        // 描く物が 1 体も無い prepare は値の入れ物が無い。鍵が読む物の数も 0 なので、空の入れ物を渡す。
+        let out = Option.getWithDefault(FloatBuffer.allocate(0), values);
+        List.zipWith((ctxUses, plan) -> {
+            let ctx = fst(ctxUses);
+            Render3d.ShadowMaps.withContentKeys(out, ctx#naming#source#textureOf, Render3d.ShadowMaps.buildPasses(ctx, snd(ctxUses), plan))
+        }, List.zip(contexts, shadowUses), numbered)
 
     /// 場面 cmd を 2D の並びへ出す形にする。Design の場面はここで描き先へ描き、designCount（このコマの Design の場面の数）を 1 つ進める。
     def sceneItemOf(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
@@ -714,7 +725,7 @@ mod Render3d {
                 Render3d.GlScreenPasses.bindMask(gl, ctx#aoMask);
                 drawColorRows(gl, state, gen, ctx, ready, inputs, list);
                 Render3d.GlScreenPasses.bindMask(gl, ctx#aoMask |> Option.map(_ -> 0));
-                unbindShadowMap(gl, inputs#shadows)
+                unbindShadowMap(gl, state, inputs#shadows)
             case ScenePassSpec.DepthOut(dr) =>
                 drawCarriedRows(gl, state, gen, ctx, MaterialPass.Depth(dr), ready, inputs, CarriedPart.Whole);
                 drawRows(gl, state, gen, camera, MaterialPass.Depth(dr), ctx#eye, ctx#source, ready, ctx#held, inputs, list);

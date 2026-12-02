@@ -271,12 +271,21 @@ public final class DawnWebGpu implements WebGpu {
 
     @Override public fge.webgpu.Texture createTexture(String label, int width, int height, TextureFormat format, int usage,
                                                       int mipLevelCount, int sampleCount) {
+        return createTexture(label, width, height, 1, format, usage, mipLevelCount, sampleCount);
+    }
+
+    @Override public fge.webgpu.Texture createTextureArray(String label, int width, int height, int layers, TextureFormat format, int usage) {
+        return createTexture(label, width, height, layers, format, usage, 1, 1);
+    }
+
+    private fge.webgpu.Texture createTexture(String label, int width, int height, int layers, TextureFormat format, int usage,
+                                             int mipLevelCount, int sampleCount) {
         WGPUTextureDescriptor desc = new WGPUTextureDescriptor();
         desc.setLabel(label);
         desc.setDimension(WGPUTextureDimension._2D);
         desc.getSize().setWidth(width);
         desc.getSize().setHeight(height);
-        desc.getSize().setDepthOrArrayLayers(1);
+        desc.getSize().setDepthOrArrayLayers(layers);
         desc.setFormat(DawnFormats.textureFormat(format));
         desc.setMipLevelCount(mipLevelCount);
         desc.setSampleCount(sampleCount);
@@ -362,7 +371,7 @@ public final class DawnWebGpu implements WebGpu {
                 entry.getBuffer().setMinBindingSize(0);
                 entry.getSampler().setType(WGPUSamplerBindingType.BindingNotUsed);
                 entry.getTexture().setSampleType(WGPUTextureSampleType.BindingNotUsed);
-                entry.getTexture().setViewDimension(WGPUTextureViewDimension._2D);
+                entry.getTexture().setViewDimension(e.arrayView ? WGPUTextureViewDimension._2DArray : WGPUTextureViewDimension._2D);
                 entry.getTexture().setMultisampled(0);
                 entry.getStorageTexture().setAccess(WGPUStorageTextureAccess.BindingNotUsed);
                 switch (e.kind) {

@@ -22,7 +22,7 @@ pub mod Render3d.WebGpuRenderer.Group0 {
         discard desc.buffer(5, Int32.bitwiseOr(ShaderStage.VERTEX, ShaderStage.FRAGMENT), BufferBindingType.UNIFORM);
         bindings |> Set.forEach(b -> match b {
             case Group0Binding.LightBuffer      => discard desc.buffer(Render3dWgsl.lightBinding(), ShaderStage.FRAGMENT, BufferBindingType.UNIFORM)
-            case Group0Binding.PointShadowAtlas => discard desc.texture(Render3dWgsl.pointShadowMapBinding(), ShaderStage.FRAGMENT, TextureSampleType.DEPTH)
+            case Group0Binding.PointShadowAtlas => discard desc.textureArray(Render3dWgsl.pointShadowMapBinding(), ShaderStage.FRAGMENT, TextureSampleType.DEPTH)
             case Group0Binding.AoMask           =>
                 discard desc.texture(Render3dWgsl.aoMaskBinding(), ShaderStage.FRAGMENT, TextureSampleType.FLOAT).buffer(Render3dWgsl.aoMaskBinding() + 1, ShaderStage.FRAGMENT, BufferBindingType.UNIFORM)
         });

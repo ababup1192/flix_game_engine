@@ -180,7 +180,7 @@ pub mod Render3d.WebGpuRenderer {
     /// layout と、代わりに付ける物。poseLayout = group 2（姿勢）の layout・
     /// emptyLayout と emptyGroup = 骨つきの頂点の色の pipeline の group 1（材質を読まない版で、group 2 の前を埋める）・
     /// variantLayouts = 変種の場面の group 0 の layout（layoutCodeOf の番号 → sceneLayout に変種の binding を足した物。初めて要る時に作る）・
-    /// blankDepth と blankImage = 影の地図と環境マップの代わり（影は場面の値が切るので読まれない・環境マップは絵が見つからない時に透明な黒として読む）。
+    /// blankDepth と blankDepthArray と blankImage = 影の地図（blankDepthArray は点光源の影の 2d-array）と環境マップの代わり（影は場面の値が切るので読まれない・環境マップは絵が見つからない時に透明な黒として読む）。
     type alias BindingFields = {
         sceneLayout = BindGroupLayout,
         variantLayouts = Ref[Map[Int32, BindGroupLayout], Static],
@@ -190,6 +190,7 @@ pub mod Render3d.WebGpuRenderer {
         emptyLayout = BindGroupLayout,
         emptyGroup = BindGroup,
         blankDepth = Texture,
+        blankDepthArray = Texture,
         blankImage = Texture,
         environmentSampler = Sampler
     }
@@ -451,7 +452,9 @@ pub mod Render3d.WebGpuRenderer {
     def planSplit(r: Renderer, planner: Render3d.ScenePlan.Planner, caps: PlanCaps, orders: Vector[Int32],
                   grouped: Render3d.ScenePlan.Grouped, carried: List[List[Carried]]): SplitScenes \ IO =
         let (planned, rows) = planScenes(planner, caps, orders, grouped);
-        let shadowUses: List[List[ShadowMapUse]] = Render3d.ShadowMaps.assign(planner, List.map((plan: ScenePlan[SpanBatch]) -> plan#shadowPlans, planned));
+        let RendererData.RendererData({gen = genHolder | _}) = r;
+        let {shadows = shadows | _} = storesOf(r);
+        let shadowUses: List[List[ShadowMapUse]] = Render3d.ShadowMaps.assign(planner, shadows#table, Array.get(0, genHolder), List.map((plan: ScenePlan[SpanBatch]) -> plan#shadowPlans, planned));
         { plans = List.zip(List.zip(planned, shadowUses), carried), inputs = { members = grouped#members, poses = packPoses(r, rows) } }
 
     def drawScenes(r: Renderer, host: Host, dest: Dest, split: SplitScenes): Prepared \ IO =
@@ -571,7 +574,7 @@ pub mod Render3d.WebGpuRenderer {
               emptyGroup = emptyGroup, poseLayout = poseLayout,
               created = () -> Render3d.Counts.count(counts, Render3d.Counts.Counter.TargetRebuilds, 1),
               unbound = n -> skip("3D の付けられなかった行の物（pipeline か group が無い・飛ばす）", n),
-              carried = List.map(c -> WebGpuStatic.shadowRunnerOf(statics, gpu, Array.get(0, gen), c, WebGpuShadows.depthFormat()), carried), carriedKey = WebGpuStatic.keyOfCarried(carried), noteCache = Render3d.Counts.noteShadowCache(counts),
+              carried = List.map(c -> WebGpuStatic.shadowRunnerOf(statics, gpu, Array.get(0, gen), c, WebGpuShadows.depthFormat()), carried), carriedKey = WebGpuStatic.keyOfCarried(carried), noteCache = Render3d.Counts.noteShadowCache(counts), noteShadow = skipped -> Render3d.Counts.noteShadowPass(counts, skipped),
               billboard = drawShadowBillboardRow(r, host) };
         staged#shadows |> List.forEach(WebGpuShadows.encode(shadows, Array.get(0, gen), shadowDraw))
 

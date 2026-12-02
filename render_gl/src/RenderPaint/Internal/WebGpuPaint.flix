@@ -998,7 +998,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         d -> { submitNs = d#submitNs + submitNs, drawItems = d#drawItems + drawItems | d }
 
     // WhyNot: liveShaders を数えない — WebGPU の 2D は pipeline を作った数と消した数を持っていない。
-    def consumeDiagnostics(paint: Paint): FrameDiagnostics.Diagnostics \ IO =
+    pub def consumeDiagnostics(paint: Paint): FrameDiagnostics.Diagnostics \ IO =
         let PaintData.PaintData({scenes3d = scenes3d | _}) = paint;
         let {diagnosticsRef = diagnosticsRef, drawCounts = drawCounts | _} = diagnosticsOf(paint);
         let draw2d = RenderDrawCounts.take(drawCounts);
@@ -1132,7 +1132,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
             def consumeDiagnostics(k) = k(consumeDiagnostics(paint))
         }
 
-    def setDiagnosticsEnabled(paint: Paint, on: Bool): Unit \ IO =
+    pub def setDiagnosticsEnabled(paint: Paint, on: Bool): Unit \ IO =
         let PaintData.PaintData({gpuTimer = gpuTimer, scenes3d = scenes3d | _}) = paint;
         let {diagnosticsRef = diagnosticsRef | _} = diagnosticsOf(paint);
         DiagnosticsCollector.setEnabled(diagnosticsRef, on);

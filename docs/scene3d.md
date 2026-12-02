@@ -121,7 +121,7 @@ let scene = { pointLights = lamps | Scene3d.scene(camera, size) }
     |> Scene3d.withPointShadows({ maxShadowedLights = 2 | Scene3d.pointShadowMap() });
 ```
 
-光から見た 6 方向（+X・−X・+Y・−Y・+Z・−Z）の深度を 1 枚の絵（atlas）に並べ、受ける点が落ちる方向の面を引く（Unity・Unreal の Shadow Atlas・Bevy の PointLightShadowMap）。
+光から見た 6 方向（+X・−X・+Y・−Y・+Z・−Z）の深度を、1 面 = 1 layer の 2d-array（GPU。CPU の描き手は 1 枚の絵に並べる。以降も atlas と呼ぶ）に描き、受ける点が落ちる方向の面を引く（Unity・Unreal の Shadow Atlas・Bevy の PointLightShadowMap）。
 GL・WebGPU・CPU が同じ約束（`Scene3d.PointShadows.atlasOf` の doc）で描く。
 
 | 欄 | 既定 | 意味 |
@@ -140,7 +140,7 @@ GL・WebGPU・CPU が同じ約束（`Scene3d.PointShadows.atlasOf` の doc）で
 - 影の割合は木の外で画素ごとに 1 回求め、点光源の拡散と鏡面の両方に掛ける。光が届かない点（range の外）と面が光に背を向けた点は地図を引かない
 - 面の継ぎ目は guard band（面の角を 90° より少し広く取り、PCF の周りの画素が隣の面へはみ出さない）で筋を出さない
 - 重さ: 影の地図の draw は面 6 × 灯り × 範囲に入る物（`drawCalls` の `shadowPass`・時間は `Phase.Shadows`）。PCF は (2r+1)² 回を光が届く画素だけ。
-  端末で重さを替えるなら `Scene3d.pointShadowMapFor(ctx#display#sizeClass)`（Small = 1 本・256（atlas 768 × 512）・Medium = 2 本・512・Large = 4 本・512 = `pointShadowMap()`）。
+  端末で重さを替えるなら `Scene3d.pointShadowMapFor(ctx#display#sizeClass)`（Small = 1 本・256（面 1 つ 256 × 256 の layer 6 枚）・Medium = 2 本・512・Large = 4 本・512 = `pointShadowMap()`）。
   太陽の影も `Scene3d.directionalShadowFor(ctx#display#sizeClass)`（Small = 1024・Medium と Large = 2048 = `directionalShadow()`）。どちらも `{ .. | }` で欄を替えてよい
 - 既定（`pointShadows = None`）は今までの絵と同じ（GPU のシェーダーの字も同じ）。影つきの場面だけ別のプログラム（`+ps`）を組む
 - 点光源の影と `Physical` の場面は、その場面が初めて出たコマに変種のプログラム（`+ps`・`+pu`）を組む（そのコマが重い）。先に組むなら `App.withPreload3d` の `variants` に `Scene3d.preloadVariantOf(場面)` を渡す（「初めて出る物を先に上げる」）
@@ -647,19 +647,28 @@ let town = Scene3d.staticGroup("town", buildings |> List.map(b -> (b#id, b#insta
 - **集まりの中で 1 回しか使わない形は、GPU の描き手（GL・WebGPU）が 1 つの形につなぐ**（Unity の static batching に当たる。書き方は変えない）。
   glb の part（`Model3d.partInstances`。world を頂点に掛けた違う形）を数百個置いた部屋でも、draw call は「つなぐ単位の数 + 2 回以上使う形の数」まで減る
   （bench/scene3d の違う形 777 個・材質 20 種で 778 → 21）。2 回以上使う形は今までどおり同じ形をまとめて 1 回の instanced draw で描く
-  - つなぐ単位: 材質の無い物は 1 つ（tint は頂点の色へ掛けておく）・材質のある物は材質の値（絵の名前・emissionIntensity を含む）と **tint** ごと。
-    **集まりの中の絵つきの小物は tint を数種にそろえるとまとまる**（tint が物ごとに違うと 1 個ずつの draw に戻る）
+  - つなぐ単位: 材質の無い物は 1 つ（tint は頂点の色へ掛けておく）・材質のある物は材質の値（絵の名前・emissionIntensity を含む）ごと。
+    GL の描き手（PC の GL・ブラウザの WebGL2）は tint の違いを越えて繋ぐ（物ごとの tint を頂点に持たせる）。WebGPU の描き手は tint ごとに分ける
+    （WebGPU で絵つきの小物の tint が物ごとに違うと 1 個ずつの draw に戻る）
+  - GL の描き手は、2 回以上使う形でも小さな物（使う回数 × 形の頂点の数が 4096 以下）は繋ぐ。大きな形を沢山置く時は今までどおり instanced で描く。
+    初めて描く集まりの最初の 1 枚はこの繋ぎを待たず（同じ形を繋がない仮の形で描く）、次のコマから描きながら繋いで替える（絵は同じ・起動の最初の 1 枚を延ばさない）
   - つながない物: lightmap つき・骨の重みのある形・法線マップの材質・半透明。CPU の描き手（比べる描き出しの `build/shots/`・CPU の 1 枚）はつながない（絵は同じ・`make gl-parity` の `staticBatch3d` と `staticBatchInstances3d`）
   - F8 の注釈が指す物の名前（`withName`）は、つないでも場面の値から引くので変わらない
-  - 集まりの tint（`withGroupTint`）は毎コマ変えてよい。替えたコマは 1 体ごとの値の色だけを上げ直す（つないだ材質の無い物は中の物の tint だけを頂点の色に掛けておき、集まりの tint は後から掛ける。中の物の tint が白でない時は、前と比べて色がわずかに違いうる）
+  - 集まりの tint（`withGroupTint`）は毎コマ変えてよい。替えたコマは 1 体ごとの値の色だけを上げ直す（つないだ材質の無い物は中の物の tint だけを頂点の色に掛けておき、集まりの tint は後から掛ける。中の物の tint が白でない時は、前と比べて色がわずかに違いうる。
+    GL の描き手が tint の違う材質のある物を繋いだ単位も同じで、物の tint と集まりの tint を別々に線形に直して掛ける）
   - 同じ集まりを 1 コマに違う色で 2 つの場面へ描かない（持ち越しは集まりごとに 1 つで、後の場面の色が両方に付く）。色違いで並べるなら名前の違う集まりにする
   - 初めて描く集まりを 1 コマで作る時（前の控えが無い時）は、つなぐ分だけそのコマが延びる（違う形 777 個・17 万頂点で 100 → 110〜125 ms）。遊ぶ最中に初めて見せる集まりは engine が黒の間に先に作る（「動かない物の集まりを先に作る」）
 - **影の地図も持ち越す**（Unity HDRP の cached shadow・Unreal の動く光の影の持ち越しと同じ形。書き方は変えない）。GPU の描き手（GL・WebGPU）は、影の地図ごと（太陽・スポットの地図 1 枚・点光源の atlas の面 1 つ）に
   集まりの物だけを描いた深度を控え、毎コマ控えを地図へ写してから、動く物（instances・MultiMesh・影を落とすビルボード）だけを上に描く。
   控えを描き直すのは光の行列か集まりが替わったコマだけ（点光源が動いた・太陽の向きを変えた・集まりを作り直した）。深度は小さい方が残るので絵は控えない時と同じ。
-  CPU の描き手（描き出し）は控えない。効き目と描き直しの数は `scene3dCounts#shadowMapsReused`・`shadowMapsRedrawn`（[performance.md](performance.md) の §11）
+  CPU の描き手（描き出し）は控えない。効き目と描き直しの数は `scene3dCounts#shadowMapsReused`・`shadowMapsRedrawn`（[performance.md](performance.md) の §11）。
+  **点光源の面はもう 1 段、面ごとに持ち越す**: 面（layer）に最後に描いた中身の鍵（光の行列・集まりの識別・動く物の world と姿勢の行・形の中身・板の絵の版と板の値）と同じなら、その面の pass 自体を積まない。
+  灯りが動かず、動く物が面の中で動かないコマは 6 面とも省ける。灯りの並びが入れ替わっても、同じ灯り（位置・range・near・far）は同じ layer の塊に描くので鍵が保たれる。
+  骨つきの物・動く物と板が 512 を超える面・絵が見つからない板やレンダーターゲットの絵の板が入る面・一部の行を描けなかった面は鍵を控えず、毎コマ描く。
+  積んだ面と省いた面の数は `scene3dCounts#shadowPasses`・`shadowPassesSkipped`。省いた数が増えないなら、灯りか動く物の値が毎コマ変わっている。
+  切って比べるのは PC が `FLIX_GE_SHADOW_CACHE=off`・ブラウザが `?fge=shadowcache-off`（engine のリポの試しの旗）
 - 置いた物が 2,000 個を超え groups の無い場面が約 2 秒（120 場面）続くと、1 回だけ「動かない物は staticGroup に」と知らせる
-- 場面の draw call が 300 を超え、その半分超が形の違い（`batchBreaks#mesh`）で分かれた場面が約 2 秒（120 場面）続くと、1 回だけ「動かない物は staticGroup に・絵つきの小物は tint をそろえる」と知らせる
+- 場面の draw call が 300 を超え、その半分超が形の違い（`batchBreaks#mesh`）で分かれた場面が約 2 秒（120 場面）続くと、1 回だけ「動かない物は staticGroup に（WebGPU では絵つきの小物の tint もそろえる）」と知らせる
 - **点光源の影と使う時は、集まりを区画（街区・部屋）ごとに分ける。** 持ち越した集まりの影の行は光の視錐台で間引かず、影を落とす灯り 1 本 × 面 6 つごとに集まりの全部の物を描く。
   町 1 つを 1 つの集まりにすると、街灯 4 本の影で 24 回町の全部を描く。灯りの届く区画だけの集まりなら、その区画の分だけで済む
 - **材質は読み込みで 1 回作って持ち、毎コマ `Scene3d.material` を呼ばない。** 描き手は材質の値（参照）でまとめ描きの分け方を控えるので、毎コマ作った材質は控えに当たらず、物ごとに材質の中身を比べ直す

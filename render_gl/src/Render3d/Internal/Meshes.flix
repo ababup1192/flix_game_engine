@@ -23,7 +23,7 @@ pub mod Render3d.Internal.Meshes {
 
     pub def meshEntryIn(meshEntriesRef: Ref[Map[Int32, MeshEntry], Static], handle: Int32): MeshEntry \ IO =
         Map.get(handle, Ref.get(meshEntriesRef)) |> Option.getWithDefault(
-            { vao = 0, vbo = 0, ibo = 0, skin = None, surface = None, tangents = Array#{0} @ Static, uv2 = None, indexCount = 0, vertexCount = 0 })
+            { vao = 0, vbo = 0, ibo = 0, skin = None, surface = None, tangents = Array#{0} @ Static, uv2 = None, tint = None, indexCount = 0, vertexCount = 0 })
 
     /// 形の表（Render3d.MeshTable）へ渡す、GL のメッシュを作る・捨てる関数の組。
     pub def meshAllocator(gl: GlContext, state: State): Render3d.MeshTable.MeshAllocator =
@@ -63,12 +63,13 @@ pub mod Render3d.Internal.Meshes {
         let skin = uploadSkin(gl, mesh);
         let surface = uploadSurface(gl, mesh);
         let uv2 = uploadUv2(gl, mesh);
+        let tint = uploadVertexTints(gl, mesh);
         gl.bindBuffer(GlConst.ELEMENT_ARRAY_BUFFER, ibo);
         gl.bufferData(GlConst.ELEMENT_ARRAY_BUFFER, indexArray, GlConst.STATIC_DRAW);
         gl.bindVertexArray(0);
         gl.bindBuffer(GlConst.ARRAY_BUFFER, 0);
         gl.bindBuffer(GlConst.ELEMENT_ARRAY_BUFFER, 0);
-        { vao = vao, vbo = vbo, ibo = ibo, skin = skin, surface = surface, tangents = Array#{0} @ Static, uv2 = uv2, indexCount = Vector.length(indices),
+        { vao = vao, vbo = vbo, ibo = ibo, skin = skin, surface = surface, tangents = Array#{0} @ Static, uv2 = uv2, tint = tint, indexCount = Vector.length(indices),
           vertexCount = n }
 
     /// ジョイントの番号と重みを、bind 中の VAO の location 3・4 へ上げる（ジョイントの無い形は None・何もしない）。
@@ -106,6 +107,21 @@ pub mod Render3d.Internal.Meshes {
             gl.bufferData(GlConst.ARRAY_BUFFER, data, GlConst.STATIC_DRAW);
             gl.enableVertexAttribArray(7);
             gl.vertexAttribPointer(7, 2, GlConst.FLOAT, false, 8, 0);
+            vbo
+        })
+
+    /// 頂点ごとの線形の tint（Mesh3d.Internal.vertexTintsOf）を、bind 中の VAO の location 8 へ別の vbo で上げる（tint の無い形は None・何もしない）。
+    /// location 8 を宣言しない版のプログラム（頂点の tint の無い版）は、同じ VAO のまま描ける。
+    // WhyNot: 位置・法線・色の vbo に混ぜない — tint の無い形の stride と頂点バッファの中身を変えない（uploadUv2 と同じ）。
+    pub def uploadVertexTints(gl: GlContext, mesh: Mesh3d.Mesh3d): Option[Int32] \ IO =
+        Mesh3d.Internal.vertexTintsOf(mesh) |> Option.map(tints -> {
+            let data = Array.repeat(Static, Int32.max(1, Vector.length(tints)), 0.0f32);
+            tints |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), i, data));
+            let vbo = gl.createBuffer();
+            gl.bindBuffer(GlConst.ARRAY_BUFFER, vbo);
+            gl.bufferData(GlConst.ARRAY_BUFFER, data, GlConst.STATIC_DRAW);
+            gl.enableVertexAttribArray(8);
+            gl.vertexAttribPointer(8, 3, GlConst.FLOAT, false, 12, 0);
             vbo
         })
 
@@ -161,5 +177,6 @@ pub mod Render3d.Internal.Meshes {
         });
         entry#surface |> Option.forEach(vbo -> gl.deleteBuffer(vbo));
         if (Array.get(0, entry#tangents) != 0) gl.deleteBuffer(Array.get(0, entry#tangents)) else ();
-        entry#uv2 |> Option.forEach(vbo -> gl.deleteBuffer(vbo))
+        entry#uv2 |> Option.forEach(vbo -> gl.deleteBuffer(vbo));
+        entry#tint |> Option.forEach(vbo -> gl.deleteBuffer(vbo))
 }

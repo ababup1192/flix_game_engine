@@ -722,6 +722,74 @@ mod Render3d.TestStaticRows {
         discard setTint(rows, Color.rgb(1.0, 1.0, 1.0));
         Assert.assertEq(expected = white, tintColumnsOf(rows))
 
+    // ── GL の計画（freshGlPlanner）: tint の違う物を頂点の tint で繋ぐ ──
+
+    def builtGl(g: Scene3d.StaticGroup): CarriedRows \ IO =
+        let answer = (requests: Vector[Render3d.ScenePlan.MaterialRequest]) -> Vector.map(_ -> 3, requests);
+        build(Render3d.ScenePlan.freshGlPlanner(Render3d.DrawMode.Instanced), freshTables(), answer, false, sceneOf(Nil), g)
+
+    /// GL の計画は tint の違う 3 つを 1 つに繋ぎ（繋いで消えた物 2）、置いた物の tint の列は白。旗の無い計画は tint ごとに分けて繋がない。
+    @Test
+    def testGlPlannerCombinesAcrossTints(): Unit \ {Assert, IO} =
+        let gl = builtGl(town());
+        let plain = built(town());
+        Assert.assertEq(expected = ((2, (1.0f32, 1.0f32, 1.0f32) :: Nil), 0), ((gl#combinedAway, tintColumnsOf(gl)), plain#combinedAway))
+
+    /// GL の計画で繋いだ行にも、setTint は集まりの tint を書く（頂点の tint は物の tint・行の tint は集まりの tint）。
+    @Test
+    def testGlPlannerSetTintWritesGroupTint(): Unit \ {Assert, IO} =
+        let rows = builtGl(town());
+        discard setTint(rows, Color.rgb(0.5, 0.5, 0.5));
+        let half = RenderUtil.f32(Texture3d.srgbToLinear(0.5));
+        Assert.assertEq(expected = (half, half, half) :: Nil, tintColumnsOf(rows))
+
+    /// 頂点に持たせる tint の f32 は、繋がない時に 1 体ごとの値へ書く tint の f32 と同じ（白・灰・色の 3 つ・行の並びは描く順なので並べ替えて比べる）。
+    @Test
+    def testVertexTintsMatchInstanceTintColumns(): Unit \ {Assert, IO} =
+        let tints = Color.rgb(1.0, 1.0, 1.0) :: Color.rgb(0.5, 0.5, 0.5) :: Color.rgb(1.0, 0.25, 0.75) :: Nil;
+        let items = List.zip(List.range(1, 4), tints) |> List.map(match (k, c) -> plainBoxAt(Int32.toFloat64(k)) |> Scene3d.withTint(c));
+        let separate = built(Scene3d.staticGroup("three", List.zip(List.map(k -> "i${k}", List.range(0, 3)), items)));
+        let joined = Scene3d.StaticBatch.combineWith({ vertexTints = true, sharedShapes = false }, items);
+        let perVertex = Mesh3d.Internal.vertexTintsOf(Scene3d.instanceFieldsOf(joined)#mesh) |> Option.getWithDefault(Vector.empty());
+        let firstOf = (k: Int32) -> (RenderUtil.f32(Vector.get(9 * k, perVertex)), RenderUtil.f32(Vector.get(9 * k + 1, perVertex)), RenderUtil.f32(Vector.get(9 * k + 2, perVertex)));
+        Assert.assertEq(expected = Sort.sortStable(tintColumnsOf(separate)), Sort.sortStable(List.range(0, 3) |> List.map(firstOf)))
+
+    /// GL の計画は 2 回以上使う小さな形も繋ぎ、旗の無い計画（WebGPU）は同じ形を instanced のまま残す。
+    @Test
+    def testGlPlannerCombinesSharedSmallShapes(): Unit \ {Assert, IO} =
+        let mesh = Scene3d.instanceFieldsOf(plainBoxAt(1.0))#mesh;
+        let at = (x: Float64) -> Scene3d.meshInstance(mesh, Mat4.translate(Vec3.v3(x, 0.0, 0.0))) |> Scene3d.withMaterial(materialOf(0.1));
+        let g = Scene3d.staticGroup("shared", ("a", at(1.0)) :: ("b", at(2.0)) :: ("c", at(3.0)) :: Nil);
+        Assert.assertEq(expected = (2, 0), (builtGl(g)#combinedAway, built(g)#combinedAway))
+
+    /// GL の計画は、前の控えの無い集まりを、2 回以上使う小さな形を繋がない仮の控えで先に描き、次のコマに繋いだ控えへ替えて仮の控えを手放す（替えた後は作らない）。
+    @Test
+    def testGlPlannerDrawsProvisionalBeforeSharedShapes(): Unit \ {Assert, IO} =
+        let mesh = Scene3d.instanceFieldsOf(plainBoxAt(1.0))#mesh;
+        let at = (x: Float64) -> Scene3d.meshInstance(mesh, Mat4.translate(Vec3.v3(x, 0.0, 0.0))) |> Scene3d.withMaterial(materialOf(0.1));
+        let g = Scene3d.staticGroup("shared", ("a", at(1.0)) :: ("b", at(2.0)) :: ("c", at(3.0)) :: Nil);
+        let cache = frozenCache();
+        let builds = Ref.fresh(Static, 0);
+        let retired = Ref.fresh(Static, Nil);
+        let steps = { place = (rows: CarriedRows) -> { Ref.put(Ref.get(builds) + 1, builds); rows#combinedAway },
+                      retire = (made: Int32) -> Ref.put(made :: Ref.get(retired), retired) | countingSteps(builds, _ -> (), 0i64) };
+        let planner = Render3d.ScenePlan.freshGlPlanner(Render3d.DrawMode.Instanced);
+        let drawn = List.range(1, 5) |> List.map(gen -> ensureWith(planner, cache, Int32.toInt64(gen), g, steps));
+        Assert.assertEq(expected = (0 :: 2 :: 2 :: 2 :: Nil, 2, 0 :: Nil), (drawn, Ref.get(builds), Ref.get(retired)))
+
+    /// GL の計画の先に作る宣言（prepareAhead）も仮の控えを作り、描くコマで繋いだ控えへ替える。
+    @Test
+    def testGlPlannerPreparesProvisionalAhead(): Unit \ {Assert, IO} =
+        let mesh = Scene3d.instanceFieldsOf(plainBoxAt(1.0))#mesh;
+        let at = (x: Float64) -> Scene3d.meshInstance(mesh, Mat4.translate(Vec3.v3(x, 0.0, 0.0))) |> Scene3d.withMaterial(materialOf(0.1));
+        let g = Scene3d.staticGroup("shared", ("a", at(1.0)) :: ("b", at(2.0)) :: ("c", at(3.0)) :: Nil);
+        let cache = frozenCache();
+        let steps = { place = (rows: CarriedRows) -> rows#combinedAway | countingSteps(Ref.fresh(Static, 0), _ -> (), 0i64) };
+        let planner = Render3d.ScenePlan.freshGlPlanner(Render3d.DrawMode.Instanced);
+        let ahead = Render3d.StaticRows.prepareAhead(planner, cache, 1i64, g, "", false, sceneOf(Nil), steps);
+        let drawn = List.range(2, 4) |> List.map(gen -> ensureWith(planner, cache, Int32.toInt64(gen), g, steps));
+        Assert.assertEq(expected = (Some(0), 2 :: 2 :: Nil), (ahead, drawn))
+
     /// 集まりの持ち越さない物には、その集まりの tint が毎コマ掛かる（行には入らない）。
     @Test
     def testPerFrameOfTintsNotCarriedItems(): Unit \ {Assert, IO} =
@@ -913,7 +981,8 @@ mod Render3d.TestStaticRows {
     def testGlEndFrameDropsOnlyGroupsReadingDroppedMeshes(): Unit \ {Assert, IO} =
         let gl = recordingGl(freshRecorded());
         let state = freshState();
-        let a = boxes("a");
+        // WhyNot: a に形の違う物を並べない — GL の計画は繋いだ形で描くので、元の形の番号を行に持たない。
+        let a = Scene3d.staticGroup("a", ("1", boxAt(1.0)) :: Nil);
         let b = Scene3d.staticGroup("b", ("grid", Scene3d.meshInstance(gridMesh(2), Mat4.identity()) |> Scene3d.withMaterial(materialOf(0.3))) :: Nil);
         paint(gl, state, cmdOf({ groups = a :: b :: Nil | sceneOf(Nil) }) :: Nil);
         let firstMesh = Scene3d.groupInstancesOf(a) |> List.head |> Option.map(inst -> Scene3d.instanceFieldsOf(inst)#mesh);

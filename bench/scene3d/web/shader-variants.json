@@ -25,6 +25,7 @@
   ],
   "variants": [
     "",
+    "+ps",
     "+psx"
   ],
   "version": 1

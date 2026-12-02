@@ -22,6 +22,7 @@
     "sim"
   ],
   "exempt": {
-    "render_gl/src/FontCache.flix::fontHash": "N は SHA-256 の先頭 8 バイトで決まっている（組む文字列は常に 16 文字）。ゲームが N を決めない"
+    "render_gl/src/FontCache.flix::fontHash": "N は SHA-256 の先頭 8 バイトで決まっている（組む文字列は常に 16 文字）。ゲームが N を決めない",
+    "render_gl/src/Render3d/ShadowMaps.flix::contentKeyOf": "面の行の数（形の種類。動く物の数ではない）で回る。staticGroup にしない形が数百ある場面は行も数百になり、その場面の面ごとに二乗になりうる（その場面は staticGroup にまとめる）"
   }
 }

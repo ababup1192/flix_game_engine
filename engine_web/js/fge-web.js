@@ -45,7 +45,7 @@ var fgeSwitches = (function () {
   if (typeof fgePageSwitches !== "function") {
     console.error("[fge] 頁の旗の読み手（fge-switches.js）が index.html に無い — 旗は効かない（bin/fge export-web で書き出し直す）");
     return { fps: false, backend: "", net: "", sw: true, input: "", orientation: "", size: "", glcheck: false, loadtime: false,
-             capture: 0, deferred: "", usedAssets: false, webgpuFail: "", errors: false, noworker: false, preloadahead: false, tapfirst: false, telemetry: "" };
+             capture: 0, deferred: "", usedAssets: false, webgpuFail: "", errors: false, noworker: false, preloadahead: false, tapfirst: false, shadowCacheOff: false, telemetry: "" };
   }
   var read = fgePageSwitches();
   read.legacy.forEach(function (l) { console.warn("[fge] ?" + l.from + " は ?fge=" + l.to + " に替わった（次の版で読まなくなる）"); });
@@ -146,7 +146,7 @@ function fgeCheckedGl(gl) {
 }
 
 function fgeEsSource(src) {
-  var head = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\n";
+  var head = "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp sampler2D;\nprecision highp sampler2DArray;\n";
   var m = /^\s*#version[^\n]*\n/.exec(src);
   return m ? head + src.slice(m[0].length) : head + src;
 }

@@ -203,9 +203,11 @@ pub mod Texture3d {
     }
 
     /// sRGB の曲線で書いた値 s（0〜1）を線形の量へ戻す（区分の式: s ≦ 0.04045 は s / 12.92、ほかは ((s + 0.055) / 1.055)^2.4）。
+    // WhyNot: Float64.pow({ base = .. }, ..) で書かない — 中身は同じ Math.pow だが、呼ぶたびに { base } のレコードと返す値の箱を作る。
+    //   3D の描き手は板 1 枚ごとに 3 回呼ぶ（hd2d で 1 コマ約 1,500 回。plans の frame-alloc）。
     pub def srgbToLinear(s: Float64): Float64 =
         if (s <= srgbEdge()) s / srgbSlope()
-        else Float64.pow({ base = (s + srgbOffset()) / (1.0 + srgbOffset()) }, srgbGamma())
+        else unchecked_cast(Math.pow((s + srgbOffset()) / (1.0 + srgbOffset()), srgbGamma()) as _ \ {})
 
     /// 線形の量 l を sRGB の曲線の値へ（l ≦ 0.0031308 は 12.92 l、ほかは 1.055 l^(1/2.4) − 0.055）。1 を超えても同じ式で返し、負は 0。
     pub def linearToSrgb(l: Float64): Float64 =

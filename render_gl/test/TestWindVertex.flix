@@ -22,7 +22,7 @@ mod Render3d.TestWindVertex {
         Render3d.ScenePlan.kindOf(false, Render3d.ProgramKey.defaultShaderVariant(), cardDraw(), m)
 
     def vertexKey(wind: Bool): Render3d.ShaderSourceKey =
-        Render3d.ShaderSourceKey.MaterialVertex({ skinned = false, uv = true, lightmap = false, psx = false, wind = wind })
+        Render3d.ShaderSourceKey.MaterialVertex({ skinned = false, uv = true, lightmap = false, psx = false, wind = wind, tint = false })
 
     // ── 版と鍵 ──
 

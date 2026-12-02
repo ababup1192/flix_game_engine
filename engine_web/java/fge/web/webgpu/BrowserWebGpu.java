@@ -155,9 +155,18 @@ public final class BrowserWebGpu implements WebGpu {
 
     @Override public fge.webgpu.Texture createTexture(String label, int width, int height, TextureFormat format, int usage,
                                                       int mipLevelCount, int sampleCount) {
+        return createTexture(label, width, height, 1, format, usage, mipLevelCount, sampleCount);
+    }
+
+    @Override public fge.webgpu.Texture createTextureArray(String label, int width, int height, int layers, TextureFormat format, int usage) {
+        return createTexture(label, width, height, layers, format, usage, 1, 1);
+    }
+
+    private fge.webgpu.Texture createTexture(String label, int width, int height, int layers, TextureFormat format, int usage,
+                                             int mipLevelCount, int sampleCount) {
         GPUDescriptor.Texture desc = GPUDescriptor.create();
         desc.setLabel(label);
-        desc.setSize(extent(width, height));
+        desc.setSize(extent(width, height, layers));
         desc.setDimension("2d");
         desc.setFormat(BrowserFormats.textureFormat(format));
         desc.setUsage(usage);
@@ -228,7 +237,7 @@ public final class BrowserWebGpu implements WebGpu {
             case TEXTURE -> {
                 GPUDescriptor.TextureBindingLayout t = GPUDescriptor.create();
                 t.setSampleType(BrowserFormats.token(e.sampleType));
-                t.setViewDimension("2d");
+                t.setViewDimension(e.arrayView ? "2d-array" : "2d");
                 t.setMultisampled(e.multisampled);
                 entry.setTexture(t);
             }
@@ -450,11 +459,13 @@ public final class BrowserWebGpu implements WebGpu {
         return c;
     }
 
-    static GPUDescriptor.Extent3D extent(int width, int height) {
+    static GPUDescriptor.Extent3D extent(int width, int height) { return extent(width, height, 1); }
+
+    static GPUDescriptor.Extent3D extent(int width, int height, int layers) {
         GPUDescriptor.Extent3D e = GPUDescriptor.create();
         e.setWidth(width);
         e.setHeight(height);
-        e.setDepthOrArrayLayers(1);
+        e.setDepthOrArrayLayers(layers);
         return e;
     }
 

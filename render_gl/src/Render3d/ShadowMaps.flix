@@ -8,10 +8,16 @@ mod Render3d.ShadowMaps {
     use Render3d.{ShadowLight, ShadowPlan, maxShadowMapSize, maxShadowPcfRadius}
     use Render3d.Batch.{MeshBatch}
     use Render3d.ScenePlan.{Planner, ScenePlan, warnShadowOnce}
-    use Render3d.SceneList.{SceneList}
+    use Render3d.SceneList.{SceneList, SceneRowKind, billboardAt, billboardValueFloats, countAt, firstInstanceAt, headAt, kindAt, rowCountOf, textureIdAt, valuesAt}
+    use Render3d.InstanceValues.{floatsPerInstance}
+    use Render3d.{matrixArray}
+    import java.lang.Double
+    import java.lang.Float
+    import java.lang.Long
+    import java.nio.FloatBuffer
 
-    /// 影の地図の描き先 1 枚の鍵: Key(一辺の画素, 同じ prepare の中で同じ一辺の何枚目か)・Atlas(幅, 高さ, 同じ prepare の中で同じ大きさの atlas の何枚目か)
-    /// （点光源の影の atlas。Scene3d.PointShadows.Atlas）。作るのは keyOf と atlasKeyOf。
+    /// 影の地図の描き先 1 枚の鍵: Key(一辺の画素, 同じ prepare の中で同じ一辺の何枚目か)・Atlas(面の一辺の画素, layer の数, 同じ prepare の中で同じ形の atlas の何枚目か)
+    /// （点光源の影の atlas。1 layer = 灯り 1 本の 1 面の 2d-array。Scene3d.PointShadows.Atlas）。作るのは keyOf と atlasKeyOf。
     pub enum Key with Eq, Order, ToString {
         case Key(Int32, Int32)
         case Atlas(Int32, Int32, Int32)
@@ -19,18 +25,24 @@ mod Render3d.ShadowMaps {
 
     pub def keyOf(size: Int32, ordinal: Int32): Key = Key.Key(size, ordinal)
 
-    pub def atlasKeyOf(width: Int32, height: Int32, ordinal: Int32): Key = Key.Atlas(width, height, ordinal)
+    pub def atlasKeyOf(tileSize: Int32, layers: Int32, ordinal: Int32): Key = Key.Atlas(tileSize, layers, ordinal)
 
-    /// 鍵の描き先の (幅, 高さ) の画素。
+    /// 鍵の描き先の (幅, 高さ) の画素（Atlas は layer 1 枚の大きさ）。
     pub def extentOf(key: Key): (Int32, Int32) = match key {
         case Key.Key(size, _)          => (size, size)
-        case Key.Atlas(width, height, _) => (width, height)
+        case Key.Atlas(size, _, _)     => (size, size)
     }
 
-    /// 鍵の (一辺の画素, 何枚目か)（Atlas は (幅, 何枚目か)）。
+    /// 鍵の描き先の layer の数（2d-array になるのは Atlas だけ。ほかは 0）。
+    pub def layerCountOf(key: Key): Int32 = match key {
+        case Key.Key(_, _)           => 0
+        case Key.Atlas(_, layers, _) => layers
+    }
+
+    /// 鍵の (一辺の画素, 何枚目か)。
     pub def pairOf(key: Key): (Int32, Int32) = match key {
         case Key.Key(size, ordinal)      => (size, ordinal)
-        case Key.Atlas(width, _, ordinal) => (width, ordinal)
+        case Key.Atlas(size, _, ordinal) => (size, ordinal)
     }
 
     /// 色の pass が影の地図を引く値（Render3dGlsl の uShadow* と uSun* の欄）。Spot = スポットの影（spotIndex = pickLights の後のスポットの並びの番号）・
@@ -43,9 +55,9 @@ mod Render3d.ShadowMaps {
         case Point(Scene3d.PointShadows.Atlas)
     }
 
-    /// 描き先の中の面 1 つ（点光源の影の atlas の 1 面）。x と y = 原点の画素（行 0 が ndc.y = −1 の数え方・Scene3d.PointShadows.tileOriginOf）・size = 一辺の画素。
-    /// GL はこのまま viewport と scissor に置き、WebGPU は (x, 高さ − (y + size)) に置く。
-    pub type alias Tile = { x = Int32, y = Int32, size = Int32 }
+    /// 描き先の中の面 1 つ（点光源の影の atlas の 1 面）。layer = 2d-array の番号（灯りの slot × 6 + 面）・size = 一辺の画素。
+    /// viewport は layer の全体。
+    pub type alias Tile = { layer = Int32, size = Int32 }
 
     /// 影を落とす光 1 つに決めた描き先と引く値。view = world → 光の clip（地図を描く頂点シェーダーの目の行列。射影は単位行列）・
     /// tile = 描き先の中の描く面（None なら描き先の全体。点光源の影の atlas の面は Some）。
@@ -55,30 +67,37 @@ mod Render3d.ShadowMaps {
     /// castShadows のビルボードの行（Scene3d.shadowCastingBillboardsOf）で、どれも分かれた理由は影の pass。
     /// billboardRight = ビルボードの板の横の向き（Scene3d.billboardShadowRightOf。縦は world の上）・
     /// rightPerBillboard = 板ごとの横の向きを行の値（Render3d.SceneList.putBillboardValues）から読むか（点光源の面。真なら billboardRight は読まない）。
-    pub type alias ShadowPass = { map = ShadowMapUse, list = SceneList, billboardRight = Vec3.Vec3, rightPerBillboard = Bool }
+    /// contents = 点光源の面だけ: 描く中身（光の行列・面の一辺・行の形の中身の鍵と動く物の値と板の値）の鍵（withContentKeys が入れる。骨つきの行・物の多い面・点光源でない pass は None = 毎コマ描く）。
+    pub type alias ShadowPass = { map = ShadowMapUse, list = SceneList, billboardRight = Vec3.Vec3, rightPerBillboard = Bool, contents = Option[(Int64, Int64)] }
 
     /// backend が描き先を作る・捨てる関数の組（鍵で控える）。
     pub type alias Allocator = { create = Key -> Unit \ IO, destroy = Key -> Unit \ IO }
 
-    /// 寿命の表（作った鍵 → 最後に使った世代）。
-    pub type alias Table = { lastUsed = Ref[Map[Key, Int64], Static] }
+    /// 寿命の表（作った鍵 → 最後に使った世代）と、点光源の影の 2d-array ごとの 2 つの控え。
+    /// blocks = 鍵 → (灯りの中身の字 → (layer の塊の番号, 最後に使った世代))・layerKeys = (鍵, layer) → その layer に最後に描いた中身の鍵。
+    // WhyNot: layerKeys を描き先の texture の側（GL の FBO・WebGPU の ShadowTarget）に持たない — 比べる規則と作り直しで消す規則が 2 つの backend に分かれる。
+    pub type alias Table = {
+        lastUsed = Ref[Map[Key, Int64], Static], blocks = Ref[Map[Key, Map[(Int64, Int64), (Int32, Int64)]], Static], layerKeys = Ref[Map[(Key, Int32), (Int64, Int64)], Static]
+    }
 
-    pub def fresh(): Table \ IO = { lastUsed = Ref.fresh(Static, Map.empty()) }
+    pub def fresh(): Table \ IO =
+        { lastUsed = Ref.fresh(Static, Map.empty()), blocks = Ref.fresh(Static, Map.empty()), layerKeys = Ref.fresh(Static, Map.empty()) }
 
     /// 作ってある描き先の鍵 → 最後に使った世代。
     pub def createdOf(table: Table): Map[Key, Int64] \ IO = Ref.get(table#lastUsed)
 
     /// prepare 1 回の場面ごとの影の材料（場面の並び・場面の中はスポットの次に太陽、その次に点光源の面）に、描き先と引く値を決める（同じ並び）。
     /// 一辺が上限を超えた地図は上限で描き、スポットの pcfRadius は上限で頭打ちにする（どちらも種類ごとに 1 回知らせる）。
-    /// 点光源の面は、場面ごとに 1 枚の atlas（Atlas の鍵）の、その面の塊（tile）へ描く。
+    /// 点光源の面は、場面ごとに 1 枚の atlas（Atlas の鍵）の、その面の layer（tile）へ描く。
     // WhyNot: 同じ一辺の地図を場面をまたいで使い回さない — GL は全部の場面の地図を描き終えてから塗るので、同じ一辺の場面が 2 つ（1 つの場面のスポットと太陽でも）あれば地図を分ける。
-    pub def assign(planner: Planner, plans: List[List[ShadowPlan[b]]]): List[List[ShadowMapUse]] \ IO =
+    /// 点光源の灯りが 2d-array のどの layer の塊に描くかは、灯りの中身（位置・range・near・far）で控え（table#blocks）、灯りの並びが入れ替わっても同じ灯りは同じ塊へ描く。
+    pub def assign(planner: Planner, table: Table, gen: Int64, plans: List[List[ShadowPlan[b]]]): List[List[ShadowMapUse]] \ IO =
         let used = Ref.fresh(Static, (Map.empty(): Map[Int32, Int32]));
         let usedAtlases = Ref.fresh(Static, (Map.empty(): Map[(Int32, Int32), Int32]));
         plans |> List.map(scenePlans -> {
             let sceneAtlas = Ref.fresh(Static, None);
             scenePlans |> List.map(plan -> match plan#light {
-                case ShadowLight.Point(p) => atlasUseOf(usedAtlases, sceneAtlas, plan#caster#matrix, p)
+                case ShadowLight.Point(p) => atlasUseOf(table, gen, usedAtlases, sceneAtlas, plan#caster#matrix, p)
                 case _                    => squareUseOf(planner, used, plan)
             })
         })
@@ -90,15 +109,61 @@ mod Render3d.ShadowMaps {
         { key = keyOf(size, ordinal), view = plan#caster#matrix, sampling = samplingOf(planner, plan), tile = None }
 
     /// 点光源の面 1 つの描き先。場面の atlas の鍵は場面で初めての面が決め（sceneAtlas）、同じ大きさの atlas の何枚目かは prepare の中で数える（usedAtlases）。
-    def atlasUseOf(usedAtlases: Ref[Map[(Int32, Int32), Int32], Static], sceneAtlas: Ref[Option[Key], Static], view: Mat4.Mat4,
+    def atlasUseOf(table: Table, gen: Int64, usedAtlases: Ref[Map[(Int32, Int32), Int32], Static], sceneAtlas: Ref[Option[(Key, Scene3d.PointShadows.Atlas)], Static], view: Mat4.Mat4,
                    p: { atlas = Scene3d.PointShadows.Atlas, light = Scene3d.PointShadows.ShadowedPointLight, face = Int32 }): ShadowMapUse \ IO =
-        let atlas = p#atlas;
-        let key = match Ref.get(sceneAtlas) {
-            case Some(k) => k
-            case None    => nextAtlasKey(usedAtlases, sceneAtlas, atlas)
+        let (key, placed) = match Ref.get(sceneAtlas) {
+            case Some(found) => found
+            case None        =>
+                let made = nextAtlasKey(usedAtlases, p#atlas);
+                let found = (made, placeLights(table, gen, made, p#atlas));
+                Ref.put(Some(found), sceneAtlas);
+                found
         };
-        let (x, y) = Scene3d.PointShadows.tileOriginOf(atlas, p#light#slot, p#face);
-        { key = key, view = view, sampling = ShadowSampling.Point(atlas), tile = Some({ x = x, y = y, size = atlas#tileSize }) }
+        let block = List.findMap(l -> if (l#pointIndex == p#light#pointIndex) Some(l#slot) else None, placed#lights) |> Option.getWithDefault(p#light#slot);
+        { key = key, view = view, sampling = ShadowSampling.Point(placed), tile = Some({ layer = block * facesPerLight() + p#face, size = placed#tileSize }) }
+
+    /// atlas の灯りを、鍵 key の 2d-array の layer の塊へ置く。置いた塊の番号を slot に入れた atlas を返す（塗りのシェーダーは slot で引く）。
+    /// 前のコマに置いた灯り（中身が同じ）は同じ塊に残し、新しい灯りは今のコマで使っていない塊のうち、一番前に使った塊へ置く。今のコマで置いた塊は誰にも奪わせない。
+    // WhyNot: 灯りの並び（slot）をそのまま塊の番号にしない — 画面の真ん中に近い順なので、灯りが 1 本入れ替わるだけで全部の灯りの面の中身の鍵が変わり、持ち越せない。
+    /// （テスト用に pub。）
+    pub def placeLights(table: Table, gen: Int64, key: Key, atlas: Scene3d.PointShadows.Atlas): Scene3d.PointShadows.Atlas \ IO =
+        let capacity = layerCountOfAtlas(atlas) / facesPerLight();
+        let held = Map.getWithDefault(key, Map.empty(), Ref.get(table#blocks));
+        let keyed = atlas#lights |> List.map(l -> (l, lightKeyOf(l)));
+        let kept = keyed |> List.foldLeft((acc, lk) -> match Map.get(snd(lk), held) {
+            case Some((b, _)) if b < capacity and not Set.memberOf(b, snd(acc)) => (Map.insert(snd(lk), b, fst(acc)), Set.insert(b, snd(acc)))
+            case _                                                              => acc
+        }, (Map.empty(), Set.empty()));
+        let lastUsedOf = (b: Int32) -> held |> Map.filter(e -> fst(e) == b) |> Map.toList |> List.map(e -> snd(snd(e))) |> List.maximum |> Option.getWithDefault(-1i64);
+        let placed = keyed |> List.foldLeft((acc, lk) -> match Map.get(snd(lk), fst(acc)) {
+            case Some(_) => acc
+            case None    =>
+                let free = List.range(0, capacity) |> List.filter(b -> not Set.memberOf(b, snd(acc)));
+                let pick = free |> Sort.sortStableBy(b -> (lastUsedOf(b), b)) |> List.head |> Option.getWithDefault(0);
+                (Map.insert(snd(lk), pick, fst(acc)), Set.insert(pick, snd(acc)))
+        }, kept);
+        let (blockOf, taken) = placed;
+        let survivors = held |> Map.filter(e -> not Set.memberOf(fst(e), taken));
+        let now = keyed |> List.foldLeft((acc, lk) -> Map.insert(snd(lk), (Map.getWithDefault(snd(lk), 0, blockOf), gen), acc), survivors);
+        Ref.put(Map.insert(key, now, Ref.get(table#blocks)), table#blocks);
+        { lights = keyed |> List.map(lk -> { slot = Map.getWithDefault(snd(lk), 0, blockOf) | fst(lk) }) | atlas }
+
+    /// 灯りの中身の鍵（位置・range・near・far。面の行列と影に効く範囲の元）。
+    // WhyNot: 同じ位置・同じ range の灯りを別の灯りとして数えない — 中身が同じなら面の行列も影も同じで、同じ塊を指してよい（2 本とも同じ塊へ置かれ、片方の塊が空く）。
+    // WhyNot: 字にしない — 灯りごとに毎コマ Float64.toString を 6 回呼ぶ（ブラウザ版で重い）。
+    def lightKeyOf(l: Scene3d.PointShadows.ShadowedPointLight): (Int64, Int64) =
+        let bits = (x: Float64) -> Double.doubleToLongBits(x + 0.0);
+        let p = l#position;
+        let a = mixLane(mixLane(mixLane(seedA(), bits(p#x)), bits(p#y)), mixLane(bits(p#z), bits(l#range)));
+        (finalize(mixLane(a, bits(l#near))), finalize(mixLaneB(mixLaneB(seedB(), bits(p#x) + bits(l#far)), bits(p#y) + bits(p#z) + bits(l#range))))
+
+    /// 灯り 1 本の面の数（layer は slot × この数 + 面。塗りのシェーダーの uPointShadowAtlas.y）。
+    pub def facesPerLight(): Int32 = 6
+
+    /// atlas の layer の数。atlas の塊の数（横 × 縦）× 灯り 1 本の面の数で、本数は設定の上限で決まりコマの本数では変わらない。
+    // WhyNot: 影を落とす灯りの数（atlas#lights）で数えない — コマごとに数が変わり、描き先を作り直す。
+    pub def layerCountOfAtlas(atlas: Scene3d.PointShadows.Atlas): Int32 =
+        atlas#blocksPerRow * (atlas#height / (2 * atlas#tileSize)) * facesPerLight()
 
     def mapSizeOf(planner: Planner, m: Scene3d.ShadowMap): Int32 \ IO =
         if (m#mapSize > maxShadowMapSize()) {
@@ -106,13 +171,11 @@ mod Render3d.ShadowMaps {
             maxShadowMapSize()
         } else m#mapSize
 
-    def nextAtlasKey(usedAtlases: Ref[Map[(Int32, Int32), Int32], Static], sceneAtlas: Ref[Option[Key], Static], atlas: Scene3d.PointShadows.Atlas): Key \ IO =
-        let extent = (atlas#width, atlas#height);
-        let ordinal = Map.getWithDefault(extent, 0, Ref.get(usedAtlases));
-        Ref.put(Map.insert(extent, ordinal + 1, Ref.get(usedAtlases)), usedAtlases);
-        let made = atlasKeyOf(atlas#width, atlas#height, ordinal);
-        Ref.put(Some(made), sceneAtlas);
-        made
+    def nextAtlasKey(usedAtlases: Ref[Map[(Int32, Int32), Int32], Static], atlas: Scene3d.PointShadows.Atlas): Key \ IO =
+        let shape = (atlas#tileSize, layerCountOfAtlas(atlas));
+        let ordinal = Map.getWithDefault(shape, 0, Ref.get(usedAtlases));
+        Ref.put(Map.insert(shape, ordinal + 1, Ref.get(usedAtlases)), usedAtlases);
+        atlasKeyOf(atlas#tileSize, layerCountOfAtlas(atlas), ordinal)
 
     def samplingOf(planner: Planner, plan: ShadowPlan[b]): ShadowSampling \ IO =
         let caster = plan#caster;
@@ -142,13 +205,13 @@ mod Render3d.ShadowMaps {
         match sp#light {
             case ShadowLight.Sun(_)   =>
                 let boards = Scene3d.shadowCastingBillboardsOf(sp#caster#frustum, scene) |> List.map(f -> (f, None));
-                { map = m, list = Render3d.SceneList.buildShadowList(ctx, sp#plain, sp#skinned, boards), billboardRight = right, rightPerBillboard = false }
+                { map = m, list = Render3d.SceneList.buildShadowList(ctx, sp#plain, sp#skinned, boards), billboardRight = right, rightPerBillboard = false, contents = None }
             case ShadowLight.Spot(_)  =>
-                { map = m, list = Render3d.SceneList.buildShadowList(ctx, sp#plain, sp#skinned, Nil), billboardRight = right, rightPerBillboard = false }
+                { map = m, list = Render3d.SceneList.buildShadowList(ctx, sp#plain, sp#skinned, Nil), billboardRight = right, rightPerBillboard = false, contents = None }
             case ShadowLight.Point(p) =>
                 let boards = Scene3d.PointShadows.castingBillboardsOf(scene, p#light) |> List.filter(fr -> isBoardInside(sp#caster#frustum, fst(fr)))
                     |> List.map(fr -> (fst(fr), Some(snd(fr))));
-                { map = m, list = Render3d.SceneList.buildShadowList(ctx, sp#plain, sp#skinned, boards), billboardRight = right, rightPerBillboard = true }
+                { map = m, list = Render3d.SceneList.buildShadowList(ctx, sp#plain, sp#skinned, boards), billboardRight = right, rightPerBillboard = true, contents = None }
         }
 
     /// 影の地図に描く板 f（大きさは倍率を掛けた後）が視錐台 frustum に掛かるか（外接球で見る。Scene3d.isBillboardOutsideFrustum と同じ半径）。
@@ -189,7 +252,7 @@ mod Render3d.ShadowMaps {
     pub def ensure(table: Table, allocator: Allocator, gen: Int64, key: Key): Bool \ IO =
         let held = Ref.get(table#lastUsed);
         let made = not Map.memberOf(key, held);
-        if (made) allocator#create(key) else ();
+        if (made) { allocator#create(key); forgetLayers(table, key) } else ();
         Ref.put(Map.insert(key, gen, held), table#lastUsed);
         made
 
@@ -199,7 +262,7 @@ mod Render3d.ShadowMaps {
         let idle = Map.filter(lastUsed -> gen - lastUsed > Render3d.idleTargetFrames(), held);
         if (Map.isEmpty(idle)) 0
         else {
-            Map.forEach((key, _) -> allocator#destroy(key), idle);
+            Map.forEach((key, _) -> { allocator#destroy(key); forgetLayers(table, key); Ref.put(Map.remove(key, Ref.get(table#blocks)), table#blocks) }, idle);
             Ref.put(Map.difference(held, idle), table#lastUsed);
             Map.size(idle)
         }
@@ -207,5 +270,198 @@ mod Render3d.ShadowMaps {
     /// 作ってある描き先を全部 allocator で捨てる。
     pub def release(table: Table, allocator: Allocator): Unit \ IO =
         Map.forEach((key, _) -> allocator#destroy(key), Ref.get(table#lastUsed));
-        Ref.put(Map.empty(), table#lastUsed)
+        Ref.put(Map.empty(), table#lastUsed);
+        Ref.put(Map.empty(), table#blocks);
+        Ref.put(Map.empty(), table#layerKeys)
+
+    /// 鍵 key の描き先の layer に最後に描いた中身の鍵を全部忘れる（描き先を作った・捨てた時。作り直した texture の中身は前の鍵の物ではない）。
+    def forgetLayers(table: Table, key: Key): Unit \ IO =
+        Ref.put(Map.filterWithKey(k -> _ -> fst(k) != key, Ref.get(table#layerKeys)), table#layerKeys)
+
+    // ── 面ごとの中身の鍵（点光源の面を、前のコマと中身が同じなら描き直さない） ──
+
+    /// 面の中身の鍵（2 本の 64 bit。行の数・形・動く物の値・板の値・光の行列を別の混ぜ方で畳んだ物）。
+    pub type alias LayerKey = (Int64, Int64)
+
+    /// 面の中身の鍵に入れる物（動く物と板）の数の上限。超えた面は鍵を作らず毎コマ描く。
+    def maxKeyedInstances(): Int32 = 512
+
+    /// passes の点光源の面に、描く中身の鍵を入れる。out = 1 体ごとの値（Render3d.InstanceValues が番号を振って詰めた float。1 体 floatsPerInstance 個）・
+    /// textureOf = 板の絵の名前 → 全体の登録の絵（版と、レンダーターゲットの絵か）。試しの旗で切っている時は何も入れない（鍵を作る手間も払わない）。
+    /// 1 体の値の hash は、この呼び出し（prepare の場面 1 つ）で 1 回だけ求めて、その体が入る全部の面で使い回す。
+    pub def withContentKeys(out: FloatBuffer, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO, passes: List[ShadowPass]): List[ShadowPass] \ IO =
+        if (Render3d.GpuSpans.isShadowCacheOff()) passes
+        else {
+            let bodies = Array.repeat(Static, bodyCountOf(passes), 0i64);
+            passes |> List.map(p -> { contents = contentKeyOf(out, textureOf, bodies, p) | p })
+        }
+
+    /// passes の行が指す 1 体ごとの値の番号の上限（hash の入れ物の長さ）。
+    def bodyCountOf(passes: List[ShadowPass]): Int32 \ IO =
+        passes |> List.foldLeft((n, p) -> Int32.max(n, bodyEndOf(p#list)), 0)
+
+    def bodyEndOf(list: SceneList): Int32 \ IO = bodyEndFrom(list, 0, rowCountOf(list), 0)
+
+    def bodyEndFrom(list: SceneList, row: Int32, end: Int32, acc: Int32): Int32 \ IO =
+        if (row >= end) acc
+        else bodyEndFrom(list, row + 1, end, if (kindAt(list, row) == SceneRowKind.VertexColor) Int32.max(acc, firstInstanceAt(list, row) + countAt(list, row)) else acc)
+
+    /// 面 pass の描く中身の鍵。点光源の面でないか、骨つきの行がある（姿勢は鍵に入れない）か、動く物と板が maxKeyedInstances を超えるか、
+    /// 絵が見つからない板・レンダーターゲットの絵の板（絵の中身が毎コマ替わる）がある面は None（毎コマ描く）。
+    /// 入れる物: 面の一辺・光の行列（位置・near・far・縮みを含む）・行の数・行ごとの 形の中身の鍵（Mesh3d.contentHash）と動く物の数と、その world の行列と姿勢の行・
+    /// 板の行の絵の番号と版と板の値。持ち越した集まり（staticGroup）の中身は控えの鍵（withLayerCarry が足す carriedKey）が受け持ち、ここには入らない。
+    // WhyNot: 1 体ごとの値の float 32 個を全部は入れない — 影の深度の詰め方（InstanceValues.PackMode.ShadowDepth）は法線と tint の所へ前の物の値を残すので、同じ中身でも値が揺れる。world の 16 個と姿勢の行の 1 個だけ。
+    // WhyNot: 影の頂点シェーダーが時刻（風）を読むようになったら、鍵に時刻が要る — 今は読まないので入れない（読み始めたら入れ忘れて影が止まる）。
+    def contentKeyOf(out: FloatBuffer, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO, bodies: Array[Int64, Static], pass: ShadowPass): Option[LayerKey] \ IO =
+        let list = pass#list;
+        let n = rowCountOf(list);
+        match pass#map#tile {
+            case None    => None
+            case Some(t) =>
+                if (keyedCountOf(list, 0, n, 0) > maxKeyedInstances() or hasUnkeyableRow(list, textureOf, 0, n)) None
+                else {
+                    // acc = 2 本の鍵の途中の値（組を返す再帰にせず、1 面に 1 つの入れ物へ混ぜる）。
+                    let acc = Array#{mixLane(mixLane(seedA(), Int32.toInt64(t#size)), Int32.toInt64(n)), mixLane(seedB(), Int32.toInt64(n))} @ Static;
+                    mixView(matrixArray(pass#map#view), 0, acc);
+                    mixRows(out, textureOf, bodies, list, 0, n, acc);
+                    Some((finalize(Array.get(0, acc)), finalize(Array.get(1, acc))))
+                }
+        }
+
+    /// 行 [row, end) の動く物と板の数の合計（板の行は板の数）。
+    def keyedCountOf(list: SceneList, row: Int32, end: Int32, acc: Int32): Int32 \ IO =
+        if (row >= end) acc
+        else keyedCountOf(list, row + 1, end, acc + (if (kindAt(list, row) == SceneRowKind.Skinned) maxKeyedInstances() + 1 else countAt(list, row)))
+
+    /// 毎コマ描く行（絵が見つからない板・レンダーターゲットの絵の板）が [row, end) にあるか。
+    def hasUnkeyableRow(list: SceneList, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO, row: Int32, end: Int32): Bool \ IO =
+        if (row >= end) false
+        else if (kindAt(list, row) == SceneRowKind.Billboard and isUnkeyableBoard(list, textureOf, row)) true
+        else hasUnkeyableRow(list, textureOf, row + 1, end)
+
+    def isUnkeyableBoard(list: SceneList, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO, row: Int32): Bool \ IO =
+        match textureOf(billboardAt(list, row)#texture) {
+            case None     => true
+            case Some(rt) => rt#flipped
+        }
+
+    /// acc の 2 本へ x を混ぜる。
+    def mixBoth(acc: Array[Int64, Static], x: Int64): Unit \ IO =
+        Array.put(mixLane(Array.get(0, acc), x), 0, acc);
+        Array.put(mixLaneB(Array.get(1, acc), x), 1, acc)
+
+    def mixView(view: Array[Float32, Static], i: Int32, acc: Array[Int64, Static]): Unit \ IO =
+        if (i >= Array.length(view)) ()
+        else {
+            mixBoth(acc, floatBits(Array.get(i, view)));
+            mixView(view, i + 1, acc)
+        }
+
+    def mixRows(out: FloatBuffer, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO, bodies: Array[Int64, Static], list: SceneList,
+                row: Int32, end: Int32, acc: Array[Int64, Static]): Unit \ IO =
+        if (row >= end) ()
+        else {
+            mixRow(out, textureOf, bodies, list, row, acc);
+            mixRows(out, textureOf, bodies, list, row + 1, end, acc)
+        }
+
+    /// 行 row の鍵への混ぜ（形の中身の鍵と数と動く物の hash・板の絵の番号と版と板の値）。
+    def mixRow(out: FloatBuffer, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO, bodies: Array[Int64, Static], list: SceneList,
+               row: Int32, acc: Array[Int64, Static]): Unit \ IO =
+        match kindAt(list, row) {
+            case SceneRowKind.VertexColor =>
+                let count = countAt(list, row);
+                mixBoth(acc, meshBitsOf(headAt(list, row)#fields#mesh));
+                mixBoth(acc, Int32.toInt64(count));
+                mixBodies(out, bodies, firstInstanceAt(list, row), firstInstanceAt(list, row) + count, acc)
+            case SceneRowKind.Billboard   =>
+                let at = valuesAt(list, row);
+                let count = countAt(list, row);
+                mixBoth(acc, Int32.toInt64(textureIdAt(list, row)));
+                mixBoth(acc, textureOf(billboardAt(list, row)#texture) |> Option.map(rt -> Int32.toInt64(Hash.hash(rt#version))) |> Option.getWithDefault(0i64));
+                mixBoth(acc, Int32.toInt64(count));
+                if (at < 0) () else mixBoards(list#values, at, at + count * billboardValueFloats(), acc)
+            case _                        => mixBoth(acc, 7i64)
+        }
+
+    /// 動く物の番号 [i, end) の hash を混ぜる（求めていない物は 1 回だけ求めて bodies に入れる。0 は未計算の印）。
+    def mixBodies(out: FloatBuffer, bodies: Array[Int64, Static], i: Int32, end: Int32, acc: Array[Int64, Static]): Unit \ IO =
+        if (i >= end) ()
+        else {
+            let held = Array.get(i, bodies);
+            let h = if (held != 0i64) held else { let made = bodyHashOf(out, i); Array.put(made, i, bodies); made };
+            mixBoth(acc, h);
+            mixBodies(out, bodies, i + 1, end, acc)
+        }
+
+    def mixBoards(values: Array[Float32, Static], at: Int32, end: Int32, acc: Array[Int64, Static]): Unit \ IO =
+        if (at >= end) ()
+        else {
+            mixBoth(acc, floatBits(Array.get(at, values)));
+            mixBoards(values, at + 1, end, acc)
+        }
+
+    /// 動く物 1 体の hash（world の 16 個と姿勢の行）。
+    def bodyHashOf(out: FloatBuffer, i: Int32): Int64 \ IO =
+        let base = i * floatsPerInstance();
+        let at = (k: Int32) -> floatBits(out.get(base + k));
+        let h0 = mixLane(seedA(), at(0));
+        let h1 = mixLane(h0, at(1)); let h2 = mixLane(h1, at(2)); let h3 = mixLane(h2, at(3));
+        let h4 = mixLane(h3, at(4)); let h5 = mixLane(h4, at(5)); let h6 = mixLane(h5, at(6)); let h7 = mixLane(h6, at(7));
+        let h8 = mixLane(h7, at(8)); let h9 = mixLane(h8, at(9)); let h10 = mixLane(h9, at(10)); let h11 = mixLane(h10, at(11));
+        let h12 = mixLane(h11, at(12)); let h13 = mixLane(h12, at(13)); let h14 = mixLane(h13, at(14)); let h15 = mixLane(h14, at(15));
+        let h = finalize(mixLane(h15, at(23)));
+        if (h == 0i64) 1i64 else h
+
+    /// 形の中身の鍵（16 進 16 字）を 64 bit にする。
+    // WhyNot: Long.parseUnsignedLong を使わない — ブラウザ版（TeaVM）に無い。8 字ずつ parseLong で読む。
+    def meshBitsOf(mesh: Mesh3d.Mesh3d): Int64 =
+        let hex = Mesh3d.contentHash(mesh);
+        Int64.bitwiseOr(Int64.leftShift(Long.parseLong(hex.substring(0, 8), 16), 32), Long.parseLong(hex.substring(8, 16), 16))
+
+    def floatBits(f: Float32): Int64 = Int32.toInt64(Float.floatToRawIntBits(f + 0.0f32))
+
+    def seedA(): Int64 = -3750763034362895579i64
+
+    def seedB(): Int64 = 7046029254386353131i64
+
+    /// FNV-1a の 1 段（x 全体を 1 度に混ぜる）。
+    def mixLane(h: Int64, x: Int64): Int64 = Int64.bitwiseXor(h, x) * 1099511628211i64
+
+    /// mixLane と別の混ぜ方（足してから素数を掛け、回す）。同じ入力が 2 本とも同じ値に潰れにくくする。
+    def mixLaneB(h: Int64, x: Int64): Int64 =
+        let m = (h + x) * -7046029254386353131i64;
+        Int64.bitwiseXor(m, Int64.logicalRightShift({ dist = 29 }, m))
+
+    /// murmur3 の finalizer（最後の数ビットまで散らす）。
+    def finalize(h: Int64): Int64 =
+        let a = Int64.bitwiseXor(h, Int64.logicalRightShift({ dist = 33 }, h)) * -49064778989728563i64;
+        let b = Int64.bitwiseXor(a, Int64.logicalRightShift({ dist = 33 }, a)) * -4265267296055464877i64;
+        Int64.bitwiseXor(b, Int64.logicalRightShift({ dist = 33 }, b))
+
+    /// 面 layer の描き方の決まり: 点光源の面は、前にその layer へ描いた中身の鍵と同じなら draw を呼ばず前の深度を使い（touch で使った印だけ付ける）、
+    /// 違えば draw で描いて、描き切れた（draw が真）時だけ鍵を控える。点光源の面でない pass は毎コマ draw する。
+    /// carriedKey = 持ち越した集まりの識別（集まりを作り直すと替わる）・noteShadow = 省いたか（真）積んだか（偽）の数え。
+    // WhyNot: 一部の行を描けなかった（絵の group が無い・プログラムが無い・draw を積まない旗）面の鍵を控えない — 次のコマに同じ鍵で省くと、欠けた影が絵が揃うまで残る。
+    pub def withLayerCarry(table: Table, pass: ShadowPass, carriedKey: String, noteShadow: Bool -> Unit \ IO, touch: Unit -> Unit \ IO, draw: Unit -> Bool \ IO): Unit \ IO =
+        match pass#map#tile {
+            case None    => discard draw()
+            case Some(t) =>
+                let key = pass#map#key;
+                let layerKey = pass#contents |> Option.map(match (a, b) -> (a, Int64.bitwiseXor(b, Int32.toInt64(Hash.hash(carriedKey)))));
+                let current = match layerKey {
+                    case None    => false
+                    case Some(k) => Map.get((key, t#layer), Ref.get(table#layerKeys)) == Some(k)
+                };
+                noteShadow(current);
+                if (current) touch()
+                else {
+                    let drawn = draw();
+                    let held = Ref.get(table#layerKeys);
+                    Ref.put(match layerKey {
+                        case Some(k) if drawn => Map.insert((key, t#layer), k, held)
+                        case _                => Map.remove((key, t#layer), held)
+                    }, table#layerKeys)
+                }
+        }
 }

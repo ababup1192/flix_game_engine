@@ -11,9 +11,10 @@ pub mod ShaderAst {
     // ── 型 ──
 
     /// 値の型（printer が宣言の型の字を選ぶ）。Texture2d は色の絵・DepthTexture2d は奥行きの絵（GLSL はどちらも sampler2D）・
-    /// DepthTexture2dMs は標本つきの奥行きの絵（WGSL の texture_depth_multisampled_2d。WebGL2 に sampler2DMS が無いので GLSL の字は使わない）。
+    /// DepthTexture2dMs は標本つきの奥行きの絵（WGSL の texture_depth_multisampled_2d。WebGL2 に sampler2DMS が無いので GLSL の字は使わない）・
+    /// DepthTexture2dArray は奥行きの絵を layer に並べた物（GLSL の sampler2DArray・WGSL の texture_depth_2d_array。宣言の字だけで、木の式では読まない）。
     pub enum Ty with Eq, ToString {
-        case F32, I32, U32, Bool, Vec2, Vec3, Vec4, IVec2, IVec4, Mat3, Mat4, Texture2d, DepthTexture2d, DepthTexture2dMs, Sampler, Void
+        case F32, I32, U32, Bool, Vec2, Vec3, Vec4, IVec2, IVec4, Mat3, Mat4, Texture2d, DepthTexture2d, DepthTexture2dMs, DepthTexture2dArray, Sampler, Void
     }
 
     /// 式の型のマーカー（Expr[t] の t）。値は持たない。

@@ -250,6 +250,9 @@ public final class WebGl2 implements GlContext {
     @JSBody(params = {"w", "h"}, script = "fgeGl.texImage2D(fgeGl.TEXTURE_2D, 0, fgeGl.DEPTH_COMPONENT24, w, h, 0, fgeGl.DEPTH_COMPONENT, fgeGl.UNSIGNED_INT, null);")
     private static native void jsTexImageDepth24(int width, int height);
     public void texImageDepth24(int width, int height) { jsTexImageDepth24(width, height); }
+    @JSBody(params = {"w", "h", "n"}, script = "fgeGl.texStorage3D(fgeGl.TEXTURE_2D_ARRAY, 1, fgeGl.DEPTH_COMPONENT24, w, h, n);")
+    private static native void jsTexImageDepth24Array(int width, int height, int layers);
+    public void texImageDepth24Array(int width, int height, int layers) { jsTexImageDepth24Array(width, height, layers); }
     /** 場面の描き先の深度（DEPTH24_STENCIL8）から blit する先。WebGL2 は UNSIGNED_INT_24_8 とだけ組める。 */
     @JSBody(params = {"w", "h"}, script = "fgeGl.texImage2D(fgeGl.TEXTURE_2D, 0, fgeGl.DEPTH24_STENCIL8, w, h, 0, fgeGl.DEPTH_STENCIL, fgeGl.UNSIGNED_INT_24_8, null);")
     private static native void jsTexImageDepth24Stencil8(int width, int height);
@@ -300,6 +303,9 @@ public final class WebGl2 implements GlContext {
     @JSBody(params = {"t", "a", "tt", "id", "lv"}, script = "fgeGl.framebufferTexture2D(t, a, tt, fgeH[id], lv);")
     private static native void jsFramebufferTexture2D(int target, int attachment, int textarget, int texture, int level);
     public void framebufferTexture2D(int target, int attachment, int textarget, int texture, int level) { jsFramebufferTexture2D(target, attachment, textarget, texture, level); }
+    @JSBody(params = {"t", "a", "id", "lv", "ly"}, script = "fgeGl.framebufferTextureLayer(t, a, fgeH[id], lv, ly);")
+    private static native void jsFramebufferTextureLayer(int target, int attachment, int texture, int level, int layer);
+    public void framebufferTextureLayer(int target, int attachment, int texture, int level, int layer) { jsFramebufferTextureLayer(target, attachment, texture, level, layer); }
     @JSBody(params = {"t", "a", "rt", "id"}, script = "fgeGl.framebufferRenderbuffer(t, a, rt, fgeH[id]);")
     private static native void jsFramebufferRenderbuffer(int target, int attachment, int renderbuffertarget, int renderbuffer);
     public void framebufferRenderbuffer(int target, int attachment, int renderbuffertarget, int renderbuffer) { jsFramebufferRenderbuffer(target, attachment, renderbuffertarget, renderbuffer); }

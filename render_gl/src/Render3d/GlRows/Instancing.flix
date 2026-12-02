@@ -5,6 +5,7 @@
 pub mod Render3d.GlRows.Instancing {
     import fge.gl.GlConst
     import fge.gl.GlContext
+    import java.nio.FloatBuffer
     use Render3d.{MeshDraw, State, instanceTextureUnit}
     use Render3d.Batch.{MeshBatch, SpanBatch}
     use Render3d.GlRows.DataTexture.{bufferFor, heightFor, rowLimit, takeTexture, textureWidth}
@@ -16,11 +17,11 @@ pub mod Render3d.GlRows.Instancing {
     pub def rowsFor(count: Int32): Int32 =
         (count + instancesPerRow() - 1) / instancesPerRow()
 
-    /// 今の prepare の全部の batch に番号を振り、1 体ごとの値をテクスチャへ 1 回で上げて、振り終えた plans とテクスチャの番号を返す。描く物が無ければテクスチャを作らず None。
+    /// 今の prepare の全部の batch に番号を振り、1 体ごとの値をテクスチャへ 1 回で上げて、振り終えた plans とテクスチャの番号と、詰めた値の入れ物（次のコマの upload まで中身が残る）を返す。描く物が無ければテクスチャを作らず None。
     /// テクスチャに入り切らない batch の物は描かない（1 回知らせる）。members = batch の描く物（Render3d.ScenePlan.Grouped#members）。
-    pub def upload(gl: GlContext, state: State, gen: Int64, plans: List[ScenePlan[SpanBatch]], members: MutList[MeshDraw, Static]): (List[ScenePlan[MeshBatch]], Option[Int32]) \ IO =
+    pub def upload(gl: GlContext, state: State, gen: Int64, plans: List[ScenePlan[SpanBatch]], members: MutList[MeshDraw, Static]): (List[ScenePlan[MeshBatch]], Option[Int32], Option[FloatBuffer]) \ IO =
         let total = List.sumWith(countOf, plans);
-        if (total == 0) (List.map(mapBatches(emptyBatchOf), plans), None)
+        if (total == 0) (List.map(mapBatches(emptyBatchOf), plans), None, None)
         else uploadInto(gl, uploadInputsOf(state, gen), total, plans, members)
 
     def uploadInputsOf(state: State, gen: Int64): UploadInputs =
@@ -35,7 +36,7 @@ pub mod Render3d.GlRows.Instancing {
     }
 
     /// plans の描く物 total 体（0 より多い）に番号を振り、1 体ごとの値をテクスチャへ上げる。
-    def uploadInto(gl: GlContext, held: UploadInputs, total: Int32, plans: List[ScenePlan[SpanBatch]], members: MutList[MeshDraw, Static]): (List[ScenePlan[MeshBatch]], Option[Int32]) \ IO =
+    def uploadInto(gl: GlContext, held: UploadInputs, total: Int32, plans: List[ScenePlan[SpanBatch]], members: MutList[MeshDraw, Static]): (List[ScenePlan[MeshBatch]], Option[Int32], Option[FloatBuffer]) \ IO =
         let { textures = textures, multiCarry = multiCarry, planner = planner, gen = gen | _ } = held;
         let limit = rowLimit(gl, textures);
         let capacity = limit * instancesPerRow();
@@ -56,5 +57,5 @@ pub mod Render3d.GlRows.Instancing {
         let texture = takeTexture(gl, textures, gen, heightFor(limit, rows));
         gl.texSubImageRgba32f(0, 0, width, rows, out);
         gl.activeTexture(GlConst.TEXTURE0);
-        (numbered, Some(texture#texId))
+        (numbered, Some(texture#texId), Some(out))
 }

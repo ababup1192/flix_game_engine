@@ -17,6 +17,7 @@ pub mod ShaderAst.Glsl {
         case Ty.Mat4           => "mat4"
         case Ty.Texture2d      => "sampler2D"
         case Ty.DepthTexture2d => "sampler2D"
+        case Ty.DepthTexture2dArray => "sampler2DArray"
         case Ty.DepthTexture2dMs => ShaderAst.invalidOrBug("ShaderAst.Glsl: 標本つきの奥行きの絵は GLSL に無い（GL は blit で 1 標本へまとめて読む）")
         case Ty.Sampler        => ShaderAst.invalidOrBug("ShaderAst.Glsl: sampler は GLSL に無い")
         case Ty.Void           => "void"
