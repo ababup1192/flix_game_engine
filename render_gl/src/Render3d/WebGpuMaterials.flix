@@ -450,7 +450,7 @@ pub mod Render3d.WebGpuMaterials {
     def uploadRowTextures(m: Materials, up: TextureUploads, list: SceneList, row: Int32, f: Scene3d.MaterialFields): Unit \ IO =
         rowTextureReadsOf(list, row, f) |> List.forEach(match (name, textureUse) -> ensureTexture(m, up, name, textureUse))
 
-    /// 材質 f の行 row が読む絵の (名前, 使い方)（行の reads と同じ並び）。材質の絵の枚数は reads の数から法線マップと lightmap を引いた数。
+    /// 材質 f の行 row の絵の (名前, 使い方)（行の reads と同じ並び）。材質の絵の枚数は reads の数から法線マップと lightmap を引いた数。
     def rowTextureReadsOf(list: SceneList, row: Int32, f: Scene3d.MaterialFields): List[(String, Texture3d.TextureUse)] \ IO =
         let head = headAt(list, row);
         let normalMapped = hasFlag(list, row, flagNormalMap()) and Option.nonEmpty(f#normalMap);
@@ -458,7 +458,7 @@ pub mod Render3d.WebGpuMaterials {
         let colorCount = readCountAt(list, row) - (if (normalMapped) 1 else 0) - (if (lightmapped) 1 else 0);
         textureReadsOf(f, colorCount, normalMapped, lightmapped, head)
 
-    /// 行 rows の材質の絵の (名前, 使い方) を uploadTexturesAt が作る順に並べ、同じ名前と色空間の 2 回目を除いた物（uploadReads が読む）。
+    /// 行 rows の材質の絵の (名前, 使い方) を uploadTexturesAt が作る順に並べ、同じ名前と色空間の 2 回目を除いた物。
     pub def textureReadsAt(list: SceneList, rows: Vector[Int32]): Vector[(String, Texture3d.TextureUse)] \ IO =
         let srgbSeen: HashSet[String] = new HashSet();
         let linearSeen: HashSet[String] = new HashSet();
