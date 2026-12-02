@@ -779,13 +779,13 @@
 - 画素ごと・場面ごとのスカラーの入力。
   `pub enum ScalarInput with Eq, Order { case Hemisphere case ShadowLit case SunLit case FogNear case FogFar case SkyCurve case LightmapSrgb case LightmapIntensity case EnvironmentOn case EnvironmentBoxOn case PointShadowLit case PhysicalUnits case InverseUnitsPerMeterSquared case SkyContribution case ScreenAmbientOcclusion case ScreenAmbientOcclusionDirect case MaterialOcclusion }`
 - 画素ごと・場面ごとの vec3 の入力。
-  `pub enum Vec3Input with Eq, Order { case Position case Normal case Eye case Ambient case LightmapColor case Color case FogColor case SkyDirection case SkyZenith case SkyHorizon case SkyGround case Albedo case Light case MetallicRoughness case EnvironmentColor case EnvironmentBoxMin case EnvironmentBoxMax case EnvironmentBoxCenter case SunDirection case SunColor case IrradianceSh(Int32) }`
+  `pub enum Vec3Input with Eq, Order { case Position case Normal case Eye case Ambient case LightmapColor case Color case FogColor case SkyDirection case SkyZenith case SkyHorizon case SkyGround case Albedo case Light case MetallicRoughness case EnvironmentColor case EnvironmentBoxMin case EnvironmentBoxMax case EnvironmentBoxCenter case SunDirection case SunColor case IrradianceSh(Int32) case ScreenReflectionColor case ScreenReflectionKeep }`
 - 光のループの中で読めるスカラーの欄。
   `pub enum ScalarLightField with Eq { case RangeSquared case OuterCos case InnerCos }`
 - 光のループの中で読める vec3 の欄。
   `pub enum Vec3LightField with Eq { case Position case Color case Direction }`
 - 木の変種（Unity の shader variant に当たる）。pointShadows = 点光源の光に影の割合（ScalarInput.PointShadowLit）を掛けるか・
-  `pub type alias LightVariant = { pointShadows = Bool, lightUnits = Option[Scene3d.LightUnits], skyIrradiance = Bool, ambientOcclusion = Bool, materialOcclusion = Bool }`
+  `pub type alias LightVariant = { pointShadows = Bool, lightUnits = Option[Scene3d.LightUnits], skyIrradiance = Bool, ambientOcclusion = Bool, materialOcclusion = Bool, screenReflections = Bool }`
 - 点光源の影なし・Legacy の変種（lightingModel() などと同じ木）。
   `pub def legacyVariant(): LightVariant`
 - CPU の描き手が回す変種（点光源の影の割合を読み・光の量の読み方を入力で選ぶ・景色の拡散の光は SkyContribution が 0 なら ambient のまま・
@@ -1633,8 +1633,10 @@
   `pub type alias NormalMap = { texture = String, strength = Float64 }`
 - 流れる法線マップの 1 通り。strength = でこぼこの強さ（NormalMap と同じ意味）・tiling = uv の倍率（0 より大きい）・scroll = 1 秒に uv がずれる量（uv × tiling の後に足す）。
   `pub type alias NormalLayer = { strength = Float64, tiling = Float64, scroll = Vec2.Vec2 }`
+- 材質の映り込みの元。EnvironmentMap = 環境マップ（無ければ空の色）・ScreenSpace = 不透明の写しの上で反射の線を辿り、当たらない所だけ環境マップへ戻す。
+  `pub enum Reflections with Eq { case EnvironmentMap case ScreenSpace }`
 - 材質の中身。spec の Out の色 = 光を当てる前の色・params = spec の Param・
-  `pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade], normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64, metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64], texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, decal = Bool, occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset], normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool] }`
+  `pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade], normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64, metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64], texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, decal = Bool, occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset], normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], reflections = Reflections }`
 - 頂点シェーダーが world の頂点を動かす量（Unreal の材質の World Position Offset）。Wind = 風で揺らす。
   `pub enum WorldPositionOffset { case Wind(Wind) }`
 - 揺れの重み（0 = 動かない・1 = strength まで動く）。Height(h) = 形の座標（world の行列を掛ける前・骨つきは曲げた後）の y を h で割って 0..1 に丸めた値
@@ -1718,6 +1720,8 @@
   `pub def withNormalMap(n: NormalMap, m: Material3d): Material3d`
 - 法線マップの絵 texture（1 枚）を、倍率と流れの違う 1 通り a と、あれば 2 通り目 b で重ねて流す（水・溶岩・川・同じ絵の細かい凹凸）。
   `pub def withNormalLayers(texture: String, a: NormalLayer, b: Option[NormalLayer], m: Material3d): Material3d`
+- 映り込みの元を替える（濡れた床・磨いた床・氷・水面）。ScreenSpace は withMetallicRoughness の付いた材質だけに効き、写しの上で反射の線を辿る。
+  `pub def withReflections(reflections: Reflections, m: Material3d): Material3d`
 - `pub def withWrap(w: Wrap, m: Material3d): Material3d`
 - 材質の中身を読む（GL・CPU・鍵が使う）。
   `pub def materialFieldsOf(m: Material3d): MaterialFields`

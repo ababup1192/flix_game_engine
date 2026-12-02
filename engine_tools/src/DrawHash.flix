@@ -430,7 +430,7 @@ pub mod DrawHash {
         case { spec = spec, params = params, cutout = cutout, emission = emission, normalMap = normalMap, wrap = wrap,
                blend = blend, doubleSided = doubleSided, emissionIntensity = emissionIntensity,
                metallicRoughness = metallicRoughness, metallicRoughnessShade = metallicRoughnessShade, shaderHash = _, texReads = _, maxMipLevels = maxMipLevels,
-               screenAoOnBlend = screenAoOnBlend, decal = _, occlusion = _, cutoutThreshold = cutoutThreshold, worldPositionOffset = _, normalFlows = normalFlows, seesThrough = _ } =>
+               screenAoOnBlend = screenAoOnBlend, decal = _, occlusion = _, cutoutThreshold = cutoutThreshold, worldPositionOffset = _, normalFlows = normalFlows, seesThrough = _, reflections = reflections } =>
             putStr(out, ToString.toString(ShaderJson.toJson(spec)));
             putSize(out, Map.size(params));
             params |> Map.forEach((name, v) -> { putStr(out, name); putF(out, v) });
@@ -458,7 +458,9 @@ pub mod DrawHash {
             // WhyNot: 風の無い材質に何も書かない — 欄を足す前の材質の鍵の字を保つ。
             Scene3d.windOf(m) |> Option.forEach(w -> { out.writeByte(0x57); Scene3d.Internal.Wind.valuesOf(w) |> Vector.forEach(putF(out)) });
             // WhyNot: 流れの無い材質に何も書かない — 欄を足す前の材質の鍵の字を保つ。時刻は場面の鍵が書くので、ここは scroll を含む時刻 0 の値の並びを書く。
-            normalFlows |> Option.forEach(_ -> { out.writeByte(0x46); Scene3d.Internal.NormalLayers.keyOf(Scene3d.materialFieldsOf(m)) |> List.forEach(putF(out)) })
+            normalFlows |> Option.forEach(_ -> { out.writeByte(0x46); Scene3d.Internal.NormalLayers.keyOf(Scene3d.materialFieldsOf(m)) |> List.forEach(putF(out)) });
+            // WhyNot: 環境マップの時に何も書かない — 欄を足す前の材質の鍵の字を保つ。
+            if (reflections == Scene3d.Reflections.ScreenSpace) out.writeByte(0x53) else ()
     }
 
     /// Shade を 1 枚の Spec の Out に包む（JSON に書く口が Spec にしか無いため）。

@@ -11,7 +11,9 @@ pub mod Scene3d.Internal.MaterialKey {
         let reads = Scene3d.materialTexReadsOf(m) |> List.map(match (name, filter) -> "${name}:${filter}") |> String.intercalate(",");
         let params = Map.toList(m#params) |> List.map(match (k, v) -> "${k}=${v}") |> String.intercalate(",");
         let cutout = if (m#cutout and m#cutoutThreshold != Scene3d.defaultCutoutThreshold()) "true@${m#cutoutThreshold}" else "${m#cutout}";
-        "${force m#shaderHash}|${wrap}|${cutout}|${m#doubleSided}|${m#emissionIntensity}|${m#maxMipLevels}|${reads}|${params}"
+        // WhyNot: 環境マップの材質に reflections の欄を書かない — 欄を足す前の鍵の字を保つ。
+        let reflections = if (m#reflections == Scene3d.Reflections.ScreenSpace) "|ssr" else "";
+        "${force m#shaderHash}|${wrap}|${cutout}|${m#doubleSided}|${m#emissionIntensity}|${m#maxMipLevels}|${reads}|${params}${reflections}"
 
     /// materialKeyOf に、つながない材質（半透明・法線マップ・法線マップの流れ・metallicRoughness・screenAoOnBlend・風）の欄も足した鍵。
     /// 欄の違う材質の物を 1 つの形につないで、頭の材質で描いてしまわない所（デカールのつなぎ）が使う。

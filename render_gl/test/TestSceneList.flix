@@ -17,7 +17,7 @@ mod Render3d.TestSceneList {
     def batchOf(mesh: Mesh3d.Mesh3d, first: Int32, count: Int32): MeshBatch = { head = drawOf(mesh), count = count, first = first }
 
     def plainKind(): Render3d.ProgramKey.ProgramKind =
-        { skinned = false, uv = false, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false } }
+        { skinned = false, uv = false, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false } }
 
     /// 赤の量 red で木の違う、名前 name の材質。
     def materialOf(red: Float64): Scene3d.Material3d =
@@ -543,7 +543,22 @@ mod Render3d.TestSceneList {
         Assert.assertEq(expected = (2, 4, 2 :: 3 :: Nil), (Render3d.SceneList.firstBlendedRowOf(list), rowCountOf(list), column(list, firstInstanceAt) |> List.drop(2)))
 
     def copyBatch(handle: Int32, order: Int32, red: Float64, b: MeshBatch): MaterialBatch[MeshBatch] =
-        { kind = { opaqueCopy = true | plainKind() } | materialBatch(handle, order, red, b) }
+        let made = materialBatch(handle, order, red, b);
+        { kind = { opaqueCopy = true | plainKind() }, material = { seesThrough = lazy true | made#material } | made }
+
+    /// 映り込みだけを読む不透明の材質（写し 1 を読む。奥が透ける読みは持たない）。
+    def earlyBatch(handle: Int32, order: Int32, red: Float64, b: MeshBatch): MaterialBatch[MeshBatch] =
+        { kind = { opaqueCopy = true, screenReflections = true | plainKind() } | materialBatch(handle, order, red, b) }
+
+    /// 不透明の行は 読まない物 → 映り込みだけを読む物 → 奥が透ける物 の順に並び、段の境が firstCopyRowOf・firstLateCopyRowOf に出る。持ち越した行の範囲もその 3 つを漏れなく 1 回ずつ覆う。
+    @Test
+    def testEarlyCopyRowsComeBetweenPlainAndLateRows(): Unit \ {Assert, IO} =
+        let list = listWithBlended(Nil, copyBatch(0, 1, 0.1, batchOf(triangle(1.0), 0, 1)) :: earlyBatch(1, 2, 0.2, batchOf(triangle(2.0), 1, 1)) ::
+                                        materialBatch(2, 3, 0.3, batchOf(triangle(3.0), 2, 1)) :: Nil, Nil);
+        let span = (part) -> Render3d.SceneList.carriedSpanOf(part, list);
+        Assert.assertEq(expected = (1, 2, 3, 2 :: 1 :: 0 :: Nil, (0, 1), (1, 2), (2, 3)),
+                        (Render3d.SceneList.firstCopyRowOf(list), Render3d.SceneList.firstLateCopyRowOf(list), Render3d.SceneList.firstBillboardRowOf(list), column(list, firstInstanceAt),
+                         span(Render3d.SceneList.CarriedPart.BeforeCopy), span(Render3d.SceneList.CarriedPart.EarlyCopy), span(Render3d.SceneList.CarriedPart.LateCopy)))
 
     /// 写しを読む不透明の材質の行は、読まない不透明の行の後ろ（ビルボードの前）へ並び、firstCopyRowOf がその頭を指す。それぞれの中の順は変えない。
     @Test
@@ -601,13 +616,13 @@ mod Render3d.TestSceneList {
                         (Render3d.SceneList.hasCopyRows(list), Render3d.SceneList.hasCopyRowsWith(list, carried :: Nil),
                          Render3d.SceneList.firstAfterDecalRowOf(list) - Render3d.SceneList.firstBlendedRowOf(list), column(list, firstInstanceAt) |> List.drop(1)))
 
-    /// 持ち越した行の BeforeCopy と AfterCopy は、不透明の行を重ならず漏れなく 1 回ずつ覆い、Whole はその全部。
+    /// 持ち越した行の BeforeCopy と EarlyCopy と LateCopy は、不透明の行を重ならず漏れなく 1 回ずつ覆い、Whole はその全部。
     @Test
     def testCarriedPartsCoverTheOpaqueRowsExactlyOnce(): Unit \ {Assert, IO} =
         let list = listWithBlended(batchOf(triangle(1.0), 0, 1) :: Nil, copyBatch(0, 1, 0.1, batchOf(triangle(2.0), 1, 1)) :: materialBatch(1, 2, 0.2, batchOf(triangle(3.0), 2, 1)) ::
                                         copyBatch(2, 3, 0.3, batchOf(triangle(4.0), 3, 1)) :: Nil, Nil);
         let before = Render3d.SceneList.carriedSpanOf(Render3d.SceneList.CarriedPart.BeforeCopy, list);
-        let after = Render3d.SceneList.carriedSpanOf(Render3d.SceneList.CarriedPart.AfterCopy, list);
+        let after = Render3d.SceneList.carriedSpanOf(Render3d.SceneList.CarriedPart.LateCopy, list);
         let whole = Render3d.SceneList.carriedSpanOf(Render3d.SceneList.CarriedPart.Whole, list);
         Assert.assertEq(expected = ((0, 2), (2, 4), (0, 4)), (before, after, whole))
 

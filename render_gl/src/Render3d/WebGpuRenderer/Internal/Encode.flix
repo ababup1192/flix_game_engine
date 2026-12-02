@@ -25,40 +25,51 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         let list = staged#list;
         let carriedLists = staged#carried |> List.map(c -> c#rows#list);
         let readsCopy = Render3d.WebGpuRenderer.LitPipelines.isColorPass(staged#spec) and Render3d.SceneList.hasCopyRowsWith(list, carriedLists);
-        let wanted = readsCopy and Render3d.SceneList.needsCopyWith(list, carriedLists);
-        let possible = wanted and Render3d.WebGpuScreenPasses.canCopy(target#format);
+        let wantedEarly = readsCopy and Render3d.SceneList.needsEarlyCopyWith(list, carriedLists);
+        let wantedLate = readsCopy and Render3d.SceneList.needsLateCopyWith(list, carriedLists);
+        let possible = (wantedEarly or wantedLate) and Render3d.WebGpuScreenPasses.canCopy(target#format);
         if (not readsCopy) encodePart(r, host, target, staged, onto, ScenePart.Whole)
         else if (not possible) encodePart(r, host, target, staged, onto, ScenePart.Single)
-        else encodeSplit(r, host, target, staged, onto)
+        else encodeSplit(r, host, target, staged, onto, wantedEarly, wantedLate)
 
-    /// 写しの前の pass・写しの pass・写しの後の pass を積む。
+    /// 写しの前の pass・写しの pass・写しの後の pass を積む。映り込みだけの行を描く時（early）は、写し 1 の pass と、その行とデカールの板の pass を間に挟む。
+    /// 奥が透ける行と半透明の行を描く時（late）は、その前に写し 2 を作り直す。
     // WhyNot: encodeScene の本文に並べない — 大きな record の型（StagedPass・SceneTarget・PassTarget）が 1 つの本文に集まり、Typer が重い。
     @DontInline
-    def encodeSplit(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, onto: PassTarget): Unit \ IO =
+    def encodeSplit(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, onto: PassTarget, early: Bool, late: Bool): Unit \ IO =
         let {screen = screen | _} = storesOf(r);
-        encodePart(r, host, target, staged, onto, ScenePart.Early);
         let proj = Render3d.matrixArray(Camera3d.projectionMatrix(staged#scene#camera, Scene3d.aspectOf(staged#scene)));
         let source = { width = target#width, height = target#height, color = target#color, depth = target#depth, multisampled = target#samples > 1 };
-        let copy = Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, source, proj);
-        encodePart(r, host, target, staged, { clear = None | onto }, ScenePart.Late(copy))
+        let carryOn = { clear = None | onto };
+        encodePart(r, host, target, staged, onto, ScenePart.Early(early));
+        let first = Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, source, proj);
+        if (early) {
+            encodePart(r, host, target, staged, carryOn, ScenePart.Mid(first));
+            let second = if (late) Render3d.WebGpuScreenPasses.encodeOpaqueCopy(screen, host, target#copy, source, proj) else first;
+            encodePart(r, host, target, staged, carryOn, ScenePart.Late(second))
+        } else encodePart(r, host, target, staged, carryOn, ScenePart.Late(first))
 
-    /// encodeScene が 1 つの pass に描く行の範囲。Whole = 行の順（写しを読む行が無い pass と奥行きの書き出し）・Early = 写しの前（写しを読まない不透明の行 → ビルボード → デカールの板）・
-    /// Late(写し) = 写しの後（写しを読む不透明の行 → 残りの半透明の行。写し = None は何も無い写し）・Single = Early の次に写しなしの Late（1 つの pass のまま）。
-    /// どの範囲でも持ち越した行は同じ分け目（写しを読まない行 / 読む行）で流す。
+    /// encodeScene が 1 つの pass に描く行の範囲。Whole = 行の順（写しを読む行が無い pass と奥行きの書き出し）・
+    /// Early(mid) = 写し 1 の前（写しを読まない不透明の行 → ビルボード。mid が偽ならデカールの板も）・
+    /// Mid(写し 1) = 映り込みだけを読む不透明の行 → デカールの板・Late(写し) = 奥が透ける不透明の行 → 残りの半透明の行（写し = None は何も無い写し）・
+    /// Single = 全部を写しなしで 1 つの pass に。どの範囲でも持ち越した行は同じ分け目で流す。
     enum ScenePart {
         case Whole
-        case Early
+        case Early(Bool)
+        case Mid(Option[WebGpuMaterials.CopyBinding])
         case Late(Option[WebGpuMaterials.CopyBinding])
         case Single
     }
 
     def isLate(part: ScenePart): Bool = match part {
         case ScenePart.Late(_) => true
+        case ScenePart.Mid(_)  => true
         case _                 => false
     }
 
     def copyOfPart(part: ScenePart): Option[WebGpuMaterials.CopyBinding] = match part {
         case ScenePart.Late(c) => c
+        case ScenePart.Mid(c)  => c
         case _                 => None
     }
 
@@ -87,7 +98,8 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         let copy = copyOfPart(part);
         let carriedBefore = match part {
             case ScenePart.Whole   => CarriedPart.Whole
-            case ScenePart.Late(_) => CarriedPart.AfterCopy
+            case ScenePart.Late(_) => CarriedPart.LateCopy
+            case ScenePart.Mid(_)  => CarriedPart.EarlyCopy
             case _                 => CarriedPart.BeforeCopy
         };
         runCarried(r, host, target, staged, pass, carriedBefore, copy);
@@ -101,22 +113,24 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         if (Render3d.GpuSpans.skipsColorDraws()) ()
         else {
             let draw = (first: Int32, end: Int32) -> drawRowsSpan(checked_cast(pass), meshStore, drawer, list, instanceBase, first, end);
-            let (fc, fb, fl, n) = (Render3d.SceneList.firstCopyRowOf(list), Render3d.SceneList.firstBillboardRowOf(list), Render3d.SceneList.firstBlendedRowOf(list), Render3d.SceneList.rowCountOf(list));
+            let (fc, fx, fb, fl, n) = (Render3d.SceneList.firstCopyRowOf(list), Render3d.SceneList.firstLateCopyRowOf(list), Render3d.SceneList.firstBillboardRowOf(list),
+                                       Render3d.SceneList.firstBlendedRowOf(list), Render3d.SceneList.rowCountOf(list));
             let fd = Render3d.SceneList.firstAfterDecalRowOf(list);
-            // Single は持ち越した行の写しを読む行を、写しを読む不透明の行の前に流す（1 つの pass の中なので bind を付け直す）。
+            // Single は持ち越した行を、同じ段の不透明の行の前に流す（1 つの pass の中なので bind を付け直す）。
             // bundle を流すと pass の pipeline と bind group が外れるので、mp の控えも付いていない形へ戻す。
-            let carriedAfter = () -> {
-                runCarried(r, host, target, staged, pass, CarriedPart.AfterCopy, None);
+            let carriedThen = (carriedPart: CarriedPart, first: Int32, end: Int32) -> {
+                runCarried(r, host, target, staged, pass, carriedPart, None);
                 rebind();
                 Ref.put(BoundPipeline.Unbound, mp#bound);
                 Array.put(-1, 0, mp#groupRow);
-                draw(fc, fb)
+                draw(first, end)
             };
             match part {
-                case ScenePart.Whole   => draw(0, n)
-                case ScenePart.Early   => { draw(0, fc); draw(fb, fl); draw(fl, fd) }
-                case ScenePart.Late(_) => { draw(fc, fb); draw(fd, n) }
-                case ScenePart.Single  => { draw(0, fc); draw(fb, fl); draw(fl, fd); carriedAfter(); draw(fd, n) }
+                case ScenePart.Whole    => draw(0, n)
+                case ScenePart.Early(mid) => { draw(0, fc); draw(fb, fl); if (mid) () else draw(fl, fd) }
+                case ScenePart.Mid(_)   => { draw(fc, fx); draw(fl, fd) }
+                case ScenePart.Late(_)  => { draw(fx, fb); draw(fd, n) }
+                case ScenePart.Single   => { draw(0, fc); draw(fb, fl); carriedThen(CarriedPart.EarlyCopy, fc, fx); draw(fl, fd); carriedThen(CarriedPart.LateCopy, fx, fb); draw(fd, n) }
             }
         };
         pass.end()
@@ -142,7 +156,8 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
     def carriedCodeOf(part: CarriedPart): String = match part {
         case CarriedPart.Whole      => "w"
         case CarriedPart.BeforeCopy => "b"
-        case CarriedPart.AfterCopy  => "a"
+        case CarriedPart.EarlyCopy  => "e"
+        case CarriedPart.LateCopy   => "l"
     }
 
     /// 場面の持ち越した集まりの範囲 part を、描き先と pass の形ごとの bundle で pass へ流す（場面の行の前）。copy = 写しの後の範囲が読む写し（None は何も無い写し）。

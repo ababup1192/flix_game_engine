@@ -357,7 +357,7 @@ pub mod SoftRaster3d {
     enum Tri { case Tri(Vector[Float64], Float64, Int32, Int32, Float64) }
 
     /// 置いた物 1 つの材質。組み直した Spec（Param は値に置き換え済み）・cutout の境の α（cutout でなければ 0。Scene3d.cutoutUniformOf）・置いた物の tint r, g, b（線形の量）・法線マップ・emissionIntensity。
-    enum Mat { case Mat(ShaderEval.CompiledSpec, Float64, Float64, Float64, Float64, Option[NormalMapping], Float64) }
+    enum Mat { case Mat(ShaderEval.CompiledSpec, Float64, Float64, Float64, Float64, Option[NormalMapping], Float64, Bool) }
 
     /// 当てる法線マップ。絵の段の列・strength・0..1 の外の uv を繰り返すか・流れる 2 通りまでの値（Scene3d.withNormalLayers。None なら止めて 1 通り）。
     type alias NormalMapping = { texture = Vector[ShaderEval.TexData], strength = Float64, repeat = Bool, flows = Option[(Scene3d.NormalLayer, Option[Scene3d.NormalLayer])] }
@@ -400,7 +400,7 @@ pub mod SoftRaster3d {
             { texture = Map.getWithDefault((n#texture, Texture3d.mipSpaceOf(Texture3d.TextureUse.NormalMap)), blackTexture(), textures),
               strength = n#strength, repeat = repeat, flows = f#normalFlows });
         let t = Texture3d.srgbToLinearColor(tint);
-        Mat.Mat(compiled, Scene3d.cutoutUniformOf(f), t#r, t#g, t#b, normal, f#emissionIntensity)
+        Mat.Mat(compiled, Scene3d.cutoutUniformOf(f), t#r, t#g, t#b, normal, f#emissionIntensity, f#reflections == Scene3d.Reflections.ScreenSpace and Option.nonEmpty(f#metallicRoughnessShade))
 
     /// 無い絵の代わり（透明な黒 1 × 1。GL の代わりの絵と同じ）。
     def blackTexture(): Vector[ShaderEval.TexData] = Vector#{ { width = 1, height = 1, pixels = Vector#{0} } }
@@ -468,8 +468,10 @@ pub mod SoftRaster3d {
         // WhyNot: 半透明の物を 1 段目の勝者の選びに入れない — 勝者は画素に 1 つで、奥の物の色が残らない。
         let (blendedNumbered, solidNumbered) = List.partition(pair -> Scene3d.isBlendedFields(fst(pair)#fields), numbered);
         // 写しを読む材質のある場面（奥行きの書き出しは写さない）は、不透明の物のうち写しを読まない物と読む物に分ける。読む物と半透明の物は写しを作った後に塗る。
-        let copying = not isDepth and List.exists(pair -> seesThrough(fst(pair)), numbered);
-        let (seeNumbered, plainNumbered) = if (copying) List.partition(pair -> seesThrough(fst(pair)), solidNumbered) else (Nil, solidNumbered);
+        let copying = not isDepth and List.exists(pair -> seesThrough(fst(pair)) or readsSsr(fst(pair)), numbered);
+        let (seeNumbered, notSeeNumbered) = if (copying) List.partition(pair -> seesThrough(fst(pair)), solidNumbered) else (Nil, solidNumbered);
+        // 映り込みだけを読む不透明の物は写し 1 の後・奥が透ける物は写し 2 の後に塗る（GPU の描き手と同じ段）。
+        let (earlyNumbered, plainNumbered) = if (copying) List.partition(pair -> readsSsr(fst(pair)), notSeeNumbered) else (Nil, notSeeNumbered);
         // デカールの板は写しの前に塗って写しに入れる（GPU の描き手と同じ。写しを読む材質のある場面だけ）。
         let (decalNumbered, laterBlended) = if (copying) List.partition(pair -> isDecal(fst(pair)), blendedNumbered) else (Nil, blendedNumbered);
         let mats = hoist(rc, materialsOf(textures, materialTextures, numbered));
@@ -477,6 +479,8 @@ pub mod SoftRaster3d {
         let halves = SoftRaster3d.Internal.halfChainsOf(scene);
         let bakes = hoist(rc, bakesOf(textures, halves, numbered));
         let meshTris = solidTrisOf(view, proj, screen, lut, isDepth, scene#time, frustum, plainNumbered);
+        let earlyTris = hoist(rc, solidTrisOf(view, proj, screen, lut, isDepth, scene#time, frustum, earlyNumbered) |> List.toVector);
+        let earlyBins = hoist(rc, binRows(rc, lh, earlyTris));
         let seeTris = hoist(rc, solidTrisOf(view, proj, screen, lut, isDepth, scene#time, frustum, seeNumbered) |> List.toVector);
         let seeBins = hoist(rc, binRows(rc, lh, seeTris));
         let blendedTris = hoist(rc, if (isDepth) Vector.empty() else blendedTrisOf(view, proj, screen, lut, scene#time, frustum, cam#eye, laterBlended));
@@ -498,7 +502,7 @@ pub mod SoftRaster3d {
         let reflection = hoist(rc, SoftRaster3d.Internal.reflectionColorsOf(scene));
         let environment = hoist(rc, SoftRaster3d.Internal.environmentLookupOf(textures, halves, scene));
         let shadeEnv = hoist(rc, { time = time, lights = lights, fog = fog, eye = eye, lut = lut, reflection = reflection, environment = environment, affine = screen#affine,
-                                   ao = if (isDepth) None else ao, copy = { active = false, right = Vec3.zero(), up = Vec3.zero(), height = 0.0 } });
+                                   ao = if (isDepth) None else ao, copy = { active = false, right = Vec3.zero(), up = Vec3.zero(), height = 0.0, ssr = None } });
         let backgroundMap = hoist(rc, Scene3d.backgroundEnvironmentOf(scene) |> Option.flatMap(_ -> environment) |> Option.map(e -> (e, Scene3d.skyBasisOf(scene))));
         let fillAt = (x: Int32, y: Int32) -> match backgroundMap {
             case Some((e, basis)) => SoftRaster3d.Internal.environmentBackgroundAt(e, basis, isDepth, (lw, lh), (x, y))
@@ -512,30 +516,46 @@ pub mod SoftRaster3d {
                                blended = { tris = blendedTris, mats = mats, bakes = bakes, env = shadeEnv, glassEnv = { ao = None | shadeEnv }, aoOnBlend = aoOnBlend,
                                            psx = hoist(rc, SoftRaster3d.Psx.colorOf(psx)) },
                                blendedBins = blendedBins, fill = fillAt, depthBand = depthBand, depthOut = Array.empty(Static, 0) });
-        if (copying) renderWithCopy(rows, lw, lh, out, textures, materialTextures, numbered, proj, cam, seeTris, seeBins, decalTris, decalBins)
+        if (copying) renderWithCopy(rows, lw, lh, out, textures, materialTextures, numbered, view, proj, cam, earlyTris, earlyBins, seeTris, seeBins, decalTris, decalBins)
         else forEachRow(lh, renderRow(rows, out))
     }
 
-    /// 写しを読む材質のある場面を塗る。1 段目で写しを読まない不透明の物とビルボードとデカールの板を塗って写し（OpaqueCopy）を作り、2 段目でその上へ写しを読む不透明の物（深度を書く）と半透明の物を重ねる。
+    /// 写しを読む材質のある場面を塗る。1 段目で写しを読まない不透明の物とビルボードを塗って写し 1 を作り、映り込みだけを読む不透明の物（深度を書く）とデカールの板を重ね、
+    /// 写し 2 を作ってから、奥が透ける不透明の物（深度を書く）と半透明の物を重ねる。映り込みだけを読む物が無い場面は、デカールの板を 1 段目で塗り、写しは 1 回だけ作る。
     // WhyNot: renderLayer の本文に書かない — renderLayer の最適化が本文のラムダを全部抱えて、1 つの def の予算を超える。
     @DontInline
     def renderWithCopy(rows: RowShading, lw: Int32, lh: Int32, out: LayerOut, textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]],
-                       materialTextures: Map[String, Vector[ShaderEval.TexData]], numbered: List[(Placed, Int32)], proj: Mat4.Mat4, cam: Camera3d.Camera3d,
+                       materialTextures: Map[String, Vector[ShaderEval.TexData]], numbered: List[(Placed, Int32)], view: Mat4.Mat4, proj: Mat4.Mat4, cam: Camera3d.Camera3d,
+                       earlyTris: Vector[Tri], earlyBins: Vector[List[Int32]],
                        seeTris: Vector[Tri], seeBins: Vector[List[Int32]], decalTris: Vector[Tri], decalBins: Vector[List[Int32]]): Unit \ IO =
         let base: Array[Float64, Static] = Array.repeat(Static, lw * lh * 4, 0.0);
         let depth: Array[Float64, Static] = Array.repeat(Static, lw * lh, 2.0);
-        let early = rows#blended;
-        forEachRow(lh, renderRow({ blendedBins = decalBins, depthOut = depth, blended = { tris = decalTris | early } | rows }, LayerOut.Rgba(base)));
+        let first = rows#blended;
+        let hasEarly = Vector.length(earlyTris) > 0;
+        let firstDecalBins = if (hasEarly) Vector.repeat(lh, Nil) else decalBins;
+        forEachRow(lh, renderRow({ blendedBins = firstDecalBins, depthOut = depth, blended = { tris = decalTris | first } | rows }, LayerOut.Rgba(base)));
         let m = rowMajorOf(proj);
         let clampColor = match out {
             case LayerOut.Argb(_) => true
             case LayerOut.Rgba(_) => false
         };
-        let copy = SoftRaster3d.OpaqueCopy.build(lw, lh, base, depth, Vector#{ Vector.get(0, m), Vector.get(5, m), Vector.get(10, m), Vector.get(11, m) }, clampColor, rowFn -> forEachRow(lh, rowFn));
-        let frame = { active = true, right = Camera3d.right(cam), up = Camera3d.up(cam), height = Int32.toFloat64(lh) };
+        let corner = Vector#{ Vector.get(0, m), Vector.get(5, m), Vector.get(10, m), Vector.get(11, m) };
+        let makeCopy = () -> SoftRaster3d.OpaqueCopy.build(lw, lh, base, depth, corner, clampColor, rowFn -> forEachRow(lh, rowFn));
+        let frameOf = (copy: ShaderEval.HdrTexture) -> { active = true, right = Camera3d.right(cam), up = Camera3d.up(cam), height = Int32.toFloat64(lh),
+                                                         ssr = Some({ copy = copy, view = rowMajorOf(view), p00 = Vector.get(0, m), p11 = Vector.get(5, m), perspective = Vector.get(14, m) == -1.0 }) };
         let blended = rows#blended;
+        let copy1 = makeCopy();
+        if (hasEarly) {
+            let frame1 = frameOf(copy1);
+            let early = { lw = lw, tris = earlyTris, bins = earlyBins, inks = rows#inks,
+                          blended = { tris = decalTris, env = { copy = frame1 | blended#env }, glassEnv = { copy = frame1 | blended#glassEnv } | blended },
+                          blendedBins = decalBins, base = base, depth = depth };
+            forEachRow(lh, renderSeeRow(early, LayerOut.Rgba(base)))
+        } else ();
+        let copy2 = if (hasEarly) makeCopy() else copy1;
+        let frame = frameOf(copy2);
         let see = { lw = lw, tris = seeTris, bins = seeBins, inks = rows#inks,
-                    blended = { mats = matsWithCopy(textures, materialTextures, numbered, blended#mats, copy), env = { copy = frame | blended#env },
+                    blended = { mats = matsWithCopy(textures, materialTextures, numbered, blended#mats, copy2), env = { copy = frame | blended#env },
                                 glassEnv = { copy = frame | blended#glassEnv } | blended },
                     blendedBins = rows#blendedBins, base = base, depth = depth };
         forEachRow(lh, renderSeeRow(see, out))
@@ -578,6 +598,8 @@ pub mod SoftRaster3d {
             } else ()
         });
         Vector.get(y, rows#blendedBins) |> List.forEach(ti -> SoftRaster3d.Blended.blendRow(lw, y, blended, ti, depth, rgba));
+        // 次の段が読む深度を、全層の深度へ書き戻す（行ごとに独立）。
+        List.range(0, lw) |> List.forEach(x -> Array.put(Array.get(x, depth), y * lw + x, rows#depth));
         List.range(0, lw) |> List.forEach(x ->
             putLayer(out, y * lw + x, Array.get(x * 4, rgba), Array.get(x * 4 + 1, rgba), Array.get(x * 4 + 2, rgba), Array.get(x * 4 + 3, rgba)))
     }
@@ -673,6 +695,12 @@ pub mod SoftRaster3d {
     /// デカールの板の材質を持つ置いた物か。
     def isDecal(p: Placed): Bool = p#fields#material |> Option.exists(m -> Scene3d.materialFieldsOf(m)#decal)
 
+    /// 置いた物の材質が映り込みを写しの上で辿るか（ScreenSpace で、metallicRoughness が付いている）。辿る物は写し 1 を読むので、写し 1 の後に描く。
+    def readsSsr(p: Placed): Bool = p#fields#material |> Option.exists(m -> {
+        let f = Scene3d.materialFieldsOf(m);
+        f#reflections == Scene3d.Reflections.ScreenSpace and Option.nonEmpty(f#metallicRoughnessShade)
+    })
+
     /// 置いた物の材質が奥の透ける読み（SceneColor・SceneDepthDifference）を持つか。持つ物は不透明の物を描き終えた写しを読むので、写しの後に描く。
     def seesThrough(p: Placed): Bool = p#fields#material |> Option.exists(m -> force Scene3d.materialFieldsOf(m)#seesThrough)
 
@@ -693,7 +721,7 @@ pub mod SoftRaster3d {
                               blendedBins = Vector[List[Int32]], base = Array[Float64, Static], depth = Array[Float64, Static] }
 
     /// 写しを読む葉の入力のうち場面ごとに決まる物。active = 写しを持つ描きか・right・up = 目の向きの右と上（長さ 1）・height = 層の高さ（行は下が 0）。
-    type alias CopyFrame = { active = Bool, right = Vec3.Vec3, up = Vec3.Vec3, height = Float64 }
+    type alias CopyFrame = { active = Bool, right = Vec3.Vec3, up = Vec3.Vec3, height = Float64, ssr = Option[SoftRaster3d.ScreenReflections.Source] }
 
     /// 写しを読む葉の画素ごとの入力（ShaderEval.evalMaterial3MipCopy の引数）。
     type alias CopyInput = { active = Bool, fragX = Float64, fragY = Float64, bendX = Float64, bendY = Float64, viewDistance = Float64, viewY = Float64 }

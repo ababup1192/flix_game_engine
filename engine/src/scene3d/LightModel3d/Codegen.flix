@@ -187,6 +187,8 @@ pub mod LightModel3d.Codegen {
         case Vec3Input.SunDirection         => "sunDir"
         case Vec3Input.SunColor             => "sunColor"
         case Vec3Input.IrradianceSh(i)      => "sh${i}"
+        case Vec3Input.ScreenReflectionColor => "ssrColor"
+        case Vec3Input.ScreenReflectionKeep  => "ssrKeep"
     }
 
     /// GLSL で画素ごとに関数の引数として受ける入力か（ほかは uniform）。
@@ -212,6 +214,8 @@ pub mod LightModel3d.Codegen {
         case Vec3Input.SunDirection         => false
         case Vec3Input.SunColor             => false
         case Vec3Input.IrradianceSh(_)      => false
+        case Vec3Input.ScreenReflectionColor => true
+        case Vec3Input.ScreenReflectionKeep  => true
     }
 
     /// GLSL で入力を読む名前（画素ごとの入力は関数の引数の名前・ほかは uniform）。
@@ -237,6 +241,8 @@ pub mod LightModel3d.Codegen {
         case Vec3Input.SunDirection         => "uSunDir"
         case Vec3Input.SunColor             => "uSunColor"
         case Vec3Input.IrradianceSh(i)      => "uSh[${i}]"
+        case Vec3Input.ScreenReflectionColor => vec3InputName(input)
+        case Vec3Input.ScreenReflectionKeep  => vec3InputName(input)
     }
 
     /// WGSL で入力を読む名前（場面の値は Render3dWgsl の `var<uniform> r3d` の欄。名前は GLSL の uniform と同じ）。
@@ -764,7 +770,8 @@ pub mod LightModel3d.Codegen {
           params = Param.Points :: Param.Spots :: Param.Shadow :: Param.PointLit :: p :: n :: Param.Vec3Param(Vec3Input.Albedo) :: Param.Vec3Param(Vec3Input.Light) ::
                    Param.Vec3Param(Vec3Input.MetallicRoughness) :: Param.Vec3Param(Vec3Input.Eye) :: Param.Vec3Param(Vec3Input.SkyZenith) ::
                    Param.Vec3Param(Vec3Input.SkyHorizon) :: Param.Vec3Param(Vec3Input.SkyGround) :: Param.ScalarParam(ScalarInput.SkyCurve) ::
-                   Param.Vec3Param(Vec3Input.EnvironmentColor) :: Param.ScalarParam(ScalarInput.EnvironmentOn) :: sun ::: units ::: materialOcclusion :: Nil } ::
+                   Param.Vec3Param(Vec3Input.EnvironmentColor) :: Param.ScalarParam(ScalarInput.EnvironmentOn) :: sun ::: units ::: materialOcclusion ::
+                   Param.Vec3Param(Vec3Input.ScreenReflectionColor) :: Param.Vec3Param(Vec3Input.ScreenReflectionKeep) :: Nil } ::
         { name = "environmentDirectionAt", model = environmentDirection(),
           doc = "environmentDirection の、環境マップを読む向き（長さ 1。metalRough の x は使わない）。",
           params = p :: n :: Param.Vec3Param(Vec3Input.Albedo) :: Param.Vec3Param(Vec3Input.MetallicRoughness) :: Param.Vec3Param(Vec3Input.Eye) ::

@@ -82,7 +82,7 @@ pub mod SoftRaster3d.Internal.Pixel {
         (Vec3.v3(attr(v, t, b0, b1, b2), attr(v, t + 1, b0, b1, b2), attr(v, t + 2, b0, b1, b2)), attr(v, t + 3, b0, b1, b2))
 
     pub def normalMappingOf(m: Mat): Option[NormalMapping] =
-        let Mat.Mat(_, _, _, _, _, normal, _) = m;
+        let Mat.Mat(_, _, _, _, _, normal, _, _) = m;
         normal
 
     /// 三角形 tri の、画面の重み (l0, l1) の画素 pixel と 2 × 2 の区画を組む横隣と縦隣の画素の、奥行きで補正した重み
@@ -170,7 +170,7 @@ pub mod SoftRaster3d.Internal.Pixel {
 
     /// cutout の材質 m で、この画素の α が材質のしきい値未満か（cutout でない材質は捨てない）。
     pub def isCutAway(m: Mat, time: Float64, affine: Float64, v: Vector[Float64], weights: (Float64, Float64, Float64, Float64)): Bool =
-        let Mat.Mat(compiled, cutoff, _, _, _, _, _) = m;
+        let Mat.Mat(compiled, cutoff, _, _, _, _, _, _) = m;
         // WhyNot: cutoff が 0 の材質で α を求めない — cutout でない材質の画素ごとに材質の式を 1 回余分に回すことになる。
         cutoff > 0.0 and ShaderEval.evalMaterial3(compiled, materialSurfaceAt(affine, v, weights), time)#alpha < cutoff
 
@@ -280,13 +280,25 @@ pub mod SoftRaster3d.Internal.Pixel {
                 case Some(e) => SoftRaster3d.Internal.environmentColorAt(e, (px, py, pz), normal, base, (metallic, roughness), env#eye)
                 case None    => (0.0, 0.0, 0.0)
             };
+            let (hitR, hitG, hitB, sure) = ssrOf(env, material, (px, py, pz), normal, roughness, inverseUnits);
+            let toLinear = Texture3d.srgbToLinearLut(env#lut);
             let (cr, cg, cb) = SoftRaster3dLight.pbrAt(points, spots, shadow, pointLit, px, py, pz, lightNormal#x, lightNormal#y, lightNormal#z, br, bg, bb, lr, lg, lb,
                                                        metallic, roughness, 0.0, ex, ey, ez, zr, zg, zb, hr, hg, hb, gr, gg, gb, curve,
                                                        er, eg, eb, if (Option.isEmpty(env#environment)) 0.0 else 1.0, sx, sy, sz, sr, sg, sb, sunLit,
-                                                       physical, inverseUnits, materialAo);
+                                                       physical, inverseUnits, materialAo,
+                                                       toLinear(hitR) * sure, toLinear(hitG) * sure, toLinear(hitB) * sure, 1.0 - sure, 1.0 - sure, 1.0 - sure);
             applyFog(env#fog, ex, ey, ez, px, py, pz, cr, cg, cb)
         };
         materialColor(material, env#lut, env#time, point, neighbors, copyInput, litFogged, glossyFogged)
+
+    /// 材質 material の画素の映り込みを写しの上で辿った (r, g, b, 確からしさ)（画面の値の色。ScreenSpace でない材質・写しの無い描きは確からしさ 0）。
+    // WhyNot: 確からしさを掛けた線形の色を作る所（呼び手）と辿る所を分ける — 辿りは @DontInline の 1 つに閉じ、画素のループに入る大きさを抑える。
+    def ssrOf(env: ShadeEnv, material: Mat, p: (Float64, Float64, Float64), n: (Float64, Float64, Float64), roughness: Float64, inverseUnits: Float64): (Float64, Float64, Float64, Float64) =
+        let Mat.Mat(_, _, _, _, _, _, _, ssr) = material;
+        match env#copy#ssr {
+            case Some(src) if ssr => SoftRaster3d.ScreenReflections.at(src, 1.0 / Num.sqrt(Float64.max(inverseUnits, 1.0e-12)), p, n, roughness)
+            case _                => (0.0, 0.0, 0.0, 0.0)
+        }
 
     /// ビルボード ink の画素 point（uv の欄は絵の px）が受ける太陽の影の割合。影を受けない物は 1。
     /// 受ける点は Scene3d.billboardShadowPointOf・点をずらす向きは太陽への向き・光の計算の法線はカメラへ向く向き（GL の billboardFragmentSource と同じ）。
@@ -321,7 +333,7 @@ pub mod SoftRaster3d.Internal.Pixel {
                       copy: SoftRaster3d.CopyInput,
                       litFogged: ((Float64, Float64, Float64)) -> (Float64, Float64, Float64),
                       glossyFogged: ((Float64, Float64, Float64), Float64, Float64, Float64) -> (Float64, Float64, Float64)): (Float64, Float64, Float64, Float64) =
-        let Mat.Mat(compiled, _, tr, tg, tb, _, intensity) = m;
+        let Mat.Mat(compiled, _, tr, tg, tb, _, intensity, _) = m;
         let (nextX, nextY) = neighbors;
         let sample = if (copy#active) ShaderEval.evalMaterial3MipCopy(compiled, point, nextX, nextY, time, copy#fragX, copy#fragY, copy#bendX, copy#bendY, copy#viewDistance, copy#viewY)
                      else ShaderEval.evalMaterial3Mip(compiled, point, nextX, nextY, time);

@@ -192,6 +192,10 @@ pub mod LightModel3d {
         case SunColor
         /// 景色の拡散の光の係数 i 番（0..8・線形の rgb・環境マップの強さを掛けた後。変種 skyIrradiance の時だけ読む）。
         case IrradianceSh(Int32)
+        /// 写しの上で辿った映り込みの、確からしさを掛けた色（線形の量。変種 screenReflections の時だけ読む。木の外で画素ごとに 1 回）。
+        case ScreenReflectionColor
+        /// 環境の映り込みに残す割合 1 − 確からしさ（vec3 の 3 成分が同じ値。変種 screenReflections の時だけ読む）。
+        case ScreenReflectionKeep
     }
 
     /// 光のループの中で読めるスカラーの欄。
@@ -224,23 +228,24 @@ pub mod LightModel3d {
     /// lightUnits = 光の量の読み方（Some なら木に書き込む・None なら ScalarInput.PhysicalUnits で画素ごとに選ぶ）・
     /// skyIrradiance = ambient に景色の拡散の光を混ぜる（ScalarInput.SkyContribution と Vec3Input.IrradianceSh を読む）・
     /// ambientOcclusion = 画面の上の SSAO を掛ける（ScalarInput.ScreenAmbientOcclusion と ScreenAmbientOcclusionDirect を読む）・
-    /// materialOcclusion = 材質の AO の絵を掛ける（ScalarInput.MaterialOcclusion を読む。場面でなく材質で決まる）。
+    /// materialOcclusion = 材質の AO の絵を掛ける（ScalarInput.MaterialOcclusion を読む。場面でなく材質で決まる）・
+    /// screenReflections = 映り込みの色を写しの上で辿った色と混ぜる（Vec3Input.ScreenReflectionColor と ScreenReflectionKeep を読む。材質で決まる）。
     /// GL と WebGPU は場面ごとに Some の変種のプログラムを組み、CPU は cpuVariant() の木 1 本を回す（Legacy では Select と × 1.0 だけが増え、値は同じ）。
     pub type alias LightVariant = { pointShadows = Bool, lightUnits = Option[Scene3d.LightUnits], skyIrradiance = Bool, ambientOcclusion = Bool,
-                                    materialOcclusion = Bool }
+                                    materialOcclusion = Bool, screenReflections = Bool }
 
     /// 点光源の影なし・Legacy の変種（lightingModel() などと同じ木）。
     pub def legacyVariant(): LightVariant =
-        { pointShadows = false, lightUnits = Some(Scene3d.LightUnits.Legacy), skyIrradiance = false, ambientOcclusion = false, materialOcclusion = false }
+        { pointShadows = false, lightUnits = Some(Scene3d.LightUnits.Legacy), skyIrradiance = false, ambientOcclusion = false, materialOcclusion = false, screenReflections = false }
 
     /// CPU の描き手が回す変種（点光源の影の割合を読み・光の量の読み方を入力で選ぶ・景色の拡散の光は SkyContribution が 0 なら ambient のまま・
     /// SSAO の無い画素と AO の絵の無い材質は 1 を渡す）。
-    pub def cpuVariant(): LightVariant = { pointShadows = true, lightUnits = None, skyIrradiance = true, ambientOcclusion = true, materialOcclusion = true }
+    pub def cpuVariant(): LightVariant = { pointShadows = true, lightUnits = None, skyIrradiance = true, ambientOcclusion = true, materialOcclusion = true, screenReflections = true }
 
     /// 場面 scene に使う GPU の変種（pointShadows が Some なら影の割合を読む・光の量の読み方は場面のまま。materialOcclusion は材質のプログラムが足す）。
     pub def variantOf(scene: Scene3d.Scene3dCmd): LightVariant =
         { pointShadows = Option.nonEmpty(scene#pointShadows), lightUnits = Some(scene#lightUnits), skyIrradiance = Scene3d.Internal.SkyIrradiance.isOn(scene),
-          ambientOcclusion = Scene3d.preloadVariantOf(scene)#ambientOcclusion, materialOcclusion = false }
+          ambientOcclusion = Scene3d.preloadVariantOf(scene)#ambientOcclusion, materialOcclusion = false, screenReflections = false }
 
     /// lightmap の無い面に当たる光（ファイルの頭の light）。
     pub def lightingModel(): Vec3Expr = lightingModelFor(legacyVariant())
@@ -332,7 +337,7 @@ pub mod LightModel3d {
         let light = Vec3Expr.In(Vec3Input.Light);
         let diffuse = Vec3Expr.Scale(Vec3Expr.Mul(Vec3Expr.In(Vec3Input.Albedo), light), ScalarExpr.Sub(ScalarExpr.Num(1.0), ScalarExpr.Ref("metallic")));
         withSurface(Vec3Expr.Add(Vec3Expr.Add(diffuse, Vec3Expr.Add(Vec3Expr.Add(Vec3Expr.SumPoints(pointSpecular(v)), Vec3Expr.SumSpots(spotSpecular(v))), sunSpecular())),
-                                 materialOccluded(v, skyReflection())))
+                                 materialOccluded(v, skyReflection(v))))
 
     /// 面の値（metallic・roughness・α・α²・F0・目への向き v・n·v・見る側の項 viewTerm・分布の係数 dScale）を body の中で使えるようにする。
     /// 光のループの中の式は、これらをループの外で 1 回だけ計算した値として読む（光 1 本ごとに計算し直さない）。
@@ -366,7 +371,7 @@ pub mod LightModel3d {
         ScalarExpr.Div(x, ScalarExpr.Add(ScalarExpr.Mul(x, ScalarExpr.Sub(ScalarExpr.Num(1.0), half)), half))
 
     /// 映り込み（式は頭の説明）。withSurface の中で使う。環境マップがあれば絵から読んだ色（EnvironmentColor）・無ければ空の色。
-    def skyReflection(): Vec3Expr =
+    def skyReflection(v: LightVariant): Vec3Expr =
         let nv = ScalarExpr.Ref("nv");
         let roughness = ScalarExpr.Ref("roughness");
         let fZero = Vec3Expr.Ref("fZero");
@@ -374,7 +379,8 @@ pub mod LightModel3d {
         let ceiling = Vec3Expr.Max(Vec3Expr.Make(smooth, smooth, smooth), fZero);
         let fresnel = Vec3Expr.Add(fZero, Vec3Expr.Scale(Vec3Expr.Sub(ceiling, fZero), fifthPower(ScalarExpr.Sub(ScalarExpr.Num(1.0), nv))));
         let sky = Vec3Expr.Let("r", reflectionDirection(), skyColorToward(Vec3Expr.Ref("r")));
-        let seen = Vec3Expr.Select(Cond.Greater(ScalarExpr.In(ScalarInput.EnvironmentOn), ScalarExpr.Num(0.0)), Vec3Expr.In(Vec3Input.EnvironmentColor), sky);
+        let environment = Vec3Expr.Select(Cond.Greater(ScalarExpr.In(ScalarInput.EnvironmentOn), ScalarExpr.Num(0.0)), Vec3Expr.In(Vec3Input.EnvironmentColor), sky);
+        let seen = if (v#screenReflections) Vec3Expr.Add(Vec3Expr.Mul(environment, Vec3Expr.In(Vec3Input.ScreenReflectionKeep)), Vec3Expr.In(Vec3Input.ScreenReflectionColor)) else environment;
         Vec3Expr.Mul(seen, fresnel)
 
     /// 跳ね返りの向き（長さ 1）。粗いほど向きを法線の側へ寄せる（r と n の間を roughness² でつなぎ、長さ 1 にそろえる）。withSurface の中で使う。

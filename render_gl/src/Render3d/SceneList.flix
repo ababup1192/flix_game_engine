@@ -29,7 +29,7 @@ mod Render3d.SceneList {
     pub type alias SceneList = {
         rows = Array[Int32, Static], heads = Array[MeshDraw, Static], materials = Array[Scene3d.MaterialFields, Static], firstMaterial = Int32, firstBillboard = Int32,
         firstBlended = Int32, billboards = Array[Scene3d.BillboardFields, Static], count = Int32, values = Array[Float32, Static], reads = Array[Int32, Static],
-        firstCopy = Int32, blendedCopy = Int32, decals = Int32
+        firstCopy = Int32, firstLateCopy = Int32, blendedCopy = Int32, decals = Int32
     }
 
     /// 場面 1 つの pass と、その pass で流す行の列（列の順に pass を積む）。
@@ -137,8 +137,17 @@ mod Render3d.SceneList {
     /// 半透明の材質の行の頭（無ければ rowCountOf と同じ）。
     pub def firstBlendedRowOf(list: SceneList): Int32 = list#firstBlended
 
-    /// 写しの後の不透明の行の頭（無ければ firstBillboardRowOf と同じ）。不透明の行は写しを読まない物が先・読む物が後に並ぶ。
+    /// 写しを読む不透明の行の頭（無ければ firstBillboardRowOf と同じ）。不透明の行は写しを読まない物 → 映り込みだけを読む物（写し 1 を読む）→ 奥が透ける物（写し 2 を読む）の順に並ぶ。
     pub def firstCopyRowOf(list: SceneList): Int32 = list#firstCopy
+
+    /// 奥が透ける不透明の行の頭（写し 2 を読む。映り込みだけを読む行が無ければ firstCopyRowOf と同じ）。
+    pub def firstLateCopyRowOf(list: SceneList): Int32 = list#firstLateCopy
+
+    /// 映り込みだけを読む不透明の行（写し 1 を読む）が（視錐台の外の物も含めて）あるか。
+    pub def hasEarlyCopyRows(list: SceneList): Bool = list#firstCopy < list#firstLateCopy
+
+    /// hasEarlyCopyRows に、持ち越した集まりの行 carried も数える。写しを 2 回作るかの判定はこれ。
+    pub def hasEarlyCopyRowsWith(list: SceneList, carried: List[SceneList]): Bool = hasEarlyCopyRows(list) or List.exists(hasEarlyCopyRows, carried)
 
     /// 半透明の行のうち、写しの前に描くデカールの板の行の終わり（半透明の行の頭からデカールの行が続く。写しを読む材質の行が無い場面は 0 本で、半透明の行は計画の並びのまま）。
     pub def firstAfterDecalRowOf(list: SceneList): Int32 = list#firstBlended + list#decals
@@ -152,23 +161,37 @@ mod Render3d.SceneList {
     /// needsCopy に、場面の持ち越した集まりの行 carried も数える。
     pub def needsCopyWith(list: SceneList, carried: List[SceneList]): Bool \ IO = needsCopy(list) or List.exists(needsCopy, carried)
 
-    /// 持ち越した行のどの範囲を流すか。BeforeCopy = 写しを読まない行・AfterCopy = 写しを読む行・Whole = 全部（奥行きの書き出しは写さない）。
+    /// 持ち越した行のどの範囲を流すか。BeforeCopy = 写しを読まない行・EarlyCopy = 映り込みだけを読む行・LateCopy = 奥が透ける行・Whole = 全部（奥行きの書き出しは写さない）。
     pub enum CarriedPart {
         case Whole
         case BeforeCopy
-        case AfterCopy
+        case EarlyCopy
+        case LateCopy
     }
 
     /// 持ち越した集まりの行 rows のうち part の範囲（頭の行・終わりの前の行）。持ち越した行はビルボードも半透明も持たないので、全部は不透明の行の終わりまで。
     pub def carriedSpanOf(part: CarriedPart, rows: SceneList): (Int32, Int32) = match part {
         case CarriedPart.Whole      => (0, firstBillboardRowOf(rows))
         case CarriedPart.BeforeCopy => (0, firstCopyRowOf(rows))
-        case CarriedPart.AfterCopy  => (firstCopyRowOf(rows), firstBillboardRowOf(rows))
+        case CarriedPart.EarlyCopy  => (firstCopyRowOf(rows), firstLateCopyRowOf(rows))
+        case CarriedPart.LateCopy   => (firstLateCopyRowOf(rows), firstBillboardRowOf(rows))
     }
 
     /// 写しを読む材質の描く物が 1 つでも視錐台の中にあるか（無いコマは写しを作らない）。
-    pub def needsCopy(list: SceneList): Bool \ IO =
-        anyCopyRowDrawn(list, list#firstCopy, list#firstBillboard) or anyCopyRowDrawn(list, list#firstBlended, list#count)
+    pub def needsCopy(list: SceneList): Bool \ IO = needsEarlyCopy(list) or needsLateCopy(list)
+
+    /// 映り込みだけを読む材質の描く物が 1 つでも視錐台の中にあるか（写し 1）。
+    pub def needsEarlyCopy(list: SceneList): Bool \ IO = anyCopyRowDrawn(list, list#firstCopy, list#firstLateCopy)
+
+    /// 奥が透ける材質（と写しを読む半透明）の描く物が 1 つでも視錐台の中にあるか（写し 2）。
+    pub def needsLateCopy(list: SceneList): Bool \ IO =
+        anyCopyRowDrawn(list, list#firstLateCopy, list#firstBillboard) or anyCopyRowDrawn(list, list#firstBlended, list#count)
+
+    /// needsEarlyCopy に、持ち越した集まりの行 carried も数える。
+    pub def needsEarlyCopyWith(list: SceneList, carried: List[SceneList]): Bool \ IO = needsEarlyCopy(list) or List.exists(needsEarlyCopy, carried)
+
+    /// needsLateCopy に、持ち越した集まりの行 carried も数える。
+    pub def needsLateCopyWith(list: SceneList, carried: List[SceneList]): Bool \ IO = needsLateCopy(list) or List.exists(needsLateCopy, carried)
 
     def anyCopyRowDrawn(list: SceneList, row: Int32, end: Int32): Bool \ IO =
         if (row >= end) false
@@ -243,7 +266,9 @@ mod Render3d.SceneList {
         let count = firstBlended + List.length(draws#blended);
         // WhyNot: 写しを読む不透明の材質を写しの後に回すため、不透明の行の並びを写しを読まない物 → 読む物にする（それぞれの中の順は変えない）。
         let (copyOpaque, plainOpaque) = List.partition(d -> d#kind#opaqueCopy, draws#opaque);
-        let opaque = layoutPairsOf(ctx, List.append(plainOpaque, copyOpaque));
+        // WhyNot: 映り込みだけの行を奥が透ける行と同じ段に置かない — 写し 2 の前に描かないと、水・ガラス越しに濡れた床が映らない。
+        let (lateOpaque, earlyOpaque) = List.partition(d -> force d#material#seesThrough, copyOpaque);
+        let opaque = layoutPairsOf(ctx, List.append(plainOpaque, List.append(earlyOpaque, lateOpaque)));
         // WhyNot: デカールの板を写しの前に描くため、写しを読む材質のある場面だけ半透明の行の頭へ集める — 無い場面の並びを替えると既存の絵の重なり方が変わる。
         let blendedCopy = List.length(List.filter(d -> d#kind#opaqueCopy, draws#blended));
         let groupsDecals = not List.isEmpty(copyOpaque) or blendedCopy > 0 or ctx#carriedCopy;
@@ -257,7 +282,7 @@ mod Render3d.SceneList {
         let list = { rows = Array.repeat(Static, Int32.max(1, count * rowStride()), 0), heads = Array.empty(Static, count),
                      materials = Array.empty(Static, count - shapes), firstMaterial = shapes, firstBillboard = firstBillboard, firstBlended = firstBlended,
                      billboards = runHeadsOf(runs), count = count,
-                     firstCopy = firstBillboard - List.length(copyOpaque), blendedCopy = blendedCopy, decals = List.length(decalBlended),
+                     firstCopy = firstBillboard - List.length(copyOpaque), firstLateCopy = firstBillboard - List.length(lateOpaque), blendedCopy = blendedCopy, decals = List.length(decalBlended),
                      values = Array.repeat(Static, Int32.max(1, materialTotal + billboardFloatsOf(runs)), 0.0f32),
                      reads = Array.repeat(Static, Int32.max(1, readTotal * MaterialValues.readStride()), 0) };
         let next = Array#{0, 0, 0} @ Static;
@@ -363,7 +388,7 @@ mod Render3d.SceneList {
             |> shadowRunsOf;
         let count = shapes + List.length(runs);
         let list = { rows = Array.repeat(Static, Int32.max(1, count * rowStride()), 0), heads = Array.empty(Static, count),
-                     materials = Array.empty(Static, 0), firstMaterial = shapes, firstBillboard = shapes, firstBlended = count, firstCopy = shapes, blendedCopy = 0, decals = 0,
+                     materials = Array.empty(Static, 0), firstMaterial = shapes, firstBillboard = shapes, firstBlended = count, firstCopy = shapes, firstLateCopy = shapes, blendedCopy = 0, decals = 0,
                      billboards = runHeadsOf(runs), count = count,
                      values = Array.repeat(Static, Int32.max(1, billboardFloatsOf(runs)), 0.0f32),
                      reads = Array.repeat(Static, 1, 0) };

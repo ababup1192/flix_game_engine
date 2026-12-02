@@ -83,7 +83,7 @@ pub mod Render3dShaders {
     /// 光の式の木の変種 lv を見分ける字（木を変える欄の +ps・+pu・+sh・+ao と、材質の AO だけで決める）。
     def lightKeyOf(lv: LightModel3d.LightVariant): String =
         let physical = lv#lightUnits == Some(Scene3d.LightUnits.Physical);
-        "/ps=${lv#pointShadows}/pu=${physical}/sh=${lv#skyIrradiance}" + (if (lv#ambientOcclusion) "/ao" else "") + (if (lv#materialOcclusion) "/occ" else "")
+        "/ps=${lv#pointShadows}/pu=${physical}/sh=${lv#skyIrradiance}" + (if (lv#ambientOcclusion) "/ao" else "") + (if (lv#materialOcclusion) "/occ" else "") + (if (lv#screenReflections) "/ssr" else "")
 
     /// 光の式の木の変種 lv の光の式 lightAt(点, 法線)（lv は Render3d.ProgramKey.lightVariantOf・材質の AO を掛けるなら materialOcclusion を真に。
     /// spot = スポットの影の割合の関数）。
@@ -445,7 +445,8 @@ pub mod Render3dShaders {
     /// lv と spot は lightAt と同じ）。
     pub def pbrAt(lv: LightModel3d.LightVariant, spot: Definition): Definition =
         treeFunction("pbrAt", lightKeyOf(lv), LightModel3d.Vec3Input.Position :: LightModel3d.Vec3Input.Normal :: LightModel3d.Vec3Input.Albedo :: LightModel3d.Vec3Input.Light ::
-                              LightModel3d.Vec3Input.MetallicRoughness :: LightModel3d.Vec3Input.EnvironmentColor :: Nil,
+                              LightModel3d.Vec3Input.MetallicRoughness :: LightModel3d.Vec3Input.EnvironmentColor ::
+                              (if (lv#screenReflections) LightModel3d.Vec3Input.ScreenReflectionColor :: LightModel3d.Vec3Input.ScreenReflectionKeep :: Nil else Nil),
                      LightModel3d.pbrModelFor(lv), lightReads(spot))
 
     /// 跳ね返りの向きで環境マップの絵を読む environmentColorAt(p, n, albedo × tint, vec3(metallic, roughness, 0))（線形の量・強さを掛けた色。
@@ -735,7 +736,7 @@ pub mod Render3dShaders {
             else faceNormal;
         let (declN, n) = let_("n", bent);
         let occluded = surface#metallicRoughness and surface#materialOcclusion;
-        let lv = { materialOcclusion = occluded | Render3d.ProgramKey.lightVariantOf(v) };
+        let lv = { materialOcclusion = occluded, screenReflections = surface#screenReflections and surface#metallicRoughness | Render3d.ProgramKey.lightVariantOf(v) };
         let occlusionStatements =
             if (occluded) assign(ShaderAst.readGlobal(Float.Float, materialOcclusionValue()), ShaderAst.z(ShaderAst.ref(Vec3.Vec3, "metalRough"))) :: Nil
             else Nil;
@@ -758,8 +759,16 @@ pub mod Render3dShaders {
                 let (declEnv, env) = var_("envColor", ShaderAst.vec3Splat(f("0.0")));
                 let readEnv = ifInline(ShaderAst.eq(u(Int.Int, R3dUniform.EnvOn), i(1)),
                                        assign(env, call(Vec3.Vec3, environmentColorAt(), arg(world) :: arg(n) :: arg(base) :: arg(metalRough) :: Nil)));
-                let (declLit, lit) = let_("lit", call(Vec3.Vec3, pbrAt(lv, spot), arg(world) :: arg(n) :: arg(base) :: arg(light) :: arg(metalRough) :: arg(env) :: Nil));
-                declBase :: declEnv :: readEnv :: declLit ::
+                // WhyNot: 辿りを pbrAt の木の中に置かない — 写しを読むのは木の外（環境マップの読みと同じ）。木へは確からしさを掛けた色と、環境に残す割合だけを渡す。
+                let ssrArgs = arg(world) :: arg(n) :: arg(ShaderAst.y(metalRough)) :: arg(u(Mat4.Mat4, R3dUniform.View)) :: arg(u(Mat4.Mat4, R3dUniform.Proj)) ::
+                              arg(u(Float.Float, R3dUniform.InverseUnitsPerMeterSquared)) :: Nil;
+                let (declHit, hit) = let_("ssrHit", ShaderAst.callIn(Vec4.Vec4, "sg_ssr", ssrArgs, "sg_ssr", ssrArgs, Nil, false));
+                let (declSsrColor, ssrColor) = let_("ssrColor", mulS(toLinear3(ShaderAst.rgb(hit)), ShaderAst.a(hit)));
+                let (declSsrKeep, ssrKeep) = let_("ssrKeep", ShaderAst.vec3Splat(sub(f("1.0"), ShaderAst.a(hit))));
+                let ssrDecls = if (surface#screenReflections) declHit :: declSsrColor :: declSsrKeep :: Nil else Nil;
+                let ssrInputs = if (surface#screenReflections) arg(ssrColor) :: arg(ssrKeep) :: Nil else Nil;
+                let (declLit, lit) = let_("lit", call(Vec3.Vec3, pbrAt(lv, spot), arg(world) :: arg(n) :: arg(base) :: arg(light) :: arg(metalRough) :: arg(env) :: ssrInputs));
+                declBase :: declEnv :: readEnv :: (ssrDecls ::: (declLit :: Nil)) :::
                 toScreen(call(Vec3.Vec3, surfaceOutLit(), arg(lit) :: arg(emission) :: arg(intensity) :: arg(world) :: Nil)) :: Nil
             }
             else

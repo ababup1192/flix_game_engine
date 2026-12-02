@@ -281,7 +281,7 @@ pub mod ShaderGen {
               preludeSource() ::
               (if (readsTextures) blurSourceWith(e -> "textureLod(tex, " + e + ", 0.0)") + texMipSource() else "") ::
               divSource() ::
-              (if (opaqueCopy) copySource() else "") ::
+              (if (opaqueCopy) copySource() + ssrSource() else "") ::
               "void materialEval(out vec4 albedo, out vec3 emission" + (if (Option.nonEmpty(metallicRoughness)) ", out vec${width} metalRough" else "") +
                   (if (opaqueCopy) ", " + copyParamsGlsl() else "") + ") {\n" ::
               "    vec2 sg_uv = vUv;\n" ::
@@ -401,6 +401,49 @@ pub mod ShaderGen {
         "    float behind = texelFetch(uOpaqueCopy, texel, 0).a;\n" +
         "    float slant = mix(1.0, abs(view.y), vertical);\n" +
         "    return behind >= 60000.0 ? 1000.0 : min(max(behind - view.x, 0.0) * slant, 1000.0);\n" +
+        "}\n"
+
+    /// 写しの上で反射の線を辿る（映り込みを ScreenSpace にした材質が読む。歩数 16・二分 4 回・厚み 0.5 m・歩幅の伸び 1.2 倍。GLSL と WGSL と SoftRaster3d.ScreenReflections が同じ式）。
+    /// 戻り = (当たった所の写しの色（画面の値）, 確からしさ)。目の空間で、写しの距離より奥へ入った所を 4 回の二分で詰める。
+    // WhyNot: AST の for_ で書かない — 当たったらループを抜ける break が AST に無く、条件の式に「まだ当たっていない」を入れると詰めの前後の値の受け渡しが長くなる。
+    def ssrSource(): String =
+        "vec4 sg_ssrProbe(float t, vec3 pv, vec3 r, mat4 proj, vec2 size) {\n" +
+        "    vec4 clip = proj * vec4(pv + r * t, 1.0);\n" +
+        "    vec2 uv = clip.xy / max(clip.w, 1e-4) * 0.5 + vec2(0.5);\n" +
+        "    bool seen = clip.w > 0.0 && uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0;\n" +
+        "    ivec2 texel = clamp(ivec2(uv * size), ivec2(0), ivec2(size) - ivec2(1));\n" +
+        "    return vec4(uv, length(pv + r * t), seen ? texelFetch(uOpaqueCopy, texel, 0).a : -1.0);\n" +
+        "}\n" +
+        "vec4 sg_ssr(vec3 p, vec3 n, float roughness, mat4 view, mat4 proj, float inverseUnits2) {\n" +
+        "    vec3 pv = (view * vec4(p, 1.0)).xyz;\n" +
+        "    vec3 r = reflect(normalize(pv), normalize(mat3(view) * n));\n" +
+        "    float away = smoothstep(0.0, 0.3, -r.z);\n" +
+        "    if (roughness > 0.3 || away <= 0.0) return vec4(0.0);\n" +
+        "    float meter = inversesqrt(max(inverseUnits2, 1e-12));\n" +
+        "    vec2 size = vec2(textureSize(uOpaqueCopy, 0));\n" +
+        "    float t = 0.0;\n" +
+        "    float step = 0.3 * meter;\n" +
+        "    for (int k = 0; k < 16; k++) {\n" +
+        "        float prevT = t;\n" +
+        "        t += step;\n" +
+        "        vec4 probe = sg_ssrProbe(t, pv, r, proj, size);\n" +
+        "        if (probe.w < 0.0) return vec4(0.0);\n" +
+        "        if (probe.z > probe.w && probe.w < 60000.0 && probe.z - probe.w < 0.5 * meter + 0.25 * step) {\n" +
+        "            float lo = prevT;\n" +
+        "            float hi = t;\n" +
+        "            for (int j = 0; j < 4; j++) {\n" +
+        "                float mid = 0.5 * (lo + hi);\n" +
+        "                vec4 m = sg_ssrProbe(mid, pv, r, proj, size);\n" +
+        "                if (m.w >= 0.0 && m.z > m.w) hi = mid; else lo = mid;\n" +
+        "            }\n" +
+        "            vec4 end = sg_ssrProbe(hi, pv, r, proj, size);\n" +
+        "            float edge = smoothstep(0.0, 0.1, min(min(end.x, 1.0 - end.x), min(end.y, 1.0 - end.y)));\n" +
+        "            float reach = 1.0 - smoothstep(0.75, 1.0, float(k) / 16.0);\n" +
+        "            return vec4(textureLod(uOpaqueCopy, end.xy, 0.0).rgb, edge * reach * away);\n" +
+        "        }\n" +
+        "        step *= 1.2;\n" +
+        "    }\n" +
+        "    return vec4(0.0);\n" +
         "}\n"
 
     /// 割り算（BinOp.Div）。割る数が 0 なら 0。割り算を使う Spec にだけ足す。

@@ -13,6 +13,6 @@ grep 代わりの重い作業になってしまうため）。調べたいモジ
 あるか分からないときは `make module Q=<やりたいこと>`（目次は [module-index.md](module-index.md)）を先に引く。
 | パッケージ | モジュール数 | 宣言数 | ファイル |
 |---|---|---|---|
-| engine | 97 | 1333 | [api-digest/engine.md](api-digest/engine.md) |
-| engine_world | 141 | 1857 | [api-digest/engine_world.md](api-digest/engine_world.md) |
-| engine_tools | 28 | 241 | [api-digest/engine_tools.md](api-digest/engine_tools.md) |
+| engine | 97 | 1335 | [api-digest/engine.md](api-digest/engine.md) |
+| engine_world | 141 | 1856 | [api-digest/engine_world.md](api-digest/engine_world.md) |
+| engine_tools | 29 | 242 | [api-digest/engine_tools.md](api-digest/engine_tools.md) |

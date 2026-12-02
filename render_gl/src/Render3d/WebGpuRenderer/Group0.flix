@@ -18,7 +18,8 @@ pub mod Render3d.WebGpuRenderer.Group0 {
         discard desc.buffer(0, ShaderStage.FRAGMENT, BufferBindingType.UNIFORM);
         discard desc.texture(1, ShaderStage.FRAGMENT, TextureSampleType.DEPTH).texture(2, ShaderStage.FRAGMENT, TextureSampleType.DEPTH);
         discard desc.texture(3, ShaderStage.FRAGMENT, TextureSampleType.FLOAT).sampler(4, ShaderStage.FRAGMENT, SamplerBindingType.FILTERING);
-        discard desc.buffer(5, ShaderStage.VERTEX, BufferBindingType.UNIFORM);
+        // WhyNot: binding 5 の camera を ScreenSpace の変種だけ frag に見せない — group 0 の layout は場面で 1 つで、映り込みを辿る材質は同じ場面の材質の 1 つにすぎない。frag に見せても pipeline の字は変わらない。
+        discard desc.buffer(5, Int32.bitwiseOr(ShaderStage.VERTEX, ShaderStage.FRAGMENT), BufferBindingType.UNIFORM);
         bindings |> Set.forEach(b -> match b {
             case Group0Binding.LightBuffer      => discard desc.buffer(Render3dWgsl.lightBinding(), ShaderStage.FRAGMENT, BufferBindingType.UNIFORM)
             case Group0Binding.PointShadowAtlas => discard desc.texture(Render3dWgsl.pointShadowMapBinding(), ShaderStage.FRAGMENT, TextureSampleType.DEPTH)

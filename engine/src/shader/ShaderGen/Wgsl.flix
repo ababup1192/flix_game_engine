@@ -129,7 +129,7 @@ pub mod ShaderGen.Wgsl {
               smoothstepSource() ::
               (if (readsTextures) blurSource() + texMipSource() else "") ::
               divSource() ::
-              (if (opaqueCopy) copySource() else "") ::
+              (if (opaqueCopy) copySource() + ssrSource() else "") ::
               "struct SgMaterial { albedo: vec4f, emission: vec3f, metalRough: vec${width}f };\n" ::
               "fn materialEval(" + args + ") -> SgMaterial {\n" ::
               head ::
@@ -193,6 +193,51 @@ pub mod ShaderGen.Wgsl {
         "    let behind = textureLoad(uOpaqueCopy, texel, 0).a;\n" +
         "    let slant = mix(1.0, abs(view.y), vertical);\n" +
         "    return select(min(max(behind - view.x, 0.0) * slant, 1000.0), 1000.0, behind >= 60000.0);\n" +
+        "}\n"
+
+    /// 写しの上で反射の線を辿る（ShaderGen.ssrSource と同じ式。写しの絵の行は上が 0 なので v を反転して読む）。
+    // WhyNot: textureSample を使わない — ループの中の分かれで読むので、WGSL の一様さの検査に掛かる（textureLoad と textureSampleLevel だけ）。
+    def ssrSource(): String =
+        "fn sg_ssrProbe(t: f32, pv: vec3f, r: vec3f, proj: mat4x4f, size: vec2f) -> vec4f {\n" +
+        "    let clip = proj * vec4f(pv + r * t, 1.0);\n" +
+        "    let uv = clip.xy / max(clip.w, 1e-4) * 0.5 + vec2f(0.5);\n" +
+        "    let seen = clip.w > 0.0 && uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0;\n" +
+        "    let texel = clamp(vec2i(vec2f(uv.x, 1.0 - uv.y) * size), vec2i(0), vec2i(size) - vec2i(1));\n" +
+        "    let behind = textureLoad(uOpaqueCopy, texel, 0).a;\n" +
+        "    return vec4f(uv, length(pv + r * t), select(-1.0, behind, seen));\n" +
+        "}\n" +
+        "fn sg_ssr(p: vec3f, n: vec3f, roughness: f32, view: mat4x4f, proj: mat4x4f, inverseUnits2: f32) -> vec4f {\n" +
+        "    let pv = (view * vec4f(p, 1.0)).xyz;\n" +
+        "    let nv = normalize((view * vec4f(n, 0.0)).xyz);\n" +
+        "    let r = reflect(normalize(pv), nv);\n" +
+        "    let away = smoothstep(0.0, 0.3, -r.z);\n" +
+        "    if (roughness > 0.3 || away <= 0.0) { return vec4f(0.0); }\n" +
+        "    let meter = inverseSqrt(max(inverseUnits2, 1e-12));\n" +
+        "    let size = vec2f(textureDimensions(uOpaqueCopy, 0));\n" +
+        "    var t = 0.0;\n" +
+        "    var stride = 0.3 * meter;\n" +
+        "    for (var k = 0; k < 16; k++) {\n" +
+        "        let prevT = t;\n" +
+        "        t += stride;\n" +
+        "        let probe = sg_ssrProbe(t, pv, r, proj, size);\n" +
+        "        if (probe.w < 0.0) { return vec4f(0.0); }\n" +
+        "        if (probe.z > probe.w && probe.w < 60000.0 && probe.z - probe.w < 0.5 * meter + 0.25 * stride) {\n" +
+        "            var lo = prevT;\n" +
+        "            var hi = t;\n" +
+        "            for (var j = 0; j < 4; j++) {\n" +
+        "                let mid = 0.5 * (lo + hi);\n" +
+        "                let m = sg_ssrProbe(mid, pv, r, proj, size);\n" +
+        "                if (m.w >= 0.0 && m.z > m.w) { hi = mid; } else { lo = mid; }\n" +
+        "            }\n" +
+        "            let end = sg_ssrProbe(hi, pv, r, proj, size);\n" +
+        "            let edge = smoothstep(0.0, 0.1, min(min(end.x, 1.0 - end.x), min(end.y, 1.0 - end.y)));\n" +
+        "            let reach = 1.0 - smoothstep(0.75, 1.0, f32(k) / 16.0);\n" +
+        "            let color = textureSampleLevel(uOpaqueCopy, uOpaqueCopySampler, vec2f(end.x, 1.0 - end.y), 0.0).rgb;\n" +
+        "            return vec4f(color, edge * reach * away);\n" +
+        "        }\n" +
+        "        stride *= 1.2;\n" +
+        "    }\n" +
+        "    return vec4f(0.0);\n" +
         "}\n"
 
     def uniformLets(slots: List[UniformSlot]): String =

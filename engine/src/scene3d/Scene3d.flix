@@ -230,6 +230,12 @@ pub mod Scene3d {
     /// 流れる法線マップの 1 通り。strength = でこぼこの強さ（NormalMap と同じ意味）・tiling = uv の倍率（0 より大きい）・scroll = 1 秒に uv がずれる量（uv × tiling の後に足す）。
     pub type alias NormalLayer = { strength = Float64, tiling = Float64, scroll = Vec2.Vec2 }
 
+    /// 材質の映り込みの元。EnvironmentMap = 環境マップ（無ければ空の色）・ScreenSpace = 不透明の写しの上で反射の線を辿り、当たらない所だけ環境マップへ戻す。
+    pub enum Reflections with Eq {
+        case EnvironmentMap
+        case ScreenSpace
+    }
+
     /// 材質の中身。spec の Out の色 = 光を当てる前の色・params = spec の Param・
     /// cutout = 真なら α が cutoutThreshold 未満の画素を捨てる・cutoutThreshold = cutout の境の α（0..1・既定 0.5。withAlphaCutoff で入れる）・emission = 光の計算の後に足す、自分で光る色・
     /// normalMap = 法線マップ（None なら頂点の法線のまま）・normalFlows = 法線マップを倍率と流れの違う 2 通りまでで重ねる値（withNormalLayers で入れる。None なら 1 通りを止めて読む）・wrap = spec の Tex が 0..1 の外の uv を読む時の読み方（法線マップにも掛かる）・
@@ -254,7 +260,7 @@ pub mod Scene3d {
                                       metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64],
                                       texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, decal = Bool,
                                       occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset],
-                                      normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool] }
+                                      normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], reflections = Reflections }
 
     /// 頂点シェーダーが world の頂点を動かす量（Unreal の材質の World Position Offset）。Wind = 風で揺らす。
     // WhyNot: 風の値を MaterialFields に平らに並べない — 後で足すカメラを向く板（billboard）も同じ頂点シェーダーの差し込みで、どちらか 1 つしか当てない。
@@ -293,7 +299,7 @@ pub mod Scene3d {
                                     blend = false, doubleSided = false, emissionIntensity = 1.0,
                                     metallicRoughness = None, metallicRoughnessShade = None, shaderHash = lazy 0i64, texReads = lazy Nil,
                                     maxMipLevels = Int32.maxValue(), screenAoOnBlend = false, decal = false, occlusion = None,
-                                    cutoutThreshold = defaultCutoutThreshold(), worldPositionOffset = None, normalFlows = None, seesThrough = lazy false } |> withShaderKeys)
+                                    cutoutThreshold = defaultCutoutThreshold(), worldPositionOffset = None, normalFlows = None, seesThrough = lazy false, reflections = Reflections.EnvironmentMap } |> withShaderKeys)
 
     /// spec の Tex の絵を読む mip のレベルの数を levels までにする（1 以上に直す。1 なら縮んでも元の絵だけを読む）。
     /// ドット絵のアトラスを貼る材質で、遠くや斜めで 1 つのタイルが 1 画素より小さく縮んだ所に隣のタイルの色が混ざるのを止める（atlasMipLevelsFor）。
@@ -454,6 +460,12 @@ pub mod Scene3d {
     /// 材質は読み込みで 1 回作って持つ（毎コマ作り直さない。流れは場面の time だけで進む）。
     pub def withNormalLayers(texture: String, a: NormalLayer, b: Option[NormalLayer], m: Material3d): Material3d =
         MaterialData.MaterialData(Scene3d.Internal.NormalLayers.fieldsWith(texture, a, b, materialFieldsOf(m)))
+
+    /// 映り込みの元を替える（濡れた床・磨いた床・氷・水面）。ScreenSpace は withMetallicRoughness の付いた材質だけに効き、写しの上で反射の線を辿る。
+    /// roughness が 0.3 を超える画素と、写しに当たらない画素は環境マップのまま。自分と同じ段か後に描く物（ほかの ScreenSpace の物・半透明・加算の板）は映らない。
+    /// 材質は読み込みで 1 回作って持つ。
+    pub def withReflections(reflections: Reflections, m: Material3d): Material3d =
+        MaterialData.MaterialData({ reflections = reflections | materialFieldsOf(m) })
 
     pub def withWrap(w: Wrap, m: Material3d): Material3d =
         let MaterialData.MaterialData(r) = m;
