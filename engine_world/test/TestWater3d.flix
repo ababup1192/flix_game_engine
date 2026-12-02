@@ -79,6 +79,17 @@ mod TestWater3d {
         let f = fieldsOf(Water3d.defaults());
         Assert.assertEq(expected = (false, true, Scene3d.Reflections.ScreenSpace), (f#blend, force f#seesThrough, f#reflections))
 
+    /// 水だけが（1 − Fresnel）の旗を立てる。旗は材質の鍵に入り、立てない材質の鍵の字は変わらない。
+    @Test
+    def testOnlyWaterSetsTransmissionFresnel(): Unit \ Assert =
+        let plain = Scene3d.material(Water3d.Internal.Spec.spec(Water3d.defaults()));
+        let water = fieldsOf(Water3d.defaults());
+        let plainFields = Scene3d.materialFieldsOf(plain);
+        Assert.assertEq(expected = (true, false, true, false),
+                        (water#transmissionFresnel, plainFields#transmissionFresnel,
+                         String.contains(substr = "|tf", Scene3d.Internal.MaterialKey.materialKeyOf(water)),
+                         String.contains(substr = "|tf", Scene3d.Internal.MaterialKey.materialKeyOf(plainFields))))
+
     /// 水の板は写しを読むので影の地図に描かれない。
     @Test
     def testWaterInstanceDoesNotCastShadow(): Unit \ Assert =

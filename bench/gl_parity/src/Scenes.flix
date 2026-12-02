@@ -182,7 +182,7 @@ mod Scenes {
         // 当たりの境の画素（確からしさ 0.05〜0.95）を結果と独立に数える形は作らず、測った値の約 2.5 倍を上限にした。
         case "opaqueCopyTwoStage3d" => Some(300)
         case "screenReflection3d" => Some(900)
-        // 測った差は 4434 px（最大 ±150・2026-12-02）。水の面が画面の大半を占め、屈折でずらした先の標本と泡の縁の画素が GL と CPU でずれる（散らばった小さな差と岸の 1 行）。
+        // 測った差は 4252 px（最大 ±151・2026-12-02）。水の面が画面の大半を占め、屈折でずらした先の標本と泡の縁の画素が GL と CPU でずれる（散らばった小さな差と岸の 1 行）。
         case "water3d" => Some(5500)
         case "castShadowsOff3d" => Some(100)
         case "hashCollide3d"   => Some(400)

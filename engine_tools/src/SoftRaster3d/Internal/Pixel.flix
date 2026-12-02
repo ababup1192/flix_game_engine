@@ -82,7 +82,7 @@ pub mod SoftRaster3d.Internal.Pixel {
         (Vec3.v3(attr(v, t, b0, b1, b2), attr(v, t + 1, b0, b1, b2), attr(v, t + 2, b0, b1, b2)), attr(v, t + 3, b0, b1, b2))
 
     pub def normalMappingOf(m: Mat): Option[NormalMapping] =
-        let Mat.Mat(_, _, _, _, _, normal, _, _) = m;
+        let Mat.Mat(_, _, _, _, _, normal, _, _, _) = m;
         normal
 
     /// 三角形 tri の、画面の重み (l0, l1) の画素 pixel と 2 × 2 の区画を組む横隣と縦隣の画素の、奥行きで補正した重み
@@ -170,7 +170,7 @@ pub mod SoftRaster3d.Internal.Pixel {
 
     /// cutout の材質 m で、この画素の α が材質のしきい値未満か（cutout でない材質は捨てない）。
     pub def isCutAway(m: Mat, time: Float64, affine: Float64, v: Vector[Float64], weights: (Float64, Float64, Float64, Float64)): Bool =
-        let Mat.Mat(compiled, cutoff, _, _, _, _, _, _) = m;
+        let Mat.Mat(compiled, cutoff, _, _, _, _, _, _, _) = m;
         // WhyNot: cutoff が 0 の材質で α を求めない — cutout でない材質の画素ごとに材質の式を 1 回余分に回すことになる。
         cutoff > 0.0 and ShaderEval.evalMaterial3(compiled, materialSurfaceAt(affine, v, weights), time)#alpha < cutoff
 
@@ -290,12 +290,18 @@ pub mod SoftRaster3d.Internal.Pixel {
                                                        ssrR, ssrG, ssrB, 1.0 - sure, 1.0 - sure, 1.0 - sure);
             applyFog(env#fog, ex, ey, ez, px, py, pz, cr, cg, cb)
         };
-        materialColor(material, env#lut, env#time, point, neighbors, copyInput, litFogged, glossyFogged)
+        // WhyNot: 旗の無い材質で n·v を求めない — 画素ごとの余分な平方根になる。
+        let Mat.Mat(_, _, _, _, _, _, _, _, transmits) = material;
+        let viewDot = if (transmits) {
+            let (dx, dy, dz) = (ex - px, ey - py, ez - pz);
+            Float64.max(1.0e-4, (lightNormal#x * dx + lightNormal#y * dy + lightNormal#z * dz) / Float64.max(Num.sqrt(dx * dx + dy * dy + dz * dz), 1.0e-12))
+        } else 1.0;
+        materialColor(material, env#lut, env#time, point, neighbors, copyInput, viewDot, litFogged, glossyFogged)
 
     /// 材質 material の画素の映り込みを写しの上で辿った (r, g, b, 確からしさ)（画面の値の色。ScreenSpace でない材質・写しの無い描きは確からしさ 0）。
     // WhyNot: 確からしさを掛けた線形の色を作る所（呼び手）と辿る所を分ける — 辿りは @DontInline の 1 つに閉じ、画素のループに入る大きさを抑える。
     def ssrOf(env: ShadeEnv, material: Mat, p: (Float64, Float64, Float64), n: (Float64, Float64, Float64), roughness: Float64): (Float64, Float64, Float64, Float64) =
-        let Mat.Mat(_, _, _, _, _, _, _, ssr) = material;
+        let Mat.Mat(_, _, _, _, _, _, _, ssr, _) = material;
         if (not ssr) (0.0, 0.0, 0.0, 0.0)
         else match env#copy#ssr {
             case Some(src) => SoftRaster3d.Internal.ScreenReflections.at(src, p, n, roughness)
@@ -332,10 +338,10 @@ pub mod SoftRaster3d.Internal.Pixel {
     /// metallic と roughness を持つ材質（sample#metallicRoughness が Some）は、litFogged の代わりに glossyFogged（albedo × tint・metallic・roughness・材質の AO）で光を当てる。
     /// copy = 写しを読む葉の入力（active が偽なら読まない）。
     pub def materialColor(m: Mat, lut: Texture3d.ColorLut, time: Float64, point: ShaderEval.SurfacePoint, neighbors: (ShaderEval.SurfacePoint, ShaderEval.SurfacePoint),
-                      copy: SoftRaster3d.CopyInput,
+                      copy: SoftRaster3d.CopyInput, viewDot: Float64,
                       litFogged: ((Float64, Float64, Float64)) -> (Float64, Float64, Float64),
                       glossyFogged: ((Float64, Float64, Float64), Float64, Float64, Float64) -> (Float64, Float64, Float64)): (Float64, Float64, Float64, Float64) =
-        let Mat.Mat(compiled, _, tr, tg, tb, _, intensity, _) = m;
+        let Mat.Mat(compiled, _, tr, tg, tb, _, intensity, _, transmits) = m;
         let (nextX, nextY) = neighbors;
         let sample = if (copy#active) ShaderEval.evalMaterial3MipCopy(compiled, point, nextX, nextY, time, copy#fragX, copy#fragY, copy#bendX, copy#bendY, copy#viewDistance, copy#viewY)
                      else ShaderEval.evalMaterial3Mip(compiled, point, nextX, nextY, time);
@@ -348,9 +354,21 @@ pub mod SoftRaster3d.Internal.Pixel {
             case None                    => litFogged(base)
             case Some((metallic, rough)) => glossyFogged(base, metallic, rough, sample#materialOcclusion)
         };
-        if (glows) (r + Texture3d.srgbToLinearLut(lut, e#r) * intensity, g + Texture3d.srgbToLinearLut(lut, e#g) * intensity,
-                    b + Texture3d.srgbToLinearLut(lut, e#b) * intensity, sample#alpha)
+        // 旗のある材質（水）は emission に（1 − Fresnel）を掛ける。式は GL の materialFragmentBody と同じ（F0 0.04・粗いほど角で上がる量が下がる）。
+        let keep = match sample#metallicRoughness {
+            case Some((_, rough)) if transmits => transmissionOf(rough, viewDot)
+            case _                             => 1.0
+        };
+        if (glows) (r + Texture3d.srgbToLinearLut(lut, e#r) * intensity * keep, g + Texture3d.srgbToLinearLut(lut, e#g) * intensity * keep,
+                    b + Texture3d.srgbToLinearLut(lut, e#b) * intensity * keep, sample#alpha)
         else (r, g, b, sample#alpha)
+
+    /// 絶縁体の面が透かす割合 1 − F。F = F0 + (max(1 − roughness, F0) − F0) × (1 − n·v)^5（光の式の映り込みの Fresnel と同じ式・F0 は絶縁体の 4%）。
+    pub def transmissionOf(roughness: Float64, viewDot: Float64): Float64 =
+        let f0 = 0.04;
+        let om = 1.0 - viewDot;
+        let om2 = om * om;
+        1.0 - (f0 + (Float64.max(1.0 - roughness, f0) - f0) * (om2 * om2 * om))
 
     // ── 数の小物 ─────────────────────────────────────────
 }

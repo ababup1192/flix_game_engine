@@ -53,4 +53,5 @@ pub mod Water3d {
             |> Scene3d.withMetallicRoughness(0.0, s#roughness)
             |> Scene3d.withNormalLayers(s#normalTexture, s#flowA, Some(s#flowB))
             |> Scene3d.withReflections(Scene3d.Reflections.ScreenSpace)
+            |> Scene3d.Internal.MaterialFlags.withTransmissionFresnel
 }

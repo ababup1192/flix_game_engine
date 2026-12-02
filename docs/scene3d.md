@@ -886,7 +886,7 @@ let calm = Water3d.material({ roughness = 0.03 | Water3d.defaults() });
 ```
 
 - `Water3d.Settings`（Doc と同じ欄・`docs/water.schema.json`）: `normalTexture`・`flowA`・`flowB`（`Scene3d.NormalLayer`）・`shallowColor`・`deepColor`・`absorption`（色ごと・**線形の量で 1 m あたり**）・`refraction`・`roughness`・`foamWidth`（m）・`foamColor`・`unitsPerMeter`。全部の欄を書かず `{ 欄 = 値 | Water3d.defaults() }` で替える（欄を足しても壊れない。Doc に無い欄は欄ごとに既定値で読む）
-- `Water3d.material` が組む物: 不透明の材質・`withMetallicRoughness(0, roughness)`・`withNormalLayers(normalTexture, flowA, Some(flowB))`・`withReflections(ScreenSpace)`。底の色は `SceneColor` を線形に直して「深さで残る割合 × shallowColor」を掛け、画面の値へ戻して emission に置く。光を当てる色は deepColor × (1 − 残る割合) に岸の泡を重ねる。**写しを読む不透明の材質なので影の地図に入らない**
+- `Water3d.material` が組む物: 不透明の材質・`withMetallicRoughness(0, roughness)`・`withNormalLayers(normalTexture, flowA, Some(flowB))`・`withReflections(ScreenSpace)`。底の色は `SceneColor` を線形に直して「深さで残る割合 × shallowColor」を掛け、画面の値へ戻して emission に置く。底の色には（1 − Fresnel）も掛かり（F は光の式の映り込みと同じ式・F0 4%）、映り込みが強い浅い角度で底が透けすぎない。光を当てる色は deepColor × (1 − 残る割合) に岸の泡を重ねる。**写しを読む不透明の材質なので影の地図に入らない**
 - 泡: 縦の深さが `foamWidth` より浅い所に、世界の位置で読んだ雲状の模様で崩した泡が出る（柱の根元も同じ）。`foamWidth = 0` で泡なし
 - 長さ: `SceneDepthDifference` は場面の長さ、Settings は m。`unitsPerMeter` で直す。映り込みの辿りは場面の長さ 1 = 1 m のまま
 - 場面の描き先が Rgba16Float でないと透けと映り込みは弱い（上の「奥を読む」「映らない・弱く映る物」）。Low の PostStack では映り込みが環境マップへ戻る

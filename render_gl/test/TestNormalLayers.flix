@@ -26,7 +26,7 @@ mod Render3d.TestNormalLayers {
         Render3d.ScenePlan.kindOf(false, Render3d.ProgramKey.defaultShaderVariant(), cardDraw(), m)
 
     def plainKind(): Render3d.ProgramKey.ProgramKind =
-        { skinned = false, uv = true, normalMap = true, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, variant = Render3d.ProgramKey.defaultShaderVariant() }
+        { skinned = false, uv = true, normalMap = true, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, variant = Render3d.ProgramKey.defaultShaderVariant() }
 
     def layeredKind(): Render3d.ProgramKey.ProgramKind = { normalLayers = true | plainKind() }
 

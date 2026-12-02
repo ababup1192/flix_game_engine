@@ -14,7 +14,9 @@ pub mod Scene3d.Internal.MaterialKey {
         // WhyNot: 環境マップの材質に reflections の欄を書かない — 欄を足す前の鍵の字を保つ。
         // WhyNot: PBR の無い材質の ScreenSpace に鍵を足さない — 映り込みが出ない材質を別の物として扱わない。
         let reflections = if (m#reflections == Scene3d.Reflections.ScreenSpace and Option.nonEmpty(m#metallicRoughnessShade)) "|ssr" else "";
-        "${force m#shaderHash}|${wrap}|${cutout}|${m#doubleSided}|${m#emissionIntensity}|${m#maxMipLevels}|${reads}|${params}${reflections}"
+        // WhyNot: 偽の時に tf の欄を書かない — 欄を足す前の鍵の字を保つ。
+        let transmission = if (m#transmissionFresnel) "|tf" else "";
+        "${force m#shaderHash}|${wrap}|${cutout}|${m#doubleSided}|${m#emissionIntensity}|${m#maxMipLevels}|${reads}|${params}${reflections}${transmission}"
 
     /// materialKeyOf に、つながない材質（半透明・法線マップ・法線マップの流れ・metallicRoughness・screenAoOnBlend・風）の欄も足した鍵。
     /// 欄の違う材質の物を 1 つの形につないで、頭の材質で描いてしまわない所（デカールのつなぎ）が使う。

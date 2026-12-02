@@ -768,8 +768,19 @@ pub mod Render3dShaders {
                 let ssrDecls = if (surface#screenReflections) declHit :: declSsrColor :: declSsrKeep :: Nil else Nil;
                 let ssrInputs = if (surface#screenReflections) arg(ssrColor) :: arg(ssrKeep) :: Nil else Nil;
                 let (declLit, lit) = let_("lit", call(Vec3.Vec3, pbrAt(lv, spot), arg(world) :: arg(n) :: arg(base) :: arg(light) :: arg(metalRough) :: arg(env) :: ssrInputs));
-                declBase :: declEnv :: readEnv :: (ssrDecls ::: (declLit :: Nil)) :::
-                toScreen(call(Vec3.Vec3, surfaceOutLit(), arg(lit) :: arg(emission) :: arg(intensity) :: arg(world) :: Nil)) :: Nil
+                // 水の emission に掛ける 1 − F（F = F0 + (max(1 − roughness, F0) − F0) × (1 − n·v)^5・F0 は絶縁体の 4%。光の式の映り込みの Fresnel と同じ式で、CPU は SoftRaster3d.Internal.Pixel.transmissionOf）。
+                // WhyNot: 光の式の木（LightModel3d）に足さない — emission はかすみの後に足す値で、木の出口は かすみの前の色。旗の無い材質の字を変えないため、旗がある時だけ文を足す。
+                // emission は画面の値なので、線形へ戻して掛けてから画面の値へ戻す（surfaceOutLit が線形へ戻す前に掛けると 1 − F の 2.2 乗になる）。
+                let (declToEye, toEye) = let_("trToEye", normalize(sub(eye(), world)));
+                let (declView, viewDot) = let_("trNv", ShaderAst.max(dot(n, toEye), f("0.0001")));
+                let (declOm, om) = let_("trOm", sub(f("1.0"), viewDot));
+                let (declOm2, om2) = let_("trOm2", mul(om, om));
+                let fresnel = add(f("0.04"), mul(sub(ShaderAst.max(sub(f("1.0"), ShaderAst.y(metalRough)), f("0.04")), f("0.04")), mul(mul(om2, om2), om)));
+                let (declKeep, keep) = let_("trKeep", sub(f("1.0"), fresnel));
+                let transmitDecls = if (surface#transmissionFresnel) declToEye :: declView :: declOm :: declOm2 :: declKeep :: Nil else Nil;
+                let emissionOut = if (surface#transmissionFresnel) toSrgb3(mulS(toLinear3(emission), keep)) else emission;
+                declBase :: declEnv :: readEnv :: (ssrDecls ::: (declLit :: Nil)) ::: transmitDecls :::
+                toScreen(call(Vec3.Vec3, surfaceOutLit(), arg(lit) :: arg(emissionOut) :: arg(intensity) :: arg(world) :: Nil)) :: Nil
             }
             else
                 toScreen(call(Vec3.Vec3, surfaceOut(),
