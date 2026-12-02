@@ -73,22 +73,40 @@ mod TestWater3d {
     def triangle(): Mesh3d.Mesh3d =
         Mesh3d.fromPolygons({ points = Vec3.v3(0.0, 0.0, 0.0) :: Vec3.v3(1.0, 0.0, 0.0) :: Vec3.v3(0.0, 1.0, 0.0) :: Nil, color = { r = 1.0, g = 1.0, b = 1.0 } } :: Nil)
 
-    /// 水の材質は不透明で、奥が透ける読みを持ち、映り込みは画面の上で辿る。
+    /// 水の材質は不透明（半透明にしない）。
     @Test
-    def testMaterialIsOpaqueSeeThroughAndScreenSpace(): Unit \ Assert =
-        let f = fieldsOf(Water3d.defaults());
-        Assert.assertEq(expected = (false, true, Scene3d.Reflections.ScreenSpace), (f#blend, force f#seesThrough, f#reflections))
+    def testMaterialIsOpaque(): Unit \ Assert =
+        Assert.assertFalse(fieldsOf(Water3d.defaults())#blend)
 
-    /// 水だけが（1 − Fresnel）の旗を立てる。旗は材質の鍵に入り、立てない材質の鍵の字は変わらない。
+    /// 水の材質は奥が透ける読みを持つ。
     @Test
-    def testOnlyWaterSetsTransmissionFresnel(): Unit \ Assert =
-        let plain = Scene3d.material(Water3d.Internal.Spec.spec(Water3d.defaults()));
-        let water = fieldsOf(Water3d.defaults());
-        let plainFields = Scene3d.materialFieldsOf(plain);
-        Assert.assertEq(expected = (true, false, true, false),
-                        (water#transmissionFresnel, plainFields#transmissionFresnel,
-                         String.contains(substr = "|tf", Scene3d.Internal.MaterialKey.materialKeyOf(water)),
-                         String.contains(substr = "|tf", Scene3d.Internal.MaterialKey.materialKeyOf(plainFields))))
+    def testMaterialSeesThrough(): Unit \ Assert =
+        Assert.assertTrue(force fieldsOf(Water3d.defaults())#seesThrough)
+
+    /// 映り込みは画面の上で辿る。
+    @Test
+    def testMaterialReflectsInScreenSpace(): Unit \ Assert =
+        Assert.assertEq(expected = Scene3d.Reflections.ScreenSpace, fieldsOf(Water3d.defaults())#reflections)
+
+    /// 水は（1 − Fresnel）の旗を立てる。
+    @Test
+    def testWaterSetsTransmissionFresnel(): Unit \ Assert =
+        Assert.assertTrue(fieldsOf(Water3d.defaults())#transmissionFresnel)
+
+    /// 旗を立てない材質は立てない。
+    @Test
+    def testPlainMaterialDoesNotSetTransmissionFresnel(): Unit \ Assert =
+        Assert.assertFalse(Scene3d.materialFieldsOf(Scene3d.material(Water3d.Internal.Spec.spec(Water3d.defaults())))#transmissionFresnel)
+
+    /// 旗は材質の鍵に入る。
+    @Test
+    def testTransmissionFresnelIsInTheMaterialKey(): Unit \ Assert =
+        Assert.assertTrue(String.contains(substr = "|tf", Scene3d.Internal.MaterialKey.materialKeyOf(fieldsOf(Water3d.defaults()))))
+
+    /// 旗の無い材質の鍵の字は変わらない。
+    @Test
+    def testPlainMaterialKeyHasNoTransmissionField(): Unit \ Assert =
+        Assert.assertFalse(String.contains(substr = "|tf", Scene3d.Internal.MaterialKey.materialKeyOf(Scene3d.materialFieldsOf(Scene3d.material(Water3d.Internal.Spec.spec(Water3d.defaults()))))))
 
     /// 水の板は写しを読むので影の地図に描かれない。
     @Test
@@ -106,21 +124,65 @@ mod TestWater3d {
         };
         Assert.assertEq(expected = layerValues(d#flowA) ::: layerValues(d#flowB), got)
 
-    /// unitsPerMeter を替えると木が変わる（長さの直しは木の中に効く）。roughness は params なので木は変わらない。
+    def keyOf(s: Water3d.Settings): Int64 = force fieldsOf(s)#shaderHash
+
+    /// unitsPerMeter を替えると木が変わる（長さの直しは木の中に効く）。
     @Test
-    def testUnitsPerMeterChangesTheShaderKeyButRoughnessDoesNot(): Unit \ Assert =
-        let key = (s: Water3d.Settings) -> force fieldsOf(s)#shaderHash;
-        let d = Water3d.defaults();
-        Assert.assertEq(expected = (true, true), (key({ unitsPerMeter = 2.0 | d }) != key(d), key({ roughness = 0.3 | d }) == key(d)))
+    def testUnitsPerMeterChangesTheShaderKey(): Unit \ Assert =
+        Assert.assertTrue(keyOf({ unitsPerMeter = 2.0 | Water3d.defaults() }) != keyOf(Water3d.defaults()))
+
+    /// roughness は params なので木は変わらない。
+    @Test
+    def testRoughnessDoesNotChangeTheShaderKey(): Unit \ Assert =
+        Assert.assertEq(expected = keyOf(Water3d.defaults()), keyOf({ roughness = 0.3 | Water3d.defaults() }))
+
+    /// unitsPerMeter が 0 以下なら 1e-6 に直す。
+    @Test
+    def testNonPositiveUnitsPerMeterBecomesTiny(): Unit \ Assert =
+        Assert.assertEq(expected = 1.0e-6, Water3d.Internal.Spec.validLength({ unitsPerMeter = 0.0 | Water3d.defaults() }) |> fst |> (s -> s#unitsPerMeter))
+
+    /// 直した時は 1 行知らせる。
+    @Test
+    def testNonPositiveUnitsPerMeterSaysOneLine(): Unit \ Assert =
+        Assert.assertTrue(Water3d.Internal.Spec.validLength({ unitsPerMeter = -1.0 | Water3d.defaults() }) |> snd |> Option.nonEmpty)
+
+    /// 正の値は黙ってそのまま。
+    @Test
+    def testPositiveUnitsPerMeterIsQuiet(): Unit \ Assert =
+        Assert.assertTrue(Water3d.Internal.Spec.validLength(Water3d.defaults()) |> snd |> Option.isEmpty)
 
     /// foamWidth 0 は泡を作らない（木が変わる）。
     @Test
     def testZeroFoamWidthDropsTheFoamTree(): Unit \ Assert =
-        let d = Water3d.defaults();
-        Assert.assertTrue((force fieldsOf({ foamWidth = 0.0 | d })#shaderHash) != (force fieldsOf(d)#shaderHash))
+        Assert.assertTrue(keyOf({ foamWidth = 0.0 | Water3d.defaults() }) != keyOf(Water3d.defaults()))
+
+    def depthPoint(): ShaderEval.SurfacePoint =
+        { world = Vec3.zero(), normal = Vec3.v3(0.0, 1.0, 0.0), uv = { x = 0.0, y = 0.0 }, color = Color.rgb(1.0, 1.0, 1.0) }
+
+    /// 底の色が白・屈折と泡なしの水を、奥まで 1 m の画素で評価した emission の成分（線形の量）。残る割合がそのまま出る。
+    def remainingAtOneMeter(pick: Color -> Float64): Float64 =
+        let s = { shallowColor = { r = 1.0, g = 1.0, b = 1.0 }, refraction = 0.0, foamWidth = 0.0 | Water3d.defaults() };
+        let input = { spec = Water3d.Internal.Spec.spec(s), emission = Some(Water3d.Internal.Spec.emission(s)), metallicRoughness = None,
+                      readsMaterialOcclusion = false, params = Map.empty(), textures = Map.empty(), repeat = false };
+        let copy = ShaderEval.hdrTextureOf(2, 1, Vector#{ 1.0, 1.0, 1.0, 5.0, 1.0, 1.0, 1.0, 5.0 });
+        let e = ShaderEval.evalMaterial3MipCopy(ShaderEval.compileMaterialWithCopy(input, copy), depthPoint(), depthPoint(), depthPoint(), 0.0, 0.5, 0.5, 0.0, 0.0, 4.0, 0.0)#emission;
+        Texture3d.srgbToLinear(pick({ r = e#r, g = e#g, b = e#b }))
+
+    def closeWithin(expected: Float64, tolerance: Float64, got: Float64): Bool = Float64.abs(got - expected) <= expected * tolerance
+
+    /// 深さ 1 m で赤が e^(−absorption) だけ残る（近似のずれは 1% 以内）。
+    @Test
+    def testRedRemainsAsExponentialAfterOneMeter(): Unit \ Assert =
+        Assert.assertTrue(closeWithin(Float64.exp(0.0 - Water3d.defaults()#absorption#r), 0.01, remainingAtOneMeter(c -> c#r)))
+
+    /// 緑も同じ式で残る。
+    @Test
+    def testGreenRemainsAsExponentialAfterOneMeter(): Unit \ Assert =
+        Assert.assertTrue(closeWithin(Float64.exp(0.0 - Water3d.defaults()#absorption#g), 0.01, remainingAtOneMeter(c -> c#g)))
+
 
     /// 既定の値の材質の木の鍵（水の式を直したら気づくための 1 本）。
     @Test
     def testDefaultMaterialShaderKey(): Unit \ Assert =
-        Assert.assertEq(expected = -4208466494921189531i64, force fieldsOf(Water3d.defaults())#shaderHash)
+        Assert.assertEq(expected = -4635947413998450189i64, force fieldsOf(Water3d.defaults())#shaderHash)
 }

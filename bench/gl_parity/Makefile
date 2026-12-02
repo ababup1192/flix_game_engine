@@ -26,7 +26,7 @@ run:
 # 続けて同じ scene を GL でも画面口で撮り、GL と WebGPU を bin/fge pixel-diff で比べる（許す差は 0）。起動のログに WebGPU で起動した行が無ければ止める。
 # 絵は debug/webgpu と debug/gl-screen に残す。
 # WhyNot: passChain・texField・passMask と、材質・影・ビルボードを使う 3D の scene を入れない — 面（ShaderDoc）・mask は WebGPU がまだ描かない。3D は頂点の色と地の色・空・SSAO・高さの霧・流れる法線マップの scene までを入れている（plans の 12.25）。
-V1_SCENES := boxes,spriteNearest,passPaste,radial,veil,sceneBetweenBoxes,ambientOcclusionSkyFog3d,ambientOcclusionBackgroundFog3d,ambientOcclusionSkyDepth3d,normalLayers3d,castShadowsOff3d,opaqueCopy3d,opaqueCopyStatic3d,opaqueCopyStaticOnly3d,opaqueCopyMsaa3d,opaqueCopyDecal3d,opaqueCopyTwoStage3d,screenReflection3d,water3d
+V1_SCENES := boxes,spriteNearest,passPaste,radial,veil,sceneBetweenBoxes,ambientOcclusionSkyFog3d,ambientOcclusionBackgroundFog3d,ambientOcclusionSkyDepth3d,normalLayers3d,castShadowsOff3d,opaqueCopy3d,opaqueCopyStatic3d,opaqueCopyStaticOnly3d,opaqueCopyMsaa3d,opaqueCopyDecal3d,opaqueCopyTwoStage3d,screenReflection3d,water3d,water3dFlat
 webgpu:
 	@# WhyNot: debug/soft を消さない — 選んだ scene しか描き直さないので、git に入っているほかの scene の items.tsv が消える。
 	rm -rf debug/gl debug/diff debug/webgpu debug/gl-screen

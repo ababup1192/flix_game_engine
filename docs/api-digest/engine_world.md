@@ -3615,7 +3615,7 @@
 - path の *.water.json を読む。ファイルが無いのは正常系で黙って defaults()。
   `pub def loadOr(path: String): Settings \ Fs.FileRead`
 - 水の板に付ける材質。底が透けて見え（屈折・深さで色が抜ける）、岸に泡が立ち、灯りと岸が画面の上の映り込みで映る。
-  `pub def material(s: Settings): Scene3d.Material3d`
+  `pub def material(settings: Settings): Scene3d.Material3d`
 
 ## WorldHash — `engine_world/src/WorldHash.flix`
 - x の中身の SHA-256 の頭 16 字（16 進）。同じ中身なら、record の欄を組んだ順・共有の形・プロセスによらず同じ字（Map・Set の穴は頭のコメント）。

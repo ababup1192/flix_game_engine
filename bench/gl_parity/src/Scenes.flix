@@ -61,7 +61,7 @@ mod Scenes {
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
             :: PostScenes.ambientOcclusionSkyFog3d() :: PostScenes.ambientOcclusionBackgroundFog3d() :: PostScenes.ambientOcclusionSkyDepth3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()
-            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: screenReflection3d() :: water3d() :: castShadowsOff3d() :: hashCollide3d() :: Nil
+            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: screenReflection3d() :: water3d() :: water3dFlat() :: castShadowsOff3d() :: hashCollide3d() :: Nil
 
     /// B 段階の scene のうち、違う画素の数に上限を置く物（名前 → 許す画素数）。3D の場面は GL と CPU で三角形の縁の
     /// 画素の取り方と浮動小数の丸めが違い、バイトでは一致しない（docs/backend-parity.md の Shader 面と同じ扱い）。
@@ -182,8 +182,10 @@ mod Scenes {
         // 当たりの境の画素（確からしさ 0.05〜0.95）を結果と独立に数える形は作らず、測った値の約 2.5 倍を上限にした。
         case "opaqueCopyTwoStage3d" => Some(300)
         case "screenReflection3d" => Some(900)
-        // 測った差は 4252 px（最大 ±151・2026-12-02）。水の面が画面の大半を占め、屈折でずらした先の標本と泡の縁の画素が GL と CPU でずれる（散らばった小さな差と岸の 1 行）。
-        case "water3d" => Some(5500)
+        // 測った差は 4252 px（最大 ±151・2026-12-02）。ほとんどが式の丸めの ±1 で、水の面が画面の大半を占めるので数が出る。±151 は岸の縁と反射の当たりの境の画素。式の取り違えは water3dFlat の maxDeltaOf が見る。
+        case "water3d" => Some(5000)
+        // 測った差は 4820 px（最大 ±76）で、4,626 px が ±1。透けの式（指数・Fresnel・反射）を片方だけ取り違えると、水の面の全体が ±数十ずれる（maxDeltaOf が見る）。
+        case "water3dFlat" => Some(9000)
         case "castShadowsOff3d" => Some(100)
         case "hashCollide3d"   => Some(400)
         case "sameDepthOrder3d" => Some(400)
@@ -207,6 +209,13 @@ mod Scenes {
         case "billboardShadowDiagonal" => Some(100)
         case "billboardShadowSide"     => Some(100)
         case _                 => None
+    }
+
+    /// 差の最大（成分の差・/255）に上限を置く scene（名前 → 上限）。画素の数が ±1 の丸めで膨らむ場面で、式の取り違え（面の全体が ±数十ずれる）を数でなく大きさで止める。
+    /// water3dFlat は測った最大 ±76（岸の縁と反射の当たりの境の画素）。
+    pub def maxDeltaOf(name: String): Option[Int32] = match name {
+        case "water3dFlat" => Some(100)
+        case _             => None
     }
 
     /// 差が少なくともこの数の画素に出るはずの scene（名前 → 画素数）。GL の側だけが持つ物（MSAA）が効いているかを、CPU との差で見る。
@@ -2166,7 +2175,7 @@ mod Scenes {
             Render.scene3d({ x = 40.0, y = 20.0 }, copyScene(parts, loose, Nil)) :: Nil }
 
     /// 水の板（Water3d.material の既定値）: 市松の壁の前に、坂の岸（縁に泡）・水を貫く柱・水の中の底。pitch = 目の下向きの角度（0 は水平に近い低い角度）。
-    def waterScene(pitch: Float64, size: Vec2.Vec2): Scene3d.Scene3dCmd =
+    def waterScene(pitch: Float64, size: Vec2.Vec2, look: { refraction = Float64, foamWidth = Float64 }): Scene3d.Scene3dCmd =
         let tex = bumpTexture();
         let v = Vec3.v3;
         let wall = shape(List.range(0, 6) |> List.flatMap(i -> List.range(0, 4) |> List.map(j ->
@@ -2180,7 +2189,7 @@ mod Scenes {
             case Ok(mesh) => mesh
             case Err(e)   => bug!(e)
         };
-        let settings = { normalTexture = Texture3d.name(tex) | Water3d.defaults() };
+        let settings = { normalTexture = Texture3d.name(tex), refraction = look#refraction, foamWidth = look#foamWidth | Water3d.defaults() };
         let water = Scene3d.meshInstance(surface, Mat4.identity()) |> Scene3d.withMaterial(Water3d.material(settings) |> Scene3d.withDoubleSided(true));
         let lamp = { position = v(1.0, 1.5, 11.0), color = c8(255, 220, 160), intensity = 1.6, range = 30.0 };
         let base = flatScene(size, 1, wall :: slope :: pillar :: water :: Nil, Nil);
@@ -2190,8 +2199,18 @@ mod Scenes {
     /// 水のプリセット（Water3d.material）: 左は水平に近い低い角度・右は上からの角度。底が透け、岸と柱に泡が立ち、灯りと柱が映る。
     def water3d(): Scene =
         { name = "water3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
-            Render.scene3d({ x = 0.0, y = 0.0 }, waterScene(0.0, { x = 104.0, y = 140.0 })) ::
-            Render.scene3d({ x = 108.0, y = 0.0 }, waterScene(0.35, { x = 104.0, y = 140.0 })) :: Nil }
+            Render.scene3d({ x = 0.0, y = 0.0 }, waterScene(0.0, { x = 104.0, y = 140.0 }, defaultLook())) ::
+            Render.scene3d({ x = 108.0, y = 0.0 }, waterScene(0.35, { x = 104.0, y = 140.0 }, defaultLook())) :: Nil }
+
+    def defaultLook(): { refraction = Float64, foamWidth = Float64 } =
+        { refraction = Water3d.defaults()#refraction, foamWidth = Water3d.defaults()#foamWidth }
+
+    /// 屈折（refraction 0）と泡（foamWidth 0）を切った水。ずらした先の標本と泡の縁が無いので、透けの式（指数・Fresnel・反射）だけで GL と CPU を突き合わせる。
+    def water3dFlat(): Scene =
+        let flat = { refraction = 0.0, foamWidth = 0.0 };
+        { name = "water3dFlat", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 0.0, y = 0.0 }, waterScene(0.0, { x = 104.0, y = 140.0 }, flat)) ::
+            Render.scene3d({ x = 108.0, y = 0.0 }, waterScene(0.35, { x = 104.0, y = 140.0 }, flat)) :: Nil }
 
     /// 同じ 1 枚の絵を 2 通りの倍率と流れで重ねる板（時刻 0・3.7）と、1 通りを倍率 3 で流す板（時刻 1.3）。
     def normalLayers3d(): Scene =

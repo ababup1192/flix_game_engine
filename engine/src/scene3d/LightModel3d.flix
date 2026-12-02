@@ -491,10 +491,10 @@ pub mod LightModel3d {
     def minAlpha(): Float64 = 0.002
 
     /// 絶縁体の F0（水・ガラス・樹脂の標準の 4%）。
-    def dielectricF0(): Float64 = 0.04
+    def dielectricF0(): Float64 = LightModel3d.Internal.dielectricF0()
 
     /// n·v の下限（縁で 0 割りにならないように）。
-    def minNormalView(): Float64 = 1.0e-4
+    def minNormalView(): Float64 = LightModel3d.Internal.minNormalView()
 
     def pi(): Float64 = 3.141592653589793
 

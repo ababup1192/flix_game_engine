@@ -47,7 +47,11 @@ pub mod Water3d {
     /// 水の板に付ける材質。底が透けて見え（屈折・深さで色が抜ける）、岸に泡が立ち、灯りと岸が画面の上の映り込みで映る。
     /// 読み込みで 1 回作って Resources に持つ（毎コマ作らない。流れは場面の time だけで進む）。置いた物は staticGroup に入れてよい。
     /// 不透明の材質で、写しを読むので影の地図には入らない。
-    pub def material(s: Settings): Scene3d.Material3d =
+    pub def material(settings: Settings): Scene3d.Material3d =
+        let s = match Water3d.Internal.Spec.validLength(settings) {
+            case (v, None)       => v
+            case (v, Some(line)) => Log.warnThen(line, v)
+        };
         Scene3d.material(Water3d.Internal.Spec.spec(s))
             |> Scene3d.withEmission(Water3d.Internal.Spec.emission(s))
             |> Scene3d.withMetallicRoughness(0.0, s#roughness)

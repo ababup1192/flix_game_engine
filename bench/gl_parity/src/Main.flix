@@ -144,7 +144,8 @@ mod ParityMain {
         let stage = if (exact) "A" else "B";
         let atMost = Scenes.toleranceOf(o#name) |> Option.map(n -> " (許容 ${n} px)") |> Option.getWithDefault("");
         let atLeast = Scenes.minDiffOf(o#name) |> Option.map(n -> " (最小 ${n} px)") |> Option.getWithDefault("");
-        let limit = atMost + atLeast;
+        let atMax = Scenes.maxDeltaOf(o#name) |> Option.map(n -> " (max ±${n} まで)") |> Option.getWithDefault("");
+        let limit = atMost + atLeast + atMax;
         if (o#diffPx == 0) "[parity] ${padded} ${stage}  一致 (0 px)${limit}"
         else if (o#diffPx < 0) "[parity] ${padded} ${stage}  比較不能${limit}"
         else "[parity] ${padded} ${stage}  差 ${o#diffPx} px, max ±${o#maxDelta}${limit}"
@@ -153,7 +154,8 @@ mod ParityMain {
     /// 最小の差を持つ scene は差がそれに届かなければ（GL の側だけの効き目が出ていない）。
     def failed(exact: Bool, o: PixelDiff.Outcome): Bool =
         let tooFew = Scenes.minDiffOf(o#name) |> Option.exists(least -> o#diffPx < least);
-        tooFew or (match Scenes.toleranceOf(o#name) {
+        let tooBig = Scenes.maxDeltaOf(o#name) |> Option.exists(top -> o#maxDelta > top);
+        tooFew or tooBig or (match Scenes.toleranceOf(o#name) {
             case Some(limit) => o#diffPx < 0 or o#diffPx > limit
             case None        => exact and o#diffPx != 0
         })

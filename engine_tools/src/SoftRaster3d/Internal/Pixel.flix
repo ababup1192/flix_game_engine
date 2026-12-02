@@ -294,7 +294,7 @@ pub mod SoftRaster3d.Internal.Pixel {
         let Mat.Mat(_, _, _, _, _, _, _, _, transmits) = material;
         let viewDot = if (transmits) {
             let (dx, dy, dz) = (ex - px, ey - py, ez - pz);
-            Float64.max(1.0e-4, (lightNormal#x * dx + lightNormal#y * dy + lightNormal#z * dz) / Float64.max(Num.sqrt(dx * dx + dy * dy + dz * dz), 1.0e-12))
+            Float64.max(LightModel3d.Internal.minNormalView(), (lightNormal#x * dx + lightNormal#y * dy + lightNormal#z * dz) / Float64.max(Num.sqrt(dx * dx + dy * dy + dz * dz), 1.0e-12))
         } else 1.0;
         materialColor(material, env#lut, env#time, point, neighbors, copyInput, viewDot, litFogged, glossyFogged)
 
@@ -354,7 +354,7 @@ pub mod SoftRaster3d.Internal.Pixel {
             case None                    => litFogged(base)
             case Some((metallic, rough)) => glossyFogged(base, metallic, rough, sample#materialOcclusion)
         };
-        // 旗のある材質（水）は emission に（1 − Fresnel）を掛ける。式は GL の materialFragmentBody と同じ（F0 0.04・粗いほど角で上がる量が下がる）。
+        // WhyNot: emission の旗を GL と別の式にしない — GL の materialFragmentBody の trKeep と同じ transmissionOf を通し、gl-parity の water3dFlat で突き合わせる。
         let keep = match sample#metallicRoughness {
             case Some((_, rough)) if transmits => transmissionOf(rough, viewDot)
             case _                             => 1.0
@@ -365,7 +365,7 @@ pub mod SoftRaster3d.Internal.Pixel {
 
     /// 絶縁体の面が透かす割合 1 − F。F = F0 + (max(1 − roughness, F0) − F0) × (1 − n·v)^5（光の式の映り込みの Fresnel と同じ式・F0 は絶縁体の 4%）。
     pub def transmissionOf(roughness: Float64, viewDot: Float64): Float64 =
-        let f0 = 0.04;
+        let f0 = LightModel3d.Internal.dielectricF0();
         let om = 1.0 - viewDot;
         let om2 = om * om;
         1.0 - (f0 + (Float64.max(1.0 - roughness, f0) - f0) * (om2 * om2 * om))
