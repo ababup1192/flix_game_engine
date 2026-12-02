@@ -1630,7 +1630,7 @@ DOCS_SYNC_SH_skill-sync = ok=1; \
 	      fi ;; \
 	    *) \
 	      if ! diff -r "agents-pack/skills/$$s" ".claude/skills/$$s" >/dev/null; then \
-	        echo "[check-docs-sync] NG: skill $$s の中身が agents-pack/skills と .claude/skills で違います（diff -r agents-pack/skills/$$s .claude/skills/$$s）。同じ中身にし、engine でだけ要る所は engine だけの skill（verify・release・render-loop）か AGENTS.md へ移す"; ok=0; \
+	        echo "[check-docs-sync] NG: skill $$s の中身が agents-pack/skills と .claude/skills で違います（diff -r agents-pack/skills/$$s .claude/skills/$${s}）。同じ中身にし、engine でだけ要る所は engine だけの skill（verify・release・render-loop）か AGENTS.md へ移す"; ok=0; \
 	      fi ;; \
 	  esac; \
 	done; [ $$ok = 1 ]
