@@ -83,7 +83,7 @@ func versionOnly(root, base, p string) bool {
 
 // VersionOnlyDiff は -U0 の diff の足した行と消した行が、全部 version = "…" の行か。
 func VersionOnlyDiff(diff string) bool {
-	return onlyLinesLike(diff, versionLine)
+	return onlyLinesLike(diff, versionLine.MatchString)
 }
 
 func git(root string, args ...string) (string, error) {
@@ -320,7 +320,14 @@ func sortedKeys(m map[string]bool) []string {
 // JarPinPackage は GL の層の jar の pin が変わった時に変わったとみなすパッケージ。
 const JarPinPackage = "render_gl"
 
-var jarPinLine = regexp.MustCompile(`^[+-]\s*"fge-gl-[0-9a-f]{12}\.jar"\s*=\s*"url:[^"]*/fge-gl-[0-9a-f]{12}\.jar"\s*$`)
+var jarPinLine = regexp.MustCompile(`^[+-]\s*"fge-gl-([0-9a-f]{12})\.jar"\s*=\s*"url:[^"]*/fge-gl-([0-9a-f]{12})\.jar"\s*$`)
+
+// isJarPinLine は鍵のハッシュと URL のハッシュが同じ pin の行か。
+// WhyNot: 食い違う行を pin の差と読むと、render_gl だけ流して別の jar の変更を見落とす。
+func isJarPinLine(l string) bool {
+	m := jarPinLine.FindStringSubmatch(l)
+	return m != nil && m[1] == m[2]
+}
 
 func jarPinOnly(root, base, p string) bool {
 	diff, err := git(root, "diff", "-U0", base, "--", p)
@@ -329,16 +336,16 @@ func jarPinOnly(root, base, p string) bool {
 
 // JarPinOnlyDiff は -U0 の diff の足した行と消した行が、全部 GL の層の jar の pin の行か。
 func JarPinOnlyDiff(diff string) bool {
-	return onlyLinesLike(diff, jarPinLine)
+	return onlyLinesLike(diff, isJarPinLine)
 }
 
-func onlyLinesLike(diff string, re *regexp.Regexp) bool {
+func onlyLinesLike(diff string, match func(string) bool) bool {
 	n := 0
 	for _, l := range strings.Split(diff, "\n") {
 		if strings.HasPrefix(l, "+++") || strings.HasPrefix(l, "---") || !(strings.HasPrefix(l, "+") || strings.HasPrefix(l, "-")) {
 			continue
 		}
-		if !re.MatchString(l) {
+		if !match(l) {
 			return false
 		}
 		n++

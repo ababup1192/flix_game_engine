@@ -293,6 +293,10 @@ func (r *Runner) state() (string, bool) {
 // runBatch は batch をledgerで選り分けて流し、緑をledgerへ書く。
 func (r *Runner) runBatch(batch []Gate, first, total int, extra []string) ([]Result, bool) {
 	tree, clean := r.state()
+	if r.Ledger != nil {
+		r.Ledger.Snapshot()
+		defer r.Ledger.Release()
+	}
 	res := make([]Result, len(batch))
 	keys := make([]string, len(batch))
 	reusable := make([]bool, len(batch))

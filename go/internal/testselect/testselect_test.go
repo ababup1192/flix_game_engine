@@ -555,6 +555,18 @@ func TestJarPinOnlyDiffAcceptsPinLines(t *testing.T) {
 	}
 }
 
+// 鍵のハッシュと URL のハッシュが食い違う行は pin の行と読まない。
+func TestJarPinOnlyDiffRejectsMismatchedHash(t *testing.T) {
+	same := "@@ -9 +9 @@\n+\"fge-gl-30cbd4f7d1db.jar\" = \"url:https://x/fge-gl-30cbd4f7d1db.jar\"\n"
+	if !JarPinOnlyDiff(same) {
+		t.Error("ハッシュが同じ行を pin の行と読まない")
+	}
+	diff := "@@ -9 +9 @@\n+\"fge-gl-30cbd4f7d1db.jar\" = \"url:https://x/fge-gl-7f46d84937d1.jar\"\n"
+	if JarPinOnlyDiff(diff) {
+		t.Error("ハッシュが食い違う行を pin の行と読んだ")
+	}
+}
+
 // pin の行と別の行（version・ほかの jar）が混ざれば pin の差と読まない。
 func TestJarPinOnlyDiffRejectsOtherLines(t *testing.T) {
 	d := "@@ -2 +2 @@\n-version = \"0.1.0\"\n+version = \"0.2.0\"\n" +

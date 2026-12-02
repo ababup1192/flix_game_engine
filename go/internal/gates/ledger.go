@@ -1,7 +1,6 @@
 package gates
 
 import (
-	"bufio"
 	"fmt"
 	"os"
 	"os/exec"
@@ -32,6 +31,10 @@ type Ledger struct {
 	Path string
 	// State は今の木のハッシュと、作業ツリーがきれいか。差し替えられる（テストで git を起こさない）。
 	State func() (tree string, clean bool, err error)
+
+	snap      []Entry
+	snapOn    bool
+	fileReads int
 }
 
 // NewLedger は root のledger。ignoreUntracked に当たる追跡していないファイルは汚れに数えない（nil なら全部数える）。
@@ -96,27 +99,38 @@ func ArgsKey(line []string, env []string) string {
 
 // Find は同じ木・門・引数で緑の最新の行。
 func (l *Ledger) Find(tree, gate, args string) (Entry, bool) {
-	f, err := os.Open(l.Path)
-	if err != nil {
-		return Entry{}, false
-	}
-	defer f.Close()
 	var hit Entry
 	found := false
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		c := strings.Split(sc.Text(), "\t")
-		if len(c) != 5 || c[0] != tree || c[1] != gate || c[2] != args {
-			continue
+	for _, e := range l.rows() {
+		if e.Tree == tree && e.Gate == gate && e.Args == args {
+			hit, found = e, true
 		}
-		at, err := time.Parse(time.RFC3339, c[3])
-		secs, err2 := strconv.Atoi(c[4])
-		if err != nil || err2 != nil {
-			continue
-		}
-		hit, found = Entry{c[0], c[1], c[2], at, secs}, true
 	}
 	return hit, found
+}
+
+// Snapshot は Release まで、読む口（Find・Latest）がファイルを読み直さず、今の中身と Add した行を使う。
+// WhyNot: 1 つの batch の中で門の数だけ全行を読み直さない。他のプロセスが batch の間に足した行は見ない（見落としても二重に流すだけで、緑の取り違えにはならない）。
+func (l *Ledger) Snapshot() {
+	l.snap = append([]Entry{}, l.readFile()...)
+	l.snapOn = true
+}
+
+// Release は Snapshot を捨てる。
+func (l *Ledger) Release() {
+	l.snap, l.snapOn = nil, false
+}
+
+func (l *Ledger) rows() []Entry {
+	if l.snapOn {
+		return l.snap
+	}
+	return l.readFile()
+}
+
+func (l *Ledger) readFile() []Entry {
+	l.fileReads++
+	return l.Entries()
 }
 
 // Add は 1 行を足す。
@@ -129,8 +143,15 @@ func (l *Ledger) Add(e Entry) error {
 		return err
 	}
 	defer f.Close()
-	_, err = fmt.Fprintf(f, "%s\t%s\t%s\t%s\t%d\n", e.Tree, e.Gate, e.Args, e.At.UTC().Format(time.RFC3339), e.Secs)
-	return err
+	if _, err = fmt.Fprintf(f, "%s\t%s\t%s\t%s\t%d\n", e.Tree, e.Gate, e.Args, e.At.UTC().Format(time.RFC3339), e.Secs); err != nil {
+		return err
+	}
+	if l.snapOn {
+		// 秒未満は書いた行を読み直した時の値に合わせる。
+		e.At, _ = time.Parse(time.RFC3339, e.At.UTC().Format(time.RFC3339))
+		l.snap = append(l.snap, e)
+	}
+	return nil
 }
 
 // RecentTrees は新しい行から数えて、別々の木を n 個まで（新しい順）。

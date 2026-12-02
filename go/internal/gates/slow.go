@@ -1,10 +1,7 @@
 package gates
 
 import (
-	"bufio"
 	"fmt"
-	"os"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -17,26 +14,14 @@ const (
 
 // Latest は同じ門・引数で緑の、木を問わず一番新しい行（秒の比べ用）。Find は木が同じ物だけ。
 func (l *Ledger) Latest(gate, args string) (Entry, bool) {
-	f, err := os.Open(l.Path)
-	if err != nil {
-		return Entry{}, false
-	}
-	defer f.Close()
 	var hit Entry
 	found := false
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		c := strings.Split(sc.Text(), "\t")
-		if len(c) != 5 || c[1] != gate || c[2] != args {
+	for _, e := range l.rows() {
+		if e.Gate != gate || e.Args != args {
 			continue
 		}
-		at, err := time.Parse(time.RFC3339, c[3])
-		secs, err2 := strconv.Atoi(c[4])
-		if err != nil || err2 != nil {
-			continue
-		}
-		if !found || !at.Before(hit.At) {
-			hit, found = Entry{c[0], c[1], c[2], at, secs}, true
+		if !found || !e.At.Before(hit.At) {
+			hit, found = e, true
 		}
 	}
 	return hit, found

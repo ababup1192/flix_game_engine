@@ -8,7 +8,55 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 )
+
+// batch の中の Find は、門が何本あってもファイルを 1 回しか読まない。
+func TestBatchReadsLedgerFileOnce(t *testing.T) {
+	st := &fakeState{tree: "t1", clean: true}
+	ran := 0
+	var mu sync.Mutex
+	r := &Runner{Out: io.Discard, Err: io.Discard, Jobs: 3}
+	r.ExecTo = func(line []string, o, e io.Writer) (int, bool) {
+		mu.Lock()
+		ran++
+		mu.Unlock()
+		return 0, false
+	}
+	r.Ledger = &Ledger{Path: filepath.Join(t.TempDir(), "p.tsv"), State: st.get}
+	gs := []Gate{{ID: "a", Make: "a", Writes: []string{"x"}}, {ID: "b", Make: "b", Writes: []string{"y"}}, {ID: "c", Make: "c", Writes: []string{"z"}}}
+	r.Run(gs, "", nil, false)
+	r.Ledger.fileReads = 0
+	r.Run(gs, "", nil, false)
+	if r.Ledger.fileReads != 1 {
+		t.Errorf("batch の中で読んだ回数 = %d（1 回のはず）", r.Ledger.fileReads)
+	}
+	if ran != 3 {
+		t.Errorf("2 回目は全部「済み」のはず: ran=%d", ran)
+	}
+}
+
+// Snapshot の間に Add した行は、次の Find と Latest に見える。Release の後はファイルを読む。
+func TestSnapshotSeesRowsAddedByItself(t *testing.T) {
+	l := &Ledger{Path: filepath.Join(t.TempDir(), "p.tsv")}
+	l.Snapshot()
+	if _, ok := l.Find("t1", "a", ""); ok {
+		t.Fatal("空のledgerに行がある")
+	}
+	if err := l.Add(Entry{Tree: "t1", Gate: "a", Args: "", At: time.Now(), Secs: 3}); err != nil {
+		t.Fatal(err)
+	}
+	if e, ok := l.Find("t1", "a", ""); !ok || e.Secs != 3 {
+		t.Errorf("自分で書いた行が Find に見えない: %v %v", e, ok)
+	}
+	if _, ok := l.Latest("a", ""); !ok {
+		t.Error("自分で書いた行が Latest に見えない")
+	}
+	l.Release()
+	if _, ok := l.Find("t1", "a", ""); !ok {
+		t.Error("Release の後にファイルから読めない")
+	}
+}
 
 // fakeState は木のハッシュと汚れを差し替えられる State。
 type fakeState struct {
