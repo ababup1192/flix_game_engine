@@ -141,6 +141,10 @@
       "dest": "docs/web-export.md"
     },
     {
+      "src": "docs/headless-render-recipe.md",
+      "dest": "docs/headless-render-recipe.md"
+    },
+    {
       "src": "docs/novel.md",
       "dest": "docs/novel.md"
     },

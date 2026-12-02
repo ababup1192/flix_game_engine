@@ -28,6 +28,7 @@
     "docs/error-handling.md",
     "docs/scene3d.md",
     "docs/web-export.md",
+    "docs/headless-render-recipe.md",
     "docs/novel.md",
     "docs/startup.md",
     "docs/performance.md",
