@@ -12,6 +12,7 @@ render:
 heroine:
 	../../bin/flix run --entrypoint SpineRender.heroine
 	../../bin/flix run --entrypoint SpineRender.heroineWave
+	../../bin/flix run --entrypoint SpineRender.heroineMesh
 
 heroine-parts:
 	../../bin/py3 tools/make_heroine.py

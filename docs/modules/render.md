@@ -22,6 +22,7 @@
 | 絵を傾ける・集まりを丸ごと傾ける（カードの傾き・振り子） | Render（turned / turnedAll）/ ui.json の rotation |
 | スプライトが無い・読めないとき仮色の板にする（穴を開けない） | RawDraw.orBoxAt |
 | 置き場所つきの絵に修飾を掛ける・列を丸ごと薄くする | Render.overItem / Render.fadeAll |
+| 1 枚の絵を三角形の列に貼って曲げる（髪・布・2D の骨アニメの mesh。Godot の Polygon2D の texture と uv。今は CPU の描き出しだけが描く） | Render.texturedPolygon（`Render.texturedPolygon(名前, 頂点と uv の列, 三角形の番号, z)`・色と濃さは tinted / fade） |
 | 1 枚の絵（アトラス）の一部の矩形だけを切り出して貼る（倍率・反転・中心原点はパイプ修飾で後がけ） | Render.spriteRegion（`Render.spriteRegion(名前, 矩形, z)`） |
 | 修飾パイプの末尾で置き場所を与える（`{ at = …, item = … }` の糖衣。中心置きは At 族） | Render.at |
 | 列を丸ごと動かす・pivot 不動点で一様に拡縮する（Clipped の切り抜き矩形も追随） | Render.movedAll / Render.scaledAllAround |

@@ -13,15 +13,18 @@ pub mod SoftRaster.Internal.DrawList {
     use SoftRaster.Internal.Hdr.{blendedDrawHdr}
     use SoftRaster.Internal.Surface.{SurfaceMemo, drawSurface, drawSurfaceHdr}
     use SoftRaster.Internal.Gradient.{drawGradPolygon, drawGradPolygonHdr}
+    use SoftRaster.Internal.TexturedPolygon.{drawTexturedPolygon, drawTexturedPolygonHdr}
 
     /// 1 枚を描くのに要る物（描き先の形式によらない）。textures = sprite・ビルボード・材質が読む 8bit の絵（Rgba16Float の Pass は 0..1 に切った物）・
-    /// texEnv = 面の tex / blur の読み先の絵（Rgba16Float の Pass は切らない）・items = (z, 追加順) に並べた描き物。
+    /// texEnv = 面の tex / blur の読み先の絵（Rgba16Float の Pass は切らない）・items = (z, 追加順) に並べた描き物・
+    /// polyTextures = 絵つきの多角形が読む絵の画素表（名前ごとに 1 回だけ作る）。
     type alias DrawPlan = {
         textures = Map[String, BufferedImage],
         fonts = FontTable,
         texEnv = Map[String, ShaderEval.TexImage],
         sceneTextures = Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]],
-        items = List[RItem]
+        items = List[RItem],
+        polyTextures = Map[String, ShaderEval.TexData]
     }
 
     /// 作った絵（RasterReq#generated）を Pass の絵の表へ重ねる（同じ名前なら Pass の絵が勝つ）。
@@ -97,7 +100,21 @@ pub mod SoftRaster.Internal.DrawList {
                     List.map(s -> RItem.RSurf(s), surfaces),
                     List.map(c -> RItem.RScene(c), req#scenes))));
         let sorted = tagged |> Sort.sortStableBy(zOf);
-        { textures = textures, fonts = fctx, texEnv = texEnv, sceneTextures = sceneTextures, items = sorted }
+        let polyTextures = req#polygons |> List.filterMap(p -> p#texture |> Option.map(t -> t#name)) |> List.distinct
+            |> List.foldLeft((acc, name) -> match Map.get(name, textures) {
+                case Some(img) => Map.insert(name, texDataOf(img), acc)
+                case None      => warnMissingPolyTexture(warnLog, name); acc
+            }, Map.empty());
+        { textures = textures, fonts = fctx, texEnv = texEnv, sceneTextures = sceneTextures, items = sorted, polyTextures = polyTextures }
+
+    /// 絵つきの多角形の絵が無いことを、名前ごとに 1 度だけ知らせる（多角形は描かない）。
+    def warnMissingPolyTexture(warnLog: TexWarnLog, name: String): Unit \ IO =
+        let key = "@poly-texture:" + name;
+        if (Set.memberOf(key, Ref.get(warnLog))) ()
+        else {
+            Ref.put(Set.insert(key, Ref.get(warnLog)), warnLog);
+            System.err.println("texture '${name}' が見つからない — 描かない（project.json の textures に同名の宣言があるか確認）")
+        }
 
     /// シェーダー面の画素の控え（cache が無ければ控えない）。pathOf はファイルの絵として読んだ名前だけ、その絵のパスを返す。
     // WhyNot: Pass の絵（extraImages）を読む面を控えない — Pass の画素はそのコマの命令で毎コマ描き直され、名前だけでは中身が決まらない。
@@ -122,7 +139,8 @@ pub mod SoftRaster.Internal.DrawList {
 
     /// 8bit の絵として読まれる名前（Drawable のテクスチャ・3D の場面のビルボードと材質の tex 場・法線マップ）。
     def argbReadNames(req: RasterReq): Set[String] =
-        let fromDrawables = req#drawables |> List.map(DrawCmd.textureOf);
+        let fromDrawables = req#drawables |> List.map(DrawCmd.textureOf)
+            |> List.append(req#polygons |> List.filterMap(p -> p#texture |> Option.map(t -> t#name)));
         let fromBillboards = req#scenes |> List.flatMap(c -> c#scene#billboards |> List.map(b -> Scene3d.billboardFieldsOf(b)#texture));
         let fromMaterials = req#scenes |> List.flatMap(c -> Scene3d.instancesOf(c#scene) |> List.flatMap(Scene3d.textureNamesOf));
         let fromEnvironment = req#scenes |> List.flatMap(c -> Scene3d.environmentTextureNamesOf(c#scene));
@@ -164,7 +182,9 @@ pub mod SoftRaster.Internal.DrawList {
                     blendedDraw(image, sf, hintsOf(req), d#blend, d#clip, drawableAabb(req#design, textures, d),
                                 gs -> drawDrawable(gs, sf, textures, fctx, d, warnLog))
             case RItem.RPoly(p) =>
-                if (not Option.isEmpty(p#grad))
+                if (not Option.isEmpty(p#texture))
+                    drawTexturedPolygon(image, sf, req#design, p#texture |> Option.flatMap(t -> Map.get(t#name, plan#polyTextures)), p)
+                else if (not Option.isEmpty(p#grad))
                     drawGradPolygon(image, sf, req#design, p)
                 else if (p#blend == DrawCmd.BlendMode.Normal)
                     withClip(g, sf, p#clip, () -> drawPolygon(rc, g, sf, p))
@@ -195,7 +215,9 @@ pub mod SoftRaster.Internal.DrawList {
                 blendedDrawHdr(canvas, sf, hints, d#blend, d#clip, drawableAabb(req#design, textures, d),
                                gs -> drawDrawable(gs, sf, textures, fctx, d, warnLog))
             case RItem.RPoly(p) =>
-                if (not Option.isEmpty(p#grad))
+                if (not Option.isEmpty(p#texture))
+                    drawTexturedPolygonHdr(canvas, sf, req#design, p#texture |> Option.flatMap(t -> Map.get(t#name, plan#polyTextures)), p)
+                else if (not Option.isEmpty(p#grad))
                     drawGradPolygonHdr(canvas, sf, req#design, p)
                 else
                     blendedDrawHdr(canvas, sf, hints, p#blend, p#clip, polygonAabb(req#design, p),

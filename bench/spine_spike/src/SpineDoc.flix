@@ -1,7 +1,7 @@
 /// Spine の書き出し（skeleton の JSON 4.x と atlas のテキスト）を読む。
 /// 公開された形式の説明だけを元に書いた読み手で、Spine Runtimes のコードは使っていない。
-/// 読めるのは bones・slots・default skin の region・animations の bones（rotate / translate / scale）と
-/// slots の attachment。mesh・deform・IK・shear・skin の切り替えは読まずに捨てる。
+/// 読めるのは bones・slots・default skin の region と mesh（骨の重みつきの頂点も）・animations の bones（rotate / translate / scale）と
+/// slots の attachment と透明度。deform・IK・shear・skin の切り替えは読まずに捨てる。
 mod SpineDoc {
     use fge::{Color, DocJson, JsonCodec, Rect2, TextSplit}
     use Util.Json.Json
@@ -39,6 +39,23 @@ mod SpineDoc {
         height = Float64
     }
 
+    /// 骨 1 本ぶんの頂点の重み。x・y はその骨の座標での頂点の位置。
+    pub type alias BoneWeight = { bone = Int32, x = Float64, y = Float64, weight = Float64 }
+
+    /// mesh の頂点の置き方。Plain は slot の骨の座標の位置、Weighted は頂点ごとに骨の重みの列（重みで位置を混ぜる）。
+    pub enum MeshVertices {
+        case Plain(List[{ x = Float64, y = Float64 }])
+        case Weighted(List[List[BoneWeight]])
+    }
+
+    /// 絵を三角形で貼る attachment。uvs は region の左上 (0, 0)・右下 (1, 1) での位置（頂点と同じ数・同じ順）。
+    pub type alias MeshAttachment = { path = String, uvs = List[{ x = Float64, y = Float64 }], triangles = Vector[Int32], vertices = MeshVertices }
+
+    pub enum Attachment {
+        case Region(RegionAttachment)
+        case Mesh(MeshAttachment)
+    }
+
     /// キーの間のつなぎ方。Bezier の 4 つは時刻と値の単位そのまま（0..1 に揃えていない）。
     pub enum Curve {
         case Linear
@@ -72,7 +89,7 @@ mod SpineDoc {
     pub type alias Skeleton = {
         bones = List[Bone],
         slots = List[Slot],
-        regions = Map[(String, String), RegionAttachment],
+        attachments = Map[(String, String), Attachment],
         animations = Map[String, Animation]
     }
 
@@ -100,7 +117,7 @@ mod SpineDoc {
                 Ok({
                     bones = boneList,
                     slots = slots,
-                    regions = parseDefaultSkin(root),
+                    attachments = parseDefaultSkin(root),
                     animations = objAt("animations", root) |> Map.toList
                         |> List.filterMap(match (name, j) ->
                             JsonCodec.expectObject(j) |> Option.map(m -> (name, parseAnimation(name, boneNames, slotNames, m))))
@@ -141,7 +158,7 @@ mod SpineDoc {
         else Color.hex("#" + String.takeLeft(6, hex))
 
     /// 4.x の skins は配列で、"default" の物だけを読む。3.x の skins はオブジェクトなので、その default も読む。
-    def parseDefaultSkin(root: Map[String, Json]): Map[(String, String), RegionAttachment] =
+    def parseDefaultSkin(root: Map[String, Json]): Map[(String, String), Attachment] =
         let attachmentsOf = skin -> objAt("attachments", skin);
         let fromArray = arrayAt("skins", root) |> List.filterMap(JsonCodec.expectObject)
             |> List.find(s -> strOr("name", "", s) == "default") |> Option.map(attachmentsOf);
@@ -150,16 +167,55 @@ mod SpineDoc {
         slotsMap |> Map.toList |> List.flatMap(match (slotName, perSlot) ->
             JsonCodec.expectObject(perSlot) |> Option.getWithDefault(Map.empty()) |> Map.toList
                 |> List.filterMap(match (attName, a) ->
-                    JsonCodec.expectObject(a) |> Option.flatMap(parseRegion(attName))
+                    JsonCodec.expectObject(a) |> Option.flatMap(parseAttachment(attName))
                         |> Option.map(r -> ((slotName, attName), r))))
             |> List.toMap
 
-    /// type の無い attachment は region。region 以外（mesh・boundingbox など）は None。
-    def parseRegion(attName: String, m: Map[String, Json]): Option[RegionAttachment] =
-        if (strOr("type", "region", m) != "region") None
-        else Some({
-            path = Map.get("path", m) |> Option.flatMap(JsonCodec.expectString)
-                |> Option.getWithDefault(strOr("name", attName, m)),
+    /// type の無い attachment は region。region と mesh 以外（boundingbox・path・clipping など）は None。
+    def parseAttachment(attName: String, m: Map[String, Json]): Option[Attachment] =
+        let path = Map.get("path", m) |> Option.flatMap(JsonCodec.expectString) |> Option.getWithDefault(strOr("name", attName, m));
+        match strOr("type", "region", m) {
+            case "region" => Some(Attachment.Region(parseRegion(path, m)))
+            case "mesh"   => parseMesh(path, m) |> Option.map(Attachment.Mesh)
+            case _        => None
+        }
+
+    /// mesh の頂点は、uvs の数の 2 倍なら重みなし（x, y の並び）、それより多ければ重みつき
+    /// （頂点ごとに 骨の数・(骨の番号, x, y, 重み) × 骨の数 の並び）。uvs・triangles が無ければ None。
+    def parseMesh(path: String, m: Map[String, Json]): Option[MeshAttachment] =
+        let nums = key -> arrayAt(key, m) |> List.filterMap(JsonCodec.expectFloat);
+        let uvs = pairsOf(nums("uvs"));
+        let triangles = nums("triangles") |> List.map(t -> Float64.round(t) |> Float64.tryToInt32 |> Option.getWithDefault(0)) |> List.toVector;
+        let raw = nums("vertices");
+        if (List.isEmpty(uvs) or Vector.isEmpty(triangles)) None
+        else if (List.length(raw) == List.length(uvs) * 2)
+            Some({ path = path, uvs = uvs, triangles = triangles, vertices = MeshVertices.Plain(pairsOf(raw)) })
+        else Some({ path = path, uvs = uvs, triangles = triangles, vertices = MeshVertices.Weighted(weightedOf(raw)) })
+
+    def pairsOf(nums: List[Float64]): List[{ x = Float64, y = Float64 }] = match nums {
+        case x :: y :: rest => { x = x, y = y } :: pairsOf(rest)
+        case _              => Nil
+    }
+
+    /// 重みつきの頂点の並びを、頂点ごとの骨の重みの列にする（途中で切れた並びは、そこまでで止める）。
+    def weightedOf(raw: List[Float64]): List[List[BoneWeight]] = match raw {
+        case count :: rest =>
+            let n = Float64.round(count) |> Float64.tryToInt32 |> Option.getWithDefault(0);
+            let (weights, after) = takeWeights(n, rest);
+            if (List.length(weights) < n) Nil else weights :: weightedOf(after)
+        case Nil => Nil
+    }
+
+    def takeWeights(n: Int32, raw: List[Float64]): (List[BoneWeight], List[Float64]) = match (n, raw) {
+        case (0, _)                        => (Nil, raw)
+        case (_, b :: x :: y :: w :: rest) =>
+            let (more, after) = takeWeights(n - 1, rest);
+            ({ bone = Float64.round(b) |> Float64.tryToInt32 |> Option.getWithDefault(0), x = x, y = y, weight = w } :: more, after)
+        case _                             => (Nil, Nil)
+    }
+
+    def parseRegion(path: String, m: Map[String, Json]): RegionAttachment = {
+            path = path,
             x = numOr("x", 0.0, m),
             y = numOr("y", 0.0, m),
             rotation = numOr("rotation", 0.0, m),
@@ -167,7 +223,7 @@ mod SpineDoc {
             scaleY = numOr("scaleY", 1.0, m),
             width = numOr("width", 32.0, m),
             height = numOr("height", 32.0, m)
-        })
+        }
 
     def parseAnimation(name: String, boneNames: Map[String, Int32], slotNames: Map[String, Int32], m: Map[String, Json]): Animation =
         let bones = objAt("bones", m) |> Map.toList |> List.flatMap(match (boneName, j) ->

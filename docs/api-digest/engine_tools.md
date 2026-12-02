@@ -30,7 +30,7 @@
   `pub type alias Inputs = { engine = String, runtime = String, files = Map[String, String], images = Map[String, String] }`
 - 1 コマの描き出しに入る、ファイル以外の全部（SoftRaster.renderToImageCached の引数と同じ物）。
   `pub type alias Frame = { req = SoftRaster.RasterReq, surfaces = List[SoftRaster.SurfaceCmd], extraFonts = Map[String, SoftRaster.FontEntry], fontAntialias = SoftRaster.FontAntialias }`
-- このコマの命令が名前で引く絵（Drawable のテクスチャ名・シェーダー面の tex 場・3D の場面のビルボードと材質の tex 場）。
+- このコマの命令が名前で引く絵（Drawable と絵つきの多角形のテクスチャ名・シェーダー面の tex 場・3D の場面のビルボードと材質の tex 場）。
   `pub def usedTextures(frame: Frame): Set[String]`
 - 鍵を作るのに中身の指紋が要るファイル（引く絵・既定の TTF・追加の TTF）。
   `pub def filesOf(frame: Frame): List[String]`

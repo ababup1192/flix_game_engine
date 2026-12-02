@@ -1,23 +1,19 @@
 /// 時刻 t の骨の姿勢と、描く絵の並び（Spine の座標・y が上・角度は度で反時計回り）を計算する。
 mod SpinePose {
     use fge::{Color, PortableMath}
-    use SpineDoc.{Animation, Bone, BoneTimeline, Curve, Key1, Key2, RegionAttachment, Skeleton}
+    use SpineDoc.{Animation, Attachment, Bone, BoneTimeline, Curve, Key1, Key2, MeshAttachment, MeshVertices, RegionAttachment, Skeleton}
 
     /// 骨の座標から skeleton の座標への写し（2x2 の行列と平行移動）。
     pub type alias Affine = { a = Float64, b = Float64, c = Float64, d = Float64, x = Float64, y = Float64 }
 
-    /// 描く絵 1 枚。center・rotation・scale は skeleton の座標での値。order は slot の並びの位置。
-    pub type alias Part = {
-        path = String,
-        center = { x = Float64, y = Float64 },
-        rotation = Float64,
-        scaleX = Float64,
-        scaleY = Float64,
-        width = Float64,
-        height = Float64,
-        color = Color,
-        alpha = Float64,
-        order = Int32
+    /// 描く絵 1 枚。path は atlas の region 名・order は slot の並びの位置。
+    pub type alias Part = { path = String, shape = Shape, color = Color, alpha = Float64, order = Int32 }
+
+    /// 絵の置き方（どちらも skeleton の座標）。Quad は回して伸ばした四角、Mesh は頂点を動かした三角形の列。
+    pub enum Shape {
+        case Quad({ center = { x = Float64, y = Float64 }, rotation = Float64, scaleX = Float64, scaleY = Float64, width = Float64, height = Float64 })
+        // points と uvs（region の 0..1）は同じ数・同じ順
+        case Mesh({ points = List[{ x = Float64, y = Float64 }], uvs = List[{ x = Float64, y = Float64 }], triangles = Vector[Int32] })
     }
 
     /// アニメの t 秒目の絵の並び（slot の順）。t はアニメの長さで巻き戻す。
@@ -40,9 +36,32 @@ mod SpinePose {
         skeleton#slots |> List.mapWithIndex((i, slot) -> (i, slot)) |> List.filterMap(match (i, slot) ->
             forM (
                 name   <- Map.get(i, shown) |> Option.flatten;
-                attached <- Map.get((slot#name, name), skeleton#regions);
+                attached <- Map.get((slot#name, name), skeleton#attachments);
                 bone   <- Map.get(slot#bone, world)
-            ) yield partOf(bone, attached, slot#color, Map.get(i, alphas) |> Option.getWithDefault(slot#alpha), i))
+            ) yield { path = pathOf(attached), shape = shapeOf(world, bone, attached), color = slot#color,
+                      alpha = Map.get(i, alphas) |> Option.getWithDefault(slot#alpha), order = i })
+
+    def pathOf(attached: Attachment): String = match attached {
+        case Attachment.Region(r) => r#path
+        case Attachment.Mesh(m)   => m#path
+    }
+
+    def shapeOf(world: Map[Int32, Affine], slotBone: Affine, attached: Attachment): Shape = match attached {
+        case Attachment.Region(r) => quadOf(slotBone, r)
+        case Attachment.Mesh(m)   => Shape.Mesh({ points = meshPoints(world, slotBone, m), uvs = m#uvs, triangles = m#triangles })
+    }
+
+    /// mesh の頂点の skeleton の座標。重みなしは slot の骨で写し、重みつきは骨ごとに写した位置を重みで混ぜる。
+    def meshPoints(world: Map[Int32, Affine], slotBone: Affine, m: MeshAttachment): List[{ x = Float64, y = Float64 }] = match m#vertices {
+        case MeshVertices.Plain(points)     => points |> List.map(p -> apply(slotBone, p))
+        case MeshVertices.Weighted(weights) => weights |> List.map(ws -> ws |> List.foldLeft((acc, w) -> {
+            let at = apply(Map.get(w#bone, world) |> Option.getWithDefault(identity()), { x = w#x, y = w#y });
+            { x = acc#x + at#x * w#weight, y = acc#y + at#y * w#weight }
+        }, { x = 0.0, y = 0.0 }))
+    }
+
+    def apply(m: Affine, p: { x = Float64, y = Float64 }): { x = Float64, y = Float64 } =
+        { x = m#a * p#x + m#b * p#y + m#x, y = m#c * p#x + m#d * p#y + m#y }
 
     /// t をアニメの長さで巻き戻す（長さ 0 のアニメはいつも 0 秒目）。
     def wrapTime(anim: Animation, t: Float64): Float64 =
@@ -137,19 +156,14 @@ mod SpinePose {
     }
 
     /// 骨の行列に絵の置き方を重ね、中心・向き・倍率へ分ける。斜めに潰れた形（親の不揃いな倍率の後の回転）は表せず、軸ごとの長さに丸める。
-    def partOf(bone: Affine, attached: RegionAttachment, color: Color, alpha: Float64, order: Int32): Part =
+    def quadOf(bone: Affine, attached: RegionAttachment): Shape =
         let m = compose(bone, localOf(attached#x, attached#y, attached#rotation, attached#scaleX, attached#scaleY));
-        let part: Part = {
-            path = attached#path,
+        Shape.Quad({
             center = { x = m#x, y = m#y },
             rotation = PortableMath.atan2(m#c, m#a) * 180.0 / PortableMath.pi(),
             scaleX = PortableMath.sqrt(m#a * m#a + m#c * m#c),
             scaleY = PortableMath.sqrt(m#b * m#b + m#d * m#d),
             width = attached#width,
-            height = attached#height,
-            color = color,
-            alpha = alpha,
-            order = order
-        };
-        part
+            height = attached#height
+        })
 }

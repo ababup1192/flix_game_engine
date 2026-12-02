@@ -54,4 +54,43 @@ pub mod Render.Internal.PassReads {
             case Render.Item.Clipped(c) => Render.Item.Clipped({ inner = onLeafIO(f, c#inner) | c })
             case leaf                   => f(leaf)
         }
+
+    /// Render.resolvePassReads の中身（説明はそちら）。
+    pub def resolve(knownTargets: Set[String], plan: Render.PassPlan): { plan = Render.PassPlan, issues = List[Render.PassPlanIssue] } = unsafe IO {
+        let texNamesOf = Render.specTable();
+        let declared = plan#passes |> List.map(p -> p#name) |> List.toSet;
+        let (keptRev, _, issuesRev) = plan#passes |> List.foldLeft((acc, p) -> {
+            let (kept, seen, issues) = acc;
+            if (String.contains({ substr = "@" }, p#name)) (kept, seen, Render.PassPlanIssue.ReservedPassName(p#name) :: issues)
+            else if (Set.memberOf(p#name, seen)) (kept, seen, Render.PassPlanIssue.DuplicatePass(p#name) :: issues)
+            else {
+                let issueOf = name ->
+                    if (name == p#name or Set.memberOf(name, seen)) None
+                    else if (Set.memberOf(name, declared)) Some(Render.PassPlanIssue.ReadsLaterPass(p#name, name))
+                    else if (Set.memberOf(name, knownTargets)) Some(Render.PassPlanIssue.ReadsUndeclaredTarget(p#name, name))
+                    else None;
+                let found = passReadNames(texNamesOf, p#items) |> List.filterMap(issueOf);
+                let rename = name ->
+                    if (name == p#name) RenderTarget.historyName(name)
+                    else if (Option.isEmpty(issueOf(name))) name
+                    else missingName(name);
+                let renamedOf = Render.specTable();
+                let renameSpec = spec -> {
+                    let names = Render.cachedBySpec(texNamesOf, ShaderDoc.texNames, spec);
+                    Render.cachedBySpec(renamedOf, sp -> renameKeepingSame(rename, names, sp), spec)
+                };
+                let p1 = { items = p#items |> List.map(placed -> { item = renameReads(rename, renameSpec, placed#item) | placed }) | p };
+                (p1 :: kept, Set.insert(p#name, seen), List.append(List.reverse(found), issues))
+            }
+        }, (Nil, Set.empty(), Nil));
+        let unknown = Map.keysOf(plan#targets) |> Set.toList
+            |> List.filter(name -> not Set.memberOf(name, declared))
+            |> List.map(Render.PassPlanIssue.UnknownDescriptor);
+        // WhyNot: 範囲の外の scale を黙って 1 に直さない — 「画面の画素で描きたい」つもりの 2.0 が design の寸法に縮み、絵が荒いまま気づかない。
+        let outOfRange = Map.toList(plan#targets)
+            |> List.filter(nd -> not RenderTarget.isScaleInRange(snd(nd)))
+            |> List.map(nd -> Render.PassPlanIssue.ScaleOutOfRange(fst(nd), snd(nd)#scale));
+        { plan = { passes = List.reverse(keptRev) | plan },
+          issues = List.append(List.reverse(issuesRev), List.append(unknown, outOfRange)) }
+    }
 }

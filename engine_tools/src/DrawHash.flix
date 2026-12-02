@@ -59,12 +59,13 @@ pub mod DrawHash {
         fontAntialias = SoftRaster.FontAntialias
     }
 
-    /// このコマの命令が名前で引く絵（Drawable のテクスチャ名・シェーダー面の tex 場・3D の場面のビルボードと材質の tex 場）。
+    /// このコマの命令が名前で引く絵（Drawable と絵つきの多角形のテクスチャ名・シェーダー面の tex 場・3D の場面のビルボードと材質の tex 場）。
     /// texturePath と extraImages のうち、鍵に入れるのはこの名前の物だけ。
     // WhyNot: texturePath の全部を入れない — 画像 1 枚を描き直すと、その画像を使わない絵まで
     // 全部塗り直しになる。引かない絵は SoftRaster が読んでも画素に出ない。
     pub def usedTextures(frame: Frame): Set[String] =
-        let fromDrawables = frame#req#drawables |> List.map(DrawCmd.textureOf) |> List.toSet;
+        let fromDrawables = frame#req#drawables |> List.map(DrawCmd.textureOf)
+            |> List.append(frame#req#polygons |> List.filterMap(p -> p#texture |> Option.map(t -> t#name))) |> List.toSet;
         let fromSurfaces = frame#surfaces |> List.flatMap(sc -> ShaderDoc.texNames(sc#spec)) |> List.toSet;
         let fromBillboards = frame#req#scenes
             |> List.flatMap(c -> c#scene#billboards |> List.map(b -> Scene3d.billboardFieldsOf(b)#texture))
@@ -578,7 +579,7 @@ pub mod DrawHash {
 
     def putPolygon(out: DataOutputStream, p: GameEngine.PolygonRenderCmd): Unit \ IO = match p {
         case { vertices = vertices, color = color, alpha = alpha, zIndex = zIndex,
-               clip = clip, blend = blend, grad = grad, triangles = _ } =>
+               clip = clip, blend = blend, grad = grad, triangles = triangles, texture = texture } =>
             putPath(out, vertices);
             putColor(out, color);
             putF(out, alpha);
@@ -594,6 +595,18 @@ pub mod DrawHash {
                     tints |> List.forEach(t -> match t {
                         case { color = c, alpha = ta } => putColor(out, c); putF(out, ta)
                     })
+            };
+            // 絵つきの時だけ、三角形の割り方も絵の貼り方を決めるので鍵に入れる（単色は割り方で絵が変わらない）。
+            // WhyNot: 絵の無い時に 0 の字を書かない — 欄を足す前のコマの鍵が全部変わり、キャッシュの PNG を全部塗り直す。
+            match texture {
+                case None      => ()
+                case Some(tex) =>
+                    out.writeByte(2i32);
+                    putStr(out, tex#name);
+                    putPath(out, tex#uvs);
+                    let order = Option.getWithDefault(Vector.empty(), triangles);
+                    putSize(out, Vector.length(order));
+                    Vector.forEach(i -> out.writeInt(i), order)
             }
     }
 

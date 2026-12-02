@@ -33,7 +33,7 @@ mod TestShapeBuffers {
     def squareAt(x: Float64, z: Int32): DrawCmd.PolygonRenderCmd =
         { vertices = { x = x, y = 0.0 } :: { x = x + 4.0, y = 0.0 } :: { x = x + 4.0, y = 4.0 } :: { x = x, y = 4.0 } :: Nil,
           color = { r = 1.0, g = 1.0, b = 1.0 }, alpha = 1.0, zIndex = z, clip = None, blend = DrawCmd.BlendMode.Normal,
-          grad = None, triangles = None }
+          grad = None, triangles = None, texture = None }
 
     /// id・key の static layer の依頼（中身は polys）。
     def layerOf(id: String, key: String, polys: List[DrawCmd.PolygonRenderCmd]): DrawCmd.StaticLayerCmd =

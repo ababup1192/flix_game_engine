@@ -292,7 +292,7 @@ mod V1Scenes {
 
     def staticPolys(): List[DrawCmd.PolygonRenderCmd] =
         let solid = (verts: List[Vec2.Vec2], color: Color, z: Int32) ->
-            ({ vertices = verts, color = color, alpha = 1.0, zIndex = z, clip = None, blend = DrawCmd.BlendMode.Normal, grad = None, triangles = None }: DrawCmd.PolygonRenderCmd);
+            ({ vertices = verts, color = color, alpha = 1.0, zIndex = z, clip = None, blend = DrawCmd.BlendMode.Normal, grad = None, triangles = None, texture = None }: DrawCmd.PolygonRenderCmd);
         solid(v(0.0, 0.0) :: v(80.0, 0.0) :: v(80.0, 40.0) :: v(0.0, 40.0) :: Nil, c8(80, 120, 60), 1) ::
         solid(v(10.0, 10.0) :: v(60.0, 5.0) :: v(40.0, 50.0) :: Nil, c8(200, 180, 60), 1) ::
         { blend = DrawCmd.BlendMode.Add | solid(v(50.0, 20.0) :: v(100.0, 20.0) :: v(75.0, 60.0) :: Nil, c8(120, 40, 40), 3) } ::

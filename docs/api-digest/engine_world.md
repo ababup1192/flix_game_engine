@@ -2384,7 +2384,7 @@
 
 ## Render — `engine_world/src/Render.flix`
 - 傾き（rotation）の単位は「回転数」— 1 周 = 1.0・正で時計回り。ラジアンへの変換は
-  `pub enum Item { case Sprite({ texture = String, tint = Color, alpha = Float64, scale = Vec2.Vec2, rotation = Float64, centered = Bool, flipH = Bool, flipV = Bool, sourceRect = Option[Rect2.Rect2], zIndex = Int32, blend = DrawCmd.BlendMode, maskPolys = List[List[Vec2.Vec2]], squashY = Float64 }) case Text({ text = String, fontAtlas = FontAtlas, fontSize = Float64, tint = Color, alpha = Float64, rotation = Float64, zIndex = Int32, wrapWidth = Option[Float64] }) case Box({ size = Vec2.Vec2, color = Color, alpha = Float64, rotation = Float64, style = Option[GameEngine.BoxStyle], zIndex = Int32, blend = DrawCmd.BlendMode }) case Poly({ vertices = List[Vec2.Vec2], color = Color, alpha = Float64, zIndex = Int32, blend = DrawCmd.BlendMode, grad = Option[List[DrawCmd.VertexTint]], triangles = Option[Vector[Int32]] }) case Clipped({ rect = Rect2.Rect2, inner = Item }) case Shader({ rect = Rect2.Rect2, spec = ShaderDoc.Spec, t = Float64, mask = List[List[Vec2.Vec2]], zIndex = Int32, blend = DrawCmd.BlendMode, alpha = Float64, params = Map[String, Float64] }) case Scene3d(Scene3d.Scene3dCmd) }`
+  `pub enum Item { case Sprite({ texture = String, tint = Color, alpha = Float64, scale = Vec2.Vec2, rotation = Float64, centered = Bool, flipH = Bool, flipV = Bool, sourceRect = Option[Rect2.Rect2], zIndex = Int32, blend = DrawCmd.BlendMode, maskPolys = List[List[Vec2.Vec2]], squashY = Float64 }) case Text({ text = String, fontAtlas = FontAtlas, fontSize = Float64, tint = Color, alpha = Float64, rotation = Float64, zIndex = Int32, wrapWidth = Option[Float64] }) case Box({ size = Vec2.Vec2, color = Color, alpha = Float64, rotation = Float64, style = Option[GameEngine.BoxStyle], zIndex = Int32, blend = DrawCmd.BlendMode }) case Poly({ vertices = List[Vec2.Vec2], color = Color, alpha = Float64, zIndex = Int32, blend = DrawCmd.BlendMode, grad = Option[List[DrawCmd.VertexTint]], triangles = Option[Vector[Int32]], texture = Option[DrawCmd.PolyTexture] }) case Clipped({ rect = Rect2.Rect2, inner = Item }) case Shader({ rect = Rect2.Rect2, spec = ShaderDoc.Spec, t = Float64, mask = List[List[Vec2.Vec2]], zIndex = Int32, blend = DrawCmd.BlendMode, alpha = Float64, params = Map[String, Float64] }) case Scene3d(Scene3d.Scene3dCmd) }`
 - 置き場所つきの描画物。View はこの列を組み、draw が描画命令へ変換する。
   `pub type alias PlacedItem = { at = Vec2.Vec2, item = Item }`
 - 全テクスチャ・等倍・中心原点のスプライト（最頻ケース）。反転が要るときは spriteFlipped。
@@ -2420,6 +2420,8 @@
   `pub def passStripDy(strip: { top = Float64, height = Float64 }, passH: Float64, flipV: Bool): ShaderDoc.Field`
 - 頂点色つきの凸多角形。各頂点に色と濃さを与えると、面の中で滑らかに混ざる
   `pub def gradPolygon(vertices: List[DrawCmd.GradVertex], zIndex: Int32): Item`
+- 絵を貼った三角形の列（Godot の Polygon2D の texture と uv）。頂点は置き場所からの相対座標、uv は絵の左上 (0, 0)・右下 (1, 1)。
+  `pub def texturedPolygon(texture: String, vertices: List[{ pos = Vec2.Vec2, uv = Vec2.Vec2 }], triangles: Vector[Int32], zIndex: Int32): Item`
 - 上下 2 色の縦グラデ矩形（左上原点・サイズ指定）。空や夕暮れの背景の定番形。
   `pub def vgrad(size: Vec2.Vec2, colors: { top = Color, bottom = Color }, zIndex: Int32): Item`
 - item を pos（左上）に置く純糖衣 — `{ at = pos, item = item }` と同じ値。
@@ -2454,7 +2456,7 @@
   `pub def silhouette(item: Item): Option[Item]`
 - 列ごと影絵にする（影絵にならない物は列から外れる）。
   `pub def silhouetteAll(items: List[PlacedItem]): List[PlacedItem]`
-- 絵の色を差し替える（Sprite だけに効く。白 = 元の絵のまま）。同じ 1 枚の絵を、
+- 絵の色を差し替える（Sprite と絵つきの多角形に効く。白 = 元の絵のまま）。同じ 1 枚の絵を、
   `pub def tinted(color: Color, item: Item): Item`
 - tinted の列版。
   `pub def tintedAll(color: Color, items: List[PlacedItem]): List[PlacedItem]`
@@ -2522,7 +2524,7 @@
   `pub def drawWith(textureInfoOf: String -> Option[GameEngine.TextureInfo] \ ef, items: List[PlacedItem]): (List[GameEngine.Drawable], List[GameEngine.PolygonRenderCmd]) \ ef`
 - そのフレームに描く字の集合の指紋（テクスチャ名と文の codepoint を織り込んだ Int64）。
   `pub def glyphFingerprint(items: List[PlacedItem]): Int64`
-- 描く物が名前で引く絵とフォント（sprite の texture・Shader 面の tex 場・字のフォントのアトラスの texture 名）。
+- 描く物が名前で引く絵とフォント（sprite と絵つきの多角形の texture・Shader 面の tex 場・字のフォントのアトラスの texture 名）。
   `pub def assetNames(items: List[PlacedItem]): Set[String]`
 - 描く物のうち、フォントのアトラスにまだ無い字を「テクスチャ名 → 字」で集める。
   `pub def missingGlyphs(items: List[PlacedItem]): Map[String, Set[Int32]]`

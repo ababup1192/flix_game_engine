@@ -22,6 +22,8 @@ LOCK_R_PIVOT = (700, 640)
 LOCK_L_X = (150, 410)      # 揺れる房を探す横の範囲（この外の髪の色は服の影として体に残す）
 LOCK_R_X = (615, 875)
 LOCK_BOTTOM = 1230
+LOCK_CHAIN = (0.4, 0.75)   # 房の中と毛先の骨を置く縦の位置（房の長さの割合）
+LOCK_COLS, LOCK_ROWS = 4, 14
 SHOULDER = (250, 830)      # 手を振る腕の肩（二の腕が回る中心）
 ELBOW = (100, 1150)        # ひじ（前腕と手が回る中心）
 ARM_SPLIT = ((100, 1150), (205, 890))   # この線の左が前腕と手・右が二の腕
@@ -290,8 +292,19 @@ def write_skeleton(layers):
                    "arm_upper": spine(SHOULDER), "arm_fore": spine(ELBOW)}
     parents = {"body": "root", "neck": "body", "head": "neck", "lock_l": "head", "lock_r": "head",
                "arm_upper": "body", "arm_fore": "arm_upper"}
+    chain = []
+    for side in ("lock_l", "lock_r"):
+        if side not in layers:
+            continue
+        x0, y0, w, h = layers[side]
+        px = bones_world[side][0]
+        for k, (suffix, at) in enumerate((("2", LOCK_CHAIN[0]), ("3", LOCK_CHAIN[1]))):
+            name = side + suffix
+            bones_world[name] = (px, spine((0, y0 + h * at))[1])
+            parents[name] = side if k == 0 else side + "2"
+            chain.append(name)
     bones = [{"name": "root"}]
-    for name in ["body", "neck", "head", "lock_l", "lock_r", "arm_upper", "arm_fore"]:
+    for name in ["body", "neck", "head", "lock_l", "lock_r", "arm_upper", "arm_fore"] + chain:
         px, py = bones_world[parents[name]]
         x, y = bones_world[name]
         bones.append({"name": name, "parent": parents[name], "x": round(x - px, 2), "y": round(y - py, 2)})
@@ -325,6 +338,10 @@ def write_skeleton(layers):
         x0, y0, w, h = layers["body_wave"]
         cx, cy = spine((x0 + w / 2, y0 + h / 2))
         skin["body_base"] = {"body_wave": {"x": round(cx, 2), "y": round(cy, 2), "width": w, "height": h}}
+    index = {b["name"]: i for i, b in enumerate(bones)}
+    for side in ("lock_l", "lock_r"):
+        if side in layers:
+            skin[side] = {side: lock_mesh(layers[side], [(index[n], bones_world[n]) for n in (side, side + "2", side + "3")])}
 
     doc = {
         "skeleton": {"spine": "4.2.0", "x": -W / 2, "y": 0, "width": W, "height": H, "fps": 30},
@@ -336,6 +353,40 @@ def write_skeleton(layers):
     with open(os.path.join(OUT, "heroine.json"), "w") as f:
         json.dump(doc, f, ensure_ascii=False, indent=1)
     print("書きました: assets/heroine/heroine.json・heroine.atlas")
+
+
+def lock_mesh(box, chain):
+    """房の絵を縦 LOCK_ROWS・横 LOCK_COLS の格子の mesh にし、頂点を骨 3 本（根元・中・毛先）へ縦の位置で重みづけする。
+    骨を根元から少しずつ遅らせて回すと、1 枚の絵が根元から毛先へしなる。"""
+    x0, y0, w, h = box
+    cols, rows = LOCK_COLS, LOCK_ROWS
+    uvs, vertices, triangles = [], [], []
+    for j in range(rows):
+        for i in range(cols):
+            u, v = i / (cols - 1), j / (rows - 1)
+            uvs += [round(u, 5), round(v, 5)]
+            sx, sy = spine((x0 + u * w, y0 + v * h))
+            weights = chain_weights(v)
+            vertices.append(len(weights))
+            for bone, weight in weights:
+                index, (bx, by) = chain[bone]
+                vertices += [index, round(sx - bx, 3), round(sy - by, 3), round(weight, 4)]
+    for j in range(rows - 1):
+        for i in range(cols - 1):
+            a = j * cols + i
+            triangles += [a, a + 1, a + cols, a + 1, a + cols + 1, a + cols]
+    return {"type": "mesh", "uvs": uvs, "triangles": triangles, "vertices": vertices, "hull": 2 * (cols + rows) - 4, "width": w, "height": h}
+
+
+def chain_weights(v):
+    """縦の位置 v（根元 0・毛先 1）での骨 0・1・2 の重み。骨の効く中心は 0・LOCK_CHAIN[0]・LOCK_CHAIN[1] で、間はなめらかにつなぐ。"""
+    centers = [0.0, LOCK_CHAIN[0], LOCK_CHAIN[1]]
+    if v >= centers[2]:
+        return [(2, 1.0)]
+    k = 0 if v < centers[1] else 1
+    t = (v - centers[k]) / (centers[k + 1] - centers[k])
+    t = t * t * (3 - 2 * t)
+    return [(k, 1.0 - t), (k + 1, t)]
 
 
 def eased(points, key="value"):
@@ -405,8 +456,9 @@ def wave_animation(layers):
 def idle_animation(layers):
     head = [(0, 0), (1.2, 2.2), (2.8, -1.6), (4.0, 0)]
     lag = 0.45
-    lock_l = [(0, 0.6), (1.2 + lag, -2.4), (2.8 + lag, 1.8), (4.0, 0.6)]
-    lock_r = [(0, 0.4), (1.2 + lag + 0.1, -2.0), (2.8 + lag + 0.1, 1.6), (4.0, 0.4)]
+    def sway(delay, scale, base):
+        return [(0, base * scale), (1.2 + lag + delay, -2.4 * scale), (2.8 + lag + delay, 1.8 * scale), (4.0, base * scale)]
+    lock_l, lock_r = sway(0, 1.0, 0.6), sway(0.1, 0.85, 0.4)
     anim = {
         "bones": {
             "body": {
@@ -419,6 +471,11 @@ def idle_animation(layers):
             },
             "lock_l": {"rotate": eased(lock_l)},
             "lock_r": {"rotate": eased(lock_r)},
+            # 中と毛先の骨は親より遅れて、さらに曲がる（角度は親からの足し）
+            "lock_l2": {"rotate": eased(sway(0.2, 1.7, 0.6))},
+            "lock_l3": {"rotate": eased(sway(0.4, 2.8, 0.6))},
+            "lock_r2": {"rotate": eased(sway(0.3, 1.5, 0.4))},
+            "lock_r3": {"rotate": eased(sway(0.5, 2.5, 0.4))},
         },
         "slots": {},
     }

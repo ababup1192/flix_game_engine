@@ -26,7 +26,7 @@ mod TestDrawCounts {
 
     def polygon(z: Int32): DrawCmd.PolygonRenderCmd =
         { vertices = triangle(), color = { r = 1.0, g = 1.0, b = 1.0 },
-          alpha = 1.0, zIndex = z, clip = None, blend = DrawCmd.BlendMode.Normal, grad = None, triangles = None }
+          alpha = 1.0, zIndex = z, clip = None, blend = DrawCmd.BlendMode.Normal, grad = None, triangles = None, texture = None }
 
     def surface(z: Int32): DrawCmd.SurfaceRenderCmd =
         { program = GpuHandle.wrapShaderProgram(1), texReads = Nil, rect = tenSquare(), mask = Nil,

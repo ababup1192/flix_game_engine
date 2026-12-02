@@ -594,8 +594,39 @@ pub mod DrawCmd {
         blend    = BlendMode,
         grad     = Option[List[VertexTint]],
         // 読み込みの時に割っておいた三角形（Triangulate.indices の列）。None = 描くたびに耳切りで割る。
-        triangles = Option[Vector[Int32]]
+        triangles = Option[Vector[Int32]],
+        // 面に貼る絵（Godot の Polygon2D の texture と uv）。Some のとき色は絵に掛ける色、grad は使わない。
+        texture = Option[PolyTexture]
     }
+
+    /// 多角形に貼る絵。uvs は vertices と同じ長さ・同じ順で、絵の左上を (0, 0)・右下を (1, 1) にした位置。
+    pub type alias PolyTexture = { name = String, uvs = List[Vec2.Vec2] }
+
+    /// 絵つきの多角形の三角形の列（頂点と uv の組）。割り方は polygonTriangles と同じ（triangles があればそれ・無ければ耳切り）。
+    /// uv が頂点より少ない多角形は、絵の置き場所が決まらないので空。
+    pub def texturedTriangles(p: PolygonRenderCmd): List[((Vec2.Vec2, Vec2.Vec2), (Vec2.Vec2, Vec2.Vec2), (Vec2.Vec2, Vec2.Vec2))] =
+        match p#texture {
+            case None      => Nil
+            case Some(tex) =>
+                if (List.length(tex#uvs) < List.length(p#vertices)) Nil
+                else {
+                    let order = match p#triangles {
+                        case Some(indices) => indices
+                        case None          => Triangulate.indices(p#vertices)
+                    };
+                    trianglesOf(order, List.zip(p#vertices, tex#uvs))
+                }
+        }
+
+    /// 番号の列を 3 つずつ区切って、頂点と uv の組の三角形にする（範囲の外の番号を含む三角形は落とす）。
+    def trianglesOf(order: Vector[Int32], paired: List[(Vec2.Vec2, Vec2.Vec2)]): List[((Vec2.Vec2, Vec2.Vec2), (Vec2.Vec2, Vec2.Vec2), (Vec2.Vec2, Vec2.Vec2))] =
+        let table = List.toVector(paired);
+        let n = Vector.length(table);
+        List.range(0, Vector.length(order) / 3) |> List.filterMap(t -> {
+            let (i, j, k) = (Vector.get(t * 3, order), Vector.get(t * 3 + 1, order), Vector.get(t * 3 + 2, order));
+            if (i < 0 or j < 0 or k < 0 or i >= n or j >= n or k >= n) None
+            else Some((Vector.get(i, table), Vector.get(j, table), Vector.get(k, table)))
+        })
 
     /// 単色の多角形の三角形の列（覚えた割り方があれば耳切りを通らない）。GL と SoftRaster が同じ割り方を見る口。
     pub def polygonTriangles(p: PolygonRenderCmd): List[(Vec2.Vec2, Vec2.Vec2, Vec2.Vec2)] =

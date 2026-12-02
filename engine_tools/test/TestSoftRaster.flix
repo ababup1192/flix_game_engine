@@ -112,7 +112,7 @@ mod TestSoftRaster {
                   :: { x = 4.0, y = 4.0 } :: { x = 0.0, y = 4.0 } :: Nil,
           color = top, alpha = 1.0, zIndex = 0, clip = None,
           blend = DrawCmd.BlendMode.Normal,
-          triangles = None, grad = Some({ color = top, alpha = 1.0 } :: { color = top, alpha = 1.0 }
+          triangles = None, texture = None, grad = Some({ color = top, alpha = 1.0 } :: { color = top, alpha = 1.0 }
                    :: { color = bottom, alpha = 1.0 } :: { color = bottom, alpha = 1.0 } :: Nil) }
 
     //   (0,0)黒 ── (4,0)黒
@@ -135,7 +135,7 @@ mod TestSoftRaster {
             { vertices = { x = 0.0, y = 0.0 } :: { x = 4.0, y = 0.0 } :: { x = 0.0, y = 4.0 } :: Nil,
               color = blue, alpha = 0.5, zIndex = 0, clip = None,
               blend = DrawCmd.BlendMode.Normal,
-              triangles = None, grad = Some({ color = red, alpha = 0.5 } :: Nil) };
+              triangles = None, texture = None, grad = Some({ color = red, alpha = 0.5 } :: Nil) };
         let tris = DrawCmd.gradTriangles(tri);
         let sampleAt = at -> SoftRaster.gradSample(tris, at)
             |> Option.map(t -> (t#color#r, t#color#b, t#alpha));
@@ -161,6 +161,31 @@ mod TestSoftRaster {
         let grayAt = y -> { let (_, r, _, _) = channels(img.getRGB(1i32, y)); r };
         Assert.assertEq(expected = 32 :: 96 :: 159 :: 223 :: Nil,
             grayAt(0i32) :: grayAt(1i32) :: grayAt(2i32) :: grayAt(3i32) :: Nil)
+
+    // ── 絵を貼った多角形（PolygonRenderCmd#texture） ──
+
+    /// 2×2 の絵（左上 赤・右上 緑・左下 青・右下 白）を、4×4 の画面いっぱいの四角に uv 0..1 で貼ると、
+    /// 四隅の画素にはそれぞれの角の色がそのまま出る（画素中心の uv は 0.125 / 0.875 で、端の外は端の色）。
+    @Test
+    def testTexturedPolygonMapsCornersOfTexture(): Unit \ {Assert, IO} =
+        let quad: GameEngine.PolygonRenderCmd =
+            { vertices = { x = 0.0, y = 0.0 } :: { x = 4.0, y = 0.0 } :: { x = 4.0, y = 4.0 } :: { x = 0.0, y = 4.0 } :: Nil,
+              color = white(), alpha = 1.0, zIndex = 0, clip = None, blend = DrawCmd.BlendMode.Normal,
+              grad = None, triangles = Some(Vector#{0, 1, 2, 0, 2, 3}),
+              texture = Some({ name = "corners", uvs = { x = 0.0, y = 0.0 } :: { x = 1.0, y = 0.0 } :: { x = 1.0, y = 1.0 } :: { x = 0.0, y = 1.0 } :: Nil }) };
+        let corners = Vector#{argb(255, 255, 0, 0), argb(255, 0, 255, 0), argb(255, 0, 0, 255), argb(255, 255, 255, 255)};
+        let img: BufferedImage = SoftRaster.renderToImage({
+            drawables = Nil, polygons = quad :: Nil,
+            design = { x = 4.0, y = 4.0 }, scale = 1, background = black(),
+            texturePath = Map.empty(),
+            fontTtf = "../templates/game-starter/assets/Xolonium-Regular.ttf",
+            fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
+                          ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
+            outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil,
+            generated = { name = "corners", key = "corners", image = { width = 2, height = 2, argb = corners } } :: Nil });
+        let at = (x, y) -> channels(img.getRGB(x, y));
+        Assert.assertEq(expected = (255, 255, 0, 0) :: (255, 0, 255, 0) :: (255, 0, 0, 255) :: (255, 255, 255, 255) :: Nil,
+            at(0i32, 0i32) :: at(3i32, 0i32) :: at(0i32, 3i32) :: at(3i32, 3i32) :: Nil)
 
     // ── テクスチャのキャッシュ（コマ列で 1 回だけ読む） ──
 

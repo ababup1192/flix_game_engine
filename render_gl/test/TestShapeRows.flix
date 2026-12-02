@@ -15,7 +15,7 @@ mod RenderFrame.TestShapeRows {
 
     def polyWith(blend: DrawCmd.BlendMode, clip: Option[Rect2.Rect2]): DrawCmd.PolygonRenderCmd =
         { vertices = v(0.0, 0.0) :: v(10.0, 0.0) :: v(10.0, 10.0) :: v(0.0, 10.0) :: Nil, color = { r = 1.0, g = 0.5, b = 0.25 }, alpha = 1.0,
-          zIndex = 0, clip = clip, blend = blend, grad = None, triangles = None }
+          zIndex = 0, clip = clip, blend = blend, grad = None, triangles = None, texture = None }
 
     /// 四角（三角形 2 枚 = 6 頂点）の多角形。
     def poly(): Merged = Merged.MPoly(polyWith(DrawCmd.BlendMode.Normal, None))

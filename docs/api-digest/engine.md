@@ -484,7 +484,11 @@
 - 展開済みの色つき頂点（位置＋色＋濃さ）。バックエンドが三角形の中で線形に混ぜる単位。
   `pub type alias GradVertex = { pos = Vec2.Vec2, color = Color, alpha = Float64 }`
 - 凸多角形の塗り潰し命令。vertices はスクリーン px に変換済みの頂点列を渡す。
-  `pub type alias PolygonRenderCmd = { vertices = List[Vec2.Vec2], color = Color, alpha = Float64, zIndex = Int32, clip = Option[Rect2.Rect2], blend = BlendMode, grad = Option[List[VertexTint]], triangles = Option[Vector[Int32]] }`
+  `pub type alias PolygonRenderCmd = { vertices = List[Vec2.Vec2], color = Color, alpha = Float64, zIndex = Int32, clip = Option[Rect2.Rect2], blend = BlendMode, grad = Option[List[VertexTint]], triangles = Option[Vector[Int32]], texture = Option[PolyTexture] }`
+- 多角形に貼る絵。uvs は vertices と同じ長さ・同じ順で、絵の左上を (0, 0)・右下を (1, 1) にした位置。
+  `pub type alias PolyTexture = { name = String, uvs = List[Vec2.Vec2] }`
+- 絵つきの多角形の三角形の列（頂点と uv の組）。割り方は polygonTriangles と同じ（triangles があればそれ・無ければ耳切り）。
+  `pub def texturedTriangles(p: PolygonRenderCmd): List[((Vec2.Vec2, Vec2.Vec2), (Vec2.Vec2, Vec2.Vec2), (Vec2.Vec2, Vec2.Vec2))]`
 - 単色の多角形の三角形の列（覚えた割り方があれば耳切りを通らない）。GL と SoftRaster が同じ割り方を見る口。
   `pub def polygonTriangles(p: PolygonRenderCmd): List[(Vec2.Vec2, Vec2.Vec2, Vec2.Vec2)]`
 - 宣言シェーダーの面 1 枚ぶんの描画依頼（Platform.Draw2d.drawSurface に渡す）。

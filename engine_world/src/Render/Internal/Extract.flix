@@ -68,10 +68,10 @@ pub mod Render.Internal.Extract {
     def polyCmd(pos: Vec2.Vec2,
                 p: { vertices = List[Vec2.Vec2], color = Color, alpha = Float64, zIndex = Int32,
                      blend = DrawCmd.BlendMode, grad = Option[List[DrawCmd.VertexTint]],
-                     triangles = Option[Vector[Int32]] }): GameEngine.PolygonRenderCmd =
+                     triangles = Option[Vector[Int32]], texture = Option[DrawCmd.PolyTexture] }): GameEngine.PolygonRenderCmd =
         { vertices = List.map(v -> Vec2.add(v, pos), p#vertices),
           color = p#color, alpha = p#alpha, zIndex = p#zIndex, clip = None, blend = p#blend,
-          grad = p#grad, triangles = p#triangles }
+          grad = p#grad, triangles = p#triangles, texture = p#texture }
 
     /// 3D を描けない道で場面の代わりに塗る色。
     pub def scene3dStandIn(): Color = { r = 0.08, g = 0.08, b = 0.1 }

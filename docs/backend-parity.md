@@ -88,6 +88,7 @@ SoftRaster が指定を黙って落とすと、**スナップショットは「�
 | style（角丸・枠・縞・市松）on 単色 box | ○ | ○ | 枠の濃さ（borderAlpha）も両者対応 |
 | 単色多角形の塗り | ○ | ○ | **縁だけ近似**: SoftRaster は Java2D の AA、GL は AA なし |
 | 頂点色つき多角形（grad のグラデ） | ○ | ○ | 補間は同じ線形の式（扇割りは `DrawCmd.gradTriangles` を共有、式は `SoftRaster.gradSample` にテストで固定）。縁は両者とも画素中心判定で AA なし — 単色多角形とは縁の写りが違う |
+| 絵つきの多角形（`Render.texturedPolygon`・`PolygonRenderCmd#texture`） | **×（S1）** | ○ | GL と WebGPU はまだ描かない（`App.Internal.Paint` が外して 1 回知らせる。白い形を出さないため）。SoftRaster は画素中心判定（AA なし）・重なった三角形は並びの順に全部混ぜる・標本は `ShaderEval.Internal.sampleTexAs` の双線形で端の外は端の色。GPU の対応は plans/textured-mesh-2d.md の S2・S3 |
 | 多角形マスク付きスプライト（mask の型抜き） | ○ | ○ | **縁だけ近似**（単色多角形と同じ注記）: GL はステンシル・SoftRaster は Java2D の clip で、どちらも AA なしの硬い縁。mask はクアッドのローカル座標なので rotation・反転が両経路とも同じ式で追随する。グリフ（font_）は対象外。GL では mask 付き 1 体ごとに run の一括 draw から単発 draw に落ちる。レンダーターゲット（Pass）の中でも抜ける（ターゲットの FBO にもテクセル寸法のステンシルがある。gl_parity の passMask） |
 | **style on テクスチャ / 文字** | ○ | **×** | 落とす。生成するときに件数を報告する |
 | 文字の描き方 | SDF シェーダ | 出力解像度の TTF を直接 drawString | **近似**。小サイズでは生成した方がくっきり出る |

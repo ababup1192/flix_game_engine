@@ -14,7 +14,7 @@ mod TestRenderCachePassChain {
     def polygon(): GameEngine.PolygonRenderCmd =
         { vertices = { x = 0.0, y = 0.0 } :: { x = 10.0, y = 0.0 } :: { x = 0.0, y = 10.0 } :: Nil,
           color = { r = 0.5, g = 0.2, b = 0.1 }, alpha = 1.0, zIndex = 1, clip = None,
-          blend = DrawCmd.BlendMode.Normal, grad = None, triangles = None }
+          blend = DrawCmd.BlendMode.Normal, grad = None, triangles = None, texture = None }
 
     def surface(time: Float64): SoftRaster.SurfaceCmd =
         { rect = { position = { x = 0.0, y = 0.0 }, size = { x = 64.0, y = 64.0 } },

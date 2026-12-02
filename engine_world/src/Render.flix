@@ -40,9 +40,10 @@ pub mod Render {
         /// grad = Some(色列) で頂点ごとの色になり面の中で滑らかに混ざる（gradPolygon / vgrad で作る。
         /// 扇割りのため凸の形で使う）。None = color 一色。
         /// triangles = Some(列) は割り方を読み込みの時に済ませた形（RawDraw.polygonWithTriangles）。
+        /// texture = Some(絵と uv) は面に絵を貼る（texturedPolygon で作る。color は絵に掛ける色）。
         case Poly({ vertices = List[Vec2.Vec2], color = Color, alpha = Float64, zIndex = Int32,
                     blend = DrawCmd.BlendMode, grad = Option[List[DrawCmd.VertexTint]],
-                    triangles = Option[Vector[Int32]] })
+                    triangles = Option[Vector[Int32]], texture = Option[DrawCmd.PolyTexture] })
         /// rect（スクリーン空間・design px）で inner を切り抜く。入れ子は交差。
         /// App + withCamera 経路では中身にはカメラが掛かるが、clip 矩形は常にスクリーン固定 —
         /// PiP やパネル内スクロール用（world に追従する clip 矩形は v1 対象外）。
@@ -315,7 +316,15 @@ pub mod Render {
                     alpha = 1.0, zIndex = zIndex, blend = DrawCmd.BlendMode.Normal,
                     grad = Some(List.map(v -> ({ color = v#color, alpha = v#alpha }: DrawCmd.VertexTint),
                                          vertices)),
-                    triangles = None })
+                    triangles = None, texture = None })
+
+    /// 絵を貼った三角形の列（Godot の Polygon2D の texture と uv）。頂点は置き場所からの相対座標、uv は絵の左上 (0, 0)・右下 (1, 1)。
+    /// triangles は頂点の番号を 3 つずつ並べた列。頂点を毎コマ動かせば 1 枚の絵を曲げられる（髪・布・2D の骨アニメの mesh）。
+    /// 色と濃さは tinted / fade で後がけする。
+    pub def texturedPolygon(texture: String, vertices: List[{ pos = Vec2.Vec2, uv = Vec2.Vec2 }], triangles: Vector[Int32], zIndex: Int32): Item =
+        Item.Poly({ vertices = List.map(v -> v#pos, vertices), color = white(), alpha = 1.0, zIndex = zIndex,
+                    blend = DrawCmd.BlendMode.Normal, grad = None, triangles = Some(triangles),
+                    texture = Some({ name = texture, uvs = List.map(v -> v#uv, vertices) }) })
 
     /// 上下 2 色の縦グラデ矩形（左上原点・サイズ指定）。空や夕暮れの背景の定番形。
     /// 濃さも変えたいとき（上へ消える光の帯など）は gradPolygon で頂点ごとに渡す。
@@ -508,15 +517,16 @@ pub mod Render {
     pub def silhouetteAll(items: List[PlacedItem]): List[PlacedItem] =
         items |> List.filterMap(placed -> silhouette(placed#item) |> Option.map(item -> { item = item | placed }))
 
-    /// 絵の色を差し替える（Sprite だけに効く。白 = 元の絵のまま）。同じ 1 枚の絵を、
+    /// 絵の色を差し替える（Sprite と絵つきの多角形に効く。白 = 元の絵のまま）。同じ 1 枚の絵を、
     /// 色だけ変えて使い回すための関数 — 木や草を 1 本ずつわずかに違う色にすると、
     /// 並んでも単調にならない。
     ///
     /// 掛け算ではなく差し替えなので、すでに色が乗っている絵に重ねても足し合わさらない。
-    /// 箱や多角形は素通し（色を持つ場所が別なので、ここでは触らない）。
+    /// 箱や絵の無い多角形は素通し（色を持つ場所が別なので、ここでは触らない）。
     pub def tinted(color: Color, item: Item): Item =
         onLeaf(leaf -> match leaf {
             case Item.Sprite(sp) => Item.Sprite({ tint = color | sp })
+            case Item.Poly(p) if not Option.isEmpty(p#texture) => Item.Poly({ color = color | p })
             case other           => other
         }, item)
 
@@ -559,7 +569,7 @@ pub mod Render {
                 else Item.Poly({ vertices = { x = 0.0, y = 0.0 } :: { x = b#size#x, y = 0.0 }
                                      :: { x = b#size#x, y = b#size#y } :: { x = 0.0, y = b#size#y } :: Nil,
                                  color = b#color, alpha = b#alpha, zIndex = b#zIndex,
-                                 blend = b#blend, grad = None, triangles = None })
+                                 blend = b#blend, grad = None, triangles = None, texture = None })
             case other => other
         }, item)
 
@@ -856,43 +866,8 @@ pub mod Render {
     /// 前に宣言した Pass と普通のテクスチャはそのまま・自分の名前は RenderTarget.historyName・後ろの Pass と、knownTargets にあって
     /// このコマで宣言していない名前は missingName へ。同名の 2 回目以降と '@' を含む名前の Pass は列から外す。
     /// knownTargets = これまでに Pass として宣言した名前（実機はコマをまたいで増えるだけ・描き出しは空）。
-    pub def resolvePassReads(knownTargets: Set[String], plan: PassPlan): { plan = PassPlan, issues = List[PassPlanIssue] } = unsafe IO {
-        let texNamesOf = specTable();
-        let declared = plan#passes |> List.map(p -> p#name) |> List.toSet;
-        let (keptRev, _, issuesRev) = plan#passes |> List.foldLeft((acc, p) -> {
-            let (kept, seen, issues) = acc;
-            if (String.contains({ substr = "@" }, p#name)) (kept, seen, PassPlanIssue.ReservedPassName(p#name) :: issues)
-            else if (Set.memberOf(p#name, seen)) (kept, seen, PassPlanIssue.DuplicatePass(p#name) :: issues)
-            else {
-                let issueOf = name ->
-                    if (name == p#name or Set.memberOf(name, seen)) None
-                    else if (Set.memberOf(name, declared)) Some(PassPlanIssue.ReadsLaterPass(p#name, name))
-                    else if (Set.memberOf(name, knownTargets)) Some(PassPlanIssue.ReadsUndeclaredTarget(p#name, name))
-                    else None;
-                let found = Render.Internal.PassReads.passReadNames(texNamesOf, p#items) |> List.filterMap(issueOf);
-                let rename = name ->
-                    if (name == p#name) RenderTarget.historyName(name)
-                    else if (Option.isEmpty(issueOf(name))) name
-                    else Render.Internal.PassReads.missingName(name);
-                let renamedOf = specTable();
-                let renameSpec = spec -> {
-                    let names = cachedBySpec(texNamesOf, ShaderDoc.texNames, spec);
-                    cachedBySpec(renamedOf, sp -> Render.Internal.PassReads.renameKeepingSame(rename, names, sp), spec)
-                };
-                let p1 = { items = p#items |> List.map(placed -> { item = Render.Internal.PassReads.renameReads(rename, renameSpec, placed#item) | placed }) | p };
-                (p1 :: kept, Set.insert(p#name, seen), List.append(List.reverse(found), issues))
-            }
-        }, (Nil, Set.empty(), Nil));
-        let unknown = Map.keysOf(plan#targets) |> Set.toList
-            |> List.filter(name -> not Set.memberOf(name, declared))
-            |> List.map(PassPlanIssue.UnknownDescriptor);
-        // WhyNot: 範囲の外の scale を黙って 1 に直さない — 「画面の画素で描きたい」つもりの 2.0 が design の寸法に縮み、絵が荒いまま気づかない。
-        let outOfRange = Map.toList(plan#targets)
-            |> List.filter(nd -> not RenderTarget.isScaleInRange(snd(nd)))
-            |> List.map(nd -> PassPlanIssue.ScaleOutOfRange(fst(nd), snd(nd)#scale));
-        { plan = { passes = List.reverse(keptRev) | plan },
-          issues = List.append(List.reverse(issuesRev), List.append(unknown, outOfRange)) }
-    }
+    pub def resolvePassReads(knownTargets: Set[String], plan: PassPlan): { plan = PassPlan, issues = List[PassPlanIssue] } =
+        Render.Internal.PassReads.resolve(knownTargets, plan)
 
     // ── extract / 射影（lib が Drawable を1回だけ組む）──
 
@@ -929,12 +904,13 @@ pub mod Render {
             }
         }, -3750763034362895579i64)
 
-    /// 描く物が名前で引く絵とフォント（sprite の texture・Shader 面の tex 場・字のフォントのアトラスの texture 名）。
+    /// 描く物が名前で引く絵とフォント（sprite と絵つきの多角形の texture・Shader 面の tex 場・字のフォントのアトラスの texture 名）。
     /// Clipped は中身を見る。3D の場面の中は数えない（BackgroundLoad が受け持つ）。
     pub def assetNames(items: List[PlacedItem]): Set[String] = unsafe IO {
         let texNamesOf = specTable();
         items |> List.foldLeft((acc, placed) -> match unwrapClip(placed#item, None) {
             case (Item.Sprite(s), _) => Set.insert(s#texture, acc)
+            case (Item.Poly(p), _)   => p#texture |> Option.map(t -> Set.insert(t#name, acc)) |> Option.getWithDefault(acc)
             case (Item.Text(t), _)   => Set.insert(t#fontAtlas#textureName, acc)
             case (Item.Shader(s), _) => List.foldLeft((names, n) -> Set.insert(n, names), acc, cachedBySpec(texNamesOf, ShaderDoc.texNames, s#spec))
             case _                   => acc
