@@ -149,7 +149,33 @@ func jfrToolPath() (string, error) {
 			}
 		}
 	}
-	return "", fmt.Errorf("java（%s）の隣に jfr がありません（JDK でなく JRE では？）", java)
+	// macOS の /usr/bin/java は symlink でない入口で、実際に起こす JDK は java_home が決める。隣を見ても jfr は無いので、
+	// 同じ java に java.home を聞き、その bin の jfr を使う（記録する JVM と読む jfr の版が揃う）。JVM を 1 本起こすのはこの時だけ。
+	if home := javaHomeOf(java); home != "" {
+		if p := filepath.Join(home, "bin", "jfr"); fileExists(p) {
+			return p, nil
+		}
+	}
+	return "", fmt.Errorf("java（%s）の隣にも java.home の bin にも jfr がありません（JDK でなく JRE では？ JAVA で JDK の java を名指しできる）", java)
+}
+
+// javaHomeOf は java -XshowSettings:properties -version の java.home（読めなければ空）。
+func javaHomeOf(java string) string {
+	b, err := exec.Command(java, "-XshowSettings:properties", "-version").CombinedOutput()
+	if err != nil {
+		return ""
+	}
+	return javaHomeFromSettings(string(b))
+}
+
+// javaHomeFromSettings は -XshowSettings:properties の出力から java.home の値を抜く。
+func javaHomeFromSettings(s string) string {
+	for _, line := range strings.Split(s, "\n") {
+		if k, v, ok := strings.Cut(strings.TrimSpace(line), "="); ok && strings.TrimSpace(k) == "java.home" {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
 }
 
 var jfrFileName = regexp.MustCompile(`^rec-(\d+)\.jfr$`)

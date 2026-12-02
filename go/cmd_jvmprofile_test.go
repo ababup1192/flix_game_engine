@@ -40,3 +40,13 @@ func TestJvmProfileEnvAppendsToExistingJavaToolOptions(t *testing.T) {
 		t.Fatalf("JAVA_TOOL_OPTIONS が重なった: %v", env)
 	}
 }
+
+func TestJavaHomeFromSettingsReadsJavaHome(t *testing.T) {
+	s := "Property settings:\n    file.encoding = UTF-8\n    java.home = /Library/Java/jdk-23/Contents/Home\n    java.version = 23.0.1\nopenjdk version \"23.0.1\"\n"
+	if got := javaHomeFromSettings(s); got != "/Library/Java/jdk-23/Contents/Home" {
+		t.Fatalf("got %q", got)
+	}
+	if got := javaHomeFromSettings("openjdk version \"23\"\n"); got != "" {
+		t.Fatalf("java.home が無いのに %q", got)
+	}
+}
