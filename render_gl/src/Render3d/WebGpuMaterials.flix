@@ -695,13 +695,13 @@ pub mod Render3d.WebGpuMaterials {
     }
 
     /// 材質の行を描く pass の付け方の材料。base = 行の values を送った位置（バイト）・values = その buffer・programs = 行の欄 1 が引く program の並び・
-    /// format・samples = 描き先・sceneLayout = group 0 の layout・poseLayout = group 2（姿勢）の layout・hasPoses = pass の頭で group 2 を付けたか・
+    /// format・samples = 描き先・sceneLayout = group 0 の layout・sceneLayoutCode = その layout の番号（WebGpuRenderer.layoutCodeOf）・poseLayout = group 2（姿勢）の layout・hasPoses = pass の頭で group 2 を付けたか・
     /// bound = 今の pipeline・groupRow = 最後に group 1 を付けた行（要素 1 つ・-1 = 付けていないか、付けた物が材質の group でない）・
     /// groups = 作った group 1 の置き場（今の encoder の物は frameGroupsOf・bundle に積む物は bundle の持ち主の置き場）・
     /// cacheable = 値が Materials の値の buffer（valuesBufferOf）にあり、group 1 をコマをまたいで控えてよいか（持ち越した集まりの bundle は自分の buffer を持つので偽）・
     /// copy = 写しを読む材質が束ねる写し（None は何も無い写し）。
     pub type alias MaterialPass = {
-        base = Int32, values = Buffer, programs = Vector[Option[Program]], format = RenderTarget.Format, samples = Int32, sceneLayout = BindGroupLayout,
+        base = Int32, values = Buffer, programs = Vector[Option[Program]], format = RenderTarget.Format, samples = Int32, sceneLayout = BindGroupLayout, sceneLayoutCode = Int32,
         poseLayout = BindGroupLayout, hasPoses = Bool, bound = Ref[BoundPipeline, Static], groupRow = Array[Int32, Static], groups = Ref[List[BindGroup], Static],
         cacheable = Bool, copy = Option[CopyBinding]
     }
@@ -819,15 +819,15 @@ pub mod Render3d.WebGpuMaterials {
         }
 
     /// 材質の pipeline の鍵。program = program の番号・format = 描き先の形式の番号・samples = 標本の数・stride = 頂点のバイト数。
-    type alias MaterialPipelineKey = { program = Int32, format = Int32, samples = Int32, stride = Int32 }
+    type alias MaterialPipelineKey = { program = Int32, format = Int32, samples = Int32, stride = Int32, sceneLayout = Int32 }
 
     // WhyNot: レコードを Map の鍵に直に使わない — レコードは Order を持てない。並べ方は materialPipelineSlotOf の 1 か所だけにして、呼ぶ側は欄の名前で書く。
     enum MaterialPipelineSlot with Eq, Order {
-        case MaterialPipelineSlot(Int32, Int32, Int32, Int32)
+        case MaterialPipelineSlot(Int32, Int32, Int32, Int32, Int32)
     }
 
     def materialPipelineSlotOf(k: MaterialPipelineKey): MaterialPipelineSlot =
-        MaterialPipelineSlot.MaterialPipelineSlot(k#program, k#format, k#samples, k#stride)
+        MaterialPipelineSlot.MaterialPipelineSlot(k#program, k#format, k#samples, k#stride, k#sceneLayout)
 
     /// program p で形 mesh を mp の描き先へ描く pipeline（無ければ作る）。表の面は時計回りで、両面の材質だけ裏を間引かない。深度は LESS で書く。
     /// 半透明の版は深度を読むが書かず、GL の Render3d.GlRows.drawBlendedRows と同じ混ぜ方（色は SRC_ALPHA・ONE_MINUS_SRC_ALPHA、α は ONE・ONE_MINUS_SRC_ALPHA）で重ねる。
@@ -835,7 +835,9 @@ pub mod Render3d.WebGpuMaterials {
     /// lightmap の版は 2 本目の uv（location 13）を読む（呼ぶ側が mesh#uv2At のある形だけを渡す）。
     def pipelineOf(m: Materials, mp: MaterialPass, p: Program, mesh: MeshBuffers): RenderPipeline \ IO =
         let MaterialsData.MaterialsData(s) = m;
-        let key = materialPipelineSlotOf({ program = p#id, format = WebGpuPipelines.formatCode(mp#format), samples = mp#samples, stride = mesh#stride });
+        // WhyNot: pipeline を program だけで控えない — ベイクした影の場面（+smask）では、ベイクしていない物が +smask でない program で描かれるのに group 0 の layout は場面の変種の物で、
+        //   別の layout の場面で同じ program を引くと layout の合わない pipeline で描くことになる（WebGPU は draw を捨てる）。
+        let key = materialPipelineSlotOf({ program = p#id, format = WebGpuPipelines.formatCode(mp#format), samples = mp#samples, stride = mesh#stride, sceneLayout = mp#sceneLayoutCode });
         match Map.get(key, Ref.get(s#pipelines)) {
             case Some(found) => found
             case None =>

@@ -188,7 +188,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
                        src: { base = Int32, values = Buffer, programs = Vector[Option[WebGpuMaterials.Program]], groups = Ref[List[BindGroup], Static], cacheable = Bool,
                               copy = Option[WebGpuMaterials.CopyBinding] }): WebGpuMaterials.MaterialPass \ IO =
         let {poseLayout = poseLayout | _} = bindingsOf(r);
-        { base = src#base, values = src#values, programs = src#programs, format = target#format, samples = target#samples, sceneLayout = sceneLayoutOf(r, layoutCodeOf(staged#variant)),
+        { base = src#base, values = src#values, programs = src#programs, format = target#format, samples = target#samples, sceneLayout = sceneLayoutOf(r, layoutCodeOf(staged#variant)), sceneLayoutCode = layoutCodeOf(staged#variant),
           poseLayout = poseLayout, hasPoses = Option.nonEmpty(staged#poseGroup), bound = Ref.fresh(Static, BoundPipeline.Unbound), groupRow = Array#{-1} @ Static,
           groups = src#groups, cacheable = src#cacheable, copy = src#copy }
 

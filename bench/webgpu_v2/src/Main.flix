@@ -349,8 +349,11 @@ mod V2Main {
     /// mipFloorRegistered は、全体の登録の絵（組み込みの放射の絵）を材質に貼った同じ床（実測 1,792・0・±1）: GL（PC）は段 0 を読み戻して CPU の Mip.build で、
     /// WebGPU は Render3d.WebGpuMipmaps が同じ決まりの平均を GPU の pass で作る。差は mipFloor と同じく段の切り替わりの所の ±1【推: sRGB の戻しの f32 の丸めと段の間の補間】。
     /// 上限は違う画素を実測のほぼ 2 倍・±2 以上は小さい物の下限 4・差の最大は ±16。
+    /// ベイクした影の場面（同じ機械の実測。違う画素・±2 以上・max）: bakedLamps 2・0・±1、bakedMoving 2・0・±1（比べ相手の影の地図だけの場面も 1〜2・0・±1）。
+    /// 上限は小さい物の下限（±2 以上 4・違う画素 8・max ±16）。動く物の場面で group 0 の layout を取り違えると、動く物が丸ごと描かれず数千 px 違う。
     def tolerances(): Map[String, (Int32, Int32, Int32)] =
-        Map#{"room" => (32, 64, 255), "roomTurned" => (32, 64, 255), "roomDepth" => (8, 16, 16), "railsMsaa" => (3000, 4000, 60), "railsMsaaClear" => (3000, 6000, 60), "slant2dMsaa" => (5400, 6000, 60),
+        Map#{"bakedLamps" => (4, 8, 16), "bakedMoving" => (4, 8, 16),
+             "room" => (32, 64, 255), "roomTurned" => (32, 64, 255), "roomDepth" => (8, 16, 16), "railsMsaa" => (3000, 4000, 60), "railsMsaaClear" => (3000, 6000, 60), "slant2dMsaa" => (5400, 6000, 60),
              "matTextured" => (150, 450, 255), "matCutout" => (16, 32, 255), "matTwoSided" => (50, 50, 255), "matNormal" => (150, 500, 255),
              "matDepth" => (4, 8, 255), "matMany" => (430, 440, 255),
              "skinned" => (8, 32, 255), "skinnedTextured" => (8, 100, 255), "skinnedDepth" => (4, 8, 16), "crowd" => (32, 64, 255), "skinnedTwice" => (32, 64, 255),
@@ -372,7 +375,8 @@ mod V2Main {
              "mipFloor" => (8, 850, 16), "mipFloorRegistered" => (4, 3600, 16)}
 
     /// 門にしない場面（行は出すが合否に入れない）。slant2dMsaaFlip は標本の位置の確かめ（slantFlipProbe）の材料。
-    def probes(): Set[String] = Set#{"slant2dMsaaFlip", "yardMsaaPass", "lampsMany", "lampsSweep", "atlasNearestHigh", "atlasNearestLow", "atlasNearestLowCapped"}
+    def probes(): Set[String] = Set#{"slant2dMsaaFlip", "yardMsaaPass", "lampsMany", "lampsSweep", "atlasNearestHigh", "atlasNearestLow", "atlasNearestLowCapped",
+                                     "bakedLampsMap", "bakedMovingMap"}
 
     def drawFrame(c: Case): Unit \ Platform.Rendering + Platform.Window + RenderTarget.Target =
         drawPasses(c);
@@ -606,8 +610,10 @@ mod V2Main {
             case Err(why)   => bug!("GL を開けない: ${why}")
         };
         // V2_ONLY=carry は影の持ち越しの比べ（carry の行）だけを流す（make shadow-carry-check）。ほかの場面の比べと時間は測らない。
-        let carryOnly = Object.toOption(System.getenv("V2_ONLY")) == Some("carry");
-        let outcome = if (carryOnly) run { carryOnlyRun(config, session, width, height) } with WebGpuDevice.runDawn
+        // V2_ONLY=baked はベイクした影の場面（baked の行）だけを比べる。
+        let only = Object.toOption(System.getenv("V2_ONLY"));
+        let outcome = if (only == Some("carry")) run { carryOnlyRun(config, session, width, height) } with WebGpuDevice.runDawn
+                      else if (only == Some("baked")) run { bakedOnlyRun(config, session, width, height) } with WebGpuDevice.runDawn
                       else run { compareAndTime(config, kit, session, width, height) } with WebGpuDevice.runDawn;
         GlOffscreen.close(session);
         let ok = match outcome {
@@ -657,6 +663,30 @@ mod V2Main {
                 Ok(ok)
         }
 
+    /// ベイクした影の場面（V2Baked）だけを GL と WebGPU で比べ、CPU の絵を debug/cpu に書く。
+    def bakedOnlyRun(config: GameEngine.EngineConfig, session: GlOffscreen.Session, width: Int32, height: Int32): Result[String, Bool] \ IO + WebGpuDevice =
+        match WebGpuDevice.requestDevice() {
+            case Err(why) => Err(why)
+            case Ok(gpu)  =>
+                let paint = WebGpuPaint.create(gpu, { designWidth = config#designWidth, designHeight = config#designHeight, clearColor = config#clearColor,
+                                                      width = width, height = height, scene3d = Render3d.WebGpuRenderer.makeScenes });
+                let fonts = LwjglLayer.Internal.WebGpuWindowLayer.V1Assets.loadAll(paint, config);
+                let rows = bakedCases() |> List.map(c -> judge(width, height, c, shootGl(session, c), shootWebGpu(paint, fonts, c, width, height)));
+                List.forEach(r -> println(fst(r)), rows);
+                let ok = List.forAll(snd, rows) and gpu.errorCount() == 0;
+                WebGpuPaint.release(paint);
+                gpu.destroy();
+                Ok(ok)
+        }
+
+    /// ベイクした影の場面（V2Baked.scenes。CPU の絵も debug/cpu/<名前>.png に書く）。
+    def bakedCases(): List[Case] \ IO =
+        V2Baked.scenes() |> List.map(ns -> {
+            let (name, scene) = ns;
+            V2Baked.writeCpu(scene, "debug/cpu/${name}.png");
+            sceneCase(name, Scene3d.Resolution.Native, scene)
+        })
+
     def compareAndTime(config: GameEngine.EngineConfig, kit: Room.Kit, session: GlOffscreen.Session, width: Int32, height: Int32): Result[String, Bool] \ IO + WebGpuDevice =
         match WebGpuDevice.requestDevice() {
             case Err(why) => Err(why)
@@ -665,7 +695,7 @@ mod V2Main {
                                                       width = width, height = height, scene3d = Render3d.WebGpuRenderer.makeScenes });
                 let fonts = LwjglLayer.Internal.WebGpuWindowLayer.V1Assets.loadAll(paint, config);
                 println("[webgpu-v2] adapter: ${gpu.adapterInfo()}");
-                let shots = cases(kit) |> List.map(c -> (c, shootGl(session, c), shootWebGpu(paint, fonts, c, width, height)));
+                let shots = List.append(cases(kit), bakedCases()) |> List.map(c -> (c, shootGl(session, c), shootWebGpu(paint, fonts, c, width, height)));
                 let rows = shots |> List.map(match (c, gl, shot) -> judge(width, height, c, gl, shot));
                 List.forEach(r -> println(fst(r)), rows);
                 let byName = shots |> List.map(match (c, gl, shot) -> (c#name, (gl, shot))) |> List.toMap;

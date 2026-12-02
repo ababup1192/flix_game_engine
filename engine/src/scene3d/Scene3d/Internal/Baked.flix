@@ -257,7 +257,8 @@ pub mod Scene3d.Internal.Baked {
         else {
             let box = Scene3d.Internal.Instances.worldBoundsOfFields(f) |> Option.getWithDefault(everything());
             let stale = if (fits and isBakeable(f) and Map.memberOf(f#name, d#objects)) f#name :: Nil else Nil;
-            if (Scene3d.Internal.Instances.castsShadowFields(f)) { movers = (f#name, box) :: Nil, readers = Nil, stale = stale }
+            let label = if (String.isEmpty(f#name)) "（名前の無い物）" else f#name;
+            if (Scene3d.Internal.Instances.castsShadowFields(f)) { movers = (label, box) :: Nil, readers = Nil, stale = stale }
             else { movers = Nil, readers = box :: Nil, stale = stale }
         }
 

@@ -68,7 +68,7 @@ pub mod Render3d.WebGpuRenderer.Preloader {
         let source = { textureOf = host#textureOf, own = (cmd#textures)() |> List.map(t -> (Texture3d.name(t), t)) |> List.toMap };
         let allocator = countingAllocator(r);
         let mp = { base = 0, values = WebGpuMaterials.valuesBufferOf(materials), programs = Vector.empty(), format = RenderTarget.Format.Rgba8Unorm, samples = 1,
-                   sceneLayout = sceneLayout, poseLayout = poseLayout, hasPoses = false, bound = Ref.fresh(Static, BoundPipeline.Unbound), groupRow = Array#{-1} @ Static,
+                   sceneLayout = sceneLayout, sceneLayoutCode = 0, poseLayout = poseLayout, hasPoses = false, bound = Ref.fresh(Static, BoundPipeline.Unbound), groupRow = Array#{-1} @ Static,
                    groups = WebGpuMaterials.frameGroupsOf(materials), cacheable = false, copy = None };
         let noteBuild = name -> noteMaterialBuild(counts, name, FrameDiagnostics.BuildReason.First);
         let missing = name -> Render3d.ScenePlan.warnOnce(planner, "preload:" + name, Render3d.Preload.missingTextureLine(name));
@@ -77,7 +77,7 @@ pub mod Render3d.WebGpuRenderer.Preloader {
             let head = g#batch#head;
             let mesh = Map.get(MeshTable.ensure(meshes, allocator, gen, head#fields#mesh), Ref.get(meshStore));
             match g#surface {
-                case Some(request) => WebGpuMaterials.preloadMaterial(materials, noteBuild, missing, { sceneLayout = sceneLayoutOf(r, layoutCodeOf(v)) | mp }, source,
+                case Some(request) => WebGpuMaterials.preloadMaterial(materials, noteBuild, missing, { sceneLayout = sceneLayoutOf(r, layoutCodeOf(v)), sceneLayoutCode = layoutCodeOf(v) | mp }, source,
                                                                       registeredOf(r, host), gen, request, head, mesh)
                 case None =>
                     mesh |> Option.forEach(b -> preloadShape(r, b, isSkinned(head), v));
