@@ -39,6 +39,8 @@ type Runner struct {
 	Narrow map[string]Gate
 	// BaseTree は Covered と Narrow を作った前の木。
 	BaseTree string
+	// CoveredFor は Covered と Narrow を作った時の今の木。流している途中で木が変わったら両方使わない（前の木からの差は別の木の分しか見ていない）。
+	CoveredFor string
 	// Load は機械のロードアベレージ（nil なら混みを知らせない）。
 	Load func() (float64, bool)
 	// Results は流した順の結果（ledgerから使った物も入る）。
@@ -231,7 +233,7 @@ func (r *Runner) Run(gates []Gate, note string, extra []string, dryRun bool) int
 		return 1
 	}
 	if used := r.UsedIDs(); len(used) > 0 {
-		fmt.Fprintf(r.Out, "[verify] ledgerから使った門 %d 本（同じ木で緑。流し直すなら FRESH=1）\n", len(used))
+		fmt.Fprintf(r.Out, "[verify] ledgerから使った門 %d 本（同じ木か前の木で緑。流し直すなら FRESH=1）\n", len(used))
 	}
 	if len(r.NotRun) > 0 {
 		fmt.Fprintf(r.Out, "[verify] OK（流していない門 %d 本: %s）\n", len(r.NotRun), strings.Join(r.NotRun, " "))
@@ -307,7 +309,7 @@ func (r *Runner) runBatch(batch []Gate, first, total int, extra []string) ([]Res
 				fmt.Fprintf(r.Out, "\n[verify] (%d/%d) %s  — 済み（%s・%d 秒。同じ木で緑。流し直すなら FRESH=1）\n", n, total, res[k].Line, e.At.Local().Format("01-02 15:04"), e.Secs)
 				continue
 			}
-			if e, ok := r.Covered[g.ID]; ok {
+			if e, ok := r.Covered[g.ID]; ok && tree == r.CoveredFor {
 				res[k].Used, res[k].Entry = true, e
 				fmt.Fprintf(r.Out, "\n[verify] (%d/%d) %s  — 済み（前の木 %s で %s に緑・%d 秒。その木からの差では選ばれない。流し直すなら FRESH=1）\n", n, total, res[k].Line, short(r.BaseTree), e.At.Local().Format("01-02 15:04"), e.Secs)
 				continue
@@ -315,7 +317,7 @@ func (r *Runner) runBatch(batch []Gate, first, total int, extra []string) ([]Res
 		}
 		todo = append(todo, k)
 		fmt.Fprintf(r.Out, "\n[verify] (%d/%d) %s  — %s（目安 %s）\n", n, total, res[k].Line, g.About, g.Time)
-		if ng, ok := r.narrowed(g, clean); ok {
+		if ng, ok := r.narrowed(g, clean, tree); ok {
 			fmt.Fprintf(r.Out, "[verify]   前の木 %s で緑なので、その木からの差の分だけ流します: %s\n", short(r.BaseTree), ShellLine(ng.MakeLine(extra)))
 		}
 	}
@@ -323,7 +325,7 @@ func (r *Runner) runBatch(batch []Gate, first, total int, extra []string) ([]Res
 	if len(todo) == 1 || r.ExecTo == nil || len(todo) == 0 {
 		for _, k := range todo {
 			start := time.Now()
-			res[k].Code, signaled = r.Exec(r.lineFor(batch[k], extra, clean))
+			res[k].Code, signaled = r.Exec(r.lineFor(batch[k], extra, clean, tree))
 			res[k].Took = time.Since(start)
 		}
 	} else {
@@ -337,7 +339,7 @@ func (r *Runner) runBatch(batch []Gate, first, total int, extra []string) ([]Res
 			go func(k int) {
 				defer wg.Done()
 				start := time.Now()
-				res[k].Code, sigs[k] = r.ExecTo(r.lineFor(batch[k], extra, clean), bufs[k], bufs[k])
+				res[k].Code, sigs[k] = r.ExecTo(r.lineFor(batch[k], extra, clean, tree), bufs[k], bufs[k])
 				res[k].Took = time.Since(start)
 			}(k)
 		}
@@ -393,16 +395,16 @@ func ByMakeNames(all []Gate, names []string) []Gate {
 }
 
 // narrowed は g の代わりに流す狭い門（前の木の緑があり、作業ツリーがきれいで、流し直しの指定が無い時だけ）。
-func (r *Runner) narrowed(g Gate, clean bool) (Gate, bool) {
-	if !clean || r.Fresh || r.NoReuse[g.ID] != "" {
+func (r *Runner) narrowed(g Gate, clean bool, tree string) (Gate, bool) {
+	if !clean || tree != r.CoveredFor || r.Fresh || r.NoReuse[g.ID] != "" {
 		return Gate{}, false
 	}
 	ng, ok := r.Narrow[g.ID]
 	return ng, ok
 }
 
-func (r *Runner) lineFor(g Gate, extra []string, clean bool) []string {
-	if ng, ok := r.narrowed(g, clean); ok {
+func (r *Runner) lineFor(g Gate, extra []string, clean bool, tree string) []string {
+	if ng, ok := r.narrowed(g, clean, tree); ok {
 		return ng.MakeLine(extra)
 	}
 	return g.MakeLine(extra)

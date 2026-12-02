@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/gates"
 	"github.com/ababup1192/flix_game_engine/go/internal/testselect"
@@ -239,6 +240,11 @@ func runSelected(errOut *strings.Builder, root string, f *gates.File, rest []str
 // baseTreeCandidates は前の木の候補に見るledgerの木の数。
 const baseTreeCandidates = 10
 
+// baseTreeMaxAge より古い緑は前の木から引き継がない。
+// WhyNot: 引き継ぎを無期限にしない — 引き継いだ行は元の時刻のまま次の木へ渡るので、木の外の物（bin/flix.jar・lib/cache・fpkg）の変化と
+// test-select の表の穴を、別の理由で選ばれた門が拾い直す機会が無くなる。1 日で一度は流し直す。
+const baseTreeMaxAge = 24 * time.Hour
+
 // useBaseTree は、ledgerの最近の木のうち今の木との差が一番小さい木を前の木に選び、その木からの差で選び直す。
 // 前の木で緑だった門は、差で選ばれなければ「済み」（r.Covered）、選ばれれば差の分の引数で流す（r.Narrow）。
 // WhyNot: 前の木が今の木の祖先かは見ない — 木どうしの差は rebase で入った他人の変更も含むので、その分の門は差から選ばれる。
@@ -275,11 +281,11 @@ func useBaseTree(root string, a testSelectArgs, plan *testselect.Plan, r *gates.
 	for _, l := range basePlan.Run {
 		again[l.ID] = l.Gate()
 	}
-	r.Covered, r.Narrow, r.BaseTree = map[string]gates.Entry{}, map[string]gates.Gate{}, base
+	r.Covered, r.Narrow, r.BaseTree, r.CoveredFor = map[string]gates.Entry{}, map[string]gates.Gate{}, base, tree
 	for _, l := range plan.Run {
 		g := l.Gate()
 		e, ok := r.Ledger.Find(base, g.ID, gates.ArgsKey(g.MakeLine(extra), r.Env))
-		if !ok {
+		if !ok || time.Since(e.At) > baseTreeMaxAge {
 			continue
 		}
 		ng, selected := again[g.ID]

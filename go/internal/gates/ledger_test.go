@@ -235,7 +235,7 @@ func TestBaseTreeGreensAreCoveredOrNarrowed(t *testing.T) {
 	fe := &fakeExec{}
 	st := &fakeState{tree: "t2", clean: true}
 	r, _ := ledgerRunner(t, fe, st)
-	r.BaseTree = "t1"
+	r.BaseTree, r.CoveredFor = "t1", "t2"
 	r.Covered = map[string]Entry{"a": {Tree: "t1", Gate: "a", Args: "", Secs: 30}}
 	r.Narrow = map[string]Gate{"b": {ID: "b", Make: "b-narrow"}}
 	gs := []Gate{{ID: "a", Make: "a"}, {ID: "b", Make: "b"}}
@@ -274,5 +274,19 @@ func TestRecentTreesNewestFirstDistinct(t *testing.T) {
 	}
 	if got := strings.Join(l.RecentTrees(2), " "); got != "t3 t1" {
 		t.Errorf("got %q", got)
+	}
+}
+
+// 前の木の緑を作った後に木が変わっていたら、Covered も Narrow も使わず元の門を流す。
+func TestBaseTreeGreensAreDroppedWhenTheTreeMoved(t *testing.T) {
+	fe := &fakeExec{}
+	st := &fakeState{tree: "t3", clean: true}
+	r, _ := ledgerRunner(t, fe, st)
+	r.BaseTree, r.CoveredFor = "t1", "t2"
+	r.Covered = map[string]Entry{"a": {Tree: "t1", Gate: "a"}}
+	r.Narrow = map[string]Gate{"b": {ID: "b", Make: "b-narrow"}}
+	r.Run([]Gate{{ID: "a", Make: "a"}, {ID: "b", Make: "b"}}, "", nil, false)
+	if strings.Join(fe.ran, " ") != "a b" {
+		t.Errorf("流した門 %v（a b のはず）", fe.ran)
 	}
 }
