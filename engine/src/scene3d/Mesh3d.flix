@@ -436,12 +436,18 @@ pub mod Mesh3d {
         let count = Vector.length(positions) / 3;
         if (count == 0) (Vec3.zero(), Vec3.zero())
         else {
-            let axis = (offset: Int32) -> List.range(0, count) |> List.map(i -> Vector.get(i * 3 + offset, positions));
-            let lowOf = (vs: List[Float64]) -> List.foldLeft(Float64.min, Float64.maxValue(), vs);
-            let highOf = (vs: List[Float64]) -> List.foldLeft(Float64.max, Float64.minValue(), vs);
-            (Vec3.v3(lowOf(axis(0)), lowOf(axis(1)), lowOf(axis(2))),
-             Vec3.v3(highOf(axis(0)), highOf(axis(1)), highOf(axis(2))))
+            let n = count * 3;
+            (Vec3.v3(lowFrom(positions, n, 0, Float64.maxValue()), lowFrom(positions, n, 1, Float64.maxValue()), lowFrom(positions, n, 2, Float64.maxValue())),
+             Vec3.v3(highFrom(positions, n, 0, Float64.minValue()), highFrom(positions, n, 1, Float64.minValue()), highFrom(positions, n, 2, Float64.minValue())))
         }
+
+    // WhyNot: 軸ごとに List を作って畳まない — 頂点の数の箱入りの値を軸ごとに 2 回作り、小さな形を沢山繋いだ形（Scene3d.StaticBatch）を作るコマが延びる。
+    //   Vector.get の純粋な末尾再帰はただのループになる（ContentHash と同じ）。畳む順と Float64.min・max は前と同じなので答えも同じ。
+    def lowFrom(v: Vector[Float64], n: Int32, i: Int32, acc: Float64): Float64 =
+        if (i >= n) acc else lowFrom(v, n, i + 3, Float64.min(acc, Vector.get(i, v)))
+
+    def highFrom(v: Vector[Float64], n: Int32, i: Int32, acc: Float64): Float64 =
+        if (i >= n) acc else highFrom(v, n, i + 3, Float64.max(acc, Vector.get(i, v)))
 
     /// Wavefront OBJ と .mtl の字から作る。読むのは v・vt・f（v/vt/vn の形は 1 番目と 2 番目の番号・負の番号はその行までの頂点から数える）・
     /// usemtl と .mtl の newmtl・Kd。ほかの行は読み飛ばす。.mtl に無い材質と Kd の無い材質は灰色。

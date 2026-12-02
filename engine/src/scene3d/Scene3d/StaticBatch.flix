@@ -254,15 +254,18 @@ pub mod Scene3d.StaticBatch {
         case Err(e)     => bug!("Scene3d.StaticBatch.combine: ${e}")
     }
 
-    /// つないだ形の中身の鍵の元: 物ごとの (元の形の鍵, world の 16 の値, 掛けた tint)。withTint = 頂点の色へ掛けたか頂点に持たせた時。
+    /// つないだ形の中身の鍵の元: 物ごとの (元の形の鍵, world の 16 の値のビット, 掛けた tint のビット) を ContentHash で混ぜた 64 bit の鍵と物の数。
+    /// withTint = 頂点の色へ掛けたか頂点に持たせた時。
     // WhyNot: つないだ頂点から SHA-256 を取らない — 頂点の数だけ数を辿り、集まりの作り直しのたびに 1 コマが延びる。元の形の鍵と world で中身は決まる。
+    // WhyNot: 物ごとの値を字に並べた鍵にしない — 物の数 × 19 個の Float64 を字にし、その長い字を描き手の表が 1 字ずつ混ぜ直すので、
+    //   小さな形を沢山繋ぐ集まり（S2）で初めて描くコマが 30 ms 延びた。鍵が同じでも表は頂点で確かめる（Mesh3d.isSameContent）ので 64 bit で足りる。
     def contentKeyOf(withTint: Bool, fs: List[Scene3d.InstanceFields]): String =
-        let one = (f: Scene3d.InstanceFields) -> {
-            let world = Mat4.asRows(f#world) |> Vector.map(x -> "${x}") |> Vector.join(",");
-            let tint = if (withTint) "${f#tint#r},${f#tint#g},${f#tint#b}" else "";
-            "${Mesh3d.contentHash(f#mesh)}/${world}/${tint}"
+        let one = (h: Int64, f: Scene3d.InstanceFields) -> {
+            let withShape = ContentHash.mixFloat64s(Mat4.asRows(f#world), ContentHash.mixString(Mesh3d.contentHash(f#mesh), h));
+            if (withTint) ContentHash.mixFloat64s(Vector#{f#tint#r, f#tint#g, f#tint#b}, withShape) else withShape
         };
-        "static-batch|" + (List.map(one, fs) |> String.intercalate(";"))
+        let h = List.foldLeft(one, ContentHash.mixString(if (withTint) "tint" else "-", ContentHash.start()), fs);
+        "static-batch|${List.length(fs)}|${ContentHash.toHex(h)}"
 
     type alias Arrays = { positions = Vector[Float64], normals = Vector[Float64], colors = Vector[Float64], uvs = Vector[Float64], indices = Vector[Int32] }
 

@@ -5,17 +5,20 @@ mod Render3d.TestGlCarriedUploads {
 
     import fge.gl.GlContext
 
-    def uvTriangle(): Mesh3d.Mesh3d = match Mesh3d.withUvs(Vector#{ 0.0, 0.0, 1.0, 0.0, 0.0, 1.0 }, plainTriangle()) {
+    /// u の右の角まで絵を貼った三角形。
+    def uvTriangle(u: Float64): Mesh3d.Mesh3d = match Mesh3d.withUvs(Vector#{ 0.0, 0.0, u, 0.0, 0.0, 1.0 }, plainTriangle()) {
         case Ok(m)  => m
         case Err(e) => bug!(e)
     }
 
-    def wallAt(x: Float64): Scene3d.Instance3d =
-        Scene3d.meshInstance(uvTriangle(), Mat4.translate(Vec3.v3(x, 0.0, 0.0))) |> Scene3d.withMaterial(Scene3d.texturedMaterial("chars", ShaderDoc.FilterMode.Nearest))
+    def wallAt(u: Float64, x: Float64): Scene3d.Instance3d =
+        Scene3d.meshInstance(uvTriangle(u), Mat4.translate(Vec3.v3(x, 0.0, 0.0))) |> Scene3d.withMaterial(Scene3d.texturedMaterial("chars", ShaderDoc.FilterMode.Nearest))
 
     /// 絵つきの物 2 つと頂点の色の物 1 つの集まりの場面。
+    // WhyNot: 2 つの絵つきの物を同じ形にしない — GL は 2 回以上使う形のある集まりを仮の控えで描いて 2 コマ目に作り直し（Render3d.StaticRows.quickPlannerOf）、
+    //   仮の控えの形が置き場に残るので、持ち越した形を 3 コマ目に使ったか、を確かめられない。
     def town(): Scene3d.RenderCmd =
-        let group = Scene3d.staticGroup("town", ("a", wallAt(0.0)) :: ("b", wallAt(2.0)) :: ("c", Scene3d.meshInstance(plainTriangle(), Mat4.identity())) :: Nil);
+        let group = Scene3d.staticGroup("town", ("a", wallAt(1.0, 0.0)) :: ("b", wallAt(0.5, 2.0)) :: ("c", Scene3d.meshInstance(plainTriangle(), Mat4.identity())) :: Nil);
         cmdOf({ groups = group :: Nil | sceneOf(Nil) })
 
     /// 同じ描き手で世代 gens の順に town を 1 コマずつ描く。

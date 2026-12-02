@@ -2027,8 +2027,9 @@ mod Scenes {
         if (grouped) { groups = Scene3d.staticGroup("parity:shared", List.mapWithIndex((i, it) -> (Int32.toString(i), it), items)) :: Nil, instances = Nil | base }
         else { instances = items | base }
 
+    // repeats = 3: GL は前の控えの無い集まりを 1 コマ目に仮の控え（小さな形を繋がない）で描き、次のコマに繋いだ控えへ替える（Render3d.StaticRows.quickPlannerOf）。
     def staticBatchShared3d(): Scene =
-        { name = "staticBatchShared3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+        { name = "staticBatchShared3d", via = ShotVia.ViaScreen, repeats = 3, targets = Map.empty(), exact = false, passes = Nil, items =
             Render.scene3d({ x = 80.0, y = 0.0 }, staticBatchSharedScene(true)) :: Nil }
 
     def staticBatchSharedInstances3d(): Scene =

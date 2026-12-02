@@ -585,15 +585,16 @@ mod Render3d.StaticRows {
     // ── 持ち越しの控え ──
 
     /// 集まり 1 つの控え。items = staticGroup で作った items の値だけを鍵に持つ表（参照で比べる）・removed = 作った時の外した鍵・
-    /// payload = backend が置いた物・lastUsed = 最後に描いたコマの世代（要素 1 つ）。
+    /// payload = backend が置いた物・lastUsed = 最後に描いたコマの世代（要素 1 つ）・provisional = 仮の控え（quickPlannerOf の繋ぎ方で作った。描きながら本当の繋ぎ方で作り直す）。
     // WhyNot: items を Eq で比べない — 中身の比べは物の数だけ形と材質を辿り、持ち越しで省きたい仕事と同じ重さになる。
     /// variant = 作った時の行の決め方の鍵（carriedKeyOf。材質のプログラムの版と、材質を組む物が場面で違う）。
-    type alias Entry[a] = { items = IdentityHashMap[Object, Object], removed = Set[String], variant = String, payload = a, lastUsed = Array[Int64, Static] }
+    type alias Entry[a] = { items = IdentityHashMap[Object, Object], removed = Set[String], variant = String, payload = a, lastUsed = Array[Int64, Static],
+                            provisional = Bool }
 
     /// 作りかけの集まり 1 つ（作り直しの間は前の控えを描く）。items・removed・variant = 作っている集まり（Entry と同じ）・
-    /// lastStep = 最後に進めたコマの世代（要素 1 つ）。
+    /// lastStep = 最後に進めたコマの世代（要素 1 つ）・planner = build を進める計画の状態（仮の作りかけは quickPlannerOf の物）・provisional = 仮の作りかけか。
     type alias Work[a] = { items = IdentityHashMap[Object, Object], removed = Set[String], variant = String, build = Build[a],
-                           lastStep = Array[Int64, Static] }
+                           lastStep = Array[Int64, Static], planner = Planner, provisional = Bool }
 
     /// 持ち越しの控え（a = backend が GPU に置いた物）。entries = 集まりの名前 → 控えの列（同じ名前でも中身の違う集まりを 1 コマに何場面かで描くと 2 つ以上）・
     /// rebuilds = 名前 → 作り直した世代（新しい物が頭・Render3d.rebuildStreakLimit() 個まで）・
@@ -647,6 +648,7 @@ mod Render3d.StaticRows {
     /// 無ければ steps で作る: 同じ名前・同じ variant の控えがあって items の値だけが違う時（staticGroup を作り直した）は、その控えを描きながら
     /// 1 コマに frameBudgetNs ずつ作り、作り終えたコマで替える。前の控えが無い時と、同じ items の値で外した鍵だけが違う時は、このコマで全部作る。
     /// 作る時は、同じ名前の控えのうち今のコマで使っていない物を steps#retire へ渡す（今のコマで使った物は、ほかの場面が描くので残す）。gen = 今のコマの世代。
+    /// planner に仮の繋ぎ方（quickPlannerOf）がある時、前の控えの無い集まりはその繋ぎ方で仮の控えを作り、次のコマから仮の控えを描きながら本当の控えを作って替える。
     // WhyNot: 外した鍵だけ替わった時に前の控えを描かない — 拾って消した物が作り終えるまで残って見え、手に持った物と二重になる。
     // WhyNot: 前の控えが無い集まりを分けて作らない — 半分だけ見える集まりは壊れた絵で、何も無いのも物が消えて見える。先に払うのは起動と暗転の間（withPreload3d）。
     pub def ensure(planner: Planner, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: Scene3d.Scene3dCmd,
@@ -662,6 +664,8 @@ mod Render3d.StaticRows {
         let items = unchecked_cast(f#items as Object);
         let held = Map.getWithDefault(f#name, Nil, Ref.get(cache#entries));
         match sameEntryOf(f, variant, items, held) {
+            case Some(e) if e#provisional =>
+                stepOrShow(planner, cache, gen, f, variant, steps, deadline, e, upgradeWorkFor(planner, cache, gen, g, variant, coverage, scene, retireOf(steps)))
             case Some(e) =>
                 Array.put(gen, 0, e#lastUsed);
                 settle(cache, f#name, variant, retireOf(steps));
@@ -684,11 +688,11 @@ mod Render3d.StaticRows {
     def stepOrShow(planner: Planner, cache: Cache[a], gen: Int64, f: Scene3d.StaticGroupFields, variant: String, steps: StepsOf[a], deadline: Int64,
                    shown: Entry[a], w: Work[a]): a \ IO =
         Array.put(gen, 0, w#lastStep);
-        match stepBuildWith(planner, steps, w#build, cache#clock, deadlineWithMinimum(cache, gen, deadline)) {
+        match stepBuildWith(w#planner, steps, w#build, cache#clock, deadlineWithMinimum(cache, gen, deadline)) {
             case Some(made) =>
                 removeWork(cache, f#name, variant);
                 Ref.put(Map.remove((f#name, variant), Ref.get(cache#remakes)), cache#remakes);
-                insertEntry(planner, cache, gen, f, variant, made, retireOf(steps))
+                insertEntry(planner, cache, gen, f, variant, made, isProvisionalBuild(w#provisional, w#build), retireOf(steps))
             case None =>
                 Array.put(gen, 0, shown#lastUsed);
                 shown#payload
@@ -711,7 +715,8 @@ mod Render3d.StaticRows {
         match sameWorkOf(cache, f, variant) {
             case Some(w) =>
                 removeWork(cache, f#name, variant);
-                insertEntry(planner, cache, gen, f, variant, buildAll(planner, steps, w#build), retireOf(steps))
+                let made = buildAll(w#planner, steps, w#build);
+                insertEntry(planner, cache, gen, f, variant, made, isProvisionalBuild(w#provisional, w#build), retireOf(steps))
             case None =>
                 dropWork(cache, f#name, variant, retireOf(steps));
                 buildNow(planner, cache, gen, g, variant, coverage, scene, steps)
@@ -754,15 +759,15 @@ mod Render3d.StaticRows {
         else {
             let w = match sameWorkOf(cache, f, variant) {
                 case Some(work) => work
-                case None       => startWork(planner, cache, gen, g, variant, coverage, scene, retireOf(steps))
+                case None       => startFirstWork(planner, cache, gen, g, variant, coverage, scene, retireOf(steps))
             };
             if (not hasRoomFor(cache#clock, w#build, deadline)) None
             else {
                 Array.put(gen, 0, w#lastStep);
-                match stepBuildWith(planner, steps, w#build, cache#clock, deadline) {
+                match stepBuildWith(w#planner, steps, w#build, cache#clock, deadline) {
                     case Some(made) =>
                         removeWork(cache, f#name, variant);
-                        Some(insertEntry(planner, cache, gen, f, variant, made, retireOf(steps)))
+                        Some(insertEntry(planner, cache, gen, f, variant, made, isProvisionalBuild(w#provisional, w#build), retireOf(steps)))
                     case None => None
                 }
             }
@@ -771,20 +776,64 @@ mod Render3d.StaticRows {
     /// g の作りかけを始めて控える（同じ名前・variant の別の作りかけは捨てる）。
     def startWork(planner: Planner, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: SceneOf,
                   retire: a -> Unit \ IO): Work[a] \ IO =
+        startWorkWith(planner, false, cache, gen, g, variant, coverage, scene, retire)
+
+    /// 前の控えの無い g の作りかけを始める: planner に仮の繋ぎ方（quickPlannerOf）があればその仮の作りかけ、無ければ startWork。
+    def startFirstWork(planner: Planner, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: SceneOf,
+                       retire: a -> Unit \ IO): Work[a] \ IO = match quickPlannerOf(planner) {
+        case Some(quick) => startWorkWith(quick, true, cache, gen, g, variant, coverage, scene, retire)
+        case None        => startWork(planner, cache, gen, g, variant, coverage, scene, retire)
+    }
+
+    /// 仮の控えの g を本当の繋ぎ方で作り直す作りかけ（同じ集まりの本当の作りかけがあればそれ、無ければ始める）。
+    def upgradeWorkFor(planner: Planner, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: SceneOf,
+                       retire: a -> Unit \ IO): Work[a] \ IO =
+        match sameWorkOf(cache, Scene3d.staticGroupFieldsOf(g), variant) |> Option.filter(w -> not w#provisional) {
+            case Some(w) => w
+            case None    => startWork(planner, cache, gen, g, variant, coverage, scene, retire)
+        }
+
+    /// 前の控えの無い集まりを先に作る仮の繋ぎ方の計画の状態（planner の sharedShapes が立っている時だけ。その旗だけ下ろした物）。
+    // WhyNot: 2 回以上使う小さな形を繋ぐ仕事（sharedShapes）を前の控えの無い集まりの最初の 1 枚に乗せない — 形を CPU で写して繋ぐ仕事と、
+    //   繋いだ形を上げる仕事で retro3d の最初の 1 枚が 60 ms 延びた。先に旗を下ろして作った仮の控えを描き、本当の控えは描きながらコマの予算で作って替える。
+    //   繋いでも繋がなくても GL の絵は同じ（gl-parity の staticBatchShared3d と staticBatchSharedInstances3d が 0 px）なので、替えたコマで絵は変わらない。
+    def quickPlannerOf(planner: Planner): Option[Planner] =
+        if (planner#combineMode#sharedShapes) Some({ combineMode = { vertexTints = planner#combineMode#vertexTints, sharedShapes = false } | planner })
+        else None
+
+    /// 仮の繋ぎ方で作り終えた b を仮の控えにするか（provisional = 仮の繋ぎ方で作ったか）。繋いでよい物に同じ形の鍵が 2 つ以上無ければ、
+    /// 本当の繋ぎ方でも同じ計画になる（1 回しか使わない形の繋ぎ方は旗に依らない）ので仮にしない。
+    // WhyNot: 2 回以上使う形が大きくて本当の繋ぎ方でも繋がない時まで見分けない — 繋ぐ上限は Scene3d.StaticBatch の中の数で、ここで写すと 2 か所で食い違う。
+    //   見分けないと作り直しが 1 回増えるだけで、絵は同じ。
+    def isProvisionalBuild(provisional: Bool, b: Build[a]): Bool \ IO =
+        provisional and {
+            let Job.Job({ keys = keys | _ }) = jobOf(b);
+            let shapes = MutList.toList(keys) |> List.filter(k -> Option.nonEmpty(k#unit)) |> List.map(k -> k#shape);
+            Set.size(List.toSet(shapes)) < List.length(shapes)
+        }
+
+    def startWorkWith(planner: Planner, provisional: Bool, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: SceneOf,
+                      retire: a -> Unit \ IO): Work[a] \ IO =
         let f = Scene3d.staticGroupFieldsOf(g);
         let items = unchecked_cast(f#items as Object);
         dropWork(cache, f#name, variant, retire);
         let key: IdentityHashMap[Object, Object] = new IdentityHashMap();
         discard key.put(items, items);
-        let w = { items = key, removed = f#removed, variant = variant, build = startBuildOf(planner, coverage, scene, g), lastStep = Array#{gen} @ Static };
+        let w = { items = key, removed = f#removed, variant = variant, build = startBuildOf(planner, coverage, scene, g), lastStep = Array#{gen} @ Static,
+                  planner = planner, provisional = provisional };
         Ref.put(Map.insert(f#name, w :: Map.getWithDefault(f#name, Nil, Ref.get(cache#works)), Ref.get(cache#works)), cache#works);
         w
 
     /// g をこのコマで全部作って控えに入れた物。
     def buildNow(planner: Planner, cache: Cache[a], gen: Int64, g: Scene3d.StaticGroup, variant: String, coverage: Bool, scene: SceneOf,
                  steps: StepsOf[a]): a \ IO =
-        let made = buildAll(planner, steps, startBuildOf(planner, coverage, scene, g));
-        insertEntry(planner, cache, gen, Scene3d.staticGroupFieldsOf(g), variant, made, retireOf(steps))
+        let (buildPlanner, provisional) = match quickPlannerOf(planner) {
+            case Some(quick) => (quick, true)
+            case None        => (planner, false)
+        };
+        let b = startBuildOf(buildPlanner, coverage, scene, g);
+        let made = buildAll(buildPlanner, steps, b);
+        insertEntry(planner, cache, gen, Scene3d.staticGroupFieldsOf(g), variant, made, isProvisionalBuild(provisional, b), retireOf(steps))
 
     /// 作り直しの間に描く控え: held のうち variant が同じで items の値が違う物（一番最近描いた物）。items の値が同じ控えがあれば None（外した鍵だけが違う）。
     @DontInline
@@ -829,19 +878,22 @@ mod Render3d.StaticRows {
 
     def retireWork(retire: a -> Unit \ IO, w: Work[a]): Unit \ IO = Ref.get(madeOf(w#build)) |> Option.forEach(retire)
 
-    /// 作った物 made を控えに入れて返す。同じ名前・同じ variant の控えのうち今のコマで使っていない物を retire へ渡す。
+    /// 作った物 made を控えに入れて返す（provisional = 仮の控えか）。同じ名前・同じ variant の控えのうち今のコマで使っていない物を retire へ渡す。
+    /// 仮の控えを本当の控えに替えた時は、作り直しに数えない。
     // WhyNot: ほかの variant の控えを手放さない — 同じ集まりの別の場面（奥行きの書き出し）が、まだ作りかけの間に描いている前の控えかもしれない。使わなくなれば sweep が手放す。
     @DontInline
-    def insertEntry(planner: Planner, cache: Cache[a], gen: Int64, f: Scene3d.StaticGroupFields, variant: String, made: a, retire: a -> Unit \ IO): a \ IO =
+    def insertEntry(planner: Planner, cache: Cache[a], gen: Int64, f: Scene3d.StaticGroupFields, variant: String, made: a, provisional: Bool,
+                    retire: a -> Unit \ IO): a \ IO =
         let items = unchecked_cast(f#items as Object);
         let held = Map.getWithDefault(f#name, Nil, Ref.get(cache#entries));
         let removedOnly = isRemovedOnlyChange(f, variant, items, held);
+        let upgraded = List.exists(e -> e#provisional and e#variant == variant and e#items.containsKey(items) and isSameGroup(f, e), held);
         let (usedNow, idle) = List.partition(e -> Array.get(0, e#lastUsed) == gen or e#variant != variant, held);
         List.forEach(e -> retire(e#payload), idle);
-        if (removedOnly) noteSameItemsRebuild(planner, cache, gen, f#name) else noteRebuild(planner, cache, gen, f#name);
+        if (upgraded) () else if (removedOnly) noteSameItemsRebuild(planner, cache, gen, f#name) else noteRebuild(planner, cache, gen, f#name);
         let key: IdentityHashMap[Object, Object] = new IdentityHashMap();
         discard key.put(items, items);
-        let entry = { items = key, removed = f#removed, variant = variant, payload = made, lastUsed = Array#{gen} @ Static };
+        let entry = { items = key, removed = f#removed, variant = variant, payload = made, lastUsed = Array#{gen} @ Static, provisional = provisional };
         Ref.put(Map.insert(f#name, entry :: usedNow, Ref.get(cache#entries)), cache#entries);
         made
 

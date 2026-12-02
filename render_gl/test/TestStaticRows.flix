@@ -762,6 +762,34 @@ mod Render3d.TestStaticRows {
         let g = Scene3d.staticGroup("shared", ("a", at(1.0)) :: ("b", at(2.0)) :: ("c", at(3.0)) :: Nil);
         Assert.assertEq(expected = (2, 0), (builtGl(g)#combinedAway, built(g)#combinedAway))
 
+    /// GL の計画は、前の控えの無い集まりを、2 回以上使う小さな形を繋がない仮の控えで先に描き、次のコマに繋いだ控えへ替えて仮の控えを手放す（替えた後は作らない）。
+    @Test
+    def testGlPlannerDrawsProvisionalBeforeSharedShapes(): Unit \ {Assert, IO} =
+        let mesh = Scene3d.instanceFieldsOf(plainBoxAt(1.0))#mesh;
+        let at = (x: Float64) -> Scene3d.meshInstance(mesh, Mat4.translate(Vec3.v3(x, 0.0, 0.0))) |> Scene3d.withMaterial(materialOf(0.1));
+        let g = Scene3d.staticGroup("shared", ("a", at(1.0)) :: ("b", at(2.0)) :: ("c", at(3.0)) :: Nil);
+        let cache = frozenCache();
+        let builds = Ref.fresh(Static, 0);
+        let retired = Ref.fresh(Static, Nil);
+        let steps = { place = (rows: CarriedRows) -> { Ref.put(Ref.get(builds) + 1, builds); rows#combinedAway },
+                      retire = (made: Int32) -> Ref.put(made :: Ref.get(retired), retired) | countingSteps(builds, _ -> (), 0i64) };
+        let planner = Render3d.ScenePlan.freshGlPlanner(Render3d.DrawMode.Instanced);
+        let drawn = List.range(1, 5) |> List.map(gen -> ensureWith(planner, cache, Int32.toInt64(gen), g, steps));
+        Assert.assertEq(expected = (0 :: 2 :: 2 :: 2 :: Nil, 2, 0 :: Nil), (drawn, Ref.get(builds), Ref.get(retired)))
+
+    /// GL の計画の先に作る宣言（prepareAhead）も仮の控えを作り、描くコマで繋いだ控えへ替える。
+    @Test
+    def testGlPlannerPreparesProvisionalAhead(): Unit \ {Assert, IO} =
+        let mesh = Scene3d.instanceFieldsOf(plainBoxAt(1.0))#mesh;
+        let at = (x: Float64) -> Scene3d.meshInstance(mesh, Mat4.translate(Vec3.v3(x, 0.0, 0.0))) |> Scene3d.withMaterial(materialOf(0.1));
+        let g = Scene3d.staticGroup("shared", ("a", at(1.0)) :: ("b", at(2.0)) :: ("c", at(3.0)) :: Nil);
+        let cache = frozenCache();
+        let steps = { place = (rows: CarriedRows) -> rows#combinedAway | countingSteps(Ref.fresh(Static, 0), _ -> (), 0i64) };
+        let planner = Render3d.ScenePlan.freshGlPlanner(Render3d.DrawMode.Instanced);
+        let ahead = Render3d.StaticRows.prepareAhead(planner, cache, 1i64, g, "", false, sceneOf(Nil), steps);
+        let drawn = List.range(2, 4) |> List.map(gen -> ensureWith(planner, cache, Int32.toInt64(gen), g, steps));
+        Assert.assertEq(expected = (Some(0), 2 :: 2 :: Nil), (ahead, drawn))
+
     /// 集まりの持ち越さない物には、その集まりの tint が毎コマ掛かる（行には入らない）。
     @Test
     def testPerFrameOfTintsNotCarriedItems(): Unit \ {Assert, IO} =
