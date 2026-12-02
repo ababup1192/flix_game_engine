@@ -247,11 +247,12 @@ pub mod Scene3d {
     /// レンダーターゲット）から引く。無い名前は 0（黒・透明）。1 つの材質が読める (名前, 補間) の組は maxMaterialTextures() まで。
     /// maxMipLevels = spec の Tex の絵を読む mip のレベルの数の上限（withMaxMipLevels。既定は上限なし。Lightmap の maxLevels と同じ考え）・
     /// screenAoOnBlend = 半透明でも画面の上の SSAO を受ける（デカールの板。Scene3d.Internal.MaterialFlags で立てる・既定は偽）・
+    /// decal = デカールの板の材質（Scene3d.Internal.MaterialFlags で立てる・既定は偽。不透明の写しがある場面では、写しの前に描かれて写しに入る）・
     /// worldPositionOffset = 頂点シェーダーが world の頂点を動かす量（None なら動かさない。withWind で入れる）。
     pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade],
                                       normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64,
                                       metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64],
-                                      texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool,
+                                      texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, decal = Bool,
                                       occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset],
                                       normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool] }
 
@@ -291,7 +292,7 @@ pub mod Scene3d {
         MaterialData.MaterialData({ spec = spec, params = Map.empty(), cutout = false, emission = None, normalMap = None, wrap = Wrap.Repeat,
                                     blend = false, doubleSided = false, emissionIntensity = 1.0,
                                     metallicRoughness = None, metallicRoughnessShade = None, shaderHash = lazy 0i64, texReads = lazy Nil,
-                                    maxMipLevels = Int32.maxValue(), screenAoOnBlend = false, occlusion = None,
+                                    maxMipLevels = Int32.maxValue(), screenAoOnBlend = false, decal = false, occlusion = None,
                                     cutoutThreshold = defaultCutoutThreshold(), worldPositionOffset = None, normalFlows = None, seesThrough = lazy false } |> withShaderKeys)
 
     /// spec の Tex の絵を読む mip のレベルの数を levels までにする（1 以上に直す。1 なら縮んでも元の絵だけを読む）。

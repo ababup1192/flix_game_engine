@@ -19,7 +19,8 @@ pub mod Decal3d.Internal.Merge {
     def prepare(d: Decal3d.Decal): PreparedDecal =
         let given = Scene3d.materialFieldsOf(d#material);
         let material = (if (given#blend or given#cutout) d#material else Scene3d.withAlphaBlend(true, d#material))
-            |> Scene3d.Internal.MaterialFlags.withScreenAoOnBlend;
+            |> Scene3d.Internal.MaterialFlags.withScreenAoOnBlend
+            |> Scene3d.Internal.MaterialFlags.withDecal;
         let rule = Clip.settingsOf(d);
         { rule = rule, material = material, key = Scene3d.Internal.MaterialKey.fullMaterialKeyOf(Scene3d.materialFieldsOf(material)),
           bounds = Clip.boundsOf(rule#box) }
@@ -48,8 +49,19 @@ pub mod Decal3d.Internal.Merge {
     def placeOnTarget(ds: List[PreparedDecal], f: Scene3d.InstanceFields): (List[Scene3d.Instance3d], Option[String]) =
         match skipReasonOf(f) {
             case Some(reason) => (Nil, skipWarningOf(ds, f, reason))
-            case None         => (bindBoundsOf(f) |> Option.map(tb -> instancesOn(ds, f, tb)) |> Option.getWithDefault(Nil), None)
+            case None         =>
+                let placed = bindBoundsOf(f) |> Option.map(tb -> instancesOn(ds, f, tb)) |> Option.getWithDefault(Nil);
+                (placed, if (List.isEmpty(placed) or not seesThroughOf(f)) None else Some(seeThroughWarningOf(f)))
         }
+
+    /// 的の材質が奥の透ける物（SceneColor・SceneDepthDifference を読む材質）か。
+    def seesThroughOf(f: Scene3d.InstanceFields): Bool =
+        f#material |> Option.exists(m -> force Scene3d.materialFieldsOf(m)#seesThrough)
+
+    // WhyNot: 貼るのを飛ばさない — 板の置き方は的の材質で変わらず、的が替われば（不透明の水面なら）貼った板が見える。知らせるだけにする。
+    def seeThroughWarningOf(f: Scene3d.InstanceFields): String =
+        let name = if (f#name == "") "(名前なし)" else f#name;
+        "@decal-see-through-target decal3d: 奥の透ける材質（水面・ガラス）の的 ${name} に貼った板は、的に塗りつぶされて見えない"
 
     /// 貼らない的の知らせの鍵と、その言い方。
     def skipReasonOf(f: Scene3d.InstanceFields): Option[(String, String)] =

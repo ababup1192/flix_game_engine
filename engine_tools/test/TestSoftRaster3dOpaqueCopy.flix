@@ -47,6 +47,15 @@ mod TestSoftRaster3dOpaqueCopy {
         let img = TestSoftRaster3dSupport.renderOn(side(), sceneOf(wall() ::: (glass() :: Nil)));
         Assert.assertEq(expected = (true, true), (redAt(img, 12) > 200 and greenAt(img, 12) < 20, greenAt(img, 20) > 200 and redAt(img, 20) < 20))
 
+    /// デカールの板は写しの前に塗るので、ガラス越しにも見える（写しの後に塗ると、ガラスは壁の赤を映す）。
+    @Test
+    def testDecalIsSeenThroughTheGlass(): Unit \ {Assert, IO} =
+        let decal = placed(quad(-4.0, 4.0, 0.5, 4.0, 5.9),
+                           Scene3d.Internal.MaterialFlags.withDecal(fill(ShaderDoc.Shade.Solid(Color.rgb(0.0, 0.0, 1.0)), ShaderDoc.Field.Const(1.0)) |> Scene3d.withAlphaBlend(true)));
+        let img = TestSoftRaster3dSupport.renderOn(side(), sceneOf(wall() ::: (decal :: glass() :: Nil)));
+        let blue = Int32.bitwiseAnd(img.getRGB(16, 12), 255);
+        Assert.assertEq(expected = (true, true), (blue > 200, redAt(img, 12) < 20))
+
     /// 写しを読む不透明の板は深度を書く: 手前の不透明の板が隠した所には、後ろのガラスを塗らない。
     @Test
     def testOpaqueInFrontHidesTheGlass(): Unit \ {Assert, IO} =

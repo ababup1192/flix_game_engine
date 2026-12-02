@@ -9,4 +9,10 @@ pub mod Scene3d.Internal.MaterialFlags {
     pub def withScreenAoOnBlend(m: Scene3d.Material3d): Scene3d.Material3d =
         let Scene3d.MaterialData.MaterialData(r) = m;
         Scene3d.MaterialData.MaterialData({ screenAoOnBlend = true | r })
+
+    /// デカールの板の材質（不透明の写しがある場面で、写しの前に描いて写しに入れる）。
+    // WhyNot: screenAoOnBlend を印に流用しない — あれは SSAO の受け方の旗で、デカールの置き場の決めとは別の理由で変わる。
+    pub def withDecal(m: Scene3d.Material3d): Scene3d.Material3d =
+        let Scene3d.MaterialData.MaterialData(r) = m;
+        Scene3d.MaterialData.MaterialData({ decal = true | r })
 }

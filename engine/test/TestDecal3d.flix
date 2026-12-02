@@ -54,6 +54,30 @@ mod TestDecal3d {
             and List.forAll(i -> fieldsOf(i)#material |> Option.exists(m -> Scene3d.materialFieldsOf(m)#screenAoOnBlend), plates);
         Assert.assertTrue(received)
 
+    /// 板の材質には decal の旗が立ち（不透明の写しの前に描く印）、ゲームが作る材質には立たない。鍵は旗の立った材質だけ変わる。
+    @Test
+    def testPlateMaterialIsMarkedAsDecal(): Unit \ Assert =
+        let plates = Decal3d.buildInstances(front() :: Nil, wall() :: Nil);
+        let marked = not List.isEmpty(plates)
+            and List.forAll(i -> fieldsOf(i)#material |> Option.exists(m -> Scene3d.materialFieldsOf(m)#decal), plates);
+        let plain = Scene3d.materialFieldsOf(Scene3d.withAlphaBlend(true, grime()));
+        let flagged = Scene3d.materialFieldsOf(Scene3d.Internal.MaterialFlags.withDecal(Scene3d.withAlphaBlend(true, grime())));
+        Assert.assertEq(expected = (true, false, true),
+                        (marked, plain#decal, Scene3d.Internal.MaterialKey.fullMaterialKeyOf(plain) != Scene3d.Internal.MaterialKey.fullMaterialKeyOf(flagged)))
+
+    def glassTarget(): Scene3d.Instance3d =
+        let behind = ShaderDoc.Field.SceneColor({ chan = ShaderDoc.TexChan.R, refraction = 0.0, dx = ShaderDoc.Field.Const(0.0), dy = ShaderDoc.Field.Const(0.0) });
+        let spec = { name = "see", cycleRate = 0.0, bindings = Nil,
+                     out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid(Color.rgb(0.0, 0.0, 0.0)), alpha = ShaderDoc.Field.Const(1.0) }) };
+        wall() |> Scene3d.withMaterial(Scene3d.material(spec) |> Scene3d.withEmission(ShaderDoc.Shade.Rgb({ r = behind, g = behind, b = behind })))
+
+    /// 奥の透ける材質の的に貼ると、板は貼ったまま 1 行知らせる。ふつうの的では知らせない。
+    @Test
+    def testWarnsOnceForSeeThroughTarget(): Unit \ Assert =
+        let (onGlass, glassWarnings) = Decal3d.Internal.Merge.build(front() :: Nil, glassTarget() :: Nil);
+        let (_, plainWarnings) = Decal3d.Internal.Merge.build(front() :: Nil, wall() :: Nil);
+        Assert.assertEq(expected = (1, 1, 0), (List.length(onGlass), List.length(glassWarnings), List.length(plainWarnings)))
+
     /// ゲームが作る材質は SSAO を受ける旗が立っていない（半透明の物は奥の面の暗さを拾わない）。
     @Test
     def testPlainMaterialDoesNotReceiveScreenAoOnBlend(): Unit \ Assert =
