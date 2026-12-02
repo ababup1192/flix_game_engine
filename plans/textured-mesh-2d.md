@@ -1,6 +1,12 @@
 # 2D の textured mesh（絵を貼った三角形の列）を engine に足す案
 
-状態: 相談中（実装していない）。発端は bench/spine_spike（Spine 形式の立ち絵を Live2D 風に動かす試作）。
+状態: **A 案（PolygonRenderCmd に任意の texture）で S0・S1 済み**（12-02・人が A 案を了承）。S2 以降は未着手。
+発端は bench/spine_spike（Spine 形式の立ち絵を Live2D 風に動かす試作）。
+
+S1 で入れた物: `DrawCmd.PolyTexture`・`PolygonRenderCmd#texture`・`DrawCmd.texturedTriangles`・`Render.texturedPolygon`・
+SoftRaster の塗り（`SoftRaster.Internal.TexturedPolygon`）・キャッシュの鍵と使った絵の一覧・GPU の道では外して 1 回知らせる。
+S4 に回した物: Pass の読みの書き換え（`Render.Internal.PassReads` が多角形の絵の名前を見ない）・ブラウザ書き出しの絵の記録・
+agents-pack の早見表とお題（新しい API の決まり）。
 
 ## 何を足すか
 
