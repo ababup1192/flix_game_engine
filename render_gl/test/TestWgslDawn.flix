@@ -349,7 +349,7 @@ mod TestWgslDawn {
 
     /// 3D の frag・光の式・手書きの面の WGSL の全部（materialFragments ::: sceneFunctions ::: builtinSurfaces）を JVM の中で 1 回だけ組んだ物。
     def sharedFragments(): List[(String, String)] \ IO =
-        fst(TestCorpus.memo("TestWgslDawn.fragments", () -> materialFragments() ::: copyFragments() ::: sceneFunctions() ::: builtinSurfaces()))
+        fst(RenderGlTestCorpus.memo("TestWgslDawn.fragments", () -> materialFragments() ::: copyFragments() ::: sceneFunctions() ::: builtinSurfaces()))
 
     /// 組めなかった物の (名前, 誤り) と、組んだ数。
     // WhyNot: わざと壊した WGSL で誤りを拾えるかをこのテストの中で確かめない — Dawn は誤りを標準エラーにも出し、テストの道具は

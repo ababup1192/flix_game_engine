@@ -13,7 +13,7 @@ mod TestHeadlessRenderFull {
 
     /// UI のフォントのアトラス（4 本のテストと textOnly の毎回で同じ物なので、JVM で 1 回だけ組む）。
     // WhyNot: テストごとに組み直さない — 字のアトラスの焼きが cfg() の呼ぶたびに走り、このファイルの時間の大半だった。
-    def uiAtlas(): FontAtlas \ IO = fst(TestCorpus.memo("TestHeadlessRenderFull.uiAtlas", () -> HeadlessFont.buildUiAtlas(uiTtf(), uiTtf())))
+    def uiAtlas(): FontAtlas \ IO = fst(EngineToolsTestCorpus.memo("TestHeadlessRenderFull.uiAtlas", () -> HeadlessFont.buildUiAtlas(uiTtf(), uiTtf())))
 
     def cfg():HeadlessRender.RenderConfig \ IO =
         { design = { x = 48.0, y = 24.0 }, scale = 1, background = { r = 0.0, g = 0.0, b = 0.0 },

@@ -1,5 +1,5 @@
 // 重い値（字のアトラスなど）を、テストの間で 1 回だけ作って使い回す入れ物。
-mod TestCorpus {
+mod EngineToolsTestCorpus {
     import java.lang.System
     import java.lang.Throwable
     import java.util.concurrent.locks.ReentrantLock
@@ -37,6 +37,6 @@ mod TestCorpus {
         lock.unlock();
         match built {
             case Ok(entry) => entry
-            case Err(why)  => bug!("TestCorpus.memo ${key}: ${why}")
+            case Err(why)  => bug!("EngineToolsTestCorpus.memo ${key}: ${why}")
         }
 }

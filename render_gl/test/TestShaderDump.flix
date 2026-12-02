@@ -137,7 +137,7 @@ mod TestShaderDump {
 
     /// allSources を JVM の中で 1 回だけ組んだ物と、その組んだ時間（ms）。
     def sharedSources(): (List[(String, String)], Int64) \ IO =
-        TestCorpus.memo("TestShaderDump.allSources", () -> allSources())
+        RenderGlTestCorpus.memo("TestShaderDump.allSources", () -> allSources())
 
     def write(dir: String, name: String, text: String): Unit \ IO =
         let file = new File(dir, name);
