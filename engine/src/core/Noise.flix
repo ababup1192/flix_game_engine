@@ -12,22 +12,22 @@ pub mod Noise {
 
     /// hash2 を 0 以上 1 未満の値にしたもの（下 8 bit を捨てた 24 bit を 2^24 で割る）。画素ごとのばらつきの元。
     pub def hash2Unit(x: Int32, y: Int32, seed: Int32): Float64 =
-        toUnit(hash2(x, y, seed))
+        cornerUnit(y, pcg(x + pcg(seed)))
 
     /// 値のノイズ（0..1）。整数の格子点に hash2Unit の値を置き、間を 3x²−2x³ のなめらかな重みでつなぐ。
     /// 格子点の上ではその点の hash2Unit そのものになる。
     pub def value(x: Float64, y: Float64, seed: Int32): Float64 =
         let fx0 = Float64.floor(x);
         let fy0 = Float64.floor(y);
-        let ix = toCell(fx0);
-        let iy = toCell(fy0);
+        let ix = if (fx0 >= -2147483648.0 and fx0 <= 2147483647.0) Float64.truncateToInt32(fx0) else 0;
+        let iy = if (fy0 >= -2147483648.0 and fy0 <= 2147483647.0) Float64.truncateToInt32(fy0) else 0;
         let tx = fade(x - fx0);
         let ty = fade(y - fy0);
         let s = pcg(seed);
         let left = pcg(ix + s);
         let right = pcg(ix + 1 + s);
-        let top = mix(toUnit(pcg(iy + left)), toUnit(pcg(iy + right)), tx);
-        let bottom = mix(toUnit(pcg(iy + 1 + left)), toUnit(pcg(iy + 1 + right)), tx);
+        let top = mix(cornerUnit(iy, left), cornerUnit(iy, right), tx);
+        let bottom = mix(cornerUnit(iy + 1, left), cornerUnit(iy + 1, right), tx);
         mix(top, bottom, ty)
 
     /// value を octaves 枚（1 以上）重ねた noise（0..1）。1 枚ごとに座標を 2 倍・強さを半分にし、強さの合計で割って 0..1 に収める。
@@ -79,23 +79,24 @@ pub mod Noise {
         let s = pcg(seed);
         let left = pcg(ix + s);
         let right = pcg(ix1 + s);
-        let top = mix(toUnit(pcg(iy + left)), toUnit(pcg(iy + right)), tx);
-        let bottom = mix(toUnit(pcg(iy1 + left)), toUnit(pcg(iy1 + right)), tx);
+        let top = mix(cornerUnit(iy, left), cornerUnit(iy, right), tx);
+        let bottom = mix(cornerUnit(iy1, left), cornerUnit(iy1, right), tx);
         mix(top, bottom, ty)
 
     /// セル状のノイズ（0..1）。各セルに 1 つ置いた点のうち、一番近い点までの距離（1 を超えたら 1）。点の上で 0・セルの境で大きい。
     pub def worley(x: Float64, y: Float64, seed: Int32): Float64 =
-        Float64.min(1.0, PortableMath.sqrt(worleyLoop(x, y, toCell(x), toCell(y), seed, 0, 4.0)))
+        Float64.min(1.0, PortableMath.sqrt(worleyLoop(x, y, toCell(x), toCell(y), pcg(seed), pcg(Int32.bitwiseXor(seed, 0x5bd1e995)), 0, 4.0)))
 
-    /// worley の隣 9 セルの走査（i = 0〜8 が左上から右下。best = ここまでの距離の 2 乗の最小）。
-    def worleyLoop(x: Float64, y: Float64, cx: Int32, cy: Int32, seed: Int32, i: Int32, best: Float64): Float64 =
+    /// worley の隣 9 セルの走査（i = 0〜8 が左上から右下。best = ここまでの距離の 2 乗の最小・sx と sy = 点の x と y の hash の seed の段 pcg(seed) と pcg(seed ^ 0x5bd1e995)）。
+    /// セルの点は hash2Unit(gx, gy, seed) と hash2Unit(gx, gy, seed ^ 0x5bd1e995) で、2 つの hash が同じ 1 段目をセルごとに引き直さない。
+    def worleyLoop(x: Float64, y: Float64, cx: Int32, cy: Int32, sx: Int32, sy: Int32, i: Int32, best: Float64): Float64 =
         if (i >= 9) best
         else {
             let gx = cx + Int32.remainder(i, 3) - 1;
             let gy = cy + i / 3 - 1;
-            let dx = Int32.toFloat64(gx) + hash2Unit(gx, gy, seed) - x;
-            let dy = Int32.toFloat64(gy) + hash2Unit(gx, gy, Int32.bitwiseXor(seed, 0x5bd1e995)) - y;
-            worleyLoop(x, y, cx, cy, seed, i + 1, Float64.min(best, dx * dx + dy * dy))
+            let dx = Int32.toFloat64(gx) + cornerUnit(gy, pcg(gx + sx)) - x;
+            let dy = Int32.toFloat64(gy) + cornerUnit(gy, pcg(gx + sy)) - y;
+            worleyLoop(x, y, cx, cy, sx, sy, i + 1, Float64.min(best, dx * dx + dy * dy))
         }
 
     /// buildField で作る場の種類。それぞれ、同じ名前の 1 点版（value・fbm・worley・valueTile・fbmTile）と同じ値を返す。
@@ -233,8 +234,8 @@ pub mod Noise {
             let right = Array.get(i, colRight);
             let l = if (i > 0 and left == Array.get(i - 1, colLeft)) Array.get(i - 1, dstL)
                     else if (i > 0 and left == Array.get(i - 1, colRight)) Array.get(i - 1, dstR)
-                    else toUnit(pcg(row + left));
-            let rt = if (i > 0 and right == Array.get(i - 1, colRight)) Array.get(i - 1, dstR) else toUnit(pcg(row + right));
+                    else cornerUnit(row, left);
+            let rt = if (i > 0 and right == Array.get(i - 1, colRight)) Array.get(i - 1, dstR) else cornerUnit(row, right);
             Array.put(l, i, dstL);
             Array.put(rt, i, dstR);
             cornersInto(dstL, dstR, colLeft, colRight, row, w, i + 1)
@@ -370,7 +371,15 @@ pub mod Noise {
         let word = Int32.bitwiseXor(moved, state) * 277803737;
         Int32.bitwiseXor(Int32.bitwiseAnd(Int32.rightShift(word, 22), 1023), word)
 
-    def toUnit(h: Int32): Float64 =
+    /// pcg(a + b) を 0 以上 1 未満の値にしたもの（下 8 bit を捨てた 24 bit を 2^24 で割る）。pcg と同じ式を 1 つの def に書き下してある。
+    /// WhyNot: toUnit(pcg(a + b)) と 3 つの def に分けない — Flix の def は呼ぶたびに戻り値の入れ物を作り、value 1 回で 4 つの角にこれを通るので、
+    /// ブラウザ版（wasm）の起動の塗りで定数の差が時間に出た。
+    def cornerUnit(a: Int32, b: Int32): Float64 =
+        let state = (a + b) * 747796405 + -1403630843;
+        let shift = Int32.bitwiseAnd(Int32.rightShift(state, 28), 15) + 4;
+        let moved = Int32.bitwiseAnd(Int32.rightShift(state, shift), Int32.leftShift(1, 32 - shift) - 1);
+        let word = Int32.bitwiseXor(moved, state) * 277803737;
+        let h = Int32.bitwiseXor(Int32.bitwiseAnd(Int32.rightShift(word, 22), 1023), word);
         Int32.toFloat64(Int32.bitwiseAnd(Int32.rightShift(h, 8), 16777215)) / 16777216.0
 
     def fade(t: Float64): Float64 = t * t * (3.0 - 2.0 * t)
