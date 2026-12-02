@@ -11,6 +11,12 @@
 `docs/flix-conventions.md`「型の設計」。フェーズ別の秒数は `bin/check-phases <dir>`
 （`--Xbenchmark-phases` はコンパイラ自身のテスト用で、プロジェクトには使えない）。
 
+**重さを調べる口の振り分け**（どれも知らせるだけで門ではない。**直す前に 1 回測り、上位の表を報告に貼る**）:
+
+- JVM（テスト・描き出し・PC 版）: `bin/fge jvm-profile -- <コマンド>`（13 節）
+- ブラウザ版: `bin/fge web-perf --profile`
+- コンパイル: `flix check --top`（14 節）
+
 ---
 
 ## 1. 直す前に通す 3 つの門

@@ -43,8 +43,11 @@ type Result struct {
 	Line  string
 	Used  bool
 	Entry Entry
-	Took  time.Duration
-	Code  int
+	// Prev は同じ門・引数の前の緑（木は問わない）。秒の延びを知らせる比べ用。
+	Prev    Entry
+	HasPrev bool
+	Took    time.Duration
+	Code    int
 }
 
 // SetNoReuse は all の中の noReuse を持つ門を Runner へ覚えさせる。
@@ -196,6 +199,15 @@ func (r *Runner) Run(gates []Gate, note string, extra []string, dryRun bool) int
 	for _, l := range lines {
 		fmt.Fprintln(r.Out, l)
 	}
+	for _, g := range gates {
+		for _, x := range r.Results {
+			if x.ID == g.ID {
+				if note := SlowNote(g, x); note != "" {
+					fmt.Fprintln(r.Out, note)
+				}
+			}
+		}
+	}
 	if len(failed) > 0 {
 		fmt.Fprintf(r.Out, "[verify] 赤: %s\n", strings.Join(failed, " "))
 		return 1
@@ -307,6 +319,11 @@ func (r *Runner) runBatch(batch []Gate, first, total int, extra []string) ([]Res
 		for _, k := range todo {
 			fmt.Fprintf(r.Out, "\n[verify] ---- %s の出力 ----\n%s", batch[k].ID, bufs[k].String())
 			signaled = signaled || sigs[k]
+		}
+	}
+	if r.Ledger != nil {
+		for _, k := range todo {
+			res[k].Prev, res[k].HasPrev = r.Ledger.Latest(batch[k].ID, keys[k])
 		}
 	}
 	if signaled || r.Ledger == nil || !clean {
