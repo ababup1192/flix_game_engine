@@ -239,9 +239,14 @@ pub mod PostStack.Internal.Passes {
         let show = if (f#debugView == DebugView.AmbientOcclusion) Some(ScreenEffects3d.ScreenDebug.AmbientOcclusion) else None;
         match (far, largestAt) {
             case (Some(d), Some(i)) =>
-                withScreenInputsAt(i, Scene3d.screenInputs({ depth = d#name, depthRange = d#range, ambientOcclusion = f#ambientOcclusion, show = show, reflections = match f#quality { case Quality.Low => false case _ => true } }), world)
+                withScreenInputsAt(i, Scene3d.screenInputs({ depth = d#name, depthRange = d#range, ambientOcclusion = f#ambientOcclusion, show = show, reflections = not isLowQuality(f) }), world)
+            // WhyNot: 奥行きの Pass を作らない Low の PostStack でも入力を入れる — 材質の映り込みを環境マップへ戻す印だけを運ぶ（depth は空・ambientOcclusion は None で、描き手は mask を作らない）。
+            case (None, Some(i)) if isLowQuality(f) =>
+                withScreenInputsAt(i, Scene3d.screenInputs({ depth = "", depthRange = 1.0, ambientOcclusion = None, show = None, reflections = false }), world)
             case _                  => world
         }
+
+    def isLowQuality(f: Fields): Bool = match f#quality { case Quality.Low => true case _ => false }
 
     def farEntryOf(far: Option[DepthSource], largest: Option[(Vec2.Vec2, Scene3d.Scene3dCmd)]): Option[Entry] = match (far, largest) {
         case (Some(d), Some(s)) => Some(entryOf(d#name, clearWhite(), depthItemOf(s, 0.0, d#range, true) :: Nil, r32Target()))

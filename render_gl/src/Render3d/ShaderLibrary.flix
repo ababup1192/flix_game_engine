@@ -157,6 +157,7 @@ pub mod Render3d.ShaderLibrary {
     /// 影の pass は既定の一式で描くので鍵が要らない。動かない物の集まりの中の物と、MultiMesh の先頭の物も数える。視錐台で間引く前の全部の物を数える。
     pub def collectionKeysOf(scene: Scene3d.Scene3dCmd): CollectionKeys =
         let v = Render3d.ProgramKey.passVariantOf(scene);
+        let off = Scene3d.Internal.ScreenInputs.reflectionsOff(scene);
         let isDepth = match scene#output {
             case Scene3d.Output.Color    => false
             case Scene3d.Output.Depth(_) => true
@@ -174,7 +175,7 @@ pub mod Render3d.ShaderLibrary {
         });
         (fromPlaced ::: fromMulti) |> List.foldLeft((acc, dm) -> {
             let (d, m) = dm;
-            let kind = Render3d.ScenePlan.kindOf(false, v, d, m);
+            let kind = Render3d.ScenePlan.kindWith(off, false, v, d, m);
             unionCollection(acc, shapeKeys(kind, m#cutout, not List.isEmpty(Scene3d.materialTexReadsOf(m))))
         }, variantKeys(v))
 

@@ -276,7 +276,7 @@ mod TestWgslDawn {
         let kinds = programKinds() |> List.filter(k -> (not k#blend) and (not k#coverage) and (not k#lightmap)) |> List.map(k -> { opaqueCopy = true | k });
         copyVariants() |> List.flatMap(v -> {
             let (name, spec, glow, metal) = v;
-            let m = ShaderGen.Wgsl.compile3dOpaqueCopy(spec, glow, metal, false, 1, true);
+            let m = ShaderGen.Wgsl.compile3dOpaqueCopy(spec, glow, metal, false, 1, true, false);
             kinds |> List.map(k -> ("frag ${name} ${kindLabel(k)}", Render3dWgsl.materialFragmentSource(m, k)))
         })
 

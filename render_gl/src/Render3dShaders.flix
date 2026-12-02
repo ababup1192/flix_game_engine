@@ -759,10 +759,9 @@ pub mod Render3dShaders {
                 let (declEnv, env) = var_("envColor", ShaderAst.vec3Splat(f("0.0")));
                 let readEnv = ifInline(ShaderAst.eq(u(Int.Int, R3dUniform.EnvOn), i(1)),
                                        assign(env, call(Vec3.Vec3, environmentColorAt(), arg(world) :: arg(n) :: arg(base) :: arg(metalRough) :: Nil)));
-                // WhyNot: 1 m の長さを場面の unitsPerMeter から読まない — WebGPU の frag は R3dLight（変種 +pu などの時だけ binding がある）を持たず、GL と長さがずれる。v1 は場面の長さ 1 = 1 m。
+                // WhyNot: 1 m の長さを場面の unitsPerMeter から読まない — WebGPU の frag は R3dLight（変種 +pu などの時だけ binding がある）を持たず、GL と長さがずれる。場面の長さ 1 = 1 m で、ずれる場面は知らせる（ScenePlan.groupScene）。
                 // WhyNot: 辿りを pbrAt の木の中に置かない — 写しを読むのは木の外（環境マップの読みと同じ）。木へは確からしさを掛けた色と、環境に残す割合だけを渡す。
-                let ssrArgs = arg(world) :: arg(n) :: arg(ShaderAst.y(metalRough)) :: arg(u(Mat4.Mat4, R3dUniform.View)) :: arg(u(Mat4.Mat4, R3dUniform.Proj)) ::
-                              arg(f("1.0")) :: Nil;
+                let ssrArgs = arg(world) :: arg(n) :: arg(ShaderAst.y(metalRough)) :: arg(u(Mat4.Mat4, R3dUniform.View)) :: arg(u(Mat4.Mat4, R3dUniform.Proj)) :: Nil;
                 let (declHit, hit) = let_("ssrHit", ShaderAst.callIn(Vec4.Vec4, "sg_ssr", ssrArgs, "sg_ssr", ssrArgs, Nil, false));
                 let (declSsrColor, ssrColor) = let_("ssrColor", mulS(toLinear3(ShaderAst.rgb(hit)), ShaderAst.a(hit)));
                 let (declSsrKeep, ssrKeep) = let_("ssrKeep", ShaderAst.vec3Splat(sub(f("1.0"), ShaderAst.a(hit))));

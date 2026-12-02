@@ -216,6 +216,11 @@ mod Render3d.ScenePlan {
         }, (Map.empty(): Map[Int32, List[a]]), xs);
         Map.foldRightWithKey((_, group, acc) -> List.reverse(group) ::: acc, Nil, byKey)
 
+    /// kindOf の、映り込みを切る場面（reflectionsOff）では材質の ScreenSpace を環境マップへ戻した版。
+    // WhyNot: 切る時に材質の値 m を呼び手へ返さない — プログラムの版（kind）と写しの段だけが変わればよく、材質の値の同一性（cache・鍵）は保つ。
+    pub def kindWith(reflectionsOff: Bool, coverage: Bool, variant: ShaderVariant, d: MeshDraw, m: Scene3d.MaterialFields): ProgramKind =
+        kindOf(coverage, variant, d, if (reflectionsOff) { reflections = Scene3d.Reflections.EnvironmentMap | m } else m)
+
     /// 置いた物 d を材質 m で、場面の変種 variant で描くプログラムの版。法線マップは uv つきの形にだけ当てる。
     pub def kindOf(coverage: Bool, variant: ShaderVariant, d: MeshDraw, m: Scene3d.MaterialFields): ProgramKind =
         let uv = hasUv(d);
@@ -360,7 +365,7 @@ mod Render3d.ScenePlan {
         let groups = groupWith(grouping(planner, tables, outside, wants, coverage, variant, false), instances);
         (groups, MutList.toArray(Static, tables#requests) |> Array.toVector)
 
-    def grouping(planner: Planner, tables: Tables, outside: Scene3d.Instance3d -> Bool, wants: Scene3d.MaterialFields -> Bool, coverage: Bool,
+    pub def grouping(planner: Planner, tables: Tables, outside: Scene3d.Instance3d -> Bool, wants: Scene3d.MaterialFields -> Bool, coverage: Bool,
                  variant: ShaderVariant, reflectionsOff: Bool): Grouping \ IO =
         { planner = planner, tables = tables, outside = outside, wants = wants, coverage = coverage, variant = variant, reflectionsOff = reflectionsOff, cache = new IdentityHashMap() }
 
@@ -371,6 +376,13 @@ mod Render3d.ScenePlan {
         case (Scene3d.Resolution.Native, Scene3d.Output.Color) => samples > 1 and caps#alphaToOne
         case _                                                 => false
     }
+
+    /// 場面の unitsPerMeter が 1 でない時に、映り込みを辿る材質が置いてあれば 1 回知らせる（辿る長さは場面の長さ 1 = 1 m のまま）。
+    def noteSsrUnits(planner: Planner, scene: Scene3d.Scene3dCmd, drawn: List[Scene3d.Instance3d]): Unit \ IO =
+        if (scene#unitsPerMeter == 1.0) ()
+        else if (List.exists(i -> Scene3d.instanceFieldsOf(i)#material |> Option.exists(m -> Scene3d.materialFieldsOf(m)#reflections == Scene3d.Reflections.ScreenSpace), drawn))
+            warnOnce(planner, "@ssr-units", "scene3d: 場面の unitsPerMeter が 1 でない — 映り込みを辿る長さ（歩幅・厚み）は場面の長さ 1 = 1 m のまま")
+        else ()
 
     /// 場面の置いた物を、Output に合わせて batch の候補に分け、影の地図の batch も分ける。
     def groupScene(planner: Planner, tables: Tables, caps: PlanCaps, samples: Int32, cd: (Scene3d.RenderCmd, List[Scene3d.Instance3d])): GroupedScene \ IO =
@@ -389,7 +401,8 @@ mod Render3d.ScenePlan {
                 let solidInstances = List.filter(i -> not Scene3d.isBlendedFields(Scene3d.instanceFieldsOf(i)), drawn);
                 groupWith(grouping(planner, tables, outside, materialWantedIn(mainPass), false, variant, false), solidInstances)
         };
-        let multis = Render3d.MultiMeshPlan.groupedOf(planner, tables, materialWantedIn(mainPass), coverage, variant, scene#multiMeshes);
+        let multis = Render3d.MultiMeshPlan.groupedOf(planner, tables, materialWantedIn(mainPass), coverage, variant, Scene3d.Internal.ScreenInputs.reflectionsOff(scene), scene#multiMeshes);
+        noteSsrUnits(planner, scene, drawn);
         Render3d.MultiMeshPlan.noteSpreadHint(planner, scene);
         { cmd = cmd, mainPass = mainPass, groups = groups, shadowPlans = shadowPlansOf(planner, tables, scene, drawn), multis = multis }
 
@@ -518,14 +531,13 @@ mod Render3d.ScenePlan {
     def plainPlacement(g: Grouping, d: MeshDraw): Placement \ IO =
         { surface = None, handle = -1, key = keySlotOf(g#tables, batchKeyOf(g#planner#drawMode, d, None)), texture = textureSlotOf(g#tables, Nil), needsUv = false }
 
-    def materialPlacement(g: Grouping, d: MeshDraw, m: Scene3d.MaterialFields): Placement \ IO =
+    pub def materialPlacement(g: Grouping, d: MeshDraw, m: Scene3d.MaterialFields): Placement \ IO =
         if (not (g#wants)(m)) plainPlacement(g, d)
         else {
             if (m#reflections == Scene3d.Reflections.ScreenSpace and Option.isEmpty(m#metallicRoughnessShade))
                 warnOnce(g#planner, "@ssr-no-pbr:" + m#spec#name, "scene3d: 材質 '${m#spec#name}' の映り込みは ScreenSpace だが withMetallicRoughness が無い — 映り込みは出ない")
             else ();
-            // WhyNot: 切る時に材質の値 m を替えない — プログラムの版（kind）と写しの段だけが変わればよく、材質の値の同一性（cache・鍵）は保つ。
-            let kind = kindOf(g#coverage, g#variant, d, if (g#reflectionsOff) { reflections = Scene3d.Reflections.EnvironmentMap | m } else m);
+            let kind = kindWith(g#reflectionsOff, g#coverage, g#variant, d, m);
             let names = Scene3d.materialTexReadsOf(m) |> List.map(fst);
             { surface = Some((m, kind)), handle = requestOf(g#tables, m, kind), key = keySlotOf(g#tables, batchKeyOf(g#planner#drawMode, d, Some((m, kind)))),
               texture = textureSlotOf(g#tables, names), needsUv = Option.nonEmpty(m#normalMap) }

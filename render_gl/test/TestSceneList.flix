@@ -550,15 +550,28 @@ mod Render3d.TestSceneList {
     def earlyBatch(handle: Int32, order: Int32, red: Float64, b: MeshBatch): MaterialBatch[MeshBatch] =
         { kind = { opaqueCopy = true, screenReflections = true | plainKind() } | materialBatch(handle, order, red, b) }
 
-    /// 不透明の行は 読まない物 → 映り込みだけを読む物 → 奥が透ける物 の順に並び、段の境が firstCopyRowOf・firstLateCopyRowOf に出る。持ち越した行の範囲もその 3 つを漏れなく 1 回ずつ覆う。
+    def threeStageList(): SceneList \ IO =
+        listWithBlended(Nil, copyBatch(0, 1, 0.1, batchOf(triangle(1.0), 0, 1)) :: earlyBatch(1, 2, 0.2, batchOf(triangle(2.0), 1, 1)) ::
+                             materialBatch(2, 3, 0.3, batchOf(triangle(3.0), 2, 1)) :: Nil, Nil)
+
+    /// 不透明の行は 読まない物 → 映り込みだけを読む物 → 奥が透ける物 の順に並ぶ。
     @Test
     def testEarlyCopyRowsComeBetweenPlainAndLateRows(): Unit \ {Assert, IO} =
-        let list = listWithBlended(Nil, copyBatch(0, 1, 0.1, batchOf(triangle(1.0), 0, 1)) :: earlyBatch(1, 2, 0.2, batchOf(triangle(2.0), 1, 1)) ::
-                                        materialBatch(2, 3, 0.3, batchOf(triangle(3.0), 2, 1)) :: Nil, Nil);
+        Assert.assertEq(expected = 2 :: 1 :: 0 :: Nil, column(threeStageList(), firstInstanceAt))
+
+    /// 段の境は firstCopyRowOf（映り込みだけの頭）・firstLateCopyRowOf（奥が透ける物の頭）・firstBillboardRowOf（不透明の終わり）に出る。
+    @Test
+    def testStageBoundariesAreExposed(): Unit \ {Assert, IO} =
+        let list = threeStageList();
+        Assert.assertEq(expected = (1, 2, 3), (Render3d.SceneList.firstCopyRowOf(list), Render3d.SceneList.firstLateCopyRowOf(list), Render3d.SceneList.firstBillboardRowOf(list)))
+
+    /// 持ち越した行の範囲は、3 つの段を漏れなく 1 回ずつ覆う（読まない行・映り込みだけの行・奥が透ける行）。
+    @Test
+    def testCarriedPartsCoverTheThreeStages(): Unit \ {Assert, IO} =
+        let list = threeStageList();
         let span = (part) -> Render3d.SceneList.carriedSpanOf(part, list);
-        Assert.assertEq(expected = (1, 2, 3, 2 :: 1 :: 0 :: Nil, (0, 1), (1, 2), (2, 3)),
-                        (Render3d.SceneList.firstCopyRowOf(list), Render3d.SceneList.firstLateCopyRowOf(list), Render3d.SceneList.firstBillboardRowOf(list), column(list, firstInstanceAt),
-                         span(Render3d.SceneList.CarriedPart.BeforeCopy), span(Render3d.SceneList.CarriedPart.EarlyCopy), span(Render3d.SceneList.CarriedPart.LateCopy)))
+        Assert.assertEq(expected = ((0, 1), (1, 2), (2, 3)),
+                        (span(Render3d.SceneList.CarriedPart.BeforeCopy), span(Render3d.SceneList.CarriedPart.EarlyCopy), span(Render3d.SceneList.CarriedPart.LateCopy)))
 
     /// 写しを読む不透明の材質の行は、読まない不透明の行の後ろ（ビルボードの前）へ並び、firstCopyRowOf がその頭を指す。それぞれの中の順は変えない。
     @Test

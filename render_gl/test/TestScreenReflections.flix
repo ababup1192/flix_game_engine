@@ -38,11 +38,11 @@ mod Render3d.TestScreenReflections {
 
     def glslFragment(m: Scene3d.MaterialFields): String =
         let kind = kindOf(m);
-        Render3dGlsl.materialFragmentSource(ShaderGen.compile3dOpaqueCopy(m#spec, m#emission, m#metallicRoughnessShade, false, kind#opaqueCopy), kind)
+        Render3dGlsl.materialFragmentSource(ShaderGen.compile3dOpaqueCopy(m#spec, m#emission, m#metallicRoughnessShade, false, kind#opaqueCopy, kind#screenReflections), kind)
 
     def wgslFragment(m: Scene3d.MaterialFields): String =
         let kind = kindOf(m);
-        Render3dWgsl.materialFragmentSource(ShaderGen.Wgsl.compile3dOpaqueCopy(m#spec, m#emission, m#metallicRoughnessShade, false, 1, kind#opaqueCopy), kind)
+        Render3dWgsl.materialFragmentSource(ShaderGen.Wgsl.compile3dOpaqueCopy(m#spec, m#emission, m#metallicRoughnessShade, false, 1, kind#opaqueCopy, kind#screenReflections), kind)
 
     /// 映り込みを辿る材質の GLSL は写しの上で sg_ssr を呼び、確からしさを掛けた色と環境に残す割合を pbrAt へ渡す。辿らない材質は呼ばない。
     @Test
@@ -53,13 +53,49 @@ mod Render3d.TestScreenReflections {
                         (String.contains(substr = "sg_ssr(", wetText), String.contains(substr = "ssrColor", wetText),
                          String.contains(substr = "sg_ssr", dryText), String.contains(substr = "ssrKeep", dryText)))
 
-    /// 辿る式の定数は ScreenEffects3d.Internal の表から出る（歩数・二分・歩幅の伸び）。
+    /// 辿る式は歩数 16・二分 4 回・歩幅の伸び 1.2 倍で組まれる（表の値を字で確かめる。表を替えたらこの期待値も替える）。
     @Test
-    def testGlslTraceUsesTheTable(): Unit \ Assert =
+    def testGlslTraceConstants(): Unit \ Assert =
         let text = glslFragment(wet());
         Assert.assertEq(expected = (true, true, true),
-                        (String.contains(substr = "k < ${ScreenEffects3d.Internal.ssrSteps()};", text), String.contains(substr = "j < ${ScreenEffects3d.Internal.ssrRefineSteps()};", text),
-                         String.contains(substr = "step *= ${ScreenEffects3d.Internal.ssrStrideGrowth()};", text)))
+                        (String.contains(substr = "k < 16;", text), String.contains(substr = "j < 4;", text), String.contains(substr = "stride *= 1.2;", text)))
+
+    /// 奥が透けるだけの材質（映り込みは環境マップ）は写しを読んでも、辿る関数 sg_ssr を字に持たない。
+    @Test
+    def testSeeThroughOnlyMaterialHasNoTraceFunction(): Unit \ Assert =
+        let kind = { opaqueCopy = true | kindOf(dry()) };
+        let text = Render3dGlsl.materialFragmentSource(ShaderGen.compile3dOpaqueCopy(dry()#spec, dry()#emission, dry()#metallicRoughnessShade, false, kind#opaqueCopy, kind#screenReflections), kind);
+        Assert.assertEq(expected = (true, false), (String.contains(substr = "sg_copyRead", text), String.contains(substr = "sg_ssr", text)))
+
+    /// 正射影（proj[3][3] == 1）は辿らず、GLSL も WGSL も早く返す。
+    @Test
+    def testTraceSkipsOrthographicProjection(): Unit \ Assert =
+        Assert.assertEq(expected = (true, true), (String.contains(substr = "proj[3][3] == 1.0", glslFragment(wet())), String.contains(substr = "proj[3][3] == 1.0", wgslFragment(wet()))))
+
+    def planner(): Render3d.ScenePlan.Planner \ IO = Render3d.ScenePlan.freshPlanner(Render3d.DrawMode.Instanced)
+
+    def groupingOf(p: Render3d.ScenePlan.Planner, off: Bool): Render3d.ScenePlan.Grouping \ IO =
+        Render3d.ScenePlan.grouping(p, Render3d.ScenePlan.freshTables(), _ -> false, _ -> true, false, Render3d.ProgramKey.defaultShaderVariant(), off)
+
+    def placedKind(off: Bool): Render3d.ProgramKey.ProgramKind \ IO =
+        match Render3d.ScenePlan.materialPlacement(groupingOf(planner(), off), draw(), wet())#surface {
+            case Some((_, kind)) => kind
+            case None            => kindOf(dry())
+        }
+
+    /// 画質 Low の場面（reflectionsOff）は、材質の置き場所の計画で ScreenSpace を外し（+sr も写しも無い版）、切らない場面は +sr のまま。
+    @Test
+    def testPlacementDropsScreenSpaceWhenOff(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = ((true, true), (false, false)), ((placedKind(false)#screenReflections, placedKind(false)#opaqueCopy), (placedKind(true)#screenReflections, placedKind(true)#opaqueCopy)))
+
+    /// PBR の無い材質に ScreenSpace を付けると、知らせの鍵が控えられ、2 回目の置き場所の計画では出ない（鍵は 1 つだけ）。
+    @Test
+    def testNoPbrWarnsOnce(): Unit \ {Assert, IO} =
+        let p = planner();
+        let g = groupingOf(p, false);
+        // WhyNot: 標準エラーの字を数えない — 同じ JVM で並んで走る試しも System.err を差し替えるので、知らせが別の試しの入れ物へ入って揺れる。
+        discard Render3d.FakeGl.stderrOf(() -> { discard Render3d.ScenePlan.materialPlacement(g, draw(), noPbr()); discard Render3d.ScenePlan.materialPlacement(g, draw(), noPbr()) });
+        Assert.assertEq(expected = Set#{ "@ssr-no-pbr:wet" }, Set.filter(k -> String.startsWith(prefix = "@ssr-no-pbr", k), Ref.get(p#sceneWarnedRef)))
 
     /// WGSL は camera の binding（r3dCamera）を frag に宣言し、textureLoad と textureSampleLevel だけで写しを読む（textureSample は使わない）。
     @Test

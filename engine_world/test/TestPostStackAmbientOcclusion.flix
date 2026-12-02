@@ -89,6 +89,13 @@ mod TestPostStackAmbientOcclusion {
             |> List.filterMap(x -> x) |> List.map(i -> not Scene3d.screenInputsFieldsOf(i)#reflections);
         Assert.assertEq(expected = (true :: Nil, false :: Nil), (offOf(PostStack.Quality.Low), offOf(PostStack.Quality.Medium)))
 
+    /// AO の無い PostStack でも、画質 Low なら一番大きい場面に入力が入り、材質の映り込みを切る。Medium は入れない。
+    @Test
+    def testLowQualityWithoutAmbientOcclusionStillTurnsOffReflections(): Unit \ Assert =
+        let offOf = (q: PostStack.Quality) -> screenInputsIn(built(sceneOf(320.0) :: Nil, PostStack.preset(PostStack.Preset.Neutral) |> PostStack.withQuality(q))#plan, "ps_scene")
+            |> List.filterMap(x -> x) |> List.map(i -> not Scene3d.screenInputsFieldsOf(i)#reflections);
+        Assert.assertEq(expected = (true :: Nil, Nil), (offOf(PostStack.Quality.Low), offOf(PostStack.Quality.Medium)))
+
     // ── post.json ──
 
     @Test

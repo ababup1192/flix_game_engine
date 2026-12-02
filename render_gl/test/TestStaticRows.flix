@@ -631,6 +631,12 @@ mod Render3d.TestStaticRows {
     def testDepthAndColorScenesUseDifferentKeys(): Unit \ Assert =
         Assert.assertFalse(carriedKeyOf(false, sceneOf(Nil)) == carriedKeyOf(false, depthScene()))
 
+    /// 映り込みを切る場面（reflectionsOff）で作る行は、切らない場面と控えの鍵が違う（Medium で作った行を Low で使い回さない）。
+    @Test
+    def testReflectionsOffChangesKey(): Unit \ Assert =
+        let off = { screenInputs = Some(Scene3d.screenInputs({ depth = "", depthRange = 1.0, ambientOcclusion = None, show = None, reflections = false })) | sceneOf(Nil) };
+        Assert.assertFalse(carriedKeyOf(false, sceneOf(Nil)) == carriedKeyOf(false, off))
+
     /// alpha to coverage の版で作る行は、版を聞かない行と控えの鍵が違う。
     @Test
     def testCoverageChangesKey(): Unit \ Assert =

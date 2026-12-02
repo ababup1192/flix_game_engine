@@ -298,7 +298,7 @@ pub mod SoftRaster3d.Internal.Pixel {
         let Mat.Mat(_, _, _, _, _, _, _, ssr) = material;
         if (not ssr) (0.0, 0.0, 0.0, 0.0)
         else match env#copy#ssr {
-            case Some(src) => SoftRaster3d.ScreenReflections.at(src, 1.0, p, n, roughness)
+            case Some(src) => SoftRaster3d.Internal.ScreenReflections.at(src, p, n, roughness)
             case None      => (0.0, 0.0, 0.0, 0.0)
         }
 

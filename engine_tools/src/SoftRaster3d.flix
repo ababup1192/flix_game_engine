@@ -543,7 +543,7 @@ pub mod SoftRaster3d {
         let corner = Vector#{ Vector.get(0, m), Vector.get(5, m), Vector.get(10, m), Vector.get(11, m) };
         let makeCopy = () -> SoftRaster3d.OpaqueCopy.build(lw, lh, base, depth, corner, clampColor, rowFn -> forEachRow(lh, rowFn));
         let frameOf = (copy: ShaderEval.HdrTexture) -> { active = true, right = Camera3d.right(cam), up = Camera3d.up(cam), height = Int32.toFloat64(lh),
-                                                         ssr = if (ssrOn) Some({ copy = copy, view = rowMajorOf(view), p00 = Vector.get(0, m), p11 = Vector.get(5, m), perspective = Vector.get(14, m) == -1.0 }) else None };
+                                                         ssr = if (ssrOn) Some({ copy = copy, view = rowMajorOf(view), proj = m }) else None };
         let blended = rows#blended;
         let copy1 = makeCopy();
         if (hasEarly) {
@@ -722,7 +722,7 @@ pub mod SoftRaster3d {
                               blendedBins = Vector[List[Int32]], base = Array[Float64, Static], depth = Array[Float64, Static] }
 
     /// 写しを読む葉の入力のうち場面ごとに決まる物。active = 写しを持つ描きか・right・up = 目の向きの右と上（長さ 1）・height = 層の高さ（行は下が 0）。
-    type alias CopyFrame = { active = Bool, right = Vec3.Vec3, up = Vec3.Vec3, height = Float64, ssr = Option[SoftRaster3d.ScreenReflections.Source] }
+    type alias CopyFrame = { active = Bool, right = Vec3.Vec3, up = Vec3.Vec3, height = Float64, ssr = Option[SoftRaster3d.Internal.ScreenReflections.Source] }
 
     /// 写しを読む葉の画素ごとの入力（ShaderEval.evalMaterial3MipCopy の引数）。
     type alias CopyInput = { active = Bool, fragX = Float64, fragY = Float64, bendX = Float64, bendY = Float64, viewDistance = Float64, viewY = Float64 }

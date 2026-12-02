@@ -244,21 +244,21 @@ pub mod ShaderGen {
     /// materialOcclusion = metallicRoughness の色の b が材質の AO（Scene3d.hasMaterialOcclusion）で、真なら materialEval の metalRough は vec3（z = AO）・
     /// 偽なら vec2（b は読まない。metalRoughWidth）。metallicRoughness が None なら materialOcclusion は見ない。
     pub def compile3d(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool): MaterialGlsl =
-        compile3dOpaqueCopy(spec, emission, metallicRoughness, materialOcclusion, false)
+        compile3dOpaqueCopy(spec, emission, metallicRoughness, materialOcclusion, false, false)
 
     /// compile3d の、不透明の写し（SceneColor・SceneDepthDifference の元の絵）を読める版。opaqueCopy が真の時だけ、materialEval（と cutout の α）の引数が
     /// `vec2 sg_frag, vec2 sg_bend, vec2 sg_view` の 3 つ増え、写しの絵 `uniform sampler2D uOpaqueCopy` とその矩形 `uniform vec4 uOpaqueCopyFrame` を宣言する。
     /// sg_frag = 画素の位置（gl_FragCoord.xy・左下が原点）・sg_bend = 法線マップの前と後の法線の差を目の空間へ移した xy（法線マップの無い材質は 0）・
     /// sg_view = (目からこの画素までの直線の距離, 目からこの画素への向きの y)。偽なら字は compile3d のまま（葉は 0 と 1000）。
     pub def compile3dOpaqueCopy(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool,
-                                opaqueCopy: Bool): MaterialGlsl =
-        ShaderDoc.Internal.requireNoRectSize(spec, emission, metallicRoughness, compile3dUnchecked(spec, emission, metallicRoughness, materialOcclusion, opaqueCopy))
+                                opaqueCopy: Bool, screenReflections: Bool): MaterialGlsl =
+        ShaderDoc.Internal.requireNoRectSize(spec, emission, metallicRoughness, compile3dUnchecked(spec, emission, metallicRoughness, materialOcclusion, opaqueCopy, screenReflections))
 
     /// 写しを読む材質の materialEval の増える引数（GLSL）。
     def copyParamsGlsl(): String = "vec2 sg_frag, vec2 sg_bend, vec2 sg_view"
 
     def compile3dUnchecked(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool,
-                           opaqueCopy: Bool): MaterialGlsl =
+                           opaqueCopy: Bool, screenReflections: Bool): MaterialGlsl =
         let reads = ShaderDoc.materialTexReads(spec, emission, metallicRoughness);
         let params = ShaderDoc.materialParamNames(spec, emission, metallicRoughness);
         let readsTextures = not List.isEmpty(reads);
@@ -281,7 +281,7 @@ pub mod ShaderGen {
               preludeSource() ::
               (if (readsTextures) blurSourceWith(e -> "textureLod(tex, " + e + ", 0.0)") + texMipSource() else "") ::
               divSource() ::
-              (if (opaqueCopy) copySource() + ssrSource() else "") ::
+              (if (opaqueCopy) copySource() + (if (screenReflections) ssrSource() else "") else "") ::
               "void materialEval(out vec4 albedo, out vec3 emission" + (if (Option.nonEmpty(metallicRoughness)) ", out vec${width} metalRough" else "") +
                   (if (opaqueCopy) ", " + copyParamsGlsl() else "") + ") {\n" ::
               "    vec2 sg_uv = vUv;\n" ::
@@ -414,21 +414,20 @@ pub mod ShaderGen {
         "    ivec2 texel = clamp(ivec2(uv * size), ivec2(0), ivec2(size) - ivec2(1));\n" +
         "    return vec4(uv, length(pv + r * t), seen ? texelFetch(uOpaqueCopy, texel, 0).a : -1.0);\n" +
         "}\n" +
-        "vec4 sg_ssr(vec3 p, vec3 n, float roughness, mat4 view, mat4 proj, float inverseUnits2) {\n" +
+        "vec4 sg_ssr(vec3 p, vec3 n, float roughness, mat4 view, mat4 proj) {\n" +
         "    vec3 pv = (view * vec4(p, 1.0)).xyz;\n" +
         "    vec3 r = reflect(normalize(pv), normalize(mat3(view) * n));\n" +
         "    float away = smoothstep(0.0, ${ScreenEffects3d.Internal.ssrAwayFade()}, -r.z);\n" +
-        "    if (roughness > ${ScreenEffects3d.Internal.ssrMaxRoughness()} || away <= 0.0) return vec4(0.0);\n" +
-        "    float meter = inversesqrt(max(inverseUnits2, 1e-12));\n" +
+        "    if (roughness > ${ScreenEffects3d.Internal.ssrMaxRoughness()} || proj[3][3] == 1.0 || away <= 0.0) return vec4(0.0);\n" +
         "    vec2 size = vec2(textureSize(uOpaqueCopy, 0));\n" +
         "    float t = 0.0;\n" +
-        "    float step = ${ScreenEffects3d.Internal.ssrFirstStride()} * meter;\n" +
+        "    float stride = ${ScreenEffects3d.Internal.ssrFirstStride()};\n" +
         "    for (int k = 0; k < ${ScreenEffects3d.Internal.ssrSteps()}; k++) {\n" +
         "        float prevT = t;\n" +
-        "        t += step;\n" +
+        "        t += stride;\n" +
         "        vec4 probe = sg_ssrProbe(t, pv, r, proj, size);\n" +
         "        if (probe.w < 0.0) return vec4(0.0);\n" +
-        "        if (probe.z > probe.w && probe.w < 60000.0 && probe.z - probe.w < ${ScreenEffects3d.Internal.ssrThickness()} * meter + step) {\n" +
+        "        if (probe.z > probe.w && probe.w < 60000.0 && probe.z - probe.w < ${ScreenEffects3d.Internal.ssrThickness()} + stride) {\n" +
         "            float lo = prevT;\n" +
         "            float hi = t;\n" +
         "            for (int j = 0; j < ${ScreenEffects3d.Internal.ssrRefineSteps()}; j++) {\n" +
@@ -441,7 +440,7 @@ pub mod ShaderGen {
         "            float reach = 1.0 - smoothstep(${ScreenEffects3d.Internal.ssrReachFade()}, 1.0, float(k) / ${ScreenEffects3d.Internal.ssrSteps()}.0);\n" +
         "            return vec4(textureLod(uOpaqueCopy, end.xy, 0.0).rgb, edge * reach * away);\n" +
         "        }\n" +
-        "        step *= ${ScreenEffects3d.Internal.ssrStrideGrowth()};\n" +
+        "        stride *= ${ScreenEffects3d.Internal.ssrStrideGrowth()};\n" +
         "    }\n" +
         "    return vec4(0.0);\n" +
         "}\n"

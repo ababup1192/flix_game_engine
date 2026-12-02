@@ -4,7 +4,7 @@
 pub mod Render3d.MultiMeshPlan {
     use Render3d.{MeshDraw}
     use Render3d.ProgramKey.{ProgramKind, ShaderVariant}
-    use Render3d.ScenePlan.{MaterialRequest, Planner, Tables, kindOf, requestOf, verifiedHandle, warnOnce}
+    use Render3d.ScenePlan.{MaterialRequest, Planner, Tables, kindOf, kindWith, requestOf, verifiedHandle, warnOnce}
 
     /// 材質を聞いた MultiMesh 1 つ。head = 形を原点に置いた 1 体（行の形と材質の版を決める）・surface = 聞いた材質と版（頂点の色で描くなら None）・handle = 聞いた番号（無ければ -1）。
     pub type alias Grouped = { mesh = MultiMesh3d.MultiMesh3d, head = MeshDraw, surface = Option[MaterialRequest], handle = Int32 }
@@ -14,7 +14,7 @@ pub mod Render3d.MultiMeshPlan {
 
     /// 場面の multiMeshes の材質を聞く（0 体の物は外す）。wants = この pass で材質のプログラムを組む材質か（Render3d.ScenePlan の materialWantedIn）。
     /// 半透明を頼まれた物（MultiMesh3d.withMaterial が落とした）と骨の重みを持つ形は、形ごとに 1 回知らせる。
-    pub def groupedOf(planner: Planner, tables: Tables, wants: Scene3d.MaterialFields -> Bool, coverage: Bool, variant: ShaderVariant,
+    pub def groupedOf(planner: Planner, tables: Tables, wants: Scene3d.MaterialFields -> Bool, coverage: Bool, variant: ShaderVariant, reflectionsOff: Bool,
                       multis: List[MultiMesh3d.MultiMesh3d]): List[Grouped] \ IO =
         multis |> List.filter(mm -> MultiMesh3d.countOf(mm) > 0) |> List.map(mm -> {
             let r = MultiMesh3d.fieldsOf(mm);
@@ -22,7 +22,7 @@ pub mod Render3d.MultiMeshPlan {
             noteMisuse(planner, r);
             match r#material |> Option.map(Scene3d.materialFieldsOf) |> Option.filter(wants) {
                 case Some(m) =>
-                    let kind = kindOf(coverage, variant, head, m);
+                    let kind = kindWith(reflectionsOff, coverage, variant, head, m);
                     { mesh = mm, head = head, surface = Some((m, kind)), handle = verifiedHandle(planner, tables, requestOf(tables, m, kind), m, kind) }
                 case None => { mesh = mm, head = head, surface = None, handle = -1 }
             }

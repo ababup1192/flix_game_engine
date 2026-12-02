@@ -60,7 +60,7 @@ mod Render3d.TestOpaqueCopyPass {
 
     def glslFragment(kind: Render3d.ProgramKey.ProgramKind): String =
         let f = glass();
-        Render3dGlsl.materialFragmentSource(ShaderGen.compile3dOpaqueCopy(f#spec, f#emission, f#metallicRoughnessShade, false, kind#opaqueCopy), kind)
+        Render3dGlsl.materialFragmentSource(ShaderGen.compile3dOpaqueCopy(f#spec, f#emission, f#metallicRoughnessShade, false, kind#opaqueCopy, kind#screenReflections), kind)
 
     def indexOfText(needle: String, hay: String): Int32 =
         Option.getWithDefault(-1, String.indexOf(substr = needle, hay))

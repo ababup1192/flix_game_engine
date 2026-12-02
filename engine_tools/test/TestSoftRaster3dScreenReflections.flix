@@ -1,5 +1,6 @@
-// CPU の描き手の映り込みの辿り（SoftRaster3d.ScreenReflections.at）: 壁に当たる・何も無いと当たらない・粗い面と目の方へ戻る線と正射影は辿らない。
+// CPU の描き手の映り込みの辿り（ScreenReflections.at）: 壁に当たる・何も無いと当たらない・粗い面と目の方へ戻る線と正射影は辿らない。
 mod SoftRaster3d.TestSoftRaster3dScreenReflections {
+    use SoftRaster3d.Internal.ScreenReflections
     def identityRows(): Vector[Float64] =
         Vector#{ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 }
 
@@ -15,12 +16,17 @@ mod SoftRaster3d.TestSoftRaster3dScreenReflections {
         let cells = List.range(0, n * n) |> List.flatMap(i -> { let (r, g, b, a) = at(Int32.remainder(i, n), i / n); r :: g :: b :: a :: Nil });
         ShaderEval.hdrTextureOf(n, n, List.toVector(cells))
 
-    def source(wall: Bool, perspective: Bool): SoftRaster3d.ScreenReflections.Source =
-        { copy = copyOf(wall), view = identityRows(), p00 = 1.0, p11 = 1.0, perspective = perspective }
+    /// 透視（clip.w = -z）と正射影（clip.w = 1）の射影の行列（行優先）。
+    def projRows(perspective: Bool): Vector[Float64] =
+        if (perspective) Vector#{ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -1.02, -0.2, 0.0, 0.0, -1.0, 0.0 }
+        else Vector#{ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -0.02, -1.0, 0.0, 0.0, 0.0, 1.0 }
+
+    def source(wall: Bool, perspective: Bool): ScreenReflections.Source =
+        { copy = copyOf(wall), view = identityRows(), proj = projRows(perspective) }
 
     /// 床の点（目の前 2・下 1）の法線を上へ向けた時の (確からしさ, 当たった色の赤)。
-    def floorHit(src: SoftRaster3d.ScreenReflections.Source, roughness: Float64): (Float64, Float64) =
-        let (r, _, _, conf) = SoftRaster3d.ScreenReflections.at(src, 1.0, (0.0, -1.0, -2.0), (0.0, 1.0, 0.0), roughness);
+    def floorHit(src: ScreenReflections.Source, roughness: Float64): (Float64, Float64) =
+        let (r, _, _, conf) = ScreenReflections.at(src, (0.0, -1.0, -2.0), (0.0, 1.0, 0.0), roughness);
         (conf, r)
 
     /// 前の壁に当たり、当たった色（写しの赤）と 0 より大きい確からしさを返す。
@@ -47,6 +53,15 @@ mod SoftRaster3d.TestSoftRaster3dScreenReflections {
     /// 目の方へ戻る線（法線が目へ向く面）は確からしさ 0。
     @Test
     def testRayBackToTheEyeIsNotTraced(): Unit \ Assert =
-        let (_, _, _, conf) = SoftRaster3d.ScreenReflections.at(source(true, true), 1.0, (0.0, 0.0, -2.0), (0.0, 0.0, 1.0), 0.1);
+        let (_, _, _, conf) = ScreenReflections.at(source(true, true), (0.0, 0.0, -2.0), (0.0, 0.0, 1.0), 0.1);
         Assert.assertEq(expected = 0.0, conf)
+
+    def confAt(x: Float64): Float64 =
+        let (_, _, _, conf) = ScreenReflections.at(source(true, true), (x, -1.0, -2.0), (0.0, 1.0, 0.0), 0.1);
+        conf
+
+    /// 画面の外の点から出る反射の線は辿らず、確からしさ 0（端の 1 割の絞りは当たった点の位置が端に近い時に掛かる）。
+    @Test
+    def testRayLeavingTheScreenIsNotTraced(): Unit \ Assert =
+        Assert.assertEq(expected = 0.0, confAt(40.0))
 }

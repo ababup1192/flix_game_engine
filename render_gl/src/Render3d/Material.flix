@@ -597,7 +597,7 @@ mod Render3d.Material {
                 + " — ${Scene3d.maxMaterialTextures()} 組目より後ろは 0 で描く（材質の AO の絵が落ちると AO は 1 − strength の暗さになる）")
         else ();
         let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.maxMaterialTextures(), m#spec, m#emission, m#metallicRoughnessShade);
-        let glsl = ShaderGen.compile3dOpaqueCopy(spec, emission, metallicRoughness, kind#materialOcclusion, kind#opaqueCopy);
+        let glsl = ShaderGen.compile3dOpaqueCopy(spec, emission, metallicRoughness, kind#materialOcclusion, kind#opaqueCopy, kind#screenReflections);
         let label = "scene3d:material" + (if (kind#skinned) ":skin" else "") + (if (kind#uv) ":uv" else "")
             + (if (kind#normalMap) ":nm" else "") + (if (kind#lightmap) ":lm" else "") + (if (kind#blend) ":bl" else "")
             + (if (kind#doubleSided) ":ds" else "") + (if (kind#coverage) ":cov" else "") + (if (kind#metallicRoughness) ":mr" else "") + (if (kind#screenAoOnBlend) ":ab" else "") + (if (kind#materialOcclusion) ":occ" else "") + (if (kind#wind) ":wind" else "")

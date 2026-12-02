@@ -481,11 +481,6 @@
 - 場面の SSAO の mask（mask → 横 → 縦。各回の後で 1/255 に丸める）。
   `pub def maskOf(input: Input): Mask \ IO`
 
-## SoftRaster3d.ScreenReflections — `engine_tools/src/SoftRaster3d/ScreenReflections.flix`
-- 辿る入力。copy = 不透明の写し・view = 目の空間への行列（行優先 16 個）・p00・p11 = 射影の行列の [0][0]・[1][1]・perspective = 透視か（正射影は辿らない）。
-  `pub type alias Source = { copy = ShaderEval.HdrTexture, view = Vector[Float64], p00 = Float64, p11 = Float64, perspective = Bool }`
-- `pub def at(src: Source, meter: Float64, p: (Float64, Float64, Float64), n: (Float64, Float64, Float64), roughness: Float64): (Float64, Float64, Float64, Float64)`
-
 ## SoftRaster3d.ShadowMaps — `engine_tools/src/SoftRaster3d/ShadowMaps.flix`
 - spots（pickLights の後の並び）のうち shadow が Some の最初の 1 本の地図。mapSize が 0 以下なら影を落とさない。
   `pub def shadowOf(instances: List[Placed], spots: List[Scene3d.SpotLight]): SpotShadow \ IO`

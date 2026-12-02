@@ -104,13 +104,14 @@ mod Render3d.StaticRows {
     /// 場面 scene の持ち越した行の決め方の鍵（ensure の variant）。色の場面か奥行きの書き出しか・場面の pass の変種（Render3d.ProgramKey.passVariantOf）・
     /// coverage = cutout を alpha to coverage の版にするか（Render3d.ScenePlan.coverageOf）。
     // WhyNot: 奥行きの書き出しの場面で色の場面の行を使わない — 奥行きの書き出しは cutout でも両面でも風でもない材質を頂点の色の道で描き、変種も既定で、行が違う。
+    // WhyNot: 映り込みを切る場面（reflectionsOff）を鍵から外さない — 切らない場面で作った持ち越しの行は +sr のまま、切る場面で辿り続ける。
     // WhyNot: 奥行きの書き出しの near と range を鍵に入れない — 行には入らず、場面の値で渡す。
     pub def carriedKeyOf(coverage: Bool, scene: Scene3d.Scene3dCmd): String =
         let output = match scene#output {
             case Scene3d.Output.Color    => "color"
             case Scene3d.Output.Depth(_) => "depth"
         };
-        output + Render3d.ProgramKey.variantKeyOf(Render3d.ProgramKey.passVariantOf(scene)) + (if (coverage) "+a2c" else "")
+        output + Render3d.ProgramKey.variantKeyOf(Render3d.ProgramKey.passVariantOf(scene)) + (if (coverage) "+a2c" else "") + (if (Scene3d.Internal.ScreenInputs.reflectionsOff(scene)) "+nossr" else "")
 
     // ── 行を作る ──
 
