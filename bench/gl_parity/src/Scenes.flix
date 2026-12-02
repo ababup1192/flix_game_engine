@@ -9,7 +9,7 @@
 //   4. 時刻は固定値（アニメ無し — 2 回描き出して同じ絵になることが決定性検証の前提）
 mod Scenes {
 
-    use fge::{Camera3d, Color, Decal3d, DrawCmd, Gltf, HeadlessLoad, Light, Mat4, Mesh3d, Model3d, MultiMesh3d, Pose3d, PostProcess, PxSprite, PxSpriteDoc, RawDraw, Render, RenderTarget, RenderUtil, Scene3d, ShaderDoc, Shadow, Skin3d, Texture3d, Num, Vec2, Vec3}
+    use fge::{Camera3d, Color, Decal3d, DrawCmd, Gltf, HeadlessLoad, Light, Mat4, Mesh3d, Model3d, MultiMesh3d, Pose3d, PostProcess, PxSprite, PxSpriteDoc, RawDraw, Render, RenderTarget, RenderUtil, Scene3d, ShaderDoc, Shadow, Skin3d, Texture3d, Num, Vec2, Vec3, Water3d}
 
     // 寸法の権威は整数側 — Float 側を権威にすると Int へ戻す丸めが要る。
     pub def designWi(): Int32 = 320
@@ -61,7 +61,7 @@ mod Scenes {
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
             :: PostScenes.ambientOcclusionSkyFog3d() :: PostScenes.ambientOcclusionBackgroundFog3d() :: PostScenes.ambientOcclusionSkyDepth3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()
-            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: screenReflection3d() :: castShadowsOff3d() :: hashCollide3d() :: Nil
+            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: screenReflection3d() :: water3d() :: castShadowsOff3d() :: hashCollide3d() :: Nil
 
     /// B 段階の scene のうち、違う画素の数に上限を置く物（名前 → 許す画素数）。3D の場面は GL と CPU で三角形の縁の
     /// 画素の取り方と浮動小数の丸めが違い、バイトでは一致しない（docs/backend-parity.md の Shader 面と同じ扱い）。
@@ -182,6 +182,8 @@ mod Scenes {
         // 当たりの境の画素（確からしさ 0.05〜0.95）を結果と独立に数える形は作らず、測った値の約 2.5 倍を上限にした。
         case "opaqueCopyTwoStage3d" => Some(300)
         case "screenReflection3d" => Some(900)
+        // 測った差は 4434 px（最大 ±150・2026-12-02）。水の面が画面の大半を占め、屈折でずらした先の標本と泡の縁の画素が GL と CPU でずれる（散らばった小さな差と岸の 1 行）。
+        case "water3d" => Some(5500)
         case "castShadowsOff3d" => Some(100)
         case "hashCollide3d"   => Some(400)
         case "sameDepthOrder3d" => Some(400)
@@ -2162,6 +2164,34 @@ mod Scenes {
         let loose = parts#wall :: parts#slope :: parts#pond :: wet :: Decal3d.buildInstances(decals, wet :: Nil);
         { name = "opaqueCopyTwoStage3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
             Render.scene3d({ x = 40.0, y = 20.0 }, copyScene(parts, loose, Nil)) :: Nil }
+
+    /// 水の板（Water3d.material の既定値）: 市松の壁の前に、坂の岸（縁に泡）・水を貫く柱・水の中の底。pitch = 目の下向きの角度（0 は水平に近い低い角度）。
+    def waterScene(pitch: Float64, size: Vec2.Vec2): Scene3d.Scene3dCmd =
+        let tex = bumpTexture();
+        let v = Vec3.v3;
+        let wall = shape(List.range(0, 6) |> List.flatMap(i -> List.range(0, 4) |> List.map(j ->
+            facingQuad(-6.0 + 2.0 * Int32.toFloat64(i), -4.0 + 2.0 * Int32.toFloat64(i), -4.0 + 2.0 * Int32.toFloat64(j), -2.0 + 2.0 * Int32.toFloat64(j), 20.0,
+                       if (Int32.remainder(i + j, 2) == 0) c8(230, 230, 230) else c8(40, 60, 160)))));
+        let slope = shape({ points = v(-12.0, -6.0, 2.0) :: v(-12.0, -1.0, 18.0) :: v(12.0, -1.0, 18.0) :: v(12.0, -6.0, 2.0) :: Nil, color = c8(160, 140, 90) } :: Nil);
+        let pillar = shape(boxOf(v(-1.0, -5.0, 11.0), v(-0.2, 0.0, 11.8), c8(200, 80, 60)));
+        let surface = match Mesh3d.fromTexturedPolygons({ points = v(-12.0, -2.2, 2.0) :: v(-12.0, -2.2, 18.0) :: v(12.0, -2.2, 18.0) :: v(12.0, -2.2, 2.0) :: Nil,
+                                                          uvs = { x = 0.0, y = 0.0 } :: { x = 0.0, y = 1.0 } :: { x = 1.0, y = 1.0 } :: { x = 1.0, y = 0.0 } :: Nil,
+                                                          color = c8(255, 255, 255) } :: Nil) {
+            case Ok(mesh) => mesh
+            case Err(e)   => bug!(e)
+        };
+        let settings = { normalTexture = Texture3d.name(tex) | Water3d.defaults() };
+        let water = Scene3d.meshInstance(surface, Mat4.identity()) |> Scene3d.withMaterial(Water3d.material(settings) |> Scene3d.withDoubleSided(true));
+        let lamp = { position = v(1.0, 1.5, 11.0), color = c8(255, 220, 160), intensity = 1.6, range = 30.0 };
+        let base = flatScene(size, 1, wall :: slope :: pillar :: water :: Nil, Nil);
+        let camera = { eye = v(0.0, -0.3, 0.0), pitch = pitch | flatCamera() };
+        { camera = camera, textures = tex :: Nil, pointLights = lamp :: Nil, time = 2.0, environment = { ambient = c8(90, 100, 120) | base#environment } | base }
+
+    /// 水のプリセット（Water3d.material）: 左は水平に近い低い角度・右は上からの角度。底が透け、岸と柱に泡が立ち、灯りと柱が映る。
+    def water3d(): Scene =
+        { name = "water3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 0.0, y = 0.0 }, waterScene(0.0, { x = 104.0, y = 140.0 })) ::
+            Render.scene3d({ x = 108.0, y = 0.0 }, waterScene(0.35, { x = 104.0, y = 140.0 })) :: Nil }
 
     /// 同じ 1 枚の絵を 2 通りの倍率と流れで重ねる板（時刻 0・3.7）と、1 通りを倍率 3 で流す板（時刻 1.3）。
     def normalLayers3d(): Scene =

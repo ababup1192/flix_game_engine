@@ -870,6 +870,29 @@ let wetStone = Scene3d.texturedMaterial("tex3d:cobble", ShaderDoc.FilterMode.Nea
 | `unitsPerMeter` が 1 でない場面 | 辿る長さ（歩幅・厚み）は場面の長さのまま（1 m = 場面の長さ 1）。ずれる場面は 1 回知らせる（`@ssr-units`） |
 | 距離の霧のある場面 | 写しの色は霧を掛けた後の色なので、映り込みにも霧が 1 回掛かり、そこへ床の自分の霧がもう 1 度掛かる（遠くの映り込みが少し霞む） |
 
+## 水（池・運河の板）
+
+池・運河の平らな板を水にする。底が透けて屈折し、深いほど赤から先に抜けて青緑に寄り、岸と柱の根元に泡が立ち、灯りと岸が映る。
+部品は上の 3 節（流れる法線マップ・奥を読む・画面の上の映り込み）で、`Water3d` はそれを Doc の値で組む `engine_world` の入口。
+
+```flix
+// 読み込みで 1 回: Doc を読み、材質を作って Resources に持つ（毎コマ Water3d.material を呼ばない）
+let water = Water3d.loadOr("assets/canal.water.json");           // 無ければ Water3d.defaults()
+let waterMat = Water3d.material(water);
+// 置いた物（staticGroup に入れてよい・毎コマ変わるのは場面の time だけ）
+let canal = Scene3d.meshInstance(waterMesh, Mat4.identity()) |> Scene3d.withMaterial(waterMat);
+// 値をコードで少し替える
+let calm = Water3d.material({ roughness = 0.03 | Water3d.defaults() });
+```
+
+- `Water3d.Settings`（Doc と同じ欄・`docs/water.schema.json`）: `normalTexture`・`flowA`・`flowB`（`Scene3d.NormalLayer`）・`shallowColor`・`deepColor`・`absorption`（色ごと・**線形の量で 1 m あたり**）・`refraction`・`roughness`・`foamWidth`（m）・`foamColor`・`unitsPerMeter`。全部の欄を書かず `{ 欄 = 値 | Water3d.defaults() }` で替える（欄を足しても壊れない。Doc に無い欄は欄ごとに既定値で読む）
+- `Water3d.material` が組む物: 不透明の材質・`withMetallicRoughness(0, roughness)`・`withNormalLayers(normalTexture, flowA, Some(flowB))`・`withReflections(ScreenSpace)`。底の色は `SceneColor` を線形に直して「深さで残る割合 × shallowColor」を掛け、画面の値へ戻して emission に置く。光を当てる色は deepColor × (1 − 残る割合) に岸の泡を重ねる。**写しを読む不透明の材質なので影の地図に入らない**
+- 泡: 縦の深さが `foamWidth` より浅い所に、世界の位置で読んだ雲状の模様で崩した泡が出る（柱の根元も同じ）。`foamWidth = 0` で泡なし
+- 長さ: `SceneDepthDifference` は場面の長さ、Settings は m。`unitsPerMeter` で直す。映り込みの辿りは場面の長さ 1 = 1 m のまま
+- 場面の描き先が Rgba16Float でないと透けと映り込みは弱い（上の「奥を読む」「映らない・弱く映る物」）。Low の PostStack では映り込みが環境マップへ戻る
+- 手書きの Spec で水を組まない・毎コマ法線マップの絵を作らない。形は作らない（今の `ChunkMesh` のような上の面の板に付ける。uv は法線マップを読む向き）
+- gl-parity の `water3d`（低い角度と上からの坂の岸の水・柱・底の市松）で見る
+
 ## デカール（壁・床に血・汚れ・弾痕・標示を貼る）
 
 形を作り直さずに、壁・床・道の上へ薄い板（mesh decal）を貼る（Unreal の mesh decal・Bevy の ForwardDecal と同じ考え）。ゲームが見るのは 3 つ:
