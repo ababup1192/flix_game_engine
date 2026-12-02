@@ -61,7 +61,7 @@ mod Scenes {
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
             :: PostScenes.ambientOcclusionSkyFog3d() :: PostScenes.ambientOcclusionBackgroundFog3d() :: PostScenes.ambientOcclusionSkyDepth3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()
-            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: castShadowsOff3d() :: hashCollide3d() :: Nil
+            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: castShadowsOff3d() :: hashCollide3d() :: Nil
 
     /// B 段階の scene のうち、違う画素の数に上限を置く物（名前 → 許す画素数）。3D の場面は GL と CPU で三角形の縁の
     /// 画素の取り方と浮動小数の丸めが違い、バイトでは一致しない（docs/backend-parity.md の Shader 面と同じ扱い）。
@@ -172,6 +172,7 @@ mod Scenes {
         case "opaqueCopy3d"    => Some(300)
         // Static は opaqueCopy3d と同じ差（205 px）で、持ち越した行を写しの前後に分けても絵は変わらない。
         case "opaqueCopyStatic3d" => Some(300)
+        case "opaqueCopyStaticOnly3d" => Some(300)
         // 測った差は 1713 px（最大 ±157・2026-12-02）。opaqueCopy3d の 205 px に、4 標本の GL と標本なしの CPU の物の縁の差（msaaEdges と同じ種類）が乗る。
         // 写しの後の水の中まで違えば、標本をまとめた色か深度の写し方が違う。
         case "opaqueCopyMsaa3d" => Some(2200)
@@ -2090,6 +2091,13 @@ mod Scenes {
         let group = Scene3d.staticGroup("parity:copy", ("pond", parts#pond) :: ("slope", parts#slope) :: ("floor", parts#floor) :: Nil);
         { name = "opaqueCopyStatic3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
             Render.scene3d({ x = 40.0, y = 20.0 }, copyScene(parts, parts#wall :: parts#pane :: parts#plume :: Nil, group :: Nil)) :: Nil }
+
+    /// 写しを読む物が全部 staticGroup の中にある場面（opaqueCopyStatic3d からガラスと煙を外した形。窓へ直に描くので、持ち越した行だけで写しを作る道を通る）。
+    def opaqueCopyStaticOnly3d(): Scene =
+        let parts = opaqueCopyParts();
+        let group = Scene3d.staticGroup("parity:copy", ("pond", parts#pond) :: ("slope", parts#slope) :: ("floor", parts#floor) :: Nil);
+        { name = "opaqueCopyStaticOnly3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 40.0, y = 20.0 }, copyScene(parts, parts#wall :: Nil, group :: Nil)) :: Nil }
 
     /// opaqueCopy3d の場面を 4 標本の Pass へ描き、窓へ貼る場面（標本つきの色と深度から写しを作る）。
     def opaqueCopyMsaa3d(): Scene =

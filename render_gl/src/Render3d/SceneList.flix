@@ -43,8 +43,9 @@ mod Render3d.SceneList {
         textureOf = String -> Option[Scene3dRenderer.RegisteredTexture] \ IO, flipsTargetV = Bool
     }
 
-    /// 行を作る 1 回の材料。naming = 絵の名前を番号へ引く元・time = 場面の時刻（材質の uTime）・flipsTargetV = Tables の同じ欄。
-    pub type alias Context = { meshes = MeshTable.Table, layouts = MaterialValues.Layouts, naming = MaterialValues.Naming, time = Float64, flipsTargetV = Bool }
+    /// 行を作る 1 回の材料。naming = 絵の名前を番号へ引く元・time = 場面の時刻（材質の uTime）・flipsTargetV = Tables の同じ欄・
+    /// carriedCopy = 場面の持ち越した集まりに写しを読む行があるか（あれば、場面の行にその材質が無くてもデカールの板を写しの前へ集める）。
+    pub type alias Context = { meshes = MeshTable.Table, layouts = MaterialValues.Layouts, naming = MaterialValues.Naming, time = Float64, flipsTargetV = Bool, carriedCopy = Bool }
 
     /// 1 体ごとの値の番号を振り終えた場面の計画 plan を、pass ごとの行の列にする（今は場面の置いた物を描く pass 1 つ）。
     /// 行の形と材質の絵の番号は ctx（plan の場面の contextOf）で振る（GPU には作らない・lastUsed は Tables#gen）。
@@ -62,8 +63,12 @@ mod Render3d.SceneList {
 
     /// contextOf の、場面の絵を引く元 source を作ってある形（source の textureOf は tables#textureOf と同じ物を渡す）。
     pub def contextWith(tables: Tables, source: TextureSource, scene: Scene3d.Scene3dCmd): Context =
-        { meshes = tables#meshes, layouts = tables#layouts, time = scene#time, flipsTargetV = tables#flipsTargetV,
+        { meshes = tables#meshes, layouts = tables#layouts, time = scene#time, flipsTargetV = tables#flipsTargetV, carriedCopy = false,
           naming = { source = source, gpuMip = tables#gpuMip, textures = tables#textures, gen = tables#gen } }
+
+    /// ctx に、場面の持ち越した集まりの行 carried のどれかが写しを読むか（hasCopyRows）を入れた物。
+    pub def withCarriedCopyOf(carried: List[SceneList], ctx: Context): Context =
+        { carriedCopy = List.exists(hasCopyRows, carried) | ctx }
 
     /// 行の種類（欄 0）。VertexColor = 材質の無い骨の無い物・Skinned = 材質の無い骨つきの物・Material = 材質の物（半透明も）・Billboard = 同じ絵の板の並び。
     pub enum SceneRowKind with Eq, ToString {
@@ -140,6 +145,26 @@ mod Render3d.SceneList {
 
     /// 写しを読む材質の行が（視錐台の外の物も含めて）あるか。あれば場面は内側の描き先へ描く。
     pub def hasCopyRows(list: SceneList): Bool = list#firstCopy < list#firstBillboard or list#blendedCopy > 0
+
+    /// hasCopyRows に、場面の持ち越した集まりの行 carried も数える。場面を内側の描き先へ描くか・写しを組むかの判定はこれで 1 か所にそろえる。
+    pub def hasCopyRowsWith(list: SceneList, carried: List[SceneList]): Bool = hasCopyRows(list) or List.exists(hasCopyRows, carried)
+
+    /// needsCopy に、場面の持ち越した集まりの行 carried も数える。
+    pub def needsCopyWith(list: SceneList, carried: List[SceneList]): Bool \ IO = needsCopy(list) or List.exists(needsCopy, carried)
+
+    /// 持ち越した行のどの範囲を流すか。BeforeCopy = 写しを読まない行・AfterCopy = 写しを読む行・Whole = 全部（奥行きの書き出しは写さない）。
+    pub enum CarriedPart {
+        case Whole
+        case BeforeCopy
+        case AfterCopy
+    }
+
+    /// 持ち越した集まりの行 rows のうち part の範囲（頭の行・終わりの前の行）。持ち越した行はビルボードも半透明も持たないので、全部は不透明の行の終わりまで。
+    pub def carriedSpanOf(part: CarriedPart, rows: SceneList): (Int32, Int32) = match part {
+        case CarriedPart.Whole      => (0, firstBillboardRowOf(rows))
+        case CarriedPart.BeforeCopy => (0, firstCopyRowOf(rows))
+        case CarriedPart.AfterCopy  => (firstCopyRowOf(rows), firstBillboardRowOf(rows))
+    }
 
     /// 写しを読む材質の描く物が 1 つでも視錐台の中にあるか（無いコマは写しを作らない）。
     pub def needsCopy(list: SceneList): Bool \ IO =
@@ -221,10 +246,11 @@ mod Render3d.SceneList {
         let opaque = layoutPairsOf(ctx, List.append(plainOpaque, copyOpaque));
         // WhyNot: デカールの板を写しの前に描くため、写しを読む材質のある場面だけ半透明の行の頭へ集める — 無い場面の並びを替えると既存の絵の重なり方が変わる。
         let blendedCopy = List.length(List.filter(d -> d#kind#opaqueCopy, draws#blended));
-        let groupsDecals = not List.isEmpty(copyOpaque) or blendedCopy > 0;
+        let groupsDecals = not List.isEmpty(copyOpaque) or blendedCopy > 0 or ctx#carriedCopy;
         let (decalBlended, otherBlended) = if (groupsDecals) List.partition(d -> d#material#decal, draws#blended) else (Nil, draws#blended);
         let decalPairs = layoutPairsOf(ctx, decalBlended);
-        let blended = List.append(decalPairs, layoutPairsOf(ctx, otherBlended));
+        let laterPairs = layoutPairsOf(ctx, otherBlended);
+        let blended = List.append(decalPairs, laterPairs);
         let both = List.append(opaque, blended);
         let materialTotal = List.sumWith(dl -> Option.getWithDefault(0, Option.map(MaterialValues.valueSizeOf, snd(dl))), both);
         let readTotal = both |> List.sumWith(match (d, l) -> Option.getWithDefault(0, Option.map(x -> MaterialValues.readCountOf(x, d#kind), l)));
@@ -242,7 +268,7 @@ mod Render3d.SceneList {
         runs |> List.forEach(putBillboardRow(list, next, valueCursor, ctx#flipsTargetV, BatchBreak.Billboard));
         // WhyNot: デカールの行と残りの半透明の行で「前の材質の行と同じ付け方」を続けて見ない — 2 つは別々に描き始め、頭の行に旗があるとプログラムを付けずに描く。
         discard List.foldLeft(putMaterialRow(list, next, ctx), None, decalPairs);
-        discard List.foldLeft(putMaterialRow(list, next, ctx), None, List.drop(List.length(decalPairs), blended));
+        discard List.foldLeft(putMaterialRow(list, next, ctx), None, laterPairs);
         list
 
     /// ビルボードの行 1 つ（板の並び）。texture = 貼る絵（None なら絵が見つからない板 1 枚の、描かない行）・

@@ -4,7 +4,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
 
     use Render3d.ProgramKey.{ShaderVariant, variantKeyOf}
     use Render3d.ScenePlan.{ScenePassSpec}
-    use Render3d.SceneList.{SceneList, countAt, textureIdAt, valuesAt}
+    use Render3d.SceneList.{CarriedPart, SceneList, carriedSpanOf, countAt, textureIdAt, valuesAt}
     use Render3d.{WebGpuBillboards, WebGpuMaterials, WebGpuShadows, WebGpuSky, WebGpuStatic}
     use Render3d.WebGpuMaterials.{BoundPipeline}
     use Render3d.WebGpuRows.{MeshBuffers, RowDrawer, drawRows, drawRowsSpan}
@@ -24,8 +24,8 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
     pub def encodeScene(r: Renderer, host: Host, target: SceneTarget, staged: StagedPass, onto: PassTarget): Unit \ IO =
         let list = staged#list;
         let carriedLists = staged#carried |> List.map(c -> c#rows#list);
-        let readsCopy = Render3d.WebGpuRenderer.LitPipelines.isColorPass(staged#spec) and (Render3d.SceneList.hasCopyRows(list) or List.exists(Render3d.SceneList.hasCopyRows, carriedLists));
-        let wanted = readsCopy and (Render3d.SceneList.needsCopy(list) or List.exists(Render3d.SceneList.needsCopy, carriedLists));
+        let readsCopy = Render3d.WebGpuRenderer.LitPipelines.isColorPass(staged#spec) and Render3d.SceneList.hasCopyRowsWith(list, carriedLists);
+        let wanted = readsCopy and Render3d.SceneList.needsCopyWith(list, carriedLists);
         let possible = wanted and Render3d.WebGpuScreenPasses.canCopy(target#format);
         if (not readsCopy) encodePart(r, host, target, staged, onto, ScenePart.Whole)
         else if (not possible) encodePart(r, host, target, staged, onto, ScenePart.Single)
@@ -104,7 +104,14 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
             let (fc, fb, fl, n) = (Render3d.SceneList.firstCopyRowOf(list), Render3d.SceneList.firstBillboardRowOf(list), Render3d.SceneList.firstBlendedRowOf(list), Render3d.SceneList.rowCountOf(list));
             let fd = Render3d.SceneList.firstAfterDecalRowOf(list);
             // Single は持ち越した行の写しを読む行を、写しを読む不透明の行の前に流す（1 つの pass の中なので bind を付け直す）。
-            let carriedAfter = () -> { runCarried(r, host, target, staged, pass, CarriedPart.AfterCopy, None); rebind(); draw(fc, fb) };
+            // bundle を流すと pass の pipeline と bind group が外れるので、mp の控えも付いていない形へ戻す。
+            let carriedAfter = () -> {
+                runCarried(r, host, target, staged, pass, CarriedPart.AfterCopy, None);
+                rebind();
+                Ref.put(BoundPipeline.Unbound, mp#bound);
+                Array.put(-1, 0, mp#groupRow);
+                draw(fc, fb)
+            };
             match part {
                 case ScenePart.Whole   => draw(0, n)
                 case ScenePart.Early   => { draw(0, fc); draw(fb, fl); draw(fl, fd) }
@@ -132,13 +139,6 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         pass.setScissorRect(sx, sy, sw, sh);
         pass
 
-    /// 持ち越した行のどの範囲を流すか。BeforeCopy = 写しを読まない行・AfterCopy = 写しを読む行・Whole = 全部。
-    enum CarriedPart {
-        case Whole
-        case BeforeCopy
-        case AfterCopy
-    }
-
     def carriedCodeOf(part: CarriedPart): String = match part {
         case CarriedPart.Whole      => "w"
         case CarriedPart.BeforeCopy => "b"
@@ -159,15 +159,12 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
         // WhyNot: 鍵に範囲と、写しがあるかを入れずに済ませない — 同じ集まりの写しの前の bundle と後の bundle は積む行が違い、後の bundle は積んだ時の写し（本物か何も無い物）の group を持つ。
         let bundleKey = "color:${targetKey}:${WebGpuPipelines.formatCode(format)}:${samples}:${Render3d.WebGpuRenderer.LitPipelines.passCodeOf(spec)}${variantKeyOf(variant)}:${carriedCodeOf(part)}${copySuffix}";
         let epoch = WebGpuMaterials.textureEpochOf(materials);
-        (if (Render3d.GpuSpans.skipsColorDraws()) Nil else carried) |> List.forEach(c -> WebGpuStatic.runBundle(statics, gpu, Array.get(0, gen), c, bundleKey, sceneGroup, epoch, bundleTarget, (commands, groups) -> {
+        let drawn = carried |> List.filter(c -> { let (first, end) = carriedSpanOf(part, c#rows#list); first < end });
+        (if (Render3d.GpuSpans.skipsColorDraws()) Nil else drawn) |> List.forEach(c -> WebGpuStatic.runBundle(statics, gpu, Array.get(0, gen), c, bundleKey, sceneGroup, epoch, bundleTarget, (commands, groups) -> {
             commands.setVertexBuffer(1, c#instances, 0i64, c#instances.size());
             let mp = materialPassOf(r, target, staged, { base = 0, values = c#values, programs = c#programs, groups = groups, cacheable = false, copy = copy });
             let rows = c#rows#list;
-            let (first, end) = match part {
-                case CarriedPart.Whole      => (0, Render3d.SceneList.rowCountOf(rows))
-                case CarriedPart.BeforeCopy => (0, Render3d.SceneList.firstCopyRowOf(rows))
-                case CarriedPart.AfterCopy  => (Render3d.SceneList.firstCopyRowOf(rows), Render3d.SceneList.firstBillboardRowOf(rows))
-            };
+            let (first, end) = carriedSpanOf(part, rows);
             drawRowsSpan(commands, meshStore, rowDrawerOf(r, host, target, staged, mp), rows, 0, first, end)
         }, pass))
 

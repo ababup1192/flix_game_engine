@@ -590,6 +590,36 @@ mod Render3d.TestSceneList {
         Assert.assertEq(expected = (0, 1 :: 2 :: Nil),
                         (Render3d.SceneList.firstAfterDecalRowOf(list) - Render3d.SceneList.firstBlendedRowOf(list), column(list, firstInstanceAt) |> List.drop(1)))
 
+    /// 写しを読む行が持ち越した集まりにしか無い場面でも、デカールの板の行は半透明の行の頭へ集まる（場面の行に写しを読む材質が無くても）。
+    @Test
+    def testDecalRowsComeFirstWhenOnlyCarriedRowsReadTheCopy(): Unit \ {Assert, IO} =
+        let carried = listWithBlended(Nil, copyBatch(0, 1, 0.1, batchOf(triangle(1.0), 0, 1)) :: Nil, Nil);
+        let ctx = Render3d.SceneList.withCarriedCopyOf(carried :: Nil, Render3d.SceneList.contextOf(freshTables(), sceneOf(Nil)));
+        let list = buildSceneList(ctx, { plain = Nil, skinned = Nil, opaque = materialBatch(0, 1, 0.1, batchOf(triangle(1.0), 0, 1)) :: Nil,
+                                         blended = blendedBatch(1, 2, 0.2, batchOf(triangle(2.0), 1, 1)) :: decalBatch(2, 3, 0.3, batchOf(triangle(3.0), 2, 1)) :: Nil, billboards = Nil });
+        Assert.assertEq(expected = (false, true, 1, 2 :: 1 :: Nil),
+                        (Render3d.SceneList.hasCopyRows(list), Render3d.SceneList.hasCopyRowsWith(list, carried :: Nil),
+                         Render3d.SceneList.firstAfterDecalRowOf(list) - Render3d.SceneList.firstBlendedRowOf(list), column(list, firstInstanceAt) |> List.drop(1)))
+
+    /// 持ち越した行の BeforeCopy と AfterCopy は、不透明の行を重ならず漏れなく 1 回ずつ覆い、Whole はその全部。
+    @Test
+    def testCarriedPartsCoverTheOpaqueRowsExactlyOnce(): Unit \ {Assert, IO} =
+        let list = listWithBlended(batchOf(triangle(1.0), 0, 1) :: Nil, copyBatch(0, 1, 0.1, batchOf(triangle(2.0), 1, 1)) :: materialBatch(1, 2, 0.2, batchOf(triangle(3.0), 2, 1)) ::
+                                        copyBatch(2, 3, 0.3, batchOf(triangle(4.0), 3, 1)) :: Nil, Nil);
+        let before = Render3d.SceneList.carriedSpanOf(Render3d.SceneList.CarriedPart.BeforeCopy, list);
+        let after = Render3d.SceneList.carriedSpanOf(Render3d.SceneList.CarriedPart.AfterCopy, list);
+        let whole = Render3d.SceneList.carriedSpanOf(Render3d.SceneList.CarriedPart.Whole, list);
+        Assert.assertEq(expected = ((0, 2), (2, 4), (0, 4)), (before, after, whole))
+
+    /// 作業の絵の置き場の鍵は、標本つきの描き先の色の形式や中継の大きさが変われば別になる（標本なしとも別）。
+    @Test
+    def testCopyTargetsKeyFollowsTheMsaaSource(): Unit \ Assert =
+        let rgba8 = Some({ format = RenderTarget.Format.Rgba8Unorm, extentW = 100, extentH = 80 });
+        let rgba16 = Some({ format = RenderTarget.Format.Rgba16Float, extentW = 100, extentH = 80 });
+        let wider = Some({ format = RenderTarget.Format.Rgba8Unorm, extentW = 120, extentH = 80 });
+        let keys = Render3d.GlOpaqueCopy.keyOf(60, 40, None) :: Render3d.GlOpaqueCopy.keyOf(60, 40, rgba8) :: Render3d.GlOpaqueCopy.keyOf(60, 40, rgba16) :: Render3d.GlOpaqueCopy.keyOf(60, 40, wider) :: Nil;
+        Assert.assertEq(expected = 4, Set.size(List.toSet(keys)))
+
     /// 半透明の行が無ければ firstBlendedRowOf は行の数と同じ。
     @Test
     def testNoBlendedRowsPointsAtEnd(): Unit \ {Assert, IO} =

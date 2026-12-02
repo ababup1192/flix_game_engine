@@ -670,10 +670,10 @@ pub mod SoftRaster3d {
     /// 置いた物が影の地図に描かれるか（withInstanceCastShadows）。
     def castsShadow(p: Placed): Bool = Scene3d.Internal.Instances.castsShadowFields(p#fields)
 
-    /// 置いた物の材質が奥の透ける読み（SceneColor・SceneDepthDifference）を持つか。持つ物は不透明の物を描き終えた写しを読むので、写しの後に描く。
     /// デカールの板の材質を持つ置いた物か。
     def isDecal(p: Placed): Bool = p#fields#material |> Option.exists(m -> Scene3d.materialFieldsOf(m)#decal)
 
+    /// 置いた物の材質が奥の透ける読み（SceneColor・SceneDepthDifference）を持つか。持つ物は不透明の物を描き終えた写しを読むので、写しの後に描く。
     def seesThrough(p: Placed): Bool = p#fields#material |> Option.exists(m -> force Scene3d.materialFieldsOf(m)#seesThrough)
 
     /// 置いた物の材質が両面（doubleSided）か。

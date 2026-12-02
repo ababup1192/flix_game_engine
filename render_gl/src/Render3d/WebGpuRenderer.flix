@@ -603,7 +603,7 @@ pub mod Render3d.WebGpuRenderer {
         let {shadows = shadowTable | _} = storesOf(r);
         let scene = plan#cmd#scene;
         let source = sourceOf(host#textureOf, scene);
-        let (passes, shadows, instances) = numberInstances(r, host, source, inputs#members, plan, uses);
+        let (passes, shadows, instances) = numberInstances(r, host, source, inputs#members, plan, uses, carried |> List.map(c -> c#rows#list));
         let gen = Array.get(0, genHolder);
         uploadScene(r, host, source, scene, { passes = passes, shadows = shadows, carried = carried });
         let valueBytes = valueBytesOf(passes, shadows);
