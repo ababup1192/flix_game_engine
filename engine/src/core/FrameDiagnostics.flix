@@ -107,6 +107,7 @@ pub mod FrameDiagnostics {
     ///   描き直しが毎コマ続くなら、光の行列が毎コマ変わっている（太陽の向きを毎コマ回す・点光源が動く）
     /// - shadowPasses / shadowPassesSkipped: 点光源の影の面（2d-array の layer 1 枚）のうち、描く pass を積んだ数 / 前のコマと中身が同じなので pass を積まなかった数。
     ///   省いた数が増えないなら、灯りか動く物の値が毎コマ変わっている（骨つきの物・多い MultiMesh が入る面は毎コマ描く）
+    /// - bakedSlots / bakedMovingSlots: ベイクした影を読む場面の点光源の枠のうち、ベイクした値で受ける枠の数 / 灯りの範囲にベイクしていない動く物があり、影の地図も読む枠の数（その場面の枠ごとに 1 コマ 1 回）
     /// - remadeMaterials: 前に組んだ材質と同じ木（ShaderDoc の spec・emission）を、新しく作った木で受けた数（毎コマ出るなら材質を毎コマ作り直している・@material-rebuild-hint）
     /// - remadeGroups: 動かない物の集まり（staticGroup）を、items の値は同じまま作り直した数（withoutItems の組が替わった・@static-group-rebuild-hint。withGroupTint の色だけが替わったコマは作り直さないので数えない）
     /// - instanceKinds: instances の内訳（欄の意味は InstanceKinds）
@@ -115,7 +116,7 @@ pub mod FrameDiagnostics {
         instances = Int32, drawn = Int32, drawCalls = Int32, droppedPointLights = Int32, droppedSpotLights = Int32,
         meshUploads = Int32, meshEvictions = Int32, texture3dUploads = Int32, mipCopies = Int32, materialBuilds = List[ShaderBuild],
         jointUploads = Int32, targetRebuilds = Int32, cpuPhases = List[(String, Int64)], batchBreaks = Scene3dBatchBreaks,
-        billboardRuns = Int32, billboardImages = Int32, shadowMapsReused = Int32, shadowMapsRedrawn = Int32, shadowPasses = Int32, shadowPassesSkipped = Int32,
+        billboardRuns = Int32, billboardImages = Int32, shadowMapsReused = Int32, shadowMapsRedrawn = Int32, shadowPasses = Int32, shadowPassesSkipped = Int32, bakedSlots = Int32, bakedMovingSlots = Int32,
         remadeMaterials = Int32, remadeGroups = Int32, instanceKinds = InstanceKinds
     }
 
@@ -164,7 +165,7 @@ pub mod FrameDiagnostics {
         { instances = 0, drawn = 0, drawCalls = 0, droppedPointLights = 0, droppedSpotLights = 0,
           meshUploads = 0, meshEvictions = 0, texture3dUploads = 0, mipCopies = 0, materialBuilds = Nil,
           jointUploads = 0, targetRebuilds = 0, cpuPhases = Nil, batchBreaks = emptyScene3dBatchBreaks(), billboardRuns = 0, billboardImages = 0,
-          shadowMapsReused = 0, shadowMapsRedrawn = 0, shadowPasses = 0, shadowPassesSkipped = 0, remadeMaterials = 0, remadeGroups = 0, instanceKinds = emptyInstanceKinds() }
+          shadowMapsReused = 0, shadowMapsRedrawn = 0, shadowPasses = 0, shadowPassesSkipped = 0, bakedSlots = 0, bakedMovingSlots = 0, remadeMaterials = 0, remadeGroups = 0, instanceKinds = emptyInstanceKinds() }
 
     /// 上げ直した物と捨てた物の数を 1 行に（どれも 0 なら "-"）。並びは Scene3dCounts の欄の順。
     pub def uploadsText(c: Scene3dCounts): String =
@@ -184,14 +185,14 @@ pub mod FrameDiagnostics {
               texture3dUploads = a_texture3dUploads, mipCopies = a_mipCopies, materialBuilds = a_materialBuilds, jointUploads = a_jointUploads,
               targetRebuilds = a_targetRebuilds, cpuPhases = a_cpuPhases, batchBreaks = a_batchBreaks, billboardRuns = a_billboardRuns,
               billboardImages = a_billboardImages, shadowMapsReused = a_shadowMapsReused, shadowMapsRedrawn = a_shadowMapsRedrawn,
-              shadowPasses = a_shadowPasses, shadowPassesSkipped = a_shadowPassesSkipped,
+              shadowPasses = a_shadowPasses, shadowPassesSkipped = a_shadowPassesSkipped, bakedSlots = a_bakedSlots, bakedMovingSlots = a_bakedMovingSlots,
               remadeMaterials = a_remadeMaterials, remadeGroups = a_remadeGroups, instanceKinds = a_instanceKinds | _ } = a;
         let { instances = b_instances, drawn = b_drawn, drawCalls = b_drawCalls, droppedPointLights = b_droppedPointLights,
               droppedSpotLights = b_droppedSpotLights, meshUploads = b_meshUploads, meshEvictions = b_meshEvictions,
               texture3dUploads = b_texture3dUploads, mipCopies = b_mipCopies, materialBuilds = b_materialBuilds, jointUploads = b_jointUploads,
               targetRebuilds = b_targetRebuilds, cpuPhases = b_cpuPhases, batchBreaks = b_batchBreaks, billboardRuns = b_billboardRuns,
               billboardImages = b_billboardImages, shadowMapsReused = b_shadowMapsReused, shadowMapsRedrawn = b_shadowMapsRedrawn,
-              shadowPasses = b_shadowPasses, shadowPassesSkipped = b_shadowPassesSkipped,
+              shadowPasses = b_shadowPasses, shadowPassesSkipped = b_shadowPassesSkipped, bakedSlots = b_bakedSlots, bakedMovingSlots = b_bakedMovingSlots,
               remadeMaterials = b_remadeMaterials, remadeGroups = b_remadeGroups, instanceKinds = b_instanceKinds | _ } = b;
         let names = List.append(a_cpuPhases, b_cpuPhases) |> List.map(fst) |> List.distinct;
         let total = List.append(a_cpuPhases, b_cpuPhases) |> List.foldLeft((acc, p) -> Map.insertWith((x, y) -> x + y, fst(p), snd(p), acc), Map.empty());
@@ -206,6 +207,7 @@ pub mod FrameDiagnostics {
           billboardRuns = a_billboardRuns + b_billboardRuns, billboardImages = a_billboardImages + b_billboardImages,
           shadowMapsReused = a_shadowMapsReused + b_shadowMapsReused, shadowMapsRedrawn = a_shadowMapsRedrawn + b_shadowMapsRedrawn,
           shadowPasses = a_shadowPasses + b_shadowPasses, shadowPassesSkipped = a_shadowPassesSkipped + b_shadowPassesSkipped,
+          bakedSlots = a_bakedSlots + b_bakedSlots, bakedMovingSlots = a_bakedMovingSlots + b_bakedMovingSlots,
           remadeMaterials = a_remadeMaterials + b_remadeMaterials, remadeGroups = a_remadeGroups + b_remadeGroups,
           instanceKinds = addInstanceKinds(a_instanceKinds, b_instanceKinds) }
 
@@ -291,6 +293,7 @@ pub mod FrameDiagnostics {
             ("billboardRuns", intJson(c#billboardRuns)) :: ("billboardImages", intJson(c#billboardImages)) ::
             ("shadowMapsReused", intJson(c#shadowMapsReused)) :: ("shadowMapsRedrawn", intJson(c#shadowMapsRedrawn)) ::
             ("shadowPasses", intJson(c#shadowPasses)) :: ("shadowPassesSkipped", intJson(c#shadowPassesSkipped)) ::
+            ("bakedSlots", intJson(c#bakedSlots)) :: ("bakedMovingSlots", intJson(c#bakedMovingSlots)) ::
             ("remadeMaterials", intJson(c#remadeMaterials)) :: ("remadeGroups", intJson(c#remadeGroups)) :: Nil)
 
     def intJson(n: Int32): String = Int32.toString(n)

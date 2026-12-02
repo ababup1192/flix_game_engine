@@ -232,7 +232,7 @@ mod Render3d.WebGpuShadows {
 
     /// 変種の場面の R3dLight の値（Render3d.UniformLayout.lightFields の並び）を buf へ詰める: samplings の点光源の影の atlas の値（無ければ全部の slot が −1）と
     /// 場面の 1 / unitsPerMeter²・PS1 風の値・景色の拡散の光（GL の Render3d.Shadow.putPointShadow と Render3d.Light.putLights が渡す値と同じ）。
-    pub def packLightValues(buf: ByteBuffer, scene: Scene3d.Scene3dCmd, samplings: List[Render3d.ShadowMaps.ShadowSampling]): Unit \ IO =
+    pub def packLightValues(buf: ByteBuffer, scene: Scene3d.Scene3dCmd, samplings: List[Render3d.ShadowMaps.ShadowSampling]): (Int32, Int32, List[String]) \ IO =
         let values = samplings |> List.findMap(pointAtlasOf) |> Option.map(a -> Render3d.Shadow.pointShadowUseOf(0, a));
         let o = Render3d.UniformLayout.lightOffsets();
         let at = f -> Render3d.UniformLayout.offsetOf(o, f);
@@ -262,20 +262,23 @@ mod Render3d.WebGpuShadows {
 
     /// 点光源の番号 i ごとの (ベイクした絵の channel（−1 はベイクしていない）, 灯りの範囲にベイクしていない動く物があるか, 0, 0) を uBaked へ詰める。
     // WhyNot: 動く物の有無を灯りの重み（pickPointLights の明るさ）で見ない — channel は灯りの位置だけで決まり、重みで灯りの枠が替わってもベイクした値は同じ。
-    def packBakedValues(buf: ByteBuffer, at: Int32, scene: Scene3d.Scene3dCmd, atlas: Option[Scene3d.PointShadows.Atlas]): Unit \ IO =
+    def packBakedValues(buf: ByteBuffer, at: Int32, scene: Scene3d.Scene3dCmd, atlas: Option[Scene3d.PointShadows.Atlas]): (Int32, Int32, List[String]) \ IO =
         let baked = scene#bakedShadows |> Option.filter(_ -> Option.nonEmpty(atlas));
         let movers = baked |> Option.map(_ -> Scene3d.Internal.Baked.movingCasterBoxesOf(scene)) |> Option.getWithDefault(Nil);
         let lights = atlas |> Option.map(a1 -> a1#lights) |> Option.getWithDefault(Nil);
-        List.range(0, Scene3d.maxPointLights()) |> List.forEach(i -> {
+        List.range(0, Scene3d.maxPointLights()) |> List.foldLeft((acc, i) -> {
             let found = lights |> List.find(l -> l#pointIndex == i);
             let channel = match (baked, found) {
                 case (Some(b), Some(l)) => Scene3d.Internal.Baked.channelOf(b, l#position)
                 case _                  => -1
             };
-            let moving = found |> Option.exists(l -> List.exists(box -> Scene3d.Internal.Baked.isNear(box, l#position, l#range), movers));
+            let near = found |> Option.map(l -> movers |> List.filter(m -> Scene3d.Internal.Baked.isNear(snd(m), l#position, l#range))) |> Option.getWithDefault(Nil);
+            let moving = not List.isEmpty(near);
             let base = at + 16 * i;
-            discard buf.putFloat(base, Int32.toFloat32(channel)).putFloat(base + 4, if (moving) 1.0f32 else 0.0f32).putFloat(base + 8, 0.0f32).putFloat(base + 12, 0.0f32)
-        })
+            discard buf.putFloat(base, Int32.toFloat32(channel)).putFloat(base + 4, if (moving) 1.0f32 else 0.0f32).putFloat(base + 8, 0.0f32).putFloat(base + 12, 0.0f32);
+            let (slots, flagged, names) = acc;
+            if (channel < 0) acc else (slots + 1, flagged + (if (moving) 1 else 0), List.append(names, near |> List.map(fst)) |> List.distinct)
+        }, (0, 0, Nil))
 
     def pointAtlasOf(s: Render3d.ShadowMaps.ShadowSampling): Option[Scene3d.PointShadows.Atlas] = match s {
         case Render3d.ShadowMaps.ShadowSampling.Point(a) => Some(a)

@@ -35,7 +35,7 @@ mod Render3d.Counts {
     pub enum Counter {
         case Instances, Drawn, DrawCalls, DroppedPointLights, DroppedSpotLights,
              MeshUploads, MeshEvictions, Texture3dUploads, MipCopies, JointUploads, TargetRebuilds, BillboardRuns, BillboardImages,
-             ShadowMapsReused, ShadowMapsRedrawn, ShadowPasses, ShadowPassesSkipped, Grouped, GroupedPerFrame, Loose, LooseBatchable, MultiMesh
+             ShadowMapsReused, ShadowMapsRedrawn, ShadowPasses, ShadowPassesSkipped, Grouped, GroupedPerFrame, Loose, LooseBatchable, MultiMesh, BakedSlots, BakedMovingSlots
     }
 
     /// draw call が分かれた理由（FrameDiagnostics.Scene3dBatchBreaks の欄）。並びは countsHolder の添え字（breakSlotOf）。
@@ -83,10 +83,12 @@ mod Render3d.Counts {
         case Counter.Loose              => 25
         case Counter.LooseBatchable     => 26
         case Counter.MultiMesh          => 27
+        case Counter.BakedSlots         => 30
+        case Counter.BakedMovingSlots   => 31
     }
 
     /// countsHolder の長さ。
-    pub def counterSlots(): Int32 = 30
+    pub def counterSlots(): Int32 = 32
 
     def phaseSlotOf(p: Phase): Int32 = match p {
         case Phase.Shadows  => 0
@@ -149,6 +151,7 @@ mod Render3d.Counts {
             billboardRuns = at(Counter.BillboardRuns), billboardImages = at(Counter.BillboardImages),
             shadowMapsReused = at(Counter.ShadowMapsReused), shadowMapsRedrawn = at(Counter.ShadowMapsRedrawn),
             shadowPasses = at(Counter.ShadowPasses), shadowPassesSkipped = at(Counter.ShadowPassesSkipped),
+            bakedSlots = at(Counter.BakedSlots), bakedMovingSlots = at(Counter.BakedMovingSlots),
             remadeMaterials = 0, remadeGroups = 0,
             instanceKinds = { grouped = at(Counter.Grouped), groupedPerFrame = at(Counter.GroupedPerFrame), loose = at(Counter.Loose),
                               looseBatchable = at(Counter.LooseBatchable), multiMesh = at(Counter.MultiMesh) }

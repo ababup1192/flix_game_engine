@@ -171,11 +171,11 @@ pub mod Scene3d.Internal.Baked {
         Option.nonEmpty(Mesh3d.uvs2(f#mesh)) and Option.isEmpty(f#lightmap) and Option.isEmpty(f#pose)
 
     /// 点光源の影の地図に描かれ、ベイクした物でない物の世界の箱（骨つきなど箱を求められない物は None の代わりに無限大の箱）。場面 scene の置いた物とビルボードから。
-    pub def movingCasterBoxesOf(scene: Scene3dCmd): List[Mesh3d.Bounds] =
+    pub def movingCasterBoxesOf(scene: Scene3dCmd): List[(String, Mesh3d.Bounds)] =
         Scene3d.instancesOf(scene) |> List.filterMap(i -> {
             let f = instanceFieldsOf(i);
             if (isBakedFields(f) or not Scene3d.Internal.Instances.castsShadowFields(f)) None
-            else Some(Scene3d.Internal.Instances.worldBoundsOfFields(f) |> Option.getWithDefault(everything()))
+            else Some((f#name, Scene3d.Internal.Instances.worldBoundsOfFields(f) |> Option.getWithDefault(everything())))
         })
 
     def everything(): Mesh3d.Bounds = { min = Vec3.v3(-1.0e30, -1.0e30, -1.0e30), max = Vec3.v3(1.0e30, 1.0e30, 1.0e30) }
