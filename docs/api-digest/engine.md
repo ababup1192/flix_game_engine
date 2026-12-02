@@ -2016,7 +2016,7 @@
 - items をつなぐ計画。keys = items と同じ並びの keysOf の鍵。1 回しか使わない形でつないでよい物を、
   `pub def planFromKeys(keys: Vector[ItemKeys], items: Vector[Scene3d.Instance3d]): Vector[PlanEntry]`
 - mode で繋ぐ計画（planFromKeys の旗を受ける形・keys は同じ mode の keysWith の鍵）。
-  `pub def planFromKeysWith(_mode: CombineMode, keys: Vector[ItemKeys], items: Vector[Scene3d.Instance3d]): Vector[PlanEntry]`
+  `pub def planFromKeysWith(mode: CombineMode, keys: Vector[ItemKeys], items: Vector[Scene3d.Instance3d]): Vector[PlanEntry]`
 - 計画の 1 つの描く物（Combine はここでつなぐ）。
   `pub def instanceOf(e: PlanEntry): Scene3d.Instance3d`
 - mode で繋ぐ時の計画の 1 つの描く物（instanceOf の旗を受ける形）。

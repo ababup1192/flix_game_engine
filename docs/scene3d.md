@@ -650,6 +650,7 @@ let town = Scene3d.staticGroup("town", buildings |> List.map(b -> (b#id, b#insta
   - つなぐ単位: 材質の無い物は 1 つ（tint は頂点の色へ掛けておく）・材質のある物は材質の値（絵の名前・emissionIntensity を含む）ごと。
     GL の描き手（PC の GL・ブラウザの WebGL2）は tint の違いを越えて繋ぐ（物ごとの tint を頂点に持たせる）。WebGPU の描き手は tint ごとに分ける
     （WebGPU で絵つきの小物の tint が物ごとに違うと 1 個ずつの draw に戻る）
+  - GL の描き手は、2 回以上使う形でも小さな物（使う回数 × 形の頂点の数が 4096 以下）は繋ぐ。大きな形を沢山置く時は今までどおり instanced で描く
   - つながない物: lightmap つき・骨の重みのある形・法線マップの材質・半透明。CPU の描き手（比べる描き出しの `build/shots/`・CPU の 1 枚）はつながない（絵は同じ・`make gl-parity` の `staticBatch3d` と `staticBatchInstances3d`）
   - F8 の注釈が指す物の名前（`withName`）は、つないでも場面の値から引くので変わらない
   - 集まりの tint（`withGroupTint`）は毎コマ変えてよい。替えたコマは 1 体ごとの値の色だけを上げ直す（つないだ材質の無い物は中の物の tint だけを頂点の色に掛けておき、集まりの tint は後から掛ける。中の物の tint が白でない時は、前と比べて色がわずかに違いうる。

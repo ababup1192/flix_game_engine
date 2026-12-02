@@ -1,5 +1,5 @@
 // Scene3d.StaticBatch — 3D の場面（Scene3d）の部品。動かない物の集まり（Scene3d.staticGroup）の中で 1 回しか使わない形を、world を頂点へ掛けておいて 1 つの形につなぐ（static batching）。
-// 2 回以上使う形は描き手の instancing（同じ形・同じ材質を 1 回の draw）のまま残す。
+// 2 回以上使う形は描き手の instancing（同じ形・同じ材質を 1 回の draw）のまま残す（描き手が CombineMode の sharedShapes を立てると、使う回数 × 頂点の数が小さい形は繋ぐ）。
 // つなぐ単位: 材質の無い物は 1 つ（tint は頂点の色へ掛けておいて白に・uv は捨てる）・材質のある物は uv の有無・材質の値・tint ごと（tint は置いた物に残す）。
 // 描き手が CombineMode の vertexTints を立てると（GL）、材質のある物も tint の違いを越えて繋ぎ、単位の中の tint が違えば物ごとの線形の tint を頂点に持たせて、置いた物の tint を白にする。
 // WhyNot: 絵つきの材質の tint を頂点の色へ掛けておかない — 絵つきの材質は「絵 × 頂点の色」を sRGB の値で掛けてから線形に直して tint を掛けるので、
@@ -61,7 +61,7 @@ pub mod Scene3d.StaticBatch {
     pub def planFromKeys(keys: Vector[ItemKeys], items: Vector[Scene3d.Instance3d]): Vector[PlanEntry] = planFromKeysWith(plainMode(), keys, items)
 
     /// mode で繋ぐ計画（planFromKeys の旗を受ける形・keys は同じ mode の keysWith の鍵）。
-    pub def planFromKeysWith(_mode: CombineMode, keys: Vector[ItemKeys], items: Vector[Scene3d.Instance3d]): Vector[PlanEntry] = region rc {
+    pub def planFromKeysWith(mode: CombineMode, keys: Vector[ItemKeys], items: Vector[Scene3d.Instance3d]): Vector[PlanEntry] = region rc {
         let fields = Vector.map(Scene3d.instanceFieldsOf, items);
         let shapes = checkedKeysOf(Mesh3d.isSameContent, Vector.zipWith((k, f) -> (Some(k#shape), f#mesh), keys, fields));
         let units = checkedKeysOf(isSameMaterialTree, Vector.zipWith((k, f) -> (k#unit, f#material |> Option.map(Scene3d.materialFieldsOf)), keys, fields));
@@ -70,7 +70,7 @@ pub mod Scene3d.StaticBatch {
         let chunks: MutList[(List[Scene3d.Instance3d], Int32), rc] = MutList.empty(rc);
         let open: MutMap[String, Int32, rc] = MutMap.empty(rc);
         let slots: MutList[Slot, rc] = MutList.empty(rc);
-        Vector.zip(checked, items) |> Vector.forEach(match (k, i) -> placeOne(chunks, open, slots, onceUnitOf(counts, k), i));
+        Vector.zip(checked, items) |> Vector.forEach(match (k, i) -> placeOne(chunks, open, slots, unitToCombineOf(mode, counts, k, i), i));
         MutList.toList(slots) |> List.toVector |> Vector.map(slot -> entryOf(chunks, slot))
     }
 
@@ -106,9 +106,15 @@ pub mod Scene3d.StaticBatch {
         case None    => MutList.push(Slot.Keep(i), slots)
     }
 
-    /// k の形を 1 回しか使わず、つないでよい物なら、その単位の鍵。
-    def onceUnitOf(counts: Map[String, Int32], k: ItemKeys): Option[String] =
-        if (Map.getWithDefault(k#shape, 0, counts) == 1) k#unit else None
+    /// k の形を繋ぐなら（1 回しか使わない・mode の sharedShapes が真なら使う回数 × i の頂点の数が sharedVertices() 以下）、その単位の鍵（つないでよくない物は None）。
+    // WhyNot: sharedShapes でも大きな形を繋がない — 頂点を CPU で写して持つ分が使う回数だけ増え、大きな形を沢山置く集まりは instanced の方が軽い。
+    def unitToCombineOf(mode: CombineMode, counts: Map[String, Int32], k: ItemKeys, i: Scene3d.Instance3d): Option[String] =
+        let uses = Map.getWithDefault(k#shape, 0, counts);
+        let small = mode#sharedShapes and uses * Mesh3d.vertexCount(Scene3d.instanceFieldsOf(i)#mesh) <= sharedVertices();
+        if (uses == 1 or small) k#unit else None
+
+    /// sharedShapes の時に 2 回以上使う形を繋ぐ、使う回数 × 頂点の数の上限（maxVertices の半分）。
+    def sharedVertices(): Int32 = maxVertices() / 2
 
     /// 計画の作りかけの 1 つ。Keep = そのまま描く物・Chunk = つなぐ形の番号（その形の頭の物の場所に置く）。
     enum Slot {

@@ -31,8 +31,8 @@ mod Render3d.ScenePlan {
     /// 旗の無い繋ぎ方の計画の状態（WebGPU の描き手とテスト）。
     pub def freshPlanner(drawMode: DrawMode): Planner \ IO = plannerWith({ vertexTints = false, sharedShapes = false }, drawMode)
 
-    /// GL の描き手の計画の状態（頂点の tint を読む版を持つので、その繋ぎ方の旗を立てる）。
-    pub def freshGlPlanner(drawMode: DrawMode): Planner \ IO = plannerWith({ vertexTints = true, sharedShapes = false }, drawMode)
+    /// GL の描き手の計画の状態（頂点の tint を読む版を持つので tint を越えて繋ぎ、draw の数が CPU に効くので 2 回以上使う小さな形も繋ぐ）。
+    pub def freshGlPlanner(drawMode: DrawMode): Planner \ IO = plannerWith({ vertexTints = true, sharedShapes = true }, drawMode)
 
     def plannerWith(combineMode: Scene3d.StaticBatch.CombineMode, drawMode: DrawMode): Planner \ IO =
         { drawMode = drawMode, combineMode = combineMode, sceneWarnedRef = Ref.fresh(Static, Set.empty()), skinWarnedRef = Ref.fresh(Static, Set.empty()),

@@ -754,6 +754,14 @@ mod Render3d.TestStaticRows {
         let firstOf = (k: Int32) -> (RenderUtil.f32(Vector.get(9 * k, perVertex)), RenderUtil.f32(Vector.get(9 * k + 1, perVertex)), RenderUtil.f32(Vector.get(9 * k + 2, perVertex)));
         Assert.assertEq(expected = Sort.sortStable(tintColumnsOf(separate)), Sort.sortStable(List.range(0, 3) |> List.map(firstOf)))
 
+    /// GL の計画は 2 回以上使う小さな形も繋ぎ、旗の無い計画（WebGPU）は同じ形を instanced のまま残す。
+    @Test
+    def testGlPlannerCombinesSharedSmallShapes(): Unit \ {Assert, IO} =
+        let mesh = Scene3d.instanceFieldsOf(plainBoxAt(1.0))#mesh;
+        let at = (x: Float64) -> Scene3d.meshInstance(mesh, Mat4.translate(Vec3.v3(x, 0.0, 0.0))) |> Scene3d.withMaterial(materialOf(0.1));
+        let g = Scene3d.staticGroup("shared", ("a", at(1.0)) :: ("b", at(2.0)) :: ("c", at(3.0)) :: Nil);
+        Assert.assertEq(expected = (2, 0), (builtGl(g)#combinedAway, built(g)#combinedAway))
+
     /// 集まりの持ち越さない物には、その集まりの tint が毎コマ掛かる（行には入らない）。
     @Test
     def testPerFrameOfTintsNotCarriedItems(): Unit \ {Assert, IO} =

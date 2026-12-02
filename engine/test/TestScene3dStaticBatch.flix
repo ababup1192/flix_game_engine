@@ -309,6 +309,38 @@ mod TestScene3dStaticBatch {
         let f = combinedWith(triAt(1.0, 0.0, half) |> Scene3d.withTint(half) :: plainAt(2.0) :: Nil);
         Assert.assertEq(expected = None, Mesh3d.Internal.vertexTintsOf(f#mesh))
 
+    // ── 2 回以上使う小さな形も繋ぐ（CombineMode の sharedShapes）──
+
+    def sharedMode(): Scene3d.StaticBatch.CombineMode = { vertexTints = false, sharedShapes = true }
+
+    /// 形 mesh を xs の位置に置いた物。
+    def placedAt(mesh: Mesh3d.Mesh3d, xs: List[Float64]): List[Scene3d.Instance3d] =
+        xs |> List.map(x -> Scene3d.meshInstance(mesh, Mat4.translate(Vec3.v3(x, 0.0, 0.0))))
+
+    @Test
+    def testSharedSmallShapeIsCombined(): Unit \ Assert =
+        let items = placedAt(plainMesh(), 1.0 :: 2.0 :: 3.0 :: Nil) ::: plainAt(5.0) :: Nil;
+        Assert.assertEq(expected = "c4" :: Nil, shapeOf(planWith(sharedMode(), items)))
+
+    @Test
+    def testSharedShapeStaysInstancedWithoutTheFlag(): Unit \ Assert =
+        let items = placedAt(plainMesh(), 1.0 :: 2.0 :: 3.0 :: Nil) ::: plainAt(5.0) :: Nil;
+        Assert.assertEq(expected = "1" :: "1" :: "1" :: "1" :: Nil, shapeOf(planWith({ vertexTints = false, sharedShapes = false }, items)))
+
+    /// 使う回数 × 頂点の数が 4096 以下の形は繋ぎ、超える形は繋がない（頂点 1365 × 3 回 = 4095・1368 × 3 回 = 4104）。
+    @Test
+    def testSharedShapeLimitIsUsesTimesVertices(): Unit \ Assert =
+        let mesh = (count: Int32) -> Scene3d.instanceFieldsOf(bigAt(count, 0.0))#mesh;
+        let inside = placedAt(mesh(1365), 1.0 :: 2.0 :: 3.0 :: Nil);
+        let outside = placedAt(mesh(1368), 1.0 :: 2.0 :: 3.0 :: Nil);
+        Assert.assertEq(expected = ("c3" :: Nil, "1" :: "1" :: "1" :: Nil), (shapeOf(planWith(sharedMode(), inside)), shapeOf(planWith(sharedMode(), outside))))
+
+    /// 2 回使う頂点 2046 の形（4092）は繋ぐ。
+    @Test
+    def testSharedShapeUsedTwiceUnderTheLimit(): Unit \ Assert =
+        let mesh = Scene3d.instanceFieldsOf(bigAt(2046, 0.0))#mesh;
+        Assert.assertEq(expected = "c2" :: Nil, shapeOf(planWith(sharedMode(), placedAt(mesh, 1.0 :: 2.0 :: Nil))))
+
     // ── 鍵の同じ違う中身（make hash-collide-check で鍵を絞ると、ここでぶつかる）──
 
     /// 色 k の材質（木が k ごとに違う）。

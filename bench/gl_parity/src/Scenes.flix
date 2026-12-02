@@ -61,7 +61,7 @@ mod Scenes {
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
             :: PostScenes.ambientOcclusionSkyFog3d() :: PostScenes.ambientOcclusionBackgroundFog3d() :: PostScenes.ambientOcclusionSkyDepth3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()
-            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: screenReflection3d() :: water3d() :: water3dFlat() :: castShadowsOff3d() :: hashCollide3d() :: Nil
+            :: staticBatch3d() :: staticBatchInstances3d() :: staticBatchShared3d() :: staticBatchSharedInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: screenReflection3d() :: water3d() :: water3dFlat() :: castShadowsOff3d() :: hashCollide3d() :: Nil
 
     /// B 段階の scene のうち、違う画素の数に上限を置く物（名前 → 許す画素数）。3D の場面は GL と CPU で三角形の縁の
     /// 画素の取り方と浮動小数の丸めが違い、バイトでは一致しない（docs/backend-parity.md の Shader 面と同じ扱い）。
@@ -164,6 +164,9 @@ mod Scenes {
         case "batchKeys3d"     => Some(100)
         case "staticBatch3d"   => Some(100)
         case "staticBatchInstances3d" => Some(100)
+        // 測った差は 32 px（最大 ±6・2026-12-02）。staticBatch3d と同じ許容差にする。
+        case "staticBatchShared3d" => Some(100)
+        case "staticBatchSharedInstances3d" => Some(100)
         case "windSway3d"      => Some(300)
         case "normalLayers3d"  => Some(2400)
         // 測った差は 205 px（最大 ±19・2026-12-02）。違うのは「ずらした先が物の縁にかかるガラスの画素」と「距離が smoothstep の幅の内にある煙の床際の 1 行」で、
@@ -1988,7 +1991,7 @@ mod Scenes {
         else { instances = items, zIndex = 1 | base }
 
     /// GL の絵どうしを 0 px で比べる場面の組（同じ物を違う道で描いて、GL の中で絵が変わらないことを見る）。
-    pub def glPairs(): List[(String, String)] = ("staticBatch3d", "staticBatchInstances3d") :: Nil
+    pub def glPairs(): List[(String, String)] = ("staticBatch3d", "staticBatchInstances3d") :: ("staticBatchShared3d", "staticBatchSharedInstances3d") :: Nil
 
     def staticBatch3d(): Scene =
         { name = "staticBatch3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
@@ -1997,6 +2000,40 @@ mod Scenes {
     def staticBatchInstances3d(): Scene =
         { name = "staticBatchInstances3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
             Render.scene3d({ x = 40.0, y = 20.0 }, staticBatchScene(false)) :: Nil }
+
+    // staticBatchShared3d: 同じ形を何回も使う小さな物（同じ箱を 6 回ずつ違う tint で置いた頂点の色の物と絵つきの物・同じタイル 64 枚の床）を staticGroup に入れ、
+    // 影を落とすスポットで箱の影を床に落とす。GL は使う回数 × 頂点の数が小さい形も繋ぎ（S2）、CPU はつながない。
+    // staticBatchSharedInstances3d: 同じ物を instances に置く（GL もつながない）。GL どうしを 0 px で比べる。
+
+    def staticBatchSharedItems(tex: Texture3d.Texture3d): List[Scene3d.Instance3d] =
+        let material = Scene3d.texturedMaterial(Texture3d.name(tex), ShaderDoc.FilterMode.Nearest);
+        let tints = c8(255, 255, 255) :: c8(255, 200, 160) :: c8(170, 210, 255) :: c8(200, 255, 170) :: c8(255, 170, 220) :: c8(230, 230, 150) :: Nil;
+        let plainBox = staticBox(0.9, 1.2, 0.9, { r = 0.8, g = 0.7, b = 0.5 });
+        let texturedBox = Mesh3d.withBoxUvs(0.5, staticBox(0.8, 0.8, 0.8, { r = 1.0, g = 1.0, b = 1.0 }));
+        let tile = Mesh3d.fromPolygons(upQuad(-1.0, 1.0, -1.0, 1.0, 0.0, c8(200, 200, 200)) :: Nil);
+        let tintAt = (k: Int32) -> List.nth(Int32.remainder(k, 6), tints) |> Option.getWithDefault(c8(255, 255, 255));
+        let boxAt = (k: Int32, mesh: Mesh3d.Mesh3d, z: Float64) ->
+            Scene3d.meshInstance(mesh, Mat4.mul(Mat4.translate(Vec3.v3(Int32.toFloat64(k) * 1.5 - 3.75, -1.4, z)), Mat4.rotateY(0.4 * Int32.toFloat64(k))));
+        let plain = List.range(0, 6) |> List.map(k -> boxAt(k, plainBox, 8.5) |> Scene3d.withTint(tintAt(k)));
+        let textured = List.range(0, 6) |> List.map(k -> boxAt(k, texturedBox, 11.0) |> Scene3d.withMaterial(material) |> Scene3d.withTint(tintAt(k + 2)));
+        let tiles = List.range(0, 64) |> List.map(k ->
+            Scene3d.meshInstance(tile, Mat4.translate(Vec3.v3(Int32.toFloat64(Int32.remainder(k, 8)) * 2.0 - 7.0, -2.0, Int32.toFloat64(k / 8) * 2.0 + 3.0))));
+        plain ::: textured ::: tiles
+
+    def staticBatchSharedScene(grouped: Bool): Scene3d.Scene3dCmd =
+        let tex = parityTexture();
+        let items = staticBatchSharedItems(tex);
+        let base = { textures = tex :: Nil | shadowScene(false) };
+        if (grouped) { groups = Scene3d.staticGroup("parity:shared", List.mapWithIndex((i, it) -> (Int32.toString(i), it), items)) :: Nil, instances = Nil | base }
+        else { instances = items | base }
+
+    def staticBatchShared3d(): Scene =
+        { name = "staticBatchShared3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 80.0, y = 0.0 }, staticBatchSharedScene(true)) :: Nil }
+
+    def staticBatchSharedInstances3d(): Scene =
+        { name = "staticBatchSharedInstances3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 80.0, y = 0.0 }, staticBatchSharedScene(false)) :: Nil }
 
     // ── 風で揺らす材質（Scene3d.withWind → GL・WebGPU は頂点シェーダー・CPU は Scene3d.windOffsetAt）。B 段階 ──
     // 同じ草の場面を 3 つの時刻（0・0.6・1.3 秒）で横に並べる。草の板は根元（形の y = 0）が地面に付き、上ほど +x へ揺れる。
