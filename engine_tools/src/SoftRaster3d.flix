@@ -550,7 +550,7 @@ pub mod SoftRaster3d {
             let frame1 = frameOf(copy1);
             let early = { lw = lw, tris = earlyTris, bins = earlyBins, inks = rows#inks,
                           blended = { tris = decalTris, env = { copy = frame1 | blended#env }, glassEnv = { copy = frame1 | blended#glassEnv } | blended },
-                          blendedBins = decalBins, base = base, depth = depth };
+                          blendedBins = decalBins, base = base, depth = depth, commitDepth = true };
             forEachRow(lh, renderSeeRow(early, LayerOut.Rgba(base)))
         } else ();
         let copy2 = if (hasEarly) makeCopy() else copy1;
@@ -558,7 +558,7 @@ pub mod SoftRaster3d {
         let see = { lw = lw, tris = seeTris, bins = seeBins, inks = rows#inks,
                     blended = { mats = matsWithCopy(textures, materialTextures, numbered, blended#mats, copy2), env = { copy = frame | blended#env },
                                 glassEnv = { copy = frame | blended#glassEnv } | blended },
-                    blendedBins = rows#blendedBins, base = base, depth = depth };
+                    blendedBins = rows#blendedBins, base = base, depth = depth, commitDepth = false };
         forEachRow(lh, renderSeeRow(see, out))
 
     /// 行 y の 2 段目: 1 段目の色と奥行きの上へ、写しを読む不透明の物を手前のものだけ塗り（深度を書く）、半透明の物を重ねる。
@@ -599,8 +599,8 @@ pub mod SoftRaster3d {
             } else ()
         });
         Vector.get(y, rows#blendedBins) |> List.forEach(ti -> SoftRaster3d.Blended.blendRow(lw, y, blended, ti, depth, rgba));
-        // 次の段が読む深度を、全層の深度へ書き戻す（行ごとに独立）。
-        List.range(0, lw) |> List.forEach(x -> Array.put(Array.get(x, depth), y * lw + x, rows#depth));
+        // WhyNot: 最後の段は深度を書き戻さない — 読む段が無く、行ごとに lw 回の書き込みが無駄になる。
+        if (rows#commitDepth) List.range(0, lw) |> List.forEach(x -> Array.put(Array.get(x, depth), y * lw + x, rows#depth)) else ();
         List.range(0, lw) |> List.forEach(x ->
             putLayer(out, y * lw + x, Array.get(x * 4, rgba), Array.get(x * 4 + 1, rgba), Array.get(x * 4 + 2, rgba), Array.get(x * 4 + 3, rgba)))
     }
@@ -719,7 +719,7 @@ pub mod SoftRaster3d {
     /// 写しの後に塗る物の材料（写しを読む不透明の物と半透明の物）。base = 写しの前の層（1 画素に r, g, b, α の 4 つ・上が 0 の行）・depth = 写しの前の奥行き（NDC・何も覆わない画素は 2）。
     /// blended の mats は写しを読む材質を写しつきで組み直した物・blended の env と glassEnv は写しの入力を持つ。
     type alias SeeShading = { lw = Int32, tris = Vector[Tri], bins = Vector[List[Int32]], inks = Vector[Ink], blended = SoftRaster3d.Blended.BlendedShading,
-                              blendedBins = Vector[List[Int32]], base = Array[Float64, Static], depth = Array[Float64, Static] }
+                              blendedBins = Vector[List[Int32]], base = Array[Float64, Static], depth = Array[Float64, Static], commitDepth = Bool }
 
     /// 写しを読む葉の入力のうち場面ごとに決まる物。active = 写しを持つ描きか・right・up = 目の向きの右と上（長さ 1）・height = 層の高さ（行は下が 0）。
     type alias CopyFrame = { active = Bool, right = Vec3.Vec3, up = Vec3.Vec3, height = Float64, ssr = Option[SoftRaster3d.Internal.ScreenReflections.Source] }

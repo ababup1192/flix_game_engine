@@ -462,7 +462,7 @@ pub mod DrawHash {
             // WhyNot: 流れの無い材質に何も書かない — 欄を足す前の材質の鍵の字を保つ。時刻は場面の鍵が書くので、ここは scroll を含む時刻 0 の値の並びを書く。
             normalFlows |> Option.forEach(_ -> { out.writeByte(0x46); Scene3d.Internal.NormalLayers.keyOf(Scene3d.materialFieldsOf(m)) |> List.forEach(putF(out)) });
             // WhyNot: 環境マップの時に何も書かない — 欄を足す前の材質の鍵の字を保つ。
-            if (reflections == Scene3d.Reflections.ScreenSpace) out.writeByte(0x53) else ()
+            if (reflections == Scene3d.Reflections.ScreenSpace and Option.nonEmpty(metallicRoughnessShade)) out.writeByte(0x53) else ()
     }
 
     /// Shade を 1 枚の Spec の Out に包む（JSON に書く口が Spec にしか無いため）。

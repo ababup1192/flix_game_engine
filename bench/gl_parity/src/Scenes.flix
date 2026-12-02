@@ -178,10 +178,10 @@ mod Scenes {
         case "opaqueCopyMsaa3d" => Some(2200)
         // 測った差は 191 px（最大 ±19・2026-12-02）。デカールを写しの前に描かないと水越しの赤い板が消えて、板の面積（千 px 以上）が違う。
         case "opaqueCopyDecal3d" => Some(500)
-        // 測った差は opaqueCopyTwoStage3d が 169 px（最大 ±92）・screenReflection3d が 586 px（最大 ±6・2026-12-02）。写しの 2 段目と反射の線の当たりが無いと、床の映り込みか水の中の床が丸ごと違って桁が変わる。
+        // 測った差は opaqueCopyTwoStage3d が 169 px（最大 ±92）・screenReflection3d が 579 px（最大 ±6・2026-12-02）。写しの 2 段目と反射の線の当たりが無いと、床の映り込みか水の中の床が丸ごと違って桁が変わる。
         // 当たりの境の画素（確からしさ 0.05〜0.95）を結果と独立に数える形は作らず、測った値の約 2.5 倍を上限にした。
-        case "opaqueCopyTwoStage3d" => Some(500)
-        case "screenReflection3d" => Some(1500)
+        case "opaqueCopyTwoStage3d" => Some(300)
+        case "screenReflection3d" => Some(900)
         case "castShadowsOff3d" => Some(100)
         case "hashCollide3d"   => Some(400)
         case "sameDepthOrder3d" => Some(400)
@@ -2137,7 +2137,7 @@ mod Scenes {
 
     /// 濡れた床の上に色の違う柱 3 本と光る箱 1 つを置いた場面。pitch = 目の下向きの角度（0 で水平・低い角度）。
     def screenReflectionScene(pitch: Float64, size: Vec2.Vec2): Scene3d.Scene3dCmd =
-        let floor = Scene3d.meshInstance(Mesh3d.fromPolygons(upQuad(-9.0, 9.0, 4.0, 26.0, -2.0, c8(255, 255, 255)) :: Nil), Mat4.identity()) |> Scene3d.withMaterial(wetFloorMaterial());
+        let floor = Scene3d.meshInstance(Mesh3d.fromPolygons(upQuad(-9.0, 9.0, 4.0, 27.3, -2.0, c8(255, 255, 255)) :: Nil), Mat4.identity()) |> Scene3d.withMaterial(wetFloorMaterial());
         let pillar = (x: Float64, color: Color) -> shape(boxOf(Vec3.v3(x - 0.6, -2.0, 12.0), Vec3.v3(x + 0.6, 2.0, 13.2), color));
         let glow = shape(boxOf(Vec3.v3(4.6, -2.0, 9.0), Vec3.v3(5.8, -0.8, 10.2), c8(255, 236, 140)));
         let base = flatScene(size, 1, floor :: pillar(-3.0, c8(220, 40, 40)) :: pillar(0.0, c8(40, 200, 70)) :: pillar(3.0, c8(50, 90, 230)) :: glow :: Nil, Nil);

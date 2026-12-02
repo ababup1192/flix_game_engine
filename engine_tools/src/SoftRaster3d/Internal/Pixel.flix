@@ -281,8 +281,8 @@ pub mod SoftRaster3d.Internal.Pixel {
                 case None    => (0.0, 0.0, 0.0)
             };
             let (hitR, hitG, hitB, sure) = ssrOf(env, material, (px, py, pz), normal, roughness);
-            // WhyNot: 辿らない画素（ほとんどの光沢の画素）で線形への変換の関数を作らない — 画素ごとの割り当てになる。
-            let (ssrR, ssrG, ssrB) = if (sure > 0.0) { let toLinear = Texture3d.srgbToLinearLut(env#lut); (toLinear(hitR) * sure, toLinear(hitG) * sure, toLinear(hitB) * sure) } else (0.0, 0.0, 0.0);
+            // WhyNot: 辿らない画素（ほとんどの光沢の画素）で線形への変換を呼ばない。
+            let (ssrR, ssrG, ssrB) = if (sure > 0.0) (Texture3d.srgbToLinearLut(env#lut, hitR) * sure, Texture3d.srgbToLinearLut(env#lut, hitG) * sure, Texture3d.srgbToLinearLut(env#lut, hitB) * sure) else (0.0, 0.0, 0.0);
             let (cr, cg, cb) = SoftRaster3dLight.pbrAt(points, spots, shadow, pointLit, px, py, pz, lightNormal#x, lightNormal#y, lightNormal#z, br, bg, bb, lr, lg, lb,
                                                        metallic, roughness, 0.0, ex, ey, ez, zr, zg, zb, hr, hg, hb, gr, gg, gb, curve,
                                                        er, eg, eb, if (Option.isEmpty(env#environment)) 0.0 else 1.0, sx, sy, sz, sr, sg, sb, sunLit,

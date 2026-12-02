@@ -28,6 +28,7 @@
 //   超えることを毎回確かめる（上限が緩すぎて式の食い違いを見逃していないことの確かめ）。
 mod ExprRows {
     use fge::{Color, GlOffscreen, LightModel3d, Mat4, Mesh3d, Render3dGlsl, Render3dShaders, Scene3d, ShaderAst, ShaderEval, SoftRaster3d, SoftRaster3dLight, Texture3d, Vec3}
+    use fge::{Num, ShaderGen}
     use fge::GlOffscreen.{RowUniform, RowTexels, RowTexture}
     import java.util.Random
     import java.lang.{Math => JMath}
@@ -39,6 +40,9 @@ mod ExprRows {
     def limitTree(): Float64 = 1.0e-5
 
     def limitTexture(): Float64 = 3.0 / 255.0
+
+    /// 写しの上の反射の線の上限（測った最大 5.6e−5 の約 9 倍。CPU の写しの half の丸めと GPU の Float32 の写しの差）。
+    def limitSsr(): Float64 = 5.0e-4
 
     def brokenAtLeast(): Float64 = 1.0e-2
 
@@ -108,7 +112,7 @@ mod ExprRows {
         tree = List[Vector[Float32]], toon = List[Vector[Float32]], shadowedLight = Vector[Float32], brokenFalloff = Vector[Float32], brokenCone = Vector[Float32],
         shadow = List[Vector[Float32]], tbn = Vector[Float32], tbnLayers = List[Vector[Float32]], lightmap = Vector[Float32],
         colorSpace = List[Vector[Float32]], surface = List[Vector[Float32]], pbr = List[Vector[Float32]], envDirection = List[Vector[Float32]],
-        sunLight = List[Vector[Float32]], sunPbr = List[Vector[Float32]], sunLit = Vector[Float32]
+        sunLight = List[Vector[Float32]], sunPbr = List[Vector[Float32]], sunLit = Vector[Float32], ssr = Vector[Float32]
     }
 
     def f32(x: Float64): Float64 = Float32.toFloat64(Float64.truncateToFloat32(x))
@@ -533,13 +537,14 @@ mod ExprRows {
                        environmentBoxes() |> List.map(box -> environmentBoxUniforms(firstSet(inputs), box)));
             sunLight <- GlOffscreen.drawFloatRows(sunLightFragment(), count(), sunLightTextures(inputs), sunSets(inputs));
             sunPbr <- GlOffscreen.drawFloatRows(sunPbrFragment(), count(), probeTextures(inputs#pbr) ::: sunPbrLightTexture(inputs) :: Nil, sunSets(inputs));
+            ssr <- GlOffscreen.drawFloatRows(ssrFragment(), count(), rowTexture("uIn0", ssrProbes(), pr -> pr#a) :: rowTexture("uIn1", ssrProbes(), pr -> pr#b) :: ssrWallTexture() :: Nil, Nil :: Nil);
             sunLit <- GlOffscreen.drawFloatRows(sunLitFragment(), count(), probeTextures(inputs#sun#shadowProbes) ::: sunMapTexture(inputs) :: Nil,
                                                 (sunShadowUniforms(inputs) :: Nil))
         ) yield {
             tree = tree, toon = toon, shadowedLight = firstOf(shadowedLight), brokenFalloff = firstOf(brokenFalloff), brokenCone = firstOf(brokenCone),
             shadow = shadow, tbn = firstOf(tbn), tbnLayers = tbnLayers, lightmap = firstOf(lightmap),
             colorSpace = colorSpace, surface = surface, pbr = pbr, envDirection = envDirection,
-            sunLight = sunLight, sunPbr = sunPbr, sunLit = firstOf(sunLit)
+            sunLight = sunLight, sunPbr = sunPbr, sunLit = firstOf(sunLit), ssr = firstOf(ssr)
         }
 
     // ── 太陽の行の GPU ──
@@ -946,6 +951,68 @@ mod ExprRows {
             })
         }))
 
+    // ── 写しの上の反射の線（sg_ssr）──
+
+    /// 床の点（目の前 2・下 1）から出る反射の線 6 本: 法線が真上で x が違う 4 本・法線を少し傾けた 1 本・roughness 0.5 で辿らない 1 本（256 組へ繰り返す）。a = 点・roughness・b = 法線。
+    def ssrProbes(): List[Probe] =
+        let rays = Vector#{ (-1.8, 0.0, 0.1), (-0.9, 0.0, 0.1), (0.0, 0.0, 0.1), (1.8, 0.0, 0.1), (0.9, 0.3, 0.1), (0.5, 0.0, 0.5) };
+        List.range(0, count()) |> List.map(i -> {
+            let (x, lean, rough) = Vector.get(Int32.remainder(i, 6), rays);
+            let len = Num.sqrt(1.0 + lean * lean);
+            { a = (x, -1.0, -2.0, rough), b = (lean / len, 1.0 / len, 0.0, 0.0), c = (0.0, 0.0, 0.0, 0.0) }
+        })
+
+    /// 目の空間の z = -6 に壁がある写し（32 × 32）。rgb = (u, v, 0)・a = 目から壁までの直線の距離。行は下が 0。視野は x・y とも -z の 1 倍（射影の [0][0] = [1][1] = 1）。
+    def ssrWallValues(): Vector[Float64] =
+        let n = 32;
+        List.range(0, n * n) |> List.flatMap(i -> {
+            let (x, y) = (Int32.remainder(i, n), i / n);
+            let (u, v) = ((Int32.toFloat64(x) + 0.5) / Int32.toFloat64(n), (Int32.toFloat64(y) + 0.5) / Int32.toFloat64(n));
+            let (wx, wy) = ((u * 2.0 - 1.0) * 6.0, (v * 2.0 - 1.0) * 6.0);
+            u :: v :: 0.0 :: Num.sqrt(wx * wx + wy * wy + 36.0) :: Nil
+        }) |> List.toVector
+
+    def ssrWallTexture(): RowTexture =
+        { sampler = "uOpaqueCopy", levels = { width = 32, height = 32, texels = RowTexels.Float32Rgba(ssrWallValues() |> Vector.map(Float64.truncateToFloat32)) } :: Nil, linear = true }
+
+    /// sg_ssr の frag（目の空間 = world・射影は透視の [0][0] = [1][1] = 1）。
+    def ssrFragment(): String =
+        "#version 330 core\n" +
+        "out vec4 fragColor;\n" +
+        "uniform sampler2D uIn0;\n" +
+        "uniform sampler2D uIn1;\n" +
+        "uniform sampler2D uOpaqueCopy;\n" +
+        ShaderGen.ssrSource() +
+        "void main() {\n" +
+        "    ivec2 at = ivec2(int(gl_FragCoord.x), 0);\n" +
+        "    vec4 a = texelFetch(uIn0, at, 0);\n" +
+        "    vec4 b = texelFetch(uIn1, at, 0);\n" +
+        "    mat4 proj = mat4(1.0, 0.0, 0.0, 0.0,  0.0, 1.0, 0.0, 0.0,  0.0, 0.0, -1.02, -1.0,  0.0, 0.0, -0.2, 0.0);\n" +
+        "    fragColor = sg_ssr(a.xyz, b.xyz, a.w, mat4(1.0), proj);\n" +
+        "}\n"
+
+    def ssrSource(): SoftRaster3d.Internal.ScreenReflections.Source =
+        { copy = ShaderEval.hdrTextureOf(32, 32, ssrWallValues()), view = Vector#{ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0 },
+          proj = Vector#{ 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -1.02, -0.2, 0.0, 0.0, -1.0, 0.0 } }
+
+    /// 写しの上の反射の線の GPU の値と CPU の値（SoftRaster3d.Internal.ScreenReflections.at）の差の行。当たった組が 4 つ以上ある事と、辿らない組（roughness 0.5）が 0 を返す事も確かめる。
+    /// 上限は limitSsr()。
+    def ssrLine(rows: GlRows): (String, Bool) =
+        let src = ssrSource();
+        let cpu = ssrProbes() |> List.map(pr -> {
+            let (px, py, pz, rough) = pr#a;
+            let (nx, ny, nz, _) = pr#b;
+            SoftRaster3d.Internal.ScreenReflections.at(src, (px, py, pz), (nx, ny, nz), rough)
+        });
+        let diffs = cpu |> List.mapWithIndex((i, c) -> {
+            let (r, g, b, conf) = c;
+            Float64.max(relDiff(rgbAt(rows#ssr, i), (r, g, b)), Float64.abs(Float32.toFloat64(Vector.get(4 * i + 3, rows#ssr)) - conf))
+        });
+        let worst = diffs |> List.foldLeft(Float64.max, 0.0);
+        let hits = cpu |> List.count(c -> { let (_, _, _, conf) = c; conf > 0.05 });
+        let ok = worst <= limitSsr() and hits >= 4 * 42;
+        ("[parity] ${pad("exprSsr")} E  ${verdict(ok)} (最大の差 ${sci(worst)}・上限 ${sci(limitSsr())}・当たった組 ${hits}/${count()})", ok)
+
     /// 行の合否の字。
     def verdict(ok: Bool): String = if (ok) "一致" else "違う"
 
@@ -1004,6 +1071,7 @@ mod ExprRows {
                     lineOf("exprEnvDirection", environmentDirectionOutcome(inputs, rows), limitTree()) ::
                     sunLine("exprSunLight", sunLightOutcome(inputs, rows)) ::
                     sunLine("exprSunPbr", sunPbrOutcome(inputs, rows)) ::
+                    ssrLine(rows) ::
                     sunLitLine(inputs, rows) :: Nil;
                 List.forEach(l -> println(fst(l)), lines);
                 List.forAll(snd, lines)
