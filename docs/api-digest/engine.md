@@ -2010,7 +2010,7 @@
 - i の鍵（形の中身の鍵を初めて読む形は、ここで頂点を舐める。描き手は 1 つずつ前もって取る）。
   `pub def keysOf(i: Scene3d.Instance3d): ItemKeys`
 - mode で繋ぐ時の i の鍵（keysOf の旗を受ける形）。
-  `pub def keysWith(_mode: CombineMode, i: Scene3d.Instance3d): ItemKeys`
+  `pub def keysWith(mode: CombineMode, i: Scene3d.Instance3d): ItemKeys`
 - items（持ち越す物・来た順）をつなぐ計画（planFromKeys に keysOf の鍵を渡す形）。
   `pub def planOf(items: List[Scene3d.Instance3d]): Vector[PlanEntry]`
 - items をつなぐ計画。keys = items と同じ並びの keysOf の鍵。1 回しか使わない形でつないでよい物を、
@@ -2020,13 +2020,15 @@
 - 計画の 1 つの描く物（Combine はここでつなぐ）。
   `pub def instanceOf(e: PlanEntry): Scene3d.Instance3d`
 - mode で繋ぐ時の計画の 1 つの描く物（instanceOf の旗を受ける形）。
-  `pub def instanceWith(_mode: CombineMode, e: PlanEntry): Scene3d.Instance3d`
+  `pub def instanceWith(mode: CombineMode, e: PlanEntry): Scene3d.Instance3d`
 - items をつないだ物（planOf の並びのまま instanceOf を当てる。1 回で全部作る形）。
   `pub def combineAll(items: List[Scene3d.Instance3d]): List[Scene3d.Instance3d]`
 - mode で items をつないだ物（combineAll の旗を受ける形）。
   `pub def combineAllWith(mode: CombineMode, items: List[Scene3d.Instance3d]): List[Scene3d.Instance3d]`
 - group（同じ単位の物・2 つ以上）を 1 つの形につないで置いた物。world は単位行列。
   `pub def combine(group: List[Scene3d.Instance3d]): Scene3d.Instance3d`
+- mode で group をつないだ物（combine の旗を受ける形）。mode の vertexTints が真で、材質のある物の tint が単位の中で違う時は、
+  `pub def combineWith(mode: CombineMode, group: List[Scene3d.Instance3d]): Scene3d.Instance3d`
 
 ## ScreenEffects3d — `engine/src/scene3d/ScreenEffects3d.flix`
 - SSAO の値（Godot の Environment の ssao_*・Unity URP の SSAO と同じ物）。

@@ -1,6 +1,7 @@
 // Scene3d.StaticBatch — 3D の場面（Scene3d）の部品。動かない物の集まり（Scene3d.staticGroup）の中で 1 回しか使わない形を、world を頂点へ掛けておいて 1 つの形につなぐ（static batching）。
 // 2 回以上使う形は描き手の instancing（同じ形・同じ材質を 1 回の draw）のまま残す。
 // つなぐ単位: 材質の無い物は 1 つ（tint は頂点の色へ掛けておいて白に・uv は捨てる）・材質のある物は uv の有無・材質の値・tint ごと（tint は置いた物に残す）。
+// 描き手が CombineMode の vertexTints を立てると（GL）、材質のある物も tint の違いを越えて繋ぎ、単位の中の tint が違えば物ごとの線形の tint を頂点に持たせて、置いた物の tint を白にする。
 // WhyNot: 絵つきの材質の tint を頂点の色へ掛けておかない — 絵つきの材質は「絵 × 頂点の色」を sRGB の値で掛けてから線形に直して tint を掛けるので、
 //   掛けておくと曲線をまたいで色が変わる（測った差は画素の 1 割・8 bit で 7〜9 段）。材質の無い物は頂点の色と tint を別々に線形に直して掛けるので掛けておいても同じ。
 
@@ -44,8 +45,8 @@ pub mod Scene3d.StaticBatch {
     pub def keysOf(i: Scene3d.Instance3d): ItemKeys = keysWith(plainMode(), i)
 
     /// mode で繋ぐ時の i の鍵（keysOf の旗を受ける形）。
-    pub def keysWith(_mode: CombineMode, i: Scene3d.Instance3d): ItemKeys =
-        { shape = Mesh3d.contentHash(Scene3d.instanceFieldsOf(i)#mesh), unit = if (isCombinable(i)) Some(unitKeyOf(i)) else None }
+    pub def keysWith(mode: CombineMode, i: Scene3d.Instance3d): ItemKeys =
+        { shape = Mesh3d.contentHash(Scene3d.instanceFieldsOf(i)#mesh), unit = if (isCombinable(i)) Some(unitKeyOf(mode, i)) else None }
 
     /// items（持ち越す物・来た順）をつなぐ計画（planFromKeys に keysOf の鍵を渡す形）。
     pub def planOf(items: List[Scene3d.Instance3d]): Vector[PlanEntry] =
@@ -148,9 +149,9 @@ pub mod Scene3d.StaticBatch {
     pub def instanceOf(e: PlanEntry): Scene3d.Instance3d = instanceWith(plainMode(), e)
 
     /// mode で繋ぐ時の計画の 1 つの描く物（instanceOf の旗を受ける形）。
-    pub def instanceWith(_mode: CombineMode, e: PlanEntry): Scene3d.Instance3d = match e {
+    pub def instanceWith(mode: CombineMode, e: PlanEntry): Scene3d.Instance3d = match e {
         case PlanEntry.Single(i)     => i
-        case PlanEntry.Combine(list) => combine(list)
+        case PlanEntry.Combine(list) => combineWith(mode, list)
     }
 
     /// items をつないだ物（planOf の並びのまま instanceOf を当てる。1 回で全部作る形）。
@@ -161,32 +162,65 @@ pub mod Scene3d.StaticBatch {
         let all = List.toVector(items);
         planFromKeysWith(mode, Vector.map(keysWith(mode), all), all) |> Vector.map(instanceWith(mode)) |> Vector.toList
 
-    /// つなぐ単位の鍵（材質の無い物は 1 つ・材質のある物は uv の有無・材質の値・tint）。
+    /// つなぐ単位の鍵（材質の無い物は 1 つ・材質のある物は uv の有無・材質の値・tint。mode の vertexTints が真なら tint を入れない）。
     // WhyNot: 材質の無い物を uv の有無で分けない — 頂点の色で描く道は uv を読まず、描き手の batch も uv で分けない。
-    def unitKeyOf(i: Scene3d.Instance3d): String =
+    def unitKeyOf(mode: CombineMode, i: Scene3d.Instance3d): String =
         let f = Scene3d.instanceFieldsOf(i);
         let uv = if (Option.nonEmpty(Mesh3d.uvs(f#mesh))) "uv" else "-";
+        let tint = if (mode#vertexTints) "" else "|${f#tint#r},${f#tint#g},${f#tint#b}";
         match f#material {
             case None    => "plain"
-            case Some(m) => "mat|${uv}|${Scene3d.Internal.MaterialKey.materialKeyOf(Scene3d.materialFieldsOf(m))}|${f#tint#r},${f#tint#g},${f#tint#b}"
+            case Some(m) => "mat|${uv}|${Scene3d.Internal.MaterialKey.materialKeyOf(Scene3d.materialFieldsOf(m))}${tint}"
         }
 
     /// group（同じ単位の物・2 つ以上）を 1 つの形につないで置いた物。world は単位行列。
     /// 材質の無い物は tint を頂点の色へ掛けておき（線形の量で掛けて sRGB の値へ戻す）、置いた物の tint は白。材質のある物は頂点の色のまま、頭の物の材質と tint を付ける。
     /// uv は材質のある物で、全部の物にある時だけ付ける。中身の鍵は元の形の鍵と world（材質の無い物は tint も）から作る。
-    pub def combine(group: List[Scene3d.Instance3d]): Scene3d.Instance3d =
+    pub def combine(group: List[Scene3d.Instance3d]): Scene3d.Instance3d = combineWith(plainMode(), group)
+
+    /// mode で group をつないだ物（combine の旗を受ける形）。mode の vertexTints が真で、材質のある物の tint が単位の中で違う時は、
+    /// 物ごとの線形の tint（linearTintOf）を頂点に持たせ（Mesh3d.Internal.withVertexTintsOrBug）、置いた物の tint を白にする。中身の鍵には tint も入れる。
+    /// tint が全部同じなら combine と同じ形（頂点の tint は無く、頭の物の tint を置いた物に付ける）。
+    pub def combineWith(mode: CombineMode, group: List[Scene3d.Instance3d]): Scene3d.Instance3d =
         let fs = List.map(Scene3d.instanceFieldsOf, group);
         let head = List.head(fs);
         let material = head |> Option.flatMap(f -> f#material);
         let bakeTint = Option.isEmpty(material);
-        let mesh = combinedMesh(bakeTint, fs);
+        let vertexTints = mode#vertexTints and not bakeTint and hasMixedTints(fs);
+        let mesh = combinedMesh(bakeTint, vertexTints, fs);
         let placed = Scene3d.meshInstance(mesh, Mat4.identity());
         match (material, head) {
-            case (Some(m), Some(f)) => placed |> Scene3d.withMaterial(m) |> Scene3d.withTint(f#tint)
+            case (Some(m), Some(f)) => placed |> Scene3d.withMaterial(m) |> Scene3d.withTint(if (vertexTints) Color.rgb(1.0, 1.0, 1.0) else f#tint)
             case _                  => placed
         }
 
-    def combinedMesh(bakeTint: Bool, fs: List[Scene3d.InstanceFields]): Mesh3d.Mesh3d =
+    /// fs の tint が 1 つでも違うか。
+    def hasMixedTints(fs: List[Scene3d.InstanceFields]): Bool = match fs {
+        case first :: rest => List.exists(f -> f#tint#r != first#tint#r or f#tint#g != first#tint#g or f#tint#b != first#tint#b, rest)
+        case Nil           => false
+    }
+
+    /// 頂点に持たせる線形の tint（描き手が 1 体ごとの値へ書く値と同じ扱い: 白は 1 ちょうど・ほかは Texture3d.srgbToLinearColor）。
+    // WhyNot: writeOne の t（srgbToLinearColor）をそのまま使わない — 白の特別扱いが無く、描き手の 1 体ごとの値と f32 で食い違いうる。
+    def linearTintOf(c: Color): Color =
+        if (c#r == 1.0 and c#g == 1.0 and c#b == 1.0) c else Texture3d.srgbToLinearColor(c)
+
+    /// fs の物ごとの線形の tint を、物の頂点の数だけ並べた物（頂点 i の r・g・b は [3i, 3i + 3)）。
+    def vertexTintsOf(vertexTotal: Int32, fs: List[Scene3d.InstanceFields]): Vector[Float64] = region rc {
+        let out = Array.empty(rc, vertexTotal * 3);
+        discard List.foldLeft((vBase, f) -> {
+            let t = linearTintOf(f#tint);
+            let count = Mesh3d.vertexCount(f#mesh);
+            foreach (k <- Vector.range(0, count)) {
+                let o = (vBase + k) * 3;
+                Array.put(t#r, o, out); Array.put(t#g, o + 1, out); Array.put(t#b, o + 2, out)
+            };
+            vBase + count
+        }, 0, fs);
+        Array.toVector(out)
+    }
+
+    def combinedMesh(bakeTint: Bool, vertexTints: Bool, fs: List[Scene3d.InstanceFields]): Mesh3d.Mesh3d =
         let vertexTotal = List.sumWith(f -> Mesh3d.vertexCount(f#mesh), fs);
         let indexTotal = List.sumWith(f -> Vector.length(Mesh3d.indices(f#mesh)), fs);
         let allUv = not bakeTint and List.forAll(f -> Option.nonEmpty(Mesh3d.uvs(f#mesh)), fs);
@@ -199,7 +233,8 @@ pub mod Scene3d.StaticBatch {
         };
         let base = meshOrBug(arrays);
         let withUv = if (allUv) uvsOrBug(arrays#uvs, base) else base;
-        Mesh3d.withContentKey(contentKeyOf(bakeTint, fs), withUv)
+        let tinted = if (vertexTints) Mesh3d.Internal.withVertexTintsOrBug(vertexTintsOf(vertexTotal, fs), withUv) else withUv;
+        Mesh3d.withContentKey(contentKeyOf(bakeTint or vertexTints, fs), tinted)
 
     /// 元の形の頂点を写しただけの並びから作るので、数と番号の範囲は食い違わない（食い違えば作る所の誤り）。
     def meshOrBug(arrays: Arrays): Mesh3d.Mesh3d =
@@ -213,12 +248,12 @@ pub mod Scene3d.StaticBatch {
         case Err(e)     => bug!("Scene3d.StaticBatch.combine: ${e}")
     }
 
-    /// つないだ形の中身の鍵の元: 物ごとの (元の形の鍵, world の 16 の値, 掛けた tint)。
+    /// つないだ形の中身の鍵の元: 物ごとの (元の形の鍵, world の 16 の値, 掛けた tint)。withTint = 頂点の色へ掛けたか頂点に持たせた時。
     // WhyNot: つないだ頂点から SHA-256 を取らない — 頂点の数だけ数を辿り、集まりの作り直しのたびに 1 コマが延びる。元の形の鍵と world で中身は決まる。
-    def contentKeyOf(bakeTint: Bool, fs: List[Scene3d.InstanceFields]): String =
+    def contentKeyOf(withTint: Bool, fs: List[Scene3d.InstanceFields]): String =
         let one = (f: Scene3d.InstanceFields) -> {
             let world = Mat4.asRows(f#world) |> Vector.map(x -> "${x}") |> Vector.join(",");
-            let tint = if (bakeTint) "${f#tint#r},${f#tint#g},${f#tint#b}" else "";
+            let tint = if (withTint) "${f#tint#r},${f#tint#g},${f#tint#b}" else "";
             "${Mesh3d.contentHash(f#mesh)}/${world}/${tint}"
         };
         "static-batch|" + (List.map(one, fs) |> String.intercalate(";"))

@@ -32,7 +32,7 @@ mod Render3d.ScenePlan {
     pub def freshPlanner(drawMode: DrawMode): Planner \ IO = plannerWith({ vertexTints = false, sharedShapes = false }, drawMode)
 
     /// GL の描き手の計画の状態（頂点の tint を読む版を持つので、その繋ぎ方の旗を立てる）。
-    pub def freshGlPlanner(drawMode: DrawMode): Planner \ IO = plannerWith({ vertexTints = false, sharedShapes = false }, drawMode)
+    pub def freshGlPlanner(drawMode: DrawMode): Planner \ IO = plannerWith({ vertexTints = true, sharedShapes = false }, drawMode)
 
     def plannerWith(combineMode: Scene3d.StaticBatch.CombineMode, drawMode: DrawMode): Planner \ IO =
         { drawMode = drawMode, combineMode = combineMode, sceneWarnedRef = Ref.fresh(Static, Set.empty()), skinWarnedRef = Ref.fresh(Static, Set.empty()),
@@ -130,7 +130,7 @@ mod Render3d.ScenePlan {
         Ref.put(streak, planner#shapeSplitScenesRef);
         if (streak >= staticHintScenes())
             warnOnce(planner, "@draw-call-hint", "scene3d: 場面の draw call が ${drawCalls} あり、うち ${meshBreaks} は形が違うので分かれた — 動かない物は Scene3d.staticGroup に入れると"
-                + "1 回しか使わない形を engine が 1 つの形につなぐ。集まりの中の絵つきの小物は tint（色合い）を数種にそろえるとまとまる"
+                + "1 回しか使わない形を engine が 1 つの形につなぐ（GL・WebGL2 は tint の違いを越えて繋ぐ。WebGPU では集まりの中の絵つきの小物の tint（色合い）を数種にそろえるとまとまる）"
                 + "（engine の docs/scene3d.md の「動かない物をまとめる（staticGroup）」）")
         else ()
 
