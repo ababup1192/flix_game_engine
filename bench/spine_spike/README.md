@@ -1,0 +1,28 @@
+# spine_spike — Spine の書き出しを自前で読んで 2D の骨アニメを描く試作
+
+`make render` で `debug/spine_wave.gif` と `debug/frames/spine_wave/*.png` を描き出す（CPU の headless・約 10 秒）。
+
+| ファイル | 中身 |
+|---|---|
+| `assets/doll.json` | 自作の skeleton（Spine 4.x の JSON の形）。骨 12・slot 10・アニメ `wave` 1 本 |
+| `assets/doll.atlas` / `doll.png` | 自作の部品の絵と atlas（`make atlas` で `tools/make_atlas.py` から作り直す） |
+| `src/SpineDoc.flix` | skeleton の JSON と atlas のテキストを読む |
+| `src/SpinePose.flix` | 時刻 t の骨の行列と、描く絵の並びを計算する |
+| `src/SpineRender.flix` | `Render.Item.Sprite`（切り出し・中心・回転・倍率）に写して `HeadlessRender.renderGif` で描く |
+
+## 読めるもの・読まないもの
+
+- 読む: bones（x・y・rotation・scaleX・scaleY）・slots（描く順・色・setup の絵）・default skin の region・
+  animations の bones の rotate / translate / scale（linear・stepped・4.x のベジェの curve）・slots の attachment
+- 読まない: mesh・deform・IK・transform / path の制約・shear・inherit（いつも normal）・skin の切り替え・
+  slot の color のタイムライン・draw order のタイムライン・events・アニメどうしの混ぜ・atlas の rotate と offsets・
+  3.x の 0..1 に揃えた curve・バイナリ（.skel）
+
+## ライセンスの注意
+
+- 読み手は公開された形式の説明（esotericsoftware.com の JSON・atlas の形式の頁）だけから書いた。Spine Runtimes の
+  コードは読んでも写してもいない。見本の skeleton と絵も自作で、Esoteric の見本の素材は使っていない。
+- Spine Runtimes のライセンスは、ランタイムを組み込んだ製品の使い手それぞれに Spine Editor のライセンスを求める。
+  自前の読み手はランタイムの派生物ではないのでこの条項の外と読めるが、ライセンス本文は独立した読み手に触れていない。
+  法的な判断ではない。
+- エディタで作ったデータそのものの扱いは Spine Editor のライセンスの側の話なので、製品で配る前に本文を確かめる。
