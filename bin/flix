@@ -157,4 +157,93 @@ case "${1:-}" in
 esac
 # WhyNot: 標準出力の文字コードを JVM の既定に任せない — ロケールの無い所（コンテナ・CI・素の sh）では ASCII で書き、
 # ログの日本語が ?????? になる。
-exec "$JAVA_CMD" -Xss32m -XX:MaxRAMPercentage="${FGE_MAX_RAM_PERCENT:-50}" -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 $FLAGS -jar "$FLIX_JAR" "$@"
+ENC_FLAGS="-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8"
+
+# コンパイラの AOT キャッシュ（JDK 25 の JEP 483・514。AppCDS の後継）。flix.jar のクラスの読み込みとリンクを作り置きにし、
+# check・build・test・run の全部の JVM の頭を縮める（make check の範囲で user の CPU が約 2 秒・壁時計 0.4 秒。2026-12-02 の測り）。
+# 置き場は <ユーザーの cache>/flix_game_engine/flix-aot/flix-<鍵>.aot。鍵は flix.jar のパス・大きさ・更新時刻と java の -version の出力。
+# 無ければ、コンパイルだけの口（check・build 類）の時に 1 回だけ、空の作業場で 1 行の .flix を流してキャッシュを作ってから進む（10 秒ほど）。
+# JVM はキャッシュが合わない（壊れている・旗が違う）時は黙って使わずに続くので、正しさは JVM が守る。FGE_FLIX_AOT=0 で使わない。
+# WhyNot: 頼まれたコマンドそのものでキャッシュを作らない — 作る回の JVM は「AOTConfiguration recorded」などを標準出力へ書き（-Xlog で切れない）、
+#   check・build の出力を読む所（explain-error・Go の書き出し）を汚す。1 行の .flix でも std の型検査と後ろの段を通るので、読むクラスはほぼ同じ。
+# WhyNot: Git Bash（MSYS）と JDK 24 以下（Studio が同梱する 21 など）では使わない — 24 以下は旗を知らず JVM が起動しない。MSYS は -XX:...=/c/... の
+#   パスの書き換えを確かめていない。
+# WhyNot: CI（環境変数 CI）では作らない — 毎回まっさらなので、作る 10 秒を払うだけで使う回が来ない（置き場を持ち越すなら使う）。
+AOT_ARGS=()
+fge_flix_aot() {
+    case "${FGE_FLIX_AOT:-}" in 0|off) return 0 ;; esac
+    [ "$JAVA_MAJOR" -ge 25 ] 2>/dev/null || return 0
+    case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) return 0 ;; esac
+    # 外から AOT・CDS の旗を渡されている時は重ねない。
+    case " ${JAVA_TOOL_OPTIONS:-} ${JDK_JAVA_OPTIONS:-} " in
+        *-XX:AOT*|*-XX:SharedArchiveFile*|*-Xshare*) return 0 ;;
+    esac
+    local dir
+    if [ -n "${FGE_FLIX_AOT_DIR:-}" ]; then dir=$FGE_FLIX_AOT_DIR
+    else
+        case "$(uname -s)" in
+            Darwin) dir="$HOME/Library/Caches/flix_game_engine/flix-aot" ;;
+            *) dir="${XDG_CACHE_HOME:-$HOME/.cache}/flix_game_engine/flix-aot" ;;
+        esac
+    fi
+    mkdir -p "$dir" 2>/dev/null || return 0
+    # 大きさと更新時刻は GNU の stat を先に試す（BSD の stat -f は GNU では別の意味になる。bin/headless-run の mtime_of と同じ）。
+    local stamp key aot
+    stamp=$(stat -c '%s %Y' "$FLIX_JAR" 2>/dev/null || stat -f '%z %m' "$FLIX_JAR" 2>/dev/null) || return 0
+    key=$(printf '%s\n%s\n%s\n' "$FLIX_JAR" "$stamp" "$JAVA_VERSION_OUT" | cksum | awk '{print $1}')
+    aot="$dir/flix-$key.aot"
+    if [ ! -f "$aot" ]; then
+        case "${1:-}" in check|build|build-pkg|build-jar|build-fatjar) ;; *) return 0 ;; esac
+        [ -z "${CI:-}" ] || return 0
+        fge_flix_aot_train "$dir" "$aot"
+        [ -f "$aot" ] || return 0
+    fi
+    # 合わないキャッシュを捨てる時の JVM の知らせ（[error][aot] …）を標準出力へ出さない。
+    AOT_ARGS=("-XX:AOTCache=$aot" '-Xlog:aot*=off' '-Xlog:cds*=off')
+}
+
+# キャッシュを 1 本作る。作れなくても止めない（次の回もキャッシュ無しで進む）。
+# 鍵（<キャッシュ>.lock のフォルダ）を取れた 1 本だけが作る。取れない（他が作っている）時は待たずに抜ける。
+# 作れなかった時は <キャッシュ>.failed を残し、1 日は作り直さない（型の誤りを直している間の check が毎回 10 秒払わないため）。
+fge_flix_aot_train() {
+    local dir=$1 aot=$2 lock="$2.lock" tmp="$2.tmp.$$" work
+    aot_abort() {
+        [ -z "$pid" ] || kill "$pid" 2>/dev/null
+        rm -rf "$work" "$tmp" "$tmp.config" "$lock"
+        exit "$1"
+    }
+    if [ -n "$(find "$aot.failed" -mmin -1440 2>/dev/null)" ]; then return 0; fi
+    # 1 時間より古い鍵・書きかけ・作業場は、落ちた作り手の残り。
+    find "$dir" -maxdepth 1 \( -name '*.lock' -o -name '*.tmp.*' -o -name 'train.*' \) -mmin +60 -exec rm -rf {} + 2>/dev/null
+    find "$dir" -maxdepth 1 -name '*.failed' -mmin +1440 -exec rm -f {} + 2>/dev/null
+    mkdir "$lock" 2>/dev/null || return 0
+    work=$(mktemp -d "$dir/train.XXXXXX") || { rmdir "$lock"; return 0; }
+    # 止められた時: 作っている java も止めてから片付ける（java は裏で起こして wait する — 前で動かすと bash は java が終わるまで trap を走らせず、
+    # SIGTERM だけが届いた時に 10 秒ほど抜けない）。終わりの番号はシグナルの慣わし（128 + 番号）。
+    local pid=""
+    trap 'aot_abort 130' INT
+    trap 'aot_abort 143' TERM
+    trap 'aot_abort 129' HUP
+    printf 'def main(): Unit \\ IO = println("aot")\n' > "$work/Main.flix"
+    echo "[flix] コンパイラの AOT キャッシュを作る（この機械で flix.jar か JDK が替わった後の 1 回だけ・10 秒ほど。Ctrl-C で頼んだコマンドごと止まる。FGE_FLIX_AOT=0 で作らない）" >&2
+    # 旗は本番と同じ物を渡す（--enable-native-access などモジュールの旗が違うと、JVM はキャッシュを使わない）。
+    # shellcheck disable=SC2086
+    (cd "$work" && exec "$JAVA_CMD" -Xss32m $ENC_FLAGS $FLAGS "-XX:AOTCacheOutput=$tmp" -jar "$FLIX_JAR" Main.flix) </dev/null >/dev/null 2>&1 &
+    pid=$!
+    wait "$pid"
+    if [ -s "$tmp" ]; then
+        mv -f "$tmp" "$aot"
+        rm -f "$aot.failed"
+        # 古い鍵のキャッシュは新しい 3 本だけ残す（1 本 60〜70 MB）。
+        # shellcheck disable=SC2012
+        ls -t "$dir"/flix-*.aot 2>/dev/null | tail -n +4 | while IFS= read -r old; do rm -f "$old"; done
+    else
+        : > "$aot.failed"
+        echo "[flix] AOT キャッシュを作れなかった（1 日は作り直さない。$aot.failed）" >&2
+    fi
+    rm -rf "$work" "$tmp" "$tmp.config" "$lock"
+    trap - INT TERM HUP
+}
+fge_flix_aot "${1:-}"
+
+exec "$JAVA_CMD" -Xss32m -XX:MaxRAMPercentage="${FGE_MAX_RAM_PERCENT:-50}" $ENC_FLAGS $FLAGS ${AOT_ARGS[@]+"${AOT_ARGS[@]}"} -jar "$FLIX_JAR" "$@"
