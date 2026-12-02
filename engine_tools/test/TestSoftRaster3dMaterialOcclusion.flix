@@ -41,7 +41,7 @@ mod SoftRaster3d.TestSoftRaster3dMaterialOcclusion {
         let (r, _, _) = SoftRaster3dLight.pbrAt(noLights(), noLights(), None, SoftRaster3d.PointShadows.allLit(), 0.0, 0.0, 0.0, 0.0, 1.0, 0.0,
                                                 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.5, 0.0,
                                                 0.0, 10.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
-                                                0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, ao);
+                                                0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, ao, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
         r
 
     /// 空の映り込みは光が無くても明るい（下の比べの前提）。
@@ -61,7 +61,7 @@ mod SoftRaster3d.TestSoftRaster3dMaterialOcclusion {
             let (r, _, _) = SoftRaster3dLight.pbrAt(noLights(), noLights(), None, SoftRaster3d.PointShadows.allLit(), 0.0, 0.0, 0.0, 0.0, 1.0, 0.0,
                                                     1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.3, 0.0,
                                                     0.0, 10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
-                                                    0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, ao);
+                                                    0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, ao, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
             r
         };
         Assert.assertEq(expected = colorOf(1.0), colorOf(0.25))

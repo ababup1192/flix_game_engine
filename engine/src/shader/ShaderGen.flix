@@ -428,7 +428,7 @@ pub mod ShaderGen {
         "        t += step;\n" +
         "        vec4 probe = sg_ssrProbe(t, pv, r, proj, size);\n" +
         "        if (probe.w < 0.0) return vec4(0.0);\n" +
-        "        if (probe.z > probe.w && probe.w < 60000.0 && probe.z - probe.w < 0.5 * meter + 0.25 * step) {\n" +
+        "        if (probe.z > probe.w && probe.w < 60000.0 && probe.z - probe.w < 0.5 * meter + step) {\n" +
         "            float lo = prevT;\n" +
         "            float hi = t;\n" +
         "            for (int j = 0; j < 4; j++) {\n" +

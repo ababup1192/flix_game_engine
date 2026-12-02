@@ -66,7 +66,7 @@ pub mod SoftRaster3d.ScreenReflections {
             let nextT = t + step;
             let (_, _, dq, scene) = probe(src, nextT, pv, r);
             if (scene < 0.0) none()
-            else if (dq > scene and scene < 60000.0 and dq - scene < 0.5 * meter + 0.25 * step) {
+            else if (dq > scene and scene < 60000.0 and dq - scene < 0.5 * meter + step) {
                 let hi = refine(src, pv, r, 0, t, nextT);
                 let (u, v, _, _) = probe(src, hi, pv, r);
                 let edge = smooth(0.0, 0.1, Float64.min(Float64.min(u, 1.0 - u), Float64.min(v, 1.0 - v)));

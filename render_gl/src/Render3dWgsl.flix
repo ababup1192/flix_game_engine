@@ -105,14 +105,19 @@ pub mod Render3dWgsl {
     /// 材質の frag（本文は Render3dShaders.materialFragmentBody）。入口は fs_main・varying の struct は R3dIn。
     /// 材質の部品は group 1 で作った物（ShaderGen.Wgsl.compile3d(…, materialOcclusion, 1)）を渡す。materialEval と cutoutAlpha は vUv・vWorld・vNormal・vColor を名前で読む（本文が局所の値に置く）。
     pub def materialFragmentSource(m: ShaderGen.Wgsl.MaterialWgsl, surface: Render3d.ProgramKey.ProgramKind): String =
-        let bindings = sceneBindings(surface#variant, drawDeclarations(Render3dShaders.isNormalMapped(surface), surface#normalLayers, surface#lightmap));
+        let bindings = materialBindings(surface);
         ShaderAst.Wgsl.fragment(Render3dShaders.materialFragment(surface, Render3dShaders.wgslMaterialPart(m), bindings))
 
     /// materialFragmentSource の、材質の部品の所が空いた字（Render3d.ShaderLibrary.withMaterialPart で WGSL の材質の部品を入れる）。
     /// readsTextures = 入れる部品が絵を読むか。
     pub def materialFragmentTemplate(surface: Render3d.ProgramKey.ProgramKind, readsTextures: Bool): String =
-        let bindings = sceneBindings(surface#variant, drawDeclarations(Render3dShaders.isNormalMapped(surface), surface#normalLayers, surface#lightmap));
+        let bindings = materialBindings(surface);
         ShaderAst.Wgsl.fragment(Render3dShaders.materialFragment(surface, Render3dShaders.templateMaterialPart(ShaderAst.Lang.Wgsl, surface, readsTextures), bindings))
+
+    /// 材質の frag の binding の宣言。映り込みを写しの上で辿る材質は、目と射影の行列（group 0 の binding 5）も frag で読む。
+    def materialBindings(surface: Render3d.ProgramKey.ProgramKind): List[ShaderAst.Definition] =
+        let scene = sceneBindings(surface#variant, drawDeclarations(Render3dShaders.isNormalMapped(surface), surface#normalLayers, surface#lightmap));
+        if (surface#screenReflections) List.append(scene, billboardCameraBindings(false)) else scene
 
     /// 奥行きの書き出し（Output.Depth）の形だけの frag（Render3dGlsl.depthFragmentSource と同じ本文）。頂点シェーダーは litVertexSource。入口は fs_main。
     pub def depthFragmentSource(): String =

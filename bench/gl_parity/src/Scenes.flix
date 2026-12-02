@@ -61,7 +61,7 @@ mod Scenes {
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
             :: PostScenes.ambientOcclusionSkyFog3d() :: PostScenes.ambientOcclusionBackgroundFog3d() :: PostScenes.ambientOcclusionSkyDepth3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()
-            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: castShadowsOff3d() :: hashCollide3d() :: Nil
+            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: screenReflection3d() :: castShadowsOff3d() :: hashCollide3d() :: Nil
 
     /// B 段階の scene のうち、違う画素の数に上限を置く物（名前 → 許す画素数）。3D の場面は GL と CPU で三角形の縁の
     /// 画素の取り方と浮動小数の丸めが違い、バイトでは一致しない（docs/backend-parity.md の Shader 面と同じ扱い）。
@@ -178,6 +178,9 @@ mod Scenes {
         case "opaqueCopyMsaa3d" => Some(2200)
         // 測った差は 191 px（最大 ±19・2026-12-02）。デカールを写しの前に描かないと水越しの赤い板が消えて、板の面積（千 px 以上）が違う。
         case "opaqueCopyDecal3d" => Some(500)
+        // 測った差は後で入れる（2026-12-02）。
+        case "opaqueCopyTwoStage3d" => Some(500)
+        case "screenReflection3d" => Some(1500)
         case "castShadowsOff3d" => Some(100)
         case "hashCollide3d"   => Some(400)
         case "sameDepthOrder3d" => Some(400)
@@ -2122,6 +2125,41 @@ mod Scenes {
         let targets = slope :: floor :: Nil;
         let loose = parts#wall :: parts#pond :: parts#pane :: parts#plume :: targets ::: Decal3d.buildInstances(decals, targets);
         { name = "opaqueCopyDecal3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 40.0, y = 20.0 }, copyScene(parts, loose, Nil)) :: Nil }
+
+    /// 映り込みを ScreenSpace にした濡れた床の材質（roughness 0.1・金属でない）。
+    def wetFloorMaterial(): Scene3d.Material3d =
+        Scene3d.material({ name = "parity_wet_floor", cycleRate = 0.0, bindings = Nil,
+                           out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid(c8(40, 44, 56)), alpha = ShaderDoc.Field.Const(1.0) }) })
+            |> Scene3d.withMetallicRoughness(0.0, 0.1)
+            |> Scene3d.withReflections(Scene3d.Reflections.ScreenSpace)
+
+    /// 濡れた床の上に色の違う柱 3 本と光る箱 1 つを置いた場面。pitch = 目の下向きの角度（0 で水平・低い角度）。
+    def screenReflectionScene(pitch: Float64, size: Vec2.Vec2): Scene3d.Scene3dCmd =
+        let floor = Scene3d.meshInstance(Mesh3d.fromPolygons(upQuad(-9.0, 9.0, 4.0, 26.0, -2.0, c8(255, 255, 255)) :: Nil), Mat4.identity()) |> Scene3d.withMaterial(wetFloorMaterial());
+        let pillar = (x: Float64, color: Color) -> shape(boxOf(Vec3.v3(x - 0.6, -2.0, 12.0), Vec3.v3(x + 0.6, 2.0, 13.2), color));
+        let glow = shape(boxOf(Vec3.v3(4.6, -2.0, 9.0), Vec3.v3(5.8, -0.8, 10.2), c8(255, 236, 140)));
+        let base = flatScene(size, 1, floor :: pillar(-3.0, c8(220, 40, 40)) :: pillar(0.0, c8(40, 200, 70)) :: pillar(3.0, c8(50, 90, 230)) :: glow :: Nil, Nil);
+        let camera = { eye = Vec3.v3(0.0, -0.3, 0.0), pitch = pitch | flatCamera() };
+        { camera = camera, environment = { ambient = c8(200, 200, 200) | base#environment } | base }
+
+    /// 画面の上の映り込み（Scene3d.withReflections）: 左は水平に近い低い角度・右は上からの角度。柱と光る箱が床に映る。
+    def screenReflection3d(): Scene =
+        { name = "screenReflection3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 0.0, y = 0.0 }, screenReflectionScene(0.0, { x = 104.0, y = 140.0 })) ::
+            Render.scene3d({ x = 108.0, y = 0.0 }, screenReflectionScene(0.35, { x = 104.0, y = 140.0 })) :: Nil }
+
+    /// 写しの 2 段目: 床（映り込みだけを読む）と、その脇の水（奥が透ける）と、床に貼ったデカール 1 枚。水の屈折の縁には床が写り、デカールは床の映り込みには入らない。
+    def opaqueCopyTwoStage3d(): Scene =
+        let parts = opaqueCopyParts();
+        let v = Vec3.v3;
+        let flat = Mesh3d.fromPolygons({ points = v(0.5, -3.0, 6.0) :: v(0.5, -3.0, 20.0) :: v(6.0, -3.0, 20.0) :: v(6.0, -3.0, 6.0) :: Nil, color = c8(255, 255, 255) } :: Nil);
+        let wet = Scene3d.meshInstance(flat, Mat4.identity()) |> Scene3d.withMaterial(wetFloorMaterial() |> Scene3d.withDoubleSided(true)) |> Scene3d.withName("wet");
+        let red = Scene3d.material({ name = "parity_two_stage_decal", cycleRate = 0.0, bindings = Nil,
+                                     out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid(c8(230, 40, 40)), alpha = ShaderDoc.Field.Const(0.9) }) });
+        let decals = { size = v(2.5, 2.5, 2.5), angleCutoff = 80.0 | Decal3d.decal(red, v(3.0, -3.0, 12.0), v(0.0, 1.0, 0.0)) } :: Nil;
+        let loose = parts#wall :: parts#slope :: parts#pond :: wet :: Decal3d.buildInstances(decals, wet :: Nil);
+        { name = "opaqueCopyTwoStage3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
             Render.scene3d({ x = 40.0, y = 20.0 }, copyScene(parts, loose, Nil)) :: Nil }
 
     /// 同じ 1 枚の絵を 2 通りの倍率と流れで重ねる板（時刻 0・3.7）と、1 通りを倍率 3 で流す板（時刻 1.3）。

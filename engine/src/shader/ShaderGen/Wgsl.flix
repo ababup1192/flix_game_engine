@@ -221,7 +221,7 @@ pub mod ShaderGen.Wgsl {
         "        t += stride;\n" +
         "        let probe = sg_ssrProbe(t, pv, r, proj, size);\n" +
         "        if (probe.w < 0.0) { return vec4f(0.0); }\n" +
-        "        if (probe.z > probe.w && probe.w < 60000.0 && probe.z - probe.w < 0.5 * meter + 0.25 * stride) {\n" +
+        "        if (probe.z > probe.w && probe.w < 60000.0 && probe.z - probe.w < 0.5 * meter + stride) {\n" +
         "            var lo = prevT;\n" +
         "            var hi = t;\n" +
         "            for (var j = 0; j < 4; j++) {\n" +
