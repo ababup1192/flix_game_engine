@@ -54,6 +54,8 @@
 #           HEADLESS_JAVA_OPTS = java へ足す旗（既定の旗の後ろに付くので上書きできる。例: -Xss64m）。
 #           jar から流す時だけ効く（flix run へ回った時は bin/flix の旗のまま）。
 #           HEADLESS_LOCK_WAIT_SECONDS = jar を作る鍵を待つ上限の秒（既定 900。テストが短くする）。
+#           FGE_HEADLESS_NARROW = 入口のモジュールだけの jar（build/headless/narrow-<モジュール>/）で流すモジュール
+#           （空白で並べる。既定 SceneRender。0 か off で全部入りの jar だけを使う）。
 #
 # 字の決まり: 変数の直後に全角の字（括弧・読点など）が続く所は必ず ${var} と書く。$var（ と書くと bash は
 # 全角の字のバイトを変数名の続きと読み、set -u で「unbound variable」で落ちる（go/internal/headlessrun のテストが見る）。
@@ -177,6 +179,28 @@ fi
 if [ "$mode" = run ] && ! printf '%s\n' "$entries" | grep -qxF "$entry"; then
     # 拾えない形の入口は今までどおりコンパイルして流す。
     run_with_flix
+fi
+# 描き出しの入口（既定は SceneRender の make render・render-all）は、同じモジュールの入口だけを並べた jar を
+# build/headless/narrow-<モジュール>/ に作って流す。全部入りの jar は窓の main と VideoRender が GPU の描き手を丸ごと
+# 引き込み、1 行直した後の jar 作りが 2 倍かかる（retro3d で 48 → 21 秒・絵の SHA は同じ）。
+# FGE_HEADLESS_NARROW に絞るモジュールを空白で並べて替える（0 か off で絞らない）。
+# WhyNot: 全部の入口を絞らない — 録画の指紋（mk/tape.mk）・常駐（resident）・配る物（dist）は build/headless/headless.jar を
+# 名前で読むので、E2e・VideoRender を絞ると全部入りの jar が古いまま残り、engine だけ替わった録画を「撮り済み」と見誤る。
+# WhyNot: 常駐に頼む回（HEADLESS_RESIDENT=1）は絞らない — 常駐は全部入りの jar の指紋で同じ jar かを決める。
+narrow_mods="${FGE_HEADLESS_NARROW-SceneRender}"
+case "$narrow_mods" in 0|off) narrow_mods="" ;; esac
+narrow_mod=${entry%.*}
+if [ "$mode" = run ] && [ "$gl" = 0 ] && [ "$entry" != main ] && [ "${HEADLESS_RESIDENT:-}" != 1 ] \
+    && [ -n "$narrow_mods" ] && printf '%s\n' $narrow_mods | grep -qxF "$narrow_mod"; then
+    full_entries=$entries
+    entries=$(printf '%s\n' "$entries" | grep -E "^${narrow_mod//./\\.}\.[^.]+$" || true)
+    out=build/headless/narrow-$narrow_mod
+    jar=$out/headless.jar
+    proj=$out/proj
+    # 語彙を書く入口（*.vocab）は全部入りの jar を作る回に流れる。絞った jar を作り直した回は知らせだけ出す。
+    if printf '%s\n' "$full_entries" | grep -qE '\.vocab$' && ! printf '%s\n' "$entries" | grep -qE '\.vocab$'; then
+        narrow_vocab_note=1
+    fi
 fi
 
 build_dispatcher() {
@@ -591,6 +615,9 @@ if [ "${built_ok:-0}" = 1 ]; then
         [ "$vocab" = "$entry" ] && continue
         FGE_ENTRY="$vocab" "$java_cmd" $java_gl_flags -Xss32m -Djava.awt.headless=true $java_enc_flags -jar "$(jar_target)" >&2 || true
     done
+    if [ "${narrow_vocab_note:-0}" = 1 ]; then
+        echo "[headless-run] 描き出しだけの jar を作った（語彙 e2e/vocab.json は書き直していない。flow の語を足したなら make flow-vocab）" >&2
+    fi
 fi
 if [ "$mode" = build ]; then
     exit 0
