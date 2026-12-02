@@ -551,7 +551,7 @@
 - 一番多い理由と数（同じ数なら欄の順で先の物・どれも 0 なら None）。
   `pub def topBreak(breaks: List[(String, Int32)]): Option[(String, Int32)]`
 - 3D の場面の数（Diagnostics#scene3dCounts）。
-  `pub type alias Scene3dCounts = { instances = Int32, drawn = Int32, drawCalls = Int32, droppedPointLights = Int32, droppedSpotLights = Int32, meshUploads = Int32, meshEvictions = Int32, texture3dUploads = Int32, mipCopies = Int32, materialBuilds = List[ShaderBuild], jointUploads = Int32, targetRebuilds = Int32, cpuPhases = List[(String, Int64)], batchBreaks = Scene3dBatchBreaks, billboardRuns = Int32, billboardImages = Int32, shadowMapsReused = Int32, shadowMapsRedrawn = Int32, remadeMaterials = Int32, remadeGroups = Int32, instanceKinds = InstanceKinds }`
+  `pub type alias Scene3dCounts = { instances = Int32, drawn = Int32, drawCalls = Int32, droppedPointLights = Int32, droppedSpotLights = Int32, meshUploads = Int32, meshEvictions = Int32, texture3dUploads = Int32, mipCopies = Int32, materialBuilds = List[ShaderBuild], jointUploads = Int32, targetRebuilds = Int32, cpuPhases = List[(String, Int64)], batchBreaks = Scene3dBatchBreaks, billboardRuns = Int32, billboardImages = Int32, shadowMapsReused = Int32, shadowMapsRedrawn = Int32, shadowPasses = Int32, shadowPassesSkipped = Int32, remadeMaterials = Int32, remadeGroups = Int32, instanceKinds = InstanceKinds }`
 - 置いた物（Scene3dCounts#instances）の内訳。足すと instances になる。
   `pub type alias InstanceKinds = { grouped = Int32, groupedPerFrame = Int32, loose = Int32, looseBatchable = Int32, multiMesh = Int32 }`
 - 内訳が全部 0。

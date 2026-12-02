@@ -28,6 +28,7 @@ mod Render3d {
     use Render3d.Internal.Programs.{programsOf}
     import fge.gl.GlConst
     import fge.gl.GlContext
+    import java.nio.FloatBuffer
     use Render3d.ShaderLibrary.{ShaderSources}
     use Render3d.Light.{lightDataOf, putLights}
     use Render3d.ProgramKey.{ProgramKind, ShaderVariant, passVariantOf}
@@ -439,10 +440,10 @@ mod Render3d {
         let planner = state#planner;
         let (planned, rows) = planScenes(planner, caps, materials#orders, grouped);
         let joints = Render3d.GlRows.JointTexture.upload(gl, state, gen, rows);
-        let (numbered, instances) = Render3d.GlRows.Instancing.upload(gl, state, gen, planned, grouped#members);
+        let (numbered, instances, values) = Render3d.GlRows.Instancing.upload(gl, state, gen, planned, grouped#members);
         let contexts = List.zipWith(contextOfPlan(tables), numbered, carried);
         let lists = List.zipWith(buildScenePasses, contexts, numbered);
-        let shadowPasses = shadowPassesOf(planner, contexts, numbered);
+        let shadowPasses = shadowPassesOf(planner, state#shadowMaps, gen, values, contexts, numbered);
         { plans = numbered, lists = lists, materials = materials, jointTexture = joints, instanceTexture = instances, shadowPasses = shadowPasses, carried = carried }
 
     @DontInline
@@ -467,10 +468,13 @@ mod Render3d {
         Render3d.SceneList.withCarriedCopyOf(List.map(c -> c#carried#rows#list, carried), contextOf(tables, plan#cmd#scene))
 
     @DontInline
-    def shadowPassesOf(planner: Render3d.ScenePlan.Planner, contexts: List[Render3d.SceneList.Context],
-                       numbered: List[Render3d.ScenePlan.ScenePlan[MeshBatch]]): List[List[Render3d.ShadowMaps.ShadowPass]] \ IO =
-        let shadowUses = Render3d.ShadowMaps.assign(planner, List.map(plan -> plan#shadowPlans, numbered));
-        List.zipWith((ctxUses, plan) -> Render3d.ShadowMaps.buildPasses(fst(ctxUses), snd(ctxUses), plan), List.zip(contexts, shadowUses), numbered)
+    def shadowPassesOf(planner: Render3d.ScenePlan.Planner, table: Render3d.ShadowMaps.Table, gen: Int64, values: Option[FloatBuffer],
+                       contexts: List[Render3d.SceneList.Context], numbered: List[Render3d.ScenePlan.ScenePlan[MeshBatch]]): List[List[Render3d.ShadowMaps.ShadowPass]] \ IO =
+        let shadowUses = Render3d.ShadowMaps.assign(planner, table, gen, List.map(plan -> plan#shadowPlans, numbered));
+        let built = List.zipWith((ctxUses, plan) -> Render3d.ShadowMaps.buildPasses(fst(ctxUses), snd(ctxUses), plan), List.zip(contexts, shadowUses), numbered);
+        // 描く物が 1 体も無い prepare は値の入れ物が無い。鍵が読む物の数も 0 なので、空の入れ物を渡す。
+        let out = Option.getWithDefault(FloatBuffer.allocate(0), values);
+        built |> List.map(Render3d.ShadowMaps.withContentKeys(out))
 
     /// 場面 cmd を 2D の並びへ出す形にする。Design の場面はここで描き先へ描き、designCount（このコマの Design の場面の数）を 1 つ進める。
     def sceneItemOf(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,

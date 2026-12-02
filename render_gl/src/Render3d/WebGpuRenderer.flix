@@ -452,7 +452,9 @@ pub mod Render3d.WebGpuRenderer {
     def planSplit(r: Renderer, planner: Render3d.ScenePlan.Planner, caps: PlanCaps, orders: Vector[Int32],
                   grouped: Render3d.ScenePlan.Grouped, carried: List[List[Carried]]): SplitScenes \ IO =
         let (planned, rows) = planScenes(planner, caps, orders, grouped);
-        let shadowUses: List[List[ShadowMapUse]] = Render3d.ShadowMaps.assign(planner, List.map((plan: ScenePlan[SpanBatch]) -> plan#shadowPlans, planned));
+        let RendererData.RendererData({gen = genHolder | _}) = r;
+        let {shadows = shadows | _} = storesOf(r);
+        let shadowUses: List[List[ShadowMapUse]] = Render3d.ShadowMaps.assign(planner, shadows#table, Array.get(0, genHolder), List.map((plan: ScenePlan[SpanBatch]) -> plan#shadowPlans, planned));
         { plans = List.zip(List.zip(planned, shadowUses), carried), inputs = { members = grouped#members, poses = packPoses(r, rows) } }
 
     def drawScenes(r: Renderer, host: Host, dest: Dest, split: SplitScenes): Prepared \ IO =
@@ -572,7 +574,7 @@ pub mod Render3d.WebGpuRenderer {
               emptyGroup = emptyGroup, poseLayout = poseLayout,
               created = () -> Render3d.Counts.count(counts, Render3d.Counts.Counter.TargetRebuilds, 1),
               unbound = n -> skip("3D の付けられなかった行の物（pipeline か group が無い・飛ばす）", n),
-              carried = List.map(c -> WebGpuStatic.shadowRunnerOf(statics, gpu, Array.get(0, gen), c, WebGpuShadows.depthFormat()), carried), carriedKey = WebGpuStatic.keyOfCarried(carried), noteCache = Render3d.Counts.noteShadowCache(counts),
+              carried = List.map(c -> WebGpuStatic.shadowRunnerOf(statics, gpu, Array.get(0, gen), c, WebGpuShadows.depthFormat()), carried), carriedKey = WebGpuStatic.keyOfCarried(carried), noteCache = Render3d.Counts.noteShadowCache(counts), noteShadow = skipped -> Render3d.Counts.noteShadowPass(counts, skipped),
               billboard = drawShadowBillboardRow(r, host) };
         staged#shadows |> List.forEach(WebGpuShadows.encode(shadows, Array.get(0, gen), shadowDraw))
 

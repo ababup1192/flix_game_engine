@@ -35,7 +35,7 @@ mod Render3d.Counts {
     pub enum Counter {
         case Instances, Drawn, DrawCalls, DroppedPointLights, DroppedSpotLights,
              MeshUploads, MeshEvictions, Texture3dUploads, MipCopies, JointUploads, TargetRebuilds, BillboardRuns, BillboardImages,
-             ShadowMapsReused, ShadowMapsRedrawn, Grouped, GroupedPerFrame, Loose, LooseBatchable, MultiMesh
+             ShadowMapsReused, ShadowMapsRedrawn, ShadowPasses, ShadowPassesSkipped, Grouped, GroupedPerFrame, Loose, LooseBatchable, MultiMesh
     }
 
     /// draw call が分かれた理由（FrameDiagnostics.Scene3dBatchBreaks の欄）。並びは countsHolder の添え字（breakSlotOf）。
@@ -76,6 +76,8 @@ mod Render3d.Counts {
         case Counter.BillboardImages    => 20
         case Counter.ShadowMapsReused   => 21
         case Counter.ShadowMapsRedrawn  => 22
+        case Counter.ShadowPasses       => 28
+        case Counter.ShadowPassesSkipped => 29
         case Counter.Grouped            => 23
         case Counter.GroupedPerFrame    => 24
         case Counter.Loose              => 25
@@ -84,7 +86,7 @@ mod Render3d.Counts {
     }
 
     /// countsHolder の長さ。
-    pub def counterSlots(): Int32 = 28
+    pub def counterSlots(): Int32 = 30
 
     def phaseSlotOf(p: Phase): Int32 = match p {
         case Phase.Shadows  => 0
@@ -146,6 +148,7 @@ mod Render3d.Counts {
                             material = breakAt(BatchBreak.Material), mesh = breakAt(BatchBreak.Mesh) },
             billboardRuns = at(Counter.BillboardRuns), billboardImages = at(Counter.BillboardImages),
             shadowMapsReused = at(Counter.ShadowMapsReused), shadowMapsRedrawn = at(Counter.ShadowMapsRedrawn),
+            shadowPasses = at(Counter.ShadowPasses), shadowPassesSkipped = at(Counter.ShadowPassesSkipped),
             remadeMaterials = 0, remadeGroups = 0,
             instanceKinds = { grouped = at(Counter.Grouped), groupedPerFrame = at(Counter.GroupedPerFrame), loose = at(Counter.Loose),
                               looseBatchable = at(Counter.LooseBatchable), multiMesh = at(Counter.MultiMesh) }
@@ -155,6 +158,10 @@ mod Render3d.Counts {
         List.range(0, Array.length(h)) |> List.forEach(i -> Array.put(0, i, h));
         List.range(0, Array.length(ns)) |> List.forEach(i -> Array.put(0i64, i, ns));
         counts
+
+    /// 点光源の影の面 1 つの pass を積んだか（skipped が偽）、前のコマと中身が同じなので積まなかったか（真）を 1 つ数える。
+    pub def noteShadowPass(state: Holders, skipped: Bool): Unit \ IO =
+        count(state, if (skipped) Counter.ShadowPassesSkipped else Counter.ShadowPasses, 1)
 
     /// 影の地図（atlas は面）の動かない物の控えを使い回したか（made が偽）、描き直したか（made が真）を 1 つ数える。
     pub def noteShadowCache(state: Holders, made: Bool): Unit \ IO =

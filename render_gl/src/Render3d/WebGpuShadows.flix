@@ -63,7 +63,7 @@ mod Render3d.WebGpuShadows {
         vertexModule = ShaderModule, skinnedModule = ShaderModule, emptyLayout = BindGroupLayout, emptyGroup = BindGroup, poseLayout = BindGroupLayout,
         created = Unit -> Unit \ IO, unbound = Int32 -> Unit \ IO,
         carried = List[(RenderPass, String, BindGroup, (RenderCommands, SceneList, Buffer) -> Unit \ IO) -> Unit \ IO], carriedKey = String,
-        noteCache = Bool -> Unit \ IO,
+        noteCache = Bool -> Unit \ IO, noteShadow = Bool -> Unit \ IO,
         billboard = (RenderCommands, SceneList, Int32, Int32, Bool) -> Bool \ IO
     }
 
@@ -154,6 +154,7 @@ mod Render3d.WebGpuShadows {
         Map.forEach((_, l) -> { l#view.release(); l#group.release(); l#camera.destroy() }, Ref.get(t#layers));
         t#depth.destroy()
 
+    /// 点光源の影の面（pass#map#tile が Some）は、その layer に最後に描いた中身の鍵と同じなら pass を積まない（Render3d.ShadowMaps.layerKeyOf）。
     /// 影の地図の pass 1 つを積む: 描き先を（無ければ作って）光の目の値を書き、深度を 1 で消して行を形だけで描く。呼ぶ前に needsFlush で submit を済ませておく。
     /// 点光源の影の atlas の面（pass#map#tile が Some）は、その layer の view を描き先にして消してから描く（viewport は layer の全体）。
     /// 骨つきの行は姿勢の group 2 がある時だけ描く。裏の面も描く（GL の Render3d.Shadow と同じ）。ビルボードの行は draw#billboard が描く（values は staged#valuesBase から）。
@@ -162,6 +163,21 @@ mod Render3d.WebGpuShadows {
         let key = pass#map#key;
         discard Render3d.ShadowMaps.ensure(sh#table, allocatorOf(sh, draw#created), gen, key);
         Map.get(key, Ref.get(sh#targets)) |> Option.forEach(target -> {
+            let layerKey = Render3d.ShadowMaps.layerKeyOf(pass, draw#carriedKey);
+            let layer = pass#map#tile |> Option.map(t -> t#layer);
+            let current = layer |> Option.exists(l -> Render3d.ShadowMaps.isLayerCurrent(sh#table, key, l, layerKey));
+            layer |> Option.forEach(_ -> draw#noteShadow(current));
+            if (current) ()
+            else {
+                encodeInto(sh, gen, draw, staged, target);
+                layer |> Option.forEach(l -> Render3d.ShadowMaps.noteLayerWritten(sh#table, key, l, if (Render3d.GpuSpans.skipsShadowDraws()) None else layerKey))
+            }
+        })
+
+    def encodeInto(sh: Shadows, gen: Int64, draw: ShadowDraw, staged: StagedShadow, target: ShadowTarget): Unit \ IO =
+        let pass = staged#pass;
+        let key = pass#map#key;
+        {
             let (view, camera, group) = match pass#map#tile {
                 case None    => (target#depth.defaultView(), target#camera, target#group)
                 case Some(t) => { let l = layerOf(sh, target, t); (l#view, l#camera, l#group) }
@@ -191,7 +207,7 @@ mod Render3d.WebGpuShadows {
             if (skipped) () else drawRows(checked_cast(rp), draw#meshStore, drawerOf(sh, draw, staged#valuesBase, pass#rightPerBillboard), pass#list, draw#instanceBase);
             if (skipped or Option.nonEmpty(cached)) () else statics(rp);
             rp.end()
-        })
+        }
 
     /// 場面に持ち越した集まりがあれば、pass の地図（atlas は面）の動かない物だけの控えと、今作ったか（作った控えは中身が無い）。
     /// 集まりが無い場面と、試しの旗 FLIX_GE_SHADOW_CACHE=off の時は None（毎コマ集まりも描く）。

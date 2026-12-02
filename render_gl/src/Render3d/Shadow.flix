@@ -154,8 +154,24 @@ mod Render3d.Shadow {
     /// 影の地図を描く: 光から見た置いた物の一番近い面の深度。行は骨の無い物 → 骨つきの物 → castShadows のビルボードの順（Render3d.SceneList.buildShadowList）。
     /// carried = 場面の持ち越した集まり（場面の行の後にその影の行を描く）と、描いた後に貼り直す 1 体ごとの値のテクスチャ restore。
     /// 集まりの行は、動かない物だけの控え（Render3d.GlShadowCache）に描いて写す。鍵が前と同じなら控えを描き直さずに写すだけ。
+    /// 点光源の面は、前にその layer へ描いた中身の鍵（Render3d.ShadowMaps.layerKeyOf）と同じなら、何も積まずに前の深度を使う。
     def renderShadowMap(gl: GlContext, state: State, gen: Int64, target: ShadowTarget, pass: ShadowPass,
                         carried: { carried = List[Render3d.GlStatic.CarriedDraw], restore = Option[Int32] }): Unit \ IO =
+        let { shadowMaps = shadowMaps, counts = counts | _ } = state;
+        let layerKey = Render3d.ShadowMaps.layerKeyOf(pass, Render3d.GlStatic.keyOfCarried(carried#carried));
+        let current = pass#map#tile |> Option.exists(t -> Render3d.ShadowMaps.isLayerCurrent(shadowMaps, pass#map#key, t#layer, layerKey));
+        match pass#map#tile {
+            case Some(_) if current => Render3d.Counts.noteShadowPass(counts, true)
+            case Some(t) =>
+                Render3d.Counts.noteShadowPass(counts, false);
+                let drawn = drawShadowMap(gl, state, gen, target, pass, carried);
+                Render3d.ShadowMaps.noteLayerWritten(shadowMaps, pass#map#key, t#layer, if (drawn) layerKey else None)
+            case None    => discard drawShadowMap(gl, state, gen, target, pass, carried)
+        }
+
+    /// 影の地図 1 枚（atlas は面 1 つ）を描く。draw を積んだら真（積まない旗・プログラムの無い時は偽）。
+    def drawShadowMap(gl: GlContext, state: State, gen: Int64, target: ShadowTarget, pass: ShadowPass,
+                      carried: { carried = List[Render3d.GlStatic.CarriedDraw], restore = Option[Int32] }): Bool \ IO =
         let depth = programsOf(gl, state)#depth;
         let drawable = depth#program != 0 and not Render3d.GpuSpans.skipsShadowDraws();
         let frame = { list = pass#list, lightView = matrixArray(pass#map#view), identity = matrixArray(Mat4.identity()), bound = Array#{depth#program} @ Static };
@@ -167,14 +183,15 @@ mod Render3d.Shadow {
             case Some(t) => beginLayer(gl, target, t)
         };
         cached |> Option.forEach(match (e, _) -> Render3d.GlShadowCache.copyInto(gl, e, target));
-        if (not drawable) ()
+        if (not drawable) false
         else {
             beginDepthOnly(gl);
             useMeshProgram(gl, depth, frame#lightView, frame#identity);
             Array.put(depth#program, 0, frame#bound);
             drawShadowRows(gl, state, gen, frame, 0, firstBillboardRowOf(pass#list));
             if (Option.isEmpty(cached)) drawCarriedShadows(gl, state, gen, frame, carried) else ();
-            drawShadowBillboards(gl, state, frame, pass)
+            drawShadowBillboards(gl, state, frame, pass);
+            true
         }
 
     /// 深度だけを LESS で描く状態にする。
