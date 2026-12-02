@@ -48,9 +48,30 @@ Godot の LightmapGI は物ごとの 0..1 の UV2 を、1 枚（か slice ごと
   `Texture3d.decodeHdr` で読む。slice（層）は engine に配列の絵が無いので、slice ごとに別の絵（名前）にする
 - **矩形**: UV2 は Godot のまま書き出し、物ごとの矩形を `{ uvRect = { position = Vec2.v2(x, y), size = Vec2.v2(w, h) } | Scene3d.lightmap(name) }` で渡す
   （読む uv = UV2 × 大きさ + 位置。Bevy の `Lightmap::uv_rect`）。大きさが 0 以下・数でない矩形は絵の全部で読んで 1 回知らせる
-- **無い物**: Directional（向きつきの lightmap）・LightmapProbe（動く物を照らす点）・Shadowmask は無い。動く物は今の光（点光源・スポット・太陽）で照らす
+- **無い物**: Directional（向きつきの lightmap）・LightmapProbe（動く物を照らす点）は無い。動く物は今の光（点光源・スポット・太陽）で照らす。
+  動かない点光源の影だけをベイクする Shadowmask は下の節（lightmap とは別の道で、Blender ではベイクしない）
 - **予算**: 2048² の half の絵は段込みで 1 枚約 43 MB。`Texture3d.limitSize(1024)` で約 11 MB
 - 書き出しの見本は `spaceship_lab`（ゲームの側）の `tools/hangar.gd`（`_lightmap_hdrs` と parts.json の `lightmapRect`）
+
+## 動かない点光源の影をベイクする（Shadowmask）
+
+Unity の Shadowmask・Unreal の Stationary Light に当たる。点光源が動かず（明るさの揺らぎはよい）、照らされる物も動かない場面で、
+灯りごとの「影に入っているか」を前もってベイクし、ベイクした物は点光源の影の地図を読まずに受ける。地図を読む回数が減るので、灯りの多い夜の場面がスマホで軽くなる。
+
+- **ベイクする**（PC だけ・`engine_tools`）: `ShadowmaskBake.bake({ texelSize = 0.25, path = "assets/shadowmask/canal.json", maxChannels = 6 }, scene)`。
+  場面は遊ぶ時と同じ物（点光源の影 `withPointShadows` つき）を渡す。JSON と、その横に `canal_0.png`・`canal_1.png`（灯り 3 本ごとに 1 枚・最大 2 枚）を書く。
+  答えの `report` に、ベイクした物の数・絵の大きさ・ベイクしなかった灯りと物の数が 1 行ずつ入る。ゲームの `bin/fge task bake` などの入口から呼ぶ
+- **読む**（遊ぶ側）: 読み込みで `Scene3d.BakedShadows.loadOr("assets/shadowmask/canal.json", None)`、毎コマ `Scene3d.withBakedShadows(b, scene)`
+  （`Option.map` で包む）。ファイルが無ければ何も知らせずに `None`（影の地図だけで描く）・壊れていれば 1 行知らせて `None`
+- **ベイクする物**: 名前（`Scene3d.withName`・場面の中で一意）と材質があり、骨・lightmap・自分の 2 本目の uv の無い、軸にそろった平らな面の形（ボクセル・箱）。
+  staticGroup の中か外かは問わない。staticGroup の中の材質のある物に名前が無い・名前が重なる時は誤り。軸にそろっていない形はベイクせずに報告し、影の地図で受ける。
+  2 本目の uv はエンジンが同じ形から同じ並べ方で作るので、ゲームは作らない
+- **描く時**: ベイクした物は、灯りの範囲にベイクしていない動く物（ベイクしていない置いた物・影を落とすビルボード・MultiMesh）が無ければベイクした値 × 影の濃さだけを読み、
+  ある時は影の地図と比べて暗い方を使う。ベイクしていない物は今のまま地図を読む。だれも地図を読まない灯りは、地図に何も描かない（GL・WebGPU・CPU で同じ表）
+- **古いベイクした物**: 形（`Mesh3d.contentHash`）・world・影の地図の設定（一辺・pcfRadius・bias・normalBias）・灯りの位置がベイクした時と違う物は影の地図へ落とし、
+  動く物として数えて 1 回知らせる（`scene3d: ベイクした置いた物 … の形か world がベイクした時と違う`）。影の濃さ（strength）は描く時に掛けるので、変えてもベイクし直さなくてよい
+- **診断**: F3 の `bakedSlots`（ベイクした値で受ける灯りの枠）・`bakedMovingSlots`（そのうち動く物が範囲に入って地図も読む枠）
+- **やらない事**: 太陽とスポットの影・ベイクした直接光と間接光（それは上の lightmap）・lightmap と両方を付けた物・ブラウザの中でベイクする・動く物を照らす light probe
 
 ## 場面の絵の予算
 
