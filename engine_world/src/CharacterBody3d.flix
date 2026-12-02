@@ -201,8 +201,15 @@ pub mod CharacterBody3d {
 
     /// 足元 (x, feet, z) の体が箱に食い込んでいる一番深い所。
     def deepest(boxes: List[CollisionShape3d.Box3d], s: Settings, x: Float64, feet: Float64, z: Float64): Float64 =
-        let capsule = capsuleAt(s, x, feet, z);
-        boxes |> List.foldLeft((acc, box) -> Float64.max(acc, CollisionShape3d.penetration(box, capsule)), 0.0)
+        deepestFrom(boxes, capsuleAt(s, x, feet, z), 0.0)
+
+    /// deepest の輪: 箱を並びの順に見て、カプセルの食い込みの深さを acc へ max で畳む。
+    // WhyNot: capsule を掴むラムダで List.foldLeft しない — 箱ごとに閉包の戻りの包みを作る（歩くコマ 1 回に約 120 箱）。
+    // 局所の def にもしない（掴んだ式が輪の中へ書き写されうる。docs/performance.md「ループの外に置いた式がループへ戻る」）。
+    def deepestFrom(bs: List[CollisionShape3d.Box3d], capsule: CollisionShape3d.Capsule3d, acc: Float64): Float64 = match bs {
+        case Nil       => acc
+        case box :: tl => deepestFrom(tl, capsule, Float64.max(acc, CollisionShape3d.penetration(box, capsule)))
+    }
 
     /// 足元 (x, feet, z) の下で、段の高さより上から下へ drop まで探した一番高い床。無ければ None。
     /// 体の真ん中の真下で決め、真ん中の下に床が無い時（板の継ぎ目・縁）だけ、半径の 0.6 倍だけ離れた 4 点から探す。
