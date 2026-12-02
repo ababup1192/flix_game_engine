@@ -203,6 +203,8 @@ pub mod RenderFrame.Internal.WebGpuRows {
                 case ListRowKind.Mask    => drawMaskRow(pass, st, rows, geom, setPipeline, setTexture, setVertices, setValues, row, visible)
                 case ListRowKind.Scene3d => drawSceneRow(pass, st, rows, geom, drawScene, row)
                 case ListRowKind.Surface => drawSurfaceRow(pass, st, rows, reads, geom, setPipeline, setVertices, setValues, drawSurface, skip, row)
+                // WhyNot: 色だけの多角形の pipeline で描かない — 絵を読まずに color の一色で塗り、絵の代わりに白い形が出る。
+                case ListRowKind.TexPoly => skip("絵つきの多角形（Render.texturedPolygon）")
             }
         };
         ()

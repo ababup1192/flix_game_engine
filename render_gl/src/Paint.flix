@@ -175,7 +175,7 @@ mod RenderPaint {
         tileShader = Int32, instShader = Int32, polyBatchShader = Int32,
         tileUniforms = RenderShader.TileUniforms, instMultiplyBlend = Int32, polyBatchUniforms = RenderShader.PolyBatchUniforms,
         vao = Int32, quadVBO = Int32, polyBatchVao = Int32, polyBatchVbo = Int32, instVao = Int32, instVbo = Int32,
-        instBuf = RenderBuf.Buf, polyBuf = RenderBuf.Buf
+        instBuf = RenderBuf.Buf, polyBuf = RenderBuf.Buf, texPoly = RenderFrame.TexPolyParts
     }
 
     def createBatchParts(gl: GlContext, screenW: Float64, screenH: Float64): BatchParts \ IO =
@@ -208,10 +208,16 @@ mod RenderPaint {
         // 初めの大きさは「よくある画面」の見当で、足りなければ描画側が広げる。
         let instBuf = RenderBuf.make(gl, 4096 * 38);
         let polyBuf = RenderBuf.make(gl, 16384 * 6);
+        let texPolyShader = RenderShader.createShaderProgram(gl,
+            RenderShader.texPolyVertexShaderSource(),
+            RenderShader.texPolyFragmentShaderSource());
+        RenderShader.setProjectionMatrix(gl, texPolyShader, screenW, screenH);
+        let texPoly = { shader = texPolyShader, vao = RenderSprite.initTexturedPolygonRenderer(gl, polyBatchVbo),
+                        uniforms = RenderShader.polyBatchUniformsOf(gl, texPolyShader), sampler = RenderSprite.createSurfaceSampler(gl, true) };
         { tileShader = tileShader, instShader = instShader, polyBatchShader = polyBatchShader,
           tileUniforms = tileUniforms, instMultiplyBlend = instMultiplyBlend, polyBatchUniforms = polyBatchUniforms,
           vao = vao, quadVBO = quadVBO, polyBatchVao = polyBatchVao, polyBatchVbo = polyBatchVbo, instVao = instVao, instVbo = instVbo,
-          instBuf = instBuf, polyBuf = polyBuf }
+          instBuf = instBuf, polyBuf = polyBuf, texPoly = texPoly }
 
     def createShaders(gl: GlContext, screenW: Float64, screenH: Float64): ShaderFields \ IO =
         // 宣言シェーダー面（Platform.Draw2d.drawSurface）用: codegen が吐いた GLSL のコンパイル失敗時に
@@ -260,7 +266,7 @@ mod RenderPaint {
           sprites = Nil, tileMaps = Nil, polygons = Nil,
           staticRanges = Nil,
           polyBatchShader = parts#polyBatchShader, polyBatchVao = parts#polyBatchVao,
-          polyBatchVbo = parts#polyBatchVbo, polyBatchUniforms = parts#polyBatchUniforms,
+          polyBatchVbo = parts#polyBatchVbo, polyBatchUniforms = parts#polyBatchUniforms, texPoly = parts#texPoly,
           instShader = parts#instShader, instVao = parts#instVao, instVbo = parts#instVbo,
           instBuf = parts#instBuf, polyBuf = parts#polyBuf,
           tileUniforms = parts#tileUniforms,

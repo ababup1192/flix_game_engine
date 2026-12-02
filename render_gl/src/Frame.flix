@@ -12,7 +12,7 @@ mod RenderFrame {
     use RenderFrame.Internal.GlRows
     use RenderFrame.Internal.GlRows.drawRenderList
     use RenderFrame.Internal.RenderList.{PassSpec, RenderList, appendMaskRow, appendPolyRow, appendSceneRow, appendSpriteRow, appendStaticRow, appendSurfaceRow,
-                                         appendTileRow, instanceFloats, ListRowKind, drawCountCodeOf, nextInstanceOf, nextMaskRef, nextVertexOf, rowCountOf}
+                                         appendTexPolyRow, appendTileRow, instanceFloats, texVertexSlots, ListRowKind, drawCountCodeOf, nextInstanceOf, nextMaskRef, nextVertexOf, rowCountOf}
 
     /// z 安定ソート列に混ぜる 6 種の描画物。MTile=タイルマップ 1 層（1 draw call）、
     /// MSprite=スプライト/箱、MPoly=動的多角形、MStatic=永続 VBO のレンジ（頂点は運ばず
@@ -264,6 +264,10 @@ mod RenderFrame {
         Map.foldRight((bucket, acc) ->
             List.foldLeft((rest, x) -> x :: rest, acc, bucket), Nil, buckets)
 
+    /// 絵つきの多角形を描く GL の物。shader = program・vao = 多角形の動的 VBO を 1 頂点 48 bytes で読む VAO・
+    /// uniforms = shader の uniform location（多角形バッチと同じ名前）・sampler = 絵を双線形・端の外は端の色で読む sampler object。
+    pub type alias TexPolyParts = { shader = Int32, vao = Int32, uniforms = RenderShader.PolyBatchUniforms, sampler = Int32 }
+
     /// 1 フレーム描画に必要な材料をひとまとめにした名前付き引数。
     /// 同じ Int32（シェーダ・VAO・VBO のハンドル）が何個も並ぶので、位置引数だと
     /// 順番を取り違えても気づけない。名前で渡せば取り違いが起きない。
@@ -289,6 +293,8 @@ mod RenderFrame {
         polyBatchVao = Int32,
         polyBatchVbo = Int32,
         polyBatchUniforms = RenderShader.PolyBatchUniforms,
+        // 絵つきの多角形（PolygonRenderCmd#texture）を 1 個ずつ描く program・VAO・uniform・sampler（TexPolyParts）。
+        texPoly = TexPolyParts,
         instShader = Int32,
         instVao = Int32,
         instVbo = Int32,
@@ -826,9 +832,45 @@ mod RenderFrame {
             }))
         }
 
-    /// 多角形 1 個を run へ積む（clip 矩形を Int32 鍵へほどく）。溜まっているスプライトの run は呼び側で閉じ終えている前提。
-    def emitPoly(st: Array[Int32, Static], list: RenderList,
-                 scaleX: Float64, scaleY: Float64, pc: RenderType.PolygonCmd): Unit \ IO =
+    /// 多角形 1 個を積む。絵つき（pc#texture が Some）は 1 行（emitTexPoly）、色だけの物は run へ（emitPlainPoly）。
+    /// 溜まっているスプライトの run は呼び側で閉じ終えている前提。
+    def emitPoly(st: Array[Int32, Static], list: RenderList, scaleX: Float64, scaleY: Float64,
+                 registry: RenderAsset.TextureRegistry, upsideDownTargets: Set[String],
+                 warnLog: Ref[Set[String], Static], pc: RenderType.PolygonCmd): Unit \ IO =
+        match pc#texture {
+            case None      => emitPlainPoly(st, list, scaleX, scaleY, pc)
+            case Some(tex) => emitTexPoly(st, list, scaleX, scaleY, registry, upsideDownTargets, warnLog, tex#name, pc)
+        }
+
+    /// 絵つきの多角形 1 個を行にする: 溜めている run を閉じ（列順を守る）、頂点を texVertexSlots() の倍数の枠から書いて 1 行足す。
+    /// 絵の引き方と、絵が無い時に描かずに知らせるのは emitSprite と同じ。三角形が 1 つも無ければ行を足さない。
+    def emitTexPoly(st: Array[Int32, Static], list: RenderList, scaleX: Float64, scaleY: Float64,
+                    registry: RenderAsset.TextureRegistry, upsideDownTargets: Set[String],
+                    warnLog: Ref[Set[String], Static], name: String, pc: RenderType.PolygonCmd): Unit \ IO =
+        closeRuns(st, list);
+        match Map.get(name, registry) {
+            case Some(texInfo) =>
+                let next = nextVertexOf(list);
+                let slots = texVertexSlots();
+                let first = (next + slots - 1) / slots * slots;
+                let n = RenderSprite.writeTexPolyVerts(list#vertices, first, pc, Set.memberOf(name, upsideDownTargets));
+                if (n < 3) () else appendTexPolyClipped(list, scaleX, scaleY, first, n, GpuHandle.textureIdInt(texInfo#id), pc)
+            case None => warnMissingTexture(warnLog, name)
+        }
+
+    /// 絵つきの多角形の行を、clip 矩形を Int32 の欄へほどいて足す。
+    def appendTexPolyClipped(list: RenderList, scaleX: Float64, scaleY: Float64, first: Int32, n: Int32, texId: Int32,
+                             pc: RenderType.PolygonCmd): Unit \ IO =
+        match pc#clip {
+            case None    => appendTexPolyRow(list, first, n, texId, blendCode(pc#blend), 0, 0, 0, 0, 0)
+            case Some(r) =>
+                let (x0, y0, x1, y1) = DrawCmd.clipPixels({ scaleX = scaleX, scaleY = scaleY }, r);
+                appendTexPolyRow(list, first, n, texId, blendCode(pc#blend), 1, x0, y0, x1, y1)
+        }
+
+    /// 色だけの多角形 1 個を run へ積む（clip 矩形を Int32 鍵へほどく）。
+    def emitPlainPoly(st: Array[Int32, Static], list: RenderList,
+                      scaleX: Float64, scaleY: Float64, pc: RenderType.PolygonCmd): Unit \ IO =
         match pc#clip {
             case None    => pushPolyKeyed(st, list, 0, 0, 0, 0, 0, blendCode(pc#blend), pc)
             case Some(r) =>
@@ -926,7 +968,7 @@ mod RenderFrame {
                 } else emitSpriteMasked(st, list, scaleX, scaleY, registry, upsideDownTargets, warnLog, drawable)
             case Merged.MPoly(pc) =>
                 closeSpriteRun(st, list);
-                emitPoly(st, list, scaleX, scaleY, pc)
+                emitPoly(st, list, scaleX, scaleY, registry, upsideDownTargets, warnLog, pc)
             case Merged.MTile(tm)     => emitTile(st, list, registry, warnLog, tm)
             case Merged.MStatic(r)    => emitStatic(st, list, scaleX, scaleY, r)
             case Merged.MScene3d(i)   =>
@@ -966,8 +1008,17 @@ mod RenderFrame {
     /// 多角形を三角形へほどいたときの頂点数の上限（1 個 n 頂点なら 3(n-2) 以下）。
     /// 入れ物をこの数で先に広げておけば、溜めている途中で取り直す
     /// （＝書きかけを捨てる）ことが起きない。
+    /// 絵つきの多角形は 1 頂点 texVertexSlots() 枠で、先頭をそろえて空ける 1 枠と、覚えた割り方（triangles）の頂点の数も足す。
     def polyVertCap(polygons: List[RenderType.PolygonCmd]): Int32 =
-        3 * List.foldLeft((acc, pc) -> acc + List.length(pc#vertices), 0, polygons)
+        List.foldLeft((acc, pc) -> acc + polyVertCapOf(pc), 0, polygons)
+
+    def polyVertCapOf(pc: RenderType.PolygonCmd): Int32 =
+        let fan = 3 * List.length(pc#vertices);
+        if (Option.isEmpty(pc#texture)) fan
+        else {
+            let tris = Option.map(Vector.length, pc#triangles) |> Option.getWithDefault(fan);
+            texVertexSlots() * tris + texVertexSlots() - 1
+        }
 
     /// 1 フレーム描画: タイル層・sprites・polygons・静的レンジ・シェーダー面を
     /// 1 本の安定ソート列に混ぜ、共有の zIndex どおりの重なり順で描く。黒帯部分は scissor で clear する。

@@ -61,7 +61,7 @@ mod Scenes {
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
             :: PostScenes.ambientOcclusionSkyFog3d() :: PostScenes.ambientOcclusionBackgroundFog3d() :: PostScenes.ambientOcclusionSkyDepth3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()
-            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: screenReflection3d() :: water3d() :: water3dFlat() :: castShadowsOff3d() :: hashCollide3d() :: Nil
+            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: screenReflection3d() :: water3d() :: water3dFlat() :: castShadowsOff3d() :: hashCollide3d() :: TexPolyScenes.texturedPolygon() :: Nil
 
     /// B 段階の scene のうち、違う画素の数に上限を置く物（名前 → 許す画素数）。3D の場面は GL と CPU で三角形の縁の
     /// 画素の取り方と浮動小数の丸めが違い、バイトでは一致しない（docs/backend-parity.md の Shader 面と同じ扱い）。
@@ -113,7 +113,10 @@ mod Scenes {
     /// （lightmapBaked3d と同じ）・±108 は浅い角で見る床の板の Nearest の texel の境の 1 列（7 px・psxFloor3d と同じ割れ）。板を片方だけ描き落とすと、
     /// 一番小さい cutout の板（1.5 角）でも約 410 px が違う。decalAmbientOcclusion3d は SSAO の場面と同じ mask の ±1。板が SSAO を受けるのを片方だけ落とすと、約 640 px（±17）が違う。
     /// hashCollide3d（Apple Silicon で 0 px）: 軸にそろった板だけ。make hash-collide-check で鍵がぶつかった時に確かめが外れると、列の板が隣の色になり 2,000 px を超える。
+    /// texturedPolygon（Apple Silicon で 310 px ±1）: 絵の色の境目の双線形の坂で、GPU の重みの丸め（小数部 8 bit 程度）と Float64 の差が ±1 に割れる。
+    /// uv の向き・絵の取り違え・色の掛け忘れは貼った面（数千 px）が丸ごと違う。
     pub def toleranceOf(name: String): Option[Int32] = match name {
+        case "texturedPolygon"           => Some(500)
         case "decal3d"                   => Some(300)
         case "decalAmbientOcclusion3d"   => Some(320)
         case "ambientOcclusionMask3d"    => Some(300)

@@ -434,17 +434,8 @@ pub mod App.Internal.Paint {
         let itemsToDraw = if (List.isEmpty(sceneCmds)) withoutSurfaces else Render.withoutScenes3d(withoutSurfaces);
         // drawWith(getTextureInfo): sourceRect 付き Sprite（PxSprite.drawQuad のアトラス 1 クアッド等）の UV を
         // registry の寸法で解決する。sourceRect 無しの絵は draw と同一の Drawable になる。
-        let (sprites, allPolygons) = Render.drawWith(name -> Platform.GpuResources.getTextureInfo(name), itemsToDraw);
-        Platform.Draw2d.renderCommands(sprites, tiles, withoutTexturedPolygons(warnOnce, allPolygons), staticLayers)
-
-    /// 絵つきの多角形（Render.texturedPolygon）を外し、外した時は知らせる。GPU の描き手はまだ絵を貼れない
-    /// （CPU の描き出しだけが描く・plans/textured-mesh-2d.md の S2・S3）。
-    // WhyNot: 外さずに渡さない — 描き手は texture を見ずに color の一色で塗るので、絵の代わりに白い形が出る。
-    def withoutTexturedPolygons(note: String -> Unit \ ef, polygons: List[GameEngine.PolygonRenderCmd]): List[GameEngine.PolygonRenderCmd] \ ef =
-        if (List.forAll(p -> Option.isEmpty(p#texture), polygons)) polygons
-        else match note("[render] 絵つきの多角形（Render.texturedPolygon）は GPU の描き手ではまだ描かない — CPU の描き出しだけが描く") {
-            case () => polygons |> List.filter(p -> Option.isEmpty(p#texture))
-        }
+        let (sprites, polygons) = Render.drawWith(name -> Platform.GpuResources.getTextureInfo(name), itemsToDraw);
+        Platform.Draw2d.renderCommands(sprites, tiles, polygons, staticLayers)
 
     /// 面か 3D の場面のある画面で、面か場面の後ろに同じ z の描き物を並べた z・面と場面を同じ z に並べた z と、
     /// 値の渡されていない Param を知らせてから shaderCmds を返す（面も場面も無ければ見ない）。

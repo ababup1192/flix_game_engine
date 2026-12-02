@@ -206,6 +206,41 @@ mod RenderShader {
         "    if (multiplyBlend) { color.rgb *= color.a; }\n" +
         "}\n"
 
+    /// 絵つきの多角形の頂点シェーダ。1 頂点 = 位置(vec2) + 色(vec4) + uv(vec2)。view の uniform は多角形バッチと同じ。
+    pub def texPolyVertexShaderSource(): String =
+        "#version 330 core\n" +
+        "layout (location = 0) in vec2 vertex;\n" +
+        "layout (location = 1) in vec4 vColor;\n" +
+        "layout (location = 2) in vec2 vUv;\n" +
+        "out vec4 FragColor;\n" +
+        "out vec2 TexCoords;\n" +
+        "uniform mat4 projection;\n" +
+        "uniform vec2 viewOffset;\n" +
+        "uniform vec2 viewScale;\n" +
+        "uniform vec2 halfDesign;\n" +
+        "void main() {\n" +
+        "    vec2 screenPos = (vertex - viewOffset) * viewScale + halfDesign;\n" +
+        "    gl_Position = projection * vec4(screenPos, 0.0, 1.0);\n" +
+        "    FragColor = vColor;\n" +
+        "    TexCoords = vUv;\n" +
+        "}\n"
+
+    /// 絵つきの多角形のフラグメントシェーダ。絵の色に頂点の色（多角形の color と alpha）を掛ける。
+    /// α を読む所で切る理由と末尾の premultiply は instanced スプライトのシェーダーと同じ。
+    pub def texPolyFragmentShaderSource(): String =
+        "#version 330 core\n" +
+        "in vec4 FragColor;\n" +
+        "in vec2 TexCoords;\n" +
+        "out vec4 color;\n" +
+        "uniform sampler2D image;\n" +
+        "uniform bool multiplyBlend;\n" +
+        "void main() {\n" +
+        "    vec4 t = texture(image, TexCoords);\n" +
+        "    t.a = clamp(t.a, 0.0, 1.0);\n" +
+        "    color = FragColor * t;\n" +
+        "    if (multiplyBlend) { color.rgb *= color.a; }\n" +
+        "}\n"
+
     // ========================================================================
     // Shader Compilation
     // ========================================================================

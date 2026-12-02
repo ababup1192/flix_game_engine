@@ -181,6 +181,84 @@ mod RenderSprite {
         gl.uniform2f(Array.get(locAt + 3, locs), Array.get(at + 4, values), Array.get(at + 5, values))
 
     // ========================================================================
+    // Textured Polygon — 絵つきの多角形 1 個を 1 draw call で
+    // ========================================================================
+
+    /// 絵つきの多角形を読む VAO を作る（起動時に 1 回）。頂点は多角形の動的 VBO（vbo）に 1 頂点 48 bytes
+    /// （x, y, r, g, b, a, u, v と 0 が 4 個・RenderFrame.Internal.RenderList.texVertexSlots の 2 枠）で入っている。
+    ///   loc 0: 位置 (vec2)・loc 1: 色 (vec4)・loc 2: uv (vec2)
+    pub def initTexturedPolygonRenderer(gl: GlContext, vbo: Int32): Int32 \ IO =
+        let vao = gl.createVertexArray();
+        gl.bindVertexArray(vao);
+        gl.bindBuffer(GlConst.ARRAY_BUFFER, vbo);
+        gl.enableVertexAttribArray(0);
+        gl.vertexAttribPointer(0, 2, GlConst.FLOAT, false, 48, 0);
+        gl.enableVertexAttribArray(1);
+        gl.vertexAttribPointer(1, 4, GlConst.FLOAT, false, 48, 8);
+        gl.enableVertexAttribArray(2);
+        gl.vertexAttribPointer(2, 2, GlConst.FLOAT, false, 48, 24);
+        gl.bindBuffer(GlConst.ARRAY_BUFFER, 0);
+        gl.bindVertexArray(0);
+        vao
+
+    /// 絵つきの多角形 1 個を三角形へほどき、1 頂点 12 floats (x, y, r, g, b, a, u, v, 0, 0, 0, 0) を入れ物の
+    /// 枠 firstSlot（1 枠 6 floats）から 2 枠ずつ直に書く。flipV = 上下逆に格納された描き先の絵なら v を 1 − v にする。書いた頂点数を返す。
+    pub def writeTexPolyVerts(data: FloatBuffer, firstSlot: Int32, pc: DrawCmd.PolygonRenderCmd, flipV: Bool): Int32 \ IO =
+        let color = pc#color;
+        let r = RenderUtil.f32(color#r);
+        let g = RenderUtil.f32(color#g);
+        let b = RenderUtil.f32(color#b);
+        let alpha = RenderUtil.f32(pc#alpha);
+        DrawCmd.texturedTriangles(pc) |> List.foldLeft((i, tri) -> {
+            let (v0, v1, v2) = tri;
+            writeXYUV(data, firstSlot, i,     v0, r, g, b, alpha, flipV);
+            writeXYUV(data, firstSlot, i + 1, v1, r, g, b, alpha, flipV);
+            writeXYUV(data, firstSlot, i + 2, v2, r, g, b, alpha, flipV);
+            i + 3
+        }, 0)
+
+    def writeXYUV(data: FloatBuffer, firstSlot: Int32, vert: Int32, posUv: (Vec2.Vec2, Vec2.Vec2),
+                  r: Float32, g: Float32, b: Float32, alpha: Float32, flipV: Bool): Unit \ IO =
+        let (p, uv) = posUv;
+        let base = firstSlot * 6 + vert * 12;
+        discard data.put(base + 0, RenderUtil.f32(p#x));
+        discard data.put(base + 1, RenderUtil.f32(p#y));
+        discard data.put(base + 2, r);
+        discard data.put(base + 3, g);
+        discard data.put(base + 4, b);
+        discard data.put(base + 5, alpha);
+        discard data.put(base + 6, RenderUtil.f32(uv#x));
+        discard data.put(base + 7, RenderUtil.f32(if (flipV) 1.0 - uv#y else uv#y));
+        discard data.put(base + 8, 0.0f32);
+        discard data.put(base + 9, 0.0f32);
+        discard data.put(base + 10, 0.0f32);
+        discard data.put(base + 11, 0.0f32)
+
+    /// 絵つきの多角形の頂点（枠 firstSlot から count 頂点・1 頂点 2 枠）を絵 texId で 1 回の draw call で塗る。
+    /// locs と values は drawPolygonRange と同じ並び（絵つきの多角形のシェーダーの location）・sampler = 絵の unit 0 に張る sampler object。
+    // WhyNot: 絵の filter と wrap をテクスチャの持つ物（スプライトと同じ NEAREST + REPEAT）で読まない — CPU の描き出し（SoftRaster.Internal.TexturedPolygon）は
+    //   双線形で端の外は端の色で、uv が 0..1 の端の画素で REPEAT だと反対側の色が混ざり、NEAREST では斜めに歪めた絵が別物になる。
+    pub def drawTexturedRange(gl: GlContext, shader: Int32, vao: Int32, vbo: Int32, sampler: Int32, texId: Int32,
+                              locs: Array[Int32, Static], locAt: Int32, blend: DrawCmd.BlendMode, values: Array[Float32, Static], at: Int32,
+                              data: FloatBuffer, firstSlot: Int32, count: Int32): Unit \ IO =
+        if (count < 3) () else {
+            usePolyProgram(gl, shader, locs, locAt, blend, values, at);
+            gl.activeTexture(GlConst.TEXTURE0);
+            gl.bindTexture(GlConst.TEXTURE_2D, texId);
+            gl.bindSampler(0, sampler);
+            gl.bindVertexArray(vao);
+            gl.bindBuffer(GlConst.ARRAY_BUFFER, vbo);
+            discard data.limit((firstSlot + count * 2) * 6);
+            discard data.position(firstSlot * 6);
+            gl.bufferData(GlConst.ARRAY_BUFFER, data, GlConst.DYNAMIC_DRAW);
+            discard data.clear();
+            gl.bindBuffer(GlConst.ARRAY_BUFFER, 0);
+            gl.drawArrays(GlConst.TRIANGLES, 0, count);
+            gl.bindVertexArray(0);
+            gl.bindSampler(0, 0)
+        }
+
+    // ========================================================================
     // Static Polygon Retained Rendering — 三角形化済み頂点を 1 度だけ GPU に載せ使い回す
     // ========================================================================
 

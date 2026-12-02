@@ -1,6 +1,9 @@
 # 2D の textured mesh（絵を貼った三角形の列）を engine に足す案
 
-状態: **A 案（PolygonRenderCmd に任意の texture）で S0・S1 済み**（12-02・人が A 案を了承）。S2 以降は未着手。
+状態: **A 案（PolygonRenderCmd に任意の texture）で S0・S1・S2 済み**（12-02・人が A 案を了承）。S3（WebGPU）以降は未着手。
+S2: GL は `ListRowKind.TexPoly`（1 個 1 行・頂点は多角形の VBO に 1 頂点 2 枠）と専用のシェーダー・sampler（双線形・端は端の色）で描く。
+WebGPU は行を飛ばして 1 回知らせる。gl_parity の `texturedPolygon` は B 段階 310 px ±1（許容 500）。
+S4 に足した穴: static layer を作る道（`RenderSprite.polyVertsRev`）は texture を見ない（絵つきを static に入れると白い形で作られる）・ブラウザの WebGL2 では未確認。
 発端は bench/spine_spike（Spine 形式の立ち絵を Live2D 風に動かす試作）。
 
 S1 で入れた物: `DrawCmd.PolyTexture`・`PolygonRenderCmd#texture`・`DrawCmd.texturedTriangles`・`Render.texturedPolygon`・

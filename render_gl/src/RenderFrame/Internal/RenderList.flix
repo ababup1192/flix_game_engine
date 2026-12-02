@@ -1,5 +1,5 @@
 // RenderFrame.Internal.RenderList — 1 回の renderCommands で描く行の列（GL と WebGPU が同じ物を流す）と、その行を描く pass の指定。
-// 1 行 = 物の集まりを 1 回描く（種類はスプライト・字・箱の run・多角形の run・タイルの層・static layer の範囲・mask つきスプライト 1 体・面 1 枚・3D の場面を貼る所）。
+// 1 行 = 物の集まりを 1 回描く（種類はスプライト・字・箱の run・多角形の run・タイルの層・static layer の範囲・mask つきスプライト 1 体・面 1 枚・3D の場面を貼る所・絵つきの多角形 1 個）。
 // GL の物（program・VAO・buffer）を持たず、絵と頂点の buffer は backend の表の番号（GL の backend ではテクスチャ・VAO の番号）で持つ。
 // rows の頭: 0=行の数 1=次に書く instance の番号 2=次に書く頂点の番号。その後ろに 1 行 rowStride() 個（欄の番号は col* の def・読むのは名前の読み出し口）:
 //   0=種類（kindCodeOf） 1=先頭（スプライトは instance・多角形と static は頂点の番号） 2=数（体数・頂点数・タイルの数）
@@ -8,12 +8,13 @@
 //   mask つきスプライト（ListRowKind.Mask）だけ欄の意味が違う: 1=instance の番号（1 体） 2=mask の頂点の数（三角形にほどいた物・3 未満なら 0） 10=mask の先頭の頂点の番号
 //   11=stencil に書いて比べる値（nextMaskRef が決める・0 = mask が 3 頂点未満で stencil を使わずに描く）。mask の頂点は values の頭の identity の view で描く。
 //   3D の場面を貼る行（ListRowKind.Scene3d）: 1=場面の番号（Scene3dRenderer.Prepared の番号）。ほかの欄は 0。
+//   絵つきの多角形の行（ListRowKind.TexPoly）: 1=先頭の頂点の番号（texVertexSlots() の倍数） 2=頂点の数（三角形にほどいた物） 3=絵の番号 4=blend 5-9=clip 11=0（identity の view）。
 //   面の行（ListRowKind.Surface・ShaderDoc の面 1 枚）: 1=program（backend の表の番号） 2=values に書いた値の数（rect 4・time・alpha・params の順） 3=0 4=blend
 //   5=0（面は clip を持たない） 6=reads の先頭（絵の組の 1 つ目の番号） 7=絵の数 8=mask の先頭の頂点の番号 9=mask の頂点の数（3 未満なら 0）
 //   10=stencil に書いて比べる値（nextMaskRef・0 = mask が無い） 11=values の先頭（surfaceValueAlign() の倍数）。
 // reads は面が読む絵の組（1 つ readFields() 個: 0=絵の番号（無い名前は 0） 1=補間（0 = Nearest・1 = Linear） 2=上下逆に格納された描き先なら 1）。
 // instances は 1 体 instanceFloats() 個（RenderFrame.writeInstAt の並び）。スプライトの行の値は instances の [先頭 × 38, (先頭 + 体数) × 38)。
-// vertices は多角形の頂点（1 頂点 6 個・RenderSprite.writePolyVerts の並び）。instances も vertices も backend が貸す入れ物で、GPU へそのまま送る。
+// vertices は多角形の頂点（1 頂点 6 個・RenderSprite.writePolyVerts の並び）。絵つきの多角形は 1 頂点 2 枠（RenderSprite.writeTexPolyVerts の並び）。instances も vertices も backend が貸す入れ物で、GPU へそのまま送る。
 // values は draw ごとの値（front-end の並び。GL は uniform へ差し、WebGPU は詰め直さずに stride 0 の頂点の buffer として読む）。頭の viewValueFloats() 個はいつも identity の view（多角形の行が指す）。
 //   多角形と static は view 6 個（viewOffset x・y・viewScale x・y・halfDesign x・y）・タイルは 8 個（position x・y・tileSize・tileScale x・y・color r・g・b）。
 // 1 回の renderCommands は (PassSpec, RenderList) の組で描く。2D だけの画面では組は 1 つ。
@@ -39,7 +40,8 @@ pub mod RenderFrame.Internal.RenderList {
     /// 多角形の 1 頂点の float の数。
     pub def vertexFloats(): Int32 = 6
 
-    /// 行の種類（欄 0）。StaticRange = static layer の範囲・Mask = mask つきスプライト 1 体（draw call は Sprite で数える）・Scene3d = 3D の場面を貼る所・Surface = ShaderDoc の面 1 枚。
+    /// 行の種類（欄 0）。StaticRange = static layer の範囲・Mask = mask つきスプライト 1 体（draw call は Sprite で数える）・Scene3d = 3D の場面を貼る所・Surface = ShaderDoc の面 1 枚・
+    /// TexPoly = 絵つきの多角形 1 個（PolygonRenderCmd#texture）。
     pub enum ListRowKind with Eq, ToString {
         case Sprite
         case Poly
@@ -48,7 +50,13 @@ pub mod RenderFrame.Internal.RenderList {
         case Surface
         case Scene3d
         case Mask
+        case TexPoly
     }
+
+    /// 絵つきの多角形の 1 頂点が vertices に取る枠の数（1 枠 = vertexFloats() 個。x, y, r, g, b, a, u, v と 0 が 4 個）。
+    /// 先頭の頂点の番号はこの数の倍数にそろえる（appendTexPolyRow の呼び手が空ける）。
+    // WhyNot: 多角形の頂点の枠を 8 個に広げない — 色だけの多角形・mask・static の頂点も全部太り、物量の画面で送る量が増える。
+    pub def texVertexSlots(): Int32 = 2
 
     /// 行 row の種類。
     pub def kindAt(rows: Array[Int32, Static], row: Int32): ListRowKind \ IO = kindOfCode(rowAt(rows, row, colKind()))
@@ -62,6 +70,7 @@ pub mod RenderFrame.Internal.RenderList {
         case 5 => ListRowKind.Surface
         case 6 => ListRowKind.Scene3d
         case 7 => ListRowKind.Mask
+        case 8 => ListRowKind.TexPoly
         case _ => bug!("RenderList: 行の種類の番号 ${code} は無い")
     }
 
@@ -74,6 +83,7 @@ pub mod RenderFrame.Internal.RenderList {
         case ListRowKind.Surface => 5
         case ListRowKind.Scene3d => 6
         case ListRowKind.Mask    => 7
+        case ListRowKind.TexPoly => 8
     }
 
     /// draw call の数え（RenderFrame の run の状態の「前の種類」）の番号。mask つきスプライトはスプライトと同じ番号で数える。
@@ -177,16 +187,18 @@ pub mod RenderFrame.Internal.RenderList {
         case ListRowKind.Poly    => true
         case ListRowKind.StaticRange  => true
         case ListRowKind.Mask    => true
+        case ListRowKind.TexPoly => true
         case ListRowKind.Tile    => false
         case ListRowKind.Surface => false
         case ListRowKind.Scene3d => false
     }
 
-    /// 種類 kind が欄 3 に絵の番号を持つか（スプライト・タイル・mask の行）。
+    /// 種類 kind が欄 3 に絵の番号を持つか（スプライト・タイル・mask・絵つきの多角形の行）。
     pub def hasTextureColumn(kind: ListRowKind): Bool = match kind {
         case ListRowKind.Sprite  => true
         case ListRowKind.Tile    => true
         case ListRowKind.Mask    => true
+        case ListRowKind.TexPoly => true
         case ListRowKind.Poly    => false
         case ListRowKind.StaticRange  => false
         case ListRowKind.Surface => false
@@ -324,6 +336,14 @@ pub mod RenderFrame.Internal.RenderList {
         let rows = rowsWithRoom(list);
         putRow(rows, Array.get(0, rows), ListRowKind.Poly, first, count, 0, blendC, clipFlag, x0, y0, x1, y1, 0, 0);
         Array.put(first + count, 2, rows)
+
+    /// 絵つきの多角形 1 個（vertices の first から count 頂点・1 頂点 texVertexSlots() 枠）を 1 行として足す。first は texVertexSlots() の倍数。
+    /// view は values の頭の identity の view。次の頂点は、この行の後ろから始まる。
+    pub def appendTexPolyRow(list: RenderList, first: Int32, count: Int32, texId: Int32, blendC: Int32,
+                             clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32): Unit \ IO =
+        let rows = rowsWithRoom(list);
+        putRow(rows, Array.get(0, rows), ListRowKind.TexPoly, first, count, texId, blendC, clipFlag, x0, y0, x1, y1, 0, 0);
+        Array.put(first + count * texVertexSlots(), 2, rows)
 
     /// タイルの層を 1 行として足す。buffer = タイルの instance の buffer の番号・count = タイルの数。blend は Normal・clip は無し。
     pub def appendTileRow(list: RenderList, texId: Int32, buffer: Int32, count: Int32,

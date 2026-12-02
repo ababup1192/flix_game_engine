@@ -1,5 +1,5 @@
 // RenderFrame.Internal.GlRows — RenderList の行を GL へ流す（GL の backend）。pass を開いて閉じ（clear・viewport・後始末）、
-// instance と頂点の入れ物を貸し、行 1 つを draw 1 回にする（スプライトの run・多角形の run・タイルの層・static layer の範囲・面。mask つきスプライトと mask つきの面は 2 回）。
+// instance と頂点の入れ物を貸し、行 1 つを draw 1 回にする（スプライトの run・多角形の run・タイルの層・static layer の範囲・面・絵つきの多角形。mask つきスプライトと mask つきの面は 2 回）。
 // 3D の場面を貼る行は、その場で場面を描き先へ直に描く（Design の解像度の場面は先に描いた texture を貼る。Render3d.drawItem）。
 // WhyNot: Native の解像度の場面を中間の texture に描いてから貼らない — 標本つきの描き先で場面の MSAA が消え、中間の 8 bit の丸めで GL の絵が変わる
 //   （plans/engine-webgpu.md の 12.21）。
@@ -110,20 +110,26 @@ pub mod RenderFrame.Internal.GlRows {
     // 7-10=viewport (x, y, 幅, 高さ・GL の左下原点) 11=tileShader
     // 12-15=多角形のシェーダーの uniform location（multiplyBlend・viewOffset・viewScale・halfDesign）
     // 16-19=tile シェーダーの uniform location（layerPos・tileSize・tileScale・layerColor）
+    // 20=絵つきの多角形の program 21=その VAO 22-25=その uniform location（多角形と同じ並び） 26=その sampler
     // WhyNot: record で持ち回らない — 1 item ごとに record の欄を辿る代金が物量の画面で 1 コマに出る（RenderFrame の st と同じ形）。
     def glStateOf(args: FrameArgs, pass: PassSpec): Array[Int32, Static] \ IO =
         let (vpX, vpY, vpW, vpH) = glViewportOf(pass);
         let poly = args#polyBatchUniforms;
         let tile = args#tileUniforms;
+        let tex = args#texPoly;
+        let texLocs = tex#uniforms;
         Array#{args#instShader, args#instVao, args#instVbo, args#instMultiplyBlend,
                args#polyBatchShader, args#polyBatchVao, args#polyBatchVbo,
                vpX, vpY, vpW, vpH, args#tileShader,
                poly#multiplyBlend, poly#viewOffset, poly#viewScale, poly#halfDesign,
-               tile#layerPos, tile#tileSize, tile#tileScale, tile#layerColor} @ Static
+               tile#layerPos, tile#tileSize, tile#tileScale, tile#layerColor,
+               tex#shader, tex#vao, texLocs#multiplyBlend, texLocs#viewOffset, texLocs#viewScale, texLocs#halfDesign, tex#sampler} @ Static
 
     def polyLocsAt(): Int32 = 12
 
     def tileLocsAt(): Int32 = 16
+
+    def texPolyLocsAt(): Int32 = 22
 
     /// scissor を張り替える。y は GL の左下原点へ反転し、viewport と交差する
     /// （clip が画面外へ食み出しても letterbox の黒帯を侵さない）。
@@ -192,6 +198,7 @@ pub mod RenderFrame.Internal.GlRows {
             case ListRowKind.Mask    => drawMaskRow(gl, gs, st, instances, vertices, rows, values, row)
             case ListRowKind.Scene3d => drawSceneRow(st, drawScene, rows, row)
             case ListRowKind.Surface => drawSurfaceRow(gl, gs, st, drawSurface, vertices, rows, values, reads, row)
+            case ListRowKind.TexPoly => drawTexPolyRow(gl, gs, st, vertices, rows, values, row)
         };
         ()
 
@@ -261,6 +268,14 @@ pub mod RenderFrame.Internal.GlRows {
         RenderSprite.drawPolygonRange(gl, Array.get(4, gs), Array.get(5, gs), Array.get(6, gs), gs, polyLocsAt(), blendOf(blendC),
                                       values, valuesAt(rows, row), vertices, firstAt(rows, row), countAt(rows, row));
         countPolyDraw(st, clipFlagAt(rows, row), clipX0At(rows, row), clipY0At(rows, row), clipX1At(rows, row), clipY1At(rows, row), blendC)
+
+    /// 絵つきの多角形の行（vertices の 1 頂点 2 枠の範囲）を絵の番号の絵で 1 回の draw で描く。
+    def drawTexPolyRow(gl: GlContext, gs: Array[Int32, Static], st: Array[Int32, Static], vertices: FloatBuffer,
+                       rows: Array[Int32, Static], values: Array[Float32, Static], row: Int32): Unit \ IO =
+        let count = countAt(rows, row);
+        RenderSprite.drawTexturedRange(gl, Array.get(20, gs), Array.get(21, gs), Array.get(6, gs), Array.get(26, gs), textureAt(rows, row),
+                                       gs, texPolyLocsAt(), blendOf(blendAt(rows, row)), values, valuesAt(rows, row), vertices, firstAt(rows, row), count);
+        countSingleDraw(st, drawCountCodeOf(ListRowKind.TexPoly), if (count < 3) 0 else 1)
 
     /// タイルの層の行を 1 回の instanced draw で描く。TileMapRenderCmd は blend を持たない（いつも Normal）ので、前の行の Add / Multiply を戻す。
     def drawTileRow(gl: GlContext, gs: Array[Int32, Static], st: Array[Int32, Static],

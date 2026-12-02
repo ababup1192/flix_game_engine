@@ -13,7 +13,7 @@ mod RenderFrame.TestRenderList {
     /// 種類 → 欄 0 の番号 → 種類が全部の種類で元に戻る（番号の振り間違いで黙って別の種類にならない）。
     @Test
     def testRowKindCodeRoundTrips(): Unit \ Assert =
-        let all = ListRowKind.Sprite :: ListRowKind.Poly :: ListRowKind.Tile :: ListRowKind.StaticRange :: ListRowKind.Surface :: ListRowKind.Scene3d :: ListRowKind.Mask :: Nil;
+        let all = ListRowKind.Sprite :: ListRowKind.Poly :: ListRowKind.Tile :: ListRowKind.StaticRange :: ListRowKind.Surface :: ListRowKind.Scene3d :: ListRowKind.Mask :: ListRowKind.TexPoly :: Nil;
         Assert.assertEq(expected = all, all |> List.map(k -> RenderFrame.Internal.RenderList.kindOfCode(codeOf(k))))
 
     def spriteWith(spec: { texture = String, x = Float64, blend = DrawCmd.BlendMode, clip = Option[Rect2.Rect2] }): DrawCmd.Drawable =
