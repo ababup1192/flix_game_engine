@@ -47,12 +47,12 @@ mod Render3d.ShadowMaps {
 
     /// 色の pass が影の地図を引く値（Render3dGlsl の uShadow* と uSun* の欄）。Spot = スポットの影（spotIndex = pickLights の後のスポットの並びの番号）・
     /// Sun = 太陽の影（Scene3d.directionalShadowOf の値。bias = 地図の値から引く量・normalShift = 受ける点を法線へずらす world の長さ・forward = カメラの前の向き）・
-    /// Point = 点光源の影の atlas（Render3dGlsl の uPointShadow*）。
+    /// Point = 点光源の影の atlas（Render3dGlsl の uPointShadow*）と、ベイクした影の灯りの枠の表（uBaked。Scene3d.Internal.Baked.slotsOf・ベイクした影の無い場面は空）。
     pub enum ShadowSampling {
         case Spot({ matrix = Mat4.Mat4, bias = Float64, pcfRadius = Int32, strength = Float64, spotIndex = Int32 })
         case Sun({ matrix = Mat4.Mat4, bias = Float64, normalShift = Float64, pcfRadius = Int32, strength = Float64, forward = Vec3.Vec3,
                    distance = Float64, fadeWidth = Float64 })
-        case Point(Scene3d.PointShadows.Atlas)
+        case Point(Scene3d.PointShadows.Atlas, Vector[Scene3d.Internal.Baked.Slot])
     }
 
     /// 描き先の中の面 1 つ（点光源の影の atlas の 1 面）。layer = 2d-array の番号（灯りの slot × 6 + 面）・size = 一辺の画素。
@@ -110,7 +110,7 @@ mod Render3d.ShadowMaps {
 
     /// 点光源の面 1 つの描き先。場面の atlas の鍵は場面で初めての面が決め（sceneAtlas）、同じ大きさの atlas の何枚目かは prepare の中で数える（usedAtlases）。
     def atlasUseOf(table: Table, gen: Int64, usedAtlases: Ref[Map[(Int32, Int32), Int32], Static], sceneAtlas: Ref[Option[(Key, Scene3d.PointShadows.Atlas)], Static], view: Mat4.Mat4,
-                   p: { atlas = Scene3d.PointShadows.Atlas, light = Scene3d.PointShadows.ShadowedPointLight, face = Int32, bakedOnly = Bool }): ShadowMapUse \ IO =
+                   p: { atlas = Scene3d.PointShadows.Atlas, light = Scene3d.PointShadows.ShadowedPointLight, face = Int32, bakedOnly = Bool, slots = Vector[Scene3d.Internal.Baked.Slot] }): ShadowMapUse \ IO =
         let (key, placed) = match Ref.get(sceneAtlas) {
             case Some(found) => found
             case None        =>
@@ -120,7 +120,7 @@ mod Render3d.ShadowMaps {
                 found
         };
         let block = List.findMap(l -> if (l#pointIndex == p#light#pointIndex) Some(l#slot) else None, placed#lights) |> Option.getWithDefault(p#light#slot);
-        { key = key, view = view, sampling = ShadowSampling.Point(placed), tile = Some({ layer = block * facesPerLight() + p#face, size = placed#tileSize }) }
+        { key = key, view = view, sampling = ShadowSampling.Point(placed, p#slots), tile = Some({ layer = block * facesPerLight() + p#face, size = placed#tileSize }) }
 
     /// atlas の灯りを、鍵 key の 2d-array の layer の塊へ置く。置いた塊の番号を slot に入れた atlas を返す（塗りのシェーダーは slot で引く）。
     /// 前のコマに置いた灯り（中身が同じ）は同じ塊に残し、新しい灯りは今のコマで使っていない塊のうち、一番前に使った塊へ置く。今のコマで置いた塊は誰にも奪わせない。
@@ -190,7 +190,7 @@ mod Render3d.ShadowMaps {
             case ShadowLight.Sun(setup) =>
                 ShadowSampling.Sun({ matrix = caster#matrix, bias = setup#depthBias, normalShift = setup#normalShift, pcfRadius = setup#pcfRadius,
                                      strength = setup#strength, forward = setup#forward, distance = setup#distance, fadeWidth = setup#fadeWidth })
-            case ShadowLight.Point(p) => ShadowSampling.Point(p#atlas)
+            case ShadowLight.Point(p) => ShadowSampling.Point(p#atlas, p#slots)
         }
 
     /// 1 体ごとの値の番号を振り終えた場面の計画 plan の影の材料を、uses（assign の答えの、その場面の分）の描き先へ描く pass にする（同じ並び）。

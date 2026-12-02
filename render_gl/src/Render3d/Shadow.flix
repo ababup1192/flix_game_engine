@@ -18,7 +18,7 @@ mod Render3d.Shadow {
     enum Cast {
         case Spot(ShadowUse)
         case Sun(SunShadowUse)
-        case Point(Int32, Scene3d.PointShadows.Atlas)
+        case Point(Int32, Scene3d.PointShadows.Atlas, Vector[Scene3d.Internal.Baked.Slot])
     }
 
     /// 場面ごとに、passes（場面と同じ並び・Render3d.ShadowMaps.buildPasses の答え）の影の地図を描き、塗りへ渡す物を返す。骨つきの物は今 joint の unit に貼ってある joint texture を読む。
@@ -47,23 +47,42 @@ mod Render3d.Shadow {
     def spotOf(c: Cast): Option[ShadowUse] = match c {
         case Cast.Spot(shadow) => Some(shadow)
         case Cast.Sun(_)       => None
-        case Cast.Point(_, _)  => None
+        case Cast.Point(_, _, _) => None
     }
 
     def sunOf(c: Cast): Option[SunShadowUse] = match c {
         case Cast.Sun(shadow)  => Some(shadow)
         case Cast.Spot(_)      => None
-        case Cast.Point(_, _)  => None
+        case Cast.Point(_, _, _) => None
     }
 
     def pointOf(c: Cast): Option[PointShadowUse] = match c {
-        case Cast.Point(tex, atlas) => Some(pointShadowUseOf(tex, atlas))
+        case Cast.Point(tex, atlas, slots) => Some(pointShadowUseOf(tex, atlas, slots))
         case Cast.Spot(_)           => None
         case Cast.Sun(_)            => None
     }
 
+    /// ベイクした影の枠の表 slots の点光源の番号 i の uBaked の (channel, 動く物があれば 1)（表の外・ベイクしていない枠は (−1, 0)）。GL と WebGPU が同じ値を渡す。
+    pub def bakedValuesAt(slots: Vector[Scene3d.Internal.Baked.Slot], i: Int32): (Float32, Float32) =
+        if (i >= Vector.length(slots)) (-1.0f32, 0.0f32)
+        else {
+            let s = Vector.get(i, slots);
+            (Int32.toFloat32(s#channel), if (s#moving) 1.0f32 else 0.0f32)
+        }
+
+    /// 色の pass の影の読み samplings の、ベイクした影の枠の表（ベイクした影の無い場面は空）。
+    pub def bakedSlotsOf(samplings: List[ShadowSampling]): Vector[Scene3d.Internal.Baked.Slot] =
+        samplings |> List.findMap(s -> match s {
+            case ShadowSampling.Point(_, slots) => Some(slots)
+            case _                              => None
+        }) |> Option.getWithDefault(Vector.empty())
+
+    /// 枠の表 slots の、ベイクした値で受ける枠の数と、そのうち灯りの範囲に動く物がある枠の数（FrameDiagnostics の bakedSlots・bakedMovingSlots）。
+    pub def bakedCountsOf(slots: Vector[Scene3d.Internal.Baked.Slot]): (Int32, Int32) =
+        (Vector.count(s -> s#channel >= 0, slots), Vector.count(s -> s#channel >= 0 and s#moving, slots))
+
     /// atlas（描いた深度テクスチャ tex）を塗りのシェーダーの uniform の並びにする。点光源の番号 i の (slot, A, B, strength)・影を落とさない灯りは slot −1。
-    pub def pointShadowUseOf(tex: Int32, atlas: Scene3d.PointShadows.Atlas): PointShadowUse =
+    pub def pointShadowUseOf(tex: Int32, atlas: Scene3d.PointShadows.Atlas, slots: Vector[Scene3d.Internal.Baked.Slot]): PointShadowUse =
         let f = RenderUtil.f32;
         let byIndex = atlas#lights |> List.map(l -> (l#pointIndex, l)) |> List.toMap;
         let lights = Vector.range(0, Scene3d.maxPointLights()) |> Vector.map(i -> match Map.get(i, byIndex) {
@@ -74,7 +93,7 @@ mod Render3d.Shadow {
         });
         { tex = tex, lights = lights,
           atlas = (Int32.toFloat32(atlas#tileSize), Int32.toFloat32(Render3d.ShadowMaps.facesPerLight()), f(atlas#guardScale), Int32.toFloat32(atlas#pcfRadius)),
-          bias = (f(atlas#bias), f(atlas#normalBias)) }
+          bias = (f(atlas#bias), f(atlas#normalBias)), baked = slots }
 
     /// 鍵 key の影の描き先（無ければ寿命の表が作らせる。引けない鍵は None で、その地図は描かない）。
     // WhyNot: 引けない時に fbo 0 の描き先で続けない — 深度を画面の framebuffer へ描き、WebGPU の backend（描かずに飛ばす）と振る舞いが分かれる。
@@ -311,7 +330,7 @@ mod Render3d.Shadow {
 
     /// 描いた地図 target と、色の pass が引く値 sampling（Render3d.ShadowMaps.assign が頭打ちにした値）を塗りへ渡す形にする。
     def castOf(target: ShadowTarget, sampling: ShadowSampling): Cast \ IO = match sampling {
-        case ShadowSampling.Point(atlas) => Cast.Point(target#tex, atlas)
+        case ShadowSampling.Point(atlas, slots) => Cast.Point(target#tex, atlas, slots)
         case ShadowSampling.Spot(s) =>
             Cast.Spot({ tex = target#tex, matrix = matrixArray(s#matrix), bias = s#bias, pcfRadius = s#pcfRadius, strength = s#strength, spotIndex = s#spotIndex })
         case ShadowSampling.Sun(s) =>
@@ -400,6 +419,13 @@ mod Render3d.Shadow {
         if (not has(R3dUniform.PointShadowMap, locs)) ()
         else {
             put1i(gl, locs, R3dUniform.PointShadowMap, pointShadowTextureUnit());
+            if (has(R3dUniform.BakedChannel(0), locs)) {
+                let slots = shadow |> Option.map(s -> s#baked) |> Option.getWithDefault(Vector.empty());
+                List.range(0, Scene3d.maxPointLights()) |> List.forEach(i -> {
+                    let (channel, moving) = bakedValuesAt(slots, i);
+                    put4f(gl, locs, R3dUniform.BakedChannel(i), channel, moving, 0.0f32, 0.0f32)
+                })
+            } else ();
             match shadow {
                 case None    => putPointShadowsOff(gl, locs, 0)
                 case Some(s) =>

@@ -1,6 +1,6 @@
 // Scene3d.StaticBatch — 3D の場面（Scene3d）の部品。動かない物の集まり（Scene3d.staticGroup）の中で 1 回しか使わない形を、world を頂点へ掛けておいて 1 つの形につなぐ（static batching）。
 // 2 回以上使う形は描き手の instancing（同じ形・同じ材質を 1 回の draw）のまま残す（描き手が CombineMode の sharedShapes を立てると、使う回数 × 頂点の数が小さい形は繋ぐ）。
-// つなぐ単位: 材質の無い物は 1 つ（tint は頂点の色へ掛けておいて白に・uv は捨てる）・材質のある物は uv の有無・材質の値・tint ごと（tint は置いた物に残す）。
+// つなぐ単位: 材質の無い物は 1 つ（tint は頂点の色へ掛けておいて白に・uv は捨てる）・材質のある物は uv の有無・材質の値・tint・ベイクした影の鍵ごと（tint は置いた物に残す）。
 // 描き手が CombineMode の vertexTints を立てると（GL）、材質のある物も tint の違いを越えて繋ぎ、単位の中の tint が違えば物ごとの線形の tint を頂点に持たせて、置いた物の tint を白にする。
 // WhyNot: 絵つきの材質の tint を頂点の色へ掛けておかない — 絵つきの材質は「絵 × 頂点の色」を sRGB の値で掛けてから線形に直して tint を掛けるので、
 //   掛けておくと曲線をまたいで色が変わる（測った差は画素の 1 割・8 bit で 7〜9 段）。材質の無い物は頂点の色と tint を別々に線形に直して掛けるので掛けておいても同じ。
@@ -168,7 +168,7 @@ pub mod Scene3d.StaticBatch {
         let all = List.toVector(items);
         planFromKeysWith(mode, Vector.map(keysWith(mode), all), all) |> Vector.map(instanceWith(mode)) |> Vector.toList
 
-    /// つなぐ単位の鍵（材質の無い物は 1 つ・材質のある物は uv の有無・材質の値・tint。mode の vertexTints が真なら tint を入れない）。
+    /// つなぐ単位の鍵（材質の無い物は 1 つ・材質のある物は uv の有無・材質の値・tint・ベイクした影の鍵。mode の vertexTints が真なら tint を入れない）。
     // WhyNot: 材質の無い物を uv の有無で分けない — 頂点の色で描く道は uv を読まず、描き手の batch も uv で分けない。
     def unitKeyOf(mode: CombineMode, i: Scene3d.Instance3d): String =
         let f = Scene3d.instanceFieldsOf(i);
@@ -176,12 +176,20 @@ pub mod Scene3d.StaticBatch {
         let tint = if (mode#vertexTints) "" else "|${f#tint#r},${f#tint#g},${f#tint#b}";
         match f#material {
             case None    => "plain"
-            case Some(m) => "mat|${uv}|${Scene3d.Internal.MaterialKey.materialKeyOf(Scene3d.materialFieldsOf(m))}${tint}"
+            case Some(m) => "mat|${uv}|${Scene3d.Internal.MaterialKey.materialKeyOf(Scene3d.materialFieldsOf(m))}${tint}${shadowmaskKeyOf(f)}"
         }
+
+    /// ベイクした影の鍵の単位の鍵の部分（ベイクした物でなければ ""）。
+    // WhyNot: ベイクした物とベイクしていない物を 1 つの形につながない — つないだ形はベイクした影を読むか読まないかのどちらかで、片方の物が別の道で受けることになる。
+    def shadowmaskKeyOf(f: Scene3d.InstanceFields): String = match Mesh3d.Internal.shadowmaskOf(f#mesh) {
+        case Some(key) => "|smask:${key}"
+        case None      => ""
+    }
 
     /// group（同じ単位の物・2 つ以上）を 1 つの形につないで置いた物。world は単位行列。
     /// 材質の無い物は tint を頂点の色へ掛けておき（線形の量で掛けて sRGB の値へ戻す）、置いた物の tint は白。材質のある物は頂点の色のまま、頭の物の材質と tint を付ける。
-    /// uv は材質のある物で、全部の物にある時だけ付ける。中身の鍵は元の形の鍵と world（材質の無い物は tint も）から作る。
+    /// uv は材質のある物で、全部の物にある時だけ付ける。ベイクした影の 2 本目の uv（絵の中の位置で world に依らない）は、全部の物が同じ鍵を持つ時だけ写して目印も付ける。
+    /// 中身の鍵は元の形の鍵と world（材質の無い物は tint も）から作る。
     pub def combine(group: List[Scene3d.Instance3d]): Scene3d.Instance3d = combineWith(plainMode(), group)
 
     /// mode で group をつないだ物（combine の旗を受ける形）。mode の vertexTints が真で、材質のある物の tint が単位の中で違う時は、
@@ -240,7 +248,25 @@ pub mod Scene3d.StaticBatch {
         let base = meshOrBug(arrays);
         let withUv = if (allUv) uvsOrBug(arrays#uvs, base) else base;
         let tinted = if (vertexTints) Mesh3d.Internal.withVertexTintsOrBug(vertexTintsOf(vertexTotal, fs), withUv) else withUv;
-        Mesh3d.withContentKey(contentKeyOf(bakeTint or vertexTints, fs), tinted)
+        let keyed = Mesh3d.withContentKey(contentKeyOf(bakeTint or vertexTints, fs), tinted);
+        match sharedShadowmaskOf(fs) {
+            case Some(key) => shadowmaskUvsOrBug(key, Vector.flatten(List.toVector(List.map(f -> Mesh3d.uvs2(f#mesh) |> Option.getWithDefault(Vector.empty()), fs))), keyed)
+            case None      => keyed
+        }
+
+    /// fs が全部同じベイクした影の鍵と 2 本目の uv を持てば、その鍵。
+    def sharedShadowmaskOf(fs: List[Scene3d.InstanceFields]): Option[String] = match fs {
+        case first :: _ =>
+            Mesh3d.Internal.shadowmaskOf(first#mesh) |> Option.filter(key ->
+                List.forAll(f -> Mesh3d.Internal.shadowmaskOf(f#mesh) == Some(key) and Option.nonEmpty(Mesh3d.uvs2(f#mesh)), fs))
+        case Nil => None
+    }
+
+    /// 元の形の 2 本目の uv を写しただけの並びから作るので、数は食い違わない（食い違えば作る所の誤り）。
+    def shadowmaskUvsOrBug(key: String, uvs: Vector[Float64], m: Mesh3d.Mesh3d): Mesh3d.Mesh3d = match Mesh3d.Internal.withShadowmaskUvs(key, uvs, m) {
+        case Ok(withUv2) => withUv2
+        case Err(e)      => bug!("Scene3d.StaticBatch.combine: ${e}")
+    }
 
     /// 元の形の頂点を写しただけの並びから作るので、数と番号の範囲は食い違わない（食い違えば作る所の誤り）。
     def meshOrBug(arrays: Arrays): Mesh3d.Mesh3d =

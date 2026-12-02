@@ -1,4 +1,4 @@
-<!-- engine v0.125.0 / 生成: 2026-12-02 -->
+<!-- engine v0.125.0 / 生成: 2026-12-03 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -1607,13 +1607,9 @@
   `pub def pointShadowMapFor(sizeClass: Display.SizeClass): PointShadowMap`
 - 場面に点光源の影を付ける（Scene3dCmd の pointShadows = Some(m)）。
   `pub def withPointShadows(m: PointShadowMap, scene: Scene3dCmd): Scene3dCmd`
-- 動かない点光源の影を前もってベイクした物（ShadowmaskBake が作る JSON と絵。Internal の Baked.Data）。ゲームは読んで withBakedShadows へ渡すだけ。
+- 動かない点光源の影を前もってベイクした物（engine_tools の ShadowmaskBake.bake が書く JSON と絵。中身は Internal）。
   `pub type alias BakedShadows = Scene3d.Internal.Baked.Data`
-- ShadowmaskBake が書いた JSON の字 text と、ベイクした絵（PNG を Texture3d にした物。灯りの channel 3 つごとに 1 枚・先頭から）を読む。読めない・絵が足りない時は Err。
-  `pub def parseBakedShadows(text: String, textures: List[Texture3d.Texture3d]): Result[String, BakedShadows] \ IO`
-- ベイクした影の JSON の字（ShadowmaskBake が絵 PNG と一緒に素材へ書く。絵は含まない）。
-  `pub def bakedShadowsToJson(b: BakedShadows): String`
-- 場面にベイクした影を付ける: 名前（withName）・形・world がベイクした時と合う置いた物（instances と集まりの中）は、点光源の影の地図を読まずにベイクした値で受ける
+- 場面にベイクした影を付ける: 名前（withName）・材質・形・world がベイクした時と合う置いた物（instances と集まりの中）は、点光源の影の地図を読まずにベイクした値で受ける
   `pub def withBakedShadows(b: BakedShadows, scene: Scene3dCmd): Scene3dCmd`
 - 1 つの場面で影を落とす点光源の上限。
   `pub def maxShadowedPointLights(): Int32`
@@ -1968,6 +1964,10 @@
 - 変種 v の字（"" = 既定・+ps・+pu・+psx・+sh・+ao の組。描き手のプログラムの鍵と同じ並び）。
   `pub def preloadVariantKey(v: PreloadVariant): String`
 
+## Scene3d.BakedShadows — `engine/src/scene3d/Scene3d/BakedShadows.flix`
+- path の JSON（ShadowmaskBake.bake が書いた物）と、その JSON と同じフォルダの絵（JSON の images の PNG）を読む。読み込み（ループの前）で 1 回呼ぶ。
+  `pub def loadOr(path: String, default: Option[Scene3d.BakedShadows]): Option[Scene3d.BakedShadows] \ Fs.FileRead + IO + LoadProgress`
+
 ## Scene3d.PointShadows — `engine/src/scene3d/Scene3d/PointShadows.flix`
 - 影を落とす点光源 1 本の材料。pointIndex = pickLights の後の点光源の並びの番号・slot = atlas の塊の番号（0 から）・
   `pub type alias ShadowedPointLight = { pointIndex = Int32, slot = Int32, position = Vec3.Vec3, range = Float64, near = Float64, far = Float64, strength = Float64, faces = Vector[Mat4.Mat4], frustums = Vector[Frustum.Frustum] }`
@@ -1975,8 +1975,6 @@
   `pub type alias Atlas = { tileSize = Int32, blocksPerRow = Int32, width = Int32, height = Int32, pcfRadius = Int32, bias = Float64, normalBias = Float64, guardScale = Float64, lights = List[ShadowedPointLight], requestedSize = Int32 }`
 - 点光源の影の約束（GL・WebGPU・CPU で同じ）。scene は pickLights の後の場面。
   `pub def atlasOf(scene: Scene3d.Scene3dCmd): Option[Atlas]`
-- 点光源 light（pickLights の後の番号 index・atlas の塊の番号 slot・影の濃さ strength）の影の材料（面の行列と間引きの錐を含む）。ベイクする道具（ShadowmaskBake）が全部の灯りに作る。
-  `pub def shadowedPointLightOf(guard: Float64, index: Int32, slot: Int32, strength: Float64, light: Scene3d.PointLight): ShadowedPointLight`
 - 面 f（0〜5 = +X・−X・+Y・−Y・+Z・−Z）の前の向き F・上 U・右 R（R × U = F。Camera3d の right × up = forward と同じ向き）。
   `pub def basisOf(face: Int32): { right = Vec3.Vec3, up = Vec3.Vec3, forward = Vec3.Vec3 }`
 - 面 f の world → 光の clip の行列 = perspective(s, s, near, far) × ofLinearRows(R, U, −F) × translate(−位置)（s = guard）。

@@ -9,7 +9,7 @@ mod Render3d.GpuSpans {
     pub def shadowSpanOf(sampling: Render3d.ShadowMaps.ShadowSampling): String = match sampling {
         case Render3d.ShadowMaps.ShadowSampling.Sun(_)   => "shadow:sun"
         case Render3d.ShadowMaps.ShadowSampling.Spot(_)  => "shadow:spot"
-        case Render3d.ShadowMaps.ShadowSampling.Point(_) => "shadow:point"
+        case Render3d.ShadowMaps.ShadowSampling.Point(_, _) => "shadow:point"
     }
 
     /// 場面の pass の区間の名前（色の場面と奥行きの書き出しを分ける）。

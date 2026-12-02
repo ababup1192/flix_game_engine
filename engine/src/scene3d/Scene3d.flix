@@ -157,18 +157,13 @@ pub mod Scene3d {
     /// 場面に点光源の影を付ける（Scene3dCmd の pointShadows = Some(m)）。
     pub def withPointShadows(m: PointShadowMap, scene: Scene3dCmd): Scene3dCmd = { pointShadows = Some(m) | scene }
 
-    /// 動かない点光源の影を前もってベイクした物（ShadowmaskBake が作る JSON と絵。Internal の Baked.Data）。ゲームは読んで withBakedShadows へ渡すだけ。
+    /// 動かない点光源の影を前もってベイクした物（engine_tools の ShadowmaskBake.bake が書く JSON と絵。中身は Internal）。
+    /// ゲームは Scene3d.BakedShadows.loadOr で読んで withBakedShadows へ渡すだけ。
     pub type alias BakedShadows = Scene3d.Internal.Baked.Data
 
-    /// ShadowmaskBake が書いた JSON の字 text と、ベイクした絵（PNG を Texture3d にした物。灯りの channel 3 つごとに 1 枚・先頭から）を読む。読めない・絵が足りない時は Err。
-    pub def parseBakedShadows(text: String, textures: List[Texture3d.Texture3d]): Result[String, BakedShadows] \ IO = Scene3d.Internal.Baked.parse(text, textures)
-
-    /// ベイクした影の JSON の字（ShadowmaskBake が絵 PNG と一緒に素材へ書く。絵は含まない）。
-    pub def bakedShadowsToJson(b: BakedShadows): String = Scene3d.Internal.Baked.toJson(b)
-
-    /// 場面にベイクした影を付ける: 名前（withName）・形・world がベイクした時と合う置いた物（instances と集まりの中）は、点光源の影の地図を読まずにベイクした値で受ける
-    /// （灯りの範囲にベイクしていない物が入った時だけ、地図も読んで暗い方を使う）。点光源の影（withPointShadows）が無い場面では何も変えない。
-    /// 毎コマ呼んでよい（集まりは焼き終えていれば同じ値を返す）。
+    /// 場面にベイクした影を付ける: 名前（withName）・材質・形・world がベイクした時と合う置いた物（instances と集まりの中）は、点光源の影の地図を読まずにベイクした値で受ける
+    /// （灯りの範囲にベイクしていない物・影を落とすビルボード・MultiMesh が入った時だけ、地図も読んで暗い方を使う）。点光源の影（withPointShadows）が無い場面では何も変えない。
+    /// 形か world か影の地図の設定がベイクした時と違う物は影の地図で受け、描き手が 1 回知らせる。毎コマ呼んでよい（集まりは焼き終えていれば同じ値を返す）。
     pub def withBakedShadows(b: BakedShadows, scene: Scene3dCmd): Scene3dCmd =
         if (Option.isEmpty(scene#pointShadows)) scene else Scene3d.Internal.Baked.applyTo(b, scene)
 

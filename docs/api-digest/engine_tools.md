@@ -1,4 +1,4 @@
-<!-- engine v0.125.0 / 生成: 2026-12-02 -->
+<!-- engine v0.125.0 / 生成: 2026-12-03 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_tools
@@ -305,17 +305,12 @@
   `pub def renderLoopedStereo(cfg: Config, dir: String, name: String, left: List[Float64], right: List[Float64], loopStart: Int32): Unit \ IO`
 
 ## ShadowmaskBake — `engine_tools/src/ShadowmaskBake.flix`
-- texelSize = texel 1 つの world の長さ・margin = 面の矩形の余白の texel・atlasWidth = 絵の幅（画素）・maxChannels = 使ってよい channel の数（絵 1 枚で 3 つ）・
-  `pub type alias Config = { texelSize = Float64, margin = Int32, atlasWidth = Int32, maxChannels = Int32, influenceFloor = Float64, flickerPeak = Float64 }`
-- `pub def defaultConfig(): Config`
-- ベイクした絵 1 枚（RGB。1 画素は 0xRRGGBB）。
-  `pub type alias Image = { width = Int32, height = Int32, rgb = Array[Int32, Static] }`
-- baked = ベイクした影（絵は textures に入れていない。toJson の字と images の PNG を素材に置く）・images = 絵・report = 数の報告（1 行ずつ）。
-  `pub type alias BakeResult = { baked = Scene3d.Internal.Baked.Data, images = List[Image], report = List[String] }`
-- 場面 scene（点光源の影つき）の、名前のついた置いた物をベイクする。軸にそろっていない面・名前の重なり・灯りが 30 本を超える・絵が 4096 画素に入らない時は Err。
-  `pub def bake(config: Config, scene: Scene3d.Scene3dCmd): Result[String, BakeResult] \ IO`
-- 絵を PNG（アルファなし）で path へ書く。
-  `pub def writePng(path: String, image: Image): Unit \ IO`
+- ベイクの設定。texelSize = texel 1 つの world の長さ（小さいほど細かく、絵が大きい）・path = 書く JSON の道（絵はその横に「名前_番号.png」で書く）・
+  `pub type alias Config = { texelSize = Float64, path = String, maxChannels = Int32 }`
+- ベイクの答え。json = 書いた JSON の道・images = 書いた絵の道・report = 数の報告（1 行ずつ。ベイクしなかった物と灯りの数を含む）。
+  `pub type alias Result = { json = String, images = List[String], report = List[String] }`
+- 場面 scene（点光源の影つき）の動かない物をベイクし、config#path に JSON を、その横に絵を書く。
+  `pub def bake(config: Config, scene: Scene3d.Scene3dCmd): Result.Result[String, ShadowmaskBake.Result] \ IO`
 
 ## SoftRaster — `engine_tools/src/SoftRaster.flix`
 - ラスタライズ要求。design 解像度の Drawable 群を `scale` 倍に拡大して `outPath` に PNG 出力。
@@ -445,7 +440,7 @@
 
 ## SoftRaster3d.Blended — `engine_tools/src/SoftRaster3d/Blended.flix`
 - 半透明の物を塗る時に要る、場面ごとに 1 回だけ組んだ物（半透明の三角形・材質・lightmap・塗りの材料）。env = SSAO の mask を読む塗りの材料・glassEnv = 読まない塗りの材料・
-  `pub type alias BlendedShading = { tris = Vector[SoftRaster3d.Tri], mats = Vector[SoftRaster3d.Mat], bakes = Vector[Option[SoftRaster3d.Baked]], env = SoftRaster3d.ShadeEnv, glassEnv = SoftRaster3d.ShadeEnv, aoOnBlend = Vector[Bool], psx = SoftRaster3d.Psx.PsxColor }`
+  `pub type alias BlendedShading = { tris = Vector[SoftRaster3d.Tri], mats = Vector[SoftRaster3d.Mat], bakes = Vector[SoftRaster3d.PlacedBake], env = SoftRaster3d.ShadeEnv, glassEnv = SoftRaster3d.ShadeEnv, aoOnBlend = Vector[Bool], psx = SoftRaster3d.Psx.PsxColor }`
 - 半透明の三角形 ti が行 y で覆い、1 段目の深度 depth より手前の画素に、その色を重ねる（rgba = その行の r, g, b, α。深度は書かない）。
   `pub def blendRow(lw: Int32, y: Int32, blended: BlendedShading, ti: Int32, depth: Array[Float64, r], rgba: Array[Float64, r]): Unit \ r`
 
@@ -454,24 +449,24 @@
   `pub def build(lw: Int32, lh: Int32, color: Array[Float64, Static], depth: Array[Float64, Static], projection: Vector[Float64], clampColor: Bool, eachRow: (Int32 -> Unit \ IO) -> Unit \ IO): ShaderEval.HdrTexture \ IO`
 
 ## SoftRaster3d.PointShadows — `engine_tools/src/SoftRaster3d/PointShadows.flix`
-- 場面の点光源の影。atlas の値と、点光源の番号（pickLights の後の並び・maxPointLights() 個）ごとの影を落とす灯りと面 6 枚の地図（影を落とさない灯りは None）。
-  `pub enum PointShadowMaps { case PointShadowMaps(Scene3d.PointShadows.Atlas, Vector[Option[(Scene3d.PointShadows.ShadowedPointLight, Vector[Vector[Float64]])]]) }`
+- 場面の点光源の影。atlas の値と、点光源の番号（pickLights の後の並び・maxPointLights() 個）ごとの影を落とす灯りと面 6 枚の地図（影を落とさない灯りは None）と、
+  `pub enum PointShadowMaps { case PointShadowMaps(Scene3d.PointShadows.Atlas, Vector[Option[(Scene3d.PointShadows.ShadowedPointLight, Vector[Vector[Float64]])]], BakedReads) }`
+- ベイクした影を読む材料。slots = 灯りの枠の表（Scene3d.Internal.Baked.slotsOf。GPU の uBaked と同じ表・ベイクした影の無い場面は空）・
+  `pub type alias BakedReads = { slots = Vector[Scene3d.Internal.Baked.Slot], pages = Vector[ShaderEval.TexData] }`
 - 影の割合がどの灯りも 1 の並び（影の無い場面は画素ごとに作らずこれを使い回す）。
   `pub def allLit(): Vector[Float64]`
 - 場面（pickLights の後）の点光源の影の地図を描く（影が無ければ None）。instances = 影を落とす不透明の物・
   `pub def build(instances: List[Placed], textureOf: String -> Option[ShaderEval.TexData], scene: Scene3d.Scene3dCmd): Option[PointShadowMaps] \ IO`
-- ベイクする道具の材料: 場面 scene の全部の点光源（影の濃さ 1。番号と slot は点光源の並びのまま）の 6 面の地図と、地図の設定（atlas の lights は使わない）。
-  `pub def bakeMapsOf(scene: Scene3d.Scene3dCmd): Option[(Scene3d.PointShadows.Atlas, List[(Scene3d.PointShadows.ShadowedPointLight, Vector[Vector[Float64]])])] \ IO`
-- ベイクする道具が 1 点の 1 本の灯りの影の割合を引く（litAt と同じ式）。
-  `pub def bakedLitAt(atlas: Scene3d.PointShadows.Atlas, entry: (Scene3d.PointShadows.ShadowedPointLight, Vector[Vector[Float64]]), p: Vec3.Vec3, g: Vec3.Vec3, n: Vec3.Vec3): Float64`
+- `pub def facesOf(instances: List[Placed], casters: List[(Scene3d.BillboardFields, ShaderEval.TexData, Vec3.Vec3)], atlas: Scene3d.PointShadows.Atlas, light: Scene3d.PointShadows.ShadowedPointLight): Vector[Vector[Float64]] \ IO`
 - 点 p（g = 形の法線・n = 光の計算の法線）で、点光源の番号ごとの影の割合（maxPointLights() 個。影を落とさない・光が届かない・面が背を向けた灯りは 1）。
-  `pub def litAt(set: Option[PointShadowMaps], p: Vec3.Vec3, g: Vec3.Vec3, n: Vec3.Vec3): Vector[Float64]`
+  `pub def litAt(set: Option[PointShadowMaps], baked: Option[(Float64, Float64)], p: Vec3.Vec3, g: Vec3.Vec3, n: Vec3.Vec3): Vector[Float64]`
+- `pub def litOf(atlas: Scene3d.PointShadows.Atlas, entry: Option[(Scene3d.PointShadows.ShadowedPointLight, Vector[Vector[Float64]])], p: Vec3.Vec3, g: Vec3.Vec3, n: Vec3.Vec3): Float64`
 - lights に場面の点光源の影と光の量の読み方（Physical か・1 / max(unitsPerMeter², 1e−12)）と景色の拡散の光（GL の uniform と同じ値）を入れた物。
   `pub def withSceneLighting(points: Option[PointShadowMaps], scene: Scene3d.Scene3dCmd, lights: SoftRaster3d.Lights): SoftRaster3d.Lights`
 - どの点光源も影の割合 1 の並び（ビルボード）。
   `pub def unshadowedPointsOf(lights: SoftRaster3d.Lights): Vector[Float64]`
-- 点 p（g = 形の法線・n = 光の計算の法線）の点光源ごとの影の割合（影の無い場面は全部 1 の並びを使い回す）。
-  `pub def pointLitOf(lights: SoftRaster3d.Lights, p: (Float64, Float64, Float64), g: Vec3.Vec3, n: Vec3.Vec3): Vector[Float64]`
+- 点 p（g = 形の法線・n = 光の計算の法線・baked = ベイクした物の画素の 2 本目の uv）の点光源ごとの影の割合（影の無い場面は全部 1 の並びを使い回す）。
+  `pub def pointLitOf(lights: SoftRaster3d.Lights, baked: Option[(Float64, Float64)], p: (Float64, Float64, Float64), g: Vec3.Vec3, n: Vec3.Vec3): Vector[Float64]`
 
 ## SoftRaster3d.Psx — `engine_tools/src/SoftRaster3d/Psx.flix`
 - 色の丸め（Scene3d.PsxLook の colorDepth・dither・ditherStrength）。bits = 1 成分のビット数（0 で丸めない）・

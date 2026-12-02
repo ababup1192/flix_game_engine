@@ -29,6 +29,7 @@
     "engine_tools/src/ShadowmaskBake.flix::firstFree": "探す列は隣り合う灯りの channel（灯りは 30 本まで）",
     "engine_tools/src/ShadowmaskBake.flix::putChannel": "絵の枚数（2〜3）を引く",
     "engine_tools/src/ShadowmaskBake.flix::colorLights": "灯りの数（30 本まで）で回る",
-    "render_gl/src/Render3d/WebGpuShadows.flix::packBakedValues": "点光源の数（maxPointLights = 8）と影の灯り（8 本）と動く物の箱の数で回る。動く物の箱はベイクしていない影を落とす物だけで、ベイクした場面では少ない"
+    "engine/src/scene3d/Scene3d/Internal/Baked.flix::slotOf": "影を落とす灯り（8 本まで）ごとに動く物と地図を読む物の箱を見る。灯りの数は場面の物の数で増えない",
+    "engine/src/scene3d/Scene3d/Internal/Baked.flix::warningsOf": "場面の点光源とベイクした灯り（どちらも数十本まで）を比べる。位置は誤差つきで比べるので Set で引けない"
   }
 }

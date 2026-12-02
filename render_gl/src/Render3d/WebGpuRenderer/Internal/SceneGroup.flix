@@ -73,7 +73,7 @@ pub mod Render3d.WebGpuRenderer.Internal.SceneGroup {
     pub def samplingCodeOf(s: ShadowSampling): Int32 = match s {
         case ShadowSampling.Spot(_)  => 0
         case ShadowSampling.Sun(_)   => 1
-        case ShadowSampling.Point(_) => 2
+        case ShadowSampling.Point(_, _) => 2
     }
 
     /// pass spec の地の色（GL の Render3d.drawScene の beginScene と drawSky と同じ）: 空の無い場面は background（無ければ透明）。

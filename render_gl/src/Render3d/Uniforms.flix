@@ -28,6 +28,7 @@ pub mod Render3d.Uniforms {
         case Lightmap, LightmapLevels, LightmapUvRect, LightmapSrgb, LightmapIntensity
         case Right, Up, RightPerBillboard, Facing, Image, Viewport, Forward
         case AoMask, AoValues
+        case BakedChannel(Int32)
         case BakedChannels, BakedAtlasA, BakedAtlasB
         case OpaqueCopy, OpaqueCopyFrame
     }
@@ -125,6 +126,7 @@ pub mod Render3d.Uniforms {
             case R3dUniform.WindShape       => row("uWindShape", "vec4")
             case R3dUniform.AoMask          => row("uAoMask", "sampler2D")
             case R3dUniform.AoValues        => row("uAo", "vec4")
+            case R3dUniform.BakedChannel(i) => row("uBaked[${i}]", "vec4")
             case R3dUniform.BakedChannels   => arrayRow("uBaked", "vec4", p)
             case R3dUniform.BakedAtlasA     => row("uBakedA", "sampler2D")
             case R3dUniform.BakedAtlasB     => row("uBakedB", "sampler2D")
@@ -219,8 +221,9 @@ pub mod Render3d.Uniforms {
 
     /// handle u の location を引く handle（点光源の影の配列は要素ごと）。
     def locationHandles(u: R3dUniform): List[R3dUniform] = match u {
-        case R3dUniform.PointShadows => List.range(0, Scene3d.maxPointLights()) |> List.map(R3dUniform.PointShadow)
-        case _                       => u :: Nil
+        case R3dUniform.PointShadows  => List.range(0, Scene3d.maxPointLights()) |> List.map(R3dUniform.PointShadow)
+        case R3dUniform.BakedChannels => List.range(0, Scene3d.maxPointLights()) |> List.map(R3dUniform.BakedChannel)
+        case _                        => u :: Nil
     }
 
     /// プログラムの uniform の location（at = handle → location。プログラムが宣言していない handle は入らない）と、
@@ -434,6 +437,7 @@ pub mod Render3d.Uniforms {
             case R3dUniform.WindShape       => (Ty.Vec4, draw("uWindShape"))
             case R3dUniform.AoMask          => (Ty.Texture2d, at("uAoMask"))
             case R3dUniform.AoValues        => (Ty.Vec4, at("r3dAo.uValues"))
+            case R3dUniform.BakedChannel(_) => (Ty.Vec4, light("uBaked"))
             case R3dUniform.BakedChannels   => (Ty.Vec4, light("uBaked"))
             case R3dUniform.BakedAtlasA     => (Ty.Texture2d, at("uBakedA"))
             case R3dUniform.BakedAtlasB     => (Ty.Texture2d, at("uBakedB"))
@@ -465,14 +469,15 @@ pub mod Render3d.Uniforms {
 
     /// handle u を木で読む uniform（GLSL の名前・型・言語ごとの読む字・GLSL の宣言の型と長さ）。PointShadow(i) は読めない（止める）。
     pub def refOf(u: R3dUniform): ShaderAst.UniformRef = match u {
-        case R3dUniform.PointShadow(i) => notReadableOrBug(i)
+        case R3dUniform.PointShadow(i)  => notReadableOrBug("PointShadow", "PointShadows", i)
+        case R3dUniform.BakedChannel(i) => notReadableOrBug("BakedChannel", "BakedChannels", i)
         case _ =>
             let r = rowOf(u);
             let (ty, wgsl) = treeRowOf(u);
             { name = r#name, ty = ty, glsl = Some({ base = r#name, swizzle = "" }), wgsl = wgsl, glslType = r#glsl, length = r#length }
     }
 
-    def notReadableOrBug(i: Int32): a = bug!("Render3d.Uniforms: PointShadow(${i}) は location を引くだけの handle（木では PointShadows を読む）")
+    def notReadableOrBug(handle: String, array: String, i: Int32): a = bug!("Render3d.Uniforms: ${handle}(${i}) は location を引くだけの handle（木では ${array} を読む）")
 
     /// 番号の無い handle の全部を木で読む物（生成した字が読む uniform を探す候補）。
     pub def namedRefs(): List[ShaderAst.UniformRef] = plainHandles() |> List.map(refOf)

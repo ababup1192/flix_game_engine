@@ -35,17 +35,18 @@ mod Render3d.TestGlslEsKeywords {
         flags |> List.filter(snd) |> List.map(fst) |> List.join("+")
 
     def variantName(v: Render3d.ProgramKey.ShaderVariant): String =
-        "[" + flagsName(("pointShadows", v#pointShadows) :: ("physicalUnits", v#physicalUnits) :: ("psx", v#psx) :: Nil) + "]"
+        "[" + flagsName(("pointShadows", v#pointShadows) :: ("physicalUnits", v#physicalUnits) :: ("psx", v#psx) :: ("bakedShadows", v#bakedShadows) :: Nil) + "]"
 
     def kindName(k: Render3d.ProgramKey.ProgramKind): String =
         "[" + flagsName(("skinned", k#skinned) :: ("uv", k#uv) :: ("normalMap", k#normalMap) :: ("lightmap", k#lightmap) :: ("blend", k#blend) ::
                         ("doubleSided", k#doubleSided) :: ("coverage", k#coverage) :: ("metallicRoughness", k#metallicRoughness) :: ("materialOcclusion", k#materialOcclusion) ::
-                        ("pointShadows", k#variant#pointShadows) :: ("physicalUnits", k#variant#physicalUnits) :: ("psx", k#variant#psx) :: Nil) + "]"
+                        ("pointShadows", k#variant#pointShadows) :: ("physicalUnits", k#variant#physicalUnits) :: ("psx", k#variant#psx) :: ("bakedShadows", k#variant#bakedShadows) :: Nil) + "]"
 
     def variants(): List[Render3d.ProgramKey.ShaderVariant] =
         List.flatMap(ps -> List.flatMap(pu -> List.map(px -> { pointShadows = ps, physicalUnits = pu, psx = px, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false }, bools()), bools()), bools()) :::
         { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = true, bakedShadows = false } ::
-        { pointShadows = true, physicalUnits = true, psx = true, skyIrradiance = true, ambientOcclusion = true, bakedShadows = false } :: Nil
+        { pointShadows = true, physicalUnits = true, psx = true, skyIrradiance = true, ambientOcclusion = true, bakedShadows = false } ::
+        { pointShadows = true, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = true } :: Nil
 
     def kindsOf(v: Render3d.ProgramKey.ShaderVariant): List[Render3d.ProgramKey.ProgramKind] =
         List.flatMap(sk -> List.flatMap(uv -> List.flatMap(nm -> List.flatMap(lm -> List.flatMap(bl -> List.flatMap(ds -> List.flatMap(cv -> List.map(mr ->

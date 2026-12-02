@@ -12,9 +12,10 @@ pub mod Mesh3d {
 
     /// 頂点の欄（頂点 i の値は [3i, 3i + 3) の 3 つ）。uvSet = 絵の上の位置とタンジェント（uv の無い形は None）・
     /// tints = 頂点ごとの線形の tint（Scene3d.StaticBatch が tint の違う物を 1 つの形につないだ時だけ。Mesh3d.Internal.withVertexTintsOrBug）。
+    /// shadowmask = uvs2 がベイクした影の絵の中の位置の時、そのベイクした影の鍵（Scene3d.withBakedShadows が付ける。Mesh3d.Internal.withShadowmaskUvs）。
     // WhyNot: 欄を並びの位置で持たない — 骨の重みなどを後から足した時、位置で読む所が全部ずれる。
     type alias Vertices = { positions = Vector[Float64], normals = Vector[Float64], colors = Vector[Float64], skin = Option[SkinWeights],
-                            uvSet = Option[UvSet], uvs2 = Option[Vector[Float64]], tints = Option[Vector[Float64]] }
+                            uvSet = Option[UvSet], uvs2 = Option[Vector[Float64]], tints = Option[Vector[Float64]], shadowmask = Option[String] }
 
     /// 頂点ごとの uv（[2i, 2i + 2)。(0, 0) が絵の左上・v は絵の下へ増える）とタンジェント（[4i, 4i + 4)。xyz は u が増える向きの単位ベクトル・
     /// w = ±1 で cross(法線, xyz) × w が絵の上（−v）を向く）。
@@ -89,7 +90,7 @@ pub mod Mesh3d {
         // 法線は位置から決まるので鍵に入れない。
         let digest = digestFrom("polygons", positions :: colors :: Nil, indices :: Nil);
         Mesh3dData.Mesh3dData(withDigests(digest, digest, {
-            vertices = { positions = positions, normals = normals, colors = colors, skin = None, uvSet = None, uvs2 = None, tints = None },
+            vertices = { positions = positions, normals = normals, colors = colors, skin = None, uvSet = None, uvs2 = None, tints = None, shadowmask = None },
             indices = indices,
             content = digest,
             base = digest,
@@ -122,7 +123,7 @@ pub mod Mesh3d {
                 let (low, high) = boundsOfPositions(positions);
                 let digest = arraysDigestOf(positions, arrays#normals, arrays#colors, arrays#indices, skin);
                 Mesh3dData.Mesh3dData(withDigests(digest, digest, {
-                    vertices = { positions = positions, normals = arrays#normals, colors = arrays#colors, skin = skin, uvSet = None, uvs2 = None, tints = None },
+                    vertices = { positions = positions, normals = arrays#normals, colors = arrays#colors, skin = skin, uvSet = None, uvs2 = None, tints = None, shadowmask = None },
                     indices = arrays#indices,
                     content = digest,
                     base = digest,
@@ -230,7 +231,7 @@ pub mod Mesh3d {
                 let skin = Option.map(sw -> { joints = pickRows(sources, 4, sw#joints), weights = pickRows(sources, 4, sw#weights) }, v#skin);
                 let uvs2 = Option.map(pickRows(sources, 2), v#uvs2);
                 let digest = arraysDigestOf(positions, normals, colors, split#indices, skin);
-                withDigests(digest, digest, { vertices = { positions = positions, normals = normals, colors = colors, skin = skin, uvSet = None, uvs2 = uvs2, tints = None },
+                withDigests(digest, digest, { vertices = { positions = positions, normals = normals, colors = colors, skin = skin, uvSet = None, uvs2 = uvs2, tints = None, shadowmask = v#shadowmask },
                   indices = split#indices | r })
             };
         withUvSet({ uvs = uvs, tangents = Tangents.Derived(lazy computeTangents(moved#vertices#positions, moved#vertices#normals, uvs, moved#indices)) }, moved)
@@ -301,7 +302,7 @@ pub mod Mesh3d {
         let count = Vector.length(r#vertices#positions) / 3;
         if (Vector.length(uvs) != count * 2) Err("Mesh3d.withUvs2: uvs の数が頂点の数 × 2（${count * 2}）でない")
         else if (Vector.exists(x -> not isFiniteNumber(x), uvs)) Err("Mesh3d.withUvs2: uvs に NaN か無限がある")
-        else Ok(Mesh3dData.Mesh3dData(withDigests(surfaceDigestOf(r#base, r#vertices#uvSet, Some(uvs)), r#base, { vertices = { uvs2 = Some(uvs) | r#vertices } | r })))
+        else Ok(Mesh3dData.Mesh3dData(withDigests(surfaceDigestOf(r#base, r#vertices#uvSet, Some(uvs)), r#base, { vertices = { uvs2 = Some(uvs), shadowmask = None | r#vertices } | r })))
 
     /// uv の欄（1 本目の uv とタンジェント・2 本目の uv）を足した中身の鍵。withUvSet と withUvs2 のどちらの順で付けても同じ鍵になる。
     // WhyNot: uv の無い形の鍵に uv の欄を足さない — 前からある形の鍵（GL の頂点バッファ・描き出しの鍵）を変えない。2 本目の uv の無い形も同じ。

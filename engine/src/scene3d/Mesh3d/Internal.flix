@@ -27,7 +27,7 @@ pub mod Mesh3d.Internal {
             case None    => { uvs = uv, tangents = Mesh3d.Tangents.Derived(lazy Mesh3d.computeTangents(a#positions, a#normals, uv, a#indices)) }
         });
         Mesh3d.Mesh3dData.Mesh3dData(Mesh3d.withDigests(Mesh3d.surfaceDigestOf(base, uvSet, a#uvs2), base, {
-            vertices = { positions = a#positions, normals = a#normals, colors = a#colors, skin = a#skin, uvSet = uvSet, uvs2 = a#uvs2, tints = None },
+            vertices = { positions = a#positions, normals = a#normals, colors = a#colors, skin = a#skin, uvSet = uvSet, uvs2 = a#uvs2, tints = None, shadowmask = None },
             indices = a#indices,
             content = base,
             base = base,
@@ -47,6 +47,17 @@ pub mod Mesh3d.Internal {
 
     /// m の頂点ごとの線形の tint（withVertexTintsOrBug で付けた形だけ。ほかは None）。
     pub def vertexTintsOf(m: Mesh3d.Mesh3d): Option[Vector[Float64]] = Mesh3d.recOf(m)#vertices#tints
+
+    /// 2 本目の uv をベイクした影の絵の中の位置 uvs にし、ベイクした影の鍵 key の目印を付けた形（Mesh3d.withUvs2 と同じ確かめ）。
+    // WhyNot: 2 本目の uv があるだけでベイクした物と見なさない — glb の TEXCOORD_1 を持つ形も 2 本目の uv を持ち、ベイクした絵を別の位置で読むことになる。
+    pub def withShadowmaskUvs(key: String, uvs: Vector[Float64], m: Mesh3d.Mesh3d): Result[String, Mesh3d.Mesh3d] =
+        Mesh3d.withUvs2(uvs, m) |> Result.map(withUv -> {
+            let r = Mesh3d.recOf(withUv);
+            Mesh3d.Mesh3dData.Mesh3dData({ vertices = { shadowmask = Some(key) | r#vertices } | r })
+        })
+
+    /// m の 2 本目の uv がベイクした影の絵の中の位置なら、そのベイクした影の鍵（withShadowmaskUvs で付けた形だけ）。
+    pub def shadowmaskOf(m: Mesh3d.Mesh3d): Option[String] = Mesh3d.recOf(m)#vertices#shadowmask
 
     /// parts をつないだ形（uv なし）。Gltf の meshOfParts が全部の primitive から作る形と同じ中身になる
     /// （parts はどれも同じ skinned で作った物・頂点の番号は 3 の倍数ずつ）。

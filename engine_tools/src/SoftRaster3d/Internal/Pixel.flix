@@ -2,7 +2,7 @@
 
 pub mod SoftRaster3d.Internal.Pixel {
 
-    use SoftRaster3d.{Baked, Fog, Ink, Lights, Mat, NeighborWeights, NormalMapping, Occlusions, ShadeEnv, Tri, affineSlot, applyFog, applyNormalMap, billboardCutoff, clamp01, colorSlot, evalLight, evalLightBaked, stride, sunLitOf, tangentSlot, toSrgbOpaque, unoccluded, uv2Slot, uvSlot}
+    use SoftRaster3d.{Baked, Fog, Ink, Lights, Mat, PlacedBake, NeighborWeights, NormalMapping, Occlusions, ShadeEnv, Tri, affineSlot, applyFog, applyNormalMap, billboardCutoff, clamp01, colorSlot, evalLight, evalLightBaked, stride, sunLitOf, tangentSlot, toSrgbOpaque, unoccluded, uv2Slot, uvSlot}
 
     /// 三角形 ti が行 py（画素の中心の y）で覆う画素の奥行きを比べ、手前なら番号と重み（画面の段の λ0・λ1）を残す。
     /// ビルボードの α の抜きと cutout の材質の α の抜きと画素の模様の抜き（Scene3d.ditherKeepsPixel）は、深度を書く前に行う（抜いた画素の奥の物が見える）。
@@ -192,7 +192,7 @@ pub mod SoftRaster3d.Internal.Pixel {
     /// 勝った三角形の画素の色（r, g, b, α = 1。画面の値・0..1 に切らない — 切るのは書く所）。
     /// env = 材質の画素が読む場面の値（lights・fog・eye・lut はその中身と同じ物）。
     // WhyNot: lights・fog・eye・lut を env から読まない — レコードの欄は名前で引くので、画素ごとに 4 回引くと CPU の 3D が 1 割遅くなる。
-    pub def shadePixel(tri: Tri, inks: Vector[Ink], mats: Vector[Mat], bakes: Vector[Option[Baked]], env: ShadeEnv,
+    pub def shadePixel(tri: Tri, inks: Vector[Ink], mats: Vector[Mat], bakes: Vector[PlacedBake], env: ShadeEnv,
                    lights: Lights, fog: Fog, eye: (Float64, Float64, Float64), lut: Texture3d.ColorLut,
                    depthBand: Option[(Float64, Float64)], pixel: (Int32, Int32),
                    l0: Float64, l1: Float64): (Float64, Float64, Float64, Float64) =
@@ -216,7 +216,7 @@ pub mod SoftRaster3d.Internal.Pixel {
                     applyFog(fog, ex, ey, ez, px, py, pz, br * lr, bg * lg, bb * lb)
                 };
                 let meshLit = (base: (Float64, Float64, Float64)) ->
-                    litWith(sunLitOf(lights, (px, py, pz), point#normal, point#normal), SoftRaster3d.PointShadows.pointLitOf(lights, (px, py, pz), point#normal, point#normal), base);
+                    litWith(sunLitOf(lights, (px, py, pz), point#normal, point#normal), SoftRaster3d.PointShadows.pointLitOf(lights, None, (px, py, pz), point#normal, point#normal), base);
                 if (ink >= 0) {
                     let drawn = Vector.get(ink, inks);
                     // WhyNot: ビルボードに点光源の影を引かない — 板はカメラへ向いた面で、受ける点の約束（太陽の billboardShadowPointOf に当たる物）が点光源には無い。
@@ -239,7 +239,7 @@ pub mod SoftRaster3d.Internal.Pixel {
 
     /// 材質 material の三角形 tri の画面の重み (l0, l1) の画素の色（線形の量のまま — 呼び手が画面の値へ戻す）と α（α は材質の α。不透明の物を塗る呼び手は捨てる）。
     /// 裏の三角形（画面で反時計回り。両面の材質の物だけが残る）は、光の計算の法線を裏返す（spec の Normal は裏返さない）。
-    pub def materialPixel(tri: Tri, material: Mat, bake: Option[Baked], env: ShadeEnv, pixel: (Int32, Int32),
+    pub def materialPixel(tri: Tri, material: Mat, bake: PlacedBake, env: ShadeEnv, pixel: (Int32, Int32),
                       l0: Float64, l1: Float64): (Float64, Float64, Float64, Float64) =
         let Tri.Tri(v, area, _, _, _) = tri;
         let s = stride();
@@ -260,10 +260,10 @@ pub mod SoftRaster3d.Internal.Pixel {
                           bendY = if (copying) Vec3.dot(Vec3.sub(lightNormal, facingPoint#normal), frame#up) else 0.0, viewDistance = reach,
                           viewY = if (copying) (py - ey) / Float64.max(reach, 1.0e-4) else 0.0 };
         let sunLit = sunLitOf(env#lights, (px, py, pz), facingPoint#normal, lightNormal);
-        let pointLit = SoftRaster3d.PointShadows.pointLitOf(env#lights, (px, py, pz), facingPoint#normal, lightNormal);
+        let pointLit = SoftRaster3d.PointShadows.pointLitOf(env#lights, if (bake#shadowmask) Some(uv2At(v, weights)) else None, (px, py, pz), facingPoint#normal, lightNormal);
         // WhyNot: 光を材質の値より先に求めない — 材質の AO（環境の光に掛ける）は材質の値を読んだ後で分かる。どちらの枝も光は 1 回だけ求める。
         let lightWith = (materialAo: Float64) ->
-            materialLight(bake, env#lights, pointLit, v, weights, nextWeights, (px, py, pz), lightNormal, sunLit, { material = materialAo | screenAoAt(env, pixel) });
+            materialLight(bake#lightmap, env#lights, pointLit, v, weights, nextWeights, (px, py, pz), lightNormal, sunLit, { material = materialAo | screenAoAt(env, pixel) });
         let litFogged = (base: (Float64, Float64, Float64)) -> {
             let (br, bg, bb) = base;
             let (lr, lg, lb) = lightWith(1.0);

@@ -80,7 +80,7 @@ mod Render3d.WebGpuSceneValues {
                 discard buf.putInt(at(SceneField.SunPcf), sun#pcfRadius);
                 discard buf.putFloat(at(SceneField.SunStrength), RenderUtil.f32(sun#strength));
                 putMatrix(buf, at(SceneField.SunMatrix), sun#matrix)
-            case ShadowSampling.Point(_) => ()
+            case ShadowSampling.Point(_, _) => ()
         })
 
     /// pass spec の奥行きの書き出しの欄を R3dScene の並びで buf へ詰める: uDepthRange（GL の Render3d.putDepthRange と同じく幅は 0 にしない）と uDepthOut。

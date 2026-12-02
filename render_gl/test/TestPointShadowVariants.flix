@@ -70,6 +70,39 @@ mod Render3d.TestPointShadowVariants {
         let light = String.indexOf(substr = "    vec3 light = lightAt(vWorld, n);\n", source) |> Option.getWithDefault(-1);
         Assert.assertTrue(fill >= 0 and fill < light)
 
+    /// ベイクした影の変種（+ps+smask）の材質。
+    def bakedKind(): Render3d.ProgramKey.ProgramKind = { uv = true, variant = { pointShadows = true, bakedShadows = true | plainKind()#variant } | plainKind() }
+
+    @Test
+    def testBakedMaterialFillsPointLitFromTheBakedAtlasBeforeLight(): Unit \ Assert =
+        let source = Render3dGlsl.materialFragmentSource(solidGlsl(), bakedKind());
+        let fill = String.indexOf(substr = "    r3d_pointShadowsBaked(vWorld, normalize(vNormal), n, vUv2);\n", source) |> Option.getWithDefault(-1);
+        let light = String.indexOf(substr = "    vec3 light = lightAt(vWorld, n);\n", source) |> Option.getWithDefault(-1);
+        Assert.assertTrue(fill >= 0 and fill < light)
+
+    @Test
+    def testBakedMaterialDeclaresTheBakedUniforms(): Unit \ Assert =
+        let source = Render3dGlsl.materialFragmentSource(solidGlsl(), bakedKind());
+        Assert.assertEq(expected = (true, true, true, true),
+            (has("uniform sampler2D uBakedA;", source), has("uniform sampler2D uBakedB;", source), has("uniform vec4 uBaked[8];", source), has("in vec2 vUv2;", source)))
+
+    @Test
+    def testBakedMaterialReadsTheSecondUvInTheVertex(): Unit \ Assert =
+        Assert.assertTrue(Render3d.ProgramKey.readsUv2(bakedKind()))
+
+    @Test
+    def testUnbakedMaterialDoesNotReadTheBakedAtlas(): Unit \ Assert =
+        Assert.assertFalse(has("uBaked", Render3dGlsl.materialFragmentSource(solidGlsl(), { variant = { pointShadows = true | plainKind()#variant } | plainKind() })))
+
+    @Test
+    def testBakedValuesOfAnEmptyTableAreUnbaked(): Unit \ Assert =
+        Assert.assertEq(expected = (-1.0f32, 0.0f32), Render3d.Shadow.bakedValuesAt(Vector.empty(), 3))
+
+    @Test
+    def testBakedValuesCarryChannelAndMoving(): Unit \ Assert =
+        let slots = Vector#{ Scene3d.Internal.Baked.unbakedSlot(), { channel = 4, moving = true, readsMap = true, movers = "a" :: Nil } };
+        Assert.assertEq(expected = (4.0f32, 1.0f32), Render3d.Shadow.bakedValuesAt(slots, 1))
+
     @Test
     def testPointShadowDeclaresAtlasUniformsOnlyInPs(): Unit \ Assert =
         Assert.assertEq(expected = (true, false),
@@ -191,14 +224,14 @@ mod Render3d.TestPointShadowVariants {
     @Test
     def testCastersPutSlotAtThePointIndex(): Unit \ Assert =
         let side = { position = Vec3.v3(8.0, 1.0, 0.0) | lamp() };
-        let values = Render3d.Shadow.pointShadowUseOf(5, atlasOf(lampScene(side :: lamp() :: Nil)));
+        let values = Render3d.Shadow.pointShadowUseOf(5, atlasOf(lampScene(side :: lamp() :: Nil)), Vector.empty());
         let slotAt = (i: Int32) -> { let (slot, _, _, _) = Vector.get(i, values#lights); slot };
         Assert.assertEq(expected = (-1.0f32, 0.0f32), (slotAt(0), slotAt(1)))
 
     @Test
     def testShadowedCasterCarriesDepthTerms(): Unit \ Assert =
         let atlas = atlasOf(lampScene(lamp() :: Nil));
-        let values = Render3d.Shadow.pointShadowUseOf(5, atlas);
+        let values = Render3d.Shadow.pointShadowUseOf(5, atlas, Vector.empty());
         let expected = atlas#lights |> List.map(light -> {
             let (a, b) = Scene3d.PointShadows.depthTermsOf(light);
             (0.0f32, RenderUtil.f32(a), RenderUtil.f32(b), RenderUtil.f32(light#strength))
@@ -207,13 +240,13 @@ mod Render3d.TestPointShadowVariants {
 
     @Test
     def testUnusedCastersAreMinusOne(): Unit \ Assert =
-        let values = Render3d.Shadow.pointShadowUseOf(5, atlasOf(lampScene(lamp() :: Nil)));
+        let values = Render3d.Shadow.pointShadowUseOf(5, atlasOf(lampScene(lamp() :: Nil)), Vector.empty());
         Assert.assertTrue(Vector.forAll(c -> { let (slot, _, _, _) = c; slot == -1.0f32 }, Vector.drop(1, values#lights)))
 
     @Test
     def testAtlasUniformIsTileFacesPerLightScalePcf(): Unit \ Assert =
         let atlas = atlasOf(lampScene(lamp() :: Nil));
-        let values = Render3d.Shadow.pointShadowUseOf(5, atlas);
+        let values = Render3d.Shadow.pointShadowUseOf(5, atlas, Vector.empty());
         Assert.assertEq(expected = (32.0f32, 6.0f32, RenderUtil.f32(atlas#guardScale), 1.0f32), values#atlas)
 
     // ── atlas の pass（GL）──

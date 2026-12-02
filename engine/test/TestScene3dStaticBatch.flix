@@ -362,4 +362,42 @@ mod TestScene3dStaticBatch {
         };
         Assert.assertEq(expected = (List.repeat(18, "c2"), List.range(0, 18) |> List.map(k -> "collide:${k}" :: Nil)),
             (shapeOf(List.toVector(plan)), List.map(namesOf, plan)))
+
+    // ── ベイクした影の 2 本目の uv ──
+
+    /// texturedAt の形に、ベイクした影の鍵 key の 2 本目の uv（頂点 i が (base + i, base + i)）を付けた物。
+    def maskedAt(side: Float64, key: String, base: Float64): Scene3d.Instance3d =
+        let i = texturedAt(side, white());
+        let f = Scene3d.instanceFieldsOf(i);
+        let count = Mesh3d.vertexCount(f#mesh);
+        let uvs = Vector.range(0, count * 2) |> Vector.map(k -> base + Int32.toFloat64(k / 2));
+        match Mesh3d.Internal.withShadowmaskUvs(key, uvs, f#mesh) {
+            case Ok(m)  => Scene3d.meshInstance(m, f#world) |> Scene3d.withMaterial(textured())
+            case Err(e) => bug!(e)
+        }
+
+    @Test
+    def testBakedAndUnbakedAreSeparateUnits(): Unit \ Assert =
+        let items = maskedAt(1.0, "k", 0.0) :: texturedAt(2.0, white()) :: maskedAt(3.0, "k", 10.0) :: texturedAt(4.0, white()) :: Nil;
+        Assert.assertEq(expected = "c2" :: "c2" :: Nil, shapeOf(Scene3d.StaticBatch.planOf(items)))
+
+    @Test
+    def testDifferentBakedShadowsAreSeparateUnits(): Unit \ Assert =
+        let items = maskedAt(1.0, "a", 0.0) :: maskedAt(2.0, "b", 0.0) :: maskedAt(3.0, "a", 10.0) :: Nil;
+        Assert.assertEq(expected = "c2" :: "1" :: Nil, shapeOf(Scene3d.StaticBatch.planOf(items)))
+
+    @Test
+    def testCombinedBakedShapeKeepsTheSecondUvsInOrder(): Unit \ Assert =
+        let combined = Scene3d.StaticBatch.combine(maskedAt(1.0, "k", 0.0) :: maskedAt(3.0, "k", 10.0) :: Nil);
+        Assert.assertEq(expected = Some(Vector#{0.0, 0.0, 1.0, 1.0, 2.0, 2.0, 10.0, 10.0, 11.0, 11.0, 12.0, 12.0}), Mesh3d.uvs2(Scene3d.instanceFieldsOf(combined)#mesh))
+
+    @Test
+    def testCombinedBakedShapeKeepsTheBakedShadowKey(): Unit \ Assert =
+        let combined = Scene3d.StaticBatch.combine(maskedAt(1.0, "k", 0.0) :: maskedAt(3.0, "k", 10.0) :: Nil);
+        Assert.assertEq(expected = Some("k"), Mesh3d.Internal.shadowmaskOf(Scene3d.instanceFieldsOf(combined)#mesh))
+
+    @Test
+    def testCombinedUnbakedShapeHasNoSecondUvs(): Unit \ Assert =
+        let combined = Scene3d.StaticBatch.combine(texturedAt(1.0, white()) :: texturedAt(3.0, white()) :: Nil);
+        Assert.assertEq(expected = None, Mesh3d.uvs2(Scene3d.instanceFieldsOf(combined)#mesh))
 }

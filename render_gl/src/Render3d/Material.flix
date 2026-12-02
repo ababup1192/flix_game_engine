@@ -9,7 +9,7 @@ mod Render3d.Material {
     use Render3d.ShaderSourceKey
     use Render3d.Light.{putLights}
     use Render3d.Uniforms.{R3dUniform, put1f, put1i, put4f}
-    use Render3d.{BoundTexture, CameraData, MaterialEntry, MaterialPass, MeshDraw, ProgramUniforms, State, TextureRead, TextureSlot, TextureSource, environmentTextureUnit, lightmapTextureUnit, normalMapTextureUnit, putDepthRange, useMeshProgram, warnDroppedTextures, warnSceneOnce}
+    use Render3d.{BoundTexture, CameraData, MaterialEntry, MaterialPass, MeshDraw, ProgramUniforms, State, TextureRead, TextureSlot, TextureSource, bakedTextureUnits, environmentTextureUnit, lightmapTextureUnit, normalMapTextureUnit, putDepthRange, useMeshProgram, warnDroppedTextures, warnSceneOnce}
     use Render3d.Internal.Programs.{bindDataTextureUnits, bindUnits, programUniformsOf}
     use Render3d.Internal.Meshes.{ensureTangents}
     use Render3d.ProgramKey.{materialKey, ProgramKind}
@@ -187,6 +187,35 @@ mod Render3d.Material {
                 gl.bindSampler(unit, materialSampler(gl, state, Scene3d.Wrap.Repeat, ShaderDoc.FilterMode.Linear, bound#levels > 1));
                 gl.activeTexture(GlConst.TEXTURE0);
                 bound#levels
+        }
+
+    /// 場面のベイクした影の絵（1 枚目と 2 枚目。無い 2 枚目は 1 枚目と同じ絵）を bakedTextureUnits に貼る（Clamp・mip なしの Linear）。+smask でない場面は何もしない。
+    /// 名前が場面の textures に無い絵は 0（黒）で読み、名前ごとに 1 回知らせる。場面を描く前に 1 回呼ぶ。
+    pub def bindBakedAtlases(gl: GlContext, state: State, gen: Int64, source: TextureSource, scene: Scene3d.Scene3dCmd): Unit \ IO =
+        if (not Render3d.ProgramKey.passVariantOf(scene)#bakedShadows) ()
+        else scene#bakedShadows |> Option.forEach(b -> {
+            let names = b#textures |> List.map(Texture3d.name);
+            let (unitA, unitB) = bakedTextureUnits();
+            let put = (unit: Int32, name: String) -> {
+                gl.activeTexture(GlConst.TEXTURE0 + unit);
+                let bound = resolveTextureAs(gl, state, gen, source, "ベイクした影の絵", name, Texture3d.TextureUse.MaterialTexture);
+                gl.bindTexture(GlConst.TEXTURE_2D, bound#texId);
+                gl.bindSampler(unit, materialSampler(gl, state, Scene3d.Wrap.Clamp, ShaderDoc.FilterMode.Linear, false))
+            };
+            names |> List.head |> Option.forEach(first -> {
+                put(unitA, first);
+                put(unitB, names |> List.nth(1) |> Option.getWithDefault(first))
+            });
+            gl.activeTexture(GlConst.TEXTURE0)
+        })
+
+    /// ベイクした影の絵の unit の sampler を外す。貼っていなければ何もしない。
+    pub def releaseBakedAtlases(gl: GlContext, scene: Scene3d.Scene3dCmd): Unit \ IO =
+        if (not Render3d.ProgramKey.passVariantOf(scene)#bakedShadows or Option.isEmpty(scene#bakedShadows)) ()
+        else {
+            let (unitA, unitB) = bakedTextureUnits();
+            gl.bindSampler(unitA, 0);
+            gl.bindSampler(unitB, 0)
         }
 
     /// 環境マップの unit の sampler を外す（ビルボードと 2D の面は貼り直さず unit の物を読む）。貼っていなければ何もしない。
@@ -605,7 +634,7 @@ mod Render3d.Material {
         noteMaterialBuild(counts, label, reason);
         let fragment = Render3d.ShaderLibrary.materialGlsl(shaders, kind, m#cutout, glsl);
         let vertex = Render3d.ShaderLibrary.optionalGlsl(shaders,
-            ShaderSourceKey.MaterialVertex({ skinned = kind#skinned, uv = kind#uv, lightmap = kind#lightmap, psx = kind#variant#psx, wind = kind#wind, tint = kind#vertexTint }));
+            ShaderSourceKey.MaterialVertex({ skinned = kind#skinned, uv = kind#uv, lightmap = Render3d.ProgramKey.readsUv2(kind), psx = kind#variant#psx, wind = kind#wind, tint = kind#vertexTint }));
         let (program, sources) = match (vertex, fragment) {
             case (Some(vs), Some(fs)) => match RenderShader.tryCreateProgram(gl, vs, fs, label) {
                 case Some(p) => (p, vs :: fs :: Nil)
@@ -617,6 +646,10 @@ mod Render3d.Material {
         let uniforms = programUniformsOf(gl, program, sources);
         bindDataTextureUnits(gl, uniforms);
         bindTextureUnits(gl, uniforms, List.length(glsl#texReads), kind#normalMap, kind#lightmap, kind#metallicRoughness, kind#opaqueCopy);
+        if (kind#variant#bakedShadows) {
+            let (unitA, unitB) = bakedTextureUnits();
+            bindUnits(gl, uniforms, (R3dUniform.BakedAtlasA, unitA) :: (R3dUniform.BakedAtlasB, unitB) :: Nil)
+        } else ();
         { built = Render3d.MaterialCacheCheck.makeBuilt(m), paramNames = glsl#paramNames, texReads = glsl#texReads, normalMapped = kind#normalMap,
           lightmapped = kind#lightmap, coverage = kind#coverage,
           uniforms = uniforms, lastUsed = gen }

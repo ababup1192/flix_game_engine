@@ -1,0 +1,99 @@
+// ShadowmaskBake と CPU の描き手のベイクした影: ベイクした JSON と絵を書くこと・読み戻した影で受けた絵が影の地図の絵とほぼ同じこと・
+// ベイクした物は地図ではなくベイクした値で受けること（影を落とした物を場面から外しても、ベイクした影は残る）・名前の重なりは誤り。
+// 場面は 32×32（design・倍率 1）。2 × 2 の白い床の上に、灯りと床の間に小さな板（上と下の 2 面）を浮かべる。
+mod TestShadowmaskBake {
+    import java.awt.image.BufferedImage
+    import java.io.File
+    import java.nio.file.Files
+    import javax.imageio.ImageIO
+
+    def black(): Color = { r = 0.0, g = 0.0, b = 0.0 }
+
+    def okOf(r: Result[String, a]): a = match r {
+        case Ok(v)  => v
+        case Err(e) => bug!(e)
+    }
+
+    def material(): Scene3d.Material3d =
+        Scene3d.material({ name = "white", cycleRate = 0.0, bindings = Nil,
+                           out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid({ r = 1.0, g = 1.0, b = 1.0 }), alpha = ShaderDoc.Field.Const(1.0) }) })
+
+    def camera(): Camera3d.Camera3d =
+        { eye = Vec3.v3(1.0, 4.0, -2.0), yaw = 0.0, pitch = 0.95, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
+
+    /// y の高さの、x と z が lo..hi の四角（up = 真なら上を向く・偽なら下を向く）。
+    def quad(lo: Float64, hi: Float64, y: Float64, up: Bool): Mesh3d.Polygon =
+        let points = Vec3.v3(lo, y, lo) :: Vec3.v3(lo, y, hi) :: Vec3.v3(hi, y, hi) :: Vec3.v3(hi, y, lo) :: Nil;
+        { points = if (up) points else List.reverse(points), color = { r = 1.0, g = 1.0, b = 1.0 } }
+
+    def placed(name: String, polygons: List[Mesh3d.Polygon]): Scene3d.Instance3d =
+        Scene3d.meshInstance(Mesh3d.fromPolygons(polygons), Mat4.identity()) |> Scene3d.withMaterial(material()) |> Scene3d.withName(name)
+
+    def floor(): Scene3d.Instance3d = placed("floor", quad(0.0, 2.0, 0.0, true) :: Nil)
+
+    def lid(): Scene3d.Instance3d = placed("lid", quad(0.7, 1.3, 1.0, true) :: quad(0.7, 1.3, 1.0, false) :: Nil)
+
+    def sceneOf(instances: List[Scene3d.Instance3d]): Scene3d.Scene3dCmd =
+        { instances = instances,
+          pointLights = { position = Vec3.v3(1.0, 2.2, 1.0), color = { r = 1.0, g = 1.0, b = 1.0 }, intensity = 2.0, range = 6.0 } :: Nil,
+          environment = { ambient = { r = 0.1, g = 0.1, b = 0.1 } | Scene3d.scene(camera(), { x = 32.0, y = 32.0 })#environment }
+          | Scene3d.scene(camera(), { x = 32.0, y = 32.0 }) } |> Scene3d.withPointShadows(Scene3d.pointShadowMap())
+
+    def render(scene: Scene3d.Scene3dCmd): BufferedImage \ IO =
+        let req: SoftRaster.RasterReq =
+            { drawables = Nil, polygons = Nil,
+              design = { x = 32.0, y = 32.0 }, scale = 1, background = black(),
+              texturePath = Map.empty(),
+              fontTtf = "../templates/game-starter/assets/Xolonium-Regular.ttf",
+              fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
+                            ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
+              outPath = "", shapeAntialias = true, textAntialias = true,
+              scenes = { at = Vec2.zero(), clip = None, scene = scene } :: Nil, generated = Nil };
+        SoftRaster.renderToImageFull(req, Nil, Map.empty(), Map.empty())
+
+    /// 2 枚の絵で、どれかの成分の差が limit（0..255）を超える画素の数。
+    def differing(a: BufferedImage, b: BufferedImage, limit: Int32): Int32 \ IO =
+        let channel = (p: Int32, shift: Int32) -> Int32.bitwiseAnd(Int32.logicalRightShift(dist = shift, p), 255);
+        List.range(0, 32 * 32) |> List.count(k -> {
+            let (pa, pb) = (a.getRGB(Int32.remainder(k, 32), k / 32), b.getRGB(Int32.remainder(k, 32), k / 32));
+            List.exists(shift -> Int32.abs(channel(pa, shift) - channel(pb, shift)) > limit, 16 :: 8 :: 0 :: Nil)
+        })
+
+    /// 場面 scene をベイクして、書いた JSON と絵から読み戻したベイクした影。
+    def bakeAndLoad(scene: Scene3d.Scene3dCmd): Scene3d.BakedShadows \ IO =
+        let dir = Files.createTempDirectory("fge-shadowmask").toString();
+        let result = okOf(ShadowmaskBake.bake({ texelSize = 0.1, path = "${dir}/room.json", maxChannels = 6 }, scene));
+        let textures = result#images |> List.map(path -> {
+            let img = ImageIO.read(new File(path));
+            let (w, h) = (img.getWidth(), img.getHeight());
+            let argb = Array.empty(Static, w * h);
+            discard img.getRGB(0, 0, w, h, argb, 0, w);
+            okOf(Texture3d.fromArgb(w, h, Array.toVector(argb)))
+        });
+        okOf(Scene3d.Internal.Baked.parse(Files.readString(new File(result#json).toPath()), textures))
+
+    @Test
+    def testBakeWritesTheJsonAndOneImage(): Unit \ Assert + IO =
+        let dir = Files.createTempDirectory("fge-shadowmask").toString();
+        let result = okOf(ShadowmaskBake.bake({ texelSize = 0.1, path = "${dir}/room.json", maxChannels = 6 }, sceneOf(floor() :: lid() :: Nil)));
+        Assert.assertEq(expected = (true, "${dir}/room_0.png" :: Nil, true),
+            (new File(result#json).isFile(), result#images, List.forAll(p -> new File(p).isFile(), result#images)))
+
+    @Test
+    def testBakedShadowLooksLikeTheMap(): Unit \ Assert + IO =
+        let scene = sceneOf(floor() :: lid() :: Nil);
+        let baked = bakeAndLoad(scene);
+        Assert.assertTrue(differing(render(scene), render(Scene3d.withBakedShadows(baked, scene)), 24) <= 32)
+
+    @Test
+    def testBakedFloorKeepsTheShadowOfARemovedLid(): Unit \ Assert + IO =
+        let baked = bakeAndLoad(sceneOf(floor() :: lid() :: Nil));
+        let bare = sceneOf(floor() :: Nil);
+        Assert.assertTrue(differing(render(bare), render(Scene3d.withBakedShadows(baked, bare)), 24) >= 20)
+
+    @Test
+    def testSameNamesAreAnError(): Unit \ Assert + IO =
+        let dir = Files.createTempDirectory("fge-shadowmask").toString();
+        let twice = placed("floor", quad(3.0, 4.0, 0.0, true) :: Nil);
+        Assert.assertTrue(Result.isErr(ShadowmaskBake.bake({ texelSize = 0.1, path = "${dir}/room.json", maxChannels = 6 }, sceneOf(floor() :: twice :: Nil))))
+}

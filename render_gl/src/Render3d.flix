@@ -100,21 +100,23 @@ mod Render3d {
 
     /// 塗りのシェーダーへ渡す点光源の影（Scene3d.PointShadows.atlasOf の値を uniform の並びにした物・pointShadowUseOf）。tex = atlas（深度の 2d-array）・
     /// lights = uPointShadow の点光源 8 本分の (slot, A, B, strength)（影を落とさない灯りは slot −1）・atlas = uPointShadowAtlas の (S, 灯り 1 本の面の数, s, pcf)・
-    /// bias = uPointShadowBias の (bias, normalBias)。
-    pub type alias PointShadowUse = { tex = Int32, lights = Vector[(Float32, Float32, Float32, Float32)], atlas = (Float32, Float32, Float32, Float32), bias = (Float32, Float32) }
+    /// bias = uPointShadowBias の (bias, normalBias)・baked = ベイクした影の灯りの枠の表（uBaked の元。ベイクした影の無い場面は空）。
+    pub type alias PointShadowUse = { tex = Int32, lights = Vector[(Float32, Float32, Float32, Float32)], atlas = (Float32, Float32, Float32, Float32), bias = (Float32, Float32),
+                                      baked = Vector[Scene3d.Internal.Baked.Slot] }
 
     /// 場面 1 つの影の地図（影を落とすスポットと、太陽と、点光源の atlas。無ければ None）。
     pub type alias SceneShadows = { spot = Option[ShadowUse], sun = Option[SunShadowUse], point = Option[PointShadowUse] }
 
     /// 影の地図を落とす光の種類。Spot = pickLights の後のスポットの並びの番号・Sun = 太陽（その地図の約束 Scene3d.directionalShadowOf の値）・
-    /// Point = 点光源の影の atlas の 1 面（light の面 face。0〜5・bakedOnly = その灯りが、ベイクした値だけで受けられて地図を読まない灯りか）。
+    /// Point = 点光源の影の atlas の 1 面（light の面 face。0〜5・bakedOnly = その灯りの地図をだれも読まず、面に何も描かないか・
+    /// slots = 場面のベイクした影の灯りの枠の表（Scene3d.Internal.Baked.slotsOf。ベイクした影の無い場面は空）。
     enum ShadowLight {
         case Spot(Int32)
         case Sun(Scene3d.SunShadowSetup)
-        case Point({ atlas = Scene3d.PointShadows.Atlas, light = Scene3d.PointShadows.ShadowedPointLight, face = Int32, bakedOnly = Bool })
+        case Point({ atlas = Scene3d.PointShadows.Atlas, light = Scene3d.PointShadows.ShadowedPointLight, face = Int32, bakedOnly = Bool, slots = Vector[Scene3d.Internal.Baked.Slot] })
     }
 
-    /// 灯り light がベイクした値だけで受けられて、影の地図を読まない点光源の面か（その面は物を選ばず、並べず、鍵も作らない空の面になる）。
+    /// 灯り light の地図をだれも読まない点光源の面か（その面は物を選ばず、並べず、鍵も作らない空の面になる）。
     def isBakedOnly(light: ShadowLight): Bool = match light {
         case ShadowLight.Point(p) => p#bakedOnly
         case _                    => false
@@ -314,6 +316,10 @@ mod Render3d {
 
     /// 環境マップ（周りの景色のパノラマ）を貼るテクスチャの unit（1 つの場面に 1 枚）。
     def environmentTextureUnit(): Int32 = 12
+
+    /// ベイクした影の絵の 1 枚目と 2 枚目を貼るテクスチャの unit（色の pass の間、+smask の材質の frag のために貼っておく）。
+    // WhyNot: lightmap の unit と共有しない — 1 つの場面の中で lightmap つきの物とベイクした物が並び、材質ごとに貼り直すことになる。
+    def bakedTextureUnits(): (Int32, Int32) = (17, 18)
 
     /// joint texture を貼るテクスチャの unit。
     def jointTextureUnit(): Int32 = 10
@@ -659,10 +665,14 @@ mod Render3d {
         beginScene(gl, viewport, scissor, background);
         let source = { textureOf = textureOf, own = sceneTextures |> List.map(t -> (Texture3d.name(t), t)) |> List.toMap };
         let environmentLevels = bindEnvironmentMap(gl, state, gen, source, scene);
+        Render3d.Material.bindBakedAtlases(gl, state, gen, source, scene);
         if (fillBackground) drawSky(gl, state, viewport, scene) else ();
         noteDroppedLights(state, scene);
         Render3d.ScenePlan.noteStaticGroupHint(planner, Render3d.StaticRows.itemCountOf(scene), scene);
         let camera = cameraOf(viewport, scene, environmentLevels, shadows, variant);
+        let (bakedSlots, bakedMoving) = Render3d.Shadow.bakedCountsOf(camera#shadows#point |> Option.map(p -> p#baked) |> Option.getWithDefault(Vector.empty()));
+        Render3d.Counts.count(counts, Render3d.Counts.Counter.BakedSlots, bakedSlots);
+        Render3d.Counts.count(counts, Render3d.Counts.Counter.BakedMovingSlots, bakedMoving);
         let held = Render3d.Material.freshHeldTextures();
         uploadSceneRows(gl, state, gen, source, held, inputs, scene);
         let copy = if (area#target != 0) Some({ source = area#target, rect = viewport, scissor = scissor, msaa = if (area#samples > 1) Some(area#format) else None }) else None;
@@ -675,6 +685,7 @@ mod Render3d {
         let (callsAfter, meshAfter) = Render3d.Counts.drawCallsSoFar(counts);
         Render3d.ScenePlan.noteDrawCallHint(planner, callsAfter - callsBefore, meshAfter - meshBefore);
         releaseEnvironmentMap(gl, scene);
+        Render3d.Material.releaseBakedAtlases(gl, scene);
         endScene(gl)
 
     /// 場面 scene を viewport へ描く時の目と光の値（environmentLevels = 環境マップの段の数・bindEnvironmentMap）。

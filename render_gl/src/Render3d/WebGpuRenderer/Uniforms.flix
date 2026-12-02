@@ -51,11 +51,12 @@ pub mod Render3d.WebGpuRenderer.Uniforms {
         let {cpuLight = cpuLight | _} = stagingOf(r);
         if (layoutCodeOf(passVariantOf(scene)) == 0) ()
         else {
-            let (baked, moving, names) = WebGpuShadows.packLightValues(cpuLight, scene, List.map(p -> p#map#sampling, shadows));
-            let RendererData.RendererData({counts = counts, planner = planner | _}) = r;
+            let samplings = List.map(p -> p#map#sampling, shadows);
+            WebGpuShadows.packLightValues(cpuLight, scene, samplings);
+            let RendererData.RendererData({counts = counts | _}) = r;
+            let (baked, moving) = Render3d.Shadow.bakedCountsOf(Render3d.Shadow.bakedSlotsOf(samplings));
             Render3d.Counts.count(counts, Render3d.Counts.Counter.BakedSlots, baked);
             Render3d.Counts.count(counts, Render3d.Counts.Counter.BakedMovingSlots, moving);
-            if (moving > 0) Render3d.ScenePlan.warnOnce(planner, "@baked-moving", "scene3d: ベイクした影の灯りの範囲にベイクしていない動く物がある（影の地図も読む）: ${String.intercalate(",", names)}") else ();
             gpu.writeBuffer(target#lightValues, 0i64, cpuLight, 0, Render3dWgsl.lightValueBytes())
         }
 

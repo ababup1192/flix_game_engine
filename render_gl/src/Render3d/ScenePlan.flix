@@ -763,6 +763,22 @@ mod Render3d.ScenePlan {
         })
 
 
+    /// 場面のベイクした影の灯りの枠の表（Scene3d.Internal.Baked.slotsOf。+smask でない場面は空）。場面の点光源の影の面を作る時に 1 回だけ求め、
+    /// 面と色の pass の uBaked が同じ表を読む。合わない物と動く物は 1 回ずつ知らせる。
+    def bakedSlotsOf(planner: Planner, scene: Scene3d.Scene3dCmd, atlas: Scene3d.PointShadows.Atlas): Vector[Scene3d.Internal.Baked.Slot] \ IO =
+        if (not Render3d.ProgramKey.passVariantOf(scene)#bakedShadows) Vector.empty()
+        else match scene#bakedShadows {
+            case None    => Vector.empty()
+            case Some(b) =>
+                let frame = Scene3d.Internal.Baked.frameOf(b, scene);
+                Scene3d.Internal.Baked.warningsOf(b, frame, scene) |> List.forEach(kl -> warnOnce(planner, fst(kl), snd(kl)));
+                let slots = Scene3d.Internal.Baked.slotsOf(b, frame, atlas#lights);
+                let names = slots |> Vector.toList |> List.filter(s -> s#channel >= 0) |> List.flatMap(s -> s#movers) |> List.distinct;
+                if (List.isEmpty(names)) ()
+                else warnOnce(planner, "@baked-moving", "scene3d: ベイクした影の灯りの範囲にベイクしていない動く物がある（その灯りは影の地図も読む）: ${String.intercalate(",", List.take(8, names))}");
+                slots
+        }
+
     /// 影を落とす光（スポットがあれば先・太陽・点光源の面の順）。Output.Depth の場面と、置いた物の無い場面は空。
     def shadowCastersOf(planner: Planner, scene: Scene3d.Scene3dCmd): List[(ShadowLight, ShadowCaster)] \ IO =
         let spot = spotCasterOf(planner, scene) |> Option.map(found -> { let (i, caster) = found; (ShadowLight.Spot(i), caster) }) |> Option.toList;
@@ -787,9 +803,11 @@ mod Render3d.ScenePlan {
             });
             // WhyNot: 空の面にして面ごと外さない — 外すと場面に点光源の面が 1 つも無くなり、受ける側が atlas を引けず、ベイクした値の channel も渡らない。
             // 空の面は 1 回だけ描いて（空の鍵）以後は持ち越す。動く物が入ると鍵が替わって描き直す。
-            let movers = if (Render3d.ProgramKey.passVariantOf(scene)#bakedShadows) scene#bakedShadows |> Option.map(b -> (b, Scene3d.Internal.Baked.movingCasterBoxesOf(scene))) else None;
+            let slots = bakedSlotsOf(planner, scene, atlas);
+            let isEmptyFace = (light: Scene3d.PointShadows.ShadowedPointLight) ->
+                light#pointIndex < Vector.length(slots) and { let s = Vector.get(light#pointIndex, slots); s#channel >= 0 and not s#readsMap };
             atlas#lights |> List.flatMap(light -> List.range(0, 6) |> List.map(face ->
-                (ShadowLight.Point({ atlas = atlas, light = light, face = face, bakedOnly = movers |> Option.exists(m -> Scene3d.Internal.Baked.readsOnlyBaked(fst(m), snd(m), light#position, light#range)) }),
+                (ShadowLight.Point({ atlas = atlas, light = light, face = face, bakedOnly = isEmptyFace(light), slots = slots }),
                  { matrix = Vector.get(face, light#faces), frustum = Vector.get(face, light#frustums),
                    settings = { mapSize = atlas#tileSize, bias = atlas#bias, pcfRadius = atlas#pcfRadius, strength = light#strength } })))
         })

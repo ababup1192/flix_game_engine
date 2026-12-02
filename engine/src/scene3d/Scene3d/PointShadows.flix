@@ -38,12 +38,7 @@ pub mod Scene3d.PointShadows {
 
     def atlasFor(scene: Scene3d.Scene3dCmd, m: Scene3d.PointShadowMap): Atlas =
         let limit = Int32.min(m#maxShadowedLights, Scene3d.maxShadowedPointLights());
-        let columns = if (limit <= 1) 1 else 2;
-        let rows = (limit + columns - 1) / columns;
-        let fit = Int32.min(Scene3d.maxShadowMapSize() / (3 * columns), Scene3d.maxShadowMapSize() / (2 * rows));
-        let size = Int32.min(Int32.max(16, m#mapSize), fit);
-        let pcf = Int32.max(0, Int32.min(Int32.min(m#pcfRadius, Scene3d.maxShadowPcfRadius()), size / 4 - 2));
-        let guard = Int32.toFloat64(size - 2 * (pcf + 1)) / Int32.toFloat64(size);
+        let { columns = columns, rows = rows, size = size, pcf = pcf, guard = guard } = Scene3d.Internal.PointLights.shadowTileOf(m);
         let frustum = Scene3d.frustumOf(scene);
         let ranked = List.zipWithIndex(scene#pointLights)
             |> List.filterMap(entry -> {
@@ -55,7 +50,7 @@ pub mod Scene3d.PointShadows {
         let lights = ranked |> List.take(limit) |> List.zipWithIndex |> List.map(entry -> {
             let (slot, (score, (i, light))) = entry;
             let weight = shadowedLightWeightOf(scores, limit, slot, score);
-            shadowedPointLightOf(guard, i, slot, Num.clamp01(m#strength) * weight, light)
+            Scene3d.Internal.PointLights.shadowedPointLightOf(guard, i, slot, Num.clamp01(m#strength) * weight, light)
         });
         // WhyNot: normalBias を PCF の幅に依らず 1 画素ぶんだけにしない — すれすれに光を受ける床では、周りの (2r+1)² 画素の奥行きの差が
         //   r 画素ぶん傾きで増え、床が自分の影を拾って縞になる。ずらす幅を (r + 1) 画素にすると、
@@ -74,14 +69,6 @@ pub mod Scene3d.PointShadows {
             let weight = Num.clamp01((next - score) / Float64.max(next - prev, 1.0e-6));
             if (Float64.isNan(weight)) 1.0 else weight
         }
-
-    /// 点光源 light（pickLights の後の番号 index・atlas の塊の番号 slot・影の濃さ strength）の影の材料（面の行列と間引きの錐を含む）。ベイクする道具（ShadowmaskBake）が全部の灯りに作る。
-    pub def shadowedPointLightOf(guard: Float64, index: Int32, slot: Int32, strength: Float64, light: Scene3d.PointLight): ShadowedPointLight =
-        let far = Float64.max(2.0, light#range);
-        let near = Float64.min(1.0, far / 100.0);
-        let faces = List.range(0, 6) |> List.map(f -> faceMatrixOf(light#position, near, far, guard, f)) |> List.toVector;
-        { pointIndex = index, slot = slot, position = light#position, range = light#range, near = near, far = far, strength = strength,
-          faces = faces, frustums = Vector.map(Frustum.ofClipMatrix, faces) }
 
     /// 面 f（0〜5 = +X・−X・+Y・−Y・+Z・−Z）の前の向き F・上 U・右 R（R × U = F。Camera3d の right × up = forward と同じ向き）。
     /// +Y と −Y の面の上は +Z。GL の cube の面の向きにはそろえない（atlas の中だけで読む）。

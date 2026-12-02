@@ -365,6 +365,9 @@ pub mod SoftRaster3d {
     /// 置いた物 1 つに貼る lightmap。絵の段の列（half の絵は Linear）・Srgb で読むか・intensity・読む段の数の上限・atlas の中の矩形。
     type alias Baked = { texture = SoftRaster3d.Internal.MipChain, srgb = Bool, intensity = Float64, maxLevels = Int32, uvRect = Rect2.Rect2 }
 
+    /// 材質のある置いた物 1 つの、置いた物ごとの光の材料。lightmap = 貼る lightmap・shadowmask = ベイクした影を 2 本目の uv で読む物か（Scene3d.Internal.Baked.isBakedFields）。
+    type alias PlacedBake = { lightmap = Option[Baked], shadowmask = Bool }
+
     /// 置いた物 f の lightmap（Scene3d.lightmapOfFields が Some の時だけ）。絵が無ければ透明な黒で読む（GL の代わりの絵と同じ）。
     /// halves = 場面の half の絵の段（SoftRaster3d.Internal.halfChainsOf）。half の絵は colorSpace を見ず線形の量として読む。
     def bakedOf(textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], halves: Map[String, Vector[ShaderEval.HdrTexture]],
@@ -642,14 +645,14 @@ pub mod SoftRaster3d {
         numbered |> List.filterMap(pair ->
             fst(pair)#fields#material |> Option.map(m -> Scene3d.materialFieldsOf(m)#screenAoOnBlend)) |> List.toVector
 
-    /// 材質のある置いた物ごとの lightmap（材質の番号の順）。
+    /// 材質のある置いた物ごとの lightmap とベイクした影の旗（材質の番号の順）。
     // WhyNot: lightmap を Mat に入れない — Mat は材質の中身で、lightmap は置いた物ごと（同じ材質を別の光の場所に置く）。
     @DontInline
     def bakesOf(textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], halves: Map[String, Vector[ShaderEval.HdrTexture]],
-                numbered: List[(Placed, Int32)]): Vector[Option[Baked]] =
+                numbered: List[(Placed, Int32)]): Vector[PlacedBake] =
         numbered |> List.filterMap(pair -> {
             let fields = fst(pair)#fields;
-            fields#material |> Option.map(_ -> bakedOf(textures, halves, fields))
+            fields#material |> Option.map(_ -> { lightmap = bakedOf(textures, halves, fields), shadowmask = Scene3d.Internal.Baked.isBakedFields(fields) })
         }) |> List.toVector
 
     /// 不透明の置いた物の三角形（視錐台の外と模様で消えた物は除く）。
