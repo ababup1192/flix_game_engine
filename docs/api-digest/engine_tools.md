@@ -214,6 +214,12 @@
   `pub def noteWrittenFiles(inputs: String, files: List[String]): Unit \ IO`
 - Pass の絵の SHA-256。Rgba8Unorm は imageDigest・Rgba16Float は形式の名前と寸法と half の bit を指紋に入れる
   `pub def passImageDigest(image: SoftRaster.PassImage): String \ IO`
+- 塗る道のソースか（純粋）。fpkg の中の engine と engine_tools のソースと、画素に効くネイティブの版を持つ flix.toml。
+  `pub def isPaintEntry(name: String): Bool`
+- flix.toml の [mvn-dependencies] の行だけ（純粋）。画像を読む lwjgl-stb と WebGPU（Dawn）の版が入る。
+  `pub def mvnDependenciesOf(toml: String): String`
+- fpkg の中身（名前とバイト列）から塗る道の指紋を作る。名前順に畳むので並びに依らない。
+  `pub def paintDigestOf(entries: List[(String, Array[Int8, Static])]): String \ IO`
 - packages.lock の字から、エンジンの版の fpkg の SHA-256（`fpkg = "sha256:…"`）を取り出す（純粋）。無ければ None。
   `pub def lockedEngineDigestOf(version: String, lock: String): Option[String]`
 - JVM の起動旗のうち、塗った絵を変えうる物だけ（純粋）。Java2D・AWT・Swing・字の設定（`-Dsun.java2d.*`・`-Dawt.*`・

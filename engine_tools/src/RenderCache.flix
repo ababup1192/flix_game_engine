@@ -13,6 +13,7 @@ pub mod RenderCache {
     import java.lang.Exception
     import java.lang.{Float => JFloat}
     import java.lang.RuntimeException
+    import java.lang.{String => JString}
     import java.lang.System
     import java.lang.Thread
     import java.lang.management.ManagementFactory
@@ -25,6 +26,7 @@ pub mod RenderCache {
     import java.util.HexFormat
     import java.util.concurrent.ConcurrentHashMap
     import java.util.concurrent.atomic.AtomicLong
+    import java.util.zip.ZipFile
     import javax.imageio.ImageIO
 
     /// キャッシュの使い方。
@@ -467,11 +469,14 @@ pub mod RenderCache {
         HexFormat.of().formatHex(md.digest())
     }
 
-    /// エンジンの fpkg（flix.toml が指す版）の SHA-256。JVM の中で 1 回だけ取る。packages.lock の記録があればそれを、
-    /// 無ければゲームの lib/ にある fpkg の中身から取る。見つからない・JVM が起きた後に差し替わった時は空（鍵を作らない = いつも塗る）。
-    // WhyNot: lib/ の fpkg を先に見ない — 作り手や同じ機械の作業場から jar を取ってきた新しい作業場（bin/fge jar）には lib/ が無く、
-    // fpkg を読めずに鍵を作らないまま塗っていた。lock の fpkg の記録は fpkg の中身の SHA-256 と同じ字で、flix は組む時に
-    // lock と lib の fpkg が同じことを確かめるので、lib のある作業場と同じ鍵になる。
+    /// 絵を塗る道（fpkg の中の engine と engine_tools のソース）の指紋。JVM の中で 1 回だけ取る。
+    /// ゲームの lib/ にある fpkg の中身から取り、lib/ が無い作業場は packages.lock の fpkg 全体の記録で代える。
+    /// 見つからない・JVM が起きた後に差し替わった時は空（鍵を作らない = いつも塗る）。
+    // WhyNot: fpkg 全体の SHA にしない — 束には engine_world・render_gl・engine_web も入っていて、そこを 1 行直しただけで
+    // 全テンプレートの全場面が塗り直しになる。画素を決めるのは塗る側（SoftRaster・SoftRaster3d と engine の型）だけで、
+    // 外の層から入る値（命令・字のアトラス・画像・TTF）は DrawHash が全部鍵に入れている。
+    // WhyNot: lock の記録だけに頼らない — 記録は fpkg 全体の SHA で、絞れない。lib/ が無い作業場（bin/fge jar で jar だけ
+    // 取ってきた所）だけ、鍵が違ってよいので全体の記録へ戻す。
     // WhyNot: エンジンの版の字（0.49.0）を使わない — use-engine でブランチの作業場へ向けると、
     // 版の字は同じまま SoftRaster が変わる。組んだ物そのものの指紋を使う。
     // WhyNot: 呼ぶたびに読み直さない — 起動したままの JVM（make run・窓なしの常駐）の裏で fpkg を
@@ -492,17 +497,22 @@ pub mod RenderCache {
         else try {
             match ProjectLoader.engineVersionOf(Files.readString(toml.toPath())) {
                 case None          => ""
-                case Some(version) => match lockedDigest(version) {
-                    case Some(digest) => digest
-                    case None         => fpkgDigest(version)
-                }
+                case Some(version) =>
+                    let fpkg = new File("lib/github/ababup1192/flix_game_engine/${version}/flix_game_engine-${version}.fpkg");
+                    if (fpkg.isFile()) paintDigestOfFpkg(fpkg)
+                    else match lockedDigest(version) {
+                        case Some(digest) => if (String.isEmpty(digest)) "" else "whole:${digest}"
+                        case None         =>
+                            warnOnce("fpkg", "${fpkg.getPath()} も packages.lock の記録も無い — 鍵を作らず塗る");
+                            ""
+                    }
             }
         } catch {
             case ex: IOException => warnOnce("fpkg", "エンジンの fpkg を読めない（${ex.getMessage()}）— 鍵を作らず塗る"); ""
         }
 
-    /// packages.lock に記録されたエンジンの fpkg の SHA-256。lock が無い・記録が無い・読めない時は None（lib/ の fpkg から取る）。
-    /// lock が JVM の起動より後に書き換わっていたら Some("")（鍵を作らない。lib/ の fpkg へも回らない）。
+    /// packages.lock に記録されたエンジンの fpkg の SHA-256。lock が無い・記録が無い・読めない時は None。
+    /// lock が JVM の起動より後に書き換わっていたら Some("")（鍵を作らない）。
     def lockedDigest(version: String): Option[String] \ IO =
         let lock = new File("packages.lock");
         let started = ManagementFactory.getRuntimeMXBean().getStartTime();
@@ -515,21 +525,56 @@ pub mod RenderCache {
             case _: IOException => None
         }
 
-    /// lib/ にあるエンジンの fpkg の中身の SHA-256（packages.lock の無いゲーム・engine の雛形）。
-    def fpkgDigest(version: String): String \ IO =
-        try {
-            let fpkg = new File("lib/github/ababup1192/flix_game_engine/${version}/flix_game_engine-${version}.fpkg");
-            let started = ManagementFactory.getRuntimeMXBean().getStartTime();
-            if (not fpkg.isFile()) {
-                warnOnce("fpkg", "${fpkg.getPath()} が無い — 鍵を作らず塗る");
-                ""
-            } else if (fpkg.lastModified() > started) {
-                warnOnce("fpkg", "${fpkg.getPath()} が JVM の起動より新しい（動いているコードと違う）— 鍵を作らず塗る");
-                ""
-            } else sha256(Files.readAllBytes(fpkg.toPath()))
+    /// fpkg の中の塗る道のソースの指紋。fpkg が JVM の起動より新しい・読めない時は空。
+    def paintDigestOfFpkg(fpkg: File): String \ IO =
+        let started = ManagementFactory.getRuntimeMXBean().getStartTime();
+        if (fpkg.lastModified() > started) {
+            warnOnce("fpkg", "${fpkg.getPath()} が JVM の起動より新しい（動いているコードと違う）— 鍵を作らず塗る");
+            ""
+        } else try {
+            let zip = new ZipFile(fpkg);
+            let names = zip.stream().toArray() |> Array.toList |> List.map(e -> e.toString()) |> List.filter(isPaintEntry);
+            let entries = names |> List.map(name -> {
+                let entry = zip.getEntry(name);
+                let input = zip.getInputStream(entry);
+                let bytes = input.readAllBytes();
+                input.close();
+                (name, bytes)
+            });
+            zip.close();
+            paintDigestOf(entries)
         } catch {
             case ex: IOException => warnOnce("fpkg", "エンジンの fpkg を読めない（${ex.getMessage()}）— 鍵を作らず塗る"); ""
         }
+
+    /// 塗る道のソースか（純粋）。fpkg の中の engine と engine_tools のソースと、画素に効くネイティブの版を持つ flix.toml。
+    pub def isPaintEntry(name: String): Bool =
+        name == "flix.toml" or
+            ((String.startsWith(prefix = "src/engine/", name) or String.startsWith(prefix = "src/engine_tools/", name))
+                and String.endsWith(suffix = ".flix", name))
+
+    /// flix.toml の [mvn-dependencies] の行だけ（純粋）。画像を読む lwjgl-stb と WebGPU（Dawn）の版が入る。
+    // WhyNot: flix.toml を丸ごと畳まない — 版の字と、描き出しに効かない GL の jar の鍵（fge-gl-…）が毎回変わり、鍵が毎回変わる。
+    pub def mvnDependenciesOf(toml: String): String =
+        TextSplit.lines(toml)
+            |> List.map(String.trim)
+            |> List.dropWhile(line -> line != "[mvn-dependencies]")
+            |> List.drop(1)
+            |> List.takeWhile(line -> not String.startsWith(prefix = "[", line))
+            |> List.filter(line -> not String.isEmpty(line) and not String.startsWith(prefix = "#", line))
+            |> String.intercalate("\n")
+
+    /// fpkg の中身（名前とバイト列）から塗る道の指紋を作る。名前順に畳むので並びに依らない。
+    pub def paintDigestOf(entries: List[(String, Array[Int8, Static])]): String \ IO =
+        let md = MessageDigest.getInstance("SHA-256");
+        md.update("fge-paint-source/2".getBytes("UTF-8"));
+        Sort.sortStableBy(fst, List.filter(e -> isPaintEntry(fst(e)), entries)) |> List.forEach(e -> {
+            let (name, raw) = e;
+            let bytes = if (name == "flix.toml") mvnDependenciesOf(new JString(raw, "UTF-8")).getBytes("UTF-8") else raw;
+            md.update("${name}\n${Int32.toString(Array.length(bytes))}\n".getBytes("UTF-8"));
+            md.update(bytes)
+        });
+        HexFormat.of().formatHex(md.digest())
 
     /// packages.lock の字から、エンジンの版の fpkg の SHA-256（`fpkg = "sha256:…"`）を取り出す（純粋）。無ければ None。
     pub def lockedEngineDigestOf(version: String, lock: String): Option[String] =

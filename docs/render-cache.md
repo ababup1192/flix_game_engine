@@ -46,7 +46,7 @@ println(RenderCache.statsLine(session))   // [render-cache] 塗った 12・写�
 | テクスチャ（そのコマの命令が引く名前だけ） | 名前 + 塗る時に使う `TextureCache` の中の画像の画素の SHA-256（パスは入れない — compare の基準は別の場所の worktree。画素は塗りと同じ物を見るので、読む間に保存されても鍵と絵がずれない） |
 | フォント（`fontTtf` の中身・`fontAtlas`・`extraFonts` の名前・TTF の中身・atlas） | TTF はファイルの中身の SHA-256（session で 1 回）、atlas は全欄 |
 | pass などの描き出し済み画像（`extraImages`。命令が引く名前だけ） | 画素の SHA-256（型・幅・高さつき）。Keep で前のコマを持ち越す絵もこれで拾う |
-| SoftRaster の版 | エンジンの fpkg（flix.toml が指す版）の中身の SHA-256。`packages.lock` の記録（`fpkg = "sha256:…"`）があればそれを、無ければゲームの `lib/` にある fpkg の中身から取る。jar を取ってきて `lib/` の無い作業場（`bin/fge jar`）でも、lib のある作業場と同じ鍵になる。JVM の中で 1 回だけ取り、lock か fpkg が JVM の起動より新しければ鍵を作らない（起動したままのゲームの裏で組み直した時に、古いコードの絵を新しい鍵でキャッシュに入れない） |
+| SoftRaster の版 | エンジンの fpkg（flix.toml が指す版）の中の、塗る道のソース（`src/engine/` と `src/engine_tools/` の .flix）と、flix.toml の `[mvn-dependencies]` の行（画像を読む lwjgl-stb・WebGPU の版）の SHA-256（`RenderCache.paintDigestOf`）。engine_world・render_gl・engine_web を直しても鍵は変わらない — 外の層から塗りへ入る値（命令・字のアトラス・画像・TTF）は上の行で全部鍵に入るため。ゲームの `lib/` にある fpkg から取り、`lib/` が無い作業場（`bin/fge jar`）だけ `packages.lock` の fpkg 全体の記録で代える（鍵が違ってよい）。JVM の中で 1 回だけ取り、lock か fpkg が JVM の起動より新しければ鍵を作らない（起動したままのゲームの裏で組み直した時に、古いコードの絵を新しい鍵でキャッシュに入れない） |
 | JVM と OS | `java.vendor`・`java.runtime.version`・`java.vm.version`・`os.name`・`os.version`・`os.arch`・`java.awt.headless`・`sun.java2d.uiScale`・JVM の起動旗のうち絵を変えうる物（`-Dsun.java2d.*`・`-Dawt.*`・`-Djava.awt.*`・`-Dswing.*`・`-Dsun.font.*`。`RenderCache.paintFlagsOf`）。ヒープ・GC の旗（`-Xmx`・`-XX:MaxRAMPercentage`・`-Xlog`）は入れない — `migrate shoot` は並べる本数で MaxRAMPercentage を変えるので、入れると `--jobs` を変えただけで全部のコマが冷える |
 | PNG の書き方 | `Plain`（SoftRaster.render*）と `Filmstrip`（PNG-8 にしうる）は別の鍵 |
 
@@ -91,7 +91,7 @@ writeFramePng と同じ鍵が返る（指紋の取り方を写さない）。
 
 ## SoftRaster でない描き手の絵（画面なしの WebGPU）
 
-移行の比べのコマを WebGPU で塗る時（`VideoOut` の `FGE_PNG_PAINTER=webgpu`）は、同じ置き場へ `RenderCache.painterKeyOf(鍵, 描き手の素性)`（`鍵 + "\n" + 素性` の SHA-256）の名前で入れる（`copyPaintedPng`・`storePaintedPng`）。鍵は描く命令から作るので描き手を含まず、そのままの名前だと SoftRaster の絵と入れ替わる。素性はアダプターの名前（Dawn が返す字。OS の版も入る）で、Dawn の版は鍵の engine の fpkg（flix.toml の jWebGPU の版）に入る。`bin/fge migrate` の Go（`painterKey`）も同じ式で引く。
+移行の比べのコマを WebGPU で塗る時（`VideoOut` の `FGE_PNG_PAINTER=webgpu`）は、同じ置き場へ `RenderCache.painterKeyOf(鍵, 描き手の素性)`（`鍵 + "\n" + 素性` の SHA-256）の名前で入れる（`copyPaintedPng`・`storePaintedPng`）。鍵は描く命令から作るので描き手を含まず、そのままの名前だと SoftRaster の絵と入れ替わる。素性はアダプターの名前（Dawn が返す字。OS の版も入る）で、Dawn の版は鍵の engine の指紋（fpkg の flix.toml の `[mvn-dependencies]` の jWebGPU の版）に入る。`bin/fge migrate` の Go（`painterKey`）も同じ式で引く。
 
 ## 置き場
 

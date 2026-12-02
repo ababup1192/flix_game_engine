@@ -7,6 +7,7 @@ mod SceneRender {
 
     import java.awt.image.BufferedImage
     import java.io.File
+    import javax.imageio.ImageIO
 
     def ttf(): String = "assets/PixelMplus10-Regular.ttf"
 
@@ -77,34 +78,46 @@ mod SceneRender {
     def titleSize(): (Int32, Int32) = (960, 540)
 
     /// 1 枚を outDir/<name>.png へ書く。title だけ View.size() で描いてから titleSize() へ面積の平均で縮める。
+    // WhyNot: title の 1280×720 を renderImageFull（キャッシュを通さない口）で描かない — warm でも毎回塗り直しになる。
+    // 作業用の置き場（build/）へ renderPngFull で書けば描き出しのキャッシュから写せる。gallery/ へは置かない
+    // （title だけ値段の記録（items.tsv）が増え、絵の値段の検査の対象が変わる）。
     def writeShot(cfg: HeadlessRender.RenderConfig, scene: HeadlessRender.Scene, name: String): Unit \ IO =
         if (name == "title") {
             let (w, h) = titleSize();
-            Filmstrip.renderFrame(shrinkByArea(HeadlessRender.renderImageFull(cfg, scene), w, h), "${cfg#outDir}/${name}.png")
+            let scratch = "build/render-scratch";
+            discard (new File(scratch)).mkdirs();
+            HeadlessRender.renderPngFull({ outDir = scratch | cfg }, scene, name);
+            Filmstrip.renderFrame(shrinkByArea(ImageIO.read(new File("${scratch}/${name}.png")), w, h), "${cfg#outDir}/${name}.png")
         } else HeadlessRender.renderPngFull(cfg, scene, name)
 
+    /// 縮める軸 1 本。先の o 番目に重なる元の画素の番号と重なる長さは、first(o) 〜 first(o + 1) - 1 番目。
+    type alias Axis = { first = Vector[Int32], idx = Vector[Int32], weight = Vector[Float64] }
+
     /// img を w × h へ縮める。先の 1 画素は元の画像の重なる範囲の画素を、重なる面積で重みを付けて平均した色（ARGB の 4 つとも）。
+    // WhyNot: 画素ごとに List とタプルを作らない — 約 52 万画素で毎回 2 分ほど払っていた。重みは軸ごとに先に求めて配列で引く。
     def shrinkByArea(img: BufferedImage, w: Int32, h: Int32): BufferedImage \ IO = region rc {
         let sw = img.getWidth();
         let sh = img.getHeight();
         let src: Array[Int32, rc] = Array.empty(rc, sw * sh);
         discard img.getRGB(0i32, 0i32, sw, sh, src, 0i32, sw);
-        let cols = Vector.range(0, w) |> Vector.map(o -> coverageOf(o, w, sw));
-        let rows = Vector.range(0, h) |> Vector.map(o -> coverageOf(o, h, sh));
+        let cols = axisOf(w, sw);
+        let rows = axisOf(h, sh);
         let area = Int32.toFloat64(sw) / Int32.toFloat64(w) * Int32.toFloat64(sh) / Int32.toFloat64(h);
         let out: Array[Int32, rc] = Array.empty(rc, w * h);
-        List.range(0, h) |> List.forEach(y -> {
-            let row = Vector.get(y, rows);
-            List.range(0, w) |> List.forEach(x -> {
-                let samples = row |> List.flatMap(ry -> Vector.get(x, cols) |> List.map(cx ->
-                    (Array.get(fst(ry) * sw + fst(cx), src), snd(ry) * snd(cx))));
-                Array.put(averageArgb(samples, area), y * w + x, out)
-            })
-        });
+        let acc: Array[Float64, rc] = Array.repeat(rc, 4, 0.0);
+        List.range(0, h) |> List.forEach(y ->
+            List.range(0, w) |> List.forEach(x -> Array.put(pixelArgb(src, sw, rows, cols, y, x, area, acc), y * w + x, out)));
         let dest = new BufferedImage(w, h, 2i32);
         dest.setRGB(0i32, 0i32, w, h, out, 0i32, w);
         dest
     }
+
+    /// 先の n 画素（元は srcN 画素）ぶんの軸。
+    def axisOf(n: Int32, srcN: Int32): Axis =
+        let spans = List.range(0, n) |> List.map(o -> coverageOf(o, n, srcN));
+        let flat = List.flatten(spans);
+        { first = List.toVector(List.scanLeft((acc, s) -> acc + List.length(s), 0, spans)),
+          idx = List.toVector(List.map(fst, flat)), weight = List.toVector(List.map(snd, flat)) }
 
     /// 先の o 番目（全部で n）が重なる元の画素（全部で srcN）と、重なる長さ。
     def coverageOf(o: Int32, n: Int32, srcN: Int32): List[(Int32, Float64)] =
@@ -116,13 +129,38 @@ mod SceneRender {
         List.range(first, last + 1) |> List.map(i -> (i, Float64.min(hi, Int32.toFloat64(i + 1)) - Float64.max(lo, Int32.toFloat64(i))))
             |> List.filter(p -> snd(p) > 0.0)
 
-    /// (ARGB, 重み) の列の重み付きの平均を area で割った ARGB。
-    def averageArgb(samples: List[(Int32, Float64)], area: Float64): Int32 =
-        List.foldLeft((acc, shift) -> {
-            let sum = samples |> List.foldLeft((s, p) -> s + Int32.toFloat64(Int32.bitwiseAnd(Int32.logicalRightShift(dist = shift, fst(p)), 255)) * snd(p), 0.0);
-            let channel = Int32.max(0, Int32.min(255, Float64.round(sum / area) |> Float64.tryToInt32 |> Option.getWithDefault(0)));
-            Int32.bitwiseOr(acc, Int32.leftShift(channel, shift))
-        }, 0, 24 :: 16 :: 8 :: 0 :: Nil)
+    /// 先の (x, y) の 1 画素の ARGB。acc は 4 チャンネルぶんの足し込み先（呼ぶ側が使い回す）。足す順は行 → 列の昇順。
+    @DontInline
+    def pixelArgb(src: Array[Int32, r], sw: Int32, rows: Axis, cols: Axis, y: Int32, x: Int32, area: Float64,
+                  acc: Array[Float64, r]): Int32 \ r =
+        List.range(0, 4) |> List.forEach(c -> Array.put(0.0, c, acc));
+        sumRows(src, sw, rows, cols, Vector.get(y, rows#first), Vector.get(y + 1, rows#first),
+                Vector.get(x, cols#first), Vector.get(x + 1, cols#first), acc);
+        List.foldLeft((packed, c) -> {
+            let channel = Int32.max(0, Int32.min(255, Float64.round(Array.get(c, acc) / area) |> Float64.tryToInt32 |> Option.getWithDefault(0)));
+            Int32.bitwiseOr(packed, Int32.leftShift(channel, 24 - 8 * c))
+        }, 0, List.range(0, 4))
+
+    def sumRows(src: Array[Int32, r], sw: Int32, rows: Axis, cols: Axis, row: Int32, rowEnd: Int32, c0: Int32, c1: Int32,
+                acc: Array[Float64, r]): Unit \ r =
+        if (row >= rowEnd) ()
+        else {
+            sumCols(src, sw, Vector.get(row, rows#idx), Vector.get(row, rows#weight), cols, c0, c1, acc);
+            sumRows(src, sw, rows, cols, row + 1, rowEnd, c0, c1, acc)
+        }
+
+    def sumCols(src: Array[Int32, r], sw: Int32, rowIdx: Int32, rowWeight: Float64, cols: Axis, c: Int32, cEnd: Int32,
+                acc: Array[Float64, r]): Unit \ r =
+        if (c >= cEnd) ()
+        else {
+            let argb = Array.get(rowIdx * sw + Vector.get(c, cols#idx), src);
+            let weight = rowWeight * Vector.get(c, cols#weight);
+            List.range(0, 4) |> List.forEach(k -> {
+                let shift = 24 - 8 * k;
+                Array.put(Array.get(k, acc) + Int32.toFloat64(Int32.bitwiseAnd(Int32.logicalRightShift(dist = shift, argb), 255)) * weight, k, acc)
+            });
+            sumCols(src, sw, rowIdx, rowWeight, cols, c + 1, cEnd, acc)
+        }
 
     /// ブラウザ版のシェーダーの記録（web/shader-variants.json）が覆うべき 3D の場面: 全部の場面の、描き出しと同じ道で組んだ面と Pass の中の 3D の場面
     /// （test/TestShaderVariants が読む）。
