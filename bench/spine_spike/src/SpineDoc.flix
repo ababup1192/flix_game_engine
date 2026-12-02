@@ -23,6 +23,7 @@ mod SpineDoc {
         name = String,
         bone = Int32,
         color = Color,
+        alpha = Float64,
         attachment = Option[String]
     }
 
@@ -64,7 +65,8 @@ mod SpineDoc {
         name = String,
         duration = Float64,
         bones = List[BoneTimeline],
-        attachments = List[(Int32, List[AttachmentKey])]
+        attachments = List[(Int32, List[AttachmentKey])],
+        alphas = List[(Int32, List[Key1])]
     }
 
     pub type alias Skeleton = {
@@ -122,10 +124,18 @@ mod SpineDoc {
         bone = Map.get(strOr("bone", "", m), boneNames) |> Option.getWithDefault(0),
         color = Map.get("color", m) |> Option.flatMap(JsonCodec.expectString)
             |> Option.flatMap(parseRgb) |> Option.getWithDefault(Color.rgb(1.0, 1.0, 1.0)),
+        alpha = Map.get("color", m) |> Option.flatMap(JsonCodec.expectString)
+            |> Option.flatMap(alphaOfHex) |> Option.getWithDefault(1.0),
         attachment = Map.get("attachment", m) |> Option.flatMap(JsonCodec.expectString)
     }
 
-    /// RRGGBBAA の頭 6 桁。アルファは今は使わない（slot の色は掛ける色としてだけ使う）。
+    /// RRGGBBAA の末尾 2 桁を 0..1 に。6 桁なら None（不透明のまま）。
+    def alphaOfHex(hex: String): Option[Float64] =
+        if (String.length(hex) < 8) None
+        else Int32.parse(16, String.dropLeft(6, hex) |> String.takeLeft(2)) |> Result.toOption
+            |> Option.map(a -> Int32.toFloat64(a) / 255.0)
+
+    /// RRGGBBAA の頭 6 桁。
     def parseRgb(hex: String): Option[Color] =
         if (String.length(hex) < 6) None
         else Color.hex("#" + String.takeLeft(6, hex))
@@ -171,10 +181,29 @@ mod SpineDoc {
                     |> List.filterMap(JsonCodec.expectObject)
                     |> List.map(k -> { time = numOr("time", 0.0, k),
                                        name = Map.get("name", k) |> Option.flatMap(JsonCodec.expectString) }))));
+        let alphas = objAt("slots", m) |> Map.toList |> List.filterMap(match (slotName, j) ->
+            Map.get(slotName, slotNames) |> Option.flatMap(i ->
+                alphaKeysOf(JsonCodec.expectObject(j) |> Option.getWithDefault(Map.empty())) |> Option.map(ks -> (i, ks))));
         let lastTime = bones |> List.flatMap(timesOf)
             |> List.append(attachments |> List.flatMap(match (_, ks) -> ks |> List.map(k -> k#time)))
+            |> List.append(alphas |> List.flatMap(match (_, ks) -> ks |> List.map(k -> k#time)))
             |> List.foldLeft(Float64.max, 0.0);
-        { name = name, duration = lastTime, bones = bones, attachments = attachments }
+        { name = name, duration = lastTime, bones = bones, attachments = attachments, alphas = alphas }
+
+    /// slot の透明度のキー。4.1 からの "alpha"（value）と、"rgba"（color の末尾 2 桁・curve は 4 番目の値の 4 つ）を読む。
+    /// rgb の色の変化は読まない。
+    def alphaKeysOf(slotTimelines: Map[String, Json]): Option[List[Key1]] =
+        let fromAlpha = Map.get("alpha", slotTimelines) |> Option.map(j -> arrayOf(j) |> List.filterMap(JsonCodec.expectObject)
+            |> List.map(k -> { time = numOr("time", 0.0, k), value = numOr("value", 1.0, k), curve = curveOf(0, k) }));
+        let fromRgba = Map.get("rgba", slotTimelines) |> Option.map(j -> arrayOf(j) |> List.filterMap(JsonCodec.expectObject)
+            |> List.map(k -> { time = numOr("time", 0.0, k),
+                               value = Map.get("color", k) |> Option.flatMap(JsonCodec.expectString)
+                                   |> Option.flatMap(alphaOfHex) |> Option.getWithDefault(1.0),
+                               curve = curveOf(3, k) }));
+        match fromAlpha {
+            case Some(ks) => Some(ks)
+            case None     => fromRgba
+        }
 
     def timesOf(t: BoneTimeline): List[Float64] = match t {
         case BoneTimeline.Rotate(_, ks)    => ks |> List.map(k -> k#time)

@@ -71,7 +71,7 @@ mod SpineRender {
     def toInt(v: Float64): Int32 = Float64.round(v) |> Float64.tryToInt32 |> Option.getWithDefault(0)
 
     def sceneAt(shot: Shot, font: FontAtlas, skeleton: Skeleton, atlas: Atlas, animation: Option[SpineDoc.Animation], t: Float64): List[Render.PlacedItem] =
-        let parts = SpinePose.partsAt(skeleton, animation, t) |> List.filterMap(spriteOf(shot, atlas));
+        let parts = SpinePose.partsAt(skeleton, animation, t) |> List.filter(p -> p#alpha > 0.002) |> List.filterMap(spriteOf(shot, atlas));
         List.append((shot#backdrop)(font, t), parts)
 
     def dollBackdrop(font: FontAtlas, t: Float64): List[Render.PlacedItem] =
@@ -96,7 +96,7 @@ mod SpineRender {
         Map.get(part#path, atlas#regions) |> Option.map(found -> {
             at = { x = shot#ground#x + part#center#x * k, y = shot#ground#y - part#center#y * k },
             item = Render.Item.Sprite({
-                texture = found#page, tint = part#color, alpha = 1.0,
+                texture = found#page, tint = part#color, alpha = part#alpha,
                 scale = { x = k * part#scaleX * part#width / found#rect#size#x, y = k * part#scaleY * part#height / found#rect#size#y },
                 rotation = 0.0 - part#rotation / 360.0, centered = true,
                 flipH = false, flipV = false, sourceRect = Some(found#rect), zIndex = 3 + part#order,

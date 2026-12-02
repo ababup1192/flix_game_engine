@@ -12,10 +12,10 @@
 
 ## 読めるもの・読まないもの
 
-- 読む: bones（x・y・rotation・scaleX・scaleY）・slots（描く順・色・setup の絵）・default skin の region・
-  animations の bones の rotate / translate / scale（linear・stepped・4.x のベジェの curve）・slots の attachment
+- 読む: bones（x・y・rotation・scaleX・scaleY）・slots（描く順・色と透明度・setup の絵）・default skin の region・
+  animations の bones の rotate / translate / scale（linear・stepped・4.x のベジェの curve）・slots の attachment と alpha / rgba の透明度
 - 読まない: mesh・deform・IK・transform / path の制約・shear・inherit（いつも normal）・skin の切り替え・
-  slot の color のタイムライン・draw order のタイムライン・events・アニメどうしの混ぜ・atlas の rotate と offsets・
+  slot の rgb の色のタイムライン・draw order のタイムライン・events・アニメどうしの混ぜ・atlas の rotate と offsets・
   3.x の 0..1 に揃えた curve・バイナリ（.skel）
 
 ## ライセンスの注意
@@ -34,3 +34,4 @@
 （`make heroine-parts`）が切り出す。codex への依頼文と元の絵は `art_src/`（git の外）。
 骨は 7 本（体・首・頭・左右の房・二の腕・前腕）、アニメは `idle`（呼吸・頭・房の遅れた揺れ・まばたき・口パク）と `wave`（腕を体の前から振り上げて手を振る）。
 腕は 1 枚を線で割らず、関節の丸みまで描き込んだ二の腕と前腕のパーツ（codex）を使う（割った 1 枚では、前腕を振ると陰だった所が空く）。
+下ろした腕と上げた腕は、slot の alpha のクロスフェードで差し替える（腕を消した体を下に敷くので、変わるのは腕の所だけ）。

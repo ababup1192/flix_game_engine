@@ -296,10 +296,13 @@ def write_skeleton(layers):
         x, y = bones_world[name]
         bones.append({"name": name, "parent": parents[name], "x": round(x - px, 2), "y": round(y - py, 2)})
     slot_bone = {"body": "body", "head": "head", "lock_l": "lock_l", "lock_r": "lock_r", "eyes_closed": "head", "mouth_open": "head",
-                 "arm_upper": "arm_upper", "arm_fore": "arm_fore", "arm_raise1": "body"}
-    order = ["body", "arm_upper", "head", "eyes_closed", "mouth_open", "lock_l", "lock_r", "arm_raise1", "arm_fore"]
+                 "arm_upper": "arm_upper", "arm_fore": "arm_fore", "arm_raise1": "body", "body_base": "body"}
+    order = ["body_base", "body", "arm_upper", "head", "eyes_closed", "mouth_open", "lock_l", "lock_r", "arm_raise1", "arm_fore"]
     slots, skin = [], {}
     for name in order:
+        if name == "body_base" and "body_wave" in layers:
+            slots.append({"name": "body_base", "bone": "body"})
+            continue
         if name not in layers:
             continue
         shown = name if name in ("body", "head", "lock_l", "lock_r") else None
@@ -321,7 +324,7 @@ def write_skeleton(layers):
     if "body_wave" in layers:
         x0, y0, w, h = layers["body_wave"]
         cx, cy = spine((x0 + w / 2, y0 + h / 2))
-        skin["body"]["body_wave"] = {"x": round(cx, 2), "y": round(cy, 2), "width": w, "height": h}
+        skin["body_base"] = {"body_wave": {"x": round(cx, 2), "y": round(cy, 2), "width": w, "height": h}}
 
     doc = {
         "skeleton": {"spine": "4.2.0", "x": -W / 2, "y": 0, "width": W, "height": H, "fps": 30},
@@ -361,33 +364,36 @@ def eased2(points):
     return keys
 
 
+def fade(points):
+    """(時刻, 透明度) の列を、ゆっくり出てゆっくり止まる alpha のキーにする。"""
+    return eased(points)
+
+
 def wave_animation(layers):
-    """腕を下ろした立ち姿から、途中の姿勢の絵 2 枚を差し替えて腕を上げ、顔の横でゆっくり手を振り、同じ絵を逆にたどって下ろす 5 秒。
-    WhyNot 前腕を回して上げる: 実際の腕はひじが曲がって前腕が手前へ起きる。奥行きの動きは平らな絵を回しても表せず、肘が逆へ曲がって見える。"""
-    hold = 0.12                      # 途中の姿勢 1 枚を見せる長さ
-    up = 0.3                         # 上げ始め
-    rig = up + hold * 2              # 振るパーツに替わる時刻
-    lower = 3.75                     # 下ろし始め
-    back = lower + 0.12 + hold * 2   # 立ち姿に戻る時刻
-    fore = [(0.0, -12), (rig, -12), (rig + 0.2, 5), (rig + 0.38, -1)]
-    t, i = rig + 0.6, 0
-    while t < lower - 0.2:
+    """腕を下ろした立ち姿から、上げた腕へクロスフェードで差し替え、顔の横でゆっくり手を振り、またクロスフェードで戻す 5 秒。
+    腕を消した体（body_base）を下に敷き、腕のある体（body）を上で薄くしていくので、変わるのは腕の所だけになる。
+    WhyNot 途中の姿勢の絵を差し込む: 別々に生成した絵は袖や手の形がそろわず、差し替えた瞬間の段差が大きい。"""
+    fade_in, fade_out, span = 0.35, 3.75, 0.3
+    fore = [(0.0, 26), (fade_in, 26), (fade_in + span, -5), (fade_in + span + 0.18, 1)]
+    t, i = fade_in + span + 0.45, 0
+    while t < fade_out - 0.2:
         fore.append((round(t, 3), 6 if i % 2 == 0 else -8))
         t += 0.55
         i += 1
-    fore += [(lower, 0), (lower + 0.12, -12), (5.0, -12)]
-    upper = [(0.0, 3), (rig, 3), (rig + 0.4, -1), (2.2, 1.0), (3.2, -0.8), (lower, 0), (lower + 0.12, 3), (5.0, 3)]
+    fore += [(fade_out, 0), (fade_out + span, 26), (5.0, 26)]
+    upper = [(0.0, 8), (fade_in, 8), (fade_in + span, -1), (2.2, 1.0), (3.2, -0.8), (fade_out, 0), (fade_out + span, 8), (5.0, 8)]
     anim = idle_animation(layers)
     anim["bones"]["arm_fore"] = {"rotate": eased(fore)}
     anim["bones"]["arm_upper"] = {"rotate": eased(upper)}
     anim["bones"]["head"]["rotate"] = eased([(0, 0), (0.7, -1.0), (1.6, -3.0), (3.2, -2.0), (4.3, 0.5), (5.0, 0)])
-    anim["slots"]["body"] = {"attachment": [{"time": 0, "name": "body"}, {"time": up, "name": "body_wave"}, {"time": back, "name": "body"}]}
-    for slot in ("arm_upper", "arm_fore"):
-        anim["slots"][slot] = {"attachment": [{"time": 0, "name": None}, {"time": rig, "name": slot}, {"time": lower + 0.12, "name": None}]}
-    if "arm_raise2" in layers:
-        anim["slots"]["arm_pose"] = {"attachment": [
-            {"time": 0, "name": None}, {"time": up, "name": "arm_raise1"}, {"time": up + hold, "name": "arm_raise2"}, {"time": rig, "name": None},
-            {"time": lower + 0.12, "name": "arm_raise2"}, {"time": lower + 0.12 + hold, "name": "arm_raise1"}, {"time": back, "name": None}]}
+    anim["slots"]["body_base"] = {"attachment": [{"time": 0, "name": "body_wave"}]}
+    anim["slots"]["body"] = {"alpha": fade([(0, 1), (fade_in, 1), (fade_in + span, 0), (fade_out, 0), (fade_out + span, 1), (5.0, 1)])}
+    # 二の腕は前腕と重なるので先に不透明にする（両方が半透明だと重なった所だけ濃く見える）。
+    early = span * 0.35
+    anim["slots"]["arm_upper"] = {"attachment": [{"time": 0, "name": "arm_upper"}],
+                                  "alpha": fade([(0, 0), (fade_in, 0), (fade_in + early, 1), (fade_out + span - early, 1), (fade_out + span, 0), (5.0, 0)])}
+    anim["slots"]["arm_fore"] = {"attachment": [{"time": 0, "name": "arm_fore"}],
+                                 "alpha": fade([(0, 0), (fade_in, 0), (fade_in + span, 1), (fade_out, 1), (fade_out + span, 0), (5.0, 0)])}
     if "eyes_closed" in layers:
         anim["slots"]["eyes_closed"] = {"attachment": [{"time": 0, "name": None}, {"time": 3.3, "name": "eyes_closed"}, {"time": 3.43, "name": None}]}
     if "mouth_open" in layers:

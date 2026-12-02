@@ -16,6 +16,7 @@ mod SpinePose {
         width = Float64,
         height = Float64,
         color = Color,
+        alpha = Float64,
         order = Int32
     }
 
@@ -25,9 +26,15 @@ mod SpinePose {
         let (posed, shown) = match animation {
             case None       => (local, setupAttachments(skeleton))
             case Some(anim) =>
-                let tt = if (anim#duration > 0.0) (t - anim#duration * Float64.floor(t / anim#duration)) |> positive(anim#duration) else 0.0;
+                let tt = wrapTime(anim, t);
                 (anim#bones |> List.foldLeft((m, tl) -> applyBone(tt, tl, m), local),
                  anim#attachments |> List.foldLeft((m, sk) -> applyAttachment(tt, sk, m), setupAttachments(skeleton)))
+        };
+        let alphas = match animation {
+            case None       => Map.empty()
+            case Some(anim) =>
+                let tt = wrapTime(anim, t);
+                anim#alphas |> List.map(match (i, keys) -> (i, sample(tt, 1.0, keys))) |> List.toMap
         };
         let world = worldOf(skeleton#bones |> List.size, posed);
         skeleton#slots |> List.mapWithIndex((i, slot) -> (i, slot)) |> List.filterMap(match (i, slot) ->
@@ -35,9 +42,11 @@ mod SpinePose {
                 name   <- Map.get(i, shown) |> Option.flatten;
                 attached <- Map.get((slot#name, name), skeleton#regions);
                 bone   <- Map.get(slot#bone, world)
-            ) yield partOf(bone, attached, slot#color, i))
+            ) yield partOf(bone, attached, slot#color, Map.get(i, alphas) |> Option.getWithDefault(slot#alpha), i))
 
-    def positive(period: Float64, v: Float64): Float64 = if (v < 0.0) v + period else v
+    /// t をアニメの長さで巻き戻す（長さ 0 のアニメはいつも 0 秒目）。
+    def wrapTime(anim: Animation, t: Float64): Float64 =
+        if (anim#duration > 0.0) t - anim#duration * Float64.floor(t / anim#duration) else 0.0
 
     def setupAttachments(skeleton: Skeleton): Map[Int32, Option[String]] =
         skeleton#slots |> List.mapWithIndex((i, s) -> (i, s#attachment)) |> List.toMap
@@ -128,7 +137,7 @@ mod SpinePose {
     }
 
     /// 骨の行列に絵の置き方を重ね、中心・向き・倍率へ分ける。斜めに潰れた形（親の不揃いな倍率の後の回転）は表せず、軸ごとの長さに丸める。
-    def partOf(bone: Affine, attached: RegionAttachment, color: Color, order: Int32): Part =
+    def partOf(bone: Affine, attached: RegionAttachment, color: Color, alpha: Float64, order: Int32): Part =
         let m = compose(bone, localOf(attached#x, attached#y, attached#rotation, attached#scaleX, attached#scaleY));
         let part: Part = {
             path = attached#path,
@@ -139,6 +148,7 @@ mod SpinePose {
             width = attached#width,
             height = attached#height,
             color = color,
+            alpha = alpha,
             order = order
         };
         part
