@@ -245,8 +245,8 @@ const baseTreeCandidates = 10
 // test-select の表の穴を、別の理由で選ばれた門が拾い直す機会が無くなる。1 日で一度は流し直す。
 const baseTreeMaxAge = 24 * time.Hour
 
-// useBaseTree は、ledgerの最近の木のうち今の木との差が一番小さい木を前の木に選び、その木からの差で選び直す。
-// 前の木で緑だった門は、差で選ばれなければ「済み」（r.Covered）、選ばれれば差の分の引数で流す（r.Narrow）。
+// useBaseTree は、ledgerの最近の木のうち今の plan の門の緑を一番多く持つ木（同じ数なら今の木との差が小さい木）を前の木に選び、
+// その木からの差で選び直す。前の木で緑だった門は、差で選ばれなければ「済み」（r.Covered）、選ばれれば差の分の引数で流す（r.Narrow）。
 // WhyNot: 前の木が今の木の祖先かは見ない — 木どうしの差は rebase で入った他人の変更も含むので、その分の門は差から選ばれる。
 // WhyNot: release では使わない — 出す版の確かめは同じ木の緑だけを信じる（runSelected は affected だけの道）。
 func useBaseTree(root string, a testSelectArgs, plan *testselect.Plan, r *gates.Runner, extra []string) {
@@ -254,17 +254,38 @@ func useBaseTree(root string, a testSelectArgs, plan *testselect.Plan, r *gates.
 	if err != nil || !clean {
 		return
 	}
-	base, n := "", -1
+	greens := map[string]map[string]gates.Entry{}
+	for _, e := range r.Ledger.Entries() {
+		if time.Since(e.At) > baseTreeMaxAge {
+			continue
+		}
+		if greens[e.Tree] == nil {
+			greens[e.Tree] = map[string]gates.Entry{}
+		}
+		greens[e.Tree][e.Gate+"\t"+e.Args] = e
+	}
+	keyOf := func(g gates.Gate) string { return g.ID + "\t" + gates.ArgsKey(g.MakeLine(extra), r.Env) }
+	base, bestHits, bestDiff := "", 0, -1
 	for _, t := range r.Ledger.RecentTrees(baseTreeCandidates) {
 		if t == tree {
+			continue
+		}
+		hits := 0
+		for _, l := range plan.Run {
+			if _, ok := greens[t][keyOf(l.Gate())]; ok {
+				hits++
+			}
+		}
+		if hits == 0 {
 			continue
 		}
 		out, err := exec.Command("git", "-C", root, "diff", "--name-only", t, tree).Output()
 		if err != nil {
 			continue
 		}
-		if c := strings.Count(string(out), "\n"); n < 0 || c < n {
-			base, n = t, c
+		diff := strings.Count(string(out), "\n")
+		if hits > bestHits || (hits == bestHits && diff < bestDiff) {
+			base, bestHits, bestDiff = t, hits, diff
 		}
 	}
 	if base == "" {
@@ -278,18 +299,22 @@ func useBaseTree(root string, a testSelectArgs, plan *testselect.Plan, r *gates.
 		return
 	}
 	again := map[string]gates.Gate{}
+	againMake := map[string]bool{}
 	for _, l := range basePlan.Run {
 		again[l.ID] = l.Gate()
+		againMake[l.Make] = true
 	}
 	r.Covered, r.Narrow, r.BaseTree, r.CoveredFor = map[string]gates.Entry{}, map[string]gates.Gate{}, base, tree
 	for _, l := range plan.Run {
 		g := l.Gate()
-		e, ok := r.Ledger.Find(base, g.ID, gates.ArgsKey(g.MakeLine(extra), r.Env))
-		if !ok || time.Since(e.At) > baseTreeMaxAge {
+		e, ok := greens[base][keyOf(g)]
+		if !ok {
 			continue
 		}
 		ng, selected := again[g.ID]
 		switch {
+		// WhyNot: 前の木からの差で同じ make の口を選んだ門があれば、covers で落ちた側でも「選ばれた」と数える — 落とした側を済みにすると、その口を誰も流さない。
+		case !selected && againMake[g.Make]:
 		case !selected:
 			r.Covered[g.ID] = e
 		case gates.ShellLine(ng.MakeLine(extra)) != gates.ShellLine(g.MakeLine(extra)):
@@ -297,6 +322,6 @@ func useBaseTree(root string, a testSelectArgs, plan *testselect.Plan, r *gates.
 		}
 	}
 	if len(r.Covered)+len(r.Narrow) > 0 {
-		fmt.Fprintf(os.Stdout, "[verify] 前の木 %.9s（差 %d ファイル）で緑だった門: 済みにする %d 本・差の分だけ流す %d 本\n", base, n, len(r.Covered), len(r.Narrow))
+		fmt.Fprintf(os.Stdout, "[verify] 前の木 %.9s（差 %d ファイル）で緑だった門: 済みにする %d 本・差の分だけ流す %d 本\n", base, bestDiff, len(r.Covered), len(r.Narrow))
 	}
 }

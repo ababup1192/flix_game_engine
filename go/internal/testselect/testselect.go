@@ -315,6 +315,9 @@ type Line struct {
 	About  string            `json:"about"`
 	Time   string            `json:"time"`
 	Prereq bool              `json:"prereq,omitempty"`
+	// Writes と Solo は門を並べて流す判断に要る（gates.json の門から写す）。
+	Writes []string `json:"writes,omitempty"`
+	Solo   bool     `json:"solo,omitempty"`
 	Why    []string          `json:"why"`
 	// Reason は流さない門の理由（gui・hold）。
 	Reason string `json:"reason,omitempty"`
@@ -324,7 +327,7 @@ type Line struct {
 
 // Gate は Runner に渡す形。
 func (l Line) Gate() gates.Gate {
-	return gates.Gate{ID: l.ID, About: l.About, Make: l.Make, Vars: l.Vars, Time: l.Time, Prereq: l.Prereq}
+	return gates.Gate{ID: l.ID, About: l.About, Make: l.Make, Vars: l.Vars, Time: l.Time, Prereq: l.Prereq, Writes: l.Writes, Solo: l.Solo}
 }
 
 // Display は人が打てる形の make の行（空白を含む値は ” で包む）。
@@ -524,7 +527,7 @@ func Assemble(t *Table, classes []FileClass, aff Affected, env Env, opt Options)
 		if g.Make == "" {
 			continue
 		}
-		l := Line{ID: id, Make: g.Make, Vars: copyVars(g.Vars), About: g.About, Time: g.Time, Prereq: g.Prereq, Why: p.why, order: order[id]}
+		l := Line{ID: id, Make: g.Make, Vars: copyVars(g.Vars), About: g.About, Time: g.Time, Prereq: g.Prereq, Writes: g.Writes, Solo: g.Solo, Why: p.why, order: order[id]}
 		switch {
 		case g.Select == "hold":
 			l.Reason = g.Hold
@@ -701,7 +704,7 @@ func goTestLine(t *Table, pkgs map[string]bool, src []string, all bool, env Env)
 		why = append(why, "FRESH は exec を持つので cache を使わない（子の読むファイルを cache が追わない）")
 	}
 	g := t.gates["go-test"]
-	return &Line{ID: "go-test", Make: "go-test", Vars: vars, About: g.About, Time: g.Time, Why: why}, nil
+	return &Line{ID: "go-test", Make: "go-test", Vars: vars, About: g.About, Time: g.Time, Writes: g.Writes, Solo: g.Solo, Why: why}, nil
 }
 
 // cacheSafeExecPkgs は exec を持っても cache で足りる go のパッケージ。子（Chrome・ffmpeg・git）が読むのはテストが作った一時フォルダの物だけで、

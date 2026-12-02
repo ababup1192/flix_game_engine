@@ -47,9 +47,10 @@ func GitState(root string, ignoreUntracked func(path string) bool) (string, bool
 		cmd := exec.Command("git", args...)
 		cmd.Dir = root
 		out, err := cmd.Output()
-		return strings.TrimSpace(string(out)), err
+		return string(out), err
 	}
 	tree, err := run("rev-parse", "HEAD^{tree}")
+	tree = strings.TrimSpace(tree)
 	if err != nil {
 		return "", false, err
 	}
@@ -148,6 +149,28 @@ func (l *Ledger) RecentTrees(n int) []string {
 		}
 		seen[c[0]] = true
 		out = append(out, c[0])
+	}
+	return out
+}
+
+// Entries はledgerの全部の行（古い順）。読めない行は飛ばす。
+func (l *Ledger) Entries() []Entry {
+	data, err := os.ReadFile(l.Path)
+	if err != nil {
+		return nil
+	}
+	var out []Entry
+	for _, row := range strings.Split(string(data), "\n") {
+		c := strings.Split(row, "\t")
+		if len(c) != 5 {
+			continue
+		}
+		at, err := time.Parse(time.RFC3339, c[3])
+		secs, err2 := strconv.Atoi(c[4])
+		if err != nil || err2 != nil {
+			continue
+		}
+		out = append(out, Entry{c[0], c[1], c[2], at, secs})
 	}
 	return out
 }

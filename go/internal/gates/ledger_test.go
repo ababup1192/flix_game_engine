@@ -290,3 +290,23 @@ func TestBaseTreeGreensAreDroppedWhenTheTreeMoved(t *testing.T) {
 		t.Errorf("流した門 %v（a b のはず）", fe.ran)
 	}
 }
+
+// -z の出力の読み方: 先頭の空白つきの変更・rename・畳まれたフォルダ。
+func TestCleanStatusReadsZeroSeparatedEntries(t *testing.T) {
+	ignore := func(p string) bool { return strings.HasPrefix(p, "plans/") }
+	cases := []struct {
+		st    string
+		clean bool
+	}{
+		{"", true},
+		{"?? plans/deferred/\x00", true},
+		{" M a.txt\x00", false},
+		{"R  new.txt\x00old.txt\x00", false},
+		{"?? plans/x.md\x00?? src/new.flix\x00", false},
+	}
+	for _, c := range cases {
+		if got := cleanStatus(c.st, ignore); got != c.clean {
+			t.Errorf("%q → %v（%v のはず）", c.st, got, c.clean)
+		}
+	}
+}
