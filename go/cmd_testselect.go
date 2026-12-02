@@ -21,10 +21,12 @@ func init() {
 const testSelectFilesFrom = "build/test-select/files.txt"
 
 type testSelectArgs struct {
-	since   string
-	files   []string
-	isFiles bool
-	gui     bool
+	since string
+	// baseTree は前の木（ledgerの木のハッシュ）。merge-base を取らずにその木との差で選ぶ。
+	baseTree string
+	files    []string
+	isFiles  bool
+	gui      bool
 }
 
 func parseTestSelectArgs(rest []string) testSelectArgs {
@@ -64,6 +66,10 @@ func buildPlanTo(root string, a testSelectArgs, writeList bool) (*testselect.Pla
 	var changes []testselect.Change
 	if a.isFiles {
 		changes = testselect.FilesChanges(root, a.files)
+	} else if a.baseTree != "" {
+		if changes, err = testselect.ChangesFrom(root, a.baseTree); err != nil {
+			return nil, err
+		}
 	} else if changes, err = testselect.Changes(root, a.since); err != nil {
 		return nil, err
 	}

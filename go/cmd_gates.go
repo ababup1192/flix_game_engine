@@ -264,9 +264,9 @@ func useBaseTree(root string, a testSelectArgs, plan *testselect.Plan, r *gates.
 	if base == "" {
 		return
 	}
-	since := a
-	since.since = base
-	basePlan, err := buildPlanTo(root, since, false)
+	fromBase := a
+	fromBase.baseTree = base
+	basePlan, err := buildPlanTo(root, fromBase, false)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "[verify] 前の木 %.9s からの差を選べないので、前の木の緑は使いません: %v\n", base, err)
 		return

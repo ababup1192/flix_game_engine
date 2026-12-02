@@ -23,6 +23,11 @@ func Changes(root, since string) ([]Change, error) {
 		}
 		base = strings.TrimSpace(mb)
 	}
+	return ChangesFrom(root, base)
+}
+
+// ChangesFrom は base（commit か木）と作業ツリーの差と追跡していないファイル。merge-base は取らない。
+func ChangesFrom(root, base string) ([]Change, error) {
 	out, err := git(root, "diff", "--name-status", "--no-renames", base)
 	if err != nil {
 		return nil, fmt.Errorf("git diff %s: %v", base, err)
