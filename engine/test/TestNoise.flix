@@ -132,3 +132,41 @@ def testNoiseTileVariesInsidePeriod(): Unit \ Assert =
     let p = { x = 4, y = 4 };
     let values = List.range(0, 8) |> List.map(i -> Noise.fbmTile(Int32.toFloat64(i) * 0.5 + 0.25, 0.25, 2, p, 1));
     Assert.assertTrue(List.length(List.distinct(values)) > 4)
+
+/// 点 i（0..399）の座標。負・格子の上（16 分の 1 刻み）・大きい座標（i >= 300 は 1000 倍）を含む。
+def sweepX(i: Int32): Float64 =
+    let base = Int32.toFloat64(Int32.remainder(i * 7919, 4001) - 2000) / 16.0;
+    if (i >= 300) base * 1000.0 else base
+
+def sweepY(i: Int32): Float64 =
+    let base = Int32.toFloat64(Int32.remainder(i * 104729, 3001) - 1500) / 16.0;
+    if (i >= 300) base * 1000.0 else base
+
+/// 値（0..1）を 2^60 倍して整数にし（2 の冪の倍なので誤差なし）、400 点ぶんを 1 つの Int64 に畳む。1 ビットの違いで変わる。
+def sweepDigest(f: Int32 -> Float64): Int64 =
+    List.foldLeft((acc, i) -> acc * 1000003i64 + Float64.truncateToInt64(f(i) * 1152921504606846976.0), 7i64, List.range(0, 400))
+
+/// 以下の 6 本の期待値は、手で展開する前の実装の出力（400 点の 2^60 倍の整数の畳み込み）。
+@Test
+def testNoiseValueSweepDigest(): Unit \ Assert =
+    Assert.assertEq(expected = 2090477472038033607i64, sweepDigest(i -> Noise.value(sweepX(i), sweepY(i), i)))
+
+@Test
+def testNoiseFbmSweepDigest(): Unit \ Assert =
+    Assert.assertEq(expected = 2582647090467015495i64, sweepDigest(i -> Noise.fbm(sweepX(i), sweepY(i), 1 + Int32.remainder(i, 5), i)))
+
+@Test
+def testNoiseValueTileSweepDigest(): Unit \ Assert =
+    Assert.assertEq(expected = 3909564965595912391i64, sweepDigest(i -> Noise.valueTile(sweepX(i), sweepY(i), { x = 1 + Int32.remainder(i, 7), y = 1 + Int32.remainder(i, 5) }, i)))
+
+@Test
+def testNoiseFbmTileSweepDigest(): Unit \ Assert =
+    Assert.assertEq(expected = 3215361722424748567i64, sweepDigest(i -> Noise.fbmTile(sweepX(i), sweepY(i), 1 + Int32.remainder(i, 4), { x = 1 + Int32.remainder(i, 7), y = 1 + Int32.remainder(i, 5) }, i)))
+
+@Test
+def testNoiseWorleySweepDigest(): Unit \ Assert =
+    Assert.assertEq(expected = -5678163252595678009i64, sweepDigest(i -> Noise.worley(sweepX(i), sweepY(i), i)))
+
+@Test
+def testNoiseHash2UnitSweepDigest(): Unit \ Assert =
+    Assert.assertEq(expected = 8869329638485268679i64, sweepDigest(i -> Noise.hash2Unit(i * 31 - 5000, 7 * i - 900, i)))
