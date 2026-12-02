@@ -640,6 +640,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     /// 1 つの pass の instance（体数）・頂点（数）・values（values の頭 valueCount 個）を GPU へ送り、送った位置（instance の番号, 頂点の番号, values の bytes）を返す。
     /// 送り方は planUpload が決める（伸ばす時はいつも submit の後になる — 伸ばす本は頭からでも入らないので、空きにも入らない）。
     /// values は面の値を uniform として読む位置（RenderList.surfaceValueAlign の 4 倍のバイト）が buffer の中でもその倍数になるよう、送る位置をそろえる。
+    /// 頂点は送る位置を絵つきの多角形の 1 頂点（RenderList.texVertexSlots 枠）の倍数にそろえる（WebGpuRows.drawTexPolyRow が 2 枠を 1 頂点と数える）。
     def upload(paint: Paint, instanceCount: Int32, vertexCount: Int32, values: Array[Float32, Static], valueCount: Int32): (Int32, Int32, Int32) \ IO =
         let PaintData.PaintData({gpu = gpu | _}) = paint;
         let {instances = instances, values = valueStream, vertices = vertices | _} = buffersOf(paint);
@@ -647,7 +648,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         let vertexSize = vertexCount * 4 * RenderList.vertexFloats();
         let valueSize = valueCount * 4;
         let (submit, instancePlan, vertexPlan, valuePlan) =
-            planUpload(demandOf(instances, 4, instanceSize), demandOf(vertices, 4, vertexSize),
+            planUpload(demandOf(instances, 4, instanceSize), demandOf(vertices, 4 * RenderList.vertexFloats() * RenderList.texVertexSlots(), vertexSize),
                        demandOf(valueStream, 4 * RenderList.surfaceValueAlign(), valueSize));
         if (submit) {
             flushPending(paint);
@@ -746,7 +747,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
             upload = (n, m, values, k) -> upload(paint, n, m, values, k),
             openPass = spec -> openPass(paint, texture, msaa, stencilKey, spec),
             setPipeline = (pass1, shape, blendC, stencil) -> pass1.setPipeline(WebGpuPipelines.pipelineOf(pipes, shape, blendC, format, samples, stencil)),
-            setTexture = (pass1, id) -> pass1.setBindGroup(1, groupFor(id)),
+            setTexture = (pass1, id, linear) -> pass1.setBindGroup(1, if (linear) linearGroupOf(paint, id) else groupFor(id)),
             setVertices = (pass1, kind, buffer) -> setVertices(paint, pass1, kind, buffer),
             setValues = (pass1, bytes) -> setValues(paint, pass1, bytes),
             drawSurface = (pass1, rows, row, reads, stencil, bytes) ->
@@ -756,7 +757,8 @@ pub mod RenderPaint.Internal.WebGpuPaint {
             skip = name -> skip(paint, name)
         })
 
-    /// 番号 id の絵を、2 つの画素の間をなめらかにつないで読む bind group（無ければ作って控える）。表に無い番号は空の絵。
+    /// 番号 id の絵を、2 つの画素の間をなめらかにつないで読む bind group（無ければ作って控える。広げて貼る絵と絵つきの多角形）。表に無い番号は空の絵。
+    /// R32_FLOAT の絵は addSlot の group（なめらかにつながない）。
     // WhyNot: Pass の slot の sampler を linear に替えない — Pass を読むほかの描き物（後がけ・合成）は画素を 1 つずつ読む前提で組んである。
     def linearGroupOf(paint: Paint, id: Int32): BindGroup \ IO =
         let PaintData.PaintData({gpu = gpu | _}) = paint;
@@ -764,12 +766,13 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         let {blank = blank, linearGroups = linearGroups, slots = slots | _} = texturesOf(paint);
         match (Map.get(id, Ref.get(linearGroups)), Map.get(id, Ref.get(slots))) {
             case (Some(group), _) => group
-            case (None, Some(slot)) =>
+            case (None, Some(slot)) => if (WebGpuPipelines.isR32Float(slot#texture)) slot#group else {
                 let desc = new BindGroupDesc("fge image linear", imageLayout);
                 discard desc.textureView(0, slot#texture.defaultView()).sampler(1, linearClamp);
                 let group = gpu.createBindGroup(desc);
                 Ref.put(Map.insert(id, group, Ref.get(linearGroups)), linearGroups);
                 group
+            }
             case (None, None) => blank#group
         }
 

@@ -1,5 +1,5 @@
 // GL と WebGPU の両方で描く場面。WebGPU が描く物（スプライト・字・箱・Pass・生成の絵・多角形・タイルの層・static layer・Pass の history・MSAA・
-// mask つきスプライト・面）だけで組む。3D の場面は、GL でも画素を変えない空の場面だけを置く（sceneBetween）。
+// mask つきスプライト・面・絵つきの多角形）だけで組む。3D の場面は、GL でも画素を変えない空の場面だけを置く（sceneBetween）。
 // 箱・スプライト・幕・放射の 4 つは bench/gl_parity の同じ名前の場面と同じ中身（色は 8 bit で割り切れる k/255）。
 // lint-view: 対象外 — GL と WebGPU の描き手の画素の一致を見る門の場面。丸めの差を混ぜないよう単色の箱を主にしている。画面に出す絵ではない。
 mod V1Scenes {
@@ -33,7 +33,7 @@ mod V1Scenes {
         historyFade() :: historyLate() :: historyKeep() :: msaaPass() :: msaaTwo() :: msaaOff() :: msaaKeep() :: msaaToggle() ::
         maskBasic() :: maskNested() :: maskPass() :: maskMsaa() :: maskOverflow() :: sceneBetween() ::
         surfaceFill() :: surfaceBetween() :: surfaceTexture() :: surfaceMask() :: surfacePass() :: surfaceMsaa() ::
-        surfaceAfterOverflow() :: surfaceHistory() :: Nil
+        surfaceAfterOverflow() :: surfaceHistory() :: V1TexPolyScenes.texturedPolygon() :: V1TexPolyScenes.texturedPolygonPass() :: Nil
 
     def c8(r: Int32, g: Int32, b: Int32): Color =
         { r = Int32.toFloat64(r) / 255.0, g = Int32.toFloat64(g) / 255.0, b = Int32.toFloat64(b) / 255.0 }

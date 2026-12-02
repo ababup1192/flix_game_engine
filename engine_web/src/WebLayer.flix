@@ -96,7 +96,7 @@ pub mod WebLayer {
         if (Browser.backendRequest() == "webgpu") withWebGpuOrGl(makeRenderer, makeScenes, config, g)
         else withWeb(makeRenderer, config, g)
 
-    /// 頁が旗 usedAssets か net:4g で開かれていれば、2D で描いた絵の名前（スプライト・タイルマップ・面が読む絵）を初めて出たコマで
+    /// 頁が旗 usedAssets か net:4g で開かれていれば、2D で描いた絵の名前（スプライト・タイルマップ・絵つきの多角形・面が読む絵）を初めて出たコマで
     /// fge-web.js に記録する（書き出しの確かめが後回しの候補を出すのに読む）。描く命令はそのまま外の handler へ渡す。
     def recordDrawnTextures(f: Unit -> a \ ef): a \ (ef - Platform.Draw2d) + Platform.Draw2d + IO =
         let recording = Browser.isRecordingUsedAssets();
@@ -105,7 +105,8 @@ pub mod WebLayer {
             def renderCommands(sprites, tileMaps, polygons, staticLayers, k) = {
                 if (recording) {
                     noteNewTextures(seen, List.map(DrawCmd.textureOf, sprites));
-                    noteNewTextures(seen, List.map(t -> t#textureName, tileMaps))
+                    noteNewTextures(seen, List.map(t -> t#textureName, tileMaps));
+                    noteNewTextures(seen, List.filterMap(p -> Option.map(t -> t#name, p#texture), polygons))
                 } else ();
                 Platform.Draw2d.renderCommands(sprites, tileMaps, polygons, staticLayers);
                 k(())

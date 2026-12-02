@@ -1,4 +1,4 @@
-// RenderPaint.Internal.WebGpuShader — WebGPU の 2D の道の WGSL（スプライト・字・箱を 1 本、多角形を 1 本、タイルの層を 1 本、中間の texture を画面へ写す 1 本）。
+// RenderPaint.Internal.WebGpuShader — WebGPU の 2D の道の WGSL（スプライト・字・箱を 1 本、多角形を 1 本、絵つきの多角形を 1 本、タイルの層を 1 本、中間の texture を画面へ写す 1 本）。
 // 対の GLSL は RenderShader の同じ種類の物で、式は 1 行ずつ同じに書く。
 // スプライトの頂点の属性（location 1〜10・stride 152 バイト）は RenderFrame.writeInstAt の並びのまま instance の頂点バッファから読む。
 pub mod RenderPaint.Internal.WebGpuShader {
@@ -130,6 +130,38 @@ pub mod RenderPaint.Internal.WebGpuShader {
         "@fragment fn fs_main(i: VsOut) -> @location(0) vec4f { return i.color; }\n" +
         "@fragment fn fs_multiply(i: VsOut) -> @location(0) vec4f {\n" +
         "    return vec4f(i.color.rgb * i.color.a, i.color.a);\n" +
+        "}\n"
+
+    /// 絵つきの多角形の WGSL。入口は vs_main・fs_main・fs_multiply。対の GLSL は RenderShader.texPolyVertexShaderSource と
+    /// texPolyFragmentShaderSource。group 0 = 射影の行列・group 1 = 絵の view と sampler（双線形・端の外は端の色）。
+    /// 頂点の属性: location 0・1・5 = 頂点（位置・色・uv。1 頂点 48 バイト = 多角形の頂点の 2 枠）・location 2〜4 = view（polyWgsl と同じ stride 0 の buffer）。
+    pub def texPolyWgsl(): String =
+        "struct Frame { projection: mat4x4f };\n" +
+        "@group(0) @binding(0) var<uniform> frame: Frame;\n" +
+        "@group(1) @binding(0) var image: texture_2d<f32>;\n" +
+        "@group(1) @binding(1) var imageSampler: sampler;\n" +
+        "struct VsOut {\n" +
+        "    @builtin(position) position: vec4f,\n" +
+        "    @location(0) color: vec4f,\n" +
+        "    @location(1) texCoords: vec2f,\n" +
+        "};\n" +
+        "@vertex fn vs_main(@location(0) vertex: vec2f, @location(1) vColor: vec4f, @location(5) vUv: vec2f,\n" +
+        "                   @location(2) viewOffset: vec2f, @location(3) viewScale: vec2f, @location(4) halfDesign: vec2f) -> VsOut {\n" +
+        "    var o: VsOut;\n" +
+        "    let screenPos = (vertex - viewOffset) * viewScale + halfDesign;\n" +
+        "    o.position = frame.projection * vec4f(screenPos, 0.0, 1.0);\n" +
+        "    o.color = vColor;\n" +
+        "    o.texCoords = vUv;\n" +
+        "    return o;\n" +
+        "}\n" +
+        "fn shade(i: VsOut) -> vec4f {\n" +
+        "    let t = textureSample(image, imageSampler, i.texCoords);\n" +
+        "    return i.color * vec4f(t.rgb, clamp(t.a, 0.0, 1.0));\n" +
+        "}\n" +
+        "@fragment fn fs_main(i: VsOut) -> @location(0) vec4f { return shade(i); }\n" +
+        "@fragment fn fs_multiply(i: VsOut) -> @location(0) vec4f {\n" +
+        "    let c = shade(i);\n" +
+        "    return vec4f(c.rgb * c.a, c.a);\n" +
         "}\n"
 
     /// タイルの層の WGSL。入口は vs_main・fs_main。対の GLSL は RenderShader.tileVertexShaderSource と tileFragmentShaderSource。

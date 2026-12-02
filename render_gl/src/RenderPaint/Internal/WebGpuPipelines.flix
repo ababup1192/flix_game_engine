@@ -36,6 +36,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
         gpu = WebGpu,
         spriteModule = ShaderModule,
         polyModule = ShaderModule,
+        texPolyModule = ShaderModule,
         tileModule = ShaderModule,
         sceneModule = ShaderModule,
         sceneLayout = BindGroupLayout,
@@ -52,6 +53,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
         { gpu = gpu,
           spriteModule = gpu.createShaderModule("fge sprite", WebGpuShader.spriteWgsl()),
           polyModule = gpu.createShaderModule("fge polygon", WebGpuShader.polyWgsl()),
+          texPolyModule = gpu.createShaderModule("fge textured polygon", WebGpuShader.texPolyWgsl()),
           tileModule = gpu.createShaderModule("fge tile", WebGpuShader.tileWgsl()),
           sceneModule = gpu.createShaderModule("fge scene3d paste", WebGpuShader.sceneWgsl()),
           sceneLayout = gpu.createBindGroupLayout(sceneLayoutDescOf(false)),
@@ -68,6 +70,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
         desc
 
     /// 起動の時に作る pipeline（RGBA8・標本 1 の、stencil の無い pass と mask のある pass の両方）。RGBA16_FLOAT と標本 4 は初めて要る Pass で作る。
+    // WhyNot: 絵つきの多角形の分をここで作らない — 使うゲームは少なく、全部のゲームの起動に 6 本ぶんの待ちが乗る。
     // WhyNot: mask のある pass の分を初めて mask が出たコマで作らない — Dawn は pipeline を作り終えるまで待つので、そのコマが詰まる。
     //   stencil つきの pass では mask の無い行まで Keep の pipeline に替わるので、スプライトと多角形とタイルの分も要る。
     pub def buildStartupPipelines(pipes: Pipelines): Unit \ IO =
@@ -92,6 +95,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
         pipes#stencilResetQuad.destroy();
         pipes#spriteModule.release();
         pipes#polyModule.release();
+        pipes#texPolyModule.release();
         pipes#tileModule.release();
         pipes#sceneModule.release();
         pipes#sceneLayout.release();
@@ -138,6 +142,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
     /// glBlendFunc と同じ因子を色と alpha の両方に書く。Normal = (src-alpha, 1 − src-alpha)・Add = (src-alpha, 1)・Multiply = (dst, 1 − src-alpha)・
     /// 場面を貼る（WebGpuRows.blendScene）= (1, 1 − src-alpha)（GL の Render3d.blitDesign と同じ）。
     /// 頂点の buffer の並びは形ごと: スプライト = instance（152 バイト）・多角形 = 頂点（24 バイト）と view（stride 0）・
+    /// 絵つきの多角形 = 頂点（48 バイト）と view（stride 0）・
     /// タイル = タイル 1 枚（40 バイト）と層の値（stride 0）。
     /// stencil の使い方が Write の時は blend を (0, 1) にして色を変えない（glColorMask(false…) の代わり）。
     // WhyNot: Write で色の書き込みの mask を 0 にしない — render_gl/java の RenderPipelineDesc に色の書き込みの mask の口が無く、足すと GL の層の jar のハッシュと
@@ -146,6 +151,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
         let entry = if (blendC == 2 and stencil != WebGpuRows.stencilWrite()) "fs_multiply" else "fs_main";
         let desc = new RenderPipelineDesc("fge ${Int32.toString(shape)} ${entry} ${Int32.toString(blendC)} ${Int32.toString(stencil)}");
         if (shape == WebGpuRows.shapePoly()) describePoly(pipes#frameLayout, pipes#polyModule, entry, desc)
+        else if (shape == WebGpuRows.shapeTexPoly()) describeTexPoly(pipes#frameLayout, pipes#imageLayout, pipes#texPolyModule, entry, desc)
         else if (shape == WebGpuRows.shapeTile()) describeTile(pipes#frameLayout, pipes#imageLayout, pipes#tileModule, desc)
         else if (shape == WebGpuRows.shapeScene())
             describeScene(pipes#frameLayout, if (format == RenderTarget.Format.R32Float) pipes#floatSceneLayout else pipes#sceneLayout, pipes#sceneModule, desc)
@@ -196,6 +202,15 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
         discard desc.vertex(module, "vs_main").fragment(module, entry);
         discard desc.vertexBuffer(4 * RenderList.vertexFloats(), false);
         discard desc.attribute(VertexFormat.FLOAT32X2, 0, 0).attribute(VertexFormat.FLOAT32X4, 8, 1);
+        discard desc.vertexBuffer(0, true);
+        discard desc.attribute(VertexFormat.FLOAT32X2, 0, 2).attribute(VertexFormat.FLOAT32X2, 8, 3).attribute(VertexFormat.FLOAT32X2, 16, 4)
+
+    /// 絵つきの多角形: 多角形と同じ頂点の buffer を 1 頂点 2 枠（RenderList.texVertexSlots）の stride で読む。uv は 1 枠目の後ろ 2 個。
+    def describeTexPoly(frameLayout: BindGroupLayout, imageLayout: BindGroupLayout, module: ShaderModule, entry: String, desc: RenderPipelineDesc): Unit \ IO =
+        discard desc.bindGroupLayout(frameLayout).bindGroupLayout(imageLayout);
+        discard desc.vertex(module, "vs_main").fragment(module, entry);
+        discard desc.vertexBuffer(4 * RenderList.vertexFloats() * RenderList.texVertexSlots(), false);
+        discard desc.attribute(VertexFormat.FLOAT32X2, 0, 0).attribute(VertexFormat.FLOAT32X4, 8, 1).attribute(VertexFormat.FLOAT32X2, 24, 5);
         discard desc.vertexBuffer(0, true);
         discard desc.attribute(VertexFormat.FLOAT32X2, 0, 2).attribute(VertexFormat.FLOAT32X2, 8, 3).attribute(VertexFormat.FLOAT32X2, 16, 4)
 
