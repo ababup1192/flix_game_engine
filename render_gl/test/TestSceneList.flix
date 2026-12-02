@@ -1,5 +1,6 @@
 // 3D の不透明の batch の行（Render3d.SceneList）と、行を作るまでの計画（Render3d.ScenePlan）。計画は GL を呼ばずに決まり、backend の答えは値で渡す。
 mod Render3d.TestSceneList {
+    import java.lang.{Float => JFloat}
     import java.nio.FloatBuffer
     use Render3d.Batch.{MaterialBatch, MeshBatch, SpanBatch, batchKeyOf, groupByTextures, groupInOrder}
     use Render3d.Counts.{BatchBreak, breakSlotOf}
@@ -860,4 +861,72 @@ mod Render3d.TestSceneList {
         let (plans, _) = planScenes(planner, caps(false), Vector.empty(), groupScenes(planner, caps(false), 1, cmdOf(scene) :: Nil));
         Assert.assertEq(expected = (5.0, false) :: (-50.0, true) :: (10.0, false) :: Nil,
                         plans |> List.flatMap(p -> p#draws#billboards) |> List.map(b -> (b#fields#position#z, b#culled)))
+
+    // ── 板の値の書き方の前後比べ（List を組まずに 1 つずつ書く形へ替えた。plans の frame-alloc） ──
+
+    /// 書き換える前の putBillboardValues と同じ式の 16 個（List に並べ、tint は Float64.pow の口の srgbToLinear で戻す）。
+    def oldBillboardValues(f: Scene3d.BillboardFields, right: Option[Vec3.Vec3], t: Scene3dRenderer.RegisteredTexture, flipsV: Bool): List[Float32] =
+        let oldSrgb = (s: Float64) -> if (s <= 0.04045) s / 12.92 else Float64.pow({ base = (s + 0.055) / (1.0 + 0.055) }, 2.4);
+        let w = Float64.max(1.0, t#width);
+        let h = Float64.max(1.0, t#height);
+        let tint = right |> Option.map(r -> (r#x, r#y, r#z)) |> Option.getWithDefault((oldSrgb(f#tint#r), oldSrgb(f#tint#g), oldSrgb(f#tint#b)));
+        let (c0, c1, c2) = tint;
+        let r = f#sourceRect;
+        let v0 = r#position#y / h;
+        let dv = r#size#y / h;
+        let flip = flipsV and t#flipped;
+        let receives = f#lit and f#receiveShadows;
+        let floats = f#position#x :: f#position#y :: f#position#z :: (if (receives) 2.0 else if (f#lit) 1.0 else 0.0) ::
+                     f#anchor#x :: f#anchor#y :: f#size#x :: f#size#y ::
+                     r#position#x / w :: (if (flip) 1.0 - v0 else v0) :: r#size#x / w :: (if (flip) 0.0 - dv else dv) ::
+                     c0 :: c1 :: c2 :: (if (receives) Scene3d.billboardShadowOffsetOf(f) else 0.0) :: Nil;
+        floats |> List.map(RenderUtil.f32)
+
+    def rawBits(x: Float32): Int32 = JFloat.floatToRawIntBits(x)
+
+    /// 前後比べの板（tint が白・境目の下・1 を超える・NaN、−0.0 と NaN の位置、高さ 0 の貼る範囲、影を受ける・光を当てない）。
+    def bitBoards(): List[Scene3d.BillboardFields] =
+        let base = billboardDraw(false)#fields;
+        let nan = 0.0 / 0.0;
+        base ::
+        { tint = { r = 0.02, g = 0.5, b = 1.7 } | base } ::
+        { tint = { r = nan, g = -0.0, b = 0.04045 } | base } ::
+        { position = Vec3.v3(-0.0, nan, 1.0e30) | base } ::
+        { sourceRect = { position = { x = 3.0, y = 5.0 }, size = { x = 7.0, y = 0.0 } } | base } ::
+        { receiveShadows = true | base } ::
+        { lit = false, receiveShadows = true | base } ::
+        { anchor = { x = -0.0, y = 1.5 }, size = { x = 0.0, y = -2.0 } | base } :: Nil
+
+    /// 板 1 枚の行の値（16 個）の生のビット（行が無ければ空）。
+    def rowBits(list: SceneList, row: Int32): List[Int32] \ IO =
+        let at = valuesAt(list, row);
+        if (at < 0) Nil else List.range(0, Render3d.SceneList.billboardValueFloats()) |> List.map(i -> rawBits(Array.get(at + i, list#values)))
+
+    /// 場面の行: 書き換えた後の値が、書き換える前の式の値と Float32 の生のビットまで同じ（v を返す・返さない、ターゲットの絵・普通の絵）。
+    @Test
+    def testBillboardValuesKeepBitsInSceneRows(): Unit \ {Assert, IO} =
+        let bad = (true :: false :: Nil) |> List.flatMap(flipsV -> (true :: false :: Nil) |> List.flatMap(target ->
+            bitBoards() |> List.filterMap(f -> {
+                let tex = registered(target);
+                let tables = { flipsTargetV = flipsV | tablesWith(Some(tex)) };
+                let list = buildSceneList(Render3d.SceneList.contextOf(tables, sceneOf(Nil)),
+                                          { plain = Nil, skinned = Nil, opaque = Nil, blended = Nil, billboards = { fields = f, culled = false } :: Nil });
+                let expected = oldBillboardValues(f, None, tex, flipsV) |> List.map(rawBits);
+                if (rowBits(list, 0) == expected) None else Some("flipsV=${flipsV} target=${target} ${f#position#x}")
+            })));
+        Assert.assertEq(expected = Nil, bad)
+
+    /// 影の地図の行（横の向きが Some の板と None の板）: 書き換えた後の値が、書き換える前の式の値と Float32 の生のビットまで同じ。
+    @Test
+    def testBillboardValuesKeepBitsInShadowRows(): Unit \ {Assert, IO} =
+        let rights = None :: Some(Vec3.v3(1.0, 0.0, 0.0)) :: Some(Vec3.v3(-0.0, 0.0 / 0.0, 0.70710678)) :: Nil;
+        let bad = (true :: false :: Nil) |> List.flatMap(flipsV -> rights |> List.flatMap(right ->
+            bitBoards() |> List.filterMap(f -> {
+                let tex = registered(true);
+                let ctx = Render3d.SceneList.contextOf({ flipsTargetV = flipsV | tablesWith(Some(tex)) }, sceneOf(Nil));
+                let list = Render3d.SceneList.buildShadowList(ctx, Nil, Nil, (f, right) :: Nil);
+                let expected = oldBillboardValues(f, right, tex, flipsV) |> List.map(rawBits);
+                if (rowBits(list, 0) == expected) None else Some("flipsV=${flipsV} right=${Option.nonEmpty(right)} ${f#position#x}")
+            })));
+        Assert.assertEq(expected = Nil, bad)
 }
