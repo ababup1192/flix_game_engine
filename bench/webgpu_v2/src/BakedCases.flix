@@ -56,7 +56,7 @@ mod V2Baked {
         { position = Vec3.v3(3.6, 1.8, 6.6), color = Color.rgb(0.9, 0.85, 1.0), intensity = 1.2, range = 5.0 } :: Nil
 
     def camera(): Camera3d.Camera3d =
-        { eye = Vec3.v3(4.0, 6.5, -3.2), yaw = 0.0, pitch = 0.78, fovY = 1.0, near = 0.1, far = 60.0, lensShift = Vec2.zero(), roll = 0.0 }
+        { near = 0.1, far = 60.0 | Camera3d.camera(Vec3.v3(4.0, 6.5, -3.2), 0.0, 0.78, 1.0) }
 
     /// ベイクする元の場面（影の地図だけで描く物）。
     pub def scene(): Scene3d.Scene3dCmd =

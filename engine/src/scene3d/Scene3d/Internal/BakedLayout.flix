@@ -12,11 +12,11 @@ pub mod Scene3d.Internal.BakedLayout {
     /// 塊の中の面の矩形の左上（余白を含む）。
     pub type alias Placement = { x = Int32, y = Int32 }
 
-    pub def coordsOf(axis: Int32, x: Float64, y: Float64, z: Float64): (Float64, Float64) =
+    def coordsOf(axis: Int32, x: Float64, y: Float64, z: Float64): (Float64, Float64) =
         if (axis == 0) (z, y) else if (axis == 1) (x, z) else (x, y)
 
     /// 面の中の座標 (u, v) の world の点。
-    pub def pointOf(axis: Int32, plane: Float64, u: Float64, v: Float64): (Float64, Float64, Float64) =
+    def pointOf(axis: Int32, plane: Float64, u: Float64, v: Float64): (Float64, Float64, Float64) =
         if (axis == 0) (plane, v, u) else if (axis == 1) (u, plane, v) else (u, v, plane)
 
     /// 面の外向きの法線。
@@ -89,9 +89,9 @@ pub mod Scene3d.Internal.BakedLayout {
         Int32.max(1, Float64.truncateToInt32(Float64.ceil(extent / texel - 1.0e-4)))
 
     /// 面の矩形（余白 margin texel を足した大きさ）。
-    pub def rectWidthOf(i: Island, margin: Int32): Int32 = i#w + 2 * margin
+    def rectWidthOf(i: Island, margin: Int32): Int32 = i#w + 2 * margin
 
-    pub def rectHeightOf(i: Island, margin: Int32): Int32 = i#h + 2 * margin
+    def rectHeightOf(i: Island, margin: Int32): Int32 = i#h + 2 * margin
 
     /// 塊の幅: 一番幅広い面の矩形が入り、ほぼ正方形になる幅（atlasWidth を超えない）。入らない面があれば Err。
     pub def blockWidthOf(islands: List[Island], margin: Int32, atlasWidth: Int32): Result[String, Int32] =

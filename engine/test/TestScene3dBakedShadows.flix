@@ -3,7 +3,7 @@
 
 mod TestScene3dBakedShadows {
 
-    def camera(): Camera3d.Camera3d = { eye = Vec3.v3(1.0, 4.0, -6.0), yaw = 0.0, pitch = -0.4, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
+    def camera(): Camera3d.Camera3d = { near = 0.1, far = 100.0 | Camera3d.camera(Vec3.v3(1.0, 4.0, -6.0), 0.0, -0.4, 1.0) }
 
     def lampAt(): Vec3.Vec3 = Vec3.v3(1.0, 2.0, 1.0)
 

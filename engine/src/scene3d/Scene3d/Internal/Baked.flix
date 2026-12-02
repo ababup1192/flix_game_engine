@@ -42,7 +42,7 @@ pub mod Scene3d.Internal.Baked {
         { tileSize = tile#size, pcfRadius = tile#pcf, bias = Float64.max(0.0, m#bias), normalBias = Float64.max(0.0, m#normalBias) }
 
     /// 場面 scene の点光源の影の地図が、d をベイクした時と同じ設定か（点光源の影の無い場面は偽）。
-    pub def isSameSettings(d: Data, scene: Scene3dCmd): Bool = match scene#pointShadows {
+    def isSameSettings(d: Data, scene: Scene3dCmd): Bool = match scene#pointShadows {
         case None    => false
         case Some(m) =>
             let now = settingsOf(m);
@@ -141,7 +141,7 @@ pub mod Scene3d.Internal.Baked {
     // ── 灯り ──
 
     /// 位置 position の灯りの channel（ベイクした灯りでなければ −1）。
-    pub def channelOf(d: Data, position: Vec3.Vec3): Int32 =
+    def channelOf(d: Data, position: Vec3.Vec3): Int32 =
         d#lights |> List.find(l -> Vec3.distanceSquared(l#position, position) < 1.0e-6) |> Option.map(l -> l#channel) |> Option.getWithDefault(-1)
 
     // ── 置いた物 ──
@@ -157,7 +157,7 @@ pub mod Scene3d.Internal.Baked {
         else Map.get(f#name, d#objects) |> Option.filter(o -> o#vertices == Mesh3d.vertexCount(f#mesh) and o#hash == Mesh3d.contentHash(f#mesh) and o#world == Mat4.asRows(f#world))
 
     /// 置いた物 f の形に 2 本目の uv（ベイクした絵の中の位置）とベイクした影の目印をつけた形（ベイクした物でない・並べ方が控えと合わない時は None）。
-    pub def bakedMeshOf(d: Data, f: InstanceFields): Option[Mesh3d.Mesh3d] =
+    def bakedMeshOf(d: Data, f: InstanceFields): Option[Mesh3d.Mesh3d] =
         objectFor(d, f) |> Option.flatMap(o -> {
             let key = unchecked_cast(f#mesh as Object);
             let cached = unsafe IO { IdentityCache.lookup(d#cache, key) };
@@ -311,7 +311,7 @@ pub mod Scene3d.Internal.Baked {
         List.flatten(settings :: stale :: lights :: Nil)
 
     /// 箱 box が、位置 center・半径 radius の球に重なるか。
-    pub def isNear(box: Mesh3d.Bounds, center: Vec3.Vec3, radius: Float64): Bool =
+    def isNear(box: Mesh3d.Bounds, center: Vec3.Vec3, radius: Float64): Bool =
         let clamp = (v: Float64, lo: Float64, hi: Float64) -> Float64.max(lo, Float64.min(hi, v));
         let dx = center#x - clamp(center#x, box#min#x, box#max#x);
         let dy = center#y - clamp(center#y, box#min#y, box#max#y);

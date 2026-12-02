@@ -19,7 +19,7 @@ mod TestShadowmaskBake {
                            out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid({ r = 1.0, g = 1.0, b = 1.0 }), alpha = ShaderDoc.Field.Const(1.0) }) })
 
     def camera(): Camera3d.Camera3d =
-        { eye = Vec3.v3(1.0, 4.0, -2.0), yaw = 0.0, pitch = 0.95, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
+        { near = 0.1, far = 100.0 | Camera3d.camera(Vec3.v3(1.0, 4.0, -2.0), 0.0, 0.95, 1.0) }
 
     /// y の高さの、x と z が lo..hi の四角（up = 真なら上を向く・偽なら下を向く）。
     def quad(lo: Float64, hi: Float64, y: Float64, up: Bool): Mesh3d.Polygon =
