@@ -229,7 +229,7 @@ public final class BrowserWebGpu implements WebGpu {
                 GPUDescriptor.TextureBindingLayout t = GPUDescriptor.create();
                 t.setSampleType(BrowserFormats.token(e.sampleType));
                 t.setViewDimension("2d");
-                t.setMultisampled(false);
+                t.setMultisampled(e.multisampled);
                 entry.setTexture(t);
             }
             case SAMPLER -> {

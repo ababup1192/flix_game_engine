@@ -569,6 +569,27 @@ mod Render3d.TestSceneList {
         Assert.assertEq(expected = (true, false, true, true),
                         (Render3d.SceneList.hasCopyRows(culled), Render3d.SceneList.needsCopy(culled), Render3d.SceneList.hasCopyRows(blended), Render3d.SceneList.needsCopy(blended)))
 
+    def decalBatch(handle: Int32, order: Int32, red: Float64, b: MeshBatch): MaterialBatch[MeshBatch] =
+        let made = blendedBatch(handle, order, red, b);
+        { material = { decal = true | made#material } | made }
+
+    /// 写しを読む材質のある場面では、デカールの板の行が半透明の行の頭へ集まり（それぞれの中の順は変えない）、firstAfterDecalRowOf がその終わりを指す。
+    @Test
+    def testDecalRowsComeFirstWhenCopyRowsExist(): Unit \ {Assert, IO} =
+        let list = listWithBlended(Nil, copyBatch(0, 1, 0.1, batchOf(triangle(1.0), 0, 1)) :: Nil,
+                                   blendedBatch(1, 2, 0.2, batchOf(triangle(2.0), 1, 1)) :: decalBatch(2, 3, 0.3, batchOf(triangle(3.0), 2, 1)) ::
+                                   decalBatch(3, 4, 0.4, batchOf(triangle(4.0), 3, 1)) :: Nil);
+        Assert.assertEq(expected = (1, 3, 4, 2 :: 3 :: 1 :: Nil),
+                        (Render3d.SceneList.firstBlendedRowOf(list), Render3d.SceneList.firstAfterDecalRowOf(list), rowCountOf(list), column(list, firstInstanceAt) |> List.drop(1)))
+
+    /// 写しを読む行が無い場面は、デカールの板があっても半透明の行を計画の並びのままにする（デカールの行は 0 本）。
+    @Test
+    def testDecalRowsStayInPlaceWithoutCopyRows(): Unit \ {Assert, IO} =
+        let list = listWithBlended(Nil, materialBatch(0, 1, 0.1, batchOf(triangle(1.0), 0, 1)) :: Nil,
+                                   blendedBatch(1, 2, 0.2, batchOf(triangle(2.0), 1, 1)) :: decalBatch(2, 3, 0.3, batchOf(triangle(3.0), 2, 1)) :: Nil);
+        Assert.assertEq(expected = (0, 1 :: 2 :: Nil),
+                        (Render3d.SceneList.firstAfterDecalRowOf(list) - Render3d.SceneList.firstBlendedRowOf(list), column(list, firstInstanceAt) |> List.drop(1)))
+
     /// 半透明の行が無ければ firstBlendedRowOf は行の数と同じ。
     @Test
     def testNoBlendedRowsPointsAtEnd(): Unit \ {Assert, IO} =

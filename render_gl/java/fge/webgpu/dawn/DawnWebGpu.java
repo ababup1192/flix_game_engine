@@ -370,7 +370,10 @@ public final class DawnWebGpu implements WebGpu {
                         entry.getBuffer().setType(DawnFormats.bufferBinding(e.bufferType));
                         entry.getBuffer().setHasDynamicOffset(e.hasDynamicOffset ? 1 : 0);
                     }
-                    case TEXTURE -> entry.getTexture().setSampleType(DawnFormats.sampleType(e.sampleType));
+                    case TEXTURE -> {
+                        entry.getTexture().setSampleType(DawnFormats.sampleType(e.sampleType));
+                        entry.getTexture().setMultisampled(e.multisampled ? 1 : 0);
+                    }
                     case SAMPLER -> entry.getSampler().setType(DawnFormats.samplerBinding(e.samplerType));
                 }
                 entries.push_back(entry);

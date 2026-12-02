@@ -61,7 +61,7 @@ mod Scenes {
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
             :: PostScenes.ambientOcclusionSkyFog3d() :: PostScenes.ambientOcclusionBackgroundFog3d() :: PostScenes.ambientOcclusionSkyDepth3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()
-            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: castShadowsOff3d() :: hashCollide3d() :: Nil
+            :: staticBatch3d() :: staticBatchInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: castShadowsOff3d() :: hashCollide3d() :: Nil
 
     /// B 段階の scene のうち、違う画素の数に上限を置く物（名前 → 許す画素数）。3D の場面は GL と CPU で三角形の縁の
     /// 画素の取り方と浮動小数の丸めが違い、バイトでは一致しない（docs/backend-parity.md の Shader 面と同じ扱い）。
@@ -170,6 +170,13 @@ mod Scenes {
         // どちらも GL の 24bit の奥行きと CPU の Float64 の奥行きが縁で入れ替わると、写しの距離か色が隣の物から読まれて値が跳ねる。
         // WhyNot: 縁にかかる画素を結果と独立に数えて上限にしない — 場面の三角形の縁の数え方（L 計画 3.4 の (a)）を別に作る手間に見合わず、測った値に余裕（約 1.5 倍）を持たせた。
         case "opaqueCopy3d"    => Some(300)
+        // Static は opaqueCopy3d と同じ差（205 px）で、持ち越した行を写しの前後に分けても絵は変わらない。
+        case "opaqueCopyStatic3d" => Some(300)
+        // 測った差は 1713 px（最大 ±157・2026-12-02）。opaqueCopy3d の 205 px に、4 標本の GL と標本なしの CPU の物の縁の差（msaaEdges と同じ種類）が乗る。
+        // 写しの後の水の中まで違えば、標本をまとめた色か深度の写し方が違う。
+        case "opaqueCopyMsaa3d" => Some(2200)
+        // 測った差は 191 px（最大 ±19・2026-12-02）。デカールを写しの前に描かないと水越しの赤い板が消えて、板の面積（千 px 以上）が違う。
+        case "opaqueCopyDecal3d" => Some(500)
         case "castShadowsOff3d" => Some(100)
         case "hashCollide3d"   => Some(400)
         case "sameDepthOrder3d" => Some(400)
@@ -2032,8 +2039,11 @@ mod Scenes {
         let base = flatScene({ x = 104.0, y = 180.0 }, 1, plate :: Nil, Nil);
         { textures = tex :: Nil, pointLights = light :: Nil, time = time, environment = { ambient = c8(40, 40, 40) | base#environment } | base }
 
-    /// 不透明の写しを読む材質の場面: 市松の壁の前に SceneColor で歪めるガラスの板・床に刺さる煙の板（床との距離で縁を薄くする）・坂の岸の水の板。
-    def opaqueCopy3d(): Scene =
+    /// 不透明の写しの場面の部品。pond = 水の板・slope = 水の下の坂・floor = 床。
+    type alias CopyParts = { tex = Texture3d.Texture3d, wall = Scene3d.Instance3d, floor = Scene3d.Instance3d, slope = Scene3d.Instance3d, pond = Scene3d.Instance3d,
+                             pane = Scene3d.Instance3d, plume = Scene3d.Instance3d }
+
+    def opaqueCopyParts(): CopyParts =
         let tex = bumpTexture();
         let none = ShaderDoc.Field.Const(0.0);
         let behind = (c: ShaderDoc.TexChan, k: Float64) -> ShaderDoc.Field.SceneColor({ chan = c, refraction = k, dx = none, dy = none });
@@ -2062,10 +2072,49 @@ mod Scenes {
         let pond = Scene3d.meshInstance(flat(-6.0, -1.0, -2.2, 8.0, 18.0), Mat4.identity()) |> Scene3d.withMaterial(water |> Scene3d.withDoubleSided(true));
         let pane = Scene3d.meshInstance(texturedQuad(-4.0, -0.5, -2.2, 2.2, 12.0, 0.0, 2.0), Mat4.identity()) |> Scene3d.withMaterial(glass);
         let plume = Scene3d.meshInstance(Mesh3d.fromPolygons(facingQuad(1.5, 5.5, -4.0, 0.5, 14.0, c8(255, 255, 255)) :: Nil), Mat4.identity()) |> Scene3d.withMaterial(smoke);
-        let base = flatScene({ x = 240.0, y = 140.0 }, 1, wall :: floor :: slope :: pond :: pane :: plume :: Nil, Nil);
-        let scene = { textures = tex :: Nil, environment = { ambient = c8(255, 255, 255) | base#environment } | base };
+        { tex = tex, wall = wall, floor = floor, slope = slope, pond = pond, pane = pane, plume = plume }
+
+    def copyScene(parts: CopyParts, loose: List[Scene3d.Instance3d], groups: List[Scene3d.StaticGroup]): Scene3d.Scene3dCmd =
+        let base = flatScene({ x = 240.0, y = 140.0 }, 1, loose, Nil);
+        { textures = parts#tex :: Nil, groups = groups, environment = { ambient = c8(255, 255, 255) | base#environment } | base }
+
+    /// 不透明の写しを読む材質の場面: 市松の壁の前に SceneColor で歪めるガラスの板・床に刺さる煙の板（床との距離で縁を薄くする）・坂の岸の水の板。
+    def opaqueCopy3d(): Scene =
+        let parts = opaqueCopyParts();
         { name = "opaqueCopy3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
-            Render.scene3d({ x = 40.0, y = 20.0 }, scene) :: Nil }
+            Render.scene3d({ x = 40.0, y = 20.0 }, copyScene(parts, parts#wall :: parts#floor :: parts#slope :: parts#pond :: parts#pane :: parts#plume :: Nil, Nil)) :: Nil }
+
+    /// opaqueCopy3d の水・坂・床を staticGroup に入れた場面（持ち越した行のうち写しを読む水は写しの後に描き、読まない坂と床は写しの前に描く）。
+    def opaqueCopyStatic3d(): Scene =
+        let parts = opaqueCopyParts();
+        let group = Scene3d.staticGroup("parity:copy", ("pond", parts#pond) :: ("slope", parts#slope) :: ("floor", parts#floor) :: Nil);
+        { name = "opaqueCopyStatic3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 40.0, y = 20.0 }, copyScene(parts, parts#wall :: parts#pane :: parts#plume :: Nil, group :: Nil)) :: Nil }
+
+    /// opaqueCopy3d の場面を 4 標本の Pass へ描き、窓へ貼る場面（標本つきの色と深度から写しを作る）。
+    def opaqueCopyMsaa3d(): Scene =
+        let parts = opaqueCopyParts();
+        let p: Render.Pass = { name = "copyMsaaP", clear = RenderTarget.LoadOp.Clear(c8(0, 0, 0)), items =
+            Render.scene3d({ x = 40.0, y = 20.0 }, copyScene(parts, parts#wall :: parts#floor :: parts#slope :: parts#pond :: parts#pane :: parts#plume :: Nil, Nil)) :: Nil };
+        { name = "opaqueCopyMsaa3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map#{ "copyMsaaP" => RenderTarget.withMsaa(4, RenderTarget.windowDescriptor()) },
+          exact = false, passes = p :: Nil, items =
+            Render.shaderFill(passthroughSpec("copyMsaaP"), { position = { x = 0.0, y = 0.0 }, size = { x = designW(), y = designH() } }, 0.0, 1) :: Nil }
+
+    /// 水の下の坂と、水の脇の床に貼ったデカール（写しの前に描くので、水越しにも見える）。
+    def opaqueCopyDecal3d(): Scene =
+        let parts = opaqueCopyParts();
+        let v = Vec3.v3;
+        let red = Scene3d.material({ name = "parity_copy_decal", cycleRate = 0.0, bindings = Nil,
+                                     out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid(c8(230, 40, 40)), alpha = ShaderDoc.Field.Const(0.9) }) });
+        let slope = parts#slope |> Scene3d.withName("slope");
+        let floor = parts#floor |> Scene3d.withName("floor");
+        let decals =
+            { size = v(3.0, 3.0, 3.0), angleCutoff = 80.0 | Decal3d.decal(red, v(-3.5, -3.0, 10.0), v(0.0, 0.970, -0.243)) }
+            :: { size = v(2.5, 2.5, 2.5), angleCutoff = 80.0 | Decal3d.decal(red, v(3.0, -3.0, 12.0), v(0.0, 1.0, 0.0)) } :: Nil;
+        let targets = slope :: floor :: Nil;
+        let loose = parts#wall :: parts#pond :: parts#pane :: parts#plume :: targets ::: Decal3d.buildInstances(decals, targets);
+        { name = "opaqueCopyDecal3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 40.0, y = 20.0 }, copyScene(parts, loose, Nil)) :: Nil }
 
     /// 同じ 1 枚の絵を 2 通りの倍率と流れで重ねる板（時刻 0・3.7）と、1 通りを倍率 3 で流す板（時刻 1.3）。
     def normalLayers3d(): Scene =

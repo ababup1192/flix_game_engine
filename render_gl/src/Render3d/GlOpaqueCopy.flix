@@ -1,6 +1,7 @@
 // Render3d.GlOpaqueCopy — GL の 3D の描き手の不透明の写し。不透明の物を描き終えた場面の色と深度から、写しの絵（RGBA16F の 1 枚・rgb = 色・a = 目からの直線の距離）を作り、
 // 写しの後の組（葉 SceneColor・SceneDepthDifference を読む材質）が使う unit に貼る。式は Render3d.OpaqueCopyPass（WebGPU と同じ木）。
 // 手順: 場面の描き先の色と深度を glBlitFramebuffer（NEAREST）で 1 標本の絵（色 RGBA16F・深度 DEPTH24_STENCIL8）へ写す → 全画面の三角形の pass が 1 枚に詰める。
+// 標本つきの描き先は、深度を stage へ直に resolve し、色は描き先と同じ形式の絵（resolveTex）へ resolve する（標本つきから形式の違う絵への blit は INVALID_OPERATION）。
 // 絵の大きさは場面の矩形（viewport）と同じで、写しの絵の原点が矩形の左下。
 // RGBA16F の FBO を作れない機種（WebGL2 で EXT_color_buffer_float が無い）は写しを作らず、葉は「何も無い」写し（色 0・距離が half の最大）を読んで 0 と 1000 を返す。
 pub mod Render3d.GlOpaqueCopy {
@@ -14,11 +15,11 @@ pub mod Render3d.GlOpaqueCopy {
     pub def copyTextureUnit(): Int32 = 16
 
     /// 写しの作業の絵。width × height = 場面の矩形の大きさ・stage = 色と深度を受ける FBO（color = RGBA16F・depth = DEPTH24_STENCIL8）・
-    /// out = 写しの絵（copy）を描く FBO。
-    pub type alias Targets = { width = Int32, height = Int32, stage = Int32, color = Int32, depth = Int32, out = Int32, copy = Int32 }
+    /// out = 写しの絵（copy）を描く FBO・resolveFbo と resolveTex = 標本つきの描き先の色を resolve する絵（標本なしの描き先は 0）。
+    pub type alias Targets = { width = Int32, height = Int32, stage = Int32, color = Int32, depth = Int32, out = Int32, copy = Int32, resolveFbo = Int32, resolveTex = Int32 }
 
-    /// 作業の絵の置き場（大きさが変わったら作り直す）。作れなかった機種は (w, h, None) を覚え、毎コマ試し直さない。
-    pub type alias Cache = Ref[Option[(Int32, Int32, Option[Targets])], Static]
+    /// 作業の絵の置き場（大きさか、標本つきの描き先の色の形式が変わったら作り直す）。作れなかった機種は (w, h, 形式, None) を覚え、毎コマ試し直さない。
+    pub type alias Cache = Ref[Option[(Int32, Int32, Option[RenderTarget.Format], Option[Targets])], Static]
 
     pub def freshCache(): Cache \ IO = Ref.fresh(Static, None)
 
@@ -76,11 +77,29 @@ pub mod Render3d.GlOpaqueCopy {
         gl.bindTexture(GlConst.TEXTURE_2D, 0);
         tex
 
-    /// 作業の絵を作る。FBO が完成しなければ全部消して None。
-    def create(gl: GlContext, w: Int32, h: Int32): Option[Targets] \ IO =
+    /// 標本つきの描き先の色（形式 format）を resolve する絵（全画素 0）。
+    def resolveTexture(gl: GlContext, w: Int32, h: Int32, format: RenderTarget.Format): Int32 \ IO =
+        match format {
+            case RenderTarget.Format.Rgba16Float => halfTexture(gl, w, h, GlConst.NEAREST)
+            case _                               =>
+                let tex = gl.createTexture();
+                gl.activeTexture(GlConst.TEXTURE0);
+                gl.bindTexture(GlConst.TEXTURE_2D, tex);
+                gl.texImageArgbZero(w, h);
+                setFilter(gl, GlConst.NEAREST);
+                gl.bindTexture(GlConst.TEXTURE_2D, 0);
+                tex
+        }
+
+    /// 作業の絵を作る。msaa = 標本つきの描き先の色の形式（あれば resolve の絵も作る）。FBO が完成しなければ全部消して None。
+    def create(gl: GlContext, w: Int32, h: Int32, msaa: Option[RenderTarget.Format]): Option[Targets] \ IO =
         let color = halfTexture(gl, w, h, GlConst.NEAREST);
         let depth = depthTexture(gl, w, h);
         let copy = halfTexture(gl, w, h, GlConst.LINEAR);
+        let resolveTex = match msaa {
+            case Some(format) => resolveTexture(gl, w, h, format)
+            case None         => 0
+        };
         let stage = gl.createFramebuffer();
         gl.bindFramebuffer(GlConst.FRAMEBUFFER, stage);
         gl.framebufferTexture2D(GlConst.FRAMEBUFFER, GlConst.COLOR_ATTACHMENT0, GlConst.TEXTURE_2D, color, 0);
@@ -90,27 +109,36 @@ pub mod Render3d.GlOpaqueCopy {
         gl.bindFramebuffer(GlConst.FRAMEBUFFER, out);
         gl.framebufferTexture2D(GlConst.FRAMEBUFFER, GlConst.COLOR_ATTACHMENT0, GlConst.TEXTURE_2D, copy, 0);
         let outStatus = gl.checkFramebufferStatus(GlConst.FRAMEBUFFER);
+        let (resolveFbo, resolveStatus) = if (resolveTex == 0) (0, GlConst.FRAMEBUFFER_COMPLETE)
+            else {
+                let fbo = gl.createFramebuffer();
+                gl.bindFramebuffer(GlConst.FRAMEBUFFER, fbo);
+                gl.framebufferTexture2D(GlConst.FRAMEBUFFER, GlConst.COLOR_ATTACHMENT0, GlConst.TEXTURE_2D, resolveTex, 0);
+                (fbo, gl.checkFramebufferStatus(GlConst.FRAMEBUFFER))
+            };
         gl.bindFramebuffer(GlConst.FRAMEBUFFER, 0);
-        let made = { width = w, height = h, stage = stage, color = color, depth = depth, out = out, copy = copy };
-        if (stageStatus == GlConst.FRAMEBUFFER_COMPLETE and outStatus == GlConst.FRAMEBUFFER_COMPLETE) Some(made)
+        let made = { width = w, height = h, stage = stage, color = color, depth = depth, out = out, copy = copy, resolveFbo = resolveFbo, resolveTex = resolveTex };
+        if (stageStatus == GlConst.FRAMEBUFFER_COMPLETE and outStatus == GlConst.FRAMEBUFFER_COMPLETE and resolveStatus == GlConst.FRAMEBUFFER_COMPLETE) Some(made)
         else { destroy(gl, made); None }
 
     def destroy(gl: GlContext, t: Targets): Unit \ IO =
         gl.deleteFramebuffer(t#stage);
         gl.deleteFramebuffer(t#out);
+        if (t#resolveFbo != 0) gl.deleteFramebuffer(t#resolveFbo) else ();
+        if (t#resolveTex != 0) gl.deleteTexture(t#resolveTex) else ();
         gl.deleteTexture(t#color);
         gl.deleteTexture(t#depth);
         gl.deleteTexture(t#copy)
 
-    /// 大きさ w × h の作業の絵（大きさが変わったら作り直す）。作れない機種は 1 回知らせて None。
-    def targetsOf(gl: GlContext, state: State, w: Int32, h: Int32): Option[Targets] \ IO =
+    /// 大きさ w × h の作業の絵（大きさか msaa が変わったら作り直す）。作れない機種は 1 回知らせて None。
+    def targetsOf(gl: GlContext, state: State, w: Int32, h: Int32, msaa: Option[RenderTarget.Format]): Option[Targets] \ IO =
         let cache = state#screenPasses#copy;
         match Ref.get(cache) {
-            case Some((cw, ch, made)) if cw == w and ch == h => made
+            case Some((cw, ch, cm, made)) if cw == w and ch == h and cm == msaa => made
             case old =>
-                old |> Option.forEach(e -> { let (_, _, made) = e; made |> Option.forEach(t -> destroy(gl, t)) });
-                let made = create(gl, w, h);
-                Ref.put(Some((w, h, made)), cache);
+                old |> Option.forEach(e -> { let (_, _, _, made) = e; made |> Option.forEach(t -> destroy(gl, t)) });
+                let made = create(gl, w, h, msaa);
+                Ref.put(Some((w, h, msaa, made)), cache);
                 if (Option.isEmpty(made))
                     Render3d.ScenePlan.warnOnce(state#planner, "@screen-effects-no-float-target",
                         "@screen-effects-no-float-target この描き先は RGBA16F の FBO を作れない（不透明の写しを作れず、SceneColor は 0・SceneDepthDifference は 1000 を返す）")
@@ -118,17 +146,21 @@ pub mod Render3d.GlOpaqueCopy {
                 made
         }
 
-    /// 場面の描き先の FBO source（1 標本・DEPTH24_STENCIL8 の深度つき）の矩形 rect から写しの絵を作り、その絵（texture の番号）を返す（作れない機種は None）。
+    /// 場面の描き先の FBO source（DEPTH24_STENCIL8 の深度つき。msaa = 標本つきならその色の形式）の矩形 rect から写しの絵を作り、その絵（texture の番号）を返す（作れない機種は None）。
     /// proj = 射影の行列（列優先 16 個）。描き終えたら FBO を source・viewport を rect・scissor を scissor・深度とカリングを有効に戻す
     /// （blend と depthMask は場面の描き始めと同じ: blend 無効・depthMask 有効）。
-    // WhyNot: blit の読み先を矩形の大きさへ詰めて原点へ置く — 標本つきの描き先から標本をまとめる blit は読みと書きの矩形が同じでないと INVALID_OPERATION になる。標本なしの場面は同じ矩形を使う（MSAA は別の段）。
-    pub def make(gl: GlContext, state: State, source: Int32, rect: PixelBox, scissor: PixelBox, proj: Array[Float32, Static]): Option[Int32] \ IO =
-        targetsOf(gl, state, rect#width, rect#height) |> Option.map(t -> {
+    // WhyNot: blit の読み先を矩形の大きさへ詰めて原点へ置く — 標本つきの描き先から標本をまとめる blit は読みと書きの矩形が同じ大きさでないと INVALID_OPERATION になる。
+    // WhyNot: 標本つきの色を stage の RGBA16F へ直に blit しない — 標本つきの読み手は書き手と形式が同じでないと INVALID_OPERATION になる。描き先と同じ形式の絵へ resolve してから読む。
+    pub def make(gl: GlContext, state: State, source: Int32, rect: PixelBox, scissor: PixelBox, msaa: Option[RenderTarget.Format], proj: Array[Float32, Static]): Option[Int32] \ IO =
+        targetsOf(gl, state, rect#width, rect#height, msaa) |> Option.map(t -> {
             gl.disable(GlConst.SCISSOR_TEST);
             gl.bindFramebuffer(GlConst.READ_FRAMEBUFFER, source);
-            gl.bindFramebuffer(GlConst.DRAW_FRAMEBUFFER, t#stage);
-            gl.blitFramebuffer(rect#x, rect#y, rect#x + rect#width, rect#y + rect#height, 0, 0, rect#width, rect#height,
-                               GlConst.COLOR_BUFFER_BIT + GlConst.DEPTH_BUFFER_BIT, GlConst.NEAREST);
+            let blit = (drawFbo: Int32, mask: Int32) -> {
+                gl.bindFramebuffer(GlConst.DRAW_FRAMEBUFFER, drawFbo);
+                gl.blitFramebuffer(rect#x, rect#y, rect#x + rect#width, rect#y + rect#height, 0, 0, rect#width, rect#height, mask, GlConst.NEAREST)
+            };
+            if (Option.isEmpty(msaa)) blit(t#stage, GlConst.COLOR_BUFFER_BIT + GlConst.DEPTH_BUFFER_BIT)
+            else { blit(t#stage, GlConst.DEPTH_BUFFER_BIT); blit(t#resolveFbo, GlConst.COLOR_BUFFER_BIT) };
             drawCopy(gl, state, t, proj);
             gl.bindFramebuffer(GlConst.FRAMEBUFFER, source);
             gl.viewport(rect#x, rect#y, rect#width, rect#height);
@@ -159,7 +191,7 @@ pub mod Render3d.GlOpaqueCopy {
             Map.get(Render3d.OpaqueCopyPass.colorName(), prog#locs) |> Option.forEach(loc -> gl.uniform1i(loc, 0));
             Map.get(Render3d.OpaqueCopyPass.depthName(), prog#locs) |> Option.forEach(loc -> gl.uniform1i(loc, 1));
             gl.activeTexture(GlConst.TEXTURE0);
-            gl.bindTexture(GlConst.TEXTURE_2D, t#color);
+            gl.bindTexture(GlConst.TEXTURE_2D, if (t#resolveTex != 0) t#resolveTex else t#color);
             gl.activeTexture(GlConst.TEXTURE0 + 1);
             gl.bindTexture(GlConst.TEXTURE_2D, t#depth);
             gl.bindVertexArray(Render3d.Internal.Programs.programsOf(gl, state)#quadVao);
@@ -174,7 +206,7 @@ pub mod Render3d.GlOpaqueCopy {
     /// 持っている物を手放す。
     pub def release(gl: GlContext, state: State): Unit \ IO =
         let d = state#screenPasses;
-        Ref.get(d#copy) |> Option.forEach(e -> { let (_, _, made) = e; made |> Option.forEach(t -> destroy(gl, t)) });
+        Ref.get(d#copy) |> Option.forEach(e -> { let (_, _, _, made) = e; made |> Option.forEach(t -> destroy(gl, t)) });
         Ref.put(None, d#copy);
         Ref.get(d#emptyCopy) |> Option.forEach(t -> gl.deleteTexture(t));
         Ref.put(None, d#emptyCopy)

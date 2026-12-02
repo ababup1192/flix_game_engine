@@ -22,7 +22,7 @@ mod Render3d.GlRows {
     /// instanceTexture = その prepare の 1 体ごとの値のテクスチャ（描く物が無ければ None）・carried = 場面の持ち越した集まり（Render3d.GlStatic）。
     pub type alias SceneInputs = {
         passes = ScenePasses, materials = MaterialTable, shadows = SceneShadows,
-        jointTexture = Option[Int32], instanceTexture = Option[Int32], carried = List[Render3d.GlStatic.CarriedDraw], framebuffer = Int32, samples = Int32
+        jointTexture = Option[Int32], instanceTexture = Option[Int32], carried = List[Render3d.GlStatic.CarriedDraw], framebuffer = Int32, samples = Int32, format = RenderTarget.Format
     }
 
     /// 場面をどう 2D の並びへ出すか。Native = その場で描く・Design = 先に描いておいた描き先を貼る（大きさの無い場面は None で、何も出さない）。
@@ -107,15 +107,19 @@ mod Render3d.GlRows {
     /// 混ぜ方は glBlendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA)。描き終えたら blend を切り深度の書き込みを戻す。
     pub def drawBlendedRows(gl: GlContext, state: State, gen: Int64, camera: CameraData, eye: Vec3.Vec3, source: TextureSource,
                             ready: PassPrograms, held: HeldTextures, inputs: SceneInputs, list: SceneList): Unit \ IO =
-        let first = firstBlendedRowOf(list);
-        if (first >= rowCountOf(list)) ()
+        drawBlendedSpan(gl, state, gen, camera, eye, source, ready, held, inputs, list, firstBlendedRowOf(list), rowCountOf(list))
+
+    /// drawBlendedRows の、行 first から end の前までだけを描く版（デカールの板を写しの前に、残りを写しの後に描く）。
+    pub def drawBlendedSpan(gl: GlContext, state: State, gen: Int64, camera: CameraData, eye: Vec3.Vec3, source: TextureSource,
+                            ready: PassPrograms, held: HeldTextures, inputs: SceneInputs, list: SceneList, first: Int32, end: Int32): Unit \ IO =
+        if (first >= end) ()
         else {
             gl.depthMask(false);
             gl.enable(GlConst.BLEND);
             gl.blendFuncSeparate(GlConst.SRC_ALPHA, GlConst.ONE_MINUS_SRC_ALPHA, GlConst.ONE, GlConst.ONE_MINUS_SRC_ALPHA);
             drawRowsBetween(gl, state, gen, { camera = camera, pass = MaterialPass.Color, eye = eye, source = source, inputs = inputs, list = list, bound = freshBound(), ready = ready,
                                               held = held },
-                            first, rowCountOf(list));
+                            first, end);
             gl.disable(GlConst.BLEND);
             gl.depthMask(true)
         }

@@ -29,7 +29,7 @@ mod Render3d.SceneList {
     pub type alias SceneList = {
         rows = Array[Int32, Static], heads = Array[MeshDraw, Static], materials = Array[Scene3d.MaterialFields, Static], firstMaterial = Int32, firstBillboard = Int32,
         firstBlended = Int32, billboards = Array[Scene3d.BillboardFields, Static], count = Int32, values = Array[Float32, Static], reads = Array[Int32, Static],
-        firstCopy = Int32, blendedCopy = Int32
+        firstCopy = Int32, blendedCopy = Int32, decals = Int32
     }
 
     /// 場面 1 つの pass と、その pass で流す行の列（列の順に pass を積む）。
@@ -135,6 +135,9 @@ mod Render3d.SceneList {
     /// 写しの後の不透明の行の頭（無ければ firstBillboardRowOf と同じ）。不透明の行は写しを読まない物が先・読む物が後に並ぶ。
     pub def firstCopyRowOf(list: SceneList): Int32 = list#firstCopy
 
+    /// 半透明の行のうち、写しの前に描くデカールの板の行の終わり（半透明の行の頭からデカールの行が続く。写しを読む材質の行が無い場面は 0 本で、半透明の行は計画の並びのまま）。
+    pub def firstAfterDecalRowOf(list: SceneList): Int32 = list#firstBlended + list#decals
+
     /// 写しを読む材質の行が（視錐台の外の物も含めて）あるか。あれば場面は内側の描き先へ描く。
     pub def hasCopyRows(list: SceneList): Bool = list#firstCopy < list#firstBillboard or list#blendedCopy > 0
 
@@ -216,14 +219,19 @@ mod Render3d.SceneList {
         // WhyNot: 写しを読む不透明の材質を写しの後に回すため、不透明の行の並びを写しを読まない物 → 読む物にする（それぞれの中の順は変えない）。
         let (copyOpaque, plainOpaque) = List.partition(d -> d#kind#opaqueCopy, draws#opaque);
         let opaque = layoutPairsOf(ctx, List.append(plainOpaque, copyOpaque));
-        let blended = layoutPairsOf(ctx, draws#blended);
+        // WhyNot: デカールの板を写しの前に描くため、写しを読む材質のある場面だけ半透明の行の頭へ集める — 無い場面の並びを替えると既存の絵の重なり方が変わる。
+        let blendedCopy = List.length(List.filter(d -> d#kind#opaqueCopy, draws#blended));
+        let groupsDecals = not List.isEmpty(copyOpaque) or blendedCopy > 0;
+        let (decalBlended, otherBlended) = if (groupsDecals) List.partition(d -> d#material#decal, draws#blended) else (Nil, draws#blended);
+        let decalPairs = layoutPairsOf(ctx, decalBlended);
+        let blended = List.append(decalPairs, layoutPairsOf(ctx, otherBlended));
         let both = List.append(opaque, blended);
         let materialTotal = List.sumWith(dl -> Option.getWithDefault(0, Option.map(MaterialValues.valueSizeOf, snd(dl))), both);
         let readTotal = both |> List.sumWith(match (d, l) -> Option.getWithDefault(0, Option.map(x -> MaterialValues.readCountOf(x, d#kind), l)));
         let list = { rows = Array.repeat(Static, Int32.max(1, count * rowStride()), 0), heads = Array.empty(Static, count),
                      materials = Array.empty(Static, count - shapes), firstMaterial = shapes, firstBillboard = firstBillboard, firstBlended = firstBlended,
                      billboards = runHeadsOf(runs), count = count,
-                     firstCopy = firstBillboard - List.length(copyOpaque), blendedCopy = List.length(List.filter(d -> d#kind#opaqueCopy, draws#blended)),
+                     firstCopy = firstBillboard - List.length(copyOpaque), blendedCopy = blendedCopy, decals = List.length(decalBlended),
                      values = Array.repeat(Static, Int32.max(1, materialTotal + billboardFloatsOf(runs)), 0.0f32),
                      reads = Array.repeat(Static, Int32.max(1, readTotal * MaterialValues.readStride()), 0) };
         let next = Array#{0, 0, 0} @ Static;
@@ -232,7 +240,9 @@ mod Render3d.SceneList {
         discard List.foldLeft(putMaterialRow(list, next, ctx), None, opaque);
         let valueCursor = Array#{materialTotal} @ Static;
         runs |> List.forEach(putBillboardRow(list, next, valueCursor, ctx#flipsTargetV, BatchBreak.Billboard));
-        discard List.foldLeft(putMaterialRow(list, next, ctx), None, blended);
+        // WhyNot: デカールの行と残りの半透明の行で「前の材質の行と同じ付け方」を続けて見ない — 2 つは別々に描き始め、頭の行に旗があるとプログラムを付けずに描く。
+        discard List.foldLeft(putMaterialRow(list, next, ctx), None, decalPairs);
+        discard List.foldLeft(putMaterialRow(list, next, ctx), None, List.drop(List.length(decalPairs), blended));
         list
 
     /// ビルボードの行 1 つ（板の並び）。texture = 貼る絵（None なら絵が見つからない板 1 枚の、描かない行）・
@@ -327,7 +337,7 @@ mod Render3d.SceneList {
             |> shadowRunsOf;
         let count = shapes + List.length(runs);
         let list = { rows = Array.repeat(Static, Int32.max(1, count * rowStride()), 0), heads = Array.empty(Static, count),
-                     materials = Array.empty(Static, 0), firstMaterial = shapes, firstBillboard = shapes, firstBlended = count, firstCopy = shapes, blendedCopy = 0,
+                     materials = Array.empty(Static, 0), firstMaterial = shapes, firstBillboard = shapes, firstBlended = count, firstCopy = shapes, blendedCopy = 0, decals = 0,
                      billboards = runHeadsOf(runs), count = count,
                      values = Array.repeat(Static, Int32.max(1, billboardFloatsOf(runs)), 0.0f32),
                      reads = Array.repeat(Static, 1, 0) };

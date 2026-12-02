@@ -19,9 +19,11 @@ public final class BindGroupLayoutDesc {
         public final SamplerBindingType samplerType;
         /** BUFFER の時だけ意味がある。真なら setBindGroup の dynamicOffsets で位置を足す。 */
         public final boolean hasDynamicOffset;
+        /** TEXTURE の時だけ意味がある。真なら標本つきの texture（WGSL の texture_multisampled_2d・texture_depth_multisampled_2d）を束ねる。 */
+        public final boolean multisampled;
 
         Entry(int binding, int visibility, Kind kind, BufferBindingType bufferType,
-              TextureSampleType sampleType, SamplerBindingType samplerType, boolean hasDynamicOffset) {
+              TextureSampleType sampleType, SamplerBindingType samplerType, boolean hasDynamicOffset, boolean multisampled) {
             this.binding = binding;
             this.visibility = visibility;
             this.kind = kind;
@@ -29,6 +31,7 @@ public final class BindGroupLayoutDesc {
             this.sampleType = sampleType;
             this.samplerType = samplerType;
             this.hasDynamicOffset = hasDynamicOffset;
+            this.multisampled = multisampled;
         }
     }
 
@@ -39,23 +42,29 @@ public final class BindGroupLayoutDesc {
 
     /** visibility は ShaderStage の旗。 */
     public BindGroupLayoutDesc buffer(int binding, int visibility, BufferBindingType type) {
-        entries.add(new Entry(binding, visibility, Kind.BUFFER, type, null, null, false));
+        entries.add(new Entry(binding, visibility, Kind.BUFFER, type, null, null, false, false));
         return this;
     }
 
     /** buffer と同じ。位置は setBindGroup の dynamicOffsets で描くたびに渡す（group を位置ごとに作らない）。 */
     public BindGroupLayoutDesc dynamicBuffer(int binding, int visibility, BufferBindingType type) {
-        entries.add(new Entry(binding, visibility, Kind.BUFFER, type, null, null, true));
+        entries.add(new Entry(binding, visibility, Kind.BUFFER, type, null, null, true, false));
         return this;
     }
 
     public BindGroupLayoutDesc texture(int binding, int visibility, TextureSampleType sampleType) {
-        entries.add(new Entry(binding, visibility, Kind.TEXTURE, null, sampleType, null, false));
+        entries.add(new Entry(binding, visibility, Kind.TEXTURE, null, sampleType, null, false, false));
+        return this;
+    }
+
+    /** texture と同じで、標本つきの texture を束ねる項目（標本の数は束ねる texture が決める）。 */
+    public BindGroupLayoutDesc multisampledTexture(int binding, int visibility, TextureSampleType sampleType) {
+        entries.add(new Entry(binding, visibility, Kind.TEXTURE, null, sampleType, null, false, true));
         return this;
     }
 
     public BindGroupLayoutDesc sampler(int binding, int visibility, SamplerBindingType type) {
-        entries.add(new Entry(binding, visibility, Kind.SAMPLER, null, null, type, false));
+        entries.add(new Entry(binding, visibility, Kind.SAMPLER, null, null, type, false, false));
         return this;
     }
 

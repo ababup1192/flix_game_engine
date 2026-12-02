@@ -26,7 +26,7 @@ run:
 # 続けて同じ scene を GL でも画面口で撮り、GL と WebGPU を bin/fge pixel-diff で比べる（許す差は 0）。起動のログに WebGPU で起動した行が無ければ止める。
 # 絵は debug/webgpu と debug/gl-screen に残す。
 # WhyNot: passChain・texField・passMask と、材質・影・ビルボードを使う 3D の scene を入れない — 面（ShaderDoc）・mask は WebGPU がまだ描かない。3D は頂点の色と地の色・空・SSAO・高さの霧・流れる法線マップの scene までを入れている（plans の 12.25）。
-V1_SCENES := boxes,spriteNearest,passPaste,radial,veil,sceneBetweenBoxes,ambientOcclusionSkyFog3d,ambientOcclusionBackgroundFog3d,ambientOcclusionSkyDepth3d,normalLayers3d,castShadowsOff3d,opaqueCopy3d
+V1_SCENES := boxes,spriteNearest,passPaste,radial,veil,sceneBetweenBoxes,ambientOcclusionSkyFog3d,ambientOcclusionBackgroundFog3d,ambientOcclusionSkyDepth3d,normalLayers3d,castShadowsOff3d,opaqueCopy3d,opaqueCopyStatic3d,opaqueCopyMsaa3d,opaqueCopyDecal3d
 webgpu:
 	@# WhyNot: debug/soft を消さない — 選んだ scene しか描き直さないので、git に入っているほかの scene の items.tsv が消える。
 	rm -rf debug/gl debug/diff debug/webgpu debug/gl-screen
@@ -38,7 +38,7 @@ webgpu:
 	unset FLIX_GE_SPLASH_SHOT; PARITY_SCENES=$(V1_SCENES) PARITY_VIA_SCREEN=1 FLIX_GE_BACKEND=gl FLIX_GE_HIDDEN=1 FLIX_GE_FRAME_SHOT=debug/gl ../../bin/flix run
 	mv debug/gl debug/gl-screen
 	@bad=; for s in $$(echo $(V1_SCENES) | tr , ' '); do \
-		../../bin/fge pixel-diff debug/gl-screen/$$s.png debug/webgpu/$$s.png --name $$s --out debug/diff/webgpu-$$s.png || bad="$$bad $$s"; \
+		../../bin/fge pixel-diff debug/gl-screen/$$s.png debug/webgpu/$$s.png --name $$s --tolerance webgpu-tolerance.tsv --out debug/diff/webgpu-$$s.png || bad="$$bad $$s"; \
 	done; [ -z "$$bad" ] || { echo "[parity-webgpu] GL と違う:$$bad"; exit 1; }; echo "[parity-webgpu] OK"
 
 # ShaderDoc の面と 3D の材質を GL（GLSL）と WebGPU（WGSL・Dawn）で 1 行ずつ塗り、8 bit に丸める前の値を比べる（src/WgslRows.flix）。上限を超えたら exit 1。

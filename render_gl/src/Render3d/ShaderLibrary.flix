@@ -191,7 +191,7 @@ pub mod Render3d.ShaderLibrary {
                      ShaderSourceKey.BillboardVertex(defaultShaderVariant(), Render3dShaders.BillboardRight.PerBillboard) :: Nil;
         let perVariant = (defaultShaderVariant() :: recorded) |> List.flatMap(variantSourceKeys);
         let perShape = Map.valuesOf(c#materialShapes) |> List.flatMap(s -> recorded |> List.flatMap(shapeSourceKeys(s)));
-        let copyPass = if (Map.valuesOf(c#materialShapes) |> List.exists(s -> s#opaqueCopy)) ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy) :: Nil else Nil;
+        let copyPass = if (Map.valuesOf(c#materialShapes) |> List.exists(s -> s#opaqueCopy)) ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy) :: ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyMs) :: Nil else Nil;
         (always ::: perVariant ::: perShape ::: copyPass) |> distinctKeys
 
     def variantSourceKeys(v: ShaderVariant): List[ShaderSourceKey] =

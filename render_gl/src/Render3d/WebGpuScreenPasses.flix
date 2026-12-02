@@ -27,11 +27,11 @@ pub mod Render3d.WebGpuScreenPasses {
     /// 描き先 1 つの mask の絵 2 枚と大きさ（a が仕上がり）。values = SsaoValues の buffer（pass ごとに 1 つ・dir と target が違う）。
     pub type alias Masks = { width = Int32, height = Int32, a = Texture, b = Texture, values = Vector[Buffer] }
 
-    /// 描き手が持つ物。layout = group 0（SsaoValues・奥行きの絵・mask）・copyLayout = 写しの pass の group 0（CopyValues・場面の色・場面の深度）・modules = 種類ごとの shader module（ぼかしは 1 つ・字が無ければ None で、その pass は白で消すだけ）・
+    /// 描き手が持つ物。layout = group 0（SsaoValues・奥行きの絵・mask）・copyLayout = 写しの pass の group 0（CopyValues・場面の色・場面の深度）・copyLayoutMs = その標本つきの深度の版・modules = 種類ごとの shader module（ぼかしは 1 つ・字が無ければ None で、その pass は白で消すだけ）・
     /// pipelines = (種類, 描き先の形式の番号) → pipeline・masks = 描き先の鍵 → mask の絵・cpu = SsaoValues を詰める入れ物・
     /// blankMask = mask を読まない pass の代わりの絵。
     pub type alias ScreenPasses = {
-        gpu = WebGpu, layout = BindGroupLayout, copyLayout = BindGroupLayout, vertexModule = ShaderModule, modules = Ref[Map[String, Option[ShaderModule]], Static],
+        gpu = WebGpu, layout = BindGroupLayout, copyLayout = BindGroupLayout, copyLayoutMs = BindGroupLayout, vertexModule = ShaderModule, modules = Ref[Map[String, Option[ShaderModule]], Static],
         shaders = Render3d.ShaderLibrary.ShaderSources,
         pipelines = Ref[Map[String, RenderPipeline], Static], masks = Ref[Map[(Int32, Int32), Masks], Static], cpu = ByteBuffer, blankMask = Texture,
         groups = Ref[List[BindGroup], Static]
@@ -45,12 +45,15 @@ pub mod Render3d.WebGpuScreenPasses {
         let copyDesc = new BindGroupLayoutDesc("fge scene3d opaque copy");
         discard copyDesc.buffer(0, ShaderStage.FRAGMENT, BufferBindingType.UNIFORM);
         discard copyDesc.texture(1, ShaderStage.FRAGMENT, TextureSampleType.UNFILTERABLE_FLOAT).texture(2, ShaderStage.FRAGMENT, TextureSampleType.DEPTH);
+        let copyDescMs = new BindGroupLayoutDesc("fge scene3d opaque copy ms");
+        discard copyDescMs.buffer(0, ShaderStage.FRAGMENT, BufferBindingType.UNIFORM);
+        discard copyDescMs.texture(1, ShaderStage.FRAGMENT, TextureSampleType.UNFILTERABLE_FLOAT).multisampledTexture(2, ShaderStage.FRAGMENT, TextureSampleType.DEPTH);
         let blank = gpu.createTexture("fge scene3d screen blank", 1, 1, TextureFormat.R8_UNORM, Int32.bitwiseOr(TextureUsage.TEXTURE_BINDING, TextureUsage.COPY_DST), 1, 1);
         let white = ByteBuffer.allocateDirect(4);
         discard white.put(0, -1i8);
         // WhyNot: 代わりの絵を 0 のままにしない — mask を描けない場面の +ao の frag は代わりの絵を読み、0 だと環境の光が全部消える（GL・CPU は 1 で読む）。
         gpu.writeTexture(blank, 0, 0, 0, 1, 1, white, 0, 4);
-        { gpu = gpu, layout = gpu.createBindGroupLayout(desc), copyLayout = gpu.createBindGroupLayout(copyDesc),
+        { gpu = gpu, layout = gpu.createBindGroupLayout(desc), copyLayout = gpu.createBindGroupLayout(copyDesc), copyLayoutMs = gpu.createBindGroupLayout(copyDescMs),
           vertexModule = gpu.createShaderModule("fge scene3d screen vs", Render3d.ShaderLibrary.wgslOrBug(shaders, Render3d.ShaderSourceKey.SkyVertex)), shaders = shaders,
           modules = Ref.fresh(Static, Map.empty()), pipelines = Ref.fresh(Static, Map.empty()), masks = Ref.fresh(Static, Map.empty()),
           cpu = ByteBuffer.allocateDirect(Render3d.ScreenPasses.valueBytes()).order(ByteOrder.LITTLE_ENDIAN), blankMask = blank,
@@ -208,19 +211,20 @@ pub mod Render3d.WebGpuScreenPasses {
         sp#vertexModule.release();
         sp#layout.release();
         sp#copyLayout.release();
+        sp#copyLayoutMs.release();
         sp#blankMask.destroy()
 
     // ── 不透明の写し ──
 
     /// 場面の描き先 1 つの写しの作業の絵。texture = RGBA16F の写し（rgb = 色・a = 目からの直線の距離）・frame = 写しを読む材質の矩形（x・上からの y・幅・高さ）の buffer・
     /// values = 写しの pass の CopyValues の buffer・group = 写しの pass の group 0（描き先の色と深度を読む。描き先と同じ寿命）。
-    /// 写しの元になる描き先（標本なし）の大きさと色と深度。
-    pub type alias CopySource = { width = Int32, height = Int32, color = Texture, depth = Texture }
+    /// 写しの元になる描き先の大きさと色と深度。color = 1 標本の色（標本つきの描き先は resolve の先）・depth = 深度（multisampled なら標本つき）。
+    pub type alias CopySource = { width = Int32, height = Int32, color = Texture, depth = Texture, multisampled = Bool }
 
     pub type alias OpaqueCopyTargets = { texture = Texture, frame = Buffer, values = Buffer, group = BindGroup }
 
-    /// 場面の描き先 target の不透明の写しを作れるか（標本つきの描き先は色と深度が標本つきで、写しの pass が読めない・奥行きの書き出しの R32Float の描き先は写さない）。
-    pub def canCopy(samples: Int32, format: RenderTarget.Format): Bool = samples <= 1 and format != RenderTarget.Format.R32Float
+    /// 場面の描き先の形式 format で不透明の写しを作れるか（奥行きの書き出しの R32Float の描き先は写さない）。標本つきの描き先は標本つきの奥行きを標本 0 で読む。
+    pub def canCopy(format: RenderTarget.Format): Bool = format != RenderTarget.Format.R32Float
 
     def uniformUsage(): Int32 = Int32.bitwiseOr(BufferUsage.UNIFORM, BufferUsage.COPY_DST)
 
@@ -236,12 +240,14 @@ pub mod Render3d.WebGpuScreenPasses {
                 let data = sp#cpu;
                 discard data.putFloat(0, 0.0f32).putFloat(4, 0.0f32).putFloat(8, Int32.toFloat32(target#width)).putFloat(12, Int32.toFloat32(target#height));
                 sp#gpu.writeBuffer(frame, 0i64, data, 0, 16);
-                let desc = new BindGroupDesc("fge scene3d opaque copy", sp#copyLayout);
+                let desc = new BindGroupDesc("fge scene3d opaque copy", copyLayoutOf(sp, target#multisampled));
                 discard desc.buffer(0, values, 0i64, Int32.toInt64(Render3d.OpaqueCopyPass.valueBytes())).textureView(1, target#color.defaultView()).textureView(2, target#depth.defaultView());
                 let made = { texture = texture, frame = frame, values = values, group = sp#gpu.createBindGroup(desc) };
                 Ref.put(Some(made), holder);
                 made
         }
+
+    def copyLayoutOf(sp: ScreenPasses, multisampled: Bool): BindGroupLayout = if (multisampled) sp#copyLayoutMs else sp#copyLayout
 
     /// 描き先の写しの作業の絵を手放す（描き先を捨てる時）。
     pub def destroyCopy(holder: Ref[Option[OpaqueCopyTargets], Static]): Unit \ IO =
@@ -254,9 +260,9 @@ pub mod Render3d.WebGpuScreenPasses {
         Ref.put(None, holder)
 
     /// 場面の描き先 target の色と深度から写し（RGBA16F・rgb = 色・a = 目からの直線の距離）を作る pass を積み、写しの束ね先を返す（frag の字が無ければ None）。
-    /// proj = 場面の射影の行列（列優先 16 個）。target は標本なし（canCopy）。写しの行は上が 0・矩形は描き先の全面。
+    /// proj = 場面の射影の行列（列優先 16 個）。標本つきの描き先は、呼ぶ前の pass が色を resolve の先へ書き終えている前提（Render3d.WebGpuRenderer.Internal.Encode）。写しの行は上が 0・矩形は描き先の全面。
     pub def encodeOpaqueCopy(sp: ScreenPasses, host: Render3d.WebGpuRenderer.Host, holder: Ref[Option[OpaqueCopyTargets], Static], target: CopySource, proj: Array[Float32, Static]): Option[Render3d.WebGpuMaterials.CopyBinding] \ IO =
-        copyPipelineOf(sp) |> Option.map(pipeline -> {
+        copyPipelineOf(sp, target#multisampled) |> Option.map(pipeline -> {
             let copy = copyTargetsOf(sp, holder, target);
             let data = sp#cpu;
             discard data.putFloat(0, Array.get(0, proj)).putFloat(4, Array.get(5, proj)).putFloat(8, Array.get(10, proj)).putFloat(12, Array.get(14, proj));
@@ -277,14 +283,15 @@ pub mod Render3d.WebGpuScreenPasses {
             { view = view, frame = copy#frame }
         })
 
-    /// 写しの pass の pipeline（無ければ作る。frag の字が無ければ None）。
-    def copyPipelineOf(sp: ScreenPasses): Option[RenderPipeline] \ IO =
-        let key = "opaque-copy";
+    /// 写しの pass の pipeline（標本つきの奥行きを読む版か・無ければ作る。frag の字が無ければ None）。
+    def copyPipelineOf(sp: ScreenPasses, multisampled: Bool): Option[RenderPipeline] \ IO =
+        let key = if (multisampled) "opaque-copy-ms" else "opaque-copy";
+        let kind = if (multisampled) ScreenPassKind.OpaqueCopyMs else ScreenPassKind.OpaqueCopy;
         match Map.get(key, Ref.get(sp#pipelines)) {
             case Some(p) => Some(p)
-            case None => moduleOf(sp, ScreenPassKind.OpaqueCopy) |> Option.map(fragment -> {
+            case None => moduleOf(sp, kind) |> Option.map(fragment -> {
                 let desc = new RenderPipelineDesc("fge scene3d " + key);
-                discard desc.bindGroupLayout(sp#copyLayout);
+                discard desc.bindGroupLayout(copyLayoutOf(sp, multisampled));
                 discard desc.vertex(sp#vertexModule, "vs_main").fragment(fragment, "fs_main");
                 discard desc.colorTarget(TextureFormat.RGBA16_FLOAT);
                 let made = sp#gpu.createRenderPipeline(desc);
