@@ -30,7 +30,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
             Render3d.InstanceValues.numberMultiMesh(out, scratch, Int32.maxValue(), next, multiCarry, Array.get(0, gen)), plan);
         let tables = tablesOf(r, host);
         let ctx = Render3d.SceneList.withCarriedCopyOf(carried, contextWith(tables, source, numbered#cmd#scene));
-        (buildScenePasses(ctx, numbered), Render3d.ShadowMaps.withContentKeys(out, Render3d.ShadowMaps.buildPasses(ctx, uses, numbered)), { data = raw, bytes = bytes })
+        (buildScenePasses(ctx, numbered), Render3d.ShadowMaps.withContentKeys(out, ctx#naming#source#textureOf, Render3d.ShadowMaps.buildPasses(ctx, uses, numbered)), { data = raw, bytes = bytes })
 
     /// bytes を書ける 1 体ごとの値の CPU の入れ物（足りなければ要る大きさか倍の大きい方へ作り直す）。
     pub def cpuInstancesFor(r: Renderer, bytes: Int32): ByteBuffer \ IO =

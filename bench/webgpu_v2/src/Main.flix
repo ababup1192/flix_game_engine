@@ -510,25 +510,37 @@ mod V2Main {
 
     def carryFrames(): Int32 = 60
 
-    /// 持ち越す・持ち越さない（試しの旗と同じ。Render3d.GpuSpans.isShadowCacheOff）で 1 コマずつ描いて読む。
-    def carryRun(off: Bool, shoot: Case -> ByteBuffer \ IO): List[ByteBuffer] \ IO =
+    /// 持ち越す・持ち越さない（試しの旗と同じ。Render3d.GpuSpans.isShadowCacheOff）で 1 コマずつ描いて読む。skipped = 描き手が影の pass を省いた数の合計を取り出す関数。
+    def carryRun(off: Bool, shoot: Case -> ByteBuffer \ IO, skipped: Unit -> Int32 \ IO): (List[ByteBuffer], Int32) \ IO =
         if (off) discard System.setProperty("fge.shadowCacheOff", "1") else discard System.clearProperty("fge.shadowCacheOff");
-        List.range(0, carryFrames()) |> List.map(i -> shoot(carryFrame(i)))
+        discard skipped();
+        let shots = List.range(0, carryFrames()) |> List.map(i -> shoot(carryFrame(i)));
+        (shots, skipped())
 
     /// 持ち越した 60 コマが、毎コマ全部描いた 60 コマと 1 画素も違わないか（GL と WebGPU の両方）。
     def carryCheck(session: GlOffscreen.Session, paint: WebGpuPaint.Paint, fonts: RenderPaint.Fonts, width: Int32, height: Int32): Bool \ IO =
         let shootGlOnce = (c: Case) -> { GlOffscreen.handle(session, () -> drawFrame(c)); let b = GlOffscreen.freshBuffer(session); GlOffscreen.readRgba(session, b); b };
         let shootGpuOnce = (c: Case) -> { handle(paint, fonts, () -> drawFrame(c)); let b = ByteBuffer.allocateDirect(width * height * 4); WebGpuPaint.readFrame(paint, b); b };
-        let glCarried = carryRun(false, shootGlOnce);
-        let glFull = carryRun(true, shootGlOnce);
-        let gpuCarried = carryRun(false, shootGpuOnce);
-        let gpuFull = carryRun(true, shootGpuOnce);
+        GlOffscreen.setDiagnosticsEnabled(session, true);
+        WebGpuPaint.setDiagnosticsEnabled(paint, true);
+        let glSkipped = () -> GlOffscreen.takeScene3dCounts(session)#shadowPassesSkipped;
+        let gpuSkipped = () -> WebGpuPaint.consumeDiagnostics(paint)#scene3dCounts#shadowPassesSkipped;
+        let (glCarried, glCarriedSkips) = carryRun(false, shootGlOnce, glSkipped);
+        let (glFull, glFullSkips) = carryRun(true, shootGlOnce, glSkipped);
+        let (gpuCarried, gpuCarriedSkips) = carryRun(false, shootGpuOnce, gpuSkipped);
+        let (gpuFull, gpuFullSkips) = carryRun(true, shootGpuOnce, gpuSkipped);
         discard System.clearProperty("fge.shadowCacheOff");
+        GlOffscreen.setDiagnosticsEnabled(session, false);
+        WebGpuPaint.setDiagnosticsEnabled(paint, false);
         let differs = (xs: List[ByteBuffer], ys: List[ByteBuffer]) -> List.zip(xs, ys) |> List.mapWithIndex((i, p) -> (i, diffOf(fst(p), snd(p), width * height)#pixels)) |> List.filter(r -> snd(r) > 0);
         let glBad = differs(glCarried, glFull);
         let gpuBad = differs(gpuCarried, gpuFull);
-        println("[webgpu-v2] carry  ${if (List.isEmpty(glBad) and List.isEmpty(gpuBad)) "OK" else "NG"}  持ち越した ${Int32.toString(carryFrames())} コマと毎コマ描いた物の違う画素: GL ${Int32.toString(List.length(glBad))} コマ・WebGPU ${Int32.toString(List.length(gpuBad))} コマ");
-        List.isEmpty(glBad) and List.isEmpty(gpuBad)
+        // 持ち越す回で省いた面が 1 つも無ければ、比べは持ち越しの道を通っていない（空振り）。切った回で省いたら旗が効いていない。
+        let skipsOk = glCarriedSkips > 0 and gpuCarriedSkips > 0 and glFullSkips == 0 and gpuFullSkips == 0;
+        let ok = List.isEmpty(glBad) and List.isEmpty(gpuBad) and skipsOk;
+        println("[webgpu-v2] carry  ${if (ok) "OK" else "NG"}  持ち越した ${Int32.toString(carryFrames())} コマと毎コマ描いた物の違う画素: GL ${Int32.toString(List.length(glBad))} コマ・WebGPU ${Int32.toString(List.length(gpuBad))} コマ"
+            + "・省いた面（持ち越す回 / 切った回）: GL ${Int32.toString(glCarriedSkips)} / ${Int32.toString(glFullSkips)}・WebGPU ${Int32.toString(gpuCarriedSkips)} / ${Int32.toString(gpuFullSkips)}");
+        ok
 
     /// 2 枚の差: 違う画素の数・成分の差の最大（0〜255）・差が 2 以上の画素の数。
     type alias Diff = { pixels = Int32, maxDelta = Int32, overOne = Int32 }
@@ -593,7 +605,10 @@ mod V2Main {
             case Ok(opened) => GlOffscreen.withHistoryKept(opened)
             case Err(why)   => bug!("GL を開けない: ${why}")
         };
-        let outcome = run { compareAndTime(config, kit, session, width, height) } with WebGpuDevice.runDawn;
+        // V2_ONLY=carry は影の持ち越しの比べ（carry の行）だけを流す（make shadow-carry-check）。ほかの場面の比べと時間は測らない。
+        let carryOnly = Object.toOption(System.getenv("V2_ONLY")) == Some("carry");
+        let outcome = if (carryOnly) run { carryOnlyRun(config, session, width, height) } with WebGpuDevice.runDawn
+                      else run { compareAndTime(config, kit, session, width, height) } with WebGpuDevice.runDawn;
         GlOffscreen.close(session);
         let ok = match outcome {
             case Ok(passed) => passed
@@ -627,6 +642,19 @@ mod V2Main {
                 println("[webgpu-v2] 標本の位置の確かめ（記録）: GL の slant2dMsaa と、WebGPU の slant2dMsaaFlip を上下に裏返した絵の差 ${Int32.toString(probe#pixels)} px"
                     + "・±2 以上 ${Int32.toString(probe#overOne)} px・max ±${Int32.toString(probe#maxDelta)}")
             case _ => ()
+        }
+
+    def carryOnlyRun(config: GameEngine.EngineConfig, session: GlOffscreen.Session, width: Int32, height: Int32): Result[String, Bool] \ IO + WebGpuDevice =
+        match WebGpuDevice.requestDevice() {
+            case Err(why) => Err(why)
+            case Ok(gpu)  =>
+                let paint = WebGpuPaint.create(gpu, { designWidth = config#designWidth, designHeight = config#designHeight, clearColor = config#clearColor,
+                                                      width = width, height = height, scene3d = Render3d.WebGpuRenderer.makeScenes });
+                let fonts = LwjglLayer.Internal.WebGpuWindowLayer.V1Assets.loadAll(paint, config);
+                let ok = carryCheck(session, paint, fonts, width, height) and gpu.errorCount() == 0;
+                WebGpuPaint.release(paint);
+                gpu.destroy();
+                Ok(ok)
         }
 
     def compareAndTime(config: GameEngine.EngineConfig, kit: Room.Kit, session: GlOffscreen.Session, width: Int32, height: Int32): Result[String, Bool] \ IO + WebGpuDevice =

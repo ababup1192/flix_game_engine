@@ -471,10 +471,12 @@ mod Render3d {
     def shadowPassesOf(planner: Render3d.ScenePlan.Planner, table: Render3d.ShadowMaps.Table, gen: Int64, values: Option[FloatBuffer],
                        contexts: List[Render3d.SceneList.Context], numbered: List[Render3d.ScenePlan.ScenePlan[MeshBatch]]): List[List[Render3d.ShadowMaps.ShadowPass]] \ IO =
         let shadowUses = Render3d.ShadowMaps.assign(planner, table, gen, List.map(plan -> plan#shadowPlans, numbered));
-        let built = List.zipWith((ctxUses, plan) -> Render3d.ShadowMaps.buildPasses(fst(ctxUses), snd(ctxUses), plan), List.zip(contexts, shadowUses), numbered);
         // 描く物が 1 体も無い prepare は値の入れ物が無い。鍵が読む物の数も 0 なので、空の入れ物を渡す。
         let out = Option.getWithDefault(FloatBuffer.allocate(0), values);
-        built |> List.map(Render3d.ShadowMaps.withContentKeys(out))
+        List.zipWith((ctxUses, plan) -> {
+            let ctx = fst(ctxUses);
+            Render3d.ShadowMaps.withContentKeys(out, ctx#naming#source#textureOf, Render3d.ShadowMaps.buildPasses(ctx, snd(ctxUses), plan))
+        }, List.zip(contexts, shadowUses), numbered)
 
     /// 場面 cmd を 2D の並びへ出す形にする。Design の場面はここで描き先へ描き、designCount（このコマの Design の場面の数）を 1 つ進める。
     def sceneItemOf(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,

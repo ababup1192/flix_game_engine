@@ -50,6 +50,7 @@
     {"id": "gl-capture-check", "about": "既定の場面を WebGPU で 2 回撮り SHA を比べ、機械の基準とも比べる（SCENES=<名前> で絞れる）", "make": "gl-capture-check", "select": "package", "gui": true, "runs": ["release"], "time": "3m"},
     {"id": "smoke-devtools", "about": "DEBUG 起動の開発の道具（rpg-starter と App）", "make": "smoke-devtools", "select": "package", "gui": true, "runs": ["release"], "time": "?"},
     {"id": "webgpu-v1-check-web", "writes": ["build/web-load-check/rpg-starter", "build/webgpu_v1"], "solo": true, "about": "ブラウザで撮って WebGPU の絵を比べる", "make": "webgpu-v1-check-web", "select": "package", "gui": true, "runs": ["release"], "time": "1m41s"},
+    {"id": "shadow-carry-check", "writes": ["build/shadow-carry-check.log", "bench/webgpu_v2/build"], "input": {"prefixes": ["render_gl/src/Render3d/ShadowMaps.flix", "render_gl/src/Render3d/Shadow.flix", "render_gl/src/Render3d/WebGpuShadows.flix", "render_gl/src/Render3d/GlShadowCache.flix", "render_gl/src/Render3d/WebGpuShadowCache.flix", "bench/webgpu_v2/"]}, "about": "点光源の影の面の持ち越し: 60 コマ（カメラ移動・灯りの選びの入れ替わり・動く物・2 場面）を持ち越した絵と毎コマ全部描いた絵で GL・WebGPU とも 0 px で、持ち越す回に省いた面があり切った回に無いか（bench/webgpu_v2 の carry の行だけ）", "make": "shadow-carry-check", "gui": true, "runs": ["manual"], "time": "50s"},
     {"id": "physics2d-same", "input": {"prefixes": ["bench/physics2d/", "engine/src/physics2d/", "engine_world/src/PhysicsWorld2d", "engine_world/src/PhysicsDoc2d", "engine_world/src/Physics2D", "engine_world/src/PhysicsMaterial", "engine_world/src/App/Internal/Physics.flix"]}, "about": "2D の物理の指紋が PC とブラウザで同じか（bench/physics2d の 4 場面・重さも出す）", "make": "physics2d-same", "gui": true, "runs": ["release"], "time": "44s"},
     {"id": "docs-sync:claude-import", "about": "CLAUDE.md が AGENTS.md を import しているか", "make": "check-docs-sync", "vars": {"ONLY": "claude-import"}, "input": {"basenames": ["CLAUDE.md", "AGENTS.md"]}, "samples": ["CLAUDE.md", "AGENTS.md"], "runs": ["precommit", "manual"], "time": "0.1s"},
     {"id": "docs-sync:rules", "about": ".claude/rules・agents-pack/rules が docs/ と一致しているか", "make": "check-docs-sync", "vars": {"ONLY": "rules"}, "input": {"anyOf": [{"prefixes": ["docs/", ".claude/rules/", "agents-pack/rules/", "go/internal/genrules/"]}]}, "samples": ["docs/x.md", ".claude/rules/x.md", "agents-pack/rules/x.md", "go/internal/genrules/x.go"], "runs": ["precommit", "manual"], "time": "0.1s"},
@@ -77,7 +78,7 @@
     {"name": "quick", "about": "作業中の軽い確かめ（根の 4 パッケージの型検査・precommit の素振り・lint の既定の束・配線の検査の全部）", "gates": ["check", "precommit-dry", "lint", "check-docs-sync"]},
     {"name": "test", "about": "パッケージのテスト全部（engine の束を配り直してから、テンプレートを含めて並列）", "gates": ["sync-engine-full", "test-release"]},
     {"name": "release", "about": "リリースの全量（make release-verify と同じ。release/verified.txt を書く）", "gates": ["release-verify"]},
-    {"name": "gui", "about": "画面を開く門（release の前に手元で。約 21 分）", "gates": ["sync-engine-full", "determinism", "gl-capture-check", "smoke-devtools", "webgpu-v1-check-web", "physics2d-same", "web-telemetry-check"]},
+    {"name": "gui", "about": "画面を開く門（release の前に手元で。約 21 分）", "gates": ["sync-engine-full", "determinism", "gl-capture-check", "smoke-devtools", "webgpu-v1-check-web", "shadow-carry-check", "physics2d-same", "web-telemetry-check"]},
     {"name": "affected", "about": "差分から選んで流す（bin/fge test-select の答え。案 A: パッケージの単位・plans/test-selection.md の 11 節）", "select": true}
   ],
   "packages": [

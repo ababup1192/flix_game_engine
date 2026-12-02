@@ -126,16 +126,27 @@ mod Render3d.TestShadowMaps {
         let placed = blocksOf(ShadowMaps.placeLights(table, 1i64, key, atlas)) |> List.map(snd);
         Assert.assertEq(expected = 2, List.length(List.distinct(placed)))
 
-    /// 作り直した描き先は、前に描いた中身の鍵を忘れる。
+    /// 塊が全部埋まっている時に新しい灯りが来ても、今のコマの灯りの塊は奪わない（来た灯りの数が上限の時は、前の灯りの塊を使い回す）。
     @Test
-    def testRecreatedTargetForgetsLayerKeys(): Unit \ {Assert, IO} =
-        let log = Ref.fresh(Static, Nil);
+    def testFullBlocksAreReusedByNewLights(): Unit \ {Assert, IO} =
+        let atlas = twoLampAtlas();
+        let capacity = ShadowMaps.layerCountOfAtlas(atlas) / ShadowMaps.facesPerLight();
         let table = ShadowMaps.fresh();
-        let key = ShadowMaps.atlasKeyOf(32, 12, 0);
-        discard ShadowMaps.ensure(table, recordingAllocator(log), 1i64, key);
-        ShadowMaps.noteLayerWritten(table, key, 3, Some("a"));
-        let held = ShadowMaps.isLayerCurrent(table, key, 3, Some("a"));
-        discard ShadowMaps.sweep(table, recordingAllocator(log), 2i64 + Render3d.idleTargetFrames());
-        discard ShadowMaps.ensure(table, recordingAllocator(log), 3i64 + Render3d.idleTargetFrames(), key);
-        Assert.assertEq(expected = (true, false), (held, ShadowMaps.isLayerCurrent(table, key, 3, Some("a"))))
+        let key = ShadowMaps.atlasKeyOf(atlas#tileSize, ShadowMaps.layerCountOfAtlas(atlas), 0);
+        discard ShadowMaps.placeLights(table, 1i64, key, atlas);
+        let moved = { lights = atlas#lights |> List.map(l -> { position = { x = l#position#x + 5.0 | l#position } | l }) | atlas };
+        let blocks = blocksOf(ShadowMaps.placeLights(table, 2i64, key, moved)) |> List.map(snd);
+        Assert.assertEq(expected = (2, true), (List.length(List.distinct(blocks)), List.forAll(b -> b >= 0 and b < capacity, blocks)))
+
+    /// 離れて戻った灯りは、その間に塊を取られていなければ同じ塊へ戻る。
+    @Test
+    def testReturningLightKeepsItsBlockWhenFree(): Unit \ {Assert, IO} =
+        let atlas = twoLampAtlas();
+        let table = ShadowMaps.fresh();
+        let key = ShadowMaps.atlasKeyOf(atlas#tileSize, ShadowMaps.layerCountOfAtlas(atlas), 0);
+        let first = blocksOf(ShadowMaps.placeLights(table, 1i64, key, atlas)) |> Sort.sortStable;
+        let alone = { lights = List.take(1, atlas#lights) | atlas };
+        discard ShadowMaps.placeLights(table, 2i64, key, alone);
+        let back = blocksOf(ShadowMaps.placeLights(table, 3i64, key, atlas)) |> Sort.sortStable;
+        Assert.assertEq(expected = first, back)
 }

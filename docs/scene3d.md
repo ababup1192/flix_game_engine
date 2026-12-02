@@ -121,7 +121,7 @@ let scene = { pointLights = lamps | Scene3d.scene(camera, size) }
     |> Scene3d.withPointShadows({ maxShadowedLights = 2 | Scene3d.pointShadowMap() });
 ```
 
-光から見た 6 方向（+X・−X・+Y・−Y・+Z・−Z）の深度を 1 枚の絵（atlas）に並べ、受ける点が落ちる方向の面を引く（Unity・Unreal の Shadow Atlas・Bevy の PointLightShadowMap）。
+光から見た 6 方向（+X・−X・+Y・−Y・+Z・−Z）の深度を、1 面 = 1 layer の 2d-array（GPU。CPU の描き手は 1 枚の絵に並べる。以降も atlas と呼ぶ）に描き、受ける点が落ちる方向の面を引く（Unity・Unreal の Shadow Atlas・Bevy の PointLightShadowMap）。
 GL・WebGPU・CPU が同じ約束（`Scene3d.PointShadows.atlasOf` の doc）で描く。
 
 | 欄 | 既定 | 意味 |
@@ -140,7 +140,7 @@ GL・WebGPU・CPU が同じ約束（`Scene3d.PointShadows.atlasOf` の doc）で
 - 影の割合は木の外で画素ごとに 1 回求め、点光源の拡散と鏡面の両方に掛ける。光が届かない点（range の外）と面が光に背を向けた点は地図を引かない
 - 面の継ぎ目は guard band（面の角を 90° より少し広く取り、PCF の周りの画素が隣の面へはみ出さない）で筋を出さない
 - 重さ: 影の地図の draw は面 6 × 灯り × 範囲に入る物（`drawCalls` の `shadowPass`・時間は `Phase.Shadows`）。PCF は (2r+1)² 回を光が届く画素だけ。
-  端末で重さを替えるなら `Scene3d.pointShadowMapFor(ctx#display#sizeClass)`（Small = 1 本・256（atlas 768 × 512）・Medium = 2 本・512・Large = 4 本・512 = `pointShadowMap()`）。
+  端末で重さを替えるなら `Scene3d.pointShadowMapFor(ctx#display#sizeClass)`（Small = 1 本・256（面 1 つ 256 × 256 の layer 6 枚）・Medium = 2 本・512・Large = 4 本・512 = `pointShadowMap()`）。
   太陽の影も `Scene3d.directionalShadowFor(ctx#display#sizeClass)`（Small = 1024・Medium と Large = 2048 = `directionalShadow()`）。どちらも `{ .. | }` で欄を替えてよい
 - 既定（`pointShadows = None`）は今までの絵と同じ（GPU のシェーダーの字も同じ）。影つきの場面だけ別のプログラム（`+ps`）を組む
 - 点光源の影と `Physical` の場面は、その場面が初めて出たコマに変種のプログラム（`+ps`・`+pu`）を組む（そのコマが重い）。先に組むなら `App.withPreload3d` の `variants` に `Scene3d.preloadVariantOf(場面)` を渡す（「初めて出る物を先に上げる」）
@@ -657,7 +657,12 @@ let town = Scene3d.staticGroup("town", buildings |> List.map(b -> (b#id, b#insta
 - **影の地図も持ち越す**（Unity HDRP の cached shadow・Unreal の動く光の影の持ち越しと同じ形。書き方は変えない）。GPU の描き手（GL・WebGPU）は、影の地図ごと（太陽・スポットの地図 1 枚・点光源の atlas の面 1 つ）に
   集まりの物だけを描いた深度を控え、毎コマ控えを地図へ写してから、動く物（instances・MultiMesh・影を落とすビルボード）だけを上に描く。
   控えを描き直すのは光の行列か集まりが替わったコマだけ（点光源が動いた・太陽の向きを変えた・集まりを作り直した）。深度は小さい方が残るので絵は控えない時と同じ。
-  CPU の描き手（描き出し）は控えない。効き目と描き直しの数は `scene3dCounts#shadowMapsReused`・`shadowMapsRedrawn`（[performance.md](performance.md) の §11）
+  CPU の描き手（描き出し）は控えない。効き目と描き直しの数は `scene3dCounts#shadowMapsReused`・`shadowMapsRedrawn`（[performance.md](performance.md) の §11）。
+  **点光源の面はもう 1 段、面ごとに持ち越す**: 面（layer）に最後に描いた中身の鍵（光の行列・集まりの識別・動く物の world と姿勢の行・形の中身・板の絵の版と板の値）と同じなら、その面の pass 自体を積まない。
+  灯りが動かず、動く物が面の中で動かないコマは 6 面とも省ける。灯りの並びが入れ替わっても、同じ灯り（位置・range・near・far）は同じ layer の塊に描くので鍵が保たれる。
+  骨つきの物・動く物と板が 512 を超える面・絵が見つからない板やレンダーターゲットの絵の板が入る面・一部の行を描けなかった面は鍵を控えず、毎コマ描く。
+  積んだ面と省いた面の数は `scene3dCounts#shadowPasses`・`shadowPassesSkipped`。省いた数が増えないなら、灯りか動く物の値が毎コマ変わっている。
+  切って比べるのは PC が `FLIX_GE_SHADOW_CACHE=off`・ブラウザが `?fge=shadowcache-off`（engine のリポの試しの旗）
 - 置いた物が 2,000 個を超え groups の無い場面が約 2 秒（120 場面）続くと、1 回だけ「動かない物は staticGroup に」と知らせる
 - 場面の draw call が 300 を超え、その半分超が形の違い（`batchBreaks#mesh`）で分かれた場面が約 2 秒（120 場面）続くと、1 回だけ「動かない物は staticGroup に・絵つきの小物は tint をそろえる」と知らせる
 - **点光源の影と使う時は、集まりを区画（街区・部屋）ごとに分ける。** 持ち越した集まりの影の行は光の視錐台で間引かず、影を落とす灯り 1 本 × 面 6 つごとに集まりの全部の物を描く。

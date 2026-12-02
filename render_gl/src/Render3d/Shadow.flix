@@ -33,9 +33,10 @@ mod Render3d.Shadow {
                           passes: List[(List[ShadowPass], List[Render3d.GlStatic.CarriedDraw])]): List[SceneShadows] \ IO =
         let shadows = passes |> List.map(pc -> {
             let (scenePasses, carried) = pc;
+            let carriedKey = Render3d.GlStatic.keyOfCarried(carried);
             let casts = scenePasses |> List.filterMap(pass -> shadowTarget(gl, state, gen, pass#map#key) |> Option.map(target -> {
                 measure(Render3d.GpuSpans.shadowSpanOf(pass#map#sampling), () ->
-                    renderShadowMap(gl, state, gen, target, pass, { carried = carried, restore = instanceTexture }));
+                    renderShadowMap(gl, state, gen, target, pass, { carried = carried, restore = instanceTexture, carriedKey = carriedKey }));
                 castOf(target, pass#map#sampling)
             }));
             { spot = List.findMap(spotOf, casts), sun = List.findMap(sunOf, casts), point = List.findMap(pointOf, casts) }
@@ -88,7 +89,7 @@ mod Render3d.Shadow {
         { create = key -> {
               count(counts, Counter.TargetRebuilds, 1);
               let layers = Render3d.ShadowMaps.layerCountOf(key);
-              let made = if (layers > 0) createLayeredShadowTarget(gl, fst(Render3d.ShadowMaps.extentOf(key)), layers)
+              let made = if (layers > 0) createLayeredShadowTarget(gl, state, fst(Render3d.ShadowMaps.extentOf(key)), layers)
                          else createShadowTarget(gl, Render3d.ShadowMaps.extentOf(key));
               Ref.put(Map.insert(key, made, Ref.get(shadowTargetsRef)), shadowTargetsRef)
           },
@@ -126,7 +127,7 @@ mod Render3d.Shadow {
 
     /// layers 枚の深度を持つ 2d-array だけを付けた FBO を作る（点光源の影の atlas。作った FBO は bind したまま。layer 0 を付けてあり、描く前に面ごとに付け直す）。
     // WhyNot: layer ごとに FBO を作らない — 面の数ぶん FBO が増え、寿命の表が捨てる時の数も増える。付け直しは pass ごとの 1 回で足りる。
-    def createLayeredShadowTarget(gl: GlContext, size: Int32, layers: Int32): ShadowTarget \ IO =
+    def createLayeredShadowTarget(gl: GlContext, state: State, size: Int32, layers: Int32): ShadowTarget \ IO =
         gl.activeTexture(GlConst.TEXTURE0 + pointShadowTextureUnit());
         let tex = gl.createTexture();
         gl.bindTexture(GlConst.TEXTURE_2D_ARRAY, tex);
@@ -136,7 +137,7 @@ mod Render3d.Shadow {
         gl.texParameteri(GlConst.TEXTURE_2D_ARRAY, GlConst.TEXTURE_WRAP_S, GlConst.CLAMP_TO_EDGE);
         gl.texParameteri(GlConst.TEXTURE_2D_ARRAY, GlConst.TEXTURE_WRAP_T, GlConst.CLAMP_TO_EDGE);
         gl.texParameteri(GlConst.TEXTURE_2D_ARRAY, GlConst.TEXTURE_COMPARE_MODE, GlConst.NONE);
-        gl.bindTexture(GlConst.TEXTURE_2D_ARRAY, 0);
+        bindBlankPointShadow(gl, state);
         gl.activeTexture(GlConst.TEXTURE0);
         let fbo = gl.createFramebuffer();
         gl.bindFramebuffer(GlConst.FRAMEBUFFER, fbo);
@@ -156,22 +157,15 @@ mod Render3d.Shadow {
     /// 集まりの行は、動かない物だけの控え（Render3d.GlShadowCache）に描いて写す。鍵が前と同じなら控えを描き直さずに写すだけ。
     /// 点光源の面は、前にその layer へ描いた中身の鍵（Render3d.ShadowMaps.layerKeyOf）と同じなら、何も積まずに前の深度を使う。
     def renderShadowMap(gl: GlContext, state: State, gen: Int64, target: ShadowTarget, pass: ShadowPass,
-                        carried: { carried = List[Render3d.GlStatic.CarriedDraw], restore = Option[Int32] }): Unit \ IO =
-        let { shadowMaps = shadowMaps, counts = counts | _ } = state;
-        let layerKey = Render3d.ShadowMaps.layerKeyOf(pass, Render3d.GlStatic.keyOfCarried(carried#carried));
-        let current = pass#map#tile |> Option.exists(t -> Render3d.ShadowMaps.isLayerCurrent(shadowMaps, pass#map#key, t#layer, layerKey));
-        match pass#map#tile {
-            case Some(_) if current => Render3d.Counts.noteShadowPass(counts, true)
-            case Some(t) =>
-                Render3d.Counts.noteShadowPass(counts, false);
-                let drawn = drawShadowMap(gl, state, gen, target, pass, carried);
-                Render3d.ShadowMaps.noteLayerWritten(shadowMaps, pass#map#key, t#layer, if (drawn) layerKey else None)
-            case None    => discard drawShadowMap(gl, state, gen, target, pass, carried)
-        }
+                        carried: { carried = List[Render3d.GlStatic.CarriedDraw], restore = Option[Int32], carriedKey = String }): Unit \ IO =
+        let { shadowMaps = shadowMaps, counts = counts, statics = statics | _ } = state;
+        Render3d.ShadowMaps.withLayerCarry(shadowMaps, pass, carried#carriedKey,
+            skipped -> Render3d.Counts.noteShadowPass(counts, skipped), () -> Render3d.ShadowCacheTable.noteUsed(statics#shadowCache),
+            () -> drawShadowMap(gl, state, gen, target, pass, carried))
 
     /// 影の地図 1 枚（atlas は面 1 つ）を描く。draw を積んだら真（積まない旗・プログラムの無い時は偽）。
     def drawShadowMap(gl: GlContext, state: State, gen: Int64, target: ShadowTarget, pass: ShadowPass,
-                      carried: { carried = List[Render3d.GlStatic.CarriedDraw], restore = Option[Int32] }): Bool \ IO =
+                      carried: { carried = List[Render3d.GlStatic.CarriedDraw], restore = Option[Int32], carriedKey = String }): Bool \ IO =
         let depth = programsOf(gl, state)#depth;
         let drawable = depth#program != 0 and not Render3d.GpuSpans.skipsShadowDraws();
         let frame = { list = pass#list, lightView = matrixArray(pass#map#view), identity = matrixArray(Mat4.identity()), bound = Array#{depth#program} @ Static };
@@ -190,8 +184,7 @@ mod Render3d.Shadow {
             Array.put(depth#program, 0, frame#bound);
             drawShadowRows(gl, state, gen, frame, 0, firstBillboardRowOf(pass#list));
             if (Option.isEmpty(cached)) drawCarriedShadows(gl, state, gen, frame, carried) else ();
-            drawShadowBillboards(gl, state, frame, pass);
-            true
+            drawShadowBillboards(gl, state, frame, pass)
         }
 
     /// 深度だけを LESS で描く状態にする。
@@ -204,7 +197,7 @@ mod Render3d.Shadow {
 
     /// 持ち越した集まりの影の行を描く（今の描き先・今のプログラムのまま）。
     def drawCarriedShadows(gl: GlContext, state: State, gen: Int64, frame: ShadowFrame,
-                           carried: { carried = List[Render3d.GlStatic.CarriedDraw], restore = Option[Int32] }): Unit \ IO =
+                           carried: { carried = List[Render3d.GlStatic.CarriedDraw], restore = Option[Int32], carriedKey = String }): Unit \ IO =
         Render3d.GlStatic.withValues(gl, carried#restore, c -> {
             let shadowList = c#carried#rows#shadowList;
             drawShadowRows(gl, state, gen, { list = shadowList | frame }, 0, rowCountOf(shadowList))
@@ -225,7 +218,7 @@ mod Render3d.Shadow {
 
     /// 控え e へ動かない物だけを描く（深度を 1 で消し、控えの全体を viewport にする）。
     def drawStaticsInto(gl: GlContext, state: State, gen: Int64, e: Render3d.GlShadowCache.Entry, frame: ShadowFrame,
-                        carried: { carried = List[Render3d.GlStatic.CarriedDraw], restore = Option[Int32] }): Unit \ IO =
+                        carried: { carried = List[Render3d.GlStatic.CarriedDraw], restore = Option[Int32], carriedKey = String }): Unit \ IO =
         gl.bindFramebuffer(GlConst.FRAMEBUFFER, e#target#fbo);
         clearWholeTarget(gl, e#target);
         beginDepthOnly(gl);
@@ -242,7 +235,7 @@ mod Render3d.Shadow {
         gl.clear(GlConst.DEPTH_BUFFER_BIT)
 
     /// atlas の面 t の layer を描き先に付け、深度を 1 で消す。
-    // WhyNot: 面を消さずに前のコマの深度へ描き足さない — 持ち越さない今は毎コマ全部の面を描き直すので、残った深度は前のコマの物で影が二重になる。
+    // WhyNot: 面を消さずに前の深度へ描き足さない — 描く面は前の中身と中身が違う面で、残った深度の上に描くと前の物の影が混ざる。
     def beginLayer(gl: GlContext, target: ShadowTarget, t: Render3d.ShadowMaps.Tile): Unit \ IO =
         gl.framebufferTextureLayer(GlConst.FRAMEBUFFER, GlConst.DEPTH_ATTACHMENT, target#tex, 0, t#layer);
         gl.viewport(0, 0, t#size, t#size);
@@ -255,12 +248,14 @@ mod Render3d.Shadow {
     /// uDepthOut = 1 で、絵の α < 0.5 の画素を捨てた後に色を出さずに返る（描き先に色は無い）。同じ絵の板の並びを 1 回の instanced draw で描く（Render3d.GlRows.drawBillboardRuns）。
     // WhyNot: 影の地図のためのビルボードのプログラムを別に組まない — 色の段を捨てる描き先で、α で捨てる所まではビルボードのプログラムと同じ。
     // WhyNot: uSunMap を描いている地図の unit へ向けたままにしない — 読まない枝でも、描き先に付けた絵を sampler が指すと WebGL2 が feedback loop と見て draw を止める。
-    def drawShadowBillboards(gl: GlContext, state: State, frame: ShadowFrame, pass: ShadowPass): Unit \ IO =
+    /// 描く板の行があるのにビルボードのプログラムが無ければ偽（描けなかった）。
+    def drawShadowBillboards(gl: GlContext, state: State, frame: ShadowFrame, pass: ShadowPass): Bool \ IO =
         let list = pass#list;
         let first = firstBillboardRowOf(list);
         let end = firstBlendedRowOf(list);
         let billboard = programsOf(gl, state)#billboard;
-        if (first >= end or billboard#program == 0) ()
+        if (first >= end) true
+        else if (billboard#program == 0) false
         else {
             let locs = billboard#locs;
             useMeshProgram(gl, billboard, frame#lightView, frame#identity);
@@ -271,7 +266,8 @@ mod Render3d.Shadow {
             put3f(gl, locs, R3dUniform.Right, RenderUtil.f32(right#x), RenderUtil.f32(right#y), RenderUtil.f32(right#z));
             put3f(gl, locs, R3dUniform.Up, 0.0f32, 1.0f32, 0.0f32);
             put1i(gl, locs, R3dUniform.RightPerBillboard, if (pass#rightPerBillboard) 1 else 0);
-            drawBillboardRuns(gl, state, list, BatchBreak.ShadowPass)
+            drawBillboardRuns(gl, state, list, BatchBreak.ShadowPass);
+            true
         }
 
     /// drawShadowRows の 1 回で行をまたいで変わらない物。bound = 今付いているプログラム（要素 1 つ）。

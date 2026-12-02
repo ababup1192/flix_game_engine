@@ -83,6 +83,16 @@ pub mod GlOffscreen {
         let SessionData.SessionData(s) = session;
         RenderPaint.lastDraw2dCounts(s#paint)
 
+    /// 診断（takeScene3dCounts の元）を集めるかを切り替える。切っている間は空の診断が返る。
+    pub def setDiagnosticsEnabled(session: Session, on: Bool): Unit \ IO =
+        let SessionData.SessionData(s) = session;
+        RenderPaint.setDiagnosticsEnabled(s#paint, on)
+
+    /// 前に取り出してから溜まった 3D の数を返して 0 に戻す（影の pass を省いた数などを比べる時に使う）。
+    pub def takeScene3dCounts(session: Session): FrameDiagnostics.Scene3dCounts \ IO =
+        let SessionData.SessionData(s) = session;
+        RenderPaint.consumeDiagnostics(s#paint)#scene3dCounts
+
     /// 文脈・塗りのコア・テクスチャ・字まで用意した物（FBO と地の色はまだ）。作れるのは prepare だけ。
     /// caps = その文脈の GL の関数表（LWJGL は糸ごとに持つので、塗る糸で付け直す）。
     enum PreparedData {

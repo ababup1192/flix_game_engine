@@ -75,4 +75,20 @@ mod Render3d.TestGlShadowCache {
         let counts = passCountsOf(sceneWith(5.0, 0.0, 0.0) :: sceneWith(5.0, 0.5, 0.0) :: Nil);
         let (drawn, skipped) = List.last(counts) |> Option.getWithDefault((0, 0));
         Assert.assertTrue(drawn >= 1 and drawn + skipped == 6)
+
+    def sceneWithBoard(withBoard: Bool): Scene3d.RenderCmd =
+        let board = Scene3d.billboard("chars", { position = { x = 0.0, y = 0.0 }, size = { x = 16.0, y = 24.0 } }, Vec3.v3(0.0, 0.0, 0.5), { x = 0.1, y = 0.2 })
+            |> Scene3d.withCastShadows(true);
+        let base = sceneOf(triangle() :: Nil);
+        let shadowed = { maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() };
+        cmdOf(Scene3d.withPointShadows(shadowed, { pointLights = lampAt(5.0) :: Nil, billboards = if (withBoard) board :: Nil else Nil | base }))
+
+    // 絵が見つからなくて描けない板の入る面は、次のコマも描き直す（描けた面だけ省く）。
+    @Test
+    def testBoardWithoutTextureIsNotCarried(): Unit \ {Assert, IO} =
+        let plain = passCountsOf(sceneWithBoard(false) :: sceneWithBoard(false) :: Nil) |> List.last |> Option.getWithDefault((0, 0));
+        let out = Ref.fresh(Static, (0, 0));
+        discard Render3d.FakeGl.stderrOf(() -> Ref.put(passCountsOf(sceneWithBoard(true) :: sceneWithBoard(true) :: Nil) |> List.last |> Option.getWithDefault((0, 0)), out));
+        let missing = Ref.get(out);
+        Assert.assertEq(expected = (true, true), (snd(plain) == 6, snd(missing) < 6 and fst(missing) >= 1))
 }

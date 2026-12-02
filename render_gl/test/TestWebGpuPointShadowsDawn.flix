@@ -2,7 +2,12 @@
 // 組まずに通すのは、Dawn のネイティブを配っていない機種と adapter が無い機械だけ（TestWgslDawn と同じ。`[scene3d-dawn] SKIP:` の行を出す）。
 // WhyNot: mod TestWebGpuPointShadowsDawn にしない — Render3d.WebGpuRenderer の Host と prepare を、2D の描き手を通さずに呼ぶ。
 mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
+    import fge.webgpu.AddressMode
+    import fge.webgpu.BindGroupDesc
     import fge.webgpu.BindGroupLayout
+    import fge.webgpu.FilterMode
+    import fge.webgpu.TextureFormat
+    import fge.webgpu.TextureUsage
     import fge.webgpu.BindGroupLayoutDesc
     import fge.webgpu.BufferBindingType
     import fge.webgpu.SamplerBindingType
@@ -117,4 +122,85 @@ mod Render3d.WebGpuRenderer.TestWebGpuPointShadowsDawn {
                 gpu.destroy();
                 Assert.assertEq(expected = 0, errors)
         }
+
+    // ── 影の面の持ち越しと板（絵の版・描けなかった板）──
+
+    /// 灯り 1 本と、影を落とす板 3 枚の場面。
+    def boardScene(): Scene3d.RenderCmd =
+        let boards = List.range(0, 3) |> List.map(i ->
+            Scene3d.billboard("chars", { position = { x = 0.0, y = 0.0 }, size = { x = 16.0, y = 24.0 } }, Vec3.v3(Int32.toFloat64(i) * 0.3, 0.0, 0.5), { x = 0.1, y = 0.2 })
+                |> Scene3d.withCastShadows(true));
+        let base = { pointLights = lamp() :: Nil, billboards = boards
+                   | Render3d.FakeGl.sceneOf(Scene3d.meshInstance(Render3d.FakeGl.plainTriangle(), Mat4.identity()) :: Nil) };
+        Render3d.FakeGl.cmdOf(Scene3d.withPointShadows({ maxShadowedLights = 1, mapSize = 32 | Scene3d.pointShadowMap() }, base))
+
+    /// 場面 cmd を同じ描き手で 2 コマ描いた時の、2 コマ目に pass を省いた面の数。versions = コマごとの板の絵の版・flipped = 絵がレンダーターゲットか・
+    /// withGroup = 板の絵の group を持つか（持たなければ板の行は描けない）。
+    def secondFrameSkipped(gpu: WebGpu, cmd: Scene3d.RenderCmd, versions: List[String], flipped: Bool, withGroup: Bool): Int32 \ IO =
+        let layout = pasteLayout(gpu);
+        let image = imageLayout(gpu);
+        let renderer = Render3d.WebGpuRenderer.create(gpu, layout, image);
+        let blank = gpu.createTexture("test board", 1, 1, TextureFormat.RGBA8_UNORM, TextureUsage.TEXTURE_BINDING, 1, 1);
+        let sampler = gpu.createSampler("test board", FilterMode.NEAREST, FilterMode.NEAREST, AddressMode.CLAMP_TO_EDGE);
+        let desc = new BindGroupDesc("test board", image);
+        discard desc.textureView(0, blank.defaultView()).sampler(1, sampler);
+        let group = gpu.createBindGroup(desc);
+        let skipped = Ref.fresh(Static, 0);
+        versions |> List.forEach(version -> {
+            let encoder = gpu.createCommandEncoder("test");
+            let registered = (_: String) -> Some({ texId = 1, width = 16.0, height = 24.0, flipped = flipped, version = version });
+            let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> checked_ecast(()),
+                               skip = (_, _) -> checked_ecast(()), textureOf = name -> checked_ecast(registered(name)), textureById = _ -> checked_ecast(None),
+                               groupById = _ -> checked_ecast(if (withGroup) Some(group) else None), stamp = (_, _) -> checked_ecast(()) };
+            discard prepare(renderer, host, dest(), cmd :: Nil);
+            gpu.submit(encoder.finish());
+            Ref.put(Render3d.WebGpuRenderer.takeCounts(renderer)#shadowPassesSkipped, skipped);
+            Render3d.WebGpuRenderer.afterSubmit(renderer)
+        });
+        Render3d.WebGpuRenderer.release(renderer);
+        Ref.get(skipped)
+
+    def withDawn(f: WebGpu -> Unit \ {Assert, IO}): Unit \ {Assert, IO} =
+        match WebGpuDevice.runDawn(() -> WebGpuDevice.requestDevice()) {
+            case Err(why) =>
+                if (isSkippable(why)) {
+                    println("[scene3d-dawn] SKIP: Dawn で開かない（${why}）");
+                    Assert.assertEq(expected = 0, 0)
+                } else
+                    Assert.assertEq(expected = "Dawn の device が開ける", why)
+            case Ok(gpu) =>
+                f(gpu);
+                gpu.destroy()
+        }
+
+    /// 板の絵の版が同じなら、板が入らない面は 2 コマ目に省かれる（全面省ける場面ではないので 6 未満・板の無い面は 1 つ以上ある）。
+    @Test
+    def testSameBoardVersionKeepsSkippingUnrelatedFaces(): Unit \ {Assert, IO} = withDawn(gpu -> {
+        let same = secondFrameSkipped(gpu, boardScene(), "1" :: "1" :: Nil, false, true);
+        Assert.assertTrue(same >= 1)
+    })
+
+    /// 板の絵の版が替わったコマは、板が入る面を描き直す（同じ版より省く面が減る）。
+    @Test
+    def testChangedBoardVersionRedrawsBoardFaces(): Unit \ {Assert, IO} = withDawn(gpu -> {
+        let same = secondFrameSkipped(gpu, boardScene(), "1" :: "1" :: Nil, false, true);
+        let changed = secondFrameSkipped(gpu, boardScene(), "1" :: "2" :: Nil, false, true);
+        Assert.assertTrue(changed < same)
+    })
+
+    /// レンダーターゲットの絵の板が入る面は鍵を作らず、毎コマ描く。
+    @Test
+    def testRenderTargetBoardFacesAreAlwaysDrawn(): Unit \ {Assert, IO} = withDawn(gpu -> {
+        let same = secondFrameSkipped(gpu, boardScene(), "1" :: "1" :: Nil, false, true);
+        let target = secondFrameSkipped(gpu, boardScene(), "1" :: "1" :: Nil, true, true);
+        Assert.assertTrue(target < same)
+    })
+
+    /// 板の絵の group が無くて板を描けなかった面は、次のコマに省かない（描けた時の面だけ省く）。
+    @Test
+    def testBoardsThatCouldNotBeDrawnAreNotCarried(): Unit \ {Assert, IO} = withDawn(gpu -> {
+        let drawn = secondFrameSkipped(gpu, boardScene(), "1" :: "1" :: Nil, false, true);
+        let missing = secondFrameSkipped(gpu, boardScene(), "1" :: "1" :: Nil, false, false);
+        Assert.assertTrue(missing < drawn)
+    })
 }

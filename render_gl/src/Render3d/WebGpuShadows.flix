@@ -162,21 +162,15 @@ mod Render3d.WebGpuShadows {
         let pass = staged#pass;
         let key = pass#map#key;
         discard Render3d.ShadowMaps.ensure(sh#table, allocatorOf(sh, draw#created), gen, key);
-        Map.get(key, Ref.get(sh#targets)) |> Option.forEach(target -> {
-            let layerKey = Render3d.ShadowMaps.layerKeyOf(pass, draw#carriedKey);
-            let layer = pass#map#tile |> Option.map(t -> t#layer);
-            let current = layer |> Option.exists(l -> Render3d.ShadowMaps.isLayerCurrent(sh#table, key, l, layerKey));
-            layer |> Option.forEach(_ -> draw#noteShadow(current));
-            if (current) ()
-            else {
-                encodeInto(sh, gen, draw, staged, target);
-                layer |> Option.forEach(l -> Render3d.ShadowMaps.noteLayerWritten(sh#table, key, l, if (Render3d.GpuSpans.skipsShadowDraws()) None else layerKey))
-            }
-        })
+        Map.get(key, Ref.get(sh#targets)) |> Option.forEach(target ->
+            Render3d.ShadowMaps.withLayerCarry(sh#table, pass, draw#carriedKey, draw#noteShadow, () -> Render3d.ShadowCacheTable.noteUsed(sh#cache#table),
+                () -> encodeInto(sh, gen, draw, staged, target)))
 
-    def encodeInto(sh: Shadows, gen: Int64, draw: ShadowDraw, staged: StagedShadow, target: ShadowTarget): Unit \ IO =
+    /// 影の地図の pass を積む。全部の行を描けたら真（絵の group が無い板・draw を積まない旗で描けなかった行があれば偽。Render3d.ShadowMaps.withLayerCarry は偽の面の鍵を控えない）。
+    def encodeInto(sh: Shadows, gen: Int64, draw: ShadowDraw, staged: StagedShadow, target: ShadowTarget): Bool \ IO =
         let pass = staged#pass;
         let key = pass#map#key;
+        let missed = Array#{0} @ Static;
         {
             let (view, camera, group) = match pass#map#tile {
                 case None    => (target#depth.defaultView(), target#camera, target#group)
@@ -187,7 +181,7 @@ mod Render3d.WebGpuShadows {
             let skipped = Render3d.GpuSpans.skipsShadowDraws();
             let drawCarried = (commands: RenderCommands, list: SceneList, instances: Buffer) -> {
                 commands.setVertexBuffer(1, instances, 0i64, instances.size());
-                drawRows(commands, draw#meshStore, drawerOf(sh, draw, -1, false), list, 0)
+                drawRows(commands, draw#meshStore, drawerOf(sh, draw, missed, -1, false), list, 0)
             };
             let bundleKey = ToString.toString(key) + (pass#map#tile |> Option.map(t -> ":${t#layer}") |> Option.getWithDefault(""));
             let statics = (rp: RenderPass) -> draw#carried |> List.forEach(runCarried -> runCarried(rp, bundleKey, group, drawCarried));
@@ -204,9 +198,10 @@ mod Render3d.WebGpuShadows {
             rp.setBindGroup(0, group);
             Option.forEach(g -> rp.setBindGroup(2, g), draw#poseGroup);
             rp.setVertexBuffer(1, draw#instances, 0i64, draw#instances.size());
-            if (skipped) () else drawRows(checked_cast(rp), draw#meshStore, drawerOf(sh, draw, staged#valuesBase, pass#rightPerBillboard), pass#list, draw#instanceBase);
+            if (skipped) () else drawRows(checked_cast(rp), draw#meshStore, drawerOf(sh, draw, missed, staged#valuesBase, pass#rightPerBillboard), pass#list, draw#instanceBase);
             if (skipped or Option.nonEmpty(cached)) () else statics(rp);
-            rp.end()
+            rp.end();
+            not skipped and Array.get(0, missed) == 0
         }
 
     /// 場面に持ち越した集まりがあれば、pass の地図（atlas は面）の動かない物だけの控えと、今作ったか（作った控えは中身が無い）。
@@ -273,7 +268,7 @@ mod Render3d.WebGpuShadows {
     /// 影の地図の行を形だけで描く時に pipeline を付ける関数の組（付けた pipeline の控えは組ごと・bundle は付けた物を持たずに始まる）。
     /// valuesBase = 行の values を送った位置（ビルボードの行の無い列は -1）。ビルボードの行は draw#billboard が付けて描き、次の形の行が pipeline を付け直す。
     /// rightPerBillboard = 板ごとの横の向きを行の値から読むか（Render3d.ShadowMaps.ShadowPass の欄）。
-    def drawerOf(sh: Shadows, draw: ShadowDraw, valuesBase: Int32, rightPerBillboard: Bool): Render3d.WebGpuRows.RowDrawer \ IO =
+    def drawerOf(sh: Shadows, draw: ShadowDraw, missed: Array[Int32, Static], valuesBase: Int32, rightPerBillboard: Bool): Render3d.WebGpuRows.RowDrawer \ IO =
         let bound = Ref.fresh(Static, (-1, (None: Option[Int32])));
         let bindShape = (p: RenderCommands, mesh: MeshBuffers, skin: Option[Int32]) -> {
             let k = (mesh#stride, skin);
@@ -291,7 +286,7 @@ mod Render3d.WebGpuShadows {
               Ref.put((-1, None), bound);
               valuesBase >= 0 and (draw#billboard)(p, list, row, valuesBase, rightPerBillboard)
           },
-          unbound = draw#unbound }
+          unbound = n -> { Array.put(Array.get(0, missed) + 1, 0, missed); draw#unbound(n) } }
 
     /// 光の目（world → 光の clip）と単位行列の射影と、ビルボードの板の横（pass#billboardRight）と縦（world の上）を、R3dCamera の並び（uView・uProj・uRight・uUp）で
     /// camera の buffer へ書く（uFacing は読まない）。
