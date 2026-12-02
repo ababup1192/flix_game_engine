@@ -403,7 +403,7 @@ pub mod ShaderGen {
         "    return behind >= 60000.0 ? 1000.0 : min(max(behind - view.x, 0.0) * slant, 1000.0);\n" +
         "}\n"
 
-    /// 写しの上で反射の線を辿る（映り込みを ScreenSpace にした材質が読む。歩数 16・二分 4 回・厚み 0.5 m・歩幅の伸び 1.2 倍。GLSL と WGSL と SoftRaster3d.ScreenReflections が同じ式）。
+    /// 写しの上で反射の線を辿る（映り込みを ScreenSpace にした材質が読む。歩数 16・二分 4 回・厚み 0.5 m・歩幅の伸び 1.2 倍。GLSL と WGSL と SoftRaster3d.Internal.ScreenReflections が同じ式）。
     /// 戻り = (当たった所の写しの色（画面の値）, 確からしさ)。目の空間で、写しの距離より奥へ入った所を 4 回の二分で詰める。
     // WhyNot: AST の for_ で書かない — 当たったらループを抜ける break が AST に無く、条件の式に「まだ当たっていない」を入れると詰めの前後の値の受け渡しが長くなる。
     pub def ssrSource(): String =

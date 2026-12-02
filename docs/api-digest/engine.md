@@ -2215,7 +2215,7 @@
   `pub def metalRoughWidth(materialOcclusion: Bool): Int32`
 - 3D の材質の段つきの読み。c = 読む座標（Spec の変換の後・REPEAT で 0..1 に戻す前）・levels = 段の数（1 なら段 0）。
   `pub def texMipSource(): String`
-- 写しの上で反射の線を辿る（映り込みを ScreenSpace にした材質が読む。歩数 16・二分 4 回・厚み 0.5 m・歩幅の伸び 1.2 倍。GLSL と WGSL と SoftRaster3d.ScreenReflections が同じ式）。
+- 写しの上で反射の線を辿る（映り込みを ScreenSpace にした材質が読む。歩数 16・二分 4 回・厚み 0.5 m・歩幅の伸び 1.2 倍。GLSL と WGSL と SoftRaster3d.Internal.ScreenReflections が同じ式）。
   `pub def ssrSource(): String`
 - `pub def compileBody(spec: ShaderDoc.Spec): String`
 
