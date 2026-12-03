@@ -169,6 +169,12 @@ mod TestScene3dBakedShadows {
         Assert.assertEq(expected = ("@baked-missing" :: Nil, "lid" :: Nil), (warningKeys(b, scene), frameOf(b, scene)#missing))
 
     @Test
+    def testSameNameTwiceDoesNotHideMissingObject(): Unit \ Assert + IO =
+        let b = bakedOfAll(floor() :: floorAt("lid", Mat4.translate(Vec3.v3(0.0, 1.0, 0.0))) :: Nil);
+        let scene = Scene3d.withBakedShadows(b, sceneOf(floor() :: floor() :: Nil));
+        Assert.assertEq(expected = "lid" :: Nil, frameOf(b, scene)#missing)
+
+    @Test
     def testOtherShadowSettingsMarkNothing(): Unit \ Assert + IO =
         let b = bakedOf(floor());
         let scene = { pointShadows = Some({ pcfRadius = 0 | Scene3d.pointShadowMap() }) | sceneOf(floor() :: Nil) };

@@ -4,6 +4,7 @@
 pub mod Scene3d.Internal.Baked {
     import java.math.{BigDecimal => JBigDecimal}
     import java.lang.Object
+    import java.lang.ref.WeakReference
     use Scene3d.{Instance3d, InstanceData, InstanceFields, Scene3dCmd, StaticGroup, StaticGroupData, instanceFieldsOf, staticGroupFieldsOf}
     use Util.Json.Json
     use Util.Json.Json.{JObject, JArray, JString, JNumber}
@@ -28,10 +29,12 @@ pub mod Scene3d.Internal.Baked {
     /// 読んだベイクした影。uid = 中身の鍵・textures = 絵（RGB が灯り 3 本分の「照らされる割合」・α は 1）・
     /// applied = 置いた物に当てた場面か（偽 = 点光源の影の無い場面に付けた物。描き手は使わない）・
     /// meshes = 集まりの外の置いた物の形の参照 → 名前 → 2 本目の uv をつけた形・groups = 集まりの参照 → 当てた集まり・
-    /// frames = 集まりの参照 → その集まりの動く物と地図を読む物（frameOf が毎コマ引き直さない）。
+    /// frames = 集まりの参照 → その集まりの動く物と地図を読む物（frameOf が毎コマ引き直さない）・
+    /// missing = 前に missing を求めた場面の (集まりの参照, 集まりの外の物の名前, 答え)（missingOf が同じ場面で求め直さない）。
     // WhyNot: 形と集まりを 1 つの控えに入れない — 控えは世代ごとに 2,048 組までで、置いた物が多いと集まりの鍵が押し出され、集まりを毎コマ作り直す。
     type alias Data = { uid = String, table = Table, textures = List[Texture3d.Texture3d], applied = Bool,
-                        meshes = IdentityCache.IdentityCache, groups = IdentityCache.IdentityCache, frames = IdentityCache.IdentityCache }
+                        meshes = IdentityCache.IdentityCache, groups = IdentityCache.IdentityCache, frames = IdentityCache.IdentityCache,
+                        missing = Ref[Option[(List[Object], List[String], List[String])], Static] }
 
     // WhyNot: 開いたレコードにしない — 控えと uid は読んだ JSON の中身から決まる値で、欄を 1 つ書き替えると、控えた形と uid が別の表を指す。
     enum BakedData { case BakedData(Data) }
@@ -182,7 +185,8 @@ pub mod Scene3d.Internal.Baked {
             if (List.length(textures) < needed) Err("ベイクした影の絵が足りない（灯りの channel は ${needed} 枚を要るが ${List.length(textures)} 枚）")
             else if (not sized) Err("ベイクした影の絵の大きさが JSON の ${t#atlasWidth} × ${t#atlasHeight} と違う（絵と JSON を同じベイクの物にそろえる）")
             else Ok(BakedData.BakedData({ uid = ContentHash.toHex(ContentHash.mixString(text, ContentHash.start())), table = t, textures = textures, applied = true,
-                                          meshes = IdentityCache.fresh(), groups = IdentityCache.fresh(), frames = IdentityCache.fresh() }))
+                                          meshes = IdentityCache.fresh(), groups = IdentityCache.fresh(), frames = IdentityCache.fresh(),
+                                          missing = Ref.fresh(Static, None) }))
         })
 
     // ── 灯り ──
@@ -306,29 +310,44 @@ pub mod Scene3d.Internal.Baked {
         let multis = scene#multiMeshes |> List.filterMap(mm -> MultiMesh3d.fieldsOf(mm)#bounds |> Option.map(box -> ("multiMesh", box)));
         let boards = scene#billboards |> List.map(Scene3d.billboardFieldsOf) |> List.map(boardPartOf);
         let parts = List.flatten(loose :: grouped :: boards :: Nil);
-        let known = parts |> List.sumWith(p -> p#known);
-        let objects = d#table#objects;
-        // WhyNot: 場面の名前を毎コマ全部集めない — 集まりの物の名前は集まりごとに控えた数を足すだけで、足りない時だけ名前を引く。
-        let missing = if (known >= Map.size(objects)) Nil
-            else {
-                let present = parts |> List.flatMap(p -> p#names) |> List.toSet;
-                Map.keysOf(objects) |> Set.toList |> List.filter(n -> not Set.memberOf(n, present))
-            };
+        let missing = missingOf(d, scene, parts);
         { dynamicCasters = List.append(parts |> List.flatMap(p -> p#dynamicCasters), multis), readers = parts |> List.flatMap(p -> p#readers),
           stale = parts |> List.flatMap(p -> p#stale), missing = missing, fits = fits, textured = hasTexturesIn(d, scene) }
 
-    /// 置いた物の分け。known = 控えに名前のある物の数・names = その名前。
-    type alias Part = { dynamicCasters = List[(String, Mesh3d.Bounds)], readers = List[Mesh3d.Bounds], stale = List[String], known = Int32, names = List[String] }
+    /// 控えにあるのに場面に無い名前（parts = 場面の置いた物の分け）。
+    // WhyNot: 場面の名前の Set を毎コマ作らない — 集まりの参照と集まりの外の物の名前が前に求めた時と同じなら、答えも同じ。
+    // WhyNot: 控えに名前のある物の数を足して足りるかで決めない — 同じ名前の物が 2 つあると、欠けた物があっても数が足りて見落とす。
+    // WhyNot: 一度欠けた名前を見つけた後は求め直さない — 知らせは 1 回きりで、欠けたままの場面で毎コマ名前を全部集めることになる。
+    def missingOf(d: Data, scene: Scene3dCmd, parts: List[Part]): List[String] =
+        let refs = scene#groups |> List.map(g -> unchecked_cast(g as Object));
+        let names = scene#instances |> List.map(i -> instanceFieldsOf(i)#name);
+        match unsafe IO { Ref.get(d#missing) } {
+            case Some((_, _, found)) if not List.isEmpty(found)                          => found
+            case Some((was, wasNames, found)) if isSameRefs(was, refs) and wasNames == names => found
+            case _ =>
+                let present = parts |> List.flatMap(p -> p#names) |> List.toSet;
+                let found = Map.keysOf(d#table#objects) |> Set.toList |> List.filter(n -> not Set.memberOf(n, present));
+                unsafe IO { Ref.put(Some((refs, names, found)), d#missing); found }
+        }
 
-    def noPart(): Part = { dynamicCasters = Nil, readers = Nil, stale = Nil, known = 0, names = Nil }
+    def isSameRefs(a: List[Object], b: List[Object]): Bool = match (a, b) {
+        case (x :: xs, y :: ys) => unsafe IO { new WeakReference(x).refersTo(y) } and isSameRefs(xs, ys)
+        case (Nil, Nil)         => true
+        case _                  => false
+    }
+
+    /// 置いた物の分け。names = 控えに名前のある物の名前。
+    type alias Part = { dynamicCasters = List[(String, Mesh3d.Bounds)], readers = List[Mesh3d.Bounds], stale = List[String], names = List[String] }
+
+    def noPart(): Part = { dynamicCasters = Nil, readers = Nil, stale = Nil, names = Nil }
 
     def partOf(d: Data, fits: Bool, f: InstanceFields): Part =
         let named = if (Map.memberOf(f#name, d#table#objects)) f#name :: Nil else Nil;
-        if (isBakedFields(f)) { known = List.length(named), names = named | noPart() }
+        if (isBakedFields(f)) { names = named | noPart() }
         else {
             let box = Scene3d.Internal.Instances.worldBoundsOfFields(f) |> Option.getWithDefault(everything());
             let stale = if (fits and isBakeable(f) and not List.isEmpty(named)) f#name :: Nil else Nil;
-            let base = { known = List.length(named), names = named, stale = stale | noPart() };
+            let base = { names = named, stale = stale | noPart() };
             if (Scene3d.Internal.Instances.castsShadowFields(f)) { dynamicCasters = (labelOf(d, f), box) :: Nil | base }
             else { readers = box :: Nil | base }
         }
@@ -351,7 +370,7 @@ pub mod Scene3d.Internal.Baked {
     def groupPartFresh(d: Data, fits: Bool, key: Object, g: StaticGroup): Part =
         let parts = staticGroupFieldsOf(g)#items |> List.map(kv -> partOf(d, fits, instanceFieldsOf(snd(kv))));
         let made = { dynamicCasters = parts |> List.flatMap(p -> p#dynamicCasters), readers = parts |> List.flatMap(p -> p#readers),
-                     stale = parts |> List.flatMap(p -> p#stale), known = parts |> List.sumWith(p -> p#known), names = parts |> List.flatMap(p -> p#names) };
+                     stale = parts |> List.flatMap(p -> p#stale), names = parts |> List.flatMap(p -> p#names) };
         unsafe IO { IdentityCache.put(d#frames, key, unchecked_cast((fits, made) as Object)); made }
 
     /// ビルボード f（影を落とす物は動く物・ほかは地図を読む物）。箱は Scene3d.PointShadows.castingBillboardsOf が灯りの範囲と比べる円を覆う物。

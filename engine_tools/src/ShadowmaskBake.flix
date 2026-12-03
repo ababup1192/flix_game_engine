@@ -5,6 +5,7 @@
 pub mod ShadowmaskBake {
     import java.awt.image.BufferedImage
     import java.io.File
+    import java.io.FileOutputStream
     import java.io.FileWriter
     import java.lang.Exception
     import java.util.Objects
@@ -147,10 +148,11 @@ pub mod ShadowmaskBake {
             let report = ("置いた物 ${List.length(prepared)}・面 ${List.length(faces)}・texel ${texels}（余白を含む画素 ${List.sumWith(f -> (f#island#w + 2 * margin()) * (f#island#h + 2 * margin()), faces)}）") ::
                          ("絵 ${atlasWidth()} × ${atlasHeight} を ${List.length(images)} 枚・灯り ${List.length(lights)} 本・塗り分けに要る channel ${needed}（使える ${config#maxChannels}）・ベイクしない灯り ${unbaked} 本") ::
                          (if (List.isEmpty(skipped)) Nil
-                          else ("軸にそろっていない・平らでない・頂点を分け合う面でベイクしない物 ${List.length(skipped)} 個（影の地図で受ける）: ${String.intercalate(",", List.take(8, skipped))}") :: Nil) :::
+                          else ("軸にそろっていない・平らでない・頂点を分け合う面でベイクしない物 ${List.length(skipped)} 個（影の地図で受け、遊ぶ時は動く物に数え、範囲の灯りはベイクした物も影の地図を読む）: ${String.intercalate(",", List.take(8, skipped))}") :: Nil) :::
                          unbakeable;
-            let written = writeText(config#path, Scene3d.Internal.Baked.toJson(table))
-                |> Result.flatMap(_ -> List.zip(paths, images) |> List.traverse(e -> writePng(fst(e), snd(e))));
+            // WhyNot: JSON を絵より先に書かない — 絵を書く途中で落ちると、新しい JSON が古い絵（大きさ・channel の違う物）を指して残る。
+            let written = List.zip(paths, images) |> List.traverse(e -> writePng(fst(e), snd(e)))
+                |> Result.flatMap(_ -> writeText(config#path, Scene3d.Internal.Baked.toJson(table)));
             written |> Result.map(_ -> { json = config#path, images = paths, report = report })
         }
 
@@ -283,7 +285,11 @@ pub mod ShadowmaskBake {
         try {
             let img = new BufferedImage(image#width, image#height, 1i32);
             img.setRGB(0i32, 0i32, image#width, image#height, image#rgb, 0i32, image#width);
-            if (ImageIO.write(img, "png", fileIn(path))) Ok(()) else Err("ShadowmaskBake: ${path} に PNG を書けない")
+            // WhyNot: ImageIO.write に File を渡さない — 開けない道では ImageIO が stderr に stack trace を出してから false を返す。
+            let out = new FileOutputStream(fileIn(path));
+            let written = ImageIO.write(img, "png", out);
+            out.close();
+            if (written) Ok(()) else Err("ShadowmaskBake: ${path} に PNG を書けない")
         } catch {
             case e: Exception => Err("ShadowmaskBake: ${path} を書けない（${e.getMessage()}）")
         }
