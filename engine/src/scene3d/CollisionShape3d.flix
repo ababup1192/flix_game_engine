@@ -151,7 +151,38 @@ pub mod CollisionShape3d {
     /// 球（真ん中 center・半径 radius）が箱 b に食い込んでいる深さ（m。食い込んでいなければ 0）。
     /// 真ん中が箱の中にある時は radius（中のどこでも同じ。深さで押し出す向きは決めない）。
     pub def sphereDepth(b: Box3d, center: Vec3.Vec3, radius: Float64): Float64 =
-        Float64.max(0.0, radius - Vec3.length(Vec3.sub(center, closestPoint(b, center))))
+        depthAt(b, center#x, center#y, center#z, radius)
+
+    /// 球の真ん中 (px, py, pz) の sphereDepth。closestPoint（toLocal → clampInside → toWorldPoint）・Vec3.sub・Vec3.length の各段を、
+    /// 同じ項の順・同じ結合で数の式に写した物。
+    // WhyNot: closestPoint・Vec3.sub・Vec3.length を呼ばない — 歩くコマ 1 回に約 600 回呼ばれ、1 回に Vec3 の record 10 個と戻りの包みで約 1.3 KB 作る。
+    // toLocal・toWorldDir の式は pushOutHorizontal にも写してあり、どちらも TestFrameAllocBits（testSphereDepthBits・testPushOutHorizontalBits）が前の式と比べる。
+    def depthAt(b: Box3d, px: Float64, py: Float64, pz: Float64, radius: Float64): Float64 =
+        let c = b#center;
+        let ax = b#ax;
+        let ay = b#ay;
+        let az = b#az;
+        let half = b#half;
+        // toLocal: d = p − center、l = (d·ax, d·ay, d·az)
+        let dx = px - c#x;
+        let dy = py - c#y;
+        let dz = pz - c#z;
+        let lx = dx * ax#x + dy * ax#y + dz * ax#z;
+        let ly = dx * ay#x + dy * ay#y + dz * ay#z;
+        let lz = dx * az#x + dy * az#y + dz * az#z;
+        // clampInside
+        let qx = clampTo(half#x, lx);
+        let qy = clampTo(half#y, ly);
+        let qz = clampTo(half#z, lz);
+        // toWorldPoint = center + toWorldDir(q)（toWorldDir は (ax·qx + ay·qy) + az·qz）
+        let wx = c#x + (ax#x * qx + ay#x * qy + az#x * qz);
+        let wy = c#y + (ax#y * qx + ay#y * qy + az#y * qz);
+        let wz = c#z + (ax#z * qx + ay#z * qy + az#z * qz);
+        // Vec3.sub(p, closest) と Vec3.length
+        let ex = px - wx;
+        let ey = py - wy;
+        let ez = pz - wz;
+        Float64.max(0.0, radius - Num.sqrt(ex * ex + ey * ey + ez * ez))
 
     /// カプセルを近似する球の真ん中（下から上へ）。間は radius 以下で、両端は半球の真ん中。
     /// 当たり判定の表示で体の球を並べる時にも使える。
@@ -167,7 +198,22 @@ pub mod CollisionShape3d {
     /// カプセル capsule が箱 b に食い込んでいる深さ（m。0 なら触れていない）。
     /// 縦に並べた球（sphereCentersOf）の一番深い所。扉を回す前と後で比べ、体を押し込む向きへは回さない判定に使う。
     pub def penetration(b: Box3d, capsule: Capsule3d): Float64 =
-        sphereCentersOf(capsule) |> List.foldLeft((acc, c) -> Float64.max(acc, sphereDepth(b, c, capsule#radius)), 0.0)
+        // WhyNot: sphereCentersOf の List を作って畳まない — 歩くコマ 1 回に約 120 回（近くの箱 × 2 + 動く箱）呼ばれ、1 回に約 1 KB の List と Vec3 を作る。
+        // 球の y の式と i の順は sphereCentersOf と同じで、TestFrameAllocBits の testPenetrationBits が前の式と比べる。
+        let r = Float64.max(0.0, capsule#radius);
+        let lo = capsule#feet#y + r;
+        let hi = Float64.max(lo, capsule#feet#y + capsule#height - r);
+        let spacing = Float64.max(0.01, r);
+        let n = Int32.min(256, Float64.tryToInt32(Float64.ceil((hi - lo) / spacing)) |> Option.getWithDefault(0));
+        if (n <= 0) Float64.max(0.0, depthAt(b, capsule#feet#x, lo, capsule#feet#z, capsule#radius))
+        else penetrationFrom(b, capsule#feet#x, capsule#feet#z, capsule#radius, lo, hi, n, 0, 0.0)
+
+    /// penetration の輪: 球 i..n（sphereCentersOf と同じ y）の深さを acc へ max で畳む。
+    // WhyNot: 局所の def にしない — 掴んだ式が輪の中へ書き写されうる（docs/performance.md「ループの外に置いた式がループへ戻る」）。使う値は全部引数で受ける。
+    def penetrationFrom(b: Box3d, fx: Float64, fz: Float64, radius: Float64, lo: Float64, hi: Float64, n: Int32, i: Int32, acc: Float64): Float64 =
+        if (i > n) acc
+        else penetrationFrom(b, fx, fz, radius, lo, hi, n, i + 1,
+                             Float64.max(acc, depthAt(b, fx, lo + (hi - lo) * Int32.toFloat64(i) / Int32.toFloat64(n), fz, radius)))
 
     /// 球（真ん中 center・半径 radius）を箱 b の外へ出す水平のずれ（y は 0）。重なっていなければ None。
     /// 真ん中が箱の中にある時と、真上か真下から触れている時は、水平の成分を持つ箱の向きのうち一番浅い向きへ出す。
