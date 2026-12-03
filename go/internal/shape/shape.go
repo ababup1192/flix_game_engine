@@ -51,7 +51,8 @@ type Options struct {
 	CheckOnly bool
 	Expand    bool
 	NoRender  bool
-	Getenv    func(string) string
+	Focus     []string // 寄って撮るノードの名前（<名前>.<ノード名>.png）
+	Getenv   func(string) string
 	LookPath  func(string) (string, error)
 	Cwd       string
 }
@@ -364,6 +365,9 @@ func runBlender(blender, script, doc, glbDir, reportDir, base, schema string, o 
 	}
 	if o.NoRender {
 		args = append(args, "--no-render")
+	}
+	for _, f := range o.Focus {
+		args = append(args, "--focus", f)
 	}
 	cmd := exec.Command(blender, args...)
 	logBytes, err := cmd.CombinedOutput()

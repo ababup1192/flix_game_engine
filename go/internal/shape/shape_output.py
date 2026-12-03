@@ -122,24 +122,59 @@ def setup_render(scene, R):
     scene.camera = cam
     return cam
 
+FIT_MARGIN = 0.88
+
+def fit_distance(corners, c, rot, cam_data):
+    """箱の 8 隅が縦横どちらの画角にも収まる、真ん中からの距離（背の高い物の頂・横長の物の端を切らない）。"""
+    half_w = cam_data.sensor_width / 2 / cam_data.lens
+    half_h = half_w * TILE_H / TILE_W
+    right, up, fwd = rot @ Vector((1, 0, 0)), rot @ Vector((0, 1, 0)), rot @ Vector((0, 0, -1))
+    d = 0.0
+    for p in corners:
+        o = p - c
+        z = o.dot(fwd)
+        d = max(d, abs(o.dot(right)) / (half_w * FIT_MARGIN) - z, abs(o.dot(up)) / (half_h * FIT_MARGIN) - z)
+    return d
+
+def box_corners(lo, hi):
+    return [Vector((x, y, z)) for x in (lo.x, hi.x) for y in (lo.y, hi.y) for z in (lo.z, hi.z)]
+
 def render4(path_png, obs):
     scene = bpy.context.scene
+    for ob in bpy.data.objects:
+        ob.hide_render = ob.type == "MESH" and ob not in obs
     pts = [ob.matrix_world @ Vector(c) for ob in obs for c in ob.bound_box]
     if not pts:
         return
     lo, hi = bbox_of(pts)
-    c, R = (lo + hi) / 2, max((hi - lo).length / 2, 0.5)
-    cam = setup_render(scene, R)
+    c, R = (lo + hi) / 2, max((hi - lo).length / 2, 0.01)
+    cam = scene.camera or setup_render(scene, R)
+    corners = box_corners(lo, hi)
     tiles = []
     for k, az in enumerate((30, 120, 210, 300)):
         a, el = math.radians(az), math.radians(28)
-        eye = c + Vector((math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el))) * R * 2.35
-        cam.location = eye
-        cam.rotation_euler = (c - eye).to_track_quat('-Z', 'Y').to_euler()
+        view = Vector((math.cos(a) * math.cos(el), math.sin(a) * math.cos(el), math.sin(el)))
+        q = (-view).to_track_quat('-Z', 'Y')
+        d = fit_distance(corners, c, q.to_matrix(), cam.data)
+        cam.data.clip_start, cam.data.clip_end = d * 0.01, d + R * 4
+        cam.location = c + view * d
+        cam.rotation_euler = q.to_euler()
         scene.render.filepath = f"{path_png}.{k}.png"
         bpy.ops.render.render(write_still=True)
         tiles.append(scene.render.filepath)
     compose_tiles(path_png, tiles)
+
+def render_focus(rep_dir, base, obs, names):
+    """--focus の名前のノードだけを寄って撮る（<base>.<名前>.png）。"""
+    for nm in names:
+        hit = [o for o in obs if o.name == nm or o.name.startswith(nm + ".")]
+        if not hit:
+            err(f"--focus {nm}", f"ノード '{nm}' が無い（あるのは {', '.join(o.name for o in obs)}）")
+            continue
+        render4(f"{rep_dir}/{base}.{safe_file_name(nm)}.png", hit)
+
+def safe_file_name(s):
+    return "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in s)
 
 def compose_tiles(path_png, tiles):
     import numpy as np

@@ -9,7 +9,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/shape"
 )
 
-const shapeUsage = "使い方: bin/fge shape [--check] [--expand] [--no-render] [--out <glb の置き場>] [--report-dir <絵と report の置き場>] <file.shape.json|dir> …"
+const shapeUsage = "使い方: bin/fge shape [--check] [--expand] [--no-render] [--focus <ノード名>]… [--out <glb の置き場>] [--report-dir <絵と report の置き場>] <file.shape.json|dir> …"
 
 func init() {
 	// WhyNot: engineOnly にしないのは、形の JSON を書いて組むのが配った先のゲームだから。
@@ -48,11 +48,14 @@ func parseShapeArgs(rest []string) (shape.Options, error) {
 			o.Expand = true
 		case a == "--no-render":
 			o.NoRender = true
-		case (a == "--out" || a == "--report-dir") && i+1 < len(rest):
-			if a == "--out" {
+		case (a == "--out" || a == "--report-dir" || a == "--focus") && i+1 < len(rest):
+			switch a {
+			case "--out":
 				o.OutDir = rest[i+1]
-			} else {
+			case "--report-dir":
 				o.ReportDir = rest[i+1]
+			default:
+				o.Focus = append(o.Focus, rest[i+1])
 			}
 			i++
 		case strings.HasPrefix(a, "-"):
