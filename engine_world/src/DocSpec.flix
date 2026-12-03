@@ -15,10 +15,15 @@ pub mod DocSpec {
     use IoError.ErrorKind
     use Util.Json.Json
     use Util.Json.Json.{JObject, JString, JNumber}
-    use DocField.Internal.Row
+    use DocField.Internal.{Row, erase, restore}
+    import java.lang.Object
 
-    /// docName = 知らせる文に出す Doc の名前・fields = 欄の宣言（schema の order はこの順）。
-    enum SpecOf[r]({ docName = String, fields = List[DocField.DocField[r]] })
+    /// docName = 知らせる文に出す Doc の名前・rows = 欄の宣言の中身（schema の order はこの順・Doc の型は Object に消してある）・known = rows の鍵。
+    /// 読む・schema の本文はこれだけを受ける（DocField.Internal の頭の WhyNot）。
+    type alias Body = { docName = String, rows = List[Row[Object]], known = Set[String] }
+
+    /// Body の型を消す前の形（rows の Doc の型が r）。
+    enum SpecOf[r]({ docName = String, rows = List[Row[r]], known = Set[String] })
 
     /// Doc 1 種の欄の宣言（make で作る）。
     pub type alias Spec[r] = SpecOf[r]
@@ -31,34 +36,60 @@ pub mod DocSpec {
 
     /// 欄の宣言を並べる。同じ鍵が 2 つあれば止める（宣言の誤り）。
     pub def make(docName: String, fields: List[DocField.DocField[r]]): Spec[r] =
-        let repeated = repeatedKeys(fields |> List.map(keyOf));
-        if (List.isEmpty(repeated)) SpecOf.SpecOf({ docName = docName, fields = fields })
+        let rows = fields |> List.map(DocField.Internal.rowOf);
+        SpecOf.SpecOf({ docName = docName, rows = rows, known = knownKeysOf(docName, DocField.Internal.eraseRows(rows)) })
+
+    def knownKeysOf(docName: String, rows: List[Row[Object]]): Set[String] =
+        let keys = rows |> List.map(row -> row#key);
+        let repeated = repeatedKeys(keys);
+        if (List.isEmpty(repeated)) List.toSet(keys)
         else bug!("DocSpec.make: ${docName} の鍵が重なっている: ${String.intercalate(", ", repeated)}")
 
     /// json を seed の上に読む。返すのは読んだ値と、既定値のままにした欄・知らない鍵の行。
-    pub def read(spec: Spec[r], seed: r, json: Json): (r, List[String]) = match json {
-        case JObject(m) => readObject(spec, seed, m)
-        case _          => (seed, Log.fellBackLine("doc", docNameOf(spec), "丸ごと既定値", "JSON の object でない") :: Nil)
-    }
+    pub def read(spec: Spec[r], seed: r, json: Json): (r, List[String]) =
+        let (value, lines) = readAt(bodyIn(spec), erase(seed), json);
+        (restore(value), lines)
 
     /// path の Doc を読む。無ければ黙って seed・読めなければ 1 行言って seed・読めない欄は 1 行ずつ言ってその欄だけ seed の値。
-    pub def loadOr(spec: Spec[r], seed: r, path: String): r \ Fs.FileRead =
+    pub def loadOr(spec: Spec[r], seed: r, path: String): r \ Fs.FileRead = restore(loadAt(bodyIn(spec), erase(seed), path))
+
+    def bodyIn(spec: Spec[r]): Body =
+        let SpecOf.SpecOf(s) = spec;
+        { docName = s#docName, rows = DocField.Internal.eraseRows(s#rows), known = s#known }
+
+    def readAt(body: Body, seed: Object, json: Json): (Object, List[String]) = match json {
+        case JObject(m) => readObject(body, seed, m)
+        case _          => (seed, Log.fellBackLine("doc", body#docName, "丸ごと既定値", "JSON の object でない") :: Nil)
+    }
+
+    def loadAt(body: Body, seed: Object, path: String): Object \ Fs.FileRead = match loadJsonOf(path) {
+        case None       => seed
+        case Some(json) =>
+            let (value, lines) = readAt(body, seed, json);
+            Log.warnAllThen(lines |> List.map(line -> "${path}: ${line}"), value)
+    }
+
+    /// path の JSON。無ければ黙って None・読めない・JSON でなければ 1 行言って None。
+    def loadJsonOf(path: String): Option[Json] \ Fs.FileRead =
         let readResult = run { Fs.ReadFile.read(path) } with Fs.ReadFile.runWithFileRead;
         match readResult {
-            case Err(IoError(ErrorKind.NotFound, _)) => seed
-            case Err(error) => Log.fellBackThen("doc", path, "丸ごと既定値", "ファイルを読めません（${error}）", seed)
-            case Ok(text)   => readText(spec, seed, path, text)
+            case Err(IoError(ErrorKind.NotFound, _)) => None
+            case Err(error) => Log.fellBackThen("doc", path, "丸ごと既定値", "ファイルを読めません（${error}）", None)
+            case Ok(text)   => parseOf(path, text)
         }
 
+    def parseOf(path: String, text: String): Option[Json] = match DocJson.parse(String.trim(text)) {
+        case None       => Log.fellBackThen("doc", path, "丸ごと既定値", "JSON として読めない", None)
+        case some       => some
+    }
+
     /// sections 方言の schema。default は seed を書いた物。
-    pub def toSchema(spec: Spec[r], seed: r): Json =
-        let SpecOf.SpecOf(s) = spec;
-        let sections = s#fields |> List.zipWithIndex |> List.map(match (i, f) -> {
-            let row = DocField.Internal.rowOf(f);
-            (row#key, DocField.Internal.sectionOf(row, i + 1, seed, false))
-        });
+    pub def toSchema(spec: Spec[r], seed: r): Json = schemaAt(bodyIn(spec), erase(seed))
+
+    def schemaAt(body: Body, seed: Object): Json =
+        let sections = body#rows |> List.zipWithIndex |> List.map(match (i, row) -> (row#key, DocField.Internal.sectionAt(row, i + 1, seed, false)));
         JObject(Map#{
-            "//" => JString("生成物: ${s#docName} の欄の宣言（DocSpec.make）から DocSpec.writeSchemas が書く。手で直さない"),
+            "//" => JString("生成物: ${body#docName} の欄の宣言（DocSpec.make）から DocSpec.writeSchemas が書く。手で直さない"),
             "version" => JNumber(JsonCodec.intToBd(1)),
             "sections" => JObject(List.toMap(sections))
         })
@@ -78,9 +109,11 @@ pub mod DocSpec {
         }
 
     /// docPath の Doc と schemaPath の schema を spec で照らす組。seed は既定値（defaults()）。
-    pub def file(spec: Spec[r], seed: r, docPath: String, schemaPath: String): FileCheck =
+    pub def file(spec: Spec[r], seed: r, docPath: String, schemaPath: String): FileCheck = fileAt(bodyIn(spec), erase(seed), docPath, schemaPath)
+
+    def fileAt(body: Body, seed: Object, docPath: String, schemaPath: String): FileCheck =
         FileCheckOf.FileCheckOf({ docPath = docPath, schemaPath = schemaPath,
-                                  linesOf = json -> snd(read(spec, seed, json)), schema = toSchema(spec, seed) })
+                                  linesOf = json -> snd(readAt(body, seed, json)), schema = schemaAt(body, seed) })
 
     /// 出した Doc が 1 行も言わずに読めるか・schema のファイルが toSchema の出力と同じか。違う所を 1 行ずつ返す（揃っていれば Nil）。
     /// schema の最上位の "//" で始まる鍵は注釈なので比べない。
@@ -112,23 +145,21 @@ pub mod DocSpec {
             "${path}: schema が spec と違う（${place}）— DocSpec.writeSchemas で書き直す" :: Nil
         }
 
-    def readObject(spec: Spec[r], seed: r, m: Map[String, Json]): (r, List[String]) =
-        let SpecOf.SpecOf(s) = spec;
-        let known = s#fields |> List.map(keyOf) |> List.toSet;
+    def readObject(body: Body, seed: Object, m: Map[String, Json]): (Object, List[String]) =
+        let (value, lines) = body#rows |> List.foldLeft((acc, row) -> readField(m, acc, row), (seed, Nil));
         let unknown = Map.keysOf(m) |> Set.toList
-            |> List.filter(k -> not Set.memberOf(k, known) and not isOutline(k))
-            |> List.map(k -> "doc: ${s#docName} の知らない鍵 ${k} を読まなかった");
-        let (value, lines) = s#fields |> List.foldLeft((acc, f) -> readField(m, acc, DocField.Internal.rowOf(f)), (seed, Nil));
-        (value, versionLines(s#docName, m) ::: List.reverse(lines) ::: unknown)
+            |> List.filter(k -> not Set.memberOf(k, body#known) and not isOutline(k))
+            |> List.map(k -> "doc: ${body#docName} の知らない鍵 ${k} を読まなかった");
+        (value, versionLines(body#docName, m) ::: List.reverse(lines) ::: unknown)
 
-    def readField(m: Map[String, Json], acc: (r, List[String]), row: Row[r]): (r, List[String]) = match Map.get(row#key, m) {
+    def readField(m: Map[String, Json], acc: (Object, List[String]), row: Row[Object]): (Object, List[String]) = match Map.get(row#key, m) {
         case None       => acc
         case Some(json) => readValue(row, json, acc)
     }
 
-    def readValue(row: Row[r], json: Json, acc: (r, List[String])): (r, List[String]) =
+    def readValue(row: Row[Object], json: Json, acc: (Object, List[String])): (Object, List[String]) =
         let (r, lines) = acc;
-        match DocField.Internal.decodeChecked(row, json, r) {
+        match DocField.Internal.decodeAt(row, json, r) {
             case Ok(next) => (next, lines)
             case Err(why) => (r, Log.fellBackLine("doc", row#key, "既定値", why) :: lines)
         }
@@ -139,13 +170,6 @@ pub mod DocSpec {
             case Some(Some(1)) => Nil
             case _             => "doc: ${docName} の version は 1 だけ読める（欄は 1 として読んだ）" :: Nil
         }
-
-    def readText(spec: Spec[r], seed: r, path: String, text: String): r = match DocJson.parse(String.trim(text)) {
-        case None       => Log.fellBackThen("doc", path, "丸ごと既定値", "JSON として読めない", seed)
-        case Some(json) =>
-            let (value, lines) = read(spec, seed, json);
-            Log.warnAllThen(lines |> List.map(line -> "${path}: ${line}"), value)
-    }
 
     def readJsonAt(path: String): Result[String, Json] \ Fs.FileRead =
         let content = run { Fs.ReadFile.read(path) } with Fs.ReadFile.runWithFileRead;
@@ -166,12 +190,6 @@ pub mod DocSpec {
 
     def isOutline(key: String): Bool =
         key == "version" or key == "title" or key == "note" or key == "$schema" or String.startsWith(prefix = "//", key)
-
-    def keyOf(f: DocField.DocField[r]): String = DocField.Internal.rowOf(f)#key
-
-    def docNameOf(spec: Spec[r]): String =
-        let SpecOf.SpecOf(s) = spec;
-        s#docName
 
     def repeatedKeys(keys: List[String]): List[String] =
         let (_, repeated) = keys |> List.foldLeft((acc, k) -> {
