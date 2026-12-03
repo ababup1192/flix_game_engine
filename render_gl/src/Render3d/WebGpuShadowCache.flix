@@ -38,10 +38,11 @@ mod Render3d.WebGpuShadowCache {
     /// 控え 1 つ。depth = 動かない物だけの深度・size = 一辺の画素・origin = 写す時のずれと足す奥行きを書く buffer・group = 写す三角形の group 0・
     /// cameras = ずらす控えが動かない物を描く光の目の buffer と group 0 の 4 つ（帯が控えの右の端と下の端を越えて回り込むかの組 kx + 2 × ky ごと。ずらす控えだけ）・
     /// placed = ずらす控えの中身を描いた光の行列の平行移動（clip の x・y・z。z は全部を描き直した時の値のまま）・
-    /// offset = 地図の画素 (u, v) が控えの画素 ((u + x) mod size, (v + y) mod size) にある時の (x, y)（ずらす控えだけが 0 でない）。
+    /// offset = 地図の画素 (u, v) が控えの画素 ((u + x) mod size, (v + y) mod size) にある時の (x, y)（ずらす控えだけが 0 でない）・
+    /// boards = ずらす控えを全部描き直した時の動かない板の集まりの鍵（Render3d.WebGpuShadowBoards.keyOf・板を控えに入れていなければ空の字）。
     pub type alias Entry = {
         depth = Texture, size = Int32, origin = Buffer, group = BindGroup, cameras = Vector[(Buffer, BindGroup)],
-        placed = Ref[Option[(Float32, Float32, Float32)], Static], offset = Ref[(Int32, Int32), Static]
+        placed = Ref[Option[(Float32, Float32, Float32)], Static], offset = Ref[(Int32, Int32), Static], boards = Ref[String, Static]
     }
 
     /// 状態。table = 鍵 → 控えの表と描き直しの数え（Render3d.ShadowCacheTable）・retired = コマを締めた後に手放す控え・
@@ -104,6 +105,12 @@ mod Render3d.WebGpuShadowCache {
     /// ずらす控えの中身を描いた平行移動を控える。
     pub def place(e: Entry, t: (Float32, Float32, Float32)): Unit \ IO = Ref.put(Some(t), e#placed)
 
+    /// ずらす控えを全部描き直した時の動かない板の集まりの鍵（boards の欄）。
+    pub def boardsOf(e: Entry): String \ IO = Ref.get(e#boards)
+
+    /// ずらす控えを全部描き直した時の動かない板の集まりの鍵を控える。
+    pub def setBoards(e: Entry, key: String): Unit \ IO = Ref.put(key, e#boards)
+
     /// 地図の画素から控えの画素へのずれ（offset の欄）。
     pub def offsetOf(e: Entry): (Int32, Int32) \ IO = Ref.get(e#offset)
 
@@ -131,7 +138,7 @@ mod Render3d.WebGpuShadowCache {
         let desc = new BindGroupDesc("fge scene3d shadow cache", c#layout);
         discard desc.textureView(0, depth.defaultView()).buffer(1, origin, 0i64, 16i64);
         { depth = depth, size = size, origin = origin, group = c#gpu.createBindGroup(desc), cameras = cameras,
-          placed = Ref.fresh(Static, None), offset = Ref.fresh(Static, (0, 0)) }
+          placed = Ref.fresh(Static, None), offset = Ref.fresh(Static, (0, 0)), boards = Ref.fresh(Static, "") }
 
     /// 開いている影の地図の pass rp（viewport は控えと同じ一辺）へ控え e を、ずれを足して読み、奥行きに z を足して写す。pass の group 0 と pipeline は付け直す事。
     pub def copyInto(c: Cache, e: Entry, rp: RenderPass, z: Float32, depthFormat: TextureFormat): Unit \ IO =

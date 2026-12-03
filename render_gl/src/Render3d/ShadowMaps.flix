@@ -196,15 +196,22 @@ mod Render3d.ShadowMaps {
     /// 1 体ごとの値の番号を振り終えた場面の計画 plan の影の材料を、uses（assign の答えの、その場面の分）の描き先へ描く pass にする（同じ並び）。
     /// 行の形の番号は ctx（plan の場面の Render3d.SceneList.contextOf）で振る（GPU には作らない）。
     pub def buildPasses(ctx: Render3d.SceneList.Context, uses: List[ShadowMapUse], plan: ScenePlan[MeshBatch]): List[ShadowPass] \ IO =
+        buildPassesWith(ctx, uses, plan, (frustum, scene, _) -> checked_ecast(Scene3d.shadowCastingBillboardsOf(frustum, scene)))
+
+    /// buildPasses の、太陽の地図の行に入れる板を sunBoards(影を落とす物の視錐台, 場面, 板の横の向き) で選ぶ版（WebGPU は動かない板を控えへ回し、残りだけを選ぶ:
+    /// Render3d.WebGpuShadowBoards.sunBoardsOf）。buildPasses は Scene3d.shadowCastingBillboardsOf（castShadows の板を全部）。
+    pub def buildPassesWith(ctx: Render3d.SceneList.Context, uses: List[ShadowMapUse], plan: ScenePlan[MeshBatch],
+                            sunBoards: (Frustum.Frustum, Scene3d.Scene3dCmd, Vec3.Vec3) -> List[Scene3d.BillboardFields] \ IO): List[ShadowPass] \ IO =
         let scene = plan#cmd#scene;
         let right = Scene3d.billboardShadowRightOfScene(scene);
-        List.zip(uses, plan#shadowPlans) |> List.map(pair -> passOf(ctx, scene, right, pair))
+        List.zip(uses, plan#shadowPlans) |> List.map(pair -> passOf(ctx, scene, right, sunBoards, pair))
 
-    def passOf(ctx: Render3d.SceneList.Context, scene: Scene3d.Scene3dCmd, right: Vec3.Vec3, pair: (ShadowMapUse, ShadowPlan[MeshBatch])): ShadowPass \ IO =
+    def passOf(ctx: Render3d.SceneList.Context, scene: Scene3d.Scene3dCmd, right: Vec3.Vec3,
+               sunBoards: (Frustum.Frustum, Scene3d.Scene3dCmd, Vec3.Vec3) -> List[Scene3d.BillboardFields] \ IO, pair: (ShadowMapUse, ShadowPlan[MeshBatch])): ShadowPass \ IO =
         let (m, sp) = pair;
         match sp#light {
             case ShadowLight.Sun(_)   =>
-                let boards = Scene3d.shadowCastingBillboardsOf(sp#caster#frustum, scene) |> List.map(f -> (f, None));
+                let boards = sunBoards(sp#caster#frustum, scene, right) |> List.map(f -> (f, None));
                 { map = m, list = Render3d.SceneList.buildShadowList(ctx, sp#plain, sp#skinned, boards), billboardRight = right, rightPerBillboard = false, contents = None }
             case ShadowLight.Spot(_)  =>
                 { map = m, list = Render3d.SceneList.buildShadowList(ctx, sp#plain, sp#skinned, Nil), billboardRight = right, rightPerBillboard = false, contents = None }

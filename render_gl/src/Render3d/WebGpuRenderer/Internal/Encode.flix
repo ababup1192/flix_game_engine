@@ -247,6 +247,11 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
     /// group 0（光の目と板の向き）は pass の頭で付けてある。rightPerBillboard なら板の横の向きを行の値から読む pipeline（点光源の面）。
     pub def drawShadowBillboardRow(r: Renderer, host: Host, p: RenderCommands, list: SceneList, row: Int32, valuesBase: Int32, rightPerBillboard: Bool): Bool \ IO =
         let RendererData.RendererData({materials = materials | _}) = r;
+        drawShadowBillboardRowFrom(r, host, p, list, row, WebGpuMaterials.valuesBufferOf(materials), valuesBase, rightPerBillboard)
+
+    /// drawShadowBillboardRow の、行の values を buffer の valuesBase（バイト）から読む版（太陽の地図の控えに入れた動かない板は、板の値を自分の buffer に持つ:
+    /// Render3d.WebGpuShadowBoards）。
+    pub def drawShadowBillboardRowFrom(r: Renderer, host: Host, p: RenderCommands, list: SceneList, row: Int32, buffer: Buffer, valuesBase: Int32, rightPerBillboard: Bool): Bool \ IO =
         let {billboards = billboards, shadows = shadows | _} = storesOf(r);
         let values = valuesAt(list, row);
         let n = countAt(list, row);
@@ -256,7 +261,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Encode {
             case Some(group) =>
                 p.setPipeline(WebGpuBillboards.shadowPipelineOf(billboards, WebGpuShadows.layoutOf(shadows), WebGpuShadows.depthFormat(), rightPerBillboard));
                 p.setBindGroup(1, group);
-                p.setVertexBuffer(0, WebGpuMaterials.valuesBufferOf(materials), Int32.toInt64(valuesBase + 4 * values), Int32.toInt64(n) * WebGpuBillboards.valueBytes());
+                p.setVertexBuffer(0, buffer, Int32.toInt64(valuesBase + 4 * values), Int32.toInt64(n) * WebGpuBillboards.valueBytes());
                 p.draw(6, n, 0, 0);
                 true
         }
