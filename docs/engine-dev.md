@@ -1,4 +1,4 @@
-毎回要る決まりだけを置く。たまにしか使わない口・手順は各節の案内から docs/ へ（Doc の流儀は [docs/doc-conventions.md](doc-conventions.md)）。
+毎回要る決まりだけを置く。たまにしか使わない口・手順は各節の案内から docs/ へ（ゲームの値を Doc へ出す流儀は `/doc-design`）。
 
 ## 会話ポリシー
 
