@@ -14,6 +14,7 @@ package explainerror
 import (
 	"fmt"
 	"io"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -161,6 +162,9 @@ func FirstErrorBlock(r *Rules, text string, maxLines, tailLines int) string {
 
 // Prescribe は本文に最初に当たった処方箋 1 行を返す (無ければ空)。
 func Prescribe(r *Rules, text string) string {
+	if tip := prescribeReserved(r, text); tip != "" {
+		return tip
+	}
 	for _, p := range r.Prescriptions {
 		if strings.Contains(text, p.Key) {
 			return p.Tip
@@ -225,4 +229,17 @@ func splitLines(s string) []string {
 	}
 	s = strings.TrimSuffix(s, "\n")
 	return strings.Split(s, "\n")
+}
+
+var beforeWordRe = regexp.MustCompile(`before '([A-Za-z_][A-Za-z0-9_]*)'`)
+
+// prescribeReserved は「Expected <name> before 'run'」のように、予約語の手前で止まった誤りに予約語と言い直した 1 行を返す。
+// Flix の誤りの文は予約語と言わず、名前が来る所に別の語が来たとしか言わない。
+func prescribeReserved(r *Rules, text string) string {
+	for _, m := range beforeWordRe.FindAllStringSubmatch(text, -1) {
+		if hint, ok := r.Reserved[m[1]]; ok {
+			return fmt.Sprintf("'%s' は Flix の予約語で、record の欄・変数・関数の名前に使えない（%s）", m[1], hint)
+		}
+	}
+	return ""
 }

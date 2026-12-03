@@ -1,0 +1,9 @@
+-- Parse Error [E6629] ---- src/T.flix
+
+>> Expected <name> before 'run'.
+
+2 |   pub type alias R = { run = Int32, b = Int32 }
+                           ^^^
+                           Here
+
+Compilation failed with 1 error(s).
