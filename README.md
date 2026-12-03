@@ -47,9 +47,24 @@ More, with screenshots: **[showcase on the LP](https://ababup1192.github.io/flix
 
 ## Getting started
 
-You need [Claude Code](https://claude.com/claude-code) (or another AI coding agent) and `git`.
+### The easy way: paste one sentence into your AI app
 
-**macOS / Linux** — also `make` and `perl` (on macOS, `xcode-select --install` gives you all three):
+Works with **Claude** (the Code tab of the Claude desktop app, or Claude Code) and **Codex** (the Codex app or CLI) —
+any AI agent that can run commands on your computer. Paste this:
+
+```text
+I want to make a game with Flix Game Engine. Follow https://ababup1192.github.io/flix-ge-lp/ai-setup/ to set it up, ask me what game I want, make it, and show it to me running.
+```
+
+The AI installs what is missing, asks what you want to make, creates the game and opens it.
+You never type a command. The steps it follows are in [docs/ai-setup.md](docs/ai-setup.md).
+
+### By hand
+
+You need `git` and an AI coding agent such as [Claude Code](https://claude.com/claude-code) or Codex.
+Nothing else: the engine and the JDK are downloaded for you, and `make`, Java, Go and devbox are not needed.
+
+**macOS / Linux** (on macOS, `xcode-select --install` gives you git):
 
 ```bash
 curl -fsSL https://github.com/ababup1192/flix_game_engine/releases/latest/download/install.sh | sh
@@ -77,8 +92,11 @@ Without the dashboard:
 ```bash
 fge new --list                             # the templates
 fge new my-game --template rpg-starter     # create ./my-game (its own git repository)
-cd my-game && make run                     # play it (make test runs its tests)
+cd my-game && bin/fge run                  # play it (bin/fge test runs its tests; PowerShell: bin\fge.cmd run)
 ```
+
+Optional: with `ffmpeg` and `cwebp` installed (`brew install ffmpeg webp`, or `winget install ffmpeg` on Windows),
+`fge export-web` also compresses sound and images. Without them the browser build still works, only larger.
 
 ## Starter games (templates)
 
@@ -188,9 +206,24 @@ The startup splash and on-demand glyph baking are described in [docs/startup-scr
 
 ## 始め方
 
-[Claude Code](https://claude.com/claude-code)（または他の AI エージェント）と `git` が要ります。
+### かんたん: AI アプリに一文を貼る
 
-**macOS / Linux** — `make` と `perl` も要ります（macOS は `xcode-select --install` で 3 つとも入ります）:
+**Claude**（Claude デスクトップアプリの Code タブ、または Claude Code）と **Codex**（Codex アプリ・CLI）に対応しています。
+手元でコマンドを流せる AI エージェントなら使えます。次の一文を貼ってください:
+
+```text
+Flix Game Engine でゲームを作りたいです。https://ababup1192.github.io/flix-ge-lp/ai-setup/ の手順でセットアップして、作りたいゲームを私に聞いてから 1 本作り、動くところを見せてください。
+```
+
+足りない物を AI が入れ、何を作りたいかを聞き、ゲームを作って開きます。コマンドを打つ必要はありません。
+AI が従う手順は [docs/ai-setup.md](docs/ai-setup.md) にあります。
+
+### 手で入れる
+
+`git` と、[Claude Code](https://claude.com/claude-code) や Codex などの AI エージェントが要ります。
+ほかは要りません。engine と JDK は自動で取ってきます。`make`・Java・Go・devbox も不要です。
+
+**macOS / Linux**（macOS は `xcode-select --install` で git が入ります）:
 
 ```bash
 curl -fsSL https://github.com/ababup1192/flix_game_engine/releases/latest/download/install.sh | sh
@@ -217,8 +250,11 @@ Claude がゲームを置くフォルダ（`~/flix-games`）で起動し、`fge 
 ```bash
 fge new --list                             # テンプレートの一覧
 fge new my-game --template rpg-starter     # ./my-game を作る（独立した git リポジトリ）
-cd my-game && make run                     # 遊ぶ（make test でテスト）
+cd my-game && bin/fge run                  # 遊ぶ（bin/fge test でテスト。PowerShell は bin\fge.cmd run）
 ```
+
+任意: `ffmpeg` と `cwebp` を入れておくと（`brew install ffmpeg webp`、Windows は `winget install ffmpeg`）、
+`fge export-web` が音と絵も圧縮します。無くてもブラウザ版は作れます（ファイルが大きくなるだけです）。
 
 ## スターターゲーム（templates）
 

@@ -1,0 +1,77 @@
+# Flix_GE setup — instructions for an AI agent
+
+You are an AI agent (Claude Code, the Code tab of the Claude desktop app, Codex, or similar) that can run
+commands on the user's computer. The user asked you to set up Flix Game Engine and make a game.
+The user may not be an engineer: do every step yourself, explain in one plain sentence what you are about
+to do, and talk to them in their own language.
+
+## 1. Check git
+
+The engine needs `git`. Check with `git --version`.
+
+- **macOS**: if git is missing, run `xcode-select --install`. A system dialog opens; ask the user to press
+  "Install" and tell you when it has finished (it takes several minutes). Then check again.
+- **Windows**: if git is missing, run `winget install --id Git.Git -e`. Windows may ask the user to allow it.
+  Open a new shell afterwards so the new PATH is seen.
+- **Linux**: install git with the distribution's package manager (ask the user before using `sudo`).
+
+Nothing else is needed: `make`, `perl`, Java, Go, devbox and the Flix compiler are **not** required.
+The JDK and the engine are downloaded automatically in step 3.
+
+## 2. Install the `fge` command
+
+- macOS / Linux:
+
+  ```sh
+  curl -fsSL https://github.com/ababup1192/flix_game_engine/releases/latest/download/install.sh | sh
+  ```
+
+- Windows (PowerShell):
+
+  ```powershell
+  irm https://github.com/ababup1192/flix_game_engine/releases/latest/download/install.ps1 | iex
+  ```
+
+It puts one binary at `~/.flix_ge/bin/fge` (Windows: `%USERPROFILE%\.flix_ge\bin\fge.exe`) and does not
+change the user's shell settings. **Call it by that absolute path** for the rest of this session.
+Ask the user before adding it to their PATH.
+
+## 3. Make the game
+
+1. Ask the user what kind of game they want, unless they already said. One question is enough.
+2. List the templates: `fge new --list`. Pick the closest one (for example `sound-novel-starter` for a
+   novel, `rpg-starter` for an RPG, `retro3d-horror-starter` for 3D horror, `game-starter` when nothing fits).
+3. Create the game in the games folder `~/flix-games` (create it if missing):
+
+   ```sh
+   cd ~/flix-games
+   fge new <folder-name> --template <template>
+   ```
+
+   **This is slow**: the first run downloads the engine and the JDK (about 300 MB) and takes several minutes.
+   Use a long timeout (10 minutes) or run it in the background and wait. If the name is rejected, the error
+   shows an example with `--name`; follow it.
+
+## 4. Show it to the user
+
+Move into the game folder and **read its `AGENTS.md` now**: from here on, it is the rulebook (commands,
+art, tests). Then:
+
+- `bin/fge run` opens the game in a window (Windows PowerShell: `bin\fge.cmd run`).
+- `bin/fge render --all` writes screenshots to `gallery/`. Show one or two to the user.
+- `fge dashboard` opens a page in the browser (http://127.0.0.1:8790/) that lists the user's games.
+
+Tell the user what they can ask for next (change the story, the look, add a stage, publish to the web).
+
+## 5. Tell the user how to continue next time
+
+The game folder has its own agent settings (rules, checks, skills) that load only when the agent is
+**started in that folder**. Tell the user to open their AI app in `~/flix-games/<folder-name>` next time
+(Claude desktop: Code tab → choose that folder. Codex: open that folder as the project).
+
+## Optional: smaller web builds
+
+`fge export-web` makes a browser version. With `ffmpeg` and `cwebp` installed it compresses sound and
+images; without them it still works and the files are just larger.
+macOS: `brew install ffmpeg webp` (if Homebrew is there). Windows: `winget install ffmpeg`.
+Ask the user before installing.
