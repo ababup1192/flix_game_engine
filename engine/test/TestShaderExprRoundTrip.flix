@@ -172,6 +172,11 @@ mod TestShaderExprRoundTrip {
                         sharedNamesOf(exprDoc("", "blur(\\'t\\').r * 2.0 + blur(\\'t\\').r * 2.0")))
 
     @Test
+    def testSubtreeInsideSamplerIsNotHoisted(): Unit \ Assert =
+        Assert.assertEq(expected = Nil,
+                        sharedNamesOf(exprDoc("", "linear(smoothstep(0.1, 0.4, uv.x * uv.y) + smoothstep(0.1, 0.4, uv.x * uv.y))")))
+
+    @Test
     def testSameAsUserSharedUsesItsName(): Unit \ Assert =
         Assert.assertEq(expected = "slope" :: Nil,
                         sharedNamesOf(exprDoc("['slope', 'smoothstep(0.1, 0.4, uv.x * uv.y)']", "smoothstep(0.1, 0.4, uv.x * uv.y) * 2.0")))
