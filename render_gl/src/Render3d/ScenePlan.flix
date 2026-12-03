@@ -666,8 +666,7 @@ mod Render3d.ScenePlan {
     /// 物ごとの候補の番号から、候補ごとの頭の物と描く物の範囲を作る（描く物は members の後ろへ候補の順に足す・候補の中は来た順）。
     def spansOf(planner: Planner, tables: Tables, split: Split, draws: Array[MeshDraw, Static], placements: Array[Placement, Static],
                 levels: Array[Int32, Static], subs: Array[Int32, Static]): List[Group] \ IO =
-        let layout = layoutOf(split, levels, subs);
-        emitSpans(planner, tables, draws, placements, layout, Array.map(Static, d -> d#culled, draws), indicesTo(Array.length(draws)))
+        emitSpans(planner, tables, draws, placements, layoutOf(split, levels, subs), None, None)
 
     /// 物ごとの候補の番号と候補ごとの頭の物（どちらも間引く物によらない）。groupOf = 物の候補の番号・heads = 候補の頭の物の番号（候補の中で一番前の物）。
     type alias SpanLayout = { groupOf = Array[Int32, Static], heads = Array[Int32, Static] }
@@ -681,42 +680,49 @@ mod Render3d.ScenePlan {
         layoutFrom(layout, levels, subs, offsets, 0, n);
         layout
 
-    /// 0 から n − 1 までの番号の並び。
-    def indicesTo(n: Int32): Array[Int32, Static] \ IO =
-        let out = Array.repeat(Static, n, 0);
-        fillIndicesFrom(out, 0, n);
-        out
-
-    def fillIndicesFrom(out: Array[Int32, Static], i: Int32, n: Int32): Unit \ IO =
-        if (i >= n) ()
-        else {
-            Array.put(i, i, out);
-            fillIndicesFrom(out, i + 1, n)
-        }
-
-    /// layout の候補を、picks（番号の小さい順）の中の culled でない物で範囲にする。頭の物の culled も culled に合わせる（picks の外の頭は culled を真にして渡す）。
+    /// layout の候補を、candidates（番号の小さい順・None は全部の物）の中の間引かない物で範囲にする。
+    /// 間引くかは culled（None は draws の culled）で決め、頭の物の culled もそれに合わせる。頭が candidates の外の時は、culled のその番号を真にして渡す
+    /// （点光源の届く球の外の物が頭の候補は、頭の culled が真で数 0 の範囲になる）。
     def emitSpans(planner: Planner, tables: Tables, draws: Array[MeshDraw, Static], placements: Array[Placement, Static], layout: SpanLayout,
-                  culled: Array[Bool, Static], picks: Array[Int32, Static]): List[Group] \ IO =
+                  culled: Option[Array[Bool, Static]], candidates: Option[Array[Int32, Static]]): List[Group] \ IO =
         let groupCount = Array.length(layout#heads);
-        let span = { draws = draws, culled = culled, groupOf = layout#groupOf, picks = picks, counts = Array.repeat(Static, groupCount, 0) };
-        countFrom(span, 0, Array.length(picks));
+        let span = { draws = draws, culled = culled, groupOf = layout#groupOf, candidates = candidates, counts = Array.repeat(Static, groupCount, 0) };
+        let n = candidateCountOf(candidates, Array.length(draws));
+        countFrom(span, 0, n);
         let starts = Array.repeat(Static, groupCount + 1, 0);
         prefixFrom(starts, k -> Array.get(k, span#counts), 0, groupCount);
         let base = MutList.size(tables#members);
         let ordered: Array[MeshDraw, Static] = Array.empty(Static, Array.get(groupCount, starts));
         let filled = Array.repeat(Static, groupCount + 1, 0);
         Array.copyInto(srcPos = 0, dstPos = 0, len = groupCount + 1, src = starts, filled);
-        orderFrom(span, ordered, filled, 0, Array.length(picks));
+        orderFrom(span, ordered, filled, 0, n);
         pushFrom(ordered, tables#members, 0, Array.length(ordered));
         List.range(0, groupCount) |> List.map(k -> {
             let head = Array.get(k, layout#heads);
             let p = Array.get(head, placements);
-            { batch = { head = drawWithCulled(Array.get(head, culled), Array.get(head, draws)), start = base + Array.get(k, starts), count = Array.get(k, span#counts) }, surface = p#surface,
+            { batch = { head = drawWithCulled(isCulledAt(span, head), Array.get(head, draws)), start = base + Array.get(k, starts), count = Array.get(k, span#counts) }, surface = p#surface,
               handle = p#surface |> Option.map(mk -> verifiedHandle(planner, tables, p#handle, fst(mk), snd(mk))) |> Option.getWithDefault(-1) }
         })
 
-    /// emitSpans の物ごとの控え。culled = 間引く物・groupOf = 物の候補の番号・picks = 見る物の番号・counts = 候補の描く物の数。
-    type alias SpanWork = { draws = Array[MeshDraw, Static], culled = Array[Bool, Static], groupOf = Array[Int32, Static], picks = Array[Int32, Static], counts = Array[Int32, Static] }
+    /// emitSpans の物ごとの控え。culled = 間引く物（None は draws の culled）・groupOf = 物の候補の番号・candidates = 見る物の番号（None は全部）・counts = 候補の描く物の数。
+    type alias SpanWork = { draws = Array[MeshDraw, Static], culled = Option[Array[Bool, Static]], groupOf = Array[Int32, Static], candidates = Option[Array[Int32, Static]], counts = Array[Int32, Static] }
+
+    /// candidates の数（None は全部の物の数 n）。
+    def candidateCountOf(candidates: Option[Array[Int32, Static]], n: Int32): Int32 = match candidates {
+        case Some(c) => Array.length(c)
+        case None    => n
+    }
+
+    /// candidates の j 番目の物の番号（None は j）。
+    def candidateAt(candidates: Option[Array[Int32, Static]], j: Int32): Int32 \ IO = match candidates {
+        case Some(c) => Array.get(j, c)
+        case None    => j
+    }
+
+    def isCulledAt(span: SpanWork, i: Int32): Bool \ IO = match span#culled {
+        case Some(c) => Array.get(i, c)
+        case None    => Array.get(i, span#draws)#culled
+    }
 
     /// d の culled を c にした物（同じなら d のまま）。
     def drawWithCulled(c: Bool, d: MeshDraw): MeshDraw = if (d#culled == c) d else { culled = c | d }
@@ -759,8 +765,8 @@ mod Render3d.ScenePlan {
 
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る countFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     def countOne(span: SpanWork, j: Int32): Unit \ IO =
-        let i = Array.get(j, span#picks);
-        if (Array.get(i, span#culled)) ()
+        let i = candidateAt(span#candidates, j);
+        if (isCulledAt(span, i)) ()
         else {
             let group = Array.get(i, span#groupOf);
             Array.put(Array.get(group, span#counts) + 1, group, span#counts)
@@ -776,8 +782,8 @@ mod Render3d.ScenePlan {
 
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る orderFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     def orderOne(span: SpanWork, ordered: Array[MeshDraw, Static], filled: Array[Int32, Static], j: Int32): Unit \ IO =
-        let i = Array.get(j, span#picks);
-        if (Array.get(i, span#culled)) ()
+        let i = candidateAt(span#candidates, j);
+        if (isCulledAt(span, i)) ()
         else {
             let d = drawWithCulled(false, Array.get(i, span#draws));
             let group = Array.get(i, span#groupOf);
@@ -803,114 +809,16 @@ mod Render3d.ScenePlan {
         Scene3d.directionalLightWarning(scene) |> Option.forEach(line -> warnShadowOnce(planner, "@sun:direction", line));
         let casters = shadowCastersOf(planner, scene);
         let read = casters |> List.exists(found -> not Render3d.isUnreadFace(fst(found)));
-        let shared = if (read) Some(sharedCastersOf(planner, tables, List.filter(isShadowCasting, drawn), casters)) else None;
+        let shared = if (read) Some(Render3d.ScenePlan.ShadowCasters.sharedOf(planner, tables, List.filter(isShadowCasting, drawn), casters)) else None;
         casters |> List.map(found -> {
             let (light, caster) = found;
             let groups = match shared {
-                case Some(sc) if not Render3d.isUnreadFace(light) => casterGroupsOf(planner, tables, sc, light, caster#frustum)
+                case Some(sc) if not Render3d.isUnreadFace(light) => Render3d.ScenePlan.ShadowCasters.groupsOf(planner, tables, sc, light, caster#frustum)
                 case _                                            => Nil
             };
             let (skinned, plain) = List.partition(b -> isSkinned(b#head), groups);
             { caster = caster, light = light, plain = plain, skinned = skinned }
         })
-
-    /// 影の地図の光すべてで使う、影を落とす物の分け方（間引かずに 1 回分けた物）と間引きの材料（物の番号ごと）。
-    /// free = 骨つきか頂点の無い物（視錐台で間引かない）・mins と maxs = 形の箱・worlds = 置いた行列・all = 全部の物の番号・
-    /// reached = 影を落とす点光源（slot）ごとの、境界球が灯りの届く球に掛かる物と free の物の番号（小さい順）。
-    type alias SharedCasters = {
-        work = PlaceWork, layout = SpanLayout, free = Array[Bool, Static], mins = Array[Vec3.Vec3, Static], maxs = Array[Vec3.Vec3, Static],
-        worlds = Array[Mat4.Mat4, Static], all = Array[Int32, Static], reached = Map[Int32, Array[Int32, Static]]
-    }
-
-    def sharedCastersOf(planner: Planner, tables: Tables, solid: List[Scene3d.Instance3d], casters: List[(ShadowLight, ShadowCaster)]): SharedCasters \ IO =
-        let w = placeWorkOf(grouping(planner, tables, _ -> false, _ -> false, false, defaultShaderVariant(), false), List.toArray(Static, solid));
-        discard placeSome(w, Int32.maxValue());
-        let fields = Array.map(Static, Scene3d.instanceFieldsOf, w#placed);
-        let boxes = Array.map(Static, f -> Mesh3d.bounds(f#mesh), fields);
-        let lights = casters |> List.filterMap(found -> pointLightOf(fst(found))) |> List.distinctWith((a, b) -> a#slot == b#slot);
-        // WhyNot: 点光源の無い場面で境界球を求めない — 太陽とスポットは届く球で外さず、物ごとに角 8 つを写すだけ損になる。
-        let spheres = if (List.isEmpty(lights)) Array.empty(Static, 0) else boundingSpheresOf(fields);
-        { work = w, layout = layoutOf(w#split, w#levels, w#subs),
-          free = Array.map(Static, f -> Option.nonEmpty(Scene3d.Internal.Instances.skinningOfFields(f)) or Mesh3d.vertexCount(f#mesh) == 0, fields),
-          mins = Array.map(Static, b -> b#min, boxes), maxs = Array.map(Static, b -> b#max, boxes), worlds = Array.map(Static, f -> f#world, fields),
-          all = indicesTo(Array.length(fields)), reached = lights |> List.map(light -> (light#slot, reachedBy(light, spheres))) |> List.toMap }
-
-    /// 物ごとの world の箱を囲む球（4 つずつ: 中心 x・y・z と半径）。骨つきと頂点の無い物は半径を無限大にする（どの灯りの届く球にも掛かる）。
-    def boundingSpheresOf(fields: Array[Scene3d.InstanceFields, Static]): Array[Float64, Static] \ IO =
-        let out = Array.repeat(Static, 4 * Array.length(fields), 0.0);
-        spheresFrom(fields, out, 0, Array.length(fields));
-        out
-
-    def spheresFrom(fields: Array[Scene3d.InstanceFields, Static], out: Array[Float64, Static], i: Int32, n: Int32): Unit \ IO =
-        if (i >= n) ()
-        else {
-            putSphere(out, i, Scene3d.Internal.Instances.worldBoundsOfFields(Array.get(i, fields)));
-            spheresFrom(fields, out, i + 1, n)
-        }
-
-    // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る spheresFrom のループが JIT から外れる（docs/performance.md の 13 節）。
-    def putSphere(out: Array[Float64, Static], i: Int32, bounds: Option[Mesh3d.Bounds]): Unit \ IO = match bounds {
-        case None    => Array.put(Float64.positiveInfinity(), 4 * i + 3, out); ()
-        case Some(b) =>
-            let (hx, hy, hz) = ((b#max#x - b#min#x) * 0.5, (b#max#y - b#min#y) * 0.5, (b#max#z - b#min#z) * 0.5);
-            Array.put((b#min#x + b#max#x) * 0.5, 4 * i, out);
-            Array.put((b#min#y + b#max#y) * 0.5, 4 * i + 1, out);
-            Array.put((b#min#z + b#max#z) * 0.5, 4 * i + 2, out);
-            Array.put(Num.sqrt(hx * hx + hy * hy + hz * hz), 4 * i + 3, out);
-            ()
-    }
-
-    /// 境界球が点光源 light の届く球（中心は灯り・半径は面の far）に掛かる物の番号（小さい順）。
-    // WhyNot: 届く球の外の物を 6 面の視錐台で 1 つずつ見ない — 灯りは far より先を照らさず、その物の奥行きは届く球の中の受ける点より遠いので影を落とさない
-    //   （影を落とすビルボードも同じ球で選ぶ・Scene3d.PointShadows.castingBillboardsOf）。
-    def reachedBy(light: Scene3d.PointShadows.ShadowedPointLight, spheres: Array[Float64, Static]): Array[Int32, Static] \ IO =
-        let out = MutList.empty(Static);
-        reachedFrom(light#position#x, light#position#y, light#position#z, light#far, spheres, out, 0, Array.length(spheres) / 4);
-        MutList.toArray(Static, out)
-
-    def reachedFrom(lx: Float64, ly: Float64, lz: Float64, far: Float64, spheres: Array[Float64, Static], out: MutList[Int32, Static], i: Int32, n: Int32): Unit \ IO =
-        if (i >= n) ()
-        else {
-            pushIfReached(lx, ly, lz, far, spheres, out, i);
-            reachedFrom(lx, ly, lz, far, spheres, out, i + 1, n)
-        }
-
-    // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る reachedFrom のループが JIT から外れる（docs/performance.md の 13 節）。
-    def pushIfReached(lx: Float64, ly: Float64, lz: Float64, far: Float64, spheres: Array[Float64, Static], out: MutList[Int32, Static], i: Int32): Unit \ IO =
-        let dx = Array.get(4 * i, spheres) - lx;
-        let dy = Array.get(4 * i + 1, spheres) - ly;
-        let dz = Array.get(4 * i + 2, spheres) - lz;
-        let reach = far + Array.get(4 * i + 3, spheres);
-        if (dx * dx + dy * dy + dz * dz > reach * reach) () else MutList.push(i, out);
-        ()
-
-    /// 光 light（視錐台 frustum）の影の地図の候補（分け方は sc のまま・間引く物だけが光ごと）。点光源は届く球に掛かる物だけを視錐台で見る。
-    def casterGroupsOf(planner: Planner, tables: Tables, sc: SharedCasters, light: ShadowLight, frustum: Frustum.Frustum): List[SpanBatch] \ IO =
-        let w = sc#work;
-        let picks = pointLightOf(light) |> Option.flatMap(p -> Map.get(p#slot, sc#reached)) |> Option.getWithDefault(sc#all);
-        let culled = Array.repeat(Static, Array.length(w#placed), true);
-        cullFrom(sc, frustum, picks, culled, 0, Array.length(picks));
-        emitSpans(planner, tables, w#draws, w#placements, sc#layout, culled, picks) |> List.map(gr -> gr#batch)
-
-    def cullFrom(sc: SharedCasters, frustum: Frustum.Frustum, picks: Array[Int32, Static], culled: Array[Bool, Static], j: Int32, n: Int32): Unit \ IO =
-        if (j >= n) ()
-        else {
-            cullOne(sc, frustum, Array.get(j, picks), culled);
-            cullFrom(sc, frustum, picks, culled, j + 1, n)
-        }
-
-    /// i 番の物を間引くか（Scene3d.isOutsideFrustum と同じ答え）。
-    // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る cullFrom のループが JIT から外れる（docs/performance.md の 13 節）。
-    def cullOne(sc: SharedCasters, frustum: Frustum.Frustum, i: Int32, culled: Array[Bool, Static]): Unit \ IO =
-        let out = if (Array.get(i, sc#free)) false
-            else not Frustum.intersectsBox(frustum, Array.get(i, sc#mins), Array.get(i, sc#maxs), Array.get(i, sc#worlds));
-        Array.put(out, i, culled);
-        ()
-
-    def pointLightOf(light: ShadowLight): Option[Scene3d.PointShadows.ShadowedPointLight] = match light {
-        case ShadowLight.Point(p) => Some(p#light)
-        case _                    => None
-    }
 
     /// 場面のベイクした影の灯りの枠の表（Scene3d.Internal.Baked.slotsOf。+smask でない場面は空）。場面の点光源の影の面を作る時に 1 回だけ求め、
     /// 面と色の pass の uBaked が同じ表を読む。合わない物と動く物と、点光源の影より前に付けたベイクした影は 1 回ずつ知らせる。

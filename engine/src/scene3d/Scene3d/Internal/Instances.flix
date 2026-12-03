@@ -19,7 +19,7 @@ pub mod Scene3d.Internal.Instances {
             if (top < Pose3d.jointCount(p)) Some(p) else None, Mesh3d.maxSkinJoint(r#mesh)), r#pose)
 
     pub def worldBoundsOfFields(r: InstanceFields): Option[Mesh3d.Bounds] =
-        if (Option.nonEmpty(skinningOfFields(r)) or Mesh3d.vertexCount(r#mesh) == 0) None
+        if (isNeverCulledFields(r)) None
         else Some(worldBoxOf(Mesh3d.bounds(r#mesh), Mat4.asRows(r#world)))
 
     /// 箱 b の 8 つの角を行列 m（Mat4.asRows の行優先の 16 個）で写して囲む箱。
@@ -68,15 +68,18 @@ pub mod Scene3d.Internal.Instances {
         let InstanceData.InstanceData(f) = i;
         InstanceData.InstanceData({ tint = Color.rgb(f#tint#r * c#r, f#tint#g * c#g, f#tint#b * c#b) | f })
 
-    // WhyNot: 骨つきかを skinningOfFields で見ない — Option と閉包を物ごとに作り、影の面ごとに通る道で割り当てが積もる。
     // WhyNot: 末尾を intersectsBox の呼び出しにしない — 続きの入れ物を物ごとに作る（docs/performance.md の 13 節）。
     pub def isOutsideFrustumFields(f: Frustum.Frustum, r: InstanceFields): Bool =
-        if (isSkinnedFields(r) or Mesh3d.vertexCount(r#mesh) == 0) false
+        if (isNeverCulledFields(r)) false
         else {
             let b = Mesh3d.bounds(r#mesh);
             if (Frustum.intersectsBox(f, b#min, b#max, r#world)) false else true
         }
 
+    /// 視錐台で間引かない物か（骨つき・頂点の無い形）。world の箱も持たない（worldBoundsOfFields が None）。
+    def isNeverCulledFields(r: InstanceFields): Bool = isSkinnedFields(r) or Mesh3d.vertexCount(r#mesh) == 0
+
+    // WhyNot: 骨つきかを skinningOfFields で見ない — Option と閉包を物ごとに作り、影の面ごとに通る道で割り当てが積もる。
     // skinningOfFields が Some になるか（姿勢があり、形の使うジョイントの番号の最大が姿勢のジョイントの数より小さい）。
     def isSkinnedFields(r: InstanceFields): Bool = match r#pose {
         case None    => false
