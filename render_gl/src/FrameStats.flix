@@ -8,7 +8,8 @@ mod RenderFrameStats {
 
     /// 数えている途中の値（外からは start と record だけで触る）。
     /// paint・gap はナノ秒の控え。filled は今の窓に溜まったコマ数、lastAt は前のコマの時刻（0 = まだ無い）。
-    pub enum Stats(Array[Int64, Static], Array[Int64, Static], Array[Int32, Static], Array[Int64, Static])
+    /// waits は画面の描き先（WebGPU の getCurrentTexture）を待った時間の控え、pendingWait はまだ record していないコマの分（GL は測らないので 0 のまま）。
+    pub enum Stats(Array[Int64, Static], Array[Int64, Static], Array[Int32, Static], Array[Int64, Static], Array[Int64, Static], Array[Int64, Static])
 
     /// 何コマごとに 1 行出すか（60fps で 10 秒）。
     def window(): Int32 = 600
@@ -16,14 +17,21 @@ mod RenderFrameStats {
     /// 数え始める。
     pub def fresh(): Stats \ IO =
         Stats.Stats(Array.repeat(Static, window(), 0i64), Array.repeat(Static, window(), 0i64),
-                    Array#{0} @ Static, Array#{0i64} @ Static)
+                    Array#{0} @ Static, Array#{0i64} @ Static, Array.repeat(Static, window(), 0i64), Array#{0i64} @ Static)
+
+    /// 画面の描き先を待った時間（ナノ秒）を、次の record のコマの分として控える。
+    pub def noteScreenWait(stats: Stats, waitNs: Int64): Unit \ IO =
+        let Stats.Stats(_, _, _, _, _, pendingWait) = stats;
+        Array.put(waitNs, 0, pendingWait)
 
     /// 1 コマ分を記録する。paintFrom・paintTo はそのコマの塗りの始まりと終わり（System.nanoTime）。
     /// 窓が埋まったら 1 行出して数え直す。draw2d = 今塗ったコマの 2D の draw call の数（行を出す時だけ呼ぶ）。
     /// tail = 行の終わりに足す字（描き手ごとの数。WebGPU は submit の回数）。行を出す時だけ呼ぶ。
     pub def record(stats: Stats, paintFrom: Int64, paintTo: Int64, draw2d: Unit -> FrameDiagnostics.Draw2dCounts \ IO,
                    tail: Unit -> String \ ef): Unit \ ef + IO =
-        let Stats.Stats(paints, gaps, filled, lastAt) = stats;
+        let Stats.Stats(paints, gaps, filled, lastAt, waits, pendingWait) = stats;
+        let wait = Array.get(0, pendingWait);
+        Array.put(0i64, 0, pendingWait);
         let prev = Array.get(0, lastAt);
         Array.put(paintFrom, 0, lastAt);
         if (prev == 0i64) ()
@@ -31,12 +39,32 @@ mod RenderFrameStats {
             let n = Array.get(0, filled);
             Array.put(paintTo - paintFrom, n, paints);
             Array.put(paintFrom - prev, n, gaps);
+            Array.put(wait, n, waits);
             if (n + 1 < window()) Array.put(n + 1, 0, filled)
             else {
                 Array.put(0, 0, filled);
-                println("[frame-stats] ${Int32.toString(window())} コマ: 塗り ${summary(paints)}・間隔 ${summary(gaps)}・${draw2dText(draw2d())}${tail()}")
+                println("[frame-stats] ${Int32.toString(window())} コマ: 塗り ${summary(paints)}・間隔 ${summary(gaps)}${waitText(waits)}・${draw2dText(draw2d())}${tail()}");
+                waitNotice(gaps, waits)
             }
         }
+
+    /// 画面待ちの平均と p99（測っていない描き手では空）。
+    def waitText(waits: Array[Int64, Static]): String \ IO =
+        if (total(waits) == 0i64) "" else "・画面待ち ${summary(waits)}"
+
+    /// 画面待ちが 1 コマの間隔の半分を超えた窓だけ、fps が engine の重さでなく表示の間隔だと 1 行知らせる。
+    // WhyNot: GL の swap の待ちは測らない — swapBuffers は GPU が仕事を終えるまでの時間も含み、描き先の待ちだけを切り出せない。
+    def waitNotice(gaps: Array[Int64, Static], waits: Array[Int64, Static]): Unit \ IO =
+        let gap = total(gaps);
+        let wait = total(waits);
+        if (wait * 2i64 <= gap) ()
+        else {
+            let work = Float64.round(Int64.toFloat64(gap - wait) / Int32.toFloat64(window()) / 10000.0) / 100.0;
+            println("[frame-stats] 画面の描き先を待っている（engine の仕事は約 ${Float64.toString(work)}ms・残りは表示の間隔）")
+        }
+
+    def total(samples: Array[Int64, Static]): Int64 \ IO =
+        List.foldLeft((acc, v) -> acc + v, 0i64, Array.toList(samples))
 
     /// 2D の draw call の数と、切れた理由ごとの数。
     pub def draw2dText(counts: FrameDiagnostics.Draw2dCounts): String =

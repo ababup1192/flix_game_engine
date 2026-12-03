@@ -127,4 +127,12 @@ mod TestLwjglEnv {
     def testWindowSizeOfReadsWidthByHeight(): Unit \ Assert =
         Assert.assertEq(expected = (Some((960, 540)), None, None),
                         (LwjglEnv.windowSizeOf(" 960x540 "), LwjglEnv.windowSizeOf("0x540"), LwjglEnv.windowSizeOf("960")))
+
+    /// 隠し窓の描き先の大きさは HIDDEN と WINDOW_SIZE が両方ある時だけ入る。
+    @Test
+    def testHiddenSizeNeedsBothFlags(): Unit \ Assert =
+        let read = env -> LwjglEnv.fromMap(env)#hiddenSize;
+        Assert.assertEq(expected = (Some((1920, 1080)), None, None),
+                        (read(Map#{"FLIX_GE_HIDDEN" => "1", "FLIX_GE_WINDOW_SIZE" => "1920x1080"}),
+                         read(Map#{"FLIX_GE_HIDDEN" => "1"}), read(Map#{"FLIX_GE_WINDOW_SIZE" => "1920x1080"})))
 }

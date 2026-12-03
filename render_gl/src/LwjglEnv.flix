@@ -14,6 +14,8 @@ mod LwjglEnv {
     /// fixedDt: FLIX_GE_FIXED_DT の秒（空なら無し）。毎コマの dt を実時間の代わりにこの値にする（同じ操作で同じ絵になるかを確かめる用）。
     /// portraitView: FLIX_GE_PORTRAIT の画面の大きさ（空・"0" なら無し。"1" は Display.defaultPortraitView・"390x844" はその大きさ）。
     /// 縦の指定（web.portraitDesign）を持つゲームを、縦に持ったスマホの design で起動する（LwjglLayer.withProject）。
+    /// hiddenSize: FLIX_GE_HIDDEN と FLIX_GE_WINDOW_SIZE=<幅>x<高さ> を一緒に置いた時の大きさ（片方だけなら None）。WebGPU の隠し窓の描き先をこの大きさにする
+    /// （画面へ出さずに、実の解像度の仕事を測る）。
     /// backend: FLIX_GE_BACKEND（無い・空・"webgpu" は WebGpu・"gl" は Gl・ほかは WebGpu で 1 行言う。置かずに FLIX_GE_GL_LOG がある時は Gl）。
     pub type alias Settings = {
         hidden = Bool,
@@ -25,6 +27,7 @@ mod LwjglEnv {
         fixedDt = Option[Float64],
         preloadAheadBeforeLoop = Bool,
         portraitView = Option[Vec2.Vec2],
+        hiddenSize = Option[(Int32, Int32)],
         backend = Backend
     }
 
@@ -85,6 +88,7 @@ mod LwjglEnv {
           fixedDt = filled("FLIX_GE_FIXED_DT") |> Option.flatMap(text -> Result.toOption(parseFixedDt(text))),
           preloadAheadBeforeLoop = filled("FLIX_GE_PRELOAD_AHEAD") |> Option.exists(value -> value != "0"),
           portraitView = filled("FLIX_GE_PORTRAIT") |> Option.filter(text -> text != "0") |> Option.flatMap(text -> Result.toOption(parsePortraitView(text))),
+          hiddenSize = if (Map.memberOf("FLIX_GE_HIDDEN", env)) filled("FLIX_GE_WINDOW_SIZE") |> Option.flatMap(windowSizeOf) else None,
           backend = backendOf(env) }
 
     /// 描く道。FLIX_GE_BACKEND を置いていなくて FLIX_GE_GL_LOG がある時は Gl（GL の呼び出しを控える口は GL の backend にしか無い）。
