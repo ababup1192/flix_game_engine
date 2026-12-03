@@ -318,6 +318,20 @@ func build(sel Selection, raw map[Role][]byte) (map[string][]byte, int, error) {
 			return nil, 0, err
 		}
 		packed = toNRGBA(ri)
+	} else if b, ok := raw[RoleMR]; ok {
+		mi, err := decodeImage(b, "metallicRoughness")
+		if err != nil {
+			return nil, 0, err
+		}
+		var ao image.Image
+		if ab, ok := raw[RoleAO]; ok {
+			if ao, err = decodeImage(ab, "AO"); err != nil {
+				return nil, 0, err
+			}
+		}
+		if packed, err = fromMetallicRoughness(toNRGBA(mi), ao); err != nil {
+			return nil, 0, err
+		}
 	} else {
 		var in ChannelInputs
 		if in.Rough, err = decodeImage(raw[RoleRough], "粗さ"); err != nil {

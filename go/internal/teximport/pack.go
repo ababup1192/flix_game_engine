@@ -103,3 +103,28 @@ func PackORM(in ChannelInputs) (*image.NRGBA, error) {
 	}
 	return out, nil
 }
+
+// fromMetallicRoughness は詰めた metallicRoughness（G = 粗さ・B = 金属）を ORM にする。
+// R は ao（別の AO の絵）があればそれ、無ければ白。
+func fromMetallicRoughness(mr *image.NRGBA, ao image.Image) (*image.NRGBA, error) {
+	w, h := mr.Bounds().Dx(), mr.Bounds().Dy()
+	var aoPix []uint8
+	if ao != nil {
+		aw, ah, p := grayOf(ao)
+		if aw != w || ah != h {
+			return nil, fmt.Errorf("AO の大きさ %dx%d が metallicRoughness の %dx%d と違う", aw, ah, w, h)
+		}
+		aoPix = p
+	}
+	out := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for i := 0; i < w*h; i++ {
+		out.Pix[i*4+0] = 255
+		if aoPix != nil {
+			out.Pix[i*4+0] = aoPix[i]
+		}
+		out.Pix[i*4+1] = mr.Pix[i*4+1]
+		out.Pix[i*4+2] = mr.Pix[i*4+2]
+		out.Pix[i*4+3] = 255
+	}
+	return out, nil
+}

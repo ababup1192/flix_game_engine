@@ -19,9 +19,11 @@ const (
 	RoleAlbedo Role = "albedo"
 	RoleNormal Role = "normal"
 	RoleARM    Role = "arm"
-	RoleRough  Role = "roughness"
-	RoleAO     Role = "ao"
-	RoleMetal  Role = "metallic"
+	// RoleMR は glTF 流の詰めた metallicRoughness（G = 粗さ・B = 金属。R は使わない）。
+	RoleMR    Role = "metallicRoughness"
+	RoleRough Role = "roughness"
+	RoleAO    Role = "ao"
+	RoleMetal Role = "metallic"
 	// RoleHeight は当たったが使わない（engine の材質に高さの絵の口が無い）。
 	RoleHeight Role = "height"
 )
@@ -50,6 +52,8 @@ var tokenRoles = map[string]struct {
 	"normal": {RoleNormal, FlavorPlain}, "nor": {RoleNormal, FlavorPlain}, "nrm": {RoleNormal, FlavorPlain},
 
 	"arm": {RoleARM, 0}, "orm": {RoleARM, 0},
+	"metallicroughness": {RoleMR, 0}, "metallic_roughness": {RoleMR, 0}, "metalrough": {RoleMR, 0},
+	"metal_rough": {RoleMR, 0}, "mr": {RoleMR, 0},
 	"rough": {RoleRough, 0}, "roughness": {RoleRough, 0},
 	"ao": {RoleAO, 0}, "occlusion": {RoleAO, 0}, "ambientocclusion": {RoleAO, 0}, "ambient_occlusion": {RoleAO, 0},
 	"metal": {RoleMetal, 0}, "metallic": {RoleMetal, 0}, "metalness": {RoleMetal, 0},
@@ -76,22 +80,37 @@ func isNumber(s string) bool {
 	return true
 }
 
+// 名前の末尾に付く大きさ（1k・2k）と形式（jpg・png）の語。役の語ではないので読み飛ばす。
+func isSuffixNoise(t string) bool {
+	switch t {
+	case "jpg", "jpeg", "png":
+		return true
+	}
+	return len(t) >= 2 && t[len(t)-1] == 'k' && isNumber(t[:len(t)-1])
+}
+
 // RoleOfName はファイル名（拡張子はあってもなくてもよい）から役を当てる。
-// 役は名前の後ろから探す（rock_boulder_dry_diff_1k の diff を取り、素材名の中の metal などに引かれない）。
+// 役の語は名前の末尾（大きさ・形式の語を除いた最後の区切りの後ろ）だけから探す。
+// 素材の名前そのものに rough や metal が入っていても（rough_stone_diff・metal_plate）、役と取り違えない。
 func RoleOfName(name string) (Role, Flavor, bool) {
 	t := tokensOf(name)
-	for i := len(t) - 1; i >= 0; i-- {
-		if i >= 1 && t[i-1] == "col" && isNumber(t[i]) { // col_01
-			return RoleAlbedo, 0, true
-		}
-		if i >= 1 {
-			if r, ok := tokenRoles[t[i-1]+"_"+t[i]]; ok {
-				return r.role, r.flavor, true
-			}
-		}
-		if r, ok := tokenRoles[t[i]]; ok {
+	for len(t) > 0 && isSuffixNoise(t[len(t)-1]) {
+		t = t[:len(t)-1]
+	}
+	n := len(t)
+	if n == 0 {
+		return "", 0, false
+	}
+	if n >= 2 && t[n-2] == "col" && isNumber(t[n-1]) { // col_01
+		return RoleAlbedo, 0, true
+	}
+	if n >= 2 {
+		if r, ok := tokenRoles[t[n-2]+"_"+t[n-1]]; ok {
 			return r.role, r.flavor, true
 		}
+	}
+	if r, ok := tokenRoles[t[n-1]]; ok {
+		return r.role, r.flavor, true
 	}
 	return "", 0, false
 }
@@ -177,7 +196,7 @@ func bestOf(role Role, cs []cand) (cand, error) {
 var roleLabels = map[Role]string{
 	RoleAlbedo: "色（diffuse・diff・albedo・basecolor・col・color のどれか）",
 	RoleNormal: "法線（nor_gl・nor_dx・normal のどれか）",
-	RoleRough:  "粗さ（rough・roughness か、AO・粗さ・金属を詰めた arm・orm）",
+	RoleRough:  "粗さ（rough・roughness か、詰めた arm・orm・metallicRoughness）",
 }
 
 // Select は名前の一覧から、使うファイルの組を決める。名前は拡張子付き（パスがあってもよい）。
@@ -229,6 +248,10 @@ func Select(names []string) (Selection, error) {
 	if err != nil {
 		return sel, err
 	}
+	mr, err := pick(RoleMR)
+	if err != nil {
+		return sel, err
+	}
 	rough, err := pick(RoleRough)
 	if err != nil {
 		return sel, err
@@ -249,7 +272,7 @@ func Select(names []string) (Selection, error) {
 	if normal == nil {
 		missing = append(missing, roleLabels[RoleNormal])
 	}
-	if arm == nil && rough == nil {
+	if arm == nil && mr == nil && rough == nil {
 		missing = append(missing, roleLabels[RoleRough])
 	}
 	if len(missing) > 0 {
@@ -263,6 +286,17 @@ func Select(names []string) (Selection, error) {
 	if arm != nil {
 		sel.Picks = append(sel.Picks, *arm)
 		sel.PackingNote = "orm.png: arm（orm）をそのまま使った（R = AO・G = 粗さ・B = 金属）"
+		return sel, nil
+	}
+	if mr != nil {
+		sel.Picks = append(sel.Picks, *mr)
+		sel.PackingNote = "orm.png: 詰めた metallicRoughness の G = 粗さ・B = 金属を使い、R = AO に"
+		if ao != nil {
+			sel.Picks = append(sel.Picks, *ao)
+			sel.PackingNote += "別の AO の絵を入れた"
+		} else {
+			sel.PackingNote += "白（AO の絵が無い）を入れた"
+		}
 		return sel, nil
 	}
 	sel.Picks = append(sel.Picks, *rough)
