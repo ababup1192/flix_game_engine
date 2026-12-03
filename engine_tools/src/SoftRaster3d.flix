@@ -543,7 +543,7 @@ pub mod SoftRaster3d {
             case LayerOut.Argb(_) => true
             case LayerOut.Rgba(_) => false
         };
-        let corner = Vector#{ Vector.get(0, m), Vector.get(5, m), Vector.get(10, m), Vector.get(11, m) };
+        let corner = Vector#{ Vector.get(0, m), Vector.get(5, m), Vector.get(10, m), Vector.get(11, m), Vector.get(2, m), Vector.get(6, m) };
         let makeCopy = () -> SoftRaster3d.OpaqueCopy.build(lw, lh, base, depth, corner, clampColor, rowFn -> forEachRow(lh, rowFn));
         let frameOf = (copy: ShaderEval.HdrTexture) -> { active = true, right = Camera3d.right(cam), up = Camera3d.up(cam), height = Int32.toFloat64(lh),
                                                          ssr = if (ssrOn) Some({ copy = copy, view = rowMajorOf(view), proj = m }) else None };
