@@ -1,0 +1,5 @@
+!! src/Game.flix:3 (Game.frame) Scene3d.staticGroup を呼んでいます（毎コマ通る View（入口 Game.frame）から届く所）
+[lint-view-perf] 1 件。View は毎コマ呼ばれるので、作る重い仕事を毎コマやり直します。
+  Scene3d.staticGroup の代わりに: 読み込みで 1 回 Scene3d.staticGroup を作って Resources に置き、View は毎コマ groups に載せるだけにする。色だけ変えるなら Scene3d.withGroupTint（docs/performance.md の 12 節）
+  毎コマ作っても軽いと決まっている (値が変わらない・数が小さい) なら bin/lint-rules/view-perf.local.json (ゲーム) か view-perf.json (エンジン) の exempt へ "パス::def の名前" と理由 1 行
+[exit=1]

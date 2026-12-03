@@ -1,0 +1,6 @@
+!! 表 (src/ZOrder.flix) の外で z を数で決めています
+   src/View.flix:1 zPause = 900
+[lint-z-table] 1 件。z の数が散ると、別のファイルどうしで同じ数を取り合い、どちらが手前かが描き順まかせになります。
+  代わりに: 部品の並びは ZStack.of に奥 → 手前で積み、必ず手前の物は ZStack.topLayer(層, …)、新しい層は表の enum に case を足す。z の数を書くのは葉の中の前後 (0..31) だけ。表がまだ無ければ 1 ファイルに集めてください (範囲の地図は engine の docs/z-bands.md)。
+  どうしても残すなら bin/lint-rules/z-table.local.json (ゲーム) か z-table.json (エンジン) の exempt へ "パス::名前" と理由 1 行
+[exit=1]

@@ -1,0 +1,4 @@
+!! src/Game.flix:1 [frame-diagnostics-in-system] let d = frame#diagnostics;
+   代わりに: Frame#diagnostics（前のフレームを描いた時間）を系で読んで World へ写さない。遊んだ記録に残らないので、再生（bin/fge flow・engine の make determinism）と食い違う。F3 の行は View か HUD で ctx#diagnostics から描く（FrameDiagnostics.summaryLines）。表示するかどうかの切り替えだけを World に置く。ViewCtx の引数の名前は ctx にし、Frame を ctx と名付けない（ほかの名前の #diagnostics は止まる）（engine の docs/migrations/0.84.1.md）
+[lint-forbid] 1 件。どうしても残すなら bin/lint-rules/forbid.local.json の exempt へ "パス::規則の id" と理由 1 行
+[exit=1]

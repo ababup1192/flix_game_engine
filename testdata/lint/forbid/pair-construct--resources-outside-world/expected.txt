@@ -1,0 +1,4 @@
+!! src/Game.flix:1 [pair-construct] let h2 = { resources = res | h };
+   代わりに: 描く元と World の組（Resources.With）を record で直に組まない・欄を直に書き替えない。組むのは Resources.of、描く元を替えるのは読み直しの行（Resources.reloadRow / reloadUnnamedRow）、World だけを替えるのは Resources.mapWorld / system、読むだけは Resources.read（h#resources・h#world を読むのはよい）
+[lint-forbid] 1 件。どうしても残すなら bin/lint-rules/forbid.local.json の exempt へ "パス::規則の id" と理由 1 行
+[exit=1]

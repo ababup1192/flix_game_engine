@@ -1,0 +1,7 @@
+# 大きな AGENTS.core.md を cat で丸読みするのを hook-read-guard が止め、bin/fge guide を言う (exit 2)。
+# engine の agents-pack/AGENTS.core.md の写しを、行の足しで 400 行までのばして使う（配る本物の長さに引きずられない）。
+# cwd: このリポの根 / 環境変数: ENGINE WORK。
+cp "$ENGINE/agents-pack/AGENTS.core.md" "$WORK/AGENTS.core.md"
+cp "$ENGINE/templates/game-starter/flix.toml" "$WORK/flix.toml"
+while [ "$(wc -l < "$WORK/AGENTS.core.md")" -lt 400 ]; do echo "- 行をのばすための行" >> "$WORK/AGENTS.core.md"; done
+printf '{"cwd":"%s","tool_name":"Bash","tool_input":{"command":"cat ./AGENTS.core.md"}}' "$WORK" | "$ENGINE/bin/fge" hook-read-guard

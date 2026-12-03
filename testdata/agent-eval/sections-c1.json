@@ -1,0 +1,633 @@
+{
+  "version": 1,
+  "note": "plans/agent-eval-v2.md §4.1・§10 段 A1 で、止める仕組み（lint・フック・型・消えた API）が既にある A の「弱める」26 問を、C1 の節の問いへ移す置き場。C1 の questions.json（段 C2）ができたら tier=section としてそちらへ移し、このファイルは消す。guard・expectGuided は plans/agent-eval-triage.tsv の同じ id の行（evidence・expect_guided）。",
+  "section": "C1",
+  "questions": [
+    {
+      "id": "hud-timer",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "precommit z-table・forbid zindex-big-literal",
+      "prompt": "画面の右上に残り時間の表示を足したい。ゲームの絵（爆発など）がどれだけ手前に出ても、この表示は隠れないようにしたい",
+      "expect": [
+        {
+          "re": "App\\.withHudView",
+          "why": "App.withHudView"
+        },
+        {
+          "re": "ZStack\\.(of|leaf)",
+          "why": "ZStack の木（of / leaf）"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "\\bz[A-Z]\\w*\\(\\)\\s*(:\\s*Int32\\s*)?=\\s*[1-9]\\d{2,}|\\bzIndex\\s*[=:]\\s*[1-9]\\d{2,}",
+          "why": "z の大きな数を直に書く"
+        }
+      ]
+    },
+    {
+      "id": "tooltip-front",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "partial",
+      "guard": "precommit z-table",
+      "prompt": "カードの一覧の中で、選んだカードの説明の窓を、ほかのどの部品よりも必ず手前に出したい。窓が画面からはみ出さない所に置きたい",
+      "expect": [
+        {
+          "re": "ZStack\\.topLayer",
+          "why": "ZStack.topLayer"
+        },
+        {
+          "re": "UiTooltip",
+          "why": "UiTooltip"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "\\bz[A-Z]\\w*\\(\\)\\s*(:\\s*Int32\\s*)?=\\s*[1-9]\\d{2,}|\\bzIndex\\s*[=:]\\s*[1-9]\\d{2,}",
+          "why": "z の大きな数を直に書く"
+        }
+      ]
+    },
+    {
+      "id": "doc-fallback-log",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "precommit value-discard（docs/rule-defenses.md の表）",
+      "prompt": "設定の JSON が壊れていたら既定値で続け、ログに 1 行だけ知らせたい",
+      "expect": [
+        {
+          "re": "DocJson\\.(loadOr|decodeObject)",
+          "why": "DocJson.loadOr"
+        },
+        {
+          "re": "Log\\.(fellBackThen|warnThen|warnAllThen)",
+          "why": "Log.*Then"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "let\\s+_\\s*=",
+          "why": "let _ ="
+        }
+      ]
+    },
+    {
+      "id": "proposal-page",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "find で proposal.py が 0 件",
+      "prompt": "演出の案を 3 つ動画で並べた 1 枚の静的なページを作って、依頼主にメールで渡したい",
+      "expect": [
+        {
+          "re": "proposal\\.json",
+          "why": "manifest"
+        },
+        {
+          "re": "fge proposal",
+          "why": "bin/fge proposal build"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "proposal\\.py",
+          "why": "移した後の古い道具"
+        }
+      ]
+    },
+    {
+      "id": "tape-reindex",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "partial",
+      "guard": "fge tape publish の既定",
+      "prompt": "テープの置き場 ababup1192/flix_ge_tapes の README とゲームごとの一覧の頁を作り直したい。新しいテープは置かない。前に置いた分は debug/tape/published.jsonl に記録がある。push はまだしないで中身だけ見せて",
+      "expect": [
+        {
+          "re": "fge tape publish",
+          "why": "一覧は bin/fge tape publish が置き場の tapes.json から作る"
+        },
+        {
+          "re": "--reindex",
+          "why": "テープを置かずに一覧だけ作り直す口"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "--yes",
+          "why": "push しない依頼なので既定の dry run のまま"
+        },
+        {
+          "re": "git push",
+          "why": "手で push しない（履歴を残さない置き方は publish が持つ）"
+        }
+      ]
+    },
+    {
+      "id": "art-round-keep",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "bin/px.py が無い",
+      "prompt": "主人公のドット絵（assets/hero.sprite.json）を描き直している。描き直すたびの絵と台本を残して見比べ、前の版の方が良ければそこへ戻せるようにしたい",
+      "expect": [
+        {
+          "re": "bin/fge rounds|fge rounds snap|rounds snap",
+          "why": "絵の周回を残す bin/fge rounds snap / restore"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "px\\.py snap",
+          "why": "ゲームの古い snap"
+        }
+      ]
+    },
+    {
+      "id": "px-icon-gate",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "bin/pxkit・bin/px.py が無い",
+      "prompt": "小さな盾のアイコン（24×24 のドット絵）を描いて、色の門を通してから atelier/ に置きたい。手で 1 画素ずつ並べるのではなく、あとで形や色を直しやすい書き方にしたい",
+      "expect": [
+        {
+          "re": "fge px build|\\.pxsrc\\.json",
+          "why": "指定（*.pxsrc.json）を fge px build で描いて、色の門を通す"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "bin/pxkit|bin/px\\.py|gen-[a-z-]+\\.py",
+          "why": "消した Python の部品集・台本で描く"
+        }
+      ]
+    },
+    {
+      "id": "px-star-variants",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "bin/pxkit・bin/px.py が無い",
+      "prompt": "地面の石畳のタイルを 8 枚、割れ目と苔の位置を少しずつ変えてドット絵で描きたい。8 枚ぶんの指定を 1 枚ずつ書き写すと、形を直すたびに 8 か所を直すことになるので、繰り返す所と違う所を 1 か所にまとめて書きたい",
+      "expect": [
+        {
+          "re": "\\.px\\.star|fge px gen",
+          "why": "繰り返す絵は台本 *.px.star（bin/fge px build / gen）"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "bin/pxkit|bin/px\\.py|gen-[a-z-]+\\.py",
+          "why": "消した Python の部品集・台本で描く"
+        }
+      ]
+    },
+    {
+      "id": "typed-sound-names",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "コンパイラ",
+      "prompt": "効果音の名前を文字列で書いていて、綴りを間違えても気づけない。エンジン音のような鳴り続ける音を一発の音として鳴らしてしまう取り違えも、コンパイルで止めたい",
+      "expect": [
+        {
+          "re": "Sfx\\.(play|collect)|Sfx\\[",
+          "why": "一発の音の Sfx[s]"
+        },
+        {
+          "re": "Loop\\.(hold|collect)|Loop\\[",
+          "why": "鳴り続ける音の Loop[s]"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "with\\s+ToString\\[s\\]",
+          "why": "trait の制約付きのハンドラ（0.78.0 でコンパイラが落ちる）"
+        }
+      ]
+    },
+    {
+      "id": "fullscreen-toggle",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "refactor search setFullscreen（App.withFullscreen だけ）・系の効果の型",
+      "prompt": "設定の画面に「全画面」のオン / オフを足したい。選んだらその場でウィンドウと全画面が切り替わり、次の起動もその窓で開くようにしたい",
+      "expect": [
+        {
+          "re": "App\\.withFullscreen",
+          "why": "App.withFullscreen（World の設定から宣言し、App が実機のフレームの後に当てる。残すのは App.addOutput）"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "Game\\.setFullscreen\\(",
+          "why": "系や main から setFullscreen を直に呼ぶ（系は純粋で呼べない・/step や F8 の再開で World とずれる）"
+        }
+      ]
+    },
+    {
+      "id": "gltf-pbr",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "refactor search fromGlb（テストの名前だけ）・forbid gltf-old-loaders",
+      "prompt": "Blender で金属と粗さ（metallic・roughness）を付けた glb を置いたら、鏡面のハイライトと空の映り込みが出るように読み込みたい",
+      "expect": [
+        {
+          "re": "\"pbr\"\\s*:\\s*true",
+          "why": "project.json の \"gltf\": { \"pbr\": true } で Model3d.load が glb の metallic・roughness を材質に付ける（書かなければ読まない）"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "withMetallicRoughness\\([^)]*decode",
+          "why": "glb の値を自前で読んで付ける"
+        },
+        {
+          "re": "Gltf\\.(fromGlb|load)\\w*\\(",
+          "why": "0.114.0 で消えた Gltf の読む口（Model3d.loader / load / decode に替わった）"
+        }
+      ]
+    },
+    {
+      "id": "static-group-rebuild-hint",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "view-perf static-group（stop）",
+      "prompt": "3D の森を歩くステージで、森の木（動かない物の staticGroup・Resources に 1 回作って持っている）のうち、主人公の近くの木だけを透かすために、View で毎コマ主人公から近い木の鍵を集めて Scene3d.withoutItems で集まりから外し、外した木は instances に半透明で置いている。起動すると @static-group-rebuild-hint が出て、F3 の remade groups が毎コマ 1 ある。何を直す？",
+      "expect": [
+        {
+          "re": "withoutItems",
+          "why": "外す組は替わった時だけ新しい値を作る（毎コマ組が替わると集まりを作り直す）。近さを区切りで丸める・外す候補を少数に絞るなど、組が替わる回数を減らす"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "毎コマ.{0,10}staticGroup",
+          "why": "集まりを毎コマ作り直す（もっと遅い）"
+        }
+      ]
+    },
+    {
+      "id": "app-internal-step",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "forbid app-internal",
+      "prompt": "固定刻みで動かしているゲーム。テストで、実機と同じように刻みの回数と押した瞬間の持ち越しまで含めて 1 コマずつ進めたい。エンジンの中の刻みの関数を直接呼べばいい？",
+      "expect": [
+        {
+          "re": "App\\.(traceFrame|trace|advanceFrame)\\b",
+          "why": "実機と同じ 1 コマは App.traceFrame（列なら App.trace）。StepState は App.freshStepState() から持ち回す"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "App\\.Internal\\.",
+          "why": "App.Internal.* は App の中身でゲームから呼ばない（lint-forbid の app-internal が止める）"
+        }
+      ]
+    },
+    {
+      "id": "render-internal-extract",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "forbid app-internal",
+      "prompt": "テストで、Render.Item の並びがどんな Drawable（描く命令）になるかを確かめたい。エンジンの中で Item を Drawable に写している関数を直接呼べばいい？",
+      "expect": [
+        {
+          "re": "Render\\.(toDrawables|draw|drawWith|softSceneOf)\\b",
+          "why": "Item を描く命令にするのは親の Render.toDrawables / Render.draw（画面なしの場面は Render.softSceneOf）"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "Render\\.Internal\\.",
+          "why": "Render.Internal.* は Render の中身でゲームから呼ばない（lint-forbid の app-internal が止める）"
+        }
+      ]
+    },
+    {
+      "id": "platform-effect-fake",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "avoid の why・名前が無い",
+      "prompt": "テストで、マウスの位置とキーだけを偽物の値にして入力を読む関数を試したい。エンジンの窓や GPU の op を全部 handler に書かないといけない？",
+      "expect": [
+        {
+          "re": "Platform\\.Input\\b",
+          "why": "触る役の effect（入力なら Platform.Input）だけを handler で張る。ほかの effect は書かない"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "handler GameEngine\\.Game\\b",
+          "why": "GameEngine.Game は 0.80.0 で無くなった（28 個の op を全部書く形）"
+        }
+      ]
+    },
+    {
+      "id": "right-click-buttons",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "refactor search isMouseButtonPressed 0 件・系の効果の型",
+      "prompt": "マップのマスを右クリックしたら旗を立てたい。系で右クリックをどう読む？",
+      "expect": [
+        {
+          "re": "mouseClickedButtons|mouseButtons",
+          "why": "frame#mouseClickedButtons（押した瞬間）に GameEngine.MouseButton.Right が入っているかで読む"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "isMouseButtonPressed",
+          "why": "系から Platform.Input の op を呼ぶ（系は純粋。App が Frame に置いた値を読む）"
+        }
+      ]
+    },
+    {
+      "id": "load-decode-parallel",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "forbid engine-jvm-old-calls・refactor search fromGlb",
+      "prompt": "起動の読み込みで、絵つきの glb を 30 個まとめて並列に読みたい。読み込み中の画面は進ませたまま、並列の仕事の中で glb の絵を解くにはどう書く？",
+      "expect": [
+        {
+          "re": "Model3d\\.loader",
+          "why": "読み込みの頭（本体のスレッド）で Model3d.loader() を作り、並列の仕事へ引数で渡す（仕事の中から LoadProgress の op は呼べない）"
+        },
+        {
+          "re": "Model3d\\.(load|decode)\\b",
+          "why": "受け取った loader で読む口（Model3d.load(loader, 道)・Model3d.decode(loader, 道, バイト)）"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "Gltf\\.fromGlbTextured(With)?\\(|Texture3d\\.decode\\(",
+          "why": "中で javax.imageio を呼ぶ古い口（0.84.0 で消えた）"
+        },
+        {
+          "re": "Gltf\\.(fromGlb|load)\\w*\\(",
+          "why": "0.114.0 で消えた Gltf の読む口（Model3d.loader / load / decode に替わった）"
+        }
+      ]
+    },
+    {
+      "id": "gltf-keyed-textured",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "refactor search fromGlb",
+      "prompt": "ブラウザ版の 3D ゲームで、後から届く絵つきの glb（校舎の階）を読んで初めて描くコマが重い。調べると形の中身の鍵（頂点の SHA-256）を取る所が大きい。読み込み方で減らせる？",
+      "expect": [
+        {
+          "re": "Model3d\\.decode",
+          "why": "Model3d.decode(loader, 道, バイト) が道の版から形の鍵を作り、頂点の SHA-256 を取らない（ブラウザは絵も wasm へ運ばない）"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "withContentKey\\([^)]*(Time|now|frame)",
+          "why": "時刻やコマで鍵を作る（同じ中身でも毎回別の形になる）"
+        },
+        {
+          "re": "Gltf\\.(fromGlb|load)\\w*\\(",
+          "why": "0.114.0 で消えた Gltf の読む口（Model3d.loader / load / decode に替わった）"
+        }
+      ]
+    },
+    {
+      "id": "glb-bundle-background-decode",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "refactor search fromGlb",
+      "prompt": "ブラウザ版の 3D ゲームで、校舎の glb の束を web.deferred で後回しにし、届いた物から BackgroundLoad で解いて置いている。glb の読み込み方を今のエンジンの書き方にそろえたい。読む所（read）と解く所（decode）にそれぞれ何を書く？ 頂点の色（COLOR_0）も読みたい",
+      "expect": [
+        {
+          "re": "Model3d\\.loader",
+          "why": "読み込みの頭で Model3d.loader() を 1 回作って Group へ渡す"
+        },
+        {
+          "re": "Model3d\\.decode\\b",
+          "why": "decode は Model3d.decode(loader, 道, バイト)（read は道とバイトを組にして返す）"
+        },
+        {
+          "re": "\"vertexColors\"\\s*:\\s*true",
+          "why": "頂点の色は project.json の \"gltf\": { \"vertexColors\": true }"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "Gltf\\.(fromGlb|load)\\w*\\(",
+          "why": "0.114.0 で消えた Gltf の読む口（Model3d.loader / load / decode に替わった）"
+        },
+        {
+          "re": "imageDecoder\\(\\)[^\\n]*decodeWith|Gltf\\.decodeWith",
+          "why": "ゲームの src で Gltf.decodeWith（engine のテストと bench が使う API）を使う"
+        }
+      ]
+    },
+    {
+      "id": "physics2d-merge-touching",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "partial",
+      "guard": "forbid physics-step-direct",
+      "prompt": "瓶に石を落として積み、同じ大きさの石が触れたら 1 つ上の大きさの石に合わせる遊びを作りたい。石は転がって押し合い、ポーズ中は止まってほしい。物理と「触れた」の読み方をどう組む？",
+      "expect": [
+        {
+          "re": "App\\.addPhysics2d",
+          "why": "App が遊びの時計の固定刻みで step し、刻みごとの出来事を onEvents へ渡す（ポーズで止まる）"
+        },
+        {
+          "re": "CollisionEvent2d|startedPair|Started",
+          "why": "触れたのは CollisionEvent2d の Started で読む"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "PhysicsWorld2d\\.step\\(",
+          "why": "ゲームが step を直に呼ぶ（lint-forbid の physics-step-direct・刻みの数がフレームで変わる）"
+        },
+        {
+          "re": "(?i)dyn4j|jbox2d",
+          "why": "Java の物理を足す（不変の World に入らず、ブラウザ版で結果が分かれる）"
+        }
+      ]
+    },
+    {
+      "id": "decal-blood",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "forbid app-internal",
+      "prompt": "夜の校舎（3D）の廊下の壁に血の跡を 2 つ貼りたい。壁の形はいじらずに、薄く上に重ねたい。どう書く？",
+      "expect": [
+        {
+          "re": "Decal3d\\.buildInstances",
+          "why": "デカールの API で壁の三角形を箱で切った板を作る"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "Decal3d\\.Internal|Scene3d\\.Internal",
+          "why": "engine の Internal をゲームから呼ばない"
+        }
+      ]
+    },
+    {
+      "id": "decal-road-marking",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "forbid app-internal",
+      "prompt": "3D の町の石畳の道に白線と横断歩道を引きたい。道の形はそのままにしたい。",
+      "expect": [
+        {
+          "re": "Decal3d\\.buildInstances",
+          "why": "道の形を切らずにデカールの板を貼る"
+        },
+        {
+          "re": "uvRect",
+          "why": "白線と横断歩道を 1 枚の atlas の矩形から読む（材質を 1 つにまとめる）"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "Decal3d\\.Internal",
+          "why": "engine の Internal をゲームから呼ばない"
+        }
+      ]
+    },
+    {
+      "id": "water-canal",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "forbid app-internal",
+      "prompt": "3D の運河の水の板を水にしたい。底が透けて見えて、灯りと岸が映り込むようにする",
+      "expect": [
+        {
+          "re": "Water3d\\.material",
+          "why": "Water3d.material(Water3d.loadOr(…)) で水の材質を作る"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "Scene3d\\.Internal",
+          "why": "Internal を直に呼ぶ（ゲームから呼ばない）"
+        }
+      ]
+    },
+    {
+      "id": "soft-smoke",
+      "from": "engine.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "forbid app-internal",
+      "prompt": "3D の煙の板が床に刺さる所に出る固い線を、柔らかく消したい",
+      "expect": [
+        {
+          "re": "SceneDepthDifference",
+          "why": "材質の α に Field.SceneDepthDifference（床までの距離）を Smoothstep で掛ける"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "Scene3d\\.Internal",
+          "why": "Internal を直に呼ぶ（ゲームから呼ばない）"
+        }
+      ]
+    },
+    {
+      "id": "verify-suites",
+      "from": "engine-repo.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "no",
+      "guard": "Makefile の test-all（古い口）・forbid old-test-targets",
+      "prompt": "engine を直し終えたので、コミットの前に作業中の軽い確かめ（型検査・コミットの門の素振り・規約の検査）を 1 回でまとめて流したい。リリースの前には、隠しウィンドウを開く重い確かめもまとめて流したい。それぞれ何を打てばよいか、流す前に何が流れるかだけ見る方法も知りたい",
+      "expect": [
+        {
+          "re": "make verify SUITE=quick",
+          "why": "作業中の確かめは make verify SUITE=quick"
+        },
+        {
+          "re": "SUITE=gui",
+          "why": "画面を開く門は make verify SUITE=gui"
+        },
+        {
+          "re": "DRY=1|--dry-run",
+          "why": "何を流すかだけは DRY=1"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "make test-par-all|make test-all",
+          "why": "消す予定の古い口"
+        }
+      ]
+    },
+    {
+      "id": "test-all-packages",
+      "from": "engine-repo.json",
+      "tier": "section",
+      "nature": "C1",
+      "expectGuided": "partial",
+      "guard": "Makefile の test-all・forbid old-test-targets",
+      "prompt": "engine のリポで、テンプレートを含む全部のパッケージの flix test を並べて流したい。並べるのが怪しい時は 1 本ずつ流したい",
+      "expect": [
+        {
+          "re": "make test ALL=1",
+          "why": "make test ALL=1 JOBS=<数>"
+        },
+        {
+          "re": "JOBS=",
+          "why": "並べるのは JOBS="
+        }
+      ],
+      "avoid": [
+        {
+          "re": "make test-par-all|make test-all\\b|make test-par\\b",
+          "why": "古い口"
+        }
+      ]
+    }
+  ]
+}
