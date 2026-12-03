@@ -1,6 +1,6 @@
 ### 3D の形を JSON で作る
 summary: 3D の形を JSON で書いて Blender で glb へ組む（bin/fge shape）
-keywords: shape, shape.json, --stats, 組み合わせ, bin/fge shape, Blender, bpy, 形, 小物, 建物, 部品, 当たり, COL_, MK_, マーカー, 灯り, 歯車, 凹み, glb を作る
+keywords: shape, shape.json, --stats, 組み合わせ, bin/fge shape, Blender, bpy, 形, 小物, 建物, 部品, 当たり, COL_, MK_, マーカー, 灯り, lights.json, bake, AO, ベイク, 歯車, 凹み, glb を作る
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 欄・型・既定値・範囲の正は engine の `docs/shape.schema.json`（description に意味がある）。見本は engine の `docs/shapes/` と、3D のテンプレートの `assets/shapes/`。
@@ -17,8 +17,10 @@ keywords: shape, shape.json, --stats, 組み合わせ, bin/fge shape, Blender, b
 | 曲がった柄・しっぽ（道に沿って太さを変える） | `sweep` の `outline` と `taper`（見本 `docs/shapes/sweep-taper.shape.json`） |
 | 別のファイルの部品を使う（電話機を電話ボックスに置く） | `{"type": "use", "def": "phone.shape.json#phone"}`（#を省くとファイル全体。呼ばれたファイルを直すと呼んだ側も古い扱い） |
 | 当たりを付ける・ゲームで引く | 部品に `collider: "box"` → `.col.glb` の `COL_*` を `Model3d.nodesWithPrefix("COL_", m) \|> CollisionShape3d.boxesOfNodes`。`collider: "mesh"` は engine では外形の箱 1 つになるので、中へ入る建物の壁は box の部品を並べる |
-| 歩き試しの行き先・灯りの位置を glb に置く | 部品 `marker`（`name` 必須）→ 空のノード `MK_<name>`（灯りは `MK_lamp_<名前>`）。ゲームは `Model3d.nodesWithPrefix("MK_", m)` と `Model3d.nodeOrigin` で引く（見本 `docs/shapes/marker-places.shape.json`） |
-| ガラス・光る物 | `materials` の `alpha`（1 より小さいと透ける）・`emission`（光る強さ）。材質は名前で引き、書かない名前は既定色、知らない名前はマゼンタで注意が出る |
+| 歩き試しの行き先を glb に置く | 部品 `marker`（`name` 必須）→ 空のノード `MK_<name>`。ゲームは `Model3d.nodesWithPrefix("MK_", m)` と `Model3d.nodeOrigin` で引く（見本 `docs/shapes/marker-places.shape.json`） |
+| 灯り（玄関の灯・街灯）を形と一緒に置く | `marker` に `light`（`color`・`range`・`intensity`）と `name: "lamp_<名前>"` → glb の `MK_lamp_<名前>` と隣の `<名前>.lights.json`（ゲームの git に入れる）。ゲームは `nodesWithPrefix("MK_lamp_", m)` の名前で lights.json を引き、`Scene3d.pointLight(Model3d.nodeOrigin(n), range)` を置く（見本 `docs/shapes/lamp-bake.shape.json`） |
+| 付け根・軒下の暗さ（AO）や動かない灯りの光をベイクする | 一番上に `bake`（AO）・灯りに `"baked": true`（光もベイクする）→ 頂点の色 COLOR_0。ゲームは project.json に `"gltf": {"vertexColors": true}` と `Model3d.scaleVertexColors(2.0)`。`baked` の灯りは pointLights に入れない（二重に照らす） |
+| ガラス・光る物 | `materials` の `alpha`（1 より小さいと透ける・glb の alphaMode BLEND）・`emission`（光る強さ・1 を超えると `KHR_materials_emissive_strength`）・`emission_color`（光る色を分ける）。材質は名前で引き、書かない名前は既定色、知らない名前はマゼンタで注意が出る |
 | 1 つの部品だけ寄って見る | `bin/fge shape --focus <ノード名> <file>` → `build/shapes/<名前>.<ノード名>.png` |
 | 中くらいの部品の形を少しだけ変えたい | `bin/fge shape --expand <file>` で細かい部品へ開いた JSON（`build/shapes/<名前>.expanded.json`）を出し、要る所だけ写して直す |
 | 部品で書けない形（毛並み・布・文字） | 文字は絵（テクスチャ）で貼る。有機的な形は外で作った glb を `assets/models/ext/` に置き、出どころを `CREDITS.md` に 1 行 |

@@ -252,10 +252,20 @@ def build_prim(d, F, path, ctx, target, insts, L):
 def build_marker(d, F, path, ctx):
     name = d.get("name") or ""
     base = name if name.startswith("MK_") else f"MK_{name}"
+    light = marker_light(d, base, path)
     Ms = [ctx.M @ M @ local_m(F, "marker") for M in instances(F, path)]
     for i, M in enumerate(Ms):
-        MARKERS.append((base if len(Ms) == 1 else f"{base}_{i}", M))
+        MARKERS.append((base if len(Ms) == 1 else f"{base}_{i}", M, light))
     ctx.expanded.append(d)
+
+def marker_light(d, base, path):
+    if "light" not in d:
+        return None
+    L = Fields(d["light"], f"{path}.light", "light")
+    if not base.startswith("MK_lamp_"):
+        warn(f"{path}.name", f"灯りの印は name を lamp_<名前> にする（ノードが {base} になり、ゲームの nodesWithPrefix(\"MK_lamp_\") に掛からない）")
+    return {"kind": L.str_("kind"), "color": L.str_("color"), "range": L.num("range"),
+            "intensity": L.num("intensity"), "baked": bool(L.raw("baked"))}
 
 def unknown_type(t, path):
     names = list(PRIM) + list(MID) + ["group", "use", "heightfield", "marker"]

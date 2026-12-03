@@ -22,6 +22,7 @@
       "description": "名前 → 部品（何の type でもよい）。parts の中から {\"type\": \"use\", \"def\": 名前} で呼ぶ。別のファイルからも \"<ファイル>.shape.json#名前\" で呼べる。",
       "additionalProperties": { "$ref": "#/definitions/part" }
     },
+    "bake": { "$ref": "#/definitions/bake", "label": "ベイク" },
     "parts": {
       "type": "array",
       "label": "部品の列",
@@ -46,8 +47,9 @@
         "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "#rrggbb（sRGB）。省くと名前の既定色" },
         "roughness": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.7 },
         "metallic": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.0 },
-        "emission": { "type": "number", "minimum": 0, "description": "光る強さ。書くと光る（_glow で終わる名前は書かなくても 2.0 で光る）" },
-        "alpha": { "type": "number", "minimum": 0, "maximum": 1, "default": 1.0, "description": "1 が不透明。1 より小さいと透ける（ガラス）" }
+        "emission": { "type": "number", "minimum": 0, "description": "光る強さ。書くと光る（_glow で終わる名前は書かなくても 2.0 で光る）。1 を超える強さは glb の KHR_materials_emissive_strength に入り、engine はそれを読む" },
+        "emission_color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "光る色 #rrggbb（sRGB）。省くと color と同じ色で光る（看板の枠は暗く文字だけ光る、のように色を分ける時に書く）" },
+        "alpha": { "type": "number", "minimum": 0, "maximum": 1, "default": 1.0, "description": "1 が不透明。1 より小さいと透ける（ガラス）。glb の alphaMode BLEND で書き、engine はそれを読む" }
       }
     },
     "outline": {
@@ -262,6 +264,29 @@
         "collider": { "type": "string", "enum": ["box", "mesh", "none"], "description": "box = 部品の外形の箱を当たりにする（並べた 1 つずつに 1 個。名前は COL_<ノード名>_NNN）・mesh = 形そのものを当たりにする（壁の輪など、箱だと中へ入れない物）" }
       }
     },
+    "light": {
+      "type": "object",
+      "description": "灯りの色・種類・届く距離。bin/fge shape が glb の隣へ <名前>.lights.json（{\"MK_lamp_porch\": {kind, color, range, intensity, baked}}）を出し、ゲームの git に入れる。ゲームは Model3d.nodesWithPrefix(\"MK_lamp_\", m) と Model3d.nodeOrigin で位置を取り、lights.json を印の名前で引いて Scene3d の pointLights に置く",
+      "properties": {
+        "kind": { "type": "string", "enum": ["point"], "default": "point", "description": "point = 点光源（Scene3d.pointLight）" },
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "default": "#ffcc88", "description": "#rrggbb（sRGB）" },
+        "range": { "type": "number", "exclusiveMinimum": 0, "default": 6.0, "description": "届く距離（m）" },
+        "intensity": { "type": "number", "minimum": 0, "default": 1.0, "description": "強さ（Scene3d の PointLight の intensity）" },
+        "baked": { "type": "boolean", "default": false, "description": "true にすると、この灯りの光を頂点の色 COLOR_0 へベイク（一番上の bake の欄）、lights.json に baked: true と書く。ゲームは baked の灯りを pointLights に入れない（同じ光で二重に照らす）" }
+      }
+    },
+    "bake": {
+      "type": "object",
+      "description": "AO（物の隙間・付け根の暗さ）と baked の灯りの光を頂点の色 COLOR_0 へベイクする。COLOR_0 は画面の値の 0.5 が 1 倍（線形の値で書く）。ゲームは project.json に \"gltf\": {\"vertexColors\": true} を書き、Model3d.load の後に Model3d.scaleVertexColors(2.0) を掛ける。ベイクした形は cell の分だけ頂点が増える",
+      "properties": {
+        "ao": { "type": "boolean", "default": true, "description": "AO をベイクするか（bake の欄を書かずに baked の灯りだけを書いた時はベイクしない）" },
+        "ao_distance": { "type": "number", "exclusiveMinimum": 0, "default": 1.0, "description": "この距離（m）より遠い物は隙間の暗さに入れない" },
+        "ao_strength": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.8, "description": "全部ふさがった所の暗さ（1 で真っ黒・0 で AO なし）" },
+        "cell": { "type": "number", "exclusiveMinimum": 0, "default": 0.5, "description": "ベイクする前に、これより長い辺（m）を半分に割り続けて面の中にも頂点を置く（頂点の色は頂点の間をなめらかにつなぐだけなので、割らないと付け根の暗さが壁全体へ広がる）。小さいほど細かく、頂点が増える" },
+        "samples": { "type": "integer", "minimum": 4, "maximum": 256, "default": 32, "description": "1 つの頂点の角から飛ばす線の数（多いほどなめらか・遅い）" },
+        "ambient": { "type": "number", "minimum": 0, "default": 0.4, "description": "baked の灯りがある時、灯りの届かない所の明るさ（1 倍が 1.0）。baked の灯りが無い時は 1.0 としてベイクする" }
+      }
+    },
     "part": {
       "description": "部品。type で種類を選ぶ",
       "oneOf": [
@@ -455,11 +480,12 @@
     },
     "marker": {
       "type": "object",
-      "description": "マーカー（形の無い点）。glb に空のノード MK_<name>（name が MK_ で始まればそのまま）を置き、描かれない。ゲームは Model3d.nodesWithPrefix(\"MK_\", m) で集めて Model3d.nodeOrigin で位置を引く（歩き試しの場所・灯り・出る所）。repeat・mirror で増えた物は MK_<name>_0・_1 … と番号が付く",
+      "description": "マーカー（形の無い点）。glb に空のノード MK_<name>（name が MK_ で始まればそのまま）を置き、描かれない。ゲームは Model3d.nodesWithPrefix(\"MK_\", m) で集めて Model3d.nodeOrigin で位置を引く（歩き試しの場所・灯り・出る所）。repeat・mirror で増えた物は MK_<name>_0・_1 … と番号が付く。light を書くと灯りの印になり、name は lamp_<名前>（ノードは MK_lamp_<名前>）にする",
       "allOf": [{ "$ref": "#/definitions/common" }],
       "required": ["type", "name"],
       "properties": {
-        "type": { "const": "marker" }
+        "type": { "const": "marker" },
+        "light": { "$ref": "#/definitions/light" }
       }
     },
     "group": {
