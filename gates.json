@@ -127,6 +127,7 @@
     {"about": "templates/ の本物を読む go のテスト（yarn の template_vocab が sound-novel-starter の語彙。tape の shrink が読むのは mk/tape.mk で wiring が拾う。ほかの go のテストの templates/ は一時フォルダの作り物）", "reads": {"prefixes": ["templates/sound-novel-starter/"]}, "pkgs": ["yarn"]},
     {"about": "ブラウザ版のキーの突き合わせ（exportweb_touch_test が templates の project.json・keys.schema.json と engine_web の WebLayer.flix を読む）", "reads": {"anyOf": [{"prefixes": ["templates/"], "basenames": ["project.json", "keys.schema.json"]}, {"prefixes": ["engine_web/src/"]}]}, "pkgs": ["."]},
     {"about": "docs の schema（px の op の表と比べる）", "reads": {"prefixes": ["docs/"], "suffixes": [".schema.json"]}, "pkgs": ["px", "apidigest", "hooks"]},
+    {"about": "形の道具の schema（shape のテストが docs/shape.schema.json と go/internal/shape の写しを比べる）", "reads": {"basenames": ["shape.schema.json"]}, "pkgs": ["shape"]},
     {"about": "音の op の表（snd の TestDocsAreInSync が docs/snd-ops.md を生成物と比べる。docs-sync に snd の検査は無い）", "reads": {"basenames": ["snd-ops.md"]}, "docs": true, "pkgs": ["snd"]},
     {"about": "agents-pack と .claude の json（manifest・codex-hooks ほか）", "reads": {"prefixes": ["agents-pack/", ".claude/"]}, "pkgs": ["genrules", "hooks", "prunetools", "status", "syncagents"]},
     {"about": "lint/ の doc の参照の表", "reads": {"prefixes": ["lint/"]}, "pkgs": ["docrefs", "gates"]},
