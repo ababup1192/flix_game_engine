@@ -1,0 +1,253 @@
+# 並べる・揺らす・部品を組んでノードへ入れる。
+import math, random, difflib
+from mathutils import Vector, Matrix
+from shape_core import *
+from shape_paths import *
+from shape_prims import PRIM
+from shape_terrain import build_heightfield, shape_dist
+from shape_mid import MID, PLACE_KEYS
+
+# ───────────────────────── 並べる・揺らす ─────────────────────────
+def rep_radial(rep, path):
+    R = Fields(rep["radial"], f"{path}.radial", "repeat.radial")
+    n = R.int_("count") or 1
+    r, a0, a1 = R.num("radius"), R.num("start"), R.num("end")
+    c, face = Vector(R.vec("center", 3)), R.raw("face_out")
+    A = axis_m(R.str_("axis"))
+    full = abs(a1 - a0 - 360) < 1e-6
+    out = []
+    for k in range(n):
+        a = a0 + (a1 - a0) * (k / n if full else (k / (n - 1) if n > 1 else 0.5))
+        M = Matrix.Translation(c) @ A @ Matrix.Translation(dir_of(a) * r)
+        out.append(M @ yaw_m(a) @ A.inverted() if face else M @ A.inverted())
+    return out
+
+def rep_along(rep, path):
+    F = Fields(rep, path, "repeat.along")
+    pts = path_pts(F.raw("along"), f"{path}.along")
+    sp, cnt, follow = F.num("spacing"), F.int_("count"), F.raw("follow")
+    if pts is None:
+        return []
+    if sp is None and cnt is None:
+        err(path, "along には spacing か count を書く")
+        sp = 1.0
+    return [Matrix.Translation(p) @ frame_along(t) if follow else Matrix.Translation(p) for p, t in resample(pts, sp, cnt)]
+
+def rep_points(rep, path):
+    pts = as_points(rep["points"], 3, f"{path}.points", 1) or []
+    return [Matrix.Translation(Vector(p)) for p in pts]
+
+def rep_placements(rep, path):
+    out = []
+    for i, p in enumerate(rep["placements"]):
+        P = Fields(p, f"{path}.placements[{i}]", "repeat.placement")
+        out.append(Matrix.Translation(Vector(P.vec("at", 3))) @ yaw_m(P.num("yaw")))
+    return out
+
+def rep_grid(rep, path):
+    G = Fields(rep["grid"], f"{path}.grid", "repeat.grid")
+    cnt, sp = G.vec("count", 2), G.vec("spacing", 2)
+    A = axis_m(G.str_("axis")).to_3x3()
+    out = []
+    for j in range(int(cnt[1])):
+        for i in range(int(cnt[0])):
+            out.append(Matrix.Translation(A @ Vector(((i - (cnt[0] - 1) / 2) * sp[0], 0, (j - (cnt[1] - 1) / 2) * sp[1]))))
+    return out
+
+def scatter_xz(area, rng):
+    if "circle" in area:
+        cx, cz, r = area["circle"]
+        a, rr = rng.uniform(0, 2 * math.pi), r * math.sqrt(rng.random())
+        return cx + rr * math.cos(a), cz + rr * math.sin(a)
+    x0, z0, x1, z1 = area["rect"]
+    return rng.uniform(x0, x1), rng.uniform(z0, z1)
+
+def rep_scatter(rep, path):
+    S = Fields(rep["scatter"], f"{path}.scatter", "repeat.scatter")
+    n, md = S.int_("count") or 0, S.num("min_distance")
+    area, avoid, on, hr = S.raw("area"), S.raw("avoid"), S.str_("on"), S.vec("height_range", 2)
+    if "circle" not in area and "rect" not in area:
+        err(f"{path}.scatter.area", "{circle:[x,z,r]} か {rect:[x0,z0,x1,z1]}")
+        return []
+    rng = random.Random(S.int_("seed"))
+    hf = HEIGHTFIELDS.get(on) if on else None
+    if on and hf is None:
+        err(f"{path}.scatter.on", f"地形 '{on}' が先に無い（heightfield を前に書き、name を合わせる）")
+    got, tries = [], 0
+    while len(got) < n and tries < n * 200:
+        tries += 1
+        x, z = scatter_xz(area, rng)
+        if any(shape_dist(av, x, z) < 0 for av in avoid):
+            continue
+        if any(math.hypot(x - p[0], z - p[1]) < md for p in got):
+            continue
+        y = hf(x, z) if hf else 0.0
+        if hr and not (hr[0] <= y <= hr[1]):
+            continue
+        got.append((x, z, y))
+    if len(got) < n:
+        warn(path, f"scatter は {n} 個のうち {len(got)} 個しか置けなかった（広さ・間隔・高さの範囲を見直す）")
+    return [Matrix.Translation(Vector((x, y, z))) for x, z, y in got]
+
+def rep_count(rep, path):
+    F = Fields(rep, path, "repeat.count")
+    st = Vector(F.vec("step", 3))
+    return [Matrix.Translation(st * k) for k in range(F.int_("count") or 1)]
+
+# 選ぶ順は schema の repeat の oneOf と同じ（along と count を両方持つ物は along）
+REPEATS = (("radial", rep_radial), ("along", rep_along), ("points", rep_points), ("placements", rep_placements),
+           ("grid", rep_grid), ("scatter", rep_scatter), ("count", rep_count))
+
+def placements(rep, path):
+    """repeat → 置き方の行列の列。"""
+    if rep is None:
+        return [Matrix.Identity(4)]
+    for key, fn in REPEATS:
+        if isinstance(rep, dict) and key in rep:
+            return fn(rep, path)
+    err(path, "repeat の形が分からない（radial / along / points / placements / grid / scatter / count）")
+    return [Matrix.Identity(4)]
+
+def apply_vary(Ms, vary, path):
+    if vary is None:
+        return Ms
+    F = Fields(vary, path, "vary")
+    sc, yw, off, tilt = F.vec("scale", 2), F.vec("yaw", 2), F.vec("offset", 3), F.num("tilt")
+    rng = random.Random(F.int_("seed"))
+    out = []
+    for M in Ms:
+        s = rng.uniform(sc[0], sc[1])
+        V = Matrix.Translation(Vector([rng.uniform(-o, o) for o in off])) @ yaw_m(rng.uniform(yw[0], yw[1])) \
+            @ Matrix.Rotation(math.radians(rng.uniform(-tilt, tilt)), 4, 'X') @ Matrix.Rotation(math.radians(rng.uniform(-tilt, tilt)), 4, 'Z') @ Matrix.Diagonal((s, s, s, 1))
+        out.append(M @ V)
+    return out
+
+class Ctx:
+    """部品を組む時に親から受け継ぐ物。"""
+
+    def __init__(self, M, node_name, expanded, mat):
+        self.M, self.node_name, self.expanded, self.mat = M, node_name, expanded, mat
+
+def local_m(F, t):
+    rot, yw = F.vec("rot", 3), F.num("yaw")
+    if yw is not None:
+        r = rot or [0, 0, 0]
+        rot = [r[0], r[1] + yw, r[2]]
+    L = xform(F.vec("at", 3), rot, F.vec("scale", 3))
+    # extrude の axis は押し出す向きで、部品を倒す axis ではない
+    return L if t == "extrude" else L @ axis_m(F.str_("axis", "y"))
+
+def instances(F, path):
+    insts = apply_vary(placements(F.raw("repeat"), f"{path}.repeat"), F.raw("vary"), f"{path}.vary")
+    mirror = F.str_("mirror")
+    if mirror:
+        mm = Matrix.Diagonal((-1 if mirror == "x" else 1, 1, -1 if mirror == "z" else 1, 1))
+        insts = insts + [mm @ M for M in insts]
+    return insts
+
+def wrap_group(d, child):
+    w = {"type": "group", "children": [child]}
+    for k in PLACE_KEYS:
+        if k in d:
+            w[k] = d[k]
+    return w
+
+def build_use(d, path, ctx):
+    F = Fields(d, path, "use")
+    ref = F.str_("def")
+    if ref not in DEFS:
+        near = difflib.get_close_matches(str(ref), list(DEFS), 1)
+        err(path, f"defs に '{ref}' が無い" + (f"（'{near[0]}' のこと？）" if near else ""))
+        return
+    body = dict(DEFS[ref])
+    body.update(F.raw("with") or {})
+    w = wrap_group(d, body)
+    if "material" in d:
+        w["material"] = d["material"]
+    build_item(w, f"{path}<use {ref}>", ctx)
+
+def build_mid(d, path, ctx):
+    t = d["type"]
+    STATS["levels"]["mid"] += 1
+    sub = MID[t](Fields({k: v for k, v in d.items() if k not in PLACE_KEYS}, path, t))
+    build_item(wrap_group(d, sub), f"{path}<{t}>", ctx)
+
+def collect_new_verts(before):
+    return [p for k, n in NODES.items() if not k.startswith("COL_") for p in n.geo.v[before.get(k, 0):]]
+
+def build_group(d, F, path, ctx, target, insts, L):
+    kids = F.raw("children")
+    mat = d["material"] if "material" in d else ctx.mat
+    collider = F.str_("collider")
+    out_kids = []
+    for M in insts:
+        before = {k: len(n.geo.v) for k, n in NODES.items()}
+        for i, c in enumerate(kids):
+            tmp = []
+            build_item(c, f"{path}.children[{i}]", Ctx(ctx.M @ M @ L, ctx.node_name, tmp, mat))
+            if M is insts[0]:
+                out_kids += tmp
+        new = collect_new_verts(before) if collider in ("box", "mesh") else []
+        if new:
+            lo, hi = bbox_of(new)
+            COLLIDERS.append((f"COL_{target.name}_{len(COLLIDERS):03d}", Matrix.Translation((lo + hi) / 2), (hi - lo) / 2))
+    e = dict(d)
+    e["children"] = out_kids
+    ctx.expanded.append(e)
+
+def build_prim(d, F, path, ctx, target, insts, L):
+    t = d["type"]
+    g = PRIM[t](F, F.str_("material", ctx.mat or "default"))
+    if g.uv01:
+        target.geo.uv01 = True
+    for M in insts:
+        target.geo.add(g, ctx.M @ M @ L)
+    collider = F.str_("collider")
+    if collider == "box":
+        lo, hi = g.bbox()
+        c, half = (lo + hi) / 2, (hi - lo) / 2
+        for M in insts:
+            COLLIDERS.append((f"COL_{target.name}_{len(COLLIDERS):03d}", ctx.M @ M @ L @ Matrix.Translation(c), half))
+    elif collider == "mesh":
+        cn = node_for(f"COL_{target.name}")
+        for M in insts:
+            cn.geo.add(g, ctx.M @ M @ L)
+    ctx.expanded.append(d)
+
+def unknown_type(t, path):
+    names = list(PRIM) + list(MID) + ["group", "use", "heightfield"]
+    near = difflib.get_close_matches(str(t), names, 1)
+    err(path, f"type '{t}' は無い" + (f"（'{near[0]}' のこと？）" if near else "") + f"。使えるのは {', '.join(names)}")
+
+def build_item(d, path, ctx):
+    if not isinstance(d, dict):
+        err(path, "部品は {type: …} の形にする")
+        return
+    t = d.get("type")
+    if t == "use":
+        build_use(d, path, ctx)
+        return
+    if t in MID:
+        build_mid(d, path, ctx)
+        return
+    if t not in PRIM and t not in ("group", "heightfield"):
+        unknown_type(t, path)
+        return
+    F = Fields(d, path, t)
+    L = local_m(F, t)
+    node_name = d.get("name") or ctx.node_name
+    ctx = Ctx(ctx.M, node_name, ctx.expanded, ctx.mat)
+    target = node_for(node_name or "Shape")
+    STATS["parts"] += 1
+    STATS["levels"]["fine"] += 1
+    if t == "heightfield":
+        g, hfun = build_heightfield(F)
+        HEIGHTFIELDS[d.get("name") or "Terrain"] = hfun
+        target.geo.add(g, ctx.M @ L)
+        ctx.expanded.append(d)
+        return
+    insts = instances(F, path)
+    if t == "group":
+        build_group(d, F, path, ctx, target, insts, L)
+    else:
+        build_prim(d, F, path, ctx, target, insts, L)

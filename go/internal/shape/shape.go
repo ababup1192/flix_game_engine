@@ -10,7 +10,7 @@ package shape
 
 import (
 	"crypto/sha256"
-	_ "embed"
+	"embed"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -25,8 +25,10 @@ import (
 	"time"
 )
 
-//go:embed build.py
-var buildScript []byte
+// 台本は build.py（入口）と隣の shape_*.py（類ごとに分けた中身）。
+//
+//go:embed build.py shape_*.py
+var scriptFS embed.FS
 
 //go:embed shape.schema.json
 var schemaJSON []byte
@@ -60,7 +62,11 @@ func SchemaBytes() []byte { return schemaJSON }
 // ScriptHash は台本と schema の中身のハッシュ（台本の版）。
 func ScriptHash() string {
 	h := sha256.New()
-	h.Write(buildScript)
+	for _, f := range scriptFiles() {
+		b, _ := scriptFS.ReadFile(f)
+		h.Write([]byte(f))
+		h.Write(b)
+	}
 	h.Write(schemaJSON)
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -290,19 +296,30 @@ func printIssues(out io.Writer, f string, ck Checked) {
 	}
 }
 
-// writeScript は台本と schema を build/shapes/.script/ へ書き出す（台本のハッシュで名前を分ける）。
+// scriptFiles は台本のファイルの名前（embed.FS は名前の順に並べて返す）。
+func scriptFiles() []string {
+	es, _ := scriptFS.ReadDir(".")
+	var out []string
+	for _, e := range es {
+		out = append(out, e.Name())
+	}
+	return out
+}
+
+// writeScript は台本と schema を build/shapes/.script/<台本のハッシュの頭 12 字>/ へ書き出し、入口の build.py の場所を返す。
 func writeScript(reportDir string) (script, schema string, err error) {
-	dir := filepath.Join(reportDir, ".script")
+	dir := filepath.Join(reportDir, ".script", ScriptHash()[:12])
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", "", err
 	}
-	h := ScriptHash()[:12]
-	script = filepath.Join(dir, "build-"+h+".py")
-	schema = filepath.Join(dir, "shape-"+h+".schema.json")
-	if err := os.WriteFile(script, buildScript, 0o644); err != nil {
-		return "", "", err
+	for _, f := range scriptFiles() {
+		b, _ := scriptFS.ReadFile(f)
+		if err := os.WriteFile(filepath.Join(dir, f), b, 0o644); err != nil {
+			return "", "", err
+		}
 	}
-	return script, schema, os.WriteFile(schema, schemaJSON, 0o644)
+	schema = filepath.Join(dir, "shape.schema.json")
+	return filepath.Join(dir, "build.py"), schema, os.WriteFile(schema, schemaJSON, 0o644)
 }
 
 func build(f string, o Options, ck Checked, stamp Stamp, blender string) (Result, error) {
