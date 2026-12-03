@@ -187,13 +187,23 @@ pub mod Render3d.InstanceValues {
     @DontInline
     def packMultiOne(out: FloatBuffer, scratch: Array[Float32, Static], t: Vector[Float64], colors: Option[Vector[Float64]], i: Int32): Unit \ IO =
         let o = i * 12;
-        let put = (k: Int32, at: Int32) -> Array.put(Float64.truncateToFloat32(Vector.get(o + at, t)), k, scratch);
-        put(0, 0); put(1, 4); put(2, 8); Array.put(0.0f32, 3, scratch);
-        put(4, 1); put(5, 5); put(6, 9); Array.put(0.0f32, 7, scratch);
-        put(8, 2); put(9, 6); put(10, 10); Array.put(0.0f32, 11, scratch);
-        put(12, 3); put(13, 7); put(14, 11);
-        putNormalFrom(t, o, scratch);
-        putTint(MultiMesh3d.colorAt(colors, i), scratch);
+        let a = Vector.get(o, t); let b = Vector.get(o + 1, t); let c = Vector.get(o + 2, t);
+        let d = Vector.get(o + 4, t); let e = Vector.get(o + 5, t); let f = Vector.get(o + 6, t);
+        let g = Vector.get(o + 8, t); let h = Vector.get(o + 9, t); let k = Vector.get(o + 10, t);
+        let put = (at: Int32, v: Float64) -> Array.put(Float64.truncateToFloat32(v), at, scratch);
+        put(0, a); put(1, d); put(2, g); Array.put(0.0f32, 3, scratch);
+        put(4, b); put(5, e); put(6, h); Array.put(0.0f32, 7, scratch);
+        put(8, c); put(9, f); put(10, k); Array.put(0.0f32, 11, scratch);
+        put(12, Vector.get(o + 3, t)); put(13, Vector.get(o + 7, t)); put(14, Vector.get(o + 11, t));
+        putNormalOf(a, b, c, d, e, f, g, h, k, scratch);
+        // WhyNot: 色の無い群れで colorAt を呼ばない — 白の Color を体ごとに 1 つ作り、putTint はその欄を読んで白と分かるだけになる。
+        match colors {
+            case Some(cs) if Vector.length(cs) >= i * 3 + 3 => putTint(MultiMesh3d.colorAt(colors, i), scratch)
+            case _ =>
+                Array.put(1.0f32, 28, scratch);
+                Array.put(1.0f32, 29, scratch);
+                Array.put(1.0f32, 30, scratch)
+        };
         discard out.put(scratch);
         ()
 
@@ -254,9 +264,11 @@ pub mod Render3d.InstanceValues {
     // 式と足す順は Mat4.normalMatrix と同じ（丸めを変えない）。packDraw（Mat4 の 16 個）と packMultiOne（3×4 の 12 個）が同じ並びの位置で使う。
     def putNormalFrom(m: Vector[Float64], o: Int32, scratch: Array[Float32, Static]): Unit \ IO =
         let at = (i: Int32) -> Vector.get(o + i, m);
-        let a = at(0); let b = at(1); let c = at(2);
-        let d = at(4); let e = at(5); let f = at(6);
-        let g = at(8); let h = at(9); let i = at(10);
+        putNormalOf(at(0), at(1), at(2), at(4), at(5), at(6), at(8), at(9), at(10), scratch)
+
+    // putNormalFrom の、左上 3×3 を行優先で受け取る形（packMultiOne は world の列を詰める時に読んだ値をそのまま渡す）。
+    def putNormalOf(a: Float64, b: Float64, c: Float64, d: Float64, e: Float64, f: Float64, g: Float64, h: Float64, i: Float64,
+                    scratch: Array[Float32, Static]): Unit \ IO =
         let c00 = e * i - f * h;
         let c01 = f * g - d * i;
         let c02 = d * h - e * g;
