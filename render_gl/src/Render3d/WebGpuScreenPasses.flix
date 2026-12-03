@@ -44,8 +44,8 @@ pub mod Render3d.WebGpuScreenPasses {
     /// このコマに描いた色の場面 1 つの控え（同じ場面の奥行きの書き出しを、その深度から作る・Render3d.WebGpuRenderer.depthFromColorAll）。
     /// gen = 描いたコマの世代・keys = 場面の instances・groups・billboards・multiMeshes・camera の値（参照で比べる）・
     /// color と depth = 描き先の 1 標本の色と深度（標本つきなら深度は標本つき）・proj = 射影の行列の [0][0]・[1][1]・[2][2]・[3][2]・[2][0]・[2][1]（列優先の 0・5・10・14・8・9。後の 2 つはレンズシフト）・
-    /// shape = 形を変える PS1 風の値（psxShapeOf。頂点の丸めと uv のゆがみ。cutout の抜け方も変わる）。
-    pub type alias DrawnColor = { gen = Int64, keys = Vector[Object], width = Int32, height = Int32, color = Texture, depth = Texture,
+    /// shape = 形を変える PS1 風の値（psxShapeOf。頂点の丸めと uv のゆがみ。cutout の抜け方も変わる）・slot = 描き先の鍵（同じ鍵の後の場面が控えを替える）。
+    pub type alias DrawnColor = { gen = Int64, slot = String, keys = Vector[Object], width = Int32, height = Int32, color = Texture, depth = Texture,
                                   multisampled = Bool, proj = (Float32, Float32, Float32, Float32, Float32, Float32), shape = (Float64, Float64) }
 
     /// 場面の形を変える PS1 風の値（vertexSnap・affineTextureMapping）。
@@ -329,9 +329,14 @@ pub mod Render3d.WebGpuScreenPasses {
         Vector.length(a) == Vector.length(b) and Vector.forAll(match (x, y) -> new WeakReference(x).refersTo(y), Vector.zip(a, b))
 
     /// 世代 gen の色の場面 d を控える（同じ世代の物だけ残す）。
+    /// 同じ描き先の鍵か、同じ色・深度の絵を持つ前の控えは消す（同じコマで描き先を別の色の場面が使い直すと、
+    /// 前の控えが残って当たり、上書きされた絵や作り直しで捨てた絵を bind してしまう）。
     pub def noteDrawnColor(sp: ScreenPasses, d: DrawnColor): Unit \ IO =
-        let kept = Ref.get(sp#drawnColor) |> List.filter(x -> x#gen == d#gen);
+        let kept = Ref.get(sp#drawnColor) |> List.filter(x -> x#gen == d#gen and x#slot != d#slot and not sameObject(x#color, d#color) and not sameObject(x#depth, d#depth));
         Ref.put(d :: kept, sp#drawnColor)
+
+    def sameObject(a: Texture, b: Texture): Bool \ IO =
+        new WeakReference(unchecked_cast(a as Object)).refersTo(unchecked_cast(b as Object))
 
     /// 世代 gen に描いた色の場面のうち、scene（奥行きの書き出し・描き先 width × height・形式 format）と同じ物を描いた物。
     /// 色の場面の描き先は同じ大きさか大きく、縦横比が同じ（丸めの 1 画素の差まで）。format の pipeline が作れない時（frag の字が無い）も None。

@@ -441,6 +441,8 @@ pub mod Render3d.WebGpuRenderer {
     //   - 色の場面を描かないコマ・色の場面が奥行きの場面より後に描かれる（SSAO の奥行きは色の場面の前に描くので、いつもの道）
     //   - 場面の縦横比が違う・奥行きの場面が Native でない解像度・形を変える PS1 風の値（頂点の丸め・uv のゆがみ）が違う
     //   - 描き先が標本つき・GL の描き手（WebGPU だけの道）
+    // WhyNot: 速い道では奥行きの場面の行や物を数えない（countRows・countInstances・skip の数） — 数は計画を立てて
+    //   pass の並びを作った時の物で、それを作らないのがこの道。数える pass は 1 枚（host#notePass）で、行も物も描いていない。
 
     /// cmds が全部、このコマに描いた色の場面と同じ物の奥行きの書き出し（Output.Depth・Native の解像度の指定・同じ縦横比）なら、計画を立てずに
     /// 色の場面の深度から灰色を作って貼る物を返す。1 つでも当たらなければ None（いつもの道で全部描く）。
@@ -629,12 +631,12 @@ pub mod Render3d.WebGpuRenderer {
                                           target#color.defaultView(), target#format, scene)
         else {
             encodePasses(r, host, target, staged, { carried = carried, targetKey = "${keyA}:${keyB}", scene = scene, variant = variant, sceneGroup = sceneGroup });
-            noteDrawnColor(r, target, scene)
+            noteDrawnColor(r, "${keyA}:${keyB}", target, scene)
         }
 
     /// 色の場面 scene を target へ描いたと控える（同じコマの奥行きの書き出しが深度を読む・depthFromColorAll）。
     /// proj はレンズシフトの [2][0]・[2][1] も持つ（距離を戻す式がシフトを入れないと、手前が暗く奥が明るい灰色になる）。
-    def noteDrawnColor(r: Renderer, target: SceneTarget, scene: Scene3d.Scene3dCmd): Unit \ IO =
+    def noteDrawnColor(r: Renderer, slot: String, target: SceneTarget, scene: Scene3d.Scene3dCmd): Unit \ IO =
         match scene#output {
             case Scene3d.Output.Depth(_) => ()
             case Scene3d.Output.Color =>
@@ -642,7 +644,7 @@ pub mod Render3d.WebGpuRenderer {
                 let {screen = screen | _} = storesOf(r);
                 let m = Render3d.matrixArray(Camera3d.projectionMatrix(scene#camera, Scene3d.aspectOf(scene)));
                 let proj = (Array.get(0, m), Array.get(5, m), Array.get(10, m), Array.get(14, m), Array.get(8, m), Array.get(9, m));
-                Render3d.WebGpuScreenPasses.noteDrawnColor(screen, { gen = Array.get(0, genHolder), keys = Render3d.WebGpuScreenPasses.sceneKeysOf(scene),
+                Render3d.WebGpuScreenPasses.noteDrawnColor(screen, { gen = Array.get(0, genHolder), slot = slot, keys = Render3d.WebGpuScreenPasses.sceneKeysOf(scene),
                     width = target#width, height = target#height, color = target#color, depth = target#depth, multisampled = target#samples > 1, proj = proj,
                     shape = Render3d.WebGpuScreenPasses.psxShapeOf(scene) })
         }

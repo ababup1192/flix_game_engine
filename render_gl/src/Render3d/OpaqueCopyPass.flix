@@ -95,7 +95,10 @@ pub mod Render3d.OpaqueCopyPass {
                     else ShaderAst.targetDepthTexel(uniform(DepthTex.DepthTex, texRef(depthName(), ShaderAst.Ty.DepthTexture2d)), texel);
         let (declD, d) = let_("d", depth);
         let shift = uniform(Vec4.Vec4, vec4Ref("uCopyShift", "shift"));
-        let gray = ShaderAst.clamp(div(sub(shiftedDistanceOf(at, d, x(shift), y(shift)), x(range)), y(range)), f("0.0"), f("1.0"));
+        // 奥に何も無い画素（d ≥ 1）は 1（いつもの道の消す色の白と同じ）。WhyNot: emptyDistance から (dist − near) / range を測らない —
+        //   far が emptyDistance（65504）より遠いカメラでは 1 に届かず、空が灰色になる。
+        let gray = ternary(ge(d, f("1.0")), f("1.0"),
+                           ShaderAst.clamp(div(sub(shiftedDistanceOf(at, d, x(shift), y(shift)), x(range)), y(range)), f("0.0"), f("1.0")));
         let (declG, g) = let_("g", gray);
         let body = declP :: declT :: declD :: declG :: ShaderAst.emit(ShaderAst.vec4Of(g, g, g, f("1.0"))) :: Nil;
         { inputName = "CopyIn", declarations = bindings, inputs = Nil, body = body, writesColor = true }
