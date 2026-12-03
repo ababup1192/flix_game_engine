@@ -1,6 +1,6 @@
 ### テスト・flow・記録と再生・セーブ
 summary: テスト・flow・記録と再生・セーブの互換
-keywords: PropertyTest, traceFrame, e2e, flow, withStarts, withShots, SaveFormat, LogCapture, FIXED_DT
+keywords: PropertyTest, traceFrame, e2e, flow, withStarts, withShots, SaveFormat, LogCapture, FIXED_DT, DocSpec, DocField, Doc
 
 | やりたいこと | 使う道具 |
 |---|---|
@@ -16,5 +16,6 @@ keywords: PropertyTest, traceFrame, e2e, flow, withStarts, withShots, SaveFormat
 | 実機の窓の絵が同じ起動で毎回同じかを、頭の数コマを撮って確かめる（2 コマ目以降も） | `FLIX_GE_FIXED_DT=1/60`（dt を固定）+ `FLIX_GE_HIDDEN=1` + `FLIX_GE_FRAME_SHOT=<フォルダ>` + `START=<場面>` で `make run RUN_SECONDS=30` を 2 回（撮る口は 64 枚で止まるだけで窓は閉じない）し、`frame-N.png` を比べる |
 | セーブの形を変える・古い版のセーブを今の形で読む・上書き前に控えを残す | `SaveFormat.make` + `withMigration`（版 n → n+1）→ `SaveFormat.load` / `save`（未来の版は上書きしない・欄を足すだけなら既定値で読む） |
 | どの版のゲームが書いたセーブかを残す（不具合の報告・未来の版を断る文面に「1.6.0 で書いた」） | `SaveFormat.withGameVersion("1.4.0")` → 包みに `gameVersion`・読むのは `SaveFormat.gameVersionOf(json)`・上げ忘れはゲームのテスト `testSaveGameVersionMatchesFlixToml`（flix.toml の version と `getGameVersion` を照らす。project.json の `"version"` はファイルの形の番号なので使わない）・形の番号 `make` の版とは別で読み方を分ける材料にしない（engine の `docs/save-compat.md`） |
+| Doc（JSON）の欄を足す・新しい Doc を作る（読む・schema・既定値・範囲を 1 か所に） | `DocSpec.make` に `DocField.float` / `int` / `bool` / `hex` / `rgb` / `vec2` / `choice` を 1 欄 1 行・読むのは `DocSpec.loadOr`・テストは `DocSpec.checkFiles` に 1 行（`JsonCodec.*Or` を並べない・schema は手で書かず `DocSpec.writeSchemas` を project.json の tasks から） |
 | 出した版のセーブが新しい版でも読めるかをテストで確かめる | `test/save-samples/*.json` + `SaveFormat.checkSamples(フォルダ, 読み関数, 形式)` が `Nil`（決まりの全文は engine の `docs/save-compat.md`） |
 | 知らせ（`Log.warnThen` など）を出す経路をテストで通す・知らせの文面を確かめる | `let (value, lines) = LogCapture.capture(() -> 式)`（stderr に出るとテストの実行器が FAIL にする。テストで System.setErr を自分で差し替えない） |

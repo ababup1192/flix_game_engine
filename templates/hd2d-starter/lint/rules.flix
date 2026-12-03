@@ -37,6 +37,7 @@ mod GameLint {
                 |> allowIn(Fn.SceneRender_all, "Makefile の口（make render-all）が名前で呼ぶ入口")
                 |> allowIn(Fn.SceneRender_one, "Makefile の口（make render）が名前で呼ぶ入口")
                 |> allowIn(Fn.SceneRender_jobs, "描き出しの常駐（HEADLESS_RESIDENT=1）が名前で呼ぶ入口の束")
+                |> allowIn(Fn.DocSchemas_write, "project.json の tasks（bin/fge task doc-schema）が名前で呼ぶ入口")
                 |> allowIn(Fn.E2e_play, "Makefile の口（make flow）が名前で呼ぶ入口")
                 |> allowIn(Fn.E2e_vocab, "Makefile の口（make flow-vocab）と bin/headless-run が名前で呼ぶ入口")
                 |> allowIn(Fn.E2e_jobs, "描き出しの常駐（HEADLESS_RESIDENT=1）が名前で呼ぶ入口の束")
@@ -53,7 +54,6 @@ mod GameLint {
                 |> allowIn(Fn.TestExplore_decor, "テストの小物の書き誤りは bug! で止める（値で分けない）")
                 |> allowIn(Fn.TestExplore_res, "テストの描く元が組めなければ bug! で止める（値で分けない）")
                 |> allowIn(Fn.TestExplore_docs, "テストの手触りの Doc の書き誤りは既定値で続け、立ち始めのテストが落ちて知らせる")
-                |> allowIn(Fn.TestExplore_shallowRes, "テストの見た目の Doc の書き誤りは既定値で続け、隠れるマスのテストが落ちて知らせる")
         })
     })
 
