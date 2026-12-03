@@ -1,6 +1,6 @@
 ### 3D の形を JSON で作る
 summary: 3D の形を JSON で書いて Blender で glb へ組む（bin/fge shape）
-keywords: shape, shape.json, bin/fge shape, Blender, bpy, 形, 小物, 建物, 部品, 当たり, COL_, MK_, マーカー, 灯り, 歯車, 凹み, glb を作る
+keywords: shape, shape.json, --stats, 組み合わせ, bin/fge shape, Blender, bpy, 形, 小物, 建物, 部品, 当たり, COL_, MK_, マーカー, 灯り, 歯車, 凹み, glb を作る
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 欄・型・既定値・範囲の正は engine の `docs/shape.schema.json`（description に意味がある）。見本は engine の `docs/shapes/` と、3D のテンプレートの `assets/shapes/`。
@@ -22,5 +22,5 @@ keywords: shape, shape.json, bin/fge shape, Blender, bpy, 形, 小物, 建物, �
 | 1 つの部品だけ寄って見る | `bin/fge shape --focus <ノード名> <file>` → `build/shapes/<名前>.<ノード名>.png` |
 | 中くらいの部品の形を少しだけ変えたい | `bin/fge shape --expand <file>` で細かい部品へ開いた JSON（`build/shapes/<名前>.expanded.json`）を出し、要る所だけ写して直す |
 | 部品で書けない形（毛並み・布・文字） | 文字は絵（テクスチャ）で貼る。有機的な形は外で作った glb を `assets/models/ext/` に置き、出どころを `CREDITS.md` に 1 行 |
-| この形を作る部品が無い | engine への報告にする（部品の名前の案と、細かい部品で書いた JSON を添える）。どうしても Blender の Python が要る時だけ、ゲームの lint-rules の `forbid.local.json` の `exempt` に `"パス::game-blender-python": 理由` |
+| この形を作る部品が無い | engine への報告にする（部品の名前の案と、細かい部品で書いた JSON と `bin/fge shape --stats` の表を添える。同じ細かい部品の組み合わせが何回出たかを数え、`report.json` の `combos` にも出る）。どうしても Blender の Python が要る時だけ、ゲームの lint-rules の `forbid.local.json` の `exempt` に `"パス::game-blender-python": 理由` |
 | Blender を入れる | 組む時だけ要る（版は 5.2.x に固定・違う版は止まる。`FGE_BLENDER_ANY=1` で通す）。探す順は `FGE_BLENDER` → PATH → ゲームの `.devbox`。入れるなら `devbox add blender@5.2.3`。無くても glb があれば `bin/fge run` は続く |

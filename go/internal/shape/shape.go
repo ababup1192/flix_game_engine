@@ -52,6 +52,7 @@ type Options struct {
 	OutDir    string // glb の置き場。空ならゲームの assets/models（assets の外なら入力の隣の out）
 	ReportDir string // 絵と report.json の置き場。空ならゲームの build/shapes（assets の外なら OutDir）
 	CheckOnly bool
+	Stats     bool
 	Expand    bool
 	NoRender  bool
 	Focus     []string // 寄って撮るノードの名前（<名前>.<ノード名>.png）
@@ -396,7 +397,7 @@ func tail(s string, n int) string {
 	return strings.Join(lines, "\n")
 }
 
-// finishReport は台本の report.json に、検査の誤り・注意と元のハッシュと組んだ秒を足す。
+// finishReport は台本の report.json に、検査の誤り・注意と元のハッシュと組んだ秒と、細かい部品の組み合わせを足す。
 func finishReport(res *Result, ck Checked) ([]string, error) {
 	raw, err := os.ReadFile(res.Report)
 	if err != nil {
@@ -412,6 +413,9 @@ func finishReport(res *Result, ck Checked) ([]string, error) {
 	rep["warnings"] = append(issueStrings(ck.Warnings), anyStrings(rep["warnings"])...)
 	rep[ExtrasKey] = res.Stamp
 	rep["seconds"] = float64(int(res.Seconds*10)) / 10
+	if own, err := checkOne(res.Input); err == nil {
+		rep["combos"] = CountCombos(Combos(own.Doc))
+	}
 	b, _ := json.MarshalIndent(rep, "", " ")
 	return errs, os.WriteFile(res.Report, b, 0o644)
 }

@@ -9,7 +9,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/shape"
 )
 
-const shapeUsage = "使い方: bin/fge shape [--check] [--expand] [--no-render] [--focus <ノード名>]… [--out <glb の置き場>] [--report-dir <絵と report の置き場>] [<file.shape.json|dir> …]（ゲームの根で引数なしなら assets の下の古い物だけ組む・--check は全部を検査）"
+const shapeUsage = "使い方: bin/fge shape [--check] [--stats] [--expand] [--no-render] [--focus <ノード名>]… [--out <glb の置き場>] [--report-dir <絵と report の置き場>] [<file.shape.json|dir> …]（ゲームの根で引数なしなら assets の下の古い物だけ組む・--check は全部を検査・--stats は細かい部品の同じ組み合わせが何回出たかを数える）"
 
 func init() {
 	// WhyNot: engineOnly にしないのは、形の JSON を書いて組むのが配った先のゲームだから。
@@ -31,6 +31,8 @@ func cmdShape(out, errOut *strings.Builder, rest []string, _ bool) int {
 		if err == nil && stales == 0 {
 			fmt.Fprintln(out, "shape: assets の下の形は全部新しい")
 		}
+	} else if o.Stats {
+		n, err = shape.Stats(o, out)
 	} else {
 		n, err = shape.Run(o, out)
 	}
@@ -53,6 +55,8 @@ func parseShapeArgs(rest []string) (shape.Options, error) {
 		switch {
 		case a == "--check":
 			o.CheckOnly = true
+		case a == "--stats":
+			o.Stats = true
 		case a == "--expand":
 			o.Expand = true
 		case a == "--no-render":
@@ -79,7 +83,7 @@ func parseShapeArgs(rest []string) (shape.Options, error) {
 	if shapes, _ := shape.GameShapes(cwd); len(shapes) == 0 {
 		return o, fmt.Errorf("形の JSON かフォルダを渡す（ゲームの根の assets の下に *.shape.json が無い）")
 	}
-	if o.CheckOnly || o.Expand || len(o.Focus) > 0 || o.OutDir != "" || o.ReportDir != "" {
+	if o.CheckOnly || o.Stats || o.Expand || len(o.Focus) > 0 || o.OutDir != "" || o.ReportDir != "" {
 		o.Inputs = []string{"assets"}
 	}
 	return o, nil
