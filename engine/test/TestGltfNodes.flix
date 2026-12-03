@@ -111,6 +111,15 @@ mod TestGltf.Nodes {
         let viaMap = Map.get("child", Model3d.nodesByName(m)) |> Option.map(n -> n#parts);
         Assert.assertEq(expected = (Some(0 :: Nil), Some(0 :: Nil)), (viaFind, viaMap))
 
+    /// nodeOrigins は全部あれば位置の表・欠けがあれば欠けた名前の一覧（名前の順）。
+    @Test
+    def testNodeOriginsReturnsTableOrMissingNames(): Unit \ {Assert, IO} =
+        let m = tree();
+        let found = Model3d.nodeOrigins("COL_box" :: Nil, m) |> Result.map(t -> Map.get("COL_box", t) |> Option.map(v -> v#y));
+        let lacking = Model3d.nodeOrigins("COL_box" :: "MK_tv" :: "MK_bed" :: Nil, m) |> Result.map(_ -> ());
+        Assert.assertEq(expected = (Ok(Some(3.0)): Result[List[String], Option[Float64]]), found);
+        Assert.assertEq(expected = (Err("MK_tv" :: "MK_bed" :: Nil): Result[List[String], Unit]), lacking)
+
     /// nodesWithPrefix は名前の頭で集める。
     @Test
     def testNodesWithPrefixCollectsByHead(): Unit \ {Assert, IO} =

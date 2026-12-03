@@ -63,6 +63,16 @@ pub mod Model3d {
     pub def findNode(name: String, model: Model3d): Option[ModelNode] =
         List.find(n -> n#name == name, model#nodes)
 
+    /// 名前の一覧の印（空の物のノード。"MK_tv" など）の位置を 1 回で引く。全部あれば 名前 → 位置（nodeOrigin）の Map、
+    /// 1 つでも欠けていれば欠けた名前を names の順で Err に返す。既定の位置で続けないので、読み込みの時に呼んで欠けを起動で知る。
+    pub def nodeOrigins(names: List[String], model: Model3d): Result[List[String], Map[String, Vec3.Vec3]] =
+        let byName = nodesByName(model);
+        let missing = names |> List.filter(n -> not Map.memberOf(n, byName));
+        if (List.isEmpty(missing))
+            Ok(byName |> Map.filterWithKey((k, _) -> List.memberOf(k, names)) |> Map.mapWithKey((_, n) -> nodeOrigin(n)))
+        else
+            Err(missing)
+
     /// 名前 → ノード（同じ名前が複数あれば nodes の並びの前）。
     pub def nodesByName(model: Model3d): Map[String, ModelNode] =
         model#nodes |> List.foldRight((n, acc) -> Map.insert(n#name, n, acc), Map.empty())
