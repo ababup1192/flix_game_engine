@@ -2125,7 +2125,7 @@
   `pub def blurTaps(taps: Int32): Int32`
 - Spec がぼかし（TexBlur）を使うか（GLSL の sg_blur を宣言するか）。
   `pub def usesBlur(spec: Spec): Bool`
-- Spec が割り算（BinOp.Div）を使うか（GLSL の sg_div を宣言するか）。
+- Spec が割り算（BinOp.Div）を使うか（GLSL の sg_div を宣言するか）。Triplanar は重みの和で割るので使う。
   `pub def usesDiv(spec: Spec): Bool`
 - 4×4 の Bayer のしきい値の場（Dither.bayer4 と同じ表。(行列の値 + 0.5) ÷ 16）。px・py は画素の座標（design の px）の場で、
   `pub def bayer4(px: Field, py: Field): Field`

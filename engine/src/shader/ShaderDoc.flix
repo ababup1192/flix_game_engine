@@ -663,11 +663,12 @@ pub mod ShaderDoc {
             case _                => found
         }, false, field))
 
-    /// Spec が割り算（BinOp.Div）を使うか（GLSL の sg_div を宣言するか）。
+    /// Spec が割り算（BinOp.Div）を使うか（GLSL の sg_div を宣言するか）。Triplanar は重みの和で割るので使う。
     pub def usesDiv(spec: Spec): Bool =
         fieldsOf(spec) |> List.exists(field -> foldField((found, f) -> match f {
-            case Field.Bin(bn) => found or bn#op == BinOp.Div
-            case _             => found
+            case Field.Bin(bn)      => found or bn#op == BinOp.Div
+            case Field.Triplanar(_) => true
+            case _                  => found
         }, false, field))
 
     /// 4×4 の Bayer のしきい値の場（Dither.bayer4 と同じ表。(行列の値 + 0.5) ÷ 16）。px・py は画素の座標（design の px）の場で、

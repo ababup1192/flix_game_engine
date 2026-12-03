@@ -94,6 +94,10 @@ mod TestShaderTriplanar {
         Assert.assertEq(expected = true, ShaderDoc.usesWorld3d(alphaSpec(tri(1.0, 4.0, c(1.0)))))
 
     @Test
+    def testTriplanarDeclaresTheDivHelper(): Unit \ Assert =
+        Assert.assertEq(expected = true, ShaderDoc.usesDiv(alphaSpec(tri(1.0, 4.0, c(1.0)))))
+
+    @Test
     def testTriplanarTextureCountsAsOnePair(): Unit \ Assert =
         Assert.assertEq(expected = ("a", ShaderDoc.FilterMode.Nearest) :: Nil,
                         ShaderDoc.materialTexReads(alphaSpec(tri(1.0, 4.0, Field.Tex({ name = "a", chan = TexChan.R }))), None, None))
