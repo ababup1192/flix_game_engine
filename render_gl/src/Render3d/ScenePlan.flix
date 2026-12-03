@@ -753,14 +753,58 @@ mod Render3d.ScenePlan {
     def shadowPlansOf(planner: Planner, tables: Tables, scene: Scene3d.Scene3dCmd, drawn: List[Scene3d.Instance3d]): List[ShadowPlan[SpanBatch]] \ IO =
         Scene3d.directionalLightWarning(scene) |> Option.forEach(line -> warnShadowOnce(planner, "@sun:direction", line));
         let solid = List.filter(isShadowCasting, drawn);
-        shadowCastersOf(planner, scene) |> List.map(found -> {
+        let casters = shadowCastersOf(planner, scene);
+        let beyond = beyondReachOf(casters, solid);
+        casters |> List.map(found -> {
             let (light, caster) = found;
-            let outside = Scene3d.isOutsideFrustum(caster#frustum);
+            let outsideFrustum = Scene3d.isOutsideFrustum(caster#frustum);
+            let outside = match pointLightOf(light) {
+                case Some(p) =>
+                    let far = Map.getWithDefault(p#slot, new IdentityHashMap(), beyond);
+                    (i: Scene3d.Instance3d) -> unchecked_cast(far.containsKey(unchecked_cast(i as Object)) as _ \ {}) or outsideFrustum(i)
+                case None => outsideFrustum
+            };
             let groups = if (Render3d.isUnreadFace(light)) Nil
                 else groupWith(grouping(planner, tables, outside, _ -> false, false, defaultShaderVariant(), false), solid) |> List.map(gr -> gr#batch);
             let (skinned, plain) = List.partition(b -> isSkinned(b#head), groups);
             { caster = caster, light = light, plain = plain, skinned = skinned }
         })
+
+    def pointLightOf(light: ShadowLight): Option[Scene3d.PointShadows.ShadowedPointLight] = match light {
+        case ShadowLight.Point(p) => Some(p#light)
+        case _                    => None
+    }
+
+    /// 影を落とす点光源ごと（slot）の、境界球が灯りの届く球（中心は灯り・半径は面の far）に掛からない物の控え（参照で引く）。
+    // WhyNot: 届く球の外の物を 6 面の視錐台で 1 つずつ見ない — 灯りは far より先を照らさず、その物の奥行きは届く球の中の受ける点より遠いので影を落とさない
+    //   （影を落とすビルボードも同じ球で選ぶ・Scene3d.PointShadows.castingBillboardsOf）。
+    def beyondReachOf(casters: List[(ShadowLight, ShadowCaster)], solid: List[Scene3d.Instance3d]): Map[Int32, IdentityHashMap[Object, Object]] \ IO =
+        let lights = casters |> List.filterMap(found -> pointLightOf(fst(found))) |> List.distinctWith((a, b) -> a#slot == b#slot);
+        if (List.isEmpty(lights)) Map.empty()
+        else {
+            let spheres = solid |> List.map(i -> (i, boundingSphereOf(i)));
+            lights |> List.map(light -> {
+                let far: IdentityHashMap[Object, Object] = new IdentityHashMap();
+                spheres |> List.forEach(s -> match s {
+                    case (i, Some(b)) if isBeyondReach(light, b) => discard far.put(unchecked_cast(i as Object), unchecked_cast(i as Object))
+                    case _ => ()
+                });
+                (light#slot, far)
+            }) |> List.toMap
+        }
+
+    /// 置いた物の world の箱を囲む球（中心 x・y・z と半径）。骨つきと頂点の無い物は None（視錐台でも間引かない物）。
+    def boundingSphereOf(i: Scene3d.Instance3d): Option[(Float64, Float64, Float64, Float64)] =
+        Scene3d.Internal.Instances.worldBoundsOfFields(Scene3d.instanceFieldsOf(i)) |> Option.map(b -> {
+            let (hx, hy, hz) = ((b#max#x - b#min#x) * 0.5, (b#max#y - b#min#y) * 0.5, (b#max#z - b#min#z) * 0.5);
+            ((b#min#x + b#max#x) * 0.5, (b#min#y + b#max#y) * 0.5, (b#min#z + b#max#z) * 0.5, Num.sqrt(hx * hx + hy * hy + hz * hz))
+        })
+
+    def isBeyondReach(light: Scene3d.PointShadows.ShadowedPointLight, sphere: (Float64, Float64, Float64, Float64)): Bool =
+        let (x, y, z, r) = sphere;
+        let (dx, dy, dz) = (x - light#position#x, y - light#position#y, z - light#position#z);
+        let reach = light#far + r;
+        dx * dx + dy * dy + dz * dz > reach * reach
 
 
     /// 場面のベイクした影の灯りの枠の表（Scene3d.Internal.Baked.slotsOf。+smask でない場面は空）。場面の点光源の影の面を作る時に 1 回だけ求め、
