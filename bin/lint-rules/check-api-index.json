@@ -6,7 +6,7 @@
   "extraDefSources": ["engine_tools/src"],
   "exempt": {
     "BootFontData": "生成物（make boot-font）。索引は BootFont の行が案内する",
-    "HashCollisionTest": "engine のリポの門だけで使う試験の口（FGE_HASH_COLLIDE）。ゲームは呼ばない。案内は docs/engine-dev.md の「検証」節"
+    "HashCollisionTest": "engine のリポの門だけで使う試験の口（FGE_HASH_COLLIDE）。ゲームは呼ばない。案内は docs/engine-verify.md の「測る道具・個別の門」"
   },
   "skipDirs": ["legacy"],
   "fileExts": ["flix", "json", "md", "png", "py", "sh"]

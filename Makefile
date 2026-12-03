@@ -1589,11 +1589,11 @@ DOCS_SYNC_SH_px-ops = ok=1; bin/fge px ops --check || ok=0; bin/fge px schema --
 DOCS_SYNC_DESC_check-codes = docs/check-codes.md が検査の code の表と一致しているか
 DOCS_SYNC_SH_check-codes = bin/fge check codes --check
 
-DOCS_SYNC_DESC_skill-table = AGENTS.md と docs/engine-dev.md のスキル表が実在する skill を指しているか
+DOCS_SYNC_DESC_skill-table = AGENTS.md・docs/engine-dev.md・docs/engine-workflow.md のスキル表が実在する skill を指しているか
 DOCS_SYNC_SH_skill-table = ok=1; \
-	for s in $$(grep -oh '`/[a-z][a-z-]*`' AGENTS.md docs/engine-dev.md | tr -d '`/' | sort -u); do \
+	for s in $$(grep -oh '`/[a-z][a-z-]*`' AGENTS.md docs/engine-dev.md docs/engine-workflow.md | tr -d '`/' | sort -u); do \
 	  if [ ! -f ".claude/skills/$$s/SKILL.md" ]; then \
-	    echo "[check-docs-sync] NG: AGENTS.md か docs/engine-dev.md が /$$s を指していますが .claude/skills/$$s/SKILL.md がありません"; ok=0; \
+	    echo "[check-docs-sync] NG: AGENTS.md・docs/engine-dev.md・docs/engine-workflow.md が /$$s を指していますが .claude/skills/$$s/SKILL.md がありません"; ok=0; \
 	  fi; \
 	done; [ $$ok = 1 ]
 
