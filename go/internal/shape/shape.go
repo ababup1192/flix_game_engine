@@ -1,5 +1,5 @@
 // Package shape は bin/fge shape の中身。*.shape.json を schema で検査して既定値を埋め、
-// 埋め込んだ台本（build.py）を Blender で画面なしに流して glb・.col.glb・4 方向の絵・report.json を出す。
+// 埋め込んだ台本（build.py）を Blender で画面なしに流して glb・.col.glb・.lights.json・4 方向の絵・report.json を出す。
 //
 // 決め（plans/fge-shape.md）:
 //   - 既定値の持ち主は docs/shape.schema.json 1 つ。go:embed のため同じ物をこのフォルダに写して持つ
@@ -52,6 +52,7 @@ type Options struct {
 	OutDir    string // glb の置き場。空ならゲームの assets/models（assets の外なら入力の隣の out）
 	ReportDir string // 絵と report.json の置き場。空ならゲームの build/shapes（assets の外なら OutDir）
 	CheckOnly bool
+	Stats     bool
 	Expand    bool
 	NoRender  bool
 	Focus     []string // 寄って撮るノードの名前（<名前>.<ノード名>.png）
@@ -343,9 +344,11 @@ func build(f string, o Options, ck Checked, stamp Stamp, blender string) (Result
 	if err != nil {
 		return Result{}, err
 	}
-	// 当たりの無くなった形で前の .col.glb が残らないように
-	if err := os.Remove(filepath.Join(glbDir, base+".col.glb")); err != nil && !os.IsNotExist(err) {
-		return Result{}, err
+	// 当たりや灯りの無くなった形で前の .col.glb・.lights.json が残らないように
+	for _, ext := range []string{".col.glb", ".lights.json"} {
+		if err := os.Remove(filepath.Join(glbDir, base+ext)); err != nil && !os.IsNotExist(err) {
+			return Result{}, err
+		}
 	}
 	docPath := filepath.Join(reportDir, ".work", base+".json")
 	docJSON, _ := json.MarshalIndent(ck.Doc, "", " ")
@@ -396,7 +399,7 @@ func tail(s string, n int) string {
 	return strings.Join(lines, "\n")
 }
 
-// finishReport は台本の report.json に、検査の誤り・注意と元のハッシュと組んだ秒を足す。
+// finishReport は台本の report.json に、検査の誤り・注意と元のハッシュと組んだ秒と、細かい部品の組み合わせを足す。
 func finishReport(res *Result, ck Checked) ([]string, error) {
 	raw, err := os.ReadFile(res.Report)
 	if err != nil {
@@ -412,6 +415,9 @@ func finishReport(res *Result, ck Checked) ([]string, error) {
 	rep["warnings"] = append(issueStrings(ck.Warnings), anyStrings(rep["warnings"])...)
 	rep[ExtrasKey] = res.Stamp
 	rep["seconds"] = float64(int(res.Seconds*10)) / 10
+	if own, err := checkOne(res.Input); err == nil {
+		rep["combos"] = CountCombos(Combos(own.Doc))
+	}
 	b, _ := json.MarshalIndent(rep, "", " ")
 	return errs, os.WriteFile(res.Report, b, 0o644)
 }

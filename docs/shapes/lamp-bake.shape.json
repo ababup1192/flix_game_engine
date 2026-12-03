@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "title": "見本: 灯りの印・ガラス・光る材質・ベイク（light・alpha・emission・bake）",
+  "note": "MK_lamp_porch が灯りの印になり、glb の隣に lamp-bake.lights.json が出る。bake で AO（軒下・窓枠・段の付け根の暗さ）を COLOR_0 へベイクする。ゲームは project.json に gltf.vertexColors を書き、Model3d.scaleVertexColors(2.0) を掛ける",
+  "materials": {
+    "glass": { "color": "#9cc4d8", "alpha": 0.35, "roughness": 0.1 },
+    "lamp_glow": { "color": "#3a3026", "emission": 4.0, "emission_color": "#ffd9a0" }
+  },
+  "bake": { "ao_distance": 1.2 },
+  "parts": [
+    { "type": "box", "name": "Ground", "size": [7, 0.2, 7], "at": [0, -0.1, 0], "material": "grass", "collider": "box" },
+    { "type": "box", "name": "Walls", "size": [4, 2.6, 3.4], "at": [0, 1.3, -0.6], "material": "plaster", "collider": "box" },
+    { "type": "extrude", "name": "Roof", "outline": [[-2.5, 0], [2.5, 0], [0, 1.5]], "depth": 4.2, "axis": "z", "at": [0, 2.6, -0.6], "material": "roof" },
+    { "type": "box", "name": "Door", "size": [0.9, 1.9, 0.1], "at": [0, 0.95, 1.12], "material": "door" },
+    { "type": "box", "name": "Window", "size": [0.9, 0.8, 0.06], "at": [1.25, 1.5, 1.12], "material": "glass", "mirror": "x" },
+    { "type": "box", "name": "Frame", "size": [1.05, 0.08, 0.16], "at": [1.25, 1.06, 1.14], "material": "trim", "mirror": "x" },
+    { "type": "box", "name": "Step", "size": [1.6, 0.18, 0.7], "at": [0, 0.09, 1.5], "material": "stone", "collider": "box" },
+    { "type": "group", "name": "PorchLamp", "at": [0.75, 2.05, 1.25], "children": [
+      { "type": "box", "size": [0.08, 0.08, 0.3], "at": [0, 0, -0.1], "material": "metal" },
+      { "type": "sphere", "radius": 0.11, "at": [0, -0.08, 0.05], "material": "lamp_glow" }
+    ] },
+    { "type": "marker", "name": "lamp_porch", "at": [0.75, 1.9, 1.45], "light": { "color": "#ffcc88", "range": 6.0, "intensity": 2.0 } },
+    { "type": "marker", "name": "door", "at": [0, 0, 2.2] }
+  ]
+}

@@ -35,7 +35,8 @@ def get_mat(name, catalog):
     b.inputs["Metallic"].default_value = S.num("metallic")
     emission = S.num("emission")
     if emission or name.endswith("_glow"):
-        b.inputs["Emission Color"].default_value = (*rgb, 1)
+        glow = [srgb_to_lin(c) for c in hex_rgb(S.str_("emission_color"))] if S.has("emission_color") else rgb
+        b.inputs["Emission Color"].default_value = (*glow, 1)
         b.inputs["Emission Strength"].default_value = emission or 2.0
     alpha = S.num("alpha")
     m.diffuse_color = (*rgb, alpha)
@@ -64,7 +65,7 @@ Y_UP_TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1
 def marker_objects(coll_vis):
     """マーカーは形の無い空のノード（glb にノードだけが残り、描かれない）。"""
     out = []
-    for nm, M in MARKERS:
+    for nm, M, _ in MARKERS:
         ob = bpy.data.objects.new(nm, None)
         ob.empty_display_size = 0.3
         ob.matrix_world = Y_UP_TO_BLENDER @ M
@@ -161,6 +162,7 @@ def render4(path_png, obs):
     lo, hi = bbox_of(pts)
     c, R = (lo + hi) / 2, max((hi - lo).length / 2, 0.01)
     cam = scene.camera or setup_render(scene, R)
+    scene.display.shading.color_type = "VERTEX" if any(o.data.color_attributes for o in obs) else "MATERIAL"
     corners = box_corners(lo, hi)
     tiles = []
     for k, az in enumerate((30, 120, 210, 300)):
@@ -205,13 +207,28 @@ def compose_tiles(path_png, tiles):
     out.save()
 
 # ───────────────────────── 書き出し ─────────────────────────
-def export_glb(path, objs, materials=True):
+def export_glb(path, objs, materials=True, vertex_colors=False):
     for o in bpy.data.objects:
         o.select_set(False)
     for o in objs:
         o.select_set(True)
     opts = {} if materials else {"export_materials": "NONE"}
+    if vertex_colors:
+        # WhyNot: 既定の MATERIAL は材質の節が色の層を使う時だけ書く。ベイクした層は節に繋がないので ACTIVE で書かせる
+        opts.update(export_vertex_color="ACTIVE", export_all_vertex_colors=False)
     bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, **opts)
+
+def lights_of_markers():
+    return {nm: light for nm, _, light in MARKERS if light is not None}
+
+def write_lights(path):
+    """灯りの印の色・種類・届く距離を <名前>.lights.json へ（無ければ書かない）。"""
+    lights = lights_of_markers()
+    if not lights:
+        return
+    with open(path, "w") as fh:
+        json.dump(lights, fh, ensure_ascii=False, indent=1, sort_keys=True)
+        fh.write("\n")
 
 def visible_bbox():
     lo, hi = bbox_of([p for k, n in NODES.items() if not k.startswith("COL_") for p in n.geo.v])
@@ -219,9 +236,11 @@ def visible_bbox():
 
 def write_report(path, obs):
     rep = {"errors": ERRORS, "warnings": WARNINGS, "nodes": [o.name for o in obs], "colliders": len(COLLIDERS),
-           "markers": [nm for nm, _ in MARKERS],
+           "markers": [nm for nm, _, _ in MARKERS], "lights": len(lights_of_markers()),
            "vertices": sum(len(o.data.vertices) for o in obs), "bbox": visible_bbox(),
            "parts": STATS["parts"], "levels": STATS["levels"]}
+    if "bake" in STATS:
+        rep["bake"] = STATS["bake"]
     with open(path, "w") as fh:
         json.dump(rep, fh, ensure_ascii=False, indent=1)
     return rep
