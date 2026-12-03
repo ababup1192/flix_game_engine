@@ -12,7 +12,7 @@ keywords: PropertyTest, traceFrame, e2e, flow, withStarts, withShots, SaveFormat
 | `run` で入れる部品の flow を単独でも流す（親の `fps`・`ready` が抜けて別の速さ・待ち方になる） | 部品にも親と同じ設定の行を書く。食い違いは `bin/fge flow check` が「run で入れる親と設定が違う」で止める。離した時に受ける押し方（点のタップ）も `ready off` は要らない（返事は離したフレームの後に確かめる） |
 | 途中でセーブして読み直しても後の遊びが変わらないか確かめる（書く時に値を落とす・自分で書いたキーを読めない、を欄の一覧なしで止める） | flow の表（`App.withFlow`）に `saveRoundTrip = Some({ save, load, unsaved })`（実機と同じ書く関数・「つづきから」と同じ読み方・load の 2 つ目は起動したての World）+ flow の落ち着いた所に `saveload` の 1 行 → `bin/fge flow` が読み直さない流れと問いの値・最後のセーブを比べる（ウィンドウを開いたまま読み直さない・engine の `docs/flow.md` の「セーブの読み直しの門」） |
 | 好きな場面から起動・テスト・遊んだ通りに再生 | `App.withStarts`（`START=`・`startOrBug`）・記録は `bin/fge flow` で再生 |
-| 描き出しの場面（`Shots.names`）の World から実機で開く・実機の記録が再生と同じか | `App.withShots`（`<ゲーム>/src/Shots.flix`）+ `bin/fge run SHOT=<場面>`・engine で `make determinism`（入力のシナリオ `FLIX_GE_INPUT_SCRIPT`） |
+| 描き出しの場面（`Shots.names`）の World から実機で開く | `App.withShots`（`<ゲーム>/src/Shots.flix`）+ `bin/fge run SHOT=<場面>` |
 | 記録の再生が起動した時刻などの外の値で `expect world=` に止まる | `App.withWorldSummaryMask`（その欄だけ決まった値へ） |
 | 実機の窓の絵が同じ起動で毎回同じかを、頭の数コマを撮って確かめる（2 コマ目以降も） | `FLIX_GE_FIXED_DT=1/60`（dt を固定）+ `FLIX_GE_HIDDEN=1` + `FLIX_GE_FRAME_SHOT=<フォルダ>` + `START=<場面>` で `make run RUN_SECONDS=30` を 2 回（撮る口は 64 枚で止まるだけで窓は閉じない）し、`frame-N.png` を比べる |
 | セーブの形を変える・古い版のセーブを今の形で読む・上書き前に控えを残す | `SaveFormat.make` + `withMigration`（版 n → n+1）→ `SaveFormat.load` / `save`（未来の版は上書きしない・欄を足すだけなら既定値で読む） |

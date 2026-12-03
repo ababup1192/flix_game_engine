@@ -58,11 +58,11 @@ grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を�
 表に無ければ `bin/fge module <やりたいことの語>`、型と引数は `bin/fge api <名前>`。ゲーム固有は `AGENTS.local.md`。
 表の `make <x>` は `bin/fge <x>` でも打てる物が多い（status・check・test・run・debug・render・flow・task・api・module・src・lint-flixlint・engine-upgrade・reference check|update。一覧は `bin/fge`）。Windows は `bin/fge` で打ち、bin/fge に無い make の行は macOS か Linux で。
 
-新しい仕組みを入れる人は、`agents-pack/guide/<節>.md`（ゲーム固有なら `AGENTS.local.md`）に 1 行と `agent-eval/` のお題を 1 本足し（核へは足さない。核へ足すのは人と相談）、
+ゲーム固有の新しい仕組みを入れたら `AGENTS.local.md` に 1 行と `agent-eval/` のお題を 1 本足し、
 `make agent-eval ONLY=<お題>` で当たるのを確かめる。**足すのと対で、まとめられる行はまとめ、使われなくなった行は消す**。
 
-この表（核）には毎回の最初の 10 分に要る行だけを置く。ほかの行は節に分けて `agents-pack/guide/<節>.md` に 1 ファイル 1 節で置き、
-ゲームの AGENTS.md には節の目次（1 節 1 行）だけが載る（引く: 語で全部の節から `bin/fge guide <語>`・節ごとは `bin/fge guide <節>`）。行はどれか 1 つの節に置く。
+この表（核）には毎回の最初の 10 分に要る行だけがある。ほかの分野の行は節に分かれていて、ゲームの AGENTS.md には節の目次（1 節 1 行）だけが載る
+（引く: 語で全部の節から `bin/fge guide <語>`・節ごとは `bin/fge guide <節>`）。
 
 ### 共通
 

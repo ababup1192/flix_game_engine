@@ -5,10 +5,9 @@ keywords: engine-upgrade, worktree, rename, tape, dashboard, refactor, Sort, Tex
 
 | やりたいこと | 使う道具 |
 |---|---|
-| 描き手（render_gl）を直した前後で、実機の GL の呼び出しの並び（関数・引数・戻り値・送ったバッファの CRC）が同じかを比べる | `FLIX_GE_GL_LOG=<ファイル>` で 2 回起動して diff（GL の backend だけ・engine の `docs/backend-parity.md` の「GL の呼び出しの並びを控えて比べる」） |
 | engine の新しい版に上げる（「engine を最新に上げて」） | `bin/fge engine-upgrade TO=<版>`（配った engine の時。engine と JDK を取ってから上げる。版は `bin/fge status` の engine の行に出る） |
 | `bin/fge status` に「engine <版> が出ています」「engine <版> が手元にありません」 | 前者は新しい版がある → `bin/fge engine-upgrade TO=<版>`・後者は flix.toml の版の engine が無い → `fge engines install <版>` |
-| engine を作り直した後、版の番号が同じままゲームの engine の束（lib の fpkg と packages.lock の sha）を新しくする | `bin/fge engine-upgrade`（中身のハッシュが違えば入れ替える。lib の fpkg や packages.lock を手で替えない・束の置き場は engine の `docs/web-export.md` の「engine の作業場で書き出す時」） |
+| engine を作り直した後、版の番号が同じままゲームの engine の束（lib の fpkg と packages.lock の sha）を新しくする | `bin/fge engine-upgrade`（中身のハッシュが違えば入れ替える。lib の fpkg や packages.lock を手で替えない） |
 | 起こしたまま残ったプロセス（ヘッドレスの Chrome・http.server・ゲームのウィンドウ・消した worktree の常駐）を探して止める | `make strays`（このリポから起こして親のいない物だけ。人の普段の Chrome やアプリは拾わない）→ `make strays KILL=1`（`AGE` 分より古い物だけ。ps や pkill で名前から止めない） |
 | たまった git worktree を片付ける（ディスクが減った） | `make worktree-gc`（main に取り込み済み・未コミット 0・未追跡 0・使っているプロセス無しの物を一覧に）→ `APPLY=1` で git worktree remove（枝は残す）。`make status` に本数と大きさ |
 | Makefile のレシピや shell スクリプトから python3 を呼ぶ（macOS で `tool 'python3' not found` になる） | レシピは `$(PYTHON3)`（mk/common.mk）・shell スクリプトは `$(ENGINE)/bin/py3`（DEVELOPER_DIR が nix の apple-sdk を指す時だけ直して python3 を起こす。素の python3 は lint-forbid が止める） |
@@ -44,12 +43,6 @@ keywords: engine-upgrade, worktree, rename, tape, dashboard, refactor, Sort, Tex
 | テープの置き場の一覧（README のゲームごとの見出し・`games/<game>.md` の日付と撮った版へのリンク）を、テープを置かずに作り直す | `bin/fge tape publish --reindex --repo <owner/name>`（一覧に無い過去の公開は `--seed-from debug/tape/published.jsonl` で埋める。古い置き方で根に置いたテープは docs フォルダの下へ移る） |
 | 列を並べ替える（同じ鍵は来た順・並んだ入力でも速い） | `Sort.sortStableBy(鍵の関数, 列)`（標準の `List.sortBy` は二乗） |
 | 字を区切る・行に分ける（ブラウザ版に正規表現を入れない） | `TextSplit.split(区切り, s)`・`TextSplit.lines(s)`（標準の `String.split`・`lines` は lint が止める） |
-| 系・View の中で平方根・sin・cos・角（atan2）・π を使う | `Num.sqrt` / `Num.sin` / `Num.cos` / `Num.atan2` / `Num.pi` / `Num.tau`（`java.lang.Math` を呼ばない） |
 | 面の中で光の向きや距離を計算する（平方根・長さ 1 にそろえる） | ShaderDoc の `math1` の `sqrt`（`UnOp.Sqrt`）・`ShaderDoc.lengthOf` / `normalized`（近い値で代わりにしない） |
-| 系の中で sin・cos・pow を使う・系で IO を測る | `Num.sin`・`Num.cos`・`Num.asin`・`Num.log`・`Num.sqrt`・標準の `Float64.pow`・`Float64.exp`（ゲームの src の `unchecked_cast(… as _ \ {})` と `unsafe` は lint-forbid が止める・`App.launch` は純粋な `App[w, {}]` だけを受ける。系で IO を測る bench だけ `App.launchForBench`） |
-| 関数・型の本文を読む・名前の一部で宣言を探す・ファイルの宣言の一覧（丸ごと読まない。理由は `/flix-docs`） | `bin/fge refactor show` / `search` / `outline` |
-| show の本文に元のファイルの行番号を付ける・java を起こさず前の索引で search / show / outline を引く（直したファイルの答えに目印・usages などは断る） | `bin/fge refactor show <名前> --numbered`・`--cached` |
-| 型 T を record のパターン（`let { a = … \| _ } = s`）で分解している所を欄を問わず全部 | `bin/fge refactor usages --receiver T --what pattern` |
-| 直す前に周り（本文・呼び手・呼ぶ先・型）を 1 回で見る | `bin/fge refactor context <名前>`・呼ぶ先の木は `trace` |
-| 名前の使われ所・呼び手を探す（grep より先に・読むのは道具が出した行だけ） | `bin/fge refactor usages <名前>`・欄を書く所だけは `--write` |
+| 系・View の中で平方根・sin・cos・pow・角（atan2）・π を使う・系で IO を測る | `Num.sin`・`Num.cos`・`Num.asin`・`Num.log`・`Num.sqrt`・`Num.atan2`・`Num.pi`・`Num.tau`（`java.lang.Math` を呼ばない）・標準の `Float64.pow`・`Float64.exp`（ゲームの src の `unchecked_cast(… as _ \ {})` と `unsafe` は lint-forbid が止める・`App.launch` は純粋な `App[w, {}]` だけを受ける。系で IO を測る bench だけ `App.launchForBench`） |
 | 使われない pub・use を探して消す・pub を外す | `bin/fge refactor usages --unused` → `remove-dead`・`make-private`・`remove-use` |

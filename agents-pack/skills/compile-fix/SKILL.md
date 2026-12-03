@@ -19,8 +19,6 @@ sync: 2026-10-26
    `bin/fge refactor show <Mod.T>` で本文だけ引く。ファイルを丸ごと読まない）
 
 補足: `bin/fge check` の失敗出力の末尾には `bin/fge explain-error` が処方箋 1 行を自動で添える。
-その対応表の実体は `bin/lint-rules/explain-error.json` にあり、由来はこのスキルの落とし穴リスト —
-落とし穴を足したら両方を更新する。
 
 ## 既知の落とし穴リスト
 

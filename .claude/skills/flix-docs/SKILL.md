@@ -39,7 +39,7 @@ sync: 2026-10-26
 
 名前の書き方: def・型 alias は `Mod.名前`、record の欄は `<Alias>#<欄>`（`Camera3d.Camera3d#lensShift`）。
 enum と同じ名前の mod（companion）の case は `Enum.Case`（`Duration.Of`）で、mod の名前を前にもう 1 つ足さない（mod `Duration` の enum `Duration` の case でも `Duration.Duration.Of` とは書かない）。
-当たらない時は、名前の末尾（最後の . の後）が同じ宣言が答えに並ぶ（flixlint 0.9.1 から）。
+当たらない時は、名前の末尾（最後の . の後）が同じ宣言が答えに並ぶ。
 
 engine を上げて lib の束が替わった後も、そのまま引いてよい: check・索引・lint は毎回 1 回きりの JVM で、
 今の lib の束を読む。
