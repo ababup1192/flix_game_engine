@@ -116,6 +116,20 @@ mod TestMoveSlideBits {
         }, (CharacterBody3d.bodyAt(Vec3.v3(0.0, 2.5, 0.0)), Nil)) |> snd |> List.reverse;
         Assert.assertEq(expected = -3790144105056529661i64, fingerprint(path))
 
+    /// 落ちている体を、背の高い壁と寄ってくる背の高い動く箱の間で挟む（押し出しても動く箱に食い込んだまま宙にいる、pushedBy の宙の道）。
+    // WhyNot: 上の場面だけで宙の道を通すとしない — 動く箱は near にも入るので、区切りの resolve で外へ出され、pushedBy は食い込みを見ない。
+    @Test
+    def testPinchedWhileFallingKeepsBits(): Unit \ Assert =
+        let w = worldOf(box(-0.6, 5.0, 0.0, 0.2, 5.0, 2.0) :: Nil);
+        let path = List.range(0, 120) |> List.foldLeft((acc, k) -> {
+            let (cur, out) = acc;
+            let t = Int32.toFloat64(k);
+            let pusher = box(0.6 - 0.01 * t, 5.0, 0.0, 0.2, 5.0, 1.0);
+            let next = CharacterBody3d.moveAndSlide(w, pusher :: Nil, s(), Vec3.zero(), 1.0 / 60.0, cur);
+            (next, next :: out)
+        }, (CharacterBody3d.bodyAt(Vec3.v3(0.0, 6.0, 0.0)), Nil)) |> snd |> List.reverse;
+        Assert.assertEq(expected = 3942935089171913671i64, fingerprint(path))
+
     /// 箱の中に埋まった所から出る（真ん中が箱の中・真上）と、背の低い体（球 1 つ）で歩く。
     @Test
     def testInsideAndShortBodyKeepBits(): Unit \ Assert =
