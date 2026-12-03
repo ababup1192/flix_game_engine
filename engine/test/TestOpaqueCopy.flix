@@ -19,7 +19,7 @@ mod TestOpaqueCopy {
         ShaderEval.hdrTextureOf(2, 1, Vector#{ a, b, c, d, e, f, g, h })
 
     def point(): ShaderEval.SurfacePoint =
-        { world = Vec3.zero(), normal = Vec3.v3(0.0, 0.0, 1.0), uv = { x = 0.0, y = 0.0 }, color = Color.rgb(1.0, 1.0, 1.0) }
+        { world = Vec3.zero(), normal = Vec3.v3(0.0, 0.0, 1.0), uv = { x = 0.0, y = 0.0 }, color = Color.rgb(1.0, 1.0, 1.0), offset = Vec3.zero() }
 
     /// 画素の位置 (fragX, 0.5)・傾き bendX・目からの距離 4・向きの y viewY で材質を評価した発光 (r, g, b)。
     def read(compiled: ShaderEval.CompiledSpec, fragX: Float64, bendX: Float64, viewY: Float64): (Float64, Float64, Float64) =

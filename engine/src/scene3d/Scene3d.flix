@@ -259,6 +259,7 @@ pub mod Scene3d {
     /// shaderHash = GLSL を決める中身（spec・emission・metallicRoughnessShade）の鍵（ShaderGen.hashMaterial。params・cutout などは入れない。GL が材質のプログラムを引く。初めて読んだ時に求める）・
     /// texReads = materialTexReadsOf の答え（材質の値ごとに初めて読んだ時に求める）。
     /// seesThrough = spec・emission・metallicRoughnessShade が SceneColor か SceneDepthDifference を読むか（初めて読んだ時に求める。読む材質は不透明の後に描かれ、影の地図に描かれない）。
+    /// readsOffset = spec・emission・metallicRoughnessShade が PositionOffset を読むか（初めて読んだ時に求める。読む材質は頂点を動かす版の頂点シェーダーで描く）。
     /// spec・emission・metallicRoughnessShade は Scene3d の with… でだけ替える（record を外で組み替えると shaderHash と texReads が古いまま残る）。
     /// spec の Tex の名前は、"tex3d:" で始まれば場面の textures（Texture3d.name）、ほかは全体の登録（project.json の textures・
     /// レンダーターゲット）から引く。無い名前は 0（黒・透明）。1 つの材質が読める (名前, 補間) の組は maxMaterialTextures() まで。
@@ -272,7 +273,7 @@ pub mod Scene3d {
                                       metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64],
                                       texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, decal = Bool,
                                       occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset],
-                                      normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], reflections = Reflections, transmissionFresnel = Bool }
+                                      normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], readsOffset = Lazy[Bool], reflections = Reflections, transmissionFresnel = Bool }
 
     /// 頂点シェーダーが world の頂点を動かす量（Unreal の材質の World Position Offset）。Wind = 風で揺らす・Waves = Gerstner 波で揺らし、法線も波から出す。
     // WhyNot: 風の値を MaterialFields に平らに並べない — 後で足すカメラを向く板（billboard）も同じ頂点シェーダーの差し込みで、どちらか 1 つしか当てない。
@@ -320,7 +321,7 @@ pub mod Scene3d {
                                     blend = false, doubleSided = false, emissionIntensity = 1.0,
                                     metallicRoughness = None, metallicRoughnessShade = None, shaderHash = lazy 0i64, texReads = lazy Nil,
                                     maxMipLevels = Int32.maxValue(), screenAoOnBlend = false, decal = false, occlusion = None,
-                                    cutoutThreshold = defaultCutoutThreshold(), worldPositionOffset = None, normalFlows = None, seesThrough = lazy false, reflections = Reflections.EnvironmentMap, transmissionFresnel = false } |> withShaderKeys)
+                                    cutoutThreshold = defaultCutoutThreshold(), worldPositionOffset = None, normalFlows = None, seesThrough = lazy false, readsOffset = lazy false, reflections = Reflections.EnvironmentMap, transmissionFresnel = false } |> withShaderKeys)
 
     /// spec の Tex の絵を読む mip のレベルの数を levels までにする（1 以上に直す。1 なら縮んでも元の絵だけを読む）。
     /// ドット絵のアトラスを貼る材質で、遠くや斜めで 1 つのタイルが 1 画素より小さく縮んだ所に隣のタイルの色が混ざるのを止める（atlasMipLevelsFor）。

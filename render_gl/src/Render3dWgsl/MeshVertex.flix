@@ -67,6 +67,7 @@ mod Render3dWgsl.MeshVertex {
         (if (uv) "    @location(7) vTangent: vec4f,\n" else "") +
         (if (uv and psx) "    @location(8) @interpolate(linear) vUvAffine: vec2f,\n" else "") +
         "    @location(9) @interpolate(flat) vDither: f32,\n" +
+        (if (wind) "    @location(10) vOffset: vec3f,\n" else "") +
         "};\n" +
         ShaderGen.Wgsl.clipFromGlSource() +
         "@vertex fn vs_main(v: R3dVertexIn) -> R3dMaterialOut {\n" +
@@ -90,7 +91,7 @@ mod Render3dWgsl.MeshVertex {
          else "    let world = model * " + local#position + ";\n") +
         "    var o: R3dMaterialOut;\n" +
         "    o.vWorld = world.xyz;\n" +
-        (if (wind) "    o.vNormal = r3d_normal;\n"
+        (if (wind) "    o.vNormal = r3d_normal;\n    o.vOffset = r3d_offset;\n"
          else "    o.vNormal = (normalMatrix * vec4f(" + local#normal + ", 0.0)).xyz;\n") +
         "    o.vColor = v.aColor;\n" +
         "    o.vTint = v.tint.rgb;\n" +

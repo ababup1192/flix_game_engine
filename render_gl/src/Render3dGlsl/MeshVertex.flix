@@ -52,6 +52,7 @@ mod Render3dGlsl.MeshVertex {
     /// 頂点を動かす版の宣言（uWindWave・uWindShape・uTime と r3d_windOffset・r3d_waveOffset・r3d_waveNormal）。
     def windDeclarations(): String =
         Render3d.Uniforms.glslDeclarations(R3dUniform.WindWave :: R3dUniform.WindShape :: R3dUniform.Time :: Nil) +
+        "out vec3 vOffset;\n" +
         ShaderAst.Glsl.print(Render3dShaders.windOffset() :: Render3dShaders.waveOffset() :: Render3dShaders.waveNormal() :: Nil)
 
     def uv2Declarations(): String =
@@ -159,8 +160,10 @@ mod Render3dGlsl.MeshVertex {
             "    vec4 world = model * localPosition;\n" +
             "    vec3 r3d_rest = world.xyz;\n" +
             "    bool r3d_waves = uWindShape.w > 0.5;\n" +
-            "    world.xyz += r3d_waves ? r3d_waveOffset(r3d_rest, aColor, uTime, uWindWave, uWindShape)\n" +
-            "                           : r3d_windOffset(localPosition.xyz, r3d_rest, aColor, uTime, uWindWave, uWindShape);\n"
+            "    vec3 r3d_offset = r3d_waves ? r3d_waveOffset(r3d_rest, aColor, uTime, uWindWave, uWindShape)\n" +
+            "                                : r3d_windOffset(localPosition.xyz, r3d_rest, aColor, uTime, uWindWave, uWindShape);\n" +
+            "    world.xyz += r3d_offset;\n" +
+            "    vOffset = r3d_offset;\n"
          else "    vec4 world = model * " + parts#position + ";\n") +
         "    vWorld = world.xyz;\n" +
         (if (parts#wind)

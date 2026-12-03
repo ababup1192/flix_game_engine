@@ -62,9 +62,38 @@ pub mod Water3d.Internal.Doc {
               roughness <- numOr("roughness", "roughness", base#roughness, top);
               foamWidth <- numOr("foamWidth", "foamWidth", base#foamWidth, top);
               foam <- rgbOr("foamColor", base#foamColor, top);
-              upm <- unitsPerMeterOr(base#unitsPerMeter, top))
+              upm <- unitsPerMeterOr(base#unitsPerMeter, top);
+              waves <- wavesOr(base#waves, top);
+              crestFoam <- numOr("crestFoam", "crestFoam", base#crestFoam, top);
+              crestStart <- numOr("crestStart", "crestStart", base#crestStart, top))
         yield { normalTexture = texture, flowA = flowA, flowB = flowB, shallowColor = shallow, deepColor = deep, absorption = absorption,
-                refraction = refraction, roughness = roughness, foamWidth = foamWidth, foamColor = foam, unitsPerMeter = upm }
+                refraction = refraction, roughness = roughness, foamWidth = foamWidth, foamColor = foam, unitsPerMeter = upm,
+                waves = waves, crestFoam = crestFoam, crestStart = crestStart }
+
+    /// waves の欄。無ければ fallback・null なら None（揺らさない）・object なら中の欄を欄ごとに、fallback か無ければ Scene3d.waves(18, 0.35) の値で読む。
+    /// wavelength と amplitude は m（場面の長さへは Water3d.material が直す）。wavelength が 0 以下は読めない。
+    def wavesOr(fallback: Option[Scene3d.Waves], top: Map[String, Json]): Result[JsonError, Option[Scene3d.Waves]] = match Map.get("waves", top) {
+        case None                => Ok(fallback)
+        case Some(Json.JNull)    => Ok(None)
+        case Some(JObject(m))    =>
+            let base = Option.getWithDefault(Scene3d.waves(18.0, 0.35), fallback);
+            forM (direction <- pairOr("waves.direction", "direction", base#direction, m);
+                  wavelength <- numOr("waves.wavelength", "wavelength", base#wavelength, m);
+                  amplitude <- numOr("waves.amplitude", "amplitude", base#amplitude, m);
+                  speed <- numOr("waves.speed", "speed", base#speed, m);
+                  choppiness <- numOr("waves.choppiness", "choppiness", base#choppiness, m);
+                  weight <- boolOr("waves.vertexColorWeight", "vertexColorWeight", base#vertexColorWeight, m);
+                  _ <- if (wavelength > 0.0) Ok(()) else Err(err("waves.wavelength は 0 より大きい数で書く")))
+            yield Some({ direction = direction, wavelength = wavelength, amplitude = amplitude, speed = speed, choppiness = choppiness, vertexColorWeight = weight })
+        case Some(_)             => Err(err("waves は { direction, wavelength, amplitude, speed, choppiness, vertexColorWeight } の object か null で書く"))
+    }
+
+    /// label は断る文に出す名前（waves.vertexColorWeight）・key は m の中の鍵。
+    def boolOr(label: String, key: String, fallback: Bool, m: Map[String, Json]): Result[JsonError, Bool] = match Map.get(key, m) {
+        case None                 => Ok(fallback)
+        case Some(Json.JBool(b))  => Ok(b)
+        case Some(_)              => Err(err("${label} は true か false で書く"))
+    }
 
     def layerOr(key: String, base: NormalLayer, top: Map[String, Json]): Result[JsonError, NormalLayer] = match Map.get(key, top) {
         case None             => Ok(base)
@@ -80,13 +109,16 @@ pub mod Water3d.Internal.Doc {
         numOr("${key}.tiling", "tiling", fallback, m) |> Result.flatMap(t ->
             if (t > 0.0) Ok(t) else Err(err("${key}.tiling は 0 より大きい数で書く")))
 
-    def scrollOr(key: String, fallback: Vec2.Vec2, m: Map[String, Json]): Result[JsonError, Vec2.Vec2] = match Map.get("scroll", m) {
+    def scrollOr(key: String, fallback: Vec2.Vec2, m: Map[String, Json]): Result[JsonError, Vec2.Vec2] = pairOr("${key}.scroll", "scroll", fallback, m)
+
+    /// m の key の [x, y]（label は断る文に出す名前）。
+    def pairOr(label: String, key: String, fallback: Vec2.Vec2, m: Map[String, Json]): Result[JsonError, Vec2.Vec2] = match Map.get(key, m) {
         case None            => Ok(fallback)
         case Some(JArray(v)) => match Vector.toList(v) |> List.map(JsonCodec.expectFloat) {
             case Some(x) :: Some(y) :: Nil => Ok(Vec2.v2(x, y))
-            case _                         => Err(err("${key}.scroll は [x, y] の数 2 つで書く"))
+            case _                         => Err(err("${label} は [x, y] の数 2 つで書く"))
         }
-        case Some(_)         => Err(err("${key}.scroll は [x, y] の数 2 つで書く"))
+        case Some(_)         => Err(err("${label} は [x, y] の数 2 つで書く"))
     }
 
     def absorptionOr(fallback: Color, top: Map[String, Json]): Result[JsonError, Color] =

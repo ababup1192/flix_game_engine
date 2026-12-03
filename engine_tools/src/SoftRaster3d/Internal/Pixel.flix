@@ -2,7 +2,7 @@
 
 pub mod SoftRaster3d.Internal.Pixel {
 
-    use SoftRaster3d.{Baked, Fog, Ink, Lights, Mat, PlacedBake, NeighborWeights, NormalMapping, Occlusions, ShadeEnv, Tri, affineSlot, applyFog, applyNormalMap, billboardCutoff, clamp01, colorSlot, evalLight, evalLightBaked, stride, sunLitOf, tangentSlot, toSrgbOpaque, unoccluded, uv2Slot, uvSlot}
+    use SoftRaster3d.{Baked, Fog, Ink, Lights, Mat, PlacedBake, NeighborWeights, NormalMapping, Occlusions, ShadeEnv, Tri, affineSlot, applyFog, applyNormalMap, billboardCutoff, clamp01, colorSlot, evalLight, evalLightBaked, offsetSlot, stride, sunLitOf, tangentSlot, toSrgbOpaque, unoccluded, uv2Slot, uvSlot}
 
     /// 三角形 ti が行 py（画素の中心の y）で覆う画素の奥行きを比べ、手前なら番号と重み（画面の段の λ0・λ1）を残す。
     /// ビルボードの α の抜きと cutout の材質の α の抜きと画素の模様の抜き（Scene3d.ditherKeepsPixel）は、深度を書く前に行う（抜いた画素の奥の物が見える）。
@@ -61,7 +61,8 @@ pub mod SoftRaster3d.Internal.Pixel {
         let (c, uv) = (colorSlot(), uvSlot());
         { world = worldAt(v, weights), normal = normalAt(v, weights),
           uv = { x = attr(v, uv, b0, b1, b2), y = attr(v, uv + 1, b0, b1, b2) },
-          color = { r = attr(v, c, b0, b1, b2), g = attr(v, c + 1, b0, b1, b2), b = attr(v, c + 2, b0, b1, b2) } }
+          color = { r = attr(v, c, b0, b1, b2), g = attr(v, c + 1, b0, b1, b2), b = attr(v, c + 2, b0, b1, b2) },
+          offset = Vec3.v3(attr(v, offsetSlot(), b0, b1, b2), attr(v, offsetSlot() + 1, b0, b1, b2), attr(v, offsetSlot() + 2, b0, b1, b2)) }
 
     /// 材質が読む画素の入力（surfaceAt）の uv を、場面のアフィンの割合 affine だけ画面の上でまっすぐつないだ uv へ寄せた物（SoftRaster3d.Psx.affineUv）。
     /// affine が 0 なら surfaceAt のまま。

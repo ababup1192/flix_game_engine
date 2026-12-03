@@ -236,6 +236,7 @@ pub mod ShaderGen.Internal.SpecKey {
                 ra#filter == rb#filter and eqField(ix, ra#of, rb#of)
             case (Field.Param(ra), Field.Param(rb))               => ra#name == rb#name
             case (Field.World(ra), Field.World(rb))               => ra#axis == rb#axis
+            case (Field.PositionOffset(ra), Field.PositionOffset(rb)) => ra#axis == rb#axis
             case (Field.Normal(ra), Field.Normal(rb))             => ra#axis == rb#axis
             case (Field.VertexColor(ra), Field.VertexColor(rb))   => ra#chan == rb#chan
             case (Field.SceneColor(ra), Field.SceneColor(rb))     =>
@@ -394,6 +395,7 @@ pub mod ShaderGen.Internal.SpecKey {
             case Field.RectSize(_)     => 40i64
             case Field.SceneColor(_)   => 41i64
             case Field.SceneDepthDifference(_) => 42i64
+            case Field.PositionOffset(_) => 43i64
         }
 
     // WhyNot: 呼ぶ所へインラインさせない — hashMaterial・hashShade へ展開されて 8,000 バイトを超え、JVM が JIT しない（毎コマ材質を組み直すゲームでは材質ごとに通る）。
@@ -460,6 +462,7 @@ pub mod ShaderGen.Internal.SpecKey {
             case Field.Sampler(r)      => hashShown(tok, r#filter); sub(r#of)
             case Field.Param(r)        => hashString(tok, r#name)
             case Field.World(r)        => hashShown(tok, r#axis)
+            case Field.PositionOffset(r) => hashShown(tok, r#axis)
             case Field.Normal(r)       => hashShown(tok, r#axis)
             case Field.VertexColor(r)  => hashShown(tok, r#chan)
             case Field.RectSize(r)     => hashShown(tok, r#axis)

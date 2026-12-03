@@ -5,6 +5,8 @@ pub mod Water3d {
 
     /// 水の見た目の値。Doc（docs/water.schema.json）と同じ欄。コードで替えるときは `{ roughness = 0.1 | Water3d.defaults() }` と書く（欄を足しても壊れない）。
     /// 色は sRGB の 0..1。absorption は線形の量で 1 m あたり（色ごと）。unitsPerMeter は 1 m にあたる場面の長さ。
+    /// waves = 板の頂点を揺らす Gerstner 波（Scene3d.Waves の欄・wavelength と amplitude は m。None なら揺らさない）・
+    /// crestFoam = 波の頂の泡の濃さ（0..1。0 で出さない・waves が None なら出ない）・crestStart = 泡が立ち始める高さ（amplitude に対する割合）。
     pub type alias Settings = {
         normalTexture = String,
         flowA = NormalLayer,
@@ -16,7 +18,10 @@ pub mod Water3d {
         roughness = Float64,
         foamWidth = Float64,
         foamColor = Color,
-        unitsPerMeter = Float64
+        unitsPerMeter = Float64,
+        waves = Option[Scene3d.Waves],
+        crestFoam = Float64,
+        crestStart = Float64
     }
 
     /// 夜の運河向けの既定値。
@@ -25,6 +30,7 @@ pub mod Water3d {
     /// shallowColor を明るい青緑にするのは、透けた底に掛かる色で、暗い色だと夜の運河が潰れるため。deepColor は光を当てる側なので暗い藍にし、灯りの映りが主役になる。
     /// flowA と flowB の tiling を整数比にしないのは、2 通りの繰り返しが揃って縞に見えるのを避けるため。向きも逆にする。
     /// unitsPerMeter 1.0 は場面の長さ 1 を 1 m とする。
+    /// waves は None（池・運河の板は揺らさない）。crestStart 0.6 は 4 本の波が重なって高くなった山だけに泡が乗る高さ。
     pub def defaults(): Settings = {
         normalTexture = "water_normal",
         flowA = { strength = 0.6, tiling = 4.0, scroll = Vec2.v2(0.02, 0.01) },
@@ -36,7 +42,10 @@ pub mod Water3d {
         roughness = 0.08,
         foamWidth = 0.25,
         foamColor = { r = 0.85, g = 0.92, b = 0.95 },
-        unitsPerMeter = 1.0
+        unitsPerMeter = 1.0,
+        waves = None,
+        crestFoam = 0.0,
+        crestStart = 0.6
     }
 
     /// path の *.water.json を読む。ファイルが無いのは正常系で黙って defaults()。
@@ -46,7 +55,7 @@ pub mod Water3d {
 
     /// 水の板に付ける材質。底が透けて見え（屈折・深さで色が抜ける）、岸に泡が立ち、灯りと岸が画面の上の映り込みで映る。
     /// 読み込みで 1 回作って Resources に持つ（毎コマ作らない。流れは場面の time だけで進む）。置いた物は staticGroup に入れてよい。
-    /// 不透明の材質で、写しを読むので影の地図には入らない。
+    /// 不透明の材質で、写しを読むので影の地図には入らない。waves が Some なら板の頂点を Gerstner 波で揺らす（Scene3d.withWaves。板は細かい格子にする）。
     pub def material(settings: Settings): Scene3d.Material3d =
         let s = match Water3d.Internal.Spec.validLength(settings) {
             case (v, None)       => v
@@ -58,4 +67,12 @@ pub mod Water3d {
             |> Scene3d.withNormalLayers(s#normalTexture, s#flowA, Some(s#flowB))
             |> Scene3d.withReflections(Scene3d.Reflections.ScreenSpace)
             |> Scene3d.Internal.MaterialFlags.withTransmissionFresnel
+            |> withWavesOf(s)
+
+    /// waves が Some なら、長さを m から場面の長さへ直して材質に付ける。
+    // WhyNot: speed をそのまま渡さない — Scene3d.Waves の速さは長さ 1 を 1 m とした重力の式で、場面の長さが m でない時に波が遅く（速く）見える。√unitsPerMeter を掛けると本物の速さ。
+    def withWavesOf(s: Settings, m: Scene3d.Material3d): Scene3d.Material3d = match s#waves {
+        case None    => m
+        case Some(w) => Scene3d.withWaves(Water3d.Internal.Spec.wavesInScene(s, w), m)
+    }
 }

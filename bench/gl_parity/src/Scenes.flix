@@ -61,7 +61,7 @@ mod Scenes {
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
             :: PostScenes.ambientOcclusionSkyFog3d() :: PostScenes.ambientOcclusionBackgroundFog3d() :: PostScenes.ambientOcclusionSkyDepth3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()
-            :: staticBatch3d() :: staticBatchInstances3d() :: staticBatchShared3d() :: staticBatchSharedInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: opaqueCopyLensShift3d() :: screenReflection3d() :: water3d() :: water3dFlat() :: skySun3d() :: waves3d() :: castShadowsOff3d() :: hashCollide3d() :: TexPolyScenes.texturedPolygon() :: Nil
+            :: staticBatch3d() :: staticBatchInstances3d() :: staticBatchShared3d() :: staticBatchSharedInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: opaqueCopyLensShift3d() :: screenReflection3d() :: water3d() :: water3dFlat() :: skySun3d() :: waves3d() :: waveCrestFoam3d() :: castShadowsOff3d() :: hashCollide3d() :: TexPolyScenes.texturedPolygon() :: Nil
 
     /// B 段階の scene のうち、違う画素の数に上限を置く物（名前 → 許す画素数）。3D の場面は GL と CPU で三角形の縁の
     /// 画素の取り方と浮動小数の丸めが違い、バイトでは一致しない（docs/backend-parity.md の Shader 面と同じ扱い）。
@@ -200,6 +200,8 @@ mod Scenes {
         // 測った差は 3232 px（最大 ±77・2026-12-03）。海の面の式の丸めの ±1 と写しの当たりの境の画素で、頂点の動きと法線は GL と CPU が同じ式。
         // 頂点を動かす式か法線の式を片方だけ取り違えると、海の面の全体の明暗の縞がずれて桁が変わる。
         case "waves3d" => Some(5000)
+        // 測った差は 3505 px（最大 ±54・2026-12-04）。海の面の丸めの ±1 に、泡の縁（smoothstep の坂）の画素の割れが乗る。高さの読みを取り違えると泡の縞が海の全体でずれて桁が変わる。
+        case "waveCrestFoam3d" => Some(5000)
         case "castShadowsOff3d" => Some(100)
         case "hashCollide3d"   => Some(400)
         case "sameDepthOrder3d" => Some(400)
@@ -2341,6 +2343,23 @@ mod Scenes {
             Render.scene3d({ x = 0.0, y = 0.0 }, wavesScene(0.0, 1.0, { x = 104.0, y = 140.0 })) ::
             Render.scene3d({ x = 108.0, y = 0.0 }, wavesScene(1.7, 1.0, { x = 104.0, y = 140.0 })) ::
             Render.scene3d({ x = 216.0, y = 0.0 }, wavesScene(1.7, 0.0, { x = 104.0, y = 140.0 })) :: Nil }
+
+    /// 波の頂の泡（Water3d の waves と crestFoam・ShaderDoc の PositionOffset）の海を夕焼けの空の下で。time = 場面の時刻。
+    def crestFoamScene(time: Float64, size: Vec2.Vec2): Scene3d.Scene3dCmd =
+        let tex = bumpTexture();
+        let settings = { normalTexture = Texture3d.name(tex), shallowColor = { r = 0.10, g = 0.32, b = 0.38 }, deepColor = { r = 0.02, g = 0.08, b = 0.16 },
+                         roughness = 0.07, foamWidth = 0.0, flowA = { strength = 0.2 | Water3d.defaults()#flowA }, flowB = { strength = 0.1 | Water3d.defaults()#flowB },
+                         waves = Some({ direction = { x = 0.3, y = -1.0 } | Scene3d.waves(9.0, 0.45) }), crestFoam = 0.9, crestStart = 0.3 | Water3d.defaults() };
+        let sea = Scene3d.meshInstance(seaGrid(60), Mat4.identity()) |> Scene3d.withMaterial(Water3d.material(settings));
+        let base = wavesScene(time, 1.0, size);
+        { instances = sea :: Nil | base }
+
+    /// 波の頂の泡: 時刻 0 と 1.7 の海。泡は頂点を動かした高さ（PositionOffset の Y）で決まり、GL は varying・CPU は頂点の欄で同じ値を読む。
+    /// 高さの読みを取り違えると、泡の縞（山の列）の位置か濃さが海の全体でずれる。
+    def waveCrestFoam3d(): Scene =
+        { name = "waveCrestFoam3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 0.0, y = 0.0 }, crestFoamScene(0.0, { x = 156.0, y = 140.0 })) ::
+            Render.scene3d({ x = 160.0, y = 0.0 }, crestFoamScene(1.7, { x = 156.0, y = 140.0 })) :: Nil }
 
     /// 同じ 1 枚の絵を 2 通りの倍率と流れで重ねる板（時刻 0・3.7）と、1 通りを倍率 3 で流す板（時刻 1.3）。
     def normalLayers3d(): Scene =

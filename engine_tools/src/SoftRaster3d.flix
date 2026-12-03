@@ -335,11 +335,11 @@ pub mod SoftRaster3d {
     // 場面 1 つを lw × lh の ARGB へ
     // ════════════════════════════════════════════════════════
 
-    // 1 頂点の欄の数。clip の段では (clip x, y, z, w, world x, y, z, 法線 x, y, z, 色 r, g, b, uv u, v, タンジェント x, y, z, w, 2 本目の uv u, v, アフィンの uv の材料 u × w, v × w)、
+    // 1 頂点の欄の数。clip の段では (clip x, y, z, w, world x, y, z, 法線 x, y, z, 色 r, g, b, uv u, v, タンジェント x, y, z, w, 2 本目の uv u, v, アフィンの uv の材料 u × w, v × w, 頂点を動かした量 x, y, z)、
     // 画面へ写した後は先頭 4 つが (画面 x, y, NDC の z, 1 / w) に替わる。
     // 材質の無い物の色の欄は 頂点の色 × tint（両方を線形の量へ戻してから）・材質のある物は頂点の色だけ（tint は Mat）・ビルボードは白で、uv の欄に絵の px。
     // 2 本目の uv の無い形とビルボードは 2 本目の uv が (0, 0)・アフィンを切った場面とビルボードのアフィンの欄は 0。
-    def stride(): Int32 = 23
+    def stride(): Int32 = 26
 
     def colorSlot(): Int32 = 10
 
@@ -350,6 +350,9 @@ pub mod SoftRaster3d {
     def uv2Slot(): Int32 = 19
 
     def affineSlot(): Int32 = 21
+
+    /// 頂点を動かした量（ShaderDoc の PositionOffset）の xyz の置き場。
+    def offsetSlot(): Int32 = 23
 
     /// 画面へ写した三角形 1 枚。頂点 3 つ（stride() 個ずつ）・符号つきの面積（画面の px²）・
     /// ビルボードの番号（メッシュは −1）・材質の番号（材質の無い物とビルボードは −1）・画素の模様で残す割合（置いた物の ditherOpacity・ビルボードと影の地図は 1）。
@@ -867,16 +870,13 @@ pub mod SoftRaster3d {
                                                |> Option.map(m -> (Scene3d.Internal.Wind.uniformOf(m), t)));
         let waves = wind |> Option.filter(vt -> Scene3d.Internal.Wind.isWaves(fst(vt)));
         let rawColors = Mesh3d.colors(f#mesh);
-        let worldAt = (k: Int32) -> {
-            let local = vec3At(placed#positions, k);
-            let p = Mat4.apply(world, local);
-            match wind {
-                case None         => p
-                case Some((v, t)) =>
-                    let d = Scene3d.Internal.Wind.offsetOfAny(v, local, p, Vector.get(k * 3, rawColors), t);
-                    Vec3.v3(p#x + d#x, p#y + d#y, p#z + d#z)
-            }
+        let offsetAt = (k: Int32) -> match wind {
+            case None         => Vec3.zero()
+            case Some((v, t)) =>
+                let local = vec3At(placed#positions, k);
+                Scene3d.Internal.Wind.offsetOfAny(v, local, Mat4.apply(world, local), Vector.get(k * 3, rawColors), t)
         };
+        let worldAt = (k: Int32) -> Vec3.add(Mat4.apply(world, vec3At(placed#positions, k)), offsetAt(k));
         let nm = Mat4.normalMatrix(world);
         let normalAt = (k: Int32) -> match waves {
             case None         => Vec3.normalized(Mat4.applyDir(nm, vec3At(placed#normals, k)))
@@ -911,8 +911,9 @@ pub mod SoftRaster3d {
                 case Some(uv) => (Vector.get(k * 2, uv), Vector.get(k * 2 + 1, uv))
                 case None     => (0.0, 0.0)
             };
+            let d = offsetAt(k);
             Vector#{ Vector.get(k * 3, cs) * tint#r, Vector.get(k * 3 + 1, cs) * tint#g, Vector.get(k * 3 + 2, cs) * tint#b,
-                     u, v, t#x, t#y, t#z, w, u2, v2, if (affineOn) u * cw else 0.0, if (affineOn) v * cw else 0.0 }
+                     u, v, t#x, t#y, t#z, w, u2, v2, if (affineOn) u * cw else 0.0, if (affineOn) v * cw else 0.0, d#x, d#y, d#z }
         };
         let vertices = List.range(0, Mesh3d.vertexCount(f#mesh)) |> List.map(k ->
             snapVertex(screen, clipVertex(screen#projection, view, proj, worldAt(k),
@@ -943,7 +944,7 @@ pub mod SoftRaster3d {
             let p = Vec3.add(f#position, Vec3.add(Vec3.mul(right, (u - f#anchor#x) * f#size#x),
                                                   Vec3.mul(up, (f#anchor#y - v) * f#size#y)));
             snapVertex(screen, clipVertex(screen#projection, view, proj, p, facing,
-                                          _ -> Vector#{ 1.0, 1.0, 1.0, r#position#x + u * r#size#x, r#position#y + v * r#size#y, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }))
+                                          _ -> Vector#{ 1.0, 1.0, 1.0, r#position#x + u * r#size#x, r#position#y + v * r#size#y, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 }))
         };
         let tl = corner(0.0, 0.0);
         let tr = corner(1.0, 0.0);

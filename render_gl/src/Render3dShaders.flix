@@ -570,6 +570,12 @@ pub mod Render3dShaders {
     /// 1 体ごとの画素の模様で残す割合（Scene3d.withDitherOpacity。1 で全部描く。1 体ごとの値の 31 番）。
     pub def ditherVarying(): ShaderAst.Varying = varyingOf("vDither", ShaderAst.Ty.F32, 9, ShaderAst.Interp.Flat)
 
+    /// 頂点シェーダーが world の頂点を動かした量（頂点を動かす版の頂点シェーダーだけが出す。ShaderDoc の PositionOffset）。
+    pub def offsetVarying(): ShaderAst.Varying = varyingOf("vOffset", ShaderAst.Ty.Vec3, 10, ShaderAst.Interp.Smooth)
+
+    /// WGSL の材質の部品が PositionOffset で読む、frag の main が置く値（GLSL の部品は varying の vOffset をそのまま読む）。
+    pub def offsetPrivate(): Definition = ShaderAst.privateVar("sg_offset", Vec3.Vec3, None, None, Some(ShaderAst.Lang.Wgsl))
+
     /// 描き先の左上を 0 とする画素 p の Bayer のしきい値 (表の値 + 0.5) / 16（Dither.bayer4）。
     pub def ditherThreshold(): Definition =
         let (pp, p) = param(IVec2.IVec2, "p");
@@ -625,7 +631,7 @@ pub mod Render3dShaders {
     /// uv つきで法線マップを当てる版か（uv の無い形は法線マップを読まない）。
     pub def isNormalMapped(surface: Render3d.ProgramKey.ProgramKind): Bool = surface#uv and surface#normalMap
 
-    /// 材質の frag が受ける varying（uv・2 本目の uv・タンジェントは使う版だけ）。
+    /// 材質の frag が受ける varying（uv・2 本目の uv・タンジェント・頂点を動かした量は使う版だけ）。
     pub def materialInputs(surface: Render3d.ProgramKey.ProgramKind): List[ShaderAst.Varying] =
         let psxUv = surface#uv and surface#variant#psx;
         (worldVarying() :: normalVarying() :: colorVarying() :: tintVarying() :: emissionIntensityVarying() :: Nil) :::
@@ -633,7 +639,8 @@ pub mod Render3dShaders {
         (if (surface#lightmap or surface#variant#bakedShadows) uv2Varying() :: Nil else Nil) :::
         (if (isNormalMapped(surface)) tangentVarying() :: Nil else Nil) :::
         (if (psxUv) uvAffineVarying() :: Nil else Nil) :::
-        (ditherVarying() :: Nil)
+        (ditherVarying() :: Nil) :::
+        (if (surface#wind) offsetVarying() :: Nil else Nil)
 
     /// 頂点の色のプログラムの frag が受ける varying。
     pub def litInputs(): List[ShaderAst.Varying] = worldVarying() :: normalVarying() :: colorVarying() :: tintVarying() :: ditherVarying() :: Nil
@@ -802,7 +809,10 @@ pub mod Render3dShaders {
                     ShaderAst.mixS(ShaderAst.varying(Vec2.Vec2, uvPerspectiveVarying()), ShaderAst.varying(Vec2.Vec2, uvAffineVarying()), w(psx())))
             else if (surface#uv) ShaderAst.varyingAsLocal(uvVarying())
             else ShaderAst.onlyIn(ShaderAst.Lang.Wgsl, fst(let_("vUv", vec2Of(f("0.0"), f("0.0")))) :: Nil);
-        named ::: uv :: Nil
+        let offset =
+            if (surface#wind) ShaderAst.onlyIn(ShaderAst.Lang.Wgsl, assign(ShaderAst.readGlobal(Vec3.Vec3, offsetPrivate()), ShaderAst.varying(Vec3.Vec3, offsetVarying())) :: Nil) :: Nil
+            else Nil;
+        named ::: uv :: offset
 
     /// 材質の部品の materialEval を呼び、albedo・emission（metallicRoughness なら metalRough も）を局所の値に置く文（GLSL は out の引数・WGSL は struct を返す）。
     /// metalRough の成分の数は ShaderGen.metalRoughWidth（materialOcclusion なら 3 = z が材質の AO）。

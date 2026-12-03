@@ -1,4 +1,4 @@
-<!-- engine v0.126.0 / 生成: 2026-12-03 -->
+<!-- engine v0.126.0 / 生成: 2026-12-04 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -3611,7 +3611,7 @@
 
 ## Water3d — `engine_world/src/Water3d.flix`
 - 水の見た目の値。Doc（docs/water.schema.json）と同じ欄。コードで替えるときは `{ roughness = 0.1 | Water3d.defaults() }` と書く（欄を足しても壊れない）。
-  `pub type alias Settings = { normalTexture = String, flowA = NormalLayer, flowB = NormalLayer, shallowColor = Color, deepColor = Color, absorption = Color, refraction = Float64, roughness = Float64, foamWidth = Float64, foamColor = Color, unitsPerMeter = Float64 }`
+  `pub type alias Settings = { normalTexture = String, flowA = NormalLayer, flowB = NormalLayer, shallowColor = Color, deepColor = Color, absorption = Color, refraction = Float64, roughness = Float64, foamWidth = Float64, foamColor = Color, unitsPerMeter = Float64, waves = Option[Scene3d.Waves], crestFoam = Float64, crestStart = Float64 }`
 - 夜の運河向けの既定値。
   `pub def defaults(): Settings`
 - path の *.water.json を読む。ファイルが無いのは正常系で黙って defaults()。

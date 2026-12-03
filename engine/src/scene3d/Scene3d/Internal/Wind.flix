@@ -35,7 +35,8 @@ pub mod Scene3d.Internal.Wind {
     }
 
     /// 頂点シェーダーが world の頂点を動かす材質か（風か波。描き手は頂点を動かす版のプログラムで描き、StaticBatch でつながない）。
-    pub def isOffset(m: Scene3d.MaterialFields): Bool = Option.nonEmpty(m#worldPositionOffset)
+    /// 頂点を動かした量（ShaderDoc の PositionOffset）を読む材質も真（動かす量 0 の枠で同じ版で描き、その版の頂点シェーダーだけが動かした量の varying を出す）。
+    pub def isOffset(m: Scene3d.MaterialFields): Bool = Option.nonEmpty(m#worldPositionOffset) or force m#readsOffset
 
     /// 値の並び v が波の値か（8 つ目が種類）。
     pub def isWaves(v: Vector[Float64]): Bool = Vector.get(7, v) > 0.5

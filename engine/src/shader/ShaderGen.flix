@@ -231,6 +231,7 @@ pub mod ShaderGen {
     /// texReads = uTexN に貼る (テクスチャ名, 補間) の並び（ShaderDoc.materialTexReads と同じ）。
     /// 差し込む側の約束: `in vec3 vWorld;`（画素の world の点）・`in vec3 vNormal;`（外向きの法線・長さは問わない）・
     /// `in vec3 vColor;`（頂点の色）・`vUv`（vec2。uv の無い形は (0, 0) の const）を functions より前に宣言し、
+    /// PositionOffset を読む材質だけ `in vec3 vOffset;`（頂点を動かした量。WGSL の部品は frag の main が置く private の `sg_offset`）も宣言する。
     /// uniforms → functions の順に置く（ノイズの関数が uTime を読む）。
     /// cutoutAlpha = cutout の判定に使う α の GLSL 式（絵を読む材質は段 0 で読み直す materialCutoutAlpha()・ほかは albedo.a）。
     /// 絵を読む材質の uniforms には `uniform float uTexLevelsN;`（N 番の絵の段の数。1 なら段 0 だけを読む）も入る。
@@ -299,7 +300,8 @@ pub mod ShaderGen {
     def materialStatements(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], width: Int32,
                            tex: Map[String, Int32], readsTextures: Bool): { eval = List[String], cutout = Option[List[String]] } =
         let mipTex = Map.insert(mipModeKey(), 0, tex);
-        let baseEnv = Map#{ worldKey() => "vWorld", normalKey() => "sg_normal", colorKey() => "vColor" };
+        // WhyNot: WGSL で頂点を動かした量を materialEval の引数にしない — 引数を足すと、読まない材質の frag の字（呼ぶ側の template）まで変わる。frag の main が置く private の sg_offset を読む。
+        let baseEnv = Map#{ worldKey() => "vWorld", normalKey() => "sg_normal", colorKey() => "vColor", offsetKey() => if (isWgsl(tex)) "sg_offset" else "vOffset" };
         let uv = "sg_uv";
         let env = bindingEnv(spec#bindings, baseEnv);
         let albedo = match spec#out {
@@ -336,6 +338,8 @@ pub mod ShaderGen {
     /// fieldExpr の env で World / Normal の変数名を引く鍵（'@' を含む binding の名前は sg_b_ の変数名として GLSL が通さないので、
     /// 動く Spec の binding とは重ならない）。
     def worldKey(): String = "@world"
+
+    def offsetKey(): String = "@offset"
 
     def normalKey(): String = "@normal"
 
@@ -881,6 +885,7 @@ pub mod ShaderGen {
                 }
             // uv を受けないので uv の式は読まない。2D（compile）の env には変数が無く 0.0。
             case ShaderDoc.Field.World(w)  => scene3dRead(worldKey(), w#axis, env)
+            case ShaderDoc.Field.PositionOffset(po) => scene3dRead(offsetKey(), po#axis, env)
             case ShaderDoc.Field.Normal(n) => scene3dRead(normalKey(), n#axis, env)
             case ShaderDoc.Field.VertexColor(vc) => vertexColorRead(vc#chan, env)
             // 写しを読めない材質（copyModeKey が無い）は読めない所の値（SceneColor 0・SceneDepthDifference 1000）。

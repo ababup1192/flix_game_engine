@@ -13,9 +13,10 @@ pub mod Scene3d.Internal.MaterialBuild {
         let (spec, emission, metallicRoughness) = (r#spec, r#emission, r#metallicRoughnessShade);
         { shaderHash = lazy HashCollisionTest.maskHash(ShaderGen.hashMaterial(spec, emission, metallicRoughness)),
           texReads = lazy ShaderDoc.materialTexReads(spec, emission, metallicRoughness),
-          seesThrough = lazy ShaderDoc.readsOpaqueCopy(spec, emission, metallicRoughness) | r }
+          seesThrough = lazy ShaderDoc.readsOpaqueCopy(spec, emission, metallicRoughness),
+          readsOffset = lazy ShaderDoc.readsPositionOffset(spec, emission, metallicRoughness) | r }
 
-    /// withShaderKeys の、shaderHash だけを作り直す版（spec の名前だけを替えた時。texReads と seesThrough は名前を読まないので前の Lazy のまま）。
+    /// withShaderKeys の、shaderHash だけを作り直す版（spec の名前だけを替えた時。texReads・seesThrough・readsOffset は名前を読まないので前の Lazy のまま）。
     def withShaderHash(r: MaterialFields): MaterialFields =
         let (spec, emission, metallicRoughness) = (r#spec, r#emission, r#metallicRoughnessShade);
         { shaderHash = lazy HashCollisionTest.maskHash(ShaderGen.hashMaterial(spec, emission, metallicRoughness)) | r }

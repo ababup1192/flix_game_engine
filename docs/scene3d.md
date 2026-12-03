@@ -932,9 +932,13 @@ let canal = Scene3d.meshInstance(waterMesh, Mat4.identity()) |> Scene3d.withMate
 let calm = Water3d.material({ roughness = 0.03 | Water3d.defaults() });
 ```
 
-- `Water3d.Settings`（Doc と同じ欄・`docs/water.schema.json`）: `normalTexture`・`flowA`・`flowB`（`Scene3d.NormalLayer`）・`shallowColor`・`deepColor`・`absorption`（色ごと・**線形の量で 1 m あたり**）・`refraction`・`roughness`・`foamWidth`（m）・`foamColor`・`unitsPerMeter`。全部の欄を書かず `{ 欄 = 値 | Water3d.defaults() }` で替える（欄を足しても壊れない。Doc に無い欄は欄ごとに既定値で読む）
+- `Water3d.Settings`（Doc と同じ欄・`docs/water.schema.json`）: `normalTexture`・`flowA`・`flowB`（`Scene3d.NormalLayer`）・`shallowColor`・`deepColor`・`absorption`（色ごと・**線形の量で 1 m あたり**）・`refraction`・`roughness`・`foamWidth`（m）・`foamColor`・`unitsPerMeter`・`waves`（`Scene3d.Waves`・長さは m・既定 None）・`crestFoam`・`crestStart`。全部の欄を書かず `{ 欄 = 値 | Water3d.defaults() }` で替える（欄を足しても壊れない。Doc に無い欄は欄ごとに既定値で読む）
 - `Water3d.material` が組む物: 不透明の材質・`withMetallicRoughness(0, roughness)`・`withNormalLayers(normalTexture, flowA, Some(flowB))`・`withReflections(ScreenSpace)`。底の色は `SceneColor` を線形に直して「深さで残る割合 × shallowColor」を掛け、画面の値へ戻して emission に置く。底の色には（1 − Fresnel）も掛かり（F は光の式の映り込みと同じ式・F0 4%）、映り込みが強い浅い角度で底が透けすぎない。光を当てる色は deepColor × (1 − 残る割合) に岸の泡を重ねる。**写しを読む不透明の材質なので影の地図に入らない**
 - 泡: 縦の深さが `foamWidth` より浅い所に、世界の位置で読んだ雲状の模様で崩した泡が出る（柱の根元も同じ）。`foamWidth = 0` で泡なし
+- 波（海）: `waves` が Some なら板の頂点を Gerstner 波で揺らす（上の「波で揺らす」。`Water3d.material` が m を場面の長さへ直し、速さに √unitsPerMeter を掛けて `Scene3d.withWaves` に渡す）。
+  `crestFoam`（0..1）が 0 より大きいと、頂点を動かした高さ（ShaderDoc の `PositionOffset` の Y）÷ amplitude が `crestStart` を超えた山に、岸と同じ模様で崩した泡が乗る。
+  岸の泡と波の頂の泡は a + b × (1 − a) で重ねる。`crestFoam = 0`（既定）の水の材質の木は、欄を足す前と同じ
+  （例: `{ waves = Some({ direction = Vec2.v2(0.3, -1.0) | Scene3d.waves(18.0, 0.35) }), crestFoam = 0.6 | Water3d.defaults() }`）
 - 長さ: `SceneDepthDifference` は場面の長さ、Settings は m。`unitsPerMeter` で直す。映り込みの辿りは場面の長さ 1 = 1 m のまま
 - 場面の描き先が Rgba16Float でないと透けと映り込みは弱い（上の「奥を読む」「映らない・弱く映る物」）。Low の PostStack では映り込みが環境マップへ戻る
 - 手書きの Spec で水を組まない・毎コマ法線マップの絵を作らない。形は作らない（今の `ChunkMesh` のような上の面の板に付ける。uv は法線マップを読む向き）
