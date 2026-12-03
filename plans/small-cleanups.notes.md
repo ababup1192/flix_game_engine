@@ -19,3 +19,10 @@
 - 前後の比較: python 版の判定へ 3 通りの入力（通る / 10 件止まる（pageError の 200 字切りと console.error 2 件を含む）/ gateMinusTapMs が null）を通した出力全文を、
   Go の TestWebStartupCheckReport の期待にそのまま置いて一致を確認（go test -run WebStartup ok）。
 - 残した: ブラウザを起こす全体の門は流していない（頼まれていない）。--check が走るのは Chrome まで確認（存在しないフォルダで「タッチして開始」が出ずに止まる所まで）。
+
+## 段 3: compile-fix の予約語の一覧
+- 食い違い: skill は `do` と `resume` を予約語と書き、docs/flix-conventions.md と bin/lint-rules/flix-reserved.json（72 語）には無い。
+- 実物（bin/flix 0.80.0 の check）: レコードの欄名 `{ handler = 1 }` `{ run = 1 }` `{ spawn = 1 }` は Parse Error E6629、
+  `{ do = 1, resume = 2 }`・`let do`・`let resume`・`def do`・`def resume` は通る。正しいのは conventions と JSON。
+- 直した: skill の 2 ファイル（.claude/skills と agents-pack/skills）を同じ字で、`do` / `resume` を外して「0.80 では予約語でない」と足した。conventions は直さず。
+- 確かめた: cmp 一致・bin/fge jargon・make check-docs-sync OK。

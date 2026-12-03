@@ -26,7 +26,7 @@ sync: 2026-10-26
 
 **症状**: `Unexpected token` / `Parse error` が変数名や import 文で発生
 
-**修正**: 予約語（`handler`, `do`, `resume`, `run`, `spawn`, `region`, `inject`, `project`, `solve`）を識別子に使わない。別の単語か 2 単語以上で命名する。変数・関数名だけでなく**レコードのフィールド名**（`{ spawn = Cell }` 等）でもパースエラーになる。ゲームで踏みやすいのは `spawn`（湧き位置）と `run`（走り・実行）— `start` / `walkR` などへ逃がす。全量は `bin/lint-rules/flix-reserved.json`。
+**修正**: 予約語（`handler`, `run`, `spawn`, `region`, `inject`, `project`, `solve`。0.80 では `do` と `resume` は予約語でない）を識別子に使わない。別の単語か 2 単語以上で命名する。変数・関数名だけでなく**レコードのフィールド名**（`{ spawn = Cell }` 等）でもパースエラーになる。ゲームで踏みやすいのは `spawn`（湧き位置）と `run`（走り・実行）— `start` / `walkR` などへ逃がす。全量は `bin/lint-rules/flix-reserved.json`。
 
 ### 2. import の位置（スコープエラー）
 
