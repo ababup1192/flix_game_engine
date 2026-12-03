@@ -212,9 +212,9 @@ func TestEngineOnlyCommandsHiddenOutsideEngineRepo(t *testing.T) {
 	}
 }
 
-// 材質の絵を取る口は、ゲームに配る bin/fge でも引けること（engine のリポ専用にしない）。
-func TestTextureCommandsAreAvailableInGames(t *testing.T) {
-	for _, n := range []string{"texture-fetch", "texture-import"} {
+// 材質の絵を取る口と形を組む口は、ゲームに配る bin/fge でも引けること（engine のリポ専用にしない）。
+func TestTextureAndShapeCommandsAreAvailableInGames(t *testing.T) {
+	for _, n := range []string{"texture-fetch", "texture-import", "shape"} {
 		if _, ok := registry[n]; !ok {
 			t.Errorf("%s が登録されていない", n)
 		}

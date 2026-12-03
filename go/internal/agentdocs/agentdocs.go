@@ -378,6 +378,7 @@ var assetMarks = []struct{ suffix, topic, kind string }{
 	{".bbmodel", "3d", "bbmodel"},
 	{".look.json", "3d", "look.json"},
 	{".post.json", "3d", "post.json"},
+	{".shape.json", "3d", "shape.json"},
 	{".sprite.json", "2d-pixel", "sprite.json"},
 	{".pxsrc.json", "2d-pixel", "pxsrc.json"},
 	{".anim.json", "2d-pixel", "anim.json"},
