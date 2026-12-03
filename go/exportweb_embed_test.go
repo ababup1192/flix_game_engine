@@ -151,10 +151,10 @@ func TestEmbedSeedOfDependsOnContent(t *testing.T) {
 		}
 	}
 	write("一")
-	a1, _ := embedSeedOf(game, []string{"d.json"})
-	a2, _ := embedSeedOf(game, []string{"d.json"})
+	a1, _ := embedSeedOf(game, nil, []string{"d.json"})
+	a2, _ := embedSeedOf(game, nil, []string{"d.json"})
 	write("二")
-	b, _ := embedSeedOf(game, []string{"d.json"})
+	b, _ := embedSeedOf(game, nil, []string{"d.json"})
 	if a1 != a2 || a1 == b || a1 <= 0 {
 		t.Errorf("鍵は同じ中身なら同じ・違えば違う正の数のはず: %d %d %d", a1, a2, b)
 	}
@@ -283,7 +283,7 @@ func TestEmbedToolReplacesStubWithoutPlainText(t *testing.T) {
 	}
 	dst := filepath.Join(t.TempDir(), "embedded.jar")
 	log := filepath.Join(t.TempDir(), "embed.log")
-	if code := runEmbed(java, asm, tools, web, game, web, dst, log, []string{"assets/talk/dialogue.json"}, 12345); code != 0 {
+	if code := runEmbed(java, asm, tools, web, game, nil, web, dst, log, []string{"assets/talk/dialogue.json"}, 12345); code != 0 {
 		text, _ := os.ReadFile(log)
 		t.Fatalf("Embed が失敗した（%d）: %s", code, text)
 	}
@@ -311,7 +311,7 @@ func TestEmbedToolFailsWithoutStubClass(t *testing.T) {
 	}
 	dst := filepath.Join(t.TempDir(), "embedded.jar")
 	log := filepath.Join(t.TempDir(), "embed.log")
-	if code := runEmbed(java, asm, tools, web, game, asm, dst, log, []string{"a.json"}, 1); code == 0 {
+	if code := runEmbed(java, asm, tools, web, game, nil, asm, dst, log, []string{"a.json"}, 1); code == 0 {
 		t.Error("EmbeddedData の無い jar では止まるはず")
 	}
 }

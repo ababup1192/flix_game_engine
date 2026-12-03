@@ -475,6 +475,7 @@ webgpu-v1-check-web: ### [WEB_EXPORT=off] | 同じ門のブラウザ版（rpg-st
 	@# 2D の wasm の大きさ・シェーダーの木・telemetry の組がリリースの門から消えないよう、同じ書き出しをここで見る（web-load-check-2d はリリースの門から外した）。
 	@bin/web-size-check.sh rpg-starter $(WEBGPU_V1_PAGE)
 	@bin/web-shader-tree-check.sh rpg-starter $(WEBGPU_V1_PAGE)
+	@bin/web-shader-expr-check.sh rpg-starter $(WEBGPU_V1_PAGE)
 	@bin/web-telemetry-tree-check.sh rpg-starter $(WEBGPU_V1_PAGE)
 	@rm -f $(WEBGPU_V1_PAGE)/nogpu.html
 	@echo "[webgpu-v1-check-web] OK"
@@ -534,6 +535,7 @@ web-load-check: ### [WEB_LOAD_GAMES=<ゲーム…>] [WEB_EXPORT=off] | 3D のテ
 		bin/web-startup-check.sh $$name $$dir webgl2; \
 		bin/web-size-check.sh $$name $$dir; \
 		bin/web-shader-tree-check.sh $$name $$dir; \
+		bin/web-shader-expr-check.sh $$name $$dir; \
 		bin/web-telemetry-tree-check.sh $$name $$dir; \
 	done
 	@echo "[web-load-check] OK"
@@ -1190,6 +1192,8 @@ sync-engine-full-web-unlocked: gl-jar web-jar shader-bake-jar ### | sync-engine-
 		root="$$pkg/src"; [ -d "$$root" ] || root="$$pkg"; name=$$(basename "$$pkg"); \
 		$(LINK_FLIX) "$(CURDIR)/$$root" "$(WEB_FULL_DIR)/src/$$name" || exit 1; \
 	done
+	@# 式の前段の入口はブラウザ版（engine_web の素通し）だけを残す。書き出しが shader.json を木に開くので、wasm に前段を入れない。
+	@rm -f $(WEB_FULL_DIR)/src/$(notdir $(ENGINE_DIR))/shader/ShaderJson/Internal/ExprStage.flix
 	@awk -v web='"$(WEB_JAR_NAME)" = "url:https://github.com/ababup1192/flix_game_engine/releases/download/v$(VERSION)/$(WEB_JAR_NAME)"' \
 	     -v jso='"org.teavm:teavm-jso" = "$(TEAVM_VERSION)"\n"org.teavm:teavm-jso-apis" = "$(TEAVM_VERSION)"\n"org.teavm:teavm-interop" = "$(TEAVM_VERSION)"' \
 	     '{ print } /^\[jar-dependencies\]/ { print web } /^\[mvn-dependencies\]/ { print jso }' \

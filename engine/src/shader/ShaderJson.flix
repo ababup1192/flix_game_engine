@@ -51,7 +51,7 @@ pub mod ShaderJson {
     /// という食い違いが絵の中に残る。`#rrggbb` と `{r,g,b}` はそのまま使える。
     pub def parseWith(palette: Map[String, Color], json: Json): Result[JsonError, ShaderDoc.Spec] =
         checkVersion(json)
-            |> Result.flatMap(_ -> ShaderJson.Internal.ExprRead.expand(palette, json))
+            |> Result.flatMap(_ -> ShaderJson.Internal.ExprStage.expand(palette, json))
             |> Result.flatMap(tree -> parseTreeWith(palette, tree))
 
     /// この engine が読める ShaderDoc の版の上限（2 = 式の字を置ける版）。

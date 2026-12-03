@@ -149,10 +149,10 @@ const webEmbedLimit = 500
 
 // embedSeedOf は埋め込む素材の道と中身から鍵を決める。
 // WhyNot: 書き出しのたびに乱数で鍵を作らない — 中身が同じでも classes.wasm と版が毎回変わり、配るたびにブラウザのキャッシュが外れ、同じ入力から同じ物ができなくなる。
-func embedSeedOf(game string, embedded []string) (int64, error) {
+func embedSeedOf(game string, trees shaderTrees, embedded []string) (int64, error) {
 	h := sha256.New()
 	for _, rel := range embedded {
-		data, err := os.ReadFile(filepath.Join(game, filepath.FromSlash(rel)))
+		data, err := os.ReadFile(assetSourceOf(game, trees, rel))
 		if err != nil {
 			return 0, fmt.Errorf("%s を読めない: %v", rel, err)
 		}
@@ -167,11 +167,11 @@ func embedSeedOf(game string, embedded []string) (int64, error) {
 }
 
 // runEmbed は fge.teavmfix.Embed を流し、標準出力の `embed <道> <元> <符号>` の行を画面へ出す。
-func runEmbed(java, asmJar, toolsJar, webJar, game, src, dst, log string, embedded []string, seed int64) int {
+func runEmbed(java, asmJar, toolsJar, webJar, game string, trees shaderTrees, src, dst, log string, embedded []string, seed int64) int {
 	cp := strings.Join([]string{asmJar, toolsJar, webJar}, string(os.PathListSeparator))
 	args := []string{"-cp", cp, "fge.teavmfix.Embed", src, dst, strconv.FormatInt(seed, 10)}
 	for _, rel := range embedded {
-		args = append(args, rel, filepath.Join(game, filepath.FromSlash(rel)))
+		args = append(args, rel, assetSourceOf(game, trees, rel))
 	}
 	code := runLogged(filepath.Dir(dst), log, false, java, args...)
 	text, _ := os.ReadFile(log)

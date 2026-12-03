@@ -210,6 +210,13 @@ func exportWeb(out, errOut *strings.Builder, o exportWebOptions) (int, *exportFa
 	if o.Check {
 		return runExportCheck(out, o, c)
 	}
+	ewLogf("①' 式で書いた shader.json を木の JSON に開く")
+	if c.ShaderTrees, fail = openShaderTrees(c); fail != nil {
+		return 0, fail
+	}
+	if len(c.ShaderTrees) > 0 {
+		c.Compress.DataImages = loadWebShaderTexturesWith(p.Game, c.ShaderTrees, c.Project)
+	}
 	wasm, fail := buildWasm(o, c)
 	if fail != nil {
 		return 0, fail

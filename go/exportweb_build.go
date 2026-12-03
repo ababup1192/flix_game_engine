@@ -277,14 +277,14 @@ func buildWasm(o exportWebOptions, c exportConfig) (wasmBuild, *exportFailure) {
 	rewritten = relativized
 
 	if embedded := c.EmbedPlan.Embedded; len(embedded) > 0 {
-		seed, err := embedSeedOf(p.Game, embedded)
+		seed, err := embedSeedOf(p.Game, c.ShaderTrees, embedded)
 		if err != nil {
 			return wasmBuild{}, exportFail(1, err)
 		}
 		embeddedJar := filepath.Join(p.Work, "embedded.jar")
 		embedLog := filepath.Join(p.Work, "embed.log")
 		ewLogf("②'' 素材を符号にして wasm へ埋め込む（web.embed %d 本）", len(embedded))
-		if code := runEmbed(java, asm, p.WebToolsJar, p.WebJar, p.Game, rewritten, embeddedJar, embedLog, embedded, seed); code != 0 {
+		if code := runEmbed(java, asm, p.WebToolsJar, p.WebJar, p.Game, c.ShaderTrees, rewritten, embeddedJar, embedLog, embedded, seed); code != 0 {
 			return wasmBuild{}, exportFailf(1, "%s\nfge export-web: 埋め込み（fge.teavmfix.Embed）が失敗した（ログ %s）。\n  次: 上の行を読む（EmbeddedData が無いと言うなら engine の根で make sync-engine-full-web を流して fge-web と fge-web-tools を作り直す）\n",
 				tailFile(embedLog, 20), embedLog)
 		}
