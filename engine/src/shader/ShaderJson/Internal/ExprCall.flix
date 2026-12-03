@@ -33,13 +33,16 @@ pub mod ShaderJson.Internal.ExprCall {
     def lowerUnary(ctx: Ctx, e: Expr, f: String, op: String, ps: List[Expr], ns: Named, p: Int32): Result[ExprError, Val] =
         match ps {
             case x :: Nil =>
-                noNamed(f, ns) |> Result.flatMap(_ -> lower(ctx, x)) |> Result.flatMap(v -> match v {
-                    case Val.VNum(j, _)                       => Ok(num(obj("math1", ("op", JString(op)) :: ("of", j) :: Nil)))
-                    case Val.VVec(_) if isComponentWise(f)    => Ok(Val.VVec(e))
-                    case _                                    => asField(x, v) |> Result.map(j -> num(j))
-                })
+                noNamed(f, ns) |> Result.flatMap(_ -> lower(ctx, x)) |> Result.flatMap(v -> unaryOf(e, f, op, x, v))
             case _ => failAt(p, "${f} は 1 つの値を取る（${f}(x)）")
         }
+
+    /// 数なら math1・vec2 は成分ごとに当てられる関数だけ vec2 のまま・それ以外は型の誤り。
+    def unaryOf(e: Expr, f: String, op: String, x: Expr, v: Val): Result[ExprError, Val] = match v {
+        case Val.VNum(j, _)                    => Ok(num(obj("math1", ("op", JString(op)) :: ("of", j) :: Nil)))
+        case Val.VVec(_) if isComponentWise(f) => Ok(Val.VVec(e))
+        case _                                 => asField(x, v) |> Result.map(j -> num(j))
+    }
 
     def lowerMath(ctx: Ctx, e: Expr, f: String, ps: List[Expr], ns: Named, p: Int32): Result[ExprError, Val] = match f {
         case "min"        => lowerBinary(ctx, f, "min", ps, ns, p)
@@ -198,13 +201,15 @@ pub mod ShaderJson.Internal.ExprCall {
             forM (
                 vx     <- lower(ctx, x);
                 params <- readParams(ctx, f, paramsOf(f), ns, p);
-                v      <- (match vx {
-                    case Val.VVec(_)    => Ok(Val.VVec(e))
-                    case Val.VNum(j, _) => Ok(num(obj(f, ("of", j) :: params)))
-                    case Val.VColor(_)  => fail(x, "${f} の 1 つ目は座標（vec2）か場（数）")
-                })
+                v      <- chainXformOf(e, f, x, vx, params)
             ) yield v
         case _ => failAt(p, "${f} は 1 つ目に座標か場を取る（${f}(uv, ..)）")
+    }
+
+    def chainXformOf(e: Expr, f: String, x: Expr, vx: Val, params: List[(String, Json)]): Result[ExprError, Val] = match vx {
+        case Val.VVec(_)    => Ok(Val.VVec(e))
+        case Val.VNum(j, _) => Ok(num(obj(f, ("of", j) :: params)))
+        case Val.VColor(_)  => fail(x, "${f} の 1 つ目は座標（vec2）か場（数）")
     }
 
     def lowerSampler(ctx: Ctx, f: String, ps: List[Expr], ns: Named, p: Int32): Result[ExprError, Val] = match ps {

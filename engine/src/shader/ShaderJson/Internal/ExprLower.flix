@@ -120,13 +120,14 @@ pub mod ShaderJson.Internal.ExprLower {
     }
 
     def lowerNum(e: Expr, s: String): Result[ExprError, Val] =
-        match BigDecimal.fromString(s) {
-            case Some(bd) => match BigDecimal.tryToFloat64(bd) {
-                case Some(x) => Ok(Val.VNum(constOfNum(JNumber(bd)), Some(x)))
-                case None    => fail(e, "${s} は数として大きすぎる")
-            }
-            case None => fail(e, "${s} は数として読めない")
-        }
+        BigDecimal.fromString(s)
+            |> Option.toOk(errAt(e, "${s} は数として読めない"))
+            |> Result.flatMap(bd -> BigDecimal.tryToFloat64(bd)
+                |> Option.map(x -> Val.VNum(constOfNum(JNumber(bd)), Some(x)))
+                |> Option.toOk(errAt(e, "${s} は数として大きすぎる")))
+
+    def errAt(e: Expr, msg: String): ExprError =
+        { pos = ShaderJson.Internal.ExprParser.posOf(e), msg = msg }
 
     def negate(e: Expr, v: Val): Result[ExprError, Val] = match v {
         case Val.VNum(j, c) => Ok(Val.VNum(un("neg", j), Option.map(x -> -x, c)))
@@ -204,14 +205,15 @@ pub mod ShaderJson.Internal.ExprLower {
         case _   => "div"
     }
 
-    def foldConst(c: Char, ca: Option[Float64], cb: Option[Float64]): Option[Float64] = match (ca, cb) {
-        case (Some(x), Some(y)) => Some(match c {
-            case '+' => x + y
-            case '-' => x - y
-            case '*' => x * y
-            case _   => if (y == 0.0) 0.0 else x / y
-        })
-        case _ => None
+    def foldConst(c: Char, ca: Option[Float64], cb: Option[Float64]): Option[Float64] = 
+        Option.flatMap(x -> Option.map(y -> applyOp(c, x, y), cb), ca)
+
+    /// 定数どうしの四則（0 で割ると 0。場の div と同じ）。
+    def applyOp(c: Char, x: Float64, y: Float64): Float64 = match c {
+        case '+' => x + y
+        case '-' => x - y
+        case '*' => x * y
+        case _   => if (y == 0.0) 0.0 else x / y
     }
 
     // ── 引数の取り出し ──────────────────────────────────────
@@ -226,25 +228,26 @@ pub mod ShaderJson.Internal.ExprLower {
         })
 
     pub def constInt(ctx: Ctx, what: String, e: Expr): Result[ExprError, Json] =
-        constNum(ctx, what, e) |> Result.flatMap(jx -> {
-            let (j, x) = jx;
-            match Float64.tryToInt32(x) {
-                case Some(i) if Int32.toFloat64(i) == x => Ok(j)
-                case _                                  => fail(e, "${what} は整数を書く（丸めない）")
-            }
-        })
+        constNum(ctx, what, e) |> Result.flatMap(jx ->
+            if (isInteger(snd(jx))) Ok(fst(jx)) else fail(e, "${what} は整数を書く（丸めない）"))
+
+    def isInteger(x: Float64): Bool =
+        Float64.tryToInt32(x) |> Option.exists(i -> Int32.toFloat64(i) == x)
 
     /// 定数の vec2（vec2(数, 数) か vec2 の properties）。
     pub def constVec(ctx: Ctx, e: Expr): Option[(Json, Json)] = match e {
-        case Expr.Call("vec2", a :: b :: Nil, Nil, _) => match (constNum(ctx, "vec2", a), constNum(ctx, "vec2", b)) {
-            case (Ok(x), Ok(y)) => Some((fst(x), fst(y)))
-            case _              => None
-        }
-        case Expr.Name(n, _) => match Map.get(n, ctx#props) {
-            case Some(Prop.PVec(x, y, _, _)) => Some((x, y))
-            case _                           => None
-        }
-        case _ => None
+        case Expr.Call("vec2", a :: b :: Nil, Nil, _) => constPair(ctx, a, b)
+        case Expr.Name(n, _)                          => propVec(ctx, n)
+        case _                                        => None
+    }
+
+    def constPair(ctx: Ctx, a: Expr, b: Expr): Option[(Json, Json)] =
+        Result.toOption(constNum(ctx, "vec2", a)) |> Option.flatMap(x ->
+            Result.toOption(constNum(ctx, "vec2", b)) |> Option.map(y -> (fst(x), fst(y))))
+
+    def propVec(ctx: Ctx, n: String): Option[(Json, Json)] = match Map.get(n, ctx#props) {
+        case Some(Prop.PVec(x, y, _, _)) => Some((x, y))
+        case _                           => None
     }
 
     pub def constVecArg(ctx: Ctx, what: String, e: Expr): Result[ExprError, Json] =
@@ -281,10 +284,7 @@ pub mod ShaderJson.Internal.ExprLower {
         case Nil => Ok(List.reverse(acc))
         case (k, pk) :: rest =>
             readOne(ctx, fname, k, pk, Map.get(k, m), callPos) |> Result.flatMap(o ->
-                readEach(ctx, fname, rest, m, callPos, match o {
-                    case Some(j) => (k, j) :: acc
-                    case None    => acc
-                }))
+                readEach(ctx, fname, rest, m, callPos, Option.map(j -> (k, j) :: acc, o) |> Option.getWithDefault(acc)))
     }
 
     def readOne(ctx: Ctx, fname: String, key: String, pk: PKind, arg: Option[Expr], callPos: Int32): Result[ExprError, Option[Json]] =

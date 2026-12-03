@@ -248,6 +248,8 @@ canon は「下の表の正規形へ寄せる → 括り出し」の順の 2 段
 - **version**: この engine が読めるのは 2 まで（`ShaderJson.parseWith` の最初）。1・省略・2 はどれも式を読む（混ぜて書ける）。
 - **木の文書は前段で 1 字も変えない**: 式（場の欄の字と数・色の欄の字）も properties も無い文書は、`_s数字` の名前の検査だけをして元の JSON を返す（括り出しもしない）。
 - **括り出しの下限**: 節が 4 つ以上の部分木。
+- **ブラウザ版の大きさ（S0b の済んだ印は未達）**: shader.json を読む tidepool-starter の写し（ブラウザ版の入口を足した物・テンプレは直していない）で、前段をつなぐ前（5ae3fc011 の ShaderJson.flix）と後を比べた。classes.wasm 5,736,907 → 6,161,653 B、brotli 873,976 → 934,926 B（**+60,950 B・+7.0%**）。門の +3% を超えたので、下の「書き出しの時に木へ開く」案で外す（人の決めを待つ）。前段の中の内訳（wasm-size の割り戻し）: ExprLower 14.7 KB・ExprHoist 7.5 KB・ExprRead 7.2 KB・ExprCall 6.7 KB ほか。retro3d は ShaderJson を呼ばないので前後とも同じ（+3 B）。
+- **書き出しの時に木へ開く案の見積もり**: export-web が束へ入れる前に、ゲームの `*.shader.json` を S2 の jar（`to-tree`）で木の JSON に開いて束へ入れる。wasm からは前段を外す: `fge.teavmfix.Rewrite`（② バイトコードの付け替え）に、`ShaderJson.Internal.ExprRead.expand` を「受けた JSON を Ok で返す」へ替える規則を 1 つ足し、`bin/web-shader-tree-check.sh` と同じ形の門（wasm に `ShaderJson.Internal.Expr` の関数が 0 本）を足す。保存即反映はデスクトップだけなので、ブラウザ版が木を読んでも困らない。手間は、S2 の jar がある前提で約 2〜3 時間（付け替えの規則とテスト・export-web の Go の段とテスト・門の 1 本）。jar を先に作るなら +1〜2 時間。見込みの大きさは wasm の brotli がほぼ前に戻り（+1 KB 未満）、束の shader.json が木の分だけ増える（テンプレの 4 本で brotli 約 +2 KB）。
 - **Flix 0.80 の落とし穴**: タプルの match に `_` の case があり、その本文で `Result.map` を呼ぶと、コード生成（Reducer）が「Already assigned offset to 'matchVar…' (Result.flix:129)」で落ちる（`flix check` は通る）。ExprWriter では本文を別の def に出して避けた。
 
 ## 実装の前に入れる直し（3 回目のレビュー・82 点・2026-12-04）

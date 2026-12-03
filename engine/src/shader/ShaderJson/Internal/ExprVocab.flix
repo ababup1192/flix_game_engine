@@ -198,6 +198,10 @@ pub mod ShaderJson.Internal.ExprVocab {
         case _            => if (hasOf(kind)) "of" :: Nil else Nil
     }
 
+    /// shade の kind の JSON の中で場（Field）を持つ欄。
+    pub def shadeFieldKeysOf(kind: String): List[String] =
+        if (kind == "rgb") "r" :: "g" :: "b" :: Nil else "field" :: Nil
+
     def hasOf(kind: String): Bool = match kind {
         case "smoothstep" => true
         case "scaled"     => true

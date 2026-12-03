@@ -7,7 +7,8 @@ pub mod ShaderJson.Internal.ExprRead {
     use Util.Json.Json.{JObject, JArray, JNumber, JString}
     use Util.Json.JsonError
     use ShaderJson.Internal.ExprLower.{Ctx, Prop}
-    use ShaderJson.Internal.ExprVocab.fieldKeysOf
+    use ShaderJson.Internal.ExprVocab.{fieldKeysOf, shadeFieldKeysOf}
+    use ShaderJson.Internal.ExprJson.{arrayOf, objectOf, pairOf, namedPairOf, pairJson, numberOf, kindOf, insertSome}
 
     /// 前段: 木の JSON へ開く。誤りは「場所の何字目: 文」の 1 行。
     pub def expand(palette: Map[String, Color], json: Json): Result[JsonError, Json] = match json {
@@ -31,57 +32,40 @@ pub mod ShaderJson.Internal.ExprRead {
             case None    => Ok()
         }
 
-    def sharedNames(top: Map[String, Json]): List[String] = match Map.get("shared", top) {
-        case Some(JArray(items)) => Vector.toList(items) |> List.filterMap(item -> match item {
-            case JArray(v) if Vector.length(v) == 2 => match Vector.get(0, v) {
-                case JString(n) => Some(n)
-                case _          => None
-            }
-            case _ => None
-        })
-        case _ => Nil
-    }
+    /// shared の [名前, 場] の列（形の崩れた物は飛ばす）。
+    def sharedItems(top: Map[String, Json]): List[Json] =
+        Map.get("shared", top) |> Option.flatMap(arrayOf) |> Option.map(Vector.toList) |> Option.getWithDefault(Nil)
+
+    def sharedNames(top: Map[String, Json]): List[String] =
+        sharedItems(top) |> List.filterMap(item -> namedPairOf(item) |> Option.map(fst))
 
     // ── 式を使っているか ────────────────────────────────────
 
     def usesExpr(top: Map[String, Json]): Bool =
         Map.memberOf("properties", top) or sharedUsesExpr(top) or outUsesExpr(Map.get("out", top))
 
-    def sharedUsesExpr(top: Map[String, Json]): Bool = match Map.get("shared", top) {
-        case Some(JArray(items)) => Vector.exists(item -> match item {
-            case JArray(v) if Vector.length(v) == 2 => fieldUsesExpr(Vector.get(1, v))
-            case _                                  => false
-        }, items)
-        case _ => false
-    }
+    def sharedUsesExpr(top: Map[String, Json]): Bool =
+        List.foldLeft((b, item) -> b or (pairOf(item) |> Option.exists(p -> fieldUsesExpr(snd(p)))), false, sharedItems(top))
 
-    def outUsesExpr(out: Option[Json]): Bool = match out {
-        case Some(JObject(m)) => shadeUsesExpr(Map.get("shade", m)) or (Map.get("alpha", m) |> Option.exists(fieldUsesExpr))
-        case _                => false
-    }
+    def outUsesExpr(out: Option[Json]): Bool =
+        out |> Option.flatMap(objectOf) |> Option.exists(m ->
+            shadeUsesExpr(Map.get("shade", m)) or (Map.get("alpha", m) |> Option.exists(fieldUsesExpr)))
 
     def shadeUsesExpr(shade: Option[Json]): Bool = match shade {
         case Some(JString(_)) => true
-        case Some(JObject(m)) => List.exists(k -> Map.get(k, m) |> Option.exists(fieldUsesExpr), shadeFieldKeys(m))
+        case Some(JObject(m)) => anyKeyUsesExpr(m, shadeFieldKeysOf(kindOf(m)))
         case _                => false
-    }
-
-    def shadeFieldKeys(m: Map[String, Json]): List[String] = match Map.get("kind", m) {
-        case Some(JString("rgb")) => "r" :: "g" :: "b" :: Nil
-        case _                    => "field" :: Nil
     }
 
     def fieldUsesExpr(j: Json): Bool = match j {
         case JString(_) => true
         case JNumber(_) => true
-        case JObject(m) => List.foldLeft((b, k) -> b or (Map.get(k, m) |> Option.exists(fieldUsesExpr)), false, fieldKeysOf(kindName(m)))
+        case JObject(m) => anyKeyUsesExpr(m, fieldKeysOf(kindOf(m)))
         case _          => false
     }
 
-    def kindName(m: Map[String, Json]): String = match Map.get("kind", m) {
-        case Some(JString(k)) => k
-        case _                => ""
-    }
+    def anyKeyUsesExpr(m: Map[String, Json], keys: List[String]): Bool =
+        List.foldLeft((b, k) -> b or (Map.get(k, m) |> Option.exists(fieldUsesExpr)), false, keys)
 
     // ── 開く ──────────────────────────────────────────────
 
@@ -98,16 +82,12 @@ pub mod ShaderJson.Internal.ExprRead {
             sharedJ  <- expandShared(ctx0, Map.get("shared", top));
             outJ     <- expandOut({ shared = List.toSet(sharedNames(top)) | ctx0 }, Map.get("out", top))
         ) yield {
-            let top1 = top |> Map.remove("properties");
-            let top2 = match sharedJ { case Some(s) => Map.insert("shared", s, top1) case None => top1 };
-            let top3 = match outJ { case Some(o) => Map.insert("out", o, top2) case None => top2 };
-            ShaderJson.Internal.ExprCanon.hoistDoc(JObject(top3))
+            let top1 = top |> Map.remove("properties") |> insertSome("shared", sharedJ) |> insertSome("out", outJ);
+            ShaderJson.Internal.ExprCanon.hoistDoc(JObject(top1))
         }
 
-    def cycleRateOf(top: Map[String, Json]): Result[JsonError, Float64] = match Map.get("cycleRate", top) {
-        case Some(JNumber(bd)) => Ok(BigDecimal.tryToFloat64(bd) |> Option.getWithDefault(0.0))
-        case _                 => Ok(0.0)
-    }
+    def cycleRateOf(top: Map[String, Json]): Result[JsonError, Float64] =
+        Ok(Map.get("cycleRate", top) |> Option.flatMap(numberOf) |> Option.getWithDefault(0.0))
 
     /// 組み込みの名前・関数の名前とぶつかる名前か。
     def takenNames(): Set[String] =
@@ -128,18 +108,17 @@ pub mod ShaderJson.Internal.ExprRead {
         else propValue(name, v)
 
     def propValue(name: String, v: Json): Result[JsonError, Prop] = match v {
-        case JNumber(bd) => match BigDecimal.tryToFloat64(bd) {
-            case Some(x) => Ok(Prop.PNum(v, x))
-            case None    => Err(err("properties \"${name}\": 数が大きすぎる"))
-        }
+        case JNumber(_) =>
+            numberOf(v) |> Option.map(x -> Prop.PNum(v, x)) |> Option.toOk(err("properties \"${name}\": 数が大きすぎる"))
         case JString(s) if String.startsWith({ prefix = "@" }, s) or String.startsWith({ prefix = "#" }, s) => Ok(Prop.PColor(s))
-        case JArray(xy) if Vector.length(xy) == 2 => match (Vector.get(0, xy), Vector.get(1, xy)) {
-            case (JNumber(x), JNumber(y)) => Ok(Prop.PVec(JNumber(x), JNumber(y),
-                                                BigDecimal.tryToFloat64(x) |> Option.getWithDefault(0.0),
-                                                BigDecimal.tryToFloat64(y) |> Option.getWithDefault(0.0)))
-            case _                        => Err(err("properties \"${name}\": vec2 は [数, 数]"))
-        }
+        case JArray(xy) if Vector.length(xy) == 2 => vecProp(name, Vector.get(0, xy), Vector.get(1, xy))
         case _ => Err(err("properties \"${name}\": 値は数・色（\"#rrggbb\"・\"@名前\"）・[x, y] のどれか"))
+    }
+
+    def vecProp(name: String, x: Json, y: Json): Result[JsonError, Prop] = match (x, y) {
+        case (JNumber(_), JNumber(_)) =>
+            Ok(Prop.PVec(x, y, numberOf(x) |> Option.getWithDefault(0.0), numberOf(y) |> Option.getWithDefault(0.0)))
+        case _ => Err(err("properties \"${name}\": vec2 は [数, 数]"))
     }
 
     /// 式で引く shared の名前は、properties・組み込み・関数の名前とぶつけない。
@@ -156,27 +135,25 @@ pub mod ShaderJson.Internal.ExprRead {
     }
 
     def expandBindings(ctx: Ctx, items: List[Json], acc: List[Json]): Result[JsonError, List[Json]] = match items {
-        case Nil => Ok(List.reverse(acc))
-        case item :: rest => match item {
-            case JArray(v) if Vector.length(v) == 2 => match Vector.get(0, v) {
-                case JString(n) =>
-                    expandField(ctx, "shared \"${n}\"", Vector.get(1, v)) |> Result.flatMap(f ->
-                        expandBindings({ shared = Set.insert(n, ctx#shared) | ctx }, rest, JArray(Vector#{ JString(n), f }) :: acc))
-                case _ => expandBindings(ctx, rest, item :: acc)
-            }
-            case _ => expandBindings(ctx, rest, item :: acc)
-        }
+        case Nil          => Ok(List.reverse(acc))
+        case item :: rest => expandBinding(ctx, item, rest, acc)
     }
+
+    /// shared の 1 つを開き、その名前を後ろの shared から見えるようにして続ける（形の崩れた物はそのまま木の読みに渡す）。
+    def expandBinding(ctx: Ctx, item: Json, rest: List[Json], acc: List[Json]): Result[JsonError, List[Json]] =
+        match namedPairOf(item) {
+            case Some((n, body)) =>
+                expandField(ctx, "shared \"${n}\"", body) |> Result.flatMap(f ->
+                    expandBindings({ shared = Set.insert(n, ctx#shared) | ctx }, rest, pairJson(JString(n), f) :: acc))
+            case None => expandBindings(ctx, rest, item :: acc)
+        }
 
     def expandOut(ctx: Ctx, out: Option[Json]): Result[JsonError, Option[Json]] = match out {
         case Some(JObject(m)) =>
             forM (
                 shade <- optExpand(Map.get("shade", m), j -> expandShade(ctx, "out.shade", j));
                 alpha <- optExpand(Map.get("alpha", m), j -> expandField(ctx, "out.alpha", j))
-            ) yield {
-                let m1 = match shade { case Some(s) => Map.insert("shade", s, m) case None => m };
-                Some(JObject(match alpha { case Some(a) => Map.insert("alpha", a, m1) case None => m1 }))
-            }
+            ) yield Some(JObject(m |> insertSome("shade", shade) |> insertSome("alpha", alpha)))
         case other => Ok(other)
     }
 
@@ -191,7 +168,7 @@ pub mod ShaderJson.Internal.ExprRead {
             ShaderJson.Internal.ExprLower.lowerFieldSrc(ctx, src)
                 |> Result.mapErr(e -> err(ShaderJson.Internal.ExprParser.message(place, src, e)))
         case JNumber(_) => Ok(JObject(Map#{ "kind" => JString("const"), "value" => j }))
-        case JObject(m) => expandKeys(ctx, place, m, fieldKeysOf(kindName(m)), expandField) |> Result.map(JObject)
+        case JObject(m) => expandKeys(ctx, place, m, fieldKeysOf(kindOf(m))) |> Result.map(JObject)
         case other      => Ok(other)
     }
 
@@ -200,15 +177,18 @@ pub mod ShaderJson.Internal.ExprRead {
         case JString(src) =>
             ShaderJson.Internal.ExprLower.lowerShadeSrc(ctx, src)
                 |> Result.mapErr(e -> err(ShaderJson.Internal.ExprParser.message(place, src, e)))
-        case JObject(m) => expandKeys(ctx, place, m, shadeFieldKeys(m), expandField) |> Result.map(JObject)
+        case JObject(m) => expandKeys(ctx, place, m, shadeFieldKeysOf(kindOf(m))) |> Result.map(JObject)
         case other      => Ok(other)
     }
 
-    def expandKeys(ctx: Ctx, place: String, m: Map[String, Json], keys: List[String],
-                   f: (Ctx, String, Json) -> Result[JsonError, Json]): Result[JsonError, Map[String, Json]] =
-        List.foldLeft((acc, k) -> Result.flatMap(mm -> match Map.get(k, mm) {
-            case Some(child) => f(ctx, "${place}.${k}", child) |> Result.map(c -> Map.insert(k, c, mm))
-            case None        => Ok(mm)
-        }, acc), Ok(m), keys)
+    /// kind の物の場の欄 keys を、1 つずつ場として開く。
+    def expandKeys(ctx: Ctx, place: String, m: Map[String, Json], keys: List[String]): Result[JsonError, Map[String, Json]] =
+        List.foldLeft((acc, k) -> Result.flatMap(mm -> expandKey(ctx, place, k, mm), acc), Ok(m), keys)
+
+    def expandKey(ctx: Ctx, place: String, k: String, m: Map[String, Json]): Result[JsonError, Map[String, Json]] =
+        match Map.get(k, m) {
+            case Some(child) => expandField(ctx, "${place}.${k}", child) |> Result.map(c -> Map.insert(k, c, m))
+            case None        => Ok(m)
+        }
 
 }

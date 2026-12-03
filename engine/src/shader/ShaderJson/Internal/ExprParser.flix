@@ -222,10 +222,7 @@ pub mod ShaderJson.Internal.ExprParser {
                  pos: List[Expr], named: List[(String, Expr, Int32)]): Result[ExprError, (Expr, Int32)] =
         parseArg(toks, i) |> Result.flatMap(res -> {
             let (arg, j) = res;
-            let (pos1, named1) = match arg {
-                case Arg.Positional(e) => (e :: pos, named)
-                case Arg.Named(n)      => (pos, n :: named)
-            };
+            let (pos1, named1) = addArg(arg, pos, named);
             match tokAt(toks, j) {
                 case Token.Sym(',', _) => callArgs(name, p, toks, j + 1, pos1, named1)
                 case Token.Sym(')', _) => Ok((Expr.Call(name, List.reverse(pos1), List.reverse(named1), p), j + 1))
@@ -237,6 +234,13 @@ pub mod ShaderJson.Internal.ExprParser {
         case Positional(Expr)
         case Named((String, Expr, Int32))
     }
+
+    /// 引数を位置の列か名前つきの列へ積む（どちらも逆順・閉じた所で戻す）。
+    def addArg(arg: Arg, pos: List[Expr], named: List[(String, Expr, Int32)]): (List[Expr], List[(String, Expr, Int32)]) =
+        match arg {
+            case Arg.Positional(e) => (e :: pos, named)
+            case Arg.Named(n)      => (pos, n :: named)
+        }
 
     /// 引数 1 つ: `名前: 式`（名前つき）か `式`。
     def parseArg(toks: Vector[Token], i: Int32): Result[ExprError, (Arg, Int32)] =
