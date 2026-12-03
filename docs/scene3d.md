@@ -706,6 +706,22 @@ let sky = Scene3d.gradientSky(Color.rgb(0.05, 0.07, 0.2), Color.rgb(0.9, 0.6, 0.
 - `sky` が Some なら `environment.background` は使わない（両方 Some なら窓の描き手が 1 回知らせる。`Scene3d.skyWarning`）。Output.Depth では空は白（一番奥）
 - 既定は None（今までどおり background の単色か、下の 2D が見える）
 
+### 空の太陽（円盤とにじみ）
+
+```flix
+let d = Vec3.v3(0.15, -0.12, -1.0);                                   // 光が進む向き（DirectionalLight と同じ値）
+let sky = Scene3d.gradientSky(zenith, horizon, ground) |> Scene3d.withSkySun({ angularDiameter = 3.0 | Scene3d.skySun(d) });
+{ sky = Some(sky), directionalLight = Some({ intensity = 1.5 | Scene3d.directionalLight(d) }) | Scene3d.scene(camera, size) }
+```
+
+- 円盤は **−direction の向き**に出る。`DirectionalLight#direction` をそのまま渡せば、空の太陽と物の陰影の向きがそろう
+- 欄: `angularDiameter`（円盤の直径・度）・`color`（sRGB）・`intensity`（円盤の明るさ）・`glow`（にじみの明るさ）・`glowSpread`（にじみが半分に落ちる角・度）。
+  色は線形の量に戻してから掛けるので、`intensity` が 1 を超えると PostStack の bloom が拾う（夕日のにじみは bloom と ACES で作る）
+- にじみは広い山と狭い山（角が約 1 / 3）を半分ずつ足した形。円盤の縁は半径の ±15% でなめらかにつなぐ
+- 円盤とにじみは **`Reflections.ScreenSpace` の材質（水・濡れた床）の映り込みにも出る**（写しで当たらない所の空）。
+  ほかの metallic / roughness の材質の映り込みには足さない（粗い面の太陽は DirectionalLight の鏡面が受け持つ）
+- 環境マップを背景に描く場面（`withEnvironmentAsBackground`）では空を描かないので出ない。太陽の無い空（既定）の絵は今までと同じ
+
 ## 半透明と両面（窓ガラス・網・水面）
 
 ```flix

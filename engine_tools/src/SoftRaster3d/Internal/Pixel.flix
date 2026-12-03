@@ -274,7 +274,9 @@ pub mod SoftRaster3d.Internal.Pixel {
             let (lr, lg, lb) = lightWith(materialAo);
             let Lights.Lights(_, _, _, _, _, points, spots, shadow, sun, _, _, physical, inverseUnits, _, _) = env#lights;
             let (sx, sy, sz, sr, sg, sb) = SoftRaster3d.Sun.terms(sun);
-            let SoftRaster3d.Internal.SkyColors.SkyColors(zr, zg, zb, hr, hg, hb, gr, gg, gb, curve) = env#reflection;
+            let SoftRaster3d.Internal.SkyColors.SkyColors(zr, zg, zb, hr, hg, hb, gr, gg, gb, curve, skySun) = env#reflection;
+            // WhyNot: 写しで辿らない材質に空の太陽を渡さない — GPU は +sr の材質の映り込みにだけ太陽の円盤を足す（LightModel3d.skyReflection）。
+            let SoftRaster3d.Internal.SkySunArgs.SkySunArgs(tx, ty, tz, dr, dg, db, lr2, lg2, lb2, inner, outer, power) = if (isScreenSpace(material)) skySun else SoftRaster3d.Internal.noSkySunArgs();
             let normal = (lightNormal#x, lightNormal#y, lightNormal#z);
             let (er, eg, eb) = match env#environment {
                 case Some(e) => SoftRaster3d.Internal.environmentColorAt(e, (px, py, pz), normal, base, (metallic, roughness), env#eye)
@@ -285,6 +287,7 @@ pub mod SoftRaster3d.Internal.Pixel {
             let (ssrR, ssrG, ssrB) = if (sure > 0.0) (Texture3d.srgbToLinearLut(env#lut, hitR) * sure, Texture3d.srgbToLinearLut(env#lut, hitG) * sure, Texture3d.srgbToLinearLut(env#lut, hitB) * sure) else (0.0, 0.0, 0.0);
             let (cr, cg, cb) = SoftRaster3dLight.pbrAt(points, spots, shadow, pointLit, px, py, pz, lightNormal#x, lightNormal#y, lightNormal#z, br, bg, bb, lr, lg, lb,
                                                        metallic, roughness, 0.0, ex, ey, ez, zr, zg, zb, hr, hg, hb, gr, gg, gb, curve,
+                                                       tx, ty, tz, dr, dg, db, lr2, lg2, lb2, inner, outer, power,
                                                        er, eg, eb, if (Option.isEmpty(env#environment)) 0.0 else 1.0, sx, sy, sz, sr, sg, sb, sunLit,
                                                        physical, inverseUnits, materialAo,
                                                        ssrR, ssrG, ssrB, 1.0 - sure, 1.0 - sure, 1.0 - sure);
@@ -300,6 +303,11 @@ pub mod SoftRaster3d.Internal.Pixel {
 
     /// 材質 material の画素の映り込みを写しの上で辿った (r, g, b, 確からしさ)（画面の値の色。ScreenSpace でない材質・写しの無い描きは確からしさ 0）。
     // WhyNot: 確からしさを掛けた線形の色を作る所（呼び手）と辿る所を分ける — 辿りは @DontInline の 1 つに閉じ、画素のループに入る大きさを抑える。
+    /// 材質が写しで映り込みを辿るか（Scene3d.Reflections.ScreenSpace）。
+    def isScreenSpace(material: Mat): Bool =
+        let Mat.Mat(_, _, _, _, _, _, _, ssr, _) = material;
+        ssr
+
     def ssrOf(env: ShadeEnv, material: Mat, p: (Float64, Float64, Float64), n: (Float64, Float64, Float64), roughness: Float64): (Float64, Float64, Float64, Float64) =
         let Mat.Mat(_, _, _, _, _, _, _, ssr, _) = material;
         if (not ssr) (0.0, 0.0, 0.0, 0.0)

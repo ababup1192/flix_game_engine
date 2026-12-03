@@ -161,10 +161,10 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3d {
         Assert.assertEq(expected = (1.0f32, 640.0f32, RenderUtil.f32(tanHalf * 320.0 / 180.0), 360.0f32, RenderUtil.f32(tanHalf)),
                         (buf.getFloat(at + 8), buf.getFloat(at + 12), buf.getFloat(at + 16), buf.getFloat(at + 28), buf.getFloat(at + 36)))
 
-    /// 空の欄は R3dScene の最後の 48 バイト（光の配列の後ろ）で、場面の値のバイト数の内に収まる。
+    /// 空の欄は光の配列の後ろの 48 バイトで、その後ろに空の太陽の 48 バイトが続いて R3dScene が終わる。
     @Test
     def testSkyValuesEndTheSceneValues(): Unit \ Assert =
-        Assert.assertEq(expected = sceneValueBytes(), Render3dWgsl.skyValuesAt() + 48)
+        Assert.assertEq(expected = sceneValueBytes(), Render3dWgsl.skyValuesAt() + 48 + 48)
 
     /// 空を描くのは sky のある場面と、sky が無く景色を背景に描く場面（GL の drawSky と同じ）。景色を背景に描かない環境マップだけの場面は描かない。
     @Test

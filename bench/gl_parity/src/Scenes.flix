@@ -61,7 +61,7 @@ mod Scenes {
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
             :: PostScenes.ambientOcclusionSkyFog3d() :: PostScenes.ambientOcclusionBackgroundFog3d() :: PostScenes.ambientOcclusionSkyDepth3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()
-            :: staticBatch3d() :: staticBatchInstances3d() :: staticBatchShared3d() :: staticBatchSharedInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: opaqueCopyLensShift3d() :: screenReflection3d() :: water3d() :: water3dFlat() :: castShadowsOff3d() :: hashCollide3d() :: TexPolyScenes.texturedPolygon() :: Nil
+            :: staticBatch3d() :: staticBatchInstances3d() :: staticBatchShared3d() :: staticBatchSharedInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: opaqueCopyLensShift3d() :: screenReflection3d() :: water3d() :: water3dFlat() :: skySun3d() :: castShadowsOff3d() :: hashCollide3d() :: TexPolyScenes.texturedPolygon() :: Nil
 
     /// B 段階の scene のうち、違う画素の数に上限を置く物（名前 → 許す画素数）。3D の場面は GL と CPU で三角形の縁の
     /// 画素の取り方と浮動小数の丸めが違い、バイトでは一致しない（docs/backend-parity.md の Shader 面と同じ扱い）。
@@ -194,6 +194,9 @@ mod Scenes {
         case "water3d" => Some(5000)
         // 測った差は 4820 px（最大 ±76）で、4,626 px が ±1。透けの式（指数・Fresnel・反射）を片方だけ取り違えると、水の面の全体が ±数十ずれる（maxDeltaOf が見る）。
         case "water3dFlat" => Some(9000)
+        // 測った差は 3993 px（最大 ±125・2026-12-03）。空（円盤とにじみ）は 0 px で、差は海の面の式の丸めの ±1 と、写しの当たりの境の画素（water3d と同じ）。
+        // 円盤の向きを取り違えると空の帯の数千 px が丸ごと違う。
+        case "skySun3d" => Some(6000)
         case "castShadowsOff3d" => Some(100)
         case "hashCollide3d"   => Some(400)
         case "sameDepthOrder3d" => Some(400)
@@ -2266,6 +2269,36 @@ mod Scenes {
         { name = "water3dFlat", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
             Render.scene3d({ x = 0.0, y = 0.0 }, waterScene(0.0, { x = 104.0, y = 140.0 }, flat)) ::
             Render.scene3d({ x = 108.0, y = 0.0 }, waterScene(0.35, { x = 104.0, y = 140.0 }, flat)) :: Nil }
+
+    /// 夕焼けの空の太陽（Scene3d.withSkySun）と、それを映す海（Water3d.material・Reflections.ScreenSpace）。太陽の向きは DirectionalLight と同じ値。
+    /// sun = 太陽の値・pitch = 目の下向きの角度。海の照り返しは太陽の鏡面（GGX）・円盤は写しで当たらない所の空の映り込み。
+    def skySunScene(sun: Scene3d.SkySun, pitch: Float64, size: Vec2.Vec2): Scene3d.Scene3dCmd =
+        let tex = bumpTexture();
+        let v = Vec3.v3;
+        let surface = match Mesh3d.fromTexturedPolygons({ points = v(-60.0, -2.0, 1.0) :: v(-60.0, -2.0, 95.0) :: v(60.0, -2.0, 95.0) :: v(60.0, -2.0, 1.0) :: Nil,
+                                                          uvs = { x = 0.0, y = 0.0 } :: { x = 0.0, y = 8.0 } :: { x = 8.0, y = 8.0 } :: { x = 8.0, y = 0.0 } :: Nil,
+                                                          color = c8(255, 255, 255) } :: Nil) {
+            case Ok(mesh) => mesh
+            case Err(e)   => bug!(e)
+        };
+        let settings = { normalTexture = Texture3d.name(tex), shallowColor = { r = 0.10, g = 0.32, b = 0.38 }, deepColor = { r = 0.02, g = 0.08, b = 0.16 },
+                         roughness = 0.07, foamWidth = 0.0 | Water3d.defaults() };
+        let sea = Scene3d.meshInstance(surface, Mat4.identity()) |> Scene3d.withMaterial(Water3d.material(settings));
+        let rock = shape(boxOf(v(3.0, -2.5, 30.0), v(6.0, 1.5, 33.0), c8(70, 50, 45)));
+        let sky = Scene3d.gradientSky(c8(40, 50, 110), c8(250, 150, 90), c8(30, 30, 50)) |> Scene3d.withSkyCurve(0.6) |> Scene3d.withSkySun(sun);
+        let light = { color = c8(255, 170, 110), intensity = 1.5 | Scene3d.directionalLight(sun#direction) };
+        let base = flatScene(size, 1, sea :: rock :: Nil, Nil);
+        { camera = { pitch = pitch | flatCamera() }, textures = tex :: Nil, sky = Some(sky), directionalLight = Some(light), time = 1.0,
+          environment = { ambient = c8(70, 60, 80), background = None | base#environment } | base }
+
+    /// 夕焼けの空の太陽: 左は低い太陽（円盤 4 度）と海の照り返し・右は円盤を小さく、にじみを広く強くした太陽。
+    /// 円盤の向き（−direction）を取り違えると円盤とにじみが画面の外か別の所に出て、空の帯の数千 px が違う。
+    def skySun3d(): Scene =
+        let low = { angularDiameter = 4.0 | Scene3d.skySun(Vec3.v3(0.15, -0.12, -1.0)) };
+        let wide = { angularDiameter = 1.5, glow = 1.2, glowSpread = 25.0 | Scene3d.skySun(Vec3.v3(-0.2, -0.2, -1.0)) };
+        { name = "skySun3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 0.0, y = 0.0 }, skySunScene(low, 0.04, { x = 156.0, y = 140.0 })) ::
+            Render.scene3d({ x = 160.0, y = 0.0 }, skySunScene(wide, 0.0, { x = 156.0, y = 140.0 })) :: Nil }
 
     /// 同じ 1 枚の絵を 2 通りの倍率と流れで重ねる板（時刻 0・3.7）と、1 通りを倍率 3 で流す板（時刻 1.3）。
     def normalLayers3d(): Scene =

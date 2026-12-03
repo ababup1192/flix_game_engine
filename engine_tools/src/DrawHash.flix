@@ -339,7 +339,17 @@ pub mod DrawHash {
         putColor(out, f#zenith);
         putColor(out, f#horizon);
         putColor(out, f#ground);
-        putF(out, f#curve)
+        putF(out, f#curve);
+        // WhyNot: 太陽の無い空に何も書かない — 欄を足す前の空の鍵の字を保ち、前からの描き出しのキャッシュを塗り直させない。
+        f#sun |> Option.forEach(sun -> {
+            out.writeByte(0x55);
+            putVec3(out, sun#direction);
+            putF(out, sun#angularDiameter);
+            putColor(out, sun#color);
+            putF(out, sun#intensity);
+            putF(out, sun#glow);
+            putF(out, sun#glowSpread)
+        })
 
     // WhyNot: 絵の無い場面にも数を書かない — textures の欄を足す前の鍵の字を保ち、絵の無い場面のキャッシュの PNG を塗り直させない。
     // WhyNot: 画素を畳まない — 中身の SHA-256（Texture3d.contentSha256）が中身の代わりになる。

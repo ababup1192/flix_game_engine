@@ -206,6 +206,7 @@ mod Render3d {
         spotRange = Array[Float32, Static], spotCone = Array[Float32, Static],
         fogOn = Int32, fogColor = Array[Float32, Static], fogRange = Array[Float32, Static], eye = Array[Float32, Static],
         reflectZenith = Array[Float32, Static], reflectHorizon = Array[Float32, Static], reflectGround = Array[Float32, Static], reflectCurve = Float32,
+        skySunDir = Array[Float32, Static], skySunDisk = Array[Float32, Static], skySunGlow = Array[Float32, Static],
         envOn = Int32, envBoxOn = Int32, envBoxMin = Array[Float32, Static], envBoxMax = Array[Float32, Static], envBoxCenter = Array[Float32, Static],
         envLevels = Float32, envIntensity = Float32, envSrgb = Int32,
         sunDir = Array[Float32, Static], sunColor = Array[Float32, Static], inverseUnitsPerMeterSquared = Float32,

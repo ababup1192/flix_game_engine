@@ -129,6 +129,9 @@ pub mod LightModel3d.Codegen {
         case (Target.Glsl, ScalarInput.FogNear)           => "uFogRange.x"
         case (Target.Glsl, ScalarInput.FogFar)            => "uFogRange.y"
         case (Target.Glsl, ScalarInput.SkyCurve)          => "uCurve"
+        case (Target.Glsl, ScalarInput.SkySunInnerCos)    => "uSkySunDisk.w"
+        case (Target.Glsl, ScalarInput.SkySunOuterCos)    => "uSkySunGlow.w"
+        case (Target.Glsl, ScalarInput.SkySunGlowPower)   => "uSkySunDir.w"
         case (Target.Glsl, ScalarInput.LightmapSrgb)      => "float(uLightmapSrgb)"
         case (Target.Glsl, ScalarInput.LightmapIntensity) => "uLightmapIntensity"
         case (Target.Glsl, ScalarInput.EnvironmentOn)     => "float(uEnvOn)"
@@ -138,6 +141,9 @@ pub mod LightModel3d.Codegen {
         case (Target.Wgsl, ScalarInput.FogNear)           => "r3d.uFogRange.x"
         case (Target.Wgsl, ScalarInput.FogFar)            => "r3d.uFogRange.y"
         case (Target.Wgsl, ScalarInput.SkyCurve)          => "r3d.uCurve"
+        case (Target.Wgsl, ScalarInput.SkySunInnerCos)    => "r3d.uSkySunDisk.w"
+        case (Target.Wgsl, ScalarInput.SkySunOuterCos)    => "r3d.uSkySunGlow.w"
+        case (Target.Wgsl, ScalarInput.SkySunGlowPower)   => "r3d.uSkySunDir.w"
         // WhyNot: lightmap の色空間と強さを場面の値（r3d）から読まない — どちらも物ごとの値で、WebGPU の場面の値は描き先ごとに 1 つしかない（材質の group 1 の r3dDraw に置く）。
         case (Target.Wgsl, ScalarInput.LightmapSrgb)      => "r3dDraw.uLightmapSrgb"
         case (Target.Wgsl, ScalarInput.LightmapIntensity) => "r3dDraw.uLightmapIntensity"
@@ -152,6 +158,9 @@ pub mod LightModel3d.Codegen {
         case ScalarInput.FogNear          => "fogNear"
         case ScalarInput.FogFar            => "fogFar"
         case ScalarInput.SkyCurve          => "skyCurve"
+        case ScalarInput.SkySunInnerCos    => "skySunInner"
+        case ScalarInput.SkySunOuterCos    => "skySunOuter"
+        case ScalarInput.SkySunGlowPower   => "skySunPower"
         case ScalarInput.LightmapSrgb      => "lightmapSrgb"
         case ScalarInput.LightmapIntensity => "lightmapIntensity"
         case ScalarInput.EnvironmentOn     => "envOn"
@@ -177,6 +186,9 @@ pub mod LightModel3d.Codegen {
         case Vec3Input.SkyZenith     => "zenith"
         case Vec3Input.SkyHorizon    => "horizon"
         case Vec3Input.SkyGround     => "ground"
+        case Vec3Input.SkySunDirection => "skySunDir"
+        case Vec3Input.SkySunDisk      => "skySunDisk"
+        case Vec3Input.SkySunGlow      => "skySunGlow"
         case Vec3Input.Albedo        => "albedo"
         case Vec3Input.Light         => "light"
         case Vec3Input.MetallicRoughness => "metalRough"
@@ -204,6 +216,9 @@ pub mod LightModel3d.Codegen {
         case Vec3Input.SkyZenith     => false
         case Vec3Input.SkyHorizon    => false
         case Vec3Input.SkyGround     => false
+        case Vec3Input.SkySunDirection => false
+        case Vec3Input.SkySunDisk      => false
+        case Vec3Input.SkySunGlow      => false
         case Vec3Input.Albedo        => true
         case Vec3Input.Light         => true
         case Vec3Input.MetallicRoughness => true
@@ -226,6 +241,9 @@ pub mod LightModel3d.Codegen {
         case Vec3Input.SkyZenith  => "uZenith"
         case Vec3Input.SkyHorizon => "uHorizon"
         case Vec3Input.SkyGround  => "uGround"
+        case Vec3Input.SkySunDirection => "uSkySunDir"
+        case Vec3Input.SkySunDisk      => "uSkySunDisk"
+        case Vec3Input.SkySunGlow      => "uSkySunGlow"
         case Vec3Input.Position      => vec3InputName(input)
         case Vec3Input.Normal        => vec3InputName(input)
         case Vec3Input.LightmapColor => vec3InputName(input)
@@ -753,6 +771,8 @@ pub mod LightModel3d.Codegen {
         let ao = Param.ScalarParam(ScalarInput.ScreenAmbientOcclusion) :: Param.ScalarParam(ScalarInput.ScreenAmbientOcclusionDirect) :: materialOcclusion :: Nil;
         let lights = Param.Steps :: Param.Points :: Param.Spots :: Param.Shadow :: Param.PointLit :: p :: n :: Nil;
         let sun = Param.Vec3Param(Vec3Input.SunDirection) :: Param.Vec3Param(Vec3Input.SunColor) :: Param.ScalarParam(ScalarInput.SunLit) :: Nil;
+        let skySun = Param.Vec3Param(Vec3Input.SkySunDirection) :: Param.Vec3Param(Vec3Input.SkySunDisk) :: Param.Vec3Param(Vec3Input.SkySunGlow) ::
+                     Param.ScalarParam(ScalarInput.SkySunInnerCos) :: Param.ScalarParam(ScalarInput.SkySunOuterCos) :: Param.ScalarParam(ScalarInput.SkySunGlowPower) :: Nil;
         let v = cpuVariant();
         { name = "lightAt", model = lightingModelFor(v), doc = "lightingModel の光の量（toon の丸めまで済ませた値。sunLit = 太陽の影の割合・sh と skyContribution = Scene3d.Internal.SkyIrradiance.valuesOf の係数と割合・ao と aoDirect = SSAO の値（無ければ 1）・materialOcclusion = 材質の AO の絵の値（無ければ 1））。",
           params = lights ::: Param.Vec3Param(Vec3Input.Ambient) :: Param.ScalarParam(ScalarInput.Hemisphere) :: sun ::: units :::
@@ -763,14 +783,14 @@ pub mod LightModel3d.Codegen {
         { name = "fogAt", model = fogModel(), doc = "fogModel の色（fog が無い場面では呼ばない）。",
           params = p :: Param.Vec3Param(Vec3Input.Eye) :: Param.Vec3Param(Vec3Input.Color) :: Param.Vec3Param(Vec3Input.FogColor) ::
                    Param.ScalarParam(ScalarInput.FogNear) :: Param.ScalarParam(ScalarInput.FogFar) :: Nil } ::
-        { name = "skyAt", model = skyModel(), doc = "skyModel の空の色。",
+        { name = "skyAt", model = skyModel(), doc = "skyModel の空の色（太陽の値は LightModel3d.skySunValuesOf）。",
           params = Param.Vec3Param(Vec3Input.SkyDirection) :: Param.Vec3Param(Vec3Input.SkyZenith) :: Param.Vec3Param(Vec3Input.SkyHorizon) ::
-                   Param.Vec3Param(Vec3Input.SkyGround) :: Param.ScalarParam(ScalarInput.SkyCurve) :: Nil } ::
+                   Param.Vec3Param(Vec3Input.SkyGround) :: Param.ScalarParam(ScalarInput.SkyCurve) :: skySun } ::
         { name = "pbrAt", model = pbrModelFor(v), doc = "pbrModel の、かすみの前の色（light = lightAt か lightmapLightAt の値・metalRough の x = metallic・y = roughness・z は使わない・materialOcclusion = 材質の AO の絵の値（無ければ 1））。",
           params = Param.Points :: Param.Spots :: Param.Shadow :: Param.PointLit :: p :: n :: Param.Vec3Param(Vec3Input.Albedo) :: Param.Vec3Param(Vec3Input.Light) ::
                    Param.Vec3Param(Vec3Input.MetallicRoughness) :: Param.Vec3Param(Vec3Input.Eye) :: Param.Vec3Param(Vec3Input.SkyZenith) ::
                    Param.Vec3Param(Vec3Input.SkyHorizon) :: Param.Vec3Param(Vec3Input.SkyGround) :: Param.ScalarParam(ScalarInput.SkyCurve) ::
-                   Param.Vec3Param(Vec3Input.EnvironmentColor) :: Param.ScalarParam(ScalarInput.EnvironmentOn) :: sun ::: units ::: materialOcclusion ::
+                   skySun ::: Param.Vec3Param(Vec3Input.EnvironmentColor) :: Param.ScalarParam(ScalarInput.EnvironmentOn) :: sun ::: units ::: materialOcclusion ::
                    Param.Vec3Param(Vec3Input.ScreenReflectionColor) :: Param.Vec3Param(Vec3Input.ScreenReflectionKeep) :: Nil } ::
         { name = "environmentDirectionAt", model = environmentDirection(),
           doc = "environmentDirection の、環境マップを読む向き（長さ 1。metalRough の x は使わない）。",

@@ -949,7 +949,15 @@ pub mod Scene3d {
 
     /// 空の中身。zenith = 真上の色・horizon = 地平の色・ground = 真下の色・curve = 地平から真上（真下）へ向かう色の寄り方
     /// （1 で角度の sin にまっすぐ・大きいほど地平の色が広い。Godot の ProceduralSkyMaterial の sky_curve と同じ向き）。
-    pub type alias SkyFields = { zenith = Color, horizon = Color, ground = Color, curve = Float64 }
+    /// sun = 空に描く太陽の円盤とにじみ（None なら描かない。withSkySun で入れる）。
+    pub type alias SkyFields = { zenith = Color, horizon = Color, ground = Color, curve = Float64, sun = Option[SkySun] }
+
+    /// 空の太陽。direction = 光が進む向き（DirectionalLight の direction と同じ値をそのまま渡す。円盤は −direction の向きに出る・長さは問わない・0 なら描かない）・
+    /// angularDiameter = 円盤の見かけの直径（度。本物の太陽は約 0.53）・color = 色（sRGB の 0..1）・
+    /// intensity = 円盤の明るさ（線形の量に戻した color に掛ける。1 を超えると PostStack の bloom が拾う）・
+    /// glow = 円盤のまわりのにじみの明るさ（同じく color に掛ける）・glowSpread = にじみが半分に落ちる、円盤の中心からの角（度）。
+    /// にじみは広い山と狭い山（角が glowSpread の約 1 / 3）の 2 つを半分ずつ足した形（LightModel3d.skySunValuesOf）。
+    pub type alias SkySun = { direction = Vec3.Vec3, angularDiameter = Float64, color = Color, intensity = Float64, glow = Float64, glowSpread = Float64 }
 
     enum SkyData { case SkyData(SkyFields) }
 
@@ -960,7 +968,7 @@ pub mod Scene3d {
     /// d.y < 0 なら horizon と ground の間を (−d.y)^curve でつなぐ（LightModel3d.skyModel）。かすみは掛けない
     /// （地平の色をかすみの色にそろえると、遠くの物と空の継ぎ目が消える）。
     pub def gradientSky(zenith: Color, horizon: Color, ground: Color): Sky3d =
-        SkyData.SkyData({ zenith = zenith, horizon = horizon, ground = ground, curve = 1.0 })
+        SkyData.SkyData({ zenith = zenith, horizon = horizon, ground = ground, curve = 1.0, sun = None })
 
     /// 地平から真上・真下へ向かう色の寄り方を替える。0 以下・NaN・無限は 1 として描く（skyCurveOf）。
     pub def withSkyCurve(curve: Float64, s: Sky3d): Sky3d = SkyData.SkyData({ curve = curve | skyFieldsOf(s) })
@@ -993,6 +1001,15 @@ pub mod Scene3d {
     pub def maxPointLights(): Int32 = 8
 
     /// 1 つの場面で計算するスポットライトの上限。
+    /// 夕焼けの太陽の既定（円盤の直径 2 度・暖かい白・円盤は 8 倍・にじみ 0.6 倍で 12 度で半分）。{ intensity = 4.0 | Scene3d.skySun(d) } の形で替える。
+    /// d は場面の DirectionalLight の direction（光が進む向き）。
+    pub def skySun(direction: Vec3.Vec3): SkySun =
+        { direction = direction, angularDiameter = 2.0, color = { r = 1.0, g = 0.86, b = 0.66 }, intensity = 8.0, glow = 0.6, glowSpread = 12.0 }
+
+    /// 空に太陽の円盤とにじみを描く。円盤とにじみは空の色に足し、Reflections.ScreenSpace の材質の映り込み（写しで当たらない所）にも出る。
+    /// 環境マップを背景に描く場面（withEnvironmentAsBackground）では空を描かないので出ない。
+    pub def withSkySun(sun: SkySun, s: Sky3d): Sky3d = SkyData.SkyData({ sun = Some(sun) | skyFieldsOf(s) })
+
     pub def maxSpotLights(): Int32 = 2
 
     /// 影の地図の縦横の上限（GL 3.3 が約束する大きさより大きいが、今の GPU なら作れる）。GL と CPU が同じ値で頭打ちにする。

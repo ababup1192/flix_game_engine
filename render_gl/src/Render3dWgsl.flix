@@ -9,8 +9,12 @@
 pub mod Render3dWgsl {
     /// 場面の値の struct と、場面の絵の宣言（group 0）。struct の欄と並びは Render3d.UniformLayout.sceneFields（詰める側も同じ表から位置を引く）。
     /// f32 と vec2 の光の配列は、uniform の配列の 16 バイト刻みに合わせて vec4 の配列にした（x・y を読む。LightModel3d.Codegen の WGSL の欄と同じ）。
-    pub def sceneDeclarations(): String =
-        Render3d.UniformLayout.structSource("R3dScene", Render3d.UniformLayout.sceneFields()) +
+    pub def sceneDeclarations(): String = sceneDeclarationsFor(false)
+
+    /// skySun なら R3dScene の struct を空の太陽の欄（uSkySun*）まで宣言する版の sceneDeclarations（空の frag と +sr の材質の frag）。
+    // WhyNot: 既定の struct に空の太陽の欄を足さない — 既定の pipeline の WGSL の字が変わる。buffer は全部の欄の大きさで作るので、短い struct の版もそのまま読める。
+    pub def sceneDeclarationsFor(skySun: Bool): String =
+        Render3d.UniformLayout.structSource("R3dScene", if (skySun) Render3d.UniformLayout.sceneFields() else Render3d.UniformLayout.sceneFieldsWithoutSkySun()) +
         "@group(0) @binding(0) var<uniform> r3d: R3dScene;\n" +
         "@group(0) @binding(1) var uShadowMap: texture_depth_2d;\n" +
         "@group(0) @binding(2) var uSunMap: texture_depth_2d;\n" +
@@ -105,8 +109,11 @@ pub mod Render3dWgsl {
     pub def applyNormalLayersSource(): String = ShaderAst.Wgsl.print(Render3dShaders.applyNormalLayers() :: Nil)
 
     /// group 0 の場面と変種 v の binding の宣言（frag の入口の declarations）。
-    def sceneBindings(v: Render3d.ProgramKey.ShaderVariant, more: String): List[ShaderAst.Definition] =
-        Render3dShaders.wgslDeclarations("r3d_bindings", sceneDeclarations() + variantDeclarations(v) + more) :: Nil
+    def sceneBindings(v: Render3d.ProgramKey.ShaderVariant, more: String): List[ShaderAst.Definition] = sceneBindingsFor(false, v, more)
+
+    /// skySun なら空の太陽の欄まで宣言する版の sceneBindings。
+    def sceneBindingsFor(skySun: Bool, v: Render3d.ProgramKey.ShaderVariant, more: String): List[ShaderAst.Definition] =
+        Render3dShaders.wgslDeclarations("r3d_bindings", sceneDeclarationsFor(skySun) + variantDeclarations(v) + more) :: Nil
 
     /// 材質の frag（本文は Render3dShaders.materialFragmentBody）。入口は fs_main・varying の struct は R3dIn。
     /// 材質の部品は group 1 で作った物（ShaderGen.Wgsl.compile3d(…, materialOcclusion, 1)）を渡す。materialEval と cutoutAlpha は vUv・vWorld・vNormal・vColor を名前で読む（本文が局所の値に置く）。
@@ -121,8 +128,9 @@ pub mod Render3dWgsl {
         ShaderAst.Wgsl.fragment(Render3dShaders.materialFragment(surface, Render3dShaders.templateMaterialPart(ShaderAst.Lang.Wgsl, surface, readsTextures), bindings))
 
     /// 材質の frag の binding の宣言。映り込みを写しの上で辿る材質は、目と射影の行列（group 0 の binding 5）も frag で読む。
+    /// 写しの上で辿る材質は映り込みの空に太陽を足すので、R3dScene を空の太陽の欄まで宣言する。
     def materialBindings(surface: Render3d.ProgramKey.ProgramKind): List[ShaderAst.Definition] =
-        let scene = sceneBindings(surface#variant, drawDeclarations(Render3dShaders.isNormalMapped(surface), surface#normalLayers, surface#lightmap));
+        let scene = sceneBindingsFor(surface#screenReflections, surface#variant, drawDeclarations(Render3dShaders.isNormalMapped(surface), surface#normalLayers, surface#lightmap));
         if (surface#screenReflections) List.append(scene, billboardCameraBindings(false)) else scene
 
     /// 奥行きの書き出し（Output.Depth）の形だけの frag（Render3dGlsl.depthFragmentSource と同じ本文）。頂点シェーダーは litVertexSource。入口は fs_main。
@@ -227,5 +235,5 @@ pub mod Render3dWgsl {
     /// 空のある場面では LightModel3d.reflectionSkyOf が空の色を線形へ戻した物）、画素の向きの材料と描き先の大きさは同じ R3dScene の末尾の uSky*。
     /// uSkyUp.w が 1（景色を背景に描く場面）なら、空の代わりに環境マップの絵を mip のレベル 0 で読み、uEnvIntensity を掛ける。入口は fs_main。
     pub def skyFragmentSource(): String =
-        ShaderAst.Wgsl.fragment(Render3dShaders.skyFragment(Render3dShaders.wgslDeclarations("r3d_bindings", sceneDeclarations()) :: Nil))
+        ShaderAst.Wgsl.fragment(Render3dShaders.skyFragment(Render3dShaders.wgslDeclarations("r3d_bindings", sceneDeclarationsFor(true)) :: Nil))
 }

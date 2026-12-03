@@ -96,10 +96,12 @@ pub mod Render3d.UniformLayout {
         case Ambient, Hemisphere, Eye, ToonSteps, FogColor, FogOn, FogRange, PointCount, SpotCount, SunDir, SunShadowOn, SunColor, SunNormalShift,
              SunForward, SunBias, SunFade, SunPcf, SunStrength, Zenith, Curve, Horizon, EnvOn, Ground, EnvBoxOn, EnvBoxMin, EnvLevels, EnvBoxMax,
              EnvIntensity, EnvBoxCenter, ShadowOn, DepthRange, ShadowSpot, ShadowPcf, ShadowBias, ShadowStrength, DepthOut, EnvSrgb, Pad1, Pad2, Pad3, Pad4,
-             ShadowMatrix, SunMatrix, PointPos, PointColor, PointRange, SpotPos, SpotDir, SpotColor, SpotRange, SpotCone, SkyForward, SkyRight, SkyUp
+             ShadowMatrix, SunMatrix, PointPos, PointColor, PointRange, SpotPos, SpotDir, SpotColor, SpotRange, SpotCone, SkyForward, SkyRight, SkyUp,
+             SkySunDir, SkySunDisk, SkySunGlow
     }
 
     /// R3dScene の表。vec3f の後ろの 4 バイトには f32 か i32 を 1 つ置く。末尾の uSky* は空の画素の向きの材料（Render3d.WebGpuSky.packValues）。
+    /// uSkySun* は空の太陽（LightModel3d.skySunValuesOf の xyz と w に innerCos・outerCos・glowPower を 1 つずつ。太陽の無い場面は glowPower が 0）。
     // uEnvSrgb は空いていた pad の枠に置いた（環境マップの絵を sRGB から戻すなら 1。既定の場面の欄の位置と buffer の大きさは変わらない）。
     // WhyNot: pad0〜pad4 を表から抜かない — 抜くと uShadowMatrix が 272 から 256 へ動き、struct の字（TestPointShadowVariants の既定の WGSL の sha）と
     //   各欄の位置が変わる。位置は表から求めるので詰める側とはずれないが、0 差を確かめる前提が崩れる。
@@ -130,10 +132,18 @@ pub mod Render3d.UniformLayout {
         (SceneField.SpotPos, "uSpotPos", FieldType.Vec4Array(s)) :: (SceneField.SpotDir, "uSpotDir", FieldType.Vec4Array(s)) ::
         (SceneField.SpotColor, "uSpotColor", FieldType.Vec4Array(s)) :: (SceneField.SpotRange, "uSpotRange", FieldType.Vec4Array(s)) ::
         (SceneField.SpotCone, "uSpotCone", FieldType.Vec4Array(s)) ::
-        (SceneField.SkyForward, "uSkyForward", FieldType.Vec4f) :: (SceneField.SkyRight, "uSkyRight", FieldType.Vec4f) :: (SceneField.SkyUp, "uSkyUp", FieldType.Vec4f) :: Nil
+        (SceneField.SkyForward, "uSkyForward", FieldType.Vec4f) :: (SceneField.SkyRight, "uSkyRight", FieldType.Vec4f) :: (SceneField.SkyUp, "uSkyUp", FieldType.Vec4f) ::
+        (SceneField.SkySunDir, "uSkySunDir", FieldType.Vec4f) :: (SceneField.SkySunDisk, "uSkySunDisk", FieldType.Vec4f) :: (SceneField.SkySunGlow, "uSkySunGlow", FieldType.Vec4f) :: Nil
 
     /// R3dScene の欄の位置。
     pub def sceneOffsets(): Map[SceneField, Int32] = offsetsOf(sceneFields())
+
+    /// 空の太陽の欄（末尾の uSkySun*）を除いた R3dScene の欄（空の太陽を読まない frag の struct。位置は sceneFields の頭と同じ）。
+    pub def sceneFieldsWithoutSkySun(): List[Field[SceneField]] =
+        sceneFields() |> List.filter(field -> {
+            let (f, _, _) = field;
+            not (f == SceneField.SkySunDir or f == SceneField.SkySunDisk or f == SceneField.SkySunGlow)
+        })
 
     // ── R3dLight（変種の group 0 の binding 6） ──
 

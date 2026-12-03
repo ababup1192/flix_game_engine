@@ -58,17 +58,29 @@ pub mod SoftRaster3dLight {
         let t_3 = clamp01(((Num.sqrt((((t_0 * t_0) + (t_1 * t_1)) + (t_2 * t_2))) - fogNear) / Float64.max((fogFar - fogNear), 1.0e-6)));
         ((colorX + ((fogColorX - colorX) * t_3)), (colorY + ((fogColorY - colorY) * t_3)), (colorZ + ((fogColorZ - colorZ) * t_3)))
 
-    /// skyModel の空の色。
-    pub def skyAt(_dirX: Float64, dirY: Float64, _dirZ: Float64, zenithX: Float64, zenithY: Float64, zenithZ: Float64, horizonX: Float64, horizonY: Float64, horizonZ: Float64, groundX: Float64, groundY: Float64, groundZ: Float64, skyCurve: Float64): (Float64, Float64, Float64) =
+    /// skyModel の空の色（太陽の値は LightModel3d.skySunValuesOf）。
+    pub def skyAt(dirX: Float64, dirY: Float64, dirZ: Float64, zenithX: Float64, zenithY: Float64, zenithZ: Float64, horizonX: Float64, horizonY: Float64, horizonZ: Float64, groundX: Float64, groundY: Float64, groundZ: Float64, skyCurve: Float64, skySunDirX: Float64, skySunDirY: Float64, skySunDirZ: Float64, skySunDiskX: Float64, skySunDiskY: Float64, skySunDiskZ: Float64, skySunGlowX: Float64, skySunGlowY: Float64, skySunGlowZ: Float64, skySunInner: Float64, skySunOuter: Float64, skySunPower: Float64): (Float64, Float64, Float64) =
         let c_1 = (dirY >= 0.0);
         let t_0X = (if (c_1) zenithX else groundX);
         let t_0Y = (if (c_1) zenithY else groundY);
         let t_0Z = (if (c_1) zenithZ else groundZ);
         let t_2 = Float64.min(1.0, Float64.pow(base = Float64.max(dirY, (0.0 - dirY)), skyCurve));
-        ((horizonX + ((t_0X - horizonX) * t_2)), (horizonY + ((t_0Y - horizonY) * t_2)), (horizonZ + ((t_0Z - horizonZ) * t_2)))
+        let skyBase_3X = (horizonX + ((t_0X - horizonX) * t_2));
+        let skyBase_3Y = (horizonY + ((t_0Y - horizonY) * t_2));
+        let skyBase_3Z = (horizonZ + ((t_0Z - horizonZ) * t_2));
+        let (t_8X, t_8Y, t_8Z) = if ((skySunPower > 0.0)) {
+            let sunCos_4 = (((dirX * skySunDirX) + (dirY * skySunDirY)) + (dirZ * skySunDirZ));
+            let sunToward_5 = Float64.max(0.0, sunCos_4);
+            let t_6 = smoothstep(skySunOuter, skySunInner, sunCos_4);
+            let t_7 = (0.5 * (Float64.pow(base = sunToward_5, skySunPower) + Float64.pow(base = sunToward_5, (8.0 * skySunPower))));
+            ((skyBase_3X + ((skySunDiskX * t_6) + (skySunGlowX * t_7))), (skyBase_3Y + ((skySunDiskY * t_6) + (skySunGlowY * t_7))), (skyBase_3Z + ((skySunDiskZ * t_6) + (skySunGlowZ * t_7))))
+        } else {
+            (skyBase_3X, skyBase_3Y, skyBase_3Z)
+        };
+        (t_8X, t_8Y, t_8Z)
 
     /// pbrModel の、かすみの前の色（light = lightAt か lightmapLightAt の値・metalRough の x = metallic・y = roughness・z は使わない・materialOcclusion = 材質の AO の絵の値（無ければ 1））。
-    pub def pbrAt(points: Vector[Float64], spots: Vector[Float64], shadow: SoftRaster3d.SpotShadow, pointLit: Vector[Float64], pX: Float64, pY: Float64, pZ: Float64, nX: Float64, nY: Float64, nZ: Float64, albedoX: Float64, albedoY: Float64, albedoZ: Float64, lightX: Float64, lightY: Float64, lightZ: Float64, metalRoughX: Float64, metalRoughY: Float64, _metalRoughZ: Float64, eyeX: Float64, eyeY: Float64, eyeZ: Float64, zenithX: Float64, zenithY: Float64, zenithZ: Float64, horizonX: Float64, horizonY: Float64, horizonZ: Float64, groundX: Float64, groundY: Float64, groundZ: Float64, skyCurve: Float64, envColorX: Float64, envColorY: Float64, envColorZ: Float64, envOn: Float64, sunDirX: Float64, sunDirY: Float64, sunDirZ: Float64, sunColorX: Float64, sunColorY: Float64, sunColorZ: Float64, sunLit: Float64, physicalUnits: Float64, inverseUnitsPerMeterSquared: Float64, materialOcclusion: Float64, ssrColorX: Float64, ssrColorY: Float64, ssrColorZ: Float64, ssrKeepX: Float64, ssrKeepY: Float64, ssrKeepZ: Float64): (Float64, Float64, Float64) =
+    pub def pbrAt(points: Vector[Float64], spots: Vector[Float64], shadow: SoftRaster3d.SpotShadow, pointLit: Vector[Float64], pX: Float64, pY: Float64, pZ: Float64, nX: Float64, nY: Float64, nZ: Float64, albedoX: Float64, albedoY: Float64, albedoZ: Float64, lightX: Float64, lightY: Float64, lightZ: Float64, metalRoughX: Float64, metalRoughY: Float64, _metalRoughZ: Float64, eyeX: Float64, eyeY: Float64, eyeZ: Float64, zenithX: Float64, zenithY: Float64, zenithZ: Float64, horizonX: Float64, horizonY: Float64, horizonZ: Float64, groundX: Float64, groundY: Float64, groundZ: Float64, skyCurve: Float64, skySunDirX: Float64, skySunDirY: Float64, skySunDirZ: Float64, skySunDiskX: Float64, skySunDiskY: Float64, skySunDiskZ: Float64, skySunGlowX: Float64, skySunGlowY: Float64, skySunGlowZ: Float64, skySunInner: Float64, skySunOuter: Float64, skySunPower: Float64, envColorX: Float64, envColorY: Float64, envColorZ: Float64, envOn: Float64, sunDirX: Float64, sunDirY: Float64, sunDirZ: Float64, sunColorX: Float64, sunColorY: Float64, sunColorZ: Float64, sunLit: Float64, physicalUnits: Float64, inverseUnitsPerMeterSquared: Float64, materialOcclusion: Float64, ssrColorX: Float64, ssrColorY: Float64, ssrColorZ: Float64, ssrKeepX: Float64, ssrKeepY: Float64, ssrKeepZ: Float64): (Float64, Float64, Float64) =
         let metallic_0 = metalRoughX;
         let roughness_1 = metalRoughY;
         let alpha_2 = Float64.max(0.002, (roughness_1 * roughness_1));
@@ -110,7 +122,7 @@ pub mod SoftRaster3dLight {
         } else {
             (0.0, 0.0, 0.0)
         };
-        let (t_38X, t_38Y, t_38Z) = if ((envOn > 0.0)) {
+        let (t_44X, t_44Y, t_44Z) = if ((envOn > 0.0)) {
             (envColorX, envColorY, envColorZ)
         } else {
             let t_27 = (2.0 * nv_9);
@@ -122,18 +134,32 @@ pub mod SoftRaster3dLight {
             let q_32Y = (t_29 + ((nY - t_29) * t_31));
             let q_32Z = (t_30 + ((nZ - t_30) * t_31));
             let t_33 = (1.0 / Num.sqrt(Float64.max((((q_32X * q_32X) + (q_32Y * q_32Y)) + (q_32Z * q_32Z)), 1.0e-12)));
+            let r_34X = (q_32X * t_33);
             let r_34Y = (q_32Y * t_33);
+            let r_34Z = (q_32Z * t_33);
             let c_36 = (r_34Y >= 0.0);
             let t_35X = (if (c_36) zenithX else groundX);
             let t_35Y = (if (c_36) zenithY else groundY);
             let t_35Z = (if (c_36) zenithZ else groundZ);
             let t_37 = Float64.min(1.0, Float64.pow(base = Float64.max(r_34Y, (0.0 - r_34Y)), skyCurve));
-            ((horizonX + ((t_35X - horizonX) * t_37)), (horizonY + ((t_35Y - horizonY) * t_37)), (horizonZ + ((t_35Z - horizonZ) * t_37)))
+            let skyBase_38X = (horizonX + ((t_35X - horizonX) * t_37));
+            let skyBase_38Y = (horizonY + ((t_35Y - horizonY) * t_37));
+            let skyBase_38Z = (horizonZ + ((t_35Z - horizonZ) * t_37));
+            let (t_43X, t_43Y, t_43Z) = if ((skySunPower > 0.0)) {
+                let sunCos_39 = (((r_34X * skySunDirX) + (r_34Y * skySunDirY)) + (r_34Z * skySunDirZ));
+                let sunToward_40 = Float64.max(0.0, sunCos_39);
+                let t_41 = smoothstep(skySunOuter, skySunInner, sunCos_39);
+                let t_42 = (0.5 * (Float64.pow(base = sunToward_40, skySunPower) + Float64.pow(base = sunToward_40, (8.0 * skySunPower))));
+                ((skyBase_38X + ((skySunDiskX * t_41) + (skySunGlowX * t_42))), (skyBase_38Y + ((skySunDiskY * t_41) + (skySunGlowY * t_42))), (skyBase_38Z + ((skySunDiskZ * t_41) + (skySunGlowZ * t_42))))
+            } else {
+                (skyBase_38X, skyBase_38Y, skyBase_38Z)
+            };
+            (t_43X, t_43Y, t_43Z)
         };
-        let t_39 = (1.0 - roughness_1);
-        let base_40 = (1.0 - nv_9);
-        let t_41 = (((base_40 * base_40) * (base_40 * base_40)) * base_40);
-        (((((albedoX * lightX) * t_12) + ((points_13X + spots_14X) + t_26X)) + ((((t_38X * ssrKeepX) + ssrColorX) * (fZero_4X + ((Float64.max(t_39, fZero_4X) - fZero_4X) * t_41))) * materialOcclusion)), ((((albedoY * lightY) * t_12) + ((points_13Y + spots_14Y) + t_26Y)) + ((((t_38Y * ssrKeepY) + ssrColorY) * (fZero_4Y + ((Float64.max(t_39, fZero_4Y) - fZero_4Y) * t_41))) * materialOcclusion)), ((((albedoZ * lightZ) * t_12) + ((points_13Z + spots_14Z) + t_26Z)) + ((((t_38Z * ssrKeepZ) + ssrColorZ) * (fZero_4Z + ((Float64.max(t_39, fZero_4Z) - fZero_4Z) * t_41))) * materialOcclusion)))
+        let t_45 = (1.0 - roughness_1);
+        let base_46 = (1.0 - nv_9);
+        let t_47 = (((base_46 * base_46) * (base_46 * base_46)) * base_46);
+        (((((albedoX * lightX) * t_12) + ((points_13X + spots_14X) + t_26X)) + ((((t_44X * ssrKeepX) + ssrColorX) * (fZero_4X + ((Float64.max(t_45, fZero_4X) - fZero_4X) * t_47))) * materialOcclusion)), ((((albedoY * lightY) * t_12) + ((points_13Y + spots_14Y) + t_26Y)) + ((((t_44Y * ssrKeepY) + ssrColorY) * (fZero_4Y + ((Float64.max(t_45, fZero_4Y) - fZero_4Y) * t_47))) * materialOcclusion)), ((((albedoZ * lightZ) * t_12) + ((points_13Z + spots_14Z) + t_26Z)) + ((((t_44Z * ssrKeepZ) + ssrColorZ) * (fZero_4Z + ((Float64.max(t_45, fZero_4Z) - fZero_4Z) * t_47))) * materialOcclusion)))
 
     /// environmentDirection の、環境マップを読む向き（長さ 1。metalRough の x は使わない）。
     pub def environmentDirectionAt(pX: Float64, pY: Float64, pZ: Float64, nX: Float64, nY: Float64, nZ: Float64, _albedoX: Float64, _albedoY: Float64, _albedoZ: Float64, _metalRoughX: Float64, metalRoughY: Float64, _metalRoughZ: Float64, eyeX: Float64, eyeY: Float64, eyeZ: Float64, envBoxMinX: Float64, envBoxMinY: Float64, envBoxMinZ: Float64, envBoxMaxX: Float64, envBoxMaxY: Float64, envBoxMaxZ: Float64, envBoxCenterX: Float64, envBoxCenterY: Float64, envBoxCenterZ: Float64, envBoxOn: Float64): (Float64, Float64, Float64) =

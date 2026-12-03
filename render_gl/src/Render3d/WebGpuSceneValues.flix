@@ -42,6 +42,9 @@ mod Render3d.WebGpuSceneValues {
         discard buf.putFloat(at(SceneField.EnvIntensity), d#envIntensity);
         discard buf.putInt(at(SceneField.EnvSrgb), d#envSrgb);
         putVec3(buf, at(SceneField.EnvBoxCenter), d#envBoxCenter, 0);
+        putVec4(buf, at(SceneField.SkySunDir), d#skySunDir);
+        putVec4(buf, at(SceneField.SkySunDisk), d#skySunDisk);
+        putVec4(buf, at(SceneField.SkySunGlow), d#skySunGlow);
         discard buf.putInt(at(SceneField.ShadowSpot), -1);
         let p = Scene3d.maxPointLights();
         let sp = Scene3d.maxSpotLights();
@@ -107,6 +110,13 @@ mod Render3d.WebGpuSceneValues {
         discard buf.putFloat(at, Array.get(3 * i, values));
         discard buf.putFloat(at + 4, Array.get(3 * i + 1, values));
         discard buf.putFloat(at + 8, Array.get(3 * i + 2, values))
+
+    /// 4 個の values を buf の at へ（vec4f の欄）。
+    def putVec4(buf: ByteBuffer, at: Int32, values: Array[Float32, Static]): Unit \ IO =
+        discard buf.putFloat(at, Array.get(0, values));
+        discard buf.putFloat(at + 4, Array.get(1, values));
+        discard buf.putFloat(at + 8, Array.get(2, values));
+        discard buf.putFloat(at + 12, Array.get(3, values))
 
     /// 3 個ずつの values の count 本を、16 バイト刻みの vec4 の配列として at から。
     def putVec3Array(buf: ByteBuffer, at: Int32, values: Array[Float32, Static], count: Int32): Unit \ IO = putVec3sFrom(buf, at, values, 0, count)

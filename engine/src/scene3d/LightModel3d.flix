@@ -26,6 +26,8 @@
 ///     直接光には掛けない。pbrModel の映り込みにも掛ける（下）
 ///   fog    = c + (fogColor − c) × clamp01((|点 − 目| − near) / max(far − near, 1e−6))（fog が無い時は呼ぶ側が c のまま返す）
 ///   空     = horizon + (toward − horizon) × min(1, |dir.y|^curve)・toward = dir.y ≥ 0 なら zenith、ほかは ground
+///   空の太陽 = SkySunGlowPower > 0 の時だけ 空 + disk × smoothstep(outerCos, innerCos, c) + glow × (c₊^P + c₊^(8P)) / 2
+///            c = dir · SkySunDirection・c₊ = max(0, c)・P = SkySunGlowPower（値は skySunValuesOf）
 ///
 /// metallic と roughness を持つ材質（pbrModel）の色は、上の light を入力にして次の順で足す（かすみと emission はこの後に今までどおり）:
 ///   色     = albedo × (1 − metallic) × light + Σ 鏡面（点光源・スポット）+ 太陽の鏡面 + 映り込み        albedo = 材質の色 × tint（線形の量）
@@ -33,7 +35,7 @@
 ///   太陽の鏡面 = SunColor × sunLit × F × D × G / (4 × n·v)（facing が正の時だけ。lightmap の面にも足す）
 ///   α      = max(roughness², 0.002)・D = α² / (π × ((n·h)² × (α² − 1) + 1)²)・G = G1(n·l) × G1(n·v)・G1(x) = x / (x × (1 − α / 2) + α / 2)
 ///   F      = F0 + (1 − F0) × (1 − v·h)^5・F0 = mix(0.04, albedo, metallic)             h = normalize(l + v)・v = 目への向き
-///   映り込み = 空(normalize(mix(r, n, roughness²))) × (F0 + (max(1 − roughness, F0) − F0) × (1 − n·v)^5)    r = reflect(−v, n)
+///   映り込み = 空(normalize(mix(r, n, roughness²)))（変種 screenReflections の材質だけ「空の太陽」を足した空） × (F0 + (max(1 − roughness, F0) − F0) × (1 − n·v)^5)    r = reflect(−v, n)
 ///            （粗いほど向きを法線へ寄せる。空の全体の平均へ寄せると、粗い金属が明るく平たく見える）
 ///   環境マップがあれば（ScalarInput.EnvironmentOn = 1）、映り込みの「空(…)」は環境マップの色 EnvironmentColor に替わる:
 ///     EnvironmentColor = toLinear(絵(environmentUvOf(d), 段 = roughness × (段の数 − 1))) × 強さ・d = environmentDirection
@@ -133,6 +135,11 @@ pub mod LightModel3d {
         case FogFar
         /// Scene3d.skyCurveOf の値。
         case SkyCurve
+        /// 空の太陽の円盤の縁の内側と外側の cos（skySunValuesOf。内側より中が円盤の色いっぱい・外側より外は 0）。
+        case SkySunInnerCos
+        case SkySunOuterCos
+        /// 空の太陽のにじみの広い山の指数（skySunValuesOf。0 なら太陽を描かない）。
+        case SkySunGlowPower
         /// lightmap を Srgb で読むなら 1、Linear なら 0。
         case LightmapSrgb
         case LightmapIntensity
@@ -174,6 +181,12 @@ pub mod LightModel3d {
         case SkyZenith
         case SkyHorizon
         case SkyGround
+        /// 空の太陽への向き（長さ 1・skySunValuesOf）。
+        case SkySunDirection
+        /// 空の太陽の円盤の色（線形の量・color × intensity）。
+        case SkySunDisk
+        /// 空の太陽のにじみの色（線形の量・color × glow）。
+        case SkySunGlow
         /// 材質の色 × tint（線形の量。pbrModel の入力）。
         case Albedo
         /// 拡散の光（lightingModel か lightmapLightingModel の値。pbrModel の入力）。
@@ -311,8 +324,31 @@ pub mod LightModel3d {
         Vec3Expr.Mix(Vec3Expr.In(Vec3Input.Color), Vec3Expr.In(Vec3Input.FogColor),
                      ScalarExpr.Clamp01(ScalarExpr.Div(ScalarExpr.Sub(distance, near), span)))
 
-    /// 向き SkyDirection の空の色。
-    pub def skyModel(): Vec3Expr = skyColorToward(Vec3Expr.In(Vec3Input.SkyDirection))
+    /// 向き SkyDirection の空の色（太陽の円盤とにじみを足した後）。
+    pub def skyModel(): Vec3Expr =
+        let dir = Vec3Expr.In(Vec3Input.SkyDirection);
+        withSkySunToward(dir, skyColorToward(dir))
+
+    /// 空の色 base に、向き dir（長さ 1）の太陽の円盤とにじみを足した色（太陽の無い場面は base のまま）。
+    // WhyNot: 太陽の無い場面でも 0 を足さない — Select で base をそのまま返せば、太陽を使わない場面の空の値はビットで同じ。
+    def withSkySunToward(dir: Vec3Expr, base: Vec3Expr): Vec3Expr =
+        let sky = Vec3Expr.Ref("skyBase");
+        Vec3Expr.Let("skyBase", base,
+            Vec3Expr.Select(Cond.Greater(ScalarExpr.In(ScalarInput.SkySunGlowPower), ScalarExpr.Num(0.0)), Vec3Expr.Add(sky, skySunToward(dir)), sky))
+
+    /// 向き dir の太陽の円盤とにじみの色（式は頭の説明）。
+    def skySunToward(dir: Vec3Expr): Vec3Expr =
+        let c = ScalarExpr.Ref("sunCos");
+        let power = ScalarExpr.In(ScalarInput.SkySunGlowPower);
+        let disk = ScalarExpr.Smoothstep(ScalarExpr.In(ScalarInput.SkySunOuterCos), ScalarExpr.In(ScalarInput.SkySunInnerCos), c);
+        let toward = ScalarExpr.Ref("sunToward");
+        let glow = ScalarExpr.Mul(ScalarExpr.Num(0.5), ScalarExpr.Add(ScalarExpr.Pow(toward, power), ScalarExpr.Pow(toward, ScalarExpr.Mul(ScalarExpr.Num(skySunTightRatio()), power))));
+        Vec3Expr.LetScalar("sunCos", ScalarExpr.Dot(dir, Vec3Expr.In(Vec3Input.SkySunDirection)),
+        Vec3Expr.LetScalar("sunToward", ScalarExpr.Max(ScalarExpr.Num(0.0), c),
+            Vec3Expr.Add(Vec3Expr.Scale(Vec3Expr.In(Vec3Input.SkySunDisk), disk), Vec3Expr.Scale(Vec3Expr.In(Vec3Input.SkySunGlow), glow))))
+
+    /// にじみの狭い山の指数が広い山の何倍か（狭い山は glowSpread の約 1 / 3 の角で半分に落ちる）。
+    def skySunTightRatio(): Float64 = 8.0
 
     /// 向き dir（長さ 1）の空の色。
     def skyColorToward(dir: Vec3Expr): Vec3Expr =
@@ -378,7 +414,9 @@ pub mod LightModel3d {
         let smooth = ScalarExpr.Sub(ScalarExpr.Num(1.0), roughness);
         let ceiling = Vec3Expr.Max(Vec3Expr.Make(smooth, smooth, smooth), fZero);
         let fresnel = Vec3Expr.Add(fZero, Vec3Expr.Scale(Vec3Expr.Sub(ceiling, fZero), fifthPower(ScalarExpr.Sub(ScalarExpr.Num(1.0), nv))));
-        let sky = Vec3Expr.Let("r", reflectionDirection(), skyColorToward(Vec3Expr.Ref("r")));
+        // WhyNot: 写しで辿らない材質の映り込みに太陽の円盤を足さない — 粗い面の太陽は GGX の鏡面（sunSpecular）が受け持ち、足すと太陽を使わない場面の材質の字まで変わる。
+        let reflectedSky = if (v#screenReflections) withSkySunToward(Vec3Expr.Ref("r"), skyColorToward(Vec3Expr.Ref("r"))) else skyColorToward(Vec3Expr.Ref("r"));
+        let sky = Vec3Expr.Let("r", reflectionDirection(), reflectedSky);
         let environment = Vec3Expr.Select(Cond.Greater(ScalarExpr.In(ScalarInput.EnvironmentOn), ScalarExpr.Num(0.0)), Vec3Expr.In(Vec3Input.EnvironmentColor), sky);
         let seen = if (v#screenReflections) Vec3Expr.Add(Vec3Expr.Mul(environment, Vec3Expr.In(Vec3Input.ScreenReflectionKeep)), Vec3Expr.In(Vec3Input.ScreenReflectionColor)) else environment;
         Vec3Expr.Mul(seen, fresnel)
@@ -511,6 +549,33 @@ pub mod LightModel3d {
                 let h = scene#environment#hemisphere;
                 let c = { r = a#r + h, g = a#g + h, b = a#b + h };
                 { zenith = c, horizon = c, ground = c, curve = 1.0 }
+        }
+
+    /// 空の太陽の値（SkySunDirection・SkySunDisk・SkySunGlow・SkySunInnerCos・SkySunOuterCos・SkySunGlowPower に入れる値）。
+    /// toSun = 太陽への向き（長さ 1）・disk と glow = 線形の量の色・glowPower = にじみの広い山の指数（0 なら描かない）。
+    pub type alias SkySunValues = { toSun = Vec3.Vec3, disk = Color, glow = Color, innerCos = Float64, outerCos = Float64, glowPower = Float64 }
+
+    /// 空 sky の太陽の値（空が無い・太陽が無い・向きの長さが 0・円盤もにじみも 0 以下なら描かない値）。GL・WebGPU の uniform と CPU の描き手の引数は、この値を同じに入れる。
+    /// 円盤の縁は半径の ±15% でなめらかにつなぐ。にじみの指数 P は cos(glowSpread)^P = 1 / 2 になる数（glowSpread は 0.1〜89 度に丸める）。
+    pub def skySunValuesOf(sky: Option[Scene3d.Sky3d]): SkySunValues =
+        let off = { toSun = Vec3.zero(), disk = { r = 0.0, g = 0.0, b = 0.0 }, glow = { r = 0.0, g = 0.0, b = 0.0 }, innerCos = 1.0, outerCos = 1.0, glowPower = 0.0 };
+        sky |> Option.flatMap(s -> Scene3d.skyFieldsOf(s)#sun) |> Option.map(skySunValuesFrom(off)) |> Option.getWithDefault(off)
+
+    def skySunValuesFrom(off: SkySunValues, sun: Scene3d.SkySun): SkySunValues =
+        let len = Vec3.length(sun#direction);
+        let intensity = Float64.max(0.0, sun#intensity);
+        let glow = Float64.max(0.0, sun#glow);
+        if (not (len > 1.0e-12) or (intensity <= 0.0 and glow <= 0.0)) off
+        else {
+            let toRadians = (deg: Float64) -> deg * pi() / 180.0;
+            let radius = toRadians(Num.clamp(0.0, 179.0, sun#angularDiameter)) * 0.5;
+            let innerCos = Num.cos(radius * 0.85);
+            let outerCos = Float64.min(Num.cos(radius * 1.15), innerCos - 1.0e-4);
+            let spread = toRadians(Num.clamp(0.1, 89.0, sun#glowSpread));
+            let linear = Texture3d.srgbToLinearColor(sun#color);
+            let scaled = (k: Float64) -> { r = linear#r * k, g = linear#g * k, b = linear#b * k };
+            { toSun = Vec3.mul(sun#direction, -1.0 / len), disk = scaled(intensity), glow = scaled(glow),
+              innerCos = innerCos, outerCos = outerCos, glowPower = Num.log(0.5) / Num.log(Num.cos(spread)) }
         }
 
     /// lightmap から読んだ値を、光の足し算に入れる線形の量へ。

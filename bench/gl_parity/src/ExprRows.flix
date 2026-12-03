@@ -671,7 +671,7 @@ mod ExprRows {
                                                         if (s#lightmapSrgb) 1.0 else 0.0, s#lightmapIntensity, 0.0, 1.0, 1.0, 1.0, 1.0)
             case TreeRow.Fog => SoftRaster3dLight.fogAt(p#x, p#y, p#z, s#eye#x, s#eye#y, s#eye#z, e#x, e#y, e#z, s#fogColor#x, s#fogColor#y, s#fogColor#z, s#fogNear, s#fogFar)
             case TreeRow.Sky => SoftRaster3dLight.skyAt(e#x, e#y, e#z, s#zenith#x, s#zenith#y, s#zenith#z, s#horizon#x, s#horizon#y, s#horizon#z,
-                                              s#ground#x, s#ground#y, s#ground#z, s#curve)
+                                              s#ground#x, s#ground#y, s#ground#z, s#curve, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0)
         }
 
     /// 光の組 s で、点 p が range の端か cone の縁の近くにあるか（光の行で外す組）。
@@ -847,7 +847,7 @@ mod ExprRows {
                 else Some(relDiff(rgbAt(values, i), SoftRaster3dLight.pbrAt(points, spots, None, Vector.repeat(Scene3d.maxPointLights(), 1.0), px, py, pz, nx, ny, nz, ax, ay, az, lx, ly, lz,
                                                                       metallic, roughness, 0.0, s#eye#x, s#eye#y, s#eye#z,
                                                                       s#zenith#x, s#zenith#y, s#zenith#z, s#horizon#x, s#horizon#y, s#horizon#z,
-                                                                      s#ground#x, s#ground#y, s#ground#z, s#curve, 0.0, 0.0, 0.0, 0.0,
+                                                                      s#ground#x, s#ground#y, s#ground#z, s#curve, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0,
                                                                       0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)))
             })
         }))
@@ -891,7 +891,7 @@ mod ExprRows {
             SoftRaster3dLight.pbrAt(LightModel3d.packPointLights(s#points), LightModel3d.packSpotLights(s#spots), None, Vector.repeat(Scene3d.maxPointLights(), 1.0), px, py, pz, nx, ny, nz, ax, ay, az, lx, ly, lz,
                                     metallic, roughness, 0.0, s#eye#x, s#eye#y, s#eye#z,
                                     s#zenith#x, s#zenith#y, s#zenith#z, s#horizon#x, s#horizon#y, s#horizon#z,
-                                    s#ground#x, s#ground#y, s#ground#z, s#curve, 0.0, 0.0, 0.0, 0.0, tx, ty, tz, cr, cg, cb, sunLit, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+                                    s#ground#x, s#ground#y, s#ground#z, s#curve, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, tx, ty, tz, cr, cg, cb, sunLit, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
         };
         let probes = List.zip(inputs#pbr, List.zip(inputs#pbrLight, inputs#sun#litValues));
         let outcome = outcomeOf(cases |> List.flatMap(d -> {

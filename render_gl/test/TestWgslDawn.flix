@@ -304,7 +304,6 @@ mod TestWgslDawn {
 
     /// 3D の光の式の関数（材質の frag に入らない空の式を含む）を、場面の宣言と一緒に組む。
     def sceneFunctions(): List[(String, String)] =
-        let head = Render3dWgsl.sceneDeclarations() + Render3dWgsl.lightSource();
         ("frag lit", Render3dWgsl.litFragmentSource()) ::
         ("frag lit +ps", Render3dWgsl.litFragmentSourceFor({ pointShadows = true, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false })) ::
         ("frag lit +pu", Render3dWgsl.litFragmentSourceFor({ pointShadows = false, physicalUnits = true, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false })) ::
@@ -344,7 +343,7 @@ mod TestWgslDawn {
         ("vertex billboard", Render3dWgsl.billboardVertexSource()) ::
         ("vertex billboard row right", Render3dWgsl.billboardRowRightVertexSource()) ::
         ("frag billboard", Render3dWgsl.billboardFragmentSource()) ::
-        ("sky", head + Render3dWgsl.skyLightSource() +
+        ("sky", Render3dWgsl.sceneDeclarationsFor(true) + Render3dWgsl.lightSource() + Render3dWgsl.skyLightSource() +
                 "@fragment fn fs_main(@location(0) d: vec3f) -> @location(0) vec4f { return vec4f(skyAt(d), 1.0); }\n") :: Nil
 
     /// 3D の frag・光の式・手書きの面の WGSL の全部（materialFragments ::: sceneFunctions ::: builtinSurfaces）を JVM の中で 1 回だけ組んだ物。
