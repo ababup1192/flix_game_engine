@@ -1,2 +1,2 @@
-OK: Makefile / templates / agents-pack の参照は全て実在します
+OK: Makefile / templates / agents-pack の参照は全て実在し、配る文書が指す docs は配る一式に入っています
 [exit=0]
