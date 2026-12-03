@@ -432,6 +432,7 @@ pub mod Render3d.WebGpuRenderer {
     //   - 奥行きの場面は半分の解像度などで描かれ、いつもの道はその解像度で形をラスタライズするが、こちらは色の場面の全解像度の深度を最も近い画素で読む
     //   - 色の場面が標本つき（MSAA）なら深度は標本 0 だけを読む
     //   - 距離を深度の絵（depth24 など）の値から戻すので、frag で world から測る距離と精度が違う
+    // 射影のレンズシフト（Camera3d.lensShift・行列の [2][0]・[2][1]）は距離を戻す式に入れる（OpaqueCopyPass.shiftedDistanceOf）。
     //
     // WhyNot: pub の口（「この場面の奥行きは主の場面から」の宣言）を足さない — 同じ場面かを参照と世代で推し量り、外れたら
     //   いつもの道で描くだけで、絵も速さも前と同じに戻る。推し量りが外れる場面:
@@ -632,6 +633,7 @@ pub mod Render3d.WebGpuRenderer {
         }
 
     /// 色の場面 scene を target へ描いたと控える（同じコマの奥行きの書き出しが深度を読む・depthFromColorAll）。
+    /// proj はレンズシフトの [2][0]・[2][1] も持つ（距離を戻す式がシフトを入れないと、手前が暗く奥が明るい灰色になる）。
     def noteDrawnColor(r: Renderer, target: SceneTarget, scene: Scene3d.Scene3dCmd): Unit \ IO =
         match scene#output {
             case Scene3d.Output.Depth(_) => ()
@@ -639,7 +641,7 @@ pub mod Render3d.WebGpuRenderer {
                 let RendererData.RendererData({gen = genHolder | _}) = r;
                 let {screen = screen | _} = storesOf(r);
                 let m = Render3d.matrixArray(Camera3d.projectionMatrix(scene#camera, Scene3d.aspectOf(scene)));
-                let proj = (Array.get(0, m), Array.get(5, m), Array.get(10, m), Array.get(14, m));
+                let proj = (Array.get(0, m), Array.get(5, m), Array.get(10, m), Array.get(14, m), Array.get(8, m), Array.get(9, m));
                 Render3d.WebGpuScreenPasses.noteDrawnColor(screen, { gen = Array.get(0, genHolder), keys = Render3d.WebGpuScreenPasses.sceneKeysOf(scene),
                     width = target#width, height = target#height, color = target#color, depth = target#depth, multisampled = target#samples > 1, proj = proj,
                     shape = Render3d.WebGpuScreenPasses.psxShapeOf(scene) })

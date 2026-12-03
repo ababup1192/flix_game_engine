@@ -43,10 +43,10 @@ pub mod Render3d.WebGpuScreenPasses {
 
     /// このコマに描いた色の場面 1 つの控え（同じ場面の奥行きの書き出しを、その深度から作る・Render3d.WebGpuRenderer.depthFromColorAll）。
     /// gen = 描いたコマの世代・keys = 場面の instances・groups・billboards・multiMeshes・camera の値（参照で比べる）・
-    /// color と depth = 描き先の 1 標本の色と深度（標本つきなら深度は標本つき）・proj = 射影の行列の [0][0]・[1][1]・[2][2]・[3][2]（列優先の 0・5・10・14）・
+    /// color と depth = 描き先の 1 標本の色と深度（標本つきなら深度は標本つき）・proj = 射影の行列の [0][0]・[1][1]・[2][2]・[3][2]・[2][0]・[2][1]（列優先の 0・5・10・14・8・9。後の 2 つはレンズシフト）・
     /// shape = 形を変える PS1 風の値（psxShapeOf。頂点の丸めと uv のゆがみ。cutout の抜け方も変わる）。
     pub type alias DrawnColor = { gen = Int64, keys = Vector[Object], width = Int32, height = Int32, color = Texture, depth = Texture,
-                                  multisampled = Bool, proj = (Float32, Float32, Float32, Float32), shape = (Float64, Float64) }
+                                  multisampled = Bool, proj = (Float32, Float32, Float32, Float32, Float32, Float32), shape = (Float64, Float64) }
 
     /// 場面の形を変える PS1 風の値（vertexSnap・affineTextureMapping）。
     // WhyNot: psx の値を参照で比べない — 奥行きの書き出しの場面は psx を持ち越さない時に既定の値を別に作るので、色の場面も既定でも参照が違う。
@@ -361,11 +361,12 @@ pub mod Render3d.WebGpuScreenPasses {
                         Ref.put(Map.insert(key, b, Ref.get(sp#depthValues)), sp#depthValues);
                         b
                 };
-                let (p0, p5, p10, p14) = d#proj;
+                let (p0, p5, p10, p14, p8, p9) = d#proj;
                 let data = sp#cpu;
                 discard data.putFloat(0, p0).putFloat(4, p5).putFloat(8, p10).putFloat(12, p14);
                 discard data.putFloat(16, 0.0f32).putFloat(20, 0.0f32).putFloat(24, Int32.toFloat32(ow)).putFloat(28, Int32.toFloat32(oh));
                 discard data.putFloat(32, RenderUtil.f32(near)).putFloat(36, RenderUtil.f32(range)).putFloat(40, Int32.toFloat32(d#width)).putFloat(44, Int32.toFloat32(d#height));
+                discard data.putFloat(48, p8).putFloat(52, p9).putFloat(56, 0.0f32).putFloat(60, 0.0f32);
                 sp#gpu.writeBuffer(buffer, 0i64, data, 0, bytes);
                 let desc = new BindGroupDesc("fge scene3d depth from buffer", copyLayoutOf(sp, d#multisampled));
                 discard desc.buffer(0, buffer, 0i64, Int32.toInt64(bytes)).textureView(1, d#color.defaultView()).textureView(2, d#depth.defaultView());

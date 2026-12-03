@@ -55,6 +55,15 @@ pub mod Render3d.OpaqueCopyPass {
         let view = vec3Of(div(mul(ndcX, reach), x(params())), div(mul(ndcY, reach), y(params())), zv);
         ternary(ge(d, f("1.0")), f(Render3d.ScreenPasses.floatText(emptyDistance())), length(view))
 
+    /// distanceOf のレンズシフトつきの版（sx・sy = 射影の行列の [2][0]・[2][1]。シフトの無いカメラは 0 で distanceOf と同じ）。
+    def shiftedDistanceOf(p: Expr[IVec2], d: Expr[Float], sx: Expr[Float], sy: Expr[Float]): Expr[Float] =
+        let ndcX = add(sub(mul(div(add(toFloat(x(p)), f("0.5")), z(frame())), f("2.0")), f("1.0")), sx);
+        let ndcY = add(sub(f("1.0"), mul(div(add(toFloat(y(p)), f("0.5")), w(frame())), f("2.0"))), sy);
+        let zv = neg(div(w(params()), add(sub(mul(d, f("2.0")), f("1.0")), z(params()))));
+        let reach = neg(zv);
+        let view = vec3Of(div(mul(ndcX, reach), x(params())), div(mul(ndcY, reach), y(params())), zv);
+        ternary(ge(d, f("1.0")), f(Render3d.ScreenPasses.floatText(emptyDistance())), length(view))
+
     /// 画素 p の読む絵の画素（GL の行の数え方: 行 0 が下）。
     def texelOf(p: Expr[IVec2]): Expr[IVec2] =
         ivec2Of(add(toInt(x(frame())), x(p)), sub(sub(add(toInt(y(frame())), toInt(w(frame()))), ShaderAst.i(1)), y(p)))
@@ -65,13 +74,13 @@ pub mod Render3d.OpaqueCopyPass {
     pub def depthWgslBindings(multisampled: Bool): Definition =
         let depthTy = if (multisampled) "texture_depth_multisampled_2d" else "texture_depth_2d";
         Render3dShaders.wgslDeclarations("copy_bindings",
-            "struct CopyValues { params: vec4f, frame: vec4f, range: vec4f };\n" +
+            "struct CopyValues { params: vec4f, frame: vec4f, range: vec4f, shift: vec4f };\n" +
             "@group(0) @binding(0) var<uniform> cp: CopyValues;\n" +
             "@group(0) @binding(1) var uCopyColor: texture_2d<f32>;\n" +
             "@group(0) @binding(2) var uCopyDepth: ${depthTy};\n")
 
-    /// depthWgslBindings の値のバイト数（vec4 が 3 つ）。
-    pub def depthValueBytes(): Int32 = 3 * 16
+    /// depthWgslBindings の値のバイト数（vec4 が 4 つ。shift.xy = 射影の行列の [2][0]・[2][1]（レンズシフト））。
+    pub def depthValueBytes(): Int32 = 4 * 16
 
     /// 色の場面の深度から、Output.Depth の灰色（目からの距離で near が黒・near + range が白・奥に何も無い画素は白）を出す frag の入口（WGSL だけ）。
     pub def depthFragment(multisampled: Bool, bindings: List[Definition]): ShaderAst.FragmentEntry =
@@ -85,7 +94,8 @@ pub mod Render3d.OpaqueCopyPass {
         let depth = if (multisampled) ShaderAst.targetDepthTexelMs(uniform(DepthTexMs.DepthTexMs, texRef(depthName(), ShaderAst.Ty.DepthTexture2dMs)), texel)
                     else ShaderAst.targetDepthTexel(uniform(DepthTex.DepthTex, texRef(depthName(), ShaderAst.Ty.DepthTexture2d)), texel);
         let (declD, d) = let_("d", depth);
-        let gray = ShaderAst.clamp(div(sub(distanceOf(at, d), x(range)), y(range)), f("0.0"), f("1.0"));
+        let shift = uniform(Vec4.Vec4, vec4Ref("uCopyShift", "shift"));
+        let gray = ShaderAst.clamp(div(sub(shiftedDistanceOf(at, d, x(shift), y(shift)), x(range)), y(range)), f("0.0"), f("1.0"));
         let (declG, g) = let_("g", gray);
         let body = declP :: declT :: declD :: declG :: ShaderAst.emit(ShaderAst.vec4Of(g, g, g, f("1.0"))) :: Nil;
         { inputName = "CopyIn", declarations = bindings, inputs = Nil, body = body, writesColor = true }
