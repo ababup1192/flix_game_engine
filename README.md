@@ -10,6 +10,13 @@
 </p>
 
 <p align="center">
+  <a href="https://ababup1192.itch.io/flyflyfly"><img src="docs/gallery/flyflyfly.webp" alt="Fly!Fly!Fly! — a 3D game made with Flix_GE" width="380"></a>
+  <a href="https://flixge.dev/play/hd2d/"><img src="docs/gallery/hd2d_town.webp" alt="HD-2D town starter made with Flix_GE" width="360"></a>
+  <br>
+  <sub><a href="https://ababup1192.itch.io/flyflyfly">Fly!Fly!Fly!</a> (3D, play on itch.io) · <a href="https://flixge.dev/play/hd2d/">HD-2D town</a> (play in your browser)</sub>
+</p>
+
+<p align="center">
   <b>English</b> · <a href="#flix-game-engine-日本語">日本語</a>
 </p>
 
