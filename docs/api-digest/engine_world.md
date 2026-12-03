@@ -2114,7 +2114,7 @@
 - 奥行きのぼかし。ぼかしに使う奥行きの絵は、View が返す絵の中の 3D の場面から PostStack が作る（ゲームが場面を 2 回組まない）。
   `pub enum DepthOfField { case Physical({ focusDistance = Float64, fStop = Float64 }) case DepthBand({ focusDistance = Float64, range = Float64, band = Float64, soft = Float64, blur = Float64 }) }`
 - 重さと細かさの段。読む点の数と描き先の大きさだけを変え、値の意味は変えない。
-  `pub enum Quality { case Auto case Low case Medium case High case Fixed({ bloomTaps = Int32, bloomScale = Float64, blurTaps = Int32 }) }`
+  `pub enum Quality { case Auto case Low case Medium case High case Fixed({ bloomScale = Float64, blurTaps = Int32 }) }`
 - 画面の歪み（Distortion）を掛ける範囲。
   `pub enum DistortionMask { case Full case BottomBand({ top = Float64, soft = Float64 }) case Texture(String) }`
 - 画面の歪み（熱のゆらぎ・水の中・魔法）。時間で流れる揺らぎの模様（向きと長さの違う波を重ねた物）で、場面の絵を読む位置をずらす。

@@ -23,7 +23,8 @@
   +0.4 では中間の明るさが持ち上がって白っぽくなる（0.3 → 0.55）。`docs/shader-doc.md` の目安は −0.6 前後（0.3 → 0.3）。
   **下の表の場面は −0.6 〜 +0.1 で、+0.4 を使う場面は 1 つも無い。** 白の点はどの場面も 4.0（`PostProcess.defaultWhitePoint()` と同じ）。
 - **bloom のしきいは HDR の目盛り**（1 を超える所が光る所）。HDR でない 8bit の Pass で組む時は 0..1 の目盛りになる。
-- bloom とぼかしの半径は画面の高さに対する割合（uv）。taps は読む点の数（`ShaderDoc.blurTaps`・64 まで）。
+- ぼかし（奥行きのぼかし）の半径は画面の高さに対する割合（uv）。taps は読む点の数（`ShaderDoc.blurTaps`・64 まで）。
+- PostStack の bloom は 13 点で半分ずつ窓の 1 / 256 まで縮め、テントで広げて戻す（Jimenez 2014）。size は半径でなく、深い段をどれだけ混ぜるか（URP の Scatter）。下の表の半径と taps は読んだ場面の値で、PostStack の size にはそのまま使える。
 - 1 を超える明るさ（光る看板・炎・窓）は Spec の emission に書かず `Scene3d.withEmissionIntensity(k, m)` で渡す。
 
 ## 見た目の名前 → 値の組
@@ -140,10 +141,10 @@ let images = specs |> List.foldLeft((done, p) -> Map.insert(p#name, HeadlessRend
 Map.get("bright", images) |> Option.forEach(img -> Filmstrip.renderFrame(SoftRaster.toArgbImage(img), "debug/pass_bright.png"))
 ```
 
-- `PostStack` で組んだ後がけは `PostStack.withDebugView(PostStack.DebugView.Bloom)`（`Scene`・`Depth` も）で途中の絵をそのまま画面に出せる。Pass の名前は `ps_scene`・`ps_depth`・`ps_bright`・`ps_bloomB`・`ps_post`。
+- `PostStack` で組んだ後がけは `PostStack.withDebugView(PostStack.DebugView.Bloom)`（`Scene`・`Depth` も）で途中の絵をそのまま画面に出せる。Pass の名前は `ps_scene`・`ps_depth`・`ps_bright`・`ps_bloom_down1`〜・`ps_bloom_up0`（にじみの出来上がり）・`ps_post`。
 - 前の Pass を読まない Pass（`scene`・`depth`）だけなら `HeadlessRender.renderPassImage(cfg, p, None)` で足りる。全部まとめては `HeadlessRender.passImagesOf`。
 - `SoftRaster.toArgbImage` は HDR の絵を 0..1 に切って 8bit にする。**`scene` の絵で真っ白な所が、tonemap の前に 1 を超えている所**。
-- 見る順: `scene`（光と material）→ `bright`（何が光る物として残ったか）→ `bloomB`（にじみの広さ）→ `post`（露出と色の仕上げ）。
+- 見る順: `scene`（光と material）→ `bright`（何が光る物として残ったか）→ `bloom_up0`（にじみの広さ）→ `post`（露出と色の仕上げ）。
 - **奥行き**: 場面の `output` を `Scene3d.Output.Depth({ near, range })` にする（near で黒・near + range で白・空は白・半透明の物は出ない）。
 - **光だけ・material だけ**を出す API は無い。回り道（試していない）: material だけ = 光を全部外し（`pointLights`・`spotLights` を空・`directionalLight = None`）、
   ambient を白・hemisphere 0・かすみなしで描く。光だけ = 全部の物を白い 1 色の material に差し替えて描く。
