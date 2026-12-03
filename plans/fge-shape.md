@@ -201,3 +201,15 @@
 - 中くらいの部品（建物・自然）はどのお題でも使われなかった → 2 節の部品に「小物・機械」の段を足し、6 節の 3・5・6a で作る。
 - 書けなかった物: 歯の形と肉抜き（凹み・穴の部品が無い）・チェーンの噛み合い（巻く道が無い）・猫の毛並みと一続きの表面（細分化・スカルプトが無い）・布の物理・文字・曲がった柄（道に沿って断面を変える部品が無い）。
 - 有機的な形（4 点台）はデータの部品で追わない。外で作った glb を読む逃げ道（6 節の「外の glb を読む逃げ道」）に任せる。
+
+## 12. H0 の結果（2026-12-04）
+
+- `bin/fge shape [--check] [--expand] [--no-render] [--out] [--report-dir] <file|dir>`（go/cmd_shape.go・go/internal/shape/）。台本 go/internal/shape/build.py（1,451 行・1 関数 60 行以下・`except` なし）と schema の写しを go:embed。写しが docs/shape.schema.json とずれると go test が止める。
+- 既定値・下限・選べる値は schema 1 つから引く: Go が検査して埋め、台本も同じ schema を読んで、中くらいの部品が中で作った細かい部品の欄を埋める（値を 2 回書かない）。height × 0.05 のように他の欄から決まる既定だけ台本に残し、schema の description に書いた。
+- 誤りのある部品は Go が除き、残りを組む（`parts[1].radius: 数 にする: "big"`）。
+- 大きい部品（manor・pier・suspension_bridge・island）は台本から外した（1 節の決めのとおり見本の JSON にする）。
+- 試しから直した所: extrude の axis が部品を倒す axis と二重に効き、arch_window のガラスが寝ていた・中くらいの部品の material と axis が読まれていなかった・area の rect が島と avoid で効かなかった。
+- 試しの 10 題（tasks/mid 5 題・tasks2/r2 5 題）は試しの台本と同じノード名の一覧・頂点の数・当たりの名前。境界の箱は house だけ 1.5 m 違い、寝たガラスがはみ出していた分（直した軸を戻すと一致した）。組む時間は 1 題 2.2〜4.2 秒（4 方向の撮りを含む・10 題で 27 秒）。
+- engine の読み: shape_box.col.glb を Gltf の読みで開き `nodesWithPrefix("COL_")` が当たり 2 つを返す（engine/test/TestGltfNodes.flix）。見える glb（house の 12 ノード）も読めるのを一度だけ確かめた。
+- gltfpack の後の asset.extras: 手元に gltfpack が無く（ダウンロードしない）確かめていない。shape-stale は report.json の `fgeShape` を正にし、glb の extras は補いにする（H3 で決める）。
+- 残した穴: `--expand` はファイル全体を開く（部品の場所を名指す形は H1）・`--stats` は H4・forbid と shape-stale と guide は H3（下書きは plans/fge-shape-guide-draft.md）・名前の既定色は台本に残っている。
