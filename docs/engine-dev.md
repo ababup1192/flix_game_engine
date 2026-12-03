@@ -25,14 +25,16 @@
 
 | したいこと | 打ちそうになる形 | 代わりに打つ |
 |---|---|---|
-| 名前の一部から宣言を探す | `grep -rn "def foo"` / `"enum Foo"` | `bin/fge refactor search <語>` |
-| 関数・型の本文だけを読む | `grep -n -A30 "def foo"`・`sed -n 120,180p X.flix` | `bin/fge refactor show <Mod.名前>` |
+| 名前の一部から宣言を探す | `grep -rn "def foo"` | `bin/fge refactor search <語>` |
+| 関数・型の本文だけを読む | `cat X.flix`・Read（範囲なし）・`sed -n 120,180p X.flix`・`head -n 200 X.flix` | `bin/fge refactor show <Mod.名前>` |
+| ファイルの宣言の一覧（目次）を見る | `cat X.flix`・`grep -n "def " X.flix` | `bin/fge refactor outline <ファイル>` |
+| 直す前に周り（本文・呼び手・呼ぶ先・型）を 1 回で見る | `cat` と `grep` を何度も | `bin/fge refactor context <Mod.名前>`（呼ぶ先の木は `trace`） |
 | 使う所・呼び手を全部（直す所の洗い出し） | `grep -rn "foo("`・`grep -rn "Mod.foo"` | `bin/fge refactor usages <Mod.名前> [--callers]` |
 | record の欄を読む・書く所 | `grep -rn "press ="`・`grep -rn "#press"` | `bin/fge refactor usages --label <欄> [--receiver <型>] [--read\|--write]` |
 | 型を record のパターンで分解している所を欄を問わず全部 | `grep -rn "\| _ } = state"` | `bin/fge refactor usages --receiver <型> --what pattern` |
 | 使われていない pub | （grep では探せない） | `bin/fge refactor usages --unused` |
 | 本文の中の直す行の番号 | `grep -n`・`sed -n 120,180p` | `bin/fge refactor show <Mod.名前> --numbered` |
-| 別の担当が書き換え中で索引を作れない・待てない時に宣言を引く | `grep -rn "def foo"` | `search`・`show`・`outline` に `--cached`（java を起こさない。直したファイルの答えに目印） |
+| 別の担当が書き換え中で索引を作れない・待てない時に宣言を引く | `grep -rn "def foo"` | `search`・`show`・`outline` に `--cached` |
 
 grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を落とす。grep のままで良いのは文字列・文書（.md）・JSON の値・Makefile と設定だけ。
 

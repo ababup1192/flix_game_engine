@@ -15,7 +15,7 @@ description: "まだコードに繋がっていない Doc(JSON) を loader（def
 2. 同じ形で新しい loader を書く。`<種類>.schema.json` が無ければ書き、
    `project.json` の `editor.resources[]` に宣言する。
    Doc 本体には必ず `version` を入れる（無いと `bin/fge doc-shape` が止める）。
-   schema は Studio の **sections 方言**で書く（engine リポの `docs/doc-conventions.md`
+   schema は **sections 方言**で書く（engine リポの `docs/doc-conventions.md`
    「スキーマの書き方」）。
 3. Doc を `Res`（`<ゲーム>/src/Res.flix`）の欄にし、`with*` を足す。保存即反映は `Controls.docTable` に
    `Resources.reloadRow(id, path, reload, settle)` の行を 1 つ足す（World に収め直す物が無ければ settle は `(_, w) -> w`）。

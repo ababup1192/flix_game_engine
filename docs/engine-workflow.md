@@ -34,6 +34,7 @@ Maven へ取りに行く**ので、flix は `bin/flix`・`bin/fge`・make から
 - 音の付け方（効果音づくり・鳴らす配線・音の下限チェックリスト・外から持ってくる BGM と効果音のフリー素材の候補（ノベル・RPG・ファミコン風）と規約）: [docs/audio.md](audio.md)
 - 時計（遊び・物語・実時間を型で分ける・ポーズ・ヒットストップ・止まる誤りと止まらない誤り）: [docs/clock.md](clock.md)
 - セーブの後方互換（id で持つ・欄は既定値で読む・版と書き換え・見本のテスト・控え・未来の版・フラグ 1 つで潰さない）: [docs/save-compat.md](save-compat.md)
+- 昔の設計書（今の実装の説明ではない・経緯を調べる時だけ）: [docs/archive/design-retained-static-geometry.md](archive/design-retained-static-geometry.md)（静的ジオメトリの retained 化）
 
 ## スキル
 
