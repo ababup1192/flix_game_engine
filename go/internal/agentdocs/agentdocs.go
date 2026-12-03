@@ -20,17 +20,40 @@ import (
 )
 
 // Section は早見表の節 1 つ。Always は分野によらず載せる節、OnRequest は topics に名前を書いた時だけ載せる節。
+// Split は共通の節を分けて出来た節（agents-pack/guide/ の中）で、全部の形（ModeFull）では共通と同じに必ず載せる。
+// Topic は節を持つ分野の名前（空なら ID）。3d-material のように 1 つの分野を複数の節に分けた時に使う。
 type Section struct {
 	ID        string
 	Heading   string
 	Always    bool
 	OnRequest bool
+	Split     bool
+	Topic     string
+}
+
+// Owner は節を持つ分野（topics の名前）。
+func (s Section) Owner() string {
+	if s.Topic != "" {
+		return s.Topic
+	}
+	return s.ID
 }
 
 // Sections は早見表の節の決まった一覧（AGENTS.core.md の `### <Heading>` と同じ並び）。
 var Sections = []Section{
 	{ID: "core", Heading: "共通", Always: true},
+	// 共通を分けて出来た節（plans/agent-docs-diet.md の 2.3）。共通の核には毎回の 10 行ほどだけが残る。
+	{ID: "ui", Heading: "重なり・UI・字の窓", Split: true},
+	{ID: "look2d", Heading: "2D の絵の道具・後がけ", Split: true},
+	{ID: "time-audio", Heading: "時刻表・時計・音", Split: true},
+	{ID: "input-platform", Heading: "入力・窓・機種", Split: true},
+	{ID: "test-flow", Heading: "テスト・flow・記録と再生・セーブ", Split: true},
+	{ID: "perf2d", Heading: "2D の重さ・物理", Split: true},
+	{ID: "talk", Heading: "会話（Yarn）", Split: true},
+	{ID: "check", Heading: "確かめの道具", Split: true},
 	{ID: "3d", Heading: "3D"},
+	{ID: "3d-material", Heading: "3D の材質・水・glb の絵", Topic: "3d"},
+	{ID: "3d-walk", Heading: "3D の一人称・当たり・Ray", Topic: "3d"},
 	// 3D の重さとヒントの行は毎日は引かないので、3d のゲームにも載せず guide 3d-perf で引く（計画の段 3）。
 	{ID: "3d-perf", Heading: "3D の重さ（引いて使う）", OnRequest: true},
 	{ID: "web", Heading: "ブラウザ版"},
@@ -58,6 +81,8 @@ type Choice struct {
 	// Unknown は project.json に書かれた知らない名前（読み飛ばす）。
 	Unknown  []string
 	Detected Detection
+	// Mode は AGENTS.md に載せる早見表の形（ModeIndex・ModeTopic・ModeFull。空は full と同じ）。
+	Mode string
 }
 
 // Has は分野 id を載せるか。
@@ -73,17 +98,40 @@ func (c Choice) Has(id string) bool {
 	return false
 }
 
-// Includes は節を AGENTS.md に載せるか。
+// AGENTS.md に載せる早見表の形（agentDocs.mode・環境変数 FGE_AGENTS_DOC_MODE）。
+//
+//	index … 共通の核だけ載せ、ほかの節は目次（1 節 1 行）にして bin/fge guide で引かせる（既定）
+//	topic … index に、そのゲームの分野の節の行も載せる
+//	full  … 共通を分けた節も含め、前と同じに共通とそのゲームの分野の節を全部載せる
+//
+// 空の Mode は full と同じ（Choose が決めた時だけ index が入る）。guide/ の無い古い engine の core は常に full。
+const (
+	ModeIndex = "index"
+	ModeTopic = "topic"
+	ModeFull  = "full"
+)
+
+// Includes は節を AGENTS.md に本文として載せるか。載せない節は目次の 1 行になる。
 func (c Choice) Includes(s Section) bool {
-	return s.Always || c.Has(s.ID)
+	switch c.Mode {
+	case ModeIndex:
+		return s.Always
+	case ModeTopic:
+		return s.Always || c.Has(s.Owner())
+	}
+	return s.Always || s.Split || c.Has(s.Owner())
 }
 
-// Stamp は AGENTS.md の見出しのコメントに書く字（全部の時は空・見出しを前と 1 字も変えない）。
+// Stamp は AGENTS.md の見出しのコメントに書く字（全部の分野で full の時は空・見出しを前と 1 字も変えない）。
 func (c Choice) Stamp() string {
-	if c.All {
-		return ""
+	var parts []string
+	if !c.All {
+		parts = append(parts, "topics="+strings.Join(c.Topics, ","))
 	}
-	return "topics=" + strings.Join(c.Topics, ",")
+	if c.Mode == ModeIndex || c.Mode == ModeTopic {
+		parts = append(parts, "mode="+c.Mode)
+	}
+	return strings.Join(parts, " ")
 }
 
 // Label は人へ見せる分野の並び。
@@ -141,6 +189,27 @@ func ParseTopicsFlag(s string) ([]string, error) {
 	return out, nil
 }
 
+var (
+	agentDocsBlockRe = regexp.MustCompile(`"agentDocs"\s*:\s*\{([^{}]*)\}`)
+	modeRe           = regexp.MustCompile(`"mode"\s*:\s*"([a-z]*)"`)
+)
+
+// ProjectMode は project.json の agentDocs.mode（無ければ空）。
+func ProjectMode(game string) string {
+	b, err := os.ReadFile(filepath.Join(game, "project.json"))
+	if err != nil {
+		return ""
+	}
+	m := agentDocsBlockRe.FindSubmatch(b)
+	if m == nil {
+		return ""
+	}
+	if mm := modeRe.FindSubmatch(m[1]); mm != nil {
+		return string(mm[1])
+	}
+	return ""
+}
+
 var versionLineRe = regexp.MustCompile(`(?m)^(\s*)"version"\s*:\s*[0-9]+\s*,\s*\n`)
 
 // WithTopics は project.json の字の agentDocs.topics を topics に替える（無ければ "version" の行の次に 1 行足す）。
@@ -150,7 +219,14 @@ func WithTopics(projectJSON string, topics []string) (string, error) {
 	for i, t := range topics {
 		quoted[i] = `"` + t + `"`
 	}
-	value := `"agentDocs": { "topics": [` + strings.Join(quoted, ", ") + `] }`
+	mode := ""
+	if loc := agentDocsWholeRe.FindStringIndex(projectJSON); loc != nil {
+		// 前から書いてある mode は消さない（topics だけを替える）。
+		if mm := modeRe.FindStringSubmatch(projectJSON[loc[0]:loc[1]]); mm != nil {
+			mode = `, "mode": "` + mm[1] + `"`
+		}
+	}
+	value := `"agentDocs": { "topics": [` + strings.Join(quoted, ", ") + `]` + mode + ` }`
 	if loc := agentDocsWholeRe.FindStringIndex(projectJSON); loc != nil {
 		return projectJSON[:loc[0]] + value + projectJSON[loc[1]:], nil
 	}
@@ -166,6 +242,24 @@ var agentDocsWholeRe = regexp.MustCompile(`"agentDocs"\s*:\s*\{[^{}]*\}`)
 
 // Choose は game の分野を決める。engine は雛形の残りを見分けるのに使う（空なら見分けない）。
 func Choose(game, engine string) Choice {
+	c := chooseTopics(game, engine)
+	c.Mode = ChooseMode(game)
+	return c
+}
+
+// ChooseMode は早見表の形を決める。環境変数 FGE_AGENTS_DOC_MODE（agent-eval の比べ用）→ project.json の agentDocs.mode → index。
+// 知らない名前は読み飛ばす。
+func ChooseMode(game string) string {
+	for _, v := range []string{os.Getenv("FGE_AGENTS_DOC_MODE"), ProjectMode(game)} {
+		switch v {
+		case ModeIndex, ModeTopic, ModeFull:
+			return v
+		}
+	}
+	return ModeIndex
+}
+
+func chooseTopics(game, engine string) Choice {
 	det := Detect(game, engine)
 	if given, ok := ProjectTopics(game); ok {
 		c := Choice{Source: "project.json", Detected: det}
