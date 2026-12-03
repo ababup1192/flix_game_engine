@@ -259,3 +259,28 @@ func TestJavaRegexRuleStopsJavaSplit(t *testing.T) {
 		t.Fatalf("1 行目だけ当たるはず: %+v", hits)
 	}
 }
+
+// Blender の Python はゲームのファイルで止め、engine の組み立て台本と試しのデータは止めない。
+func TestGameBlenderPythonRuleStopsGameButNotEngine(t *testing.T) {
+	rules, err := LoadRules(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	only := &Rules{}
+	for _, r := range rules.List {
+		if r.ID == "game-blender-python" {
+			only.List = append(only.List, r)
+		}
+	}
+	src := "import bpy\nfrom bpy import context\n# import bpy は書かない\nimport bmesh\n"
+	got := map[string]int{}
+	for _, p := range []string{"tools/make_house.py", "templates/retro3d-horror-starter/tools/x.py", "go/internal/shape/build.py", "engine/test/data/gen.py", "engine_world/test/gen/a.py", "build/x.py"} {
+		got[p] = len(only.TextHits(p, src))
+	}
+	want := map[string]int{"tools/make_house.py": 2, "templates/retro3d-horror-starter/tools/x.py": 2, "go/internal/shape/build.py": 0, "engine/test/data/gen.py": 0, "engine_world/test/gen/a.py": 0, "build/x.py": 0}
+	for p, n := range want {
+		if got[p] != n {
+			t.Errorf("%s: %d 行, want %d", p, got[p], n)
+		}
+	}
+}

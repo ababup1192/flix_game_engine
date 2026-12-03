@@ -179,6 +179,11 @@
             ]
           },
           {
+            "suffixes": [
+              ".py"
+            ]
+          },
+          {
             "prefixes": [
               "agents-pack/",
               ".claude/skills/",
@@ -383,6 +388,18 @@
         "exceptPrefixes": [
           "go/",
           "testdata/"
+        ]
+      }
+    },
+    {
+      "id": "shape-stale",
+      "sub": "shape-stale",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "suffixes": [
+          ".shape.json",
+          ".glb"
         ]
       }
     },

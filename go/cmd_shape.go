@@ -9,7 +9,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/shape"
 )
 
-const shapeUsage = "使い方: bin/fge shape [--check] [--expand] [--no-render] [--focus <ノード名>]… [--out <glb の置き場>] [--report-dir <絵と report の置き場>] <file.shape.json|dir> …"
+const shapeUsage = "使い方: bin/fge shape [--check] [--expand] [--no-render] [--focus <ノード名>]… [--out <glb の置き場>] [--report-dir <絵と report の置き場>] [<file.shape.json|dir> …]（ゲームの根で引数なしなら assets の下の古い物だけ組む・--check は全部を検査）"
 
 func init() {
 	// WhyNot: engineOnly にしないのは、形の JSON を書いて組むのが配った先のゲームだから。
@@ -24,7 +24,16 @@ func cmdShape(out, errOut *strings.Builder, rest []string, _ bool) int {
 		fmt.Fprintf(errOut, "shape: %v\n%s\n", err, shapeUsage)
 		return 2
 	}
-	n, err := shape.Run(o, out)
+	var n int
+	if len(o.Inputs) == 0 {
+		var stales int
+		n, stales, err = shape.RebuildStale(o.Cwd, o, false, out)
+		if err == nil && stales == 0 {
+			fmt.Fprintln(out, "shape: assets の下の形は全部新しい")
+		}
+	} else {
+		n, err = shape.Run(o, out)
+	}
 	if err != nil {
 		fmt.Fprintf(errOut, "shape: %v\n", err)
 		return 1
@@ -64,8 +73,14 @@ func parseShapeArgs(rest []string) (shape.Options, error) {
 			o.Inputs = append(o.Inputs, a)
 		}
 	}
-	if len(o.Inputs) == 0 {
-		return o, fmt.Errorf("形の JSON かフォルダを渡す")
+	if len(o.Inputs) > 0 {
+		return o, nil
+	}
+	if shapes, _ := shape.GameShapes(cwd); len(shapes) == 0 {
+		return o, fmt.Errorf("形の JSON かフォルダを渡す（ゲームの根の assets の下に *.shape.json が無い）")
+	}
+	if o.CheckOnly || o.Expand || len(o.Focus) > 0 || o.OutDir != "" || o.ReportDir != "" {
+		o.Inputs = []string{"assets"}
 	}
 	return o, nil
 }

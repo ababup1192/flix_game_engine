@@ -104,6 +104,14 @@ func TestDetectCountsEditedStarterFile(t *testing.T) {
 	}
 }
 
+func TestDetectCountsShapeJSONAs3d(t *testing.T) {
+	game := t.TempDir()
+	write(t, filepath.Join(game, "assets", "shapes", "lamp.shape.json"), `{"version": 1, "parts": []}`)
+	if got := topicsOf(Detect(game, "")); !reflect.DeepEqual(got, []string{"3d"}) {
+		t.Errorf("shape.json: %v, want [3d]", got)
+	}
+}
+
 func TestProjectTopicsReadsTokenizedJSON(t *testing.T) {
 	game := t.TempDir()
 	write(t, filepath.Join(game, "project.json"), "{\n  \"version\": 1,\n  \"agentDocs\": { \"topics\": [\"web\", \"3d\", \"vr\"] },\n  \"designWidth\": __W__\n}\n")

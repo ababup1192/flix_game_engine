@@ -3,9 +3,11 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"strings"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/launcher"
+	"github.com/ababup1192/flix_game_engine/go/internal/shape"
 )
 
 // ゲームの根で流す作業（make の run・debug・render・render-all・check・test と、project.json の tasks）。
@@ -78,10 +80,28 @@ func runPlay(debug bool) func(*launcher.Launcher, []string) int {
 			fmt.Fprint(os.Stderr, launchUsage)
 			return 2
 		}
+		if code := rebuildShapes(l.Root); code != 0 {
+			return code
+		}
 		shot := vars["SHOT"]
 		delete(vars, "SHOT")
 		return l.Play(shot, debug, vars)
 	}
+}
+
+// rebuildShapes は起動の前に、JSON か台本が変わった形だけを Blender で組み直す。
+// WhyNot: check と render では組まない — check は速い型検査のままにし、render-all は決まった絵を比べる門で Blender の有無に左右させない。
+func rebuildShapes(root string) int {
+	o := shape.Options{Getenv: os.Getenv, LookPath: exec.LookPath, Cwd: root}
+	n, _, err := shape.RebuildStale(root, o, true, os.Stdout)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "shape: %v\n", err)
+		return 1
+	}
+	if n > 0 {
+		fmt.Fprintf(os.Stderr, "shape: 誤り %d 件（誤りのある部品は組んでいない・起動は続ける）\n", n)
+	}
+	return 0
 }
 
 func runRender(l *launcher.Launcher, args []string) int {

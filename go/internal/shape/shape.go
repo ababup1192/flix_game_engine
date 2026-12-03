@@ -36,11 +36,14 @@ var schemaJSON []byte
 // ExtrasKey は glb の asset.extras と report.json に書く欄の名前。
 const ExtrasKey = "fgeShape"
 
-// Stamp は組んだ時の元を表す 3 つ。
+// Stamp は組んだ時の元を表す 3 つと、組んだ時に飛ばした部品の誤り。
+// WhyNot: 誤りを report.json だけに置かないのは、report.json が build/ の下で git に入らず、
+// clone の後の precommit が「飛ばした部品のある glb」を見分けられなくなるため。
 type Stamp struct {
-	JSON    string `json:"json"`
-	Script  string `json:"script"`
-	Blender string `json:"blender"`
+	JSON    string   `json:"json"`
+	Script  string   `json:"script"`
+	Blender string   `json:"blender"`
+	Errors  []string `json:"errors,omitempty"`
 }
 
 // Options は 1 回の bin/fge shape の決め。
@@ -52,7 +55,7 @@ type Options struct {
 	Expand    bool
 	NoRender  bool
 	Focus     []string // 寄って撮るノードの名前（<名前>.<ノード名>.png）
-	Getenv   func(string) string
+	Getenv    func(string) string
 	LookPath  func(string) (string, error)
 	Cwd       string
 }
@@ -355,12 +358,12 @@ func build(f string, o Options, ck Checked, stamp Stamp, blender string) (Result
 		return res, err
 	}
 	res.Seconds = time.Since(start).Seconds()
-	n, err := finishReport(res, ck)
-	res.Errors = n
+	errs, err := finishReport(&res, ck)
+	res.Errors = len(errs)
 	if err != nil {
 		return res, err
 	}
-	return res, stampGLBs(glbDir, base, stamp)
+	return res, stampGLBs(glbDir, base, res.Stamp)
 }
 
 func runBlender(blender, script, doc, glbDir, reportDir, base, schema string, o Options, logPath string) error {
@@ -394,22 +397,23 @@ func tail(s string, n int) string {
 }
 
 // finishReport は台本の report.json に、検査の誤り・注意と元のハッシュと組んだ秒を足す。
-func finishReport(res Result, ck Checked) (int, error) {
+func finishReport(res *Result, ck Checked) ([]string, error) {
 	raw, err := os.ReadFile(res.Report)
 	if err != nil {
-		return 0, fmt.Errorf("台本が report.json を出さなかった: %w", err)
+		return nil, fmt.Errorf("台本が report.json を出さなかった: %w", err)
 	}
 	var rep map[string]any
 	if err := json.Unmarshal(raw, &rep); err != nil {
-		return 0, err
+		return nil, err
 	}
 	errs := append(issueStrings(ck.Errors), anyStrings(rep["errors"])...)
 	rep["errors"] = errs
+	res.Stamp.Errors = errs
 	rep["warnings"] = append(issueStrings(ck.Warnings), anyStrings(rep["warnings"])...)
 	rep[ExtrasKey] = res.Stamp
 	rep["seconds"] = float64(int(res.Seconds*10)) / 10
 	b, _ := json.MarshalIndent(rep, "", " ")
-	return len(errs), os.WriteFile(res.Report, b, 0o644)
+	return errs, os.WriteFile(res.Report, b, 0o644)
 }
 
 func stampGLBs(glbDir, base string, stamp Stamp) error {

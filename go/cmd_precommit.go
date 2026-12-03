@@ -19,14 +19,15 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/notesrotate"
 	"github.com/ababup1192/flix_game_engine/go/internal/precommit"
 	"github.com/ababup1192/flix_game_engine/go/internal/quadratic"
-	"github.com/ababup1192/flix_game_engine/go/internal/viewperf"
 	"github.com/ababup1192/flix_game_engine/go/internal/recordwrap"
+	"github.com/ababup1192/flix_game_engine/go/internal/shape"
 	"github.com/ababup1192/flix_game_engine/go/internal/sprite"
 	"github.com/ababup1192/flix_game_engine/go/internal/stateshape"
 	"github.com/ababup1192/flix_game_engine/go/internal/uioverflow"
 	"github.com/ababup1192/flix_game_engine/go/internal/valuediscard"
 	"github.com/ababup1192/flix_game_engine/go/internal/verbnames"
 	"github.com/ababup1192/flix_game_engine/go/internal/view"
+	"github.com/ababup1192/flix_game_engine/go/internal/viewperf"
 	"github.com/ababup1192/flix_game_engine/go/internal/yarn"
 	"github.com/ababup1192/flix_game_engine/go/internal/ztable"
 )
@@ -103,6 +104,9 @@ func cmdPrecommit(out, errOut *strings.Builder, rest []string, _ bool) int {
 				}
 			}
 			return cmdWebCheck(o, e, paths, false)
+		},
+		"shape-stale": func(o, _ *strings.Builder, args []string) int {
+			return shape.StaleGate(o, abs, args)
 		},
 		"anim": func(o, e *strings.Builder, args []string) int {
 			code, err := anim.Run(o, abs, args)
