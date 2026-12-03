@@ -3,13 +3,16 @@
 src/TitleView.flix: 描画がほぼ矩形と円だけです（矩形系 6 / 全体 6）— box が 4 回、circleAt が 2 回。空・水面→vgrad/gradPolygon、パネル→outline+rounded、キャラ・物→PxSprite+PxShade、面の質感→shader.json
 
 絵の下限 5 性質を満たせていません。空・水面→vgrad/gradPolygon、パネル→outline+rounded、キャラ・物→PxSprite+PxShade、面の質感→shader.json （決まりは .claude/rules/drawing.md・部品は engine の docs/art-ref/visual-dict/reference.md）
-[lint-fallback] OK (bug! 0 件を検査 / 除外 15 件)
+[lint-fallback] OK (bug! 0 件を検査 / 除外 34 件)
 [lint-z-table] OK (パッケージ 1 / z を数で決める行 0 / 除外 0 件)
-[lint-forbid] OK (1 ファイル / 規則 9 / 除外 0)
-[lint-quadratic] OK (除外 1 件)
+[lint-forbid] OK (1 ファイル / 規則 58 / 除外 13)
+[lint-quadratic] OK (除外 9 件)
+[lint-view-perf] OK (止める当たり 0 件・除外 0 件)
+[lint-hoist] OK (除外 6 件)
 [lint-record-wrap] OK (展開した大きさ 16 以上の欄なし・World の一番上の欄 16 以下・Doc と描く元なし / 除外で黙らせた 0 件)
 [lint-verb-names] OK (1 ファイル / 除外 3 件)
-[lint-state-shape] OK (1 ファイル / 名指しの enum 0 / 歯止め 3 / 除外 0)
+[lint-state-shape] OK (1 ファイル / 名指しの enum 0 / 歯止め 0 / 除外 0)
+[doc-refs] 文書 0 本・.flix のコメント 1 本・名前 0・パス 0 を確かめた（宣言 8・字の索引（src・engine/src の宣言）） OK
 [lint-jargon] OK (34 語で検査)
 [pre-commit] make check-docs-sync が無いので配線検査は飛ばします
 [pre-commit] 止めました。上の文を読んで直してから再コミット

@@ -1,4 +1,5 @@
 agents-pack/AGENTS.core.md: docs/gone-missing.md が engine に実在しません
+agents-pack/AGENTS.core.md: docs/gone-missing.md が配る一式 (check-refs.json の bundleRequired) にありません — zip や Studio から入れたゲームで切れます。一式に足す (stage-engine.json と bundleRequired) か、指すのをやめる
 
 参照した先を実在させるか、参照の方を直してください。
 [exit=1]

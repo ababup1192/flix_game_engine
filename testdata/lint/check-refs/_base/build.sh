@@ -32,6 +32,13 @@ do
   : > "$R/$p"
 done
 
+# bundleRequired の一覧に後から足された物（ワイルドカードは * を x に替えた 1 本で足りる）。
+# 手書きの上の一覧だけだと、一覧が伸びるたびに偽リポが欠けて全ケースが落ちる。
+jq -r '.bundleRequired[]' "$ENGINE/bin/lint-rules/check-refs.json" | sed 's|\*|x|g' | while read -r p; do
+  mkdir -p "$R/$(dirname "$p")"
+  [ -e "$R/$p" ] || : > "$R/$p"
+done
+
 cat > "$R/Makefile" <<'EOF'
 VERSION := 0.1.0
 

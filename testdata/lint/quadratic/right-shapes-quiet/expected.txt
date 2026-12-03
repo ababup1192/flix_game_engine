@@ -1,2 +1,2 @@
-[lint-quadratic] OK (除外 1 件)
+[lint-quadratic] OK (除外 9 件)
 [exit=0]
