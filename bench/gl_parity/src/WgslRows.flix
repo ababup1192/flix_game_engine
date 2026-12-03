@@ -79,7 +79,9 @@ mod WgslRows {
         ("world", Field.World({ axis = Axis3.Y })) ::
         ("vertexColor", Field.VertexColor({ chan = TexChan.R })) ::
         ("sceneColor", Field.SceneColor({ chan = TexChan.G, refraction = 0.03, dx = c(0.1), dy = c(0.2) })) ::
-        ("sceneDepthDifference", Field.SceneDepthDifference({ vertical = false })) :: Nil
+        ("sceneDepthDifference", Field.SceneDepthDifference({ vertical = false })) ::
+        ("at", Field.At({ u = Field.Bin({ op = BinOp.Mul, a = v(), b = c(3.0) }), v = u(), of = Field.Fbm({ octaves = 2, scale = 2.0, seed = 2 }) })) ::
+        ("triplanar", Field.Triplanar({ scale = 2.0, sharpness = 4.0, of = Field.Tex({ name = "a", chan = TexChan.G }) })) :: Nil
 
     def fill(name: String, cycleRate: Float64, shade: Shade, alpha: Field): ShaderDoc.Spec =
         { name = name, cycleRate = cycleRate, bindings = Nil, out = Out.Fill({ shade = shade, alpha = alpha }) }

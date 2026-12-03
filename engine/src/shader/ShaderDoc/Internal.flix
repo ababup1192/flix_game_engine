@@ -1,9 +1,9 @@
-// ShaderDoc.Internal — RectSize（面の大きさ）を読むかの検査と、描き出し（CPU）向けの置き換え。
+// ShaderDoc.Internal — RectSize（面の大きさ）を読むかの検査と、描き出し（CPU）向けの置き換え・Triplanar の式の正典。
 // WhyNot: 親（ShaderDoc）の Spec と走査（rewriteField・fieldsOf）は親に残す — 子から親の非 pub を呼べるので、動かす必要がない。
 
 /// ShaderDoc の中身。ゲームからは呼ばない（ゲームが触るのは Field.RectSize と bayer4 / bayer8）。
 pub mod ShaderDoc.Internal {
-    use ShaderDoc.{Axis, Field, Shade, Spec}
+    use ShaderDoc.{Axis, Axis3, BinOp, Field, Shade, Spec, UnOp}
     use ShaderDoc.{fieldsOf, foldField, materialFields, mapSpecFields, rewriteField}
 
     /// Spec が RectSize を読むか（GLSL の fragment が uRectSize を宣言するか）。
@@ -27,6 +27,20 @@ pub mod ShaderDoc.Internal {
             case Field.RectSize(_) => true
             case _                 => found
         }, false, field)
+
+    /// Triplanar を At・World・Normal と四則で書いた同じ値の場（CPU の ShaderEval と GPU の ShaderGen はこれを評価する）。
+    // WhyNot: 描き手ごとに 3 面の式を書かない — 2 つの式がずれると GPU と CPU で絵が割れる。式の正典を 1 つにする。
+    pub def expandTriplanar(scale: Float64, sharpness: Float64, of: Field): Field =
+        let k = v -> Field.Const(v);
+        let bin = (op, a, b) -> Field.Bin({ op = op, a = a, b = b });
+        let world = axis -> bin(BinOp.Mul, Field.World({ axis = axis }), k(scale));
+        let down = axis -> bin(BinOp.Mul, Field.World({ axis = axis }), k(0.0 - scale));
+        let weight = axis -> Field.Pow({ of = Field.Un({ op = UnOp.Abs, of = Field.Normal({ axis = axis }) }), p = sharpness });
+        let face = (u, v, axis) -> bin(BinOp.Mul, Field.At({ u = u, v = v, of = of }), weight(axis));
+        let sum = bin(BinOp.Add, bin(BinOp.Add, face(world(Axis3.Z), down(Axis3.Y), Axis3.X), face(world(Axis3.X), down(Axis3.Z), Axis3.Y)),
+                      face(world(Axis3.X), down(Axis3.Y), Axis3.Z));
+        let total = bin(BinOp.Add, bin(BinOp.Add, weight(Axis3.X), weight(Axis3.Y)), weight(Axis3.Z));
+        bin(BinOp.Div, sum, total)
 
     /// 材質（Spec・emission・metallicRoughness）が RectSize を読むか。
     pub def materialUsesRectSize(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade]): Bool =

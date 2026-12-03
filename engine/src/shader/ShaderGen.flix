@@ -871,6 +871,10 @@ pub mod ShaderGen {
                 let uv2 = "((" + uv + ") + vec2(" + fieldExpr(sh#dx, uv, env, tex) + ", " +
                           fieldExpr(sh#dy, uv, env, tex) + "))";
                 fieldExpr(sh#of, uv2, env, tex)
+            case ShaderDoc.Field.At(at) =>
+                fieldExpr(at#of, "vec2(" + fieldExpr(at#u, uv, env, tex) + ", " + fieldExpr(at#v, uv, env, tex) + ")", env, tex)
+            case ShaderDoc.Field.Triplanar(tp) =>
+                fieldExpr(ShaderDoc.Internal.expandTriplanar(tp#scale, tp#sharpness, tp#of), uv, env, tex)
             case ShaderDoc.Field.Sampler(sm) =>
                 fieldExpr(sm#of, uv, env, rescope(sm#filter, tex))
             case ShaderDoc.Field.Param(pm) =>

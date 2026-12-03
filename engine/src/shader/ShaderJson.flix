@@ -496,6 +496,22 @@ pub mod ShaderJson {
                     case JBool(b) => Ok(b)
                     case _        => Err(err("'vertical' must be a boolean"))
                 })) yield ShaderDoc.Field.SceneDepthDifference({ vertical = vertical })
+            case "at" =>
+                forM (
+                    uJson  <- reqKey("u", m);
+                    u      <- parseField(uJson);
+                    vJson  <- reqKey("v", m);
+                    v      <- parseField(vJson);
+                    ofJson <- reqKey("of", m);
+                    of     <- parseField(ofJson)
+                ) yield ShaderDoc.Field.At({ u = u, v = v, of = of })
+            case "triplanar" =>
+                forM (
+                    scale     <- numOr("scale", 1.0, m);
+                    sharpness <- numOr("sharpness", 4.0, m);
+                    ofJson    <- reqKey("of", m);
+                    of        <- parseField(ofJson)
+                ) yield ShaderDoc.Field.Triplanar({ scale = scale, sharpness = sharpness, of = of })
             case other => Err(err("unknown field kind: '${other}'"))
         }
 
@@ -870,6 +886,10 @@ pub mod ShaderJson {
                               "dx" => fieldToJson(sc#dx), "dy" => fieldToJson(sc#dy) })
             case ShaderDoc.Field.SceneDepthDifference(sd) =>
                 JObject(Map#{ "kind" => JString("sceneDepthDifference"), "vertical" => JBool(sd#vertical) })
+            case ShaderDoc.Field.At(at) =>
+                JObject(Map#{ "kind" => JString("at"), "u" => fieldToJson(at#u), "v" => fieldToJson(at#v), "of" => fieldToJson(at#of) })
+            case ShaderDoc.Field.Triplanar(tp) =>
+                JObject(Map#{ "kind" => JString("triplanar"), "scale" => num(tp#scale), "sharpness" => num(tp#sharpness), "of" => fieldToJson(tp#of) })
         }
 
     def filterStr(f: ShaderDoc.FilterMode): String =

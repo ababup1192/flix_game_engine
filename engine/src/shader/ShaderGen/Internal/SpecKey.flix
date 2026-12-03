@@ -247,6 +247,10 @@ pub mod ShaderGen.Internal.SpecKey {
             case (Field.TexSize(ra), Field.TexSize(rb))           =>
                 ix(ra#name, rb#name) and ra#axis == rb#axis
             case (Field.RectSize(ra), Field.RectSize(rb))         => ra#axis == rb#axis
+            case (Field.At(ra), Field.At(rb))                     =>
+                eqField(ix, ra#u, rb#u) and eqField(ix, ra#v, rb#v) and eqField(ix, ra#of, rb#of)
+            case (Field.Triplanar(ra), Field.Triplanar(rb))       =>
+                ra#scale == rb#scale and ra#sharpness == rb#sharpness and eqField(ix, ra#of, rb#of)
             case _                                                => false
         }
 
@@ -394,6 +398,8 @@ pub mod ShaderGen.Internal.SpecKey {
             case Field.RectSize(_)     => 40i64
             case Field.SceneColor(_)   => 41i64
             case Field.SceneDepthDifference(_) => 42i64
+            case Field.At(_)           => 43i64
+            case Field.Triplanar(_)    => 44i64
         }
 
     // WhyNot: 呼ぶ所へインラインさせない — hashMaterial・hashShade へ展開されて 8,000 バイトを超え、JVM が JIT しない（毎コマ材質を組み直すゲームでは材質ごとに通る）。
@@ -465,6 +471,8 @@ pub mod ShaderGen.Internal.SpecKey {
             case Field.RectSize(r)     => hashShown(tok, r#axis)
             case Field.SceneColor(r)   => hashShown(tok, r#chan); fl(r#refraction); sub(r#dx); sub(r#dy)
             case Field.SceneDepthDifference(r) => i(if (r#vertical) 1 else 0)
+            case Field.At(r)           => sub(r#u); sub(r#v); sub(r#of)
+            case Field.Triplanar(r)    => fl(r#scale); fl(r#sharpness); sub(r#of)
             case _                     => ()
         }
 }
