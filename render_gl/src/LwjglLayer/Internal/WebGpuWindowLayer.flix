@@ -225,7 +225,8 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
         println("[backend] webgpu: ${gpu.adapterInfo()}");
         announceFixedDt(env#fixedDt, config#maxDeltaTime);
         let hidden = env#hidden;
-        let fbSize = if (hidden) (config#designWidth, config#designHeight) else framebufferSizeOf(window);
+        // WhyNot: 隠した窓の描き先は FLIX_GE_WINDOW_SIZE が無ければ design のまま — 画素の比べ（gl-parity・撮る口）が design の大きさで揃えてある。
+        let fbSize = if (hidden) Option.getWithDefault((config#designWidth, config#designHeight), env#hiddenSize) else framebufferSizeOf(window);
         println("Framebuffer size: ${fst(fbSize)}x${snd(fbSize)}");
         let sizeHolder = Array#{fbSize} @ Static;
         let warnedImmediate = Ref.fresh(Static, false);
@@ -328,6 +329,11 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
             case Some(surface) =>
                 let shownFrom = System.nanoTime();
                 let texture = surface.getCurrentTexture();
+                // 描き先が戻るまでの待ち（表示の間隔が決める時間）。engine の仕事と分けて frame-stats に出す。
+                match ps#frameStats {
+                    case Some(stats) => RenderFrameStats.noteScreenWait(stats, System.nanoTime() - shownFrom)
+                    case None        => ()
+                };
                 if (Object.isNull(texture)) {
                     WebGpuPaint.present(ps#paint, None);
                     0i64
