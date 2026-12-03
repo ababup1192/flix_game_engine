@@ -20,6 +20,8 @@ pub mod Render3d.WebGpuScreenPasses {
     import fge.webgpu.TextureUsage
     import fge.webgpu.TextureView
     import fge.webgpu.WebGpu
+    import java.lang.Object
+    import java.lang.ref.WeakReference
     import java.nio.ByteBuffer
     import java.nio.ByteOrder
     use Render3d.ScreenPasses.{ScreenPass, ScreenPassKind}
@@ -34,8 +36,22 @@ pub mod Render3d.WebGpuScreenPasses {
         gpu = WebGpu, layout = BindGroupLayout, copyLayout = BindGroupLayout, copyLayoutMs = BindGroupLayout, vertexModule = ShaderModule, modules = Ref[Map[String, Option[ShaderModule]], Static],
         shaders = Render3d.ShaderLibrary.ShaderSources,
         pipelines = Ref[Map[String, RenderPipeline], Static], masks = Ref[Map[(Int32, Int32), Masks], Static], cpu = ByteBuffer, blankMask = Texture,
-        groups = Ref[List[BindGroup], Static]
+        groups = Ref[List[BindGroup], Static],
+        drawnColor = Ref[List[DrawnColor], Static],
+        depthValues = Ref[Map[(Int32, Int32), Buffer], Static]
     }
+
+    /// このコマに描いた色の場面 1 つの控え（同じ場面の奥行きの書き出しを、その深度から作る・Render3d.WebGpuRenderer.depthFromColorAll）。
+    /// gen = 描いたコマの世代・keys = 場面の instances・groups・billboards・multiMeshes・camera の値（参照で比べる）・
+    /// color と depth = 描き先の 1 標本の色と深度（標本つきなら深度は標本つき）・proj = 射影の行列の [0][0]・[1][1]・[2][2]・[3][2]（列優先の 0・5・10・14）・
+    /// shape = 形を変える PS1 風の値（psxShapeOf。頂点の丸めと uv のゆがみ。cutout の抜け方も変わる）。
+    pub type alias DrawnColor = { gen = Int64, keys = Vector[Object], width = Int32, height = Int32, color = Texture, depth = Texture,
+                                  multisampled = Bool, proj = (Float32, Float32, Float32, Float32), shape = (Float64, Float64) }
+
+    /// 場面の形を変える PS1 風の値（vertexSnap・affineTextureMapping）。
+    // WhyNot: psx の値を参照で比べない — 奥行きの書き出しの場面は psx を持ち越さない時に既定の値を別に作るので、色の場面も既定でも参照が違う。
+    //   色の数とディザは灰色に効かないので比べない。
+    pub def psxShapeOf(scene: Scene3d.Scene3dCmd): (Float64, Float64) = (scene#psx#vertexSnap, scene#psx#affineTextureMapping)
 
     /// device の上に layout と vertex を作った空の表。
     pub def create(gpu: WebGpu, shaders: Render3d.ShaderLibrary.ShaderSources): ScreenPasses \ IO =
@@ -57,7 +73,7 @@ pub mod Render3d.WebGpuScreenPasses {
           vertexModule = gpu.createShaderModule("fge scene3d screen vs", Render3d.ShaderLibrary.wgslOrBug(shaders, Render3d.ShaderSourceKey.SkyVertex)), shaders = shaders,
           modules = Ref.fresh(Static, Map.empty()), pipelines = Ref.fresh(Static, Map.empty()), masks = Ref.fresh(Static, Map.empty()),
           cpu = ByteBuffer.allocateDirect(Render3d.ScreenPasses.valueBytes()).order(ByteOrder.LITTLE_ENDIAN), blankMask = blank,
-          groups = Ref.fresh(Static, Nil) }
+          groups = Ref.fresh(Static, Nil), drawnColor = Ref.fresh(Static, Nil), depthValues = Ref.fresh(Static, Map.empty()) }
 
     /// 描き先の鍵 key・場面の描き先の大きさ width × height の mask の絵（大きさが違えば作り直す）。
     def masksOf(sp: ScreenPasses, key: (Int32, Int32), width: Int32, height: Int32): Masks \ IO =
@@ -206,6 +222,8 @@ pub mod Render3d.WebGpuScreenPasses {
     pub def release(sp: ScreenPasses): Unit \ IO =
         afterSubmit(sp);
         Map.forEach((_, m) -> destroyMasks(m), Ref.get(sp#masks));
+        Map.forEach((_, b) -> b.destroy(), Ref.get(sp#depthValues));
+        Ref.put(Nil, sp#drawnColor);
         Map.forEach((_, p) -> p.release(), Ref.get(sp#pipelines));
         Map.forEach((_, m) -> m |> Option.forEach(found -> found.release()), Ref.get(sp#modules));
         sp#vertexModule.release();
@@ -294,6 +312,88 @@ pub mod Render3d.WebGpuScreenPasses {
                 discard desc.bindGroupLayout(copyLayoutOf(sp, multisampled));
                 discard desc.vertex(sp#vertexModule, "vs_main").fragment(fragment, "fs_main");
                 discard desc.colorTarget(TextureFormat.RGBA16_FLOAT);
+                let made = sp#gpu.createRenderPipeline(desc);
+                Ref.put(Map.insert(key, made, Ref.get(sp#pipelines)), sp#pipelines);
+                made
+            })
+        }
+
+    // ── 色の場面の深度から奥行きの書き出し（Render3d.WebGpuRenderer.depthFromColorAll） ──
+
+    /// 場面の keys（参照で比べる値の並び）。
+    pub def sceneKeysOf(scene: Scene3d.Scene3dCmd): Vector[Object] =
+        Vector#{unchecked_cast(scene#instances as Object), unchecked_cast(scene#groups as Object), unchecked_cast(scene#billboards as Object),
+                unchecked_cast(scene#multiMeshes as Object), unchecked_cast(scene#camera as Object)}
+
+    def sameKeys(a: Vector[Object], b: Vector[Object]): Bool \ IO =
+        Vector.length(a) == Vector.length(b) and Vector.forAll(match (x, y) -> new WeakReference(x).refersTo(y), Vector.zip(a, b))
+
+    /// 世代 gen の色の場面 d を控える（同じ世代の物だけ残す）。
+    pub def noteDrawnColor(sp: ScreenPasses, d: DrawnColor): Unit \ IO =
+        let kept = Ref.get(sp#drawnColor) |> List.filter(x -> x#gen == d#gen);
+        Ref.put(d :: kept, sp#drawnColor)
+
+    /// 世代 gen に描いた色の場面のうち、scene（奥行きの書き出し・描き先 width × height・形式 format）と同じ物を描いた物。
+    /// 色の場面の描き先は同じ大きさか大きく、縦横比が同じ（丸めの 1 画素の差まで）。format の pipeline が作れない時（frag の字が無い）も None。
+    pub def drawnColorFor(sp: ScreenPasses, gen: Int64, scene: Scene3d.Scene3dCmd, width: Int32, height: Int32, format: TextureFormat): Option[DrawnColor] \ IO =
+        let keys = sceneKeysOf(scene);
+        let all = Ref.get(sp#drawnColor);
+        all |> List.find(d -> d#gen == gen and d#width >= width and d#height >= height and sameAspect(d#width, d#height, width, height) and d#shape == psxShapeOf(scene) and sameKeys(d#keys, keys))
+            |> Option.filter(d -> Option.nonEmpty(depthPipelineOf(sp, if (d#multisampled) ScreenPassKind.DepthFromBufferMs else ScreenPassKind.DepthFromBuffer, d#multisampled, format)))
+
+    /// 大きい絵 bw × bh と小さい絵 w × h の縦横比が同じか（小さい絵を大きい絵へ拡げた時の差が 1 画素まで）。
+    def sameAspect(bw: Int32, bh: Int32, w: Int32, h: Int32): Bool =
+        Int64.abs(Int32.toInt64(bw) * Int32.toInt64(h) - Int32.toInt64(bh) * Int32.toInt64(w)) <= Int32.toInt64(Int32.max(bw, bh))
+
+    /// d の深度から、奥行きの書き出しの灰色（near・range）を onto（形式 format・大きさ d と同じ）へ描く pass を積む（frag の字が無ければ偽）。
+    pub def encodeDepthFromBuffer(sp: ScreenPasses, host: Render3d.WebGpuRenderer.Host, key: (Int32, Int32), d: DrawnColor, near: Float64, range: Float64,
+                                  onto: TextureView, format: TextureFormat, size: (Int32, Int32)): Bool \ IO =
+        let (ow, oh) = size;
+        let kind = if (d#multisampled) ScreenPassKind.DepthFromBufferMs else ScreenPassKind.DepthFromBuffer;
+        match depthPipelineOf(sp, kind, d#multisampled, format) {
+            case None => false
+            case Some(pipeline) =>
+                let bytes = Render3d.OpaqueCopyPass.depthValueBytes();
+                let buffer = match Map.get(key, Ref.get(sp#depthValues)) {
+                    case Some(b) => b
+                    case None =>
+                        let b = sp#gpu.createBuffer("fge scene3d depth from buffer", Int32.toInt64(bytes), uniformUsage());
+                        Ref.put(Map.insert(key, b, Ref.get(sp#depthValues)), sp#depthValues);
+                        b
+                };
+                let (p0, p5, p10, p14) = d#proj;
+                let data = sp#cpu;
+                discard data.putFloat(0, p0).putFloat(4, p5).putFloat(8, p10).putFloat(12, p14);
+                discard data.putFloat(16, 0.0f32).putFloat(20, 0.0f32).putFloat(24, Int32.toFloat32(ow)).putFloat(28, Int32.toFloat32(oh));
+                discard data.putFloat(32, RenderUtil.f32(near)).putFloat(36, RenderUtil.f32(range)).putFloat(40, Int32.toFloat32(d#width)).putFloat(44, Int32.toFloat32(d#height));
+                sp#gpu.writeBuffer(buffer, 0i64, data, 0, bytes);
+                let desc = new BindGroupDesc("fge scene3d depth from buffer", copyLayoutOf(sp, d#multisampled));
+                discard desc.buffer(0, buffer, 0i64, Int32.toInt64(bytes)).textureView(1, d#color.defaultView()).textureView(2, d#depth.defaultView());
+                let group = sp#gpu.createBindGroup(desc);
+                Ref.put(group :: Ref.get(sp#groups), sp#groups);
+                let pass = new RenderPassDesc("fge scene3d depth from buffer");
+                discard pass.clearColor(onto, 1.0, 1.0, 1.0, 1.0);
+                host#stamp(pass, "scene3d:depth-from-buffer");
+                let rp = host#encoder().beginRenderPass(pass);
+                host#notePass();
+                rp.setViewport(0.0, 0.0, Int32.toFloat64(ow), Int32.toFloat64(oh), 0.0, 1.0);
+                rp.setScissorRect(0, 0, ow, oh);
+                rp.setPipeline(pipeline);
+                rp.setBindGroup(0, group);
+                rp.draw(3, 1, 0, 0);
+                rp.end();
+                true
+        }
+
+    def depthPipelineOf(sp: ScreenPasses, kind: ScreenPassKind, multisampled: Bool, format: TextureFormat): Option[RenderPipeline] \ IO =
+        let key = ToString.toString(kind) + ":" + format.name();
+        match Map.get(key, Ref.get(sp#pipelines)) {
+            case Some(p) => Some(p)
+            case None => moduleOf(sp, kind) |> Option.map(fragment -> {
+                let desc = new RenderPipelineDesc("fge scene3d " + key);
+                discard desc.bindGroupLayout(copyLayoutOf(sp, multisampled));
+                discard desc.vertex(sp#vertexModule, "vs_main").fragment(fragment, "fs_main");
+                discard desc.colorTarget(format);
                 let made = sp#gpu.createRenderPipeline(desc);
                 Ref.put(Map.insert(key, made, Ref.get(sp#pipelines)), sp#pipelines);
                 made

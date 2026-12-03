@@ -189,7 +189,9 @@ pub mod Render3d.ShaderLibrary {
         let recorded = Map.valuesOf(c#variants);
         let always = ShaderSourceKey.SkyVertex :: ShaderSourceKey.SkyFragment :: ShaderSourceKey.DepthFragment :: ShaderSourceKey.BlitVertex ::
                      ShaderSourceKey.BlitFragment :: ShaderSourceKey.MeshVertex(false) :: ShaderSourceKey.MeshVertex(true) :: ShaderSourceKey.BillboardShadowFragment ::
-                     ShaderSourceKey.BillboardVertex(defaultShaderVariant(), Render3dShaders.BillboardRight.PerBillboard) :: Nil;
+                     ShaderSourceKey.BillboardVertex(defaultShaderVariant(), Render3dShaders.BillboardRight.PerBillboard) ::
+                     ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.DepthFromBuffer) ::
+                     ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.DepthFromBufferMs) :: Nil;
         let perVariant = (defaultShaderVariant() :: recorded) |> List.flatMap(variantSourceKeys);
         let perShape = Map.valuesOf(c#materialShapes) |> List.flatMap(s -> recorded |> List.flatMap(shapeSourceKeys(s)));
         let copyPass = if (Map.valuesOf(c#materialShapes) |> List.exists(s -> s#opaqueCopy)) ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy) :: ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyMs) :: Nil else Nil;

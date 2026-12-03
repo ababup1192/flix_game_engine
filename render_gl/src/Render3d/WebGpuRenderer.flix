@@ -415,10 +415,74 @@ pub mod Render3d.WebGpuRenderer {
     pub def prepare(r: Renderer, host: Host, dest: Dest, cmds: List[Scene3d.RenderCmd]): Prepared \ IO =
         let RendererData.RendererData({counts = counts | _}) = r;
         if (List.isEmpty(cmds)) Vector.empty()
-        else {
-            let split = timed(counts, Phase.Split, () -> splitScenes(r, host, dest, cmds));
-            timed(counts, Phase.Draw, () -> drawScenes(r, host, dest, split))
+        else match depthFromColorAll(r, host, dest, cmds) {
+            case Some(prepared) => prepared
+            case None =>
+                let split = timed(counts, Phase.Split, () -> splitScenes(r, host, dest, cmds));
+                timed(counts, Phase.Draw, () -> drawScenes(r, host, dest, split))
         }
+
+    // ── 奥行きの書き出しの場面を、このコマに描いた同じ色の場面の深度から作る ──
+    //
+    // PostStack のぼかし（DoF）の奥行きの場面は、色の場面と同じ instances・groups・billboards・camera で Output.Depth だけを変えた場面。
+    // いつもの道では prepare（計画・姿勢・影の並び・ビルボードの詰め）を丸ごともう 1 回走らせるので、同じコマに同じ物を描いた
+    // 色の場面があれば、その深度の絵から目からの距離の灰色を 1 枚の pass で作る（WebGpuScreenPasses.encodeDepthFromBuffer）。
+    //
+    // 絵はいつもの道とビット単位では一致しない（物の縁の画素だけが違う）:
+    //   - 奥行きの場面は半分の解像度などで描かれ、いつもの道はその解像度で形をラスタライズするが、こちらは色の場面の全解像度の深度を最も近い画素で読む
+    //   - 色の場面が標本つき（MSAA）なら深度は標本 0 だけを読む
+    //   - 距離を深度の絵（depth24 など）の値から戻すので、frag で world から測る距離と精度が違う
+    //
+    // WhyNot: pub の口（「この場面の奥行きは主の場面から」の宣言）を足さない — 同じ場面かを参照と世代で推し量り、外れたら
+    //   いつもの道で描くだけで、絵も速さも前と同じに戻る。推し量りが外れる場面:
+    //   - ゲームが instances・groups・billboards・multiMeshes・camera の列や値を、色の場面と奥行きの場面で別々に作る（毎コマ作り直すのは
+    //     両方へ同じ値を渡すなら当たる。PostStack.Internal.Passes.depthItemOf は同じ値を渡す）
+    //   - 色の場面を描かないコマ・色の場面が奥行きの場面より後に描かれる（SSAO の奥行きは色の場面の前に描くので、いつもの道）
+    //   - 場面の縦横比が違う・奥行きの場面が Native でない解像度・形を変える PS1 風の値（頂点の丸め・uv のゆがみ）が違う
+    //   - 描き先が標本つき・GL の描き手（WebGPU だけの道）
+
+    /// cmds が全部、このコマに描いた色の場面と同じ物の奥行きの書き出し（Output.Depth・Native の解像度の指定・同じ縦横比）なら、計画を立てずに
+    /// 色の場面の深度から灰色を作って貼る物を返す。1 つでも当たらなければ None（いつもの道で全部描く）。
+    @DontInline
+    def depthFromColorAll(r: Renderer, host: Host, dest: Dest, cmds: List[Scene3d.RenderCmd]): Option[Prepared] \ IO =
+        if (depthFromColorOff()) None
+        else {
+            let RendererData.RendererData({gen = genHolder | _}) = r;
+            let {screen = screen | _} = storesOf(r);
+            let gen = Array.get(0, genHolder);
+            let vp = dest#viewport;
+            let found = cmds |> List.map(cmd -> match cmd#scene#output {
+                case Scene3d.Output.Color => None
+                case Scene3d.Output.Depth(d) =>
+                    let rect = sceneRect(vp, cmd);
+                    let scissor = clipBox(vp, rect, cmd#clip);
+                    let visible = rect#width > 0 and rect#height > 0 and scissor#width > 0 and scissor#height > 0
+                                  and cmd#scene#size#x > 0.0 and cmd#scene#size#y > 0.0;
+                    if (not visible or not isNative(cmd#scene#resolution) or dest#samples > 1) None
+                    else Render3d.WebGpuScreenPasses.drawnColorFor(screen, gen, cmd#scene, rect#width, rect#height,
+                                                                   RenderPaint.Internal.WebGpuPipelines.textureFormatOf(dest#format))
+                        |> Option.map(drawn -> (rect, scissor, d#near, d#range, drawn))
+            });
+            if (List.exists(Option.isEmpty, found)) None
+            else Some(found |> List.filterMap(identity) |> List.mapWithIndex((index, found1) -> {
+                let (rect, scissor, near, range, drawn) = found1;
+                let key = (dest#key, index);
+                let target = targetOf(r, host, key, { width = rect#width, height = rect#height, format = dest#format, samples = dest#samples });
+                discard Render3d.WebGpuScreenPasses.encodeDepthFromBuffer(screen, host, key, drawn, near, range, target#color.defaultView(),
+                                                                         RenderPaint.Internal.WebGpuPipelines.textureFormatOf(target#format), (rect#width, rect#height));
+                Uniforms.writePaste(r, target, topLeftOf(dest#height, rect));
+                noteWritten(r, key);
+                Some({ group = target#pasteGroup, scissor = topLeftOf(dest#height, scissor), key = key })
+            }) |> List.toVector)
+        }
+
+    def isNative(res: Scene3d.Resolution): Bool = match res {
+        case Scene3d.Resolution.Native => true
+        case _                         => false
+    }
+
+    /// 色の場面の深度から作る道を止める切り替え（いつもの道と比べる時だけ真にして書き出す。頁の旗は無い）。
+    def depthFromColorOff(): Bool = false
 
     /// prepare の前半（場面を分けて計画を立て、姿勢を詰めた物）。plans = 場面ごとの (計画と影の地図の描き先, 持ち越した集まり)。
     type alias SplitScenes = { plans = List[((ScenePlan[SpanBatch], List[ShadowMapUse]), List[Carried])], inputs = PrepareInputs }
@@ -562,7 +626,24 @@ pub mod Render3d.WebGpuRenderer {
         if (Option.nonEmpty(aoView) and Render3d.ScreenPasses.isShown(scene))
             Render3d.WebGpuScreenPasses.encodeShow(screen, host, placedKey, (rect#x, rect#y, rect#width, rect#height), (target#width, target#height),
                                           target#color.defaultView(), target#format, scene)
-        else encodePasses(r, host, target, staged, { carried = carried, targetKey = "${keyA}:${keyB}", scene = scene, variant = variant, sceneGroup = sceneGroup })
+        else {
+            encodePasses(r, host, target, staged, { carried = carried, targetKey = "${keyA}:${keyB}", scene = scene, variant = variant, sceneGroup = sceneGroup });
+            noteDrawnColor(r, target, scene)
+        }
+
+    /// 色の場面 scene を target へ描いたと控える（同じコマの奥行きの書き出しが深度を読む・depthFromColorAll）。
+    def noteDrawnColor(r: Renderer, target: SceneTarget, scene: Scene3d.Scene3dCmd): Unit \ IO =
+        match scene#output {
+            case Scene3d.Output.Depth(_) => ()
+            case Scene3d.Output.Color =>
+                let RendererData.RendererData({gen = genHolder | _}) = r;
+                let {screen = screen | _} = storesOf(r);
+                let m = Render3d.matrixArray(Camera3d.projectionMatrix(scene#camera, Scene3d.aspectOf(scene)));
+                let proj = (Array.get(0, m), Array.get(5, m), Array.get(10, m), Array.get(14, m));
+                Render3d.WebGpuScreenPasses.noteDrawnColor(screen, { gen = Array.get(0, genHolder), keys = Render3d.WebGpuScreenPasses.sceneKeysOf(scene),
+                    width = target#width, height = target#height, color = target#color, depth = target#depth, multisampled = target#samples > 1, proj = proj,
+                    shape = Render3d.WebGpuScreenPasses.psxShapeOf(scene) })
+        }
 
     /// staged の影の地図の pass を積む（場面の描き先へ描く前）。carried = 場面の持ち越した集まり（影の地図の pass ごとに影の行を流す）。
     def encodeShadows(r: Renderer, host: Host, staged: Staged, carried: List[Carried]): Unit \ IO =

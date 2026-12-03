@@ -18,7 +18,7 @@ pub mod Render3d.ScreenPasses {
     /// OpaqueCopy と OpaqueCopyMs = 不透明の物を描き終えた場面の色と奥行きから、写し（rgb = 色・a = 目からの距離）を作る
     /// （Render3d.OpaqueCopyPass。Ms は標本つきの奥行きを読む WGSL だけの版）。
     pub enum ScreenPassKind with Eq, Order, ToString {
-        case AoMask, AoBlurH, AoBlurV, ShowAo, OpaqueCopy, OpaqueCopyMs
+        case AoMask, AoBlurH, AoBlurV, ShowAo, OpaqueCopy, OpaqueCopyMs, DepthFromBuffer, DepthFromBufferMs
     }
 
     /// 画面の上の pass を回す段。BeforeColor = 場面の色の pass の前（SSAO の mask）・AfterOpaque = 不透明の物を描き終えた後（写し）。
@@ -112,6 +112,8 @@ pub mod Render3d.ScreenPasses {
     pub def wgslBindingsOf(kind: ScreenPassKind): Definition = match kind {
         case ScreenPassKind.OpaqueCopy   => Render3d.OpaqueCopyPass.wgslBindings(false)
         case ScreenPassKind.OpaqueCopyMs => Render3d.OpaqueCopyPass.wgslBindings(true)
+        case ScreenPassKind.DepthFromBuffer   => Render3d.OpaqueCopyPass.depthWgslBindings(false)
+        case ScreenPassKind.DepthFromBufferMs => Render3d.OpaqueCopyPass.depthWgslBindings(true)
         case _                           => wgslBindings()
     }
 
@@ -278,6 +280,8 @@ pub mod Render3d.ScreenPasses {
         match kind {
             case ScreenPassKind.OpaqueCopy   => Render3d.OpaqueCopyPass.fragment(false, bindings)
             case ScreenPassKind.OpaqueCopyMs => Render3d.OpaqueCopyPass.fragment(true, bindings)
+            case ScreenPassKind.DepthFromBuffer   => Render3d.OpaqueCopyPass.depthFragment(false, bindings)
+            case ScreenPassKind.DepthFromBufferMs => Render3d.OpaqueCopyPass.depthFragment(true, bindings)
             case _                           => { inputName = "SsaoIn", declarations = bindings, inputs = Nil, body = body, writesColor = true }
         }
 }

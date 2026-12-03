@@ -59,6 +59,37 @@ pub mod Render3d.OpaqueCopyPass {
     def texelOf(p: Expr[IVec2]): Expr[IVec2] =
         ivec2Of(add(toInt(x(frame())), x(p)), sub(sub(add(toInt(y(frame())), toInt(w(frame()))), ShaderAst.i(1)), y(p)))
 
+    // ── 色の場面の深度から奥行きの書き出し（Output.Depth）の灰色を作る（WebGPU だけ・Render3d.WebGpuRenderer.depthFromColorAll） ──
+
+    /// 奥行きの書き出しの pass の WGSL の group 0 の宣言（写しと同じ layout・値に range = (near, range, 深度の絵の幅, 高さ) を足す。frame は描く絵の大きさ）。
+    pub def depthWgslBindings(multisampled: Bool): Definition =
+        let depthTy = if (multisampled) "texture_depth_multisampled_2d" else "texture_depth_2d";
+        Render3dShaders.wgslDeclarations("copy_bindings",
+            "struct CopyValues { params: vec4f, frame: vec4f, range: vec4f };\n" +
+            "@group(0) @binding(0) var<uniform> cp: CopyValues;\n" +
+            "@group(0) @binding(1) var uCopyColor: texture_2d<f32>;\n" +
+            "@group(0) @binding(2) var uCopyDepth: ${depthTy};\n")
+
+    /// depthWgslBindings の値のバイト数（vec4 が 3 つ）。
+    pub def depthValueBytes(): Int32 = 3 * 16
+
+    /// 色の場面の深度から、Output.Depth の灰色（目からの距離で near が黒・near + range が白・奥に何も無い画素は白）を出す frag の入口（WGSL だけ）。
+    pub def depthFragment(multisampled: Bool, bindings: List[Definition]): ShaderAst.FragmentEntry =
+        let p = ShaderAst.pixelFromTopLeft(frameRef());
+        let (declP, at) = let_("p", p);
+        let range = uniform(Vec4.Vec4, vec4Ref("uCopyRange", "range"));
+        // 描く絵（frame の大きさ）の画素の真ん中が当たる、深度の絵（range.zw の大きさ）の画素（大きさが違えば最も近い画素・行 0 が下）。
+        let sx = toInt(ShaderAst.floor(div(mul(add(toFloat(x(at)), f("0.5")), z(range)), z(frame()))));
+        let sy = toInt(ShaderAst.floor(div(mul(add(toFloat(y(at)), f("0.5")), w(range)), w(frame()))));
+        let (declT, texel) = let_("t", ivec2Of(sx, sub(sub(toInt(w(range)), ShaderAst.i(1)), sy)));
+        let depth = if (multisampled) ShaderAst.targetDepthTexelMs(uniform(DepthTexMs.DepthTexMs, texRef(depthName(), ShaderAst.Ty.DepthTexture2dMs)), texel)
+                    else ShaderAst.targetDepthTexel(uniform(DepthTex.DepthTex, texRef(depthName(), ShaderAst.Ty.DepthTexture2d)), texel);
+        let (declD, d) = let_("d", depth);
+        let gray = ShaderAst.clamp(div(sub(distanceOf(at, d), x(range)), y(range)), f("0.0"), f("1.0"));
+        let (declG, g) = let_("g", gray);
+        let body = declP :: declT :: declD :: declG :: ShaderAst.emit(ShaderAst.vec4Of(g, g, g, f("1.0"))) :: Nil;
+        { inputName = "CopyIn", declarations = bindings, inputs = Nil, body = body, writesColor = true }
+
     /// 写しの frag の入口（multisampled は標本つきの奥行きの絵を標本 0 で読む。WGSL だけ）。GL は declarations を空・WebGPU は wgslBindings。
     pub def fragment(multisampled: Bool, bindings: List[Definition]): ShaderAst.FragmentEntry =
         let p = ShaderAst.pixelFromTopLeft(frameRef());

@@ -1078,6 +1078,8 @@ pub mod Render3dShaders {
         case Render3d.ShaderSourceKey.MaterialFragmentTemplate(kind, readsTextures) => Some(Render3dGlsl.materialFragmentTemplate(kind, readsTextures))
         // WhyNot: OpaqueCopyMs の GLSL を作らない — 標本つきの奥行きを読む版は WGSL だけで、GL は標本を blit でまとめてから OpaqueCopy を読む（WebGL2 に sampler2DMS が無い）。
         case Render3d.ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyMs) => None
+        case Render3d.ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.DepthFromBuffer) => None
+        case Render3d.ShaderSourceKey.ScreenPassFragment(Render3d.ScreenPasses.ScreenPassKind.DepthFromBufferMs) => None
         case Render3d.ShaderSourceKey.ScreenPassFragment(kind)  => Some(ShaderAst.Glsl.fragment(Render3d.ScreenPasses.fragment(kind, Nil)))
     }
 
