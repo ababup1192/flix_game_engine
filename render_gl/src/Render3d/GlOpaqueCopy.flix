@@ -231,6 +231,7 @@ pub mod Render3d.GlOpaqueCopy {
             };
             put4(Render3d.OpaqueCopyPass.paramsName(), Array.get(0, proj), Array.get(5, proj), Array.get(10, proj), Array.get(14, proj));
             put4(Render3d.OpaqueCopyPass.frameName(), 0.0f32, 0.0f32, Int32.toFloat32(t#width), Int32.toFloat32(t#height));
+            put4(Render3d.OpaqueCopyPass.shiftName(), Array.get(8, proj), Array.get(9, proj), 0.0f32, 0.0f32);
             Map.get(Render3d.OpaqueCopyPass.colorName(), prog#locs) |> Option.forEach(loc -> gl.uniform1i(loc, 0));
             Map.get(Render3d.OpaqueCopyPass.depthName(), prog#locs) |> Option.forEach(loc -> gl.uniform1i(loc, 1));
             gl.activeTexture(GlConst.TEXTURE0);

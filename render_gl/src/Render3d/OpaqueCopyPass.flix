@@ -3,7 +3,8 @@
 // GL と WebGPU は同じこの木から GLSL と WGSL を出す（その前の写し方は描き手ごとに違う: GL は blit で 1 標本の絵へまとめ、WebGPU は場面の絵をそのまま読む）。
 //
 // uniform（GLSL は vec4 の uniform・WGSL は group 0 の binding 0 の `cp: CopyValues`）:
-//   params = (射影の行列の [0][0]・[1][1]・[2][2]・[3][2])・frame = 読む絵の中の場面の矩形 (x, 下からの y, 幅, 高さ)。
+//   params = (射影の行列の [0][0]・[1][1]・[2][2]・[3][2])・frame = 読む絵の中の場面の矩形 (x, 下からの y, 幅, 高さ)・
+//   shift = (射影の行列の [2][0]・[2][1]（レンズシフト）, 0, 0)。
 // 絵: uCopyColor（色・RGBA16F か場面の色の形式）・uCopyDepth（奥行き。標本つきは WGSL だけ）。どちらも GL の行の数え方（行 0 が下）で読む。
 pub mod Render3d.OpaqueCopyPass {
     use ShaderAst.{Expr, Definition, Float, Vec3, Vec4, IVec2, Tex, DepthTex, DepthTexMs}
@@ -14,6 +15,7 @@ pub mod Render3d.OpaqueCopyPass {
     pub def frameName(): String = "uCopyFrame"
     pub def colorName(): String = "uCopyColor"
     pub def depthName(): String = "uCopyDepth"
+    pub def shiftName(): String = "uCopyShift"
 
     /// 奥に何も無い画素の距離（half の最大。SceneDepthDifference は読む所で 1000 に丸める）。
     pub def emptyDistance(): Float64 = Scene3d.Internal.OpaqueCopy.emptyDistance()
@@ -28,34 +30,29 @@ pub mod Render3d.OpaqueCopyPass {
     def params(): Expr[Vec4] = uniform(Vec4.Vec4, vec4Ref(paramsName(), "params"))
     def frameRef(): ShaderAst.UniformRef = vec4Ref(frameName(), "frame")
     def frame(): Expr[Vec4] = uniform(Vec4.Vec4, frameRef())
+    def shift(): Expr[Vec4] = uniform(Vec4.Vec4, vec4Ref(shiftName(), "shift"))
 
     /// uniform の GLSL の名前（GL の描き手が location を引く）。
-    pub def uniformNames(): List[String] = paramsName() :: frameName() :: Nil
+    pub def uniformNames(): List[String] = paramsName() :: frameName() :: shiftName() :: Nil
 
     /// WGSL の group 0 の宣言（binding 0 = 値・1 = 色の絵・2 = 奥行きの絵。multisampled なら標本つきの型）。
     pub def wgslBindings(multisampled: Bool): Definition =
         let depthTy = if (multisampled) "texture_depth_multisampled_2d" else "texture_depth_2d";
         Render3dShaders.wgslDeclarations("copy_bindings",
-            "struct CopyValues { params: vec4f, frame: vec4f };\n" +
+            "struct CopyValues { params: vec4f, frame: vec4f, shift: vec4f };\n" +
             "@group(0) @binding(0) var<uniform> cp: CopyValues;\n" +
             "@group(0) @binding(1) var uCopyColor: texture_2d<f32>;\n" +
             "@group(0) @binding(2) var uCopyDepth: ${depthTy};\n")
 
-    /// CopyValues のバイト数（vec4 が 2 つ）。
-    pub def valueBytes(): Int32 = 2 * 16
+    /// CopyValues のバイト数（vec4 が 3 つ）。
+    pub def valueBytes(): Int32 = 3 * 16
 
     /// 目からの直線の距離: 奥行きの値 d（0..1）から view の z（−P32 / (2d − 1 + P22)）を求め、画素の向き（ndc）の x・y を足した長さ。d が 1 以上なら emptyDistance。
-    /// ndc = 描き先の画素 (px, py)（左上が 0）の真ん中を frame の幅・高さで割った値。
+    /// ndc = 描き先の画素 (px, py)（左上が 0）の真ん中を frame の幅・高さで割った値に、レンズシフト（sx・sy = 射影の行列の [2][0]・[2][1]）を足した値
+    /// （view の x = reach (ndcX + P20) / P00。シフトの無いカメラは 0 を足すだけ）。CPU の Scene3d.Internal.OpaqueCopy.distanceOf と同じ式。
     // WhyNot: view の z をそのまま返さない — SceneDepthDifference の約束は目からの直線の距離で、画面の端で z と差が出る。
-    def distanceOf(p: Expr[IVec2], d: Expr[Float]): Expr[Float] =
-        let ndcX = sub(mul(div(add(toFloat(x(p)), f("0.5")), z(frame())), f("2.0")), f("1.0"));
-        let ndcY = sub(f("1.0"), mul(div(add(toFloat(y(p)), f("0.5")), w(frame())), f("2.0")));
-        let zv = neg(div(w(params()), add(sub(mul(d, f("2.0")), f("1.0")), z(params()))));
-        let reach = neg(zv);
-        let view = vec3Of(div(mul(ndcX, reach), x(params())), div(mul(ndcY, reach), y(params())), zv);
-        ternary(ge(d, f("1.0")), f(Render3d.ScreenPasses.floatText(emptyDistance())), length(view))
-
-    /// distanceOf のレンズシフトつきの版（sx・sy = 射影の行列の [2][0]・[2][1]。シフトの無いカメラは 0 で distanceOf と同じ）。
+    // WhyNot: レンズシフトを略さない — 材質が比べる自分の距離（sg_view.x）は world から測るので、写しの距離がシフトの分だけ斜めにずれると、
+    //   SceneDepthDifference と SSR の当たりが画面の片側で食い違う。
     def shiftedDistanceOf(p: Expr[IVec2], d: Expr[Float], sx: Expr[Float], sy: Expr[Float]): Expr[Float] =
         let ndcX = add(sub(mul(div(add(toFloat(x(p)), f("0.5")), z(frame())), f("2.0")), f("1.0")), sx);
         let ndcY = add(sub(f("1.0"), mul(div(add(toFloat(y(p)), f("0.5")), w(frame())), f("2.0"))), sy);
@@ -94,11 +91,10 @@ pub mod Render3d.OpaqueCopyPass {
         let depth = if (multisampled) ShaderAst.targetDepthTexelMs(uniform(DepthTexMs.DepthTexMs, texRef(depthName(), ShaderAst.Ty.DepthTexture2dMs)), texel)
                     else ShaderAst.targetDepthTexel(uniform(DepthTex.DepthTex, texRef(depthName(), ShaderAst.Ty.DepthTexture2d)), texel);
         let (declD, d) = let_("d", depth);
-        let shift = uniform(Vec4.Vec4, vec4Ref("uCopyShift", "shift"));
         // 奥に何も無い画素（d ≥ 1）は 1（いつもの道の消す色の白と同じ）。WhyNot: emptyDistance から (dist − near) / range を測らない —
         //   far が emptyDistance（65504）より遠いカメラでは 1 に届かず、空が灰色になる。
         let gray = ternary(ge(d, f("1.0")), f("1.0"),
-                           ShaderAst.clamp(div(sub(shiftedDistanceOf(at, d, x(shift), y(shift)), x(range)), y(range)), f("0.0"), f("1.0")));
+                           ShaderAst.clamp(div(sub(shiftedDistanceOf(at, d, x(shift()), y(shift())), x(range)), y(range)), f("0.0"), f("1.0")));
         let (declG, g) = let_("g", gray);
         let body = declP :: declT :: declD :: declG :: ShaderAst.emit(ShaderAst.vec4Of(g, g, g, f("1.0"))) :: Nil;
         { inputName = "CopyIn", declarations = bindings, inputs = Nil, body = body, writesColor = true }
@@ -113,6 +109,6 @@ pub mod Render3d.OpaqueCopyPass {
                     else ShaderAst.targetDepthTexel(uniform(DepthTex.DepthTex, texRef(depthName(), ShaderAst.Ty.DepthTexture2d)), texel);
         let (declD, d) = let_("d", depth);
         let color = rgb(ShaderAst.targetColorTexel(colorMap, texel));
-        let body = declP :: declT :: declD :: ShaderAst.emit(ShaderAst.vec4FromVec3(color, distanceOf(at, d))) :: Nil;
+        let body = declP :: declT :: declD :: ShaderAst.emit(ShaderAst.vec4FromVec3(color, shiftedDistanceOf(at, d, x(shift()), y(shift())))) :: Nil;
         { inputName = "CopyIn", declarations = bindings, inputs = Nil, body = body, writesColor = true }
 }

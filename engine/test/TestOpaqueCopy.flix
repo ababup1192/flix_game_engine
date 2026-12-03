@@ -74,11 +74,58 @@ mod TestOpaqueCopy {
         let (x, y, z) = (1.5, -0.5, -4.0);
         let w = -z;
         let depth = ((p22 * z + p32) / w + 1.0) / 2.0;
-        let d = Scene3d.Internal.OpaqueCopy.distanceOf(p00, p11, p22, p32, p00 * x / w, p11 * y / w, depth);
+        let d = Scene3d.Internal.OpaqueCopy.distanceOf(p00, p11, p22, p32, 0.0, 0.0, p00 * x / w, p11 * y / w, depth);
         Assert.assertTrue(Float64.abs(d - Num.sqrt(x * x + y * y + z * z)) < 1.0e-9)
+
+    /// 射影した点を行列で ndc へ写し、distanceOf で戻した距離と、点から目までの距離の差。
+    def roundTripGap(camera: Camera3d.Camera3d, x: Float64, y: Float64, z: Float64): Float64 =
+        let c = Vector.toList(Mat4.toColumns(Camera3d.projectionMatrix(camera, 1.5)));
+        let at = (k: Int32) -> List.nth(k, c) |> Option.getWithDefault(0.0);
+        let w = -z;
+        let ndcX = (at(0) * x + at(8) * z) / w;
+        let ndcY = (at(5) * y + at(9) * z) / w;
+        let depth = ((at(10) * z + at(14)) / w + 1.0) / 2.0;
+        let d = Scene3d.Internal.OpaqueCopy.distanceOf(at(0), at(5), at(10), at(14), at(8), at(9), ndcX, ndcY, depth);
+        Float64.abs(d - Num.sqrt(x * x + y * y + z * z))
+
+    def shifted(sx: Float64, sy: Float64): Camera3d.Camera3d =
+        { lensShift = Vec2.v2(sx, sy) | Camera3d.camera(Vec3.zero(), 0.0, 0.0, 1.0) }
+
+    /// レンズシフトのあるカメラ（射影の [2][0]・[2][1] が 0 でない）でも、射影した点を戻すと目からの直線の距離に戻る（画面の四隅寄りの点）。
+    @Test
+    def testDistanceRoundTripsWithLensShift(): Unit \ Assert =
+        let cam = shifted(0.2, -0.15);
+        let points = (1.5, -0.5, -4.0) :: (-2.0, 1.2, -3.0) :: (0.3, 2.5, -9.0) :: (-4.0, -3.0, -6.0) :: Nil;
+        let gaps = List.map(match (x, y, z) -> roundTripGap(cam, x, y, z), points);
+        Assert.assertTrue(List.forAll(g -> g < 1.0e-9, gaps))
+
+    /// シフトを略した式（p20・p21 を 0）で戻すと、同じ点が別の距離になる（シフトを入れる意味がある）。
+    @Test
+    def testIgnoringLensShiftMissesTheDistance(): Unit \ Assert =
+        let c = Vector.toList(Mat4.toColumns(Camera3d.projectionMatrix(shifted(0.2, -0.15), 1.5)));
+        let at = (k: Int32) -> List.nth(k, c) |> Option.getWithDefault(0.0);
+        let (x, y, z) = (1.5, -0.5, -4.0);
+        let w = -z;
+        let ndcX = (at(0) * x + at(8) * z) / w;
+        let ndcY = (at(5) * y + at(9) * z) / w;
+        let depth = ((at(10) * z + at(14)) / w + 1.0) / 2.0;
+        let d = Scene3d.Internal.OpaqueCopy.distanceOf(at(0), at(5), at(10), at(14), 0.0, 0.0, ndcX, ndcY, depth);
+        Assert.assertTrue(Float64.abs(d - Num.sqrt(x * x + y * y + z * z)) > 0.1)
+
+    /// シフトの無いカメラ（p20・p21 = 0）の値は、シフトの項を足す前の式（ndc × reach / p）とビットまで同じ。
+    @Test
+    def testZeroShiftMatchesTheUnshiftedFormula(): Unit \ Assert =
+        let (p00, p11, p22, p32) = (1.2, 1.8, -1.002, -0.2002);
+        let (ndcX, ndcY, depth) = (0.73, -0.41, 0.97);
+        let zv = -(p32 / (depth * 2.0 - 1.0 + p22));
+        let reach = -zv;
+        let vx = ndcX * reach / p00;
+        let vy = ndcY * reach / p11;
+        Assert.assertEq(expected = Num.sqrt(vx * vx + vy * vy + zv * zv),
+                        Scene3d.Internal.OpaqueCopy.distanceOf(p00, p11, p22, p32, 0.0, 0.0, ndcX, ndcY, depth))
 
     /// 奥行き 1 以上は何も無い（65504）。
     @Test
     def testDepthOneIsEmpty(): Unit \ Assert =
-        Assert.assertEq(expected = 65504.0, Scene3d.Internal.OpaqueCopy.distanceOf(1.0, 1.0, -1.0, -0.2, 0.0, 0.0, 1.0))
+        Assert.assertEq(expected = 65504.0, Scene3d.Internal.OpaqueCopy.distanceOf(1.0, 1.0, -1.0, -0.2, 0.3, -0.2, 0.0, 0.0, 1.0))
 }

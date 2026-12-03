@@ -278,13 +278,14 @@ pub mod Render3d.WebGpuScreenPasses {
         Ref.put(None, holder)
 
     /// 場面の描き先 target の色と深度から写し（RGBA16F・rgb = 色・a = 目からの直線の距離）を作る pass を積み、写しの束ね先を返す（frag の字が無ければ None）。
-    /// proj = 場面の射影の行列（列優先 16 個）。標本つきの描き先は、呼ぶ前の pass が色を resolve の先へ書き終えている前提（Render3d.WebGpuRenderer.Internal.Encode）。写しの行は上が 0・矩形は描き先の全面。
+    /// proj = 場面の射影の行列（列優先 16 個。[2][0]・[2][1] のレンズシフトも距離を戻す式に入れる）。標本つきの描き先は、呼ぶ前の pass が色を resolve の先へ書き終えている前提（Render3d.WebGpuRenderer.Internal.Encode）。写しの行は上が 0・矩形は描き先の全面。
     pub def encodeOpaqueCopy(sp: ScreenPasses, host: Render3d.WebGpuRenderer.Host, holder: Ref[Option[OpaqueCopyTargets], Static], target: CopySource, proj: Array[Float32, Static]): Option[Render3d.WebGpuMaterials.CopyBinding] \ IO =
         copyPipelineOf(sp, target#multisampled) |> Option.map(pipeline -> {
             let copy = copyTargetsOf(sp, holder, target);
             let data = sp#cpu;
             discard data.putFloat(0, Array.get(0, proj)).putFloat(4, Array.get(5, proj)).putFloat(8, Array.get(10, proj)).putFloat(12, Array.get(14, proj));
             discard data.putFloat(16, 0.0f32).putFloat(20, 0.0f32).putFloat(24, Int32.toFloat32(target#width)).putFloat(28, Int32.toFloat32(target#height));
+            discard data.putFloat(32, Array.get(8, proj)).putFloat(36, Array.get(9, proj)).putFloat(40, 0.0f32).putFloat(44, 0.0f32);
             sp#gpu.writeBuffer(copy#values, 0i64, data, 0, Render3d.OpaqueCopyPass.valueBytes());
             let view = copy#texture.defaultView();
             let desc = new RenderPassDesc("fge scene3d opaque copy");
