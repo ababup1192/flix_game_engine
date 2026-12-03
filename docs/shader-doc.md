@@ -350,6 +350,63 @@ let aa = PostProcess.fxaaSpec("post");
   縮んだ pass では 1 テクセルが 1 画素にならず、ならし方がずれる。α は 1。
 - HUD と UI はトーンマップしない（本編の面だけを包む）。
 
+## 式で書く（`"version": 2`）**[新・下書き]**
+
+場（Field）と色（Shade）を置ける所に、木の代わりに **GLSL 風の式の字**を置ける。読む時に今の木の JSON へ開くので、
+CPU の描き（ShaderEval）・撮り・保存即反映はそのまま効く。木の形も読み続け、混ぜて書ける（kind の物の中の場の欄に式の字を置いてよい）。
+場の欄の JSON の数はそのまま `const`（`"alpha": 1.0`）。
+
+```json
+{
+  "version": 2,
+  "note": "地面。傾きで岩。",
+  "properties": { "rockFrom": 0.24, "rockTo": 0.42, "grainScale": 0.004, "grain": 0.2,
+                  "grass": "#7aa04a", "rock": "#8a8278" },
+  "shared": [
+    ["slope", "oneMinus(normal.y) + (fbm(world.xz * grainScale, octaves: 3, scale: 1.0, seed: 0) - 0.5) * grain"],
+    ["rockMask", "smoothstep(rockFrom, rockTo, slope)"]
+  ],
+  "out": { "kind": "fill", "shade": "mix(grass, rock, rockMask)", "alpha": 1.0 }
+}
+```
+
+**型**: 式の部分は数・vec2・色のどれか。場の欄の答えは数、色の欄（`out.shade`）の答えは色、vec2 は座標の引数にだけ置ける
+（`world.xz` が欄に残ったら `world.x` のように 1 成分を選ぶ）。vec2 と数の `+` は止める（`uv * 5` は通す）。
+
+**言葉**
+
+| 種類 | 書き方 |
+|---|---|
+| 数・演算 | `1.0` `-0.008`（負の数の 1 語）`-x` `a + b` `a - b` `a * b` `a / b`（0 で割ると 0）・括弧 |
+| 入力 | `uv` `uv.x` `world.xz` `normal.y` `positionOffset.y` `vertexColor.r` `time` `rectSize.x` `param.名前`・properties と shared の名前 |
+| GLSL と同じ | `sin` `cos` `abs` `fract` `floor` `sqrt` `log2` `pow(x, 数)` `min` `max` `step(edge, x)` `smoothstep(lo, hi, x)`（lo・hi は数）`mix` `clamp` `saturate` `vec2` |
+| Shader Graph と同じ | `oneMinus(x)` |
+| 混ぜる | `mix(a, b, 数)` は `mix`（丸めない）・`mix(a, b, 場)` と `blend(a, b, by)` は `blend`（by を 0..1 に丸める。**GLSL の mix と違う**） |
+| 雑音（1 つ目は座標） | `fbm(p, octaves:, scale:, seed:)` `fbmTile(p, period:, ..)` `worley(p, scale:, seed:, out: 'f2mf1')` `hash(p, ..)` `hash2(p, ..).x` |
+| 形（1 つ目は座標） | `disk(p, cx:, cy:, radius:, feather:)` `radial(p)` `radialAspect(p, aspect:)` `angle(p)` `scales(p, scale:)` `glints(p, ..)` `ripples(p, ..)` `sparkle(p, ..)` |
+| 座標を変える | `warp(p, amount:, scale:, seed:)` `rotate(p, ..)` `swirl(p, ..)` `snap(p, cells:)`（1 つ目が vec2 なら座標・場なら包む）・包む形だけ: `scaled(x, factor:, scroll:)` `tiling(x, tiles:)` `shift(x, dx:, dy:)` `at(x, u:, v:)` `triplanar(x, scale:, sharpness:)` |
+| 加工 | `quantize(x, steps:)` `time(scale:, offset:)` |
+| テクスチャ | `tex('名前', p).r`（p は省くと uv・`.rgb` で色）`texSize('名前').x` `blur('名前', radius:, taps:, amount:).r` `nearest(x)` `linear(x)` |
+| 3D | `sceneColor(refraction:, dx:, dy:).r` `sceneDepthDifference(vertical: true)` |
+| 色 | `#rrggbb` `@色票の名前` `rgb(r, g, b)` `mix(色, 色, t)`（ramp）`gradient(t, [0.0: #102030, 1.0: @sky])` `cosine(t, a, b, c, d)` `色 * 数` |
+
+- 名前つきの引数は木の欄と同じ名前・同じ既定値（docs の表と `ShaderJson` の既定）。木で要る欄は式でも要る（`fbm に seed: が要る`）。
+- 文字列は `'..'` でも `".."` でもよい（JSON の中では `'..'` の方が `\"` に化けない）。
+- 色の定数でない物（`tex(..).rgb`）を `mix` で混ぜる・色に場を掛けると、r・g・b の 3 本の `rgb` に開く。**cycleRate が 0 の時だけ**（`rgb` には cycleRate が掛からない）。
+
+**座標**: 座標の引数 p は、外側の形から 1 段ずつ木へ下ろす。`fbm(uv * 5)` は `scaled{5, fbm}`・`fbm(uv * 1.0 + time * vec2(a, b))` は scroll つきの `scaled`・
+`fract(uv * vec2(4, 2))` は `tile`・`warp(uv, ..)` は `warp`・`p + vec2(数, 数)` は `shift`。どれにも当たらない座標（`uv * uv`・`warp(uv) + uv`・`world.xz`）は `at` 1 つ。
+uv に近い（内側の）変換ほど木では外側になる: `worley(warp(uv) * 5)` は `warp{scaled{5, worley}}`、`fbm(warp(uv * 5))` は `scaled{5, warp{fbm}}`。
+
+**properties**: 数・色（`"#rrggbb"`・`"@名前"`）・`[x, y]`。名前は英数字と `_`。組み込み・関数・shared の名前とぶつけない。
+数しか取らない欄（`smoothstep` の lo / hi・名前つきの数）では `rockFrom + 0.1` のような式を定数に畳む。毎コマ変える値は `param.名前` で渡す。
+
+**同じ部分式**: 同じ部分式が 2 回以上出ると、読む時に `_s1`・`_s2` … の shared へ括り出す（座標を変える段の中・`nearest` / `linear` の中・`blur` と `texSize` を含む物は括り出さない）。
+shared に名前を付けた式と同じ式が後ろに出たら、その名前を引く形に寄せる。だから **`_s` と数字で始まる名前は shared にも properties にも使えない**（木の形の文書でも止める）。
+
+**誤り**: `rock.shader.json: shared "slope" の 14 字目: fmb という関数は無い（近い名前: fbm）` のように、場所と字の位置と近い名前を 1 行で言い、文書ごと既定に落ちる。
+version 3 以上は「新しい engine が要る」と言う（version 2 を読めない古い engine では、版の文ではなく `field must be an object` のような文で落ちる）。
+
 ## 生成での注意
 
 - 実機は GPU（`ShaderGen` が GLSL を作る）、生成は CPU（`ShaderEval` が画素ごとに評価）。

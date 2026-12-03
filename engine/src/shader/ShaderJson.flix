@@ -50,6 +50,28 @@ pub mod ShaderJson {
     /// 無ければ Err — 黙って既定色にすると、theme を直したのに面だけ古い色のまま、
     /// という食い違いが絵の中に残る。`#rrggbb` と `{r,g,b}` はそのまま使える。
     pub def parseWith(palette: Map[String, Color], json: Json): Result[JsonError, ShaderDoc.Spec] =
+        checkVersion(json)
+            |> Result.flatMap(_ -> ShaderJson.Internal.ExprRead.expand(palette, json))
+            |> Result.flatMap(tree -> parseTreeWith(palette, tree))
+
+    /// この engine が読める ShaderDoc の版の上限（2 = 式の字を置ける版）。
+    def maxVersion(): Int32 = 2
+
+    def checkVersion(json: Json): Result[JsonError, Unit] =
+        match json {
+            case JObject(top) => checkVersionOf(Map.get("version", top))
+            case _            => Ok()
+        }
+
+    def checkVersionOf(version: Option[Json]): Result[JsonError, Unit] =
+        match version {
+            case Some(JNumber(bd)) if (BigDecimal.tryToFloat64(bd) |> Option.getWithDefault(0.0)) > Int32.toFloat64(maxVersion()) =>
+                Err(err("version ${BigDecimal.toPlainString(bd)} の ShaderDoc は新しい engine が要る（この engine が読めるのは version ${maxVersion()} まで）"))
+            case _ => Ok()
+        }
+
+    /// 木の JSON（kind の物）だけを Spec へ読む。
+    def parseTreeWith(palette: Map[String, Color], json: Json): Result[JsonError, ShaderDoc.Spec] =
         match json {
             case JObject(top) =>
                 forM (
@@ -99,8 +121,8 @@ pub mod ShaderJson {
     def checkRefsDefined(entry: (String, ShaderDoc.Field),
                          prior: List[(String, ShaderDoc.Field)]): Result[JsonError, Unit] =
         let (_, field) = entry;
-        let priorNames = List.map(nf -> fst(nf), prior);
-        let unknown = List.filter(r -> not List.memberOf(r, priorNames), collectRefs(field));
+        let priorNames = List.foldLeft((s, nf) -> Set.insert(fst(nf), s), Set.empty(), prior);
+        let unknown = List.filter(r -> not Set.memberOf(r, priorNames), collectRefs(field));
         match unknown {
             case Nil     => Ok()
             case bad :: _ => Err(err("shared binding refs undefined/forward name '${bad}'"))
@@ -108,7 +130,7 @@ pub mod ShaderJson {
 
     // out（shade/alpha）内の Ref が全 binding 名のどれかであることを検証。
     def checkOutRefs(bindings: List[(String, ShaderDoc.Field)], out: ShaderDoc.Out): Result[JsonError, Unit] =
-        let names = List.map(nf -> fst(nf), bindings);
+        let names = List.foldLeft((s, nf) -> Set.insert(fst(nf), s), Set.empty(), bindings);
         let refs = match out {
             case ShaderDoc.Out.Fill(f) =>
                 let shadeRefs = match f#shade {
@@ -121,7 +143,7 @@ pub mod ShaderJson {
                 };
                 List.append(shadeRefs, collectRefs(f#alpha))
         };
-        let unknown = List.filter(r -> not List.memberOf(r, names), refs);
+        let unknown = List.filter(r -> not Set.memberOf(r, names), refs);
         match unknown {
             case Nil      => Ok()
             case bad :: _ => Err(err("out refs undefined shared name '${bad}'"))
