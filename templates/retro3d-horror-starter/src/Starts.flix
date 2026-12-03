@@ -10,7 +10,16 @@ mod Starts {
                              "items=a,b で持ち物（items.kind.json の id）を持たせ、unlocked=library,science でその部屋の戸を開けておく",
           args = atArgs(), build = at } ::
         { name = "perf", doc = "at と同じ所に立ち、重さの表示（F3）を出した所（見える窓で fps を測る）",
-          args = atArgs(), build = (res, w, args) -> at(res, w, args) |> Result.map(World.togglePerf) } :: Nil
+          args = atArgs(), build = (res, w, args) -> at(res, w, args) |> Result.map(World.togglePerf) } ::
+        { name = "place", doc = "場所の表（school.places.json）の at=<名前> の所に立ち、yaw（度）を向いた所（flow の walk と同じ名前）",
+          args = Map#{"at" => "", "yaw" => "0"}, build = place } :: Nil
+
+    def place(res: Res.Res, w: World.World, args: Map[String, String]): Result[String, World.World] =
+        let name = Map.getWithDefault("at", "", args);
+        forM (
+            spot <- Map.get(name, PlacesDoc.placesOf(res#places)) |> Option.toOk("at の '${name}' は school.places.json に無い場所");
+            yaw <- numOf("yaw", args)
+        ) yield World.placeAt(res, spot#at, yaw * Num.pi() / 180.0, w)
 
     def atArgs(): Map[String, String] = Map#{"x" => "0", "y" => "0", "z" => "0", "yaw" => "0", "items" => "", "unlocked" => ""}
 

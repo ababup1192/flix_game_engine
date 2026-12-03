@@ -22,7 +22,7 @@ mod Game {
         LookDoc.crtOf(LookDoc.rec(res#look)#psx) |> Option.map(c -> PostStack.preset(PostStack.Preset.Neutral) |> PostStack.withCrt(Some(c)))
 
     pub def app(docs: Res.Docs): App.App[Resources.With[Res.Res, World.World], {}] =
-        let res = Res.build(docs);
+        let res = Res.build(docs) |> Res.withPlaces(docs#places);
         App.game({
             init = Resources.of(res, World.initial(res)),
             update = Resources.system(Controls.step),

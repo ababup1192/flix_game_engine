@@ -12,14 +12,14 @@ mod Res {
     pub type alias Docs = { walk = WalkDoc.Doc, keys = KeysDoc.Doc, look = LookDoc.Doc, sound = SoundDoc.Doc, layout = Layout.Layout, assets = School.Assets,
                             items = ItemsDoc.Doc, cast = CastDoc.Doc, people = Map[String, Model3d.Model3d], dialogue = Yarn.Program,
                             bundles = List[Bundles.Entry], bundlePending = BackgroundLoad.Pending, modelPending = BackgroundLoad.Pending,
-                            bundleGroup = Bundles.Group, modelGroup = Bundles.Group, downloads = LoadProgress.AssetDownloads }
+                            bundleGroup = Bundles.Group, modelGroup = Bundles.Group, downloads = LoadProgress.AssetDownloads, places = PlacesDoc.Doc }
 
     /// 描く元の束。school = layout と assets から組んだ当たり判定と階ごとの集まり（光の Doc のプレートの光り方も入る）。
     /// mapFrame = 紙のマップの縮尺（layout から 1 回だけ）。items = 拾える物と鍵の Doc・doors = 鍵のかかった部屋の戸口（layout と items から）。
     /// 持ち物の形は小物と同じ assets#props に入る（根の名前 prop_item_<id> → item_<id>。itemModelKey）。
     pub type alias Res = { walk = WalkDoc.Doc, keys = KeysDoc.Doc, look = LookDoc.Doc, sound = SoundDoc.Doc, layout = Layout.Layout, assets = School.Assets, school = School.School,
                            items = ItemsDoc.Doc, doors = List[Items.Door], mapFrame = PaperMap.Frame, cast = CastDoc.Doc, people = Map[String, Model3d.Model3d], dialogue = Yarn.Program,
-                           bundles = List[Bundles.Entry], bundlePending = BackgroundLoad.Pending, modelPending = BackgroundLoad.Pending }
+                           bundles = List[Bundles.Entry], bundlePending = BackgroundLoad.Pending, modelPending = BackgroundLoad.Pending, places = PlacesDoc.Doc }
 
     /// docs の bundleGroup・modelGroup と downloads は読まないので、それの無い束からも組める（テスト）。
     pub def build(docs: { walk = WalkDoc.Doc, keys = KeysDoc.Doc, look = LookDoc.Doc, sound = SoundDoc.Doc, layout = Layout.Layout, assets = School.Assets,
@@ -28,7 +28,8 @@ mod Res {
         let doors = Items.doorsOf(docs#layout, docs#items);
         { walk = docs#walk, keys = docs#keys, look = docs#look, sound = docs#sound, layout = docs#layout, assets = docs#assets,
           school = School.build(docs#layout, docs#assets, glowOf(docs#look), movedOf(doors)), items = docs#items, doors = doors, mapFrame = PaperMap.frameOf(docs#layout),
-          cast = docs#cast, people = docs#people, dialogue = docs#dialogue, bundles = docs#bundles, bundlePending = docs#bundlePending, modelPending = docs#modelPending }
+          cast = docs#cast, people = docs#people, dialogue = docs#dialogue, bundles = docs#bundles, bundlePending = docs#bundlePending, modelPending = docs#modelPending,
+          places = PlacesDoc.defaults() }
 
     // ── 束と人物の glb（起動の読み込みと、ブラウザ版で後から届いた鍵） ──
 
@@ -89,6 +90,8 @@ mod Res {
     pub def withWalk(walk: WalkDoc.Doc, res: Res): Res = { walk = walk | res }
 
     pub def withKeys(keys: KeysDoc.Doc, res: Res): Res = { keys = keys | res }
+
+    pub def withPlaces(places: PlacesDoc.Doc, res: Res): Res = { places = places | res }
 
     pub def withSound(sound: SoundDoc.Doc, res: Res): Res = { sound = sound | res }
 

@@ -1,5 +1,5 @@
 {
-  "verbs": ["start", "tap", "hold", "release", "wait", "until", "drive", "expect", "mark", "run", "saveload", "reload", "request", "close", "rewind"],
+  "verbs": ["start", "tap", "hold", "release", "wait", "until", "drive", "expect", "mark", "run", "saveload", "reload", "request", "close", "rewind", "walk", "face"],
   "settings": ["fps", "ready"],
   "options": {},
   "roles": ["forward", "back", "strafeLeft", "strafeRight", "turnLeft", "turnRight", "lookUp", "lookDown", "talk", "items", "map", "confirm", "cancel"],
@@ -20,6 +20,7 @@
     {"name": "play", "doc": "1 階の昇降口に立つ所（起動の既定・表の spawn）", "args": {}},
     {"name": "at", "doc": "足元 x・y・z（engine の座標・m）に立ち、yaw（度・0 で +Z・90 で +X）を向いた所（下の床に合わせる）。items=a,b で持ち物（items.kind.json の id）を持たせ、unlocked=library,science でその部屋の戸を開けておく", "args": {"items": "", "unlocked": "", "x": "0", "y": "0", "yaw": "0", "z": "0"}},
     {"name": "perf", "doc": "at と同じ所に立ち、重さの表示（F3）を出した所（見える窓で fps を測る）", "args": {"items": "", "unlocked": "", "x": "0", "y": "0", "yaw": "0", "z": "0"}},
+    {"name": "place", "doc": "場所の表（school.places.json）の at=<名前> の所に立ち、yaw（度）を向いた所（flow の walk と同じ名前）", "args": {"at": "", "yaw": "0"}},
     {"name": "shot:entrance", "doc": "描き出しの場面（make render SHOT=entrance）", "args": {}},
     {"name": "shot:corridor", "doc": "描き出しの場面（make render SHOT=corridor）", "args": {}},
     {"name": "shot:classroom", "doc": "描き出しの場面（make render SHOT=classroom）", "args": {}},
@@ -41,5 +42,7 @@
   "ready": false,
   "replies": false,
   "fingerprint": true,
-  "saveLoad": false
+  "saveLoad": false,
+  "walker": true,
+  "places": ["floor2_top", "floor3_top", "landing1_a", "landing1_b", "landing2_a", "landing2_b", "stairs1_foot", "stairs2_foot"]
 }

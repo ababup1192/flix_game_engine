@@ -118,6 +118,7 @@ grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を�
 | e2e・動画の手順を書いて画面なしで流す（失敗は行番号つき） | `e2e/<名前>.flow` + `App.withFlow`・`bin/fge flow check`・`bin/fge flow` |
 | `run` で入れる部品の flow を単独でも流す（親の `fps`・`ready` が抜けて別の速さ・待ち方になる） | 部品にも親と同じ設定の行を書く。食い違いは `bin/fge flow check` が「run で入れる親と設定が違う」で止める。離した時に受ける押し方（点のタップ）も `ready off` は要らない（返事は離したフレームの後に確かめる） |
 | 途中でセーブして読み直しても後の遊びが変わらないか確かめる（書く時に値を落とす・自分で書いたキーを読めない、を欄の一覧なしで止める） | flow の表（`App.withFlow`）に `saveRoundTrip = Some({ save, load, unsaved })`（実機と同じ書く関数・「つづきから」と同じ読み方・load の 2 つ目は起動したての World）+ flow の落ち着いた所に `saveload` の 1 行 → `bin/fge flow` が読み直さない流れと問いの値・最後のセーブを比べる（ウィンドウを開いたまま読み直さない・engine の `docs/flow.md` の「セーブの読み直しの門」） |
+| 一人称の 3D で「ここからあそこへ歩けるか」を確かめる（家に入れる・段差で詰まらない） | flow の表に `walker = Some({ pose, places, forward, turn = Flow.Turn.Keys(左, 右) })` + 場所は `*.places.json` の Doc → `walk <場所>`・`face <場所>`・`expect near=<場所>`（詰まった・落ちたらその行で止まる。秒を逆算した `hold forward 4.2` の並びを書かない・手本 retro3d-horror-starter の `e2e/stairs.flow`・engine の `docs/flow.md` の「歩き試し」） |
 | 好きな場面から起動・テスト・遊んだ通りに再生 | `App.withStarts`（`START=`・`startOrBug`）・記録は `bin/fge flow` で再生 |
 | 描き出しの場面（`Shots.names`）の World から実機で開く・実機の記録が再生と同じか | `App.withShots`（`<ゲーム>/src/Shots.flix`）+ `bin/fge run SHOT=<場面>`・engine で `make determinism`（入力のシナリオ `FLIX_GE_INPUT_SCRIPT`） |
 | 記録の再生が起動した時刻などの外の値で `expect world=` に止まる | `App.withWorldSummaryMask`（その欄だけ決まった値へ） |

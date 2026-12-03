@@ -135,6 +135,8 @@ pub mod Flow.Parse {
             case "saveload" :: Nil =>
                 if (vocab#saveLoad) Ok(Some(Step.SaveLoad))
                 else Err("saveload はゲームの flow の表（App.withFlow）に saveRoundTrip が無い（宣言済みなら make flow-vocab）")
+            case "walk" :: place :: rest => placeStep(vocab, "walk", place, rest) |> Result.map(p -> Some(Step.Walk(fst(p), snd(p))))
+            case "face" :: place :: rest => placeStep(vocab, "face", place, rest) |> Result.map(p -> Some(Step.Face(fst(p), snd(p))))
             case "rewind" :: count :: Nil => match Int32.fromString(count) {
                 case Some(n) if n >= 0 => Ok(Some(Step.Rewind(n)))
                 case _ => Err("rewind は 'rewind <フレーム数>'")
@@ -150,6 +152,21 @@ pub mod Flow.Parse {
                 if (List.memberOf(verb, known)) Err("'${verb}' の書き方が違う")
                 else Err("手 '${verb}' は無い${Suggest.hint(verb, known)}")
             case Nil => Err("空の手")
+        }
+
+    /// near= の値は場所の名前か -（ほかの文字の問いはそのまま）。
+    def nearValue(vocab: Vocab, name: String, value: String): Result[String, String] =
+        if (name != Flow.nearProbe() or not vocab#walker or value == "-") Ok(value)
+        else nameIn("場所", value, vocab#places)
+
+    /// walk・face の場所と max 秒（書かなければ 30 秒）。
+    // WhyNot: until のように max を必須にしない — 詰まった・落ちたで先に止まるので、max は回り続けた時の歯止めでしかない。
+    def placeStep(vocab: Vocab, verb: String, place: String, rest: List[String]): Result[String, (String, Float64)] =
+        if (not vocab#walker) Err("${verb} はゲームの flow の表（App.withFlow）に walker が無い（宣言済みなら make flow-vocab）")
+        else match rest {
+            case Nil                  => nameIn("場所", place, vocab#places) |> Result.map(known -> (known, 30.0))
+            case "max" :: secs :: Nil => forM (known <- nameIn("場所", place, vocab#places); m <- number(secs)) yield (known, m)
+            case _                    => Err("${verb} は '${verb} <場所> [max <秒>]'")
         }
 
     def nameIn(kind: String, name: String, known: List[String]): Result[String, String] =
@@ -256,8 +273,8 @@ pub mod Flow.Parse {
                         case Flow.Kind.Num => number(value) |> Result.map(_ -> Expr.Compare(name, cmp, value))
                             |> Result.mapErr(_ -> "数の問い ${name} と比べる値 '${value}' が数でない")
                         case Flow.Kind.Text => match cmp {
-                            case Cmp.Same   => Ok(Expr.Compare(name, cmp, value))
-                            case Cmp.Differ => Ok(Expr.Compare(name, cmp, value))
+                            case Cmp.Same   => nearValue(vocab, name, value) |> Result.map(_ -> Expr.Compare(name, cmp, value))
+                            case Cmp.Differ => nearValue(vocab, name, value) |> Result.map(_ -> Expr.Compare(name, cmp, value))
                             case _          => Err("文字の問い ${name} は = か != で比べる")
                         }
                         case Flow.Kind.Flag => Err("真偽の問い ${name} は比べずに書く（${name} か !${name}）")
@@ -273,11 +290,14 @@ pub mod Flow.Parse {
     def kindOf(vocab: Vocab, name: String): Result[String, Flow.Kind] =
         if (name == Flow.fingerprintProbe() and vocab#fingerprint) Ok(Flow.Kind.Text)
         else if (name == Flow.worldProbe()) Ok(Flow.Kind.Text)
+        else if (name == Flow.nearProbe() and vocab#walker) Ok(Flow.Kind.Text)
         else match vocab#probes |> List.find(match (n, _, _) -> n == name) {
             case Some((_, kind, _)) => Ok(kind)
             case None =>
                 let known = vocab#probes |> List.map(match (n, _, _) -> n);
-                let builtin = if (vocab#fingerprint) Flow.fingerprintProbe() :: Flow.worldProbe() :: Nil else Flow.worldProbe() :: Nil;
+                let fp = if (vocab#fingerprint) Flow.fingerprintProbe() :: Nil else Nil;
+                let near = if (vocab#walker) Flow.nearProbe() :: Nil else Nil;
+                let builtin = List.append(fp, Flow.worldProbe() :: near);
                 Err("問い '${name}' は無い${Suggest.hint(name, List.append(known, builtin))}")
         }
 

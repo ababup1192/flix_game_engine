@@ -14,6 +14,8 @@
 //   mark cleared                    ここのフレームに名前を付ける（動画の切り出しの印）
 //   run open_menu.flow              別の flow をここに入れる（同じフォルダ・8 段まで）
 //   saveload                        セーブ → 読み直し（docs/flow.md の「セーブの読み直しの門」）
+//   walk landing max 20             一人称の体を場所へ歩かせる（詰まった・落ちたらその行で失敗。max は書かなければ 30 秒）
+//   face tv                         向きだけ場所へ合わせる
 //
 // ゲームが出す表（App.withFlow）:
 //   roles   = 役の名前 → キーの表（InputMap.Table[String]。表の先頭のキーを押す）
@@ -23,10 +25,15 @@
 //   replies = 返事の通し番号（押して離した後に進まなければ、押した行の番号つきで失敗。ready off で止まる）
 //   options = ヘッダの設定の名前と値の候補（値はこの実行器では使わず、動画を撮るゲームが読む）
 //   saveRoundTrip = セーブを書く関数と読む関数（saveload の行が使う）
+//   walker  = 歩かせる体（姿勢・場所の表・前の役・向きの変え方。これがあると walk・face の行と問い near を書ける）
 //
 // 読む順: 表（Table）→ 手順（Script・Step）→ play（Outcome か Failure）。読み手は Flow.Parse、headless の入口は Flow.Cli。
 pub mod Flow {
     use GameEngine.Key
+    use Flow.Internal.Walk
+    use Flow.Internal.Rest.{Awaiting, Hand, Pressed, Rest, RestOf, awaitRelease, awaitedSeq, countIn, cutAwaiting, downBefore, framed, freshHand,
+        heldKeys, isHolding, judged, jumped, marked, marksIn, noted, notesIn, outstandingRelease, releasedKeys, releasedWait, restFrom, restRec,
+        restarted, restored, startsIn, stateIn, unjudgedNote, unreleasedWait}
 
     import java.util.{Base64 => JBase64}
     import java.lang.{String => JString}
@@ -68,8 +75,25 @@ pub mod Flow {
         ready = Option[w -> Ready],
         replies = Option[w -> Int64],
         options = List[(String, List[String])],
-        saveRoundTrip = Option[SaveRoundTrip[w]]
+        saveRoundTrip = Option[SaveRoundTrip[w]],
+        walker = Option[Walker[w]]
     }
+
+    /// 一人称の体の今の様子。feet = 足元・facing = 水平の前の向き（y は見ない）・onFloor = 床に立っている。
+    // WhyNot: yaw の数で受けない — 0 度がどちらを向くか・右回りで増えるかはゲームごとに違い、取り違えると逆へ回り続ける。
+    pub type alias Pose = { feet = Vec3.Vec3, facing = Vec3.Vec3, onFloor = Bool }
+
+    /// 歩いて行く先。at = 立つ点・radius = 着いたとみなす水平の半径（m）。
+    pub type alias Place = { at = Vec3.Vec3, radius = Float64 }
+
+    /// 向きの変え方。Keys(左の役, 右の役) = 押している間一定の速さで回るゲーム。右 = +Z を向いて +X の方へ回る向き。
+    pub enum Turn with Eq, ToString {
+        case Keys(String, String)
+    }
+
+    /// walk・face で歩かせる体。pose と places は World から読む（places は Doc から読めば保存即反映）。
+    /// forward = 前へ歩く役・turn = 向きの変え方。歩かせるのはゲームの役のキーなので、プレイヤーと同じ移動（当たり・段差・坂）を通る。
+    pub type alias Walker[w] = { pose = w -> Pose, places = w -> Map[String, Place], forward = String, turn = Turn }
 
     /// セーブの書き出しと読み直し（docs/flow.md の「セーブの読み直しの門」）。実機と同じ書き方・読み方を渡す。
     /// save = 今の World を書くセーブの字（書かない場面は None）。
@@ -86,7 +110,7 @@ pub mod Flow {
 
     /// 何も宣言しない表（{ probes = … | Flow.emptyTable() } で要る欄だけ書く）。
     pub def emptyTable(): Table[w] =
-        { roles = _ -> Nil, probes = Nil, drives = Nil, ready = None, replies = None, options = Nil, saveRoundTrip = None }
+        { roles = _ -> Nil, probes = Nil, drives = Nil, ready = None, replies = None, options = Nil, saveRoundTrip = None, walker = None }
 
     /// ゲームの役の enum の表（InputMap.Table[a]）を、名前の表にする。
     pub def rolesOf(name: a -> String, table: InputMap.Table[a]): InputMap.Table[String] =
@@ -111,13 +135,15 @@ pub mod Flow {
         ready = Bool,
         replies = Bool,
         fingerprint = Bool,
-        saveLoad = Bool
+        saveLoad = Bool,
+        walker = Bool,
+        places = List[String]
     }
 
     /// 手の語（閉じた一覧）。記録が書く語（reload・request・close・rewind）も同じ文法で読める。
     pub def verbs(): List[String] =
         "start" :: "tap" :: "hold" :: "release" :: "wait" :: "until" :: "drive" :: "expect" :: "mark" :: "run" ::
-        "saveload" :: "reload" :: "request" :: "close" :: "rewind" :: Nil
+        "saveload" :: "reload" :: "request" :: "close" :: "rewind" :: "walk" :: "face" :: Nil
 
     /// エンジンが持つ設定の語（ゲームの設定は Table#options）。
     pub def settings(): List[String] = "fps" :: "ready" :: Nil
@@ -128,6 +154,9 @@ pub mod Flow {
     /// World 全体の要約の問いの名前（WorldHash.sha256Of。どのゲームにもある）。遊んだ記録の最後の expect world= が使う。
     /// fp と同じく予約の名前: ゲームの問い（Table#probes）に world と付けると、こちらが先に引かれて隠れる。
     pub def worldProbe(): String = "world"
+
+    /// 今いる場所の名前の問い（Table#walker を宣言したゲームだけ・どの場所にも入っていなければ -）。fp と同じく予約の名前。
+    pub def nearProbe(): String = "near"
 
     // WhyNot: 欄ごとの List.map を vocabOf の本文に書かない・下の def をインライン展開させない — vocabOf は w と ef に多相で、
     //   Table・ScenesFields・ToolsFields の関数の欄を持つ record の型が展開した式ごとに Optimizer で作り直される。
@@ -142,12 +171,19 @@ pub mod Flow {
           ready = Option.nonEmpty(table#ready),
           replies = Option.nonEmpty(table#replies),
           fingerprint = hasFingerprint(app),
-          saveLoad = Option.nonEmpty(table#saveRoundTrip) }
+          saveLoad = Option.nonEmpty(table#saveRoundTrip),
+          walker = Option.nonEmpty(table#walker),
+          places = placeVocab(table, world) }
 
     @DontInline
     def roleNamesOf(table: Table[w], world: w): List[String] =
         let roles = table#roles;
         roles(world) |> List.map(snd) |> List.distinct
+
+    def placeVocab(table: Table[w], world: w): List[String] = match table#walker {
+        case Some(walker) => walker#places(world) |> Map.keysOf |> Set.toList
+        case None         => Nil
+    }
 
     @DontInline
     def probeVocab(table: Table[w]): List[(String, Kind, String)] =
@@ -198,7 +234,9 @@ pub mod Flow {
         "  \"ready\": ${vocab#ready},\n" +
         "  \"replies\": ${vocab#replies},\n" +
         "  \"fingerprint\": ${vocab#fingerprint},\n" +
-        "  \"saveLoad\": ${vocab#saveLoad}\n" +
+        "  \"saveLoad\": ${vocab#saveLoad},\n" +
+        "  \"walker\": ${vocab#walker},\n" +
+        "  \"places\": ${list(vocab#places)}\n" +
         "}\n"
 
     def escape(text: String): String =
@@ -296,6 +334,8 @@ pub mod Flow {
         case Close                                      // 窓の閉じるボタン（withCloseRequest）
         case Rewind(Int32)                              // F8 の巻き戻しから再開した（N フレーム前の World へ）
         case SaveLoad                                   // セーブ → 読み直し（読み直すかは playWith の SaveLoadPass）
+        case Walk(String, Float64)                      // 場所の名前・max 秒（向きを合わせて歩く）
+        case Face(String, Float64)                      // 場所の名前・max 秒（向きだけ合わせる）
     }
 
     /// 手 1 つと、その書いてある所（失敗の知らせに載せる）。
@@ -325,17 +365,6 @@ pub mod Flow {
 
     // ── 実行器 ──
 
-    /// フレームをまたいで持つ手の様子。held = 押しっぱなしのキー・button = 左ボタンを押しっぱなし・cursor = マウスの位置・
-    /// prev* = 前のフレームで実際に押していた物（押した瞬間・クリック・動きを出す。prevOtherButtons は右と中）。
-    /// focused・padKind = 最後に書いた focus= と padkind=（padKind が None の間は pad から出す）。
-    type alias Hand = { held = Set[Key], button = Bool, cursor = Vec2.Vec2,
-                        prevDown = Set[Key], prevButton = Bool, prevOtherButtons = Set[GameEngine.MouseButton], prevCursor = Option[Vec2.Vec2],
-                        focused = Bool, padKind = Option[GamepadMap.PadKind] }
-
-    def freshHand(): Hand =
-        { held = Set.empty(), button = false, cursor = { x = -100.0, y = -100.0 },
-          prevDown = Set.empty(), prevButton = false, prevOtherButtons = Set.empty(), prevCursor = None,
-          focused = true, padKind = None }
 
     /// 流している途中の物。frames と history は新しい順。World に依らない物は rest。
     // WhyNot: 持ち越し・手・フレーム数・印・返事待ちを PlayState に平らに並べない — w に多相な runLine・press などの Monomorph が
@@ -379,115 +408,6 @@ pub mod Flow {
 
     def playedRec(p: PlayedOf[w]): Played[w] = match p { case PlayedOf.PlayedOf(r) => r }
 
-    /// World に依らない流れの様子。state = 固定刻みの持ち越し・count = それまでのフレーム数・awaiting = 返事を待っている押し方。
-    type alias Rest = { state = App.StepState, hand = Hand, count = Int32, marks = Map[String, Int32],
-                        starts = List[(Int32, String)], awaiting = Option[Awaiting] }
-
-    enum RestOf(Rest)
-
-    def restRec(r: RestOf): Rest = match r { case RestOf.RestOf(x) => x }
-
-    def restFrom(state: App.StepState): RestOf =
-        RestOf.RestOf({ state = state, hand = freshHand(), count = 0, marks = Map.empty(), starts = Nil, awaiting = None })
-
-    def stateIn(r: RestOf): App.StepState = restRec(r)#state
-    def countIn(r: RestOf): Int32 = restRec(r)#count
-    def marksIn(r: RestOf): Map[String, Int32] = restRec(r)#marks
-
-    /// 始まりの一覧（古い順）。
-    def startsIn(r: RestOf): List[(Int32, String)] = List.reverse(restRec(r)#starts)
-
-    /// start の行の後: 持ち越し・手・返事待ちを初めに戻し、始まりを足す。
-    def restarted(r: RestOf, name: String): RestOf =
-        let rec = restRec(r);
-        RestOf.RestOf({ state = App.freshStepState(), hand = freshHand(), awaiting = None, starts = (rec#count, name) :: rec#starts | rec })
-
-    def marked(r: RestOf, name: String): RestOf =
-        let rec = restRec(r);
-        RestOf.RestOf({ marks = Map.insert(name, rec#count, rec#marks) | rec })
-
-    def jumped(r: RestOf): RestOf =
-        let rec = restRec(r);
-        RestOf.RestOf({ state = App.Internal.Physics.afterJump(rec#state) | rec })
-
-    def cutAwaiting(r: RestOf): RestOf = RestOf.RestOf({ awaiting = None | restRec(r) })
-
-    /// 1 フレーム進めた後: 持ち越しを差し替えてフレーム数を 1 つ足す。
-    def framed(r: RestOf, state: App.StepState): RestOf =
-        let rec = restRec(r);
-        RestOf.RestOf({ state = state, count = rec#count + 1 | rec })
-
-    /// 押しっぱなしの物があるか。
-    def isHolding(r: RestOf): Bool =
-        let hand = restRec(r)#hand;
-        not Set.isEmpty(hand#held) or hand#button
-
-    /// keys を離す（clicking なら左ボタンも）。
-    def releasedKeys(r: RestOf, keys: Set[Key], clicking: Bool): RestOf =
-        let rec = restRec(r);
-        let hand = rec#hand;
-        RestOf.RestOf({ hand = { held = Set.difference(hand#held, keys), button = hand#button and not clicking | hand } | rec })
-
-    /// keys を押しっぱなしにする（clicking なら左ボタンも）。
-    def heldKeys(r: RestOf, keys: Set[Key], clicking: Bool): RestOf =
-        let rec = restRec(r);
-        let hand = rec#hand;
-        RestOf.RestOf({ hand = { held = Set.union(hand#held, keys), button = hand#button or clicking | hand } | rec })
-
-    /// 長さのある hold の後: 押しっぱなしの物を、押す前の手（prior）から keys を離した物へ戻す。
-    def restored(done: RestOf, prior: RestOf, keys: Set[Key], clicking: Bool): RestOf =
-        let rec = restRec(done);
-        let was = restRec(prior)#hand;
-        RestOf.RestOf({ hand = { held = Set.difference(was#held, keys), button = was#button and not clicking | rec#hand } | rec })
-
-    /// 前のフレームで keys のどれか（clicking なら左ボタン）を押していたか。
-    def downBefore(r: RestOf, keys: Set[Key], clicking: Bool): Bool =
-        let hand = restRec(r)#hand;
-        not Set.isEmpty(Set.intersection(keys, hand#prevDown)) or (clicking and hand#prevButton)
-
-    def awaitRelease(r: RestOf, line: Line, seq: Int64, keys: Set[Key], clicking: Bool): RestOf =
-        RestOf.RestOf({ awaiting = Some({ line = line, seq = seq, release = Some({ keys = keys, button = clicking }) }) | restRec(r) })
-
-    def awaitedSeq(r: RestOf): Option[Int64] = restRec(r)#awaiting |> Option.map(wait -> wait#seq)
-
-    /// 離すのがまだで、固定刻みの持ち越しも残っていない返事待ちの行と、手がまだ押しっぱなしにしているか。
-    def outstandingRelease(r: RestOf): Option[(Line, Bool)] =
-        let rec = restRec(r);
-        match rec#awaiting {
-            case Some(wait) if Option.nonEmpty(wait#release) and isSettled(rec#state) => Some((wait#line, isHeld(wait, rec#hand)))
-            case _ => None
-        }
-
-    /// 離し終えた返事待ちの行。
-    def releasedWait(r: RestOf): Option[Line] = match restRec(r)#awaiting {
-        case Some(wait) if Option.isEmpty(wait#release) => Some(wait#line)
-        case _ => None
-    }
-
-    /// まだ離していない返事待ちの行。
-    def unreleasedWait(r: RestOf): Option[Line] = match restRec(r)#awaiting {
-        case Some(wait) if Option.nonEmpty(wait#release) => Some(wait#line)
-        case _ => None
-    }
-
-    /// このフレームの後の返事待ち（answered = 番号が進んだ）。Err は受け付けられなかった押し方の行。
-    /// 押した物がまだどれか下りている間は見ない。離したフレームの後に番号が進まず、固定刻みで持ち越した押した瞬間も残っていなければ失敗。
-    def judged(r: RestOf, answered: Bool): Result[Line, RestOf] =
-        let rec = restRec(r);
-        match rec#awaiting {
-            case None => Ok(r)
-            case Some(wait) =>
-                let hand = rec#hand;
-                let stillDown = wait#release |> Option.exists(p -> not Set.isEmpty(Set.intersection(p#keys, hand#prevDown)) or (p#button and hand#prevButton));
-                if (answered) Ok(RestOf.RestOf({ awaiting = None | rec }))
-                else if (stillDown) Ok(r)
-                else if (isSettled(rec#state)) Err(wait#line)
-                else Ok(RestOf.RestOf({ awaiting = Some({ release = None | wait }) | rec }))
-        }
-
-    def unjudgedNote(line: Line): String =
-        "${line#file}:${Int32.toString(line#number)}: 離す前に手順が終わったので、返事を確かめていない（${line#text}）"
-
     /// 手順を流す間に使う App の欄（流し始めに 1 回だけ開く）。
     // WhyNot: 行ごとの def で App.rec から読まない — App.Rec の型の木が式ごとに Monomorph で作り直され、w ごとに重い。
     type alias Parts[w: Type, ef: Eff] = {
@@ -514,6 +434,7 @@ pub mod Flow {
     def readyIn(p: PartsOf[w, ef]): Option[w -> Ready] = tableIn(p)#ready
     def rolesIn(p: PartsOf[w, ef]): w -> InputMap.Table[String] = tableIn(p)#roles
     def tripIn(p: PartsOf[w, ef]): Option[SaveRoundTrip[w]] = tableIn(p)#saveRoundTrip
+    def walkerIn(p: PartsOf[w, ef]): Option[Walker[w]] = tableIn(p)#walker
 
     def driveNamed(p: PartsOf[w, ef], name: String): Option[(Float64, w) -> DriveAct] =
         tableIn(p)#drives |> List.find(row -> row#name == name) |> Option.map(row -> row#act)
@@ -540,11 +461,6 @@ pub mod Flow {
             }, world)
         }
 
-    /// 返事を待っている押し方: 押した行・押す前の番号・まだ離していない物（None = 離し終えて、固定刻みで持ち越した押した瞬間が消化されるのを待つ）。
-    type alias Awaiting = { line = Line, seq = Int64, release = Option[Pressed] }
-
-    /// 押した物（キーと左ボタン）。どれも離れたフレームが「離したフレーム」。
-    type alias Pressed = { keys = Set[Key], button = Bool }
 
     /// 止まる理由: そこまでの PlayState・行・理由・見た値（失敗の知らせに使った問いの式。無ければ空）。
     // WhyNot: record にしない — PlayState と Line を抱えた record の型が、止まる所を書くたびに w に多相な def の Monomorph に載る。
@@ -636,7 +552,7 @@ pub mod Flow {
     def outcomeOf(ctx: Ctx[w, ef], c: PlayState[w]): Outcome[w] =
         let rest = restIn(c);
         { frames = playedIn(c), marks = marksIn(rest), starts = startsIn(rest),
-          last = worldIn(c), state = stateIn(rest), notes = unjudgedNotes(ctx, c) }
+          last = worldIn(c), state = stateIn(rest), notes = List.append(notesIn(rest), unjudgedNotes(ctx, c)) }
 
     /// fresh = 読み直す流れの起動したての World（load に渡す）。None なら saveload の行で読み直さない。
     type alias CtxRec[w: Type, ef: Eff] = { app = App.App[w, ef], setup = Setup, dt = Float64, readyOn = Bool, fresh = Option[w], parts = PartsOf[w, ef] }
@@ -678,12 +594,10 @@ pub mod Flow {
         case Step.Request(_, _, _)    => true
         case Step.Close               => true
         case Step.SaveLoad            => true
+        case Step.Walk(_, _)          => true
+        case Step.Face(_, _)          => true
         case _                        => false
     }
-
-    /// 返事を待っている押し方の物を、手がまだ押しっぱなしにしているか（hold <対象> の release 前）。
-    def isHeld(wait: Awaiting, hand: Hand): Bool =
-        wait#release |> Option.exists(p -> not Set.isEmpty(Set.intersection(p#keys, hand#held)) or (p#button and hand#button))
 
     def runLine(ctx: Ctx[w, ef], line: Line, c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef + Fs.FileRead =
         match line#step {
@@ -711,6 +625,8 @@ pub mod Flow {
                 case None    => Ok(c)
             }
             case Step.SaveLoad                     => saveLoadLine(ctx, line, c)
+            case Step.Walk(place, max)             => walkLine(ctx, line, Walk.Leg.Walk, place, max, c)
+            case Step.Face(place, max)             => walkLine(ctx, line, Walk.Leg.Face, place, max, c)
             case Step.Rewind(back)                 => match rewoundBy(c, back) {
                 case Some(rewound) => Ok(rewound)
                 case None          => halt(c, line, noHistoryWhy(back))
@@ -901,6 +817,76 @@ pub mod Flow {
 
     def maxWhy(max: Int32, expr: Expr): String = "待ちが max（${Int32.toString(max)} フレーム）に当たった: ${showExpr(expr)}"
 
+    // ── walk・face ──
+
+    /// walk・face の行: 場所へ向きを合わせて（walk は歩いて）着くまで、毎フレーム今の姿勢を読み直して役のキーを押す。
+    /// 終わった後は何も押していない（次の行へ押しっぱなしを持ち越さない）。
+    def walkLine(ctx: Ctx[w, ef], line: Line, leg: Walk.Leg, place: String, max: Float64,
+                 c0: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
+        match walkerIn(partsIn(ctx)) {
+            case None         => halt(c0, line, Walk.noWalkerWhy())
+            case Some(walker) => walkReady(ctx, line, walker, leg, place, max, c0)
+        }
+
+    @DontInline
+    def walkReady(ctx: Ctx[w, ef], line: Line, walker: Walker[w], leg: Walk.Leg, place: String, max: Float64,
+                  c0: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
+        let readied = if (readyOnIn(ctx)) untilReady(ctx, line, c0) else Ok(c0);
+        match readied {
+            case Err(stop) => Err(stop)
+            case Ok(c)     => walkFrom(ctx, line, walker, leg, place, max, c)
+        }
+
+    @DontInline
+    def walkFrom(ctx: Ctx[w, ef], line: Line, walker: Walker[w], leg: Walk.Leg, place: String, max: Float64,
+                 c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
+        let world = worldIn(c);
+        let keys = { forward = keysOf(ctx, Target.Role(walker#forward), world),
+                     left = keysOf(ctx, Target.Role(turnLeftRole(walker#turn)), world),
+                     right = keysOf(ctx, Target.Role(turnRightRole(walker#turn)), world) };
+        match (Map.get(place, walker#places(world)), missingRole(walker, keys)) {
+            case (None, _)          => halt(c, line, Walk.noPlaceWhy(place))
+            case (_, Some(role))    => halt(c, line, noKeysWhy(Target.Role(role)))
+            case (Some(target), None) =>
+                legLoop(ctx, line, walker, keys, Walk.legOf(leg, place, max, framesIn(dtIn(ctx), max), walker#pose(world), target), c)
+        }
+
+    @DontInline
+    def legLoop(ctx: Ctx[w, ef], line: Line, walker: Walker[w], keys: Walk.LegKeys, rec0: Walk.LegRec,
+                c0: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef =
+        let dt = dtIn(ctx);
+        def loop(rec: Walk.LegRec, c: PlayState[w]): Result[Stop[w], PlayState[w]] \ ef = {
+            let world = worldIn(c);
+            match Walk.legMoveOf(dt, rec, walker#pose(world), Map.get(rec#name, walker#places(world))) {
+                case Walk.LegMove.Done(None)       => Ok(c)
+                case Walk.LegMove.Done(Some(note)) => Ok(withRest(c, noted(restIn(c), note)))
+                case Walk.LegMove.Fail(why)        => halt(c, line, why)
+                case Walk.LegMove.Go(next, forward, turn) =>
+                    match frames(ctx, line, 1, Walk.legKeysOf(keys, forward, turn), noOptOf(), c) {
+                        case Ok(after) => loop(next, after)
+                        case Err(stop) => Err(stop)
+                    }
+            }
+        };
+        loop(rec0, c0)
+
+    def turnLeftRole(turn: Turn): String = match turn {
+        case Turn.Keys(left, _) => left
+    }
+
+    def turnRightRole(turn: Turn): String = match turn {
+        case Turn.Keys(_, right) => right
+    }
+
+    def missingRole(walker: Walker[w], keys: Walk.LegKeys): Option[String] =
+        if (Set.isEmpty(keys#forward)) Some(walker#forward)
+        else if (Set.isEmpty(keys#left)) Some(turnLeftRole(walker#turn))
+        else if (Set.isEmpty(keys#right)) Some(turnRightRole(walker#turn))
+        else None
+
+    /// 問い near の値: 足元が入っている場所のうち一番近い物の名前（無ければ -）。
+    def nearOf(walker: Walker[w], world: w): String = Walk.nearName(walker#pose(world)#feet, walker#places(world))
+
     /// n フレーム進める。1 フレーム目だけ extra（押す物）を足し、opt の ns があればフレームごとの経過秒にする。
     // WhyNot: 呼び手へインライン展開させない — 畳み込みの閉包ごと press・waitFor などへ何度も開かれ、Optimizer で w と ef ごとに重い。
     @DontInline
@@ -1011,9 +997,6 @@ pub mod Flow {
             case _ => Nil
         }
 
-    /// 固定刻みで取り置いた押した瞬間が残っていないか（残っている間は、次のフレームで系に届く）。
-    def isSettled(state: App.StepState): Bool =
-        Set.isEmpty(state#pending#justPressed) and not state#pending#mouseClicked and Set.isEmpty(state#pending#mouseClickedButtons)
 
     def countOf(dt: Float64, span: Span, o: OptOf): Int32 =
         let ns = optRec(o)#ns;
@@ -1111,6 +1094,7 @@ pub mod Flow {
     def valueWith(app: App.App[w, ef], parts: PartsOf[w, ef], name: String, world: w): Option[Value] =
         if (name == fingerprintProbe()) fingerprintIn(parts) |> Option.map(f -> Value.Text(fingerprintOf(f(world))))
         else if (name == worldProbe()) Some(Value.Text(WorldHash.sha256Of(App.summaryWorldOf(app, world))))
+        else if (name == nearProbe() and Option.nonEmpty(walkerIn(parts))) walkerIn(parts) |> Option.map(walker -> Value.Text(nearOf(walker, world)))
         else probeNamed(parts, name) |> Option.map(read -> match read {
             case Probe.Num(f)  => Value.Num(f(world))
             case Probe.Text(f) => Value.Text(f(world))
