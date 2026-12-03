@@ -66,8 +66,29 @@
 | 3 Gerstner 波 | Scene3d の enum に case 1 つ・Wind.flix に値を並べる関数・頂点シェーダーの字 | 頂点ごとに 4 本 × sin/cos（GPU）。CPU は頂点ごとに同じ |
 | 4 頂の泡 | ShaderDoc の葉 1 つ（ShaderGen・ShaderEval・ShaderJson・SpecKey の match に 1 行ずつ） | varying 1 つ（+wind の版だけ） |
 
+## 段ごとの結果
+
+- 段 1・2（`5f8993f31`）: `Scene3d.SkySun`・`skySun`・`withSkySun`。式は `LightModel3d.skyModel` と、+sr の材質の `skyReflection`。
+  WebGPU の既定の R3dScene の struct は変えず、空と +sr の材質の frag だけが太陽の欄まで宣言する（`Render3dWgsl.sceneDeclarationsFor`）。
+  段 2 の「水の欄で強さを調整」は欄を足していない: 照り返しの鋭さは既にある `roughness`、円盤の明るさは `SkySun#intensity`、
+  映り込みの強さは Fresnel の式どおり。材質ごとの映り込みの倍率は uniform を 1 つ増やす割に、ほかの欄で足りるため。
+- 段 3（`115c99559`）: `WorldPositionOffset.Waves`・`Scene3d.Waves`・`withWaves`・`waves`・`wavesOf`・`waveOffsetAt`。
+  **pub にした理由**: 風（`withWind`・`windOffsetAt`）と同じ並びで、浮かぶ物・当たり判定がゲームの側で同じ高さを引く API が要るため。
+- 段 4（`efe7dca06`）: ShaderDoc の葉 `PositionOffset`・JSON の `positionOffset`・`Water3d.Settings` の `waves`・`crestFoam`・`crestStart`（Doc と schema も）。
+  CPU の頂点の欄は 23 → 26（動かした量の xyz）。`ShaderEval.SurfacePoint` に `offset` を足した（pub の record の欄が 1 つ増える）。
+
 ## 数字（前後）
 
-（段ごとに下へ足す）
-
 - 着手前 `flix check --top`（engine の根・alloc の上位）: `withGl` 43MB・`fresh` 44MB・`drawSky` 20MB・`lightDataOf` 12MB・`packSceneValues` 24MB・`litProgramOfVariant` 53MB・`billboardProgramFor` 54MB（`build/ocean/top-before`）
+- 段 4 の後: `withGl` 45MB・`fresh` 44MB・`lightDataOf` 13MB・`packSceneValues` 30MB・`putLights` 17 → 20MB・`litProgramOfVariant` 53MB・`billboardProgramFor` 54MB。
+  新しく上位に出た関数は無い（`build/ocean/top-after`。秒は機械が混んでいて比べない）
+- 実行（2 回戦の Flix のゲームの写しの桟橋の場面・WebGPU・1280×720・`FLIX_GE_FRAME_STATS=1`・vsync なし）:
+  前（元の engine・海は 6 × 6 の板）は 1 コマの間隔 avg 6.07ms / p99 6.8〜7.6ms・画面待ち avg 4.4ms（engine の仕事 約 1.6ms）。
+  後（空の太陽・±3000 m の 200 × 200 の格子に波・頂の泡）は avg 6.05〜6.12ms / p99 6.6〜7.7ms（1 回だけ 11.4ms）。
+  間隔は同じだが、後は「画面待ち」の行が出ない（GPU の仕事が増え、待ちの閾値を下回った）。GPU の pass ごとの時間は `FLIX_GE_GPU_TIMER=1` でも行に出ず、測れていない
+- 絵の変わらなさ: gl-parity の 113 場面の GL と CPU の絵が、段 1 の後と段 4 の後でバイトで同じ（風の `windSway3d`・水の `water3d` を含む）。
+  段 1 の後の `make gl-capture-check`（WebGPU）は 3D の場面がバイト一致・小さい差は 3D を描かないノベルと 2D のテンプレの文字だけ（段 1 の前の木では流していない）
+- 段 4 の後の `make gl-capture-check`: WebGPU は 54 枚が基準と合った（バイト一致 30・小さい差 24 はノベルと 2D のテンプレの文字）。
+  GL は 42 枚がバイト一致（bench/scene3d を含む 3D は全部）・sound-novel-starter の 12 枚が SHA 違いで、画素で比べる基準の絵が手元に無く NG
+  （3D を描かないノベルのテンプレ。段 1 の前の木では流していないので、前から出る差かは確かめていない）
+- 前後の絵: `build/ocean/shots/pier-before-after.png`（左が前・右が後）・`before-pier.png`・`after-pier.png`・gl-parity の GL | CPU | 差は `build/ocean/shots/parity-*.png`
