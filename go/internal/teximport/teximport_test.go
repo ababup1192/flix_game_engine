@@ -134,12 +134,12 @@ func TestSelectMissingSaysWhatIsMissingAndListsFiles(t *testing.T) {
 	}
 }
 
-func TestSelectPrefersJpgForAlbedoAndPngForOthers(t *testing.T) {
+func TestSelectPrefersPngOverJpgForEveryRole(t *testing.T) {
 	sel, err := Select([]string{"x_diff.jpg", "x_diff.png", "x_nor_gl.jpg", "x_nor_gl.png", "x_arm.jpg", "x_arm.png"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"x_diff.jpg", "x_nor_gl.png", "x_arm.png"}
+	want := []string{"x_diff.png", "x_nor_gl.png", "x_arm.png"}
 	for i, p := range sel.Picks {
 		if p.Name != want[i] {
 			t.Errorf("%d 番目 %s、期待 %s", i, p.Name, want[i])

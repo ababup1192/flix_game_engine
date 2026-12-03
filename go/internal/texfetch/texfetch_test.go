@@ -120,7 +120,7 @@ func TestFetchPolyHavenWritesThreeImagesThenSkipsWhenUnchanged(t *testing.T) {
 	// 見本の URL に、md5 を付けない自前の中身を差し込むため、API の答えの md5 を空にした版を使う
 	files := strings.NewReplacer(`"md5": "`, `"md5x": "`).Replace(string(fixture(t, "files_arm.json")))
 	n.bodies["https://api.polyhaven.com/files/rock_boulder_dry"] = []byte(files)
-	n.bodies["https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_boulder_dry/rock_boulder_dry_diff_1k.jpg"] = pngBytes(2, 2, color.NRGBA{9, 8, 7, 255})
+	n.bodies["https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rock_boulder_dry/rock_boulder_dry_diff_1k.png"] = pngBytes(2, 2, color.NRGBA{9, 8, 7, 255})
 	n.bodies["https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rock_boulder_dry/rock_boulder_dry_nor_gl_1k.png"] = pngBytes(2, 2, color.NRGBA{128, 128, 255, 255})
 	n.bodies["https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rock_boulder_dry/rock_boulder_dry_arm_1k.png"] = pngBytes(2, 2, color.NRGBA{250, 100, 0, 255})
 
@@ -148,23 +148,23 @@ func TestFetchPolyHavenWritesThreeImagesThenSkipsWhenUnchanged(t *testing.T) {
 	}
 
 	// 2 回目: 元のファイルが同じなら絵を取りに行かない
-	before := n.hits["https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_boulder_dry/rock_boulder_dry_diff_1k.jpg"]
+	before := n.hits["https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rock_boulder_dry/rock_boulder_dry_diff_1k.png"]
 	stdout.Reset()
 	if code := Run(args, &stdout, &stderr, Deps{Get: n.get, Now: fixedNow}); code != 0 {
 		t.Fatalf("2 回目 code %d: %s", code, stderr.String())
 	}
-	if n.hits["https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_boulder_dry/rock_boulder_dry_diff_1k.jpg"] != before || !strings.Contains(stdout.String(), "取りに行かない") {
+	if n.hits["https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rock_boulder_dry/rock_boulder_dry_diff_1k.png"] != before || !strings.Contains(stdout.String(), "取りに行かない") {
 		t.Errorf("取り直した: %s", stdout.String())
 	}
 	// --force なら取り直す
-	if code := Run(append(args, "--force"), &stdout, &stderr, Deps{Get: n.get, Now: fixedNow}); code != 0 || n.hits["https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_boulder_dry/rock_boulder_dry_diff_1k.jpg"] == before {
+	if code := Run(append(args, "--force"), &stdout, &stderr, Deps{Get: n.get, Now: fixedNow}); code != 0 || n.hits["https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rock_boulder_dry/rock_boulder_dry_diff_1k.png"] == before {
 		t.Error("--force で取り直さない")
 	}
 }
 
 func TestFetchRejectsBrokenDownloadByMD5(t *testing.T) {
 	n := polyHavenNet(t)
-	n.bodies["https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_boulder_dry/rock_boulder_dry_diff_1k.jpg"] = []byte("truncated")
+	n.bodies["https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rock_boulder_dry/rock_boulder_dry_diff_1k.png"] = []byte("truncated")
 	var stdout, stderr bytes.Buffer
 	code := Run([]string{"polyhaven:rock_boulder_dry", "--out", t.TempDir(), "--credits", filepath.Join(t.TempDir(), "C.md")}, &stdout, &stderr, Deps{Get: n.get, Now: fixedNow})
 	if code != 1 || !strings.Contains(stderr.String(), "md5") {

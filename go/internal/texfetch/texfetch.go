@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,7 +32,20 @@ type Deps struct {
 
 // HTTPGetter は net/http で取る既定の Getter。
 func HTTPGetter() Getter {
-	client := &http.Client{Timeout: 5 * time.Minute}
+	client := &http.Client{
+		Timeout: 5 * time.Minute,
+		// https 以外へのリダイレクトにはついて行かない（取り先が http へ誘導しても平文で取らない）。
+		// WhyNot: 試験の httptest は http なので、最初のリクエストの URL には掛けない。
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if req.URL.Scheme != "https" {
+				return fmt.Errorf("https 以外へのリダイレクト %s には従わない", req.URL)
+			}
+			if len(via) >= 10 {
+				return fmt.Errorf("リダイレクトが多すぎる")
+			}
+			return nil
+		},
+	}
 	return func(url string) ([]byte, error) {
 		req, err := http.NewRequest("GET", url, nil)
 		if err != nil {
@@ -95,6 +110,9 @@ type options struct {
 	force    bool
 }
 
+// maxResK は --force なしで取れる大きさの上限（k）。
+const maxResK = 4
+
 var (
 	idRe  = regexp.MustCompile(`^[A-Za-z0-9_]+$`)
 	resRe = regexp.MustCompile(`^[0-9]+[kK]$`)
@@ -102,11 +120,12 @@ var (
 
 // Usage は引数の誤りの時に出す使い方。
 const Usage = `使い方: bin/fge texture-fetch <取り先>:<id> [--res 1k|2k] [--out <dir>] [--credits <CREDITS.md>] [--force]
+  --out・--credits が無ければゲームの根（flix.toml のある所）の assets/textures/<id> と CREDITS.md（根が無ければ止める）。--res は 4k まで（超えるなら --force）
   取り先: polyhaven・ambientcg（例 polyhaven:rock_boulder_dry・ambientcg:Rock030）
   取り先が対応していない物や、手で落とした zip・フォルダは bin/fge texture-import <フォルダか zip>`
 
 func parseArgs(args []string) (options, error) {
-	o := options{res: "1k", credits: "CREDITS.md"}
+	o := options{res: "1k"}
 	spec := ""
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -153,8 +172,12 @@ func parseArgs(args []string) (options, error) {
 	}
 	o.id = id
 	o.res = strings.ToLower(o.res)
-	if o.out == "" {
-		o.out = "assets/textures/" + strings.ToLower(id)
+	if n, _ := strconv.Atoi(strings.TrimSuffix(o.res, "k")); n > maxResK && !o.force {
+		return o, fmt.Errorf("--res %s は %dk を超える（GB 級の zip になる。取るなら --force）", o.res, maxResK)
+	}
+	var pathsOK bool
+	if o.out, o.credits, pathsOK = teximport.DefaultPaths(o.out, o.credits, strings.ToLower(id)); !pathsOK {
+		return o, fmt.Errorf("--out と --credits を渡す（ゲームの根 flix.toml が見つからないので、今いるフォルダには書かない）")
 	}
 	return o, nil
 }
@@ -185,7 +208,7 @@ func fetch(o options, out io.Writer, d Deps) error {
 
 	var files []teximport.File
 	if remote.Archive != "" {
-		if prev, ok := teximport.ReadSource(o.out + "/source.json"); ok && !o.force && unchangedArchive(prev, o, remote) {
+		if prev, ok := teximport.ReadSource(filepath.Join(o.out, "source.json")); ok && !o.force && unchangedArchive(prev, o, remote) {
 			return skipped(out, o.out)
 		}
 		zipBytes, err := d.Get(remote.Archive)
@@ -208,7 +231,7 @@ func fetch(o options, out io.Writer, d Deps) error {
 		if err != nil {
 			return err
 		}
-		if prev, ok := teximport.ReadSource(o.out + "/source.json"); ok && !o.force && unchangedFiles(prev, o, sel, byName) {
+		if prev, ok := teximport.ReadSource(filepath.Join(o.out, "source.json")); ok && !o.force && unchangedFiles(prev, o, sel, byName) {
 			return skipped(out, o.out)
 		}
 		remote.Meta.Remote = map[string]teximport.Remote{}
@@ -219,7 +242,7 @@ func fetch(o options, out io.Writer, d Deps) error {
 		}
 	}
 
-	res, err := teximport.Import(files, teximport.Options{OutDir: o.out, CreditsPath: o.credits}, remote.Meta)
+	res, err := teximport.Import(files, teximport.Options{OutDir: o.out, CreditsPath: o.credits, AllowLarge: o.force}, remote.Meta)
 	if err != nil {
 		return err
 	}

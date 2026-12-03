@@ -149,10 +149,15 @@ type Result struct {
 	Warnings []string
 }
 
+// MaxSide は取り込める絵の辺の上限（4k）。超える物は AllowLarge で明示する。
+const MaxSide = 4096
+
 // Options は置き場。
 type Options struct {
 	OutDir      string
 	CreditsPath string
+	// AllowLarge は辺が MaxSide を超える絵も取り込む。
+	AllowLarge bool
 }
 
 // Import は files から使う組を選び、3 枚の PNG と source.json を outDir に書き、CREDITS.md に 1 行足す。
@@ -175,6 +180,11 @@ func Import(files []File, o Options, meta Meta) (Result, error) {
 		b, err := byName[p.Name].Read()
 		if err != nil {
 			return res, fmt.Errorf("%s を読めない: %w", p.Name, err)
+		}
+		if !o.AllowLarge {
+			if err := checkSide(b, p.Name); err != nil {
+				return res, err
+			}
 		}
 		raw[p.Role] = b
 		sf := SourceFile{Role: p.Role, Name: p.Name, SHA256: Sha256Hex(b)}
@@ -227,6 +237,18 @@ func Import(files []File, o Options, meta Meta) (Result, error) {
 		res.Warnings = append(res.Warnings, "名前が当たらず使わなかった絵: "+strings.Join(sel.Unmatched, ", "))
 	}
 	return res, nil
+}
+
+// checkSide は絵を全部解く前に辺を見て、上限を超える物を止める（巨大な絵でメモリを使い切らない）。
+func checkSide(b []byte, name string) error {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(b))
+	if err != nil {
+		return fmt.Errorf("%s の絵を読めない: %w", name, err)
+	}
+	if cfg.Width > MaxSide || cfg.Height > MaxSide {
+		return fmt.Errorf("%s は %dx%d で上限 %d を超える（取り込むなら --force）", name, cfg.Width, cfg.Height, MaxSide)
+	}
+	return nil
 }
 
 // completeMeta は meta から Source の出典の欄を作る。欠けた欄は outDir の手書きの source.json から引き継ぐ。
@@ -351,6 +373,10 @@ func build(sel Selection, raw map[Role][]byte) (map[string][]byte, int, error) {
 			return nil, 0, err
 		}
 	}
+	if n.Bounds() != a.Bounds() || packed.Bounds() != a.Bounds() {
+		return nil, 0, fmt.Errorf("絵の大きさがそろっていない: 色 %dx%d・法線 %dx%d・ORM %dx%d",
+			a.Bounds().Dx(), a.Bounds().Dy(), n.Bounds().Dx(), n.Bounds().Dy(), packed.Bounds().Dx(), packed.Bounds().Dy())
+	}
 	if outs["orm.png"], err = encodePNG(packed); err != nil {
 		return nil, 0, err
 	}
@@ -373,7 +399,7 @@ func Snippet(dir string) string {
 
 const creditsHeader = "# Credits\n\n| 置き場 | 名前 | 元の頁 | 作者 | 規約 |\n|---|---|---|---|---|\n"
 
-// CreditsToken は CREDITS.md の行に入れる、取り込みを辿る印。
+// CreditsToken は CREDITS.md の名前の欄に入れる、取り込み元の印。
 func CreditsToken(s Source) string { return "(" + s.Provider + ":" + s.ID + ")" }
 
 func escapeCell(s string) string { return strings.ReplaceAll(s, "|", "/") }
@@ -395,14 +421,30 @@ func authorsText(a map[string]string) string {
 	return strings.Join(parts, ", ")
 }
 
-// UpsertCredits は CREDITS.md の表に、この材質の行を足す（同じ印の行があれば置き換える）。
+// creditsCell は置き場の欄の字。CREDITS.md のあるフォルダから見た道にする（同じ id でも置き場が違えば別の行）。
+func creditsCell(creditsPath, dir string) string {
+	ca, err1 := filepath.Abs(creditsPath)
+	da, err2 := filepath.Abs(dir)
+	if err1 == nil && err2 == nil {
+		if rel, err := filepath.Rel(filepath.Dir(ca), da); err == nil {
+			return filepath.ToSlash(rel) + "/"
+		}
+	}
+	return filepath.ToSlash(filepath.Clean(dir)) + "/"
+}
+
+func rowStart(cell string) string { return "| " + escapeCell(cell) + " |" }
+
+// UpsertCredits は CREDITS.md の表に、この材質の行を足す。置き場の欄が同じ行があれば置き換える
+// （手の取り込みは id が置き場の名前なので、id では別の置き場の同名と取り違える）。
 func UpsertCredits(path, dir string, s Source) error {
 	name := s.Name
 	if name == "" {
 		name = s.ID
 	}
-	row := fmt.Sprintf("| %s/ | %s %s | %s | %s | %s |",
-		escapeCell(filepath.ToSlash(dir)), escapeCell(name), CreditsToken(s), s.Page, escapeCell(authorsText(s.Authors)), escapeCell(s.License))
+	cell := creditsCell(path, dir)
+	row := fmt.Sprintf("| %s | %s %s | %s | %s | %s |",
+		escapeCell(cell), escapeCell(name), CreditsToken(s), s.Page, escapeCell(authorsText(s.Authors)), escapeCell(s.License))
 	b, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return err
@@ -414,7 +456,7 @@ func UpsertCredits(path, dir string, s Source) error {
 	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
 	replaced := false
 	for i, l := range lines {
-		if strings.Contains(l, CreditsToken(s)) {
+		if strings.HasPrefix(l, rowStart(cell)) {
 			lines[i] = row
 			replaced = true
 			break
@@ -431,24 +473,49 @@ func UpsertCredits(path, dir string, s Source) error {
 	return os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 }
 
-// Check は root の下の source.json の印が CREDITS.md に書いてあるかを見る（出典の書き忘れ）。
+// Check は root の下の source.json の置き場が CREDITS.md の表にあるかを見る（出典の書き忘れ）。
 func Check(root, creditsPath string) (checked int, missing []string) {
 	credits, _ := os.ReadFile(creditsPath)
 	_ = filepath.Walk(root, func(p string, info os.FileInfo, err error) error {
 		if err != nil || info.IsDir() || info.Name() != "source.json" {
 			return nil
 		}
-		s, ok := ReadSource(p)
-		if !ok {
+		if _, ok := ReadSource(p); !ok {
 			missing = append(missing, p+"（読めない）")
 			return nil
 		}
 		checked++
-		if !strings.Contains(string(credits), CreditsToken(s)) {
-			missing = append(missing, fmt.Sprintf("%s（%s に %s が無い）", p, creditsPath, CreditsToken(s)))
+		cell := creditsCell(creditsPath, filepath.Dir(p))
+		found := false
+		for _, l := range strings.Split(string(credits), "\n") {
+			if strings.HasPrefix(l, rowStart(cell)) {
+				found = true
+				break
+			}
+		}
+		if !found {
+			missing = append(missing, fmt.Sprintf("%s（%s の表に置き場 %s が無い）", p, creditsPath, cell))
 		}
 		return nil
 	})
 	sort.Strings(missing)
 	return
+}
+
+// FindGameRoot は start から上へ flix.toml を探し、あるフォルダ（ゲームの根）を返す。
+func FindGameRoot(start string) (string, bool) {
+	dir, err := filepath.Abs(start)
+	if err != nil {
+		return "", false
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "flix.toml")); err == nil {
+			return dir, true
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", false
+		}
+		dir = parent
+	}
 }

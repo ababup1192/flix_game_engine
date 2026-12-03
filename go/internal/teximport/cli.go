@@ -13,14 +13,42 @@ import (
 const Usage = `使い方: bin/fge texture-import <フォルダか zip> [--out <dir>] [--name <名前>] [--license <規約>] [--url <元の頁>] [--author <作者>]... [--id <id>] [--credits <CREDITS.md>]
         bin/fge texture-import --check [--out <材質の置き場の根>] [--credits <CREDITS.md>]
   どこで落とした PBR の絵（色・法線・粗さ・AO・金属。arm・orm の詰めた物も）でも albedo.png・normal.png（GL 向き）・orm.png に揃える。
-  出典（名前・作者・規約・元の頁）は引数か、--out の中に先に手で書いた source.json から引き継ぐ。`
+  出典（名前・作者・規約・元の頁）は引数か、--out の中に先に手で書いた source.json から引き継ぐ。
+  辺が 4096 を超える絵は止める（--force で取り込む）。--credits が無ければゲームの根（flix.toml のある所）の CREDITS.md。`
+
+func rootOrFail() (string, bool) {
+	wd, err := os.Getwd()
+	if err != nil {
+		return "", false
+	}
+	return FindGameRoot(wd)
+}
+
+// DefaultPaths は --out・--credits が無い時の置き場を、ゲームの根（flix.toml）から決める。
+// 根が見つからない時は、今いるフォルダに黙って書かず ok = false を返す。
+func DefaultPaths(out, credits, id string) (string, string, bool) {
+	if out != "" && credits != "" {
+		return out, credits, true
+	}
+	root, ok := rootOrFail()
+	if !ok {
+		return out, credits, false
+	}
+	if out == "" {
+		out = filepath.Join(root, "assets", "textures", id)
+	}
+	if credits == "" {
+		credits = filepath.Join(root, "CREDITS.md")
+	}
+	return out, credits, true
+}
 
 // Run は texture-import の本体。終了コードを返す。
 func Run(args []string, out, errOut io.Writer, now func() time.Time) int {
 	var (
-		input, outDir, credits = "", "", "CREDITS.md"
+		input, outDir, credits = "", "", ""
 		meta                   Meta
-		check                  bool
+		check, force           bool
 	)
 	fail := func(msg string) int {
 		fmt.Fprintf(errOut, "texture-import: %s\n%s\n", msg, Usage)
@@ -50,12 +78,16 @@ func Run(args []string, out, errOut io.Writer, now func() time.Time) int {
 		case "--id":
 			meta.ID = value()
 		case "--author":
-			if meta.Authors == nil {
-				meta.Authors = map[string]string{}
+			if v := value(); v != "" {
+				if meta.Authors == nil {
+					meta.Authors = map[string]string{}
+				}
+				meta.Authors[v] = ""
 			}
-			meta.Authors[value()] = ""
 		case "--check":
 			check = true
+		case "--force":
+			force = true
 		default:
 			if strings.HasPrefix(a, "-") || input != "" {
 				return fail(fmt.Sprintf("分からない引数 %q", a))
@@ -65,7 +97,18 @@ func Run(args []string, out, errOut io.Writer, now func() time.Time) int {
 	}
 	if check {
 		if outDir == "" {
-			outDir = "assets/textures"
+			root, ok := rootOrFail()
+			if !ok {
+				return fail("--out を渡す（ゲームの根 flix.toml が見つからない）")
+			}
+			outDir = filepath.Join(root, "assets", "textures")
+		}
+		if credits == "" {
+			root, ok := rootOrFail()
+			if !ok {
+				return fail("--credits を渡す（ゲームの根 flix.toml が見つからない）")
+			}
+			credits = filepath.Join(root, "CREDITS.md")
 		}
 		n, missing := Check(outDir, credits)
 		if len(missing) > 0 {
@@ -80,6 +123,13 @@ func Run(args []string, out, errOut io.Writer, now func() time.Time) int {
 	}
 	if outDir == "" {
 		return fail("--out を渡す（置き場。例 assets/textures/rock）")
+	}
+	if credits == "" {
+		root, ok := rootOrFail()
+		if !ok {
+			return fail("--credits を渡す（ゲームの根 flix.toml が見つからない）")
+		}
+		credits = filepath.Join(root, "CREDITS.md")
 	}
 	info, err := os.Stat(input)
 	if err != nil {
@@ -97,7 +147,7 @@ func Run(args []string, out, errOut io.Writer, now func() time.Time) int {
 		return 1
 	}
 	meta.FetchedAt = now().Format("2006-01-02")
-	res, err := Import(files, Options{OutDir: outDir, CreditsPath: credits}, meta)
+	res, err := Import(files, Options{OutDir: outDir, CreditsPath: credits, AllowLarge: force}, meta)
 	if err != nil {
 		fmt.Fprintf(errOut, "texture-import: %v\n", err)
 		return 1

@@ -48,7 +48,10 @@ var tokenRoles = map[string]struct {
 	"base_color": {RoleAlbedo, 0}, "color": {RoleAlbedo, 0}, "colour": {RoleAlbedo, 0}, "col": {RoleAlbedo, 0},
 
 	"nor_gl": {RoleNormal, FlavorGL}, "normal_gl": {RoleNormal, FlavorGL}, "normalgl": {RoleNormal, FlavorGL}, "nrm_gl": {RoleNormal, FlavorGL},
+	"nor_ogl": {RoleNormal, FlavorGL}, "normal_ogl": {RoleNormal, FlavorGL}, "normalogl": {RoleNormal, FlavorGL}, "nrm_ogl": {RoleNormal, FlavorGL},
+	"nor_opengl": {RoleNormal, FlavorGL}, "normal_opengl": {RoleNormal, FlavorGL}, "normalopengl": {RoleNormal, FlavorGL}, "nrm_opengl": {RoleNormal, FlavorGL},
 	"nor_dx": {RoleNormal, FlavorDX}, "normal_dx": {RoleNormal, FlavorDX}, "normaldx": {RoleNormal, FlavorDX}, "nrm_dx": {RoleNormal, FlavorDX},
+	"nor_directx": {RoleNormal, FlavorDX}, "normal_directx": {RoleNormal, FlavorDX}, "normaldirectx": {RoleNormal, FlavorDX}, "nrm_directx": {RoleNormal, FlavorDX},
 	"normal": {RoleNormal, FlavorPlain}, "nor": {RoleNormal, FlavorPlain}, "nrm": {RoleNormal, FlavorPlain},
 
 	"arm": {RoleARM, 0}, "orm": {RoleARM, 0},
@@ -152,10 +155,8 @@ func extOf(name string) string {
 }
 
 func formatRank(role Role, ext string) int {
+	// 出力は必ず PNG に作り直すので、元も無劣化の png を先に選ぶ（色も同じ）。
 	order := []string{".png", ".jpg"}
-	if role == RoleAlbedo {
-		order = []string{".jpg", ".png"}
-	}
 	for i, e := range order {
 		if e == ext {
 			return i
