@@ -61,7 +61,7 @@ mod Scenes {
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
             :: PostScenes.ambientOcclusionSkyFog3d() :: PostScenes.ambientOcclusionBackgroundFog3d() :: PostScenes.ambientOcclusionSkyDepth3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()
-            :: staticBatch3d() :: staticBatchInstances3d() :: staticBatchShared3d() :: staticBatchSharedInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: opaqueCopyLensShift3d() :: screenReflection3d() :: water3d() :: water3dFlat() :: skySun3d() :: castShadowsOff3d() :: hashCollide3d() :: TexPolyScenes.texturedPolygon() :: Nil
+            :: staticBatch3d() :: staticBatchInstances3d() :: staticBatchShared3d() :: staticBatchSharedInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: opaqueCopyLensShift3d() :: screenReflection3d() :: water3d() :: water3dFlat() :: skySun3d() :: waves3d() :: castShadowsOff3d() :: hashCollide3d() :: TexPolyScenes.texturedPolygon() :: Nil
 
     /// B 段階の scene のうち、違う画素の数に上限を置く物（名前 → 許す画素数）。3D の場面は GL と CPU で三角形の縁の
     /// 画素の取り方と浮動小数の丸めが違い、バイトでは一致しない（docs/backend-parity.md の Shader 面と同じ扱い）。
@@ -197,6 +197,9 @@ mod Scenes {
         // 測った差は 3993 px（最大 ±125・2026-12-03）。空（円盤とにじみ）は 0 px で、差は海の面の式の丸めの ±1 と、写しの当たりの境の画素（water3d と同じ）。
         // 円盤の向きを取り違えると空の帯の数千 px が丸ごと違う。
         case "skySun3d" => Some(6000)
+        // 測った差は 3232 px（最大 ±77・2026-12-03）。海の面の式の丸めの ±1 と写しの当たりの境の画素で、頂点の動きと法線は GL と CPU が同じ式。
+        // 頂点を動かす式か法線の式を片方だけ取り違えると、海の面の全体の明暗の縞がずれて桁が変わる。
+        case "waves3d" => Some(5000)
         case "castShadowsOff3d" => Some(100)
         case "hashCollide3d"   => Some(400)
         case "sameDepthOrder3d" => Some(400)
@@ -2299,6 +2302,45 @@ mod Scenes {
         { name = "skySun3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
             Render.scene3d({ x = 0.0, y = 0.0 }, skySunScene(low, 0.04, { x = 156.0, y = 140.0 })) ::
             Render.scene3d({ x = 160.0, y = 0.0 }, skySunScene(wide, 0.0, { x = 156.0, y = 140.0 })) :: Nil }
+
+    /// y = -2 の水平な格子（x は -30..30・z は 2..62 を n × n の升に割る。uv は升ごとに 0..1 を 6 回繰り返す形）。波で揺らす板。
+    def seaGrid(n: Int32): Mesh3d.Mesh3d =
+        let v = Vec3.v3;
+        let step = 60.0 / Int32.toFloat64(n);
+        let uvStep = 6.0 / Int32.toFloat64(n);
+        let quad = (i: Int32, j: Int32) -> {
+            let (x0, z0) = (-30.0 + step * Int32.toFloat64(i), 2.0 + step * Int32.toFloat64(j));
+            let (u0, w0) = (uvStep * Int32.toFloat64(i), uvStep * Int32.toFloat64(j));
+            { points = v(x0, -2.0, z0) :: v(x0, -2.0, z0 + step) :: v(x0 + step, -2.0, z0 + step) :: v(x0 + step, -2.0, z0) :: Nil,
+              uvs = { x = u0, y = w0 } :: { x = u0, y = w0 + uvStep } :: { x = u0 + uvStep, y = w0 + uvStep } :: { x = u0 + uvStep, y = w0 } :: Nil,
+              color = c8(255, 255, 255) }
+        };
+        match Mesh3d.fromTexturedPolygons(List.range(0, n) |> List.flatMap(i -> List.range(0, n) |> List.map(j -> quad(i, j)))) {
+            case Ok(mesh) => mesh
+            case Err(e)   => bug!(e)
+        }
+
+    /// Gerstner 波の海（Scene3d.withWaves）を夕焼けの空の太陽の下で。time = 場面の時刻・chop = とがり。
+    def wavesScene(time: Float64, chop: Float64, size: Vec2.Vec2): Scene3d.Scene3dCmd =
+        let tex = bumpTexture();
+        let settings = { normalTexture = Texture3d.name(tex), shallowColor = { r = 0.10, g = 0.32, b = 0.38 }, deepColor = { r = 0.02, g = 0.08, b = 0.16 },
+                         roughness = 0.07, foamWidth = 0.0, flowA = { strength = 0.25 | Water3d.defaults()#flowA }, flowB = { strength = 0.15 | Water3d.defaults()#flowB } | Water3d.defaults() };
+        let waves = { direction = { x = 0.3, y = -1.0 }, choppiness = chop | Scene3d.waves(9.0, 0.35) };
+        let sea = Scene3d.meshInstance(seaGrid(60), Mat4.identity()) |> Scene3d.withMaterial(Water3d.material(settings) |> Scene3d.withWaves(waves));
+        let sun = { angularDiameter = 4.0 | Scene3d.skySun(Vec3.v3(0.15, -0.16, -1.0)) };
+        let sky = Scene3d.gradientSky(c8(40, 50, 110), c8(250, 150, 90), c8(30, 30, 50)) |> Scene3d.withSkyCurve(0.6) |> Scene3d.withSkySun(sun);
+        let light = { color = c8(255, 170, 110), intensity = 1.5 | Scene3d.directionalLight(sun#direction) };
+        let base = flatScene(size, 1, sea :: Nil, Nil);
+        { camera = { eye = Vec3.v3(0.0, 0.5, 0.0), pitch = 0.12 | flatCamera() }, textures = tex :: Nil, sky = Some(sky), directionalLight = Some(light), time = time,
+          environment = { ambient = c8(70, 60, 80), background = None | base#environment } | base }
+
+    /// Gerstner 波（Scene3d.withWaves）: 左と真ん中は同じ波の時刻 0 と 1.7・右はとがり 0（横に動かない sin の波）。
+    /// 頂点を動かす式か法線の式を片方だけ取り違えると、海の面の全体の明暗の縞（数千 px）がずれる。
+    def waves3d(): Scene =
+        { name = "waves3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 0.0, y = 0.0 }, wavesScene(0.0, 1.0, { x = 104.0, y = 140.0 })) ::
+            Render.scene3d({ x = 108.0, y = 0.0 }, wavesScene(1.7, 1.0, { x = 104.0, y = 140.0 })) ::
+            Render.scene3d({ x = 216.0, y = 0.0 }, wavesScene(1.7, 0.0, { x = 104.0, y = 140.0 })) :: Nil }
 
     /// 同じ 1 枚の絵を 2 通りの倍率と流れで重ねる板（時刻 0・3.7）と、1 通りを倍率 3 で流す板（時刻 1.3）。
     def normalLayers3d(): Scene =

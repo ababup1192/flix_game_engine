@@ -802,6 +802,27 @@ let field = MultiMesh3d.build(card, 400, i -> worldOf(i)) |> MultiMesh3d.withMat
   `web/shader-variants.json` に記録する（材質の形に `"wind": true`）
 - 外すのは `Scene3d.withoutWorldPositionOffset(m)`・読むのは `Scene3d.windOf(m)`
 
+### 波で揺らす（海・湖の水面。Gerstner 波）
+
+水平な板の頂点を Gerstner 波で揺らし、法線も波の傾きから出す（風と同じ World Position Offset の 2 つ目の種類）。
+
+```flix
+let waves = { direction = Vec2.v2(0.3, -1.0), choppiness = 0.8 | Scene3d.waves(18.0, 0.35) };  // 波長 18・高さ 0.35
+let sea = Water3d.material(settings) |> Scene3d.withWaves(waves);
+let surface = Scene3d.meshInstance(格子の板, Mat4.identity()) |> Scene3d.withMaterial(sea);
+```
+
+- `Scene3d.withWaves(w, m)`: 1 組の基準の値から、向き・波長・高さの違う 4 本の波を導いて重ねる（比は `Scene3d.Internal.Wind.waveRows`）。欄は
+  `direction`（一番長い波の進む向き (x, z)）・`wavelength`（一番長い波の波長・world の長さ）・`amplitude`（揺れの基準の高さ。4 本を足した山は約 2 倍まで）・
+  `speed`（進む速さの倍率。1 で長さ 1 を 1 m とした深い海の速さ）・`choppiness`（山のとがり。0 で縦にだけ動く sin の波）・
+  `vertexColorWeight`（真なら頂点の色の R を揺れの重みにする。岸・島のまわりを 0 に塗って波を消す）。既定は `Scene3d.waves(波長, 高さ)`
+- 法線は波の式で**置き換える**（水平な板向け）。法線マップのタンジェントは新しい法線に垂直へ直すので、`withNormalLayers` の細かい波がそのまま乗る
+- 波の細かさは板の頂点の間隔で決まる。一番短い波（波長の 0.23 倍）の 1 / 4 より細かく割った格子にする（粗いと波が角ばり、法線だけが細かい）
+- 浮かぶ物・泳ぐ物の高さは `Scene3d.waveOffsetAt(w, world の位置, 頂点の色の R, 場面の time)` で引く（GPU と同じ式）
+- **影の地図・ピッキング・当たり判定は揺らさない**（風と同じ）。揺れた面と当たりは最大で amplitude × 2 ずれる。水の材質（`Water3d.material`）は影の地図に入らない
+- GL・WebGPU・CPU（SoftRaster3d）で同じ式（gl-parity の `waves3d`）。プログラムの版は風と同じ `+wind`（頂点シェーダーが値の 8 つ目で風か波かを選ぶ）
+- `withWind` と同時には付けない（後から付けた方が勝つ）。読むのは `Scene3d.wavesOf(m)`
+
 ## 流れる法線マップ（水・溶岩・川・同じ絵の細かい凹凸）
 
 法線マップの絵 1 枚を、倍率と流れる速さの違う 2 通りで重ねて読む（Unity の Normal Blend・Unreal の Panner を 2 つ重ねた水の材質と同じ考え）。

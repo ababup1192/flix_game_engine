@@ -1,4 +1,4 @@
-<!-- engine v0.126.0 / 生成: 2026-12-03 -->
+<!-- engine v0.126.0 / 生成: 2026-12-04 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -781,9 +781,9 @@
 - Select の条件。
   `pub enum Cond with Eq { case Greater(ScalarExpr, ScalarExpr) case AtLeast(ScalarExpr, ScalarExpr) case And(Cond, Cond) }`
 - 画素ごと・場面ごとのスカラーの入力。
-  `pub enum ScalarInput with Eq, Order { case Hemisphere case ShadowLit case SunLit case FogNear case FogFar case SkyCurve case LightmapSrgb case LightmapIntensity case EnvironmentOn case EnvironmentBoxOn case PointShadowLit case PhysicalUnits case InverseUnitsPerMeterSquared case SkyContribution case ScreenAmbientOcclusion case ScreenAmbientOcclusionDirect case MaterialOcclusion }`
+  `pub enum ScalarInput with Eq, Order { case Hemisphere case ShadowLit case SunLit case FogNear case FogFar case SkyCurve case SkySunInnerCos case SkySunOuterCos case SkySunGlowPower case LightmapSrgb case LightmapIntensity case EnvironmentOn case EnvironmentBoxOn case PointShadowLit case PhysicalUnits case InverseUnitsPerMeterSquared case SkyContribution case ScreenAmbientOcclusion case ScreenAmbientOcclusionDirect case MaterialOcclusion }`
 - 画素ごと・場面ごとの vec3 の入力。
-  `pub enum Vec3Input with Eq, Order { case Position case Normal case Eye case Ambient case LightmapColor case Color case FogColor case SkyDirection case SkyZenith case SkyHorizon case SkyGround case Albedo case Light case MetallicRoughness case EnvironmentColor case EnvironmentBoxMin case EnvironmentBoxMax case EnvironmentBoxCenter case SunDirection case SunColor case IrradianceSh(Int32) case ScreenReflectionColor case ScreenReflectionKeep }`
+  `pub enum Vec3Input with Eq, Order { case Position case Normal case Eye case Ambient case LightmapColor case Color case FogColor case SkyDirection case SkyZenith case SkyHorizon case SkyGround case SkySunDirection case SkySunDisk case SkySunGlow case Albedo case Light case MetallicRoughness case EnvironmentColor case EnvironmentBoxMin case EnvironmentBoxMax case EnvironmentBoxCenter case SunDirection case SunColor case IrradianceSh(Int32) case ScreenReflectionColor case ScreenReflectionKeep }`
 - 光のループの中で読めるスカラーの欄。
   `pub enum ScalarLightField with Eq { case RangeSquared case OuterCos case InnerCos }`
 - 光のループの中で読める vec3 の欄。
@@ -806,7 +806,7 @@
   `pub def lightmapLightingModelFor(v: LightVariant): Vec3Expr`
 - 色 Color に距離のかすみを掛けた色。
   `pub def fogModel(): Vec3Expr`
-- 向き SkyDirection の空の色。
+- 向き SkyDirection の空の色（太陽の円盤とにじみを足した後）。
   `pub def skyModel(): Vec3Expr`
 - metallic と roughness を持つ材質の、かすみの前の色（式は頭の説明）。入力は Albedo・Light・MetallicRoughness（画素ごと）と、
   `pub def pbrModel(): Vec3Expr`
@@ -820,6 +820,10 @@
   `pub def environmentLodOf(roughness: Float64, levels: Int32): Float64`
 - 映り込みに使う空の 3 色（線形の量）と curve。場面に空があればその空・無ければ ambient + hemisphere の色（真っ黒にしない）。
   `pub def reflectionSkyOf(scene: Scene3d.Scene3dCmd): { zenith = Color, horizon = Color, ground = Color, curve = Float64 }`
+- 空の太陽の値（SkySunDirection・SkySunDisk・SkySunGlow・SkySunInnerCos・SkySunOuterCos・SkySunGlowPower に入れる値）。
+  `pub type alias SkySunValues = { toSun = Vec3.Vec3, disk = Color, glow = Color, innerCos = Float64, outerCos = Float64, glowPower = Float64 }`
+- 空 sky の太陽の値（空が無い・太陽が無い・向きの長さが 0・円盤もにじみも 0 以下なら描かない値）。GL・WebGPU の uniform と CPU の描き手の引数は、この値を同じに入れる。
+  `pub def skySunValuesOf(sky: Option[Scene3d.Sky3d]): SkySunValues`
 - 点光源 1 本の欄の数（位置 3・color × intensity 3・range²）。
   `pub def pointStride(): Int32`
 - スポット 1 本の欄の数（位置 3・向き 3・外の cos・内の cos・color × intensity 3・range²）。
@@ -1645,8 +1649,10 @@
   `pub enum Reflections with Eq, ToString { case EnvironmentMap case ScreenSpace }`
 - 材質の中身。spec の Out の色 = 光を当てる前の色・params = spec の Param・
   `pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade], normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64, metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64], texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, decal = Bool, occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset], normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], reflections = Reflections, transmissionFresnel = Bool }`
-- 頂点シェーダーが world の頂点を動かす量（Unreal の材質の World Position Offset）。Wind = 風で揺らす。
-  `pub enum WorldPositionOffset { case Wind(Wind) }`
+- 頂点シェーダーが world の頂点を動かす量（Unreal の材質の World Position Offset）。Wind = 風で揺らす・Waves = Gerstner 波で揺らし、法線も波から出す。
+  `pub enum WorldPositionOffset { case Wind(Wind) case Waves(Waves) }`
+- Gerstner 波の組（水面・海）。1 組の基準の値から向き・長さ・高さの違う 4 本の波を導いて重ねる（Scene3d.Internal.Wind.waveRows の比）。
+  `pub type alias Waves = { direction = Vec2.Vec2, wavelength = Float64, amplitude = Float64, speed = Float64, choppiness = Float64, vertexColorWeight = Bool }`
 - 揺れの重み（0 = 動かない・1 = strength まで動く）。Height(h) = 形の座標（world の行列を掛ける前・骨つきは曲げた後）の y を h で割って 0..1 に丸めた値
   `pub enum WindWeight with Eq { case Height(Float64) case VertexColorRed }`
 - 風の揺れ。direction = 地面の上の揺れる向き（world の (x, z)。長さは使わない・0 なら揺れない）・strength = 揺れの幅の上限（world の長さ）・frequency = 1 秒に揺れる回数（Hz）・
@@ -1681,7 +1687,15 @@
   `pub def defaultCutoutThreshold(): Float64`
 - 頂点を風で揺らす（草・葉・旗）。world の頂点に windOffsetAt の量を足す（GL・WebGPU は頂点シェーダー・CPU の描き手は同じ式・時刻は場面の time）。
   `pub def withWind(w: Wind, m: Material3d): Material3d`
-- 頂点を動かす量を外す（withWind の前に戻す）。
+- 頂点を Gerstner 波で揺らし、法線も波の傾きから出す（海・湖の水面）。world の頂点に waveOffsetAt の量を足す（GL・WebGPU は頂点シェーダー・CPU の描き手は同じ式・時刻は場面の time）。
+  `pub def withWaves(w: Waves, m: Material3d): Material3d`
+- 波長 wavelength・高さ amplitude で +x へ進む波の組（速さ 1・とがり 1・頂点の色の重みなし）。{ direction = .. | Scene3d.waves(18.0, 0.35) } で替える。
+  `pub def waves(wavelength: Float64, amplitude: Float64): Waves`
+- 材質の波（withWaves で入れた値。無ければ None）。
+  `pub def wavesOf(m: Material3d): Option[Waves]`
+- 波 w が、world の位置 world（動かす前）・頂点の色の R・時刻 time の頂点を動かす量（GPU の頂点シェーダーと同じ式。浮かぶ物の高さは world + この量の y）。
+  `pub def waveOffsetAt(w: Waves, world: Vec3.Vec3, vertexColorRed: Float64, time: Float64): Vec3.Vec3`
+- 頂点を動かす量を外す（withWind・withWaves の前に戻す）。
   `pub def withoutWorldPositionOffset(m: Material3d): Material3d`
 - 材質の風（withWind で入れた値。無ければ None）。
   `pub def windOf(m: Material3d): Option[Wind]`
@@ -1904,13 +1918,19 @@
 - 環境マップの箱の 3 点を GL の uniform と CPU の引数に渡す形にそろえる（min と max は軸ごとに小さい方を min に）。
   `pub def environmentBoxOf(b: EnvironmentBox): EnvironmentBox`
 - 空の中身。zenith = 真上の色・horizon = 地平の色・ground = 真下の色・curve = 地平から真上（真下）へ向かう色の寄り方
-  `pub type alias SkyFields = { zenith = Color, horizon = Color, ground = Color, curve = Float64 }`
+  `pub type alias SkyFields = { zenith = Color, horizon = Color, ground = Color, curve = Float64, sun = Option[SkySun] }`
+- 空の太陽。direction = 光が進む向き（DirectionalLight の direction と同じ値をそのまま渡す。円盤は −direction の向きに出る・長さは問わない・0 なら描かない）・
+  `pub type alias SkySun = { direction = Vec3.Vec3, angularDiameter = Float64, color = Color, intensity = Float64, glow = Float64, glowSpread = Float64 }`
 - 3D の場面の空（閉じた型 — 欄を後から足しても、ゲームの書いた値が壊れない）。gradientSky から作り、with… で替える。
   `pub type alias Sky3d = SkyData`
 - 上下のグラデーションの空（曲がり 1）。目から見た向き d の色は、d.y ≥ 0 なら horizon と zenith の間を d.y^curve で、
   `pub def gradientSky(zenith: Color, horizon: Color, ground: Color): Sky3d`
 - 地平から真上・真下へ向かう色の寄り方を替える。0 以下・NaN・無限は 1 として描く（skyCurveOf）。
   `pub def withSkyCurve(curve: Float64, s: Sky3d): Sky3d`
+- 夕焼けの太陽の既定（円盤の直径 2 度・暖かい白・円盤は 8 倍・にじみ 0.6 倍で 12 度で半分）。{ intensity = 4.0 | Scene3d.skySun(d) } の形で替える。
+  `pub def skySun(direction: Vec3.Vec3): SkySun`
+- 空に太陽の円盤とにじみを描く。円盤とにじみは空の色に足し、Reflections.ScreenSpace の材質の映り込み（写しで当たらない所）にも出る。
+  `pub def withSkySun(sun: SkySun, s: Sky3d): Sky3d`
 - 空の中身を読む（GL・CPU・鍵が使う）。
   `pub def skyFieldsOf(s: Sky3d): SkyFields`
 - 描く時に使う曲がり（0 以下・NaN・無限は 1）。GL と CPU が同じ値を使う。

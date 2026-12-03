@@ -139,4 +139,62 @@ mod TestScene3dWind {
         let a = key(Scene3d.withWind(windOf(0.2, 0.5), plainMaterial()));
         let b = key(Scene3d.withWind(windOf(0.3, 0.5), plainMaterial()));
         Assert.assertEq(expected = (false, false, true), (plain == a, a == b, String.startsWith(prefix = plain, a)))
+
+    // ════════════════════════════════════════════════════════════════════
+    // 波（Scene3d.withWaves）
+    // ════════════════════════════════════════════════════════════════════
+
+    /// 波長 8・高さ 0.3 で +z へ進む、とがり chop の波。
+    def wavesOf(chop: Float64): Scene3d.Waves = { direction = { x = 0.0, y = 1.0 }, choppiness = chop | Scene3d.waves(8.0, 0.3) }
+
+    /// 波を付けた材質は、風ではなく波を持つ。
+    @Test
+    def testWithWavesReplacesWind(): Unit \ Assert =
+        let m = plainMaterial() |> Scene3d.withWind(windOf(0.2, 0.5)) |> Scene3d.withWaves(wavesOf(1.0));
+        Assert.assertEq(expected = (false, true), (Option.nonEmpty(Scene3d.windOf(m)), Option.nonEmpty(Scene3d.wavesOf(m))))
+
+    /// 波長が 0 の波は、どの時刻でも頂点を動かさない。
+    @Test
+    def testWavesWithoutWavelengthDoNotMove(): Unit \ Assert =
+        let w = { wavelength = 0.0 | wavesOf(1.0) };
+        let moved = List.range(0, 10) |> List.map(k -> lengthOf(Scene3d.waveOffsetAt(w, Vec3.v3(1.0, 0.0, 2.0), 1.0, Int32.toFloat64(k) * 0.37)));
+        Assert.assertEq(expected = List.repeat(10, 0.0), moved)
+
+    /// とがり 0 の波は、頂点を縦にだけ動かす。
+    @Test
+    def testFlatChoppinessMovesOnlyUp(): Unit \ Assert =
+        let sideways = List.range(0, 10) |> List.map(k -> {
+            let d = Scene3d.waveOffsetAt(wavesOf(0.0), Vec3.v3(Int32.toFloat64(k) * 0.7, 0.0, Int32.toFloat64(k) * 1.3), 1.0, 0.4);
+            Float64.abs(d#x) + Float64.abs(d#z)
+        });
+        Assert.assertEq(expected = List.repeat(10, 0.0), sideways)
+
+    /// 頂点の色の R を重みにする波は、R が 0 の頂点を動かさない。
+    @Test
+    def testVertexColorWeightStopsWavesAtZero(): Unit \ Assert =
+        let w = { vertexColorWeight = true | wavesOf(1.0) };
+        Assert.assertEq(expected = 0.0, lengthOf(Scene3d.waveOffsetAt(w, Vec3.v3(1.0, 0.0, 2.0), 0.0, 0.9)))
+
+    /// とがり 0 の波の法線は、高さの坂（差で測った傾き）に垂直。
+    @Test
+    def testWaveNormalFollowsTheSlope(): Unit \ Assert =
+        let v = Scene3d.Internal.Wind.waveValuesOf(wavesOf(0.0));
+        let p = Vec3.v3(1.3, 0.0, 2.1);
+        let h = (dx: Float64, dz: Float64) -> Scene3d.Internal.Wind.waveOffsetOfValues(v, Vec3.v3(p#x + dx, 0.0, p#z + dz), 1.0, 0.6)#y;
+        let e = 1.0e-5;
+        let slope = Vec3.normalized(Vec3.v3(0.0 - (h(e, 0.0) - h(0.0 - e, 0.0)) / (2.0 * e), 1.0, 0.0 - (h(0.0, e) - h(0.0, 0.0 - e)) / (2.0 * e)));
+        Assert.assertTrue(gap(slope, Scene3d.Internal.Wind.waveNormalOfValues(v, p, 1.0, 0.6)) < 1.0e-6)
+
+    /// 波の値の 8 つ目は 1（描き手が風と見分ける）・風の値の 8 つ目は 0。
+    @Test
+    def testWaveValuesAreMarkedAsWaves(): Unit \ Assert =
+        Assert.assertEq(expected = (true, false),
+                        (Scene3d.Internal.Wind.isWaves(Scene3d.Internal.Wind.waveValuesOf(wavesOf(1.0))), Scene3d.Internal.Wind.isWaves(Scene3d.Internal.Wind.valuesOf(windOf(0.2, 0.5)))))
+
+    /// 波の材質は StaticBatch でつながない（頂点シェーダーが world の頂点を動かす）。
+    @Test
+    def testWavesAreNotCombinable(): Unit \ Assert =
+        let quad = { points = Vec3.v3(0.0, 0.0, 0.0) :: Vec3.v3(0.0, 0.0, 1.0) :: Vec3.v3(1.0, 0.0, 1.0) :: Nil, color = Color.rgb(1.0, 1.0, 1.0) };
+        let placed = Scene3d.meshInstance(Mesh3d.fromPolygons(quad :: Nil), Mat4.identity()) |> Scene3d.withMaterial(Scene3d.withWaves(wavesOf(1.0), plainMaterial()));
+        Assert.assertFalse(Scene3d.StaticBatch.isCombinable(placed))
 }

@@ -30,7 +30,7 @@ mod Render3dGlsl.MeshVertex {
             psx = psx,
             wind = false, vertexTint = false })
 
-    /// 材質のプログラムの版。wind なら world の頂点を r3d_windOffset で動かす（Scene3d.withWind）。
+    /// 材質のプログラムの版。wind なら world の頂点を動かす（Scene3d.withWind は r3d_windOffset・withWaves は r3d_waveOffset と r3d_waveNormal。uWindShape.w で選ぶ）。
     pub def materialSource(kind: { skinned = Bool, uv = Bool, lightmap = Bool }, psx: Bool, wind: Bool): String = materialSourceTinted(kind, psx, wind, false)
 
     /// tint なら頂点ごとの線形の tint（location 8）を 1 体ごとの tint に掛ける版の materialSource（Scene3d.StaticBatch が tint の違う物を繋いだ形）。
@@ -49,10 +49,10 @@ mod Render3dGlsl.MeshVertex {
                 meshSourceOf({ declarations = skinDeclarations() + surfaceDeclarations(psx), tangent = Some("mat3(skin) * aTangent.xyz") | skinned })
         }
 
-    /// 風の版の宣言（uWindWave・uWindShape・uTime と r3d_windOffset）。
+    /// 頂点を動かす版の宣言（uWindWave・uWindShape・uTime と r3d_windOffset・r3d_waveOffset・r3d_waveNormal）。
     def windDeclarations(): String =
         Render3d.Uniforms.glslDeclarations(R3dUniform.WindWave :: R3dUniform.WindShape :: R3dUniform.Time :: Nil) +
-        ShaderAst.Glsl.print(Render3dShaders.windOffset() :: Nil)
+        ShaderAst.Glsl.print(Render3dShaders.windOffset() :: Render3dShaders.waveOffset() :: Render3dShaders.waveNormal() :: Nil)
 
     def uv2Declarations(): String =
         "layout (location = 7) in vec2 aUv2;\n" +
@@ -114,7 +114,8 @@ mod Render3dGlsl.MeshVertex {
     /// tangent = model の左上 3×3 を掛ける前のタンジェントの xyz（vec3。uv の無い形は None で vUv・vTangent を出さない）。
     /// タンジェントの w には model の左上 3×3 の行列式の符号を掛ける（鏡写しの置き方で絵の上の向きを保つ）。
     /// vertexColorToLinear = 頂点の色を r3d_srgbToLinear3 に通すか（declarations に Render3dGlsl.colorSpaceSource() を入れる）・
-    /// wind = world の頂点に r3d_windOffset(形の座標, world, 頂点の色, uTime, uWindWave, uWindShape) を足すか（法線は動かさない）・
+    /// wind = world の頂点を動かすか（uWindShape.w が 0 なら風: r3d_windOffset を足し、法線は動かさない。1 なら波: r3d_waveOffset を足し、
+    /// 法線を r3d_waveNormal に置き換え、タンジェントをその法線に垂直へ直す）・
     /// vertexTint = 頂点ごとの線形の tint（location 8 の aTint）を vTint に掛けるか（三角形は 1 つの物の中で閉じ、vTint は flat なので、どの頂点から取っても同じ）。
     // WhyNot: タンジェントを normalMatrix で写さない — 法線の行列は面に垂直な向きを保つための物で、面の上の向きは model のまま写る。
     def meshSourceOf(parts: { declarations = String, prelude = String, position = String, normal = String,
@@ -130,7 +131,11 @@ mod Render3dGlsl.MeshVertex {
             case Some(t) =>
                 (if (parts#psx) "    vUvPerspective = aUv;\n" else "    vUv = aUv;\n") +
                 "    mat3 modelLinear = mat3(model);\n" +
-                "    vTangent = vec4(modelLinear * (" + t + "), aTangent.w * sign(determinant(modelLinear)));\n"
+                (if (parts#wind)
+                    "    vec3 r3d_tangent = modelLinear * (" + t + ");\n" +
+                    "    if (r3d_waves) r3d_tangent -= r3d_normal * dot(r3d_normal, r3d_tangent);\n" +
+                    "    vTangent = vec4(r3d_tangent, aTangent.w * sign(determinant(modelLinear)));\n"
+                 else "    vTangent = vec4(modelLinear * (" + t + "), aTangent.w * sign(determinant(modelLinear)));\n")
         };
         "#version 330 core\n" +
         "layout (location = 0) in vec3 aPos;\n" +
@@ -152,10 +157,16 @@ mod Render3dGlsl.MeshVertex {
         (if (parts#wind)
             "    vec4 localPosition = " + parts#position + ";\n" +
             "    vec4 world = model * localPosition;\n" +
-            "    world.xyz += r3d_windOffset(localPosition.xyz, world.xyz, aColor, uTime, uWindWave, uWindShape);\n"
+            "    vec3 r3d_rest = world.xyz;\n" +
+            "    bool r3d_waves = uWindShape.w > 0.5;\n" +
+            "    world.xyz += r3d_waves ? r3d_waveOffset(r3d_rest, aColor, uTime, uWindWave, uWindShape)\n" +
+            "                           : r3d_windOffset(localPosition.xyz, r3d_rest, aColor, uTime, uWindWave, uWindShape);\n"
          else "    vec4 world = model * " + parts#position + ";\n") +
         "    vWorld = world.xyz;\n" +
-        "    vNormal = (normalMatrix * vec4(" + parts#normal + ", 0.0)).xyz;\n" +
+        (if (parts#wind)
+            "    vec3 r3d_normal = r3d_waves ? r3d_waveNormal(r3d_rest, aColor, uTime, uWindWave, uWindShape) : (normalMatrix * vec4(" + parts#normal + ", 0.0)).xyz;\n" +
+            "    vNormal = r3d_normal;\n"
+         else "    vNormal = (normalMatrix * vec4(" + parts#normal + ", 0.0)).xyz;\n") +
         (if (parts#vertexColorToLinear) "    vColor = r3d_srgbToLinear3(aColor);\n" else "    vColor = aColor;\n") +
         surfaceBody +
         (if (parts#uv2) "    vUv2 = aUv2;\n" else "") +
