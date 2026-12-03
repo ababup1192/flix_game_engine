@@ -9,19 +9,21 @@ mod RenderFrameStats {
     /// 数えている途中の値（外からは start と record だけで触る）。
     /// paint・gap はナノ秒の控え。filled は今の窓に溜まったコマ数、lastAt は前のコマの時刻（0 = まだ無い）。
     /// waits は画面の描き先（WebGPU の getCurrentTexture）を待った時間の控え、pendingWait はまだ record していないコマの分（GL は測らないので 0 のまま）。
-    pub enum Stats(Array[Int64, Static], Array[Int64, Static], Array[Int32, Static], Array[Int64, Static], Array[Int64, Static], Array[Int64, Static])
+    pub enum Stats(Array[Int64, Static], Array[Int64, Static], Array[Int32, Static], Array[Int64, Static], Array[Int64, Static], Array[Int64, Static], Array[Int64, Static])
 
     /// 何コマごとに 1 行出すか（60fps で 10 秒）。
     def window(): Int32 = 600
 
-    /// 数え始める。
-    pub def fresh(): Stats \ IO =
+    /// 数え始める。window = 600 コマごとの 1 行を出す（FLIX_GE_FRAME_STATS）・everySecond = 毎秒 `FPS <数>` を出す（FLIX_GE_FPS_EVERY_SECOND）。
+    /// 最後の控えは [窓の始まりの時刻, 窓のコマ数, window を出すなら 1, 毎秒を出すなら 1]。
+    pub def fresh(windowLine: Bool, everySecond: Bool): Stats \ IO =
         Stats.Stats(Array.repeat(Static, window(), 0i64), Array.repeat(Static, window(), 0i64),
-                    Array#{0} @ Static, Array#{0i64} @ Static, Array.repeat(Static, window(), 0i64), Array#{0i64} @ Static)
+                    Array#{0} @ Static, Array#{0i64} @ Static, Array.repeat(Static, window(), 0i64), Array#{0i64} @ Static,
+                    Array#{0i64, 0i64, if (windowLine) 1i64 else 0i64, if (everySecond) 1i64 else 0i64} @ Static)
 
     /// 画面の描き先を待った時間（ナノ秒）を、次の record のコマの分として控える。
     pub def noteScreenWait(stats: Stats, waitNs: Int64): Unit \ IO =
-        let Stats.Stats(_, _, _, _, _, pendingWait) = stats;
+        let Stats.Stats(_, _, _, _, _, pendingWait, _) = stats;
         Array.put(waitNs, 0, pendingWait)
 
     /// 1 コマ分を記録する。paintFrom・paintTo はそのコマの塗りの始まりと終わり（System.nanoTime）。
@@ -29,7 +31,32 @@ mod RenderFrameStats {
     /// tail = 行の終わりに足す字（描き手ごとの数。WebGPU は submit の回数）。行を出す時だけ呼ぶ。
     pub def record(stats: Stats, paintFrom: Int64, paintTo: Int64, draw2d: Unit -> FrameDiagnostics.Draw2dCounts \ IO,
                    tail: Unit -> String \ ef): Unit \ ef + IO =
-        let Stats.Stats(paints, gaps, filled, lastAt, waits, pendingWait) = stats;
+        let Stats.Stats(paints, gaps, filled, lastAt, waits, pendingWait, fps) = stats;
+        tickFps(fps, paintFrom);
+        if (Array.get(2, fps) == 0i64) () else recordWindow(paints, gaps, filled, lastAt, waits, pendingWait, paintFrom, paintTo, draw2d, tail)
+
+    /// 毎秒の FPS。窓の始まりから 1 秒たったら、その間のコマ数 ÷ 実際の秒数を 1 行出して数え直す（出さない設定では何もしない）。
+    // WhyNot: コマごとの割り当てを増やさない — 控えの Array に Int64 を置くだけ。字を作るのは 1 秒に 1 回。
+    def tickFps(fps: Array[Int64, Static], now: Int64): Unit \ IO =
+        if (Array.get(3, fps) == 0i64) ()
+        else {
+            let start = Array.get(0, fps);
+            if (start == 0i64) Array.put(now, 0, fps)
+            else {
+                Array.put(Array.get(1, fps) + 1i64, 1, fps);
+                if (now - start < 1000000000i64) ()
+                else {
+                    let perSecond = Int64.toFloat64(Array.get(1, fps)) * 1000000000.0 / Int64.toFloat64(now - start);
+                    println("FPS ${fmt1(perSecond)}");
+                    Array.put(now, 0, fps);
+                    Array.put(0i64, 1, fps)
+                }
+            }
+        }
+
+    def recordWindow(paints: Array[Int64, Static], gaps: Array[Int64, Static], filled: Array[Int32, Static], lastAt: Array[Int64, Static],
+                     waits: Array[Int64, Static], pendingWait: Array[Int64, Static], paintFrom: Int64, paintTo: Int64,
+                     draw2d: Unit -> FrameDiagnostics.Draw2dCounts \ IO, tail: Unit -> String \ ef): Unit \ ef + IO =
         let wait = Array.get(0, pendingWait);
         Array.put(0i64, 0, pendingWait);
         let prev = Array.get(0, lastAt);
@@ -77,6 +104,8 @@ mod RenderFrameStats {
         let ms = (v: Int64) -> Int64.toFloat64(v) / 1000000.0;
         let p99 = List.drop(window() * 99 / 100, sorted) |> List.head |> Option.getWithDefault(0i64);
         "avg ${fmt(ms(total) / Int32.toFloat64(window()))}ms / p99 ${fmt(ms(p99))}ms"
+
+    def fmt1(v: Float64): String = Float64.toString(Float64.round(v * 10.0) / 10.0)
 
     def fmt(v: Float64): String = Float64.toString(Float64.round(v * 100.0) / 100.0)
 }
