@@ -80,12 +80,17 @@ func DocHash(doc map[string]any) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// CheckFile は 1 つのファイルを読んで検査する。
+// CheckFile は 1 つのファイルを読んで検査し、別のファイルを呼ぶ use を defs へ写す。
 func CheckFile(path string) (Checked, error) {
-	raw, err := os.ReadFile(path)
+	ck, err := checkOne(path)
 	if err != nil {
-		return Checked{}, err
+		return ck, err
 	}
+	resolveUses(&ck, path)
+	return ck, nil
+}
+
+func checkBytes(raw []byte) (Checked, error) {
 	var doc any
 	if err := json.Unmarshal(raw, &doc); err != nil {
 		return Checked{}, fmt.Errorf("JSON が読めない: %w", err)

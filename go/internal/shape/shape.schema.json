@@ -19,7 +19,7 @@
     "defs": {
       "type": "object",
       "label": "使い回す部品",
-      "description": "名前 → 部品（何の type でもよい）。parts の中から {\"type\": \"use\", \"def\": 名前} で呼ぶ。",
+      "description": "名前 → 部品（何の type でもよい）。parts の中から {\"type\": \"use\", \"def\": 名前} で呼ぶ。別のファイルからも \"<ファイル>.shape.json#名前\" で呼べる。",
       "additionalProperties": { "$ref": "#/definitions/part" }
     },
     "parts": {
@@ -457,12 +457,12 @@
     },
     "use": {
       "type": "object",
-      "description": "defs の部品を名前で呼ぶ。with に書いた欄はその部品の一番上の欄を差し替える（半径だけ違う歯車など）",
+      "description": "defs の部品を名前で呼ぶ。with に書いた欄はその部品の一番上の欄を差し替える（歯の数だけ違う gear など。group の中の部品の欄には届かない）",
       "allOf": [{ "$ref": "#/definitions/common" }],
       "required": ["type", "def"],
       "properties": {
         "type": { "const": "use" },
-        "def": { "type": "string" },
+        "def": { "type": "string", "description": "defs の名前か、別のファイルの部品 \"props/phone.shape.json#phone\"（このファイルからの相対パス。#名前を省くとそのファイルの parts 全体を 1 つの group として呼ぶ）。別のファイルは組む前に検査して写し、材質も足す（同じ名前の材質は呼んだ側が勝つ）。呼ばれたファイルを直すと呼んだ側の glb も古い扱いになる" },
         "with": { "type": "object" }
       }
     },
