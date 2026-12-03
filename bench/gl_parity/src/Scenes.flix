@@ -61,7 +61,7 @@ mod Scenes {
             :: PostScenes.ambientOcclusionFog3d() :: PostScenes.ambientOcclusionFocus3d() :: PostScenes.ambientOcclusionBandFog3d()
             :: PostScenes.ambientOcclusionSkyFog3d() :: PostScenes.ambientOcclusionBackgroundFog3d() :: PostScenes.ambientOcclusionSkyDepth3d()
             :: PostScenes.decalAmbientOcclusion3d() :: decal3d()
-            :: staticBatch3d() :: staticBatchInstances3d() :: staticBatchShared3d() :: staticBatchSharedInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: screenReflection3d() :: water3d() :: water3dFlat() :: castShadowsOff3d() :: hashCollide3d() :: TexPolyScenes.texturedPolygon() :: Nil
+            :: staticBatch3d() :: staticBatchInstances3d() :: staticBatchShared3d() :: staticBatchSharedInstances3d() :: windSway3d() :: normalLayers3d() :: opaqueCopy3d() :: opaqueCopyStatic3d() :: opaqueCopyStaticOnly3d() :: opaqueCopyMsaa3d() :: opaqueCopyDecal3d() :: opaqueCopyTwoStage3d() :: opaqueCopyLensShift3d() :: screenReflection3d() :: water3d() :: water3dFlat() :: castShadowsOff3d() :: hashCollide3d() :: TexPolyScenes.texturedPolygon() :: Nil
 
     /// B 段階の scene のうち、違う画素の数に上限を置く物（名前 → 許す画素数）。3D の場面は GL と CPU で三角形の縁の
     /// 画素の取り方と浮動小数の丸めが違い、バイトでは一致しない（docs/backend-parity.md の Shader 面と同じ扱い）。
@@ -187,6 +187,8 @@ mod Scenes {
         // 測った差は opaqueCopyTwoStage3d が 169 px（最大 ±92）・screenReflection3d が 579 px（最大 ±6・2026-12-02）。写しの 2 段目と反射の線の当たりが無いと、床の映り込みか水の中の床が丸ごと違って桁が変わる。
         // 当たりの境の画素（確からしさ 0.05〜0.95）を結果と独立に数える形は作らず、測った値の約 2.5 倍を上限にした。
         case "opaqueCopyTwoStage3d" => Some(300)
+        // 測った差は 322 px（最大 ±18・2026-12-03）。opaqueCopy3d と同じ縁の割れに、映り込みの床の当たりの境の画素が乗る。測った値の約 1.5 倍を上限にした。
+        case "opaqueCopyLensShift3d" => Some(500)
         case "screenReflection3d" => Some(900)
         // 測った差は 4252 px（最大 ±151・2026-12-02）。ほとんどが式の丸めの ±1 で、水の面が画面の大半を占めるので数が出る。±151 は岸の縁と反射の当たりの境の画素。式の取り違えは water3dFlat の maxDeltaOf が見る。
         case "water3d" => Some(5000)
@@ -2214,6 +2216,18 @@ mod Scenes {
         let loose = parts#wall :: parts#slope :: parts#pond :: wet :: Decal3d.buildInstances(decals, wet :: Nil);
         { name = "opaqueCopyTwoStage3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
             Render.scene3d({ x = 40.0, y = 20.0 }, copyScene(parts, loose, Nil)) :: Nil }
+
+    /// レンズシフトのあるカメラ（射影の [2][0]・[2][1] が 0 でない）で写しを読む場面: opaqueCopy3d のガラス・煙・水に、opaqueCopyTwoStage3d の映り込みだけを読む床を足す。
+    /// 写しの距離（目からの直線の距離）を戻す式がシフトを略すと、煙の床際の薄まり・水の奥の青み・床の映り込みの当たりが画面の片側でずれる。
+    def opaqueCopyLensShift3d(): Scene =
+        let parts = opaqueCopyParts();
+        let v = Vec3.v3;
+        let flat = Mesh3d.fromPolygons({ points = v(0.5, -3.0, 6.0) :: v(0.5, -3.0, 20.0) :: v(6.0, -3.0, 20.0) :: v(6.0, -3.0, 6.0) :: Nil, color = c8(255, 255, 255) } :: Nil);
+        let wet = Scene3d.meshInstance(flat, Mat4.identity()) |> Scene3d.withMaterial(wetFloorMaterial() |> Scene3d.withDoubleSided(true));
+        let base = copyScene(parts, parts#wall :: parts#slope :: parts#pond :: wet :: parts#pane :: parts#plume :: Nil, Nil);
+        let camera = { lensShift = Vec2.v2(0.12, -0.08) | base#camera };
+        { name = "opaqueCopyLensShift3d", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
+            Render.scene3d({ x = 40.0, y = 20.0 }, { camera = camera | base }) :: Nil }
 
     /// 水の板（Water3d.material の既定値）: 市松の壁の前に、坂の岸（縁に泡）・水を貫く柱・水の中の底。pitch = 目の下向きの角度（0 は水平に近い低い角度）。
     def waterScene(pitch: Float64, size: Vec2.Vec2, look: { refraction = Float64, foamWidth = Float64 }): Scene3d.Scene3dCmd =

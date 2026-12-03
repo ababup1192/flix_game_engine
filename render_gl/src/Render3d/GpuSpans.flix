@@ -46,5 +46,15 @@ mod Render3d.GpuSpans {
     pub def isShadowShiftOff(): Bool \ IO =
         Object.toOption(System.getenv("FLIX_GE_SHADOW_SHIFT")) == Some("off") or Object.toOption(System.getProperty("fge.shadowShiftOff")) == Some("1")
 
+    /// 試しの旗 FLIX_GE_SHADOW_BOARDS=off（か System の property fge.shadowBoardsOff=1）なら、動かない板を太陽の地図の控えに入れず、毎コマ全部の板を地図へ描く
+    /// （控えに入れた絵と毎コマ描いた絵を比べる・効き目を測る。Render3d.WebGpuShadowBoards）。
+    pub def isShadowBoardsOff(): Bool \ IO =
+        Object.toOption(System.getenv("FLIX_GE_SHADOW_BOARDS")) == Some("off") or Object.toOption(System.getProperty("fge.shadowBoardsOff")) == Some("1")
+
+    /// 動かない板にするまで続けて同じであるコマ数の元（Render3d.WebGpuShadowBoards.promoteFramesOf）。既定 120。試しの旗 FLIX_GE_SHADOW_BOARDS_FRAMES=<コマ数>
+    /// で替える（gl-capture の 63 コマの中で控えに入れた絵を撮る時）。
+    pub def shadowBoardsFrames(): Int32 \ IO =
+        Object.toOption(System.getenv("FLIX_GE_SHADOW_BOARDS_FRAMES")) |> Option.flatMap(Int32.fromString) |> Option.filter(n -> n > 0) |> Option.getWithDefault(120)
+
     def skipText(): Option[String] \ IO = Object.toOption(System.getenv("FLIX_GE_SKIP_3D_DRAWS"))
 }

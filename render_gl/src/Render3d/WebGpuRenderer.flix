@@ -14,7 +14,7 @@
 pub mod Render3d.WebGpuRenderer {
     use Render3d.WebGpuRenderer.Internal.Lifecycle.{createFrom, releaseBindings, releaseParts, releasePrograms, releaseStores}
     use Render3d.WebGpuRenderer.Internal.SceneGroup.{clearOf, sceneGroupOf}
-    use Render3d.WebGpuRenderer.Internal.Encode.{drawShadowBillboardRow, encodeScene}
+    use Render3d.WebGpuRenderer.Internal.Encode.{drawShadowBillboardRow, drawShadowBillboardRowFrom, encodeScene}
     use Render3d.WebGpuRenderer.Internal.Upload.{isWrittenNow, numberInstances, packPoses, sendInstances, sendPoses}
     import fge.webgpu.BindGroup
     import fge.webgpu.BindGroupLayout
@@ -617,8 +617,9 @@ pub mod Render3d.WebGpuRenderer {
         let RendererData.RendererData({planner = planner | _}) = r;
         let {screen = screen | _} = storesOf(r);
         let (keyA, keyB) = placed#key;
-        let staged = stageScene(r, host, target, inputs, plan, uses, carried);
-        encodeShadows(r, host, staged, carried);
+        let boardsId = Render3d.WebGpuShadowBoards.idOf(WebGpuStatic.keyOfCarried(carried), placed#key);
+        let staged = stageScene(r, host, target, inputs, plan, uses, carried, boardsId);
+        encodeShadows(r, host, staged, carried, boardsId);
         let scene = plan#cmd#scene;
         let variant = passVariantOf(scene);
         let aoView = if (variant#ambientOcclusion) Some(Render3d.WebGpuRenderer.Group0.encodeScreenMask(r, host, target, placed, scene)) else None;
@@ -650,22 +651,26 @@ pub mod Render3d.WebGpuRenderer {
         }
 
     /// staged の影の地図の pass を積む（場面の描き先へ描く前）。carried = 場面の持ち越した集まり（影の地図の pass ごとに影の行を流す）。
-    def encodeShadows(r: Renderer, host: Host, staged: Staged, carried: List[Carried]): Unit \ IO =
+    /// boardsId = 動かない板を見分ける場面の識別（Render3d.WebGpuShadowBoards.idOf。見分けない場面は空の字）。
+    def encodeShadows(r: Renderer, host: Host, staged: Staged, carried: List[Carried], boardsOf: String): Unit \ IO =
         let RendererData.RendererData({counts = counts, gen = gen, gpu = gpu | _}) = r;
         let {skinnedModule = skinnedModule, vertexModule = vertexModule | _} = programsOf(r);
         let {emptyGroup = emptyGroup, emptyLayout = emptyLayout, poseLayout = poseLayout | _} = bindingsOf(r);
         let {instances = instancesHolder | _} = frameStateOf(r);
-        let {meshStore = meshStore, shadows = shadows, statics = statics | _} = storesOf(r);
+        let {billboards = billboards, meshStore = meshStore, shadows = shadows, statics = statics | _} = storesOf(r);
         let {encoder = encoderOf, notePass = notePass, skip = skip, stamp = stamp | _} = host;
+        let carriedKey = WebGpuStatic.keyOfCarried(carried);
         let shadowDraw: WebGpuShadows.ShadowDraw =
             { encoder = encoderOf(), notePass = notePass, stamp = stamp, meshStore = meshStore, instances = Array.get(0, instancesHolder), instanceBase = staged#instanceBase,
               poseGroup = staged#poseGroup, vertexModule = vertexModule, skinnedModule = skinnedModule, emptyLayout = emptyLayout,
               emptyGroup = emptyGroup, poseLayout = poseLayout,
               created = () -> Render3d.Counts.count(counts, Render3d.Counts.Counter.TargetRebuilds, 1),
               unbound = n -> skip("3D の付けられなかった行の物（pipeline か group が無い・飛ばす）", n),
-              carried = List.map(c -> WebGpuStatic.shadowRunnerOf(statics, gpu, Array.get(0, gen), c, WebGpuShadows.depthFormat()), carried), carriedKey = WebGpuStatic.keyOfCarried(carried), noteCache = Render3d.Counts.noteShadowCache(counts),
+              carried = List.map(c -> WebGpuStatic.shadowRunnerOf(statics, gpu, Array.get(0, gen), c, WebGpuShadows.depthFormat()), carried), carriedKey = carriedKey, noteCache = Render3d.Counts.noteShadowCache(counts),
               noteShift = () -> Render3d.Counts.noteShadowShift(counts), noteShadow = skipped -> Render3d.Counts.noteShadowPass(counts, skipped),
-              billboard = drawShadowBillboardRow(r, host) };
+              billboard = drawShadowBillboardRow(r, host), boardsKey = Render3d.WebGpuShadowBoards.keyOf(shadows#boards, boardsOf),
+              boards = Render3d.WebGpuShadowBoards.drawHeld(shadows#boards, boardsOf, host#groupById,
+                  () -> checked_cast(WebGpuBillboards.shadowPipelineOf(billboards, WebGpuShadows.layoutOf(shadows), WebGpuShadows.depthFormat(), false)), (p, list, row, values) -> drawShadowBillboardRowFrom(r, host, p, list, row, values, 0, false)) };
         staged#shadows |> List.forEach(WebGpuShadows.encode(shadows, Array.get(0, gen), shadowDraw))
 
     /// encodePasses が場面の pass ごとに渡す物。targetKey = 描き先の鍵の字・sceneGroup = 場面の group 0（sceneGroupOf）。
@@ -691,12 +696,12 @@ pub mod Render3d.WebGpuRenderer {
     /// 場面 1 つを描く前の仕事を済ませる: 1 体ごとの値と姿勢を送り、影の地図の pass と計画の pass ごとの行の形を上げ、場面の値を target の buffer へ書く。
     /// 返すのは影の地図の pass と、pass ごとの行と形と、1 体ごとの値の位置と姿勢の group。uses = 場面の影の地図の描き先。
     def stageScene(r: Renderer, host: Host, target: SceneTarget, inputs: PrepareInputs, plan: ScenePlan[SpanBatch], uses: List[ShadowMapUse],
-                   carried: List[Carried]): Staged \ IO =
+                   carried: List[Carried], boardsId: String): Staged \ IO =
         let RendererData.RendererData({gen = genHolder, materials = materials, planner = planner | _}) = r;
         let {shadows = shadowTable | _} = storesOf(r);
         let scene = plan#cmd#scene;
         let source = sourceOf(host#textureOf, scene);
-        let (passes, shadows, instances) = numberInstances(r, host, source, inputs#members, plan, uses, carried |> List.map(c -> c#rows#list));
+        let (passes, shadows, instances) = numberInstances(r, host, source, inputs#members, plan, uses, carried |> List.map(c -> c#rows#list), boardsId);
         let gen = Array.get(0, genHolder);
         uploadScene(r, host, source, scene, { passes = passes, shadows = shadows, carried = carried });
         let valueBytes = valueBytesOf(passes, shadows);
