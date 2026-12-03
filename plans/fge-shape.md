@@ -100,7 +100,7 @@
 |---|---|---|
 | H0 | 試しの台本を `go/internal/shape/` へ移し go:embed・Go の `bin/fge shape` と `--check`・`docs/shape.schema.json`（既定値の持ち主）・Blender の探し方と版の固定・ハッシュを glb の `asset.extras` へ | 試しの 5 題（中くらい）が engine の口で同じ形（ノード名の一覧・頂点の数・境界の箱が一致。バイトの一致は見ない）・組んだ glb が `Model3d.load` で読め `nodesWithPrefix("COL_")` が当たりの node を返す |
 | H1 | 6 節の H1 の一覧（優先順）を上から | 6 節の各行の済んだ印 |
-| H2 | engine で描く確かめ（作った glb を Scene3d で読み、`COL_` の当たりと `MK_` の印が通る） | 3D のテンプレで歩いて当たる |
+| H2 | engine で描く確かめ（作った glb を Scene3d で読み、`COL_` の当たりと `MK_` の印が通る） | 3D のテンプレで歩いて当たる → **済**（14 節。マーカーの部品 `marker` を足した） |
 | H1+ | 光と材質（7 節）: 灯りの印と `.lights.json`・材質の一覧に alpha（BLEND）と発光の強さ・ベイクの欄 `bake`。**H2 の後に置く**（灯りが付くのを engine の描きで確かめるため。人の決めの段の順 H0→H1→H2→H3→H4 は変えない） | 灯りの印で家の前に灯りが付く（engine の描きで）・ガラスが alpha で透ける・AO をベイクした家とベイクしない家の 4 方向の絵の画素の差が 2% 以上（`bin/fge pixel-diff`）か、COLOR_0 の明るさの幅（最大−最小）が 0.2 以上 |
 | H3 | 推奨の仕組み（4 の 1〜3）: ゲームの bin/fge・テンプレの見本・run と shape の組み直し・forbid と `.py` の when・`shape-stale` の門・guide・assetMarks | `make new-game` の新しいゲームで `bin/fge shape` が通り、JSON だけ直したコミットが止まる |
 | H4 | 測り（4 の 4）と育て（4 の 5） | agent-eval のお題が通る |
@@ -261,3 +261,25 @@ tasks/mid 5 題と tasks2/r2 5 題を H1 の台本で組み直し、H0 の main 
 - `--expand` を部品の場所で名指す形・`--stats` は H4 のまま。
 - vary の seed_step・fields・values を書いた部品は、`--expand` で並べた数だけ写しが出る（1 つずつ別の部品として組むため）。
 - チェーンの駒が歯に噛む位相合わせ・変速機の平行四辺形の腕・布の物理・文字は H1 の外。
+
+## 14. H2 の結果（2026-12-04）
+
+お題は試しの中くらいの pier と house。`yard.shape.json` が 2 つを `use` で呼び、岸の箱（`collider: box`）とマーカー 5 つを足す。
+retro3d-horror-starter の写し（`build/h2-pier`・テンプレ本体は直していない）で、校舎から z を 60 m 離して置いた。
+
+- **見た目**: `Model3d.load` → `Model3d.partInstances(置く行列, m)` で描ける（GPU の `bin/fge render` で 1 枚。テンプレの夜の光と霧のままなので暗い）。
+- **当たり**: `.col.glb` の `nodesWithPrefix("COL_") |> CollisionShape3d.boxesOfNodes |> transformBox(置く行列)` を校舎の箱に足すだけで、`CharacterBody3d` が板の上を歩き、ポーチの 0.3 m の段を上り、壁で止まる。
+- **マーカー**: 形の道具に空のノードを出す仕組みが無かった（形の無いノードは書き出しで落ちる）ので、部品 `marker` を足した（`MK_<name>`・repeat と mirror で `_0`・`_1`・report.json に `markers`）。
+  ゲームは `nodesWithPrefix("MK_") |> nodeOrigin` で場所の表を作り、places の Doc を書かずに `walk` の行き先と `start place` に使えた。
+- **flow**（画面なし）:
+  - `yard_walk.flow` は通った: 桟橋の端 → 岸 27.07 秒・34.06 m／岸 → 正面 9.73 秒・12.65 m／正面 → 戸口 4.27 秒・5.13 m・上った高さ +0.3 m。
+  - `yard_wall.flow`（戸口から壁へ前を 2 秒押して z が壁の手前）は通った。
+  - `walk` で裏へ抜ける形は詰まって失敗した: `walk behind_house: 詰まった（8.0 秒・残り 16.25 m・足元 (-47.74, 1.5, 50.25)・向きの差 2.25°）`。
+- **ゲームに足した物**: 岸の読み込みと置き方の mod 1 つ（30 行ほど）と、`School.build` に外の箱を渡す引数・場所の表の和・描く物の列への追加。engine に足す物は無い。
+
+### 見つかった食い違い（相談に回す）
+
+- `collider: "mesh"` は、engine の当たりが箱しか無いので、ノードの境界の箱 1 つになる（洋館の壁の輪は中の空いた形だが、外形の箱として当たる）。
+  閉じた建物なら困らないが、中へ入る建物は書けない。道具の側で mesh を箱に割るか、engine に三角形の当たりを足すか（engine の拡張）は、中へ入るお題が出た時に決める。
+  それまでは guide に「中へ入る壁は box の部品を並べる」と書く（H3）。
+- 岸の場面をゲームへ置く 30 行（読む・置く行列を当たりと場所にも掛ける）はどのゲームも同じ形になる。H3 のテンプレの見本で手本を 1 つ置き、engine の API にするかは使われ方を見てから。

@@ -7,7 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from mathutils import Matrix
 from shape_core import *
 from shape_assemble import Ctx, build_item
-from shape_output import make_objects, export_glb, render4, render_focus, write_report
+from shape_output import make_objects, marker_objects, export_glb, render4, render_focus, write_report
 
 def build_scene(doc):
     DEFS.update(doc.get("defs", {}))
@@ -21,8 +21,9 @@ def build_scene(doc):
     for i, p in enumerate(doc.get("parts", [])):
         build_item(p, f"parts[{i}]", Ctx(Matrix.Identity(4), None, expanded, None))
     obs = make_objects(doc.get("materials", {}), cv, cc)
+    marks = marker_objects(cv)
     cc.hide_render = True
-    return obs, cc, expanded
+    return obs, marks, cc, expanded
 
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -33,12 +34,12 @@ def main():
     load_spec(schema)
     with open(src) as fh:
         doc = json.load(fh)
-    obs, cc, expanded = build_scene(doc)
+    obs, marks, cc, expanded = build_scene(doc)
     if "--expand" in argv:
         with open(f"{rep_dir}/{base}.expanded.json", "w") as fh:
             json.dump({"version": 1, "title": doc.get("title", ""), "materials": doc.get("materials", {}), "parts": expanded}, fh, ensure_ascii=False, indent=1)
     vis = [o for o in obs if not o.name.startswith("COL_")]
-    export_glb(f"{glb_dir}/{base}.glb", vis)
+    export_glb(f"{glb_dir}/{base}.glb", vis + marks)
     if cc.objects:
         export_glb(f"{glb_dir}/{base}.col.glb", list(cc.objects), materials=False)
     if "--no-render" not in argv:
