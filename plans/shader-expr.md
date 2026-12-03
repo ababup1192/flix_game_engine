@@ -239,6 +239,17 @@ canon は「下の表の正規形へ寄せる → 括り出し」の順の 2 段
 6. 着手前にレビュー役と壁打ち。
 7. 調整する値と途中の値を名前で出し、長い式・入れ子・式の中の数は lint で止める（第 2 版: 名前を `knobs` から Unity の `properties` へ。第 3 版: lint は `bin/fge check` でなく、新しい jar を precommit と `bin/fge shader-expr lint` から呼ぶ）。
 
+## S0a・S0b の実装で決めた所（2026-12-04）
+
+- **置き場所**: 式の前段は `ShaderJson.Internal.Expr*`（ExprParser・ExprLower・ExprCall・ExprMember・ExprColor・ExprVocab・ExprRead・ExprCanon・ExprHoist・ExprWriter）。ゲームから見える pub は足していない（S2 の `to-expr` / `to-tree` の口を作る時に `ShaderExpr` を決める）。木だけを読む `ShaderJson.Internal.parseTreeWith` は、`_s数字` の shared を持つ canon(t) を読むために置いた（式の前段は利用者の `_s数字` を止めるので、canon(t) は前段を通せない）。
+- **名前つき引数の表は 1 つ**（ExprVocab.paramsOf）。読み手・書き手・正規形が同じ表を引く。木で要る欄は式でも要る（式だけの既定値は作らない）。例外は木で要るが式では省ける 4 つ: `time` の scale（1）と offset（0）・`scaled` の scroll（(0, 0)）・`sceneDepthDifference` の vertical（false）。
+- **chan は成分で書く**: `blur('名前', ..).r`・`sceneColor(..).r`（計画の第 3 版の `blur("名前", chan, ..)` から変えた。`tex(..).r` と同じ形にそろえるため）。
+- **文字列は `'..'` で書き出す**（読みは `'..'` と `".."` の両方）。JSON の中で `\"` に化けないため。
+- **version**: この engine が読めるのは 2 まで（`ShaderJson.parseWith` の最初）。1・省略・2 はどれも式を読む（混ぜて書ける）。
+- **木の文書は前段で 1 字も変えない**: 式（場の欄の字と数・色の欄の字）も properties も無い文書は、`_s数字` の名前の検査だけをして元の JSON を返す（括り出しもしない）。
+- **括り出しの下限**: 節が 4 つ以上の部分木。
+- **Flix 0.80 の落とし穴**: タプルの match に `_` の case があり、その本文で `Result.map` を呼ぶと、コード生成（Reducer）が「Already assigned offset to 'matchVar…' (Result.flix:129)」で落ちる（`flix check` は通る）。ExprWriter では本文を別の def に出して避けた。
+
 ## 実装の前に入れる直し（3 回目のレビュー・82 点・2026-12-04）
 
 **6 つとも本文へ入れた（2026-12-04・S0a の着手前）**: 1 は「色（Shade）の規則」・2 は「座標の扱い」の下ろし方の表・3 は「座標の扱い」の包む形と正規形の表・4 は「正規形と往復」の比べから外す欄・5 は「同じ部分式の括り出し」・6 は段の表の S1。G2 が先に main へ入ったので、S1 の At への切り替えは S0b に寄せた（Shift の段は飛ばした）。

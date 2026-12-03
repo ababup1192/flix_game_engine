@@ -183,4 +183,62 @@ pub mod ShaderJson.Internal.ExprVocab {
             distRow(a, b, m, i, prev2, prev, j + 1, swapped :: acc)
         }
 
+    /// kind の JSON の中で場（Field）を持つ欄。
+    pub def fieldKeysOf(kind: String): List[String] = match kind {
+        case "mix"        => "a" :: "b" :: Nil
+        case "math2"      => "a" :: "b" :: Nil
+        case "blend"      => "a" :: "b" :: "by" :: Nil
+        case "shift"      => "dx" :: "dy" :: "of" :: Nil
+        case "sceneColor" => "dx" :: "dy" :: Nil
+        case "at"         => "u" :: "v" :: "of" :: Nil
+        case "time"       => "offset" :: Nil
+        case "hash1"      => "bucket" :: Nil
+        case "hash2"      => "bucket" :: Nil
+        case "blur"       => "amount" :: Nil
+        case _            => if (hasOf(kind)) "of" :: Nil else Nil
+    }
+
+    def hasOf(kind: String): Bool = match kind {
+        case "smoothstep" => true
+        case "scaled"     => true
+        case "warp"       => true
+        case "swirl"      => true
+        case "rotate"     => true
+        case "quantize"   => true
+        case "math1"      => true
+        case "pow"        => true
+        case "tile"       => true
+        case "snap"       => true
+        case "sampler"    => true
+        case "triplanar"  => true
+        case _            => false
+    }
+
+    /// 括り出しが kind の欄 key の中を見てよいか（座標を変える段の of・Sampler・blur の中は見ない。Ref は面の基準の uv で 1 回だけ評価されるため）。
+    pub def hoistsInto(kind: String, key: String): Bool = match kind {
+        case "sampler" => false
+        case "blur"    => false
+        case "shift"   => key != "of"
+        case "at"      => key != "of"
+        case _         => not (key == "of" and changesCoord(kind))
+    }
+
+    /// 中の場を読む座標を変える段。
+    pub def changesCoord(kind: String): Bool = match kind {
+        case "scaled"    => true
+        case "tile"      => true
+        case "shift"     => true
+        case "at"        => true
+        case "warp"      => true
+        case "rotate"    => true
+        case "swirl"     => true
+        case "snap"      => true
+        case "triplanar" => true
+        case _           => false
+    }
+
+    /// 括り出しの答え（_s数字）の名前か。
+    pub def isGeneratedName(name: String): Bool =
+        String.length(name) > 2 and String.startsWith({ prefix = "_s" }, name) and String.forAll(Char.isAsciiDigit, String.drop(2, name))
+
 }
