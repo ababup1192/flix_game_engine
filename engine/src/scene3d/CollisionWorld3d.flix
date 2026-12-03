@@ -114,7 +114,8 @@ pub mod CollisionWorld3d {
         case v :: tl => { insertDescending(a, len, v); fillList(tl, a, len + 1) }
     }
 
-    /// a[0..j) は大きい順。v より小さい物を 1 つずつ後ろへずらし、空いた所に v を置く（マスの List の中では前より小さいので 1 つもずらさない）。
+    /// a[0..j) は大きい順。v より小さい物を 1 つずつ後ろへずらし、空いた所に v を置く。
+    /// a には先に入れた別のマスの番号も並ぶので、同じマスの List の 2 つ目以降でも、それより小さい番号の分はずらす。
     def insertDescending(a: Array[Int32, r], j: Int32, v: Int32): Unit \ r =
         if (j > 0 and Array.get(j - 1, a) < v) { Array.put(Array.get(j - 1, a), j, a); insertDescending(a, j - 1, v) }
         else Array.put(v, j, a)
@@ -131,6 +132,7 @@ pub mod CollisionWorld3d {
         }
 
     /// 候補が多い時: 箱の数の長さの印の配列に候補の番号を付け、大きい番号から範囲に掛かる箱を積む（手間は箱の数 + 候補の数）。
+    // WhyNot: 印の配列を使い回さない — 呼ぶたびに箱の総数の長さを作るが、候補が 256 を超える時だけの道で、今の測る場面（vl の歩き）では通らない。
     def markedNear(rc: Region[r], lists: List[List[Int32]], area: Footprint, footprints: Vector[Footprint],
                    boxes: Vector[CollisionShape3d.Box3d]): List[CollisionShape3d.Box3d] \ r =
         let marks = Array.repeat(rc, Vector.length(boxes), false);
