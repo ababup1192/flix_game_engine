@@ -228,6 +228,10 @@ mod Render3d.WebGpuShadows {
             match shifted {
                 case Some(found) => Some(found)
                 case None        =>
+                    // WhyNot: この道（光の行列ごとの控え・ずらしが使えない時）で板の集まりの鍵を控えに持たせて描き直さない — 鍵ごとの控えは光の行列が替わるたびに
+                    //   新しく作る道で、描き直す控えが無い。そのため動かない板の集まりが替わるたびに一辺 4096 の深度（64 MB）の控えが 1 枚増え、古い控えは
+                    //   Render3d.ShadowCacheTable の残す数（下限 16）まで手放されない。集まりが替わるのは入れる時と外す時だけ（入れ直しは demotions で延ばす）で、
+                    //   太陽の地図がこの道へ回るのは試しの旗 FLIX_GE_SHADOW_SHIFT=off と、同じ encoder で別の平行移動に使った 2 つ目の場面だけなので、今はこのままにする。
                     let boards = if (isSunMap(pass)) draw#boardsKey else "";
                     let (entry, made) = Render3d.WebGpuShadowCache.ensure(sh#cache, gen, Render3d.ShadowMaps.cacheKeyOf(size, pass, draw#carriedKey + boards), size, depthFormat());
                     draw#noteCache(made);
@@ -259,6 +263,8 @@ mod Render3d.WebGpuShadows {
     //   submit を挟むと claim が消えて同じ控えを取り合う）。光の行列ごとに控えを持つ前の道より遅くなることがある。今そういう場面は無いので 1 枚にしておく。
     // WhyNot: 動かない板の集まりの鍵（draw#boardsKey）をずらす控えの鍵に入れない — 集まりが替わるたびに一辺 4096 の深度（64 MB）の控えを新しく作り、
     //   古い控えは残す数（Render3d.ShadowCacheTable の下限 16）まで手放されない。鍵は控えに持たせ（Entry#boards）、違えば同じ控えを描き直す。
+    //   同じ carriedKey の 2 つの場面（板の見分けは場面ごと・Render3d.WebGpuShadowBoards.idOf）が板の集まりの違うまま 1 コマに描くと、この控えを
+    //   取り合って毎回全部を描き直す（中身は場面ごとに正しい）。上の「2 枚以上持たない」と同じ理由で、今は 1 枚にしておく。
     def shiftedCacheOf(sh: Shadows, gen: Int64, draw: ShadowDraw, pass: ShadowPass, size: Int32,
                        statics: (RenderPass, BindGroup, Int32) -> Unit \ IO): Option[(Render3d.WebGpuShadowCache.Entry, Float32)] \ IO =
         let key = Render3d.ShadowMaps.shiftKeyOf(size, pass, draw#carriedKey);
