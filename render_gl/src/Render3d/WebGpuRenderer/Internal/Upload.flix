@@ -9,7 +9,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
     use Render3d.SceneList.{ScenePasses, buildScenePasses, contextWith}
     use Render3d.PoseRows.{PoseRows, floatCountOf, packRows, posesInRowOrder}
     use Render3d.ShadowMaps.{ShadowMapUse, ShadowPass}
-    use Render3d.WebGpuRenderer.{Host, Poses, Renderer, RendererData, bindingsOf, createInstanceBuffer, createPoseBuffer, directBytes, flushHost, frameStateOf, sizeOf, stagingOf, storageAlignBytes, tablesOf}
+    use Render3d.WebGpuRenderer.{Host, Poses, Renderer, RendererData, bindingsOf, createInstanceBuffer, createPoseBuffer, directBytes, flushHost, frameStateOf, sizeOf, stagingOf, storageAlignBytes, storesOf, tablesOf}
     import fge.webgpu.BindGroup
     import fge.webgpu.BindGroupDesc
     import java.nio.ByteBuffer
@@ -17,8 +17,9 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
 
     /// 場面の頂点の色の batch・骨つきの batch・材質の batch（半透明も）と、影の地図の batch（world と姿勢の行だけ）に 1 体ごとの値の番号を振って CPU の入れ物へ詰め、
     /// 計画の pass ごとの行の列と、uses の描き先への影の地図の pass と、詰めた値（送るのは呼ぶ側）を返す。source = 場面の絵を引く元（SceneList.sourceOf・host#textureOf）。
+    /// carriedKey = 場面の持ち越した集まりの識別（Render3d.WebGpuStatic.keyOfCarried）。太陽の地図の行には、控えに入れる動かない板を入れない（Render3d.WebGpuShadowBoards）。
     pub def numberInstances(r: Renderer, host: Host, source: TextureSource, members: MutList[MeshDraw, Static], plan: ScenePlan[SpanBatch], uses: List[ShadowMapUse],
-                                carried: List[Render3d.SceneList.SceneList]):
+                                carried: List[Render3d.SceneList.SceneList], carriedKey: String):
             (ScenePasses, List[ShadowPass], { data = ByteBuffer, bytes = Int32 }) \ IO =
         let RendererData.RendererData({gen = gen | _}) = r;
         let {multiCarry = multiCarry, scratch = scratch | _} = stagingOf(r);
@@ -30,7 +31,18 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
             Render3d.InstanceValues.numberMultiMesh(out, scratch, Int32.maxValue(), next, multiCarry, Array.get(0, gen)), plan);
         let tables = tablesOf(r, host);
         let ctx = Render3d.SceneList.withCarriedCopyOf(carried, contextWith(tables, source, numbered#cmd#scene));
-        (buildScenePasses(ctx, numbered), Render3d.ShadowMaps.withContentKeys(out, ctx#naming#source#textureOf, Render3d.ShadowMaps.buildPasses(ctx, uses, numbered)), { data = raw, bytes = bytes })
+        (buildScenePasses(ctx, numbered), Render3d.ShadowMaps.withContentKeys(out, ctx#naming#source#textureOf, shadowPassesOf(r, host, ctx, uses, numbered, carriedKey)), { data = raw, bytes = bytes })
+
+    /// 場面の影の地図の pass（Render3d.ShadowMaps.buildPasses）。動かない板を見分ける場面（Render3d.WebGpuShadowBoards.isUsed）は、太陽の地図の行に動く板だけを入れる。
+    def shadowPassesOf(r: Renderer, host: Host, ctx: Render3d.SceneList.Context, uses: List[ShadowMapUse], numbered: ScenePlan[Render3d.Batch.MeshBatch], carriedKey: String): List[ShadowPass] \ IO =
+        if (List.isEmpty(uses) or not Render3d.WebGpuShadowBoards.isUsed(carriedKey)) Render3d.ShadowMaps.buildPasses(ctx, uses, numbered)
+        else {
+            let RendererData.RendererData({gen = gen, materials = materials | _}) = r;
+            let {shadows = shadows | _} = storesOf(r);
+            let inputs = { textureOf = ctx#naming#source#textureOf, hasGroup = id -> Option.nonEmpty(host#groupById(id)),
+                           place = values -> Render3d.WebGpuMaterials.createValuesOf(materials, "fge scene3d shadow boards", values), context = ctx, gen = Array.get(0, gen) };
+            Render3d.ShadowMaps.buildPassesWith(ctx, uses, numbered, Render3d.WebGpuShadowBoards.sunBoardsOf(shadows#boards, carriedKey, inputs))
+        }
 
     /// bytes を書ける 1 体ごとの値の CPU の入れ物（足りなければ要る大きさか倍の大きい方へ作り直す）。
     pub def cpuInstancesFor(r: Renderer, bytes: Int32): ByteBuffer \ IO =
