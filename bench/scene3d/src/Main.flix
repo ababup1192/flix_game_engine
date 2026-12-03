@@ -108,7 +108,7 @@ mod SceneBench {
     /// 床を這う夜の霧（たいまつのまわりがにじむ・むらがゆっくり流れる）。POST=fog と make haze-video LOOK=fog の見比べで使う。
     pub def fogOf(): PostStack.HeightFog =
         { color = Color.rgb(0.42, 0.46, 0.56), density = 0.05, baseHeight = 0.0, heightFalloff = 0.15, startDistance = 0.0, maxOpacity = 0.92,
-          noise = Some({ size = 40.0, amount = 0.6, speed = { x = 10.0, y = 4.0 } }), lightGlow = 0.5 }
+          noise = Some({ size = 40.0, amount = 0.6, speed = { x = 10.0, y = 4.0 } }), lightGlow = 0.5 | PostStack.heightFog() }
 
     /// view transform の見比べの後がけ（ブルームと FXAA は同じ・露出 0）。
     def lookOf(vt: PostStack.ViewTransform): PostStack.Stack =

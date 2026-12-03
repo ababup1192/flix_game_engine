@@ -190,7 +190,7 @@ mod TownScene {
             |> PostStack.withViewTransform(l#view)
             |> PostStack.withExposure(l#exposure)
             |> PostStack.withDepthOfField(if (depthOfField and l#fStop > 0.0) Some(PostStack.DepthOfField.Physical({ focusDistance = focus, fStop = l#fStop })) else None)
-            |> PostStack.withColorGrade(Some({ lift = l#lift, gamma = l#gamma, gain = l#gain, saturation = l#saturation }))
+            |> PostStack.withColorGrade(Some({ lift = l#lift, gamma = l#gamma, gain = l#gain, saturation = l#saturation | PostStack.colorGrade() }))
             |> PostStack.withVignette(Some({ strength = l#vignette, inner = 0.45, outer = 1.1, center = { x = 0.5, y = 0.5 } }))
             |> PostStack.withFxaa(l#fxaa)
 }

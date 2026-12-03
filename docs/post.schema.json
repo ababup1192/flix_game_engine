@@ -54,12 +54,14 @@
     },
     "colorGrade": {
       "type": ["object", "null"], "label": "色の仕上げ",
-      "description": "Blender の compositor の Color Balance（Lift / Gamma / Gain）と Hue/Saturation/Value の Saturation。どれも 1 が何もしない。null で外す",
+      "description": "Blender の compositor の Color Balance（Lift / Gamma / Gain）と Hue/Saturation/Value の Saturation、Unity の White Balance の Temperature と Color Adjustments の Contrast。lift・gamma・gain・saturation は 1、temperature・contrast は 0 が何もしない。掛かる順は temperature → contrast → lift / gamma / gain → saturation。null で外す",
       "properties": {
         "lift": { "$ref": "#/$defs/rgb", "label": "Lift（暗い所）" },
         "gamma": { "$ref": "#/$defs/rgb", "label": "Gamma（中間）" },
         "gain": { "$ref": "#/$defs/rgb", "label": "Gain（明るい所）" },
-        "saturation": { "type": "number", "minimum": 0, "maximum": 2, "label": "彩度（Saturation）", "description": "掛け算（0 = 灰色・1 = そのまま）" }
+        "saturation": { "type": "number", "minimum": 0, "maximum": 2, "label": "彩度（Saturation）", "description": "掛け算（0 = 灰色・1 = そのまま）" },
+        "temperature": { "type": "number", "minimum": -100, "maximum": 100, "label": "色温度（Temperature）", "description": "Unity の White Balance と同じ向きと範囲。正で暖色（夕焼け）・負で寒色。0 = そのまま。毎コマ動かしてよい" },
+        "contrast": { "type": "number", "minimum": -100, "maximum": 100, "label": "コントラスト（Contrast）", "description": "Unity の Color Adjustments と同じ範囲。中間の灰（線形の 0.18）を軸に明るさの比を広げる（正）・縮める（負）。0 = そのまま・−100 で灰一色。動かすと描き手が作り直す" }
       }
     },
     "vignette": {
@@ -120,6 +122,8 @@
         "startDistance": { "type": "number", "minimum": 0, "label": "霧の始まる距離", "description": "目からこの距離までは積まない。既定 0" },
         "maxOpacity": { "type": "number", "minimum": 0, "maximum": 1, "label": "濃さの上限", "description": "1 で遠くは霧の色だけ。既定 1" },
         "lightGlow": { "type": "number", "minimum": 0, "maximum": 4, "label": "灯りのにじみ", "description": "点光源のまわりの霧が明るくなる強さ（0 で無し）。既定 0" },
+        "sunScatter": { "type": "number", "minimum": 0, "maximum": 4, "label": "太陽の散らし（sunScatter）", "description": "太陽（directionalLight）の方を見る画素ほど霧に太陽の色を足す強さ（Godot の fog_sun_scatter。0 で無し）。太陽の intensity は読まない。既定 0" },
+        "skyAffect": { "type": "number", "minimum": 0, "maximum": 1, "label": "空に掛ける割合（skyAffect）", "description": "何も描かれない空の画素に掛ける霧の割合（Godot の fog_sky_affect）。1 = 地面と同じく camera の far まで積む・0 = 空には掛けない。既定 1" },
         "noise": {
           "type": ["object", "null"], "label": "むら",
           "properties": {

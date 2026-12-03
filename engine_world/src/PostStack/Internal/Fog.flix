@@ -102,12 +102,14 @@ pub mod PostStack.Internal.Fog {
             "ps_frvx" => rv#x, "ps_frvy" => rv#y, "ps_frvz" => rv#z, "ps_fex" => eye#x, "ps_fez" => eye#z,
             "ps_fsx0" => at#x / size#x, "ps_fsy0" => at#y / size#y,
             "ps_fsx1" => (at#x + cmd#size#x) / size#x, "ps_fsy1" => (at#y + cmd#size#y) / size#y };
+        let withSky = if (isSkyNeutral(fog)) base else Map.insert("ps_fogSky", Float64.max(0.0, Float64.min(1.0, fog#skyAffect)), base);
+        let withSun = if (fog#sunScatter <= 0.0) withSky else Map.union(sunParamsOf(fog, cmd), withSky);
         let withNoise = match fog#noise {
             case Some(n) =>
                 List.zip(noiseWaves(), noisePhaseNames())
                     |> List.foldLeft((m, e) -> { let (w, name) = e; Map.insert(name, Waves.phaseAt(n#size, n#speed, time, w), m) },
-                                     Map.insert("ps_fnAmt", Float64.max(0.0, Float64.min(1.0, n#amount)), base))
-            case None => base
+                                     Map.insert("ps_fnAmt", Float64.max(0.0, Float64.min(1.0, n#amount)), withSun))
+            case None => withSun
         };
         lights |> List.zipWithIndex |> List.foldLeft((m, e) -> {
             let (i, l) = e;
@@ -116,6 +118,19 @@ pub mod PostStack.Internal.Fog {
               |> Map.insert("ps_fg${i}d", g#distance) |> Map.insert("ps_fg${i}s", g#range)
               |> Map.insert("ps_fg${i}r", g#r) |> Map.insert("ps_fg${i}g", g#g) |> Map.insert("ps_fg${i}b", g#b)
         }, withNoise)
+
+    def isSkyNeutral(fog: HeightFog): Bool = fog#skyAffect >= 1.0
+
+    /// 太陽へ向かう向き（長さ 1）と、sunScatter × 太陽の色（線形）。太陽が無ければ色 0。
+    // WhyNot: 太陽の intensity を掛けない — Physical の光では照度（数万）になり、0..1 の霧の色と同じ尺で足せない。
+    def sunParamsOf(fog: HeightFog, cmd: Scene3d.Scene3dCmd): Map[String, Float64] =
+        let (toward, rgb) = match Scene3d.directionalLightOf(cmd) {
+            case Some(l) => (Vec3.mul(l#direction, -1.0), (srgbToLinear(l#color#r), srgbToLinear(l#color#g), srgbToLinear(l#color#b)))
+            case None    => (Vec3.v3(0.0, 1.0, 0.0), (0.0, 0.0, 0.0))
+        };
+        let (r, g, b) = rgb;
+        Map#{ "ps_fsunx" => toward#x, "ps_fsuny" => toward#y, "ps_fsunz" => toward#z,
+              "ps_fsunr" => fog#sunScatter * r, "ps_fsung" => fog#sunScatter * g, "ps_fsunb" => fog#sunScatter * b }
 
     // ── 面の式 ──
 
@@ -185,8 +200,19 @@ pub mod PostStack.Internal.Fog {
             let behind = sat(add(div(sub(ref("ps_ft"), p("ps_fg${i}d")), p("ps_fg${i}s")), k(1.0)));
             ("ps_fgw${i}", mul(halo, behind))
         });
-        let mixChan = (c: TexChan, fogName: String, glowName: String) ->
-            backTo(toLin, add(add(mul(sceneChan(source, toLin, c), sub(k(1.0), ref("ps_fo"))), mul(p(fogName), ref("ps_fo"))), glowSum(glowName)));
+        // WhyNot: 太陽の円盤を霧の面に描かない — 円盤は空の描き手の物で、ここは霧の色だけを変える。
+        let sunBindings = if (fog#sunScatter <= 0.0) Nil else {
+            let facing = add(add(mul(ref("ps_fdx"), p("ps_fsunx")), mul(ref("ps_fdy"), p("ps_fsuny"))), mul(ref("ps_fdz"), p("ps_fsunz")));
+            ("ps_fsw", Field.Pow({ of = maxF(k(0.0), facing), p = 8.0 })) :: Nil
+        };
+        let fogColor = (fogName: String, sunName: String) ->
+            if (fog#sunScatter <= 0.0) p(fogName) else add(p(fogName), mul(p(sunName), ref("ps_fsw")));
+        let mixChan = (c: TexChan, fogName: String, sunName: String, glowName: String) ->
+            backTo(toLin, add(add(mul(sceneChan(source, toLin, c), sub(k(1.0), ref("ps_fo"))), mul(fogColor(fogName, sunName), ref("ps_fo"))), glowSum(glowName)));
+        // WhyNot: 空の画素を場面の sky の有無で決めない — 霧は奥行きの絵だけを読み、何も描かれない画素はそこで 1（白で消してから描く）。
+        let skyWeight = if (isSkyNeutral(fog)) k(1.0)
+            else Field.Blend({ a = k(1.0), b = p("ps_fogSky"), by = Field.Bin({ op = BinOp.Step, a = k(0.99999), b = Field.Tex({ name = depth, chan = TexChan.R }) }) });
+        let opacity = mul(mul(sub(k(1.0), expNeg(ref("ps_ftau"))), p("ps_fogMax")), insideScene());
         let bindings = List.flatten(
             (("ps_ft", mul(Field.Tex({ name = depth, chan = TexChan.R }), k(far)))
                 :: ("ps_frx", axisRay("x")) :: ("ps_fry", axisRay("y")) :: ("ps_frz", axisRay("z"))
@@ -199,9 +225,10 @@ pub mod PostStack.Internal.Fog {
             :: (("ps_fa", clampedA)
                 :: ("ps_fstart", expSigned(maxF(k(-400.0), minF(k(400.0), mul(mul(p("ps_fogFalloff"), ref("ps_fdy")), p("ps_fogStart"))))))
                 :: ("ps_ftau", minF(k(10000.0), mul(mul(mul(mul(p("ps_fogEye"), ref("ps_fstart")), integral), ref("ps_fs")), maxF(k(0.0), ref("ps_fn")))))
-                :: ("ps_fo", mul(mul(sub(k(1.0), expNeg(ref("ps_ftau"))), p("ps_fogMax")), insideScene())) :: Nil)
+                :: ("ps_fo", if (isSkyNeutral(fog)) opacity else mul(opacity, skyWeight)) :: Nil)
+            :: sunBindings
             :: glowBindings
             :: Nil);
         { name = "ps_fog", cycleRate = 0.0, bindings = bindings,
-          out = Out.Fill({ shade = Shade.Rgb({ r = mixChan(TexChan.R, "ps_fogR", "r"), g = mixChan(TexChan.G, "ps_fogG", "g"), b = mixChan(TexChan.B, "ps_fogB", "b") }), alpha = k(1.0) }) }
+          out = Out.Fill({ shade = Shade.Rgb({ r = mixChan(TexChan.R, "ps_fogR", "ps_fsunr", "r"), g = mixChan(TexChan.G, "ps_fogG", "ps_fsung", "g"), b = mixChan(TexChan.B, "ps_fogB", "ps_fsunb", "b") }), alpha = k(1.0) }) }
 }
