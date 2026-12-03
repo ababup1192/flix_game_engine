@@ -116,6 +116,13 @@ mod TestGltf.Nodes {
     def testNodesWithPrefixCollectsByHead(): Unit \ {Assert, IO} =
         Assert.assertEq(expected = "COL_box" :: Nil, Model3d.nodesWithPrefix("COL_", tree()) |> List.map(n -> n#name))
 
+    /// bin/fge shape が組んだ当たりの glb（test/data/shape_box.col.glb）は、箱の当たりと COL_ の名前の部品を COL_ の頭で全部引ける。
+    @Test
+    def testShapeColliderGlbListsColNodes(): Unit \ {Assert, Fs.FileRead, IO} =
+        Assert.assertEq(expected = Ok("COL_Crate_000" :: "COL_floor" :: Nil),
+            TestGltf.loadWith(TestDecoder.imageIo(), Gltf.defaultLoadOptions(), "test/data/shape_box.col.glb")
+                |> Result.map(m -> Model3d.nodesWithPrefix("COL_", m) |> List.map(n -> n#name) |> Sort.sortStable))
+
     /// partsOfNode と partsByNode は同じノードの part を返す（頂点 3 つの三角 1 枚）。mesh の無いノードは partsByNode に無い。
     @Test
     def testPartsOfNodeAndPartsByNodeAgree(): Unit \ {Assert, IO} =
