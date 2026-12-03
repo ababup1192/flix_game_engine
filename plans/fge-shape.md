@@ -102,7 +102,7 @@
 | H1 | 6 節の H1 の一覧（優先順）を上から | 6 節の各行の済んだ印 |
 | H2 | engine で描く確かめ（作った glb を Scene3d で読み、`COL_` の当たりと `MK_` の印が通る） | 3D のテンプレで歩いて当たる → **済**（14 節。マーカーの部品 `marker` を足した） |
 | H1+ | 光と材質（7 節）: 灯りの印と `.lights.json`・材質の一覧に alpha（BLEND）と発光の強さ・ベイクの欄 `bake`。**H2 の後に置く**（灯りが付くのを engine の描きで確かめるため。人の決めの段の順 H0→H1→H2→H3→H4 は変えない） | 灯りの印で家の前に灯りが付く（engine の描きで）・ガラスが alpha で透ける・AO をベイクした家とベイクしない家の 4 方向の絵の画素の差が 2% 以上（`bin/fge pixel-diff`）か、COLOR_0 の明るさの幅（最大−最小）が 0.2 以上 |
-| H3 | 推奨の仕組み（4 の 1〜3）: ゲームの bin/fge・テンプレの見本・run と shape の組み直し・forbid と `.py` の when・`shape-stale` の門・guide・assetMarks | `make new-game` の新しいゲームで `bin/fge shape` が通り、JSON だけ直したコミットが止まる |
+| H3 | 推奨の仕組み（4 の 1〜3）: ゲームの bin/fge・テンプレの見本・run と shape の組み直し・forbid と `.py` の when・`shape-stale` の門・guide・assetMarks | `make new-game` の新しいゲームで `bin/fge shape` が通り、JSON だけ直したコミットが止まる → **済**（15 節） |
 | H4 | 測り（4 の 4）と育て（4 の 5） | agent-eval のお題が通る |
 
 ### Python の決まり（engine へ移す時）
@@ -283,3 +283,36 @@ retro3d-horror-starter の写し（`build/h2-pier`・テンプレ本体は直し
   閉じた建物なら困らないが、中へ入る建物は書けない。道具の側で mesh を箱に割るか、engine に三角形の当たりを足すか（engine の拡張）は、中へ入るお題が出た時に決める。
   それまでは guide に「中へ入る壁は box の部品を並べる」と書く（H3）。
 - 岸の場面をゲームへ置く 30 行（読む・置く行列を当たりと場所にも掛ける）はどのゲームも同じ形になる。H3 のテンプレの見本で手本を 1 つ置き、engine の API にするかは使われ方を見てから。
+
+## 15. H3 の結果（2026-12-04）
+
+4 節の 1〜3 を入れた。H4（agent-eval のお題・`--stats`）は外のまま。
+
+| 物 | 置き場 | 中身 |
+|---|---|---|
+| ゲームの bin/fge | go/cmd_shape.go（前から engineOnly でない）・go/core_test.go | texture-fetch と同じテストに `shape` を足した |
+| 古いかどうか | go/internal/shape/stale.go | glb の `asset.extras.fgeShape` を正にし、無い時だけ build/shapes の report.json で補う（report.json は git に入らない）。比べるのは json と script だけ |
+| 組んだ時の誤り | Stamp の `errors` | report.json の誤りを glb のスタンプにも書く。clone の後でも「飛ばした部品のある glb」を precommit が見分けられるようにするため（12 節の「H3 で決める」の決め） |
+| 組み直し | `bin/fge shape`（引数なし）・`bin/fge run` / `debug` | ゲームの assets の下の古い物だけ組む。run は Blender が無くても glb があれば 1 行言って起動を続け、glb が無ければ止まる。引数なしの shape は Blender が無ければ止まる。`--check` を引数なしで打つと assets の下を全部検査。check と render は組まない |
+| `shape-stale` の門 | bin/lint-rules/precommit.json（when は `.shape.json`・`.glb`） | 当たったゲーム（assets の 1 つ上）の形を全部見る。glb だけ・use で呼ばれたファイルだけを直したコミットも抜けない。assets の外（engine の docs/shapes/）は見ない |
+| forbid | `game-blender-python`（`import bpy`・`from bpy`） | skip は計画のとおり 6 つ。precommit の forbid の when に `.py` を足し、forbid.json の note も直した |
+| テンプレの見本 | templates/retro3d-horror-starter/assets/shapes/ | docs/shapes/ から marker-places・recess-panel・use-file の 3 本（マーカー・凹み・別のファイルを呼ぶ）。glb は assets/models/ に 4 つ（計 250 KB ほど。校舎の小物の glb と同じくらい） |
+| guide | agents-pack/guide/3d-shape.md・agentdocs の Sections（Topic 3d）・核の 2 か所 | 下書きを表の形に直した |
+| assetMarks | go/internal/agentdocs | `.shape.json → 3d` |
+
+### 新しいゲームで通した手順
+
+1. `make new-game TEMPLATE=retro3d-horror-starter`（この枝なので `FGE_ANY_BRANCH=1`）→ check・test・render-all まで通った。
+2. Blender を渡さずに `bin/fge shape` → 「全部新しい」で 0（テンプレの glb のスタンプが合う）・`bin/fge shape --check` → 3 本とも OK。
+3. 門の Gate の幅だけ直して `bin/fge precommit --files assets/shapes/marker-places.shape.json` → `[shape-stale] … JSON を直した後に組み直していない` で止まった。
+4. `bin/fge shape`（Blender 5.2.3）で 1 本だけ組み直し、同じ precommit が通った。
+5. `tools/house.py` に `import bpy` を書いて precommit → `game-blender-python` で止まった。
+6. もう一度 JSON を直して `make run RUN_SECONDS=30` → 起動の前に 1 本だけ組み直した。
+
+git のコミットそのものは担当の道具が入れ子のリポの git を許さなかったので、hook が呼ぶのと同じ `bin/fge precommit --files` で確かめた。
+
+### 残り
+
+- H2 の 30 行（岸の glb を読んで置き、当たりと場所にも同じ行列を掛ける）の手本はテンプレに置いていない。見本の glb はゲームのコードから読んでいない（絵は変わらない）。
+- hd2d-starter には見本を置いていない（2.5D のドット絵の板が主なので）。
+- 台本を直すと全部のゲームの glb が古い扱いになり、`.shape.json` か `.glb` を触るコミットで止まる（計画どおり。engine を上げた後は `bin/fge shape` 1 回）。
