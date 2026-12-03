@@ -6,6 +6,7 @@
   <a href="https://flixge.dev/"><img src="https://img.shields.io/badge/Landing_Page-Demos_%26_Benchmarks-ff6a3d?style=for-the-badge" alt="Landing Page"></a>
   <a href="https://github.com/ababup1192/flix_game_engine/releases/latest"><img src="https://img.shields.io/github/v/release/ababup1192/flix_game_engine?style=for-the-badge" alt="Latest release"></a>
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="MIT License"></a>
+  <a href="https://github.com/ababup1192/flix_game_engine/stargazers"><img src="https://img.shields.io/github/stars/ababup1192/flix_game_engine?style=for-the-badge&logo=github&color=f5c84c" alt="GitHub stars"></a>
 </p>
 
 <p align="center">
@@ -22,6 +23,8 @@ One codebase ships to **Desktop (macOS / Windows / Linux)** and **Web / mobile b
 ### 👉 [Visit the landing page](https://flixge.dev/) — playable showcase, the AI workflow in pictures, honest benchmarks, and a comparison with other engines.
 
 This README covers installing, the starter templates, and working on the engine itself.
+
+> ⭐ **If Flix_GE looks useful, a star helps a lot** — it is how other developers find a small open-source engine.
 
 ## Why it works so well with AI
 
@@ -180,6 +183,8 @@ The startup splash and on-demand glyph baking are described in [docs/startup-scr
 ### 👉 [紹介ページ（LP）を見る](https://flixge.dev/) — ブラウザで遊べる作品、AI 開発ループの図解、実測ベンチマーク、他エンジンとの比較はこちら。
 
 この README は、インストール・スターターテンプレート・エンジン自体を直す人向けの手順をまとめています。
+
+> ⭐ **気に入ったら GitHub のスターをお願いします** — 小さなオープンソースのエンジンが、ほかの開発者に見つけてもらう一番の手がかりになります。
 
 ## なぜ AI と作りやすいのか
 
