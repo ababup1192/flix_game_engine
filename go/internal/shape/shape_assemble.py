@@ -249,8 +249,16 @@ def build_prim(d, F, path, ctx, target, insts, L):
             cn.geo.add(g, ctx.M @ M @ L)
     ctx.expanded.append(d)
 
+def build_marker(d, F, path, ctx):
+    name = d.get("name") or ""
+    base = name if name.startswith("MK_") else f"MK_{name}"
+    Ms = [ctx.M @ M @ local_m(F, "marker") for M in instances(F, path)]
+    for i, M in enumerate(Ms):
+        MARKERS.append((base if len(Ms) == 1 else f"{base}_{i}", M))
+    ctx.expanded.append(d)
+
 def unknown_type(t, path):
-    names = list(PRIM) + list(MID) + ["group", "use", "heightfield"]
+    names = list(PRIM) + list(MID) + ["group", "use", "heightfield", "marker"]
     near = difflib.get_close_matches(str(t), names, 1)
     err(path, f"type '{t}' は無い" + (f"（'{near[0]}' のこと？）" if near else "") + f"。使えるのは {', '.join(names)}")
 
@@ -308,10 +316,13 @@ def build_item(d, path, ctx):
     if t in MID:
         build_mid(d, path, ctx)
         return
-    if t not in PRIM and t not in ("group", "heightfield"):
+    if t not in PRIM and t not in ("group", "heightfield", "marker"):
         unknown_type(t, path)
         return
     F = Fields(d, path, t)
+    if t == "marker":
+        build_marker(d, F, path, ctx)
+        return
     L = local_m(F, t)
     node_name = d.get("name") or ctx.node_name
     ctx = Ctx(ctx.M, node_name, ctx.expanded, ctx.mat)

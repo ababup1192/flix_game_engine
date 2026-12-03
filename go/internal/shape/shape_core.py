@@ -204,6 +204,7 @@ class Node:
 NODES = {}
 NODE_ORDER = []
 COLLIDERS = []
+MARKERS = []
 STATS = {"parts": 0, "levels": {"fine": 0, "mid": 0}}
 HEIGHTFIELDS = {}
 DEFS = {}

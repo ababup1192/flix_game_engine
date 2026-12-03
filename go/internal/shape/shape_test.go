@@ -343,3 +343,17 @@ func TestDocsExamplesPassCheckWithoutWarnings(t *testing.T) {
 		}
 	}
 }
+
+func TestMarkerWithoutNameIsAnError(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"marker","at":[0,0,0]}]}`)
+	if got := issues(ck.Errors); got != "parts[0].name: 要る" {
+		t.Fatalf("誤り: %q", got)
+	}
+}
+
+func TestMarkerWithNameAndMirrorPassesCheck(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"marker","name":"door","at":[0,0,6],"mirror":"x"}]}`)
+	if n := len(ck.Errors) + len(ck.Warnings); n != 0 {
+		t.Fatalf("誤り %q 注意 %q", issues(ck.Errors), issues(ck.Warnings))
+	}
+}

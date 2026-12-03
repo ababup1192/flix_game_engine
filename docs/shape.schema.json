@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "shape.schema.json",
   "title": "flix_game_engine shape.json document",
-  "description": "bin/fge shape が読む 3D の形（*.shape.json）。部品を JSON で並べ、bin/fge に埋め込んだ台本が Blender で glb（と当たりの .col.glb・4 方向の確かめの絵・report.json）へ組む。座標は engine と同じ Y が上（x 右・y 上・z 手前）・単位は m・地面は y = 0。方位角（yaw・angles・start など）は度で 0 = +z（手前・正面）・90 = +x（右）。rot は [x, y, z] の度。default はこの schema が持ち主で、bin/fge shape が埋めてから台本へ渡す（台本は既定値を持たない）。note はどこに書いてもよい（読み飛ばす）。部品の選び方は中くらいの部品（建物・自然: tower・roof・arch_window・plank_deck・post_row・rope・rungs・tree・rock／小物・機械: gear と道の belt・面の凹み recess・断面を変える sweep の taper）を先に使い、足りない所に細かい部品（box・cylinder・sphere・torus・lathe・extrude・sweep・loft・quad・water・group・use・heightfield）を混ぜる。細部は bin/fge shape --focus <ノード名> で寄って撮って確かめる。",
+  "description": "bin/fge shape が読む 3D の形（*.shape.json）。部品を JSON で並べ、bin/fge に埋め込んだ台本が Blender で glb（と当たりの .col.glb・4 方向の確かめの絵・report.json）へ組む。座標は engine と同じ Y が上（x 右・y 上・z 手前）・単位は m・地面は y = 0。方位角（yaw・angles・start など）は度で 0 = +z（手前・正面）・90 = +x（右）。rot は [x, y, z] の度。default はこの schema が持ち主で、bin/fge shape が埋めてから台本へ渡す（台本は既定値を持たない）。note はどこに書いてもよい（読み飛ばす）。部品の選び方は中くらいの部品（建物・自然: tower・roof・arch_window・plank_deck・post_row・rope・rungs・tree・rock／小物・機械: gear と道の belt・面の凹み recess・断面を変える sweep の taper）を先に使い、足りない所に細かい部品（box・cylinder・sphere・torus・lathe・extrude・sweep・loft・quad・water・group・use・heightfield）を混ぜる。場所のマーカーは marker（空のノード MK_）。細部は bin/fge shape --focus <ノード名> で寄って撮って確かめる。",
   "type": "object",
   "required": ["version", "parts"],
   "properties": {
@@ -274,6 +274,7 @@
         { "$ref": "#/definitions/sweep" },
         { "$ref": "#/definitions/loft" },
         { "$ref": "#/definitions/quad" },
+        { "$ref": "#/definitions/marker" },
         { "$ref": "#/definitions/group" },
         { "$ref": "#/definitions/use" },
         { "$ref": "#/definitions/heightfield" },
@@ -450,6 +451,15 @@
       "properties": {
         "type": { "const": "quad" },
         "size": { "$ref": "#/definitions/vec2" }
+      }
+    },
+    "marker": {
+      "type": "object",
+      "description": "マーカー（形の無い点）。glb に空のノード MK_<name>（name が MK_ で始まればそのまま）を置き、描かれない。ゲームは Model3d.nodesWithPrefix(\"MK_\", m) で集めて Model3d.nodeOrigin で位置を引く（歩き試しの場所・灯り・出る所）。repeat・mirror で増えた物は MK_<name>_0・_1 … と番号が付く",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "name"],
+      "properties": {
+        "type": { "const": "marker" }
       }
     },
     "group": {

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "title": "見本: マーカー marker（歩き試しの行き先・灯りの位置を glb の空のノードで渡す）",
+  "note": "glb に MK_gate と MK_lamp_0・MK_lamp_1（mirror で番号が付く）が描かれない空のノードで入る。ゲームは Model3d.nodesWithPrefix(\"MK_\", m) と Model3d.nodeOrigin で位置を引き、flow の walk の場所にする",
+  "parts": [
+    { "type": "box", "name": "Ground", "size": [6, 0.2, 6], "at": [0, -0.1, 0], "material": "grass", "collider": "box" },
+    { "type": "box", "name": "Gate", "size": [2, 2.4, 0.2], "at": [0, 1.2, -2], "material": "wood_dark", "collider": "box" },
+    { "type": "marker", "name": "gate", "at": [0, 0, -1.2] },
+    { "type": "marker", "name": "lamp", "at": [1.5, 2.2, -1.5], "mirror": "x" }
+  ]
+}

@@ -59,6 +59,19 @@ def mesh_object(nm, g, catalog):
         me.set_sharp_from_angle(angle=math.radians(40))
     return bpy.data.objects.new(nm, me)
 
+Y_UP_TO_BLENDER = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
+
+def marker_objects(coll_vis):
+    """マーカーは形の無い空のノード（glb にノードだけが残り、描かれない）。"""
+    out = []
+    for nm, M in MARKERS:
+        ob = bpy.data.objects.new(nm, None)
+        ob.empty_display_size = 0.3
+        ob.matrix_world = Y_UP_TO_BLENDER @ M
+        coll_vis.objects.link(ob)
+        out.append(ob)
+    return out
+
 def collider_objects(coll_col):
     if not COLLIDERS:
         return
@@ -67,10 +80,9 @@ def collider_objects(coll_col):
     unit = bpy.data.meshes.new("COL_unit")
     bm.to_mesh(unit)
     bm.free()
-    conv = Matrix(((1, 0, 0, 0), (0, 0, -1, 0), (0, 1, 0, 0), (0, 0, 0, 1)))
     for nm, M, half in COLLIDERS:
         ob = bpy.data.objects.new(nm, unit)
-        ob.matrix_world = conv @ M @ Matrix.Diagonal((half.x, half.y, half.z, 1))
+        ob.matrix_world = Y_UP_TO_BLENDER @ M @ Matrix.Diagonal((half.x, half.y, half.z, 1))
         coll_col.objects.link(ob)
 
 def make_objects(catalog, coll_vis, coll_col):
@@ -207,6 +219,7 @@ def visible_bbox():
 
 def write_report(path, obs):
     rep = {"errors": ERRORS, "warnings": WARNINGS, "nodes": [o.name for o in obs], "colliders": len(COLLIDERS),
+           "markers": [nm for nm, _ in MARKERS],
            "vertices": sum(len(o.data.vertices) for o in obs), "bbox": visible_bbox(),
            "parts": STATS["parts"], "levels": STATS["levels"]}
     with open(path, "w") as fh:
