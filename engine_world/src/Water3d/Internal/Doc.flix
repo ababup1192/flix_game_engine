@@ -36,8 +36,30 @@ pub mod Water3d.Internal.Doc {
             DocField.rgb("foamColor", r -> r#foamColor, (v, r) -> { foamColor = v | r }) |> DocField.range(0.0, 1.0)
                 |> DocField.label("泡の色（sRGB）"),
             DocField.float("unitsPerMeter", r -> r#unitsPerMeter, (v, r) -> { unitsPerMeter = v | r }) |> DocField.range(0.001, 100000.0)
-                |> DocField.label("1 m の長さ（1 m にあたる場面の長さ。0 以下は読めない）")
+                |> DocField.label("1 m の長さ（1 m にあたる場面の長さ。0 以下は読めない）"),
+            DocField.record("waves", r -> r#waves, (v, r) -> { waves = v | r }, waveFields())
+                |> DocField.label("波（Gerstner 波。板の頂点を揺らし、法線も波から出す。amplitude が 0 なら揺らさない。板は細かい格子にする）"),
+            DocField.float("crestFoam", r -> r#crestFoam, (v, r) -> { crestFoam = v | r }) |> DocField.range(0.0, 1.0)
+                |> DocField.label("波の頂の泡の濃さ（0 で出さない・波を揺らさない水には出ない）"),
+            DocField.float("crestStart", r -> r#crestStart, (v, r) -> { crestStart = v | r }) |> DocField.range(0.0, 2.0)
+                |> DocField.label("泡が立つ高さ（amplitude に対する割合。この高さから上の山に泡が乗る）")
         })
+
+    /// 波の中の欄（長さは m。Water3d.material が場面の長さへ直す）。
+    def waveFields(): List[DocField.DocField[Scene3d.Waves]] = List#{
+        DocField.vec2("direction", r -> r#direction, (v, r) -> { direction = v | r })
+            |> DocField.label("進む向き（[x, z]。一番長い波の進む向き・長さは使わない）"),
+        DocField.float("wavelength", r -> r#wavelength, (v, r) -> { wavelength = v | r }) |> DocField.range(0.01, 10000.0)
+            |> DocField.label("波長（m・一番長い波。一番短い波はこの 0.23 倍）"),
+        DocField.float("amplitude", r -> r#amplitude, (v, r) -> { amplitude = v | r }) |> DocField.range(0.0, 100.0)
+            |> DocField.label("高さ（m・揺れの基準の高さ。4 本を足した山は約 2 倍まで。0 で揺らさない）"),
+        DocField.float("speed", r -> r#speed, (v, r) -> { speed = v | r }) |> DocField.range(0.0, 100.0)
+            |> DocField.label("速さの倍率（1 で本物の深い海の波の速さ）"),
+        DocField.float("choppiness", r -> r#choppiness, (v, r) -> { choppiness = v | r }) |> DocField.range(0.0, 2.0)
+            |> DocField.label("とがり（0 で縦にだけ動く丸い波・1 で山がとがる。1 を超えると山が折り返す）"),
+        DocField.bool("vertexColorWeight", r -> r#vertexColorWeight, (v, r) -> { vertexColorWeight = v | r })
+            |> DocField.label("頂点の色で弱める（真なら頂点の色の R（0..1）を揺れの重みにする。岸で波を消す）")
+    }
 
     def layerFields(): List[DocField.DocField[NormalLayer]] = List#{
         DocField.float("strength", r -> r#strength, (v, r) -> { strength = v | r }) |> DocField.range(0.0, 10.0)

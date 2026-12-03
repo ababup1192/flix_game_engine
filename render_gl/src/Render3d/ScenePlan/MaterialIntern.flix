@@ -135,7 +135,7 @@ mod Render3d.ScenePlan.MaterialIntern {
 
     /// m の木と Lazy を c の物にした値。木の外の欄（params・cutout・kind を決める欄）は m のまま。
     def withTreeOf(c: Scene3d.MaterialFields, m: Scene3d.MaterialFields): Scene3d.MaterialFields =
-        { spec = c#spec, emission = c#emission, metallicRoughnessShade = c#metallicRoughnessShade, shaderHash = c#shaderHash, texReads = c#texReads, seesThrough = c#seesThrough | m }
+        { spec = c#spec, emission = c#emission, metallicRoughnessShade = c#metallicRoughnessShade, shaderHash = c#shaderHash, texReads = c#texReads, seesThrough = c#seesThrough, readsOffset = c#readsOffset | m }
 
     /// 木の外の欄が全部同じか（木は呼ぶ前に比べてある）。欄の一覧は TestMaterialIntern の閉じたパターンと欄ごとの表が見張る。
     // WhyNot: 欄を比べ漏らして同じと答えない — 置き換えた値で描くので、比べ漏らした欄（両面・半透明・風）の違う物が別の材質で描かれる。

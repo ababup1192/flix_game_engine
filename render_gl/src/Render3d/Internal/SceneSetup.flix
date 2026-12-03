@@ -51,6 +51,8 @@ pub mod Render3d.Internal.SceneSetup {
                 putLinearizedColor(gl, locs, R3dUniform.Horizon, f#horizon);
                 putLinearizedColor(gl, locs, R3dUniform.Ground, f#ground);
                 put1f(gl, locs, R3dUniform.Curve, RenderUtil.f32(Scene3d.skyCurveOf(sky)));
+                let skySun = Render3d.Light.skySunUniformsOf(Some(sky));
+                Render3d.Light.putSkySun(gl, locs, skySun#direction, skySun#disk, skySun#glow);
                 let background = Scene3d.backgroundEnvironmentOf(scene);
                 put1i(gl, locs, R3dUniform.EnvOn, if (Option.isEmpty(background)) 0 else 1);
                 put1f(gl, locs, R3dUniform.EnvIntensity, RenderUtil.f32(background |> Option.map(Scene3d.environmentIntensityOf) |> Option.getWithDefault(0.0)));

@@ -39,7 +39,7 @@ mod Render3dWgsl.MeshVertex {
         "}\n"
 
     /// 材質のプログラムの版。psx なら頂点を丸め、uv つきの版は location 8 の vUvAffine も出す。
-    /// wind なら world の頂点に r3d_windOffset(形の座標, world, 頂点の色, sg.uTime, r3dDraw.uWindWave, r3dDraw.uWindShape) を足す（法線は動かさない）。
+    /// wind なら world の頂点を動かす（Render3dGlsl.MeshVertex と同じく r3dDraw.uWindShape.w が 0 なら風の r3d_windOffset・1 なら波の r3d_waveOffset と r3d_waveNormal）。
     pub def materialSource(uv: Bool, lightmap: Bool, skinned: Bool, psx: Bool, wind: Bool): String =
         let local = localOf(skinned);
         let lm = lightmap and not skinned;
@@ -67,6 +67,7 @@ mod Render3dWgsl.MeshVertex {
         (if (uv) "    @location(7) vTangent: vec4f,\n" else "") +
         (if (uv and psx) "    @location(8) @interpolate(linear) vUvAffine: vec2f,\n" else "") +
         "    @location(9) @interpolate(flat) vDither: f32,\n" +
+        (if (wind) "    @location(10) vOffset: vec3f,\n" else "") +
         "};\n" +
         ShaderGen.Wgsl.clipFromGlSource() +
         "@vertex fn vs_main(v: R3dVertexIn) -> R3dMaterialOut {\n" +
@@ -75,11 +76,23 @@ mod Render3dWgsl.MeshVertex {
         (if (wind)
             "    let localPosition = " + local#position + ";\n" +
             "    var world = model * localPosition;\n" +
-            "    world = vec4f(world.xyz + r3d_windOffset(localPosition.xyz, world.xyz, v.aColor, sg.uTime, r3dDraw.uWindWave, r3dDraw.uWindShape), world.w);\n"
+            "    let r3d_rest = world.xyz;\n" +
+            "    let r3d_waves = r3dDraw.uWindShape.w > 0.5;\n" +
+            // WhyNot: select で選ばない — WGSL の select は両方の式を求め、風の物も頂点ごとに 4 本の波を回す。
+            "    var r3d_offset: vec3f;\n" +
+            "    var r3d_normal = (normalMatrix * vec4f(" + local#normal + ", 0.0)).xyz;\n" +
+            "    if (r3d_waves) {\n" +
+            "        r3d_offset = r3d_waveOffset(r3d_rest, v.aColor, sg.uTime, r3dDraw.uWindWave, r3dDraw.uWindShape);\n" +
+            "        r3d_normal = r3d_waveNormal(r3d_rest, v.aColor, sg.uTime, r3dDraw.uWindWave, r3dDraw.uWindShape);\n" +
+            "    } else {\n" +
+            "        r3d_offset = r3d_windOffset(localPosition.xyz, r3d_rest, v.aColor, sg.uTime, r3dDraw.uWindWave, r3dDraw.uWindShape);\n" +
+            "    }\n" +
+            "    world = vec4f(world.xyz + r3d_offset, world.w);\n"
          else "    let world = model * " + local#position + ";\n") +
         "    var o: R3dMaterialOut;\n" +
         "    o.vWorld = world.xyz;\n" +
-        "    o.vNormal = (normalMatrix * vec4f(" + local#normal + ", 0.0)).xyz;\n" +
+        (if (wind) "    o.vNormal = r3d_normal;\n    o.vOffset = r3d_offset;\n"
+         else "    o.vNormal = (normalMatrix * vec4f(" + local#normal + ", 0.0)).xyz;\n") +
         "    o.vColor = v.aColor;\n" +
         "    o.vTint = v.tint.rgb;\n" +
         "    o.vEmissionIntensity = v.normal0.w;\n" +
@@ -88,14 +101,18 @@ mod Render3dWgsl.MeshVertex {
             "    o.vUv = v.aUv;\n" +
             (if (psx) "    o.vUvAffine = v.aUv;\n" else "") +
             "    let modelLinear = mat3x3f(model[0].xyz, model[1].xyz, model[2].xyz);\n" +
-            "    o.vTangent = vec4f(modelLinear * (" + local#tangent + "), v.aTangent.w * sign(determinant(modelLinear)));\n"
+            (if (wind)
+                "    var r3d_tangent = modelLinear * (" + local#tangent + ");\n" +
+                "    if (r3d_waves) { r3d_tangent = r3d_tangent - r3d_normal * dot(r3d_normal, r3d_tangent); }\n" +
+                "    o.vTangent = vec4f(r3d_tangent, v.aTangent.w * sign(determinant(modelLinear)));\n"
+             else "    o.vTangent = vec4f(modelLinear * (" + local#tangent + "), v.aTangent.w * sign(determinant(modelLinear)));\n")
          else "") +
         (if (lm) "    o.vUv2 = v.aUv2;\n" else "") +
         "    o.position = " + clipOut(psx, "r3dCamera.uProj * r3dCamera.uView * world") + ";\n" +
         "    return o;\n" +
         "}\n"
 
-    /// 風の版の group 1 の宣言（材質の frag と同じ binding の sg の頭の uTime と、r3dDraw の 12〜19 番の uWindWave・uWindShape）と r3d_windOffset。
+    /// 頂点を動かす版の group 1 の宣言（材質の frag と同じ binding の sg の頭の uTime と、r3dDraw の 12〜19 番の uWindWave・uWindShape）と r3d_windOffset・r3d_waveOffset・r3d_waveNormal。
     /// frag の R3dDraw は uLightmapUvRect までで、風の欄はここだけが宣言する（binding の大きさは Render3d.WebGpuMaterials が風の欄まで取る）。
     // WhyNot: 材質の frag の R3dDraw に風の欄を足さない — 風を使わない材質の frag の字が変わる。
     def windDeclarations(): String =
@@ -104,7 +121,7 @@ mod Render3dWgsl.MeshVertex {
         "@group(1) @binding(${Render3dWgsl.drawBinding()}) var<uniform> r3dDraw: R3dDraw;\n" +
         "struct R3dWindTime { uTime: f32 };\n" +
         "@group(1) @binding(0) var<uniform> sg: R3dWindTime;\n" +
-        ShaderAst.Wgsl.print(Render3dShaders.windOffset() :: Nil)
+        ShaderAst.Wgsl.print(Render3dShaders.windOffset() :: Render3dShaders.waveOffset() :: Render3dShaders.waveNormal() :: Nil)
 
     /// PS1 風の変種の頂点を丸める式 r3d_vertexSnap(GL の clip の位置)（Render3dGlsl.MeshVertex と同じ式）。r3dCamera.uSnap = (描き先の幅, 高さ, 格子, 0)。
     def vertexSnapSource(): String = ShaderAst.Wgsl.print(Render3dShaders.vertexSnap() :: Nil)

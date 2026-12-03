@@ -85,11 +85,18 @@ mod Render3d.TestWindVertex {
 
     // ── 頂点シェーダーの字 ──
 
-    /// GLSL の風の版は、world に r3d_windOffset を足す。
+    /// GLSL の頂点を動かす版は、uWindShape.w が 0 なら world に r3d_windOffset を足す。
     @Test
     def testGlslWindVertexAddsOffset(): Unit \ Assert =
         let source = Render3dGlsl.materialVertexSourceOf({ skinned = false, uv = true, lightmap = false }, false, true);
-        Assert.assertTrue(String.contains(substr = "world.xyz += r3d_windOffset(localPosition.xyz, world.xyz, aColor, uTime, uWindWave, uWindShape);", source))
+        Assert.assertTrue(String.contains(substr = ": r3d_windOffset(localPosition.xyz, r3d_rest, aColor, uTime, uWindWave, uWindShape);", source))
+
+    /// GLSL の頂点を動かす版は、uWindShape.w が 1 なら world に r3d_waveOffset を足し、法線を r3d_waveNormal にする。
+    @Test
+    def testGlslWavesVertexReplacesNormal(): Unit \ Assert =
+        let source = Render3dGlsl.materialVertexSourceOf({ skinned = false, uv = true, lightmap = false }, false, true);
+        Assert.assertTrue(String.contains(substr = "r3d_waves ? r3d_waveOffset(r3d_rest, aColor, uTime, uWindWave, uWindShape)", source) and
+                          String.contains(substr = "r3d_waves ? r3d_waveNormal(r3d_rest, aColor, uTime, uWindWave, uWindShape)", source))
 
     /// GLSL の風の無い版は r3d_windOffset を持たない。
     @Test

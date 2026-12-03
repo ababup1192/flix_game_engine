@@ -191,6 +191,9 @@ pub mod ShaderDoc {
         /// Scaled・Tiling・Shift などの uv の変換を受けない — 内側に置いても、いつも画素の world の値。
         /// 2D の面（Item.Shader）では 0。Uv を読む場（Fbm・Worley…）を world の上で読むなら atWorld で包む。
         case World({ axis = Axis3 })
+        /// 3D のメッシュに塗る時の、頂点シェーダーが world の頂点を動かした量（Scene3d.withWind・withWaves。Unreal の World Position Offset）の axis の成分（world の長さ）。
+        /// 波の材質で Y を読むと波の高さ（山で正・谷で負）。動かさない材質と 2D の面では 0。uv の変換を受けない。
+        case PositionOffset({ axis = Axis3 })
         /// 3D のメッシュに塗る時の、画素の外向きの単位の法線の axis の成分（-1..1）。uv の変換を受けない。
         /// 2D の面では 0。
         case Normal({ axis = Axis3 })
@@ -426,6 +429,7 @@ pub mod ShaderDoc {
             case Field.Sampler(sm)     => foldFieldScoped(f, sm#filter, acc1, sm#of)
             case Field.Param(_)        => acc1
             case Field.World(_)        => acc1
+            case Field.PositionOffset(_) => acc1
             case Field.Normal(_)       => acc1
             case Field.VertexColor(_)  => acc1
             case Field.SceneColor(sc)  => foldField(f, foldField(f, acc1, sc#dx), sc#dy)
@@ -508,6 +512,7 @@ pub mod ShaderDoc {
             case Field.Sampler(sm)     => Field.Sampler({ of = rewriteFieldScoped(node, sm#filter)(sm#of) | sm })
             case Field.Param(_)        => field
             case Field.World(_)        => field
+            case Field.PositionOffset(_) => field
             case Field.Normal(_)       => field
             case Field.VertexColor(_)  => field
             case Field.SceneColor(sc)  => Field.SceneColor({ dx = go(sc#dx), dy = go(sc#dy) | sc })
@@ -637,6 +642,7 @@ pub mod ShaderDoc {
             case Field.Sampler(_)      => None
             case Field.Param(_)        => None
             case Field.World(_)        => None
+            case Field.PositionOffset(_) => None
             case Field.Normal(_)       => None
             case Field.VertexColor(_)  => None
             case Field.SceneColor(_)   => None
@@ -748,12 +754,20 @@ pub mod ShaderDoc {
             case _                             => found
         }, false, field))
 
+    /// 材質が頂点を動かした量（PositionOffset）を読むか（読む材質は、頂点を動かさなくても動かす版の頂点シェーダーで描く）。
+    pub def readsPositionOffset(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade]): Bool =
+        materialFields(spec, emission, metallicRoughness) |> List.exists(field -> foldField((found, f) -> match f {
+            case Field.PositionOffset(_) => true
+            case _                       => found
+        }, false, field))
+
     /// Spec が World か Normal を読むか（Triplanar も両方を読む。2D の面に置くと 0 になるので知らせる物）。
     pub def usesWorld3d(spec: Spec): Bool =
         fieldsOf(spec) |> List.exists(field -> foldField((found, f) -> match f {
             case Field.World(_)     => true
             case Field.Normal(_)    => true
             case Field.Triplanar(_) => true
+            case Field.PositionOffset(_) => true
             case _                  => found
         }, false, field))
 

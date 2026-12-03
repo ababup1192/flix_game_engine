@@ -709,6 +709,22 @@ let sky = Scene3d.gradientSky(Color.rgb(0.05, 0.07, 0.2), Color.rgb(0.9, 0.6, 0.
 - `sky` が Some なら `environment.background` は使わない（両方 Some なら窓の描き手が 1 回知らせる。`Scene3d.skyWarning`）。Output.Depth では空は白（一番奥）
 - 既定は None（今までどおり background の単色か、下の 2D が見える）
 
+### 空の太陽（円盤とにじみ）
+
+```flix
+let d = Vec3.v3(0.15, -0.12, -1.0);                                   // 光が進む向き（DirectionalLight と同じ値）
+let sky = Scene3d.gradientSky(zenith, horizon, ground) |> Scene3d.withSkySun({ angularDiameter = 3.0 | Scene3d.skySun(d) });
+{ sky = Some(sky), directionalLight = Some({ intensity = 1.5 | Scene3d.directionalLight(d) }) | Scene3d.scene(camera, size) }
+```
+
+- 円盤は **−direction の向き**に出る。`DirectionalLight#direction` をそのまま渡せば、空の太陽と物の陰影の向きがそろう
+- 欄: `angularDiameter`（円盤の直径・度）・`color`（sRGB）・`intensity`（円盤の明るさ）・`glow`（にじみの明るさ）・`glowSpread`（にじみが半分に落ちる角・度）。
+  色は線形の量に戻してから掛けるので、`intensity` が 1 を超えると PostStack の bloom が拾う（夕日のにじみは bloom と ACES で作る）
+- にじみは広い山と狭い山（角が約 1 / 3）を半分ずつ足した形。円盤の縁は半径の ±15% でなめらかにつなぐ
+- 円盤とにじみは **`Reflections.ScreenSpace` の材質（水・濡れた床）の映り込みにも出る**（写しで当たらない所の空）。
+  ほかの metallic / roughness の材質の映り込みには足さない（粗い面の太陽は DirectionalLight の鏡面が受け持つ）
+- 環境マップを背景に描く場面（`withEnvironmentAsBackground`）では空を描かないので出ない。太陽の無い空（既定）の絵は今までと同じ
+
 ## 半透明と両面（窓ガラス・網・水面）
 
 ```flix
@@ -788,6 +804,27 @@ let field = MultiMesh3d.build(card, 400, i -> worldOf(i)) |> MultiMesh3d.withMat
 - プログラムの版: 材質の鍵 `+wind`・頂点の字の鍵 `material.vs…+wind`（frag の字は風の無い版と同じ）。ブラウザ版は PC で一度その場面を通して
   `web/shader-variants.json` に記録する（材質の形に `"wind": true`）
 - 外すのは `Scene3d.withoutWorldPositionOffset(m)`・読むのは `Scene3d.windOf(m)`
+
+### 波で揺らす（海・湖の水面。Gerstner 波）
+
+水平な板の頂点を Gerstner 波で揺らし、法線も波の傾きから出す（風と同じ World Position Offset の 2 つ目の種類）。
+
+```flix
+let waves = { direction = Vec2.v2(0.3, -1.0), choppiness = 0.8 | Scene3d.waves(18.0, 0.35) };  // 波長 18・高さ 0.35
+let sea = Water3d.material(settings) |> Scene3d.withWaves(waves);
+let surface = Scene3d.meshInstance(格子の板, Mat4.identity()) |> Scene3d.withMaterial(sea);
+```
+
+- `Scene3d.withWaves(w, m)`: 1 組の基準の値から、向き・波長・高さの違う 4 本の波を導いて重ねる（比は `Scene3d.Internal.Wind.waveRows`）。欄は
+  `direction`（一番長い波の進む向き (x, z)）・`wavelength`（一番長い波の波長・world の長さ）・`amplitude`（揺れの基準の高さ。4 本を足した山は約 2 倍まで）・
+  `speed`（進む速さの倍率。1 で長さ 1 を 1 m とした深い海の速さ）・`choppiness`（山のとがり。0 で縦にだけ動く sin の波）・
+  `vertexColorWeight`（真なら頂点の色の R を揺れの重みにする。岸・島のまわりを 0 に塗って波を消す）。既定は `Scene3d.waves(波長, 高さ)`
+- 法線は波の式で**置き換える**（水平な板向け）。法線マップのタンジェントは新しい法線に垂直へ直すので、`withNormalLayers` の細かい波がそのまま乗る
+- 波の細かさは板の頂点の間隔で決まる。一番短い波（波長の 0.23 倍）の 1 / 4 より細かく割った格子にする（粗いと波が角ばり、法線だけが細かい）
+- 浮かぶ物・泳ぐ物の高さは `Scene3d.waveOffsetAt(w, world の位置, 頂点の色の R, 場面の time)` で引く（GPU と同じ式）
+- **影の地図・ピッキング・当たり判定は揺らさない**（風と同じ）。揺れた面と当たりは最大で amplitude × 2 ずれる。水の材質（`Water3d.material`）は影の地図に入らない
+- GL・WebGPU・CPU（SoftRaster3d）で同じ式（gl-parity の `waves3d`）。プログラムの版は風と同じ `+wind`（頂点シェーダーが値の 8 つ目で風か波かを選ぶ）
+- `withWind` と同時には付けない（後から付けた方が勝つ）。読むのは `Scene3d.wavesOf(m)`
 
 ## 流れる法線マップ（水・溶岩・川・同じ絵の細かい凹凸）
 
@@ -898,9 +935,13 @@ let canal = Scene3d.meshInstance(waterMesh, Mat4.identity()) |> Scene3d.withMate
 let calm = Water3d.material({ roughness = 0.03 | Water3d.defaults() });
 ```
 
-- `Water3d.Settings`（Doc と同じ欄・`docs/water.schema.json`）: `normalTexture`・`flowA`・`flowB`（`Scene3d.NormalLayer`）・`shallowColor`・`deepColor`・`absorption`（色ごと・**線形の量で 1 m あたり**）・`refraction`・`roughness`・`foamWidth`（m）・`foamColor`・`unitsPerMeter`。全部の欄を書かず `{ 欄 = 値 | Water3d.defaults() }` で替える（欄を足しても壊れない。Doc に無い欄は欄ごとに既定値で読む）
+- `Water3d.Settings`（Doc と同じ欄・`docs/water.schema.json`）: `normalTexture`・`flowA`・`flowB`（`Scene3d.NormalLayer`）・`shallowColor`・`deepColor`・`absorption`（色ごと・**線形の量で 1 m あたり**）・`refraction`・`roughness`・`foamWidth`（m）・`foamColor`・`unitsPerMeter`・`waves`（`Scene3d.Waves`・長さは m・既定は高さ 0 で揺らさない）・`crestFoam`・`crestStart`。全部の欄を書かず `{ 欄 = 値 | Water3d.defaults() }` で替える（欄を足しても壊れない。Doc に無い欄は欄ごとに既定値で読む）
 - `Water3d.material` が組む物: 不透明の材質・`withMetallicRoughness(0, roughness)`・`withNormalLayers(normalTexture, flowA, Some(flowB))`・`withReflections(ScreenSpace)`。底の色は `SceneColor` を線形に直して「深さで残る割合 × shallowColor」を掛け、画面の値へ戻して emission に置く。底の色には（1 − Fresnel）も掛かり（F は光の式の映り込みと同じ式・F0 4%）、映り込みが強い浅い角度で底が透けすぎない。光を当てる色は deepColor × (1 − 残る割合) に岸の泡を重ねる。**写しを読む不透明の材質なので影の地図に入らない**
 - 泡: 縦の深さが `foamWidth` より浅い所に、世界の位置で読んだ雲状の模様で崩した泡が出る（柱の根元も同じ）。`foamWidth = 0` で泡なし
+- 波（海）: `waves` の高さ（amplitude）が 0 より大きいなら板の頂点を Gerstner 波で揺らす（上の「波で揺らす」。`Water3d.material` が m を場面の長さへ直し、速さに √unitsPerMeter を掛けて `Scene3d.withWaves` に渡す）。
+  `crestFoam`（0..1）が 0 より大きいと、頂点を動かした高さ（ShaderDoc の `PositionOffset` の Y）÷ amplitude が `crestStart` を超えた山の先ほど濃く（crestStart + 1 で一番濃い・`crestFoam` がその濃さ）、波の幅ほどの模様で筋に崩した泡が乗る。0.3 前後で淡い泡（0.6 を超えると山の面が白く見える）。
+  岸の泡と波の頂の泡は a + b × (1 − a) で重ねる。`crestFoam = 0`（既定）の水の材質の木は、欄を足す前と同じ
+  （例: `{ waves = { direction = Vec2.v2(0.3, -1.0) | Scene3d.waves(18.0, 0.35) }, crestFoam = 0.6 | Water3d.defaults() }`）
 - 長さ: `SceneDepthDifference` は場面の長さ、Settings は m。`unitsPerMeter` で直す。映り込みの辿りは場面の長さ 1 = 1 m のまま
 - 場面の描き先が Rgba16Float でないと透けと映り込みは弱い（上の「奥を読む」「映らない・弱く映る物」）。Low の PostStack では映り込みが環境マップへ戻る
 - 手書きの Spec で水を組まない・毎コマ法線マップの絵を作らない。形は作らない（今の `ChunkMesh` のような上の面の板に付ける。uv は法線マップを読む向き）

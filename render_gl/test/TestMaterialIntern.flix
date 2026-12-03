@@ -87,9 +87,9 @@ mod Render3d.TestMaterialIntern {
         let named = match fieldsOf(solid(0.3)) {
             case { spec = _, params = _, cutout = _, emission = _, normalMap = _, wrap = _, blend = _, doubleSided = _, emissionIntensity = _,
                    metallicRoughness = _, metallicRoughnessShade = _, shaderHash = _, texReads = _, maxMipLevels = _, screenAoOnBlend = _, decal = _,
-                   occlusion = _, cutoutThreshold = _, worldPositionOffset = _, normalFlows = _, seesThrough = _, reflections = _, transmissionFresnel = _ } => 23
+                   occlusion = _, cutoutThreshold = _, worldPositionOffset = _, normalFlows = _, seesThrough = _, readsOffset = _, reflections = _, transmissionFresnel = _ } => 24
         };
-        Assert.assertEq(expected = 23, named)
+        Assert.assertEq(expected = 24, named)
 
     /// 材質を作る関数 make で frames コマ分の値を表へ通し、コマごとの置き換えた値を返す（コマの終わりに endPlannerFrame）。
     def internFrames(p: Render3d.ScenePlan.Planner, frames: List[List[Scene3d.Material3d]]): List[List[Scene3d.MaterialFields]] \ IO =

@@ -259,6 +259,7 @@ pub mod Scene3d {
     /// shaderHash = GLSL を決める中身（spec・emission・metallicRoughnessShade）の鍵（ShaderGen.hashMaterial。params・cutout などは入れない。GL が材質のプログラムを引く。初めて読んだ時に求める）・
     /// texReads = materialTexReadsOf の答え（材質の値ごとに初めて読んだ時に求める）。
     /// seesThrough = spec・emission・metallicRoughnessShade が SceneColor か SceneDepthDifference を読むか（初めて読んだ時に求める。読む材質は不透明の後に描かれ、影の地図に描かれない）。
+    /// readsOffset = spec・emission・metallicRoughnessShade が PositionOffset を読むか（初めて読んだ時に求める。読む材質は頂点を動かす版の頂点シェーダーで描く）。
     /// spec・emission・metallicRoughnessShade は Scene3d の with… でだけ替える（record を外で組み替えると shaderHash と texReads が古いまま残る）。
     /// spec の Tex の名前は、"tex3d:" で始まれば場面の textures（Texture3d.name）、ほかは全体の登録（project.json の textures・
     /// レンダーターゲット）から引く。無い名前は 0（黒・透明）。1 つの材質が読める (名前, 補間) の組は maxMaterialTextures() まで。
@@ -272,13 +273,22 @@ pub mod Scene3d {
                                       metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64],
                                       texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, decal = Bool,
                                       occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset],
-                                      normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], reflections = Reflections, transmissionFresnel = Bool }
+                                      normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], readsOffset = Lazy[Bool], reflections = Reflections, transmissionFresnel = Bool }
 
-    /// 頂点シェーダーが world の頂点を動かす量（Unreal の材質の World Position Offset）。Wind = 風で揺らす。
+    /// 頂点シェーダーが world の頂点を動かす量（Unreal の材質の World Position Offset）。Wind = 風で揺らす・Waves = Gerstner 波で揺らし、法線も波から出す。
     // WhyNot: 風の値を MaterialFields に平らに並べない — 後で足すカメラを向く板（billboard）も同じ頂点シェーダーの差し込みで、どちらか 1 つしか当てない。
     pub enum WorldPositionOffset {
         case Wind(Wind)
+        case Waves(Waves)
     }
+
+    /// Gerstner 波の組（水面・海）。1 組の基準の値から向き・長さ・高さの違う 4 本の波を導いて重ねる（Scene3d.Internal.Wind.waveRows の比）。
+    /// direction = 一番長い波の進む向き（world の (x, z)。長さは使わない・0 なら揺れない）・wavelength = 一番長い波の波長（world の長さ。0 以下なら揺れない）・
+    /// amplitude = 揺れの基準の高さ（world の長さ。一番長い波の山の高さは 0.9 倍・4 本を足した山は約 2 倍まで）・
+    /// speed = 進む速さの倍率（1 で、長さ 1 を 1 m とした深い海の波の速さ √(9.8 × 波長 / 2π)）・
+    /// choppiness = 山のとがり（0 = 横に動かない sin の波・1 = Gerstner 波の式どおり。1 を超えると山が折り返す）・
+    /// vertexColorWeight = 真なら頂点の色の R（0..1 に丸める）を揺れの重みにする（岸や島のまわりで波を消す。偽なら 1）。
+    pub type alias Waves = { direction = Vec2.Vec2, wavelength = Float64, amplitude = Float64, speed = Float64, choppiness = Float64, vertexColorWeight = Bool }
 
     /// 揺れの重み（0 = 動かない・1 = strength まで動く）。Height(h) = 形の座標（world の行列を掛ける前・骨つきは曲げた後）の y を h で割って 0..1 に丸めた値
     /// （形の原点を根元に置いた草・葉の板）。VertexColorRed = 頂点の色の R を 0..1 に丸めた値（DCC で塗った重み。Unity の SpeedTree・Unreal の WindWeight と同じ使い方）。
@@ -311,7 +321,7 @@ pub mod Scene3d {
                                     blend = false, doubleSided = false, emissionIntensity = 1.0,
                                     metallicRoughness = None, metallicRoughnessShade = None, shaderHash = lazy 0i64, texReads = lazy Nil,
                                     maxMipLevels = Int32.maxValue(), screenAoOnBlend = false, decal = false, occlusion = None,
-                                    cutoutThreshold = defaultCutoutThreshold(), worldPositionOffset = None, normalFlows = None, seesThrough = lazy false, reflections = Reflections.EnvironmentMap, transmissionFresnel = false } |> withShaderKeys)
+                                    cutoutThreshold = defaultCutoutThreshold(), worldPositionOffset = None, normalFlows = None, seesThrough = lazy false, readsOffset = lazy false, reflections = Reflections.EnvironmentMap, transmissionFresnel = false } |> withShaderKeys)
 
     /// spec の Tex の絵を読む mip のレベルの数を levels までにする（1 以上に直す。1 なら縮んでも元の絵だけを読む）。
     /// ドット絵のアトラスを貼る材質で、遠くや斜めで 1 つのタイルが 1 画素より小さく縮んだ所に隣のタイルの色が混ざるのを止める（atlasMipLevelsFor）。
@@ -362,7 +372,26 @@ pub mod Scene3d {
     /// 法線と影の地図は揺らさない。staticGroup の中の物は StaticBatch でつながない（決まりの全部は engine の docs/scene3d.md の「風で揺らす」）。
     pub def withWind(w: Wind, m: Material3d): Material3d = MaterialData.MaterialData({ worldPositionOffset = Some(WorldPositionOffset.Wind(w)) | materialFieldsOf(m) })
 
-    /// 頂点を動かす量を外す（withWind の前に戻す）。
+    /// 頂点を Gerstner 波で揺らし、法線も波の傾きから出す（海・湖の水面）。world の頂点に waveOffsetAt の量を足す（GL・WebGPU は頂点シェーダー・CPU の描き手は同じ式・時刻は場面の time）。
+    /// 水平な板（法線が +y の形）向け: 法線は波の式で置き換え、法線マップのタンジェントは新しい法線に垂直へ直す。波の細かさは形の頂点の間隔で決まる（波長の 1 / 8 より細かく割る）。
+    /// 影の地図・ピッキング・当たり判定は揺らさない（揺れた面と最大で amplitude × 2 ずれる。浮かぶ物は waveOffsetAt で高さを引く）。withWind と同時には付けない（後から付けた方が勝つ）。
+    pub def withWaves(w: Waves, m: Material3d): Material3d = MaterialData.MaterialData({ worldPositionOffset = Some(WorldPositionOffset.Waves(w)) | materialFieldsOf(m) })
+
+    /// 波長 wavelength・高さ amplitude で +x へ進む波の組（速さ 1・とがり 1・頂点の色の重みなし）。{ direction = .. | Scene3d.waves(18.0, 0.35) } で替える。
+    pub def waves(wavelength: Float64, amplitude: Float64): Waves =
+        { direction = { x = 1.0, y = 0.6 }, wavelength = wavelength, amplitude = amplitude, speed = 1.0, choppiness = 1.0, vertexColorWeight = false }
+
+    /// 材質の波（withWaves で入れた値。無ければ None）。
+    pub def wavesOf(m: Material3d): Option[Waves] = match materialFieldsOf(m)#worldPositionOffset {
+        case Some(WorldPositionOffset.Waves(w)) => Some(w)
+        case _                                  => None
+    }
+
+    /// 波 w が、world の位置 world（動かす前）・頂点の色の R・時刻 time の頂点を動かす量（GPU の頂点シェーダーと同じ式。浮かぶ物の高さは world + この量の y）。
+    pub def waveOffsetAt(w: Waves, world: Vec3.Vec3, vertexColorRed: Float64, time: Float64): Vec3.Vec3 =
+        Scene3d.Internal.Wind.waveOffsetOfValues(Scene3d.Internal.Wind.waveValuesOf(w), world, vertexColorRed, time)
+
+    /// 頂点を動かす量を外す（withWind・withWaves の前に戻す）。
     pub def withoutWorldPositionOffset(m: Material3d): Material3d = MaterialData.MaterialData({ worldPositionOffset = None | materialFieldsOf(m) })
 
     /// 材質の風（withWind で入れた値。無ければ None）。
@@ -371,7 +400,7 @@ pub mod Scene3d {
     /// windOf の MaterialFields の版（描き手が使う）。
     pub def windOfFields(m: MaterialFields): Option[Wind] = match m#worldPositionOffset {
         case Some(WorldPositionOffset.Wind(w)) => Some(w)
-        case None                              => None
+        case _                                 => None
     }
 
     /// 草の板の既定の風（+x へ・幅 0.1・1 秒に 0.5 回・波の間隔 4・形の y = 1 で幅いっぱい）。{ strength = .. | defaultWind() } で替える。
@@ -949,7 +978,15 @@ pub mod Scene3d {
 
     /// 空の中身。zenith = 真上の色・horizon = 地平の色・ground = 真下の色・curve = 地平から真上（真下）へ向かう色の寄り方
     /// （1 で角度の sin にまっすぐ・大きいほど地平の色が広い。Godot の ProceduralSkyMaterial の sky_curve と同じ向き）。
-    pub type alias SkyFields = { zenith = Color, horizon = Color, ground = Color, curve = Float64 }
+    /// sun = 空に描く太陽の円盤とにじみ（None なら描かない。withSkySun で入れる）。
+    pub type alias SkyFields = { zenith = Color, horizon = Color, ground = Color, curve = Float64, sun = Option[SkySun] }
+
+    /// 空の太陽。direction = 光が進む向き（DirectionalLight の direction と同じ値をそのまま渡す。円盤は −direction の向きに出る・長さは問わない・0 なら描かない）・
+    /// angularDiameter = 円盤の見かけの直径（度。本物の太陽は約 0.53）・color = 色（sRGB の 0..1）・
+    /// intensity = 円盤の明るさ（線形の量に戻した color に掛ける。1 を超えると PostStack の bloom が拾う）・
+    /// glow = 円盤のまわりのにじみの明るさ（同じく color に掛ける）・glowSpread = にじみが半分に落ちる、円盤の中心からの角（度）。
+    /// にじみは広い山と狭い山（角が glowSpread の約 1 / 3）の 2 つを半分ずつ足した形（LightModel3d.skySunValuesOf）。
+    pub type alias SkySun = { direction = Vec3.Vec3, angularDiameter = Float64, color = Color, intensity = Float64, glow = Float64, glowSpread = Float64 }
 
     enum SkyData { case SkyData(SkyFields) }
 
@@ -960,10 +997,19 @@ pub mod Scene3d {
     /// d.y < 0 なら horizon と ground の間を (−d.y)^curve でつなぐ（LightModel3d.skyModel）。かすみは掛けない
     /// （地平の色をかすみの色にそろえると、遠くの物と空の継ぎ目が消える）。
     pub def gradientSky(zenith: Color, horizon: Color, ground: Color): Sky3d =
-        SkyData.SkyData({ zenith = zenith, horizon = horizon, ground = ground, curve = 1.0 })
+        SkyData.SkyData({ zenith = zenith, horizon = horizon, ground = ground, curve = 1.0, sun = None })
 
     /// 地平から真上・真下へ向かう色の寄り方を替える。0 以下・NaN・無限は 1 として描く（skyCurveOf）。
     pub def withSkyCurve(curve: Float64, s: Sky3d): Sky3d = SkyData.SkyData({ curve = curve | skyFieldsOf(s) })
+
+    /// 夕焼けの太陽の既定（円盤の直径 2 度・暖かい白・円盤は 8 倍・にじみ 0.6 倍で 12 度で半分）。{ intensity = 4.0 | Scene3d.skySun(d) } の形で替える。
+    /// d は場面の DirectionalLight の direction（光が進む向き）。
+    pub def skySun(direction: Vec3.Vec3): SkySun =
+        { direction = direction, angularDiameter = 2.0, color = { r = 1.0, g = 0.86, b = 0.66 }, intensity = 8.0, glow = 0.6, glowSpread = 12.0 }
+
+    /// 空に太陽の円盤とにじみを描く。円盤とにじみは空の色に足し、Reflections.ScreenSpace の材質の映り込み（写しで当たらない所）にも出る。
+    /// 環境マップを背景に描く場面（withEnvironmentAsBackground）では空を描かないので出ない。
+    pub def withSkySun(sun: SkySun, s: Sky3d): Sky3d = SkyData.SkyData({ sun = Some(sun) | skyFieldsOf(s) })
 
     /// 空の中身を読む（GL・CPU・鍵が使う）。
     pub def skyFieldsOf(s: Sky3d): SkyFields =

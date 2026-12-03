@@ -24,7 +24,7 @@ mod TestGroundBlend {
                              "grass" => Vector#{ { width = 1, height = 1, pixels = Vector#{ argb(50, 150, 50) } } } };
         let compiled = ShaderEval.compileMaterial({ spec = groundSpec(), emission = None, metallicRoughness = Some(roughShade()), readsMaterialOcclusion = false, params = Map.empty(),
                                                     textures = textures, repeat = true });
-        ShaderEval.evalMaterial3(compiled, { world = Vec3.zero(), normal = Vec3.v3(0.0, 1.0, 0.0), uv = Vec2.zero(), color = Color.rgb(0.0, green, 0.0) }, 0.0)
+        ShaderEval.evalMaterial3(compiled, { world = Vec3.zero(), normal = Vec3.v3(0.0, 1.0, 0.0), uv = Vec2.zero(), color = Color.rgb(0.0, green, 0.0), offset = Vec3.zero() }, 0.0)
 
     def near(a: Float64, b: Float64): Bool = Float64.abs(a - b) < 1.0e-6
 

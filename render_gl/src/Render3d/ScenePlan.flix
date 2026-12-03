@@ -240,7 +240,7 @@ mod Render3d.ScenePlan {
         { skinned = isSkinned(d), uv = uv, normalMap = Option.nonEmpty(m#normalMap) and uv, lightmap = Option.nonEmpty(Scene3d.lightmapOfFields(d#fields)),
           blend = m#blend, doubleSided = m#doubleSided, coverage = isCoverageCutout(coverage, m),
           metallicRoughness = Option.nonEmpty(m#metallicRoughnessShade), screenAoOnBlend = Render3d.ProgramKey.screenAoOnBlendOf(variant, m),
-          materialOcclusion = Scene3d.hasMaterialOcclusion(m), wind = Option.nonEmpty(Scene3d.windOfFields(m)),
+          materialOcclusion = Scene3d.hasMaterialOcclusion(m), wind = Scene3d.Internal.Wind.isOffset(m),
           normalLayers = Option.nonEmpty(m#normalFlows) and Option.nonEmpty(m#normalMap) and uv, opaqueCopy = force m#seesThrough or ssr, screenReflections = ssr, transmissionFresnel = m#transmissionFresnel and Option.nonEmpty(m#metallicRoughnessShade),
           vertexTint = Option.nonEmpty(Mesh3d.Internal.vertexTintsOf(d#fields#mesh)), variant = drawVariant }
 
@@ -369,7 +369,7 @@ mod Render3d.ScenePlan {
     }
 
     /// 奥行きの書き出し（Output.Depth）で材質のプログラムを組む材質か（cutout・両面・風。Render3d.ShaderLibrary.collectionKeysOf も同じ決め方）。
-    pub def isWantedInDepth(m: Scene3d.MaterialFields): Bool = m#cutout or m#doubleSided or Option.nonEmpty(Scene3d.windOfFields(m))
+    pub def isWantedInDepth(m: Scene3d.MaterialFields): Bool = m#cutout or m#doubleSided or Scene3d.Internal.Wind.isOffset(m)
 
     /// 置いた物を候補に分ける（Preload の形。場面の矩形も影も持たない）。outside = 間引く物か・variant = 組むプログラムの変種。
     pub def groupInstances(planner: Planner, variant: ShaderVariant, outside: Scene3d.Instance3d -> Bool, wants: Scene3d.MaterialFields -> Bool, coverage: Bool,

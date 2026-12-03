@@ -98,3 +98,42 @@ def testToGlslPbrModelTakesSixPerPixelInputs(): Unit \ Assert =
                       String.contains(substr = "for (int i = 0; i < ${Scene3d.maxSpotLights()}; i++)", glsl) and
                       String.contains(substr = "spotShadow(i, p)", glsl) and
                       String.contains(substr = "uZenith", glsl) and String.contains(substr = "uEye", glsl))
+
+/// 夕焼けの空（太陽は sun）。
+def sunsetSky(sun: Option[Scene3d.SkySun]): Scene3d.Sky3d =
+    let sky = Scene3d.gradientSky(Color.rgb(0.2, 0.4, 0.8), Color.rgb(0.9, 0.8, 0.7), Color.rgb(0.1, 0.1, 0.1));
+    match sun {
+        case Some(s) => Scene3d.withSkySun(s, sky)
+        case None    => sky
+    }
+
+/// 太陽の無い空は、太陽を描かない値（にじみの指数 0）になる。
+@Test
+def testSkySunValuesWithoutSunDoNotDraw(): Unit \ Assert =
+    Assert.assertEq(expected = 0.0, LightModel3d.skySunValuesOf(Some(sunsetSky(None)))#glowPower)
+
+/// 空の太陽は光が進む向きの逆（長さ 1）に出る。
+@Test
+def testSkySunFacesAgainstTheLightDirection(): Unit \ Assert =
+    let sky = sunsetSky(Some(Scene3d.skySun(Vec3.v3(0.0, -3.0, -4.0))));
+    let t = LightModel3d.skySunValuesOf(Some(sky))#toSun;
+    Assert.assertTrue(Float64.abs(t#x) + Float64.abs(t#y - 0.6) + Float64.abs(t#z - 0.8) < 1.0e-12)
+
+/// にじみの広い山は glowSpread の角で半分に落ちる。
+@Test
+def testSkySunGlowHalvesAtTheSpreadAngle(): Unit \ Assert =
+    let sky = sunsetSky(Some({ glowSpread = 20.0 | Scene3d.skySun(Vec3.v3(0.0, -1.0, 0.0)) }));
+    let power = LightModel3d.skySunValuesOf(Some(sky))#glowPower;
+    Assert.assertTrue(Float64.abs(Float64.pow(base = Num.cos(20.0 * Num.pi() / 180.0), power) - 0.5) < 1.0e-12)
+
+/// 円盤もにじみも 0 の太陽は描かない。
+@Test
+def testSkySunWithoutLightDoesNotDraw(): Unit \ Assert =
+    let sky = sunsetSky(Some({ intensity = 0.0, glow = 0.0 | Scene3d.skySun(Vec3.v3(0.0, -1.0, 0.0)) }));
+    Assert.assertEq(expected = 0.0, LightModel3d.skySunValuesOf(Some(sky))#glowPower)
+
+/// 円盤の縁の外側の cos は内側より小さい（直径 0 でも smoothstep の端が同じ値にならない）。
+@Test
+def testSkySunOuterCosIsBelowInnerCos(): Unit \ Assert =
+    let v = LightModel3d.skySunValuesOf(Some(sunsetSky(Some({ angularDiameter = 0.0 | Scene3d.skySun(Vec3.v3(0.0, -1.0, 0.0)) }))));
+    Assert.assertTrue(v#outerCos < v#innerCos)

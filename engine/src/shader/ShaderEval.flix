@@ -320,8 +320,15 @@ pub mod ShaderEval {
     def specOfShade(shade: ShaderDoc.Shade): ShaderDoc.Spec =
         { name = "", cycleRate = 0.0, bindings = Nil, out = ShaderDoc.Out.Fill({ shade = shade, alpha = ShaderDoc.Field.Const(1.0) }) }
 
-    /// World（x, y, z）・Normal（x, y, z）・頂点の色（r, g, b）・写しの入力 6 つ（copySlot）の置き場の数。値の置き場の先頭に取る。
-    def inputSlots(): Int32 = 15
+    /// World（x, y, z）・Normal（x, y, z）・頂点の色（r, g, b）・写しの入力 6 つ（copySlot）・頂点を動かした量（x, y, z）の置き場の数。値の置き場の先頭に取る。
+    def inputSlots(): Int32 = 18
+
+    /// PositionOffset の axis の値の置き場の添字（写しの入力の後ろ）。
+    def offsetIndex(axis: ShaderDoc.Axis3): Int32 = match axis {
+        case ShaderDoc.Axis3.X => 15
+        case ShaderDoc.Axis3.Y => 16
+        case ShaderDoc.Axis3.Z => 17
+    }
 
     /// 写しを読む葉の入力の置き場の先頭（画素の位置 x・y（行は下が 0・画素の真ん中）・法線マップの傾きの目の空間の x・y・目からの距離・目からの向きの y）。
     def copySlot(): Int32 = 9
@@ -360,12 +367,12 @@ pub mod ShaderEval {
         }
 
     /// 3D のメッシュの画素 1 つの入力。world = 画素の world の点・normal = 外向きの法線（長さは問わない）・
-    /// uv = 絵の上の位置（uv の無い形は (0, 0)）・color = 頂点の色（置いた物の tint は入れない）。
-    pub type alias SurfacePoint = { world = Vec3.Vec3, normal = Vec3.Vec3, uv = Vec2.Vec2, color = Color }
+    /// uv = 絵の上の位置（uv の無い形は (0, 0)）・color = 頂点の色（置いた物の tint は入れない）・offset = 頂点を動かした量（ShaderDoc の PositionOffset。動かさない物は 0）。
+    pub type alias SurfacePoint = { world = Vec3.Vec3, normal = Vec3.Vec3, uv = Vec2.Vec2, color = Color, offset = Vec3.Vec3 }
 
     /// 2D の面の画素の入力（World / Normal は 0・頂点の色は白）。
     def flatPoint(u: Float64, v: Float64): SurfacePoint =
-        { world = Vec3.zero(), normal = Vec3.zero(), uv = { x = u, y = v }, color = { r = 1.0, g = 1.0, b = 1.0 } }
+        { world = Vec3.zero(), normal = Vec3.zero(), uv = { x = u, y = v }, color = { r = 1.0, g = 1.0, b = 1.0 }, offset = Vec3.zero() }
 
     /// 3D のメッシュの画素 1 つ（時刻 t）の (r, g, b, α)。色は光を当てる前の色（albedo）。
     /// 場は point の uv で読む（ShaderGen.compile3d の sg_uv = vUv と同じ）。法線は長さ 1 にそろえてから読む（長さ 0 なら 0 のまま）。
@@ -489,7 +496,10 @@ pub mod ShaderEval {
         Array.put(unit(normal#z), inputIndex(true, ShaderDoc.Axis3.Z), env);
         Array.put(color#r, 6, env);
         Array.put(color#g, 7, env);
-        Array.put(color#b, 8, env)
+        Array.put(color#b, 8, env);
+        Array.put(point#offset#x, offsetIndex(ShaderDoc.Axis3.X), env);
+        Array.put(point#offset#y, offsetIndex(ShaderDoc.Axis3.Y), env);
+        Array.put(point#offset#z, offsetIndex(ShaderDoc.Axis3.Z), env)
 
     def fillEnv(bindings: List[Node], i: Int32, u: Float64, v: Float64, t: Float64, env: Array[Float64, r]): Unit \ r =
         match bindings {
@@ -603,6 +613,7 @@ pub mod ShaderEval {
                 compileField({ linear = sm#filter == ShaderDoc.FilterMode.Linear | sampling }, ids, scope, texEnv, sm#of)
             // 置き場は先頭の inputSlots 個（compileWith が取る）。uv の変換を受けないので Ref と同じく置き場を読むだけ。
             case ShaderDoc.Field.World(w)       => Node.Ref(inputIndex(false, w#axis))
+            case ShaderDoc.Field.PositionOffset(po) => Node.Ref(offsetIndex(po#axis))
             case ShaderDoc.Field.Normal(n)      => Node.Ref(inputIndex(true, n#axis))
             case ShaderDoc.Field.VertexColor(vc) => vertexColorNode(vc#chan)
             // 写しを渡されない組み直し（2D・写しを作る前）は読めない所の値（SceneColor 0・SceneDepthDifference 1000）。

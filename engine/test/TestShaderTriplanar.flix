@@ -26,7 +26,7 @@ mod TestShaderTriplanar {
         alphaOf(ShaderEval.evalCompiled(ShaderEval.compile(alphaSpec(f), Map.empty()), u, v, 0.0))
 
     def alpha3(f: Field, at: Vec3.Vec3, n: Vec3.Vec3): Float64 =
-        let point = { world = at, normal = n, uv = { x = 0.0, y = 0.0 }, color = { r = 1.0, g = 1.0, b = 1.0 } };
+        let point = { world = at, normal = n, uv = { x = 0.0, y = 0.0 }, color = { r = 1.0, g = 1.0, b = 1.0 }, offset = Vec3.zero() };
         alphaOf(ShaderEval.evalCompiled3(ShaderEval.compile(alphaSpec(f), Map.empty()), point, 0.0))
 
     def tri(scale: Float64, sharpness: Float64, of: Field): Field = Field.Triplanar({ scale = scale, sharpness = sharpness, of = of })

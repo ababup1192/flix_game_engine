@@ -7,7 +7,7 @@ mod TestWater3d {
     /// record は Eq / ToString を持たないので、欄を字と数の列に並べて比べる。
     def flat(s: Water3d.Settings): (String, List[Float64]) =
         (s#normalTexture, List.flatten(layerValues(s#flowA) :: layerValues(s#flowB) :: rgbValues(s#shallowColor) :: rgbValues(s#deepColor) :: rgbValues(s#absorption)
-            :: (s#refraction :: s#roughness :: s#foamWidth :: s#unitsPerMeter :: Nil) :: rgbValues(s#foamColor) :: Nil))
+            :: (s#refraction :: s#roughness :: s#foamWidth :: s#unitsPerMeter :: s#crestFoam :: s#crestStart :: Nil) :: rgbValues(s#foamColor) :: wavesValues(s) :: Nil))
 
     /// Doc の字を既定値の上に読む。返すのは読んだ値と言った行（JSON として読めなければ既定値と 1 行）。
     def settled(text: String): (Water3d.Settings, List[String]) =
@@ -70,7 +70,8 @@ mod TestWater3d {
             normalTexture = "canal_n", flowA = { strength = 0.5, tiling = 3.0, scroll = Vec2.v2(0.1, 0.2) },
             flowB = { strength = 0.3, tiling = 5.0, scroll = Vec2.v2(-0.1, 0.05) },
             shallowColor = { r = 0.5, g = 0.6, b = 0.7 }, deepColor = { r = 0.01, g = 0.02, b = 0.03 }, absorption = { r = 0.4, g = 0.1, b = 0.05 },
-            refraction = 0.1, roughness = 0.2, foamWidth = 0.3, foamColor = { r = 0.9, g = 0.8, b = 0.7 }, unitsPerMeter = 2.0
+            refraction = 0.1, roughness = 0.2, foamWidth = 0.3, foamColor = { r = 0.9, g = 0.8, b = 0.7 }, unitsPerMeter = 2.0,
+            waves = Water3d.defaults()#waves, crestFoam = 0.0, crestStart = 0.6
         };
         Assert.assertEq(expected = (flat(expected), Nil), (flat(s), lines))
 
@@ -98,7 +99,10 @@ mod TestWater3d {
             roughness = 0.08,
             foamWidth = 0.25,
             foamColor = { r = 0.85, g = 0.92, b = 0.95 },
-            unitsPerMeter = 1.0
+            unitsPerMeter = 1.0,
+            waves = Scene3d.waves(18.0, 0.0),
+            crestFoam = 0.0,
+            crestStart = 0.6
         };
         Assert.assertEq(expected = flat(expected), flat(Water3d.defaults()))
 
@@ -191,7 +195,7 @@ mod TestWater3d {
         Assert.assertTrue(keyOf({ foamWidth = 0.0 | Water3d.defaults() }) != keyOf(Water3d.defaults()))
 
     def depthPoint(): ShaderEval.SurfacePoint =
-        { world = Vec3.zero(), normal = Vec3.v3(0.0, 1.0, 0.0), uv = { x = 0.0, y = 0.0 }, color = Color.rgb(1.0, 1.0, 1.0) }
+        { world = Vec3.zero(), normal = Vec3.v3(0.0, 1.0, 0.0), uv = { x = 0.0, y = 0.0 }, color = Color.rgb(1.0, 1.0, 1.0), offset = Vec3.zero() }
 
     /// 底の色が白・屈折と泡なしの水を、奥まで 1 m の画素で評価した emission の成分（線形の量）。残る割合がそのまま出る。
     def remainingAtOneMeter(pick: Color -> Float64): Float64 =
@@ -214,6 +218,49 @@ mod TestWater3d {
     def testGreenRemainsAsExponentialAfterOneMeter(): Unit \ Assert =
         Assert.assertTrue(closeWithin(Float64.exp(0.0 - Water3d.defaults()#absorption#g), 0.01, remainingAtOneMeter(c -> c#g)))
 
+
+    // ── 波（waves）と波の頂の泡（crestFoam） ──
+
+    /// 波の欄（波長・高さ・速さ・とがり・頂点の色の重み）を並べる。
+    def wavesValues(s: Water3d.Settings): List[Float64] =
+        let w = s#waves;
+        w#direction#x :: w#direction#y :: w#wavelength :: w#amplitude :: w#speed :: w#choppiness :: (if (w#vertexColorWeight) 1.0 else 0.0) :: Nil
+
+    /// Doc の waves は、書いた欄だけを替え、残りを既定（波長 18・高さ 0）の値で読む。
+    @Test
+    def testDocWavesReadMissingFieldsAsDefaults(): Unit \ Assert =
+        let (s, _) = settled("{ \"version\": 1, \"waves\": { \"wavelength\": 12.0, \"direction\": [0.0, -1.0] } }");
+        Assert.assertEq(expected = 0.0 :: -1.0 :: 12.0 :: 0.0 :: 1.0 :: 1.0 :: 0.0 :: Nil, wavesValues(s))
+
+    /// 既定の水は揺らさない（高さ 0）。
+    @Test
+    def testDefaultWaterDoesNotWave(): Unit \ Assert =
+        Assert.assertEq(expected = None, Scene3d.wavesOf(Water3d.material(Water3d.defaults())) |> Option.map(w -> w#amplitude))
+
+    /// 波長が 0 の波は読めない（波の欄ぜんぶを既定値のまま 1 行言う）。
+    @Test
+    def testDocRejectsZeroWavelength(): Unit \ Assert =
+        let (s, lines) = settled("{ \"waves\": { \"wavelength\": 0.0, \"amplitude\": 0.5 } }");
+        Assert.assertEq(expected = (wavesValues(Water3d.defaults()), true), (wavesValues(s), List.exists(l -> String.contains(substr = "waves", l), lines)))
+
+    /// 波のある水の材質は、長さを m から場面の長さへ直した波を持つ（unitsPerMeter 2 なら波長も高さも 2 倍）。
+    @Test
+    def testWavesAreScaledToSceneLength(): Unit \ Assert =
+        let s = { waves = Scene3d.waves(10.0, 0.25), unitsPerMeter = 2.0 | Water3d.defaults() };
+        let got = Scene3d.wavesOf(Water3d.material(s)) |> Option.map(w -> (w#wavelength, w#amplitude));
+        Assert.assertEq(expected = Some((20.0, 0.5)), got)
+
+    /// 波の頂の泡を出す水の材質だけが、頂点を動かした量を読む（既定の水は読まない）。
+    @Test
+    def testCrestFoamReadsPositionOffset(): Unit \ Assert =
+        let foamy = { waves = Scene3d.waves(10.0, 0.25), crestFoam = 0.6 | Water3d.defaults() };
+        Assert.assertEq(expected = (false, true), (force fieldsOf(Water3d.defaults())#readsOffset, force fieldsOf(foamy)#readsOffset))
+
+    /// 波があっても crestFoam が 0 なら、水の材質の木は波の無い水と同じ。
+    @Test
+    def testWavesWithoutCrestFoamKeepTheTree(): Unit \ Assert =
+        let wavy = { waves = Scene3d.waves(10.0, 0.25) | Water3d.defaults() };
+        Assert.assertEq(expected = force fieldsOf(Water3d.defaults())#shaderHash, force fieldsOf(wavy)#shaderHash)
 
     /// 既定の値の材質の木の鍵（水の式を直したら気づくための 1 本）。
     @Test

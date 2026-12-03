@@ -15,17 +15,18 @@ mod Render3d.TestUniformLayout {
             ("uDepthRange", 224) :: ("uShadowSpot", 232) :: ("uShadowPcf", 236) :: ("uShadowBias", 240) :: ("uShadowStrength", 244) :: ("uDepthOut", 248) ::
             ("uEnvSrgb", 252) :: ("pad1", 256) :: ("pad2", 260) :: ("pad3", 264) :: ("pad4", 268) :: ("uShadowMatrix", 272) :: ("uSunMatrix", 336) ::
             ("uPointPos", 400) :: ("uPointColor", 528) :: ("uPointRange", 656) :: ("uSpotPos", 784) :: ("uSpotDir", 816) :: ("uSpotColor", 848) ::
-            ("uSpotRange", 880) :: ("uSpotCone", 912) :: ("uSkyForward", 944) :: ("uSkyRight", 960) :: ("uSkyUp", 976) :: Nil,
+            ("uSpotRange", 880) :: ("uSpotCone", 912) :: ("uSkyForward", 944) :: ("uSkyRight", 960) :: ("uSkyUp", 976) ::
+            ("uSkySunDir", 992) :: ("uSkySunDisk", 1008) :: ("uSkySunGlow", 1024) :: Nil,
             namedOffsets(sceneFields(), sceneOffsets()))
 
     /// 表の (WGSL の欄の名前, 位置) の並び。
     def namedOffsets(fields: List[Render3d.UniformLayout.Field[f]], offsets: Map[f, Int32]): List[(String, Int32)] with Order[f], ToString[f] =
         fields |> List.map(field -> { let (key, name, _) = field; (name, offsetOf(offsets, key)) })
 
-    /// R3dScene は 992 バイト・R3dLight は 464 バイト（どちらも 16 の倍数）。
+    /// R3dScene は 1040 バイト（空の太陽の欄を除くと 992）・R3dLight は 464 バイト（どれも 16 の倍数）。
     @Test
     def testStructBytes(): Unit \ Assert =
-        Assert.assertEq(expected = (992, 464), (bytesOf(sceneFields()), bytesOf(lightFields())))
+        Assert.assertEq(expected = (1040, 992, 464), (bytesOf(sceneFields()), bytesOf(Render3d.UniformLayout.sceneFieldsWithoutSkySun()), bytesOf(lightFields())))
 
     /// R3dLight の欄の位置: 点光源 8 本の値の後に atlas（128）・bias（144）・1 / unitsPerMeter²（152）・pad0（156）・PS1 風の値（160）・
     /// 景色の拡散の光の係数（176）・割合（320）・点光源ごとのベイクの値 uBaked（336。array<vec4f, 8> なので 16 バイトの区切りへ寄る）。

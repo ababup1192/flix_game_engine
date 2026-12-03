@@ -159,7 +159,20 @@ pub mod SoftRaster3d.Internal {
             }
         })
 
-    pub enum SkyColors { case SkyColors(Float64, Float64, Float64, Float64, Float64, Float64, Float64, Float64, Float64, Float64) }
+    /// 空の 3 色（線形の量）と curve と、空の太陽（SkySunArgs）。
+    pub enum SkyColors { case SkyColors(Float64, Float64, Float64, Float64, Float64, Float64, Float64, Float64, Float64, Float64, SkySunArgs) }
+
+    /// 空の太陽の値（LightModel3d.skySunValuesOf の toSun の xyz・disk の rgb・glow の rgb・innerCos・outerCos・glowPower の順）。
+    pub enum SkySunArgs { case SkySunArgs(Float64, Float64, Float64, Float64, Float64, Float64, Float64, Float64, Float64, Float64, Float64, Float64) }
+
+    /// 空 sky の太陽の値（太陽が無ければ描かない値）。
+    pub def skySunArgsOf(sky: Option[Scene3d.Sky3d]): SkySunArgs =
+        let v = LightModel3d.skySunValuesOf(sky);
+        SkySunArgs.SkySunArgs(v#toSun#x, v#toSun#y, v#toSun#z, v#disk#r, v#disk#g, v#disk#b, v#glow#r, v#glow#g, v#glow#b, v#innerCos, v#outerCos, v#glowPower)
+
+    /// 太陽を描かない値（skySunArgsOf(None) と同じ並び）。
+    // WhyNot: 画素ごとに skySunArgsOf(None) を呼ばない — 値の record を画素ごとに組んで捨てる。
+    pub def noSkySunArgs(): SkySunArgs = SkySunArgs.SkySunArgs(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0)
 
     /// 3 色を線形の量へ戻して並べる（空は線形の量の中で混ぜる）。
     pub def linearSkyColorsOf(s: Scene3d.Sky3d): SkyColors = skyColorsWith(Texture3d.srgbToLinearColor, s)
@@ -169,17 +182,18 @@ pub mod SoftRaster3d.Internal {
         let f = Scene3d.skyFieldsOf(s);
         let (zenith, horizon, ground) = (convert(f#zenith), convert(f#horizon), convert(f#ground));
         SkyColors.SkyColors(zenith#r, zenith#g, zenith#b, horizon#r, horizon#g, horizon#b,
-                            ground#r, ground#g, ground#b, Scene3d.skyCurveOf(s))
+                            ground#r, ground#g, ground#b, Scene3d.skyCurveOf(s), skySunArgsOf(Some(s)))
 
     /// 材質の映り込みに使う空の 3 色（線形の量）。場面に空が無ければ ambient + hemisphere の色（LightModel3d.reflectionSkyOf）。
     pub def reflectionColorsOf(scene: Scene3d.Scene3dCmd): SkyColors =
         let r = LightModel3d.reflectionSkyOf(scene);
-        SkyColors.SkyColors(r#zenith#r, r#zenith#g, r#zenith#b, r#horizon#r, r#horizon#g, r#horizon#b, r#ground#r, r#ground#g, r#ground#b, r#curve)
+        SkyColors.SkyColors(r#zenith#r, r#zenith#g, r#zenith#b, r#horizon#r, r#horizon#g, r#horizon#b, r#ground#r, r#ground#g, r#ground#b, r#curve, skySunArgsOf(scene#sky))
 
     /// 目から見た向き dir（長さ 1）の空の色（LightModel3d.skyModel）。
     pub def skyColorWith(colors: SkyColors, dir: Vec3.Vec3): (Float64, Float64, Float64) =
-        let SkyColors.SkyColors(zr, zg, zb, hr, hg, hb, gr, gg, gb, curve) = colors;
-        SoftRaster3dLight.skyAt(dir#x, dir#y, dir#z, zr, zg, zb, hr, hg, hb, gr, gg, gb, curve)
+        let SkyColors.SkyColors(zr, zg, zb, hr, hg, hb, gr, gg, gb, curve, sun) = colors;
+        let SkySunArgs.SkySunArgs(tx, ty, tz, dr, dg, db, lr, lg, lb, inner, outer, power) = sun;
+        SoftRaster3dLight.skyAt(dir#x, dir#y, dir#z, zr, zg, zb, hr, hg, hb, gr, gg, gb, curve, tx, ty, tz, dr, dg, db, lr, lg, lb, inner, outer, power)
 
     /// 形 mesh の頂点を、頂点ごとの 4 つのジョイント（joints の番号・weights の重み。頂点 k は [4k, 4k + 4)）で曲げた位置と法線とタンジェント。
     // WhyNot: 重み 0 の欄を飛ばす — 足しても値が変わらず、多くの頂点は 1〜2 本しか使わない。

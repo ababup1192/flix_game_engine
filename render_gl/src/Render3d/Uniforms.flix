@@ -18,6 +18,7 @@ pub mod Render3d.Uniforms {
         case PointShadows
         case PointShadowAtlas, PointShadowBias, PointShadowMap
         case InverseUnitsPerMeterSquared, Psx, PsxTarget, VertexSnap, Sh, SkyContribution
+        case SkySunDir, SkySunDisk, SkySunGlow
         case Zenith, Horizon, Ground, Curve, EnvOn, EnvBoxOn, EnvBoxMin, EnvBoxMax, EnvBoxCenter, EnvMap, EnvLevels, EnvIntensity, EnvSrgb
         case DepthRange, DepthOut, Cutout, Time, WindWave, WindShape
         case Param(Int32)
@@ -109,6 +110,9 @@ pub mod Render3d.Uniforms {
             case R3dUniform.Horizon         => row("uHorizon", "vec3")
             case R3dUniform.Ground          => row("uGround", "vec3")
             case R3dUniform.Curve           => row("uCurve", "float")
+            case R3dUniform.SkySunDir       => row("uSkySunDir", "vec4")
+            case R3dUniform.SkySunDisk      => row("uSkySunDisk", "vec4")
+            case R3dUniform.SkySunGlow      => row("uSkySunGlow", "vec4")
             case R3dUniform.EnvOn           => row("uEnvOn", "int")
             case R3dUniform.EnvBoxOn        => row("uEnvBoxOn", "int")
             case R3dUniform.EnvBoxMin       => row("uEnvBoxMin", "vec3")
@@ -167,7 +171,7 @@ pub mod Render3d.Uniforms {
         R3dUniform.SunBias :: R3dUniform.SunNormalShift :: R3dUniform.SunPcf :: R3dUniform.SunStrength :: R3dUniform.SunForward :: R3dUniform.SunFade ::
         R3dUniform.PointShadows :: R3dUniform.PointShadowAtlas :: R3dUniform.PointShadowBias :: R3dUniform.PointShadowMap ::
         R3dUniform.InverseUnitsPerMeterSquared :: R3dUniform.Psx :: R3dUniform.PsxTarget :: R3dUniform.VertexSnap :: R3dUniform.Sh :: R3dUniform.SkyContribution ::
-        R3dUniform.Zenith :: R3dUniform.Horizon :: R3dUniform.Ground :: R3dUniform.Curve :: R3dUniform.EnvOn :: R3dUniform.EnvBoxOn :: R3dUniform.EnvBoxMin ::
+        R3dUniform.Zenith :: R3dUniform.Horizon :: R3dUniform.Ground :: R3dUniform.Curve :: R3dUniform.SkySunDir :: R3dUniform.SkySunDisk :: R3dUniform.SkySunGlow :: R3dUniform.EnvOn :: R3dUniform.EnvBoxOn :: R3dUniform.EnvBoxMin ::
         R3dUniform.EnvBoxMax :: R3dUniform.EnvBoxCenter :: R3dUniform.EnvMap :: R3dUniform.EnvLevels :: R3dUniform.EnvIntensity :: R3dUniform.EnvSrgb ::
         R3dUniform.DepthRange :: R3dUniform.DepthOut :: R3dUniform.Cutout :: R3dUniform.Time :: R3dUniform.WindWave :: R3dUniform.WindShape ::
         R3dUniform.NormalMap :: R3dUniform.NormalStrength :: R3dUniform.NormalFlip :: R3dUniform.NormalLevels :: R3dUniform.NormalLayerOffsets :: R3dUniform.NormalLayerParams ::
@@ -420,6 +424,9 @@ pub mod Render3d.Uniforms {
             case R3dUniform.Horizon         => (Ty.Vec3, scene("uHorizon"))
             case R3dUniform.Ground          => (Ty.Vec3, scene("uGround"))
             case R3dUniform.Curve           => (Ty.F32, scene("uCurve"))
+            case R3dUniform.SkySunDir       => (Ty.Vec4, scene("uSkySunDir"))
+            case R3dUniform.SkySunDisk      => (Ty.Vec4, scene("uSkySunDisk"))
+            case R3dUniform.SkySunGlow      => (Ty.Vec4, scene("uSkySunGlow"))
             case R3dUniform.EnvOn           => (Ty.I32, scene("uEnvOn"))
             case R3dUniform.EnvBoxOn        => (Ty.I32, scene("uEnvBoxOn"))
             case R3dUniform.EnvBoxMin       => (Ty.Vec3, scene("uEnvBoxMin"))

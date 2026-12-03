@@ -251,6 +251,65 @@ pub mod Render3dShaders {
         ShaderAst.function("r3d_windOffset", ShaderAst.Ty.Vec3, pl :: pw :: pc :: pt :: pv :: ps :: Nil,
             declH :: declK :: declP :: declS :: ret(vec3Of(mul(x(wave), amount), f("0.0"), mul(y(wave), amount))) :: Nil)
 
+    /// 波 1 本の (向きの x, 向きの z, 高さ a, とがり k × a, 位相) を名前 n の let で束ねる文と、その 5 つ（Scene3d.Internal.Wind.waveTermOf と同じ式）。
+    /// wave = (向きの x, 向きの z, amplitude, wavelength)・shape = (speed, choppiness, 頂点の色の R を重みにするか, 1)（Scene3d.Internal.Wind.waveValuesOf の並び）。
+    def waveTerm(n: String, row: { turn = Float64, length = Float64, steep = Float64 }, world: Expr[Vec3], time: Expr[Float], wave: Expr[Vec4], shape: Expr[Vec4]):
+        (List[ShaderAst.Statement], (Expr[Float], Expr[Float], Expr[Float], Expr[Float], Expr[Float])) =
+        let angle = row#turn * Num.pi() / 180.0;
+        let num = (v: Float64) -> f(Float64.toString(v));
+        let tau = num(Num.tau());
+        let (declDx, dx) = let_(n + "dx", sub(mul(x(wave), num(Num.cos(angle))), mul(y(wave), num(Num.sin(angle)))));
+        let (declDz, dz) = let_(n + "dz", add(mul(x(wave), num(Num.sin(angle))), mul(y(wave), num(Num.cos(angle)))));
+        let (declK, k) = let_(n + "k", ShaderAst.div(tau, mul(w(wave), num(row#length))));
+        let (declS, steep) = let_(n + "steep", mul(ShaderAst.div(mul(tau, z(wave)), w(wave)), num(row#steep)));
+        let (declP, phase) = let_(n + "phase", mul(k, paren(sub(add(mul(dx, x(world)), mul(dz, z(world))),
+                                                               mul(mul(ShaderAst.sqrt(ShaderAst.div(num(Scene3d.Internal.Wind.gravity()), k)), x(shape)), time)))));
+        (declDx :: declDz :: declK :: declS :: declP :: Nil, (dx, dz, ShaderAst.div(steep, k), steep, phase))
+
+    /// 揺れの重み mix(1, clamp(R, 0, 1), shape.z)（頂点の色の R を重みにするかを shape.z で選ぶ）。
+    def waveWeight(color: Expr[Vec3], shape: Expr[Vec4]): Expr[Float] = ShaderAst.mixS(f("1.0"), clamp(r(color), f("0.0"), f("1.0")), z(shape))
+
+    /// Gerstner 波で頂点を動かす量 r3d_waveOffset(world の位置, 頂点の色, 時刻, wave, shape)（CPU の描き手は Scene3d.Internal.Wind.waveOffsetOfValues と同じ式。4 本は waveRows の表から字を作る）。
+    // WhyNot: uniform を関数の中で読まない — windOffset と同じく、置き場が言語ごとに違う。
+    pub def waveOffset(): Definition =
+        let (pw, world) = param(Vec3.Vec3, "world");
+        let (pc, color) = param(Vec3.Vec3, "color");
+        let (pt, time) = param(Float.Float, "time");
+        let (pv, wave) = param(Vec4.Vec4, "wave");
+        let (ps, shape) = param(Vec4.Vec4, "shape");
+        let (declSum, sum) = var_("sum", vec3Of(f("0.0"), f("0.0"), f("0.0")));
+        let perRow = List.zipWithIndex(Scene3d.Internal.Wind.waveRows()) |> List.flatMap(entry -> {
+            let (i, row) = entry;
+            let (decls, (dx, dz, a, _, phase)) = waveTerm("w${i}", row, world, time, wave, shape);
+            let (declC, cs) = let_("w${i}cos", mul(a, ShaderAst.cos(phase)));
+            List.append(decls, declC :: assign(sum, add(sum, vec3Of(mul(mul(y(shape), dx), cs), mul(a, ShaderAst.sin(phase)), mul(mul(y(shape), dz), cs)))) :: Nil)
+        });
+        ShaderAst.function("r3d_waveOffset", ShaderAst.Ty.Vec3, pw :: pc :: pt :: pv :: ps :: Nil,
+            declSum :: List.append(perRow, ret(mulS(sum, waveWeight(color, shape))) :: Nil))
+
+    /// Gerstner 波の面の法線 r3d_waveNormal(world の位置, 頂点の色, 時刻, wave, shape)（長さ 1。CPU の描き手は Scene3d.Internal.Wind.waveNormalOfValues と同じ式）。
+    pub def waveNormal(): Definition =
+        let (pw, world) = param(Vec3.Vec3, "world");
+        let (pc, color) = param(Vec3.Vec3, "color");
+        let (pt, time) = param(Float.Float, "time");
+        let (pv, wave) = param(Vec4.Vec4, "wave");
+        let (ps, shape) = param(Vec4.Vec4, "shape");
+        let (declWeight, weight) = let_("weight", waveWeight(color, shape));
+        let (declT, tangent) = var_("tangent", vec3Of(f("1.0"), f("0.0"), f("0.0")));
+        let (declB, binormal) = var_("binormal", vec3Of(f("0.0"), f("0.0"), f("1.0")));
+        let perRow = List.zipWithIndex(Scene3d.Internal.Wind.waveRows()) |> List.flatMap(entry -> {
+            let (i, row) = entry;
+            let (decls, (dx, dz, _, steep, phase)) = waveTerm("w${i}", row, world, time, wave, shape);
+            let (declKs, ks) = let_("w${i}ks", mul(steep, weight));
+            let (declSn, sn) = let_("w${i}sin", mul(ShaderAst.sin(phase), y(shape)));
+            let (declCs, cs) = let_("w${i}cos", ShaderAst.cos(phase));
+            List.append(decls, declKs :: declSn :: declCs ::
+                assign(tangent, add(tangent, vec3Of(neg(mul(mul(mul(dx, dx), ks), sn)), mul(mul(dx, ks), cs), neg(mul(mul(mul(dx, dz), ks), sn))))) ::
+                assign(binormal, add(binormal, vec3Of(neg(mul(mul(mul(dx, dz), ks), sn)), mul(mul(dz, ks), cs), neg(mul(mul(mul(dz, dz), ks), sn))))) :: Nil)
+        });
+        ShaderAst.function("r3d_waveNormal", ShaderAst.Ty.Vec3, pw :: pc :: pt :: pv :: ps :: Nil,
+            declWeight :: declT :: declB :: List.append(perRow, ret(normalize(cross(binormal, tangent))) :: Nil))
+
     /// PS1 風の頂点を丸める式 r3d_vertexSnap(clip の位置)（CPU の描き手は SoftRaster3d.Psx.snapVertex）。
     /// x・y を描き先の左上を 0 とする画素へ写して格子の一番近い点へ丸め、clip へ戻す（z と w は変えない）。
     // WhyNot: w が 0 以下（目の後ろ）の頂点を丸めない — 画素へ写せず、GPU が手前の面で切る前の形を壊す。
@@ -511,6 +570,12 @@ pub mod Render3dShaders {
     /// 1 体ごとの画素の模様で残す割合（Scene3d.withDitherOpacity。1 で全部描く。1 体ごとの値の 31 番）。
     pub def ditherVarying(): ShaderAst.Varying = varyingOf("vDither", ShaderAst.Ty.F32, 9, ShaderAst.Interp.Flat)
 
+    /// 頂点シェーダーが world の頂点を動かした量（頂点を動かす版の頂点シェーダーだけが出す。ShaderDoc の PositionOffset）。
+    pub def offsetVarying(): ShaderAst.Varying = varyingOf("vOffset", ShaderAst.Ty.Vec3, 10, ShaderAst.Interp.Smooth)
+
+    /// WGSL の材質の部品が PositionOffset で読む、frag の main が置く値（GLSL の部品は varying の vOffset をそのまま読む）。
+    pub def offsetPrivate(): Definition = ShaderAst.privateVar("sg_offset", Vec3.Vec3, None, None, Some(ShaderAst.Lang.Wgsl))
+
     /// 描き先の左上を 0 とする画素 p の Bayer のしきい値 (表の値 + 0.5) / 16（Dither.bayer4）。
     pub def ditherThreshold(): Definition =
         let (pp, p) = param(IVec2.IVec2, "p");
@@ -566,7 +631,7 @@ pub mod Render3dShaders {
     /// uv つきで法線マップを当てる版か（uv の無い形は法線マップを読まない）。
     pub def isNormalMapped(surface: Render3d.ProgramKey.ProgramKind): Bool = surface#uv and surface#normalMap
 
-    /// 材質の frag が受ける varying（uv・2 本目の uv・タンジェントは使う版だけ）。
+    /// 材質の frag が受ける varying（uv・2 本目の uv・タンジェント・頂点を動かした量は使う版だけ）。
     pub def materialInputs(surface: Render3d.ProgramKey.ProgramKind): List[ShaderAst.Varying] =
         let psxUv = surface#uv and surface#variant#psx;
         (worldVarying() :: normalVarying() :: colorVarying() :: tintVarying() :: emissionIntensityVarying() :: Nil) :::
@@ -574,7 +639,8 @@ pub mod Render3dShaders {
         (if (surface#lightmap or surface#variant#bakedShadows) uv2Varying() :: Nil else Nil) :::
         (if (isNormalMapped(surface)) tangentVarying() :: Nil else Nil) :::
         (if (psxUv) uvAffineVarying() :: Nil else Nil) :::
-        (ditherVarying() :: Nil)
+        (ditherVarying() :: Nil) :::
+        (if (surface#wind) offsetVarying() :: Nil else Nil)
 
     /// 頂点の色のプログラムの frag が受ける varying。
     pub def litInputs(): List[ShaderAst.Varying] = worldVarying() :: normalVarying() :: colorVarying() :: tintVarying() :: ditherVarying() :: Nil
@@ -743,7 +809,10 @@ pub mod Render3dShaders {
                     ShaderAst.mixS(ShaderAst.varying(Vec2.Vec2, uvPerspectiveVarying()), ShaderAst.varying(Vec2.Vec2, uvAffineVarying()), w(psx())))
             else if (surface#uv) ShaderAst.varyingAsLocal(uvVarying())
             else ShaderAst.onlyIn(ShaderAst.Lang.Wgsl, fst(let_("vUv", vec2Of(f("0.0"), f("0.0")))) :: Nil);
-        named ::: uv :: Nil
+        let offset =
+            if (surface#wind) ShaderAst.onlyIn(ShaderAst.Lang.Wgsl, assign(ShaderAst.readGlobal(Vec3.Vec3, offsetPrivate()), ShaderAst.varying(Vec3.Vec3, offsetVarying())) :: Nil) :: Nil
+            else Nil;
+        named ::: uv :: offset
 
     /// 材質の部品の materialEval を呼び、albedo・emission（metallicRoughness なら metalRough も）を局所の値に置く文（GLSL は out の引数・WGSL は struct を返す）。
     /// metalRough の成分の数は ShaderGen.metalRoughWidth（materialOcclusion なら 3 = z が材質の AO）。

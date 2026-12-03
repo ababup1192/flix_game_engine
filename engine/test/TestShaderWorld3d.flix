@@ -27,7 +27,7 @@ mod TestShaderWorld3d {
 
     /// world の点 at・法線 n の画素（uv は (0, 0)・頂点の色は白）。
     def point(at: Vec3.Vec3, n: Vec3.Vec3): ShaderEval.SurfacePoint =
-        { world = at, normal = n, uv = { x = 0.0, y = 0.0 }, color = { r = 1.0, g = 1.0, b = 1.0 } }
+        { world = at, normal = n, uv = { x = 0.0, y = 0.0 }, color = { r = 1.0, g = 1.0, b = 1.0 }, offset = Vec3.zero() }
 
     /// 3D の画素 1 つの α（tex 無し・Param 無しで組み直す）。
     def alpha3(spec: ShaderDoc.Spec, at: Vec3.Vec3, n: Vec3.Vec3): Float64 =
@@ -364,4 +364,40 @@ mod TestShaderWorld3d {
     def testCompile2dTexKeepsPlainTexture(): Unit \ Assert =
         Assert.assertEq(expected = "outColor = vec4(vec3(0.5, 0.5, 0.5), texture(uTex0, vec2((vUv).x, mix((vUv).y, 1.0 - (vUv).y, uTexFlip0))).r);",
             ShaderGen.compileBody(alphaSpec(Field.Tex({ name = "a", chan = ShaderDoc.TexChan.R }))))
+
+    // ════════════════════════════════════════════════════════════════════
+    // PositionOffset（頂点シェーダーが動かした量）
+    // ════════════════════════════════════════════════════════════════════
+
+    def offsetY(): Field = Field.PositionOffset({ axis = Axis3.Y })
+
+    /// CPU は画素の入力の offset の成分を読む。
+    @Test
+    def testPositionOffsetReadsTheOffset(): Unit \ Assert =
+        let p = { offset = v3(0.0, 0.25, 0.0) | point(v3(1.0, 2.0, 3.0), up()) };
+        Assert.assertEq(expected = 0.25, alphaOf(ShaderEval.evalCompiled3(ShaderEval.compile(alphaSpec(offsetY()), Map.empty()), p, 0.0)))
+
+    /// GLSL の材質の部品は varying の vOffset を読む。
+    @Test
+    def testPositionOffsetGlslReadsVOffset(): Unit \ Assert =
+        Assert.assertTrue(String.contains(substr = "vOffset.y", ShaderGen.compile3d(alphaSpec(offsetY()), None, None, false)#functions))
+
+    /// 2D の面では 0 で読む。
+    @Test
+    def testPositionOffsetIsZeroOn2d(): Unit \ Assert =
+        Assert.assertEq(expected = 0.0, alphaOf(ShaderEval.evalCompiled(ShaderEval.compile(alphaSpec(offsetY()), Map.empty()), 0.5, 0.5, 0.0)))
+
+    /// JSON の positionOffset の葉は書いて読み直しても同じ。
+    @Test
+    def testPositionOffsetRoundTripsThroughJson(): Unit \ Assert =
+        let spec = alphaSpec(offsetY());
+        let back = ShaderJson.parse(ShaderJson.toJson(spec)) |> Result.map(s -> ShaderGen.hashMaterial(s, None, None)) |> Result.getWithDefault(0i64);
+        Assert.assertEq(expected = ShaderGen.hashMaterial(spec, None, None), back)
+
+    /// 材質が PositionOffset を読むかは、emission の中も見る。
+    @Test
+    def testReadsPositionOffsetLooksIntoEmission(): Unit \ Assert =
+        Assert.assertEq(expected = (false, true),
+            (ShaderDoc.readsPositionOffset(alphaSpec(Field.Const(1.0)), None, None),
+             ShaderDoc.readsPositionOffset(alphaSpec(Field.Const(1.0)), Some(Shade.Rgb({ r = offsetY(), g = Field.Const(0.0), b = Field.Const(0.0) })), None)))
 }

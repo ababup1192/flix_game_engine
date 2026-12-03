@@ -41,6 +41,7 @@ mod Render3d.Light {
         let eyeArray = Array.repeat(Static, 3, 0.0f32);
         fillVec3(eyeArray, 0, eye);
         let reflection = LightModel3d.reflectionSkyOf(scene);
+        let skySun = skySunUniformsOf(scene#sky);
         let reflectArray = (c: Color) -> { let a = Array.repeat(Static, 3, 0.0f32); fillVec3(a, 0, colorVec(c)); a };
         let environment = environmentUniforms(scene, environmentLevels);
         let sun = sunUniforms(scene);
@@ -54,9 +55,26 @@ mod Render3d.Light {
           fogOn = if (Option.isEmpty(env#fog)) 0 else 1, fogColor = fogColor, fogRange = fogRange, eye = eyeArray,
           reflectZenith = reflectArray(reflection#zenith), reflectHorizon = reflectArray(reflection#horizon), reflectGround = reflectArray(reflection#ground),
           reflectCurve = RenderUtil.f32(reflection#curve),
+          skySunDir = skySun#direction, skySunDisk = skySun#disk, skySunGlow = skySun#glow,
           envOn = environment#on, envBoxOn = environment#boxOn, envBoxMin = environment#boxMin, envBoxMax = environment#boxMax,
           envBoxCenter = environment#boxCenter, envLevels = environment#levels, envIntensity = environment#intensity,
           envSrgb = environmentSrgbOf(scene#environmentMap) }
+
+    /// 空の太陽の uniform（uSkySunDir = 太陽への向きと glowPower・uSkySunDisk = 円盤の色と innerCos・uSkySunGlow = にじみの色と outerCos。値は LightModel3d.skySunValuesOf）。
+    pub def skySunUniformsOf(sky: Option[Scene3d.Sky3d]): { direction = Array[Float32, Static], disk = Array[Float32, Static], glow = Array[Float32, Static] } \ IO =
+        let v = LightModel3d.skySunValuesOf(sky);
+        let four = (a: Float64, b: Float64, c: Float64, w: Float64) -> Array#{ RenderUtil.f32(a), RenderUtil.f32(b), RenderUtil.f32(c), RenderUtil.f32(w) } @ Static;
+        { direction = four(v#toSun#x, v#toSun#y, v#toSun#z, v#glowPower), disk = four(v#disk#r, v#disk#g, v#disk#b, v#innerCos),
+          glow = four(v#glow#r, v#glow#g, v#glow#b, v#outerCos) }
+
+    /// 空の太陽の 3 つの uniform を渡す（宣言していないプログラムは何も呼ばない。空と +sr の材質のプログラムが宣言する）。
+    pub def putSkySun(gl: GlContext, locs: UniformLocations, direction: Array[Float32, Static], disk: Array[Float32, Static], glow: Array[Float32, Static]): Unit \ IO =
+        if (not has(R3dUniform.SkySunDir, locs)) ()
+        else {
+            putChanged4f(gl, locs, R3dUniform.SkySunDir, direction);
+            putChanged4f(gl, locs, R3dUniform.SkySunDisk, disk);
+            putChanged4f(gl, locs, R3dUniform.SkySunGlow, glow)
+        }
 
     /// 環境マップの絵を sRGB から線形へ戻して読むなら 1（8bit の絵）・そのまま読むなら 0（half の絵）。環境マップが無ければ 1（読まれない）。
     pub def environmentSrgbOf(e: Option[Scene3d.EnvironmentMap]): Int32 =
@@ -161,6 +179,7 @@ mod Render3d.Light {
     def putReflection(gl: GlContext, locs: UniformLocations, d: LightData): Unit \ IO =
         if (not has(R3dUniform.Zenith, locs)) ()
         else {
+            putSkySun(gl, locs, d#skySunDir, d#skySunDisk, d#skySunGlow);
             putChanged3fv(gl, locs, R3dUniform.Zenith, d#reflectZenith);
             putChanged3fv(gl, locs, R3dUniform.Horizon, d#reflectHorizon);
             putChanged3fv(gl, locs, R3dUniform.Ground, d#reflectGround);

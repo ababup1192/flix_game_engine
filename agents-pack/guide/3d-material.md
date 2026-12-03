@@ -1,6 +1,6 @@
 ### 3D の材質・水・glb の絵
 summary: 3D の材質・水・デカール・glb の絵
-keywords: Material3d, glb, 法線マップ, 水, Decal3d, 透け, 草, 反射, texture-import, texture-fetch, Poly Haven, ambientCG, triplanar, 崖, 地形
+keywords: Material3d, glb, 法線マップ, 水, 海, 波, Gerstner, 泡, Decal3d, 透け, 草, 反射, texture-import, texture-fetch, Poly Haven, ambientCG, triplanar, 崖, 地形
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -20,6 +20,7 @@ keywords: Material3d, glb, 法線マップ, 水, Decal3d, 透け, 草, 反射, t
 | 3D の濡れた床・磨いた床・氷・水面に周り（柱・灯り）を映す | 材質に `Scene3d.withReflections(Scene3d.Reflections.ScreenSpace, m)` を `Scene3d.withMetallicRoughness` と一緒に付ける（不透明の写しの上で反射の線を辿る。当たらない所は環境マップ。roughness 0.3 超は辿らない・ScreenSpace の物どうしは映らない・画質 Low の PostStack の場面は環境マップへ戻す）。読み込みで 1 回作って持つ。鏡の場面を自分で描いて貼らない。engine の `docs/scene3d.md` の「濡れた床と水面の映り込み」 |
 | 3D の池・運河の板を水にする（底が透け、岸に泡が立ち、灯りと岸が映る） | 読み込みで 1 回 `Water3d.material(Water3d.loadOr("….water.json"))` を Resources に持ち、置いた物に `Scene3d.withMaterial` で付ける（値は Doc `*.water.json`・engine の `docs/water.schema.json`・場面の `time` を進める・staticGroup に入れてよい・影は落とさない）。水の Spec を手で組まない・毎コマ法線マップの絵を作らない・`Water3d.material` を毎コマ呼ばない |
 | 水の値（色・濁り・屈折・粗さ・泡）をコードで少し替える | `Water3d.material({ roughness = 0.1 \| Water3d.defaults() })`（全部の欄を書かない。吸収 `absorption` は線形の量で 1 m あたり） |
+| 海の板を波で揺らす（山に泡・空の太陽が映る） | Doc の `waves`（向き・波長・高さ・速さ・とがり。長さは m・高さ 0 で揺らさない）と `crestFoam` を書き、細かい格子の板に `Water3d.material` を付ける。空は `Scene3d.withSkySun(Scene3d.skySun(太陽の光の向き))`（円盤が水に映る）。頂点を手で動かさない・波の形を毎コマ作らない。浮かぶ物の高さは `Scene3d.waveOffsetAt`（コードで揺らすなら `Scene3d.withWaves`） |
 | 3D の煙・霧の板が床に刺さる線を柔らかくする | 材質の α に `ShaderDoc.Field.SceneDepthDifference({ vertical })`（奥の不透明な面までの距離）を `Smoothstep` に通して掛ける（Unity の Soft Particles と同じ）。奥が無い所は 1000 |
 | 3D の草・葉・吊るした植物・旗を風で揺らす（MultiMesh3d の草の板もそのまま） | 材質に `Scene3d.withWind({ strength = 幅, weight = Scene3d.WindWeight.Height(板の高さ) \| Scene3d.defaultWind() }, m)` と、場面の `time` を毎コマ進める（板は原点を根元に置く・塗り分けた glb は `WindWeight.VertexColorRed`・影は揺れない）。CPU で毎コマ頂点や world の行列を揺らして形・MultiMesh3d を作り直さない |
 | 3D のカメラと主役の間に入った木・柱・壁を透かす（スクリーンドア・近づいた物を消していく） | 置いた物に `Scene3d.withDitherOpacity(残す割合, i)`（0..1・画素の模様で捨てる・不透明のまま・影は残る・0 で色の pass に描かない・staticGroup の中の物は `withoutItems` で外して instances に置く）。そのコマだけ `withAlphaBlend(true, ..)` の材質に替えて透かさない（並びが崩れて batch も分かれる） |

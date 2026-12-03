@@ -16,6 +16,24 @@
         "list": "float"
       }
     },
+    "crestFoam": {
+      "default": 0,
+      "kind": "field",
+      "label": "波の頂の泡の濃さ（0 で出さない・波を揺らさない水には出ない）",
+      "max": 1,
+      "min": 0,
+      "order": 13,
+      "type": "float"
+    },
+    "crestStart": {
+      "default": 0.6,
+      "kind": "field",
+      "label": "泡が立つ高さ（amplitude に対する割合。この高さから上の山に泡が乗る）",
+      "max": 2,
+      "min": 0,
+      "order": 14,
+      "type": "float"
+    },
     "deepColor": {
       "default": [
         0.04,
@@ -167,6 +185,60 @@
       "min": 0.001,
       "order": 11,
       "type": "float"
+    },
+    "waves": {
+      "fields": {
+        "amplitude": {
+          "default": 0,
+          "label": "高さ（m・揺れの基準の高さ。4 本を足した山は約 2 倍まで。0 で揺らさない）",
+          "max": 100,
+          "min": 0,
+          "order": 3,
+          "type": "float"
+        },
+        "choppiness": {
+          "default": 1,
+          "label": "とがり（0 で縦にだけ動く丸い波・1 で山がとがる。1 を超えると山が折り返す）",
+          "max": 2,
+          "min": 0,
+          "order": 5,
+          "type": "float"
+        },
+        "direction": {
+          "default": {
+            "x": 1,
+            "y": 0.6
+          },
+          "label": "進む向き（[x, z]。一番長い波の進む向き・長さは使わない）",
+          "order": 1,
+          "type": "vec2"
+        },
+        "speed": {
+          "default": 1,
+          "label": "速さの倍率（1 で本物の深い海の波の速さ）",
+          "max": 100,
+          "min": 0,
+          "order": 4,
+          "type": "float"
+        },
+        "vertexColorWeight": {
+          "default": false,
+          "label": "頂点の色で弱める（真なら頂点の色の R（0..1）を揺れの重みにする。岸で波を消す）",
+          "order": 6,
+          "type": "bool"
+        },
+        "wavelength": {
+          "default": 18,
+          "label": "波長（m・一番長い波。一番短い波はこの 0.23 倍）",
+          "max": 10000,
+          "min": 0.01,
+          "order": 2,
+          "type": "float"
+        }
+      },
+      "kind": "record",
+      "label": "波（Gerstner 波。板の頂点を揺らし、法線も波から出す。amplitude が 0 なら揺らさない。板は細かい格子にする）",
+      "order": 12
     }
   },
   "version": 1

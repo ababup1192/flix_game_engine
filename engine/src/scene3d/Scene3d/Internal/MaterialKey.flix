@@ -25,7 +25,7 @@ pub mod Scene3d.Internal.MaterialKey {
         let normal = m#normalMap |> Option.map(n -> "${n#texture}*${n#strength}") |> Option.getWithDefault("-");
         let pbr = m#metallicRoughness |> Option.map(r -> "${r#metallic},${r#roughness},${r#texture}") |> Option.getWithDefault("-");
         // WhyNot: 風の無い材質に wind の欄を書かない — 欄を足す前の鍵の字を保つ。
-        let wind = Scene3d.windOfFields(m) |> Option.map(w -> "|wind=${Scene3d.Internal.Wind.valuesOf(w)}") |> Option.getWithDefault("");
+        let wind = if (Scene3d.Internal.Wind.isOffset(m)) "|wind=${Scene3d.Internal.Wind.uniformOf(m)}" else "";
         // WhyNot: 法線マップが流れない材質に flow の欄を書かない — 欄を足す前の鍵の字を保つ。
         let flow = if (Option.isEmpty(m#normalFlows)) "" else "|flow=${Scene3d.Internal.NormalLayers.keyOf(m)}";
         // WhyNot: デカールでない材質に decal の欄を書かない — 欄を足す前の鍵の字を保つ。

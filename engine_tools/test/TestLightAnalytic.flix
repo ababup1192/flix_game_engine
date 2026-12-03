@@ -58,6 +58,7 @@ mod SoftRaster3d.TestLightAnalytic {
         let (r, _, _) = SoftRaster3dLight.pbrAt(noLights(), noLights(), None, SoftRaster3d.PointShadows.allLit(), 0.0, 0.0, 0.0, 0.0, 1.0, 0.0,
                                                 albedo, albedo, albedo, light, light, light, 0.0, 1.0, 0.0,
                                                 0.0, 10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+                                                0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0,
                                                 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, e, e, e, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
         r
 

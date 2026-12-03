@@ -17,6 +17,7 @@
 //           {"kind":"sampler","filter":"linear","of":{..}}
 //           {"kind":"param","name":"focus"}（値は面を置く時に Render.withShaderParams で渡す）
 //           {"kind":"world","axis":"x"} / {"kind":"normal","axis":"y"}（3D の材質だけが値を持つ・2D の面では 0）
+//           {"kind":"positionOffset","axis":"y"}（頂点シェーダーが動かした量。動かさない材質と 2D の面では 0）
 //           {"kind":"vertexColor","chan":"r"}（3D の材質の頂点の色・2D の面では 1）
 //   色:     {"kind":"solid","color":<color>} / {"kind":"ramp","lo":<color>,"hi":<color>,"field":{..}} /
 //           {"kind":"rgb","r":{..},"g":{..},"b":{..}}
@@ -478,6 +479,8 @@ pub mod ShaderJson {
                 forM (axis <- parseAxis(m)) yield ShaderDoc.Field.RectSize({ axis = axis })
             case "world" =>
                 forM (axis <- parseAxis3(m)) yield ShaderDoc.Field.World({ axis = axis })
+            case "positionOffset" =>
+                forM (axis <- parseAxis3(m)) yield ShaderDoc.Field.PositionOffset({ axis = axis })
             case "normal" =>
                 forM (axis <- parseAxis3(m)) yield ShaderDoc.Field.Normal({ axis = axis })
             case "vertexColor" =>
@@ -877,6 +880,8 @@ pub mod ShaderJson {
                 JObject(Map#{ "kind" => JString("rectSize"), "axis" => JString(axisStr(rs#axis)) })
             case ShaderDoc.Field.World(w) =>
                 JObject(Map#{ "kind" => JString("world"), "axis" => JString(axis3Str(w#axis)) })
+            case ShaderDoc.Field.PositionOffset(po) =>
+                JObject(Map#{ "kind" => JString("positionOffset"), "axis" => JString(axis3Str(po#axis)) })
             case ShaderDoc.Field.Normal(n) =>
                 JObject(Map#{ "kind" => JString("normal"), "axis" => JString(axis3Str(n#axis)) })
             case ShaderDoc.Field.VertexColor(vc) =>

@@ -93,7 +93,7 @@
 | 影 | スポットは `shadow = Some({ mapSize, bias, pcfRadius, strength })`・太陽は `Scene3d.directionalShadow()` | 影を落とすのはスポット 1 本 + 太陽 1 つ。太陽の `bias` は world の m。ビルボードは既定で影を落とさず受けない（`Scene3d.withCastShadows` / `withReceiveShadows`・engine の `docs/scene3d.md` の「ビルボードの影」） |
 | ambient と hemisphere・toon | `environment = { ambient, hemisphere, toonSteps, fog, background }`（`Scene3d.Environment3d`） | `Scene3d.scene()` の ambient は白 |
 | かすみ | `fog = Some({ color, near, far })`（`Scene3d.DistanceFog`） | 空にはかすみが掛からない。地平の色とそろえると継ぎ目が消える |
-| 空 | `sky = Some(Scene3d.gradientSky(天頂, 地平, 地面))`・寄り方は `Scene3d.withSkyCurve` | 2D の面を下に置いて地平の高さを手で計算しない。`sky` があると `background` は使われない |
+| 空 | `sky = Some(Scene3d.gradientSky(天頂, 地平, 地面))`・寄り方は `Scene3d.withSkyCurve`・太陽は `Scene3d.withSkySun` | 2D の面を下に置いて地平の高さを手で計算しない。`sky` があると `background` は使われない |
 | 周りの景色を映す | `Scene3d.environmentMap(絵)` + `withEnvironmentIntensity` / `withEnvironmentBox` | 映るのは金属と粗さを持つ material だけ。室内は箱の補正を付ける |
 | ベイクした光 | `Scene3d.withLightmap({ intensity = .. \| Scene3d.lightmap(名前) }, instance)` | 骨なしの物だけ。lightmap の面に太陽の拡散は足されない（engine の `docs/lightmap.md`） |
 | 絵の板を 3D に立てる | `Scene3d.billboard(texture, sourceRect, position, size)` + `withAnchor` / `withBillboardTint` / `unlit` | 炎や光る物は `unlit`。影は既定で落とさず受けない（上の「影」の行） |
