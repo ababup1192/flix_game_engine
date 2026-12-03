@@ -147,6 +147,8 @@ func LoadZipBytes(b []byte) ([]File, error) {
 type Result struct {
 	Source   Source
 	Warnings []string
+	// Choices は同じ役の候補が複数あって決まった順で選んだ時の説明（1 行ずつ）。
+	Choices []string
 }
 
 // MaxSide は取り込める絵の辺の上限（4k）。超える物は AllowLarge で明示する。
@@ -229,6 +231,7 @@ func Import(files []File, o Options, meta Meta) (Result, error) {
 		}
 	}
 	res.Source = src
+	res.Choices = sel.Choices
 	if size >= 2048 {
 		mb := float64(size) * float64(size) * 4 * 4 / 3 * 3 / (1024 * 1024)
 		res.Warnings = append(res.Warnings, fmt.Sprintf("3 枚で GPU に約 %.0f MB（mip 込み）。project.json の scene3dTextureBudgetMB（既定 256）と並べて足りるか見る", mb))

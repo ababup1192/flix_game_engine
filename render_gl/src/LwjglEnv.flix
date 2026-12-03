@@ -9,6 +9,7 @@ mod LwjglEnv {
     /// noVsync: FLIX_GE_NO_VSYNC を置いた（値は問わない）。見える窓のまま垂直同期を待たない（60 fps より上の 1 コマの時間を測る）。
     /// muted: FLIX_GE_MUTE が空でも "0" でもない。全体の音量を 0 にする。
     /// frameStats: FLIX_GE_FRAME_STATS が空でない。1 コマの時間を数える（RenderFrameStats）。
+    /// fpsEverySecond: FLIX_GE_FPS_EVERY_SECOND が空でない。毎秒 1 行 `FPS <数>` を標準出力へ出す（RenderFrameStats）。
     /// frameShotDir: FLIX_GE_FRAME_SHOT のフォルダ（空なら無し）。swap の直前の絵を frame-N.png へ書く。
     /// splashShotPath: FLIX_GE_SPLASH_SHOT のパス（空なら無し）。起動画面を数枚書く。
     /// fixedDt: FLIX_GE_FIXED_DT の秒（空なら無し）。毎コマの dt を実時間の代わりにこの値にする（同じ操作で同じ絵になるかを確かめる用）。
@@ -22,6 +23,7 @@ mod LwjglEnv {
         noVsync = Bool,
         muted = Bool,
         frameStats = Bool,
+        fpsEverySecond = Bool,
         frameShotDir = Option[String],
         splashShotPath = Option[String],
         fixedDt = Option[Float64],
@@ -83,6 +85,7 @@ mod LwjglEnv {
           noVsync = Map.memberOf("FLIX_GE_NO_VSYNC", env),
           muted = filled("FLIX_GE_MUTE") |> Option.exists(value -> value != "0"),
           frameStats = Option.nonEmpty(filled("FLIX_GE_FRAME_STATS")),
+          fpsEverySecond = Option.nonEmpty(filled("FLIX_GE_FPS_EVERY_SECOND")),
           frameShotDir = filled("FLIX_GE_FRAME_SHOT"),
           splashShotPath = filled("FLIX_GE_SPLASH_SHOT"),
           fixedDt = filled("FLIX_GE_FIXED_DT") |> Option.flatMap(text -> Result.toOption(parseFixedDt(text))),

@@ -1,0 +1,14 @@
+-- Parse Error [E6629] ---- src/T.flix
+
+>> Expected <name> before 'run'.
+
+2 |   pub type alias R = { run = Int32, b = Int32 }
+                           ^^^
+                           Here
+
+Compilation failed with 1 error(s).
+
+Compilation failed with 1 error(s).
+全文: .test-logs/check.log
+処方箋: 'run' は Flix の予約語で、record の欄・変数・関数の名前に使えない（走る・実行。→ walkR / start / launch） (詳細は /compile-fix)
+[exit=0]

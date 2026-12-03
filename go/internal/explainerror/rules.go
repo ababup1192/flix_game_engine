@@ -38,6 +38,8 @@ type Rules struct {
 	Head           *regexp.Regexp
 	Lineno         *regexp.Regexp
 	Ansi           *regexp.Regexp
+	// Reserved は予約語 → 言い換え先の案（bin/lint-rules/flix-reserved.json の words）。無ければ空。
+	Reserved map[string]string
 }
 
 // LoadRules は規約データを読む。
@@ -100,5 +102,22 @@ func LoadRules(root string) (*Rules, error) {
 		}
 		*spec.dst = re
 	}
+	r.Reserved = loadReserved(root)
 	return r, nil
+}
+
+// loadReserved は flix-reserved.json の words を読む。
+// WhyNot: 読めなくても止めない — 予約語の言い直しが付かないだけで、ほかの処方箋は動く（検査そのものは flix-reserved が止める）。
+func loadReserved(root string) map[string]string {
+	data, err := os.ReadFile(filepath.Join(root, "bin", "lint-rules", "flix-reserved.json"))
+	if err != nil {
+		return nil
+	}
+	var f struct {
+		Words map[string]string `json:"words"`
+	}
+	if json.Unmarshal(data, &f) != nil {
+		return nil
+	}
+	return f.Words
 }

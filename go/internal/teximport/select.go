@@ -133,6 +133,8 @@ type Selection struct {
 	NormalNote string
 	// PackingNote は orm.png の詰め方（source.json に残す）。
 	PackingNote string
+	// Choices は同じ役の候補が複数あって決まった順で選んだ時の 1 行ずつ（何を選んだか）。
+	Choices []string
 	// Unmatched は使えそうでなかった（名前が当たらない）絵のファイル。
 	Unmatched []string
 }
@@ -172,26 +174,62 @@ type cand struct {
 
 func stemOf(name string) string { return strings.TrimSuffix(name, filepath.Ext(name)) }
 
-// bestOfStem は 1 つの茎で色々な形式（jpg と png）が並ぶ時に、役ごとの好みの形式を選ぶ。
-// 茎が複数残る時（解像度違いが混ざった zip など）は、絞らず Err で一覧を出す。
-func bestOf(role Role, cs []cand) (cand, error) {
-	stems := map[string]bool{}
-	for _, c := range cs {
-		stems[stemOf(c.name)] = true
-	}
-	if len(stems) > 1 {
-		var names []string
-		for _, c := range cs {
-			names = append(names, c.name)
+// resolutionOf は名前の中の大きさの語（1k・2k・4k）を数にする。無ければ 0。
+func resolutionOf(name string) int {
+	best := 0
+	for _, t := range tokensOf(name) {
+		if len(t) >= 2 && t[len(t)-1] == 'k' && isNumber(t[:len(t)-1]) {
+			n := 0
+			fmt.Sscanf(t[:len(t)-1], "%d", &n)
+			if n > best {
+				best = n
+			}
 		}
-		sort.Strings(names)
-		return cand{}, fmt.Errorf("%s の絵が複数ある（どれか 1 組に絞ってから渡す）: %s", role, strings.Join(names, ", "))
 	}
+	return best
+}
+
+// nameWords は大きさ・形式の語を除いた語の数。rough_ao より ao、col_01 より diffuse のように、
+// 語が少ない（飾りの無い）名前を同じ役の本命とみなす。
+func nameWords(name string) int {
+	t := tokensOf(name)
+	for len(t) > 0 && isSuffixNoise(t[len(t)-1]) {
+		t = t[:len(t)-1]
+	}
+	return len(t)
+}
+
+// bestOf は同じ役の候補から 1 枚を決まった順で選ぶ: 名前の語が少ない順 → 大きさが大きい順 → png 先 → 名前順。
+// 茎（拡張子を除いた名前）が複数あって選んだ時は、何を選んで何を捨てたかの 1 行を返す。
+func bestOf(role Role, cs []cand) (cand, string) {
 	sorted := append([]cand(nil), cs...)
 	sort.SliceStable(sorted, func(i, j int) bool {
-		return formatRank(role, extOf(sorted[i].name)) < formatRank(role, extOf(sorted[j].name))
+		a, b := sorted[i].name, sorted[j].name
+		if wa, wb := nameWords(a), nameWords(b); wa != wb {
+			return wa < wb
+		}
+		if ra, rb := resolutionOf(a), resolutionOf(b); ra != rb {
+			return ra > rb
+		}
+		if fa, fb := formatRank(role, extOf(a)), formatRank(role, extOf(b)); fa != fb {
+			return fa < fb
+		}
+		return a < b
 	})
-	return sorted[0], nil
+	chosen := sorted[0]
+	stems := map[string]bool{stemOf(chosen.name): true}
+	var others []string
+	for _, c := range sorted[1:] {
+		if !stems[stemOf(c.name)] {
+			stems[stemOf(c.name)] = true
+			others = append(others, c.name)
+		}
+	}
+	if len(others) == 0 {
+		return chosen, ""
+	}
+	return chosen, fmt.Sprintf("%s: %s を選んだ（ほかの候補: %s。名前の語が少ない順・大きさが大きい順・png 先で決めた）",
+		role, chosen.name, strings.Join(others, ", "))
 }
 
 var roleLabels = map[Role]string{
@@ -230,9 +268,9 @@ func Select(names []string) (Selection, error) {
 		if len(cs) == 0 {
 			return nil, nil
 		}
-		c, err := bestOf(role, cs)
-		if err != nil {
-			return nil, err
+		c, note := bestOf(role, cs)
+		if note != "" {
+			sel.Choices = append(sel.Choices, note)
 		}
 		return &Pick{role, c.name}, nil
 	}
@@ -241,9 +279,12 @@ func Select(names []string) (Selection, error) {
 	if err != nil {
 		return sel, err
 	}
-	normal, flip, note, err := pickNormal(byRole[RoleNormal])
+	normal, flip, note, choice, err := pickNormal(byRole[RoleNormal])
 	if err != nil {
 		return sel, err
+	}
+	if choice != "" {
+		sel.Choices = append(sel.Choices, choice)
 	}
 	arm, err := pick(RoleARM)
 	if err != nil {
@@ -316,7 +357,7 @@ func Select(names []string) (Selection, error) {
 }
 
 // pickNormal は GL 向き → 向きの印なし → DX 向き（緑を反転）の順に選ぶ。
-func pickNormal(cs []cand) (*Pick, bool, string, error) {
+func pickNormal(cs []cand) (*Pick, bool, string, string, error) {
 	for _, want := range []Flavor{FlavorGL, FlavorPlain, FlavorDX} {
 		var group []cand
 		for _, c := range cs {
@@ -327,19 +368,16 @@ func pickNormal(cs []cand) (*Pick, bool, string, error) {
 		if len(group) == 0 {
 			continue
 		}
-		c, err := bestOf(RoleNormal, group)
-		if err != nil {
-			return nil, false, "", err
-		}
+		c, choice := bestOf(RoleNormal, group)
 		p := &Pick{RoleNormal, c.name}
 		switch want {
 		case FlavorGL:
-			return p, false, "normal.png: GL 向き（OpenGL・glTF。緑が +Y）の絵をそのまま使った", nil
+			return p, false, "normal.png: GL 向き（OpenGL・glTF。緑が +Y）の絵をそのまま使った", choice, nil
 		case FlavorPlain:
-			return p, false, "normal.png: 向きの印が名前に無いので GL 向きとみなして使った（DX 向きなら nor_dx の名前にして取り直す）", nil
+			return p, false, "normal.png: 向きの印が名前に無いので GL 向きとみなして使った（DX 向きなら nor_dx の名前にして取り直す）", choice, nil
 		default:
-			return p, true, "normal.png: DX 向きの絵だけだったので緑を反転して GL 向き（OpenGL・glTF）にした", nil
+			return p, true, "normal.png: DX 向きの絵だけだったので緑を反転して GL 向き（OpenGL・glTF）にした", choice, nil
 		}
 	}
-	return nil, false, "", nil
+	return nil, false, "", "", nil
 }

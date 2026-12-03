@@ -59,6 +59,10 @@ func refactorTrees(root string) ([]refactorTree, []string) {
 		name := "bench/" + filepath.Base(dir)
 		trees = append(trees, refactorTree{Name: name, Root: dir, As: name + "/", EnginePrefix: prefix})
 	}
+	// engine_full だけの物（VideoOut・GpuShot・ShaderVariants）はルートの src に無い。engine_full の src は engine などの写しも持つので Own で src/full だけ取る。
+	if info, err := os.Stat(filepath.Join(root, "engine_full", "src", "full")); err == nil && info.IsDir() {
+		trees = append(trees, refactorTree{Name: "engine_full", Root: filepath.Join(root, "engine_full"), Own: "src/full/", As: "engine_full/src/full/"})
+	}
 	if _, err := os.Stat(filepath.Join(root, webTreeDir, "flix.toml")); err == nil {
 		trees = append(trees, refactorTree{Name: "engine_web", Root: filepath.Join(root, webTreeDir), Own: "src/engine_web/", As: "engine_web/src/"})
 	} else if _, err := os.Stat(filepath.Join(root, "engine_web", "src")); err == nil {

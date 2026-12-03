@@ -251,3 +251,29 @@ func TestHTTPGetterSendsGenericUserAgentOnly(t *testing.T) {
 		t.Errorf("User-Agent: %q", ua)
 	}
 }
+
+// AO と rough_ao・色違いの albedo を同梱する資産でも、決まった順で 1 枚ずつ選べる。
+func TestPolyHavenMultipleAOAndAlbedoCandidatesStillSelect(t *testing.T) {
+	n := &fakeNet{hits: map[string]int{}, bodies: map[string][]byte{
+		"https://api.polyhaven.com/files/multi": fixture(t, "files_multi.json"),
+		"https://api.polyhaven.com/info/multi":  fixture(t, "info_rock.json"),
+	}}
+	r, err := polyHaven{}.Plan(n.get, "multi", "1k")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range r.Files {
+		names = append(names, f.Name)
+	}
+	sel, err := teximport.Select(names)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := sel.PickOf(teximport.RoleAlbedo); p.Name != "Diffuse.png" {
+		t.Errorf("albedo: %s", p.Name)
+	}
+	if len(sel.Choices) == 0 {
+		t.Errorf("選んだ行が無い")
+	}
+}

@@ -26,6 +26,13 @@ mod TestLwjglEnv {
                         (readFlags(Map#{"FLIX_GE_HIDDEN" => "0", "FLIX_GE_MUTE" => "0", "FLIX_GE_FRAME_STATS" => "0"}),
                          readFlags(Map#{"FLIX_GE_HIDDEN" => "", "FLIX_GE_MUTE" => "1", "FLIX_GE_FRAME_STATS" => "1"})))
 
+    /// 毎秒の FPS の旗は空でない時だけ入り、FRAME_STATS とは別に読む。
+    @Test
+    def testFpsEverySecondFlagIsSeparateFromFrameStats(): Unit \ Assert =
+        let read = env -> { let s = LwjglEnv.fromMap(env); (s#fpsEverySecond, s#frameStats) };
+        Assert.assertEq(expected = ((true, false), (false, false), (false, true)),
+                        (read(Map#{"FLIX_GE_FPS_EVERY_SECOND" => "1"}), read(Map.empty()), read(Map#{"FLIX_GE_FRAME_STATS" => "1"})))
+
     /// 撮る口のパスと dt の秒はそのまま値になる。
     @Test
     def testPathsAndFixedDtAreRead(): Unit \ Assert =

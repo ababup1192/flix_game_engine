@@ -151,3 +151,17 @@ func TestLoadRulesAbortsWhenMissing(t *testing.T) {
 		t.Error("規約ファイルが無いのに緑で通った")
 	}
 }
+
+// Flix は予約語を record の欄に置いても「Expected <name> before 'run'」としか言わないので、予約語と言い直す。
+func TestPrescriptionNamesTheReservedWord(t *testing.T) {
+	for _, w := range []string{"run", "spawn", "select", "project", "eff"} {
+		text := "-- Parse Error [E6629] ---- src/T.flix\n\n>> Expected <name> before '" + w + "'.\n\n2 |   { " + w + " = Int32 }\n"
+		got := Prescribe(load(t), text)
+		if !strings.Contains(got, "'"+w+"' は Flix の予約語") {
+			t.Errorf("%s: got %q", w, got)
+		}
+	}
+	if got := Prescribe(load(t), ">> Expected <name> before 'banana'."); strings.Contains(got, "予約語") {
+		t.Errorf("予約語でない語に言い直しを付けない: %q", got)
+	}
+}
