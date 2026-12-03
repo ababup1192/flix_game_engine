@@ -134,7 +134,55 @@ func checkManifest(errOut *strings.Builder, root string, r *Rules) (int, error) 
 	if err != nil {
 		return 2, err
 	}
-	return bad | links | heads, nil
+	sizes, err := checkDocSizes(errOut, root, r)
+	if err != nil {
+		return 2, err
+	}
+	return bad | links | heads | sizes, nil
+}
+
+// checkDocSizes は核（AGENTS.core.md）と guide/ の 1 ファイルの大きさの上限を見る。早見表の行が 80 字を超える物は
+// 数だけ知らせる（止めない）。
+//
+// WhyNot: 行の長さで止めないのは、1 行に道具の名前と引数を 1 つにまとめるために長くなった行を、
+// 切って読みにくくするより、先に核と節の大きさを止める方が効くため（長い行は数を減らしていく側で直す）。
+func checkDocSizes(errOut *strings.Builder, root string, r *Rules) (int, error) {
+	if r.Limits == nil {
+		return 0, nil
+	}
+	core := pyJoin(root, r.CoreDoc)
+	bad := 0
+	if info, err := os.Stat(core); err == nil && r.Limits.CoreBytes > 0 && int(info.Size()) > r.Limits.CoreBytes {
+		fmt.Fprintf(errOut, "[sync-agents] NG: %s（核）が %d バイトで、上限 %d バイトを超えます（核へ行を足さず guide/ の節へ置く）\n", r.CoreDoc, info.Size(), r.Limits.CoreBytes)
+		bad = 1
+	}
+	guideDir := filepath.Join(filepath.Dir(core), agentdocs.GuideDir)
+	entries, _ := os.ReadDir(guideDir)
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil || e.IsDir() || r.Limits.GuideBytes <= 0 || int(info.Size()) <= r.Limits.GuideBytes {
+			continue
+		}
+		fmt.Fprintf(errOut, "[sync-agents] NG: agents-pack/%s/%s が %d バイトで、上限 %d バイトを超えます（節を分ける）\n", agentdocs.GuideDir, e.Name(), info.Size(), r.Limits.GuideBytes)
+		bad = 1
+	}
+	if doc, err := agentdocs.LoadCoreFile(core); err == nil {
+		long, longest := 0, 0
+		for _, sec := range doc.Sections {
+			for _, row := range sec.Rows {
+				if n := utf8.RuneCountInString(row); n > 80 {
+					long++
+					if n > longest {
+						longest = n
+					}
+				}
+			}
+		}
+		if long > 0 {
+			fmt.Fprintf(errOut, "[sync-agents] 注意: 早見表の行が 80 字を超える物が %d 本（最長 %d 字・知らせるだけで止めない）\n", long, longest)
+		}
+	}
+	return bad, nil
 }
 
 // checkTemplateHeads は templates/ のゲームごとに、そのゲームの分野と全部の 2 通りで AGENTS.md を組み、
@@ -144,12 +192,8 @@ func checkTemplateHeads(errOut *strings.Builder, root string, r *Rules) (int, er
 	if !pyIsDir(tdir) {
 		return 0, nil
 	}
-	coreText, err := readTextStrict(pyJoin(root, r.CoreDoc))
-	if err != nil {
-		return 0, err
-	}
-	if core, err := agentdocs.ParseCore(coreText); err != nil || len(core.Sections) == 0 {
-		fmt.Fprintf(errOut, "[sync-agents] NG: %s の早見表を節（### 共通 など）に分けられません: %v\n", r.CoreDoc, err)
+	if core, err := agentdocs.LoadCoreFile(pyJoin(root, r.CoreDoc)); err != nil || len(core.Sections) == 0 {
+		fmt.Fprintf(errOut, "[sync-agents] NG: %s の早見表を節（### 共通 など・guide/ の 1 ファイル 1 節）に分けられません: %v\n", r.CoreDoc, err)
 		return 1, nil
 	}
 	names, err := dirEntryNames(tdir)
@@ -163,7 +207,10 @@ func checkTemplateHeads(errOut *strings.Builder, root string, r *Rules) (int, er
 			continue
 		}
 		own := agentdocs.Choose(game, root)
-		for _, c := range []agentdocs.Choice{own, {All: true}} {
+		// 既定の形（index）・そのゲームの分野の形（topic）・前と同じ全部の形（full）の 3 通りで組む。
+		topic, full := own, own
+		topic.Mode, full.Mode = agentdocs.ModeTopic, agentdocs.ModeFull
+		for _, c := range []agentdocs.Choice{own, topic, full, {All: true}} {
 			d, err := buildAgentsDoc(root, r, game, "check", c)
 			if err != nil {
 				fmt.Fprintf(errOut, "[sync-agents] NG: templates/%s の AGENTS.md を組めません: %v\n", name, err)
@@ -173,6 +220,12 @@ func checkTemplateHeads(errOut *strings.Builder, root string, r *Rules) (int, er
 			if d.headEnd > CodexHeadBytes {
 				fmt.Fprintf(errOut, "[sync-agents] NG: templates/%s（分野 %s）の AGENTS.md の頭に必ず要る物が %d バイトで、Codex の読む %d バイトを超えます\n",
 					name, c.Label(), d.headEnd, CodexHeadBytes)
+				bad = 1
+			}
+			// 大きさの上限は既定の形（index）だけに掛ける（topic・full は前の形で、比べのために残してある）。
+			if c.Mode == agentdocs.ModeIndex && r.Limits != nil && r.Limits.AgentsMdBytes > 0 && len(d.text)-d.localBytes > r.Limits.AgentsMdBytes {
+				fmt.Fprintf(errOut, "[sync-agents] NG: templates/%s の AGENTS.md（既定の形・AGENTS.local.md を除く）が %d バイトで、上限 %d バイトを超えます（核を増やさず guide/ の節へ置く）\n",
+					name, len(d.text)-d.localBytes, r.Limits.AgentsMdBytes)
 				bad = 1
 			}
 		}
@@ -402,7 +455,9 @@ const CodexHeadBytes = 32768
 type agentsDoc struct {
 	text    string
 	headEnd int
-	choice  agentdocs.Choice
+	// localBytes はゲーム固有の部分（AGENTS.local.md）の大きさ。配る側が増やす分の上限からは除く。
+	localBytes int
+	choice     agentdocs.Choice
 }
 
 // buildAgentsMD は AGENTS.md の全文を組む。
@@ -414,6 +469,14 @@ func buildAgentsMD(root string, r *Rules, game, version string) (string, error) 
 // buildAgentsDoc は AGENTS.md を「頭に必ず要る物 → ゲーム固有の残り → 早見表の節」の並びで組む。
 // WhyNot: 早見表を頭に置かない — Codex は頭の 32 KiB で切るので、後ろに置いた画風とスキルの一覧が届かなかった。
 func buildAgentsDoc(root string, r *Rules, game, version string, choice agentdocs.Choice) (agentsDoc, error) {
+	core, err := agentdocs.LoadCoreFile(pyJoin(root, r.CoreDoc))
+	if err != nil {
+		return agentsDoc{}, err
+	}
+	// guide/ の無い古い engine は全部の節が AGENTS.core.md の中にあるので、前と同じ全部の形で組む。
+	if !core.Split {
+		choice.Mode = agentdocs.ModeFull
+	}
 	stamp := ""
 	if s := choice.Stamp(); s != "" {
 		stamp = " " + s + "."
@@ -423,14 +486,6 @@ func buildAgentsDoc(root string, r *Rules, game, version string, choice agentdoc
 			" 編集しないで。共通部は engine の agents-pack/AGENTS.core.md、"+
 			"ゲーム固有部は AGENTS.local.md を編集して再 sync -->", version, stamp),
 		"",
-	}
-	coreText, err := readTextStrict(pyJoin(root, r.CoreDoc))
-	if err != nil {
-		return agentsDoc{}, err
-	}
-	core, err := agentdocs.ParseCore(coreText)
-	if err != nil {
-		return agentsDoc{}, err
 	}
 	// WhyNot: TrimSuffix ではなく TrimRight なのは、末尾の改行を 1 つだけでなく
 	// 全部落とすため。
@@ -468,23 +523,51 @@ func buildAgentsDoc(root string, r *Rules, game, version string, choice agentdoc
 			text += "\n" + block + "\n"
 		}
 	}
-	return agentsDoc{text: text, headEnd: len(head), choice: choice}, nil
+	return agentsDoc{text: text, headEnd: len(head), choice: choice, localBytes: len(rest) + len(style)}, nil
 }
 
-// guideNote は早見表の引き方の節。外した節ごとに 1 行。
+// guideNote は早見表の引き方の節。外した節ごとに 1 行（index の形では全部の節の目次）。
 func guideNote(core agentdocs.CoreDoc, choice agentdocs.Choice) string {
 	lines := []string{"## 早見表の引き方（bin/fge guide）", ""}
-	if choice.All {
+	omitted := core.Omitted(choice)
+	switch {
+	case choice.Mode == agentdocs.ModeIndex:
+		lines = append(lines, "下の早見表は共通の核だけです。分野ごとの行は節に分けて engine に置いてあります。**文書を丸ごと読まず**、語で引く: "+
+			"`bin/fge guide <語>`（全部の節から語を含む行・語は空白で区切れる）・`bin/fge guide <節>`（節ごと）。")
+		lines = append(lines, fmt.Sprintf("このゲームの分野は %s（%s）。", choice.Label(), choiceSource(choice)))
+	case choice.All:
 		lines = append(lines, "下の早見表は全部の分野の節を載せています。長いので、読み切れない時は語で引く: `bin/fge guide <語>`（節ごとは `bin/fge guide <分野>`）。")
-	} else {
+	default:
 		lines = append(lines, fmt.Sprintf("このゲームの分野は %s（%s）。下の早見表は共通とこの分野の節だけです。", choice.Label(), choiceSource(choice)))
-		for _, s := range core.Omitted(choice) {
-			lines = append(lines, fmt.Sprintf("- %sの行（%d 行）は外しています: `bin/fge guide %s`", s.Heading, len(s.Rows), s.ID))
+	}
+	for _, s := range omitted {
+		if choice.Mode == agentdocs.ModeIndex {
+			lines = append(lines, tocLine(s, choice))
+			continue
 		}
+		lines = append(lines, fmt.Sprintf("- %sの行（%d 行）は外しています: `bin/fge guide %s`", s.Heading, len(s.Rows), s.ID))
+	}
+	if len(omitted) > 0 && choice.Mode != agentdocs.ModeIndex {
 		lines = append(lines, "語で全部の節から引く: `bin/fge guide <語>`。")
 	}
 	lines = append(lines, "分野を決める・変える: project.json の `agentDocs.topics`（例 `[\"3d\",\"web\"]`・全部は `[\"all\"]`）を直して `make sync-agents`。")
 	return strings.Join(lines, "\n")
+}
+
+// tocLine は節 1 つの目次の 1 行（summary が無ければ見出し）。そのゲームの分野の節には印を付ける。
+func tocLine(s agentdocs.CoreSection, choice agentdocs.Choice) string {
+	what := s.Summary
+	if what == "" {
+		what = s.Heading
+	}
+	line := fmt.Sprintf("- `bin/fge guide %s` — %s（%d 行）", s.ID, what, len(s.Rows))
+	if s.Keywords != "" {
+		line += "。語: " + s.Keywords
+	}
+	if !s.Always && !s.Split && choice.Has(s.Section.Owner()) {
+		line += "（このゲームの分野）"
+	}
+	return line
 }
 
 func choiceSource(c agentdocs.Choice) string {

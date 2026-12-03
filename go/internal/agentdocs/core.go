@@ -2,8 +2,14 @@ package agentdocs
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 )
+
+// GuideDir は早見表の節を 1 ファイル 1 節で置く所（AGENTS.core.md と同じフォルダの guide/）。
+const GuideDir = "guide"
 
 // TableHeading は早見表の見出し（この行より前が頭・後ろが早見表）。
 const TableHeading = "## やりたいこと → 道具"
@@ -13,6 +19,8 @@ type CoreDoc struct {
 	Head     string // 早見表の見出しより前（.flix の名前を探す表・判断の向き）
 	Intro    string // 早見表の見出しから最初の節の前まで
 	Sections []CoreSection
+	// Split は節が guide/ の 1 ファイル 1 節に分かれた engine か（無ければ全部の節が AGENTS.core.md の中にある古い形）。
+	Split bool
 }
 
 // CoreSection は早見表の節 1 つ（Body は `### ` の見出しの行から次の見出しの前まで）。
@@ -20,6 +28,9 @@ type CoreSection struct {
 	Section
 	Body string
 	Rows []string // 表の本文の行（`| やりたいこと |` の頭と `|---` を除く）
+	// Summary と Keywords は guide/ のファイルの頭の `summary:`・`keywords:` の行（目次の 1 行に使う）。
+	Summary  string
+	Keywords string
 }
 
 // ParseCore は AGENTS.core.md を分ける。節の名前が Sections に無い・節の外に表の行がある・同じ節が 2 回あれば誤り。
@@ -80,7 +91,7 @@ func ParseCore(text string) (CoreDoc, error) {
 			continue
 		}
 		body = append(body, l)
-		if strings.HasPrefix(l, "|") && !strings.HasPrefix(l, "| やりたいこと |") && !strings.HasPrefix(l, "|---") {
+		if isTableRow(l) {
 			cur.Rows = append(cur.Rows, l)
 		}
 	}
@@ -119,4 +130,104 @@ func (d CoreDoc) Omitted(c Choice) []CoreSection {
 		}
 	}
 	return out
+}
+
+// isTableRow は早見表の本文の行（見出しの行と区切りの行は除く）。
+func isTableRow(l string) bool {
+	return strings.HasPrefix(l, "|") && !strings.HasPrefix(l, "| やりたいこと |") && !strings.HasPrefix(l, "|---")
+}
+
+// ParseGuideSection は guide/<id>.md の 1 ファイルを節 1 つにする。
+// 形は `### <見出し>` の行 → 省略できる `summary:`・`keywords:` の行 → 空行 → 表。見出しは決まった一覧（Sections）にある物だけ。
+//
+// WhyNot: summary・keywords を本文（Body）に入れない。Body は guide <節> がそのまま出す物で、
+// 目次（AGENTS.md）の 1 行に使う字を毎回の出力へ混ぜないため。
+func ParseGuideSection(text, name string) (CoreSection, error) {
+	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
+	if len(lines) == 0 {
+		return CoreSection{}, fmt.Errorf("%s が空です", name)
+	}
+	h, ok := strings.CutPrefix(lines[0], "### ")
+	if !ok {
+		return CoreSection{}, fmt.Errorf("%s の 1 行目は `### <見出し>` にしてください: %q", name, lines[0])
+	}
+	var sec *Section
+	for i := range Sections {
+		if Sections[i].Heading == h {
+			sec = &Sections[i]
+		}
+	}
+	if sec == nil {
+		return CoreSection{}, fmt.Errorf("%s の見出し %q は決まった一覧（agentdocs.Sections）にありません", name, h)
+	}
+	if want := sec.ID + ".md"; want != name {
+		return CoreSection{}, fmt.Errorf("%s の見出し %q は %s に置く節です", name, h, want)
+	}
+	cs := CoreSection{Section: *sec}
+	body := []string{lines[0]}
+	for _, l := range lines[1:] {
+		switch {
+		case strings.HasPrefix(l, "summary: "):
+			cs.Summary = strings.TrimPrefix(l, "summary: ")
+		case strings.HasPrefix(l, "keywords: "):
+			cs.Keywords = strings.TrimPrefix(l, "keywords: ")
+		default:
+			body = append(body, l)
+			if isTableRow(l) {
+				cs.Rows = append(cs.Rows, l)
+			}
+		}
+	}
+	cs.Body = strings.TrimRight(strings.Join(body, "\n"), "\n")
+	return cs, nil
+}
+
+// LoadCoreFile は AGENTS.core.md と、同じフォルダの guide/*.md を読んで 1 つの CoreDoc にする。
+// guide/ が無ければ今までどおり AGENTS.core.md だけ（古い engine の形）。節は Sections の並びにそろえる。
+//
+// WhyNot: 読み手を両方の形に対応させるのは、全体の fge は新しくてもゲームの ENGINE は古い版を指すことがあり、
+// その版の agents-pack には guide/ が無いため。同じ節が両方にあれば誤り（片方が古いまま残った）。
+func LoadCoreFile(corePath string) (CoreDoc, error) {
+	text, err := os.ReadFile(corePath)
+	if err != nil {
+		return CoreDoc{}, err
+	}
+	doc, err := ParseCore(string(text))
+	if err != nil {
+		return doc, err
+	}
+	dir := filepath.Join(filepath.Dir(corePath), GuideDir)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return doc, nil
+	}
+	doc.Split = true
+	have := map[string]bool{}
+	for _, s := range doc.Sections {
+		have[s.ID] = true
+	}
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".md") {
+			continue
+		}
+		b, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return doc, err
+		}
+		sec, err := ParseGuideSection(string(b), e.Name())
+		if err != nil {
+			return doc, fmt.Errorf("agents-pack/%s/%v", GuideDir, err)
+		}
+		if have[sec.ID] {
+			return doc, fmt.Errorf("agents-pack/%s/%s.md の節 %q が AGENTS.core.md にもあります", GuideDir, sec.ID, sec.Heading)
+		}
+		have[sec.ID] = true
+		doc.Sections = append(doc.Sections, sec)
+	}
+	order := map[string]int{}
+	for i, s := range Sections {
+		order[s.ID] = i
+	}
+	sort.SliceStable(doc.Sections, func(i, j int) bool { return order[doc.Sections[i].ID] < order[doc.Sections[j].ID] })
+	return doc, nil
 }

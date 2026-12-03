@@ -398,40 +398,24 @@ func (c *checker) checkTemplates(problems *[]string, dist map[string]bool) error
 }
 
 func (c *checker) checkAgentsPack(problems *[]string, dist map[string]bool) error {
-	core := joinPath(joinPath(c.root, "agents-pack"), "AGENTS.core.md")
-	text, err := readText(core)
-	if err != nil {
-		return err
+	pack := joinPath(c.root, "agents-pack")
+	// 核（AGENTS.core.md）と、早見表の節を 1 ファイル 1 節で置く guide/ を同じに見る。
+	docs := []string{"AGENTS.core.md"}
+	for _, name := range pathlibGlob(joinPath(pack, "guide"), "*.md") {
+		docs = append(docs, "guide/"+name)
 	}
+	var all strings.Builder
+	for _, doc := range docs {
+		text, err := readText(joinPath(pack, doc))
+		if err != nil {
+			return err
+		}
+		all.WriteString(text)
+		all.WriteString("\n")
+		c.checkAgentsPackDoc(problems, dist, "agents-pack/"+doc, text)
+	}
+	text := all.String()
 	relCore := "agents-pack/AGENTS.core.md"
-	for _, rel := range c.extractPaths(text) {
-		switch {
-		case strings.HasPrefix(rel, "docs/"):
-			// 「engine リポの docs/...」の決まり。バンドル欠損の主犯だった参照。
-			if !c.existsIn(c.root, rel) {
-				*problems = append(*problems,
-					fmt.Sprintf("%s: %s が engine に実在しません", relCore, rel))
-			}
-		case strings.HasPrefix(rel, "bin/"):
-			switch {
-			case !c.existsIn(c.root, rel):
-				*problems = append(*problems,
-					fmt.Sprintf("%s: %s が engine に実在しません", relCore, rel))
-			case !dist[rel]:
-				*problems = append(*problems, fmt.Sprintf(
-					"%s: %s が sync-agents の配布リスト (cp 行) に"+
-						"見当たりません", relCore, rel))
-			}
-		}
-	}
-	// rules の決まり (.claude/rules/xxx.md) は agents-pack/rules が実体。
-	for _, sp := range c.rules.Rule.FindAll(text) {
-		name := c.rules.Rule.Group1(text, sp)
-		if !exists(joinPath(joinPath(joinPath(c.root, "agents-pack"), "rules"), name)) {
-			*problems = append(*problems, fmt.Sprintf(
-				"%s: .claude/rules/%s の実体が agents-pack/rules にありません", relCore, name))
-		}
-	}
 	// settings.json の決まりと、そのフックの実体。
 	settings := joinPath(joinPath(c.root, "agents-pack"), "settings.json")
 	if strings.Contains(text, ".claude/settings.json") && !exists(settings) {
@@ -457,6 +441,38 @@ func (c *checker) checkAgentsPack(problems *[]string, dist map[string]bool) erro
 		}
 	}
 	return nil
+}
+
+// checkAgentsPackDoc は配る早見表の文書 1 つ（核か guide/ の節）が指す docs/・bin/・rules の実体を見る。
+func (c *checker) checkAgentsPackDoc(problems *[]string, dist map[string]bool, rel, text string) {
+	for _, ref := range c.extractPaths(text) {
+		switch {
+		case strings.HasPrefix(ref, "docs/"):
+			// 「engine リポの docs/...」の決まり。バンドル欠損の主犯だった参照。
+			if !c.existsIn(c.root, ref) {
+				*problems = append(*problems,
+					fmt.Sprintf("%s: %s が engine に実在しません", rel, ref))
+			}
+		case strings.HasPrefix(ref, "bin/"):
+			switch {
+			case !c.existsIn(c.root, ref):
+				*problems = append(*problems,
+					fmt.Sprintf("%s: %s が engine に実在しません", rel, ref))
+			case !dist[ref]:
+				*problems = append(*problems, fmt.Sprintf(
+					"%s: %s が sync-agents の配布リスト (cp 行) に"+
+						"見当たりません", rel, ref))
+			}
+		}
+	}
+	// rules の決まり (.claude/rules/xxx.md) は agents-pack/rules が実体。
+	for _, sp := range c.rules.Rule.FindAll(text) {
+		name := c.rules.Rule.Group1(text, sp)
+		if !exists(joinPath(joinPath(joinPath(c.root, "agents-pack"), "rules"), name)) {
+			*problems = append(*problems, fmt.Sprintf(
+				"%s: .claude/rules/%s の実体が agents-pack/rules にありません", rel, name))
+		}
+	}
 }
 
 // checkShippedDocRefs は、ゲームへ配る文書（check-refs.json の shippedDocs）が名指す docs/*.md が

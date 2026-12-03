@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/ababup1192/flix_game_engine/go/internal/hooks"
 )
 
 // Runner はゲームの作業を起こす。
@@ -88,6 +90,12 @@ func (r *Runner) LintFlixlint(game string) error {
 	}
 	return r.step(game, []string{"lint-flixlint"}, "lint-flixlint")
 }
+
+// WarmIndex は宣言の索引（refactor show・search・outline が引く）を裏で作り始める。new-game の終わりに呼ぶ。
+//
+// WhyNot: 待たない。最初の refactor が 10 秒以上待つと、担当は cat・sed の丸読みへ戻るため、
+// 新しいゲームを渡す時には索引が出来ているようにしておく（作る所は hook-index-warm と同じ hooks.WarmIndex）。
+func (r *Runner) WarmIndex(game string) { hooks.WarmIndex(game) }
 
 // HasReferenceCheck はそのゲームで絵の比較を流せるか。
 func (r *Runner) HasReferenceCheck(game string) bool {

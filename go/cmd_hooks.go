@@ -8,6 +8,8 @@ package main
 // 2 は「stderr を Claude へ返す」の意味で、作業そのものは進む。
 
 import (
+	"bytes"
+	"io"
 	"os"
 	"strings"
 
@@ -36,18 +38,48 @@ func init() {
 	register("hook-session-diet", "廃止・何もしない (古い settings.json の呼び出しを壊さないため口だけ残す)", cmdHookSessionDiet)
 }
 
-// hookRoot はフックが規約データを探す根。
-// WhyNot: repoRoot() をそのまま使わないのは、ゲームのリポジトリで走るとき
-// バイナリの置き場ではなくエージェントが開いているリポジトリを見たいため。
-func hookRoot() string {
-	if v := os.Getenv("CLAUDE_PROJECT_DIR"); v != "" {
-		return v
+// hookCall は hook 1 回ぶんの入力。標準入力のペイロードを 1 回だけ読み、そこからゲームの根を決める。
+type hookCall struct {
+	root    string
+	in      io.Reader
+	payload hooks.Payload
+}
+
+// newHookCall はペイロードを読んでゲームの根を探す（hooks.GameRoot）。
+// WhyNot: repoRoot() をそのまま根にしないのは、ゲームのリポジトリで走るときバイナリの置き場ではなく
+// エージェントが作業しているゲームを見たいため。CLAUDE_PROJECT_DIR だけを信じないのは、ゲームの外
+// （ワークスペースなど）で始めたセッションの hook が、ゲームの作業に 1 本も効かなくなるため。
+// 標準入力が端末のときは読まない（手で打った時に入力待ちで固まらない）。
+func newHookCall() hookCall {
+	var data []byte
+	if info, err := os.Stdin.Stat(); err == nil && info.Mode()&os.ModeCharDevice == 0 {
+		data, _ = io.ReadAll(os.Stdin)
 	}
-	return repoRoot()
+	payload, _ := hooks.ReadPayload(bytes.NewReader(data))
+	return hookCall{
+		root:    hooks.GameRoot(payload, os.Getenv("CLAUDE_PROJECT_DIR"), repoRoot()),
+		in:      bytes.NewReader(data),
+		payload: payload,
+	}
+}
+
+// active はこの hook が働く場所か。ゲームの外（根が見つからない）なら false で、hook は何もしないで 0 を返す
+// （ゲームの外の作業を止めない）。働く時は「このセッションで hook が効いている」マーカーを置く
+// （bin/fge の道具の入口の知らせが読む）。
+func (c hookCall) active() bool {
+	if c.root == "" {
+		return false
+	}
+	hooks.MarkSeen(c.root, c.payload.SessionID())
+	return true
 }
 
 func cmdHookArtEdit(_, errOut *strings.Builder, _ []string, _ bool) int {
-	root := hookRoot()
+	c := newHookCall()
+	if !c.active() {
+		return 0
+	}
+	root := c.root
 	lints := map[string]hooks.Lint{
 		"view": func(o, e *strings.Builder, args []string) int {
 			code, err := view.Run(o, e, root, args)
@@ -69,44 +101,80 @@ func cmdHookArtEdit(_, errOut *strings.Builder, _ []string, _ bool) int {
 			return orAbort(e, code, err)
 		},
 	}
-	return hooks.RunArtEdit(errOut, root, os.Stdin, lints)
+	return hooks.RunArtEdit(errOut, root, c.in, lints)
 }
 
 func cmdHookFlixTouch(_, errOut *strings.Builder, _ []string, _ bool) int {
-	return hooks.RunFlixTouch(errOut, hookRoot(), os.Stdin)
+	c := newHookCall()
+	if !c.active() {
+		return 0
+	}
+	return hooks.RunFlixTouch(errOut, c.root, c.in)
 }
 
 func cmdHookFlixWork(_, errOut *strings.Builder, _ []string, _ bool) int {
-	return hooks.RunFlixWork(errOut, hookRoot(), os.Stdin)
+	c := newHookCall()
+	if !c.active() {
+		return 0
+	}
+	return hooks.RunFlixWork(errOut, c.root, c.in)
 }
 
 func cmdHookFlixEdit(_, errOut *strings.Builder, _ []string, _ bool) int {
-	return hooks.RunFlixEdit(errOut, hookRoot(), os.Stdin)
+	c := newHookCall()
+	if !c.active() {
+		return 0
+	}
+	return hooks.RunFlixEdit(errOut, c.root, c.in)
 }
 
 func cmdHookSessionDiet(_, errOut *strings.Builder, _ []string, _ bool) int {
-	return hooks.RunSessionDiet(errOut, hookRoot(), os.Stdin)
+	c := newHookCall()
+	if !c.active() {
+		return 0
+	}
+	return hooks.RunSessionDiet(errOut, c.root, c.in)
 }
 
 // WhyNot: 第 3 引数に repoRoot() を渡すのは、ゲームの hooks.json がまだ古く
 // assetGuard・readGuard の節が無いとき、バイナリと一緒に来た規約で門を開けたままにしないため。
 func cmdHookAssetGuard(_, errOut *strings.Builder, _ []string, _ bool) int {
-	return hooks.RunAssetGuard(errOut, hookRoot(), repoRoot(), os.Stdin)
+	c := newHookCall()
+	if !c.active() {
+		return 0
+	}
+	return hooks.RunAssetGuard(errOut, c.root, repoRoot(), c.in)
 }
 
 func cmdHookIndexWarm(_, _ *strings.Builder, _ []string, _ bool) int {
-	hooks.WarmIndex(hookRoot())
+	c := newHookCall()
+	if !c.active() {
+		return 0
+	}
+	hooks.WarmIndex(c.root)
 	return 0
 }
 
 func cmdHookSearchFirst(out, _ *strings.Builder, _ []string, _ bool) int {
-	return hooks.RunSearchFirst(out, hookRoot(), repoRoot(), os.Stdin)
+	c := newHookCall()
+	if !c.active() {
+		return 0
+	}
+	return hooks.RunSearchFirst(out, c.root, repoRoot(), c.in)
 }
 
 func cmdHookSearchNudge(out, _ *strings.Builder, _ []string, _ bool) int {
-	return hooks.RunSearchNudge(out, hookRoot(), repoRoot(), os.Stdin)
+	c := newHookCall()
+	if !c.active() {
+		return 0
+	}
+	return hooks.RunSearchNudge(out, c.root, repoRoot(), c.in)
 }
 
 func cmdHookReadGuard(_, errOut *strings.Builder, _ []string, _ bool) int {
-	return hooks.RunReadGuard(errOut, hookRoot(), repoRoot(), os.Stdin)
+	c := newHookCall()
+	if !c.active() {
+		return 0
+	}
+	return hooks.RunReadGuard(errOut, c.root, repoRoot(), c.in)
 }

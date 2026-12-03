@@ -304,6 +304,11 @@ func (l *Launcher) Check(vars map[string]string) int {
 	explain.Dir = l.Root
 	explain.Stdin, explain.Stdout, explain.Stderr = in, l.Stdout, l.Stderr
 	_ = explain.Run()
+	if code != 0 {
+		if tip := l.declTip(logPath); tip != "" {
+			fmt.Fprintln(l.Stdout, tip)
+		}
+	}
 	return code
 }
 

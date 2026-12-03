@@ -50,6 +50,7 @@
     "docs/backend-parity.md",
     "docs/migrations/*.md",
     "agents-pack/AGENTS.core.md",
+    "agents-pack/guide/*.md",
     "agents-pack/settings.json",
     "agents-pack/manifest.json",
     "agents-pack/codex-hooks.json",
