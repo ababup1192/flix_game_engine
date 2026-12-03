@@ -6,7 +6,8 @@
 pub mod ShaderJson.Internal.ExprHoist {
     use Util.Json.Json
     use Util.Json.Json.{JObject, JArray, JString}
-    use ShaderJson.Internal.ExprVocab.{fieldKeysOf, hoistsInto}
+    use ShaderJson.Internal.ExprVocab.{fieldKeysOf, shadeFieldKeysOf, hoistsInto}
+    use ShaderJson.Internal.ExprJson.{kindOf, objectOf, mapObject}
 
     /// 番号を振った部分木: 元の JSON・番号・節の数・括り出せない物（blur・texSize）を含むか・kind・場の子。
     enum ANode {
@@ -15,11 +16,6 @@ pub mod ShaderJson.Internal.ExprHoist {
 
     /// 括り出しの下限の節の数（葉と小さな部分木は括り出さない）。
     def minNodes(): Int32 = 4
-
-    def kindOf(m: Map[String, Json]): String = match Map.get("kind", m) {
-        case Some(JString(k)) => k
-        case _                => ""
-    }
 
     // ── 番号を振る ───────────────────────────────────────────
 
@@ -44,10 +40,7 @@ pub mod ShaderJson.Internal.ExprHoist {
             (ANode.ANode(other, id, 1, false, "", Nil), table1)
     }
 
-    def isObject(j: Option[Json]): Bool = match j {
-        case Some(JObject(_)) => true
-        case _                => false
-    }
+    def isObject(j: Option[Json]): Bool = j |> Option.flatMap(objectOf) |> Option.nonEmpty
 
     def intern(key: String, table: Map[String, Int32]): (Int32, Map[String, Int32]) = match Map.get(key, table) {
         case Some(id) => (id, table)
@@ -183,18 +176,15 @@ pub mod ShaderJson.Internal.ExprHoist {
         (eligible(a) and isUserBefore(user, rootIdx, idOf(a))) or List.foldLeft((b, kc) -> b or containsUserBefore(user, rootIdx, snd(kc)), false, hoistableKids(a))
 
     /// out の場の欄（色の場と alpha）を "shade.field" のような道で並べる。
-    def outFieldsOf(top: Map[String, Json]): List[(String, Json)] = match Map.get("out", top) {
-        case Some(JObject(out)) =>
-            let shadeFields = match Map.get("shade", out) {
-                case Some(JObject(sm)) =>
-                    let keys = if (kindOf(sm) == "rgb") "r" :: "g" :: "b" :: Nil else "field" :: Nil;
-                    List.filterMap(k -> Option.map(j -> ("shade.${k}", j), Map.get(k, sm)), keys)
-                case _ => Nil
-            };
-            let alpha = Map.get("alpha", out) |> Option.map(j -> ("alpha", j)) |> Option.toList;
-            List.append(shadeFields, alpha)
-        case _ => Nil
-    }
+    def outFieldsOf(top: Map[String, Json]): List[(String, Json)] =
+        Map.get("out", top) |> Option.flatMap(objectOf) |> Option.map(outFields) |> Option.getWithDefault(Nil)
+
+    def outFields(out: Map[String, Json]): List[(String, Json)] =
+        let alpha = Map.get("alpha", out) |> Option.map(j -> ("alpha", j)) |> Option.toList;
+        List.append(Map.get("shade", out) |> Option.flatMap(objectOf) |> Option.map(shadeFields) |> Option.getWithDefault(Nil), alpha)
+
+    def shadeFields(sm: Map[String, Json]): List[(String, Json)] =
+        List.filterMap(k -> Option.map(j -> ("shade.${k}", j), Map.get(k, sm)), shadeFieldKeysOf(kindOf(sm)))
 
     def withOutFields(fields: List[(String, Json)], out: Json): Json = match out {
         case JObject(m) => JObject(List.foldLeft((acc, pj) -> setOutField(fst(pj), snd(pj), acc), m, fields))
@@ -205,10 +195,7 @@ pub mod ShaderJson.Internal.ExprHoist {
         if (path == "alpha") Map.insert("alpha", j, out)
         else {
             let key = String.drop(6, path);
-            Map.adjust(s -> match s {
-                case JObject(sm) => JObject(Map.insert(key, j, sm))
-                case other       => other
-            }, "shade", out)
+            Map.adjust(mapObject(sm -> Map.insert(key, j, sm)), "shade", out)
         }
 
 }

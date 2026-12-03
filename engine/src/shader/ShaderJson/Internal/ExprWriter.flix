@@ -6,23 +6,25 @@ pub mod ShaderJson.Internal.ExprWriter {
     use Util.Json.Json
     use Util.Json.Json.{JObject, JArray, JNumber, JString, JBool}
     use ShaderJson.Internal.ExprVocab.{PKind, paramsOf, leafKindOf, funcOf, unaryFuncOf}
+    use ShaderJson.Internal.ExprJson.{objectOf, arrayOf, pairOf, stringOf, pairJson, insertSome}
 
     /// 式の字と、その強さ（1 = + -・2 = * /・3 = 前置きの -・4 = それ以上分けない）。
     type alias Text = (String, Int32)
 
     /// 木の文書を式の文書へ。_s数字 の shared は使う所へ埋め戻して書く。
-    pub def writeDoc(doc: Json): Result[String, Json] = match ShaderJson.Internal.ExprCanon.inlineGenerated(doc) {
-        case JObject(top) =>
-            forM (
-                shared <- writeShared(Map.get("shared", top));
-                out    <- writeOut(Map.get("out", top))
-            ) yield {
-                let top1 = Map.insert("version", (Util.Json.parse("2") |> Result.getWithDefault(Util.Json.Json.JNull)), top);
-                let top2 = match shared { case Some(s) => Map.insert("shared", s, top1) case None => top1 };
-                JObject(Map.insert("out", out, top2))
-            }
-        case _ => Err("ShaderDoc は JSON の物（{..}）")
-    }
+    pub def writeDoc(doc: Json): Result[String, Json] =
+        objectOf(ShaderJson.Internal.ExprCanon.inlineGenerated(doc))
+            |> Option.toOk("ShaderDoc は JSON の物（{..}）")
+            |> Result.flatMap(writeTop)
+
+    def writeTop(top: Map[String, Json]): Result[String, Json] =
+        forM (
+            shared <- writeShared(Map.get("shared", top));
+            out    <- writeOut(Map.get("out", top))
+        ) yield {
+            let version = Util.Json.parse("2") |> Result.getWithDefault(Util.Json.Json.JNull);
+            JObject(top |> Map.insert("version", version) |> insertSome("shared", shared) |> Map.insert("out", out))
+        }
 
     def writeShared(shared: Option[Json]): Result[String, Option[Json]] = match shared {
         case None => Ok(None)
@@ -30,14 +32,10 @@ pub mod ShaderJson.Internal.ExprWriter {
         case Some(_) => Err("shared は [[名前, 場], ..]")
     }
 
-    def writeBinding(item: Json): Result[String, Json] = match item {
-        case JArray(v) if Vector.length(v) == 2 => match Vector.get(0, v) {
-            case JString(n) =>
-                forM (_ <- checkRefName(n); f <- fieldSlot(Vector.get(1, v))) yield JArray(Vector#{ JString(n), f })
-            case _ => Err("shared の名前は字")
-        }
-        case _ => Err("shared の 1 つは [名前, 場]")
-    }
+    def writeBinding(item: Json): Result[String, Json] =
+        pairOf(item) |> Option.toOk("shared の 1 つは [名前, 場]") |> Result.flatMap(p ->
+            stringOf(fst(p)) |> Option.toOk("shared の名前は字") |> Result.flatMap(n ->
+                forM (_ <- checkRefName(n); f <- fieldSlot(snd(p))) yield pairJson(JString(n), f)))
 
     def writeOut(out: Option[Json]): Result[String, Json] = match out {
         case Some(JObject(m)) =>
@@ -61,10 +59,7 @@ pub mod ShaderJson.Internal.ExprWriter {
 
     def traverseFrom(f: a -> Result[String, b], xs: List[a], acc: List[b]): Result[String, List[b]] = match xs {
         case Nil       => Ok(List.reverse(acc))
-        case x :: rest => match f(x) {
-            case Ok(y)  => traverseFrom(f, rest, y :: acc)
-            case Err(e) => Err(e)
-        }
+        case x :: rest => f(x) |> Result.flatMap(y -> traverseFrom(f, rest, y :: acc))
     }
 
     def checkRefName(n: String): Result[String, Unit] =
@@ -237,9 +232,14 @@ pub mod ShaderJson.Internal.ExprWriter {
         case PKind.OptField(_)     => writeField(j) |> Result.map(fst)
         case PKind.MaybeField      => writeField(j) |> Result.map(fst)
         case PKind.AlwaysField(_)  => writeField(j) |> Result.map(fst)
-        case PKind.ReqChoice(_)    => match j { case JString(s) => Ok(quote(s)) case _ => Err("選ぶ欄に字でない物") }
-        case PKind.AlwaysBool(_)   => match j { case JBool(b) => Ok(if (b) "true" else "false") case _ => Err("真偽の欄に真偽でない物") }
+        case PKind.ReqChoice(_)    => stringOf(j) |> Option.map(quote) |> Option.toOk("選ぶ欄に字でない物")
+        case PKind.AlwaysBool(_)   => boolText(j)
         case _                     => numText(j)
+    }
+
+    def boolText(j: Json): Result[String, String] = match j {
+        case JBool(b) => Ok(if (b) "true" else "false")
+        case _        => Err("真偽の欄に真偽でない物")
     }
 
     def vecText(j: Json): Result[String, String] = match j {
@@ -280,10 +280,7 @@ pub mod ShaderJson.Internal.ExprWriter {
     /// 外から順に変換を集める（逆順に積んで最後に戻す）。返すのは (変換の列, 鎖の先)。
     def collectLinks(j: Json, atAllowed: Bool, acc: List[Map[String, Json]]): (List[Map[String, Json]], Json) = match j {
         case JObject(m) if isChainLink(kindOf(m)) or (atAllowed and kindOf(m) == "at") =>
-            match Map.get("of", m) {
-                case Some(next) => collectLinks(next, false, m :: acc)
-                case None       => (List.reverse(acc), j)
-            }
+            Map.get("of", m) |> Option.map(next -> collectLinks(next, false, m :: acc)) |> Option.getWithDefault((List.reverse(acc), j))
         case _ => (List.reverse(acc), j)
     }
 
@@ -312,51 +309,50 @@ pub mod ShaderJson.Internal.ExprWriter {
     }
 
     /// 座標を読む葉を座標 p で書く。
-    def writeLeaf(leaf: Json, p: Text): Result[String, Text] = match leaf {
-        case JObject(m) => match kindOf(m) {
-            case "uv"    => Ok((if (fst(p) == "uv") "uv.${axisXy(m)}" else "${atom(p, 4)}.${axisXy(m)}", 4))
-            case "tex"   =>
-                let args = if (fst(p) == "uv") quote(strOf("name", m)) else "${quote(strOf("name", m))}, ${fst(p)}";
-                Ok(("tex(${args}).${chanOf(m)}", 4))
-            case "hash2" =>
-                params("hash2", m) |> Result.map(ps -> ("hash2(${String.intercalate(", ", fst(p) :: ps)}).${if (strOf("comp", m) == "v") "y" else "x"}", 4))
-            case kind if Option.isEmpty(leafKindOf(funcOf(kind))) => Err("kind '${kind}' は式で書けない")
-            case kind    => params(kind, m) |> Result.map(ps -> ("${funcOf(kind)}(${String.intercalate(", ", fst(p) :: ps)})", 4))
-        }
-        case _ => Err("葉が JSON の物でない")
+    def writeLeaf(leaf: Json, p: Text): Result[String, Text] =
+        objectOf(leaf) |> Option.toOk("葉が JSON の物でない") |> Result.flatMap(m -> leafText(m, p))
+
+    def leafText(m: Map[String, Json], p: Text): Result[String, Text] = match kindOf(m) {
+        case "uv"    => Ok((if (fst(p) == "uv") "uv.${axisXy(m)}" else "${atom(p, 4)}.${axisXy(m)}", 4))
+        case "tex"   =>
+            let args = if (fst(p) == "uv") quote(strOf("name", m)) else "${quote(strOf("name", m))}, ${fst(p)}";
+            Ok(("tex(${args}).${chanOf(m)}", 4))
+        case "hash2" =>
+            params("hash2", m) |> Result.map(ps -> ("hash2(${String.intercalate(", ", fst(p) :: ps)}).${if (strOf("comp", m) == "v") "y" else "x"}", 4))
+        case kind if Option.isEmpty(leafKindOf(funcOf(kind))) => Err("kind '${kind}' は式で書けない")
+        case kind    => params(kind, m) |> Result.map(ps -> ("${funcOf(kind)}(${String.intercalate(", ", fst(p) :: ps)})", 4))
     }
 
     // ── 色 ───────────────────────────────────────────────
 
-    pub def writeShade(shade: Json): Result[String, String] = match shade {
-        case JObject(m) => match kindOf(m) {
-            case "solid"    => child("color", m) |> Result.flatMap(solidText)
-            case "ramp"     =>
-                forM (lo <- child("lo", m) |> Result.flatMap(colorText); hi <- child("hi", m) |> Result.flatMap(colorText);
-                      f <- child("field", m) |> Result.flatMap(writeField)) yield "mix(${lo}, ${hi}, ${fst(f)})"
-            case "gradient" =>
-                forM (stops <- child("stops", m) |> Result.flatMap(stopsText); f <- child("field", m) |> Result.flatMap(writeField))
-                    yield "gradient(${fst(f)}, [${stops}])"
-            case "cosine"   =>
-                forM (a <- child("a", m) |> Result.flatMap(colorText); b <- child("b", m) |> Result.flatMap(colorText);
-                      c <- child("c", m) |> Result.flatMap(colorText); d <- child("d", m) |> Result.flatMap(colorText);
-                      f <- child("field", m) |> Result.flatMap(writeField)) yield "cosine(${fst(f)}, ${a}, ${b}, ${c}, ${d})"
-            case "rgb"      =>
-                forM (r <- child("r", m) |> Result.flatMap(writeField); g <- child("g", m) |> Result.flatMap(writeField);
-                      b <- child("b", m) |> Result.flatMap(writeField)) yield "rgb(${fst(r)}, ${fst(g)}, ${fst(b)})"
-            case other      => Err("shade の kind '${other}' は式で書けない")
-        }
-        case _ => Err("shade は {\"kind\": ..} の物")
+    pub def writeShade(shade: Json): Result[String, String] =
+        objectOf(shade) |> Option.toOk("shade は {\"kind\": ..} の物") |> Result.flatMap(shadeText)
+
+    def shadeText(m: Map[String, Json]): Result[String, String] = match kindOf(m) {
+        case "solid"    => child("color", m) |> Result.flatMap(solidText)
+        case "ramp"     =>
+            forM (lo <- child("lo", m) |> Result.flatMap(colorText); hi <- child("hi", m) |> Result.flatMap(colorText);
+                  f <- child("field", m) |> Result.flatMap(writeField)) yield "mix(${lo}, ${hi}, ${fst(f)})"
+        case "gradient" =>
+            forM (stops <- child("stops", m) |> Result.flatMap(stopsText); f <- child("field", m) |> Result.flatMap(writeField))
+                yield "gradient(${fst(f)}, [${stops}])"
+        case "cosine"   =>
+            forM (a <- child("a", m) |> Result.flatMap(colorText); b <- child("b", m) |> Result.flatMap(colorText);
+                  c <- child("c", m) |> Result.flatMap(colorText); d <- child("d", m) |> Result.flatMap(colorText);
+                  f <- child("field", m) |> Result.flatMap(writeField)) yield "cosine(${fst(f)}, ${a}, ${b}, ${c}, ${d})"
+        case "rgb"      =>
+            forM (r <- child("r", m) |> Result.flatMap(writeField); g <- child("g", m) |> Result.flatMap(writeField);
+                  b <- child("b", m) |> Result.flatMap(writeField)) yield "rgb(${fst(r)}, ${fst(g)}, ${fst(b)})"
+        case other      => Err("shade の kind '${other}' は式で書けない")
     }
 
-    def stopsText(j: Json): Result[String, String] = match j {
-        case JArray(v) => traverse(s -> match s {
-            case JArray(pc) if Vector.length(pc) == 2 =>
-                forM (p <- numText(Vector.get(0, pc)); c <- colorText(Vector.get(1, pc))) yield "${p}: ${c}"
-            case _ => Err("gradient の区切りは [位置, 色]")
-        }, Vector.toList(v)) |> Result.map(String.intercalate(", "))
-        case _ => Err("gradient の stops は列")
-    }
+    def stopsText(j: Json): Result[String, String] =
+        arrayOf(j) |> Option.toOk("gradient の stops は列") |> Result.flatMap(v ->
+            traverse(stopText, Vector.toList(v)) |> Result.map(String.intercalate(", ")))
+
+    def stopText(s: Json): Result[String, String] =
+        pairOf(s) |> Option.toOk("gradient の区切りは [位置, 色]") |> Result.flatMap(pc ->
+            forM (p <- numText(fst(pc)); c <- colorText(snd(pc))) yield "${p}: ${c}")
 
     /// 色の定数の字（"#rrggbb"・"@名前" のまま・{r,g,b} は 8 bit に丸まれば #rrggbb、丸まらなければ rgb(..)）。
     def colorText(c: Json): Result[String, String] = match ShaderJson.Internal.ExprCanon.normalizeColor(c) {

@@ -71,14 +71,22 @@ pub mod ShaderJson.Internal.ExprColor {
 
     /// 色の定数を取る欄の値（#rrggbb・@名前・色の properties・数がみな定数の rgb(..)）。
     pub def colorConst(ctx: Ctx, what: String, e: Expr): Result[ExprError, Json] =
-        lower(ctx, e) |> Result.flatMap(v -> match v {
-            case Val.VColor(CVal.CConst(j))      => Ok(j)
-            case Val.VColor(CVal.CChan(r, g, b)) => match (constValue(r), constValue(g), constValue(b)) {
-                case (Some(jr), Some(jg), Some(jb)) => Ok(JObject(Map#{ "r" => jr, "g" => jg, "b" => jb }))
-                case _                              => fail(e, "${what} は色の定数（#rrggbb・@名前・rgb(数, 数, 数)）")
-            }
-            case _ => fail(e, "${what} は色の定数（#rrggbb・@名前・rgb(数, 数, 数)）")
-        })
+        lower(ctx, e) |> Result.flatMap(v ->
+            constColorOf(v) |> Option.toOk({ pos = ShaderJson.Internal.ExprParser.posOf(e), msg = "${what} は色の定数（#rrggbb・@名前・rgb(数, 数, 数)）" }))
+
+    def constColorOf(v: Val): Option[Json] = match v {
+        case Val.VColor(CVal.CConst(j))      => Some(j)
+        case Val.VColor(CVal.CChan(r, g, b)) => constChannels(r, g, b)
+        case _                               => None
+    }
+
+    /// 3 本がみな定数の場なら {r,g,b}。
+    def constChannels(r: Json, g: Json, b: Json): Option[Json] =
+        forM (
+            jr <- constValue(r);
+            jg <- constValue(g);
+            jb <- constValue(b)
+        ) yield JObject(Map#{ "r" => jr, "g" => jg, "b" => jb })
 
     def constValue(j: Json): Option[Json] = match j {
         case JObject(m) if Map.get("kind", m) == Some(JString("const")) => Map.get("value", m)
