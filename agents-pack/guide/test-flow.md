@@ -1,6 +1,6 @@
 ### テスト・flow・記録と再生・セーブ
 summary: テスト・flow・記録と再生・セーブの互換
-keywords: PropertyTest, traceFrame, e2e, flow, withStarts, withShots, SaveFormat, LogCapture, FIXED_DT, DocSpec, DocField, Doc
+keywords: PropertyTest, traceFrame, e2e, flow, withStarts, withShots, SaveFormat, LogCapture, FIXED_DT, DocSpec, DocField, Doc, 動画, writeFlow, flowTake
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -20,3 +20,4 @@ keywords: PropertyTest, traceFrame, e2e, flow, withStarts, withShots, SaveFormat
 | Doc（JSON）の欄を足す・新しい Doc を作る（読む・schema・既定値・範囲を 1 か所に） | `DocSpec.make` に `DocField.float` / `int` / `bool` / `hex` / `rgb` / `vec2` / `choice` を 1 欄 1 行・読むのは `DocSpec.loadOr`・テストは `DocSpec.checkFiles` に 1 行（`JsonCodec.*Or` を並べない・schema は手で書かず `DocSpec.writeSchemas` を project.json の tasks から） |
 | 出した版のセーブが新しい版でも読めるかをテストで確かめる | `test/save-samples/*.json` + `SaveFormat.checkSamples(フォルダ, 読み関数, 形式)` が `Nil`（決まりの全文は engine の `docs/save-compat.md`） |
 | 知らせ（`Log.warnThen` など）を出す経路をテストで通す・知らせの文面を確かめる | `let (value, lines) = LogCapture.capture(() -> 式)`（stderr に出るとテストの実行器が FAIL にする。テストで System.setErr を自分で差し替えない） |
+| e2e の flow の `mark in_<名前>` / `out_<名前>` の区間を動画にする（区間の切り出し・間引き・印の組の確かめを自前で書かない） | `VideoOut.writeFlow(settings, video, app, flowPath)`（音を混ぜる・Pass を使う画面は `VideoOut.flowTake` で区間のフレームと間引いた World を受けて `writeFramesWithPasses`。手本 retro3d-horror-starter・rpg-starter の `<ゲーム>/src/render/VideoRender.flix`）。flow を `walk` で書けば、動画は歩けた証拠になる |

@@ -9,10 +9,7 @@
 // 環境変数: VIDEO_FPS（既定 30。60 を割り切る数）・VIDEO_FLOW（手順）・VIDEO_OUT（debug/video/<名前>）・
 //           VIDEO_X264（mp4 を書く ffmpeg の旗）・FGE_GPU / FGE_VIDEO_PAINT / FFMPEG（VideoOut.settingsOf）
 mod VideoRender {
-    use fge::{App, Color, Flow, FontAtlas, HeadlessFont, HeadlessLoad, HeadlessRender, PostStack, Render, Resources, Sort, VideoOut}
-
-    import java.io.File
-    import java.nio.file.{Files, Paths}
+    use fge::{App, Color, FontAtlas, HeadlessFont, HeadlessLoad, HeadlessRender, PostStack, Render, Resources, VideoOut}
 
     /// App の w（描く元と World の組）。
     type alias AppState = Resources.With[Res.Res, World.World]
@@ -39,55 +36,17 @@ mod VideoRender {
         let settings = VideoOut.settingsOf(env);
         let fps = Map.get("VIDEO_FPS", env) |> Option.flatMap(Int32.fromString)
             |> Option.filter(n -> n > 0 and Int32.modulo(playFps(), n) == 0) |> Option.getWithDefault(30);
-        let design = { x = World.width(), y = World.height() };
         let app = run { Game.app(HeadlessLoad.handle(Controls.loadDocs)) } with Fs.FileRead.runWithIO;
-        let fresh = run { App.freshWorld(app, design) } with Fs.FileRead.runWithIO;
         let take = takeOf(env);
-        discard (new File(take#outDir)).mkdirs();
-        match playFlow(app, fresh, take#flow, Files.readString(Paths.get(take#flow))) {
+        match VideoOut.flowTake(app, { x = World.width(), y = World.height() }, take#flow, fps) {
             case Err(why) =>
                 println("[video] ${why}");
                 1
-            case Ok(outcome) => writeOutcome(settings, env, fps, take, outcome)
-        }
-
-    /// 手順（flow の文）を読んで、まっさらな World から流す。読めない・途中で止まった時は、その訳の 1 行。
-    def playFlow(app: App.App[AppState, {}], fresh: AppState, flowPath: String, text: String): Result[String, Flow.Outcome[AppState]] \ IO =
-        Flow.Parse.parseText(Flow.vocabOf(app, fresh), flowPath, text)
-            |> Result.mapErr(problems -> "手順を読めない\n" + Flow.Parse.problemsText(problems))
-            |> Result.flatMap(script -> {
-                let played = run {
-                    Flow.play(app, { design = { x = World.width(), y = World.height() }, limit = 100000 }, script, { world = fresh, state = App.freshStepState() })
-                } with Fs.FileRead.runWithIO;
-                played |> Result.mapErr(failure -> "手順が ${failure#at#number} 行目で止まった: ${failure#why}（${failure#at#text}）/ ${failure#seen}")
-            })
-
-    def writeOutcome(settings: VideoOut.Settings, env: Map[String, String], fps: Int32, take: Take, outcome: Flow.Outcome[AppState]): Int32 \ IO =
-        match segmentsOf(outcome#marks) {
-            case Err(why) =>
-                println("[video] ${take#flow} の mark: ${why}");
-                1
-            case Ok(segments) =>
-                let shown = segments |> List.flatMap(seg -> outcome#frames |> List.drop(fst(seg)) |> List.take(snd(seg) - fst(seg)));
-                let stride = playFps() / fps;
-                let painted = shown |> List.zipWithIndex |> List.filter(p -> Int32.modulo(fst(p), stride) == 0)
-                    |> List.map(p -> snd(p)#step#after);
-                println("[video] ${Int32.toString(List.length(segments))} 区間・${Int32.toString(List.length(painted))} コマを撮る（${Int32.toString(List.length(painted) / fps)} 秒・${Int32.toString(fps)} fps）");
-                writeVideo(settings, encoderOf(env, fps, take), fps, take#outDir, painted);
+            case Ok(cut) =>
+                println("[video] ${Int32.toString(cut#segments)} 区間・${Int32.toString(List.length(cut#painted))} コマを撮る（${Int32.toString(List.length(cut#painted) / fps)} 秒・${Int32.toString(fps)} fps）");
+                writeVideo(settings, encoderOf(env, fps, take), fps, take#outDir, cut#painted);
                 0
         }
-
-    /// mark の in_<名前> / out_<名前> の組を、始まりのフレームの順に (始まり, 終わり) で並べる。対の無い印・逆向きの組は Err。
-    def segmentsOf(marks: Map[String, Int32]): Result[String, List[(Int32, Int32)]] =
-        let names = Map.keysOf(marks) |> Set.toList;
-        let ins = names |> List.filterMap(n -> String.stripPrefix(substr = "in_", n));
-        let outs = List.toSet(names |> List.filterMap(n -> String.stripPrefix(substr = "out_", n)));
-        let lonely = ins |> List.filter(n -> not Set.memberOf(n, outs));
-        let pairs = ins |> List.map(n -> (Map.getWithDefault("in_${n}", 0, marks), Map.getWithDefault("out_${n}", 0, marks)));
-        if (not List.isEmpty(lonely)) Err("out_ の無い in_ ${List.join(", ", lonely)}")
-        else if (List.isEmpty(pairs)) Err("in_<名前> と out_<名前> の組が 1 つも無い")
-        else if (List.exists(p -> snd(p) <= fst(p), pairs)) Err("終わりが始まりより前の組がある")
-        else Ok(Sort.sortStableBy(fst, pairs))
 
     /// GPU の道で debug/video/<名前>.mp4 を直に書く ffmpeg の旗（VIDEO_X264 は Makefile と同じ字を受ける）。
     def encoderOf(env: Map[String, String], fps: Int32, take: Take): VideoOut.Encoder =

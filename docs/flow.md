@@ -82,10 +82,12 @@ drive reader until scene=end max 120   名前付きの操作に任せて問い�
 mark cleared                   ここのフレームに名前を付ける（動画の切り出しの印）
 run open_menu.flow             別の flow の手をここへ入れる（同じフォルダ・8 段まで）
 saveload                       ここでセーブ → 読み直した World で続ける（表の saveRoundTrip。Doc を読み直す reload とは別）
+walk house_door max 20         一人称の体を場所へ歩かせる（表の walker。max は書かなければ 30 秒）
+face tv                        向きだけ場所へ合わせる（歩かない）
 ```
 
-手の語は閉じた一覧（`start tap hold release wait until expect drive mark run saveload` と設定の `fps ready`、記録が書く `reload request close rewind`）。`saveload` は「セーブの読み直しの門」の節。
-問いは `名前`（真偽）・`!問い`・`問い&問い`・`名前=文字`・`名前<数`（`< <= = >= > !=`）・`fp=指紋`。
+手の語は閉じた一覧（`start tap hold release wait until expect drive mark run saveload walk face` と設定の `fps ready`、記録が書く `reload request close rewind`）。`saveload` は「セーブの読み直しの門」の節、`walk`・`face` は下の「歩き試し」。
+問いは `名前`（真偽）・`!問い`・`問い&問い`・`名前=文字`・`名前<数`（`< <= = >= > !=`）・`fp=指紋`・`near=場所`（walker を宣言したゲームだけ）。
 
 **ゲームが出す表（`App.withFlow`）:**
 
@@ -98,6 +100,7 @@ saveload                       ここでセーブ → 読み直した World で�
 | `replies` | `Option[w -> Int64]`（返事の通し番号。既定は見ない） | 押して**離したフレームの後**（固定刻みで持ち越した押した瞬間が残っていればそれが消化されるまで）に番号が進まなければ、押した行の番号つきで失敗 |
 | `options` | `List[(名前, 値の候補)]` | ヘッダの設定（動画の見た目など。値は実行器の外のゲームが読む） |
 | `saveRoundTrip` | `Option[{ save, load, unsaved }]`（既定は None） | `saveload` の行でセーブ → 読み直す（下の「セーブの読み直しの門」） |
+| `walker` | `Option[Flow.Walker[w]]`（既定は None） | `walk`・`face` の行と問い `near`（下の「歩き試し」） |
 
 **決めたこと:**
 - 自動の待ち（`ready` を宣言したゲーム）があるので、手順に「押せるまで待つ行」を書かない。スパイクで home_to_board の 11 行が 5 行になった。
@@ -125,6 +128,38 @@ saveload                       ここでセーブ → 読み直した World で�
   `POST /flow`（本文か `?path=`）は新しく作った World から流して結果の表を返す（`?apply=1` で最後の World へ差し替える）。ビルドせずに手順を回す口。
   ゲームのループの中で流すので 1 回 36,000 フレーム（60fps で 10 分）まで。
 - リモートの `POST /perf?path=<flow>` は flow を決まった刻みで流した World の列を、実機の GL で 1 コマずつ塗って測り、ヒッチの記録と同じ判定で `hitch.md` を書く（`/step` は塗らない。更新は前もって流し終えているので、測るのは塗る側だけ）。engine の `docs/performance.md` の 11 節。
+
+### 歩き試し（walk・face・near）
+
+一人称の 3D のゲームで「ここからあそこへ歩けるか」を、秒を逆算した `hold forward 4.2` の並び（推測航法）でなく場所の名前で書く。
+
+```
+start place at=stairs1_foot yaw=180   始まりはゲームの登録簿（場所から立たせる始まりはゲームが足す）
+walk landing1_a                       向きを合わせて前へ歩く。着けば次の行
+walk floor2_top max 20
+expect near=floor2_top
+face tv                               向きだけ（撮る前の画角）
+```
+
+- **表の `walker`**: `{ pose = w -> Flow.Pose, places = w -> Map[String, Flow.Place], forward = 前の役, turn = Flow.Turn.Keys(左の役, 右の役) }`。
+  `Pose = { feet, facing, onFloor }`（facing は水平の前の向き。yaw の数の約束はゲームごとに違うので向きで渡す）・`Place = { at, radius }`。
+  右 = +Z を向いて +X の方へ回る向き。歩かせるのは**ゲームの役のキー**なので、プレイヤーと同じ移動（当たり・段差・坂・重力）を通り、`walk` が通れば実機でも歩ける。
+- **場所の出どころは `*.places.json` の Doc**（手本は retro3d-horror-starter の `assets/school.places.json`・`PlacesDoc`）。保存即反映の表に載せる。
+- **着いた**: 水平の距離が radius 以内かつ高さの差が 1 m 以内。毎フレーム今の姿勢を読み直し、向きの差が 20° を超える間は前を離してその場で回る。
+- **止まる**（その行で失敗）: 詰まった（前を押して 1 秒で 0.1 m も近づかない）・落ちた（床を離れて 1.5 秒か、始まりと行き先の低い方より 2 m 下）・
+  真上か真下に来たが高さが違う・max（書かなければ 30 秒。`until` と違い必須にしない — 詰まりと落ちで先に止まる）。
+  失敗の 1 行: `walk landing1_a: 詰まった（5.33 秒・残り 6.04 m・足元 (-14.48, 0.0, -2.76)・向きの差 0.74°）`。
+  道は探さない。曲がる所は場所を 1 つ足して `walk` を 2 行にする（詰まった知らせが足す所を言う）。
+- 着いた `walk` は `Outcome#notes` に `walk landing1_a 3.78 秒・道のり 5.42 m・上った高さ +1.68 m` を残す（`make flow` の `note` の行）。
+- 歩き終えたら何も押していない（次の行へ押しっぱなしを持ち越さない）。`walk`・`face` の前は `tap` と同じく `ready` の自動の待ちを通り、返事の確かめはしない。
+- 問い `near` = 足元が入っている場所のうち一番近い物の名前（無ければ `-`）。`fp`・`world` と同じく予約の名前。
+- `bin/fge flow check` は場所の名前と `near=` の値を語彙（`e2e/vocab.json` の `walker`・`places`）で確かめ、walker を宣言していないゲームの `walk` を止める。
+  walker を宣言したゲームで長さつきの `hold` が 3 行続くと `walk` を勧める `note` を出す（止めない）。
+- 決定性: 歩かせ方は World だけから決まる純粋な計算。記録（`latest.flow`）は今まで通り生のフレームを書く（`walk` の行は記録に出ない）。
+  `walk` を書かない flow は 1 フレームも変わらない。
+- 動画: `VideoOut.writeFlow`（区間を撮る口。音や Pass を足す時は `VideoOut.flowTake` で区間を受ける）に `walk` で書いた flow を渡すと、撮ったコマはプレイヤーの移動で歩いた World そのもの。
+  `walk` が詰まれば動画を書かずにその行の 1 行で止まる。
+- 向きを look（マウスの動き）で変えるゲーム（`Turn.Look`（予定））と、詰まった理由（段差の高さ・坂の角）を言う口はまだ無い。
 
 ## 4 記録
 

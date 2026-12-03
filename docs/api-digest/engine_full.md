@@ -1,4 +1,4 @@
-<!-- engine v0.126.0 / 生成: 2026-12-03 -->
+<!-- engine v0.126.0 / 生成: 2026-12-04 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_full
@@ -48,3 +48,9 @@
   `pub def writeFrames(settings: Settings, video: Video[w], worlds: List[w]): Painter \ IO`
 - writeFrames の、本編より先に Pass を描く形。passes = 字のアトラスの引き口 → World → Pass の計画（実機の App.withPassPlan と同じ物を渡す）。
   `pub def writeFramesWithPasses(settings: Settings, video: Video[w], passes: (String -> FontAtlas) -> w -> Render.PassPlan, worlds: List[w]): Painter \ IO`
+- flow を流して撮る区間。played = mark in_<名前> から out_<名前> までのフレーム（区間を始まりの順につないだ物・60 fps のまま。音を混ぜる元）・
+  `pub type alias FlowTake[w] = { played = List[Flow.Played[w]], painted = List[w], segments = Int32 }`
+- flow（e2e と同じ実行器・同じ始まり）を新しく作った World から流し、mark in_<名前> / out_<名前> の区間を切り出して fps に間引く。
+  `pub def flowTake(app: App.App[w, ef], design: Vec2.Vec2, flowPath: String, fps: Int32): Result[String, FlowTake[w]] \ ef + IO`
+- flow を流して mark の区間を撮る（flowTake → writeFrames）。design は video#soft#design、間引く速さは video#fps。
+  `pub def writeFlow(settings: Settings, video: Video[w], app: App.App[w, ef], flowPath: String): Result[String, Painter] \ ef + IO`

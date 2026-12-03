@@ -1330,7 +1330,15 @@
 - act の引数は (drive の始まりか最後の Tap・Restart から待った秒, いまの World)。
   `pub type alias DriveRow[w] = { name = String, doc = String, act = (Float64, w) -> DriveAct }`
 - ゲームが出す表。ready と replies を宣言しないゲームは、自動の待ちと返事の確かめをしない。
-  `pub type alias Table[w] = { roles = w -> InputMap.Table[String], probes = List[ProbeRow[w]], drives = List[DriveRow[w]], ready = Option[w -> Ready], replies = Option[w -> Int64], options = List[(String, List[String])], saveRoundTrip = Option[SaveRoundTrip[w]] }`
+  `pub type alias Table[w] = { roles = w -> InputMap.Table[String], probes = List[ProbeRow[w]], drives = List[DriveRow[w]], ready = Option[w -> Ready], replies = Option[w -> Int64], options = List[(String, List[String])], saveRoundTrip = Option[SaveRoundTrip[w]], walker = Option[Walker[w]] }`
+- 一人称の体の今の様子。feet = 足元・facing = 水平の前の向き（y は見ない）・onFloor = 床に立っている。
+  `pub type alias Pose = { feet = Vec3.Vec3, facing = Vec3.Vec3, onFloor = Bool }`
+- 歩いて行く先。at = 立つ点・radius = 着いたとみなす水平の半径（m）。
+  `pub type alias Place = { at = Vec3.Vec3, radius = Float64 }`
+- 向きの変え方。Keys(左の役, 右の役) = 押している間一定の速さで回るゲーム。右 = +Z を向いて +X の方へ回る向き。
+  `pub enum Turn with Eq, ToString { case Keys(String, String) }`
+- walk・face で歩かせる体。pose と places は World から読む（places は Doc から読めば保存即反映）。
+  `pub type alias Walker[w] = { pose = w -> Pose, places = w -> Map[String, Place], forward = String, turn = Turn }`
 - セーブの書き出しと読み直し（docs/flow.md の「セーブの読み直しの門」）。実機と同じ書き方・読み方を渡す。
   `pub type alias SaveRoundTrip[w] = { save = w -> Option[String], load = (String, w) -> Result[String, w], unsaved = List[String] }`
 - saveload の行の扱い: Reload = 読み直す（make flow の 2 本目）・Skip = World を替えない（make flow の 1 本目と、ほかの流し手）。
@@ -1341,7 +1349,7 @@
   `pub def rolesOf(name: a -> String, table: InputMap.Table[a]): InputMap.Table[String]`
 - `pub enum Kind with Eq, ToString { case Num case Text case Flag }`
 - 名前の一覧。roles は World から読むので、語彙は World を 1 つ決めて作る（ふつうは新しく作った初期の World）。
-  `pub type alias Vocab = { roles = List[String], probes = List[(String, Kind, String)], drives = List[(String, String)], starts = List[(String, String, Map[String, String])], options = List[(String, List[String])], keys = List[String], ready = Bool, replies = Bool, fingerprint = Bool, saveLoad = Bool }`
+  `pub type alias Vocab = { roles = List[String], probes = List[(String, Kind, String)], drives = List[(String, String)], starts = List[(String, String, Map[String, String])], options = List[(String, List[String])], keys = List[String], ready = Bool, replies = Bool, fingerprint = Bool, saveLoad = Bool, walker = Bool, places = List[String] }`
 - 手の語（閉じた一覧）。記録が書く語（reload・request・close・rewind）も同じ文法で読める。
   `pub def verbs(): List[String]`
 - エンジンが持つ設定の語（ゲームの設定は Table#options）。
@@ -1350,6 +1358,8 @@
   `pub def fingerprintProbe(): String`
 - World 全体の要約の問いの名前（WorldHash.sha256Of。どのゲームにもある）。遊んだ記録の最後の expect world= が使う。
   `pub def worldProbe(): String`
+- 今いる場所の名前の問い（Table#walker を宣言したゲームだけ・どの場所にも入っていなければ -）。fp と同じく予約の名前。
+  `pub def nearProbe(): String`
 - `pub def vocabOf(app: App.App[w, ef], world: w): Vocab`
 - 語彙を e2e/vocab.json の形にする（bin/fge flow check が読む。キーの順は固定）。
   `pub def vocabJson(vocab: Vocab): String`
@@ -1372,7 +1382,7 @@
 - 記録が書いたファイルの中身（再生はこの中身を読ませる）。Missing = 読めなかった（無いセーブ）。
   `pub enum File with Eq, ToString { case Text(String) case Missing }`
 - 手 1 つ。tap・hold・release・wait はフレームを使い、expect・mark は使わない。
-  `pub enum Step { case Start(String, Map[String, String], Map[String, File]) case Tap(Target, Opt) case Hold(Target, Option[Span], Opt) case Release(Target, Opt) case Wait(Span, Opt) case Until(Expr, Float64) case Drive(String, Expr, Float64) case Expect(Expr) case Mark(String) case Reload(String, Map[String, File]) case Request(String, Map[String, String], Map[String, File]) case Close case Rewind(Int32) case SaveLoad }`
+  `pub enum Step { case Start(String, Map[String, String], Map[String, File]) case Tap(Target, Opt) case Hold(Target, Option[Span], Opt) case Release(Target, Opt) case Wait(Span, Opt) case Until(Expr, Float64) case Drive(String, Expr, Float64) case Expect(Expr) case Mark(String) case Reload(String, Map[String, File]) case Request(String, Map[String, String], Map[String, File]) case Close case Rewind(Int32) case SaveLoad case Walk(String, Float64) case Face(String, Float64) }`
 - 手 1 つと、その書いてある所（失敗の知らせに載せる）。
   `pub type alias Line = { file = String, number = Int32, text = String, step = Step }`
 - 読んだ手順。ready = None は on と同じ（ready off だけが待ちと返事の確かめを止める）。

@@ -1,6 +1,6 @@
 ### 3D の一人称・当たり・Ray
 summary: 3D の一人称・当たり・Ray
-keywords: 一人称, 当たり, Ray3d, 視点, 照準
+keywords: 一人称, 当たり, Ray3d, 視点, 照準, walk, 歩き試し, places, near
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -11,3 +11,4 @@ keywords: 一人称, 当たり, Ray3d, 視点, 照準
 | 一人称で歩く体の範囲を見る・描く（体の箱・床の箱が坂か） | `CharacterBody3d.aabbOf(settings, body)`（`Mesh3d.Bounds`。箱にするなら `CollisionShape3d.boxOfBounds(Mat4.identity(), ..)` → `debugMesh`）・床の箱が坂かは `CharacterBody3d.isTilted(box)`（半径と高さから手で箱を組まない） |
 | 一人称で見ている物を調べる（照準の先の物の名前・E で調べる・E で扉） | `Camera3d.forwardRay(cam)` → `Ray3d.pickNearest(ray, 距離, 的)`（的は `Ray3d.boxTargetsOf(n -> 鍵, nodes)`。壁も「壁」の鍵で入れて遮る。距離と向きの内積で代わりにしない） |
 | 3D の部屋を作った・小物を置き直した（見えない壁・見えるのに通れる柵・外へ抜ける戸を止めたい） | ゲームのテストに `Assert.assertEq(expected = Nil, Scene3dCheck.check(visible, collisionWorld, bodySettings, start))` を 1 本（python で当たりを調べる道具を書かない・engine の `docs/scene3d.md` の「置いた物と当たりの食い違いを調べる」） |
+| 一人称の 3D で「ここからあそこへ歩けるか」を確かめる（家に入れる・段差で詰まらない） | flow の表に `walker = Some({ pose, places, forward, turn = Flow.Turn.Keys(左, 右) })` + 場所は `*.places.json` の Doc → `walk <場所>`・`face <場所>`・`expect near=<場所>`（詰まった・落ちたらその行で止まる。秒を逆算した `hold forward 4.2` の並びを書かない・手本 retro3d-horror-starter の `e2e/stairs.flow`・engine の `docs/flow.md` の「歩き試し」） |

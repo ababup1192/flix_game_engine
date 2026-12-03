@@ -7,12 +7,10 @@
 // 環境変数: VIDEO_FPS（既定 30。60 を割り切る数）・VIDEO_SCALE（design 256×240 の何倍で描くか。既定 3 = 768×720）・
 //           FGE_GPU / FGE_VIDEO_PAINT / FFMPEG（VideoOut.settingsOf）
 mod VideoRender {
-    use fge::Sort
     use fge::{App, AudioMixdown, AudioMixer, Flow, FontAtlas, HeadlessFont, HeadlessRender, ProjectLoader,
               PxSpriteAtlas, Render, Resources, SfxSynth, VideoOut}
 
     import java.io.File
-    import java.nio.file.{Files, Paths}
 
     /// App の w（描く元と World の組）。
     type alias AppState = Resources.With[Res.Res, World.World]
@@ -35,59 +33,17 @@ mod VideoRender {
             |> Option.filter(n -> n > 0 and Int32.modulo(playFps(), n) == 0) |> Option.getWithDefault(30);
         let scale = Map.get("VIDEO_SCALE", env) |> Option.flatMap(Int32.fromString) |> Option.getWithDefault(3);
         let app = run { Game.app(Res.loadDocs(), None) } with Fs.FileRead.runWithIO;
-        let fresh = run { App.freshWorld(app, WindowView.design()) } with Fs.FileRead.runWithIO;
-        discard (new File(outDir())).mkdirs();
-        match playFlow(app, fresh, Files.readString(Paths.get(flowPath()))) {
+        match VideoOut.flowTake(app, WindowView.design(), flowPath(), fps) {
             case Err(why) =>
                 println("[video] ${why}");
                 1
-            case Ok(outcome) => writeOutcome(settings, app, { fps = fps, scale = scale }, outcome)
-        }
-
-    /// 手順（flow の文）を読んで、まっさらな World から流す。読めない・途中で止まった時は、その訳の 1 行。
-    def playFlow(app: App.App[AppState, {}], fresh: AppState, text: String): Result[String, Flow.Outcome[AppState]] \ IO =
-        Flow.Parse.parseText(Flow.vocabOf(app, fresh), flowPath(), text)
-            |> Result.mapErr(problems -> "手順を読めない\n" + Flow.Parse.problemsText(problems))
-            |> Result.flatMap(script -> {
-                let played = run {
-                    Flow.play(app, { design = WindowView.design(), limit = 100000 }, script, { world = fresh, state = App.freshStepState() })
-                } with Fs.FileRead.runWithIO;
-                played |> Result.mapErr(failure -> "手順が ${failure#at#number} 行目で止まった: ${failure#why}（${failure#at#text}）/ ${failure#seen}")
-            })
-
-    def writeOutcome(settings: VideoOut.Settings, app: App.App[AppState, {}], size: { fps = Int32, scale = Int32 },
-                     outcome: Flow.Outcome[AppState]): Int32 \ IO =
-        match segmentsOf(outcome#marks) {
-            case Err(why) =>
-                println("[video] ${flowPath()} の mark: ${why}");
-                1
-            case Ok(segments) =>
-                let shown = segments |> List.flatMap(seg -> outcome#frames |> List.drop(fst(seg)) |> List.take(snd(seg) - fst(seg)));
-                let stride = playFps() / size#fps;
-                let painted = shown |> List.zipWithIndex |> List.filter(p -> Int32.modulo(fst(p), stride) == 0)
-                    |> List.map(p -> snd(p)#step#after);
-                println("[video] ${List.length(outcome#frames)} フレームを流し、${List.length(segments)} 区間・${List.length(painted)} コマを撮る（${Int32.toString(List.length(painted) / size#fps)} 秒）");
-                writeAudio(app, shown);
-                writeVideo(settings, size, painted);
+            case Ok(cut) =>
+                discard (new File(outDir())).mkdirs();
+                println("[video] ${Int32.toString(cut#segments)} 区間・${List.length(cut#painted)} コマを撮る（${Int32.toString(List.length(cut#painted) / fps)} 秒）");
+                writeAudio(app, cut#played);
+                writeVideo(settings, { fps = fps, scale = scale }, cut#painted);
                 0
         }
-
-    /// mark の in_<名前> / out_<名前> の組を、始まりのフレームの順に (始まり, 終わり) で並べる。
-    /// 対の無い mark・終わりが始まりより前の組は Err（黙って区間を落とすと動画が短くなったことに気付けない）。
-    def segmentsOf(marks: Map[String, Int32]): Result[String, List[(Int32, Int32)]] =
-        let names = Map.keysOf(marks) |> Set.toList;
-        let ins = names |> List.filterMap(n -> String.stripPrefix(substr = "in_", n));
-        let outs = names |> List.filterMap(n -> String.stripPrefix(substr = "out_", n));
-        let inSet = List.toSet(ins);
-        let outSet = List.toSet(outs);
-        let lonely = List.append(ins |> List.filter(n -> not Set.memberOf(n, outSet)) |> List.map(n -> "in_${n}"),
-                                 outs |> List.filter(n -> not Set.memberOf(n, inSet)) |> List.map(n -> "out_${n}"));
-        let pairs = ins |> List.map(n -> (Map.getWithDefault("in_${n}", 0, marks), Map.getWithDefault("out_${n}", 0, marks)));
-        let backwards = pairs |> List.filter(p -> snd(p) <= fst(p));
-        if (not List.isEmpty(lonely)) Err("対の無い印 ${List.join(", ", lonely)}")
-        else if (List.isEmpty(pairs)) Err("in_<名前> と out_<名前> の組が 1 つも無い")
-        else if (not List.isEmpty(backwards)) Err("終わりが始まりより前の組がある")
-        else Ok(Sort.sortStableBy(fst, pairs))
 
     // ── 音 ──
 

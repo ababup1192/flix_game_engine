@@ -216,6 +216,13 @@
         "role": "tuning"
       },
       {
+        "id": "places",
+        "pattern": "assets/*.places.json",
+        "title": "場所（flow の walk の行き先）",
+        "schema": "assets/places.schema.json",
+        "role": "tuning"
+      },
+      {
         "id": "scenes",
         "pattern": "assets/*.scenes.json",
         "title": "場面の説明（ギャラリーに出る題と一言）",

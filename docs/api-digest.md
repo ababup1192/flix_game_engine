@@ -1,4 +1,4 @@
-<!-- engine v0.126.0 / 生成: 2026-12-03 -->
+<!-- engine v0.126.0 / 生成: 2026-12-04 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト
@@ -14,6 +14,6 @@ grep 代わりの重い作業になってしまうため）。調べたいモジ
 | パッケージ | モジュール数 | 宣言数 | ファイル |
 |---|---|---|---|
 | engine | 98 | 1337 | [api-digest/engine.md](api-digest/engine.md) |
-| engine_world | 143 | 1882 | [api-digest/engine_world.md](api-digest/engine_world.md) |
+| engine_world | 143 | 1887 | [api-digest/engine_world.md](api-digest/engine_world.md) |
 | engine_tools | 29 | 247 | [api-digest/engine_tools.md](api-digest/engine_tools.md) |
-| engine_full | 3 | 19 | [api-digest/engine_full.md](api-digest/engine_full.md) |
+| engine_full | 3 | 22 | [api-digest/engine_full.md](api-digest/engine_full.md) |

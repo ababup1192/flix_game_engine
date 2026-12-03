@@ -81,7 +81,10 @@ func check(out, errOut *strings.Builder, root string, args []string) (int, error
 	code := 0
 	mismatches := settingMismatches(files)
 	for _, f := range files {
-		problems, steps := CheckFile(vocab, f)
+		problems, steps, notes := CheckFile(vocab, f)
+		for _, n := range notes {
+			fmt.Fprintf(out, "note %s:%d: %s\n", n.File, n.Number, n.Why)
+		}
 		if len(problems) > 0 {
 			code = 1
 			fmt.Fprintf(out, "FAIL %s: %d 行を読めない\n%s\n", f, len(problems), ProblemsText(problems))

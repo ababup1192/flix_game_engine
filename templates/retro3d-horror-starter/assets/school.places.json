@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "title": "場所",
+  "note": "名前を付けた場所。flow の walk <名前>・face <名前> の行き先と問い near（今いる場所の名前）・start place at=<名前> が引く。x・y・z は engine の座標（m。x は配置の表の −x）で足元の高さ。radius = 着いたとみなす水平の半径（m）。高さの差が 1 m を超えると半径の中でも着いていない。曲がる所は場所を 1 つ足して walk を 2 行にする（道は探さない）。",
+  "rows": [
+    { "name": "stairs1_foot", "x": -19.44, "y": 0.0, "z": -2.0, "radius": 0.4 },
+    { "name": "landing1_a", "x": -19.44, "y": 1.675, "z": -6.2, "radius": 0.4 },
+    { "name": "landing1_b", "x": -21.37, "y": 1.675, "z": -6.2, "radius": 0.4 },
+    { "name": "floor2_top", "x": -21.37, "y": 3.35, "z": -2.0, "radius": 0.4 },
+    { "name": "stairs2_foot", "x": -19.44, "y": 3.35, "z": -2.0, "radius": 0.4 },
+    { "name": "landing2_a", "x": -19.44, "y": 5.025, "z": -6.2, "radius": 0.4 },
+    { "name": "landing2_b", "x": -21.37, "y": 5.025, "z": -6.2, "radius": 0.4 },
+    { "name": "floor3_top", "x": -21.37, "y": 6.7, "z": -2.0, "radius": 0.4 }
+  ]
+}

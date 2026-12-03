@@ -36,6 +36,8 @@ type Vocab struct {
 	Replies     bool     `json:"replies"`
 	Fingerprint bool     `json:"fingerprint"`
 	SaveLoad    bool     `json:"saveLoad"`
+	Walker      bool     `json:"walker"`
+	Places      []string `json:"places"`
 }
 
 // LoadVocab は vocab.json を読む。
@@ -75,23 +77,43 @@ func ProblemsText(ps []Problem) string {
 }
 
 // CheckFile は path を読んで、読めない行を全部返す（run の先も同じフォルダから読む）。steps は読めた手の数。
-func CheckFile(v Vocab, path string) (problems []Problem, steps int) {
+// notes は止めない知らせ（walker を宣言したゲームで、長さつきの hold が続く推測航法の並び）。
+func CheckFile(v Vocab, path string) (problems []Problem, steps int, notes []Problem) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return []Problem{{File: path, Why: fmt.Sprintf("%s を読めない（%v）", path, err)}}, 0
+		return []Problem{{File: path, Why: fmt.Sprintf("%s を読めない（%v）", path, err)}}, 0, nil
 	}
 	c := &checker{vocab: v}
 	c.lines(path, string(data), 0)
 	if len(c.problems) == 0 && c.steps == 0 {
 		c.problems = append(c.problems, Problem{Why: "手が 1 つも無い"})
 	}
-	return c.problems, c.steps
+	return c.problems, c.steps, c.notes
 }
+
+// deadReckoningRun は推測航法の知らせを出す、続いた長さつきの hold の行の数。
+const deadReckoningRun = 3
 
 type checker struct {
 	vocab    Vocab
 	problems []Problem
+	notes    []Problem
 	steps    int
+	holds    int
+}
+
+// noteHold は長さつきの hold の続きを数え、deadReckoningRun 行目で 1 度だけ知らせる。
+func (c *checker) noteHold(file string, number int, words []string) {
+	timed := len(words) >= 3 && words[0] == "hold" && isSpanWord(words[2])
+	if !timed {
+		c.holds = 0
+		return
+	}
+	c.holds++
+	if c.vocab.Walker && c.holds == deadReckoningRun {
+		c.notes = append(c.notes, Problem{File: file, Number: number,
+			Why: "長さつきの hold が続いている。歩く速さの Doc を直すとずれるので、場所へは walk <場所> で歩かせる"})
+	}
 }
 
 func (c *checker) lines(file, text string, depth int) {
@@ -122,6 +144,7 @@ func (c *checker) lines(file, text string, depth int) {
 			c.lines(path, string(inner), depth+1)
 			continue
 		}
+		c.noteHold(file, i+1, words)
 		isStep, why := c.line(depth, words)
 		if why != "" {
 			problem(why)
@@ -246,6 +269,8 @@ func (c *checker) line(depth int, w []string) (bool, string) {
 			return true, ""
 		}
 		return true, "saveload はゲームの flow の表（App.withFlow）に saveRoundTrip が無い（宣言済みなら make flow-vocab）"
+	case verb == "walk" && n >= 2, verb == "face" && n >= 2:
+		return true, placeStep(v, verb, w[1], w[2:])
 	case verb == "rewind" && n == 2:
 		if k, err := strconv.Atoi(w[1]); err != nil || k < 0 {
 			return true, "rewind は 'rewind <フレーム数>'"
@@ -267,6 +292,24 @@ func (c *checker) line(depth int, w []string) (bool, string) {
 		return true, fmt.Sprintf("'%s' の書き方が違う", verb)
 	}
 	return true, fmt.Sprintf("手 '%s' は無い%s", verb, suggest.Hint(verb, known))
+}
+
+// placeStep は walk・face の場所と max（書かなくてよい）を確かめる（Flow.Parse.placeStep と同じ文面）。
+func placeStep(v Vocab, verb, place string, rest []string) string {
+	if !v.Walker {
+		return fmt.Sprintf("%s はゲームの flow の表（App.withFlow）に walker が無い（宣言済みなら make flow-vocab）", verb)
+	}
+	switch {
+	case len(rest) == 0:
+		return nameIn("場所", place, v.Places)
+	case len(rest) == 2 && rest[0] == "max":
+		if why := nameIn("場所", place, v.Places); why != "" {
+			return why
+		}
+		_, why := number(rest[1])
+		return why
+	}
+	return fmt.Sprintf("%s は '%s <場所> [max <秒>]'", verb, verb)
 }
 
 func nameIn(kind, name string, known []string) string {
@@ -427,6 +470,9 @@ func (c *checker) expr(text string) string {
 			if op != "=" && op != "!=" {
 				return fmt.Sprintf("文字の問い %s は = か != で比べる", name)
 			}
+			if name == "near" && c.vocab.Walker && value != "-" {
+				return nameIn("場所", value, c.vocab.Places)
+			}
 		case "flag":
 			return fmt.Sprintf("真偽の問い %s は比べずに書く（%s か !%s）", name, name, name)
 		}
@@ -450,6 +496,9 @@ func (c *checker) kind(name string) (string, string) {
 	if name == "world" {
 		return "text", ""
 	}
+	if name == "near" && v.Walker {
+		return "text", ""
+	}
 	var known []string
 	for _, p := range v.Probes {
 		if p.Name == name {
@@ -461,6 +510,9 @@ func (c *checker) kind(name string) (string, string) {
 		known = append(known, "fp")
 	}
 	known = append(known, "world")
+	if v.Walker {
+		known = append(known, "near")
+	}
 	return "", fmt.Sprintf("問い '%s' は無い%s", name, suggest.Hint(name, known))
 }
 

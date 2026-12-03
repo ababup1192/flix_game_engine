@@ -121,7 +121,7 @@ mod Controls {
         { walk = WalkDoc.load(WalkDoc.path()), keys = KeysDoc.load(KeysDoc.path()), look = LookDoc.load(LookDoc.path()),
           sound = SoundDoc.load(SoundDoc.path()), layout = layout, assets = assets, items = items, cast = cast, people = people, dialogue = loadDialogue(),
           bundles = bundles, bundlePending = bundlePending, modelPending = modelPending,
-          bundleGroup = bundleGroup, modelGroup = modelGroup, downloads = LoadProgress.downloads() }
+          bundleGroup = bundleGroup, modelGroup = modelGroup, downloads = LoadProgress.downloads(), places = PlacesDoc.load(PlacesDoc.path()) }
 
     /// 後から届く鍵を解く 2 つの Group（人物と持ち物・校舎の束）を app へ足す。待ちの表はどちらも Res に持ち、解けた鍵は Res.withLoaded が置く。
     /// 今要る鍵（wantedKeys）はどちらにも渡す（その Group に無い鍵は engine が読み飛ばす）。
@@ -181,7 +181,9 @@ mod Controls {
 
     def reloadWalk(res: Res.Res): Res.Res \ Fs.FileRead = Res.withWalk(WalkDoc.load(WalkDoc.path()), res)
 
-    def reloadKeys(res: Res.Res): Res.Res \ Fs.FileRead = Res.withKeys(KeysDoc.load(KeysDoc.path()), res)
+    def reloadPlaces(res: Res.Res): Res.Res \ Fs.FileRead = Res.withPlaces(PlacesDoc.load(PlacesDoc.path()), res)
+
+    def reloadKeys(res: Res.Res): Res.Res \ Fs.FileRead =Res.withKeys(KeysDoc.load(KeysDoc.path()), res)
 
     def reloadSound(res: Res.Res): Res.Res \ Fs.FileRead = Res.withSound(SoundDoc.load(SoundDoc.path()), res)
 
@@ -219,5 +221,6 @@ mod Controls {
             :: Resources.reloadRow("characters", CastDoc.path(), reloadCast, unchanged)
             :: Resources.reloadRow("items", ItemsDoc.path(), reloadItems, unchanged)
             :: Resources.reloadRow("talk", dialoguePath(), reloadDialogue, unchanged)
+            :: Resources.reloadRow("places", PlacesDoc.path(), reloadPlaces, unchanged)
             :: Nil
 }

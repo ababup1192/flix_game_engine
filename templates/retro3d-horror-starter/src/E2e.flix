@@ -2,7 +2,7 @@
 // flow の書き方は engine の engine_world/src/Flow.flix 冒頭。名前の一覧は流すたびに e2e/vocab.json へ書き出す。
 //   make flow FLOW=e2e/walk.flow   画面なしで最後まで流す
 mod E2e {
-    use fge::{App, Flow, HeadlessLoad, InputMap, Resources}
+    use fge::{App, Flow, HeadlessLoad, InputMap, Num, Resources, Vec3}
     use fge::GameEngine.Key
 
     /// make flow（bin/fge flow run|check）が流す入口。
@@ -40,8 +40,15 @@ mod E2e {
               { name = "items", doc = "持ち物の id（拾った順・a,b の形。無ければ -）", read = Flow.Probe.Text(Resources.read((res, w) -> joined(World.inventoryIdsOf(res, w)))) } ::
               { name = "unlocked", doc = "開けた部屋の id（a,b の形。無ければ -）", read = Flow.Probe.Text(Resources.read((_, w) -> joined(World.unlockedOf(w) |> Map.keysOf |> Set.toList))) } ::
               { name = "notice", doc = "出している一言（出していなければ -）", read = Flow.Probe.Text(Resources.read((_, w) -> World.noticeOf(w) |> Option.map(n -> n#text) |> Option.getWithDefault("-"))) } ::
-              { name = "quit", doc = "終了の確認（Playing・Asking・Confirmed）", read = Flow.Probe.Text(Resources.read((_, w) -> "${w#quit}")) } :: Nil
+              { name = "quit", doc = "終了の確認（Playing・Asking・Confirmed）", read = Flow.Probe.Text(Resources.read((_, w) -> "${w#quit}")) } :: Nil,
+          walker = Some({ pose = Resources.read((_, w) -> poseOf(w)), places = Resources.read((res, _) -> PlacesDoc.placesOf(res#places)),
+                          forward = "forward", turn = Flow.Turn.Keys("turnLeft", "turnRight") })
           | Flow.emptyTable() }
+
+    /// walk・face が読む体の様子（yaw は 0 で +Z・増えると +X の方へ回る）。
+    def poseOf(w: World.World): Flow.Pose =
+        let yaw = World.yawOf(w);
+        { feet = World.feetOf(w), facing = Vec3.v3(Num.sin(yaw), 0.0, Num.cos(yaw)), onFloor = World.isOnFloor(w) }
 
     def joined(names: List[String]): String = if (List.isEmpty(names)) "-" else List.join(",", names)
 
