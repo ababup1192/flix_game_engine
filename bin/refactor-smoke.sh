@@ -65,7 +65,7 @@ prep="$(cd "$work" && "$fge" flixlint-prepare 2>"$log/flixlint-prepare.log")" ||
 if [ -n "$prep" ]; then
     eval "$prep"
     jar="$(env FLIX_PRINT_JAR=1 "$engine/bin/flix")"
-    expect flixlint "" "$FLIXLINT_DIR/bin/flixlint" --flix-jar "$jar" --shim "$FLIXLINT_SHIM" --rules lint/rules.flix --stage typed --build-dir build/flixlint src
+    expect flixlint "" "$engine/bin/fge-go" flixlint --home "$FLIXLINT_DIR" --flix-jar "$jar" --shim "$FLIXLINT_SHIM" --rules lint/rules.flix --stage typed --build-dir build/flixlint src
 fi
 
 if [ "$fail" -ne 0 ]; then

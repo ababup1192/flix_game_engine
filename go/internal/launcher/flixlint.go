@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/ababup1192/flix_game_engine/go/internal/flixlintpin"
 	"github.com/ababup1192/flix_game_engine/go/internal/shellrun"
 )
 
@@ -41,15 +42,9 @@ func (l *Launcher) LintFlixlint(vars map[string]string) int {
 		args = append(args, "--limits", "lint/limits")
 	}
 	args = append(args, "--stage", stage, "--build-dir", "build/flixlint", "src", "test")
-	cmd, err := shellrun.Command(filepath.Join(prep["FLIXLINT_DIR"], "bin", "flixlint"), args...)
-	if err != nil {
-		fmt.Fprintf(l.Stderr, "lint-flixlint: %v\n", err)
-		return 2
-	}
-	cmd = l.wire(cmd)
-	if path := prep["PATH"]; path != "" {
-		cmd.Env = withEnv(os.Environ(), map[string]string{"PATH": path})
-	}
+	// WhyNot: bin/flixlint（sh）を起こさない — fge-go 自身の flixlint の口なら、sh と go build の確かめを挟まず、Go が無い機械でも流れる。
+	head := flixlintpin.Cmd(l.Self, prep["FLIXLINT_DIR"], l.Engine)
+	cmd := l.wire(exec.Command(head[0], append(head[1:], args...)...))
 	return shellrun.Run(cmd, "lint-flixlint")
 }
 

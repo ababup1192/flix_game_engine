@@ -8,11 +8,15 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 
+	"github.com/ababup1192/flixlint/go/launch"
+
 	"github.com/ababup1192/flix_game_engine/go/internal/hooks"
+	"github.com/ababup1192/flix_game_engine/go/internal/javacmd"
 	"github.com/ababup1192/flix_game_engine/go/internal/shellrun"
 	"github.com/ababup1192/flix_game_engine/go/internal/status"
 )
@@ -23,7 +27,7 @@ func ShimJar(r *hooks.Rules) (string, error) {
 	if fl.FlixlintVersion == nil {
 		return "", fmt.Errorf("hooks.json に flixlint 節が無い")
 	}
-	path := filepath.Join(hooks.FlixlintDir(r), *fl.ShimJar)
+	path := filepath.Join(hooks.FlixlintDir(r, launch.Version), *fl.ShimJar)
 	if sum, err := FileSum(path); err == nil && sum == *fl.ShimSHA256 {
 		return path, nil
 	}
@@ -52,6 +56,23 @@ func ShimJar(r *hooks.Rules) (string, error) {
 		return "", err
 	}
 	return path, os.Rename(part, path)
+}
+
+// Cmd は fge-go 自身の中の flixlint（`fge-go flixlint --home DIR [--java PATH]`）を起こす頭の argv。
+// java は engine の java（javacmd.Resolve の決め方。PATH の java ならその絶対パス）。引けなければ付けず、launcher が PATH から引く。
+func Cmd(self, home, engine string) []string {
+	cmd := []string{self, "flixlint", "--home", home}
+	if java, err := javacmd.Resolve(engine); err == nil {
+		if !filepath.IsAbs(java) {
+			if p, err := exec.LookPath(java); err == nil {
+				java = p
+			}
+		}
+		if filepath.IsAbs(java) {
+			cmd = append(cmd, "--java", java)
+		}
+	}
+	return cmd
 }
 
 // FileSum はファイルの中身の SHA-256（16 進）。

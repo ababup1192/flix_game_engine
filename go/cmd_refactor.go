@@ -108,7 +108,7 @@ func cmdRefactorRun(out, errOut *strings.Builder, root string, rest []string) in
 	}
 	useEngineFlixlint(root, rest)
 	useEngineJava(engineDirOf(repoRoot()))
-	opts := refactor.Options{Run: heavyRunner, Verify: heavyVerify, Log: os.Stderr, Shared: sharedServer(root)}
+	opts := refactor.Options{Run: heavyRunner, Verify: heavyVerify, Log: os.Stderr, Shared: sharedServer(root), Launcher: engineFlixlint}
 	if pq, ok, msg := parsePatternQuery(rest); msg != "" {
 		fmt.Fprintln(errOut, msg)
 		return 2
@@ -167,12 +167,30 @@ func useEngineFlixlint(root string, rest []string) {
 	if refactor.LookPath("flixlint") != "" {
 		return
 	}
+	// WhyNot: FGE_FLIXLINT を立てない — 子へ引き継がれ、別の flixlint を探す道（bin/flix-search など）まで engine の物に差し替わる。
+	// 索引の shim の jar は sharedServer が渡す。
 	if dir, shim, err := prepareFlixlint(repoRoot()); err == nil {
-		os.Setenv("FGE_FLIXLINT", filepath.Join(dir, "bin", "flixlint"))
-		if os.Getenv("FLIXLINT_SHIM") == "" {
-			os.Setenv("FLIXLINT_SHIM", shim)
+		self, err := os.Executable()
+		if err != nil {
+			return
 		}
+		engineFlixlint = &refactor.Launcher{Cmd: flixlintpin.Cmd(self, dir, engineDirOf(repoRoot())), Home: dir}
+		engineFlixlintShim = shim
 	}
+}
+
+// engineFlixlint は useEngineFlixlint が決めた、fge-go 自身の中の flixlint（無ければ nil で、flixlint を探す決まりに任せる）。
+var engineFlixlint *refactor.Launcher
+
+// engineFlixlintShim は engineFlixlint が使う shim の jar（ソースツリーの索引へ渡す。無ければ空）。
+var engineFlixlintShim string
+
+// findFlixlint は refactor が使う flixlint の起こし方。engine の物が決まっていればそれ、無ければ探す。
+func findFlixlint(root string, cfg refactor.Config) (refactor.Launcher, error) {
+	if engineFlixlint != nil {
+		return *engineFlixlint, nil
+	}
+	return refactor.FindFlixlint(root, "", cfg)
 }
 
 // localNamesFlixlint は bin/lint-rules/refactor.local.json が flixlint の欄を書いているか。

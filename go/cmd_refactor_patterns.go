@@ -293,12 +293,12 @@ func runPatternUsages(out, errOut *strings.Builder, root string, q patternQuery,
 		fmt.Fprintf(errOut, "refactor: %v\n", err)
 		return 2
 	}
-	fl, err := refactor.FindFlixlint(root, "", cfg)
+	fl, err := findFlixlint(root, cfg)
 	if err != nil {
 		fmt.Fprintf(errOut, "refactor: %v\n", err)
 		return 2
 	}
-	ast, err := refactor.LoadAst(gen, fl)
+	ast, err := refactor.LoadAst(gen, fl.Home)
 	if err != nil {
 		fmt.Fprintf(errOut, "refactor: %v\n", err)
 		return 2

@@ -20,12 +20,14 @@ import (
 // CacheDir は触った印と検査の記録を集めて置く根 (~ は展開済み)。
 func CacheDir(r *Rules) string { return expandHome(*r.FlixWork.CacheDir) }
 
-// FlixlintDir は flixlint の版ごとの置き場（shim の jar と本体の src/ を置く）。hooks.json に flixlint の版が無ければ ""。
-func FlixlintDir(r *Rules) string {
+// FlixlintDir は flixlint の版ごとの置き場（shim の jar と本体の src/ を置く）。hooks.json に flixlint の節が無ければ ""。
+// version は fge-go が持つ flixlint の launcher の版（launch.Version）。
+// WhyNot: hooks.json の flixlintVersion を使わない — 本体を流すのは fge-go の中の launcher で、置き場はその版と 1 対 1 でなければならない。
+func FlixlintDir(r *Rules, version string) string {
 	if r.Flixlint.FlixlintVersion == nil || r.Flixlint.CacheDir == nil {
 		return ""
 	}
-	return filepath.Join(expandHome(*r.Flixlint.CacheDir), *r.Flixlint.FlixlintVersion)
+	return filepath.Join(expandHome(*r.Flixlint.CacheDir), version)
 }
 
 // StateDir はそのパッケージの状態の置き場。

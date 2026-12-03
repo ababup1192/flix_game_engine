@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/hooks"
+	"github.com/ababup1192/flixlint/go/launch"
 )
 
 // checkSeed は種を入れる前に、配った先で取りに行かずに済む中身かを見る。種でない物は何もしない。
@@ -40,7 +41,7 @@ func checkSeed(root string, it Item, src string) error {
 		if sv.FlixlintVersion == nil || sv.ShimJar == nil || sv.ShimSHA256 == nil {
 			return fmt.Errorf("%s を入れるには hooks.json の flixlint 節に flixlintVersion・shimJar・shimSha256 が要る", it.Src)
 		}
-		dir := filepath.Join(src, *sv.FlixlintVersion)
+		dir := filepath.Join(src, launch.Version)
 		jar := filepath.Join(dir, *sv.ShimJar)
 		if sum, err := FileSHA256(jar); err != nil || sum != *sv.ShimSHA256 {
 			return fmt.Errorf("%s の %s が無いか、sha256 が hooks.json の flixlint.shimSha256 と違う", it.Src, jar)

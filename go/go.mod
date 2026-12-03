@@ -9,3 +9,4 @@ require (
 )
 
 require golang.org/x/sys v0.42.0 // indirect
+replace github.com/ababup1192/flixlint/go => /Users/abab/Desktop/flixlint-goport/go

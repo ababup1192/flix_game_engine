@@ -24,6 +24,7 @@ import (
 	"strings"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/exereplace"
+	"github.com/ababup1192/flix_game_engine/go/internal/flixlintentry"
 	"github.com/ababup1192/flix_game_engine/go/internal/pxlib"
 	"github.com/ababup1192/flix_game_engine/go/internal/status"
 )
@@ -209,6 +210,11 @@ func main() {
 	}
 	if args[0] == "--version" || args[0] == "-V" || args[0] == "version" {
 		os.Exit(printVersion())
+	}
+	// WhyNot: registry の前で拾う — handler は出力を貯めて終わってから書くので、lint の行も索引の --verbose も終わるまで出ない。
+	// --list には出さない（呼ぶのは fge-go 自身だけ）。
+	if args[0] == "flixlint" {
+		os.Exit(flixlintentry.Main(args[1:]))
 	}
 	// --list はサブコマンド名だけを 1 行ずつ出す口。
 	// WhyNot: 呼ぶ側に一覧を写して持たせないのは、サブコマンドを足すたびに
