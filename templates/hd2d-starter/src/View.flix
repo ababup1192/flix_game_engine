@@ -32,11 +32,7 @@ mod View {
     pub def hud(ctx: App.ViewCtx, res: Res.Res, w: World.World): List[Render.PlacedItem] =
         SortingLayer.compose(ctx, promptLayers(ctx, promptOf(res, w)))
 
-    /// ポストプロセス（ピントは先頭の足元）。描き出しが 1 枚ずつ組む形（実機は res#post と postParamsOf を App.withPostStackParams で繋ぐ）。
-    pub def postOf(res: Res.Res, w: World.World): PostStack.Stack =
-        TownScene.postOf(res#docs#look, focusOf(res, World.partyOf(w)), res#quality#depthOfField)
-
-    /// 毎コマ動くポストプロセスの数（ピントの奥行き）。
+    /// 毎コマ動くポストプロセスの数（ピントは先頭の足元）。Stack は res#post（実機は App.withPostStackParams・描き出しは PostStack.buildReusing で当てる）。
     pub def postParamsOf(res: Res.Res, w: World.World): PostStack.PostParams =
         PostStack.noParams() |> PostStack.withParamsFocusDistance(focusOf(res, World.partyOf(w)))
 

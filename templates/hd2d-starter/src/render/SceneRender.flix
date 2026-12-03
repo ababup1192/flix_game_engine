@@ -1,7 +1,7 @@
 // SceneRender — ゲーム画面を画面なしで PNG に描き出す。
 // 実行: make render SHOT=title → debug/title.png（見る 1 枚。GPU で実機と同じ道で塗る・GPU が無ければ CPU）
 //       make render-all → build/shots/<場面>.png（比べる全場面。CPU（SoftRaster）で決定的に描く）
-// CPU で描くのは実機と同じ View.frame（3D の場面）に View.postOf（ポストプロセス）を掛け、View.hud（終了の確認の窓）を重ねた物。
+// CPU で描くのは実機と同じ View.frame（3D の場面）にポストプロセス（res#post と View.postParamsOf）を掛け、View.hud（終了の確認の窓）を重ねた物。
 mod SceneRender {
     use fge::{App, Color, Filmstrip, GpuShot, HeadlessFont, HeadlessRender, PostStack, Render, Resources, Scene3d}
 
@@ -193,7 +193,10 @@ mod SceneRender {
         let world = View.frame(ctx, res, w);
         let hud = View.hud(ctx, res, w);
         if (res#quality#post) {
-            let built = PostStack.build({ size = View.size(), clear = Color.rgb(0.0, 0.0, 0.0), world = world }, View.postOf(res, w));
+            // WhyNot: 描き出しだけ毎回 Stack を組まない — 実機（App.withPostStackParams）と同じ res#post と View.postParamsOf から組めば、
+            //   毎コマの数を足した時に描き出しの PNG と実機の絵が食い違わない。
+            let built = PostStack.buildReusing(None, ctx#display#sizeClass, { size = View.size(), clear = Color.rgb(0.0, 0.0, 0.0), world = world },
+                                               res#post, View.postParamsOf(res, w));
             let specs = Render.passSpecsOf(_ -> None, built#plan)#specs
                 |> List.map(s -> { name = s#name, clear = s#clear, drawables = s#drawables, polygons = s#polygons, surfaces = s#surfaces, scenes = s#scenes, target = s#target });
             let soft = Render.softSceneOf(_ -> None, built#present :: hud);
