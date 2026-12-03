@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://ababup1192.github.io/flix-ge-lp/"><img src="https://img.shields.io/badge/Landing_Page-Demos_%26_Benchmarks-ff6a3d?style=for-the-badge" alt="Landing Page"></a>
+  <a href="https://flixge.dev/"><img src="https://img.shields.io/badge/Landing_Page-Demos_%26_Benchmarks-ff6a3d?style=for-the-badge" alt="Landing Page"></a>
   <a href="https://github.com/ababup1192/flix_game_engine/releases/latest"><img src="https://img.shields.io/github/v/release/ababup1192/flix_game_engine?style=for-the-badge" alt="Latest release"></a>
   <a href="LICENSE.md"><img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="MIT License"></a>
 </p>
@@ -19,7 +19,7 @@
 An AI-native **2D, HD-2D, and 3D game engine** written in [Flix](https://flix.dev/).
 One codebase ships to **Desktop (macOS / Windows / Linux)** and **Web / mobile browsers (WebGPU + WebAssembly)**.
 
-### 👉 [Visit the landing page](https://ababup1192.github.io/flix-ge-lp/) — playable showcase, the AI workflow in pictures, honest benchmarks, and a comparison with other engines.
+### 👉 [Visit the landing page](https://flixge.dev/) — playable showcase, the AI workflow in pictures, honest benchmarks, and a comparison with other engines.
 
 This README covers installing, the starter templates, and working on the engine itself.
 
@@ -29,7 +29,7 @@ This README covers installing, the starter templates, and working on the engine 
 - **Tape video review (`make tape`)** — an auto-play video you annotate on a timeline (phone or desktop); it becomes a structured fix prompt for the AI.
 - **`F8` annotate & HitchDetector** — box anything in a running game and the screenshot, coordinates, and the state needed to reproduce it go to the AI. Frame hitches are recorded with repro steps.
 
-Everything is built in — 3D PBR / HD-2D / retro 3D, 2D terrain & VFX, deterministic 2D physics, JSON-declared UI, Yarn dialogue, a sound synth & mixer, and `fge export-web`. See the [capabilities on the LP](https://ababup1192.github.io/flix-ge-lp/#capabilities) or the full [module index](docs/module-index.md).
+Everything is built in — 3D PBR / HD-2D / retro 3D, 2D terrain & VFX, deterministic 2D physics, JSON-declared UI, Yarn dialogue, a sound synth & mixer, and `fge export-web`. See the [capabilities on the LP](https://flixge.dev/#capabilities) or the full [module index](docs/module-index.md).
 
 ## Play in your browser
 
@@ -43,7 +43,7 @@ Everything is built in — 3D PBR / HD-2D / retro 3D, 2D terrain & VFX, determin
 | **Collision & JSON Doc sample** | Physics2D colliders & live-reload Docs | [▶ Play](https://ababup1192.github.io/fge-collision-sample/) |
 | **Bistro 3D Street** | 3D PBR, 2.83M triangles, WebGPU | [bistro-lab](https://github.com/ababup1192/bistro-lab) |
 
-More, with screenshots: **[showcase on the LP](https://ababup1192.github.io/flix-ge-lp/#showcase)**.
+More, with screenshots: **[showcase on the LP](https://flixge.dev/#showcase)**.
 
 ## Getting started
 
@@ -53,7 +53,7 @@ Works with **Claude** (the Code tab of the Claude desktop app, or Claude Code) a
 any AI agent that can run commands on your computer. Paste this:
 
 ```text
-I want to make a game with Flix Game Engine. Follow https://ababup1192.github.io/flix-ge-lp/ai-setup/ to set it up, ask me what game I want, make it, and show it to me running.
+I want to make a game with Flix Game Engine. Follow https://flixge.dev/ai-setup/ to set it up, ask me what game I want, make it, and show it to me running.
 ```
 
 The AI installs what is missing, asks what you want to make, creates the game and opens it.
@@ -177,7 +177,7 @@ The startup splash and on-demand glyph baking are described in [docs/startup-scr
 [Flix](https://flix.dev/) で書く **AI ネイティブな 2D / HD-2D / 3D ゲームエンジン**。
 1 つのコードベースから **PC（macOS / Windows / Linux）** と **Web / スマホブラウザ（WebGPU + WebAssembly）** へ届けます。
 
-### 👉 [紹介ページ（LP）を見る](https://ababup1192.github.io/flix-ge-lp/) — ブラウザで遊べる作品、AI 開発ループの図解、実測ベンチマーク、他エンジンとの比較はこちら。
+### 👉 [紹介ページ（LP）を見る](https://flixge.dev/) — ブラウザで遊べる作品、AI 開発ループの図解、実測ベンチマーク、他エンジンとの比較はこちら。
 
 この README は、インストール・スターターテンプレート・エンジン自体を直す人向けの手順をまとめています。
 
@@ -188,7 +188,7 @@ The startup splash and on-demand glyph baking are described in [docs/startup-scr
 - **`F8` 画面囲み ＆ 処理落ちの自動記録** — 動いているゲームで気になる所を囲むだけで、スクショ・座標・再現に要る状態を AI へ渡せます。処理落ちも再現手順ごと記録します。
 
 3D PBR・HD-2D・レトロ 3D、2D の地形とエフェクト、決定論的な 2D 物理、JSON で書く UI、Yarn の会話、効果音シンセとミキサー、`fge export-web` まで標準で入っています。
-一覧は [LP の機能紹介](https://ababup1192.github.io/flix-ge-lp/#capabilities) か [docs/module-index.md](docs/module-index.md)。
+一覧は [LP の機能紹介](https://flixge.dev/#capabilities) か [docs/module-index.md](docs/module-index.md)。
 
 ## ブラウザで遊べる作品
 
@@ -202,7 +202,7 @@ The startup splash and on-demand glyph baking are described in [docs/startup-scr
 | **当たり判定 ＆ JSON Doc サンプル** | 2D 物理のコライダーと設定の即反映 | [▶ 遊ぶ](https://ababup1192.github.io/fge-collision-sample/) |
 | **Bistro 3D 街並み** | 3D PBR・283 万三角形・WebGPU | [bistro-lab](https://github.com/ababup1192/bistro-lab) |
 
-画面つきの一覧は **[LP のショーケース](https://ababup1192.github.io/flix-ge-lp/#showcase)** へ。
+画面つきの一覧は **[LP のショーケース](https://flixge.dev/#showcase)** へ。
 
 ## 始め方
 
@@ -212,7 +212,7 @@ The startup splash and on-demand glyph baking are described in [docs/startup-scr
 手元でコマンドを流せる AI エージェントなら使えます。次の一文を貼ってください:
 
 ```text
-Flix Game Engine でゲームを作りたいです。https://ababup1192.github.io/flix-ge-lp/ai-setup/ の手順でセットアップして、作りたいゲームを私に聞いてから 1 本作り、動くところを見せてください。
+Flix Game Engine でゲームを作りたいです。https://flixge.dev/ai-setup/ の手順でセットアップして、作りたいゲームを私に聞いてから 1 本作り、動くところを見せてください。
 ```
 
 足りない物を AI が入れ、何を作りたいかを聞き、ゲームを作って開きます。コマンドを打つ必要はありません。
