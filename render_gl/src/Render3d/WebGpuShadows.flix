@@ -58,12 +58,13 @@ mod Render3d.WebGpuShadows {
     /// created = 描き先を作った知らせ（診断の数）・unbound = 付けられずに飛ばした行の物の数の知らせ・
     /// carried = 場面の持ち越した集まりの影の地図の行を流す関数（pass, 地図の鍵の字, 地図の group 0, 行を積む関数 (積み先, 行, 1 体ごとの値の buffer)）（Render3d.WebGpuStatic.shadowRunnerOf）。
     /// stamp = 開く pass の GPU の時間を区間として測る関数（Render3d.WebGpuRenderer.Host#stamp）。
+    /// noteCache = 動かない物の控えを使い回したか（偽）描き直したか（真）の数え・noteShift = 太陽の地図の控えをずらして使ったコマの数え。
     pub type alias ShadowDraw = {
         encoder = CommandEncoder, notePass = Unit -> Unit \ IO, stamp = (RenderPassDesc, String) -> Unit \ IO, meshStore = MeshStore, instances = Buffer, instanceBase = Int32, poseGroup = Option[BindGroup],
         vertexModule = ShaderModule, skinnedModule = ShaderModule, emptyLayout = BindGroupLayout, emptyGroup = BindGroup, poseLayout = BindGroupLayout,
         created = Unit -> Unit \ IO, unbound = Int32 -> Unit \ IO,
         carried = List[(RenderPass, String, BindGroup, (RenderCommands, SceneList, Buffer) -> Unit \ IO) -> Unit \ IO], carriedKey = String,
-        noteCache = Bool -> Unit \ IO, noteShadow = Bool -> Unit \ IO,
+        noteCache = Bool -> Unit \ IO, noteShift = Unit -> Unit \ IO, noteShadow = Bool -> Unit \ IO,
         billboard = (RenderCommands, SceneList, Int32, Int32, Bool) -> Bool \ IO
     }
 
@@ -94,7 +95,9 @@ mod Render3d.WebGpuShadows {
     pub def layoutOf(sh: Shadows): BindGroupLayout = sh#layout
 
     /// encoder を submit した後に呼ぶ（どの描き先の光の目の値も書き直せる）。
-    pub def afterSubmit(sh: Shadows): Unit \ IO = Ref.put(Set.empty(), sh#written)
+    pub def afterSubmit(sh: Shadows): Unit \ IO =
+        Ref.put(Set.empty(), sh#written);
+        Render3d.WebGpuShadowCache.afterSubmit(sh#cache)
 
     /// passes のどれかの描き先を今の encoder で描いてあるか（描き直す前に submit が要る）。
     // WhyNot: 同じ encoder の 2 回目の prepare の地図を、前の地図を読む色の pass の後に積んで済ませない — 地図の中身は pass の順に描き替わるが、
@@ -184,9 +187,9 @@ mod Render3d.WebGpuShadows {
                 drawRows(commands, draw#meshStore, drawerOf(sh, draw, missed, -1, false), list, 0)
             };
             let bundleKey = ToString.toString(key) + (pass#map#tile |> Option.map(t -> ":${t#layer}") |> Option.getWithDefault(""));
-            let statics = (rp: RenderPass) -> draw#carried |> List.forEach(runCarried -> runCarried(rp, bundleKey, group, drawCarried));
-            let cached = if (skipped) None else cacheOf(sh, gen, draw, pass);
-            cached |> Option.forEach(match (entry, made) -> if (made) drawStatics(draw, entry, group, statics) else ());
+            let staticsWith = (rp: RenderPass, g: BindGroup, k: String) -> draw#carried |> List.forEach(runCarried -> runCarried(rp, k, g, drawCarried));
+            let statics = (rp: RenderPass) -> staticsWith(rp, group, bundleKey);
+            let cached = if (skipped) None else cacheOf(sh, gen, draw, pass, statics, (rp, g, i) -> staticsWith(rp, g, bundleKey + ":shift${i}"));
             let desc = new RenderPassDesc("fge scene3d shadow map");
             discard desc.clearDepth(view, 1.0);
             draw#stamp(desc, Render3d.GpuSpans.shadowSpanOf(pass#map#sampling));
@@ -194,7 +197,7 @@ mod Render3d.WebGpuShadows {
             draw#notePass();
             rp.setViewport(0.0, 0.0, Int32.toFloat64(target#width), Int32.toFloat64(target#height), 0.0, 1.0);
             rp.setScissorRect(0, 0, target#width, target#height);
-            cached |> Option.forEach(match (entry, _) -> Render3d.WebGpuShadowCache.copyInto(sh#cache, entry, rp, 0, 0, depthFormat()));
+            cached |> Option.forEach(match (entry, z) -> Render3d.WebGpuShadowCache.copyInto(sh#cache, entry, rp, z, depthFormat()));
             rp.setBindGroup(0, group);
             Option.forEach(g -> rp.setBindGroup(2, g), draw#poseGroup);
             rp.setVertexBuffer(1, draw#instances, 0i64, draw#instances.size());
@@ -204,19 +207,107 @@ mod Render3d.WebGpuShadows {
             not skipped and Array.get(0, missed) == 0
         }
 
-    /// 場面に持ち越した集まりがあれば、pass の地図（atlas は面）の動かない物だけの控えと、今作ったか（作った控えは中身が無い）。
+    /// 場面に持ち越した集まりがあれば、pass の地図（atlas は面）の動かない物だけの控え（中身は描き終えてある）と、地図へ写す時に奥行きに足す量。
     /// 集まりが無い場面と、試しの旗 FLIX_GE_SHADOW_CACHE=off の時は None（毎コマ集まりも描く）。
-    def cacheOf(sh: Shadows, gen: Int64, draw: ShadowDraw, pass: ShadowPass): Option[(Render3d.WebGpuShadowCache.Entry, Bool)] \ IO =
+    /// statics = 地図の光の目で動かない物を描く関数・shiftedStatics = ずらす控えの光の目の group 0 で描く関数。
+    /// 太陽の地図はずらす控え（shiftedCacheOf）を使う。使えなければ（試しの旗 FLIX_GE_SHADOW_SHIFT=off・同じ encoder で別の平行移動に使った）光の行列ごとの控え。
+    // WhyNot: encodeInto に畳み込ませない — ずらす控えの道まで入ると encodeInto が 8,000 バイトを超え、JIT されない（docs/performance.md の 13 節）。
+    @DontInline
+    def cacheOf(sh: Shadows, gen: Int64, draw: ShadowDraw, pass: ShadowPass, statics: RenderPass -> Unit \ IO,
+                shiftedStatics: (RenderPass, BindGroup, Int32) -> Unit \ IO): Option[(Render3d.WebGpuShadowCache.Entry, Float32)] \ IO =
         if (List.isEmpty(draw#carried) or Render3d.GpuSpans.isShadowCacheOff()) None
         else {
             let size = Render3d.ShadowMaps.cacheSizeOf(pass);
-            let found = Render3d.WebGpuShadowCache.ensure(sh#cache, gen, Render3d.ShadowMaps.cacheKeyOf(size, pass, draw#carriedKey), size, depthFormat());
-            draw#noteCache(snd(found));
-            Some(found)
+            let shifted = if (isShiftable(pass)) shiftedCacheOf(sh, gen, draw, pass, size, shiftedStatics) else None;
+            match shifted {
+                case Some(found) => Some(found)
+                case None        =>
+                    let (entry, made) = Render3d.WebGpuShadowCache.ensure(sh#cache, gen, Render3d.ShadowMaps.cacheKeyOf(size, pass, draw#carriedKey), size, depthFormat());
+                    draw#noteCache(made);
+                    if (made) drawStatics(draw, entry, statics) else ();
+                    Some((entry, 0.0f32))
+            }
         }
 
-    /// 控え entry へ動かない物だけを描く pass を積む（深度を 1 で消し、控えの全体を viewport にする。光の目は地図と同じ group 0）。
-    def drawStatics(draw: ShadowDraw, entry: Render3d.WebGpuShadowCache.Entry, group: BindGroup, statics: RenderPass -> Unit \ IO): Unit \ IO =
+    /// pass の控えをずらす控えにするか（太陽の地図で、試しの旗 FLIX_GE_SHADOW_SHIFT=off でない）。
+    // WhyNot: スポットと点光源の面をずらさない — 光の目が灯りの位置から透視で見るので、灯りが動くと中身はずれではなく形ごと替わる。
+    def isShiftable(pass: ShadowPass): Bool \ IO = match (pass#map#tile, pass#map#sampling) {
+        case (None, Render3d.ShadowMaps.ShadowSampling.Sun(_)) => not Render3d.GpuSpans.isShadowShiftOff()
+        case _                                                 => false
+    }
+
+    /// 太陽の地図のずらす控え（平行移動を抜いた鍵の控え 1 つ）を今の光の行列に合わせ、控えと、地図へ写す時に奥行きに足す量を返す。
+    /// 平行移動が前と同じなら写すだけ・x と y が画素の整数倍動いたら出てきた帯だけ描く（shiftStatics）・ほかは全部を描き直す（Render3d.ShadowMaps.shiftStepOf）。
+    /// 控えは全部を描き直した時の z のまま持つ（帯も z はその値で描く）ので、足す量は (今の z − 控えの z) / 2（clip の z を 0..1 の奥行きへ移した差）。
+    /// 同じ encoder で別の平行移動に使ってあれば None（呼ぶ側は光の行列ごとの控えへ）。statics = 光の目の group 0 と回り込みの組の番号で動かない物を描く関数。
+    // WhyNot: z の動きを控えに描き込まない — 奥行きは歩くたびに画素の刻みでなく動き、描き込むと帯ごとに z が違う控えになる。描き直した時の z に留め、写す時に 1 回足す。
+    // WhyNot: z が動くたびには描き直さない — 太陽の箱の奥行きの中心は丸めずにカメラについて動き（Scene3d.Internal.SunShadow.setupOf の snapCells = 0）、歩くコマのほとんどで替わる。
+    //   足して合わないのは、奥行きの近い面・遠い面の前後で切られる動かない物だけ（控えは一番手前の値しか持たない）。そのずれが大きくならないよう、
+    //   控えの z からの差が Render3d.ShadowMaps.maxShiftDrift を超えたら全部を描き直す（withDriftLimitOf）。
+    def shiftedCacheOf(sh: Shadows, gen: Int64, draw: ShadowDraw, pass: ShadowPass, size: Int32,
+                       statics: (RenderPass, BindGroup, Int32) -> Unit \ IO): Option[(Render3d.WebGpuShadowCache.Entry, Float32)] \ IO =
+        let key = Render3d.ShadowMaps.shiftKeyOf(size, pass, draw#carriedKey);
+        let now = Render3d.ShadowMaps.translationOf(pass);
+        if (not Render3d.WebGpuShadowCache.claim(sh#cache, key, now)) None
+        else {
+            let (entry, _) = Render3d.WebGpuShadowCache.ensureShifting(sh#cache, gen, key, size, depthFormat(), () -> createCamera(sh));
+            let (x, y, z) = now;
+            let placed = Render3d.WebGpuShadowCache.placedOf(entry);
+            let baseZ = placed |> Option.map(match (_, _, pz) -> pz) |> Option.getWithDefault(z);
+            let step = Render3d.ShadowMaps.withDriftLimitOf(Render3d.ShadowMaps.shiftStepOf(size, placed |> Option.map(match (px, py, _) -> (px, py)), (x, y)), baseZ, z);
+            let heldZ = match step {
+                case Render3d.ShadowMaps.ShiftStep.Reuse         => { draw#noteCache(false); baseZ }
+                case Render3d.ShadowMaps.ShiftStep.Redraw        => { redrawShifting(sh, draw, entry, pass, z, statics); z }
+                case Render3d.ShadowMaps.ShiftStep.Shift(dx, dy) => { draw#noteShift(); shiftStatics(sh, draw, entry, pass, (dx, dy, baseZ), statics); baseZ }
+            };
+            Render3d.WebGpuShadowCache.place(entry, (x, y, heldZ));
+            Some((entry, RenderUtil.f32((Float32.toFloat64(z) - Float32.toFloat64(heldZ)) * 0.5)))
+        }
+
+    /// ずらす控え entry を今の光の行列（z も今の値）で全部描き直し、ずれを 0 に戻す。
+    def redrawShifting(sh: Shadows, draw: ShadowDraw, entry: Render3d.WebGpuShadowCache.Entry, pass: ShadowPass, z: Float32,
+                       statics: (RenderPass, BindGroup, Int32) -> Unit \ IO): Unit \ IO =
+        Render3d.WebGpuShadowCache.setOffset(entry, (0, 0));
+        Render3d.WebGpuShadowCache.cameraAt(entry, 0) |> Option.forEach(match (camera, group) -> {
+            writeCameraAt(sh, camera, pass, z, 0.0, 0.0);
+            Render3d.WebGpuShadowCache.noteRedrawn(sh#cache);
+            draw#noteCache(true);
+            drawStatics(draw, entry, rp -> statics(rp, group, 0))
+        })
+
+    /// ずらす控え entry の中身は動かさず、地図の中身が dx・dy 画素ずれた分だけずれ（offset）を動かし、出てきた帯（Render3d.ShadowMaps.exposedRectsOf）を
+    /// 控えの画素へ移した所（端で回り込む所は分ける・Render3d.ShadowMaps.wrapRectsOf）だけを 1 で塗って動かない物を描く pass を積む（前の中身は読み込んで残す）。
+    /// 帯の光の目は、光の行列の x・y の平行移動に、地図の画素から控えの画素への移し（ずれから、回り込んだ分の一辺を引いた画素）を足し、z は控えの z（shift の 3 つ目）にした物。
+    // WhyNot: 毎コマ描き直した絵とバイトまで揃えない — 帯は前のコマの中身と別の平行移動で描くので、頂点の x・y が f32 で別の値に丸まり、
+    //   影のふちの画素で塗る・塗らないが入れ替わる（hd2d-starter を歩く 63 コマで、1 コマ 921,600 画素のうち 26〜159 画素・差は ±2〜±26）。
+    //   影のふちの数画素なので受け入れる。揃えるなら、地図のシェーダの頂点の移しを平行移動に対して不変にする（画素の整数倍の移しを、
+    //   丸めの後に足す）。毎コマ描き直す絵も替わり、基準の絵を撮り直すことになるので別の仕事にする。
+    def shiftStatics(sh: Shadows, draw: ShadowDraw, entry: Render3d.WebGpuShadowCache.Entry, pass: ShadowPass, shift: (Int32, Int32, Float32),
+                     statics: (RenderPass, BindGroup, Int32) -> Unit \ IO): Unit \ IO =
+        let (dx, dy, z) = shift;
+        let size = entry#size;
+        let (ox, oy) = Render3d.ShadowMaps.shiftedOffsetOf(size, Render3d.WebGpuShadowCache.offsetOf(entry), dx, dy);
+        Render3d.WebGpuShadowCache.setOffset(entry, (ox, oy));
+        let pieces = Render3d.ShadowMaps.exposedRectsOf(size, dx, dy) |> List.flatMap(r -> Render3d.ShadowMaps.wrapRectsOf(size, r, ox, oy));
+        let toClip = (texels: Int32) -> 2.0 * Int32.toFloat64(texels) / Int32.toFloat64(size);
+        pieces |> List.map(match (_, kx, ky) -> (kx, ky)) |> List.distinct |> List.forEach(match (kx, ky) ->
+            Render3d.WebGpuShadowCache.cameraAt(entry, kx + 2 * ky) |> Option.forEach(match (camera, _) ->
+                writeCameraAt(sh, camera, pass, z, toClip(ox - kx * size), 0.0 - toClip(oy - ky * size))));
+        let desc = new RenderPassDesc("fge scene3d shadow cache shift");
+        discard desc.loadDepthStencil(entry#depth.defaultView(), false);
+        draw#stamp(desc, "shadow:cache");
+        let rp = draw#encoder.beginRenderPass(desc);
+        draw#notePass();
+        rp.setViewport(0.0, 0.0, Int32.toFloat64(size), Int32.toFloat64(size), 0.0, 1.0);
+        pieces |> List.forEach(match (r, kx, ky) -> {
+            rp.setScissorRect(r#x, r#y, r#width, r#height);
+            Render3d.WebGpuShadowCache.fillFar(sh#cache, rp, depthFormat());
+            Render3d.WebGpuShadowCache.cameraAt(entry, kx + 2 * ky) |> Option.forEach(match (_, group) -> statics(rp, group, kx + 2 * ky))
+        });
+        rp.end()
+
+    /// 控え entry へ動かない物だけを描く pass を積む（深度を 1 で消し、控えの全体を viewport にする。光の目の group 0 は statics の bundle が付ける）。
+    def drawStatics(draw: ShadowDraw, entry: Render3d.WebGpuShadowCache.Entry, statics: RenderPass -> Unit \ IO): Unit \ IO =
         let depth = Render3d.WebGpuShadowCache.depthOf(entry);
         let size = depth.width();
         let desc = new RenderPassDesc("fge scene3d shadow cache");
@@ -226,7 +317,6 @@ mod Render3d.WebGpuShadows {
         draw#notePass();
         rp.setViewport(0.0, 0.0, Int32.toFloat64(size), Int32.toFloat64(size), 0.0, 1.0);
         rp.setScissorRect(0, 0, size, size);
-        rp.setBindGroup(0, group);
         statics(rp);
         rp.end()
 
@@ -300,10 +390,20 @@ mod Render3d.WebGpuShadows {
 
     /// 光の目（world → 光の clip）と単位行列の射影と、ビルボードの板の横（pass#billboardRight）と縦（world の上）を、R3dCamera の並び（uView・uProj・uRight・uUp）で
     /// camera の buffer へ書く（uFacing は読まない）。
-    def writeCamera(sh: Shadows, camera: Buffer, pass: ShadowPass): Unit \ IO =
+    def writeCamera(sh: Shadows, camera: Buffer, pass: ShadowPass): Unit \ IO = writeCameraMatrix(sh, camera, pass, matrixArray(pass#map#view))
+
+    /// writeCamera の、光の行列の x・y の平行移動（列優先の 12・13 番）に clip の sx・sy を足し、z の平行移動（14 番）を z にした版（ずらす控えの光の目）。
+    def writeCameraAt(sh: Shadows, camera: Buffer, pass: ShadowPass, z: Float32, sx: Float64, sy: Float64): Unit \ IO =
+        let m = matrixArray(pass#map#view);
+        Array.put(RenderUtil.f32(Float32.toFloat64(Array.get(12, m)) + sx), 12, m);
+        Array.put(RenderUtil.f32(Float32.toFloat64(Array.get(13, m)) + sy), 13, m);
+        Array.put(z, 14, m);
+        writeCameraMatrix(sh, camera, pass, m)
+
+    def writeCameraMatrix(sh: Shadows, camera: Buffer, pass: ShadowPass, m: Array[Float32, Static]): Unit \ IO =
         let floats = sh#cpuCamera.asFloatBuffer();
         let r = pass#billboardRight;
-        discard floats.put(matrixArray(pass#map#view));
+        discard floats.put(m);
         discard floats.put(matrixArray(Mat4.identity()));
         discard floats.put(Array#{RenderUtil.f32(r#x), RenderUtil.f32(r#y), RenderUtil.f32(r#z), 0.0f32, 0.0f32, 1.0f32, 0.0f32, 0.0f32,
                                   0.0f32, 0.0f32, 0.0f32, 0.0f32} @ Static);

@@ -228,6 +228,93 @@ mod Render3d.ShadowMaps {
         let cells = Render3d.matrixArray(pass#map#view) |> Array.toList |> List.map(Float32.toString) |> String.intercalate(",");
         "${Int32.toString(size)}|${cells}|${carriedKey}"
 
+    // ── ずらす控え（太陽の地図の控えを、光の行列の平行移動の分だけずらして使い回す。WebGPU だけ） ──
+
+    /// ずらす控えの鍵: cacheKeyOf から光の行列の平行移動（列優先の 12・13・14 番）を抜いた物。回転・縮み・奥行きの幅・一辺・持ち越した集まりが同じなら、
+    /// 中身は平行移動の違いだけ（太陽の箱は中心だけが動く: Scene3d.Internal.SunShadow.setupOf）。頭の "shift|" で cacheKeyOf の鍵と分ける。
+    pub def shiftKeyOf(size: Int32, pass: ShadowPass, carriedKey: String): String \ IO =
+        let m = Render3d.matrixArray(pass#map#view);
+        let cells = List.range(0, 16) |> List.filter(i -> i < 12 or i > 14) |> List.map(i -> Float32.toString(Array.get(i, m))) |> String.intercalate(",");
+        "shift|${Int32.toString(size)}|${cells}|${carriedKey}"
+
+    /// 光の行列の平行移動（clip の x・y・z。列優先の 12・13・14 番を float にした物）。
+    pub def translationOf(pass: ShadowPass): (Float32, Float32, Float32) \ IO =
+        let m = Render3d.matrixArray(pass#map#view);
+        (Array.get(12, m), Array.get(13, m), Array.get(14, m))
+
+    /// ずらす控えの次の一手。Reuse = 平行移動が前と同じ（写すだけ）・Redraw = 全部を描き直す・Shift(dx, dy) = 前の中身を dx・dy 画素ずらして写し、出てきた帯だけ描く。
+    pub enum ShiftStep with Eq, ToString {
+        case Reuse
+        case Redraw
+        case Shift(Int32, Int32)
+    }
+
+    /// 一辺 size の控えが平行移動 placed（x・y）で描いてある時、今の平行移動 now（x・y）へ移る一手（placed が None は描いていない控え）。
+    /// clip の x が Δ 動くと中身は Δ × size / 2 画素右へ、y が Δ 動くと上へ（texture の行は下向きなので行の番号は減る）動く。
+    /// 動きが画素の整数倍（差が 1/1000 画素まで）で、縦横とも一辺より小さい時だけずらす。ほかは描き直す。
+    pub def shiftStepOf(size: Int32, placed: Option[(Float32, Float32)], now: (Float32, Float32)): ShiftStep = match placed {
+        case None => ShiftStep.Redraw
+        case Some(p) =>
+            if (p == now) ShiftStep.Reuse
+            else {
+                let half = Int32.toFloat64(size) / 2.0;
+                let texels = (was: Float32, is: Float32) -> (Float32.toFloat64(is) - Float32.toFloat64(was)) * half;
+                match (wholeTexelsOf(size, texels(fst(p), fst(now))), wholeTexelsOf(size, 0.0 - texels(snd(p), snd(now)))) {
+                    case (Some(dx), Some(dy)) => ShiftStep.Shift(dx, dy)
+                    case _                    => ShiftStep.Redraw
+                }
+            }
+    }
+
+    /// ずらす控えの z（全部を描き直した時の光の行列の clip の z）から今の z までの差の上限（Render3d.WebGpuShadows.shiftedCacheOf）。超えたら全部を描き直す。
+    /// 0.0625 は奥行き（0..1）で 1/32、太陽の箱の奥行き（near..far）の 3% ほど。hd2d-starter を北へ歩くと z は 1 コマに 3.6e-4 ほど動き、
+    /// 歩き続けて 170 コマ（60fps で 3 秒ほど）に 1 回描き直す（歩く 63 コマの差は 0.0115 までで、描き直しは 0 回）。
+    // WhyNot: 上限を無くさない — 控えは描き直した時の z のまま持ち、差は写す時に足すだけ。近い面・遠い面の前後で切られる動かない物は、
+    //   切られた所が描き直した時の面のままなので、差が大きいほど今の面で切った絵からずれる。
+    // WhyNot: もっと小さくしない — 描き直すコマは 4096 の控えを全部描く（毎コマ描き直していた前の道はスマホで 30fps ほど）。
+    //   小さいと歩き続けるだけで描き直すコマが増え、そのコマだけ 1 コマの時間を超える。
+    pub def maxShiftDrift(): Float64 = 0.0625
+
+    /// 控えの z が heldZ の時、今の z に向けて一手 step をそのまま使うか（差が maxShiftDrift を超えたら Redraw に替える）。
+    pub def withDriftLimitOf(step: ShiftStep, heldZ: Float32, z: Float32): ShiftStep =
+        if (Float64.abs(Float32.toFloat64(z) - Float32.toFloat64(heldZ)) > maxShiftDrift()) ShiftStep.Redraw else step
+
+    /// v が整数（差が 1/1000 まで）で絶対値が size より小さければ、その整数。
+    def wholeTexelsOf(size: Int32, v: Float64): Option[Int32] =
+        let n = Float64.round(v);
+        if (not (Float64.isFinite(v)) or Float64.abs(v - n) > 0.001 or Float64.abs(n) >= Int32.toFloat64(size)) None
+        else Float64.tryToInt32(n)
+
+    /// 画素の矩形（左上 x・y・幅・高さ。WebGPU の scissor と同じ向き）。
+    pub type alias TexelRect = { x = Int32, y = Int32, width = Int32, height = Int32 }
+
+    /// 一辺 size の地図の中身が dx・dy 画素ずれた時（新しい画素 (u, v) に前の (u − dx, v − dy) が入る）に新しく出てくる帯（地図の画素）。
+    /// 縦の帯と、残りの幅の横の帯の L 字。空の帯は入れない。
+    pub def exposedRectsOf(size: Int32, dx: Int32, dy: Int32): List[TexelRect] =
+        let x0 = Int32.max(0, dx);
+        let x1 = Int32.min(size, size + dx);
+        let column = if (dx > 0) { x = 0, y = 0, width = dx, height = size } else { x = size + dx, y = 0, width = 0 - dx, height = size };
+        let row = if (dy > 0) { x = x0, y = 0, width = x1 - x0, height = dy } else { x = x0, y = size + dy, width = x1 - x0, height = 0 - dy };
+        (column :: row :: Nil) |> List.filter(r -> r#width > 0 and r#height > 0)
+
+    /// 地図の中身が dx・dy 画素ずれた後の、地図の画素から控えの画素へのずれ（控えの中身は動かさないので、ずれを逆へ動かす。0 以上 size 未満）。
+    pub def shiftedOffsetOf(size: Int32, offset: (Int32, Int32), dx: Int32, dy: Int32): (Int32, Int32) =
+        (Int32.modulo(fst(offset) - dx, size), Int32.modulo(snd(offset) - dy, size))
+
+    /// 地図の画素の矩形 r を、ずれ (ox, oy)（0 以上 size 未満）を足した控えの画素へ移し、控えの右の端・下の端で回り込む所で分けた (控えの矩形, kx, ky)。
+    /// kx・ky = 回り込んだ（一辺を引いた）か（1）どうか（0）。
+    pub def wrapRectsOf(size: Int32, r: TexelRect, ox: Int32, oy: Int32): List[(TexelRect, Int32, Int32)] =
+        let xs = wrapSpansOf(size, r#x + ox, r#width);
+        let ys = wrapSpansOf(size, r#y + oy, r#height);
+        xs |> List.flatMap(match (x, w, kx) -> ys |> List.map(match (y, h, ky) -> ({ x = x, y = y, width = w, height = h }, kx, ky)))
+
+    /// [a, a + w)（0 ≤ a < 2 × size・a + w ≤ 2 × size）を、[0, size) に入る所（k = 0）と一辺を引いた所（k = 1）に分ける（空は入れない）。
+    def wrapSpansOf(size: Int32, a: Int32, w: Int32): List[(Int32, Int32, Int32)] =
+        let near = (a, Int32.min(a + w, size) - a, 0);
+        let start = Int32.max(a, size);
+        let far = (start - size, a + w - start, 1);
+        (near :: far :: Nil) |> List.filter(match (_, n, _) -> n > 0)
+
     /// 控えを描き直したコマが続いた数 streak を進め（redrawn が偽なら 0 に戻す）、cacheMissHintFrames() に届いたら warned を立てて 1 回だけ知らせる（GL と WebGPU の控えがコマの終わりに呼ぶ）。
     // WhyNot: 1 回描き直しただけで知らせない — 歩いて太陽の範囲の格子を越えた・灯りが入れ替わったコマは描き直すのが正しい。
     pub def noteCacheMisses(streak: Ref[Int32, Static], warned: Ref[Bool, Static], redrawn: Bool): Unit \ IO =

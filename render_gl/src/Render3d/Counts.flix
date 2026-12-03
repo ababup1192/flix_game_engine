@@ -35,7 +35,8 @@ mod Render3d.Counts {
     pub enum Counter {
         case Instances, Drawn, DrawCalls, DroppedPointLights, DroppedSpotLights,
              MeshUploads, MeshEvictions, Texture3dUploads, MipCopies, JointUploads, TargetRebuilds, BillboardRuns, BillboardImages,
-             ShadowMapsReused, ShadowMapsRedrawn, ShadowPasses, ShadowPassesSkipped, Grouped, GroupedPerFrame, Loose, LooseBatchable, MultiMesh, BakedSlots, BakedMovingSlots
+             ShadowMapsReused, ShadowMapsRedrawn, ShadowPasses, ShadowPassesSkipped, Grouped, GroupedPerFrame, Loose, LooseBatchable, MultiMesh, BakedSlots, BakedMovingSlots,
+             ShadowMapsShifted
     }
 
     /// draw call が分かれた理由（FrameDiagnostics.Scene3dBatchBreaks の欄）。並びは countsHolder の添え字（breakSlotOf）。
@@ -85,10 +86,11 @@ mod Render3d.Counts {
         case Counter.MultiMesh          => 27
         case Counter.BakedSlots         => 30
         case Counter.BakedMovingSlots   => 31
+        case Counter.ShadowMapsShifted  => 32
     }
 
     /// countsHolder の長さ。
-    pub def counterSlots(): Int32 = 32
+    pub def counterSlots(): Int32 = 33
 
     def phaseSlotOf(p: Phase): Int32 = match p {
         case Phase.Shadows  => 0
@@ -169,6 +171,13 @@ mod Render3d.Counts {
     /// 影の地図（atlas は面）の動かない物の控えを使い回したか（made が偽）、描き直したか（made が真）を 1 つ数える。
     pub def noteShadowCache(state: Holders, made: Bool): Unit \ IO =
         count(state, if (made) Counter.ShadowMapsRedrawn else Counter.ShadowMapsReused, 1)
+
+    /// 太陽の地図の動かない物の控えを、描き直さずにずらして使ったのを 1 つ数える（Render3d.WebGpuShadows.shiftedCacheOf）。
+    // WhyNot: FrameDiagnostics.Scene3dCounts の欄に出さない — pub の型が替わる（API の digest が動く）。描き手の試し（TestWebGpuStaticDawn）が shadowMapsShiftedOf で読むだけ。
+    pub def noteShadowShift(state: Holders): Unit \ IO = count(state, Counter.ShadowMapsShifted, 1)
+
+    /// takeCounts で 0 に戻るまでに、太陽の地図の控えをずらして使った数。
+    pub def shadowMapsShiftedOf(state: Holders): Int32 \ IO = Array.get(slotOf(Counter.ShadowMapsShifted), state#countsHolder)
 
     /// 場面の置いた物 placed 個と、そのうち視錐台の外で間引かずに描いた drawn 個を数える。
     pub def countInstances(state: Holders, placed: Int32, drawn: Int32): Unit \ IO =

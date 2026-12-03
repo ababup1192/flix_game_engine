@@ -149,4 +149,59 @@ mod Render3d.TestShadowMaps {
         discard ShadowMaps.placeLights(table, 2i64, key, alone);
         let back = blocksOf(ShadowMaps.placeLights(table, 3i64, key, atlas)) |> Sort.sortStable;
         Assert.assertEq(expected = first, back)
+
+    // ── ずらす控え（shiftStepOf・shiftRectsOf） ──
+
+    /// 描いていない控えは描き直し・平行移動が同じなら写すだけ。
+    @Test
+    def testShiftStepRedrawsFreshAndReusesSame(): Unit \ Assert =
+        Assert.assertEq(expected = (ShadowMaps.ShiftStep.Redraw, ShadowMaps.ShiftStep.Reuse),
+                        (ShadowMaps.shiftStepOf(4096, None, (0.25f32, -0.5f32)), ShadowMaps.shiftStepOf(4096, Some((0.25f32, -0.5f32)), (0.25f32, -0.5f32))))
+
+    /// clip の x が 3/2048 増えると 3 画素右へ、y が 2/2048 増えると 2 画素上へ（texture の行の番号は 2 減る）ずらす（一辺 4096 の 1 画素は clip の 2/4096）。
+    @Test
+    def testShiftStepCountsWholeTexels(): Unit \ Assert =
+        let step = 1.0f32 / 2048.0f32;
+        Assert.assertEq(expected = ShadowMaps.ShiftStep.Shift(3, -2),
+                        ShadowMaps.shiftStepOf(4096, Some((-0.5f32, 0.25f32)), (-0.5f32 + 3.0f32 * step, 0.25f32 + 2.0f32 * step)))
+
+    /// 半画素の動き・一辺以上の動きは描き直す。
+    @Test
+    def testShiftStepRedrawsHalfTexelsAndFarJumps(): Unit \ Assert =
+        Assert.assertEq(expected = (ShadowMaps.ShiftStep.Redraw, ShadowMaps.ShiftStep.Redraw),
+                        (ShadowMaps.shiftStepOf(4096, Some((0.0f32, 0.0f32)), (0.5f32 / 2048.0f32, 0.0f32)),
+                         ShadowMaps.shiftStepOf(8, Some((0.0f32, 0.0f32)), (0.0f32, 2.0f32))))
+
+    /// 控えの z からの差が上限までなら一手はそのまま、超えたら（どちら向きでも）ずらす・写すも描き直しに替える。
+    @Test
+    def testDriftLimitRedrawsPastMaxShiftDrift(): Unit \ Assert =
+        Assert.assertEq(expected = (ShadowMaps.ShiftStep.Shift(1, 0), ShadowMaps.ShiftStep.Reuse, ShadowMaps.ShiftStep.Redraw, ShadowMaps.ShiftStep.Redraw),
+                        (ShadowMaps.withDriftLimitOf(ShadowMaps.ShiftStep.Shift(1, 0), 0.5f32, 0.55f32),
+                         ShadowMaps.withDriftLimitOf(ShadowMaps.ShiftStep.Reuse, 0.5f32, 0.45f32),
+                         ShadowMaps.withDriftLimitOf(ShadowMaps.ShiftStep.Shift(1, 0), 0.5f32, 0.57f32),
+                         ShadowMaps.withDriftLimitOf(ShadowMaps.ShiftStep.Reuse, 0.5f32, 0.43f32)))
+
+    /// 矩形を比べられる組（x, y, 幅, 高さ）にする。
+    def rectOf(r: ShadowMaps.TexelRect): (Int32, Int32, Int32, Int32) = (r#x, r#y, r#width, r#height)
+
+    /// 右へ 3・上へ 2 ずれると、左の縦の帯と下の横の帯（縦の帯と重ならない幅）が出てくる。
+    @Test
+    def testExposedRectsAreAnLShape(): Unit \ Assert =
+        Assert.assertEq(expected = (0, 0, 3, 8) :: (3, 6, 5, 2) :: Nil, ShadowMaps.exposedRectsOf(8, 3, -2) |> List.map(rectOf))
+
+    /// 縦だけずれると、出てくるのは横の帯 1 本（幅 0 の縦の帯は入れない）。
+    @Test
+    def testExposedRectsDropEmptyStrip(): Unit \ Assert =
+        Assert.assertEq(expected = (0, 0, 8, 2) :: Nil, ShadowMaps.exposedRectsOf(8, 0, 2) |> List.map(rectOf))
+
+    /// ずれは中身の動きの逆へ動き、0 以上一辺未満に回り込む。
+    @Test
+    def testShiftedOffsetWraps(): Unit \ Assert =
+        Assert.assertEq(expected = ((5, 2), (1, 7)), (ShadowMaps.shiftedOffsetOf(8, (0, 0), 3, -2), ShadowMaps.shiftedOffsetOf(8, (4, 5), 3, -2)))
+
+    /// 控えの右の端を越える帯は、端までの所（kx = 0）と左の端から続く所（kx = 1）に分かれる。
+    @Test
+    def testWrapRectsSplitAtTheEdge(): Unit \ Assert =
+        Assert.assertEq(expected = ((6, 3, 2, 4), 0, 0) :: ((0, 3, 1, 4), 1, 0) :: Nil,
+                        ShadowMaps.wrapRectsOf(8, { x = 0, y = 0, width = 3, height = 4 }, 6, 3) |> List.map(match (r, kx, ky) -> (rectOf(r), kx, ky)))
 }

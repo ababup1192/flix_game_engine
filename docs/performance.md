@@ -529,7 +529,7 @@ World に写し、`FrameDiagnostics.summaryLines(d)` をゲームの字の部品
 測るコマは他のコマより長いので、`frame_p99` のような端の値には測るコマが混ざる。CPU の ms を比べる時は診断を付けない回（ベンチの `DIAG=0`）を基準にする。
 
 **3D の中の pass ごとの GPU の時間**: `gpuPasses` には描き先（Pass の名前・`screen`）に加え、3D の描き手の中の区間が入る:
-`shadow:sun`・`shadow:spot`・`shadow:point`（影の地図。点光源の atlas は面ごとの pass を足した値）・`shadow:cache`（動かない物だけの控えを描き直した分・WebGPU だけ）・
+`shadow:sun`・`shadow:spot`・`shadow:point`（影の地図。点光源の atlas は面ごとの pass を足した値）・`shadow:cache`（動かない物だけの控えを描き直した分と、太陽の地図の控えをずらして出てきた帯を描いた分・WebGPU だけ）・
 `scene3d`・`scene3d:depth`（場面の色の pass・奥行きの書き出し）。GL では描き先の query をそこで閉じて区間を測り、描き先の名前で開き直すので、描き先の時間は中の区間を引いた残り。
 `scene3d:screen:AoMask`・`AoBlurH`・`AoBlurV`（画面の上の SSAO の mask の 3 回の全画面の三角形・WebGPU）。SSAO は奥行きの場面の draw を 1 回足す（霧か奥行きのぼかしがあれば同じ 1 枚を読み増えない）。GL は mask を描く間だけ場面の描き先から R8 の描き先へ替える。
 - **WebGPU（PC のウィンドウの既定）は `FLIX_GE_GPU_TIMER=1` を置いた時だけ測る**（timestamp-query の `timestampWrites`）。読み戻し（Dawn の mapAsync を待つ形）はそれまでの仕事を GPU が終えるまで返らず、
@@ -542,6 +542,11 @@ World に写し、`FrameDiagnostics.summaryLines(d)` をゲームの字の部品
   画素を 1/4 にして縮めば GPU の塗りの分。
 - 影の地図の控え（staticGroup の物だけを描いた深度を控え、毎コマ写して動く物だけを上に描く）の効き目は `scene3dCounts` の `shadowMapsReused`・`shadowMapsRedrawn` と、
   `FLIX_GE_SHADOW_CACHE=off`（控えずに毎コマ描く）との比べで見る。
+- 太陽の地図の控えは、歩いて光の行列が画素の整数倍だけ平行移動したコマは描き直さず、控えの中のずれを動かして出てきた帯だけを描く（WebGPU だけ・`Render3d.WebGpuShadows.shiftedCacheOf`）。
+  ずらしたコマは `shadowMapsRedrawn` にも `shadowMapsReused` にも入らない（数は描き手の中の `Render3d.Counts.shadowMapsShiftedOf` だけ）。
+  奥行き（光の行列の clip の z）の動きは描き直さずに写す時に足し、全部を描き直した時の z からの差が 0.0625（`Render3d.ShadowMaps.maxShiftDrift`）を超えたら描き直す。
+  ずらさずに毎回描き直す絵・時間と比べるのは `FLIX_GE_SHADOW_SHIFT=off`（engine のリポの試しの旗）。hd2d-starter の 4096 の地図で歩く 63 コマ（M 系・Dawn）は
+  `shadow:cache` の中央値 0.72 → 0.20 ms・p95 1.90 → 0.26 ms。スマホ（S24・Chrome の WebGPU・4096 のまま）で自動で歩かせると 28.6〜32.9fps → 60.1fps（20 秒・16 ms を超えたコマ 0）。絵は描き直した物とバイトまでは揃わない（1 コマ 30〜160 px・影のふちの画素の塗りの丸めの差）。
 
 ### draw call がまとまらない時の読み方（draw2dCounts・scene3dCounts#batchBreaks）
 

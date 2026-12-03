@@ -663,7 +663,8 @@ pub mod Render3d.WebGpuRenderer {
               emptyGroup = emptyGroup, poseLayout = poseLayout,
               created = () -> Render3d.Counts.count(counts, Render3d.Counts.Counter.TargetRebuilds, 1),
               unbound = n -> skip("3D の付けられなかった行の物（pipeline か group が無い・飛ばす）", n),
-              carried = List.map(c -> WebGpuStatic.shadowRunnerOf(statics, gpu, Array.get(0, gen), c, WebGpuShadows.depthFormat()), carried), carriedKey = WebGpuStatic.keyOfCarried(carried), noteCache = Render3d.Counts.noteShadowCache(counts), noteShadow = skipped -> Render3d.Counts.noteShadowPass(counts, skipped),
+              carried = List.map(c -> WebGpuStatic.shadowRunnerOf(statics, gpu, Array.get(0, gen), c, WebGpuShadows.depthFormat()), carried), carriedKey = WebGpuStatic.keyOfCarried(carried), noteCache = Render3d.Counts.noteShadowCache(counts),
+              noteShift = () -> Render3d.Counts.noteShadowShift(counts), noteShadow = skipped -> Render3d.Counts.noteShadowPass(counts, skipped),
               billboard = drawShadowBillboardRow(r, host) };
         staged#shadows |> List.forEach(WebGpuShadows.encode(shadows, Array.get(0, gen), shadowDraw))
 

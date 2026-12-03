@@ -232,4 +232,44 @@ mod Render3d.WebGpuRenderer.TestWebGpuStaticDawn {
         let (_, (_, drawn, _)) = framesOf(gpu, 4000000, (sceneWith(town()) :: Nil) :: Nil);
         Assert.assertEq(expected = 3, drawn)
     })
+
+    /// takeCounts で 0 に戻るまでに、太陽の地図の控えをずらして使った数（takeCounts の前に読む）。
+    // WhyNot: 描き手に pub の口を足さない — 描き手の外へ出す口を増やさない（FrameDiagnostics.Scene3dCounts の欄にもしない）。この mod は描き手の子なので中の値に届く。
+    def shiftedOf(r: Render3d.WebGpuRenderer.Renderer): Int32 \ IO =
+        let Render3d.WebGpuRenderer.RendererData.RendererData({counts = counts | _}) = r;
+        Render3d.Counts.shadowMapsShiftedOf(counts)
+
+    /// frames を 1 コマずつ描き、コマごとの太陽の地図の控えの (使い回した数, 描き直した数, ずらした数) と device の誤りの数。
+    def sunCacheCountsOf(gpu: WebGpu, frames: List[List[Scene3d.RenderCmd]]): (List[(Int32, Int32, Int32)], Int32) \ IO =
+        let paste = layoutOf(gpu, true);
+        let renderer = Render3d.WebGpuRenderer.create(gpu, paste, layoutOf(gpu, false));
+        let seen = frames |> List.map(cmds -> {
+            let encoder = gpu.createCommandEncoder("test");
+            let host: Host = { encoder = () -> checked_ecast(encoder), notePass = () -> checked_ecast(()), flush = () -> checked_ecast(()),
+                               skip = (_, _) -> checked_ecast(()), textureOf = _ -> checked_ecast(None), textureById = _ -> checked_ecast(None),
+                               groupById = _ -> checked_ecast(None), stamp = (_, _) -> checked_ecast(()) };
+            discard prepare(renderer, host, dest(), cmds);
+            gpu.submit(encoder.finish());
+            let shifted = shiftedOf(renderer);
+            let c = takeCounts(renderer);
+            afterSubmit(renderer);
+            endFrameWithin(renderer, { vertices = 4000000, textures = { count = 64, size = 67108864i64 } });
+            (c#shadowMapsReused, c#shadowMapsRedrawn, shifted)
+        });
+        Render3d.WebGpuRenderer.release(renderer);
+        paste.release();
+        (seen, gpu.errorCount())
+
+    /// 太陽の影の場面でカメラが横へ歩くと、太陽の地図の控えは最初のコマに描き、続くコマは描き直さずにずらす（止まったコマは写すだけ・device の誤りは無い）。
+    @Test
+    def testSunShadowCacheShiftsWhileWalking(): Unit \ {Assert, IO} = withDawn(gpu -> {
+        let sun = { shadow = Some({ mapSize = 256 | Scene3d.directionalShadow() }) | Scene3d.directionalLight(Vec3.v3(-0.4, -1.0, 0.3)) };
+        let g = town();
+        let at = (x: Float64) -> {
+            let cmd = sceneWith(g);
+            { scene = { directionalLight = Some(sun), camera = { eye = Vec3.v3(x, 0.0, 0.0) | camera() } | cmd#scene } | cmd } :: Nil
+        };
+        Assert.assertEq(expected = ((0, 1, 0) :: (0, 0, 1) :: (0, 0, 1) :: (1, 0, 0) :: Nil, 0),
+                        sunCacheCountsOf(gpu, at(0.0) :: at(3.0) :: at(6.0) :: at(6.0) :: Nil))
+    })
 }

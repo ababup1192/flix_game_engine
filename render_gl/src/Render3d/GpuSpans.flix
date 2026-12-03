@@ -41,5 +41,10 @@ mod Render3d.GpuSpans {
     pub def isShadowCacheOff(): Bool \ IO =
         Object.toOption(System.getenv("FLIX_GE_SHADOW_CACHE")) == Some("off") or Object.toOption(System.getProperty("fge.shadowCacheOff")) == Some("1")
 
+    /// 試しの旗 FLIX_GE_SHADOW_SHIFT=off（か System の property fge.shadowShiftOff=1）なら、太陽の地図の控えをずらさず、光の行列が替わるたびに全部を描き直す
+    /// （ずらした絵と描き直した絵を比べる・ずらす効き目を測る。Render3d.WebGpuShadows.shiftedCacheOf）。
+    pub def isShadowShiftOff(): Bool \ IO =
+        Object.toOption(System.getenv("FLIX_GE_SHADOW_SHIFT")) == Some("off") or Object.toOption(System.getProperty("fge.shadowShiftOff")) == Some("1")
+
     def skipText(): Option[String] \ IO = Object.toOption(System.getenv("FLIX_GE_SKIP_3D_DRAWS"))
 }

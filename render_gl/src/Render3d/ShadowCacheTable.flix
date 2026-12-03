@@ -38,6 +38,9 @@ mod Render3d.ShadowCacheTable {
     /// 控えを使い回して描かなかった面 1 つを、使った数に足す（残す数の目安を、描いた面だけで小さく見積もらない。鮮度は替えない）。
     pub def noteUsed(t: Table[e]): Unit \ IO = Ref.put(Ref.get(t#usedThisFrame) + 1, t#usedThisFrame)
 
+    /// 作らずに描き直した控え（ずらす控えの全部の描き直し）を、今のコマに描き直した事に入れる（描き直しが続いた知らせの元）。
+    pub def noteRedrawn(t: Table[e]): Unit \ IO = Ref.put(true, t#redrawnThisFrame)
+
     /// 画面のコマの終わりに 1 回: 使った数の 2 倍（下限 minKept()）を超える控えを、古く使った物から表から外して返す（捨てるのは呼ぶ側）。
     pub def endFrame(t: Table[e]): List[e] \ IO =
         if (Ref.get(t#usedThisFrame) > 0) Render3d.ShadowMaps.noteCacheMisses(t#missStreak, t#missWarned, Ref.get(t#redrawnThisFrame)) else ();
