@@ -1,0 +1,10 @@
+{
+ "Diffuse": {"1k": {"jpg": {"url": "https://example.test/Diffuse.jpg", "size": 1, "md5": "m1"}, "png": {"url": "https://example.test/Diffuse.png", "size": 1, "md5": "m1p"}}},
+ "col_02": {"1k": {"jpg": {"url": "https://example.test/col_02.jpg", "size": 1, "md5": "m2"}}},
+ "col_01": {"1k": {"jpg": {"url": "https://example.test/col_01.jpg", "size": 1, "md5": "m3"}}},
+ "nor_gl": {"1k": {"png": {"url": "https://example.test/nor_gl.png", "size": 1, "md5": "m4"}}},
+ "arm": {"1k": {"png": {"url": "https://example.test/arm.png", "size": 1, "md5": "m5"}}},
+ "AO": {"1k": {"png": {"url": "https://example.test/AO.png", "size": 1, "md5": "m6"}}},
+ "rough_ao": {"1k": {"png": {"url": "https://example.test/rough_ao.png", "size": 1, "md5": "m7"}}},
+ "blend": {"1k": {"blend": {"url": "https://example.test/x.blend", "size": 1, "md5": "m8"}}}
+}

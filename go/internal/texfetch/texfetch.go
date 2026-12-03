@@ -250,6 +250,9 @@ func fetch(o options, out io.Writer, d Deps) error {
 	fmt.Fprintf(out, "%s: albedo.png・normal.png・orm.png・source.json を書いた（%s:%s・%s）\n", o.out, o.provider, o.id, o.res)
 	fmt.Fprintf(out, "  %s\n  %s\n", s.Packing, s.NormalConvention)
 	fmt.Fprintf(out, "  出典: %s に 1 行足した（%s・%s）\n", o.credits, s.License, s.Page)
+	for _, c := range res.Choices {
+		fmt.Fprintf(out, "  選んだ絵: %s\n", c)
+	}
 	for _, w := range res.Warnings {
 		fmt.Fprintf(out, "  注意: %s\n", w)
 	}

@@ -147,10 +147,42 @@ func TestSelectPrefersPngOverJpgForEveryRole(t *testing.T) {
 	}
 }
 
-func TestSelectRefusesMixedResolutions(t *testing.T) {
-	_, err := Select([]string{"a_diff_1k.png", "a_diff_2k.png", "a_nor_gl_1k.png", "a_arm_1k.png"})
-	if err == nil || !strings.Contains(err.Error(), "複数ある") {
-		t.Fatalf("解像度違いの混在を止める: %v", err)
+func TestSelectPicksLargerResolutionAndSaysSo(t *testing.T) {
+	sel, err := Select([]string{"a_diff_1k.png", "a_diff_2k.png", "a_nor_gl_1k.png", "a_arm_1k.png"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := sel.PickOf(RoleAlbedo); p.Name != "a_diff_2k.png" {
+		t.Errorf("大きい方を選ぶ: %s", p.Name)
+	}
+	if len(sel.Choices) != 1 || !strings.Contains(sel.Choices[0], "a_diff_1k.png") {
+		t.Errorf("何を選んだかの 1 行: %v", sel.Choices)
+	}
+}
+
+func TestSelectPrefersPlainAOOverRoughAO(t *testing.T) {
+	sel, err := Select([]string{"AO.png", "rough_ao.png", "Diffuse.png", "col_01.jpg", "col_02.jpg", "nor_gl.png", "Rough.png"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := sel.PickOf(RoleAO); p.Name != "AO.png" {
+		t.Errorf("ao: %s", p.Name)
+	}
+	if p, _ := sel.PickOf(RoleAlbedo); p.Name != "Diffuse.png" {
+		t.Errorf("albedo: %s", p.Name)
+	}
+	if len(sel.Choices) != 2 {
+		t.Errorf("役 2 つの選んだ行: %v", sel.Choices)
+	}
+}
+
+func TestSelectColorVariantsPickLowestNumber(t *testing.T) {
+	sel, err := Select([]string{"col_02.jpg", "col_01.jpg", "nor_gl.png", "arm.png"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p, _ := sel.PickOf(RoleAlbedo); p.Name != "col_01.jpg" {
+		t.Errorf("albedo: %s", p.Name)
 	}
 }
 

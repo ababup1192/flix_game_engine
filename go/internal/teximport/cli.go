@@ -156,6 +156,9 @@ func Run(args []string, out, errOut io.Writer, now func() time.Time) int {
 	fmt.Fprintf(out, "%s: albedo.png・normal.png・orm.png・source.json を書いた（%s から）\n", outDir, filepath.Base(input))
 	fmt.Fprintf(out, "  %s\n  %s\n", s.Packing, s.NormalConvention)
 	fmt.Fprintf(out, "  出典: %s に 1 行足した（規約: %s）\n", credits, s.License)
+	for _, c := range res.Choices {
+		fmt.Fprintf(out, "  選んだ絵: %s\n", c)
+	}
 	for _, w := range res.Warnings {
 		fmt.Fprintf(out, "  注意: %s\n", w)
 	}
