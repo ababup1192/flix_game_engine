@@ -1,6 +1,6 @@
 ### 3D の材質・水・glb の絵
 summary: 3D の材質・水・デカール・glb の絵
-keywords: Material3d, glb, 法線マップ, 水, Decal3d, 透け, 草, 反射, texture-import, texture-fetch, Poly Haven, ambientCG
+keywords: Material3d, glb, 法線マップ, 水, Decal3d, 透け, 草, 反射, texture-import, texture-fetch, Poly Haven, ambientCG, triplanar, 崖, 地形
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -28,3 +28,4 @@ keywords: Material3d, glb, 法線マップ, 水, Decal3d, 透け, 草, 反射, t
 | 3D の金属（クロム・鏡）に周りの景色（部屋のパノラマの絵）を映す・室内の壁に近い物でも景色の位置がずれないようにする | `Scene3d.environmentMap(Texture3d)` を場面の `environmentMap = Some(..)`（絵は `textures` にも載せる・正距円筒 2:1・強さは `withEnvironmentIntensity`・室内は `withEnvironmentBox({ min, max, center })` で壁の補正・center は絵を撮った点）。空のグラデーションを自前の絵で偽装しない |
 | 3D の地面を頂点の色で土・草・石の絵に塗り分ける（濡れた所だけ roughness を下げる） | 材質の Spec で `Blend({ a = Tex(土), b = Tex(草), by = VertexColor({ chan = G }) })`・roughness も混ぜるなら `Scene3d.withMetallicRoughnessShade(shade, m)`（`"gltf": { "vertexColors": true }`・高さは albedo の α・形を色ごとに分けない・法線マップは混ぜられない） |
 | 3D の手すり・金網・電線のような細い物が欠ける・ちらつく | 場面の Pass を `RenderTarget.withMsaa(4, RenderTarget.windowDescriptor() \|> RenderTarget.withHdr)`（cutout の縁も alpha to coverage でなめらかになる・画面なしの描き出しには掛からない）・それでも残る縁は `PostProcess.fxaaSpec` |
+| 3D の UV の無い崖・岩・地形に絵を貼る・地面の絵の繰り返しを目立たなくする | 材質の Spec で `Field.Triplanar({ scale, sharpness, of = Tex(岩) })`（world の 3 面から読んで法線で混ぜる・絵の数は 1 組のまま）・地面は `Field.At({ u = World.x × 大きさ, v = World.z × 大きさ, of = Tex(草) })` を 2 つの大きさで `Mix`（JSON は `at`・`triplanar`・engine の `docs/shader-doc.md` の「world の座標で絵を読む」）。uv を CPU で付け直して貼らない |

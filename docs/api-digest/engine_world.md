@@ -1,4 +1,4 @@
-<!-- engine v0.126.0 / 生成: 2026-12-03 -->
+<!-- engine v0.126.0 / 生成: 2026-12-04 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -2098,7 +2098,7 @@
 - 画面の縁を暗くする。画面の真ん中 center（0..1）から inner〜outer の距離（縦横比を直し、高さ = 1）で、1 から 1 − strength へ落ちる。
   `pub type alias Vignette = { strength = Float64, inner = Float64, outer = Float64, center = Vec2.Vec2 }`
 - 色の仕上げ（Blender の compositor の Color Balance（Lift / Gamma / Gain）と Hue/Saturation/Value の Saturation の式を写した物。Blender の絵とは未比較）。
-  `pub type alias ColorGrade = { lift = Color, gamma = Color, gain = Color, saturation = Float64 }`
+  `pub type alias ColorGrade = { lift = Color, gamma = Color, gain = Color, saturation = Float64, temperature = Float64, contrast = Float64 }`
 - 曲線（View Transform）。名前と曲線は Blender の Color Management に合わせる。Standard と KhronosNeutral は、場面の値を読む所で
   `pub enum ViewTransform { case Standard case KhronosNeutral case AgX case AcesNarkowicz({ whitePoint = Float64, saturationAfter = Float64 }) }`
 - 奥行きのぼかし。ぼかしに使う奥行きの絵は、View が返す絵の中の 3D の場面から PostStack が作る（ゲームが場面を 2 回組まない）。
@@ -2114,7 +2114,7 @@
 - 霧のむら（ゆっくり流れる濃い所と薄い所）。size = むらの大きさ（場面の長さ）・amount = 濃さを揺らす割合（0..1）・
   `pub type alias FogNoise = { size = Float64, amount = Float64, speed = Vec2.Vec2 }`
 - 高さの霧（地面の近くほど濃く、遠いほど濃くなる霧）。Unreal の Exponential Height Fog と同じ式で、名前もそろえた。
-  `pub type alias HeightFog = { color = Color, density = Float64, baseHeight = Float64, heightFalloff = Float64, startDistance = Float64, maxOpacity = Float64, noise = Option[FogNoise], lightGlow = Float64 }`
+  `pub type alias HeightFog = { color = Color, density = Float64, baseHeight = Float64, heightFalloff = Float64, startDistance = Float64, maxOpacity = Float64, noise = Option[FogNoise], lightGlow = Float64, sunScatter = Float64, skyAffect = Float64 }`
 - 画面の上の SSAO（家具の足元・部屋の隅・物の接する所を暗くする）。値は ScreenEffects3d.AmbientOcclusion（半径と thickness は m）。
   `pub type alias AmbientOcclusion = ScreenEffects3d.AmbientOcclusion`
 - 場面の Pass の縁のならし（MSAA）。WebGPU は 1 か 4 しか持たない。
@@ -2135,7 +2135,7 @@
   `pub def bloom(): Bloom`
 - strength 0.3・inner 0.35・outer 1.05・画面の真ん中のビネット。
   `pub def vignette(): Vignette`
-- 何もしない色の仕上げ（lift・gamma・gain・saturation がどれも 1）。
+- 何もしない色の仕上げ（lift・gamma・gain・saturation がどれも 1・temperature と contrast が 0）。
   `pub def colorGrade(): ColorGrade`
 - 画面全体を上へ流れる揺らぎで歪める（strength (2, 1)・noiseSize 24・speed (0, −20)・mask Full）。
   `pub def distortion(): Distortion`
@@ -2145,7 +2145,7 @@
   `pub def fogNoise(): FogNoise`
 - 半径 1 m・強さ 2・曲線 1.5・12 点の SSAO（ScreenEffects3d.ambientOcclusion）。
   `pub def ambientOcclusion(): AmbientOcclusion`
-- 青みの灰色・density 0.02・heightFalloff 0.2・むらと灯りのにじみ無しの高さの霧。
+- 青みの灰色・density 0.02・heightFalloff 0.2・むらと灯りのにじみと太陽の散らし無し・空にも地面と同じに掛かる高さの霧。
   `pub def heightFog(): HeightFog`
 - 後がけの値の束（Godot の Environment・Unity の Volume のように、効果ごとの欄を持つ値 1 つ）。
   `pub type alias Stack = StackData`

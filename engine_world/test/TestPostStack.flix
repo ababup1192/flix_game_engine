@@ -296,7 +296,7 @@ mod TestPostStack {
     def everything(v: PostStack.ViewTransform): PostStack.Stack =
         neutral() |> PostStack.withViewTransform(v) |> PostStack.withBloom(Some(bloom()))
             |> PostStack.withVignette(Some({ strength = 0.3, inner = 0.35, outer = 1.05, center = { x = 0.5, y = 0.5 } }))
-            |> PostStack.withColorGrade(Some({ lift = Color.rgb(1.0, 1.0, 1.0), gamma = Color.rgb(1.0, 1.0, 1.0), gain = Color.rgb(1.0, 1.0, 1.0), saturation = 1.0 }))
+            |> PostStack.withColorGrade(Some(PostStack.colorGrade()))
             |> PostStack.withDepthOfField(Some(physical(8.0, 2.8)))
 
     // GLSL と WGSL は binding ごとに変数を 1 つ宣言するので、同じ名前が 2 つあると shader が作れない。
@@ -324,7 +324,7 @@ mod TestPostStack {
 
     @Test
     def testNeutralColorGradeKeepsTheColor(): Unit \ Assert =
-        let grade = { lift = Color.rgb(1.0, 1.0, 1.0), gamma = Color.rgb(1.0, 1.0, 1.0), gain = Color.rgb(1.0, 1.0, 1.0), saturation = 1.0 };
+        let grade = PostStack.colorGrade();
         let present = built(Nil, neutral() |> PostStack.withColorGrade(Some(grade)))#present;
         let out = match present#item {
             case Render.Item.Shader(sh) =>
@@ -335,6 +335,55 @@ mod TestPostStack {
             case _ => None
         };
         Assert.assertEq(expected = Some((128.0, 64.0, 191.0)), out)
+
+    /// 場面の Pass の (r, g, b)（画面の値。0.46135612 が線形の 0.18）の 1 画素に grade を掛け、Standard の曲線を通した 0..255 の値。
+    def gradedPixel(grade: PostStack.ColorGrade, r: Float64, g: Float64, b: Float64): Option[(Float64, Float64, Float64)] =
+        let present = built(Nil, neutral() |> PostStack.withColorGrade(Some(grade)))#present;
+        match present#item {
+            case Render.Item.Shader(sh) =>
+                let tex = ShaderEval.hdrTextureOf(1, 1, Vector#{r, g, b, 1.0});
+                let compiled = ShaderEval.compile(ShaderDoc.bindParams(sh#params, sh#spec), Map#{ PostStack.sceneName() => ShaderEval.TexImage.Rgba16Float(tex) });
+                let (cr, cg, cb, _) = ShaderEval.evalCompiled(compiled, 0.5, 0.5, 0.0);
+                Some((Float64.round(cr * 255.0), Float64.round(cg * 255.0), Float64.round(cb * 255.0)))
+            case _ => None
+        }
+
+    @Test
+    def testWarmTemperatureTurnsGreyOrange(): Unit \ Assert =
+        let warm = gradedPixel({ temperature = 50.0 | PostStack.colorGrade() }, 0.2, 0.2, 0.2) |> Option.map(c -> { let (r, _, b) = c; r > b });
+        Assert.assertEq(expected = Some(true), warm)
+
+    @Test
+    def testCoolTemperatureTurnsGreyBlue(): Unit \ Assert =
+        let cool = gradedPixel({ temperature = -50.0 | PostStack.colorGrade() }, 0.2, 0.2, 0.2) |> Option.map(c -> { let (r, _, b) = c; b > r });
+        Assert.assertEq(expected = Some(true), cool)
+
+    @Test
+    def testContrastKeepsMiddleGrey(): Unit \ Assert =
+        Assert.assertEq(expected = gradedPixel(PostStack.colorGrade(), 0.46135612, 0.46135612, 0.46135612),
+                        gradedPixel({ contrast = 60.0 | PostStack.colorGrade() }, 0.46135612, 0.46135612, 0.46135612))
+
+    @Test
+    def testContrastDarkensTheShadows(): Unit \ Assert =
+        let darker = Option.map2((a, b) -> { let (ar, _, _) = a; let (br, _, _) = b; br < ar },
+                                 gradedPixel(PostStack.colorGrade(), 0.05, 0.05, 0.05), gradedPixel({ contrast = 60.0 | PostStack.colorGrade() }, 0.05, 0.05, 0.05));
+        Assert.assertEq(expected = Some(true), darker)
+
+    @Test
+    def testZeroTemperatureAndContrastLeaveTheSpecAlone(): Unit \ Assert =
+        let specOf = (g: PostStack.ColorGrade) -> match built(Nil, neutral() |> PostStack.withColorGrade(Some(g)))#present#item {
+            case Render.Item.Shader(sh) => Some(sh#spec)
+            case _                      => None
+        };
+        let same = Option.map2(ShaderGen.eqSpec, specOf({ saturation = 1.2 | PostStack.colorGrade() }),
+                               specOf({ saturation = 1.2, temperature = 0.0, contrast = 0.0 | PostStack.colorGrade() }));
+        Assert.assertEq(expected = Some(true), same)
+
+    @Test
+    def testDocReadsTemperatureAndContrast(): Unit \ Assert =
+        let grade = parsed("{\"preset\": \"Neutral\", \"colorGrade\": {\"temperature\": 30, \"contrast\": -20}}") |> Result.toOption
+            |> Option.flatMap(PostStack.colorGradeOf) |> Option.map(c -> (c#temperature, c#contrast));
+        Assert.assertEq(expected = Some((30.0, -20.0)), grade)
 
     @Test
     def testDocWithoutKindAndWithoutStartingDepthOfFieldIsAnError(): Unit \ Assert =

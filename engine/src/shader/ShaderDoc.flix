@@ -204,6 +204,16 @@ pub mod ShaderDoc {
         /// この画素から奥の不透明な面までの目からの距離（場面の長さ。Unity の Scene Depth Difference）。vertical なら縦の深さ。
         /// 読めない所（2D・後がけ・ビルボード・写しを作れない場面・奥に何も無い画素）では 1000。柔らかい粒子（床に刺さる線を薄くする）や水の厚みに使う。
         case SceneDepthDifference({ vertical = Bool })
+        /// of を座標 (u, v) で読む（u と v は今の uv で評価した場）。Tex を world の 2 軸に大きさを掛けた座標で読む・2 つの大きさで読んで
+        /// 混ぜて繰り返しを消す、などに使う（Unreal の TextureSample の UVs 入力・Godot の texture(s, uv) の uv に当たる）。
+        /// of の中の Ref（shared）は (u, v) を読まない（shared は面の基準 uv で 1 回だけ評価する決まりと同じ）。
+        // WhyNot: Tex の欄に座標を足さない — Fbm・Worley・Hash も同じ座標で読みたいので、どの場にも効く座標の差し替えにする。
+        case At({ u = Field, v = Field, of = Field })
+        /// world の 3 つの面（法線が X・Y・Z を向く面）から of を読み、法線の向きで混ぜる（UV の無い崖・岩・地形に貼る。Unity・Godot の triplanar）。
+        /// 読む座標は X の面が (z, −y)・Y の面が (x, −z)・Z の面が (x, −y) に scale を掛けた物（絵の上が上・北になる向き）。
+        /// 重みは |法線の成分|^sharpness を 3 つの和で割った物（大きいほど面の境がくっきり）。of は 3 回読む（Tex なら 3 回の標本・絵の数は 1 組のまま）。
+        /// 2D の面では world と法線が 0 なので 0。of の中の Ref は面ごとに読み直さない（At と同じ）。
+        case Triplanar({ scale = Float64, sharpness = Float64, of = Field })
     }
 
     /// 面の色（rgb）。
@@ -420,6 +430,8 @@ pub mod ShaderDoc {
             case Field.VertexColor(_)  => acc1
             case Field.SceneColor(sc)  => foldField(f, foldField(f, acc1, sc#dx), sc#dy)
             case Field.SceneDepthDifference(_) => acc1
+            case Field.At(at)          => foldField(f, foldField(f, foldField(f, acc1, at#u), at#v), at#of)
+            case Field.Triplanar(tp)   => foldField(f, acc1, tp#of)
         }
 
     /// Spec の tex / blur が読むテクスチャ名を f で書き換える（形は変えない）。
@@ -500,6 +512,8 @@ pub mod ShaderDoc {
             case Field.VertexColor(_)  => field
             case Field.SceneColor(sc)  => Field.SceneColor({ dx = go(sc#dx), dy = go(sc#dy) | sc })
             case Field.SceneDepthDifference(_) => field
+            case Field.At(at)          => Field.At({ u = go(at#u), v = go(at#v), of = go(at#of) })
+            case Field.Triplanar(tp)   => Field.Triplanar({ of = go(tp#of) | tp })
         };
         node(filter, rebuilt)
 
@@ -590,6 +604,8 @@ pub mod ShaderDoc {
             case Field.Swirl(sw)       => Some(sw#of)
             case Field.Rotate(rt)      => Some(rt#of)
             case Field.Shift(sh)       => Some(sh#of)
+            case Field.At(at)          => Some(at#of)
+            case Field.Triplanar(tp)   => Some(tp#of)
             case Field.Const(_)        => None
             case Field.Uv(_)           => None
             case Field.Worley(_)       => None
@@ -647,11 +663,12 @@ pub mod ShaderDoc {
             case _                => found
         }, false, field))
 
-    /// Spec が割り算（BinOp.Div）を使うか（GLSL の sg_div を宣言するか）。
+    /// Spec が割り算（BinOp.Div）を使うか（GLSL の sg_div を宣言するか）。Triplanar は重みの和で割るので使う。
     pub def usesDiv(spec: Spec): Bool =
         fieldsOf(spec) |> List.exists(field -> foldField((found, f) -> match f {
-            case Field.Bin(bn) => found or bn#op == BinOp.Div
-            case _             => found
+            case Field.Bin(bn)      => found or bn#op == BinOp.Div
+            case Field.Triplanar(_) => true
+            case _                  => found
         }, false, field))
 
     /// 4×4 の Bayer のしきい値の場（Dither.bayer4 と同じ表。(行列の値 + 0.5) ÷ 16）。px・py は画素の座標（design の px）の場で、
@@ -731,12 +748,13 @@ pub mod ShaderDoc {
             case _                             => found
         }, false, field))
 
-    /// Spec が World か Normal を読むか（2D の面に置くと 0 になるので知らせる物）。
+    /// Spec が World か Normal を読むか（Triplanar も両方を読む。2D の面に置くと 0 になるので知らせる物）。
     pub def usesWorld3d(spec: Spec): Bool =
         fieldsOf(spec) |> List.exists(field -> foldField((found, f) -> match f {
-            case Field.World(_)  => true
-            case Field.Normal(_) => true
-            case _               => found
+            case Field.World(_)     => true
+            case Field.Normal(_)    => true
+            case Field.Triplanar(_) => true
+            case _                  => found
         }, false, field))
 
     /// 材質（Spec・自分で光る色 emission・metallic と roughness の場 metallicRoughness）の中の Param の名前。Spec の paramNames の後ろに、emission にだけ出てくる名前を

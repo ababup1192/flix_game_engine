@@ -166,8 +166,9 @@ pub mod PostStack.Internal.Doc {
 
     def gradeFrom(m: Map[String, Json], c: ColorGrade): Result[JsonError, ColorGrade] =
         forM (lift <- rgbOr("lift", c#lift, m); gamma <- rgbOr("gamma", c#gamma, m); gain <- rgbOr("gain", c#gain, m);
-              saturation <- numOr("saturation", c#saturation, m))
-        yield { lift = lift, gamma = gamma, gain = gain, saturation = saturation }
+              saturation <- numOr("saturation", c#saturation, m); temperature <- numOr("temperature", c#temperature, m);
+              contrast <- numOr("contrast", c#contrast, m))
+        yield { lift = lift, gamma = gamma, gain = gain, saturation = saturation, temperature = temperature, contrast = contrast }
 
     def distortionFrom(m: Map[String, Json], d: Distortion): Result[JsonError, Distortion] =
         forM (sx <- pairOr("distortion.strength", 0, d#strength#x, Map.get("strength", m));
@@ -182,9 +183,10 @@ pub mod PostStack.Internal.Doc {
         forM (color <- rgbOr("color", h#color, m); density <- numOr("density", h#density, m); base <- numOr("baseHeight", h#baseHeight, m);
               falloff <- numOr("heightFalloff", h#heightFalloff, m); start <- numOr("startDistance", h#startDistance, m);
               maxOpacity <- numOr("maxOpacity", h#maxOpacity, m); glow <- numOr("lightGlow", h#lightGlow, m);
+              sun <- numOr("sunScatter", h#sunScatter, m); sky <- numOr("skyAffect", h#skyAffect, m);
               noise <- effectFrom("noise", fogNoiseFrom, PostStack.fogNoise(), m, h#noise))
         yield { color = color, density = density, baseHeight = base, heightFalloff = falloff, startDistance = start, maxOpacity = maxOpacity,
-                noise = noise, lightGlow = glow }
+                noise = noise, lightGlow = glow, sunScatter = sun, skyAffect = sky }
 
     def fogNoiseFrom(m: Map[String, Json], n: FogNoise): Result[JsonError, FogNoise] =
         forM (size <- numOr("size", n#size, m); amount <- numOr("amount", n#amount, m);

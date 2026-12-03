@@ -347,7 +347,30 @@ pub mod PostStack.Internal.Passes {
               "ps_bloom" => f#bloom |> Option.map(b -> b#strength) |> Option.getWithDefault(0.0),
               "ps_vignette" => f#vignette |> Option.map(v -> v#strength) |> Option.getWithDefault(0.0),
               "ps_saturation" => f#colorGrade |> Option.map(c -> c#saturation) |> Option.getWithDefault(1.0),
-              "ps_satAfter" => satAfter }
+              "ps_satAfter" => satAfter } |> Map.union(f#colorGrade |> Option.map(whiteBalanceParams) |> Option.getWithDefault(Map.empty()))
+
+    /// 色温度の 3 × 3 の行列（線形の rgb → LMS → 白の点を合わせる → 線形の rgb。Unity の ColorUtilities.ComputeColorBalance と同じ式で、色味の tint は 0）を ps_wb0..8 に。
+    /// temperature が 0 なら空（面にも式を置かない）。
+    def whiteBalanceParams(c: ColorGrade): Map[String, Float64] =
+        if (c#temperature == 0.0) Map.empty()
+        else {
+            let t1 = c#temperature / 60.0;
+            let x = 0.31271 - t1 * (if (t1 < 0.0) 0.1 else 0.05);
+            let y = 2.87 * x - 3.0 * x * x - 0.27509507;
+            let cx = x / y;
+            let cz = (1.0 - x - y) / y;
+            let bl = 0.949237 / (0.7328 * cx + 0.4296 - 0.1624 * cz);
+            let bm = 1.03542 / (-0.7036 * cx + 1.6975 + 0.0061 * cz);
+            let bs = 1.08728 / (0.0030 * cx + 0.0136 + 0.9834 * cz);
+            let toLms = Vector#{0.390405, 0.549941, 0.00892632, 0.0708416, 0.963172, 0.00135775, 0.0231082, 0.128021, 0.936245};
+            let toLin = Vector#{2.85847, -1.62879, -0.024891, -0.210182, 1.1582, 0.000324281, -0.041812, -0.118169, 1.06867};
+            let at = (m: Vector[Float64], i: Int32, j: Int32) -> Vector.get(i * 3 + j, m);
+            let bal = Vector#{bl, bm, bs};
+            List.range(0, 9) |> List.map(n -> {
+                let (i, j) = (n / 3, Int32.remainder(n, 3));
+                ("ps_wb${n}", List.range(0, 3) |> List.foldLeft((acc, q) -> acc + at(toLin, i, q) * Vector.get(q, bal) * at(toLms, q, j), 0.0))
+            }) |> List.toMap
+        }
 
     // ── 3D の場面と奥行きの絵 ──
 
@@ -730,9 +753,24 @@ pub mod PostStack.Internal.Passes {
         let curved = Field.Pow({ of = mul(add(c, k(0.055)), k(1.0 / 1.055)), p = 2.4 });
         Field.Blend({ a = maxF(lin, k(0.0)), b = curved, by = Field.Bin({ op = BinOp.Step, a = k(0.04045), b = c }) })
 
-    /// ps_cr・ps_cg・ps_cb に仕上げた色を置く。lift・gain は sRGB の曲線の上で掛け（Blender の式どおり 1 往復する）、gamma は線形へ戻した後の累乗。
+    /// ps_cr・ps_cg・ps_cb に仕上げた色を置く（temperature と contrast は lift の前）。lift・gain は sRGB の曲線の上で掛け（Blender の式どおり 1 往復する）、gamma は線形へ戻した後の累乗。
     /// saturation は HSV の S への掛け算と同じ（一番明るい成分を保ち、ほかを近づける・遠ざける。S が 1 を超える所で止める）。
-    def gradeBindings(c: ColorGrade, r: Field, g: Field, b: Field): List[(String, Field)] =
+    def gradeBindings(c: ColorGrade, r0: Field, g0: Field, b0: Field): List[(String, Field)] =
+        let balanced = if (c#temperature == 0.0) Nil else {
+            let row = (i: Int32) -> maxF(k(0.0), add(add(mul(p("ps_wb${i * 3}"), r0), mul(p("ps_wb${i * 3 + 1}"), g0)), mul(p("ps_wb${i * 3 + 2}"), b0)));
+            ("ps_wbr", row(0)) :: ("ps_wbg", row(1)) :: ("ps_wbb", row(2)) :: Nil
+        };
+        let (r1, g1, b1) = if (c#temperature == 0.0) (r0, g0, b0) else (Field.Ref("ps_wbr"), Field.Ref("ps_wbg"), Field.Ref("ps_wbb"));
+        // WhyNot: 0.5 を軸にしない — 線形の値の中間の灰は 0.18 で、0.5 を軸にすると暗い場面ほど全体が沈む。
+        let spread = 1.0 + Float64.max(-100.0, Float64.min(100.0, c#contrast)) / 100.0;
+        let contrasted = if (c#contrast == 0.0) Nil else {
+            let one = (x: Field) -> mul(k(0.18), Field.Pow({ of = mul(x, k(1.0 / 0.18)), p = spread }));
+            ("ps_ctr", one(r1)) :: ("ps_ctg", one(g1)) :: ("ps_ctb", one(b1)) :: Nil
+        };
+        let (r, g, b) = if (c#contrast == 0.0) (r1, g1, b1) else (Field.Ref("ps_ctr"), Field.Ref("ps_ctg"), Field.Ref("ps_ctb"));
+        List.flatten(balanced :: contrasted :: balanceBindings(c, r, g, b) :: Nil)
+
+    def balanceBindings(c: ColorGrade, r: Field, g: Field, b: Field): List[(String, Field)] =
         let white = (x: Color) -> x#r == 1.0 and x#g == 1.0 and x#b == 1.0;
         // WhyNot: lift・gamma・gain が全部 1 の時も 1 往復の式を通さない — 画素ごとに sRGB の曲線を 2 回と累乗を 3 回払い、saturation だけの preset でスマホが重い。
         let neutralBalance = white(c#lift) and white(c#gamma) and white(c#gain);

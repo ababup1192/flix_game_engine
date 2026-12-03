@@ -1020,9 +1020,14 @@ post.json で効果の欄を書いた時の出発点も同じ値）。字で全�
   灯りより手前に面があればにじまない・目の前の灯りを先に選ぶ）。Unreal の体積の霧（Volumetric Fog）の光の散らしの、安い代わり
 - 3D の場面の奥行きの絵（目からの距離・窓の画素）を PostStack が作って読む。奥行きの絵のために場面がもう 1 回描かれる（bench/scene3d の部屋で draw call 10 → 20）。奥行きのぼかし（`withDepthOfField`）と同じ奥行きの絵を使うので、両方掛けても 1 回。DoF が `DepthBand` の時だけ、霧は目からの距離の絵をもう 1 回描く。
   奥行きの絵に入らない半透明の物はその奥の面の霧が掛かる。3D の場面の矩形の中の 2D の絵は、その下の 3D の奥行きで霧が掛かる（字の窓は `App.withHudView` に置く）。矩形の外には掛からない
-- 何も描かれない空の画素は camera の far まで積む（Unreal と同じく地平の近くの空が霧の色に染まる）。far を大きくすると空が霧の色ばかりになる
+- 何も描かれない空の画素は camera の far まで積む（Unreal と同じく地平の近くの空が霧の色に染まる）。far を大きくすると空が霧の色ばかりになる。
+  `skyAffect`（Godot の fog_sky_affect。既定 1）でその霧の濃さに掛ける割合を下げられる（0 で空は霧なし・地面の霧は変わらない）。空の画素は奥行きの絵が 1 の所。下げると、far で切れた地面の端（霧の濃い地平）と澄んだ空の境に段が出る（Godot も同じ）。地平を霧の色で溶かすなら 1 のまま
+- `sunScatter`（Godot の fog_sun_scatter。既定 0）: 太陽（`directionalLight`）の方を見る画素ほど、霧の色に `sunScatter × 太陽の色` を足す（見る向きと太陽への向きの内積の 8 乗の重み）。
+  夕方の逆光の空気・太陽のまわりの明るい霞。太陽の intensity は読まない（Physical の光の照度を 0..1 の霧の色と足せないため）。太陽の無い場面では何も足さない。
+  `lightGlow`（点光源の画面の上のにじみ）とは別の欄: あちらは灯りの位置のまわりの丸いにじみ、こちらは見る向きだけで決まる霧の色の明るさ
 - 掛かる順は後がけの一番先（自分の BeforeBloom の後・画面の歪みの前）。霧の中の明るい灯りにもブルームが掛かる
-- 毎コマ動かしてよいのは色・濃さ・高さの落ち方・`startDistance`・`maxOpacity`・`noise.amount`・`lightGlow` とカメラと灯り（Param で渡る）。`noise.size` を動かすと program を作り直す
+- 毎コマ動かしてよいのは色・濃さ・高さの落ち方・`startDistance`・`maxOpacity`・`noise.amount`・`lightGlow`・`sunScatter`・`skyAffect` とカメラと灯りと太陽の向き（Param で渡る）。
+  `noise.size` を動かす・`sunScatter` が 0 とそれ以外の間・`skyAffect` が 1 とそれ以外の間を行き来すると program を作り直す（既定の値の時は式を置かないので、使わない時の絵と DrawHash は前と同じ）
 - `density` か `maxOpacity` が 0 以下なら Pass を足さない（使わない時の絵と DrawHash は前と同じ）
 - 3 つの描き手は同じ Spec を読む（e^x は `(1 + x/32)^−32` で近づける・むらは歪みと同じ波の和）。bench/scene3d の部屋で GL・WebGPU・CPU の絵の PSNR は 59〜66 dB（霧なしの描き手どうしの差と同じ）
 - 重さ: 960×540（M4 Pro・GL）で GPU +0.04〜0.09 ms・1 コマの CPU +0.3〜0.5 ms（奥行きの絵の分）。スマホは【未測定】

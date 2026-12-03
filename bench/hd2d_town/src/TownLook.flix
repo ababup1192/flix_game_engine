@@ -91,7 +91,7 @@ mod TownLook {
         { color = color, density = num("density", 0.12), baseHeight = num("baseHeight", 1.0), heightFalloff = num("heightFalloff", 1.6),
           startDistance = num("startDistance", 0.0), maxOpacity = num("maxOpacity", 0.8),
           noise = if (num("noiseSize", 6.0) > 0.0) Some({ size = num("noiseSize", 6.0), amount = num("noiseAmount", 0.7), speed = speed }) else None,
-          lightGlow = num("lightGlow", 1.0) }
+          lightGlow = num("lightGlow", 1.0) | PostStack.heightFog() }
 
     /// 隊列のキャラの影の名前（silhouette・soft・dense・denseCast・smallBlob）。
     pub def charShadowOf(name: String): TownScene.CharShadow = match name {

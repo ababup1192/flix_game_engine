@@ -1,6 +1,6 @@
 // TestTown — 地図の読み・立体の決まり・面の向きと uv・カメラの式・隊列と追従カメラを具体値で固定する。
 mod TestTown {
-    use fge::{DocJson, Num, Vec3}
+    use fge::{DocJson, Num, PostStack, Vec3}
     use Faces.{Quad}
     use TownMap.{Ground, Prop, TownMap}
 
@@ -242,7 +242,7 @@ mod TestTown {
 
     def fogNight(): TownScene.Look =
         { heightFog = Some({ color = TownLook.defaults()#fog, density = 0.8, baseHeight = 1.0, heightFalloff = 1.2, startDistance = 0.0,
-                             maxOpacity = 0.5, noise = None, lightGlow = 0.02 }) | night() }
+                             maxOpacity = 0.5, noise = None, lightGlow = 0.02 | PostStack.heightFog() }) | night() }
 
     def schedule(): TownLook.Schedule =
         { day = TownLook.defaults(), dusk = dusk(), night = night(), fog = fogNight(),
