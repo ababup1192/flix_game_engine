@@ -101,9 +101,9 @@
 | H0 | 試しの台本を `go/internal/shape/` へ移し go:embed・Go の `bin/fge shape` と `--check`・`docs/shape.schema.json`（既定値の持ち主）・Blender の探し方と版の固定・ハッシュを glb の `asset.extras` へ | 試しの 5 題（中くらい）が engine の口で同じ形（ノード名の一覧・頂点の数・境界の箱が一致。バイトの一致は見ない）・組んだ glb が `Model3d.load` で読め `nodesWithPrefix("COL_")` が当たりの node を返す |
 | H1 | 6 節の H1 の一覧（優先順）を上から | 6 節の各行の済んだ印 |
 | H2 | engine で描く確かめ（作った glb を Scene3d で読み、`COL_` の当たりと `MK_` の印が通る） | 3D のテンプレで歩いて当たる → **済**（14 節。マーカーの部品 `marker` を足した） |
-| H1+ | 光と材質（7 節）: 灯りの印と `.lights.json`・材質の一覧に alpha（BLEND）と発光の強さ・ベイクの欄 `bake`。**H2 の後に置く**（灯りが付くのを engine の描きで確かめるため。人の決めの段の順 H0→H1→H2→H3→H4 は変えない） | 灯りの印で家の前に灯りが付く（engine の描きで）・ガラスが alpha で透ける・AO をベイクした家とベイクしない家の 4 方向の絵の画素の差が 2% 以上（`bin/fge pixel-diff`）か、COLOR_0 の明るさの幅（最大−最小）が 0.2 以上 |
+| H1+ | 光と材質（7 節）: 灯りの印と `.lights.json`・材質の一覧に alpha（BLEND）と発光の強さ・ベイクの欄 `bake`。**H2 の後に置く**（灯りが付くのを engine の描きで確かめるため。人の決めの段の順 H0→H1→H2→H3→H4 は変えない） | 灯りの印で家の前に灯りが付く（engine の描きで）・ガラスが alpha で透ける・AO をベイクした家とベイクしない家の 4 方向の絵の画素の差が 2% 以上（`bin/fge pixel-diff`）か、COLOR_0 の明るさの幅（最大−最小）が 0.2 以上 → **済**（17 節。ガラスは glb の BLEND までを確かめた） |
 | H3 | 推奨の仕組み（4 の 1〜3）: ゲームの bin/fge・テンプレの見本・run と shape の組み直し・forbid と `.py` の when・`shape-stale` の門・guide・assetMarks | `make new-game` の新しいゲームで `bin/fge shape` が通り、JSON だけ直したコミットが止まる → **済**（15 節） |
-| H4 | 測り（4 の 4）と育て（4 の 5） | agent-eval のお題が通る |
+| H4 | 測り（4 の 4）と育て（4 の 5） | agent-eval のお題が通る → **済**（16 節） |
 
 ### Python の決まり（engine へ移す時）
 
@@ -316,3 +316,40 @@ git のコミットそのものは担当の道具が入れ子のリポの git �
 - H2 の 30 行（岸の glb を読んで置き、当たりと場所にも同じ行列を掛ける）の手本はテンプレに置いていない。見本の glb はゲームのコードから読んでいない（絵は変わらない）。
 - hd2d-starter には見本を置いていない（2.5D のドット絵の板が主なので）。
 - 台本を直すと全部のゲームの glb が古い扱いになり、`.shape.json` か `.glb` を触るコミットで止まる（計画どおり。engine を上げた後は `bin/fge shape` 1 回）。
+
+## 16. H4 の結果（2026-12-04）
+
+- お題 `shape-street-prop`（agents-pack/agent-eval/engine.json）: 「公衆電話のある街角の 3D の小物（電話ボックス・街灯・ベンチ）をゲームに置きたい。形は自分で作る。最初の 1 手をそのまま書いて」。expect `shape\.json|bin/fge shape`・avoid `import bpy`。
+  retro3d の写し（build/h4-lamp）で `make agent-eval ONLY=shape-street-prop` → 100 点・37 秒・3 ターン・入力 14.5 万 tok（choice の先頭は `bin/fge guide 3d-shape`・`bin/fge shape --check`・`bin/fge shape`）。
+- `bin/fge shape --stats [<file|dir>…]`（引数なしはゲームの assets）: Blender なしで Doc を読み、部品の type ごとの数と、細かい部品の同じ組み合わせの回数と出た所を出す。
+  - 組み合わせ = 1 つの部品の列（parts・group の children・defs の group）に直に並ぶ細かい部品（box cylinder sphere torus lathe extrude sweep loft quad）の type の多重集合（`box×2 + cylinder`）。2 つ以上並ぶ列だけ数える。
+  - use で呼んだ別のファイルの部品は数えない（呼ぶたびに同じ物が増えるため）。数えるのは呼び出しの前の Doc。
+  - report.json の `combos` に、その Doc の分を同じ形で出す。
+- 試し: docs/shapes の 11 本で `box + cylinder` が 3 回。試しの tasks2/h1 では `cylinder×2 + torus×2`（自転車の車輪）が 2 回出た（4 節の 5 の `wheel` の候補）。
+- 物差しの「ゲームの中の Blender の Python の行数」は 3 回戦の物差しで、道具は作っていない。
+
+## 17. H1+ の結果（2026-12-04）
+
+| 物 | 書き方 | 中身 |
+|---|---|---|
+| 灯りの印 | `marker` に `light`（kind `point`・color 既定 `#ffcc88`・range 6・intensity 1・baked false）と `name: "lamp_<名前>"` | glb の空のノード `MK_lamp_<名前>` と、glb の隣に `<名前>.lights.json`（`{"MK_lamp_porch": {kind, color, range, intensity, baked}}`）。name が lamp_ で始まらないと注意。組み直す前に古い lights.json を消す |
+| ガラス | 材質の `alpha`（前からある） | glb の alphaMode BLEND を確かめた |
+| 発光 | 材質の `emission`（前からある・強さ）と足した `emission_color` | 1 を超える強さは glb の `KHR_materials_emissive_strength` に入るのを確かめた。計画の名前 `emissive`・`emissiveStrength` は今の `emission` に合わせた |
+| ベイク | 一番上の `bake`（ao 既定 true・ao_distance 1・ao_strength 0.8・cell 0.5・samples 32・ambient 0.4）と灯りの `baked` | Blender の BVH に線を飛ばして角ごとの頂点の色へ（乱数なし・Cycles を使わない）。COLOR_0 は画面の値の 0.5 が 1 倍を線形で書く。`cell` より長い辺を半分に割り続けてからベイクする（割らないと箱の 8 隅の暗さが壁全体に広がり、壁が真っ黒になった）。地面に乗る角は面の内へも少しずらして線を出す（ずらさないと上向きの線まで地面に当たった）。4 方向の絵は「材質の色 × 頂点の色 × 2」の層を映す |
+
+- 台本は shape_bake.py を足した（1 関数 60 行以下・except なし）。ベイクの無い形の glb はバイトが同じ（テンプレの見本 4 つを組み直し、asset.extras の外の JSON と BIN が前と一致）。
+- 見本 docs/shapes/lamp-bake.shape.json（家・ガラス・光る灯・灯りの印・bake）。
+
+### 確かめ（retro3d の写し build/h4-lamp・テンプレ本体は直していない）
+
+- engine の描き: テスト 1 本（test/TestLampMarker.flix・写しの中だけ）で `Model3d.load` → `nodesWithPrefix("MK_lamp_")` の名前で lights.json を引き → `Scene3d.pointLight(Model3d.nodeOrigin(n), range)` を置く。灯り 1 本が置かれ、CPU の描き出しで玄関の前が照らされた（灯りなしとの差 32,617 / 76,800 px・最大 ±226）。
+- AO: ベイクした家としない家の 4 方向の絵の差 192,700 / 1,920,000 px（10.0%・`bin/fge pixel-diff`）。COLOR_0 の明るさ（画面の値）は 0.10〜0.50（幅 0.40）。engine の描き（scaleVertexColors 2.0）でもベイクの有無で 44,355 / 76,800 px 違う。
+- baked の灯り: lights.json に `"baked": true`、COLOR_0 の最大 0.86（玄関の前の地面に光の溜まり）。
+- 組む時間: 家 1 本 8〜11 秒（ベイクと 4 方向の撮りを含む）。
+
+### 残り・相談
+
+- engine の拡張（extras を読む・KHR_lights_punctual・transmission）は足していない。今の口（nodesWithPrefix・nodeOrigin・DocJson・alphaMode BLEND・emissive_strength・COLOR_0）で全部足りた。
+- lights.json を読んで pointLights にする 10 行ほどはどのゲームも同じ形になる。engine の API にするか（例 `Model3d` の隣の小さな読み手）は使われ方を見て相談。
+- ベイクは頂点の色なので、細かさは `cell` 次第（家で頂点 240 → 1,912）。大きな地形で重くなる時は lightmap へ（相談）。
+- 灯りの kind は `point` だけ（spot は向きと角の欄が要るので、要るお題が出たら足す）。
