@@ -1,11 +1,12 @@
 ### 3D の材質・水・glb の絵
 summary: 3D の材質・水・デカール・glb の絵
-keywords: Material3d, glb, 法線マップ, 水, Decal3d, 透け, 草, 反射, texture-import
+keywords: Material3d, glb, 法線マップ, 水, Decal3d, 透け, 草, 反射, texture-import, texture-fetch, Poly Haven, ambientCG
 
 | やりたいこと | 使う道具 |
 |---|---|
 | glb を読む（読み込みの頭・並列の仕事・ブラウザで後から届いた束を BackgroundLoad の decode で解く） | 頭で `Model3d.loader()` を 1 回作り、`Model3d.load(loader, 道)` か `Model3d.decode(loader, 道, バイト)`（鍵の有無は decode が道から決め、ブラウザは形の SHA-256 を取らず絵も wasm へ運ばない）・PBR・頂点の色・絵の上限は project.json の `"gltf"` |
 | 拾ってきた glTF が `.gltf` と `.bin`・画像に分かれていて読めない（Khronos のサンプル・ストアの素材） | `bin/fge gltf-pack <in.gltf> -o <out.glb>` で 1 つの glb にまとめてから `Model3d.load`（engine は外の uri を読まない・Blender で開き直して書き出さない・engine の `docs/scene3d.md` の「.gltf を glb にまとめる」） |
+| 3D の材質の絵（色・法線・粗さ・AO・金属の別々の PNG / JPG。Poly Haven・ambientCG・どこかで落とした zip）をゲームで使いたい。自前で名前の揺れ（Diffuse / col_01 / NormalGL …）と ORM の詰め直しのスクリプトを書きかけている | `bin/fge texture-import <フォルダか zip> --out assets/textures/<名前>` が、名前の揺れを吸い、`albedo.png`・`normal.png`（GL 向き。DX 向きなら緑を反転）・`orm.png`（R = AO・G = 粗さ・B = 金属）と出典 `source.json`・`CREDITS.md` の行に揃えて、材質に貼れる Flix の数行を出す（手で書く source.json の形も同じ）。取り先が対応していれば（`polyhaven:`・`ambientcg:`）`bin/fge texture-fetch polyhaven:<id> [--res 1k]` が取ってきて texture-import に渡す。出典の書き忘れは `bin/fge texture-import --check`（engine の `docs/scene3d.md` の「金属っぽさと粗さ」） |
 | 3D の壁・床に血・汚れ・落書き・ひびを貼る | 読み込みで 1 回 `Decal3d.buildInstances(デカールの列, staticGroup に入れる前の的の列)` → 半透明の板は `instances` へ（cutout の板は staticGroup に入れてよい・重ねる物は同じ材質の atlas に・骨つきの物に貼らない・板の形を手で組まない・SSAO の場面のブラウザ版は `+ab` を `web/shader-variants.json` に記録・engine の `docs/scene3d.md` の「デカール」） |
 | 3D で撃った所の壁に弾痕を残す | `Ray3d.pickNearest` の `RayHit` の点と面の向きを `Decal3d.decal(材質, 点, 向き)` へ → 当たった時に 1 回 `Decal3d.buildInstances` して控えに足す（毎コマ呼ばない） |
 | 3D の道路に白線・横断歩道を引く | `Decal3d.decal` の `uvRect` で 1 枚の atlas から読み `Decal3d.buildInstances`（道の形を線の分だけ切り分けない・残りは上の血の行と同じ） |
