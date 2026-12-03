@@ -65,16 +65,93 @@ pub mod CollisionWorld3d {
         let d = if (reach > 0.0) reach else 0.0;
         let area = { minX = point#x - d, maxX = point#x + d, minZ = point#z - d, maxZ = point#z + d };
         let (x0, x1, z0, z1) = cellRange(r#cellSize, area);
-        let candidates =
-            if (cellCount(x0, x1, z0, z1) > Int32.min(queryCellLimit(), r#cellCount + 1)) List.range(0, Vector.length(r#boxes))
-            else {
-                let fromCells = List.range(x0, x1 + 1) |> List.flatMap(ix -> List.range(z0, z1 + 1)
-                    |> List.flatMap(iz -> Map.getWithDefault((ix, iz), Nil, r#cells)));
-                Set.toList(List.foldLeft((s, i) -> Set.insert(i, s), Set.empty(), List.append(fromCells, r#wide)))
-            };
-        candidates
-            |> List.filter(i -> overlaps(area, Vector.get(i, r#footprints)))
-            |> List.map(i -> Vector.get(i, r#boxes))
+        if (cellCount(x0, x1, z0, z1) > Int32.min(queryCellLimit(), r#cellCount + 1))
+            List.range(0, Vector.length(r#boxes))
+                |> List.filter(i -> overlaps(area, Vector.get(i, r#footprints)))
+                |> List.map(i -> Vector.get(i, r#boxes))
+        else {
+            // WhyNot: 候補を Set へ挿入しない・MutList.sort で並べない — Set は挿入のたびに RB 木の道を写し（1 回 約 170 KB）、
+            // MutList.sort は末尾ピボットの Quicksort で、マスごとに大きい順の候補の列では二乗に近く、比べるたびに閉包を呼ぶ。
+            // 並びと重複なしの約束は TestFrameAllocBits の testBoxesNearSame と TestCharacterBody3d の testBoxesNearMatchesFullScanIncludingOrder が守る。
+            let lists = gatherCells(r#cells, x1, z0, z1, x0, z0, r#wide :: Nil);
+            let n = countAll(lists, 0);
+            region rc {
+                if (n > sortLimit()) markedNear(rc, lists, area, r#footprints, r#boxes)
+                else {
+                    let a = Array.repeat(rc, n, 0);
+                    discard fillDescending(lists, a, 0);
+                    collectNear(a, n, 0, -1, area, r#footprints, r#boxes, Nil)
+                }
+            }
+        }
+
+    /// 候補がこれより多い時は整列せず、箱の数の長さの印の配列で番号を 1 回ずつ見る（挿入整列の最悪の二乗を残さない）。
+    def sortLimit(): Int32 = 256
+
+    /// マス (ix..x1, z0..z1) の番号の List を acc の頭へ集める（空のマスは飛ばす）。どのマスの List も build の作りから番号の大きい順。
+    def gatherCells(cells: Map[(Int32, Int32), List[Int32]], x1: Int32, z0: Int32, z1: Int32, ix: Int32, iz: Int32, acc: List[List[Int32]]): List[List[Int32]] =
+        if (ix > x1) acc
+        else if (iz > z1) gatherCells(cells, x1, z0, z1, ix + 1, z0, acc)
+        else match Map.getWithDefault((ix, iz), Nil, cells) {
+            case Nil => gatherCells(cells, x1, z0, z1, ix, iz + 1, acc)
+            case xs  => gatherCells(cells, x1, z0, z1, ix, iz + 1, xs :: acc)
+        }
+
+    /// List の列の長さの和。
+    def countAll(lists: List[List[Int32]], k: Int32): Int32 = match lists {
+        case Nil       => k
+        case xs :: tl  => countAll(tl, k + List.length(xs))
+    }
+
+    /// List の列の番号を a[len..] へ、大きい順を保って 1 つずつ差し込む。入れた後の数を返す。
+    def fillDescending(lists: List[List[Int32]], a: Array[Int32, r], len: Int32): Int32 \ r = match lists {
+        case Nil      => len
+        case xs :: tl => fillDescending(tl, a, fillList(xs, a, len))
+    }
+
+    def fillList(xs: List[Int32], a: Array[Int32, r], len: Int32): Int32 \ r = match xs {
+        case Nil     => len
+        case v :: tl => { insertDescending(a, len, v); fillList(tl, a, len + 1) }
+    }
+
+    /// a[0..j) は大きい順。v より小さい物を 1 つずつ後ろへずらし、空いた所に v を置く（マスの List の中では前より小さいので 1 つもずらさない）。
+    def insertDescending(a: Array[Int32, r], j: Int32, v: Int32): Unit \ r =
+        if (j > 0 and Array.get(j - 1, a) < v) { Array.put(Array.get(j - 1, a), j, a); insertDescending(a, j - 1, v) }
+        else Array.put(v, j, a)
+
+    /// a[i..n)（大きい順）を歩き、前と同じ番号は落とし、範囲に掛かる箱を acc の頭へ積む。大きい番号から積むので、出来上がりは build の並び（小さい順）。
+    def collectNear(a: Array[Int32, r], n: Int32, i: Int32, prev: Int32, area: Footprint, footprints: Vector[Footprint],
+                    boxes: Vector[CollisionShape3d.Box3d], acc: List[CollisionShape3d.Box3d]): List[CollisionShape3d.Box3d] \ r =
+        if (i >= n) acc
+        else {
+            let v = Array.get(i, a);
+            if (v == prev) collectNear(a, n, i + 1, prev, area, footprints, boxes, acc)
+            else if (overlaps(area, Vector.get(v, footprints))) collectNear(a, n, i + 1, v, area, footprints, boxes, Vector.get(v, boxes) :: acc)
+            else collectNear(a, n, i + 1, v, area, footprints, boxes, acc)
+        }
+
+    /// 候補が多い時: 箱の数の長さの印の配列に候補の番号を付け、大きい番号から範囲に掛かる箱を積む（手間は箱の数 + 候補の数）。
+    def markedNear(rc: Region[r], lists: List[List[Int32]], area: Footprint, footprints: Vector[Footprint],
+                   boxes: Vector[CollisionShape3d.Box3d]): List[CollisionShape3d.Box3d] \ r =
+        let marks = Array.repeat(rc, Vector.length(boxes), false);
+        markAll(lists, marks);
+        collectMarked(marks, Vector.length(boxes) - 1, area, footprints, boxes, Nil)
+
+    def markAll(lists: List[List[Int32]], marks: Array[Bool, r]): Unit \ r = match lists {
+        case Nil      => ()
+        case xs :: tl => { markList(xs, marks); markAll(tl, marks) }
+    }
+
+    def markList(xs: List[Int32], marks: Array[Bool, r]): Unit \ r = match xs {
+        case Nil     => ()
+        case v :: tl => { Array.put(true, v, marks); markList(tl, marks) }
+    }
+
+    def collectMarked(marks: Array[Bool, r], i: Int32, area: Footprint, footprints: Vector[Footprint],
+                      boxes: Vector[CollisionShape3d.Box3d], acc: List[CollisionShape3d.Box3d]): List[CollisionShape3d.Box3d] \ r =
+        if (i < 0) acc
+        else if (Array.get(i, marks) and overlaps(area, Vector.get(i, footprints))) collectMarked(marks, i - 1, area, footprints, boxes, Vector.get(i, boxes) :: acc)
+        else collectMarked(marks, i - 1, area, footprints, boxes, acc)
 
     /// 2 つの水平の広がりが重なるか（縁が触れるだけでも真）。
     def overlaps(a: Footprint, b: Footprint): Bool =
