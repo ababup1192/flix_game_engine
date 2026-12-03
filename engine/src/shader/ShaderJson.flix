@@ -50,6 +50,26 @@ pub mod ShaderJson {
     /// 無ければ Err — 黙って既定色にすると、theme を直したのに面だけ古い色のまま、
     /// という食い違いが絵の中に残る。`#rrggbb` と `{r,g,b}` はそのまま使える。
     pub def parseWith(palette: Map[String, Color], json: Json): Result[JsonError, ShaderDoc.Spec] =
+        checkVersion(json) |> Result.flatMap(_ -> parseTreeWith(palette, json))
+
+    /// この engine が読める ShaderDoc の版の上限（2 = 式の字を置ける版）。
+    def maxVersion(): Int32 = 2
+
+    def checkVersion(json: Json): Result[JsonError, Unit] =
+        match json {
+            case JObject(top) => checkVersionOf(Map.get("version", top))
+            case _            => Ok()
+        }
+
+    def checkVersionOf(version: Option[Json]): Result[JsonError, Unit] =
+        match version {
+            case Some(JNumber(bd)) if (BigDecimal.tryToFloat64(bd) |> Option.getWithDefault(0.0)) > Int32.toFloat64(maxVersion()) =>
+                Err(err("version ${BigDecimal.toPlainString(bd)} の ShaderDoc は新しい engine が要る（この engine が読めるのは version ${maxVersion()} まで）"))
+            case _ => Ok()
+        }
+
+    /// 木の JSON（kind の物）だけを Spec へ読む。
+    def parseTreeWith(palette: Map[String, Color], json: Json): Result[JsonError, ShaderDoc.Spec] =
         match json {
             case JObject(top) =>
                 forM (
