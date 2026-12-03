@@ -2,7 +2,7 @@
 // <session>/subagents/*.jsonl）を読み、エージェントが文書と道具をどう使ったかを数える。
 //
 // 欄は plans/agent-docs-diet.md の 6.2 の表（入力トークン・最初の 5 呼び出しの後の文脈・大きな結果・
-// .flix の丸読み・refactor と grep の比・guide などの回数・hook が効いた印・文書の穴の誤り・親と
+// .flix の丸読み・refactor と grep の比・guide などの回数・hook が効いたマーカー・文書の穴の誤り・親と
 // サブエージェントの割合）と、時間の分け方（道具・モデル・人の待ち・不明・サブエージェント待ち）。
 //
 // WhyNot: 採点の物差し（agenteval.score の stream-json）と読み口を共有しないのは、あちらは
@@ -140,7 +140,7 @@ type Report struct {
 	DocLookups    map[string]int `json:"docLookups"`
 	DocWholeReads int            `json:"docWholeReads"`
 
-	// HookMarks は hook・道具の出力の印が会話に出た回数（効いたかの印）。
+	// HookMarks は hook・道具の出力のマーカーが会話に出た回数（効いたかのマーカー）。
 	HookMarks map[string]int `json:"hookMarks"`
 	// UndefinedNames は `Undefined name` の誤りの名前。FellBackLines は Doc などを既定値で読んだ行の数。
 	UndefinedNames []string `json:"undefinedNames"`
@@ -555,7 +555,7 @@ var (
 	reANSI      = regexp.MustCompile("\x1b\\[[0-9;]*m")
 	reUndefined = regexp.MustCompile(`Undefined name '([^']+)'`)
 	reFellBack  = regexp.MustCompile(`(?m)^.* fail-open: .*$`)
-	// hook・道具の出力の印。plans/agent-docs-diet.md の 6.2「hook が効いたか」の欄。
+	// hook・道具の出力のマーカー。plans/agent-docs-diet.md の 6.2「hook が効いたか」の欄。
 	hookMarkers = []struct {
 		name string
 		re   *regexp.Regexp

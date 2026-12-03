@@ -2,10 +2,12 @@ package fgeinstall
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/fgehome"
 )
@@ -23,6 +25,8 @@ type WorkspaceSync struct {
 	Updated       bool   `json:"updated"`
 	// MissingSource は手元の最新の engine が agents-pack/workspace/AGENTS.md を持たない（それより前の版）。
 	MissingSource bool `json:"missingSource,omitempty"`
+	// SettingsSkipped は人が自分で書いた .claude/settings.json があるので hook の配線を写さなかった。
+	SettingsSkipped bool `json:"settingsSkipped,omitempty"`
 }
 
 // SyncWorkspaceFolder はワークスペースのフォルダ（workspace.json の dir）を作り、手元の最新の engine の
@@ -67,7 +71,58 @@ func SyncWorkspaceFolder(create bool) (WorkspaceSync, error) {
 		}
 		res.Updated = res.Updated || changed
 	}
+	changed, skipped, err := syncWorkspaceSettings(ws.Dir, version)
+	if err != nil {
+		return res, err
+	}
+	res.Updated = res.Updated || changed
+	res.SettingsSkipped = skipped
 	return res, nil
+}
+
+// WorkspaceSettingsSrc は engine の根から見た、ワークスペースのフォルダへ写す .claude/settings.json の元。
+// hook の呼び出しは {{FGE}} を全体の fge の絶対パスに替えて写す。
+const WorkspaceSettingsSrc = "agents-pack/workspace/settings.json"
+
+// settingsMark は engine が写した settings.json の目印（hook の名前）。人が自分で書いた物と見分ける。
+const settingsMark = "hook-read-guard"
+
+// syncWorkspaceSettings はワークスペースの .claude/settings.json に hook の配線を写す。
+// 目的は、ワークスペースで始めたセッションでもゲームの作業に hook を効かせること（hook はパスからゲームの根を探す）。
+//
+// WhyNot: 人が書いた settings.json は上書きしない（skipped を返す）。ワークスペースは人のフォルダで、
+// 権限などを自分で書いていることがあり、黙って潰すと困るため。engine が写した物かは hook の名前の有無で見る。
+// 元が無い版の engine では何もしない（それより前の版の配線を fge に埋め込んで代わりに置かない）。
+func syncWorkspaceSettings(dir, version string) (changed, skipped bool, err error) {
+	src, err := os.ReadFile(filepath.Join(fgehome.EngineDir(version), WorkspaceSettingsSrc))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, false, nil
+	}
+	if err != nil {
+		return false, false, err
+	}
+	fge, err := json.Marshal(filepath.Join(fgehome.BinDir(), fgeBinName()))
+	if err != nil {
+		return false, false, err
+	}
+	// json.Marshal の外側の引用符を外し、文字列の中へそのまま入る形（\\ のエスケープ済み）にする。
+	body := bytes.ReplaceAll(src, []byte("{{FGE}}"), fge[1:len(fge)-1])
+	target := filepath.Join(dir, ".claude", "settings.json")
+	if old, err := os.ReadFile(target); err == nil && !bytes.Contains(old, []byte(settingsMark)) {
+		return false, true, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
+		return false, false, fmt.Errorf("%s を作れません: %v", filepath.Dir(target), err)
+	}
+	changed, err = writeIfDifferent(target, body)
+	return changed, false, err
+}
+
+func fgeBinName() string {
+	if runtime.GOOS == "windows" {
+		return "fge.exe"
+	}
+	return "fge"
 }
 
 func writeIfDifferent(path string, body []byte) (bool, error) {

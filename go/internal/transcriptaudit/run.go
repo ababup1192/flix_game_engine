@@ -184,13 +184,13 @@ func Render(out *strings.Builder, r Report) {
 	}
 	sort.Strings(marks)
 	if len(marks) == 0 {
-		out.WriteString("  hook・道具の印: 出ていない\n")
+		out.WriteString("  hook・道具のマーカー: 出ていない\n")
 	} else {
 		var parts []string
 		for _, k := range marks {
 			parts = append(parts, fmt.Sprintf("%s %d", k, r.HookMarks[k]))
 		}
-		fmt.Fprintf(out, "  hook・道具の印: %s\n", strings.Join(parts, "・"))
+		fmt.Fprintf(out, "  hook・道具のマーカー: %s\n", strings.Join(parts, "・"))
 	}
 	fmt.Fprintf(out, "  文書の穴の誤り: Undefined name %d（%s）・既定値で読んだ行 %d\n",
 		len(r.UndefinedNames), strings.Join(r.UndefinedNames, ", "), r.FellBackLines)

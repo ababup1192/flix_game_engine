@@ -95,7 +95,7 @@ type spent struct{ tool, model, human, unknown, subWait time.Duration }
 //	モデル:             応答が返るまでと、道具が走っていない 5 分以下の間
 //	不明:               道具も応答も待っていない 5 分より長い間（席を外した・落ちた）
 //
-// WhyNot: 承認の待ちを別の欄にしないのは、記録に承認の印が無く道具の時間に混ざるため。
+// WhyNot: 承認の待ちを別の欄にしないのは、記録に承認のマーカーが無く道具の時間に混ざるため。
 // 5 分を超えた道具の名前と長さを並べるので、そこを目で確かめる。
 func splitTime(events []event, subTimes []time.Time) (spent, []LongTool) {
 	var s spent

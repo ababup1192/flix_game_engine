@@ -332,6 +332,11 @@ func printNext(r Request, d Deps) {
 	run, refUpdate := cmdhint.CommandFor(r.GOOS, "run"), cmdhint.CommandFor(r.GOOS, "reference-update")
 	d.printf("\n")
 	d.printf("新しいゲームが産まれました: %s\n", r.Game)
+	if cmdhint.UnderClaudeCode() {
+		for _, line := range cmdhint.NewGameHookNote(filepath.Base(r.Game)) {
+			d.printf("%s\n", line)
+		}
+	}
 	d.printf("  次にやること:\n")
 	d.printf("    cd %s && %s              … ウィンドウを開いて遊ぶ（矢印キーで移動）\n", r.Game, run)
 	d.printf("    %s                 … いまの絵をリファレンス画像(基準)にする\n", refUpdate)

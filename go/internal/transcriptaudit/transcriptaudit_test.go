@@ -83,7 +83,7 @@ func TestDocLookupsAndWholeReads(t *testing.T) {
 func TestHookMarksAndDocHoles(t *testing.T) {
 	rep := analyzeFixture(t)
 	if rep.HookMarks["索引の答え"] != 1 {
-		t.Errorf("印: %v", rep.HookMarks)
+		t.Errorf("マーカー: %v", rep.HookMarks)
 	}
 	if len(rep.UndefinedNames) != 1 || rep.UndefinedNames[0] != "Foo.bar" {
 		t.Errorf("色の指定が付いていても名前を読む: %v", rep.UndefinedNames)

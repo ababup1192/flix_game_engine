@@ -234,6 +234,8 @@ func main() {
 			"fge %s は engine のリポでだけ走ります (ここは %s)\n", cmd, repoRoot())
 		os.Exit(2)
 	}
+	// 知らせは stderr へ直に出す（--json の stdout を壊さない）。
+	announceMissingHooks(cmd, os.Stderr)
 	var out, errOut strings.Builder
 	code := handler(&out, &errOut, rest, asJSON)
 	// WhyNot: stderr を先に書くのは、2>&1 でまとめて受けたときに行順が
