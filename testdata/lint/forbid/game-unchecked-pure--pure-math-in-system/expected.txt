@@ -1,0 +1,4 @@
+!! src/Game.flix:1 [game-unchecked-pure] let s = unchecked_cast(Math.sin(a) as _ \ {});
+   代わりに: ゲームの系と View では unchecked_cast(… as _ \ {}) で effect を消さない（App.launch の純粋さの型の約束が崩れる）。Math を包むなら Num（Num.sin・Num.cos・Num.asin・Num.log・Num.sqrt）か標準の Float64.pow・Float64.exp を使う。描き出し（src/render/）とテストは見ない（engine の docs/migrations/0.80.0.md）
+[lint-forbid] 1 件。どうしても残すなら bin/lint-rules/forbid.local.json の exempt へ "パス::規則の id" と理由 1 行
+[exit=1]

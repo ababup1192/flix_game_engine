@@ -1,0 +1,11 @@
+# 毎コマ通る View の中で Scene3d.staticGroup を作ると view-perf が止め、Resources へ置く口を言う (exit 1)。
+# 索引（spans-resolved.tsv）は pkg/ を bin/fge refactor で引いた本物（JVM が要るので走るたびには作らない）。
+# pkg/ の .flix を変えたら作り直す: cd pkg && bin/fge refactor search Game.app --root . → build/refactor/spans-resolved.tsv をケースの直下へ写す。
+# cwd: このケースのフォルダ / 環境変数: ENGINE WORK。索引をソースより新しくするため、写した後に touch する。
+cp -R "$CASE/pkg/." "$WORK/"
+mkdir -p "$WORK/build/refactor" "$WORK/bin/lint-rules"
+cp "$ENGINE/bin/lint-rules/view-perf.json" "$WORK/bin/lint-rules/view-perf.json"
+cp "$CASE/spans-resolved.tsv" "$WORK/build/refactor/spans-resolved.tsv"
+sleep 1; touch "$WORK/build/refactor/spans-resolved.tsv"
+cd "$WORK"
+"$ENGINE/bin/fge" view-perf --root . .

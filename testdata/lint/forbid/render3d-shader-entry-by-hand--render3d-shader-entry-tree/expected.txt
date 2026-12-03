@@ -1,0 +1,4 @@
+!! render_gl/src/Render3dShaders.flix:1 [render3d-shader-entry-by-hand] let frag = "#version 330 core";
+   代わりに: 3D の描き手のシェーダーの入口を字で手で書かない（GLSL と WGSL の式が分かれる）。本文は Render3dShaders に ShaderAst の木で書き、入口は ShaderAst の FragmentEntry / VertexEntry にして ShaderAst.Glsl / ShaderAst.Wgsl の fragment・vertex で出す（手書きのまま残すのは置いた物の頂点の Render3dGlsl.MeshVertex・Render3dWgsl.MeshVertex と、WebGPU の道具の pass の Render3d.WebGpuMipmaps・Render3d.WebGpuShadowCache）
+[lint-forbid] 1 件。どうしても残すなら bin/lint-rules/forbid.local.json の exempt へ "パス::規則の id" と理由 1 行
+[exit=1]

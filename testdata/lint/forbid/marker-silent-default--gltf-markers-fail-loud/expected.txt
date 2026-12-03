@@ -1,0 +1,4 @@
+!! src/Game.flix:1 [marker-silent-default] let tv = Model3d.markerOr("MK_tv", Vec3.zero(), model);
+   代わりに: glb の印（MK_ など空の物のノード）が無い時に既定の位置で黙って続けない。読み込みの時に Model3d.nodeOrigins(名前の一覧, model) を 1 回呼び、欠けた名前の Err をその場で出す（起動で分かる）
+[lint-forbid] 1 件。どうしても残すなら bin/lint-rules/forbid.local.json の exempt へ "パス::規則の id" と理由 1 行
+[exit=1]

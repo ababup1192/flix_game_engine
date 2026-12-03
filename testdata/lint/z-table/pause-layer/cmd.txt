@@ -1,0 +1,10 @@
+# テンプレート（game-starter）の写しに avoid の 1 行だけを View.flix の先頭へ足して z-table を流す。
+# cwd: このリポの根 / 環境変数: ENGINE WORK。出力に $WORK を混ぜないため、作業先へ移ってから相対パスで渡す。
+cp -R "$ENGINE/templates/game-starter/src" "$WORK/src"
+cp "$ENGINE/templates/game-starter/flix.toml" "$WORK/flix.toml"
+cat "$CASE/avoid.txt" "$WORK/src/View.flix" > "$WORK/avoid.tmp"
+mv "$WORK/avoid.tmp" "$WORK/src/View.flix"
+mkdir -p "$WORK/bin/lint-rules"
+cp "$ENGINE/bin/lint-rules/z-table.json" "$WORK/bin/lint-rules/z-table.json"
+cd "$WORK"
+"$ENGINE/bin/fge" z-table --root . src/View.flix src/ZOrder.flix

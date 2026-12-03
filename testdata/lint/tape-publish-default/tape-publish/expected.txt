@@ -1,0 +1,35 @@
+大きさ: 置く木の全部で 0.0 MB
+置き場: $WORK/tapes.git（枝 main・履歴を残さず 1 コミットで置き換える）
+置く:   docs/tapes/YYYYMMDD-HEX16/  ← $WORK/debug/tape/intro
+残す:   0 本 
+外す:   0 本 （30 日を過ぎた物）
+動画を外す: 無し（同じゲームの同じ flow で、新しい 1 版より古い版の動画は無い）
+一覧:   tapes.json に 1 件（埋めた: 無し・外した: 無し）
+作る:   tapes.json README.md games/g.md
+根で残す物: .fge-tapes
+URL:    https://owner.github.io/tapes/tapes/YYYYMMDD-HEX16/
+
+----- README.md -----
+# テープの置き場
+
+bin/fge tape publish が置いたテープの一覧（30 日を過ぎた物は外れる）。この README と games/ は publish が tapes.json から毎回作り直すので、手で書き足さない。
+
+## [題（g）](games/g.md)
+
+テープ 1 本（publish 1 回）・最新 DATE TIME
+
+----- games/g.md -----
+# 題（g）
+
+[← 一覧](../README.md)
+
+新しい順。版はテープを撮った commit のゲームのリポジトリ（GitHub の tree）。
+
+## DATE TIME
+
+- 版: abc1234
+- [テープ](https://owner.github.io/tapes/tapes/YYYYMMDD-HEX16/) — `e2e/intro.flow`
+
+dry run なので push していない。置くなら --yes を付けて流し直す（フォルダ名はその時に作り直す）。
+置き場の枝は動いていない
+[exit=0]

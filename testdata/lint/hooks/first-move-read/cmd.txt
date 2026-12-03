@@ -1,0 +1,7 @@
+# 大きな .flix を cat で丸読みする最初の 1 手を hook-read-guard が止め、refactor の口を言う (exit 2)。
+# テンプレート（game-starter）の写しの Game.flix を、コメントの行で 400 行までのばして使う（テンプレートの長さに引きずられない）。
+# cwd: このリポの根 / 環境変数: ENGINE WORK。コマンドの相対パスのまま出る message を突き合わせる。
+cp -R "$ENGINE/templates/game-starter/src" "$WORK/src"
+cp "$ENGINE/templates/game-starter/flix.toml" "$WORK/flix.toml"
+while [ "$(wc -l < "$WORK/src/Game.flix")" -lt 400 ]; do echo "// 行をのばすための行" >> "$WORK/src/Game.flix"; done
+printf '{"cwd":"%s","tool_name":"Bash","tool_input":{"command":"cat src/Game.flix"}}' "$WORK" | "$ENGINE/bin/fge" hook-read-guard

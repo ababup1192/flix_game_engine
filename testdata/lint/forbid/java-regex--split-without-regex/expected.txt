@@ -1,0 +1,4 @@
+!! src/Game.flix:1 [java-regex] let names = String.split(sep = ",", s);
+   代わりに: Java の正規表現（java.util.regex）を使わない。1 か所でも呼ぶとブラウザ版の wasm に正規表現の一式（brotli で約 18 KB・4G で約 0.1 秒）が入る。Flix の String.split・String.lines・isMatch・replaceMatches・Regex も中で使う。決まった字で区切るなら TextSplit.split(区切り, s)、行に分けるなら TextSplit.lines（どちらも標準と同じ答え）、探すなら String.contains・indexOfLeft、替えるなら String.replace(src = …, dst = …)
+[lint-forbid] 1 件。どうしても残すなら bin/lint-rules/forbid.local.json の exempt へ "パス::規則の id" と理由 1 行
+[exit=1]

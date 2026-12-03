@@ -1,0 +1,1 @@
+        let ordered = List.sortBy(dist, props);

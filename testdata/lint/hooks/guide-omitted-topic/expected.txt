@@ -1,0 +1,2 @@
+./AGENTS.core.md は 400 行あります（300 行を超える文書は丸ごと読まない）。引くなら bin/fge guide <語>（早見表・分野の節）・bin/fge module <語>・bin/fge api <名前>。節を読むなら grep -n '^#' ./AGENTS.core.md で見出しの行を見て、Read の offset/limit で必要な範囲だけ読んでください。
+[exit=2]

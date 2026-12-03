@@ -1,0 +1,4 @@
+!! Makefile:1 [bare-python3-in-make] python3 art/gen.py
+   代わりに: レシピで python3 を素のまま呼ばない。macOS で DEVELOPER_DIR が nix の apple-sdk を指すと「error: tool 'python3' not found」で止まる。$(PYTHON3)（mk/common.mk・中身は engine の bin/py3）と書く。common.mk を読まない Makefile は PYTHON3 ?= <engine>/bin/py3 を頭で決める
+[lint-forbid] 1 件。どうしても残すなら bin/lint-rules/forbid.local.json の exempt へ "パス::規則の id" と理由 1 行
+[exit=1]

@@ -1,0 +1,8 @@
+[doc-refs] 文書 1 本・.flix のコメント 0 本・名前 1・パス 1 を確かめた（宣言 2・字の索引（src の宣言））
+  見つからない 2 件（名前 1・ファイル 1・行 0）
+  fix: 今の名前・パスへ直す（行の番号でなく名前で指すと古びない）。これから作る名前なら `名前`（予定）、消した物の記録なら ~~ ~~ で消し線、ゲームの側のパスなら <ゲーム>/…、文書ごと古い記録なら bin/lint-rules/doc-refs.local.json の skip へ（書き方は engine の docs/doc-conventions.md）
+  docs/map.md:3  Game.removedHelper  名前が無い → 候補 Game.removeHelper
+  docs/map.md:3  src/Removed.flix    ファイルが無い
+next: bin/fge doc-refs docs/map.md
+  （一番多い文書（2 件）から。直したら同じコマンドで確かめる）
+[exit=1]

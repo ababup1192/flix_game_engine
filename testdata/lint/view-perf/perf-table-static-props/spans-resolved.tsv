@@ -1,0 +1,17 @@
+# flixlint-spans 3 stage=resolved columns=kind,file,sl,sc,el,ec,sym,owner,extra adds=use,type-use,alias-decl,arg,param,aparam,alias-fields,inst
+def-decl	src/Engine.flix	3	13	3	17	Resources.view	Resources.view	pub ext=3:5:3:56
+param	src/Engine.flix	3	18	3	19	Resources.view	Resources.view	i=0 n=1 name=f type=(Int32)->Int32 tspan=3:21:3:35 reads=1 hidden=0 poly=0
+def-decl	src/Engine.flix	7	13	7	24	Scene3d.staticGroup	Scene3d.staticGroup	pub ext=7:5:7:45
+param	src/Engine.flix	7	25	7	26	Scene3d.staticGroup	Scene3d.staticGroup	i=0 n=1 name=n type=Int32 tspan=7:28:7:33 reads=1 hidden=0 poly=0
+def-decl	src/Game.flix	3	9	3	14	Game.frame	Game.frame	ext=3:5:3:62
+param	src/Game.flix	3	15	3	16	Game.frame	Game.frame	i=0 n=1 name=t type=Int32 tspan=3:18:3:23 reads=1 hidden=0 poly=0
+def-use	src/Game.flix	3	34	3	53	Scene3d.staticGroup	Game.frame	
+arg	src/Game.flix	3	54	3	57	Scene3d.staticGroup	Game.frame	of=def-use at=3:34 i=0 n=1
+def-decl	src/Game.flix	5	9	5	12	Game.app	Game.app	ext=5:5:5:54
+def-use	src/Game.flix	5	33	5	47	Resources.view	Game.app	
+arg	src/Game.flix	5	48	5	53	Game.frame	Game.app	of=def-use at=5:48 i=0 n=1 synth
+arg	src/Game.flix	5	48	5	53	Resources.view	Game.app	of=def-use at=5:33 i=0 n=1
+def-use	src/Game.flix	5	48	5	53	Game.frame	Game.app	
+def-decl	src/Game.flix	7	9	7	13	Game.main	Game.main	ext=7:5:10:6
+def-use	src/Game.flix	8	17	8	20	Game.app	Game.main	
+arg	src/Game.flix	8	20	8	22	Game.app	Game.main	of=def-use at=8:17 i=0 n=1

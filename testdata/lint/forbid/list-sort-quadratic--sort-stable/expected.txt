@@ -1,0 +1,4 @@
+!! src/Game.flix:1 [list-sort-quadratic] let ordered = List.sortBy(dist, props);
+   代わりに: 標準の List.sort・sortBy・sortWith は並んだ入力と鍵が全部同じ入力で二乗になり、安定でもない。Sort.sortStable・Sort.sortStableBy(鍵の関数, 列)・Sort.sortStableWith(比べる関数, 列) へ（どんな入力でも n log n・同じ鍵は来た順）。来た順の番号を鍵に足していた所は外せる
+[lint-forbid] 1 件。どうしても残すなら bin/lint-rules/forbid.local.json の exempt へ "パス::規則の id" と理由 1 行
+[exit=1]

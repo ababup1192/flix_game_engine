@@ -1,0 +1,1 @@
+        let s = unchecked_cast(Math.sin(a) as _ \ {});

@@ -1,0 +1,3 @@
+# テンプレート（game-starter）の写しに avoid の 1 行だけをファイルの先頭に足して forbid を流す（行番号がテンプレートの長さに引きずられない）。足す先は Makefile。
+# cwd: このケースのフォルダ / 環境変数: ENGINE WORK。NO_AVOID=1 で足さずに流すと緑に戻る（対照）。
+sh "$ENGINE/testdata/lint/forbid/_base/run.sh" "$WORK" Makefile "$CASE/avoid.txt"

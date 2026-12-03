@@ -1,0 +1,17 @@
+# --yes なしの tape publish は dry run で、何も push せず「push していない」と言う（exit 0）。
+# 置き場に見立てた偽の bare リポ（.fge-tapes の目印つき）と、最小のテープのフォルダを $WORK に組んで流す。
+# 出力の $WORK と乱数のフォルダ名は走るたびに変わるので sed で潰す。
+# cwd: このケースのフォルダ / 環境変数: ENGINE WORK。
+g() { git -c user.name=t -c user.email=t@t -c commit.gpgsign=false "$@"; }
+mkdir -p "$WORK/seed" "$WORK/debug/tape/intro"
+printf tapes > "$WORK/seed/.fge-tapes"
+g -C "$WORK/seed" init -q -b main
+g -C "$WORK/seed" add -A
+g -C "$WORK/seed" commit -q -m "tape: seed"
+g init -q --bare -b main "$WORK/tapes.git"
+g -C "$WORK/seed" push -q "$WORK/tapes.git" HEAD:refs/heads/main
+cp "$CASE/tape/"* "$WORK/debug/tape/intro/"
+before=$(g -C "$WORK/tapes.git" rev-parse main)
+"$ENGINE/bin/fge" tape publish "$WORK/debug/tape/intro" --repo owner/tapes --remote "$WORK/tapes.git" 2>&1 | sed -e "s|$WORK|\$WORK|g" -e "s|[0-9]\{8\}-[0-9a-f]\{16\}|YYYYMMDD-HEX16|g" -e "s|[0-9]\{4\}-[0-9]\{2\}-[0-9]\{2\} [0-9]\{2\}:[0-9]\{2\}|DATE TIME|g"
+after=$(g -C "$WORK/tapes.git" rev-parse main)
+[ "$before" = "$after" ] && echo "置き場の枝は動いていない"

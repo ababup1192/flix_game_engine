@@ -1,0 +1,4 @@
+!! project.json:1 [scene3d-linear-color-flag] "scene3dLinearColor": false,
+   代わりに: scene3dLinearColor は 0.84.0 で消えた（3D の色は線形の計算だけ・書いても効かない）。キーを消し、0.78 の見え方に合わせるなら ambient・光の intensity と range を線形の目盛りで合わせ直す（engine の docs/migrations/0.79.0.md）
+[lint-forbid] 1 件。どうしても残すなら bin/lint-rules/forbid.local.json の exempt へ "パス::規則の id" と理由 1 行
+[exit=1]

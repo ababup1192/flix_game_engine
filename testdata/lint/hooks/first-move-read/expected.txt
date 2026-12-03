@@ -1,0 +1,2 @@
+src/Game.flix は 400 行あります（300 行を超える .flix は丸ごと読まない）。関数・型の本文は bin/fge refactor show <Mod.名前>、このファイルの宣言の一覧は bin/fge refactor outline src/Game.flix、名前の一部からは bin/fge refactor search <語>。それ以外は Read の offset/limit（Codex なら sed -n '開始,終わりp'）で必要な範囲だけ読んでください。
+[exit=2]

@@ -1,0 +1,11 @@
+# 地図の文書が、もう無い関数（Game.removedHelper）と無いファイルを指したままだと doc-refs が止め、近い名前の候補を出す。
+# 小さな偽のリポ（src/Game.flix と flix.toml）に、消えた名前を指す docs/map.md を足して流す。
+# WhyNot: テンプレートの写しにしないのは、出力の「宣言 N」がテンプレートの長さで変わり、見本が無関係な変更で落ちるため。
+# cwd: このケースのフォルダ / 環境変数: ENGINE WORK。
+cp -R "$CASE/src" "$WORK/src"
+cp "$ENGINE/templates/game-starter/flix.toml" "$WORK/flix.toml"
+mkdir -p "$WORK/bin/lint-rules" "$WORK/docs"
+cp "$ENGINE/bin/lint-rules/doc-refs.json" "$WORK/bin/lint-rules/doc-refs.json"
+cp "$CASE/map.md" "$WORK/docs/map.md"
+cd "$WORK"
+"$ENGINE/bin/fge" doc-refs --root . docs/map.md

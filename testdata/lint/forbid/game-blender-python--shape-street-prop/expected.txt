@@ -1,0 +1,4 @@
+!! art/street_prop.py:1 [game-blender-python] import bpy
+   代わりに: 3D の形は Blender の Python で書かず assets/shapes/<名前>.shape.json に書いて bin/fge shape で組む（部品の表は bin/fge guide 3d-shape）。部品で書けない形は、部品の名前の案と細かい部品で書いた JSON を添えて engine へ報告する。どうしても要るなら bin/lint-rules/forbid.local.json の exempt に "パス::game-blender-python": 理由 を書く
+[lint-forbid] 1 件。どうしても残すなら bin/lint-rules/forbid.local.json の exempt へ "パス::規則の id" と理由 1 行
+[exit=1]
