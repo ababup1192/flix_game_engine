@@ -1,7 +1,7 @@
 # ノベルを作る（手本 sound-novel-starter の口）
 
 ノベルの機能は手本 `templates/sound-novel-starter` にある。機能ごとの書く所と読む所の表は、手本の README.md の
-「ノベルゲームの機能と、どこで読むか」。この文書は、エージェントの早見表（`agents-pack/AGENTS.core.md`）から外した細かい決まりを置く。
+「ノベルゲームの機能と、どこで読むか」。この文書は、エージェントの早見表（`agents-pack/guide/novel.md`）から外した細かい決まりを置く。
 
 ## 縦が基本（スマホ）
 

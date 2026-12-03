@@ -143,6 +143,38 @@ func TestStampTopicsWithoutStampIsAll(t *testing.T) {
 	}
 }
 
+func TestLoadCoreFileOnEngineHasEverySection(t *testing.T) {
+	doc, err := LoadCoreFile(filepath.Join(engineRoot(t), "agents-pack", "AGENTS.core.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !doc.Split {
+		t.Error("agents-pack/guide/ を読んでいない")
+	}
+	if len(doc.Sections) != len(Sections) {
+		t.Errorf("節 %d, want %d", len(doc.Sections), len(Sections))
+	}
+	for i, s := range doc.Sections {
+		if s.ID != Sections[i].ID {
+			t.Errorf("%d 番目の節 %s, want %s（Sections の並びにそろえる）", i, s.ID, Sections[i].ID)
+		}
+		if s.ID != "core" && (s.Summary == "" || s.Keywords == "") {
+			t.Errorf("guide/%s.md に summary と keywords が無い", s.ID)
+		}
+	}
+}
+
+// 核は毎回の入力に載るので、行を足し続けて元の大きさへ戻らないように上限を見る（sync-agents --check-manifest も同じ）。
+func TestEngineCoreFitsItsBudget(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(engineRoot(t), "agents-pack", "AGENTS.core.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b) > 10*1024 {
+		t.Errorf("核が %d バイト（上限 10 KB）", len(b))
+	}
+}
+
 func TestParseGuideSectionSeparatesMetaFromBody(t *testing.T) {
 	sec, err := ParseGuideSection("### 3D\nsummary: 光と影\nkeywords: 光, 影\n\n| やりたいこと | 使う道具 |\n|---|---|\n| a | b |\n", "3d.md")
 	if err != nil {

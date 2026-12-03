@@ -161,7 +161,8 @@ lint 群（矩形だけの View・色票・画像の量・画素の並び・コ�
 現状把握は、セッション開始時に自動で流れる `make status` の 1 画面から。
 git log 掘りやテスト回し直しから始めない。
 
-**新しい仕組み（API・make の口・lint）を入れたら**、`agents-pack/AGENTS.core.md` の早見表に 1 行と
+**新しい仕組み（API・make の口・lint）を入れたら**、`agents-pack/guide/<節>.md` に 1 行（核の `agents-pack/AGENTS.core.md` へは足さない。
+核は毎回の入力に載るので 10 KB が上限で、足すのは人と相談。節の一覧は `bin/fge guide`・1 ファイルの上限は 16 KB・行は 80 字までを目安）と
 `agents-pack/agent-eval/engine.json` にお題を 1 本足し、ゲームの足元で `make agent-eval ONLY=<お題>` が当たるのを確かめる。
 ただし engine のリポでだけ打てる口（門をまとめて流す `make verify`・`bin/fge gates` のような）はゲームへ配る早見表とお題に入れず、
 この節に 1 行と `testdata/agent-eval/engine-repo.json` にお題を 1 本足し、engine の根で
