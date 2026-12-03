@@ -157,6 +157,7 @@ grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を�
 | 1 コマに 1 万個を超える物を回すループが、数に比べて重い（物が多くて重い時の書き方） | 1 個ぶんを `@DontInline` の def に出す・ループから直に呼ぶ関数を別の関数の呼び出しで終えない（末尾呼び出しは Thunk を返す）・多い列は `MutList.push`。見つけ方は `make lint-huge-methods` と `bin/fge osr-skipped`（engine の `docs/performance.md` の 13 節） |
 | 動画が最後まで撮れたか（途中で止まった動画を見つける） | `bin/fge videos status` |
 | 動画のコマ・自前のギャラリーで同じ絵を塗り直さない | `RenderCache.writeFramePng`（`SoftRaster.render*` は自動。docs/render-cache.md） |
+| e2e の flow の `mark in_<名前>` / `out_<名前>` の区間を動画にする（区間の切り出し・間引き・印の組の確かめを自前で書かない） | `VideoOut.writeFlow(settings, video, app, flowPath)`（音を混ぜる・Pass を使う画面は `VideoOut.flowTake` で区間のフレームと間引いた World を受けて `writeFramesWithPasses`。手本 retro3d-horror-starter・rpg-starter の `<ゲーム>/src/render/VideoRender.flix`）。flow を `walk` で書けば、動画は歩けた証拠になる |
 | 人が見る動画・会話のプレビュー・見る 1 枚を GPU で塗る | 動画 `VideoOut.writeFrames`（Pass を使う画面は `writeFramesWithPasses`）・会話のプレビュー `GpuShot.shotOf`・`make render SHOT=` の 1 枚は SceneRender の oneJob で `GpuShot.connect(mode)` + `GpuShot.renderShots(mode, scale, app, shots)`（None なら CPU で描き直す）と `jobs()` の `App.Headless.gpuJob`（`FGE_GPU`: 無し = GPU を試す・`off` = CPU・`on` = GPU だけ） |
 | 描き出しに ShaderDoc の面と追加フォントを一緒に渡す（字の縁は本ごとに） | `HeadlessRender.renderPngFull(cfg, scene, name)`（`Scene` の `fonts`・本ごとの字の縁は `fontAntialias`） |
 | 遊ぶ起動を速くする（src を変えていない 2 回目からコンパイルしない） | `bin/fge run` / `bin/fge debug`（engine の headless-run `--window main` が描き出しと同じ jar から流す）・裏で作るだけは `--build-only` |

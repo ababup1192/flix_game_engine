@@ -157,6 +157,66 @@ pub mod VideoOut {
                                   passes: (String -> FontAtlas) -> w -> Render.PassPlan, worlds: List[w]): Painter \ IO =
         writeFramesWith(settings, video, Some(passes), worlds)
 
+    /// flow を流して撮る区間。played = mark in_<名前> から out_<名前> までのフレーム（区間を始まりの順につないだ物・60 fps のまま。音を混ぜる元）・
+    /// painted = played を fps に間引いた World（描くコマ）・segments = 区間の数。
+    pub type alias FlowTake[w] = { played = List[Flow.Played[w]], painted = List[w], segments = Int32 }
+
+    /// flow（e2e と同じ実行器・同じ始まり）を新しく作った World から流し、mark in_<名前> / out_<名前> の区間を切り出して fps に間引く。
+    /// 読めない・途中で止まった（walk の詰まりも）・印の組が壊れている時は、その訳の 1 行。fps は flow の fps を割り切る数。
+    pub def flowTake(app: App.App[w, ef], design: Vec2.Vec2, flowPath: String, fps: Int32): Result[String, FlowTake[w]] \ ef + IO =
+        run {
+            let fresh = App.freshWorld(app, design);
+            match Flow.Parse.parseFile(Flow.vocabOf(app, fresh), flowPath, Flow.Cli.readText) {
+                case Err(problems) => Err("${flowPath} を読めない\n" + Flow.Parse.problemsText(problems))
+                case Ok(script)    => takeOfScript(app, design, flowPath, fps, fresh, script)
+            }
+        } with Fs.FileRead.runWithIO
+
+    def takeOfScript(app: App.App[w, ef], design: Vec2.Vec2, flowPath: String, fps: Int32, fresh: w, script: Flow.Script): Result[String, FlowTake[w]] \ ef + Fs.FileRead =
+        let start = { world = Flow.Cli.startWorld(app, design, fresh, script), state = App.freshStepState() };
+        match Flow.play(app, { design = design, limit = 100000000 }, script, start) {
+            case Err(failure) =>
+                Err("${flowPath}:${Int32.toString(failure#at#number)}: ${failure#why}（${failure#at#text}）" + (if (failure#seen == "") "" else " / ${failure#seen}"))
+            case Ok(outcome) =>
+                segmentsOf(outcome#marks) |> Result.mapErr(why -> "${flowPath} の mark: ${why}")
+                    |> Result.map(segments -> cutTake(outcome#frames, segments, strideOf(script#fps, fps)))
+        }
+
+    def strideOf(playFps: Float64, fps: Int32): Int32 =
+        let ratio = Float64.round(playFps / Int32.toFloat64(Int32.max(1, fps)));
+        Int32.max(1, Float64.tryToInt32(ratio) |> Option.getWithDefault(1))
+
+    def cutTake(frames: List[Flow.Played[w]], segments: List[(Int32, Int32)], stride: Int32): FlowTake[w] =
+        let played = segments |> List.flatMap(seg -> frames |> List.drop(fst(seg)) |> List.take(snd(seg) - fst(seg)));
+        let painted = played |> List.zipWithIndex |> List.filter(p -> Int32.modulo(fst(p), stride) == 0) |> List.map(p -> snd(p)#step#after);
+        { played = played, painted = painted, segments = List.length(segments) }
+
+    /// mark の in_<名前> / out_<名前> の組を、始まりのフレームの順に (始まり, 終わり) で並べる。
+    // WhyNot: 対の無い印・逆向きの組を黙って落とさない — 動画が短くなったことに気付けない。
+    def segmentsOf(marks: Map[String, Int32]): Result[String, List[(Int32, Int32)]] =
+        let names = Map.keysOf(marks) |> Set.toList;
+        let ins = names |> List.filterMap(n -> String.stripPrefix(substr = "in_", n));
+        let outs = names |> List.filterMap(n -> String.stripPrefix(substr = "out_", n));
+        let inSet = List.toSet(ins);
+        let outSet = List.toSet(outs);
+        let lonely = List.append(ins |> List.filter(n -> not Set.memberOf(n, outSet)) |> List.map(n -> "in_${n}"),
+                                 outs |> List.filter(n -> not Set.memberOf(n, inSet)) |> List.map(n -> "out_${n}"));
+        let pairs = ins |> List.map(n -> (Map.getWithDefault("in_${n}", 0, marks), Map.getWithDefault("out_${n}", 0, marks)));
+        if (not List.isEmpty(lonely)) Err("対の無い印 ${List.join(", ", lonely)}")
+        else if (List.isEmpty(pairs)) Err("in_<名前> と out_<名前> の組が 1 つも無い")
+        else if (List.exists(p -> snd(p) <= fst(p), pairs)) Err("終わりが始まりより前の組がある")
+        else Ok(Sort.sortStableBy(fst, pairs))
+
+    /// flow を流して mark の区間を撮る（flowTake → writeFrames）。design は video#soft#design、間引く速さは video#fps。
+    /// 撮った区間の数とコマの数を 1 行言う。walk で書いた flow なら、撮ったコマはプレイヤーの移動で歩いた World そのもの。
+    pub def writeFlow(settings: Settings, video: Video[w], app: App.App[w, ef], flowPath: String): Result[String, Painter] \ ef + IO =
+        match flowTake(app, video#soft#design, flowPath, video#fps) {
+            case Err(why) => Err(why)
+            case Ok(take) =>
+                println("[video] ${flowPath}: ${Int32.toString(take#segments)} 区間・${Int32.toString(List.length(take#painted))} コマ（${Int32.toString(video#fps)} fps）");
+                Ok(writeFrames(settings, video, take#painted))
+        }
+
     def writeFramesWith(settings: Settings, video: Video[w], passesOf: PassesOf[w], worlds: List[w]): Painter \ IO =
         discard (new File(video#outDir)).mkdirs();
         let jobs = worlds |> List.zipWithIndex |> List.filter(p -> video#wanted(fst(p)));
