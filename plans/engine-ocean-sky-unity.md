@@ -92,3 +92,10 @@
   GL は 42 枚がバイト一致（bench/scene3d を含む 3D は全部）・sound-novel-starter の 12 枚が SHA 違いで、画素で比べる基準の絵が手元に無く NG
   （3D を描かないノベルのテンプレ。段 1 の前の木では流していないので、前から出る差かは確かめていない）
 - 前後の絵: `build/ocean/shots/pier-before-after.png`（左が前・右が後）・`before-pier.png`・`after-pier.png`・gl-parity の GL | CPU | 差は `build/ocean/shots/parity-*.png`
+
+## main の取り込みの後
+
+- `Water3d.Settings.waves` は Option でなく `Scene3d.Waves`（高さ 0 で揺らさない・既定）。main で Doc が DocField の宣言になり、無い欄を表せないため（Option のままだと書き戻した Doc を読み直すと揺れる水に変わる）。
+- 波の頂の泡を直した: 桟橋の場面の左下で、4 本が重なった山の面が白い塊になっていた（`crestFoam` を 0 にすると消えた）。山の先ほど濃く、波の幅ほどの模様で筋に崩す形にした（`build/ocean/shots/crest-fix-before-after.png`・`pier-before-after-v2.png`）。
+- 取り込みと泡の直しの後も、gl-parity の 113 場面の GL と CPU の絵は段 1 の後とバイトで同じ。
+- 取り込みの後の `make gl-capture-check`（WebGPU）も、54 枚が基準と合った（3D はバイト一致・小さい差は前と同じノベルと 2D のテンプレの 24 枚）。
