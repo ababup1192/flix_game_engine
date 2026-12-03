@@ -407,6 +407,10 @@ shared に名前を付けた式と同じ式が後ろに出たら、その名前�
 **誤り**: `rock.shader.json: shared "slope" の 14 字目: fmb という関数は無い（近い名前: fbm）` のように、場所と字の位置と近い名前を 1 行で言い、文書ごと既定に落ちる。
 version 3 以上は「新しい engine が要る」と言う（version 2 を読めない古い engine では、版の文ではなく `field must be an object` のような文で落ちる）。
 
+**ブラウザ版**: `bin/fge export-web` が束へ入れる前に、式で書いた shader.json を木の JSON に開く（`shader-bake` の jar・ログは作業フォルダの `shader-tree.log`）。
+ブラウザ版の wasm は式の前段を持たない（門は `bin/web-shader-expr-check.sh`）。式は保存即反映のあるデスクトップ版だけが読む。
+開けない文書があると書き出しは止まる。色票の名前の色（`@sky`）に場を掛ける式は、色票を知らない書き出しでは開けないので `#rrggbb` で書く。
+
 ## 生成での注意
 
 - 実機は GPU（`ShaderGen` が GLSL を作る）、生成は CPU（`ShaderEval` が画素ごとに評価）。

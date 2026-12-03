@@ -331,7 +331,7 @@ func assembleWebBundle(o exportWebOptions, c exportConfig) (exportAssembly, *exp
 	}
 	splash.AfterTap = &afterTap
 	for _, rel := range b.copyList() {
-		if err := copyFile(filepath.Join(p.Game, filepath.FromSlash(rel)), exportAssetPath(p.Out, rel)); err != nil {
+		if err := copyFile(assetSourceOf(p.Game, c.ShaderTrees, rel), exportAssetPath(p.Out, rel)); err != nil {
 			return a, exportFailf(1, "fge export-web: 素材を写せない: %v\n", err)
 		}
 	}

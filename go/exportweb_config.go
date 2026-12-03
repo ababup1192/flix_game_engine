@@ -139,6 +139,8 @@ type exportConfig struct {
 	DeferredPolicy webDeferredPolicy
 	// Shaders は 3D の入口のゲームのシェーダーの表の作り方（2D の入口なら Bake が偽）。
 	Shaders shaderBakePlan
+	// ShaderTrees は式で書いた shader.json を木の JSON に開いた写し（openShaderTrees・① の後に決まる）。
+	ShaderTrees shaderTrees
 }
 
 // shaderBakePlan は書き出しで 3D のシェーダーの字の表を作るか（Bake）と、作る元の記録（Variants）・記録が無いまま --draft で既定の一式だけを作るか（Missing）。

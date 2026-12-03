@@ -307,6 +307,11 @@ func checkWebLosslessGlobs(images []string, c webCompress) ([]string, error) {
 // loadWebShaderTextures はゲームの assets/ の下の JSON（ShaderDoc）が tex・blur・texSize で値として読むテクスチャの道。
 // WhyNot: .flix のコードで組んだ ShaderDoc は見ない — 式を解かないと名前が決まらない。見えない物は名前の形か losslessImages で外す。
 func loadWebShaderTextures(game string, pr exportProject) map[string]bool {
+	return loadWebShaderTexturesWith(game, nil, pr)
+}
+
+// loadWebShaderTexturesWith は loadWebShaderTextures の、式で書いた shader.json を木に開いた写し（trees）から読む版。
+func loadWebShaderTexturesWith(game string, trees shaderTrees, pr exportProject) map[string]bool {
 	names := map[string]bool{}
 	files, err := walkFiles(filepath.Join(game, "assets"), nil)
 	if err != nil {
@@ -316,7 +321,7 @@ func loadWebShaderTextures(game string, pr exportProject) map[string]bool {
 		if !strings.HasSuffix(rel, ".json") || strings.HasSuffix(rel, ".schema.json") {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(game, "assets", filepath.FromSlash(rel)))
+		data, err := os.ReadFile(assetSourceOf(game, trees, "assets/"+filepath.ToSlash(rel)))
 		if err != nil || !bytes.Contains(data, []byte(`"kind"`)) {
 			continue
 		}
