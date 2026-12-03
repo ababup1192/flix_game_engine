@@ -214,11 +214,15 @@ pub mod Render3d.WebGpuRenderer {
 
     enum FrameStateOf(FrameStateFields)
 
-    /// 毎回作らずに使い回す CPU の入れ物（staging buffer）。cpuLight = R3dLight を詰める入れ物・sceneOffsets = R3dScene の欄の位置（作る時に 1 回求める）・
+    /// 毎回作らずに使い回す CPU の入れ物（staging buffer）。cpuLight = R3dLight を詰める入れ物・sceneOffsets と lightOffsets = R3dScene・R3dLight の欄の位置・
+    /// sceneBytes と lightBytes = その struct のバイト数（どれも欄の表だけで決まるので作る時に 1 回求める）・
     /// cpuInstances と cpuPoses は足りなければ倍に作り直す・multiCarry = 続けて描く MultiMesh の詰めた並びの控え（Render3d.InstanceValues.MultiCarry）。
     type alias StagingFields = {
         cpuLight = ByteBuffer,
         sceneOffsets = Map[Render3d.UniformLayout.SceneField, Int32],
+        lightOffsets = Map[Render3d.UniformLayout.LightField, Int32],
+        sceneBytes = Int32,
+        lightBytes = Int32,
         cpuScene = ByteBuffer,
         cpuCamera = ByteBuffer,
         cpuPaste = ByteBuffer,

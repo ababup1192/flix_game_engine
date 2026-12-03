@@ -124,9 +124,14 @@ pub mod RenderPaint.Internal.TargetTable {
     def rowOf(texture: Int32, spec: RenderTarget.TargetSpec): Row =
         { texture = texture, width = spec#width, height = spec#height, format = spec#format, samples = spec#samples }
 
+    // WhyNot: 同じ値が載っている時に insert しない — begin は Pass ごとに毎コマ呼ばれ、insert のたびに registry の Map の道を作り直す。
     def putDesignSized(textures: TextureTable.Tables, design: (Float64, Float64), name: String, row: Row): Unit \ IO =
         let (designW, designH) = design;
-        TextureTable.putTexture(textures, name, { id = GpuHandle.wrapTextureId(row#texture), width = designW, height = designH })
+        let same = match Map.get(name, Ref.get(textures#registryRef)) {
+            case Some(info) => GpuHandle.textureIdInt(info#id) == row#texture and info#width == designW and info#height == designH
+            case None       => false
+        };
+        if (same) () else TextureTable.putTexture(textures, name, { id = GpuHandle.wrapTextureId(row#texture), width = designW, height = designH })
 
     /// ターゲット name の history を捨てる（次に要る時に新しい形で作る）。
     def dropHistory(allocator: TargetAllocator, textures: TextureTable.Tables, table: Table, name: String): Unit \ IO =

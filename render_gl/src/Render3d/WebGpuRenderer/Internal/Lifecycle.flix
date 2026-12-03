@@ -71,6 +71,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Lifecycle {
 
     pub def createStaging(): StagingFields \ IO =
         { cpuLight = directBytes(Render3dWgsl.lightValueBytes()), sceneOffsets = Render3d.UniformLayout.sceneOffsets(),
+          lightOffsets = Render3d.UniformLayout.lightOffsets(), sceneBytes = WebGpuSceneValues.sceneValueBytes(), lightBytes = Render3dWgsl.lightValueBytes(),
           cpuScene = directBytes(WebGpuSceneValues.sceneValueBytes()), cpuCamera = directBytes(Render3dWgsl.cameraBytes()), cpuPaste = directBytes(16),
           cpuInstances = Array#{directBytes(initialInstances() * Render3dWgsl.instanceBytes())} @ Static,
           cpuPoses = Array#{directBytes(initialPoseBytes())} @ Static,

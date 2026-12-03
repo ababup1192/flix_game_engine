@@ -15,7 +15,9 @@ pub mod RenderPaint.Internal.WebGpuPaint.Scenes {
                     scenes: List[Scene3d.RenderCmd]): Render3d.WebGpuRenderer.Prepared \ IO =
         let PaintData.PaintData({scenes3d = scenes3d | _}) = paint;
         let (format, samples) = target;
-        (scenes3d#prepare)(hostOf(paint),
+        // WhyNot: 場面の無い描き物で Host を組まない — どの描き手も場面が 0 なら空の答えを返し、Host の閉包 8 つと Dest は毎 Pass の捨て物になる。
+        if (List.isEmpty(scenes)) Vector.empty()
+        else (scenes3d#prepare)(hostOf(paint),
                            { key = stencilKey, format = format, samples = samples, viewport = viewportOf(paint, pass), height = pass#height },
                            scenes)
 

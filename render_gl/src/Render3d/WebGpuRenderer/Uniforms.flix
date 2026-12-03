@@ -17,7 +17,7 @@ pub mod Render3d.WebGpuRenderer.Uniforms {
     /// target の buffer へ書く。environment = 環境マップの絵と mip のレベルの数（ensureEnvironment。lightmap は物ごとの値・Render3d.MaterialValues）。
     pub def writeSceneValues(r: Renderer, target: SceneTarget, plan: ScenePlan[SpanBatch], shadows: List[ShadowPass], environment: Option[(Texture, Int32)]): Unit \ IO =
         let RendererData.RendererData({gpu = gpu | _}) = r;
-        let {cpuCamera = cpuCamera, cpuScene = cpuScene, sceneOffsets = sceneOffsets | _} = stagingOf(r);
+        let {cpuCamera = cpuCamera, cpuScene = cpuScene, sceneOffsets = sceneOffsets, sceneBytes = sceneBytes | _} = stagingOf(r);
         let scene = plan#cmd#scene;
         let cam = scene#camera;
         let {camera = cameraValues, height = height, sceneValues = sceneValues, width = width | _} = target;
@@ -30,7 +30,7 @@ pub mod Render3d.WebGpuRenderer.Uniforms {
         //   1 つの encoder の中で pass ごとに書き替えると、どの pass も最後に書いた値で描く。pass が場面の置いた物の 1 つの間は mainPass で足りる。
         WebGpuSceneValues.packPassValues(values, sceneOffsets, plan#mainPass);
         WebGpuSky.packValues(values, sceneOffsets, scene, width, height);
-        gpu.writeBuffer(sceneValues, 0i64, values, 0, WebGpuSceneValues.sceneValueBytes());
+        gpu.writeBuffer(sceneValues, 0i64, values, 0, sceneBytes);
         let camera = cpuCamera;
         let floats = camera.asFloatBuffer();
         discard floats.put(matrixArray(Camera3d.viewMatrix(cam)));
@@ -48,16 +48,16 @@ pub mod Render3d.WebGpuRenderer.Uniforms {
     /// 既定の変種の場面は書かない。影を落とす灯りの無い場面は全部の slot が −1。
     def writeLightValues(r: Renderer, target: SceneTarget, scene: Scene3d.Scene3dCmd, shadows: List[ShadowPass]): Unit \ IO =
         let RendererData.RendererData({gpu = gpu | _}) = r;
-        let {cpuLight = cpuLight | _} = stagingOf(r);
+        let {cpuLight = cpuLight, lightOffsets = lightOffsets, lightBytes = lightBytes | _} = stagingOf(r);
         if (layoutCodeOf(passVariantOf(scene)) == 0) ()
         else {
             let samplings = List.map(p -> p#map#sampling, shadows);
-            WebGpuShadows.packLightValues(cpuLight, scene, samplings);
+            WebGpuShadows.packLightValues(cpuLight, lightOffsets, scene, samplings);
             let RendererData.RendererData({counts = counts | _}) = r;
             let (baked, moving) = Render3d.Shadow.bakedCountsOf(Render3d.Shadow.bakedSlotsOf(samplings));
             Render3d.Counts.count(counts, Render3d.Counts.Counter.BakedSlots, baked);
             Render3d.Counts.count(counts, Render3d.Counts.Counter.BakedMovingSlots, moving);
-            gpu.writeBuffer(target#lightValues, 0i64, cpuLight, 0, Render3dWgsl.lightValueBytes())
+            gpu.writeBuffer(target#lightValues, 0i64, cpuLight, 0, lightBytes)
         }
 
     /// v を 3 個の float にする（GL の Render3d.putVec3 と同じく 1 つずつ f32 へ）。
