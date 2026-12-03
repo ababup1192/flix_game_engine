@@ -13,10 +13,11 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/cdp"
 )
 
-const webStartupUsage = "使い方: fge web-startup <書き出したフォルダ> [--tap ready|waiting|<秒>] [--cpu <倍>] [--backend webgpu|webgl2] [--dev <語,語…>] [--runs <回>] [--size WxH] [--profile <file.cpuprofile>] [--out <file.json>]\n" +
+const webStartupUsage = "使い方: fge web-startup <書き出したフォルダ> [--tap ready|waiting|<秒>] [--cpu <倍>] [--backend webgpu|webgl2] [--dev <語,語…>] [--runs <回>] [--size WxH] [--profile <file.cpuprofile>] [--out <file.json>] [--check <名前>]\n" +
 	"  書き出したゲームをヘッドレスの Chrome で開き、「タッチして開始」を押す時刻を変えて、押してから最初の絵が出るまで・押してから次に描かれるまで・押す前の忙しさを JSON で出す（知らせるだけの測り・門ではない・engine のリポだけの口）\n" +
 	"  --tap ready = 出たらすぐ押す・<秒> = 出てから置いて押す・waiting = wasm が最初のコマを描き終えて最初の present の前（gateAt）で押されるのを待つ印が立ってから 0.3 秒後に押す（押す前に main を回す頁だけ）。既定は ready\n" +
 	"  --cpu 既定 4・--runs 既定 3（中央値も出す）・--dev は頁の旗（例 tapfirst・net:4g。語は ?fge= と同じ）・--profile は 1 回目の ready からの CPU プロファイル\n" +
+	"  --check <名前> = 押す前・すぐ押す・tapfirst の 3 頁を CPU 1 倍・1 回ずつ流して、絵が出る・誤り 0・起動の glb の上限越え 0 などを判定する（門・--backend の既定は webgpu・NG なら終了コード 1。--tap / --cpu / --runs / --dev は見ない）\n" +
 	"  出す数: tapToPresentMs（押して→最初の present）・tapToNextMs（押して→次に描かれる = rAF の後の task）・gateMinusTapMs（負なら押す前に最初の present の前へ着いた）・\n" +
 	"  preTapBusyMs・postTap3sBusyMs（longtask の計）・gateWaitMs（最初の present の前で押すまで待った ms）・atTap・consoleErrors・glbMainFallbacks"
 
@@ -29,9 +30,9 @@ func init() {
 }
 
 type webStartupOptions struct {
-	Dir, Tap, Backend, Dev, Profile, Out string
-	CPU                                  float64
-	Runs, Width, Height                  int
+	Dir, Tap, Backend, Dev, Profile, Out, Check string
+	CPU                                         float64
+	Runs, Width, Height                         int
 }
 
 func parseWebStartupArgs(args []string) (webStartupOptions, error) {
@@ -39,7 +40,7 @@ func parseWebStartupArgs(args []string) (webStartupOptions, error) {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		switch a {
-		case "--tap", "--cpu", "--backend", "--dev", "--runs", "--size", "--profile", "--out":
+		case "--tap", "--cpu", "--backend", "--dev", "--runs", "--size", "--profile", "--out", "--check":
 			if i+1 >= len(args) {
 				return o, fmt.Errorf("%s の値がありません", a)
 			}
@@ -80,6 +81,8 @@ func parseWebStartupArgs(args []string) (webStartupOptions, error) {
 				o.Profile = v
 			case "--out":
 				o.Out = v
+			case "--check":
+				o.Check = v
 			}
 		default:
 			if strings.HasPrefix(a, "--") {
@@ -212,11 +215,32 @@ func cmdWebStartup(out, errOut *strings.Builder, args []string) int {
 		fmt.Fprintf(errOut, "web-startup: %v\n%s\n", err, webStartupUsage)
 		return 2
 	}
+	if o.Check != "" {
+		return cmdWebStartupCheck(out, errOut, o)
+	}
+	runs, words, code := webStartupRuns(errOut, o)
+	if code != 0 {
+		return code
+	}
+	report := map[string]any{"dir": o.Dir, "tap": o.Tap, "cpu": o.CPU, "dev": words, "runs": runs, "median": webStartupMedian(runs)}
+	text, _ := json.MarshalIndent(report, "", "  ")
+	if o.Out != "" {
+		if err := os.WriteFile(o.Out, append(text, '\n'), 0o644); err != nil {
+			fmt.Fprintf(errOut, "web-startup: %v\n", err)
+			return 1
+		}
+	}
+	out.WriteString(string(text) + "\n")
+	return 0
+}
+
+// webStartupRuns は o の通りに頁を o.Runs 回開いて測る。戻りの 0 以外は終了コード（理由は errOut へ出し済み）。
+func webStartupRuns(errOut *strings.Builder, o webStartupOptions) ([]webStartupRun, string, int) {
 	delay, _ := webStartupTapDelay(o.Tap)
 	ln, closeServer, err := serveWebCheck(o.Dir)
 	if err != nil {
 		fmt.Fprintf(errOut, "web-startup: %v\n", err)
-		return 1
+		return nil, "", 1
 	}
 	defer closeServer()
 	words := o.Dev
@@ -231,13 +255,13 @@ func cmdWebStartup(out, errOut *strings.Builder, args []string) int {
 	if words != "" {
 		if sw, err = parseWebDevWords(words); err != nil {
 			fmt.Fprintf(errOut, "web-startup: --dev: %v\n", err)
-			return 2
+			return nil, "", 2
 		}
 	}
 	url, swInit, err := sw.openURL(fmt.Sprintf("http://%s/index.html", ln.Addr().String()), filepath.Join(o.Dir, "index.html"))
 	if err != nil {
 		fmt.Fprintf(errOut, "web-startup: %v\n", err)
-		return 1
+		return nil, "", 1
 	}
 	runs := []webStartupRun{}
 	for i := 0; i < o.Runs; i++ {
@@ -248,20 +272,106 @@ func cmdWebStartup(out, errOut *strings.Builder, args []string) int {
 		run, err := webStartupOnce(url, swInit, o, delay, profile)
 		if err != nil {
 			fmt.Fprintf(errOut, "web-startup: %d 回目: %v\n", i+1, err)
-			return 1
+			return nil, "", 1
 		}
 		runs = append(runs, run)
 	}
-	report := map[string]any{"dir": o.Dir, "tap": o.Tap, "cpu": o.CPU, "dev": words, "runs": runs, "median": webStartupMedian(runs)}
-	text, _ := json.MarshalIndent(report, "", "  ")
-	if o.Out != "" {
-		if err := os.WriteFile(o.Out, append(text, '\n'), 0o644); err != nil {
-			fmt.Fprintf(errOut, "web-startup: %v\n", err)
-			return 1
+	return runs, words, 0
+}
+
+// cmdWebStartupCheck は押す前・すぐ押す・?fge=tapfirst の 3 頁を CPU 1 倍・1 回ずつ流して、起動の門の判定を出す。
+func cmdWebStartupCheck(out, errOut *strings.Builder, o webStartupOptions) int {
+	if o.Backend == "" {
+		o.Backend = "webgpu"
+	}
+	o.CPU, o.Runs = 1, 1
+	one := func(tap, dev string) (webStartupRun, int) {
+		c := o
+		c.Tap, c.Dev = tap, dev
+		runs, _, code := webStartupRuns(errOut, c)
+		if code != 0 {
+			return webStartupRun{}, code
+		}
+		return runs[0], 0
+	}
+	waiting, code := one("waiting", "")
+	if code != 0 {
+		return code
+	}
+	ready, code := one("ready", "")
+	if code != 0 {
+		return code
+	}
+	tapfirst, code := one("ready", "tapfirst")
+	if code != 0 {
+		return code
+	}
+	text, ok := webStartupCheckReport(o.Check, o.Backend, waiting, ready, tapfirst)
+	out.WriteString(text)
+	if !ok {
+		return 1
+	}
+	return 0
+}
+
+// webStartupCheckReport は門の出力の全文（改行つき）と、通ったかを返す。
+func webStartupCheckReport(name, backend string, waiting, ready, tapfirst webStartupRun) (string, bool) {
+	bad := webStartupVerdict(backend, waiting, ready, tapfirst)
+	if len(bad) > 0 {
+		return fmt.Sprintf("[web-startup] %s %s: NG\n  %s\n", name, backend, strings.Join(bad, "\n  ")), false
+	}
+	return fmt.Sprintf("[web-startup] %s %s: 押す前 %.0f ms・すぐ押す %.0f ms・tapfirst %.0f ms（押して→最初の絵・CPU 1 倍・誤り 0）\n",
+		name, backend, waiting.TapToPresentMs, ready.TapToPresentMs, tapfirst.TapToPresentMs), true
+}
+
+// webStartupVerdict は 3 頁の測りから、門が止める理由の一覧を出す（空なら通る）。
+func webStartupVerdict(backend string, waiting, ready, tapfirst webStartupRun) []string {
+	var bad []string
+	for _, k := range []struct {
+		kind string
+		r    webStartupRun
+	}{{"waiting", waiting}, {"ready", ready}, {"tapfirst", tapfirst}} {
+		r := k.r
+		if r.PageError != "" {
+			bad = append(bad, fmt.Sprintf("%s: 頁に誤りが出た: %s", k.kind, truncateRunes(r.PageError, 200)))
+		}
+		// WebFs の知らせと scene3d の上限の知らせは、起動の順に関わらず最初の数秒で出るゲーム側の知らせ（前の順の頁でも同じ件数）。それ以外の console.error を誤りにする。
+		var other []string
+		for _, t := range r.ConsoleErrorTexts {
+			if !strings.HasPrefix(t, "WebFs fail-open: ") && !strings.HasPrefix(t, "scene3d: ") {
+				other = append(other, t)
+			}
+		}
+		if len(other) > 0 {
+			bad = append(bad, fmt.Sprintf("%s: console.error %d 件: %s", k.kind, len(other), truncateRunes(other[0], 160)))
+		}
+		if r.TapToPresentMs <= 0 {
+			bad = append(bad, k.kind+": 押した後に最初の絵が出ていない")
+		}
+		if r.Backend != backend {
+			bad = append(bad, fmt.Sprintf("%s: %s で描いたと名乗っていない（%s）", k.kind, backend, r.Backend))
 		}
 	}
-	out.WriteString(string(text) + "\n")
-	return 0
+	if waiting.GlbMainFallbacks != 0 {
+		bad = append(bad, fmt.Sprintf("waiting: 起動の glb の上限越え（メインで解く）が %d 件", waiting.GlbMainFallbacks))
+	}
+	if waiting.PhaseBeforeTap != "ready" {
+		bad = append(bad, fmt.Sprintf("waiting: 押す直前の起動画面の字が ready でない（%s）", waiting.PhaseBeforeTap))
+	}
+	if waiting.GateMinusTapMs == nil || *waiting.GateMinusTapMs >= 0 {
+		bad = append(bad, "waiting: 押す前に最初の present の前へ着いていない")
+	}
+	if tapfirst.GateMinusTapMs != nil && *tapfirst.GateMinusTapMs < 0 {
+		bad = append(bad, "tapfirst: 押す前に最初の present の前へ着いた（今の順の頁ではない）")
+	}
+	return bad
+}
+
+func truncateRunes(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n])
+	}
+	return s
 }
 
 func webStartupOnce(url, swInit string, o webStartupOptions, delay time.Duration, profile string) (webStartupRun, error) {
