@@ -39,7 +39,7 @@ sync: 2026-10-26
 
 名前の書き方: def・型 alias は `Mod.名前`、record の欄は `<Alias>#<欄>`（`Camera3d.Camera3d#lensShift`）。
 enum と同じ名前の mod（companion）の case は `Enum.Case`（`Duration.Of`）で、mod の名前を前にもう 1 つ足さない（mod `Duration` の enum `Duration` の case でも `Duration.Duration.Of` とは書かない）。
-当たらない時は、名前の末尾（最後の . の後）が同じ宣言が答えに並ぶ（flixlint 0.9.1 から）。
+当たらない時は、名前の末尾（最後の . の後）が同じ宣言が答えに並ぶ。
 
 engine を上げて lib の束が替わった後も、そのまま引いてよい: check・索引・lint は毎回 1 回きりの JVM で、
 今の lib の束を読む。
@@ -80,7 +80,7 @@ engine を上げて lib の束が替わった後も、そのまま引いてよ�
 - 1 つの関数の中で同じ effect は 1 つの型だけ（`Sfx[A] + Sfx[B]` は E6795）
 - 型変数を effect にはできない（`ef[t]` は E3442）
 - 型引数に trait の制約を付けたハンドラ（`with ToString[s]`）は 0.78.0 で
-  コンパイラが落ちる。使わずに、名前へ写す関数（`shotName`）を引数で渡す
+  コンパイラが落ちる（0.80.0 でも check は通り、build・run で落ちる）。使わずに、名前へ写す関数（`shotName`）を引数で渡す
 - 外から作らせない値: pub mod の中の非 pub の enum + `pub type alias` で名前だけ出す
   （外で case を書くと E0459・同名の enum は pub が要る E5848）。新しく作る型と、
   直すついでの所から使う（一度に全部は替えない）

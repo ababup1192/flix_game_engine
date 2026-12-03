@@ -157,7 +157,7 @@ World に Doc・アトラス・シェーダーの Spec・音の Mixer を平ら�
   2. 中身の食い違いを防ぎたいか（導く値を持つ・欄どうしに守る条件がある）。あれば閉じた型にする
 - **例**: 0.77.0 で `App.emptyFrame()` を足した。`App.Frame` を字で全部の欄を書くテストは
   `{ down = .. | App.emptyFrame() }` に替える（次の版で `Frame` に欄が増えるため）
-- 非 pub の enum + `pub type alias` の書き方と「取り違えは型で止める」は AGENTS.md の「名前の付け方」の 4。
+- 非 pub の enum + `pub type alias` の書き方と「取り違えは型で止める」は docs/engine-dev.md の「名前の付け方」の 4。
   新しく作る型と、直すついでの所から替える
 
 今の主な型の仕分け（engine / engine_world / engine_tools / render_gl）:

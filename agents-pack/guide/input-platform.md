@@ -1,6 +1,7 @@
 ### 入力・窓・機種
 summary: 入力（パッド・スティック・右クリック）・窓（全画面・閉じる確認）・機種と起動
 keywords: Platform, renderCommands, FLIX_GE_BACKEND, パッド, 全画面, LoadProgress, 起動
+> この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|

@@ -1,6 +1,7 @@
 ### 重なり・UI・字の窓
 summary: 重なり順・UI の当たり・字の窓・レターボックス
 keywords: ZStack, y ソート, hit, modal, UiFocus, UiTooltip, Flex.wrappedText, レターボックス
+> この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|

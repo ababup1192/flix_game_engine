@@ -1,6 +1,7 @@
 ### 確かめの道具
 summary: 確かめの道具（描き出しの検査・比べる・動画・RenderCache・速い run・task・agent-eval）
 keywords: render-lint, compare, videos, RenderCache, VideoOut, HeadlessRender, task, agent-eval, lint-doc-refs
+> この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|
@@ -15,5 +16,5 @@ keywords: render-lint, compare, videos, RenderCache, VideoOut, HeadlessRender, t
 | 遊ぶ起動を速くする（src を変えていない 2 回目からコンパイルしない） | `bin/fge run` / `bin/fge debug`（engine の headless-run `--window main` が描き出しと同じ jar から流す）・裏で作るだけは `--build-only` |
 | ゲーム固有の作業（bot・素材づくりなど project.json の tasks）を流す | `bin/fge task <名前> [K=V…]`（名前なしで一覧） |
 | 文書が消えた名前・無いファイルを指していないか | `make lint-doc-refs`（古い記録は `doc-refs.local.json` の skip） |
-| AI が素材（絵・音）を作る・直す | `atelier/` に書く（`assets/` はスロット。採用は swap） |
+| AI が素材（絵・音）を作る・直す | `atelier/` に書く（`assets/` はスロット。`assets/` へ写して採用するのは人の判断） |
 | 道具の選び方が文書で伝わるか測る | `make agent-eval`（お題は `agent-eval/*.json`） |

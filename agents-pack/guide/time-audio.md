@@ -1,6 +1,7 @@
 ### 時刻表・時計・音
 summary: 時刻表（Timeline）・時計・拍と小節・音（Sfx・Loop・外の素材）
 keywords: Timeline, addClock, ポーズ, ヒットストップ, 拍, Sfx, Loop, audioSeconds, snd
+> この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|
