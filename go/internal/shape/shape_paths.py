@@ -119,10 +119,63 @@ def path_arc_up(F):
     a, b, n = Vector(a), Vector(b), F.int_("points")
     return [a.lerp(b, t) + Vector((0, h * math.sin(math.pi * t), 0)) for t in (k / n for k in range(n + 1))]
 
-PATHS = {"catenary": path_catenary, "chain": path_chain, "circle": path_circle, "helix": path_helix, "arc_up": path_arc_up}
+# 円の軸 → (面の横 u, 面の縦 v, 軸 w)。軸の +側から見て u が右・v が上
+PLANE_BASES = {
+    "z": (Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))),
+    "y": (Vector((1, 0, 0)), Vector((0, 0, -1)), Vector((0, 1, 0))),
+    "x": (Vector((0, 0, -1)), Vector((0, 1, 0)), Vector((1, 0, 0))),
+}
+
+def belt_tangent(c1, c2, s, path):
+    """2 つの円（半径は符号つき）に接する線の、c1 側と c2 側の点（2D）。"""
+    d = Vector((c2[0] - c1[0], c2[1] - c1[1]))
+    L = d.length
+    cos = (c1[3] - c2[3]) / L if L > 1e-9 else 2.0
+    if abs(cos) > 1:
+        err(path, "隣り合う円が重なっていて、巻く線が引けない")
+        return None
+    e = d / L
+    n = e * cos + Vector((e.y, -e.x)) * (s * math.sqrt(1 - cos * cos))
+    return Vector((c1[0], c1[1])) + n * c1[3], Vector((c2[0], c2[1])) + n * c2[3]
+
+def belt_arc(c, a, b, turn, ppt):
+    """円 c の上を点 a から点 b まで、turn（+1 = 反時計回り）の向きに回る点の列（2D と軸の深さ）。"""
+    a0 = math.atan2(a.y - c[1], a.x - c[0])
+    a1 = math.atan2(b.y - c[1], b.x - c[0])
+    span = (a1 - a0) % (2 * math.pi) if turn > 0 else -((a0 - a1) % (2 * math.pi))
+    k = max(1, math.ceil(abs(span) / (2 * math.pi) * ppt))
+    r = abs(c[3])
+    return [(c[0] + r * math.cos(a0 + span * j / k), c[1] + r * math.sin(a0 + span * j / k), c[2]) for j in range(k + 1)]
+
+def path_belt(F):
+    cs = as_points(F.raw("circles"), 4, f"{F.path}.circles")
+    if cs is None:
+        return None
+    u, v, w = PLANE_BASES[F.str_("axis")]
+    C = [(Vector(c[:3]).dot(u), Vector(c[:3]).dot(v), Vector(c[:3]).dot(w), c[3]) for c in cs]
+    n = len(C)
+    area = sum(C[i][0] * C[(i + 1) % n][1] - C[(i + 1) % n][0] * C[i][1] for i in range(n))
+    s = 1 if area >= 0 else -1
+    tans = [belt_tangent(C[i], C[(i + 1) % n], s, f"{F.path}.circles[{i}]") for i in range(n)]
+    if any(t is None for t in tans):
+        return None
+    out = []
+    for i in range(n):
+        out += belt_arc(C[i], tans[i - 1][1], tans[i][0], s * (1 if C[i][3] >= 0 else -1), F.int_("points_per_turn"))
+    out.append(out[0])
+    return [u * a + v * b + w * d for a, b, d in out]
+
+PATHS = {"catenary": path_catenary, "chain": path_chain, "circle": path_circle, "helix": path_helix, "arc_up": path_arc_up,
+         "belt": path_belt}
+
+def belt_axis(spec):
+    """道が belt ならその円の軸（並べた物の +z を保つ向き）、違えば None。"""
+    if isinstance(spec, dict) and isinstance(spec.get("belt"), dict):
+        return PLANE_BASES[spec["belt"]["axis"]][2]
+    return None
 
 def path_pts(spec, path):
-    """道: [[x,y,z]…]・{catenary}・{chain}・{circle}・{helix}・{arc_up}"""
+    """道: [[x,y,z]…]・{catenary}・{chain}・{circle}・{helix}・{arc_up}・{belt}"""
     if isinstance(spec, list):
         p = as_points(spec, 3, path)
         return None if p is None else [Vector(x) for x in p]
@@ -130,7 +183,7 @@ def path_pts(spec, path):
         k, v = next(iter(spec.items()))
         if k in PATHS:
             return PATHS[k](Fields(v, f"{path}.{k}", f"path.{k}"))
-    err(path, "道は [[x,y,z]…]・{catenary}・{chain}・{circle}・{helix}・{arc_up} のどれか")
+    err(path, "道は [[x,y,z]…]・{catenary}・{chain}・{circle}・{helix}・{arc_up}・{belt} のどれか")
     return None
 
 def resample(pts, spacing=None, count=None):

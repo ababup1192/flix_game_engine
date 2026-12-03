@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "title": "見本: 面の凹み（box の recess）",
+  "note": "公衆電話の正面の板。硬貨とカードのスロット・3×4 のボタンの穴・表示の窓を凹みで書く。底の材質を変えると穴の奥が暗く見える",
+  "materials": { "body": { "color": "#2f7a4a", "roughness": 0.5 }, "hole": { "color": "#15171a" } },
+  "parts": [
+    { "type": "box", "name": "Panel", "size": [0.22, 0.42, 0.08], "at": [0, 0.21, 0], "bevel": 0.012, "material": "body",
+      "recess": [
+        { "outline": { "rounded_rect": [0.05, 0.006, 0.003] }, "at": [0.06, 0.16], "depth": 0.02, "material": "hole" },
+        { "outline": { "rounded_rect": [0.06, 0.005, 0.002] }, "at": [-0.05, 0.16], "depth": 0.02, "material": "hole" },
+        { "outline": { "rounded_rect": [0.12, 0.04, 0.004] }, "at": [0, 0.1], "depth": 0.004, "material": "screen" },
+        { "outline": { "circle": 0.011 }, "at": [0, -0.06], "count": [3, 4], "spacing": [0.034, 0.03], "depth": 0.006, "material": "hole" }
+      ] }
+  ]
+}

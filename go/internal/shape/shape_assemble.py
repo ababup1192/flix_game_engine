@@ -31,7 +31,31 @@ def rep_along(rep, path):
     if sp is None and cnt is None:
         err(path, "along には spacing か count を書く")
         sp = 1.0
-    return [Matrix.Translation(p) @ frame_along(t) if follow else Matrix.Translation(p) for p, t in resample(pts, sp, cnt)]
+    ring_axis = belt_axis(F.raw("along"))
+    normal = F.vec("normal", 3)
+    normal = Vector(normal) if normal is not None else ring_axis
+    if ring_axis is not None:
+        return [place_along(p, t, follow, normal) for p, t in ring_samples(pts, sp, cnt)]
+    return [place_along(p, t, follow, normal) for p, t in resample(pts, sp, cnt)]
+
+def ring_samples(pts, sp, cnt):
+    """輪の道（belt）に等間隔に置く。間隔は輪の長さを割り切れるように縮め、最初と重なる最後の 1 つは置かない。"""
+    total = sum((pts[i] - pts[i - 1]).length for i in range(1, len(pts)))
+    n = cnt if cnt is not None else max(1, round(total / sp))
+    return resample(pts, count=n + 1)[:-1]
+
+def place_along(p, t, follow, normal):
+    if not follow:
+        return Matrix.Translation(p)
+    if normal is None or abs(t.normalized().dot(normal.normalized())) > 0.999:
+        return Matrix.Translation(p) @ frame_along(t)
+    x = t.normalized()
+    z = (normal - x * x.dot(normal)).normalized()
+    y = z.cross(x)
+    M = Matrix.Identity(4)
+    for i in range(3):
+        M[i][0], M[i][1], M[i][2] = x[i], y[i], z[i]
+    return Matrix.Translation(p) @ M
 
 def rep_points(rep, path):
     pts = as_points(rep["points"], 3, f"{path}.points", 1) or []

@@ -62,15 +62,26 @@
       ]
     },
     "path": {
-      "description": "道（曲線）。[[x, y, z], …]（折れ線）・{catenary}・{chain}・{circle}・{helix}・{arc_up} のどれか",
+      "description": "道（曲線）。[[x, y, z], …]（折れ線）・{catenary}・{chain}・{circle}・{helix}・{arc_up}・{belt} のどれか",
       "oneOf": [
         { "$ref": "#/definitions/points3" },
         { "type": "object", "required": ["catenary"], "properties": { "catenary": { "$ref": "#/definitions/path.catenary" } } },
         { "type": "object", "required": ["chain"], "properties": { "chain": { "$ref": "#/definitions/path.chain" } } },
         { "type": "object", "required": ["circle"], "properties": { "circle": { "$ref": "#/definitions/path.circle" } } },
         { "type": "object", "required": ["helix"], "properties": { "helix": { "$ref": "#/definitions/path.helix" } } },
-        { "type": "object", "required": ["arc_up"], "properties": { "arc_up": { "$ref": "#/definitions/path.arc_up" } } }
+        { "type": "object", "required": ["arc_up"], "properties": { "arc_up": { "$ref": "#/definitions/path.arc_up" } } },
+        { "type": "object", "required": ["belt"], "properties": { "belt": { "$ref": "#/definitions/path.belt" } } }
       ]
+    },
+    "path.belt": {
+      "type": "object",
+      "description": "巻く道（輪）。円（歯車・滑車）に外から接する線と円弧をつないだ輪で、チェーン・ベルト・キャタピラに使う。circles は輪を回る順に [x, y, z, 半径]。半径を負にした円は逆向きに巻く（輪の外に置いて線を内へ押し込む張りの滑車。変速機の小さな滑車で S 字に通す時）。回る向きは円の並びから決めるので、時計回りに並べても反時計回りでもよい。repeat の along に書くと、輪の長さを割り切れる間隔に縮めて並べ、follow の部品の +z を輪の軸に保つ",
+      "required": ["circles"],
+      "properties": {
+        "circles": { "type": "array", "items": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 }, "minItems": 2 },
+        "axis": { "type": "string", "enum": ["x", "y", "z"], "default": "y", "description": "円の軸（z なら正面に立つ輪。自転車のチェーン）" },
+        "points_per_turn": { "type": "integer", "minimum": 8, "default": 48, "description": "円弧を 1 周したら何点か" }
+      }
     },
     "path.catenary": {
       "type": "object",
@@ -166,7 +177,8 @@
         "along": { "$ref": "#/definitions/path" },
         "spacing": { "type": "number", "minimum": 0.01 },
         "count": { "type": "integer", "minimum": 1 },
-        "follow": { "type": "boolean", "default": false }
+        "follow": { "type": "boolean", "default": false },
+        "normal": { "$ref": "#/definitions/vec3", "description": "follow の時、部品の +z をこの向きに保つ（縦に立った輪に並べる時は輪の軸）。書かなければ上（+y）を保つ。道が belt なら輪の軸" }
       }
     },
     "repeat.placement": {
@@ -267,7 +279,8 @@
         { "$ref": "#/definitions/post_row" },
         { "$ref": "#/definitions/rope" },
         { "$ref": "#/definitions/tree" },
-        { "$ref": "#/definitions/rock" }
+        { "$ref": "#/definitions/rock" },
+        { "$ref": "#/definitions/gear" }
       ]
     },
     "box": {
@@ -279,7 +292,31 @@
         "type": { "const": "box" },
         "size": { "$ref": "#/definitions/vec3" },
         "bevel": { "type": "number", "minimum": 0, "default": 0.0, "description": "角を丸める幅" },
-        "bevel_segments": { "type": "integer", "minimum": 1, "default": 2 }
+        "bevel_segments": { "type": "integer", "minimum": 1, "default": 2 },
+        "recess": { "type": "array", "items": { "$ref": "#/definitions/recess" }, "description": "面の凹み（硬貨のスロット・ボタンの穴・溝）" }
+      }
+    },
+    "recess": {
+      "type": "object",
+      "description": "面に凹みを作る（ブーリアンを使わず、平らな面を穴つきで張り直して壁と底を作る）。face の面を外から見て、u が右・v が上（+y の面は手前が下・−y の面は手前が上）。at は部品の原点を面へ写した所からのずれ [u, v]。count と spacing で格子に並べ、並べた全体の真ん中が at（1 段目が上）。凹みどうしが重なってはいけない。突き抜ける穴は extrude の holes",
+      "required": ["outline", "depth"],
+      "properties": {
+        "face": { "type": "string", "enum": ["+z", "-z", "+x", "-x", "+y", "-y"], "default": "+z" },
+        "outline": { "$ref": "#/definitions/outline", "description": "凹みの輪郭 [u, v]" },
+        "at": { "$ref": "#/definitions/vec2", "default": [0, 0] },
+        "depth": { "type": "number", "exclusiveMinimum": 0, "description": "凹みの深さ（部品の厚みより浅く）" },
+        "count": { "$ref": "#/definitions/vec2", "default": [1, 1], "description": "[横, 縦] の数" },
+        "spacing": { "$ref": "#/definitions/vec2", "default": [0, 0], "description": "[横, 縦] の間隔" },
+        "material": { "type": "string", "description": "凹みの壁と底の材質（省くと部品の材質）" }
+      }
+    },
+    "hole": {
+      "type": "object",
+      "description": "突き抜ける穴。outline の原点を at [x, y]（extrude の輪郭と同じ平面）に置く",
+      "required": ["outline"],
+      "properties": {
+        "outline": { "$ref": "#/definitions/outline" },
+        "at": { "$ref": "#/definitions/vec2", "default": [0, 0] }
       }
     },
     "cylinder": {
@@ -351,6 +388,8 @@
         "depth": { "type": "number", "minimum": 0 },
         "axis": { "type": "string", "enum": ["y", "z"], "default": "y" },
         "wall": { "type": "number", "minimum": 0, "description": "壁の厚み" },
+        "holes": { "type": "array", "items": { "$ref": "#/definitions/hole" }, "description": "押し出す向きに突き抜ける穴（軸の穴・肉抜き・窓）。穴どうし・輪郭と重なってはいけない。wall と一緒には書けない" },
+        "recess": { "type": "array", "items": { "$ref": "#/definitions/recess" }, "description": "面の凹み（box の recess と同じ）" },
         "bevel": { "type": "number", "minimum": 0, "default": 0.0 }
       }
     },
@@ -365,7 +404,11 @@
         "radius": { "type": "number", "minimum": 0, "default": 0.05 },
         "radius_end": { "type": "number", "minimum": 0 },
         "segments": { "type": "integer", "minimum": 3, "default": 8 },
-        "section": { "$ref": "#/definitions/vec2" }
+        "section": { "$ref": "#/definitions/vec2" },
+        "outline": { "$ref": "#/definitions/outline", "description": "断面の形 [横, 上]（radius と section の代わり）。受話器の柄なら {rounded_rect: [幅, 厚み, 角の半径]}" },
+        "taper": { "type": "array", "items": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 3 }, "description": "道に沿って断面の大きさを変える [[t, 倍率], …] か [[t, 横の倍率, 縦の倍率], …]。t は道の長さの割合（0 = 始め・1 = 終わり）で、鍵の間はなめらかにつなぐ（受話器の両端を太く・しっぽの先を細く）。outline か taper を書くと、断面を道の曲がりに沿ってねじらずに運ぶ" },
+        "points": { "type": "integer", "minimum": 4, "default": 64, "description": "outline・taper の時、道を等間隔に取り直す点の数" },
+        "surface": { "$ref": "#/definitions/surface" }
       }
     },
     "loft": {
@@ -678,6 +721,33 @@
         "squash": { "type": "number", "minimum": 0.1, "default": 0.7 },
         "roughness": { "type": "number", "minimum": 0, "default": 0.22 },
         "material": { "type": "string", "default": "rock" }
+      }
+    },
+    "gear": {
+      "type": "object",
+      "description": "歯車・スプロケット（小物・機械の中くらいの部品）。at が真ん中で、既定は水平（xz 面）。立てる時は axis z（正面）か x。台形の歯を teeth 個並べた板で、extrude（輪郭と holes）に開く。radius（歯の真ん中の円の半径）を省くと pitch × teeth ÷ 2π（同じ pitch の歯車とチェーンが噛み合う）。tooth_depth の既定は歯の間隔 × 0.5・thickness の既定は歯の間隔 × 0.25（歯の間隔 = 2π × radius ÷ teeth）。チェーンは path の belt に radius を並べ、repeat の along で駒を並べる",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "teeth"],
+      "properties": {
+        "type": { "const": "gear" },
+        "teeth": { "type": "integer", "minimum": 3 },
+        "radius": { "type": "number", "exclusiveMinimum": 0 },
+        "pitch": { "type": "number", "exclusiveMinimum": 0, "default": 0.0127, "description": "歯の間隔（m）。既定は自転車のチェーン（1/2 インチ）" },
+        "tooth_depth": { "type": "number", "exclusiveMinimum": 0 },
+        "thickness": { "type": "number", "exclusiveMinimum": 0 },
+        "bore": { "type": "number", "minimum": 0, "default": 0.0, "description": "真ん中の軸の穴の半径（0 で穴なし）" },
+        "cutouts": { "$ref": "#/definitions/gear.cutouts" }
+      }
+    },
+    "gear.cutouts": {
+      "type": "object",
+      "description": "肉抜きの丸い穴を円に並べる",
+      "required": ["count", "radius", "distance"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 1 },
+        "radius": { "type": "number", "exclusiveMinimum": 0 },
+        "distance": { "type": "number", "minimum": 0, "description": "真ん中から穴の真ん中まで" },
+        "start": { "type": "number", "default": 0.0, "description": "1 つ目の穴の方位角（度）" }
       }
     }
   }

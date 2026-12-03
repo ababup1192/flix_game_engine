@@ -253,6 +253,44 @@ func TestBuildWritesStampIntoGLBAndReport(t *testing.T) {
 	}
 }
 
+func TestGearLeavesRadiusForScriptToDeriveFromPitch(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"gear","teeth":16}]}`)
+	g := part(t, ck, 0)
+	if _, has := g["radius"]; has || g["pitch"] != 0.0127 || g["bore"] != 0.0 {
+		t.Fatalf("gear: %v", g)
+	}
+}
+
+func TestBeltPathFillsAxisAndPoints(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"sweep","path":{"belt":{"circles":[[0,0,0,1],[3,0,0,0.5]]}}}]}`)
+	belt := part(t, ck, 0)["path"].(map[string]any)["belt"].(map[string]any)
+	if belt["axis"] != "y" || belt["points_per_turn"] != 48.0 || len(ck.Errors) != 0 {
+		t.Fatalf("belt: %v 誤り %q", belt, issues(ck.Errors))
+	}
+}
+
+func TestBeltCircleNeedsFourNumbers(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"sweep","path":{"belt":{"circles":[[0,0,0],[3,0,0,0.5]]}}}]}`)
+	if !strings.Contains(issues(ck.Errors), "circles[0]: 4 個以上並べる") {
+		t.Fatalf("誤り: %q", issues(ck.Errors))
+	}
+}
+
+func TestRecessFillsFrontFaceAndSingleCount(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"box","size":[1,1,1],"recess":[{"outline":{"circle":0.1},"depth":0.05}]}]}`)
+	r := part(t, ck, 0)["recess"].([]any)[0].(map[string]any)
+	if r["face"] != "+z" || len(r["count"].([]any)) != 2 {
+		t.Fatalf("recess: %v", r)
+	}
+}
+
+func TestRecessWithoutDepthIsAnError(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"box","size":[1,1,1],"recess":[{"outline":{"circle":0.1}}]}]}`)
+	if got := issues(ck.Errors); got != "parts[0].recess[0].depth: 要る" {
+		t.Fatalf("誤り: %q", got)
+	}
+}
+
 func TestDocsExamplesPassCheckWithoutWarnings(t *testing.T) {
 	files, err := filepath.Glob("../../../docs/shapes/*.shape.json")
 	if err != nil || len(files) == 0 {

@@ -3,6 +3,7 @@ import bmesh, math, random
 from mathutils import Vector, Matrix
 from shape_core import *
 from shape_paths import *
+from shape_cut import geo_with_cuts, hole_loops, recess_entries
 
 # ───────────────────────── bmesh との受け渡し ─────────────────────────
 def bm_geo(bm, mat, smooth=True):
@@ -18,20 +19,21 @@ def geo_to_bm(g):
     bm = bmesh.new()
     vs = [bm.verts.new(p) for p in g.v]
     mats = sorted(set(g.m), key=str)
-    for f, m in zip(g.f, g.m):
-        try_face(bm, [vs[i] for i in f], mats.index(m))
+    for f, m, sm in zip(g.f, g.m, g.sm):
+        try_face(bm, [vs[i] for i in f], mats.index(m), sm)
     return bm, mats
 
 def bm_to_geo(bm, mats, smooth):
+    """smooth が None なら面ごとの smooth を引き継ぐ。"""
     out = Geo()
     bm.verts.ensure_lookup_table()
     out.v = [v.co.copy() for v in bm.verts]
     for f in bm.faces:
-        out.face([v.index for v in f.verts], mats[f.material_index], smooth)
+        out.face([v.index for v in f.verts], mats[f.material_index], f.smooth if smooth is None else smooth)
     bm.free()
     return out
 
-def try_face(bm, verts, mi):
+def try_face(bm, verts, mi, smooth=True):
     # 同じ頂点の組の面が 2 度来た時（重なった輪郭）だけ捨てる。ほかの誤りは上へ投げる
     if len(set(verts)) < 3:
         return
@@ -39,6 +41,7 @@ def try_face(bm, verts, mi):
         return
     f = bm.faces.new(verts)
     f.material_index = mi
+    f.smooth = smooth
 
 def fix_normals(g, smooth=None):
     bm, mats = geo_to_bm(g)
@@ -64,7 +67,15 @@ def g_box(F, mat):
     if bev > 0:
         bev = min(bev, min(s) * 0.49)
         bmesh.ops.bevel(bm, geom=list(bm.verts) + list(bm.edges), offset=bev, segments=seg, affect='EDGES', profile=0.5)
-    return bm_geo(bm, mat, smooth=bev > 0)
+    g = bm_geo(bm, mat, smooth=bev > 0)
+    return with_cuts(F, g)
+
+def with_cuts(F, g, holes=None):
+    """recess（凹み）と holes（突き抜ける穴）を書いた部品だけ、面を張り直す。"""
+    rs = F.raw("recess")
+    if not rs and not (holes and holes[3]):
+        return g
+    return geo_with_cuts(g, holes=holes, recess=recess_entries(rs or [], f"{F.path}.recess"))
 
 def g_cylinder(F, mat):
     r = F.num("radius")
@@ -189,6 +200,12 @@ def g_extrude(F, mat):
         extrude_solid(g, pts, P, lo, hi, mat)
     # 床の平面図（x, -z）から作ると輪郭の向きで面が裏返る時がある
     g = fix_normals(g)
+    loops = hole_loops(F.raw("holes") or [], f"{F.path}.holes")
+    if loops and th:
+        err(f"{F.path}.holes", "wall（中が空いた壁）には穴を開けられない")
+        loops = []
+    frame = ((0, 1, 0), (1, 0, 0), (0, 0, 1)) if axis == "y" else ((0, 0, 1), (1, 0, 0), (0, 1, 0))
+    g = with_cuts(F, g, holes=(*frame, loops))
     return bevel_geo(g, bev) if bev > 0 else g
 
 def g_sweep(F, mat):
@@ -198,7 +215,83 @@ def g_sweep(F, mat):
     r2 = F.num("radius_end", r)
     if pts is None:
         return Geo()
+    if F.has("outline") or F.has("taper"):
+        ring = tube_ring(r, seg, rect)
+        if F.has("outline"):
+            ring = outline_2d(F.raw("outline"), f"{F.path}.outline")
+        taper = read_taper(F.raw("taper") or [], f"{F.path}.taper")
+        if ring is None or taper is None:
+            return Geo()
+        closed = len(pts) > 2 and (pts[0] - pts[-1]).length < 1e-6
+        even = [p for p, _ in resample(pts, count=F.int_("points"))]
+        if closed:
+            even[-1] = even[0].copy()
+        return profile_tube_geo(even, ring, taper, mat, F.str_("surface") == "smooth")
     return tube_geo(pts, r, seg, mat, rect, r2)
+
+def read_taper(keys, path):
+    """[[t, 倍率]…] か [[t, 横の倍率, 縦の倍率]…] → t の順の [(t, sx, sy)…]。"""
+    out = []
+    for i, k in enumerate(keys):
+        if not isinstance(k, list) or len(k) not in (2, 3) or not all(is_num(x) for x in k):
+            err(f"{path}[{i}]", "[t, 倍率] か [t, 横, 縦] にする")
+            return None
+        out.append((float(k[0]), float(k[1]), float(k[-1])))
+    return sorted(out) or [(0.0, 1.0, 1.0)]
+
+def taper_at(keys, t):
+    """t（道の長さの割合）での倍率。鍵の間はなめらかにつなぐ。"""
+    if t <= keys[0][0]:
+        return keys[0][1:]
+    for (t0, x0, y0), (t1, x1, y1) in zip(keys, keys[1:]):
+        if t <= t1:
+            s = smooth01((t - t0) / max(t1 - t0, 1e-9))
+            return x0 + (x1 - x0) * s, y0 + (y1 - y0) * s
+    return keys[-1][1:]
+
+def smooth01(s):
+    return s * s * (3 - 2 * s)
+
+def transport_frames(pts, closed):
+    """道の点ごとの (横, 上)。最初の点の向きから、曲がりの分だけ回して運ぶ（真上へ向かう道でも断面がねじれない）。"""
+    n = len(pts)
+    tans = []
+    for i in range(n):
+        a = pts[(i - 1) % n] if closed else pts[max(i - 1, 0)]
+        b = pts[(i + 1) % n] if closed else pts[min(i + 1, n - 1)]
+        t = b - a
+        tans.append(t.normalized() if t.length > 1e-9 else Vector((1, 0, 0)))
+    M = frame_along(tans[0])
+    side, up = M.col[2].xyz, M.col[1].xyz
+    out = [(side, up)]
+    for i in range(1, n):
+        q = tans[i - 1].rotation_difference(tans[i])
+        side, up = q @ side, q @ up
+        out.append((side, up))
+    return out
+
+def profile_tube_geo(pts, ring, taper, mat, smooth):
+    """断面 ring [(横, 上)…] を道に沿わせ、taper で道の割合ごとに太さを変える（受話器の柄・しっぽ）。"""
+    closed = len(pts) > 2 and (pts[0] - pts[-1]).length < 1e-6
+    if closed:
+        pts = pts[:-1]
+    n, m = len(pts), len(ring)
+    L = [0.0]
+    for i in range(1, n):
+        L.append(L[-1] + (pts[i] - pts[i - 1]).length)
+    g = Geo()
+    rings = []
+    for (side, up), p, s in zip(transport_frames(pts, closed), pts, L):
+        sx, sy = taper_at(taper, s / max(L[-1], 1e-9))
+        rings.append([g.vert(p + side * (x * sx) + up * (y * sy)) for (x, y) in ring])
+    for i in range(n if closed else n - 1):
+        A, B = rings[i], rings[(i + 1) % n]
+        for k in range(m):
+            g.face([A[k], A[(k + 1) % m], B[(k + 1) % m], B[k]], mat, smooth)
+    if not closed:
+        g.face(rings[0][::-1], mat, False)
+        g.face(rings[-1], mat, False)
+    return fix_normals(g)
 
 def tube_ring(r, seg, rect):
     if rect:

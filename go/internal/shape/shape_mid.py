@@ -173,7 +173,39 @@ def mid_rock(F):
     return {"type": "sphere", "radius": F.num("size"), "squash": [1.2, F.num("squash"), 1.0], "noise": F.num("roughness"),
             "seed": F.int_("seed"), "detail": 2, "surface": "faceted", "material": F.str_("material")}
 
+# 歯 1 つの輪郭（歯の間隔を 1 とした割合, 0 = 歯の根元・1 = 歯の先）。台形の歯で、先と根元に平らな所を残す
+TOOTH = ((0.0, 0.0), (0.12, 0.0), (0.34, 1.0), (0.56, 1.0), (0.78, 0.0))
+
+def gear_radius(F):
+    n = F.int_("teeth")
+    r = F.num("radius", F.num("pitch") * n / (2 * math.pi))
+    return n, r, 2 * math.pi * r / n
+
+def mid_gear(F):
+    n, r, spacing = gear_radius(F)
+    depth = F.num("tooth_depth", spacing * 0.5)
+    th = F.num("thickness", spacing * 0.25)
+    root = r - depth / 2
+    outline = []
+    for k in range(n):
+        for f, h in TOOTH:
+            d = dir_of(360 * (k + f) / n)
+            rr = root + depth * h
+            outline.append([round(d.x * rr, 6), round(d.z * rr, 6)])
+    holes = []
+    if F.num("bore") > 0:
+        holes.append({"outline": {"circle": F.num("bore")}})
+    C = Fields(F.raw("cutouts"), f"{F.path}.cutouts", "gear.cutouts")
+    if F.has("cutouts"):
+        for k in range(C.int_("count")):
+            d = dir_of(C.num("start") + 360 * k / C.int_("count"))
+            holes.append({"outline": {"circle": C.num("radius")}, "at": [round(d.x * C.num("distance"), 6), round(d.z * C.num("distance"), 6)]})
+    sub = {"type": "extrude", "axis": "y", "depth": th, "at": [0, -th / 2, 0], "outline": outline, "holes": holes}
+    if F.has("material"):
+        sub["material"] = F.str_("material")
+    return sub
+
 MID = {"tower": mid_tower, "roof": mid_roof, "arch_window": mid_arch_window, "plank_deck": mid_plank_deck,
-       "post_row": mid_post_row, "rope": mid_rope, "tree": mid_tree, "rock": mid_rock}
+       "post_row": mid_post_row, "rope": mid_rope, "tree": mid_tree, "rock": mid_rock, "gear": mid_gear}
 # 開いた中身へ渡さず、外の group に付け直す欄（material は中くらいの部品が自分で読む）
 PLACE_KEYS = ("name", "at", "rot", "scale", "yaw", "repeat", "vary", "mirror", "collider", "axis")
