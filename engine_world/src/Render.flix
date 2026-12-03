@@ -227,42 +227,18 @@ pub mod Render {
         }
 
     /// World / Normal を読む面の Spec の名前（重複なし・知らせる物）。2D の面ではその値は 0 になる。
-    pub def shadersReadingWorld3d(items: List[PlacedItem]): List[String] = unsafe IO {
-        let readersOf = specTable();
-        items |> List.foldLeft((acc, placed) -> {
-            let (leaf, _clip) = unwrapClip(placed#item, None);
-            match leaf {
-                case Item.Shader(s) => cachedBySpec(readersOf, worldReaderName, s#spec)
-                    |> List.foldLeft((a, n) -> if (List.memberOf(n, a)) a else n :: a, acc)
-                case _ => acc
-            }
-        }, Nil) |> List.reverse
-    }
-
-    /// World / Normal を読む Spec なら、その名前 1 つ。
-    // WhyNot: Bool を返して cachedBySpec に渡さない — 表は値を Object で持ち、Bool（Java の boolean）はそのまま入らない。
-    def worldReaderName(spec: ShaderDoc.Spec): List[String] =
-        if (ShaderDoc.usesWorld3d(spec)) spec#name :: Nil else Nil
+    pub def shadersReadingWorld3d(items: List[PlacedItem]): List[String] =
+        Render.Internal.SpecFacts.world3dReadersWith(Render.Internal.SpecFacts.fresh(), items)
 
     /// 面の Spec が読む Param のうち、面に値が渡されていない物の (Spec の名前, Param の名前)（重複なし・知らせる物）。
     /// 実機は App が z の知らせと同じ所で 1 回だけ知らせる。描き出しは呼び手がこれを呼べば同じ物を出せる。
-    pub def missingShaderParams(items: List[PlacedItem]): List[(String, String)] = unsafe IO {
-        let paramNamesOf = specTable();
-        items |> List.foldLeft((acc, placed) -> {
-            let (leaf, _clip) = unwrapClip(placed#item, None);
-            match leaf {
-                case Item.Shader(s) => cachedBySpec(paramNamesOf, ShaderDoc.paramNames, s#spec)
-                    |> List.filter(n -> not Map.memberOf(n, s#params))
-                    |> List.foldLeft((a, n) -> if (List.memberOf((s#spec#name, n), a)) a else (s#spec#name, n) :: a, acc)
-                case _ => acc
-            }
-        }, Nil) |> List.reverse
-    }
+    pub def missingShaderParams(items: List[PlacedItem]): List[(String, String)] =
+        Render.Internal.SpecFacts.missingParamsWith(Render.Internal.SpecFacts.fresh(), items)
 
     /// 1 回の呼び出しの中で、Spec から求める値を Spec 1 つ（同じ物）につき 1 度だけ求めるための表。
     /// 面がいくつあっても、作り置きの Spec を使い回していれば木を辿るのは Spec の数だけになる。
     /// WhyNot: Spec の中身を鍵にしない — 中身の比べ・ハッシュがそれだけで木を辿り、省きたい走査と同じだけ掛かる。
-    /// WhyNot: コマをまたいで覚えない — 持ち回れる所が pub の型（App.Internal.Paint.TileCache など）にしか無く、足すと外から見える形が変わる。
+    /// App の毎コマの道は、コマをまたいで持ち回す Render.Internal.SpecFacts の表を使う（ここは 1 回きりの呼び出しの物）。
     def specTable(): IdentityHashMap[JObject, JObject] \ IO = new IdentityHashMap()
 
     /// table に spec の f の値があればそれを、無ければ f で求めて覚えてから返す（f は Spec から値を作るだけの関数）。
@@ -961,36 +937,7 @@ pub mod Render {
     /// ほかは代表色ベタ塗り。docs/shader-doc.md の「F8 の止めた画面」）。F8 で止めた画面も GL なのでこれを使う。
     pub def drawShaders(programOf: ShaderDoc.Spec -> GpuHandle.ShaderProgram \ ef,
                         items: List[PlacedItem]): List[DrawCmd.SurfaceRenderCmd] \ ef =
-        let surfaces = items |> List.filterMap(placed -> {
-            let leaf = match placed#item {
-                case Item.Clipped(_) => fst(unwrapClip(placed#item, None))
-                case other           => other
-            };
-            match leaf {
-                case Item.Shader(s) => Some((placed, s))
-                case _              => None
-            }
-        });
-        // WhyNot: 表を let に置いて closure から引かない — 純粋な let は closure の中へ畳まれて、面ごとに空の表になりうる。
-        let reads = unsafe IO {
-            let readsOf = specTable();
-            surfaces |> List.map(ps -> cachedBySpec(readsOf, sp -> (ShaderDoc.texReads(sp), ShaderDoc.paramNames(sp)), snd(ps)#spec))
-        };
-        List.zip(surfaces, reads) |> List.map(surfaceReads -> {
-            let ((placed, s), (texReads, paramNames)) = surfaceReads;
-            // 位置は placed#at（カメラの平行移動＋ズームを済ませた点）、大きさは
-            // scaled 済みの rect#size から取る — HUD/画面固定（カメラ無しなら at は
-            // rect#position のまま）は不変で、withCamera 下だけワールドの矩形が追従する。
-            // mask も同じ理屈で rect 左上相対 + at にして画面座標にする（rect と同じ
-            // カメラ変換に乗るので形がずれない）。
-            { program = programOf(s#spec),
-              texReads = texReads,
-              rect = { position = placed#at, size = s#rect#size },
-              mask = s#mask |> List.map(poly ->
-                  poly |> List.map(v -> Vec2.add(placed#at, v))),
-              time = s#t, zIndex = s#zIndex, blend = s#blend, alpha = s#alpha,
-              params = paramNames |> List.map(n -> Map.getWithDefault(n, 0.0, s#params)) }
-        })
+        Render.Internal.SpecFacts.drawShadersWith(Render.Internal.SpecFacts.fresh(), programOf, items)
 
     /// GL の無い経路（描き出し / SoftRaster）が ShaderEval で面を描くための純データ。
     /// drawShaders（GL 用・program ハンドル入り）の headless 版 — バックエンドに依らない値だけ持つ。

@@ -7,14 +7,14 @@ pub mod Render.Internal.PassReads {
     /// 読んではいけない名前の置き換え先（必ず存在しない名前 — 面は黒・sprite は貼らない）。
     pub def missingName(name: String): String = "@missing:" + name
 
-    /// items の読み先の名前（面の tex / blur・sprite と絵つき多角形の texture）を初出順・重複なしで。面の名前は texNamesOf に覚える。
-    pub def passReadNames(texNamesOf: IdentityHashMap[JObject, JObject], items: List[Render.PlacedItem]): List[String] \ IO =
+    /// items の読み先の名前（面の tex / blur・sprite と絵つき多角形の texture）を初出順・重複なしで。面の名前は facts から引く。
+    pub def passReadNames(facts: Render.Internal.SpecFacts.Table, items: List[Render.PlacedItem]): List[String] =
         items |> List.flatMap(placed -> {
             let (leaf, _clip) = Render.unwrapClip(placed#item, None);
             match leaf {
                 case Render.Item.Sprite(sp)  => sp#texture :: Nil
                 case Render.Item.Poly(pl)    => Option.toList(Option.map(t -> t#name, pl#texture))
-                case Render.Item.Shader(sh)  => Render.cachedBySpec(texNamesOf, ShaderDoc.texNames, sh#spec)
+                case Render.Item.Shader(sh)  => Render.Internal.SpecFacts.factsOf(facts, sh#spec)#texNames
                 case Render.Item.Scene3d(sc) => sc#billboards |> List.map(b -> Scene3d.billboardFieldsOf(b)#texture)
                 case _                       => Nil
             }
@@ -58,8 +58,12 @@ pub mod Render.Internal.PassReads {
         }
 
     /// Render.resolvePassReads の中身（説明はそちら）。
-    pub def resolve(knownTargets: Set[String], plan: Render.PassPlan): { plan = Render.PassPlan, issues = List[Render.PassPlanIssue] } = unsafe IO {
-        let texNamesOf = Render.specTable();
+    pub def resolve(knownTargets: Set[String], plan: Render.PassPlan): { plan = Render.PassPlan, issues = List[Render.PassPlanIssue] } =
+        resolveWith(Render.Internal.SpecFacts.fresh(), knownTargets, plan)
+
+    /// resolve の、面の Spec の答えを facts（App の 1 コマの表）から引く形。
+    pub def resolveWith(facts: Render.Internal.SpecFacts.Table, knownTargets: Set[String], plan: Render.PassPlan):
+            { plan = Render.PassPlan, issues = List[Render.PassPlanIssue] } = unsafe IO {
         let declared = plan#passes |> List.map(p -> p#name) |> List.toSet;
         let (keptRev, _, issuesRev) = plan#passes |> List.foldLeft((acc, p) -> {
             let (kept, seen, issues) = acc;
@@ -71,14 +75,14 @@ pub mod Render.Internal.PassReads {
                     else if (Set.memberOf(name, declared)) Some(Render.PassPlanIssue.ReadsLaterPass(p#name, name))
                     else if (Set.memberOf(name, knownTargets)) Some(Render.PassPlanIssue.ReadsUndeclaredTarget(p#name, name))
                     else None;
-                let found = passReadNames(texNamesOf, p#items) |> List.filterMap(issueOf);
+                let found = passReadNames(facts, p#items) |> List.filterMap(issueOf);
                 let rename = name ->
                     if (name == p#name) RenderTarget.historyName(name)
                     else if (Option.isEmpty(issueOf(name))) name
                     else missingName(name);
                 let renamedOf = Render.specTable();
                 let renameSpec = spec -> {
-                    let names = Render.cachedBySpec(texNamesOf, ShaderDoc.texNames, spec);
+                    let names = Render.Internal.SpecFacts.factsOf(facts, spec)#texNames;
                     Render.cachedBySpec(renamedOf, sp -> renameKeepingSame(rename, names, sp), spec)
                 };
                 let p1 = { items = p#items |> List.map(placed -> { item = renameReads(rename, renameSpec, placed#item) | placed }) | p };

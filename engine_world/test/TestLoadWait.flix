@@ -458,7 +458,8 @@ mod TestLoadWait {
         let tile = { key = "floor", tileSet = { atlasSource = atlas }, tiles = () -> Nil, origin = Vec2.zero(), zIndex = 0 };
         let built = { items = placed("hero") :: Nil,
                       plan = Render.passPlan({ name = "fx", clear = RenderTarget.LoadOp.Clear({ r = 0.0, g = 0.0, b = 0.0 }), items = placed("smoke") :: Nil } :: Nil),
-                      letterbox = Some(placed("blur") :: Nil), tiles = tile :: Nil, retained = true, postSkeleton = None };
+                      letterbox = Some(placed("blur") :: Nil), tiles = tile :: Nil, retained = true, postSkeleton = None,
+                      facts = Render.Internal.SpecFacts.fresh() };
         Assert.assertEq(expected = Set#{"hero", "smoke", "blur", "tiles"}, App.Internal.Paint.assetNamesOf(built))
 
     // ========================================================================
