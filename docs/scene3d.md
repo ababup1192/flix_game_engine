@@ -405,6 +405,8 @@ Scene3d.metallicRoughnessOf(gold)                                               
 Scene3d.withMetallicRoughnessTexture("tex3d:orm", gold)                              // 絵で決める（B = metallic・G = roughness。値は絵に掛ける係数）
 ```
 
+材質の絵を外から持ってくる時は `bin/fge texture-import <フォルダか zip> --out <dir>` が、取り先ごとの名前の揺れを吸って `albedo.png`・`normal.png`（GL 向き。DX 向きは緑を反転）・`orm.png`（R = AO・G = 粗さ・B = 金属。上の `withOcclusionTexture`（R）と `withMetallicRoughnessTexture`（G・B）の約束）に揃え、出典（`source.json`・`CREDITS.md`）を残す。`polyhaven:`・`ambientcg:` は `bin/fge texture-fetch <取り先>:<id>` が取ってきて同じ道に渡す。
+
 - **glb は使う時だけ読む**: project.json に `"gltf": { "pbr": true }` を書くと、`Model3d.load` / `decode` が、`pbrMetallicRoughness` があり
   `metallicFactor`・`roughnessFactor`・`metallicRoughnessTexture` のどれかが書いてある材質に付ける（書いていない値は glTF の既定の 1。Blender は metallic 1 の時に
   `metallicFactor` を書かないので、この扱いで合う）。`pbrMetallicRoughness` が無い材質と baseColor だけの材質には付けない（色だけの古い glb が全部金属に見えるのを避ける）。

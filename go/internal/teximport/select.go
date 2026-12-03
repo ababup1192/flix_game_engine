@@ -1,0 +1,310 @@
+// Package teximport は、どこで落とした PBR の絵の組（色・法線・粗さ・AO・金属）でも、
+// engine の材質の約束どおりの 3 枚（albedo.png・normal.png・orm.png）に揃える。
+//
+// 取り先（Poly Haven・ambientCG・手で落とした zip）の違いは、ファイル名の揺れとしてここの表 1 つに吸い、
+// 取りに行く所（texfetch）は取り先ごとの API の違いだけを持つ。
+package teximport
+
+import (
+	"fmt"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+// Role は材質の絵の役。
+type Role string
+
+const (
+	RoleAlbedo Role = "albedo"
+	RoleNormal Role = "normal"
+	RoleARM    Role = "arm"
+	RoleRough  Role = "roughness"
+	RoleAO     Role = "ao"
+	RoleMetal  Role = "metallic"
+	// RoleHeight は当たったが使わない（engine の材質に高さの絵の口が無い）。
+	RoleHeight Role = "height"
+)
+
+// Flavor は法線の向きの印。
+type Flavor int
+
+const (
+	// FlavorPlain は向きの印が名前に無い（GL 向きとみなして、その旨を source.json に残す）。
+	FlavorPlain Flavor = iota
+	FlavorGL
+	FlavorDX
+)
+
+// 名前の当て方の表。engine の約束（albedo は sRGB・法線は緑が +Y の GL 向き・ORM は R = AO・G = 粗さ・B = 金属）にそろえる所は
+// ここだけ。名前は小文字にして、記号で区切った語（と隣り合う 2 語をつないだ字）で引く。
+var tokenRoles = map[string]struct {
+	role   Role
+	flavor Flavor
+}{
+	"diffuse": {RoleAlbedo, 0}, "diff": {RoleAlbedo, 0}, "albedo": {RoleAlbedo, 0}, "basecolor": {RoleAlbedo, 0},
+	"base_color": {RoleAlbedo, 0}, "color": {RoleAlbedo, 0}, "colour": {RoleAlbedo, 0}, "col": {RoleAlbedo, 0},
+
+	"nor_gl": {RoleNormal, FlavorGL}, "normal_gl": {RoleNormal, FlavorGL}, "normalgl": {RoleNormal, FlavorGL}, "nrm_gl": {RoleNormal, FlavorGL},
+	"nor_dx": {RoleNormal, FlavorDX}, "normal_dx": {RoleNormal, FlavorDX}, "normaldx": {RoleNormal, FlavorDX}, "nrm_dx": {RoleNormal, FlavorDX},
+	"normal": {RoleNormal, FlavorPlain}, "nor": {RoleNormal, FlavorPlain}, "nrm": {RoleNormal, FlavorPlain},
+
+	"arm": {RoleARM, 0}, "orm": {RoleARM, 0},
+	"rough": {RoleRough, 0}, "roughness": {RoleRough, 0},
+	"ao": {RoleAO, 0}, "occlusion": {RoleAO, 0}, "ambientocclusion": {RoleAO, 0}, "ambient_occlusion": {RoleAO, 0},
+	"metal": {RoleMetal, 0}, "metallic": {RoleMetal, 0}, "metalness": {RoleMetal, 0},
+
+	"height": {RoleHeight, 0}, "disp": {RoleHeight, 0}, "displacement": {RoleHeight, 0}, "bump": {RoleHeight, 0},
+}
+
+func tokensOf(name string) []string {
+	base := strings.ToLower(strings.TrimSuffix(filepath.Base(name), filepath.Ext(name)))
+	return strings.FieldsFunc(base, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9')
+	})
+}
+
+func isNumber(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+// RoleOfName はファイル名（拡張子はあってもなくてもよい）から役を当てる。
+// 役は名前の後ろから探す（rock_boulder_dry_diff_1k の diff を取り、素材名の中の metal などに引かれない）。
+func RoleOfName(name string) (Role, Flavor, bool) {
+	t := tokensOf(name)
+	for i := len(t) - 1; i >= 0; i-- {
+		if i >= 1 && t[i-1] == "col" && isNumber(t[i]) { // col_01
+			return RoleAlbedo, 0, true
+		}
+		if i >= 1 {
+			if r, ok := tokenRoles[t[i-1]+"_"+t[i]]; ok {
+				return r.role, r.flavor, true
+			}
+		}
+		if r, ok := tokenRoles[t[i]]; ok {
+			return r.role, r.flavor, true
+		}
+	}
+	return "", 0, false
+}
+
+// Pick は選んだ 1 ファイル。
+type Pick struct {
+	Role Role
+	Name string
+}
+
+// Selection は材質 1 つを作るのに使うファイルの組。
+type Selection struct {
+	// Picks は albedo・normal・arm（か roughness・ao・metallic）の順。
+	Picks     []Pick
+	FlipGreen bool
+	// NormalNote は法線の向きをどう決めたか（source.json に残す）。
+	NormalNote string
+	// PackingNote は orm.png の詰め方（source.json に残す）。
+	PackingNote string
+	// Unmatched は使えそうでなかった（名前が当たらない）絵のファイル。
+	Unmatched []string
+}
+
+func (s Selection) PickOf(r Role) (Pick, bool) {
+	for _, p := range s.Picks {
+		if p.Role == r {
+			return p, true
+		}
+	}
+	return Pick{}, false
+}
+
+func extOf(name string) string {
+	e := strings.ToLower(filepath.Ext(name))
+	if e == ".jpeg" {
+		return ".jpg"
+	}
+	return e
+}
+
+func formatRank(role Role, ext string) int {
+	order := []string{".png", ".jpg"}
+	if role == RoleAlbedo {
+		order = []string{".jpg", ".png"}
+	}
+	for i, e := range order {
+		if e == ext {
+			return i
+		}
+	}
+	return len(order)
+}
+
+type cand struct {
+	name   string
+	flavor Flavor
+}
+
+func stemOf(name string) string { return strings.TrimSuffix(name, filepath.Ext(name)) }
+
+// bestOfStem は 1 つの茎で色々な形式（jpg と png）が並ぶ時に、役ごとの好みの形式を選ぶ。
+// 茎が複数残る時（解像度違いが混ざった zip など）は、絞らず Err で一覧を出す。
+func bestOf(role Role, cs []cand) (cand, error) {
+	stems := map[string]bool{}
+	for _, c := range cs {
+		stems[stemOf(c.name)] = true
+	}
+	if len(stems) > 1 {
+		var names []string
+		for _, c := range cs {
+			names = append(names, c.name)
+		}
+		sort.Strings(names)
+		return cand{}, fmt.Errorf("%s の絵が複数ある（どれか 1 組に絞ってから渡す）: %s", role, strings.Join(names, ", "))
+	}
+	sorted := append([]cand(nil), cs...)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		return formatRank(role, extOf(sorted[i].name)) < formatRank(role, extOf(sorted[j].name))
+	})
+	return sorted[0], nil
+}
+
+var roleLabels = map[Role]string{
+	RoleAlbedo: "色（diffuse・diff・albedo・basecolor・col・color のどれか）",
+	RoleNormal: "法線（nor_gl・nor_dx・normal のどれか）",
+	RoleRough:  "粗さ（rough・roughness か、AO・粗さ・金属を詰めた arm・orm）",
+}
+
+// Select は名前の一覧から、使うファイルの組を決める。名前は拡張子付き（パスがあってもよい）。
+// 足りない役があれば、何が足りないかと見つけた名前の一覧を付けて Err にする（黙って色だけにしない）。
+func Select(names []string) (Selection, error) {
+	byRole := map[Role][]cand{}
+	var sel Selection
+	var seen []string
+	sorted := append([]string(nil), names...)
+	sort.Strings(sorted)
+	for _, n := range sorted {
+		ext := extOf(n)
+		if ext != ".png" && ext != ".jpg" {
+			continue
+		}
+		seen = append(seen, n)
+		role, fl, ok := RoleOfName(n)
+		if !ok {
+			sel.Unmatched = append(sel.Unmatched, n)
+			continue
+		}
+		if role == RoleHeight {
+			continue
+		}
+		byRole[role] = append(byRole[role], cand{n, fl})
+	}
+
+	pick := func(role Role) (*Pick, error) {
+		cs := byRole[role]
+		if len(cs) == 0 {
+			return nil, nil
+		}
+		c, err := bestOf(role, cs)
+		if err != nil {
+			return nil, err
+		}
+		return &Pick{role, c.name}, nil
+	}
+
+	albedo, err := pick(RoleAlbedo)
+	if err != nil {
+		return sel, err
+	}
+	normal, flip, note, err := pickNormal(byRole[RoleNormal])
+	if err != nil {
+		return sel, err
+	}
+	arm, err := pick(RoleARM)
+	if err != nil {
+		return sel, err
+	}
+	rough, err := pick(RoleRough)
+	if err != nil {
+		return sel, err
+	}
+	ao, err := pick(RoleAO)
+	if err != nil {
+		return sel, err
+	}
+	metal, err := pick(RoleMetal)
+	if err != nil {
+		return sel, err
+	}
+
+	var missing []string
+	if albedo == nil {
+		missing = append(missing, roleLabels[RoleAlbedo])
+	}
+	if normal == nil {
+		missing = append(missing, roleLabels[RoleNormal])
+	}
+	if arm == nil && rough == nil {
+		missing = append(missing, roleLabels[RoleRough])
+	}
+	if len(missing) > 0 {
+		return sel, fmt.Errorf("足りない絵: %s。見つけた絵のファイル: [%s]。名前が当たらなかった物: [%s]",
+			strings.Join(missing, "、"), strings.Join(seen, ", "), strings.Join(sel.Unmatched, ", "))
+	}
+
+	sel.Picks = []Pick{*albedo, *normal}
+	sel.FlipGreen = flip
+	sel.NormalNote = note
+	if arm != nil {
+		sel.Picks = append(sel.Picks, *arm)
+		sel.PackingNote = "orm.png: arm（orm）をそのまま使った（R = AO・G = 粗さ・B = 金属）"
+		return sel, nil
+	}
+	sel.Picks = append(sel.Picks, *rough)
+	sel.PackingNote = "orm.png: R = AO・G = 粗さ・B = 金属に詰めた"
+	if ao != nil {
+		sel.Picks = append(sel.Picks, *ao)
+	} else {
+		sel.PackingNote += "（AO の絵が無いので白）"
+	}
+	if metal != nil {
+		sel.Picks = append(sel.Picks, *metal)
+	} else {
+		sel.PackingNote += "（金属の絵が無いので 0）"
+	}
+	return sel, nil
+}
+
+// pickNormal は GL 向き → 向きの印なし → DX 向き（緑を反転）の順に選ぶ。
+func pickNormal(cs []cand) (*Pick, bool, string, error) {
+	for _, want := range []Flavor{FlavorGL, FlavorPlain, FlavorDX} {
+		var group []cand
+		for _, c := range cs {
+			if c.flavor == want {
+				group = append(group, c)
+			}
+		}
+		if len(group) == 0 {
+			continue
+		}
+		c, err := bestOf(RoleNormal, group)
+		if err != nil {
+			return nil, false, "", err
+		}
+		p := &Pick{RoleNormal, c.name}
+		switch want {
+		case FlavorGL:
+			return p, false, "normal.png: GL 向き（OpenGL・glTF。緑が +Y）の絵をそのまま使った", nil
+		case FlavorPlain:
+			return p, false, "normal.png: 向きの印が名前に無いので GL 向きとみなして使った（DX 向きなら nor_dx の名前にして取り直す）", nil
+		default:
+			return p, true, "normal.png: DX 向きの絵だけだったので緑を反転して GL 向き（OpenGL・glTF）にした", nil
+		}
+	}
+	return nil, false, "", nil
+}

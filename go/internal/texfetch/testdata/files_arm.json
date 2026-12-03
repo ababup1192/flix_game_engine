@@ -1,0 +1,53 @@
+{
+ "Diffuse": {
+  "1k": {
+   "jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_boulder_dry/rock_boulder_dry_diff_1k.jpg", "size": 859211, "md5": "da794cd9be3db91e3160cf081109f322"},
+   "png": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rock_boulder_dry/rock_boulder_dry_diff_1k.png", "size": 5690647, "md5": "3903508680ae823cd0d3c843fccfdf5a"}
+  },
+  "2k": {
+   "jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/rock_boulder_dry/rock_boulder_dry_diff_2k.jpg", "size": 1, "md5": "2kdiff"}
+  }
+ },
+ "nor_dx": {
+  "1k": {
+   "png": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rock_boulder_dry/rock_boulder_dry_nor_dx_1k.png", "size": 5462587, "md5": "251a1cac138c8342948f0e9677ec1907"}
+  }
+ },
+ "nor_gl": {
+  "1k": {
+   "jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_boulder_dry/rock_boulder_dry_nor_gl_1k.jpg", "size": 802497, "md5": "6f1c575ceed560ae253f65518cf748e2"},
+   "png": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rock_boulder_dry/rock_boulder_dry_nor_gl_1k.png", "size": 5462248, "md5": "90a2f0d635e2216aa6ce4ac927459c7f"}
+  }
+ },
+ "Rough": {
+  "1k": {
+   "png": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rock_boulder_dry/rock_boulder_dry_rough_1k.png", "size": 2520145, "md5": "4b293c21fd24f194a7f512b1f05c363c"}
+  }
+ },
+ "AO": {
+  "1k": {
+   "png": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rock_boulder_dry/rock_boulder_dry_ao_1k.png", "size": 1795337, "md5": "b5dc46ece4362a3b6721e5293e3aeda6"}
+  }
+ },
+ "arm": {
+  "1k": {
+   "jpg": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_boulder_dry/rock_boulder_dry_arm_1k.jpg", "size": 784728, "md5": "b5d698f5f09c32c87473bb5849520a1b"},
+   "png": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rock_boulder_dry/rock_boulder_dry_arm_1k.png", "size": 4300271, "md5": "0cb996b0201a03d46588f2052f27b9fe"}
+  }
+ },
+ "Displacement": {
+  "1k": {
+   "png": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/1k/rock_boulder_dry/rock_boulder_dry_disp_1k.png", "size": 2140946, "md5": "5427f87d47ccc84b9060bc935b90d0ca"}
+  }
+ },
+ "gltf": {
+  "1k": {
+   "gltf": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/gltf/1k/rock_boulder_dry/rock_boulder_dry_1k.gltf", "size": 3343, "md5": "7f9734d8b8d622e357b168612951dfb0", "include": {"textures/x.jpg": {"url": "https://example.test/x.jpg", "size": 1, "md5": "x"}}}
+  }
+ },
+ "blend": {
+  "1k": {
+   "blend": {"url": "https://dl.polyhaven.org/file/ph-assets/Textures/blend/1k/rock_boulder_dry/rock_boulder_dry_1k.blend", "size": 278630, "md5": "f5689a3ee5ee49d9b2614b92125bf881", "include": {}}
+  }
+ }
+}
