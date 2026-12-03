@@ -150,11 +150,20 @@ pub mod ShadowmaskBake {
                          (if (List.isEmpty(skipped)) Nil
                           else ("軸にそろっていない・平らでない・頂点を分け合う面でベイクしない物 ${List.length(skipped)} 個（影の地図で受け、遊ぶ時は動く物に数え、範囲の灯りはベイクした物も影の地図を読む）: ${String.intercalate(",", List.take(8, skipped))}") :: Nil) :::
                          unbakeable;
-            // WhyNot: JSON を絵より先に書かない — 絵を書く途中で落ちると、新しい JSON が古い絵（大きさ・channel の違う物）を指して残る。
-            let written = List.zip(paths, images) |> List.traverse(e -> writePng(fst(e), snd(e)))
-                |> Result.flatMap(_ -> writeText(config#path, Scene3d.Internal.Baked.toJson(table)));
+            // WhyNot: 絵と JSON を元の名前へ直に書かない — 書く途中で落ちると、新しい JSON が古い絵（大きさ・channel の違う物）を指すか、絵の片方だけが新しくなる。
+            //   全部を一時の名前へ書き終えてから、絵、JSON の順に付け替える。
+            let written = List.zip(paths, images) |> List.traverse(e -> writePng(partOf(fst(e)), snd(e)))
+                |> Result.flatMap(_ -> writeText(partOf(config#path), Scene3d.Internal.Baked.toJson(table)))
+                |> Result.flatMap(_ -> List.traverse(moveIntoPlace, List.append(paths, config#path :: Nil)));
             written |> Result.map(_ -> { json = config#path, images = paths, report = report })
         }
+
+    /// path へ付け替える前に書く一時の名前。
+    def partOf(path: String): String = path + ".part"
+
+    /// partOf(path) を path へ付け替える（前の path は置き換える）。
+    def moveIntoPlace(path: String): Result.Result[String, Unit] \ IO =
+        if (new File(partOf(path)).renameTo(new File(path))) Ok(()) else Err("ShadowmaskBake: ${partOf(path)} を ${path} へ付け替えられない")
 
     /// 道 path の (フォルダ（末尾の / まで）, 拡張子を外したファイルの名前)。
     def splitPath(path: String): (String, String) =
@@ -281,18 +290,32 @@ pub mod ShadowmaskBake {
             }))
 
     /// 絵を PNG（アルファなし）で path へ書く（書けなければ Err）。
+    // WhyNot: ImageIO.write に File を渡さない — 開けない道では ImageIO が stderr に stack trace を出してから false を返す。
     def writePng(path: String, image: Image): Result.Result[String, Unit] \ IO =
-        try {
-            let img = new BufferedImage(image#width, image#height, 1i32);
-            img.setRGB(0i32, 0i32, image#width, image#height, image#rgb, 0i32, image#width);
-            // WhyNot: ImageIO.write に File を渡さない — 開けない道では ImageIO が stderr に stack trace を出してから false を返す。
-            let out = new FileOutputStream(fileIn(path));
-            let written = ImageIO.write(img, "png", out);
-            out.close();
-            if (written) Ok(()) else Err("ShadowmaskBake: ${path} に PNG を書けない")
+        let img = new BufferedImage(image#width, image#height, 1i32);
+        img.setRGB(0i32, 0i32, image#width, image#height, image#rgb, 0i32, image#width);
+        let file = fileIn(path);
+        let written = try {
+            let out = new FileOutputStream(file);
+            pngInto(img, out, path)
         } catch {
             case e: Exception => Err("ShadowmaskBake: ${path} を書けない（${e.getMessage()}）")
-        }
+        };
+        // WhyNot: 書けなかったファイルを残さない — 0 バイトか途中までの PNG が、次の読み込みで壊れた絵として読まれる。
+        if (Result.isErr(written)) discard file.delete() else ();
+        written
+
+    /// img を PNG で out へ書き、例外の時も out を閉じる。
+    def pngInto(img: BufferedImage, out: FileOutputStream, path: String): Result.Result[String, Unit] \ IO =
+        let written = try {
+            if (ImageIO.write(img, "png", out)) Ok(()) else Err("ShadowmaskBake: ${path} に PNG を書けない")
+        } catch {
+            case e: Exception => Err("ShadowmaskBake: ${path} を書けない（${e.getMessage()}）")
+        };
+        let closed = try { out.close(); Ok(()) } catch {
+            case e: Exception => Err("ShadowmaskBake: ${path} を閉じられない（${e.getMessage()}）")
+        };
+        Result.flatMap(_ -> closed, written)
 
     /// 字 text を path へ書く（書けなければ Err）。
     def writeText(path: String, text: String): Result.Result[String, Unit] \ IO =

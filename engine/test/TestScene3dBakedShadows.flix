@@ -175,6 +175,20 @@ mod TestScene3dBakedShadows {
         Assert.assertEq(expected = "lid" :: Nil, frameOf(b, scene)#missing)
 
     @Test
+    def testMissingIsFoundAfterTheObjectIsRemoved(): Unit \ Assert + IO =
+        let lid = floorAt("lid", Mat4.translate(Vec3.v3(0.0, 1.0, 0.0)));
+        let b = bakedOfAll(floor() :: lid :: Nil);
+        let before = frameOf(b, Scene3d.withBakedShadows(b, sceneOf(floor() :: lid :: Nil)))#missing;
+        Assert.assertEq(expected = (Nil, "lid" :: Nil), (before, frameOf(b, Scene3d.withBakedShadows(b, sceneOf(floor() :: Nil)))#missing))
+
+    @Test
+    def testMissingIsEmptyAfterTheObjectComesBack(): Unit \ Assert + IO =
+        let lid = floorAt("lid", Mat4.translate(Vec3.v3(0.0, 1.0, 0.0)));
+        let b = bakedOfAll(floor() :: lid :: Nil);
+        let before = frameOf(b, Scene3d.withBakedShadows(b, sceneOf(floor() :: Nil)))#missing;
+        Assert.assertEq(expected = ("lid" :: Nil, Nil), (before, frameOf(b, Scene3d.withBakedShadows(b, sceneOf(floor() :: lid :: Nil)))#missing))
+
+    @Test
     def testOtherShadowSettingsMarkNothing(): Unit \ Assert + IO =
         let b = bakedOf(floor());
         let scene = { pointShadows = Some({ pcfRadius = 0 | Scene3d.pointShadowMap() }) | sceneOf(floor() :: Nil) };

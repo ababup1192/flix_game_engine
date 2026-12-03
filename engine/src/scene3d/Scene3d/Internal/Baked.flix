@@ -30,11 +30,11 @@ pub mod Scene3d.Internal.Baked {
     /// applied = 置いた物に当てた場面か（偽 = 点光源の影の無い場面に付けた物。描き手は使わない）・
     /// meshes = 集まりの外の置いた物の形の参照 → 名前 → 2 本目の uv をつけた形・groups = 集まりの参照 → 当てた集まり・
     /// frames = 集まりの参照 → その集まりの動く物と地図を読む物（frameOf が毎コマ引き直さない）・
-    /// missing = 前に missing を求めた場面の (集まりの参照, 集まりの外の物の名前, 答え)（missingOf が同じ場面で求め直さない）。
+    /// missing = 前に missing を求めた場面の (集まりの弱い参照, 集まりの外の物の名前, 答え)（missingOf が同じ場面で求め直さない）。
     // WhyNot: 形と集まりを 1 つの控えに入れない — 控えは世代ごとに 2,048 組までで、置いた物が多いと集まりの鍵が押し出され、集まりを毎コマ作り直す。
     type alias Data = { uid = String, table = Table, textures = List[Texture3d.Texture3d], applied = Bool,
                         meshes = IdentityCache.IdentityCache, groups = IdentityCache.IdentityCache, frames = IdentityCache.IdentityCache,
-                        missing = Ref[Option[(List[Object], List[String], List[String])], Static] }
+                        missing = Ref[Option[(List[WeakReference[Object]], List[String], List[String])], Static] }
 
     // WhyNot: 開いたレコードにしない — 控えと uid は読んだ JSON の中身から決まる値で、欄を 1 つ書き替えると、控えた形と uid が別の表を指す。
     enum BakedData { case BakedData(Data) }
@@ -317,21 +317,20 @@ pub mod Scene3d.Internal.Baked {
     /// 控えにあるのに場面に無い名前（parts = 場面の置いた物の分け）。
     // WhyNot: 場面の名前の Set を毎コマ作らない — 集まりの参照と集まりの外の物の名前が前に求めた時と同じなら、答えも同じ。
     // WhyNot: 控えに名前のある物の数を足して足りるかで決めない — 同じ名前の物が 2 つあると、欠けた物があっても数が足りて見落とす。
-    // WhyNot: 一度欠けた名前を見つけた後は求め直さない — 知らせは 1 回きりで、欠けたままの場面で毎コマ名前を全部集めることになる。
+    // WhyNot: 集まりの参照を強い参照で控えない — 場面から外した集まりが Baked の生きている間ずっと残る。
     def missingOf(d: Data, scene: Scene3dCmd, parts: List[Part]): List[String] =
-        let refs = scene#groups |> List.map(g -> unchecked_cast(g as Object));
         let names = scene#instances |> List.map(i -> instanceFieldsOf(i)#name);
         match unsafe IO { Ref.get(d#missing) } {
-            case Some((_, _, found)) if not List.isEmpty(found)                          => found
-            case Some((was, wasNames, found)) if isSameRefs(was, refs) and wasNames == names => found
+            case Some((was, wasNames, found)) if wasNames == names and isSameRefs(was, scene#groups) => found
             case _ =>
                 let present = parts |> List.flatMap(p -> p#names) |> List.toSet;
                 let found = Map.keysOf(d#table#objects) |> Set.toList |> List.filter(n -> not Set.memberOf(n, present));
+                let refs = scene#groups |> List.map(g -> unsafe IO { new WeakReference(unchecked_cast(g as Object)) });
                 unsafe IO { Ref.put(Some((refs, names, found)), d#missing); found }
         }
 
-    def isSameRefs(a: List[Object], b: List[Object]): Bool = match (a, b) {
-        case (x :: xs, y :: ys) => unsafe IO { new WeakReference(x).refersTo(y) } and isSameRefs(xs, ys)
+    def isSameRefs(was: List[WeakReference[Object]], groups: List[StaticGroup]): Bool = match (was, groups) {
+        case (x :: xs, g :: gs) => unsafe IO { x.refersTo(unchecked_cast(g as Object)) } and isSameRefs(xs, gs)
         case (Nil, Nil)         => true
         case _                  => false
     }
