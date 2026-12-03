@@ -251,7 +251,7 @@ mod Render3d.ShadowMaps {
 
     /// 一辺 size の控えが平行移動 placed（x・y）で描いてある時、今の平行移動 now（x・y）へ移る一手（placed が None は描いていない控え）。
     /// clip の x が Δ 動くと中身は Δ × size / 2 画素右へ、y が Δ 動くと上へ（texture の行は下向きなので行の番号は減る）動く。
-    /// 動きが画素の整数倍（差が 1/1000 画素まで）で、縦横とも一辺より小さい時だけずらす。ほかは描き直す。
+    /// 動きが画素の整数倍（差が texelSlackOf の許容まで。ずらす量は四捨五入した整数）で、縦横とも一辺より小さい時だけずらす。ほかは描き直す。
     pub def shiftStepOf(size: Int32, placed: Option[(Float32, Float32)], now: (Float32, Float32)): ShiftStep = match placed {
         case None => ShiftStep.Redraw
         case Some(p) =>
@@ -259,7 +259,9 @@ mod Render3d.ShadowMaps {
             else {
                 let half = Int32.toFloat64(size) / 2.0;
                 let texels = (was: Float32, is: Float32) -> (Float32.toFloat64(is) - Float32.toFloat64(was)) * half;
-                match (wholeTexelsOf(size, texels(fst(p), fst(now))), wholeTexelsOf(size, 0.0 - texels(snd(p), snd(now)))) {
+                let slack = (was: Float32, is: Float32) -> texelSlackOf(half, was, is);
+                match (wholeTexelsOf(size, slack(fst(p), fst(now)), texels(fst(p), fst(now))),
+                       wholeTexelsOf(size, slack(snd(p), snd(now)), 0.0 - texels(snd(p), snd(now)))) {
                     case (Some(dx), Some(dy)) => ShiftStep.Shift(dx, dy)
                     case _                    => ShiftStep.Redraw
                 }
@@ -279,10 +281,20 @@ mod Render3d.ShadowMaps {
     pub def withDriftLimitOf(step: ShiftStep, heldZ: Float32, z: Float32): ShiftStep =
         if (Float64.abs(Float32.toFloat64(z) - Float32.toFloat64(heldZ)) > maxShiftDrift()) ShiftStep.Redraw else step
 
-    /// v が整数（差が 1/1000 まで）で絶対値が size より小さければ、その整数。
-    def wholeTexelsOf(size: Int32, v: Float64): Option[Int32] =
+    /// 平行移動が was から is へ動いた時の画素の数（× half）を整数と見なす許容。0.02 画素か、2 つの f32 の丸め（大きい方の値の 1 ulp
+    /// = |値| × 2^-23 まで）を画素へ移した物の 2 倍の大きい方。
+    // WhyNot: 許容を決まった小さな値（前は 0.001 画素）にしない — 光の行列の 12・13 番は f32 で、|値| が 8 以上（カメラが光の空間の原点から
+    //   箱の半幅の 8 倍以上離れた所）では差の丸めが 1 ulp × 2048 で 0.002 画素を超え、ずらしが不規則に外れて全部の描き直しに落ちる。
+    // WhyNot: ずらす量を SunShadow が丸めた中心の格子の番号から取らない — Scene3d.Internal.SunShadow.setupOf が返す Scene3d.SunShadowSetup は
+    //   行列しか持たず、番号を足すと pub の型が替わる。中心は画素の刻みに丸めてあるので本当の差は整数で、外れるのは f32 の丸めの分だけ。
+    def texelSlackOf(half: Float64, was: Float32, is: Float32): Float64 =
+        let largest = Float64.max(Float64.abs(Float32.toFloat64(was)), Float64.abs(Float32.toFloat64(is)));
+        Float64.max(0.02, 2.0 * largest * 1.1920928955078125e-7 * half)
+
+    /// v が整数（差が slack まで・slack は 1/4 画素より小さい）で絶対値が size より小さければ、四捨五入したその整数。
+    def wholeTexelsOf(size: Int32, slack: Float64, v: Float64): Option[Int32] =
         let n = Float64.round(v);
-        if (not (Float64.isFinite(v)) or Float64.abs(v - n) > 0.001 or Float64.abs(n) >= Int32.toFloat64(size)) None
+        if (not (Float64.isFinite(v)) or slack >= 0.25 or Float64.abs(v - n) > slack or Float64.abs(n) >= Int32.toFloat64(size)) None
         else Float64.tryToInt32(n)
 
     /// 画素の矩形（左上 x・y・幅・高さ。WebGPU の scissor と同じ向き）。

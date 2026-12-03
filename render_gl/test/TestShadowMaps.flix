@@ -172,6 +172,17 @@ mod Render3d.TestShadowMaps {
                         (ShadowMaps.shiftStepOf(4096, Some((0.0f32, 0.0f32)), (0.5f32 / 2048.0f32, 0.0f32)),
                          ShadowMaps.shiftStepOf(8, Some((0.0f32, 0.0f32)), (0.0f32, 2.0f32))))
 
+    /// 光の空間の原点から遠い所（平行移動の |値| が 8〜64）を 1 コマ 3・2 画素ずつ 120 コマ歩いても、f32 の丸めでずらしが外れない。
+    @Test
+    def testShiftStepSurvivesF32RoundingFarFromOrigin(): Unit \ Assert =
+        let texel = 1.0 / 2048.0;
+        let at = (bx: Float64, by: Float64, k: Int32) ->
+            (RenderUtil.f32(bx + 3.0 * Int32.toFloat64(k) * texel), RenderUtil.f32(by + 2.0 * Int32.toFloat64(k) * texel));
+        let missed = ((8.3141592653589, -9.718281828) :: (23.70710678118, 31.41421356) :: (-41.2734567891, 47.0123456789) :: (63.9123456789, -63.7777777777) :: Nil)
+            |> List.flatMap(match (bx, by) -> List.range(0, 120) |> List.filter(k ->
+                ShadowMaps.shiftStepOf(4096, Some(at(bx, by, k)), at(bx, by, k + 1)) != ShadowMaps.ShiftStep.Shift(3, -2)));
+        Assert.assertEq(expected = Nil, missed)
+
     /// 控えの z からの差が上限までなら一手はそのまま、超えたら（どちら向きでも）ずらす・写すも描き直しに替える。
     @Test
     def testDriftLimitRedrawsPastMaxShiftDrift(): Unit \ Assert =

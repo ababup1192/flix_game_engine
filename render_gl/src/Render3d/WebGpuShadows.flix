@@ -244,6 +244,9 @@ mod Render3d.WebGpuShadows {
     // WhyNot: z が動くたびには描き直さない — 太陽の箱の奥行きの中心は丸めずにカメラについて動き（Scene3d.Internal.SunShadow.setupOf の snapCells = 0）、歩くコマのほとんどで替わる。
     //   足して合わないのは、奥行きの近い面・遠い面の前後で切られる動かない物だけ（控えは一番手前の値しか持たない）。そのずれが大きくならないよう、
     //   控えの z からの差が Render3d.ShadowMaps.maxShiftDrift を超えたら全部を描き直す（withDriftLimitOf）。
+    // WhyNot: 鍵ごとの控えを 2 枚以上持たない — 同じ鍵（同じ carriedKey）の太陽を 1 コマに 2 つのカメラで描く場面（分割画面など）では、控えが 1 枚なので
+    //   2 つの平行移動の間を行き来し、ずらしに収まらず毎回全部の描き直しになる（同じ encoder の中なら 2 つ目は claim で光の行列ごとの控えへ回るが、
+    //   submit を挟むと claim が消えて同じ控えを取り合う）。光の行列ごとに控えを持つ前の道より遅くなることがある。今そういう場面は無いので 1 枚にしておく。
     def shiftedCacheOf(sh: Shadows, gen: Int64, draw: ShadowDraw, pass: ShadowPass, size: Int32,
                        statics: (RenderPass, BindGroup, Int32) -> Unit \ IO): Option[(Render3d.WebGpuShadowCache.Entry, Float32)] \ IO =
         let key = Render3d.ShadowMaps.shiftKeyOf(size, pass, draw#carriedKey);
