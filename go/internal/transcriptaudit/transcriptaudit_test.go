@@ -95,11 +95,11 @@ func TestHookMarksAndDocHoles(t *testing.T) {
 
 func TestTimeSplit(t *testing.T) {
 	rep := analyzeFixture(t)
-	if rep.Minutes.SubagentWait != 10 {
-		t.Errorf("Agent を呼んで返るまでの 10 分はサブエージェント待ち: %+v", rep.Minutes)
+	if rep.Minutes.SubagentWait != 19.8 {
+		t.Errorf("Agent を呼んで返るまでの 10 分と、終わりの知らせ（task-notification）の直前の約 9.8 分はサブエージェント待ち: %+v", rep.Minutes)
 	}
-	if rep.Minutes.Human < 19.8 || rep.Minutes.Human > 19.9 {
-		t.Errorf("人の発言までの約 19.8 分: %+v", rep.Minutes)
+	if rep.Minutes.Human != 9 {
+		t.Errorf("人の発言は /clear の出力の次（31 分）から 40 分までの 9 分だけ（注入された text は人の待ちにしない）: %+v", rep.Minutes)
 	}
 	if len(rep.LongTools) != 1 || rep.LongTools[0].Tool != "Bash" || rep.LongTools[0].Minutes != 7 {
 		t.Errorf("5 分を超えた道具は Bash 7 分だけ（Agent は並べない）: %+v", rep.LongTools)

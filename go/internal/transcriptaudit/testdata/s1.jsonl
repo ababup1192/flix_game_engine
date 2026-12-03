@@ -18,5 +18,7 @@
 {"type": "assistant", "timestamp": "2026-12-01T00:13:00Z", "requestId": "r8", "message": {"id": "m8", "model": "claude-test", "role": "assistant", "content": [{"type": "tool_use", "id": "t8", "name": "Bash", "input": {"command": "sleep 400"}}], "usage": {"input_tokens": 10, "output_tokens": 5, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 8000}}}
 {"type": "user", "timestamp": "2026-12-01T00:20:00Z", "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t8", "content": "", "is_error": true}]}}
 {"type": "assistant", "timestamp": "2026-12-01T00:20:10Z", "requestId": "r9", "message": {"id": "m9", "model": "claude-test", "role": "assistant", "content": [{"type": "text", "text": "終わり"}], "usage": {"input_tokens": 10, "output_tokens": 50, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 9000}}}
+{"type": "user", "timestamp": "2026-12-01T00:30:00Z", "message": {"role": "user", "content": [{"type": "text", "text": "<task-notification>agent done</task-notification>"}]}}
+{"type": "user", "timestamp": "2026-12-01T00:31:00Z", "message": {"role": "user", "content": "<command-name>/clear</command-name>"}}
 {"type": "user", "timestamp": "2026-12-01T00:40:00Z", "message": {"role": "user", "content": "次は？"}}
 {"type": "assistant", "timestamp": "2026-12-01T00:40:05Z", "requestId": "r10", "message": {"id": "m10", "model": "claude-test", "role": "assistant", "content": [{"type": "text", "text": "はい"}], "usage": {"input_tokens": 10, "output_tokens": 5, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 10000}}}

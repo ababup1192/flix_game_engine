@@ -62,6 +62,46 @@ func TestSyncWorkspaceFolderKeepsASettingsFileThePersonWrote(t *testing.T) {
 	if got, _ := os.ReadFile(target); string(got) != mine {
 		t.Errorf("人が書いた物を上書きした: %s", got)
 	}
+	if note := res.SettingsSkippedNote(); !strings.Contains(note, WorkspaceSettingsSrc) {
+		t.Errorf("手で足す配線の場所を案内する: %q", note)
+	}
+}
+
+func TestSyncWorkspaceFolderKeepsKeysAPersonAddedToTheEngineFile(t *testing.T) {
+	target := workspaceWithSettingsSource(t)
+	if _, err := SyncWorkspaceFolder(true); err != nil {
+		t.Fatal(err)
+	}
+	body, _ := os.ReadFile(target)
+	edited := strings.Replace(string(body), `{"hooks"`, `{"permissions":{"allow":["Bash(ls)"]},"hooks"`, 1)
+	if err := os.WriteFile(target, []byte(edited), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := SyncWorkspaceFolder(true)
+	if err != nil || !res.SettingsSkipped {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	if got, _ := os.ReadFile(target); string(got) != edited {
+		t.Errorf("人が足した permissions を消した: %s", got)
+	}
+}
+
+func TestSyncWorkspaceFolderRewritesAnUntouchedEngineFileWhenTheSourceChanges(t *testing.T) {
+	target := workspaceWithSettingsSource(t)
+	if _, err := SyncWorkspaceFolder(true); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(fgehome.EngineDir("0.108.0"), WorkspaceSettingsSrc)
+	if err := os.WriteFile(src, []byte(strings.Replace(fakeWorkspaceSettings, "hook-read-guard", "hook-read-guard2", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res, err := SyncWorkspaceFolder(true)
+	if err != nil || res.SettingsSkipped || !res.Updated {
+		t.Fatalf("res=%+v err=%v", res, err)
+	}
+	if got, _ := os.ReadFile(target); !strings.Contains(string(got), "hook-read-guard2") {
+		t.Errorf("書き替わっていない: %s", got)
+	}
 }
 
 func TestSyncWorkspaceFolderWritesNoSettingsWhenTheEngineHasNoSource(t *testing.T) {

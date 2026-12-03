@@ -34,7 +34,6 @@ func TestHookNoticeNeedsASession(t *testing.T) {
 	if ClaimHookNotice(root, "") {
 		t.Error("session が取れない時は知らせない（Codex など）")
 	}
-	MarkSeen(root, "")
 }
 
 func TestHookNoticeIsQuietWithoutRules(t *testing.T) {

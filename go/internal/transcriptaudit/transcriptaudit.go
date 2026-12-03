@@ -211,10 +211,40 @@ func (r row) isHumanText() bool {
 			return false
 		}
 		if b.Type == "text" {
+			if notHumanPrefix(b.Text) {
+				return false
+			}
 			hasText = true
 		}
 	}
 	return hasText
+}
+
+// notHumanPrefixes は user の text でも人が書いた物ではない注入（バックグラウンドの終わりの知らせ・スラッシュ
+// コマンドの出力・中断の印）の先頭。
+var notHumanPrefixes = []string{"<task-notification>", "<command-name>", "<local-command-stdout>", "<local-command-caveat>", "[Request interrupted"}
+
+func notHumanPrefix(text string) bool {
+	t := strings.TrimSpace(text)
+	for _, p := range notHumanPrefixes {
+		if strings.HasPrefix(t, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// isTaskNotification はバックグラウンドの担当・道具の終わりの知らせ。この直前の間は人でなく待ちの時間。
+func (r row) isTaskNotification() bool {
+	if r.Type != "user" {
+		return false
+	}
+	for _, b := range r.blocks() {
+		if b.Type == "text" && strings.HasPrefix(strings.TrimSpace(b.Text), "<task-notification>") {
+			return true
+		}
+	}
+	return false
 }
 
 // resultText は tool_result の本文（文字列でも text ブロックの列でも）。
@@ -249,7 +279,7 @@ func FirstUserText(path string, limit int) string {
 	}
 	defer f.Close()
 	sc := newScanner(f)
-	for i := 0; sc.Scan() && i <= limit; i++ {
+	for i := 0; sc.Scan() && i < limit; i++ {
 		var r row
 		if json.Unmarshal(sc.Bytes(), &r) != nil {
 			continue

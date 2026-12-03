@@ -141,6 +141,9 @@ func classify(b event, pending map[string]string, gap time.Duration, subTimes []
 	if b.row.Type == "user" && b.row.isHumanText() {
 		return "human"
 	}
+	if b.row.isTaskNotification() {
+		return "subWait"
+	}
 	for _, name := range pending {
 		if humanTools[name] {
 			return "human"

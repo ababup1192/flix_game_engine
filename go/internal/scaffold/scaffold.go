@@ -333,7 +333,8 @@ func printNext(r Request, d Deps) {
 	d.printf("\n")
 	d.printf("新しいゲームが産まれました: %s\n", r.Game)
 	if cmdhint.UnderClaudeCode() {
-		for _, line := range cmdhint.NewGameHookNote(filepath.Base(r.Game)) {
+		cwd, _ := os.Getwd()
+		for _, line := range cmdhint.NewGameHookNote(filepath.Base(r.Game), cmdhint.WorkspaceHooksWired(cwd)) {
 			d.printf("%s\n", line)
 		}
 	}

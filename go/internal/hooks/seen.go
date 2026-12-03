@@ -50,7 +50,6 @@ func MarkSeen(root, session string) {
 	}
 	now := time.Now()
 	_ = os.Chtimes(marker, now, now)
-	sweepSessionMarkers(r, sd)
 }
 
 // ClaimHookNotice は「このセッションでは root の hook が効いていない」と知らせる番か。
