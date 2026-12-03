@@ -232,7 +232,7 @@
     },
     "vary": {
       "type": "object",
-      "description": "並べた 1 つずつを seed で少しずつ違える。scale と yaw は [最小, 最大]・offset は ± の幅・tilt は度。形そのものを変えるのは seed_step と fields",
+      "description": "並べた 1 つずつを seed で少しずつ違える。scale と yaw は [最小, 最大]・offset は ± の幅・tilt は度。形そのものを変えるのは seed_step・fields・values",
       "properties": {
         "seed": { "type": "integer", "minimum": 0, "default": 1 },
         "scale": { "$ref": "#/definitions/vec2", "default": [1, 1] },
@@ -240,7 +240,8 @@
         "offset": { "$ref": "#/definitions/vec3", "default": [0, 0, 0] },
         "tilt": { "type": "number", "default": 0.0 },
         "seed_step": { "type": "integer", "minimum": 0, "default": 0, "description": "並べた i 番目の部品の seed に i × seed_step を足す（木・岩を 1 本ずつ違う形に）。use なら with の seed" },
-        "fields": { "type": "object", "default": {}, "additionalProperties": { "$ref": "#/definitions/vec2" }, "description": "部品の欄を [最小, 最大] の間で 1 つずつ振る（{\"height\": [4, 7]}）。整数の欄は整数で振る。use なら with の欄。seed_step か fields を書くと、並べた 1 つずつを別の部品として組む" }
+        "fields": { "type": "object", "default": {}, "additionalProperties": { "$ref": "#/definitions/vec2" }, "description": "部品の欄を [最小, 最大] の間で 1 つずつ振る（{\"height\": [4, 7]}）。整数の欄は整数で振る。use なら with の欄。seed_step・fields・values を書くと、並べた 1 つずつを別の部品として組む" },
+        "values": { "type": "object", "default": {}, "additionalProperties": { "type": "array", "minItems": 1 }, "description": "部品の欄を並べた順に 1 つずつ指定する（{\"teeth\": [28, 25, 22]}。歯の数の違う歯車を重ねたカセット）。列が並べた数より短ければ頭から繰り返す。use なら with の欄" }
       }
     },
     "common": {

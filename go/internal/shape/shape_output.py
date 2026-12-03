@@ -169,7 +169,7 @@ def render_focus(rep_dir, base, obs, names):
     for nm in names:
         hit = [o for o in obs if o.name == nm or o.name.startswith(nm + ".")]
         if not hit:
-            err(f"--focus {nm}", f"ノード '{nm}' が無い（あるのは {', '.join(o.name for o in obs)}）")
+            warn(f"--focus {nm}", f"ノード '{nm}' が無い（あるのは {', '.join(o.name for o in obs)}）")
             continue
         render4(f"{rep_dir}/{base}.{safe_file_name(nm)}.png", hit)
 

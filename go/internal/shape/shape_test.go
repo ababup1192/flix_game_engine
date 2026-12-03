@@ -298,6 +298,14 @@ func TestVaryFieldsMustBeRanges(t *testing.T) {
 	}
 }
 
+func TestVaryValuesListsAreKept(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"gear","teeth":28,"repeat":{"count":3},"vary":{"values":{"teeth":[28,25,22]}}}]}`)
+	v := part(t, ck, 0)["vary"].(map[string]any)["values"].(map[string]any)
+	if len(v["teeth"].([]any)) != 3 || len(ck.Errors) != 0 {
+		t.Fatalf("values %v 誤り %q", v, issues(ck.Errors))
+	}
+}
+
 func TestGridTakesThirdCountForLayers(t *testing.T) {
 	ck := check(t, `{"version":1,"parts":[{"type":"box","size":[1,1,1],"repeat":{"grid":{"count":[2,2,3],"spacing":[1,1,2]}}}]}`)
 	if len(ck.Errors) != 0 {

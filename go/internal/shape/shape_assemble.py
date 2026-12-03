@@ -256,7 +256,7 @@ def unknown_type(t, path):
 
 def varies_fields(d):
     v = d.get("vary")
-    return isinstance(v, dict) and (v.get("seed_step") or v.get("fields"))
+    return isinstance(v, dict) and (v.get("seed_step") or v.get("fields") or v.get("values"))
 
 def vary_target(di):
     """seed_step と fields を当てる dict（use なら with、ほかは部品そのもの）。"""
@@ -274,7 +274,7 @@ def build_varied(d, path, ctx):
     """vary の seed_step・fields: 並べた 1 つずつを、seed と欄を変えた別の部品として組む。"""
     F = Fields(d, path, "common")
     V = Fields(d["vary"], f"{path}.vary", "vary")
-    step, fields = V.int_("seed_step"), V.raw("fields")
+    step, fields, values = V.int_("seed_step"), V.raw("fields"), V.raw("values")
     rng = random.Random(V.int_("seed") * 7919 + 1)
     kind = d.get("type")
     base_seed = None
@@ -290,6 +290,8 @@ def build_varied(d, path, ctx):
         for k in sorted(fields):
             lo, hi = fields[k]
             tgt[k] = varied_value(rng, kind, k, lo, hi)
+        for k in sorted(values):
+            tgt[k] = copy.deepcopy(values[k][i % len(values[k])])
         build_item(di, f"{path}#{i}", Ctx(ctx.M @ M, ctx.node_name, ctx.expanded, ctx.mat))
 
 def build_item(d, path, ctx):
