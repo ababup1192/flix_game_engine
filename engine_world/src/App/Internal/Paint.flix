@@ -282,6 +282,7 @@ pub mod App.Internal.Paint {
     /// generated = 前のコマに withGeneratedTextures・withSpriteAtlases で載せた絵の名前 → その key と、key が続けて変わったコマ数
     /// （今のコマに無い名前を捨てるのと、毎コマ上げ直しの知らせに使う）。
     /// specFacts = 前のコマに引いた面の Spec の答え（texReads・paramNames など。次のコマの Built#facts の始まり）。
+    /// （欄を足してよいのは App.Internal の型で api-digest に載らず、作るのが freshTileCache だけだから）
     pub type alias TileCache =
         { gen = Int32, entries = Map[String, (Int32, String, GpuHandle.TileVao, Int32)], passTargets = Set[String],
           generated = Map[String, GeneratedSeen],
@@ -439,15 +440,16 @@ pub mod App.Internal.Paint {
     pub def submitGpuItems(warnOnce: String -> Unit \ ef, items: List[Render.PlacedItem],
                            tiles: List[GameEngine.TileMapRenderCmd], staticLayers: List[GameEngine.StaticLayerCmd]):
             Unit \ (ef + Platform.Rendering) =
-        submitGpuItemsWith(Render.Internal.SpecFacts.fresh(), warnOnce, items, tiles, staticLayers)
+        submitGpuItemsWith(None, warnOnce, items, tiles, staticLayers)
 
-    /// submitGpuItems の、面の Spec の答えを facts（1 コマの表）から引く形。
-    def submitGpuItemsWith(facts: Render.Internal.SpecFacts.Table, warnOnce: String -> Unit \ ef, items: List[Render.PlacedItem],
+    /// submitGpuItems の、面の Spec の答えを facts（App の 1 コマの表）から引く形。None は 1 回きりの呼び出し（Render の pub の関数がそれぞれの表で引く）。
+    // WhyNot: None の代わりに SpecFacts.fresh() を渡さない — 純粋な表は closure の中へ畳まれて面ごとに空になりうる（Render.drawShaders の WhyNot）。
+    def submitGpuItemsWith(facts: Option[Render.Internal.SpecFacts.Table], warnOnce: String -> Unit \ ef, items: List[Render.PlacedItem],
                            tiles: List[GameEngine.TileMapRenderCmd], staticLayers: List[GameEngine.StaticLayerCmd]):
             Unit \ (ef + Platform.Rendering) =
         let sceneCmds = Render.drawScenes3d(items);
         let shaderCmds = noteSurfaceZ(warnOnce, facts, items, sceneCmds,
-            Render.Internal.SpecFacts.drawShadersWith(facts, spec -> Platform.GpuResources.buildProgram(spec), items));
+            drawShadersFrom(facts, spec -> Platform.GpuResources.buildProgram(spec), items));
         List.forEach(cmd -> Platform.Draw2d.drawSurface(cmd), shaderCmds);
         List.forEach(cmd -> Platform.Draw3d.drawScene3d(cmd), sceneCmds);
         let withoutSurfaces = if (List.isEmpty(shaderCmds)) items else Render.withoutShaders(items);
@@ -457,11 +459,19 @@ pub mod App.Internal.Paint {
         let (sprites, polygons) = Render.drawWith(name -> Platform.GpuResources.getTextureInfo(name), itemsToDraw);
         Platform.Draw2d.renderCommands(sprites, tiles, polygons, staticLayers)
 
+    /// 面の描画依頼（facts が None なら 1 回きりの Render.drawShaders）。
+    def drawShadersFrom(facts: Option[Render.Internal.SpecFacts.Table], programOf: ShaderDoc.Spec -> GpuHandle.ShaderProgram \ ef,
+                        items: List[Render.PlacedItem]): List[DrawCmd.SurfaceRenderCmd] \ ef =
+        match facts {
+            case Some(t) => Render.Internal.SpecFacts.drawShadersWith(t, programOf, items)
+            case None    => Render.drawShaders(programOf, items)
+        }
+
     /// 面か 3D の場面のある画面で、面か場面の後ろに同じ z の描き物を並べた z・面と場面を同じ z に並べた z と、
     /// 値の渡されていない Param を知らせてから shaderCmds を返す（面も場面も無ければ見ない）。
     // WhyNot: 知らせを文として並べて Unit を捨てない — note が純粋な型だと、Flix はその呼び出しごと消す
     //   （docs/flix-conventions.md「値を let _ = で捨てない」）。返す値に繋いで必ず走らせる。
-    def noteSurfaceZ(note: String -> Unit \ ef, facts: Render.Internal.SpecFacts.Table, items: List[Render.PlacedItem], sceneCmds: List[d], shaderCmds: List[c]): List[c] \ ef =
+    def noteSurfaceZ(note: String -> Unit \ ef, facts: Option[Render.Internal.SpecFacts.Table], items: List[Render.PlacedItem], sceneCmds: List[d], shaderCmds: List[c]): List[c] \ ef =
         if (List.isEmpty(shaderCmds) and List.isEmpty(sceneCmds)) shaderCmds
         else match Render.surfaceZShared(items) |> List.forEach(z ->
                 note("[render] z=${Int32.toString(z)}: ShaderDoc の面か 3D の場面の後ろに同じ z の描き物がある（または面と場面が同じ z にある）— 同じ z の中では面と場面が一番手前（面 → 場面の順）に描かれ、並びの順は効かない。手前に出す物の z を大きくする（docs/z-bands.md）")) {
@@ -469,8 +479,12 @@ pub mod App.Internal.Paint {
         }
 
     /// 面の Spec の Param のうち値の渡されていない物を知らせてから shaderCmds を返す（その値は 0 で描く）。
-    def noteMissingParams(note: String -> Unit \ ef, facts: Render.Internal.SpecFacts.Table, items: List[Render.PlacedItem], shaderCmds: List[c]): List[c] \ ef =
-        match Render.Internal.SpecFacts.missingParamsWith(facts, items) |> List.forEach(sp -> {
+    def noteMissingParams(note: String -> Unit \ ef, facts: Option[Render.Internal.SpecFacts.Table], items: List[Render.PlacedItem], shaderCmds: List[c]): List[c] \ ef =
+        let missing = match facts {
+            case Some(t) => Render.Internal.SpecFacts.missingParamsWith(t, items)
+            case None    => Render.missingShaderParams(items)
+        };
+        match missing |> List.forEach(sp -> {
                 let (specName, param) = sp;
                 note("[render] 面 ${specName}: param '${param}' の値が渡されていない — 0 で描きました。Render.withShaderParams で値を付ける（docs/shader-doc.md）")
             }) {
@@ -478,8 +492,12 @@ pub mod App.Internal.Paint {
         }
 
     /// World / Normal を読む Spec が 2D の面に置かれていることを知らせてから shaderCmds を返す（その値は 0 で描く）。
-    def noteWorld3dOnSurface(note: String -> Unit \ ef, facts: Render.Internal.SpecFacts.Table, items: List[Render.PlacedItem], shaderCmds: List[c]): List[c] \ ef =
-        match Render.Internal.SpecFacts.world3dReadersWith(facts, items) |> List.forEach(specName ->
+    def noteWorld3dOnSurface(note: String -> Unit \ ef, facts: Option[Render.Internal.SpecFacts.Table], items: List[Render.PlacedItem], shaderCmds: List[c]): List[c] \ ef =
+        let readers = match facts {
+            case Some(t) => Render.Internal.SpecFacts.world3dReadersWith(t, items)
+            case None    => Render.shadersReadingWorld3d(items)
+        };
+        match readers |> List.forEach(specName ->
                 note("[render] 面 ${specName}: world / normal は 3D の材質（Scene3d.withMaterial）だけが値を持つ — 2D の面では 0 で描きました（docs/shader-doc.md）")) {
             case () => shaderCmds
         }
@@ -518,6 +536,7 @@ pub mod App.Internal.Paint {
     /// items = 画面の絵（見え方と重ね物を掛けた後）・plan = 計画の問題を直した Pass の列・letterbox = 余りへ塗る絵（余りの無いコマは None）・
     /// tiles = タイル層の宣言（見え方が等倍の時だけ）・retained = 見え方が等倍か（タイル層と静的層を GPU の道で描くか）・
     /// facts = このコマの面の Spec の答えの表（resolvePassReads と全部の submitGpuItems で分け合い、最後に TileCache#specFacts へ渡す）。
+    /// （欄を足してよいのは App.Internal の型で api-digest に載らないから。字で組むのは buildPainted とテスト 1 か所だけ）
     pub type alias Built = { items = List[Render.PlacedItem], plan = Render.PassPlan, letterbox = Option[List[Render.PlacedItem]],
                              tiles = List[TileLayerSpec], retained = Bool, postSkeleton = Option[PostStack.Skeleton],
                              facts = Render.Internal.SpecFacts.Table }
@@ -571,8 +590,8 @@ pub mod App.Internal.Paint {
                 let generated = syncGenerated(warnOnce, generatedTexturesIn(r, world), tileCache#generated);
                 let (shown, preloaded, auto) = preloadAndCover(app, warnOnce, design, world, frame, tileCache);
                 let passList = shown#plan#passes;
-                renderPasses(warnOnce, shown#facts, design, shown#plan);
-                Option.forEach(drawLetterbox(warnOnce, shown#facts, design), shown#letterbox);
+                renderPasses(warnOnce, Some(shown#facts), design, shown#plan);
+                Option.forEach(drawLetterbox(warnOnce, Some(shown#facts), design), shown#letterbox);
                 let letterboxItems = Option.getWithDefault(Nil, shown#letterbox);
                 let cacheSeen = { passTargets = passList |> List.foldLeft((acc, p) -> Set.insert(p#name, acc), tileCache#passTargets)
                                   | { generated = generated, preload3d = preloaded, autoPreload = auto, postSkeleton = frame#postSkeleton | tileCache } };
@@ -596,7 +615,7 @@ pub mod App.Internal.Paint {
                 };
                 // 面と 3D の場面は別チャンネル（Platform.Draw2d.drawSurface・Platform.Draw3d.drawScene3d）へ積み、残りの 2D と一緒に描き手が z で合流させる。
                 let (tileCmds, nextCache) = if (retained) tileLayerCmds(app, design, world, shown#tiles, cacheSeen) else (Nil, cacheSeen);
-                submitGpuItemsWith(shown#facts, warnOnce, items, tileCmds, if (retained) staticLayerCmds(app, warnOnce, design, world) else Nil);
+                submitGpuItemsWith(Some(shown#facts), warnOnce, items, tileCmds, if (retained) staticLayerCmds(app, warnOnce, design, world) else Nil);
                 let carried = Render.Internal.SpecFacts.carry(shown#facts);
                 // 数えるのは itemsForGlyphs（本編 + レンダーターゲットの中）— headless の
                 // 検査と同じ量にそろえる。タイル層・静的層は GPU 側で 1 層 1 draw call に
@@ -683,7 +702,7 @@ pub mod App.Internal.Paint {
     /// レンダーターゲットの列を本編より先に描く（宣言順・resolvePassReads を通した後の計画）。ターゲットの中は
     /// design 座標そのままで、Shader 面と 3D の場面も本編と同じ道（submitGpuItems）で描く。
     /// テクセル寸法は RenderTarget.texelSizeOf（名前の作り方と、描き手の画素の倍率 Target.pixelScale）。
-    def renderPasses(warnOnce: String -> Unit \ ef, facts: Render.Internal.SpecFacts.Table, design: Vec2.Vec2, plan: Render.PassPlan):
+    def renderPasses(warnOnce: String -> Unit \ ef, facts: Option[Render.Internal.SpecFacts.Table], design: Vec2.Vec2, plan: Render.PassPlan):
             Unit \ (ef + Platform.Rendering + RenderTarget.Target) =
         let pixelScale = RenderTarget.Target.pixelScale();
         List.forEach(p -> {
@@ -707,7 +726,7 @@ pub mod App.Internal.Paint {
     /// （Platform.Draw2d.fillLetterbox）。
     // WhyNot: テクセルを design の大きさにしない — 余りは窓いっぱいに広げてぼかして見せる所で、小さく描いて 2 つの画素の間をなめらかにつないで広げる方が
     //   ぼけが強く、ぼかしの shader を塗る画素も 1/16 で済む。
-    def drawLetterbox(warnOnce: String -> Unit, facts: Render.Internal.SpecFacts.Table, design: Vec2.Vec2, items: List[Render.PlacedItem]):
+    def drawLetterbox(warnOnce: String -> Unit, facts: Option[Render.Internal.SpecFacts.Table], design: Vec2.Vec2, items: List[Render.PlacedItem]):
             Unit \ (Platform.Rendering + RenderTarget.Target) =
         let size = n -> Int32.max(1, Float64.tryToInt32(Float64.round(n)) |> Option.getWithDefault(1));
         RenderTarget.Target.beginTarget({ name = letterboxTarget(), width = size(design#x / 4.0), height = size(design#y / 4.0),
@@ -735,9 +754,8 @@ pub mod App.Internal.Paint {
     /// warnOnce = 計画の問題・同じ z の並び・Param の渡し忘れの知らせ（毎コマ呼ばれるので、同じ字を 1 回にまとめるのは渡す側）。
     pub def drawPassPlan(warnOnce: String -> Unit \ ef, design: Vec2.Vec2, known: Set[String], plan: Render.PassPlan):
             Set[String] \ (ef + Platform.Rendering + RenderTarget.Target) =
-        let facts = Render.Internal.SpecFacts.fresh();
-        let resolved = notePassIssues(warnOnce, Render.Internal.PassReads.resolveWith(facts, known, plan));
-        renderPasses(warnOnce, facts, design, resolved);
+        let resolved = notePassIssues(warnOnce, Render.resolvePassReads(known, plan));
+        renderPasses(warnOnce, None, design, resolved);
         resolved#passes |> List.foldLeft((acc, p) -> Set.insert(p#name, acc), known)
 
     /// 計画の問題を知らせてから、書き換えた計画を返す。

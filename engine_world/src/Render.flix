@@ -227,13 +227,18 @@ pub mod Render {
         }
 
     /// World / Normal を読む面の Spec の名前（重複なし・知らせる物）。2D の面ではその値は 0 になる。
-    pub def shadersReadingWorld3d(items: List[PlacedItem]): List[String] =
-        Render.Internal.SpecFacts.world3dReadersWith(Render.Internal.SpecFacts.fresh(), items)
+    // WhyNot: 表を純粋な let（SpecFacts.fresh()）で作って渡さない — 純粋な let は closure の中へ畳まれて、面ごとに空の表になりうる。効果のある freshIO を同じ塊の中で使う。
+    pub def shadersReadingWorld3d(items: List[PlacedItem]): List[String] = unsafe IO {
+        let table = Render.Internal.SpecFacts.freshIO();
+        Render.Internal.SpecFacts.world3dReadersWith(table, items)
+    }
 
     /// 面の Spec が読む Param のうち、面に値が渡されていない物の (Spec の名前, Param の名前)（重複なし・知らせる物）。
     /// 実機は App が z の知らせと同じ所で 1 回だけ知らせる。描き出しは呼び手がこれを呼べば同じ物を出せる。
-    pub def missingShaderParams(items: List[PlacedItem]): List[(String, String)] =
-        Render.Internal.SpecFacts.missingParamsWith(Render.Internal.SpecFacts.fresh(), items)
+    pub def missingShaderParams(items: List[PlacedItem]): List[(String, String)] = unsafe IO {
+        let table = Render.Internal.SpecFacts.freshIO();
+        Render.Internal.SpecFacts.missingParamsWith(table, items)
+    }
 
     /// 1 回の呼び出しの中で、Spec から求める値を Spec 1 つ（同じ物）につき 1 度だけ求めるための表。
     /// 面がいくつあっても、作り置きの Spec を使い回していれば木を辿るのは Spec の数だけになる。
@@ -937,7 +942,8 @@ pub mod Render {
     /// ほかは代表色ベタ塗り。docs/shader-doc.md の「F8 の止めた画面」）。F8 で止めた画面も GL なのでこれを使う。
     pub def drawShaders(programOf: ShaderDoc.Spec -> GpuHandle.ShaderProgram \ ef,
                         items: List[PlacedItem]): List[DrawCmd.SurfaceRenderCmd] \ ef =
-        Render.Internal.SpecFacts.drawShadersWith(Render.Internal.SpecFacts.fresh(), programOf, items)
+        // WhyNot: SpecFacts.fresh() を渡して drawShadersWith を呼ばない — 純粋な表は closure の中へ畳まれて面ごとに空になりうる。表を作って引く所を factsOnce の 1 つの unsafe IO の塊に閉じる。
+        Render.Internal.SpecFacts.drawShadersBy(Render.Internal.SpecFacts.factsOnce, programOf, items)
 
     /// GL の無い経路（描き出し / SoftRaster）が ShaderEval で面を描くための純データ。
     /// drawShaders（GL 用・program ハンドル入り）の headless 版 — バックエンドに依らない値だけ持つ。

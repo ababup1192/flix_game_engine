@@ -16,15 +16,21 @@ pub mod Render.Internal.SpecFacts {
     /// WhyNot: before を前のコマの now のまま持ち越さない — 使わなくなった Spec を持ち続ける。今のコマに引いた物だけを渡すので、持つのは多くても 2 コマぶん。
     pub type alias Table = { now = IdentityHashMap[JObject, JObject], before = IdentityHashMap[JObject, JObject], used = Ref[Carried, Static] }
 
-    /// 前のコマの覚えの無い表（1 回きりの呼び出し・テスト・VideoOut の道）。
+    /// 前のコマの覚えの無い表（値として持つ所・テスト）。1 回きりの呼び出しの中で引くなら freshIO を unsafe IO の塊の中で使う。
     pub def fresh(): Table = tableFrom(Nil)
 
+    /// fresh の、効果のある形。1 回きりの入口（Render.drawShaders・missingShaderParams・shadersReadingWorld3d・PassReads.resolve）は
+    /// unsafe IO の塊の中でこれを let に置き、同じ塊の中で使う。
+    /// WhyNot: 1 回きりの入口で純粋な fresh() を let に置いて渡さない — 純粋な let は closure の中へ畳まれて、面ごとに空の表になりうる。
+    pub def freshIO(): Table \ IO = tableFromIO(Nil)
+
     /// 前のコマに引いた carried から始める表。
-    pub def tableFrom(carried: Carried): Table = unsafe IO {
+    pub def tableFrom(carried: Carried): Table = unsafe IO { tableFromIO(carried) }
+
+    def tableFromIO(carried: Carried): Table \ IO =
         let before: IdentityHashMap[JObject, JObject] = new IdentityHashMap();
         List.forEach(e -> { let (spec, facts) = e; discard before.put(unchecked_cast(spec as JObject), unchecked_cast(facts as JObject)) }, carried);
         { now = new IdentityHashMap(), before = before, used = Ref.fresh(Static, Nil) }
-    }
 
     /// このコマに引いた物（次のコマの tableFrom に渡す）。コマの最後の submitGpuItems の後で呼ぶ。
     pub def carry(table: Table): Carried \ IO = Ref.get(table#used)
@@ -50,7 +56,18 @@ pub mod Render.Internal.SpecFacts {
     /// Render.drawShaders の中身（説明はそちら）。答えは table から引く。
     pub def drawShadersWith(table: Table, programOf: ShaderDoc.Spec -> GpuHandle.ShaderProgram \ ef,
                             items: List[Render.PlacedItem]): List[DrawCmd.SurfaceRenderCmd] \ ef =
-        items |> List.filterMap(placed -> {
+        drawShadersBy(specs -> List.map(factsOf(table), specs), programOf, items)
+
+    /// 1 回きりの表で specs の答えを並べる（Render.drawShaders の道）。
+    pub def factsOnce(specs: List[ShaderDoc.Spec]): List[Facts] = unsafe IO {
+        let table = freshIO();
+        List.map(factsOf(table), specs)
+    }
+
+    /// 面の Shader を拾い、その Spec の列の答えを factsFor で 1 回に求めてから描画依頼を作る。
+    pub def drawShadersBy(factsFor: List[ShaderDoc.Spec] -> List[Facts], programOf: ShaderDoc.Spec -> GpuHandle.ShaderProgram \ ef,
+                          items: List[Render.PlacedItem]): List[DrawCmd.SurfaceRenderCmd] \ ef =
+        let surfaces = items |> List.filterMap(placed -> {
             let leaf = match placed#item {
                 case Render.Item.Clipped(_) => fst(Render.unwrapClip(placed#item, None))
                 case other                  => other
@@ -59,9 +76,9 @@ pub mod Render.Internal.SpecFacts {
                 case Render.Item.Shader(s) => Some((placed, s))
                 case _                     => None
             }
-        }) |> List.map(ps -> {
-            let (placed, s) = ps;
-            let facts = factsOf(table, s#spec);
+        });
+        List.zip(surfaces, factsFor(List.map(ps -> snd(ps)#spec, surfaces))) |> List.map(sf -> {
+            let ((placed, s), facts) = sf;
             // 位置は placed#at（カメラの平行移動＋ズームを済ませた点）、大きさは scaled 済みの rect#size から取る — HUD/画面固定（カメラ無しなら at は
             // rect#position のまま）は不変で、withCamera 下だけワールドの矩形が追従する。mask も rect 左上相対 + at にして画面座標にする。
             { program = programOf(s#spec),

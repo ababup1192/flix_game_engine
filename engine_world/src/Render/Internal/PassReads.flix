@@ -8,6 +8,7 @@ pub mod Render.Internal.PassReads {
     pub def missingName(name: String): String = "@missing:" + name
 
     /// items の読み先の名前（面の tex / blur・sprite と絵つき多角形の texture）を初出順・重複なしで。面の名前は facts から引く。
+    /// （Internal の口なので、表の型を App の 1 コマの表へ替えても外の形は変わらない。呼ぶのは resolveWith だけ）
     pub def passReadNames(facts: Render.Internal.SpecFacts.Table, items: List[Render.PlacedItem]): List[String] =
         items |> List.flatMap(placed -> {
             let (leaf, _clip) = Render.unwrapClip(placed#item, None);
@@ -58,8 +59,11 @@ pub mod Render.Internal.PassReads {
         }
 
     /// Render.resolvePassReads の中身（説明はそちら）。
-    pub def resolve(knownTargets: Set[String], plan: Render.PassPlan): { plan = Render.PassPlan, issues = List[Render.PassPlanIssue] } =
-        resolveWith(Render.Internal.SpecFacts.fresh(), knownTargets, plan)
+    // WhyNot: 純粋な SpecFacts.fresh() を渡さない — 純粋な let は renameSpec の closure の中へ畳まれて、面ごとに空の表になりうる。
+    pub def resolve(knownTargets: Set[String], plan: Render.PassPlan): { plan = Render.PassPlan, issues = List[Render.PassPlanIssue] } = unsafe IO {
+        let facts = Render.Internal.SpecFacts.freshIO();
+        resolveWith(facts, knownTargets, plan)
+    }
 
     /// resolve の、面の Spec の答えを facts（App の 1 コマの表）から引く形。
     pub def resolveWith(facts: Render.Internal.SpecFacts.Table, knownTargets: Set[String], plan: Render.PassPlan):
