@@ -46,63 +46,68 @@ pub mod Frustum {
     pub def intersectsBox(f: Frustum, min: Vec3.Vec3, max: Vec3.Vec3, world: Mat4.Mat4): Bool =
         let FrustumData.FrustumData(planes) = f;
         let m = Mat4.asRows(world);
-        isSphereInside(planes, m, min, max) or cornersIntersect(planes, m, min, max)
+        // WhyNot: `isSphereInside(…) or cornersIntersect(…)` で返さない — 末尾が呼び出しになり、影の面ごと・物ごとに続きの入れ物を作る（docs/performance.md の 13 節）。
+        if (isSphereInside(planes, m, min, max)) true
+        else if (cornersIntersect(planes, m, min, max)) true
+        else false
 
     // 箱を囲む球が 6 つの面の内側に余裕を持って収まるか（収まれば角を写さずに「掛かる」と言える）。
     // 球の半径は箱の対角の半分 × 3×3 の部分の Frobenius の長さ（どの向きの伸びよりも大きい）。
     // WhyNot: 余裕に margin を足さない — 角の判定は「margin より外」で外と言うので、球を 0 の内側に収めれば丸めがずれても角の判定と答えが食い違わない。
+    // WhyNot: 面 6 つを再帰や閉包で回さない — 末尾の呼び出しと閉包が、判定ごとに入れ物を作る。
     def isSphereInside(planes: Vector[Float64], m: Vector[Float64], min: Vec3.Vec3, max: Vec3.Vec3): Bool =
         let cx = (min#x + max#x) * 0.5; let cy = (min#y + max#y) * 0.5; let cz = (min#z + max#z) * 0.5;
         let hx = (max#x - min#x) * 0.5; let hy = (max#y - min#y) * 0.5; let hz = (max#z - min#z) * 0.5;
-        let sq = (i: Int32) -> Vector.get(i, m) * Vector.get(i, m);
-        let stretch = Num.sqrt(sq(0) + sq(1) + sq(2) + sq(4) + sq(5) + sq(6) + sq(8) + sq(9) + sq(10));
+        let m0 = Vector.get(0, m); let m1 = Vector.get(1, m); let m2 = Vector.get(2, m);
+        let m4 = Vector.get(4, m); let m5 = Vector.get(5, m); let m6 = Vector.get(6, m);
+        let m8 = Vector.get(8, m); let m9 = Vector.get(9, m); let m10 = Vector.get(10, m);
+        let stretch = Num.sqrt(m0 * m0 + m1 * m1 + m2 * m2 + m4 * m4 + m5 * m5 + m6 * m6 + m8 * m8 + m9 * m9 + m10 * m10);
         let reach = Num.sqrt(hx * hx + hy * hy + hz * hz) * stretch * 1.000001 + 1.0e-9;
         let wx = rowAt(m, 0, cx, cy, cz); let wy = rowAt(m, 4, cx, cy, cz); let wz = rowAt(m, 8, cx, cy, cz);
-        isSpherePastAll(planes, wx, wy, wz, reach, 0)
+        isSpherePast(planes, 0, wx, wy, wz, reach) and isSpherePast(planes, 1, wx, wy, wz, reach) and isSpherePast(planes, 2, wx, wy, wz, reach)
+            and isSpherePast(planes, 3, wx, wy, wz, reach) and isSpherePast(planes, 4, wx, wy, wz, reach) and isSpherePast(planes, 5, wx, wy, wz, reach)
 
-    def isSpherePastAll(planes: Vector[Float64], x: Float64, y: Float64, z: Float64, reach: Float64, i: Int32): Bool =
-        if (i >= 6) true
-        else {
-            let o = i * planeStride();
-            Vector.get(o, planes) * x + Vector.get(o + 1, planes) * y + Vector.get(o + 2, planes) * z + Vector.get(o + 3, planes) >= reach
-                and isSpherePastAll(planes, x, y, z, reach, i + 1)
-        }
+    def isSpherePast(planes: Vector[Float64], i: Int32, x: Float64, y: Float64, z: Float64, reach: Float64): Bool =
+        let o = i * planeStride();
+        Vector.get(o, planes) * x + Vector.get(o + 1, planes) * y + Vector.get(o + 2, planes) * z + Vector.get(o + 3, planes) >= reach
 
+    // WhyNot: 角 8 つを Vector に詰めない — 影の面ごと・物ごとに 24 個の配列を作り、1 コマに数十 MB になる。
     def cornersIntersect(planes: Vector[Float64], m: Vector[Float64], min: Vec3.Vec3, max: Vec3.Vec3): Bool =
         let x0 = min#x; let y0 = min#y; let z0 = min#z;
         let x1 = max#x; let y1 = max#y; let z1 = max#z;
-        let corners = Vector#{ rowAt(m, 0, x0, y0, z0), rowAt(m, 4, x0, y0, z0), rowAt(m, 8, x0, y0, z0),
-                               rowAt(m, 0, x1, y0, z0), rowAt(m, 4, x1, y0, z0), rowAt(m, 8, x1, y0, z0),
-                               rowAt(m, 0, x0, y1, z0), rowAt(m, 4, x0, y1, z0), rowAt(m, 8, x0, y1, z0),
-                               rowAt(m, 0, x1, y1, z0), rowAt(m, 4, x1, y1, z0), rowAt(m, 8, x1, y1, z0),
-                               rowAt(m, 0, x0, y0, z1), rowAt(m, 4, x0, y0, z1), rowAt(m, 8, x0, y0, z1),
-                               rowAt(m, 0, x1, y0, z1), rowAt(m, 4, x1, y0, z1), rowAt(m, 8, x1, y0, z1),
-                               rowAt(m, 0, x0, y1, z1), rowAt(m, 4, x0, y1, z1), rowAt(m, 8, x0, y1, z1),
-                               rowAt(m, 0, x1, y1, z1), rowAt(m, 4, x1, y1, z1), rowAt(m, 8, x1, y1, z1) };
-        not isOutsideSomePlane(planes, corners, 0)
+        let ax = rowAt(m, 0, x0, y0, z0); let ay = rowAt(m, 4, x0, y0, z0); let az = rowAt(m, 8, x0, y0, z0);
+        let bx = rowAt(m, 0, x1, y0, z0); let by = rowAt(m, 4, x1, y0, z0); let bz = rowAt(m, 8, x1, y0, z0);
+        let cx = rowAt(m, 0, x0, y1, z0); let cy = rowAt(m, 4, x0, y1, z0); let cz = rowAt(m, 8, x0, y1, z0);
+        let dx = rowAt(m, 0, x1, y1, z0); let dy = rowAt(m, 4, x1, y1, z0); let dz = rowAt(m, 8, x1, y1, z0);
+        let ex = rowAt(m, 0, x0, y0, z1); let ey = rowAt(m, 4, x0, y0, z1); let ez = rowAt(m, 8, x0, y0, z1);
+        let fx = rowAt(m, 0, x1, y0, z1); let fy = rowAt(m, 4, x1, y0, z1); let fz = rowAt(m, 8, x1, y0, z1);
+        let gx = rowAt(m, 0, x0, y1, z1); let gy = rowAt(m, 4, x0, y1, z1); let gz = rowAt(m, 8, x0, y1, z1);
+        let hx = rowAt(m, 0, x1, y1, z1); let hy = rowAt(m, 4, x1, y1, z1); let hz = rowAt(m, 8, x1, y1, z1);
+        not isOutsideSomePlane(planes, 0, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, ex, ey, ez, fx, fy, fz, gx, gy, gz, hx, hy, hz)
 
     // 行列の行（cells の o から 4 つ）で点を写した 1 成分。Mat4.apply と同じ足す順。
     def rowAt(m: Vector[Float64], o: Int32, x: Float64, y: Float64, z: Float64): Float64 =
         Vector.get(o, m) * x + Vector.get(o + 1, m) * y + Vector.get(o + 2, m) * z + Vector.get(o + 3, m)
 
     // 面 i（番号）から先に、8 つの角が全部外にある面があるか。
-    def isOutsideSomePlane(planes: Vector[Float64], corners: Vector[Float64], i: Int32): Bool =
+    def isOutsideSomePlane(planes: Vector[Float64], i: Int32, ax: Float64, ay: Float64, az: Float64, bx: Float64, by: Float64, bz: Float64,
+                           cx: Float64, cy: Float64, cz: Float64, dx: Float64, dy: Float64, dz: Float64, ex: Float64, ey: Float64, ez: Float64,
+                           fx: Float64, fy: Float64, fz: Float64, gx: Float64, gy: Float64, gz: Float64, hx: Float64, hy: Float64, hz: Float64): Bool =
         if (i >= 6) false
-        else {
-            let o = i * planeStride();
-            allBelow(Vector.get(o, planes), Vector.get(o + 1, planes), Vector.get(o + 2, planes), Vector.get(o + 3, planes),
-                     0.0 - Vector.get(o + 4, planes), corners, 0)
-                or isOutsideSomePlane(planes, corners, i + 1)
-        }
+        else if (isAllBelow(planes, i, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, ex, ey, ez, fx, fy, fz, gx, gy, gz, hx, hy, hz)) true
+        else isOutsideSomePlane(planes, i + 1, ax, ay, az, bx, by, bz, cx, cy, cz, dx, dy, dz, ex, ey, ez, fx, fy, fz, gx, gy, gz, hx, hy, hz)
 
-    // 角 k（番号）から先の全部が、面 (n, d) への距離 < limit か。
-    def allBelow(nx: Float64, ny: Float64, nz: Float64, d: Float64, limit: Float64, corners: Vector[Float64], k: Int32): Bool =
-        if (k >= 8) true
-        else {
-            let o = k * 3;
-            nx * Vector.get(o, corners) + ny * Vector.get(o + 1, corners) + nz * Vector.get(o + 2, corners) + d < limit
-                and allBelow(nx, ny, nz, d, limit, corners, k + 1)
-        }
+    // 面 i の外（距離 < −margin）に 8 つの角が全部あるか。
+    def isAllBelow(planes: Vector[Float64], i: Int32, ax: Float64, ay: Float64, az: Float64, bx: Float64, by: Float64, bz: Float64,
+                   cx: Float64, cy: Float64, cz: Float64, dx: Float64, dy: Float64, dz: Float64, ex: Float64, ey: Float64, ez: Float64,
+                   fx: Float64, fy: Float64, fz: Float64, gx: Float64, gy: Float64, gz: Float64, hx: Float64, hy: Float64, hz: Float64): Bool =
+        let o = i * planeStride();
+        let nx = Vector.get(o, planes); let ny = Vector.get(o + 1, planes); let nz = Vector.get(o + 2, planes); let d = Vector.get(o + 3, planes);
+        let limit = 0.0 - Vector.get(o + 4, planes);
+        nx * ax + ny * ay + nz * az + d < limit and nx * bx + ny * by + nz * bz + d < limit
+            and nx * cx + ny * cy + nz * cz + d < limit and nx * dx + ny * dy + nz * dz + d < limit
+            and nx * ex + ny * ey + nz * ez + d < limit and nx * fx + ny * fy + nz * fz + d < limit
+            and nx * gx + ny * gy + nz * gz + d < limit and nx * hx + ny * hy + nz * hz + d < limit
 
     /// 中心 center・半径 radius の球が、視錐台に掛かりうるか。
     pub def intersectsSphere(f: Frustum, center: Vec3.Vec3, radius: Float64): Bool =

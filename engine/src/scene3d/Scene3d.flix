@@ -614,7 +614,9 @@ pub mod Scene3d {
 
     /// 描き手が視錐台 f の外として描かなくてよい物か（迷ったら偽 = 描く）。GL と CPU と影の地図が同じ判定を使う。
     /// 骨つきと頂点の無い形はいつも偽。8 つの角が 6 つの面のどれか 1 つの外に全部あれば真。
-    pub def isOutsideFrustum(f: Frustum.Frustum, i: Instance3d): Bool = isOutsideFrustumFields(f, instanceFieldsOf(i))
+    // WhyNot: 末尾を isOutsideFrustumFields の呼び出しにしない — 影の面ごと・物ごとに続きの入れ物を作る（docs/performance.md の 13 節）。
+    pub def isOutsideFrustum(f: Frustum.Frustum, i: Instance3d): Bool =
+        if (Scene3d.Internal.Instances.isOutsideFrustumFields(f, instanceFieldsOf(i))) true else false
 
     /// isOutsideFrustum の本体（置いた物の中身から。CPU の描き手が使う）。
     pub def isOutsideFrustumFields(f: Frustum.Frustum, r: InstanceFields): Bool = Scene3d.Internal.Instances.isOutsideFrustumFields(f, r)

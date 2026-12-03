@@ -68,12 +68,25 @@ pub mod Scene3d.Internal.Instances {
         let InstanceData.InstanceData(f) = i;
         InstanceData.InstanceData({ tint = Color.rgb(f#tint#r * c#r, f#tint#g * c#g, f#tint#b * c#b) | f })
 
+    // WhyNot: 骨つきかを skinningOfFields で見ない — Option と閉包を物ごとに作り、影の面ごとに通る道で割り当てが積もる。
+    // WhyNot: 末尾を intersectsBox の呼び出しにしない — 続きの入れ物を物ごとに作る（docs/performance.md の 13 節）。
     pub def isOutsideFrustumFields(f: Frustum.Frustum, r: InstanceFields): Bool =
-        if (Option.nonEmpty(skinningOfFields(r)) or Mesh3d.vertexCount(r#mesh) == 0) false
+        if (isSkinnedFields(r) or Mesh3d.vertexCount(r#mesh) == 0) false
         else {
             let b = Mesh3d.bounds(r#mesh);
-            not Frustum.intersectsBox(f, b#min, b#max, r#world)
+            if (Frustum.intersectsBox(f, b#min, b#max, r#world)) false else true
         }
+
+    // skinningOfFields が Some になるか（姿勢があり、形の使うジョイントの番号の最大が姿勢のジョイントの数より小さい）。
+    def isSkinnedFields(r: InstanceFields): Bool = match r#pose {
+        case None    => false
+        case Some(p) => isJointInRange(Mesh3d.maxSkinJoint(r#mesh), Pose3d.jointCount(p))
+    }
+
+    def isJointInRange(top: Option[Int32], count: Int32): Bool = match top {
+        case Some(t) => t < count
+        case None    => false
+    }
 
     pub def isBillboardOutsideFrustum(f: Frustum.Frustum, b: Billboard3d): Bool =
         let r = billboardFieldsOf(b);
