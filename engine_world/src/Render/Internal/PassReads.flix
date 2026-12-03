@@ -34,7 +34,11 @@ pub mod Render.Internal.PassReads {
             case Render.Item.Sprite(sp)  => Render.Item.Sprite({ texture = f(sp#texture) | sp })
             case Render.Item.Poly(pl)    => Render.Item.Poly({ texture = Option.map(t -> { name = f(t#name) | t }, pl#texture) | pl })
             case Render.Item.Shader(sh)  => Render.Item.Shader({ spec = renameSpec(sh#spec) | sh })
-            case Render.Item.Scene3d(sc) => Render.Item.Scene3d({ billboards = List.map(renameBillboard(f), sc#billboards) | sc })
+            // WhyNot: 名前の変わらない場面のビルボードの列を写し直さない — 毎コマ板の数だけ列を作り、同じ場面の奥行きの書き出しと
+            //   色の場面の列が別の参照になる（3D の描き手が参照で同じ場面と見る所が外れる）。
+            case Render.Item.Scene3d(sc) =>
+                if (List.forAll(b -> { let t = Scene3d.billboardFieldsOf(b)#texture; f(t) == t }, sc#billboards)) leaf
+                else Render.Item.Scene3d({ billboards = List.map(renameBillboard(f), sc#billboards) | sc })
             case other            => other
         }, item)
 

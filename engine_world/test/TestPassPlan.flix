@@ -1,6 +1,8 @@
 // Pass の計画（Render.resolvePassReads / passSpecsOf）を具体値で固定する。
 // 読みの書き換えは GL と描き出しが同じ結果を使う決まりの芯なので、名前の行き先を 1 本ずつ見る。
 mod TestPassPlan {
+    import java.lang.{Object => JObject}
+    import java.lang.ref.WeakReference
 
     /// 名前のテクスチャを r で読むだけの全面の面（4×4）。
     def readsFill(name: String): Render.PlacedItem =
@@ -34,8 +36,26 @@ mod TestPassPlan {
             case Render.Item.Shader(sh) => ShaderDoc.texNames(sh#spec)
             case Render.Item.Sprite(sp) => sp#texture :: Nil
             case Render.Item.Poly(pl)   => Option.toList(Option.map(t -> t#name, pl#texture))
+            case Render.Item.Scene3d(sc) => sc#billboards |> List.map(b -> Scene3d.billboardFieldsOf(b)#texture)
             case _                      => Nil
         })
+
+    /// 名前の絵を貼るビルボードを 1 枚ずつ並べた 3D の場面。
+    def boardsOf(names: List[String]): Render.PlacedItem =
+        let camera = { eye = Vec3.v3(0.0, 2.0, 10.0), yaw = 0.0, pitch = 0.0, fovY = 0.8, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
+        let boards = names |> List.map(n -> Scene3d.billboard(n, { position = Vec2.zero(), size = { x = 1.0, y = 1.0 } }, Vec3.v3(0.0, 0.0, 0.0), { x = 1.0, y = 1.0 }));
+        Render.scene3d(Vec2.zero(), { billboards = boards | Scene3d.scene(camera, { x = 32.0, y = 18.0 }) })
+
+    /// 場面の item のビルボードの列。
+    def boardsIn(item: Render.Item): List[Scene3d.Billboard3d] = match item {
+        case Render.Item.Scene3d(sc) => sc#billboards
+        case _                       => Nil
+    }
+
+    /// a と b が同じ物（参照が同じ）か。
+    def sameObject(a: List[Scene3d.Billboard3d], b: List[Scene3d.Billboard3d]): Bool = unsafe IO {
+        new WeakReference(unchecked_cast(a as JObject)).refersTo(unchecked_cast(b as JObject))
+    }
 
     // まだ描いていない Pass を読むのだけが問題になる（前の Pass と自分の名前は問題ではない）。
     @Test
@@ -88,6 +108,22 @@ mod TestPassPlan {
         let resolved = Render.resolvePassReads(Set.empty(), plan);
         Assert.assertEq(expected = (Render.PassPlanIssue.ReadsLaterPass("a", "b") :: Nil, ("@missing:b" :: "a@history" :: "plain" :: Nil) :: Nil :: Nil),
                         (resolved#issues, List.map(readsIn, resolved#plan#passes)))
+
+    // ビルボードの貼る名前も sprite と同じに書き換わる（後ろの Pass は知らせて見つからない名前へ・自分は history へ）。
+    @Test
+    def testBillboardReadIsRenamedLikeSprite(): Unit \ Assert =
+        let plan = Render.passPlan(pass("a", boardsOf("b" :: "a" :: "plain" :: Nil) :: Nil) :: pass("b", Nil) :: Nil);
+        let resolved = Render.resolvePassReads(Set.empty(), plan);
+        Assert.assertEq(expected = (Render.PassPlanIssue.ReadsLaterPass("a", "b") :: Nil, ("@missing:b" :: "a@history" :: "plain" :: Nil) :: Nil :: Nil),
+                        (resolved#issues, List.map(readsIn, resolved#plan#passes)))
+
+    // 名前の変わらないビルボードの列は写し直さず同じ物のまま（WebGPU の描き手が色の場面と奥行きの場面を参照で同じと見る）。
+    @Test
+    def testUnrenamedBillboardsKeepTheSameList(): Unit \ Assert =
+        let placed = boardsOf("tiles" :: "plain" :: Nil);
+        let plan = Render.passPlan(pass("a", placed :: Nil) :: Nil);
+        let after = Render.resolvePassReads(Set.empty(), plan)#plan#passes |> List.flatMap(p -> p#items) |> List.map(x -> boardsIn(x#item));
+        Assert.assertEq(expected = true :: Nil, after |> List.map(bs -> sameObject(boardsIn(placed#item), bs)))
 
     // 同じ名前の 2 回目は列から外れ、'@' を含む名前も外れる。
     @Test
