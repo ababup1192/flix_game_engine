@@ -1,0 +1,203 @@
+# 形を JSON で書いて Blender で組む道具 `bin/fge shape`（計画 第 2 版・2026-12-04）
+
+前版はレビューで 70 点。直した所: 灯りの印を engine の今の口（`MK_`・`nodesWithPrefix`・alpha の BLEND）に合わせた・例外を forbid.local.json の exempt へ・組み直しをハッシュで見て precommit で止める・`--expand` と既定値の持ち主と検査の置き場所・H1 を 1 本にまとめ済んだ印を付けた・台本と Blender がゲームへ届く道。
+
+元の試し: `~/Documents/flix_ge_workspace/shape_data_spike/`（RESULT.md・tools/build.py 今 1,459 行・spec/*.md・tasks/）。
+
+## 1. なぜ
+
+- エンジンの比べで、4 本の作り手（1 回戦・2 回戦の Flix・Godot・Unity）が同じ 10 個ほどの道具を毎回一から書いた（回転体・道に沿う管・たわむ綱・並べる・ばらまく・高さの格子・当たりの箱など）。
+- Flix_GE の 2 回戦は形の部分で Blender の Python 約 1,000 行（1 関数 177 行・`except ValueError: pass`）。1 回戦は 2,405 行（1 関数 245 行）。ゲーム本体の Flix がきれいでも、ここで崩れた（project_clean_code_lifeline）。
+- 方針: 見た目・形・調整値は JSON へ、ゲームの担当はデータだけを書く。if・ループ・代入を JSON に足さない。
+
+## 2. 作る物
+
+```
+ゲームの assets/shapes/*.shape.json（中くらい・小物の部品＋細かい部品）
+      ↓ bin/fge shape …… Go が schema で既定値を埋めて検査（誤りは parts[3].radius のように場所付き。その部品だけ飛ばし残りを組む）
+      ↓ bin/fge に埋め込んだ組み立て台本（Python 1 本・固定）を Blender で画面なしに流す（既定値を埋めた JSON を渡す）
+   assets/models/<名前>.glb ＋ <名前>.col.glb（当たり）＋ <名前>.lights.json（灯りがある時）
+   ＋ build/shapes/<名前>.png（4 方向の確かめの絵）＋ build/shapes/<名前>.report.json
+```
+
+- **JSON から Python を生成しない。** 固定の台本が JSON をデータとして読む。
+- 部品の粒は 4 つ:
+  - 主（建物・自然）: 中くらい（`tower` `roof` `arch_window` `plank_deck` `post_row` `rope` `tree` `rock` `heightfield`）
+  - 主（小物・機械）: 中くらい。9 節の試しで建物・自然の部品がどのお題でも使われなかったので足す段。H1 で作る（`gear`・巻く道 `belt`・凹み `recess`・道に沿って断面を変える `sweep_profile`。名前は H1 で schema に書く時に決める）
+  - 逃げ道: 細かい（`box` `cylinder` `sphere` `torus` `lathe` `extrude` `sweep` `loft` `quad` `group`）を中に混ぜる
+  - 見本: 大きい（洋館・桟橋を丸ごと）は engine に持たせず、docs かテンプレートに中くらいの部品で書いた JSON で置く。担当は写して直す
+- `bin/fge shape --expand <部品の場所>` は **中くらいの部品 1 つを細かい部品へ開く逃げ道**（中くらいの形では足りない所だけ手で直すため）。大きい部品は engine に無いので開く物が無い。
+  - 開くのは **Blender を起こして同じ台本で**行う（`--no-render`・glb は出さない）。Go に 2 つ目の展開を書かない。素の python3 で動かす案は取らない: 台本の展開は `mathutils`（Blender の中にしか無い）の行列で書いてあり、python3 用に行列を書き直すと展開が 2 つになる。逃げ道で使う回数は少ないので Blender の起動の数秒は払う。
+- どの部品にも `repeat`（等間隔・円の上・道に沿う・点の列・置き場の列・格子・ばらまく）・`vary`（seed で揺らす）・`mirror`・`collider`・`name`。
+- 道: 折れ線・`catenary`・`chain`・`circle`・`arc_up`・`helix`。
+- 入れない物: Python に戻る道（4 節の例外を除く）・ブーリアン（forma で一番脆かった）・式の言語。
+- Doc の決まり（`version`・`title`・`note`・材質は名前で引く一覧・知らない名前はマゼンタ・読み込みは fail-open で 1 行言う）。
+
+### 検査と既定値の持ち主
+
+| 物 | 持ち主 | 理由 |
+|---|---|---|
+| 部品の欄・型・範囲・**既定値** | engine の `docs/shape.schema.json` 1 つ（doc-shape の lint は engine の `docs/<種類>.schema.json` を探す。go/internal/docshape/docshape.go） | Go と Python に既定値を 2 回書かない |
+| 検査（欄の誤り・知らない部品・範囲） | Go（`bin/fge shape --check`。Blender なしで通る） | precommit と CI に Blender が無くても誤りを返せる |
+| 形を作る | Python の台本。**既定値を埋めた後の JSON だけを受け取り、既定値を持たない** | 台本は形の計算だけにする |
+
+- schema は bin/fge に go:embed で埋め込む（下の「台本の届け方」と同じ）。Go は埋め込んだ schema で既定値を埋める。
+
+## 3. engine とゲームの境
+
+| engine が持つ | ゲームが持つ |
+|---|---|
+| 組み立て台本 1 本・`bin/fge shape`・`docs/shape.schema.json`（説明と既定値を兼ねる）・`--expand`・検査・名前の決まり（当たりは `COL_`・印は `MK_`。灯りの印は `MK_lamp_<名前>`）・4 方向の撮り・見本の JSON（docs/templates） | `*.shape.json`・材質の一覧・見本の既定から外す数・組んだ glb と `.lights.json`（git に入れる） |
+
+- 組んだ glb はゲームの git に入れる。遊ぶ人・ブラウザ版・CI は Blender を持たなくてよい（組むのは作る時だけ）。
+- 将来、部品が単純なうちは Blender を使わずに engine（Go か Flix）で形を作る道に差し替えられる。JSON の形は変えない。
+
+### 台本の届け方
+
+- ゲームが受け取るのは Go の bin/fge 1 本だけ（`tools/shape/` や `bin/` の下に置いてもゲームには届かない）。
+- **台本と schema は bin/fge に go:embed で埋め込む**（前例: go/internal/dist/targets.go の `launch.sh`・`run.bat`）。組む時に `build/shapes/.script/build-<台本の版>.py` へ書き出して Blender に渡す。fpkg の engine の置き場から引く案は、Studio 同梱や engines/<版> で場所が変わるので取らない。
+- 台本の版は**台本の中身のハッシュ**で表す（engine の版にしない。engine を上げただけで全部のゲームの glb が古い扱いになるのを避ける）。書き出す名前も `build-<台本のハッシュの頭 12 字>.py`。
+- engine のリポでの元のファイルは `go/internal/shape/build.py`（埋め込む Go のパッケージの隣）。
+
+### Blender の在りか
+
+- 探す順: `FGE_BLENDER` → PATH → ゲームの devbox。無ければ「Blender が要る。入れ方は `bin/fge guide 3d-shape`」と 1 行言って止まる（glb が既にあれば run は続く）。
+- engine の devbox.json には `blender@5.2.3` があるが、テンプレの devbox.json には無い。**テンプレの devbox には足さない**（遊ぶ人・CI まで大きな Blender を落とすことになる）。guide に `devbox add blender@5.2.3` の 1 行を書き、止まった時の文にも出す。
+- **版は 5.2.x に固定する**。版が変わると glb のバイトが変わり、形を直していないのに git に差分が出る。違う版で組もうとしたら 1 行言って止まる（`FGE_BLENDER_ANY=1` で通す）。
+
+## 4. 推奨させる仕組み（型 → API の内部 → lint → Doc の順）
+
+1. **一番楽な道にする**
+   - ゲームの `bin/fge` に `shape` を最初から入れる（`register` で名乗れば配られる。texture-fetch の前例とテストは go/core_test.go）。2 回戦で texture-fetch がゲームに無く担当が自前で書いた穴を繰り返さない。
+   - テンプレート（retro3d など 3D の物）に `assets/shapes/` と見本 2〜3 本（家・桟橋・木）を置く。
+   - **組み直すのは `bin/fge run` と `bin/fge shape`**。`check` は速い型検査のままにし、Blender を起こさない。
+   - 古いかどうかは**ハッシュで見る**（ファイルの時刻は clone・checkout の後で当てにならない）。組んだ時に glb の `asset.extras.fgeShape`（と report.json の `fgeShape`）へ 3 つを分けて書く:
+     - `json`: 既定値を埋めた後の JSON を正規化した物の sha256
+     - `script`: 台本（と埋め込んだ schema）の中身の sha256
+     - `blender`: 組んだ Blender の版（文字のまま。ハッシュにしない）
+   - `shape-stale` の門と run の組み直しは **`json` と `script` だけを比べる**（Blender の無い所でも流すため。Blender の版は 5.2.x に固定しているので比べない）。
+   - schema を配り、書いた時に欄の誤りを場所付きで返す。
+   - go/internal/agentdocs/agentdocs.go の `assetMarks` に `.shape.json → 3d` を足す（セッションの始まりの分野の見分けに使う）。
+2. **外れたら止める**
+   - ゲームのフォルダで `import bpy` を書くと止める規則を `bin/lint-rules/forbid.json` に足す（`marker-silent-default` と同じ作り）。止めた文で `bin/fge shape` と足りない部品の報告の仕方を案内する。**ゲームだけで効く規則にする**: engine の .py（engine/test/data/*.py・engine_world/test/gen/*.py・go/internal/shape/build.py）を止めないよう、規則の skip に `engine/test/data/`・`engine_world/test/gen/`・`go/internal/shape/`・`plans/`・`lib/`・`build/` を足す。
+   - precommit.json の forbid の when には今 `.py` が無いので、`{"suffixes": [".py"]}` を足す（足さないとコミットの時に `import bpy` を止められない）。
+   - **古い glb の門**: precommit.json に `shape-stale` を足す（when は `.shape.json` と `.glb`）。Blender を起こさず、ハッシュだけで「JSON を直したのに glb を組み直していない」を止める。report.json に誤り（飛ばした部品）がある glb も止める。CI と遊ぶ人は Blender を持たないので、ここで止めないと古い glb が入る。
+   - 守りは hook でなく `bin/fge` の中（precommit と `bin/fge forbid`・engine では make lint）に置く（hook はセッションを始めたフォルダでしか効かなかった）。`check` は型検査だけなので forbid を流さない。
+   - 逃げ道: ゲームの `bin/lint-rules/forbid.local.json` の `exempt` に `"パス::id": 理由` を書けば通す（今の forbid の作り。配り直しでも残る）。黙って抜けられない。
+3. **文書は最後に短く**
+   - `agents-pack/guide/3d-shape.md` を 1 枚（節で引く `bin/fge guide 3d-shape`）。部品の表・見本・足りない時の報告の仕方・Blender の入れ方。
+   - 核（AGENTS.core.md）の「共通」の表の `bin/fge guide <節>` の節の一覧に `3d-shape` を足し、「3D の形を作る → `bin/fge guide 3d-shape`」の 1 行を足す。
+4. **使われたかを測る**
+   - `agents-pack/agent-eval/engine.json` にお題。今のお題と同じく答えの文を正規表現で見る形なので、prompt は「最初の 1 手をそのまま書いて」にそろえる（例「公衆電話のある街角の 3D の小物を作りたい。最初の 1 手をそのまま書いて」。prompt に道具の名前を入れない）。expect に `shape\.json|bin/fge shape`、avoid に `import bpy`。
+   - 3 回戦の物差しに「ゲームの中の Blender の Python の行数」。
+5. **部品を育てる**
+   - `report.json` に「細かい部品の同じ組み合わせが何回出たか」を出し、`bin/fge shape --stats` で複数の Doc を数える。
+   - 格上げ（例 `wheel`）は engine の側で決める。使うほど部品が増え、JSON が短くなる。
+
+## 5. 段
+
+| 段 | 中身 | 済んだ印 |
+|---|---|---|
+| H0 | 試しの台本を `go/internal/shape/` へ移し go:embed・Go の `bin/fge shape` と `--check`・`docs/shape.schema.json`（既定値の持ち主）・Blender の探し方と版の固定・ハッシュを glb の `asset.extras` へ | 試しの 5 題（中くらい）が engine の口で同じ形（ノード名の一覧・頂点の数・境界の箱が一致。バイトの一致は見ない）・組んだ glb が `Model3d.load` で読め `nodesWithPrefix("COL_")` が当たりの node を返す |
+| H1 | 6 節の H1 の一覧（優先順）を上から | 6 節の各行の済んだ印 |
+| H2 | engine で描く確かめ（作った glb を Scene3d で読み、`COL_` の当たりと `MK_` の印が通る） | 3D のテンプレで歩いて当たる |
+| H1+ | 光と材質（7 節）: 灯りの印と `.lights.json`・材質の一覧に alpha（BLEND）と発光の強さ・ベイクの欄 `bake`。**H2 の後に置く**（灯りが付くのを engine の描きで確かめるため。人の決めの段の順 H0→H1→H2→H3→H4 は変えない） | 灯りの印で家の前に灯りが付く（engine の描きで）・ガラスが alpha で透ける・AO をベイクした家とベイクしない家の 4 方向の絵の画素の差が 2% 以上（`bin/fge pixel-diff`）か、COLOR_0 の明るさの幅（最大−最小）が 0.2 以上 |
+| H3 | 推奨の仕組み（4 の 1〜3）: ゲームの bin/fge・テンプレの見本・run と shape の組み直し・forbid と `.py` の when・`shape-stale` の門・guide・assetMarks | `make new-game` の新しいゲームで `bin/fge shape` が通り、JSON だけ直したコミットが止まる |
+| H4 | 測り（4 の 4）と育て（4 の 5） | agent-eval のお題が通る |
+
+### Python の決まり（engine へ移す時）
+
+- 1 関数 60 行まで・1 ファイル 1,500 行まで（今の build.py 1,459 行は H1 で部品の類ごとにファイルを分ける: 道・部品・材質・撮り）。`except ...: pass` を書かない（誤りは report.json へ場所付きで出す）。
+- CI に Blender は無い。テストは 2 つに分ける: (a) Go の検査と既定値の埋めと hash は Go のテスト（Blender なし）・(b) 台本は `bpy` を使わない形の計算（頂点の列を返す関数）だけを素の python3 のテストで見て、Blender を起こす 5 題は手元の `make test-shape` だけで流す。
+
+## 6. H1 の一覧（優先順・9 節の結果から）
+
+安い物を先、字数に効く物を次、有機的な形に近い物を後にする。
+
+| 順 | 中身 | 済んだ印 |
+|---|---|---|
+| 1 | 撮り方: 部品の名前を指定して寄って撮る口・縦横の比を合わせた撮り方（頂が切れるのは道具の誤り） | 電話ボックスの頂が切れない・`--focus <名前>` で受話器だけ撮れる |
+| 2 | spec の書き漏れ: `repeat.radial` に `axis` を付けると部品の `at` まで回る・`extrude` の `at` が底・`lathe` の `angle` の 0 度の向き・円に並べた時に外を向く軸 | schema の description に 4 つが載り、各 1 本の見本が通る |
+| 3 | `with` を中の部品まで届かせる（または小物・機械の `gear` と巻く道 `belt`） | 駆動部の字数が 2 回目の試しから 30% 減る（歯の数違いの歯車を 1 つの定義で書ける） |
+| 4 | 別のファイルの `defs` を読む口（`use: "props/phone.shape.json#phone"`） | 電話ボックスが電話機を写さず use で書ける（5 題の字数が 1 回目の 23.5k を下回る） |
+| 5 | 面に凹みを作る部品 `recess`（口・ボタンの穴・肉抜き。ブーリアンでなく形を作る時に凹ませる） | 公衆電話の硬貨の口とボタンの穴が凹みで書ける |
+| 6a | 曲がった道に沿って断面を変える部品 `sweep_profile`（受話器の柄・しっぽ） | 受話器の柄が 1 部品で書ける |
+| 6b | 断面の間を丸くつなぐ細分化（6a の後。有機的な形を外へ任せる線と重なるので、6a の結果を見て要るかを決める） | 6a の後に決める |
+| 7 | 試しの穴（第 1 版の H1 の行）: `vary.seed_step`・欄を幅で振る・2 本の道をつなぐ部品・縦の並べ・川からの距離で避けるばらまき・川は下流へ下がる・水面を独立の部品 | 吊り橋の縦の綱を手で計算しない・川の見本が下流へ下がる |
+| — | 文字の部品（看板・ボタンの数字）は H1 から外し、絵（テクスチャ）で貼る道を guide に案内する | — |
+
+`defs`/`use`・`torus`・`helix`・`loft`・`sweep` の先細り・透ける `alpha` は 2 回目の試しで足し済み（H0 で台本と一緒に移す）。
+
+### 外の glb を読む逃げ道（有機的な形）
+
+有機的な形（9 節で 4 点台）はデータの部品で追わない。texture-fetch が扱うのは絵だけで、形を取ってくる口は今は無い。
+
+| 決める事 | 決め |
+|---|---|
+| 置き場所 | ゲームの `assets/models/ext/<名前>.glb`（git に入れる） |
+| 出どころ | `CREDITS.md` に出どころとライセンスを 1 行（texture-fetch と同じ決まり）。取ってくる口（`bin/fge model-fetch` など）は今は作らず、使われ方を見てから相談 |
+| 軽くする | 大きい glb は gltfpack で軽くしてから置く（入れ方は guide） |
+| shape.json から置く | 細かい部品に `glb`（`{"glb": "ext/cat.glb", "at": .., "scale": ..}`）を足し、組む時に Blender で読み込んで同じ glb へまとめる |
+
+## 7. H1+ 光と材質（engine の今の口に合わせる）
+
+| 物 | 書き方 | engine の口 |
+|---|---|---|
+| 灯りの位置 | 空の node `MK_lamp_<名前>`（印の名前の決まり `MK_` にそろえる。docs/scene3d.md の印・forbid の marker-silent-default・agent-eval の gltf-markers-fail-loud） | ゲームが `Model3d.nodesWithPrefix("MK_lamp_", m)` で集め `Model3d.nodeOrigin` で位置を取る（`nodeOrigins` は名前を先に知っている時の口で、位置しか返さない） |
+| 灯りの色・種類・届く距離 | 道具が `<名前>.lights.json`（`{ "MK_lamp_porch": { "kind": "point", "color": "#ffcc88", "range": 6.0 } }`）を出し、ゲームの git に入れる。ゲームは印の名前で引いて Scene3d の灯りを置く | 足す物なし（DocJson で読む） |
+| ガラス | 材質の一覧に `alpha`（glTF の alphaMode BLEND で書く）。試しの電話ボックスのガラスもこれで透けた | engine は alphaMode の BLEND を既に読む（Model3d.GltfMaterial） |
+| 発光 | 材質の一覧に `emissive` と `emissiveStrength` | engine は `KHR_materials_emissive_strength` を既に読む |
+| ベイクの欄 `bake` | AO・光を Blender で COLOR_0 か lightmap へ | COLOR_0 はゲームの project.json に `"gltf": {"vertexColors": true}` が要り、頂点の色の 0.5 を 1 倍として読むなら `Model3d.scaleVertexColors(2.0)`（docs/scene3d.md）。**ベイクした光の灯りは pointLights に入れない**（同じ光で二重に照らす。docs/lightmap.md）。`.lights.json` の灯りに `"baked": true` を付け、ゲームはそれを置かない |
+
+**相談に回す物（engine の拡張。この計画では決めない）**:
+- glTF の node の `extras` を読む（今の `Model3d.ModelNode` に extras の欄は無い）。読めれば `.lights.json` が要らなくなる。
+- `KHR_lights_punctual` を読む（今は light の node が `model#nodes` に名前だけ入り、色・強さは読まない）。
+- transmission（屈折して透ける）を読む。alpha で足りない時だけ。
+
+## 8. 重さ
+
+- 実行（ゲーム）: 重さ 0。組むのは作る時だけで、ゲームは glb を読むだけ。
+- 組む時間: 5 題で 1 本あたり数秒（試しの実測を H0 で書く）。run の自動の組み直しはハッシュが変わった時だけ。
+- precommit の `shape-stale`: JSON の正規化とハッシュだけ（Blender も JVM も起こさない）。
+- 型検査: Flix は触らない見込み（道具は Go と Python）。H2 で Scene3d 側に足す物が出たら前後の `flix check --top`。
+
+## 9. まだ確かめていない所
+
+- 作った glb を engine で描くところ（H2。H0 で `Model3d.load` と `nodesWithPrefix("COL_")` だけは先に確かめる）。
+- group の入れ子が 2 段を超えるので Studio のフォームには向かない（Studio は凍結中）。
+- glb の `asset.extras` が gltfpack などを通した後も残るか（H0 で確かめる。残らないなら report.json だけで比べる）。→ H0 の結果は 12 節。
+
+## 10. 人に決めてもらうこと（おすすめを先に）
+
+1. 中くらいの部品を主・細かい部品を逃げ道・大きい部品は見本の JSON（engine に持たせない）。
+2. 組み立ては当面 Blender。glb はゲームの git に入れ、遊ぶ側に Blender を要らせない。
+3. ゲームの Blender の Python は lint で止め、理由を書いた例外のファイルだけ通す。
+4. ブーリアンと式の言語は入れない。
+5. 段は H0 → H1 → H2 → H3 → H4。H1 の中身は苦手な形の試しの結果で決める。
+6. 着手前にレビュー役と壁打ち（80 点以上）。engine の拡張に当たる所（H2 で Scene3d に足す物）は出た時に相談。
+
+## 人の決め（2026-12-03）
+
+10 節（第 1 版の 8 節）の 1〜6 すべておすすめで了承。
+- 1（第 2 版: 小物・機械の中くらいの部品を主に足す。`--expand` は中くらいを細かいへ開く逃げ道と決め直した。大きい部品を engine に持たせない決めはそのまま）
+- 3（第 2 版: 例外のファイルは新しく作らず、今の forbid の `bin/lint-rules/forbid.local.json` の exempt を使う）
+- 5（第 2 版: 段の順はそのまま。H0 の済んだ印に `Model3d.load` と `nodesWithPrefix("COL_")` の確かめだけを足す。H1 の中身は 6 節に 1 本にまとめた）
+- 6（第 2 版: 7 節の extras・KHR_lights_punctual・transmission も engine の拡張なので、着手前に相談）
+
+## 11. 苦手な形の試し（2026-12-04・shape_data_spike の RESULT.md 4 節）
+
+お題: 公衆電話の本体・電話ボックス・自転車・駆動部の作り込み・座った猫と胸像・テーブルクロス。文脈なしの担当に 2 回（今の道具 → `defs`/`use`・`axis`・`torus`・`helix`・`loft`・`sweep` の先細り・透ける `alpha` を足した道具）。道具の誤りはどの回も 0。
+
+| お題 | 質（見た目 / 技術・辛め）1 回目 → 2 回目 |
+|---|---|
+| 公衆電話の本体（単体） | — → 5 / 6（正面は電話機と読める。横と後ろは箱・受話器の柄が弱い） |
+| 電話ボックス | 2 / 4（ガラスが透けない）→ 5.5 / 6 |
+| 自転車 | 6 / 6.5 → 6.5 / 7 |
+| 駆動部の作り込み | 5 / 5.5 → 5.5 / 6.5 |
+| 猫と胸像 | 3.5 / 4 → 4 / 4.5 |
+| テーブルクロス | 3 / 3 → 6.5 / 6（loft と波の輪郭で裾が垂れる） |
+
+- 字数は減らなかった（5 題 23.5k → 24.6k）: `with` が一番上の欄しか差し替えられず歯の数違いの歯車を 9 枚書いた・別ファイルの `defs` を読めず電話機を写した。
+- 中くらいの部品（建物・自然）はどのお題でも使われなかった → 2 節の部品に「小物・機械」の段を足し、6 節の 3・5・6a で作る。
+- 書けなかった物: 歯の形と肉抜き（凹み・穴の部品が無い）・チェーンの噛み合い（巻く道が無い）・猫の毛並みと一続きの表面（細分化・スカルプトが無い）・布の物理・文字・曲がった柄（道に沿って断面を変える部品が無い）。
+- 有機的な形（4 点台）はデータの部品で追わない。外で作った glb を読む逃げ道（6 節の「外の glb を読む逃げ道」）に任せる。
