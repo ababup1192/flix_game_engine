@@ -22,7 +22,7 @@ def run(kind):
     return json.load(open(f"{out}/{kind}.json"))["runs"][0]
 for kind in ("waiting", "ready", "tapfirst"):
     r = run(kind)
-    if r.get("pageError"): bad.append(f"{kind}: 頁に誤りが出た: {r["pageError"][:200]}")
+    if r.get("pageError"): bad.append(f"{kind}: 頁に誤りが出た: {r['pageError'][:200]}")
     # WebFs の知らせと scene3d の上限の知らせは、起動の順に関わらず最初の数秒で出るゲーム側の知らせ（前の順の頁でも同じ件数）。それ以外の console.error を誤りにする。
     other = [t for t in r.get("consoleErrorTexts") or [] if not re.match(r"^(WebFs fail-open: |scene3d: )", t)]
     if other: bad.append(f"{kind}: console.error {len(other)} 件: {other[0][:160]}")
