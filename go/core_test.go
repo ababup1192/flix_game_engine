@@ -211,3 +211,15 @@ func TestEngineOnlyCommandsHiddenOutsideEngineRepo(t *testing.T) {
 		t.Error("engine のリポを engine のリポと見なしていない")
 	}
 }
+
+// 材質の絵を取る口は、ゲームに配る bin/fge でも引けること（engine のリポ専用にしない）。
+func TestTextureCommandsAreAvailableInGames(t *testing.T) {
+	for _, n := range []string{"texture-fetch", "texture-import"} {
+		if _, ok := registry[n]; !ok {
+			t.Errorf("%s が登録されていない", n)
+		}
+		if engineOnly[n] {
+			t.Errorf("%s が engine 専用になっている（ゲームの bin/fge で引けなくなる）", n)
+		}
+	}
+}
