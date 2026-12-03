@@ -3,7 +3,7 @@
 //
 // Pass の並び（無い効果の Pass は作らない）:
 //   ps_depth_far（SSAO がある時だけ・R32Float・目からの距離 / 遠い隅までの距離。場面の色より先）→ ps_scene（View の絵・窓の画素・HDR）→ 自分の BeforeBloom → ps_depth（奥行きの絵・半分。霧があれば窓の画素）→ ps_fogdepth（DepthBand と霧の時だけ）→ ps_fog（霧を掛けた場面）→ ps_distort（歪めた場面）→ ps_soft（ぼかした場面・半分）
-//   → ps_bright（明るい所）→ ps_bloomA → ps_bloomB（ぼかし 2 回）→ ps_post（本編の面・窓の画素の Rgba8）→ 自分の AfterViewTransform。
+//   → ps_bright（明るい所を 13 点で縮める）→ ps_bloom_down1〜N（13 点で半分ずつ縮める）→ ps_bloom_up(N-1)〜0（テントで広げて 1 段上と混ぜる）→ ps_post（本編の面・窓の画素の Rgba8）→ 自分の AfterViewTransform。
 // 画面へ置くのは、FXAA があれば最後の Pass をならした面・無ければ本編の面（ps_post を作らない）か最後の Pass の写し。
 pub mod PostStack.Internal.Passes {
 
@@ -17,8 +17,9 @@ pub mod PostStack.Internal.Passes {
     def depthPass(): String = PostStack.depthName()
     def softPass(): String = "ps_soft"
     def brightPass(): String = "ps_bright"
-    def bloomPassA(): String = "ps_bloomA"
-    def bloomPassB(): String = "ps_bloomB"
+    def bloomDownPass(level: Int32): String = "ps_bloom_down${Int32.toString(level)}"
+    def bloomUpPass(level: Int32): String = "ps_bloom_up${Int32.toString(level)}"
+    def bloomPass(): String = bloomUpPass(0)
     def linearPass(): String = "ps_linear"
     def distortPass(): String = "ps_distort"
     def fogPass(): String = "ps_fog"
@@ -28,14 +29,14 @@ pub mod PostStack.Internal.Passes {
     def farDepthPass(): String = "ps_depth_far"
 
     /// 読む点の数と縮み（Quality から）。basis = 縮んだ Pass の倍率の基準。
-    type alias Tuning = { bloomTaps = Int32, bloomScale = Float64, blurTaps = Int32, basis = RenderTarget.Basis }
+    type alias Tuning = { bloomScale = Float64, blurTaps = Int32, basis = RenderTarget.Basis }
 
     /// Fixed は縮みを design の解像度に対して取る（今までのゲームの手書きの Pass と同じ大きさ）。ほかは窓の画素に対して。
     def tuningOf(q: Quality): Tuning = match q {
-        case Quality.Low      => { bloomTaps = 8, bloomScale = 0.25, blurTaps = 8, basis = RenderTarget.Basis.Window }
-        case Quality.High     => { bloomTaps = 16, bloomScale = 0.5, blurTaps = 16, basis = RenderTarget.Basis.Window }
-        case Quality.Fixed(t) => { bloomTaps = t#bloomTaps, bloomScale = t#bloomScale, blurTaps = t#blurTaps, basis = RenderTarget.Basis.Design }
-        case _                => { bloomTaps = 12, bloomScale = 0.5, blurTaps = 12, basis = RenderTarget.Basis.Window }
+        case Quality.Low      => { bloomScale = 0.25, blurTaps = 8, basis = RenderTarget.Basis.Window }
+        case Quality.High     => { bloomScale = 0.5, blurTaps = 16, basis = RenderTarget.Basis.Window }
+        case Quality.Fixed(t) => { bloomScale = t#bloomScale, blurTaps = t#blurTaps, basis = RenderTarget.Basis.Design }
+        case _                => { bloomScale = 0.5, blurTaps = 12, basis = RenderTarget.Basis.Window }
     }
 
     /// 奥行きのぼかしの、場面から作る奥行きの絵（ps_depth_far を読む時は None）と、本編の面が ps_depth として読む奥行きの値・離れ具合（0 = くっきり・1 = ぼかし切る）。
@@ -72,12 +73,42 @@ pub mod PostStack.Internal.Passes {
 
     def r32Target(): RenderTarget.Descriptor = { format = RenderTarget.Format.R32Float | RenderTarget.windowDescriptor() }
 
-    def bloomPassesOf(size: Vec2.Vec2, aspect: Float64, current: String, toLinear: Bool, tune: Tuning, b: Bloom): List[Entry] =
+    /// ブルームの段: 明るい所を 13 点で縮め（Karis の重み）、さらに 13 点で半分ずつ縮め、テントで広げながら 1 段上と混ぜて戻す
+    /// （Jimenez 2014・Call of Duty: Advanced Warfare の形）。一番深い段は窓の 1 / 256。
+    /// WhyNot: 円の中に点を撒いて 1 回でぼかさない — 半径に対して点が少ないと、細い光が点の数だけの写しに割れて縦の筋や粒になる。
+    def bloomPassesOf(size: Vec2.Vec2, current: String, toLinear: Bool, tune: Tuning, b: Bloom): List[Entry] =
         let fill = spec -> fullFill(size, spec);
-        entryOf(brightPass(), clearBlack(), fill(brightSpec(current, toLinear, b)) :: Nil, shrunk(tune#basis, tune#bloomScale))
-            :: entryOf(bloomPassA(), clearBlack(), fill(blurSpec(aspect, bloomPassA(), brightPass(), b#size, tune#bloomTaps)) :: Nil, shrunk(tune#basis, tune#bloomScale * 0.5))
-            :: entryOf(bloomPassB(), clearBlack(), fill(blurSpec(aspect, bloomPassB(), bloomPassA(), b#size * 0.5, tune#bloomTaps)) :: Nil, shrunk(tune#basis, tune#bloomScale * 0.5))
-            :: Nil
+        let levels = bloomLevelsOf(tune#bloomScale);
+        let target = (level: Int32) -> shrunk(tune#basis, tune#bloomScale * Float64.pow(base = 0.5, Int32.toFloat64(level)));
+        let spread = bloomSpreadOf(b#size);
+        let downs = List.range(1, levels + 1) |> List.map(level ->
+            entryOf(bloomDownPass(level), clearBlack(), fill(downSpec(bloomDownPass(level), downSourceOf(level))) :: Nil, target(level)));
+        let ups = List.range(0, levels) |> List.reverse |> List.map(level ->
+            entryOf(bloomUpPass(level), clearBlack(), fill(upSpec(bloomUpPass(level), upSharpOf(level), upWideOf(levels, level), spread)) :: Nil, target(level)));
+        entryOf(brightPass(), clearBlack(), fill(brightSpec(current, toLinear, brightReach(tune), b)) :: Nil, target(0))
+            :: List.append(downs, ups)
+
+    /// 一番深い段が窓の 1 / 256 になる段の数（Medium の 0.5 なら 7 段・Low の 0.25 なら 6 段）。
+    def bloomLevelsOf(scale: Float64): Int32 =
+        let deepest = 1.0 / 256.0;
+        def count(s: Float64, n: Int32): Int32 = if (s * 0.5 < deepest * 0.99) n else count(s * 0.5, n + 1);
+        Int32.max(1, count(scale, 0))
+
+    /// size（0..0.2）を、深い段をどれだけ混ぜるか（URP の scatter と同じ考え方・0.35..0.95）へ。
+    def bloomSpreadOf(size: Float64): Float64 = Float64.min(0.95, Float64.max(0.35, 0.35 + size * 8.0))
+
+    def downSourceOf(level: Int32): String = if (level == 1) brightPass() else bloomDownPass(level - 1)
+
+    def upSharpOf(level: Int32): String = if (level == 0) brightPass() else bloomDownPass(level)
+
+    def upWideOf(levels: Int32, level: Int32): String = if (level == levels - 1) bloomDownPass(levels) else bloomUpPass(level + 1)
+
+    /// ps_bright の 13 点の間隔を、場面のテクセルで何個ぶんにするか（縮める倍率が 1 / 2 より強い時は広げて、縮めた 1 画素の中を覆う）。
+    /// Design の基準は窓との比が分からないので 1 のまま。
+    def brightReach(tune: Tuning): Float64 = match tune#basis {
+        case RenderTarget.Basis.Window => Float64.max(1.0, 0.5 / tune#bloomScale)
+        case RenderTarget.Basis.Design => 1.0
+    }
 
     // WhyNot: ぼかしの中で線形へ戻さない — TexBlur は読む点ごとに式を挟めず、画面の値をぼかしてから戻すと明るい縁が細る。
     def softPassesOf(size: Vec2.Vec2, aspect: Float64, current: String, toLinear: Bool, tune: Tuning, fo: Focus): List[Entry] =
@@ -183,7 +214,7 @@ pub mod PostStack.Internal.Passes {
         let toLinear = isLinear(f#viewTransform);
         let main = fullFill(size, mainSpec(aspect, current, f, focus));
         { before = cs#before |> List.map(c -> entryOf(c#name, clearBlack(), fullFill(size, c#spec) :: Nil, hdrAt(c#scale))),
-          bloom = f#bloom |> Option.map(bloomPassesOf(size, aspect, current, toLinear, tune)) |> Option.getWithDefault(Nil),
+          bloom = f#bloom |> Option.map(bloomPassesOf(size, current, toLinear, tune)) |> Option.getWithDefault(Nil),
           soft = focus |> Option.map(softPassesOf(size, aspect, current, toLinear, tune)) |> Option.getWithDefault(Nil),
           main = main,
           finishing = finishingOf(size, f#fxaa, f#crt |> Option.filter(isCrtVisible), main, cs#after),
@@ -545,29 +576,83 @@ pub mod PostStack.Internal.Passes {
         let t = chan -> toLinear(Field.Tex({ name = source, chan = chan }));
         { name = "ps_linear", cycleRate = 0.0, bindings = Nil, out = rgbOf(t(TexChan.R), t(TexChan.G), t(TexChan.B)) }
 
-    /// 場面の明るい所だけを残す（明るさが threshold から threshold + smoothness の間でなめらかに 0 → 1）。toLin = 線形へ戻してから比べる。
-    def brightSpec(current: String, toLin: Bool, b: Bloom): ShaderDoc.Spec = match b#source {
-        case BloomSource.Luminance => lumaBrightSpec(current, toLin, b)
-        case BloomSource.Pass(p)   => passBrightSpec(p#name, toLin)
+    /// 明るい所: 元を 13 点で縮め（Karis の重み）、Luminance なら明るさが threshold から threshold + smoothness の間でなめらかに 0 → 1 で残す。
+    /// toLin = 線形へ戻してから縮める。reach = 13 点の間隔（元のテクセルの数）。
+    // WhyNot: Pass の元を threshold で切らない — 光る物だけの Pass は光らせたい物しか持たないので、切ると暗い灯りがにじまなくなるだけ。
+    // WhyNot: Pass の元に gain を持たない — 倍率は最後に strength が掛かるので同じ絵になり、8 bit で作り直された環境では gain を掛けた所が 1 で切られる。
+    def brightSpec(current: String, toLin: Bool, reach: Float64, b: Bloom): ShaderDoc.Spec =
+        let (source, keep) = match b#source {
+            case BloomSource.Luminance => (current, Some((b#threshold, b#threshold + Float64.max(0.01, b#smoothness))))
+            case BloomSource.Pass(p)   => (p#name, None)
+        };
+        let down = downBindings(source, toLin, reach, true);
+        let kept = keep |> Option.map(lohi -> ("over", Field.Smoothstep({ lo = fst(lohi), hi = snd(lohi), of = PostProcess.luma709(Field.Ref("dn_r"), Field.Ref("dn_g"), Field.Ref("dn_b")) })) :: Nil)
+            |> Option.getWithDefault(Nil);
+        let out = c -> if (List.isEmpty(kept)) Field.Ref("dn_${chanName(c)}") else mul(Field.Ref("dn_${chanName(c)}"), Field.Ref("over"));
+        { name = brightPass(), cycleRate = 0.0, bindings = List.append(down, kept), out = rgbOf(out(TexChan.R), out(TexChan.G), out(TexChan.B)) }
+
+    /// 1 段縮める面（13 点・重みは Jimenez の 0.5 と 0.125 × 4）。
+    def downSpec(name: String, source: String): ShaderDoc.Spec =
+        { name = name, cycleRate = 0.0, bindings = downBindings(source, false, 1.0, false),
+          out = rgbOf(Field.Ref("dn_r"), Field.Ref("dn_g"), Field.Ref("dn_b")) }
+
+    /// 1 段戻す面: 深い段（wide）を 1-2-1 の 9 点のテントで広げ、同じ大きさの段（sharp）と spread で混ぜる。
+    def upSpec(name: String, sharp: String, wide: String, spread: Float64): ShaderDoc.Spec =
+        let tent = c -> mul(k(1.0 / 16.0), sumOf(tentPoints() |> List.map(pt -> { let (dx, dy, w) = pt; mul(k(w), tapAt(wide, false, 1.0, (dx, dy), c)) })));
+        let mixed = c -> Field.Mix({ a = linear(Field.Tex({ name = sharp, chan = c })), b = tent(c), t = spread });
+        { name = name, cycleRate = 0.0, bindings = Nil, out = rgbOf(mixed(TexChan.R), mixed(TexChan.G), mixed(TexChan.B)) }
+
+    /// 13 点の位置（元のテクセルの数・縮めた 1 画素の真ん中から）。
+    def downPoints(): Vector[(Float64, Float64)] = Vector#{
+        (-2.0, -2.0), (0.0, -2.0), (2.0, -2.0), (-1.0, -1.0), (1.0, -1.0), (-2.0, 0.0), (0.0, 0.0),
+        (2.0, 0.0), (-1.0, 1.0), (1.0, 1.0), (-2.0, 2.0), (0.0, 2.0), (2.0, 2.0)
     }
 
-    def readScene(source: String, toLin: Bool, chan: TexChan): Field =
-        let t = linear(Field.Tex({ name = source, chan = chan }));
+    /// 13 点を 4 点ずつ 5 つの箱に分けた添字と重み（真ん中の箱 0.5・四隅の箱 0.125）。
+    def downBoxes(): List[(Float64, List[Int32])] =
+        (0.5, 3 :: 4 :: 8 :: 9 :: Nil) :: (0.125, 0 :: 1 :: 5 :: 6 :: Nil) :: (0.125, 1 :: 2 :: 6 :: 7 :: Nil)
+            :: (0.125, 5 :: 6 :: 10 :: 11 :: Nil) :: (0.125, 6 :: 7 :: 11 :: 12 :: Nil) :: Nil
+
+    def tentPoints(): List[(Float64, Float64, Float64)] =
+        (-1.0, -1.0, 1.0) :: (0.0, -1.0, 2.0) :: (1.0, -1.0, 1.0) :: (-1.0, 0.0, 2.0) :: (0.0, 0.0, 4.0)
+            :: (1.0, 0.0, 2.0) :: (-1.0, 1.0, 1.0) :: (0.0, 1.0, 2.0) :: (1.0, 1.0, 1.0) :: Nil
+
+    /// 13 点で縮めた色を dn_r・dn_g・dn_b に置く束。karis = 箱ごとに 1 / (1 + 明るさ) を重みに掛けて、1 画素の高い明るさが弾けるのを抑える（Karis の平均）。
+    /// 1 点の r・g・b は同じ式の読みなので、GLSL・WGSL では 1 回の texture にまとまる（ShaderGen が同じ読みを変数へ出す）。
+    def downBindings(source: String, toLin: Bool, reach: Float64, karis: Bool): List[(String, Field)] =
+        let tap = (i: Int32, c: TexChan) -> Field.Ref("dn_t${Int32.toString(i)}${chanName(c)}");
+        let taps = Vector.toList(Vector.mapWithIndex((i, pt) -> rgbChans() |> List.map(c -> ("dn_t${Int32.toString(i)}${chanName(c)}", tapAt(source, toLin, reach, pt, c))), downPoints()))
+            |> List.flatten;
+        let boxes = List.zip(List.range(0, 5), downBoxes());
+        let box = (n: Int32, c: TexChan) -> Field.Ref("dn_b${Int32.toString(n)}${chanName(c)}");
+        let boxAverages = boxes |> List.flatMap(nb -> { let (n, (_, idx)) = nb; rgbChans() |> List.map(c -> ("dn_b${Int32.toString(n)}${chanName(c)}", mul(k(0.25), sumOf(List.map(i -> tap(i, c), idx))))) });
+        let weightOf = (n: Int32, w: Float64) -> if (karis) mul(k(w), Field.Bin({ op = BinOp.Div, a = k(1.0), b = add(k(1.0), PostProcess.luma709(box(n, TexChan.R), box(n, TexChan.G), box(n, TexChan.B))) })) else k(w);
+        let weights = boxes |> List.map(nb -> { let (n, (w, _)) = nb; ("dn_w${Int32.toString(n)}", weightOf(n, w)) });
+        let weight = (n: Int32) -> Field.Ref("dn_w${Int32.toString(n)}");
+        let total = sumOf(List.map(nb -> weight(fst(nb)), boxes));
+        let colors = rgbChans() |> List.map(c -> ("dn_${chanName(c)}", Field.Bin({ op = BinOp.Div, a = sumOf(List.map(nb -> mul(weight(fst(nb)), box(fst(nb), c)), boxes)), b = total })));
+        List.flatten(taps :: boxAverages :: weights :: colors :: Nil)
+
+    /// source を、今の uv から元のテクセルで (dx, dy) × reach だけずらした所で Linear に読む。
+    def tapAt(source: String, toLin: Bool, reach: Float64, at: (Float64, Float64), chan: TexChan): Field =
+        let (dx, dy) = at;
+        let texel = (axis: Axis) -> Field.Bin({ op = BinOp.Div, a = k(reach), b = Field.TexSize({ name = source, axis = axis }) });
+        let t = linear(Field.Shift({ dx = mul(k(dx), texel(Axis.U)), dy = mul(k(dy), texel(Axis.V)), of = Field.Tex({ name = source, chan = chan }) }));
         if (toLin) toLinear(t) else t
 
-    /// 名前の Pass の色をそのまま明るい所にする。線形の view transform の時は場面と同じく線形へ戻して読む。
-    // WhyNot: threshold で切らない — 光る物だけの Pass は光らせたい物しか持たないので、切ると暗い灯りがにじまなくなるだけ。
-    // WhyNot: gain を持たない — 倍率は最後に strength が掛かるので同じ絵になり、8 bit で作り直された環境では gain を掛けた所が 1 で切られる。
-    def passBrightSpec(source: String, toLin: Bool): ShaderDoc.Spec =
-        let chan = c -> readScene(source, toLin, c);
-        { name = "ps_bright", cycleRate = 0.0, bindings = Nil, out = rgbOf(chan(TexChan.R), chan(TexChan.G), chan(TexChan.B)) }
+    def rgbChans(): List[TexChan] = TexChan.R :: TexChan.G :: TexChan.B :: Nil
 
-    def lumaBrightSpec(source: String, toLin: Bool, b: Bloom): ShaderDoc.Spec =
-        let read = readScene(source, toLin);
-        let luma = PostProcess.luma709(read(TexChan.R), read(TexChan.G), read(TexChan.B));
-        let over = Field.Smoothstep({ lo = b#threshold, hi = b#threshold + Float64.max(0.01, b#smoothness), of = luma });
-        let chan = c -> mul(read(c), Field.Ref("over"));
-        { name = "ps_bright", cycleRate = 0.0, bindings = ("over", over) :: Nil, out = rgbOf(chan(TexChan.R), chan(TexChan.G), chan(TexChan.B)) }
+    def chanName(c: TexChan): String = match c {
+        case TexChan.R => "r"
+        case TexChan.G => "g"
+        case TexChan.B => "b"
+        case TexChan.A => "a"
+    }
+
+    def sumOf(xs: List[Field]): Field = match xs {
+        case x :: rest => List.foldLeft(add, x, rest)
+        case Nil       => k(0.0)
+    }
 
     /// 前の Pass を Linear で読んでぼかし、そのまま写す面（ぼかした場面とブルームの 2 段で共用）。
     def blurSpec(aspect: Float64, name: String, src: String, radius: Float64, taps: Int32): ShaderDoc.Spec =
@@ -583,7 +668,7 @@ pub mod PostStack.Internal.Passes {
             case None    => scene(chan)
         };
         let bloomed = (chan: TexChan) -> match f#bloom {
-            case Some(_) => add(sharp(chan), mul(p("ps_bloom"), linear(Field.Tex({ name = bloomPassB(), chan = chan }))))
+            case Some(_) => add(sharp(chan), mul(p("ps_bloom"), linear(Field.Tex({ name = bloomPass(), chan = chan }))))
             case None    => sharp(chan)
         };
         let vignetted = (x: Field) -> match f#vignette {
@@ -718,7 +803,7 @@ pub mod PostStack.Internal.Passes {
         match (f#debugView, f#bloom, focus) {
             case (DebugView.Scene, _, _)       => rgbOf(ref("ps_r"), ref("ps_g"), ref("ps_b"))
             case (DebugView.Bloom, Some(_), _) =>
-                let t = chan -> linear(Field.Tex({ name = bloomPassB(), chan = chan }));
+                let t = chan -> linear(Field.Tex({ name = bloomPass(), chan = chan }));
                 rgbOf(t(TexChan.R), t(TexChan.G), t(TexChan.B))
             case (DebugView.Depth, _, Some(_)) => rgbOf(ref("ps_depth"), ref("ps_depth"), ref("ps_depth"))
             // 3D の描き手が場面の色の代わりに mask の灰色を描いた場面の Pass を、曲線を掛けずに出す。

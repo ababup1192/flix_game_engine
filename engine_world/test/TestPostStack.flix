@@ -50,10 +50,30 @@ mod TestPostStack {
         let b = built(Nil, neutral() |> PostStack.withFxaa(true));
         Assert.assertEq(expected = ("ps_scene" :: "ps_post" :: Nil, "fxaa:ps_post"), (List.map(p -> p#name, b#plan#passes), specNameOf(b#present)))
 
+    /// Medium の明るい所（0.5）から窓の 1 / 256 まで縮める 7 段と、戻す 7 段。
+    def bloomPassNames(): List[String] =
+        "ps_bright" :: List.append(List.range(1, 8) |> List.map(i -> "ps_bloom_down${Int32.toString(i)}"),
+                                   List.range(0, 7) |> List.reverse |> List.map(i -> "ps_bloom_up${Int32.toString(i)}"))
+
     @Test
-    def testBloomAddsBrightAndTwoBlurPasses(): Unit \ Assert =
-        Assert.assertEq(expected = "ps_scene" :: "ps_bright" :: "ps_bloomA" :: "ps_bloomB" :: Nil,
+    def testBloomAddsBrightThenSevenDownAndSevenUpPasses(): Unit \ Assert =
+        Assert.assertEq(expected = "ps_scene" :: bloomPassNames(),
                         passNames(neutral() |> PostStack.withBloom(Some(bloom()))))
+
+    @Test
+    def testLowQualityBloomStopsAtTheSameDeepestLevel(): Unit \ Assert =
+        let plan = built(Nil, neutral() |> PostStack.withBloom(Some(bloom())) |> PostStack.withQuality(PostStack.Quality.Low))#plan;
+        Assert.assertEq(expected = 1.0 / 256.0, Render.targetDescriptorOf(plan, "ps_bloom_down6")#scale)
+
+    @Test
+    def testBrightReadsEachOfTheThirteenPointsOnce(): Unit \ Assert =
+        let glsl = built(Nil, neutral() |> PostStack.withBloom(Some(bloom())))#plan#passes
+            |> List.find(p -> p#name == "ps_bright")
+            |> Option.flatMap(p -> List.head(p#items))
+            |> Option.flatMap(specOf)
+            |> Option.map(ShaderGen.compile)
+            |> Option.getWithDefault("");
+        Assert.assertEq(expected = 13, List.length(String.splitOn({ substr = "texture(uTex" }, glsl)) - 1)
 
     def glowBloom(): PostStack.Bloom = { source = PostStack.BloomSource.Pass({ name = "glow" }) | bloom() }
 
@@ -75,7 +95,7 @@ mod TestPostStack {
 
     @Test
     def testPassSourceKeepsTheSamePassOrder(): Unit \ Assert =
-        Assert.assertEq(expected = "ps_scene" :: "ps_bright" :: "ps_bloomA" :: "ps_bloomB" :: Nil,
+        Assert.assertEq(expected = "ps_scene" :: bloomPassNames(),
                         passNames(neutral() |> PostStack.withBloom(Some(glowBloom()))))
 
     @Test
@@ -471,7 +491,7 @@ mod TestPostStack {
 
     @Test
     def testDistortionAddsOnePassAfterTheScene(): Unit \ Assert =
-        Assert.assertEq(expected = "ps_scene" :: "ps_distort" :: "ps_bright" :: "ps_bloomA" :: "ps_bloomB" :: Nil,
+        Assert.assertEq(expected = "ps_scene" :: "ps_distort" :: bloomPassNames(),
                         passNames(neutral() |> PostStack.withBloom(Some(bloom())) |> PostStack.withDistortion(Some(haze(PostStack.DistortionMask.Full)))))
 
     @Test

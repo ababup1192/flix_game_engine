@@ -20,7 +20,8 @@ pub mod PostStack {
     // ── 効果ごとの欄 ──
 
     /// ブルーム（明るい所をにじませて足す）。threshold = にじみ始める明るさ（1 を超える所が光る所）・smoothness = threshold から
-    /// にじみ切るまでの幅・size = にじみの半径（画面の高さを 1 とした長さ）・strength = 足す強さ・source = 明るい所を取る元（既定 Luminance）。
+    /// にじみ切るまでの幅・size = にじみの広さ（0..0.2。大きいほど縮めた深い段を多く混ぜて遠くまで薄く広がる。0.05 で URP の scatter 0.75 と同じ）・
+    /// strength = 足す強さ・source = 明るい所を取る元（既定 Luminance）。
     pub type alias Bloom = { threshold = Float64, smoothness = Float64, size = Float64, strength = Float64, source = BloomSource }
 
     /// ブルームの明るい所を取る元。Luminance = 場面の明るさを threshold と smoothness で切る・
@@ -87,13 +88,13 @@ pub mod PostStack {
     }
 
     /// 重さと細かさの段。読む点の数と描き先の大きさだけを変え、値の意味は変えない。
-    /// Auto = 画面の区分から（スマホは Low・ほかは Medium。画面なしの描き出しは Medium）。Fixed は読む点の数と縮みを言い切る形。
+    /// Auto = 画面の区分から（スマホは Low・ほかは Medium。画面なしの描き出しは Medium）。Fixed は縮みと読む点の数を言い切る形（bloomScale = 明るい所の縮み・blurTaps = 奥行きのぼかしの点の数）。
     pub enum Quality {
         case Auto
         case Low
         case Medium
         case High
-        case Fixed({ bloomTaps = Int32, bloomScale = Float64, blurTaps = Int32 })
+        case Fixed({ bloomScale = Float64, blurTaps = Int32 })
     }
 
     /// 画面の歪み（Distortion）を掛ける範囲。

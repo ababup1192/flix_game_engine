@@ -39,7 +39,7 @@
       "properties": {
         "threshold": { "type": "number", "minimum": 0, "maximum": 8, "label": "しきい（Threshold）", "description": "にじみ始める明るさ（1 を超える所が光る所）" },
         "smoothness": { "type": "number", "minimum": 0, "maximum": 4, "label": "なめらかさ（Smoothness）", "description": "しきいからにじみ切るまでの明るさの幅" },
-        "size": { "type": "number", "minimum": 0, "maximum": 0.2, "label": "広さ（Size）", "description": "にじみの半径（画面の高さを 1 とした長さ）。Blender の Size とはぼかし方が違う" },
+        "size": { "type": "number", "minimum": 0, "maximum": 0.2, "label": "広さ（Size）", "description": "にじみの広さ。明るい所を 1 / 256 まで半分ずつ縮めて戻す時に、深い段をどれだけ混ぜるか（URP の Scatter と同じ考え方・0.05 で 0.75）。大きいほど遠くまで薄く広がる。Blender の Size とはぼかし方が違う" },
         "strength": { "type": "number", "minimum": 0, "maximum": 2, "label": "強さ（Strength）" },
         "source": {
           "type": "object", "label": "元",

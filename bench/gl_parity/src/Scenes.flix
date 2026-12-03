@@ -92,7 +92,7 @@ mod Scenes {
     /// 太陽の 4 つ（Apple Silicon で sunLit3d 0 px・sunShadow3d 0 px・sunSpotShadow3d 45 px・sunPbr3d 87 px）: 影の縁の画素が地図の奥行きの比べ（Float32 と Float64）で割れるのと、
     /// 球の鏡面の坂の丸め（±3 まで）。太陽の項か影の地図の箱を取り違えると、床の面（数千 px）が丸ごと違い、桁が変わる。
     /// batch の頭の物の tint か emission で描くと板 1 枚で 300 px を超えて列ごとに違い、行を取り違えると板の曲がりが変わって縁の数が桁で増える。
-    /// PostStack の 2 つ（Apple Silicon で postStackLook 2,188 px ±4・postStackDepthBand 547 px ±72）: 前者は tonemap と同じ HDR の補間の丸めの ±1〜4 が
+    /// PostStack の 2 つ（Apple Silicon で postStackLook 11,890 px ±8・postStackDepthBand 547 px ±72）: 前者は tonemap と同じ HDR の補間の丸めの ±1〜8 が
     /// 平らな面とブルームの坂に出る。後者は奥行きの絵の縁（板と床の境・床の奥の端）で、くっきりとぼかした場面の混ぜ方が奥行きの丸めで割れる 1〜2 px の帯。
     /// 奥行きの帯の取り違え（near・range）やブルームの足し忘れは面の全部（数万 px）が違う。
     /// PS1 風の 3 つ（Apple Silicon で psxFloor3d 424 px・psxBox3d 6 px・psxSkin3d 29 px）: 色の丸めは 8 bit の ±1 を段の境目で 1 段（5 ビットで ±8）に
@@ -146,7 +146,8 @@ mod Scenes {
         case "rectBayer"       => Some(0)
         case "tonemap"         => Some(7000)
         case "fxaa"            => Some(300)
-        case "postStackLook"      => Some(3000)
+        // WhyNot: postStackLook を 3,000 px に戻さない — ブルームは 15 段の半精度の Pass を通り、段ごとの補間の丸めが溜まって ±1〜8 が画面の 2 割に出る。
+        case "postStackLook"      => Some(13000)
         case "postStackDepthBand" => Some(800)
         case "postStackCrt"       => Some(110)
         case "lightmapBaked3d" => Some(600)
