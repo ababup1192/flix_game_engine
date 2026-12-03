@@ -106,8 +106,18 @@ const cachedDeclHeader = "# fge-refactor-decls 1"
 
 // loadCachedDecls は decl.tsv を読み、#file の行のハッシュ（中身の sha256 の頭 8 バイト）を今のファイルと比べる。
 func loadCachedDecls(root, stage string) (cachedDecls, error) {
-	path := filepath.Join(root, "build", "refactor", "spans-"+stage+".decl.tsv")
+	rel := filepath.Join("build", "refactor", "spans-"+stage+".decl.tsv")
+	path := filepath.Join(root, rel)
 	info, err := os.Stat(path)
+	if err != nil {
+		// WhyNot: 立てたての worktree で止めない。ここで止まると担当は grep へ戻る。main の索引でも
+		// #file のハッシュを worktree の中身と比べるので、替わったファイルの答えには目印が付く。
+		if main := mainCheckoutOf(root); main != "" {
+			if mi, merr := os.Stat(filepath.Join(main, rel)); merr == nil {
+				path, info, err = filepath.Join(main, rel), mi, nil
+			}
+		}
+	}
 	if err != nil {
 		return cachedDecls{}, fmt.Errorf("索引が無い（%s）。--cached は作りに行かない。作るのは --cached を外して流すか bin/fge refactor index --decls", relTo(root, path))
 	}
@@ -156,6 +166,24 @@ func loadCachedDecls(root, stage string) (cachedDecls, error) {
 	}
 	sort.Strings(d.added)
 	return d, nil
+}
+
+// mainCheckoutOf は root が git の linked worktree の時に main の作業ツリーの根を返す（そうでなければ ""）。
+// .git がファイルで "gitdir: <main>/.git/worktrees/<名前>" を指す形だけを読む（git を起こさない）。
+func mainCheckoutOf(root string) string {
+	b, err := os.ReadFile(filepath.Join(root, ".git"))
+	if err != nil {
+		return ""
+	}
+	gitdir, ok := strings.CutPrefix(strings.TrimSpace(string(b)), "gitdir: ")
+	if !ok {
+		return ""
+	}
+	i := strings.LastIndex(filepath.ToSlash(gitdir), "/.git/worktrees/")
+	if i < 0 {
+		return ""
+	}
+	return filepath.FromSlash(filepath.ToSlash(gitdir)[:i])
 }
 
 // fileHash16 は flixlint の decl.tsv の #file と同じハッシュ（読めなければ ""）。

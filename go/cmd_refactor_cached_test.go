@@ -104,6 +104,26 @@ func TestCachedStopsWithoutIndex(t *testing.T) {
 	}
 }
 
+// 索引の無い worktree では main の作業ツリーの索引を読み、worktree で替わったファイルに目印を付ける。
+func TestCachedFallsBackToMainCheckoutIndex(t *testing.T) {
+	main := cachedRoot(t)
+	wt := t.TempDir()
+	gitdir := filepath.Join(main, ".git", "worktrees", "w")
+	if err := os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: "+gitdir+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(wt, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wt, "src/R.flix"), []byte("// 足した行\n"+cachedSrc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, errOut, code := runCachedLine(wt, "search add --cached")
+	if code != 0 || !strings.Contains(out, "R.add") || !strings.Contains(out, "直したファイル 1") {
+		t.Errorf("code = %d out = %s err = %s", code, out, errOut)
+	}
+}
+
 // search・show・outline のほかは断る。
 func TestCachedRefusesUsages(t *testing.T) {
 	_, errOut, code := runCachedLine(cachedRoot(t), "usages R.add --cached")

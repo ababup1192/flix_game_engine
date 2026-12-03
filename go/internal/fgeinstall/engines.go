@@ -116,8 +116,10 @@ func (e *Env) Install(version string) (InstallResult, error) {
 		e.progressf("[fge engines] %s\n", line)
 	}
 	// WhyNot: ここでワークスペースのフォルダを作らない — dashboard を開いたことの無い人の home に、頼まれていないフォルダが増える。
-	if _, err := SyncWorkspaceFolder(false); err != nil {
+	if synced, err := SyncWorkspaceFolder(false); err != nil {
 		e.progressf("[fge engines] ワークスペースの AGENTS.md を写し直せませんでした: %v\n", err)
+	} else if note := synced.SettingsSkippedNote(); note != "" {
+		e.progressf("[fge engines] %s\n", note)
 	}
 	var skills strings.Builder
 	ReportFollowLatestSkills(&skills, "[fge engines]")

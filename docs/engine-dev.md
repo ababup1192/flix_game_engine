@@ -1,0 +1,151 @@
+毎回要る決まりだけを置く。たまにしか使わない口・手順は各節の案内から docs/ へ（ゲームの値を Doc へ出す流儀は `/doc-design`）。
+
+## 会話ポリシー
+
+日本語で会話してください。途中報告なども含めて、日本語で回答してください。
+
+言葉づかいには 2 つの層があります。混ぜないでください。
+
+**単語は業界の言葉をそのまま使う。** ゲーム業界・ソフトウェア業界で通じる語を優先し、
+カタカナ（和製英語）か英語のまま書く（レイヤー・バージョン・ボタン・オーバーレイ・
+スプライト・`Layer` `Version`）。**和語へ言い換えない。造語も作らない。**
+読み手はエンジニアです。
+
+**説明は平易に。** 難しい数学用語・専門用語に寄りかからず、何が起きるのかを普通の
+言葉で書く（「線形補間する」ではなく「2 つの値の間をなめらかにつなぐ」）。
+
+**独自の比喩で名付けない。** このリポジトリでしか通じない言い回しは、人が読めない
+だけでなく grep で辿れなくなる（同じ物が別の字で書かれ、1 つの字が 4 つの意味を持つ）。
+コミット時に `bin/fge jargon` が**新しく書いた行だけ**を検査して止める。
+言い換え先（と英語）はその WORDS を見る。手動で全量なら `make lint ONLY=jargon`。
+
+## .flix の名前を探す（grep の前に・最初の 1 手から）
+
+`.flix` に grep / rg / `sed -n` を打ちそうになったら、打つ前にこの表の行に置き換える。
+
+| したいこと | 打ちそうになる形 | 代わりに打つ |
+|---|---|---|
+| 名前の一部から宣言を探す | `grep -rn "def foo"` | `bin/fge refactor search <語>` |
+| 関数・型の本文だけを読む | `cat X.flix`・Read（範囲なし）・`sed -n 120,180p X.flix`・`head -n 200 X.flix` | `bin/fge refactor show <Mod.名前>` |
+| ファイルの宣言の一覧（目次）を見る | `cat X.flix`・`grep -n "def " X.flix` | `bin/fge refactor outline <ファイル>` |
+| 直す前に周り（本文・呼び手・呼ぶ先・型）を 1 回で見る | `cat` と `grep` を何度も | `bin/fge refactor context <Mod.名前>`（呼ぶ先の木は `trace`） |
+| 使う所・呼び手を全部（直す所の洗い出し） | `grep -rn "foo("`・`grep -rn "Mod.foo"` | `bin/fge refactor usages <Mod.名前> [--callers]` |
+| record の欄を読む・書く所 | `grep -rn "press ="`・`grep -rn "#press"` | `bin/fge refactor usages --label <欄> [--receiver <型>] [--read\|--write]` |
+| 型を record のパターンで分解している所を欄を問わず全部 | `grep -rn "\| _ } = state"` | `bin/fge refactor usages --receiver <型> --what pattern` |
+| 使われていない pub | （grep では探せない） | `bin/fge refactor usages --unused` |
+| 本文の中の直す行の番号 | `grep -n`・`sed -n 120,180p` | `bin/fge refactor show <Mod.名前> --numbered` |
+| 別の担当が書き換え中で索引を作れない・待てない時に宣言を引く | `grep -rn "def foo"` | `search`・`show`・`outline` に `--cached` |
+
+grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を落とす。grep のままで良いのは文字列・文書（.md）・JSON の値・Makefile と設定だけ。
+
+- **どこで流すか**: engine の .flix は engine 直下で `bin/fge refactor …`。ゲーム・テンプレートの .flix はそのフォルダで流す（`cd <ゲーム> && bin/fge refactor …`。`bin/fge` の無い `templates/*` は `../../bin/fge refactor …`）。
+- **refactor が落ちたら grep へ戻らない**: 出たログ（`build/refactor/*.log`）を読んで直す。java は PATH の物が動かなければ engine の devbox の jdk を自分で使う。
+- **サブエージェントに .flix を読ませる・書かせる時**は、依頼文にこの表を貼り、報告に「refactor で引いた回数と、.flix に grep を使った所とその理由」を書かせる（AGENTS.md を読めと書くだけでは守られなかった）。
+
+詳しい表は `/flix-docs`。
+
+## 名前の付け方（モジュール・関数・変数）
+
+**英語にすれば安全、ではない。** `bless` `carve` のように、英単語でも
+このリポジトリだけの意味を持たせると、初めて読む人にも海外の人にも通じない。
+上の言葉づかいの決まりは、そのまま識別子にも当てはまる。
+
+### 1. 同じ物を指す言葉が業界にあるなら、それを使う
+
+探す順番:
+
+1. **ゲーム業界の語** — `sprite` `tilemap` `viewport` `hitbox` `atlas` `tween`
+2. **ソフトウェア一般の語** — `cache` `buffer` `snapshot` `pipeline` `handler` `registry`
+3. **他のゲームエンジンが同じ物をどう呼んでいるか** — Unity / Unreal / Godot / Bevy。
+   同じ物に別の名前を付けない（このエンジンは Bevy の render-from-World の考え方に
+   そろえているので、迷ったら Bevy の語を見る）
+
+3 つとも当てはまらない物にだけ、説明的な名前を組み立てる（`silhouettePng` のように、
+読んで何をする物か分かる形）。**比喩で名付けない。**
+
+### 2. 動詞は大手の命名規則に合わせる
+
+| 動詞 | 意味 |
+|---|---|
+| `get*` | 取り出すだけ（安い・失敗しない） |
+| `load*` / `fetch*` | 外から取ってくる（遅い・失敗しうる） |
+| `build*` / `make*` / `compute*` | 計算して作る |
+| `is*` / `has*` / `can*` | Bool を返す |
+| `set*` / `with*` | 値を差し替える（`with*` は元を変えず新しい値を返す） |
+| `to*` / `as*` | 型を変える（`to*` は作り直す・`as*` は見方を変えるだけ） |
+
+**1 つの動詞に 2 つの意味を持たせない。** `get` が実は読み込みに行く、のような名前は
+呼ぶ側が値段を読み違える。
+
+### 3. 迷ったときの決め方
+
+その名前を英語で読んだ人に意味が通るか。通らないなら、業界の語をもう一度探す。
+
+### 4. 取り違えは型で止める
+
+外から作らせない値は pub mod の中の非 pub の enum + `pub type alias`（Flix 0.78。書き方は `/flix-docs`）。
+新しく作る型と、直すついでの所から使う。一度に全部は替えない。
+
+## 設計・実装
+
+設計の決まりは題で引く（説明つきの一覧は [docs/engine-workflow.md](engine-workflow.md) の「設計の文書」）: [docs/drawing-floor.md](drawing-floor.md)（絵の下限）・[docs/flix-conventions.md](flix-conventions.md)（Flix の決まり・層を置く物差し）・[docs/error-handling.md](error-handling.md)・[docs/z-bands.md](z-bands.md)・[docs/performance.md](performance.md)・[docs/audio.md](audio.md)・逆引き `make module Q=<語>`（[docs/module-index.md](module-index.md)）・API の型・引数はソースを grep する前に [docs/api-digest.md](api-digest.md)。
+
+複雑で大規模な変更の場合は、いきなり実装をせず、レビュー役を立てて、壁打ちして80~90点以上を目指してください。
+実装はするだけで満足せず、レビュー役に仕様漏れ・リファクタリング余地が無いかを確認してもらいましょう。
+
+エンジン（engine/ 配下）を拡張するときは、**実施前に必ず相談する**。判断軸は汎用性。
+
+## 仕事の配り方（サブエージェント）
+
+**調べ物・広い検索・独立して進む実装はサブエージェントへ渡す**（軽い物は安いモデルで
+足りる）。自分は分解・検証・報告に専念する。試行錯誤の過程を自分の文脈へ流し込むと、
+肝心の判断に使える余地が減る。**渡さない**のはエンジン拡張の相談・リリース・コミットと、
+受け取った結果の検証（緑の主張は自分で 1 回確かめる）。
+
+**worktree を立てたら最初に `make worktree-seed WT=<worktree>`**（worktree の中からなら WT は省ける）。
+flix は `bin/flix`・`bin/fge`・make から流す（`java -jar bin/flix.jar` を直に叩くと Maven へ取りに行く）。
+並行で走らせるときは**同じパッケージを 2 人に触らせない**（型検査は Stop /
+SubagentStop で走り、他人が編集中の赤で止まる）。設定でサブエージェントが使えないときは、
+黙って全部自分でやらず**止まっていることを人へ言う**。
+絵に触る担当には**「画素の差が出たら入れる前に止めて報告」**を依頼文に書く。
+詳しい段取り（依存の張り方・Maven の置き場・片付け）は [docs/engine-workflow.md](engine-workflow.md)。
+
+## コーディングポリシー
+
+コードには **How** / テストコードには **What** / コミットログには **Why** / コードコメントには **WhyNot**
+
+特にコードコメントは WhyNot を重視し、How・What を書かない。実装の由来や旧実装などの歴史背景も書かない。
+
+## 絵と音
+
+**`RawDraw.box` を並べただけの画面は未完成。** 求めるのは 5 性質（面に階調か質感 / 主役が背景から
+分離 / 層が分かれている / 時間が流れている / 形が物として読める）で、**どの画風で満たすかは自由**。
+画風はゲームごとに決め直す（既定は無い。テンプレどうしでもそろえない）。
+図形プリミティブ（RawDraw）は材料。View は完成品の部品で組む。
+
+新しい画面（View）を書く前に [docs/art-ref/visual-dict.md](art-ref/visual-dict.md) の手順を読む（ドット絵の sprite.json は `/pixel-art`。
+部品選びは `docs/art-ref/visual-dict/reference.md` と `unused-parts.md`）。
+下限の全文は [docs/drawing-floor.md](drawing-floor.md)。
+音も絵と同じ強さで意識する（[docs/audio.md](audio.md)）。
+
+## 検証
+
+現状把握は、セッション開始時に自動で流れる `make status` の 1 画面から。
+git log 掘りやテスト回し直しから始めない。
+**テストは絞って速く回す。全量の検証はリリース直前の 1 回だけ。**
+変更が波及したパッケージだけ `make test-<name>`、それ以外は `flix check` で足りる。
+門・`make verify`・測る道具・生成した絵の扱い・新しい仕組みを入れた時の足し方は [docs/engine-verify.md](engine-verify.md)。
+テストの範囲・書き方は `/quality-assurance`、リリース手順は `/release`。
+
+## スキル
+
+作業に入る前に当たるスキルを引く（いつ何を引くかの表は [docs/engine-workflow.md](engine-workflow.md) の「スキル」）。
+
+**View を書き始める前に `docs/art-ref/visual-dict.md` を、ドット絵を打つ前に `/pixel-art` を引いていない場合、その作業は未着手として扱う。**
+
+### スキルを持たないエージェントへ
+
+`/名前` の中身は**ただの markdown**。どのエージェントでも `.claude/skills/<名前>/SKILL.md` を
+直接読めば同じ内容が手に入る。規約の本文は `docs/` とこのファイルに一本化してあり、
+`.claude/rules/*.md` は `make rules` の生成物、`CLAUDE.md` は `@AGENTS.md` と `@docs/engine-dev.md` の 2 行。
+配線の崩れは `make check-docs-sync` が検査する。**規約を直したら本文の方を直す。**

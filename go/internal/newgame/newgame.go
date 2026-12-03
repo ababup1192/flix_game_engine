@@ -269,6 +269,11 @@ func Run(out, errOut *strings.Builder, args []string, asJSON bool, d Deps) int {
 		return exitDone
 	}
 	fmt.Fprintf(out, "[fge new] %s を作りました（engine %s・テンプレート %s）\n", res.Dir, res.Engine, res.Template)
+	if cmdhint.UnderClaudeCode() {
+		for _, line := range cmdhint.NewGameHookNote(res.Name, res.HooksActive) {
+			fmt.Fprintln(out, line)
+		}
+	}
 	fmt.Fprintln(out, "次にやること:")
 	fmt.Fprintf(out, "  fge open %s            このゲームのフォルダで Claude Code を開く\n", res.Name)
 	fmt.Fprintf(out, "  cd %s && %s   動かしてみる（%s で描き出しの確かめ）\n",
@@ -284,6 +289,18 @@ type Result struct {
 	Package  string `json:"package"`
 	Template string `json:"template"`
 	Engine   string `json:"engine"`
+	// HooksActive は作ったゲームの hook がこのセッションで効くか。Claude Code の中から作ると、ワークスペースの
+	// .claude/settings.json に配線があり cwd がその下の時だけ true（hook はパスからゲームの根を探すので効く）。
+	// skills はどちらでも効かない。呼ぶ側の道具・ダッシュボードが開き直しの案内に使う。
+	HooksActive bool `json:"hooksActive"`
+}
+
+func cwdOf(d Deps) string {
+	if d.Getwd == nil {
+		return ""
+	}
+	cwd, _ := d.Getwd()
+	return cwd
 }
 
 func (d Deps) progressf(format string, args ...any) {
@@ -355,7 +372,7 @@ func create(o options, d Deps) (Result, error) {
 	if err := addToWorkspace(fgehome.Game{Name: o.folder, Dir: dir}, d.Progress); err != nil {
 		return Result{}, err
 	}
-	return Result{Name: o.folder, Dir: dir, Package: pkg, Template: template, Engine: inst.Version}, nil
+	return Result{Name: o.folder, Dir: dir, Package: pkg, Template: template, Engine: inst.Version, HooksActive: cmdhint.HooksApplyToNewGame(cwdOf(d))}, nil
 }
 
 // removeHalfMade は作る途中で止まった時に作りかけのフォルダを消す。

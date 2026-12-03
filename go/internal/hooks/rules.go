@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // RulesPath は規約データの置き場（リポジトリのルートからの相対）。
@@ -92,6 +93,34 @@ type ReadGuard struct {
 	MaxLines    int      `json:"maxLines"`
 	CatCommands []string `json:"catCommands"`
 	Message     string   `json:"message"`
+	// ReadCommands は cat のほかに丸ごと画面へ出す道具（head・tail は -n が MaxLines を超える時・less・bat は常に）。
+	ReadCommands []string `json:"readCommands"`
+	// MaxRangeLines は sed -n 'A,Bp' の範囲がこの行数を超えると丸読みと同じとして止める（0 なら見ない）。
+	MaxRangeLines int `json:"maxRangeLines"`
+	// Docs は大きな文書（AGENTS*.md・docs/・agents-pack/guide/）の丸読みを止める設定（無ければ文書は見ない）。
+	Docs *ReadGuardDocs `json:"docs"`
+}
+
+// ReadGuardDocs は文書の丸読みを止める設定。PathMarkers のどれかをパスに含む Suffix の文書が MaxLines 行を超える時に止める。
+type ReadGuardDocs struct {
+	Suffix      string   `json:"suffix"`
+	MaxLines    int      `json:"maxLines"`
+	PathMarkers []string `json:"pathMarkers"`
+	Message     string   `json:"message"`
+}
+
+// matches はそのパスが止める対象の文書か。
+func (d *ReadGuardDocs) matches(path string) bool {
+	if d == nil || d.MaxLines <= 0 || !strings.HasSuffix(path, d.Suffix) {
+		return false
+	}
+	slash := "/" + filepath.ToSlash(path)
+	for _, m := range d.PathMarkers {
+		if strings.Contains(slash, m) {
+			return true
+		}
+	}
+	return false
 }
 
 // Rules はフックが使う規約。すべて JSON から来る。

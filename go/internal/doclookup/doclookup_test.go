@@ -77,7 +77,7 @@ func TestSrcPrintsPathRelativeToTheGame(t *testing.T) {
 	write(t, filepath.Join(game, "src/a/B.flix"), "mod B {\n    pub enum Talk {\n")
 	var out strings.Builder
 	Src(&out, game, "talk")
-	if want := "src/a/B.flix:2: pub enum Talk\n"; out.String() != want {
+	if want := "src/a/B.flix:2: pub enum Talk\n[src] 本文は bin/fge refactor show <Mod.名前>（ファイルを丸読みしない）\n"; out.String() != want {
 		t.Fatalf("%q", out.String())
 	}
 }
