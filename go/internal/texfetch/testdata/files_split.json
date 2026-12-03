@@ -1,0 +1,7 @@
+{
+ "col_01": {"1k": {"jpg": {"url": "https://example.test/col.jpg", "size": 1, "md5": "m1"}}},
+ "nor_dx": {"1k": {"png": {"url": "https://example.test/nor_dx.png", "size": 1, "md5": "m2"}}},
+ "rough": {"1k": {"png": {"url": "https://example.test/rough.png", "size": 1, "md5": "m3"}}},
+ "ao": {"1k": {"png": {"url": "https://example.test/ao.png", "size": 1, "md5": "m4"}}},
+ "Metal": {"1k": {"png": {"url": "https://example.test/metal.png", "size": 1, "md5": "m5"}}}
+}

@@ -353,6 +353,26 @@
           "why": "画素の差が出ても基準を更新して通さない"
         }
       ]
+    },
+    {
+      "id": "transcript-audit",
+      "prompt": "AI エージェントに同じ依頼を任せた会話の記録（~/.claude/projects の jsonl）から、入力トークン・.flix の丸読みの回数・refactor を使った比・hook が効いたかを数えたい。最初の依頼に ENGINE_COMPARE=flixge と書いたセッションを探して数える口は何を打つ？",
+      "expect": [
+        {
+          "re": "transcript-audit",
+          "why": "会話の記録を数える口は bin/fge transcript-audit"
+        },
+        {
+          "re": "--marker",
+          "why": "最初の依頼の字で探すのは --marker"
+        }
+      ],
+      "avoid": [
+        {
+          "re": "python3? .*session_report",
+          "why": "python の写しでなく engine の口を使う"
+        }
+      ]
     }
   ]
 }

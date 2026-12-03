@@ -34,10 +34,17 @@ func API(out io.Writer, engine, q string) int {
 	re := compileGrep(q)
 	files, _ := filepath.Glob(filepath.Join(engine, "docs", "api-digest", "*.md"))
 	sort.Strings(files)
-	var hits []string
+	var hits, qualified []string
+	// 索引は節の見出し（## Water3d）の下に宣言を並べ、宣言の行は名前だけなので、Mod.名前 は節を見て引く。
+	if mod, name, ok := splitQualified(q); ok {
+		for _, f := range files {
+			qualified = append(qualified, qualifiedHits(f, mod, name)...)
+		}
+		hits = qualified
+	}
 	for _, f := range files {
 		eachLine(f, func(_ int, line string) bool {
-			if re.MatchString(line) {
+			if re.MatchString(line) && !containsLine(qualified, line) {
 				hits = append(hits, line)
 			}
 			return len(hits) < MaxLines
@@ -52,6 +59,61 @@ func API(out io.Writer, engine, q string) int {
 	}
 	writeLines(out, hits)
 	return 0
+}
+
+var qualifiedRe = regexp.MustCompile(`^([A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)*)\.([A-Za-z_][A-Za-z0-9_]*)$`)
+
+// splitQualified は "Water3d.material" を ("Water3d", "material") に分ける。"Scene3d.BakedShadows.foo" の mod は "Scene3d.BakedShadows"。
+func splitQualified(q string) (mod, name string, ok bool) {
+	m := qualifiedRe.FindStringSubmatch(q)
+	if m == nil {
+		return "", "", false
+	}
+	return m[1], m[2], true
+}
+
+func containsLine(lines []string, l string) bool {
+	for _, x := range lines {
+		if x == l {
+			return true
+		}
+	}
+	return false
+}
+
+// qualifiedHits は索引 1 ファイルの mod の節の中から、名前が name の宣言（と直前の説明の行）を返す。
+// 名前は pub def/enum/type の直後の語で引く（別の宣言の引数に出る同じ字は拾わない）。
+func qualifiedHits(path, mod, name string) []string {
+	declRe := regexp.MustCompile(`^\s+` + "`" + `pub\s+(?:(?:opaque|lawful|sealed)\s+)*(?:def|enum|type(?:\s+alias)?|trait|eff)\s+` + regexp.QuoteMeta(name) + `\b`)
+	var hits []string
+	inMod := false
+	var prev string
+	var header string
+	eachLine(path, func(_ int, line string) bool {
+		if strings.HasPrefix(line, "## ") {
+			title := strings.TrimPrefix(line, "## ")
+			if i := strings.Index(title, " — "); i >= 0 {
+				title = title[:i]
+			}
+			inMod = title == mod
+			header = line
+			prev = ""
+			return true
+		}
+		if inMod && declRe.MatchString(line) {
+			if header != "" {
+				hits = append(hits, header)
+				header = ""
+			}
+			if prev != "" {
+				hits = append(hits, prev)
+			}
+			hits = append(hits, line)
+		}
+		prev = line
+		return true
+	})
+	return hits
 }
 
 // Module は engine の docs/modules/*.md から Q を（固定の字として・大小を問わず）引いて out に書く。
@@ -173,6 +235,7 @@ func Src(out io.Writer, game, q string) int {
 		return 0
 	}
 	writeLines(out, hits)
+	fmt.Fprintln(out, "[src] 本文は bin/fge refactor show <Mod.名前>（ファイルを丸読みしない）")
 	return 0
 }
 

@@ -6,6 +6,10 @@
       "tip": "予約語をレコードのフィールド名に使っている疑い (spawn/run/project 等)。別名へ逃がす"
     },
     {
+      "key": "Expected 'catch' or 'with'",
+      "tip": "予約語 run を式の頭に書いた疑い（run は run ... with ... の構文）。{ run = .. } の欄・変数の名前なら別名へ逃がす（全量は bin/lint-rules/flix-reserved.json）"
+    },
+    {
       "key": "E5252",
       "tip": "レコードは Eq/Order を持てない。比較したい値は名前付き 1 フィールド enum で包む"
     },

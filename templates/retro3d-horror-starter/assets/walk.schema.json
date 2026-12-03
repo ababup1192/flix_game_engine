@@ -1,215 +1,119 @@
 {
-  "//": "walk.kind.json の形の宣言（Studio の sections 方言）。規則はコード側。",
-  "version": 1,
+  "//": "生成物: walk の欄の宣言（DocSpec.make）から DocSpec.writeSchemas が書く。手で直さない",
   "sections": {
-    "speed": {
-      "kind": "field",
-      "type": "float",
-      "label": "前へ歩く速さ（m/秒）",
-      "order": 1,
-      "min": 0.3,
-      "max": 4,
-      "default": 1.3
-    },
     "backSpeed": {
+      "default": 0.8,
       "kind": "field",
-      "type": "float",
       "label": "後ろへ下がる速さ（m/秒）",
-      "order": 2,
-      "min": 0.2,
       "max": 3,
-      "default": 0.8
-    },
-    "dashSpeed": {
-      "kind": "field",
-      "type": "float",
-      "label": "走る速さ（m/秒・前へ進む間だけ）",
-      "order": 3,
-      "min": 0.5,
-      "max": 6,
-      "default": 2.4
-    },
-    "dashStride": {
-      "kind": "field",
-      "type": "float",
-      "label": "走る時の 1 歩の長さ（m・足音の間隔）",
-      "order": 4,
-      "min": 0.3,
-      "max": 2,
-      "default": 0.9
-    },
-    "turnDegPerSec": {
-      "kind": "field",
-      "type": "float",
-      "label": "キーで向きを変える速さ（度/秒）",
-      "order": 5,
-      "min": 20,
-      "max": 240,
-      "default": 80
-    },
-    "mouseDegPerPx": {
-      "kind": "field",
-      "type": "float",
-      "label": "マウス 1 px で回る角（度）",
-      "order": 6,
-      "min": 0.02,
-      "max": 1,
-      "default": 0.15
-    },
-    "pitchDegPerSec": {
-      "kind": "field",
-      "type": "float",
-      "label": "キーで見上げ見下ろす速さ（度/秒）",
-      "order": 7,
-      "min": 10,
-      "max": 240,
-      "default": 60
-    },
-    "pitchLimitDeg": {
-      "kind": "field",
-      "type": "float",
-      "label": "見上げ見下ろしの限り（度）",
-      "order": 8,
-      "min": 10,
-      "max": 85,
-      "default": 60
-    },
-    "eyeHeight": {
-      "kind": "field",
-      "type": "float",
-      "label": "目の高さ（m）",
-      "order": 9,
-      "min": 1.0,
-      "max": 1.8,
-      "default": 1.5
-    },
-    "radius": {
-      "kind": "field",
-      "type": "float",
-      "label": "体の半径（m）",
-      "order": 10,
-      "min": 0.1,
-      "max": 0.5,
-      "default": 0.25
-    },
-    "height": {
-      "kind": "field",
-      "type": "float",
-      "label": "体の高さ（m）",
-      "order": 11,
-      "min": 1.0,
-      "max": 1.9,
-      "default": 1.6
+      "min": 0.2,
+      "order": 2,
+      "type": "float"
     },
     "bob": {
+      "default": 0.025,
       "kind": "field",
-      "type": "float",
       "label": "歩く時の頭の上下（m）",
-      "order": 12,
-      "min": 0,
       "max": 0.1,
-      "default": 0.025
-    },
-    "stride": {
-      "kind": "field",
-      "type": "float",
-      "label": "1 歩の長さ（m）",
-      "order": 13,
-      "min": 0.3,
-      "max": 1.5,
-      "default": 0.7
-    },
-    "signReach": {
-      "kind": "field",
-      "type": "float",
-      "label": "廊下から部屋の名前を出すプレートまでの距離（m）",
-      "order": 14,
-      "min": 0.5,
-      "max": 10,
-      "default": 4.0
+      "min": 0,
+      "order": 12,
+      "type": "float"
     },
     "captionAngleDeg": {
+      "default": 35,
       "kind": "field",
-      "type": "float",
       "label": "視線の正面から何度以内のプレートを見ていることにするか",
-      "order": 15,
-      "min": 5,
       "max": 90,
-      "default": 35
+      "min": 5,
+      "order": 15,
+      "type": "float"
     },
     "captionDelay": {
+      "default": 0.25,
       "kind": "field",
-      "type": "float",
       "label": "字幕を替えるまでの間（秒）",
-      "order": 16,
-      "min": 0,
       "max": 2,
-      "default": 0.25
+      "min": 0,
+      "order": 16,
+      "type": "float"
     },
     "captionFade": {
+      "default": 0.3,
       "kind": "field",
-      "type": "float",
       "label": "字幕が出る・消える秒",
-      "order": 17,
-      "min": 0.05,
       "max": 2,
-      "default": 0.3
-    },
-    "captionSize": {
-      "kind": "field",
-      "type": "float",
-      "label": "字幕の字の大きさ（px）",
-      "order": 18,
-      "min": 10,
-      "max": 40,
-      "default": 20
+      "min": 0.05,
+      "order": 17,
+      "type": "float"
     },
     "captionOn": {
+      "default": false,
       "kind": "field",
-      "type": "bool",
       "label": "部屋の名前の字幕を出す",
       "order": 19,
-      "default": false
+      "type": "bool"
     },
-    "quitPrompt": {
+    "captionSize": {
+      "default": 20,
       "kind": "field",
-      "type": "string",
-      "label": "終了の確認の文言",
-      "order": 20,
-      "default": "やめますか  Enter: はい / Esc: いいえ"
+      "label": "字幕の字の大きさ（px）",
+      "max": 40,
+      "min": 10,
+      "order": 18,
+      "type": "float"
     },
-    "hintWait": {
+    "dashSpeed": {
+      "default": 2.4,
       "kind": "field",
-      "type": "float",
-      "label": "何も操作しないで操作方法を出すまでの秒",
-      "group": "操作方法の表示",
-      "order": 21,
-      "min": 1,
-      "max": 30,
-      "default": 7.0
+      "label": "走る速さ（m/秒・前へ進む間だけ）",
+      "max": 6,
+      "min": 0.5,
+      "order": 3,
+      "type": "float"
     },
-    "hintFade": {
+    "dashStride": {
+      "default": 0.9,
       "kind": "field",
-      "type": "float",
-      "label": "操作方法が出る・消える秒",
-      "group": "操作方法の表示",
-      "order": 22,
-      "min": 0.05,
+      "label": "走る時の 1 歩の長さ（m・足音の間隔）",
       "max": 2,
-      "default": 0.4
+      "min": 0.3,
+      "order": 4,
+      "type": "float"
+    },
+    "eyeHeight": {
+      "default": 1.5,
+      "kind": "field",
+      "label": "目の高さ（m）",
+      "max": 1.8,
+      "min": 1,
+      "order": 9,
+      "type": "float"
+    },
+    "height": {
+      "default": 1.6,
+      "kind": "field",
+      "label": "体の高さ（m）",
+      "max": 1.9,
+      "min": 1,
+      "order": 11,
+      "type": "float"
     },
     "hintAlpha": {
-      "kind": "field",
-      "type": "float",
-      "label": "操作方法の濃さ",
+      "default": 0.8,
       "group": "操作方法の表示",
-      "order": 23,
-      "min": 0,
+      "kind": "field",
+      "label": "操作方法の濃さ",
       "max": 1,
-      "default": 0.8
+      "min": 0,
+      "order": 23,
+      "type": "float"
     },
     "hintCorner": {
+      "default": "BottomLeft",
+      "group": "操作方法の表示",
       "kind": "field",
+      "label": "操作方法を置く隅",
+      "order": 24,
       "type": {
         "enum": [
           "TopLeft",
@@ -217,30 +121,133 @@
           "BottomLeft",
           "BottomRight"
         ]
-      },
-      "label": "操作方法を置く隅",
+      }
+    },
+    "hintFade": {
+      "default": 0.4,
       "group": "操作方法の表示",
-      "order": 24,
-      "default": "BottomLeft"
+      "kind": "field",
+      "label": "操作方法が出る・消える秒",
+      "max": 2,
+      "min": 0.05,
+      "order": 22,
+      "type": "float"
     },
     "hintMargin": {
-      "kind": "field",
-      "type": "float",
-      "label": "画面の縁からの間（px）",
+      "default": 6,
       "group": "操作方法の表示",
-      "order": 25,
-      "min": 0,
+      "kind": "field",
+      "label": "画面の縁からの間（px）",
       "max": 40,
-      "default": 6.0
+      "min": 0,
+      "order": 25,
+      "type": "float"
     },
     "hintTouchLines": {
+      "default": [
+        "移動・向き　十字キー",
+        "走る　「走る」を押したまま",
+        "調べる　「調べる」",
+        "持ち物　「持ち物」",
+        "地図　「地図」"
+      ],
+      "group": "操作方法の表示",
       "kind": "field",
+      "label": "スマホで出す行（仮想パッドの説明）",
+      "order": 26,
       "type": {
         "list": "text"
-      },
-      "label": "スマホで出す行（仮想パッドの説明）",
+      }
+    },
+    "hintWait": {
+      "default": 7,
       "group": "操作方法の表示",
-      "order": 26
+      "kind": "field",
+      "label": "何も操作しないで操作方法を出すまでの秒",
+      "max": 30,
+      "min": 1,
+      "order": 21,
+      "type": "float"
+    },
+    "mouseDegPerPx": {
+      "default": 0.15,
+      "kind": "field",
+      "label": "マウス 1 px で回る角（度）",
+      "max": 1,
+      "min": 0.02,
+      "order": 6,
+      "type": "float"
+    },
+    "pitchDegPerSec": {
+      "default": 60,
+      "kind": "field",
+      "label": "キーで見上げ見下ろす速さ（度/秒）",
+      "max": 240,
+      "min": 10,
+      "order": 7,
+      "type": "float"
+    },
+    "pitchLimitDeg": {
+      "default": 60,
+      "kind": "field",
+      "label": "見上げ見下ろしの限り（度）",
+      "max": 85,
+      "min": 10,
+      "order": 8,
+      "type": "float"
+    },
+    "quitPrompt": {
+      "default": "やめますか  Enter: はい / Esc: いいえ",
+      "kind": "field",
+      "label": "終了の確認の文言",
+      "order": 20,
+      "type": "text"
+    },
+    "radius": {
+      "default": 0.25,
+      "kind": "field",
+      "label": "体の半径（m）",
+      "max": 0.5,
+      "min": 0.1,
+      "order": 10,
+      "type": "float"
+    },
+    "signReach": {
+      "default": 4,
+      "kind": "field",
+      "label": "廊下から部屋の名前を出すプレートまでの距離（m）",
+      "max": 10,
+      "min": 0.5,
+      "order": 14,
+      "type": "float"
+    },
+    "speed": {
+      "default": 1.3,
+      "kind": "field",
+      "label": "前へ歩く速さ（m/秒）",
+      "max": 4,
+      "min": 0.3,
+      "order": 1,
+      "type": "float"
+    },
+    "stride": {
+      "default": 0.7,
+      "kind": "field",
+      "label": "1 歩の長さ（m）",
+      "max": 1.5,
+      "min": 0.3,
+      "order": 13,
+      "type": "float"
+    },
+    "turnDegPerSec": {
+      "default": 80,
+      "kind": "field",
+      "label": "キーで向きを変える速さ（度/秒）",
+      "max": 240,
+      "min": 20,
+      "order": 5,
+      "type": "float"
     }
-  }
+  },
+  "version": 1
 }

@@ -1,0 +1,2 @@
+# 予約語を record の欄に使った誤りに、予約語と言い直した処方箋を足す。
+bin/fge explain-error --status 1 --log .test-logs/check.log < testdata/lint/explain-error/reserved-word-field/input.log

@@ -1,22 +1,13 @@
-// JSON 橋渡しのテスト（1 Doc につき最大 3 本まで。同型の重複は書かない）。
+// Doc の読み方のテスト。DocSpec の Doc（walk・sound・look）は checkFiles の 1 本だけ、まだ宣言へ移していない Doc（keys・cast・items）は
+// JSON 橋渡しを 1 Doc につき最大 3 本まで（同型の重複は書かない）。
 mod TestDocs {
 
-    use fge::GameEngine
+    use fge::{DocSpec, GameEngine}
 
+    /// DocSpec で宣言した Doc は、出した Doc が言わずに読めて schema が spec と同じこと。この 1 本に 1 行ずつ足す（Doc ごとの橋渡しは書かない）。
     @Test
-    def testWalkBrokenJsonFallsBackToDefaults(): Unit \ Assert =
-        // 読めない JSON は None（起動の読み込み WalkDoc.load はそこで既定へ落ちる。ゲームは必ず起動する）。
-        Assert.assertEq(expected = None, WalkDoc.fromJson("{ broken") |> Option.map(doc -> WalkDoc.rec(doc)#speed))
-
-    @Test
-    def testWalkOverridesOneField(): Unit \ Assert =
-        Assert.assertEq(expected = Some(0.9), WalkDoc.fromJson("{\"version\":1, \"speed\": 0.9}") |> Option.map(doc -> WalkDoc.rec(doc)#speed))
-
-    @Test
-    def testLookKeepsDefaultsOfAMissingRecordField(): Unit \ Assert =
-        // 懐中電灯の 1 欄だけ書いた Doc は、書いていない欄（届く距離）を既定のまま持つ。
-        Assert.assertEq(expected = Some((3.0, LookDoc.rec(LookDoc.defaults())#flashlight#range)),
-            LookDoc.fromJson("{\"flashlight\": {\"intensity\": 3.0}}") |> Option.map(d -> (LookDoc.rec(d)#flashlight#intensity, LookDoc.rec(d)#flashlight#range)))
+    def testShippedDocsMatchTheirSpec(): Unit \ {Assert, Fs.FileRead} =
+        Assert.assertEq(expected = Nil, DocSpec.checkFiles(DocSchemas.files()))
 
     @Test
     def testKeysBrokenFallsBack(): Unit \ Assert =

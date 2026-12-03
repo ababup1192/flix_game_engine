@@ -2349,7 +2349,7 @@ mod Scenes {
         let tex = bumpTexture();
         let settings = { normalTexture = Texture3d.name(tex), shallowColor = { r = 0.10, g = 0.32, b = 0.38 }, deepColor = { r = 0.02, g = 0.08, b = 0.16 },
                          roughness = 0.07, foamWidth = 0.0, flowA = { strength = 0.2 | Water3d.defaults()#flowA }, flowB = { strength = 0.1 | Water3d.defaults()#flowB },
-                         waves = Some({ direction = { x = 0.3, y = -1.0 } | Scene3d.waves(9.0, 0.45) }), crestFoam = 0.9, crestStart = 0.3 | Water3d.defaults() };
+                         waves = { direction = { x = 0.3, y = -1.0 } | Scene3d.waves(9.0, 0.45) }, crestFoam = 0.9, crestStart = 0.3 | Water3d.defaults() };
         let sea = Scene3d.meshInstance(seaGrid(60), Mat4.identity()) |> Scene3d.withMaterial(Water3d.material(settings));
         let base = wavesScene(time, 1.0, size);
         { instances = sea :: Nil | base }

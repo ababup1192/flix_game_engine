@@ -32,6 +32,16 @@ type rulesFile struct {
 	TriggerSuffix    *string   `json:"triggerSuffix"`
 	ClauseSep        *string   `json:"clauseSep"`
 	FollowCommand    *string   `json:"followLatestCommandPattern"`
+	SizeLimits       *Limits   `json:"sizeLimits"`
+}
+
+// Limits は文書の大きさの上限（バイト。0 か無ければ検査しない）。
+//
+// WhyNot: 「短く保つ」と文で書くだけでは、行が足され続けて元の大きさへ戻るため、--check-manifest で止める。
+type Limits struct {
+	CoreBytes     int `json:"coreBytes"`     // agents-pack/AGENTS.core.md（核）
+	GuideBytes    int `json:"guideBytes"`    // agents-pack/guide/ の 1 ファイル
+	AgentsMdBytes int `json:"agentsMdBytes"` // 全テンプレートの AGENTS.md（既定の形）
 }
 
 // Rules は配る側が使う規約。すべて JSON から来る。
@@ -56,6 +66,8 @@ type Rules struct {
 	ClauseSep string
 	// FollowCommand は版によらないスキルの中のコマンドを拾う形（丸括弧 2 組: 打ち方と名前。nil なら検査しない）。
 	FollowCommand *regexp.Regexp
+	// Limits は文書の大きさの上限（nil なら検査しない）。
+	Limits *Limits
 }
 
 // LoadRules は規約データを読む。
@@ -152,6 +164,7 @@ func LoadRules(root string) (*Rules, error) {
 		TriggerSuffix:  *f.TriggerSuffix,
 		ClauseSep:      derefOr(f.ClauseSep),
 		FollowCommand:  follow,
+		Limits:         f.SizeLimits,
 	}, nil
 }
 

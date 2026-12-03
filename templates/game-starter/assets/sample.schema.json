@@ -1,22 +1,22 @@
 {
-  "//": "sample.kind.json の形の宣言（Studio の sections 方言）。数値の初期値だけ Doc に置き、規則はコード側。",
-  "version": 1,
+  "//": "生成物: sample の欄の宣言（DocSpec.make）から DocSpec.writeSchemas が書く。手で直さない",
   "sections": {
-    "speed": {
-      "kind": "field",
-      "type": "float",
-      "label": "主人公の速さ（px/秒）",
-      "order": 1,
-      "min": 10,
-      "max": 600,
-      "default": 120
-    },
     "quitPrompt": {
+      "default": "Quit?  Enter: yes  /  Esc: no",
       "kind": "field",
-      "type": "string",
       "label": "終了の確認の文言（Esc・閉じるボタンで出る窓）",
       "order": 2,
-      "default": "Quit?  Enter: yes  /  Esc: no"
+      "type": "text"
+    },
+    "speed": {
+      "default": 120,
+      "kind": "field",
+      "label": "主人公の速さ（px/秒）",
+      "max": 600,
+      "min": 10,
+      "order": 1,
+      "type": "float"
     }
-  }
+  },
+  "version": 1
 }

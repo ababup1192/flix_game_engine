@@ -9,14 +9,18 @@ description: "まだコードに繋がっていない Doc(JSON) を loader（def
 
 ## 手順
 
+0. **新しい Doc は `DocSpec` で書く**: `DocSpec.make("名前", List#{ DocField.float("鍵", r -> r#鍵, (v, r) -> { 鍵 = v | r }) |> DocField.range(..) |> DocField.label(".."), .. })`
+   を 1 欄 1 行。読む・schema・既定値・範囲が 1 か所になり、`<種類>.schema.json` は手で書かず
+   `bin/fge task doc-schema`（`DocSchemas.write`）が書き、テストは `DocSchemas.files()` に 1 行足すだけ（下の 4 は書かない）。
+   手本は `DocSchemas.flix`・`ThemeDoc.flix`（入れ子は `DocField.record`）。キーの列や行の表など `DocField` に無い形の Doc だけ、次の手書きの loader。
 1. 既存の Doc loader を1つ読んで、パターンを確認する
    （`fromJson` 系の変換、`defaults`（既定値はコード側）、fail-open —
    壊れた入力で落とさず既定値へ落とす）。
 2. 同じ形で新しい loader を書く。`<種類>.schema.json` が無ければ書き、
    `project.json` の `editor.resources[]` に宣言する。
    Doc 本体には必ず `version` を入れる（無いと `bin/fge doc-shape` が止める）。
-   schema は Studio の **sections 方言**で書く（engine リポの `docs/doc-conventions.md`
-   「スキーマの書き方」。語彙リファレンス形式では凍結中のエディタのフォームが読めない）。
+   schema は **sections 方言**で書く（engine リポの `docs/doc-conventions.md`
+   「スキーマの書き方」）。
 3. Doc を `Res`（`<ゲーム>/src/Res.flix`）の欄にし、`with*` を足す。保存即反映は `Controls.docTable` に
    `Resources.reloadRow(id, path, reload, settle)` の行を 1 つ足す（World に収め直す物が無ければ settle は `(_, w) -> w`）。
    Doc を World の欄に置かない（`bin/fge record-wrap` の world-resource が止める）。既存の行をお手本にする。

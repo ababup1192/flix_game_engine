@@ -353,7 +353,7 @@ pub mod LwjglLayer {
         let hidden = env#hidden;
         // 音を消して起動するか（計測や見回りで隠し窓を流す時）。音の処理は動かしたまま、全体の音量だけ 0 に止める。
         let muted = env#muted;
-        let frameStats = if (env#frameStats) Some(RenderFrameStats.fresh()) else None;
+        let frameStats = if (env#frameStats or env#fpsEverySecond) Some(RenderFrameStats.fresh(env#frameStats, env#fpsEverySecond)) else None;
         announceFixedDt(env#fixedDt, config#maxDeltaTime);
         if (hidden) {
             GLFW.glfwWindowHint(GLFW.GLFW_VISIBLE, GL11.GL_FALSE);

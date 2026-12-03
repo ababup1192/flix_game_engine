@@ -124,6 +124,10 @@ seed clone engine_full/artifact/package.fpkg
 seed clone build/fpkg-store
 # WhyNot: gl-capture の基準の絵は clone — make gl-capture-check が足りない絵を書き足す。無いと基準と違うコマを画素で比べられず、字のふちの数画素でも止まる。
 seed clone build/gl-capture/baseline
+# WhyNot: refactor の宣言の索引は decl.tsv だけ clone — 無いと立てたての worktree で `refactor search/show/outline --cached` が
+# 何も引けず grep へ戻る。decl.tsv はファイルごとの中身のハッシュを持ち、worktree で替わったファイルの答えには目印が付くので
+# main の物を写しても黙って古い答えにはならない。spans・key は写さない（--cached を外した回は worktree の中身で作り直させる）。
+seed clone build/refactor/spans-resolved.decl.tsv
 # WhyNot: engine_full.fpkg は symlink — 作業コピーでは誰も書かない（check-docs-sync が有無を見るだけ）。
 seed symlink engine_full/artifact/engine_full.fpkg
 

@@ -77,6 +77,9 @@ schema が engine の `docs/*.schema.json` にあり、ゲームが schema を�
 
 ## 5. 作ったあとの確認
 
+新しい Doc は欄を 1 か所に宣言する（`DocSpec.make` + `DocField.*` を 1 欄 1 行・入れ子は `DocField.record`）。schema は spec から書き（`bin/fge task doc-schema`）、
+テストは `DocSchemas.files()` に 1 行足すだけ。`JsonCodec.*Or` を並べる古い書き方は forbid の `doc-by-hand-or-codec` が知らせる。
+
 - [ ] エディタで開いてフォームが出るか（出なければ方言の書き間違い）
 - [ ] タブが 8 枚以下・1 タブ 15 個以下か
 - [ ] 「スキーマが "x" を宣言していません」が出ていないか（宣言し忘れ）

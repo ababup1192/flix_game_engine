@@ -1510,6 +1510,7 @@ sync-root-src-missing: ### | ルート src/ の足りない symlink だけを張
 # ここでのコンパイルが止める。symlink なので、ソースを直したら張り直さずにそのまま組める
 # (.flix を足した・消した・改名したときだけ張り直す。make test は毎回張り直す)。
 # .layers/templates は engine_tools のテストが ../templates/ のフォントを読むための道。
+# .layers/docs は engine_world のテストが ../docs/water.schema.json（生成物）を spec と照らすための道。
 .PHONY: sync-layers
 sync-layers: gl-jar ## | render_gl / engine_world / engine_tools の検査用の作業場（.layers/）を張り直す
 	@for pkg in $(LAYER_PKGS); do \
@@ -1524,6 +1525,7 @@ sync-layers: gl-jar ## | render_gl / engine_world / engine_tools の検査用の
 		done; \
 	done; \
 	ln -sfn ../templates "$(LAYER_ROOT)/templates"; \
+	ln -sfn ../docs "$(LAYER_ROOT)/docs"; \
 	find $(LAYER_ROOT) -type l | awk 'END { print "[sync-layers] " NR " symlink(s)" }'
 
 # agents-pack をゲームに配る。配布物一覧の source of truth は agents-pack/manifest.json で、
@@ -1577,7 +1579,8 @@ DOCS_SYNC_NAMES := claude-import rules px-ops check-codes skill-table core-skill
 DOCS_SYNC_DESC_claude-import = CLAUDE.md が AGENTS.md を import しているか
 DOCS_SYNC_SH_claude-import = \
 	if [ ! -f CLAUDE.md ] || [ ! -f AGENTS.md ]; then echo "[check-docs-sync] CLAUDE.md か AGENTS.md が見つかりません"; exit 1; fi; \
-	grep -q '^@AGENTS.md' CLAUDE.md || { echo "[check-docs-sync] NG: CLAUDE.md は @AGENTS.md の 1 行にしてください（本文の二重管理を避ける）"; exit 1; }
+	grep -q '^@AGENTS.md' CLAUDE.md || { echo "[check-docs-sync] NG: CLAUDE.md は @AGENTS.md の 1 行にしてください（本文の二重管理を避ける）"; exit 1; }; \
+	grep -q '^@docs/engine-dev.md' CLAUDE.md || { echo "[check-docs-sync] NG: CLAUDE.md は @docs/engine-dev.md も import してください（engine の会話に engine を直す決まりが入らなくなります）"; exit 1; }
 
 DOCS_SYNC_DESC_rules = .claude/rules が docs/ と一致しているか
 DOCS_SYNC_SH_rules = bin/fge gen-rules --check
@@ -1588,18 +1591,18 @@ DOCS_SYNC_SH_px-ops = ok=1; bin/fge px ops --check || ok=0; bin/fge px schema --
 DOCS_SYNC_DESC_check-codes = docs/check-codes.md が検査の code の表と一致しているか
 DOCS_SYNC_SH_check-codes = bin/fge check codes --check
 
-DOCS_SYNC_DESC_skill-table = AGENTS.md のスキル表が実在する skill を指しているか
+DOCS_SYNC_DESC_skill-table = AGENTS.md・docs/engine-dev.md・docs/engine-workflow.md のスキル表が実在する skill を指しているか
 DOCS_SYNC_SH_skill-table = ok=1; \
-	for s in $$(grep -o '`/[a-z][a-z-]*`' AGENTS.md | tr -d '`/' | sort -u); do \
+	for s in $$(grep -oh '`/[a-z][a-z-]*`' AGENTS.md docs/engine-dev.md docs/engine-workflow.md | tr -d '`/' | sort -u); do \
 	  if [ ! -f ".claude/skills/$$s/SKILL.md" ]; then \
-	    echo "[check-docs-sync] NG: AGENTS.md が /$$s を指していますが .claude/skills/$$s/SKILL.md がありません"; ok=0; \
+	    echo "[check-docs-sync] NG: AGENTS.md・docs/engine-dev.md・docs/engine-workflow.md が /$$s を指していますが .claude/skills/$$s/SKILL.md がありません"; ok=0; \
 	  fi; \
 	done; [ $$ok = 1 ]
 
 DOCS_SYNC_DESC_core-skills = AGENTS.core.md のスキル参照が agents-pack/skills に実在するか
 DOCS_SYNC_SH_core-skills = ok=1; \
-	for s in $$(grep -o '`/[a-z][a-z-]*`' agents-pack/AGENTS.core.md | tr -d '`/' | sort -u) \
-	         $$(grep -o '\.claude/skills/[a-z][a-z-]*' agents-pack/AGENTS.core.md | sed 's|.*/||' | sort -u); do \
+	for s in $$(grep -oh '`/[a-z][a-z-]*`' agents-pack/AGENTS.core.md agents-pack/guide/*.md | tr -d '`/' | sort -u) \
+	         $$(grep -oh '\.claude/skills/[a-z][a-z-]*' agents-pack/AGENTS.core.md agents-pack/guide/*.md | sed 's|.*/||' | sort -u); do \
 	  if [ ! -f "agents-pack/skills/$$s/SKILL.md" ]; then \
 	    echo "[check-docs-sync] NG: AGENTS.core.md が $$s を指していますが agents-pack/skills/$$s/SKILL.md がありません（ゲームに配られるのは agents-pack/skills だけ）"; ok=0; \
 	  fi; \
@@ -1671,10 +1674,10 @@ DOCS_SYNC_SH_api-index = bin/fge check-api-index
 DOCS_SYNC_DESC_api-digest = docs/api-digest.md が作り直しても差分ゼロか
 DOCS_SYNC_SH_api-digest = bin/fge api-digest --check
 
-DOCS_SYNC_DESC_docs-links = AGENTS.md から docs/ への導線があるか
+DOCS_SYNC_DESC_docs-links = docs/engine-dev.md（engine を直す人の入口）から docs/ への導線があるか
 DOCS_SYNC_SH_docs-links = ok=1; \
 	for kw in docs/audio.md docs/module-index.md docs/drawing-floor.md docs/flix-conventions.md docs/z-bands.md docs/performance.md; do \
-	  if ! grep -q "$$kw" AGENTS.md; then echo "[check-docs-sync] NG: AGENTS.md に $$kw への導線がありません"; ok=0; fi; \
+	  if ! grep -q "$$kw" docs/engine-dev.md; then echo "[check-docs-sync] NG: docs/engine-dev.md に $$kw への導線がありません"; ok=0; fi; \
 	done; [ $$ok = 1 ]
 
 DOCS_SYNC_DESC_template-claude = templates/ に CLAUDE.md を置いていないか

@@ -34,7 +34,7 @@ const indexHeader = `<!-- 生成物: bin/fge api-digest が作る。手で編集
 
 # API ダイジェスト
 
-engine / engine_world / engine_tools が公開している ` + "`pub def`" + ` / ` + "`pub enum`" + ` /
+engine / engine_world / engine_tools / engine_full が公開している ` + "`pub def`" + ` / ` + "`pub enum`" + ` /
 ` + "`pub type alias`" + ` の一覧。**API の型・引数を調べる時は、ソースを grep する前に
 まずここを読む。** 実装や WhyNot コメントまでは載っていないので、シグネチャだけで
 足りないときにだけ元ファイルを開く。
@@ -173,7 +173,7 @@ func Build(root, docsDir string, today time.Time) []Target {
 	digestDir := filepath.Join(docsDir, "api-digest")
 	var targets []Target
 	var all []stats
-	for _, pkg := range flixdecl.Packages {
+	for _, pkg := range flixdecl.DigestPackages {
 		content, modCount, declCount := buildPackageDigest(root, pkg)
 		targets = append(targets, Target{filepath.Join(digestDir, pkg.Name+".md"), content})
 		all = append(all, stats{pkg.Name, modCount, declCount})

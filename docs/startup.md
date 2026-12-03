@@ -11,6 +11,8 @@
 | 5 | `App.loadAndLaunch` / `App.launch` | init・startupSystems・始まり（`withStarts`。Doc は読み直さない。`App.launch` で flow を記録する時だけ読み直す） | 同上 |
 | 6 | `App.launch` のループ | 最初のコマ | ゲームの画面 |
 
+起動画面の絵（ロゴ・ゲージ・組み込みのフォント）と字を作る所は [docs/startup-screen.md](startup-screen.md)。
+
 4 と 5 を走っている間は、ゲームのループがまだ回っていない。誰もウィンドウのイベントを poll しないので、数秒続くと
 macOS は応答なしのくるくるを出す。
 

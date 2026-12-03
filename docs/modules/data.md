@@ -13,6 +13,7 @@
 | Doc の一覧を一覧表 1 枚にし watchFile・一括リロード・表示中バッジを導出 | DocTable |
 | Doc・アトラス・シェーダーを World の外に持ち、読み直しの時だけ替える | Resources（`With[res, w]`・`reloadRow`。手本 templates/game-starter/src/Res.flix・templates/tidepool-starter/src/Res.flix・templates/sound-novel-starter/src/Res.flix） |
 | Doc を fail-open で読む（読めない・壊れは既定値へ） | DocJson.loadOr / decodeObject |
+| Doc の欄を 1 欄 1 行で宣言し、読む・schema・既定値・範囲をそこからだけ作る・出した Doc と schema をテスト 1 本で照らす | DocSpec（make・loadOr・checkFiles・writeSchemas）/ DocField（float・int・bool・text・hex・rgb・vec2・choice・record（入れ子 1 段）・range）。手本 templates/hd2d-starter/src/TownLook.flix・engine の Water3d.Internal.Doc |
 | 既定値で続けたことを 1 行知らせる（純粋な関数の中から） | Log.fellBackThen / warnThen / warnAllThen（`let _ = Log.warn(..)` は消える。docs/error-handling.md の決まり 3） |
 | リソース JSON の形（型・必須・既定値）を公式スキーマ方言で宣言する | Schema（実例: `templates/tidepool-starter/project.schema.json`） |
 
@@ -24,6 +25,8 @@
 - **Worldline** — World の軌跡（履歴・巻き戻し・リプレイ・分岐の土台）。時間区間の振り付けは Timeline（別物）。
 - **JsonCodec** — 値 ⇄ JSON の純変換ヘルパ（expect 系 / encode・decode）。
 - **DocJson** — Doc を読むときの JSON 道具箱。parse・デコード補助（atNode 等）と fail-open 読み込み（loadOr・checkVersion）。
+- **DocSpec** — Doc 1 種の欄の宣言（DocField の並び）から、読む・schema・出した Doc と schema の照らし（checkFiles）を作る。形違い・範囲外・知らない鍵は欄ごとに既定値のまま 1 行言う。
+- **DocField** — Doc の欄 1 つの宣言（JSON の鍵・形・範囲・見出し）。JSON の形は型ごとに 1 つ（vec2 は {x, y} で書き [x, y] も読む・色は hex と rgb を分ける）。
 - **EcsCodec** — 「番号ごとの値の表」を JSON と相互変換する共通ヘルパ。
 - **CatalogContainer** — 「1 ファイル = 1 種類の一覧」を表す汎用の入れ物。
 - **Schema** — リソース（ゲームデータ JSON）の形を宣言する公式スキーマ方言（例: level.json の隣の level.schema.json）。データの形（type / required / default）はゲームも検証に使い、見せ方（widget）はエディタ専用でエンジンは開けない封筒として運ぶ。未知の type タグ・kind は黙って通さず Err にする。

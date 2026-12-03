@@ -1,0 +1,94 @@
+package launcher
+
+// 型検査が落ちた時に、誤りの行を含む宣言を refactor show で読む 1 行を添える。
+//
+// WhyNot: 誤りの前後を見たいという理由でファイルを丸読みする担当が多かったので、
+// 誤りの出力のすぐ後に、本文だけを行番号つきで読む道具の形を渡す。索引は --cached で引く
+// （java を起こさない・古い索引や無い索引では何も出さない）。
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+)
+
+var (
+	ansiRe   = regexp.MustCompile("\x1b\\[[0-9;]*m")
+	flixLoc  = regexp.MustCompile(`([^\s:()]+\.flix):(\d+)`)
+	declWait = 5 * time.Second
+)
+
+// errorLocation は check のログの最初の file:line（ファイルは root からの相対）。
+func errorLocation(log, root string) (rel string, line int, ok bool) {
+	m := flixLoc.FindStringSubmatch(ansiRe.ReplaceAllString(log, ""))
+	if m == nil {
+		return "", 0, false
+	}
+	n, err := strconv.Atoi(m[2])
+	if err != nil {
+		return "", 0, false
+	}
+	path := m[1]
+	if filepath.IsAbs(path) {
+		r, err := filepath.Rel(root, path)
+		if err != nil || strings.HasPrefix(r, "..") {
+			return "", 0, false
+		}
+		path = r
+	}
+	return filepath.ToSlash(path), n, true
+}
+
+// declAtLine は outline --json の答えから、line を含む宣言（line 以前で最後に始まる宣言）の名前。
+func declAtLine(answer string, line int) (sym string, ok bool) {
+	start := strings.Index(answer, "{")
+	if start < 0 {
+		return "", false
+	}
+	var js struct {
+		Found []struct {
+			Line int    `json:"line"`
+			Kind string `json:"kind"`
+			Sym  string `json:"sym"`
+		} `json:"found"`
+	}
+	if json.Unmarshal([]byte(answer[start:]), &js) != nil {
+		return "", false
+	}
+	for _, d := range js.Found {
+		if d.Kind != "case" && d.Line <= line && d.Sym != "" {
+			sym, ok = d.Sym, true
+		}
+	}
+	return sym, ok
+}
+
+// declTip は落ちた check のログから案内の 1 行を作る（作れなければ空）。
+func (l *Launcher) declTip(logPath string) string {
+	b, err := os.ReadFile(logPath)
+	if err != nil {
+		return ""
+	}
+	rel, line, ok := errorLocation(string(b), l.Root)
+	if !ok {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), declWait)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, l.Self, "refactor", "outline", rel, "--cached", "--json")
+	cmd.Dir = l.Root
+	cmd.WaitDelay = 300 * time.Millisecond
+	out, _ := cmd.CombinedOutput()
+	sym, ok := declAtLine(string(out), line)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("誤りの行（%s:%d）を含む宣言を読む: bin/fge refactor show %s --numbered（ファイルを丸読みしない）", rel, line, sym)
+}

@@ -77,7 +77,7 @@ func TestSrcPrintsPathRelativeToTheGame(t *testing.T) {
 	write(t, filepath.Join(game, "src/a/B.flix"), "mod B {\n    pub enum Talk {\n")
 	var out strings.Builder
 	Src(&out, game, "talk")
-	if want := "src/a/B.flix:2: pub enum Talk\n"; out.String() != want {
+	if want := "src/a/B.flix:2: pub enum Talk\n[src] 本文は bin/fge refactor show <Mod.名前>（ファイルを丸読みしない）\n"; out.String() != want {
 		t.Fatalf("%q", out.String())
 	}
 }
@@ -109,5 +109,26 @@ func TestAPIStopsAt40Lines(t *testing.T) {
 	API(&out, root, "hit")
 	if n := strings.Count(out.String(), "\n"); n != MaxLines {
 		t.Fatalf("%d 行", n)
+	}
+}
+
+func TestAPIFindsQualifiedNameInsideItsSection(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "docs", "api-digest", "w.md"), "## Water3d — `a/Water3d.flix`\n- 水の材質。\n  `pub def material(s: Settings): Material3d`\n- 既定値。\n  `pub def defaults(): Settings`\n\n## Other — `a/Other.flix`\n- 別。\n  `pub def material(x: Int32): Int32`\n")
+	var out strings.Builder
+	API(&out, dir, "Water3d.material")
+	got := out.String()
+	if !strings.Contains(got, "pub def material(s: Settings)") || strings.Contains(got, "Int32): Int32") || strings.Contains(got, "defaults") {
+		t.Fatalf("節の中の material だけ出す: %q", got)
+	}
+}
+
+func TestAPIFindsNestedModuleQualifiedName(t *testing.T) {
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "docs", "api-digest", "e.md"), "## Scene3d.Psx — `a/Psx.flix`\n- 揺れ。\n  `pub def wobble(x: Int32): Int32`\n")
+	var out strings.Builder
+	API(&out, dir, "Scene3d.Psx.wobble")
+	if !strings.Contains(out.String(), "pub def wobble") {
+		t.Fatalf("入れ子の mod: %q", out.String())
 	}
 }

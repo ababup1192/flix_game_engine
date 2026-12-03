@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "title": "当たりの確かめ（engine の Model3d が .col.glb の COL_ を引けるか）",
+  "parts": [
+    { "type": "box", "name": "Crate", "size": [1, 1, 1], "at": [0, 0.5, 0], "collider": "box" },
+    { "type": "box", "name": "COL_floor", "size": [4, 0.2, 4], "at": [0, -0.1, 0] }
+  ]
+}

@@ -53,8 +53,12 @@ pub mod PostStack {
 
     /// 色の仕上げ（Blender の compositor の Color Balance（Lift / Gamma / Gain）と Hue/Saturation/Value の Saturation の式を写した物。Blender の絵とは未比較）。
     /// どれも 1 が「何もしない」。lift は暗い所・gamma は中間・gain は明るい所を色ごとに持ち上げる。saturation は掛け算（0 = 灰色）。
+    /// temperature = 色温度（Unity の White Balance の Temperature と同じ向きと範囲 −100..100。正で暖色・負で寒色。0 = 何もしない）・
+    /// contrast = コントラスト（Unity の Color Adjustments の Contrast と同じ −100..100。中間の灰 0.18 を軸に明るさの比を広げる・縮める。0 = 何もしない・−100 で灰一色）。
+    /// 掛ける順は Unity と同じ: temperature → contrast → lift / gamma / gain → saturation。
     /// 線形の値を前提にした式なので、AcesNarkowicz（画面の値のまま掛ける互換の道）と組むと Blender の式とは意味がずれる。
-    pub type alias ColorGrade = { lift = Color, gamma = Color, gain = Color, saturation = Float64 }
+    /// 毎コマ動かしてよいのは saturation と temperature（Param で渡る）。contrast を動かすと描き手が program を作り直す。
+    pub type alias ColorGrade = { lift = Color, gamma = Color, gain = Color, saturation = Float64, temperature = Float64, contrast = Float64 }
 
     /// 曲線（View Transform）。名前と曲線は Blender の Color Management に合わせる。Standard と KhronosNeutral は、場面の値を読む所で
     /// 線形へ戻し（描き手の Pass は画面の値を持つ）、ブルーム・色の仕上げ・ビネット・露出を線形の値に掛けてから曲線と sRGB の曲線で表示の値にする
@@ -124,12 +128,16 @@ pub mod PostStack {
     /// 高さの霧（地面の近くほど濃く、遠いほど濃くなる霧）。Unreal の Exponential Height Fog と同じ式で、名前もそろえた。
     /// color = 霧の色（sRGB の 0..1）・density = 高さ baseHeight での濃さ（場面の長さ 1 あたり）・heightFalloff = 高さが 1 上がるごとに濃さが e^−heightFalloff 倍になる量・
     /// startDistance = 目からこの距離までは霧を積まない・maxOpacity = 霧の濃さの上限（0..1。1 で遠くは霧の色だけになる）・noise = むら（None で無し）・
-    /// lightGlow = 点光源のまわりの霧が明るくなる強さ（0 で無し。街灯のにじみ）。長さはどれも Scene3d の場面の長さ（m で考えるなら Scene3d.withUnitsPerMeter の倍率を掛ける）。
+    /// lightGlow = 点光源のまわりの霧が明るくなる強さ（0 で無し。街灯のにじみ）・
+    /// sunScatter = 太陽（Scene3d の directionalLight）の方を見る画素ほど霧を太陽の色で明るくする強さ（Godot の fog_sun_scatter。0 で無し。太陽の色だけを読み、intensity は読まない）・
+    /// skyAffect = 何も描かれない空の画素に掛ける霧の割合（Godot の fog_sky_affect。1 = 地面と同じく camera の far まで積む・0 = 空には掛けない）。
+    /// 長さはどれも Scene3d の場面の長さ（m で考えるなら Scene3d.withUnitsPerMeter の倍率を掛ける）。
     /// 3D の場面の奥行きの絵から積むので、View の絵に 3D の場面が無ければ掛からない（Issue.NoScene3d）。View の中の 2D の絵は、その下の 3D の奥行きで霧が掛かる（字の窓は HUD に置く）。
-    /// 毎コマ動かしてよいのは color・density・heightFalloff・startDistance・maxOpacity・noise.amount・lightGlow（Param で渡る）。noise.size を動かすと描き手が program を作り直す。
+    /// 毎コマ動かしてよいのは color・density・heightFalloff・startDistance・maxOpacity・noise.amount・lightGlow・sunScatter・skyAffect（Param で渡る）。
+    /// noise.size を動かす・sunScatter が 0 とそれ以外の間を行き来する・skyAffect が 1 とそれ以外の間を行き来すると描き手が program を作り直す。
     /// 灯りは目に近い 8 つまで（Scene3d の pointLights から）。半透明の物は奥行きの絵に入らないので、その奥の面の霧が掛かる。
     pub type alias HeightFog = { color = Color, density = Float64, baseHeight = Float64, heightFalloff = Float64, startDistance = Float64,
-                                 maxOpacity = Float64, noise = Option[FogNoise], lightGlow = Float64 }
+                                 maxOpacity = Float64, noise = Option[FogNoise], lightGlow = Float64, sunScatter = Float64, skyAffect = Float64 }
 
     /// 画面の上の SSAO（家具の足元・部屋の隅・物の接する所を暗くする）。値は ScreenEffects3d.AmbientOcclusion（半径と thickness は m）。
     /// 3D の場面の奥行きの絵（R32Float の Pass）から 3D の描き手が mask を作り、環境の光（ambient・hemisphere・lightmap の光）に掛ける。
@@ -203,9 +211,9 @@ pub mod PostStack {
     /// strength 0.3・inner 0.35・outer 1.05・画面の真ん中のビネット。
     pub def vignette(): Vignette = { strength = 0.3, inner = 0.35, outer = 1.05, center = { x = 0.5, y = 0.5 } }
 
-    /// 何もしない色の仕上げ（lift・gamma・gain・saturation がどれも 1）。
+    /// 何もしない色の仕上げ（lift・gamma・gain・saturation がどれも 1・temperature と contrast が 0）。
     pub def colorGrade(): ColorGrade =
-        { lift = Color.rgb(1.0, 1.0, 1.0), gamma = Color.rgb(1.0, 1.0, 1.0), gain = Color.rgb(1.0, 1.0, 1.0), saturation = 1.0 }
+        { lift = Color.rgb(1.0, 1.0, 1.0), gamma = Color.rgb(1.0, 1.0, 1.0), gain = Color.rgb(1.0, 1.0, 1.0), saturation = 1.0, temperature = 0.0, contrast = 0.0 }
 
     /// 画面全体を上へ流れる揺らぎで歪める（strength (2, 1)・noiseSize 24・speed (0, −20)・mask Full）。
     pub def distortion(): Distortion = { strength = { x = 2.0, y = 1.0 }, noiseSize = 24.0, speed = { x = 0.0, y = -20.0 }, mask = DistortionMask.Full }
@@ -219,10 +227,10 @@ pub mod PostStack {
     /// 半径 1 m・強さ 2・曲線 1.5・12 点の SSAO（ScreenEffects3d.ambientOcclusion）。
     pub def ambientOcclusion(): AmbientOcclusion = ScreenEffects3d.ambientOcclusion()
 
-    /// 青みの灰色・density 0.02・heightFalloff 0.2・むらと灯りのにじみ無しの高さの霧。
+    /// 青みの灰色・density 0.02・heightFalloff 0.2・むらと灯りのにじみと太陽の散らし無し・空にも地面と同じに掛かる高さの霧。
     pub def heightFog(): HeightFog =
         { color = Color.rgb(0.62, 0.66, 0.74), density = 0.02, baseHeight = 0.0, heightFalloff = 0.2, startDistance = 0.0, maxOpacity = 1.0,
-          noise = None, lightGlow = 0.0 }
+          noise = None, lightGlow = 0.0, sunScatter = 0.0, skyAffect = 1.0 }
 
     // ── 値の束 ──
 
@@ -259,7 +267,7 @@ pub mod PostStack {
         let n = neutralFields();
         let agx = (exposure: Float64) -> { exposure = exposure, viewTransform = ViewTransform.AgX, fxaa = true | n };
         let presetBloom = (threshold, smoothness, size, strength) -> Some({ threshold = threshold, smoothness = smoothness, size = size, strength = strength, source = BloomSource.Luminance });
-        let saturated = (k: Float64) -> Some({ lift = Color.rgb(1.0, 1.0, 1.0), gamma = Color.rgb(1.0, 1.0, 1.0), gain = Color.rgb(1.0, 1.0, 1.0), saturation = k });
+        let saturated = (k: Float64) -> Some({ saturation = k | colorGrade() });
         StackData.StackData(match p {
             case Preset.Neutral       => n
             case Preset.DuskOutdoor   => { bloom = presetBloom(0.95, 0.7, 0.045, 0.9), vignette = presetVignette(0.34) | agx(0.0) }

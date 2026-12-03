@@ -17,7 +17,7 @@ mod TestPostStackFog {
     def white(): Color = Color.rgb(1.0, 1.0, 1.0)
 
     def fog(): PostStack.HeightFog =
-        { color = white(), density = 0.05, baseHeight = 0.0, heightFalloff = 0.3, startDistance = 0.0, maxOpacity = 1.0, noise = None, lightGlow = 0.0 }
+        { color = white(), density = 0.05, baseHeight = 0.0, heightFalloff = 0.3, startDistance = 0.0, maxOpacity = 1.0, noise = None, lightGlow = 0.0, sunScatter = 0.0, skyAffect = 1.0 }
 
     def built(world: List[Render.PlacedItem], s: PostStack.Stack): { plan = Render.PassPlan, present = Render.PlacedItem, issues = List[PostStack.Issue] } =
         PostStack.build({ size = size(), clear = Color.rgb(0.0, 0.0, 0.0), world = world }, s)
@@ -111,6 +111,49 @@ mod TestPostStackFog {
     def fogged(h: PostStack.HeightFog): PostStack.Stack = neutral() |> PostStack.withHeightFog(Some(h))
 
     def decode(c: Float64): Float64 = if (c <= 0.04045) c / 12.92 else Float64.pow(base = (c + 0.055) / 1.055, 2.4)
+
+    /// 光が direction へ進む太陽のある場面。
+    def sunScene(direction: Vec3.Vec3): Render.PlacedItem =
+        Render.scene3d(Vec2.zero(), { directionalLight = Some(Scene3d.directionalLight(direction)) | Scene3d.scene(camera(), size()) })
+
+    def greyFog(): PostStack.HeightFog = { color = Color.rgb(0.3, 0.3, 0.3) | fog() }
+
+    @Test
+    def testSunScatterBrightensTheFogTowardTheSun(): Unit \ Assert =
+        let world = sunScene(Vec3.v3(0.0, 0.0, -1.0)) :: Nil;
+        Assert.assertEq(expected = true, fogAt(world, fogged({ sunScatter = 1.0 | greyFog() }), 30.0, 0.5, 0.5) > fogAt(world, fogged(greyFog()), 30.0, 0.5, 0.5) + 0.05)
+
+    @Test
+    def testSunScatterLeavesTheFogAwayFromTheSun(): Unit \ Assert =
+        let world = sunScene(Vec3.v3(0.0, 0.0, 1.0)) :: Nil;
+        Assert.assertEq(expected = fogAt(world, fogged(greyFog()), 30.0, 0.5, 0.5), fogAt(world, fogged({ sunScatter = 1.0 | greyFog() }), 30.0, 0.5, 0.5))
+
+    @Test
+    def testSunScatterWithoutSunLeavesTheFog(): Unit \ Assert =
+        let world = sceneWith(Nil) :: Nil;
+        Assert.assertEq(expected = fogAt(world, fogged(greyFog()), 30.0, 0.5, 0.5), fogAt(world, fogged({ sunScatter = 1.0 | greyFog() }), 30.0, 0.5, 0.5))
+
+    @Test
+    def testZeroSkyAffectLeavesTheSkyClear(): Unit \ Assert =
+        Assert.assertEq(expected = 0.0, fogAt(sceneWith(Nil) :: Nil, fogged({ skyAffect = 0.0 | fog() }), camera()#far, 0.5, 0.5))
+
+    @Test
+    def testZeroSkyAffectKeepsTheFogOnTheGround(): Unit \ Assert =
+        let world = sceneWith(Nil) :: Nil;
+        Assert.assertEq(expected = fogAt(world, fogged(fog()), 30.0, 0.5, 0.9), fogAt(world, fogged({ skyAffect = 0.0 | fog() }), 30.0, 0.5, 0.9))
+
+    @Test
+    def testHalfSkyAffectHalvesTheSkyFog(): Unit \ Assert =
+        let world = sceneWith(Nil) :: Nil;
+        let full = decode(fogAt(world, fogged(fog()), camera()#far, 0.5, 0.5));
+        let half = decode(fogAt(world, fogged({ skyAffect = 0.5 | fog() }), camera()#far, 0.5, 0.5));
+        Assert.assertEq(expected = Float64.round(full * 500.0), Float64.round(half * 1000.0))
+
+    @Test
+    def testDocReadsSunScatterAndSkyAffect(): Unit \ Assert =
+        let read = PostStack.parse("{\"preset\": \"Neutral\", \"heightFog\": {\"sunScatter\": 0.4, \"skyAffect\": 0.25}}") |> Result.toOption
+            |> Option.flatMap(PostStack.heightFogOf) |> Option.map(h -> (h#sunScatter, h#skyAffect));
+        Assert.assertEq(expected = Some((0.4, 0.25)), read)
 
     @Test
     def testLookingDownIsFoggierThanLookingUp(): Unit \ Assert =

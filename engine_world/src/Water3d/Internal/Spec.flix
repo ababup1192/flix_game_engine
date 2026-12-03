@@ -68,15 +68,18 @@ pub mod Water3d.Internal.Spec {
             Some(Field.Smoothstep({ lo = 0.35, hi = 0.6, of = mul(shore, add(k(0.5), mul(k(0.8), foamPattern(s)))) }))
         }
 
-    /// 波の頂の泡（crestFoam が 0 以下か waves が None なら None）。頂点を動かした高さ（PositionOffset の Y）÷ amplitude が crestStart から
+    /// 波の頂の泡（crestFoam が 0 以下か、波を揺らさない水なら None）。頂点を動かした高さ（PositionOffset の Y）÷ amplitude が crestStart から
     /// crestStart + 0.5 へ上がるほど濃く、岸の泡と同じ模様で崩して crestFoam を掛ける。
     def crestFoam(s: Settings): Option[Field] =
-        if (s#crestFoam <= 0.0) None
-        else s#waves |> Option.map(w -> {
+        if (s#crestFoam <= 0.0 or not isWavy(s)) None
+        else Some(s#waves) |> Option.map(w -> {
             let height = mul(Field.PositionOffset({ axis = Axis3.Y }), k(1.0 / Float64.max(meters(s, w#amplitude), 1.0e-6)));
             let crest = Field.Smoothstep({ lo = s#crestStart, hi = s#crestStart + 0.5, of = height });
             mul(k(Float64.min(1.0, s#crestFoam)), Field.Smoothstep({ lo = 0.35, hi = 0.6, of = mul(crest, add(k(0.5), mul(k(0.8), foamPattern(s)))) }))
         })
+
+    /// 板の頂点を波で揺らす水か（waves の amplitude が 0 より大きい）。
+    pub def isWavy(s: Settings): Bool = s#waves#amplitude > 0.0
 
     /// 波 w の長さ（wavelength・amplitude の m）を場面の長さへ直し、速さに √unitsPerMeter を掛けた物（Water3d.material が Scene3d.withWaves へ渡す）。
     pub def wavesInScene(s: Settings, w: Scene3d.Waves): Scene3d.Waves =

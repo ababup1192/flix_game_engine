@@ -32,6 +32,10 @@ var Packages = []Package{
 	{Name: "engine_tools", Root: "engine_tools/src"},
 }
 
+// DigestPackages はダイジェスト（bin/fge api の引き先）に載せる物。Packages に engine_full だけの物（VideoOut など）を足した並び。
+// WhyNot: Packages 自体に足さない — f32（pub 面の Float32 検査）と apidiff（版ごとの pub 面の差）の対象まで変わってしまうため。
+var DigestPackages = append(append([]Package(nil), Packages...), Package{Name: "engine_full", Root: "engine_full/src/full"})
+
 // Decl は 1 つの宣言。Doc は直前の `///` 1 行（無ければ空）、Text は 1 行にまとめた宣言。
 type Decl struct {
 	Doc  string

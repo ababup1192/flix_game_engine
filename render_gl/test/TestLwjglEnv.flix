@@ -26,6 +26,13 @@ mod TestLwjglEnv {
                         (readFlags(Map#{"FLIX_GE_HIDDEN" => "0", "FLIX_GE_MUTE" => "0", "FLIX_GE_FRAME_STATS" => "0"}),
                          readFlags(Map#{"FLIX_GE_HIDDEN" => "", "FLIX_GE_MUTE" => "1", "FLIX_GE_FRAME_STATS" => "1"})))
 
+    /// 毎秒の FPS の旗は空でない時だけ入り、FRAME_STATS とは別に読む。
+    @Test
+    def testFpsEverySecondFlagIsSeparateFromFrameStats(): Unit \ Assert =
+        let read = env -> { let s = LwjglEnv.fromMap(env); (s#fpsEverySecond, s#frameStats) };
+        Assert.assertEq(expected = ((true, false), (false, false), (false, true)),
+                        (read(Map#{"FLIX_GE_FPS_EVERY_SECOND" => "1"}), read(Map.empty()), read(Map#{"FLIX_GE_FRAME_STATS" => "1"})))
+
     /// 撮る口のパスと dt の秒はそのまま値になる。
     @Test
     def testPathsAndFixedDtAreRead(): Unit \ Assert =
@@ -127,4 +134,12 @@ mod TestLwjglEnv {
     def testWindowSizeOfReadsWidthByHeight(): Unit \ Assert =
         Assert.assertEq(expected = (Some((960, 540)), None, None),
                         (LwjglEnv.windowSizeOf(" 960x540 "), LwjglEnv.windowSizeOf("0x540"), LwjglEnv.windowSizeOf("960")))
+
+    /// 隠し窓の描き先の大きさは HIDDEN と WINDOW_SIZE が両方ある時だけ入る。
+    @Test
+    def testHiddenSizeNeedsBothFlags(): Unit \ Assert =
+        let read = env -> LwjglEnv.fromMap(env)#hiddenSize;
+        Assert.assertEq(expected = (Some((1920, 1080)), None, None),
+                        (read(Map#{"FLIX_GE_HIDDEN" => "1", "FLIX_GE_WINDOW_SIZE" => "1920x1080"}),
+                         read(Map#{"FLIX_GE_HIDDEN" => "1"}), read(Map#{"FLIX_GE_WINDOW_SIZE" => "1920x1080"})))
 }

@@ -1,374 +1,380 @@
 {
-  "//": "night_school.look.json の形の宣言（Studio の sections 方言）。光の置き方はコード側（SchoolScene）。",
-  "version": 1,
+  "//": "生成物: look の欄の宣言（DocSpec.make）から DocSpec.writeSchemas が書く。手で直さない",
   "sections": {
     "ambient": {
+      "default": "#ffffff",
       "kind": "field",
-      "type": "color",
       "label": "環境光",
-      "order": 1
-    },
-    "fog": {
-      "kind": "record",
-      "label": "距離の霧",
-      "order": 2,
-      "fields": {
-        "color": {
-          "type": "color",
-          "label": "沈む色",
-          "order": 1
-        },
-        "near": {
-          "type": "float",
-          "label": "掛かり始める距離（m）",
-          "order": 2,
-          "min": 0,
-          "max": 30,
-          "default": 2
-        },
-        "far": {
-          "type": "float",
-          "label": "沈み切る距離（m）",
-          "order": 3,
-          "min": 1,
-          "max": 60,
-          "default": 18
-        }
-      }
-    },
-    "moon": {
-      "kind": "record",
-      "label": "窓の月明かり",
-      "order": 3,
-      "fields": {
-        "color": {
-          "type": "color",
-          "label": "色",
-          "order": 1
-        },
-        "intensity": {
-          "type": "float",
-          "label": "強さ（線形）",
-          "order": 2,
-          "min": 0,
-          "max": 5,
-          "default": 0.55
-        },
-        "range": {
-          "type": "float",
-          "label": "届く距離（m）",
-          "order": 3,
-          "min": 0.5,
-          "max": 20,
-          "default": 4.5
-        },
-        "every": {
-          "type": "int",
-          "label": "何個に 1 つ灯すか",
-          "order": 4,
-          "min": 1,
-          "max": 10,
-          "default": 3
-        }
-      }
+      "order": 1,
+      "type": "color"
     },
     "exit": {
-      "kind": "record",
-      "label": "非常口の灯り",
-      "order": 4,
       "fields": {
         "color": {
-          "type": "color",
+          "default": "#33ff73",
           "label": "色",
-          "order": 1
-        },
-        "intensity": {
-          "type": "float",
-          "label": "強さ（線形）",
-          "order": 2,
-          "min": 0,
-          "max": 5,
-          "default": 0.7
-        },
-        "range": {
-          "type": "float",
-          "label": "届く距離（m）",
-          "order": 3,
-          "min": 0.5,
-          "max": 20,
-          "default": 3.5
+          "order": 1,
+          "type": "color"
         },
         "every": {
-          "type": "int",
+          "default": 1,
           "label": "何個に 1 つ灯すか",
-          "order": 4,
-          "min": 1,
           "max": 10,
-          "default": 1
-        }
-      }
-    },
-    "exitGlow": {
-      "kind": "field",
-      "type": "float",
-      "label": "非常口のプレートの光る強さ",
-      "order": 5,
-      "min": 0,
-      "max": 10,
-      "default": 2.5
-    },
-    "flashlight": {
-      "kind": "record",
-      "label": "懐中電灯",
-      "order": 6,
-      "fields": {
-        "color": {
-          "type": "color",
-          "label": "色",
-          "order": 1
+          "min": 1,
+          "order": 4,
+          "type": "int"
         },
         "intensity": {
-          "type": "float",
+          "default": 0.7,
           "label": "強さ（線形）",
-          "order": 2,
+          "max": 5,
           "min": 0,
-          "max": 6,
-          "default": 1.6
+          "order": 2,
+          "type": "float"
         },
         "range": {
-          "type": "float",
+          "default": 3.5,
           "label": "届く距離（m）",
+          "max": 20,
+          "min": 0.5,
           "order": 3,
-          "min": 1,
-          "max": 30,
-          "default": 11
+          "type": "float"
+        }
+      },
+      "kind": "record",
+      "label": "非常口の灯り",
+      "order": 4
+    },
+    "exitGlow": {
+      "default": 2.5,
+      "kind": "field",
+      "label": "非常口のプレートの光る強さ",
+      "max": 10,
+      "min": 0,
+      "order": 5,
+      "type": "float"
+    },
+    "flashlight": {
+      "fields": {
+        "color": {
+          "default": "#ffedcc",
+          "label": "色",
+          "order": 1,
+          "type": "color"
         },
         "fovDeg": {
-          "type": "float",
+          "default": 46,
           "label": "円錐の角（度）",
-          "order": 4,
-          "min": 10,
           "max": 120,
-          "default": 46
+          "min": 10,
+          "order": 4,
+          "type": "float"
         },
         "innerDeg": {
-          "type": "float",
+          "default": 16,
           "label": "縁がぼけ始める角（度）",
-          "order": 5,
-          "min": 0,
           "max": 120,
-          "default": 16
+          "min": 0,
+          "order": 5,
+          "type": "float"
+        },
+        "intensity": {
+          "default": 0,
+          "label": "強さ（線形）",
+          "max": 6,
+          "min": 0,
+          "order": 2,
+          "type": "float"
+        },
+        "range": {
+          "default": 11,
+          "label": "届く距離（m）",
+          "max": 30,
+          "min": 1,
+          "order": 3,
+          "type": "float"
         },
         "sway": {
-          "type": "float",
+          "default": 0.03,
           "label": "歩く時の揺れ（m）",
-          "order": 6,
-          "min": 0,
           "max": 0.2,
-          "default": 0.03
+          "min": 0,
+          "order": 6,
+          "type": "float"
         }
-      }
+      },
+      "kind": "record",
+      "label": "懐中電灯",
+      "order": 6
+    },
+    "fog": {
+      "fields": {
+        "color": {
+          "default": "#030302",
+          "label": "沈む色",
+          "order": 1,
+          "type": "color"
+        },
+        "far": {
+          "default": 12,
+          "label": "沈み切る距離（m）",
+          "max": 60,
+          "min": 1,
+          "order": 3,
+          "type": "float"
+        },
+        "near": {
+          "default": 5,
+          "label": "掛かり始める距離（m）",
+          "max": 30,
+          "min": 0,
+          "order": 2,
+          "type": "float"
+        }
+      },
+      "kind": "record",
+      "label": "距離の霧",
+      "order": 2
     },
     "fovDeg": {
+      "default": 50,
       "kind": "field",
-      "type": "float",
       "label": "縦の画角（度）",
-      "order": 7,
-      "min": 40,
       "max": 90,
-      "default": 62
+      "min": 40,
+      "order": 7,
+      "type": "float"
     },
     "hudText": {
+      "default": "#dbd6c2",
       "kind": "field",
-      "type": "color",
       "label": "部屋の名前の字の色",
-      "order": 8
+      "order": 8,
+      "type": "color"
     },
-    "subtitle": {
-      "kind": "record",
-      "label": "会話の字幕",
-      "order": 9,
+    "moon": {
       "fields": {
-        "size": {
-          "type": "float",
-          "label": "字の高さ（design px・窓では 2 倍）",
+        "color": {
+          "default": "#9eb3ff",
+          "label": "色",
           "order": 1,
-          "min": 6,
-          "max": 24,
-          "default": 11
+          "type": "color"
         },
-        "shadow": {
-          "type": "float",
-          "label": "影の濃さ",
-          "order": 2,
-          "min": 0,
-          "max": 1,
-          "default": 0.85
-        },
-        "outline": {
-          "type": "float",
-          "label": "縁取りの濃さ",
-          "order": 3,
-          "min": 0,
-          "max": 1,
-          "default": 0.7
-        },
-        "band": {
-          "type": "float",
-          "label": "字の幅の帯の濃さ（0 で敷かない）",
-          "order": 4,
-          "min": 0,
-          "max": 1,
-          "default": 0.0
-        },
-        "chroma": {
-          "type": "float",
-          "label": "色のにじみ（赤と青のずれ）",
-          "order": 5,
-          "min": 0,
-          "max": 1,
-          "default": 0.15
-        },
-        "scanline": {
-          "type": "float",
-          "label": "走査線の濃さ",
-          "order": 6,
-          "min": 0,
-          "max": 1,
-          "default": 0.06
-        },
-        "hintSize": {
-          "type": "float",
-          "label": "「話す」の印の大きさ（design px）",
-          "order": 7,
-          "min": 5,
-          "max": 16,
-          "default": 8.0
-        },
-        "hintAlpha": {
-          "type": "float",
-          "label": "「話す」の印の濃さ",
-          "order": 8,
-          "min": 0,
-          "max": 1,
-          "default": 0.9
-        },
-        "hintBox": {
-          "type": "float",
-          "label": "「話す」の印の後ろの箱の濃さ（0 で敷かない）",
-          "order": 9,
-          "min": 0,
-          "max": 1,
-          "default": 0.55
-        },
-        "hintPad": {
-          "type": "float",
-          "label": "「話す」の印の箱の余白（design px）",
-          "order": 10,
-          "min": 0,
+        "every": {
+          "default": 3,
+          "label": "何個に 1 つ灯すか",
           "max": 10,
-          "default": 3.0
+          "min": 1,
+          "order": 4,
+          "type": "int"
         },
-        "maxChars": {
-          "type": "float",
-          "label": "字幕の 1 行の字数の上限",
-          "order": 11,
-          "min": 8,
-          "max": 40,
-          "default": 24
-        },
-        "lineGap": {
-          "type": "float",
-          "label": "字幕の 2 行の間（design px）",
-          "order": 12,
+        "intensity": {
+          "default": 0.35,
+          "label": "強さ（線形）",
+          "max": 5,
           "min": 0,
-          "max": 12,
-          "default": 4
+          "order": 2,
+          "type": "float"
         },
-        "bottom": {
-          "type": "float",
-          "label": "字幕の下の余白（design px）",
-          "order": 13,
-          "min": 0,
-          "max": 60,
-          "default": 10
+        "range": {
+          "default": 4.5,
+          "label": "届く距離（m）",
+          "max": 20,
+          "min": 0.5,
+          "order": 3,
+          "type": "float"
         }
-      }
+      },
+      "kind": "record",
+      "label": "窓の月明かり",
+      "order": 3
     },
     "psx": {
-      "kind": "record",
-      "label": "PS1 風の描き方",
-      "order": 10,
       "fields": {
-        "colorDepth": {
-          "type": "int",
-          "label": "色のビット数（0 で切る・5 で 15 ビット）",
-          "order": 1,
+        "affine": {
+          "default": 0,
+          "label": "絵の歪み（0〜1）",
+          "max": 1,
           "min": 0,
+          "order": 5,
+          "type": "float"
+        },
+        "chromaBleed": {
+          "default": 0,
+          "label": "色だけの横のにじみ（design px）",
+          "max": 6,
+          "min": 0,
+          "order": 8,
+          "type": "float"
+        },
+        "colorDepth": {
+          "default": 0,
+          "label": "色のビット数（0 で切る・5 で 15 ビット）",
           "max": 8,
-          "default": 0
+          "min": 0,
+          "order": 1,
+          "type": "int"
+        },
+        "compositeBlur": {
+          "default": 0,
+          "label": "テレビの横のにじみ（design px・0 で切る）",
+          "max": 4,
+          "min": 0,
+          "order": 6,
+          "type": "float"
         },
         "dither": {
+          "default": "psx",
+          "label": "ディザの表",
+          "order": 2,
           "type": {
             "enum": [
               "psx",
               "bayer",
               "off"
             ]
-          },
-          "label": "ディザの表",
-          "order": 2,
-          "default": "psx"
+          }
         },
         "ditherStrength": {
-          "type": "float",
+          "default": 1,
           "label": "ディザの強さ",
-          "order": 3,
-          "min": 0,
           "max": 2,
-          "default": 1
-        },
-        "vertexSnap": {
-          "type": "float",
-          "label": "頂点の揺れ（格子 design px・0 で切る）",
-          "order": 4,
           "min": 0,
-          "max": 4,
-          "default": 0
-        },
-        "affine": {
-          "type": "float",
-          "label": "絵の歪み（0〜1）",
-          "order": 5,
-          "min": 0,
-          "max": 1,
-          "default": 0
-        },
-        "compositeBlur": {
-          "type": "float",
-          "label": "テレビの横のにじみ（design px・0 で切る）",
-          "order": 6,
-          "min": 0,
-          "max": 4,
-          "default": 0
+          "order": 3,
+          "type": "float"
         },
         "scanlines": {
-          "type": "float",
+          "default": 0,
           "label": "走査線の濃さ",
-          "order": 7,
-          "min": 0,
           "max": 1,
-          "default": 0
-        },
-        "chromaBleed": {
-          "type": "float",
-          "label": "色だけの横のにじみ（design px）",
-          "order": 8,
           "min": 0,
-          "max": 6,
-          "default": 0
+          "order": 7,
+          "type": "float"
+        },
+        "vertexSnap": {
+          "default": 0,
+          "label": "頂点の揺れ（格子 design px・0 で切る）",
+          "max": 4,
+          "min": 0,
+          "order": 4,
+          "type": "float"
         }
-      }
+      },
+      "kind": "record",
+      "label": "PS1 風の描き方",
+      "order": 10
+    },
+    "subtitle": {
+      "fields": {
+        "band": {
+          "default": 0,
+          "label": "字の幅の帯の濃さ（0 で敷かない）",
+          "max": 1,
+          "min": 0,
+          "order": 4,
+          "type": "float"
+        },
+        "bottom": {
+          "default": 10,
+          "label": "字幕の下の余白（design px）",
+          "max": 60,
+          "min": 0,
+          "order": 13,
+          "type": "float"
+        },
+        "chroma": {
+          "default": 0.15,
+          "label": "色のにじみ（赤と青のずれ）",
+          "max": 1,
+          "min": 0,
+          "order": 5,
+          "type": "float"
+        },
+        "hintAlpha": {
+          "default": 0.9,
+          "label": "「話す」の印の濃さ",
+          "max": 1,
+          "min": 0,
+          "order": 8,
+          "type": "float"
+        },
+        "hintBox": {
+          "default": 0.55,
+          "label": "「話す」の印の後ろの箱の濃さ（0 で敷かない）",
+          "max": 1,
+          "min": 0,
+          "order": 9,
+          "type": "float"
+        },
+        "hintPad": {
+          "default": 3,
+          "label": "「話す」の印の箱の余白（design px）",
+          "max": 10,
+          "min": 0,
+          "order": 10,
+          "type": "float"
+        },
+        "hintSize": {
+          "default": 8,
+          "label": "「話す」の印の大きさ（design px）",
+          "max": 16,
+          "min": 5,
+          "order": 7,
+          "type": "float"
+        },
+        "lineGap": {
+          "default": 4,
+          "label": "字幕の 2 行の間（design px）",
+          "max": 12,
+          "min": 0,
+          "order": 12,
+          "type": "float"
+        },
+        "maxChars": {
+          "default": 24,
+          "label": "字幕の 1 行の字数の上限",
+          "max": 40,
+          "min": 8,
+          "order": 11,
+          "type": "float"
+        },
+        "outline": {
+          "default": 0.7,
+          "label": "縁取りの濃さ",
+          "max": 1,
+          "min": 0,
+          "order": 3,
+          "type": "float"
+        },
+        "scanline": {
+          "default": 0.06,
+          "label": "走査線の濃さ",
+          "max": 1,
+          "min": 0,
+          "order": 6,
+          "type": "float"
+        },
+        "shadow": {
+          "default": 0.85,
+          "label": "影の濃さ",
+          "max": 1,
+          "min": 0,
+          "order": 2,
+          "type": "float"
+        },
+        "size": {
+          "default": 11,
+          "label": "字の高さ（design px・窓では 2 倍）",
+          "max": 24,
+          "min": 6,
+          "order": 1,
+          "type": "float"
+        }
+      },
+      "kind": "record",
+      "label": "会話の字幕",
+      "order": 9
     }
-  }
+  },
+  "version": 1
 }

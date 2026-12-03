@@ -1,0 +1,684 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "shape.schema.json",
+  "title": "flix_game_engine shape.json document",
+  "description": "bin/fge shape が読む 3D の形（*.shape.json）。部品を JSON で並べ、bin/fge に埋め込んだ台本が Blender で glb（と当たりの .col.glb・4 方向の確かめの絵・report.json）へ組む。座標は engine と同じ Y が上（x 右・y 上・z 手前）・単位は m・地面は y = 0。方位角（yaw・angles・start など）は度で 0 = +z（手前・正面）・90 = +x（右）。rot は [x, y, z] の度。default はこの schema が持ち主で、bin/fge shape が埋めてから台本へ渡す（台本は既定値を持たない）。note はどこに書いてもよい（読み飛ばす）。部品の選び方は中くらいの部品（tower・roof・arch_window・plank_deck・post_row・rope・tree・rock）を先に使い、足りない所に細かい部品（box・cylinder・sphere・torus・lathe・extrude・sweep・loft・quad・group・use・heightfield）を混ぜる。",
+  "type": "object",
+  "required": ["version", "parts"],
+  "properties": {
+    "$schema": { "type": "string" },
+    "version": { "type": "integer", "enum": [1], "label": "版" },
+    "title": { "type": "string", "label": "人が読む短い名前" },
+    "note": { "label": "メモ", "description": "人と AI へのメモ。読み飛ばす" },
+    "materials": {
+      "type": "object",
+      "label": "材質の一覧",
+      "description": "名前 → 材質。書かない名前は次の既定色で塗る: default plaster trim roof stone gold planks wood_dark bark leaf rope rock grass sand riverbed metal lamp_glow window_glow glass door water collision screen。どれにも無い名前はマゼンタで塗り、注意を出す。名前が _glow で終わる材質は光る。",
+      "additionalProperties": { "$ref": "#/definitions/material" }
+    },
+    "defs": {
+      "type": "object",
+      "label": "使い回す部品",
+      "description": "名前 → 部品（何の type でもよい）。parts の中から {\"type\": \"use\", \"def\": 名前} で呼ぶ。",
+      "additionalProperties": { "$ref": "#/definitions/part" }
+    },
+    "parts": {
+      "type": "array",
+      "label": "部品の列",
+      "items": { "$ref": "#/definitions/part" }
+    }
+  },
+  "definitions": {
+    "vec2": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2 },
+    "vec3": {
+      "type": ["array", "number"],
+      "items": { "type": "number" },
+      "minItems": 3,
+      "maxItems": 3,
+      "description": "[x, y, z]。数 1 つなら 3 つとも同じ値"
+    },
+    "points2": { "type": "array", "items": { "$ref": "#/definitions/vec2" }, "minItems": 2 },
+    "points3": { "type": "array", "items": { "$ref": "#/definitions/vec3" }, "minItems": 2 },
+    "surface": { "type": "string", "enum": ["smooth", "faceted"], "default": "smooth", "description": "smooth = なめらかに陰を付ける・faceted = 面ごとに角を立てる" },
+    "material": {
+      "type": "object",
+      "properties": {
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "#rrggbb（sRGB）。省くと名前の既定色" },
+        "roughness": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.7 },
+        "metallic": { "type": "number", "minimum": 0, "maximum": 1, "default": 0.0 },
+        "emission": { "type": "number", "minimum": 0, "description": "光る強さ。書くと光る（_glow で終わる名前は書かなくても 2.0 で光る）" },
+        "alpha": { "type": "number", "minimum": 0, "maximum": 1, "default": 1.0, "description": "1 が不透明。1 より小さいと透ける（ガラス）" }
+      }
+    },
+    "outline": {
+      "description": "輪郭（反時計回り）。[[x, y], …]・{rounded_rect: [幅, 奥行, 角の半径]}・{circle: 半径}・{ellipse: [半径x, 半径z]}・{wave_circle: [半径, 波の数, 波の深さ]}・{arch: [幅, 縦の辺]}（下が平ら・上が半円・下の真ん中が原点）のどれか",
+      "oneOf": [
+        { "type": "array", "items": { "$ref": "#/definitions/vec2" }, "minItems": 3 },
+        { "type": "object", "required": ["rounded_rect"], "properties": { "rounded_rect": { "$ref": "#/definitions/vec3" } } },
+        { "type": "object", "required": ["circle"], "properties": { "circle": { "type": "number", "exclusiveMinimum": 0 } } },
+        { "type": "object", "required": ["ellipse"], "properties": { "ellipse": { "$ref": "#/definitions/vec2" } } },
+        { "type": "object", "required": ["wave_circle"], "properties": { "wave_circle": { "$ref": "#/definitions/vec3" } } },
+        { "type": "object", "required": ["arch"], "properties": { "arch": { "$ref": "#/definitions/vec2" } } }
+      ]
+    },
+    "path": {
+      "description": "道（曲線）。[[x, y, z], …]（折れ線）・{catenary}・{chain}・{circle}・{helix}・{arc_up} のどれか",
+      "oneOf": [
+        { "$ref": "#/definitions/points3" },
+        { "type": "object", "required": ["catenary"], "properties": { "catenary": { "$ref": "#/definitions/path.catenary" } } },
+        { "type": "object", "required": ["chain"], "properties": { "chain": { "$ref": "#/definitions/path.chain" } } },
+        { "type": "object", "required": ["circle"], "properties": { "circle": { "$ref": "#/definitions/path.circle" } } },
+        { "type": "object", "required": ["helix"], "properties": { "helix": { "$ref": "#/definitions/path.helix" } } },
+        { "type": "object", "required": ["arc_up"], "properties": { "arc_up": { "$ref": "#/definitions/path.arc_up" } } }
+      ]
+    },
+    "path.catenary": {
+      "type": "object",
+      "description": "2 点の間でたわむ綱（真ん中が sag m 下がる）",
+      "required": ["from", "to"],
+      "properties": {
+        "from": { "$ref": "#/definitions/vec3" },
+        "to": { "$ref": "#/definitions/vec3" },
+        "sag": { "type": "number", "default": 0.0 },
+        "points": { "type": "integer", "minimum": 1, "default": 16 }
+      }
+    },
+    "path.chain": {
+      "type": "object",
+      "description": "点から点へ 1 区間ずつたわむ（柱の頭をつなぐ綱）",
+      "required": ["points"],
+      "properties": {
+        "points": { "$ref": "#/definitions/points3" },
+        "sag": { "type": "number", "default": 0.0 },
+        "points_per_span": { "type": "integer", "minimum": 1, "default": 8 }
+      }
+    },
+    "path.circle": {
+      "type": "object",
+      "description": "円・円弧。axis が y なら水平、z なら正面に立つ（xy 面）",
+      "required": ["radius"],
+      "properties": {
+        "center": { "$ref": "#/definitions/vec3", "default": [0, 0, 0] },
+        "radius": { "type": "number" },
+        "start": { "type": "number", "default": 0.0 },
+        "end": { "type": "number", "default": 360.0 },
+        "points": { "type": "integer", "minimum": 1, "default": 32 },
+        "axis": { "type": "string", "enum": ["x", "y", "z"], "default": "y" }
+      }
+    },
+    "path.helix": {
+      "type": "object",
+      "description": "螺旋。center から axis の向きへ height 進みながら turns 回まわる（電話のコード・ばね）。radius_end の既定は radius",
+      "required": ["radius", "height", "turns"],
+      "properties": {
+        "center": { "$ref": "#/definitions/vec3", "default": [0, 0, 0] },
+        "radius": { "type": "number" },
+        "radius_end": { "type": "number" },
+        "height": { "type": "number" },
+        "turns": { "type": "number", "minimum": 0.01 },
+        "points_per_turn": { "type": "integer", "minimum": 4, "default": 16 },
+        "start": { "type": "number", "default": 0.0 },
+        "axis": { "type": "string", "enum": ["x", "y", "z"], "default": "y" }
+      }
+    },
+    "path.arc_up": {
+      "type": "object",
+      "description": "立てた半円（アーチの縁）。from から to へ、上へ height ふくらむ",
+      "required": ["from", "to", "height"],
+      "properties": {
+        "from": { "$ref": "#/definitions/vec3" },
+        "to": { "$ref": "#/definitions/vec3" },
+        "height": { "type": "number" },
+        "points": { "type": "integer", "minimum": 1, "default": 12 }
+      }
+    },
+    "repeat": {
+      "description": "同じ物を並べる。並べた時、部品の at は 1 つずつの置き場からのずれになる。{radial}・{along, spacing か count}・{points}・{placements}・{grid}・{scatter}・{count, step} のどれか",
+      "oneOf": [
+        { "type": "object", "required": ["radial"], "properties": { "radial": { "$ref": "#/definitions/repeat.radial" } } },
+        { "$ref": "#/definitions/repeat.along" },
+        { "type": "object", "required": ["points"], "properties": { "points": { "type": "array", "items": { "$ref": "#/definitions/vec3" }, "minItems": 1 } } },
+        { "type": "object", "required": ["placements"], "properties": { "placements": { "type": "array", "items": { "$ref": "#/definitions/repeat.placement" } } } },
+        { "type": "object", "required": ["grid"], "properties": { "grid": { "$ref": "#/definitions/repeat.grid" } } },
+        { "type": "object", "required": ["scatter"], "properties": { "scatter": { "$ref": "#/definitions/repeat.scatter" } } },
+        { "$ref": "#/definitions/repeat.count" }
+      ]
+    },
+    "repeat.radial": {
+      "type": "object",
+      "description": "円の上に並べる。end が 360 でなければ両端を含む。face_out で外を向く。axis を書くと円の面が変わり、部品の at まで一緒に回る",
+      "required": ["count"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 1 },
+        "radius": { "type": "number", "default": 0.0 },
+        "start": { "type": "number", "default": 0.0 },
+        "end": { "type": "number", "default": 360.0 },
+        "center": { "$ref": "#/definitions/vec3", "default": [0, 0, 0] },
+        "face_out": { "type": "boolean", "default": true },
+        "axis": { "type": "string", "enum": ["x", "y", "z"], "default": "y" }
+      }
+    },
+    "repeat.along": {
+      "type": "object",
+      "description": "道に沿って並べる。spacing か count を書く。follow で部品の +x を道の向きへ合わせる",
+      "required": ["along"],
+      "properties": {
+        "along": { "$ref": "#/definitions/path" },
+        "spacing": { "type": "number", "minimum": 0.01 },
+        "count": { "type": "integer", "minimum": 1 },
+        "follow": { "type": "boolean", "default": false }
+      }
+    },
+    "repeat.placement": {
+      "type": "object",
+      "properties": {
+        "at": { "$ref": "#/definitions/vec3", "default": [0, 0, 0] },
+        "yaw": { "type": "number", "default": 0.0 }
+      }
+    },
+    "repeat.grid": {
+      "type": "object",
+      "description": "格子（真ん中が 0）。axis が z なら xy 面（正面に立った面）に並べ、count は [横, 縦]",
+      "properties": {
+        "count": { "$ref": "#/definitions/vec2", "default": [1, 1] },
+        "spacing": { "$ref": "#/definitions/vec2", "default": [1, 1] },
+        "axis": { "type": "string", "enum": ["x", "y", "z"], "default": "y" }
+      }
+    },
+    "repeat.scatter": {
+      "type": "object",
+      "description": "ばらまく。on に地形の name を書くと地形の高さに載せ、height_range の外は捨てる",
+      "required": ["count"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 1 },
+        "seed": { "type": "integer", "minimum": 0, "default": 1 },
+        "min_distance": { "type": "number", "minimum": 0, "default": 0.0 },
+        "area": { "$ref": "#/definitions/area", "default": { "circle": [0, 0, 10] } },
+        "avoid": { "type": "array", "items": { "$ref": "#/definitions/area" }, "default": [] },
+        "on": { "type": "string" },
+        "height_range": { "$ref": "#/definitions/vec2" }
+      }
+    },
+    "area": {
+      "description": "{circle: [x, z, r]}・{rect: [x0, z0, x1, z1]}・{rounded_rect: [cx, cz, 幅, 奥行, 角の半径]}",
+      "oneOf": [
+        { "type": "object", "required": ["circle"], "properties": { "circle": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 } } },
+        { "type": "object", "required": ["rect"], "properties": { "rect": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 } } },
+        { "type": "object", "required": ["rounded_rect"], "properties": { "rounded_rect": { "type": "array", "items": { "type": "number" }, "minItems": 5, "maxItems": 5 } } }
+      ]
+    },
+    "repeat.count": {
+      "type": "object",
+      "description": "まっすぐ等間隔",
+      "required": ["count"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 1 },
+        "step": { "$ref": "#/definitions/vec3", "default": [1, 0, 0] }
+      }
+    },
+    "vary": {
+      "type": "object",
+      "description": "並べた 1 つずつを seed で少しずつ違える。scale と yaw は [最小, 最大]・offset は ± の幅・tilt は度",
+      "properties": {
+        "seed": { "type": "integer", "minimum": 0, "default": 1 },
+        "scale": { "$ref": "#/definitions/vec2", "default": [1, 1] },
+        "yaw": { "$ref": "#/definitions/vec2", "default": [0, 0] },
+        "offset": { "$ref": "#/definitions/vec3", "default": [0, 0, 0] },
+        "tilt": { "type": "number", "default": 0.0 }
+      }
+    },
+    "common": {
+      "type": "object",
+      "description": "どの部品にも書ける欄",
+      "properties": {
+        "type": { "type": "string" },
+        "name": { "type": "string", "description": "ノードの名前。書いた部品は glb の別のノードになる。書かない部品は一番近い親の名前のノードへまとまる。COL_ で始めると当たりの側（.col.glb）へ行く。engine が差し替える物（テレビの画面など）は名前で印を付けた quad にする" },
+        "at": { "$ref": "#/definitions/vec3", "description": "置く位置" },
+        "rot": { "$ref": "#/definitions/vec3", "description": "回転 [x, y, z] の度。y が向き（ヨー）" },
+        "yaw": { "type": "number", "description": "rot の y に足す近道（度）" },
+        "scale": { "$ref": "#/definitions/vec3", "description": "大きさの倍率" },
+        "axis": { "type": "string", "enum": ["x", "y", "z"], "description": "部品の上（+y）をこの軸へ倒す（車輪・歯車を立てる時は z か x）。extrude の axis は押し出す向きで、倒さない" },
+        "material": { "type": "string", "description": "材質の名前。group に書くと中の部品の既定になる" },
+        "repeat": { "$ref": "#/definitions/repeat" },
+        "vary": { "$ref": "#/definitions/vary" },
+        "mirror": { "type": "string", "enum": ["x", "z"], "description": "その軸で裏返した写しを足す（左右対称）" },
+        "collider": { "type": "string", "enum": ["box", "mesh", "none"], "description": "box = 部品の外形の箱を当たりにする（並べた 1 つずつに 1 個。名前は COL_<ノード名>_NNN）・mesh = 形そのものを当たりにする（壁の輪など、箱だと中へ入れない物）" }
+      }
+    },
+    "part": {
+      "description": "部品。type で種類を選ぶ",
+      "oneOf": [
+        { "$ref": "#/definitions/box" },
+        { "$ref": "#/definitions/cylinder" },
+        { "$ref": "#/definitions/sphere" },
+        { "$ref": "#/definitions/torus" },
+        { "$ref": "#/definitions/lathe" },
+        { "$ref": "#/definitions/extrude" },
+        { "$ref": "#/definitions/sweep" },
+        { "$ref": "#/definitions/loft" },
+        { "$ref": "#/definitions/quad" },
+        { "$ref": "#/definitions/group" },
+        { "$ref": "#/definitions/use" },
+        { "$ref": "#/definitions/heightfield" },
+        { "$ref": "#/definitions/tower" },
+        { "$ref": "#/definitions/roof" },
+        { "$ref": "#/definitions/arch_window" },
+        { "$ref": "#/definitions/plank_deck" },
+        { "$ref": "#/definitions/post_row" },
+        { "$ref": "#/definitions/rope" },
+        { "$ref": "#/definitions/tree" },
+        { "$ref": "#/definitions/rock" }
+      ]
+    },
+    "box": {
+      "type": "object",
+      "description": "箱（細かい部品）。at が真ん中",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "size"],
+      "properties": {
+        "type": { "const": "box" },
+        "size": { "$ref": "#/definitions/vec3" },
+        "bevel": { "type": "number", "minimum": 0, "default": 0.0, "description": "角を丸める幅" },
+        "bevel_segments": { "type": "integer", "minimum": 1, "default": 2 }
+      }
+    },
+    "cylinder": {
+      "type": "object",
+      "description": "円柱（細かい部品）。height（at が真ん中）か from と to（2 点を結ぶ）を書く。radius_top を違えると円錐台（既定は radius）",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "radius"],
+      "properties": {
+        "type": { "const": "cylinder" },
+        "radius": { "type": "number", "minimum": 0 },
+        "radius_top": { "type": "number", "minimum": 0 },
+        "segments": { "type": "integer", "minimum": 3, "default": 16 },
+        "height": { "type": "number", "minimum": 0 },
+        "from": { "$ref": "#/definitions/vec3" },
+        "to": { "$ref": "#/definitions/vec3" }
+      }
+    },
+    "sphere": {
+      "type": "object",
+      "description": "球（細かい部品）。noise と seed で岩や葉の塊",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "radius"],
+      "properties": {
+        "type": { "const": "sphere" },
+        "radius": { "type": "number", "minimum": 0 },
+        "squash": { "$ref": "#/definitions/vec3", "default": [1, 1, 1], "description": "[x, y, z] の倍率" },
+        "detail": { "type": "integer", "minimum": 1, "maximum": 5, "default": 3 },
+        "noise": { "type": "number", "minimum": 0, "default": 0.0, "description": "表面を揺らす量（0.1〜0.3）" },
+        "seed": { "type": "integer", "minimum": 0, "default": 0 },
+        "surface": { "$ref": "#/definitions/surface" }
+      }
+    },
+    "torus": {
+      "type": "object",
+      "description": "輪（細かい部品）。radius は輪の真ん中の半径、thickness は管の太さ（半径）。既定では水平（xz 面）",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "radius", "thickness"],
+      "properties": {
+        "type": { "const": "torus" },
+        "radius": { "type": "number", "minimum": 0 },
+        "thickness": { "type": "number", "minimum": 0 },
+        "segments": { "type": "integer", "minimum": 3, "default": 32 },
+        "ring_segments": { "type": "integer", "minimum": 3, "default": 10 },
+        "angle": { "$ref": "#/definitions/vec2", "default": [0, 360], "description": "[開始, 終わり] の度" }
+      }
+    },
+    "lathe": {
+      "type": "object",
+      "description": "回転体（細かい部品）。輪郭 profile [[半径, 高さ], …] を y 軸のまわりに回す。半径 0 の点で閉じる。footprint [幅, 奥行, 角の半径] を書くと円の代わりに角の丸い四角を回し、半径の値はその四角の倍率になる（角の丸い建物の屋根）",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "profile"],
+      "properties": {
+        "type": { "const": "lathe" },
+        "profile": { "$ref": "#/definitions/points2" },
+        "segments": { "type": "integer", "minimum": 3, "default": 32 },
+        "angle": { "$ref": "#/definitions/vec2", "default": [0, 360], "description": "[開始, 終わり] の度" },
+        "footprint": { "$ref": "#/definitions/vec3" },
+        "surface": { "$ref": "#/definitions/surface" }
+      }
+    },
+    "extrude": {
+      "type": "object",
+      "description": "押し出し（細かい部品）。axis が y なら床の平面図 [x, z] を上へ depth 伸ばす（at が底）・z なら正面の形 [x, y] を奥行へ伸ばす（前後に depth/2 ずつ）。wall を書くと中が空いた輪の壁",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "outline", "depth"],
+      "properties": {
+        "type": { "const": "extrude" },
+        "outline": { "$ref": "#/definitions/outline" },
+        "depth": { "type": "number", "minimum": 0 },
+        "axis": { "type": "string", "enum": ["y", "z"], "default": "y" },
+        "wall": { "type": "number", "minimum": 0, "description": "壁の厚み" },
+        "bevel": { "type": "number", "minimum": 0, "default": 0.0 }
+      }
+    },
+    "sweep": {
+      "type": "object",
+      "description": "道に沿わせた管・角材（細かい部品。綱・手すり・縁取り・梁）。section [幅, 高さ] を書くと角の断面。radius_end を書くと道の終わりへ細くなる（既定は radius）",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "path"],
+      "properties": {
+        "type": { "const": "sweep" },
+        "path": { "$ref": "#/definitions/path" },
+        "radius": { "type": "number", "minimum": 0, "default": 0.05 },
+        "radius_end": { "type": "number", "minimum": 0 },
+        "segments": { "type": "integer", "minimum": 3, "default": 8 },
+        "section": { "$ref": "#/definitions/vec2" }
+      }
+    },
+    "loft": {
+      "type": "object",
+      "description": "断面をつなぐ（細かい部品）。並べた順に断面をつなぐ。体・首・壺・布の垂れのように断面の大きさが変わっていく形に使う",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "sections"],
+      "properties": {
+        "type": { "const": "loft" },
+        "sections": { "type": "array", "items": { "$ref": "#/definitions/loft.section" }, "minItems": 2 },
+        "points": { "type": "integer", "minimum": 3, "default": 96, "description": "断面 1 つの点の数" },
+        "caps": { "type": "boolean", "default": true },
+        "surface": { "$ref": "#/definitions/surface" }
+      }
+    },
+    "loft.section": {
+      "type": "object",
+      "description": "断面は水平（xz 面）に置く。scale は [x, z] の倍率・tilt は [x の回転, z の回転] の度",
+      "properties": {
+        "outline": { "$ref": "#/definitions/outline", "default": { "circle": 1 } },
+        "at": { "$ref": "#/definitions/vec3", "default": [0, 0, 0] },
+        "scale": { "$ref": "#/definitions/vec2", "default": [1, 1] },
+        "yaw": { "type": "number", "default": 0.0 },
+        "tilt": { "$ref": "#/definitions/vec2", "default": [0, 0] }
+      }
+    },
+    "quad": {
+      "type": "object",
+      "description": "+z を向いた板 1 枚（細かい部品。uv 0〜1・絵を貼る物）",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "size"],
+      "properties": {
+        "type": { "const": "quad" },
+        "size": { "$ref": "#/definitions/vec2" }
+      }
+    },
+    "group": {
+      "type": "object",
+      "description": "まとめて動かす・並べる",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "children"],
+      "properties": {
+        "type": { "const": "group" },
+        "children": { "type": "array", "items": { "$ref": "#/definitions/part" } }
+      }
+    },
+    "use": {
+      "type": "object",
+      "description": "defs の部品を名前で呼ぶ。with に書いた欄はその部品の一番上の欄を差し替える（半径だけ違う歯車など）",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "def"],
+      "properties": {
+        "type": { "const": "use" },
+        "def": { "type": "string" },
+        "with": { "type": "object" }
+      }
+    },
+    "heightfield": {
+      "type": "object",
+      "description": "高さの格子の地形。高さは features を上から足していく（island → hill・noise は島の中だけ → river と flatten は高さを置き換える）。paint は上から順に当てはまった最初の材質で面を塗り、どれにも当たらなければ material。water_level を書くと WATER ノードに水面の板を出す。name を repeat.scatter.on に書くと物をその高さに載せられる",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "size"],
+      "properties": {
+        "type": { "const": "heightfield" },
+        "size": { "$ref": "#/definitions/vec2" },
+        "center": { "$ref": "#/definitions/vec2", "default": [0, 0] },
+        "step": { "type": "number", "minimum": 0.1, "default": 1.0 },
+        "base": { "type": "number", "default": 0.0 },
+        "features": { "type": "array", "items": { "$ref": "#/definitions/feature" }, "default": [] },
+        "paint": { "type": "array", "items": { "$ref": "#/definitions/paint" }, "default": [] },
+        "material": { "type": "string", "default": "grass" },
+        "water_level": { "type": "number" }
+      }
+    },
+    "feature": {
+      "description": "地形の形の 1 つ。kind で種類を選ぶ",
+      "oneOf": [
+        { "$ref": "#/definitions/feature.island" },
+        { "$ref": "#/definitions/feature.hill" },
+        { "$ref": "#/definitions/feature.noise" },
+        { "$ref": "#/definitions/feature.river" },
+        { "$ref": "#/definitions/feature.flatten" }
+      ]
+    },
+    "feature.island": {
+      "type": "object",
+      "description": "島。shape の外へ shore m で海の底（-sea_depth）へ下がる",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "const": "island" },
+        "shape": { "$ref": "#/definitions/area", "default": { "circle": [0, 0, 40] } },
+        "height": { "type": "number", "default": 1.0 },
+        "shore": { "type": "number", "default": 6.0 },
+        "sea_depth": { "type": "number", "default": 4.0 }
+      }
+    },
+    "feature.hill": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "const": "hill" },
+        "at": { "$ref": "#/definitions/vec2", "default": [0, 0], "description": "[x, z]" },
+        "radius": { "type": "number", "default": 10.0 },
+        "height": { "type": "number", "default": 5.0 }
+      }
+    },
+    "feature.noise": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "const": "noise" },
+        "amplitude": { "type": "number", "default": 1.0 },
+        "scale": { "type": "number", "default": 20.0 },
+        "seed": { "type": "integer", "default": 1 },
+        "octaves": { "type": "integer", "minimum": 1, "default": 3 }
+      }
+    },
+    "feature.river": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "const": "river" },
+        "path": { "type": "array", "items": { "$ref": "#/definitions/vec2" }, "default": [], "description": "[[x, z], …]" },
+        "width": { "type": "number", "default": 4.0 },
+        "depth": { "type": "number", "default": 1.5 },
+        "bank": { "type": "number", "default": 2.0 }
+      }
+    },
+    "feature.flatten": {
+      "type": "object",
+      "required": ["kind"],
+      "properties": {
+        "kind": { "const": "flatten" },
+        "at": { "$ref": "#/definitions/vec2", "default": [0, 0], "description": "[x, z]" },
+        "radius": { "type": "number", "default": 5.0 },
+        "height": { "type": "number", "default": 1.0 },
+        "blend": { "type": "number", "default": 3.0 }
+      }
+    },
+    "paint": {
+      "type": "object",
+      "required": ["material"],
+      "properties": {
+        "material": { "type": "string" },
+        "when": {
+          "type": "object",
+          "default": {},
+          "properties": {
+            "height_below": { "type": "number" },
+            "height_above": { "type": "number" },
+            "slope_above": { "type": "number" },
+            "near_river": { "type": "number" }
+          }
+        }
+      }
+    },
+    "tower": {
+      "type": "object",
+      "description": "丸い塔（中くらいの部品）。at が塔の足元の真ん中。bands は帯の高さの列（既定は頂上だけ）",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "radius", "height"],
+      "properties": {
+        "type": { "const": "tower" },
+        "radius": { "type": "number", "minimum": 0.1 },
+        "height": { "type": "number", "minimum": 0.1 },
+        "roof": { "$ref": "#/definitions/tower.roof", "default": {} },
+        "bands": { "type": "array", "items": { "type": "number" } },
+        "windows": { "$ref": "#/definitions/tower.windows" },
+        "finial": { "type": "boolean", "default": true, "description": "頂の金の玉" },
+        "material": { "type": "string", "default": "plaster" },
+        "trim_material": { "type": "string", "default": "trim" }
+      }
+    },
+    "tower.roof": {
+      "type": "object",
+      "description": "塔の屋根。height の既定は塔の radius × 1.6",
+      "properties": {
+        "style": { "type": "string", "enum": ["cone", "dome", "bell", "onion", "flat"], "default": "cone" },
+        "height": { "type": "number", "minimum": 0 },
+        "overhang": { "type": "number", "default": 0.35 },
+        "material": { "type": "string", "default": "roof" }
+      }
+    },
+    "tower.windows": {
+      "type": "object",
+      "description": "塔の窓。rows は窓の下端の高さの列（既定は塔の height × 0.4）",
+      "properties": {
+        "angles": { "type": "array", "items": { "type": "number" }, "default": [0, 120, 240] },
+        "rows": { "type": "array", "items": { "type": "number" } },
+        "width": { "type": "number", "minimum": 0.1, "default": 0.8 },
+        "height": { "type": "number", "minimum": 0.1, "default": 1.2 }
+      }
+    },
+    "roof": {
+      "type": "object",
+      "description": "屋根・ドーム（中くらいの部品）。radius（丸）か footprint [幅, 奥行, 角の半径]（角の丸い四角）を書く",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "roof" },
+        "style": { "type": "string", "enum": ["cone", "dome", "bell", "onion", "flat"], "default": "dome" },
+        "height": { "type": "number", "minimum": 0, "default": 3.0 },
+        "base_y": { "type": "number", "default": 0.0, "description": "屋根の下端の高さ" },
+        "radius": { "type": "number", "minimum": 0 },
+        "footprint": { "$ref": "#/definitions/vec3" },
+        "material": { "type": "string", "default": "roof" }
+      }
+    },
+    "arch_window": {
+      "type": "object",
+      "description": "上が半円の窓（中くらいの部品）。+z を向き、原点が窓の下の真ん中。height は縦の辺（上に半円が載る）。壁に付けるなら at と yaw（壁の外向きの方位角）、丸い壁なら on_cylinder",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "arch_window" },
+        "width": { "type": "number", "minimum": 0.1, "default": 1.0 },
+        "height": { "type": "number", "minimum": 0.1, "default": 1.4 },
+        "frame": { "type": "number", "minimum": 0.01, "default": 0.07 },
+        "mullion": { "type": "boolean", "default": true },
+        "sill": { "type": "boolean", "default": true },
+        "glass_material": { "type": "string", "default": "window_glow" },
+        "frame_material": { "type": "string", "default": "trim" },
+        "on_cylinder": { "$ref": "#/definitions/arch_window.on_cylinder" }
+      }
+    },
+    "arch_window.on_cylinder": {
+      "type": "object",
+      "description": "丸い壁に窓を並べる。y は高さか高さの列",
+      "properties": {
+        "center": { "$ref": "#/definitions/vec3", "default": [0, 0, 0] },
+        "radius": { "type": "number", "default": 3.0 },
+        "angles": { "type": "array", "items": { "type": "number" }, "default": [0] },
+        "y": { "type": ["number", "array"], "items": { "type": "number" }, "default": [1.0] }
+      }
+    },
+    "plank_deck": {
+      "type": "object",
+      "description": "道に沿って板を敷いた床（中くらいの部品）。道が床の上面の真ん中。たわむ道（catenary）なら吊り橋の床。plank は [道に沿う幅, 厚み]",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "path"],
+      "properties": {
+        "type": { "const": "plank_deck" },
+        "path": { "$ref": "#/definitions/path" },
+        "width": { "type": "number", "minimum": 0.1, "default": 2.0 },
+        "plank": { "$ref": "#/definitions/vec2", "default": [0.22, 0.06] },
+        "gap": { "type": "number", "minimum": 0, "default": 0.03 },
+        "seed": { "type": "integer", "minimum": 0, "default": 1 },
+        "material": { "type": "string", "default": "planks" },
+        "beams": { "type": "boolean", "default": true, "description": "下の 2 本の梁" },
+        "beam_material": { "type": "string", "default": "wood_dark" }
+      }
+    },
+    "post_row": {
+      "type": "object",
+      "description": "道に沿って等間隔に立つ杭・柱（中くらいの部品）。height は道から上の長さ・depth は道から下の長さ",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "path"],
+      "properties": {
+        "type": { "const": "post_row" },
+        "path": { "$ref": "#/definitions/path" },
+        "spacing": { "type": "number", "minimum": 0.1, "default": 2.0 },
+        "radius": { "type": "number", "minimum": 0.01, "default": 0.12 },
+        "height": { "type": "number", "default": 1.0 },
+        "depth": { "type": "number", "default": 0.0 },
+        "cap": { "type": "string", "enum": ["sphere", "cone", "none"], "default": "sphere" },
+        "material": { "type": "string", "default": "wood_dark" }
+      }
+    },
+    "rope": {
+      "type": "object",
+      "description": "たわむ綱（中くらいの部品）。points と sag（点から点へ 1 区間ずつたわむ）か from と to と sag",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "rope" },
+        "points": { "$ref": "#/definitions/points3" },
+        "from": { "$ref": "#/definitions/vec3" },
+        "to": { "$ref": "#/definitions/vec3" },
+        "sag": { "type": "number", "default": 0.1 },
+        "radius": { "type": "number", "minimum": 0.005, "default": 0.03 },
+        "material": { "type": "string", "default": "rope" }
+      }
+    },
+    "tree": {
+      "type": "object",
+      "description": "木（中くらいの部品）。at が根元。seed を変えると形が変わる。trunk_radius の既定は height × 0.05・crown_radius の既定は height × 0.3",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "tree" },
+        "style": { "type": "string", "enum": ["round", "palm", "conifer"], "default": "round" },
+        "height": { "type": "number", "minimum": 0.5, "default": 5.0 },
+        "trunk_radius": { "type": "number", "minimum": 0.02 },
+        "crown_radius": { "type": "number", "minimum": 0.1 },
+        "blobs": { "type": "integer", "minimum": 1, "default": 4, "description": "葉の塊の数" },
+        "seed": { "type": "integer", "minimum": 0, "default": 1 },
+        "trunk_material": { "type": "string", "default": "bark" },
+        "leaf_material": { "type": "string", "default": "leaf" }
+      }
+    },
+    "rock": {
+      "type": "object",
+      "description": "岩（中くらいの部品）。squash は高さの倍率",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "rock" },
+        "size": { "type": "number", "minimum": 0.05, "default": 1.0 },
+        "seed": { "type": "integer", "minimum": 0, "default": 1 },
+        "squash": { "type": "number", "minimum": 0.1, "default": 0.7 },
+        "roughness": { "type": "number", "minimum": 0, "default": 0.22 },
+        "material": { "type": "string", "default": "rock" }
+      }
+    }
+  }
+}

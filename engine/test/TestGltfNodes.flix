@@ -111,10 +111,26 @@ mod TestGltf.Nodes {
         let viaMap = Map.get("child", Model3d.nodesByName(m)) |> Option.map(n -> n#parts);
         Assert.assertEq(expected = (Some(0 :: Nil), Some(0 :: Nil)), (viaFind, viaMap))
 
+    /// nodeOrigins は全部あれば位置の表・欠けがあれば欠けた名前の一覧（名前の順）。
+    @Test
+    def testNodeOriginsReturnsTableOrMissingNames(): Unit \ {Assert, IO} =
+        let m = tree();
+        let found = Model3d.nodeOrigins("COL_box" :: Nil, m) |> Result.map(t -> Map.get("COL_box", t) |> Option.map(v -> v#y));
+        let lacking = Model3d.nodeOrigins("COL_box" :: "MK_tv" :: "MK_bed" :: Nil, m) |> Result.map(_ -> ());
+        Assert.assertEq(expected = (Ok(Some(3.0)): Result[List[String], Option[Float64]]), found);
+        Assert.assertEq(expected = (Err("MK_tv" :: "MK_bed" :: Nil): Result[List[String], Unit]), lacking)
+
     /// nodesWithPrefix は名前の頭で集める。
     @Test
     def testNodesWithPrefixCollectsByHead(): Unit \ {Assert, IO} =
         Assert.assertEq(expected = "COL_box" :: Nil, Model3d.nodesWithPrefix("COL_", tree()) |> List.map(n -> n#name))
+
+    /// bin/fge shape が組んだ当たりの glb（test/data/shape_box.col.glb）は、箱の当たりと COL_ の名前の部品を COL_ の頭で全部引ける。
+    @Test
+    def testShapeColliderGlbListsColNodes(): Unit \ {Assert, Fs.FileRead, IO} =
+        Assert.assertEq(expected = Ok("COL_Crate_000" :: "COL_floor" :: Nil),
+            TestGltf.loadWith(TestDecoder.imageIo(), Gltf.defaultLoadOptions(), "test/data/shape_box.col.glb")
+                |> Result.map(m -> Model3d.nodesWithPrefix("COL_", m) |> List.map(n -> n#name) |> Sort.sortStable))
 
     /// partsOfNode と partsByNode は同じノードの part を返す（頂点 3 つの三角 1 枚）。mesh の無いノードは partsByNode に無い。
     @Test

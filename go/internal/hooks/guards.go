@@ -96,7 +96,7 @@ func RunAssetGuard(errOut io.Writer, root, fallback string, in io.Reader) int {
 	return 2
 }
 
-// RunReadGuard は大きな .flix の丸読みを止める。
+// RunReadGuard は大きな .flix と大きな文書（g.Docs）の丸読みを止める。
 func RunReadGuard(errOut io.Writer, root, fallback string, in io.Reader) int {
 	payload, ok := ReadPayload(in)
 	if !ok {
@@ -110,30 +110,47 @@ func RunReadGuard(errOut io.Writer, root, fallback string, in io.Reader) int {
 	base := projectBase(payload, root)
 	ti := payload.sub("tool_input")
 	var cands []string
+	limit := 0
+	isRead := false
 	if path := ti.str("file_path"); path != "" {
-		// Read の形。limit が maxLines 以下なら範囲を決めて読んでいる。
+		// Read の形。limit が上限以下なら範囲を決めて読んでいる。
 		// WhyNot: offset だけ・大きな limit を通さないのは、offset: 0 や limit: 5000 で
 		// 丸読みと同じになるため（offset だけでも残りを全部読む）。
-		if n, ok := ti["limit"].(float64); ok && n > 0 && int(n) <= g.MaxLines {
-			return 0
+		if n, ok := ti["limit"].(float64); ok && n > 0 {
+			limit = int(n)
 		}
+		isRead = true
 		cands = []string{path}
 	} else if cmd := ti.str("command"); cmd != "" {
-		cands = WholeCatTargets(cmd, g.CatCommands)
+		cands = append(WholeCatTargets(cmd, g.CatCommands), BroadReadTargets(cmd, g)...)
 	}
 	var msgs []string
+	seen := map[string]bool{}
 	for _, path := range cands {
-		if !strings.HasSuffix(path, g.Suffix) {
+		if seen[path] {
+			continue
+		}
+		seen[path] = true
+		max, message := 0, ""
+		switch {
+		case strings.HasSuffix(path, g.Suffix):
+			max, message = g.MaxLines, g.Message
+		case g.Docs.matches(path):
+			max, message = g.Docs.MaxLines, g.Docs.Message
+		default:
+			continue
+		}
+		if isRead && limit > 0 && limit <= max {
 			continue
 		}
 		n, ok := countLines(absolutize(payload, base, path))
-		if !ok || n <= g.MaxLines {
+		if !ok || n <= max {
 			continue
 		}
-		msgs = append(msgs, fill(g.Message, map[string]string{
+		msgs = append(msgs, fill(message, map[string]string{
 			"path":  path,
 			"lines": strconv.Itoa(n),
-			"max":   strconv.Itoa(g.MaxLines),
+			"max":   strconv.Itoa(max),
 		}))
 	}
 	if len(msgs) == 0 {

@@ -519,6 +519,7 @@ World に写し、`FrameDiagnostics.summaryLines(d)` をゲームの字の部品
 出るのは CPU（GL へ送る・swap）・**GPU**（`gpuNs` = 描き先ごとの `GL_TIME_ELAPSED` の query の合計（描き先の間の GPU の空きは入らない）と描き先ごとの `gpuPasses`。
 結果が出た query だけを GPU を待たずに読む。query を作れない GL・ブラウザ・CPU の描き出しでは None）・3D の数（`scene3dCounts` の置いた物・描いた物・draw call）・
 2D の draw call の数と切れた理由（`draw2dCounts`。下の節）。
+`FLIX_GE_FPS_EVERY_SECOND=1` は毎秒 `FPS <数>` を 1 行出す（旗が無ければ数えない。毎コマは Array の Int64 を 1 つ足すだけで割り当てなし・字を作るのは 1 秒に 1 回）。
 `FLIX_GE_FRAME_STATS=1` の println は 600 コマごとの平均と、その行を出したコマの 2D の draw call の数と切れた理由を標準出力へ書く（GPU を含まない。
 `App.withDiagnostics` を足していないゲームでも出る）。こちらはゲームの画面に出せて、GPU を含む。
 自前で `System.nanoTime` を測って出さない（GPU の仕事は CPU の時計では swap の待ちに混ざって見えない）。
@@ -537,6 +538,12 @@ World に写し、`FrameDiagnostics.summaryLines(d)` をゲームの字の部品
 - タイル型の GPU（M 系・Mali）は次の pass を前の pass の終わりを待たずに始めるので、WebGPU の pass の時間は「前の pass の終わりから自分の終わりまで」で数える（重なった分は先の pass に入る・`GpuTimer.exclusiveTimes`）。
   Chrome の timestamp は 100 µs に丸められる。
 - `FLIX_GE_FRAME_STATS=1` の行の末尾に、その行の間に読めた GPU の時間の中央値（全体と区間ごと）が出る（例 `GPU 26.0ms（shadow:point 12.1, scene3d 12.3, …・38 回）`）。
+- **見える窓の fps は engine の重さではないことがある（WebGPU）。** `FLIX_GE_FRAME_STATS=1` の行に `画面待ち avg … / p99 …`（`getCurrentTexture` が戻るまで待った時間）が出る。
+  これが 1 コマの間隔の半分を超えた窓では `画面の描き先を待っている（engine の仕事は約 N ms・残りは表示の間隔）` と 1 行足す。
+  macOS で画面がロックされている間は、見える窓の描き先がちょうど 120 回/秒で戻るので fps（153 など）が使えない。
+  HiDPI の画面では窓の画素が倍（縦横 2 倍で 4 倍の画素）になるので、GPU の塗りの分も増える。
+  engine の重さは、隠した窓 + `FLIX_GE_HIDDEN=1 FLIX_GE_WINDOW_SIZE=<幅>x<高さ>`（present なしで、窓の大きさの描き先に描く。片方だけなら design の大きさのまま）か、
+  frame-stats の間隔から画面待ちを引いた値で見る。GL の swap の待ちは GPU の仕事の終わりを含むので出さない（WebGPU だけ）。
 - 送る時間と塗る時間を分ける試しの旗: `FLIX_GE_SKIP_3D_DRAWS=shadow|color|all`（その pass を開いて閉じるだけにして draw を積まない・絵は欠ける）と
   `FLIX_GE_WINDOW_SIZE=<幅>x<高さ>`（ウィンドウの大きさを替えて描き先の画素の数を変える・design は替えない）。draw を飛ばして 1 コマが縮めば命令を積む分、
   画素を 1/4 にして縮めば GPU の塗りの分。

@@ -156,6 +156,7 @@ pub mod ShaderEval {
         case Tex(Int32, Int32, Vector[Int32], Int32, Bool, Bool)      // 幅, 高さ, 画素, チャンネルの shift, Linear で読むか, REPEAT か
         case MipTex(Int32, Vector[TexData], Int32, Bool, Bool)        // 節の番号, 段の列, チャンネルの shift, Linear で読むか, REPEAT か
         case Shift(Node, Node, Node)                                  // dx, dy, of
+        case At(Node, Node, Node)                                     // u, v, of
         case TexBlur(Int32, Int32, Vector[Int32], Int32, Float64, Float64, Int32, Vector[Float64], Node, Bool, Bool) // 幅, 高さ, 画素, shift, 半径 x/y, taps, 点の表（blurPoints）, amount, Linear, REPEAT
         // 続いた bindings の TexBlur（絵・半径・taps が同じで shift だけ違う）を 1 回の点の巡りで読む。値は bindings の置き場の
         // 先頭（最後の Int32）から順に置く（後ろの bindings は Ref でそれを読む）。shift の列と amount の列は同じ長さ。
@@ -588,6 +589,8 @@ pub mod ShaderEval {
                 }
             // dx/dy は外側 uv で評価してから、of をずらした座標で読む（GLSL の式と同じ組み方）。
             case ShaderDoc.Field.Shift(sh)      => Node.Shift(sub(sh#dx), sub(sh#dy), sub(sh#of))
+            case ShaderDoc.Field.At(at)         => Node.At(sub(at#u), sub(at#v), sub(at#of))
+            case ShaderDoc.Field.Triplanar(tp)  => sub(ShaderDoc.Internal.expandTriplanar(tp#scale, tp#sharpness, tp#of))
             case ShaderDoc.Field.TexBlur(bl)    =>
                 Map.get(bl#name, texEnv) |> Option.map(img -> blurNodeOf(sampling, bl, img, sub(bl#amount))) |> Option.getWithDefault(Node.Missing)
             // 3D の材質の texEnv は段 0 の絵なので、寸法も段 0 の数（GL の textureSize(…, 0) と同じ）。
@@ -860,6 +863,7 @@ pub mod ShaderEval {
                 let dx = evalNode(fdx, x, y, t, env);
                 let dy = evalNode(fdy, x, y, t, env);
                 evalNode(of, x + dx, y + dy, t, env)
+            case Node.At(fu, fv, of) => evalNode(of, evalNode(fu, x, y, t, env), evalNode(fv, x, y, t, env), t, env)
             case Node.TexBlur(w, h, pixels, shift, rx, ry, taps, points, amount, linear, repeat) =>
                 let k = evalNode(amount, x, y, t, env);
                 blurTex(w, h, pixels, shift, linear, repeat, taps, points, x, y, rx * k, ry * k)

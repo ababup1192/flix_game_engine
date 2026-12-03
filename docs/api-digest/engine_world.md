@@ -1067,6 +1067,36 @@
 - 四方向すべてを固定順 Up, Down, Left, Right で。テストや隣接セルの走査に便利。
   `pub def all(): List[Dir4]`
 
+## DocField — `engine_world/src/DocField.flix`
+- Doc の欄 1 つ。r は Doc 全体の record。
+  `pub type alias DocField[r] = Field[r]`
+- 実数（JSON の数）。
+  `pub def float(key: String, get: r -> Float64, set: (Float64, r) -> r): DocField[r]`
+- 整数（小数の付かない JSON の数）。
+  `pub def int(key: String, get: r -> Int32, set: (Int32, r) -> r): DocField[r]`
+- 字（JSON の文字列）。
+  `pub def text(key: String, get: r -> String, set: (String, r) -> r): DocField[r]`
+- 字の並び（JSON の文字列の配列。空の配列もそのまま読む）。
+  `pub def textList(key: String, get: r -> List[String], set: (List[String], r) -> r): DocField[r]`
+- true か false。
+  `pub def bool(key: String, get: r -> Bool, set: (Bool, r) -> r): DocField[r]`
+- sRGB の色（"#rrggbb"）。
+  `pub def hex(key: String, get: r -> Color, set: (Color, r) -> r): DocField[r]`
+- 掛け目・線形の量の色（1 を超えてよい）。range は 3 つのどれにも当たる。
+  `pub def rgb(key: String, get: r -> Color, set: (Color, r) -> r): DocField[r]`
+- 2 つの数。range は x と y のどちらにも当たる。
+  `pub def vec2(key: String, get: r -> Vec2.Vec2, set: (Vec2.Vec2, r) -> r): DocField[r]`
+- values のどれか 1 つを nameOf の字で書く。values に無い値は nameOf の字で書くが、読むと values のどれかになる。
+  `pub def choice(key: String, get: r -> t, set: (t, r) -> r, nameOf: t -> String, values: List[t]): DocField[r]`
+- 入れ子 1 段の欄（{ ... } の object）。fields は中の欄の宣言で、書いていない欄は get(r) の値のまま。
+  `pub def record(key: String, get: r -> s, set: (s, r) -> r, fields: List[DocField[s]]): DocField[r]`
+- 両端を含む範囲。外の値は読まずに既定値のまま 1 行言う。数の無い欄（bool・hex・choice）には効かない。
+  `pub def range(min: Float64, max: Float64, f: DocField[r]): DocField[r]`
+- schema の見出し。
+  `pub def label(text: String, f: DocField[r]): DocField[r]`
+- schema のタブ（同じ group の欄が 1 枚のタブに並ぶ）。
+  `pub def group(name: String, f: DocField[r]): DocField[r]`
+
 ## DocJson — `engine_world/src/DocJson.flix`
 - flix-json `Json.Path.Path.Root` の代替。`Util.Json` ではパス接頭辞を使わないので
   `pub enum PathTag { case Root }`
@@ -1098,6 +1128,26 @@
   `pub def atNode(path: String, r: Result[JsonError, a]): Result[JsonError, a]`
 - エラーを編集者向けの一文にする。jsonError / atNode が詰めた文章は `TypeMismatch` のコンテナを
   `pub def describe(e: JsonError): String`
+
+## DocSpec — `engine_world/src/DocSpec.flix`
+- Doc 1 種の欄の宣言（make で作る）。
+  `pub type alias Spec[r] = SpecOf[r]`
+- 出した Doc とその schema の組（file で作り、checkFiles に並べる）。
+  `pub type alias FileCheck = FileCheckOf`
+- 欄の宣言を並べる。同じ鍵が 2 つあれば止める（宣言の誤り）。
+  `pub def make(docName: String, fields: List[DocField.DocField[r]]): Spec[r]`
+- json を seed の上に読む。返すのは読んだ値と、既定値のままにした欄・知らない鍵の行。
+  `pub def read(spec: Spec[r], seed: r, json: Json): (r, List[String])`
+- path の Doc を読む。無ければ黙って seed・読めなければ 1 行言って seed・読めない欄は 1 行ずつ言ってその欄だけ seed の値。
+  `pub def loadOr(spec: Spec[r], seed: r, path: String): r \ Fs.FileRead`
+- sections 方言の schema。default は seed を書いた物。
+  `pub def toSchema(spec: Spec[r], seed: r): Json`
+- 組ごとに schema のファイルを toSchema の出力で書き直す（中身が同じなら書かない）。返すのは書いた・書けなかった行。
+  `pub def writeSchemas(entries: List[FileCheck]): List[String] \ {Fs.FileRead, Fs.FileWrite}`
+- docPath の Doc と schemaPath の schema を spec で照らす組。seed は既定値（defaults()）。
+  `pub def file(spec: Spec[r], seed: r, docPath: String, schemaPath: String): FileCheck`
+- 出した Doc が 1 行も言わずに読めるか・schema のファイルが toSchema の出力と同じか。違う所を 1 行ずつ返す（揃っていれば Nil）。
+  `pub def checkFiles(entries: List[FileCheck]): List[String] \ Fs.FileRead`
 
 ## DocTable — `engine_world/src/DocTable.flix`
 - この行がどの読み直しに載るか。Both が既定。
@@ -2048,7 +2098,7 @@
 - 画面の縁を暗くする。画面の真ん中 center（0..1）から inner〜outer の距離（縦横比を直し、高さ = 1）で、1 から 1 − strength へ落ちる。
   `pub type alias Vignette = { strength = Float64, inner = Float64, outer = Float64, center = Vec2.Vec2 }`
 - 色の仕上げ（Blender の compositor の Color Balance（Lift / Gamma / Gain）と Hue/Saturation/Value の Saturation の式を写した物。Blender の絵とは未比較）。
-  `pub type alias ColorGrade = { lift = Color, gamma = Color, gain = Color, saturation = Float64 }`
+  `pub type alias ColorGrade = { lift = Color, gamma = Color, gain = Color, saturation = Float64, temperature = Float64, contrast = Float64 }`
 - 曲線（View Transform）。名前と曲線は Blender の Color Management に合わせる。Standard と KhronosNeutral は、場面の値を読む所で
   `pub enum ViewTransform { case Standard case KhronosNeutral case AgX case AcesNarkowicz({ whitePoint = Float64, saturationAfter = Float64 }) }`
 - 奥行きのぼかし。ぼかしに使う奥行きの絵は、View が返す絵の中の 3D の場面から PostStack が作る（ゲームが場面を 2 回組まない）。
@@ -2064,7 +2114,7 @@
 - 霧のむら（ゆっくり流れる濃い所と薄い所）。size = むらの大きさ（場面の長さ）・amount = 濃さを揺らす割合（0..1）・
   `pub type alias FogNoise = { size = Float64, amount = Float64, speed = Vec2.Vec2 }`
 - 高さの霧（地面の近くほど濃く、遠いほど濃くなる霧）。Unreal の Exponential Height Fog と同じ式で、名前もそろえた。
-  `pub type alias HeightFog = { color = Color, density = Float64, baseHeight = Float64, heightFalloff = Float64, startDistance = Float64, maxOpacity = Float64, noise = Option[FogNoise], lightGlow = Float64 }`
+  `pub type alias HeightFog = { color = Color, density = Float64, baseHeight = Float64, heightFalloff = Float64, startDistance = Float64, maxOpacity = Float64, noise = Option[FogNoise], lightGlow = Float64, sunScatter = Float64, skyAffect = Float64 }`
 - 画面の上の SSAO（家具の足元・部屋の隅・物の接する所を暗くする）。値は ScreenEffects3d.AmbientOcclusion（半径と thickness は m）。
   `pub type alias AmbientOcclusion = ScreenEffects3d.AmbientOcclusion`
 - 場面の Pass の縁のならし（MSAA）。WebGPU は 1 か 4 しか持たない。
@@ -2085,7 +2135,7 @@
   `pub def bloom(): Bloom`
 - strength 0.3・inner 0.35・outer 1.05・画面の真ん中のビネット。
   `pub def vignette(): Vignette`
-- 何もしない色の仕上げ（lift・gamma・gain・saturation がどれも 1）。
+- 何もしない色の仕上げ（lift・gamma・gain・saturation がどれも 1・temperature と contrast が 0）。
   `pub def colorGrade(): ColorGrade`
 - 画面全体を上へ流れる揺らぎで歪める（strength (2, 1)・noiseSize 24・speed (0, −20)・mask Full）。
   `pub def distortion(): Distortion`
@@ -2095,7 +2145,7 @@
   `pub def fogNoise(): FogNoise`
 - 半径 1 m・強さ 2・曲線 1.5・12 点の SSAO（ScreenEffects3d.ambientOcclusion）。
   `pub def ambientOcclusion(): AmbientOcclusion`
-- 青みの灰色・density 0.02・heightFalloff 0.2・むらと灯りのにじみ無しの高さの霧。
+- 青みの灰色・density 0.02・heightFalloff 0.2・むらと灯りのにじみと太陽の散らし無し・空にも地面と同じに掛かる高さの霧。
   `pub def heightFog(): HeightFog`
 - 後がけの値の束（Godot の Environment・Unity の Volume のように、効果ごとの欄を持つ値 1 つ）。
   `pub type alias Stack = StackData`
@@ -3611,7 +3661,7 @@
 
 ## Water3d — `engine_world/src/Water3d.flix`
 - 水の見た目の値。Doc（docs/water.schema.json）と同じ欄。コードで替えるときは `{ roughness = 0.1 | Water3d.defaults() }` と書く（欄を足しても壊れない）。
-  `pub type alias Settings = { normalTexture = String, flowA = NormalLayer, flowB = NormalLayer, shallowColor = Color, deepColor = Color, absorption = Color, refraction = Float64, roughness = Float64, foamWidth = Float64, foamColor = Color, unitsPerMeter = Float64, waves = Option[Scene3d.Waves], crestFoam = Float64, crestStart = Float64 }`
+  `pub type alias Settings = { normalTexture = String, flowA = NormalLayer, flowB = NormalLayer, shallowColor = Color, deepColor = Color, absorption = Color, refraction = Float64, roughness = Float64, foamWidth = Float64, foamColor = Color, unitsPerMeter = Float64, waves = Scene3d.Waves, crestFoam = Float64, crestStart = Float64 }`
 - 夜の運河向けの既定値。
   `pub def defaults(): Settings`
 - path の *.water.json を読む。ファイルが無いのは正常系で黙って defaults()。

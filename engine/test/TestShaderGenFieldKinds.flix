@@ -67,6 +67,8 @@ mod TestShaderGenFieldKinds {
         :: Field.RectSize({ axis = Axis.V })
         :: Field.SceneColor({ chan = TexChan.G, refraction = 0.03, dx = c(0.1), dy = c(0.2) })
         :: Field.SceneDepthDifference({ vertical = true })
+        :: Field.At({ u = c(0.1), v = c(0.2), of = Field.Tex({ name = "a", chan = TexChan.R }) })
+        :: Field.Triplanar({ scale = 0.5, sharpness = 4.0, of = Field.Tex({ name = "a", chan = TexChan.R }) })
         :: Nil
 
     /// 全部の種類を bindings に並べた材質（鍵の値を固定する相手）。
@@ -90,6 +92,10 @@ mod TestShaderGenFieldKinds {
         :: ("SceneColor.refraction", Field.SceneColor({ chan = TexChan.R, refraction = 0.03, dx = c(0.0), dy = c(0.0) }), Field.SceneColor({ chan = TexChan.R, refraction = 0.04, dx = c(0.0), dy = c(0.0) }))
         :: ("SceneColor.dx", Field.SceneColor({ chan = TexChan.R, refraction = 0.03, dx = c(0.0), dy = c(0.0) }), Field.SceneColor({ chan = TexChan.R, refraction = 0.03, dx = c(0.5), dy = c(0.0) }))
         :: ("SceneDepthDifference.vertical", Field.SceneDepthDifference({ vertical = true }), Field.SceneDepthDifference({ vertical = false }))
+        :: ("At.u", Field.At({ u = c(0.1), v = c(0.2), of = c(0.3) }), Field.At({ u = c(0.15), v = c(0.2), of = c(0.3) }))
+        :: ("At.v", Field.At({ u = c(0.1), v = c(0.2), of = c(0.3) }), Field.At({ u = c(0.1), v = c(0.25), of = c(0.3) }))
+        :: ("Triplanar.scale", Field.Triplanar({ scale = 0.5, sharpness = 4.0, of = c(0.3) }), Field.Triplanar({ scale = 0.25, sharpness = 4.0, of = c(0.3) }))
+        :: ("Triplanar.sharpness", Field.Triplanar({ scale = 0.5, sharpness = 4.0, of = c(0.3) }), Field.Triplanar({ scale = 0.5, sharpness = 8.0, of = c(0.3) }))
         :: Nil
 
     @Test
@@ -120,5 +126,5 @@ mod TestShaderGenFieldKinds {
     /// 全部の種類を持つ材質の鍵の値（ShaderGen の書き方を替えても変わらない事を見る）。
     @Test
     def testAllKindsHashIsPinned(): Unit \ Assert =
-        Assert.assertEq(expected = -6857546712630844656i64, ShaderGen.hashMaterial(allKindsSpec(), None, None))
+        Assert.assertEq(expected = -3382354927690518950i64, ShaderGen.hashMaterial(allKindsSpec(), None, None))
 }

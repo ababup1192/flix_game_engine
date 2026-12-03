@@ -1,0 +1,50 @@
+<!-- engine v0.126.0 / 生成: 2026-12-03 -->
+<!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
+
+# API ダイジェスト — engine_full
+
+`engine_full/src/full` 配下の `pub def` / `pub enum` / `pub type alias` の一覧。索引は [api-digest.md](../api-digest.md)。
+
+## GpuShot — `engine_full/src/full/GpuShot.flix`
+- 塗る物の選び方（環境変数 FGE_GPU）。Auto = GPU を試し、駄目なら SoftRaster（1 行知らせる）・
+  `pub enum Mode with Eq, ToString { case Auto case On case Off }`
+- 環境変数の表から（入口の頭で読んだ表を渡す）。知らない値は Auto。
+  `pub def modeOf(env: Map[String, String]): Mode`
+- App.onShotRequest に渡す撮り方を作る。prepare = 撮る前に World を整える（時計を描き出しの時刻へ置くなど。
+  `pub def shotOf(mode: Mode, app: App.App[w, ef], prepare: w -> w, soft: w -> String \ IO): (w -> String \ (ef - GpuOffscreen.HandledEffects) + IO) \ IO`
+- 窓サーバへ先に繋ぐ（renderShots を使う入口の頭で、AWT を使う前に 1 回呼ぶ。Off では何もしない）。
+  `pub def connect(mode: Mode): Unit \ IO`
+- 場面の World と書く先の PNG のパスの組を、App の view で GPU に塗って書く（make render SHOT= の 1 枚・人と AI が見る絵）。
+  `pub def renderShots(mode: Mode, scale: Int32, app: App.App[w, ef], shots: List[(w, String)]): Option[List[String]] \ (ef - GpuOffscreen.HandledEffects) + IO`
+
+## ShaderVariants — `engine_full/src/full/ShaderVariants.flix`
+- 場面 scenes を描く時に使う鍵のうち、記録 path に無い物の名前（全部あれば Nil）。記録が読めなければ理由の 1 行。
+  `pub def missingFrom(path: String, scenes: List[Scene3d.Scene3dCmd]): List[String] \ IO`
+- 環境変数 FLIX_GE_SHADER_VARIANTS（記録の道）があれば、場面 scenes を描く時に使う鍵をその記録へ書き足す（無ければ何もしない）。
+  `pub def recordFromEnv(scenes: List[Scene3d.Scene3dCmd]): Unit \ IO`
+
+## VideoOut — `engine_full/src/full/VideoOut.flix`
+- 何で塗ったか（frames.json の painter）。
+  `pub enum Painter with Eq, ToString { case Gl case Soft case WebGpu case KeysOnly }`
+- 連番の PNG を塗る描き手（FGE_PNG_PAINTER）。
+  `pub enum PngPainter with Eq, ToString { case Soft case WebGpu }`
+- `webgpu` は WebGpu、ほかは Soft。
+  `pub def pngPainterOf(text: String): PngPainter`
+- 塗るコマ（FGE_VIDEO_PAINT）。
+  `pub enum PaintRange with Eq { case All case Nothing case Frames(List[(Int32, Int32)]) }`
+- 入口の頭で環境変数から作る設定。gl = GPU で塗る回に、入口の頭から別の糸で始めた GL の用意（文脈・テクスチャ・字。
+  `pub type alias Settings = { gpu = GpuShot.Mode, paint = PaintRange, ffmpeg = String, gl = Option[GlOffscreen.Pending], png = PngPainter }`
+- 環境変数の表から。**入口の頭（AWT を使う前）で呼ぶ** —— GPU で塗る回は、ここで窓サーバへの繋がりを先に取る
+  `pub def settingsOf(env: Map[String, String]): Settings \ IO`
+- `all`・`none`・`frames:227-640,700-710`。読めない字は all。
+  `pub def paintRangeOf(text: String): PaintRange`
+- ファイルの無い絵（ドット絵のアトラス）。SoftRaster へは PNG に落として texturePath で、GPU へは画素で載せる。
+  `pub type alias Image = { name = String, width = Int32, height = Int32, pixelAt = (Int32, Int32) -> Int32 }`
+- 1 本の動画。soft = SoftRaster の設定（design・scale・地の色・字・絵のパス）、softFonts = SoftRaster の字のアトラス
+  `pub type alias Video[w] = { outDir = String, fps = Int32, soft = HeadlessRender.RenderConfig, softFonts = String -> FontAtlas, extraFonts = Map[String, SoftRaster.FontEntry], images = List[Image], scene = (String -> FontAtlas) -> w -> List[Render.PlacedItem], wanted = Int32 -> Bool, bakeSurfaces = Bool, encoders = List[Encoder] }`
+- GPU で塗る時に、コマの生の画素を直に流して最後の mp4 を書く ffmpeg 1 本。rate = コマの速さ（ffmpeg の -r に渡す字。
+  `pub type alias Encoder = { rate = String, inputs = List[String], outputs = List[String] }`
+- コマを書き、frames.json と drawhash.txt を添える。何で塗ったかを返す。
+  `pub def writeFrames(settings: Settings, video: Video[w], worlds: List[w]): Painter \ IO`
+- writeFrames の、本編より先に Pass を描く形。passes = 字のアトラスの引き口 → World → Pass の計画（実機の App.withPassPlan と同じ物を渡す）。
+  `pub def writeFramesWithPasses(settings: Settings, video: Video[w], passes: (String -> FontAtlas) -> w -> Render.PassPlan, worlds: List[w]): Painter \ IO`

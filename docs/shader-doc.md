@@ -83,6 +83,8 @@ vignette・熱い溶岩を **JSON の保存だけで即調整できる**形で�
 | `tile` | `tiles{x,y}`, `of` | 敷き詰める |
 | `snap` **[新]** | `cells{x,y}`, `of` | 升目に量子化（ドット絵風） |
 | `shift` **[新19]** | `dx`, `dy`, `of` | 場の分だけ座標をずらして読む（`dx`/`dy` は**外側の uv** で評価） |
+| `at` **[新]** | `u`, `v`, `of` | `of` を座標 (`u`, `v`) で読む（`u`/`v` は**外側の uv** で評価した場）。`tex` を world の 2 軸 × 大きさで読む・2 つの大きさで読んで混ぜる（下の「world の座標で絵を読む」） |
+| `triplanar` **[新]** | `scale`(既定 1), `sharpness`(既定 4), `of` | 3D の材質で、world の 3 面から `of` を読んで法線の向きで混ぜる（UV の無い崖・岩）。2D の面では 0 |
 | `swirl` | `cx`, `cy`, `strength`, `rate`, `of` | 中心ほど速く回す（渦） |
 | `rotate` | `cx`, `cy`, `turns`, `rate`, `of` | まるごと回す（1 周 = 1.0） |
 | `angle` | `cx`, `cy` | 中心から見た角度（放射の縞・花びら・螺旋） |
@@ -231,6 +233,56 @@ vignette・熱い溶岩を **JSON の保存だけで即調整できる**形で�
 - 法線マップは `Scene3d.withNormalMap({ texture = 名前, strength = 1.0 })`（タンジェント空間・OpenGL 流＝緑が絵の上・赤が絵の右。
   Blender と glTF と同じ）。uv つきの形にだけ当たり、uv の無い形では形ごとに 1 回知らせて無視する。材質の wrap が掛かり、Linear で読む。
   光の計算は傾けた法線で行い、Spec の `normal` は当てる前の法線を読む。
+
+### world の座標で絵を読む（`at`・`triplanar`）**[新]**
+
+UV の無い地形・崖・岩、繰り返しの目立つ地面に使う（Godot・Unity の triplanar と、2 つの大きさで同じ絵を読んで混ぜる手）。
+
+- `at` は `of` を (`u`, `v`) で読む。`u`・`v` は今の uv で評価した場なので、`world` に `const` を掛けた物を渡すと world の上で読める（床なら x と z）。
+  `tex` だけでなく `fbm`・`worley`・`hash` にも効く。`of` の中の `use` は (`u`, `v`) を読まない（基準 uv で 1 回だけの決まりは同じ）
+- `triplanar` は X の面を (z, −y)・Y の面を (x, −z)・Z の面を (x, −y) に `scale` を掛けた座標で読み（絵の上が上・北になる向き）、
+  `|法線の成分|^sharpness` を 3 つの和で割った重みで混ぜる。`sharpness` が大きいほど面の境がくっきりする。裏向きの面（−X など）は左右が鏡になる
+- 読みの数: `triplanar` の `of` は 3 回読む（`tex` なら標本 3 回）。同じ名前・同じ補間・同じ座標の読みは 1 回にまとまるので、r・g・b の 3 本に
+  `triplanar` を書いても標本は 3 回。**絵の上限**（`Scene3d.maxMaterialTextures()` = 6 組）は (名前, 補間) の組で数えるので、`triplanar` でも `at` でも 1 組のまま
+- 段（mipmap）は読む座標の画面の微分で選ぶ（world × 大きさの座標でも同じ）
+- 2D の面では `world` と `normal` が 0 なので、`triplanar` は 0・`at(world…)` は (0, 0) を読む
+- GPU と CPU は同じ式を評価する（`triplanar` の式の正典は `ShaderDoc.Internal.expandTriplanar`。`at` と `world`・`normal`・`pow`・四則に開く）
+
+地面を world の xz で読み、2 つの大きさを混ぜて繰り返しを消す（大きい方は少しずらす）。崖は `triplanar`:
+
+```json
+{
+  "version": 1,
+  "note": "地面: 草の絵を 0.3 と 0.09 の大きさで読んで 55:45 で混ぜる（大きさ=const の値・混ぜ具合=mix の t）。崖: 岩の絵を triplanar（大きさ=scale・面の境=sharpness）。崖の重み=normal.y の smoothstep。",
+  "name": "ground_and_cliff",
+  "cycleRate": 0.0,
+  "shared": [
+    ["gx", { "kind": "math2", "op": "mul", "a": { "kind": "world", "axis": "x" }, "b": { "kind": "const", "value": 0.3 } }],
+    ["gz", { "kind": "math2", "op": "mul", "a": { "kind": "world", "axis": "z" }, "b": { "kind": "const", "value": 0.3 } }],
+    ["grass", { "kind": "mix", "t": 0.45,
+      "a": { "kind": "at", "u": { "kind": "use", "name": "gx" }, "v": { "kind": "use", "name": "gz" }, "of": { "kind": "tex", "name": "tex3d:grass", "chan": "g" } },
+      "b": { "kind": "at",
+             "u": { "kind": "math2", "op": "add", "a": { "kind": "math2", "op": "mul", "a": { "kind": "use", "name": "gx" }, "b": { "kind": "const", "value": 0.31 } }, "b": { "kind": "const", "value": 0.37 } },
+             "v": { "kind": "math2", "op": "mul", "a": { "kind": "use", "name": "gz" }, "b": { "kind": "const", "value": 0.31 } },
+             "of": { "kind": "tex", "name": "tex3d:grass", "chan": "g" } } }],
+    ["rock", { "kind": "triplanar", "scale": 0.16, "sharpness": 4, "of": { "kind": "tex", "name": "tex3d:rock", "chan": "r" } }],
+    ["cliff", { "kind": "smoothstep", "lo": 0.24, "hi": 0.42,
+      "of": { "kind": "math1", "op": "oneMinus", "of": { "kind": "normal", "axis": "y" } } }]
+  ],
+  "out": {
+    "kind": "fill",
+    "shade": { "kind": "rgb",
+      "r": { "kind": "blend", "a": { "kind": "math2", "op": "mul", "a": { "kind": "use", "name": "grass" }, "b": { "kind": "const", "value": 0.55 } }, "b": { "kind": "use", "name": "rock" }, "by": { "kind": "use", "name": "cliff" } },
+      "g": { "kind": "blend", "a": { "kind": "use", "name": "grass" }, "b": { "kind": "use", "name": "rock" }, "by": { "kind": "use", "name": "cliff" } },
+      "b": { "kind": "blend", "a": { "kind": "math2", "op": "mul", "a": { "kind": "use", "name": "grass" }, "b": { "kind": "const", "value": 0.35 } }, "b": { "kind": "use", "name": "rock" }, "by": { "kind": "use", "name": "cliff" } } },
+    "alpha": { "kind": "const", "value": 1.0 }
+  }
+}
+```
+
+- 座標の場（`gx`・`gz`）は `shared` に置いてよい（world は uv の変換を受けないので、基準 uv で 1 回の値と同じ）。読む方の `at` を `shared` に置くのも同じ理由で良い
+- 色の絵を素通しするなら、r・g・b の 3 本に同じ `at` / `triplanar` を書く（読みは 1 本分にまとまる）
+- Flix から組む時は `ShaderDoc.Field.At({ u, v, of })`・`ShaderDoc.Field.Triplanar({ scale, sharpness, of })`。`ShaderDoc.atWorld(plane, f)` は `shift` で同じ事をする古い形（絵を変えないので残す）
 
 ### ぼかしのコスト（正直な試算）
 
