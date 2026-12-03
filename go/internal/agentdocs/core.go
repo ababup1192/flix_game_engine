@@ -137,8 +137,11 @@ func isTableRow(l string) bool {
 	return strings.HasPrefix(l, "|") && !strings.HasPrefix(l, "| やりたいこと |") && !strings.HasPrefix(l, "|---")
 }
 
+// GuideNotePrefix は guide/<id>.md の頭に置く案内の行の始まり（`> この節は bin/fge guide … で引く`）。
+const GuideNotePrefix = "> "
+
 // ParseGuideSection は guide/<id>.md の 1 ファイルを節 1 つにする。
-// 形は `### <見出し>` の行 → 省略できる `summary:`・`keywords:` の行 → 空行 → 表。見出しは決まった一覧（Sections）にある物だけ。
+// 形は `### <見出し>` の行 → 省略できる `summary:`・`keywords:`・`> ` の案内の行 → 空行 → 表。見出しは決まった一覧（Sections）にある物だけ。
 //
 // WhyNot: summary・keywords を本文（Body）に入れない。Body は guide <節> がそのまま出す物で、
 // 目次（AGENTS.md）の 1 行に使う字を毎回の出力へ混ぜないため。
@@ -171,6 +174,8 @@ func ParseGuideSection(text, name string) (CoreSection, error) {
 			cs.Summary = strings.TrimPrefix(l, "summary: ")
 		case strings.HasPrefix(l, "keywords: "):
 			cs.Keywords = strings.TrimPrefix(l, "keywords: ")
+		case strings.HasPrefix(l, GuideNotePrefix):
+			// 案内の行はファイルを直に開いた人にだけ見せる行。Body には入れない。
 		default:
 			body = append(body, l)
 			if isTableRow(l) {

@@ -1,6 +1,7 @@
 ### 3D の材質・水・glb の絵
 summary: 3D の材質・水・デカール・glb の絵
 keywords: Material3d, glb, 法線マップ, 水, Decal3d, 透け, 草, 反射, texture-import, texture-fetch, Poly Haven, ambientCG
+> この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|

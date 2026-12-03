@@ -1,6 +1,7 @@
 ### 3D の重さ（引いて使う）
 summary: 3D の重さ（staticGroup・draw call・GPU・ブラウザ版の 3D の起動）
 keywords: staticGroup, draw call, MultiMesh3d, 影の地図, rebuild-hint, glb, 256 MB
+> この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|

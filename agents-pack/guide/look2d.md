@@ -1,6 +1,7 @@
 ### 2D の絵の道具・後がけ
 summary: 2D の絵の道具（切り出し・後がけ・揺らぎ・CRT・ShaderDoc・コードで作る画素）
 keywords: PostStack, bloom, 揺らぎ, CRT, ShaderDoc, spriteRegion, texturedPolygon, ImageData.generate, 灯りのにじみ
+> この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|

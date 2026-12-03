@@ -185,6 +185,16 @@ func TestParseGuideSectionSeparatesMetaFromBody(t *testing.T) {
 	}
 }
 
+func TestParseGuideSectionKeepsNoteOutOfBody(t *testing.T) {
+	sec, err := ParseGuideSection("### 3D\nsummary: 光と影\nkeywords: 光, 影\n> 引いて読む\n\n| やりたいこと | 使う道具 |\n|---|---|\n| a | b |\n", "3d.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(sec.Body, "引いて読む") || len(sec.Rows) != 1 {
+		t.Errorf("%+v", sec)
+	}
+}
+
 func TestParseGuideSectionRejectsWrongFileOrUnknownHeading(t *testing.T) {
 	if _, err := ParseGuideSection("### 3D\n\n| a | b |\n", "web.md"); err == nil {
 		t.Error("見出しとファイル名が合わないのを通した")

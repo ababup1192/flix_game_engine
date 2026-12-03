@@ -1,6 +1,7 @@
 ### ブラウザ版の公開
 summary: ブラウザ版の公開（書き出し・GitHub Pages・起動の速さ・実機の測り）
 keywords: export-web, gh-pages, wasm, 4G, 後回し, web-check, ホーム画面
+> この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|

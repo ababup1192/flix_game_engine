@@ -1,6 +1,7 @@
 ### 2D ドット絵
 summary: 2D のドット絵（sprite-stacking・影・sprite.json・絵の周回）
 keywords: sprite-stacking, sprite.json, 周回
+> この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|

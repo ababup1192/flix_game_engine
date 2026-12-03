@@ -1,6 +1,7 @@
 ### 確かめの道具
 summary: 確かめの道具（描き出しの検査・比べる・動画・RenderCache・速い run・task・agent-eval）
 keywords: render-lint, compare, videos, RenderCache, VideoOut, HeadlessRender, task, agent-eval, lint-doc-refs
+> この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|

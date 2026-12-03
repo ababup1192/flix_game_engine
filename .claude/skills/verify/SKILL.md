@@ -10,7 +10,7 @@ allowed-tools:
 
 # 変更後の検証
 
-**テストは絞って速く回す。全量の検証はリリース直前の 1 回だけ**（AGENTS.md の「検証」・`/release`）。
+**テストは絞って速く回す。全量の検証はリリース直前の 1 回だけ**（docs/engine-dev.md の「検証」・`/release`）。
 ここでは全量（`make test ALL=1`）は流さない。まとめて流す口は `make verify SUITE=<名前>`: 作業中の既定は `quick`
 （型検査・precommit の素振り・lint・配線の検査）、`test`・`release`・`gui` はリリースの前。
 

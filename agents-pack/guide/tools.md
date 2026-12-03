@@ -1,6 +1,7 @@
 ### 道具（引いて使う）
 summary: 道具（engine の版上げ・片付け・書き換え・配る・テープ・ダッシュボード）と言語の小道具
 keywords: engine-upgrade, worktree, rename, tape, dashboard, refactor, Sort, TextSplit, Num.sqrt
+> この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|

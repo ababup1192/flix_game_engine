@@ -1,6 +1,7 @@
 ### 2D の重さ・物理
 summary: 2D の重さ・物理・近くの物だけ引く・毎コマの診断
 keywords: withDiagnostics, SpatialGrid, FlowField, withStaticLayers, PhysicsWorld2d, DontInline, ヒッチ, Fx.touches
+> この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|
