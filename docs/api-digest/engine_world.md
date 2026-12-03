@@ -1067,6 +1067,30 @@
 - 四方向すべてを固定順 Up, Down, Left, Right で。テストや隣接セルの走査に便利。
   `pub def all(): List[Dir4]`
 
+## DocField — `engine_world/src/DocField.flix`
+- Doc の欄 1 つ。r は Doc 全体の record。
+  `pub type alias DocField[r] = Field[r]`
+- 実数（JSON の数）。
+  `pub def float(key: String, get: r -> Float64, set: (Float64, r) -> r): DocField[r]`
+- 整数（小数の付かない JSON の数）。
+  `pub def int(key: String, get: r -> Int32, set: (Int32, r) -> r): DocField[r]`
+- true か false。
+  `pub def bool(key: String, get: r -> Bool, set: (Bool, r) -> r): DocField[r]`
+- sRGB の色（"#rrggbb"）。
+  `pub def hex(key: String, get: r -> Color, set: (Color, r) -> r): DocField[r]`
+- 掛け目・線形の量の色（1 を超えてよい）。range は 3 つのどれにも当たる。
+  `pub def rgb(key: String, get: r -> Color, set: (Color, r) -> r): DocField[r]`
+- 2 つの数。range は x と y のどちらにも当たる。
+  `pub def vec2(key: String, get: r -> Vec2.Vec2, set: (Vec2.Vec2, r) -> r): DocField[r]`
+- values のどれか 1 つを nameOf の字で書く。values に無い値は nameOf の字で書くが、読むと values のどれかになる。
+  `pub def choice(key: String, get: r -> t, set: (t, r) -> r, nameOf: t -> String, values: List[t]): DocField[r]`
+- 両端を含む範囲。外の値は読まずに既定値のまま 1 行言う。数の無い欄（bool・hex・choice）には効かない。
+  `pub def range(min: Float64, max: Float64, f: DocField[r]): DocField[r]`
+- schema の見出し。
+  `pub def label(text: String, f: DocField[r]): DocField[r]`
+- schema のタブ（同じ group の欄が 1 枚のタブに並ぶ）。
+  `pub def group(name: String, f: DocField[r]): DocField[r]`
+
 ## DocJson — `engine_world/src/DocJson.flix`
 - flix-json `Json.Path.Path.Root` の代替。`Util.Json` ではパス接頭辞を使わないので
   `pub enum PathTag { case Root }`
@@ -1098,6 +1122,26 @@
   `pub def atNode(path: String, r: Result[JsonError, a]): Result[JsonError, a]`
 - エラーを編集者向けの一文にする。jsonError / atNode が詰めた文章は `TypeMismatch` のコンテナを
   `pub def describe(e: JsonError): String`
+
+## DocSpec — `engine_world/src/DocSpec.flix`
+- Doc 1 種の欄の宣言（make で作る）。
+  `pub type alias Spec[r] = SpecOf[r]`
+- 出した Doc とその schema の組（file で作り、checkFiles に並べる）。
+  `pub type alias FileCheck = FileCheckOf`
+- 欄の宣言を並べる。同じ鍵が 2 つあれば止める（宣言の誤り）。
+  `pub def make(docName: String, fields: List[DocField.DocField[r]]): Spec[r]`
+- json を seed の上に読む。返すのは読んだ値と、既定値のままにした欄・知らない鍵の行。
+  `pub def read(spec: Spec[r], seed: r, json: Json): (r, List[String])`
+- path の Doc を読む。無ければ黙って seed・読めなければ 1 行言って seed・読めない欄は 1 行ずつ言ってその欄だけ seed の値。
+  `pub def loadOr(spec: Spec[r], seed: r, path: String): r \ Fs.FileRead`
+- sections 方言の schema。default は seed を書いた物。
+  `pub def toSchema(spec: Spec[r], seed: r): Json`
+- 組ごとに schema のファイルを toSchema の出力で書き直す（中身が同じなら書かない）。返すのは書いた・書けなかった行。
+  `pub def writeSchemas(entries: List[FileCheck]): List[String] \ {Fs.FileRead, Fs.FileWrite}`
+- docPath の Doc と schemaPath の schema を spec で照らす組。seed は既定値（defaults()）。
+  `pub def file(spec: Spec[r], seed: r, docPath: String, schemaPath: String): FileCheck`
+- 出した Doc が 1 行も言わずに読めるか・schema のファイルが toSchema の出力と同じか。違う所を 1 行ずつ返す（揃っていれば Nil）。
+  `pub def checkFiles(entries: List[FileCheck]): List[String] \ Fs.FileRead`
 
 ## DocTable — `engine_world/src/DocTable.flix`
 - この行がどの読み直しに載るか。Both が既定。
