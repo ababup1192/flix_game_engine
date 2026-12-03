@@ -129,6 +129,14 @@ func TestDocCommentSurvivesLineCommentsBeforeDecl(t *testing.T) {
 	}
 }
 
+func TestDocCommentSurvivesAnnotationBeforeDecl(t *testing.T) {
+	src := "mod M {\n    /// 説明\n    @DontInline\n    pub def f(): Unit = ()\n}\n"
+	mods := ScanText(src)
+	if len(mods) != 1 || len(mods[0].Decls) != 1 || mods[0].Decls[0].Doc != "説明" {
+		t.Fatalf("注釈の後の宣言の doc が %v", mods)
+	}
+}
+
 func TestLineCommentAloneGivesNoDoc(t *testing.T) {
 	src := "mod M {\n    // ただのコメント\n    pub def f(): Unit = ()\n}\n"
 	mods := ScanText(src)
