@@ -1,119 +1,50 @@
-// Water3d.Internal.Doc — *.water.json（schema は docs/water.schema.json）を Water3d.Settings に読む。
+// Water3d.Internal.Doc — *.water.json を Water3d.Settings に読む欄の宣言（schema は docs/water.schema.json。spec() から書く）。
 // ゲームからは呼ばない（入口は Water3d.loadOr）。
 //
 // 欄が無ければ欄ごとに fallback の値で読む（古い Doc を、欄の増えた版でも読み続けるため）。flowA・flowB は中の欄も欄ごとに混ぜる。
-// 型の違う欄・範囲の外の値（unitsPerMeter・tiling が 0 以下・absorption が負）は Err。
+// 型の違う欄・範囲の外の値（tiling が 0 以下・absorption が負・unitsPerMeter が 0 以下など）はその欄だけ fallback のまま 1 行言う。
 pub mod Water3d.Internal.Doc {
 
-    use IoError.IoError
-    use IoError.ErrorKind
-    use Util.Json.Json
-    use Util.Json.Json.{JObject, JArray}
-    use Util.Json.JsonError
     use Scene3d.NormalLayer
     use Water3d.Settings
 
-    pub def load(fallback: Settings, path: String): Result[JsonError, Settings] \ Fs.FileRead =
-        DocJson.readJson(path) |> Result.flatMap(fromJson(fallback))
-
+    /// path の Doc を読む。無ければ黙って fallback・読めなければ 1 行言って fallback。
     pub def loadOr(fallback: Settings, path: String): Settings \ Fs.FileRead =
-        let readResult = run { Fs.ReadFile.read(path) } with Fs.ReadFile.runWithFileRead;
-        match readResult {
-            case Err(IoError(ErrorKind.NotFound, _)) => fallback
-            case Err(error) => Log.fellBackThen("water", path, "既定値", "ファイルを読めません（${error}）", fallback)
-            case Ok(text)   => parseOr(fallback, path, text)
-        }
+        DocSpec.loadOr(spec(), fallback, path)
 
-    /// 読めなければ fallback で続けて 1 行知らせる（path は知らせる行に出す名前）。
-    pub def parseOr(fallback: Settings, path: String, text: String): Settings =
-        match orFallback(fallback, path, parse(fallback, text)) {
-            case (s, None)       => s
-            case (s, Some(line)) => Log.warnThen(line, s)
-        }
+    /// 欄の宣言（schema の並びもこの順）。
+    pub def spec(): DocSpec.Spec[Settings] =
+        DocSpec.make("water", List#{
+            DocField.text("normalTexture", r -> r#normalTexture, (v, r) -> { normalTexture = v | r })
+                |> DocField.label("法線マップの絵（project.json の textures に登録した名前。1 枚を flowA と flowB で違う倍率・向きに流す）"),
+            DocField.record("flowA", r -> r#flowA, (v, r) -> { flowA = v | r }, layerFields())
+                |> DocField.label("流れ A"),
+            DocField.record("flowB", r -> r#flowB, (v, r) -> { flowB = v | r }, layerFields())
+                |> DocField.label("流れ B（A と倍率を整数比にしないと繰り返しが縞に見える）"),
+            DocField.rgb("shallowColor", r -> r#shallowColor, (v, r) -> { shallowColor = v | r }) |> DocField.range(0.0, 1.0)
+                |> DocField.label("浅い所の色（sRGB・透けた底に掛かる色。暗いと夜は底が潰れる）"),
+            DocField.rgb("deepColor", r -> r#deepColor, (v, r) -> { deepColor = v | r }) |> DocField.range(0.0, 1.0)
+                |> DocField.label("深い所の色（sRGB・水面そのもの（光を当てる側）の色）"),
+            DocField.rgb("absorption", r -> r#absorption, (v, r) -> { absorption = v | r }) |> DocField.range(0.0, 100.0)
+                |> DocField.label("吸収（色ごと・1 m あたり・線形の量。深さ d の透過は e^(−absorption × d)。水は赤を先に吸うので r > g > b）"),
+            DocField.float("refraction", r -> r#refraction, (v, r) -> { refraction = v | r }) |> DocField.range(0.0, 10.0)
+                |> DocField.label("屈折（底の絵をずらす強さ。0 でずらさない）"),
+            DocField.float("roughness", r -> r#roughness, (v, r) -> { roughness = v | r }) |> DocField.range(0.0, 1.0)
+                |> DocField.label("粗さ（小さいほど映り込みが鋭い）"),
+            DocField.float("foamWidth", r -> r#foamWidth, (v, r) -> { foamWidth = v | r }) |> DocField.range(0.0, 100.0)
+                |> DocField.label("岸の泡の幅（m・水深がこの値より浅い所に泡が出る）"),
+            DocField.rgb("foamColor", r -> r#foamColor, (v, r) -> { foamColor = v | r }) |> DocField.range(0.0, 1.0)
+                |> DocField.label("泡の色（sRGB）"),
+            DocField.float("unitsPerMeter", r -> r#unitsPerMeter, (v, r) -> { unitsPerMeter = v | r }) |> DocField.range(0.001, 100000.0)
+                |> DocField.label("1 m の長さ（1 m にあたる場面の長さ。0 以下は読めない）")
+        })
 
-    /// 読めた値か、読めない時の fallback と知らせる 1 行。純粋なので、知らせる行ごとテストで確かめられる。
-    pub def orFallback(fallback: Settings, path: String, result: Result[JsonError, Settings]): (Settings, Option[String]) =
-        match result {
-            case Ok(s)  => (s, None)
-            case Err(e) => (fallback, Some(Log.fellBackLine("water", path, "既定値", "${e}")))
-        }
-
-    pub def parse(fallback: Settings, text: String): Result[JsonError, Settings] =
-        DocJson.parse(String.trim(text))
-            |> Option.toOk(err("JSON として読めません"))
-            |> Result.flatMap(fromJson(fallback))
-
-    def err(why: String): JsonError = DocJson.jsonError(DocJson.PathTag.Root, Set#{ "water.json: " + why })
-
-    def fromJson(fallback: Settings, json: Json): Result[JsonError, Settings] =
-        forM (top <- DocJson.asObject("water.json", json);
-              _ <- DocJson.checkVersion("water", top);
-              s <- settingsFrom(fallback, top))
-        yield s
-
-    def settingsFrom(base: Settings, top: Map[String, Json]): Result[JsonError, Settings] =
-        forM (texture <- stringOr("normalTexture", base#normalTexture, top);
-              flowA <- layerOr("flowA", base#flowA, top);
-              flowB <- layerOr("flowB", base#flowB, top);
-              shallow <- rgbOr("shallowColor", base#shallowColor, top);
-              deep <- rgbOr("deepColor", base#deepColor, top);
-              absorption <- absorptionOr(base#absorption, top);
-              refraction <- numOr("refraction", "refraction", base#refraction, top);
-              roughness <- numOr("roughness", "roughness", base#roughness, top);
-              foamWidth <- numOr("foamWidth", "foamWidth", base#foamWidth, top);
-              foam <- rgbOr("foamColor", base#foamColor, top);
-              upm <- unitsPerMeterOr(base#unitsPerMeter, top))
-        yield { normalTexture = texture, flowA = flowA, flowB = flowB, shallowColor = shallow, deepColor = deep, absorption = absorption,
-                refraction = refraction, roughness = roughness, foamWidth = foamWidth, foamColor = foam, unitsPerMeter = upm }
-
-    def layerOr(key: String, base: NormalLayer, top: Map[String, Json]): Result[JsonError, NormalLayer] = match Map.get(key, top) {
-        case None             => Ok(base)
-        case Some(JObject(m)) =>
-            forM (strength <- numOr("${key}.strength", "strength", base#strength, m);
-                  tiling <- tilingOr(key, base#tiling, m);
-                  scroll <- scrollOr(key, base#scroll, m))
-            yield { strength = strength, tiling = tiling, scroll = scroll }
-        case Some(_)          => Err(err("${key} は { strength, tiling, scroll } の object で書く"))
-    }
-
-    def tilingOr(key: String, fallback: Float64, m: Map[String, Json]): Result[JsonError, Float64] =
-        numOr("${key}.tiling", "tiling", fallback, m) |> Result.flatMap(t ->
-            if (t > 0.0) Ok(t) else Err(err("${key}.tiling は 0 より大きい数で書く")))
-
-    def scrollOr(key: String, fallback: Vec2.Vec2, m: Map[String, Json]): Result[JsonError, Vec2.Vec2] = match Map.get("scroll", m) {
-        case None            => Ok(fallback)
-        case Some(JArray(v)) => match Vector.toList(v) |> List.map(JsonCodec.expectFloat) {
-            case Some(x) :: Some(y) :: Nil => Ok(Vec2.v2(x, y))
-            case _                         => Err(err("${key}.scroll は [x, y] の数 2 つで書く"))
-        }
-        case Some(_)         => Err(err("${key}.scroll は [x, y] の数 2 つで書く"))
-    }
-
-    def absorptionOr(fallback: Color, top: Map[String, Json]): Result[JsonError, Color] =
-        rgbOr("absorption", fallback, top) |> Result.flatMap(c ->
-            if (c#r >= 0.0 and c#g >= 0.0 and c#b >= 0.0) Ok(c) else Err(err("absorption は 0 以上の数で書く")))
-
-    def unitsPerMeterOr(fallback: Float64, top: Map[String, Json]): Result[JsonError, Float64] =
-        numOr("unitsPerMeter", "unitsPerMeter", fallback, top) |> Result.flatMap(u ->
-            if (u > 0.0) Ok(u) else Err(err("unitsPerMeter は 0 より大きい数で書く")))
-
-    def stringOr(key: String, fallback: String, m: Map[String, Json]): Result[JsonError, String] = match Map.get(key, m) {
-        case None    => Ok(fallback)
-        case Some(j) => JsonCodec.expectString(j) |> Option.toOk(err("${key} は字で書く"))
-    }
-
-    /// label は断る文に出す名前（flowA.strength）・key は m の中の鍵（strength）。
-    def numOr(label: String, key: String, fallback: Float64, m: Map[String, Json]): Result[JsonError, Float64] = match Map.get(key, m) {
-        case None    => Ok(fallback)
-        case Some(j) => JsonCodec.expectFloat(j) |> Option.toOk(err("${label} は数で書く"))
-    }
-
-    def rgbOr(key: String, fallback: Color, m: Map[String, Json]): Result[JsonError, Color] = match Map.get(key, m) {
-        case None            => Ok(fallback)
-        case Some(JArray(v)) => match Vector.toList(v) |> List.map(JsonCodec.expectFloat) {
-            case Some(r) :: Some(g) :: Some(b) :: Nil => Ok({ r = r, g = g, b = b })
-            case _                                    => Err(err("${key} は [r, g, b] の数 3 つで書く"))
-        }
-        case Some(_)         => Err(err("${key} は [r, g, b] の数 3 つで書く"))
+    def layerFields(): List[DocField.DocField[NormalLayer]] = List#{
+        DocField.float("strength", r -> r#strength, (v, r) -> { strength = v | r }) |> DocField.range(0.0, 10.0)
+            |> DocField.label("でこぼこの強さ（法線マップと同じ意味）"),
+        DocField.float("tiling", r -> r#tiling, (v, r) -> { tiling = v | r }) |> DocField.range(0.001, 1000.0)
+            |> DocField.label("uv の倍率（大きいほど波が細かい。0 以下は読めない）"),
+        DocField.vec2("scroll", r -> r#scroll, (v, r) -> { scroll = v | r })
+            |> DocField.label("流れ（uv / 秒。[x, y]。uv × tiling の後に足す）")
     }
 }

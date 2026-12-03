@@ -25,6 +25,7 @@
   "// tasks": "ゲーム固有の作業（bin/fge task <名前> [K=V…]・Makefile に別名があれば make <名前> も）。entry はヘッドレスの入口・cmd はコマンドの並び・env は K=V の既定",
   "tasks": {
     "palette": {"entry": "Palette.write", "about": "Studio が読む色の写し（assets/__NAME__.palette.json）を無条件に作り直す（入力が新しい時は render の前に prebuild が作り直す）"},
+    "doc-schema": {"entry": "DocSchemas.write", "about": "欄の宣言（DocSpec）で読む Doc の schema（assets/*.schema.json）を spec の出力で書き直す"},
     "atelier-preview": {"entry": "SceneRender.atelier", "about": "atelier/ の候補と assets/ の現行を debug/atelier/ に描き出す"}
   },
   "// precommit": "pre-commit で流す物の名前（tasks の名前か engine の検査の名前）",

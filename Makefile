@@ -1510,6 +1510,7 @@ sync-root-src-missing: ### | ルート src/ の足りない symlink だけを張
 # ここでのコンパイルが止める。symlink なので、ソースを直したら張り直さずにそのまま組める
 # (.flix を足した・消した・改名したときだけ張り直す。make test は毎回張り直す)。
 # .layers/templates は engine_tools のテストが ../templates/ のフォントを読むための道。
+# .layers/docs は engine_world のテストが ../docs/water.schema.json（生成物）を spec と照らすための道。
 .PHONY: sync-layers
 sync-layers: gl-jar ## | render_gl / engine_world / engine_tools の検査用の作業場（.layers/）を張り直す
 	@for pkg in $(LAYER_PKGS); do \
@@ -1524,6 +1525,7 @@ sync-layers: gl-jar ## | render_gl / engine_world / engine_tools の検査用の
 		done; \
 	done; \
 	ln -sfn ../templates "$(LAYER_ROOT)/templates"; \
+	ln -sfn ../docs "$(LAYER_ROOT)/docs"; \
 	find $(LAYER_ROOT) -type l | awk 'END { print "[sync-layers] " NR " symlink(s)" }'
 
 # agents-pack をゲームに配る。配布物一覧の source of truth は agents-pack/manifest.json で、

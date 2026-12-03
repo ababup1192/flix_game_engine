@@ -5,7 +5,7 @@
 //       |> DocField.range(0.0, 60.0) |> DocField.label("画面の上の端で見下ろす角度（度）") |> DocField.group("カメラ")
 //
 // JSON の形は欄の型ごとに 1 つ: float・int・bool はそのまま・hex は "#rrggbb"・rgb は [r, g, b]（{r, g, b} も読む）・
-// vec2 は {"x", "y"}（[x, y] も読む）・choice は名前の字。書く形はいつも前の方。
+// vec2 は {"x", "y"}（[x, y] も読む）・text は字・choice は名前の字・record は入れ子 1 段の object。書く形はいつも前の方。
 pub mod DocField {
     use Util.Json.Json
     use Util.Json.Json.{JObject, JString, JNumber, JBool, JArray}
@@ -29,6 +29,17 @@ pub mod DocField {
     pub def int(key: String, get: r -> Int32, set: (Int32, r) -> r): DocField[r] =
         field(key, JString("int"), json -> wholeOf(json) |> Option.toOk("整数でない"),
               v -> JNumber(JsonCodec.intToBd(v)), v -> Int32.toFloat64(v) :: Nil, get, set)
+
+    /// 字（JSON の文字列）。
+    pub def text(key: String, get: r -> String, set: (String, r) -> r): DocField[r] =
+        field(key, JString("text"), json -> JsonCodec.expectString(json) |> Option.toOk("字でない"),
+              JString, _ -> Nil, get, set)
+
+    /// 字の並び（JSON の文字列の配列。空の配列もそのまま読む）。
+    pub def textList(key: String, get: r -> List[String], set: (List[String], r) -> r): DocField[r] =
+        field(key, JObject(Map#{ "list" => JString("text") }),
+              json -> JsonCodec.decodeList(JsonCodec.expectString, json) |> Option.toOk("字の配列でない"),
+              items -> JArray(items |> List.map(JString) |> List.toVector), _ -> Nil, get, set)
 
     /// true か false。
     pub def bool(key: String, get: r -> Bool, set: (Bool, r) -> r): DocField[r] =
@@ -61,6 +72,19 @@ pub mod DocField {
                   |> Option.toOk("${String.intercalate(" / ", names)} のどれでもない"),
               v -> JString(nameOf(v)), _ -> Nil, get, set)
 
+    /// 入れ子 1 段の欄（{ ... } の object）。fields は中の欄の宣言で、書いていない欄は get(r) の値のまま。
+    /// 中の欄が読めない・範囲の外・知らない鍵なら、この欄ぜんぶを r のまま 1 行言う（中の欄ごとには倒さない）。range・label・group は record 自身に付ける。
+    pub def record(key: String, get: r -> s, set: (s, r) -> r, fields: List[DocField[s]]): DocField[r] =
+        let rows = fields |> List.map(DocField.Internal.rowOf);
+        let known = rows |> List.map(row -> row#key) |> List.toSet;
+        Field.Field({
+            key = key, decode = (json, r) -> recordOf(rows, known, json, get(r)) |> Result.map(s -> set(s, r)),
+            encode = r -> JObject(rows |> List.map(row -> (row#key, row#encode(get(r)))) |> List.toMap),
+            numbers = _ -> Nil, typeJson = JString("record"), range = None, label = None, group = None,
+            nested = Some(r -> JObject(rows |> List.zipWithIndex
+                |> List.map(match (i, row) -> (row#key, DocField.Internal.sectionOf(row, i + 1, get(r), true))) |> List.toMap))
+        })
+
     // ── 足す ──
 
     /// 両端を含む範囲。外の値は読まずに既定値のまま 1 行言う。数の無い欄（bool・hex・choice）には効かない。
@@ -81,8 +105,21 @@ pub mod DocField {
         Field.Field({
             key = key, decode = (json, r) -> decode(json) |> Result.map(v -> set(v, r)),
             encode = r -> encode(get(r)), numbers = r -> numbers(get(r)),
-            typeJson = typeJson, range = None, label = None, group = None
+            typeJson = typeJson, range = None, label = None, group = None, nested = None
         })
+
+    def recordOf(rows: List[DocField.Internal.Row[s]], known: Set[String], json: Json, seed: s): Result[String, s] = match json {
+        case JObject(m) =>
+            let unknown = Map.keysOf(m) |> Set.toList |> List.filter(k -> not Set.memberOf(k, known) and not String.startsWith(prefix = "//", k));
+            if (List.isEmpty(unknown)) rows |> List.foldLeft((acc, row) -> Result.flatMap(innerOf(m, row), acc), Ok(seed))
+            else Err("知らない鍵 ${String.intercalate(", ", unknown)}")
+        case _          => Err("{ ... } の object でない")
+    }
+
+    def innerOf(m: Map[String, Json], row: DocField.Internal.Row[s]): s -> Result[String, s] = s -> match Map.get(row#key, m) {
+        case None       => Ok(s)
+        case Some(json) => DocField.Internal.decodeChecked(row, json, s) |> Result.mapErr(why -> "${row#key}: ${why}")
+    }
 
     def numberJson(v: Float64): Json = JNumber(JsonCodec.floatToBd(v))
 

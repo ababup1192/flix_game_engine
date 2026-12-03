@@ -34,7 +34,12 @@ initialState の値の写し、getter/setter の恒等・委譲だけのラッ�
 Doc に出した数を使う所は、**数のリテラルを貼らず Doc 経由の式で書く**（`300` ではなく `RulesDoc.rec(w#resources#rules)#reward`。rpg-starter の TestBoss）。
 JSON の既定値を調整してもテストが壊れないようにするため。
 
-## 橋渡しテストは 1 Doc につき最大 3 本
+## 橋渡しテストは 1 Doc につき最大 3 本（DocSpec で宣言した Doc は書かない）
+
+`DocSpec` で宣言した Doc（`DocSpec.make` に `DocField` を 1 欄 1 行）は橋渡しテストを書かない。
+`testShippedDocsMatchTheirSpec`（`DocSpec.checkFiles(DocSchemas.files())` が `Nil`）の 1 本に、`DocSchemas.files()` へ 1 行足すだけ。
+欄の読み方・既定値・範囲は `DocField` / `DocSpec` が engine で 1 回だけテストされている。
+まだ宣言へ移していない Doc だけ、次の 3 本。
 
 1. 壊れた JSON → 既定値に落ちる（fail-open）
 2. 1 フィールドだけ上書きした JSON → その値が入る

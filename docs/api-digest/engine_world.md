@@ -1074,6 +1074,10 @@
   `pub def float(key: String, get: r -> Float64, set: (Float64, r) -> r): DocField[r]`
 - 整数（小数の付かない JSON の数）。
   `pub def int(key: String, get: r -> Int32, set: (Int32, r) -> r): DocField[r]`
+- 字（JSON の文字列）。
+  `pub def text(key: String, get: r -> String, set: (String, r) -> r): DocField[r]`
+- 字の並び（JSON の文字列の配列。空の配列もそのまま読む）。
+  `pub def textList(key: String, get: r -> List[String], set: (List[String], r) -> r): DocField[r]`
 - true か false。
   `pub def bool(key: String, get: r -> Bool, set: (Bool, r) -> r): DocField[r]`
 - sRGB の色（"#rrggbb"）。
@@ -1084,6 +1088,8 @@
   `pub def vec2(key: String, get: r -> Vec2.Vec2, set: (Vec2.Vec2, r) -> r): DocField[r]`
 - values のどれか 1 つを nameOf の字で書く。values に無い値は nameOf の字で書くが、読むと values のどれかになる。
   `pub def choice(key: String, get: r -> t, set: (t, r) -> r, nameOf: t -> String, values: List[t]): DocField[r]`
+- 入れ子 1 段の欄（{ ... } の object）。fields は中の欄の宣言で、書いていない欄は get(r) の値のまま。
+  `pub def record(key: String, get: r -> s, set: (s, r) -> r, fields: List[DocField[s]]): DocField[r]`
 - 両端を含む範囲。外の値は読まずに既定値のまま 1 行言う。数の無い欄（bool・hex・choice）には効かない。
   `pub def range(min: Float64, max: Float64, f: DocField[r]): DocField[r]`
 - schema の見出し。
