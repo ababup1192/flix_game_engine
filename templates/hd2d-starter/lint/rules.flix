@@ -39,7 +39,8 @@ mod GameLint {
                 |> allowIn(Fn.SceneRender_jobs, "描き出しの常駐（HEADLESS_RESIDENT=1）が名前で呼ぶ入口の束")
                 |> allowIn(Fn.E2e_play, "Makefile の口（make flow）が名前で呼ぶ入口")
                 |> allowIn(Fn.E2e_vocab, "Makefile の口（make flow-vocab）と bin/headless-run が名前で呼ぶ入口")
-                |> allowIn(Fn.E2e_jobs, "描き出しの常駐（HEADLESS_RESIDENT=1）が名前で呼ぶ入口の束"),
+                |> allowIn(Fn.E2e_jobs, "描き出しの常駐（HEADLESS_RESIDENT=1）が名前で呼ぶ入口の束")
+                |> allowIn(Fn.Res_loadDocs, "ブラウザ版の入口（web/WebMain.flix）が Err を頁に出すために呼ぶ。web/ は flixlint の索引の外"),
             customRule({ id = "test-calc", check = testCalc })
                 |> allowIn(Fn.TestStarts_testEveryShotLeaderStandsOnAnOpenCell, "性質テストの決まり（どの場面も先頭が通れるマスに立つ）。塞がれたマスに立つ場面の名前だけを集める")
                 |> allowIn(Fn.TestStarts_testEveryBoardPictureIsAProjectTexture, "性質テストの決まり（板の絵は全部 project.json の textures にある）。無い名前だけを集める")
