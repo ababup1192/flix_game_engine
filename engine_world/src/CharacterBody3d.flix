@@ -189,15 +189,35 @@ pub mod CharacterBody3d {
     /// （角で 2 枚に挟まれた時に、1 枚目へ押し戻された分を 2 回目以降で解く）。
     def resolve(boxes: List[CollisionShape3d.Box3d], s: Settings, x: Float64, feet: Float64, z: Float64): (Float64, Float64) =
         let heights = CollisionShape3d.sphereCentersOf(capsuleAt(s, 0.0, feet, 0.0)) |> List.map(c -> c#y);
-        let once = (p: (Float64, Float64)) -> heights |> List.foldLeft((acc, h) ->
-            boxes |> List.foldLeft((inner, box) -> {
-                let (ix, iz) = inner;
-                match CollisionShape3d.pushOutHorizontal(box, Vec3.v3(ix, h, iz), s#radius) {
-                    case Some(d) => (ix + d#x, iz + d#z)
-                    case None    => inner
-                }
-            }, acc), p);
-        once(once(once((x, z))))
+        // WhyNot: 周・高さ・箱を 2 段の foldLeft の閉包で回さない — 歩くコマ 1 回に約 870 回、閉包の戻りとタプルと Vec3.v3 を作る。
+        // 周・高さ・箱の順は前の once(once(once(..))) と同じで、TestMoveSlideBits の指紋が守る。
+        resolveTimes(3, boxes, heights, s#radius, x, z)
+
+    /// resolve の周: 高さの全部の行を k 回くり返す（局所の閉包にせず、使う値は全部引数で受ける）。
+    def resolveTimes(k: Int32, boxes: List[CollisionShape3d.Box3d], heights: List[Float64], r: Float64, ix: Float64, iz: Float64): (Float64, Float64) =
+        if (k <= 0) (ix, iz)
+        else {
+            let (nx, nz) = resolveRows(heights, boxes, r, ix, iz);
+            resolveTimes(k - 1, boxes, heights, r, nx, nz)
+        }
+
+    /// 1 周: 高さを下から 1 つずつ。行の頭で真ん中の record をその行の高さで作り直す（前の行の record は y が違う）。
+    def resolveRows(hs: List[Float64], boxes: List[CollisionShape3d.Box3d], r: Float64, ix: Float64, iz: Float64): (Float64, Float64) = match hs {
+        case Nil     => (ix, iz)
+        case h :: tl => {
+            let (nx, nz) = pushRow(boxes, h, r, ix, iz, { x = ix, y = h, z = iz });
+            resolveRows(tl, boxes, r, nx, nz)
+        }
+    }
+
+    /// 1 つの高さ h の行: 箱を並びの順に押し出す。真ん中の record c は押された時だけ作り直し、押されない間は同じ値の c を渡し続ける。
+    def pushRow(bs: List[CollisionShape3d.Box3d], h: Float64, r: Float64, ix: Float64, iz: Float64, c: Vec3.Vec3): (Float64, Float64) = match bs {
+        case Nil       => (ix, iz)
+        case box :: tl => match CollisionShape3d.pushOutHorizontal(box, c, r) {
+            case Some(d) => { let nx = ix + d#x; let nz = iz + d#z; pushRow(tl, h, r, nx, nz, { x = nx, y = h, z = nz }) }
+            case None    => pushRow(tl, h, r, ix, iz, c)
+        }
+    }
 
     /// 足元 (x, feet, z) の体が箱に食い込んでいる一番深い所。
     def deepest(boxes: List[CollisionShape3d.Box3d], s: Settings, x: Float64, feet: Float64, z: Float64): Float64 =

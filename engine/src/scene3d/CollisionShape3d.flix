@@ -218,22 +218,45 @@ pub mod CollisionShape3d {
     /// 球（真ん中 center・半径 radius）を箱 b の外へ出す水平のずれ（y は 0）。重なっていなければ None。
     /// 真ん中が箱の中にある時と、真上か真下から触れている時は、水平の成分を持つ箱の向きのうち一番浅い向きへ出す。
     pub def pushOutHorizontal(b: Box3d, center: Vec3.Vec3, radius: Float64): Option[Vec3.Vec3] =
-        let l = toLocal(b, center);
-        let d = toWorldDir(b, Vec3.sub(unwrap(l), clampInside(b, l)));
-        let dist = Vec3.length(d);
+        // WhyNot: toLocal・clampInside・toWorldDir・Vec3.length を呼ばない — 歩くコマ 1 回に約 870 回呼ばれ、1 回に Vec3 の record 9 つと戻りの包みで約 1.2 KB 作る。
+        // 式は各段と同じ項の順・同じ結合で写してあり（depthAt にも同じ写しがある）、TestFrameAllocBits の testPushOutHorizontalBits が前の式と比べる。
+        let c = b#center;
+        let ax = b#ax;
+        let ay = b#ay;
+        let az = b#az;
+        let half = b#half;
+        // toLocal: d = center − b.center、l = (d·ax, d·ay, d·az)
+        let dx = center#x - c#x;
+        let dy = center#y - c#y;
+        let dz = center#z - c#z;
+        let lx = dx * ax#x + dy * ax#y + dz * ax#z;
+        let ly = dx * ay#x + dy * ay#y + dz * ay#z;
+        let lz = dx * az#x + dy * az#y + dz * az#z;
+        // Vec3.sub(l, clampInside(l))
+        let ex = lx - clampTo(half#x, lx);
+        let ey = ly - clampTo(half#y, ly);
+        let ez = lz - clampTo(half#z, lz);
+        // toWorldDir: (ax·ex + ay·ey) + az·ez
+        let wx = ax#x * ex + ay#x * ey + az#x * ez;
+        let wy = ax#y * ex + ay#y * ey + az#y * ez;
+        let wz = ax#z * ex + ay#z * ey + az#z * ez;
+        let dist = Num.sqrt(wx * wx + wy * wy + wz * wz);
         if (not (dist < radius)) None
         else if (dist > 0.000001) {
-            let flat = Num.sqrt(d#x * d#x + d#z * d#z);
+            let flat = Num.sqrt(wx * wx + wz * wz);
             let v2 = Float64.max(0.0, dist * dist - flat * flat);
             // WhyNot: 差の向きの長さ (radius − dist) をそのまま水平へ写さない — 傾いた面（斜めの手すりの端）では押し切れず、割って補うと押し過ぎる。
             // 縦の差はそのままにして、水平の差が sqrt(radius² − 縦の差²) になるまで差の水平の向きへ動かす。
             if (flat > 0.02 * radius) {
                 let k = (Num.sqrt(radius * radius - v2) - flat) / flat;
-                Some(Vec3.v3(d#x * k, 0.0, d#z * k))
+                Some(Vec3.v3(wx * k, 0.0, wz * k))
             }
-            else insidePush(b, l, radius) |> Option.map(limitLength(radius))
+            else insidePush(b, localOf(lx, ly, lz), radius) |> Option.map(limitLength(radius))
         }
-        else insidePush(b, l, radius)
+        else insidePush(b, localOf(lx, ly, lz), radius)
+
+    /// 箱の向きの座標の点 (lx, ly, lz)（押し出す枝でだけ作る）。
+    def localOf(lx: Float64, ly: Float64, lz: Float64): Local = Local.Local(Vec3.v3(lx, ly, lz))
 
     /// 水平のずれの長さを m までに抑える（1 回の押し出しで体が大きく飛ばない）。
     def limitLength(m: Float64, p: Vec3.Vec3): Vec3.Vec3 =
