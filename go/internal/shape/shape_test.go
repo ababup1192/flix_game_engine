@@ -252,3 +252,94 @@ func TestBuildWritesStampIntoGLBAndReport(t *testing.T) {
 		t.Fatalf("asset.extras.fgeShape: %v", got)
 	}
 }
+
+func TestGearLeavesRadiusForScriptToDeriveFromPitch(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"gear","teeth":16}]}`)
+	g := part(t, ck, 0)
+	if _, has := g["radius"]; has || g["pitch"] != 0.0127 || g["bore"] != 0.0 {
+		t.Fatalf("gear: %v", g)
+	}
+}
+
+func TestBeltPathFillsAxisAndPoints(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"sweep","path":{"belt":{"circles":[[0,0,0,1],[3,0,0,0.5]]}}}]}`)
+	belt := part(t, ck, 0)["path"].(map[string]any)["belt"].(map[string]any)
+	if belt["axis"] != "y" || belt["points_per_turn"] != 48.0 || len(ck.Errors) != 0 {
+		t.Fatalf("belt: %v 誤り %q", belt, issues(ck.Errors))
+	}
+}
+
+func TestBeltCircleNeedsFourNumbers(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"sweep","path":{"belt":{"circles":[[0,0,0],[3,0,0,0.5]]}}}]}`)
+	if !strings.Contains(issues(ck.Errors), "circles[0]: 4 個以上並べる") {
+		t.Fatalf("誤り: %q", issues(ck.Errors))
+	}
+}
+
+func TestRecessFillsFrontFaceAndSingleCount(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"box","size":[1,1,1],"recess":[{"outline":{"circle":0.1},"depth":0.05}]}]}`)
+	r := part(t, ck, 0)["recess"].([]any)[0].(map[string]any)
+	if r["face"] != "+z" || len(r["count"].([]any)) != 2 {
+		t.Fatalf("recess: %v", r)
+	}
+}
+
+func TestRecessWithoutDepthIsAnError(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"box","size":[1,1,1],"recess":[{"outline":{"circle":0.1}}]}]}`)
+	if got := issues(ck.Errors); got != "parts[0].recess[0].depth: 要る" {
+		t.Fatalf("誤り: %q", got)
+	}
+}
+
+func TestVaryFieldsMustBeRanges(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"tree","repeat":{"count":3},"vary":{"fields":{"height":4}}}]}`)
+	if got := issues(ck.Errors); !strings.Contains(got, "parts[0].vary.fields.height: 列 にする") {
+		t.Fatalf("誤り: %q", got)
+	}
+}
+
+func TestVaryValuesListsAreKept(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"gear","teeth":28,"repeat":{"count":3},"vary":{"values":{"teeth":[28,25,22]}}}]}`)
+	v := part(t, ck, 0)["vary"].(map[string]any)["values"].(map[string]any)
+	if len(v["teeth"].([]any)) != 3 || len(ck.Errors) != 0 {
+		t.Fatalf("values %v 誤り %q", v, issues(ck.Errors))
+	}
+}
+
+func TestGridTakesThirdCountForLayers(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"box","size":[1,1,1],"repeat":{"grid":{"count":[2,2,3],"spacing":[1,1,2]}}}]}`)
+	if len(ck.Errors) != 0 {
+		t.Fatalf("誤り: %q", issues(ck.Errors))
+	}
+}
+
+func TestRiverIsDownhillByDefault(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"heightfield","size":[10,10],"features":[{"kind":"river","path":[[0,0],[5,5]]}]}]}`)
+	river := part(t, ck, 0)["features"].([]any)[0].(map[string]any)
+	if river["downhill"] != true {
+		t.Fatalf("river: %v", river)
+	}
+}
+
+func TestAvoidAreaAcceptsPathWithWidth(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"box","size":[1,1,1],"repeat":{"scatter":{"count":3,"avoid":[{"path":[[0,0],[5,5]],"width":4}]}}}]}`)
+	if len(ck.Errors) != 0 {
+		t.Fatalf("誤り: %q", issues(ck.Errors))
+	}
+}
+
+func TestDocsExamplesPassCheckWithoutWarnings(t *testing.T) {
+	files, err := filepath.Glob("../../../docs/shapes/*.shape.json")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("docs/shapes の見本が無い: %v", err)
+	}
+	for _, f := range files {
+		ck, err := CheckFile(f)
+		if err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		if n := len(ck.Errors) + len(ck.Warnings); n != 0 {
+			t.Errorf("%s: 誤り %q 注意 %q", f, issues(ck.Errors), issues(ck.Warnings))
+		}
+	}
+}

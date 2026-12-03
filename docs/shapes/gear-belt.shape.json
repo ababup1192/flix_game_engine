@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "title": "見本: 歯車 2 枚とチェーン（gear・path の belt）",
+  "note": "同じ pitch の歯車は半径を書かなくても噛み合う（半径 = pitch × teeth ÷ 2π）。チェーンの円の半径は歯車の半径と同じ。負の半径の円（張りの滑車）は輪の外から線を内へ押し込み、逆向きに巻く",
+  "materials": { "chain": { "color": "#5c6066", "metallic": 0.9, "roughness": 0.35 } },
+  "defs": {
+    "link": { "type": "group", "material": "chain", "children": [
+      { "type": "box", "size": [0.0125, 0.006, 0.0012], "at": [0, 0, 0.0042], "bevel": 0.002, "mirror": "z" },
+      { "type": "cylinder", "radius": 0.0028, "height": 0.0072, "segments": 8, "axis": "z", "at": [0.00635, 0, 0] }
+    ] }
+  },
+  "parts": [
+    { "type": "gear", "name": "Front", "teeth": 44, "axis": "z", "at": [0, 0.3, 0], "bore": 0.012, "material": "gold",
+      "cutouts": { "count": 5, "radius": 0.018, "distance": 0.05 } },
+    { "type": "gear", "name": "Rear", "teeth": 16, "axis": "z", "at": [-0.4, 0.3, 0], "bore": 0.006, "material": "gold" },
+    { "type": "gear", "name": "Idler", "teeth": 10, "axis": "z", "at": [-0.2, 0.205, 0], "material": "metal" },
+    { "type": "use", "name": "Chain", "def": "link",
+      "repeat": { "along": { "belt": { "axis": "z", "circles": [[0, 0.3, 0, 0.0889], [-0.4, 0.3, 0, 0.0323], [-0.2, 0.205, 0, -0.0202]] } },
+                  "spacing": 0.0127, "follow": true } }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "title": "見本: 別のファイルの部品を呼ぶ（use の def にファイル）",
+  "note": "recess-panel.shape.json の parts 全体を壁に 2 つ掛ける。#名前を付けるとそのファイルの defs を 1 つだけ呼ぶ",
+  "parts": [
+    { "type": "box", "name": "Wall", "size": [1.2, 1.6, 0.1], "at": [0, 0.8, -0.05], "material": "plaster" },
+    { "type": "use", "name": "Phones", "def": "recess-panel.shape.json", "at": [0, 0.6, 0.04], "mirror": "x",
+      "repeat": { "points": [[-0.3, 0, 0]] } }
+  ]
+}

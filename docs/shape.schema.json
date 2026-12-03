@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "shape.schema.json",
   "title": "flix_game_engine shape.json document",
-  "description": "bin/fge shape が読む 3D の形（*.shape.json）。部品を JSON で並べ、bin/fge に埋め込んだ台本が Blender で glb（と当たりの .col.glb・4 方向の確かめの絵・report.json）へ組む。座標は engine と同じ Y が上（x 右・y 上・z 手前）・単位は m・地面は y = 0。方位角（yaw・angles・start など）は度で 0 = +z（手前・正面）・90 = +x（右）。rot は [x, y, z] の度。default はこの schema が持ち主で、bin/fge shape が埋めてから台本へ渡す（台本は既定値を持たない）。note はどこに書いてもよい（読み飛ばす）。部品の選び方は中くらいの部品（tower・roof・arch_window・plank_deck・post_row・rope・tree・rock）を先に使い、足りない所に細かい部品（box・cylinder・sphere・torus・lathe・extrude・sweep・loft・quad・group・use・heightfield）を混ぜる。",
+  "description": "bin/fge shape が読む 3D の形（*.shape.json）。部品を JSON で並べ、bin/fge に埋め込んだ台本が Blender で glb（と当たりの .col.glb・4 方向の確かめの絵・report.json）へ組む。座標は engine と同じ Y が上（x 右・y 上・z 手前）・単位は m・地面は y = 0。方位角（yaw・angles・start など）は度で 0 = +z（手前・正面）・90 = +x（右）。rot は [x, y, z] の度。default はこの schema が持ち主で、bin/fge shape が埋めてから台本へ渡す（台本は既定値を持たない）。note はどこに書いてもよい（読み飛ばす）。部品の選び方は中くらいの部品（建物・自然: tower・roof・arch_window・plank_deck・post_row・rope・rungs・tree・rock／小物・機械: gear と道の belt・面の凹み recess・断面を変える sweep の taper）を先に使い、足りない所に細かい部品（box・cylinder・sphere・torus・lathe・extrude・sweep・loft・quad・water・group・use・heightfield）を混ぜる。細部は bin/fge shape --focus <ノード名> で寄って撮って確かめる。",
   "type": "object",
   "required": ["version", "parts"],
   "properties": {
@@ -19,7 +19,7 @@
     "defs": {
       "type": "object",
       "label": "使い回す部品",
-      "description": "名前 → 部品（何の type でもよい）。parts の中から {\"type\": \"use\", \"def\": 名前} で呼ぶ。",
+      "description": "名前 → 部品（何の type でもよい）。parts の中から {\"type\": \"use\", \"def\": 名前} で呼ぶ。別のファイルからも \"<ファイル>.shape.json#名前\" で呼べる。",
       "additionalProperties": { "$ref": "#/definitions/part" }
     },
     "parts": {
@@ -62,15 +62,26 @@
       ]
     },
     "path": {
-      "description": "道（曲線）。[[x, y, z], …]（折れ線）・{catenary}・{chain}・{circle}・{helix}・{arc_up} のどれか",
+      "description": "道（曲線）。[[x, y, z], …]（折れ線）・{catenary}・{chain}・{circle}・{helix}・{arc_up}・{belt} のどれか",
       "oneOf": [
         { "$ref": "#/definitions/points3" },
         { "type": "object", "required": ["catenary"], "properties": { "catenary": { "$ref": "#/definitions/path.catenary" } } },
         { "type": "object", "required": ["chain"], "properties": { "chain": { "$ref": "#/definitions/path.chain" } } },
         { "type": "object", "required": ["circle"], "properties": { "circle": { "$ref": "#/definitions/path.circle" } } },
         { "type": "object", "required": ["helix"], "properties": { "helix": { "$ref": "#/definitions/path.helix" } } },
-        { "type": "object", "required": ["arc_up"], "properties": { "arc_up": { "$ref": "#/definitions/path.arc_up" } } }
+        { "type": "object", "required": ["arc_up"], "properties": { "arc_up": { "$ref": "#/definitions/path.arc_up" } } },
+        { "type": "object", "required": ["belt"], "properties": { "belt": { "$ref": "#/definitions/path.belt" } } }
       ]
+    },
+    "path.belt": {
+      "type": "object",
+      "description": "巻く道（輪）。円（歯車・滑車）に外から接する線と円弧をつないだ輪で、チェーン・ベルト・キャタピラに使う。circles は輪を回る順に [x, y, z, 半径]。半径を負にした円は逆向きに巻く（輪の外に置いて線を内へ押し込む張りの滑車。変速機の小さな滑車で S 字に通す時）。回る向きは円の並びから決めるので、時計回りに並べても反時計回りでもよい。repeat の along に書くと、輪の長さを割り切れる間隔に縮めて並べ、follow の部品の +z を輪の軸に保つ",
+      "required": ["circles"],
+      "properties": {
+        "circles": { "type": "array", "items": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 }, "minItems": 2 },
+        "axis": { "type": "string", "enum": ["x", "y", "z"], "default": "y", "description": "円の軸（z なら正面に立つ輪。自転車のチェーン）" },
+        "points_per_turn": { "type": "integer", "minimum": 8, "default": 48, "description": "円弧を 1 周したら何点か" }
+      }
     },
     "path.catenary": {
       "type": "object",
@@ -146,7 +157,7 @@
     },
     "repeat.radial": {
       "type": "object",
-      "description": "円の上に並べる。end が 360 でなければ両端を含む。face_out で外を向く。axis を書くと円の面が変わり、部品の at まで一緒に回る",
+      "description": "円の上に並べる。end が 360 でなければ両端を含む。axis は円の軸（y = 水平の円・z = 正面に立つ円・x = 横を向いて立つ円）。角度の 0 度は axis y と x で +z・axis z で −y、90 度はどれも +x の側。1 つずつの置き場は center ＋ 円の上の点で、部品の at・rot はその置き場からのずれ。face_out が true なら 1 つずつを外へ向け、部品の +z（axis z の時は −y）が外を向く。この時 at・rot も外向きに合わせて一緒に回るので、円の真ん中をずらすのは center に書く（at に書くと 1 つずつ違う向きへずれて散らばる）。face_out が false なら向きは変えず、at はそのまま足す",
       "required": ["count"],
       "properties": {
         "count": { "type": "integer", "minimum": 1 },
@@ -154,7 +165,7 @@
         "start": { "type": "number", "default": 0.0 },
         "end": { "type": "number", "default": 360.0 },
         "center": { "$ref": "#/definitions/vec3", "default": [0, 0, 0] },
-        "face_out": { "type": "boolean", "default": true },
+        "face_out": { "type": "boolean", "default": true, "description": "部品の +z（axis z の時は −y）を円の外へ向ける。at・rot も一緒に回る" },
         "axis": { "type": "string", "enum": ["x", "y", "z"], "default": "y" }
       }
     },
@@ -166,7 +177,8 @@
         "along": { "$ref": "#/definitions/path" },
         "spacing": { "type": "number", "minimum": 0.01 },
         "count": { "type": "integer", "minimum": 1 },
-        "follow": { "type": "boolean", "default": false }
+        "follow": { "type": "boolean", "default": false },
+        "normal": { "$ref": "#/definitions/vec3", "description": "follow の時、部品の +z をこの向きに保つ（縦に立った輪に並べる時は輪の軸）。書かなければ上（+y）を保つ。道が belt なら輪の軸" }
       }
     },
     "repeat.placement": {
@@ -178,16 +190,16 @@
     },
     "repeat.grid": {
       "type": "object",
-      "description": "格子（真ん中が 0）。axis が z なら xy 面（正面に立った面）に並べ、count は [横, 縦]",
+      "description": "格子（真ん中が 0）。axis が z なら xy 面（正面に立った面）に並べ、count は [横, 縦]。3 つ目の数を書くと、その面から axis の向きへ段を重ねる（axis y なら上へ積む。棚・階ごとの窓）。段は 0 から始まり真ん中に寄せない",
       "properties": {
-        "count": { "$ref": "#/definitions/vec2", "default": [1, 1] },
-        "spacing": { "$ref": "#/definitions/vec2", "default": [1, 1] },
+        "count": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 3, "default": [1, 1] },
+        "spacing": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 3, "default": [1, 1] },
         "axis": { "type": "string", "enum": ["x", "y", "z"], "default": "y" }
       }
     },
     "repeat.scatter": {
       "type": "object",
-      "description": "ばらまく。on に地形の name を書くと地形の高さに載せ、height_range の外は捨てる",
+      "description": "ばらまく。on に地形の name を書くと地形の高さに載せ、height_range の外は捨てる。川を避けるのは avoid_rivers（avoid に川の円を並べなくてよい）",
       "required": ["count"],
       "properties": {
         "count": { "type": "integer", "minimum": 1 },
@@ -196,15 +208,17 @@
         "area": { "$ref": "#/definitions/area", "default": { "circle": [0, 0, 10] } },
         "avoid": { "type": "array", "items": { "$ref": "#/definitions/area" }, "default": [] },
         "on": { "type": "string" },
-        "height_range": { "$ref": "#/definitions/vec2" }
+        "height_range": { "$ref": "#/definitions/vec2" },
+        "avoid_rivers": { "type": "number", "minimum": 0, "description": "on の地形の川の岸（川幅の半分＋bank）から、この m の内には置かない" }
       }
     },
     "area": {
-      "description": "{circle: [x, z, r]}・{rect: [x0, z0, x1, z1]}・{rounded_rect: [cx, cz, 幅, 奥行, 角の半径]}",
+      "description": "{circle: [x, z, r]}・{rect: [x0, z0, x1, z1]}・{rounded_rect: [cx, cz, 幅, 奥行, 角の半径]}・{path: [[x, z], …], width: 幅}（道の両側に幅の半分ずつ。avoid に書く）",
       "oneOf": [
         { "type": "object", "required": ["circle"], "properties": { "circle": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 } } },
         { "type": "object", "required": ["rect"], "properties": { "rect": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 } } },
-        { "type": "object", "required": ["rounded_rect"], "properties": { "rounded_rect": { "type": "array", "items": { "type": "number" }, "minItems": 5, "maxItems": 5 } } }
+        { "type": "object", "required": ["rounded_rect"], "properties": { "rounded_rect": { "type": "array", "items": { "type": "number" }, "minItems": 5, "maxItems": 5 } } },
+        { "type": "object", "required": ["path", "width"], "properties": { "path": { "type": "array", "items": { "$ref": "#/definitions/vec2" }, "minItems": 2 }, "width": { "type": "number", "minimum": 0 } } }
       ]
     },
     "repeat.count": {
@@ -218,13 +232,16 @@
     },
     "vary": {
       "type": "object",
-      "description": "並べた 1 つずつを seed で少しずつ違える。scale と yaw は [最小, 最大]・offset は ± の幅・tilt は度",
+      "description": "並べた 1 つずつを seed で少しずつ違える。scale と yaw は [最小, 最大]・offset は ± の幅・tilt は度。形そのものを変えるのは seed_step・fields・values",
       "properties": {
         "seed": { "type": "integer", "minimum": 0, "default": 1 },
         "scale": { "$ref": "#/definitions/vec2", "default": [1, 1] },
         "yaw": { "$ref": "#/definitions/vec2", "default": [0, 0] },
         "offset": { "$ref": "#/definitions/vec3", "default": [0, 0, 0] },
-        "tilt": { "type": "number", "default": 0.0 }
+        "tilt": { "type": "number", "default": 0.0 },
+        "seed_step": { "type": "integer", "minimum": 0, "default": 0, "description": "並べた i 番目の部品の seed に i × seed_step を足す（木・岩を 1 本ずつ違う形に）。use なら with の seed" },
+        "fields": { "type": "object", "default": {}, "additionalProperties": { "$ref": "#/definitions/vec2" }, "description": "部品の欄を [最小, 最大] の間で 1 つずつ振る（{\"height\": [4, 7]}）。整数の欄は整数で振る。use なら with の欄。seed_step・fields・values を書くと、並べた 1 つずつを別の部品として組む" },
+        "values": { "type": "object", "default": {}, "additionalProperties": { "type": "array", "minItems": 1 }, "description": "部品の欄を並べた順に 1 つずつ指定する（{\"teeth\": [28, 25, 22]}。歯の数の違う歯車を重ねたカセット）。列が並べた数より短ければ頭から繰り返す。use なら with の欄" }
       }
     },
     "common": {
@@ -267,7 +284,10 @@
         { "$ref": "#/definitions/post_row" },
         { "$ref": "#/definitions/rope" },
         { "$ref": "#/definitions/tree" },
-        { "$ref": "#/definitions/rock" }
+        { "$ref": "#/definitions/rock" },
+        { "$ref": "#/definitions/gear" },
+        { "$ref": "#/definitions/rungs" },
+        { "$ref": "#/definitions/water" }
       ]
     },
     "box": {
@@ -279,7 +299,31 @@
         "type": { "const": "box" },
         "size": { "$ref": "#/definitions/vec3" },
         "bevel": { "type": "number", "minimum": 0, "default": 0.0, "description": "角を丸める幅" },
-        "bevel_segments": { "type": "integer", "minimum": 1, "default": 2 }
+        "bevel_segments": { "type": "integer", "minimum": 1, "default": 2 },
+        "recess": { "type": "array", "items": { "$ref": "#/definitions/recess" }, "description": "面の凹み（硬貨のスロット・ボタンの穴・溝）" }
+      }
+    },
+    "recess": {
+      "type": "object",
+      "description": "面に凹みを作る（ブーリアンを使わず、平らな面を穴つきで張り直して壁と底を作る）。face の面を外から見て、u が右・v が上（+y の面は手前が下・−y の面は手前が上）。at は部品の原点を面へ写した所からのずれ [u, v]。count と spacing で格子に並べ、並べた全体の真ん中が at（1 段目が上）。凹みどうしが重なってはいけない。突き抜ける穴は extrude の holes",
+      "required": ["outline", "depth"],
+      "properties": {
+        "face": { "type": "string", "enum": ["+z", "-z", "+x", "-x", "+y", "-y"], "default": "+z" },
+        "outline": { "$ref": "#/definitions/outline", "description": "凹みの輪郭 [u, v]" },
+        "at": { "$ref": "#/definitions/vec2", "default": [0, 0] },
+        "depth": { "type": "number", "exclusiveMinimum": 0, "description": "凹みの深さ（部品の厚みより浅く）" },
+        "count": { "$ref": "#/definitions/vec2", "default": [1, 1], "description": "[横, 縦] の数" },
+        "spacing": { "$ref": "#/definitions/vec2", "default": [0, 0], "description": "[横, 縦] の間隔" },
+        "material": { "type": "string", "description": "凹みの壁と底の材質（省くと部品の材質）" }
+      }
+    },
+    "hole": {
+      "type": "object",
+      "description": "突き抜ける穴。outline の原点を at [x, y]（extrude の輪郭と同じ平面）に置く",
+      "required": ["outline"],
+      "properties": {
+        "outline": { "$ref": "#/definitions/outline" },
+        "at": { "$ref": "#/definitions/vec2", "default": [0, 0] }
       }
     },
     "cylinder": {
@@ -323,7 +367,7 @@
         "thickness": { "type": "number", "minimum": 0 },
         "segments": { "type": "integer", "minimum": 3, "default": 32 },
         "ring_segments": { "type": "integer", "minimum": 3, "default": 10 },
-        "angle": { "$ref": "#/definitions/vec2", "default": [0, 360], "description": "[開始, 終わり] の度" }
+        "angle": { "$ref": "#/definitions/vec2", "default": [0, 360], "description": "[開始, 終わり] の度。0 度は +z（手前）・90 度は +x（右）で、上から見て +z から +x へ回る（axis で倒すと倒した後の向き）" }
       }
     },
     "lathe": {
@@ -335,14 +379,14 @@
         "type": { "const": "lathe" },
         "profile": { "$ref": "#/definitions/points2" },
         "segments": { "type": "integer", "minimum": 3, "default": 32 },
-        "angle": { "$ref": "#/definitions/vec2", "default": [0, 360], "description": "[開始, 終わり] の度" },
+        "angle": { "$ref": "#/definitions/vec2", "default": [0, 360], "description": "[開始, 終わり] の度。0 度は +z（手前）・90 度は +x（右）で、上から見て +z から +x へ回る。[0, 180] なら +x の側の半分" },
         "footprint": { "$ref": "#/definitions/vec3" },
         "surface": { "$ref": "#/definitions/surface" }
       }
     },
     "extrude": {
       "type": "object",
-      "description": "押し出し（細かい部品）。axis が y なら床の平面図 [x, z] を上へ depth 伸ばす（at が底）・z なら正面の形 [x, y] を奥行へ伸ばす（前後に depth/2 ずつ）。wall を書くと中が空いた輪の壁",
+      "description": "押し出し（細かい部品）。axis が y なら床の平面図 [x, z] を上へ depth 伸ばす（at は底の高さ。at の y から y + depth まで）・z なら正面の形 [x, y] を奥行へ伸ばす（at が厚みの真ん中で、前後に depth/2 ずつ）。輪郭の原点が at に来る。wall を書くと中が空いた輪の壁",
       "allOf": [{ "$ref": "#/definitions/common" }],
       "required": ["type", "outline", "depth"],
       "properties": {
@@ -351,6 +395,8 @@
         "depth": { "type": "number", "minimum": 0 },
         "axis": { "type": "string", "enum": ["y", "z"], "default": "y" },
         "wall": { "type": "number", "minimum": 0, "description": "壁の厚み" },
+        "holes": { "type": "array", "items": { "$ref": "#/definitions/hole" }, "description": "押し出す向きに突き抜ける穴（軸の穴・肉抜き・窓）。穴どうし・輪郭と重なってはいけない。wall と一緒には書けない" },
+        "recess": { "type": "array", "items": { "$ref": "#/definitions/recess" }, "description": "面の凹み（box の recess と同じ）" },
         "bevel": { "type": "number", "minimum": 0, "default": 0.0 }
       }
     },
@@ -365,7 +411,11 @@
         "radius": { "type": "number", "minimum": 0, "default": 0.05 },
         "radius_end": { "type": "number", "minimum": 0 },
         "segments": { "type": "integer", "minimum": 3, "default": 8 },
-        "section": { "$ref": "#/definitions/vec2" }
+        "section": { "$ref": "#/definitions/vec2" },
+        "outline": { "$ref": "#/definitions/outline", "description": "断面の形 [横, 上]（radius と section の代わり）。受話器の柄なら {rounded_rect: [幅, 厚み, 角の半径]}" },
+        "taper": { "type": "array", "items": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 3 }, "description": "道に沿って断面の大きさを変える [[t, 倍率], …] か [[t, 横の倍率, 縦の倍率], …]。t は道の長さの割合（0 = 始め・1 = 終わり）で、鍵の間はなめらかにつなぐ（受話器の両端を太く・しっぽの先を細く）。outline か taper を書くと、断面を道の曲がりに沿ってねじらずに運ぶ" },
+        "points": { "type": "integer", "minimum": 4, "default": 64, "description": "outline・taper の時、道を等間隔に取り直す点の数" },
+        "surface": { "$ref": "#/definitions/surface" }
       }
     },
     "loft": {
@@ -414,12 +464,12 @@
     },
     "use": {
       "type": "object",
-      "description": "defs の部品を名前で呼ぶ。with に書いた欄はその部品の一番上の欄を差し替える（半径だけ違う歯車など）",
+      "description": "defs の部品を名前で呼ぶ。with に書いた欄はその部品の一番上の欄を差し替える（歯の数だけ違う gear など。group の中の部品の欄には届かない）",
       "allOf": [{ "$ref": "#/definitions/common" }],
       "required": ["type", "def"],
       "properties": {
         "type": { "const": "use" },
-        "def": { "type": "string" },
+        "def": { "type": "string", "description": "defs の名前か、別のファイルの部品 \"props/phone.shape.json#phone\"（このファイルからの相対パス。#名前を省くとそのファイルの parts 全体を 1 つの group として呼ぶ）。別のファイルは組む前に検査して写し、材質も足す（同じ名前の材質は呼んだ側が勝つ）。呼ばれたファイルを直すと呼んだ側の glb も古い扱いになる" },
         "with": { "type": "object" }
       }
     },
@@ -491,7 +541,8 @@
         "path": { "type": "array", "items": { "$ref": "#/definitions/vec2" }, "default": [], "description": "[[x, z], …]" },
         "width": { "type": "number", "default": 4.0 },
         "depth": { "type": "number", "default": 1.5 },
-        "bank": { "type": "number", "default": 2.0 }
+        "bank": { "type": "number", "default": 2.0 },
+        "downhill": { "type": "boolean", "default": true, "description": "川の底を上流（path の始め）から下流へ下げる: 底はそこまでの地面の一番低い所から depth 下で、登らない（丘を通ると谷を刻む）。false なら底は一定の −depth" }
       }
     },
     "feature.flatten": {
@@ -678,6 +729,63 @@
         "squash": { "type": "number", "minimum": 0.1, "default": 0.7 },
         "roughness": { "type": "number", "minimum": 0, "default": 0.22 },
         "material": { "type": "string", "default": "rock" }
+      }
+    },
+    "gear": {
+      "type": "object",
+      "description": "歯車・スプロケット（小物・機械の中くらいの部品）。at が真ん中で、既定は水平（xz 面）。立てる時は axis z（正面）か x。台形の歯を teeth 個並べた板で、extrude（輪郭と holes）に開く。radius（歯の真ん中の円の半径）を省くと pitch × teeth ÷ 2π（同じ pitch の歯車とチェーンが噛み合う）。tooth_depth の既定は歯の間隔 × 0.5・thickness の既定は歯の間隔 × 0.25（歯の間隔 = 2π × radius ÷ teeth）。チェーンは path の belt に radius を並べ、repeat の along で駒を並べる",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "teeth"],
+      "properties": {
+        "type": { "const": "gear" },
+        "teeth": { "type": "integer", "minimum": 3 },
+        "radius": { "type": "number", "exclusiveMinimum": 0 },
+        "pitch": { "type": "number", "exclusiveMinimum": 0, "default": 0.0127, "description": "歯の間隔（m）。既定は自転車のチェーン（1/2 インチ）" },
+        "tooth_depth": { "type": "number", "exclusiveMinimum": 0 },
+        "thickness": { "type": "number", "exclusiveMinimum": 0 },
+        "bore": { "type": "number", "minimum": 0, "default": 0.0, "description": "真ん中の軸の穴の半径（0 で穴なし）" },
+        "cutouts": { "$ref": "#/definitions/gear.cutouts" }
+      }
+    },
+    "rungs": {
+      "type": "object",
+      "description": "2 本の道の間に棒を渡す（中くらいの部品。吊り橋の縦の綱・柵の縦棒・梯子の段）。from の道に spacing か count で点を取り、to の道の点へ cylinder（section を書くと角材の sweep）を渡す。match が fraction なら to の道の同じ割合の点・vertical なら真下（真上）の点（主索から床へ下ろす吊り綱）",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "from", "to"],
+      "properties": {
+        "type": { "const": "rungs" },
+        "from": { "$ref": "#/definitions/path" },
+        "to": { "$ref": "#/definitions/path" },
+        "spacing": { "type": "number", "minimum": 0.01 },
+        "count": { "type": "integer", "minimum": 1 },
+        "match": { "type": "string", "enum": ["fraction", "vertical"], "default": "fraction" },
+        "skip_ends": { "type": "boolean", "default": false, "description": "両端の棒を渡さない（塔の柱と重なる時）" },
+        "radius": { "type": "number", "minimum": 0, "default": 0.02 },
+        "segments": { "type": "integer", "minimum": 3, "default": 8 },
+        "section": { "$ref": "#/definitions/vec2" }
+      }
+    },
+    "water": {
+      "type": "object",
+      "description": "水面（上を向いた平らな板。細かい部品）。size [幅, 奥行] か outline [x, z] で形を書き、at の y が水面の高さ。地形の water_level と違い、池・水路・桟橋の下の海を好きな形と高さで置ける",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "water" },
+        "size": { "$ref": "#/definitions/vec2", "default": [10, 10] },
+        "outline": { "$ref": "#/definitions/outline" },
+        "material": { "type": "string", "default": "water" }
+      }
+    },
+    "gear.cutouts": {
+      "type": "object",
+      "description": "肉抜きの丸い穴を円に並べる",
+      "required": ["count", "radius", "distance"],
+      "properties": {
+        "count": { "type": "integer", "minimum": 1 },
+        "radius": { "type": "number", "exclusiveMinimum": 0 },
+        "distance": { "type": "number", "minimum": 0, "description": "真ん中から穴の真ん中まで" },
+        "start": { "type": "number", "default": 0.0, "description": "1 つ目の穴の方位角（度）" }
       }
     }
   }
