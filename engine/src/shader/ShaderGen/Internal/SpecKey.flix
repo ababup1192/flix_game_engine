@@ -39,6 +39,13 @@ pub mod ShaderGen.Internal.SpecKey {
             or eqMaterialWith(sameName, specA, emissionA, metallicRoughnessA, specB, emissionB, metallicRoughnessB)
             or region rc { eqMaterialWith(namePairing(rc), specA, emissionA, metallicRoughnessA, specB, emissionB, metallicRoughnessB) }
 
+    /// 2 つの材質の木が、テクスチャの名前まで同じか（同じ GLSL を生み、同じ絵を読む）。置き換えても絵の変わらない材質かの比べ。
+    // WhyNot: eqMaterial で答えない — あちらは名前を番号に直して比べるので、別の絵を貼った同じ形の木を同じと答える（置き換えると絵が入れ替わる）。
+    pub def eqMaterialExact(specA: ShaderDoc.Spec, emissionA: Option[ShaderDoc.Shade], metallicRoughnessA: Option[ShaderDoc.Shade],
+                            specB: ShaderDoc.Spec, emissionB: Option[ShaderDoc.Shade], metallicRoughnessB: Option[ShaderDoc.Shade]): Bool =
+        (isSameSpec(specA, specB) and isSameEmission(emissionA, emissionB) and isSameEmission(metallicRoughnessA, metallicRoughnessB))
+            or eqMaterialWith(sameName, specA, emissionA, metallicRoughnessA, specB, emissionB, metallicRoughnessB)
+
     def eqMaterialWith(names: (String, String) -> Bool \ ef, specA: ShaderDoc.Spec, emissionA: Option[ShaderDoc.Shade], metallicRoughnessA: Option[ShaderDoc.Shade],
                        specB: ShaderDoc.Spec, emissionB: Option[ShaderDoc.Shade], metallicRoughnessB: Option[ShaderDoc.Shade]): Bool \ ef =
         eqSpecWith(names, specA, specB) and eqOptionShade(names, emissionA, emissionB) and eqOptionShade(names, metallicRoughnessA, metallicRoughnessB)

@@ -4,7 +4,7 @@ pub mod Scene3d.Internal.MaterialBuild {
     use Scene3d.{Material3d, MaterialData, MaterialFields, MetallicRoughness, Occlusion, material, pbrParamMetallic, pbrParamOcclusion, pbrParamRoughness}
 
     /// r の spec・emission・metallicRoughnessShade から導く欄（shaderHash・texReads）を、初めて読まれた時に求める形で作り直す。
-    /// この 3 つを替える口は全部ここを通す。
+    /// この 3 つを替える口は全部ここを通す（木を替えない口と spec の名前だけを替える口は前の Lazy を引き継ぐ）。
     // WhyNot: 作る時にすぐ求めない — View で毎コマ材質を組み直すゲームでは、CPU の描き出しのように鍵を読まない描き手でも払うことになる。
     // WhyNot: 鍵のための lock の表（memo）を置かない — Flix の Lazy は force を lock で守って 1 回だけ求め、鍵は材質の値が持つので、
     //   別のスレッドから材質を読んでも表の取り合いが起きない。
@@ -14,6 +14,11 @@ pub mod Scene3d.Internal.MaterialBuild {
         { shaderHash = lazy HashCollisionTest.maskHash(ShaderGen.hashMaterial(spec, emission, metallicRoughness)),
           texReads = lazy ShaderDoc.materialTexReads(spec, emission, metallicRoughness),
           seesThrough = lazy ShaderDoc.readsOpaqueCopy(spec, emission, metallicRoughness) | r }
+
+    /// withShaderKeys の、shaderHash だけを作り直す版（spec の名前だけを替えた時。texReads と seesThrough は名前を読まないので前の Lazy のまま）。
+    def withShaderHash(r: MaterialFields): MaterialFields =
+        let (spec, emission, metallicRoughness) = (r#spec, r#emission, r#metallicRoughnessShade);
+        { shaderHash = lazy HashCollisionTest.maskHash(ShaderGen.hashMaterial(spec, emission, metallicRoughness)) | r }
 
     pub def withMetallicRoughnessOf(mr: MetallicRoughness, r: MaterialFields): Material3d =
         let shade = metallicRoughnessShadeOf(mr#texture, r#occlusion);
@@ -87,7 +92,9 @@ pub mod Scene3d.Internal.MaterialBuild {
 
     pub def withoutMetallicRoughness(m: Material3d): Material3d =
         let MaterialData.MaterialData(r) = m;
-        MaterialData.MaterialData(withShaderKeys({ metallicRoughness = None, metallicRoughnessShade = None, params = withoutPbrParams(r#params) | r }))
+        let without = { metallicRoughness = None, metallicRoughnessShade = None, params = withoutPbrParams(r#params) | r };
+        // WhyNot: 色の場の無い材質で Lazy を作り直さない — 木が変わらないので、前の値が読んだ鍵と絵の組をそのまま使える。
+        MaterialData.MaterialData(if (Option.isEmpty(r#metallicRoughnessShade)) without else withShaderKeys(without))
 
     pub def withOcclusionTexture(texture: String, strength: Float64, m: Material3d): Material3d =
         let MaterialData.MaterialData(r) = m;
@@ -103,10 +110,12 @@ pub mod Scene3d.Internal.MaterialBuild {
 
     pub def withoutEmission(m: Material3d): Material3d =
         let MaterialData.MaterialData(r) = m;
-        MaterialData.MaterialData(withShaderKeys({ emission = None, emissionIntensity = 1.0 | r }))
+        let without = { emission = None, emissionIntensity = 1.0 | r };
+        // WhyNot: emission の無い材質で Lazy を作り直さない — 木が変わらないので、前の値が読んだ鍵と絵の組をそのまま使える。
+        MaterialData.MaterialData(if (Option.isEmpty(r#emission)) without else withShaderKeys(without))
 
     pub def withSpecName(name: String, m: Material3d): Material3d =
         let MaterialData.MaterialData(r) = m;
-        let spec = { name = name | r#spec };
-        MaterialData.MaterialData(withShaderKeys({ spec = spec | r }))
+        if (name == r#spec#name) m
+        else MaterialData.MaterialData(withShaderHash({ spec = { name = name | r#spec } | r }))
 }

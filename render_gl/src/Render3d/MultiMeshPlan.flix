@@ -21,7 +21,8 @@ pub mod Render3d.MultiMeshPlan {
             let head = { fields = Scene3d.instanceFieldsOf(MultiMesh3d.headOf(mm)), pose = None, poseRow = 0, culled = false };
             noteMisuse(planner, r);
             match r#material |> Option.map(Scene3d.materialFieldsOf) |> Option.filter(wants) {
-                case Some(m) =>
+                case Some(asked) =>
+                    let m = Render3d.ScenePlan.internOf(planner, asked);
                     let kind = kindWith(reflectionsOff, coverage, variant, head, m);
                     { mesh = mm, head = head, surface = Some((m, kind)), handle = verifiedHandle(planner, tables, requestOf(tables, m, kind), m, kind) }
                 case None => { mesh = mm, head = head, surface = None, handle = -1 }

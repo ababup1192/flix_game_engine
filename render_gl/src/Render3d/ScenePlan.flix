@@ -21,11 +21,12 @@ mod Render3d.ScenePlan {
     /// verified = 候補の頭の材質が聞いた材質と同じ GLSL を生むと確かめた組の、コマをまたぐ控え（verifiedHandle）・
     /// shapes = 候補の頭の形と同じ頂点と確かめた形の組の、コマをまたぐ控え（levelOf）・
     /// remade = 同じ中身の作り直しの数 [今のコマの材質（noteRemadeMaterials）, 材質の続いたコマ, 前に引き取ってからの材質, 前に引き取ってからの集まり（noteRemadeGroup）]・
+    /// interned = 材質の木の中身で引く表（Render3d.ScenePlan.MaterialIntern。計画の頭で、同じ木の材質を前に見た値の木と Lazy を借りた値に置き換える）・
     /// combineMode = 集まりを繋ぐ時の繋ぎ方（Scene3d.StaticBatch.CombineMode。頂点の tint を読めるのは GL の描き手だけなので freshGlPlanner だけが旗を立てる）。
     pub type alias Planner = {
         drawMode = DrawMode, combineMode = Scene3d.StaticBatch.CombineMode, sceneWarnedRef = Ref[Set[String], Static], skinWarnedRef = Ref[Set[String], Static], shadowWarnedRef = Ref[Set[String], Static],
         crowdedScenesRef = Ref[Int32, Static], shapeSplitScenesRef = Ref[Int32, Static], sameShapeScenesRef = Ref[Int32, Static], spreadScenesRef = Ref[Int32, Static],
-        verified = IdentityCache.IdentityCache, shapes = Render3d.ContentMatch.Checked, remade = Array[Int32, Static]
+        verified = IdentityCache.IdentityCache, shapes = Render3d.ContentMatch.Checked, remade = Array[Int32, Static], interned = Render3d.ScenePlan.MaterialIntern.MaterialIntern
     }
 
     /// 旗の無い繋ぎ方の計画の状態（WebGPU の描き手とテスト）。
@@ -38,14 +39,15 @@ mod Render3d.ScenePlan {
         { drawMode = drawMode, combineMode = combineMode, sceneWarnedRef = Ref.fresh(Static, Set.empty()), skinWarnedRef = Ref.fresh(Static, Set.empty()),
           shadowWarnedRef = Ref.fresh(Static, Set.empty()), crowdedScenesRef = Ref.fresh(Static, 0), shapeSplitScenesRef = Ref.fresh(Static, 0),
           sameShapeScenesRef = Ref.fresh(Static, 0), spreadScenesRef = Ref.fresh(Static, 0), verified = IdentityCache.fresh(), shapes = Render3d.ContentMatch.fresh(),
-          remade = Array#{0, 0, 0, 0} @ Static }
+          remade = Array#{0, 0, 0, 0} @ Static, interned = Render3d.ScenePlan.MaterialIntern.fresh() }
 
     /// 描き手の画面のコマの終わりに 1 回呼ぶ（確かめた組の世代を進め、作り直しの知らせの数を締める）。
     // WhyNot: Pass ごとの prepare で世代を進めない — 1 コマに何度も進むと、前のコマの組が次のコマまで残らない。
     pub def endPlannerFrame(planner: Planner): Unit \ IO =
         IdentityCache.advance(planner#verified);
         Render3d.ContentMatch.advance(planner#shapes);
-        noteMaterialRebuildHint(planner)
+        noteMaterialRebuildHint(planner);
+        Render3d.ScenePlan.MaterialIntern.endFrame(planner#interned)
 
     // WhyNot: Objects.equals で比べない — Flix の値が equals を中身の比べにした時に、木を辿る比べへ黙って戻る（ShaderGen.isSameSpec と同じ）。
     def isSameObject(a: Object, b: Object): Bool \ IO = new WeakReference(a).refersTo(b)
@@ -454,7 +456,7 @@ mod Render3d.ScenePlan {
         let item = Array.get(i, placed);
         let fields = Scene3d.instanceFieldsOf(item);
         let plain = Option.isEmpty(fields#pose) and Option.isEmpty(fields#lightmap);
-        let byMesh = if (plain) Some(seenByMeshOf(split#plainSeen, fields#material)) else None;
+        let byMesh = if (plain) Some(seenByMeshOf(g#planner, split#plainSeen, fields#material)) else None;
         let seen = byMesh |> Option.map(m -> seenIndexOf(m, unchecked_cast(fields#mesh as Object))) |> Option.getWithDefault(-1);
         // WhyNot: batch の鍵の無い分け方（DrawMode.OneByOne）を使い回さない — 鍵の無い物は 1 体ずつ別の候補にする決まり。
         if (seen >= 0 and Array.get(seen, placements)#key >= 0) {
@@ -468,18 +470,35 @@ mod Render3d.ScenePlan {
         };
         ()
 
-    // 材質の値（参照・無ければ控えそのものを鍵にする）ごとの、形の値（参照）→ 初めて分けた物の番号の表。
-    def seenByMeshOf(seen: IdentityHashMap[Object, Object], material: Option[Scene3d.Material3d]): IdentityHashMap[Object, Object] \ IO =
-        let key = match material {
-            case Some(m) => unchecked_cast(m as Object)
-            case None    => unchecked_cast(seen as Object)
-        };
-        let found = seen.get(key);
-        if (Objects.isNull(found)) {
-            let made: IdentityHashMap[Object, Object] = new IdentityHashMap();
-            discard seen.put(key, unchecked_cast(made as Object));
-            made
-        } else unchecked_cast(found as IdentityHashMap[Object, Object])
+    // 材質の値（参照・無ければ控えそのものを鍵にする）ごとの、形の値（参照）→ 初めて分けた物の番号の表。値が別でも中身の同じ材質（internOf が同じ値を返す）は同じ表。
+    def seenByMeshOf(planner: Planner, seen: IdentityHashMap[Object, Object], material: Option[Scene3d.Material3d]): IdentityHashMap[Object, Object] \ IO =
+        match material {
+            case Some(m) => unchecked_cast(sharedByContent(planner, seen, m, () -> unchecked_cast((new IdentityHashMap(): IdentityHashMap[Object, Object]) as Object))
+                                           as IdentityHashMap[Object, Object])
+            case None    =>
+                let key = unchecked_cast(seen as Object);
+                let found = seen.get(key);
+                if (Objects.isNull(found)) {
+                    let made: IdentityHashMap[Object, Object] = new IdentityHashMap();
+                    discard seen.put(key, unchecked_cast(made as Object));
+                    made
+                } else unchecked_cast(found as IdentityHashMap[Object, Object])
+        }
+
+    /// 材質の値 m の参照で table を引き、無ければ中身の同じ材質の値（internOf）で引き、それにも無ければ make() を置く。見つけた物は m の参照でも引けるように置く。
+    // WhyNot: 初めから中身の値で引かない — 同じ値を毎コマ渡す正しいゲームは参照で当たり、置いた物ごとに中身の表を引かずに済む。
+    // WhyNot: 置き換える前の材質の値だけで引かない — 中身の同じ材質を 1 体ずつ作るゲームで、1 体ごとに分け方を決め直す。
+    def sharedByContent(planner: Planner, table: IdentityHashMap[Object, Object], m: Scene3d.Material3d, make: Unit -> Object \ IO): Object \ IO =
+        let key = unchecked_cast(m as Object);
+        let found = table.get(key);
+        if (not Objects.isNull(found)) found
+        else {
+            let content = unchecked_cast(internOf(planner, Scene3d.materialFieldsOf(m)) as Object);
+            let shared = table.get(content);
+            let value = if (Objects.isNull(shared)) { let made = make(); discard table.put(content, made); made } else shared;
+            discard table.put(key, value);
+            value
+        }
 
     def seenIndexOf(seen: IdentityHashMap[Object, Object], key: Object): Int32 \ IO =
         let found = seen.get(key);
@@ -511,8 +530,7 @@ mod Render3d.ScenePlan {
     def shapeBitsOf(d: MeshDraw): Int32 =
         (if (hasUv(d)) 1 else 0) + (if (isSkinned(d)) 2 else 0) + (if (Option.nonEmpty(Scene3d.lightmapOfFields(d#fields))) 4 else 0)
 
-    /// d の分け方。材質の値が同じ 1 つの値で頂点の形が同じなら、前に決めた物を使う。
-    // WhyNot: 材質の値の中身で引かない — 中身の比べ（木・params）が物の数だけ要り、それを避けるための控え。値が別なら中身が同じでも作り直すだけで、答えは同じ。
+    /// d の分け方。材質の値が同じ 1 つの値（か、internOf で同じ値になる中身）で頂点の形が同じなら、前に決めた物を使う。
     def placementOf(g: Grouping, d: MeshDraw): Placement \ IO =
         match d#fields#material {
             case None    => plainPlacement(g, d)
@@ -522,7 +540,9 @@ mod Render3d.ScenePlan {
     /// 材質 m の値と d の頂点の形の分け方（控えに無ければ決めて控える）。
     def cachedPlacement(g: Grouping, d: MeshDraw, m: Scene3d.Material3d): Placement \ IO =
         let bits = shapeBitsOf(d);
-        let byShape = byShapeOf(g#cache, unchecked_cast(m as Object));
+        let byShape: Ref[Map[Int32, Placement], Static] =
+            unchecked_cast(sharedByContent(g#planner, g#cache, m, () -> unchecked_cast((Ref.fresh(Static, Map.empty()): Ref[Map[Int32, Placement], Static]) as Object))
+                           as Ref[Map[Int32, Placement], Static]);
         match Map.get(bits, Ref.get(byShape)) {
             case Some(p) => p
             case None    =>
@@ -531,20 +551,13 @@ mod Render3d.ScenePlan {
                 made
         }
 
-    def byShapeOf(cache: IdentityHashMap[Object, Object], key: Object): Ref[Map[Int32, Placement], Static] \ IO =
-        let found = cache.get(key);
-        if (Objects.isNull(found)) {
-            let made: Ref[Map[Int32, Placement], Static] = Ref.fresh(Static, Map.empty());
-            discard cache.put(key, unchecked_cast(made as Object));
-            made
-        } else unchecked_cast(found as Ref[Map[Int32, Placement], Static])
-
     def plainPlacement(g: Grouping, d: MeshDraw): Placement \ IO =
         { surface = None, handle = -1, key = keySlotOf(g#tables, batchKeyOf(g#planner#drawMode, d, None)), texture = textureSlotOf(g#tables, Nil), needsUv = false }
 
-    pub def materialPlacement(g: Grouping, d: MeshDraw, m: Scene3d.MaterialFields): Placement \ IO =
-        if (not (g#wants)(m)) plainPlacement(g, d)
+    pub def materialPlacement(g: Grouping, d: MeshDraw, asked: Scene3d.MaterialFields): Placement \ IO =
+        if (not (g#wants)(asked)) plainPlacement(g, d)
         else {
+            let m = internOf(g#planner, asked);
             if (m#reflections == Scene3d.Reflections.ScreenSpace and Option.isEmpty(m#metallicRoughnessShade))
                 warnOnce(g#planner, "@ssr-no-pbr:" + m#spec#name, "scene3d: 材質 '${m#spec#name}' の映り込みは ScreenSpace だが withMetallicRoughness が無い — 映り込みは出ない")
             else ();
@@ -553,6 +566,10 @@ mod Render3d.ScenePlan {
             { surface = Some((m, kind)), handle = requestOf(g#tables, m, kind), key = keySlotOf(g#tables, batchKeyOf(g#planner#drawMode, d, Some((m, kind)))),
               texture = textureSlotOf(g#tables, names), needsUv = Option.nonEmpty(m#normalMap) }
         }
+
+    /// asked を、前に見た同じ木の材質の木と Lazy を借りた値にする（Render3d.ScenePlan.MaterialIntern）。backend に聞く材質は、ここを通した値にする。
+    pub def internOf(planner: Planner, asked: Scene3d.MaterialFields): Scene3d.MaterialFields \ IO =
+        Render3d.ScenePlan.MaterialIntern.internOf(planner#interned, asked)
 
     /// 材質 m を版 kind で聞いた番号（版と木の鍵が同じ材質を前に聞いていれば、その番号。木の中身は比べない — 候補の頭で verifiedHandle が比べる）。
     pub def requestOf(tables: Tables, m: Scene3d.MaterialFields, kind: ProgramKind): Int32 \ IO =
