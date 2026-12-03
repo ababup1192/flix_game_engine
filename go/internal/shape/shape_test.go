@@ -252,3 +252,19 @@ func TestBuildWritesStampIntoGLBAndReport(t *testing.T) {
 		t.Fatalf("asset.extras.fgeShape: %v", got)
 	}
 }
+
+func TestDocsExamplesPassCheckWithoutWarnings(t *testing.T) {
+	files, err := filepath.Glob("../../../docs/shapes/*.shape.json")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("docs/shapes の見本が無い: %v", err)
+	}
+	for _, f := range files {
+		ck, err := CheckFile(f)
+		if err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		if n := len(ck.Errors) + len(ck.Warnings); n != 0 {
+			t.Errorf("%s: 誤り %q 注意 %q", f, issues(ck.Errors), issues(ck.Warnings))
+		}
+	}
+}

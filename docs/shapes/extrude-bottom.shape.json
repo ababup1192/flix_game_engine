@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "title": "見本: extrude の at（axis y は底・axis z は厚みの真ん中）",
+  "note": "台の上面 y = 0.5 に、axis y の星の底がちょうど載る。axis z の板は at の z を挟んで前後に 0.05 ずつ",
+  "parts": [
+    { "type": "box", "name": "Stand", "size": [1.2, 0.5, 1.2], "at": [0, 0.25, 0], "material": "stone" },
+    { "type": "extrude", "name": "Star", "axis": "y", "depth": 0.3, "at": [0, 0.5, 0], "material": "gold",
+      "outline": [[0, 0.5], [0.12, 0.16], [0.48, 0.15], [0.19, -0.06], [0.29, -0.4], [0, -0.2], [-0.29, -0.4], [-0.19, -0.06], [-0.48, 0.15], [-0.12, 0.16]] },
+    { "type": "extrude", "name": "Sign", "axis": "z", "depth": 0.1, "at": [0, 0, 0.65], "material": "plaster",
+      "outline": { "arch": [0.6, 0.3] } }
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "title": "見本: lathe の angle（0 度は +z・90 度は +x）",
+  "note": "[0, 180] は +z から +x を通って −z までの半分。+x の目印の側に壺の半分が出る",
+  "parts": [
+    { "type": "lathe", "name": "HalfVase", "angle": [0, 180], "material": "roof",
+      "profile": [[0, 0], [0.3, 0], [0.45, 0.3], [0.25, 0.7], [0.3, 0.9], [0, 0.9]] },
+    { "type": "box", "name": "PlusX", "size": [0.1, 0.1, 0.1], "at": [0.8, 0.05, 0], "material": "gold" },
+    { "type": "box", "name": "PlusZ", "size": [0.1, 0.1, 0.1], "at": [0, 0.05, 0.8], "material": "leaf" }
+  ]
+}

@@ -146,7 +146,7 @@
     },
     "repeat.radial": {
       "type": "object",
-      "description": "円の上に並べる。end が 360 でなければ両端を含む。face_out で外を向く。axis を書くと円の面が変わり、部品の at まで一緒に回る",
+      "description": "円の上に並べる。end が 360 でなければ両端を含む。axis は円の軸（y = 水平の円・z = 正面に立つ円・x = 横を向いて立つ円）。角度の 0 度は axis y と x で +z・axis z で −y、90 度はどれも +x の側。1 つずつの置き場は center ＋ 円の上の点で、部品の at・rot はその置き場からのずれ。face_out が true なら 1 つずつを外へ向け、部品の +z（axis z の時は −y）が外を向く。この時 at・rot も外向きに合わせて一緒に回るので、円の真ん中をずらすのは center に書く（at に書くと 1 つずつ違う向きへずれて散らばる）。face_out が false なら向きは変えず、at はそのまま足す",
       "required": ["count"],
       "properties": {
         "count": { "type": "integer", "minimum": 1 },
@@ -154,7 +154,7 @@
         "start": { "type": "number", "default": 0.0 },
         "end": { "type": "number", "default": 360.0 },
         "center": { "$ref": "#/definitions/vec3", "default": [0, 0, 0] },
-        "face_out": { "type": "boolean", "default": true },
+        "face_out": { "type": "boolean", "default": true, "description": "部品の +z（axis z の時は −y）を円の外へ向ける。at・rot も一緒に回る" },
         "axis": { "type": "string", "enum": ["x", "y", "z"], "default": "y" }
       }
     },
@@ -323,7 +323,7 @@
         "thickness": { "type": "number", "minimum": 0 },
         "segments": { "type": "integer", "minimum": 3, "default": 32 },
         "ring_segments": { "type": "integer", "minimum": 3, "default": 10 },
-        "angle": { "$ref": "#/definitions/vec2", "default": [0, 360], "description": "[開始, 終わり] の度" }
+        "angle": { "$ref": "#/definitions/vec2", "default": [0, 360], "description": "[開始, 終わり] の度。0 度は +z（手前）・90 度は +x（右）で、上から見て +z から +x へ回る（axis で倒すと倒した後の向き）" }
       }
     },
     "lathe": {
@@ -335,14 +335,14 @@
         "type": { "const": "lathe" },
         "profile": { "$ref": "#/definitions/points2" },
         "segments": { "type": "integer", "minimum": 3, "default": 32 },
-        "angle": { "$ref": "#/definitions/vec2", "default": [0, 360], "description": "[開始, 終わり] の度" },
+        "angle": { "$ref": "#/definitions/vec2", "default": [0, 360], "description": "[開始, 終わり] の度。0 度は +z（手前）・90 度は +x（右）で、上から見て +z から +x へ回る。[0, 180] なら +x の側の半分" },
         "footprint": { "$ref": "#/definitions/vec3" },
         "surface": { "$ref": "#/definitions/surface" }
       }
     },
     "extrude": {
       "type": "object",
-      "description": "押し出し（細かい部品）。axis が y なら床の平面図 [x, z] を上へ depth 伸ばす（at が底）・z なら正面の形 [x, y] を奥行へ伸ばす（前後に depth/2 ずつ）。wall を書くと中が空いた輪の壁",
+      "description": "押し出し（細かい部品）。axis が y なら床の平面図 [x, z] を上へ depth 伸ばす（at は底の高さ。at の y から y + depth まで）・z なら正面の形 [x, y] を奥行へ伸ばす（at が厚みの真ん中で、前後に depth/2 ずつ）。輪郭の原点が at に来る。wall を書くと中が空いた輪の壁",
       "allOf": [{ "$ref": "#/definitions/common" }],
       "required": ["type", "outline", "depth"],
       "properties": {

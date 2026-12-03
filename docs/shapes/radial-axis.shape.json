@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "title": "見本: 正面に立つ円に並べる（repeat.radial の axis と center）",
+  "note": "歯の真ん中は center で動かす。at に書くと 1 つずつの外向きで回って散らばる。axis z の円は 0 度が −y（下）",
+  "parts": [
+    { "type": "cylinder", "name": "Disk", "radius": 0.5, "height": 0.05, "axis": "z", "at": [0, 1, 0], "material": "metal" },
+    { "type": "box", "name": "Teeth", "size": [0.08, 0.12, 0.05], "material": "gold",
+      "repeat": { "radial": { "count": 12, "radius": 0.55, "axis": "z", "center": [0, 1, 0] } } },
+    { "type": "sphere", "name": "Zero", "radius": 0.05, "at": [0, 0.3, 0], "material": "roof", "note": "0 度の歯の外（−y）の目印" }
+  ]
+}

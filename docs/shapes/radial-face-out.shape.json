@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "title": "見本: 円に並べて外へ向ける（repeat.radial の face_out）",
+  "note": "矢の部品は +z へ長い。face_out で +z が円の外を向く。at の z 0.2 は外向きのずれになる（1 つずつ外へ 0.2 m）",
+  "parts": [
+    { "type": "group", "name": "Arrows", "material": "trim",
+      "repeat": { "radial": { "count": 8, "radius": 1.0 } },
+      "children": [
+        { "type": "box", "size": [0.08, 0.08, 0.5], "at": [0, 0.1, 0.2] },
+        { "type": "cylinder", "radius": 0.1, "radius_top": 0, "height": 0.2, "axis": "z", "at": [0, 0.1, 0.55], "material": "roof" }
+      ] },
+    { "type": "cylinder", "name": "Hub", "radius": 0.3, "height": 0.2, "at": [0, 0.1, 0], "material": "stone" }
+  ]
+}
