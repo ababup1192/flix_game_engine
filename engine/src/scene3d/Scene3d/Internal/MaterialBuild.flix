@@ -4,7 +4,7 @@ pub mod Scene3d.Internal.MaterialBuild {
     use Scene3d.{Material3d, MaterialData, MaterialFields, MetallicRoughness, Occlusion, material, pbrParamMetallic, pbrParamOcclusion, pbrParamRoughness}
 
     /// r の spec・emission・metallicRoughnessShade から導く欄（shaderHash・texReads）を、初めて読まれた時に求める形で作り直す。
-    /// この 3 つを替える口は全部ここを通す（木を替えない口と spec の名前だけを替える口は前の Lazy を引き継ぐ）。
+    /// 木（この 3 つ）を新しく作る口が通す。spec の名前だけを替える withSpecName は withShaderHash を通り、木の変わらない withoutEmission・withoutMetallicRoughness は通らない。
     // WhyNot: 作る時にすぐ求めない — View で毎コマ材質を組み直すゲームでは、CPU の描き出しのように鍵を読まない描き手でも払うことになる。
     // WhyNot: 鍵のための lock の表（memo）を置かない — Flix の Lazy は force を lock で守って 1 回だけ求め、鍵は材質の値が持つので、
     //   別のスレッドから材質を読んでも表の取り合いが起きない。

@@ -2,13 +2,16 @@
 // 描き手を 2 つ作り、同じ材質の値を渡し続けた方と、同じ中身で毎コマ作り直した値を渡した方が、同じ GL の呼び出し・同じ数になるかも固定する。
 mod Render3d.TestMaterialIntern {
     import java.lang.Object
+    import java.lang.System
     import java.lang.ref.WeakReference
     use Render3d.FakeGl.{cmdOf, dest, freshRecorded, freshState, noTexture, paintNumbered, plainTriangle, recordingGl, sceneOf}
 
-    /// 赤の量 red の材質（呼ぶたびに木を組み直す）。
-    def solid(red: Float64): Scene3d.Material3d =
-        Scene3d.material({ name = "solid", cycleRate = 0.0, bindings = Nil,
+    /// 赤の量 red の、名前 name の材質（呼ぶたびに木を組み直す）。
+    def solidNamed(name: String, red: Float64): Scene3d.Material3d =
+        Scene3d.material({ name = name, cycleRate = 0.0, bindings = Nil,
                            out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid({ r = red, g = 0.5, b = 0.5 }), alpha = ShaderDoc.Field.Const(1.0) }) })
+
+    def solid(red: Float64): Scene3d.Material3d = solidNamed("solid", red)
 
     /// 自分で光る、大きめの木の材質（呼ぶたびに木を組み直す）。
     def glowing(red: Float64): Scene3d.Material3d =
@@ -47,17 +50,40 @@ mod Render3d.TestMaterialIntern {
         let second = Render3d.ScenePlan.internOf(p, fieldsOf(glowing(0.3) |> Scene3d.withParams(Map#{ "k" => 2.0 })));
         Assert.assertEq(expected = (true, Some(2.0)), (ShaderGen.isSameSpec(first#spec, second#spec), Map.get("k", second#params)))
 
-    /// 木が同じで両面かの違う材質はまとめない（まとめると裏の面の描き方が入れ替わる）。
+    /// 木の外の 17 欄のどれか 1 つだけが違う材質は、同じ値にならない（欄ごとの表。名前は欄の名前）。
     @Test
-    def testOtherSurfaceFlagKeepsItsFlag(): Unit \ {Assert, IO} =
-        let p = planner();
-        discard Render3d.ScenePlan.internOf(p, fieldsOf(solid(0.3)));
-        Assert.assertTrue(Render3d.ScenePlan.internOf(p, fieldsOf(solid(0.3) |> Scene3d.withDoubleSided(true)))#doubleSided)
+    def testEachFieldAloneKeepsTheValuesApart(): Unit \ {Assert, IO} =
+        let layer = { strength = 1.0, tiling = 2.0, scroll = Vec2.zero() };
+        let changes: List[(String, Scene3d.MaterialFields -> Scene3d.MaterialFields)] =
+            ("params", f -> { params = Map#{ "k" => 1.0 } | f }) ::
+            ("cutout", f -> { cutout = true | f }) ::
+            ("normalMap", f -> { normalMap = Some({ texture = "n", strength = 1.0 }) | f }) ::
+            ("wrap", f -> { wrap = Scene3d.Wrap.Clamp | f }) ::
+            ("blend", f -> { blend = true | f }) ::
+            ("doubleSided", f -> { doubleSided = true | f }) ::
+            ("emissionIntensity", f -> { emissionIntensity = 2.0 | f }) ::
+            ("metallicRoughness", f -> { metallicRoughness = Some({ metallic = 0.5, roughness = 0.5, texture = None }) | f }) ::
+            ("maxMipLevels", f -> { maxMipLevels = 3 | f }) ::
+            ("screenAoOnBlend", f -> { screenAoOnBlend = true | f }) ::
+            ("decal", f -> { decal = true | f }) ::
+            ("occlusion", f -> { occlusion = Some({ texture = "ao", strength = 1.0 }) | f }) ::
+            ("cutoutThreshold", f -> { cutoutThreshold = 0.25 | f }) ::
+            ("worldPositionOffset", f -> { worldPositionOffset = Some(Scene3d.WorldPositionOffset.Wind(Scene3d.defaultWind())) | f }) ::
+            ("normalFlows", f -> { normalFlows = Some((layer, None)) | f }) ::
+            ("reflections", f -> { reflections = Scene3d.Reflections.ScreenSpace | f }) ::
+            ("transmissionFresnel", f -> { transmissionFresnel = true | f }) :: Nil;
+        let merged = changes |> List.filter(nc -> {
+            let (_, change) = nc;
+            let p = planner();
+            let base = Render3d.ScenePlan.internOf(p, fieldsOf(solid(0.3)));
+            isSameObject(base, Render3d.ScenePlan.internOf(p, change(fieldsOf(solid(0.3)))))
+        }) |> List.map(fst);
+        Assert.assertEq(expected = (17, Nil), (List.length(changes), merged))
 
-    /// 木の外の欄の一覧（MaterialIntern.isSameSurface が比べる欄と木の 3 つ・Lazy の 3 つ）。欄を足すとここのパターンでコンパイルが止まる —
-    /// 足した欄を isSameSurface にも足してから、ここに書き足す。
+    /// 木の外の欄の一覧（MaterialIntern.isSameFields が比べる 17 欄と木の 3 つ・Lazy の 3 つ）。欄を足すとここのパターンでコンパイルが止まる —
+    /// 足した欄を isSameFields と testEachFieldAloneKeepsTheValuesApart の表にも足してから、ここに書き足す。
     @Test
-    def testSurfaceComparisonListsEveryField(): Unit \ Assert =
+    def testFieldComparisonListsEveryField(): Unit \ Assert =
         let named = match fieldsOf(solid(0.3)) {
             case { spec = _, params = _, cutout = _, emission = _, normalMap = _, wrap = _, blend = _, doubleSided = _, emissionIntensity = _,
                    metallicRoughness = _, metallicRoughnessShade = _, shaderHash = _, texReads = _, maxMipLevels = _, screenAoOnBlend = _, decal = _,
@@ -65,9 +91,63 @@ mod Render3d.TestMaterialIntern {
         };
         Assert.assertEq(expected = 23, named)
 
+    /// 材質を作る関数 make で frames コマ分の値を表へ通し、コマごとの置き換えた値を返す（コマの終わりに endPlannerFrame）。
+    def internFrames(p: Render3d.ScenePlan.Planner, frames: List[List[Scene3d.Material3d]]): List[List[Scene3d.MaterialFields]] \ IO =
+        frames |> List.map(ms -> {
+            let out = ms |> List.map(m -> Render3d.ScenePlan.internOf(p, fieldsOf(m)));
+            Render3d.ScenePlan.endPlannerFrame(p);
+            out
+        })
+
+    def treesOf(prefix: String, n: Int32): List[Scene3d.Material3d] = List.range(0, n) |> List.map(i -> solidNamed("${prefix}${Int32.modulo(i, 7)}", Int32.toFloat64(i) / 1000.0))
+
+    /// 毎コマ使う木は、世代の上限（今の世代の 128 個）を越えて 200 個でも、毎コマ前の値そのものになる。
+    @Test
+    def testTreesUsedEveryFrameStayOverTheLimit(): Unit \ {Assert, IO} =
+        let frames = internFrames(planner(), List.range(0, 4) |> List.map(_ -> treesOf("t", 200)));
+        let first = List.head(frames) |> Option.getWithDefault(Nil);
+        let kept = List.drop(1, frames) |> List.forAll(later -> List.zip(first, later) |> List.forAll(ab -> isSameObject(fst(ab), snd(ab))));
+        Assert.assertTrue(kept)
+
+    /// 使わないコマの間に世代が 2 つ進んだ木は表から落ち、また来た値は前の値にならない（今までの道で描かれ、プログラムの表で数えられる）。
+    @Test
+    def testTreesUnusedForTwoGenerationsAreDropped(): Unit \ {Assert, IO} =
+        let frames = internFrames(planner(), treesOf("a", 200) :: treesOf("b", 200) :: treesOf("a", 200) :: Nil);
+        let firstA = List.head(frames) |> Option.flatMap(List.head);
+        let againA = List.last(frames) |> Option.flatMap(List.head);
+        Assert.assertEq(expected = Some(false), Option.flatMap(a -> Option.map(b -> isSameObject(a, b), againA), firstA))
+
+    /// 同じ名前の材質が絵の数だけ 1 つの列に並ぶ最悪の形（絵 100 枚 × 1 体ずつ作り直す 1,000 体）の 1 コマの時間（温めた後の 10 コマの平均）を出す（知らせるだけ・門にしない）。
+    @Test
+    def testSameNameRowCostIsReported(): Unit \ {Assert, IO} =
+        let p = planner();
+        let pictures = 100;
+        let frame = () -> List.range(0, 1000) |> List.map(i -> Scene3d.texturedMaterial("tex${Int32.modulo(i, pictures)}", ShaderDoc.FilterMode.Nearest));
+        discard internFrames(p, List.range(0, 30) |> List.map(_ -> frame()));
+        let made = List.range(0, 10) |> List.map(_ -> frame());
+        let start = System.nanoTime();
+        discard internFrames(p, made);
+        let ms = Int64.toFloat64(System.nanoTime() - start) / 1.0e7;
+        println("[material-intern] 同じ名前の列: 絵 ${pictures} 枚 × 1,000 体で ${ms} ms");
+        Assert.assertTrue(ms >= 0.0)
+
+    // ── 計画の分け方（③）──
+
+    def groupsOf(materials: List[Scene3d.Material3d]): List[Render3d.ScenePlan.Group] \ IO =
+        let placed = materials |> List.map(m -> Scene3d.meshInstance(plainTriangle(), Mat4.identity()) |> Scene3d.withMaterial(m));
+        fst(Render3d.ScenePlan.groupInstances(planner(), Render3d.ProgramKey.defaultShaderVariant(), _ -> false, _ -> true, false, placed))
+
+    /// 中身の同じ材質を 1 体ずつ作った 2 体は 1 つの候補にまとまり、両面かだけが違う 2 体は分かれる。
+    @Test
+    def testPlacementSharesOnlySameContent(): Unit \ {Assert, IO} =
+        let same = groupsOf(solid(0.3) :: solid(0.3) :: Nil);
+        let split = groupsOf(solid(0.3) :: (solid(0.3) |> Scene3d.withDoubleSided(true)) :: Nil);
+        let sidedOf = (gs: List[Render3d.ScenePlan.Group]) -> gs |> List.filterMap(g -> g#surface |> Option.map(mk -> fst(mk)#doubleSided));
+        Assert.assertEq(expected = (1, false :: true :: Nil), (List.length(same), sidedOf(split)))
+
     // ── 描き手を 2 つ（GL・偽の GL）──
 
-    /// 材質を作る関数 make で、置いた物 3 つ（2 つは同じ中身）の場面を frames コマ描いた (GL の呼び出しの名前, draw call の数, 組んだプログラムの数, remadeMaterials)。
+    /// 材質を作る関数 make で、置いた物の場面を frames コマ描いた (GL の呼び出しの名前, draw call の数, 組んだプログラムの数, remadeMaterials)。
     def paintFrames(frames: Int32, make: Int32 -> List[Scene3d.Material3d]): (List[String], Int32, Int32, Int32) \ IO =
         let log = freshRecorded();
         let gl = recordingGl(log);
@@ -92,21 +172,9 @@ mod Render3d.TestMaterialIntern {
         let (remadeCalls, remadeDraws, remadeBuilds, remade) = paintFrames(4, _ -> glowing(0.3) :: glowing(0.3) :: solid(0.7) :: Nil);
         Assert.assertEq(expected = (heldCalls, heldDraws, heldBuilds, 0), (remadeCalls, remadeDraws, remadeBuilds, remade))
 
-    /// 60 コマのあいだ毎コマ材質を作り直しても、remadeMaterials は 0 のまま（View で材質を作るゲームが描き手の側で払う代金が戻らない）。
+    /// 60 コマのあいだ毎コマ材質を作り直しても（1 体ずつの光る材質・大きめの木・毎コマ withParams）、remadeMaterials は 0 のまま。
     @Test
     def testSixtyRemadeFramesCountNoRemadeMaterial(): Unit \ {Assert, IO} =
-        let (_, _, _, remade) = paintFrames(60, gen -> glowing(0.3) :: solid(0.7) :: (glowing(0.5) |> Scene3d.withParams(Map#{ "k" => Int32.toFloat64(gen) })) :: Nil);
+        let (_, _, _, remade) = paintFrames(60, gen -> glowing(0.3) :: glowing(0.3) :: solid(0.7) :: (glowing(0.5) |> Scene3d.withParams(Map#{ "k" => Int32.toFloat64(gen) })) :: Nil);
         Assert.assertEq(expected = 0, remade)
-
-    /// 表の上限（木 256 個）より多い木を毎コマ作り直すと、表から落ちた木の材質は今までの道（プログラムの表の SameTree）で数える
-    /// （木 300 個 × 2 コマ目の 1 コマで 300。FGE_HASH_COLLIDE=1 ではプログラムの表の鍵がぶつかって組み直す分が減るので、0 でないことだけを見る）。上限の中の 50 個なら 0。
-    @Test
-    def testTreesOverTheLimitCountAsRemade(): Unit \ {Assert, IO} =
-        let trees = (n: Int32) -> (_: Int32) -> List.range(0, n) |> List.map(i -> solid(Int32.toFloat64(i) / 1000.0));
-        let overRef = Ref.fresh(Static, 0);
-        // WhyNot: 知らせを捨てずに流さない — FGE_HASH_COLLIDE=1 ではプログラムの表の鍵が 1 つに 8 個を超えてぶつかり、その知らせが出る。
-        discard Render3d.FakeGl.stderrOf(() -> { let (_, _, _, n) = paintFrames(2, trees(300)); Ref.put(n, overRef) });
-        let over = Ref.get(overRef);
-        let (_, _, _, within) = paintFrames(2, trees(50));
-        Assert.assertEq(expected = (true, 0), (over > 0, within))
 }

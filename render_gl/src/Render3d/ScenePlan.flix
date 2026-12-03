@@ -456,7 +456,7 @@ mod Render3d.ScenePlan {
         let item = Array.get(i, placed);
         let fields = Scene3d.instanceFieldsOf(item);
         let plain = Option.isEmpty(fields#pose) and Option.isEmpty(fields#lightmap);
-        let byMesh = if (plain) Some(seenByMeshOf(g#planner, split#plainSeen, fields#material)) else None;
+        let byMesh = if (plain) Some(seenByMeshOf(split#plainSeen, fields#material)) else None;
         let seen = byMesh |> Option.map(m -> seenIndexOf(m, unchecked_cast(fields#mesh as Object))) |> Option.getWithDefault(-1);
         // WhyNot: batch の鍵の無い分け方（DrawMode.OneByOne）を使い回さない — 鍵の無い物は 1 体ずつ別の候補にする決まり。
         if (seen >= 0 and Array.get(seen, placements)#key >= 0) {
@@ -470,35 +470,20 @@ mod Render3d.ScenePlan {
         };
         ()
 
-    // 材質の値（参照・無ければ控えそのものを鍵にする）ごとの、形の値（参照）→ 初めて分けた物の番号の表。値が別でも中身の同じ材質（internOf が同じ値を返す）は同じ表。
-    def seenByMeshOf(planner: Planner, seen: IdentityHashMap[Object, Object], material: Option[Scene3d.Material3d]): IdentityHashMap[Object, Object] \ IO =
-        match material {
-            case Some(m) => unchecked_cast(sharedByContent(planner, seen, m, () -> unchecked_cast((new IdentityHashMap(): IdentityHashMap[Object, Object]) as Object))
-                                           as IdentityHashMap[Object, Object])
-            case None    =>
-                let key = unchecked_cast(seen as Object);
-                let found = seen.get(key);
-                if (Objects.isNull(found)) {
-                    let made: IdentityHashMap[Object, Object] = new IdentityHashMap();
-                    discard seen.put(key, unchecked_cast(made as Object));
-                    made
-                } else unchecked_cast(found as IdentityHashMap[Object, Object])
-        }
-
-    /// 材質の値 m の参照で table を引き、無ければ中身の同じ材質の値（internOf）で引き、それにも無ければ make() を置く。見つけた物は m の参照でも引けるように置く。
-    // WhyNot: 初めから中身の値で引かない — 同じ値を毎コマ渡す正しいゲームは参照で当たり、置いた物ごとに中身の表を引かずに済む。
-    // WhyNot: 置き換える前の材質の値だけで引かない — 中身の同じ材質を 1 体ずつ作るゲームで、1 体ごとに分け方を決め直す。
-    def sharedByContent(planner: Planner, table: IdentityHashMap[Object, Object], m: Scene3d.Material3d, make: Unit -> Object \ IO): Object \ IO =
-        let key = unchecked_cast(m as Object);
-        let found = table.get(key);
-        if (not Objects.isNull(found)) found
-        else {
-            let content = unchecked_cast(internOf(planner, Scene3d.materialFieldsOf(m)) as Object);
-            let shared = table.get(content);
-            let value = if (Objects.isNull(shared)) { let made = make(); discard table.put(content, made); made } else shared;
-            discard table.put(key, value);
-            value
-        }
+    // 材質の値（参照・無ければ控えそのものを鍵にする）ごとの、形の値（参照）→ 初めて分けた物の番号の表。
+    // WhyNot: ここで中身の同じ材質（internOf）でも引かない — 置いた物ごとに通る道で、参照で当たる時も分岐と引数が増え、ブラウザ版の 1 万個の箱で計画の時間に出た。
+    //   中身の同じ材質を 1 体ずつ作るゲームは、ここで外れても cachedPlacement で中身の値で分け方を引き直す。
+    def seenByMeshOf(seen: IdentityHashMap[Object, Object], material: Option[Scene3d.Material3d]): IdentityHashMap[Object, Object] \ IO =
+        let key = match material {
+            case Some(m) => unchecked_cast(m as Object)
+            case None    => unchecked_cast(seen as Object)
+        };
+        let found = seen.get(key);
+        if (Objects.isNull(found)) {
+            let made: IdentityHashMap[Object, Object] = new IdentityHashMap();
+            discard seen.put(key, unchecked_cast(made as Object));
+            made
+        } else unchecked_cast(found as IdentityHashMap[Object, Object])
 
     def seenIndexOf(seen: IdentityHashMap[Object, Object], key: Object): Int32 \ IO =
         let found = seen.get(key);
@@ -540,9 +525,12 @@ mod Render3d.ScenePlan {
     /// 材質 m の値と d の頂点の形の分け方（控えに無ければ決めて控える）。
     def cachedPlacement(g: Grouping, d: MeshDraw, m: Scene3d.Material3d): Placement \ IO =
         let bits = shapeBitsOf(d);
-        let byShape: Ref[Map[Int32, Placement], Static] =
-            unchecked_cast(sharedByContent(g#planner, g#cache, m, () -> unchecked_cast((Ref.fresh(Static, Map.empty()): Ref[Map[Int32, Placement], Static]) as Object))
-                           as Ref[Map[Int32, Placement], Static]);
+        let found = Render3d.ScenePlan.MaterialIntern.lookupShared(g#planner#interned, g#cache, m);
+        let byShape: Ref[Map[Int32, Placement], Static] = if (not Objects.isNull(found)) unchecked_cast(found as Ref[Map[Int32, Placement], Static]) else {
+            let made: Ref[Map[Int32, Placement], Static] = Ref.fresh(Static, Map.empty());
+            Render3d.ScenePlan.MaterialIntern.keepShared(g#planner#interned, g#cache, m, unchecked_cast(made as Object));
+            made
+        };
         match Map.get(bits, Ref.get(byShape)) {
             case Some(p) => p
             case None    =>
