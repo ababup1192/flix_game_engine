@@ -88,7 +88,7 @@ func TestOtherScriptHashMakesGLBStale(t *testing.T) {
 	s := currentStamp(t, input)
 	s.Script = "old"
 	builtGLB(t, root, input, s)
-	if fr := CheckFreshness(input); !strings.Contains(fr.Reason, "台本") {
+	if fr := CheckFreshness(input); !strings.Contains(fr.Reason, "スクリプト") {
 		t.Fatalf("reason: %q", fr.Reason)
 	}
 }

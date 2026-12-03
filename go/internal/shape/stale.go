@@ -73,7 +73,7 @@ func CheckFreshness(input string) Freshness {
 	case stamp.JSON != DocHash(ck.Doc):
 		f.Reason = "JSON を直した後に組み直していない"
 	case stamp.Script != ScriptHash():
-		f.Reason = "組み立て台本が変わった（engine を上げた）後に組み直していない"
+		f.Reason = "組み立てスクリプトが変わった（engine を上げた）後に組み直していない"
 	case len(stamp.Errors) > 0:
 		f.Reason = fmt.Sprintf("組んだ時に飛ばした部品がある（%d 件・最初: %s）", len(stamp.Errors), stamp.Errors[0])
 	}

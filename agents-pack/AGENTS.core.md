@@ -68,7 +68,7 @@ grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を�
 
 | やりたいこと | 使う道具 |
 |---|---|
-| 早見表に載っていない分野の行を引く・語で全部の節から探す | `bin/fge guide <節>`（3d・3d-material・3d-walk・3d-perf・web・novel・2d-pixel・web-publish・tools・ui・look2d・time-audio・input-platform・test-flow・perf2d・talk・check）/ `bin/fge guide <語>` |
+| 早見表に載っていない分野の行を引く・語で全部の節から探す | `bin/fge guide <節>`（3d・3d-material・3d-walk・3d-shape・3d-perf・web・novel・2d-pixel・web-publish・tools・ui・look2d・time-audio・input-platform・test-flow・perf2d・talk・check）/ `bin/fge guide <語>` |
 | 作るゲームの分野（3D・ドット絵・ノベル・ブラウザ版）を決める・変える | project.json の `agentDocs.topics` を直して `make sync-agents`・産む時は `fge new <名前> --topics 3d,web` |
 | 物を重ねる・手前と奥を決める | `ZStack.of` / `leaf` の木を根で `SortingLayer.compose` |
 | 隠れてはいけない表示（スコア・案内） | `App.withHudView` |
@@ -80,3 +80,4 @@ grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を�
 | 描き出した絵がリファレンスと違った（画素の差が出た）時のコミット | 狙っていない差なら入れずに止めて報告。意図した差は `bin/fge reference update` で直した `reference/SHA256SUMS.txt` を同じコミットに入れる（入れずに出すと pre-commit が止める） |
 | 起動して確かめるだけ（数十秒で自分で止め、ウィンドウを残さない） | `make run RUN_SECONDS=40`（macOS か Linux で。プロセスの組ごと止め、時間で止めた時は成功で返る） |
 | ゲームの定義を引く | `bin/fge src <名前>` |
+| 3D の形（小物・建物・地形）を作る（Blender の Python を書かない） | `assets/shapes/<名前>.shape.json` → `bin/fge shape`（`bin/fge guide 3d-shape`） |

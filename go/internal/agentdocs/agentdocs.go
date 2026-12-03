@@ -54,6 +54,7 @@ var Sections = []Section{
 	{ID: "3d", Heading: "3D"},
 	{ID: "3d-material", Heading: "3D の材質・水・glb の絵", Topic: "3d"},
 	{ID: "3d-walk", Heading: "3D の一人称・当たり・Ray", Topic: "3d"},
+	{ID: "3d-shape", Heading: "3D の形を JSON で作る", Topic: "3d"},
 	// 3D の重さとヒントの行は毎日は引かないので、3d のゲームにも載せず guide 3d-perf で引く（計画の段 3）。
 	{ID: "3d-perf", Heading: "3D の重さ（引いて使う）", OnRequest: true},
 	{ID: "web", Heading: "ブラウザ版"},
