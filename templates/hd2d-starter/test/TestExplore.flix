@@ -242,7 +242,7 @@ mod TestExplore {
 
     /// 見下ろす角度を浅くした見た目（建物の北の、足元が屋根に隠れる行が増える）に替えた描く元。
     def shallowRes(r: Res.Res): Res.Res =
-        let look = TownLook.fromJson("{\"topDeg\": 5.0, \"bottomDeg\": 20.0}") |> Option.getWithDefault(TownLook.defaults());
+        let look = TownLook.Look.Look({ topDeg = 5.0, bottomDeg = 20.0 | TownLook.rec(TownLook.defaults()) });
         Res.withDocs({ look = look | r#docs }, r)
 
     @Test
