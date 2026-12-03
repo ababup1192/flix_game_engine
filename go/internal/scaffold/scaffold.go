@@ -321,6 +321,10 @@ func Create(r Request, d Deps) error {
 			return fmt.Errorf("産声の確認の %s で止まりました: %v", step.name, err)
 		}
 	}
+	// 索引は産声の確認の後に裏で作り始める（最初の refactor が待たないように）。作る口を持たない Steps（テスト）では何もしない。
+	if w, ok := d.Steps.(interface{ WarmIndex(game string) }); ok {
+		w.WarmIndex(r.Game)
+	}
 	// WhyNot: fge new から呼ばれた時に案内を出さない — fge new が自分の「次にやること」を最後に出すので、2 回並ぶ。
 	if r.NextSteps {
 		printNext(r, d)
@@ -342,6 +346,9 @@ func printNext(r Request, d Deps) {
 	d.printf("    cd %s && %s              … ウィンドウを開いて遊ぶ（矢印キーで移動）\n", r.Game, run)
 	d.printf("    %s                 … いまの絵をリファレンス画像(基準)にする\n", refUpdate)
 	d.printf("    %s              … ダッシュボードを開く（AI が置いた絵・案を選んで返す）\n", cmdhint.CommandFor(r.GOOS, "dashboard"))
+	if _, err := os.Stat(filepath.Join(r.Game, "src", "Main.flix")); err == nil {
+		d.printf("    cd %s && bin/fge refactor outline src/Main.flix   … このゲームの .flix の目次（索引は裏で作成済み・.flix は cat せずこれで読む）\n", r.Game)
+	}
 	// WhyNot: fge new から呼ばれた時に上書きの 1 行を出さない — fge new が同じ 1 行を最後に出すので、2 回並ぶ。
 	if IsBundle(r.Engine) && r.PackNote {
 		d.printf("  配られた skills・rules・AGENTS.md の共通部は版上げで上書きされる。ゲーム用に変えたい時は AGENTS.local.md に書くか、別の名前のスキルを足す。\n")
