@@ -236,10 +236,17 @@ pub mod Render3d.InstanceValues {
     pub def packDraw(out: FloatBuffer, scratch: Array[Float32, Static], mode: PackMode, d: MeshDraw): Unit \ IO =
         let fields = d#fields;
         let m = Mat4.asRows(fields#world);
-        putColumns(m, scratch, 0);
+        let a = Vector.get(0, m); let b = Vector.get(1, m); let c = Vector.get(2, m);
+        let e = Vector.get(4, m); let f = Vector.get(5, m); let g = Vector.get(6, m);
+        let h = Vector.get(8, m); let k = Vector.get(9, m); let l = Vector.get(10, m);
+        let put = (at: Int32, v: Float64) -> Array.put(Float64.truncateToFloat32(v), at, scratch);
+        put(0, a); put(1, e); put(2, h); put(3, Vector.get(12, m));
+        put(4, b); put(5, f); put(6, k); put(7, Vector.get(13, m));
+        put(8, c); put(9, g); put(10, l); put(11, Vector.get(14, m));
+        put(12, Vector.get(3, m)); put(13, Vector.get(7, m)); put(14, Vector.get(11, m)); put(15, Vector.get(15, m));
         match mode {
             case PackMode.Lit =>
-                putNormalFrom(m, 0, scratch);
+                putNormalOf(a, b, c, e, f, g, h, k, l, scratch);
                 Array.put(0.0f32, 19, scratch);
                 Array.put(0.0f32, 23, scratch);
                 Array.put(0.0f32, 27, scratch);
@@ -251,22 +258,9 @@ pub mod Render3d.InstanceValues {
         Array.put(Int32.toFloat32(d#poseRow), 23, scratch);
         discard out.put(scratch)
 
-    // 行優先の m を列優先で scratch[0..15] へ（Mat4.toColumns と同じ並び）。
-    // WhyNot: Mat4.toColumns を通さない — 1 体ごとに 16 個の Vector を作り、物が万を超える場面で確保と GC が 1 コマの何割にもなる。
-    def putColumns(m: Vector[Float64], scratch: Array[Float32, Static], base: Int32): Unit \ IO =
-        let put = (k: Int32, i: Int32) -> Array.put(Float64.truncateToFloat32(Vector.get(i, m)), base + k, scratch);
-        put(0, 0); put(1, 4); put(2, 8); put(3, 12);
-        put(4, 1); put(5, 5); put(6, 9); put(7, 13);
-        put(8, 2); put(9, 6); put(10, 10); put(11, 14);
-        put(12, 3); put(13, 7); put(14, 11); put(15, 15)
-
-    // 行優先の m の o から 3 行（4 つおき）の左上 3×3 で、Mat4.normalMatrix の列優先の xyz を scratch[16..26] へ（w の所 19・23・27 は書かない）。
-    // 式と足す順は Mat4.normalMatrix と同じ（丸めを変えない）。packDraw（Mat4 の 16 個）と packMultiOne（3×4 の 12 個）が同じ並びの位置で使う。
-    def putNormalFrom(m: Vector[Float64], o: Int32, scratch: Array[Float32, Static]): Unit \ IO =
-        let at = (i: Int32) -> Vector.get(o + i, m);
-        putNormalOf(at(0), at(1), at(2), at(4), at(5), at(6), at(8), at(9), at(10), scratch)
-
-    // putNormalFrom の、左上 3×3 を行優先で受け取る形（packMultiOne は world の列を詰める時に読んだ値をそのまま渡す）。
+    // 行優先の左上 3×3（a b c / d e f / g h i）から、Mat4.normalMatrix の列優先の xyz を scratch[16..26] へ（w の所 19・23・27 は書かない）。
+    // 式と足す順は Mat4.normalMatrix と同じ（丸めを変えない）。packDraw（Mat4 の 16 個）と packMultiOne（3×4 の 12 個）が、world の列を詰める時に読んだ値を渡す。
+    // WhyNot: Mat4.toColumns・Mat4.normalMatrix を通さない — 1 体ごとに Vector を作り、物が万を超える場面で確保と GC が 1 コマの何割にもなる。
     def putNormalOf(a: Float64, b: Float64, c: Float64, d: Float64, e: Float64, f: Float64, g: Float64, h: Float64, i: Float64,
                     scratch: Array[Float32, Static]): Unit \ IO =
         let c00 = e * i - f * h;
