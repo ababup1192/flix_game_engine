@@ -190,16 +190,16 @@
     },
     "repeat.grid": {
       "type": "object",
-      "description": "格子（真ん中が 0）。axis が z なら xy 面（正面に立った面）に並べ、count は [横, 縦]",
+      "description": "格子（真ん中が 0）。axis が z なら xy 面（正面に立った面）に並べ、count は [横, 縦]。3 つ目の数を書くと、その面から axis の向きへ段を重ねる（axis y なら上へ積む。棚・階ごとの窓）。段は 0 から始まり真ん中に寄せない",
       "properties": {
-        "count": { "$ref": "#/definitions/vec2", "default": [1, 1] },
-        "spacing": { "$ref": "#/definitions/vec2", "default": [1, 1] },
+        "count": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 3, "default": [1, 1] },
+        "spacing": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 3, "default": [1, 1] },
         "axis": { "type": "string", "enum": ["x", "y", "z"], "default": "y" }
       }
     },
     "repeat.scatter": {
       "type": "object",
-      "description": "ばらまく。on に地形の name を書くと地形の高さに載せ、height_range の外は捨てる",
+      "description": "ばらまく。on に地形の name を書くと地形の高さに載せ、height_range の外は捨てる。川を避けるのは avoid_rivers（avoid に川の円を並べなくてよい）",
       "required": ["count"],
       "properties": {
         "count": { "type": "integer", "minimum": 1 },
@@ -208,15 +208,17 @@
         "area": { "$ref": "#/definitions/area", "default": { "circle": [0, 0, 10] } },
         "avoid": { "type": "array", "items": { "$ref": "#/definitions/area" }, "default": [] },
         "on": { "type": "string" },
-        "height_range": { "$ref": "#/definitions/vec2" }
+        "height_range": { "$ref": "#/definitions/vec2" },
+        "avoid_rivers": { "type": "number", "minimum": 0, "description": "on の地形の川の岸（川幅の半分＋bank）から、この m の内には置かない" }
       }
     },
     "area": {
-      "description": "{circle: [x, z, r]}・{rect: [x0, z0, x1, z1]}・{rounded_rect: [cx, cz, 幅, 奥行, 角の半径]}",
+      "description": "{circle: [x, z, r]}・{rect: [x0, z0, x1, z1]}・{rounded_rect: [cx, cz, 幅, 奥行, 角の半径]}・{path: [[x, z], …], width: 幅}（道の両側に幅の半分ずつ。avoid に書く）",
       "oneOf": [
         { "type": "object", "required": ["circle"], "properties": { "circle": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 } } },
         { "type": "object", "required": ["rect"], "properties": { "rect": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 } } },
-        { "type": "object", "required": ["rounded_rect"], "properties": { "rounded_rect": { "type": "array", "items": { "type": "number" }, "minItems": 5, "maxItems": 5 } } }
+        { "type": "object", "required": ["rounded_rect"], "properties": { "rounded_rect": { "type": "array", "items": { "type": "number" }, "minItems": 5, "maxItems": 5 } } },
+        { "type": "object", "required": ["path", "width"], "properties": { "path": { "type": "array", "items": { "$ref": "#/definitions/vec2" }, "minItems": 2 }, "width": { "type": "number", "minimum": 0 } } }
       ]
     },
     "repeat.count": {
@@ -230,13 +232,15 @@
     },
     "vary": {
       "type": "object",
-      "description": "並べた 1 つずつを seed で少しずつ違える。scale と yaw は [最小, 最大]・offset は ± の幅・tilt は度",
+      "description": "並べた 1 つずつを seed で少しずつ違える。scale と yaw は [最小, 最大]・offset は ± の幅・tilt は度。形そのものを変えるのは seed_step と fields",
       "properties": {
         "seed": { "type": "integer", "minimum": 0, "default": 1 },
         "scale": { "$ref": "#/definitions/vec2", "default": [1, 1] },
         "yaw": { "$ref": "#/definitions/vec2", "default": [0, 0] },
         "offset": { "$ref": "#/definitions/vec3", "default": [0, 0, 0] },
-        "tilt": { "type": "number", "default": 0.0 }
+        "tilt": { "type": "number", "default": 0.0 },
+        "seed_step": { "type": "integer", "minimum": 0, "default": 0, "description": "並べた i 番目の部品の seed に i × seed_step を足す（木・岩を 1 本ずつ違う形に）。use なら with の seed" },
+        "fields": { "type": "object", "default": {}, "additionalProperties": { "$ref": "#/definitions/vec2" }, "description": "部品の欄を [最小, 最大] の間で 1 つずつ振る（{\"height\": [4, 7]}）。整数の欄は整数で振る。use なら with の欄。seed_step か fields を書くと、並べた 1 つずつを別の部品として組む" }
       }
     },
     "common": {
@@ -280,7 +284,9 @@
         { "$ref": "#/definitions/rope" },
         { "$ref": "#/definitions/tree" },
         { "$ref": "#/definitions/rock" },
-        { "$ref": "#/definitions/gear" }
+        { "$ref": "#/definitions/gear" },
+        { "$ref": "#/definitions/rungs" },
+        { "$ref": "#/definitions/water" }
       ]
     },
     "box": {
@@ -534,7 +540,8 @@
         "path": { "type": "array", "items": { "$ref": "#/definitions/vec2" }, "default": [], "description": "[[x, z], …]" },
         "width": { "type": "number", "default": 4.0 },
         "depth": { "type": "number", "default": 1.5 },
-        "bank": { "type": "number", "default": 2.0 }
+        "bank": { "type": "number", "default": 2.0 },
+        "downhill": { "type": "boolean", "default": true, "description": "川の底を上流（path の始め）から下流へ下げる: 底はそこまでの地面の一番低い所から depth 下で、登らない（丘を通ると谷を刻む）。false なら底は一定の −depth" }
       }
     },
     "feature.flatten": {
@@ -737,6 +744,36 @@
         "thickness": { "type": "number", "exclusiveMinimum": 0 },
         "bore": { "type": "number", "minimum": 0, "default": 0.0, "description": "真ん中の軸の穴の半径（0 で穴なし）" },
         "cutouts": { "$ref": "#/definitions/gear.cutouts" }
+      }
+    },
+    "rungs": {
+      "type": "object",
+      "description": "2 本の道の間に棒を渡す（中くらいの部品。吊り橋の縦の綱・柵の縦棒・梯子の段）。from の道に spacing か count で点を取り、to の道の点へ cylinder（section を書くと角材の sweep）を渡す。match が fraction なら to の道の同じ割合の点・vertical なら真下（真上）の点（主索から床へ下ろす吊り綱）",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type", "from", "to"],
+      "properties": {
+        "type": { "const": "rungs" },
+        "from": { "$ref": "#/definitions/path" },
+        "to": { "$ref": "#/definitions/path" },
+        "spacing": { "type": "number", "minimum": 0.01 },
+        "count": { "type": "integer", "minimum": 1 },
+        "match": { "type": "string", "enum": ["fraction", "vertical"], "default": "fraction" },
+        "skip_ends": { "type": "boolean", "default": false, "description": "両端の棒を渡さない（塔の柱と重なる時）" },
+        "radius": { "type": "number", "minimum": 0, "default": 0.02 },
+        "segments": { "type": "integer", "minimum": 3, "default": 8 },
+        "section": { "$ref": "#/definitions/vec2" }
+      }
+    },
+    "water": {
+      "type": "object",
+      "description": "水面（上を向いた平らな板。細かい部品）。size [幅, 奥行] か outline [x, z] で形を書き、at の y が水面の高さ。地形の water_level と違い、池・水路・桟橋の下の海を好きな形と高さで置ける",
+      "allOf": [{ "$ref": "#/definitions/common" }],
+      "required": ["type"],
+      "properties": {
+        "type": { "const": "water" },
+        "size": { "$ref": "#/definitions/vec2", "default": [10, 10] },
+        "outline": { "$ref": "#/definitions/outline" },
+        "material": { "type": "string", "default": "water" }
       }
     },
     "gear.cutouts": {

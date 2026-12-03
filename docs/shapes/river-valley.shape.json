@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "title": "見本: 丘から海へ下る川と、川を避けて並ぶ木（river の downhill・avoid_rivers・seed_step・fields・water）",
+  "note": "川の底は上流から下流へ下がり、丘を通る所は谷を刻む。木は川の岸から 2 m の内に置かず、1 本ずつ seed と高さを変える",
+  "parts": [
+    { "type": "heightfield", "name": "Terrain", "size": [80, 80], "step": 1.0,
+      "features": [
+        { "kind": "island", "shape": { "circle": [0, 0, 30] }, "height": 1.5, "shore": 8, "sea_depth": 4 },
+        { "kind": "hill", "at": [-8, -10], "radius": 22, "height": 12 },
+        { "kind": "noise", "amplitude": 0.8, "scale": 12, "seed": 3 },
+        { "kind": "river", "path": [[-10, -14], [-6, -4], [0, 6], [4, 16], [6, 30], [7, 40]], "width": 3, "depth": 0.8, "bank": 2.5 }
+      ],
+      "paint": [
+        { "material": "riverbed", "when": { "near_river": 2.2 } },
+        { "material": "sand", "when": { "height_below": 0.8 } },
+        { "material": "rock", "when": { "slope_above": 1.0 } }
+      ] },
+    { "type": "water", "name": "Sea", "size": [80, 80], "at": [0, 0.2, 0] },
+    { "type": "tree", "name": "Trees", "height": 5,
+      "repeat": { "scatter": { "count": 40, "seed": 5, "area": { "circle": [0, 0, 28] }, "min_distance": 3.5,
+                               "on": "Terrain", "height_range": [1.2, 30], "avoid_rivers": 2 } },
+      "vary": { "seed": 2, "yaw": [0, 360], "seed_step": 1, "fields": { "height": [3.5, 6.5], "blobs": [3, 5] } } }
+  ]
+}

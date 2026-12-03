@@ -379,5 +379,23 @@ def g_loft(F, mat):
     out.sm = [smooth] * len(out.f)
     return out
 
+def g_water(F, mat):
+    """水面（上を向いた平らな板）。輪郭は [x, z]。at の y が水面の高さ。"""
+    pts = outline_2d(F.raw("outline"), f"{F.path}.outline") if F.has("outline") else None
+    if pts is None:
+        w, d = F.vec("size", 2)
+        pts = [(-w / 2, -d / 2), (w / 2, -d / 2), (w / 2, d / 2), (-w / 2, d / 2)]
+    g = Geo()
+    idx = [g.vert((x, 0.0, z)) for x, z in pts]
+    g.face(idx, mat, False)
+    return fix_normals_up(g)
+
+def fix_normals_up(g):
+    if g.f:
+        a, b, c = (g.v[i] for i in g.f[0][:3])
+        if (b - a).cross(c - a).y < 0:
+            g.f[0] = tuple(reversed(g.f[0]))
+    return g
+
 PRIM = {"torus": g_torus, "loft": g_loft, "box": g_box, "cylinder": g_cylinder, "sphere": g_sphere,
-        "lathe": g_lathe, "extrude": g_extrude, "sweep": g_sweep, "quad": g_quad}
+        "lathe": g_lathe, "extrude": g_extrude, "sweep": g_sweep, "quad": g_quad, "water": g_water}

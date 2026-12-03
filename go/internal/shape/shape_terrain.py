@@ -39,6 +39,8 @@ def shape_dist(shape, x, z):
     if "rounded_rect" in shape:
         cx, cz, w, d, R = shape["rounded_rect"]
         return box_dist(abs(x - cx) - (w / 2 - R), abs(z - cz) - (d / 2 - R), R)
+    if "path" in shape:
+        return seg_dist(x, z, shape["path"]) - shape["width"] / 2
     if "rect" in shape:
         x0, z0, x1, z1 = shape["rect"]
         return box_dist(abs(x - (x0 + x1) / 2) - abs(x1 - x0) / 2, abs(z - (z0 + z1) / 2) - abs(z1 - z0) / 2, 0.0)
@@ -74,17 +76,54 @@ def add_height(ft, x, z, mask):
         f *= 2.0
     return ft["amplitude"] * v * 2 * mask
 
-def replace_height(ft, x, z, h):
+def seg_nearest(px, pz, pts):
+    """道 [[x, z]…] の一番近い点までの距離と、そこまでの道の長さ。"""
+    best, best_s, s0 = 1e9, 0.0, 0.0
+    for i in range(len(pts) - 1):
+        ax, az = pts[i][0], pts[i][1]
+        dx, dz = pts[i + 1][0] - ax, pts[i + 1][1] - az
+        L = math.hypot(dx, dz) or 1e-9
+        t = max(0.0, min(1.0, ((px - ax) * dx + (pz - az) * dz) / (L * L)))
+        d = math.hypot(px - ax - t * dx, pz - az - t * dz)
+        if d < best:
+            best, best_s = d, s0 + t * L
+        s0 += L
+    return best, best_s
+
+def river_bed(ft, pre):
+    """川の底の高さを道の長さごとに: 上流から地面の一番低かった所を引き継ぎ、下流へ行くほど下がる（登らない）。"""
+    pts, out, s0, low = ft["path"], [], 0.0, None
+    for i in range(len(pts) - 1):
+        (ax, az), (bx, bz) = pts[i][:2], pts[i + 1][:2]
+        L = math.hypot(bx - ax, bz - az)
+        n = max(1, int(L))
+        for k in range(n + (1 if i == len(pts) - 2 else 0)):
+            t = k / n
+            h = pre(ax + (bx - ax) * t, az + (bz - az) * t)
+            low = h if low is None else min(low, h)
+            out.append((s0 + L * t, low - ft["depth"]))
+        s0 += L
+    return out
+
+def bed_at(bed, s):
+    for (s0, h0), (s1, h1) in zip(bed, bed[1:]):
+        if s <= s1:
+            return h0 + (h1 - h0) * (s - s0) / max(s1 - s0, 1e-9)
+    return bed[-1][1]
+
+def replace_height(ft, x, z, h, bed=None):
     if ft["kind"] == "river":
         if len(ft["path"]) < 2:
             return h
-        t = 1 - smoothstep(ft["width"] / 2, ft["width"] / 2 + ft["bank"], seg_dist(x, z, ft["path"]))
-        return h * (1 - t) + (-ft["depth"]) * t
+        d, s = seg_nearest(x, z, ft["path"])
+        t = 1 - smoothstep(ft["width"] / 2, ft["width"] / 2 + ft["bank"], d)
+        return h * (1 - t) + (bed_at(bed, s) if bed else -ft["depth"]) * t
     t = 1 - smoothstep(ft["radius"], ft["radius"] + ft["blend"], math.hypot(x - ft["at"][0], z - ft["at"][1]))
     return h * (1 - t) + ft["height"] * t
 
-def height_fn(feats, base):
-    def height(x, z):
+def pre_height_fn(feats, base):
+    """川と平らにする所を当てる前の高さ（島・丘・揺らぎ）。"""
+    def pre(x, z):
         h, mask = base, 1.0
         for ft in feats:
             if ft["kind"] == "island":
@@ -93,9 +132,18 @@ def height_fn(feats, base):
         for ft in feats:
             if ft["kind"] in ("hill", "noise"):
                 h += add_height(ft, x, z, mask)
-        for ft in feats:
+        return h
+    return pre
+
+def height_fn(feats, base):
+    pre = pre_height_fn(feats, base)
+    beds = [river_bed(ft, pre) if ft["kind"] == "river" and ft["downhill"] and len(ft["path"]) >= 2 else None for ft in feats]
+
+    def height(x, z):
+        h = pre(x, z)
+        for ft, bed in zip(feats, beds):
             if ft["kind"] in ("river", "flatten"):
-                h = replace_height(ft, x, z, h)
+                h = replace_height(ft, x, z, h, bed)
         return h
     return height
 
@@ -141,6 +189,7 @@ def build_heightfield(F):
     wl = F.num("water_level")
     if wl is not None:
         node_for("WATER").geo.add(water_plane(center, max(size) / 2, wl))
+    height.rivers = [(ft["path"], ft["width"] / 2 + ft["bank"]) for ft in feats if ft["kind"] == "river"]
     return g, height
 
 def water_plane(center, m, wl):

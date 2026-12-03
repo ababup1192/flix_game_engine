@@ -1,10 +1,10 @@
 # 並べる・揺らす・部品を組んでノードへ入れる。
-import math, random, difflib
+import math, random, difflib, copy
 from mathutils import Vector, Matrix
 from shape_core import *
 from shape_paths import *
 from shape_prims import PRIM
-from shape_terrain import build_heightfield, shape_dist
+from shape_terrain import build_heightfield, shape_dist, seg_dist
 from shape_mid import MID, PLACE_KEYS
 
 # ───────────────────────── 並べる・揺らす ─────────────────────────
@@ -70,12 +70,14 @@ def rep_placements(rep, path):
 
 def rep_grid(rep, path):
     G = Fields(rep["grid"], f"{path}.grid", "repeat.grid")
-    cnt, sp = G.vec("count", 2), G.vec("spacing", 2)
+    cnt, sp = G.raw("count") + [1], G.raw("spacing") + [0]
     A = axis_m(G.str_("axis")).to_3x3()
     out = []
-    for j in range(int(cnt[1])):
-        for i in range(int(cnt[0])):
-            out.append(Matrix.Translation(A @ Vector(((i - (cnt[0] - 1) / 2) * sp[0], 0, (j - (cnt[1] - 1) / 2) * sp[1]))))
+    for k in range(int(cnt[2])):
+        for j in range(int(cnt[1])):
+            for i in range(int(cnt[0])):
+                q = Vector(((i - (cnt[0] - 1) / 2) * sp[0], k * sp[2], (j - (cnt[1] - 1) / 2) * sp[1]))
+                out.append(Matrix.Translation(A @ q))
     return out
 
 def scatter_xz(area, rng):
@@ -90,6 +92,7 @@ def rep_scatter(rep, path):
     S = Fields(rep["scatter"], f"{path}.scatter", "repeat.scatter")
     n, md = S.int_("count") or 0, S.num("min_distance")
     area, avoid, on, hr = S.raw("area"), S.raw("avoid"), S.str_("on"), S.vec("height_range", 2)
+    ar = S.num("avoid_rivers")
     if "circle" not in area and "rect" not in area:
         err(f"{path}.scatter.area", "{circle:[x,z,r]} か {rect:[x0,z0,x1,z1]}")
         return []
@@ -97,11 +100,13 @@ def rep_scatter(rep, path):
     hf = HEIGHTFIELDS.get(on) if on else None
     if on and hf is None:
         err(f"{path}.scatter.on", f"地形 '{on}' が先に無い（heightfield を前に書き、name を合わせる）")
+    if ar is not None and hf is None:
+        err(f"{path}.scatter.avoid_rivers", "on に川のある地形の name を書く")
     got, tries = [], 0
     while len(got) < n and tries < n * 200:
         tries += 1
         x, z = scatter_xz(area, rng)
-        if any(shape_dist(av, x, z) < 0 for av in avoid):
+        if any(shape_dist(av, x, z) < 0 for av in avoid) or near_river(hf, x, z, ar):
             continue
         if any(math.hypot(x - p[0], z - p[1]) < md for p in got):
             continue
@@ -112,6 +117,12 @@ def rep_scatter(rep, path):
     if len(got) < n:
         warn(path, f"scatter は {n} 個のうち {len(got)} 個しか置けなかった（広さ・間隔・高さの範囲を見直す）")
     return [Matrix.Translation(Vector((x, y, z))) for x, z, y in got]
+
+def near_river(hf, x, z, margin):
+    """地形の川の岸（川幅の半分＋bank）から margin m の内か。"""
+    if margin is None or hf is None:
+        return False
+    return any(len(p) >= 2 and seg_dist(x, z, p) < reach + margin for p, reach in hf.rivers)
 
 def rep_count(rep, path):
     F = Fields(rep, path, "repeat.count")
@@ -243,9 +254,50 @@ def unknown_type(t, path):
     near = difflib.get_close_matches(str(t), names, 1)
     err(path, f"type '{t}' は無い" + (f"（'{near[0]}' のこと？）" if near else "") + f"。使えるのは {', '.join(names)}")
 
+def varies_fields(d):
+    v = d.get("vary")
+    return isinstance(v, dict) and (v.get("seed_step") or v.get("fields"))
+
+def vary_target(di):
+    """seed_step と fields を当てる dict（use なら with、ほかは部品そのもの）。"""
+    if di.get("type") != "use":
+        return di
+    di["with"] = dict(di.get("with") or {})
+    return di["with"]
+
+def varied_value(rng, kind, k, lo, hi):
+    if SPEC.get(kind, {}).get("props", {}).get(k, {}).get("type") == "integer":
+        return rng.randint(int(round(lo)), int(round(hi)))
+    return rng.uniform(lo, hi)
+
+def build_varied(d, path, ctx):
+    """vary の seed_step・fields: 並べた 1 つずつを、seed と欄を変えた別の部品として組む。"""
+    F = Fields(d, path, "common")
+    V = Fields(d["vary"], f"{path}.vary", "vary")
+    step, fields = V.int_("seed_step"), V.raw("fields")
+    rng = random.Random(V.int_("seed") * 7919 + 1)
+    kind = d.get("type")
+    base_seed = None
+    for i, M in enumerate(instances(F, path)):
+        di = {k: copy.deepcopy(v) for k, v in d.items() if k not in ("repeat", "vary", "mirror")}
+        tgt = vary_target(di)
+        if step:
+            if base_seed is None:
+                base_seed = int(tgt.get("seed", DEFS.get(di.get("def"), {}).get("seed", 0) if kind == "use" else 0))
+                if kind != "use" and "seed" not in SPEC.get(kind, {}).get("props", {}):
+                    warn(f"{path}.vary.seed_step", f"{kind} に seed の欄が無いので形は変わらない")
+            tgt["seed"] = base_seed + i * step
+        for k in sorted(fields):
+            lo, hi = fields[k]
+            tgt[k] = varied_value(rng, kind, k, lo, hi)
+        build_item(di, f"{path}#{i}", Ctx(ctx.M @ M, ctx.node_name, ctx.expanded, ctx.mat))
+
 def build_item(d, path, ctx):
     if not isinstance(d, dict):
         err(path, "部品は {type: …} の形にする")
+        return
+    if varies_fields(d):
+        build_varied(d, path, ctx)
         return
     t = d.get("type")
     if t == "use":

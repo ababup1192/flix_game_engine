@@ -205,7 +205,47 @@ def mid_gear(F):
         sub["material"] = F.str_("material")
     return sub
 
+def nearest_below(p, pts):
+    """道 pts の上で、p と xz が一番近い点（真下か真上の点）。"""
+    best, out = 1e18, pts[0]
+    for a, b in zip(pts, pts[1:]):
+        d = b - a
+        L2 = d.x * d.x + d.z * d.z
+        t = 0.0 if L2 < 1e-12 else max(0.0, min(1.0, ((p.x - a.x) * d.x + (p.z - a.z) * d.z) / L2))
+        q = a + d * t
+        dist = (q.x - p.x) ** 2 + (q.z - p.z) ** 2
+        if dist < best:
+            best, out = dist, q
+    return out
+
+def mid_rungs(F):
+    a = path_pts(F.raw("from"), f"{F.path}.from")
+    b = path_pts(F.raw("to"), f"{F.path}.to")
+    sp, cnt = F.num("spacing"), F.int_("count")
+    if a is None or b is None:
+        return {"type": "group", "children": []}
+    if sp is None and cnt is None:
+        err(F.path, "rungs には spacing か count を書く")
+        sp = 1.0
+    starts = [p for p, _ in resample(a, sp, cnt)]
+    if F.raw("skip_ends") and len(starts) > 2:
+        starts = starts[1:-1]
+    if F.str_("match") == "vertical":
+        ends = [nearest_below(p, b) for p in starts]
+    else:
+        ends = [p for p, _ in resample(b, count=len(starts))] if len(starts) > 1 else [b[0].lerp(b[-1], 0.5)]
+    kids = []
+    for p, q in zip(starts, ends):
+        if F.has("section"):
+            kids.append({"type": "sweep", "path": [list(p), list(q)], "section": F.vec("section", 2)})
+        else:
+            kids.append({"type": "cylinder", "from": list(p), "to": list(q), "radius": F.num("radius"), "segments": F.int_("segments")})
+    g = {"type": "group", "children": kids}
+    if F.has("material"):
+        g["material"] = F.str_("material")
+    return g
+
 MID = {"tower": mid_tower, "roof": mid_roof, "arch_window": mid_arch_window, "plank_deck": mid_plank_deck,
-       "post_row": mid_post_row, "rope": mid_rope, "tree": mid_tree, "rock": mid_rock, "gear": mid_gear}
+       "post_row": mid_post_row, "rope": mid_rope, "tree": mid_tree, "rock": mid_rock, "gear": mid_gear, "rungs": mid_rungs}
 # 開いた中身へ渡さず、外の group に付け直す欄（material は中くらいの部品が自分で読む）
 PLACE_KEYS = ("name", "at", "rot", "scale", "yaw", "repeat", "vary", "mirror", "collider", "axis")

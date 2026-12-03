@@ -291,6 +291,35 @@ func TestRecessWithoutDepthIsAnError(t *testing.T) {
 	}
 }
 
+func TestVaryFieldsMustBeRanges(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"tree","repeat":{"count":3},"vary":{"fields":{"height":4}}}]}`)
+	if got := issues(ck.Errors); !strings.Contains(got, "parts[0].vary.fields.height: 列 にする") {
+		t.Fatalf("誤り: %q", got)
+	}
+}
+
+func TestGridTakesThirdCountForLayers(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"box","size":[1,1,1],"repeat":{"grid":{"count":[2,2,3],"spacing":[1,1,2]}}}]}`)
+	if len(ck.Errors) != 0 {
+		t.Fatalf("誤り: %q", issues(ck.Errors))
+	}
+}
+
+func TestRiverIsDownhillByDefault(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"heightfield","size":[10,10],"features":[{"kind":"river","path":[[0,0],[5,5]]}]}]}`)
+	river := part(t, ck, 0)["features"].([]any)[0].(map[string]any)
+	if river["downhill"] != true {
+		t.Fatalf("river: %v", river)
+	}
+}
+
+func TestAvoidAreaAcceptsPathWithWidth(t *testing.T) {
+	ck := check(t, `{"version":1,"parts":[{"type":"box","size":[1,1,1],"repeat":{"scatter":{"count":3,"avoid":[{"path":[[0,0],[5,5]],"width":4}]}}}]}`)
+	if len(ck.Errors) != 0 {
+		t.Fatalf("誤り: %q", issues(ck.Errors))
+	}
+}
+
 func TestDocsExamplesPassCheckWithoutWarnings(t *testing.T) {
 	files, err := filepath.Glob("../../../docs/shapes/*.shape.json")
 	if err != nil || len(files) == 0 {
