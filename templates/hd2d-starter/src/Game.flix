@@ -27,6 +27,8 @@ mod Game {
             |> App.withFlow(E2e.table())
             |> App.withFingerprint(Resources.read(E2e.fingerprint))
             |> App.withStatusLine(Resources.read(E2e.fingerprint));
-        // WhyNot: post を毎コマ見て掛け外ししない — App.withPostStack は起動の時に繋ぐ口で、繋いだ後は外せない（explore.json の post は起動し直すと効く）。
-        if (res#quality#post) base |> App.withPostStack(Resources.read(View.postOf)) else base
+        // WhyNot: post を毎コマ見て掛け外ししない — App.withPostStackParams は起動の時に繋ぐ口で、繋いだ後は外せない（explore.json の post は起動し直すと効く）。
+        // WhyNot: App.withPostStack で毎コマ Stack を組まない — 毎コマ新しい Stack だと PostStack が手順（Pass の並びと Spec）を毎コマ組み直す。
+        //   Stack は Res で Doc を読んだ時に 1 回組み、毎コマ動くピントだけを数で渡す。
+        if (res#quality#post) base |> App.withPostStackParams(Resources.read((r, _) -> r#post), Resources.read(View.postParamsOf)) else base
 }

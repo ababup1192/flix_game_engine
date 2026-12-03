@@ -3,7 +3,7 @@
 // Res は World を使わない（使う向きは World → Res だけ）。
 // 絵（PNG）は起動の時に 1 回だけ読み（load）、Doc を読み直す時は読んだ絵から組み直す（build）。
 mod Res {
-    use fge::{ImageData, Mesh3d, Texture3d}
+    use fge::{ImageData, Mesh3d, PostStack, Texture3d}
     use TownDecor.{Decor}
     use TownMap.{TownMap}
 
@@ -14,10 +14,11 @@ mod Res {
     /// docs = Doc の束・knobs = 描き方の重さのつまみ（Doc を読み直しても残す）・quality = Doc の重さにつまみを掛けた物・
     /// boards = 板を作る道具（読み込んだ絵・引き方・足元の影の形と材質）・built = 組んだ町・grid = 通れるマスの格子・
     /// lens = カメラのレンズ・groundZ = 立ち始めの床の高さ・eyeRise = 引き 1 の時の目の、立ち始めの床からの高さ・
-    /// feetDepth = 足元が画面の feetV に来る奥行き・contact = 足元の影の絵（組み直しで使い回す）。
+    /// feetDepth = 足元が画面の feetV に来る奥行き・contact = 足元の影の絵（組み直しで使い回す）・
+    /// post = ポストプロセス（Doc を読んだ時に 1 回組む。毎コマ動くピントは View.postParamsOf が渡す）。
     pub type alias Res = { docs = Docs, knobs = Knobs.Knobs, quality = ExploreDoc.Quality, boards = TownScene.Boards, built = TownScene.Built,
                            grid = CollisionGrid.Grid, lens = TownCamera.Lens, groundZ = Float64,
-                           eyeRise = Float64, feetDepth = Float64, contact = Texture3d.Texture3d }
+                           eyeRise = Float64, feetDepth = Float64, contact = Texture3d.Texture3d, post = PostStack.Stack }
 
     pub def mapPath(): String = "assets/town.map.json"
 
@@ -84,9 +85,11 @@ mod Res {
             |> Option.map(l -> Int32.toFloat64(l#width / Int32.max(1, d#frames)) / Images.texelsPerMeter()) |> Option.getWithDefault(1.0);
         let hide = { slope = TownCamera.tanAt(lens, e#feetV), seenHeight = e#seenHeight, reach = e#hideReach,
                      halfWidth = halfWidthOf(boards, e#party), sideDrift = e#aheadMeters / Float64.max(1.0, feetDepth * e#walkZoom) };
-        { docs = docs, knobs = knobs, quality = ExploreDoc.qualityWith(knobs, e#quality), boards = boards,
+        let quality = ExploreDoc.qualityWith(knobs, e#quality);
+        { docs = docs, knobs = knobs, quality = quality, boards = boards,
           built = TownScene.build(boards, contact, m), grid = CollisionGrid.build(m, decor, decorWidth, Some(hide)),
-          lens = lens, groundZ = groundZ, eyeRise = eyeRise, feetDepth = feetDepth, contact = contact }
+          lens = lens, groundZ = groundZ, eyeRise = eyeRise, feetDepth = feetDepth, contact = contact,
+          post = TownScene.postOf(docs#look, TownScene.defaultFocus(), quality#depthOfField) }
 
     /// 隊列の歩きの絵の 1 コマの横幅の半分（m・一番広い人）。
     def halfWidthOf(boards: TownScene.Boards, party: List[Walkers.Walker]): Float64 =

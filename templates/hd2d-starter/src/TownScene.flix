@@ -179,6 +179,9 @@ mod TownScene {
           | Scene3d.scene(camera, size) }
             |> Scene3d.withLightUnits(l#lightUnits)
 
+    /// 隊列の居ない画面のピントの奥行き（m）。
+    pub def defaultFocus(): Float64 = 10.0
+
     /// ポストプロセス（曲線・露出・ピントの奥行きでぼかす・色の掛け目・周りを暗く・縁のならし）。focus = ピントの合う奥行き（m）・
     /// depthOfField = ぼかすか（描き方の重さのつまみ）。
     pub def postOf(look: TownLook.Look, focus: Float64, depthOfField: Bool): PostStack.Stack =

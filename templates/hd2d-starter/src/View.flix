@@ -32,10 +32,17 @@ mod View {
     pub def hud(ctx: App.ViewCtx, res: Res.Res, w: World.World): List[Render.PlacedItem] =
         SortingLayer.compose(ctx, promptLayers(ctx, promptOf(res, w)))
 
-    /// ポストプロセス（ピントは先頭の足元）。
+    /// ポストプロセス（ピントは先頭の足元）。描き出しが 1 枚ずつ組む形（実機は res#post と postParamsOf を App.withPostStackParams で繋ぐ）。
     pub def postOf(res: Res.Res, w: World.World): PostStack.Stack =
-        let focus = World.partyOf(w) |> Option.map(World.focusOf(res)) |> Option.getWithDefault(10.0);
-        TownScene.postOf(res#docs#look, focus, res#quality#depthOfField)
+        TownScene.postOf(res#docs#look, focusOf(res, World.partyOf(w)), res#quality#depthOfField)
+
+    /// 毎コマ動くポストプロセスの数（ピントの奥行き）。
+    pub def postParamsOf(res: Res.Res, w: World.World): PostStack.PostParams =
+        PostStack.noParams() |> PostStack.withParamsFocusDistance(focusOf(res, World.partyOf(w)))
+
+    /// ピントの合う奥行き（先頭の足元・隊列が居なければ TownScene.defaultFocus）。
+    def focusOf(res: Res.Res, party: Option[World.PartyRec]): Float64 =
+        party |> Option.map(World.focusOf(res)) |> Option.getWithDefault(TownScene.defaultFocus())
 
     /// 1 コマの場面。party = 歩き回っている間の中身（無ければ町だけを立ち始めのカメラで）・time = 時刻（小物と待機モーションのコマ）。
     def sceneOf(res: Res.Res, party: Option[World.PartyRec], time: Float64): Scene3d.Scene3dCmd =

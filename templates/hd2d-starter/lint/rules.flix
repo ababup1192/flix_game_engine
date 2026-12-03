@@ -29,7 +29,8 @@ mod GameLint {
             customRule({ id = "view-no-world", check = viewNoWorld })
                 |> allowIn(Fn.View_frame, "描く入口（App の view が World を渡す）。場面の 3D を組んで部品へ渡す")
                 |> allowIn(Fn.View_hud, "HUD の入口（App の withHudView が World を渡す）。View.promptOf で Prompt を組んで部品へ渡す")
-                |> allowIn(Fn.View_postOf, "後がけの入口（App の withPostStack が World を渡す）")
+                |> allowIn(Fn.View_postOf, "後がけの入口（描き出しの SceneRender が World を渡す）")
+                |> allowIn(Fn.View_postParamsOf, "後がけの毎コマの数の入口（App の withPostStackParams が World を渡す）")
                 |> allowIn(Fn.View_promptOf, "World から確かめの窓の Prompt を組む口（View の中で World を読むのは入口とここだけ）"),
             customRule({ id = "rule-to-view", check = ruleToView }),
             customRule({ id = "module-cycle", check = moduleCycle }),
