@@ -1598,8 +1598,8 @@ DOCS_SYNC_SH_skill-table = ok=1; \
 
 DOCS_SYNC_DESC_core-skills = AGENTS.core.md のスキル参照が agents-pack/skills に実在するか
 DOCS_SYNC_SH_core-skills = ok=1; \
-	for s in $$(grep -o '`/[a-z][a-z-]*`' agents-pack/AGENTS.core.md | tr -d '`/' | sort -u) \
-	         $$(grep -o '\.claude/skills/[a-z][a-z-]*' agents-pack/AGENTS.core.md | sed 's|.*/||' | sort -u); do \
+	for s in $$(grep -oh '`/[a-z][a-z-]*`' agents-pack/AGENTS.core.md agents-pack/guide/*.md | tr -d '`/' | sort -u) \
+	         $$(grep -oh '\.claude/skills/[a-z][a-z-]*' agents-pack/AGENTS.core.md agents-pack/guide/*.md | sed 's|.*/||' | sort -u); do \
 	  if [ ! -f "agents-pack/skills/$$s/SKILL.md" ]; then \
 	    echo "[check-docs-sync] NG: AGENTS.core.md が $$s を指していますが agents-pack/skills/$$s/SKILL.md がありません（ゲームに配られるのは agents-pack/skills だけ）"; ok=0; \
 	  fi; \

@@ -98,10 +98,18 @@
     "message": "Flix の名前は字で探すより索引で引く方が確か: 宣言は bin/fge refactor search <語>（使う所を拾わない）・本文は show <Mod.名前>・使う所は usages <Mod.名前> [--callers]・record の欄（`press =`・`#press`）の読み書きは usages --label <欄> [--receiver <型>] [--read|--write]・直す前の周りは context <Mod.名前>。grep は別の mod の同じ名前を拾い、use で入れた素の名前を落とす。文書の言葉や JSON の値を探すなら grep のままで良い。"
   },
   "readGuard": {
-    "note": "hook-read-guard (PreToolUse・Read / Bash)。suffix のファイルが maxLines 行を超えるとき、Read を limit 無し（か limit が maxLines を超えて）で呼ぶ・Bash で catCommands をパイプもリダイレクトも無しに呼ぶのを止める。`cat x.flix | grep`・`sed -n` は止めない。message の {path}・{lines}・{max} は置き換わる。",
+    "note": "hook-read-guard (PreToolUse・Read / Bash)。suffix のファイルが maxLines 行を超えるとき、Read を limit 無し（か limit が maxLines を超えて）で呼ぶ・Bash で catCommands をパイプもリダイレクトも無しに呼ぶのを止める。`cat x.flix | grep` は止めない。readCommands（head・tail は -n が maxLines 超・less・bat は常に）・awk（NR で絞らない時）・sed -n の範囲が maxRangeLines 超・`cat x | head -n 400` も同じに止める。docs は大きな文書（AGENTS*.md・docs/・agents-pack/guide/）の丸読みを止める。message の {path}・{lines}・{max} は置き換わる。",
     "suffix": ".flix",
     "maxLines": 300,
     "catCommands": ["cat"],
+    "readCommands": ["head", "tail", "less", "more", "bat"],
+    "maxRangeLines": 150,
+    "docs": {
+      "suffix": ".md",
+      "maxLines": 300,
+      "pathMarkers": ["/AGENTS.md", "/AGENTS.core.md", "/AGENTS.local.md", "/docs/", "agents-pack/guide/"],
+      "message": "{path} は {lines} 行あります（{max} 行を超える文書は丸ごと読まない）。引くなら bin/fge guide <語>（早見表・分野の節）・bin/fge module <語>・bin/fge api <名前>。節を読むなら grep -n '^#' {path} で見出しの行を見て、Read の offset/limit で必要な範囲だけ読んでください。"
+    },
     "message": "{path} は {lines} 行あります（{max} 行を超える .flix は丸ごと読まない）。関数・型の本文は bin/fge refactor show <Mod.名前>、このファイルの宣言の一覧は bin/fge refactor outline {path}、名前の一部からは bin/fge refactor search <語>。それ以外は Read の offset/limit（Codex なら sed -n '開始,終わりp'）で必要な範囲だけ読んでください。"
   },
   "resident": {

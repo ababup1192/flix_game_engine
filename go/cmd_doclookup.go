@@ -13,7 +13,7 @@ func init() {
 	register("api", "<名前> [--engine <dir>] で engine API の型・引数を 1 行ずつ引く（docs/api-digest・ソースを読む前にまずこれ）", cmdAPI)
 	register("module", "<語> [--engine <dir>] でやりたいこと → engine のモジュールを 1 行ずつ引く（docs/modules）", cmdModule)
 	register("src", "<名前> でゲームの src/ の pub 定義を 1 行ずつ引く（.flix を丸読みする前にまずこれ）", cmdSrc)
-	register("guide", "<分野|語> [--engine <dir>] で早見表（agents-pack/AGENTS.core.md）の節を全部・語を含む行を引く（AGENTS.md に載せていない分野も）", cmdGuide)
+	register("guide", "<分野|語> [--engine <dir>] で早見表（agents-pack/AGENTS.core.md の核と agents-pack/guide/ の節）の節を全部・語を含む行を引く（空白で区切った語は全部含む行が先。AGENTS.md に載せていない節も）", cmdGuide)
 }
 
 func cmdGuide(out, _ *strings.Builder, rest []string, _ bool) int {

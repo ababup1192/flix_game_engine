@@ -143,17 +143,125 @@ func TestStampTopicsWithoutStampIsAll(t *testing.T) {
 	}
 }
 
-func TestParseCoreOnEngine(t *testing.T) {
+func TestLoadCoreFileOnEngineHasEverySection(t *testing.T) {
+	doc, err := LoadCoreFile(filepath.Join(engineRoot(t), "agents-pack", "AGENTS.core.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !doc.Split {
+		t.Error("agents-pack/guide/ を読んでいない")
+	}
+	if len(doc.Sections) != len(Sections) {
+		t.Errorf("節 %d, want %d", len(doc.Sections), len(Sections))
+	}
+	for i, s := range doc.Sections {
+		if s.ID != Sections[i].ID {
+			t.Errorf("%d 番目の節 %s, want %s（Sections の並びにそろえる）", i, s.ID, Sections[i].ID)
+		}
+		if s.ID != "core" && (s.Summary == "" || s.Keywords == "") {
+			t.Errorf("guide/%s.md に summary と keywords が無い", s.ID)
+		}
+	}
+}
+
+// 核は毎回の入力に載るので、行を足し続けて元の大きさへ戻らないように上限を見る（sync-agents --check-manifest も同じ）。
+func TestEngineCoreFitsItsBudget(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join(engineRoot(t), "agents-pack", "AGENTS.core.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	doc, err := ParseCore(string(b))
+	if len(b) > 10*1024 {
+		t.Errorf("核が %d バイト（上限 10 KB）", len(b))
+	}
+}
+
+func TestParseGuideSectionSeparatesMetaFromBody(t *testing.T) {
+	sec, err := ParseGuideSection("### 3D\nsummary: 光と影\nkeywords: 光, 影\n\n| やりたいこと | 使う道具 |\n|---|---|\n| a | b |\n", "3d.md")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(doc.Sections) != len(Sections) {
-		t.Errorf("節 %d, want %d", len(doc.Sections), len(Sections))
+	if sec.ID != "3d" || sec.Summary != "光と影" || sec.Keywords != "光, 影" || len(sec.Rows) != 1 || strings.Contains(sec.Body, "summary:") {
+		t.Errorf("%+v", sec)
+	}
+}
+
+func TestParseGuideSectionRejectsWrongFileOrUnknownHeading(t *testing.T) {
+	if _, err := ParseGuideSection("### 3D\n\n| a | b |\n", "web.md"); err == nil {
+		t.Error("見出しとファイル名が合わないのを通した")
+	}
+	if _, err := ParseGuideSection("### VR\n\n| a | b |\n", "vr.md"); err == nil {
+		t.Error("知らない節を通した")
+	}
+	if _, err := ParseGuideSection("| a | b |\n", "3d.md"); err == nil {
+		t.Error("見出しの無いファイルを通した")
+	}
+}
+
+func TestIncludesFollowsMode(t *testing.T) {
+	byID := func(id string) Section {
+		for _, s := range Sections {
+			if s.ID == id {
+				return s
+			}
+		}
+		t.Fatalf("節 %s が無い", id)
+		return Section{}
+	}
+	core, ui, d3, d3m, novel := byID("core"), byID("ui"), byID("3d"), byID("3d-material"), byID("novel")
+	game := Choice{Topics: []string{"3d"}}
+	for _, c := range []struct {
+		mode string
+		want map[string]bool
+	}{
+		{ModeIndex, map[string]bool{"core": true}},
+		{ModeTopic, map[string]bool{"core": true, "3d": true, "3d-material": true}},
+		{"", map[string]bool{"core": true, "ui": true, "3d": true, "3d-material": true}},
+	} {
+		game.Mode = c.mode
+		for _, s := range []Section{core, ui, d3, d3m, novel} {
+			if got := game.Includes(s); got != c.want[s.ID] {
+				t.Errorf("mode=%q %s: %v, want %v", c.mode, s.ID, got, c.want[s.ID])
+			}
+		}
+	}
+}
+
+func TestChooseModePrefersEnvThenProjectJSON(t *testing.T) {
+	game := t.TempDir()
+	write(t, filepath.Join(game, "project.json"), "{\n  \"version\": 1,\n  \"agentDocs\": { \"topics\": [\"3d\"], \"mode\": \"topic\" }\n}\n")
+	t.Setenv("FGE_AGENTS_DOC_MODE", "")
+	if got := ChooseMode(game); got != ModeTopic {
+		t.Errorf("project.json の mode: %q", got)
+	}
+	t.Setenv("FGE_AGENTS_DOC_MODE", "full")
+	if got := ChooseMode(game); got != ModeFull {
+		t.Errorf("環境変数が先: %q", got)
+	}
+	t.Setenv("FGE_AGENTS_DOC_MODE", "bogus")
+	if got := ChooseMode(game); got != ModeTopic {
+		t.Errorf("知らない名前は読み飛ばす: %q", got)
+	}
+	if got := ChooseMode(t.TempDir()); got != ModeTopic && got != ModeIndex {
+		t.Errorf("既定は index: %q", got)
+	}
+}
+
+func TestWithTopicsKeepsMode(t *testing.T) {
+	got, err := WithTopics("{\n  \"version\": 1,\n  \"agentDocs\": { \"topics\": [\"all\"], \"mode\": \"full\" },\n  \"w\": 1\n}\n", []string{"3d"})
+	if err != nil || !strings.Contains(got, `"agentDocs": { "topics": ["3d"], "mode": "full" }`) {
+		t.Errorf("got %q err=%v", got, err)
+	}
+}
+
+func TestStampHasModeOnlyForIndexAndTopic(t *testing.T) {
+	if got := (Choice{All: true}).Stamp(); got != "" {
+		t.Errorf("全部の full は前と同じ見出し: %q", got)
+	}
+	if got := (Choice{Topics: []string{"3d"}, Mode: ModeIndex}).Stamp(); got != "topics=3d mode=index" {
+		t.Errorf("got %q", got)
+	}
+	if c := StampTopics("<!-- x. topics=3d,web mode=index. 編集しないで -->"); c.Label() != "3d・web" {
+		t.Errorf("mode が付いても topics を読む: %s", c.Label())
 	}
 }
 

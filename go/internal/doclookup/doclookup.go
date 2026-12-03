@@ -173,6 +173,7 @@ func Src(out io.Writer, game, q string) int {
 		return 0
 	}
 	writeLines(out, hits)
+	fmt.Fprintln(out, "[src] 本文は bin/fge refactor show <Mod.名前>（ファイルを丸読みしない）")
 	return 0
 }
 

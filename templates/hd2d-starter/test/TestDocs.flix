@@ -1,6 +1,7 @@
-// TestDocs — Doc の読み方（壊れた JSON は既定値で続ける・1 欄だけ書いた Doc はほかの欄を既定値にする・地図と小物は読めなければ Err）。
+// TestDocs — Doc の読み方（壊れた JSON は既定値で続ける・1 欄だけ書いた Doc はほかの欄を既定値にする・地図と小物は読めなければ Err）と、
+// DocSpec で宣言した Doc の出した物が言わずに読めて schema が spec と同じこと。
 mod TestDocs {
-    use fge::{DocJson}
+    use fge::{DocJson, DocSpec}
 
     @Test
     def testBrokenExploreJsonIsNotADoc(): Unit \ Assert =
@@ -41,17 +42,8 @@ mod TestDocs {
         Assert.assertEq(expected = Map#{ "shadow" => "2048", "dof" => "0" }, Knobs.ofPairs("shadow" :: "2048" :: "dof" :: "0" :: Nil))
 
     @Test
-    def testBrokenLookJsonIsNotADoc(): Unit \ Assert =
-        Assert.assertTrue(Option.isEmpty(TownLook.fromJson("[1, 2")))
-
-    @Test
-    def testLookReadsAHexColor(): Unit \ Assert =
-        Assert.assertEq(expected = Some(1.0), TownLook.fromJson("{\"sky\": \"#ff0000\"}") |> Option.map(l -> TownLook.rec(l)#sky#r))
-
-    @Test
-    def testLookWithABrokenColorKeepsTheDefault(): Unit \ Assert =
-        Assert.assertEq(expected = Some(TownLook.rec(TownLook.defaults())#sky#b),
-            TownLook.fromJson("{\"sky\": \"blue\"}") |> Option.map(l -> TownLook.rec(l)#sky#b))
+    def testShippedDocsMatchTheirSpec(): Unit \ {Assert, Fs.FileRead} =
+        Assert.assertEq(expected = Nil, DocSpec.checkFiles(DocSchemas.files()))
 
     @Test
     def testDecorWithoutPropsIsRefused(): Unit \ Assert =

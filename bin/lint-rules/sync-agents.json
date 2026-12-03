@@ -17,5 +17,6 @@
   "sentenceSep": "。",
   "triggerSuffix": "使う",
   "clauseSep": "、",
-  "followLatestCommandPattern": "\\b(make|bin/fge) ([a-z][a-z0-9_-]*)"
+  "sizeLimits": { "coreBytes": 10240, "guideBytes": 16384, "agentsMdBytes": 20480 },
+  "followLatestCommandPattern":"\\b(make|bin/fge) ([a-z][a-z0-9_-]*)"
 }

@@ -157,6 +157,10 @@ func Run(args []string, stdout, stderr io.Writer, d Deps) int {
 			synced.EngineVersion, fgeinstall.WorkspaceAgentsSrc)
 	}
 
+	if note := synced.SettingsSkippedNote(); note != "" {
+		fmt.Fprintf(stderr, "[fge dashboard] %s\n", note)
+	}
+
 	ln, err := listenLocal(port)
 	if err != nil {
 		fmt.Fprintf(stderr, "!! 127.0.0.1 で待てません: %v\n", err)
