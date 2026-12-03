@@ -252,7 +252,7 @@ flix_ge_dungeon の assets/ がこの規約の実例になっている:
 
 ## engine が配る Doc の種類（`docs/*.schema.json`）
 
-ゲームが自分で schema を書かずに使える Doc。schema は engine の `docs/` に置いてあり、JSON Schema（draft-07）の形で書く
+ゲームが自分で schema を書かずに使える Doc。schema は engine の `docs/` に置いてある。水（`water.schema.json`）は欄の宣言（DocSpec）から書いた生成物で Studio の sections 方言、ほかは JSON Schema（draft-07）の形で手で書く
 （欄ごとの `label` と `description` はエディタのフォームの見出しと説明になる）。
 
 | Doc | schema | 読む口 | 例と説明 |

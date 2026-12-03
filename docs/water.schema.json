@@ -1,36 +1,173 @@
 {
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "water.schema.json",
-  "title": "flix_game_engine water.json document",
-  "description": "Water3d.loadOr が読む水の板の見た目（*.water.json）。書いていない欄は欄ごとに Water3d.defaults() の値で読む（flowA・flowB は中の欄も欄ごと）。色は sRGB の 0..1。長さの欄は m で書く。",
-  "type": "object",
-  "definitions": {
-    "rgb": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
-    "normalLayer": {
-      "type": "object",
-      "properties": {
-        "strength": { "type": "number", "minimum": 0, "label": "でこぼこの強さ", "description": "法線マップと同じ意味" },
-        "tiling": { "type": "number", "exclusiveMinimum": 0, "label": "uv の倍率", "description": "大きいほど波が細かい。0 以下は読めない" },
-        "scroll": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "label": "流れ（uv / 秒）", "description": "[x, y]。1 秒に uv がずれる量（uv × tiling の後に足す）" }
+  "//": "生成物: water の欄の宣言（DocSpec.make）から DocSpec.writeSchemas が書く。手で直さない",
+  "sections": {
+    "absorption": {
+      "default": [
+        0.45,
+        0.12,
+        0.06
+      ],
+      "kind": "field",
+      "label": "吸収（色ごと・1 m あたり・線形の量。深さ d の透過は e^(−absorption × d)。水は赤を先に吸うので r > g > b）",
+      "max": 100,
+      "min": 0,
+      "order": 6,
+      "type": {
+        "list": "float"
       }
+    },
+    "deepColor": {
+      "default": [
+        0.04,
+        0.14,
+        0.2
+      ],
+      "kind": "field",
+      "label": "深い所の色（sRGB・水面そのもの（光を当てる側）の色）",
+      "max": 1,
+      "min": 0,
+      "order": 5,
+      "type": {
+        "list": "float"
+      }
+    },
+    "flowA": {
+      "fields": {
+        "scroll": {
+          "default": {
+            "x": 0.02,
+            "y": 0.01
+          },
+          "label": "流れ（uv / 秒。[x, y]。uv × tiling の後に足す）",
+          "order": 3,
+          "type": "vec2"
+        },
+        "strength": {
+          "default": 0.6,
+          "label": "でこぼこの強さ（法線マップと同じ意味）",
+          "max": 10,
+          "min": 0,
+          "order": 1,
+          "type": "float"
+        },
+        "tiling": {
+          "default": 4,
+          "label": "uv の倍率（大きいほど波が細かい。0 以下は読めない）",
+          "max": 1000,
+          "min": 0.001,
+          "order": 2,
+          "type": "float"
+        }
+      },
+      "kind": "record",
+      "label": "流れ A",
+      "order": 2
+    },
+    "flowB": {
+      "fields": {
+        "scroll": {
+          "default": {
+            "x": -0.015,
+            "y": 0.025
+          },
+          "label": "流れ（uv / 秒。[x, y]。uv × tiling の後に足す）",
+          "order": 3,
+          "type": "vec2"
+        },
+        "strength": {
+          "default": 0.4,
+          "label": "でこぼこの強さ（法線マップと同じ意味）",
+          "max": 10,
+          "min": 0,
+          "order": 1,
+          "type": "float"
+        },
+        "tiling": {
+          "default": 6.7,
+          "label": "uv の倍率（大きいほど波が細かい。0 以下は読めない）",
+          "max": 1000,
+          "min": 0.001,
+          "order": 2,
+          "type": "float"
+        }
+      },
+      "kind": "record",
+      "label": "流れ B（A と倍率を整数比にしないと繰り返しが縞に見える）",
+      "order": 3
+    },
+    "foamColor": {
+      "default": [
+        0.85,
+        0.92,
+        0.95
+      ],
+      "kind": "field",
+      "label": "泡の色（sRGB）",
+      "max": 1,
+      "min": 0,
+      "order": 10,
+      "type": {
+        "list": "float"
+      }
+    },
+    "foamWidth": {
+      "default": 0.25,
+      "kind": "field",
+      "label": "岸の泡の幅（m・水深がこの値より浅い所に泡が出る）",
+      "max": 100,
+      "min": 0,
+      "order": 9,
+      "type": "float"
+    },
+    "normalTexture": {
+      "default": "water_normal",
+      "kind": "field",
+      "label": "法線マップの絵（project.json の textures に登録した名前。1 枚を flowA と flowB で違う倍率・向きに流す）",
+      "order": 1,
+      "type": "text"
+    },
+    "refraction": {
+      "default": 0.04,
+      "kind": "field",
+      "label": "屈折（底の絵をずらす強さ。0 でずらさない）",
+      "max": 10,
+      "min": 0,
+      "order": 7,
+      "type": "float"
+    },
+    "roughness": {
+      "default": 0.08,
+      "kind": "field",
+      "label": "粗さ（小さいほど映り込みが鋭い）",
+      "max": 1,
+      "min": 0,
+      "order": 8,
+      "type": "float"
+    },
+    "shallowColor": {
+      "default": [
+        0.55,
+        0.8,
+        0.85
+      ],
+      "kind": "field",
+      "label": "浅い所の色（sRGB・透けた底に掛かる色。暗いと夜は底が潰れる）",
+      "max": 1,
+      "min": 0,
+      "order": 4,
+      "type": {
+        "list": "float"
+      }
+    },
+    "unitsPerMeter": {
+      "default": 1,
+      "kind": "field",
+      "label": "1 m の長さ（1 m にあたる場面の長さ。0 以下は読めない）",
+      "max": 100000,
+      "min": 0.001,
+      "order": 11,
+      "type": "float"
     }
   },
-  "properties": {
-    "$schema": { "type": "string" },
-    "version": { "type": "integer", "enum": [1], "label": "版" },
-    "normalTexture": { "type": "string", "label": "法線マップの絵", "description": "project.json の textures に登録した絵の名前（1 枚を flowA と flowB で違う倍率・向きに流す）" },
-    "flowA": { "$ref": "#/definitions/normalLayer", "label": "流れ A" },
-    "flowB": { "$ref": "#/definitions/normalLayer", "label": "流れ B", "description": "A と倍率を整数比にしないと繰り返しが縞に見える" },
-    "shallowColor": { "$ref": "#/definitions/rgb", "label": "浅い所の色（sRGB）", "description": "透けた底に掛かる色。暗い色にすると夜は底が潰れる" },
-    "deepColor": { "$ref": "#/definitions/rgb", "label": "深い所の色（sRGB）", "description": "水面そのもの（光を当てる側）の色" },
-    "absorption": {
-      "$ref": "#/definitions/rgb", "label": "吸収（色ごと・1 m あたり）",
-      "description": "線形の量で、1 m あたり。深さ d の透過は e^(−absorption × d)。sRGB の値ではない。0 以上（大きいほど深さで早く暗くなる）。水は赤を先に吸うので r > g > b にする"
-    },
-    "refraction": { "type": "number", "minimum": 0, "label": "屈折", "description": "底の絵を屈折でずらす強さ（0 でずらさない）" },
-    "roughness": { "type": "number", "minimum": 0, "maximum": 1, "label": "粗さ", "description": "小さいほど映り込みが鋭い" },
-    "foamWidth": { "type": "number", "minimum": 0, "label": "岸の泡の幅（m）", "description": "水深がこの値より浅い所に泡が出る" },
-    "foamColor": { "$ref": "#/definitions/rgb", "label": "泡の色（sRGB）" },
-    "unitsPerMeter": { "type": "number", "exclusiveMinimum": 0, "label": "1 m の長さ", "description": "1 m にあたる場面の長さ。0 以下は読めない" }
-  }
+  "version": 1
 }

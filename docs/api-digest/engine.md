@@ -1060,6 +1060,8 @@
   `pub type alias GltfMaterial = { name = String, alphaMode = AlphaMode, alphaCutoff = Float64, doubleSided = Bool, baseColorTexture = Option[String], normalTexture = Option[String], emissiveTexture = Option[String], emissive = { r = Float64, g = Float64, b = Float64 }, metallic = Float64, roughness = Float64, metallicRoughnessTexture = Option[String], occlusionTexture = Option[String], occlusionStrength = Float64 }`
 - 名前が name のノード（同じ名前が複数あれば nodes の並びの前）。たくさん引く時は nodesByName を 1 回作って引く。
   `pub def findNode(name: String, model: Model3d): Option[ModelNode]`
+- 名前の一覧の印（空の物のノード。"MK_tv" など）の位置を 1 回で引く。全部あれば 名前 → 位置（nodeOrigin）の Map、
+  `pub def nodeOrigins(names: List[String], model: Model3d): Result[List[String], Map[String, Vec3.Vec3]]`
 - 名前 → ノード（同じ名前が複数あれば nodes の並びの前）。
   `pub def nodesByName(model: Model3d): Map[String, ModelNode]`
 - 名前が prefix で始まるノード（nodes の並びの順）。Blender の書き出しの名前の決まり（"COL_" など）で集める。

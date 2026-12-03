@@ -55,7 +55,7 @@ pub mod DocSpec {
         let SpecOf.SpecOf(s) = spec;
         let sections = s#fields |> List.zipWithIndex |> List.map(match (i, f) -> {
             let row = DocField.Internal.rowOf(f);
-            (row#key, sectionOf(row, i + 1, seed))
+            (row#key, DocField.Internal.sectionOf(row, i + 1, seed, false))
         });
         JObject(Map#{
             "//" => JString("生成物: ${s#docName} の欄の宣言（DocSpec.make）から DocSpec.writeSchemas が書く。手で直さない"),
@@ -128,18 +128,10 @@ pub mod DocSpec {
 
     def readValue(row: Row[r], json: Json, acc: (r, List[String])): (r, List[String]) =
         let (r, lines) = acc;
-        match (row#decode(json, r) |> Result.flatMap(inRange(row))) {
+        match DocField.Internal.decodeChecked(row, json, r) {
             case Ok(next) => (next, lines)
             case Err(why) => (r, Log.fellBackLine("doc", row#key, "既定値", why) :: lines)
         }
-
-    def inRange(row: Row[r], next: r): Result[String, r] = match row#range {
-        case None           => Ok(next)
-        case Some((lo, hi)) =>
-            let values = row#numbers(next);
-            if (List.forAll(v -> v >= lo and v <= hi, values)) Ok(next)
-            else Err("範囲 ${lo}〜${hi} の外（${String.intercalate(", ", List.map(Float64.toString, values))}）")
-    }
 
     def versionLines(docName: String, m: Map[String, Json]): List[String] =
         match Map.get("version", m) |> Option.map(JsonCodec.expectInt) {
@@ -153,19 +145,6 @@ pub mod DocSpec {
         case Some(json) =>
             let (value, lines) = read(spec, seed, json);
             Log.warnAllThen(lines |> List.map(line -> "${path}: ${line}"), value)
-    }
-
-    def sectionOf(row: Row[r], order: Int32, seed: r): Json =
-        Map#{ "kind" => JString("field"), "type" => row#typeJson, "order" => JNumber(JsonCodec.intToBd(order)), "default" => row#encode(seed) }
-            |> insertSome("label", Option.map(JString, row#label))
-            |> insertSome("group", Option.map(JString, row#group))
-            |> insertSome("min", Option.map(match (lo, _) -> JNumber(JsonCodec.floatToBd(lo)), row#range))
-            |> insertSome("max", Option.map(match (_, hi) -> JNumber(JsonCodec.floatToBd(hi)), row#range))
-            |> JObject
-
-    def insertSome(key: String, value: Option[Json], m: Map[String, Json]): Map[String, Json] = match value {
-        case Some(json) => Map.insert(key, json, m)
-        case None       => m
     }
 
     def readJsonAt(path: String): Result[String, Json] \ Fs.FileRead =

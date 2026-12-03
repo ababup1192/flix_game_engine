@@ -61,6 +61,31 @@ mod TestDocSpec {
             |> Option.flatMap(Map.get("default")) |> Option.flatMap(JsonCodec.expectString);
         Assert.assertEq(expected = Some("#003366"), defaultOf("deep"))
 
+    type alias Notes = { lines = List[String], inner = { gain = Float64 } }
+
+    def notesSpec(): DocSpec.Spec[Notes] = DocSpec.make("notes", List#{
+        DocField.textList("lines", r -> r#lines, (v, r) -> { lines = v | r }),
+        DocField.record("inner", r -> r#inner, (v, r) -> { inner = v | r }, List#{
+            DocField.float("gain", r -> r#gain, (v, r) -> { gain = v | r }) |> DocField.range(0.0, 1.0) })
+    })
+
+    def readNotes(text: String): (Notes, List[String]) =
+        DocJson.parse(text) |> Option.map(DocSpec.read(notesSpec(), { lines = "a" :: Nil, inner = { gain = 0.5 } }))
+            |> Option.getWithDefault(({ lines = Nil, inner = { gain = 0.0 } }, "JSON でない" :: Nil))
+
+    @Test
+    def testTextListReadsTheArrayAndKeepsTheSeedOnAWrongShape(): Unit \ Assert =
+        let (a, _) = readNotes("{\"lines\": [\"x\", \"y\"]}");
+        let (b, said) = readNotes("{\"lines\": [1]}");
+        Assert.assertEq(expected = (("x" :: "y" :: Nil, "a" :: Nil), 1), ((a#lines, b#lines), List.length(said)))
+
+    @Test
+    def testRecordReadsInnerFieldsAndFallsBackAsAWholeOnABadOne(): Unit \ Assert =
+        let (a, _) = readNotes("{\"inner\": {\"gain\": 0.9}}");
+        let (b, said) = readNotes("{\"inner\": {\"gain\": 7.0}}");
+        let (c, saidTypo) = readNotes("{\"inner\": {\"gane\": 0.9}}");
+        Assert.assertEq(expected = ((0.9, 0.5, 0.5), (1, 1)), ((a#inner#gain, b#inner#gain, c#inner#gain), (List.length(said), List.length(saidTypo))))
+
     @Test
     def testCheckFilesReportsTheMisspelledKeyAndTheStaleSchema(): Unit \ {Assert, Fs.FileRead} =
         let lines = DocSpec.checkFiles(List#{

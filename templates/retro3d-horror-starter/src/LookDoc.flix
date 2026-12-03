@@ -1,10 +1,10 @@
 // LookDoc — night_school.look.json（光と霧と画角）の宣言ドキュメント層。
 // 持つのは「暗さの調整」だけ: 環境光・距離の霧・月明かり・非常口の灯り・懐中電灯・画角・画面の字の色。
 // 光をどう置くか（どの窓の月明かりを使うか・懐中電灯を目のどこに持つか）はコード（SchoolScene）。
-// fail-open: 読めない・壊れているときは、その欄だけ defaults() へ落とす。
+// 欄の鍵・JSON の形・範囲・見出しは spec() の 1 行ずつ。assets/look.schema.json は spec() から書く（TestDocs が照らす）。
+// fail-open: 読めない・壊れているときは、その欄だけ既定値へ落とす。
 mod LookDoc {
-    use fge::{Color, DocJson, JsonCodec, PostStack, Scene3d, UiDoc}
-    use Util.Json.Json
+    use fge::{Color, DocField, DocSpec, PostStack, Scene3d}
 
     /// 点光源の種類ごとの値。every = 表の何個に 1 つを灯すか（1 で全部）。
     pub type alias Lamp = { color = Color, intensity = Float64, range = Float64, every = Int32 }
@@ -29,7 +29,6 @@ mod LookDoc {
     pub type alias Fog = { color = Color, near = Float64, far = Float64 }
 
     pub type alias Rec = {
-        version = Int32,
         ambient = Color,
         fog = Fog,
         moon = Lamp,
@@ -47,9 +46,10 @@ mod LookDoc {
     pub def path(): String = "assets/night_school.look.json"
 
     /// コード側の既定値（assets/night_school.look.json と同じ値から出発する）。
-    pub def defaults(): Doc =
-        Doc.Doc({ version = 1,
-                  ambient = Color.rgb(1.0, 1.0, 1.0),
+    pub def defaults(): Doc = Doc.Doc(defaultRec())
+
+    def defaultRec(): Rec =
+        ({                   ambient = Color.rgb(1.0, 1.0, 1.0),
                   fog = { color = Color.rgb(0.012, 0.012, 0.008), near = 5.0, far = 12.0 },
                   moon = { color = Color.rgb(0.62, 0.7, 1.0), intensity = 0.35, range = 4.5, every = 3 },
                   exit = { color = Color.rgb(0.2, 1.0, 0.45), intensity = 0.7, range = 3.5, every = 1 },
@@ -61,70 +61,85 @@ mod LookDoc {
                   psx = { colorDepth = 0, dither = Scene3d.DitherPattern.Psx, ditherStrength = 1.0, vertexSnap = 0.0, affine = 0.0,
                           compositeBlur = 0.0, scanlines = 0.0, chromaBleed = 0.0 } })
 
-    pub def fromJson(text: String): Option[Doc] = DocJson.decodeObject(fromRoot, text)
+    /// 欄の宣言（schema の並びもこの順）。
+    pub def spec(): DocSpec.Spec[Rec] =
+        DocSpec.make("look", List#{
+            DocField.hex("ambient", r -> r#ambient, (v, r) -> { ambient = v | r }) |> DocField.label("環境光"),
+            DocField.record("fog", r -> r#fog, (v, r) -> { fog = v | r }, fogFields()) |> DocField.label("距離の霧"),
+            DocField.record("moon", r -> r#moon, (v, r) -> { moon = v | r }, lampFields()) |> DocField.label("窓の月明かり"),
+            DocField.record("exit", r -> r#exit, (v, r) -> { exit = v | r }, lampFields()) |> DocField.label("非常口の灯り"),
+            DocField.float("exitGlow", r -> r#exitGlow, (v, r) -> { exitGlow = v | r }) |> DocField.range(0.0, 10.0) |> DocField.label("非常口のプレートの光る強さ"),
+            DocField.record("flashlight", r -> r#flashlight, (v, r) -> { flashlight = v | r }, flashlightFields()) |> DocField.label("懐中電灯"),
+            DocField.float("fovDeg", r -> r#fovDeg, (v, r) -> { fovDeg = v | r }) |> DocField.range(40.0, 90.0) |> DocField.label("縦の画角（度）"),
+            DocField.hex("hudText", r -> r#hudText, (v, r) -> { hudText = v | r }) |> DocField.label("部屋の名前の字の色"),
+            DocField.record("subtitle", r -> r#subtitle, (v, r) -> { subtitle = v | r }, subtitleFields()) |> DocField.label("会話の字幕"),
+            DocField.record("psx", r -> r#psx, (v, r) -> { psx = v | r }, psxFields()) |> DocField.label("PS1 風の描き方")
+        })
 
-    pub def load(p: String): Doc \ Fs.FileRead = DocJson.loadOr(fromJson, defaults(), p)
+    def fogFields(): List[DocField.DocField[Fog]] = List#{
+        DocField.hex("color", r -> r#color, (v, r) -> { color = v | r }) |> DocField.label("沈む色"),
+        DocField.float("near", r -> r#near, (v, r) -> { near = v | r }) |> DocField.range(0.0, 30.0) |> DocField.label("掛かり始める距離（m）"),
+        DocField.float("far", r -> r#far, (v, r) -> { far = v | r }) |> DocField.range(1.0, 60.0) |> DocField.label("沈み切る距離（m）")
+    }
 
-    def fromRoot(root: Map[String, Json]): Doc =
-        let d = rec(defaults());
-        Doc.Doc({ version = JsonCodec.intOr("version", d#version, root),
-                  ambient = colorOr(d#ambient, "ambient", root),
-                  fog = withRecord("fog", root, d#fog, o -> { color = colorOr(d#fog#color, "color", o),
-                        near = JsonCodec.floatOr("near", d#fog#near, o), far = JsonCodec.floatOr("far", d#fog#far, o) }),
-                  moon = withRecord("moon", root, d#moon, lampOf(d#moon)),
-                  exit = withRecord("exit", root, d#exit, lampOf(d#exit)),
-                  exitGlow = JsonCodec.floatOr("exitGlow", d#exitGlow, root),
-                  flashlight = withRecord("flashlight", root, d#flashlight, flashlightOf(d#flashlight)),
-                  fovDeg = JsonCodec.floatOr("fovDeg", d#fovDeg, root),
-                  hudText = colorOr(d#hudText, "hudText", root),
-                  subtitle = withRecord("subtitle", root, d#subtitle, subtitleOf(d#subtitle)),
-                  psx = withRecord("psx", root, d#psx, psxOf(d#psx)) })
+    def lampFields(): List[DocField.DocField[Lamp]] = List#{
+        DocField.hex("color", r -> r#color, (v, r) -> { color = v | r }) |> DocField.label("色"),
+        DocField.float("intensity", r -> r#intensity, (v, r) -> { intensity = v | r }) |> DocField.range(0.0, 5.0) |> DocField.label("強さ（線形）"),
+        DocField.float("range", r -> r#range, (v, r) -> { range = v | r }) |> DocField.range(0.5, 20.0) |> DocField.label("届く距離（m）"),
+        DocField.int("every", r -> r#every, (v, r) -> { every = v | r }) |> DocField.range(1.0, 10.0) |> DocField.label("何個に 1 つ灯すか")
+    }
 
-    def psxOf(d: Psx): Map[String, Json] -> Psx = o ->
-        { colorDepth = JsonCodec.intOr("colorDepth", d#colorDepth, o), dither = ditherOf(d#dither, o),
-          ditherStrength = JsonCodec.floatOr("ditherStrength", d#ditherStrength, o),
-          vertexSnap = JsonCodec.floatOr("vertexSnap", d#vertexSnap, o), affine = JsonCodec.floatOr("affine", d#affine, o),
-          compositeBlur = JsonCodec.floatOr("compositeBlur", d#compositeBlur, o), scanlines = JsonCodec.floatOr("scanlines", d#scanlines, o),
-          chromaBleed = JsonCodec.floatOr("chromaBleed", d#chromaBleed, o) }
+    def flashlightFields(): List[DocField.DocField[Flashlight]] = List#{
+        DocField.hex("color", r -> r#color, (v, r) -> { color = v | r }) |> DocField.label("色"),
+        DocField.float("intensity", r -> r#intensity, (v, r) -> { intensity = v | r }) |> DocField.range(0.0, 6.0) |> DocField.label("強さ（線形）"),
+        DocField.float("range", r -> r#range, (v, r) -> { range = v | r }) |> DocField.range(1.0, 30.0) |> DocField.label("届く距離（m）"),
+        DocField.float("fovDeg", r -> r#fovDeg, (v, r) -> { fovDeg = v | r }) |> DocField.range(10.0, 120.0) |> DocField.label("円錐の角（度）"),
+        DocField.float("innerDeg", r -> r#innerDeg, (v, r) -> { innerDeg = v | r }) |> DocField.range(0.0, 120.0) |> DocField.label("縁がぼけ始める角（度）"),
+        DocField.float("sway", r -> r#sway, (v, r) -> { sway = v | r }) |> DocField.range(0.0, 0.2) |> DocField.label("歩く時の揺れ（m）")
+    }
+
+    def subtitleFields(): List[DocField.DocField[Subtitle]] = List#{
+        DocField.float("size", r -> r#size, (v, r) -> { size = v | r }) |> DocField.range(6.0, 24.0) |> DocField.label("字の高さ（design px・窓では 2 倍）"),
+        DocField.float("shadow", r -> r#shadow, (v, r) -> { shadow = v | r }) |> DocField.range(0.0, 1.0) |> DocField.label("影の濃さ"),
+        DocField.float("outline", r -> r#outline, (v, r) -> { outline = v | r }) |> DocField.range(0.0, 1.0) |> DocField.label("縁取りの濃さ"),
+        DocField.float("band", r -> r#band, (v, r) -> { band = v | r }) |> DocField.range(0.0, 1.0) |> DocField.label("字の幅の帯の濃さ（0 で敷かない）"),
+        DocField.float("chroma", r -> r#chroma, (v, r) -> { chroma = v | r }) |> DocField.range(0.0, 1.0) |> DocField.label("色のにじみ（赤と青のずれ）"),
+        DocField.float("scanline", r -> r#scanline, (v, r) -> { scanline = v | r }) |> DocField.range(0.0, 1.0) |> DocField.label("走査線の濃さ"),
+        DocField.float("hintSize", r -> r#hintSize, (v, r) -> { hintSize = v | r }) |> DocField.range(5.0, 16.0) |> DocField.label("「話す」の印の大きさ（design px）"),
+        DocField.float("hintAlpha", r -> r#hintAlpha, (v, r) -> { hintAlpha = v | r }) |> DocField.range(0.0, 1.0) |> DocField.label("「話す」の印の濃さ"),
+        DocField.float("hintBox", r -> r#hintBox, (v, r) -> { hintBox = v | r }) |> DocField.range(0.0, 1.0) |> DocField.label("「話す」の印の後ろの箱の濃さ（0 で敷かない）"),
+        DocField.float("hintPad", r -> r#hintPad, (v, r) -> { hintPad = v | r }) |> DocField.range(0.0, 10.0) |> DocField.label("「話す」の印の箱の余白（design px）"),
+        DocField.float("maxChars", r -> r#maxChars, (v, r) -> { maxChars = v | r }) |> DocField.range(8.0, 40.0) |> DocField.label("字幕の 1 行の字数の上限"),
+        DocField.float("lineGap", r -> r#lineGap, (v, r) -> { lineGap = v | r }) |> DocField.range(0.0, 12.0) |> DocField.label("字幕の 2 行の間（design px）"),
+        DocField.float("bottom", r -> r#bottom, (v, r) -> { bottom = v | r }) |> DocField.range(0.0, 60.0) |> DocField.label("字幕の下の余白（design px）")
+    }
+
+    def psxFields(): List[DocField.DocField[Psx]] = List#{
+        DocField.int("colorDepth", r -> r#colorDepth, (v, r) -> { colorDepth = v | r }) |> DocField.range(0.0, 8.0) |> DocField.label("色のビット数（0 で切る・5 で 15 ビット）"),
+        DocField.choice("dither", r -> r#dither, (v, r) -> { dither = v | r }, ditherName, List#{ Scene3d.DitherPattern.Psx, Scene3d.DitherPattern.Bayer4x4, Scene3d.DitherPattern.Off }) |> DocField.label("ディザの表"),
+        DocField.float("ditherStrength", r -> r#ditherStrength, (v, r) -> { ditherStrength = v | r }) |> DocField.range(0.0, 2.0) |> DocField.label("ディザの強さ"),
+        DocField.float("vertexSnap", r -> r#vertexSnap, (v, r) -> { vertexSnap = v | r }) |> DocField.range(0.0, 4.0) |> DocField.label("頂点の揺れ（格子 design px・0 で切る）"),
+        DocField.float("affine", r -> r#affine, (v, r) -> { affine = v | r }) |> DocField.range(0.0, 1.0) |> DocField.label("絵の歪み（0〜1）"),
+        DocField.float("compositeBlur", r -> r#compositeBlur, (v, r) -> { compositeBlur = v | r }) |> DocField.range(0.0, 4.0) |> DocField.label("テレビの横のにじみ（design px・0 で切る）"),
+        DocField.float("scanlines", r -> r#scanlines, (v, r) -> { scanlines = v | r }) |> DocField.range(0.0, 1.0) |> DocField.label("走査線の濃さ"),
+        DocField.float("chromaBleed", r -> r#chromaBleed, (v, r) -> { chromaBleed = v | r }) |> DocField.range(0.0, 6.0) |> DocField.label("色だけの横のにじみ（design px）")
+    }
+
+    def ditherName(p: Scene3d.DitherPattern): String = match p {
+        case Scene3d.DitherPattern.Psx     => "psx"
+        case Scene3d.DitherPattern.Bayer4x4 => "bayer"
+        case Scene3d.DitherPattern.Off     => "off"
+    }
+
+    /// path の Doc を読む。無い・壊れているときは既定値で続ける（読めない欄は 1 行言う）。
+    pub def load(p: String): Doc \ Fs.FileRead = Doc.Doc(DocSpec.loadOr(spec(), defaultRec(), p))
 
     /// テレビに映したにじみ（全部 0 以下なら None）。
     pub def crtOf(p: Psx): Option[PostStack.Crt] =
         if (p#compositeBlur <= 0.0 and p#scanlines <= 0.0 and p#chromaBleed <= 0.0) None
         else Some({ compositeBlur = p#compositeBlur, scanlines = p#scanlines, chromaBleed = p#chromaBleed })
 
-    def ditherOf(fallback: Scene3d.DitherPattern, o: Map[String, Json]): Scene3d.DitherPattern =
-        match Map.get("dither", o) |> Option.flatMap(JsonCodec.expectString) {
-            case Some("psx")   => Scene3d.DitherPattern.Psx
-            case Some("bayer") => Scene3d.DitherPattern.Bayer4x4
-            case Some("off")   => Scene3d.DitherPattern.Off
-            case _             => fallback
-        }
-
     /// Doc の値を場面の PS1 風の描き方へ。
     pub def psxLookOf(p: Psx): Scene3d.PsxLook =
         { colorDepth = p#colorDepth, dither = p#dither, ditherStrength = p#ditherStrength, vertexSnap = p#vertexSnap, affineTextureMapping = p#affine | Scene3d.psxOff() }
-
-    def withRecord(key: String, root: Map[String, Json], fallback: a, decode: Map[String, Json] -> a): a =
-        Map.get(key, root) |> Option.flatMap(JsonCodec.expectObject) |> Option.map(decode) |> Option.getWithDefault(fallback)
-
-    def lampOf(d: Lamp): Map[String, Json] -> Lamp = o ->
-        { color = colorOr(d#color, "color", o), intensity = JsonCodec.floatOr("intensity", d#intensity, o),
-          range = JsonCodec.floatOr("range", d#range, o), every = JsonCodec.intOr("every", d#every, o) }
-
-    def flashlightOf(d: Flashlight): Map[String, Json] -> Flashlight = o ->
-        { color = colorOr(d#color, "color", o), intensity = JsonCodec.floatOr("intensity", d#intensity, o),
-          range = JsonCodec.floatOr("range", d#range, o), fovDeg = JsonCodec.floatOr("fovDeg", d#fovDeg, o),
-          innerDeg = JsonCodec.floatOr("innerDeg", d#innerDeg, o), sway = JsonCodec.floatOr("sway", d#sway, o) }
-
-    def subtitleOf(d: Subtitle): Map[String, Json] -> Subtitle = o ->
-        let num = (key, fallback) -> JsonCodec.floatOr(key, fallback, o);
-        { size = num("size", d#size), shadow = num("shadow", d#shadow), outline = num("outline", d#outline), band = num("band", d#band),
-          chroma = num("chroma", d#chroma), scanline = num("scanline", d#scanline), hintSize = num("hintSize", d#hintSize), hintAlpha = num("hintAlpha", d#hintAlpha),
-          hintBox = num("hintBox", d#hintBox), hintPad = num("hintPad", d#hintPad),
-          maxChars = num("maxChars", d#maxChars), lineGap = num("lineGap", d#lineGap), bottom = num("bottom", d#bottom) }
-
-    def colorOr(fallbackColor: Color, key: String, obj: Map[String, Json]): Color =
-        Map.get(key, obj)
-            |> Option.flatMap(json -> UiDoc.colorOf(Map.empty(), key, json) |> Result.toOption)
-            |> Option.getWithDefault(fallbackColor)
 }

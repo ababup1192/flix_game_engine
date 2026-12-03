@@ -9,42 +9,76 @@ mod TestWater3d {
         (s#normalTexture, List.flatten(layerValues(s#flowA) :: layerValues(s#flowB) :: rgbValues(s#shallowColor) :: rgbValues(s#deepColor) :: rgbValues(s#absorption)
             :: (s#refraction :: s#roughness :: s#foamWidth :: s#unitsPerMeter :: Nil) :: rgbValues(s#foamColor) :: Nil))
 
-    def read(text: String): Result[Util.Json.JsonError, Water3d.Settings] =
-        Water3d.Internal.Doc.parse(Water3d.defaults(), text)
-
-    def settled(text: String): (Water3d.Settings, Option[String]) =
-        Water3d.Internal.Doc.orFallback(Water3d.defaults(), "canal.water.json", read(text))
+    /// Doc の字を既定値の上に読む。返すのは読んだ値と言った行（JSON として読めなければ既定値と 1 行）。
+    def settled(text: String): (Water3d.Settings, List[String]) =
+        DocJson.parse(text) |> Option.map(DocSpec.read(Water3d.Internal.Doc.spec(), Water3d.defaults()))
+            |> Option.getWithDefault((Water3d.defaults(), "JSON として読めない" :: Nil))
 
     @Test
     def testMissingFieldsReadAsDefaults(): Unit \ Assert =
         let d = Water3d.defaults();
         let (s, line) = settled("{ \"version\": 1, \"roughness\": 0.5, \"flowA\": { \"tiling\": 2.0 } }");
-        Assert.assertEq(expected = (flat({ roughness = 0.5, flowA = { tiling = 2.0 | d#flowA } | d }), None), (flat(s), line))
+        Assert.assertEq(expected = (flat({ roughness = 0.5, flowA = { tiling = 2.0 | d#flowA } | d }), Nil), (flat(s), line))
 
     @Test
     def testEmptyDocReadsAsDefaults(): Unit \ Assert =
         let (s, line) = settled("{}");
-        Assert.assertEq(expected = (flat(Water3d.defaults()), None), (flat(s), line))
+        Assert.assertEq(expected = (flat(Water3d.defaults()), Nil), (flat(s), line))
 
     @Test
-    def testBrokenDocFallsBackToDefaults(): Unit \ Assert =
-        let (s, _) = settled("{ \"roughness\": \"smooth\" }");
-        Assert.assertEq(expected = flat(Water3d.defaults()), flat(s))
+    def testBrokenFieldSaysOneLineWithTheKeyAndReason(): Unit \ Assert =
+        let (_, lines) = settled("{ \"roughness\": \"smooth\" }");
+        Assert.assertEq(expected = (1, true), (List.length(lines), List.forAll(l -> String.contains(substr = "roughness", l), lines)))
 
     @Test
-    def testBrokenDocSaysOneLineWithPathAndReason(): Unit \ Assert =
-        let line = snd(settled("{ \"roughness\": \"smooth\" }")) |> Option.getWithDefault("");
-        Assert.assertEq(expected = (true, true, false),
-            (String.contains(substr = "canal.water.json", line), String.contains(substr = "roughness は数で書く", line), String.contains(substr = "\n", line)))
+    def testBrokenFieldKeepsTheOtherFields(): Unit \ Assert =
+        let d = Water3d.defaults();
+        let (s, _) = settled("{ \"roughness\": \"smooth\", \"foamWidth\": 0.5 }");
+        Assert.assertEq(expected = flat({ foamWidth = 0.5 | d }), flat(s))
 
     @Test
-    def testNotJsonSaysOneLineAndFallsBack(): Unit \ Assert =
-        let (s, line) = settled("{ broken");
-        Assert.assertEq(expected = (flat(Water3d.defaults()), true), (flat(s), Option.nonEmpty(line)))
+    def testNotAnObjectFallsBackToDefaults(): Unit \ Assert =
+        let (s, lines) = settled("[1]");
+        Assert.assertEq(expected = (flat(Water3d.defaults()), 1), (flat(s), List.length(lines)))
 
     @Test
-    def testZeroUnitsPerMeterIsRejected(): Unit \ Assert =
-        Assert.assertEq(expected = true, Result.isErr(read("{ \"unitsPerMeter\": 0 }")))
+    def testZeroUnitsPerMeterKeepsTheDefaultAndSaysOneLine(): Unit \ Assert =
+        let (s, lines) = settled("{ \"unitsPerMeter\": 0 }");
+        Assert.assertEq(expected = (1.0, 1), (s#unitsPerMeter, List.length(lines)))
+
+    @Test
+    def testNonPositiveTilingKeepsTheWholeLayerAndSaysOneLine(): Unit \ Assert =
+        let (s, lines) = settled("{ \"flowA\": { \"strength\": 0.9, \"tiling\": 0 } }");
+        Assert.assertEq(expected = (flat(Water3d.defaults()), 1), (flat(s), List.length(lines)))
+
+    /// 入れ子の欄の知らない鍵（打ち間違い）は黙って捨てず 1 行。
+    @Test
+    def testMisspelledKeyInsideFlowIsSaid(): Unit \ Assert =
+        let (_, lines) = settled("{ \"flowA\": { \"tilng\": 2.0 } }");
+        Assert.assertEq(expected = 1, List.length(lines))
+
+    /// 古い版が読んでいた形（全欄・色は [r, g, b]・scroll は [x, y]）を前と同じ値で読む。
+    @Test
+    def testOldShapedDocReadsTheSameValues(): Unit \ Assert =
+        let text = "{ \"version\": 1, \"normalTexture\": \"canal_n\","
+            + " \"flowA\": { \"strength\": 0.5, \"tiling\": 3.0, \"scroll\": [0.1, 0.2] },"
+            + " \"flowB\": { \"strength\": 0.3, \"tiling\": 5.0, \"scroll\": [-0.1, 0.05] },"
+            + " \"shallowColor\": [0.5, 0.6, 0.7], \"deepColor\": [0.01, 0.02, 0.03], \"absorption\": [0.4, 0.1, 0.05],"
+            + " \"refraction\": 0.1, \"roughness\": 0.2, \"foamWidth\": 0.3, \"foamColor\": [0.9, 0.8, 0.7], \"unitsPerMeter\": 2.0 }";
+        let (s, lines) = settled(text);
+        let expected = {
+            normalTexture = "canal_n", flowA = { strength = 0.5, tiling = 3.0, scroll = Vec2.v2(0.1, 0.2) },
+            flowB = { strength = 0.3, tiling = 5.0, scroll = Vec2.v2(-0.1, 0.05) },
+            shallowColor = { r = 0.5, g = 0.6, b = 0.7 }, deepColor = { r = 0.01, g = 0.02, b = 0.03 }, absorption = { r = 0.4, g = 0.1, b = 0.05 },
+            refraction = 0.1, roughness = 0.2, foamWidth = 0.3, foamColor = { r = 0.9, g = 0.8, b = 0.7 }, unitsPerMeter = 2.0
+        };
+        Assert.assertEq(expected = (flat(expected), Nil), (flat(s), lines))
+
+    /// docs/water.schema.json は spec から書いた物と同じ。書き直すのは DocSpec.writeSchemas。
+    @Test
+    def testWaterSchemaFileMatchesTheSpec(): Unit \ {Assert, Fs.FileRead} =
+        Assert.assertEq(expected = Nil, DocSpec.checkFiles(List#{
+            DocSpec.file(Water3d.Internal.Doc.spec(), Water3d.defaults(), "test/assets/docspec/empty.water.json", "../docs/water.schema.json") }))
 
     @Test
     def testMissingFileIsNormalAndReadsAsDefaults(): Unit \ {Assert, Fs.FileRead} =

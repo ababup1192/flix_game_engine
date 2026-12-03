@@ -1,7 +1,8 @@
-// JSON 橋渡しのテスト（1 Doc につき最大 3 本まで。同型の重複は書かない）。
+// Doc の読み方のテスト。DocSpec の Doc（sample・theme）は checkFiles の 1 本だけ、まだ宣言へ移していない Doc（keys）は
+// JSON 橋渡しを 1 Doc につき最大 3 本まで（同型の重複は書かない）。
 mod TestDocs {
 
-    use fge::GameEngine
+    use fge::{DocSpec, GameEngine}
 
     @Test
     def testSampleBrokenJsonFallsBackToDefaults(): Unit \ Assert =
@@ -12,6 +13,11 @@ mod TestDocs {
     def testSampleOverridesOneField(): Unit \ Assert =
         Assert.assertEq(expected = Some(99.0),
             SampleDoc.fromJson("{\"version\":1, \"speed\": 99.0}") |> Option.map(doc -> SampleDoc.rec(doc)#speed))
+
+    /// DocSpec で宣言した Doc（sample・theme）は、出した Doc が言わずに読めて schema が spec と同じこと。この 1 本に 1 行ずつ足す（Doc ごとの橋渡しは書かない）。
+    @Test
+    def testShippedDocsMatchTheirSpec(): Unit \ {Assert, Fs.FileRead} =
+        Assert.assertEq(expected = Nil, DocSpec.checkFiles(DocSchemas.files()))
 
     @Test
     def testKeysBrokenFallsBack(): Unit \ Assert =

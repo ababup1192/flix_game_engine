@@ -336,6 +336,7 @@ let door = Model3d.findNode("door_202", doors);                 // 同じ名前�
 let hinge = door |> Option.map(Model3d.nodeOrigin);              // 原点 = Blender のオブジェクトの原点（engine の座標）
 let colliders = Model3d.nodesWithPrefix("COL_", collision);      // 書き出しの名前の決まりで集める
 let byName = Model3d.nodesByName(collision);                     // たくさん引く時は 1 回作って Map で引く（findNode を繰り返さない）
+let marks = Model3d.nodeOrigins("MK_tv" :: "MK_bed" :: Nil, m);  // 印の位置の表。欠けがあれば Err(欠けた名前の一覧)。読み込みの時に 1 回呼び、既定の位置で続けない
 ```
 
 - `node#world` / `node#local` = engine の座標（X の反転を済ませた）行列。`node#localBounds` = world を掛ける前の形の min / max
