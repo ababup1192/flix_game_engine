@@ -46,7 +46,7 @@ mod RenderStub {
         };
         (held, List.reverse(Ref.get(log)))
 
-    def atlas(): FontAtlas =
+    pub def atlas(): FontAtlas =
         { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0, lineGap = 0.0, glyphs = Map.empty() }
 
     def nameOf(g: Scene3d.StaticGroup): String = Scene3d.staticGroupFieldsOf(g)#name

@@ -10,17 +10,19 @@ mod RenderFrame {
     import fge.gl.GlContext
     import java.nio.FloatBuffer
     use RenderFrame.Internal.GlRows
+    use RenderFrame.Internal.MultiMeshRows
     use RenderFrame.Internal.GlRows.drawRenderList
     use RenderFrame.Internal.RenderList.{PassSpec, RenderList, appendMaskRow, appendPolyRow, appendSceneRow, appendSpriteRow, appendStaticRow, appendSurfaceRow,
                                          appendTexPolyRow, appendTileRow, instanceFloats, texVertexSlots, ListRowKind, drawCountCodeOf, nextInstanceOf, nextMaskRef, nextVertexOf, rowCountOf}
 
-    /// z 安定ソート列に混ぜる 6 種の描画物。MTile=タイルマップ 1 層（1 draw call）、
-    /// MSprite=スプライト/箱、MPoly=動的多角形、MStatic=永続 VBO のレンジ（頂点は運ばず
+    /// z 安定ソート列に混ぜる 7 種の描画物。MTile=タイルマップ 1 層（1 draw call）、
+    /// MSprite=スプライト/箱、MMultiMesh2d=MultiMesh2d の群れ 1 つ（匹ごとの Drawable を作らず列のまま詰める）、MPoly=動的多角形、MStatic=永続 VBO のレンジ（頂点は運ばず
     /// 範囲だけ）、MSurface=宣言シェーダー面、MScene3d=3D の場面 1 つの番号（Scene3dRenderer.Prepared の番号・中だけ深度で前後を決める）。種類が切り替わる瞬間に
     /// 溜めた run を吐くことで、列順（＝重なり順）を厳密に守る。
     pub enum Merged {
         case MTile(RenderType.TileMapRenderCmd)
         case MSprite(RenderType.Drawable)
+        case MMultiMesh2d(DrawCmd.MultiMesh2dRenderCmd)
         case MPoly(RenderType.PolygonCmd)
         case MStatic(RenderStatic.Range)
         case MSurface(DrawCmd.SurfaceRenderCmd)
@@ -92,9 +94,9 @@ mod RenderFrame {
     /// まず範囲番号（z / ZBand.width）でグループ化し、範囲の中で同じスロット方式にそろえる
     /// （範囲内の z の幅は狭いのでスロットに収まる）— HUD が混ざった瞬間に全部が遅い木の
     /// 経路へ落ちるのを防ぐ。範囲の中でも z がまばらなときだけ木で受ける。
-    /// 6 種の描画物を、zIndex 昇順・同 z 内は
-    /// tiles → sprites → polygons → static → surfaces → scenes の順に並べた 1 本の列にする。
-    /// 5 本を 1 本に繋いでから並べ替えないのは、繋ぐだけで列 1 本ぶんの写しが増え、
+    /// 7 種の描画物を、zIndex 昇順・同 z 内は
+    /// tiles → sprites → multiMeshes → polygons → static → surfaces → scenes の順に並べた 1 本の列にする。
+    /// 7 本を 1 本に繋いでから並べ替えないのは、繋ぐだけで列 1 本ぶんの写しが増え、
     /// 鍵と中身の組も 1 個ずつ作ることになるため（数千個の画面ではその作り直しが
     /// フレーム時間に出る）。幅と個数はスロットを作る前に一度だけ数え、
     /// 数える場所は組でなくスロット 3 つに置く（組は 1 個ごとに作り直しになる）。
@@ -105,7 +107,7 @@ mod RenderFrame {
                               statics = List[RenderStatic.Range],
                               surfaces = List[DrawCmd.SurfaceRenderCmd],
                               sceneZs = Vector[Int32] }): List[Merged] =
-        let { tiles = tiles, sprites = sprites, polygons = polygons, statics = statics, surfaces = surfaces, sceneZs = scenes | _ } = cols;
+        let { tiles = tiles, sprites = sprites, multiMeshes = multiMeshes, polygons = polygons, statics = statics, surfaces = surfaces, sceneZs = scenes } = cols;
         region rc {
             // 0 = 一番小さい z / 1 = 一番大きい z / 2 = 個数
             let tally: Array[Int32, rc] = Array#{2147483647, -2147483648, 0} @ rc;
@@ -116,6 +118,7 @@ mod RenderFrame {
             };
             List.forEach(x -> scan(x#zIndex), tiles);
             List.forEach(x -> scan(DrawCmd.zIndexOf(x)), sprites);
+            List.forEach(x -> scan(x#zIndex), multiMeshes);
             List.forEach(x -> scan(x#zIndex), polygons);
             List.forEach(x -> scan(x#zIndex), statics);
             List.forEach(x -> scan(x#zIndex), surfaces);
@@ -129,21 +132,22 @@ mod RenderFrame {
             else if (spanOf(lo, hi) <= Int32.toInt64(seatLimit(count))) {
                 let n = hi - lo + 1;
                 let seats: Array[List[Merged], rc] = Array.repeat(rc, n, Nil);
-                seatChannels(seats, lo, tiles, sprites, polygons, statics, surfaces, scenes);
+                seatChannels(seats, lo, tiles, sprites, multiMeshes, polygons, statics, surfaces, scenes);
                 emitSeats(seats, n, Nil)
             }
-            else rangeMerged(rc, lo, hi, tiles, sprites, polygons, statics, surfaces, scenes)
+            else rangeMerged(rc, lo, hi, tiles, sprites, multiMeshes, polygons, statics, surfaces, scenes)
         }
 
     /// スロット 1 本に収める判定に使う z の幅（Int64 — Int32 だと範囲をまたぐ幅で溢れる）。
     def spanOf(lo: Int32, hi: Int32): Int64 =
         Int32.toInt64(hi) - Int32.toInt64(lo)
 
-    /// 5 本の描画物リストを、スロットの列へ入力順（tiles → sprites → polygons → static →
+    /// 6 本の描画物リストを、スロットの列へ入力順（tiles → sprites → multiMeshes → polygons → static →
     /// surfaces）に先頭挿入で振り分ける。スロット内は逆順に溜まる（emitSeats が戻す）。
     def seatChannels(seats: Array[List[Merged], rc], lo: Int32,
                      tiles: List[RenderType.TileMapRenderCmd],
                      sprites: List[RenderType.Drawable],
+                     multiMeshes: List[DrawCmd.MultiMesh2dRenderCmd],
                      polygons: List[RenderType.PolygonCmd],
                       statics: List[RenderStatic.Range],
                      surfaces: List[DrawCmd.SurfaceRenderCmd],
@@ -154,6 +158,7 @@ mod RenderFrame {
         };
         List.forEach(x -> seat(x#zIndex, Merged.MTile(x)), tiles);
         List.forEach(x -> seat(DrawCmd.zIndexOf(x), Merged.MSprite(x)), sprites);
+        List.forEach(x -> seat(x#zIndex, Merged.MMultiMesh2d(x)), multiMeshes);
         List.forEach(x -> seat(x#zIndex, Merged.MPoly(x)), polygons);
         List.forEach(x -> seat(x#zIndex, Merged.MStatic(x)), statics);
         List.forEach(x -> seat(x#zIndex, Merged.MSurface(x)), surfaces);
@@ -173,6 +178,7 @@ mod RenderFrame {
     def rangeMerged(rc: Region[rc], lo: Int32, hi: Int32,
                     tiles: List[RenderType.TileMapRenderCmd],
                     sprites: List[RenderType.Drawable],
+                    multiMeshes: List[DrawCmd.MultiMesh2dRenderCmd],
                     polygons: List[RenderType.PolygonCmd],
                     statics: List[RenderStatic.Range],
                     surfaces: List[DrawCmd.SurfaceRenderCmd],
@@ -192,6 +198,7 @@ mod RenderFrame {
         };
         List.forEach(x -> scanB(x#zIndex), tiles);
         List.forEach(x -> scanB(DrawCmd.zIndexOf(x)), sprites);
+        List.forEach(x -> scanB(x#zIndex), multiMeshes);
         List.forEach(x -> scanB(x#zIndex), polygons);
         List.forEach(x -> scanB(x#zIndex), statics);
         List.forEach(x -> scanB(x#zIndex), surfaces);
@@ -212,7 +219,7 @@ mod RenderFrame {
                                        (Nil: List[Merged])), b, rangeSeats)
             else Array.put(true, b, useTree)
         }, List.range(0, nb));
-        // 入力順（tiles → sprites → polygons → static → surfaces）に先頭挿入で振り分ける
+        // 入力順（tiles → sprites → multiMeshes → polygons → static → surfaces）に先頭挿入で振り分ける
         // （スロット内は逆順に溜まり、emitSeats が入力順へ戻す — 単一の範囲のスロット方式と同じ不変条件）。
         let put = (z: Int32, m: Merged) -> {
             let b = z / w - bLo;
@@ -226,6 +233,7 @@ mod RenderFrame {
         };
         List.forEach(x -> put(x#zIndex, Merged.MTile(x)), tiles);
         List.forEach(x -> put(DrawCmd.zIndexOf(x), Merged.MSprite(x)), sprites);
+        List.forEach(x -> put(x#zIndex, Merged.MMultiMesh2d(x)), multiMeshes);
         List.forEach(x -> put(x#zIndex, Merged.MPoly(x)), polygons);
         List.forEach(x -> put(x#zIndex, Merged.MStatic(x)), statics);
         List.forEach(x -> put(x#zIndex, Merged.MSurface(x)), surfaces);
@@ -246,6 +254,7 @@ mod RenderFrame {
         match item {
             case Merged.MTile(tm)   => tm#zIndex
             case Merged.MSprite(d)  => DrawCmd.zIndexOf(d)
+            case Merged.MMultiMesh2d(g) => g#zIndex
             case Merged.MPoly(pc)   => pc#zIndex
             case Merged.MStatic(r)  => r#zIndex
             case Merged.MSurface(s) => s#zIndex
@@ -983,6 +992,7 @@ mod RenderFrame {
                     closePolyRun(st, list);
                     emitSprite(st, list, scaleX, scaleY, registry, upsideDownTargets, warnLog, drawable)
                 } else emitSpriteMasked(st, list, scaleX, scaleY, registry, upsideDownTargets, warnLog, drawable)
+            case Merged.MMultiMesh2d(g) => MultiMeshRows.emitMultiMesh(st, list, scaleX, scaleY, registry, upsideDownTargets, warnLog, g)
             case Merged.MPoly(pc) =>
                 closeSpriteRun(st, list);
                 emitPoly(st, list, scaleX, scaleY, registry, upsideDownTargets, warnLog, pc)
@@ -1057,11 +1067,11 @@ mod RenderFrame {
         // 同じ列で並べることで、重なり順が並べ替え鍵の指定どおりになる。静的レンジは
         // 「頂点は既に GPU にある永続 VBO の範囲」を軽い値で表す run 種で、同鍵の
         // 動的アイテムとの前後も入力順で保たれる（洞窟の壁 z=2 が粒 z=2 を正しく隠す等）。
-        // 同一鍵内は入力順（tiles → sprites → polygons → static → surfaces）を保つ
+        // 同一鍵内は入力順（tiles → sprites → multiMeshes → polygons → static → surfaces）を保つ
         // （stableByZ が構造的に保証）。シェーダー面は zIndex の位置で両 run を吐いてから
         // 1 枚描くので、水を床(z=0)の上・壁(z=2)の下に置ける（clear 直後の一括描画だと
         // zIndex を無視して最下になり、不透明な背景に覆われて消える）。
-        // 同 z 内は入力順 = tiles → sprites → polygons → static → surfaces なので、
+        // 同 z 内は入力順 = tiles → sprites → multiMeshes → polygons → static → surfaces なので、
         // 「同 z ならタイル層が奥」が安定ソートの規約としてそのまま立つ
         // （タイル層を手前に出すには大きい zIndex）。
         let sortedMerged = mergedByZ({ tiles = args#tileMaps, sprites = args#sprites, multiMeshes = args#multiMeshes, polygons = args#polygons,

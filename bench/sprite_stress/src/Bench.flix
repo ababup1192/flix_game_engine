@@ -13,8 +13,15 @@ mod Bench {
         case Kinds({ tex = Int32, alternateBlend = Bool })
     }
 
+    /// 群れの置き方。Off = Sprite の列・Group = 群れ 1 個・GroupThenSprite = 群れの後ろに同じ z の Sprite を 1 つ足す（群れが速い道に乗らない並び）。
+    pub enum MultiMode {
+        case Off
+        case Group
+        case GroupThenSprite
+    }
+
     /// つまみ。counts = 区間ごとの物の数・plan = 区間の段取り・hud = HUD の層を足すか・multi = 同じ配置を Sprite の列でなく MultiMesh2d 1 個で置くか。
-    pub type alias Config = { scenario = Scenario, counts = Vector[Int32], plan = BenchRun.Plan, hud = Bool, multi = Bool }
+    pub type alias Config = { scenario = Scenario, counts = Vector[Int32], plan = BenchRun.Plan, hud = Bool, multi = MultiMode }
 
     /// kindItems = Kinds の絵ごとのスプライト（Normal の列と Multiply の列）。毎コマ名前の字を組み立てないように先に作る。
     pub type alias World = {
@@ -41,11 +48,15 @@ mod Bench {
 
     /// multi = 1 は絵 1 種類・Normal の Kinds でだけ効く。
     // WhyNot: 種類が複数・Multiply 交じりを群れにしない — 群れの blend は群れ全体で 1 つで、Sprite の列と描く順が変わり、バイト比べの相手にならない。
-    def multiOf(scenario: Scenario, knobs: Map[String, String]): Bool =
-        let wanted = Map.get("multi", knobs) == Some("1");
+    def multiOf(scenario: Scenario, knobs: Map[String, String]): MultiMode =
+        let wanted = match Map.get("multi", knobs) {
+            case Some("1") => MultiMode.Group
+            case Some("2") => MultiMode.GroupThenSprite
+            case _         => MultiMode.Off
+        };
         match scenario {
-            case Scenario.Kinds(k) => wanted and k#tex == 1 and not k#alternateBlend
-            case Scenario.Mixed    => false
+            case Scenario.Kinds(k) => if (k#tex == 1 and not k#alternateBlend) wanted else MultiMode.Off
+            case Scenario.Mixed    => MultiMode.Off
         }
 
     pub def initialWorld(config: Config): World =
@@ -77,7 +88,7 @@ mod Bench {
             case Scenario.Kinds(k) =>
                 ("bench", BenchRun.quoted("sprite_stress")) :: ("scenario", BenchRun.quoted("kinds")) :: n ::
                 ("tex", Int32.toString(k#tex)) :: ("blend", BenchRun.quoted(if (k#alternateBlend) "alt" else "normal")) ::
-                ("multi", if (config#multi) "1" else "0") :: hud :: Nil
+                ("multi", match config#multi { case MultiMode.Off => "0"  case MultiMode.Group => "1"  case MultiMode.GroupThenSprite => "2" }) :: hud :: Nil
         }
 
     pub def step(emit: String -> Unit \ IO, frame: App.Frame, w: World): World \ IO =
@@ -114,9 +125,14 @@ mod Bench {
     pub def view(ctx: App.ViewCtx, w: World): List[Render.PlacedItem] =
         match w#config#scenario {
             case Scenario.Mixed    => List.append(movers(countOf(w), w#t), texts(ctx#atlas, w))
-            case Scenario.Kinds(k) =>
-                if (w#config#multi) kindGroup(countOf(w), w#t)
-                else kindSprites(k#alternateBlend, w#kindItems, countOf(w), w#t)
+            case Scenario.Kinds(k) => kindsView(k#alternateBlend, w)
+        }
+
+    def kindsView(alternateBlend: Bool, w: World): List[Render.PlacedItem] =
+        match w#config#multi {
+            case MultiMode.Off             => kindSprites(alternateBlend, w#kindItems, countOf(w), w#t)
+            case MultiMode.Group           => kindGroup(countOf(w), w#t)
+            case MultiMode.GroupThenSprite => List.append(kindGroup(countOf(w), w#t), tailSprite())
         }
 
     /// kindSprites と同じ配置を MultiMesh2d 1 個で置く（絵は 1 種類）。
@@ -125,6 +141,10 @@ mod Bench {
         let xs = centers |> Vector.map(c -> c#x);
         let ys = centers |> Vector.map(c -> c#y);
         Render.multiMesh2d(MultiMesh2d.build("kind_0", None, xs, ys), zSprite()) :: Nil
+
+    /// 群れと同じ z の後ろに Sprite を 1 つ置く（群れが速い道に乗らない並びの確かめ用・MULTI=2）。
+    def tailSprite(): List[Render.PlacedItem] =
+        { at = { x = 64.0, y = 64.0 }, item = Render.sprite("kind_0", zSprite()) } :: Nil
 
     def movers(n: Int32, t: Float64): List[Render.PlacedItem] =
         List.range(0, n) |> List.map(i -> placedOf(i, t))

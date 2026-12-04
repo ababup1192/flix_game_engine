@@ -5,7 +5,7 @@
 // フレームバッファへ、渡された命令を塗る」ことだけを受け持つ。
 // 呼べるのは GL の文脈が今の糸に付いている間だけ（create もそう）。
 //
-// 1 コマの流れ（呼ぶ側）: queueSurface（シェーダー面を溜める）→ submitFrame（溜めた面と命令を塗る。
+// 1 コマの流れ（呼ぶ側）: queueSurface・queueMultiMesh2d（シェーダー面と群れを溜める）→ submitFrame（溜めた面と命令を塗る。
 // レンダーターゲットが開いていればそこへ）→ 画面なら swap（窓）か読み戻し（GlOffscreen）。
 mod RenderPaint {
     import fge.gl.GlContext
@@ -112,6 +112,8 @@ mod RenderPaint {
         frameGenHolder = Array[Int64, Static],
         // このコマに溜まったシェーダー面（queueSurface が積み、submitFrame が取り出す。新しい順）。
         pendingShaderHolder = Array[List[DrawCmd.SurfaceRenderCmd], Static],
+        // このコマ（か Pass）に溜まった MultiMesh2d の群れ（queueMultiMesh2d が積み、submitFrame が取り出す。新しい順）。
+        pendingMultiMeshHolder = Array[List[DrawCmd.MultiMesh2dRenderCmd], Static],
         // このコマに溜まった 3D の場面（queueScene3d が積み、submitFrame が取り出す。新しい順）。
         pendingScene3dHolder = Array[List[Scene3d.RenderCmd], Static],
         // 次の画面のコマで design の外へ広げる絵の名前（fillLetterbox が置き、submitFrame が取り出す）。
@@ -240,6 +242,7 @@ mod RenderPaint {
         // shader.json を保存し直すたびに別の鍵になる — LRU で古い方を追い出すために、
         // 「どの program をいつ使ったか」を数えるものさしが要る。
         { frameGenHolder = Array#{0i64} @ Static, pendingShaderHolder = Array#{(Nil: List[DrawCmd.SurfaceRenderCmd])} @ Static,
+          pendingMultiMeshHolder = Array#{(Nil: List[DrawCmd.MultiMesh2dRenderCmd])} @ Static,
           pendingScene3dHolder = Array#{(Nil: List[Scene3d.RenderCmd])} @ Static,
           pendingLetterboxHolder = Array#{(None: Option[String])} @ Static, lastFrameHolder = Array#{emptyFrame()} @ Static }
 
@@ -334,9 +337,9 @@ mod RenderPaint {
         let {frameArgsBase = frameArgsBase, screenFramebuffer = screenFramebuffer | _} = paint;
         let {registryRef = registryRef, targets = targets | _} = texturesOf(paint);
         let {staticCache = staticCache | _} = buffersOf(paint);
-        let {letterbox = letterbox, polygons = polygons, scenes = scenes, sprites = sprites, staticLayers = staticLayers, surfaces = surfaces,
-             tileMaps = tileMaps | _} = frame;
-        ensureRadialBuiltins(gl, paint, sprites, surfaces, scenes, letterbox);
+        let {letterbox = letterbox, multiMeshes = multiMeshes, polygons = polygons, scenes = scenes, sprites = sprites, staticLayers = staticLayers,
+             surfaces = surfaces, tileMaps = tileMaps | _} = frame;
+        ensureRadialBuiltins(gl, paint, TextureTable.drawnOf(frame), scenes, letterbox);
         let staticRanges = RenderStatic.resolve(glStaticAllocator(gl, paint), staticCache, staticLayers);
         // WhyNot: 画面に標本の数を問わない — 窓は GLFW_SAMPLES を頼まずに作る（窓の MSAA は 2D の縁も変える）。
         let prepared = prepareScenes(paint, { framebuffer = screenFramebuffer, format = RenderTarget.Format.Rgba8Unorm, samples = 1,
@@ -346,18 +349,18 @@ mod RenderPaint {
             fbW = fbW, fbH = fbH,
             sprites = sprites, tileMaps = tileMaps, polygons = polygons,
             staticRanges = staticRanges,
-            surfaces = surfaces, scenes = prepared,
+            surfaces = surfaces, multiMeshes = multiMeshes, scenes = prepared,
             targetNames = TargetTable.names(targets) | frameArgsBase };
         let screen = GlRows.passOfArgs(args);
         if (fillLetterbox(gl, paint, args, screen, letterbox)) GlRows.renderPass(gl, args, RenderList.withLetterboxKept(screen))
         else GlRows.renderPass(gl, args, screen)
 
-    /// これから描く sprites・surfaces・3D の場面のビルボード・広げる絵 letterbox が組み込みの放射の絵を引くなら、まだ上げていなければ上げる。
+    /// これから描く sprites・群れ・surfaces・3D の場面のビルボード・広げる絵 letterbox が組み込みの放射の絵を引くなら、まだ上げていなければ上げる。
     // WhyNot: 3D の材質の Tex は見ない — 組み込みの名前は `__` で始まる予約の綴りで、ゲームが材質に書く名前ではない。
-    def ensureRadialBuiltins(gl: GlContext, paint: Paint, sprites: List[GameEngine.Drawable],
-                             surfaces: List[DrawCmd.SurfaceRenderCmd], scenes: List[Scene3d.RenderCmd], letterbox: Option[String]): Unit \ IO =
+    def ensureRadialBuiltins(gl: GlContext, paint: Paint, drawn: TextureTable.Drawn,
+                             scenes: List[Scene3d.RenderCmd], letterbox: Option[String]): Unit \ IO =
         TextureTable.ensureRadialBuiltins(glUploads(gl), textureTables(paint), () ->
-            TextureTable.isTextureRead(TextureTable.isRadialBuiltinName, sprites, surfaces)
+            TextureTable.anyTextureName(TextureTable.isRadialBuiltinName, drawn)
                 or paint#scene3d#readsTexture(TextureTable.isRadialBuiltinName, scenes)
                 or Option.exists(TextureTable.isRadialBuiltinName, letterbox))
 
@@ -384,7 +387,7 @@ mod RenderPaint {
             case Some((name, info)) =>
                 let fill = RenderFrame.letterboxFillOf((args#fbW, args#fbH), (screenW, screenH), name,
                                                        (info#width, info#height));
-                let only = { sprites = fill :: Nil, tileMaps = Nil, polygons = Nil, staticRanges = Nil, surfaces = Nil,
+                let only = { sprites = fill :: Nil, tileMaps = Nil, polygons = Nil, staticRanges = Nil, surfaces = Nil, multiMeshes = Nil,
                              scenes = Scene3dRenderer.noScenes() | args };
                 let tex = GpuHandle.textureIdInt(info#id);
                 setFilter(gl, tex, GlConst.LINEAR);
@@ -398,13 +401,14 @@ mod RenderPaint {
     /// 中は design 座標のまま描き、viewport がテクセル寸法へ縮める（投影行列は design 前提のまま）。
     def paintTarget(gl: GlContext, paint: Paint, target: RenderTarget.TargetSpec,
                     sprites: List[GameEngine.Drawable], polygons: List[GameEngine.PolygonRenderCmd],
-                    surfaces: List[DrawCmd.SurfaceRenderCmd], scenes: List[Scene3d.RenderCmd]): Unit \ IO =
+                    surfaces: List[DrawCmd.SurfaceRenderCmd], multiMeshes: List[DrawCmd.MultiMesh2dRenderCmd], scenes: List[Scene3d.RenderCmd]): Unit \ IO =
         let {frameArgsBase = frameArgsBase, keepHistory = keepHistory, scene3d = scene3d, screenFramebuffer = screenFramebuffer, screenH = screenH, screenW = screenW | _} = paint;
         let {blankTexture = blankTexture, registryRef = registryRef, targets = targets | _} = texturesOf(paint);
-        ensureRadialBuiltins(gl, paint, sprites, surfaces, scenes, None);
+        let drawn = { sprites = sprites, multiMeshes = multiMeshes, surfaces = surfaces };
+        ensureRadialBuiltins(gl, paint, drawn, scenes, None);
         let (name, tw, th, op) = (target#name, target#width, target#height, target#clear);
         let historyName = RenderTarget.historyName(name);
-        let readsHistory = TargetTable.isHistoryRead(name, sprites, surfaces) or scene3d#readsTexture(texture -> texture == historyName, scenes);
+        let readsHistory = TargetTable.isHistoryRead(name, drawn) or scene3d#readsTexture(texture -> texture == historyName, scenes);
         let history = TargetTable.historyFor(glTargetAllocator(gl, paint), textureTables(paint), targets, (screenW, screenH),
                                              target, readsHistory, keepHistory);
         let entry = TargetTable.rowByName(targets, name) |> Option.flatMap(entryOf(paint));
@@ -421,7 +425,7 @@ mod RenderPaint {
             designW = screenW, designH = screenH,
             fbW = tw, fbH = th,
             sprites = sprites, polygons = polygons,
-            surfaces = surfaces, scenes = prepared,
+            surfaces = surfaces, multiMeshes = multiMeshes, scenes = prepared,
             targetClear = Some(op),
             targetNames = TargetTable.names(targets) | frameArgsBase };
         let color = { texture = entry |> Option.map(e -> e#tex) |> Option.getWithDefault(-1),
@@ -459,7 +463,8 @@ mod RenderPaint {
                         staticLayers: List[GameEngine.StaticLayerCmd]): Bool \ IO =
         let {frameArgsBase = frameArgsBase, scene3d = scene3d | _} = paint;
         let {targets = targets | _} = texturesOf(paint);
-        let {frameGenHolder = frameGenHolder, lastFrameHolder = lastFrameHolder, pendingLetterboxHolder = pendingLetterboxHolder, pendingShaderHolder = pendingShaderHolder | _} = frameStateOf(paint);
+        let {frameGenHolder = frameGenHolder, lastFrameHolder = lastFrameHolder, pendingLetterboxHolder = pendingLetterboxHolder,
+             pendingMultiMeshHolder = pendingMultiMeshHolder, pendingShaderHolder = pendingShaderHolder | _} = frameStateOf(paint);
         match TargetTable.activeSpec(targets) {
             case Some(target) =>
                 // ターゲットが開いている間の描画は画面でなくそこに着く。swap も
@@ -467,18 +472,22 @@ mod RenderPaint {
                 // この Pass で積んだシェーダー面もここで取り出す（残すと画面の方に描かれる）。
                 let surfaces = List.reverse(Array.get(0, pendingShaderHolder));
                 Array.put(Nil, 0, pendingShaderHolder);
+                let multiMeshes = List.reverse(Array.get(0, pendingMultiMeshHolder));
+                Array.put(Nil, 0, pendingMultiMeshHolder);
                 let scenes = takeScenes(paint);
-                timedSpan(paint, target#name, () -> paintTarget(gl, paint, target, sprites, polygons, surfaces, scenes));
+                timedSpan(paint, target#name, () -> paintTarget(gl, paint, target, sprites, polygons, surfaces, multiMeshes, scenes));
                 false
             case None =>
                 // queueSurface が積んだこのフレームのシェーダー面を取り出して holder を空にする。
                 // 順序は積んだ順（drawShaders の列順）に戻す。z の合流は renderFrameMixed が行う。
                 let surfaces = List.reverse(Array.get(0, pendingShaderHolder));
                 Array.put(Nil, 0, pendingShaderHolder);
+                let multiMeshes = List.reverse(Array.get(0, pendingMultiMeshHolder));
+                Array.put(Nil, 0, pendingMultiMeshHolder);
                 let letterbox = Array.get(0, pendingLetterboxHolder);
                 Array.put(None, 0, pendingLetterboxHolder);
                 let frame = { sprites = sprites, tileMaps = tileMaps, polygons = polygons,
-                              staticLayers = staticLayers, surfaces = surfaces, multiMeshes = Nil, scenes = takeScenes(paint), letterbox = letterbox };
+                              staticLayers = staticLayers, surfaces = surfaces, multiMeshes = multiMeshes, scenes = takeScenes(paint), letterbox = letterbox };
                 Array.put(frame, 0, lastFrameHolder);
                 // 進めるのはここ 1 箇所だけ。上のレンダーターゲットへの分岐でも進めると、
                 // Pass を N 枚描くゲームでは絵 1 枚あたり N+1 回進み、「現世代 = いま描いて
@@ -840,6 +849,7 @@ mod RenderPaint {
         DiagnosticsCollector.take(diagnosticsRef, draw2d, counts, live)
 
     /// 塗り（submit = 命令を出し終えるまで）と入れ替え（swap）の時間を診断に足す。呼ぶのは renderCommands（塗り）と presentFrame（swap）。
+    /// drawItems = 描き物の数（予算の知らせの元。群れ 1 つは匹の数でなく 1 個と数える — PlacedItem の数とそろえる）。
     pub def noteFrame(paint: Paint, submitNs: Int64, swapNs: Int64, drawItems: Unit -> Int32): Unit \ IO =
         noteDiagnostics(paint, d -> { submitNs = d#submitNs + submitNs, swapNs = d#swapNs + swapNs,
                                       drawItems = d#drawItems + drawItems() | d })
@@ -852,6 +862,16 @@ mod RenderPaint {
     pub def queueSurface(paint: Paint, cmd: DrawCmd.SurfaceRenderCmd): Unit \ IO =
         let {pendingShaderHolder = pendingShaderHolder | _} = frameStateOf(paint);
         Array.put(cmd :: Array.get(0, pendingShaderHolder), 0, pendingShaderHolder)
+
+    /// Platform.Draw2d.drawMultiMesh2d の中身。描くのは submitFrame（z の位置に）。ここでは溜めるだけ。
+    pub def queueMultiMesh2d(paint: Paint, cmd: DrawCmd.MultiMesh2dRenderCmd): Unit \ IO =
+        let {pendingMultiMeshHolder = pendingMultiMeshHolder | _} = frameStateOf(paint);
+        Array.put(cmd :: Array.get(0, pendingMultiMeshHolder), 0, pendingMultiMeshHolder)
+
+    /// 次の submitFrame が取り出す群れの数（noteFrame の drawItems。群れ 1 つは Sprite 1 個と同じ 1 と数える）。
+    pub def pendingMultiMeshCount(paint: Paint): Int32 \ IO =
+        let {pendingMultiMeshHolder = pendingMultiMeshHolder | _} = frameStateOf(paint);
+        List.length(Array.get(0, pendingMultiMeshHolder))
 
     /// Platform.Draw3d.drawScene3d の中身。描くのは submitFrame（renderFrameMixed の中で z の位置に）。ここでは溜めるだけ。
     pub def queueScene3d(paint: Paint, cmd: Scene3d.RenderCmd): Unit \ IO =

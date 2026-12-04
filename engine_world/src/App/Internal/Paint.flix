@@ -460,8 +460,25 @@ pub mod App.Internal.Paint {
         let itemsToDraw = if (List.isEmpty(sceneCmds)) withoutSurfaces else Render.withoutScenes3d(withoutSurfaces);
         // drawWith(getTextureInfo): sourceRect 付き Sprite（PxSprite.drawQuad のアトラス 1 クアッド等）の UV を
         // registry の寸法で解決する。sourceRect 無しの絵は draw と同一の Drawable になる。
-        let (sprites, polygons) = Render.drawWith(name -> Platform.GpuResources.getTextureInfo(name), itemsToDraw);
+        let textureInfoOf = name -> Platform.GpuResources.getTextureInfo(name);
+        // 群れは Drawable に広げず列のまま描き手へ渡す（積むのは renderCommands の前。描き手が同じ z の中の順を決める）。
+        // 同じ z の後ろに Sprite などがある群れだけ、今の道（残りの items と一緒に 1 匹ずつ Drawable）に残る。
+        let parted = Render.Internal.MultiMeshItem.partitionMultiMeshes(itemsToDraw);
+        let noted = warnedSlowGroups(warnOnce, parted#fallen, parted);
+        List.forEach(fast -> Platform.Draw2d.drawMultiMesh2d(Render.Internal.MultiMeshItem.toRenderCmd(textureInfoOf, fast)), noted#fast);
+        let (sprites, polygons) = Render.drawWith(textureInfoOf, noted#rest);
         Platform.Draw2d.renderCommands(sprites, tiles, polygons, staticLayers)
+
+    /// 速い道に乗れず今の道に残した群れ（絵の名前・z）を知らせてから value を返す（同じ（絵の名前・z）は warnOnce が 1 回にまとめる）。
+    // WhyNot: Unit を返して match で受けるだけにしない — 純粋な型の warnOnce（実機）だと、値を使わない呼び出しは呼び出しごと消える。value を返して使わせる（SortingLayer.warned と同じ）。
+    def warnedSlowGroups(note: String -> Unit \ ef, fallen: List[(String, Int32)], value: a): a \ ef =
+        match fallen {
+            case Nil       => value
+            case g :: rest =>
+                match note("[render] 群れ ${fst(g)} @ z=${Int32.toString(snd(g))}: 同じ z の後ろに Sprite・Box・字・面がある群れは速い道に乗らず、1 匹ずつ描く今の道になる（絵は同じ・遅い）— 群れの z を後ろの描き物より大きくする（docs/performance.md の 12 節）") {
+                    case () => warnedSlowGroups(note, rest, value)
+                }
+        }
 
     /// 面の描画依頼（facts が None なら 1 回きりの Render.drawShaders）。
     def drawShadersFrom(facts: Option[Render.Internal.SpecFacts.Table], programOf: ShaderDoc.Spec -> GpuHandle.ShaderProgram \ ef,
