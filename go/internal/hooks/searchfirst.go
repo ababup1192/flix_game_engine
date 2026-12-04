@@ -150,7 +150,7 @@ func lineReadOf(p Payload, suffix string) (file string, from, to int, ok bool) {
 		return "", 0, 0, false
 	}
 	dir := p.str("cwd")
-		for _, seg := range shellSegments(runnableShell(cmd)) {
+	for _, seg := range shellSegments(runnableShell(cmd)) {
 		w := shellWords(strings.TrimSpace(seg))
 		if len(w) == 2 && w[0] == "cd" {
 			dir = resolveDir(dir, w[1])

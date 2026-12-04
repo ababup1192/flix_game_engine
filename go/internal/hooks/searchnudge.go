@@ -125,7 +125,7 @@ func nameSearchOf(p Payload, suffix string) (pat, dir string, ok bool) {
 	}
 	dir = cwd
 	// WhyNot: heredoc の本文（python などの script）は見ない。本文の行頭の語を grep と取り違え、壊れた途中で索引を作りに行く。
-		for _, seg := range shellSegments(runnableShell(cmd)) {
+	for _, seg := range shellSegments(runnableShell(cmd)) {
 		seg = strings.TrimSpace(seg)
 		if w := shellWords(seg); len(w) == 2 && w[0] == "cd" {
 			dir = resolveDir(dir, w[1])
