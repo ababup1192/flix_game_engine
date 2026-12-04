@@ -22,6 +22,43 @@ pub mod Render.Internal.Extract {
             (MutList.toList(ds), MutList.toList(ps))
         }
 
+    /// drawInto の drawWith 版。clip の無い region つき Sprite も toDs を通さずに積む。region つき Sprite の絵の寸法は、
+    /// 描き始めに絵の名前ごとに 1 回だけ textureInfoOf で引いて表にする。ほかの物は toDrawablesAtlas を通す。
+    // WhyNot: region つき Sprite を toDrawablesAtlas に任せない — textureInfoOf（effect）と toDs（effect）を 1 個ごとに払い、
+    //   アトラスの絵を数千個並べる画面では 1 コマの半分がここに乗る（docs/performance.md の 13 節）。
+    pub def drawIntoAtlas(textureInfoOf: String -> Option[GameEngine.TextureInfo] \ ef,
+                          items: List[Render.PlacedItem]): (List[GameEngine.Drawable], List[GameEngine.PolygonRenderCmd]) \ ef =
+        let infos = regionTextureNames(items) |> Set.foldLeft((m, name) -> Map.insert(name, textureInfoOf(name), m), Map.empty());
+        let toDs = (item, pos) -> toDrawablesAtlas(textureInfoOf, item, pos);
+        region rc {
+            let ds: MutList[GameEngine.Drawable, rc] = MutList.empty(rc);
+            let ps: MutList[GameEngine.PolygonRenderCmd, rc] = MutList.empty(rc);
+            List.forEach(placed -> if (pushPlainAtlas(infos, ds, placed)) () else pushPlaced(toDs, ds, ps, placed), items);
+            (MutList.toList(ds), MutList.toList(ps))
+        }
+
+    /// items の中の、clip の無い region つき Sprite の絵の名前の集まり。
+    def regionTextureNames(items: List[Render.PlacedItem]): Set[String] =
+        items |> List.foldLeft((acc, placed) -> match placed#item {
+            case Render.Item.Sprite(s) if Option.nonEmpty(s#sourceRect) =>
+                if (Set.memberOf(s#texture, acc)) acc else Set.insert(s#texture, acc)
+            case _ => acc
+        }, Set.empty())
+
+    /// pushPlain に、clip の無い region つき Sprite（寸法は infos から引く）を足した物。
+    // WhyNot: pushPlain に infos を足して 1 つにしない — draw（寸法を引かない道）の 1 個ごとに使わない表の引数を運ぶ。
+    @DontInline
+    def pushPlainAtlas(infos: Map[String, Option[GameEngine.TextureInfo]], ds: MutList[GameEngine.Drawable, rc],
+                       placed: Render.PlacedItem): Bool \ rc =
+        match placed#item {
+            case Render.Item.Sprite(s) if Option.nonEmpty(s#sourceRect) =>
+                let info = Map.get(s#texture, infos) |> Option.flatten;
+                MutList.push(regionSpriteDrawable(s#texture, s#tint, s#alpha, s#scale, s#rotation, s#centered, s#flipH, s#flipV,
+                                                  s#sourceRect, s#zIndex, s#blend, s#maskPolys, s#squashY, info, placed#at), ds);
+                true
+            case _ => pushPlain(ds, placed)
+        }
+
     /// placed が clip も region も無い Sprite か Box なら、その Drawable を ds の末尾へ積んで true。ほかは積まずに false。
     /// 積む値は draw の toDs（Render.toDrawables）とも drawWith の toDs（toDrawablesAtlas）とも同じ。
     // WhyNot: 全部を pushPlaced に任せない — toDs は effect を持つので、呼ぶたびに続きを運ぶ入れ物を作る。数の多い 2 種類だけ、
@@ -127,15 +164,8 @@ pub mod Render.Internal.Extract {
             // WhyNot: region の無い絵も regionUv に通して済ませない — 寸法を引く textureInfoOf（effect）を 1 個ごとに払う。
             case Render.Item.Sprite(s) if Option.isEmpty(s#sourceRect) => Render.toDrawables(item, pos)
             case Render.Item.Sprite(s) =>
-                let info = textureInfoOf(s#texture);
-                let (uvOff, uvScl) = regionUv(s#sourceRect, info);
-                let shown = sourceScale(s#scale, s#sourceRect, info);
-                squashedOrSame(s#squashY, DrawCmd.fromParts(
-                   s#texture, pos,
-                   {x = shown#x * flipSign(s#flipH), y = shown#y * flipSign(s#flipV)},
-                   radiansOf(s#rotation), s#tint, s#alpha, s#centered,
-                   uvOff, uvScl, s#zIndex, None,
-                   None, s#blend, s#maskPolys)) :: Nil
+                regionSpriteDrawable(s#texture, s#tint, s#alpha, s#scale, s#rotation, s#centered, s#flipH, s#flipV,
+                                     s#sourceRect, s#zIndex, s#blend, s#maskPolys, s#squashY, textureInfoOf(s#texture), pos) :: Nil
             // テクスチャ 1 枚を読むだけの面は、代表色の中間の灰より元の絵の方が近い（GL も ShaderEval も使わない命令だけの経路）。
             // 色の計算（灰色化・明るさ）は落とす — 場を画素ごとに評価するのは GL か ShaderEval の仕事。
             case Render.Item.Shader(s) => match textureReadOf(s#spec, s#t) {
@@ -282,6 +312,22 @@ pub mod Render.Internal.Extract {
                   blend,
                   maskPolys))
         }
+
+    /// region つき Sprite の Drawable。UV は region を絵の寸法 info で割った値、大きさは「切り出した矩形 × scale」
+    /// （info が無ければ絵の全体 × scale）。
+    def regionSpriteDrawable(texture: String, tint: Color, alpha: Float64, scale: Vec2.Vec2,
+                             rotation: Float64, centered: Bool, flipH: Bool, flipV: Bool,
+                             sourceRect: Option[Rect2.Rect2], zIndex: Int32, blend: DrawCmd.BlendMode,
+                             maskPolys: List[List[Vec2.Vec2]], squashY: Float64,
+                             info: Option[GameEngine.TextureInfo], pos: Vec2.Vec2): GameEngine.Drawable =
+        let (uvOff, uvScl) = regionUv(sourceRect, info);
+        let shown = sourceScale(scale, sourceRect, info);
+        squashedOrSame(squashY, DrawCmd.fromParts(
+           texture, pos,
+           {x = shown#x * flipSign(flipH), y = shown#y * flipSign(flipV)},
+           radiansOf(rotation), tint, alpha, centered,
+           uvOff, uvScl, zIndex, None,
+           None, blend, maskPolys))
 
     /// squashY が 1.0 でない時だけ Drawable に載せる。
     // WhyNot: 1.0 でも withSquashY を通さない — つぶさない絵（ほぼ全部）が 1 個ごとに Drawable をもう 1 個作る。

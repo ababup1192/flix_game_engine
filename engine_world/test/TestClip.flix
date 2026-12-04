@@ -235,4 +235,26 @@ mod TestClip {
     def testDrawWithRegionOfUnknownTextureUsesWholeTexture(): Unit \ Assert =
         let (ds, _) = Render.drawWith(sheetInfo, placedAt(1.0, busySprite("missing", Some(rect(16.0, 8.0, 32.0, 16.0)))) :: Nil);
         Assert.assertEq(expected = perItemFields(placedAt(1.0, busySprite("missing", None)) :: Nil), ds |> List.map(d -> "${d}"))
+
+    /// region つき Sprite が 2 つの絵（引ける絵・引けない絵）を交互に使う列でも、
+    /// drawWith は 1 個ずつ toDrawablesAtlas で作る道と全部の欄が同じ。
+    @Test
+    def testDrawWithMatchesToDrawablesAtlasForInterleavedRegionTextures(): Unit \ Assert =
+        let cut = Some(rect(16.0, 8.0, 32.0, 16.0));
+        let items = placedAt(1.0, busySprite("sheet", cut)) :: placedAt(2.0, busySprite("missing", cut))
+                 :: placedAt(3.0, busySprite("sheet", cut)) :: placedAt(4.0, busyBox()) :: Nil;
+        Assert.assertEq(expected = perItemAtlasFields(items), fst(allFields(Render.drawWith(sheetInfo, items))))
+
+    /// drawWith は region つき Sprite の絵の寸法を、絵の名前ごとに 1 回だけ引く（同じ絵の 3 個と別の絵の 1 個で 2 回）。
+    @Test
+    def testDrawWithLooksUpEachRegionTextureOnce(): Unit \ Assert =
+        let cut = Some(rect(16.0, 8.0, 32.0, 16.0));
+        let items = placedAt(1.0, busySprite("sheet", cut)) :: placedAt(2.0, busySprite("sheet", cut))
+                 :: placedAt(3.0, busySprite("missing", cut)) :: placedAt(4.0, busySprite("sheet", cut)) :: Nil;
+        let calls = region rc {
+            let n = Ref.fresh(rc, 0);
+            discard Render.drawWith(name -> { Ref.put(Ref.get(n) + 1, n); sheetInfo(name) }, items);
+            Ref.get(n)
+        };
+        Assert.assertEq(expected = 2, calls)
 }

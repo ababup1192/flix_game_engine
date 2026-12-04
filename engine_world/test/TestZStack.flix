@@ -108,6 +108,18 @@ mod TestZStack {
         Assert.assertEq(expected = Some(209), List.maximum(zs(items)));
         Assert.assertEq(expected = 1, List.length(warned))
 
+    /// 葉の z が層の底から始まり（ずらす量 0）、ずらさなくても天井を越える物は天井で止まる。
+    @Test
+    def testUnshiftedLeafStillStopsAtTheCeiling(): Unit \ Assert =
+        let tree = leaf(box(1, 200) :: box(2, 250) :: Nil);
+        Assert.assertEq(expected = 200 :: 209 :: Nil, zs(SortingLayer.stack(quiet(), Tier.Top, tree)))
+
+    /// 葉の z が層の底から始まり天井の内に収まる時は、z をそのまま出す。
+    @Test
+    def testUnshiftedLeafKeepsItsZ(): Unit \ Assert =
+        let tree = leaf(box(1, 100) :: box(2, 104) :: Nil);
+        Assert.assertEq(expected = 100 :: 104 :: Nil, zs(SortingLayer.stack(quiet(), Tier.Front, tree)))
+
     /// 奥の層への送りは送り元の層の手前に置いて知らせる。同じ層を 2 回渡したら 1 つにまとめて知らせる。
     @Test
     def testBackwardSendAndDuplicateLayerAreMergedAndWarned(): Unit \ { Assert, IO } =

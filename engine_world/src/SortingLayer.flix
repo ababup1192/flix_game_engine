@@ -389,8 +389,11 @@ pub mod SortingLayer {
                     (Int32.min(lo, z), Int32.max(hi, z))
                 }, (z0, z0), items);
                 let delta = next - low;
-                let acc = List.foldLeft((a, placed) ->
-                    { item = zMapped(z -> Int32.min(ceiling, z + delta), placed#item) | placed } :: a, before, items);
+                let acc =
+                    // WhyNot: ずらす量 0 で天井も越えない葉まで作り直さない — z の同じ record を 1 個ごとに作って捨てるだけになる。
+                    if (delta == 0 and high <= ceiling) List.foldLeft((a, placed) -> placed :: a, before, items)
+                    else List.foldLeft((a, placed) ->
+                        { item = zMapped(z -> Int32.min(ceiling, z + delta), placed#item) | placed } :: a, before, items);
                 (acc, next + (high - low + 1))
         }
 
