@@ -663,6 +663,7 @@ mod TestRender {
         case Render.Item.Clipped(c) => colorsOf(c#inner)
         case Render.Item.Shader(_)  => Nil
         case Render.Item.Scene3d(_) => Nil
+        case Render.Item.MultiMesh2d(g) => Option.toList(g#tint)
     }
 
     def alphaOf(item: Render.Item): Float64 = match item {
@@ -673,6 +674,7 @@ mod TestRender {
         case Render.Item.Clipped(c) => alphaOf(c#inner)
         case Render.Item.Shader(sh) => sh#alpha
         case Render.Item.Scene3d(_) => 1.0
+        case Render.Item.MultiMesh2d(g) => g#alpha
     }
 
     /// (影絵にする前に黒でない色がある, 影絵の色が全部黒)。前を確かめないと、元から黒の物で通ってしまう。

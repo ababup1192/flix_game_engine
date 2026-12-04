@@ -46,7 +46,7 @@ mod Still {
                         |> List.map(s -> { name = s#name, clear = s#clear, drawables = s#drawables, polygons = s#polygons, surfaces = s#surfaces, scenes = s#scenes, target = s#target });
                     let soft = Render.softSceneOf(_ -> None, built#present :: Nil);
                     HeadlessRender.renderPngFull(cfg, { passes = specs, drawables = soft#drawables, polygons = soft#polygons, surfaces = soft#surfaces,
-                                                        scenes = soft#scenes, fonts = Map.empty(), fontAntialias = Map.empty() }, "preset_${p}");
+                                                        scenes = soft#scenes, multiMeshCounts = soft#multiMeshCounts, fonts = Map.empty(), fontAntialias = Map.empty() }, "preset_${p}");
                     println("[scene3d] debug/preset_${p}.png")
                 })
         }
@@ -66,7 +66,7 @@ mod Still {
                         |> List.map(sp -> { name = sp#name, clear = sp#clear, drawables = sp#drawables, polygons = sp#polygons, surfaces = sp#surfaces, scenes = sp#scenes, target = sp#target });
                     let soft = Render.softSceneOf(_ -> None, built#present :: Nil);
                     HeadlessRender.renderPngFull(cfg, { passes = specs, drawables = soft#drawables, polygons = soft#polygons, surfaces = soft#surfaces,
-                                                        scenes = soft#scenes, fonts = Map.empty(), fontAntialias = Map.empty() }, name)
+                                                        scenes = soft#scenes, multiMeshCounts = soft#multiMeshCounts, fonts = Map.empty(), fontAntialias = Map.empty() }, name)
                 };
                 draw("off", base);
                 List.zipWithIndex(HazeMoments.frames()) |> List.forEach(e -> {

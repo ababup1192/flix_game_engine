@@ -91,17 +91,13 @@ mod SceneRender {
             Shots.worldOf(name, res) |> Option.map(w -> shoot(cfg, texInfo, ctx, res, w, name)))
 
     /// 1 場面を PNG に生成し、生成したファイルパスを返す。
-    /// 宣言シェーダーの面は draw に渡さず（渡すと代表色のベタ塗りになる）、
-    /// surfaces として別に取り出して画素ごとに評価させる。
-    /// アトラスから貼るクアッドがあるので、素の Render.draw ではなく texInfo つきの
-    /// drawWith を通す。
+    /// softSceneOf が宣言シェーダーの面を別に取り出して画素ごとに評価させ、群れ（MultiMesh2d）は 1 個と数える。
+    /// アトラスから貼るクアッドがあるので texInfo を渡す。
     def shoot(cfg: HeadlessRender.RenderConfig, texInfo: String -> Option[GameEngine.TextureInfo],
               ctx: App.ViewCtx, res: Res.Res, w: World.World, name: String): String \ IO =
         // 実機は静的な層（View.frameBorder）を別に敷くので、描き出しでは同じ物を足して並べる。
         let items = List.append(View.frame(ctx, res, w), View.frameBorder(res#theme));
-        let surfaces = Render.shaderSurfaces(items);
-        let (drawables, polygons) = Render.drawWith(texInfo, Render.withoutShaders(items));
-        HeadlessRender.renderPngWith(cfg, drawables, polygons, surfaces, name);
+        HeadlessRender.renderPngSoft(cfg, Render.softSceneOf(texInfo, items), name);
         App.Headless.writeShotRecord(cfg#outDir, name, Some(E2e.fingerprint(res, w)));
         let path = "${cfg#outDir}/${name}.png";
         println("rendered: ${path}");

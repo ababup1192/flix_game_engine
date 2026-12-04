@@ -293,7 +293,7 @@ mod SceneRender {
         let items = App.composeScene(None, 1.0, cfg#design, { world = View.frame(ctx, res, w), hud = View.hud(ctx, res, w) });
         let (drawables, polygons) = Render.draw(Render.withoutShaders(items));
         HeadlessRender.renderPngFull(cfg, { passes = Nil, drawables = drawables, polygons = polygons, surfaces = Render.shaderSurfaces(items),
-                                            scenes = Nil, fonts = fonts, fontAntialias = Map.empty() }, name);
+                                            scenes = Nil, multiMeshCounts = Nil, fonts = fonts, fontAntialias = Map.empty() }, name);
         let path = "${cfg#outDir}/${name}.png";
         println("rendered: ${path}");
         path

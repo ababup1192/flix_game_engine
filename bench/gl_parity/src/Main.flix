@@ -101,7 +101,7 @@ mod ParityMain {
         let passSpecs = Render.passSpecsOf(softTexInfo, planOf(sc))#specs;
         let soft = Render.softSceneOf(softTexInfo, sc#items);
         { passes = passSpecs, drawables = soft#drawables, polygons = soft#polygons,
-          surfaces = soft#surfaces, scenes = soft#scenes, fonts = Map.empty(), fontAntialias = Map.empty() }
+          surfaces = soft#surfaces, scenes = soft#scenes, multiMeshCounts = soft#multiMeshCounts, fonts = Map.empty(), fontAntialias = Map.empty() }
 
     def softShoot(cfg: HeadlessRender.RenderConfig, sc: Scenes.Scene): Unit \ IO =
         match sc#via {

@@ -119,11 +119,11 @@
 - renderPassImage の「先に生成したターゲットも参照できる」版。`images` は既に生成した pass の
   `pub def renderPassImageWith(cfg: RenderConfig, images: Map[String, SoftRaster.PassImage], p: PassSpec, prev: Option[SoftRaster.PassImage]): SoftRaster.PassImage \ IO`
 - 1 枚の絵に要る物の全部。passes = 本編より先に描く pass（後の pass と本編は前の pass の名前を貼れる）、
-  `pub type alias Scene = { passes = List[PassSpec], drawables = List[GameEngine.Drawable], polygons = List[GameEngine.PolygonRenderCmd], surfaces = List[SoftRaster.SurfaceCmd], scenes = List[Scene3d.RenderCmd], fonts = Map[String, SoftRaster.FontEntry], fontAntialias = SoftRaster.FontAntialias }`
+  `pub type alias Scene = { passes = List[PassSpec], drawables = List[GameEngine.Drawable], polygons = List[GameEngine.PolygonRenderCmd], surfaces = List[SoftRaster.SurfaceCmd], scenes = List[Scene3d.RenderCmd], fonts = Map[String, SoftRaster.FontEntry], fontAntialias = SoftRaster.FontAntialias, multiMeshCounts = List[Int32] }`
 - pass・ShaderDoc の面・追加フォントを一緒に使って 1 枚の PNG に生成する（他の renderPng* はどれもこれの一部）。
   `pub def renderPngFull(cfg: RenderConfig, scene: Scene, name: String): Unit \ IO`
 - CPU で描く 1 枚に要る物（engine_world の Render.softSceneOf が同じ形のレコードを返す）。
-  `pub type alias SoftScene = { drawables = List[GameEngine.Drawable], polygons = List[GameEngine.PolygonRenderCmd], surfaces = List[SoftRaster.SurfaceCmd], scenes = List[Scene3d.RenderCmd] }`
+  `pub type alias SoftScene = { drawables = List[GameEngine.Drawable], polygons = List[GameEngine.PolygonRenderCmd], surfaces = List[SoftRaster.SurfaceCmd], scenes = List[Scene3d.RenderCmd], multiMeshCounts = List[Int32] }`
 - SoftScene を 1 枚の PNG に生成する（3D のゲームはこれを 1 回呼べば済む）。知らせと値段の記録は renderPngFull と同じ。
   `pub def renderPngSoft(cfg: RenderConfig, soft: SoftScene, name: String): Unit \ IO`
 - renderPngFull と同じ塗り（pass を先に描いて混ぜる・字の縁は本ごと）で 1 枚描いた画像を返す

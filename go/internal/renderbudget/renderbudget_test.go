@@ -68,6 +68,7 @@ func TestOverDefaultCapFails(t *testing.T) {
 	want := "reference-check NG: 絵の値段\n" +
 		"  town: 動的 2400 個 ≥ 上限 2000 個（既定）\n" +
 		"  盤や群れを毎フレーム組んでいないか確かめてください（逆引き: make module Q=毎フレーム）。\n" +
+		"  MultiMesh2d の群れを描いているなら、softSceneOf → renderPngSoft で描くと群れ 1 つを 1 個と数えます（タプルの道の renderPng は 1 匹ずつ数えます）。\n" +
 		"  make reference-update BUDGET=accept が更新するのは基準 reference/ITEMS.tsv だけで、場面の上限（既定 2000 個）は変わりません。\n" +
 		"  上限を超える場面は、reference/ITEMS.caps.tsv に 1 行足して上げます（タブ区切り・note 必須。書いたら make reference-check）。\n" +
 		"    <場面名><TAB>cap=<上限の個数><TAB>note=<上げる理由>\n"
@@ -393,5 +394,41 @@ func TestDefaultRootIsCurrentDirectory(t *testing.T) {
 	}
 	if code != 1 || !strings.Contains(errOut.String(), "town: 動的 3000 個") {
 		t.Errorf("カレントを根にしていない: %d %q", code, errOut.String())
+	}
+}
+
+// measure と基準の書き出し（BaselineOf）は同じ動的の数を返す。
+func TestMeasureAndBaselineAgreeOnDynamic(t *testing.T) {
+	root := fixture(t, map[string]string{
+		"build/shots/town.items.tsv":  "scene=town\ttotal=120\n",
+		"build/shots/town.static.tsv": "static=20\n",
+	})
+	shots := filepath.Join(root, "build", "shots")
+	got := measure(shots, []string{"town"})["town"]
+	dynamic, static, ok := BaselineOf(shots, "town")
+	if !ok || !got.hasDynamic || got.dynamic != dynamic || dynamic != 100 || static != 20 {
+		t.Errorf("measure=%+v baseline=(%d,%d,%v)", got, dynamic, static, ok)
+	}
+}
+
+// multimesh= の欄は読み飛ばし、total だけを見る。
+func TestMultimeshFieldIsSkipped(t *testing.T) {
+	root := fixture(t, map[string]string{
+		"build/shots/town.items.tsv": "total=40\tmultimesh=900/3\n",
+	})
+	dynamic, _, ok := BaselineOf(filepath.Join(root, "build", "shots"), "town")
+	if !ok || dynamic != 40 {
+		t.Errorf("dynamic=%d ok=%v", dynamic, ok)
+	}
+}
+
+// 静的層の申告が総数を超える場面は、基準へ負の数を書かず行ごと飛ばす（門は measure が赤にする）。
+func TestBaselineSkipsStaticOverTotal(t *testing.T) {
+	root := fixture(t, map[string]string{
+		"build/shots/town.items.tsv":  "total=50\n",
+		"build/shots/town.static.tsv": "static=80\n",
+	})
+	if _, _, ok := BaselineOf(filepath.Join(root, "build", "shots"), "town"); ok {
+		t.Error("static > total の場面が基準に載る")
 	}
 }

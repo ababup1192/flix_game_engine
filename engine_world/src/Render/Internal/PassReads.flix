@@ -17,6 +17,7 @@ pub mod Render.Internal.PassReads {
                 case Render.Item.Poly(pl)    => Option.toList(Option.map(t -> t#name, pl#texture))
                 case Render.Item.Shader(sh)  => Render.Internal.SpecFacts.factsOf(facts, sh#spec)#texNames
                 case Render.Item.Scene3d(sc) => sc#billboards |> List.map(b -> Scene3d.billboardFieldsOf(b)#texture)
+                case Render.Item.MultiMesh2d(g) => Render.Internal.MultiMeshItem.textureOf(g) :: Nil
                 case _                       => Nil
             }
         }) |> List.distinct
@@ -34,6 +35,7 @@ pub mod Render.Internal.PassReads {
             case Render.Item.Sprite(sp)  => Render.Item.Sprite({ texture = f(sp#texture) | sp })
             case Render.Item.Poly(pl)    => Render.Item.Poly({ texture = Option.map(t -> { name = f(t#name) | t }, pl#texture) | pl })
             case Render.Item.Shader(sh)  => Render.Item.Shader({ spec = renameSpec(sh#spec) | sh })
+            case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d(Render.Internal.MultiMeshItem.withTexture(f(Render.Internal.MultiMeshItem.textureOf(g)), g))
             // WhyNot: 名前の変わらない場面のビルボードの列を写し直さない — 毎コマ板の数だけ列を作り、同じ場面の奥行きの書き出しと
             //   色の場面の列が別の参照になる（3D の描き手が参照で同じ場面と見る所が外れる）。
             case Render.Item.Scene3d(sc) =>

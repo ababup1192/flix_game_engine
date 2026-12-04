@@ -125,5 +125,5 @@ mod SceneRender {
         };
         let soft = Render.softSceneOf(MapView.textureInfoOf, List.append(frame, View.hud(ctx, res, w)));
         { passes = passes, drawables = soft#drawables, polygons = soft#polygons, surfaces = soft#surfaces,
-          scenes = soft#scenes, fonts = Map.empty(), fontAntialias = Map.empty() }
+          scenes = soft#scenes, multiMeshCounts = soft#multiMeshCounts, fonts = Map.empty(), fontAntialias = Map.empty() }
 }

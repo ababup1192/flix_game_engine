@@ -1089,6 +1089,23 @@
 - 読んだバイトから作る（BackgroundLoad.Group の decode など。path は鍵を作るのと Err に付けるのに使う）。
   `pub def decode(loader: Loader, path: String, bytes: Vector[Int8]): Result[String, Model3d] \ IO`
 
+## MultiMesh2d — `engine/src/render2d/MultiMesh2d.flix`
+- 中身（engine_world 専用。ゲームは build・withRotations・withScales・withColors で作る）。
+  `pub type alias MultiMesh2dFields = { texture = String, sourceRect = Option[Rect2.Rect2], xs = Vector[Float64], ys = Vector[Float64], rotations = Vector[Float64], scales = Vector[Float64], colors = Option[Vector[Float64]], positionBounds = Option[Rect2.Rect2], maxScale = Float64 }`
+- `pub type alias MultiMesh2d = MultiMesh2dData`
+- texture の sourceRect（None は絵の全体）を、xs・ys の位置に 1 匹ずつ置く。位置の境界もここで出す。
+  `pub def build(texture: String, sourceRect: Option[Rect2.Rect2], xs: Vector[Float64], ys: Vector[Float64]): MultiMesh2d`
+- 列 v の i 番目（列が短ければ fallback）。
+  `pub def valueAt(v: Vector[Float64], i: Int32, fallback: Float64): Float64`
+- 1 匹ずつの回転（1 周 = 1.0・時計回りが正）。短ければ足りない匹は 0。
+  `pub def withRotations(turns: Vector[Float64], mm: MultiMesh2d): MultiMesh2d`
+- 1 匹ずつの大きさ（縦横同じ・絵の切り出しに掛ける倍率）。短ければ足りない匹は 1.0。
+  `pub def withScales(scales: Vector[Float64], mm: MultiMesh2d): MultiMesh2d`
+- i 匹目の色を colorOf(i) にする（sRGB。絵に掛ける。Sprite の tint と同じ意味）。
+  `pub def withColors(colorOf: Int32 -> Color, mm: MultiMesh2d): MultiMesh2d`
+- 中身を読む（engine_world 専用）。
+  `pub def fieldsOf(mm: MultiMesh2d): MultiMesh2dFields`
+
 ## MultiMesh3d — `engine/src/scene3d/MultiMesh3d.flix`
 - 中身（描き手と engine_tools 専用。ゲームは build・withColors・withMaterial で作る）。
   `pub type alias MultiMeshFields = { mesh = Mesh3d.Mesh3d, transforms = Vector[Float64], colors = Option[Vector[Float64]], material = Option[Scene3d.Material3d], blendRequested = Bool, bounds = Option[Mesh3d.Bounds] }`

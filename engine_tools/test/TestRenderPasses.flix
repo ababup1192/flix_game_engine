@@ -248,7 +248,7 @@ mod TestRenderPasses {
                             emptyPass(RenderTarget.LoadOp.Clear({ r = 1.0, g = 1.0, b = 1.0 })));
         HeadlessRender.renderPngFull({ background = { r = 1.0, g = 0.0, b = 0.0 } | c },
             { passes = p :: Nil, drawables = drawable("paper") :: Nil, polygons = Nil, surfaces = Nil, scenes = Nil,
-              fonts = Map.empty(), fontAntialias = Map.empty() }, "history");
+              fonts = Map.empty(), fontAntialias = Map.empty(), multiMeshCounts = Nil }, "history");
         Assert.assertEq(expected = (255, 0, 0, 0), readPixel("build/test/renderpasses_history/history.png", 1, 1))
 
     /// 自分の history を絵つきの多角形だけで貼る pass にも、history の画像（全画素透明の 1 枚）が渡る。
@@ -289,7 +289,7 @@ mod TestRenderPasses {
         let c = { outDir = "build/test/renderpasses_half" | cfg(1) };
         HeadlessRender.renderPngFull({ background = { r = 1.0, g = 0.0, b = 0.0 } | c },
             { passes = halfPass() :: Nil, drawables = drawable("paper") :: Nil, polygons = Nil, surfaces = Nil, scenes = Nil,
-              fonts = Map.empty(), fontAntialias = Map.empty() }, "half");
+              fonts = Map.empty(), fontAntialias = Map.empty(), multiMeshCounts = Nil }, "half");
         let at = x -> readPixel("build/test/renderpasses_half/half.png", x, 1);
         Assert.assertEq(expected = (255, 0, 0, 0) :: (255, 0, 0, 0) :: (255, 255, 255, 255) :: (255, 255, 255, 255) :: Nil,
                         at(0) :: at(1) :: at(2) :: at(3) :: Nil)

@@ -36,7 +36,7 @@ mod TestHeadlessRenderFull {
     def bytesOf(path: String): List[Int8] \ IO = Files.readAllBytes(new File(path).toPath()) |> Array.toList
 
     def scene(fonts: Map[String, SoftRaster.FontEntry], drawables: List[GameEngine.Drawable]): HeadlessRender.Scene =
-        { passes = Nil, drawables = drawables, polygons = Nil, surfaces = surface() :: Nil, scenes = Nil, fonts = fonts, fontAntialias = Map.empty() }
+        { passes = Nil, drawables = drawables, polygons = Nil, surfaces = surface() :: Nil, scenes = Nil, fonts = fonts, fontAntialias = Map.empty(), multiMeshCounts = Nil }
 
     /// 面と追加フォントを一緒に渡した絵は、SoftRaster.renderFull に同じ物を直に渡した絵とバイトまで同じ。
     @Test
@@ -66,7 +66,7 @@ mod TestHeadlessRenderFull {
         let fonts = Map#{ "font_alt" => { ttf = uiTtf(), atlas = atlas } };
         let antialias = perFont |> Option.map(smooth -> Map#{ "font_alt" => smooth }) |> Option.getWithDefault(Map.empty());
         HeadlessRender.renderPngFull({ textAntialias = whole | cfg() },
-            { passes = Nil, drawables = drawables, polygons = Nil, surfaces = Nil, scenes = Nil, fonts = fonts, fontAntialias = antialias }, name);
+            { passes = Nil, drawables = drawables, polygons = Nil, surfaces = Nil, scenes = Nil, fonts = fonts, fontAntialias = antialias, multiMeshCounts = Nil }, name);
         bytesOf("${outDir()}/${name}.png")
 
     /// 絵全体はならす設定のまま表で本を false にした字は、絵全体で切った字とバイトまで同じ（逆も同じ）。
@@ -91,4 +91,55 @@ mod TestHeadlessRenderFull {
         discard textOnly(true, None, "manyColors");
         Assert.assertEq(expected = (2, true),
             (distinctColors("${outDir()}/twoColors.png"), distinctColors("${outDir()}/manyColors.png") > 2))
+
+    // ── 絵の値段: 群れ（MultiMesh2d）は 1 つを 1 個と数える ──
+
+    /// 赤い箱の Drawable（群れの 1 匹の代わりに数える物）。
+    def redBox(): GameEngine.Drawable =
+        DrawCmd.fromParts("", { x = 0.0, y = 0.0 }, { x = 4.0, y = 4.0 }, 0.0, { r = 1.0, g = 0.0, b = 0.0 }, 1.0, false,
+                          { x = 0.0, y = 0.0 }, { x = 1.0, y = 1.0 }, 0, Some(DrawCmd.defaultStyle({ r = 1.0, g = 0.0, b = 0.0 })), None,
+                          DrawCmd.BlendMode.Normal, Nil)
+
+    def drawnBoxes(n: Int32, counts: List[Int32]): HeadlessRender.Scene =
+        { passes = Nil, drawables = List.repeat(n, redBox()), polygons = Nil, surfaces = Nil, scenes = Nil,
+          fonts = Map.empty(), fontAntialias = Map.empty(), multiMeshCounts = counts }
+
+    /// 値段の記録は PNG より先に書かれるので、出力先のフォルダを先に作っておく。
+    def statsCfg(): HeadlessRender.RenderConfig \ IO =
+        discard Files.createDirectories(new File(outDir()).toPath());
+        cfg()
+
+    def statsOf(name: String): String \ IO = Files.readString(new File("${outDir()}/${name}.items.tsv").toPath())
+
+    /// 10 個の Drawable のうち群れが 4 匹と 3 匹なら、数は 10 − 7 + 2 = 5。
+    @Test
+    def testBudgetCountsEachGroupOnce(): Unit \ IO + Assert =
+        HeadlessRender.renderPngFull(statsCfg(), drawnBoxes(10, 4 :: 3 :: Nil), "groups");
+        Assert.assertEq(expected = "total=5\tpasses=0\tsurfaces=0\tmultimesh=7/2\n", statsOf("groups"))
+
+    /// 群れの無い絵の数は今まで通り Drawable の数。
+    @Test
+    def testBudgetWithoutGroupsCountsDrawables(): Unit \ IO + Assert =
+        HeadlessRender.renderPngFull(statsCfg(), drawnBoxes(10, Nil), "plain");
+        Assert.assertEq(expected = "total=10\tpasses=0\tsurfaces=0\tmultimesh=0/0\n", statsOf("plain"))
+
+    /// 匹の数の和が Drawable の数を超える申告は引かない（数が減って門をすり抜けないように）。
+    @Test
+    def testBudgetIgnoresMoreMembersThanDrawables(): Unit \ IO + Assert =
+        HeadlessRender.renderPngFull(statsCfg(), drawnBoxes(3, 5 :: Nil), "over");
+        Assert.assertEq(expected = "total=3\tpasses=0\tsurfaces=0\tmultimesh=0/1\n", statsOf("over"))
+
+    /// シルエットは z の窓で Drawable を捨てるので、群れの匹の数を引かない（total は残った Drawable の数のまま）。
+    @Test
+    def testSilhouettePngSoftDoesNotSubtractGroups(): Unit \ IO + Assert =
+        let soft = { drawables = List.repeat(2, redBox()), polygons = Nil, surfaces = Nil, scenes = Nil, multiMeshCounts = 2 :: Nil };
+        HeadlessRender.silhouettePngSoft(statsCfg(), HeadlessRender.SilhouetteScope.All, soft, "silhouette");
+        Assert.assertEq(expected = "total=2\tpasses=0\tsurfaces=0\tmultimesh=0/0\n", statsOf("silhouette"))
+
+    /// renderPngSoft は SoftScene の欄をそのまま引く。
+    @Test
+    def testRenderPngSoftPassesTheCounts(): Unit \ IO + Assert =
+        let soft = { drawables = List.repeat(6, redBox()), polygons = Nil, surfaces = Nil, scenes = Nil, multiMeshCounts = 6 :: Nil };
+        HeadlessRender.renderPngSoft(statsCfg(), soft, "soft");
+        Assert.assertEq(expected = "total=1\tpasses=0\tsurfaces=0\tmultimesh=6/1\n", statsOf("soft"))
 }

@@ -13,11 +13,10 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 
+	"github.com/ababup1192/flix_game_engine/go/internal/renderbudget"
 	"github.com/ababup1192/flix_game_engine/go/internal/shotsdir"
 )
 
@@ -208,11 +207,6 @@ func Check(dir string, d Deps) int {
 	return 0
 }
 
-var (
-	totalRe  = regexp.MustCompile(`total=([0-9]*)`)
-	staticRe = regexp.MustCompile(`static=([0-9]*)`)
-)
-
 // Update はいまの描き出しの *.png を reference/ に写し、SHA256SUMS.txt と絵の値段の基準 ITEMS.tsv を作り直す。
 func Update(dir string, acceptBudget bool, d Deps) int {
 	shots := shotsdir.PickAndNote(dir, d.Err)
@@ -276,28 +270,11 @@ func buildItems(dir, shots string, names []string) string {
 	var b strings.Builder
 	for _, n := range names {
 		base := strings.TrimSuffix(n, ".png")
-		total, ok := firstNumber(filepath.Join(dir, shots, base+".items.tsv"), totalRe)
+		dynamic, static, ok := renderbudget.BaselineOf(filepath.Join(dir, shots), base)
 		if !ok {
 			continue
 		}
-		static, sok := firstNumber(filepath.Join(dir, shots, base+".static.tsv"), staticRe)
-		if !sok {
-			static = 0
-		}
-		fmt.Fprintf(&b, "%s\tdynamic=%d\tstatic=%d\n", base, total-static, static)
+		fmt.Fprintf(&b, "%s\tdynamic=%d\tstatic=%d\n", base, dynamic, static)
 	}
 	return b.String()
-}
-
-func firstNumber(path string, re *regexp.Regexp) (int, bool) {
-	body, err := os.ReadFile(path)
-	if err != nil {
-		return 0, false
-	}
-	m := re.FindSubmatch(body)
-	if m == nil {
-		return 0, true
-	}
-	n, _ := strconv.Atoi(string(m[1]))
-	return n, true
 }

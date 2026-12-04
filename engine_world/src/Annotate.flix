@@ -276,6 +276,7 @@ pub mod Annotate {
                 let name = Ray3d.nearestInstance(ray, sc#camera#far, Scene3d.instancesOf(sc))
                     |> Option.map(match (i, _) -> Scene3d.nameOf(i)) |> Option.getWithDefault("");
                 { name = name | hit }
+            case Render.Item.MultiMesh2d(_) => hit
             case _ => hit
         }
 
@@ -309,6 +310,16 @@ pub mod Annotate {
                 { position = pos, size = s#rect#size }
             case Render.Item.Scene3d(sc) =>
                 { position = pos, size = sc#size }
+            case Render.Item.MultiMesh2d(g) =>
+                // 絵 1 枚の大きさは Sprite と同じ決まり（切り出しの大きさ・無ければ絵の寸法・引けなければ 0）。
+                let base = match MultiMesh2d.fieldsOf(g#mesh)#sourceRect {
+                    case Some(r) => r#size
+                    case None    => match sizeOf(Render.Internal.MultiMeshItem.textureOf(g)) {
+                        case Some(info) => { x = info#width, y = info#height }
+                        case None       => Vec2.zero()
+                    }
+                };
+                Render.Internal.MultiMeshItem.aabb(pos, base, g)
             case Render.Item.Clipped(c) =>
                 // clip 矩形の外は描かれないので、外形も clip 矩形と交差させる — 完全に切り取られて
                 // 見えない物が注釈やヒット一覧に載る嘘を作らない(交差が空なら負サイズ)。
@@ -381,6 +392,10 @@ pub mod Annotate {
                 { kind = "shader", name = s#spec#name, position = pos, zIndex = s#zIndex, aabb = aabb }
             case Render.Item.Scene3d(sc) =>
                 { kind = "scene3d", name = "", position = pos, zIndex = sc#zIndex, aabb = aabb }
+            case Render.Item.MultiMesh2d(g) =>
+                // 囲んだ矩形が群れのどこに当たっても 1 件。名前の数で群れと分かる。
+                { kind = "multimesh2d", name = "${Render.Internal.MultiMeshItem.textureOf(g)} ×${Render.Internal.MultiMeshItem.countOf(g)}",
+                  position = pos, zIndex = g#zIndex, aabb = aabb }
             case Render.Item.Clipped(c) =>
                 // Hit の種類・名前・z は clip 矩形ではなく中身のもの。
                 hitOf({ at = pos, item = c#inner }, aabb)

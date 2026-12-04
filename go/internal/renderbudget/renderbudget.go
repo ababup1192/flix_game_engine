@@ -241,31 +241,70 @@ type stat struct {
 	reason     string
 }
 
+// counts は 1 場面の記録（<名前>.items.tsv と <名前>.static.tsv）から読んだ数。
+// items.tsv の multimesh=<匹>/<群れ> は見るだけの欄で、式には使わない
+// （引き算は engine 側が済ませた total に入っている）。
+type counts struct {
+	total, static int64
+	hasItems      bool
+	hasStatic     bool
+}
+
+func readCounts(shots, name string) counts {
+	items := readKV(filepath.Join(shots, name+".items.tsv"))
+	staticKV := readKV(filepath.Join(shots, name+".static.tsv"))
+	c := counts{hasItems: items.ok, hasStatic: staticKV.truthy()}
+	if items.ok {
+		c.total = asInt(items.fields, "total", 0)
+	}
+	if c.hasStatic {
+		c.static = asInt(staticKV.fields, "static", 0)
+	}
+	return c
+}
+
+// dynamic は動的層の数（total − static）。静的層の申告が総数を超えていれば ok=false。
+func (c counts) dynamic() (int64, bool) {
+	if c.static > c.total {
+		return 0, false
+	}
+	return c.total - c.static, true
+}
+
+// BaselineOf は基準 ITEMS.tsv に書く 1 場面の (動的, 静的)。記録が無い・静的が総数を超える場面は ok=false。
+// WhyNot: reference 側に式を持たせない — 門（measure）と基準で引き算が食い違うと、門が通る数を基準が書けなくなる。
+func BaselineOf(shots, name string) (dynamic, static int64, ok bool) {
+	c := readCounts(shots, name)
+	if !c.hasItems {
+		return 0, 0, false
+	}
+	d, fine := c.dynamic()
+	if !fine {
+		return 0, 0, false
+	}
+	return d, c.static, true
+}
+
 func measure(shots string, names []string) map[string]stat {
 	out := map[string]stat{}
 	for _, name := range names {
-		items := readKV(filepath.Join(shots, name+".items.tsv"))
-		staticKV := readKV(filepath.Join(shots, name+".static.tsv"))
-		var static int64
-		if staticKV.truthy() {
-			static = asInt(staticKV.fields, "static", 0)
-		}
-		if !items.ok {
+		c := readCounts(shots, name)
+		if !c.hasItems {
 			// 古い engine で生成した描き出し。黙らせないが、落としもしない。
 			reason := ""
-			if staticKV.truthy() {
+			if c.hasStatic {
 				reason = "静的層の申告だけがあり計測がありません（残骸か呼び順の誤り）"
 			}
 			out[name] = stat{0, false, false, reason}
 			continue
 		}
-		total := asInt(items.fields, "total", 0)
-		if static > total {
+		d, fine := c.dynamic()
+		if !fine {
 			out[name] = stat{0, false, true,
-				fmt.Sprintf("静的層の申告 %d が総数 %d を超えています", static, total)}
+				fmt.Sprintf("静的層の申告 %d が総数 %d を超えています", c.static, c.total)}
 			continue
 		}
-		out[name] = stat{total - static, true, true, ""}
+		out[name] = stat{d, true, true, ""}
 	}
 	return out
 }
