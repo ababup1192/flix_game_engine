@@ -658,6 +658,32 @@ pub mod DrawCmd {
         params = List[Float64]
     }
 
+    /// MultiMesh2d の群れ 1 つぶんの描画依頼（Platform.Draw2d.drawMultiMesh2d に渡す）。ゲームは書かない（App の描く道が作る）。
+    /// 群れを 1 匹ずつの Drawable に広げず、列（mesh）のまま描き手へ渡して instance の列へ直に詰めさせるための形。
+    /// mesh = 1 匹ずつの位置・回転・大きさ・色の列（MultiMesh2d.fieldsOf で読む）・texture = 絵の名前（mesh の texture と同じ。
+    /// 絵の名前を拾う所が mesh を開かずに済むよう別に持つ）・uvOffset / uvScale = 切り出しの UV（切り出し無しは 0,0 / 1,1）・
+    /// regionSize = 切り出した矩形の大きさ（切り出し無しは None）・textureSize = engine_world が引いた絵の寸法（引けなければ None。
+    /// 1 匹の大きさ = 大きさ × regionSize / textureSize を作るのに使い、画面に出す幅は描き手が registry の寸法で作る）。
+    /// tint = Some なら全員その色（None なら mesh の colors・足りなければ白）・alpha・blend・zIndex は群れ全体の値・
+    /// position = 群れの置き場所・scale = 群れの大きさ・rotation = 群れの回転（turns。1 周 = 1.0・時計回りが正）・
+    /// clip = スクリーン空間の切り抜き矩形（Drawable の clip と同じ）。
+    pub type alias MultiMesh2dRenderCmd = {
+        mesh = MultiMesh2d.MultiMesh2d,
+        texture = String,
+        uvOffset = Vec2.Vec2,
+        uvScale = Vec2.Vec2,
+        regionSize = Option[Vec2.Vec2],
+        textureSize = Option[Vec2.Vec2],
+        tint = Option[Color],
+        alpha = Float64,
+        blend = BlendMode,
+        zIndex = Int32,
+        position = Vec2.Vec2,
+        scale = Float64,
+        rotation = Float64,
+        clip = Option[Rect2.Rect2]
+    }
+
     /// grad つき多角形を「色つき頂点の三角形列」に展開する。GL と SoftRaster が同じ
     /// 割り方・同じ補間の入力を見るための共通式で、grad = None なら空を返す
     /// （単色は従来の耳切り経路のまま — 絵を 1 バイトも変えないため）。

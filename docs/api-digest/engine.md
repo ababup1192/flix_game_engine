@@ -493,6 +493,8 @@
   `pub def polygonTriangles(p: PolygonRenderCmd): List[(Vec2.Vec2, Vec2.Vec2, Vec2.Vec2)]`
 - 宣言シェーダーの面 1 枚ぶんの描画依頼（Platform.Draw2d.drawSurface に渡す）。
   `pub type alias SurfaceRenderCmd = { program = GpuHandle.ShaderProgram, texReads = List[(String, ShaderDoc.FilterMode)], rect = Rect2.Rect2, mask = List[List[Vec2.Vec2]], time = Float64, zIndex = Int32, blend = BlendMode, alpha = Float64, params = List[Float64] }`
+- MultiMesh2d の群れ 1 つぶんの描画依頼（Platform.Draw2d.drawMultiMesh2d に渡す）。ゲームは書かない（App の描く道が作る）。
+  `pub type alias MultiMesh2dRenderCmd = { mesh = MultiMesh2d.MultiMesh2d, texture = String, uvOffset = Vec2.Vec2, uvScale = Vec2.Vec2, regionSize = Option[Vec2.Vec2], textureSize = Option[Vec2.Vec2], tint = Option[Color], alpha = Float64, blend = BlendMode, zIndex = Int32, position = Vec2.Vec2, scale = Float64, rotation = Float64, clip = Option[Rect2.Rect2] }`
 - grad つき多角形を「色つき頂点の三角形列」に展開する。GL と SoftRaster が同じ
   `pub def gradTriangles(p: PolygonRenderCmd): List[(GradVertex, GradVertex, GradVertex)]`
 - 静的多角形バッファのキャッシュキー。ゲームは「静的な中身を決める全入力」
@@ -1090,7 +1092,7 @@
   `pub def decode(loader: Loader, path: String, bytes: Vector[Int8]): Result[String, Model3d] \ IO`
 
 ## MultiMesh2d — `engine/src/render2d/MultiMesh2d.flix`
-- 中身（engine_world 専用。ゲームは build・withRotations・withScales・withColors で作る）。
+- 中身（engine_world と render_gl の描き手が読む。ゲームは fieldsOf を呼ばず、build・withRotations・withScales・withColors で作る）。
   `pub type alias MultiMesh2dFields = { texture = String, sourceRect = Option[Rect2.Rect2], xs = Vector[Float64], ys = Vector[Float64], rotations = Vector[Float64], scales = Vector[Float64], colors = Option[Vector[Float64]], positionBounds = Option[Rect2.Rect2], maxScale = Float64 }`
 - `pub type alias MultiMesh2d = MultiMesh2dData`
 - texture の sourceRect（None は絵の全体）を、xs・ys の位置に 1 匹ずつ置く。位置の境界もここで出す。
@@ -1103,7 +1105,7 @@
   `pub def withScales(scales: Vector[Float64], mm: MultiMesh2d): MultiMesh2d`
 - i 匹目の色を colorOf(i) にする（sRGB。絵に掛ける。Sprite の tint と同じ意味）。
   `pub def withColors(colorOf: Int32 -> Color, mm: MultiMesh2d): MultiMesh2d`
-- 中身を読む（engine_world 専用）。
+- 中身を読む（engine_world と render_gl の描き手が読む。ゲームは呼ばない）。
   `pub def fieldsOf(mm: MultiMesh2d): MultiMesh2dFields`
 
 ## MultiMesh3d — `engine/src/scene3d/MultiMesh3d.flix`
@@ -1263,6 +1265,8 @@
   `pub eff Draw2d { def renderCommands(sprites: List[GameEngine.Drawable], tileMaps: List[GameEngine.TileMapRenderCmd], polygons: List[GameEngine.PolygonRenderCmd], staticLayers: List[GameEngine.StaticLayerCmd]): Unit }`
 - 宣言シェーダーの面 1 枚を、次の renderCommands の列へ積む。
   `pub eff Draw2d { def drawSurface(cmd: DrawCmd.SurfaceRenderCmd): Unit }`
+- MultiMesh2d の群れ 1 つを、次の renderCommands の列へ積む（drawSurface と同じ「次の列へ積む」。描くのは renderCommands）。
+  `pub eff Draw2d { def drawMultiMesh2d(cmd: DrawCmd.MultiMesh2dRenderCmd): Unit }`
 - 次の画面への renderCommands で、design の外の余り（レターボックス・ピラーボックス）を、texture（Pass の名前。design の大きさに描いた絵）を
   `pub eff Draw2d { def fillLetterbox(texture: String): Unit }`
 - 3D の場面を出す口。

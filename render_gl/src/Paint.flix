@@ -24,6 +24,7 @@ mod RenderPaint {
         polygons = List[GameEngine.PolygonRenderCmd],
         staticLayers = List[GameEngine.StaticLayerCmd],
         surfaces = List[DrawCmd.SurfaceRenderCmd],
+        multiMeshes = List[DrawCmd.MultiMesh2dRenderCmd],
         scenes = List[Scene3d.RenderCmd],
         // design の外（レターボックス・ピラーボックス）へ広げて塗る絵の名前（Platform.Draw2d.fillLetterbox。無ければ余りは黒）。
         letterbox = Option[String]
@@ -145,7 +146,7 @@ mod RenderPaint {
 
     /// 空のコマ。
     pub def emptyFrame(): Frame =
-        { sprites = Nil, tileMaps = Nil, polygons = Nil, staticLayers = Nil, surfaces = Nil, scenes = Nil, letterbox = None }
+        { sprites = Nil, tileMaps = Nil, polygons = Nil, staticLayers = Nil, surfaces = Nil, multiMeshes = Nil, scenes = Nil, letterbox = None }
 
     /// GL の資源を作り、空の登録簿で塗りのコアを始める。GL の文脈が今の糸に付いていること。
     /// design = 描く座標の寸（ゲームの designWidth × designHeight）、clearColor = design の中の地の色、
@@ -271,7 +272,7 @@ mod RenderPaint {
           instBuf = parts#instBuf, polyBuf = parts#polyBuf,
           tileUniforms = parts#tileUniforms,
           instMultiplyBlend = parts#instMultiplyBlend,
-          surfaces = Nil, drawSurface = drawSurface,
+          surfaces = Nil, multiMeshes = Nil, drawSurface = drawSurface,
           scenes = Scene3dRenderer.noScenes(),
           targetClear = None, targetNames = Set.empty(),
           texWarnLog = missingTextureRef,
@@ -477,7 +478,7 @@ mod RenderPaint {
                 let letterbox = Array.get(0, pendingLetterboxHolder);
                 Array.put(None, 0, pendingLetterboxHolder);
                 let frame = { sprites = sprites, tileMaps = tileMaps, polygons = polygons,
-                              staticLayers = staticLayers, surfaces = surfaces, scenes = takeScenes(paint), letterbox = letterbox };
+                              staticLayers = staticLayers, surfaces = surfaces, multiMeshes = Nil, scenes = takeScenes(paint), letterbox = letterbox };
                 Array.put(frame, 0, lastFrameHolder);
                 // 進めるのはここ 1 箇所だけ。上のレンダーターゲットへの分岐でも進めると、
                 // Pass を N 枚描くゲームでは絵 1 枚あたり N+1 回進み、「現世代 = いま描いて

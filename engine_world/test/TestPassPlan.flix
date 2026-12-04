@@ -186,6 +186,7 @@ mod TestPassPlan {
         } with handler Platform.Draw2d {
             def renderCommands(_sprites, _tileMaps, _polygons, _staticLayers, k) = k(())
             def drawSurface(_cmd, k) = k(())
+            def drawMultiMesh2d(_cmd, k) = k(())
             def fillLetterbox(_texture, k) = k(())
         } with handler Platform.Draw3d {
             def drawScene3d(_cmd, k) = k(())

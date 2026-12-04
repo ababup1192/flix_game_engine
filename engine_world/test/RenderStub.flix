@@ -80,6 +80,7 @@ mod RenderStub {
                 k(())
             }
             def drawSurface(_cmd, k) = k(())
+            def drawMultiMesh2d(_cmd, k) = k(())
             def fillLetterbox(texture, k) = { note(RenderOp.Letterbox(texture)); k(()) }
         } with handler Platform.Draw3d {
             def drawScene3d(cmd, k) = { note(RenderOp.Draw3d(List.map(nameOf, cmd#scene#groups))); k(()) }

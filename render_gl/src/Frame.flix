@@ -98,12 +98,14 @@ mod RenderFrame {
     /// 鍵と中身の組も 1 個ずつ作ることになるため（数千個の画面ではその作り直しが
     /// フレーム時間に出る）。幅と個数はスロットを作る前に一度だけ数え、
     /// 数える場所は組でなくスロット 3 つに置く（組は 1 個ごとに作り直しになる）。
-    pub def mergedByZ(tiles: List[RenderType.TileMapRenderCmd],
-                      sprites: List[RenderType.Drawable],
-                      polygons: List[RenderType.PolygonCmd],
-                       statics: List[RenderStatic.Range],
-                      surfaces: List[DrawCmd.SurfaceRenderCmd],
-                      scenes: Vector[Int32]): List[Merged] =
+    pub def mergedByZ(cols: { tiles = List[RenderType.TileMapRenderCmd],
+                              sprites = List[RenderType.Drawable],
+                              multiMeshes = List[DrawCmd.MultiMesh2dRenderCmd],
+                              polygons = List[RenderType.PolygonCmd],
+                              statics = List[RenderStatic.Range],
+                              surfaces = List[DrawCmd.SurfaceRenderCmd],
+                              sceneZs = Vector[Int32] }): List[Merged] =
+        let { tiles = tiles, sprites = sprites, polygons = polygons, statics = statics, surfaces = surfaces, sceneZs = scenes | _ } = cols;
         region rc {
             // 0 = 一番小さい z / 1 = 一番大きい z / 2 = 個数
             let tally: Array[Int32, rc] = Array#{2147483647, -2147483648, 0} @ rc;
@@ -308,6 +310,7 @@ mod RenderFrame {
         // 宣言シェーダー面の描画依頼列。sprites/polygons/静的レンジと同じ z 安定ソート列に
         // 第 4 の run 種として混ぜ、各面の zIndex の位置で描く（水を床の上・壁の下に置ける）。
         surfaces = List[DrawCmd.SurfaceRenderCmd],
+        multiMeshes = List[DrawCmd.MultiMesh2dRenderCmd],
         // 面の行 1 つの面を GL へ描くクロージャ（program の uniform location を知る塗りのコアが提供する。GlRows.RowDrawers#surface）。
         // stencil の始末と draw call の数えは GlRows が受け持つ。
         drawSurface = GlRows.SurfaceDrawer,
@@ -353,7 +356,6 @@ mod RenderFrame {
     def writeInstAt(data: FloatBuffer, slot: Int32, posX: Float64, posY: Float64,
                     sizeX: Float64, sizeY: Float64,
                     drawable: RenderType.Drawable, useTex: Bool, sdf: Bool): Unit \ IO =
-        let f32 = RenderUtil.f32;
         // 毎フレーム数千体が通る書き込みなので、要るフィールドは match で一度に受ける
         // （アクセサだと Vec2 / Color の作り直しが 1 体ごとに 3 個増える）。
         // sx / sy は正準名では Drawable の scale — この関数の寸法は引数 sizeX / sizeY を
@@ -362,6 +364,17 @@ mod RenderFrame {
                                       cr, cg, cb, a, _cen,
                                       uox, uoy, usx, usy, _z,
                                       style, _clip, _blend, _mask, sq) = drawable;
+        writeInstCore(data, slot, posX, posY, sizeX, sizeY, rot, cr, cg, cb, a, uox, uoy, usx, usy, sq, style, useTex, sdf)
+
+    /// writeInstAt の式の本体（Drawable をほどいた後のスカラーだけを受ける）。Drawable を作らない書き手（MultiMesh2d の群れ）も同じ式を通す。
+    // WhyNot: @DontInline — 1 匹ごとの書き手（writeMemberAt）へ式ごと展開されると、その def が JIT の上限（8,000 バイト）を越える。
+    @DontInline
+    def writeInstCore(data: FloatBuffer, slot: Int32, posX: Float64, posY: Float64,
+                      sizeX: Float64, sizeY: Float64, rot: Float64,
+                      cr: Float64, cg: Float64, cb: Float64, a: Float64,
+                      uox: Float64, uoy: Float64, usx: Float64, usy: Float64,
+                      sq: Float64, style: Option[DrawCmd.BoxStyle], useTex: Bool, sdf: Bool): Unit \ IO =
+        let f32 = RenderUtil.f32;
         let c = RenderUtil.cosF(rot);
         let s = RenderUtil.sinF(rot);
         let tx = posX + sizeX / 2.0 - c * sizeX / 2.0 + s * sizeY / 2.0;
@@ -611,6 +624,10 @@ mod RenderFrame {
                         x0: Int32, y0: Int32, x1: Int32, y1: Int32, blendC: Int32,
                         posX: Float64, posY: Float64, sizeX: Float64, sizeY: Float64,
                         drawable: RenderType.Drawable, useTex: Bool, sdf: Bool): Unit \ IO =
+        let DrawCmd.Drawable.Drawable(_tex, _px, _py, _sx, _sy, rot,
+                                      cr, cg, cb, a, _cen,
+                                      uox, uoy, usx, usy, _z,
+                                      style, _clip, _blend, _mask, sq) = drawable;
         let count = Array.get(7, st);
         let sameKey = count != 0
             and Array.get(0, st) == texId
@@ -619,12 +636,12 @@ mod RenderFrame {
             and (clipFlag == 0 or (Array.get(2, st) == x0 and Array.get(3, st) == y0
                                    and Array.get(4, st) == x1 and Array.get(5, st) == y1));
         if (sameKey) {
-            writeInstAt(list#instances, Array.get(runFirstSlot(), st) + count, posX, posY, sizeX, sizeY, drawable, useTex, sdf);
+            writeInstCore(list#instances, Array.get(runFirstSlot(), st) + count, posX, posY, sizeX, sizeY, rot, cr, cg, cb, a, uox, uoy, usx, usy, sq, style, useTex, sdf);
             Array.put(count + 1, 7, st)
         } else {
             closeSpriteRun(st, list);
             let first = nextInstanceOf(list);
-            writeInstAt(list#instances, first, posX, posY, sizeX, sizeY, drawable, useTex, sdf);
+            writeInstCore(list#instances, first, posX, posY, sizeX, sizeY, rot, cr, cg, cb, a, uox, uoy, usx, usy, sq, style, useTex, sdf);
             Array.put(first, runFirstSlot(), st);
             Array.put(texId, 0, st);
             Array.put(clipFlag, 1, st);
@@ -1047,7 +1064,8 @@ mod RenderFrame {
         // 同 z 内は入力順 = tiles → sprites → polygons → static → surfaces なので、
         // 「同 z ならタイル層が奥」が安定ソートの規約としてそのまま立つ
         // （タイル層を手前に出すには大きい zIndex）。
-        let sortedMerged = mergedByZ(args#tileMaps, args#sprites, args#polygons, args#staticRanges, args#surfaces, args#scenes#zIndexes);
+        let sortedMerged = mergedByZ({ tiles = args#tileMaps, sprites = args#sprites, multiMeshes = args#multiMeshes, polygons = args#polygons,
+                                      statics = args#staticRanges, surfaces = args#surfaces, sceneZs = args#scenes#zIndexes });
         // clip 矩形 → framebuffer 座標の整数 scissor 矩形 (x0, y0, x1, y1)（top-left 原点）。
         // record に Eq が無いので、run の分断キーはこの int 組で比較する（fb 画素への
         // 量子化を兼ね、1px 未満の差で run を無駄に割らない）。
