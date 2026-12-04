@@ -3,7 +3,7 @@
 
 mod TestTextureTable {
     import java.nio.ByteBuffer
-    use RenderPaint.Internal.TextureTable.{Tables, Uploads, ensureRadialBuiltins, ensureTexture, isRadialBuiltinName, isTextureRead, putRadialBuiltins, putTexture}
+    use RenderPaint.Internal.TextureTable.{Tables, Uploads, ensureRadialBuiltins, ensureTexture, isRadialBuiltinName, anyTextureName, putRadialBuiltins, textureNamesOf, putTexture}
     use RenderPaint.Internal.TextureTable.{opaqueRgbaOf, dropTexture}
 
     // ── 組み立て ──
@@ -143,7 +143,7 @@ mod TestTextureTable {
         Assert.assertEq(expected = (true, true, false),
             (isRadialBuiltinName(RadialBuiltin.lightName()), isRadialBuiltinName(RadialBuiltin.darkName()), isRadialBuiltinName("atlas")))
 
-    // ── isTextureRead ──
+    // ── anyTextureName・textureNamesOf ──
 
     def spriteOf(texture: String): DrawCmd.Drawable =
         DrawCmd.make({
@@ -160,17 +160,17 @@ mod TestTextureTable {
     /// スプライトの絵の名前が当たれば真。
     @Test
     def testTextureReadBySprite(): Unit \ Assert =
-        Assert.assertTrue(isTextureRead(isRadialBuiltinName, spriteOf("atlas") :: spriteOf(RadialBuiltin.darkName()) :: Nil, Nil))
+        Assert.assertTrue(anyTextureName(isRadialBuiltinName, { sprites = spriteOf("atlas") :: spriteOf(RadialBuiltin.darkName()) :: Nil, multiMeshes = Nil, surfaces = Nil }))
 
     /// 面の texReads の名前が当たれば真。
     @Test
     def testTextureReadBySurface(): Unit \ Assert =
-        Assert.assertTrue(isTextureRead(isRadialBuiltinName, Nil, surfaceReading(RadialBuiltin.lightName()) :: Nil))
+        Assert.assertTrue(anyTextureName(isRadialBuiltinName, { sprites = Nil, multiMeshes = Nil, surfaces = surfaceReading(RadialBuiltin.lightName()) :: Nil }))
 
     /// どれも当たらなければ偽。
     @Test
     def testTextureNotRead(): Unit \ Assert =
-        Assert.assertFalse(isTextureRead(isRadialBuiltinName, spriteOf("atlas") :: Nil, surfaceReading("noise") :: Nil))
+        Assert.assertFalse(anyTextureName(isRadialBuiltinName, { sprites = spriteOf("atlas") :: Nil, multiMeshes = Nil, surfaces = surfaceReading("noise") :: Nil }))
 
     /// 上げた時だけ診断へ知らせる（同じ key の 2 回目は知らせない）。
     @Test
@@ -192,4 +192,22 @@ mod TestTextureTable {
         List.forEachWithIndex((i, b) -> discard rgb.put(i, b), 1i8 :: 2i8 :: 3i8 :: 4i8 :: 5i8 :: 6i8 :: Nil);
         let rgba = opaqueRgbaOf(rgb, 2);
         Assert.assertEq(expected = 1i8 :: 2i8 :: 3i8 :: -1i8 :: 4i8 :: 5i8 :: 6i8 :: -1i8 :: Nil, List.map(i -> rgba.get(i), List.range(0, 8)))
+
+    def groupReading(texture: String): DrawCmd.MultiMesh2dRenderCmd =
+        { mesh = MultiMesh2d.build(texture, None, Vector.empty(), Vector.empty()), texture = texture, uvOffset = { x = 0.0, y = 0.0 },
+          uvScale = { x = 1.0, y = 1.0 }, regionSize = None, textureSize = None, tint = None, alpha = 1.0, blend = DrawCmd.BlendMode.Normal,
+          zIndex = 0, position = { x = 0.0, y = 0.0 }, scale = 1.0, rotation = 0.0, clip = None }
+
+    /// 群れだけが引く組み込みの絵でも真になる（sprites と surfaces だけを見ると、群れの絵が上がらず描けない）。
+    @Test
+    def testTextureReadByGroup(): Unit \ Assert =
+        Assert.assertTrue(anyTextureName(isRadialBuiltinName, { sprites = Nil, multiMeshes = groupReading(RadialBuiltin.darkName()) :: Nil, surfaces = Nil }))
+
+    /// anyTextureName と textureNamesOf は、sprites・群れ・面のどれから出た名前も同じ集合で扱う。
+    @Test
+    def testAnyAndNamesAgreeOnEveryColumn(): Unit \ Assert =
+        let drawn = { sprites = spriteOf("s") :: Nil, multiMeshes = groupReading("g") :: Nil, surfaces = surfaceReading("f") :: Nil };
+        let viaNames = (n: String) -> List.memberOf(n, textureNamesOf(drawn));
+        Assert.assertEq(expected = List.map(n -> anyTextureName(m -> m == n, drawn), "s" :: "g" :: "f" :: "x" :: Nil),
+                        List.map(viaNames, "s" :: "g" :: "f" :: "x" :: Nil))
 }

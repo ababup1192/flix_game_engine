@@ -43,11 +43,12 @@ mod RenderPaintHandlers {
         run f() with handler Platform.Draw2d {
             def renderCommands(sprites, tileMaps, polygons, staticLayers, k) = {
                 let (fbW, fbH) = framebufferSize();
+                let groups = RenderPaint.pendingMultiMeshCount(paint);
                 let paintFrom = System.nanoTime();
                 let toScreen = RenderPaint.submitFrame(gl, paint, fbW, fbH, sprites, tileMaps, polygons, staticLayers);
                 let paintTo = System.nanoTime();
                 RenderPaint.noteFrame(paint, paintTo - paintFrom, 0i64,
-                    () -> List.length(sprites) + List.length(polygons) + List.length(tileMaps));
+                    () -> List.length(sprites) + groups + List.length(polygons) + List.length(tileMaps));
                 if (toScreen) onScreen(paintFrom, paintTo) else ();
                 k(())
             }
@@ -55,7 +56,10 @@ mod RenderPaintHandlers {
                 RenderPaint.queueSurface(paint, cmd);
                 k(())
             }
-            def drawMultiMesh2d(_cmd, k) = k(())
+            def drawMultiMesh2d(cmd, k) = {
+                RenderPaint.queueMultiMesh2d(paint, cmd);
+                k(())
+            }
             def fillLetterbox(texture, k) = {
                 RenderPaint.queueLetterbox(paint, texture);
                 k(())

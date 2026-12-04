@@ -115,12 +115,12 @@ pub mod WebLayer {
                 k(())
             }
             def drawSurface(cmd, k) = {
-                if (recording) noteNewTextures(seen, List.map(fst, cmd#texReads)) else ();
+                if (recording) noteNewTextures(seen, RenderPaint.Internal.TextureTable.textureNamesOf({ sprites = Nil, multiMeshes = Nil, surfaces = cmd :: Nil })) else ();
                 Platform.Draw2d.drawSurface(cmd);
                 k(())
             }
             def drawMultiMesh2d(cmd, k) = {
-                if (recording) noteNewTextures(seen, cmd#texture :: Nil) else ();
+                if (recording) noteNewTextures(seen, RenderPaint.Internal.TextureTable.textureNamesOf({ sprites = Nil, multiMeshes = cmd :: Nil, surfaces = Nil })) else ();
                 Platform.Draw2d.drawMultiMesh2d(cmd);
                 k(())
             }

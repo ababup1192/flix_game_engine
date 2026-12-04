@@ -7,6 +7,7 @@ pub mod RenderFrame.Internal.GlRows {
     import fge.gl.GlConst
     import fge.gl.GlContext
     import java.nio.FloatBuffer
+    use RenderFrame.Internal.MultiMeshRows
     use RenderFrame.{FrameArgs, blendOf, countPolyDraw, countSceneRow, countSingleDraw, countSpriteDraw, emitFrameMixed, polyVertCap, spriteCaps, surfaceMaskCap,
                      upsideDownTargetsOf}
     use RenderFrame.Internal.RenderList.{ColorAttachment, DepthStencil, Letterbox, PassHistory, PassSpec, PassTarget, RenderList, clearRenderList, glViewportOf,
@@ -100,8 +101,9 @@ pub mod RenderFrame.Internal.GlRows {
     def prepareRenderList(gl: GlContext, args: FrameArgs): RenderList \ IO =
         let instBuf = args#instBuf;
         let polyBuf = args#polyBuf;
+        // 群れの匹は sprites に入らないので、入れ物の数へ別に足す。
         let (spriteCount, maskVerts) = spriteCaps(args#sprites);
-        RenderBuf.ensure(gl, instBuf, Int32.max(1, spriteCount) * instanceFloats());
+        RenderBuf.ensure(gl, instBuf, Int32.max(1, spriteCount + MultiMeshRows.multiMeshCaps(args#multiMeshes)) * instanceFloats());
         RenderBuf.ensure(gl, polyBuf, Int32.max(3, polyVertCap(args#polygons) + maskVerts + surfaceMaskCap(args#surfaces)) * vertexFloats());
         newRenderList(RenderBuf.buffer(instBuf), RenderBuf.buffer(polyBuf))
 

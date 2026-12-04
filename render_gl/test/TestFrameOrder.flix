@@ -19,10 +19,22 @@ mod TestFrameOrder {
     def framed(sprites: List[DrawCmd.Drawable], polys: List[DrawCmd.PolygonRenderCmd], sceneZs: Vector[Int32]): List[RenderFrame.Merged] =
         RenderFrame.mergedByZ({ tiles = Nil, sprites = sprites, multiMeshes = Nil, polygons = polys, statics = Nil, surfaces = Nil, sceneZs = sceneZs })
 
+    /// 群れ 1 つ（位置 x を目印にし、中身は空。並びだけを見る）。
+    def groupAt(z: Int32, tag: Float64): DrawCmd.MultiMesh2dRenderCmd =
+        { mesh = MultiMesh2d.build("", None, Vector.empty(), Vector.empty()), texture = "", uvOffset = { x = 0.0, y = 0.0 }, uvScale = { x = 1.0, y = 1.0 },
+          regionSize = None, textureSize = None, tint = None, alpha = 1.0, blend = DrawCmd.BlendMode.Normal, zIndex = z,
+          position = { x = tag, y = 0.0 }, scale = 1.0, rotation = 0.0, clip = None }
+
+    /// mergedByZ へ渡す列の組（群れつき）。
+    def framedWithGroups(sprites: List[DrawCmd.Drawable], groups: List[DrawCmd.MultiMesh2dRenderCmd],
+                         polys: List[DrawCmd.PolygonRenderCmd]): List[RenderFrame.Merged] =
+        RenderFrame.mergedByZ({ tiles = Nil, sprites = sprites, multiMeshes = groups, polygons = polys, statics = Nil, surfaces = Nil, sceneZs = Vector.empty() })
+
     /// 並んだ列を「種類の頭文字 + 目印」の文字列にして読む。
     def trace(items: List[RenderFrame.Merged]): String =
         items |> List.map(m -> match m {
             case RenderFrame.Merged.MSprite(d)  => "s${Float64.floor(DrawCmd.positionOf(d)#x)}"
+            case RenderFrame.Merged.MMultiMesh2d(g) => "m${Float64.floor(g#position#x)}"
             case RenderFrame.Merged.MPoly(p)    =>
                 "p${List.head(p#vertices) |> Option.map(v -> Float64.floor(v#x)) |> Option.getWithDefault(0.0)}"
             case RenderFrame.Merged.MScene3d(i) => "c${i}"
@@ -130,4 +142,26 @@ mod TestFrameOrder {
         let sprites = spriteAt(ZBand.liftHud(0), 1.0) :: spriteAt(0, 2.0) :: Nil;
         Assert.assertEq(expected = "s2.0,c1,c0,s1.0",
                   trace(framed(sprites, Nil, Vector#{90000000, 5})))
+
+    /// 同じ z ならスプライト → 群れ → 多角形の順（群れは Sprite の列の後ろ・多角形の前）。
+    @Test
+    def testGroupsBetweenSpritesAndPolygonsAtSameZ(): Unit \ Assert =
+        Assert.assertEq(expected = "s1.0,m2.0,p9.0",
+                  trace(framedWithGroups(spriteAt(2, 1.0) :: Nil, groupAt(2, 2.0) :: Nil, polyAt(2, 9.0) :: Nil)))
+
+    /// z の違う Sprite・群れ・Sprite は z の順で、HUD の範囲の群れは範囲の外の後ろ。
+    @Test
+    def testGroupsFollowZAcrossRanges(): Unit \ Assert =
+        let sprites = spriteAt(5, 1.0) :: spriteAt(1, 3.0) :: Nil;
+        let groups = groupAt(ZBand.liftHud(0), 4.0) :: groupAt(3, 2.0) :: Nil;
+        Assert.assertEq(expected = "s3.0,m2.0,s1.0,m4.0",
+                  trace(framedWithGroups(sprites, groups, Nil)))
+
+    /// 範囲の中で z がまばらでも（木で受けても）群れの前後は同じ規約のまま。
+    @Test
+    def testGroupsKeepOrderInSparseRange(): Unit \ Assert =
+        let sprites = spriteAt(0, 1.0) :: spriteAt(90000000, 2.0) :: Nil;
+        let groups = groupAt(0, 3.0) :: groupAt(90000000, 4.0) :: Nil;
+        Assert.assertEq(expected = "s1.0,m3.0,s2.0,m4.0",
+                  trace(framedWithGroups(sprites, groups, Nil)))
 }

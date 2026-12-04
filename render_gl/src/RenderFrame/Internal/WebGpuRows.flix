@@ -6,6 +6,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
     import java.nio.FloatBuffer
     use RenderFrame.{addCountsTo, closeRuns, countPolyDraw, countSceneRow, countSingleDraw, countSpriteDraw, emitMerged, mergedByZ, newRunState,
                      polyVertCap, spriteCaps, surfaceMaskCap, upsideDownTargetsOf, usesStencil, writeInstAt}
+    use RenderFrame.Internal.MultiMeshRows
     use RenderFrame.Internal.RenderList.{DepthStencil, ListRowKind, PassSpec, blendAt, bufferAt, clipFlagAt, clipX0At, clipX1At, clipY0At, clipY1At, countAt,
                                          drawCountCodeOf, firstAt, glViewportOf, hasClipColumns, hasLetterbox, hasTextureColumn, kindAt, maskFirstVertexAt,
                                          maskInstanceAt, maskStencilRefAt, maskVertexCountAt, newRenderList, nextInstanceOf, nextVertexOf, readFields, readsOf,
@@ -104,7 +105,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
             let scaleY = Int32.toFloat64(vpH) / cfg#designH;
             let letterboxed = hasLetterbox(spec);
             let (spriteCount, maskVerts) = spriteCaps(cfg#sprites);
-            let instances = cfg#instancesFor(spriteCount + 1);
+            let instances = cfg#instancesFor(spriteCount + MultiMeshRows.multiMeshCaps(cfg#multiMeshes) + 1);
             let st = newRunState(cfg#drawCounts);
             let list = newRenderList(instances, cfg#verticesFor(Int32.max(3, polyVertCap(cfg#polygons) + maskVerts + surfaceMaskCap(cfg#surfaces))));
             // WhyNot: 並べた 1 個ごとに cfg の欄を読まない — 開いた record の欄は読むたびに欄の列を辿り、2 万個の画面ではそれだけで 1 コマに出る。
