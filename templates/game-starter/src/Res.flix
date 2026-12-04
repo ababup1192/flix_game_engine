@@ -7,6 +7,7 @@ mod Res {
 
     /// 起動時と描き出しが同じ形で読む Doc の束（Controls.loadDocs）。
     pub type alias Docs = {
+        // 見本: sample・keys の欄（見本を消すと Controls.loadDocs・build・TestRules.res の組みも消す）
         sample = SampleDoc.Doc,
         keys = KeysDoc.Doc,
         theme = ThemeDoc.Doc,
@@ -16,6 +17,7 @@ mod Res {
 
     /// 描く元の束。
     pub type alias Res = {
+        // 見本: sample・keys の欄（見本を消すと build の 1 行・withSample・withKeys・World.moveHero の speed・Controls.step の keys 読みも消す）
         sample = SampleDoc.Doc,
         keys = KeysDoc.Doc,
         theme = ThemeDoc.Doc,
@@ -31,6 +33,7 @@ mod Res {
     pub def build(docs: Docs): Res =
         let sprites = shaded(docs#theme, docs#sprites);
         let (baked, key) = bakedOf(docs#theme, sprites);
+        // 見本: sample・keys の 2 つの欄の組み（見本を消すと消す）
         { sample = docs#sample, keys = docs#keys, theme = docs#theme, sprites = sprites,
           atlas = baked, atlasKey = key, shader = docs#shader }
 
@@ -42,7 +45,8 @@ mod Res {
     pub def atlases(res: Res): List[{ texture = String, key = String, baked = PxSpriteAtlas.Baked }] =
         { texture = atlasName(), key = res#atlasKey, baked = res#atlas } :: Nil
 
-    /// 「中の色 → (明るい色, 暗い色)」の対応。文字は sprite.json の legend に合わせる。
+    /// 「中の色 → (明るい色, 暗い色)」の対応。
+    // 見本: 見本の主人公の絵（sprite.json の hero）の色の文字。絵を消すと shaded・shadeRamp も作り替える文字は sprite.json の legend に合わせる。
     /// 色そのものでなく文字の並びなので、これは絵の構造 = コード側に置く。
     def shadeRamp(): PxShade.Ramp =
         Map#{ 'a' => ('A', 'd') }
@@ -69,8 +73,10 @@ mod Res {
 
     // ── Doc の差し替え（保存即反映。Controls.docTable の reload） ──
 
+    // 見本: 見本を消すと withSample・withKeys と呼び手の Controls.reloadSample・reloadKeys が一緒に消える
     pub def withSample(sample: SampleDoc.Doc, res: Res): Res = { sample = sample | res }
 
+    // 見本: 同上
     pub def withKeys(keys: KeysDoc.Doc, res: Res): Res = { keys = keys | res }
 
     /// テーマには仕上げの強さ・光の向きも入っているので、色を変えたら絵も掛け直す（sprites は仕上げを掛ける前の Doc）。

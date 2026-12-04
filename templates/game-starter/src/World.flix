@@ -7,10 +7,11 @@
 // 表紙・クリア等を足すときは Screen に case を足し、step と View を match で分ける（手本は tidepool-starter）。
 mod World {
 
-    use fge::{Num, PxSprite, Vec2}
+    use fge::{Vec2}
 
     /// このフレームの入力（横・縦の軸値。-1 / 0 / +1）。
-    pub type alias Input = { x = Float64, y = Float64 }
+    // 見本: Input は step の input 引数の型。見本を消すと step の input・Controls.step の axisOf の呼びと一緒に未使用になる
+    pub type alias Input = Sample.Axis
 
     /// 終了の確認。Esc か窓の閉じるボタンで Asking（確認の窓を出し、主人公は止まる）、
     /// はいで Confirmed（Main の App.quitWhen がこれを見て閉じる）、いいえで Playing へ戻る。
@@ -59,21 +60,22 @@ mod World {
     /// ドット絵を何倍の大きさで描くか（1 セル = 何 px か）。
     pub def spriteScale(): Int32 = 2
 
-    /// 主人公の大きさ = 絵の大きさ。
-    /// WhyNot: 固定値にしない。絵だけ大きくして当たりが古いまま、という食い違いが出る。
-    /// 絵がまだ読めていないときだけ 16×16 にする（fail-open）。
-    pub def heroBox(res: Res.Res): Vec2.Vec2 =
-        PxSprite.sizeOf(res#sprites, "hero", "idle", spriteScale())
-            |> Option.getWithDefault({ x = 16.0, y = 16.0 })
+    // 見本: board を消すと、Sample を呼ぶ heroBox・placeHero・moveHero・initial も一緒に未使用になる
+    def board(): Sample.Board = { width = width(), height = height() }
+
+    /// 主人公の大きさ = 絵の大きさ（規則は Sample.heroBox）。
+    // 見本: 見本を消すと heroBox と、呼ぶ placeHero・moveHero・View.inputOf の heroBox 欄が一緒に未使用になる
+    pub def heroBox(res: Res.Res): Vec2.Vec2 = Sample.heroBox(res#sprites, spriteScale())
 
     pub def spritePath(): String = "assets/__NAME__.sprite.json"
 
     pub def shaderPath(): String = "assets/__NAME__.shader.json"
 
     /// ゲーム開始時の状態。主人公は画面の真ん中。
+    // 見本: 見本を消すと、初めの位置（Sample.init）の行と Session の中身（SessionRec）を作り替える
     pub def initial(): World =
-        { t = 0.0, screen = Screen.Play(SessionOf.SessionOf({ x = width() / 2.0, y = height() / 2.0 })),
-          quit = Quit.Playing }
+        let p = Sample.init(board());
+        { t = 0.0, screen = Screen.Play(SessionOf.SessionOf({ x = p#x, y = p#y })), quit = Quit.Playing }
 
     def sessionRec(session: Session): SessionRec = match session {
         case SessionOf.SessionOf(rec) => rec
@@ -92,24 +94,20 @@ mod World {
     }
 
     /// 主人公の中心（主人公が出ていない画面では None）。
+    // 見本: 見本を消すと heroAt と呼び手（View.inputOf・E2e.heroCoord・E2e.fingerprint・Starts は placeHero）が一緒に未使用になる
     pub def heroAt(w: World): Option[Vec2.Vec2] =
         sessionRecOf(w) |> Option.map(rec -> { x = rec#x, y = rec#y })
 
     /// 主人公の中心を p に置く（画面の外は内へ寄せる。主人公が出ていない画面ではそのまま）。
+    // 見本: 見本を消すと placeHero と呼び手の Starts.at（・coordOf）が一緒に未使用になる
     pub def placeHero(res: Res.Res, p: Vec2.Vec2, w: World): World =
-        let q = clampInside(heroBox(res), p);
+        let q = Sample.place(board(), heroBox(res), p);
         mapSession(_ -> { x = q#x, y = q#y }, w)
 
-    /// 大きさ box の物が画面から出ない位置へ丸める（端で止まるのはルール）。
-    def clampInside(box: Vec2.Vec2, p: Vec2.Vec2): Vec2.Vec2 =
-        { x = Num.clamp(box#x / 2.0, width() - box#x / 2.0, p#x),
-          y = Num.clamp(box#y / 2.0, height() - box#y / 2.0, p#y) }
-
     /// 入力の向きに Doc（sample.kind.json）の速さで主人公を動かす。
+    // 見本: 見本を消すと moveHero と step の mapSession(moveHero …) の行が一緒に未使用になる
     def moveHero(res: Res.Res, input: Input, dt: Float64, rec: SessionRec): SessionRec =
-        let speed = SampleDoc.rec(res#sample)#speed;
-        let moved = { x = rec#x + input#x * speed * dt, y = rec#y + input#y * speed * dt };
-        let p = clampInside(heroBox(res), moved);
+        let p = Sample.step(board(), heroBox(res), SampleDoc.rec(res#sample)#speed, input, dt, { x = rec#x, y = rec#y });
         { x = p#x, y = p#y }
 
     /// 入力と経過時間から次の状態を作る。

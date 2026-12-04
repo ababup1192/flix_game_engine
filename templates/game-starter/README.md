@@ -21,7 +21,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 | `make reference-check`  | 描き出した絵をリファレンス画像とバイト比較する |
 | `make reference-update` | いまの `build/shots/` をリファレンス画像として更新する |
 | `make atelier-preview` | atelier/ の候補と assets/ の現行を debug/atelier/ に描き出す |
-| `make flow FLOW=e2e/walk.flow` | 手順書（1 行 1 手）を画面なしで実機と同じ道に流す |
+| `make flow FLOW=e2e/quit.flow` | 手順書（1 行 1 手）を画面なしで実機と同じ道に流す（`e2e/walk.flow` は見本の主人公の分） |
 | `START="at x=40 y=40" make run` | 始まりの登録簿（`src/Starts.flix`）の場面から起動する |
 
 ## 読む順（全体像のつかみ方）
@@ -48,7 +48,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 
 数値・色・絵は `assets/` の Doc（保存即反映）:
 
-- `assets/sample.kind.json` … 手触りの数値（例: 速さ）。`src/SampleDoc.flix` が読む。
+- `assets/sample.kind.json` … 手触りの数値（例: 速さ）。`src/sample/SampleDoc.flix` が読む。
 - `assets/*.theme.json` … 色票。`src/ThemeDoc.flix` が読む。
 - `assets/__NAME__.palette.json` … Studio のドット絵エディタに「意味色キー → 実色」を教える写し（生成物）。
   つや・影のような派生色はコードで導いていて Studio からは見えないので、`bin/fge task palette` で

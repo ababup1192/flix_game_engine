@@ -26,16 +26,20 @@ sync で AGENTS.md に入るので、重複して書かない。書いたらこ�
 ## 見本の部分（外したらこの節を消す）
 
 このテンプレートの主人公（歩く光）・`KeysDoc`（キー割り当ての Doc）・`SampleDoc`（値を Doc に出す見本）は見本。
-自分のゲームに要らなければ、**この順**で外す（上から外せば、コンパイルエラーの直しは順に 0〜1 回で済む）。
+見本は `src/sample/`・`test/sample/`・`e2e/walk.flow` に集めてあり、骨組みから見本へ向かう参照の .flix の行には全部 `// 見本:` の目印がある
+（目印は「消す物 → 一緒に未使用になる物」の向き。Flix は未使用の def・use・変数もエラーにするので、目印に書いた物を一緒に消す）。
+自分のゲームに要らなければ、**この順**で外す。
 
-1. **テスト**を外す: `test/TestStarts.flix` は丸ごと（主人公だけ）。`test/TestDocs.flix` の sample・keys の 5 本と `test/TestRules.flix` の主人公の 4 本。`TestRules.res()` は欄 2 つ（sample・keys）を渡すので、外した Doc の欄も消す。
-2. **src の使う側**を外す: 主人公は `World`（`SessionRec`・`heroAt`・`heroBox`・`placeHero`・`moveHero`）・`View`（halo・hero）・`Starts`（at）・`E2e`（x・y の問い）・`e2e/walk.flow`・`assets/__NAME__.sprite.json` の hero・`Res.shadeRamp`。
-   `KeysDoc` は `Res`（`Docs`・`Res`・`withKeys`）・`Controls`（`inputOf`・`loadDocs`・`reloadKeys`・`docTable`）。`SampleDoc` は `Res`・`Controls`（`loadDocs`・`reloadSample`・`docTable`）・`World.moveHero`（speed）・`DocSchemas`。
-3. **Doc とファイル**を消す: `src/KeysDoc.flix`・`assets/player.keys.json`・`assets/keys.schema.json`、`src/SampleDoc.flix`・`assets/sample.kind.json`・`assets/sample.schema.json`（改名するなら `sample.*` も一緒に）。
-4. `project.json` の `editor.resources`（keys・sample）を消す。
-5. `src/DocSchemas.flix` から消した Doc の行を消し、`make doc-schema` で schema を書き直す。
-6. `README.md`・この `AGENTS.local.md` の主人公の説明を書き直す。
+1. 見本のファイルを消す:
+   `rm -r src/sample test/sample e2e/walk.flow assets/sample.kind.json assets/sample.schema.json assets/player.keys.json assets/keys.schema.json`
+2. 骨組みの目印の行を直す: `grep -rn '見本:' src test`（World・Res・Controls・View・Starts・E2e・DocSchemas・test/TestRules・test/TestDocs に出る）。
+   1 行ずつ目印のとおりに消す。`bin/fge check` が出す未使用・未定義のエラーは目印に書いた「一緒に未使用になる物」と同じ。
+3. 目印を書けない所（JSON・md・flow の語彙）を直す:
+   - `project.json` の `editor.resources` の `sample`・`keys` の 2 つ。
+   - `e2e/vocab.json` の x・y の問いと `at` の始まり（`make flow-vocab` で作り直す）。
+   - `README.md` の主人公の説明（3 行目・31 行目）と `assets/sample.kind.json` の行（51 行目）。
+   - `assets/__NAME__.sprite.json` の `hero`（絵を替えるなら `Res.shadeRamp` の文字も）。
+   - `make doc-schema` で schema を書き直す（`DocSchemas.files` から SampleDoc の行を消した後）。
+4. この `AGENTS.local.md` の主人公の説明を書き直し、この節を消す。外し終えたら `make check` → `make test` → `make lint` を通す。
 
-- `SampleDoc` の `quitPrompt` は見本でない（終了の確認の文）。`SampleDoc` を外すなら `View.inputOf` の参照を先に直す。
-- 消した Doc を引くテストが 1 つでも残ると `make test` がコンパイルエラーで止まる。1 の順を守る。
-- 外し終えたら `make check` → `make test` → `make lint` を通す。
+- 終了の確認（`World.Quit`・`Press`・`askQuit`・`e2e/quit.flow`）と、その文言（`View.quitPromptText`）は見本でなく骨組み。

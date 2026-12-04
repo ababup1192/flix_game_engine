@@ -350,7 +350,7 @@ func printNext(r Request, d Deps) {
 		d.printf("    cd %s && bin/fge refactor outline src/Main.flix   … このゲームの .flix の目次（索引は裏で作成済み・.flix は cat せずこれで読む）\n", r.Game)
 	}
 	if b, err := os.ReadFile(filepath.Join(r.Game, "AGENTS.local.md")); err == nil && strings.Contains(string(b), "## 見本の部分") {
-		d.printf("    見本（主人公・KeysDoc・SampleDoc）を外す順は AGENTS.local.md の「見本の部分」\n")
+		d.printf("    見本（主人公・KeysDoc・SampleDoc）は src/sample・test/sample に集めてある。外す順と目印（grep -rn '見本:' src test）は AGENTS.local.md の「見本の部分」\n")
 	}
 	// WhyNot: fge new から呼ばれた時に上書きの 1 行を出さない — fge new が同じ 1 行を最後に出すので、2 回並ぶ。
 	if IsBundle(r.Engine) && r.PackNote {

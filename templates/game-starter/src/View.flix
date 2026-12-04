@@ -13,8 +13,8 @@
 // 重なりは根の SortingLayer.compose が決める（層の表は ZOrder）。場面（Layer.Scene）の中は
 // ZStack.of に積んだ順（奥から手前）で、z の数は書かない。積んだ部品と、それが受け持つ性質:
 //   backdrop … 背景（宣言シェーダーの面）        → 面に階調と質感・時間が流れる
-//   halo     … 主人公のまわりの背景を沈める      → 主役が背景から分離
-//   hero     … 主人公（ドット絵 + PxShade の仕上げ）→ 主役が背景から分離・時間が流れる
+//   halo     … 主人公のまわりの背景を沈める      → 主役が背景から分離（見本: 描きは src/sample/SampleView.flix）
+//   hero     … 主人公（ドット絵 + PxShade の仕上げ）→ 主役が背景から分離・時間が流れる（見本: 同上）
 //   dust     … 舞う塵                            → 時間が流れる
 // 画面の縁の枠（frameBorder）は動かないので App.withStaticLayer で 1 度だけ GPU に作る（Main）。
 // 終了の確認の窓（quitPrompt）は Layer.Prompt に置き、場面のどれよりも手前に出る。
@@ -24,7 +24,7 @@
 mod View {
 
     use fge::{
-        App, Color, DrawCmd, Fx, Num, PxSprite, PxSpriteAtlas, PxSpriteDoc, RawDraw, Render, ShaderDoc,
+        App, Color, Fx, Num, PxSpriteAtlas, PxSpriteDoc, RawDraw, Render, ShaderDoc,
         SortingLayer, Sway, TextDraw, Vec2, ZStack
     }
     use ZOrder.Layer
@@ -34,20 +34,22 @@ mod View {
     pub type alias In = {
         t = Float64,
         // 主人公の中心（主人公が出ていない画面では None。halo と hero は何も描かない）。
+        // 見本: 見本を消すとこの欄は未使用
         hero = Option[Vec2.Vec2],
         shader = ShaderDoc.Spec,
         theme = ThemeDoc.Doc,
         sprites = PxSpriteDoc.Doc,
         atlas = PxSpriteAtlas.Baked,
+        // 見本: 見本を消すと hero・heroBox の欄と halo・hero（と World.heroAt・heroBox の呼び）が一緒に未使用になる
         heroBox = Vec2.Vec2,
-        askingQuit = Bool,
-        quitPrompt = String
+        askingQuit = Bool
     }
 
     /// 描く元と World から描くのに要る値だけを写す（View の中で World を読むのは入口の frame とここだけ）。
     pub def inputOf(res: Res.Res, w: World.World): In =
         { t = w#t, hero = World.heroAt(w), shader = res#shader, theme = res#theme, sprites = res#sprites, atlas = res#atlas,
-          heroBox = World.heroBox(res), askingQuit = World.isAskingQuit(w), quitPrompt = SampleDoc.rec(res#sample)#quitPrompt }
+          // 見本: heroBox・hero の 2 つの欄の入れ元（見本を消すと消す）
+          heroBox = World.heroBox(res), askingQuit = World.isAskingQuit(w) }
 
     pub def frame(ctx: App.ViewCtx, res: Res.Res, w: World.World): List[Render.PlacedItem] =
         SortingLayer.compose(ctx, layers(ctx, inputOf(res, w)))
@@ -56,8 +58,8 @@ mod View {
     pub def layers(ctx: App.ViewCtx, w: In): List[(Layer, ZStack.Tree[Layer, World.Press])] =
         let scene = ZStack.of(
             ZStack.leaf(backdrop(w) :: Nil)
-                :: ZStack.leaf(halo(w))
-                :: ZStack.leaf(hero(w))
+                :: ZStack.leaf(halo(w))   // 見本: halo を消すとこの行も消す
+                :: ZStack.leaf(hero(w))   // 見本: hero を消すとこの行も消す
                 :: ZStack.leaf(dust(w)) :: Nil);
         (Layer.Scene, scene) :: (Layer.Prompt, quitPrompt(ctx, w)) :: Nil
 
@@ -74,38 +76,20 @@ mod View {
 
     // ── 主人公のまわりを沈める ──
 
-    /// 主役の後ろだけ背景を暗く落とす（乗算で重ねる）。主役そのものを明るくするより、
-    /// 周りを沈めたほうが背景の絵を殺さずに輪郭が立つ。
+    /// 主役の後ろだけ背景を暗く落とす（描きは SampleView.halo）。
     /// 色は黒でなく寒色へ近づけた暗い色にする（黒で沈めると絵が濁る）。
+    // 見本: 見本を消すと halo と layers の halo の行が一緒に消える
     def halo(w: In): List[Render.PlacedItem] =
-        w#hero |> Option.map(p -> Render.glowAt(p, w#heroBox#x * 1.7,
-            Color.cool(Color.darken(ThemeDoc.rec(w#theme)#bg, 0.3), 0.1),
-            { alpha = 0.45, blend = DrawCmd.BlendMode.Multiply }, 0))
-            |> Option.getWithDefault(Nil)
+        SampleView.halo(w#hero, w#heroBox, Color.cool(Color.darken(ThemeDoc.rec(w#theme)#bg, 0.3), 0.1))
 
     // ── 主人公（ドット絵 + 塗りの仕上げ） ──
 
     /// 絵は差し色 1 色で平らに塗ってあり、ふち光と影は Res が読み込み時に
-    /// PxShade で乗せている（走行中の負荷は増えない）。
-    /// 立ち止まっていても少し上下する — 画面を完全に静止させないため。
-    ///
-    /// 描くのは drawQuad（作ったアトラスから 1 コマ = 1 クアッド）。画素ぶんの四角に開く
-    /// PxSprite.draw もあるが、そちらは組む数が絵の大きさに比例するので、キャラが増えた
-    /// 瞬間に重くなる。作る所と、なぜ作るかは Res.bakedOf。
+    /// PxShade で乗せている（走行中の負荷は増えない）。描きは SampleView.hero。作る所と、なぜ作るかは Res.bakedOf。
+    // 見本: 見本を消すと hero と layers の hero の行が一緒に消える（Res.atlasName は Res.atlases・bakedOf が使うので残る）
     def hero(w: In): List[Render.PlacedItem] =
-        w#hero |> Option.map(p -> heroSpriteAt(w, p)) |> Option.getWithDefault(Nil)
-
-    def heroSpriteAt(w: In, p: Vec2.Vec2): List[Render.PlacedItem] =
-        let box = w#heroBox;
-        let bob = Sway.wave(w#t, 0.0, 1.7) * 1.5;
-        let topLeft = { x = p#x - box#x / 2.0, y = p#y - box#y / 2.0 + bob };
-        let items = PxSprite.drawQuad(w#sprites, w#atlas, Res.atlasName(),
-            "hero", "idle", topLeft, false, World.spriteScale(), 0);
-        if (List.isEmpty(items))
-            // fail-open: スプライトが無い・読めないときは差し色の四角。
-            { at = topLeft, item = RawDraw.box(box, ThemeDoc.rec(w#theme)#accent, 0) } :: Nil
-        else
-            items
+        SampleView.hero(w#hero, w#heroBox, w#t, w#sprites, w#atlas, Res.atlasName(), World.spriteScale(),
+            ThemeDoc.rec(w#theme)#accent)
 
     // ── 舞う塵 ──
 
@@ -144,7 +128,10 @@ mod View {
 
     // ── 終了の確認の窓（Layer.Prompt） ──
 
-    /// Esc か閉じるボタンで出る確認。場面を薄く沈める幕・窓・文言（文言は sample.kind.json の quitPrompt）。
+    /// 終了の確認の文言（Doc に出さず View の中に持つ）。
+    def quitPromptText(): String = "Quit?  Enter: yes  /  Esc: no"
+
+    /// Esc か閉じるボタンで出る確認。場面を薄く沈める幕・窓・文言（quitPromptText）。
     /// 窓の中を押すと QuitYes・外を押すと QuitNo（blocking が奥の当たりを塞ぐ）。
     def quitPrompt(ctx: App.ViewCtx, w: In): ZStack.Tree[Layer, World.Press] =
         if (not w#askingQuit) ZStack.leaf(Nil)
@@ -156,7 +143,7 @@ mod View {
                 { at = Vec2.zero(), item = RawDraw.box({ x = World.width(), y = World.height() }, theme#bg, 0)
                                              |> Render.fade(0.6) }
                     :: { at = at, item = RawDraw.box(size, Color.darken(theme#bg, 0.2), 1) }
-                    :: TextDraw.centeredAt({ text = w#quitPrompt, atlas = ctx#atlas, size = 16.0,
+                    :: TextDraw.centeredAt({ text = quitPromptText(), atlas = ctx#atlas, size = 16.0,
                                              color = theme#accent, z = 2,
                                              center = { x = World.width() / 2.0, y = World.height() / 2.0 } })
                     :: Nil;
