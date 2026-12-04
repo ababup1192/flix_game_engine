@@ -9,4 +9,7 @@ sh "$ENGINE/testdata/lint/precommit/_base/build.sh" "$WORK"
 printf "check-docs-sync:\n\t@echo 配線がずれています; exit 1\n" >> "$WORK/Makefile"
 printf "# 追記\n" > "$WORK/README.md"
 git -C "$WORK" add README.md
-LC_ALL=C "$ENGINE/bin/fge" precommit --root "$WORK"
+# make のエラー行は版で [Makefile:4: 名前] か [名前] になるので、行番号の部分を落として突き合わせる。
+LC_ALL=C "$ENGINE/bin/fge" precommit --root "$WORK" > "$WORK/out.txt" 2>&1; rc=$?
+sed 's/^make: \*\*\* \[Makefile:[0-9]*: /make: *** [/' "$WORK/out.txt"
+exit $rc

@@ -40,6 +40,11 @@ mod RenderUtil {
     pub def f32(x: Float64): Float32 = Float64.floatValue(x)
 }
 EOF
+cat > "$R/engine/src/ShaderEval.flix" <<'EOF'
+mod ShaderEval {
+    pub def hdrTextureOfHalves(x: Float32): Float32 = x
+}
+EOF
 
 git -C "$R" init -q
 git -C "$R" add -A

@@ -97,7 +97,8 @@ FGE_RUN = fge=bin/fge; "$$fge" --list 2>/dev/null | grep -qx headless || fge="$(
 ifeq ($(RUN_SECONDS),)
 WITH_RUN_SECONDS = sh -c
 else
-WITH_RUN_SECONDS = perl -e '$$t = shift; $$p = fork; if (!$$p) { setpgrp(0, 0); exec @ARGV } $$timed = 0; $$SIG{ALRM} = sub { $$timed = 1; kill "TERM", -$$p; sleep 2; kill "KILL", -$$p }; alarm $$t; waitpid($$p, 0); exit($$timed ? 0 : $$? >> 8)' $(RUN_SECONDS) sh -c
+# WhyNot: 子の組を見張るだけにしない — 子は setpgrp で別の組になるので、make の組を止められても子は残る（alarm も一緒に消える）。止められたら子の組も止める。
+WITH_RUN_SECONDS = perl -e '$$t = shift; $$p = fork; if (!$$p) { setpgrp(0, 0); exec @ARGV } $$timed = 0; $$stop = sub { kill "TERM", -$$p; sleep 2; kill "KILL", -$$p }; $$SIG{ALRM} = sub { $$timed = 1; $$stop->() }; $$SIG{$$_} = sub { $$stop->(); exit 143 } for qw(TERM INT HUP); alarm $$t; waitpid($$p, 0); exit($$timed ? 0 : $$? >> 8)' $(RUN_SECONDS) sh -c
 endif
 run: ## [SHOT=<場面>] [RUN_SECONDS=N] | ゲームを起動する（SHOT は描き出しの 1 枚と同じ World から F8 で止めた状態で開く）
 	@$(WITH_RUN_SECONDS) '$(FGE_RUN) run $(if $(SHOT),SHOT="$(SHOT)")'

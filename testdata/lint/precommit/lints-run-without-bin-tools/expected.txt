@@ -1,13 +1,16 @@
 [lint-flix-reserved] OK (1 ファイル)
 [lint-value-discard] OK (1 ファイル)
 OK: 矩形だけの View はありません（除外 0 件）
-[lint-fallback] OK (bug! 0 件を検査 / 除外 15 件)
+[lint-fallback] OK (bug! 0 件を検査 / 除外 34 件)
 [lint-z-table] OK (パッケージ 1 / z を数で決める行 0 / 除外 0 件)
-[lint-forbid] OK (1 ファイル / 規則 9 / 除外 0)
-[lint-quadratic] OK (除外 1 件)
+[lint-forbid] OK (1 ファイル / 規則 58 / 除外 13)
+[lint-quadratic] OK (除外 9 件)
+[lint-view-perf] OK (止める当たり 0 件・除外 0 件)
+[lint-hoist] OK (除外 6 件)
 [lint-record-wrap] OK (展開した大きさ 16 以上の欄なし・World の一番上の欄 16 以下・Doc と描く元なし / 除外で黙らせた 0 件)
 [lint-verb-names] OK (1 ファイル / 除外 3 件)
-[lint-state-shape] OK (1 ファイル / 名指しの enum 0 / 歯止め 3 / 除外 0)
+[lint-state-shape] OK (1 ファイル / 名指しの enum 0 / 歯止め 0 / 除外 0)
+[doc-refs] 文書 0 本・.flix のコメント 1 本・名前 0・パス 0 を確かめた（宣言 8・字の索引（src・engine/src の宣言）） OK
 [lint-jargon] OK (34 語で検査)
 [pre-commit] make check-docs-sync が無いので配線検査は飛ばします
 [exit=0]
