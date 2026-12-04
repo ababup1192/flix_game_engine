@@ -450,6 +450,10 @@ items に混ざるので、**正しく静的化したゲームほど総数が膨
 `HeadlessRender.noteStaticItems(cfg, name, items)` で申告して引く（**render を呼んだ後に**
 呼ぶ。逆順だと申告が消えるが、消えた側は動的が過大 = 保守側に倒れる）。
 
+**MultiMesh2d の群れは 1 匹ずつ数えない**: `Render.softSceneOf` が群れごとの匹の数を `multiMeshCounts`（`SoftSceneRec`・`SoftScene`・`Scene` の欄）へ詰め、
+`renderPngFull` が `Drawable ＋ 多角形 − Σ匹の数 ＋ 群れの数` を `total` に書く。5,000 匹の群れ 1 つは 1 個と数えるので、2,000 の上限に当たらない。
+`Scene` を字で組む所は欄を 1 行足す（足さないと型検査が止める）。`Σ匹の数` が Drawable の数を超えた時は引かず 1 回知らせる（多めに数える側に倒す）。
+
 **基準の置き場**: `reference/ITEMS.tsv`（`make reference-update` の生成物・git 追跡）と
 `reference/ITEMS.caps.tsv`（手書きの場面別上限・`note` 必須・再生成しない）。
 PNG は git 外・一覧は git 内、という既存の非対称と同型なので、clone 直後でも判定できる。
@@ -648,6 +652,7 @@ GL の backend（WebGL2 と PC の GL）は、場面の値（View・Proj・光�
 | 規則と描くのが直列で 60 fps を割る | `App.withPipelinedRendering` | §11 の「規則と描くのを重ねる」 |
 | 3D で動かない物（建物・木・家具）が数千〜1 万個あって毎コマ重い | 読み込みで 1 回 `Scene3d.staticGroup` を作って Resources に持ち、毎コマ `groups` に載せる | 毎コマ `staticGroup` を呼ばない。動かす物・色を変える物は `withoutItems` で外して `instances` へ。スマホのブラウザで 12,000 個が 1.6 fps → 60 fps（[scene3d.md](scene3d.md) の「動かない物をまとめる」） |
 | 3D で同じ形の動く物（群れ・弾・草）が 2,000 体以上あって毎コマ重い | `MultiMesh3d.build(形, n, i -> 行列)` で 1 つにして場面の `multiMeshes` に載せる | 1 体ずつ選ぶ・光らせる物は instances のまま。散らばる物は区画ごとに分ける。ブラウザで 1 万個が 1 コマ 20 ms → 5 ms（[scene3d.md](scene3d.md) の「物の置き方を選ぶ」） |
+| 2D で同じ絵（群れ・弾・花びら）が 2,000 個以上あって毎コマ動く | `MultiMesh2d.build(絵, sourceRect, xs, ys)`（`withRotations`・`withScales`・`withColors`）を `Render.multiMesh2d(mm, z)` で 1 個の item として置く | 1 匹ずつ選ぶ・当たりに使う・人と足元順で入り組む物は `Sprite` のまま。位置は群れが持つ `Vector` を写さずに渡す。当たりは持たない（`SpatialGrid`）。選び方は下の「2D で同じ絵が多い時の置き方」 |
 | 2D の動かない絵（影・壁・地形の多角形）の一部だけが変わるたびにコマが止まる（置き物を壊す・掘る） | `App.withStaticLayers(w -> 区画ごとの { id, key, items = () -> .. })` | 下の「静的層を区画に分ける」。地図全体を 1 つの `withStaticLayer` に入れて key を変えると、多角形を全部 GPU へ上げ直す（約 8,000 個で 1 コマ 43 ms） |
 | 3D のビルボード（木・人・草）が多くて draw call が数百 | 同じ絵の板を続けて `billboards` に並べる（描き手が 1 回の instanced draw にまとめる） | 来た順は描き手が崩さない（重なりの前後が来た順で決まるため）。効き目は `drawCalls` の `billboard`（[scene3d.md](scene3d.md) の「ビルボードの draw の数」） |
 | 3D で初めて出る物のコマだけ跳ねる（mipmap 作り・材質のプログラムの組み立て） | `App.withPreload3d({ textures = .., variants = .. \| App.preload3d(key, instances) })` | 視錐台の外へ置いて毎コマ描かせない。点光源の影と Physical の場面は `variants` に `Scene3d.preloadVariantOf(場面)`（変種のプログラムも先に組む）。骨つきの物は姿勢を付けたまま渡す。`tex3d:` の絵は `textures` に渡す。上げるのは起動と読み直しのコマで、そのコマは長くなる。`key` に時刻を混ぜると毎コマ組み直す（300 コマの内に 30 回変わると知らせる） |
@@ -676,6 +681,25 @@ GL の backend（WebGL2 と PC の GL）は、場面の値（View・Proj・光�
 `@…-hint` は `FrameDiagnostics.Scene3dCounts` の数が 300 コマの内に 30 回を超えると 1 回出る知らせ（[scene3d.md](scene3d.md)）。
 
 ブラウザ（PC の Chrome・スマホ）で測る時の旗と比べ方は [web-export.md](web-export.md) の「ブラウザで重さを測る」。
+
+### 2D で同じ絵が多い時の置き方
+
+上から順に答えて、最初に当たった行で置く。
+
+| 問い | 答え | 置き方 |
+|---|---|---|
+| 1. 動くか | 動かない（地形・影・壁） | `App.withStaticLayers`（下の「静的層を区画に分ける」）。動く物だけ次へ |
+| 2. 同じ絵が 2,000 個以上か | いいえ | `Sprite` を 1 個ずつ置く。ここで終わり |
+| 3. 当たりや選択に使うか（1 匹ずつ選ぶ・光らせる・当てる） | はい | `Sprite` のまま。数が多いなら当たりは `SpatialGrid`、群れの見た目だけを `MultiMesh2d` にして二重に持たない |
+| 4. 人と足元順（`Depth.orderAt(footY)`）で入り組むか | はい | `Sprite` のまま。群れを y の帯ごとに分けた複数の `MultiMesh2d` にする手もある（z は群れに 1 つ） |
+| 5. 上のどれでもない | — | `MultiMesh2d`。位置・回転・大きさは `Vector` で渡し、色の差し替えだけ `withColors` |
+
+- **見た目が変わる所**: 単体の `Render.turned`・`scaled` は群れごと置き場所 `at` を軸に掛かる（1 枚の多角形と同じ）。1 匹ずつ回す・大きくするは `withRotations`・`withScales`。
+  カメラ・`turnedAll`・`scaledAllAround` は `Sprite` を並べた時と同じ。`snappedAll` は置いた直後に掛ける（回転・大きさを掛けた後に丸めると 1e-9 px 前後ずれうる）。
+- **同じ z の中の前後**は、同じ所に `Sprite` を並べた時と同じ（[z-bands.md](z-bands.md)）。
+- **色**: 1 匹ごとの色と群れ全体の色を掛けたい時は、`withColors` に渡す関数の中でゲームが掛ける。
+- **3D との形の違い**: 3D の `MultiMesh3d.build(形, n, i -> 行列)` は 1 体ずつ行列 12 個を組むので関数で渡す。2D は位置の列を群れがもともと `Vector` で持つので、そのまま渡して 1 匹ごとの record を作らない。
+- **当たり判定は持たない**。F8 の注釈は群れ 1 つを 1 件（名前は `<絵の名前> ×<匹の数>`）で出す。
 
 ### 静的層を区画に分ける
 
@@ -734,6 +758,7 @@ Flix 0.78 の出すバイトコードには JIT から外れる形が 2 つあ�
   （PrintCompilation の「stack not empty at OSR entry point」の行が出なくなった）。
 - **record の欄は今も 1 個ずつ名前で探す。** `Render.Item.Sprite` の 12 欄を全部読むのに 1 個 約 150 ns かかり、直した後の 20,000 個では 1 コマの 35% を占める。
   内側のループだけの値は enum に平らに並べる（`DrawCmd.Drawable`）か配列で運ぶ。
+- **1 匹ごとの record を作らない**（2D の群れ）。5,000 匹の swarm で、1 匹 1 個の `Sprite` を作って木を通す道（main 約 2.9 ms/コマ）を、位置の `Vector` を渡す `MultiMesh2d` の試し（約 0.9 ms/コマ）に替えた。速さの元は record の確保が無いこと。群れが持つ `Vector` を `List` へ写さず、そのまま `MultiMesh2d.build` へ渡す。
 - 標準の並べ替えを毎コマの道に置かない（`Sort.sortStable*` か、鍵が小さな整数なら数えて振り分ける。§7）。
 
 ### JIT から外れたループの見つけ方
