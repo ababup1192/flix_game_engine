@@ -1,0 +1,1106 @@
+{
+ "note": "bin/fge guide の調整用の問い（dev）。比べ（スパイク）の 83 問から作った。答えは file（索引の 1 件のファイルに部分一致）と re（その件の字に大小を問わず当てる正規表現）のどれか。missing は engine の索引に答えが無い問い（数えない）。調整に使うので blind ではない。答えの行が動いた・名前が替わった時はここを直す。",
+ "queries": [
+  {
+   "id": "q01",
+   "q": "引数",
+   "answers": [
+    {
+     "file": "guide/input-platform.md",
+     "re": "起動の時に値を渡す"
+    }
+   ],
+   "note": "12-04 に input-platform の起動の引数の行が入った（e43cebb2a）"
+  },
+  {
+   "id": "q02",
+   "q": "args",
+   "answers": [
+    {
+     "file": "guide/input-platform.md",
+     "re": "起動の時に値を渡す"
+    }
+   ],
+   "note": "12-04 に input-platform の起動の引数の行が入った（e43cebb2a）"
+  },
+  {
+   "id": "q03",
+   "q": "起動",
+   "answers": [
+    {
+     "file": "guide/input-platform.md",
+     "re": "起動の時に値を渡す"
+    }
+   ],
+   "note": "12-04 に input-platform の起動の引数の行が入った（e43cebb2a）"
+  },
+  {
+   "id": "q04",
+   "q": "コマンドライン",
+   "answers": [
+    {
+     "file": "guide/input-platform.md",
+     "re": "起動の時に値を渡す"
+    }
+   ],
+   "note": "12-04 に input-platform の起動の引数の行が入った（e43cebb2a）"
+  },
+  {
+   "id": "q05",
+   "q": "argv",
+   "answers": [
+    {
+     "file": "guide/input-platform.md",
+     "re": "起動の時に値を渡す"
+    }
+   ],
+   "note": "12-04 に input-platform の起動の引数の行が入った（e43cebb2a）"
+  },
+  {
+   "id": "q06",
+   "q": "Environment.getArgs",
+   "missing": true,
+   "note": "標準ライブラリに在る（MutList.push・Sys.Env の eff Env の getArgs）。名前の道（段 3）で答えを付ける",
+   "near": [
+    {
+     "file": "input-platform.md",
+     "re": "bin/fge run FLIX_GE"
+    },
+    {
+     "file": "check.md",
+     "re": "K=V"
+    }
+   ]
+  },
+  {
+   "id": "q07",
+   "q": "budget",
+   "answers": [
+    {
+     "file": "modules/base.md",
+     "re": "budget"
+    }
+   ],
+   "note": "今は docs/modules/base.md の「budget NG」の行。guide の行は段 5 で足す"
+  },
+  {
+   "id": "q08",
+   "q": "boids",
+   "answers": [
+    {
+     "file": "perf2d.md",
+     "re": "SpatialGrid|FlowField"
+    },
+    {
+     "file": "modules/map.md",
+     "re": "SpatialGrid|FlowField"
+    },
+    {
+     "file": "modules/engine.md",
+     "re": "instanced draw"
+    }
+   ]
+  },
+  {
+   "id": "q09",
+   "q": "flock",
+   "answers": [
+    {
+     "file": "perf2d.md",
+     "re": "SpatialGrid|FlowField"
+    },
+    {
+     "file": "modules/map.md",
+     "re": "SpatialGrid|FlowField"
+    },
+    {
+     "file": "modules/engine.md",
+     "re": "instanced draw"
+    }
+   ]
+  },
+  {
+   "id": "q10",
+   "q": "instanc",
+   "answers": [
+    {
+     "file": "modules/engine.md",
+     "re": "instanced draw|MultiMesh"
+    },
+    {
+     "file": "3d-perf.md",
+     "re": "MultiMesh|instances"
+    }
+   ]
+  },
+  {
+   "id": "q11",
+   "q": "SpatialGrid.build",
+   "answers": [
+    {
+     "file": "engine_world.md",
+     "re": "SpatialGrid —.*def build"
+    }
+   ]
+  },
+  {
+   "id": "q12",
+   "q": "SpatialGrid.foldNearIndex",
+   "answers": [
+    {
+     "file": "engine_world.md",
+     "re": "SpatialGrid —.*foldNearIndex"
+    }
+   ]
+  },
+  {
+   "id": "q13",
+   "q": "三角形",
+   "answers": [
+    {
+     "file": "look2d.md",
+     "re": "三角形"
+    },
+    {
+     "file": "engine_world.md",
+     "re": "Render —.*三角形"
+    }
+   ]
+  },
+  {
+   "id": "q14",
+   "q": "回転",
+   "answers": [
+    {
+     "file": "modules/render.md",
+     "re": "傾ける"
+    },
+    {
+     "file": "engine_world.md",
+     "re": "Render —.*(回す|傾け)"
+    }
+   ]
+  },
+  {
+   "id": "q15",
+   "q": "Render.polygon",
+   "answers": [
+    {
+     "file": "engine_world.md",
+     "re": "Render —.*(多角形|Polygon)"
+    }
+   ]
+  },
+  {
+   "id": "q16",
+   "q": "Render.triangle",
+   "missing": true,
+   "note": "engine に無い名前。近い名前は名前の道（段 3）",
+   "near": [
+    {
+     "file": "engine_world.md",
+     "re": "Render —.*(三角形|多角形)"
+    },
+    {
+     "file": "look2d.md",
+     "re": "三角形"
+    }
+   ]
+  },
+  {
+   "id": "q17",
+   "q": "Render.rotated",
+   "answers": [
+    {
+     "file": "engine_world.md",
+     "re": "Render —.*(回す|傾け)"
+    },
+    {
+     "file": "modules/render.md",
+     "re": "傾ける"
+    }
+   ]
+  },
+  {
+   "id": "q18",
+   "q": "Render.spriteRotated",
+   "missing": true,
+   "note": "engine に無い名前。近い名前は名前の道（段 3）",
+   "near": [
+    {
+     "file": "engine_world.md",
+     "re": "Render —.*傾け"
+    },
+    {
+     "file": "modules/render.md",
+     "re": "傾ける"
+    }
+   ]
+  },
+  {
+   "id": "q19",
+   "q": "Render.sprite",
+   "answers": [
+    {
+     "file": "engine_world.md",
+     "re": "Render —.*pub def sprite\\("
+    }
+   ]
+  },
+  {
+   "id": "q20",
+   "q": "PxSprite.drawQuad",
+   "answers": [
+    {
+     "file": "engine_world.md",
+     "re": "PxSprite —.*pub def drawQuad\\("
+    }
+   ]
+  },
+  {
+   "id": "q21",
+   "q": "PxSprite.quadItem",
+   "missing": true,
+   "note": "engine に無い名前。近い名前は名前の道（段 3）",
+   "near": [
+    {
+     "file": "engine_world.md",
+     "re": "PxSprite —.*drawQuad"
+    },
+    {
+     "file": "modules/sprite.md",
+     "re": "drawQuad"
+    }
+   ]
+  },
+  {
+   "id": "q22",
+   "q": "Num.atan2",
+   "answers": [
+    {
+     "file": "engine.md",
+     "re": "Num —.*atan2"
+    },
+    {
+     "file": "tools.md",
+     "re": "atan2"
+    }
+   ]
+  },
+  {
+   "id": "q23",
+   "q": "Num.wrapTo",
+   "answers": [
+    {
+     "file": "engine.md",
+     "re": "Num —.*折り返"
+    },
+    {
+     "file": "modules/base.md",
+     "re": "wrapTo"
+    }
+   ]
+  },
+  {
+   "id": "q24",
+   "q": "Color.lerp",
+   "missing": true,
+   "note": "engine に無い名前。近い名前は名前の道（段 3）",
+   "near": [
+    {
+     "file": "engine.md",
+     "re": "Color —.*(mix|混ぜ)"
+    }
+   ]
+  },
+  {
+   "id": "q25",
+   "q": "PxSpriteAtlas.regionOf",
+   "missing": true,
+   "note": "engine に無い名前。近い名前は名前の道（段 3）",
+   "near": [
+    {
+     "file": "engine_world.md",
+     "re": "Anim —.*regionOf"
+    },
+    {
+     "file": "sprite.md",
+     "re": "PxSpriteAtlas"
+    }
+   ]
+  },
+  {
+   "id": "q26",
+   "q": "App.withPipelinedRendering",
+   "answers": [
+    {
+     "file": "perf2d.md",
+     "re": "withPipelinedRendering"
+    },
+    {
+     "file": "docs/performance.md",
+     "re": "withPipelinedRendering"
+    }
+   ]
+  },
+  {
+   "id": "q27",
+   "q": "MutList.push",
+   "missing": true,
+   "note": "標準ライブラリに在る（MutList.push・Sys.Env の eff Env の getArgs）。名前の道（段 3）で答えを付ける",
+   "near": [
+    {
+     "file": "engine",
+     "re": "MutList"
+    }
+   ]
+  },
+  {
+   "id": "q28",
+   "q": "perf2d",
+   "answers": [
+    {
+     "file": "perf2d.md",
+     "re": ""
+    }
+   ]
+  },
+  {
+   "id": "q29",
+   "q": "ポーズ",
+   "answers": [
+    {
+     "file": "time-audio.md",
+     "re": "ポーズ"
+    },
+    {
+     "file": "modules/time.md",
+     "re": "ポーズ"
+    },
+    {
+     "file": "ui.md",
+     "re": "ポーズ"
+    }
+   ]
+  },
+  {
+   "id": "q30",
+   "q": "modal",
+   "answers": [
+    {
+     "file": "ui.md",
+     "re": "modal"
+    }
+   ]
+  },
+  {
+   "id": "q31",
+   "q": "段差",
+   "answers": [
+    {
+     "file": "3d-walk.md",
+     "re": "段差"
+    },
+    {
+     "file": "modules/input.md",
+     "re": "段差"
+    }
+   ]
+  },
+  {
+   "id": "q32",
+   "q": "演出コマンド",
+   "answers": [
+    {
+     "file": "novel.md",
+     "re": "演出コマンド"
+    }
+   ]
+  },
+  {
+   "id": "q33",
+   "q": "字の窓 折り",
+   "answers": [
+    {
+     "file": "ui.md",
+     "re": "wrappedText|折り"
+    },
+    {
+     "file": "modules/ui.md",
+     "re": "折り返"
+    }
+   ]
+  },
+  {
+   "id": "q34",
+   "q": "gh-pages",
+   "answers": [
+    {
+     "file": "web-publish.md",
+     "re": "gh-pages|GitHub Pages"
+    }
+   ]
+  },
+  {
+   "id": "q35",
+   "q": "FPS",
+   "answers": [
+    {
+     "file": "perf2d.md",
+     "re": "fps"
+    },
+    {
+     "file": "3d-perf.md",
+     "re": "FPS|fps"
+    }
+   ]
+  },
+  {
+   "id": "q36",
+   "q": "ShaderDoc",
+   "answers": [
+    {
+     "file": "look2d.md",
+     "re": "ShaderDoc"
+    },
+    {
+     "file": "docs/shader-doc.md",
+     "re": ""
+    }
+   ]
+  },
+  {
+   "id": "q37",
+   "q": "SubViewport",
+   "answers": [
+    {
+     "file": "modules/engine.md",
+     "re": "レンダーターゲット"
+    }
+   ]
+  },
+  {
+   "id": "q38",
+   "q": "texture-fetch",
+   "answers": [
+    {
+     "file": "3d-material.md",
+     "re": "texture-fetch"
+    }
+   ]
+  },
+  {
+   "id": "q39",
+   "q": "テクスチャに描く",
+   "answers": [
+    {
+     "file": "modules/engine.md",
+     "re": "レンダーターゲット|RenderTarget"
+    },
+    {
+     "file": "look2d.md",
+     "re": "GeneratedTexture|ImageData"
+    }
+   ]
+  },
+  {
+   "id": "q40",
+   "q": "フォント",
+   "answers": [
+    {
+     "file": "input-platform.md",
+     "re": "font-bake"
+    },
+    {
+     "file": "web-publish.md",
+     "re": "font-bake|フォント"
+    },
+    {
+     "file": "novel.md",
+     "re": "fonts"
+    }
+   ]
+  },
+  {
+   "id": "q41",
+   "q": "動画",
+   "answers": [
+    {
+     "file": "check.md",
+     "re": "動画"
+    }
+   ]
+  },
+  {
+   "id": "q42",
+   "q": "地形",
+   "answers": [
+    {
+     "file": "modules/map.md",
+     "re": "Terrain|地形"
+    },
+    {
+     "file": "3d-shape.md",
+     "re": "地形"
+    },
+    {
+     "file": "look2d.md",
+     "re": "地形"
+    }
+   ]
+  },
+  {
+   "id": "q43",
+   "q": "当たり",
+   "answers": [
+    {
+     "file": "guide/",
+     "re": "当たり"
+    },
+    {
+     "file": "modules/",
+     "re": "当たり|衝突"
+    }
+   ]
+  },
+  {
+   "id": "q44",
+   "q": "看板",
+   "answers": [
+    {
+     "file": "3d.md",
+     "re": "看板"
+    }
+   ]
+  },
+  {
+   "id": "q45",
+   "q": "空",
+   "answers": [
+    {
+     "file": "3d.md",
+     "re": "空|sky"
+    }
+   ]
+  },
+  {
+   "id": "q46",
+   "q": "Flex",
+   "answers": [
+    {
+     "file": "ui.md",
+     "re": "Flex"
+    },
+    {
+     "file": "modules/ui.md",
+     "re": "Flex"
+    }
+   ]
+  },
+  {
+   "id": "q47",
+   "q": "UiMenu",
+   "answers": [
+    {
+     "file": "modules/ui.md",
+     "re": "UiMenu"
+    }
+   ]
+  },
+  {
+   "id": "q48",
+   "q": "menu",
+   "answers": [
+    {
+     "file": "modules/ui.md",
+     "re": "UiMenu|メニュー"
+    }
+   ]
+  },
+  {
+   "id": "q49",
+   "q": "emission",
+   "answers": [
+    {
+     "file": "guide/",
+     "re": "emission|emissive"
+    }
+   ]
+  },
+  {
+   "id": "q50",
+   "q": "テレビの画面",
+   "answers": [
+    {
+     "file": "look2d.md",
+     "re": "テレビ|CRT"
+    },
+    {
+     "file": "engine_world.md",
+     "re": "PostStack —.*CRT"
+    }
+   ]
+  },
+  {
+   "id": "q51",
+   "q": "ノイズ",
+   "answers": [
+    {
+     "file": "look2d.md",
+     "re": "Noise"
+    },
+    {
+     "file": "modules/engine.md",
+     "re": "ノイズ"
+    }
+   ]
+  },
+  {
+   "id": "q52",
+   "q": "光らせる",
+   "answers": [
+    {
+     "file": "modules/light.md",
+     "re": "光らせる"
+    },
+    {
+     "file": "3d.md",
+     "re": "emissive"
+    }
+   ]
+  },
+  {
+   "id": "q53",
+   "q": "切り出し",
+   "answers": [
+    {
+     "file": "look2d.md",
+     "re": "spriteRegion|切り出"
+    },
+    {
+     "file": "modules/engine.md",
+     "re": "切り出"
+    }
+   ]
+  },
+  {
+   "id": "q54",
+   "q": "生成テクスチャ",
+   "answers": [
+    {
+     "file": "look2d.md",
+     "re": "GeneratedTexture"
+    }
+   ]
+  },
+  {
+   "id": "q55",
+   "q": "3d",
+   "answers": [
+    {
+     "file": "guide/3d",
+     "re": ""
+    }
+   ]
+  },
+  {
+   "id": "q56",
+   "q": "Vec2",
+   "answers": [
+    {
+     "file": "modules/engine.md",
+     "re": "Vec2"
+    },
+    {
+     "file": "engine.md",
+     "re": "Vec2 —"
+    }
+   ]
+  },
+  {
+   "id": "q57",
+   "q": "audio",
+   "answers": [
+    {
+     "file": "modules/sound.md",
+     "re": ""
+    },
+    {
+     "file": "time-audio.md",
+     "re": ""
+    }
+   ]
+  },
+  {
+   "id": "q58",
+   "q": "bloom",
+   "answers": [
+    {
+     "file": "look2d.md",
+     "re": "bloom|ブルーム"
+    },
+    {
+     "file": "3d.md",
+     "re": "bloom|ブルーム"
+    }
+   ]
+  },
+  {
+   "id": "q59",
+   "q": "diagnostics",
+   "answers": [
+    {
+     "file": "perf2d.md",
+     "re": "withDiagnostics"
+    },
+    {
+     "file": "3d-perf.md",
+     "re": "withDiagnostics"
+    }
+   ]
+  },
+  {
+   "id": "q60",
+   "q": "particle",
+   "answers": [
+    {
+     "file": "modules/fx.md",
+     "re": ""
+    },
+    {
+     "file": "perf2d.md",
+     "re": "particles"
+    }
+   ]
+  },
+  {
+   "id": "q61",
+   "q": "replay",
+   "answers": [
+    {
+     "file": "test-flow.md",
+     "re": "再生|replay"
+    },
+    {
+     "file": "modules/debug.md",
+     "re": "記録|再生"
+    }
+   ]
+  },
+  {
+   "id": "q62",
+   "q": "tape",
+   "answers": [
+    {
+     "file": "tools.md",
+     "re": "テープ|tape"
+    }
+   ]
+  },
+  {
+   "id": "q63",
+   "q": "カメラ",
+   "answers": [
+    {
+     "file": "modules/camera.md",
+     "re": ""
+    }
+   ]
+  },
+  {
+   "id": "q64",
+   "q": "セーブ",
+   "answers": [
+    {
+     "file": "test-flow.md",
+     "re": "セーブ"
+    },
+    {
+     "file": "novel.md",
+     "re": "セーブ"
+    },
+    {
+     "file": "modules/data.md",
+     "re": "セーブ"
+    }
+   ]
+  },
+  {
+   "id": "q65",
+   "q": "タイル",
+   "answers": [
+    {
+     "file": "modules/map.md",
+     "re": "タイル"
+    }
+   ]
+  },
+  {
+   "id": "q66",
+   "q": "台詞",
+   "answers": [
+    {
+     "file": "talk.md",
+     "re": "台詞|会話"
+    },
+    {
+     "file": "modules/ui.md",
+     "re": "台詞"
+    }
+   ]
+  },
+  {
+   "id": "q67",
+   "q": "メッセージ",
+   "answers": [
+    {
+     "file": "talk.md",
+     "re": "台詞|会話"
+    },
+    {
+     "file": "modules/ui.md",
+     "re": "台詞|会話|通知"
+    }
+   ]
+  },
+  {
+   "id": "q68",
+   "q": "ルビ",
+   "answers": [
+    {
+     "file": "novel.md",
+     "re": "ルビ"
+    },
+    {
+     "file": "modules/ui.md",
+     "re": "ルビ"
+    }
+   ]
+  },
+  {
+   "id": "q69",
+   "q": "レイ",
+   "answers": [
+    {
+     "file": "3d-walk.md",
+     "re": "Ray3d"
+    },
+    {
+     "file": "modules/engine.md",
+     "re": "Ray"
+    }
+   ]
+  },
+  {
+   "id": "q70",
+   "q": "ローディング",
+   "answers": [
+    {
+     "file": "input-platform.md",
+     "re": "LoadProgress"
+    },
+    {
+     "file": "modules/engine.md",
+     "re": "読み込み"
+    }
+   ]
+  },
+  {
+   "id": "q71",
+   "q": "ロープ",
+   "missing": true,
+   "note": "engine に無い名前。近い名前は名前の道（段 3）",
+   "near": [
+    {
+     "file": "modules/input.md",
+     "re": "剛体"
+    },
+    {
+     "file": "perf2d.md",
+     "re": "PhysicsWorld2d"
+    }
+   ]
+  },
+  {
+   "id": "q72",
+   "q": "光",
+   "answers": [
+    {
+     "file": "modules/light.md",
+     "re": ""
+    }
+   ]
+  },
+  {
+   "id": "q73",
+   "q": "圧縮",
+   "answers": [
+    {
+     "file": "web-publish.md",
+     "re": "小さく"
+    },
+    {
+     "file": "docs/web-export.md",
+     "re": "compress"
+    }
+   ]
+  },
+  {
+   "id": "q74",
+   "q": "振り子",
+   "answers": [
+    {
+     "file": "modules/render.md",
+     "re": "振り子"
+    },
+    {
+     "file": "engine_world.md",
+     "re": "Motion —"
+    }
+   ]
+  },
+  {
+   "id": "q75",
+   "q": "点光源",
+   "answers": [
+    {
+     "file": "3d.md",
+     "re": "点光源"
+    }
+   ]
+  },
+  {
+   "id": "q76",
+   "q": "縁取り",
+   "answers": [
+    {
+     "file": "modules/render.md",
+     "re": "outline|枠線"
+    },
+    {
+     "file": "modules/sprite.md",
+     "re": "輪郭"
+    }
+   ]
+  },
+  {
+   "id": "q77",
+   "q": "輪郭",
+   "answers": [
+    {
+     "file": "modules/sprite.md",
+     "re": "輪郭"
+    },
+    {
+     "file": "modules/render.md",
+     "re": "outline|枠線"
+    }
+   ]
+  },
+  {
+   "id": "q78",
+   "q": "視差",
+   "answers": [
+    {
+     "file": "engine_world.md",
+     "re": "視差"
+    }
+   ]
+  },
+  {
+   "id": "q79",
+   "q": "重なり順",
+   "answers": [
+    {
+     "file": "ui.md",
+     "re": "重なり順"
+    },
+    {
+     "file": "modules/camera.md",
+     "re": "重なり順"
+    }
+   ]
+  },
+  {
+   "id": "q80",
+   "q": "間引き",
+   "answers": [
+    {
+     "file": "modules/",
+     "re": "間引|画面外"
+    }
+   ]
+  },
+  {
+   "id": "q81",
+   "q": "静的",
+   "answers": [
+    {
+     "file": "perf2d.md",
+     "re": "withStaticLayers"
+    },
+    {
+     "file": "3d-perf.md",
+     "re": "staticGroup"
+    }
+   ]
+  },
+  {
+   "id": "q82",
+   "q": "読み込み",
+   "answers": [
+    {
+     "file": "input-platform.md",
+     "re": "LoadProgress|読み込み"
+    },
+    {
+     "file": "modules/engine.md",
+     "re": "読み込み"
+    }
+   ]
+  },
+  {
+   "id": "q83",
+   "q": "Clock.Pace",
+   "answers": [
+    {
+     "file": "time-audio.md",
+     "re": "Clock.Pace"
+    }
+   ]
+  },
+  {
+   "id": "q84",
+   "q": "Render",
+   "answers": [
+    {
+     "file": "engine_world.md",
+     "re": "^Render —"
+    }
+   ],
+   "note": "mod の pub の一覧を見たい問い（swarm の #13・#20・#26）。一覧の道（段 3）が受ける。それまでは BM25 の api の 1 件"
+  },
+  {
+   "id": "q85",
+   "q": "PxSprite",
+   "answers": [
+    {
+     "file": "engine_world.md",
+     "re": "^PxSprite —"
+    }
+   ],
+   "note": "mod の pub の一覧を見たい問い（swarm の #13・#20・#26）。一覧の道（段 3）が受ける。それまでは BM25 の api の 1 件"
+  },
+  {
+   "id": "q86",
+   "q": "DocField",
+   "answers": [
+    {
+     "file": "engine_world.md",
+     "re": "^DocField —"
+    }
+   ],
+   "note": "mod の pub の一覧を見たい問い（swarm の #13・#20・#26）。一覧の道（段 3）が受ける。それまでは BM25 の api の 1 件"
+  }
+ ]
+}

@@ -4,75 +4,164 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/agentdocs"
 )
 
-// Guide は engine の早見表（agents-pack/AGENTS.core.md の核と agents-pack/guide/ の節）を引く。
-// q が分野（3d・web・tools…）か節の名前ならその節を全部、それ以外は全部の節の行から q の語を含む行を
-// 「[節] 行」の形で出す。語は空白で区切り、全部の語を含む行を先に、どれかの語を含む行を後に並べる（大小は問わない）。
-// 当たりが無ければ、語が節の見出し・summary・keywords に近い節の名前を出す。
-// ゲームの AGENTS.md に載せていない節の行も、ここから引ける。
-func Guide(out io.Writer, engine, q string) int {
-	doc, err := agentdocs.LoadCoreFile(filepath.Join(engine, "agents-pack", "AGENTS.core.md"))
+// GuideOptions は bin/fge guide の旗。
+type GuideOptions struct {
+	// Prefix は出すファイルの頭に付ける engine の前置き（engine の根で打てば空・ゲームでは "<engine>/"）。
+	Prefix string
+	// RulesFallback は engine の根に規約データが無い時に読む根（全体の fge の根）。
+	RulesFallback string
+	// All は件数の上限を外す（行の上限は maxLinesAll）。
+	All bool
+	// Kinds は種類で絞る（空なら全部）。
+	Kinds []Kind
+}
+
+// searcher は 1 回の引きに要る物（規約・索引・節）。
+type searcher struct {
+	rules   *Rules
+	index   *Index
+	doc     agentdocs.CoreDoc
+	shipped bool
+}
+
+func newSearcher(engine, fallback string) (*searcher, error) {
+	doc, err := agentdocs.LoadCoreFile(filepath.Join(engine, "agents-pack", agentdocs.CoreFile))
 	if err != nil {
-		fmt.Fprintf(out, "[guide] engine の agents-pack/AGENTS.core.md と guide/ が読めません: %v\n", err)
+		return nil, fmt.Errorf("engine の agents-pack/AGENTS.core.md と guide/ が読めません: %v", err)
+	}
+	r, err := LoadRules(engine)
+	if err != nil && fallback != "" {
+		r, err = LoadRules(fallback)
+	}
+	if err != nil {
+		return nil, err
+	}
+	items, shipped, err := LoadItems(engine, r)
+	if err != nil {
+		return nil, err
+	}
+	return &searcher{rules: r, index: BuildIndex(items, r), doc: doc, shipped: shipped}, nil
+}
+
+// section は q が節の id か見出しに完全一致すればその節。
+func (s *searcher) section(q string) (agentdocs.CoreSection, bool) {
+	if sec, ok := s.doc.Find(strings.ToLower(q)); ok {
+		return sec, true
+	}
+	return s.doc.Find(q)
+}
+
+// search は語の問いを BM25 で引き、種類で絞った当たり（全部）を返す。
+func (s *searcher) search(q string, kinds []Kind) []Hit {
+	hits := s.index.Search(BuildQuery(q, s.rules), 0)
+	if len(kinds) == 0 {
+		return hits
+	}
+	var out []Hit
+	for _, h := range hits {
+		if containsKind(kinds, h.Item.Kind) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
+
+func containsKind(ks []Kind, k Kind) bool {
+	for _, x := range ks {
+		if x == k {
+			return true
+		}
+	}
+	return false
+}
+
+// Guide は engine の早見表・モジュール・API・文書・スキルを引く。
+// q が節の id か見出しならその節を丸ごと、それ以外は全部から当たりの強い順に出す。
+func Guide(out io.Writer, engine, q string, opt GuideOptions) int {
+	s, err := newSearcher(engine, opt.RulesFallback)
+	if err != nil {
+		fmt.Fprintf(out, "[guide] %v\n", err)
 		return 1
 	}
 	q = strings.TrimSpace(q)
+	m := s.rules.Messages
 	if q == "" {
-		fmt.Fprintln(out, "usage: bin/fge guide <分野> で早見表の節を全部・bin/fge guide <語> で全部の節から語を含む行を引く（語は空白で区切れる）。分野:")
-		for _, s := range doc.Sections {
-			fmt.Fprintf(out, "  %-14s %s（%d 行）%s\n", s.ID, s.Heading, len(s.Rows), summarySuffix(s))
+		fmt.Fprintln(out, *m.Usage)
+		for _, sec := range s.doc.Sections {
+			fmt.Fprintf(out, "  %-14s %s（%d 行）%s\n", sec.ID, sec.Heading, len(sec.Rows), summarySuffix(sec))
 		}
 		return 1
 	}
-	for _, key := range []string{strings.ToLower(q), q} {
-		if s, ok := doc.Find(key); ok {
-			fmt.Fprintln(out, s.Body)
-			return 0
-		}
-	}
-	terms := strings.Fields(strings.ToLower(q))
-	var all, some []string
-	for _, s := range doc.Sections {
-		for _, row := range s.Rows {
-			lower := strings.ToLower(row)
-			n := 0
-			for _, t := range terms {
-				if strings.Contains(lower, t) {
-					n++
-				}
-			}
-			switch {
-			case n == len(terms):
-				all = append(all, fmt.Sprintf("[%s] %s", s.ID, row))
-			case n > 0:
-				some = append(some, fmt.Sprintf("[%s] %s", s.ID, row))
-			}
-		}
-	}
-	total := len(all) + len(some)
-	if total == 0 {
-		fmt.Fprintf(out, "[guide] '%s' に当たりなし。", q)
-		if near := nearSections(doc, terms); len(near) > 0 {
-			fmt.Fprintf(out, "近い節: %s（bin/fge guide <節> で節ごと）。", strings.Join(near, "・"))
-		} else {
-			fmt.Fprint(out, "節の一覧は bin/fge guide（引数なし）。")
-		}
-		fmt.Fprintln(out, "別の言い方で引き直すか、bin/fge module <やりたいこと> でモジュールを引く")
+	if sec, ok := s.section(q); ok {
+		fmt.Fprintln(out, sec.Body)
 		return 0
 	}
-	hits := append(all, some...)
-	if len(hits) > MaxLines {
-		hits = hits[:MaxLines]
+	hits := s.search(q, opt.Kinds)
+	if len(hits) == 0 {
+		fmt.Fprintln(out, format(*m.None, map[string]string{"q": q, "items": strconv.Itoa(s.index.Len())}))
+		fmt.Fprintln(out, *m.SeeAlso)
+		return 0
 	}
-	writeLines(out, hits)
-	if total > len(hits) {
-		fmt.Fprintf(out, "[guide] ほか %d 行（語を足して絞る）\n", total-len(hits))
-	}
+	s.writeHits(out, q, hits, opt)
 	return 0
+}
+
+// writeHits は上位を上限の中で出す（1 件 1 行・api だけ 2 行・1 行は maxChars 字で切る）。
+func (s *searcher) writeHits(out io.Writer, q string, hits []Hit, opt GuideOptions) {
+	r, m := s.rules, s.rules.Messages
+	if hits[0].Coverage < r.WeakCoverage {
+		fmt.Fprintln(out, format(*m.Weak, map[string]string{"q": q}))
+	}
+	maxLines, maxHits := r.MaxLines, r.MaxHits
+	if opt.All {
+		maxLines, maxHits = r.MaxLinesAll, len(hits)
+	}
+	lines, shown := 0, 0
+	var sections []string
+	for _, h := range hits {
+		disp := strings.Split(h.Item.Display, "\n")
+		if shown >= maxHits || lines+len(disp) > maxLines {
+			break
+		}
+		for i, l := range disp {
+			if i == 0 && opt.Prefix != "" && h.Item.Kind != KindGuide {
+				l = strings.Replace(l, h.Item.File, opt.Prefix+h.Item.File, 1)
+			}
+			fmt.Fprintln(out, clip(l, r.MaxChars))
+		}
+		if h.Item.Skill != "" {
+			fmt.Fprintln(out, format(*m.SkillHint, map[string]string{"skill": h.Item.Skill}))
+		}
+		if h.Item.SectionID != "" && !contains(sections, h.Item.SectionID) {
+			sections = append(sections, h.Item.SectionID)
+		}
+		lines += len(disp)
+		shown++
+	}
+	if rest := len(hits) - shown; rest > 0 {
+		fmt.Fprintln(out, format(*m.More, map[string]string{"n": strconv.Itoa(rest)}))
+	}
+	if len(sections) > 0 {
+		fmt.Fprintln(out, format(*m.SectionHint, map[string]string{"sections": strings.Join(sections, "・")}))
+	}
+	if !s.shipped {
+		fmt.Fprintln(out, *m.NoShipList)
+	}
+}
+
+// clip は s を n 字（rune）までにし、切った時は … を付ける。
+func clip(s string, n int) string {
+	rs := []rune(s)
+	if len(rs) <= n {
+		return s
+	}
+	return string(rs[:n]) + "…"
 }
 
 func summarySuffix(s agentdocs.CoreSection) string {
@@ -80,19 +169,4 @@ func summarySuffix(s agentdocs.CoreSection) string {
 		return ""
 	}
 	return " — " + s.Summary
-}
-
-// nearSections は語のどれかを見出し・summary・keywords に含む節の id。
-func nearSections(doc agentdocs.CoreDoc, terms []string) []string {
-	var out []string
-	for _, s := range doc.Sections {
-		hay := strings.ToLower(s.Heading + " " + s.Summary + " " + s.Keywords)
-		for _, t := range terms {
-			if strings.Contains(hay, t) {
-				out = append(out, s.ID)
-				break
-			}
-		}
-	}
-	return out
 }

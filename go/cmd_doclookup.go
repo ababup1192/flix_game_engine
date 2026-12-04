@@ -13,13 +13,42 @@ func init() {
 	register("api", "<名前> [--engine <dir>] で engine API の型・引数を 1 行ずつ引く（docs/api-digest・ソースを読む前にまずこれ）", cmdAPI)
 	register("module", "<語> [--engine <dir>] でやりたいこと → engine のモジュールを 1 行ずつ引く（docs/modules）", cmdModule)
 	register("src", "<名前> でゲームの src/ の pub 定義を 1 行ずつ引く（.flix を丸読みする前にまずこれ）", cmdSrc)
-	register("guide", "<分野|語> [--engine <dir>] で早見表（agents-pack/AGENTS.core.md の核と agents-pack/guide/ の節）の節を全部・語を含む行を引く（空白で区切った語は全部含む行が先。AGENTS.md に載せていない節も）", cmdGuide)
+	register("guide", "<節|語…> [--engine <dir>] [--all] [--kind guide|module|api|doc|skill] で早見表の節を丸ごと・語なら早見表・モジュール・API・文書・スキルから当たりの強い順に引く（BM25。規約は bin/lint-rules/docsearch.json）", cmdGuide)
 }
 
 func cmdGuide(out, _ *strings.Builder, rest []string, _ bool) int {
-	given, q := lookupArgs(dropJSONFlag(rest))
-	engine, _ := lookupEngine(given)
-	return doclookup.Guide(out, engine, q)
+	opt, words := guideFlags(dropJSONFlag(rest))
+	given, q := lookupArgs(words)
+	engine, prefix := lookupEngine(given)
+	opt.Prefix, opt.RulesFallback = prefix, repoRoot()
+	return doclookup.Guide(out, engine, q, opt)
+}
+
+// guideFlags は --all と --kind <種類>（いくつでも・, でつないでも）を抜き、残りを返す。
+func guideFlags(rest []string) (doclookup.GuideOptions, []string) {
+	var opt doclookup.GuideOptions
+	var words []string
+	addKinds := func(v string) {
+		for _, k := range strings.Split(v, ",") {
+			if k != "" {
+				opt.Kinds = append(opt.Kinds, doclookup.Kind(k))
+			}
+		}
+	}
+	for i := 0; i < len(rest); i++ {
+		switch {
+		case rest[i] == "--all":
+			opt.All = true
+		case rest[i] == "--kind" && i+1 < len(rest):
+			addKinds(rest[i+1])
+			i++
+		case strings.HasPrefix(rest[i], "--kind="):
+			addKinds(strings.TrimPrefix(rest[i], "--kind="))
+		default:
+			words = append(words, rest[i])
+		}
+	}
+	return opt, words
 }
 
 // lookupArgs は --engine <dir> と、残りを空白でつないだ問い（make の Q= と同じ 1 つの字）を分ける。

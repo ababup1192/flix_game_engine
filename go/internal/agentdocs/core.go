@@ -28,6 +28,10 @@ type CoreSection struct {
 	Section
 	Body string
 	Rows []string // 表の本文の行（`| やりたいこと |` の頭と `|---` を除く）
+	// RowLines は Rows の各行の、File の中の行番号（1 から）。
+	RowLines []int
+	// File は節を読んだファイルの agents-pack からの相対（AGENTS.core.md か guide/<id>.md）。
+	File string
 	// Summary と Keywords は guide/ のファイルの頭の `summary:`・`keywords:` の行（目次の 1 行に使う）。
 	Summary  string
 	Keywords string
@@ -79,7 +83,7 @@ func ParseCore(text string) (CoreDoc, error) {
 			}
 			seen[s.ID] = true
 			flush()
-			cur = &CoreSection{Section: s}
+			cur = &CoreSection{Section: s, File: CoreFile}
 			body = []string{l}
 			continue
 		}
@@ -93,11 +97,31 @@ func ParseCore(text string) (CoreDoc, error) {
 		body = append(body, l)
 		if isTableRow(l) {
 			cur.Rows = append(cur.Rows, l)
+			cur.RowLines = append(cur.RowLines, i+1)
 		}
 	}
 	flush()
 	doc.Intro = strings.TrimRight(strings.Join(intro, "\n"), "\n")
 	return doc, nil
+}
+
+// CoreFile は核のファイルの名前（agents-pack の直下）。
+const CoreFile = "AGENTS.core.md"
+
+// HeadRows は頭（早見表より前）の表の本文の行と箇条書きの行、と各々の行番号（AGENTS.core.md の中・1 から）。
+// 表の頭の行（直後が `|---` の行）と区切りの行は除く。
+func (d CoreDoc) HeadRows() (rows []string, lines []int) {
+	ls := strings.Split(d.Head, "\n")
+	for i, l := range ls {
+		switch {
+		case strings.HasPrefix(l, "|---"):
+		case strings.HasPrefix(l, "|") && i+1 < len(ls) && strings.HasPrefix(ls[i+1], "|---"):
+		case strings.HasPrefix(l, "|"), strings.HasPrefix(l, "- "):
+			rows = append(rows, l)
+			lines = append(lines, i+1)
+		}
+	}
+	return rows, lines
 }
 
 // Find は id か見出しの字で節を引く。
@@ -166,9 +190,9 @@ func ParseGuideSection(text, name string) (CoreSection, error) {
 	if want := sec.ID + ".md"; want != name {
 		return CoreSection{}, fmt.Errorf("%s の見出し %q は %s に置く節です", name, h, want)
 	}
-	cs := CoreSection{Section: *sec}
+	cs := CoreSection{Section: *sec, File: GuideDir + "/" + name}
 	body := []string{lines[0]}
-	for _, l := range lines[1:] {
+	for i, l := range lines[1:] {
 		switch {
 		case strings.HasPrefix(l, "summary: "):
 			cs.Summary = strings.TrimPrefix(l, "summary: ")
@@ -180,6 +204,7 @@ func ParseGuideSection(text, name string) (CoreSection, error) {
 			body = append(body, l)
 			if isTableRow(l) {
 				cs.Rows = append(cs.Rows, l)
+				cs.RowLines = append(cs.RowLines, i+2)
 			}
 		}
 	}

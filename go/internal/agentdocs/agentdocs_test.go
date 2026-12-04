@@ -1,6 +1,7 @@
 package agentdocs
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -305,5 +306,36 @@ func TestTableKeepsCoreAndChosen(t *testing.T) {
 	got := doc.Table(Choice{Topics: []string{"3d"}})
 	if !strings.Contains(got, "| a | b |") || !strings.Contains(got, "| c | d |") || strings.Contains(got, "| e | f |") {
 		t.Errorf("got:\n%s", got)
+	}
+}
+
+func TestParseGuideSectionRecordsRowLinesInTheFile(t *testing.T) {
+	cs, err := ParseGuideSection("### 3D\nsummary: s\n\n| やりたいこと | 使う道具 |\n|---|---|\n| 光 | Scene3d.light |\n| 霧 | Scene3d.fog |\n", "3d.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprintf("%s %v", cs.File, cs.RowLines); got != "guide/3d.md [6 7]" {
+		t.Errorf("got %s", got)
+	}
+}
+
+func TestParseCoreRecordsRowLinesInTheCoreFile(t *testing.T) {
+	doc, err := ParseCore("# core\n\n## やりたいこと → 道具\n\n### 共通\n\n| やりたいこと | 使う道具 |\n|---|---|\n| 並べる | Sort |\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprintf("%s %v", doc.Sections[0].File, doc.Sections[0].RowLines); got != "AGENTS.core.md [9]" {
+		t.Errorf("got %s", got)
+	}
+}
+
+func TestHeadRowsKeepsTableBodyAndBulletsWithLines(t *testing.T) {
+	doc, err := ParseCore("# core\n\n| したいこと | 打つ |\n|---|---|\n| 探す | search |\n\n- 丸ごと読まない\n\n## やりたいこと → 道具\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, lines := doc.HeadRows()
+	if got := fmt.Sprint(rows, lines); got != "[| 探す | search | - 丸ごと読まない] [5 7]" {
+		t.Errorf("got %s", got)
 	}
 }
