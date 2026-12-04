@@ -1,13 +1,6 @@
 {
   "//": "生成物: sample の欄の宣言（DocSpec.make）から DocSpec.writeSchemas が書く。手で直さない",
   "sections": {
-    "quitPrompt": {
-      "default": "Quit?  Enter: yes  /  Esc: no",
-      "kind": "field",
-      "label": "終了の確認の文言（Esc・閉じるボタンで出る窓）",
-      "order": 2,
-      "type": "text"
-    },
     "speed": {
       "default": 120,
       "kind": "field",
