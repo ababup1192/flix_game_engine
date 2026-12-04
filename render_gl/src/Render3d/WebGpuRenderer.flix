@@ -422,7 +422,8 @@ pub mod Render3d.WebGpuRenderer {
         else match depthFromColorAll(r, host, dest, cmds) {
             case Some(prepared) => prepared
             case None =>
-                let split = timed(counts, Phase.Split, () -> splitScenes(r, host, dest, cmds));
+                // WhyNot: compute を影の地図の pass の後に積まない — 影の pass も群れの 1 体ごとの値を読むので、splitScenes より前に積んで宣言を印へ置き換える。
+                let split = timed(counts, Phase.Split, () -> splitScenes(r, host, dest, Render3d.WebGpuRenderer.Simulations.prepareSimulations(r, host, cmds)));
                 timed(counts, Phase.Draw, () -> drawScenes(r, host, dest, split))
         }
 
