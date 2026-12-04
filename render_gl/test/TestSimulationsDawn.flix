@@ -1,7 +1,10 @@
 // WebGPU の 3D の描き手が見た目の仕事（MultiMesh3d.Internal.withSimulation）を描く道を、PC の Dawn で固定する。
+// compute の出口を写す道と CPU で解いた普通の MultiMesh の道が同じ絵になる・同じ宣言を 2 回描くとバイトで同じ・置き換える前の宣言を今の読む所に渡しても落ちない。
 // 組まずに通すのは、WebGPU で開けない機械だけ（`[simulations-dawn] SKIP:` の行を出す）。
 // WhyNot: 影の面の持ち越しの 1 本だけ Host と prepare を直に呼ぶ — 描き手の数（shadowPassesSkipped）は GpuOffscreen の session から読めない。
 mod GpuOffscreen.TestSimulationsDawn {
+    use GpuOffscreen.SessionData
+
     import fge.webgpu.BindGroupLayout
     import fge.webgpu.BindGroupLayoutDesc
     import fge.webgpu.BufferBindingType
@@ -9,6 +12,12 @@ mod GpuOffscreen.TestSimulationsDawn {
     import fge.webgpu.ShaderStage
     import fge.webgpu.TextureSampleType
     import fge.webgpu.WebGpu
+
+    def config(): GameEngine.EngineConfig =
+        { rootDir = ".", glyphs = "auto", designWidth = 96, designHeight = 96, windowWidth = 96, windowHeight = 96, title = "simulations",
+          textureManifest = Nil, fontManifest = Nil, soundManifest = Nil, clearColor = Color.rgb(0.0, 0.0, 0.0), maxDeltaTime = 0.1,
+          scene3dTextureBudgetMB = GameEngine.defaultScene3dTextureBudgetMB(),
+          scene3dTextureBudgetCount = GameEngine.defaultScene3dTextureBudgetCount() }
 
     def camera(): Camera3d.Camera3d = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.5, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
 
@@ -39,6 +48,71 @@ mod GpuOffscreen.TestSimulationsDawn {
                 f(gpu);
                 gpu.destroy()
         }
+
+    def sceneOf(mm: MultiMesh3d.MultiMesh3d): Scene3d.RenderCmd =
+        { at = Vec2.zero(), clip = None, scene = { multiMeshes = mm :: Nil | Scene3d.scene(camera(), { x = 96.0, y = 96.0 }) } }
+
+    /// mms を 1 コマずつ順に WebGPU の session に描き、コマごとの画素を返す（WebGPU で開けなければ None）。
+    def shoot(mms: List[MultiMesh3d.MultiMesh3d]): Option[List[Vector[Int32]]] \ IO =
+        match GpuOffscreen.open(LwjglEnv.Backend.WebGpu, { config = config(), scale = 1 }) {
+            case Ok(SessionData.WebGpu(w)) =>
+                let session = SessionData.WebGpu(w);
+                let frames = mms |> List.map(mm -> {
+                    GpuOffscreen.handle(session, () -> {
+                        Platform.Draw3d.drawScene3d(sceneOf(mm));
+                        Platform.Draw2d.renderCommands(Nil, Nil, Nil, Nil)
+                    });
+                    let image = GpuOffscreen.readImage(session);
+                    Vector.range(0, 96 * 96) |> Vector.map(i -> image.getRGB(Int32.modulo(i, 96), i / 96))
+                });
+                GpuOffscreen.close(session);
+                Some(frames)
+            case Ok(other) =>
+                GpuOffscreen.close(other);
+                None
+            case Err(_) => None
+        }
+
+    def differing(a: Vector[Int32], b: Vector[Int32]): Int32 = Vector.zip(a, b) |> Vector.count(match (x, y) -> x != y)
+
+    def lit(a: Vector[Int32]): Int32 = Vector.count(x -> x != -16777216, a)
+
+    def skipped(): Unit \ {Assert, IO} =
+        println("[simulations-dawn] SKIP: WebGPU で開かない（GL へ落ちたか、どちらも開かない）");
+        Assert.assertEq(expected = 0, 0)
+
+    /// 刻み 0（初めの状態を詰めるだけ）: compute の出口を写した絵と、同じ状態を CPU で解いた MultiMesh の絵は、向きの丸めの差の数画素しか違わない。
+    @Test
+    def testComputePathMatchesCpuSolvedAtStepZero(): Unit \ {Assert, IO} =
+        let declared = MultiMesh3d.Internal.withSimulation(bird(), flock(64, 0.0));
+        match shoot(declared :: MultiMesh3d.Internal.solveOnCpu(declared) :: Nil) {
+            case Some(gpu :: cpu :: Nil) => Assert.assertEq(expected = (true, true), (lit(gpu) > 50, differing(gpu, cpu) <= 20))
+            case _ => skipped()
+        }
+
+    /// 同じ宣言を 2 コマ続けて描くと、2 コマ目は刻みが進まず（時刻が同じ）、絵はバイトで同じ。
+    @Test
+    def testSameDeclarationTwiceIsByteIdentical(): Unit \ {Assert, IO} =
+        let declared = MultiMesh3d.Internal.withSimulation(bird(), flock(64, 0.5));
+        match shoot(declared :: declared :: Nil) {
+            case Some(a :: b :: Nil) => Assert.assertEq(expected = (true, 0), (lit(a) > 50, differing(a, b)))
+            case _ => skipped()
+        }
+
+    /// 時刻を 0.5 秒（30 刻み）進めた群れは、GPU と CPU が許し幅の中で合うので、絵の差は群れの画素の一部に収まる。
+    @Test
+    def testComputePathStaysCloseToCpuAfterSteps(): Unit \ {Assert, IO} =
+        let declared = MultiMesh3d.Internal.withSimulation(bird(), flock(64, 0.5));
+        match shoot(declared :: MultiMesh3d.Internal.solveOnCpu(declared) :: Nil) {
+            case Some(gpu :: cpu :: Nil) => Assert.assertEq(expected = true, differing(gpu, cpu) * 4 <= lit(cpu))
+            case _ => skipped()
+        }
+
+    /// 置き換える前の宣言は体の数 0 に見え、変換の並びも空（範囲の外を引かない）。
+    @Test
+    def testDeclarationLooksEmptyToCountReaders(): Unit \ Assert =
+        let declared = MultiMesh3d.Internal.withSimulation(bird(), flock(64, 0.0));
+        Assert.assertEq(expected = (0, 0), (MultiMesh3d.countOf(declared), Vector.length(MultiMesh3d.fieldsOf(declared)#transforms)))
 
     // ── 点光源の影の面 ──
 

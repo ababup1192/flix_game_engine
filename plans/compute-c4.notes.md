@@ -41,3 +41,7 @@
 - 影の面の鍵から印の行を外した: Upload.numberInstances が withContentKeys の答えを Simulations.withoutKeysOver(reserved, …) に通す。ShadowMaps は触っていない。
 - TestSimulationsDawn の testMovingFlockRedrawsItsShadowFaces（点光源 1・64 羽・0.0 と 0.5 秒の 2 コマ）: 直す前は赤・直した後は緑。test-render_gl 1254 緑（画素の差なし）。
 - 未追跡だった symlink 4 本（sync-engine-full の生成物）と TestSimulationsDawn は B6 のコミットに含めた。TestSimulationsDawn は B7 で他の 4 本を足す。
+
+## 段 B の B7 の終わり（12-04）
+- TestSimulationsDawn に 4 本（出口と CPU が刻み 0 で一致・同じ宣言 2 コマでバイト同じ・30 刻み後も近い・宣言は数 0 に見える）。Dawn は実機で動き SKIP 0。
+- test-render_gl 1258 緑・test-engine 1709 緑。camera の roll・createFrom の None は B6 までに入っていた。
