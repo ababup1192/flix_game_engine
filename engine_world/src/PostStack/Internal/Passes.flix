@@ -412,6 +412,7 @@ pub mod PostStack.Internal.Passes {
     def sceneIn(at: Vec2.Vec2, item: Render.Item): Option[(Vec2.Vec2, Scene3d.Scene3dCmd)] = match item {
         case Render.Item.Scene3d(cmd) => Some((at, cmd))
         case Render.Item.Clipped(c)   => sceneIn(at, c#inner)
+        case Render.Item.MultiMesh2d(_) => None
         case _                        => None
     }
 
@@ -439,6 +440,7 @@ pub mod PostStack.Internal.Passes {
         case Render.Item.Clipped(c)   =>
             let (next, inner) = sceneInputsIn(n, inputs, count, c#inner);
             (next, Render.Item.Clipped({ inner = inner | c }))
+        case Render.Item.MultiMesh2d(_) => (count, item)
         case _                        => (count, item)
     }
 

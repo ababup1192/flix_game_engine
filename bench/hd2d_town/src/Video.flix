@@ -59,7 +59,7 @@ mod Video {
             |> List.map(s -> { name = s#name, clear = s#clear, drawables = s#drawables, polygons = s#polygons, surfaces = s#surfaces, scenes = s#scenes, target = s#target });
         let soft = Render.softSceneOf(_ -> None, built#present :: Nil);
         { passes = specs, drawables = soft#drawables, polygons = soft#polygons, surfaces = soft#surfaces,
-          scenes = soft#scenes, fonts = Map.empty(), fontAntialias = Map.empty() }
+          scenes = soft#scenes, multiMeshCounts = soft#multiMeshCounts, fonts = Map.empty(), fontAntialias = Map.empty() }
 
     /// 目から地面の点（北の座標 groundY・高さ groundZ）までの距離。奥行きのぼかしは目からの距離で測る。
     // WhyNot: 水平の奥行きをピントに渡さない — 見下ろしのカメラでは目からの距離と 3〜4 m 違い、ピントが画面の下の端の地面へずれる。

@@ -186,3 +186,26 @@ func TestCheckWithoutSumsTellsHowToMakeThem(t *testing.T) {
 		t.Errorf("out=%s", out.String())
 	}
 }
+
+func TestUpdateSkipsASceneWhoseStaticExceedsTotal(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "build/shots/main.png", "M")
+	put(t, dir, "build/shots/main.items.tsv", "total=50\n")
+	put(t, dir, "build/shots/main.static.tsv", "static=80\n")
+	d, _ := deps(&fakeFge{})
+	Update(dir, true, d)
+	if got := get(t, dir, "reference/ITEMS.tsv"); got != "" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestUpdateIgnoresTheMultimeshField(t *testing.T) {
+	dir := t.TempDir()
+	put(t, dir, "build/shots/main.png", "M")
+	put(t, dir, "build/shots/main.items.tsv", "total=30\tmultimesh=500/2\n")
+	d, _ := deps(&fakeFge{})
+	Update(dir, true, d)
+	if got := get(t, dir, "reference/ITEMS.tsv"); got != "main\tdynamic=30\tstatic=0\n" {
+		t.Errorf("got %q", got)
+	}
+}

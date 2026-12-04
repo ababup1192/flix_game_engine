@@ -122,6 +122,7 @@ mod ViewStage {
         case Render.Item.Poly(p)    => p#zIndex
         case Render.Item.Shader(x)  => x#zIndex
         case Render.Item.Scene3d(x) => x#zIndex
+        case Render.Item.MultiMesh2d(x) => x#zIndex
         case Render.Item.Clipped(c) => zOf(c#inner)
     }
 
@@ -133,6 +134,7 @@ mod ViewStage {
         case Render.Item.Poly(p)    => Render.Item.Poly({ zIndex = f(p#zIndex) | p })
         case Render.Item.Shader(x)  => Render.Item.Shader({ zIndex = f(x#zIndex) | x })
         case Render.Item.Scene3d(x) => Render.Item.Scene3d({ zIndex = f(x#zIndex) | x })
+        case Render.Item.MultiMesh2d(x) => Render.Item.MultiMesh2d({ zIndex = f(x#zIndex) | x })
         case Render.Item.Clipped(c) => Render.Item.Clipped({ inner = mapZ(f)(c#inner) | c })
     }
 

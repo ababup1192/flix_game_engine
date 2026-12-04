@@ -3,7 +3,7 @@
 // 描画量が揺れて、エンジン改修の差分と見分けが付かなくなるため。
 
 mod Bench {
-    use fge::{App, Color, DrawCmd, FontAtlas, PxSpriteAtlas, RawDraw, Render, RenderUtil}
+    use fge::{App, Color, DrawCmd, FontAtlas, MultiMesh2d, PxSpriteAtlas, RawDraw, Render, RenderUtil}
 
     /// 描く物の組み方。
     /// Mixed = 半分が単色の箱・半分が同じ絵のスプライト・SDF の字が約 300 字。
@@ -13,8 +13,8 @@ mod Bench {
         case Kinds({ tex = Int32, alternateBlend = Bool })
     }
 
-    /// つまみ。counts = 区間ごとの物の数・plan = 区間の段取り・hud = HUD の層を足すか。
-    pub type alias Config = { scenario = Scenario, counts = Vector[Int32], plan = BenchRun.Plan, hud = Bool }
+    /// つまみ。counts = 区間ごとの物の数・plan = 区間の段取り・hud = HUD の層を足すか・multi = 同じ配置を Sprite の列でなく MultiMesh2d 1 個で置くか。
+    pub type alias Config = { scenario = Scenario, counts = Vector[Int32], plan = BenchRun.Plan, hud = Bool, multi = Bool }
 
     /// kindItems = Kinds の絵ごとのスプライト（Normal の列と Multiply の列）。毎コマ名前の字を組み立てないように先に作る。
     pub type alias World = {
@@ -36,7 +36,17 @@ mod Bench {
         let counts = BenchRun.intsKnob("n", fallback, knobs) |> List.toVector;
         { scenario = scenario, counts = counts,
           plan = BenchRun.planOf({ warmup = warmup(), frames = 300, segments = Vector.length(counts) }, knobs),
-          hud = Map.get("hud", knobs) == Some("1") }
+          hud = Map.get("hud", knobs) == Some("1"),
+          multi = multiOf(scenario, knobs) }
+
+    /// multi = 1 は絵 1 種類・Normal の Kinds でだけ効く。
+    // WhyNot: 種類が複数・Multiply 交じりを群れにしない — 群れの blend は群れ全体で 1 つで、Sprite の列と描く順が変わり、バイト比べの相手にならない。
+    def multiOf(scenario: Scenario, knobs: Map[String, String]): Bool =
+        let wanted = Map.get("multi", knobs) == Some("1");
+        match scenario {
+            case Scenario.Kinds(k) => wanted and k#tex == 1 and not k#alternateBlend
+            case Scenario.Mixed    => false
+        }
 
     pub def initialWorld(config: Config): World =
         let tex = match config#scenario {
@@ -66,7 +76,8 @@ mod Bench {
             case Scenario.Mixed    => ("bench", BenchRun.quoted("sprite_stress")) :: ("scenario", BenchRun.quoted("mixed")) :: n :: hud :: Nil
             case Scenario.Kinds(k) =>
                 ("bench", BenchRun.quoted("sprite_stress")) :: ("scenario", BenchRun.quoted("kinds")) :: n ::
-                ("tex", Int32.toString(k#tex)) :: ("blend", BenchRun.quoted(if (k#alternateBlend) "alt" else "normal")) :: hud :: Nil
+                ("tex", Int32.toString(k#tex)) :: ("blend", BenchRun.quoted(if (k#alternateBlend) "alt" else "normal")) ::
+                ("multi", if (config#multi) "1" else "0") :: hud :: Nil
         }
 
     pub def step(emit: String -> Unit \ IO, frame: App.Frame, w: World): World \ IO =
@@ -103,8 +114,17 @@ mod Bench {
     pub def view(ctx: App.ViewCtx, w: World): List[Render.PlacedItem] =
         match w#config#scenario {
             case Scenario.Mixed    => List.append(movers(countOf(w), w#t), texts(ctx#atlas, w))
-            case Scenario.Kinds(k) => kindSprites(k#alternateBlend, w#kindItems, countOf(w), w#t)
+            case Scenario.Kinds(k) =>
+                if (w#config#multi) kindGroup(countOf(w), w#t)
+                else kindSprites(k#alternateBlend, w#kindItems, countOf(w), w#t)
         }
+
+    /// kindSprites と同じ配置を MultiMesh2d 1 個で置く（絵は 1 種類）。
+    pub def kindGroup(n: Int32, t: Float64): List[Render.PlacedItem] =
+        let centers = Vector.range(0, n) |> Vector.map(i -> centerOf(i, t));
+        let xs = centers |> Vector.map(c -> c#x);
+        let ys = centers |> Vector.map(c -> c#y);
+        Render.multiMesh2d(MultiMesh2d.build("kind_0", None, xs, ys), zSprite()) :: Nil
 
     def movers(n: Int32, t: Float64): List[Render.PlacedItem] =
         List.range(0, n) |> List.map(i -> placedOf(i, t))
@@ -123,7 +143,7 @@ mod Bench {
 
     /// 軌道の半径・速さ・位相は黄金比の端数で i ごとにばらす。規則的な格子だと
     /// 同じ場所に重なって描画の仕事量が偏り、負荷として当てにならないため。
-    def centerOf(i: Int32, t: Float64): { x = Float64, y = Float64 } =
+    pub def centerOf(i: Int32, t: Float64): { x = Float64, y = Float64 } =
         let fi = Int32.toFloat64(i);
         let radius = 14.0 + 128.0 * fract(fi * 0.61803);
         let angle = fi * 2.39996 + t * (0.4 + 1.6 * fract(fi * 0.2716));

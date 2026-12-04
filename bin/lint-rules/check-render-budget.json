@@ -6,6 +6,7 @@
   "advice": {
     "check": [
       "盤や群れを毎フレーム組んでいないか確かめてください（逆引き: make module Q=毎フレーム）。",
+      "MultiMesh2d の群れを描いているなら、softSceneOf → renderPngSoft で描くと群れ 1 つを 1 個と数えます（タプルの道の renderPng は 1 匹ずつ数えます）。",
       "make reference-update BUDGET=accept が更新するのは基準 reference/ITEMS.tsv だけで、場面の上限（既定 2000 個）は変わりません。",
       "上限を超える場面は、reference/ITEMS.caps.tsv に 1 行足して上げます（タブ区切り・note 必須。書いたら make reference-check）。",
       "  <場面名><TAB>cap=<上限の個数><TAB>note=<上げる理由>"

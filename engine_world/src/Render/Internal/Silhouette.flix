@@ -10,6 +10,7 @@ pub mod Render.Internal.Silhouette {
             case Render.Item.Poly(p)    => ifNormal(p#blend, Render.Item.Poly({ color = black(), grad = Option.map(List.map(blackVertex), p#grad) | p }))
             case Render.Item.Shader(_)  => None
             case Render.Item.Scene3d(_) => None
+            case Render.Item.MultiMesh2d(g) => ifNormal(g#blend, Render.Item.MultiMesh2d({ tint = Some(black()) | g }))
             case Render.Item.Clipped(c) => of(c#inner) |> Option.map(inner -> Render.Item.Clipped({ inner = inner | c }))
         }
 

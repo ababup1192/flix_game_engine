@@ -42,6 +42,9 @@ pub mod Render.Internal.Extract {
         items |> List.foldLeft((acc, placed) -> match placed#item {
             case Render.Item.Sprite(s) if Option.nonEmpty(s#sourceRect) =>
                 if (Set.memberOf(s#texture, acc)) acc else Set.insert(s#texture, acc)
+            case Render.Item.MultiMesh2d(g) if Option.nonEmpty(MultiMesh2d.fieldsOf(g#mesh)#sourceRect) =>
+                let name = Render.Internal.MultiMeshItem.textureOf(g);
+                if (Set.memberOf(name, acc)) acc else Set.insert(name, acc)
             case _ => acc
         }, Set.empty())
 
@@ -55,6 +58,9 @@ pub mod Render.Internal.Extract {
                 let info = Map.get(s#texture, infos) |> Option.flatten;
                 MutList.push(regionSpriteDrawable(s#texture, s#tint, s#alpha, s#scale, s#rotation, s#centered, s#flipH, s#flipV,
                                                   s#sourceRect, s#zIndex, s#blend, s#maskPolys, s#squashY, info, placed#at), ds);
+                true
+            case Render.Item.MultiMesh2d(g) =>
+                pushMultiMesh(Map.get(Render.Internal.MultiMeshItem.textureOf(g), infos) |> Option.flatten, ds, placed#at, g);
                 true
             case _ => pushPlain(ds, placed)
         }
@@ -182,8 +188,83 @@ pub mod Render.Internal.Extract {
                 }
                 case None => Render.toDrawables(item, pos)
             }
+            case Render.Item.MultiMesh2d(g) => multiMeshDrawables(multiMeshInfo(textureInfoOf, g), g, pos)
             case other => Render.toDrawables(other, pos)
         }
+
+    /// 群れの絵の寸法（切り出しの無い群れは寸法が要らないので引かない）。
+    def multiMeshInfo(textureInfoOf: String -> Option[GameEngine.TextureInfo] \ ef,
+                      g: Render.Internal.MultiMeshItem.Group): Option[GameEngine.TextureInfo] \ ef =
+        if (Option.isEmpty(MultiMesh2d.fieldsOf(g#mesh)#sourceRect)) None
+        else textureInfoOf(Render.Internal.MultiMeshItem.textureOf(g))
+
+    /// 群れ 1 つぶんの Drawable の列（info は切り出しの寸法。引けない・要らない時は None で、絵の全体 × 大きさ。
+    /// 切り出しがあるのに info が無い群れは Sprite と同じ落ち方で、全体 × 大きさになる）。
+    pub def multiMeshDrawables(info: Option[GameEngine.TextureInfo], g: Render.Internal.MultiMeshItem.Group,
+                               pos: Vec2.Vec2): List[GameEngine.Drawable] =
+        region rc {
+            let ds: MutList[GameEngine.Drawable, rc] = MutList.empty(rc);
+            pushMultiMesh(info, ds, pos, g);
+            MutList.toList(ds)
+        }
+
+    /// 寸法を引かない道（Render.toDrawables）の群れ。切り出しつきは Sprite と同じく止まる。
+    pub def multiMeshPlainOrBug(g: Render.Internal.MultiMeshItem.Group, pos: Vec2.Vec2): List[GameEngine.Drawable] =
+        match MultiMesh2d.fieldsOf(g#mesh)#sourceRect {
+            case Some(_) => bug!("Render: sourceRect needs the texture size — draw with Render.drawWith(textureInfoOf), or pass sourceRect=None")
+            case None    => multiMeshDrawables(None, g, pos)
+        }
+
+    /// 群れ 1 つぶんの Drawable を ds の末尾へ積む（1 匹 1 個・並びは xs の順）。
+    /// 1 匹の位置は pos + 群れの大きさ × R(群れの回転) × (x, y)、回転は 1 匹の回転 + 群れの回転、大きさは 1 匹の大きさ × 群れの大きさ。
+    // WhyNot: 1 匹ぶんを呼ぶ所へインライン展開させない — ループの 1 匹ぶんが大きいと JIT されない（docs/performance.md の 13 節）。
+    @DontInline
+    def pushMultiMesh(info: Option[GameEngine.TextureInfo], ds: MutList[GameEngine.Drawable, rc], pos: Vec2.Vec2,
+                      g: Render.Internal.MultiMeshItem.Group): Unit \ rc =
+        let { zIndex = z, tint = tint, alpha = alpha, blend = blend, scale = s, rotation = r, mesh = mesh | _ } = g;
+        let { texture = texture, sourceRect = sourceRect, xs = xs, ys = ys, rotations = rots, scales = scs, colors = colors | _ } =
+            MultiMesh2d.fieldsOf(mesh);
+        let turns = Num.tau() * r;
+        let look = { texture = texture, sourceRect = sourceRect, info = info, tint = tint, alpha = alpha, blend = blend, z = z,
+                     pos = pos, s = s, r = r, c = Num.cos(turns), sn = Num.sin(turns) };
+        pushMembers(ds, look, xs, ys, rots, scs, Option.getWithDefault(Vector.empty(), colors), 0, Vector.length(xs));
+        ()
+
+    def pushMembers(ds: MutList[GameEngine.Drawable, rc],
+                    look: { texture = String, sourceRect = Option[Rect2.Rect2], info = Option[GameEngine.TextureInfo],
+                            tint = Option[Color], alpha = Float64, blend = DrawCmd.BlendMode, z = Int32,
+                            pos = Vec2.Vec2, s = Float64, r = Float64, c = Float64, sn = Float64 },
+                    xs: Vector[Float64], ys: Vector[Float64], rots: Vector[Float64], scs: Vector[Float64], colors: Vector[Float64],
+                    i: Int32, n: Int32): Unit \ rc =
+        if (i >= n) () else { pushMember(ds, look, xs, ys, rots, scs, colors, i); pushMembers(ds, look, xs, ys, rots, scs, colors, i + 1, n) }
+
+    // WhyNot: 末尾を呼び出しで終えない — pushMembers のループが JIT から外れる（docs/performance.md の 13 節）。
+    @DontInline
+    def pushMember(ds: MutList[GameEngine.Drawable, rc],
+                   look: { texture = String, sourceRect = Option[Rect2.Rect2], info = Option[GameEngine.TextureInfo],
+                           tint = Option[Color], alpha = Float64, blend = DrawCmd.BlendMode, z = Int32,
+                           pos = Vec2.Vec2, s = Float64, r = Float64, c = Float64, sn = Float64 },
+                   xs: Vector[Float64], ys: Vector[Float64], rots: Vector[Float64], scs: Vector[Float64], colors: Vector[Float64],
+                   i: Int32): Unit \ rc =
+        let x = Vector.get(i, xs);
+        let y = MultiMesh2d.valueAt(ys, i, 0.0);
+        let size = MultiMesh2d.valueAt(scs, i, 1.0) * look#s;
+        let color = match look#tint {
+            case Some(t) => t
+            case None    => memberColor(colors, i)
+        };
+        MutList.push(regionSpriteDrawable(look#texture, color, look#alpha, { x = size, y = size },
+                                          MultiMesh2d.valueAt(rots, i, 0.0) + look#r, true, false, false,
+                                          look#sourceRect, look#z, look#blend, Nil, 1.0, look#info,
+                                          { x = look#pos#x + look#s * (x * look#c - y * look#sn),
+                                            y = look#pos#y + look#s * (x * look#sn + y * look#c) }), ds);
+        // WhyNot: この () を消さない — 末尾が呼び出しになり、pushMembers のループが JIT から外れる。
+        ()
+
+    /// i 匹目の色（colors が無いか足りなければ白）。
+    def memberColor(colors: Vector[Float64], i: Int32): Color =
+        if (Vector.length(colors) >= i * 3 + 3) { r = Vector.get(i * 3, colors), g = Vector.get(i * 3 + 1, colors), b = Vector.get(i * 3 + 2, colors) }
+        else Render.white()
 
     /// 面の式がテクスチャ 1 枚だけを読み、読む位置が shift（u・v それぞれの 1 次式で決まる平行移動と伸び縮み）だけで
     /// 決まるなら、そのテクスチャの名前と読む範囲（uv 0〜1 の矩形）。範囲は面の左上・右下で shift を評価して出す。

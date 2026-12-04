@@ -67,6 +67,11 @@ pub mod Render {
         /// fade・blended・turned・tinted は効かない — 暗くするなら場面の上に幕を重ねる。
         // WhyNot: 三角形を 1 枚ずつ描き物にしない — 毎コマ数千件を組み、前後の並べ替えも CPU に残る。
         case Scene3d(Scene3d.Scene3dCmd)
+        /// 同じ絵の群れ 1 つ（multiMesh2d で置く）。木の中では 1 枚の多角形と同じ扱い: 位置は PlacedItem の at を原点にした群れの中の位置で、
+        /// 単体の turned・scaled は群れ全体を at を軸に回す・広げる（1 匹ずつ回す・大きくするのは MultiMesh2d の withRotations・withScales）。
+        /// tint が Some なら 1 匹ごとの色を捨てて全部その色（tinted は Sprite と同じ差し替え）。alpha・blend は群れ全体の値。
+        /// 重なり順は zIndex の 1 点・当たり判定は持たない。rounded・masked・squashedY・boxAsPoly・outline・outlineA・striped・checker・withShaderParams は効かない。
+        case MultiMesh2d(Render.Internal.MultiMeshItem.Group)
     }
 
     /// 置き場所つきの描画物。View はこの列を組み、draw が描画命令へ変換する。
@@ -212,6 +217,11 @@ pub mod Render {
     pub def scene3d(at: Vec2.Vec2, cmd: Scene3d.Scene3dCmd): PlacedItem =
         { at = at, item = Item.Scene3d(cmd) }
 
+    /// 同じ絵の群れ mm を z に置く（at は (0, 0)・群れの中の位置がそのまま画面の位置）。1 匹ずつ Sprite を作る形より item の確保が要らない。
+    /// 向かない物（1 匹ずつ選ぶ・足元の y で人と入り組む・当たり判定を持たせたい）は Sprite のまま。
+    pub def multiMesh2d(mm: MultiMesh2d.MultiMesh2d, zIndex: Int32): PlacedItem =
+        { at = Vec2.zero(), item = Item.MultiMesh2d(Render.Internal.MultiMeshItem.make(mm, zIndex)) }
+
     /// Shader 面に、Spec の Param（ShaderDoc.Field.Param）の値の表を付ける（Clipped の中の Shader 面にも効く。
     /// Shader 面でない物はそのまま）。前に付けた表に足す — 同じ名前は後の値。
     /// GL は uniform（uParamN）で渡し、描き出しは Spec の Param を値の Const に置き換えて評価する（shaderSurfaces）。
@@ -223,6 +233,7 @@ pub mod Render {
         match item {
             case Item.Shader(s)  => Item.Shader({ params = Map.union(params, s#params) | s })
             case Item.Clipped(c) => Item.Clipped({ inner = withParamsItem(params, c#inner) | c })
+            case Item.MultiMesh2d(_) => item
             case other           => other
         }
 
@@ -337,6 +348,8 @@ pub mod Render {
         match leafOf(item) {
             case Item.Poly(_) =>
                 bug!("Render.atCenter: Poly は at がそのまま中心 — { at = center, item = … } と書く")
+            case Item.MultiMesh2d(_) =>
+                bug!("Render.atCenter: 群れの位置は at を原点にした値 — { at = center, item = … } と書く")
             case _ =>
                 { at = { x = center#x - size#x / 2.0, y = center#y - size#y / 2.0 }, item = item }
         }
@@ -378,6 +391,7 @@ pub mod Render {
         onLeaf(leaf -> match leaf {
             case Item.Box(b) =>
                 Item.Box({ style = Some(DrawCmd.withCornerRadius(radius, styleOf(b#style))) | b })
+            case Item.MultiMesh2d(_) => leaf
             case other => other
         }, item)
 
@@ -389,6 +403,7 @@ pub mod Render {
             case Item.Poly(p)   => Item.Poly({ alpha = alpha | p })
             case Item.Text(t)   => Item.Text({ alpha = alpha | t })
             case Item.Shader(s) => Item.Shader({ alpha = alpha | s })
+            case Item.MultiMesh2d(g) => Item.MultiMesh2d({ alpha = alpha | g })
             case other                => other
         }, item)
 
@@ -413,6 +428,7 @@ pub mod Render {
             case Item.Box(b)    => Item.Box({ blend = mode | b })
             case Item.Poly(p)   => Item.Poly({ blend = mode | p })
             case Item.Shader(s) => Item.Shader({ blend = mode | s })
+            case Item.MultiMesh2d(g) => Item.MultiMesh2d({ blend = mode | g })
             case other          => other
         }, item)
 
@@ -425,6 +441,7 @@ pub mod Render {
             case Item.Poly(p)    => p#zIndex
             case Item.Shader(s)  => s#zIndex
             case Item.Scene3d(s) => s#zIndex
+            case Item.MultiMesh2d(g) => g#zIndex
             case Item.Clipped(c) => zOf(c#inner)
         }
 
@@ -472,18 +489,38 @@ pub mod Render {
     /// 動かすのは位置だけで、大きさ（箱の size・絵の scale）は触らない — 大きさを丸めると
     /// 敷き詰めた面に隙間や重なりが出るため。半端な大きさの物を升目に載せたいなら、
     /// 呼ぶ側が整数の大きさで作ること。
+    ///
+    /// 群れ（multiMesh2d）は Poly の頂点と同じく、群れの中の位置（回転・大きさを掛けた後）が升目に載るよう位置の列を書き直す。
     pub def snapped(step: Float64, item: Item): Item =
         if (not Float64.isFinite(step) or step <= 0.0) item
         else onLeaf(leaf -> match leaf {
             case Item.Poly(p) => Item.Poly({ vertices = List.map(snapVec(step), p#vertices) | p })
+            case Item.MultiMesh2d(g) => Item.MultiMesh2d(Render.Internal.MultiMeshItem.snapped(step, Vec2.zero(), Vec2.zero(), g))
             case other        => other
         }, item)
 
     /// snapped の列版（置き場所も升目に載せる）。
+    /// 群れは 1 匹ずつの位置（置き場所 + 群れの中の位置）が升目に載るよう、置き場所を丸めて位置の列を書き直す
+    /// （丸めがカメラの前に来る。回転・大きさが掛かった後に丸めると 1e-9 px 前後ずれうるので、置いた直後に掛ける）。
     pub def snappedAll(step: Float64, items: List[PlacedItem]): List[PlacedItem] =
         if (not Float64.isFinite(step) or step <= 0.0) items
-        else items |> List.map(p ->
-            { at = snapVec(step, p#at), item = snapped(step, p#item) })
+        else items |> List.map(p -> snapPlaced(step, p))
+
+    def snapPlaced(step: Float64, p: PlacedItem): PlacedItem =
+        let (at, item) = snapItemAt(step, p#at, p#item);
+        { at = at, item = item }
+
+    /// 置き場所 at の item を升目へ載せた (置き場所, item)。Clipped は芯へ届けて clip 矩形は丸めない。
+    def snapItemAt(step: Float64, at: Vec2.Vec2, item: Item): (Vec2.Vec2, Item) =
+        match item {
+            case Item.Clipped(c)     =>
+                let (movedAt, inner) = snapItemAt(step, at, c#inner);
+                (movedAt, Item.Clipped({ inner = inner | c }))
+            case Item.MultiMesh2d(g) =>
+                let newAt = snapVec(step, at);
+                (newAt, Item.MultiMesh2d(Render.Internal.MultiMeshItem.snapped(step, at, newAt, g)))
+            case other               => (snapVec(step, at), snapped(step, other))
+        }
 
     def snapVec(step: Float64, v: Vec2.Vec2): Vec2.Vec2 =
         { x = Float64.round(v#x / step) * step, y = Float64.round(v#y / step) * step }
@@ -508,6 +545,7 @@ pub mod Render {
         onLeaf(leaf -> match leaf {
             case Item.Sprite(sp) => Item.Sprite({ tint = color | sp })
             case Item.Poly(p) if not Option.isEmpty(p#texture) => Item.Poly({ color = color | p })
+            case Item.MultiMesh2d(g) => Item.MultiMesh2d({ tint = Some(color) | g })
             case other           => other
         }, item)
 
@@ -525,6 +563,7 @@ pub mod Render {
     pub def masked(polys: List[List[Vec2.Vec2]], item: Item): Item =
         onLeaf(leaf -> match leaf {
             case Item.Sprite(s) => Item.Sprite({ maskPolys = polys | s })
+            case Item.MultiMesh2d(_) => leaf
             case other          => other
         }, item)
 
@@ -537,6 +576,7 @@ pub mod Render {
     pub def squashedY(k: Float64, item: Item): Item =
         onLeaf(leaf -> match leaf {
             case Item.Sprite(s) => Item.Sprite({ squashY = k | s })
+            case Item.MultiMesh2d(_) => leaf
             case other          => other
         }, item)
 
@@ -551,6 +591,7 @@ pub mod Render {
                                      :: { x = b#size#x, y = b#size#y } :: { x = 0.0, y = b#size#y } :: Nil,
                                  color = b#color, alpha = b#alpha, zIndex = b#zIndex,
                                  blend = b#blend, grad = None, triangles = None, texture = None })
+            case Item.MultiMesh2d(_) => leaf
             case other => other
         }, item)
 
@@ -611,6 +652,7 @@ pub mod Render {
             case Item.Box(b)    => Item.Box({ rotation = b#rotation + t | b })
             case Item.Text(x)   => Item.Text({ rotation = x#rotation + t | x })
             case Item.Poly(p)   => Item.Poly({ vertices = rotated(t, p#vertices) | p })
+            case Item.MultiMesh2d(g) => Item.MultiMesh2d({ rotation = g#rotation + t | g })
             case other          => other
         }, item)
 
@@ -638,6 +680,7 @@ pub mod Render {
         items |> List.map(placed -> match leafOf(placed#item) {
             case Item.Shader(_)  => placed
             case Item.Scene3d(_) => placed
+            case Item.MultiMesh2d(_) => { at = rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
             case _               => { at = rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
         })
 
@@ -646,6 +689,7 @@ pub mod Render {
     def anchorOf(placed: PlacedItem): Vec2.Vec2 =
         match leafOf(placed#item) {
             case Item.Box(b) => Vec2.add(placed#at, Vec2.div(b#size, 2.0))
+            case Item.MultiMesh2d(_) => placed#at
             case _           => placed#at
         }
 
@@ -654,6 +698,7 @@ pub mod Render {
         onLeaf(leaf -> match leaf {
             case Item.Box(b) =>
                 Item.Box({ style = Some(DrawCmd.withBorder(color, width, 1.0, styleOf(b#style))) | b })
+            case Item.MultiMesh2d(_) => leaf
             case other => other
         }, item)
 
@@ -665,6 +710,7 @@ pub mod Render {
             case Item.Box(b) =>
                 Item.Box({ style = Some(DrawCmd.withBorder(border#color, border#width, border#alpha,
                                                            styleOf(b#style))) | b })
+            case Item.MultiMesh2d(_) => leaf
             case other => other
         }, item)
 
@@ -676,6 +722,7 @@ pub mod Render {
                 Item.Box({ style = Some(DrawCmd.withStripe(stripe#color, stripe#alpha, stripe#width,
                                                            stripe#period, stripe#dir,
                                                            styleOf(b#style))) | b })
+            case Item.MultiMesh2d(_) => leaf
             case other => other
         }, item)
 
@@ -685,6 +732,7 @@ pub mod Render {
             case Item.Box(b) =>
                 Item.Box({ style = Some(DrawCmd.withChecker(c#color, c#alpha, c#cell,
                                                             styleOf(b#style))) | b })
+            case Item.MultiMesh2d(_) => leaf
             case other => other
         }, item)
 
@@ -718,6 +766,8 @@ pub mod Render {
                                   poly |> List.map(v -> Vec2.mul(v, factor))) | s })
             // カメラの画角はそのまま — 場面の矩形が伸びれば中の絵も同じ割合で伸びる。
             case Item.Scene3d(s) => Item.Scene3d({ size = Vec2.mul(s#size, factor) | s })
+            // 群れごと at を軸に広がる（間隔も）。1 匹ずつ大きくするのは MultiMesh2d.withScales。
+            case Item.MultiMesh2d(g) => Item.MultiMesh2d({ scale = g#scale * factor | g })
             case Item.Clipped(_) => bug!("Render.scaled: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
@@ -884,6 +934,7 @@ pub mod Render {
                         let cp = TextLayout.charToCodePoint(ch);
                         inner * 1099511628211i64 + Int32.toInt64(cp)
                     }, withTexture)
+                case Item.MultiMesh2d(_) => acc
                 case _ => acc
             }
         }, -3750763034362895579i64)
@@ -897,6 +948,7 @@ pub mod Render {
             case (Item.Poly(p), _)   => p#texture |> Option.map(t -> Set.insert(t#name, acc)) |> Option.getWithDefault(acc)
             case (Item.Text(t), _)   => Set.insert(t#fontAtlas#textureName, acc)
             case (Item.Shader(s), _) => List.foldLeft((names, n) -> Set.insert(n, names), acc, cachedBySpec(texNamesOf, ShaderDoc.texNames, s#spec))
+            case (Item.MultiMesh2d(g), _) => Set.insert(Render.Internal.MultiMeshItem.textureOf(g), acc)
             case _                   => acc
         }, Set.empty())
     }
@@ -922,6 +974,7 @@ pub mod Render {
                         let had = Map.get(atlas#textureName, acc) |> Option.getWithDefault(Set.empty());
                         Map.insert(atlas#textureName, Set.union(had, List.toSet(missing)), acc)
                     }
+                case Item.MultiMesh2d(_) => acc
                 case _ => acc
             }
         }, Map.empty())
@@ -965,6 +1018,7 @@ pub mod Render {
                            mask = s#mask |> List.map(poly ->
                                poly |> List.map(v -> Vec2.add(placed#at, v))),
                            zIndex = s#zIndex, blend = s#blend })
+                case Item.MultiMesh2d(_) => None
                 case _ => None
             }
         })
@@ -995,6 +1049,8 @@ pub mod Render {
                     (Set.insert(z, surfaceZs), sceneZs, if (Set.memberOf(z, sceneZs)) Set.insert(z, found) else found)
                 case Item.Scene3d(_) =>
                     (surfaceZs, Set.insert(z, sceneZs), if (Set.memberOf(z, surfaceZs)) Set.insert(z, found) else found)
+                case Item.MultiMesh2d(_) =>
+                    if (Set.memberOf(z, surfaceZs) or Set.memberOf(z, sceneZs)) (surfaceZs, sceneZs, Set.insert(z, found)) else acc
                 case _               =>
                     if (Set.memberOf(z, surfaceZs) or Set.memberOf(z, sceneZs)) (surfaceZs, sceneZs, Set.insert(z, found)) else acc
             }
@@ -1008,6 +1064,7 @@ pub mod Render {
             let (leaf, _clip) = unwrapClip(placed#item, None);
             match leaf {
                 case Item.Shader(_) => false
+                case Item.MultiMesh2d(_) => true
                 case _              => true
             }
         })
@@ -1018,10 +1075,12 @@ pub mod Render {
     pub def drawScenes3d(items: List[PlacedItem]): List[Scene3d.RenderCmd] =
         items |> List.filterMap(placed -> match placed#item {
             case Item.Scene3d(sc) => Some({ at = placed#at, clip = None, scene = sc })
+            case Item.MultiMesh2d(_) => None
             case Item.Clipped(_)  =>
                 let (leaf, clip) = unwrapClip(placed#item, None);
                 match leaf {
                     case Item.Scene3d(sc) => Some({ at = placed#at, clip = clip, scene = sc })
+                    case Item.MultiMesh2d(_) => None
                     case _                => None
                 }
             case _                => None
@@ -1034,6 +1093,7 @@ pub mod Render {
             let (leaf, _clip) = unwrapClip(placed#item, None);
             match leaf {
                 case Item.Scene3d(_) => false
+                case Item.MultiMesh2d(_) => true
                 case _               => true
             }
         })
@@ -1045,7 +1105,8 @@ pub mod Render {
         drawables = List[GameEngine.Drawable],
         polygons = List[GameEngine.PolygonRenderCmd],
         surfaces = List[ShaderSurface],
-        scenes = List[Scene3d.RenderCmd]
+        scenes = List[Scene3d.RenderCmd],
+        multiMeshCounts = List[Int32]
     }
 
     /// 描き物の列を CPU の描き出しへ渡す形にまとめる（HeadlessRender.renderPngSoft にそのまま渡せる）。
@@ -1054,7 +1115,15 @@ pub mod Render {
     pub def softSceneOf(textureInfoOf: String -> Option[GameEngine.TextureInfo] \ ef,
                         items: List[PlacedItem]): SoftSceneRec \ ef =
         let (ds, ps) = drawWith(textureInfoOf, withoutScenes3d(withoutShaders(items)));
-        { drawables = ds, polygons = ps, surfaces = shaderSurfaces(items), scenes = drawScenes3d(items) }
+        { drawables = ds, polygons = ps, surfaces = shaderSurfaces(items), scenes = drawScenes3d(items),
+          multiMeshCounts = multiMeshCountsOf(items) }
+
+    /// 群れごとの匹の数（Clipped の中も数える）。描き出しの予算が群れ 1 つを 1 個と数えるために、renderPngFull へ渡る。
+    def multiMeshCountsOf(items: List[PlacedItem]): List[Int32] =
+        items |> List.filterMap(placed -> match leafOf(placed#item) {
+            case Item.MultiMesh2d(g) => Some(Render.Internal.MultiMeshItem.countOf(g))
+            case _                   => None
+        })
 
     /// Clipped を剥がし、(芯の item, 有効な clip 矩形) を返す。入れ子の clip 矩形は交差する。
     // WhyNot: 毎コマ全件を回す呼び手（glyphFingerprint・drawShaders・drawScenes3d・Extract.pushPlaced）は Clipped の時だけ呼ぶ — 返すたびに
@@ -1116,6 +1185,8 @@ pub mod Render {
                 // 3D を知らない道（drawWith だけの描き出し）向け。場面の何も描かれない所に下の 2D が
                 // 透けて見えるより、「ここに場面がある」と分かる暗い矩形の方が取り違えない。
                 Render.Internal.Extract.boxDrawable(sc#size, Render.Internal.Extract.scene3dStandIn(), 1.0, 0.0, None, sc#zIndex, DrawCmd.BlendMode.Normal, pos) :: Nil
+            case Item.MultiMesh2d(g) =>
+                Render.Internal.Extract.multiMeshPlainOrBug(g, pos)
             case Item.Clipped(c) =>
                 toDrawables(c#inner, pos)
                     |> List.map(d -> DrawCmd.withClip(Render.Internal.Extract.mergeClip(c#rect, DrawCmd.clipOf(d)), d))

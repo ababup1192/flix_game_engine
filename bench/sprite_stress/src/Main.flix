@@ -6,7 +6,7 @@ def main(): Unit \ IO =
     if (LwjglLayer.ensureMainThread()) ()
     else {
         let config = Bench.configOf(BenchEnv.knobs(
-            ("COUNTS", "n") :: ("TEX", "tex") :: ("BLEND", "blend") :: ("FRAMES", "frames") :: ("HUD", "hud") :: ("DIAG", "diag") :: Nil));
+            ("COUNTS", "n") :: ("TEX", "tex") :: ("BLEND", "blend") :: ("FRAMES", "frames") :: ("HUD", "hud") :: ("MULTI", "multi") :: ("DIAG", "diag") :: Nil));
         run {
             Bench.app(BenchEnv.emit, config)
                 |> App.quitWhen((_frame, w) -> checked_ecast(w#progress#done))

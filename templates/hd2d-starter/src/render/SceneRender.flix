@@ -201,10 +201,10 @@ mod SceneRender {
                 |> List.map(s -> { name = s#name, clear = s#clear, drawables = s#drawables, polygons = s#polygons, surfaces = s#surfaces, scenes = s#scenes, target = s#target });
             let soft = Render.softSceneOf(_ -> None, built#present :: hud);
             { passes = specs, drawables = soft#drawables, polygons = soft#polygons, surfaces = soft#surfaces,
-              scenes = soft#scenes, fonts = Map.empty(), fontAntialias = Map.empty() }
+              scenes = soft#scenes, multiMeshCounts = soft#multiMeshCounts, fonts = Map.empty(), fontAntialias = Map.empty() }
         } else {
             let soft = Render.softSceneOf(_ -> None, List.append(world, hud));
             { passes = Nil, drawables = soft#drawables, polygons = soft#polygons, surfaces = soft#surfaces,
-              scenes = soft#scenes, fonts = Map.empty(), fontAntialias = Map.empty() }
+              scenes = soft#scenes, multiMeshCounts = soft#multiMeshCounts, fonts = Map.empty(), fontAntialias = Map.empty() }
         }
 }

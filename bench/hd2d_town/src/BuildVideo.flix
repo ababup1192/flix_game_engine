@@ -366,7 +366,7 @@ mod BuildVideo {
             |> List.map(sp -> { name = sp#name, clear = sp#clear, drawables = sp#drawables, polygons = sp#polygons, surfaces = sp#surfaces, scenes = sp#scenes, target = sp#target });
         let soft = Render.softSceneOf(_ -> None, built#present :: overlay);
         { passes = specs, drawables = soft#drawables, polygons = soft#polygons, surfaces = soft#surfaces,
-          scenes = soft#scenes, fonts = Map.empty(), fontAntialias = Map.empty() }
+          scenes = soft#scenes, multiMeshCounts = soft#multiMeshCounts, fonts = Map.empty(), fontAntialias = Map.empty() }
 
     pub def pad4(i: Int32): String = String.padLeft(4, '0', Int32.toString(i))
 

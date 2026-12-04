@@ -247,11 +247,15 @@ pub mod App.Internal.Paint {
                       // 箱で組んだ絵（ドット絵の走りなど）も生成できるよう、飾りの無い箱は
                       // 多角形へ直してから渡す — 静的層が生成するのは多角形チャンネルだけ。
                       polys = () -> {
-                          let (_, polys) = Render.draw(Render.boxesAsPolys(items()));
+                          // 群れ（MultiMesh2d）は多角形ではないので外す（Render.draw の Drawable は捨てる列で、切り出しつきは止まるため）。
+                          let (kept, groups) = Render.Internal.MultiMeshItem.withoutGroups(Render.boxesAsPolys(items()));
+                          let (_, polys) = Render.draw(kept);
                           // 絵つきは焼けず（RenderStatic.bake が外す）、サンクは作り直しの時だけ呼ばれるので 1 回だけ知らせる。
                           let skipped = List.count(pc -> not Option.isEmpty(pc#texture), polys);
-                          if (skipped == 0) polys
-                          else Log.warnThen("static layer ${spec#id}: 絵つきの多角形 ${Int32.toString(skipped)} 個は静的層に焼けないので描かれない（動的な Item で置く）", polys) },
+                          let skippedPolys = if (skipped == 0) polys
+                              else Log.warnThen("static layer ${spec#id}: 絵つきの多角形 ${Int32.toString(skipped)} 個は静的層に焼けないので描かれない（動的な Item で置く）", polys);
+                          if (groups == 0) skippedPolys
+                          else Log.warnThen("static layer ${spec#id}: 群れ（MultiMesh2d）${Int32.toString(groups)} 個は静的層に焼けないので描かれない（動的な Item で置く）", skippedPolys) },
                       viewOffset = viewOffset, viewScale = viewScale, halfDesign = halfDesign }
                 })
 
@@ -516,7 +520,7 @@ pub mod App.Internal.Paint {
         else {
             System.err.println("budget: この 1 フレームで ${count} 個の描き物を組みました"
                 + "（上限 ${budgetCap()} 個）。盤や群れを毎フレーム組み直していませんか —"
-                + " タイル層は App.withTileLayers（逆引き: make module Q=毎フレーム）");
+                + " タイル層は App.withTileLayers・同じ絵を何千も並べているなら MultiMesh2d（逆引き: make module Q=毎フレーム）");
             true
         }
 

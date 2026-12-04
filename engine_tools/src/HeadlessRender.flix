@@ -133,12 +133,13 @@ pub mod HeadlessRender {
     /// WhyNot: env や引数で切れる形にしない — 消せる検査は消えるので、生成したら必ず残る。
     /// WhyNot: 公開の変種どうしが委譲し合う所（renderPngWithPasses → …WithImages）では
     /// 呼ばない — 同じ name で 2 度書くと、後から来た本編だけの数が pass 込みの数を消す。
+    // multimesh = (群れの匹の数の和, 群れの数)。total は群れ 1 つを 1 個に数えた後の数で、この欄は見るためだけ（予算の式には使わない）。
     def writeItemStats(cfg: RenderConfig, name: String, total: Int32,
-                       passes: Int32, surfaces: Int32): Unit \ IO =
+                       passes: Int32, surfaces: Int32, multimesh: (Int32, Int32)): Unit \ IO =
         // 前回の申告が残っていると、静的層をやめた場面の動的数が過小に出て黙って緑になる。
         discard (new File("${cfg#outDir}/${name}.static.tsv")).delete();
         writeText("${cfg#outDir}/${name}.items.tsv",
-                  "total=${total}\tpasses=${passes}\tsurfaces=${surfaces}\n")
+                  "total=${total}\tpasses=${passes}\tsurfaces=${surfaces}\tmultimesh=${fst(multimesh)}/${snd(multimesh)}\n")
 
     /// タイル層・静的層を CPU へ投影したぶんを申告する（予算は 動的 = total − static で見る）。
     /// **PNG を生成した後に呼ぶ** — 前に呼ぶと生成側の掃除で申告が消え、動的数が過大に出る
@@ -158,7 +159,7 @@ pub mod HeadlessRender {
     pub def renderPng(cfg: RenderConfig, drawables: List[GameEngine.Drawable],
                       polygons: List[GameEngine.PolygonRenderCmd], name: String): Unit \ IO =
         warnDropped(drawables, name);
-        writeItemStats(cfg, name, List.length(drawables) + List.length(polygons), 0, 0);
+        writeItemStats(cfg, name, List.length(drawables) + List.length(polygons), 0, 0, (0, 0));
         SoftRaster.render(reqOf(cfg, drawables, polygons, pngPath(cfg, name)))
 
     /// 複数フォントで生成する renderPng。`extraFonts` はテクスチャ名（実機の project.json の
@@ -169,7 +170,7 @@ pub mod HeadlessRender {
                            drawables: List[GameEngine.Drawable],
                            polygons: List[GameEngine.PolygonRenderCmd], name: String): Unit \ IO =
         warnDropped(drawables, name);
-        writeItemStats(cfg, name, List.length(drawables) + List.length(polygons), 0, 0);
+        writeItemStats(cfg, name, List.length(drawables) + List.length(polygons), 0, 0, (0, 0));
         SoftRaster.renderFonts(reqOf(cfg, drawables, polygons, pngPath(cfg, name)), extraFonts)
 
     /// 宣言シェーダー面つきの renderPng。surfaces（Render.shaderSurfaces の出力と同形の
@@ -183,7 +184,7 @@ pub mod HeadlessRender {
                           surfaces: List[SoftRaster.SurfaceCmd], name: String): Unit \ IO =
         warnDropped(drawables, name);
         writeItemStats(cfg, name, List.length(drawables) + List.length(polygons), 0,
-                       List.length(surfaces));
+                       List.length(surfaces), (0, 0));
         SoftRaster.renderWithSurfaces(reqOf(cfg, drawables, polygons, pngPath(cfg, name)), surfaces)
 
     // ════════════════════════════════════════════════════════
@@ -392,6 +393,8 @@ pub mod HeadlessRender {
     /// surfaces = ShaderDoc の面（Render.shaderSurfaces の出力と同形）、fonts = 追加フォント（renderPngFonts と同じ名前の決まり）、
     /// fontAntialias = 字の縁を本ごとに決める表（テクスチャ名 → ならすか。表に無い本は cfg#textAntialias）。
     /// scenes = 3D の場面（RasterReq#scenes と同じ扱い）。
+    /// multiMeshCounts = drawables の中の群れ（MultiMesh2d）ごとの匹の数。群れ 1 つを 1 個と数えて絵の値段に入れるための欄で、
+    /// Render.softSceneOf が詰める。群れの無い物・Drawable を絞った物は Nil（1 匹を 1 個と数える）。
     /// 何も足さない欄は Nil / Map.empty()。items は Render.withoutShaders → Render.draw で下ろす（renderPngWithPasses と同じ決まり）。
     pub type alias Scene = {
         passes = List[PassSpec],
@@ -400,8 +403,20 @@ pub mod HeadlessRender {
         surfaces = List[SoftRaster.SurfaceCmd],
         scenes = List[Scene3d.RenderCmd],
         fonts = Map[String, SoftRaster.FontEntry],
-        fontAntialias = SoftRaster.FontAntialias
+        fontAntialias = SoftRaster.FontAntialias,
+        multiMeshCounts = List[Int32]
     }
+
+    /// Drawable の数 drawn のうち、群れ 1 つを 1 個に数え直した数と、数え直した匹の数の和。
+    /// 1 匹は Drawable をちょうど 1 個作るので、匹の数の和が drawn を超える申告はありえない — 引かずに知らせ、Drawable のまま数える（門で落ちる側に倒す）。
+    // WhyNot: 超えた申告を丸めて引かない — 書き間違いの欄で数が減ると、予算の検査が黙って通る。
+    def groupedDrawableCount(drawn: Int32, counts: List[Int32], name: String): (Int32, Int32) \ IO =
+        let members = List.sum(counts);
+        if (members <= drawn) (drawn - members + List.length(counts), members)
+        else {
+            println("multiMeshCounts: 匹の数の和 ${members} が Drawable の数 ${drawn} を超えているので、群れを 1 個に数え直さず Drawable のまま数えます（${name}）");
+            (drawn, 0)
+        }
 
     /// pass・ShaderDoc の面・追加フォントを一緒に使って 1 枚の PNG に生成する（他の renderPng* はどれもこれの一部）。
     /// 生成できない指定の知らせと、絵の値段の記録（pass の中身も数える）も他の口と同じに残す。
@@ -413,8 +428,9 @@ pub mod HeadlessRender {
         let passItems = scene#passes |> List.foldLeft((acc, p) ->
             acc + List.length(p#drawables) + List.length(p#polygons), 0);
         let passSurfaces = scene#passes |> List.foldLeft((acc, p) -> acc + List.length(p#surfaces), 0);
-        writeItemStats(cfg, name, List.length(scene#drawables) + List.length(scene#polygons) + passItems,
-                       passItems, List.length(scene#surfaces) + passSurfaces);
+        let (grouped, members) = groupedDrawableCount(List.length(scene#drawables), scene#multiMeshCounts, name);
+        writeItemStats(cfg, name, grouped + List.length(scene#polygons) + passItems,
+                       passItems, List.length(scene#surfaces) + passSurfaces, (members, List.length(scene#multiMeshCounts)));
         warnDropped(scene#drawables, name);
         RenderCache.writePlainPngPassed({ scenes = scene#scenes | reqOf(cfg, scene#drawables, scene#polygons, pngPath(cfg, name)) },
             scene#surfaces, scene#fonts, scene#fontAntialias, passKeyInputsOf(cfg, scene#fonts, scene#fontAntialias, scene#passes),
@@ -426,13 +442,15 @@ pub mod HeadlessRender {
         drawables = List[GameEngine.Drawable],
         polygons = List[GameEngine.PolygonRenderCmd],
         surfaces = List[SoftRaster.SurfaceCmd],
-        scenes = List[Scene3d.RenderCmd]
+        scenes = List[Scene3d.RenderCmd],
+        multiMeshCounts = List[Int32]
     }
 
     /// SoftScene を 1 枚の PNG に生成する（3D のゲームはこれを 1 回呼べば済む）。知らせと値段の記録は renderPngFull と同じ。
     pub def renderPngSoft(cfg: RenderConfig, soft: SoftScene, name: String): Unit \ IO =
         renderPngFull(cfg, { passes = Nil, drawables = soft#drawables, polygons = soft#polygons, surfaces = soft#surfaces,
-                             scenes = soft#scenes, fonts = Map.empty(), fontAntialias = Map.empty() }, name)
+                             scenes = soft#scenes, fonts = Map.empty(), fontAntialias = Map.empty(),
+                             multiMeshCounts = soft#multiMeshCounts }, name)
 
     // WhyNot: renderPng* で測らない — 描き出しのキャッシュ（RenderCache）が同じ絵を写すだけで返すので、2 回目から描く時間が測れない。
     /// renderPngFull と同じ塗り（pass を先に描いて混ぜる・字の縁は本ごと）で 1 枚描いた画像を返す
@@ -446,7 +464,8 @@ pub mod HeadlessRender {
     /// renderImageFull の SoftScene 版（pass も追加の字も無い 1 枚。3D のゲームの場面）。
     pub def renderImageSoft(cfg: RenderConfig, soft: SoftScene): BufferedImage \ IO =
         renderImageFull(cfg, { passes = Nil, drawables = soft#drawables, polygons = soft#polygons, surfaces = soft#surfaces,
-                               scenes = soft#scenes, fonts = Map.empty(), fontAntialias = Map.empty() })
+                               scenes = soft#scenes, fonts = Map.empty(), fontAntialias = Map.empty(),
+                               multiMeshCounts = soft#multiMeshCounts })
 
     /// SoftScene のシルエット PNG（silhouettePngWith の 3D 込みの版）。3D の場面は silhouetteScenes で黒にする。
     pub def silhouettePngSoft(cfg: RenderConfig, scope: SilhouetteScope, soft: SoftScene, name: String): Unit \ IO =
@@ -454,7 +473,9 @@ pub mod HeadlessRender {
             silhouetteWith(scope, soft#drawables, soft#polygons, soft#surfaces);
         renderPngSoft({ background = { r = 1.0, g = 1.0, b = 1.0 } | cfg },
                       { drawables = blackDrawables, polygons = blackPolygons, surfaces = blackSurfaces,
-                        scenes = silhouetteScenes(scope, soft#scenes) }, name)
+                        scenes = silhouetteScenes(scope, soft#scenes),
+                        // z の窓で Drawable を捨てた後なので、群れの匹の数は引かない（捨てた群れまで引くと少なく数えて門をすり抜ける）。
+                        multiMeshCounts = Nil }, name)
 
     /// passes を宣言順に生成した画像（毎回透明から。後の pass は前の pass の名前を貼れる）。
     /// 自分の history（RenderTarget.historyName）を読む pass には、全画素透明の 1 枚をその名前で渡す
@@ -499,7 +520,7 @@ pub mod HeadlessRender {
                                 polygons: List[GameEngine.PolygonRenderCmd],
                                 surfaces: List[SoftRaster.SurfaceCmd], name: String): Unit \ IO =
         writeItemStats(cfg, name, List.length(drawables) + List.length(polygons), 0,
-                       List.length(surfaces));
+                       List.length(surfaces), (0, 0));
         renderPngWithImagesCore(cfg, images, drawables, polygons, surfaces, name)
 
     /// renderPngWithImages の中身から「値段の記録」だけを外した実体。
@@ -521,7 +542,7 @@ pub mod HeadlessRender {
                                 drawables: List[GameEngine.Drawable],
                                 polygons: List[GameEngine.PolygonRenderCmd],
                                 surfaces: List[SoftRaster.SurfaceCmd], name: String): Unit \ IO =
-        renderPngFull(cfg, { passes = passes, drawables = drawables, polygons = polygons, surfaces = surfaces, scenes = Nil, fonts = Map.empty(), fontAntialias = Map.empty() }, name)
+        renderPngFull(cfg, { passes = passes, drawables = drawables, polygons = polygons, surfaces = surfaces, scenes = Nil, fonts = Map.empty(), fontAntialias = Map.empty(), multiMeshCounts = Nil }, name)
 
     /// frames を stride 枚ごとに間引き、各コマを toCmds で描いて GIF ＋ コマ別 PNG に生成する。
     /// 返り値は ReferenceSite 用のフィルムストリップ情報（駒送りビューア）。
@@ -606,7 +627,7 @@ pub mod HeadlessRender {
                               name: String): ReferenceSite.Filmstrip \ IO =
         renderGifFull(cfg, frames, stride, w -> {
             let (passes, drawables, polygons, surfaces) = toCmds(w);
-            { passes = passes, drawables = drawables, polygons = polygons, surfaces = surfaces, scenes = Nil, fonts = Map.empty(), fontAntialias = Map.empty() }
+            { passes = passes, drawables = drawables, polygons = polygons, surfaces = surfaces, scenes = Nil, fonts = Map.empty(), fontAntialias = Map.empty(), multiMeshCounts = Nil }
         }, name)
 
     /// renderGifWithPasses の、コマごとの絵を Scene で渡す形（追加フォントも使える）。
