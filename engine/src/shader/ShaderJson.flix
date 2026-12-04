@@ -272,13 +272,13 @@ pub mod ShaderJson {
                 ) yield ShaderDoc.Field.Worley({ scale = scale, seed = seed, out = out })
             case "fbm" =>
                 forM (
-                    octaves <- intAt("octaves", m);
+                    octaves <- forM (n <- intAt("octaves", m)) yield capOctaves(n);
                     scale   <- numAt("scale", m);
                     seed    <- intAt("seed", m)
                 ) yield ShaderDoc.Field.Fbm({ octaves = octaves, scale = scale, seed = seed })
             case "fbmTile" =>
                 forM (
-                    octaves <- intOr("octaves", 3, m);
+                    octaves <- forM (n <- intOr("octaves", 3, m)) yield capOctaves(n);
                     scale   <- numOr("scale", 4.0, m);
                     period  <- parseVec2("period", m);
                     seed    <- intOr("seed", 0, m)
@@ -433,7 +433,7 @@ pub mod ShaderJson {
                 forM (
                     ofJson <- reqKey("of", m);
                     of     <- parseField(ofJson);
-                    p      <- numAt("p", m)
+                    p      <- forM (x <- numAt("p", m)) yield capPowExponent(x)
                 ) yield ShaderDoc.Field.Pow({ of = of, p = p })
             case "time" =>
                 forM (
@@ -725,6 +725,16 @@ pub mod ShaderJson {
 
     def err(msg: String): JsonError =
         Decode(JsonPath.empty(), TypeMismatch(msg))
+
+    /// fbm・fbmTile の octaves を 1..12 に丸める（読み込みで 1 回だけ。GLSL・WGSL の輪と CPU の評価は丸めた数を読む）。
+    /// 12 は今の Doc の最大（4）の 3 倍で、8 オクターブ目から先は 1 画素より細かく見た目が変わらない。
+    // WhyNot: 丸めず Err にしない — 範囲外の 1 欄で Doc ごと既定へ落とすより、上限で描けた方が作者に優しい（blurTaps と同じ）。
+    def capOctaves(n: Int32): Int32 = Int32.max(1, Int32.min(12, n))
+
+    /// pow の指数を -256..256 に丸める（読み込みで 1 回だけ。GLSL の積の字と WGSL の sg_powi の輪の長さがこの数で頭打ちになる）。
+    /// 256 は今の最大（海の照り返しの 180）より上で、WGSL の輪は 1 画素 256 回の掛け算で済む。
+    // WhyNot: 小数の指数も同じ幅で丸める — 整数でない指数は GLSL の pow 1 回だが、float32 では 256 を超えると 0 か inf に張り付くだけで意味が無い。
+    def capPowExponent(p: Float64): Float64 = Float64.max(-256.0, Float64.min(256.0, p))
 
     def unit01(x: Float64): Float64 =
         Float64.max(0.0, Float64.min(1.0, x))

@@ -311,6 +311,61 @@ def testJsonParseErrorOnMissingKey(): Unit \ Assert =
     };
     Assert.assertEq(expected = true, r)
 
+/// alpha の欄に置いた場の JSON を Spec に読み、もう一度 JSON の字にする（読み込みの丸めを見る）。
+def alphaRoundTrip(alphaJson: String): String =
+    let text = "{\"name\":\"x\",\"out\":{\"kind\":\"fill\"," +
+               "\"shade\":{\"kind\":\"solid\",\"color\":\"#112233\"}," +
+               "\"alpha\":" + alphaJson + "}}";
+    match Util.Json.parse(text) {
+        case Ok(j) => match ShaderJson.parse(j) {
+            case Ok(spec) => Util.Json.toCompactString(ShaderJson.toJson(spec))
+            case Err(_)   => "parse error"
+        }
+        case Err(_) => "bad json"
+    }
+
+/// fbm の octaves は読み込みで 12 に丸める（20 億回の輪を GPU の 1 画素に書かせない）。
+@Test
+def testJsonFbmOctavesCappedAtTwelve(): Unit \ Assert =
+    let got = alphaRoundTrip("{\"kind\":\"fbm\",\"octaves\":2000000000,\"scale\":1.0,\"seed\":0}");
+    Assert.assertEq(expected = true, String.contains(substr = "\"octaves\":12.0,", got))
+
+/// fbmTile の octaves も 12 に丸める。
+@Test
+def testJsonFbmTileOctavesCappedAtTwelve(): Unit \ Assert =
+    let got = alphaRoundTrip("{\"kind\":\"fbmTile\",\"octaves\":2000000000,\"scale\":1.0,\"period\":{\"x\":2.0,\"y\":2.0},\"seed\":0}");
+    Assert.assertEq(expected = true, String.contains(substr = "\"octaves\":12.0,", got))
+
+/// octaves が 0 以下なら 1 に丸める（blurTaps と同じ下限）。
+@Test
+def testJsonFbmOctavesFlooredAtOne(): Unit \ Assert =
+    let got = alphaRoundTrip("{\"kind\":\"fbm\",\"octaves\":-5,\"scale\":1.0,\"seed\":0}");
+    Assert.assertEq(expected = true, String.contains(substr = "\"octaves\":1.0,", got))
+
+/// 範囲内の octaves はそのまま通る。
+@Test
+def testJsonFbmOctavesInRangeUnchanged(): Unit \ Assert =
+    let got = alphaRoundTrip("{\"kind\":\"fbm\",\"octaves\":4,\"scale\":1.0,\"seed\":0}");
+    Assert.assertEq(expected = true, String.contains(substr = "\"octaves\":4.0,", got))
+
+/// pow の指数は読み込みで 256 に丸める（GLSL の積の字・WGSL の輪を指数の数だけ伸ばさない）。
+@Test
+def testJsonPowExponentCappedAt256(): Unit \ Assert =
+    let got = alphaRoundTrip("{\"kind\":\"pow\",\"of\":{\"kind\":\"uv\",\"axis\":\"u\"},\"p\":2000000000.0}");
+    Assert.assertEq(expected = true, String.contains(substr = "\"p\":256.0}", got))
+
+/// pow の負の指数は -256 に丸める。
+@Test
+def testJsonPowNegativeExponentCappedAtMinus256(): Unit \ Assert =
+    let got = alphaRoundTrip("{\"kind\":\"pow\",\"of\":{\"kind\":\"uv\",\"axis\":\"u\"},\"p\":-2000000000.0}");
+    Assert.assertEq(expected = true, String.contains(substr = "\"p\":-256.0}", got))
+
+/// 今の最大の指数（海の照り返しの 180）は丸めずに通る。
+@Test
+def testJsonPowExponent180Unchanged(): Unit \ Assert =
+    let got = alphaRoundTrip("{\"kind\":\"pow\",\"of\":{\"kind\":\"uv\",\"axis\":\"u\"},\"p\":180.0}");
+    Assert.assertEq(expected = true, String.contains(substr = "\"p\":180.0}", got))
+
 /// 色は "#rrggbb" でも {r,g,b} でも読める（hex 経路の往復）。
 @Test
 def testJsonHexColor(): Unit \ Assert =
