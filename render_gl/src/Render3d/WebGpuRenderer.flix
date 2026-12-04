@@ -624,6 +624,8 @@ pub mod Render3d.WebGpuRenderer {
         let (keyA, keyB) = placed#key;
         let boardsId = Render3d.WebGpuShadowBoards.idOf(WebGpuStatic.keyOfCarried(carried), placed#key);
         let staged = stageScene(r, host, target, inputs, plan, uses, carried, boardsId);
+        let {instances = instances | _} = frameStateOf(r);
+        Render3d.WebGpuRenderer.Simulations.encodeCopies(r, host#encoder(), Array.get(0, instances), staged#instanceBase, staged#reserved);
         encodeShadows(r, host, staged, carried, boardsId);
         let scene = plan#cmd#scene;
         let variant = passVariantOf(scene);
@@ -715,7 +717,7 @@ pub mod Render3d.WebGpuRenderer {
         // WhyNot: 影の地図の描き先を描き直す submit を送った後に回さない — 送った姿勢の group 2 と 1 体ごとの値の位置を、submit の後の影の描き込みが使う。
         if (needsFlush(r, instances#bytes, valueBytes, poseBytes) or WebGpuShadows.needsFlush(shadowTable, shadows)) flushHost(r, host) else ();
         WebGpuMaterials.reserveValues(materials, valueBytes);
-        let instanceBase = sendInstances(r, host, instances#data, instances#bytes);
+        let instanceBase = sendInstances(r, host, instances#data, instances#bytes, instances#reserved);
         let poseGroup = inputs#poses |> Option.map(sendPoses(r));
         let staged = passes |> List.map(match (spec, list) -> (spec, list, WebGpuMaterials.sendValues(materials, list)));
         let stagedShadows = shadows |> List.map(p -> { pass = p, valuesBase = if (hasBillboardRows(p#list)) WebGpuMaterials.sendValues(materials, p#list) else -1 });
@@ -725,7 +727,7 @@ pub mod Render3d.WebGpuRenderer {
         let environment = ensureEnvironment(r, host, source, gen, scene);
         let baked = ensureBakedAtlases(r, host, source, gen, scene);
         Uniforms.writeSceneValues(r, target, plan, shadows, environment);
-        { shadows = stagedShadows, passes = staged, instanceBase = instanceBase, poseGroup = poseGroup, environment = environment, baked = baked }
+        { shadows = stagedShadows, passes = staged, instanceBase = instanceBase, poseGroup = poseGroup, environment = environment, baked = baked, reserved = instances#reserved }
 
     /// 場面の pass と影の地図の pass と持ち越した集まりの行の形と絵を上げる。
     def uploadScene(r: Renderer, host: Host, source: TextureSource, scene: Scene3d.Scene3dCmd,
@@ -822,9 +824,10 @@ pub mod Render3d.WebGpuRenderer {
         Render3d.Counts.countDroppedLights(counts, scene)
 
     /// stageScene の答え。shadows = 影の地図の pass（行の形は上げてある）・passes = 計画の pass ごとの (pass, 行, 行の values を送った位置（バイト）)（行の形と絵は上げてある）・
-    /// poseGroup = 姿勢の group 2（姿勢の無い prepare は None）・environment = 環境マップの絵と mip のレベルの数（ensureEnvironment）。
+    /// poseGroup = 姿勢の group 2（姿勢の無い prepare は None）・environment = 環境マップの絵と mip のレベルの数（ensureEnvironment）・
+    /// reserved = 見た目の仕事の出口から写す 1 体ごとの値の場所（Render3d.WebGpuRenderer.Simulations）。
     type alias Staged = { shadows = List[WebGpuShadows.StagedShadow], passes = List[(ScenePassSpec, SceneList, Int32)], instanceBase = Int32, poseGroup = Option[BindGroup],
-                          environment = Option[(Texture, Int32)], baked = Option[(Texture, Texture)] }
+                          environment = Option[(Texture, Int32)], baked = Option[(Texture, Texture)], reserved = List[Render3d.WebGpuRenderer.Simulations.Reserved] }
 
     /// encodeScene が描く pass 1 つ。valuesBase = 行の values を送った位置（バイト）・poseGroup = 姿勢の group 2・sceneGroup = 場面の group 0（sceneGroupOf）・
     /// sky = 色の pass の頭で空を描くか（WebGpuSky.isDrawn）・carried = 場面の持ち越した集まり（空の後・行の前に描く）・targetKey = 描き先の鍵の字・
