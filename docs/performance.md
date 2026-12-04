@@ -739,6 +739,8 @@ Flix 0.78 の出すバイトコードには JIT から外れる形が 2 つあ�
 | ループの中から呼ぶ関数が、別の関数の呼び出しで終わる（末尾呼び出し） | 末尾呼び出しは続き（Thunk）を返し、呼んだ側がその場の while で回す。JVM はその while の位置からループを JIT（OSR）しようとして「stack not empty」で諦める。1 コマに 1 回しか呼ばれないループは、何百コマもインタプリタのまま回る | ループから直に呼ぶ関数の末尾を、呼び出しでない式にする（Unit なら `;` の後に `()`・値なら `if` の枝を値にするか、Option に包んで `match` で開く）。`let` に受けて返すだけの形は Flix がたたんで末尾呼び出しに戻す事がある【未確認】自分自身への末尾再帰はそのままでよい | `RenderFrame.emitMerged` → `emitOne`（1 個 177 ns → 92 ns）。`SpatialGrid.cellIndexOf`（crowd2d 10,000 体の規則 9.06 / 8.88 → 7.67 / 7.63 ms） |
 | 1 コマに 1 回しか呼ばれない関数の中の長いループ（ラムダの末尾が呼び出しでなくても起きた） | JVM が同じ「stack not empty」で OSR を諦める。末尾呼び出しが無いのに起きた理由は【不明】 | ループのラムダの中身を `@DontInline` の def に出し、ラムダはその def を呼ぶだけにする。`-XX:+PrintCompilation` で `COMPILE SKIPPED` の行が消えた事を確かめる | `Render3d.Material.splitByMaterial` → `placedDrawOf`（3D の field 12,000 個で frame p50 22.7〜24.0 → 18.5〜18.9 ms・`bench/scene3d/RESULTS.md`） |
 
+**コミットでの知らせ。** 2 つ目の形（ループから呼ぶ関数が別の関数の呼び出しで終わる）は、`bin/fge tailcall-loop` が候補を出す。コミット時は足した行にかかる当たりだけを知らせ、止めない（標準ライブラリ・Java の呼び出しは外している。型も個数も見ないので、小さな列なら無視してよい）。本当に外れたかは次の「見つけ方」の `bin/fge osr-skipped`（PrintCompilation を読んで、OSR を諦めたまま通らなかった Flix の関数を出す）。
+
 ### それ以外（JIT されていても 1 個ごとに払う物）
 
 | 形 | 何が起きるか | 直し方 | 直した所と前後 |

@@ -30,6 +30,7 @@ var (
 type Hit struct {
 	Path   string
 	Line   int
+	End    int    // 当たりの範囲の終わりの行 (ループの呼び出しの閉じかっこ・def の最後)。差分の + 行がこの範囲にあるかを見る
 	Def    string // 鳴らす def (lambda のときはラムダを書いた def・callee のときは呼ばれた def)
 	Kind   string // "lambda" / "callee"
 	Loop   string // 渡した先 (List.map など)
@@ -56,6 +57,9 @@ func Scan(path, body string, rules *Rules) []Hit {
 	if len(defs) == 0 {
 		return nil
 	}
+	local := *rules
+	local.fileSkip = fileSkipOf(code, rules)
+	rules = &local
 	byName := map[string]*defInfo{}
 	for i := range defs {
 		if defs[i].hasBody {
@@ -96,12 +100,13 @@ func Scan(path, body string, rules *Rules) []Hit {
 				continue
 			}
 			line := 1 + strings.Count(code[:at], "\n")
+			endLine := 1 + strings.Count(code[:close], "\n")
 			for _, arg := range splitTop(code[open+1:close], ',') {
 				if arrow := topLevelArrow(arg); arrow >= 0 {
 					lambda := arg[arrow+2:]
 					for _, leaf := range tails(lambda) {
 						if t, ok := callOf(leaf, rules); ok && t != encl.name {
-							add(Hit{Path: path, Line: line, Def: encl.name, Kind: "lambda", Loop: loop, Target: t})
+							add(Hit{Path: path, Line: line, End: endLine, Def: encl.name, Kind: "lambda", Loop: loop, Target: t})
 						}
 					}
 				}
@@ -112,7 +117,7 @@ func Scan(path, body string, rules *Rules) []Hit {
 					bodyText := code[callee.bodyFrom:callee.bodyTo]
 					for _, leaf := range tails(bodyText) {
 						if t, ok := callOf(leaf, rules); ok && t != callee.name && lastPart(t) != callee.name {
-							add(Hit{Path: path, Line: callee.line, Def: callee.name, Kind: "callee", Loop: loop, Target: t})
+							add(Hit{Path: path, Line: callee.line, End: 1 + strings.Count(code[:callee.to], "\n"), Def: callee.name, Kind: "callee", Loop: loop, Target: t})
 						}
 					}
 				}
@@ -141,7 +146,7 @@ func Scan(path, body string, rules *Rules) []Hit {
 			}
 			for _, leaf := range tails(code[callee.bodyFrom:callee.bodyTo]) {
 				if t, ok := callOf(leaf, rules); ok && lastPart(t) != callee.name {
-					add(Hit{Path: path, Line: callee.line, Def: callee.name, Kind: "callee", Loop: "recursion(" + d.name + ")", Target: t})
+					add(Hit{Path: path, Line: callee.line, End: 1 + strings.Count(code[:callee.to], "\n"), Def: callee.name, Kind: "callee", Loop: "recursion(" + d.name + ")", Target: t})
 				}
 			}
 		}
@@ -225,7 +230,56 @@ func nameIfFunction(name string, rules *Rules) (string, bool) {
 	if keywords[name] || (last != "" && last[0] >= 'A' && last[0] <= 'Z') || rules.Cheap[name] {
 		return "", false
 	}
+	if !rules.IncludeStd && outsideOwnCode(name, rules) {
+		return "", false
+	}
 	return name, true
+}
+
+// outsideOwnCode は標準ライブラリか Java の呼び出しか。JIT の OSR を外すか確かめるのは自作の def の連なりで、
+// 標準・Java の小さな呼び出しまで拾うと全量で数千行になり、警告が読まれなくなる。
+func outsideOwnCode(name string, rules *Rules) bool {
+	first := name
+	if i := strings.Index(name, "."); i >= 0 {
+		first = name[:i]
+		// 小文字の受け手 (gl.scissor など) は Java の物か record の欄
+		if first != "" && first[0] >= 'a' && first[0] <= 'z' {
+			return true
+		}
+	}
+	return rules.Std[first] || rules.fileSkip[first]
+}
+
+var (
+	importRe = regexp.MustCompile(`(?m)^[ \t]*import\s+([A-Za-z0-9_.]+)(?:\.\{([^}]*)\})?`)
+	useRe    = regexp.MustCompile(`(?m)^[ \t]*use\s+([A-Za-z0-9_.]+?)(?:\.\{([^}]*)\}|\.([A-Za-z0-9_]+))\s*$`)
+)
+
+// fileSkipOf はこのファイルが import した Java の型と、標準の mod から use で入れた素の名前。
+func fileSkipOf(code string, rules *Rules) map[string]bool {
+	skip := map[string]bool{}
+	for _, m := range importRe.FindAllStringSubmatch(code, -1) {
+		if m[2] != "" {
+			for _, n := range strings.Split(m[2], ",") {
+				skip[strings.TrimSpace(n)] = true
+			}
+		} else {
+			skip[lastPart(m[1])] = true
+		}
+	}
+	for _, m := range useRe.FindAllStringSubmatch(code, -1) {
+		if !rules.Std[strings.SplitN(m[1], ".", 2)[0]] {
+			continue
+		}
+		if m[2] != "" {
+			for _, n := range strings.Split(m[2], ",") {
+				skip[strings.TrimSpace(n)] = true
+			}
+		} else {
+			skip[m[3]] = true
+		}
+	}
+	return skip
 }
 
 // tails は式の「最後に評価される式」を全部返す (if・match の枝・ブロックの最後の式まで)。

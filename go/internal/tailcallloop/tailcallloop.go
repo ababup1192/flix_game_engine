@@ -9,6 +9,8 @@ package tailcallloop
 //	fge-go tailcall-loop --all --summary       当たりを出さず、パッケージごとの数だけ
 //	fge-go tailcall-loop --list ...            除外を無視して当たりを全部出す (数と傾向を見る時)
 //	fge-go tailcall-loop [path/to/X.flix ...]  そのファイルを全部
+//	fge-go tailcall-loop --include-std ...     標準・Java の末尾呼び出しも数える (絞る前)
+//	fge-go tailcall-loop --diff                ステージした差分の + 行にかかる当たりだけ (precommit 用)
 //	fge-go tailcall-loop --warn ...            終了コードだけ 0 にする
 //	fge-go tailcall-loop --root DIR ...        リポジトリのルートを差し替える
 
@@ -18,7 +20,9 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -37,6 +41,7 @@ type rulesFile struct {
 	LoopCalls     *[]string          `json:"loopCalls"`
 	CheapCalls    *map[string]string `json:"cheapCalls"`
 	Exempt        *map[string]string `json:"exempt"`
+	StdMods       *[]string          `json:"stdMods"`
 }
 
 // Rules は検査が使う規約。すべて JSON から来る。
@@ -52,6 +57,12 @@ type Rules struct {
 	Cheap map[string]bool
 	// Exempt は残すと決めた所。鍵は "パス::def"。
 	Exempt map[string]string
+	// Std は末尾の呼び出しから外す標準ライブラリの mod 名・関数名 (Option・List・println など)。
+	Std map[string]bool
+	// IncludeStd は Std と Java の呼び出しも数える (--include-std。絞る前の数を見る時)。
+	IncludeStd bool
+	// fileSkip は 1 ファイルごとに作る、import した Java の型と use で入れた標準の名前。
+	fileSkip map[string]bool
 }
 
 // LoadRules は規約データを読む。読めないときは止める (空の規約で黙って通さない)。
@@ -66,8 +77,8 @@ func LoadRules(root string) (*Rules, error) {
 		return nil, fmt.Errorf("規約ファイルが JSON として壊れています (%s): %v", path, err)
 	}
 	if f.ScopeSuffixes == nil || f.ScopePrefixes == nil || f.SkipPrefixes == nil || f.SkipDirNames == nil ||
-		f.LoopCalls == nil || f.CheapCalls == nil || f.Exempt == nil {
-		return nil, fmt.Errorf("規約ファイルに scopeSuffixes / scopePrefixes / skipPrefixes / skipDirNames / loopCalls / cheapCalls / exempt のどれかがありません (%s)", path)
+		f.LoopCalls == nil || f.CheapCalls == nil || f.Exempt == nil || f.StdMods == nil {
+		return nil, fmt.Errorf("規約ファイルに scopeSuffixes / scopePrefixes / skipPrefixes / skipDirNames / loopCalls / cheapCalls / exempt / stdMods のどれかがありません (%s)", path)
 	}
 	cheap := map[string]bool{}
 	for name, reason := range *f.CheapCalls {
@@ -83,7 +94,11 @@ func LoadRules(root string) (*Rules, error) {
 	if err := mergeLocal(filepath.Join(root, LocalPath), exempt); err != nil {
 		return nil, err
 	}
-	return &Rules{ScopeSuffixes: *f.ScopeSuffixes, ScopePrefixes: *f.ScopePrefixes, SkipPrefixes: *f.SkipPrefixes,
+	std := map[string]bool{}
+	for _, n := range *f.StdMods {
+		std[n] = true
+	}
+	return &Rules{Std: std, ScopeSuffixes: *f.ScopeSuffixes, ScopePrefixes: *f.ScopePrefixes, SkipPrefixes: *f.SkipPrefixes,
 		SkipDirNames: *f.SkipDirNames, LoopCalls: *f.LoopCalls, Cheap: cheap, Exempt: exempt}, nil
 }
 
@@ -222,9 +237,17 @@ func stagedFiles(root string, r *Rules) ([]string, error) {
 func Run(out, errOut *strings.Builder, root string, args []string) (int, error) {
 	rules, err := LoadRules(root)
 	if err != nil {
+		// WhyNot: --diff (コミット時) で規約を読めなくても止めないのは、知らせだけの規則が古い bin/lint-rules の配られ方でコミットを止めないため。
+		for _, a := range args {
+			if a == "--diff" {
+				fmt.Fprintf(out, "[lint-tailcall-loop] 規約を読めないので飛ばしました (%v)\n", err)
+				return 0, nil
+			}
+		}
 		return 2, err
 	}
 	all, warn, list, summary := false, false, false, false
+	diff := false
 	var named []string
 	for _, a := range args {
 		switch {
@@ -236,6 +259,10 @@ func Run(out, errOut *strings.Builder, root string, args []string) (int, error) 
 			list = true
 		case a == "--summary":
 			summary = true
+		case a == "--include-std":
+			rules.IncludeStd = true
+		case a == "--diff":
+			diff = true
 		case strings.HasPrefix(a, "--"):
 		default:
 			named = append(named, a)
@@ -247,10 +274,24 @@ func Run(out, errOut *strings.Builder, root string, args []string) (int, error) 
 		if files, err = rules.allFiles(root); err != nil {
 			return 2, err
 		}
-	case len(named) == 0:
+	case len(named) == 0 && !diff:
 		if files, err = stagedFiles(root, rules); err != nil {
 			return 2, err
 		}
+	}
+	var added map[string]map[int]bool
+	if diff {
+		var err error
+		if added, err = addedLines(root); err != nil {
+			return 2, err
+		}
+		files = files[:0]
+		for p := range added {
+			if rules.InScope(p) && rules.inScopePrefix(p) {
+				files = append(files, p)
+			}
+		}
+		sort.Strings(files)
 	}
 	var hits []Hit
 	for _, f := range files {
@@ -263,7 +304,14 @@ func Run(out, errOut *strings.Builder, root string, args []string) (int, error) 
 			return 2, fmt.Errorf("読めません: %v", err)
 		}
 		rel, _ := filepath.Rel(root, abs)
-		hits = append(hits, Scan(filepath.ToSlash(rel), string(body), rules)...)
+		for _, h := range Scan(filepath.ToSlash(rel), string(body), rules) {
+			if added == nil || touches(added[h.Path], h) {
+				hits = append(hits, h)
+			}
+		}
+	}
+	if diff {
+		return notice(out, rules, hits), nil
 	}
 	if list || summary {
 		return survey(out, hits, summary), nil
@@ -362,4 +410,68 @@ func finish(errOut *strings.Builder, code int, warn bool) int {
 		return 0
 	}
 	return code
+}
+
+// touches は差分で足した行が、当たりの範囲 (ループの呼び出し・def の本文) にあるか。
+func touches(added map[int]bool, h Hit) bool {
+	for line := h.Line; line <= h.End; line++ {
+		if added[line] {
+			return true
+		}
+	}
+	return false
+}
+
+var hunkRe = regexp.MustCompile(`^@@ -\S+ \+(\d+)`)
+
+// addedLines はステージした差分で足した行 (パス → 行番号の集合)。
+func addedLines(root string) (map[string]map[int]bool, error) {
+	cmd := exec.Command("git", "-C", root, "diff", "--cached", "-U0", "--diff-filter=ACMR")
+	var out, errOut strings.Builder
+	cmd.Stdout = &out
+	cmd.Stderr = &errOut
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("git diff --cached が失敗しました: %v %s", err, errOut.String())
+	}
+	added := map[string]map[int]bool{}
+	path, lineno := "", 0
+	for _, line := range strings.Split(out.String(), "\n") {
+		switch {
+		case strings.HasPrefix(line, "+++ b/"):
+			path = line[6:]
+		case strings.HasPrefix(line, "@@"):
+			lineno = 0
+			if m := hunkRe.FindStringSubmatch(line); m != nil {
+				lineno, _ = strconv.Atoi(m[1])
+			}
+		case path != "" && strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++"):
+			if added[path] == nil {
+				added[path] = map[int]bool{}
+			}
+			added[path][lineno] = true
+			lineno++
+		}
+	}
+	return added, nil
+}
+
+// NoticeMessage は警告の 1 行。直し方と、本当に外れたかを確かめる道具を指す。
+const NoticeMessage = "ループから呼ぶ関数が別の関数の呼び出しで終わっている — JIT が外れることがある。" +
+	"末尾を `; ()` か値の式にするか、1 個ぶんを @DontInline の def に出す。本当に外れたかは bin/fge osr-skipped (docs/performance.md §13)"
+
+// notice はコミット時の知らせ。当たっても止めない (終了コードはいつも 0)。
+// WhyNot: 止めない規則にしているのは、型を見ない目安の検査で、小さな列しか回らない所も拾うため。
+func notice(out *strings.Builder, rules *Rules, hits []Hit) int {
+	n := 0
+	for _, h := range hits {
+		if _, ok := rules.Exempt[h.key()]; ok {
+			continue
+		}
+		n++
+		fmt.Fprintf(out, "-- %s:%d (%s) %s の末尾が %s の呼び出し\n", h.Path, h.Line, h.Def, h.Loop, h.Target)
+	}
+	if n > 0 {
+		fmt.Fprintf(out, "[lint-tailcall-loop] 知らせ %d 件（止めません）。%s\n", n, NoticeMessage)
+	}
+	return 0
 }

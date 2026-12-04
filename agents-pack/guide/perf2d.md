@@ -19,4 +19,4 @@ keywords: MultiMesh2d, TaskPool, forEachChunk, withDiagnostics, SpatialGrid, Flo
 | 粒（花びら・火の粉）に触れたかを規則で取る | `Fx.particlesOfAll(now, bursts)` + `Fx.touches` |
 | 遊んでいて重くなる（カクつき）の原因を探す | `bin/fge debug`（音なし `FLIX_GE_MUTE=1`）→ `debug/perf/hitches/<起動時刻>/f<コマ>/hitch.md` を読む（engine の `docs/performance.md` の 11 節） |
 | カクつきを直したか確かめる | `POST /perf?path=<flow>`（`FLIX_GE_HIDDEN=1`）でシェーダーの数を比べる |
-| 1 コマに 1 万個超を回すループが数に比べて重い | 1 個ぶんを `@DontInline` の def に出す・末尾呼び出しで終えない・多い列は `MutList.push`・見つけ方は `make lint-huge-methods` と `bin/fge osr-skipped`（engine の `docs/performance.md` の 13 節） |
+| 1 コマに 1 万個超を回すループが数に比べて重い | 1 個ぶんを `@DontInline` の def に出す・末尾呼び出しで終えない・多い列は `MutList.push`・見つけ方は `make lint-huge-methods` と `bin/fge osr-skipped`・コミットで `[lint-tailcall-loop]` の知らせが出たら末尾を `; ()` か値の式にする（候補で、小さな列なら無視してよい）（engine の `docs/performance.md` の 13 節） |

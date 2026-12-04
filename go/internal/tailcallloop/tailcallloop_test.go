@@ -14,6 +14,7 @@ func testRules() *Rules {
 		LoopCalls:     []string{"List.map", "List.forEach", "Array.forEach", "foldLeft"},
 		Cheap:         map[string]bool{"Array.get": true},
 		Exempt:        map[string]string{},
+		Std:           map[string]bool{"Option": true, "List": true, "Float64": true, "println": true},
 	}
 }
 
@@ -112,5 +113,57 @@ func TestRecursiveLoopCalleeFires(t *testing.T) {
 		"    def countCells(i: Int32, n: Int32): Unit =\n        if (i >= n) ()\n        else {\n            let c = cellIndexOf(1.0);\n            countCells(i + c, n)\n        }\n}\n"
 	if got := found(src); got != "callee:cellIndexOf->clampInt" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+func TestStdlibAndJavaTailCallsAreDropped(t *testing.T) {
+	for name, tail := range map[string]string{
+		"stdlib mod":      "Option.map(f, x)",
+		"stdlib float":    "Float64.max(x, 1.0)",
+		"stdlib function": "println(x)",
+		"java receiver":   "gl.scissor(x)",
+	} {
+		src := "mod A {\n    def run(xs: List[Int32]): Unit =\n        List.forEach(x -> " + tail + ", xs)\n}\n"
+		if got := found(src); got != "" {
+			t.Errorf("%s: got %q", name, got)
+		}
+	}
+}
+
+func TestImportedJavaTypeAndUsedStdNameAreDropped(t *testing.T) {
+	src := "import java.util.ArrayList\nuse List.{map}\nmod A {\n    def run(xs: List[Int32]): Unit =\n        List.forEach(x -> ArrayList.of(x), xs)\n}\n"
+	if got := found(src); got != "" {
+		t.Fatalf("got %q", got)
+	}
+	src = "use List.{map}\nmod A {\n    def run(xs: List[Int32]): List[Int32] =\n        List.forEach(x -> map(x), xs)\n}\n"
+	if got := found(src); got != "" {
+		t.Fatalf("use: got %q", got)
+	}
+}
+
+func TestOwnModAndSameFileDefStillFire(t *testing.T) {
+	src := "mod A {\n    def run(xs: List[Int32]): Unit =\n        List.forEach(x -> SpatialGrid.cellIndexOf(x), xs)\n}\n"
+	if got := found(src); got != "lambda:run->SpatialGrid.cellIndexOf" {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestIncludeStdKeepsStdlibTailCalls(t *testing.T) {
+	r := testRules()
+	r.IncludeStd = true
+	src := "mod A {\n    def run(xs: List[Int32]): Unit =\n        List.forEach(x -> gl.scissor(x), xs)\n}\n"
+	if hits := Scan("engine/src/A.flix", src, r); len(hits) != 1 {
+		t.Fatalf("got %d", len(hits))
+	}
+}
+
+func TestHitCarriesLineRangeForDiffMatching(t *testing.T) {
+	src := "mod A {\n    def run(xs: List[Int32]): Unit =\n        List.forEach(x ->\n            step(x), xs)\n}\n"
+	hits := Scan("engine/src/A.flix", src, testRules())
+	if len(hits) != 1 || hits[0].Line != 3 || hits[0].End != 4 {
+		t.Fatalf("got %+v", hits)
+	}
+	if !touches(map[int]bool{4: true}, hits[0]) || touches(map[int]bool{5: true}, hits[0]) {
+		t.Fatal("touches")
 	}
 }

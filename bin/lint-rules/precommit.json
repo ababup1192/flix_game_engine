@@ -219,6 +219,19 @@
       }
     },
     {
+      "id": "tailcall-loop",
+      "sub": "tailcall-loop",
+      "flags": [
+        "--diff"
+      ],
+      "pass": "none",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ]
+      }
+    },
+    {
       "id": "hoist",
       "sub": "hoist",
       "flags": [],
