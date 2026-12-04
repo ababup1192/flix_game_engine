@@ -211,6 +211,20 @@ mod TestMultiMeshPartition {
         discard trace(() -> App.Internal.Paint.submitGpuItems(warn, single("fish", 1) :: spriteAt("hero", 1) :: Nil, Nil, Nil));
         Assert.assertEq(expected = 1, List.length(Ref.get(seen)))
 
+    /// 面の知らせ（同じ z の並び・Param の渡し忘れ・2D の面に置いた world 読み）も、純粋な型の warnOnce で 1 件ずつ出る。
+    @Test
+    def testSurfaceNoticesWarnThroughAPureTypedWarnOnce(): Unit \ Assert + IO =
+        let spec: ShaderDoc.Spec = { name = "w", cycleRate = 0.0, bindings = Nil,
+            out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid({ r = 0.0, g = 0.0, b = 1.0 }),
+                alpha = ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Add,
+                    a = ShaderDoc.Field.Param({ name = "p" }), b = ShaderDoc.Field.World({ axis = ShaderDoc.Axis3.X }) }) }) };
+        let surface = Render.shaderFill(spec, { position = Vec2.zero(), size = { x = 8.0, y = 8.0 } }, 0.0, 5);
+        let box = RawDraw.boxAt(Vec2.zero(), { x = 4.0, y = 4.0 }, { r = 1.0, g = 0.0, b = 0.0 }, 5);
+        let seen = Ref.fresh(Static, Nil);
+        let warn = text -> unsafe IO { Ref.put(text :: Ref.get(seen), seen) };
+        discard trace(() -> App.Internal.Paint.submitGpuItems(warn, surface :: box :: Nil, Nil, Nil));
+        Assert.assertEq(expected = 3, List.length(Ref.get(seen)))
+
     /// 速い道に乗った群れは何も知らせない。
     @Test
     def testFastGroupWarnsNothing(): Unit \ Assert + IO =
