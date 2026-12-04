@@ -23,11 +23,12 @@ pub mod Render3d.WebGpuRenderer.Internal.Lifecycle {
 
     // WhyNot: createWith に字を引く APIの引数を足して 1 本にしない — ブラウザの束から木で字を作る道（makeRuntimeProvider）へ届くと、wasm に木と printer が残る。
     pub def createFrom(gpu: WebGpu, pasteLayout: BindGroupLayout, imageLayout: BindGroupLayout, binding: ValuesBinding, shaders: Render3d.ShaderLibrary.ShaderSources,
-                       textureBudget: Render3d.Material.Budget): Renderer \ IO =
+                       textureBudget: Render3d.Material.Budget, simulations: Option[Render3d.Internal.SimulationHooks.SimulationHooks]): Renderer \ IO =
         let bindings = createBindings(gpu, pasteLayout);
         let r = RendererData.RendererData({
             gpu = gpu, textureBudget = textureBudget, planner = freshPlanner(Render3d.DrawMode.Instanced), counts = Render3d.Counts.freshHolders(), gen = Array#{1i64} @ Static,
             materials = WebGpuMaterials.create(gpu, binding, shaders), shaders = shaders,
+            simulations = Render3d.WebGpuRenderer.Simulations.freshSlots(simulations),
             programs = ProgramsOf.ProgramsOf(createPrograms(gpu, shaders)), bindings = BindingsOf.BindingsOf(bindings),
             frameState = FrameStateOf.FrameStateOf(createFrameState(gpu)), staging = StagingOf.StagingOf(createStaging()),
             stores = StoresOf.StoresOf(createStores(gpu, bindings#sceneLayout, imageLayout, shaders))

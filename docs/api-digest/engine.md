@@ -1110,7 +1110,7 @@
 
 ## MultiMesh3d — `engine/src/scene3d/MultiMesh3d.flix`
 - 中身（描き手と engine_tools 専用。ゲームは build・withColors・withMaterial で作る）。
-  `pub type alias MultiMeshFields = { mesh = Mesh3d.Mesh3d, transforms = Vector[Float64], colors = Option[Vector[Float64]], material = Option[Scene3d.Material3d], blendRequested = Bool, bounds = Option[Mesh3d.Bounds] }`
+  `pub type alias MultiMeshFields = { mesh = Mesh3d.Mesh3d, transforms = Vector[Float64], colors = Option[Vector[Float64]], material = Option[Scene3d.Material3d], blendRequested = Bool, bounds = Option[Mesh3d.Bounds], simulation = Option[Simulation3d.Simulation3d[Simulation3d.Elements]] }`
 - `pub type alias MultiMesh3d = MultiMeshData`
 - mesh を n 体、i 体目を worldOf(i) の行列で置く（行列の下の行は読まない）。群れ全体の境界もここで出す。
   `pub def build(mesh: Mesh3d.Mesh3d, n: Int32, worldOf: Int32 -> Mat4.Mat4): MultiMesh3d`
@@ -2328,6 +2328,16 @@
 ## ShaderText — `engine/src/shader/ShaderText.flix`
 - 字が括弧なしで演算子の子に置ける形か（名前・数・欄の読み・添字・呼び出しだけで、括弧の外に空白も演算子も無い）。
   `pub def isAtomText(text: String): Bool`
+
+## Simulation3d — `engine/src/scene3d/Simulation3d.flix`
+- 要素（count 個）の仕事の目印。出口は 1 体ごとの値の表（MultiMesh と同じ描く道）。
+  `pub enum Elements { case Elements }`
+- 群れ（Boids）の規則。毎コマ変えてよい（作り直さない）。長さは world の単位・速さは単位 / 秒・力は単位 / 秒²。
+  `pub type alias FlockRules = { neighborRadius = Float64, separationRadius = Float64, cohesion = Float64, alignment = Float64, separation = Float64, maxSpeed = Float64, maxForce = Float64, margin = Float64, target = Option[Vec3.Vec3], targetWeight = Float64 }`
+- 仕事の規則（閉じた型。中身はデータで、関数も kernel の名前も持たない）。
+  `pub type alias Preset[k] = PresetData[k]`
+- 仕事の宣言（閉じた型）。
+  `pub type alias Simulation3d[k] = SimulationData[k]`
 
 ## Skin3d — `engine/src/scene3d/Skin3d.flix`
 - ジョイント 1 本の局所の姿勢（親のジョイントの座標で。根は rootTransform の座標で）。

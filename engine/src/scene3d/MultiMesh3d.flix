@@ -10,9 +10,11 @@ pub mod MultiMesh3d {
     /// 中身（描き手と engine_tools 専用。ゲームは build・withColors・withMaterial で作る）。
     /// mesh = 形・transforms = 1 体 12 個（行優先の 3×4 = 基底の行 3 つ、各行の 4 つ目が平行移動。Godot の MultiMesh の buffer と同じ並び）・
     /// colors = 1 体 3 個（sRGB の rgb。頂点の色に掛ける。None なら白）・material = 材質（半透明は withMaterial で落としてある）・
-    /// blendRequested = withMaterial に半透明の材質を渡されたか（描き手が知らせる）・bounds = 群れ全体の world の境界（頂点の無い形と 0 体は None）。
+    /// blendRequested = withMaterial に半透明の材質を渡されたか（描き手が知らせる）・bounds = 群れ全体の world の境界（頂点の無い形と 0 体は None）・
+    /// simulation = 体の変換を描き手が見た目の仕事（Simulation3d）から求める時の宣言（その時 transforms は空か、描き手が置き換えた物）。
     pub type alias MultiMeshFields = { mesh = Mesh3d.Mesh3d, transforms = Vector[Float64], colors = Option[Vector[Float64]],
-                                       material = Option[Scene3d.Material3d], blendRequested = Bool, bounds = Option[Mesh3d.Bounds] }
+                                       material = Option[Scene3d.Material3d], blendRequested = Bool, bounds = Option[Mesh3d.Bounds],
+                                       simulation = Option[Simulation3d.Simulation3d[Simulation3d.Elements]] }
 
     enum MultiMeshData { case MultiMeshData(MultiMeshFields) }
 
@@ -27,7 +29,7 @@ pub mod MultiMesh3d {
             let acc = Array#{ Float64.maxValue(), Float64.maxValue(), Float64.maxValue(), Float64.minValue(), Float64.minValue(), Float64.minValue() } @ rc;
             (Array.toVector(a), boundsOf(mesh, a, acc, count))
         };
-        MultiMeshData.MultiMeshData({ mesh = mesh, transforms = transforms, colors = None, material = None, blendRequested = false, bounds = bounds })
+        MultiMeshData.MultiMeshData({ mesh = mesh, transforms = transforms, colors = None, material = None, blendRequested = false, bounds = bounds, simulation = None })
 
     def putFrom(a: Array[Float64, r], worldOf: Int32 -> Mat4.Mat4, i: Int32, n: Int32): Unit \ r =
         if (i >= n) () else { putOne(a, worldOf, i); putFrom(a, worldOf, i + 1, n) }
@@ -41,15 +43,18 @@ pub mod MultiMesh3d {
         put(0); put(1); put(2); put(3); put(4); put(5); put(6); put(7); put(8); put(9); put(10); put(11);
         ()
 
+    /// 箱の中心と、中心から角までの距離。
+    def centerAndRadiusOf(b: Mesh3d.Bounds): (Vec3.Vec3, Float64) =
+        let c = Vec3.mul(Vec3.add(b#min, b#max), 0.5);
+        let h = Vec3.mul(Vec3.sub(b#max, b#min), 0.5);
+        (c, Num.sqrt(h#x * h#x + h#y * h#y + h#z * h#z))
+
     // 群れ全体の境界 = 各体の (形の境界の真ん中を写した点) ± (形の境界の対角の半分 × 3×3 の Frobenius の長さ) の最小と最大。
     // WhyNot: 各体の 8 つの角を写さない — 体ごとに 8 回の写しになり、作る代金が詰める代金を超える。球で囲めば外れる側（大きめ）に倒れるだけで、絵は変わらない。
     def boundsOf(mesh: Mesh3d.Mesh3d, a: Array[Float64, r], acc: Array[Float64, r], n: Int32): Option[Mesh3d.Bounds] \ r =
         if (n == 0 or Mesh3d.vertexCount(mesh) == 0) None
         else {
-            let b = Mesh3d.bounds(mesh);
-            let c = Vec3.mul(Vec3.add(b#min, b#max), 0.5);
-            let h = Vec3.mul(Vec3.sub(b#max, b#min), 0.5);
-            let radius = Num.sqrt(h#x * h#x + h#y * h#y + h#z * h#z);
+            let (c, radius) = centerAndRadiusOf(Mesh3d.bounds(mesh));
             growFrom(acc, a, c, radius, 0, n);
             let at = (k: Int32) -> Array.get(k, acc);
             Some({ min = Vec3.v3(at(0), at(1), at(2)), max = Vec3.v3(at(3), at(4), at(5)) })

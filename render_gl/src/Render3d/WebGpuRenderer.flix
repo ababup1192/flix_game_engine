@@ -107,7 +107,7 @@ pub mod Render3d.WebGpuRenderer {
     /// makeScenes の、project.json の絵の置き場の上限（scene3dTextureBudgetMB・Count。GL の Render3d.makeRendererWith と同じ値）を使う版。
     pub def makeScenesFor(config: GameEngine.EngineConfig, gpu: WebGpu, pasteLayout: BindGroupLayout, imageLayout: BindGroupLayout): Scenes \ IO =
         scenesOf(createFrom(gpu, pasteLayout, imageLayout, ValuesBinding.Uniform, Render3d.ShaderLibrary.recordingFromEnv(Render3dShaders.makeRuntimeProvider()),
-                            textureBudgetOf(config)))
+                            textureBudgetOf(config), Some(Render3d.Internal.SimulationHooks.webGpu(gpu))))
 
     /// config の 2 つのキーから場面の絵の置き場の上限を組む（GL の Render3d.fresh と同じく、どちらも 1 以上）。
     def textureBudgetOf(config: GameEngine.EngineConfig): Render3d.Material.Budget =
@@ -122,7 +122,7 @@ pub mod Render3d.WebGpuRenderer {
     /// シェーダーの字は provider（書き出しの時に作った表）から引き、記録しない。
     pub def makeScenesWithPlatformImages(config: GameEngine.EngineConfig, images: WebGpuMaterials.PlatformImages, provider: Render3d.ShaderSourceProvider,
                                          gpu: WebGpu, pasteLayout: BindGroupLayout, imageLayout: BindGroupLayout): Scenes \ IO =
-        let r = createFrom(gpu, pasteLayout, imageLayout, ValuesBinding.Uniform, Render3d.ShaderLibrary.withoutRecording(provider), textureBudgetOf(config));
+        let r = createFrom(gpu, pasteLayout, imageLayout, ValuesBinding.Uniform, Render3d.ShaderLibrary.withoutRecording(provider), textureBudgetOf(config), None);
         let RendererData.RendererData({materials = materials | _}) = r;
         WebGpuMaterials.setPlatformImages(images, materials);
         scenesOf(r)
@@ -144,7 +144,8 @@ pub mod Render3d.WebGpuRenderer {
           setDiagnostics = _ -> (), release = () -> () }
 
     /// 描き手の状態。役目ごとの欄の束（ProgramFields・BindingFields・FrameStateFields・StagingFields・StoreFields）と、どの def も読む欄。
-    /// counts = 3D の診断の数・gen = 画面のコマの世代（endFrame で進む）・shaders = シェーダーの字の引き元。
+    /// counts = 3D の診断の数・gen = 画面のコマの世代（endFrame で進む）・shaders = シェーダーの字の引き元・
+    /// simulations = 見た目の仕事の受け口（Render3d.WebGpuRenderer.Simulations・無ければ群れを描かない）。
     // WhyNot: 約 50 欄を平らに並べない — RendererData を開く def のどれもが 50 欄の record の型を組み直し、render_gl のテストのコンパイルで Typer が重くなる。束を enum で包むと 11 欄になる。
     enum RendererData {
         case RendererData({
@@ -155,6 +156,7 @@ pub mod Render3d.WebGpuRenderer {
             gen = Array[Int64, Static],
             materials = WebGpuMaterials.Materials,
             shaders = Render3d.ShaderLibrary.ShaderSources,
+            simulations = Option[Render3d.WebGpuRenderer.Simulations.Slots],
             programs = ProgramsOf,
             bindings = BindingsOf,
             frameState = FrameStateOf,
@@ -286,7 +288,7 @@ pub mod Render3d.WebGpuRenderer {
     /// （環境変数 FLIX_GE_SHADER_VARIANTS があれば使った鍵を記録する）。
     pub def createWith(gpu: WebGpu, pasteLayout: BindGroupLayout, imageLayout: BindGroupLayout, binding: ValuesBinding): Renderer \ IO =
         createFrom(gpu, pasteLayout, imageLayout, binding, Render3d.ShaderLibrary.recordingFromEnv(Render3dShaders.makeRuntimeProvider()),
-                   defaultTextureBudget())
+                   defaultTextureBudget(), Some(Render3d.Internal.SimulationHooks.webGpu(gpu)))
 
     def emptyPreloaded(): Preloaded =
         { builtKey = None, meshes = Set.empty(), textures = Set.empty(), rebuilds = Nil, pairs = Vector.empty(), settled = Set.empty() }
@@ -323,6 +325,7 @@ pub mod Render3d.WebGpuRenderer {
 
     /// device の上に作った物を全部手放す（pasteLayout は持ち主が手放す）。この後 r は使えない。
     pub def release(r: Renderer): Unit \ IO =
+        Render3d.WebGpuRenderer.Simulations.release(r);
         releaseStores(r);
         afterSubmit(r);
         releaseParts(r);
@@ -377,6 +380,7 @@ pub mod Render3d.WebGpuRenderer {
         let {meshes = meshes, meshStore = meshStore, preloaded = preloadedRef, shadows = shadows, statics = statics, targets = targets | _} = storesOf(r);
         let gen = Array.get(0, genHolder);
         Array.put(gen + 1i64, 0, genHolder);
+        Render3d.WebGpuRenderer.Simulations.endFrame(r, gen);
         discard Render3d.SceneTargets.sweep(targets, targetAllocator(r), gen);
         let preloaded = Ref.get(preloadedRef);
         let droppedTextures = WebGpuMaterials.endFrame(materials, gen, limits#textures, preloaded#textures);
@@ -418,7 +422,8 @@ pub mod Render3d.WebGpuRenderer {
         else match depthFromColorAll(r, host, dest, cmds) {
             case Some(prepared) => prepared
             case None =>
-                let split = timed(counts, Phase.Split, () -> splitScenes(r, host, dest, cmds));
+                // WhyNot: compute を影の地図の pass の後に積まない — 影の pass も群れの 1 体ごとの値を読むので、splitScenes より前に積んで宣言を印へ置き換える。
+                let split = timed(counts, Phase.Split, () -> splitScenes(r, host, dest, Render3d.WebGpuRenderer.Simulations.prepareSimulations(r, host, cmds)));
                 timed(counts, Phase.Draw, () -> drawScenes(r, host, dest, split))
         }
 
@@ -619,6 +624,8 @@ pub mod Render3d.WebGpuRenderer {
         let (keyA, keyB) = placed#key;
         let boardsId = Render3d.WebGpuShadowBoards.idOf(WebGpuStatic.keyOfCarried(carried), placed#key);
         let staged = stageScene(r, host, target, inputs, plan, uses, carried, boardsId);
+        let {instances = instances | _} = frameStateOf(r);
+        Render3d.WebGpuRenderer.Simulations.encodeCopies(r, host#encoder(), Array.get(0, instances), staged#instanceBase, staged#reserved);
         encodeShadows(r, host, staged, carried, boardsId);
         let scene = plan#cmd#scene;
         let variant = passVariantOf(scene);
@@ -710,7 +717,7 @@ pub mod Render3d.WebGpuRenderer {
         // WhyNot: 影の地図の描き先を描き直す submit を送った後に回さない — 送った姿勢の group 2 と 1 体ごとの値の位置を、submit の後の影の描き込みが使う。
         if (needsFlush(r, instances#bytes, valueBytes, poseBytes) or WebGpuShadows.needsFlush(shadowTable, shadows)) flushHost(r, host) else ();
         WebGpuMaterials.reserveValues(materials, valueBytes);
-        let instanceBase = sendInstances(r, host, instances#data, instances#bytes);
+        let instanceBase = sendInstances(r, host, instances#data, instances#bytes, instances#reserved);
         let poseGroup = inputs#poses |> Option.map(sendPoses(r));
         let staged = passes |> List.map(match (spec, list) -> (spec, list, WebGpuMaterials.sendValues(materials, list)));
         let stagedShadows = shadows |> List.map(p -> { pass = p, valuesBase = if (hasBillboardRows(p#list)) WebGpuMaterials.sendValues(materials, p#list) else -1 });
@@ -720,7 +727,7 @@ pub mod Render3d.WebGpuRenderer {
         let environment = ensureEnvironment(r, host, source, gen, scene);
         let baked = ensureBakedAtlases(r, host, source, gen, scene);
         Uniforms.writeSceneValues(r, target, plan, shadows, environment);
-        { shadows = stagedShadows, passes = staged, instanceBase = instanceBase, poseGroup = poseGroup, environment = environment, baked = baked }
+        { shadows = stagedShadows, passes = staged, instanceBase = instanceBase, poseGroup = poseGroup, environment = environment, baked = baked, reserved = instances#reserved }
 
     /// 場面の pass と影の地図の pass と持ち越した集まりの行の形と絵を上げる。
     def uploadScene(r: Renderer, host: Host, source: TextureSource, scene: Scene3d.Scene3dCmd,
@@ -817,9 +824,10 @@ pub mod Render3d.WebGpuRenderer {
         Render3d.Counts.countDroppedLights(counts, scene)
 
     /// stageScene の答え。shadows = 影の地図の pass（行の形は上げてある）・passes = 計画の pass ごとの (pass, 行, 行の values を送った位置（バイト）)（行の形と絵は上げてある）・
-    /// poseGroup = 姿勢の group 2（姿勢の無い prepare は None）・environment = 環境マップの絵と mip のレベルの数（ensureEnvironment）。
+    /// poseGroup = 姿勢の group 2（姿勢の無い prepare は None）・environment = 環境マップの絵と mip のレベルの数（ensureEnvironment）・
+    /// reserved = 見た目の仕事の出口から写す 1 体ごとの値の場所（Render3d.WebGpuRenderer.Simulations）。
     type alias Staged = { shadows = List[WebGpuShadows.StagedShadow], passes = List[(ScenePassSpec, SceneList, Int32)], instanceBase = Int32, poseGroup = Option[BindGroup],
-                          environment = Option[(Texture, Int32)], baked = Option[(Texture, Texture)] }
+                          environment = Option[(Texture, Int32)], baked = Option[(Texture, Texture)], reserved = List[Render3d.WebGpuRenderer.Simulations.Reserved] }
 
     /// encodeScene が描く pass 1 つ。valuesBase = 行の values を送った位置（バイト）・poseGroup = 姿勢の group 2・sceneGroup = 場面の group 0（sceneGroupOf）・
     /// sky = 色の pass の頭で空を描くか（WebGpuSky.isDrawn）・carried = 場面の持ち越した集まり（空の後・行の前に描く）・targetKey = 描き先の鍵の字・

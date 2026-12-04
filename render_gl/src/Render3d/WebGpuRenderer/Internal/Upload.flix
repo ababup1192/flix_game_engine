@@ -21,18 +21,21 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
     /// 控えに入れる動かない板を入れない（Render3d.WebGpuShadowBoards）。
     pub def numberInstances(r: Renderer, host: Host, source: TextureSource, members: MutList[MeshDraw, Static], plan: ScenePlan[SpanBatch], uses: List[ShadowMapUse],
                                 carried: List[Render3d.SceneList.SceneList], boardsId: String):
-            (ScenePasses, List[ShadowPass], { data = ByteBuffer, bytes = Int32 }) \ IO =
-        let RendererData.RendererData({gen = gen | _}) = r;
-        let {multiCarry = multiCarry, scratch = scratch | _} = stagingOf(r);
+            (ScenePasses, List[ShadowPass], { data = ByteBuffer, bytes = Int32, reserved = List[Render3d.WebGpuRenderer.Simulations.Reserved] }) \ IO =
         let bytes = Render3d.InstanceValues.countOf(plan) * Render3dWgsl.instanceBytes();
         let raw = cpuInstancesFor(r, bytes);
         let out = raw.asFloatBuffer();
         let next = Array#{0} @ Static;
+        let reserved = MutList.empty(Static);
+        let {scratch = scratch | _} = stagingOf(r);
         let numbered = Render3d.InstanceValues.mapBatchesWithMultiMeshes(mode -> numberSpan(out, scratch, Int32.maxValue(), next, members, mode),
-            Render3d.InstanceValues.numberMultiMesh(out, scratch, Int32.maxValue(), next, multiCarry, Array.get(0, gen)), plan);
+            Render3d.WebGpuRenderer.Simulations.numberMultiMesh(r, out, next, reserved), plan);
         let tables = tablesOf(r, host);
         let ctx = Render3d.SceneList.withCarriedCopyOf(carried, contextWith(tables, source, numbered#cmd#scene));
-        (buildScenePasses(ctx, numbered), Render3d.ShadowMaps.withContentKeys(out, ctx#naming#source#textureOf, shadowPassesOf(r, host, ctx, uses, numbered, boardsId)), { data = raw, bytes = bytes })
+        let reservedNow = MutList.toList(reserved);
+        let keyed = Render3d.ShadowMaps.withContentKeys(out, ctx#naming#source#textureOf, shadowPassesOf(r, host, ctx, uses, numbered, boardsId));
+        (buildScenePasses(ctx, numbered), Render3d.WebGpuRenderer.Simulations.withoutKeysOver(reservedNow, keyed),
+         { data = raw, bytes = bytes, reserved = reservedNow })
 
     /// 場面の影の地図の pass（Render3d.ShadowMaps.buildPasses）。動かない板を見分ける場面（boardsId が空でない）は、太陽の地図の行に動く板だけを入れる。
     def shadowPassesOf(r: Renderer, host: Host, ctx: Render3d.SceneList.Context, uses: List[ShadowMapUse], numbered: ScenePlan[Render3d.Batch.MeshBatch], boardsId: String): List[ShadowPass] \ IO =
@@ -58,7 +61,8 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
 
     /// bytes の 1 体ごとの値を buffer の空きへ書き、書いた位置（体の番号）を返す。空きに入らなければ積んだ pass を submit して頭から書き、
     /// 頭からでも入らなければ buffer を要る大きさか倍の大きい方へ作り直す。
-    pub def sendInstances(r: Renderer, host: Host, data: ByteBuffer, bytes: Int32): Int32 \ IO =
+    /// reserved の場所は compute の出口から写すので書かない（Render3d.WebGpuRenderer.Simulations）。
+    pub def sendInstances(r: Renderer, host: Host, data: ByteBuffer, bytes: Int32, reserved: List[Render3d.WebGpuRenderer.Simulations.Reserved]): Int32 \ IO =
         let RendererData.RendererData({gpu = gpu | _}) = r;
         let {instanceUsed = instanceUsed, instances = instances | _} = frameStateOf(r);
         let capacity = sizeOf(Array.get(0, instances));
@@ -68,7 +72,8 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
             Array.put(createInstanceBuffer(gpu, Int32.max(bytes, 2 * capacity)), 0, instances)
         } else ();
         let at = Array.get(0, instanceUsed);
-        if (bytes > 0) gpu.writeBuffer(Array.get(0, instances), Int32.toInt64(at), data, 0, bytes) else ();
+        if (bytes <= 0) ()
+        else Render3d.WebGpuRenderer.Simulations.writeInstances(r, Array.get(0, instances), at, data, bytes, reserved);
         Array.put(at + bytes, 0, instanceUsed);
         at / Render3dWgsl.instanceBytes()
 
