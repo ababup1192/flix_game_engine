@@ -1,5 +1,6 @@
-// Package doclookup は AI が最初に打つ 3 つの引き物（api・module・src）を持つ。
+// Package doclookup は AI が最初に打つ引き物（guide・api・module・src）を持つ。
 //
+//	guide  … 早見表・モジュール・API・文書・スキルを 1 つの BM25 の索引で引く（guide.go・index.go・query.go・規約は rules.go）
 //	api    … engine の docs/api-digest/*.md から Q を含む行（grep -i・最大 40 行）
 //	module … engine の docs/modules/*.md から Q を含む行を「分野のファイル:行  本文」の形に（engine.md は最後）
 //	src    … ゲームの src/**/*.flix の pub 定義と mod を「ファイル:行: 定義」にし、Q を含む行

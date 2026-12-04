@@ -1,0 +1,5 @@
+{
+  "note": "TestRecallDev・TestRecallTune272 の床（後退の門）。床は 2026-12-04 に測った値から 2 問分を空けた値（dev は 78 問で 1 問 1.28 点 → −2.6 点・tune272 は 269 本で 1 問 0.37 点 → −0.7 点）。上がった時はテストが t.Log で言うので、人が測った値と床を書き替える（自動では上げない）。dev・tune272 は調整に使った表で blind ではないので、効き目の数としては読まない。",
+  "dev":     {"measuredTop1": 64.1, "measuredTop5": 82.1, "floorTop1": 61.5, "floorTop5": 79.5},
+  "tune272": {"measuredTop1": 47.6, "measuredTop5": 65.8, "floorTop1": 46.8, "floorTop5": 65.0}
+}
