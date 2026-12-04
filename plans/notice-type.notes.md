@@ -72,3 +72,7 @@
 - 案内 4 か所（value-discard.json の hint・error-handling.md の表・z-bands.md の区画の行・flix-conventions.md）を WarnSink の形へ。z-bands の「描き出しはこの口に集まった文面で止める」は engine_tools に差し替える所が無かったので、実機＝deduplicating(printing())・テスト＝collecting に書き直した。
 - docs/migrations/0.127.0.md に前後の表（quiet・printing・deduplicating・collecting・warnThen）を追記（0.128 は作らない）。api-digest は make api-digest で作り直し（WarnSink の行が増え、warnOnceWith・warnedAll などが減った）。
 - 短くする案（実行はしていない）: ①Log.flix の WhyNot（*Then の理由・forEach で消える話）は WarnSink の WhyNot と重なるので、Log 側は 2 行にして WarnSink 側へ寄せる ②Paint の noteDuplicateStaticIds・SortingLayer の WhyNot は warnThen の続きに値を渡す 1 行で足りる ③docs/error-handling.md 決まり 3 の「戻り値が純粋な Unit …」の段落は WarnSink の WhyNot へのリンク 1 行に。
+
+## ⑦ 実装 移す（WarnSink を engine/src/core から engine_world/src へ）
+- lint を緩めない側を取り、engine-contract-import の skip と hint は main と同じに戻した。WarnSink.flix と TestWarnSink は engine_world へ。WhyNot は「並行安全な表は handler の側」に直した。
+- engine_tools は engine_world を見ない（逆に engine_world は engine_tools の LogCapture を見ない）ので、printing の stderr を確かめるテストを置ける所が無い。TestLog には置かず消した（dedup と collecting は engine_world のテストで見ている）。

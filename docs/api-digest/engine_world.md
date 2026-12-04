@@ -3673,6 +3673,24 @@
 - 面の足元の中点（裏面カリングと「面のわずかに手前」の基準点）。
   `pub def centerOf(face: Face): Vec2.Vec2`
 
+## WarnSink — `engine_world/src/WarnSink.flix`
+- 知らせの出し先（構築子は printing・deduplicating・collecting・quiet だけ）。
+  `pub type alias WarnSink = Sink`
+- 毎回 stderr へ 1 行。
+  `pub def printing(): WarnSink`
+- 同じ文は 1 回だけ inner へ渡す出し先。表は作る時に 1 つ（実機は deduplicating(printing())）。
+  `pub def deduplicating(inner: WarnSink): WarnSink \ IO`
+- buffer の先頭へ足して集める出し先（テスト・描き出し用。読むのは collected）。
+  `pub def collecting(buffer: Ref[List[String], Static]): WarnSink`
+- collecting で集めた文を、出た順で返す。
+  `pub def collected(buffer: Ref[List[String], Static]): List[String] \ IO`
+- 何も出さない出し先（知らせを見ない場面）。
+  `pub def quiet(): WarnSink`
+- line を w へ知らせてから value を返す。
+  `pub def warnThen(w: WarnSink, line: String, value: a): a`
+- lines を順に w へ知らせてから value を返す。空なら w を見ずに value。
+  `pub def warnAllThen(w: WarnSink, lines: List[String], value: a): a`
+
 ## Water3d — `engine_world/src/Water3d.flix`
 - 水の見た目の値。Doc（docs/water.schema.json）と同じ欄。コードで替えるときは `{ roughness = 0.1 | Water3d.defaults() }` と書く（欄を足しても壊れない）。
   `pub type alias Settings = { normalTexture = String, flowA = NormalLayer, flowB = NormalLayer, shallowColor = Color, deepColor = Color, absorption = Color, refraction = Float64, roughness = Float64, foamWidth = Float64, foamColor = Color, unitsPerMeter = Float64, waves = Scene3d.Waves, crestFoam = Float64, crestStart = Float64 }`

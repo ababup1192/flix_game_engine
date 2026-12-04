@@ -1,4 +1,4 @@
-// WarnSink の出し先ごとの振る舞い。stderr へ出す printing は engine_tools の TestLog が見る。
+// WarnSink の出し先ごとの振る舞い。
 mod TestWarnSink {
 
     def freshBuffer(): Ref[List[String], Static] \ IO = Ref.fresh(Static, Nil)

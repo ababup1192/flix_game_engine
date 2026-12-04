@@ -2765,24 +2765,6 @@
 - 重なり順を設定する
   `pub def setZIndex(zIndex: Int32, v: Visual): Visual`
 
-## WarnSink — `engine/src/core/WarnSink.flix`
-- 知らせの出し先（構築子は printing・deduplicating・collecting・quiet だけ）。
-  `pub type alias WarnSink = Sink`
-- 毎回 stderr へ 1 行。
-  `pub def printing(): WarnSink`
-- 同じ文は 1 回だけ inner へ渡す出し先。表は作る時に 1 つ（実機は deduplicating(printing())）。
-  `pub def deduplicating(inner: WarnSink): WarnSink \ IO`
-- buffer の先頭へ足して集める出し先（テスト・描き出し用。読むのは collected）。
-  `pub def collecting(buffer: Ref[List[String], Static]): WarnSink`
-- collecting で集めた文を、出た順で返す。
-  `pub def collected(buffer: Ref[List[String], Static]): List[String] \ IO`
-- 何も出さない出し先（知らせを見ない場面）。
-  `pub def quiet(): WarnSink`
-- line を w へ知らせてから value を返す。
-  `pub def warnThen(w: WarnSink, line: String, value: a): a`
-- lines を順に w へ知らせてから value を返す。空なら w を見ずに value。
-  `pub def warnAllThen(w: WarnSink, lines: List[String], value: a): a`
-
 ## ZBand — `engine/src/core/ZBand.flix`
 - 範囲 1 本の幅。範囲の中で使える z は 0..innerMax（幅 - 1）まで。
   `pub def width(): Int32`

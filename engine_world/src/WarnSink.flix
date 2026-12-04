@@ -12,9 +12,8 @@
 // WhyNot: collecting は 1 本の糸だけで使う — 集める Ref は競るので、並行に呼ぶ口は deduplicating で包む。
 // WhyNot: deduplicating の出す順は保証しない — 4 本の糸のどれが先に同じ文を通しても結果は同じなので、
 //   書き出しのログを比べる門は順で比べない。
-// WhyNot: engine の芯に java.util.concurrent を import するのはここだけ（forbid の engine-contract-import の skip）—
-//   同じ文を 1 回にする表を複数の糸（VideoOut の書き出し）が同時に引くので、Ref の読み書きでは同じ文が複数回出る。
-//   並行安全な表は Flix の標準に無く、知らせる時にしか通らない。
+// WhyNot: engine（契約層）に置かない — 同じ文を 1 回にする並行安全な表（java.util.concurrent）は handler の側（engine_world）の物で、
+//   VideoOut の書き出しの糸が同時に引くので、Ref の読み書きでは同じ文が複数回出る。並行安全な表は Flix の標準に無い。
 pub mod WarnSink {
     import java.lang.System
     import java.util.concurrent.ConcurrentHashMap

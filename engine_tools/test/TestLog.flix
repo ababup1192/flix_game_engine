@@ -21,13 +21,6 @@ mod TestLog {
         Assert.assertEq(expected = ("probe-a" :: "probe-b" :: Nil, Nil), (lines, quiet))
 
     @Test
-    def warnSinkPrintingWritesEachLineToStderrAndDeduplicatingOnlyOnce(): Unit \ {Assert, IO} =
-        let (_, printed) = LogCapture.capture(() -> WarnSink.warnAllThen(WarnSink.printing(), "p" :: "p" :: Nil, 1));
-        let once = WarnSink.deduplicating(WarnSink.printing());
-        let (_, deduped) = LogCapture.capture(() -> WarnSink.warnAllThen(once, "p" :: "p" :: Nil, 1));
-        Assert.assertEq(expected = ("p" :: "p" :: Nil, "p" :: Nil), (printed, deduped))
-
-    @Test
     def captureOfQuietCodeKeepsTheValueAndCollectsNothing(): Unit \ {Assert, IO} =
         Assert.assertEq(expected = (5, Nil), LogCapture.capture(() -> decodeWithWarning(5)))
 }

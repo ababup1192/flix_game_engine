@@ -37,7 +37,6 @@
 | 解いた絵の画素（幅・高さ・ARGB）と、PNG / JPEG を画素に戻すデコーダーの型 | ImageData（デコーダーは LoadProgress の op の imageDecoder で受け取る。3D の絵は Texture3d.fromImage / decodeUsing） |
 | ファイルから作る重い値を、読んだファイルの中身が同じ間だけ取っておく（窓なしのゲームの初めの World・kit） | ContentCache（loadOrBuild。更新時刻は見ない） |
 | 既定値で続けたことを人へ 1 行知らせたい | Log（文面と出し先の決まりは [error-handling.md](../error-handling.md) の決まり 3） |
-| 純粋な関数の中から「同じ文は 1 回」「テストが集める」「黙る」を選んで知らせたい | WarnSink（`ViewCtx#warnOnce` の型。warnThen・warnAllThen で続きの値を渡す） |
 | 面をシェーダーで塗る「宣言データ」の型そのものを知りたい | ShaderDoc |
 | シェーダー宣言を GLSL のソースへ変換する仕組みを知りたい | ShaderGen |
 | シェーダーの式を GPU なしで評価したい（テスト・SoftRaster の描き出し） | ShaderEval |
