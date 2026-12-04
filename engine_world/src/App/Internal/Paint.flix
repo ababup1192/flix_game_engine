@@ -258,8 +258,7 @@ pub mod App.Internal.Paint {
                 })
 
     /// 同じ id の静的層が 2 度並んでいれば知らせてから specs を返す（描き手は 2 つ目を別の層として持つ）。
-    // WhyNot: Set.forEach で知らせない — warnOnce は純粋な型なので、値を捨てる呼び出しは Flix が消す。
-    //   1 件ずつ warnOnce の値を match で受けて specs へ繋ぐ（SortingLayer.warned と同じ）。
+    // WhyNot: Set.forEach で知らせない — warnThen の続きに値を渡して使わせる（WarnSink の WhyNot）。
     def noteDuplicateStaticIds(warnOnce: WarnSink.WarnSink, specs: List[App.StaticLayerSpec]): List[App.StaticLayerSpec] =
         let (_, dups) = List.foldLeft((acc, spec) -> {
             let (seen, found) = acc;

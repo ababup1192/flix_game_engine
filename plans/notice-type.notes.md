@@ -76,3 +76,8 @@
 ## ⑦ 実装 移す（WarnSink を engine/src/core から engine_world/src へ）
 - lint を緩めない側を取り、engine-contract-import の skip と hint は main と同じに戻した。WarnSink.flix と TestWarnSink は engine_world へ。WhyNot は「並行安全な表は handler の側」に直した。
 - engine_tools は engine_world を見ない（逆に engine_world は engine_tools の LogCapture を見ない）ので、printing の stderr を確かめるテストを置ける所が無い。TestLog には置かず消した（dedup と collecting は engine_world のテストで見ている）。
+
+## ⑧ 注意書きを短く
+- Log.flix の WhyNot を 2 行にし、理由は WarnSink の WhyNot へ任せた。Paint.noteDuplicateStaticIds の WhyNot は 1 行へ。SortingLayer に重なる WhyNot は無く変更なし。
+- docs/error-handling.md 決まり 3 の「戻り値が純粋な Unit …」段落は 1 行（WarnSink の WhyNot を指す）へ。flix-conventions.md は残した。
+- WarnSink 側へ移した事実: 型検査は通り実行しても何も出ない・*Then は返す値が unsafe IO を通るので消されない。
