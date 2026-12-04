@@ -61,3 +61,9 @@
 - `\ ef` は submitGpuItems・submitGpuItemsWith・drawPassPlan・renderPasses・noteSurfaceZ・noteMissingParams・noteWorld3dOnSurface・notePassIssues から外した（check は ef を残しても通ったが、計画どおり外した）。
 - 合わせ技（SortingLayer の 5 def は行を返し compose の出口 1 か所で warnAllThen）は採らなかった: warnThen の続きは値（items・layout・acc）で forEach の中には無く、lint 2 規則が当たらないため。
 - テスト側: 数えるテストは deduplicating(collecting(buffer))。純粋な結果を評価し終えてから読む readAfter（引数で渡す）を TestZStack・TestAppSustain に置いた。群れの「同じコマを 2 回通して 2 件・字は 1 種」は生の collecting のまま。
+
+## ⑨ 実装 段 C（engine_full の VideoOut・bench）
+- VideoOut: warnOnceIn（Ref でなく ConcurrentHashMap で 1 回にする自前の口）を消し、3 か所（writeSoft・paintWebGpuFrames・streamGlFrames）とも `WarnSink.deduplicating(WarnSink.printing())` を 1 つ作って糸で共有。passImages の知らせは行を集めて warnAllThen。`_ -> ()` は quiet。
+- 変わる点 1 つ: 出し先が stdout（println）から stderr（Log と同じ）へ。書き出しのログを比べる門・スクリプトは無いはず（順も stdout も保証しない）。
+- bench の gl_parity（use fge::{…, WarnSink}）・webgpu_v1・webgpu_v2 の 6 か所を quiet へ。make check-pkgs の 3 本 OK。make test-engine_full（テスト 0 本）・test-engine_tools 436・test-engine 1686 緑。
+- 実機（Runner の deduplicating(printing())）を起動して知らせが 1 回出る確かめは回していない（deduplicating(printing()) の外から見える形は engine_tools の TestLog で固定した）。

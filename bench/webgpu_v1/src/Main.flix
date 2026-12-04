@@ -30,12 +30,12 @@ mod V1Main {
     def drawPasses(sc: V1Scenes.Scene): Unit \ Platform.Rendering + RenderTarget.Target =
         let design = { x = V1Scenes.designW(), y = V1Scenes.designH() };
         if (List.isEmpty(sc#passes)) ()
-        else discard App.Internal.Paint.drawPassPlan(_ -> (), design, Set.empty(), { targets = sc#targets | Render.passPlan(sc#passes) })
+        else discard App.Internal.Paint.drawPassPlan(WarnSink.quiet(), design, Set.empty(), { targets = sc#targets | Render.passPlan(sc#passes) })
 
     @DontInline
     def submitMain(sc: V1Scenes.Scene): Unit \ Platform.Rendering =
         let items = sc#items();
-        App.Internal.Paint.submitGpuItems(_ -> (), items, sc#tiles(), sc#staticLayers)
+        App.Internal.Paint.submitGpuItems(WarnSink.quiet(), items, sc#tiles(), sc#staticLayers)
 
     // ── GL ──
 

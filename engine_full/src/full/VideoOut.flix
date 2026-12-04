@@ -382,10 +382,6 @@ pub mod VideoOut {
         else RenderCache.keyOf(session, DrawHash.PngEncoding.Filmstrip, softFrame(video, baked, index, world), Map.empty(), textures)
             |> Option.map(DrawHash.toHex) |> Option.getWithDefault("-")
 
-    /// 同じ知らせを 1 回だけ出す（コマごとに同じ計画の問題が来るので）。
-    def warnOnceIn(seen: ConcurrentHashMap[String, String], text: String): Unit \ IO =
-        if (Option.isEmpty(Object.toOption(seen.putIfAbsent(text, text)))) println(text) else ()
-
     // ── SoftRaster ──
 
     /// 何本の糸で並べて描くか（コマは互いに独立なので、糸を分けても絵は変わらない）。
@@ -397,7 +393,8 @@ pub mod VideoOut {
         let warnLog = SoftRaster.freshTexWarnLog();
         let textures = SoftRaster.freshTextureCache();
         let keys: ConcurrentHashMap[Int32, String] = new ConcurrentHashMap();
-        let seen: ConcurrentHashMap[String, String] = new ConcurrentHashMap();
+        // WhyNot: 知らせの出る順は保証しない — 4 本の糸のどれが先に同じ文を通しても結果は同じなので、書き出しのログは順で比べない。
+        let warn = WarnSink.deduplicating(WarnSink.printing());
         region rc {
             List.range(0, lanes()) |> List.forEach(lane ->
                 spawn (jobs |> List.filter(p -> Int32.modulo(fst(p), lanes()) == lane) |> List.forEach(p -> {
@@ -406,7 +403,7 @@ pub mod VideoOut {
                     if (not paints(paint, i)) discard keys.put(i, keyWithoutPainting(session, textures, video, passesOf, baked, i, w))
                     else {
                         let frame = softFrame(video, baked, i, w);
-                        let images = passImages(video, warnOnceIn(seen), frame, planOf(passesOf, video#softFonts, w));
+                        let images = passImages(video, warn, frame, planOf(passesOf, video#softFonts, w));
                         let key = RenderCache.keyOf(session, DrawHash.PngEncoding.Filmstrip, frame, images, textures)
                             |> Option.map(DrawHash.toHex) |> Option.getWithDefault("-");
                         discard keys.put(i, key);
@@ -421,12 +418,12 @@ pub mod VideoOut {
         }, Map.empty())
 
     /// Pass を宣言順に SoftRaster で塗った画像（名前 → 画像。Pass の無いコマは空）。本編と同じ絵の表と字を使う。
-    def passImages(video: Video[w], warn: String -> Unit \ IO, frame: DrawHash.Frame, plan: Render.PassPlan): Map[String, SoftRaster.PassImage] \ IO =
+    def passImages(video: Video[w], warn: WarnSink.WarnSink, frame: DrawHash.Frame, plan: Render.PassPlan): Map[String, SoftRaster.PassImage] \ IO =
         if (List.isEmpty(plan#passes)) Map.empty()
         else {
             let prepared = Render.passSpecsOf(sizeInfoOf(video), plan);
-            prepared#issues |> List.forEach(issue -> warn("[video] pass: ${issue}"));
-            HeadlessRender.passImagesOf({ texturePath = frame#req#texturePath | video#soft }, video#extraFonts, Map.empty(), prepared#specs)
+            let images = HeadlessRender.passImagesOf({ texturePath = frame#req#texturePath | video#soft }, video#extraFonts, Map.empty(), prepared#specs);
+            WarnSink.warnAllThen(warn, prepared#issues |> List.map(issue -> "[video] pass: ${issue}"), images)
         }
 
     // ── WebGPU の PNG ──
@@ -484,7 +481,7 @@ pub mod VideoOut {
     /// 塗るのは呼んだ糸で 1 枚ずつ、PNG に書くのは別の糸で並べて（8 枚ごとに待つ）。
     def paintWebGpuFrames(paint: PaintRange, video: Video[w], passesOf: PassesOf[w], session: GpuOffscreen.Session, painter: String,
                           cache: RenderCache.Session, keys: Map[Int32, String], jobs: List[(Int32, w)]): Unit \ IO =
-        let seen: ConcurrentHashMap[String, String] = new ConcurrentHashMap();
+        let warn = WarnSink.deduplicating(WarnSink.printing());
         let wanted = jobs |> List.filter(p -> paints(paint, fst(p)))
             |> List.filter(p -> not RenderCache.copyPaintedPng(cache, painter, keyAt(keys, fst(p)), framePath(video#outDir, fst(p))));
         let (_, dups) = wanted |> List.foldLeft((acc, p) -> {
@@ -500,7 +497,7 @@ pub mod VideoOut {
             group |> List.forEach(p -> {
                 let (i, w) = p;
                 noteProgress(video#outDir, i);
-                paintWebGpuFrame(video, passesOf, warnOnceIn(seen), session, w);
+                paintWebGpuFrame(video, passesOf, warn, session, w);
                 let image = GpuOffscreen.readImage(session);
                 spawn RenderCache.storePaintedPng(cache, painter, keyAt(keys, i), image, framePath(video#outDir, i)) @ rc
             })
@@ -531,7 +528,7 @@ pub mod VideoOut {
         }, Map.empty())
 
     /// 1 コマを WebGPU へ塗る（Pass を宣言順に描いてから本編）。字は開いた時に用意した物だけ（WebGPU は後から字を足さない）。
-    def paintWebGpuFrame(video: Video[w], passesOf: PassesOf[w], warn: String -> Unit \ IO, session: GpuOffscreen.Session, world: w): Unit \ IO =
+    def paintWebGpuFrame(video: Video[w], passesOf: PassesOf[w], warn: WarnSink.WarnSink, session: GpuOffscreen.Session, world: w): Unit \ IO =
         let scene = video#scene;
         let table = GpuOffscreen.fontTable(session);
         let fallback = Map.get("default", table) |> Option.getWithDefault(video#soft#fontAtlas);
@@ -540,7 +537,7 @@ pub mod VideoOut {
         let plan = planOf(passesOf, fonts, world);
         GpuOffscreen.handle(session, () -> {
             if (List.isEmpty(plan#passes)) () else discard App.Internal.Paint.drawPassPlan(warn, video#soft#design, Set.empty(), plan);
-            App.Internal.Paint.submitGpuItems(_ -> (), items, Nil, Nil)
+            App.Internal.Paint.submitGpuItems(WarnSink.quiet(), items, Nil, Nil)
         })
 
     // ── GPU ──
@@ -622,11 +619,11 @@ pub mod VideoOut {
                 discard keys.put(i, keyWithoutPainting(keySession, keyTextures, video, passesOf, baked, i, w))
             })) @ rc;
             let bytes: Array[Int8, rc] = Array.empty(rc, width * height * 4);
-            let seen: ConcurrentHashMap[String, String] = new ConcurrentHashMap();
+            let warn = WarnSink.deduplicating(WarnSink.printing());
             discard jobs |> List.foldLeft((known, p) -> {
                 let (i, w) = p;
                 noteProgress(video#outDir, i);
-                let next = paintOne(video, passesOf, warnOnceIn(seen), session, known, w);
+                let next = paintOne(video, passesOf, warn, session, known, w);
                 GlOffscreen.readRgba(session, buf);
                 copyFrameBytes(buf, bytes, outs);
                 next
@@ -645,7 +642,7 @@ pub mod VideoOut {
 
     /// 1 コマを GL へ塗る（Pass を宣言順に描いてから本編）。初めて出る字（Pass の中の字も）があればアトラスを育てて組み直す（最大 3 回）。
     /// known = これまでに描いた Pass の名前。返すのは次の known。
-    def paintOne(video: Video[w], passesOf: PassesOf[w], warn: String -> Unit \ IO, session: GlOffscreen.Session,
+    def paintOne(video: Video[w], passesOf: PassesOf[w], warn: WarnSink.WarnSink, session: GlOffscreen.Session,
                  known: Set[String], world: w): Set[String] \ IO =
         let scene = video#scene;
         def build(left) = {
@@ -664,7 +661,7 @@ pub mod VideoOut {
         let (plan, items) = build(3);
         GlOffscreen.handle(session, () -> {
             let next = if (List.isEmpty(plan#passes)) known else App.Internal.Paint.drawPassPlan(warn, video#soft#design, known, plan);
-            App.Internal.Paint.submitGpuItems(_ -> (), items, Nil, Nil);
+            App.Internal.Paint.submitGpuItems(WarnSink.quiet(), items, Nil, Nil);
             next
         })
 
