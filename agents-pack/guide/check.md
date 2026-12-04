@@ -19,6 +19,7 @@ keywords: render-lint, compare, videos, RenderCache, VideoOut, HeadlessRender, t
 | 描き出しに ShaderDoc と追加フォント | `HeadlessRender.renderPngFull(cfg, scene, name)`（字の縁は `fontAntialias`） |
 | 遊ぶ起動を速くする（コンパイルを省く） | `bin/fge run` / `bin/fge debug`・作るだけは `--build-only` |
 | ゲーム固有の作業（project.json の tasks）を流す | `bin/fge task <名前> [K=V…]`（名前なしで一覧） |
+| Doc（*.kind.json）を足した・欄を変えたら `TestDocs.testShippedDocsMatchTheirSpec` が落ちる（doc-schema・schema を作り直す） | `bin/fge task doc-schema`（`make doc-schema` は無い・`assets/*.schema.json` を欄の宣言から書き直す・`bin/fge task` で一覧） |
 | 文書が無い名前・ファイルを指していないか | `make lint-doc-refs`（skip は `doc-refs.local.json`） |
 | AI が素材（絵・音）を作る・直す | `atelier/` に書く（`assets/` へ写して採用するのは人の判断） |
 | 道具の選び方が文書で伝わるか測る | `make agent-eval`（お題は `agent-eval/*.json`） |
