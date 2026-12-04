@@ -1,6 +1,6 @@
 ### テスト・flow・記録と再生・セーブ
 summary: テスト・flow・記録と再生・セーブの互換
-keywords: PropertyTest, traceFrame, e2e, flow, withStarts, withShots, SaveFormat, LogCapture, FIXED_DT, DocSpec, DocField, Doc, 動画, writeFlow, flowTake
+keywords: PropertyTest, Doc 色, DocField hex, traceFrame, e2e, flow, withStarts, withShots, SaveFormat, LogCapture, FIXED_DT, DocSpec, DocField, Doc, 動画, writeFlow, flowTake
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -17,6 +17,7 @@ keywords: PropertyTest, traceFrame, e2e, flow, withStarts, withShots, SaveFormat
 | 実機の窓の絵が毎回同じかを頭の数コマで確かめる | `FLIX_GE_FIXED_DT=1/60` + `FLIX_GE_HIDDEN=1` + `FLIX_GE_FRAME_SHOT=<フォルダ>` + `START=<場面>` で `make run RUN_SECONDS=30` を 2 回し `frame-N.png` を比べる（撮るのは 64 枚まで・窓は閉じない） |
 | セーブの形を変える・古いセーブを読む・控えを残す | `SaveFormat.make` + `withMigration` → `SaveFormat.load` / `save`（未来の版は上書きしない） |
 | どの版のゲームが書いたセーブかを残す | `SaveFormat.withGameVersion("1.4.0")`・読むのは `SaveFormat.gameVersionOf(json)`・上げ忘れはテスト `testSaveGameVersionMatchesFlixToml`（project.json の `"version"` は使わない・形の版と別で読み方を分ける材料にしない） |
+| Doc 色（color・カラー）の欄・Doc に色を置く・数の範囲と見出しを付ける | `DocField.hex("sky", get, set)`（Color・"#rrggbb"）・整数 `DocField.int`・範囲 `DocField.range(0.0, 1.0, 欄)`・見出し `DocField.label("空", 欄)`（`DocSpec.make` の 1 欄）|
 | Doc（JSON）の欄を足す・新しい Doc を作る | `DocSpec.make` に `DocField.float` / `int` / `bool` / `hex` / `rgb` / `vec2` / `choice` を 1 欄 1 行・`DocSpec.loadOr`・テストは `DocSpec.checkFiles`（`JsonCodec.*Or` を並べない） |
 | Doc の schema を作る | `DocSpec.writeSchemas` を project.json の tasks から（手で書かない） |
 | 出した版のセーブが新しい版でも読めるか | `test/save-samples/*.json` + `SaveFormat.checkSamples(フォルダ, 読み関数, 形式)` が `Nil`（engine の `docs/save-compat.md`） |
