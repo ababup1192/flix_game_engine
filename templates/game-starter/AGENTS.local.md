@@ -30,16 +30,17 @@ sync で AGENTS.md に入るので、重複して書かない。書いたらこ�
 （目印は「消す物 → 一緒に未使用になる物」の向き。Flix は未使用の def・use・変数もエラーにするので、目印に書いた物を一緒に消す）。
 自分のゲームに要らなければ、**この順**で外す。
 
-1. 見本のファイルを消す:
-   `rm -r src/sample test/sample e2e/walk.flow assets/sample.kind.json assets/sample.schema.json assets/player.keys.json assets/keys.schema.json`
-2. 骨組みの目印の行を直す: `grep -rn '見本:' src test`（World・Res・Controls・View・Starts・E2e・DocSchemas・test/TestRules・test/TestDocs に出る）。
-   1 行ずつ目印のとおりに消す。`bin/fge check` が出す未使用・未定義のエラーは目印に書いた「一緒に未使用になる物」と同じ。
-3. 目印を書けない所（JSON・md・flow の語彙）を直す:
+1. 先に骨組みの目印の行を一覧にする（消した後は refactor の索引が組めず、grep の答えも回り道になる）: `grep -rn '見本:' src test`
+   （World・Res・Controls・View・Starts・E2e・DocSchemas・test/TestRules・test/TestDocs に出る）。
+2. 見本のファイルを消す（`-r` だけだと確かめ待ちで止まる）:
+   `rm -rf src/sample test/sample e2e/walk.flow assets/sample.kind.json assets/sample.schema.json assets/player.keys.json assets/keys.schema.json`
+3. 1 で一覧にした目印の行を、1 行ずつ目印のとおりに消す。`bin/fge check` が出す未使用・未定義のエラーは目印に書いた「一緒に未使用になる物」と同じ。
+4. 目印を書けない所（JSON・md・flow の語彙）を直す:
    - `project.json` の `editor.resources` の `sample`・`keys` の 2 つ。
    - `e2e/vocab.json` の x・y の問いと `at` の始まり（`make flow-vocab` で作り直す）。
    - `README.md` の主人公の説明（3 行目・31 行目）と `assets/sample.kind.json` の行（51 行目）。
    - `assets/__NAME__.sprite.json` の `hero`（絵を替えるなら `Res.shadeRamp` の文字も）。
    - `make doc-schema` で schema を書き直す（`DocSchemas.files` から SampleDoc の行を消した後）。
-4. この `AGENTS.local.md` の主人公の説明を書き直し、この節を消す。外し終えたら `make check` → `make test` → `make lint` を通す。
+5. この `AGENTS.local.md` の主人公の説明を書き直し、この節を消す。外し終えたら `make check` → `make test` → `make lint` を通す。
 
 - 終了の確認（`World.Quit`・`Press`・`askQuit`・`e2e/quit.flow`）と、その文言（`View.quitPromptText`）は見本でなく骨組み。
