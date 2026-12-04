@@ -23,6 +23,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/shape"
 	"github.com/ababup1192/flix_game_engine/go/internal/sprite"
 	"github.com/ababup1192/flix_game_engine/go/internal/stateshape"
+	"github.com/ababup1192/flix_game_engine/go/internal/tailcallloop"
 	"github.com/ababup1192/flix_game_engine/go/internal/uioverflow"
 	"github.com/ababup1192/flix_game_engine/go/internal/valuediscard"
 	"github.com/ababup1192/flix_game_engine/go/internal/verbnames"
@@ -71,6 +72,7 @@ func cmdPrecommit(out, errOut *strings.Builder, rest []string, _ bool) int {
 		"forbid":        lintOf(forbid.Run, abs),
 		"quadratic":     lintOf(quadratic.Run, abs),
 		"view-perf":     lintOf(viewperf.Run, abs),
+		"tailcall-loop": lintOf(tailcallloop.Run, abs),
 		"hoist":         lintOf(hoist.Run, abs),
 		"notes-rotate":  lintOf(notesrotate.Run, abs),
 		"record-wrap":   lintOf(recordwrap.Run, abs),
