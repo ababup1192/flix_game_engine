@@ -291,3 +291,36 @@ func TestSearchFirstStopsAFieldGrepWithTheCommandWhenTheIndexIsLate(t *testing.T
 		t.Errorf("索引が間に合わない時は、欄の usages --label を返して止めるはず: %v %s", deny, reason)
 	}
 }
+
+func TestSearchFirstIgnoresWordsInsideAHeredocScript(t *testing.T) {
+	game, transcript := firstFixture(t)
+	cmd := "python3 - <<'EOF'\nimport re\ngrep -n heroBox src/World.flix\nEOF"
+	if deny, reason := runFirst(t, game, transcript, cmd); deny {
+		t.Errorf("heredoc の本文の語を grep と取り違えて止めないはず: %s", reason)
+	}
+}
+
+func TestSearchFirstStillStopsAGrepBeforeTheHeredoc(t *testing.T) {
+	game, transcript := firstFixture(t)
+	cmd := "grep -rn enterFight " + game + " && python3 - <<'EOF'\nprint(1)\nEOF"
+	if deny, _ := runFirst(t, game, transcript, cmd); !deny {
+		t.Errorf("heredoc の前のシェルの grep は今まで通り止めるはず")
+	}
+}
+
+func TestSearchFirstStillReadsAHeredocThatShellRuns(t *testing.T) {
+	game, transcript := firstFixture(t)
+	for _, c := range []string{"bash <<'EOF'\ngrep -rn enterFight " + game + "\nEOF", "sh -s <<EOF\ngrep -rn enterFight " + game + "\nEOF", "cat <<'EOF' | bash\ngrep -rn enterFight " + game + "\nEOF", "cat <<'EOF' | sh -s\ngrep -rn enterFight " + game + "\nEOF"} {
+		if deny, _ := runFirst(t, game, transcript, c); !deny {
+			t.Errorf("シェルへ渡す heredoc は本文も見て止めるはず: %s", c)
+		}
+	}
+}
+
+func TestSearchFirstIgnoresAHeredocWrittenToAShFileName(t *testing.T) {
+	game, transcript := firstFixture(t)
+	cmd := "python3 - <<'EOF' > out.sh\ngrep -n heroBox src/World.flix\nEOF"
+	if deny, reason := runFirst(t, game, transcript, cmd); deny {
+		t.Errorf("名前が .sh で終わるファイルへ書く script はシェルへ渡す形ではないはず: %s", reason)
+	}
+}

@@ -22,3 +22,20 @@ sync で AGENTS.md に入るので、重複して書かない。書いたらこ�
 例:
 - 明るい紙に水彩。輪郭線は茶色の細線。加算のグローは使わない（白地では見えない）。
 - 色は 4 色だけ（紙・空・主役・影）。階調はディザで作り、色を足さない。
+
+## 見本の部分（外したらこの節を消す）
+
+このテンプレートの主人公（歩く光）・`KeysDoc`（キー割り当ての Doc）・`SampleDoc`（値を Doc に出す見本）は見本。
+自分のゲームに要らなければ、**この順**で外す（上から外せば、コンパイルエラーの直しは順に 0〜1 回で済む）。
+
+1. **テスト**を外す: `test/TestStarts.flix` は丸ごと（主人公だけ）。`test/TestDocs.flix` の sample・keys の 5 本と `test/TestRules.flix` の主人公の 4 本。`TestRules.res()` は欄 2 つ（sample・keys）を渡すので、外した Doc の欄も消す。
+2. **src の使う側**を外す: 主人公は `World`（`SessionRec`・`heroAt`・`heroBox`・`placeHero`・`moveHero`）・`View`（halo・hero）・`Starts`（at）・`E2e`（x・y の問い）・`e2e/walk.flow`・`assets/__NAME__.sprite.json` の hero・`Res.shadeRamp`。
+   `KeysDoc` は `Res`（`Docs`・`Res`・`withKeys`）・`Controls`（`inputOf`・`loadDocs`・`reloadKeys`・`docTable`）。`SampleDoc` は `Res`・`Controls`（`loadDocs`・`reloadSample`・`docTable`）・`World.moveHero`（speed）・`DocSchemas`。
+3. **Doc とファイル**を消す: `src/KeysDoc.flix`・`assets/player.keys.json`・`assets/keys.schema.json`、`src/SampleDoc.flix`・`assets/sample.kind.json`・`assets/sample.schema.json`（改名するなら `sample.*` も一緒に）。
+4. `project.json` の `editor.resources`（keys・sample）を消す。
+5. `src/DocSchemas.flix` から消した Doc の行を消し、`make doc-schema` で schema を書き直す。
+6. `README.md`・この `AGENTS.local.md` の主人公の説明を書き直す。
+
+- `SampleDoc` の `quitPrompt` は見本でない（終了の確認の文）。`SampleDoc` を外すなら `View.inputOf` の参照を先に直す。
+- 消した Doc を引くテストが 1 つでも残ると `make test` がコンパイルエラーで止まる。1 の順を守る。
+- 外し終えたら `make check` → `make test` → `make lint` を通す。

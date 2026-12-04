@@ -349,6 +349,9 @@ func printNext(r Request, d Deps) {
 	if _, err := os.Stat(filepath.Join(r.Game, "src", "Main.flix")); err == nil {
 		d.printf("    cd %s && bin/fge refactor outline src/Main.flix   … このゲームの .flix の目次（索引は裏で作成済み・.flix は cat せずこれで読む）\n", r.Game)
 	}
+	if b, err := os.ReadFile(filepath.Join(r.Game, "AGENTS.local.md")); err == nil && strings.Contains(string(b), "## 見本の部分") {
+		d.printf("    見本（主人公・KeysDoc・SampleDoc）を外す順は AGENTS.local.md の「見本の部分」\n")
+	}
 	// WhyNot: fge new から呼ばれた時に上書きの 1 行を出さない — fge new が同じ 1 行を最後に出すので、2 回並ぶ。
 	if IsBundle(r.Engine) && r.PackNote {
 		d.printf("  配られた skills・rules・AGENTS.md の共通部は版上げで上書きされる。ゲーム用に変えたい時は AGENTS.local.md に書くか、別の名前のスキルを足す。\n")
