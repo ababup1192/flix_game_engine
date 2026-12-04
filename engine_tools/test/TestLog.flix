@@ -16,9 +16,16 @@ mod TestLog {
 
     @Test
     def warnAllThenPrintsEveryLineInOrderAndNothingWhenEmpty(): Unit \ {Assert, IO} =
-        let (_, lines) = LogCapture.capture(() -> Log.warnAllThen("probe-a" :: "probe-b" :: Nil, ()));
+        let (_, lines) = LogCapture.capture(() -> Log.warnAllThen("probe-a" :: "probe-b" :: Nil, 1));
         let (_, quiet) = LogCapture.capture(() -> Log.warnAllThen(Nil, 1));
         Assert.assertEq(expected = ("probe-a" :: "probe-b" :: Nil, Nil), (lines, quiet))
+
+    @Test
+    def warnSinkPrintingWritesEachLineToStderrAndDeduplicatingOnlyOnce(): Unit \ {Assert, IO} =
+        let (_, printed) = LogCapture.capture(() -> WarnSink.warnAllThen(WarnSink.printing(), "p" :: "p" :: Nil, 1));
+        let once = WarnSink.deduplicating(WarnSink.printing());
+        let (_, deduped) = LogCapture.capture(() -> WarnSink.warnAllThen(once, "p" :: "p" :: Nil, 1));
+        Assert.assertEq(expected = ("p" :: "p" :: Nil, "p" :: Nil), (printed, deduped))
 
     @Test
     def captureOfQuietCodeKeepsTheValueAndCollectsNothing(): Unit \ {Assert, IO} =

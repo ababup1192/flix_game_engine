@@ -46,3 +46,11 @@
 - 推奨: 取った 8 つ（§8 の (a) の理由・合わせ技・順のテストは A の 1 本・VideoOut の順は保証しない・`buffer`・case 名 `Dedup`・hint に IO の書き方・§9-5）。取らなかった物: なし。
 - 正規表現は scratchpad の samples.flix に `grep -P` で当てた（java・make・flix は回していない）。数え（今のコードの当たり）は実装の時。
 - refactor 0 回・.flix への grep 0。
+
+## ⑦ 実装 段 A（型と lint）
+- WarnSink（engine/src/core/WarnSink.flix）と engine/test/TestWarnSink.flix 7 本・engine_tools の TestLog に printing の 1 本。make test-engine 1686 緑・test-engine_tools 緑。
+- lint 2 規則（then-with-unit・warn-inside-foreach）。Go テスト（forbid_test.go）を先に書いて赤（規則 0）→ 規則を足して緑。見本 13 行は計画の表どおり。
+- 足す前の当たり（bin/fge forbid --all）: 1 か所 = engine_tools/test/TestLog.flix の `Log.warnAllThen(.., ())`（捨てる値だったので `1` へ書き直し・exempt は 0）。正当な `\ IO` 末尾の所は無かった。
+- 型で止まる確かめ: forEach 版 warnThen(.., ())・foldLeft の初期値 ()・`Log.warnThen(l, ())` の 3 形は flix check を**通る**（捨てファイルは engine/test に 1 回置いて消した）。bin/fge forbid が 3 形とも止めた。
+- 計画外の 1 点: engine/src は契約層で java.util.concurrent の import が engine-contract-import に止められるため、IdentityCache と同じ流儀で WarnSink.flix を skip に足した（理由は WarnSink の WhyNot）。親の確認待ち。
+- 学び: テストで `let r = 純粋な式（warnThen を使う）; let got = collected(buffer)` と並べると、純粋な let が collected の後ろへ動いて 0 件になる。値を引数で渡す collectedAfter で読む。
