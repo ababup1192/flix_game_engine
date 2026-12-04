@@ -3,9 +3,8 @@
 //
 // 純粋な関数の中から知らせるときは *Then の口（warnThen・fellBackThen・warnAllThen）で、
 // 知らせた後に返す値を一緒に渡す。
-// WhyNot: 純粋な関数の中で `let _ = Log.warn(..); 値` と書かない —— 戻り値が純粋な Unit なので、
-// Flix は値を捨てる所で呼び出しごと消す（`let _ =` も、純粋な関数を渡した List.forEach も）。
-// *Then の口は返す値が unsafe IO の中を通るので、消すと値が無くなり、消されない。
+// WhyNot: 純粋な関数の中で `let _ = Log.warn(..); 値` と書かない — 戻り値が純粋な Unit で消える。
+//   理由と *Then が消されない訳は engine_world の WarnSink.flix の WhyNot。
 pub mod Log {
     import java.lang.System
 

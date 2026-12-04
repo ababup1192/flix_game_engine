@@ -3,6 +3,7 @@
 //
 // WhyNot: 出し先を `String -> Unit` の関数で持たない — 戻り値が純粋な Unit なので、Flix は値を捨てる所
 //   （`let _ =`・純粋な関数を渡した List.forEach・match の受け方）で呼び出しごと消し、知らせが黙って無くなる。
+//   型検査は通り実行しても何も出ない。*Then の口は返す値が unsafe IO の中を通るので、消すと値が無くなり消されない。
 //   `String -> Unit` へ戻す口も作らない（作ると穴が戻る）。型にすれば、口を関数として回す書き方は型が通らない。
 // WhyNot: warnThen の続きに () を渡す・forEach や初期値 () の fold の中で呼ぶ形は型が通るので、forbid の
 //   then-with-unit・warn-inside-foreach が止める。続きには使われる値を渡す。
