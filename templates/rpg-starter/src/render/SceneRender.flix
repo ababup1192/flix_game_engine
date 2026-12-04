@@ -93,8 +93,7 @@ mod SceneRender {
         let texInfo = HeadlessRender.generatedTextureInfo(generated);
         Shots.names() |> List.filter(keep) |> List.filterMap(name ->
             Shots.worldOf(name, res) |> Option.map(w -> {
-                let (drawables, polygons) = Render.drawWith(texInfo, worldItems(ctx, res, w));
-                HeadlessRender.renderPng(cfg, drawables, polygons, name);
+                HeadlessRender.renderPngSoft(cfg, Render.softSceneOf(texInfo, worldItems(ctx, res, w)), name);
                 App.Headless.writeShotRecord(outDir, name, Some(E2e.fingerprint(w)));
                 let path = "${outDir}/${name}.png";
                 println("rendered: ${path}");
