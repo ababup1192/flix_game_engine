@@ -215,4 +215,38 @@ mod Render3d.TestShadowMaps {
     def testWrapRectsSplitAtTheEdge(): Unit \ Assert =
         Assert.assertEq(expected = ((6, 3, 2, 4), 0, 0) :: ((0, 3, 1, 4), 1, 0) :: Nil,
                         ShadowMaps.wrapRectsOf(8, { x = 0, y = 0, width = 3, height = 4 }, 6, 3) |> List.map(match (r, kx, ky) -> (rectOf(r), kx, ky)))
+
+    /// 真下から deg 度傾けた光の進む向き（長さ 1）。
+    def sunAt(deg: Float64): (Float64, Float64, Float64) =
+        let r = deg * Num.pi() / 180.0;
+        (Num.sin(r), 0.0 - Num.cos(r), 0.0)
+
+    def vecOf(t: (Float64, Float64, Float64)): Vec3.Vec3 = match t { case (x, y, z) => Vec3.v3(x, y, z) }
+
+    def tupleOf(v: Vec3.Vec3): (Float64, Float64, Float64) = (v#x, v#y, v#z)
+
+    /// held（新しい順の度の並び）と今の向き deg から、使う向きと使った向きの並びを度の組で返す。
+    def holdOf(held: List[Float64], deg: Float64): ((Float64, Float64, Float64), List[(Float64, Float64, Float64)]) =
+        let (used, next) = Render3d.ScenePlan.heldSunDirection(held |> List.map(d -> vecOf(sunAt(d))), vecOf(sunAt(deg)));
+        (tupleOf(used), next |> List.map(tupleOf))
+
+    /// 前に使った向きが無い時は、今の向きをそのまま使う（止まった太陽と 1 枚だけ描く場面が今と同じ画になる）。
+    @Test
+    def testHeldSunStartsAtTheAskedDirection(): Unit \ Assert =
+        Assert.assertEq(expected = (sunAt(10.0), sunAt(10.0) :: Nil), holdOf(Nil, 10.0))
+
+    /// 前の向きから 0.25° 未満の動きは前の向きのまま。
+    @Test
+    def testHeldSunStaysWithinTheStep(): Unit \ Assert =
+        Assert.assertEq(expected = sunAt(10.0), fst(holdOf(10.0 :: Nil, 10.2)))
+
+    /// 前の向きから 0.25° 以上ずれたら今の向きに替わり、先頭に置く。
+    @Test
+    def testHeldSunMovesPastTheStep(): Unit \ Assert =
+        Assert.assertEq(expected = (sunAt(10.3), sunAt(10.3) :: sunAt(10.0) :: Nil), holdOf(10.0 :: Nil, 10.3))
+
+    /// 向きの違う場面を交互に見ても、それぞれの前の向きを持ち続ける。
+    @Test
+    def testHeldSunKeepsEachSceneDirection(): Unit \ Assert =
+        Assert.assertEq(expected = sunAt(10.0), fst(holdOf(40.0 :: 10.0 :: Nil, 10.1)))
 }

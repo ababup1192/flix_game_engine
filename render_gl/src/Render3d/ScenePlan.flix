@@ -13,7 +13,7 @@ mod Render3d.ScenePlan {
     use Render3d.PoseRows.{PoseRows, noRows, withPoseRow}
 
     /// 計画の側の状態（GL の物を持たない）。drawMode = 置いた物の描き方・sceneWarnedRef = 場面について知らせ済みの鍵（見つからない絵・上限を超えた材質と光・
-    /// 場面の絵の置き場あふれ・空・lightmap・uv の無い法線マップ）・skinWarnedRef = ジョイントの数の食い違いを知らせた形（contentHash）・shadowWarnedRef = 影について知らせ済みの種類・
+    /// 場面の絵の置き場あふれ・空・lightmap・uv の無い法線マップ）・skinWarnedRef = ジョイントの数の食い違いを知らせた形（contentHash）・shadowWarnedRef = 影について知らせ済みの種類・sunHeldRef = 太陽の影の地図に使った向き（新しい順・heldSunDirection）・
     /// crowdedScenesRef = 置いた物が多いのに staticGroup の無い場面が続いた数（noteStaticGroupHint）・
     /// shapeSplitScenesRef = draw call が多く、その半分超が形の違いで分かれた場面が続いた数（noteDrawCallHint）・
     /// sameShapeScenesRef = instances に同じ形と材質の物が多い場面が続いた数（noteSameShapeHint）・
@@ -24,7 +24,7 @@ mod Render3d.ScenePlan {
     /// interned = 材質の木の中身で引く表（Render3d.ScenePlan.MaterialIntern。計画の頭で、同じ木の材質を前に見た値の木と Lazy を借りた値に置き換える）・
     /// combineMode = 集まりを繋ぐ時の繋ぎ方（Scene3d.StaticBatch.CombineMode。頂点の tint を読めるのは GL の描き手だけなので freshGlPlanner だけが旗を立てる）。
     pub type alias Planner = {
-        drawMode = DrawMode, combineMode = Scene3d.StaticBatch.CombineMode, sceneWarnedRef = Ref[Set[String], Static], skinWarnedRef = Ref[Set[String], Static], shadowWarnedRef = Ref[Set[String], Static],
+        drawMode = DrawMode, combineMode = Scene3d.StaticBatch.CombineMode, sceneWarnedRef = Ref[Set[String], Static], skinWarnedRef = Ref[Set[String], Static], shadowWarnedRef = Ref[Set[String], Static], sunHeldRef = Ref[List[Vec3.Vec3], Static],
         crowdedScenesRef = Ref[Int32, Static], shapeSplitScenesRef = Ref[Int32, Static], sameShapeScenesRef = Ref[Int32, Static], spreadScenesRef = Ref[Int32, Static],
         verified = IdentityCache.IdentityCache, shapes = Render3d.ContentMatch.Checked, remade = Array[Int32, Static], interned = Render3d.ScenePlan.MaterialIntern.MaterialIntern
     }
@@ -37,7 +37,7 @@ mod Render3d.ScenePlan {
 
     def plannerWith(combineMode: Scene3d.StaticBatch.CombineMode, drawMode: DrawMode): Planner \ IO =
         { drawMode = drawMode, combineMode = combineMode, sceneWarnedRef = Ref.fresh(Static, Set.empty()), skinWarnedRef = Ref.fresh(Static, Set.empty()),
-          shadowWarnedRef = Ref.fresh(Static, Set.empty()), crowdedScenesRef = Ref.fresh(Static, 0), shapeSplitScenesRef = Ref.fresh(Static, 0),
+          shadowWarnedRef = Ref.fresh(Static, Set.empty()), sunHeldRef = Ref.fresh(Static, Nil), crowdedScenesRef = Ref.fresh(Static, 0), shapeSplitScenesRef = Ref.fresh(Static, 0),
           sameShapeScenesRef = Ref.fresh(Static, 0), spreadScenesRef = Ref.fresh(Static, 0), verified = IdentityCache.fresh(), shapes = Render3d.ContentMatch.fresh(),
           remade = Array#{0, 0, 0, 0} @ Static, interned = Render3d.ScenePlan.MaterialIntern.fresh() }
 
@@ -887,8 +887,41 @@ mod Render3d.ScenePlan {
                 warnShadowOnce(planner, "sunPcf", "scene3d: 太陽の影の pcfRadius ${s#pcfRadius} は大きすぎる — ${maxShadowPcfRadius()} で数える")
             else ()
         });
-        (ShadowLight.Sun(setup), { matrix = setup#matrix, frustum = setup#frustum,
-                                   settings = { mapSize = setup#mapSize, bias = setup#depthBias, pcfRadius = setup#pcfRadius, strength = setup#strength } })
+        let held = heldSunSetupOf(planner, scene, setup);
+        (ShadowLight.Sun(held), { matrix = held#matrix, frustum = held#frustum,
+                                  settings = { mapSize = held#mapSize, bias = held#depthBias, pcfRadius = held#pcfRadius, strength = held#strength } })
+
+    /// 太陽の影の地図に使う向きを切り替える刻み（度）。陰影と動く物の影はこの刻みに関わらず毎コマ正確な向きのまま。
+    // WhyNot: 向きを格子へ丸めない — 止まった太陽と 1 枚だけ描く場面が今と 1 画素も変わらないことを、最初に見た向きをそのまま使うことで守る。
+    // WhyNot: 前の向き 1 つだけを持たない — 向きの違う場面を交互に描くと、場面ごとに前の向きを捨てて控えを描き直し続ける。
+    def sunHoldDegrees(): Float64 = 0.25
+
+    def sunHeldLimit(): Int32 = 4
+
+    /// 今の向き d が、前に使った向きのどれかから sunHoldDegrees() 未満ならその向きを、そうでなければ d を新しい使った向きにして返す（先頭が最後に使った向き）。
+    pub def heldSunDirection(held: List[Vec3.Vec3], d: Vec3.Vec3): (Vec3.Vec3, List[Vec3.Vec3]) =
+        let cosLimit = Num.cos(sunHoldDegrees() * Num.pi() / 180.0);
+        List.find(h -> Vec3.dot(h, d) > cosLimit, held)
+            |> Option.map(h -> (h, h :: List.filter(x -> not isSameDirection(x, h), held)))
+            |> Option.getWithDefault((d, List.take(sunHeldLimit(), d :: held)))
+
+    /// 使った向きを全部忘れる（窓なしの描き出しが、場面の区切りごとに呼ぶ）。
+    // WhyNot: 描き出しの場面で向きを持ち越さない — 場面を続けて描くと 2 枚目以降が前の場面の向きで描かれ、1 枚ずつ描いた時と画が割れる。
+    pub def forgetSunDirections(planner: Planner): Unit \ IO = Ref.put(Nil, planner#sunHeldRef)
+
+    def isSameDirection(a: Vec3.Vec3, b: Vec3.Vec3): Bool = a#x == b#x and a#y == b#y and a#z == b#z
+
+    /// 影の地図に使う太陽の向きを heldSunDirection で決め、今の向きと違う時だけ setup をその向きで組み直す。
+    def heldSunSetupOf(planner: Planner, scene: Scene3d.Scene3dCmd, setup: Scene3d.SunShadowSetup): Scene3d.SunShadowSetup \ IO =
+        Scene3d.directionalLightOf(scene) |> Option.flatMap(l -> l#shadow |> Option.map(s -> (l#direction, s)))
+            |> Option.map(found -> heldSunSetupWith(planner, scene, setup, fst(found), snd(found)))
+            |> Option.getWithDefault(setup)
+
+    def heldSunSetupWith(planner: Planner, scene: Scene3d.Scene3dCmd, setup: Scene3d.SunShadowSetup, d: Vec3.Vec3, s: Scene3d.DirectionalShadow): Scene3d.SunShadowSetup \ IO =
+        let (dir, next) = heldSunDirection(Ref.get(planner#sunHeldRef), d);
+        Ref.put(next, planner#sunHeldRef);
+        if (isSameDirection(dir, d)) setup
+        else Scene3d.Internal.SunShadow.setupOf(scene, dir, s) |> Option.getWithDefault(setup)
 
     /// 影を落とすスポット。Output.Depth の場面と、置いた物の無い場面は None。
     /// mapSize が 0 以下の shadow は無い物として扱う。2 本目以降の shadow は使わない（1 回知らせる）。

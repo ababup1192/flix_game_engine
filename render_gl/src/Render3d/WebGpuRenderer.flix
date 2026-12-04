@@ -109,6 +109,14 @@ pub mod Render3d.WebGpuRenderer {
         scenesOf(createFrom(gpu, pasteLayout, imageLayout, ValuesBinding.Uniform, Render3d.ShaderLibrary.recordingFromEnv(Render3dShaders.makeRuntimeProvider()),
                             textureBudgetOf(config), Some(Render3d.Internal.SimulationHooks.webGpu(gpu))))
 
+    /// makeScenesFor の、窓なしの描き出し用（1 コマごとに太陽の影の向きの持ち越しを忘れる。描いた順に関わらず 1 場面ずつ描いた時と同じ画になる）。
+    pub def makeScenesForOneShot(config: GameEngine.EngineConfig, gpu: WebGpu, pasteLayout: BindGroupLayout, imageLayout: BindGroupLayout): Scenes \ IO =
+        let r = createFrom(gpu, pasteLayout, imageLayout, ValuesBinding.Uniform, Render3d.ShaderLibrary.recordingFromEnv(Render3dShaders.makeRuntimeProvider()),
+                           textureBudgetOf(config), Some(Render3d.Internal.SimulationHooks.webGpu(gpu)));
+        let RendererData.RendererData({planner = planner | _}) = r;
+        let scenes = scenesOf(r);
+        { endFrame = () -> { scenes#endFrame(); Render3d.ScenePlan.forgetSunDirections(planner) } | scenes }
+
     /// config の 2 つのキーから場面の絵の置き場の上限を組む（GL の Render3d.fresh と同じく、どちらも 1 以上）。
     def textureBudgetOf(config: GameEngine.EngineConfig): Render3d.Material.Budget =
         let b = Render3d.textureBudgetOf(config);
