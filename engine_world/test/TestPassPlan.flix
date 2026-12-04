@@ -182,7 +182,7 @@ mod TestPassPlan {
     /// GL の無い所で App.Internal.Paint.drawPassPlan を 1 回流す（描く命令は全部捨てる）。
     def drawPassPlanStubbed(known: Set[String], plan: Render.PassPlan): Set[String] =
         RenderTarget.runNoop(() -> run {
-            App.Internal.Paint.drawPassPlan(_ -> (), { x = 8.0, y = 8.0 }, known, plan)
+            App.Internal.Paint.drawPassPlan(WarnSink.quiet(), { x = 8.0, y = 8.0 }, known, plan)
         } with handler Platform.Draw2d {
             def renderCommands(_sprites, _tileMaps, _polygons, _staticLayers, k) = k(())
             def drawSurface(_cmd, k) = k(())

@@ -380,12 +380,12 @@ mod V2Main {
 
     def drawFrame(c: Case): Unit \ Platform.Rendering + Platform.Window + RenderTarget.Target =
         drawPasses(c);
-        App.Internal.Paint.submitGpuItems(_ -> (), c#items, Nil, Nil);
+        App.Internal.Paint.submitGpuItems(WarnSink.quiet(), c#items, Nil, Nil);
         Platform.Window.presentFrame()
 
     def drawPasses(c: Case): Unit \ Platform.Rendering + RenderTarget.Target =
         if (List.isEmpty(c#passes)) ()
-        else discard App.Internal.Paint.drawPassPlan(_ -> (), Room.design(), Set.empty(), { targets = c#targets | Render.passPlan(c#passes) })
+        else discard App.Internal.Paint.drawPassPlan(WarnSink.quiet(), Room.design(), Set.empty(), { targets = c#targets | Render.passPlan(c#passes) })
 
     // ── GL ──
 

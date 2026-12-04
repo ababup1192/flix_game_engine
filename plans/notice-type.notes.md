@@ -46,3 +46,33 @@
 - 推奨: 取った 8 つ（§8 の (a) の理由・合わせ技・順のテストは A の 1 本・VideoOut の順は保証しない・`buffer`・case 名 `Dedup`・hint に IO の書き方・§9-5）。取らなかった物: なし。
 - 正規表現は scratchpad の samples.flix に `grep -P` で当てた（java・make・flix は回していない）。数え（今のコードの当たり）は実装の時。
 - refactor 0 回・.flix への grep 0。
+
+## ⑦ 実装 段 A（型と lint）
+- WarnSink（engine/src/core/WarnSink.flix）と engine/test/TestWarnSink.flix 7 本・engine_tools の TestLog に printing の 1 本。make test-engine 1686 緑・test-engine_tools 緑。
+- lint 2 規則（then-with-unit・warn-inside-foreach）。Go テスト（forbid_test.go）を先に書いて赤（規則 0）→ 規則を足して緑。見本 13 行は計画の表どおり。
+- 足す前の当たり（bin/fge forbid --all）: 1 か所 = engine_tools/test/TestLog.flix の `Log.warnAllThen(.., ())`（捨てる値だったので `1` へ書き直し・exempt は 0）。正当な `\ IO` 末尾の所は無かった。
+- 型で止まる確かめ: forEach 版 warnThen(.., ())・foldLeft の初期値 ()・`Log.warnThen(l, ())` の 3 形は flix check を**通る**（捨てファイルは engine/test に 1 回置いて消した）。bin/fge forbid が 3 形とも止めた。
+- 計画外の 1 点: engine/src は契約層で java.util.concurrent の import が engine-contract-import に止められるため、IdentityCache と同じ流儀で WarnSink.flix を skip に足した（理由は WarnSink の WhyNot）。親の確認待ち。
+- 学び: テストで `let r = 純粋な式（warnThen を使う）; let got = collected(buffer)` と並べると、純粋な let が collected の後ろへ動いて 0 件になる。値を引数で渡す collectedAfter で読む。
+
+## ⑧ 実装 段 B（engine_world 全部）
+- 先に回帰テスト（SortingLayer 3 種・面 3 種・音。群れは既存）を今の口のまま足して緑を確かめてから（0bbcb71d4）、WarnSink へ移した。移した後も 2111 本緑（make test-engine_world）。
+- 移した所: ViewCtx#warnOnce・viewCtxOfFonts（printing）・pickCtx（quiet）・Runner（deduplicating(printing())・App.warnOnceWith は削除）・SortingLayer の 5 def（warned を消し warnThen）・Paint（notedAll・notePassIssues・warnClashesThen・syncGenerated・applyStack・noteDuplicateStaticIds・preloadAndCover を warnAllThen / warnThen へ。syncGenerated の forEach の中の知らせは行を集めて出口 1 か所へ）・Output（warnedAll を削除し warnAllThen）・Hitch・Halt・DevTools の RemoteInput・RemoteDebug（quiet）。
+- `\ ef` は submitGpuItems・submitGpuItemsWith・drawPassPlan・renderPasses・noteSurfaceZ・noteMissingParams・noteWorld3dOnSurface・notePassIssues から外した（check は ef を残しても通ったが、計画どおり外した）。
+- 合わせ技（SortingLayer の 5 def は行を返し compose の出口 1 か所で warnAllThen）は採らなかった: warnThen の続きは値（items・layout・acc）で forEach の中には無く、lint 2 規則が当たらないため。
+- テスト側: 数えるテストは deduplicating(collecting(buffer))。純粋な結果を評価し終えてから読む readAfter（引数で渡す）を TestZStack・TestAppSustain に置いた。群れの「同じコマを 2 回通して 2 件・字は 1 種」は生の collecting のまま。
+
+## ⑨ 実装 段 C（engine_full の VideoOut・bench）
+- VideoOut: warnOnceIn（Ref でなく ConcurrentHashMap で 1 回にする自前の口）を消し、3 か所（writeSoft・paintWebGpuFrames・streamGlFrames）とも `WarnSink.deduplicating(WarnSink.printing())` を 1 つ作って糸で共有。passImages の知らせは行を集めて warnAllThen。`_ -> ()` は quiet。
+- 変わる点 1 つ: 出し先が stdout（println）から stderr（Log と同じ）へ。書き出しのログを比べる門・スクリプトは無いはず（順も stdout も保証しない）。
+- bench の gl_parity（use fge::{…, WarnSink}）・webgpu_v1・webgpu_v2 の 6 か所を quiet へ。make check-pkgs の 3 本 OK。make test-engine_full（テスト 0 本）・test-engine_tools 436・test-engine 1686 緑。
+- 実機（Runner の deduplicating(printing())）を起動して知らせが 1 回出る確かめは回していない（deduplicating(printing()) の外から見える形は engine_tools の TestLog で固定した）。
+
+## ⑩ 実装 段 D（docs）
+- 案内 4 か所（value-discard.json の hint・error-handling.md の表・z-bands.md の区画の行・flix-conventions.md）を WarnSink の形へ。z-bands の「描き出しはこの口に集まった文面で止める」は engine_tools に差し替える所が無かったので、実機＝deduplicating(printing())・テスト＝collecting に書き直した。
+- docs/migrations/0.127.0.md に前後の表（quiet・printing・deduplicating・collecting・warnThen）を追記（0.128 は作らない）。api-digest は make api-digest で作り直し（WarnSink の行が増え、warnOnceWith・warnedAll などが減った）。
+- 短くする案（実行はしていない）: ①Log.flix の WhyNot（*Then の理由・forEach で消える話）は WarnSink の WhyNot と重なるので、Log 側は 2 行にして WarnSink 側へ寄せる ②Paint の noteDuplicateStaticIds・SortingLayer の WhyNot は warnThen の続きに値を渡す 1 行で足りる ③docs/error-handling.md 決まり 3 の「戻り値が純粋な Unit …」の段落は WarnSink の WhyNot へのリンク 1 行に。
+
+## ⑦ 実装 移す（WarnSink を engine/src/core から engine_world/src へ）
+- lint を緩めない側を取り、engine-contract-import の skip と hint は main と同じに戻した。WarnSink.flix と TestWarnSink は engine_world へ。WhyNot は「並行安全な表は handler の側」に直した。
+- engine_tools は engine_world を見ない（逆に engine_world は engine_tools の LogCapture を見ない）ので、printing の stderr を確かめるテストを置ける所が無い。TestLog には置かず消した（dedup と collecting は engine_world のテストで見ている）。

@@ -219,7 +219,7 @@ mod TestRenderMultiMesh2d {
         let ctx = { atlas = { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0, lineGap = 0.0, glyphs = Map.empty() },
                     fontOf = _ -> { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0, lineGap = 0.0, glyphs = Map.empty() },
                     visible = { position = { x = 0.0, y = 0.0 }, size = { x = 1.0, y = 1.0 } },
-                    warnOnce = _ -> (), diagnostics = None, display = Display.desktop({ x = 1.0, y = 1.0 }), preload3d = Scene3d.noPreload(), fixedAlpha = 0.0, physicsAlpha = 0.0 };
+                    warnOnce = WarnSink.quiet(), diagnostics = None, display = Display.desktop({ x = 1.0, y = 1.0 }), preload3d = Scene3d.noPreload(), fixedAlpha = 0.0, physicsAlpha = 0.0 };
         let sprite = ({ at = { x = 0.0, y = 0.0 }, item = Render.sprite("fish", 10) }: Render.PlacedItem);
         let items = SortingLayer.stack(ctx, Tier.Front, ZStack.leaf(sprite :: Render.multiMesh2d(group(None), 13) :: Nil));
         Assert.assertEq(expected = 100 :: 103 :: Nil, items |> List.map(p -> Render.zOf(p#item)))

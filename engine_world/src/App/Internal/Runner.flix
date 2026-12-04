@@ -92,7 +92,7 @@ pub mod App.Internal.Runner {
           audio = AudioState.AudioState(Nil, AudioMixer.initial(), { oneShot = Set.empty(), looped = Set.empty() }),
           tileCache = App.Internal.Paint.freshTileCacheWith(preloaded),
           glyphSeen = None, budgetWarned = false,
-          warnOnce = App.warnOnceWith(Ref.fresh(Static, Set.empty())),
+          warnOnce = WarnSink.deduplicating(WarnSink.printing()),
           cursorShown = App.CursorLook.State.Stale, captureShown = None, lastDiagnostics = LastDiagnostics.LastDiagnostics(None),
           outputKeys = App.Internal.Output.keysAfterJump(app, world0, Nil), tools = started,
           assets = assets, loadWait = WaitOf.WaitOf(App.Internal.LoadWait.initial()),
@@ -140,7 +140,7 @@ pub mod App.Internal.Runner {
         // 遅い画面がさらに遅くなり、ログも読めなくなる。
         budgetWarned = Bool,
         // View の組み立てが既定値で続けたことを 1 回だけ知らせる口（ViewCtx#warnOnce。見た文面はゲームの間ずっと覚える）。
-        warnOnce = String -> Unit,
+        warnOnce = WarnSink.WarnSink,
         // withCursor の宣言を最後にどう当てたか（止めている拍は Stale にして、動き出した拍に当て直させる）。
         cursorShown = App.CursorLook.State,
         // withMouseCapture の宣言を最後に当てた値（None = まだ当てていない・止めた画面が放した）。
@@ -467,7 +467,7 @@ pub mod App.Internal.Runner {
           glyphSeen = seen1, budgetWarned = warned1 | st }
 
     /// traceFrame の 1 コマの音を鳴らす。
-    def playAudio(app: App[w, ef], dt: Float64, traced: App.TraceStep[w], audio: AudioState, warn: String -> Unit): AudioState \ (ef + GameEngine.Audio) =
+    def playAudio(app: App[w, ef], dt: Float64, traced: App.TraceStep[w], audio: AudioState, warn: WarnSink.WarnSink): AudioState \ (ef + GameEngine.Audio) =
         let AudioState.AudioState(prev, mixState, uses) = audio;
         let (nextSustaining, nextMix, nextUses) = App.Internal.Output.applyAudio(App.rec(app), dt, traced, prev, mixState, uses, warn);
         AudioState.AudioState(nextSustaining, nextMix, nextUses)
@@ -615,7 +615,7 @@ pub mod App.Internal.Runner {
         { loadWait = WaitOf.WaitOf(out#loadWait) | next }
 
     /// 音を当てる（trace が None なら当てない・後から取るコードがそろう前の例外なら前のまま）。
-    def guardedAudio(app: App[w, ef], dt: Float64, trace: Option[App.TraceStep[w]], audio: AudioState, warn: String -> Unit): AudioState \ (ef + GameEngine.Audio + IO) =
+    def guardedAudio(app: App[w, ef], dt: Float64, trace: Option[App.TraceStep[w]], audio: AudioState, warn: WarnSink.WarnSink): AudioState \ (ef + GameEngine.Audio + IO) =
         trace
             |> Option.flatMap(t -> App.Internal.LoadWait.catchCodeNotReady(() -> playAudio(app, dt, t, audio, warn)))
             |> Option.getWithDefault(audio)

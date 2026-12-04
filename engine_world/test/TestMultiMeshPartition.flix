@@ -180,62 +180,78 @@ mod TestMultiMeshPartition {
 
     def single(texture: String, z: Int32): Render.PlacedItem = Render.multiMesh2d(oneMember(texture), z)
 
-    def submit(warn: String -> Unit \ IO, items: List[Render.PlacedItem]): List[String] \ IO =
+    def submit(warn: WarnSink.WarnSink, items: List[Render.PlacedItem]): List[String] \ IO =
         trace(() -> App.Internal.Paint.submitGpuItems(warn, items, Nil, Nil))
 
     /// 速い道の群れは renderCommands の前に積まれ、その Drawable は sprites に入らない。
     @Test
     def testFastGroupIsSubmittedBeforeRenderAndLeavesSprites(): Unit \ Assert + IO =
-        Assert.assertEq(expected = "mm:fish@5" :: "render:hero" :: Nil, submit(_ -> (), spriteAt("hero", 1) :: single("fish", 5) :: Nil))
+        Assert.assertEq(expected = "mm:fish@5" :: "render:hero" :: Nil, submit(WarnSink.quiet(), spriteAt("hero", 1) :: single("fish", 5) :: Nil))
 
     /// 今の道に残る群れは Drawable になって sprites に入り、描き手へは群れとして渡らない。
     @Test
     def testSlowGroupBecomesDrawablesInSprites(): Unit \ Assert + IO =
-        Assert.assertEq(expected = "render:fish,hero" :: Nil, submit(_ -> (), single("fish", 1) :: spriteAt("hero", 1) :: Nil))
+        Assert.assertEq(expected = "render:fish,hero" :: Nil, submit(WarnSink.quiet(), single("fish", 1) :: spriteAt("hero", 1) :: Nil))
 
     /// 今の道に落ちた群れの知らせは、同じコマを 2 回通しても同じ字（呼ぶ側の warnOnce が 1 回にまとめる鍵）。
     @Test
     def testFallenGroupWarnsWithTheSameKeyEachFrame(): Unit \ Assert + IO =
-        let seen = Ref.fresh(Static, Nil);
-        let warn = text -> Ref.put(text :: Ref.get(seen), seen);
+        let buffer = Ref.fresh(Static, Nil);
+        let warn = WarnSink.collecting(buffer);
         let items = single("fish", 1) :: spriteAt("hero", 1) :: Nil;
         discard submit(warn, items);
         discard submit(warn, items);
-        Assert.assertEq(expected = (2, 1), { let texts = Ref.get(seen); (List.length(texts), Set.size(List.toSet(texts))) })
+        Assert.assertEq(expected = (2, 1), { let texts = WarnSink.collected(buffer); (List.length(texts), Set.size(List.toSet(texts))) })
 
-    /// 実機の warnOnce と同じ純粋な型（`unsafe IO` で隠した記録）を渡しても、落ちた群れの知らせが出る（値を使わない呼び出しは消えうる）。
+    /// 同じ文を 1 回にする出し先を渡しても、落ちた群れの知らせが 1 件出る。
     @Test
-    def testFallenGroupWarnsThroughAPureTypedWarnOnce(): Unit \ Assert + IO =
-        let seen = Ref.fresh(Static, Nil);
-        let warn = text -> unsafe IO { Ref.put(text :: Ref.get(seen), seen) };
+    def testFallenGroupWarnsOnce(): Unit \ Assert + IO =
+        let buffer = Ref.fresh(Static, Nil);
+        let warn = WarnSink.deduplicating(WarnSink.collecting(buffer));
         discard trace(() -> App.Internal.Paint.submitGpuItems(warn, single("fish", 1) :: spriteAt("hero", 1) :: Nil, Nil, Nil));
-        Assert.assertEq(expected = 1, List.length(Ref.get(seen)))
+        Assert.assertEq(expected = 1, List.length(WarnSink.collected(buffer)))
 
-    /// 面の知らせ（同じ z の並び・Param の渡し忘れ・2D の面に置いた world 読み）も、純粋な型の warnOnce で 1 件ずつ出る。
+    /// 面の知らせ（同じ z の並び・Param の渡し忘れ・2D の面に置いた world 読み）も、1 件ずつ出る。
     @Test
-    def testSurfaceNoticesWarnThroughAPureTypedWarnOnce(): Unit \ Assert + IO =
+    def testSurfaceNoticesAreWarned(): Unit \ Assert + IO =
         let spec: ShaderDoc.Spec = { name = "w", cycleRate = 0.0, bindings = Nil,
             out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid({ r = 0.0, g = 0.0, b = 1.0 }),
                 alpha = ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Add,
                     a = ShaderDoc.Field.Param({ name = "p" }), b = ShaderDoc.Field.World({ axis = ShaderDoc.Axis3.X }) }) }) };
         let surface = Render.shaderFill(spec, { position = Vec2.zero(), size = { x = 8.0, y = 8.0 } }, 0.0, 5);
         let box = RawDraw.boxAt(Vec2.zero(), { x = 4.0, y = 4.0 }, { r = 1.0, g = 0.0, b = 0.0 }, 5);
-        let seen = Ref.fresh(Static, Nil);
-        let warn = text -> unsafe IO { Ref.put(text :: Ref.get(seen), seen) };
+        let buffer = Ref.fresh(Static, Nil);
+        let warn = WarnSink.deduplicating(WarnSink.collecting(buffer));
         discard trace(() -> App.Internal.Paint.submitGpuItems(warn, surface :: box :: Nil, Nil, Nil));
-        Assert.assertEq(expected = 3, List.length(Ref.get(seen)))
+        Assert.assertEq(expected = 3, List.length(WarnSink.collected(buffer)))
+
+    /// 面の知らせ 3 種（同じ z・Param の渡し忘れ・2D の面の world 読み）が、それぞれ 1 件ずつ出る。
+    @Test
+    def testEachSurfaceNoticeKindIsWarnedOnce(): Unit \ Assert + IO =
+        let spec: ShaderDoc.Spec = { name = "w", cycleRate = 0.0, bindings = Nil,
+            out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid({ r = 0.0, g = 0.0, b = 1.0 }),
+                alpha = ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Add,
+                    a = ShaderDoc.Field.Param({ name = "p" }), b = ShaderDoc.Field.World({ axis = ShaderDoc.Axis3.X }) }) }) };
+        let surface = Render.shaderFill(spec, { position = Vec2.zero(), size = { x = 8.0, y = 8.0 } }, 0.0, 5);
+        let box = RawDraw.boxAt(Vec2.zero(), { x = 4.0, y = 4.0 }, { r = 1.0, g = 0.0, b = 0.0 }, 5);
+        let buffer = Ref.fresh(Static, Nil);
+        let warn = WarnSink.deduplicating(WarnSink.collecting(buffer));
+        discard trace(() -> App.Internal.Paint.submitGpuItems(warn, surface :: box :: Nil, Nil, Nil));
+        let texts = WarnSink.collected(buffer);
+        let count = part -> List.length(List.filter(t -> String.contains(substr = part, t), texts));
+        Assert.assertEq(expected = (1, 1, 1), (count("z=5"), count("param 'p'"), count("world / normal")))
 
     /// 速い道に乗った群れは何も知らせない。
     @Test
     def testFastGroupWarnsNothing(): Unit \ Assert + IO =
-        let seen = Ref.fresh(Static, Nil);
-        discard submit(text -> Ref.put(text :: Ref.get(seen), seen), single("fish", 5) :: spriteAt("hero", 1) :: Nil);
-        Assert.assertEq(expected = 0, List.length(Ref.get(seen)))
+        let buffer = Ref.fresh(Static, Nil);
+        discard submit(WarnSink.collecting(buffer), single("fish", 5) :: spriteAt("hero", 1) :: Nil);
+        Assert.assertEq(expected = 0, List.length(WarnSink.collected(buffer)))
 
     /// Pass の中の群れは、その Pass を開いた後・その Pass の renderCommands の前に積まれる。
     @Test
     def testGroupInsideAPassIsSubmittedBeforeThatPassRenders(): Unit \ Assert + IO =
         let pass = ({ name = "p", clear = RenderTarget.LoadOp.ClearTransparent, items = single("fish", 5) :: Nil }: Render.Pass);
-        let ops = trace(() -> discard App.Internal.Paint.drawPassPlan(_ -> (), Vec2.zero(), Set.empty(), Render.passPlan(pass :: Nil)));
+        let ops = trace(() -> discard App.Internal.Paint.drawPassPlan(WarnSink.quiet(), Vec2.zero(), Set.empty(), Render.passPlan(pass :: Nil)));
         Assert.assertEq(expected = "begin:p" :: "mm:fish@5" :: "render:" :: "end" :: Nil, ops)
 }

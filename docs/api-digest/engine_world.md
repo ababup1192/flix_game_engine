@@ -135,15 +135,13 @@
 - 負方向・正方向のキーの押し下げを -1 / 0 / +1 にまとめる（両押しは打ち消して 0）。
   `pub def axis(negative: {negative = GameEngine.Key}, positive: {positive = GameEngine.Key}, frame: Frame): Float64`
 - view / hudView が受け取る「この 1 フレームの見え方」。atlas は文字描画用の既定フォント、
-  `pub type alias ViewCtx = { atlas = FontAtlas, fontOf = String -> FontAtlas, visible = Rect2.Rect2, warnOnce = String -> Unit, diagnostics = Option[FrameDiagnostics.Diagnostics], display = Display.Display, preload3d = Scene3d.PreloadProgress, fixedAlpha = Float64, physicsAlpha = Float64 }`
+  `pub type alias ViewCtx = { atlas = FontAtlas, fontOf = String -> FontAtlas, visible = Rect2.Rect2, warnOnce = WarnSink.WarnSink, diagnostics = Option[FrameDiagnostics.Diagnostics], display = Display.Display, preload3d = Scene3d.PreloadProgress, fixedAlpha = Float64, physicsAlpha = Float64 }`
 - ヘッドレス描き出しから view を呼ぶときの ViewCtx。画面全体が見えている扱いにする。
   `pub def viewCtxOf(atlas: FontAtlas, design: Vec2.Vec2): ViewCtx`
 - viewCtxOf の複数フォント版。fontOf には実機と同じ名前で引ける関数を渡す
   `pub def viewCtxOfFonts(atlas: FontAtlas, fontOf: String -> FontAtlas, design: Vec2.Vec2): ViewCtx`
 - 入力の側（update・テスト）で、押せる物の当たりを出すために View の木を組むときの ViewCtx
   `pub def pickCtx(design: Vec2.Vec2): ViewCtx`
-- 見た文面を seen に覚え、初めての文面だけ Log.warn する口（ViewCtx#warnOnce の実機の形）。
-  `pub def warnOnceWith(seen: Ref[Set[String], Static]): String -> Unit`
 - 生成したドット絵アトラス 1 枚ぶんの受け渡し。
   `pub type alias AtlasUpload = { texture = String, key = String, baked = PxSpriteAtlas.Baked }`
 - コードで作った絵 1 枚の受け渡し。
@@ -3674,6 +3672,24 @@
   `pub def pointAt(face: Face, t: Float64): Vec2.Vec2`
 - 面の足元の中点（裏面カリングと「面のわずかに手前」の基準点）。
   `pub def centerOf(face: Face): Vec2.Vec2`
+
+## WarnSink — `engine_world/src/WarnSink.flix`
+- 知らせの出し先（構築子は printing・deduplicating・collecting・quiet だけ）。
+  `pub type alias WarnSink = Sink`
+- 毎回 stderr へ 1 行。
+  `pub def printing(): WarnSink`
+- 同じ文は 1 回だけ inner へ渡す出し先。表は作る時に 1 つ（実機は deduplicating(printing())）。
+  `pub def deduplicating(inner: WarnSink): WarnSink \ IO`
+- buffer の先頭へ足して集める出し先（テスト・描き出し用。読むのは collected）。
+  `pub def collecting(buffer: Ref[List[String], Static]): WarnSink`
+- collecting で集めた文を、出た順で返す。
+  `pub def collected(buffer: Ref[List[String], Static]): List[String] \ IO`
+- 何も出さない出し先（知らせを見ない場面）。
+  `pub def quiet(): WarnSink`
+- line を w へ知らせてから value を返す。
+  `pub def warnThen(w: WarnSink, line: String, value: a): a`
+- lines を順に w へ知らせてから value を返す。空なら w を見ずに value。
+  `pub def warnAllThen(w: WarnSink, lines: List[String], value: a): a`
 
 ## Water3d — `engine_world/src/Water3d.flix`
 - 水の見た目の値。Doc（docs/water.schema.json）と同じ欄。コードで替えるときは `{ roughness = 0.1 | Water3d.defaults() }` と書く（欄を足しても壊れない）。

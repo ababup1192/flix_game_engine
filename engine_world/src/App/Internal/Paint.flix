@@ -15,7 +15,7 @@ pub mod App.Internal.Paint {
     /// world から画面に出す絵一式を組む（実機の字のフォントで buildSceneItems）。diagnostics は前のフレームの診断で、
     /// view・hudView・視差レイヤの ViewCtx#diagnostics に入る。F8 スクラブ中は「表示中の瞬間」の World を渡すこと — 現在の world を
     /// 渡すと絵は過去・カメラは現在のズレた画面になり、注釈の当たり判定も全部ずれる。
-    pub def sceneItems(app: App[w, ef], design: Vec2.Vec2, display: Display.Display, atlas: FontAtlas, warnOnce: String -> Unit,
+    pub def sceneItems(app: App[w, ef], design: Vec2.Vec2, display: Display.Display, atlas: FontAtlas, warnOnce: WarnSink.WarnSink,
                        diagnostics: Option[FrameDiagnostics.Diagnostics], world: w,
                        toItems: (App.ViewCtx, w) -> List[Render.PlacedItem] \ ef):
             List[Render.PlacedItem] \ (ef + Platform.GpuResources) =
@@ -31,12 +31,12 @@ pub mod App.Internal.Paint {
         }
 
     /// view・hudView に渡す ViewCtx の元（visible は層ごとに置き換わる）。
-    def baseCtx(app: App[w, ef], design: Vec2.Vec2, display: Display.Display, atlas: FontAtlas, warnOnce: String -> Unit,
+    def baseCtx(app: App[w, ef], design: Vec2.Vec2, display: Display.Display, atlas: FontAtlas, warnOnce: WarnSink.WarnSink,
                 diagnostics: Option[FrameDiagnostics.Diagnostics]): App.ViewCtx \ Platform.GpuResources =
         baseCtxWith(App.rec(app)#fonts, design, display, atlas, warnOnce, diagnostics)
 
     // WhyNot: baseCtx の本体に ViewCtx の組み立てを書かない — World の型ごとに ViewCtx の大きな型の木ごと作り直される。
-    def baseCtxWith(fonts: List[String], design: Vec2.Vec2, display: Display.Display, atlas: FontAtlas, warnOnce: String -> Unit,
+    def baseCtxWith(fonts: List[String], design: Vec2.Vec2, display: Display.Display, atlas: FontAtlas, warnOnce: WarnSink.WarnSink,
                     diagnostics: Option[FrameDiagnostics.Diagnostics]): App.ViewCtx \ Platform.GpuResources =
         { atlas = atlas, fontOf = fontResolver(fonts, atlas),
           visible = App.visibleOf(None, 1.0, design), warnOnce = warnOnce, diagnostics = diagnostics, display = display, preload3d = Scene3d.noPreload(), fixedAlpha = 0.0, physicsAlpha = 0.0 }
@@ -130,20 +130,19 @@ pub mod App.Internal.Paint {
             { size = input#design, clear = PostStack.backgroundOf(stack) |> Option.getWithDefault(input#clear), world = layers#world }, stack, params);
         let reserved = gamePlan#passes |> List.filter(p -> String.startsWith(prefix = PostStack.reservedPrefix(), p#name))
             |> List.map(p -> "[post] withPassPlan の Pass '${p#name}' が ps_ で始まる（ps_ は PostStack の Pass。名前を替える）");
-        let noted = List.append(built#issues |> List.map(issue -> "[post] ${PostStack.issueText(issue)}"), reserved) |> List.forEach(base#warnOnce);
-        match (noted, Render.mergePassPlans(gamePlan, built#plan)) {
-            case ((), Ok(plan))     => { plan = plan, items = built#present :: layers#hud, skeleton = Some(built#skeleton) }
+        let lines = List.append(built#issues |> List.map(issue -> "[post] ${PostStack.issueText(issue)}"), reserved);
+        let planned = match Render.mergePassPlans(gamePlan, built#plan) {
+            case Ok(plan)     => { plan = plan, items = built#present :: layers#hud, skeleton = Some(built#skeleton) }
             // 後がけを掛けない画面（View の絵 + HUD）は、名前が重なった時だけ組む。
             // WhyNot: let で先に組まない — 使うのはこの枝だけなのに、毎コマ world の長さの cons を作る。
-            case ((), Err(clashes)) =>
+            case Err(clashes) =>
                 warnClashesThen(base#warnOnce, clashes, { plan = gamePlan, items = worldThenHud(layers#world, layers#hud), skeleton = Some(built#skeleton) })
-        }
+        };
+        WarnSink.warnAllThen(base#warnOnce, lines, planned)
 
     /// 重なった名前を 1 つずつ知らせて plain を返す。
-    def warnClashesThen(warnOnce: String -> Unit, clashes: List[Render.PassPlanIssue], plain: FramePlan): FramePlan =
-        match clashes |> List.forEach(c -> warnOnce("[post] withPassPlan の Pass と名前が重なる（${c}）— 後がけを掛けない")) {
-            case () => plain
-        }
+    def warnClashesThen(warnOnce: WarnSink.WarnSink, clashes: List[Render.PassPlanIssue], plain: FramePlan): FramePlan =
+        WarnSink.warnAllThen(warnOnce, clashes |> List.map(c -> "[post] withPassPlan の Pass と名前が重なる（${c}）— 後がけを掛けない"), plain)
 
     /// 作った絵の一覧（withSpriteAtlases の絵 + withGeneratedTextures の絵）の 1 コマぶん。
     /// 同じ名前が 2 つ来たら後の方だけを使う — 両方渡すと毎フレーム key が入れ替わり、
@@ -167,17 +166,16 @@ pub mod App.Internal.Paint {
 
     /// 今のコマの作った絵を描画部へ渡し（同じ key の間は何も起きない）、前のコマにあって今のコマに無い名前を捨てる。
     /// 返すのは次のコマへ持ち回す覚え。
-    def syncGenerated(warnOnce: String -> Unit, textures: List[App.GeneratedTexture],
+    def syncGenerated(warnOnce: WarnSink.WarnSink, textures: List[App.GeneratedTexture],
                       seen: Map[String, GeneratedSeen]): Map[String, GeneratedSeen] \ Platform.GpuResources =
         let live = textures |> List.foldLeft((acc, t) -> Map.insert(t#name, t, acc), Map.empty());
         Map.forEach((name, _) -> if (Map.memberOf(name, live)) () else Platform.GpuResources.dropTexture(name), seen);
-        Map.forEach((name, t) -> {
-            Platform.GpuResources.ensureTexture(name, t#key, t#image#width, t#image#height, t#image#argb);
-            if (changedRunOf(seen, t) == rebuildWarnFrames())
-                warnOnce("[withGeneratedTextures] 絵 '${name}' の key が ${Int32.toString(rebuildWarnFrames())} コマ続けて変わっている — 毎コマ画素を作り直して GPU へ上げ直していないか（画素は World か Resources に作り置きする）")
-            else ()
-        }, live);
-        live |> Map.map(t -> { key = t#key, changedRun = changedRunOf(seen, t) })
+        Map.forEach((name, t) -> Platform.GpuResources.ensureTexture(name, t#key, t#image#width, t#image#height, t#image#argb), live);
+        let lines = live |> Map.toList |> List.filter(entry -> changedRunOf(seen, snd(entry)) == rebuildWarnFrames()) |> List.map(entry -> {
+            let name = fst(entry);
+            "[withGeneratedTextures] 絵 '${name}' の key が ${Int32.toString(rebuildWarnFrames())} コマ続けて変わっている — 毎コマ画素を作り直して GPU へ上げ直していないか（画素は World か Resources に作り置きする）"
+        });
+        WarnSink.warnAllThen(warnOnce, lines, live |> Map.map(t -> { key = t#key, changedRun = changedRunOf(seen, t) }))
 
     /// debug 有効時だけ、画面右上に小さく fps を出す絵を組む（無効なら空 = 本番に一切出ない）。
     /// fps 表示は withView を使うゲームのみ（view = None の自前描画ゲームには出ない）—
@@ -193,7 +191,7 @@ pub mod App.Internal.Paint {
         }
 
     /// App が待っている間の表示（withLoadingIndicator の答え）。待っていなければ空。Custom はゲームの View と同じ ViewCtx で、待ちの間は毎コマ呼ぶ。
-    pub def loadingOverlayOf(app: App[w, ef], warnOnce: String -> Unit, design: Vec2.Vec2, display: Display.Display,
+    pub def loadingOverlayOf(app: App[w, ef], warnOnce: WarnSink.WarnSink, design: Vec2.Vec2, display: Display.Display,
                              wait: Option[LoadProgress.LoadWait], ripple: Option[Vec2.Vec2]): List[Render.PlacedItem] \ Platform.GpuResources =
         match (App.Internal.RecFields.loadingOf(App.rec(app))#loadingIndicator, wait) {
             case (_, None)                                   => Nil
@@ -224,7 +222,7 @@ pub mod App.Internal.Paint {
     /// 同じ id が 2 度あれば warnOnce で知らせる。
     // WhyNot: renderFrame へインライン展開させない — renderFrame を run で包むテストの閉包が JVM の 1 メソッドの上限（64KB）を超える。
     @DontInline
-    def staticLayerCmds(app: App[w, ef], warnOnce: String -> Unit, design: Vec2.Vec2, world: w): List[GameEngine.StaticLayerCmd] \ ef =
+    def staticLayerCmds(app: App[w, ef], warnOnce: WarnSink.WarnSink, design: Vec2.Vec2, world: w): List[GameEngine.StaticLayerCmd] \ ef =
         let r = App.rec(app);
         match App.Internal.RecFields.lookOf(r)#staticLayers {
             case None    => Nil
@@ -262,16 +260,14 @@ pub mod App.Internal.Paint {
     /// 同じ id の静的層が 2 度並んでいれば知らせてから specs を返す（描き手は 2 つ目を別の層として持つ）。
     // WhyNot: Set.forEach で知らせない — warnOnce は純粋な型なので、値を捨てる呼び出しは Flix が消す。
     //   1 件ずつ warnOnce の値を match で受けて specs へ繋ぐ（SortingLayer.warned と同じ）。
-    def noteDuplicateStaticIds(warnOnce: String -> Unit, specs: List[App.StaticLayerSpec]): List[App.StaticLayerSpec] =
+    def noteDuplicateStaticIds(warnOnce: WarnSink.WarnSink, specs: List[App.StaticLayerSpec]): List[App.StaticLayerSpec] =
         let (_, dups) = List.foldLeft((acc, spec) -> {
             let (seen, found) = acc;
             if (Set.memberOf(spec#id, seen)) (seen, Set.insert(spec#id, found))
             else (Set.insert(spec#id, seen), found)
         }, (Set.empty(), Set.empty()), specs);
         Set.foldLeft((kept, id) ->
-            match warnOnce("[render] withStaticLayers の id \"${id}\" が 2 度並んでいる — 2 つ目からは別の層として持つので、並びの順がずれると作り直しになる。区画ごとに違う id を付ける") {
-                case () => kept
-            }, specs, dups)
+            WarnSink.warnThen(warnOnce, "[render] withStaticLayers の id \"${id}\" が 2 度並んでいる — 2 つ目からは別の層として持つので、並びの順がずれると作り直しになる。区画ごとに違う id を付ける", kept), specs, dups)
 
     /// タイル層の GPU 生成結果の持ち回し。ループが引数で持ち回す。
     /// gen は「Doc の読み直し（watchFile / reloadOn）が起きた回数」= タイル層の世代。
@@ -437,20 +433,20 @@ pub mod App.Internal.Paint {
     /// GPU の道へ 1 枚分（画面のコマか、開いている Pass の中）の描き物を渡す。順は Shader 面（drawSurface）→ 3D の場面
     /// （drawScene3d）→ 残りの 2D（drawWith → renderCommands）。面と場面は 2D の列から外して二重に描かない。
     /// 重なり順は描き手が (zIndex, 種類, 追加順) で合流させて決める（docs/z-bands.md）。
-    /// warnOnce = 同じ z の並びと Param の渡し忘れの知らせ（黙らせるなら `_ -> ()`）。
+    /// warnOnce = 同じ z の並びと Param の渡し忘れの知らせ（黙らせるなら WarnSink.quiet()）。
     /// tiles と staticLayers は画面のコマの物（Pass の中は Nil）。
     // WhyNot: 面も場面も無いコマで withoutShaders / withoutScenes3d を通さない — filter が全件を作り直す。
     //   drawShaders・drawScenes3d と同じ unwrapClip で見るので、命令が空 = 外す物も無い。
-    pub def submitGpuItems(warnOnce: String -> Unit \ ef, items: List[Render.PlacedItem],
+    pub def submitGpuItems(warnOnce: WarnSink.WarnSink, items: List[Render.PlacedItem],
                            tiles: List[GameEngine.TileMapRenderCmd], staticLayers: List[GameEngine.StaticLayerCmd]):
-            Unit \ (ef + Platform.Rendering) =
+            Unit \ Platform.Rendering =
         submitGpuItemsWith(None, warnOnce, items, tiles, staticLayers)
 
     /// submitGpuItems の、面の Spec の答えを facts（App の 1 コマの表）から引く形。None は 1 回きりの呼び出し（Render の pub の関数がそれぞれの表で引く）。
     // WhyNot: None の代わりに SpecFacts.fresh() を渡さない — 純粋な表は closure の中へ畳まれて面ごとに空になりうる（Render.drawShaders の WhyNot）。
-    def submitGpuItemsWith(facts: Option[Render.Internal.SpecFacts.Table], warnOnce: String -> Unit \ ef, items: List[Render.PlacedItem],
+    def submitGpuItemsWith(facts: Option[Render.Internal.SpecFacts.Table], warnOnce: WarnSink.WarnSink, items: List[Render.PlacedItem],
                            tiles: List[GameEngine.TileMapRenderCmd], staticLayers: List[GameEngine.StaticLayerCmd]):
-            Unit \ (ef + Platform.Rendering) =
+            Unit \ Platform.Rendering =
         let sceneCmds = Render.drawScenes3d(items);
         let shaderCmds = noteSurfaceZ(warnOnce, facts, items, sceneCmds,
             drawShadersFrom(facts, spec -> Platform.GpuResources.buildProgram(spec), items));
@@ -464,22 +460,10 @@ pub mod App.Internal.Paint {
         // 群れは Drawable に広げず列のまま描き手へ渡す（積むのは renderCommands の前。描き手が同じ z の中の順を決める）。
         // 同じ z の後ろに Sprite などがある群れだけ、今の道（残りの items と一緒に 1 匹ずつ Drawable）に残る。
         let parted = Render.Internal.MultiMeshItem.partitionMultiMeshes(itemsToDraw);
-        let noted = notedAll(warnOnce, parted#fallen |> List.map(g -> slowGroupLine(g)), parted);
+        let noted = WarnSink.warnAllThen(warnOnce, parted#fallen |> List.map(g -> slowGroupLine(g)), parted);
         List.forEach(fast -> Platform.Draw2d.drawMultiMesh2d(Render.Internal.MultiMeshItem.toRenderCmd(textureInfoOf, fast)), noted#fast);
         let (sprites, polygons) = Render.drawWith(textureInfoOf, noted#rest);
         Platform.Draw2d.renderCommands(sprites, tiles, polygons, staticLayers)
-
-    /// 知らせの文を 1 行ずつ出してから value を返す（出す文が無ければ呼び出し 0 回）。
-    // WhyNot: Unit を返して match で受けるだけにしない・List.forEach に渡さない — 純粋な型の warnOnce（実機）だと、値を使わない呼び出しは
-    //   呼び出しごと消える（docs/flix-conventions.md「値を let _ = で捨てない」）。value を返して使わせる（SortingLayer.warned と同じ）。
-    def notedAll(note: String -> Unit \ ef, lines: List[String], value: a): a \ ef =
-        match lines {
-            case Nil         => value
-            case line :: rest =>
-                match note(line) {
-                    case () => notedAll(note, rest, value)
-                }
-        }
 
     /// 面の描画依頼（facts が None なら 1 回きりの Render.drawShaders）。
     def drawShadersFrom(facts: Option[Render.Internal.SpecFacts.Table], programOf: ShaderDoc.Spec -> GpuHandle.ShaderProgram \ ef,
@@ -495,16 +479,16 @@ pub mod App.Internal.Paint {
 
     /// 面か 3D の場面のある画面で、面か場面の後ろに同じ z の描き物を並べた z・面と場面を同じ z に並べた z と、
     /// 値の渡されていない Param を知らせてから shaderCmds を返す（面も場面も無ければ見ない）。
-    def noteSurfaceZ(note: String -> Unit \ ef, facts: Option[Render.Internal.SpecFacts.Table], items: List[Render.PlacedItem], sceneCmds: List[d], shaderCmds: List[c]): List[c] \ ef =
+    def noteSurfaceZ(note: WarnSink.WarnSink, facts: Option[Render.Internal.SpecFacts.Table], items: List[Render.PlacedItem], sceneCmds: List[d], shaderCmds: List[c]): List[c] =
         if (List.isEmpty(shaderCmds) and List.isEmpty(sceneCmds)) shaderCmds
         else
             let lines = Render.surfaceZShared(items) |> List.map(z ->
                 "[render] z=${Int32.toString(z)}: ShaderDoc の面か 3D の場面の後ろに同じ z の描き物がある（または面と場面が同じ z にある）— 同じ z の中では面と場面が一番手前（面 → 場面の順）に描かれ、並びの順は効かない。手前に出す物の z を大きくする（docs/z-bands.md）");
-            let zNoted = notedAll(note, lines, shaderCmds);
+            let zNoted = WarnSink.warnAllThen(note, lines, shaderCmds);
             if (List.isEmpty(shaderCmds)) zNoted else noteMissingParams(note, facts, items, zNoted)
 
     /// 面の Spec の Param のうち値の渡されていない物を知らせてから shaderCmds を返す（その値は 0 で描く）。
-    def noteMissingParams(note: String -> Unit \ ef, facts: Option[Render.Internal.SpecFacts.Table], items: List[Render.PlacedItem], shaderCmds: List[c]): List[c] \ ef =
+    def noteMissingParams(note: WarnSink.WarnSink, facts: Option[Render.Internal.SpecFacts.Table], items: List[Render.PlacedItem], shaderCmds: List[c]): List[c] =
         let missing = match facts {
             case Some(t) => Render.Internal.SpecFacts.missingParamsWith(t, items)
             case None    => Render.missingShaderParams(items)
@@ -513,15 +497,15 @@ pub mod App.Internal.Paint {
             let (specName, param) = sp;
             "[render] 面 ${specName}: param '${param}' の値が渡されていない — 0 で描きました。Render.withShaderParams で値を付ける（docs/shader-doc.md）"
         });
-        noteWorld3dOnSurface(note, facts, items, notedAll(note, lines, shaderCmds))
+        noteWorld3dOnSurface(note, facts, items, WarnSink.warnAllThen(note, lines, shaderCmds))
 
     /// World / Normal を読む Spec が 2D の面に置かれていることを知らせてから shaderCmds を返す（その値は 0 で描く）。
-    def noteWorld3dOnSurface(note: String -> Unit \ ef, facts: Option[Render.Internal.SpecFacts.Table], items: List[Render.PlacedItem], shaderCmds: List[c]): List[c] \ ef =
+    def noteWorld3dOnSurface(note: WarnSink.WarnSink, facts: Option[Render.Internal.SpecFacts.Table], items: List[Render.PlacedItem], shaderCmds: List[c]): List[c] =
         let readers = match facts {
             case Some(t) => Render.Internal.SpecFacts.world3dReadersWith(t, items)
             case None    => Render.shadersReadingWorld3d(items)
         };
-        notedAll(note, readers |> List.map(specName ->
+        WarnSink.warnAllThen(note, readers |> List.map(specName ->
             "[render] 面 ${specName}: world / normal は 3D の材質（Scene3d.withMaterial）だけが値を持つ — 2D の面では 0 で描きました（docs/shader-doc.md）"), shaderCmds)
 
     /// 絵の値段の上限（1 フレームに組む描き物の数）。docs/performance.md の R3
@@ -547,7 +531,7 @@ pub mod App.Internal.Paint {
     /// view = None のゲームは App では描かない（camera / hudView もこの場合は効かない。系は純粋なので、系から描く手段も無い）。
     /// fps は debug 有効時だけ隅に重ねる（本番は Nil を渡すので描画に一切現れない）。
     /// diagnostics は view・hudView の ViewCtx#diagnostics へ渡す前のフレームの診断（実機の道だけ Some になりうる）。
-    pub def renderFrame(app: App[w, ef], warnOnce: String -> Unit, diagnostics: Option[FrameDiagnostics.Diagnostics],
+    pub def renderFrame(app: App[w, ef], warnOnce: WarnSink.WarnSink, diagnostics: Option[FrameDiagnostics.Diagnostics],
                         design: Vec2.Vec2, display: Display.Display, world: w, look: Look,
                         tileCache: TileCache, glyphSeen: Option[Int64], budgetWarned: Bool):
             (TileCache, Option[Int64], Bool) \ (ef + Platform.Rendering + RenderTarget.Target + IO) =
@@ -571,7 +555,7 @@ pub mod App.Internal.Paint {
 
     /// world から 1 コマを組む（GPU に触らない。字のアトラスは引くだけ）。view = None のゲームは None。
     /// 計画の問題の知らせはここで出す。
-    pub def buildPainted(app: App[w, ef], warnOnce: String -> Unit, diagnostics: Option[FrameDiagnostics.Diagnostics],
+    pub def buildPainted(app: App[w, ef], warnOnce: WarnSink.WarnSink, diagnostics: Option[FrameDiagnostics.Diagnostics],
                          design: Vec2.Vec2, display: Display.Display, world: w, look: Look, tileCache: TileCache):
             Option[Built] \ (ef + Platform.GpuResources) =
         let r = App.rec(app);
@@ -602,7 +586,7 @@ pub mod App.Internal.Paint {
     // WhyNot: renderFrame へインライン展開させない — 3D と Pass を持つ App を GpuOffscreen.handle の下で描く閉包（paintOnce）が
     //   JVM の 1 メソッドの上限（64KB）を超える。
     @DontInline
-    pub def submitPainted(app: App[w, ef], warnOnce: String -> Unit, design: Vec2.Vec2, world: w, built: Option[Built],
+    pub def submitPainted(app: App[w, ef], warnOnce: WarnSink.WarnSink, design: Vec2.Vec2, world: w, built: Option[Built],
                           tileCache: TileCache, glyphSeen: Option[Int64], budgetWarned: Bool):
             (TileCache, Option[Int64], Bool) \ (ef + Platform.Rendering + RenderTarget.Target + IO) =
         let r = App.rec(app);
@@ -653,7 +637,7 @@ pub mod App.Internal.Paint {
     // WhyNot: 控えの key に自動の分を入れない — progressFor が宣言だけの key と比べるので、毎コマ「済んでいない」になり ViewCtx#preload3d が済まなくなる。
     // WhyNot: renderFrame へインライン展開させない — renderFrame を run で包むテストの閉包が JVM の 1 メソッドの上限（64KB）を超える。
     @DontInline
-    def preloadAndCover(app: App[w, ef], warnOnce: String -> Unit, design: Vec2.Vec2, world: w, frame: Built, tileCache: TileCache):
+    def preloadAndCover(app: App[w, ef], warnOnce: WarnSink.WarnSink, design: Vec2.Vec2, world: w, frame: Built, tileCache: TileCache):
             (Built, (Option[GameEngine.StaticKey], Scene3d.PreloadProgress), App.Internal.AutoPreload.State) \ Platform.Rendering =
         let declared = preloadCmd(app, tileCache#gen, world);
         let declaredKey = Option.map(cmd -> cmd#key, declared);
@@ -666,9 +650,8 @@ pub mod App.Internal.Paint {
             let prepared = App.Internal.AutoPreload.prepare(declared, tileCache#gen, scenes, tileCache#autoPreload);
             let progress = prepared#cmd |> Option.map(Platform.Draw3d.preload3d) |> Option.getWithDefault(Scene3d.noPreload());
             let outcome = App.Internal.AutoPreload.settle(mode == App.AutoPreload3d.Cover, progress, prepared);
-            match (if (prepared#stopped) warnOnce(App.Internal.AutoPreload.stoppedText()) else ()) {
-                case () => (coveredFrame(design, outcome#strip, outcome#cover, frame), (declaredKey, progress), outcome#state)
-            }
+            let notices = if (prepared#stopped) App.Internal.AutoPreload.stoppedText() :: Nil else Nil;
+            WarnSink.warnAllThen(warnOnce, notices, (coveredFrame(design, outcome#strip, outcome#cover, frame), (declaredKey, progress), outcome#state))
         }
 
     /// 最初のコマの前に、宣言 cmd（withPreload3d）の先に作る物を済むまで作り、最初のコマの tileCache#preload3d に入れる (宣言の key, 進み具合) を返す。
@@ -716,7 +699,7 @@ pub mod App.Internal.Paint {
         let design = Platform.Window.getViewportRect()#size;
         let display = Platform.Window.getDisplay();
         def go(cache, left) = {
-            let (next, seen, _) = renderFrame(app, _ -> (), None, design, display, world, plainLook(Nil), cache, None, true);
+            let (next, seen, _) = renderFrame(app, WarnSink.quiet(), None, design, display, world, plainLook(Nil), cache, None, true);
             if (Option.isEmpty(seen) and left > 1) go(next, left - 1) else next
         };
         go(tileCache, 3)
@@ -724,8 +707,8 @@ pub mod App.Internal.Paint {
     /// レンダーターゲットの列を本編より先に描く（宣言順・resolvePassReads を通した後の計画）。ターゲットの中は
     /// design 座標そのままで、Shader 面と 3D の場面も本編と同じ道（submitGpuItems）で描く。
     /// テクセル寸法は RenderTarget.texelSizeOf（名前の作り方と、描き手の画素の倍率 Target.pixelScale）。
-    def renderPasses(warnOnce: String -> Unit \ ef, facts: Option[Render.Internal.SpecFacts.Table], design: Vec2.Vec2, plan: Render.PassPlan):
-            Unit \ (ef + Platform.Rendering + RenderTarget.Target) =
+    def renderPasses(warnOnce: WarnSink.WarnSink, facts: Option[Render.Internal.SpecFacts.Table], design: Vec2.Vec2, plan: Render.PassPlan):
+            Unit \ (Platform.Rendering + RenderTarget.Target) =
         let pixelScale = RenderTarget.Target.pixelScale();
         List.forEach(p -> {
             let descriptor = Render.targetDescriptorOf(plan, p#name);
@@ -748,7 +731,7 @@ pub mod App.Internal.Paint {
     /// （Platform.Draw2d.fillLetterbox）。
     // WhyNot: テクセルを design の大きさにしない — 余りは窓いっぱいに広げてぼかして見せる所で、小さく描いて 2 つの画素の間をなめらかにつないで広げる方が
     //   ぼけが強く、ぼかしの shader を塗る画素も 1/16 で済む。
-    def drawLetterbox(warnOnce: String -> Unit, facts: Option[Render.Internal.SpecFacts.Table], design: Vec2.Vec2, items: List[Render.PlacedItem]):
+    def drawLetterbox(warnOnce: WarnSink.WarnSink, facts: Option[Render.Internal.SpecFacts.Table], design: Vec2.Vec2, items: List[Render.PlacedItem]):
             Unit \ (Platform.Rendering + RenderTarget.Target) =
         let size = n -> Int32.max(1, Float64.tryToInt32(Float64.round(n)) |> Option.getWithDefault(1));
         RenderTarget.Target.beginTarget({ name = letterboxTarget(), width = size(design#x / 4.0), height = size(design#y / 4.0),
@@ -774,17 +757,15 @@ pub mod App.Internal.Paint {
     /// known = これまでに作ったターゲットの名前（コマをまたいで増える。実機の TileCache#passTargets と同じ役）。返すのは次の known。
     /// 実機の外で GL に描く所（VideoOut の GPU の道）が、App を持たずに同じ道を通るための口。
     /// warnOnce = 計画の問題・同じ z の並び・Param の渡し忘れの知らせ（毎コマ呼ばれるので、同じ字を 1 回にまとめるのは渡す側）。
-    pub def drawPassPlan(warnOnce: String -> Unit \ ef, design: Vec2.Vec2, known: Set[String], plan: Render.PassPlan):
-            Set[String] \ (ef + Platform.Rendering + RenderTarget.Target) =
+    pub def drawPassPlan(warnOnce: WarnSink.WarnSink, design: Vec2.Vec2, known: Set[String], plan: Render.PassPlan):
+            Set[String] \ (Platform.Rendering + RenderTarget.Target) =
         let resolved = notePassIssues(warnOnce, Render.resolvePassReads(known, plan));
         renderPasses(warnOnce, None, design, resolved);
         resolved#passes |> List.foldLeft((acc, p) -> Set.insert(p#name, acc), known)
 
     /// 計画の問題を知らせてから、書き換えた計画を返す。
-    def notePassIssues(note: String -> Unit \ ef, resolved: { plan = Render.PassPlan, issues = List[Render.PassPlanIssue] }): Render.PassPlan \ ef =
-        match resolved#issues |> List.forEach(issue -> note("[render] pass: ${passIssueText(issue)}")) {
-            case () => resolved#plan
-        }
+    def notePassIssues(note: WarnSink.WarnSink, resolved: { plan = Render.PassPlan, issues = List[Render.PassPlanIssue] }): Render.PassPlan =
+        WarnSink.warnAllThen(note, resolved#issues |> List.map(issue -> "[render] pass: ${passIssueText(issue)}"), resolved#plan)
 
     /// Pass の計画の問題 1 件の知らせの字。
     def passIssueText(issue: Render.PassPlanIssue): String = match issue {

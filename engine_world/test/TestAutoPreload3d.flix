@@ -21,17 +21,17 @@ mod TestAutoPreload3d {
 
     /// app のコマを frames（World・描き手が返す進み具合・Doc を読み直したか）の順に流した記録と、知らせの数。
     def runFrames(app: App[Int32, {}], frames: List[(Int32, Scene3d.PreloadProgress, Bool)]): (List[Shot], Int32) \ IO =
-        let warned = Ref.fresh(Static, 0);
-        let warn = (_: String) -> unsafe IO { Ref.put(Ref.get(warned) + 1, warned) };
+        let buffer = Ref.fresh(Static, Nil);
+        let warn = WarnSink.collecting(buffer);
         let (_, shots) = List.foldLeft((acc, f) -> {
             let (cache, done) = acc;
             let (world, progress, reload) = f;
             let (next, shot) = oneFrame(app, warn, world, progress, App.Internal.Paint.bumpTileGen(reload, cache));
             (next, shot :: done)
         }, (App.Internal.Paint.freshTileCache(), Nil), frames);
-        (List.reverse(shots), Ref.get(warned))
+        (List.reverse(shots), List.length(WarnSink.collected(buffer)))
 
-    def oneFrame(app: App[Int32, {}], warn: String -> Unit, world: Int32, progress: Scene3d.PreloadProgress, cache: App.Internal.Paint.TileCache):
+    def oneFrame(app: App[Int32, {}], warn: WarnSink.WarnSink, world: Int32, progress: Scene3d.PreloadProgress, cache: App.Internal.Paint.TileCache):
             (App.Internal.Paint.TileCache, Shot) \ IO =
         let (next, ops) = RenderStub.frame(app, Display.desktop(design()), world, cache, progress, warn);
         (next, List.foldLeft(shotWith, { key = None, preloaded = None, scenes = None, drawn = Nil, covered = false }, ops))

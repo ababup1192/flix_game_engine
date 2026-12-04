@@ -16,7 +16,7 @@ mod TestLog {
 
     @Test
     def warnAllThenPrintsEveryLineInOrderAndNothingWhenEmpty(): Unit \ {Assert, IO} =
-        let (_, lines) = LogCapture.capture(() -> Log.warnAllThen("probe-a" :: "probe-b" :: Nil, ()));
+        let (_, lines) = LogCapture.capture(() -> Log.warnAllThen("probe-a" :: "probe-b" :: Nil, 1));
         let (_, quiet) = LogCapture.capture(() -> Log.warnAllThen(Nil, 1));
         Assert.assertEq(expected = ("probe-a" :: "probe-b" :: Nil, Nil), (lines, quiet))
 

@@ -284,3 +284,45 @@ func TestGameBlenderPythonRuleStopsGameButNotEngine(t *testing.T) {
 		}
 	}
 }
+
+// 知らせの口を「続きが ()」や forEach・fold の中で使う抜け道は止め、続きに値を渡す正しい形は止めない。
+func TestWarnSinkRulesStopDiscardingFormsButNotValueForms(t *testing.T) {
+	rules, err := LoadRules(filepath.Join("..", "..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var picked []Rule
+	for i := range rules.List {
+		if rules.List[i].ID == "then-with-unit" || rules.List[i].ID == "warn-inside-foreach" {
+			picked = append(picked, rules.List[i])
+		}
+	}
+	if len(picked) != 2 {
+		t.Fatalf("then-with-unit と warn-inside-foreach の 2 規則が要る: %d", len(picked))
+	}
+	only := &Rules{List: picked}
+	cases := []struct {
+		line string
+		stop bool
+	}{
+		{"List.forEach(l -> WarnSink.warnThen(w, l, ()), xs)", true},
+		{"List.foldLeft((u, l) -> WarnSink.warnThen(w, l, u), (), xs)", true},
+		{"List.forEach(Log.warn, xs)", true},
+		{"List.forEach(l -> Log.warn(l), xs)", true},
+		{"List.forEach(l -> warnThen(w, l, other(l)), xs)", true},
+		{"Log.warnThen(l, ())", true},
+		{"WarnSink.warnAllThen(w, lines, ())", true},
+		{"warnThen(w, l, f(x, ()))", false},
+		{"warnThen(w, l, (a, ()))", false},
+		{"List.foldLeft((acc, l) -> WarnSink.warnThen(w, l, acc + 1), 0, xs)", false},
+		{"WarnSink.warnThen(w, line, items)", false},
+		{"List.map(l -> WarnSink.warnThen(w, l, l), xs)", false},
+		{"List.forEach(print, xs)", false},
+	}
+	for _, c := range cases {
+		hits := only.TextHits("src/Sample.flix", "    "+c.line+"\n")
+		if (len(hits) > 0) != c.stop {
+			t.Errorf("%q: 止まる=%v のはず（当たり %d）", c.line, c.stop, len(hits))
+		}
+	}
+}

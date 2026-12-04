@@ -58,7 +58,7 @@ mod TestPreload3d {
 
     /// app の 1 コマで描き手が受けた op の並び（preload3d はその key・render = renderCommands。Pass の分と画面の分で 2 回出る）。
     def opsWith(cache: App.Internal.Paint.TileCache, app: App[Int32, {}]): List[String] \ IO =
-        snd(RenderStub.frame(app, Display.desktop(design()), 0, cache, Scene3d.noPreload(), _ -> ()))
+        snd(RenderStub.frame(app, Display.desktop(design()), 0, cache, Scene3d.noPreload(), WarnSink.quiet()))
             |> List.filterMap(op -> match op {
                 case RenderStub.RenderOp.Render(_)    => Some("render")
                 case RenderStub.RenderOp.Preload(key, _, _) => Some(key)
@@ -98,7 +98,7 @@ mod TestPreload3d {
         let seen = Ref.fresh(Static, Nil);
         let app = App.make(0) |> App.withView((ctx, _world) -> unsafe IO { Ref.put(ctx#preload3d :: Ref.get(seen), seen); Nil }) |> planned;
         let once = (cache: App.Internal.Paint.TileCache) ->
-            fst(RenderStub.frame(app, Display.desktop(design()), 0, cache, { done = 1, total = 2 }, _ -> ()));
+            fst(RenderStub.frame(app, Display.desktop(design()), 0, cache, { done = 1, total = 2 }, WarnSink.quiet()));
         discard once(once(App.Internal.Paint.freshTileCache()));
         Assert.assertEq(expected = (1, 2) :: (0, 1) :: Nil, Ref.get(seen) |> List.map(p -> (p#done, p#total)))
 
@@ -137,7 +137,7 @@ mod TestPreload3d {
     def testFirstFrameKeyEqualsTheCarriedKey(): Unit \ {Assert, IO} =
         let app = App.make(0) |> drawing |> planned;
         let (held, _) = RenderStub.preloadBeforeLoop(cmdOf(app), progress(1, 1) :: Nil, (_, _) -> ());
-        let frameOps = snd(RenderStub.frame(app, Display.desktop(design()), 0, App.Internal.Paint.freshTileCacheWith(held), Scene3d.noPreload(), _ -> ()))
+        let frameOps = snd(RenderStub.frame(app, Display.desktop(design()), 0, App.Internal.Paint.freshTileCacheWith(held), Scene3d.noPreload(), WarnSink.quiet()))
             |> List.filterMap(op -> match op { case RenderStub.RenderOp.Preload(key, _, _) => Some(key) case _ => None });
         Assert.assertEq(expected = (Some("0:k"), "0:k" :: Nil), (fst(held), frameOps))
 

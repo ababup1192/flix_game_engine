@@ -22,7 +22,7 @@ mod TestZStack {
         }
     }
 
-    def ctxWith(warnOnce: String -> Unit): App.ViewCtx =
+    def ctxWith(warnOnce: WarnSink.WarnSink): App.ViewCtx =
         { atlas = { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0,
                     lineGap = 0.0, glyphs = Map.empty() },
           fontOf = _ -> { textureName = "", fontSize = 1.0, textureSize = 1.0, ascent = 0.0, descent = 0.0,
@@ -30,7 +30,7 @@ mod TestZStack {
           visible = { position = { x = 0.0, y = 0.0 }, size = { x = 1.0, y = 1.0 } },
           warnOnce = warnOnce, diagnostics = None, display = Display.desktop({ x = 1.0, y = 1.0 }), preload3d = Scene3d.noPreload(), fixedAlpha = 0.0, physicsAlpha = 0.0 }
 
-    def quiet(): App.ViewCtx = ctxWith(_ -> ())
+    def quiet(): App.ViewCtx = ctxWith(WarnSink.quiet())
 
     /// 名札 tag の箱を z に置く。
     def box(tag: Int32, z: Int32): Render.PlacedItem =
@@ -49,11 +49,13 @@ mod TestZStack {
             |> List.map(entry -> { let (i, placed) = entry; ((Render.zOf(placed#item), i), tagOf(placed)) })
             |> Sort.sortStableBy(fst) |> List.map(snd)
 
-    /// 知らせた文面を集める（compose は純粋なので、テストでだけ効果を隠して覚える）。
+    /// 知らせた文面を集める（同じ文は 1 回。compose は純粋なので、結果を評価し終えてから集めた物を読む）。
     def collecting(f: App.ViewCtx -> a): (a, List[String]) \ IO =
-        let seen = Ref.fresh(Static, Nil);
-        let result = f(ctxWith(line -> unsafe IO { Ref.put(line :: Ref.get(seen), seen) }));
-        (result, List.reverse(Ref.get(seen)))
+        let buffer = Ref.fresh(Static, Nil);
+        readAfter(buffer, f(ctxWith(WarnSink.deduplicating(WarnSink.collecting(buffer)))))
+
+    def readAfter(buffer: Ref[List[String], Static], value: a): (a, List[String]) \ IO =
+        (value, WarnSink.collected(buffer))
 
     /// 後に積んだ子は、前の子の中の z がどれだけ大きくても手前。葉の中は z の順のまま。
     @Test
@@ -130,6 +132,31 @@ mod TestZStack {
                         zs(items) |> Sort.sortStableBy(z -> z));
         Assert.assertEq(expected = 1 :: 3 :: 2 :: Nil, drawOrder(items));
         Assert.assertEq(expected = 2, List.length(warned))
+
+    /// 知らせた文のうち、字 part を含む行の数。
+    def mentions(part: String, lines: List[String]): Int32 =
+        List.length(List.filter(line -> String.contains(substr = part, line), lines))
+
+    /// 同じ層を 2 回渡した知らせが、その層の名前を含めて 1 件出る。
+    @Test
+    def testDuplicateLayerNoticeNamesTheLayer(): Unit \ { Assert, IO } =
+        let again = leaf(box(3, 0) :: Nil);
+        let (_, warned) = collecting(ctx -> SortingLayer.compose(ctx, (Tier.Front, again) :: (Tier.Front, again) :: Nil));
+        Assert.assertEq(expected = 1, mentions("層 Front の 2 本目の木", warned))
+
+    /// 天井を越えた知らせが、その層の名前と天井の z を含めて 1 件出る。
+    @Test
+    def testCeilingNoticeNamesTheLayerAndCeiling(): Unit \ { Assert, IO } =
+        let tree = of(leaf(box(1, 0) :: box(2, 50) :: Nil) :: leaf(box(3, 0) :: Nil) :: Nil);
+        let (_, warned) = collecting(ctx -> SortingLayer.stack(ctx, Tier.Top, tree));
+        Assert.assertEq(expected = 1, mentions("層 Top の z を天井 209", warned))
+
+    /// 奥の層への topLayer の知らせが、送り元と送り先の名前を含めて 1 件出る。
+    @Test
+    def testBackwardSendNoticeNamesBothLayers(): Unit \ { Assert, IO } =
+        let front = of(leaf(box(1, 0) :: Nil) :: topLayer(Tier.Back, leaf(box(2, 0) :: Nil)) :: Nil);
+        let (_, warned) = collecting(ctx -> SortingLayer.stack(ctx, Tier.Front, front));
+        Assert.assertEq(expected = 1, mentions("層 Front から奥の層 Back への topLayer", warned))
 
     // ── pick: 押す物の当たり ──
 

@@ -103,7 +103,7 @@ pub mod App {
     /// `{ display = { sizeClass = Display.SizeClass.Small | ctx#display } | ctx }` で差し替える。preload3d は先に作る集まりの進み具合（前のコマの値。暗転は engine が出すので View は読まなくてよい）。最初のコマと key が替わったコマは 0 / 1・描き出しと pickCtx は Scene3d.noPreload()。fixedAlpha は系の固定刻み（withFixedStep・実時間）の端数 ÷ 刻み、physicsAlpha は物理の刻み（addPhysics2d・遊びの時計）の端数 ÷ 刻み（どちらも 0〜1・無ければ 0・描き出しと pickCtx は 0）で、前の刻みと今の刻みの間をなめらかにつなぐ（主役とカメラは fixedAlpha・物理の体は physicsAlpha で PhysicsWorld2d.interpolatedPoseOf）。
     // WhyNot: 進み具合を Frame に置かない — 描き手の実時間で決まる値で、系が読むと遊んだ記録と再生（済んでいる）で World が食い違う。
     pub type alias ViewCtx = { atlas = FontAtlas, fontOf = String -> FontAtlas, visible = Rect2.Rect2,
-                               warnOnce = String -> Unit, diagnostics = Option[FrameDiagnostics.Diagnostics],
+                               warnOnce = WarnSink.WarnSink, diagnostics = Option[FrameDiagnostics.Diagnostics],
                                display = Display.Display, preload3d = Scene3d.PreloadProgress, fixedAlpha = Float64, physicsAlpha = Float64 }
 
     /// ヘッドレス描き出しから view を呼ぶときの ViewCtx。画面全体が見えている扱いにする。
@@ -113,11 +113,11 @@ pub mod App {
     /// viewCtxOf の複数フォント版。fontOf には実機と同じ名前で引ける関数を渡す
     /// （HeadlessFont.buildAtlas に実機と同じ name を渡して組んだ本を返す関数）。
     /// 名前が実機と食い違うと、描き出した絵だけ別の字になる。
-    /// warnOnce は覚えずに毎回 1 行出す（描き出しで止めたいゲームは `{ warnOnce = 集める口 | ctx }` で差し替える）。
+    /// warnOnce は覚えずに毎回 1 行出す（描き出しで止めたいゲームは `{ warnOnce = WarnSink.collecting(buffer) | ctx }` で差し替える）。
     pub def viewCtxOfFonts(atlas: FontAtlas, fontOf: String -> FontAtlas, design: Vec2.Vec2): ViewCtx =
         { atlas = atlas, fontOf = fontOf,
           visible = { position = { x = 0.0, y = 0.0 }, size = design },
-          warnOnce = Log.warn, diagnostics = None, display = Display.desktop(design), preload3d = Scene3d.noPreload(), fixedAlpha = 0.0, physicsAlpha = 0.0 }
+          warnOnce = WarnSink.printing(), diagnostics = None, display = Display.desktop(design), preload3d = Scene3d.noPreload(), fixedAlpha = 0.0, physicsAlpha = 0.0 }
 
     /// 入力の側（update・テスト）で、押せる物の当たりを出すために View の木を組むときの ViewCtx
     /// （`SortingLayer.pickFrom(点, <ゲーム>の View の layers(App.pickCtx(design), w))`）。字の形を持たないフォントで、
@@ -127,18 +127,7 @@ pub mod App {
                       lineGap = 0.0, glyphs = Map.empty() };
         { atlas = blank, fontOf = _ -> blank,
           visible = { position = { x = 0.0, y = 0.0 }, size = design },
-          warnOnce = _ -> (), diagnostics = None, display = Display.desktop(design), preload3d = Scene3d.noPreload(), fixedAlpha = 0.0, physicsAlpha = 0.0 }
-
-    /// 見た文面を seen に覚え、初めての文面だけ Log.warn する口（ViewCtx#warnOnce の実機の形）。
-    /// View は純粋なので、効果は Log.warn と同じく `unsafe IO` で隠す。
-    pub def warnOnceWith(seen: Ref[Set[String], Static]): String -> Unit =
-        line -> unsafe IO {
-            if (Set.memberOf(line, Ref.get(seen))) ()
-            else {
-                Ref.put(Set.insert(line, Ref.get(seen)), seen);
-                Log.warn(line)
-            }
-        }
+          warnOnce = WarnSink.quiet(), diagnostics = None, display = Display.desktop(design), preload3d = Scene3d.noPreload(), fixedAlpha = 0.0, physicsAlpha = 0.0 }
 
     /// 生成したドット絵アトラス 1 枚ぶんの受け渡し。
     /// texture = 絵を引くときの名前、key = その画素の中身を決める全入力を 1 文字列にまとめた物

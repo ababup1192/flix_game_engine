@@ -10,7 +10,7 @@ use fge::LwjglLayer
 mod ParityMain {
     use fge::{
         App, Color, CpuTiming, FontAtlas, GameEngine, GlReadback, GpuHandle, HeadlessFont, HeadlessRender,
-        LwjglLayer, Platform, Render, RenderTarget, SoftRaster, TextSplit
+        LwjglLayer, Platform, Render, RenderTarget, SoftRaster, TextSplit, WarnSink
     }
 
     import java.io.File
@@ -36,7 +36,7 @@ mod ParityMain {
         // Pass は実機の毎コマと同じ App.Internal.Paint.drawPassPlan で描く（手順を写すと、実機と違う道を突き合わせることになる）。
         let design = { x = Scenes.designW(), y = Scenes.designH() };
         discard List.range(0, sc#repeats) |> List.foldLeft((known, _) ->
-            App.Internal.Paint.drawPassPlan(_ -> (), design, known, planOf(sc)), Set.empty());
+            App.Internal.Paint.drawPassPlan(WarnSink.quiet(), design, known, planOf(sc)), Set.empty());
         match sc#via {
             case Scenes.ShotVia.ViaTarget =>
                 // target へ塗ったコマは presentFrame の対象にならないので、endTarget の前に bind 中の FBO を読める。
@@ -49,7 +49,7 @@ mod ParityMain {
             case Scenes.ShotVia.ViaScreen =>
                 // 画面の絵は swap 後に読めないため、FLIX_GE_FRAME_SHOT（presentFrame の swap 直前のフック）が
                 // debug/gl/frame-<n>.png へ落とす。名前への対応は renameFrames が引き受ける。
-                App.Internal.Paint.submitGpuItems(_ -> (), sc#items, Nil, Nil);
+                App.Internal.Paint.submitGpuItems(WarnSink.quiet(), sc#items, Nil, Nil);
                 Platform.Window.presentFrame()
         }
 

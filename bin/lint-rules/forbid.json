@@ -660,6 +660,20 @@
       "rawLine": true,
       "pattern": "name\\s*=\\s*\"ssao[A-Za-z_]*\"",
       "hint": "SSAO を自分の Spec（PostStack.withCustom）で書かない。PostStack.withAmbientOcclusion は 3 つの描き手が同じ式で描き、環境の光と lightmap の光にだけ掛かる（engine の docs/scene3d.md の「画面の上の技（SSAO）」）"
+    },
+    {
+      "id": "then-with-unit",
+      "suffixes": [".flix"],
+      "skip": ["plans/", "lib/", "build/"],
+      "pattern": "\\b(?:warnThen|warnAllThen|fellBackThen)\\([^()]*(?:\\([^()]*\\)[^()]*)*,\\s*\\(\\)\\s*\\)",
+      "hint": "知らせの口の続きに () を渡さない（続きが Unit だと呼び出しごと消える）。続きに値を渡して使わせる。\\ IO の関数の中なら Log.warn(..); 続き でよい（消えない）"
+    },
+    {
+      "id": "warn-inside-foreach",
+      "suffixes": [".flix"],
+      "skip": ["plans/", "lib/", "build/"],
+      "pattern": "\\b(?:forEach|forEachWithIndex)\\(.*\\b(?:warnThen|warnAllThen|fellBackThen|Log\\.warn|Log\\.fellBack)\\b|\\bfold(?:Left|Right)\\(.*\\b(?:warnThen|warnAllThen|fellBackThen)\\(.*,\\s*\\(\\)\\s*,",
+      "hint": "forEach・初期値 () の fold の中で知らせない（値を使えず、純粋な関数だと呼び出しごと消える）。行を List.map などで集めて warnAllThen(口, 行の列, 続き) へ渡す。\\ IO の関数の中なら Log.warn(..); 続き でよい"
     }
   ],
   "exempt": {
