@@ -119,3 +119,19 @@ effect の型変数（`ef[t]`）には型を当てない。型引数に trait �
 **原因**: `TextDraw.centeredAt` のように描き物を 1 つ返す関数を、`List[Render.PlacedItem]` を返す def の本文や `ZStack.leaf` にそのまま置いた。
 
 **修正**: `TextDraw.centeredAt({ … }) :: Nil` のように 1 要素のリストで包む。返す型は `bin/fge refactor show <Mod.名前>` で先に見る。
+
+### 14. 標準ライブラリに無い名前（E2136）
+
+**症状**: `Undefined name 'Option.isSome'`・`'Option.orElse'`・`'Float64.sqrt'`・`'Float64.sin'` など
+
+**原因**: 他の言語の名前で書いた。Flix の Option に isSome・orElse は無く、Float64 に数学の関数は無い。
+
+**修正**: `Option.nonEmpty`・`Option.isEmpty`・`Option.getWithDefault`。数学は engine の `Num`（`use fge::{Num}`。`Num.sqrt`・`Num.sin`・`Num.pi()`）。engine の名前は `bin/fge api <名前>` で有無を先に引く。
+
+### 15. Java 呼び出しの型が決まらない（JvmToType）
+
+**症状**: `Unable to unify the types: 't0' and 'JvmToType(j0)'`
+
+**原因**: Java のメソッドを連鎖で呼んだ（`a.b().c()`）・Java へ渡す関数値の引数の型が決まらない。
+
+**修正**: 連鎖を 1 文ずつ `let` に分ける。Java へ渡す関数値は引数の型を書いて包む（`i -> argbAt(gl, i)`）。

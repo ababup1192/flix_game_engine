@@ -22,8 +22,8 @@
       "tip": "Flix に Math はない（Java の Math.* は書けない）。engine の Num を使う: Num.sqrt・Num.sin・Num.cos・Num.asin・Num.log・Num.atan2(y, x)・Num.pi()。JVM と wasm で同じビットが要る物理の中は PortableMath"
     },
     {
-      "key": "Undefined name 'Float64.atan2'",
-      "tip": "標準ライブラリに Float64.atan2 はない。engine の Num.atan2(y, x)（y が先）を使う"
+      "key": "Undefined name 'Float64.",
+      "tip": "標準ライブラリの Float64 に sqrt・sin・cos・pi・log・atan2 は無い。engine の Num を使う（use fge::{Num}）: Num.sqrt・Num.sin・Num.cos・Num.log・Num.atan2(y, x)・Num.pi()"
     },
     {
       "key": "Undefined name 'Array.fill'",
@@ -38,8 +38,12 @@
       "tip": "Int32.clamp は書けない。Int32 は Num.clampInt(lo, hi, x)・Float64 は Num.clamp(lo, hi, x)（engine の Num）"
     },
     {
+      "key": "Undefined name 'Option.",
+      "tip": "標準の Option に isSome・orElse は無い。Option.nonEmpty・Option.isEmpty・Option.getWithDefault(既定, o) を使う"
+    },
+    {
       "key": "E2136",
-      "tip": "engine の名前なら bin/fge engine-uses で mod ごとに use を足す。1 case の enum で包んだ Doc は PuzzleDoc.Doc.Doc({..}) と 2 段"
+      "tip": "標準ライブラリに無い名前を呼んでいる事が多い（engine なら bin/fge api <名前> で有無を引く）。engine の名前なら bin/fge engine-uses で mod ごとに use を足す。1 case の enum で包んだ Doc は PuzzleDoc.Doc.Doc({..}) と 2 段"
     },
     {
       "key": "E6795",
@@ -58,8 +62,12 @@
       "tip": "effect の型変数に型を当てられない (ef[t] は不可)。宣言した effect の名前で書く"
     },
     {
+      "key": "JvmToType",
+      "tip": "Java 呼び出しの型が決まっていない。連鎖の呼び出し（a.b().c()）を 1 文ずつ let に分け、Java へ渡す関数値は引数の型を書いて包む（i -> f(gl, i)）"
+    },
+    {
       "key": "E6794",
-      "tip": "包んだ Doc と record の取り違えの疑い。Doc を返す関数の戻り値に直接 # で読んでいないか (rec(..)#欄)・既定値の上書きは Doc.Doc({ x = v | rec(defaults()) })"
+      "tip": "Doc を使う所なら、包んだ Doc と record の取り違えの疑い。Doc を返す関数の戻り値に直接 # で読んでいないか (rec(..)#欄)・既定値の上書きは Doc.Doc({ x = v | rec(defaults()) })。それ以外は 2 つの型の差を見る"
     },
     {
       "key": "E6217",
@@ -80,6 +88,14 @@
     {
       "key": "Expected Float32",
       "tip": "Float32 は GL / OpenAL / STB の境界の内側だけ。engine の pub 面へ渡す値は Float64 のままでよい"
+    },
+    {
+      "key": "Missing label",
+      "tip": "record の欄が足りない。受け手の型を bin/fge refactor show <Mod.名前> で見て、欄をそろえる"
+    },
+    {
+      "key": "Extra label",
+      "tip": "record に受け手に無い欄がある。受け手の型を bin/fge refactor show <Mod.名前> で見て、欄をそろえる"
     },
     {
       "key": "Unable to unify",
