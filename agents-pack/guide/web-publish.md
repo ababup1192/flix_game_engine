@@ -3,28 +3,31 @@ summary: ブラウザ版の公開（書き出し・GitHub Pages・起動の速�
 keywords: export-web, gh-pages, wasm, 4G, 後回し, web-check, ホーム画面
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
+詳しくは engine の `docs/web-export.md`（後回しと起動の画面は `docs/startup.md`）。行の「」はその節の名前。
+
 | やりたいこと | 使う道具 |
 |---|---|
-| ブラウザ版に入れるフォントアトラスを前もって生成する・台詞や Doc の字がフォントに無い（ブラウザで字が出ない）のを書き出しの前に止める | `bin/fge font-bake <ゲーム> <出力>`（無い字は出所を出して止まる。字を手で数えない・engine の `docs/web-export.md` の「フォントアトラスを前もって作る」） |
-| ブラウザ版の書き出しを小さくする（絵・音・字のアトラス） | `bin/fge export-web` が WebP・Opus に替える。強さは project.json の `web.compress`（engine の `docs/web-export.md` の「書き出しを小さくする」） |
-| ブラウザ版でドット絵・字・UI・法線マップが lossy にされて崩れないか心配・写真寄りの絵が既定で lossy になった | `bin/fge export-web` は写真寄りの png（48 KB 以上・1,024 色超）だけを既定で lossy にし、表に枚数と色数の少なかった絵の名前を出す。見比べは `bin/fge web-image-diff <ゲーム>`・崩したくない物だけ `web.compress.losslessImages: [{glob, why}]`（assets/** のような全部に当たる glob で既定を外さない・engine の `docs/web-export.md` の「写真寄りの絵は既定で lossy」） |
-| ブラウザ版が外の回線（4G）で遊べるまで何秒かかるか見る・減らす | `bin/fge export-web` の終わりの表の「起動まで」と「遊べるまで（すぐ押した時・4G）」の行（予算は `web.startupBudget`・既定 16 秒）。減らすのは、タイトルより後の素材を `web.deferred`・`web.deferredFonts` へ回すのが先（後回しのフォントを取る位置は列の `"font:<名前>"` の行・engine の `docs/web-export.md` の「遊べるまでの量を見る」） |
-| ブラウザ版を GitHub Pages（gh-pages の枝）のサブフォルダに出す | `make web-pages-stage DEST=<サブフォルダ>`（書き出し直し → 音のファイル・sounds・deferred が残れば止める（配ってよい音だけなら `AUDIO=ok`）→ `bin/fge web-check` で公開前の門 → gh-pages の worktree に置いてコミット → サブフォルダの道で開けるか。push は人が最後の 1 行を打つ。手で gh-pages の worktree を作って写さない・engine の `docs/web-export.md` の「GitHub Pages に出す」） |
-| ブラウザ版の書き出しが「遊べるまで（すぐ押した時・4G）が予算を超えた」で止まった・とりあえず公開したい | 出た「次に打つ手」（`--apply-deferred` など）を試し、それでも要るなら `web.startupBudget` に `seconds` と `why`（公開される）。公開の前は `bin/fge web-check`（`--draft` の束と予算を超えた束を拒む）。`--draft`・`startupBudget` を消す・`wasmBrotli: false`・`--no-browser-check` は逃げ道にならない（engine の `docs/web-export.md` の「起動の予算」） |
-| ブラウザ版の 1 コマの CPU が重くなったら公開の前に止める（跳ぶ間などの入力のある所も） | project.json の `web.frameBudget`（書いたゲームだけ測る・`ratio` = engine の基準の頁の何倍まで・4 を超えるなら `why`・`scenes`・キーの列 `inputs`）を書き、リリースの前に `bin/fge web-check <書き出したフォルダ> --browser` が基準と 3 組交互に測って比の中央値で止める（pre-commit では測らない）。ms で予算を書かない（機械の混み具合で倍に揺れる・engine の `docs/web-export.md` の「1 コマの CPU の予算」） |
-| 書き出したフォルダを手で gh-pages の根・site/・別のリポ（LP など）の play/ に写して公開する | 写す前に `bin/fge web-check <書き出したフォルダ>`（束だけから遊べるまでの予算・sums.json との食い違い・パスを計算し直す。fge の hook の無いリポや gh-pages の worktree は pre-commit で守れない・engine の `docs/web-export.md` の「手で置く時」） |
-| Chrome の無い機械で書き出した束（4G の確かめが ★ で飛んだ）を測り直す | Chrome のある機械で `bin/fge web-check <書き出したフォルダ> --browser`（engine の `docs/web-export.md` の「手で置く時」） |
-| 書き出した後に束のファイルを替えたら web-check が `sums.json` と合わないと言う | 束を手で直さず書き出し直す。写す先のリポで改行を CRLF にしない（`.gitattributes` に `* -text`・engine の `docs/web-export.md` の「手で置く時」） |
-| ブラウザ版でシナリオを開発者ツールから読まれにくくする | project.json の `web.embed: [glob]`（wasm へ埋め込む）・`web.omit: [glob]`（配らない）（wasm を解析する人には読める・engine の `docs/web-export.md` の「シナリオを開発者ツールから読まれにくくする」） |
-| ブラウザ版で、ゲームが動く時に読む `*.schema.json`・制作の元ファイル（.blend・.psd・.aseprite など）が書き出しに入らない | `bin/fge export-web` は既定で配らない（表の `外した` の行）。読む物だけ project.json の `web.keep: [glob]` で戻す（engine の `docs/web-export.md` の「動く時に読まない形は配らない」） |
-| ブラウザ版の書き出しが「作業フォルダかホームのパスが残った」で止まった | 「次:」の行に従う（.flix の位置なら engine の置き換えの漏れなので報告・それ以外はゲームのコードか素材に書いた絶対パスを相対の道に直す。出るのは件数と場所だけ・残った字は `--show-leaks` で手元の画面にだけ出す・ログに字を貼らない。engine の `docs/web-export.md` の「作業フォルダとホームのパスを wasm に残さない」） |
-| ブラウザ版の「押して始める」までに取る量を減らす（重い背景・BGM・効果音を後から取る） | project.json の `web.deferred: [glob]`。届く前の絵を描くコマは engine が出さずに待つので、待ちを手で書かない（タイトルの背景は後回しにしない・engine の `docs/startup.md` の「ブラウザで素材を後から取る」） |
-| ブラウザ版で後回しにした素材を届く前に使った時の扱いを替える（待たずに描かずに進む・効果音も待つ・押した時に一緒に待つ組） | 後回しの素材は登録するだけで engine が待つ（絵は待つ・フォントは先頭のフォントで出す・一発の音は鳴らさず進む・ループの音は待たない）。替えるのは project.json の `web.deferredPolicy: [{ "match", "onMissing": "wait|placeholder|skip", "group" }]`。押した後のロゴは `web.splash`。4G の届き方で確かめるのは頁の `?fge=4g` と書き出しの表の「押してから動くまで」（engine の `docs/startup.md` の「届く前に使ったコマを engine が出さない」） |
-| ブラウザ版で、押してから最初のコマまでが長い・押す前に起動の仕事（Doc・絵・先作り）を済ませたい | 何もしなくてよい。engine の頁は「タッチして開始」が出た時点で main を呼び、ループの入口で押されるまで待つので、ループの前の仕事は押すまでの間に済む（ゲームのコードは変えない）。前の順で開く・逃げ道は頁の `?fge=tapfirst`。縦の design（`web.portraitDesign`）・撮る頁・`deferred:all` の頁はもともと前の順（engine の `docs/web-export.md` の「押す前に起動の仕事を始める」） |
-| ブラウザ版で、押してすぐ地図・メニュー・次の部屋へ進むと前の場面のまま長く止まる・書き出しが「4G で押してから 10 秒より後に届く」と出た | 届く前に使うと engine が待つ後回しの物（絵・`onMissing: wait`・group を付けたフォント）が遅く届いている。直す手は 3 つ: (1) 早く使う物（メニューの絵など）を `web.deferred` の頭へ並べ替える (2) 描かずに進んでよい絵は `web.deferredPolicy` の行で `onMissing: "placeholder"`（`why` も要る） (3) 使う場面がもっと後なら当たる `deferredPolicy` の行に `why` を書いて許す（今は ★ の知らせで止まらない。ゲームに待ちを手で書かない・engine の `docs/web-export.md` の「遅く届く待つ物」） |
-| ブラウザ版で、どの素材を後回しにしてよいか分からない・後回しの列を手で作りたくない | `bin/fge export-web` の終わりの「後回しの候補」（最後のブラウザの確かめでタイトルの 120 コマに使わなかった起動の素材を大きい順に、貼れる `"deferred"`・`"deferredFonts"` と貼った時の 4G の秒つきで出す）。そのまま足すなら `bin/fge export-web . --apply-deferred`（project.json の列の後ろへ足すだけ・書き出し直すと効く）。押した時だけ鳴る音とタイトル直後の場面の物も候補に出るので、外すかゲームが `downloads#missing()` で待つ。ソースを grep して素材の名前を拾い集めない（engine の `docs/web-export.md` の「後回しの候補を出す」） |
-| ブラウザ版の「押して始める」の画面の文言を替える（日本語の「タッチして開始」など） | project.json の `web.startPrompt`（既定 `"Tap to start"`）。押す前の画面はデスクトップの起動画面（ロゴ・題字・ゲージ・英語の一行）と同じ絵を頁が描き、満ちたら文言と指のアイコンを出す（後回しの素材の進み具合はゲージの下の細い線）。頁の HTML や fge-web.js を書き替えない（engine の `docs/startup.md`） |
-| ブラウザ版の 2 回目からの起動を速くする・古い版が出ると言われた（GitHub Pages の `max-age` の 10 分を過ぎた起動） | 書き出しの頁が自分で Service Worker（`sw.js`）を登録する。止めるのは project.json の `web.serviceWorker: false`・利用者の側で抜け出すのは頁の URL に `?sw=0`。頁の js や自前の Service Worker を書かない（engine の `docs/web-export.md` の「起動の始まりと 2 回目からの起動」） |
-| ブラウザ版をスマホの「ホーム画面に追加」でアドレスバーの無い全画面のアプリとして開きたい・ホーム画面のアイコンを替えたい | 書き出しが `manifest.webmanifest`・アイコン（180・192・512px）・head の meta を置く（ゲームの側で直す所は無い）。アイコンは project.json の `web.appIcon`（PNG・無ければ engine のロゴ）・名前は `title`・向きは `web.orientation`。manifest や meta を手で書き足さない（engine の `docs/web-export.md` の「ホーム画面に追加して全画面で開く」） |
-| 同じ Wi-Fi のスマホの実機で fps・1 コマの CPU・誤りを見る・実機に場面と操作を指定して測らせる（スクショと説明を頼まない） | `bin/fge export-web . --telemetry`（測る版。出力 `build/web-telemetry`・出す版には付けない・draft の印）→ `bin/fge web-serve build/web-telemetry --lan [--tls]`（鍵入りの URL と QR・記録は `<フォルダ>.telemetry.jsonl`）→ 命令は `bin/fge web-serve push --wait 30 '{"op":"rd","raw":"GET /state"}'`・`{"op":"keys","steps":[{"s":3,"code":"ArrowUp"}],"measure":8}`・`{"op":"measure","seconds":8}`・`{"op":"reload","query":"?…"}`（頁が複数なら `--sid`）。流れは `web-serve tail --k sample`。WebGPU の実機は `--tls`（engine の `docs/live-device.md`） |
-| ブラウザ（WebGPU・WebGL2）で描いた canvas の画素を PNG に撮る | `bin/fge web-capture <URL> <出力.png> [--wait 秒] [--size WxH] [--dir <書き出したフォルダ>] [--dev <語,…>]`（頁が `window.fgeCaptureReady` と `fgeCapture()` を出す・`export-web` の頁は `--dev capture:<n>`（WebGL2 は `--dev capture:<n>,webgl2`・URL に旗を付けない・自前の CDP は頁より先に `window.fgeDev`）で dt を固定した n コマ目を撮らせる・engine の `docs/web-capture.md`） |
+| ブラウザで字が出ない・フォントアトラスを先に作る | `bin/fge font-bake <ゲーム> <出力>`（字を手で数えない） |
+| 書き出しを小さくする | `bin/fge export-web` が WebP・Opus に替える・強さは `web.compress` |
+| ドット絵・字・法線マップが lossy で崩れないか | 既定で lossy は写真寄りの png（48 KB 以上・1,024 色超）だけ・見比べは `bin/fge web-image-diff <ゲーム>`・外すのは `web.compress.losslessImages: [{glob, why}]`（assets/** のような全部に当たる glob で既定を外さない） |
+| 外の回線（4G）で遊べるまでの秒を見る・減らす | `bin/fge export-web` の表の「遊べるまで（すぐ押した時・4G）」（予算 `web.startupBudget`・既定 16 秒）・減らすのはタイトルより後の素材を `web.deferred`・`web.deferredFonts` へ（フォントを取る位置は列の `"font:<名前>"`・「遊べるまでの量を見る」） |
+| GitHub Pages（gh-pages の枝）のサブフォルダに出す | `make web-pages-stage DEST=<サブフォルダ>`（中で `bin/fge web-check` も流す・配ってよい音だけなら `AUDIO=ok`・push は人が最後の 1 行を打つ・手で gh-pages の worktree を作って写さない・「GitHub Pages に出す」） |
+| 書き出しが「遊べるまでが予算を超えた」で止まった | 出た「次に打つ手」（`--apply-deferred` など）・それでも要るなら `web.startupBudget` に `seconds` と `why`・公開の前は `bin/fge web-check`（`--draft`・`startupBudget` を消す・`wasmBrotli: false`・`--no-browser-check` は逃げ道にならない） |
+| 1 コマの CPU が重くなったら公開の前に止める | project.json の `web.frameBudget`（`ratio`・4 超は `why`・`scenes`・`inputs`）→ リリース前に `bin/fge web-check <書き出したフォルダ> --browser`（ms で予算を書かない・「1 コマの CPU の予算」） |
+| 書き出したフォルダを手で gh-pages の根・site/・別のリポに写す | 写す前に `bin/fge web-check <書き出したフォルダ>`（hook の無いリポは pre-commit で守れない・「手で置く時」） |
+| 4G の確かめが ★ で飛んだ | Chrome のある機械で `bin/fge web-check <書き出したフォルダ> --browser` |
+| web-check が `sums.json` と合わない | 束を手で直さず書き出し直す・CRLF にしない（`.gitattributes` に `* -text`） |
+| シナリオを開発者ツールで読まれにくくする | `web.embed: [glob]`（wasm へ）・`web.omit: [glob]`（配らない） |
+| 動く時に読む `*.schema.json` が書き出しに入らない | `web.keep: [glob]` で戻す |
+| 「作業フォルダかホームのパスが残った」で止まった | 「次:」の行に従う・字は `--show-leaks`（ログに字を貼らない） |
+| 「押して始める」までに取る量を減らす（重い背景・BGM） | `web.deferred: [glob]`（待ちを手で書かない・タイトルの背景は後回しにしない・`docs/startup.md`「ブラウザで素材を後から取る」） |
+| 後回しの素材を届く前に使った時の扱いを替える | `web.deferredPolicy: [{ "match", "onMissing": "wait\|placeholder\|skip", "group" }]`・押した後のロゴは `web.splash`・4G で確かめるのは `?fge=4g` |
+| 押してから最初のコマまでが長い | 何もしなくてよい（コードは変えない）・前の順は `?fge=tapfirst` |
+| 「4G で押してから 10 秒より後に届く」・押すと前の場面で止まる | 早く使う物を `web.deferred` の頭へ・描かずに進む絵は `deferredPolicy` で `onMissing: "placeholder"`（`why`）・後で使うなら `why` で許す（待ちを手で書かない・「遅く届く待つ物」） |
+| どの素材を後回しにしてよいか分からない | `bin/fge export-web` の終わりの「後回しの候補」・足すなら `bin/fge export-web . --apply-deferred`（押した時だけ鳴る音は外すか `downloads#missing()` で待つ・grep で素材の名前を集めない） |
+| 「押して始める」「タッチして開始」の文言を替える | `web.startPrompt`（頁の HTML や fge-web.js を書き替えない） |
+| 2 回目からの起動を速くする・古い版が出る | 頁が Service Worker（`sw.js`）を登録する・止めるのは `web.serviceWorker: false`・利用者は `?sw=0`（自前の Service Worker を書かない） |
+| 「ホーム画面に追加」で全画面のアプリとして開く・アイコン | 書き出しが manifest とアイコンを置く・アイコンは `web.appIcon`・名前は `title`・向きは `web.orientation`（manifest や meta を手で書き足さない） |
+| 同じ Wi-Fi のスマホの実機で fps・CPU・誤りを見る | `bin/fge export-web . --telemetry` → `bin/fge web-serve build/web-telemetry --lan [--tls]`（WebGPU は `--tls`・出す版に付けない・engine の `docs/live-device.md`） |
+| 実機に場面と操作を指定して測らせる（スクショを頼まない） | `bin/fge web-serve push --wait 30 '{"op":"rd","raw":"GET /state"}'`・`{"op":"keys","steps":[{"s":3,"code":"ArrowUp"}],"measure":8}`・`{"op":"measure","seconds":8}`・`{"op":"reload","query":"?…"}`（`--sid`）・流れは `web-serve tail --k sample` |
+| ブラウザで描いた canvas の画素を PNG に撮る | `bin/fge web-capture <URL> <出力.png> [--wait 秒] [--size WxH] [--dir <書き出したフォルダ>] [--dev <語,…>]`・n コマ目は `--dev capture:<n>`（WebGL2 は `--dev capture:<n>,webgl2`・URL に旗を付けない・engine の `docs/web-capture.md`） |
