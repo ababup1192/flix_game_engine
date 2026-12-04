@@ -342,8 +342,8 @@ mod Render3d.ShadowMaps {
         if (n < cacheMissHintFrames() or Ref.get(warned)) ()
         else {
             Ref.put(true, warned);
-            Log.warn("scene3d: 影の地図の staticGroup の控えを ${Int32.toString(n)} コマ続けて描き直している（@shadow-cache-miss-hint）— 太陽の向きや点光源の位置を毎コマ変えると"
-                + "影の地図を持ち越せない。日の動きは数秒おきに段で動かす（engine の docs/scene3d.md の「動かない物をまとめる（staticGroup）」）")
+            Log.warn("scene3d: 影の地図の staticGroup の控えを ${Int32.toString(n)} コマ続けて描き直している（@shadow-cache-miss-hint）— 点光源の位置を毎コマ変えたり、カメラの動きで光の行列が毎コマ替わったりすると"
+                + "影の地図を持ち越せない。太陽の向きはそのまま毎コマ渡してよい（engine が 0.25° ごとにしか描き直さない）。点光源は動かさない・カメラは snapCells で格子に載せる（engine の docs/scene3d.md の「動かない物をまとめる（staticGroup）」）")
         }
 
     /// noteCacheMisses が知らせるまでに続くコマの数（60 fps で約 2 秒）。
