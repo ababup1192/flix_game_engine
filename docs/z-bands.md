@@ -48,6 +48,7 @@ ZStack.mapItems(Render.scaledAllAround(1.0 + bump, center), tree)
 - **1 部品 = 1 葉から始める。** 葉を割るのは「前の葉の最大 z < 次の葉の最小 z」を確かめてから。
   同じ z だった物を割ると、描画部の種類順（tiles → sprites → polygons → static → surfaces）が積んだ順に変わる。
   **同じ z の中は tiles → sprites → polygons → statics → surfaces → scenes の順に描く**（scenes = 3D の場面 `Render.scene3d`）。
+  MultiMesh2d の群れ（`Render.multiMesh2d`）は z を 1 つだけ持ち、同じ z の中では同じ所に `Sprite` を並べた時と同じ前後になる。人と足元順で入り組む物は群れにせず `Sprite` のままにする（置き方は [performance.md](performance.md) の「2D で同じ絵が多い時の置き方」）。
   **ShaderDoc の面（surfaces）と 3D の場面（scenes）は同じ z の中で必ず一番手前**になる（並べた順は効かない）。面や場面の上にドット絵や字を
   重ねるなら、その物の z を面より大きくする。面か場面の後ろに同じ z の物を並べた時と、面と場面を同じ z に並べた時は、App が z ごとに 1 度
   `[render] z=…: ShaderDoc の面か 3D の場面の後ろに同じ z の描き物がある` と知らせる（判定は `Render.surfaceZShared`。描き出しのテストからも呼べる）。
