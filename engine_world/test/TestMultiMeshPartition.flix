@@ -203,6 +203,14 @@ mod TestMultiMeshPartition {
         discard submit(warn, items);
         Assert.assertEq(expected = (2, 1), { let texts = Ref.get(seen); (List.length(texts), Set.size(List.toSet(texts))) })
 
+    /// 実機の warnOnce と同じ純粋な型（`unsafe IO` で隠した記録）を渡しても、落ちた群れの知らせが出る（値を使わない呼び出しは消えうる）。
+    @Test
+    def testFallenGroupWarnsThroughAPureTypedWarnOnce(): Unit \ Assert + IO =
+        let seen = Ref.fresh(Static, Nil);
+        let warn = text -> unsafe IO { Ref.put(text :: Ref.get(seen), seen) };
+        discard trace(() -> App.Internal.Paint.submitGpuItems(warn, single("fish", 1) :: spriteAt("hero", 1) :: Nil, Nil, Nil));
+        Assert.assertEq(expected = 1, List.length(Ref.get(seen)))
+
     /// 速い道に乗った群れは何も知らせない。
     @Test
     def testFastGroupWarnsNothing(): Unit \ Assert + IO =
