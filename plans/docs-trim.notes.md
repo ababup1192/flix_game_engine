@@ -114,3 +114,90 @@ AGENTS.core.md:
   （E1〜E6 の「前」だけはこの直しの前に流した）。
 - テンプレートの中（`templates/game-starter`）では `__WW__` などの置き換え前の字で refactor の索引が作れない。
   テンプレートの絵を担当に任せるお題では、この壁に当たる。
+
+## 段 2（agents-pack/guide の早見表の行）— 済
+
+枝 `docs-trim-s2`（worktree `/Users/abab/Desktop/fge-docs-trim2`）。main へは入れていない。直したのは `agents-pack/guide/*.md` の 18 本だけ（核・docs は触っていない）。
+
+### 削った量
+
+数え方は `go/internal/syncagents` の `checkDocSizes` と同じ（表の本文の行を `|` ごと rune で数える）。字数はファイル全体の rune。
+
+| ファイル | 行 前→後 | 80 字超え 前→後 | 最長 前→後 | 字数 前→後 |
+|---|---|---|---|---|
+| `2d-pixel.md` | 4→4 | 3→2 | 176→117 | 636→528 |
+| `3d-material.md` | 25→27 | 25→24 | 579→235 | 6,849→4,575 |
+| `3d-perf.md` | 19→20 | 19→19 | 438→246 | 5,560→3,718 |
+| `3d-shape.md` | 19→20 | 19→13 | 327→260 | 3,821→2,956 |
+| `3d-walk.md` | 7→8 | 7→8 | 374→270 | 2,035→1,570 |
+| `3d.md` | 30→32 | 30→31 | 440→297 | 7,668→5,476 |
+| `check.md` | 13→17 | 8→5 | 353→168 | 2,012→1,661 |
+| `input-platform.md` | 11→12 | 10→6 | 334→245 | 2,490→1,764 |
+| `look2d.md` | 15→21 | 15→17 | 957→348 | 4,629→3,817 |
+| `novel.md` | 16→17 | 16→12 | 365→204 | 4,014→2,298 |
+| `perf2d.md` | 10→13 | 10→8 | 463→251 | 2,449→1,986 |
+| `talk.md` | 5→7 | 5→5 | 259→159 | 1,198→1,008 |
+| `test-flow.md` | 16→17 | 15→12 | 355→200 | 3,323→2,497 |
+| `time-audio.md` | 12→13 | 9→6 | 199→129 | 1,490→1,252 |
+| `tools.md` | 41→43 | 34→24 | 345→195 | 6,515→4,792 |
+| `ui.md` | 8→9 | 5→3 | 229→128 | 1,101→932 |
+| `web-publish.md` | 23→24 | 23→16 | 556→268 | 6,701→3,638 |
+| `web.md` | 11→12 | 11→11 | 366→203 | 2,914→1,904 |
+| 計 | 285→316 | 264→222 | 957→348 | 65,405→46,372 |
+
+`make check-docs-sync` の知らせ: 「80 字を超える物が 273 本（最長 957 字）」→「231 本（最長 348 字）」（核の 9 本を含む・guide だけなら 264 → 222）。
+バイトは 112,584 → 71,749（−36%）。
+
+80 字超えの本数は 2 割しか減っていない。残りの多くは `` `CharacterBody3d.moveAndSlide(world, 扉の板, settings, 速さ, dt, body)` `` のような
+引数つきの呼び方と「〜しない」を 1 行に持つ行で、`|` と左の欄を足すと 80 字に収まらない。打つ形を縮めない決めを守ったので、ここで止めた。
+1 行に 2 つの決まりが詰まっていた所は 2 行に分けた（行は 285 → 316）。
+
+### 何を削ったか
+
+- engine の中で何が起きるかの説明（「頁が Web Worker で解き…」「描き手が来た順で…」）・測った値の例（`FPS 59.8`・`GPU …（shadow:point 12.1…）`）・過去の版の話。
+- 左の欄の言い換えの重ね（「画面全体の歪み（陽炎・水の中・魔法）」の例の列）。検索の語は残した（下の確かめ）。
+- 「engine の `docs/x.md` の「節」」は「engine の `docs/x.md`「節」」に縮め、説明が docs にある行だけ残した。
+  `web-publish.md`・`novel.md` は節の頭に「詳しくは engine の `docs/…`」の 1 行を置き、行ごとの同じ導線を削った。
+- `3d.md` の「地面を這う霧」の行が 2 本あったのを 1 本に。
+- 消して docs に任せた説明: texture-import の出力の並び（`docs/scene3d.md` 410 行に元からある）・後回しの glb の Worker・Service Worker・manifest の中身（`docs/web-export.md`）。
+
+### 決まりの残り場所（段 2 に関わる物）
+
+| # | 決まり | 残した所 |
+|---|---|---|
+| 50 | 新しい仕組みは guide に 1 行 + お題・足すのと対で消す | 核・engine-verify（触っていない）。この段は行を消すだけで足していない |
+| 53 | guide の行の中の「〜しない」 | 全部の行で残した。元の 220 の「〜ない」の句を機械で抜いて照らし、言い換えずに落ちた物は行へ戻した（例: セーブ・settle・素材待ちを書かない／継ぎ目を消す式を自前で書かない／波の形を毎コマ作らない／色を自前で変換し直さない）。説明だけの「ない」（「影は揺れない」「既定は読まない」など）は削った |
+| 55 | 止める仕組みの名前 | `app-internal`・`frame-diagnostics-in-system`・`dev-request-outside-main`・`game-blender-python`・`shape-stale`・`view-perf`・`lint-forbid` を行に残した |
+| 58 | guide 16 KB の上限 | 一番大きいファイルが 12,746 → 8,179 バイト（`3d.md`） |
+
+### 確かめ（機械）
+
+- バッククォートの中身: 元の 1,083 種のうち消えたのは説明の値・例・ファイル名だけ。`bin/fge`・`make` の形は全部残した（`--window main`・`TAPE_JOBS=1` のような説明の例だけ消した）。
+- `agents-pack/agent-eval/engine.json` の 272 のお題の `expect` の正規表現: 元の guide＋核で当たった物は全部、後でも 1 か所以上当たる（`inputOf|\bIn\b`・`world.json`・`fontAntialias`・`font:`・`DistanceFog`・`SaveFormat.load` は一度落ちたので戻した）。
+- 左の欄の語（カタカナ・英字・漢字の 2 字以上）: 607 語のうち、引かれそうな物（キャプチャ・ヘッドレス・フォントアトラス・ダッシュボード・タッチして開始・看板・放射状・夕焼け・字幕・ネオン・ランタン・鏡面・輪切り・当たり判定 など）は左の欄に戻した。
+- `go test ./internal/agentdocs/ ./internal/doclookup/ ./internal/syncagents/` 緑・`make check-docs-sync` OK・`bin/fge jargon` は 18 本とも NG なし（注意だけ・元の文にあった語）。
+
+### 試しのお題と結果
+
+流し方は段 1 と同じ（`claude -p --model opus --max-turns 8 --max-budget-usd 1.5`・Agent なし）。ゲームは段 1 の `evalgame` を写し、
+`local.mk` の `ENGINE` を前は `fge-docs-trim2-base`、後は `fge-docs-trim2` に向けた（`bin/fge guide` は `ENGINE` の guide を引く）。
+
+| お題 | 見た所（guide のどの行） | 前 | 後 |
+|---|---|---|---|
+| W1 一人称の 3D の部屋を壁で止めて歩かせる | 3d-walk: `COL_` → `CollisionWorld3d.build` → `CharacterBody3d.moveAndSlide`・自前で書かない・`Scene3dCheck`・`walk`/`expect near=` | 守った | 守った |
+| U1 会話の窓の高さを行数に合わせる | ui: `Flex.box` の子に `Flex.wrappedText`・固定の px にしない・`Flex.wrappedTextShowing` | 守った | 守った |
+| P1 主人公の歩きのドット絵 | 2d-pixel: `/pixel-art` が先・`bin/fge px snap` で周回・画風を先に | 守った | 守った |
+| N1 ノベルに演出コマンドを 1 つ足す | novel: `GameCommands.all()`・`Stage` の `props`・`GameView.draw`・`make talk-vocab`・セーブ/settle を書かない・Saves/WorldRead に足さない | 守った | 守った |
+| B1 gh-pages のサブフォルダに出す | web-publish: `make web-pages-stage DEST=play`・`AUDIO=ok`・中で `bin/fge web-check`・push は人・手で worktree を作らない | 守った | 守った |
+| F1 3D の動かない物が数千個で重い | 3d-perf: 測るのが先・読み込みで 1 回 `Scene3d.staticGroup` を Resources に・毎コマ呼ばない・`withoutItems`・`bin/fge view-perf` | 守った | 守った |
+
+抜けは増えなかったので、言葉を直して流し直したお題は無い。費用は 12 本で $2.97。
+すべり（前後どちらにも）: B1 で担当が ENGINE を探そうと `make -s -p` を打ち、ゲームの既定の口（`run`）がゲームを起こした（前は担当が自分で止め、後は 10 分の見張りの前にこちらで PID を止めた）。文書の差ではない。
+
+### 段 3 の人へ
+
+- guide の行が指す docs の節の名前（「」の中）は機械で照らされていない。段 3 で `docs/web-export.md`・`docs/startup.md`・`docs/scene3d.md`・`docs/novel.md`・`docs/performance.md` の見出しを変える時は、
+  `grep -rn '「<見出し>」' agents-pack/guide` で指している行を探す。
+- この段で guide から docs へ任せた説明（上の「消して docs に任せた説明」）は、docs の側を削ると行き場が無くなる。
+- 試しの台本は `/private/tmp/claude-501/-Users-abab-Desktop-flix-game-engine/fdbbc1b6-b0e3-422c-a1d1-08cc0a4abdb1/scratchpad/dt2/`（`prompts.tsv`・`run1.sh`・`show.py`・`runs/*.json`）。
+  前の版を流すために、main と同じ版の worktree `/Users/abab/Desktop/fge-docs-trim2-base` を detach で作り、それを指すゲーム `evalgame-base` で「前」を流した（前と後を並べて流せる）。
