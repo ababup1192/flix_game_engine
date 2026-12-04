@@ -36,3 +36,8 @@
 - test-engine 1703 緑・test-render_gl 1253 緑（Dawn は実機で動き SKIP 0。testPackKeepsDitherOpacityAtOne も緑）。lint f32・forbid は OK。api-digest は差分なし。
 - jar は main の a71dd272d9ce から 74a38999ac15 へ変わった（A1 の merge で pin 済み・gl-jar-pin をもう一度流しても差なし）。gl-jar-publish は未実行（push と一緒に人の承認待ち）。
 - 計画とずれ: check-api-index は make の口でなく、precommit の check-docs-sync の中（緑）。影の面の持ち越し（相談 3）は段 B で直す。
+
+## 段 B の B6 の終わり（12-04）
+- 影の面の鍵から印の行を外した: Upload.numberInstances が withContentKeys の答えを Simulations.withoutKeysOver(reserved, …) に通す。ShadowMaps は触っていない。
+- TestSimulationsDawn の testMovingFlockRedrawsItsShadowFaces（点光源 1・64 羽・0.0 と 0.5 秒の 2 コマ）: 直す前は赤・直した後は緑。test-render_gl 1254 緑（画素の差なし）。
+- 未追跡だった symlink 4 本（sync-engine-full の生成物）と TestSimulationsDawn は B6 のコミットに含めた。TestSimulationsDawn は B7 で他の 4 本を足す。

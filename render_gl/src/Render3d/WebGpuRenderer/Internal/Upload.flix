@@ -32,8 +32,10 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
             Render3d.WebGpuRenderer.Simulations.numberMultiMesh(r, out, next, reserved), plan);
         let tables = tablesOf(r, host);
         let ctx = Render3d.SceneList.withCarriedCopyOf(carried, contextWith(tables, source, numbered#cmd#scene));
-        (buildScenePasses(ctx, numbered), Render3d.ShadowMaps.withContentKeys(out, ctx#naming#source#textureOf, shadowPassesOf(r, host, ctx, uses, numbered, boardsId)),
-         { data = raw, bytes = bytes, reserved = MutList.toList(reserved) })
+        let reservedNow = MutList.toList(reserved);
+        let keyed = Render3d.ShadowMaps.withContentKeys(out, ctx#naming#source#textureOf, shadowPassesOf(r, host, ctx, uses, numbered, boardsId));
+        (buildScenePasses(ctx, numbered), Render3d.WebGpuRenderer.Simulations.withoutKeysOver(reservedNow, keyed),
+         { data = raw, bytes = bytes, reserved = reservedNow })
 
     /// 場面の影の地図の pass（Render3d.ShadowMaps.buildPasses）。動かない板を見分ける場面（boardsId が空でない）は、太陽の地図の行に動く板だけを入れる。
     def shadowPassesOf(r: Renderer, host: Host, ctx: Render3d.SceneList.Context, uses: List[ShadowMapUse], numbered: ScenePlan[Render3d.Batch.MeshBatch], boardsId: String): List[ShadowPass] \ IO =
