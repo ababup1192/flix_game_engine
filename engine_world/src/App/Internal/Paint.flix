@@ -464,19 +464,20 @@ pub mod App.Internal.Paint {
         // 群れは Drawable に広げず列のまま描き手へ渡す（積むのは renderCommands の前。描き手が同じ z の中の順を決める）。
         // 同じ z の後ろに Sprite などがある群れだけ、今の道（残りの items と一緒に 1 匹ずつ Drawable）に残る。
         let parted = Render.Internal.MultiMeshItem.partitionMultiMeshes(itemsToDraw);
-        let noted = warnedSlowGroups(warnOnce, parted#fallen, parted);
+        let noted = notedAll(warnOnce, parted#fallen |> List.map(g -> slowGroupLine(g)), parted);
         List.forEach(fast -> Platform.Draw2d.drawMultiMesh2d(Render.Internal.MultiMeshItem.toRenderCmd(textureInfoOf, fast)), noted#fast);
         let (sprites, polygons) = Render.drawWith(textureInfoOf, noted#rest);
         Platform.Draw2d.renderCommands(sprites, tiles, polygons, staticLayers)
 
-    /// 速い道に乗れず今の道に残した群れ（絵の名前・z）を知らせてから value を返す（同じ（絵の名前・z）は warnOnce が 1 回にまとめる）。
-    // WhyNot: Unit を返して match で受けるだけにしない — 純粋な型の warnOnce（実機）だと、値を使わない呼び出しは呼び出しごと消える。value を返して使わせる（SortingLayer.warned と同じ）。
-    def warnedSlowGroups(note: String -> Unit \ ef, fallen: List[(String, Int32)], value: a): a \ ef =
-        match fallen {
-            case Nil       => value
-            case g :: rest =>
-                match note("[render] 群れ ${fst(g)} @ z=${Int32.toString(snd(g))}: 同じ z の後ろに Sprite・Box・字・面がある群れは速い道に乗らず、1 匹ずつ描く今の道になる（絵は同じ・遅い）— 群れの z を後ろの描き物より大きくする（docs/performance.md の 12 節）") {
-                    case () => warnedSlowGroups(note, rest, value)
+    /// 知らせの文を 1 行ずつ出してから value を返す（出す文が無ければ呼び出し 0 回）。
+    // WhyNot: Unit を返して match で受けるだけにしない・List.forEach に渡さない — 純粋な型の warnOnce（実機）だと、値を使わない呼び出しは
+    //   呼び出しごと消える（docs/flix-conventions.md「値を let _ = で捨てない」）。value を返して使わせる（SortingLayer.warned と同じ）。
+    def notedAll(note: String -> Unit \ ef, lines: List[String], value: a): a \ ef =
+        match lines {
+            case Nil         => value
+            case line :: rest =>
+                match note(line) {
+                    case () => notedAll(note, rest, value)
                 }
         }
 
@@ -488,16 +489,19 @@ pub mod App.Internal.Paint {
             case None    => Render.drawShaders(programOf, items)
         }
 
+    /// 速い道に乗れず今の道に残した群れ（絵の名前・z）の知らせ（同じ（絵の名前・z）は warnOnce が 1 回にまとめる）。
+    def slowGroupLine(g: (String, Int32)): String =
+        "[render] 群れ ${fst(g)} @ z=${Int32.toString(snd(g))}: 同じ z の後ろに Sprite・Box・字・面がある群れは速い道に乗らず、1 匹ずつ描く今の道になる（絵は同じ・遅い）— 群れの z を後ろの描き物より大きくする（docs/performance.md の 12 節）"
+
     /// 面か 3D の場面のある画面で、面か場面の後ろに同じ z の描き物を並べた z・面と場面を同じ z に並べた z と、
     /// 値の渡されていない Param を知らせてから shaderCmds を返す（面も場面も無ければ見ない）。
-    // WhyNot: 知らせを文として並べて Unit を捨てない — note が純粋な型だと、Flix はその呼び出しごと消す
-    //   （docs/flix-conventions.md「値を let _ = で捨てない」）。返す値に繋いで必ず走らせる。
     def noteSurfaceZ(note: String -> Unit \ ef, facts: Option[Render.Internal.SpecFacts.Table], items: List[Render.PlacedItem], sceneCmds: List[d], shaderCmds: List[c]): List[c] \ ef =
         if (List.isEmpty(shaderCmds) and List.isEmpty(sceneCmds)) shaderCmds
-        else match Render.surfaceZShared(items) |> List.forEach(z ->
-                note("[render] z=${Int32.toString(z)}: ShaderDoc の面か 3D の場面の後ろに同じ z の描き物がある（または面と場面が同じ z にある）— 同じ z の中では面と場面が一番手前（面 → 場面の順）に描かれ、並びの順は効かない。手前に出す物の z を大きくする（docs/z-bands.md）")) {
-            case () => if (List.isEmpty(shaderCmds)) shaderCmds else noteMissingParams(note, facts, items, shaderCmds)
-        }
+        else
+            let lines = Render.surfaceZShared(items) |> List.map(z ->
+                "[render] z=${Int32.toString(z)}: ShaderDoc の面か 3D の場面の後ろに同じ z の描き物がある（または面と場面が同じ z にある）— 同じ z の中では面と場面が一番手前（面 → 場面の順）に描かれ、並びの順は効かない。手前に出す物の z を大きくする（docs/z-bands.md）");
+            let zNoted = notedAll(note, lines, shaderCmds);
+            if (List.isEmpty(shaderCmds)) zNoted else noteMissingParams(note, facts, items, zNoted)
 
     /// 面の Spec の Param のうち値の渡されていない物を知らせてから shaderCmds を返す（その値は 0 で描く）。
     def noteMissingParams(note: String -> Unit \ ef, facts: Option[Render.Internal.SpecFacts.Table], items: List[Render.PlacedItem], shaderCmds: List[c]): List[c] \ ef =
@@ -505,12 +509,11 @@ pub mod App.Internal.Paint {
             case Some(t) => Render.Internal.SpecFacts.missingParamsWith(t, items)
             case None    => Render.missingShaderParams(items)
         };
-        match missing |> List.forEach(sp -> {
-                let (specName, param) = sp;
-                note("[render] 面 ${specName}: param '${param}' の値が渡されていない — 0 で描きました。Render.withShaderParams で値を付ける（docs/shader-doc.md）")
-            }) {
-            case () => noteWorld3dOnSurface(note, facts, items, shaderCmds)
-        }
+        let lines = missing |> List.map(sp -> {
+            let (specName, param) = sp;
+            "[render] 面 ${specName}: param '${param}' の値が渡されていない — 0 で描きました。Render.withShaderParams で値を付ける（docs/shader-doc.md）"
+        });
+        noteWorld3dOnSurface(note, facts, items, notedAll(note, lines, shaderCmds))
 
     /// World / Normal を読む Spec が 2D の面に置かれていることを知らせてから shaderCmds を返す（その値は 0 で描く）。
     def noteWorld3dOnSurface(note: String -> Unit \ ef, facts: Option[Render.Internal.SpecFacts.Table], items: List[Render.PlacedItem], shaderCmds: List[c]): List[c] \ ef =
@@ -518,10 +521,8 @@ pub mod App.Internal.Paint {
             case Some(t) => Render.Internal.SpecFacts.world3dReadersWith(t, items)
             case None    => Render.shadersReadingWorld3d(items)
         };
-        match readers |> List.forEach(specName ->
-                note("[render] 面 ${specName}: world / normal は 3D の材質（Scene3d.withMaterial）だけが値を持つ — 2D の面では 0 で描きました（docs/shader-doc.md）")) {
-            case () => shaderCmds
-        }
+        notedAll(note, readers |> List.map(specName ->
+            "[render] 面 ${specName}: world / normal は 3D の材質（Scene3d.withMaterial）だけが値を持つ — 2D の面では 0 で描きました（docs/shader-doc.md）"), shaderCmds)
 
     /// 絵の値段の上限（1 フレームに組む描き物の数）。docs/performance.md の R3
     /// 「動的 PlacedItem < 2000 個/フレーム」から借りた既定値で、
