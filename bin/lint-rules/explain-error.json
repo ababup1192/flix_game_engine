@@ -87,5 +87,9 @@
   "headPattern": "^-- (.+?) -+ (\\S+)\\s*$",
   "linenoPattern": "^\\s*(\\d+) \\|",
   "ansiPattern": "\\x1b\\[[0-9;?]*[a-zA-Z]|\\x1b\\][^\\x07]*\\x07|\\x1b[=>]",
-  "headLookahead": 12
+  "headLookahead": 12,
+  "reservedPatterns": [
+    "before '([A-Za-z_][A-Za-z0-9_]*)'",
+    "'([A-Za-z_][A-Za-z0-9_]*)' is a keyword"
+  ]
 }

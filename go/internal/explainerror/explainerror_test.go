@@ -165,3 +165,61 @@ func TestPrescriptionNamesTheReservedWord(t *testing.T) {
 		t.Errorf("予約語でない語に言い直しを付けない: %q", got)
 	}
 }
+
+const spawnAsName = `-- Parse Error [E6405] ---- src/Foo.flix
+
+>> Expected at least one <Ident>.
+
+3 | def spawn(x: Int32): Int32 = x
+
+-- Parse Error [E6629] ---- src/Foo.flix
+
+>> Expected <name> but found 'spawn'.
+
+3 | def spawn(x: Int32): Int32 = x
+
+Hint: 'spawn' is a keyword.
+
+Compilation failed with 2 error(s).
+`
+
+// 1 件目に当たりが無く 2 件目の本文に予約語の Hint があるときは、2 件目を先頭に出して処方箋を付ける。
+func TestLeadIsFirstBlockWithReservedHit(t *testing.T) {
+	got := Summarize(load(t), spawnAsName, Options{Status: 1, HasStatus: true})
+	for _, want := range []string{
+		"-- Parse Error [E6629] ---- src/Foo.flix\n",
+		"Hint: 'spawn' is a keyword.",
+		"残り 1 件:",
+		"  src/Foo.flix:3 — Parse Error [E6405]",
+		"'spawn' は Flix の予約語",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%q が出ていない:\n%s", want, got)
+		}
+	}
+	if !strings.HasPrefix(got, "-- Parse Error [E6629]") {
+		t.Errorf("先頭が E6629 でない:\n%s", got)
+	}
+	if strings.Contains(got, "  src/Foo.flix:3 — Parse Error [E6629]") {
+		t.Errorf("先頭に出した物が残りに入っている:\n%s", got)
+	}
+}
+
+// 予約語の当たりは、ほかの処方箋の当たりより先に見る。
+func TestReservedHitWinsOverOtherPrescription(t *testing.T) {
+	text := "-- Type Error [E5252] ---- src/A.flix\n\n7 | x\n\n" +
+		"-- Parse Error [E6629] ---- src/B.flix\n\nHint: 'spawn' is a keyword.\n"
+	got := Summarize(load(t), text, Options{Status: 1, HasStatus: true})
+	if !strings.HasPrefix(got, "-- Parse Error [E6629]") {
+		t.Errorf("got %q", got)
+	}
+}
+
+// どの本文にも当たりが無ければ 1 件目のまま。
+func TestLeadStaysFirstWhenNoHit(t *testing.T) {
+	text := "-- Weird Error [E0001] ---- src/A.flix\n\n7 | a\n\n-- Weird Error [E0002] ---- src/B.flix\n\n9 | b\n"
+	got := Summarize(load(t), text, Options{Status: 1, HasStatus: true})
+	if !strings.HasPrefix(got, "-- Weird Error [E0001]") {
+		t.Errorf("got %q", got)
+	}
+}

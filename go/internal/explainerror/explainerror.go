@@ -14,7 +14,6 @@ package explainerror
 import (
 	"fmt"
 	"io"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -98,10 +97,14 @@ func Summarize(r *Rules, text string, o Options) string {
 		return rstrip(text)
 	}
 
-	out := []string{blockText(lines, blocks, 0)}
+	lead := leadIndex(r, lines, blocks)
+	out := []string{blockText(lines, blocks, lead)}
 	if len(blocks) > 1 {
 		out = append(out, "", fmt.Sprintf("残り %d 件:", len(blocks)-1))
-		for _, b := range blocks[1:] {
+		for i, b := range blocks {
+			if i == lead {
+				continue
+			}
 			loc := b.path
 			if b.lineno != "" {
 				loc = b.path + ":" + b.lineno
@@ -115,20 +118,25 @@ func Summarize(r *Rules, text string, o Options) string {
 	if o.LogPath != "" {
 		out = append(out, "全文: "+o.LogPath)
 	}
-	// 処方箋は「いま表示している 1 件目」に対して引く。1 件目に当たりが無いときだけ
-	// 残りの見出し行へ下がる。
 	tip := Prescribe(r, out[0])
-	if tip == "" {
-		var heads []string
-		for _, b := range blocks[1:] {
-			heads = append(heads, lines[b.index])
-		}
-		tip = Prescribe(r, strings.Join(heads, "\n"))
-	}
 	if tip != "" {
 		out = append(out, fmt.Sprintf(r.TipFormat, tip))
 	}
 	return strings.Join(out, "\n")
+}
+
+// leadIndex は先頭に見せるエラーを選ぶ。予約語の当たる本文、ほかの処方箋の当たる本文、1 件目の順。
+// WhyNot: 1 件目固定にしないのは、Flix が予約語の名前に「Expected at least one <Ident>」と原因の読めない文を 1 件目に出し、
+// 予約語と言う Hint を 2 件目以降にしか出さないことがあるため。
+func leadIndex(r *Rules, lines []string, blocks []block) int {
+	for _, hit := range []func(*Rules, string) string{prescribeReserved, Prescribe} {
+		for i := range blocks {
+			if hit(r, blockText(lines, blocks, i)) != "" {
+				return i
+			}
+		}
+	}
+	return 0
 }
 
 // FirstErrorBlock は Flix の出力から最初のエラーブロックだけ抜く。
@@ -231,14 +239,14 @@ func splitLines(s string) []string {
 	return strings.Split(s, "\n")
 }
 
-var beforeWordRe = regexp.MustCompile(`before '([A-Za-z_][A-Za-z0-9_]*)'`)
-
-// prescribeReserved は「Expected <name> before 'run'」のように、予約語の手前で止まった誤りに予約語と言い直した 1 行を返す。
+// prescribeReserved は「Expected <name> before 'run'」「'spawn' is a keyword」のように予約語を名指しする誤りに、予約語と言い直した 1 行を返す。
 // Flix の誤りの文は予約語と言わず、名前が来る所に別の語が来たとしか言わない。
 func prescribeReserved(r *Rules, text string) string {
-	for _, m := range beforeWordRe.FindAllStringSubmatch(text, -1) {
-		if hint, ok := r.Reserved[m[1]]; ok {
-			return fmt.Sprintf("'%s' は Flix の予約語で、record の欄・変数・関数の名前に使えない（%s）", m[1], hint)
+	for _, re := range r.ReservedWord {
+		for _, m := range re.FindAllStringSubmatch(text, -1) {
+			if hint, ok := r.Reserved[m[1]]; ok {
+				return fmt.Sprintf("'%s' は Flix の予約語で、record の欄・変数・関数の名前に使えない（%s）", m[1], hint)
+			}
 		}
 	}
 	return ""

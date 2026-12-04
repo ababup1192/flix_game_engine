@@ -20,13 +20,14 @@ type Prescription struct {
 }
 
 type rulesFile struct {
-	Prescriptions  []Prescription `json:"prescriptions"`
-	TipFormat      *string        `json:"tipFormat"`
-	ErrorCountMark *string        `json:"errorCountMark"`
-	HeadPattern    *string        `json:"headPattern"`
-	LinenoPattern  *string        `json:"linenoPattern"`
-	AnsiPattern    *string        `json:"ansiPattern"`
-	HeadLookahead  *int           `json:"headLookahead"`
+	Prescriptions    []Prescription `json:"prescriptions"`
+	TipFormat        *string        `json:"tipFormat"`
+	ErrorCountMark   *string        `json:"errorCountMark"`
+	HeadPattern      *string        `json:"headPattern"`
+	LinenoPattern    *string        `json:"linenoPattern"`
+	AnsiPattern      *string        `json:"ansiPattern"`
+	HeadLookahead    *int           `json:"headLookahead"`
+	ReservedPatterns []string       `json:"reservedPatterns"`
 }
 
 // Rules は要約が使う規約。すべて JSON から来る。
@@ -38,6 +39,8 @@ type Rules struct {
 	Head           *regexp.Regexp
 	Lineno         *regexp.Regexp
 	Ansi           *regexp.Regexp
+	// ReservedWord は予約語を名指しする文の型。各々、予約語を捕まえる 1 つ目の括弧を持つ。
+	ReservedWord []*regexp.Regexp
 	// Reserved は予約語 → 言い換え先の案（bin/lint-rules/flix-reserved.json の words）。無ければ空。
 	Reserved map[string]string
 }
@@ -71,6 +74,8 @@ func LoadRules(root string) (*Rules, error) {
 		missing = "ansiPattern"
 	case f.HeadLookahead == nil:
 		missing = "headLookahead"
+	case len(f.ReservedPatterns) == 0:
+		missing = "reservedPatterns"
 	}
 	if missing != "" {
 		return nil, fmt.Errorf("規約ファイルに %s がありません (%s)", missing, path)
@@ -101,6 +106,13 @@ func LoadRules(root string) (*Rules, error) {
 				spec.name, path, err)
 		}
 		*spec.dst = re
+	}
+	for i, src := range f.ReservedPatterns {
+		re, err := regexp.Compile(src)
+		if err != nil || re.NumSubexp() < 1 {
+			return nil, fmt.Errorf("規約ファイルの reservedPatterns[%d] が、括弧を 1 つ以上持つ正規表現ではありません (%s)", i, path)
+		}
+		r.ReservedWord = append(r.ReservedWord, re)
 	}
 	r.Reserved = loadReserved(root)
 	return r, nil
