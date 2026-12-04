@@ -1,6 +1,6 @@
 ### 2D の重さ・物理
 summary: 2D の重さ・物理・近くの物だけ引く・毎コマの診断
-keywords: MultiMesh2d, withDiagnostics, SpatialGrid, FlowField, withStaticLayers, PhysicsWorld2d, DontInline, ヒッチ, Fx.touches
+keywords: MultiMesh2d, TaskPool, forEachChunk, withDiagnostics, SpatialGrid, FlowField, withStaticLayers, PhysicsWorld2d, DontInline, ヒッチ, Fx.touches
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -10,6 +10,7 @@ keywords: MultiMesh2d, withDiagnostics, SpatialGrid, FlowField, withStaticLayers
 | 敵が多くて重い（計算と描くを重ねる） | `app \|> App.withPipelinedRendering`（`App[w, {}]` だけ・入力が 1 コマ遅れる・スレッドを立てない） |
 | 60 fps より上を測る | `FLIX_GE_NO_VSYNC=1` |
 | 同じ 2D の絵が 2,000 個以上いて毎コマ動く（群れ・弾・花びら） | `MultiMesh2d.build(絵, None, xs, ys)` + `withRotations`・`withScales`・`withColors` → `Render.multiMesh2d(mm, z)`（位置は `Vector` のまま渡す・当たりは持たない＝`SpatialGrid`・1 匹ずつ選ぶ物や人と足元順で入り組む物は Sprite のまま・engine の `docs/performance.md`「2D で同じ絵が多い時の置き方」） |
+| 群れ・大量の物の毎コマの計算が重い（1 匹ずつ前のコマの値だけで決まる） | `TaskPool.forEachChunk(rc, n, (lo, hi) -> …)` で区間に分けて並べる（書くのは自分の区間の番号の所だけ・作業用の配列は区間ごとに持つ・答えは区間の数に依らず同じ・ブラウザは 1 区間で動く） |
 | 近くの物だけを引く（群れ・範囲の当たり） | `SpatialGrid.buildBy` + `foldNearIndex`（`f` はその場のラムダ） |
 | 群れが同じ相手を追う（歩数の地図） | `FlowField.build` + `downhill` / `stepsAt`・`Clock.tick` |
 | 動かない絵の一部が変わる（壊す・掘る）たびにコマが止まる | `App.withStaticLayers(w -> 区画ごとの { id, key, items = () -> .. })`（key は区画ごとの世代番号・`withStaticLayer` 1 枚を作り直さない・engine の `docs/performance.md`「静的層を区画に分ける」） |
