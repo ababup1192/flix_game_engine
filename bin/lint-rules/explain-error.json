@@ -18,6 +18,26 @@
       "tip": "engine の型なら mod の頭に use fge::{名前} が要る (Flix 0.78 の mount)。bin/fge engine-uses で足せる"
     },
     {
+      "key": "Undefined name 'Math.",
+      "tip": "Flix に Math はない（Java の Math.* は書けない）。engine の Num を使う: Num.sqrt・Num.sin・Num.cos・Num.asin・Num.log・Num.atan2(y, x)・Num.pi()。JVM と wasm で同じビットが要る物理の中は PortableMath"
+    },
+    {
+      "key": "Undefined name 'Float64.atan2'",
+      "tip": "標準ライブラリに Float64.atan2 はない。engine の Num.atan2(y, x)（y が先）を使う"
+    },
+    {
+      "key": "Undefined name 'Array.fill'",
+      "tip": "Array.fill はない。同じ値で埋めるなら Array.repeat(rc, n, x)（領域 rc が先）"
+    },
+    {
+      "key": "Definition 'Int32.clamp' is not accessible",
+      "tip": "Int32.clamp は pub でない。Float64 は Num.clamp(lo, hi, x)・Int32 は Num.clampInt(lo, hi, x)（engine の Num）"
+    },
+    {
+      "key": "Undefined name 'Int32.clamp'",
+      "tip": "Int32.clamp は書けない。Int32 は Num.clampInt(lo, hi, x)・Float64 は Num.clamp(lo, hi, x)（engine の Num）"
+    },
+    {
       "key": "E2136",
       "tip": "engine の名前なら bin/fge engine-uses で mod ごとに use を足す。1 case の enum で包んだ Doc は PuzzleDoc.Doc.Doc({..}) と 2 段"
     },
