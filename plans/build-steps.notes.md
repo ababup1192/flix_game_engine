@@ -29,3 +29,16 @@
 - H2 は段 3（段 4 の道具）に置き docs の版から外した。docs の版は R の Crowd を指す版 -2・T 6・H1 1・G 2・N 1 = -12（D の docs 版を足し重なりを引いて約 -13〜-15・着地 36〜38）。道具の版は S 3・P 3・D 3・L 2・H2 1 = -12、全部で -19〜-24（27〜32）。
 - 本番は 2 本（1 本目: docs の版の後・2 本目: 道具の後）にそろえた。P は project.json の tasks に inputs / outputs の宣言を足す形（決め打ちしない）を §2・人の決め 7 に。L は PostToolUse が Write|Edit だと python heredoc の Bash（#22・#26・#50）で発火しない→おすすめは check の頭に lint の速い規則（人の決め 9）。
 - 合格線は $1.5 を正式にし、終わり 60k・出力 20k（約 $1.1）は目標として置いた（人の決め 3）。H2 の決めに「hook の動きが変わる」を明記。
+
+## 段 1 実装: 調べ
+- 触る所: go/internal/hooks/guards.go（H1）・agents-pack/guide/{input-platform,perf2d}.md（G・R）・bin/lint-rules/explain-error.json（N）・templates/game-starter/AGENTS.local.md（T の文）・D は docs/テンプレの形。
+- H1 済み（build-steps-s1 f2d9d17c9: searchfirst/searchnudge で heredoc 本文を除く・試験 2 本）。次は G。
+- G 済み（266d4026e）: input-platform の起動の引数の行を 1 行目へ。出力上限（8 件・20 行）は docsearch.json に既にあり前倒し不要。worktree は engine_full/artifact の fpkg が無く check-refs が落ちる（seed の穴・main から cp した）。
+- H1 の穴（cat <<EOF | bash）176b3c01f・N 済み（120aa972c）。Vector.sum・List.sum は標準に在る（0.80）ので足さず。
+- R 済み（9b308ba0a）: perf2d の MultiMesh2d の行に bench/crowd2d/src/Crowd.flix と bench/sprite_stress/src/Bench.flix を指す。
+- D の docs 済み（fcbffd9a3: guide tools に 3 行）。調べ: 配る物に組んで確かめる実例を置く既存の仕組み（BENCH_TEST_DIRS・templates 丸ごと配る・docs のコードを組む門は無し）。
+
+## 段 1 実装: 済み
+- 枝 build-steps-s1（未 merge・未 push）。H1（4 コミット）・G・N・R（swarm2d_example に変更）・D の docs（guide tools に 3 行）・T の文（game-starter の AGENTS.local.md の「見本の部分」＋ make new-game の案内 1 行・試験 2 本）。
+- 門: go test hooks・scaffold 緑・check-docs-sync 緑・new-game-check 緑（産まれたゲームで lint-doc-refs も緑）。`make lint ONLY=jargon` の全量は元から 20 件赤（今回の変更の前後で同数・新しい行はコミット時の検査が緑）。ルートに `make lint-doc-refs` は無くゲーム側の口。
+- 残り: T の本体（テストを 1 ファイルへ・実在の検査）は段 2。bench は配らず、短い実例 bench/swarm2d_example を配る（人の決め 12-04）。worktree-seed が engine_full/artifact を作らない穴。
