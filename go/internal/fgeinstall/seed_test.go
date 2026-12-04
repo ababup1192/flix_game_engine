@@ -9,6 +9,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/ababup1192/flixlint/go/launch"
 )
 
 const fakeShim = "shim body"
@@ -36,7 +38,7 @@ func seedEngine(t *testing.T) (engine, flixlintDest string) {
 	out, _ := json.Marshal(rules)
 	writeSeedFile(t, filepath.Join(engine, "bin", "lint-rules", "hooks.json"), string(out))
 
-	version, jar := server["flixlintVersion"].(string), server["shimJar"].(string)
+	version, jar := launch.Version, server["shimJar"].(string)
 	bundled := filepath.Join(engine, "cache", "flixlint", version)
 	writeSeedFile(t, filepath.Join(bundled, jar), fakeShim)
 	writeSeedFile(t, filepath.Join(bundled, "src", "bin", "flixlint"), "#!/bin/sh\n")

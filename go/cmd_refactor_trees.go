@@ -702,7 +702,7 @@ func (p treeLog) Write(b []byte) (int, error) {
 // runTreeRefactor はソースツリー t のルートで refactor を --json で流す（索引を作る時の 1 行はソースツリーの名前つきで標準エラーへ）。
 func runTreeRefactor(t refactorTree, rest []string) (string, string, int) {
 	var o, e strings.Builder
-	code := refactor.Run(&o, &e, t.Root, append(dropJSONFlag(rest), "--json"), refactor.Options{Run: heavyRunner, Verify: heavyVerify, Log: treeLog{os.Stderr, t.Name}})
+	code := refactor.Run(&o, &e, t.Root, append(dropJSONFlag(rest), "--json"), refactor.Options{Run: heavyRunner, Verify: heavyVerify, Log: treeLog{os.Stderr, t.Name}, Launcher: engineFlixlint, Shared: refactor.Shared{ShimJar: engineFlixlintShim}})
 	return o.String(), e.String(), code
 }
 

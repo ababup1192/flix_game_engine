@@ -9,7 +9,7 @@ import (
 
 	"github.com/ababup1192/flix_game_engine/go/internal/flixlintpin"
 	"github.com/ababup1192/flix_game_engine/go/internal/hooks"
-	"github.com/ababup1192/flix_game_engine/go/internal/javacmd"
+	"github.com/ababup1192/flixlint/go/launch"
 )
 
 // make lint-flixlint の下ごしらえ: flixlint の本体 (bin/flixlint と規則の engine) と shim の jar を、hooks.json の
@@ -27,13 +27,6 @@ func init() {
 				return orAbort(errOut, 0, err)
 			}
 			fmt.Fprintf(out, "FLIXLINT_DIR='%s'\nFLIXLINT_SHIM='%s'\n", dir, shim)
-			// WhyNot: flixlint へ java のパスを渡す引数は無いので、配った engine の時はいつも、ほかは PATH の java が動かない時に、
-			// engine の java の bin を前に足させる。
-			if engine := engineDirOf(repoRoot()); javacmd.IsBundle(engine) || !javacmd.PathWorks() {
-				if path, ok := pathWithEngineJava(os.Getenv("PATH"), engine); ok {
-					fmt.Fprintf(out, "PATH='%s'\n", path)
-				}
-			}
 			return 0
 		})
 }
@@ -47,11 +40,14 @@ func prepareFlixlint(root string) (string, string, error) {
 	if sv.FlixlintVersion == nil || sv.RepoURL == nil {
 		return "", "", fmt.Errorf("hooks.json の flixlint 節に flixlintVersion と repoUrl が要る")
 	}
+	if *sv.FlixlintVersion != launch.Version {
+		return "", "", fmt.Errorf("hooks.json の flixlint.flixlintVersion（%s）が fge-go の flixlint（%s）と違います。engine 側で make engine-upgrade（または sync-agents）を流して hooks.json を上げてください", *sv.FlixlintVersion, launch.Version)
+	}
 	shim, err := flixlintpin.ShimJar(r)
 	if err != nil {
 		return "", "", err
 	}
-	dir := filepath.Join(hooks.FlixlintDir(r), "src")
+	dir := filepath.Join(hooks.FlixlintDir(r, launch.Version), "src")
 	if _, err := os.Stat(filepath.Join(dir, "bin", "flixlint")); err == nil {
 		return dir, shim, nil
 	}
@@ -60,7 +56,7 @@ func prepareFlixlint(root string) (string, string, error) {
 	if err := os.MkdirAll(filepath.Dir(dir), 0o755); err != nil {
 		return "", "", err
 	}
-	tag := "v" + *sv.FlixlintVersion
+	tag := "v" + launch.Version
 	clone := exec.Command("git", "clone", "--quiet", "--depth", "1", "--branch", tag, *sv.RepoURL, part)
 	if msg, err := clone.CombinedOutput(); err != nil {
 		_ = os.RemoveAll(part)

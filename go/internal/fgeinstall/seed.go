@@ -12,6 +12,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/hooks"
 	"github.com/ababup1192/flix_game_engine/go/internal/mvncache"
 	"github.com/ababup1192/flix_game_engine/go/internal/stageengine"
+	"github.com/ababup1192/flixlint/go/launch"
 )
 
 // SeedCaches は配った engine に入っている、外から取る物の種（bin/lint-rules/stage-engine.json の @flixlint・@mvn-cache）を
@@ -47,11 +48,11 @@ func seedFlixlint(engineDir string) (string, error) {
 		return "", nil
 	}
 	sv := r.Flixlint
-	dest := hooks.FlixlintDir(r)
+	dest := hooks.FlixlintDir(r, launch.Version)
 	if dest == "" || sv.ShimJar == nil || sv.ShimSHA256 == nil {
 		return "", nil
 	}
-	from := filepath.Join(engineDir, "cache", "flixlint", *sv.FlixlintVersion)
+	from := filepath.Join(engineDir, "cache", "flixlint", launch.Version)
 	if _, err := os.Stat(from); err != nil {
 		return "", nil
 	}
@@ -77,7 +78,7 @@ func seedFlixlint(engineDir string) (string, error) {
 	if len(placed) == 0 {
 		return "", nil
 	}
-	return fmt.Sprintf("flixlint %s（%s）を同梱から %s に置きました", *sv.FlixlintVersion, strings.Join(placed, "・"), relHome(dest)), nil
+	return fmt.Sprintf("flixlint %s（%s）を同梱から %s に置きました", launch.Version, strings.Join(placed, "・"), relHome(dest)), nil
 }
 
 // copyTreeVia は from（ファイルかフォルダ）を to の隣の .part に写してから名前を替える。
