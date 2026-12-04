@@ -1,6 +1,6 @@
 ### 入力・窓・機種
 summary: 入力（パッド・スティック・右クリック）・窓（全画面・閉じる確認）・機種と起動
-keywords: Platform, renderCommands, FLIX_GE_BACKEND, パッド, 全画面, LoadProgress, 起動, 引数, args, 環境変数, K=V
+keywords: Platform, 窓の大きさ, 1280x720, project.json, renderCommands, FLIX_GE_BACKEND, パッド, 全画面, LoadProgress, 起動, 引数, args, 環境変数, K=V
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -8,6 +8,7 @@ keywords: Platform, renderCommands, FLIX_GE_BACKEND, パッド, 全画面, LoadP
 | ゲームの起動スクリプト run.sh を書く | `#!/bin/sh` + `cd "$(dirname "$0")" || exit 1` + `exec bin/fge run "$@"`（`java -jar` や `flix` を直に呼ばない・引数は `NAME=値` で環境変数）|
 | 起動の引数（`./run.sh 5000` のような引数・args・環境変数）をゲームで読む・起動の時に値を渡す | 渡す: `bin/fge run NAME=5000`（`K=V` は環境変数になる・`bin/fge debug`・`headless` も同じ）か `NAME=5000 make run`（`make run NAME=5000` も同じ。素の `5000` は渡せない）・読む: 入口の頭で `Flow.Cli.envOr("NAME", "既定")` か `import java.lang.System` の `System.getenv("NAME")`（無いと null なので `Object.isNull` を先に）→ 文字列を `Int32.fromString` などで数にして World の初期値へ |
 | 閉じるボタンで「終了しますか？」・ゲームから終了 | `App.withCloseRequest` + `App.quitWhen` |
+| ゲームの窓を 1280x720 で起動する（窓の大きさ・解像度・1280） | `project.json` の `designWidth`・`designHeight`（描く大きさ）と `windowWidth`・`windowHeight`（OS の窓）を 1280・720 に（`FLIX_GE_WINDOW_SIZE=1280x720` は試しに窓を替える旗） |
 | ウィンドウ ⇄ 全画面を切り替える | `App.withFullscreen`（系で `setFullscreen` を呼ばない） |
 | パッドの Start でメニュー・機種で案内の絵を替える | Start は `Key.Menu`（`Enter` ではない）・Select は `Key.Backspace`・機種は `frame#padKind`（engine の `docs/gamepad.md`） |
 | パッドのスティックで 360 度に動かす・カメラを回す | `frame#leftStick` / `frame#rightStick`（長さ 0..1・上が +y・遊びは外した値）・記録は `lstick=` / `rstick=` |

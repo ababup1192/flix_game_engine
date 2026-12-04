@@ -1,6 +1,6 @@
 ### 3D の形を JSON で作る
 summary: 3D の形を JSON で書いて Blender で glb へ組む（bin/fge shape）
-keywords: shape, shape.json, --stats, 組み合わせ, bin/fge shape, Blender, bpy, 形, 小物, 建物, 部品, 当たり, COL_, MK_, マーカー, 灯り, lights.json, bake, AO, ベイク, 歯車, 凹み, glb を作る
+keywords: shape, カプセル, 人形, shape, shape.json, --stats, 組み合わせ, bin/fge shape, Blender, bpy, 形, 小物, 建物, 部品, 当たり, COL_, MK_, マーカー, 灯り, lights.json, bake, AO, ベイク, 歯車, 凹み, glb を作る
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 欄・型・既定値・範囲の正は engine の `docs/shape.schema.json`（description に意味がある）。見本は engine の `docs/shapes/` と、3D のテンプレートの `assets/shapes/`。
@@ -13,6 +13,7 @@ keywords: shape, shape.json, --stats, 組み合わせ, bin/fge shape, Blender, b
 | JSON を直した後に組み直す | `bin/fge shape` か `bin/fge run`（`bin/fge check` は組まない） |
 | 組んだ glb をコミットする | glb も git に入れる（組み直し忘れは `shape-stale` が止める） |
 | 部品を選ぶ | 先に中くらいの部品 `tower` `roof` `arch_window` `plank_deck` `post_row` `rope` `rungs` `tree` `rock` `gear`（`belt`）・細かい部品 `box` `cylinder` `sphere` `torus` `lathe` `extrude` `sweep` `loft` `quad` `group`・地形 `heightfield`（`hill` `river` `flatten`）・水面 `water` |
+| 3D の人形・カプセル（Mesh3d に capsule の生成は無い） | `cylinder`（胴）と `sphere`（頭）を `group` で組む `.shape.json` → `bin/fge shape` → 読み込みで 1 回 `Model3d.load(Model3d.loader(), path)`（頂点を手書きなら `Mesh3d.fromArrays`） |
 | 同じ物を並べる・揺らす・左右に写す | `repeat`（等間隔・円・道・格子・ばらまく）・`vary`（seed・`values`）・`mirror`（Y が上・+z が正面・m） |
 | 穴・スロット・ボタンの凹み | box と extrude の `recess`（ブーリアンは無い）・突き抜ける穴は extrude の `holes`（見本 `docs/shapes/recess-panel.shape.json`） |
 | 曲がった柄・しっぽ | `sweep` の `outline` と `taper`（見本 `docs/shapes/sweep-taper.shape.json`） |
