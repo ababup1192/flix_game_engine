@@ -30,7 +30,7 @@ sync で AGENTS.md に入るので、重複して書かない。書いたらこ�
 （目印は「消す物 → 一緒に未使用になる物」の向き。Flix は未使用の def・use・変数もエラーにするので、目印に書いた物を一緒に消す）。
 自分のゲームに要らなければ、**この順**で外す。
 
-1. 先に骨組みの目印の行を一覧にする（消した後は refactor の索引が組めず、grep の答えも回り道になる）: `grep -rn '見本:' src test`
+1. 先に骨組みの目印の行を前後ごと一覧にする（消した後は refactor の索引が組めず、grep の答えも回り道になる。目印の前後で直す所は足りるので、ファイルを丸ごと cat しない）: `grep -rn -B3 -A6 '見本:' src test`
    （World・Res・Controls・View・Starts・E2e・DocSchemas・test/TestRules・test/TestDocs に出る）。
 2. 見本のファイルを消す（`-r` だけだと確かめ待ちで止まる）:
    `rm -rf src/sample test/sample e2e/walk.flow assets/sample.kind.json assets/sample.schema.json assets/player.keys.json assets/keys.schema.json`
@@ -41,6 +41,14 @@ sync で AGENTS.md に入るので、重複して書かない。書いたらこ�
    - `README.md` の主人公の説明（3 行目・31 行目）と `assets/sample.kind.json` の行（51 行目）。
    - `assets/__NAME__.sprite.json` の `hero`（絵を替えるなら `Res.shadeRamp` の文字も）。
    - `make doc-schema` で schema を書き直す（`DocSchemas.files` から SampleDoc の行を消した後）。
-5. この `AGENTS.local.md` の主人公の説明を書き直し、この節を消す。外し終えたら `make check` → `make test` → `make lint` を通す。
+5. 主人公の葉（`View` の `halo`・`hero` の 2 行）の代わりに何か 1 つ出すなら、字の葉の例（`TextDraw.centeredAt` は 1 つを返すのでリストに包む）:
+   ```flix
+   def title(ctx: App.ViewCtx, w: In): List[Render.PlacedItem] =
+       TextDraw.centeredAt({ text = "はじめよう", atlas = ctx#atlas, size = 24.0,
+                             color = ThemeDoc.rec(w#theme)#accent, z = 1,
+                             center = { x = World.width() / 2.0, y = World.height() / 2.0 } }) :: Nil
+   ```
+   layers の `ZStack.leaf(halo(w))`・`ZStack.leaf(hero(w))` の 2 行を `ZStack.leaf(title(ctx, w))` の 1 行にする。
+6. この `AGENTS.local.md` の主人公の説明を書き直し、この節を消す。外し終えたら `make check` → `make test` → `make lint` を通す。
 
 - 終了の確認（`World.Quit`・`Press`・`askQuit`・`e2e/quit.flow`）と、その文言（`View.quitPromptText`）は見本でなく骨組み。

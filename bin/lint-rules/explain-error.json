@@ -86,6 +86,10 @@
       "tip": "型が合っていない。Int32/Int64 の混在・エフェクト注釈の不足をまず疑う"
     },
     {
+      "key": "expected 'List[",
+      "tip": "1 つを返す関数（TextDraw.centeredAt など）をリストの所へ渡した疑い。`f(x) :: Nil` で包むか、返り値の型を見直す（bin/fge refactor show <Mod.名前> で返す型を見る）"
+    },
+    {
       "key": "Unexpected type",
       "tip": "型が合っていない。Int32/Int64 の混在・Float64/Int32 の取り違えをまず疑う"
     },

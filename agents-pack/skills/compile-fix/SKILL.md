@@ -111,3 +111,11 @@ effect の型変数（`ef[t]`）には型を当てない。型引数に trait �
 
 **修正**: mod と同名の enum（companion）の pub は mod にそろえる。
 外から作らせたくないなら、別の名前の非 pub の enum + `pub type alias` にする。
+
+### 13. 1 つを返す関数をリストの所へ渡す（型エラー）
+
+**症状**: `Unexpected type: expected 'List[PlacedItem]', found 'PlacedItem'`
+
+**原因**: `TextDraw.centeredAt` のように描き物を 1 つ返す関数を、`List[Render.PlacedItem]` を返す def の本文や `ZStack.leaf` にそのまま置いた。
+
+**修正**: `TextDraw.centeredAt({ … }) :: Nil` のように 1 要素のリストで包む。返す型は `bin/fge refactor show <Mod.名前>` で先に見る。
