@@ -185,6 +185,28 @@ mod Render3d.Internal.SimulationRunner.TestSimulationKernelsDawn {
             Assert.assertEq(expected = true, maxGap(cpuInstances(params(), s), got) <= tolerance())
         })
 
+    /// 31 番は画素の模様で残す割合。MultiMesh は 1 を書くので、群れの出口が 0 を書くと模様ですべて消える。
+    @Test
+    def testPackKeepsDitherOpacityAtOne(): Unit \ {Assert, IO} =
+        withDawn(gpu -> {
+            let s = startState();
+            let c = Render3d.Internal.Compute.create(gpu);
+            let slot = allocate(c, count(), Simulation3d.Internal.structureOf(count(), flock(count(), 0.0)));
+            gpu.writeBuffer(slot#buffers#params, 0i64, Render3d.Internal.Kernels.flockParamsBytes(params(), 1.0), 0, Render3d.Internal.Kernels.paramsBytes());
+            uploadState(gpu, slot#buffers#stateA, s);
+            let encoder = gpu.createCommandEncoder("test pack dither");
+            let pass = Render3d.Internal.Compute.beginPass(encoder, "test pack dither", None);
+            encodeSlot(c, pass, slot, 0i64);
+            pass.end();
+            gpu.submit(encoder.finish());
+            let w = Render3d.InstanceValues.floatsPerInstance();
+            let got = floatsOf(gpu, slot#buffers#instances, count() * w);
+            releaseSlot(slot);
+            Render3d.Internal.Compute.release(c);
+            let allOne = Vector.range(0, count()) |> Vector.forAll(i -> Vector.get(i * w + 31, got) == 1.0f32);
+            Assert.assertEq(expected = true, allOne)
+        })
+
     // ── Runner ──
 
     def request(n: Int32, time: Float64): Request = { sim = flock(n, time), emission = 1.0 }

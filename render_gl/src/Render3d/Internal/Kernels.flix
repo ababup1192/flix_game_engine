@@ -119,15 +119,17 @@ pub mod Render3d.Internal.Kernels {
         case Emission
         case PoseRow
         case Tint
+        case DitherOpacity
     }
 
-    /// 欄の頭の float の番号（Render3d.InstanceValues の頭の約束: 0〜3 組 = world の列・4〜6 組 = 法線の行列の列・4 組の w = emission・5 組の w = 姿勢の行・7 組 = tint）。
+    /// 欄の頭の float の番号（Render3d.InstanceValues の頭の約束: 0〜3 組 = world の列・4〜6 組 = 法線の行列の列・4 組の w = emission・5 組の w = 姿勢の行・7 組 = tint・7 組の w = 画素の模様で残す割合）。
     pub def instanceOffsetOf(f: InstanceField): Int32 = match f {
         case InstanceField.WorldColumn(c)  => c * 4
         case InstanceField.NormalColumn(c) => 16 + c * 4
         case InstanceField.Emission        => 19
         case InstanceField.PoseRow         => 23
         case InstanceField.Tint            => 28
+        case InstanceField.DitherOpacity   => 31
     }
 
     /// 欄 f の頭から、WGSL の式 components を 1 つずつ書く文。
@@ -136,9 +138,9 @@ pub mod Render3d.Internal.Kernels {
 
     def xyz(v: String): List[String] = "${v}.x" :: "${v}.y" :: "${v}.z" :: Nil
 
-    /// 欄に入らない float（3・7・11 組の w と 6・7 組の w）を 0 にする文。
+    /// 欄に入らない float（3・7・11 組の w と 6 組の w）を 0 にする文。
     def zeroes(): List[String] =
-        (3 :: 7 :: 11 :: 27 :: 31 :: Nil) |> List.map(at -> "  instances[o + ${at}u] = 0.0;")
+        (3 :: 7 :: 11 :: 27 :: Nil) |> List.map(at -> "  instances[o + ${at}u] = 0.0;")
 
     def packBody(): List[String] =
         let head =
@@ -166,7 +168,7 @@ pub mod Render3d.Internal.Kernels {
             store(InstanceField.WorldColumn(2), xyz("fwd")) :: store(InstanceField.WorldColumn(3), "b.pos.x" :: "b.pos.y" :: "b.pos.z" :: "1.0" :: Nil) ::
             store(InstanceField.NormalColumn(0), xyz("right")) :: store(InstanceField.NormalColumn(1), xyz("up")) ::
             store(InstanceField.NormalColumn(2), xyz("fwd")) :: store(InstanceField.Emission, "params.emission" :: Nil) ::
-            store(InstanceField.PoseRow, "0.0" :: Nil) :: store(InstanceField.Tint, "shade" :: "shade" :: "shade" :: Nil) :: zeroes() :: Nil);
+            store(InstanceField.PoseRow, "0.0" :: Nil) :: store(InstanceField.Tint, "shade" :: "shade" :: "shade" :: Nil) :: store(InstanceField.DitherOpacity, "1.0" :: Nil) :: zeroes() :: Nil);
         head ::: stores ::: "}" :: Nil
 
     // ── 字 ──
