@@ -512,6 +512,7 @@ func fill(tmpl string, vars map[string]string) string {
 	return tmpl
 }
 
+// 行全体で見るのは、`cat <<EOF | bash` のように走らせる側が << の後ろにも来るため。
 var shellInterpreter = regexp.MustCompile(`(?:^|[\s;&|(])(?:sh|bash|zsh)(?:\s|$)`)
 
 // runnableShell は heredoc の本文のうち、シェルとして走る物は残し、python などの script の本文だけを除く。
@@ -525,7 +526,7 @@ func runnableShell(cmd string) string {
 		if m == nil {
 			continue
 		}
-		keep := shellInterpreter.MatchString(lines[i][:m[0]])
+		keep := shellInterpreter.MatchString(lines[i])
 		tag := lines[i][m[2]:m[3]]
 		for i++; i < len(lines) && strings.TrimSpace(lines[i]) != tag; i++ {
 			if keep {

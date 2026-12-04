@@ -310,9 +310,17 @@ func TestSearchFirstStillStopsAGrepBeforeTheHeredoc(t *testing.T) {
 
 func TestSearchFirstStillReadsAHeredocThatShellRuns(t *testing.T) {
 	game, transcript := firstFixture(t)
-	for _, c := range []string{"bash <<'EOF'\ngrep -rn enterFight " + game + "\nEOF", "sh -s <<EOF\ngrep -rn enterFight " + game + "\nEOF"} {
+	for _, c := range []string{"bash <<'EOF'\ngrep -rn enterFight " + game + "\nEOF", "sh -s <<EOF\ngrep -rn enterFight " + game + "\nEOF", "cat <<'EOF' | bash\ngrep -rn enterFight " + game + "\nEOF", "cat <<'EOF' | sh -s\ngrep -rn enterFight " + game + "\nEOF"} {
 		if deny, _ := runFirst(t, game, transcript, c); !deny {
 			t.Errorf("シェルへ渡す heredoc は本文も見て止めるはず: %s", c)
 		}
+	}
+}
+
+func TestSearchFirstIgnoresAHeredocWrittenToAShFileName(t *testing.T) {
+	game, transcript := firstFixture(t)
+	cmd := "python3 - <<'EOF' > out.sh\ngrep -n heroBox src/World.flix\nEOF"
+	if deny, reason := runFirst(t, game, transcript, cmd); deny {
+		t.Errorf("名前が .sh で終わるファイルへ書く script はシェルへ渡す形ではないはず: %s", reason)
 	}
 }
