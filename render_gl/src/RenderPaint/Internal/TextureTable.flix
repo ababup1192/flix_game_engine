@@ -84,10 +84,31 @@ pub mod RenderPaint.Internal.TextureTable {
     pub def isRadialBuiltinName(name: String): Bool =
         name == RadialBuiltin.lightName() or name == RadialBuiltin.darkName()
 
-    /// sprites と surfaces のどれかが、名前が isName に当たる絵を引くか。
-    pub def isTextureRead(isName: String -> Bool, sprites: List[DrawCmd.Drawable], surfaces: List[DrawCmd.SurfaceRenderCmd]): Bool =
+    /// 1 コマ（か Pass）で絵の名前を引く 3 本の列。sprites = Drawable・multiMeshes = 群れ・surfaces = 面（texReads）。
+    /// 絵の名前を引く列が増えたらここへ足す（呼び手は anyTextureName と textureNamesOf だけを通る）。
+    pub type alias Drawn = { sprites = List[DrawCmd.Drawable], multiMeshes = List[DrawCmd.MultiMesh2dRenderCmd], surfaces = List[DrawCmd.SurfaceRenderCmd] }
+
+    /// Frame を Drawn へ開く。
+    // WhyNot: `| _` を書かない — Frame に絵を引く列が増えた時に、ここがコンパイルで止まって Drawn へ足す判断を迫る。
+    pub def drawnOf(frame: RenderPaint.Frame): Drawn =
+        let { sprites = sprites, tileMaps = _tileMaps, polygons = _polygons, staticLayers = _staticLayers, surfaces = surfaces,
+              multiMeshes = multiMeshes, scenes = _scenes, letterbox = _letterbox } = frame;
+        { sprites = sprites, multiMeshes = multiMeshes, surfaces = surfaces }
+
+    /// drawn のどれかが、名前が isName に当たる絵を引くか（短絡。列を作らない）。
+    // WhyNot: 毎要素に record の欄を引かない — 開くのは列ごとに 1 回で、sprites は enum を平らに読む（DrawCmd.textureOf）。
+    pub def anyTextureName(isName: String -> Bool, drawn: Drawn): Bool =
+        let { sprites = sprites, multiMeshes = multiMeshes, surfaces = surfaces } = drawn;
         List.exists(d -> isName(DrawCmd.textureOf(d)), sprites)
+            or List.exists(cmd -> isName(cmd#texture), multiMeshes)
             or List.exists(cmd -> List.exists(read -> isName(fst(read)), cmd#texReads), surfaces)
+
+    /// drawn が引く絵の名前の列（重なりは除かない。記録のように 1 コマに 1 回だけ使う所用）。
+    pub def textureNamesOf(drawn: Drawn): List[String] =
+        let { sprites = sprites, multiMeshes = multiMeshes, surfaces = surfaces } = drawn;
+        List.map(DrawCmd.textureOf, sprites)
+            ::: List.map(cmd -> cmd#texture, multiMeshes)
+            ::: List.flatMap(cmd -> List.map(fst, cmd#texReads), surfaces)
 
     /// GpuResources.ensureTexture の中身。key が前と同じなら何もしない（毎フレーム呼ばれる前提）。
     /// 大きさが同じなら画素だけ差し替え（GPU の絵を作り直さない）、違えば古い方を捨てて作り直す（漏らすと作り直すたびに GPU のメモリが増え続ける）。

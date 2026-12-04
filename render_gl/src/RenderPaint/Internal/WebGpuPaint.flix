@@ -173,6 +173,8 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         // このコマ（か Pass）に溜まった 3D の場面と面（drawScene3d と drawSurface が積み、submitFrame が取り出す。新しい順）。
         pendingScenes = Array[List[Scene3d.RenderCmd], Static],
         pendingSurfaces = Array[List[DrawCmd.SurfaceRenderCmd], Static],
+        // このコマ（か Pass）に溜まった MultiMesh2d の群れ（drawMultiMesh2d が積み、submitFrame が取り出す。新しい順）。
+        pendingMultiMeshes = Array[List[DrawCmd.MultiMesh2dRenderCmd], Static],
         // 次の画面のコマで design の外へ広げる絵の名前（fillLetterbox が置き、submitFrame が取り出す）。
         pendingLetterbox = Array[Option[String], Static]
     }
@@ -291,6 +293,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
           lastFrame = Array#{RenderPaint.emptyFrame()} @ Static,
           pendingScenes = Array#{(Nil: List[Scene3d.RenderCmd])} @ Static,
           pendingSurfaces = Array#{(Nil: List[DrawCmd.SurfaceRenderCmd])} @ Static,
+          pendingMultiMeshes = Array#{(Nil: List[DrawCmd.MultiMesh2dRenderCmd])} @ Static,
           pendingLetterbox = Array#{(None: Option[String])} @ Static }
 
     def createDiagnostics(): DiagnosticFields \ IO =
@@ -308,9 +311,9 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     /// これから描く frame（スプライト・面・3D の場面のビルボード・広げる絵）が組み込みの放射の絵を引くなら、まだ上げていなければ上げる。
     // WhyNot: 3D の材質の Tex は見ない — 組み込みの名前は `__` で始まる予約の綴りで、ゲームが材質に書く名前ではない。
     def ensureRadialBuiltins(paint: Paint, frame: RenderPaint.Frame): Unit \ IO =
-        let {letterbox = letterbox, scenes = scenes, sprites = sprites, surfaces = surfaces | _} = frame;
+        let {letterbox = letterbox, scenes = scenes | _} = frame;
         TextureTable.ensureRadialBuiltins(webGpuUploads(paint), textureTables(paint), () ->
-            TextureTable.isTextureRead(TextureTable.isRadialBuiltinName, sprites, surfaces)
+            TextureTable.anyTextureName(TextureTable.isRadialBuiltinName, TextureTable.drawnOf(frame))
                 or Render3d.WebGpuRenderer.readsTexture(TextureTable.isRadialBuiltinName, scenes)
                 or Option.exists(TextureTable.isRadialBuiltinName, letterbox))
 
@@ -800,19 +803,22 @@ pub mod RenderPaint.Internal.WebGpuPaint {
                     polygons: List[RenderType.PolygonCmd], staticLayers: List[GameEngine.StaticLayerCmd]): Bool \ IO =
         let PaintData.PaintData({scenes3d = scenes3d | _}) = paint;
         let {targets = targets | _} = texturesOf(paint);
-        let {lastFrame = lastFrame, pendingLetterbox = pendingLetterbox, pendingScenes = pendingScenes, pendingSurfaces = pendingSurfaces | _} = frameStateOf(paint);
+        let {lastFrame = lastFrame, pendingLetterbox = pendingLetterbox, pendingMultiMeshes = pendingMultiMeshes, pendingScenes = pendingScenes,
+             pendingSurfaces = pendingSurfaces | _} = frameStateOf(paint);
         let {diagnosticsRef = diagnosticsRef, drawCounts = drawCounts | _} = diagnosticsOf(paint);
         let scenes = List.reverse(Array.get(0, pendingScenes));
         Array.put(Nil, 0, pendingScenes);
         let surfaces = List.reverse(Array.get(0, pendingSurfaces));
         Array.put(Nil, 0, pendingSurfaces);
+        let multiMeshes = List.reverse(Array.get(0, pendingMultiMeshes));
+        Array.put(Nil, 0, pendingMultiMeshes);
         match TargetTable.activeSpec(targets) {
             case Some(spec) =>
                 // タイルの層と static layer は画面のコマの物（GL の RenderPaint.paintTarget と同じく Pass には乗せない）。
-                Targets.paintTarget(paint, spec, frameOf(sprites, Nil, polygons, Nil, surfaces, scenes, None));
+                Targets.paintTarget(paint, spec, frameOf(sprites, Nil, polygons, Nil, surfaces, multiMeshes, scenes, None));
                 false
             case None =>
-                let screenFrame = frameOf(sprites, tileMaps, polygons, staticLayers, surfaces, scenes, Array.get(0, pendingLetterbox));
+                let screenFrame = frameOf(sprites, tileMaps, polygons, staticLayers, surfaces, multiMeshes, scenes, Array.get(0, pendingLetterbox));
                 Array.put(None, 0, pendingLetterbox);
                 Array.put(screenFrame, 0, lastFrame);
                 paintScreen(paint, screenFrame);
@@ -826,15 +832,16 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         }
 
     def frameOf(sprites: List[RenderType.Drawable], tileMaps: List[RenderType.TileMapRenderCmd], polygons: List[RenderType.PolygonCmd],
-                staticLayers: List[GameEngine.StaticLayerCmd], surfaces: List[DrawCmd.SurfaceRenderCmd], scenes: List[Scene3d.RenderCmd],
+                staticLayers: List[GameEngine.StaticLayerCmd], surfaces: List[DrawCmd.SurfaceRenderCmd],
+                multiMeshes: List[DrawCmd.MultiMesh2dRenderCmd], scenes: List[Scene3d.RenderCmd],
                 letterbox: Option[String]): RenderPaint.Frame =
-        { sprites = sprites, tileMaps = tileMaps, polygons = polygons, staticLayers = staticLayers, surfaces = surfaces, multiMeshes = Nil, scenes = scenes,
+        { sprites = sprites, tileMaps = tileMaps, polygons = polygons, staticLayers = staticLayers, surfaces = surfaces, multiMeshes = multiMeshes, scenes = scenes,
           letterbox = letterbox }
 
     /// 描き先 name へ描く frame が name の history を読むか（GL の RenderPaint.paintTarget と同じく、スプライトと面と 3D の場面のビルボードを見る）。
     pub def isHistoryReadIn(name: String, frame: RenderPaint.Frame): Bool =
-        let {scenes = scenes, sprites = sprites, surfaces = surfaces | _} = frame;
-        TargetTable.isHistoryRead(name, sprites, surfaces) or Render3d.WebGpuRenderer.readsTexture(texture -> texture == RenderTarget.historyName(name), scenes)
+        let {scenes = scenes | _} = frame;
+        TargetTable.isHistoryRead(name, TextureTable.drawnOf(frame)) or Render3d.WebGpuRenderer.readsTexture(texture -> texture == RenderTarget.historyName(name), scenes)
 
     def paintScreen(paint: Paint, frame: RenderPaint.Frame): Unit \ IO =
         ensureRadialBuiltins(paint, frame);
@@ -1079,7 +1086,10 @@ pub mod RenderPaint.Internal.WebGpuPaint {
                 queueSurface(paint, cmd);
                 k(())
             }
-            def drawMultiMesh2d(_cmd, k) = k(())
+            def drawMultiMesh2d(cmd, k) = {
+                queueMultiMesh2d(paint, cmd);
+                k(())
+            }
             def fillLetterbox(texture, k) = {
                 queueLetterbox(paint, texture);
                 k(())
@@ -1090,15 +1100,25 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     // WhyNot: handler の中に書かない — handleDraw2d は a・ef・fx で多相で、Paint と Diagnostics の大きなレコードの型を式ごとに作り直す。
     def timedSubmitFrame(paint: Paint, sprites: List[RenderType.Drawable], tileMaps: List[RenderType.TileMapRenderCmd],
                          polygons: List[RenderType.PolygonCmd], staticLayers: List[GameEngine.StaticLayerCmd]): (Bool, Int64, Int64) \ IO =
+        let groups = pendingMultiMeshCount(paint);
         let paintFrom = System.nanoTime();
         let toScreen = submitFrame(paint, sprites, tileMaps, polygons, staticLayers);
         let paintTo = System.nanoTime();
-        noteDiagnostics(paint, addSubmit(paintTo - paintFrom, List.length(sprites)));
+        noteDiagnostics(paint, addSubmit(paintTo - paintFrom, List.length(sprites) + groups));
         (toScreen, paintFrom, paintTo)
 
     def queueSurface(paint: Paint, cmd: DrawCmd.SurfaceRenderCmd): Unit \ IO =
         let {pendingSurfaces = pendingSurfaces | _} = frameStateOf(paint);
         Array.put(cmd :: Array.get(0, pendingSurfaces), 0, pendingSurfaces)
+
+    def queueMultiMesh2d(paint: Paint, cmd: DrawCmd.MultiMesh2dRenderCmd): Unit \ IO =
+        let {pendingMultiMeshes = pendingMultiMeshes | _} = frameStateOf(paint);
+        Array.put(cmd :: Array.get(0, pendingMultiMeshes), 0, pendingMultiMeshes)
+
+    /// 次の submitFrame が取り出す群れの数（noteFrame の drawItems。群れ 1 つは Sprite 1 個と同じ 1 と数える）。
+    def pendingMultiMeshCount(paint: Paint): Int32 \ IO =
+        let {pendingMultiMeshes = pendingMultiMeshes | _} = frameStateOf(paint);
+        List.length(Array.get(0, pendingMultiMeshes))
 
     def queueLetterbox(paint: Paint, texture: String): Unit \ IO =
         let {pendingLetterbox = pendingLetterbox | _} = frameStateOf(paint);

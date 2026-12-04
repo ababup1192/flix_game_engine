@@ -102,10 +102,10 @@ pub mod RenderPaint.Internal.TargetTable {
             if (keep) PassHistory.CopyTo(history#texture) else PassHistory.ClearTransparent(history#texture)
         }
 
-    /// sprites と surfaces のどれかがターゲット name の history を読むか（GL は 3D の場面の読みも足して見る）。
-    pub def isHistoryRead(name: String, sprites: List[RenderType.Drawable], surfaces: List[DrawCmd.SurfaceRenderCmd]): Bool =
+    /// drawn（sprites・群れ・面）のどれかがターゲット name の history を読むか（GL は 3D の場面の読みも足して見る）。
+    pub def isHistoryRead(name: String, drawn: TextureTable.Drawn): Bool =
         let history = RenderTarget.historyName(name);
-        TextureTable.isTextureRead(texture -> texture == history, sprites, surfaces)
+        TextureTable.anyTextureName(texture -> texture == history, drawn)
 
     /// 表を空にする（backend が自分の物を全部まとめて捨てた後。ここからは destroy を呼ばない）。
     pub def clear(table: Table): Unit \ IO =
