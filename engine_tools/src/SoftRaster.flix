@@ -219,7 +219,7 @@ pub mod SoftRaster {
         else {
             Ref.put(Set.insert(name, warned), warnLog);
             Log.warn("texture '${name}' が見つからない — 描かない"
-                + "（project.json の textures に同名の宣言があるか確認）")
+                + "（project.json の textures に同名の宣言があるか・コードで作った絵（PxSpriteAtlas など）なら、描く App に App.withSpriteAtlases か App.withGeneratedTextures を繋いだか確認）")
         }
 
     /// renderToImageFull の欠け名控えつき版。控えは知らせの回数にだけ効き、

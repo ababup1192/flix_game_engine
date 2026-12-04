@@ -113,7 +113,7 @@ pub mod SoftRaster.Internal.DrawList {
         if (Set.memberOf(key, Ref.get(warnLog))) ()
         else {
             Ref.put(Set.insert(key, Ref.get(warnLog)), warnLog);
-            System.err.println("texture '${name}' が見つからない — 描かない（project.json の textures に同名の宣言があるか確認）")
+            System.err.println("texture '${name}' が見つからない — 描かない（project.json の textures に同名の宣言があるか・コードで作った絵（PxSpriteAtlas など）なら、描く App に App.withSpriteAtlases か App.withGeneratedTextures を繋いだか確認）")
         }
 
     /// シェーダー面の画素の控え（cache が無ければ控えない）。pathOf はファイルの絵として読んだ名前だけ、その絵のパスを返す。

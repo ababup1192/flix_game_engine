@@ -1,6 +1,6 @@
 // Game — ゲーム 1 本の App の組み立て。実機（Main）・flow の入口（E2e）・テストが同じ App を使う
 // （同じ物を 3 か所で組み立てると、系の配線を 1 か所だけ直した時に実機と flow がずれる）。
-// main だけが知る物（GPU のアトラス・デバッグの印）は Main で足す。
+// main だけが知る物（デバッグの印）は Main で足す。GPU のアトラスは描き出しも塗るのでここで繋ぐ。
 //
 // 毎フレームの流れ: App が遊びの時計を進める（終了の確認の間は止まる = World.paceOf）
 //   → Controls.step（暗転・歩き・文字送り → 入力 1 つ）→ View.frame / View.hud とタイル層が描く
@@ -42,4 +42,8 @@ mod Game {
             |> App.withFlow(E2e.table())
             |> App.withFingerprint(Resources.read((_, w) -> E2e.fingerprint(w)))
             |> App.withStatusLine(Resources.read((_, w) -> E2e.fingerprint(w)))
+            // ドット絵のファイルごとのアトラスを GPU へ上げる（鍵が同じ間は上げ直さない）。
+            // WhyNot: Main で足さない — 描き出しの GPU の道（SceneRender.oneJob の GpuShot.renderShots）も appOf で塗るので、
+            // Main だけに繋ぐと描き出しで絵が黙って欠ける。
+            |> App.withSpriteAtlases(Resources.read((r, _) -> Res.atlases(r)))
 }

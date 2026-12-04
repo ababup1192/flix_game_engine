@@ -13,7 +13,7 @@
 // 音も同じ形で足す: 起きた音 = App.withAudio + Emit.since（規則が出した出来事から鳴らす名前を導く）・
 // 続く音 = App.withSustained・バスの音量やダッキング = App.withMixer + mixer.json
 // （engine の docs/audio.md の「音の通り道」。実例は engine の templates/tidepool-starter/src/Controls.flix の sounds と ambience）。
-// GPU やウィンドウにしか効かない口（アトラス・静的な層・終了の確認・注釈）は Main が後ろから足す。
+// ウィンドウにしか効かない口（終了の確認・注釈）は Main が後ろから足す。GPU の絵（アトラス・静的な層）は描き出しも塗るのでここで繋ぐ。
 mod Game {
     use fge::{App, Resources}
 
@@ -35,4 +35,11 @@ mod Game {
             |> App.withFingerprint(Resources.read(E2e.fingerprint))
             // 1 行の要点（flow の失敗・リモートの /step が最後の World として見せる）。
             |> App.withStatusLine(Resources.read(E2e.fingerprint))
+            // ドット絵を作った 1 枚を GPU へ上げる（View はこの名前で 1 コマ 1 クアッドを貼る）。鍵が同じ間は上げ直さない。
+            // 動かない絵（画面の縁の枠）は 1 度だけ GPU に作り、鍵が変わるまで使い回す。
+            // WhyNot: Main で足さない — 描き出しの GPU の道（SceneRender.oneJob の GpuShot.renderShots）も Game.app で塗るので、
+            // Main だけに繋ぐと描き出しで絵が黙って欠ける。テスト・flow では使われないだけで害は無い。
+            |> App.withSpriteAtlases(Resources.read((res, _) -> Res.atlases(res)))
+            |> App.withStaticLayer(Resources.read((res, _) -> View.staticKey(res#theme)),
+                                   Resources.read((res, _) -> View.frameBorder(res#theme)))
 }

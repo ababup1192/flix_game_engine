@@ -338,7 +338,7 @@ mod RenderFrame {
         else {
             Ref.put(Set.insert(name, warned), warnLog);
             Log.warn("texture '${name}' が見つからない — 描かない"
-                + "（project.json の textures に同名の宣言があるか確認）")
+                + "（project.json の textures に同名の宣言があるか・コードで作った絵（PxSpriteAtlas など）なら、描く App に App.withSpriteAtlases か App.withGeneratedTextures を繋いだか確認）")
         }
 
     /// 1 体ぶんの model 行列（回転×スケール＋平行移動）を CPU 側で計算して、
