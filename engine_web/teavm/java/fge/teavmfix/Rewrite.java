@@ -23,6 +23,7 @@ import org.teavm.asm.Opcodes;
  *   Float.float16ToFloat・floatToFloat16 → HalfFloats の同じ名前（Java 20 の関数が無い。.hdr の half の bit）
  *   ByteBuffer.allocateDirect         → DirectBuffers.allocateDirect（64 KiB の倍数の大きさで memory に余裕があっても落ちる）
  *   正規表現の字 "\R"                  → "\r\n|[\n\r]"（TeaVM の正規表現に無い。Flix 標準の String.lines が使う）
+ *   Runtime.availableProcessors       → Runtimes.availableProcessors（常に 1。TeaVM は論理 CPU 数を返すが Thread は緑スレッドで並列にならず、TaskPool が区間 1 つの道を選ぶ）
  *   instanceof dev/flix/runtime/Thunk$ → FlixThunks.isThunk（Flix の関数の呼び出しのたびに通る型の検査を、final の類 2 つの検査へ）
  * TeaVM 自身が持つ org/teavm/ の類は jar から落とす（Flix の依存の解決で同じ物が入り、TeaVM の物と二重になる）。
  * 付け替えた数を種類ごとに標準出力へ 1 行ずつ出す。
@@ -150,6 +151,9 @@ public final class Rewrite {
             } else if (owner.equals("java/lang/Float") && (name.equals("float16ToFloat") || name.equals("floatToFloat16"))) {
                 note(name);
                 super.visitMethodInsn(Opcodes.INVOKESTATIC, FIX + "HalfFloats", name, desc, false);
+            } else if (owner.equals("java/lang/Runtime") && name.equals("availableProcessors")) {
+                note("availableProcessors");
+                super.visitMethodInsn(Opcodes.INVOKESTATIC, FIX + "Runtimes", name, "(Ljava/lang/Runtime;)I", false);
             } else if (owner.equals("java/nio/ByteBuffer") && name.equals("allocateDirect")) {
                 note("allocateDirect");
                 super.visitMethodInsn(Opcodes.INVOKESTATIC, FIX + "DirectBuffers", name, desc, false);
