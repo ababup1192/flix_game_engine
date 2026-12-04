@@ -265,6 +265,12 @@
       "why": "new-game の複製元。ジャンルカードのサムネ (reference/title.png) もここから読む"
     },
     {
+      "src": "bench/swarm2d_example",
+      "dest": "bench/swarm2d_example",
+      "pruneDirs": ["lib", "build", ".test-logs", "debug"],
+      "why": "群れの組み方の実例（guide perf2d が指す。MultiMesh2d・TaskPool.forEachChunk・SpatialGrid。make test ALL=1 で組んで確かめる）"
+    },
+    {
       "src": "@natives",
       "dest": "lib/external",
       "optional": true,

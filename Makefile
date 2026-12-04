@@ -150,7 +150,7 @@ clean-game-builds: ### | templates/*/build/ と bench/*/build/ と engine のパ
 # (トークンを置換したコピー側で make new-game が check / test / render を通す)。
 TEMPLATE_DIRS := $(filter-out templates/game-starter,$(wildcard templates/*))
 # テストを持つ bench（ALL=1 とリリースの門で流す）。ほかの bench は test/ を持たない。
-BENCH_TEST_DIRS := bench/hd2d_town
+BENCH_TEST_DIRS := bench/hd2d_town bench/swarm2d_example
 
 # make test は engine と 3 層を流す。ALL=1 でテンプレート（TEMPLATE_DIRS）も、JOBS=<数> で並べて流す。
 # WhyNot: テンプレートを既定に入れない —— テンプレートのコンパイルがエンジンのテストの約半分を占め、

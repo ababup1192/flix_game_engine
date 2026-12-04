@@ -9,7 +9,7 @@ keywords: MultiMesh2d, TaskPool, forEachChunk, withDiagnostics, SpatialGrid, Flo
 | F3 の診断の行を出す・出さないを切り替える | World には `Bool` だけ・行は View か HUD で `ctx#diagnostics`（系で `frame#diagnostics` を World へ写さない・`frame-diagnostics-in-system`） |
 | 敵が多くて重い（計算と描くを重ねる） | `app \|> App.withPipelinedRendering`（`App[w, {}]` だけ・入力が 1 コマ遅れる・スレッドを立てない） |
 | 60 fps より上を測る | `FLIX_GE_NO_VSYNC=1` |
-| 同じ 2D の絵が 2,000 個以上いて毎コマ動く（群れ・弾・花びら） | 実例は engine の `bench/crowd2d/src/Crowd.flix`（群れの規則）と `bench/sprite_stress/src/Bench.flix`（描く側）・書く前に読む → `MultiMesh2d.build(絵, None, xs, ys)` + `withRotations`・`withScales`・`withColors` → `Render.multiMesh2d(mm, z)`（位置は `Vector` のまま渡す・当たりは持たない＝`SpatialGrid`・1 匹ずつ選ぶ物や人と足元順で入り組む物は Sprite のまま・engine の `docs/performance.md`「2D で同じ絵が多い時の置き方」） |
+| 同じ 2D の絵が 2,000 個以上いて毎コマ動く（群れ・弾・花びら） | 実例は engine の `bench/swarm2d_example/src/Swarm.flix`（描く・区間に分けて並べる・近い仲間を引く・書く前に読む）→ `MultiMesh2d.build(絵, None, xs, ys)` + `withRotations`・`withScales`・`withColors` → `Render.multiMesh2d(mm, z)`（位置は `Vector` のまま渡す・当たりは持たない＝`SpatialGrid`・1 匹ずつ選ぶ物や人と足元順で入り組む物は Sprite のまま・engine の `docs/performance.md`「2D で同じ絵が多い時の置き方」） |
 | 群れ・大量の物の毎コマの計算が重い（1 匹ずつ前のコマの値だけで決まる） | `TaskPool.forEachChunk(rc, n, (lo, hi) -> …)` で区間に分けて並べる（書くのは自分の区間の番号の所だけ・作業用の配列は区間ごとに持つ・答えは区間の数に依らず同じ・ブラウザは 1 区間で動く） |
 | 近くの物だけを引く（群れ・範囲の当たり） | `SpatialGrid.buildBy` + `foldNearIndex`（`f` はその場のラムダ） |
 | 群れが同じ相手を追う（歩数の地図） | `FlowField.build` + `downhill` / `stepsAt`・`Clock.tick` |
