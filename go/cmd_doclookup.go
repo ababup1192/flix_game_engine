@@ -21,6 +21,10 @@ func cmdGuide(out, _ *strings.Builder, rest []string, _ bool) int {
 	given, q := lookupArgs(words)
 	engine, prefix := lookupEngine(given)
 	opt.Prefix, opt.RulesFallback = prefix, repoRoot()
+	// WhyNot: engine の根では game を渡さない — engine の src/ は engine 自身の .flix で、api-digest と二重になる。
+	if cwd, _ := os.Getwd(); filepath.Clean(cwd) != filepath.Clean(engine) {
+		opt.Game = cwd
+	}
 	return doclookup.Guide(out, engine, q, opt)
 }
 

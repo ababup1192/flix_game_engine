@@ -77,5 +77,16 @@
     ["通知", "notify", "notification", "お知らせ", "toast", "トースト", "知らせ", "event", "イベント"],
     ["ネットワーク", "network", "net", "通信", "http", "online", "オンライン", "request", "websocket"],
     ["ファイル", "file", "path", "パス", "folder", "フォルダ", "directory", "ディレクトリ", "io"]
+  ],
+  "identifiers": [
+    {"words": ["lerp", "mix", "interpolate", "blend"], "from": "Godot lerp・Unity Mathf.Lerp・Bevy Mix::mix"},
+    {"words": ["triangle", "polygon", "tri"], "from": "Godot draw_colored_polygon・Unity Mesh.triangles・Bevy Triangle2d"},
+    {"words": ["fill", "repeat", "replicate"], "from": "Unity Array.Fill・Rust iter::repeat・Flix Array.repeat"},
+    {"words": ["sqrt", "squareroot"], "from": "Godot sqrt・Unity Mathf.Sqrt・C# Math.Sqrt"},
+    {"words": ["push", "append", "add", "pushback"], "from": "Godot Array.push_back・Unity List.Add・JavaScript Array.push"},
+    {"words": ["getargs", "argv", "getcommandlineargs"], "from": "Godot OS.get_cmdline_args・Unity Environment.GetCommandLineArgs・C main(argv)"},
+    {"words": ["getvar", "getenv", "getenvironmentvariable"], "from": "Godot OS.get_environment・Unity Environment.GetEnvironmentVariable・C getenv"},
+    {"words": ["clamp", "limit", "saturate"], "from": "Godot clamp・Unity Mathf.Clamp・Bevy clamp"},
+    {"words": ["length", "len", "size", "count"], "from": "Godot Array.size・Unity List.Count・Rust Vec::len"}
   ]
 }

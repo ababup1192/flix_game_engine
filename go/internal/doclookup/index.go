@@ -28,15 +28,24 @@ type Item struct {
 
 // LoadItems は規約 r の sources を engine の根から読んで索引の件にする。
 // shipped は stage-engine.json で絞ったか（false なら一覧が無い古い engine で、絞らずに読んだ）。
-func LoadItems(engine string, r *Rules) (items []Item, shipped bool, err error) {
+// names は loadNames が読んだ名前（src の件はここから作る）。
+func LoadItems(engine string, r *Rules, names *NameTable) (items []Item, shipped bool, err error) {
 	ship, shipErr := stageengine.LoadRules(engine)
 	shipped = shipErr == nil
 	for i, s := range r.Sources {
 		if s.Boost == 0 {
 			continue
 		}
+		if s.Kind == KindSrc && s.Walk != "" && s.Root == "game" {
+			for _, n := range names.names {
+				if n.Kind == KindSrc {
+					items = append(items, srcItem(n, s.Boost, i))
+				}
+			}
+			continue
+		}
 		if s.Glob == "" || s.Root != "engine" {
-			return nil, shipped, fmt.Errorf("sources[%d]: kind %s・%s の読み手はまだありません（今読めるのは engine の glob だけ）", i, s.Kind, firstNonEmpty(s.Walk, s.Jar, s.Root))
+			return nil, shipped, fmt.Errorf("sources[%d]: kind %s・%s の読み手はまだありません（今読めるのは engine の glob と game の src の walk だけ）", i, s.Kind, firstNonEmpty(s.Walk, s.Jar, s.Root))
 		}
 		files, _ := filepath.Glob(filepath.Join(engine, filepath.FromSlash(s.Glob)))
 		sort.Strings(files)
@@ -174,34 +183,20 @@ func moduleItems(path, rel string) []Item {
 // apiItems は api-digest の宣言 1 つ（説明の行と、続く字下げの行）を 1 件にする。
 func apiItems(path, rel string) []Item {
 	var out []Item
-	lines := readFileLines(path)
-	head := ""
-	for i := 0; i < len(lines); i++ {
-		t := lines[i]
-		if h, ok := strings.CutPrefix(t, "## "); ok {
-			head = strings.ReplaceAll(h, "`", "")
-			continue
+	for _, e := range digestEntries(readFileLines(path)) {
+		shown := "[api] " + e.Head
+		if e.Doc != "" {
+			shown += "  " + e.Doc
 		}
-		if !strings.HasPrefix(t, "- ") {
-			continue
-		}
-		start := i
-		parts := []string{strings.TrimPrefix(t, "- ")}
-		for i+1 < len(lines) && strings.HasPrefix(lines[i+1], "  ") {
-			i++
-			parts = append(parts, strings.TrimSpace(lines[i]))
-		}
-		decl, doc := parts[len(parts)-1], strings.Join(parts[:len(parts)-1], " ")
-		if strings.HasPrefix(parts[0], "`") {
-			decl, doc = parts[0], strings.Join(parts[1:], " ")
-		}
-		shown := "[api] " + head
-		if doc != "" {
-			shown += "  " + doc
-		}
-		out = append(out, Item{File: rel, Line: start + 1, Text: head + " " + strings.Join(parts, " "), Display: shown + "\n      " + decl})
+		out = append(out, Item{File: rel, Line: e.Line, Text: e.Head + " " + strings.Join(e.Parts, " "), Display: shown + "\n      " + e.Decl})
 	}
 	return out
+}
+
+// srcItem はゲームの src の宣言 1 つを 1 件にする（File はゲームの根からの相対）。
+func srcItem(n Name, boost float64, order int) Item {
+	shown := fmt.Sprintf("[src] %s:%d: %s", n.File, n.Line, n.Signature)
+	return Item{Kind: KindSrc, File: n.File, Line: n.Line, Text: n.Mod + " " + n.Ident + " " + n.Signature + " " + n.Doc, Display: shown, Boost: boost, Order: order}
 }
 
 // docItems は docs の見出しと、直後の本文の 1 行を 1 件にする（コードの囲みの中の # は見出しにしない）。
