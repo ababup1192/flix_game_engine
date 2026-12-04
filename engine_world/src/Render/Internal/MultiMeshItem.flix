@@ -28,6 +28,99 @@ pub mod Render.Internal.MultiMeshItem {
         case _                          => false
     }
 
+    /// 速い道（描き手へ列のまま渡す道）に乗る群れ 1 つ。at = 置き場所・clip = Clipped の入れ子を交差した矩形。
+    pub type alias Fast = { at = Vec2.Vec2, clip = Option[Rect2.Rect2], group = Group }
+
+    /// partitionMultiMeshes の答え。fast は items の順・rest は速い道の群れを外した items・fallen は今の道に残した群れの（絵の名前・z）。
+    pub type alias Partition = { fast = List[Fast], rest = List[Render.PlacedItem], fallen = List[(String, Int32)] }
+
+    /// 群れを、速い道（Drawable に広げず列のまま描き手へ渡す道）と今の道（1 匹ずつ Drawable にして sprites の列へ入れる道）に分ける。
+    /// 同じ z の後ろに Drawable を作る item（Sprite・Box・Text・Shader）がある群れは今の道に残す — 描き手は群れを同 z の sprites の後ろに置くので、
+    /// 後ろに Sprite がある群れを速い道に乗せると、item の順と描く前後が入れ替わる。Poly・Scene3d は別の列で群れの後ろに来るので落とさない。
+    /// items を前から 1 巡する。群れが無ければ items のまま返す。純粋（知らせは呼ぶ側が fallen を見て出す）。
+    // WhyNot: Drawable を作る item に迷うものは作る側に倒す — 倒す先は今の道で、絵も前後も今と同じになる。
+    pub def partitionMultiMeshes(items: List[Render.PlacedItem]): Partition =
+        if (not List.exists(placed -> isGroup(placed#item), items)) { fast = Nil, rest = items, fallen = Nil }
+        else region rc {
+            let fallen: MutList[(String, Int32), rc] = MutList.empty(rc);
+            let waiting = scanGroups(items, 0, Map.empty(), fallen);
+            let keep = waiting |> Map.foldLeft((acc, gs) -> gs |> List.foldLeft((s, g) -> Set.insert(fst(g), s), acc), Set.empty());
+            let fast: MutList[Fast, rc] = MutList.empty(rc);
+            let rest: MutList[Render.PlacedItem, rc] = MutList.empty(rc);
+            splitKept(items, 0, keep, fast, rest);
+            { fast = MutList.toList(fast), rest = MutList.toList(rest), fallen = MutList.toList(fallen) }
+        }
+
+    /// items を前から 1 巡し、z ごとに「後ろをまだ見ていない群れ」（位置・絵の名前）を溜める。Drawable を作る item に出会ったら、
+    /// その z の待ちの群れを全部 fallen へ移す。返すのは最後まで待ちに残った群れ（= 速い道）。
+    // WhyNot: 末尾を呼び出しで終えないのは、匹でなく item の数だけ回るこのループを JIT の対象に保つため（docs/performance.md の 13 節）。
+    @DontInline
+    def scanGroups(items: List[Render.PlacedItem], idx: Int32, waiting: Map[Int32, List[(Int32, String)]],
+                   fallen: MutList[(String, Int32), rc]): Map[Int32, List[(Int32, String)]] \ rc =
+        match items {
+            case Nil                => waiting
+            case placed :: following => scanGroups(following, idx + 1, scanItem(placed#item, idx, waiting, fallen), fallen)
+        }
+
+    def scanItem(item: Render.Item, idx: Int32, waiting: Map[Int32, List[(Int32, String)]],
+                 fallen: MutList[(String, Int32), rc]): Map[Int32, List[(Int32, String)]] \ rc =
+        match item {
+            case Render.Item.MultiMesh2d(g) => Map.insertWith((added, held) -> List.append(held, added), g#zIndex, (idx, textureOf(g)) :: Nil, waiting)
+            case Render.Item.Sprite(s)      => dropWaiting(s#zIndex, waiting, fallen)
+            case Render.Item.Box(b)         => dropWaiting(b#zIndex, waiting, fallen)
+            case Render.Item.Text(t)        => dropWaiting(t#zIndex, waiting, fallen)
+            case Render.Item.Shader(s)      => dropWaiting(s#zIndex, waiting, fallen)
+            case Render.Item.Clipped(_)     => scanItem(Render.leafOf(item), idx, waiting, fallen)
+            case _                          => waiting
+        }
+
+    /// z で待っている群れを今の道へ落とす（待ちが空の間は Map を引かない）。
+    def dropWaiting(z: Int32, waiting: Map[Int32, List[(Int32, String)]], fallen: MutList[(String, Int32), rc]):
+            Map[Int32, List[(Int32, String)]] \ rc =
+        if (Map.isEmpty(waiting)) waiting
+        else match Map.get(z, waiting) {
+            case None     => waiting
+            case Some(gs) =>
+                List.forEach(g -> MutList.push((snd(g), z), fallen), gs);
+                Map.remove(z, waiting)
+        }
+
+    /// 位置が keep にある群れを fast へ、ほかを rest へ（どちらも items の順）。
+    // WhyNot: 末尾を呼び出しで終えないのは scanGroups と同じ。
+    @DontInline
+    def splitKept(items: List[Render.PlacedItem], idx: Int32, keep: Set[Int32], fast: MutList[Fast, rc],
+                  rest: MutList[Render.PlacedItem, rc]): Unit \ rc =
+        match items {
+            case Nil                 => ()
+            case placed :: following =>
+                match (if (Set.memberOf(idx, keep)) fastOf(placed) else None) {
+                    case Some(f) => MutList.push(f, fast)
+                    case None    => MutList.push(placed, rest)
+                };
+                splitKept(following, idx + 1, keep, fast, rest)
+        }
+
+    def fastOf(placed: Render.PlacedItem): Option[Fast] =
+        let (leaf, clip) = Render.unwrapClip(placed#item, None);
+        match leaf {
+            case Render.Item.MultiMesh2d(g) => Some({ at = placed#at, clip = clip, group = g })
+            case _                          => None
+        }
+
+    /// 速い道の群れ 1 つぶんの描画依頼。絵の寸法は切り出しのある群れだけ textureInfoOf で引く（引けなければ全体 × 大きさ。今の道と同じ）。
+    pub def toRenderCmd(textureInfoOf: String -> Option[GameEngine.TextureInfo] \ ef, fast: Fast): DrawCmd.MultiMesh2dRenderCmd \ ef =
+        let g = fast#group;
+        let f = MultiMesh2d.fieldsOf(g#mesh);
+        let info = if (Option.isEmpty(f#sourceRect)) None else textureInfoOf(f#texture);
+        let (uvOffset, uvScale) = Render.Internal.Extract.regionUv(f#sourceRect, info);
+        let (regionSize, textureSize) = match (f#sourceRect, info) {
+            case (Some(rect), Some(ti)) => (Some(rect#size), Some({ x = ti#width, y = ti#height }))
+            case _                      => (None, None)
+        };
+        { mesh = g#mesh, texture = f#texture, uvOffset = uvOffset, uvScale = uvScale, regionSize = regionSize, textureSize = textureSize,
+          tint = g#tint, alpha = g#alpha, blend = g#blend, zIndex = g#zIndex, position = fast#at, scale = g#scale, rotation = g#rotation,
+          clip = fast#clip }
+
     /// 絵の名前を name に替えた群れ（1 匹ごとの値はそのまま。名前が同じなら作り直さない）。
     // WhyNot: 名前を替える pub を MultiMesh2d に足さない — 替わるのは Pass の読み替えの時だけで、その時だけ境界を出し直せば足りる。
     pub def withTexture(name: String, g: Group): Group =

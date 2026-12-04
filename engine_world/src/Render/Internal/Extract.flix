@@ -141,7 +141,7 @@ pub mod Render.Internal.Extract {
         }
 
     /// 絵の中の範囲 region を UV の (始点, 大きさ) へ。region か絵の寸法が無ければ絵の全体。
-    def regionUv(sourceRect: Option[Rect2.Rect2], info: Option[GameEngine.TextureInfo]): (Vec2.Vec2, Vec2.Vec2) =
+    pub def regionUv(sourceRect: Option[Rect2.Rect2], info: Option[GameEngine.TextureInfo]): (Vec2.Vec2, Vec2.Vec2) =
         match (sourceRect, info) {
             case (Some(rect), Some(ti)) => ({x = rect#position#x / ti#width, y = rect#position#y / ti#height},
                                             {x = rect#size#x / ti#width, y = rect#size#y / ti#height})
