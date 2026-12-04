@@ -65,7 +65,10 @@ prep="$(cd "$work" && "$fge" flixlint-prepare 2>"$log/flixlint-prepare.log")" ||
 if [ -n "$prep" ]; then
     eval "$prep"
     jar="$(env FLIX_PRINT_JAR=1 "$engine/bin/flix")"
-    expect flixlint "" "$engine/bin/fge-go" flixlint --home "$FLIXLINT_DIR" --flix-jar "$jar" --shim "$FLIXLINT_SHIM" --rules lint/rules.flix --stage typed --build-dir build/flixlint src
+    # WhyNot: --java を省かない。fge-go flixlint は省くと PATH の java を使い、macOS の /usr/bin/java（入れてくださいと言うだけの入口）で止まる。
+    . "$engine/bin/java-resolve.sh"
+    fge_resolve_java "$engine" || exit 1
+    expect flixlint "" "$engine/bin/fge-go" flixlint --home "$FLIXLINT_DIR" --java "$FGE_JAVA" --flix-jar "$jar" --shim "$FLIXLINT_SHIM" --rules lint/rules.flix --stage typed --build-dir build/flixlint src
 fi
 
 if [ "$fail" -ne 0 ]; then
