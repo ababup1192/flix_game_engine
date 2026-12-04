@@ -90,7 +90,7 @@ pub mod App.Internal.Output {
     /// 返すのは次のフレームへ渡す「いま鳴り続けている名前」とミキサーの状態。
     /// uses は一発とループで鳴らした名前の覚え（noteSoundUses）。両方に出た名前は warn で 1 回だけ知らせる。
     pub def applyAudio(r: App.Rec[w, ef], dt: Float64, traced: App.TraceStep[w],
-                       prev: List[String], mixState: AudioMixer.State, uses: SoundUses, warn: String -> Unit):
+                       prev: List[String], mixState: AudioMixer.State, uses: SoundUses, warn: WarnSink.WarnSink):
             (List[String], AudioMixer.State, SoundUses) \ (ef + GameEngine.Audio) =
         let plays = traced#sounds;
         let declared = traced#sustained;
@@ -103,17 +103,7 @@ pub mod App.Internal.Output {
         let lines = clashes |> List.map(name ->
             "音 ${name} を一発（withAudio）とループ（withSustained）の両方で鳴らしている: " +
             "ループの設定が残って一発が止まらない・ループが途中で切れることがある。ループの方は別の名前にする（例: ${name}_loop）");
-        warnedAll(warn, lines, (living, nextMix, nextUses))
-
-    /// lines を 1 行ずつ warn で知らせてから value を返す。
-    /// WhyNot: `warn(line);` と書かない —— 純粋な型の呼び出しの値を捨てると、コンパイラが呼び出しごと消す。
-    def warnedAll(warn: String -> Unit, lines: List[String], value: a): a =
-        match lines {
-            case Nil          => value
-            case line :: rest => match warn(line) {
-                case () => warnedAll(warn, rest, value)
-            }
-        }
+        WarnSink.warnAllThen(warn, lines, (living, nextMix, nextUses))
 
     /// 一発で鳴らした名前とループで鳴らした名前の覚え（ゲームの間ずっと持つ）。
     pub type alias SoundUses = { oneShot = Set[String], looped = Set[String] }

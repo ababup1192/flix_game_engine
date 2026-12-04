@@ -16,7 +16,7 @@ pub mod App.Internal.Halt {
     /// view のゲームは走っている間と同じ renderFrame で描く（見え方だけが pausedLook）。
     /// debugView（生チャンネル投影）のゲームは描画命令へ見え方を掛ける（renderPaused）。
     /// 塗ったコマを画面へ出す（presentFrame）のは呼ぶ側。saveAnnotation は注釈を書き出す開発の道具（書いたフォルダ。持たなければ None）。
-    pub def pausedStep(app: App[w, ef], saveAnnotation: GameEngine.AnnotationRequest -> Option[String] \ efTools, warnOnce: String -> Unit, design: Vec2.Vec2, display: Display.Display, world: w, history: List[w], frame: App.Frame,
+    pub def pausedStep(app: App[w, ef], saveAnnotation: GameEngine.AnnotationRequest -> Option[String] \ efTools, warnOnce: WarnSink.WarnSink, design: Vec2.Vec2, display: Display.Display, world: w, history: List[w], frame: App.Frame,
                        anno: Annotate.State, painted: App.Internal.Paint.Painted):
             (Annotate.State, Option[String], App.Internal.Paint.Painted) \ (ef + Platform.Input + Platform.Rendering + RenderTarget.Target + efTools + IO) =
         let r = App.rec(app);

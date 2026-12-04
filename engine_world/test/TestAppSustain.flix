@@ -112,14 +112,18 @@ mod TestAppSustain {
             def audioSeconds(_name, k) = k(0.0)
         }
 
+    def readAfter(buffer: Ref[List[String], Static], value: a): (a, List[String]) \ IO =
+        (value, WarnSink.collected(buffer))
+
     /// 一発で鳴らした名前をループにも宣言したフレームで、その名前を含む知らせが 1 件出る。
     @Test
     def testApplyAudioWarnsWhenAOneShotNameIsDeclaredAsALoop(): Unit \ Assert + IO =
-        let seen = Ref.fresh(Static, Nil);
-        let warn = text -> unsafe IO { Ref.put(text :: Ref.get(seen), seen) };
+        let buffer = Ref.fresh(Static, Nil);
+        let warn = WarnSink.deduplicating(WarnSink.collecting(buffer));
         let app = App.make(0);
         let traced = { frame = App.emptyFrame(), before = 0, after = 0, sounds = Nil, sustained = hum("crtOff", 1.0, 1.0) :: Nil };
         let uses = { oneShot = Set#{"crtOff"}, looped = Set.empty() };
         let (living, _, _) = silently(() -> App.Internal.Output.applyAudio(App.rec(app), 0.016, traced, Nil, AudioMixer.initial(), uses, warn));
-        Assert.assertEq(expected = ("crtOff" :: Nil, 1), (living, List.length(List.filter(t -> String.contains(substr = "crtOff", t), Ref.get(seen)))))
+        let (_, texts) = readAfter(buffer, living);
+        Assert.assertEq(expected = ("crtOff" :: Nil, 1), (living, List.length(List.filter(t -> String.contains(substr = "crtOff", t), texts))))
 }

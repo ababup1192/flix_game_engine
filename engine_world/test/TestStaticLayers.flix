@@ -14,16 +14,16 @@ mod TestStaticLayers {
 
     /// world の 1 コマを流し、描き手が受けた静的層の依頼（id・key）と、知らせの並びを返す。
     def layersOf(app: App[Int32, {}], world: Int32): (List[(String, String)], List[String]) \ IO =
-        let warned = Ref.fresh(Static, Nil);
+        let buffer = Ref.fresh(Static, Nil);
         let ops = snd(RenderStub.frame(app, Display.desktop(design()), world, App.Internal.Paint.freshTileCache(), Scene3d.noPreload(),
-                                       s -> unsafe IO { Ref.put(s :: Ref.get(warned), warned) }));
+                                       WarnSink.collecting(buffer)));
         let got = ops
             |> List.filterMap(op -> match op {
                 case RenderStub.RenderOp.Render(layers) => Some(layers)
                 case _                                  => None
             })
             |> List.last |> Option.getWithDefault(Nil);
-        (got, Ref.get(warned))
+        (got, WarnSink.collected(buffer))
 
     /// withStaticLayer は id "" の層 1 つとして渡る。
     @Test

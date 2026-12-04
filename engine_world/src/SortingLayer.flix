@@ -64,7 +64,7 @@ pub mod SortingLayer {
     /// （層の底の順・積んだ順・zIndex・topLayer の送り先・mapItems の変換）。絵は組まない。
     /// 区画を越えた・奥へ送った、の知らせは compose の側で出るので、ここでは黙る。
     pub def hitsOf(entries: List[(t, Tree[t, a])]): Hits[a] with SortingLayer[t], ToString[t] =
-        HitList.HitList(laidOut(_ -> (), false, entries)#hits)
+        HitList.HitList(laidOut(WarnSink.quiet(), false, entries)#hits)
 
     /// point の下のいちばん手前の押せる物（無い・窓が塞いでいる所は None）。`pickIn(point, hitsOf(entries))`。
     pub def pickFrom(point: Vec2.Vec2, entries: List[(t, Tree[t, a])]): Option[a] with SortingLayer[t], ToString[t] =
@@ -95,7 +95,7 @@ pub mod SortingLayer {
         list |> List.filterMap(entry -> entry#target |> Option.map(target -> { target = target, rect = entry#area }))
 
     /// compose と hitsOf の共通の道筋。draw = false なら絵を組まず当たりだけ集める。
-    def laidOut(note: String -> Unit, draw: Bool, entries: List[(t, Tree[t, a])]): { items = List[Render.PlacedItem], hits = List[Entry[a]] }
+    def laidOut(note: WarnSink.WarnSink, draw: Bool, entries: List[(t, Tree[t, a])]): { items = List[Render.PlacedItem], hits = List[Entry[a]] }
         with SortingLayer[t], ToString[t] =
         let ranked = entries |> Sort.sortStableBy(entry -> bottom(fst(entry)));
         // 1 巡目: 層ごとに自分の木を積む。送った物は描かずに集める。
@@ -105,7 +105,7 @@ pub mod SortingLayer {
             let low = bottom(layer);
             let start = match nextAt(layout, low) {
                 case Some(next) =>
-                    warned(note, "z fail-open: 層 ${layer} の 2 本目の木を 1 本目の手前に積みました — compose に同じ層が 2 回渡されました", next)
+                    WarnSink.warnThen(note, "z fail-open: 層 ${layer} の 2 本目の木を 1 本目の手前に積みました — compose に同じ層が 2 回渡されました", next)
                 case None       => low
             };
             let Walk.Walk(placing, doneHits, doneSends) = walk(tree, None, Walk.Walk(placingFrom(layout, start, low, top(layer), true, draw), hits, Nil));
@@ -170,11 +170,11 @@ pub mod SortingLayer {
         ZLayout.ZLayout(p#acc, Map.insert(low, { next = p#next | m }, ends))
 
     /// 絵の列（先頭から）。積んだ高さが区画を越えた層は note で知らせる（底の順）。
-    def capped(note: String -> Unit, layout: ZLayout): List[Render.PlacedItem] =
+    def capped(note: WarnSink.WarnSink, layout: ZLayout): List[Render.PlacedItem] =
         let ZLayout.ZLayout(acc, ends) = layout;
         Map.foldLeft((placed, mark) ->
             if (mark#next - 1 > mark#high)
-                warned(note, "z fail-open: 層 ${mark#name} の z を天井 ${mark#high} に替えました — 積んだ高さが区画 ${mark#low}..${mark#high} を越えました", placed)
+                WarnSink.warnThen(note, "z fail-open: 層 ${mark#name} の z を天井 ${mark#high} に替えました — 積んだ高さが区画 ${mark#low}..${mark#high} を越えました", placed)
             else placed, List.reverse(acc), ends)
 
     /// 0.39 で消す —— 当たりは描く木に ZStack.hit で積み、pickFrom で選ぶ（この口は描く木と別の表を書かせる）。
@@ -208,14 +208,6 @@ pub mod SortingLayer {
     pub def isWithin(outer: (Int32, Int32), layers: List[t]): Bool with SortingLayer[t] =
         let (outerLow, outerHigh) = outer;
         layers |> List.forAll(layer -> outerLow <= bottom(layer) and top(layer) <= outerHigh)
-
-    /// note（ctx#warnOnce）で line を知らせてから value を返す。
-    /// WhyNot: `let _ = note(line); value` と書かない —— 純粋な型の呼び出しの値を捨てると、
-    /// コンパイラが呼び出しごと消す（知らせが出ない）。値を match で受けると残る。
-    def warned(note: String -> Unit, line: String, value: a): a =
-        match note(line) {
-            case () => value
-        }
 
     // ── 木をたどる ──
 
@@ -255,14 +247,14 @@ pub mod SortingLayer {
 
     /// 送った物 sent（層 source から）を、中の topLayer ごと acc の前へ積む（出会った順）。
     /// 送り元より奥の層への送りは送り元の層へ置き直して知らせる。
-    def claimed(note: String -> Unit, source: t, sent: Sent[t, a], acc: List[Sent[t, a]]): List[Sent[t, a]]
+    def claimed(note: WarnSink.WarnSink, source: t, sent: Sent[t, a], acc: List[Sent[t, a]]): List[Sent[t, a]]
         with SortingLayer[t], ToString[t] =
         let target = if (bottom(sent#target) >= bottom(source)) sent#target
-                     else warned(note, "z fail-open: 層 ${source} から奥の層 ${sent#target} への topLayer を ${source} の手前に替えました — 奥の層へは送れません", source);
+                     else WarnSink.warnThen(note, "z fail-open: 層 ${source} から奥の層 ${sent#target} への topLayer を ${source} の手前に替えました — 奥の層へは送れません", source);
         gather(note, target, sent#child, sent#wrap, { target = target | sent } :: acc)
 
     /// node の中の topLayer を（出会った順に）acc の前へ積む。葉は見ない（節の数だけ）。
-    def gather(note: String -> Unit, source: t, node: Tree[t, a], wrap: Wrap, acc: List[Sent[t, a]]): List[Sent[t, a]]
+    def gather(note: WarnSink.WarnSink, source: t, node: Tree[t, a], wrap: Wrap, acc: List[Sent[t, a]]): List[Sent[t, a]]
         with SortingLayer[t], ToString[t] =
         match node {
             case Tree.Leaf(_)                 => acc

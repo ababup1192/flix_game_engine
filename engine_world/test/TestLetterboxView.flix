@@ -18,7 +18,7 @@ mod TestLetterboxView {
 
     /// display の窓で app の 1 コマを流し、描き手が受けた op の並び（begin:<名前> = Pass を開く・render = renderCommands・letterbox:<名前> = fillLetterbox）。
     def opsOn(display: Display.Display, app: App[Int32, {}]): List[String] \ IO =
-        snd(RenderStub.frame(app, display, 0, App.Internal.Paint.freshTileCache(), Scene3d.noPreload(), _ -> ()))
+        snd(RenderStub.frame(app, display, 0, App.Internal.Paint.freshTileCache(), Scene3d.noPreload(), WarnSink.quiet()))
             |> List.filterMap(op -> match op {
                 case RenderStub.RenderOp.Begin(name)        => Some("begin:${name}")
                 case RenderStub.RenderOp.Render(_)          => Some("render")

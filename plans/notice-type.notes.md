@@ -54,3 +54,10 @@
 - 型で止まる確かめ: forEach 版 warnThen(.., ())・foldLeft の初期値 ()・`Log.warnThen(l, ())` の 3 形は flix check を**通る**（捨てファイルは engine/test に 1 回置いて消した）。bin/fge forbid が 3 形とも止めた。
 - 計画外の 1 点: engine/src は契約層で java.util.concurrent の import が engine-contract-import に止められるため、IdentityCache と同じ流儀で WarnSink.flix を skip に足した（理由は WarnSink の WhyNot）。親の確認待ち。
 - 学び: テストで `let r = 純粋な式（warnThen を使う）; let got = collected(buffer)` と並べると、純粋な let が collected の後ろへ動いて 0 件になる。値を引数で渡す collectedAfter で読む。
+
+## ⑧ 実装 段 B（engine_world 全部）
+- 先に回帰テスト（SortingLayer 3 種・面 3 種・音。群れは既存）を今の口のまま足して緑を確かめてから（0bbcb71d4）、WarnSink へ移した。移した後も 2111 本緑（make test-engine_world）。
+- 移した所: ViewCtx#warnOnce・viewCtxOfFonts（printing）・pickCtx（quiet）・Runner（deduplicating(printing())・App.warnOnceWith は削除）・SortingLayer の 5 def（warned を消し warnThen）・Paint（notedAll・notePassIssues・warnClashesThen・syncGenerated・applyStack・noteDuplicateStaticIds・preloadAndCover を warnAllThen / warnThen へ。syncGenerated の forEach の中の知らせは行を集めて出口 1 か所へ）・Output（warnedAll を削除し warnAllThen）・Hitch・Halt・DevTools の RemoteInput・RemoteDebug（quiet）。
+- `\ ef` は submitGpuItems・submitGpuItemsWith・drawPassPlan・renderPasses・noteSurfaceZ・noteMissingParams・noteWorld3dOnSurface・notePassIssues から外した（check は ef を残しても通ったが、計画どおり外した）。
+- 合わせ技（SortingLayer の 5 def は行を返し compose の出口 1 か所で warnAllThen）は採らなかった: warnThen の続きは値（items・layout・acc）で forEach の中には無く、lint 2 規則が当たらないため。
+- テスト側: 数えるテストは deduplicating(collecting(buffer))。純粋な結果を評価し終えてから読む readAfter（引数で渡す）を TestZStack・TestAppSustain に置いた。群れの「同じコマを 2 回通して 2 件・字は 1 種」は生の collecting のまま。

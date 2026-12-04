@@ -75,7 +75,7 @@ pub mod App.Internal.DevTools {
     /// 命令口の 1 件を捌くのに要る、ループの今の状態。
     pub type alias RemoteInput[w] = {
         world = w, anno = Annotate.State, history = List[w], stepState = App.StepState,
-        design = Vec2.Vec2, warnOnce = String -> Unit, painted = App.Internal.Paint.Painted
+        design = Vec2.Vec2, warnOnce = WarnSink.WarnSink, painted = App.Internal.Paint.Painted
     }
 
     /// 命令口の 1 件を捌いた後の進み方。

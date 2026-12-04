@@ -55,7 +55,7 @@ mod RenderStub {
 
     // WhyNot: renderFrame を frame の run の中へ直に書かない — run の本体の閉包へ renderFrame が展開され、frame を呼ぶ所ごとに同じ大きなコードが生まれる。
     @DontInline
-    def paint(app: App[Int32, {}], warn: String -> Unit, display: Display.Display, world: Int32, cache: App.Internal.Paint.TileCache):
+    def paint(app: App[Int32, {}], warn: WarnSink.WarnSink, display: Display.Display, world: Int32, cache: App.Internal.Paint.TileCache):
             (App.Internal.Paint.TileCache, Option[Int64], Bool) \ Platform.Rendering + RenderTarget.Target + IO =
         App.Internal.Paint.renderFrame(app, warn, None, design(), display, world, App.Internal.Paint.plainLook(Nil), cache, None, false)
 
@@ -64,7 +64,7 @@ mod RenderStub {
     // WhyNot: 呼ぶ所へインライン展開させない — 4 つの handler の閉包が、frame を呼ぶテストの def ごとに書き写されてコード生成が重くなる。
     @DontInline
     pub def frame(app: App[Int32, {}], display: Display.Display, world: Int32, cache: App.Internal.Paint.TileCache,
-                  preload: Scene3d.PreloadProgress, warn: String -> Unit): (App.Internal.Paint.TileCache, List[RenderOp]) \ IO =
+                  preload: Scene3d.PreloadProgress, warn: WarnSink.WarnSink): (App.Internal.Paint.TileCache, List[RenderOp]) \ IO =
         let log = Ref.fresh(Static, Nil);
         let note = op -> Ref.put(op :: Ref.get(log), log);
         let (next, _, _) = run {

@@ -13,15 +13,15 @@ mod TestGeneratedTextures {
 
     /// worlds の順に 1 コマずつ流し、コマごとの描き手への頼みと、知らせの行を返す。
     def run1(app: App[Int32, {}], worlds: List[Int32]): (List[List[RenderStub.RenderOp]], List[String]) \ IO =
-        let warned = Ref.fresh(Static, Nil);
-        let warn = (line: String) -> unsafe IO { Ref.put(line :: Ref.get(warned), warned) };
+        let buffer = Ref.fresh(Static, Nil);
+        let warn = WarnSink.collecting(buffer);
         let (_, frames) = List.foldLeft((acc, world) -> {
             let (cache, done) = acc;
             let (next, ops) = RenderStub.frame(app, Display.desktop(RenderStub.design()), world, cache, Scene3d.noPreload(),
                                                warn);
             (next, ops :: done)
         }, (App.Internal.Paint.freshTileCache(), Nil), worlds);
-        (List.reverse(frames), List.reverse(Ref.get(warned)))
+        (List.reverse(frames), WarnSink.collected(buffer))
 
     /// コマごとの dropTexture の名前。
     def dropsOf(frames: List[List[RenderStub.RenderOp]]): List[List[String]] =
