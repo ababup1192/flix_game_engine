@@ -307,3 +307,12 @@ func TestSearchFirstStillStopsAGrepBeforeTheHeredoc(t *testing.T) {
 		t.Errorf("heredoc の前のシェルの grep は今まで通り止めるはず")
 	}
 }
+
+func TestSearchFirstStillReadsAHeredocThatShellRuns(t *testing.T) {
+	game, transcript := firstFixture(t)
+	for _, c := range []string{"bash <<'EOF'\ngrep -rn enterFight " + game + "\nEOF", "sh -s <<EOF\ngrep -rn enterFight " + game + "\nEOF"} {
+		if deny, _ := runFirst(t, game, transcript, c); !deny {
+			t.Errorf("シェルへ渡す heredoc は本文も見て止めるはず: %s", c)
+		}
+	}
+}

@@ -511,3 +511,27 @@ func fill(tmpl string, vars map[string]string) string {
 	}
 	return tmpl
 }
+
+var shellInterpreter = regexp.MustCompile(`(?:^|[\s;&|(])(?:sh|bash|zsh)(?:\s|$)`)
+
+// runnableShell は heredoc の本文のうち、シェルとして走る物は残し、python などの script の本文だけを除く。
+// WhyNot: 本文を全部除かない。`bash <<EOF` の本文はシェルなので、除くと grep の見張りが弱まる。
+func runnableShell(cmd string) string {
+	var out []string
+	lines := strings.Split(cmd, "\n")
+	for i := 0; i < len(lines); i++ {
+		out = append(out, lines[i])
+		m := heredocStart.FindStringSubmatchIndex(lines[i])
+		if m == nil {
+			continue
+		}
+		keep := shellInterpreter.MatchString(lines[i][:m[0]])
+		tag := lines[i][m[2]:m[3]]
+		for i++; i < len(lines) && strings.TrimSpace(lines[i]) != tag; i++ {
+			if keep {
+				out = append(out, lines[i])
+			}
+		}
+	}
+	return strings.Join(out, "\n")
+}
