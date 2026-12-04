@@ -67,3 +67,8 @@
 - 変わる点 1 つ: 出し先が stdout（println）から stderr（Log と同じ）へ。書き出しのログを比べる門・スクリプトは無いはず（順も stdout も保証しない）。
 - bench の gl_parity（use fge::{…, WarnSink}）・webgpu_v1・webgpu_v2 の 6 か所を quiet へ。make check-pkgs の 3 本 OK。make test-engine_full（テスト 0 本）・test-engine_tools 436・test-engine 1686 緑。
 - 実機（Runner の deduplicating(printing())）を起動して知らせが 1 回出る確かめは回していない（deduplicating(printing()) の外から見える形は engine_tools の TestLog で固定した）。
+
+## ⑩ 実装 段 D（docs）
+- 案内 4 か所（value-discard.json の hint・error-handling.md の表・z-bands.md の区画の行・flix-conventions.md）を WarnSink の形へ。z-bands の「描き出しはこの口に集まった文面で止める」は engine_tools に差し替える所が無かったので、実機＝deduplicating(printing())・テスト＝collecting に書き直した。
+- docs/migrations/0.127.0.md に前後の表（quiet・printing・deduplicating・collecting・warnThen）を追記（0.128 は作らない）。api-digest は make api-digest で作り直し（WarnSink の行が増え、warnOnceWith・warnedAll などが減った）。
+- 短くする案（実行はしていない）: ①Log.flix の WhyNot（*Then の理由・forEach で消える話）は WarnSink の WhyNot と重なるので、Log 側は 2 行にして WarnSink 側へ寄せる ②Paint の noteDuplicateStaticIds・SortingLayer の WhyNot は warnThen の続きに値を渡す 1 行で足りる ③docs/error-handling.md 決まり 3 の「戻り値が純粋な Unit …」の段落は WarnSink の WhyNot へのリンク 1 行に。

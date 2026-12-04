@@ -12,5 +12,5 @@
     "engine_full/"
   ],
   "pattern": "(?:^|[\\s({;>])let\\s+_\\s*(?::[^=]*)?=(?:[^=>]|$)",
-  "hint": "let _ = は、式が純粋なら Flix が呼び出しごと消します（知らせも bug! も出ません）。書き直し方:\n  - 効果のある式（\\ IO・Ref・Array など）: discard 式;\n  - 純粋な関数の中の知らせ: Log.warnThen(行, 続きの値) / Log.fellBackThen(.., 続きの値) / 行を集めて Log.warnAllThen(行の列, 続きの値)。ViewCtx#warnOnce などは match ctx#warnOnce(行) { case () => 続き }\n  - 条件で止める bug!: if (条件) bug!(..) else 続き\n  - 使わない変数を黙らせたいだけ: 名前を _x にする\ndocs/error-handling.md の決まり 3 と docs/flix-conventions.md を見てください"
+  "hint": "let _ = は、式が純粋なら Flix が呼び出しごと消します（知らせも bug! も出ません）。書き直し方:\n  - 効果のある式（\\ IO・Ref・Array など）: discard 式;\n  - 純粋な関数の中の知らせ: Log.warnThen(行, 続きの値) / Log.fellBackThen(.., 続きの値) / 行を集めて Log.warnAllThen(行の列, 続きの値)。ViewCtx#warnOnce は WarnSink.warnThen(ctx#warnOnce, 行, 続きの値) / WarnSink.warnAllThen(ctx#warnOnce, 行の列, 続きの値)（続きに () を渡さない。forbid の then-with-unit が止める）\n  - 条件で止める bug!: if (条件) bug!(..) else 続き\n  - 使わない変数を黙らせたいだけ: 名前を _x にする\ndocs/error-handling.md の決まり 3 と docs/flix-conventions.md を見てください"
 }

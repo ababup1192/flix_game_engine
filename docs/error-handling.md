@@ -78,7 +78,7 @@
 | 純粋な関数の中（読み込み・decode） | `Log.fellBackThen(領域, 対象, 既定値の名前, 理由, 返す値)` / `Log.warnThen(行, 返す値)` |
 | 純粋な関数の中で何件も | 行を `List.map` で集めて `Log.warnAllThen(行の列, 返す値)`（定型文は `Log.fellBackLine`） |
 | 効果のある関数（`\ IO` など）の中 | 式の値として置く（末尾に `Log.warn(..)`・`if` の枝・`match` の枝） |
-| 関数で渡された知らせ（`ViewCtx#warnOnce`） | `match ctx#warnOnce(行) { case () => 続き }` |
+| 関数で渡された知らせ（`ViewCtx#warnOnce`。型は `WarnSink`） | `WarnSink.warnThen(ctx#warnOnce, 行, 続き)` / 何件も `WarnSink.warnAllThen(ctx#warnOnce, 行の列, 続き)`（続きに `()` を渡さない・`forEach` の中で呼ばない。forbid の `then-with-unit`・`warn-inside-foreach` が止める） |
 
 `let _ = Log.warn(..);` は `bin/fge value-discard` が保存時とコミット時に止める
 （`let _ =` は全部止まる。効果のある式を捨てるのは `discard 式;` で、こちらは純粋な式に使うと Flix が止める）。

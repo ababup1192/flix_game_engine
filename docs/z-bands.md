@@ -56,7 +56,7 @@ ZStack.mapItems(Render.scaledAllAround(1.0 + bump, center), tree)
 - **必ず手前の物は `topLayer(層, …)`。** z を大きくして手前に出さない。world（`Layer`）と HUD（`HudLayer`）は
   型が違うので、またいで送れない。送り元より奥の層へは送れない（送り元の手前に置いて知らせる）。
 - **区画を越えたら止めない。** 天井で止め、`ViewCtx#warnOnce` で層の名前ごとに 1 回だけ知らせる。
-  描き出しはこの口に集まった文面で止める（ゲームが `{ warnOnce = 集める口 | ctx }` で差し替える）。
+  実機は同じ文を 1 回にして stderr へ出す（`WarnSink.deduplicating(WarnSink.printing())`）。テストは `{ warnOnce = WarnSink.collecting(buffer) | ctx }` で差し替え、集まった文面（`WarnSink.collected(buffer)`）で止める。
 - **描き上がった絵を加工する演出（裂く・色ずれの影）も木で書く。** 部品ごとに `mapItems` で裂いた絵と影を作り、
   奥 → 手前に積む（間に挟む物は間の子に）。見本は internet_dungeon の `FightIntroView.preRollTear`。
   消した名前の置き換えは `docs/migrations/0.35.24.md` と `docs/migrations/0.35.31.md`。
