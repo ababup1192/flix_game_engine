@@ -131,6 +131,31 @@ mod TestZStack {
         Assert.assertEq(expected = 1 :: 3 :: 2 :: Nil, drawOrder(items));
         Assert.assertEq(expected = 2, List.length(warned))
 
+    /// 知らせた文のうち、字 part を含む行の数。
+    def mentions(part: String, lines: List[String]): Int32 =
+        List.length(List.filter(line -> String.contains(substr = part, line), lines))
+
+    /// 同じ層を 2 回渡した知らせが、その層の名前を含めて 1 件出る。
+    @Test
+    def testDuplicateLayerNoticeNamesTheLayer(): Unit \ { Assert, IO } =
+        let again = leaf(box(3, 0) :: Nil);
+        let (_, warned) = collecting(ctx -> SortingLayer.compose(ctx, (Tier.Front, again) :: (Tier.Front, again) :: Nil));
+        Assert.assertEq(expected = 1, mentions("層 Front の 2 本目の木", warned))
+
+    /// 天井を越えた知らせが、その層の名前と天井の z を含めて 1 件出る。
+    @Test
+    def testCeilingNoticeNamesTheLayerAndCeiling(): Unit \ { Assert, IO } =
+        let tree = of(leaf(box(1, 0) :: box(2, 50) :: Nil) :: leaf(box(3, 0) :: Nil) :: Nil);
+        let (_, warned) = collecting(ctx -> SortingLayer.stack(ctx, Tier.Top, tree));
+        Assert.assertEq(expected = 1, mentions("層 Top の z を天井 209", warned))
+
+    /// 奥の層への topLayer の知らせが、送り元と送り先の名前を含めて 1 件出る。
+    @Test
+    def testBackwardSendNoticeNamesBothLayers(): Unit \ { Assert, IO } =
+        let front = of(leaf(box(1, 0) :: Nil) :: topLayer(Tier.Back, leaf(box(2, 0) :: Nil)) :: Nil);
+        let (_, warned) = collecting(ctx -> SortingLayer.stack(ctx, Tier.Front, front));
+        Assert.assertEq(expected = 1, mentions("層 Front から奥の層 Back への topLayer", warned))
+
     // ── pick: 押す物の当たり ──
 
     /// 原点から 1 辺 size の正方形。

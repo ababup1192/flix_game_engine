@@ -94,4 +94,32 @@ mod TestAppSustain {
     def testDistinctOneShotAndLoopNamesAreQuiet(): Unit \ Assert =
         let empty = { oneShot = Set.empty(), looped = Set.empty() };
         Assert.assertEq(expected = Nil, snd(App.Internal.Output.noteSoundUses("hit" :: Nil, "engine" :: Nil, empty)))
+
+    // WhyNot: 呼ぶ所へインライン展開させない — Audio の handler の閉包がテストごとに書き写されてコード生成が重くなる。
+    @DontInline
+    def silently(body: Unit -> a \ (IO + GameEngine.Audio)): a \ IO =
+        run {
+            body()
+        } with handler GameEngine.Audio {
+            def playAudio(_name, k) = k(())
+            def stopAudio(_name, k) = k(())
+            def setVolume(_name, _volume, k) = k(())
+            def setPitch(_name, _pitch, k) = k(())
+            def setLooping(_name, _loop, k) = k(())
+            def setMasterVolume(_gain, k) = k(())
+            def reloadAudio(_name, _path, k) = k(())
+            def setLowpass(_name, _gainHF, k) = k(())
+            def audioSeconds(_name, k) = k(0.0)
+        }
+
+    /// 一発で鳴らした名前をループにも宣言したフレームで、その名前を含む知らせが 1 件出る。
+    @Test
+    def testApplyAudioWarnsWhenAOneShotNameIsDeclaredAsALoop(): Unit \ Assert + IO =
+        let seen = Ref.fresh(Static, Nil);
+        let warn = text -> unsafe IO { Ref.put(text :: Ref.get(seen), seen) };
+        let app = App.make(0);
+        let traced = { frame = App.emptyFrame(), before = 0, after = 0, sounds = Nil, sustained = hum("crtOff", 1.0, 1.0) :: Nil };
+        let uses = { oneShot = Set#{"crtOff"}, looped = Set.empty() };
+        let (living, _, _) = silently(() -> App.Internal.Output.applyAudio(App.rec(app), 0.016, traced, Nil, AudioMixer.initial(), uses, warn));
+        Assert.assertEq(expected = ("crtOff" :: Nil, 1), (living, List.length(List.filter(t -> String.contains(substr = "crtOff", t), Ref.get(seen)))))
 }
