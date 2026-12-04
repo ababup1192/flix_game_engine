@@ -107,7 +107,7 @@ pub mod Render3d.WebGpuRenderer {
     /// makeScenes の、project.json の絵の置き場の上限（scene3dTextureBudgetMB・Count。GL の Render3d.makeRendererWith と同じ値）を使う版。
     pub def makeScenesFor(config: GameEngine.EngineConfig, gpu: WebGpu, pasteLayout: BindGroupLayout, imageLayout: BindGroupLayout): Scenes \ IO =
         scenesOf(createFrom(gpu, pasteLayout, imageLayout, ValuesBinding.Uniform, Render3d.ShaderLibrary.recordingFromEnv(Render3dShaders.makeRuntimeProvider()),
-                            textureBudgetOf(config)))
+                            textureBudgetOf(config), Some(Render3d.Internal.SimulationHooks.webGpu(gpu))))
 
     /// config の 2 つのキーから場面の絵の置き場の上限を組む（GL の Render3d.fresh と同じく、どちらも 1 以上）。
     def textureBudgetOf(config: GameEngine.EngineConfig): Render3d.Material.Budget =
@@ -122,7 +122,7 @@ pub mod Render3d.WebGpuRenderer {
     /// シェーダーの字は provider（書き出しの時に作った表）から引き、記録しない。
     pub def makeScenesWithPlatformImages(config: GameEngine.EngineConfig, images: WebGpuMaterials.PlatformImages, provider: Render3d.ShaderSourceProvider,
                                          gpu: WebGpu, pasteLayout: BindGroupLayout, imageLayout: BindGroupLayout): Scenes \ IO =
-        let r = createFrom(gpu, pasteLayout, imageLayout, ValuesBinding.Uniform, Render3d.ShaderLibrary.withoutRecording(provider), textureBudgetOf(config));
+        let r = createFrom(gpu, pasteLayout, imageLayout, ValuesBinding.Uniform, Render3d.ShaderLibrary.withoutRecording(provider), textureBudgetOf(config), None);
         let RendererData.RendererData({materials = materials | _}) = r;
         WebGpuMaterials.setPlatformImages(images, materials);
         scenesOf(r)
@@ -144,7 +144,8 @@ pub mod Render3d.WebGpuRenderer {
           setDiagnostics = _ -> (), release = () -> () }
 
     /// 描き手の状態。役目ごとの欄の束（ProgramFields・BindingFields・FrameStateFields・StagingFields・StoreFields）と、どの def も読む欄。
-    /// counts = 3D の診断の数・gen = 画面のコマの世代（endFrame で進む）・shaders = シェーダーの字の引き元。
+    /// counts = 3D の診断の数・gen = 画面のコマの世代（endFrame で進む）・shaders = シェーダーの字の引き元・
+    /// simulations = 見た目の仕事の受け口（Render3d.WebGpuRenderer.Simulations・無ければ群れを描かない）。
     // WhyNot: 約 50 欄を平らに並べない — RendererData を開く def のどれもが 50 欄の record の型を組み直し、render_gl のテストのコンパイルで Typer が重くなる。束を enum で包むと 11 欄になる。
     enum RendererData {
         case RendererData({
@@ -155,6 +156,7 @@ pub mod Render3d.WebGpuRenderer {
             gen = Array[Int64, Static],
             materials = WebGpuMaterials.Materials,
             shaders = Render3d.ShaderLibrary.ShaderSources,
+            simulations = Option[Render3d.WebGpuRenderer.Simulations.Slots],
             programs = ProgramsOf,
             bindings = BindingsOf,
             frameState = FrameStateOf,
@@ -286,7 +288,7 @@ pub mod Render3d.WebGpuRenderer {
     /// （環境変数 FLIX_GE_SHADER_VARIANTS があれば使った鍵を記録する）。
     pub def createWith(gpu: WebGpu, pasteLayout: BindGroupLayout, imageLayout: BindGroupLayout, binding: ValuesBinding): Renderer \ IO =
         createFrom(gpu, pasteLayout, imageLayout, binding, Render3d.ShaderLibrary.recordingFromEnv(Render3dShaders.makeRuntimeProvider()),
-                   defaultTextureBudget())
+                   defaultTextureBudget(), Some(Render3d.Internal.SimulationHooks.webGpu(gpu)))
 
     def emptyPreloaded(): Preloaded =
         { builtKey = None, meshes = Set.empty(), textures = Set.empty(), rebuilds = Nil, pairs = Vector.empty(), settled = Set.empty() }
@@ -323,6 +325,7 @@ pub mod Render3d.WebGpuRenderer {
 
     /// device の上に作った物を全部手放す（pasteLayout は持ち主が手放す）。この後 r は使えない。
     pub def release(r: Renderer): Unit \ IO =
+        Render3d.WebGpuRenderer.Simulations.release(r);
         releaseStores(r);
         afterSubmit(r);
         releaseParts(r);
@@ -377,6 +380,7 @@ pub mod Render3d.WebGpuRenderer {
         let {meshes = meshes, meshStore = meshStore, preloaded = preloadedRef, shadows = shadows, statics = statics, targets = targets | _} = storesOf(r);
         let gen = Array.get(0, genHolder);
         Array.put(gen + 1i64, 0, genHolder);
+        Render3d.WebGpuRenderer.Simulations.endFrame(r, gen);
         discard Render3d.SceneTargets.sweep(targets, targetAllocator(r), gen);
         let preloaded = Ref.get(preloadedRef);
         let droppedTextures = WebGpuMaterials.endFrame(materials, gen, limits#textures, preloaded#textures);
