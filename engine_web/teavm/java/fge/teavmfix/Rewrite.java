@@ -18,6 +18,7 @@ import org.teavm.asm.Opcodes;
  * 使い方: java -cp teavm-relocated-libs-asm.jar:fge-web-tools.jar fge.teavmfix.Rewrite 入る.jar 出る.jar
  * 付け替える物:
  *   Thread.startVirtualThread         → VirtualThreads.startVirtualThread（TeaVM の Thread は緑スレッド）
+ *   Thread.ofVirtual()・Builder.unstarted・start → VirtualThreads の同じ名前（Flix の spawn が使う。TeaVM に Thread.Builder が無い）
  *   Checksum.update(byte[])           → Checksums.update（interface の default の関数が TeaVM の classlib に無い）
  *   Reference.refersTo                → References.refersTo（Java 16 の関数が無い）
  *   Float.float16ToFloat・floatToFloat16 → HalfFloats の同じ名前（Java 20 の関数が無い。.hdr の half の bit）
@@ -142,6 +143,13 @@ public final class Rewrite {
             if (owner.equals("java/lang/Thread") && name.equals("startVirtualThread")) {
                 note("startVirtualThread");
                 super.visitMethodInsn(Opcodes.INVOKESTATIC, FIX + "VirtualThreads", name, desc, false);
+            } else if (owner.equals("java/lang/Thread") && name.equals("ofVirtual")) {
+                note("ofVirtual");
+                super.visitMethodInsn(Opcodes.INVOKESTATIC, FIX + "VirtualThreads", name, "()Ljava/lang/Object;", false);
+            } else if (owner.startsWith("java/lang/Thread$Builder") && (name.equals("unstarted") || name.equals("start"))
+                       && desc.equals("(Ljava/lang/Runnable;)Ljava/lang/Thread;")) {
+                note("Thread.Builder." + name);
+                super.visitMethodInsn(Opcodes.INVOKESTATIC, FIX + "VirtualThreads", name, "(Ljava/lang/Object;Ljava/lang/Runnable;)Ljava/lang/Thread;", false);
             } else if (owner.equals("java/util/zip/Checksum") && name.equals("update") && desc.equals("([B)V")) {
                 note("Checksum.update");
                 super.visitMethodInsn(Opcodes.INVOKESTATIC, FIX + "Checksums", "update", "(Ljava/util/zip/Checksum;[B)V", false);
