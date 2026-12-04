@@ -404,14 +404,12 @@ func Run(out, errOut *strings.Builder, rulesRoot string, args []string) (int, er
 		if brief {
 			return 1, nil
 		}
+		advice := rules.AdviceCheck
 		if gate {
-			fmt.Fprintln(errOut, "  意図した増加なら make reference-update BUDGET=accept で明示してください。")
-			fmt.Fprintln(errOut, "  上限そのものを場面ごとに上げるなら reference/ITEMS.caps.tsv に"+
-				"cap と note を書いてください。")
-		} else {
-			fmt.Fprintln(errOut, "  盤や群れを毎フレーム組んでいないか確かめてください"+
-				"（逆引き: make module Q=毎フレーム）。")
-			fmt.Fprintln(errOut, "  意図した増加なら make reference-update BUDGET=accept で基準を更新します。")
+			advice = rules.AdviceGate
+		}
+		for _, line := range advice {
+			fmt.Fprintf(errOut, "  %s\n", line)
 		}
 		return 1, nil
 	}

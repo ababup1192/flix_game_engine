@@ -68,12 +68,27 @@ func TestOverDefaultCapFails(t *testing.T) {
 	want := "reference-check NG: 絵の値段\n" +
 		"  town: 動的 2400 個 ≥ 上限 2000 個（既定）\n" +
 		"  盤や群れを毎フレーム組んでいないか確かめてください（逆引き: make module Q=毎フレーム）。\n" +
-		"  意図した増加なら make reference-update BUDGET=accept で基準を更新します。\n"
+		"  make reference-update BUDGET=accept が更新するのは基準 reference/ITEMS.tsv だけで、場面の上限（既定 2000 個）は変わりません。\n" +
+		"  上限を超える場面は、reference/ITEMS.caps.tsv に 1 行足して上げます（タブ区切り・note 必須。書いたら make reference-check）。\n" +
+		"    <場面名><TAB>cap=<上限の個数><TAB>note=<上げる理由>\n"
 	if errOut != want {
 		t.Errorf("stderr が違う:\n%s", errOut)
 	}
 	if out != "" {
 		t.Errorf("stdout に何か出た: %q", out)
+	}
+}
+
+func TestOverCapAdviceNamesCapsFileAndAcceptLimit(t *testing.T) {
+	root := fixture(t, map[string]string{
+		"build/shots/town.png":       "",
+		"build/shots/town.items.tsv": "total=2500\n",
+	})
+	_, errOut, _ := run(t, root)
+	for _, need := range []string{"reference/ITEMS.caps.tsv", "cap=<上限の個数>", "上限（既定 2000 個）は変わりません"} {
+		if !strings.Contains(errOut, need) {
+			t.Errorf("案内に %q が無い:\n%s", need, errOut)
+		}
 	}
 }
 

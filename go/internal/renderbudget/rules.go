@@ -16,6 +16,10 @@ type rulesFile struct {
 	DefaultCap  *int64   `json:"defaultCap"`
 	DriftFactor *float64 `json:"driftFactor"`
 	DriftFloor  *int64   `json:"driftFloor"`
+	Advice      *struct {
+		Check []string `json:"check"`
+		Gate  []string `json:"gate"`
+	} `json:"advice"`
 }
 
 // Rules は検査が使う規約。すべて JSON から来る。
@@ -23,6 +27,9 @@ type Rules struct {
 	DefaultCap  int64
 	DriftFactor float64
 	DriftFloor  int64
+	// AdviceCheck / AdviceGate は NG の後に出す直し方の行（check の時・update の門の時）。
+	AdviceCheck []string
+	AdviceGate  []string
 }
 
 // LoadRules は規約データを読む。
@@ -46,6 +53,8 @@ func LoadRules(root string) (*Rules, error) {
 		missing = "driftFactor"
 	case f.DriftFloor == nil:
 		missing = "driftFloor"
+	case f.Advice == nil:
+		missing = "advice"
 	}
 	if missing != "" {
 		return nil, fmt.Errorf("規約ファイルに %s がありません (%s)", missing, path)
@@ -54,5 +63,7 @@ func LoadRules(root string) (*Rules, error) {
 		DefaultCap:  *f.DefaultCap,
 		DriftFactor: *f.DriftFactor,
 		DriftFloor:  *f.DriftFloor,
+		AdviceCheck: f.Advice.Check,
+		AdviceGate:  f.Advice.Gate,
 	}, nil
 }
