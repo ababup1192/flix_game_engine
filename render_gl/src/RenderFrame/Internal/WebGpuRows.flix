@@ -51,7 +51,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
 
     /// 1 回の renderCommands を pass 1 つへ流す。
     /// cfg の欄:
-    ///   sprites・tileMaps・polygons・staticRanges・registry = 描き物と絵の表（GL の FrameArgs と同じ物）・designW/H = 射影の寸
+    ///   sprites・tileMaps・polygons・staticRanges・multiMeshes・registry = 描き物と絵の表（GL の FrameArgs と同じ物）・designW/H = 射影の寸
     ///   sceneZs = 3D の場面の z（i 番目 = 番号 i の場面。GL の Scene3dRenderer.Prepared#zIndexes と同じ並び）
     ///   pass = 描き先と、その始末・viewport（描き先と同じ絵を読む行は描かずに知らせる）
     ///   instancesFor(n)・verticesFor(n) = n 体・n 頂点ぶん書ける入れ物（呼ぶ側の LITTLE_ENDIAN の ByteBuffer の float の見方）
@@ -74,6 +74,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
         polygons = List[RenderType.PolygonCmd],
         staticRanges = List[RenderStatic.Range],
         surfaces = List[DrawCmd.SurfaceRenderCmd],
+        multiMeshes = List[DrawCmd.MultiMesh2dRenderCmd],
         sceneZs = Vector[Int32],
         registry = RenderAsset.TextureRegistry,
         designW = Float64,
@@ -113,7 +114,8 @@ pub mod RenderFrame.Internal.WebGpuRows {
             // WhyNot: 描き先の表の名前を渡さない — targetUpsideDown が偽なので upsideDownTargetsOf は表を引かない。
             let upsideDown = upsideDownTargetsOf(targetUpsideDown(), () -> Set.empty());
             emitMerged(st, list, scaleX, scaleY, registry, upsideDown, warnLog,
-                       mergedByZ(cfg#tileMaps, cfg#sprites, cfg#polygons, cfg#staticRanges, cfg#surfaces, cfg#sceneZs));
+                       mergedByZ({ tiles = cfg#tileMaps, sprites = cfg#sprites, multiMeshes = cfg#multiMeshes, polygons = cfg#polygons,
+                                   statics = cfg#staticRanges, surfaces = cfg#surfaces, sceneZs = cfg#sceneZs }));
             closeRuns(st, list);
             let used = nextInstanceOf(list);
             if (letterboxed) writeInstAt(instances, used, 0.0, 0.0, cfg#designW, cfg#designH,

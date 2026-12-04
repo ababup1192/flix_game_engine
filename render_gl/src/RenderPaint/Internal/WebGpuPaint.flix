@@ -732,12 +732,13 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         // WhyNot: 画面の形式を描き先に問わない — 画面は中間の texture（RGBA8）へ描き、present で画面の形式へ写す。
         let format = RenderList.targetFormatOf(pass) |> Option.getWithDefault(RenderTarget.Format.Rgba8Unorm);
         let samples = pass#samples;
-        let {polygons = polygons, scenes = sceneCmds, sprites = sprites, staticLayers = staticLayers, surfaces = surfaceCmds, tileMaps = tileMaps | _} = frame;
+        let {polygons = polygons, scenes = sceneCmds, sprites = sprites, staticLayers = staticLayers, surfaces = surfaceCmds, multiMeshes = multiMeshCmds, tileMaps = tileMaps | _} = frame;
         let staticRanges = RenderStatic.resolve(VertexBuffers.webGpuStaticAllocator(paint), staticCache, staticLayers);
         let textureOf = id -> Map.get(id, Ref.get(slots)) |> Option.map(slot -> slot#texture);
         let scenes = Scenes.prepare(paint, stencilKey, (format, samples), pass, sceneCmds);
         WebGpuRows.renderFrame({
             sprites = sprites, tileMaps = tileMaps, polygons = polygons, staticRanges = staticRanges, surfaces = surfaceCmds,
+            multiMeshes = multiMeshCmds,
             sceneZs = List.toVector(List.map(cmd -> cmd#scene#zIndex, sceneCmds)),
             registry = Ref.get(registryRef),
             designW = designW, designH = designH, pass = pass,
@@ -827,7 +828,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     def frameOf(sprites: List[RenderType.Drawable], tileMaps: List[RenderType.TileMapRenderCmd], polygons: List[RenderType.PolygonCmd],
                 staticLayers: List[GameEngine.StaticLayerCmd], surfaces: List[DrawCmd.SurfaceRenderCmd], scenes: List[Scene3d.RenderCmd],
                 letterbox: Option[String]): RenderPaint.Frame =
-        { sprites = sprites, tileMaps = tileMaps, polygons = polygons, staticLayers = staticLayers, surfaces = surfaces, scenes = scenes,
+        { sprites = sprites, tileMaps = tileMaps, polygons = polygons, staticLayers = staticLayers, surfaces = surfaces, multiMeshes = Nil, scenes = scenes,
           letterbox = letterbox }
 
     /// 描き先 name へ描く frame が name の history を読むか（GL の RenderPaint.paintTarget と同じく、スプライトと面と 3D の場面のビルボードを見る）。
@@ -1078,6 +1079,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
                 queueSurface(paint, cmd);
                 k(())
             }
+            def drawMultiMesh2d(_cmd, k) = k(())
             def fillLetterbox(texture, k) = {
                 queueLetterbox(paint, texture);
                 k(())

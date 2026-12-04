@@ -6,7 +6,7 @@
 //
 // Input は PropertyTest.Input（enum）と名前が重なるので、外からは必ず Platform.Input と mod 名を付けて書く。
 //
-// 積む op と出す op: Draw2d.drawSurface と Draw3d.drawScene3d は描かずに列へ積むだけで、
+// 積む op と出す op: Draw2d.drawSurface・Draw2d.drawMultiMesh2d と Draw3d.drawScene3d は描かずに列へ積むだけで、
 // 次の Draw2d.renderCommands が z の順で合流させて出す。だから Draw2d・Draw3d・GpuResources は
 // 同じ handler の組から張る（違う組の物を混ぜると、積んだ物が出ない）。Input と Window も
 // マウスの押したフラグを分け合うので同じ組から張る。
@@ -101,6 +101,9 @@ pub mod Platform {
                            staticLayers: List[GameEngine.StaticLayerCmd]): Unit
         /// 宣言シェーダーの面 1 枚を、次の renderCommands の列へ積む。
         def drawSurface(cmd: DrawCmd.SurfaceRenderCmd): Unit
+        /// MultiMesh2d の群れ 1 つを、次の renderCommands の列へ積む（drawSurface と同じ「次の列へ積む」。描くのは renderCommands）。
+        /// 同じ z の中では sprites の後ろ・polygons の前に出る。ゲームからは呼ばない（App の描く道が積む）。
+        def drawMultiMesh2d(cmd: DrawCmd.MultiMesh2dRenderCmd): Unit
         /// 次の画面への renderCommands で、design の外の余り（レターボックス・ピラーボックス）を、texture（Pass の名前。design の大きさに描いた絵）を
         /// 縦横比を保って窓いっぱいに広げた絵で塗る（はみ出しは真ん中で切る。2 つの画素の間をなめらかにつないで読む）。余りが無いコマ・登録簿に無い名前は何もしない（余りは黒）。
         /// ゲームからは呼ばず、App.withLetterboxView で宣言する。

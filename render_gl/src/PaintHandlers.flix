@@ -55,6 +55,7 @@ mod RenderPaintHandlers {
                 RenderPaint.queueSurface(paint, cmd);
                 k(())
             }
+            def drawMultiMesh2d(_cmd, k) = k(())
             def fillLetterbox(texture, k) = {
                 RenderPaint.queueLetterbox(paint, texture);
                 k(())

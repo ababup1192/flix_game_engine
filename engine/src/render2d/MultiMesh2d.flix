@@ -7,7 +7,7 @@
 /// 列の長さは xs に合わせる: ys・回転・大きさが短ければ足りない分は既定（0・0・1.0）、長ければ余りは読まない。
 pub mod MultiMesh2d {
 
-    /// 中身（engine_world 専用。ゲームは build・withRotations・withScales・withColors で作る）。
+    /// 中身（engine_world と render_gl の描き手が読む。ゲームは fieldsOf を呼ばず、build・withRotations・withScales・withColors で作る）。
     /// xs・ys = 1 匹ずつの中心・rotations = 1 匹ずつの回転（空なら全部 0）・scales = 1 匹ずつの大きさ（縦横同じ。空なら全部 1.0）・
     /// colors = 1 匹 3 個（sRGB の rgb。絵に掛ける。None なら白）・
     /// positionBounds = 中心の最小と最大を囲む矩形（0 匹は None）・maxScale = 1 匹の大きさの最大（絶対値）。
@@ -109,7 +109,7 @@ pub mod MultiMesh2d {
         Array.put(c#b, i * 3 + 2, a);
         ()
 
-    /// 中身を読む（engine_world 専用）。
+    /// 中身を読む（engine_world と render_gl の描き手が読む。ゲームは呼ばない）。
     pub def fieldsOf(mm: MultiMesh2d): MultiMesh2dFields =
         let MultiMesh2dData.MultiMesh2dData(r) = mm;
         r

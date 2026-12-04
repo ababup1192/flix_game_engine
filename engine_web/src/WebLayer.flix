@@ -99,7 +99,7 @@ pub mod WebLayer {
         if (Browser.backendRequest() == "webgpu") withWebGpuOrGl(makeRenderer, makeScenes, config, g)
         else withWeb(makeRenderer, config, g)
 
-    /// 頁が旗 usedAssets か net:4g で開かれていれば、2D で描いた絵の名前（スプライト・タイルマップ・絵つきの多角形・面が読む絵）を初めて出たコマで
+    /// 頁が旗 usedAssets か net:4g で開かれていれば、2D で描いた絵の名前（スプライト・MultiMesh2d の群れ・タイルマップ・絵つきの多角形・面が読む絵）を初めて出たコマで
     /// fge-web.js に記録する（書き出しの確かめが後回しの候補を出すのに読む）。描く命令はそのまま外の handler へ渡す。
     def recordDrawnTextures(f: Unit -> a \ ef): a \ (ef - Platform.Draw2d) + Platform.Draw2d + IO =
         let recording = Browser.isRecordingUsedAssets();
@@ -117,6 +117,11 @@ pub mod WebLayer {
             def drawSurface(cmd, k) = {
                 if (recording) noteNewTextures(seen, List.map(fst, cmd#texReads)) else ();
                 Platform.Draw2d.drawSurface(cmd);
+                k(())
+            }
+            def drawMultiMesh2d(cmd, k) = {
+                if (recording) noteNewTextures(seen, cmd#texture :: Nil) else ();
+                Platform.Draw2d.drawMultiMesh2d(cmd);
                 k(())
             }
             def fillLetterbox(texture, k) = { Platform.Draw2d.fillLetterbox(texture); k(()) }
