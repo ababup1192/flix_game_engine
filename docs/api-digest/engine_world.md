@@ -2923,6 +2923,10 @@
 - 円を描くように漂う 2D オフセット(浮かぶ蓮の葉など)。amp = 振幅(x,y)。
   `pub def drift(time: Float64, phase: Float64, amp: Vec2.Vec2): Vec2.Vec2`
 
+## TaskPool — `engine_world/src/TaskPool.flix`
+- [0, n) を区間に分け、区間ごとに f(始め, 終わり)（終わりは含まない）を並べて呼び、全部終えてから戻る。n = 0 なら f を呼ばない。
+  `pub def forEachChunk(rc: Region[r], n: Int32, f: (Int32, Int32) -> Unit \ r): Unit \ r`
+
 ## Terrain — `engine_world/src/Terrain.flix`
 - 表の1行(Surfaces.Entry の一般形)。spec = Material.Spec なので、
   `pub type alias Entry = { flagsAt = ((Int32, Int32)) -> DualGrid.Corner, cells = Set[(Int32, Int32)], spec = Material.Spec, z = { fill = Int32, stroke = Int32, surface = Int32 } }`
