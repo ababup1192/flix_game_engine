@@ -40,6 +40,9 @@ func prepareFlixlint(root string) (string, string, error) {
 	if sv.FlixlintVersion == nil || sv.RepoURL == nil {
 		return "", "", fmt.Errorf("hooks.json の flixlint 節に flixlintVersion と repoUrl が要る")
 	}
+	if *sv.FlixlintVersion != launch.Version {
+		return "", "", fmt.Errorf("hooks.json の flixlint.flixlintVersion（%s）が fge-go の flixlint（%s）と違います。engine 側で make engine-upgrade（または sync-agents）を流して hooks.json を上げてください", *sv.FlixlintVersion, launch.Version)
+	}
 	shim, err := flixlintpin.ShimJar(r)
 	if err != nil {
 		return "", "", err
