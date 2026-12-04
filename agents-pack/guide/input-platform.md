@@ -5,6 +5,7 @@ keywords: Platform, renderCommands, FLIX_GE_BACKEND, パッド, 全画面, LoadP
 
 | やりたいこと | 使う道具 |
 |---|---|
+| ゲームの起動スクリプト run.sh を書く | `#!/bin/sh` + `cd "$(dirname "$0")" || exit 1` + `exec bin/fge run "$@"`（`java -jar` や `flix` を直に呼ばない・引数は `NAME=値` で環境変数）|
 | 起動の引数（`./run.sh 5000` のような引数・args・環境変数）をゲームで読む・起動の時に値を渡す | 渡す: `bin/fge run NAME=5000`（`K=V` は環境変数になる・`bin/fge debug`・`headless` も同じ）か `NAME=5000 make run`（`make run NAME=5000` も同じ。素の `5000` は渡せない）・読む: 入口の頭で `Flow.Cli.envOr("NAME", "既定")` か `import java.lang.System` の `System.getenv("NAME")`（無いと null なので `Object.isNull` を先に）→ 文字列を `Int32.fromString` などで数にして World の初期値へ |
 | 閉じるボタンで「終了しますか？」・ゲームから終了 | `App.withCloseRequest` + `App.quitWhen` |
 | ウィンドウ ⇄ 全画面を切り替える | `App.withFullscreen`（系で `setFullscreen` を呼ばない） |
