@@ -31,7 +31,7 @@ pub mod Render3d.WebGpuRenderer.Simulations {
         else match simulations {
             case None =>
                 Render3d.ScenePlan.warnOnce(planner, "@simulation-feature-missing",
-                    "scene3d: @simulation-feature-missing MultiMesh3d.fromSimulation の群れはこの入口では描かない");
+                    "scene3d: @simulation-feature-missing 見た目の仕事の群れはこの入口では描かない");
                 cmds
             case Some(slots) =>
                 if (slots#hooks#encode(host#encoder(), Render3d.Internal.SimulationHooks.requestsOf(cmds))) host#notePass() else ();
@@ -121,6 +121,7 @@ pub mod Render3d.WebGpuRenderer.Simulations {
         else if (rowOverlaps(reserved, list, row)) true
         else coversReserved(reserved, list, row + 1, end)
 
+    // WhyNot: VertexColor の行だけ見る — 群れの MultiMesh は色つきの頂点の行にしかならず、材質・骨の行の体の番号は印の場所と重ならない。
     def rowOverlaps(reserved: List[Reserved], list: Render3d.SceneList.SceneList, row: Int32): Bool \ IO =
         if (Render3d.SceneList.kindAt(list, row) != Render3d.SceneList.SceneRowKind.VertexColor) false
         else {

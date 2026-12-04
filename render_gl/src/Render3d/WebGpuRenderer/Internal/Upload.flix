@@ -73,7 +73,6 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
         } else ();
         let at = Array.get(0, instanceUsed);
         if (bytes <= 0) ()
-        else if (List.isEmpty(reserved)) gpu.writeBuffer(Array.get(0, instances), Int32.toInt64(at), data, 0, bytes)
         else Render3d.WebGpuRenderer.Simulations.writeInstances(r, Array.get(0, instances), at, data, bytes, reserved);
         Array.put(at + bytes, 0, instanceUsed);
         at / Render3dWgsl.instanceBytes()

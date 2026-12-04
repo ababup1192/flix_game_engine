@@ -48,8 +48,7 @@ pub mod MultiMesh3d.Internal {
     def reachOf(mesh: Mesh3d.Mesh3d): Option[Float64] =
         if (Mesh3d.vertexCount(mesh) == 0) None
         else {
-            let b = Mesh3d.bounds(mesh);
-            let c = Vec3.mul(Vec3.add(b#min, b#max), 0.5);
-            Some(Vec3.length(c) + Vec3.length(Vec3.sub(b#max, c)))
+            let (c, radius) = MultiMesh3d.centerAndRadiusOf(Mesh3d.bounds(mesh));
+            Some(Vec3.length(c) + radius)
         }
 }

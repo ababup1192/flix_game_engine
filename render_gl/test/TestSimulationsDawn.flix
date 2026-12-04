@@ -82,6 +82,7 @@ mod GpuOffscreen.TestSimulationsDawn {
         Assert.assertEq(expected = 0, 0)
 
     /// 刻み 0（初めの状態を詰めるだけ）: compute の出口を写した絵と、同じ状態を CPU で解いた MultiMesh の絵は、向きの丸めの差の数画素しか違わない。
+    // WhyNot: 閾値 20 画素は実測 0 画素（群れは 135 画素）に対する余裕 — GPU と CPU の向きの丸めで数画素ずれる機械を許す。ぴったり 0 にすると機械ごとに赤くなる。
     @Test
     def testComputePathMatchesCpuSolvedAtStepZero(): Unit \ {Assert, IO} =
         let declared = MultiMesh3d.Internal.withSimulation(bird(), flock(64, 0.0));
@@ -100,19 +101,23 @@ mod GpuOffscreen.TestSimulationsDawn {
         }
 
     /// 時刻を 0.5 秒（30 刻み）進めた群れは、GPU と CPU が許し幅の中で合うので、絵の差は群れの画素の一部に収まる。
+    // WhyNot: 閾値は群れの画素の 1/4 — 実測は 0 画素（群れは 106 画素）。許し幅の中の GPU と CPU の食い違いは数画素に収まるが、機械ごとの違いで 0 に固定はしない。
     @Test
     def testComputePathStaysCloseToCpuAfterSteps(): Unit \ {Assert, IO} =
         let declared = MultiMesh3d.Internal.withSimulation(bird(), flock(64, 0.5));
         match shoot(declared :: MultiMesh3d.Internal.solveOnCpu(declared) :: Nil) {
-            case Some(gpu :: cpu :: Nil) => Assert.assertEq(expected = true, differing(gpu, cpu) * 4 <= lit(cpu))
+            case Some(gpu :: cpu :: Nil) => Assert.assertEq(expected = (true, true), (lit(cpu) > 50, differing(gpu, cpu) * 4 <= lit(cpu)))
             case _ => skipped()
         }
 
-    /// 置き換える前の宣言は体の数 0 に見え、変換の並びも空（範囲の外を引かない）。
+    /// 時刻の違う 2 コマ（0.0 と 0.5 秒）は WebGPU の絵が変わる（群れが動かないまま描いていないことの確かめ）。
     @Test
-    def testDeclarationLooksEmptyToCountReaders(): Unit \ Assert =
-        let declared = MultiMesh3d.Internal.withSimulation(bird(), flock(64, 0.0));
-        Assert.assertEq(expected = (0, 0), (MultiMesh3d.countOf(declared), Vector.length(MultiMesh3d.fieldsOf(declared)#transforms)))
+    def testFlockMovesBetweenFrames(): Unit \ {Assert, IO} =
+        let moving = (t: Float64) -> MultiMesh3d.Internal.withSimulation(bird(), flock(64, t));
+        match shoot(moving(0.0) :: moving(0.5) :: Nil) {
+            case Some(a :: b :: Nil) => Assert.assertEq(expected = (true, true), (lit(a) > 50, differing(a, b) > 0))
+            case _ => skipped()
+        }
 
     // ── 点光源の影の面 ──
 

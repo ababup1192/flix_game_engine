@@ -43,15 +43,18 @@ pub mod MultiMesh3d {
         put(0); put(1); put(2); put(3); put(4); put(5); put(6); put(7); put(8); put(9); put(10); put(11);
         ()
 
+    /// 箱の中心と、中心から角までの距離。
+    def centerAndRadiusOf(b: Mesh3d.Bounds): (Vec3.Vec3, Float64) =
+        let c = Vec3.mul(Vec3.add(b#min, b#max), 0.5);
+        let h = Vec3.mul(Vec3.sub(b#max, b#min), 0.5);
+        (c, Num.sqrt(h#x * h#x + h#y * h#y + h#z * h#z))
+
     // 群れ全体の境界 = 各体の (形の境界の真ん中を写した点) ± (形の境界の対角の半分 × 3×3 の Frobenius の長さ) の最小と最大。
     // WhyNot: 各体の 8 つの角を写さない — 体ごとに 8 回の写しになり、作る代金が詰める代金を超える。球で囲めば外れる側（大きめ）に倒れるだけで、絵は変わらない。
     def boundsOf(mesh: Mesh3d.Mesh3d, a: Array[Float64, r], acc: Array[Float64, r], n: Int32): Option[Mesh3d.Bounds] \ r =
         if (n == 0 or Mesh3d.vertexCount(mesh) == 0) None
         else {
-            let b = Mesh3d.bounds(mesh);
-            let c = Vec3.mul(Vec3.add(b#min, b#max), 0.5);
-            let h = Vec3.mul(Vec3.sub(b#max, b#min), 0.5);
-            let radius = Num.sqrt(h#x * h#x + h#y * h#y + h#z * h#z);
+            let (c, radius) = centerAndRadiusOf(Mesh3d.bounds(mesh));
             growFrom(acc, a, c, radius, 0, n);
             let at = (k: Int32) -> Array.get(k, acc);
             Some({ min = Vec3.v3(at(0), at(1), at(2)), max = Vec3.v3(at(3), at(4), at(5)) })

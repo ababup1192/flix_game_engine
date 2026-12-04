@@ -1,5 +1,5 @@
 // Render3d.Internal.SimulationHooks — 描き手が見た目の仕事の宣言（Simulation3d・MultiMesh3d.Internal.withSimulation）を描く時に呼ぶ口。
-// 実装は WebGPU の compute（Render3d.Internal.SimulationRunner）。CPU で解く道（GL・WebGL2）は同じ型の別の実体として足す。
+// 実装は WebGPU の compute（Render3d.Internal.SimulationRunner）。
 
 /// 描き手が持つ見た目の仕事の受け口（関数の組）。ゲームからは呼ばない。
 /// encode(encoder, 宣言) = 宣言を compute の pass へ積む（積んだら真）・instancesOf(id) = id の出口の buffer・
@@ -52,7 +52,7 @@ pub mod Render3d.Internal.SimulationHooks {
     def hasSimulation(cmd: Scene3d.RenderCmd): Bool = List.exists(isSimulation, cmd#scene#multiMeshes)
 
     /// 見た目の仕事の MultiMesh か。
-    pub def isSimulation(mm: MultiMesh3d.MultiMesh3d): Bool = Option.nonEmpty(MultiMesh3d.Internal.simulationOf(mm))
+    def isSimulation(mm: MultiMesh3d.MultiMesh3d): Bool = Option.nonEmpty(MultiMesh3d.Internal.simulationOf(mm))
 
     /// cmds の場面の見た目の仕事の MultiMesh を f で置き換える（持たない場面と、どの場面も持たない時の cmds は同じ値のまま）。
     pub def mapSimulations(f: MultiMesh3d.MultiMesh3d -> MultiMesh3d.MultiMesh3d \ ef, cmds: List[Scene3d.RenderCmd]): List[Scene3d.RenderCmd] \ ef =

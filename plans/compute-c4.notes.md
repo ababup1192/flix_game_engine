@@ -45,3 +45,13 @@
 ## 段 B の B7 の終わり（12-04）
 - TestSimulationsDawn に 4 本（出口と CPU が刻み 0 で一致・同じ宣言 2 コマでバイト同じ・30 刻み後も近い・宣言は数 0 に見える）。Dawn は実機で動き SKIP 0。
 - test-render_gl 1258 緑・test-engine 1709 緑。camera の roll・createFrom の None は B6 までに入っていた。
+
+## 段 B のレビュー 1 回目（12-04・opus・読むだけ）
+- 点数 84。B1〜B7 と相談 1〜3 の決めに合う。C5（cpu・wrapGl・solveCached・toInstances）・C6a（fromSimulation・WebLayer・forbid・DrawHash）は紛れていない。
+- 正しさで見た所（問題なし）: reserved は next が単調なので若い順・writeInstances の区間の切り方・copy の位置 (instanceBase + first) × 128 と大きさ min(count)・prepare の頭の compute は stageScene の flush で先に submit される・buffer の作り直しは stageScene の後に引くので新しい方・endFrame の世代の比べ（進める前の gen）・影の pass の群れの行は plain＝VertexColor。
+- 必須: ① TestSimulationsDawn.testComputePathStaysCloseToCpuAfterSteps は lit(cpu)=0 でも通る（0*4<=0）→ lit > 50 を足す。② 画素の閾値（20 画素・1/4）の根拠に実測の値をコメントかここへ書く。
+- できれば: testDeclarationLooksEmptyToCountReaders は engine の testDeclarationHasNoBodiesYet と同じ中身（Dawn 側を消す）・時刻の違う 2 コマで WebGPU の絵が変わる 1 本・sendInstances の isEmpty の枝は writeInstances(Nil) と同じ（1 本に）・rowOverlaps の VertexColor 限りに WhyNot・SimulationHooks.isSimulation は非 pub でよい・reachOf と boundsOf の半径の重複・知らせの字が C6a の fromSimulation を名指し・Slots の名前・群れの無い場面で毎コマ MutList.empty/toList（小さい）。
+
+## 段 B のレビュー 1 回目の直し（12-04）
+- 必須 2 つ・できれば 8 つを入れた。実測: 刻み 0 の GPU と CPU の差 0 画素（群れ 135 画素・閾値 20）・30 刻み後 0 画素（群れ 106 画素・閾値 1/4）。群れを 0 体にした形で closeness の本は赤になるのを確認してから lit > 50 を戻した。
+- test-render_gl 1258 緑・test-engine 1709 緑。Slots の名前・性能の件は触っていない。
