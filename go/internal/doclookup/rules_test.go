@@ -146,3 +146,18 @@ func TestLoadRulesStopsWithoutSynonymFile(t *testing.T) {
 		t.Error("synonym の表が無いのに止まらない")
 	}
 }
+
+func TestLoadRulesRejectsIdentifiersWithoutSource(t *testing.T) {
+	rules, _ := repoRules(t)
+	cases := map[string]string{
+		"from が無い":        `{"groups": [["光", "light"]], "identifiers": [{"words": ["lerp", "mix"]}]}`,
+		"words が 1 つ":     `{"groups": [["光", "light"]], "identifiers": [{"words": ["lerp"], "from": "Godot"}]}`,
+		"2 組に同じ語":         `{"groups": [["光", "light"]], "identifiers": [{"words": ["lerp", "mix"], "from": "a"}, {"words": ["Mix", "blend"], "from": "b"}]}`,
+		"identifiers が無い": `{"groups": [["光", "light"]]}`,
+	}
+	for name, syn := range cases {
+		if _, err := LoadRules(rulesRoot(t, rules, []byte(syn))); err == nil || !strings.Contains(err.Error(), "identifiers") {
+			t.Errorf("%s: 止まらない: %v", name, err)
+		}
+	}
+}

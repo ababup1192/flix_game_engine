@@ -36,14 +36,16 @@ var knownKinds = map[Kind]bool{KindGuide: true, KindModule: true, KindAPI: true,
 
 // Source は索引に入れる物 1 つ（glob・walk・jar のちょうど 1 つで場所を言う）。
 type Source struct {
-	Kind        Kind    `json:"kind"`
-	Glob        string  `json:"glob"`
-	Walk        string  `json:"walk"`
-	Jar         string  `json:"jar"`
-	Suffix      string  `json:"suffix"`
-	Root        string  `json:"root"`
-	Boost       float64 `json:"boost"`
-	ShippedOnly bool    `json:"shippedOnly"`
+	Kind        Kind     `json:"kind"`
+	Glob        string   `json:"glob"`
+	Walk        string   `json:"walk"`
+	Jar         string   `json:"jar"`
+	Prefix      string   `json:"prefix"`
+	Skip        []string `json:"skip"`
+	Suffix      string   `json:"suffix"`
+	Root        string   `json:"root"`
+	Boost       float64  `json:"boost"`
+	ShippedOnly bool     `json:"shippedOnly"`
 }
 
 // Messages は出力の字。{名前} は呼ぶ側が埋める。
@@ -56,6 +58,22 @@ type Messages struct {
 	SectionHint *string `json:"sectionHint"`
 	More        *string `json:"more"`
 	NoShipList  *string `json:"noShipList"`
+
+	NameHit             *string `json:"nameHit"`
+	NameHitStdlib       *string `json:"nameHitStdlib"`
+	NameDoc             *string `json:"nameDoc"`
+	NameSig             *string `json:"nameSig"`
+	NameMissing         *string `json:"nameMissing"`
+	NameMissingNoStdlib *string `json:"nameMissingNoStdlib"`
+	NearNames           *string `json:"nearNames"`
+	StdlibNote          *string `json:"stdlibNote"`
+	BodyHint            *string `json:"bodyHint"`
+	OutlineHint         *string `json:"outlineHint"`
+	ListHead            *string `json:"listHead"`
+	ListRow             *string `json:"listRow"`
+	ListRowBare         *string `json:"listRowBare"`
+	ListTruncated       *string `json:"listTruncated"`
+	NoStdlib            *string `json:"noStdlib"`
 }
 
 // messageVars は各々の字が使ってよい {名前}。
@@ -68,6 +86,22 @@ var messageVars = map[string][]string{
 	"sectionHint": {"sections"},
 	"more":        {"n"},
 	"noShipList":  nil,
+
+	"nameHit":             {"kind", "name", "where"},
+	"nameHitStdlib":       {"name", "note"},
+	"nameDoc":             {"doc"},
+	"nameSig":             {"sig"},
+	"nameMissing":         {"name", "flix"},
+	"nameMissingNoStdlib": {"name"},
+	"nearNames":           {"names"},
+	"stdlibNote":          {"flix"},
+	"bodyHint":            {"name"},
+	"outlineHint":         {"file"},
+	"listHead":            {"kind", "mod", "where", "n"},
+	"listRow":             {"sig", "doc"},
+	"listRowBare":         {"sig"},
+	"listTruncated":       {"n", "mod"},
+	"noStdlib":            nil,
 }
 
 type rulesFile struct {
@@ -78,14 +112,26 @@ type rulesFile struct {
 		RerankDepth *int     `json:"rerankDepth"`
 	} `json:"bm25"`
 	Query *struct {
-		TermWeight          *float64 `json:"termWeight"`
-		SynonymWeight       *float64 `json:"synonymWeight"`
-		SynonymMaxWords     *int     `json:"synonymMaxWords"`
-		SynonymCountBy      *string  `json:"synonymCountBy"`
-		SingleRuneWeight    *float64 `json:"singleRuneWeight"`
-		SplitAtHiragana     *bool    `json:"splitAtHiragana"`
-		SplitAtScriptChange *bool    `json:"splitAtScriptChange"`
+		TermWeight          *float64  `json:"termWeight"`
+		SynonymWeight       *float64  `json:"synonymWeight"`
+		SynonymMaxWords     *int      `json:"synonymMaxWords"`
+		SynonymCountBy      *string   `json:"synonymCountBy"`
+		SingleRuneWeight    *float64  `json:"singleRuneWeight"`
+		SplitAtHiragana     *bool     `json:"splitAtHiragana"`
+		SplitAtScriptChange *bool     `json:"splitAtScriptChange"`
+		RegexChars          *string   `json:"regexChars"`
+		FileSuffixes        *[]string `json:"fileSuffixes"`
 	} `json:"query"`
+	Names *struct {
+		MaxDistance    *int `json:"maxDistance"`
+		MaxNear        *int `json:"maxNear"`
+		MinPrefix      *int `json:"minPrefix"`
+		SearchFallback *int `json:"searchFallback"`
+	} `json:"names"`
+	FlixVersion *struct {
+		File *string `json:"file"`
+		Key  *string `json:"key"`
+	} `json:"flixVersion"`
 	Output *struct {
 		MaxHits      *int     `json:"maxHits"`
 		MaxLines     *int     `json:"maxLines"`
@@ -97,7 +143,11 @@ type rulesFile struct {
 }
 
 type synonymsFile struct {
-	Groups [][]string `json:"groups"`
+	Groups      [][]string `json:"groups"`
+	Identifiers []struct {
+		Words []string `json:"words"`
+		From  string   `json:"from"`
+	} `json:"identifiers"`
 }
 
 // 数え方（synonymCountBy）: ひらがなで切っただけの語の数か、字の種類の境まで切った語の数か。
@@ -117,12 +167,21 @@ type Rules struct {
 	SynonymMaxWords                             int
 	SynonymCountBy                              string
 	SplitAtHiragana, SplitAtScriptChange        bool
+	// 正規表現らしい字と、ファイル名の語尾（README.md は名前ではない）。
+	RegexChars   string
+	FileSuffixes []string
+	// 近い名前の決め（編集距離・件数・前方一致の最小の長さ・近い名前が足りない時に BM25 で足す件数）。
+	MaxDistance, MaxNear, MinPrefix, SearchFallback int
+	// Flix の版を読む場所（engine の根からのファイルと鍵）。
+	FlixVersionFile, FlixVersionKey string
 	// 出力の量。
 	MaxHits, MaxLines, MaxLinesAll, MaxChars int
 	WeakCoverage                             float64
 	Messages                                 Messages
 	// synonyms は小文字の語 → その語の組（小文字）。
 	synonyms map[string][]string
+	// identifiers は小文字の名前 → 同じ働きの呼び名の組（小文字）。
+	identifiers map[string][]string
 }
 
 // LoadRules は engine の根 root の規約データ 2 つを読む。
@@ -155,7 +214,7 @@ func LoadRules(root string) (*Rules, error) {
 	if err := checkMessages(*f.Messages); err != nil {
 		return nil, fmt.Errorf("%v (%s)", err, path)
 	}
-	syn, err := loadSynonyms(filepath.Join(root, SynonymsPath))
+	syn, idents, err := loadSynonyms(filepath.Join(root, SynonymsPath))
 	if err != nil {
 		return nil, err
 	}
@@ -165,10 +224,14 @@ func LoadRules(root string) (*Rules, error) {
 		TermWeight: *q.TermWeight, SynonymWeight: *q.SynonymWeight, SingleRuneWeight: *q.SingleRuneWeight,
 		SynonymMaxWords: *q.SynonymMaxWords, SynonymCountBy: *q.SynonymCountBy,
 		SplitAtHiragana: *q.SplitAtHiragana, SplitAtScriptChange: *q.SplitAtScriptChange,
+		RegexChars: *q.RegexChars, FileSuffixes: *q.FileSuffixes,
+		MaxDistance: *f.Names.MaxDistance, MaxNear: *f.Names.MaxNear, MinPrefix: *f.Names.MinPrefix, SearchFallback: *f.Names.SearchFallback,
+		FlixVersionFile: *f.FlixVersion.File, FlixVersionKey: *f.FlixVersion.Key,
 		MaxHits: *o.MaxHits, MaxLines: *o.MaxLines, MaxLinesAll: *o.MaxLinesAll, MaxChars: *o.MaxChars,
 		WeakCoverage: *o.WeakCoverage,
 		Messages:     *f.Messages,
 		synonyms:     syn,
+		identifiers:  idents,
 	}, nil
 }
 
@@ -260,17 +323,46 @@ func contains(xs []string, x string) bool {
 }
 
 // loadSynonyms は synonym の表を読む。1 つの語（大小を問わず）が 2 つの組か 1 つの組に 2 回出れば止める。
-func loadSynonyms(path string) (map[string][]string, error) {
+// identifiers は名前の言い換え（Godot・Unity・Bevy・Flix で同じ働きの API の呼び名）で、組ごとに出どころ from が要る。
+func loadSynonyms(path string) (groups, identifiers map[string][]string, err error) {
 	var f synonymsFile
 	if err := readRulesJSON(path, &f); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(f.Groups) == 0 {
-		return nil, fmt.Errorf("規約ファイルに groups がありません (%s)", path)
+		return nil, nil, fmt.Errorf("規約ファイルに groups がありません (%s)", path)
 	}
+	raw := make([][]string, len(f.Groups))
+	copy(raw, f.Groups)
+	groups, err = indexGroups(raw, "groups", path)
+	if err != nil {
+		return nil, nil, err
+	}
+	if len(f.Identifiers) == 0 {
+		return nil, nil, fmt.Errorf("規約ファイルに identifiers がありません (%s)", path)
+	}
+	var idRaw [][]string
+	for i, g := range f.Identifiers {
+		if strings.TrimSpace(g.From) == "" {
+			return nil, nil, fmt.Errorf("identifiers[%d] に from（出どころ）がありません (%s)", i, path)
+		}
+		if len(g.Words) < 2 {
+			return nil, nil, fmt.Errorf("identifiers[%d] の words は 2 つ以上にしてください (%s)", i, path)
+		}
+		idRaw = append(idRaw, g.Words)
+	}
+	identifiers, err = indexGroups(idRaw, "identifiers", path)
+	if err != nil {
+		return nil, nil, err
+	}
+	return groups, identifiers, nil
+}
+
+// indexGroups は組の並びを 小文字の語 → 組 の表にする。同じ語が 2 回出れば止める。
+func indexGroups(groups [][]string, what, path string) (map[string][]string, error) {
 	out := map[string][]string{}
 	where := map[string]int{}
-	for i, g := range f.Groups {
+	for i, g := range groups {
 		var lower []string
 		for _, w := range g {
 			lower = append(lower, strings.ToLower(w))
@@ -278,9 +370,9 @@ func loadSynonyms(path string) (map[string][]string, error) {
 		for _, w := range lower {
 			if j, dup := where[w]; dup {
 				if j == i {
-					return nil, fmt.Errorf("groups[%d] に %q が 2 回あります (%s)", i, w, path)
+					return nil, fmt.Errorf("%s[%d] に %q が 2 回あります (%s)", what, i, w, path)
 				}
-				return nil, fmt.Errorf("%q が groups[%d] と groups[%d] の 2 つの組にあります。1 つの組にだけ置いてください (%s)", w, j, i, path)
+				return nil, fmt.Errorf("%q が %s[%d] と %s[%d] の 2 つの組にあります。1 つの組にだけ置いてください (%s)", w, what, j, what, i, path)
 			}
 			where[w] = i
 			out[w] = lower

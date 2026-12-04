@@ -40,6 +40,8 @@ var DigestPackages = append(append([]Package(nil), Packages...), Package{Name: "
 type Decl struct {
 	Doc  string
 	Text string
+	// Line は宣言の頭の行（1 から。eff の op は eff の行）。
+	Line int
 }
 
 // ModDecls は 1 つの mod に属する宣言。出現順のまま。
@@ -369,7 +371,8 @@ func extractEffBlock(lines []string, startIdx int) (string, []effOp, int) {
 }
 
 // modOfLines は行番号ごとに、その行が属する mod の名前を返す（外なら空）。
-func modOfLines(lines []string) []string {
+// nested が真なら入れ子の mod を外側から点でつなぐ（`mod A { mod B {` は A.B）。偽なら一番内側の名前だけ。
+func modOfLines(lines []string, nested bool) []string {
 	modOf := make([]string, len(lines))
 	depth := 0
 	type frame struct {
@@ -383,7 +386,11 @@ func modOfLines(lines []string) []string {
 			stack = stack[:len(stack)-1]
 		}
 		if m := modRe.FindStringSubmatch(Strip(line)); m != nil {
-			stack = append(stack, frame{name: m[1], depth: depth})
+			name := m[1]
+			if nested && len(stack) > 0 {
+				name = stack[len(stack)-1].name + "." + name
+			}
+			stack = append(stack, frame{name: name, depth: depth})
 		}
 		if len(stack) > 0 {
 			modOf[idx] = stack[len(stack)-1].name
@@ -392,10 +399,37 @@ func modOfLines(lines []string) []string {
 	return modOf
 }
 
+// ScanOptions は ScanText に足す読み方。どれも偽なら ScanText と同じ（api-digest の出力はこの形で固定）。
+type ScanOptions struct {
+	// NestedMods は入れ子の mod を外側から点でつなぐ名前にする。
+	NestedMods bool
+	// Types は pub struct・pub trait（lawful・sealed 付きも）を拾い、mod の外の型と trait の中の pub def を型と同じ名前の mod へ入れる。
+	Types bool
+}
+
+var typeDeclRe = regexp.MustCompile(`^pub` + pySpace + `+(?:(?:lawful|sealed)` + pySpace + `+)*(struct|trait)` + pySpace + `+([A-Za-z][A-Za-z0-9_]*)`)
+
 // ScanText はソース 1 本から mod ごとの宣言を出現順で返す。
-func ScanText(text string) []ModDecls {
+func ScanText(text string) []ModDecls { return ScanTextWith(text, ScanOptions{}) }
+
+// ScanTextWith は ScanText に opt の読み方を足す。
+func ScanTextWith(text string, opt ScanOptions) []ModDecls {
 	lines := strings.Split(text, "\n")
-	modOf := modOfLines(lines)
+	modOf := modOfLines(lines, opt.NestedMods)
+	// trait の中の pub def の持ち主（Types の時だけ）。
+	traitMod, traitEnd := "", 0
+	modAt := func(i int, own string) string {
+		if opt.Types && i < traitEnd && own == "" {
+			return traitMod
+		}
+		if m := modOf[i]; m != "" {
+			return m
+		}
+		if opt.Types {
+			return own
+		}
+		return ""
+	}
 
 	var order []string
 	buckets := map[string][]Decl{}
@@ -426,8 +460,8 @@ func ScanText(text string) []ModDecls {
 		switch {
 		case strings.HasPrefix(stripped, "pub def "):
 			sig, _ := extractDefSignature(lines, i)
-			if mod := modOf[i]; mod != "" {
-				add(mod, Decl{Doc: pendingDoc, Text: sig})
+			if mod := modAt(i, ""); mod != "" {
+				add(mod, Decl{Doc: pendingDoc, Text: sig, Line: i + 1})
 			}
 		case strings.HasPrefix(stripped, "pub eff "):
 			effName, ops, _ := extractEffBlock(lines, i)
@@ -437,15 +471,26 @@ func ScanText(text string) []ModDecls {
 				mod = effName
 			}
 			if mod != "" {
-				add(mod, Decl{Doc: pendingDoc, Text: "pub eff " + effName})
+				add(mod, Decl{Doc: pendingDoc, Text: "pub eff " + effName, Line: i + 1})
 				for _, op := range ops {
-					add(mod, Decl{Doc: op.Doc, Text: "pub eff " + effName + " { " + op.Sig + " }"})
+					add(mod, Decl{Doc: op.Doc, Text: "pub eff " + effName + " { " + op.Sig + " }", Line: i + 1})
 				}
 			}
 		case strings.HasPrefix(stripped, "pub enum "), strings.HasPrefix(stripped, "pub type alias "):
 			decl, _ := extractBlock(lines, i)
-			if mod := modOf[i]; mod != "" {
-				add(mod, Decl{Doc: pendingDoc, Text: decl})
+			if mod := modAt(i, enumOwner(stripped)); mod != "" {
+				add(mod, Decl{Doc: pendingDoc, Text: decl, Line: i + 1})
+			}
+		case opt.Types && typeDeclRe.MatchString(stripped):
+			m := typeDeclRe.FindStringSubmatch(stripped)
+			decl, end := extractBlock(lines, i)
+			if m[1] == "trait" {
+				// trait の本文は pub def の並びで長いので、頭の宣言だけを字にする。
+				decl = Collapse(strings.SplitN(scannable(lines[i]), "{", 2)[0])
+				traitMod, traitEnd = m[2], end
+			}
+			if mod := modAt(i, m[2]); mod != "" {
+				add(mod, Decl{Doc: pendingDoc, Text: decl, Line: i + 1})
 			}
 		}
 		pendingDoc, hasPending = "", false
@@ -512,4 +557,14 @@ func DeclName(decl string) string {
 		}
 	}
 	return "?"
+}
+
+var enumNameRe = regexp.MustCompile(`^pub` + pySpace + `+(?:enum|type` + pySpace + `+alias)` + pySpace + `+([A-Za-z][A-Za-z0-9_]*)`)
+
+// enumOwner は mod の外の enum・type alias が入る mod の名前（宣言の名前）。
+func enumOwner(decl string) string {
+	if m := enumNameRe.FindStringSubmatch(decl); m != nil {
+		return m[1]
+	}
+	return ""
 }

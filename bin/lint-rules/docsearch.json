@@ -6,7 +6,9 @@
     {"kind": "module", "glob": "docs/modules/*.md",             "boost": 1.5},
     {"kind": "doc",    "glob": "docs/*.md",                     "boost": 1.2, "shippedOnly": true},
     {"kind": "doc",    "glob": "docs/art-ref/visual-dict*.md",  "boost": 1.2, "shippedOnly": true},
-    {"kind": "api",    "glob": "docs/api-digest/*.md",          "boost": 1.0}
+    {"kind": "api",    "glob": "docs/api-digest/*.md",          "boost": 1.0},
+    {"kind": "src",    "walk": "src", "suffix": ".flix",        "boost": 0.8, "root": "game"},
+    {"kind": "stdlib", "jar": "bin/flix.jar", "prefix": "src/library/", "skip": ["Fixpoint3/", "BPlusTree/"], "boost": 0.0}
   ],
   "bm25": {"k1": 1.2, "b": 0.5, "rerankDepth": 0},
   "query": {
@@ -16,8 +18,12 @@
     "synonymCountBy": "hiraganaSplit",
     "singleRuneWeight": 0.3,
     "splitAtHiragana": true,
-    "splitAtScriptChange": true
+    "splitAtScriptChange": true,
+    "regexChars": "*+?[](){}|^$\\",
+    "fileSuffixes": ["md", "json", "tsv", "flix", "toml", "txt", "png", "sh", "go", "yml", "yaml"]
   },
+  "names": {"maxDistance": 2, "maxNear": 5, "minPrefix": 2, "searchFallback": 3},
+  "flixVersion": {"file": "flix.toml", "key": "flix"},
   "output": {"maxHits": 8, "maxLines": 20, "maxLinesAll": 60, "maxChars": 200, "weakCoverage": 0.5},
   "messages": {
     "usage": "usage: bin/fge guide <節> で早見表の節を丸ごと・bin/fge guide <語…> で早見表・モジュール・API・文書・スキルから当たりの強い順に引く（--all で上限を広げる・--kind guide|module|api|doc|skill で絞る）。節:",
@@ -27,6 +33,21 @@
     "skillHint": "      使う: Claude は /{skill}・ほかのエージェントは .agents/skills/{skill}/SKILL.md を読む",
     "sectionHint": "[guide] 節ごと: bin/fge guide <節>（当たった節: {sections}）",
     "more": "[guide] ほか {n} 件（--all で広げる・語を足して絞る）",
-    "noShipList": "[guide] この engine には bin/lint-rules/stage-engine.json が無いので、docs/ を配る物で絞らずに引きました"
+    "noShipList": "[guide] この engine には bin/lint-rules/stage-engine.json が無いので、docs/ を配る物で絞らずに引きました",
+    "nameHit": "[{kind}] {name} — {where}",
+    "nameHitStdlib": "[stdlib] {name}{note}",
+    "nameDoc": "      {doc}",
+    "nameSig": "      `{sig}`",
+    "nameMissing": "[guide] {name} は engine・このゲームの src・Flix {flix} の標準ライブラリのどれにもありません。",
+    "nameMissingNoStdlib": "[guide] {name} は engine・このゲームの src のどちらにもありません（標準ライブラリは引けません: bin/flix.jar か flix.toml がありません）。",
+    "nearNames": "近い名前: {names}",
+    "stdlibNote": "（Flix {flix} の標準ライブラリ）",
+    "bodyHint": "本文: bin/fge refactor show {name}",
+    "outlineHint": "ファイルの宣言: bin/fge refactor outline {file}",
+    "listHead": "[{kind}] {mod} — {where}（pub {n} 個）",
+    "listRow": "  {sig} — {doc}",
+    "listRowBare": "  {sig}",
+    "listTruncated": "[guide] ほか {n} 個。名前の頭で狭める: bin/fge guide {mod}.<頭の字>",
+    "noStdlib": "[guide] 標準ライブラリは引けません（bin/flix.jar か flix.toml がありません）"
   }
 }

@@ -216,3 +216,48 @@ func TestFlixFilesIsSorted(t *testing.T) {
 		t.Fatalf("並びが %v (期待 %s)", got, want)
 	}
 }
+
+func scanWith(src string, opt ScanOptions) map[string][]Decl {
+	out := map[string][]Decl{}
+	for _, md := range ScanTextWith(src, opt) {
+		out[md.Mod] = append(out[md.Mod], md.Decls...)
+	}
+	return out
+}
+
+func TestScanTextKeepsInnermostModAndIgnoresStructAndTrait(t *testing.T) {
+	src := "mod A {\n    mod B {\n        pub def f(): Int32 = 1\n    }\n}\npub struct P {\n    x: Int32\n}\npub trait T[a] {\n    pub def g(x: a): Int32\n}\n"
+	got := scanWith(src, ScanOptions{})
+	if len(got["B"]) != 1 || len(got) != 1 {
+		t.Fatalf("ScanText の読み方が変わった（api-digest の出力が動く）: %v", got)
+	}
+}
+
+func TestScanTextWithNestedModsJoinsOuterNames(t *testing.T) {
+	src := "mod A {\n    mod B {\n        pub def f(): Int32 = 1\n    }\n    pub def h(): Int32 = 2\n}\nmod Sys.Env {\n    pub def k(): Int32 = 3\n}\n"
+	got := scanWith(src, ScanOptions{NestedMods: true})
+	if len(got["A.B"]) != 1 || len(got["A"]) != 1 || len(got["Sys.Env"]) != 1 {
+		t.Fatalf("入れ子の mod を点でつなぐ: %v", got)
+	}
+}
+
+func TestScanTextWithTypesPicksStructTraitAndTraitMembers(t *testing.T) {
+	src := "/// 点\npub struct P[a] {\n    x: a,\n    y: a\n}\npub lawful trait T[a] {\n    /// 1 つ取る\n    pub def g(x: a): Int32\n    pub def h(x: a): Int32 = 1\n}\npub enum E {\n    case X\n}\n"
+	got := scanWith(src, ScanOptions{Types: true})
+	if len(got["P"]) != 1 || got["P"][0].Doc != "点" || got["P"][0].Line != 2 {
+		t.Errorf("struct: %+v", got["P"])
+	}
+	if len(got["T"]) != 3 || got["T"][0].Text != "pub lawful trait T[a]" || got["T"][1].Doc != "1 つ取る" {
+		t.Errorf("trait の頭と中の pub def は trait と同じ名前の mod へ: %+v", got["T"])
+	}
+	if len(got["E"]) != 1 {
+		t.Errorf("mod の外の enum は同じ名前の mod へ: %+v", got["E"])
+	}
+}
+
+func TestScanTextSetsDeclLine(t *testing.T) {
+	got := scanWith("mod M {\n\n    pub def f(): Int32 = 1\n}\n", ScanOptions{})
+	if len(got["M"]) != 1 || got["M"][0].Line != 3 {
+		t.Fatalf("宣言の行: %+v", got["M"])
+	}
+}

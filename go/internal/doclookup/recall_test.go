@@ -264,7 +264,7 @@ func guideResults(s *searcher) func(string) []recallItem {
 
 func repoSearcher(t testing.TB) *searcher {
 	t.Helper()
-	s, err := newSearcher(engineRoot, "")
+	s, err := newSearcher(engineRoot, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
