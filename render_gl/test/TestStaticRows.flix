@@ -1005,17 +1005,17 @@ mod Render3d.TestStaticRows {
         discard Render3d.Preload.stepGroups(twoPairs(), Set#{0}, Vector.empty(), 1i64, countingPrepare(calls));
         Assert.assertEq(expected = 1, Ref.get(calls))
 
-    /// 更新の周期に当たるコマ（gen 32）は、作り終えた組も prepare し直す。
+    /// 更新の周期に当たるコマ（gen 64）は、作り終えた組も prepare し直す。
     @Test
     def testSettledGroupsAreRefreshedOnTheInterval(): Unit \ {Assert, IO} =
         let calls = Ref.fresh(Static, 0);
-        discard Render3d.Preload.stepGroups(twoPairs(), Set#{0, 1}, Vector.empty(), 32i64, countingPrepare(calls));
+        discard Render3d.Preload.stepGroups(twoPairs(), Set#{0, 1}, Vector.empty(), 64i64, countingPrepare(calls));
         Assert.assertEq(expected = 2, Ref.get(calls))
 
     /// 更新のコマで捨てられていた組（prepare が None）は、作り終えた組の番号から外れ、次のコマから prepare される。
     @Test
     def testEvictedGroupLeavesSettledOnRefresh(): Unit \ {Assert, IO} =
-        let (_, settled, _, _) = Render3d.Preload.stepGroups(twoPairs(), Set#{0, 1}, Vector.empty(), 32i64, (_, _) -> None);
+        let (_, settled, _, _) = Render3d.Preload.stepGroups(twoPairs(), Set#{0, 1}, Vector.empty(), 64i64, (_, _) -> None);
         Assert.assertEq(expected = Set.empty(), settled)
 
     /// 作り終えた組の lastUsed の入れ物は、prepare せずに毎コマ今の世代になる。
@@ -1055,4 +1055,24 @@ mod Render3d.TestStaticRows {
         });
         let lastUsed = Render3d.MeshTable.createdOf(state#meshes) |> Map.valuesOf |> List.map(e -> { let (_, _, used) = e; used }) |> List.toSet;
         Assert.assertEq(expected = Set#{10i64}, lastUsed)
+
+    /// 更新の周期の 1 つ手前のコマ（gen 63）では、作り終えた組を prepare し直さない。
+    @Test
+    def testSettledGroupsAreNotRefreshedJustBeforeTheInterval(): Unit \ {Assert, IO} =
+        let calls = Ref.fresh(Static, 0);
+        discard Render3d.Preload.stepGroups(twoPairs(), Set#{0, 1}, Vector.empty(), 63i64, countingPrepare(calls));
+        Assert.assertEq(expected = 0, Ref.get(calls))
+
+    /// 持ち越しを手放す idle（128 コマ）を超えて回しても、作り終えた集まりの形は今のコマで使った物のまま。
+    @Test
+    def testGlSettledGroupMeshesSurviveTheIdleSweep(): Unit \ {Assert, IO} =
+        let gl = recordingGl(freshRecorded());
+        let state = freshState();
+        let cmd = { groups = () -> boxes("f1") :: Nil, scenes = () -> sceneOf(Nil) :: Nil | Scene3d.preloadCmd("k", () -> Nil) };
+        List.range(1, 301) |> List.forEach(gen -> {
+            discard Render3d.Preload.preload(gl, state, Int32.toInt64(gen), noRegistered, cmd);
+            Render3d.endFrame(gl, state, Int32.toInt64(gen))
+        });
+        let lastUsed = Render3d.MeshTable.createdOf(state#meshes) |> Map.valuesOf |> List.map(e -> { let (_, _, used) = e; used }) |> List.toSet;
+        Assert.assertEq(expected = Set#{300i64}, lastUsed)
 }

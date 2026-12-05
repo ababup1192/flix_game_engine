@@ -95,8 +95,8 @@ mod Render3d.Preload {
         let nextKept = if (refresh) cells else Vector.append(kept, cells);
         ({ done = doneCount, total = Vector.length(pairs) }, nextSettled, List.toSet(meshes), nextKept)
 
-    /// 作り終えた組を prepare し直す間隔（コマ）。
-    def refreshEvery(): Int64 = 32i64
+    /// 作り終えた組を prepare し直す間隔（コマ）。持ち越しを手放す idleFrames（128）より短く、捨てられる前に守れる。
+    def refreshEvery(): Int64 = 64i64
 
     /// 先に上げる物の材質が読む "tex3d:" の絵 name が宣言の textures に無い時の知らせの文（GL と WebGPU の両方が出す）。
     pub def missingTextureLine(name: String): String =
