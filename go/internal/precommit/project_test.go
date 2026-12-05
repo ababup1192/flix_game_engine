@@ -2,6 +2,7 @@ package precommit
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -120,5 +121,27 @@ func TestMakeMissingWithDocsSyncTargetStops(t *testing.T) {
 	parent, _, _, code := gateRun(t, root, []string{"--files", "docs/a.md"}, okLints(t), nil)
 	if code != 1 || !strings.Contains(parent, "check-docs-sync を流せません") {
 		t.Errorf("make が無いのに配線検査を知らせずに通した: code=%d %q", code, parent)
+	}
+}
+
+func TestSeedCommitIsSkippedOnlyWithMarkAndNoHead(t *testing.T) {
+	root := t.TempDir()
+	if err := exec.Command("git", "-C", root, "init", "-q").Run(); err != nil {
+		t.Skip("git が無い")
+	}
+	t.Setenv(SeedCommitEnv, "")
+	if isSeedCommit(root) {
+		t.Error("印が無いのに省いた")
+	}
+	t.Setenv(SeedCommitEnv, "1")
+	if !isSeedCommit(root) {
+		t.Error("印があり HEAD も無いのに省かなかった")
+	}
+	cmd := exec.Command("git", "-C", root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "x")
+	if err := cmd.Run(); err != nil {
+		t.Skip("commit を作れない")
+	}
+	if isSeedCommit(root) {
+		t.Error("HEAD があるのに省いた")
 	}
 }

@@ -1,7 +1,7 @@
 // Package scaffold は新しいゲームをテンプレートから作る（make new-game と fge new の中身）。決まりの本文は plans/windows.md 5 節の #3。
 //
 // テンプレートを写す → __NAME__ などを置き換える → lib に engine_full と依存を置く → git init → agents-pack と fge-go を配る →
-// check → test → lint-flixlint → render-all を通す。置き換えの規則は前の make new-game の perl の 1 行と同じ。
+// check → test → lint-flixlint → render-all を通し、最後に写しの最初の commit を作る。置き換えの規則は前の make new-game の perl の 1 行と同じ。
 package scaffold
 
 import (
@@ -19,6 +19,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/agentdocs"
 	"github.com/ababup1192/flix_game_engine/go/internal/cmdhint"
 	"github.com/ababup1192/flix_game_engine/go/internal/mvncache"
+	"github.com/ababup1192/flix_game_engine/go/internal/precommit"
 	"github.com/ababup1192/flix_game_engine/go/internal/syncagents"
 )
 
@@ -77,6 +78,8 @@ type Deps struct {
 	SyncAgents func(engine, game, version string) error
 	LinkCache  func(game string) string
 	CacheDir   func() string
+	// Commit は写した物だけの最初の commit を作る（nil なら作らない）。作らなかった時は false。
+	Commit func(game, message string) (bool, error)
 }
 
 // DefaultDeps は本物の git・sync-agents・共有の置き場を使う。
@@ -97,7 +100,31 @@ func DefaultDeps(out io.Writer, steps Steps) Deps {
 			d, _ := mvncache.Dir()
 			return d
 		},
+		Commit: func(game, message string) (bool, error) { return CommitSeed(out, game, message) },
 	}
+}
+
+// CommitSeed は game の作業ツリー（.gitignore の物は除く）を 1 つの commit にする。git の名前か email が無い機械では作らず 1 行言って false を返す。
+// WhyNot: フックを飛ばさない — pre-commit は通す。ただし写した全部の行が「足した行」になって検査が止まるので、
+// 作り手の印（precommit.SeedCommitEnv）を付ける。印はまだ commit が無い時にだけ効く。
+// 写した部品だけの commit（addon add）からも使えるよう、new-game から切り出してある。
+func CommitSeed(out io.Writer, game, message string) (bool, error) {
+	for _, key := range []string{"user.name", "user.email"} {
+		v, err := exec.Command("git", "-C", game, "config", key).Output()
+		if err != nil || strings.TrimSpace(string(v)) == "" {
+			fmt.Fprintf(out, "[new-game] git の %s が無いので最初の commit は作りません（設定してから git add -A && git commit）\n", key)
+			return false, nil
+		}
+	}
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "-q", "-m", message}} {
+		c := exec.Command("git", append([]string{"-C", game}, args...)...)
+		c.Env = append(os.Environ(), precommit.SeedCommitEnv+"=1")
+		c.Stdout, c.Stderr = out, out
+		if err := c.Run(); err != nil {
+			return false, fmt.Errorf("git %s: %v", args[0], err)
+		}
+	}
+	return true, nil
 }
 
 // RunSyncAgents は agents-pack をゲームに配る（make sync-agents の Go の半分）。
@@ -321,18 +348,24 @@ func Create(r Request, d Deps) error {
 			return fmt.Errorf("産声の確認の %s で止まりました: %v", step.name, err)
 		}
 	}
+	committed := false
+	if d.Commit != nil {
+		if committed, err = d.Commit(r.Game, r.Template+" から作った最初の版"); err != nil {
+			return fmt.Errorf("最初の commit で止まりました（写した物に古い検査に触れる所があるはず。上の出力を読む）: %v", err)
+		}
+	}
 	// 索引は産声の確認の後に裏で作り始める（最初の refactor が待たないように）。作る口を持たない Steps（テスト）では何もしない。
 	if w, ok := d.Steps.(interface{ WarmIndex(game string) }); ok {
 		w.WarmIndex(r.Game)
 	}
 	// WhyNot: fge new から呼ばれた時に案内を出さない — fge new が自分の「次にやること」を最後に出すので、2 回並ぶ。
 	if r.NextSteps {
-		printNext(r, d)
+		printNext(r, d, committed)
 	}
 	return nil
 }
 
-func printNext(r Request, d Deps) {
+func printNext(r Request, d Deps, committed bool) {
 	run, refUpdate := cmdhint.CommandFor(r.GOOS, "run"), cmdhint.CommandFor(r.GOOS, "reference-update")
 	d.printf("\n")
 	d.printf("新しいゲームが産まれました: %s\n", r.Game)
@@ -356,7 +389,11 @@ func printNext(r Request, d Deps) {
 	if IsBundle(r.Engine) && r.PackNote {
 		d.printf("  配られた skills・rules・AGENTS.md の共通部は版上げで上書きされる。ゲーム用に変えたい時は AGENTS.local.md に書くか、別の名前のスキルを足す。\n")
 	}
-	d.printf("  git init 済み・未コミットです。最初のコミットは自分の手で。\n")
+	if committed {
+		d.printf("  git init 済み・スターターの写しを最初の commit にしてあります。\n")
+	} else {
+		d.printf("  git init 済み・未コミットです。最初のコミットは自分の手で（make tape などは commit が要る）。\n")
+	}
 }
 
 // copyTemplate はテンプレートをゲームへ写す（生成物と new-game.exclude の物は写さない）。

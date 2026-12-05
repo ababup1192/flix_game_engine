@@ -65,6 +65,18 @@ func ResolveRoot(path string) (string, error) {
 	return abs, nil
 }
 
+// SeedCommitEnv は make new-game などが「写した物だけの最初の commit」を作る時に付ける印。
+// WhyNot: HEAD が無いだけでは省かない — 人の最初の commit まで検査を飛ばしてしまう。省くのは作り手が印を付け、かつ HEAD が無い時だけ。
+// WhyNot: 省かずに検査すると、スターターから写した全部の行が「足した行」になり、写し物の古い lint で止まる。
+const SeedCommitEnv = "FGE_SEED_COMMIT"
+
+func isSeedCommit(root string) bool {
+	if os.Getenv(SeedCommitEnv) != "1" {
+		return false
+	}
+	return exec.Command("git", "-C", root, "rev-parse", "--verify", "-q", "HEAD").Run() != nil
+}
+
 // Run はゲートを走らせる。out には親が出す知らせだけが入る (呼び側が最後に書く)。
 func Run(out *strings.Builder, opts Options) (int, error) {
 	root, err := ResolveRoot(opts.Root)
@@ -76,6 +88,10 @@ func Run(out *strings.Builder, opts Options) (int, error) {
 		return 2, err
 	}
 	r := &runner{opts: opts, rules: rules, root: root, parent: out}
+	if isSeedCommit(root) {
+		fmt.Fprintln(opts.Stderr, "[pre-commit] 写したスターターの最初の commit なので検査を省く（"+SeedCommitEnv+" と HEAD の無さの両方がそろった時だけ）")
+		return 0, nil
+	}
 
 	// WhyNot: 根へ移ってから走らせるのは、検査が受け取るパスを根からの相対のままに
 	// しておくため。移らないと出力に絶対パスが混ざる。

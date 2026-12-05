@@ -470,7 +470,7 @@ func isChoiceRow(choices []Choice, t float64, ln int) bool {
 func gitShortHead(dir string) (string, error) {
 	out, err := exec.Command("git", "-C", dir, "rev-parse", "--short", "HEAD").Output()
 	if err != nil {
-		return "", fmt.Errorf("commit を取れない（%s で git rev-parse --short HEAD が失敗。ゲームのリポジトリの中で流す）: %w", dir, err)
+		return "", fmt.Errorf("commit を取れない（%s で git rev-parse --short HEAD が失敗。ゲームのフォルダで最初の commit を作ってから流す: git add -A && git commit）: %w", dir, err)
 	}
 	return strings.TrimSpace(string(out)), nil
 }

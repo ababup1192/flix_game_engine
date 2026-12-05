@@ -1830,7 +1830,7 @@ gates-facts: ### | gates.json と比べる Makefile の値（テストのパッ�
 #   - TITLE … ウィンドウの題名（省略時は NAME）。
 #   - W/H   … design 解像度（省略時は 480×300。ウィンドウはその 2 倍）。
 # 中身は bin/fge new-game（go/internal/scaffold）。テンプレートを写して __NAME__/__TITLE__/__W__/__H__/__WW__/__WH__ を置換し、
-# lib/ を engine の手元の物から種付けし、git init（commit はしない）・sync-agents・sync-fge-go の後に check → test → render を通す。
+# lib/ を engine の手元の物から種付けし、git init・sync-agents・sync-fge-go の後に check → test → render を通し、最後にスターターの写しだけの最初の commit を作る（git の user.name・email が無い機械では作らず 1 行言う。bin/fge new-game の中身）。
 # ここに残すのは engine の作業コピーだけで要る前処理（engine-full-fresh・fge-go を組む）。
 # 題名は自由文（アポストロフィ・空白・記号を含みうる）。make の export で環境変数として渡し（execve が値をそのまま載せる）、
 # recipe では "$$NG_TITLE" で読む（make の展開を '...' や "..." に埋めると ' や " で構文が壊れる）。

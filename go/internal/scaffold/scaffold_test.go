@@ -107,6 +107,7 @@ type world struct {
 	git          []string
 	synced       string
 	linked       bool
+	commits      []string
 	out          *strings.Builder
 }
 
@@ -154,6 +155,10 @@ func (w *world) deps() Deps {
 		SyncAgents: func(engine, game, version string) error { w.synced = version; return nil },
 		LinkCache:  func(string) string { w.linked = true; return "" },
 		CacheDir:   func() string { return "/shared" },
+		Commit: func(game, msg string) (bool, error) {
+			w.commits = append(w.commits, strings.Join(w.steps.calls, ",")+" | "+msg)
+			return true, nil
+		},
 	}
 }
 
@@ -431,5 +436,25 @@ func TestBundleWithoutEngineFullIsRefused(t *testing.T) {
 	w := newWorld(t, e)
 	if err := w.create(t, "linux"); err == nil || !strings.Contains(err.Error(), "欠けています") {
 		t.Errorf("err=%v", err)
+	}
+}
+
+func TestCreateMakesTheFirstCommitAfterTheBirthChecks(t *testing.T) {
+	w := newWorld(t, bundleEngine(t))
+	if err := w.create(t, "linux"); err != nil {
+		t.Fatal(err)
+	}
+	want := "check,test,lint-flixlint,render-all | rpg-starter から作った最初の版"
+	if len(w.commits) != 1 || w.commits[0] != want {
+		t.Errorf("commits=%v", w.commits)
+	}
+}
+
+func TestCreateMakesNoCommitWhenTheBirthChecksFail(t *testing.T) {
+	w := newWorld(t, bundleEngine(t))
+	w.steps.fail = "render-all"
+	_ = w.create(t, "linux")
+	if len(w.commits) != 0 {
+		t.Errorf("確認が落ちたのに commit した: %v", w.commits)
 	}
 }

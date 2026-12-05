@@ -110,7 +110,9 @@ tape-export-watch = if [ -n "$$ew" ] && [ -z "$$ewtold" ] && [ -s "$(TAPE_WEB)/e
 	   ewtold=1; tail -8 "$(TAPE_WEB)/export.log"; \
 	   echo "tape: ブラウザ版の書き出しが止まった（ログ $(TAPE_WEB)/export.log）。録画は撮り終えるまで続け、最後に止まる。直したら make tape-publish（録画は撮り直さない）"; fi
 .PHONY: tape tape-publish tape-args
+# WhyNot: commit の有無を録画の前（ここ）で見る — 頁づくりで commit が取れずに落ちると、録画と書き出しを終えた数分を捨てる。
 tape-args:
+	@git rev-parse --verify -q HEAD >/dev/null 2>&1 || { echo "tape: commit が無い（ゲームのフォルダで最初の commit を作ってから流す: git add -A && git commit）"; exit 2; }
 	@test -n "$(TAPE_NAME)$(FLOWS)" || { echo "make tape FLOW=e2e/<名前>.flow（分岐は FLOWS=\"e2e/a.flow e2e/b.flow\"）"; exit 2; }
 	@test -z "$(FLOW)" -o -z "$(FLOWS)" || { echo "tape: FLOW と FLOWS はどちらか 1 つ（分岐は FLOWS だけに並べる）"; exit 2; }
 	@dup=$$(for f in $(FLOWS); do basename $$f .flow; done | sort | uniq -d); \
