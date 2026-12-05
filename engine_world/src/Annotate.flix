@@ -29,7 +29,10 @@ pub mod Annotate {
         scrub = Int32,                     // 何フレーム前を表示しているか（0 = 停止した瞬間）
         scrubHold = Int32,                 // ←→ を押し続けているフレーム数（長押しの連続送り判定用）
         scrubShow = Int32,                 // スクラブ位置表示の残りフレーム数（操作が止まると数え減って消える）
-        fpsAvg = Float64                   // 直近フレームの dt の指数移動平均（0.0 = まだ計測していない）
+        fpsAvg = Float64,                  // 直近フレームの dt の指数移動平均（0.0 = まだ計測していない）
+        heavy = List[Int32],               // 重いコマの scrub 位置（小さい順。履歴と同じ数え方。空 = 持っていない）
+        playing = Bool,                    // 止めた画面で履歴を再生中か
+        freeCamera = Option[{ center = Vec2.Vec2, zoom = Float64 }] // 自由カメラ（None = ゲームのカメラ）
     }
 
     /// 一時停止中の 1 フレームぶんのマウスと画面の状態。App が effect で読んで渡す。
@@ -47,7 +50,7 @@ pub mod Annotate {
         { paused = false, frame = 0i64, zoom = 1.0, pan = Vec2.zero(),
           dragStart = None, prevLeftDown = false, prevPanActive = false,
           prevMouse = Vec2.zero(), toast = None, scrub = 0, scrubHold = 0, scrubShow = 0,
-          fpsAvg = 0.0 }
+          fpsAvg = 0.0, heavy = Nil, playing = false, freeCamera = None }
 
     /// 状態から見え方を組む。
     pub def viewOf(design: Vec2.Vec2, state: State): View =
@@ -57,7 +60,7 @@ pub mod Annotate {
     pub def resetView(state: State): State =
         { paused = false, zoom = 1.0, pan = Vec2.zero(), dragStart = None,
           prevLeftDown = false, prevPanActive = false, toast = None,
-          scrub = 0, scrubHold = 0, scrubShow = 0 | state }
+          scrub = 0, scrubHold = 0, scrubShow = 0, playing = false, freeCamera = None | state }
 
     // ── 時間スクラブ（停止中に ← → で少し前の瞬間へ戻る）──
 
@@ -80,6 +83,33 @@ pub mod Annotate {
         let scrub = Int32.max(0, Int32.min(historyLen - 1, state#scrub + delta));
         let show = if (holding) 180 else Int32.max(0, state#scrubShow - 1);
         { scrub = scrub, scrubHold = hold, scrubShow = show | state }
+
+    /// 次・前の重いコマの scrub 位置。forward = 時間の進む向き（scrub の小さい側）。
+    /// heavy は小さい順。その向きに無ければ None（今の位置のまま）。
+    pub def nextHeavy(forward: Bool, scrub: Int32, heavy: List[Int32]): Option[Int32] =
+        if (forward) heavy |> List.filter(h -> h < scrub) |> List.last
+        else heavy |> List.find(h -> h > scrub)
+
+    /// 止めた画面の時間のキー。Home = 履歴の先頭（いちばん古い）・End = 止めた瞬間・
+    /// next/prev = 次・前の重いコマ・play = 再生の入り切り（止めた瞬間にいる時は先頭から始める）。
+    /// 再生中は 1 コマごとに止めた瞬間へ 1 つ近づき、着いたら止まる。手で動かしたら再生は止まる。
+    pub def jumpStep(keys: { home = Bool, end = Bool, next = Bool, prev = Bool, play = Bool },
+                     historyLen: Int32, state: State): State =
+        let last = Int32.max(0, historyLen - 1);
+        let keep = state#scrub;
+        let target =
+            if (keys#home) last
+            else if (keys#end) 0
+            else if (keys#next) nextHeavy(true, keep, state#heavy) |> Option.getWithDefault(keep)
+            else if (keys#prev) nextHeavy(false, keep, state#heavy) |> Option.getWithDefault(keep)
+            else keep;
+        let manual = keys#home or keys#end or keys#next or keys#prev;
+        let starting = keys#play and not state#playing;
+        let origin = if (starting and keep == 0) last else target;
+        let running = not manual and not (keys#play and state#playing) and (starting or state#playing);
+        let scrub = if (running and not starting) Int32.max(0, origin - 1) else origin;
+        { scrub = scrub, playing = running and scrub > 0,
+          scrubShow = if (scrub != keep) 180 else state#scrubShow | state }
 
     /// スクラブ位置の表示（「<< 42/300」= 300 フレームの履歴のうち 42 フレーム前を見ている）。
     /// 画面左下に固定で置く。呼び側は見え方の適用後に重ねる。
@@ -193,6 +223,20 @@ pub mod Annotate {
         let limitY = c#y * (zoom - 1.0);
         { x = Float64.max(0.0 - limitX, Float64.min(limitX, pan#x)),
           y = Float64.max(0.0 - limitY, Float64.min(limitY, pan#y)) }
+
+    // ── 自由カメラ（止めている間だけゲームのカメラの代わりに見る）──
+
+    /// 自由カメラの 1 手。drag は画面の移動量（つかんだ絵が付いてくる向き = カメラは逆へ動く）、
+    /// scroll はホイール（1 につき 1.25 倍）、cursorFromCenter は画面中央から見たカーソル位置（その下の絵を動かさず寄り引きする）。
+    /// 画面の量は zoom で割って world の量にし、倍率は CameraRig.safeZoom の範囲に収める。
+    pub def freeCameraStep(input: { drag = Vec2.Vec2, scroll = Float64, cursorFromCenter = Vec2.Vec2 },
+                           camera: { center = Vec2.Vec2, zoom = Float64 }): { center = Vec2.Vec2, zoom = Float64 } =
+        let before = CameraRig.safeZoom(camera#zoom);
+        let dragged = Vec2.sub(camera#center, Vec2.div(input#drag, before));
+        let factor = unchecked_cast(Math.pow(1.25, input#scroll) as _ \ {});
+        let zoom = CameraRig.safeZoom(before * factor);
+        { center = Vec2.sub(Vec2.add(dragged, Vec2.div(input#cursorFromCenter, before)), Vec2.div(input#cursorFromCenter, zoom)),
+          zoom = zoom }
 
     // ── 1 フレームぶんの操作判断 ──
 

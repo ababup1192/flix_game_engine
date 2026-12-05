@@ -1003,9 +1003,14 @@ pub mod App.RemoteDebug {
                     case Some((Err(failure), _)) => answer(failText(failure), reply, ctx)
                     case Some((Ok(outcome), files)) =>
                         let text = flowOkText(app, outcome, repeat);
-                        if (Map.get("apply", request#params) == Some("1"))
-                            answer(text, reply, appliedFlow(app, script, startFiles, outcome, files, ctx))
-                        else answer(text, reply, ctx)
+                        if (Map.get("apply", request#params) == Some("1")) {
+                            let applied = appliedFlow(app, script, startFiles, outcome, files, ctx);
+                            if (Map.get("halt", request#params) == Some("1")) {
+                                App.Internal.Output.applyHaltLook(App.CursorLook.haltEnterLook());
+                                let halted = haltedFlow(outcome, applied);
+                                answer(text + "mode=halted history=${List.length(halted#history)}\n", reply, halted)
+                            } else answer(text, reply, applied)
+                        } else answer(text, reply, ctx)
                 }
         }
 
@@ -1027,6 +1032,16 @@ pub mod App.RemoteDebug {
         "ok frames=${Int32.toString(List.length(outcome#frames))} repeat=${Int32.toString(repeat)}\n"
             + "[places]\n" + placesText(outcome) + "\n"
             + "[status]\n" + statusText(app, outcome#last) + "\n"
+
+    /// ?apply=1&halt=1: 流し終えた World で止め、後ろの historyLimit コマを新しい順に履歴へ入れる（先頭 = 止めた瞬間）。
+    /// 止めた画面の ←→ で flow の途中へ戻れる。frame は流したコマ数だけ進める。
+    def haltedFlow(outcome: Flow.Outcome[w], applied: RemoteNext[w]): RemoteNext[w] =
+        { history = haltHistoryOf(Flow.worldsOf(outcome)), hold = true,
+          anno = { paused = true, scrub = 0, frame = applied#anno#frame + Int32.toInt64(List.length(outcome#frames)) | applied#anno } | applied }
+
+    /// 古い順の World の列から、止めた画面の履歴（新しい順・先頭が止めた瞬間・historyLimit コマで切る）を作る。
+    pub def haltHistoryOf(worlds: List[w]): List[w] =
+        List.take(App.historyLimit(), List.reverse(worlds))
 
     /// ?apply=1: 流し終えた World へ差し替え、記録に先頭の始まりと流したフレームを足す。
     def appliedFlow(app: App.App[w, ef], script: Flow.Script, startFiles: Map[String, Flow.File], outcome: Flow.Outcome[w],

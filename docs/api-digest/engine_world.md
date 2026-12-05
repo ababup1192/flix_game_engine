@@ -35,7 +35,7 @@
 - 一時停止中の見え方。zoom はデザイン中央を焦点にした一様拡大、pan はその後の平行移動。
   `pub type alias View = { zoom = Float64, pan = Vec2.Vec2, design = Vec2.Vec2 }`
 - アノテーションモードの全状態。App のループが毎フレーム持ち回す。
-  `pub type alias State = { paused = Bool, frame = Int64, zoom = Float64, pan = Vec2.Vec2, dragStart = Option[Vec2.Vec2], prevLeftDown = Bool, prevPanActive = Bool, prevMouse = Vec2.Vec2, toast = Option[{ message = String, framesLeft = Int32 }], scrub = Int32, scrubHold = Int32, scrubShow = Int32, fpsAvg = Float64 }`
+  `pub type alias State = { paused = Bool, frame = Int64, zoom = Float64, pan = Vec2.Vec2, dragStart = Option[Vec2.Vec2], prevLeftDown = Bool, prevPanActive = Bool, prevMouse = Vec2.Vec2, toast = Option[{ message = String, framesLeft = Int32 }], scrub = Int32, scrubHold = Int32, scrubShow = Int32, fpsAvg = Float64, heavy = List[Int32], playing = Bool, freeCamera = Option[{ center = Vec2.Vec2, zoom = Float64 }] }`
 - 一時停止中の 1 フレームぶんのマウスと画面の状態。App が effect で読んで渡す。
   `pub type alias MouseInput = { cursor = Vec2.Vec2, leftDown = Bool, middleDown = Bool, spaceDown = Bool, scroll = Float64, design = Vec2.Vec2 }`
 - 起動直後の状態（等倍・停止していない・ドラッグしていない）。
@@ -46,6 +46,10 @@
   `pub def resetView(state: State): State`
 - 停止中の ← → で「何フレーム前を見るか」を進める。押した瞬間は 1 フレームずつ、
   `pub def scrubStep(keys: { back = Bool, backEdge = Bool, fwd = Bool, fwdEdge = Bool }, historyLen: Int32, state: State): State`
+- 次・前の重いコマの scrub 位置。forward = 時間の進む向き（scrub の小さい側）。
+  `pub def nextHeavy(forward: Bool, scrub: Int32, heavy: List[Int32]): Option[Int32]`
+- 止めた画面の時間のキー。Home = 履歴の先頭（いちばん古い）・End = 止めた瞬間・
+  `pub def jumpStep(keys: { home = Bool, end = Bool, next = Bool, prev = Bool, play = Bool }, historyLen: Int32, state: State): State`
 - スクラブ位置の表示（「<< 42/300」= 300 フレームの履歴のうち 42 フレーム前を見ている）。
   `pub def scrubIndicatorItems(fontAtlas: FontAtlas, fontSize: Float64, design: Vec2.Vec2, scrub: Int32, historyLen: Int32): List[Render.PlacedItem]`
 - 保存完了メッセージを表示し始める（60fps で約 4 秒）。
@@ -70,6 +74,8 @@
   `pub def zoomAt(cursor: Vec2.Vec2, delta: Float64, view: View): { zoom = Float64, pan = Vec2.Vec2 }`
 - pan を「デザイン領域が画面からはみ出さない」範囲に収める。
   `pub def clampPan(zoom: Float64, design: Vec2.Vec2, pan: Vec2.Vec2): Vec2.Vec2`
+- 自由カメラの 1 手。drag は画面の移動量（つかんだ絵が付いてくる向き = カメラは逆へ動く）、
+  `pub def freeCameraStep(input: { drag = Vec2.Vec2, scroll = Float64, cursorFromCenter = Vec2.Vec2 }, camera: { center = Vec2.Vec2, zoom = Float64 }): { center = Vec2.Vec2, zoom = Float64 }`
 - 一時停止中のマウス操作をひとつ進める。戻り値は (次の状態, 確定した注釈矩形)。
   `pub def step(input: MouseInput, state: State): (State, Option[Rect2.Rect2])`
 - 2 点からどちら向きのドラッグでも同じ「左上 + 幅高さ」の矩形を作る。
@@ -661,6 +667,8 @@
   `pub def playedOf(result: Result[Flow.Failure[w], Flow.Outcome[w]]): (List[Flow.Played[w]], String)`
 - 止まった所の 1 行（行番号・理由・何フレーム目・使った問いの値）。
   `pub def failureLine(failure: Flow.Failure[w]): String`
+- 古い順の World の列から、止めた画面の履歴（新しい順・先頭が止めた瞬間・historyLimit コマで切る）を作る。
+  `pub def haltHistoryOf(worlds: List[w]): List[w]`
 - POST /flow 1 回で流せるフレームの上限（60fps で 10 分ぶん）。ゲームのループの中で流すので、その間は窓が止まる。
   `pub def flowFrameCap(): Int32`
 

@@ -213,6 +213,37 @@ mod TestAnnotate {
         let next = Annotate.scrubStep(keys, 10, { scrub = 9 | Annotate.initial() });
         Assert.assertEq(expected = 9, next#scrub)
 
+    /// 重いコマへ飛ぶ: 時間の進む向きは scrub の小さい側。端と空では None（今の位置のまま）。
+    @Test
+    def testNextHeavyPicksNeighbourInTimeOrder(): Unit \ Assert =
+        let heavy = 3 :: 10 :: 40 :: Nil;
+        Assert.assertEq(expected = (Some(3), Some(40), None, None, None),
+            (Annotate.nextHeavy(true, 10, heavy), Annotate.nextHeavy(false, 10, heavy),
+             Annotate.nextHeavy(true, 3, heavy), Annotate.nextHeavy(false, 40, heavy),
+             Annotate.nextHeavy(true, 5, Nil)))
+
+    /// P: 止めた瞬間にいる時は履歴の先頭から再生を始め、1 コマごとに止めた瞬間へ近づき、着いたら止まる。
+    @Test
+    def testPlayRunsFromOldestToPresentAndStops(): Unit \ Assert =
+        let keys = { home = false, end = false, next = false, prev = false, play = false };
+        let started = Annotate.jumpStep({ play = true | keys }, 5, Annotate.initial());
+        let running = Annotate.jumpStep(keys, 5, { scrub = 2 | started });
+        let arrived = Annotate.jumpStep(keys, 5, running);
+        Assert.assertEq(expected = ((4, true), (1, true), (0, false)),
+            ((started#scrub, started#playing), (running#scrub, running#playing), (arrived#scrub, arrived#playing)))
+
+    /// 自由カメラの 1 手: 画面のドラッグは zoom で割った world の差分（絵が付いてくる向き）、
+    /// ホイールはカーソル下の点を動かさずに寄り、倍率は safeZoom の範囲に収まる。
+    @Test
+    def testFreeCameraStepDragsInWorldUnitsAndClampsZoom(): Unit \ Assert =
+        let camera = { center = { x = 100.0, y = 50.0 }, zoom = 2.0 };
+        let still = { drag = Vec2.zero(), scroll = 0.0, cursorFromCenter = Vec2.zero() };
+        let dragged = Annotate.freeCameraStep({ drag = { x = 10.0, y = -4.0 } | still }, camera);
+        let zoomedIn = Annotate.freeCameraStep({ scroll = 1.0, cursorFromCenter = { x = 50.0, y = 0.0 } | still }, camera);
+        let tooFar = Annotate.freeCameraStep({ scroll = 1000.0 | still }, camera);
+        Assert.assertEq(expected = ((95.0, 52.0), (2.5, 105.0), CameraRig.maxZoom()),
+            ((dragged#center#x, dragged#center#y), (zoomedIn#zoom, zoomedIn#center#x), tooFar#zoom))
+
     /// 押しっぱなしは、しきい値（18 フレーム）を超えるまでは動かず、
     /// 超えたら毎フレーム 1 ずつ送られる（キーのリピート入力と同じ感覚）。
     @Test

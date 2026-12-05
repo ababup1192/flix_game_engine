@@ -277,4 +277,13 @@ mod TestRemoteDebug {
     @Test
     def testAnswerWaitIgnoresOutOfRangeWait(): Unit \ Assert =
         Assert.assertEq(expected = 10i64, App.RemoteDebug.answerWaitSecs(Map#{ "wait" => "0" }))
+
+    // ── /flow?apply=1&halt=1 の履歴 ──
+
+    /// 2000 コマ流しても履歴は 1800 で切れ、先頭が止めた瞬間（最後のコマ）、k 番目が k コマ前になる。
+    @Test
+    def testHaltHistoryKeepsNewestFirstAndCutsAtLimit(): Unit \ Assert =
+        let history = App.RemoteDebug.haltHistoryOf(List.range(0, 2000));
+        Assert.assertEq(expected = (1800, Some(1999), Some(1989), Some(200)),
+            (List.length(history), List.nth(0, history), List.nth(10, history), List.last(history)))
 }

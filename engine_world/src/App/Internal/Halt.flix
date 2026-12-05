@@ -16,18 +16,33 @@ pub mod App.Internal.Halt {
     /// view のゲームは走っている間と同じ renderFrame で描く（見え方だけが pausedLook）。
     /// debugView（生チャンネル投影）のゲームは描画命令へ見え方を掛ける（renderPaused）。
     /// 塗ったコマを画面へ出す（presentFrame）のは呼ぶ側。saveAnnotation は注釈を書き出す開発の道具（書いたフォルダ。持たなければ None）。
-    pub def pausedStep(app: App[w, ef], saveAnnotation: GameEngine.AnnotationRequest -> Option[String] \ efTools, warnOnce: WarnSink.WarnSink, design: Vec2.Vec2, display: Display.Display, world: w, history: List[w], frame: App.Frame,
+    pub def pausedStep(gameApp: App[w, ef], saveAnnotation: GameEngine.AnnotationRequest -> Option[String] \ efTools, warnOnce: WarnSink.WarnSink, design: Vec2.Vec2, display: Display.Display, world: w, history: List[w], frame: App.Frame,
                        anno: Annotate.State, painted: App.Internal.Paint.Painted):
             (Annotate.State, Option[String], App.Internal.Paint.Painted) \ (ef + Platform.Input + Platform.Rendering + RenderTarget.Target + efTools + IO) =
-        let r = App.rec(app);
+        let r = App.rec(gameApp);
         let historyLen = Int32.max(1, List.length(history));
-        let scrubbed = Annotate.scrubStep(
+        let arrowed = Annotate.scrubStep(
             { back = App.isDown(GameEngine.Key.Left, frame),
               backEdge = App.justPressed(GameEngine.Key.Left, frame),
               fwd = App.isDown(GameEngine.Key.Right, frame),
               fwdEdge = App.justPressed(GameEngine.Key.Right, frame) },
             historyLen, anno);
+        let scrubbed = Annotate.jumpStep(
+            { home = App.justPressed(GameEngine.Key.Home, frame),
+              end = App.justPressed(GameEngine.Key.End, frame),
+              next = App.justPressed(GameEngine.Key.RightBracket, frame),
+              prev = App.justPressed(GameEngine.Key.LeftBracket, frame),
+              play = App.justPressed(GameEngine.Key.P, frame) },
+            historyLen, arrowed);
         let displayed = App.worldAt(history, scrubbed#scrub, world);
+        // 自由カメラの入り切り（入る時はゲームのカメラのまま始める）。
+        let toggled = if (App.justPressed(GameEngine.Key.C, frame))
+                          { freeCamera = match scrubbed#freeCamera {
+                                case Some(_) => None
+                                case None    => Some(gameCameraOf(r, design, displayed))
+                            } | scrubbed }
+                      else scrubbed;
+        let app = freeCameraApp(gameApp, toggled#freeCamera);
         // WhyNot: マウスを frame から取らない — frame は pollEvents の前に組むので 1 コマ古く、止めたコマの frame#cursor はキャプチャした時の位置で止まっている。
         let input = { cursor = Platform.Input.getMousePosition(),
                       leftDown = Platform.Input.isMouseButtonPressed(GameEngine.MouseButton.Left),
@@ -36,7 +51,7 @@ pub mod App.Internal.Halt {
                       // ホイールは loop が Frame へ埋め込んだ後なので、二度読みせず frame から引く
                       scroll = frame#wheel,
                       design = design };
-        let (next, emitted) = Annotate.step(input, scrubbed);
+        let (next, emitted) = annotateStep(input, toggled);
         // 注釈のフレーム番号は「表示中の瞬間」のもの（スクラブぶんを引く）
         let shownFrame = next#frame - Int32.toInt64(next#scrub);
         // 矩形が確定した瞬間だけ、表示中の World をゲームのダンプ関数でテキスト化する
@@ -92,6 +107,36 @@ pub mod App.Internal.Halt {
                     (shown, saved, painted)
                 case None => (next, None, painted)
             }
+        }
+
+    /// 止めた画面のマウス 1 手。自由カメラ中はホイールと中ボタン（Space＋左）のドラッグがカメラを動かし、
+    /// 虫眼鏡（Annotate の zoom・pan）は等倍のまま。矩形の注釈は左ドラッグのまま使える。
+    def annotateStep(input: Annotate.MouseInput, state: Annotate.State): (Annotate.State, Option[Rect2.Rect2]) =
+        match state#freeCamera {
+            case None => Annotate.step(input, state)
+            case Some(camera) =>
+                let panActive = input#middleDown or (input#spaceDown and input#leftDown);
+                let drag = if (panActive and state#prevPanActive) Vec2.sub(input#cursor, state#prevMouse) else Vec2.zero();
+                let moved = Annotate.freeCameraStep({ drag = drag, scroll = input#scroll,
+                                                      cursorFromCenter = Vec2.sub(input#cursor, Vec2.div(input#design, 2.0)) }, camera);
+                let (next, emitted) = Annotate.step({ leftDown = input#leftDown and not panActive, middleDown = false,
+                                                      spaceDown = false, scroll = 0.0 | input }, state);
+                ({ freeCamera = Some(moved), prevPanActive = panActive | next }, emitted)
+        }
+
+    /// 止めた瞬間の World で、ゲームのカメラが映している中心と倍率（カメラの無いゲームは画面中央・等倍）。
+    def gameCameraOf(r: App.Rec[w, ef], design: Vec2.Vec2, world: w): { center = Vec2.Vec2, zoom = Float64 } \ ef =
+        let (center, zoom) = App.Internal.Paint.resolvedCamera(r, world, design);
+        { center = Option.getWithDefault(Vec2.div(design, 2.0), center), zoom = zoom }
+
+    /// 自由カメラの間だけ、App のカメラと倍率の欄を差し替える（World には触れない）。
+    /// カメラの範囲（レベルの端）は外す: 端の外まで見渡すのが目的。
+    def freeCameraApp(app: App[w, ef], camera: Option[{ center = Vec2.Vec2, zoom = Float64 }]): App[w, ef] =
+        match camera {
+            case None => app
+            case Some(c) =>
+                let free = App.withCamera(_ -> c#center, App.withZoom(_ -> c#zoom, app));
+                App.App(App.Internal.RecFields.mapLook(g -> { cameraBounds = None | g }, App.rec(free)))
         }
 
     /// 注釈を書き出したフレームは保存先のトーストを出し、それ以外はトーストの残りを 1 フレーム減らす。
