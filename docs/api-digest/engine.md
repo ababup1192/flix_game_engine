@@ -1,4 +1,4 @@
-<!-- engine v0.127.0 / 生成: 2026-12-05 -->
+<!-- engine v0.127.0 / 生成: 2026-12-06 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -1791,11 +1791,13 @@
   `pub def withDitherOpacity(o: Float64, i: Instance3d): Instance3d`
 - 置いた物が影の地図（太陽・スポット・点光源）に描かれるかを決める（既定 真）。偽の物は色の pass・奥行きの場面には今どおり描く。
   `pub def withInstanceCastShadows(on: Bool, i: Instance3d): Instance3d`
-- 画素の模様で残す割合（既定 1）。
+- `withDitherOpacity(o)` が捨てる画素だけを残す（見える割合 1 − o）。引数 o は**相手に渡した値**なので、渡す向きに注意。
+  `pub def withDitherComplement(o: Float64, i: Instance3d): Instance3d`
+- 画素の模様で残す割合（既定 1。0〜1 は withDitherOpacity の o・1〜2 は withDitherComplement の 1 + o）。
   `pub def ditherOpacityOf(i: Instance3d): Float64`
-- 色の pass に描かない物か（ditherOpacity が 0 以下。影の地図には描く）。GL・WebGPU・CPU の描き手が同じ判定を使う。
+- 色の pass に描かない物か（ditherOpacity が 0 以下か 2 以上。影の地図には描く）。GL・WebGPU・CPU の描き手が同じ判定を使う。
   `pub def isDitheredOutFields(r: InstanceFields): Bool`
-- 描き先の左上を 0 とする画素 (x, y) を、残す割合 opacity の物で残すか（GPU の frag の discard と同じ式）。
+- 描き先の左上を 0 とする画素 (x, y) を、割合 opacity の物で残すか（GPU の frag の discard と同じ式）。
   `pub def ditherKeepsPixel(x: Int32, y: Int32, opacity: Float64): Bool`
 - `pub def withMaterial(m: Material3d, i: Instance3d): Instance3d`
 - 置いた物に名前を付ける（F8 で 3D の場面の中を囲むと、注釈のチケットにこの名前が出る。絵は変わらない）。

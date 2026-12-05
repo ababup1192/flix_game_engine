@@ -20,7 +20,7 @@ mod Field {
     /// translucentPercent = 半透明の物の割合（%）・sunShadow = 太陽の影を落とすか・cutout = 材質を cutout にするか・lamps = 影を落とす点光源の数（格子の上に並べる）・delivery = 物の渡し方（Delivery）・
     /// faceGrid = 箱の面 1 つを何 × 何の四角に割るか（1 = 割らない。形ごとの頂点の数を寄せる）。
     pub type alias Config = { count = Int32, shapes = Shapes, materials = Int32, movingPercent = Int32, translucentPercent = Int32, sunShadow = Bool, cutout = Bool, lamps = Int32, delivery = Delivery,
-                              faceGrid = Int32 }
+                              faceGrid = Int32, ditherPercent = Int32 }
 
     /// つまみの表（n・shapes = 数か each・mats・moving・alpha・shadow = 1 で影あり・group = 1 で動かない物を集まりに・verts = 形ごとの頂点の数の目安）を読む。
     pub def configOf(knobs: Map[String, String]): Config =
@@ -33,7 +33,8 @@ mod Field {
           cutout = Map.get("cutout", knobs) == Some("1"),
           lamps = Int32.max(0, BenchRun.intKnob("lamps", 0, knobs)),
           delivery = if (Map.get("multi", knobs) == Some("1")) Delivery.Multi else if (Map.get("group", knobs) == Some("1")) Delivery.Grouped else Delivery.PerFrame,
-          faceGrid = faceGridOf(BenchRun.intKnob("verts", 24, knobs)) }
+          faceGrid = faceGridOf(BenchRun.intKnob("verts", 24, knobs)),
+          ditherPercent = Int32.max(0, Int32.min(100, BenchRun.intKnob("dither", 0, knobs))) }
 
     /// 頂点の数の目安 verts に近づく面の割り方（箱は 6 面 × 割った四角 × 4 頂点）。
     def faceGridOf(verts: Int32): Int32 =
@@ -47,7 +48,7 @@ mod Field {
         };
         ("n", Int32.toString(c#count)) :: ("shapes", shapes) :: ("mats", Int32.toString(c#materials)) ::
         ("moving", Int32.toString(c#movingPercent)) :: ("alpha", Int32.toString(c#translucentPercent)) ::
-        ("shadow", if (c#sunShadow) "1" else "0") :: ("group", if (c#delivery == Delivery.Grouped) "1" else "0") :: ("multi", if (c#delivery == Delivery.Multi) "1" else "0") :: ("cutout", if (c#cutout) "1" else "0") :: ("lamps", Int32.toString(c#lamps)) :: ("verts", Int32.toString(24 * c#faceGrid * c#faceGrid)) :: Nil
+        ("shadow", if (c#sunShadow) "1" else "0") :: ("group", if (c#delivery == Delivery.Grouped) "1" else "0") :: ("multi", if (c#delivery == Delivery.Multi) "1" else "0") :: ("cutout", if (c#cutout) "1" else "0") :: ("lamps", Int32.toString(c#lamps)) :: ("dither", Int32.toString(c#ditherPercent)) :: ("verts", Int32.toString(24 * c#faceGrid * c#faceGrid)) :: Nil
 
     /// 描き物の大きさ（design px）。
     pub def design(): Vec2.Vec2 = { x = 320.0, y = 180.0 }
@@ -162,6 +163,16 @@ mod Field {
         let lift = 0.4 + 0.4 * Num.sin(t * 2.0 + p#phase);
         instanceOf(p#mesh, p#material, Mat4.mul(Mat4.translate(Vec3.add(p#at, Vec3.v3(0.0, lift, 0.0))), Mat4.rotateY(t * 1.5 + p#phase)))
 
+    /// つまみ dither（% の f。0 は無し）: 物を 1 体ずつ「withDitherOpacity(1 - f) の体」と「withDitherComplement(1 - f) の体」の 2 体にする。
+    /// 補い合うので、どの画素もちょうど 1 体が描き、dither=0 の絵と画素まで同じになる（描き手ごとの自分自身との比べ・bench/scene3d/dither-parity.sh）。
+    def pairedBy(percent: Int32, i: Scene3d.Instance3d): List[Scene3d.Instance3d] =
+        let o = 1.0 - Int32.toFloat64(percent) / 100.0;
+        Scene3d.withDitherOpacity(o, i) :: Scene3d.withDitherComplement(o, i) :: Nil
+
+    def instancesPaired(kit: Kit, t: Float64): List[Scene3d.Instance3d] =
+        if (kit#config#ditherPercent <= 0) instancesAt(kit, t)
+        else instancesAt(kit, t) |> List.flatMap(i -> pairedBy(kit#config#ditherPercent, i))
+
     def instancesAt(kit: Kit, t: Float64): List[Scene3d.Instance3d] =
         if (kit#config#delivery == Delivery.Grouped) kit#movers |> List.map(instanceAt(t))
         else if (kit#config#movingPercent <= 0) kit#allResting
@@ -205,7 +216,7 @@ mod Field {
         else light
 
     pub def scene(kit: Kit, t: Float64): Scene3d.Scene3dCmd =
-        { instances = kit#ground :: (if (kit#config#delivery == Delivery.Multi) Nil else instancesAt(kit, t)),
+        { instances = kit#ground :: (if (kit#config#delivery == Delivery.Multi) Nil else instancesPaired(kit, t)),
           multiMeshes = if (kit#config#delivery == Delivery.Multi) multiMeshesAt(kit, t) else Nil,
           groups = if (kit#config#delivery == Delivery.Grouped) kit#resting :: Nil else Nil,
           directionalLight = Some(sun(kit#config, kit#extent)),

@@ -578,15 +578,28 @@ pub mod Scene3d {
         let InstanceData.InstanceData(r) = i;
         InstanceData.InstanceData({ castShadows = on | r })
 
-    /// 画素の模様で残す割合（既定 1）。
+    /// `withDitherOpacity(o)` が捨てる画素だけを残す（見える割合 1 − o）。引数 o は**相手に渡した値**なので、渡す向きに注意。
+    /// 組の例: 古い段 `withDitherOpacity(1 - f)`・新しい段 `withDitherComplement(1 - f)`。2 体の画素は重ならず欠けない
+    /// （LOD の Cross-fade・impostor との入れ替えに使う）。o は 0..1 に丸める（0 で全部残す・1 で何も残さない）。
+    /// 同じ欄に入るので、後から `withDitherOpacity` を掛けると上書きになる。
+    /// 画素の模様で残す割合の getter `ditherOpacityOf` は、補いの物では 1〜2 を返す（`< 1.0` で透かし中かを読むと補いを取り違える。`isDitheredFields` で読む）。
+    // WhyNot: 欄を増やさない — 1 つの Float64 の 1 超を補い（残す画素 = しきい値が値 − 1 以上）と読み、既存の 0〜1 の挙動も鍵も 1 バイトも変えない。
+    pub def withDitherComplement(o: Float64, i: Instance3d): Instance3d =
+        let InstanceData.InstanceData(r) = i;
+        InstanceData.InstanceData({ ditherOpacity = 1.0 + unitOf(o) | r })
+
+    /// 画素の模様で残す割合（既定 1。0〜1 は withDitherOpacity の o・1〜2 は withDitherComplement の 1 + o）。
     pub def ditherOpacityOf(i: Instance3d): Float64 = instanceFieldsOf(i)#ditherOpacity
 
-    /// 色の pass に描かない物か（ditherOpacity が 0 以下。影の地図には描く）。GL・WebGPU・CPU の描き手が同じ判定を使う。
-    pub def isDitheredOutFields(r: InstanceFields): Bool = r#ditherOpacity <= 0.0
+    /// 色の pass に描かない物か（ditherOpacity が 0 以下か 2 以上。影の地図には描く）。GL・WebGPU・CPU の描き手が同じ判定を使う。
+    // WhyNot: 補いの判定の関数を増やさず、同じ口の値域を (1, 2] へ広げた — 3 つの描き手が呼ぶ口が 1 つのままで、読み忘れが起きない。
+    pub def isDitheredOutFields(r: InstanceFields): Bool = r#ditherOpacity <= 0.0 or r#ditherOpacity >= 2.0
 
-    /// 描き先の左上を 0 とする画素 (x, y) を、残す割合 opacity の物で残すか（GPU の frag の discard と同じ式）。
+    /// 描き先の左上を 0 とする画素 (x, y) を、割合 opacity の物で残すか（GPU の frag の discard と同じ式）。
+    /// opacity が 1 超なら補い（しきい値が opacity − 1 以上の画素を残す）。
     pub def ditherKeepsPixel(x: Int32, y: Int32, opacity: Float64): Bool =
-        opacity >= 1.0 or Dither.bayer4(x, y) < opacity
+        if (opacity > 1.0) Dither.bayer4(x, y) >= opacity - 1.0
+        else opacity >= 1.0 or Dither.bayer4(x, y) < opacity
 
     pub def withMaterial(m: Material3d, i: Instance3d): Instance3d =
         let InstanceData.InstanceData(r) = i;

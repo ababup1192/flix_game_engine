@@ -27,11 +27,11 @@ mod Render3d.TestGlslPinned {
 
     @Test
     def testSolidMaterialFragmentsAreUnchanged(): Unit \ Assert =
-        Assert.assertEq(expected = "c26158f49b84e1d4a5781bb4785126658c627240f38751c4da998856f527ab8b" :: "c26158f49b84e1d4a5781bb4785126658c627240f38751c4da998856f527ab8b" :: "d808bd8ebef5e4eec837fbeec1383becf1027af7a80e25fc47896ec6f9b16598" :: "cfc4f50a543bc18fdc2d3061792987254a54663d9add8e4874d1385f85c7385a" :: Nil, fragments(solidGlsl()))
+        Assert.assertEq(expected = "47732b035504d9e54ae9d9983b8fcc1fb672b8c1bb88a81bddf25e7642cb7457" :: "47732b035504d9e54ae9d9983b8fcc1fb672b8c1bb88a81bddf25e7642cb7457" :: "4b43ebc590b7bfb4473ff1ec1a6c8cdfdc99d3f2b0f0cff221ca5b30e0a2bfa4" :: "c490ea620f0025ab5e8c8d293a480fea0473d6486b175e5cd9226a7de886f662" :: Nil, fragments(solidGlsl()))
 
     @Test
     def testMipMaterialFragmentsAreUnchanged(): Unit \ Assert =
-        Assert.assertEq(expected = "66d5ed7e6aed2f322cab6280e09e2f9f1a23ad191620d54b19bfa6f5c1cb0199" :: "66d5ed7e6aed2f322cab6280e09e2f9f1a23ad191620d54b19bfa6f5c1cb0199" :: "4d20d5467a3e73bf4e9540b20fa44a41393875449d3dad82c9e7f8b482d3d3d2" :: "26ca496851dc65de6904de65ef2d408a4a821099d79f626f5594ef5d22dea0bb" :: Nil, fragments(mipGlsl()))
+        Assert.assertEq(expected = "aaa079b1f56746d039c41e31e31d7fdc21b6db31a1ace4ab23518ef7e59f386f" :: "aaa079b1f56746d039c41e31e31d7fdc21b6db31a1ace4ab23518ef7e59f386f" :: "7404d295daff7db3c93378ed64a5d246e6302dc013bcb81eee7e63ae7bd2a0cd" :: "c2fbe486a41e1c2680f8db2465c3a181772b19be138c4c7337443c5d4bb85449" :: Nil, fragments(mipGlsl()))
 
     @Test
     def testMaterialVertexSourcesAreUnchanged(): Unit \ Assert =

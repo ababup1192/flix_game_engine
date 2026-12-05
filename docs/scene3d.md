@@ -769,10 +769,13 @@ let tree = Scene3d.meshInstance(mesh, world) |> Scene3d.withDitherOpacity(0.4); 
 
 - `Scene3d.withDitherOpacity(o, i)`: 4×4 の Bayer の表で、しきい値 (表の値 + 0.5) / 16 が o 以上の画素を捨てる（`Scene3d.ditherKeepsPixel`）。
   o は 0..1 に丸め、1 で全部描く・0 で色の pass に描かない。模様は場面の描き先の左上を 0 とする画素にそろい、GL・WebGPU・CPU（SoftRaster3d）で同じ
+- `Scene3d.withDitherComplement(o, i)`: `withDitherOpacity(o)` が捨てる画素だけを残す（見える割合 1 − o）。**o は相手に渡した値**で、
+  古い段に `withDitherOpacity(1 - f)`・新しい段に `withDitherComplement(1 - f)` を掛けると、2 体の画素は重ならず欠けない（LOD の Cross-fade）。
+  同じ欄なので後から `withDitherOpacity` を掛けると上書きになる。`ditherOpacityOf` は補いの物で 1〜2 を返す（透かし中かは `< 1.0` でなく値が 1 でないかで読む）
 - 毎コマ o を変えてよい（1 体ごとの値の 31 番。プログラムの版は増えない）。近づくほど下げると、物が画素の目でほどけるように消える
 - 影は残る（影の地図は o を読まない。0 の物も影は落とす）
 - 奥行きの書き出し（`Output.Depth`・SSAO の奥行き）: 材質のある物は透かした画素を書かない。**材質の無い（頂点の色の）物は奥行きの frag が o を読まず、全部書く**（CPU も同じ）。ピントの Pass で透かした物にピントが合うなら、その物に材質を付ける
-- `staticGroup` の中の物はつながない（o が 1 未満の物は StaticBatch が外す）。毎コマ o を変える物は `withoutItems` で外して `instances` に置く（集まりの値が変わると持ち越しを作り直す）
+- `staticGroup` の中の物はつながない（o が 1 でない物・補いの物は StaticBatch が外す）。毎コマ o を変える物は `withoutItems` で外して `instances` に置く（集まりの値が変わると持ち越しを作り直す）
 - MultiMesh3d の体は透かせない（いつも 1）
 - 「そのコマだけ材質を半透明に替える」書き方は、物が重なる所で前後が崩れ、材質の鍵が変わって batch も分かれる。透かすのは `withDitherOpacity` で
 

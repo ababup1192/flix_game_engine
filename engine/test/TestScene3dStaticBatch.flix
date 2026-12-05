@@ -103,7 +103,13 @@ mod TestScene3dStaticBatch {
         let cut = (t: Float64, side: Float64) -> texturedAt(side, white()) |> Scene3d.withMaterial(textured() |> Scene3d.withAlphaCutoff(t));
         Assert.assertEq(expected = "c2" :: "c2" :: Nil, shapeOf(Scene3d.StaticBatch.planOf(cut(0.5, 1.0) :: cut(0.3, 2.0) :: cut(0.5, 3.0) :: cut(0.3, 4.0) :: Nil)))
 
-    /// 画素の模様で透かしかけの物（ditherOpacity が 1 未満）はつながず、そのまま描く。
+    /// 補い（withDitherComplement）の物もつながず、そのまま描く。
+    @Test
+    def testComplementItemStaysSingle(): Unit \ Assert =
+        Assert.assertEq(expected = "c2" :: "1" :: Nil,
+            shapeOf(Scene3d.StaticBatch.planOf(plainAt(1.0) :: (plainAt(2.0) |> Scene3d.withDitherComplement(0.5)) :: plainAt(3.0) :: Nil)))
+
+    /// 画素の模様で透かしかけの物（ditherOpacity が 1 でない）はつながず、そのまま描く。
     @Test
     def testDitheredItemStaysSingle(): Unit \ Assert =
         Assert.assertEq(expected = "c2" :: "1" :: Nil,

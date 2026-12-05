@@ -133,6 +133,33 @@ def testOnlyZeroOpacityIsDitheredOut(): Unit \ Assert =
     let out = (o: Float64) -> Scene3d.isDitheredOutFields(Scene3d.instanceFieldsOf(Scene3d.withDitherOpacity(o, i)));
     Assert.assertEq(expected = (true, false, false), (out(0.0), out(0.01), out(1.0)))
 
+/// 4×4 の画素のうち、withDitherOpacity(o) と withDitherComplement(o) の両方が残す・両方が捨てる画素の数。
+def overlapOrGapOf(o: Float64): Int32 =
+    let dropper = Scene3d.ditherOpacityOf(Scene3d.withDitherOpacity(o, quadAt(Vec3.zero(), "q")));
+    let filler = Scene3d.ditherOpacityOf(Scene3d.withDitherComplement(o, quadAt(Vec3.zero(), "q")));
+    List.range(0, 16) |> List.count(k ->
+        Scene3d.ditherKeepsPixel(Int32.remainder(k, 4), k / 4, dropper) == Scene3d.ditherKeepsPixel(Int32.remainder(k, 4), k / 4, filler))
+
+/// 補いは古い段の捨てる画素だけを残す: o = 0.25・0.5・0.75 のどれでも、どの画素も片方だけが残す（重なりも欠けも 0）。
+/// o は Float32 で正確な値だけ使う（GPU の Float32 の丸めで f が連続だと、ごくまれに 2 体とも残す画素が出うる）。
+@Test
+def testComplementKeepsExactlyWhatOpacityDrops(): Unit \ Assert =
+    Assert.assertEq(expected = (0, 0, 0), (overlapOrGapOf(0.25), overlapOrGapOf(0.5), overlapOrGapOf(0.75)))
+
+/// 補いの割合 0 は withDitherOpacity 無しと同じ値（1）・割合 1 は何も残さない（2）・範囲外は丸める。
+@Test
+def testComplementEndpointsAreContinuous(): Unit \ Assert =
+    let i = quadAt(Vec3.zero(), "q");
+    let v = (o: Float64) -> Scene3d.ditherOpacityOf(Scene3d.withDitherComplement(o, i));
+    Assert.assertEq(expected = (1.0, 2.0, 1.5, 1.0, 2.0), (v(0.0), v(1.0), v(0.5), v(-0.3), v(1.5)))
+
+/// 補いの割合 1 の物は色の pass に描かない物・割合 0 の物は描く物。
+@Test
+def testFullComplementIsDitheredOut(): Unit \ Assert =
+    let i = quadAt(Vec3.zero(), "q");
+    let out = (o: Float64) -> Scene3d.isDitheredOutFields(Scene3d.instanceFieldsOf(Scene3d.withDitherComplement(o, i)));
+    Assert.assertEq(expected = (false, false, true), (out(0.0), out(0.5), out(1.0)))
+
 /// 半透明の物は目から遠い順に並ぶ（近い・遠い・真ん中 → 遠い・真ん中・近い）。
 @Test
 def testBlendOrderIsFarToNear(): Unit \ Assert =
