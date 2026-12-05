@@ -1,7 +1,7 @@
 // PhysicsSpike3d.Internal.Solver — 6 自由度の接触の解き手（Box2D 3 の soft step）。region の配列を書き換えて回す。
 // 刻みを substep に割り、毎回「重力 → warm start → ばねで柔らかくした接触を 1 回 → 位置を進める → relax」。最後に跳ね返りを 1 回。
-// 体の欄（stride 32）: 0-2 位置 / 3-6 向き(x y z w) / 7-9 線速度 / 10-12 角速度 / 13 逆質量 / 14-19 世界の逆慣性(xx xy xz yy yz zz) /
-//   20-22 局所の逆慣性 / 24-26 刻みの頭の位置 / 27-30 刻みの頭の向き / 31 静かな時間。
+// 体の欄（stride 36）: 0-2 位置 / 3-6 向き(x y z w) / 7-9 線速度 / 10-12 角速度 / 13 逆質量 / 14-19 世界の逆慣性(xx xy xz yy yz zz) /
+//   20-22 局所の逆慣性 / 24-26 刻みの頭の位置 / 27-30 刻みの頭の向き / 31 静かな時間 / 32-35 刻みの頭からの回転(x y z w)。
 // 点の欄（stride 32）: 0-2 法線 / 3-5 接線 1 / 6-8 接線 2 / 9-11 腕 a / 12-14 腕 b / 15-17 法線・接線 1・接線 2 の重さ / 18 刻みの頭の離れ(調整済み) /
 //   19 摩擦 / 20 跳ね返り / 21-23 法線・接線 1・接線 2 の衝撃の貯め / 24 近づく速さ / 25 法線の衝撃の最大 / 26-31 作業用。
 // 決まり: 足し引き掛け割りと平方根だけ・点を解く順は回ごとに前から・後ろから入れ替える。ゲームからは呼ばない。
@@ -10,7 +10,7 @@ pub mod PhysicsSpike3d.Internal.Solver {
     use fge::PortableMath
     import java.util.Arrays
 
-    def bStride(): Int32 = 32
+    def bStride(): Int32 = 36
     def sStride(): Int32 = 32
     def slop(): Float64 = 0.005
     def bounceThreshold(): Float64 = 1.0
@@ -191,7 +191,12 @@ pub mod PhysicsSpike3d.Internal.Solver {
         Array.put(friction, o + 19, ps);
         Array.put(restitution, o + 20, ps);
         let (warmKeys, warmFeatures, warmImpulses) = warm;
-        let slot = warmSlot(PhysicsSpike3d.Internal.Data.searchKey(Vector.get(k, ptK), warmKeys, 0, Vector.length(warmKeys) - 1), feature, warmFeatures);
+        // WhyNot: 点ごとに二分探索しない — 同じ組の点は続けて並ぶので、組の控えの位置は前の点から引き継ぐ（作業の欄 30 を借りる）。
+        let key = Vector.get(k, ptK);
+        let at = if (k > 0 and Vector.get(k - 1, ptK) == key) Float64.tryToInt32(Array.get((k - 1) * sStride() + 30, ps)) |> Option.getWithDefault(-1)
+                 else PhysicsSpike3d.Internal.Data.searchKey(key, warmKeys, 0, Vector.length(warmKeys) - 1);
+        Array.put(Int32.toFloat64(at), o + 30, ps);
+        let slot = warmSlot(at, feature, warmFeatures);
         if (slot < 0) {
             Array.put(0.0, o + 21, ps); Array.put(0.0, o + 22, ps); Array.put(0.0, o + 23, ps)
         } else {
@@ -295,8 +300,20 @@ pub mod PhysicsSpike3d.Internal.Solver {
         let z1 = qz + hd * (qw * wz + wx * qy - wy * qx);
         let w1 = qw + hd * (-(wx * qx + wy * qy + wz * qz));
         let len = PortableMath.sqrt(x1 * x1 + y1 * y1 + z1 * z1 + w1 * w1);
-        Array.put(x1 / len, o + 3, bs); Array.put(y1 / len, o + 4, bs);
-        Array.put(z1 / len, o + 5, bs); Array.put(w1 / len, o + 6, bs);
+        let nx = x1 / len;
+        let ny = y1 / len;
+        let nz = z1 / len;
+        let nw = w1 / len;
+        Array.put(nx, o + 3, bs); Array.put(ny, o + 4, bs);
+        Array.put(nz, o + 5, bs); Array.put(nw, o + 6, bs);
+        let x0 = Array.get(o + 27, bs);
+        let y0 = Array.get(o + 28, bs);
+        let z0 = Array.get(o + 29, bs);
+        let w0 = Array.get(o + 30, bs);
+        Array.put(-nw * x0 + nx * w0 - ny * z0 + nz * y0, o + 32, bs);
+        Array.put(-nw * y0 + ny * w0 - nz * x0 + nx * z0, o + 33, bs);
+        Array.put(-nw * z0 + nz * w0 - nx * y0 + ny * x0, o + 34, bs);
+        Array.put(nw * w0 + nx * x0 + ny * y0 + nz * z0, o + 35, bs);
         refreshInertia(bs, o)
 
     def warmAll(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], k: Int32, m: Int32): Unit \ r =
@@ -334,20 +351,13 @@ pub mod PhysicsSpike3d.Internal.Solver {
             solveAll(bs, ps, pab, soft, useBias, k + 1, m)
         }
 
-    /// 刻みの頭の腕 (sx, sy, sz) を、体 o の刻みの頭からの回転で回した物を ps の dst へ（dq = q · q0⁻¹）。
+    /// 刻みの頭の腕を、体 o の刻みの頭からの回転 dq（integrateOne が作る）で回した物を ps の dst へ。
+    // WhyNot: dq を点ごとに作り直さない — 体ごとに位置を進めた時に 1 回だけ作れば、点 × 回数ぶんの四元数の積が要らない。
     def rotatedAnchor(bs: Array[Float64, r], o: Int32, ps: Array[Float64, r], src: Int32, dst: Int32): Unit \ r =
-        let qx = Array.get(o + 3, bs);
-        let qy = Array.get(o + 4, bs);
-        let qz = Array.get(o + 5, bs);
-        let qw = Array.get(o + 6, bs);
-        let x0 = Array.get(o + 27, bs);
-        let y0 = Array.get(o + 28, bs);
-        let z0 = Array.get(o + 29, bs);
-        let w0 = Array.get(o + 30, bs);
-        let dx = -qw * x0 + qx * w0 - qy * z0 + qz * y0;
-        let dy = -qw * y0 + qy * w0 - qz * x0 + qx * z0;
-        let dz = -qw * z0 + qz * w0 - qx * y0 + qy * x0;
-        let dw = qw * w0 + qx * x0 + qy * y0 + qz * z0;
+        let dx = Array.get(o + 32, bs);
+        let dy = Array.get(o + 33, bs);
+        let dz = Array.get(o + 34, bs);
+        let dw = Array.get(o + 35, bs);
         let vx = Array.get(src, ps);
         let vy = Array.get(src + 1, ps);
         let vz = Array.get(src + 2, ps);

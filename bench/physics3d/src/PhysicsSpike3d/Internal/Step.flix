@@ -1,5 +1,5 @@
-// PhysicsSpike3d.Internal.Step — 1 刻みの中身。体の欄を 1 本の Float64 の配列へ詰め、region の中で書き換えて回し、最後に Vector へ戻す。
-// 順: 詰める → 体ごとの AABB → x の左端で並べて掃く（sweep and prune）→ 箱どうしの接触 → 解く → 眠り。
+// PhysicsSpike3d.Internal.Step — 1 刻みの中身。起きている体と動かない体だけを 1 本の Float64 の配列へ詰め、region の中で書き換えて回し、最後に Vector へ戻す。
+// 順: 詰める → 体ごとの AABB → 眠った体に触れたら島ごと起こして最初から → x の左端で並べて掃く（sweep and prune）→ 箱どうしの接触 → 解く → 島ごとの眠り。
 // 決まり: 回る順は id の順（体は id の昇順）・並べ替えは long の並べ替えだけ・三角関数を使わない。ゲームからは呼ばない。
 pub mod PhysicsSpike3d.Internal.Step {
     use PhysicsSpike3d.Internal.Data.Data
@@ -13,25 +13,38 @@ pub mod PhysicsSpike3d.Internal.Step {
     def sleepAfter(): Float64 = 0.5
 
     pub def step(d: Data): Data =
-        if (d#asleepAll) { steps = d#steps + 1i64 | d } else movingStep(d)
+        if (d#awake == 0) { steps = d#steps + 1i64 | d } else movingStep(d)
 
     def movingStep(d: Data): Data = region rc {
-        let n = Vector.length(d#ids);
+        let act = activeIndices(rc, d);
+        let n = Array.length(act);
         let bs = Array.repeat(rc, n * bStride(), 0.0);
         let dyn = Array.repeat(rc, n, false);
         let he = Array.repeat(rc, n * 3, 0.0);
-        packAll(d, bs, dyn, he, 0, n);
+        let lid = Array.repeat(rc, n, 0);
+        packAll(d, act, bs, dyn, he, lid, 0, n);
         let rot = Array.repeat(rc, n * 9, 0.0);
         let box = Array.repeat(rc, n * 6, 0.0);
         fillRotAndBox(bs, he, rot, box, 0, n);
+        let woken = touchedGroups(d, dyn, box, 0, n, Set#{});
+        if (not Set.isEmpty(woken)) movingStep(wakeGroups(d, woken))
+        else solveActive(rc, d, (act, bs, dyn, he, lid, rot, box), n)
+    }
+
+    def solveActive(rc: Region[r], d: Data, a: (Array[Int32, r], Array[Float64, r], Array[Bool, r], Array[Float64, r], Array[Int32, r], Array[Float64, r], Array[Float64, r]),
+                    n: Int32): Data \ r =
+        let (act, bs, dyn, he, lid, rot, box) = a;
         let keys = Array.repeat(rc, n, 0i64);
         let order = Array.repeat(rc, n, 0);
         sortByLeft(box, keys, order, n);
+        let parent = Array.repeat(rc, n, 0);
+        fillIdentity(parent, 0, n);
         let out = newFound(rc);
         let sc = PhysicsSpike3d.Internal.Narrowphase.newScratch(rc);
-        sweepEach((dyn, rot, he, bs, d#ids, out, sc), order, keys, box, 0, n);
+        sweepEach((dyn, rot, he, bs, lid, out, sc, parent), order, keys, box, 0, n);
         let (ptF, ptI, ptK, mKeys, mSpans) = out;
-        let pts = (MutList.toVector(ptF), MutList.toVector(ptI), MutList.toVector(ptK));
+        let ptKv = MutList.toVector(ptK);
+        let pts = (MutList.toVector(ptF), MutList.toVector(ptI), ptKv);
         let pab = Array.repeat(rc, MutList.size(ptK) * 2, 0);
         let sv: Solve[_] = { bs = bs, dyn = dyn, pab = pab, n = n };
         let s = d#settings;
@@ -39,30 +52,57 @@ pub mod PhysicsSpike3d.Internal.Step {
             { dt = d#stepSeconds, gy = s#gravityY, substeps = Int32.max(1, s#solverSubsteps), friction = s#friction, restitution = s#restitution });
         let warm = PhysicsSpike3d.Internal.Solver.warmOf(rc, pts, (MutList.toVector(mKeys), MutList.toVector(mSpans)), impulses);
         updateTimers(bs, dyn, d#stepSeconds, s#sleepLinearThreshold, s#sleepAngularThreshold, 0, n);
-        let allQuiet = allSleepy(bs, dyn, 0, n, false);
-        let next = Array.repeat(rc, n * stateStride(), 0.0);
-        let prev = Array.repeat(rc, n * 7, 0.0);
-        unpackAll(bs, next, prev, 0, n);
-        { state = Array.toVector(next), prev = Array.toVector(prev), asleepAll = allQuiet, warm = warm, steps = d#steps + 1i64 | d }
-    }
+        let quiet = Array.repeat(rc, n, true);
+        markBusy(bs, dyn, parent, quiet, 0, n);
+        let sleepNow = Array.repeat(rc, n, false);
+        let slept = markSleeping(dyn, parent, quiet, sleepNow, 0, n, 0);
+        zeroSleepers(bs, sleepNow, 0, n);
+        let next = Vector.toArray(rc, d#state);
+        let prev = Vector.toArray(rc, d#prev);
+        unpackAll(bs, act, next, prev, 0, n);
+        let base = { state = Array.toVector(next), prev = Array.toVector(prev), warm = warm, steps = d#steps + 1i64, points = Vector.length(ptKv) | d };
+        if (slept == 0) base else putToSleep(rc, base, act, parent, sleepNow, n, slept)
+
+    /// 眠っていない体（動く体の起きている物と、動かない体）の番号を id の順に。
+    def activeIndices(rc: Region[r], d: Data): Array[Int32, r] \ r =
+        let n = Vector.length(d#ids);
+        let count = countActive(d#asleep, 0, n, 0);
+        let out = Array.repeat(rc, count, 0);
+        fillActive(d#asleep, out, 0, n, 0);
+        out
+
+    def countActive(asleep: Vector[Bool], i: Int32, n: Int32, acc: Int32): Int32 =
+        if (i >= n) acc else countActive(asleep, i + 1, n, if (Vector.get(i, asleep)) acc else acc + 1)
+
+    def fillActive(asleep: Vector[Bool], out: Array[Int32, r], i: Int32, n: Int32, at: Int32): Unit \ r =
+        if (i >= n) ()
+        else if (Vector.get(i, asleep)) fillActive(asleep, out, i + 1, n, at)
+        else {
+            Array.put(i, at, out);
+            fillActive(asleep, out, i + 1, n, at + 1)
+        }
 
     // ---- 詰める・戻す ----
 
-    def packAll(d: Data, bs: Array[Float64, r], dyn: Array[Bool, r], he: Array[Float64, r], i: Int32, n: Int32): Unit \ r =
+    def packAll(d: Data, act: Array[Int32, r], bs: Array[Float64, r], dyn: Array[Bool, r], he: Array[Float64, r], lid: Array[Int32, r],
+                i: Int32, n: Int32): Unit \ r =
         if (i >= n) ()
         else {
+            let g = Array.get(i, act);
             let o = i * bStride();
-            let so = i * stateStride();
+            let so = g * stateStride();
             copyState(d#state, so, bs, o, 0);
             Array.put(Vector.get(so + 13, d#state), o + 31, bs);
+            Array.put(1.0, o + 35, bs);
             Array.put(Array.get(o, bs), o + 24, bs); Array.put(Array.get(o + 1, bs), o + 25, bs); Array.put(Array.get(o + 2, bs), o + 26, bs);
             Array.put(Array.get(o + 3, bs), o + 27, bs); Array.put(Array.get(o + 4, bs), o + 28, bs);
             Array.put(Array.get(o + 5, bs), o + 29, bs); Array.put(Array.get(o + 6, bs), o + 30, bs);
-            let hx = Vector.get(i * 3, d#halfs);
-            let hy = Vector.get(i * 3 + 1, d#halfs);
-            let hz = Vector.get(i * 3 + 2, d#halfs);
+            let hx = Vector.get(g * 3, d#halfs);
+            let hy = Vector.get(g * 3 + 1, d#halfs);
+            let hz = Vector.get(g * 3 + 2, d#halfs);
             Array.put(hx, i * 3, he); Array.put(hy, i * 3 + 1, he); Array.put(hz, i * 3 + 2, he);
-            let isDyn = Vector.get(i, d#isDynamic);
+            Array.put(Vector.get(g, d#ids), i, lid);
+            let isDyn = Vector.get(g, d#isDynamic);
             Array.put(isDyn, i, dyn);
             if (isDyn) {
                 let m = 8.0 * hx * hy * hz;
@@ -72,7 +112,7 @@ pub mod PhysicsSpike3d.Internal.Step {
                 Array.put(3.0 / (m * (hx * hx + hy * hy)), o + 22, bs);
                 PhysicsSpike3d.Internal.Solver.refreshInertia(bs, o)
             } else ();
-            packAll(d, bs, dyn, he, i + 1, n)
+            packAll(d, act, bs, dyn, he, lid, i + 1, n)
         }
 
     def copyState(src: Vector[Float64], so: Int32, bs: Array[Float64, r], o: Int32, k: Int32): Unit \ r =
@@ -82,16 +122,16 @@ pub mod PhysicsSpike3d.Internal.Step {
             copyState(src, so, bs, o, k + 1)
         }
 
-    def unpackAll(bs: Array[Float64, r], next: Array[Float64, r], prev: Array[Float64, r], i: Int32, n: Int32): Unit \ r =
+    /// 起きている体の行だけを、全体の配列の自分の番号の所へ書き戻す。
+    def unpackAll(bs: Array[Float64, r], act: Array[Int32, r], next: Array[Float64, r], prev: Array[Float64, r], i: Int32, n: Int32): Unit \ r =
         if (i >= n) ()
         else {
+            let g = Array.get(i, act);
             let o = i * bStride();
-            let so = i * stateStride();
-            let po = i * 7;
-            copyOut(bs, o, 0, next, so, 13);
-            Array.put(Array.get(o + 31, bs), so + 13, next);
-            copyOut(bs, o + 24, 0, prev, po, 7);
-            unpackAll(bs, next, prev, i + 1, n)
+            copyOut(bs, o, 0, next, g * stateStride(), 13);
+            Array.put(Array.get(o + 31, bs), g * stateStride() + 13, next);
+            copyOut(bs, o + 24, 0, prev, g * 7, 7);
+            unpackAll(bs, act, next, prev, i + 1, n)
         }
 
     def copyOut(src: Array[Float64, r], so: Int32, k: Int32, dst: Array[Float64, r], d: Int32, n: Int32): Unit \ r =
@@ -101,7 +141,29 @@ pub mod PhysicsSpike3d.Internal.Step {
             copyOut(src, so, k + 1, dst, d, n)
         }
 
-    // ---- 眠り ----
+    // ---- 島ごとの眠り ----
+
+    def fillIdentity(a: Array[Int32, r], i: Int32, n: Int32): Unit \ r =
+        if (i >= n) ()
+        else {
+            Array.put(i, i, a);
+            fillIdentity(a, i + 1, n)
+        }
+
+    def findRoot(parent: Array[Int32, r], i: Int32): Int32 \ r =
+        let p = Array.get(i, parent);
+        if (p == i) i
+        else {
+            let root = findRoot(parent, p);
+            Array.put(root, i, parent);
+            root
+        }
+
+    /// 小さい番号を根にして 2 つの島をつなぐ（根が組の足す順によらない）。
+    def union(parent: Array[Int32, r], a: Int32, b: Int32): Unit \ r =
+        let ra = findRoot(parent, a);
+        let rb = findRoot(parent, b);
+        if (ra == rb) () else if (ra < rb) Array.put(ra, rb, parent) else Array.put(rb, ra, parent)
 
     def updateTimers(bs: Array[Float64, r], dyn: Array[Bool, r], dt: Float64, lin: Float64, ang: Float64, i: Int32, n: Int32): Unit \ r =
         if (i >= n) ()
@@ -115,12 +177,149 @@ pub mod PhysicsSpike3d.Internal.Step {
             updateTimers(bs, dyn, dt, lin, ang, i + 1, n)
         }
 
-    /// 動く体が 1 つ以上あり、全部が sleepAfter 以上静かか。
-    def allSleepy(bs: Array[Float64, r], dyn: Array[Bool, r], i: Int32, n: Int32, any: Bool): Bool \ r =
-        if (i >= n) any
-        else if (Array.get(i, dyn)) {
-            if (Array.get(i * bStride() + 31, bs) >= sleepAfter()) allSleepy(bs, dyn, i + 1, n, true) else false
-        } else allSleepy(bs, dyn, i + 1, n, any)
+    /// sleepAfter に届かない体がいる島の根を「静かでない」にする。
+    def markBusy(bs: Array[Float64, r], dyn: Array[Bool, r], parent: Array[Int32, r], quiet: Array[Bool, r], i: Int32, n: Int32): Unit \ r =
+        if (i >= n) ()
+        else {
+            if (Array.get(i, dyn) and Array.get(i * bStride() + 31, bs) < sleepAfter()) Array.put(false, findRoot(parent, i), quiet) else ();
+            markBusy(bs, dyn, parent, quiet, i + 1, n)
+        }
+
+    /// 静かな島の動く体に印を付け、数を返す。
+    def markSleeping(dyn: Array[Bool, r], parent: Array[Int32, r], quiet: Array[Bool, r], sleepNow: Array[Bool, r], i: Int32, n: Int32, acc: Int32): Int32 \ r =
+        if (i >= n) acc
+        else if (Array.get(i, dyn) and Array.get(findRoot(parent, i), quiet)) {
+            Array.put(true, i, sleepNow);
+            markSleeping(dyn, parent, quiet, sleepNow, i + 1, n, acc + 1)
+        } else markSleeping(dyn, parent, quiet, sleepNow, i + 1, n, acc)
+
+    def zeroSleepers(bs: Array[Float64, r], sleepNow: Array[Bool, r], i: Int32, n: Int32): Unit \ r =
+        if (i >= n) ()
+        else {
+            if (Array.get(i, sleepNow)) {
+                let o = i * bStride();
+                Array.put(0.0, o + 7, bs); Array.put(0.0, o + 8, bs); Array.put(0.0, o + 9, bs);
+                Array.put(0.0, o + 10, bs); Array.put(0.0, o + 11, bs); Array.put(0.0, o + 12, bs)
+            } else ();
+            zeroSleepers(bs, sleepNow, i + 1, n)
+        }
+
+    /// 眠る島を Data へ反映する（眠りの欄・島の番号・起きている数・眠った体の控え）。
+    def putToSleep(rc: Region[r], d: Data, act: Array[Int32, r], parent: Array[Int32, r], sleepNow: Array[Bool, r], n: Int32, slept: Int32): Data \ r =
+        let asleep = Vector.toArray(rc, d#asleep);
+        let group = Vector.toArray(rc, d#group);
+        markAsleep(act, parent, sleepNow, asleep, group, 0, n);
+        let d1 = { asleep = Array.toVector(asleep), group = Array.toVector(group), awake = d#awake - slept | d };
+        { cache = buildCache(rc, d1) | d1 }
+
+    def markAsleep(act: Array[Int32, r], parent: Array[Int32, r], sleepNow: Array[Bool, r], asleep: Array[Bool, r], group: Array[Int32, r], i: Int32, n: Int32): Unit \ r =
+        if (i >= n) ()
+        else {
+            if (Array.get(i, sleepNow)) {
+                Array.put(true, Array.get(i, act), asleep);
+                Array.put(Array.get(findRoot(parent, i), act), Array.get(i, act), group)
+            } else ();
+            markAsleep(act, parent, sleepNow, asleep, group, i + 1, n)
+        }
+
+    /// 眠った体の AABB を左端の刻みで並べた控え。眠った体の集合が変わった刻みにだけ作り直す。
+    def buildCache(rc: Region[r], d: Data): PhysicsSpike3d.Internal.Data.Cache \ r =
+        let n = Vector.length(d#ids);
+        let count = Vector.count(x -> x, d#asleep);
+        let idx = Array.repeat(rc, count, 0);
+        fillSleeping(d#asleep, idx, 0, n, 0);
+        let bs = Array.repeat(rc, count * bStride(), 0.0);
+        let he = Array.repeat(rc, count * 3, 0.0);
+        packSleepers(d, idx, bs, he, 0, count);
+        let rot = Array.repeat(rc, count * 9, 0.0);
+        let box = Array.repeat(rc, count * 6, 0.0);
+        fillRotAndBox(bs, he, rot, box, 0, count);
+        let keys = Array.repeat(rc, count, 0i64);
+        let order = Array.repeat(rc, count, 0);
+        sortByLeft(box, keys, order, count);
+        let sorted = Array.repeat(rc, count, 0);
+        let sbox = Array.repeat(rc, count * 6, 0.0);
+        let width = permute(idx, box, order, sorted, sbox, 0, count, 0.0);
+        (Array.toVector(sorted), Array.toVector(sbox), width)
+
+    def fillSleeping(asleep: Vector[Bool], out: Array[Int32, r], i: Int32, n: Int32, at: Int32): Unit \ r =
+        if (i >= n) ()
+        else if (Vector.get(i, asleep)) {
+            Array.put(i, at, out);
+            fillSleeping(asleep, out, i + 1, n, at + 1)
+        } else fillSleeping(asleep, out, i + 1, n, at)
+
+    def packSleepers(d: Data, idx: Array[Int32, r], bs: Array[Float64, r], he: Array[Float64, r], i: Int32, n: Int32): Unit \ r =
+        if (i >= n) ()
+        else {
+            let g = Array.get(i, idx);
+            copyState(d#state, g * stateStride(), bs, i * bStride(), 0);
+            Array.put(Vector.get(g * 3, d#halfs), i * 3, he);
+            Array.put(Vector.get(g * 3 + 1, d#halfs), i * 3 + 1, he);
+            Array.put(Vector.get(g * 3 + 2, d#halfs), i * 3 + 2, he);
+            packSleepers(d, idx, bs, he, i + 1, n)
+        }
+
+    /// 並べた順に体の番号と AABB を並べ直し、一番大きい x の幅を返す。
+    def permute(idx: Array[Int32, r], box: Array[Float64, r], order: Array[Int32, r], sorted: Array[Int32, r], sbox: Array[Float64, r],
+                k: Int32, n: Int32, width: Float64): Float64 \ r =
+        if (k >= n) width
+        else {
+            let i = Array.get(k, order);
+            Array.put(Array.get(i, idx), k, sorted);
+            copyOut(box, i * 6, 0, sbox, k * 6, 6);
+            permute(idx, box, order, sorted, sbox, k + 1, n, Float64.max(width, Array.get(i * 6 + 1, box) - Array.get(i * 6, box)))
+        }
+
+    /// 起きている動く体の AABB が眠った体の AABB に触れたら、その眠った体の島の番号を集める。
+    def touchedGroups(d: Data, dyn: Array[Bool, r], box: Array[Float64, r], i: Int32, n: Int32, acc: Set[Int32]): Set[Int32] \ r =
+        let (sorted, sbox, width) = d#cache;
+        if (i >= n or Vector.isEmpty(sorted)) acc
+        else if (not Array.get(i, dyn)) touchedGroups(d, dyn, box, i + 1, n, acc)
+        else {
+            let lo = firstFrom(sbox, Array.get(i * 6, box) - width - margin() - 0.001, 0, Vector.length(sorted));
+            touchedGroups(d, dyn, box, i + 1, n, scanSleepers(d, box, i, lo, acc))
+        }
+
+    /// 左端が x 以上の最初の位置（並びは左端の刻みの順）。
+    def firstFrom(sbox: Vector[Float64], x: Float64, lo: Int32, hi: Int32): Int32 =
+        if (lo >= hi) lo
+        else {
+            let mid = lo + (hi - lo) / 2;
+            if (Vector.get(mid * 6, sbox) < x) firstFrom(sbox, x, mid + 1, hi) else firstFrom(sbox, x, lo, mid)
+        }
+
+    def scanSleepers(d: Data, box: Array[Float64, r], i: Int32, k: Int32, acc: Set[Int32]): Set[Int32] \ r =
+        let (sorted, sbox, _) = d#cache;
+        if (k >= Vector.length(sorted)) acc
+        else if (Vector.get(k * 6, sbox) > Array.get(i * 6 + 1, box) + margin()) acc
+        else {
+            let touching = not (Vector.get(k * 6 + 1, sbox) < Array.get(i * 6, box) - margin() or Vector.get(k * 6 + 2, sbox) > Array.get(i * 6 + 3, box) + margin()
+                                or Vector.get(k * 6 + 3, sbox) < Array.get(i * 6 + 2, box) - margin() or Vector.get(k * 6 + 4, sbox) > Array.get(i * 6 + 5, box) + margin()
+                                or Vector.get(k * 6 + 5, sbox) < Array.get(i * 6 + 4, box) - margin());
+            let next = if (touching) Set.insert(Vector.get(Vector.get(k, sorted), d#group), acc) else acc;
+            scanSleepers(d, box, i, k + 1, next)
+        }
+
+    /// 島 groups の眠った体を全部起こす（静かな時間は 0 に戻す）。
+    def wakeGroups(d: Data, groups: Set[Int32]): Data = region rc {
+        let n = Vector.length(d#ids);
+        let asleep = Vector.toArray(rc, d#asleep);
+        let group = Vector.toArray(rc, d#group);
+        let state = Vector.toArray(rc, d#state);
+        let count = wakeEach(groups, asleep, group, state, 0, n, 0);
+        let d1 = { asleep = Array.toVector(asleep), group = Array.toVector(group), state = Array.toVector(state), awake = d#awake + count | d };
+        { cache = buildCache(rc, d1) | d1 }
+    }
+
+    def wakeEach(groups: Set[Int32], asleep: Array[Bool, r], group: Array[Int32, r], state: Array[Float64, r], i: Int32, n: Int32, acc: Int32): Int32 \ r =
+        if (i >= n) acc
+        else if (Array.get(i, asleep) and Set.memberOf(Array.get(i, group), groups)) {
+            Array.put(false, i, asleep);
+            Array.put(-1, i, group);
+            Array.put(0.0, i * stateStride() + 13, state);
+            wakeEach(groups, asleep, group, state, i + 1, n, acc + 1)
+        } else wakeEach(groups, asleep, group, state, i + 1, n, acc)
 
     // ---- AABB と並べ替え ----
 
@@ -198,8 +397,8 @@ pub mod PhysicsSpike3d.Internal.Step {
     def newFound(rc: Region[r]): Found[r] \ r =
         (MutList.empty(rc), MutList.empty(rc), MutList.empty(rc), MutList.empty(rc), MutList.empty(rc))
 
-    type alias Sweep[r: Region] = (Array[Bool, r], Array[Float64, r], Array[Float64, r], Array[Float64, r], Vector[Int32], Found[r],
-                                   PhysicsSpike3d.Internal.Narrowphase.Scratch[r])
+    type alias Sweep[r: Region] = (Array[Bool, r], Array[Float64, r], Array[Float64, r], Array[Float64, r], Array[Int32, r], Found[r],
+                                   PhysicsSpike3d.Internal.Narrowphase.Scratch[r], Array[Int32, r])
 
     def sweepEach(st: Sweep[r], order: Array[Int32, r], keys: Array[Int64, r], box: Array[Float64, r], k: Int32, n: Int32): Unit \ r =
         if (k >= n) ()
@@ -218,18 +417,18 @@ pub mod PhysicsSpike3d.Internal.Step {
             let j = Array.get(k, order);
             let a = Int32.min(i, j);
             let b = Int32.max(i, j);
-            if (overlapsYZ(box, a * 6, b * 6)) pairOf(st, a, b) else ();
+            if (overlapsAabb(box, a * 6, b * 6)) { joinIsland(st, a, b); pairOf(st, a, b) } else ();
             sweepFrom(st, order, keys, box, i, right, k + 1, n)
         }
 
-    def overlapsYZ(box: Array[Float64, r], a: Int32, b: Int32): Bool \ r =
+    def overlapsAabb(box: Array[Float64, r], a: Int32, b: Int32): Bool \ r =
         not (Array.get(a + 2, box) > Array.get(b + 3, box) + margin() or Array.get(b + 2, box) > Array.get(a + 3, box) + margin()
              or Array.get(a + 4, box) > Array.get(b + 5, box) + margin() or Array.get(b + 4, box) > Array.get(a + 5, box) + margin()
              or Array.get(a, box) > Array.get(b + 1, box) + margin() or Array.get(b, box) > Array.get(a + 1, box) + margin())
 
-    /// 組 1 つ（a < b の番号）。動かない体どうしは組を作らない。
+    /// 組 1 つ（a < b の番号）。動かない体どうしは組を作らない。動く体どうしが触れたら島をつなぐ。
     def pairOf(st: Sweep[r], a: Int32, b: Int32): Unit \ r =
-        let (dyn, rot, he, bs, ids, found, sc) = st;
+        let (dyn, rot, he, bs, lid, found, sc, _) = st;
         if (not Array.get(a, dyn) and not Array.get(b, dyn)) ()
         else {
             PhysicsSpike3d.Internal.Narrowphase.collideBoxes(sc, rot, he, bs, bStride(), a, b);
@@ -237,13 +436,19 @@ pub mod PhysicsSpike3d.Internal.Step {
             if (count == 0) ()
             else {
                 let (_, _, ptK, mKeys, mSpans) = found;
-                let key = PhysicsSpike3d.Internal.Data.pairKey(Vector.get(a, ids), Vector.get(b, ids));
+                let key = PhysicsSpike3d.Internal.Data.pairKey(Array.get(a, lid), Array.get(b, lid));
                 MutList.push(key, mKeys);
                 MutList.push(MutList.size(ptK), mSpans);
                 MutList.push(count, mSpans);
                 pushPoints(found, sc, a, b, key, 0, count)
             }
         }
+
+    // WhyNot: 島を細かい当たり（接触の点があるか）でつながない — AABB が余白以内に触れた組は眠った体を起こす決まりと同じ物差しで島にしないと、
+    // 点が出ない近い 2 つが交互に相手を起こし合って眠れない。
+    def joinIsland(st: Sweep[r], a: Int32, b: Int32): Unit \ r =
+        let (dyn, _, _, _, _, _, _, parent) = st;
+        if (Array.get(a, dyn) and Array.get(b, dyn)) union(parent, a, b) else ()
 
     def pushPoints(found: Found[r], sc: PhysicsSpike3d.Internal.Narrowphase.Scratch[r], a: Int32, b: Int32, key: Int64, k: Int32, count: Int32): Unit \ r =
         if (k >= count) ()

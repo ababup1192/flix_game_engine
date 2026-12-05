@@ -28,12 +28,15 @@ mod PhysicsBench {
         let ct = PortableMath.cos(tilt * 0.5);
         (cy * st, ct * sy, -sy * st, cy * ct)
 
+    /// 障害物の傾きの倍率（0 で水平）。
+    def obstacleTilt(): Float64 = 1.0
+
     def withStatics(d: Data): Data =
         let floor = Data.insertBox(1, false, (16.0, 1.0, 16.0), (0.0, -1.0, 0.0), (0.0, 0.0, 0.0, 1.0), d);
         List.range(0, 50) |> List.foldLeft((acc, k) ->
             Data.insertBox(2 + k, false, (0.5, 0.25, 0.5),
                            (-12.0 + 24.0 * rand01(k, 1), 0.3, -12.0 + 24.0 * rand01(k, 2)),
-                           quatOf(6.28 * rand01(k, 3), 0.3 * rand01(k, 4) - 0.15), acc), floor)
+                           quatOf(6.28 * rand01(k, 3), obstacleTilt() * (0.3 * rand01(k, 4) - 0.15)), acc), floor)
 
     def boxAt(k: Int32, y: Float64, d: Data): Data =
         let c = Int32.modulo(k, 400);
@@ -102,6 +105,17 @@ mod PhysicsBench {
             let o = i * Data.stateStride();
             Float64.max(m, PortableMath.sqrt(Vector.get(o + 7, d#state) * Vector.get(o + 7, d#state) + Vector.get(o + 8, d#state) * Vector.get(o + 8, d#state) + Vector.get(o + 9, d#state) * Vector.get(o + 9, d#state))), 0.0)
 
+    /// 静かでない体（最初の 6 つ）の id・高さ・速さ・角速さ。
+    def moversText(d: Data): String =
+        Vector.range(0, Data.bodyCount(d)) |> Vector.filter(i -> Vector.get(i, d#isDynamic) and Vector.get(i * Data.stateStride() + 13, d#state) < 0.5)
+            |> Vector.toList |> List.take(6)
+            |> List.map(i ->
+                let o = i * Data.stateStride();
+                let v = PortableMath.sqrt(Vector.get(o + 7, d#state) * Vector.get(o + 7, d#state) + Vector.get(o + 8, d#state) * Vector.get(o + 8, d#state) + Vector.get(o + 9, d#state) * Vector.get(o + 9, d#state));
+                let w = PortableMath.sqrt(Vector.get(o + 10, d#state) * Vector.get(o + 10, d#state) + Vector.get(o + 11, d#state) * Vector.get(o + 11, d#state) + Vector.get(o + 12, d#state) * Vector.get(o + 12, d#state));
+                "(${Vector.get(i, d#ids)} y=${Vector.get(o + 1, d#state)} v=${v} w=${w})")
+            |> List.join(" ")
+
     def runScene(host: Host, scene: String, rep: Int32): Unit \ IO =
         let alpha = scene == "alpha";
         let start = if (alpha) base() else sceneBeta();
@@ -111,7 +125,8 @@ mod PhysicsBench {
         interval(host, scene, rep, "0-1s", times, 0, 60);
         interval(host, scene, rep, "1-4s", times, 60, 240);
         interval(host, scene, rep, "4s-", times, 240, 720);
-        host#emit("[bench] result {\"scene\":\"${scene}\",\"rep\":${rep},\"awake60\":${Vector.get(59, awake)},\"awake240\":${Vector.get(239, awake)},\"awake720\":${Vector.get(719, awake)},\"firstAsleepStep\":${firstAsleep(awake, 0)},\"minY\":${minY(d)},\"maxY\":${maxY(d)},\"moving\":${movingCount(d)},\"maxSpeed\":${maxSpeed(d)},\"hash\":\"${Data.stateHash(d)}\"}")
+        host#emit("[bench] result {\"scene\":\"${scene}\",\"rep\":${rep},\"awake60\":${Vector.get(59, awake)},\"awake240\":${Vector.get(239, awake)},\"awake720\":${Vector.get(719, awake)},\"firstAsleepStep\":${firstAsleep(awake, 0)},\"minY\":${minY(d)},\"maxY\":${maxY(d)},\"moving\":${movingCount(d)},\"points\":${d#points},\"maxSpeed\":${maxSpeed(d)},\"hash\":\"${Data.stateHash(d)}\"}");
+        host#emit("[bench] movers ${scene} ${moversText(d)}")
 
     // ---- 正しさの目安（1 個が床へ載る・5 段の塔） ----
 
@@ -126,6 +141,31 @@ mod PhysicsBench {
         let t = advance(300, tower);
         host#emit("[bench] check {\"name\":\"tower5\",\"y0\":${Vector.get(Data.stateStride() + 1, t#state)},\"y4\":${Vector.get(5 * Data.stateStride() + 1, t#state)},\"x4\":${Vector.get(5 * Data.stateStride(), t#state)},\"expectY4\":1.8}")
 
+    // ---- 場面 γ: 眠った山の上で 1 体だけ起きる ----
+
+    /// 全員眠るまで（上限 limit 刻み）進める。
+    def settle(i: Int32, limit: Int32, d: Data): Data =
+        if (i >= limit or Data.awakeCount(d) == 0) d else settle(i + 1, limit, Step.step(d))
+
+    /// 眠った World へ体を 1 つ足して 720 刻み流し、区間ごとの時間を出す（γ1 = 山の外で落ち続ける・γ2 = 山の上へ落ちて乗る）。
+    def runGamma(host: Host, label: String, rep: Int32, pos: (Float64, Float64, Float64), world: Data): Unit \ IO =
+        let start = Data.insertBox(9000, true, (0.2, 0.2, 0.2), pos, (0.0, 0.0, 0.0, 1.0), world);
+        let (d, timesRev, awakeRev) = runSteps(host, false, 0, 720, start, Nil, Nil);
+        let times = timesRev |> List.reverse |> List.toVector;
+        let awake = awakeRev |> List.reverse |> List.toVector;
+        interval(host, label, rep, "0-1s", times, 0, 60);
+        interval(host, label, rep, "1-4s", times, 60, 240);
+        interval(host, label, rep, "4s-", times, 240, 720);
+        host#emit("[bench] result {\"scene\":\"${label}\",\"rep\":${rep},\"awake60\":${Vector.get(59, awake)},\"awake240\":${Vector.get(239, awake)},\"awake720\":${Vector.get(719, awake)},\"firstAsleepStep\":${firstAsleep(awake, 0)},\"hash\":\"${Data.stateHash(d)}\"}")
+
+    def gamma(host: Host, reps: Int32): Unit \ IO =
+        let world = settle(0, 3000, sceneBeta());
+        host#emit("[bench] settled {\"awake\":${Data.awakeCount(world)},\"steps\":${world#steps},\"hash\":\"${Data.stateHash(world)}\"}");
+        List.range(0, reps) |> List.forEach(rep -> {
+            runGamma(host, "gamma1", rep, (14.0, 1000.0, 14.0), world);
+            runGamma(host, "gamma2", rep, (-4.5, 6.0, -4.5), world)
+        })
+
     pub def runAll(host: Host, reps: Int32): Unit \ IO =
         host#emit("[bench] begin");
         checks(host);
@@ -133,5 +173,6 @@ mod PhysicsBench {
             runScene(host, "alpha", rep);
             runScene(host, "beta", rep)
         });
+        gamma(host, 2);
         host#emit("[bench] done")
 }
