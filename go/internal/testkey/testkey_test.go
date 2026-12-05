@@ -13,7 +13,6 @@ func fakeEnv(overrides map[string]string) Env {
 	base := map[string]string{
 		"git rev-parse HEAD:go":              "abc\n",
 		"git status --porcelain -- go":       "",
-		"/chrome --version":                  "Chrome 1\n",
 		"ffmpeg -version":                    "ffmpeg 7\nmore\n",
 		"ffprobe -version":                   "ffprobe 7\n",
 		"/cwebp -version":                    "1.4\n",
@@ -36,7 +35,6 @@ func fakeEnv(overrides map[string]string) Env {
 			return out, nil
 		},
 		Getenv: func(string) string { return "" },
-		Chrome: func() (string, error) { return "/chrome", nil },
 		Web:    func(n string) string { return "/" + n },
 	}
 }
@@ -53,7 +51,6 @@ func TestKeyChangesWhenInputChanges(t *testing.T) {
 	base, _ := Compute(fakeEnv(nil))
 	for name, o := range map[string]map[string]string{
 		"go の木":     {"git rev-parse HEAD:go": "def\n"},
-		"Chrome の版": {"/chrome --version": "Chrome 2\n"},
 		"ffmpeg の版": {"ffmpeg -version": "ffmpeg 8\n"},
 		"cwebp の版":  {"/cwebp -version": "1.5\n"},
 		"macOS":     {"sw_vers -productVersion": "16\n"},
@@ -66,10 +63,10 @@ func TestKeyChangesWhenInputChanges(t *testing.T) {
 }
 
 func TestEnvValueChangesKey(t *testing.T) {
-	e := fakeEnv(nil)
-	base, _ := Compute(e)
+	e := fakeEnv(map[string]string{"/other -version": "ffmpeg 7\n"})
+	base, _ := Compute(fakeEnv(nil))
 	e.Getenv = func(n string) string {
-		if n == "FGE_CHROME" {
+		if n == "FFMPEG" {
 			return "/other"
 		}
 		return ""
@@ -88,11 +85,6 @@ func TestNoKeyWhenGoIsDirty(t *testing.T) {
 
 func TestNoKeyWhenToolMissing(t *testing.T) {
 	e := fakeEnv(nil)
-	e.Chrome = func() (string, error) { return "", errors.New("無い") }
-	if _, err := Compute(e); err == nil {
-		t.Fatal("Chrome 無しで鍵ができた")
-	}
-	e = fakeEnv(nil)
 	e.Web = func(n string) string {
 		if n == "cwebp" {
 			return ""

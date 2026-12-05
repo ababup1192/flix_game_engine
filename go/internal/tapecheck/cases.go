@@ -234,6 +234,8 @@ var playEdits = "&edit.4=" + url.PathEscape("今夜は風が凪いだ。／船�
 
 // pageCases は page_test.go の本物の Chrome のテスト（モックとの絵の比べを除く）。
 var pageCases = []Case{
+	{Name: "スマホの形で開くと起動画面の canvas を持っている", Fixture: fixSample, Page: pageOther, URL: "/", View: phone,
+		Expect: Expect{Op: "eq", Want: true, Expr: `splash.el instanceof HTMLCanvasElement`}},
 	{Name: "分岐の無いテープは分岐を出さず、題名は灯台守の夜", Fixture: fixSample, Page: pageOther, URL: "/", View: phone,
 		Expect: Expect{Op: "eq", Want: map[string]any{"Forks": 0, "Branch": false, "PlayHere": "none", "Title": "テープ — 灯台守の夜"},
 			Expr: `(() => { openChapters(false); return {Forks: $("forks").children.length, Branch: $("chapBody").querySelector(".ctxline").textContent.includes("分岐"),

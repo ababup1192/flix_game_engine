@@ -559,7 +559,7 @@ web-telemetry-check: ### | rpg-starter を --telemetry で書き出し、ヘッ�
 # tape の頁の確かめの表（go/internal/tapecheck の Cases・UISuites）を、GPU オフの本物の Chrome（view ごとに 1 つ）で流す。
 # WhyNot: go test に入れない — go/ のテストから本物の Chrome を無くす方針で、tape の頁を守るのはこの門が受け持つ。
 .PHONY: tape-check
-tape-check: ### [ARGS=--dry] | tape の頁の表の確かめを本物の Chrome で流す（ffmpeg が要る・約 10 秒。--dry は Chrome を起こさず頁の組み立てだけ）
+tape-check: ### [ARGS=--dry] | tape の頁の表の確かめを本物の Chrome で流す（ffmpeg が要る・約 45 秒。--dry は Chrome を起こさず頁の組み立てだけ）
 	@bin/fge tape check $(ARGS)
 
 .PHONY: web-size-update
@@ -819,7 +819,7 @@ go-test: ### [PKG=<名前>,…] [FRESH=<名前>,…] | go/ のテスト（PKG �
 	$(if $(FRESH),&& CGO_ENABLED=0 go test -count=1 $(call GO_PKG_PATHS,$(FRESH)))
 
 .PHONY: go-test-full
-# 前のリリースのタグから go/ に差が無い時は cache ありで流し、外の Chrome・ffmpeg・cwebp を起こす所（main・cdp・tape・migrate・compare）だけ cache なしで流す。
+# 前のリリースのタグから go/ に差が無い時は cache ありで流し、外の ffmpeg・cwebp を起こす所（main・migrate・compare。cdp・tape は偽の Chrome・偽の ffmpeg）だけ cache なしで流す。
 # さらに、go/ の木・go/ がきれい・外の道具の版が前の緑（build/gates/go-test-full.key）と同じなら、外を起こす所も飛ばして cache ありの 1 本だけにする（鍵は bin/fge go-test-key）。
 # FGE_GATES_FRESH を環境に置くと鍵を見ずに必ず流す（make の変数でなく環境変数なのは、gates が子の make へ渡す前にコマンド行の変数を消すため）。
 # WhyNot: go test の既定の 10 分に任せない — 外の Chrome と ffmpeg を起こす tape は、機械が混むと 1 パッケージで 10 分を超え、偽の赤になる。
