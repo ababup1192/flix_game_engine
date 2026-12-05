@@ -889,6 +889,7 @@ refactor-smoke: ### | engine の新しい型を使う小さな場面で check（
 #   loop           ループ GIF の継ぎ目（最終コマ→0 コマ）。描き出し済みのコマが前提なので手で回す
 #   load-copy      render_gl の LwjglLoad と engine_tools の HeadlessLoad の写し（pool とデコーダー）が同じか
 #   huge-methods   JVM が JIT しない大きさ（8,000 バイト超）の関数を jar から数える（JARS=<jar…>）
+#   layers         engine のソースを役に振った表（bin/lint-rules/layers.json）の検査: 規則が全ファイルを 1 度ずつ覆うか・役の向きと逆の参照の件数が凍結と合うか（refactor の索引を読む）
 #
 # 名前ごとの bin/fge のサブコマンドと引数。LINT_SELF_TEST の物は先に --self-test を通す（自己テストが壊れた lint には門番をさせない）。
 LINT_CMD_palette       := palette
@@ -922,6 +923,10 @@ HUGE_METHODS_JARS ?= $(wildcard bench/sprite_stress/artifact/*.jar bench/crowd2d
 LINT_SH_huge-methods = jars="$(if $(JARS),$(JARS),$(HUGE_METHODS_JARS))"; \
 	if [ -z "$$jars" ]; then echo "[lint huge-methods] 見る jar がありません。ベンチを 1 回流すか JARS=<jar> で渡してください"; exit 2; fi; \
 	bin/fge huge-methods $$jars
+
+# 役の表（plans/layer-split.md）の段 0 の門。索引（build/refactor/spans-resolved.*.tsv）が要るので既定の束には入れない。
+# WhyNot: 既定の束に入れない — 索引が無い・古い時に赤になる。段 1 で layers check にまとめ、コミット時に索引を作り直す形にする。
+LINT_SH_layers = bin/fge layers cover && bin/fge layers edges --check && bin/fge layers testroles --check
 
 # LwjglLoad と HeadlessLoad は層が互いを見ないので同じ部分を 2 つ持つ。毎コミットの precommit-local もこの 1 文を使う。
 LINT_SH_load-copy = copy_of() { sed -n -e '/def pollMillis/p' -e '/PNG \/ JPEG を stb_image/,$$p' "$$1"; }; \
@@ -1545,6 +1550,8 @@ sync-root-src-missing: ### | ルート src/ の足りない symlink だけを張
 # 層どうしは互いのソースを持たないので、render_gl が engine_world を呼ぶような層の破れは
 # ここでのコンパイルが止める。symlink なので、ソースを直したら張り直さずにそのまま組める
 # (.flix を足した・消した・改名したときだけ張り直す。make test は毎回張り直す)。
+# engine/testkit/ の .flix は、別の package の test が使うテストの道具の置き場（package にしない・本番の src に入れない）。
+# 各作業場の test/ へ張る。engine 自身の test は engine/test を直に組むので、ここへ移す物は engine 側にも張る道を足してから移す（plans/layer-split.md 5.1）。
 # .layers/templates は engine_tools のテストが ../templates/ のフォントを読むための道。
 # .layers/docs は engine_world のテストが ../docs/water.schema.json（生成物）を spec と照らすための道。
 .PHONY: sync-layers
@@ -1559,6 +1566,7 @@ sync-layers: gl-jar ## | render_gl / engine_world / engine_tools の検査用の
 			[ -d "$$from" ] || continue; \
 			bin/link-tree.sh "$(CURDIR)/$$from" "$$dir/$$to" || exit 1; \
 		done; \
+		[ ! -d "$(ENGINE_DIR)/testkit" ] || bin/link-tree.sh --name '*.flix' "$(CURDIR)/$(ENGINE_DIR)/testkit" "$$dir/test" || exit 1; \
 	done; \
 	ln -sfn ../templates "$(LAYER_ROOT)/templates"; \
 	ln -sfn ../docs "$(LAYER_ROOT)/docs"; \
