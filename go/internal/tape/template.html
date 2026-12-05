@@ -512,6 +512,10 @@
 <script>
 const TAPE = __TAPE_JSON__;
 
+// セリフ（台本）を持たないテープ（芯の欄だけ）は、台本の欄を空で補って帯を出さない。ゲームの別の欄は頁が読まないだけで、そのまま TAPE に残る
+const HAS_DIALOGUE = !!(TAPE.lines && TAPE.timeline);
+for (const [k, v] of Object.entries({ lines: {}, timeline: [[0, null]], speakers: [], speaker: {}, branches: [], sounds: [], objects: [], probes: {}, probeNames: {}, yarn: "", node: "", msg: {} })) if (TAPE[k] === undefined) TAPE[k] = v;
+if (!HAS_DIALOGUE) document.querySelectorAll("#scriptRow").forEach(n => n.style.display = "none");
 // 縦と横の 2 本を撮ったテープ（views.phone がある）は縦で開き、?view=pc の時だけ横で開く。上の欄の video・strip・msg・objects は横の分
 const VIEWS = TAPE.views && TAPE.views.phone ? { pc: { video: TAPE.video, videoBytes: TAPE.videoBytes, strip: TAPE.strip, msg: TAPE.msg, objects: TAPE.objects }, phone: TAPE.views.phone } : null;
 let tapeView = VIEWS ? (new URLSearchParams(location.search).get("view") === "pc" ? "pc" : "phone") : null;

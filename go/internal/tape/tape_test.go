@@ -114,7 +114,7 @@ var mockFixes = [][2]string{
 	{"      <div class=\"editpill\" id=\"editPill\"></div>\n",
 		"      <div class=\"editpill\" id=\"editPill\"></div>\n      <div class=\"viewpill\" id=\"viewPill\" role=\"status\"></div>\n"},
 	{"// 注釈は 3 つの帯のどれかに付く。",
-		"// 縦と横の 2 本を撮ったテープ（views.phone がある）は縦で開き、?view=pc の時だけ横で開く。上の欄の video・strip・msg・objects は横の分\nconst VIEWS = TAPE.views && TAPE.views.phone ? { pc: { video: TAPE.video, videoBytes: TAPE.videoBytes, strip: TAPE.strip, msg: TAPE.msg, objects: TAPE.objects }, phone: TAPE.views.phone } : null;\nlet tapeView = VIEWS ? (new URLSearchParams(location.search).get(\"view\") === \"pc\" ? \"pc\" : \"phone\") : null;\n// WhyNot: 選んだ分の msg をそのまま TAPE に入れない — 切り替えで MSG の中身を入れ替えるので、同じ物を指すと元の分が書き換わる\nif (VIEWS) Object.assign(TAPE, VIEWS[tapeView], { msg: { ...VIEWS[tapeView].msg }, objects: VIEWS[tapeView].objects.slice() });\n// 注釈は 3 つの帯のどれかに付く。"},
+		"// セリフ（台本）を持たないテープ（芯の欄だけ）は、台本の欄を空で補って帯を出さない。ゲームの別の欄は頁が読まないだけで、そのまま TAPE に残る\nconst HAS_DIALOGUE = !!(TAPE.lines && TAPE.timeline);\nfor (const [k, v] of Object.entries({ lines: {}, timeline: [[0, null]], speakers: [], speaker: {}, branches: [], sounds: [], objects: [], probes: {}, probeNames: {}, yarn: \"\", node: \"\", msg: {} })) if (TAPE[k] === undefined) TAPE[k] = v;\nif (!HAS_DIALOGUE) document.querySelectorAll(\"#scriptRow\").forEach(n => n.style.display = \"none\");\n// 縦と横の 2 本を撮ったテープ（views.phone がある）は縦で開き、?view=pc の時だけ横で開く。上の欄の video・strip・msg・objects は横の分\nconst VIEWS = TAPE.views && TAPE.views.phone ? { pc: { video: TAPE.video, videoBytes: TAPE.videoBytes, strip: TAPE.strip, msg: TAPE.msg, objects: TAPE.objects }, phone: TAPE.views.phone } : null;\nlet tapeView = VIEWS ? (new URLSearchParams(location.search).get(\"view\") === \"pc\" ? \"pc\" : \"phone\") : null;\n// WhyNot: 選んだ分の msg をそのまま TAPE に入れない — 切り替えで MSG の中身を入れ替えるので、同じ物を指すと元の分が書き換わる\nif (VIEWS) Object.assign(TAPE, VIEWS[tapeView], { msg: { ...VIEWS[tapeView].msg }, objects: VIEWS[tapeView].objects.slice() });\n// 注釈は 3 つの帯のどれかに付く。"},
 	{"location.href = n.dataset.href;",
 		"location.href = withTapeView(n.dataset.href);"},
 	{"if (a.rect && Math.abs(a.frame - f) <= 12)",
@@ -449,10 +449,19 @@ func TestParseAcceptsSoundWithoutLine(t *testing.T) {
 	}
 }
 
-func TestParseRejectsUnknownField(t *testing.T) {
-	err := withEdit(t, func(m map[string]any) { m["speakerColors"] = []any{} })
-	if err == nil || !strings.Contains(err.Error(), "speakerColors") {
-		t.Fatalf("got %v", err)
+// 芯の欄だけの tape.json が通り、知らない欄（ジャンルの欄）は解釈されずに頁の TAPE まで届く。
+func TestCoreOnlyTapeKeepsUnknownFieldsInPage(t *testing.T) {
+	core := `{"game":"g","title":"t","flow":"f","fps":30,"duration":1.5,"scenes":[{"id":"a","name":"a","t":0}],"genre":{"cards":[1,2]}}`
+	tp, err := Parse([]byte(core))
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, err := Render(tp, "abc", Strip{File: StripFile, Count: 1, W: StripW, H: StripH}, Splash{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(page), `"genre":{"cards":[1,2]}`) {
+		t.Fatal("知らない欄が頁へ届いていない")
 	}
 }
 

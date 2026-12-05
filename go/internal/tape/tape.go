@@ -15,6 +15,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -506,6 +507,25 @@ func Render(t *Tape, commit string, strip Strip, splash Splash) ([]byte, error) 
 		}
 		var c bytes.Buffer
 		if err := json.Compact(&c, v); err != nil {
+			return nil, err
+		}
+		write(key, c.Bytes())
+	}
+	// 知らない欄（ジャンルが足した欄）は解釈せず、名前順で後ろへそのまま渡す。
+	extra := make([]string, 0)
+	known := map[string]bool{}
+	for _, key := range fieldOrder {
+		known[key] = true
+	}
+	for key := range t.raw {
+		if !known[key] && !migrateOnly[key] {
+			extra = append(extra, key)
+		}
+	}
+	sort.Strings(extra)
+	for _, key := range extra {
+		var c bytes.Buffer
+		if err := json.Compact(&c, t.raw[key]); err != nil {
 			return nil, err
 		}
 		write(key, c.Bytes())

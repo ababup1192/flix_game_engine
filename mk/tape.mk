@@ -3,8 +3,8 @@
 #   include $(subst $(space),\$(space),$(ENGINE))/mk/game.mk
 #   include $(subst $(space),\$(space),$(ENGINE))/mk/tape.mk
 #
-# WhyNot: game.mk に入れない — FlowVideo（src/render/FlowVideo.flix）を持つのはサウンドノベルの系統だけで、
-# ほかのゲームの make help に使えない口が並ぶ。写して配らないのは game.mk と同じ理由（engine を直しても既に産まれたゲームへ届かない）。
+# WhyNot: game.mk に入れない — FlowVideo（src/render/FlowVideo.flix）を足したゲームだけが持つ口で、
+# 持たないゲームの make help に使えない口が並ぶ。写して配らないのは game.mk と同じ理由（engine を直しても既に産まれたゲームへ届かない）。
 #
 # ゲームごとに変えてよい物（include の前でも後でも ?= を上書きできる）:
 #   TAPE_X264 / TAPE_AAC   テープの mp4 の映像と音の旗（flow-mp4 の 3 つ目と 4 つ目）

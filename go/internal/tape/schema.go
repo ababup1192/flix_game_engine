@@ -16,33 +16,20 @@ var fieldOrder = []string{
 	"speakers", "probeNames", "msg", "choices", "video", "videoBytes", "strip", "graph", "script", "views", "start",
 }
 
-// required はゲームの tape.json が持つ欄と、無かった時に言う出どころ。
+// required は芯の欄（どのゲームの tape.json も持つ物）と、無かった時に言う出どころ。
+// セリフ・台本・メッセージウィンドウなどジャンルの欄は「あれば」で、あれば形を検査し、無ければ頁が帯を出さない。
+// 知らない欄は検査せず頁の TAPE へそのまま渡す。
 var required = []struct{ key, from string }{
 	{"game", "ゲームのフォルダ名"},
-	{"title", "TapeOut に渡す題名"},
+	{"title", "テープの題名"},
 	{"flow", "make tape の FLOW"},
 	{"fps", "Outcome の fps"},
 	{"duration", "コマの数 ÷ fps"},
-	{"yarn", "台本のファイル名"},
-	{"node", "台本のノード名"},
 	{"scenes", "flow の mark"},
-	{"timeline", "probe talkCursor の変わり目"},
-	{"lines", "台本の行（Yarn.Program）"},
-	{"speaker", "話し手の表示名 → id"},
-	{"speakers", "theme の speakers（話し手の色）"},
-	{"sounds", "鳴らした音"},
-	{"objects", "画面に出ている物（無ければ []）"},
-	{"probes", "選んだ probe"},
-	{"probeNames", "probe の表示名"},
-	{"msg", "メッセージウィンドウの寸法"},
-	{"branches", "分岐（今は []）"},
 }
 
-// optional は無くてもよい欄。choices は選択肢を選ばない flow や前の版のテンプレートでは無い。commit 以下は Build が上書きする
-// （graph と script は シナリオのフォルダが見つかった時だけ）。
-// events・buses・frames・ranLines・screen は移行の突き合わせ（bin/fge migrate diff）が読む欄で、頁は使わない（docs/migrate-diff.md）。
-var optional = map[string]bool{"playUrl": true, "choices": true, "commit": true, "video": true, "stripPerSec": true, "strip": true,
-	"graph": true, "script": true, "events": true, "buses": true, "frames": true, "ranLines": true, "screen": true}
+// migrateOnly は頁へ渡さない欄（移行の突き合わせ bin/fge migrate diff だけが読む。docs/migrate-diff.md）。
+var migrateOnly = map[string]bool{"events": true, "buses": true, "frames": true, "ranLines": true, "screen": true}
 
 // Tape は検査を通った tape.json。頁へは raw をそのまま渡し、型は検査と分岐の組み立てのためだけに読む。
 type Tape struct {
@@ -127,23 +114,13 @@ func Parse(data []byte) (*Tape, error) {
 	if len(missing) > 0 {
 		return nil, fmt.Errorf("%s に欄が無い: %s", TapeFile, strings.Join(missing, "・"))
 	}
-	var unknown []string
-	for k := range raw {
-		if !optional[k] && !isRequired(k) {
-			unknown = append(unknown, strconv.Quote(k))
-		}
-	}
-	if len(unknown) > 0 {
-		sort.Strings(unknown)
-		return nil, fmt.Errorf("%s に知らない欄: %s（欄の名前は plans/tape/plan.md の「TAPE の欄」）", TapeFile, strings.Join(unknown, "・"))
-	}
 	c := &checker{raw: raw}
 	t := &Tape{raw: raw}
 	c.str("game", &t.Game)
 	c.str("title", &t.Title)
 	c.str("flow", nil)
-	c.str("yarn", &t.Yarn)
-	c.str("node", &t.Node)
+	c.optStr("yarn", &t.Yarn)
+	c.optStr("node", &t.Node)
 	if _, ok := raw["playUrl"]; ok {
 		c.str("playUrl", nil)
 	}
@@ -154,33 +131,59 @@ func Parse(data []byte) (*Tape, error) {
 		c.fail("\"fps\" と \"duration\" は 0 より大きい数（fps=%v duration=%v）", fps, t.Duration)
 	}
 	c.checkScenes()
-	lines := c.checkLines()
-	speakers := c.checkSpeakers()
-	c.checkTimeline(lines)
-	c.checkWho(lines, speakers)
-	c.checkSpeakerMap()
-	c.checkSounds()
-	c.checkObjects()
-	c.checkProbes()
-	c.checkMsg()
-	if _, ok := raw["choices"]; ok {
+	lines, _ := c.checkDialogue()
+	c.ifPresent("sounds", c.checkSounds)
+	c.ifPresent("objects", c.checkObjects)
+	c.ifPresent("probes", c.checkProbes)
+	c.ifPresent("msg", c.checkMsg)
+	if _, ok := raw["choices"]; ok && lines != nil {
 		t.Choices = c.checkChoices(lines)
 	}
-	var branches []json.RawMessage
-	c.decode("branches", &branches, "配列")
+	if _, ok := raw["branches"]; ok {
+		var branches []json.RawMessage
+		c.decode("branches", &branches, "配列")
+	}
 	if c.err != nil {
 		return nil, c.err
 	}
 	return t, nil
 }
 
-func isRequired(k string) bool {
-	for _, r := range required {
-		if r.key == k {
-			return true
-		}
+// optStr は欄があれば文字として読む（無ければ何もしない）。
+func (c *checker) optStr(key string, into *string) {
+	if _, ok := c.raw[key]; ok {
+		c.str(key, into)
 	}
-	return false
+}
+
+func (c *checker) ifPresent(key string, check func()) {
+	if _, ok := c.raw[key]; ok {
+		check()
+	}
+}
+
+// checkDialogue はセリフの欄（lines・speakers・timeline・speaker）を、あるものだけ検査する。
+// timeline と who の突き合わせは、突き合わせ先の欄がある時だけ。
+func (c *checker) checkDialogue() (map[int]line, map[string]bool) {
+	var lines map[int]line
+	var speakers map[string]bool
+	_, hasLines := c.raw["lines"]
+	_, hasSpeakers := c.raw["speakers"]
+	_, hasTimeline := c.raw["timeline"]
+	if hasLines {
+		lines = c.checkLines()
+	}
+	if hasSpeakers {
+		speakers = c.checkSpeakers()
+	}
+	if hasTimeline && hasLines {
+		c.checkTimeline(lines)
+	}
+	if hasLines && hasSpeakers {
+		c.checkWho(lines, speakers)
+	}
+	c.ifPresent("speaker", c.checkSpeakerMap)
+	return lines, speakers
 }
 
 // checker は最初の誤りだけを持つ（後の検査は前の欄が読めた前提なので、続けると誤りが連鎖する）。
