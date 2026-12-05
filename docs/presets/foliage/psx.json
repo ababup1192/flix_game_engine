@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "title": "草原のプリセット psx",
+  "note": "PS1 風（4 段・Scene3d.withPsx と Resolution.Design）",
+  "scale": {
+    "grassCount": 50000,
+    "treeCount": 200,
+    "fieldSize": 160.0,
+    "chunks": 10,
+    "seed": 7
+  },
+  "shape": {
+    "bladeHeight": 0.8,
+    "bladeWidth": 0.14,
+    "bladeLean": 0.3,
+    "roundTrees": 0.5
+  },
+  "wind": {
+    "strength": 0.35,
+    "frequency": 0.3,
+    "wavelength": 30.0
+  },
+  "color": {
+    "grassRoot": "#2b5a2e",
+    "grassTip": "#aac45c",
+    "ground": "#2b5a2e",
+    "trunk": "#4a3020",
+    "leaves": "#2f6a30",
+    "groundMix": 0.0,
+    "grassStops": [
+      [
+        0.0,
+        "#0f3a22"
+      ],
+      [
+        0.5,
+        "#2f8a3a"
+      ],
+      [
+        1.0,
+        "#b8e04a"
+      ]
+    ],
+    "quantizeSteps": 4
+  },
+  "sky": {
+    "skyTop": "#6f9fd8",
+    "skyHorizon": "#d8e0c8",
+    "fogNear": 60.0,
+    "fogFar": 300.0,
+    "sunIntensity": 1.1,
+    "ambient": "#5c7490",
+    "toonSteps": 4
+  },
+  "finish": {
+    "psx": 1
+  },
+  "screen": {
+    "cameraHeight": 15.5,
+    "cameraRadius": 53.0,
+    "cameraSpeed": 0.03,
+    "cameraPitch": 0.36,
+    "fov": 1.05,
+    "hillHeight": 3.0,
+    "hillScale": 260.0
+  }
+}

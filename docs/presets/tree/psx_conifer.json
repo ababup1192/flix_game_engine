@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "title": "木のプリセット psx_conifer",
+  "note": "PS1 風の針葉樹（輪生の枝・円錐）",
+  "shape": {
+    "attractorCount": 600,
+    "influenceDistance": 2.6,
+    "killDistance": 0.5,
+    "segmentLength": 0.45,
+    "radiusExponent": 2.4,
+    "growIter": 110,
+    "trunkHeight": 1.6,
+    "crownY": 6.0,
+    "crownRadius": 2.8,
+    "crownHeight": 4.0,
+    "crownShape": 1,
+    "tipRadius": 0.02,
+    "barkSides": 4,
+    "branching": 1,
+    "whorlTiers": 15,
+    "whorlBranches": 6,
+    "whorlSag": 0.45,
+    "minTwig": 3,
+    "smoothPasses": 2,
+    "trunkThick": 1.0,
+    "treeScale": 1.2
+  },
+  "look": {
+    "barkColor": "#4a3020",
+    "leafColor": "#24552c",
+    "leafColor2": "#3a6a30",
+    "leafCards": 7,
+    "leafSize": 0.85,
+    "leafAspect": 0.4,
+    "leafSides": 3,
+    "leafLowest": 0.0,
+    "leafGlow": 0.15,
+    "leafHueJitter": 0.15,
+    "leafValueJitter": 0.2,
+    "leafAO": 0.6,
+    "leafRim": 0.4
+  },
+  "wind": {
+    "strength": 0.08
+  }
+}

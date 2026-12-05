@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "title": "木のプリセット realistic",
+  "note": "写実（広葉樹・空間の植民で枝を伸ばす）",
+  "shape": {
+    "attractorCount": 450,
+    "influenceDistance": 3.2,
+    "killDistance": 0.55,
+    "segmentLength": 0.4,
+    "radiusExponent": 2.4,
+    "growIter": 90,
+    "trunkHeight": 2.2,
+    "crownY": 5.6,
+    "crownRadius": 3.6,
+    "crownHeight": 3.0,
+    "crownShape": 0,
+    "tipRadius": 0.012,
+    "barkSides": 6,
+    "branching": 0,
+    "whorlTiers": 14,
+    "whorlBranches": 6,
+    "whorlSag": 0.35,
+    "minTwig": 2,
+    "smoothPasses": 2,
+    "trunkThick": 1.5,
+    "treeScale": 1.0
+  },
+  "look": {
+    "barkColor": "#4a3a2a",
+    "leafColor": "#3f6a30",
+    "leafColor2": "#6f8f35",
+    "leafCards": 12,
+    "leafSize": 0.55,
+    "leafAspect": 0.7,
+    "leafSides": 6,
+    "leafLowest": 0.3,
+    "leafGlow": 0.25,
+    "leafHueJitter": 0.35,
+    "leafValueJitter": 0.18,
+    "leafAO": 0.75,
+    "leafRim": 0.5
+  },
+  "wind": {
+    "strength": 0.12
+  }
+}

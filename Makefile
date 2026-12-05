@@ -1578,7 +1578,7 @@ api-digest: ### | engine の pub API を docs/api-digest.md に 1 つにまと�
 # WhyNot: 名前ごとのターゲットに分けない — make -j で並ぶと出力が混ざる（lint と同じ）。
 DOCS_SYNC_NAMES := claude-import rules px-ops check-codes skill-table core-skills core-bridge skill-links skill-frontmatter \
 	skill-sync old-prim-names manifest follow-latest check-refs api-index api-digest docs-links template-claude gates \
-	jdk-major template-engine
+	jdk-major template-engine foliage-snippet
 
 DOCS_SYNC_DESC_claude-import = CLAUDE.md が AGENTS.md を import しているか
 DOCS_SYNC_SH_claude-import = \
@@ -1713,6 +1713,12 @@ DOCS_SYNC_SH_template-engine = ok=1; first=""; \
 	  if [ -z "$$first" ]; then first=$$f; want=$$lines; \
 	  elif [ "$$lines" != "$$want" ]; then echo "[check-docs-sync] NG: $$f の ENGINE の既定の行が $$first と違います"; ok=0; fi; \
 	done; [ $$ok = 1 ]
+
+DOCS_SYNC_DESC_foliage-snippet = guide「草原の片」のコードが engine/test/TestFoliageSample.flix の片（snippet:foliage）と 1 字も違わないか
+DOCS_SYNC_SH_foliage-snippet = \
+	want=$$(sed -n '/^    \/\/ snippet:foliage$$/,/^    \/\/ end-snippet:foliage$$/p' engine/test/TestFoliageSample.flix | sed '1d;$$d' | sed 's/^    //'); \
+	got=$$(sed -n '/^\#\#\#\# 草原の片$$/,$$p' agents-pack/guide/3d-material.md | sed -n '/^```flix$$/,/^```$$/p' | sed '1d;$$d'); \
+	if [ -z "$$want" ] || [ "$$want" != "$$got" ]; then echo "[check-docs-sync] NG: agents-pack/guide/3d-material.md の「草原の片」と engine/test/TestFoliageSample.flix の snippet:foliage が違います（片を直したら両方を同じ字にする）"; exit 1; fi
 
 DOCS_SYNC_RUN := $(if $(ONLY),$(subst $(comma), ,$(ONLY)),$(DOCS_SYNC_NAMES))
 .PHONY: check-docs-sync

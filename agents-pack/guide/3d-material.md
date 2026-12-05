@@ -1,6 +1,6 @@
 ### 3D の材質・水・glb の絵
 summary: 3D の材質・水・デカール・glb の絵
-keywords: Material3d, glb, 法線マップ, 水, 海, 波, Gerstner, 泡, Decal3d, 透け, 草, 反射, texture-import, texture-fetch, Poly Haven, ambientCG, triplanar, 崖, 地形
+keywords: 草原, 揺れる, 突風, 旗, 葉, 木, 樹形, プリセット, Wind, Material3d, glb, 法線マップ, 水, 海, 波, Gerstner, 泡, Decal3d, 透け, 草, 反射, texture-import, texture-fetch, Poly Haven, ambientCG, triplanar, 崖, 地形
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -24,7 +24,10 @@ keywords: Material3d, glb, 法線マップ, 水, 海, 波, Gerstner, 泡, Decal3
 | 水の値（色・濁り・屈折・粗さ・泡）をコードで替える | `Water3d.material({ roughness = 0.1 \| Water3d.defaults() })`（全部の欄を書かない・`absorption` は 1 m あたり） |
 | 海の板を波で揺らす（山に泡・太陽が映る） | Doc の `waves` と `crestFoam` + 細かい格子の板に `Water3d.material`・`Scene3d.withSkySun(Scene3d.skySun(太陽の光の向き))`（頂点を手で動かさない・波の形を毎コマ作らない・浮かぶ高さは `Scene3d.waveOffsetAt`・コードは `Scene3d.withWaves`） |
 | 3D の煙・霧の板が床に刺さる線を柔らかく | α に `ShaderDoc.Field.SceneDepthDifference({ vertical })` を `Smoothstep` に通して掛ける（Soft Particles） |
-| 3D の草・葉・旗を風で揺らす（MultiMesh3d も） | `Scene3d.withWind({ strength = 幅, weight = Scene3d.WindWeight.Height(板の高さ) \| Scene3d.defaultWind() }, m)` + `time` を進める（塗り分けは `WindWeight.VertexColorRed`・CPU で頂点を揺らさない） |
+| 3D の草原・揺れる物（草・葉・旗・突風）を最初に組む | ①プリセットを選ぶ（engine リポの `docs/presets/foliage/{unity,toon,psx}.json`・束は scale・shape・wind・color・sky・finish・screen の 7 つ）②草を `chunks × chunks` の区画に分け区画ごとに `MultiMesh3d.build` ③風の材質を全区画で 1 つ付ける。コードの片はこの節の末尾「草原の片」（engine の `engine/test/TestFoliageSample.flix` と同じ字・門で型検査） |
+| 3D の草・葉・旗を風で揺らす（MultiMesh3d も） | `Scene3d.withWind({ strength = 幅, frequency = 回数 \| Scene3d.defaultWind() }, m)`（Wind は `defaultWind()` から作る・欄を全部書かない）+ `time` を進める（塗り分けは `weight = Scene3d.WindWeight.VertexColorRed`・CPU で頂点を揺らさない） |
+| 草原の草が揺れない・ちらつく・欠ける | `time` を進めない場面では揺れない（止めた絵は 1 コマ目のまま）・staticGroup の風の材質は StaticBatch でつながない・草は影を受けさせない（既定は受けない）・値の違う風を 1 回の draw に混ぜない（材質は全区画で 1 つ） |
+| 3D の木（樹形・葉）を色々な画風で | engine リポの `docs/presets/tree/{realistic,anime,psx_conifer}.json`（束は shape・look・wind）。`shape` の `attractorCount`・`influenceDistance`・`killDistance`・`segmentLength`・`radiusExponent` が枝の伸び方・葉は `look`・揺れは草と同じ `wind`（葉は強め・幹は `VertexColorRed` の重みで 0） |
 | カメラと主役の間の木・柱を透かす（スクリーンドア） | `Scene3d.withDitherOpacity(残す割合, i)`（staticGroup の物は `withoutItems` で instances へ・`withAlphaBlend(true, ..)` に替えて透かさない） |
 | 3D の金属・樹脂の光沢（鏡面ハイライト） | `Scene3d.withMetallicRoughness(metallic, roughness, 材質)`・glb は `"gltf": { "pbr": true }`・外す `withoutMetallicRoughness`・絵で `withMetallicRoughnessTexture`（intensity でハイライトを偽装しない） |
 | glb の AO の絵（ORM / ARM の R）を環境の光にだけ効かせる | `"gltf": { "occlusion": true, "pbr": true }`・手で組む材質は `Scene3d.withOcclusionTexture(絵, strength, 材質)`（AO 入りの lightmap と重ねない・albedo に AO を焼き込まない） |
@@ -32,3 +35,34 @@ keywords: Material3d, glb, 法線マップ, 水, 海, 波, Gerstner, 泡, Decal3
 | 3D の地面を頂点の色で土・草・石に塗り分ける | Spec で `Blend({ a = Tex(土), b = Tex(草), by = VertexColor({ chan = G }) })`・roughness は `Scene3d.withMetallicRoughnessShade(shade, m)`（形を色ごとに分けない・法線マップは混ぜられない） |
 | 手すり・金網・電線のような細い物が欠ける・ちらつく | `RenderTarget.withMsaa(4, RenderTarget.windowDescriptor() \|> RenderTarget.withHdr)`・残る縁は `PostProcess.fxaaSpec` |
 | UV の無い崖・岩に絵を貼る・地面の繰り返しを隠す | `Field.Triplanar({ scale, sharpness, of = Tex(岩) })`・地面は `Field.At({ u = World.x × 大きさ, v = World.z × 大きさ, of = Tex(草) })` を 2 つの大きさで `Mix`（uv を CPU で付け直さない・engine の `docs/shader-doc.md`「world の座標で絵を読む」） |
+
+#### 草原の片
+
+```flix
+/// プリセットの wind の束から Wind を作る。向きと重みは defaultWind() の値のまま（欄を足しても片は壊れない）。
+def windOfPreset(w: { strength = Float64, frequency = Float64, wavelength = Float64 }): Scene3d.Wind =
+    { strength = w#strength, frequency = w#frequency, wavelength = w#wavelength | Scene3d.defaultWind() }
+
+/// 草の材質（風つき・両面）。全区画で同じ 1 つを使う（値の違う風を 1 回の draw に混ぜない）。
+def grassMaterial(spec: ShaderDoc.Spec, wind: Scene3d.Wind): Scene3d.Material3d =
+    Scene3d.material(spec) |> Scene3d.withDoubleSided(true) |> Scene3d.withWind(wind)
+
+/// 番号 k・i と種類 salt から 0 以上 1 未満の数（同じ引数なら同じ数）。
+def hash01(k: Int32, i: Int32, salt: Int32): Float64 =
+    let x = Num.sin(Int32.toFloat64(i) * 12.9898 + Int32.toFloat64(k) * 78.233 + Int32.toFloat64(salt) * 37.719) * 43758.5453;
+    x - Float64.floor(x)
+
+/// 草を chunks × chunks の区画に分け、区画ごとに MultiMesh3d を 1 つ作る（視錐台の外を区画ごとに間引くため）。
+def grassChunks(blade: Mesh3d.Mesh3d, material: Scene3d.Material3d,
+                p: { grassCount = Int32, chunks = Int32, fieldSize = Float64 }): List[MultiMesh3d.MultiMesh3d] =
+    let n = Int32.max(1, p#chunks);
+    let side = p#fieldSize / Int32.toFloat64(n);
+    List.range(0, n * n) |> List.filterMap(k -> {
+        let count = p#grassCount / (n * n) + (if (k < Int32.modulo(p#grassCount, n * n)) 1 else 0);
+        let x0 = Int32.toFloat64(Int32.modulo(k, n)) * side - p#fieldSize / 2.0;
+        let z0 = Int32.toFloat64(k / n) * side - p#fieldSize / 2.0;
+        if (count <= 0) None
+        else Some(MultiMesh3d.build(blade, count, i -> Mat4.translate(Vec3.v3(x0 + hash01(k, i, 1) * side, 0.0, z0 + hash01(k, i, 2) * side)))
+            |> MultiMesh3d.withMaterial(material))
+    })
+```

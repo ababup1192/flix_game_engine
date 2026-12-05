@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "title": "草原のプリセット unity",
+  "note": "Unity の草原に近い写実寄り（柔らかい光・長い霧・段なし）",
+  "scale": {
+    "grassCount": 50000,
+    "treeCount": 200,
+    "fieldSize": 160.0,
+    "chunks": 10,
+    "seed": 7
+  },
+  "shape": {
+    "bladeHeight": 0.75,
+    "bladeWidth": 0.09,
+    "bladeLean": 0.35,
+    "roundTrees": 0.5
+  },
+  "wind": {
+    "strength": 0.45,
+    "frequency": 0.22,
+    "wavelength": 40.0
+  },
+  "color": {
+    "grassRoot": "#3a5f2a",
+    "grassTip": "#aac45c",
+    "ground": "#3a5f2a",
+    "trunk": "#4a2c22",
+    "leaves": "#2a5a2c",
+    "groundMix": 0.15,
+    "grassStops": [
+      [
+        0.0,
+        "#1a3a10"
+      ],
+      [
+        0.5,
+        "#4c8a1e"
+      ],
+      [
+        1.0,
+        "#bde842"
+      ]
+    ],
+    "quantizeSteps": 0
+  },
+  "sky": {
+    "skyTop": "#a2bfde",
+    "skyHorizon": "#cfe2ec",
+    "fogNear": 70.0,
+    "fogFar": 650.0,
+    "sunIntensity": 1.1,
+    "ambient": "#5c7490",
+    "toonSteps": 0
+  },
+  "finish": {
+    "psx": 0
+  },
+  "screen": {
+    "cameraHeight": 15.5,
+    "cameraRadius": 53.0,
+    "cameraSpeed": 0.03,
+    "cameraPitch": 0.36,
+    "fov": 1.05,
+    "hillHeight": 4.0,
+    "hillScale": 260.0
+  }
+}

@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "title": "草原のプリセット toon",
+  "note": "アニメ調（3 段のトゥーン・明るい草）",
+  "scale": {
+    "grassCount": 30000,
+    "treeCount": 200,
+    "fieldSize": 160.0,
+    "chunks": 10,
+    "seed": 7
+  },
+  "shape": {
+    "bladeHeight": 0.9,
+    "bladeWidth": 0.16,
+    "bladeLean": 0.6,
+    "roundTrees": 0.5
+  },
+  "wind": {
+    "strength": 0.6,
+    "frequency": 0.4,
+    "wavelength": 22.0
+  },
+  "color": {
+    "grassRoot": "#58a63a",
+    "grassTip": "#aac45c",
+    "ground": "#58a63a",
+    "trunk": "#7a4a2e",
+    "leaves": "#3f9a46",
+    "groundMix": 0.0,
+    "grassStops": [
+      [
+        0.0,
+        "#2f8a3a"
+      ],
+      [
+        0.5,
+        "#7fd24a"
+      ],
+      [
+        1.0,
+        "#f4f06a"
+      ]
+    ],
+    "quantizeSteps": 3
+  },
+  "sky": {
+    "skyTop": "#4aa3f0",
+    "skyHorizon": "#ffe9c9",
+    "fogNear": 120.0,
+    "fogFar": 520.0,
+    "sunIntensity": 1.4,
+    "ambient": "#9a9ab8",
+    "toonSteps": 3
+  },
+  "finish": {
+    "psx": 0
+  },
+  "screen": {
+    "cameraHeight": 15.5,
+    "cameraRadius": 53.0,
+    "cameraSpeed": 0.03,
+    "cameraPitch": 0.36,
+    "fov": 1.05,
+    "hillHeight": 5.0,
+    "hillScale": 260.0
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "title": "木のプリセット anime",
+  "note": "アニメ調（明るい二色の葉・3 段）",
+  "shape": {
+    "attractorCount": 200,
+    "influenceDistance": 3.8,
+    "killDistance": 1.0,
+    "segmentLength": 0.55,
+    "radiusExponent": 2.4,
+    "growIter": 60,
+    "trunkHeight": 2.0,
+    "crownY": 5.4,
+    "crownRadius": 3.2,
+    "crownHeight": 2.8,
+    "crownShape": 0,
+    "tipRadius": 0.02,
+    "barkSides": 5,
+    "branching": 0,
+    "whorlTiers": 14,
+    "whorlBranches": 6,
+    "whorlSag": 0.35,
+    "minTwig": 2,
+    "smoothPasses": 2,
+    "trunkThick": 1.4,
+    "treeScale": 1.1
+  },
+  "look": {
+    "barkColor": "#8a5a3a",
+    "leafColor": "#3fa648",
+    "leafColor2": "#8fd04a",
+    "leafCards": 14,
+    "leafSize": 1.3,
+    "leafAspect": 1.0,
+    "leafSides": 6,
+    "leafLowest": 0.1,
+    "leafGlow": 0.45,
+    "leafHueJitter": 0.25,
+    "leafValueJitter": 0.15,
+    "leafAO": 0.5,
+    "leafRim": 0.6
+  },
+  "wind": {
+    "strength": 0.2
+  }
+}
