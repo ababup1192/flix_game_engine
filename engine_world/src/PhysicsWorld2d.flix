@@ -40,7 +40,7 @@ pub mod PhysicsWorld2d {
     /// 空の World。stepSeconds は 1 刻みの秒（App.withFixedStep と同じ値。App.addPhysics2d がこの値と合っているか確かめる）。
     /// 刻みを World が持つので、step は dt を受けない（可変の dt で物理を進められない）。
     pub def empty(s: Settings, stepSeconds: Float64): PhysicsWorld2d =
-        let step = if (stepSeconds > 0.0 and PhysicsWorld2d.Internal.Data.isFinite(stepSeconds)) stepSeconds
+        let step = if (stepSeconds > 0.0 and Physics.Internal.Keys.isFinite(stepSeconds)) stepSeconds
                    else Log.fellBackThen("PhysicsWorld2d", "empty", "1/60 秒", "刻みが 0 以下か NaN・無限大（${stepSeconds}）", 1.0 / 60.0);
         WorldOf.WorldOf({
             ids = Vector.empty(), types = Vector.empty(), colliders = Vector.empty(), shapes = Vector.empty(),
@@ -52,7 +52,7 @@ pub mod PhysicsWorld2d {
         })
 
     def validSettings(s: Settings): Settings =
-        let finite = PhysicsWorld2d.Internal.Data.isFinite;
+        let finite = Physics.Internal.Keys.isFinite;
         let ok = finite(s#gravity#x) and finite(s#gravity#y) and s#solverSubsteps >= 1 and s#solverSubsteps <= 64
                  and finite(s#sleepLinearThreshold) and finite(s#sleepAngularThreshold);
         if (ok) s else Log.fellBackThen("PhysicsWorld2d", "Settings", "PhysicsWorld2d.settings()", "重力が NaN・無限大か、solverSubsteps が 1〜64 の外", settings())
@@ -101,7 +101,7 @@ pub mod PhysicsWorld2d {
     /// 1 回で体の数ぶんの写しがかかる（不変の Vector）。数百個を毎フレーム足し引きせず、足すのは起動・面の切り替え・合わさった時に。
     pub def insert(id: EntityId, body: RigidBody2d.RigidBody2d, w: PhysicsWorld2d): PhysicsWorld2d =
         let d = data(w);
-        let base = PhysicsWorld2d.Internal.Data.indexOf(id, d#ids) |> Option.map(at -> dropBody(at, d)) |> Option.getWithDefault(d);
+        let base = Physics.Internal.Keys.indexOf(id, d#ids) |> Option.map(at -> dropBody(at, d)) |> Option.getWithDefault(d);
         let collider = RigidBody2d.colliderOf(body);
         let shape = Collider2d.shapeOf(collider);
         let (matIndex, warnMissing) = materialIndexOf(Collider2d.materialName(collider), base);
@@ -115,7 +115,7 @@ pub mod PhysicsWorld2d {
         let (p, v, av, d0) = cleanInput(body, warnMissing(base));
         let rot = RigidBody2d.rotationOf(body);
         let radius = PhysicsWorld2d.Internal.Shape.boundingRadius(shape);
-        let at = PhysicsWorld2d.Internal.Data.insertionPoint(id, d0#ids);
+        let at = Physics.Internal.Keys.insertionPoint(id, d0#ids);
         let isFixed = bodyType == RigidBody2d.BodyType.Fixed;
         let state = Vector#{p#x, p#y, Rot2.cos(rot), Rot2.sin(rot), if (isFixed) 0.0 else v#x, if (isFixed) 0.0 else v#y, if (isFixed) 0.0 else av, 0.0};
         let props = Vector#{radius, if (dynamic and mass > 0.0) 1.0 / mass else 0.0, if (dynamic and inertia > 0.0) 1.0 / inertia else 0.0};
@@ -131,7 +131,7 @@ pub mod PhysicsWorld2d {
 
     /// 位置・速さ・回る速さ（NaN・無限大は 0 にして 1 回言う）。
     def cleanInput(body: RigidBody2d.RigidBody2d, d: Data): (Vec2.Vec2, Vec2.Vec2, Float64, Data) =
-        let finite = PhysicsWorld2d.Internal.Data.isFinite;
+        let finite = Physics.Internal.Keys.isFinite;
         let p = RigidBody2d.positionOf(body);
         let v = RigidBody2d.linearVelocityOf(body);
         let av = RigidBody2d.angularVelocityOf(body);
@@ -155,13 +155,13 @@ pub mod PhysicsWorld2d {
     /// insert と同じく 1 回で体の数ぶんの写しがかかる。
     pub def remove(id: EntityId, w: PhysicsWorld2d): PhysicsWorld2d =
         let d = data(w);
-        match PhysicsWorld2d.Internal.Data.indexOf(id, d#ids) {
+        match Physics.Internal.Keys.indexOf(id, d#ids) {
             case None => w
             case Some(at) =>
                 let so = at * PhysicsWorld2d.Internal.Data.stateStride();
-                let involves = k -> PhysicsWorld2d.Internal.Data.pairA(k) == id or PhysicsWorld2d.Internal.Data.pairB(k) == id;
+                let involves = k -> Physics.Internal.Keys.pairA(k) == id or Physics.Internal.Keys.pairB(k) == id;
                 let collisions = d#touching |> Vector.filter(involves) |> Vector.toList
-                    |> List.map(k -> CollisionEvent2d.CollisionEvent2d.Stopped(PhysicsWorld2d.Internal.Data.pairA(k), PhysicsWorld2d.Internal.Data.pairB(k), true));
+                    |> List.map(k -> CollisionEvent2d.CollisionEvent2d.Stopped(Physics.Internal.Keys.pairA(k), Physics.Internal.Keys.pairB(k), true));
                 let sensors = d#sensing |> Vector.filter(involves) |> Vector.toList
                     |> List.map(k -> { let (s, o) = PhysicsWorld2d.Internal.Step.sensorFirst(d, k); SensorEvent2d.SensorEvent2d.Stopped(s, o, true) });
                 let (keys, features, normal, tangent) = d#warm;
@@ -226,7 +226,7 @@ pub mod PhysicsWorld2d {
     /// id の state の欄 k に f を当てる（居なければそのまま）。
     def updateState(id: EntityId, f: (Int32, Float64) -> Float64, w: PhysicsWorld2d): PhysicsWorld2d =
         let d = data(w);
-        match PhysicsWorld2d.Internal.Data.indexOf(id, d#ids) {
+        match Physics.Internal.Keys.indexOf(id, d#ids) {
             case None => w
             case Some(at) =>
                 let ss = PhysicsWorld2d.Internal.Data.stateStride();
@@ -240,7 +240,7 @@ pub mod PhysicsWorld2d {
 
     def typeOf(id: EntityId, w: PhysicsWorld2d): Option[RigidBody2d.BodyType] =
         let d = data(w);
-        PhysicsWorld2d.Internal.Data.indexOf(id, d#ids) |> Option.map(i -> Vector.get(i, d#types))
+        Physics.Internal.Keys.indexOf(id, d#ids) |> Option.map(i -> Vector.get(i, d#types))
 
     def rejectNonFinite(w: PhysicsWorld2d): PhysicsWorld2d = WorldOf.WorldOf(PhysicsWorld2d.Internal.Data.warnOnce(nonFiniteLine(), data(w)))
 
@@ -248,8 +248,8 @@ pub mod PhysicsWorld2d {
     /// 多くの体へ毎フレーム掛けるなら applyImpulses で 1 回にまとめる。
     pub def applyImpulse(id: EntityId, impulse: Vec2.Vec2, w: PhysicsWorld2d): PhysicsWorld2d =
         let d = data(w);
-        if (not PhysicsWorld2d.Internal.Data.isFinite(impulse#x) or not PhysicsWorld2d.Internal.Data.isFinite(impulse#y)) rejectNonFinite(w)
-        else match PhysicsWorld2d.Internal.Data.indexOf(id, d#ids) {
+        if (not Physics.Internal.Keys.isFinite(impulse#x) or not Physics.Internal.Keys.isFinite(impulse#y)) rejectNonFinite(w)
+        else match Physics.Internal.Keys.indexOf(id, d#ids) {
             case None => w
             case Some(at) =>
                 let invMass = Vector.get(at * PhysicsWorld2d.Internal.Data.propStride() + 1, d#props);
@@ -259,13 +259,13 @@ pub mod PhysicsWorld2d {
     /// 衝撃をまとめて掛ける（同じ id が 2 回あれば足す・居ない id は飛ばす・NaN の衝撃は捨てて 1 回言う）。体の数ぶんの写しは 1 回だけ。
     pub def applyImpulses(impulses: List[(EntityId, Vec2.Vec2)], w: PhysicsWorld2d): PhysicsWorld2d =
         let d = data(w);
-        let finite = PhysicsWorld2d.Internal.Data.isFinite;
+        let finite = Physics.Internal.Keys.isFinite;
         let (good, bad) = List.partition(p -> finite(snd(p)#x) and finite(snd(p)#y), impulses);
         let checked = if (List.isEmpty(bad)) d else PhysicsWorld2d.Internal.Data.warnOnce(nonFiniteLine(), d);
         let ps = PhysicsWorld2d.Internal.Data.propStride();
         let byIndex = good |> List.foldLeft((acc, p) -> {
             let (id, j) = p;
-            match PhysicsWorld2d.Internal.Data.indexOf(id, checked#ids) {
+            match Physics.Internal.Keys.indexOf(id, checked#ids) {
                 case None => acc
                 case Some(at) =>
                     let invMass = Vector.get(at * ps + 1, checked#props);
@@ -287,13 +287,13 @@ pub mod PhysicsWorld2d {
 
     /// 速さ（m/s）を置く（Fixed の体には効かない・起こす）。
     pub def setLinearVelocity(id: EntityId, v: Vec2.Vec2, w: PhysicsWorld2d): PhysicsWorld2d =
-        if (not PhysicsWorld2d.Internal.Data.isFinite(v#x) or not PhysicsWorld2d.Internal.Data.isFinite(v#y)) rejectNonFinite(w)
+        if (not Physics.Internal.Keys.isFinite(v#x) or not Physics.Internal.Keys.isFinite(v#y)) rejectNonFinite(w)
         else if (typeOf(id, w) == Some(RigidBody2d.BodyType.Fixed)) w
         else updateState(id, (k, x) -> if (k == 4) v#x else if (k == 5) v#y else if (k == 7) 0.0 else x, w)
 
     /// 回る速さ（rad/s）を置く（Fixed の体には効かない・起こす）。
     pub def setAngularVelocity(id: EntityId, av: Float64, w: PhysicsWorld2d): PhysicsWorld2d =
-        if (not PhysicsWorld2d.Internal.Data.isFinite(av)) rejectNonFinite(w)
+        if (not Physics.Internal.Keys.isFinite(av)) rejectNonFinite(w)
         else if (typeOf(id, w) == Some(RigidBody2d.BodyType.Fixed)) w
         else updateState(id, (k, x) -> if (k == 6) av else if (k == 7) 0.0 else x, w)
 
@@ -301,18 +301,18 @@ pub mod PhysicsWorld2d {
     /// 着いた刻みの後は止まる（毎刻み呼べば付いてくる）。ほかの種類の体には効かない。触れた眠りの体は起こす。
     /// 着いた後は linearVelocityOf が 0 を返す（動く床に乗せる計算は、前と今の目標の差 ÷ 刻みでゲームが出す）。
     pub def setKinematicTarget(id: EntityId, position: Vec2.Vec2, rotation: Rot2.Rot2, w: PhysicsWorld2d): PhysicsWorld2d =
-        if (not PhysicsWorld2d.Internal.Data.isFinite(position#x) or not PhysicsWorld2d.Internal.Data.isFinite(position#y)) rejectNonFinite(w)
+        if (not Physics.Internal.Keys.isFinite(position#x) or not Physics.Internal.Keys.isFinite(position#y)) rejectNonFinite(w)
         else if (typeOf(id, w) != Some(RigidBody2d.BodyType.Kinematic)) w
         else WorldOf.WorldOf({ targets = Map.insert(id, (position#x, position#y, Rot2.cos(rotation), Rot2.sin(rotation)), data(w)#targets) | data(w) })
 
     /// 瞬間移動（Rapier の set_position）。描く時の補間の前の姿勢も同じ所へそろえる（Godot の reset_physics_interpolation）。起こす。
     pub def setPosition(id: EntityId, position: Vec2.Vec2, rotation: Rot2.Rot2, w: PhysicsWorld2d): PhysicsWorld2d =
-        if (not PhysicsWorld2d.Internal.Data.isFinite(position#x) or not PhysicsWorld2d.Internal.Data.isFinite(position#y)) rejectNonFinite(w)
+        if (not Physics.Internal.Keys.isFinite(position#x) or not Physics.Internal.Keys.isFinite(position#y)) rejectNonFinite(w)
         else {
             let pose = k -> if (k == 0) position#x else if (k == 1) position#y else if (k == 2) Rot2.cos(rotation) else Rot2.sin(rotation);
             let moved = updateState(id, (k, x) -> if (k < 4) pose(k) else if (k == 7) 0.0 else x, w);
             let d = data(moved);
-            match PhysicsWorld2d.Internal.Data.indexOf(id, d#ids) {
+            match Physics.Internal.Keys.indexOf(id, d#ids) {
                 case None => moved
                 case Some(at) =>
                     let ps = PhysicsWorld2d.Internal.Data.prevStride();
@@ -327,9 +327,9 @@ pub mod PhysicsWorld2d {
 
     def stateAt(id: EntityId, k: Int32, w: PhysicsWorld2d): Option[Float64] =
         let d = data(w);
-        PhysicsWorld2d.Internal.Data.indexOf(id, d#ids) |> Option.map(i -> Vector.get(i * PhysicsWorld2d.Internal.Data.stateStride() + k, d#state))
+        Physics.Internal.Keys.indexOf(id, d#ids) |> Option.map(i -> Vector.get(i * PhysicsWorld2d.Internal.Data.stateStride() + k, d#state))
 
-    pub def contains(id: EntityId, w: PhysicsWorld2d): Bool = not Option.isEmpty(PhysicsWorld2d.Internal.Data.indexOf(id, data(w)#ids))
+    pub def contains(id: EntityId, w: PhysicsWorld2d): Bool = not Option.isEmpty(Physics.Internal.Keys.indexOf(id, data(w)#ids))
 
     pub def bodyCount(w: PhysicsWorld2d): Int32 = Vector.length(data(w)#ids)
 
@@ -347,11 +347,11 @@ pub mod PhysicsWorld2d {
 
     pub def isSleeping(id: EntityId, w: PhysicsWorld2d): Bool =
         let d = data(w);
-        PhysicsWorld2d.Internal.Data.indexOf(id, d#ids) |> Option.map(i -> Vector.get(i, d#asleep)) |> Option.getWithDefault(false)
+        Physics.Internal.Keys.indexOf(id, d#ids) |> Option.map(i -> Vector.get(i, d#asleep)) |> Option.getWithDefault(false)
 
     pub def colliderOf(id: EntityId, w: PhysicsWorld2d): Option[Collider2d.Collider2d] =
         let d = data(w);
-        PhysicsWorld2d.Internal.Data.indexOf(id, d#ids) |> Option.map(i -> Vector.get(i, d#colliders))
+        Physics.Internal.Keys.indexOf(id, d#ids) |> Option.map(i -> Vector.get(i, d#colliders))
 
     /// 起きている Dynamic の体の数。
     pub def awakeCount(w: PhysicsWorld2d): Int32 =
@@ -373,7 +373,7 @@ pub mod PhysicsWorld2d {
     pub def interpolatedPoseOf(id: EntityId, alpha: Float64, w: PhysicsWorld2d): Option[Pose2d] =
         let d = data(w);
         let t = Num.clamp01(alpha);
-        PhysicsWorld2d.Internal.Data.indexOf(id, d#ids) |> Option.map(i -> {
+        Physics.Internal.Keys.indexOf(id, d#ids) |> Option.map(i -> {
             let st = k -> Vector.get(i * PhysicsWorld2d.Internal.Data.stateStride() + k, d#state);
             let pv = k -> Vector.get(i * PhysicsWorld2d.Internal.Data.prevStride() + k, d#prev);
             { position = { x = pv(0) + (st(0) - pv(0)) * t, y = pv(1) + (st(1) - pv(1)) * t },
@@ -387,7 +387,7 @@ pub mod PhysicsWorld2d {
     pub def castRay(origin: Vec2.Vec2, direction: Vec2.Vec2, maxDistance: Float64, mask: Int32, w: PhysicsWorld2d): Option[RayHit2d] =
         let d = data(w);
         let len = PortableMath.sqrt(direction#x * direction#x + direction#y * direction#y);
-        let finite = PhysicsWorld2d.Internal.Data.isFinite;
+        let finite = Physics.Internal.Keys.isFinite;
         if (not (len > 0.0) or not finite(len) or not finite(origin#x) or not finite(origin#y) or not (maxDistance >= 0.0) or not finite(maxDistance)) None
         else {
             let ray = (origin#x, origin#y, direction#x / len, direction#y / len);

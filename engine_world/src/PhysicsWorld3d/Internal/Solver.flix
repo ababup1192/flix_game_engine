@@ -1,13 +1,13 @@
-// PhysicsSpike3d.Internal.Solver — 6 自由度の接触の解き手（Box2D 3 の soft step）。region の配列を書き換えて回す。
+// PhysicsWorld3d.Internal.Solver — 6 自由度の接触の解き手（Box2D 3 の soft step）。region の配列を書き換えて回す。
+// 重力は substep ごとに足す半陰的オイラー（落差は g·h²·N(N+1)/2・連続の ½·g·t² ではない）。
 // 刻みを substep に割り、毎回「重力 → warm start → ばねで柔らかくした接触を 1 回 → 位置を進める → relax」。最後に跳ね返りを 1 回。
 // 体の欄（stride 36）: 0-2 位置 / 3-6 向き(x y z w) / 7-9 線速度 / 10-12 角速度 / 13 逆質量 / 14-19 世界の逆慣性(xx xy xz yy yz zz) /
 //   20-22 局所の逆慣性 / 24-26 刻みの頭の位置 / 27-30 刻みの頭の向き / 31 静かな時間 / 32-35 刻みの頭からの回転(x y z w)。
 // 点の欄（stride 32）: 0-2 法線 / 3-5 接線 1 / 6-8 接線 2 / 9-11 腕 a / 12-14 腕 b / 15-17 法線・接線 1・接線 2 の重さ / 18 刻みの頭の離れ(調整済み) /
 //   19 摩擦 / 20 跳ね返り / 21-23 法線・接線 1・接線 2 の衝撃の貯め / 24 近づく速さ / 25 法線の衝撃の最大 / 26-31 作業用。
 // 決まり: 足し引き掛け割りと平方根だけ・点を解く順は回ごとに前から・後ろから入れ替える。ゲームからは呼ばない。
-pub mod PhysicsSpike3d.Internal.Solver {
-    use PhysicsSpike3d.Internal.Data.Warm
-    use fge::PortableMath
+pub mod PhysicsWorld3d.Internal.Solver {
+    use PhysicsWorld3d.Internal.Data.Warm
     import java.util.Arrays
 
     def bStride(): Int32 = 36
@@ -59,7 +59,7 @@ pub mod PhysicsSpike3d.Internal.Solver {
 
     /// 1 刻み解く。返すのは点ごとの (法線の衝撃, 接線の衝撃の世界のベクトル 3) の貯め（stride 4）。
     pub def solveStep(rc: Region[r], sv: Solve[r], pts: Points, warm: Warm,
-                      step: { dt = Float64, gy = Float64, substeps = Int32, friction = Float64, restitution = Float64 }): Array[Float64, r] \ r =
+                      step: { dt = Float64, gx = Float64, gy = Float64, gz = Float64, substeps = Int32, friction = Float64, restitution = Float64 }): Array[Float64, r] \ r =
         let bs = sv#bs;
         let pab = sv#pab;
         let (_, _, ptK) = pts;
@@ -67,7 +67,7 @@ pub mod PhysicsSpike3d.Internal.Solver {
         let h = step#dt / Int32.toFloat64(step#substeps);
         let ps = Array.repeat(rc, m * sStride(), 0.0);
         prepareAll(bs, ps, pab, warm, pts, step#friction, step#restitution, 0, m);
-        substepLoop(sv, ps, m, { gy = step#gy * h, soft = softOf(h) }, step#substeps);
+        substepLoop(sv, ps, m, { gx = step#gx * h, gy = step#gy * h, gz = step#gz * h, soft = softOf(h) }, step#substeps);
         restitutionAll(bs, ps, pab, 0, m);
         let out = Array.repeat(rc, m * 4, 0.0);
         copyImpulses(ps, out, 0, m);
@@ -125,7 +125,7 @@ pub mod PhysicsSpike3d.Internal.Solver {
             let (mKeys, mSpans, ptI, sorted) = src;
             let first = Vector.get(i * 2, mSpans);
             let n = Vector.get(i * 2 + 1, mSpans);
-            let at = PhysicsSpike3d.Internal.Data.searchKey(Vector.get(i, mKeys), sorted, 0, count - 1);
+            let at = Physics.Internal.Keys.searchKey(Vector.get(i, mKeys), sorted, 0, count - 1);
             copySlots(ptI, dst, impulses, first, at, 0, Int32.min(n, 4));
             fillWarm(src, dst, impulses, i + 1, count)
         }
@@ -194,7 +194,7 @@ pub mod PhysicsSpike3d.Internal.Solver {
         // WhyNot: 点ごとに二分探索しない — 同じ組の点は続けて並ぶので、組の控えの位置は前の点から引き継ぐ（作業の欄 30 を借りる）。
         let key = Vector.get(k, ptK);
         let at = if (k > 0 and Vector.get(k - 1, ptK) == key) Float64.tryToInt32(Array.get((k - 1) * sStride() + 30, ps)) |> Option.getWithDefault(-1)
-                 else PhysicsSpike3d.Internal.Data.searchKey(key, warmKeys, 0, Vector.length(warmKeys) - 1);
+                 else Physics.Internal.Keys.searchKey(key, warmKeys, 0, Vector.length(warmKeys) - 1);
         Array.put(Int32.toFloat64(at), o + 30, ps);
         let slot = warmSlot(at, feature, warmFeatures);
         if (slot < 0) {
@@ -253,13 +253,13 @@ pub mod PhysicsSpike3d.Internal.Solver {
         let vz = Array.get(ob + 9, bs) + wbx * rby - wby * rbx - Array.get(oa + 9, bs) - (wax * ray - way * rax);
         vx * dx + vy * dy + vz * dz
 
-    type alias Substep = { gy = Float64, soft = Soft }
+    type alias Substep = { gx = Float64, gy = Float64, gz = Float64, soft = Soft }
 
     def substepLoop(sv: Solve[r], ps: Array[Float64, r], m: Int32, sub: Substep, left: Int32): Unit \ r =
         if (left <= 0) ()
         else {
             let soft = sub#soft;
-            gravityFrom(sv#bs, sv#dyn, sub#gy, 0, sv#n);
+            gravityFrom(sv#bs, sv#dyn, sub, 0, sv#n);
             warmAll(sv#bs, ps, sv#pab, 0, m);
             softRounds(sv#bs, ps, sv#pab, soft, true, m, Int32.modulo(left, 2));
             let (_, _, _, _, h) = soft;
@@ -268,11 +268,17 @@ pub mod PhysicsSpike3d.Internal.Solver {
             substepLoop(sv, ps, m, sub, left - 1)
         }
 
-    def gravityFrom(bs: Array[Float64, r], dyn: Array[Bool, r], gy: Float64, i: Int32, n: Int32): Unit \ r =
+    // WhyNot: 0 の成分を足さない — 速さの 0.0 に 0.0 を足すと -0.0 が +0.0 に変わり、指紋が重力の向きだけで分かれる。
+    def gravityFrom(bs: Array[Float64, r], dyn: Array[Bool, r], g: Substep, i: Int32, n: Int32): Unit \ r =
         if (i >= n) ()
         else {
-            if (Array.get(i, dyn)) Array.put(Array.get(i * bStride() + 8, bs) + gy, i * bStride() + 8, bs) else ();
-            gravityFrom(bs, dyn, gy, i + 1, n)
+            if (Array.get(i, dyn)) {
+                let o = i * bStride();
+                if (g#gx != 0.0) Array.put(Array.get(o + 7, bs) + g#gx, o + 7, bs) else ();
+                if (g#gy != 0.0) Array.put(Array.get(o + 8, bs) + g#gy, o + 8, bs) else ();
+                if (g#gz != 0.0) Array.put(Array.get(o + 9, bs) + g#gz, o + 9, bs) else ()
+            } else ();
+            gravityFrom(bs, dyn, g, i + 1, n)
         }
 
     def integrateFrom(bs: Array[Float64, r], dyn: Array[Bool, r], dt: Float64, i: Int32, n: Int32): Unit \ r =
@@ -282,6 +288,7 @@ pub mod PhysicsSpike3d.Internal.Solver {
             integrateFrom(bs, dyn, dt, i + 1, n)
         }
 
+    // WhyNot: ジャイロの項（ω × Iω）を入れない — 箱の山では効かず、入れると陰的に解く要がある（Bullet の既定も入れない）。
     /// 位置と向きを進める。向きは q + ½·dt·(ω·q) を足して長さ 1 へ戻す（三角関数なし）。
     def integrateOne(bs: Array[Float64, r], dt: Float64, o: Int32): Unit \ r =
         Array.put(Array.get(o, bs) + Array.get(o + 7, bs) * dt, o, bs);

@@ -187,7 +187,7 @@ pub mod PhysicsWorld2d.Internal.Step {
         let o = i * bStride();
         let sum = Array.get(o, bs) + Array.get(o + 1, bs) + Array.get(o + 2, bs) + Array.get(o + 3, bs)
                   + Array.get(o + 4, bs) + Array.get(o + 5, bs) + Array.get(o + 6, bs);
-        PhysicsWorld2d.Internal.Data.isFinite(sum)
+        Physics.Internal.Keys.isFinite(sum)
 
     /// 両方とも止まっていて当たりを見なかった組（眠った島）の warm start の衝撃を、前の控えから持ち越す（起こした刻みに 0 から解き直して山が跳ねないように）。
     def keepRestingWarm(rc: Region[r], fresh: PhysicsWorld2d.Internal.Data.Warm, old: PhysicsWorld2d.Internal.Data.Warm,
@@ -431,7 +431,7 @@ pub mod PhysicsWorld2d.Internal.Step {
         let bits = bitsOf(st);
         let (_, _, _, _, _, _, _, sensed, keptSensed) = foundOf(st);
         let movable = has(bits, other, bitDyn()) or has(bits, other, bitKin());
-        let key = PhysicsWorld2d.Internal.Data.pairKey(Vector.get(a, idsOf(st)), Vector.get(b, idsOf(st)));
+        let key = Physics.Internal.Keys.pairKey(Vector.get(a, idsOf(st)), Vector.get(b, idsOf(st)));
         if (not movable) ()
         else if (not isActive(bits, a) and not isActive(bits, b)) MutList.push(key, keptSensed)
         else {
@@ -463,7 +463,7 @@ pub mod PhysicsWorld2d.Internal.Step {
         let db = has(bits, b, bitDyn());
         if (not da and not db) ()
         else {
-            let key = PhysicsWorld2d.Internal.Data.pairKey(Vector.get(a, idsOf(st)), Vector.get(b, idsOf(st)));
+            let key = Physics.Internal.Keys.pairKey(Vector.get(a, idsOf(st)), Vector.get(b, idsOf(st)));
             if (not isActive(bits, a) and not isActive(bits, b)) {
                 if (da and db) union(parentOf(st), a, b) else ();
                 let (_, _, _, _, _, _, kept, _, _) = foundOf(st);
@@ -594,7 +594,7 @@ pub mod PhysicsWorld2d.Internal.Step {
                      kept: Vector[Int64]): (Vector[Int64], List[CollisionEvent2d.CollisionEvent2d]) \ r =
         let sepAt = Array.repeat(rc, Vector.length(active), 0.0);
         let (sepKeys, sepValues) = seps;
-        Vector.forEachWithIndex((k, key) -> Array.put(Vector.get(k, sepValues), PhysicsWorld2d.Internal.Data.searchKey(key, active, 0, Vector.length(active) - 1), sepAt), sepKeys);
+        Vector.forEachWithIndex((k, key) -> Array.put(Vector.get(k, sepValues), Physics.Internal.Keys.searchKey(key, active, 0, Vector.length(active) - 1), sepAt), sepKeys);
         let now = MutList.empty(rc);
         let events = MutList.empty(rc);
         mergeTouching((prev, active, sepAt, kept), (now, events), 0, 0);
@@ -614,23 +614,23 @@ pub mod PhysicsWorld2d.Internal.Step {
             let ka = if (j < na) Vector.get(j, active) else Int64.maxValue();
             if (i < np and (j >= na or kp < ka)) {
                 if (isKept(kp, kept)) MutList.push(kp, now)
-                else MutList.push(CollisionEvent2d.CollisionEvent2d.Stopped(PhysicsWorld2d.Internal.Data.pairA(kp), PhysicsWorld2d.Internal.Data.pairB(kp), false), events);
+                else MutList.push(CollisionEvent2d.CollisionEvent2d.Stopped(Physics.Internal.Keys.pairA(kp), Physics.Internal.Keys.pairB(kp), false), events);
                 mergeTouching(src, out, i + 1, j)
             } else if (i < np and kp == ka) {
                 if (isKept(kp, kept) or Array.get(j, sepAt) <= stopDistance()) MutList.push(kp, now)
-                else MutList.push(CollisionEvent2d.CollisionEvent2d.Stopped(PhysicsWorld2d.Internal.Data.pairA(kp), PhysicsWorld2d.Internal.Data.pairB(kp), false), events);
+                else MutList.push(CollisionEvent2d.CollisionEvent2d.Stopped(Physics.Internal.Keys.pairA(kp), Physics.Internal.Keys.pairB(kp), false), events);
                 mergeTouching(src, out, i + 1, j + 1)
             } else {
                 if (Array.get(j, sepAt) <= startDistance()) {
                     MutList.push(ka, now);
-                    MutList.push(CollisionEvent2d.CollisionEvent2d.Started(PhysicsWorld2d.Internal.Data.pairA(ka), PhysicsWorld2d.Internal.Data.pairB(ka)), events)
+                    MutList.push(CollisionEvent2d.CollisionEvent2d.Started(Physics.Internal.Keys.pairA(ka), Physics.Internal.Keys.pairB(ka)), events)
                 } else ();
                 mergeTouching(src, out, i, j + 1)
             }
         }
 
     def isKept(key: Int64, kept: Vector[Int64]): Bool =
-        PhysicsWorld2d.Internal.Data.searchKey(key, kept, 0, Vector.length(kept) - 1) >= 0
+        Physics.Internal.Keys.searchKey(key, kept, 0, Vector.length(kept) - 1) >= 0
 
     /// sensor の組: 今重なっている組 = 重なった組 ∪（前に重なっていて、眠っているので見なかった組）。
     def diffSensing(rc: Region[r], d: Data, sensed: Vector[Int64], keptSensed: Vector[Int64]): (Vector[Int64], List[SensorEvent2d.SensorEvent2d]) \ r =
@@ -645,9 +645,9 @@ pub mod PhysicsWorld2d.Internal.Step {
 
     /// 組の鍵を (sensor の id, もう片方の id) にする。
     pub def sensorFirst(d: Data, key: Int64): (Int32, Int32) =
-        let a = PhysicsWorld2d.Internal.Data.pairA(key);
-        let b = PhysicsWorld2d.Internal.Data.pairB(key);
-        let aIsSensor = PhysicsWorld2d.Internal.Data.indexOf(a, d#ids)
+        let a = Physics.Internal.Keys.pairA(key);
+        let b = Physics.Internal.Keys.pairB(key);
+        let aIsSensor = Physics.Internal.Keys.indexOf(a, d#ids)
             |> Option.map(i -> Collider2d.isSensor(Vector.get(i, d#colliders))) |> Option.getWithDefault(false);
         if (aIsSensor) (a, b) else (b, a)
 }

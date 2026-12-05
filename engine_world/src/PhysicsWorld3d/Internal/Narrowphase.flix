@@ -1,10 +1,9 @@
-// PhysicsSpike3d.Internal.Narrowphase — 箱どうしの接触（分離軸 15 本 + 面の切り取り）。割り当てなしで Scratch の配列だけを書き換える。
+// PhysicsWorld3d.Internal.Narrowphase — 箱どうし（分離軸 15 本 + 面の切り取り）・球どうし・球と箱の接触。割り当てなしで Scratch の配列だけを書き換える。
 // 面 対 面は基準の面へ相手の面を切り取って最大 4 点、辺 対 辺は 1 点。法線は a から b へ向く。
 // Scratch の Float64 の並び: 0-8 a の軸 / 9-17 b の軸 / 18-26 C / 27-35 |C| / 36-38 tA / 39-41 tB / 42-44 t / 45-47 pa / 48-50 pb /
 //   51-53 ea / 54-56 eb / 57-59 法線 / 60-74 15 本の離れ / 80-115 多角形 0 / 116-151 多角形 1 / 160-191 候補 8 点 / 200-215 結果 4 点 /
 //   216-219 切り取る面 (方向 3・限界)。Int32 の並び: 0 点の数 / 1-4 結果の特徴 / 8-19 多角形 0 の印 / 20-31 多角形 1 の印 / 32-39 候補の特徴 / 40 候補の数。
-pub mod PhysicsSpike3d.Internal.Narrowphase {
-    use fge::PortableMath
+pub mod PhysicsWorld3d.Internal.Narrowphase {
 
     pub type alias Scratch[r: Region] = (Array[Float64, r], Array[Int32, r])
 
@@ -371,5 +370,104 @@ pub mod PhysicsSpike3d.Internal.Narrowphase {
             let cz = abx * apy - aby * apx;
             let v = sgn * (cx * Array.get(57, f) + cy * Array.get(58, f) + cz * Array.get(59, f));
             if (v > bestV) areaPick(f, n, a, b, sgn, skip, i + 1, i, v) else areaPick(f, n, a, b, sgn, skip, i + 1, best, bestV)
+        }
+
+    // ---- 球 ----
+
+    /// 点 1 つの接触を Scratch へ書く（法線は a から b へ・sep は離れで負なら食い込み）。
+    def writeOne(f: Array[Float64, r], ints: Array[Int32, r], n: (Float64, Float64, Float64), p: (Float64, Float64, Float64), sep: Float64, feature: Int32): Unit \ r =
+        let (nx, ny, nz) = n;
+        let (px, py, pz) = p;
+        Array.put(nx, 57, f); Array.put(ny, 58, f); Array.put(nz, 59, f);
+        Array.put(px, 200, f); Array.put(py, 201, f); Array.put(pz, 202, f); Array.put(sep, 203, f);
+        Array.put(feature, 1, ints);
+        Array.put(1, 0, ints)
+
+    /// 体 a・b がどちらも球（he の 3 つ組の先頭が半径）の接触。
+    pub def collideSpheres(sc: Scratch[r], he: Array[Float64, r], bs: Array[Float64, r], bStride: Int32, a: Int32, b: Int32): Unit \ r =
+        let (f, ints) = sc;
+        Array.put(0, 0, ints);
+        let ra = Array.get(a * 3, he);
+        let rb = Array.get(b * 3, he);
+        let pax = Array.get(a * bStride, bs);
+        let pay = Array.get(a * bStride + 1, bs);
+        let paz = Array.get(a * bStride + 2, bs);
+        let dx = Array.get(b * bStride, bs) - pax;
+        let dy = Array.get(b * bStride + 1, bs) - pay;
+        let dz = Array.get(b * bStride + 2, bs) - paz;
+        let dist = PortableMath.sqrt(dx * dx + dy * dy + dz * dz);
+        let sep = dist - ra - rb;
+        if (sep > margin()) ()
+        else {
+            // WhyNot: 中心が重なった時の法線を乱数や前の刻みから決めない — 上向き固定が入力だけで決まる。
+            let flat = dist < 1.0e-9;
+            let nx = if (flat) 0.0 else dx / dist;
+            let ny = if (flat) 1.0 else dy / dist;
+            let nz = if (flat) 0.0 else dz / dist;
+            let px = 0.5 * ((pax + nx * ra) + (pax + dx - nx * rb));
+            let py = 0.5 * ((pay + ny * ra) + (pay + dy - ny * rb));
+            let pz = 0.5 * ((paz + nz * ra) + (paz + dz - nz * rb));
+            writeOne(f, ints, (nx, ny, nz), (px, py, pz), sep, 400000)
+        }
+
+    /// 体 s が球・体 x が箱の接触。sphereIsA = 球が a（法線は a から b なので、球が a なら箱の外向きの逆）。
+    pub def collideSphereBox(sc: Scratch[r], rot: Array[Float64, r], he: Array[Float64, r], bs: Array[Float64, r], bStride: Int32,
+                             s: Int32, x: Int32, sphereIsA: Bool): Unit \ r =
+        let (f, ints) = sc;
+        Array.put(0, 0, ints);
+        let radius = Array.get(s * 3, he);
+        let cx = Array.get(s * bStride, bs);
+        let cy = Array.get(s * bStride + 1, bs);
+        let cz = Array.get(s * bStride + 2, bs);
+        let dx = cx - Array.get(x * bStride, bs);
+        let dy = cy - Array.get(x * bStride + 1, bs);
+        let dz = cz - Array.get(x * bStride + 2, bs);
+        let o = x * 9;
+        let l0 = dx * Array.get(o, rot) + dy * Array.get(o + 1, rot) + dz * Array.get(o + 2, rot);
+        let l1 = dx * Array.get(o + 3, rot) + dy * Array.get(o + 4, rot) + dz * Array.get(o + 5, rot);
+        let l2 = dx * Array.get(o + 6, rot) + dy * Array.get(o + 7, rot) + dz * Array.get(o + 8, rot);
+        let e0 = Array.get(x * 3, he);
+        let e1 = Array.get(x * 3 + 1, he);
+        let e2 = Array.get(x * 3 + 2, he);
+        let q0 = Float64.max(-e0, Float64.min(e0, l0));
+        let q1 = Float64.max(-e1, Float64.min(e1, l1));
+        let q2 = Float64.max(-e2, Float64.min(e2, l2));
+        let inside = Float64.abs(l0) <= e0 and Float64.abs(l1) <= e1 and Float64.abs(l2) <= e2;
+        let flip = if (sphereIsA) -1.0 else 1.0;
+        if (not inside) {
+            // 箱の上で球の中心に一番近い点 P（箱の局所で押さえた点）から中心へ向かう向きが、箱の外向きの法線。
+            let px = Array.get(x * bStride, bs) + q0 * Array.get(o, rot) + q1 * Array.get(o + 3, rot) + q2 * Array.get(o + 6, rot);
+            let py = Array.get(x * bStride + 1, bs) + q0 * Array.get(o + 1, rot) + q1 * Array.get(o + 4, rot) + q2 * Array.get(o + 7, rot);
+            let pz = Array.get(x * bStride + 2, bs) + q0 * Array.get(o + 2, rot) + q1 * Array.get(o + 5, rot) + q2 * Array.get(o + 8, rot);
+            let vx = cx - px;
+            let vy = cy - py;
+            let vz = cz - pz;
+            let dist = PortableMath.sqrt(vx * vx + vy * vy + vz * vz);
+            let sep = dist - radius;
+            if (sep > margin()) ()
+            else {
+                let nx = vx / dist;
+                let ny = vy / dist;
+                let nz = vz / dist;
+                let mx = 0.5 * (px + (cx - nx * radius));
+                let my = 0.5 * (py + (cy - ny * radius));
+                let mz = 0.5 * (pz + (cz - nz * radius));
+                writeOne(f, ints, (flip * nx, flip * ny, flip * nz), (mx, my, mz), sep, 410000)
+            }
+        } else {
+            // 中心が箱の中: 一番浅く出られる面（同じ深さなら軸の小さい方）から外へ押す。
+            let p0 = e0 - Float64.abs(l0);
+            let p1 = e1 - Float64.abs(l1);
+            let p2 = e2 - Float64.abs(l2);
+            let k = if (p1 < p0 and p1 <= p2) 1 else if (p2 < p0 and p2 < p1) 2 else 0;
+            let depth = if (k == 0) p0 else if (k == 1) p1 else p2;
+            let lk = if (k == 0) l0 else if (k == 1) l1 else l2;
+            let sg = if (lk >= 0.0) 1.0 else -1.0;
+            let nx = sg * Array.get(o + k * 3, rot);
+            let ny = sg * Array.get(o + k * 3 + 1, rot);
+            let nz = sg * Array.get(o + k * 3 + 2, rot);
+            let sep = -depth - radius;
+            let h = 0.5 * (depth - radius);
+            writeOne(f, ints, (flip * nx, flip * ny, flip * nz), (cx + nx * h, cy + ny * h, cz + nz * h), sep, 410001 + k)
         }
 }

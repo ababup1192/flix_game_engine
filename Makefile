@@ -644,6 +644,8 @@ BENCH_WEB_WAIT   ?= $(or $(BENCH_WEB_WAIT_$(BENCH)),600)
 BENCH_WEB_EXPORT_FLAGS_webgpu_check := --no-browser-check
 # WhyNot: physics2d の書き出しで ⑨ を流さない — この頁はコマを回さず場面を続けて流して結果を出すだけで、流している間は頁の主のスレッドが空かない。
 BENCH_WEB_EXPORT_FLAGS_physics2d := --no-browser-check
+# WhyNot: physics3d の書き出しで ⑨ を流さない — physics2d と同じ理由（場面を続けて流す間、頁の主のスレッドが空かない）。
+BENCH_WEB_EXPORT_FLAGS_physics3d := --no-browser-check
 .PHONY: bench-web-export bench-web
 bench-web-export: ### BENCH=<名前> | ベンチをブラウザ版へ書き出し、結果を出す script を差し込む（build/bench-web/<名前>）
 	@if [ ! -d "bench/$(BENCH)/web" ]; then echo "usage: make bench-web-export BENCH=<sprite_stress|crowd2d|scene3d|webgpu_check|physics2d>"; exit 2; fi

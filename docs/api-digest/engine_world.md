@@ -1,4 +1,4 @@
-<!-- engine v0.126.0 / 生成: 2026-12-04 -->
+<!-- engine v0.126.0 / 生成: 2026-12-05 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -246,6 +246,8 @@
   `pub def withFixedStep(dtSeconds: Float64, app: App[w, ef]): App[w, ef]`
 - World の欄の PhysicsWorld2d を、clockOf の遊びの時計で貯めた固定刻みで系の後に 0〜5 回 step し、刻みごとの出来事を onEvents へ渡す（withFixedStep の後に呼ぶ・ポーズで止まる・docs/physics.md）。
   `pub def addPhysics2d(spec: App.Internal.Physics.Spec2d[w, c], app: App[w, ef]): App[w, ef]`
+- World の欄の PhysicsWorld3d を、clockOf の遊びの時計で貯めた固定刻みで系の後に 0〜5 回 step する（addPhysics2d の 3D 版・出来事の口は無い）。
+  `pub def addPhysics3d(spec: App.Internal.Physics.Spec3d[w, c], app: App[w, ef]): App[w, ef]`
 - 実機のループで、次のコマの World を別のスレッドで進めながら、1 つ前の World を描いて画面へ出す（Bevy の pipelined rendering と同じ考え）。
   `pub def withPipelinedRendering(app: App[w, {}]): App[w, {}]`
 - World の欄にある遊びの時計（Clock.Clock[c]）を、App が毎フレーム 1 回だけ進めるよう宣言する。
@@ -973,6 +975,14 @@
 - `pub def massOverride(c: Collider2d): Option[Float64]`
 - 形（PhysicsWorld2d の中身が使う）。
   `pub def shapeOf(c: Collider2d): Shape`
+
+## Collider3d — `engine_world/src/Collider3d.flix`
+- 当たりの形。作るのは box・sphere。
+  `pub type alias Collider3d = PhysicsWorld3d.Internal.Shape.Shape`
+- 箱（中心から各軸の面までの長さ・m。体の向きに沿う）。
+  `pub def box(halfX: Float64, halfY: Float64, halfZ: Float64): Collider3d`
+- 球（半径・m）。
+  `pub def sphere(radius: Float64): Collider3d`
 
 ## Collision — `engine_world/src/Collision.flix`
 - 衝突の形（engine の CollisionShape2D を再利用）＋ layer/mask（engine と同じ意味論）。
@@ -2096,6 +2106,30 @@
 - 各体の id・位置・向き・速さ・眠りの時計・眠りと、触れている組・warm start の控えを、Float64 のビットのまま id の順に流した 64 bit の指紋（StateHash）。
   `pub def stateHash(w: PhysicsWorld2d): Int64`
 
+## PhysicsWorld3d — `engine_world/src/PhysicsWorld3d.flix`
+- 物理の World。作るのは empty、変えるのは insert・remove・step（どれも新しい World を返す）。
+  `pub type alias PhysicsWorld3d = PhysicsWorld3d.Internal.Data.WorldOf`
+- gravity = 重力（m/s²）・solverSubsteps = 1 刻みを割る回数（soft step）・sleepLinearThreshold・sleepAngularThreshold = 眠りのしきい（m/s・rad/s）・
+  `pub type alias Settings = PhysicsWorld3d.Internal.Data.Settings`
+- 読む口が返す体 1 つ（bodies）。向きは長さ 1 の四元数・角速度は rad/s（世界の軸）。
+  `pub type alias BodyState = { id = EntityId, bodyType = RigidBody3d.BodyType, position = Vec3.Vec3, rotation = Quat.Quat, linearVelocity = Vec3.Vec3, angularVelocity = Vec3.Vec3, isSleeping = Bool }`
+- 既定の設定: 重力 (0, -9.8, 0)・substep 4 回・眠りのしきい 0.08 m/s・0.1 rad/s・摩擦 0.6・跳ね返り 0。
+  `pub def settings(): Settings`
+- 空の World。stepSeconds は 1 刻みの秒（App.withFixedStep と同じ値。App.addPhysics3d がこの値と合っているか確かめる）。
+  `pub def empty(s: Settings, stepSeconds: Float64): PhysicsWorld3d`
+- 体を足す。重さは形の体積 × 密度 1。触れて眠っている島は起こす。同じ id がもう居れば置き換える。
+  `pub def insert(id: EntityId, body: RigidBody3d.RigidBody3d, w: PhysicsWorld3d): PhysicsWorld3d`
+- 体を消す（居なければそのまま）。触れていた眠った島は起こす。
+  `pub def remove(id: EntityId, w: PhysicsWorld3d): PhysicsWorld3d`
+- 1 刻み進める（刻みは empty で決めた秒）。ゲームは呼ばない — App.addPhysics3d が遊びの時計で貯めた固定刻みで呼ぶ（lint-forbid の physics-step-direct）。
+  `pub def step(w: PhysicsWorld3d): PhysicsWorld3d`
+- 全部の体の今の状態（id の順）。Fixed の体も返す。id の集合は消えることがある（NaN の体は消す）ので、毎コマ id で引き直す。
+  `pub def bodies(w: PhysicsWorld3d): Vector[BodyState]`
+- 描く用の姿勢: 前の刻みと今の刻みの間（alpha = 0〜1・ViewCtx#physicsAlpha）。位置は線形・向きは nlerp（短い側の弧）。居なければ None。
+  `pub def interpolatedPoseOf(id: EntityId, alpha: Float64, w: PhysicsWorld3d): Option[(Vec3.Vec3, Quat.Quat)]`
+- 各体の id・位置・向き・速さ・眠りと、warm start の控えを、Float64 のビットのまま id の順に流した 64 bit の指紋（StateHash）。
+  `pub def stateHash(w: PhysicsWorld3d): Int64`
+
 ## PostStack — `engine_world/src/PostStack.flix`
 - ブルーム（明るい所をにじませて足す）。threshold = にじみ始める明るさ（1 を超える所が光る所）・smoothness = threshold から
   `pub type alias Bloom = { threshold = Float64, smoothness = Float64, size = Float64, strength = Float64, source = BloomSource }`
@@ -2707,6 +2741,17 @@
 - `pub def linearVelocityOf(b: RigidBody2d): Vec2.Vec2`
 - `pub def angularVelocityOf(b: RigidBody2d): Float64`
 - `pub def colliderOf(b: RigidBody2d): Collider2d.Collider2d`
+
+## RigidBody3d — `engine_world/src/RigidBody3d.flix`
+- Dynamic = 重力と押し合いで動く・Fixed = 動かない（床・壁・障害物）。
+  `pub enum BodyType with Eq, ToString { case Dynamic case Fixed }`
+- 体の作り。作るのは dynamic・fixed、向きを差し替えるのは withRotation。中身は読めない（World の bodies から読む）。
+  `pub type alias RigidBody3d = PhysicsWorld3d.Internal.Data.BodyOf`
+- 重力と押し合いで動く体（位置は m・重心の位置）。
+  `pub def dynamic(position: Vec3.Vec3, collider: Collider3d.Collider3d): RigidBody3d`
+- 動かない体（床・壁）。
+  `pub def fixed(position: Vec3.Vec3, collider: Collider3d.Collider3d): RigidBody3d`
+- `pub def withRotation(rotation: Quat.Quat, b: RigidBody3d): RigidBody3d`
 
 ## SaveFormat — `engine_world/src/SaveFormat.flix`
 - 版 `fromVersion` の中身を版 `fromVersion + 1` の形へ書き換える。

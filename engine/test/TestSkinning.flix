@@ -94,6 +94,31 @@ def testQuatSlerpTakesShortArcWhenDotIsNegative(): Unit \ Assert =
 def testQuatToMat4MatchesRotateY(): Unit \ Assert =
     Assert.assertTrue(matNear(Quat.toMat4(quarterTurnY()), Mat4.rotateY(Num.pi() / 2.0)))
 
+/// +Y まわりの fromAxisAngle の行列は Mat4.rotateY と同じ。
+@Test
+def testQuatFromAxisAngleMatchesRotateY(): Unit \ Assert =
+    Assert.assertTrue(matNear(Quat.toMat4(Quat.fromAxisAngle(Vec3.v3(0.0, 1.0, 0.0), 0.7)), Mat4.rotateY(0.7)))
+
+/// 軸が 0 ベクトルなら回さない。
+@Test
+def testQuatFromAxisAngleZeroAxisIsIdentity(): Unit \ Assert =
+    Assert.assertTrue(quatNear(Quat.identity(), Quat.fromAxisAngle(Vec3.v3(0.0, 0.0, 0.0), 1.0)))
+
+/// 角 a の fromAxisAngle(+Y) の w は PortableMath.cos(a/2) とビットで同じ（Num.cos ではない）。
+@Test
+def testQuatFromAxisAngleWUsesPortableCos(): Unit \ Assert =
+    Assert.assertTrue(List.forAll(a -> Quat.fromAxisAngle(Vec3.v3(0.0, 1.0, 0.0), a)#w == PortableMath.cos(a / 2.0), List#{0.3, 1.0, 2.5, 4.1, 5.9}))
+
+/// 同じ角で y は PortableMath.sin(a/2) とビットで同じ。
+@Test
+def testQuatFromAxisAngleYUsesPortableSin(): Unit \ Assert =
+    Assert.assertTrue(List.forAll(a -> Quat.fromAxisAngle(Vec3.v3(0.0, 1.0, 0.0), a)#y == PortableMath.sin(a / 2.0), List#{0.3, 1.0, 2.5, 4.1, 5.9}))
+
+/// 前提: 選んだ半角のどれかで Num と PortableMath のビットが違う（違わないと上の 2 本は Num に替えても緑のまま）。
+@Test
+def testQuatFromAxisAngleTestAnglesSeparateNumFromPortable(): Unit \ Assert =
+    Assert.assertTrue(List.exists(h -> Num.sin(h) != PortableMath.sin(h) or Num.cos(h) != PortableMath.cos(h), List#{0.15, 0.5, 1.0, 1.25, 2.05, 2.95}))
+
 // ════════════════════════════════════════════════════════════════════
 // Mat4.inverse・ofColumns
 // ════════════════════════════════════════════════════════════════════

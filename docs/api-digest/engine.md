@@ -1,4 +1,4 @@
-<!-- engine v0.126.0 / 生成: 2026-12-04 -->
+<!-- engine v0.126.0 / 生成: 2026-12-05 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -1410,6 +1410,8 @@
 - `pub type alias Quat = { x = Float64, y = Float64, z = Float64, w = Float64 }`
 - 回さない向き。
   `pub def identity(): Quat`
+- 軸 axis（長さは問わない）のまわりに radians 回る向き。軸が長さ 0（や NaN）なら identity。
+  `pub def fromAxisAngle(axis: Vec3.Vec3, radians: Float64): Quat`
 - 長さ 1 に直した物。長さ 0 の時は identity。
   `pub def normalized(q: Quat): Quat`
 - a から b へ球面の上をなめらかにつなぐ（t = 0 で a・1 で b。結果は長さ 1）。

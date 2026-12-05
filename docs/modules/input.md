@@ -10,6 +10,7 @@
 | ホイールの生 delta を目盛りにまとめる | InputMap（wheelSteps） |
 | 重なり判定・物理（2D） | Collision / Physics2D |
 | 2D の剛体を積む・転がす・押し合う（円・箱・凸多角形・摩擦・跳ね返り・眠り。JVM と wasm で同じ結果・巻き戻せる） | PhysicsWorld2d + RigidBody2d + Collider2d・App.addPhysics2d で回す（docs/physics.md） |
+| 3D の剛体（箱・球）を積む・転がす・押し合う（摩擦・跳ね返り・眠り。JVM と wasm で同じ結果・巻き戻せる） | PhysicsWorld3d + RigidBody3d + Collider3d・App.addPhysics3d で回す（読むのは bodies・描くのは interpolatedPoseOf） |
 | 2D の剛体が触れた・離れた・領域に入った・出たを読む（合わさる積み物・ゴールの領域） | CollisionEvent2d・SensorEvent2d（App.addPhysics2d の onEvents で受けて Emit.Events に積む） |
 | 2D の剛体の世界へ光線を飛ばす・点の下の体を引く | PhysicsWorld2d.castRay / queryPoint |
 | 剛体の摩擦・跳ね返り・密度を名前で決め、Doc の読み直しで効かせる | PhysicsMaterial + PhysicsWorld2d.withMaterials（Doc は PhysicsDoc2d） |
@@ -17,7 +18,7 @@
 | 3D の部屋の見た目と当たりの食い違い（見えない壁・見えるのに通れる物・外へ抜ける穴）をテストで止める | Scene3dCheck.check（docs/scene3d.md の「置いた物と当たりの食い違いを調べる」） |
 | 当たり判定を JSON で宣言する | HitDoc + Hit |
 | キーが押された瞬間を取る | InputEdge |
-| 複数キーを 1 つの操作にまとめる（WASD と矢印の両対応） | InputMap（実例: `templates/game-starter/src/KeysDoc.flix`） |
+| 複数キーを 1 つの操作にまとめる（WASD と矢印の両対応） | InputMap（実例: `templates/rpg-starter/src/KeysDoc.flix`） |
 | 素の中心＋幅高の箱どうし・点×箱の重なりを聞く（接するのは外） | Hit.boxBox / pointBox |
 | テスト用の入力フレームを組む | App.frameOf |
 | パッドのスティックで 360 度に動かす・右スティックでカメラを回す | `frame#leftStick` / `frame#rightStick`（長さ 0..1・右が +x・上が +y・遊び 0.18 を外した値・小数 4 桁・パッドが無ければ (0, 0)・1 台目だけ）。上下左右のキーへの読み替え（GamepadMap.table）も今までどおり残る。キーボードからスティックの値は作らない（ゲームの側）・flow は `lstick=x,y` `rstick=x,y` |
@@ -37,6 +38,9 @@
 - **Scene3dCheck** — 3D の部屋の見た目（置いた物）と当たり（CollisionWorld3d）の食い違いと外への抜け穴を、ゲームのテストが 1 行で調べる。
 - **Physics2D** — 物理を「積分・検出・反射・分離」の 4 つの純関数に切り出して合成する。
 - **PhysicsWorld2d** — 2D の剛体の物理の World（不変の値・Box2D の b2World）。体の id は EntityId。
+- **PhysicsWorld3d** — 3D の剛体の物理の World（不変の値・箱と球・soft step・眠り）。体の id は EntityId。読み出しは bodies の 1 つ。
+- **RigidBody3d** — 3D の剛体の作り（Dynamic・Fixed・向きは Quat。Quat.fromAxisAngle で角度から作る）。
+- **Collider3d** — 3D の剛体の形（箱・球）。
 - **RigidBody2d** — 2D の剛体の作り（Dynamic・Kinematic・Fixed・向きは Rot2）。
 - **Collider2d** — 剛体の中の形（円・箱・凸多角形）と材質の名前・sensor・当たり層・重さ。
 - **PhysicsMaterial** — 剛体の材質（摩擦・跳ね返り・密度）。

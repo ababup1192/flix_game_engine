@@ -8,6 +8,17 @@ pub mod Quat {
     /// 回さない向き。
     pub def identity(): Quat = { x = 0.0, y = 0.0, z = 0.0, w = 1.0 }
 
+    /// 軸 axis（長さは問わない）のまわりに radians 回る向き。軸が長さ 0（や NaN）なら identity。
+    // WhyNot: Num.sin にしない — 物理の入口で JVM と wasm のビットが分かれる。Quat.flix は slerp のため lint の外なので、テストで守る。
+    pub def fromAxisAngle(axis: Vec3.Vec3, radians: Float64): Quat =
+        let len = PortableMath.sqrt(axis#x * axis#x + axis#y * axis#y + axis#z * axis#z);
+        if (not (len > 1.0e-12)) identity()
+        else {
+            let half = radians * 0.5;
+            let s = PortableMath.sin(half) / len;
+            { x = axis#x * s, y = axis#y * s, z = axis#z * s, w = PortableMath.cos(half) }
+        }
+
     /// 長さ 1 に直した物。長さ 0 の時は identity。
     // WhyNot: 0 で割って NaN にしない — 書き出しの壊れた 0 の四元数が 1 つあるだけで、行列の全部が NaN になる。
     pub def normalized(q: Quat): Quat =

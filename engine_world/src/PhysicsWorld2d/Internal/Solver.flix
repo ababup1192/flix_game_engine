@@ -95,7 +95,7 @@ pub mod PhysicsWorld2d.Internal.Solver {
             let (features, normal, tangent) = dst;
             let first = Vector.get(i * 2, mSpans);
             let n = Vector.get(i * 2 + 1, mSpans);
-            let at = PhysicsWorld2d.Internal.Data.searchKey(Vector.get(i, mKeys), sorted, 0, count - 1);
+            let at = Physics.Internal.Keys.searchKey(Vector.get(i, mKeys), sorted, 0, count - 1);
             if (n > 0) {
                 Array.put(Vector.get(first * 3 + 2, ptI), at * 2, features);
                 Array.put(Array.get(first * 2, impulses), at * 2, normal);
@@ -154,7 +154,7 @@ pub mod PhysicsWorld2d.Internal.Solver {
         let dvx = Array.get(ob + 4, bs) - Array.get(ob + 6, bs) * rby - Array.get(oa + 4, bs) + Array.get(oa + 6, bs) * ray;
         let dvy = Array.get(ob + 5, bs) + Array.get(ob + 6, bs) * rbx - Array.get(oa + 5, bs) - Array.get(oa + 6, bs) * rax;
         let (warmKeys, warmFeatures, warmNormal, warmTangent) = warm;
-        let slot = warmSlot(PhysicsWorld2d.Internal.Data.searchKey(pair, warmKeys, 0, Vector.length(warmKeys) - 1), feature, warmFeatures);
+        let slot = warmSlot(Physics.Internal.Keys.searchKey(pair, warmKeys, 0, Vector.length(warmKeys) - 1), feature, warmFeatures);
         let wn = if (slot < 0) 0.0 else Vector.get(slot, warmNormal);
         let wt = if (slot < 0) 0.0 else Vector.get(slot, warmTangent);
         Array.put(nx, o, ps); Array.put(ny, o + 1, ps);
