@@ -17,9 +17,12 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/cdp"
 )
 
-// chromeJobs は同時に起こす Chrome（view ごとに 1 つ）の数。
+// chromeJobs は同時に起こす Chrome の数。
 // WhyNot: view の数だけ並べない。混んだ機械で Chrome を何十も起こすと rAF が遅れ、待ちの timeout で偽の赤が出る。
 const chromeJobs = 3
+
+// chunkRows は 1 つの Chrome に任せる行の数の上限。
+const chunkRows = 25
 
 // job は表の 1 行（Case でも uiCase でも）を流す形。
 type job struct {
@@ -237,7 +240,7 @@ func fetch(url string) (string, error) {
 	return string(b), nil
 }
 
-// runAll は view ごとに goroutine を 1 つ立て（同時に chromeJobs まで）、その中で Chrome を 1 つ使い回して表の順に流す。
+// runAll は view ごとの行を chunkRows ずつの組にし、組ごとに goroutine を 1 つ立て（同時に chromeJobs まで）、その中で Chrome を 1 つ使い回して表の順に流す。
 func runAll(stdout, stderr io.Writer, f *fixtures, jobs []job) int {
 	byView := map[view][]job{}
 	var order []view
@@ -249,6 +252,19 @@ func runAll(stdout, stderr io.Writer, f *fixtures, jobs []job) int {
 	}
 	// 行の多い view から起こす（最後に長い view が 1 つ残って全体が延びない）。
 	sort.SliceStable(order, func(a, b int) bool { return len(byView[order[a]]) > len(byView[order[b]]) })
+	// WhyNot: 1 つの view を 1 つの Chrome に全部任せない。行の多い view（desktop・phone）が最後まで 1 つ残り、他の Chrome が遊ぶ。
+	type unit struct {
+		v    view
+		jobs []job
+	}
+	var units []unit
+	for _, v := range order {
+		js := byView[v]
+		n := (len(js) + chunkRows - 1) / chunkRows
+		for i := 0; i < n; i++ {
+			units = append(units, unit{v, js[i*len(js)/n : (i+1)*len(js)/n]})
+		}
+	}
 	var (
 		mu      sync.Mutex
 		wg      sync.WaitGroup
@@ -256,7 +272,8 @@ func runAll(stdout, stderr io.Writer, f *fixtures, jobs []job) int {
 		started = make(chan struct{}, chromeJobs)
 	)
 	t0 := time.Now()
-	for _, v := range order {
+	for _, u := range units {
+		v := u.v
 		wg.Add(1)
 		started <- struct{}{}
 		go func() {
@@ -265,7 +282,7 @@ func runAll(stdout, stderr io.Writer, f *fixtures, jobs []job) int {
 			r := newRunner()
 			defer r.close()
 			vt := time.Now()
-			for _, j := range byView[v] {
+			for _, j := range u.jobs {
 				t := time.Now()
 				err := j.run(r, f)
 				mu.Lock()
@@ -278,7 +295,7 @@ func runAll(stdout, stderr io.Writer, f *fixtures, jobs []job) int {
 				mu.Unlock()
 			}
 			mu.Lock()
-			fmt.Fprintf(stdout, "view %dx%d: %d 行 %.1f 秒\n", v.w, v.h, len(byView[v]), time.Since(vt).Seconds())
+			fmt.Fprintf(stdout, "view %dx%d: %d 行 %.1f 秒\n", v.w, v.h, len(u.jobs), time.Since(vt).Seconds())
 			mu.Unlock()
 		}()
 	}

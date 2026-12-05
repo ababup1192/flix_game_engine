@@ -26,6 +26,7 @@ import (
 //	twoTapes               twoTapesOneOrigin（同じ origin の /a/ と /b/）
 //	views                  viewsSite（縦と横の 2 本と書き出し）
 //	viewsNoRange           viewsSiteNoRange（Range を読まずいつも丸ごと返す置き場）
+//	forkViews              fork に縦横 2 本の動画と縦のテープを足した物（TestGraphJumpToTheOtherPageKeepsPcView の置き場）
 const (
 	fixSample       = "sample"
 	fixFork         = "fork"
@@ -33,6 +34,7 @@ const (
 	fixTwoTapes     = "twoTapes"
 	fixViews        = "views"
 	fixViewsNoRange = "viewsNoRange"
+	fixForkViews    = "forkViews"
 	builtPrefix     = "built:"
 )
 
@@ -53,7 +55,7 @@ func fixturePages(fixture string) []string {
 
 // knownFixtures は --dry が全部組んで確かめる fixture（built は代表の 1 つ）。
 func knownFixtures() []string {
-	return []string{fixSample, fixFork, fixForkSolo, fixTwoTapes, fixViews, fixViewsNoRange, builtPrefix + "other:6.2:960x540"}
+	return []string{fixSample, fixFork, fixForkSolo, fixTwoTapes, fixViews, fixViewsNoRange, fixForkViews, builtPrefix + "other:6.2:960x540"}
 }
 
 type builtSpec struct {
@@ -76,7 +78,7 @@ func parseBuilt(name string) (builtSpec, bool) {
 
 func validFixture(name string) bool {
 	switch name {
-	case fixSample, fixFork, fixForkSolo, fixTwoTapes, fixViews, fixViewsNoRange:
+	case fixSample, fixFork, fixForkSolo, fixTwoTapes, fixViews, fixViewsNoRange, fixForkViews:
 		return true
 	}
 	_, ok := parseBuilt(name)
@@ -140,9 +142,11 @@ func (f *fixtures) buildOne(name string) error {
 	case fixSample:
 		return f.buildSample()
 	case fixFork:
-		return f.buildFork([]int{0, 1}, []string{"light", "dark"}, fixFork)
+		return f.buildFork([]int{0, 1}, []string{"light", "dark"}, fixFork, false)
 	case fixForkSolo:
-		return f.buildFork([]int{0}, []string{"solo"}, fixForkSolo)
+		return f.buildFork([]int{0}, []string{"solo"}, fixForkSolo, false)
+	case fixForkViews:
+		return f.buildFork([]int{0, 1}, []string{"light", "dark"}, fixForkViews, true)
 	case fixTwoTapes:
 		return f.buildTwoTapes()
 	case fixViews, fixViewsNoRange:
@@ -362,7 +366,7 @@ func (f *fixtures) forkTape(picked int) ([]byte, error) {
 }
 
 // buildFork は picks の並びのテープを names のフォルダに置いて束ね（2 本以上は --group・1 本は --dir）、ゲームの root を 1 origin に置く。
-func (f *fixtures) buildFork(picks []int, names []string, fixture string) error {
+func (f *fixtures) buildFork(picks []int, names []string, fixture string, withViews bool) error {
 	root, err := f.mkdir(fixture)
 	if err != nil {
 		return err
@@ -376,12 +380,28 @@ func (f *fixtures) buildFork(picks []int, names []string, fixture string) error 
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			return err
 		}
-		if err := f.videoTo(filepath.Join(d, tape.VideoFile), 6.2, "540x960"); err != nil {
+		size := "540x960"
+		if withViews {
+			size = "960x540"
+		}
+		if err := f.videoTo(filepath.Join(d, tape.VideoFile), 6.2, size); err != nil {
 			return err
 		}
 		raw, err := f.forkTape(picks[i])
 		if err != nil {
 			return err
+		}
+		if withViews {
+			if err := f.videoTo(filepath.Join(d, tape.PhoneVideoFile), 6.2, "540x960"); err != nil {
+				return err
+			}
+			ph, err := phoneTape(raw)
+			if err != nil {
+				return err
+			}
+			if err := os.WriteFile(filepath.Join(d, tape.PhoneTapeFile), ph, 0o644); err != nil {
+				return err
+			}
 		}
 		if err := os.WriteFile(filepath.Join(d, tape.TapeFile), raw, 0o644); err != nil {
 			return err
