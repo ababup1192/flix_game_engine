@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"image"
 	"time"
+
+	"github.com/ababup1192/flix_game_engine/go/internal/cdp/expr"
 )
 
 // Options は Capture の指定。
@@ -41,12 +43,6 @@ type pixelPayload struct {
 	Renderer string `json:"renderer"`
 }
 
-const readyProbe = `(() => ({
-  ready: window.fgeCaptureReady === true,
-  error: typeof window.fgeCaptureError === "string" ? window.fgeCaptureError : "",
-  state: document.readyState
-}))()`
-
 type probe struct {
 	Ready bool   `json:"ready"`
 	Error string `json:"error"`
@@ -71,7 +67,7 @@ func Capture(opt Options) (*Result, error) {
 	if err := waitReady(c, opt.Wait); err != nil {
 		return nil, err
 	}
-	raw, err := c.evaluate(`(typeof window.fgeCapture === "function") ? window.fgeCapture() : null`, step)
+	raw, err := c.evaluate(expr.CaptureExpr, step)
 	if err != nil {
 		return nil, err
 	}
@@ -92,7 +88,7 @@ func waitReady(c *client, wait time.Duration) error {
 	deadline := time.Now().Add(wait)
 	var last probe
 	for {
-		raw, err := c.evaluate(readyProbe, 5*time.Second)
+		raw, err := c.evaluate(expr.ReadyProbe, 5*time.Second)
 		if err != nil {
 			return err
 		}
