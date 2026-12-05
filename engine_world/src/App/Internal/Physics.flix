@@ -1,15 +1,19 @@
-// App.Internal.Physics — App.addPhysics2d の中身: 物理だけのアキュムレータ（遊びの時計の秒をナノ秒の整数で貯める）と、刻みごとの step と出来事の受け渡し。
+// App.Internal.Physics — App.addPhysics2d・addPhysics3d の中身: 物理だけのアキュムレータ（遊びの時計の秒をナノ秒の整数で貯める）と、刻みごとの step と出来事の受け渡し。
 // 系（addSystem）は今までどおり実時間の貯めで回し、物理の step だけをこの貯めで回す（Bevy の Time<Fixed> が Time<Virtual> から貯めるのと同じ）。
 // ゲームからは呼ばない（App の中身）。
 pub mod App.Internal.Physics {
 
-    /// addPhysics2d が App に置く物: このコマの遊びの時計の秒・1 刻み進めて出来事を渡す関数・物理の World の刻みの秒。
+    /// addPhysics2d・addPhysics3d が App に置く物: このコマの遊びの時計の秒・1 刻み進めて出来事を渡す関数・物理の World の刻みの秒。
     pub type alias Hook[w] = { dtOf = w -> Float64, stepOnce = w -> w, stepSecondsOf = w -> Float64 }
 
     /// App.addPhysics2d の引数。physicsOf・withPhysics = World の欄の読み書き・clockOf = 物理を進める遊びの時計（App.addClock で進めている物）・
     /// onEvents = 刻みごとの出来事を World へ渡す（ふつうは Emit.Events に積む）。
     pub type alias Spec2d[w, c] = { physicsOf = w -> PhysicsWorld2d.PhysicsWorld2d, withPhysics = (PhysicsWorld2d.PhysicsWorld2d, w) -> w,
                                     clockOf = w -> Clock.Clock[c], onEvents = (PhysicsWorld2d.Events, w) -> w }
+
+    /// App.addPhysics3d の引数（出来事の口が無い以外は Spec2d と同じ）。
+    pub type alias Spec3d[w, c] = { physicsOf = w -> PhysicsWorld3d.PhysicsWorld3d, withPhysics = (PhysicsWorld3d.PhysicsWorld3d, w) -> w,
+                                    clockOf = w -> Clock.Clock[c] }
 
     /// 1 コマに回す刻みの上限（これを超えた貯めは捨てる。処理落ちの後に追いつこうとして重くなるのを止める）。
     def maxStepsPerFrame(): Int32 = 5
@@ -24,19 +28,26 @@ pub mod App.Internal.Physics {
                      stepSecondsOf = w -> PhysicsWorld2d.stepSecondsOf(spec#physicsOf(w)) };
         App.App(App.Internal.RecFields.mapSim(g -> { physics = Some(hook) | g }, firstPhysicsOrBug(fixedStepOrBug(r))))
 
+    pub def add3d(spec: Spec3d[w, c], app: App.App[w, ef]): App.App[w, ef] =
+        let r = App.rec(app);
+        let hook = { dtOf = w -> Clock.dtOf(spec#clockOf(w)),
+                     stepOnce = w -> spec#withPhysics(PhysicsWorld3d.step(spec#physicsOf(w)), w),
+                     stepSecondsOf = w -> PhysicsWorld3d.Internal.Data.stepSecondsOfWorld(spec#physicsOf(w)) };
+        App.App(App.Internal.RecFields.mapSim(g -> { physics = Some(hook) | g }, firstPhysicsOrBug(fixedStepOrBug(r))))
+
     /// withFixedStep を宣言した App の中身。無ければ止める（可変の dt で物理を進めない）。
     def fixedStepOrBug(r: App.Rec[w, ef]): App.Rec[w, ef] =
-        if (Option.nonEmpty(App.Internal.RecFields.simOf(r)#fixedStep)) r else bug!("App.addPhysics2d は App.withFixedStep の後に呼ぶ（物理は固定刻みでしか進めない）")
+        if (Option.nonEmpty(App.Internal.RecFields.simOf(r)#fixedStep)) r else bug!("App.addPhysics2d・addPhysics3d は App.withFixedStep の後に呼ぶ（物理は固定刻みでしか進めない）")
 
     /// まだ物理を繋いでいない App の中身。繋いであれば止める（2 つの物理の貯めを持たない）。
     def firstPhysicsOrBug(r: App.Rec[w, ef]): App.Rec[w, ef] =
-        if (Option.isEmpty(App.Internal.RecFields.simOf(r)#physics)) r else bug!("App.addPhysics2d は 1 つの App に 1 回だけ")
+        if (Option.isEmpty(App.Internal.RecFields.simOf(r)#physics)) r else bug!("App.addPhysics2d・addPhysics3d は 1 つの App に 1 回だけ（2D と 3D を一緒に繋げない）")
 
     /// 刻みのナノ秒。物理の World の刻みが withFixedStep と違えば止める（刻みの持ち主は withFixedStep の 1 か所）。
     def stepNanosOrBug(hook: Hook[w], fixedDt: Float64, world: w): Int64 =
         let stepNanos = nanosOf(fixedDt);
         if (nanosOf(hook#stepSecondsOf(world)) == stepNanos) stepNanos
-        else bug!("PhysicsWorld2d.empty の刻み（${hook#stepSecondsOf(world)} 秒）が App.withFixedStep（${fixedDt} 秒）と違う")
+        else bug!("PhysicsWorld2d・PhysicsWorld3d の empty の刻み（${hook#stepSecondsOf(world)} 秒）が App.withFixedStep（${fixedDt} 秒）と違う")
 
     /// 秒をナノ秒の整数に（四捨五入）。
     pub def nanosOf(seconds: Float64): Int64 =

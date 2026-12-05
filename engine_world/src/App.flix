@@ -558,6 +558,10 @@ pub mod App {
     /// World の欄の PhysicsWorld2d を、clockOf の遊びの時計で貯めた固定刻みで系の後に 0〜5 回 step し、刻みごとの出来事を onEvents へ渡す（withFixedStep の後に呼ぶ・ポーズで止まる・docs/physics.md）。
     pub def addPhysics2d(spec: App.Internal.Physics.Spec2d[w, c], app: App[w, ef]): App[w, ef] = App.Internal.Physics.add2d(spec, app)
 
+    /// World の欄の PhysicsWorld3d を、clockOf の遊びの時計で貯めた固定刻みで系の後に 0〜5 回 step する（addPhysics2d の 3D 版・出来事の口は無い）。
+    /// withFixedStep の後に 1 つの App に 1 回だけ呼ぶ（addPhysics2d と一緒には繋げない）。
+    pub def addPhysics3d(spec: App.Internal.Physics.Spec3d[w, c], app: App[w, ef]): App[w, ef] = App.Internal.Physics.add3d(spec, app)
+
     /// 実機のループで、次のコマの World を別のスレッドで進めながら、1 つ前の World を描いて画面へ出す（Bevy の pipelined rendering と同じ考え）。
     /// 進める時間が描く時間（と GPU を待つ時間）の陰に隠れる。代わりに、入力が画面に出るまでが 1 コマ遅れ、
     /// 音は進めた World から鳴るので絵より 1 コマ早い。World の並びは変わらない（trace・台本・/step・描き出しは今まで通り 1 本で進める）。
