@@ -13,6 +13,11 @@ pub mod Mip {
         case Raw
     }
 
+    /// テクスチャ 1 枚ぶんの画素（ARGB・正立・行優先）。Tex ノードが CPU 側で標本する素材。
+    /// GL の pass ターゲットは上下逆格納だが描き出しの pass 画像は正立なので、CPU 側は反転しない
+    /// （反転の吸収は GL の uTexFlip だけが持つ既存の非対称と同型）。
+    pub type alias TexData = { width = Int32, height = Int32, pixels = Vector[Int32] }
+
     /// 絵 tex の段の列（段 0 = tex・1 × 1 まで）。次の段の辺は floor(n / 2)（1 未満にはしない）で、
     /// 次の段のテクセル (i, j) は前の段の (2i..2i+1, 2j..2j+1) の 4 つの平均（前の段の外へはみ出す列と行は端のテクセルを繰り返す）。
     /// Raw と α は ARGB の成分ごとに (和 + 2) / 4 の切り捨て。SrgbCurve の rgb は 4 つの線形の量の平均を、
@@ -23,7 +28,7 @@ pub mod Mip {
     //   8bit の値は 256 通りなので、戻す表と 8bit へ戻すしきい値を 1 回作って引く。
     // WhyNot: 段ごとに Vector と List.range のクロージャーで回さない — 画素ごとに箱が作られ、1024² の絵 1 枚で 20 ms かかる
     //   （たまにしか出ない物を初めて描くコマが跳ねる）。中間の段は配列のまま次の段へ渡す。
-    pub def build(average: Average, tex: ShaderEval.TexData): List[ShaderEval.TexData] = region rc {
+    pub def build(average: Average, tex: TexData): List[TexData] = region rc {
         let tables = tablesOf(rc, average);
         if (isLastLevel(tex#width, tex#height)) tex :: Nil
         else tex :: halveAll(rc, tables, tex#width, tex#height, Vector.toArray(rc, tex#pixels))
@@ -31,7 +36,7 @@ pub mod Mip {
 
     def isLastLevel(w: Int32, h: Int32): Bool = w <= 0 or h <= 0 or (w == 1 and h == 1)
 
-    def halveAll(rc: Region[r], tables: Tables[r], w: Int32, h: Int32, src: Array[Int32, r]): List[ShaderEval.TexData] \ r =
+    def halveAll(rc: Region[r], tables: Tables[r], w: Int32, h: Int32, src: Array[Int32, r]): List[TexData] \ r =
         let (nw, nh) = halfSize(w, h);
         let out = halveArray(rc, tables, w, h, src);
         let level = { width = nw, height = nh, pixels = Array.toVector(out) };
@@ -40,7 +45,7 @@ pub mod Mip {
     /// tex の長い辺が maxSide 以下になるまで、Raw の段と同じ縮め方で半分にした絵（もう収まっていれば tex のまま）。
     /// Raw の段の列の頭を落とした物と同じ画素になる（読み込みの時に大きすぎる絵を縮める・取り込みの最大サイズと同じ）。
     // WhyNot: 色の絵を SrgbCurve で縮めない — 読み込みの時は絵の使い方（色か法線か）を知らない。
-    pub def shrinkTo(maxSide: Int32, tex: ShaderEval.TexData): ShaderEval.TexData =
+    pub def shrinkTo(maxSide: Int32, tex: TexData): TexData =
         if (fitsIn(maxSide, tex#width, tex#height)) tex
         else region rc {
             let (w, h, pixels) = shrinkArray(rc, tablesOf(rc, Average.Raw), maxSide, tex#width, tex#height, Vector.toArray(rc, tex#pixels));

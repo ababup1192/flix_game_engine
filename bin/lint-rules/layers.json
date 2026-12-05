@@ -184,7 +184,7 @@
   },
   {
    "name": "backend_cpu",
-   "summary": "CPU の描き手 SoftRaster・SoftRaster3d・RenderCache・DrawHash・HeadlessFont・ShadowmaskBake",
+   "summary": "CPU の描き手 SoftRaster・SoftRaster3d・RenderCache・Filmstrip・DrawHash・HeadlessFont・ShadowmaskBake",
    "kind": "effect",
    "deps": [
     "base",
@@ -216,7 +216,7 @@
   },
   {
    "name": "devtools",
-   "summary": "作り手の道具（Headless 描き出し・ReferenceSite/Diff・RenderLint・Filmstrip・GifEncoder・SfxSynth・CpuTiming・LogCapture）",
+   "summary": "作り手の道具（Headless 描き出し・ReferenceSite/Diff・RenderLint・GifEncoder・SfxSynth・CpuTiming・LogCapture）",
    "kind": "effect",
    "deps": [
     "backend_cpu"
@@ -810,10 +810,12 @@
   "engine/test/engine/render/TestCollisionShape2D.flix": "scene",
   "engine/test/engine/render/TestRect.flix": "scene",
   "engine/test/engine/render/TestTransform.flix": "scene",
+  "engine_tools/src/Filmstrip.flix": "backend_cpu",
   "engine_tools/src/HeadlessFont.flix": "backend_cpu",
   "engine_tools/src/RenderLint.flix": "devtools",
   "engine_tools/src/RenderService.flix": "devtools",
   "engine_tools/test/SoftRaster3dLightGen.flix": "shading",
+  "engine_tools/test/TestFilmstrip.flix": "backend_cpu",
   "engine_tools/test/TestRenderCachePassChain.flix": "devtools",
   "engine_tools/test/TestRenderPasses.flix": "devtools",
   "engine_tools/test/TestRenderPassesHdr.flix": "devtools",
@@ -842,6 +844,7 @@
   "render_gl/src/Target.flix": "renderer:gl",
   "render_gl/test/TestGlOpaqueCopy.flix": "renderer:gl",
   "render_gl/test/TestGpuSpans.flix": "renderer:plan",
+  "render_gl/test/TestGpuTimer.flix": "renderer:plan",
   "render_gl/test/TestMaterialIntern.flix": "renderer:plan",
   "render_gl/test/TestRender3dBatch.flix": "renderer:gl",
   "render_gl/test/TestRender3dJointTexture.flix": "renderer:gl",
@@ -956,32 +959,12 @@
    {
     "from": "scene",
     "to": "shading",
-    "refs": 9
-   },
-   {
-    "from": "drawing",
-    "to": "ui",
-    "refs": 5
-   },
-   {
-    "from": "drawing",
-    "to": "app",
-    "refs": 2
+    "refs": 4
    },
    {
     "from": "scene",
     "to": "platform",
     "refs": 2
-   },
-   {
-    "from": "audio",
-    "to": "app",
-    "refs": 1
-   },
-   {
-    "from": "backend_cpu",
-    "to": "devtools",
-    "refs": 1
    }
   ],
   "effectEdges": [

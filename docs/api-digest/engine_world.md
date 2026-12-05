@@ -690,7 +690,7 @@
 
 ## AudioMixdown — `engine_world/src/AudioMixdown.flix`
 - 1 コマぶんの音の宣言。
-  `pub type alias MixFrame = { plays = List[String], sustained = List[App.Sustain], mixer = AudioMixer.Mixer }`
+  `pub type alias MixFrame = { plays = List[String], sustained = List[{ name = String, volume = Float64, pitch = Float64 }], mixer = AudioMixer.Mixer }`
 - コマの並びを sampleRate の波形へ書き出す。sounds に無い名前は鳴らない（実機と同じ）。
   `pub def mixdown(sampleRate: Int32, fps: Float64, sounds: Map[String, Vector[Float64]], frames: List[MixFrame]): Vector[Float64]`
 - mixdown に、鳴り続ける音のループ点を足した物。loopStarts = 名前 → 繰り返しの頭のサンプル番号
@@ -1148,6 +1148,8 @@
   `pub def atNode(path: String, r: Result[JsonError, a]): Result[JsonError, a]`
 - エラーを編集者向けの一文にする。jsonError / atNode が詰めた文章は `TypeMismatch` のコンテナを
   `pub def describe(e: JsonError): String`
+- 色 1 値のパース（"#rrggbb" / {"hsv":[h,s,v]} / {"rgb":[r,g,b]} / "@パレット名"）。色方言の定義はここに一本化する。
+  `pub def colorOf(palette: Map[String, Color], key: String, json: Json): Result[JsonError, Color]`
 
 ## DocSpec — `engine_world/src/DocSpec.flix`
 - Doc 1 種の欄の宣言（make で作る）。
@@ -2896,7 +2898,7 @@
 - 層の天井の z。
   `pub def top(layer: t): Int32 with SortingLayer[t]`
 - 層ごとの木を 1 本の絵の列にする。各層の木はその層の底から積み、topLayer で送った物は送り先の層の
-  `pub def compose(ctx: App.ViewCtx, entries: List[(t, Tree[t, a])]): List[Render.PlacedItem] with SortingLayer[t], ToString[t]`
+  `pub def compose(ctx: { warnOnce = WarnSink.WarnSink | r }, entries: List[(t, Tree[t, a])]): List[Render.PlacedItem] with SortingLayer[t], ToString[t]`
 - 木に積んだ当たり（ZStack.hit・hitAnywhere・blocking・modal）の列。前後は compose と同じ道筋で決まる
   `pub def hitsOf(entries: List[(t, Tree[t, a])]): Hits[a] with SortingLayer[t], ToString[t]`
 - point の下のいちばん手前の押せる物（無い・窓が塞いでいる所は None）。`pickIn(point, hitsOf(entries))`。
@@ -2912,7 +2914,7 @@
 - 0.39 で消す —— 当たりは描く木に ZStack.hit で積み、pickFrom で選ぶ（この口は描く木と別の表を書かせる）。
   `pub def pick(point: Vec2.Vec2, entries: List[(t, List[(a, Rect2.Rect2)])]): Option[a] with SortingLayer[t]`
 - 1 つの層だけの compose。
-  `pub def stack(ctx: App.ViewCtx, layer: t, tree: Tree[t, a]): List[Render.PlacedItem] with SortingLayer[t], ToString[t]`
+  `pub def stack(ctx: { warnOnce = WarnSink.WarnSink | r }, layer: t, tree: Tree[t, a]): List[Render.PlacedItem] with SortingLayer[t], ToString[t]`
 - 表の決まりをテストで確かめる用: 奥から手前へ並べた層が、どれも底 <= 天井で、隣どうし交ざらずに上がっていくか。
   `pub def isStacked(layers: List[t]): Bool with SortingLayer[t]`
 - 表の決まりをテストで確かめる用: どの層も outer（底, 天井）の中に収まるか。

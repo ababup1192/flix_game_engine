@@ -22,9 +22,9 @@
 | **ui** | 画面の部品（UiDoc・UiLayout・Flex・メニュー・RichText） | base・scene・platform・framework・drawing | 純粋 | engine_world |
 | **story** | 台本・時刻表・会話の進行（Yarn*・Timeline・Journey・SceneSeq・Calendar・Worldline） | framework・ui・audio・drawing | 混ざり | engine_world |
 | **renderer** | 描き手（区画 4 つ） | base・scene・shading・platform | effect | render_gl |
-| **backend_cpu** | CPU の描き手 SoftRaster・SoftRaster3d・RenderCache・DrawHash・HeadlessFont・ShadowmaskBake | base・scene・shading・platform | effect | engine_tools |
+| **backend_cpu** | CPU の描き手 SoftRaster・SoftRaster3d・RenderCache・Filmstrip・DrawHash・HeadlessFont・ShadowmaskBake | base・scene・shading・platform | effect | engine_tools |
 | **app** | ゲームループ（App・Flow・Runner・RemoteDebug・HitchDetector）と、app に結ばれた口（Resources・InputMap・Loop・Tape・Annotate・PropertyTest） | framework・drawing・physics・ui・story・audio | effect | engine_world |
-| **devtools** | 作り手の道具（Headless 描き出し・ReferenceSite/Diff・RenderLint・Filmstrip・GifEncoder・SfxSynth・CpuTiming・LogCapture） | backend_cpu | effect | engine_tools |
+| **devtools** | 作り手の道具（Headless 描き出し・ReferenceSite/Diff・RenderLint・GifEncoder・SfxSynth・CpuTiming・LogCapture） | backend_cpu | effect | engine_tools |
 | **assembly** | 組み立て（engine_full/src/full・engine_web）。役でなく末端 | * | effect | engine_web・engine_full |
 
 `renderer` の区画（`--layer renderer:<区画>`）:

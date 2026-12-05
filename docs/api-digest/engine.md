@@ -1067,10 +1067,12 @@
 ## Mip — `engine/src/scene3d/Mip.flix`
 - 段を作る時の、4 つのテクセルの色の平均の仕方。SrgbCurve = 8bit の値を sRGB の曲線の値と見て、線形の量へ戻して平均し、
   `pub enum Average with Eq, ToString { case SrgbCurve case Raw }`
+- テクスチャ 1 枚ぶんの画素（ARGB・正立・行優先）。Tex ノードが CPU 側で標本する素材。
+  `pub type alias TexData = { width = Int32, height = Int32, pixels = Vector[Int32] }`
 - 絵 tex の段の列（段 0 = tex・1 × 1 まで）。次の段の辺は floor(n / 2)（1 未満にはしない）で、
-  `pub def build(average: Average, tex: ShaderEval.TexData): List[ShaderEval.TexData]`
+  `pub def build(average: Average, tex: TexData): List[TexData]`
 - tex の長い辺が maxSide 以下になるまで、Raw の段と同じ縮め方で半分にした絵（もう収まっていれば tex のまま）。
-  `pub def shrinkTo(maxSide: Int32, tex: ShaderEval.TexData): ShaderEval.TexData`
+  `pub def shrinkTo(maxSide: Int32, tex: TexData): TexData`
 - half の絵（width × height・halves = 1 画素 r, g, b, α の half の bit・行優先）の段の列 (幅, 高さ, half の bit)（段 0 = 元の絵・1 × 1 まで）。
   `pub def buildRgba16Float(width: Int32, height: Int32, halves: Vector[Int16]): List[(Int32, Int32, Vector[Int16])]`
 - 絵を読む座標の、画面の右隣と下隣の画素との差（uv の単位）。
@@ -2549,7 +2551,7 @@
 
 ## ShaderEval — `engine/src/shader/ShaderEval.flix`
 - テクスチャ 1 枚ぶんの画素（ARGB・正立・行優先）。Tex ノードが CPU 側で標本する素材。
-  `pub type alias TexData = { width = Int32, height = Int32, pixels = Vector[Int32] }`
+  `pub type alias TexData = Mip.TexData`
 - Rgba16Float の Pass の画素（wgpu の TextureFormat::Rgba16Float の絵を CPU で持つ形）。
   `pub type alias HdrTexture = HdrTextureData`
 - x を half（16bit の浮動小数）の精度に丸めた値（GPU の Rgba16Float の描き先が書く値。65504 を超えると無限大）。

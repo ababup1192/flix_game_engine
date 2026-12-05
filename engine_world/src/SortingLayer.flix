@@ -56,7 +56,7 @@ pub mod SortingLayer {
     /// 層ごとの木を 1 本の絵の列にする。各層の木はその層の底から積み、topLayer で送った物は送り先の層の
     /// 木の上に（送った順に）積む。同じ層が 2 回出たら 1 つにまとめる（後の木が手前）。
     /// 区画を越えた・奥の層へ送った・同じ層を 2 回渡した、はどれも続けたうえで ctx#warnOnce で知らせる。
-    pub def compose(ctx: App.ViewCtx, entries: List[(t, Tree[t, a])]): List[Render.PlacedItem]
+    pub def compose(ctx: { warnOnce = WarnSink.WarnSink | r }, entries: List[(t, Tree[t, a])]): List[Render.PlacedItem]
         with SortingLayer[t], ToString[t] =
         laidOut(ctx#warnOnce, true, entries)#items
 
@@ -192,7 +192,7 @@ pub mod SortingLayer {
                }, found, snd(entry)), None)
 
     /// 1 つの層だけの compose。
-    pub def stack(ctx: App.ViewCtx, layer: t, tree: Tree[t, a]): List[Render.PlacedItem]
+    pub def stack(ctx: { warnOnce = WarnSink.WarnSink | r }, layer: t, tree: Tree[t, a]): List[Render.PlacedItem]
         with SortingLayer[t], ToString[t] =
         compose(ctx, (layer, tree) :: Nil)
 
