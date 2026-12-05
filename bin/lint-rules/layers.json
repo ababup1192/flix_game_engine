@@ -7,8 +7,7 @@
    "kind": "pure",
    "deps": [],
    "packages": [
-    "engine",
-    "engine_world"
+    "engine"
    ],
    "sections": []
   },
@@ -21,9 +20,7 @@
     "scene"
    ],
    "packages": [
-    "engine",
-    "engine_world",
-    "engine_tools"
+    "engine"
    ],
    "sections": []
   },
@@ -35,8 +32,7 @@
     "base"
    ],
    "packages": [
-    "engine",
-    "engine_world"
+    "engine"
    ],
    "sections": []
   },
@@ -50,8 +46,7 @@
     "platform"
    ],
    "packages": [
-    "engine",
-    "render_gl"
+    "engine"
    ],
    "sections": []
   },
@@ -414,27 +409,6 @@
    "role": "ui"
   },
   {
-   "where": "engine_world/src/",
-   "heads": [
-    "Hit"
-   ],
-   "role": "scene"
-  },
-  {
-   "where": "engine_world/src/",
-   "heads": [
-    "Process"
-   ],
-   "role": "platform"
-  },
-  {
-   "where": "engine_world/src/",
-   "heads": [
-    "Suggest"
-   ],
-   "role": "base"
-  },
-  {
    "where": "engine_tools/src/",
    "heads": [
     "",
@@ -445,14 +419,6 @@
     "Soft"
    ],
    "role": "backend_cpu"
-  },
-  {
-   "where": "engine_tools/src/",
-   "heads": [
-    "Atomic",
-    "Tools"
-   ],
-   "role": "platform"
   },
   {
    "where": "engine_tools/src/",
@@ -486,11 +452,6 @@
    "where": "render_gl/src/",
    "regex": "(^|/)(Gl[A-Z]|GlRows)",
    "role": "renderer:gl"
-  },
-  {
-   "where": "render_gl/src/",
-   "regex": "^ShaderAst(\\.flix|/)",
-   "role": "shading"
   },
   {
    "where": "render_gl/src/",
@@ -821,10 +782,12 @@
   "engine/src/core/ProjectLoader.flix": "platform",
   "engine/src/core/ProjectLoader/Internal.flix": "platform",
   "engine/src/core/TextLayout.flix": "scene",
+  "engine/src/platform/AtomicFile.flix": "platform",
   "engine/src/platform/BackgroundLoad.flix": "platform",
   "engine/src/platform/BackgroundLoad/Internal.flix": "platform",
   "engine/src/platform/GamepadMap.flix": "platform",
   "engine/src/platform/Platform.flix": "platform",
+  "engine/src/platform/ProcessEnv.flix": "platform",
   "engine/src/platform/RenderTarget.flix": "platform",
   "engine/src/scene3d/Frustum.flix": "base",
   "engine/src/scene3d/LightModel3d.flix": "shading",
@@ -977,17 +940,7 @@
  "publicApi": {
   "LodGroup": "区画 LOD の公開 API（pub 10・engine/src/scene3d/LodGroup.flix）。engine の中に呼び手が無く、ゲームの外から使う前提。段 7a の (c2) で残す（7b で消さない・7d で bench へ移さない）"
  },
- "stage2Moves": {
-  "engine_tools/src/AtomicFile.flix": "engine",
-  "engine_tools/src/ToolsProcessEnv.flix": "engine",
-  "engine_world/src/Hit.flix": "engine",
-  "engine_world/src/ProcessEnv.flix": "engine",
-  "engine_world/src/Suggest.flix": "engine",
-  "render_gl/src/ShaderAst.flix": "engine",
-  "render_gl/src/ShaderAst/Entry.flix": "engine",
-  "render_gl/src/ShaderAst/Glsl.flix": "engine",
-  "render_gl/src/ShaderAst/Wgsl.flix": "engine"
- },
+ "stage2Moves": {},
  "ioForbidden": [
   "base",
   "scene",
@@ -1034,11 +987,6 @@
    {
     "from": "backend_cpu",
     "to": "devtools",
-    "refs": 1
-   },
-   {
-    "from": "renderer:plan",
-    "to": "renderer:desktop",
     "refs": 1
    }
   ],

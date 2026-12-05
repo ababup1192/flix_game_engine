@@ -1681,28 +1681,6 @@
 - 鍵で列から 1 つ選ぶ（空なら None）。台詞の差分・敵の出す技・タイルの柄を、乱数の状態を
   `pub def pickBy(key: Key, xs: List[a]): Option[a]`
 
-## Hit — `engine_world/src/Hit.flix`
-- 当たりの形 1 個。dx/dy は持ち主の位置からのずれ（px）で、錨（中心か足元か）は絵に従う。
-  `pub enum HitShape { case CircleH({ dx = Float64, dy = Float64, r = Float64 }) case BoxH({ dx = Float64, dy = Float64, w = Float64, h = Float64 }) }`
-- 当たり判定に置く物 1 個。tag は当たったとき返してほしい値（敵そのもの等）。
-  `pub type alias Body[a] = { tag = a, pos = Vec2.Vec2, shapes = List[HitShape] }`
-- 1対1の判定。posA に置いた shapesA と posB に置いた shapesB がどこかで重なるか。
-  `pub def overlaps(posA: Vec2.Vec2, shapesA: List[HitShape], posB: Vec2.Vec2, shapesB: List[HitShape]): Bool`
-- pos に置いた shapes に最初に触れている body の tag（無ければ None）。
-  `pub def firstHit(pos: Vec2.Vec2, shapes: List[HitShape], bodies: List[Body[a]]): Option[a]`
-- pos に置いた shapes に触れている全 body の tag。
-  `pub def hits(pos: Vec2.Vec2, shapes: List[HitShape], bodies: List[Body[a]]): List[a]`
-- pos に置いた shapes がどれかに触れているか。
-  `pub def anyHit(pos: Vec2.Vec2, shapes: List[HitShape], bodies: List[Body[a]]): Bool`
-- 宣言した寸法を Physics2D 系の Store に流すための変換。オフセットは呼び側が位置に足す。
-  `pub def toCollisionShape(shape: HitShape): (Vec2.Vec2, CollisionShape2D)`
-- 円×円: 中心間の距離が半径の和より短ければ当たり（ちょうど接するのは外）。
-  `pub def circleCircle(ca: Vec2.Vec2, ra: Float64, cb: Vec2.Vec2, rb: Float64): Bool`
-- 箱×箱: 軸ごとに中心間のずれが半分幅の和より小さければ当たり（AABB）。
-  `pub def boxBox(ca: Vec2.Vec2, wa: Float64, ha: Float64, cb: Vec2.Vec2, wb: Float64, hb: Float64): Bool`
-- 点×箱: 点が中心 c・幅 w・高さ h の箱の中か（縁の上は外 — boxBox の点版）。
-  `pub def pointBox(p: Vec2.Vec2, c: Vec2.Vec2, w: Float64, h: Float64): Bool`
-
 ## HitDoc — `engine_world/src/HitDoc.flix`
 - 名前 → 形の列。hitbox.json の "hit" と同じ形。
   `pub type alias Sheet = Map[String, List[HitShape]]`
@@ -2292,12 +2270,6 @@
   `pub def resolveQuality(sizeClass: Display.SizeClass, s: Stack): Stack`
 - 問題 1 件の知らせの字。
   `pub def issueText(issue: Issue): String`
-
-## ProcessEnv — `engine_world/src/ProcessEnv.flix`
-- 今のプロセスの環境変数を丸ごと表にする。
-  `pub def snapshot(): Map[String, String] \ IO`
-- 0 ならそのまま戻り、それ以外はその終了コードでプロセスを終える。
-  `pub def exitWith(code: Int32): Unit \ IO`
 
 ## PropertyTest — `engine_world/src/PropertyTest.flix`
 - 1 回分の入力。r はゲームの役の enum。マウスは左ボタン 1 つ。
@@ -2963,14 +2935,6 @@
   `pub def flee(canEnter: ((Int32, Int32)) -> Bool, self: (Int32, Int32), threat: (Int32, Int32), limit: Int32): Option[(Int32, Int32)]`
 - 気の向くままの 1 歩。何歩目か（beat）と塩（salt）のハッシュで向きを引くので、
   `pub def wander(canEnter: ((Int32, Int32)) -> Bool, self: (Int32, Int32), beat: Int32, salt: Int32): Option[(Int32, Int32)]`
-
-## Suggest — `engine_world/src/Suggest.flix`
-- a と b の編集距離（大文字小文字は区別しない）。隣り合う 2 字の入れ替え（tpa → tap）も 1 と数える。
-  `pub def distance(a: String, b: String): Int32`
-- known のうち name に近い名前（距離 2 以内（3 字以下の名前は 1 以内）か、2 字以上の頭が同じ物）を近い順に 3 つまで。
-  `pub def near(name: String, known: List[String]): List[String]`
-- 知らせの後ろに付ける 1 句: 近い名前があれば「（もしかして: a / b）」、無ければ使える名前を 12 個まで。
-  `pub def hint(name: String, known: List[String]): String`
 
 ## Sway — `engine_world/src/Sway.flix`
 - 基本の揺れ。sin(time*freq + phase*2π)、範囲 -1..1。phase(0..1)で個体ごとに位相をずらす。

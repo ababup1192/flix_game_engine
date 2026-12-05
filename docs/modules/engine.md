@@ -41,6 +41,11 @@
 | シェーダー宣言を GLSL のソースへ変換する仕組みを知りたい | ShaderGen |
 | シェーダーの式を GPU なしで評価したい（テスト・SoftRaster の描き出し） | ShaderEval |
 | shader.json を読み書きしたい | ShaderJson |
+| シェーダーの中身を型で持つ（式・文・関数・入口）・GLSL / WGSL の字へ書き出す・検査する | ShaderAst（Glsl・Wgsl・Entry は子の mod。使うのは render_gl の GL / WebGPU の入口） |
+| プロセスの環境変数を読む・終了コードで終える（入口の頭の 1 か所） | ProcessEnv（snapshot・exitWith。使い方は [debug.md](debug.md)） |
+| ファイルを「書き終えてから置き換える」書き出し（途中で止まっても書きかけが残らない） | AtomicFile |
+| 知らない名前に「もしかして」の候補を付ける | Suggest（使い方は [debug.md](debug.md)） |
+| 当たり判定の箱どうし・点×箱の重なりを聞く | Hit（boxBox / pointBox。使い方は [input.md](input.md)） |
 | 1 を超える明るさの Pass を 0..1 に収めたい（トーンマップ・露出・白の点）・縁のギザギザをならしたい（FXAA）・明るさ（709）を場で作りたい | 画面全体なら engine_world の PostStack（`App.withPostStack`）。式の部品は PostProcess（tonemapped / tonemappedWith / fxaaSpec / luma709。使い方は [shader-doc.md](../shader-doc.md) の「後処理」） |
 | 面の中でテクスチャ（Pass）のテクセルの数を読む・1 テクセルずつずらす | ShaderDoc.Field.TexSize（`Div(Const(1), TexSize)` がずらす量） |
 | 面の中で px を数える（面の大きさが違っても同じ粒のディザ・市松・縞。PostStack の全画面の段では design の大きさ） | ShaderDoc.Field.RectSize（`Uv × RectSize` が面の左上から数えた px。3D の材質では読めない）+ ShaderDoc.bayer4 / bayer8（しきい値の場。段々の光の手本は docs/modules/light.md） |
