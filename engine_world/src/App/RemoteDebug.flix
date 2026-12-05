@@ -833,7 +833,7 @@ pub mod App.RemoteDebug {
                         let (played, flowEnd) = playedOf(result);
                         let outcome = stepOutcomeOf(app, played, { world = base#world, state = ctx#stepState, frame = base#anno#frame },
                                                     stepParams, flowEnd);
-                        let annoAfter = { paused = true,
+                        let annoAfter = { paused = true, heavy = Nil,
                                           frame = base#anno#frame + Int32.toInt64(outcome#framesRun) | base#anno };
                         let historyAfter = List.take(App.historyLimit(), List.append(outcome#newHistory, base#history));
                         let text = stepHeader({ stepped = outcome#framesRun, frame = annoAfter#frame,

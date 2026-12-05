@@ -125,9 +125,9 @@ face tv                        向きだけ場所へ合わせる（歩かない�
   `bin/fge flow check`（Go・JVM なし）がそれを読み、知らない名前に行番号と近い名前の案を付けて止める。語彙が src より古ければそう言う。
 - 再生と手順の決定性は、系が純粋（`ef = {}`・乱数は World の種）なことに頼る。記録の再生は最初の指紋で食い違いを言う。
 - リモートの `POST /step` の本文は flow の文法（`idle N` → `wait Nf`・`press K` → `tap K`・`hold K N` → `hold K Nf`）。
-  `POST /flow`（本文か `?path=`）は新しく作った World から流して結果の表を返す（`?apply=1` で最後の World へ差し替える）。ビルドせずに手順を回す口。
+  `POST /flow`（本文か `?path=`）は新しく作った World から流して結果の表を返す（`?apply=1` で最後の World へ差し替える・`&halt=1` を足すと差し替えた上で止め、流した World の後ろ 1800 コマを止めた画面の履歴へ入れる）。ビルドせずに手順を回す口。
   ゲームのループの中で流すので 1 回 36,000 フレーム（60fps で 10 分）まで。
-- リモートの `POST /perf?path=<flow>` は flow を決まった刻みで流した World の列を、実機の GL で 1 コマずつ塗って測り、ヒッチの記録と同じ判定で `hitch.md` を書く（`/step` は塗らない。更新は前もって流し終えているので、測るのは塗る側だけ）。engine の `docs/performance.md` の 11 節。
+- リモートの `POST /perf?path=<flow>` は flow を決まった刻みで流した World の列を、実機の GL で 1 コマずつ塗って測り、ヒッチの記録と同じ判定で `hitch.md` を書く（`halt=1` で流した World の列と重いコマを止めた画面へ渡す・`make replay FLOW=<flow> [PERF=1]`。`/step` は塗らない。更新は前もって流し終えているので、測るのは塗る側だけ）。engine の `docs/performance.md` の 11 節。
 
 ### 歩き試し（walk・face・near）
 

@@ -83,7 +83,7 @@ HELP_TAIL = echo ""; echo "make render の場面: $(SHOTS)"; $(if $(RENDER_NOTE)
 fge_space := $(subst ,, )
 include $(subst $(fge_space),\$(fge_space),$(ENGINE))/mk/common.mk
 
-.PHONY: status run debug font-bake test build dist-linux dist-macos dist-windows dist-all check flow flow-vocab render render-all gallery-sounds reference-check reference-update render-budget render-lint lint lint-doc-refs lint-record-wrap lint-flixlint lint-forbid lint-huge-methods lint-rules-link video-entries src check-docs-sync compare agent-eval agent-eval-compare agent-eval-release engine-upgrade web-pages-stage dashboard
+.PHONY: status run debug replay font-bake test build dist-linux dist-macos dist-windows dist-all check flow flow-vocab render render-all gallery-sounds reference-check reference-update render-budget render-lint lint lint-doc-refs lint-record-wrap lint-flixlint lint-forbid lint-huge-methods lint-rules-link video-entries src check-docs-sync compare agent-eval agent-eval-compare agent-eval-release engine-upgrade web-pages-stage dashboard
 
 ##@ 遊ぶ・確かめる
 # RUN_SECONDS=N を付けると N 秒でゲームを止める（run・debug。起動して確かめるだけの時。止め忘れでウィンドウが残らない）。
@@ -105,6 +105,20 @@ run: ## [SHOT=<場面>] [RUN_SECONDS=N] | ゲームを起動する（SHOT は描
 
 debug: ## [RUN_SECONDS=N] | 保存即反映（watchFile）と F8 を有効にして起動する
 	@$(WITH_RUN_SECONDS) '$(FGE_RUN) debug'
+
+# WhyNot: 新しい窓を作らない — F8 の止めた画面（←→・ホイール・パン・注釈）へ flow の World の列を入れて見返す。
+# 窓の組ごと止めるのは、headless-run が java を子として起こし、pid だけでは残るから（run・debug と同じ理由）。
+replay: ## FLOW=<flow> [PERF=1] [PORT=8765] | DEBUG で起動し、flow を流した World の列を止めた画面へ入れる（←→ で動く・Home/End・P 再生・C 自由カメラ。PERF=1 は塗って測り、[ ] で重いコマへ飛ぶ）
+	@test -n "$(FLOW)" || { echo "FLOW=<flow> が要る（例: make replay FLOW=e2e/village_walk.flow）"; exit 1; }
+	@port=$(or $(PORT),8765); export DEBUG_HTTP_PORT=$$port; \
+	perl -e '$$p = fork; if (!$$p) { setpgrp(0, 0); exec @ARGV } $$SIG{$$_} = sub { kill "TERM", -$$p; sleep 1; kill "KILL", -$$p; exit 143 } for qw(TERM INT HUP); waitpid($$p, 0); exit($$? >> 8)' sh -c '$(FGE_RUN) debug' & pid=$$!; \
+	trap 'kill $$pid 2>/dev/null' EXIT INT TERM; \
+	tries=0; until curl -sf "http://127.0.0.1:$$port/help" >/dev/null 2>&1; do \
+		kill -0 $$pid 2>/dev/null || { echo "ゲームが起動の途中で終わった"; exit 1; }; \
+		tries=$$((tries + 1)); test $$tries -le 300 || { echo "命令口（127.0.0.1:$$port）が開かない"; exit 1; }; sleep 1; done; \
+	curl -s -X POST "http://127.0.0.1:$$port/$(if $(PERF),perf,flow)?path=$(FLOW)&$(if $(PERF),,apply=1&)halt=1"; \
+	echo "止めた画面: ← → で動く・Home/End・P 再生・C 自由カメラ（ホイール・中ボタンのドラッグ）・[ ] 重いコマへ・F8 で抜ける。窓を閉じると終わる"; \
+	wait $$pid
 
 # 生成したアトラスはデスクトップの起動（glyphs が auto / used の時）とブラウザの書き出しと同じ形。起動はフォント・大きさ・engine が
 # 合う時だけ読み、生成した後に足した字は今まで通り実行中に足す。初回は生成する入口の jar を組むので数分かかる。

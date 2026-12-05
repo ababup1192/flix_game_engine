@@ -48,10 +48,14 @@
   `pub def scrubStep(keys: { back = Bool, backEdge = Bool, fwd = Bool, fwdEdge = Bool }, historyLen: Int32, state: State): State`
 - 次・前の重いコマの scrub 位置。forward = 時間の進む向き（scrub の小さい側）。
   `pub def nextHeavy(forward: Bool, scrub: Int32, heavy: List[Int32]): Option[Int32]`
+- 重いコマの番号（flow の先頭から数えた 0 始まり。total コマのうち）を scrub 位置（止めた瞬間から何コマ前か）へ換える。
+  `pub def heavyScrubs(total: Int32, historyLen: Int32, frames: List[Int64]): List[Int32]`
 - 止めた画面の時間のキー。Home = 履歴の先頭（いちばん古い）・End = 止めた瞬間・
   `pub def jumpStep(keys: { home = Bool, end = Bool, next = Bool, prev = Bool, play = Bool }, historyLen: Int32, state: State): State`
 - スクラブ位置の表示（「<< 42/300」= 300 フレームの履歴のうち 42 フレーム前を見ている）。
   `pub def scrubIndicatorItems(fontAtlas: FontAtlas, fontSize: Float64, design: Vec2.Vec2, scrub: Int32, historyLen: Int32): List[Render.PlacedItem]`
+- 重いコマの帯: 履歴の全体を横に引き（左 = いちばん古い・右 = 止めた瞬間）、重いコマを赤い線・今見ているコマを白い線で出す。
+  `pub def heavyBandItems(design: Vec2.Vec2, scrub: Int32, historyLen: Int32, heavy: List[Int32]): List[Render.PlacedItem]`
 - 保存完了メッセージを表示し始める（60fps で約 4 秒）。
   `pub def showToast(message: String, state: State): State`
 - メッセージの残り表示フレームを 1 減らし、尽きたら消す。

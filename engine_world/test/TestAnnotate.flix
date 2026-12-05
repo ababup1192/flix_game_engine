@@ -222,6 +222,11 @@ mod TestAnnotate {
              Annotate.nextHeavy(true, 3, heavy), Annotate.nextHeavy(false, 40, heavy),
              Annotate.nextHeavy(true, 5, Nil)))
 
+    /// 重いコマの番号（先頭から数える）は、止めた瞬間からの戻りへ換わり、履歴に入らない古いコマは落ちて小さい順に並ぶ。
+    @Test
+    def testHeavyScrubsCountBackFromLastAndDropOldFrames(): Unit \ Assert =
+        Assert.assertEq(expected = 0 :: 2 :: 7 :: Nil, Annotate.heavyScrubs(10, 8, 2i64 :: 9i64 :: 7i64 :: 0i64 :: Nil))
+
     /// P: 止めた瞬間にいる時は履歴の先頭から再生を始め、1 コマごとに止めた瞬間へ近づき、着いたら止まる。
     @Test
     def testPlayRunsFromOldestToPresentAndStops(): Unit \ Assert =

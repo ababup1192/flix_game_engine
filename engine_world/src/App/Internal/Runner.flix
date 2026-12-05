@@ -273,6 +273,12 @@ pub mod App.Internal.Runner {
                 // （停止中は元々進まないし、実行中でも 1 フレームの息継ぎに過ぎない）。
                 // 命令口が World を差し替えたフレームは跳んだフレーム（セーブを作り物で上書きしない）。
                 // /halt・/resume が矢印とキャプチャを上書きするので、宣言は次に動くフレームで当て直す。
+                case Some(App.Internal.DevTools.RemoteOutcome.PaintedThenJumped(painted, next)) =>
+                    loop(app, hooks, { world = next#world, anno = next#anno, history = next#history,
+                                       stepState = next#stepState, tools = next#tools,
+                                       tileCache = painted#tileCache, glyphSeen = painted#glyphSeen, budgetWarned = painted#budgetWarned,
+                                       cursorShown = App.CursorLook.State.Stale, captureShown = None,
+                                       outputKeys = App.Internal.Output.keysAfterJump(app, next#world, st#outputKeys) | carried })
                 case Some(App.Internal.DevTools.RemoteOutcome.Jumped(next)) =>
                     loop(app, hooks, { world = next#world, anno = next#anno, history = next#history,
                                        stepState = next#stepState, tools = next#tools,

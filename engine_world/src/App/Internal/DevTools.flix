@@ -82,6 +82,8 @@ pub mod App.Internal.DevTools {
     pub enum RemoteOutcome[w] {
         /// POST /perf: ウィンドウへ塗っただけ（World は変えない）
         case Painted(App.Internal.Paint.Painted)
+        /// POST /perf?halt=1: 塗った後で、流した World の列を止めた画面へ渡す（塗った描き方の覚えも持ち越す）
+        case PaintedThenJumped(App.Internal.Paint.Painted, { world = w, anno = Annotate.State, history = List[w], stepState = App.StepState, tools = State })
         /// ほかの命令: World・止めた状態・履歴・時計の持ち越しと、道具の状態を差し替える（跳んだフレーム）
         case Jumped({ world = w, anno = Annotate.State, history = List[w], stepState = App.StepState, tools = State })
     }
@@ -401,7 +403,7 @@ pub mod App.Internal.DevTools {
 
     def answerRemote(app: App[w, {}], b: App.RemoteDebug.Bridge, raw: String, input: RemoteInput[w], st: State): RemoteOutcome[w] \ Platform.Window + Platform.Rendering + RenderTarget.Target + Platform.Diagnostics + Fs.FileRead + IO =
         if (String.startsWith(prefix = "POST /perf", raw))
-            RemoteOutcome.Painted(App.Internal.Hitch.perfRun(app, input#warnOnce, input#design, b, App.RemoteDebug.parseRequest(raw), recOf(st)#hitches, input#painted))
+            perfOutcome(App.Internal.Hitch.perfRun(app, input#warnOnce, input#design, b, App.RemoteDebug.parseRequest(raw), recOf(st)#hitches, input#painted), input, st)
         else if (isDiagRequest(raw)) {
             App.RemoteDebug.respond(diagText(st), b);
             RemoteOutcome.Painted(input#painted)
@@ -412,6 +414,19 @@ pub mod App.Internal.DevTools {
             recordItems(app, recOf(st)#recorder, next#record, next#world);
             RemoteOutcome.Jumped({ world = next#world, anno = next#anno, history = next#history, stepState = next#stepState,
                                   tools = ToolsOf.ToolsOf({ remoteHold = next#hold | recOf(st) }) })
+        }
+
+    /// /perf の答えから進み方を決める。halt=1 の時だけ、流した World で止めた画面へ入る（重いコマを anno へ持たせ、HTTP 側が止める主導権を持つ）。
+    def perfOutcome(perf: (App.Internal.Paint.Painted, Option[{ world = w, stepState = App.StepState, history = List[w], heavy = List[Int32] }]),
+                    input: RemoteInput[w], st: State): RemoteOutcome[w] \ Platform.Window =
+        let (painted, halt) = perf;
+        match halt {
+            case None => RemoteOutcome.Painted(painted)
+            case Some(h) =>
+                if (not input#anno#paused) App.Internal.Output.applyHaltLook(App.CursorLook.haltEnterLook()) else ();
+                RemoteOutcome.PaintedThenJumped(painted,
+                    { world = h#world, anno = { paused = true, scrub = 0, heavy = h#heavy | input#anno }, history = h#history,
+                      stepState = h#stepState, tools = ToolsOf.ToolsOf({ remoteHold = true | recOf(st) }) })
         }
 
     /// 指紋の元の文字（withFingerprint を繋いだゲームだけ）。

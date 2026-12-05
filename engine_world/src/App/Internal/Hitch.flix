@@ -90,9 +90,12 @@ pub mod App.Internal.Hitch {
     /// 実機のウィンドウへ 1 コマずつ塗り、ヒッチの記録と同じ判定・同じ報告を書く。World の列は flow だけで決まるので、
     /// 何度流しても同じ絵を同じ順に塗る（直す前と後を、作ったシェーダーの数で比べられる）。
     /// 測るのは塗る側だけ（更新は前もって流し終えている）。last=N なら最後の N コマだけを塗る（長い記録の手前は流すだけ）。
-    /// FLIX_GE_HIDDEN=1 なら vsync を待たない。走っている World は変えない。
+    /// FLIX_GE_HIDDEN=1 なら vsync を待たない。halt=1 でなければ走っている World は変えない。
+    /// halt=1 なら、流した World の列と重いコマ（塗った行のうち isSlow のコマ）も返し、呼び手が止めた画面へ渡す
+    /// （先頭が止めた瞬間の履歴・heavy は止めた瞬間から何コマ前か）。
     pub def perfRun(app: App[w, ef], warnOnce: WarnSink.WarnSink, design: Vec2.Vec2, bridge: App.RemoteDebug.Bridge, request: App.RemoteDebug.Request,
-                    hitches: Option[HitchWatch], painted: App.Internal.Paint.Painted): App.Internal.Paint.Painted \ (ef + Platform.Window + Platform.Rendering + RenderTarget.Target + Platform.Diagnostics + Fs.FileRead + IO) =
+                    hitches: Option[HitchWatch], painted: App.Internal.Paint.Painted):
+            (App.Internal.Paint.Painted, Option[{ world = w, stepState = App.StepState, history = List[w], heavy = List[Int32] }]) \ (ef + Platform.Window + Platform.Rendering + RenderTarget.Target + Platform.Diagnostics + Fs.FileRead + IO) =
         let fresh = App.freshWorld(app, design);
         let vocab = Flow.vocabOf(app, fresh);
         let (name, parsed) = match Map.get("path", request#params) {
@@ -102,16 +105,16 @@ pub mod App.Internal.Hitch {
         match (hitches, parsed) {
             case (None, _) =>
                 App.RemoteDebug.respond("error: /perf は DEBUG の起動で使う（描く側の診断を集めていない）\n", bridge);
-                painted
+                (painted, None)
             case (_, Err(problems)) =>
                 App.RemoteDebug.respond("error: " + Flow.Parse.problemsText(problems) + "\n", bridge);
-                painted
+                (painted, None)
             case (Some(watch), Ok(script)) =>
                 let start = Flow.Cli.startWorld(app, design, fresh, script);
                 match Flow.play(app, { design = design, limit = 200000 }, script, { world = start, state = App.freshStepState() }) {
                     case Err(failure) =>
                         App.RemoteDebug.respond("error: ${failure#at#file}:${Int32.toString(failure#at#number)} で止まった（${failure#why}）\n", bridge);
-                        painted
+                        (painted, None)
                     case Ok(outcome) =>
                         let warmup = Map.get("warmup", request#params) |> Option.flatMap(Int32.fromString) |> Option.getWithDefault(0);
                         let config = { warmup = Int32.toInt64(warmup), maxHitches = 50 | watch#config };
@@ -120,10 +123,21 @@ pub mod App.Internal.Hitch {
                         let last = Map.get("last", request#params) |> Option.flatMap(Int32.fromString) |> Option.getWithDefault(total);
                         let frames = outcome#frames |> List.zipWithIndex |> List.drop(Int32.max(0, total - last));
                         let (rows, files, after) = perfPaint(app, warnOnce, design, { config = config, runDir = runDir | watch }, frames, painted);
-                        App.RemoteDebug.respond(perfSummary(name, config, rows, files), bridge);
-                        after
+                        let halt = if (Map.get("halt", request#params) == Some("1")) Some(perfHaltOf(outcome, config, rows)) else None;
+                        let haltedLine = halt |> Option.map(h -> "mode=halted history=${List.length(h#history)} heavy=${List.length(h#heavy)}\n") |> Option.getWithDefault("");
+                        App.RemoteDebug.respond(perfSummary(name, config, rows, files) + haltedLine, bridge);
+                        (after, halt)
                 }
         }
+
+    /// halt=1 の渡し物: 流した World の列（止めた画面の履歴）と、塗った行のうち重いコマ（warmup の分は数えない）の scrub 位置。
+    def perfHaltOf(outcome: Flow.Outcome[w], config: App.HitchDetector.Config,
+                   rows: List[App.HitchDetector.Row]): { world = w, stepState = App.StepState, history = List[w], heavy = List[Int32] } =
+        let history = App.RemoteDebug.haltHistoryOf(Flow.worldsOf(outcome));
+        let counted = List.drop(Int64.tryToInt32(config#warmup) |> Option.getWithDefault(0), rows);
+        let slow = counted |> List.filter(row -> App.HitchDetector.isSlow(config, row)) |> List.map(row -> row#frame);
+        { world = outcome#last, stepState = outcome#state, history = history,
+          heavy = Annotate.heavyScrubs(List.length(outcome#frames), List.length(history), slow) }
 
     def perfNameOf(path: String): String =
         let base = path |> TextSplit.split("/") |> List.last |> Option.getWithDefault(path);

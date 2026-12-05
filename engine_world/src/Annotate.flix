@@ -1,3 +1,4 @@
+// lint-view: 対象外 — 止めた画面の debug 小物（黒地のパネルと細い線）で、ゲームの View ではない
 // Annotate — 一時停止中に画面を矩形で囲み、「どこに何が描かれていたか」を書き出す debug 小物
 // （矩形注釈・保存トースト・fps 表示）の純粋な芯。マウス読み・ファイル書きは呼び側（App/effect）が担う。
 // 座標には画面座標（マウスの生値）とデザイン座標（ゲームの絵の座標）の 2 つがあり、
@@ -60,7 +61,7 @@ pub mod Annotate {
     pub def resetView(state: State): State =
         { paused = false, zoom = 1.0, pan = Vec2.zero(), dragStart = None,
           prevLeftDown = false, prevPanActive = false, toast = None,
-          scrub = 0, scrubHold = 0, scrubShow = 0, playing = false, freeCamera = None | state }
+          scrub = 0, scrubHold = 0, scrubShow = 0, playing = false, freeCamera = None, heavy = Nil | state }
 
     // ── 時間スクラブ（停止中に ← → で少し前の瞬間へ戻る）──
 
@@ -90,6 +91,14 @@ pub mod Annotate {
         if (forward) heavy |> List.filter(h -> h < scrub) |> List.last
         else heavy |> List.find(h -> h > scrub)
 
+    /// 重いコマの番号（flow の先頭から数えた 0 始まり。total コマのうち）を scrub 位置（止めた瞬間から何コマ前か）へ換える。
+    /// 履歴（historyLen コマ）に入らない古いコマは捨て、小さい順に返す。
+    pub def heavyScrubs(total: Int32, historyLen: Int32, frames: List[Int64]): List[Int32] =
+        frames
+            |> List.map(i -> total - 1 - (Int64.tryToInt32(i) |> Option.getWithDefault(total)))
+            |> List.filter(scrub -> scrub >= 0 and scrub < historyLen)
+            |> Sort.sortStable
+
     /// 止めた画面の時間のキー。Home = 履歴の先頭（いちばん古い）・End = 止めた瞬間・
     /// next/prev = 次・前の重いコマ・play = 再生の入り切り（止めた瞬間にいる時は先頭から始める）。
     /// 再生中は 1 コマごとに止めた瞬間へ 1 つ近づき、着いたら止まる。手で動かしたら再生は止まる。
@@ -118,6 +127,22 @@ pub mod Annotate {
         let message = "<< ${scrub}/${historyLen - 1}";
         let size = badgeSize(fontAtlas, fontSize, message);
         badge(fontAtlas, fontSize, { x = 4.0, y = design#y - size#y - 4.0 }, message)
+
+    /// 重いコマの帯: 履歴の全体を横に引き（左 = いちばん古い・右 = 止めた瞬間）、重いコマを赤い線・今見ているコマを白い線で出す。
+    /// 画面左下のスクラブ位置表示の上に固定で置く。重いコマが無ければ何も出さない。
+    pub def heavyBandItems(design: Vec2.Vec2, scrub: Int32, historyLen: Int32, heavy: List[Int32]): List[Render.PlacedItem] =
+        if (List.isEmpty(heavy) or historyLen < 2) Nil
+        else {
+            let width = design#x - 8.0;
+            let y = design#y - 30.0;
+            let xOf = (s: Int32) -> 4.0 + width * Int32.toFloat64(historyLen - 1 - s) / Int32.toFloat64(historyLen - 1);
+            let line = (s: Int32, color: { r = Float64, g = Float64, b = Float64 }, tall: Float64, z: Int32) ->
+                { at = { x = xOf(s), y = y - tall }, item = RawDraw.box({ x = 1.5, y = 3.0 + tall * 2.0 }, color, z) };
+            let ticks = heavy |> List.take(240) |> List.map(s -> line(s, { r = 1.0, g = 0.25, b = 0.2 }, 0.0, ZBand.debugBase() + 2));
+            { at = { x = 4.0, y = y }, item = RawDraw.box({ x = width, y = 3.0 }, { r = 0.0, g = 0.0, b = 0.0 }, ZBand.debugBase() + 1) |> Render.fade(0.7) }
+                :: line(scrub, { r = 1.0, g = 1.0, b = 1.0 }, 2.0, ZBand.debugBase() + 3)
+                :: ticks
+        }
 
     // ── デバッグ小物の共通の見た目（黒地のパネル + 白文字）──
 
