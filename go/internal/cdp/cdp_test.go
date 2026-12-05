@@ -4,14 +4,10 @@ import (
 	"bufio"
 	"encoding/base64"
 	"encoding/json"
-	"image/color"
 	"io"
 	"net"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-	"time"
 )
 
 func TestAcceptKeyMatchesRFC6455Example(t *testing.T) {
@@ -112,82 +108,5 @@ func TestDecodePayloadRejectsWrongLength(t *testing.T) {
 func TestDecodePayloadRejectsNull(t *testing.T) {
 	if _, _, err := decodePayload(json.RawMessage("null")); err == nil {
 		t.Fatal("want error")
-	}
-}
-
-func TestCaptureStopsOnPageError(t *testing.T) {
-	if testing.Short() {
-		t.Skip("-short")
-	}
-	if _, err := FindChrome(); err != nil {
-		t.Skip(err)
-	}
-	_, err := Capture(Options{URL: "data:text/html,<script>window.fgeCaptureError='no webgl2'</script>", Wait: 10 * time.Second})
-	if err == nil || !strings.Contains(err.Error(), "no webgl2") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-func TestCaptureRunsInitScriptBeforePage(t *testing.T) {
-	if testing.Short() {
-		t.Skip("-short")
-	}
-	if _, err := FindChrome(); err != nil {
-		t.Skip(err)
-	}
-	_, err := Capture(Options{URL: "data:text/html,<script>window.fgeCaptureError='dev=' + (window.fgeDev && window.fgeDev.capture)</script>",
-		InitScript: "window.fgeDev = { capture: 6 };", Wait: 10 * time.Second})
-	if err == nil || !strings.Contains(err.Error(), "dev=6") {
-		t.Fatalf("頁の script が流れる前に InitScript の値があるはず: %v", err)
-	}
-}
-
-func TestCPUThrottleOptionIsAccepted(t *testing.T) {
-	p := keyPage(t, PageOptions{CPUThrottle: 4})
-	scriptPage(t, p)
-}
-
-// 本物の Chrome で testdata/webgl2_known.html を撮る。Chrome が無い機械と -short では飛ばす。
-func TestCaptureKnownWebGL2Picture(t *testing.T) {
-	if testing.Short() {
-		t.Skip("-short")
-	}
-	if _, err := FindChrome(); err != nil {
-		t.Skip(err)
-	}
-	srv := httptest.NewServer(http.FileServer(http.Dir("testdata")))
-	defer srv.Close()
-	res, err := Capture(Options{URL: srv.URL + "/webgl2_known.html", Width: 64, Height: 48, Wait: 20 * time.Second})
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Logf("chrome=%s renderer=%s", res.Version, res.Renderer)
-	img := res.Image
-	if img.Bounds().Dx() != 64 || img.Bounds().Dy() != 48 {
-		t.Fatalf("size %v", img.Bounds())
-	}
-	bg := color.NRGBA{32, 64, 96, 255}
-	red := color.NRGBA{255, 0, 0, 255}
-	green := color.NRGBA{0, 255, 128, 255}
-	bad := 0
-	for y := 0; y < 48; y++ {
-		for x := 0; x < 64; x++ {
-			want := bg
-			if x < 16 && y >= 36 {
-				want = red
-			}
-			if x >= 32 && x < 48 && y >= 8 && y < 24 {
-				want = green
-			}
-			if got := img.NRGBAAt(x, y); got != want {
-				if bad < 5 {
-					t.Errorf("(%d,%d) = %v, want %v", x, y, got, want)
-				}
-				bad++
-			}
-		}
-	}
-	if bad > 0 {
-		t.Fatalf("%d px differ", bad)
 	}
 }

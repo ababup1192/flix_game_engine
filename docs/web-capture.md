@@ -16,9 +16,7 @@ bin/fge web-capture <URL> <出力.png> [--wait <秒>] [--size WxH] [--dir <書�
 - 起こすのは `--headless=new --remote-debugging-port=0` と使い捨ての `--user-data-dir` の Chrome。止めるのは自分が起こした
   プロセスの組だけ（`Browser.close` → 5 秒で閉じなければその組へ SIGKILL）。人が開いている Chrome には触らない。
 - 出力は「書いた PNG・Chrome の版・頁が名乗った描き手（`renderer`）」。
-- 確かめ: `go/internal/cdp/testdata/webgl2_known.html`（scissor の clear とシェーダーの四角で既知の絵を描く頁）を撮り、
-  全画素が期待どおりか（`go test ./internal/cdp/`。Chrome の無い機械と `-short` では飛ぶ）。
-  2026-11-04・Chrome 156・ANGLE Metal（Apple M4 Pro）で 0 px の差。
+- 確かめ: GL が既知の画素を出すことは `gl-parity`・`web-load-check` の Capture が持つ。`go test ./internal/cdp` は偽の Chrome＋偽サーバで動き、本物の Chrome を起こさない。
 
 ## 頁の側の約束
 
