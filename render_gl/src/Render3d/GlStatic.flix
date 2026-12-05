@@ -46,14 +46,15 @@ mod Render3d.GlStatic {
         scene#groups |> List.map(g -> drawOf(gl, state, gen, tables, coverage, scene, variant, g))
 
     /// 先に上げる宣言の集まり g を、場面 scene の行で描かずに作る（作り終えていれば真）。coverage は carriedOf と同じ。
-    /// 作り終えた集まりの形は今のコマで使った物にする（描かない間も置き場の上限で捨てない）。
+    /// 作り終えた集まりの形は今のコマで使った物にし、その集まりの控えと形の lastUsed の入れ物を返す（描かない間も置き場の上限で捨てない）。
     pub def prepareAhead(gl: GlContext, state: State, gen: Int64, tables: Render3d.SceneList.Tables, coverage: Bool, scene: Scene3d.Scene3dCmd,
-                         g: Scene3d.StaticGroup): Bool \ IO =
+                         g: Scene3d.StaticGroup): Option[Vector[Array[Int64, Static]]] \ IO =
         let { planner = planner, statics = statics | _ } = state;
         let { cache = cache | _ } = statics;
-        let made = StaticRows.prepareAhead(planner, cache, gen, g, StaticRows.carriedKeyOf(coverage, scene), coverage, scene, stepsOf(gl, state, gen, tables));
+        let variant = StaticRows.carriedKeyOf(coverage, scene);
+        let made = StaticRows.prepareAhead(planner, cache, gen, g, variant, coverage, scene, stepsOf(gl, state, gen, tables));
         made |> Option.forEach(c -> Render3d.MeshTable.touchSlots(c#rows#meshSlots, gen));
-        Option.nonEmpty(made)
+        made |> Option.map(c -> Vector.append(Vector.map(s -> s#lastUsed, c#rows#meshSlots), Option.toList(StaticRows.lastUsedCellOf(cache, g, variant)) |> List.toVector))
 
     /// 集まり g の持ち越した物と、このコマの材質の表。表の番号が作った時と違えば（組み直した材質がある）控えを全部捨てて作り直す。
     def drawOf(gl: GlContext, state: State, gen: Int64, tables: Render3d.SceneList.Tables, coverage: Bool, scene: Scene3d.Scene3dCmd,
