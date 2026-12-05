@@ -71,3 +71,18 @@
 - 見つけた事: 索引は effect の宣言を持たない（L1 の補いは段 1）。`LINT_SH_layers` と gates.json の go の表への登録が要った（gates の門が止めた）。
 - 測り（6.3）: 段 0 の「測りの前（総秒・ピーク RAM・build/ の容量）」は **やっていない**（重い処理の lock を他の担当と共有するため。段 1 の前に別の 1 本で取る）。
 - 次: 親が段 0 の枝を見て main へ merge → 段 1（fge layers check・凍結リスト・search --layer・docs 生成）。段 1 では `frozen.reverseEdges` を「増えたら止める」に使い、`publicApi` を L4 に使う。この notes.md は main では未追跡なので、merge の前に main 側の同名ファイルをどけるか、この枝のファイルを main の物に重ねて上書きする。
+
+## 段 1（12-06・実装担当・枝 worktree-agent-a02f4dcd767718b85・push・merge なし）
+- 作った物: `bin/fge layers check [--info] [--if-fresh]`（L1〜L7）・`layers docs [--check]`（docs/layers.md を manifest から生成）・`layers add <ファイル> [役]`（同じ役の頭の語の規則があれば語を足す・無ければ例外表へ）・`layers freeze [--init]`（凍結を減る方向にだけ書き換える）・`bin/fge refactor search … --layer <役>[:区画]`（search だけ。中は --all で全件を受け、30 件で切り直す）。precommit に `layers` を足した（索引が古い・無い時は索引を読む検査を飛ばして知らせる・覆いと docs の食い違いは止める）。`make lint ONLY=layers` は check ＋ testroles --check。
+- 凍結（layers.json の frozen）: reverseEdges 9 組（166 のまま）・effectEdges 1 組（scene → platform 5）・internalEdges 12 組・ioFiles 10・unusedPub 409。`ioForbidden`（base・scene・shading・physics）を manifest に足した。
+- 計画とずれた所:
+  - L3(a) は kind=pure の役全部だと 14 ファイルになる（audio・drawing の engine_world 4 本が入る）ので、計画どおり base・scene・shading・physics だけを `ioForbidden` で選んだ（10 ファイルで計画と一致）。
+  - effect の逆向きが 1 組出た（scene → platform 5）。計画の 166 には入っていない別の凍結。解くのは段 2 で一緒に見る。
+  - L4 は「参照が 0 の pub」を索引全体で数えた（409 本）。計画の 2,130（外から使われない pub）とは別の物で、ゲーム・テンプレが使う物を含む。名前に `$` が付く Flix 生成の def は索引を作るたびに番号が変わるので除いた。
+  - L6 の Internal（別の役が `X.Internal.*` を引く）は 12 組・約 230 参照が最初から凍結（renderer → scene 96・backend_cpu → scene 73・shading → scene 29 が大半）。段 2 の逆向きの解消と別の話で、減らすかは人が決める。
+  - L3(b) は 210 ファイル（情報だけ・`--info` で一覧）。
+  - 索引の `decl.tsv`・`refs.tsv` は、.flix を直した後の `search` では作り直されない（直したファイルを字で補うだけ）。check の前に作り直すには `build/refactor/spans-resolved.{decl,refs}.tsv` を消して `bin/fge refactor search <語>`。`--if-fresh` は索引より新しい .flix があれば飛ばす。
+  - `--role perf|look` は作っていない（計画 8 節の併用の印。`docs/layers.md` の表で足りる間は見送り）。AGENTS.md・engine-dev.md は触っていない（段 6）。
+  - layers.json の書き出しは go の MarshalIndent（末尾に改行が付く）。freeze で 同じ件数の組の並びが入れ替わることがある。
+- 前の測り（6.3・段 1 の前・worktree・温まった状態）: test-engine 10.6 s / 3.8 GB・test-engine_world 19.2 s / 7.0 GB・test-engine_tools 12.8 s / 3.5 GB・test-render_gl 43.0 s / 8.1 GB（ピーク RSS）→ 総 wall 約 86 s。根の make check 5.8 s / 6.7 GB。`du`: build 120M・.layers/*/build は engine_tools 220K・engine_world 64K（render_gl の .layers は 13M 全体・build 小）。
+- 次: 段 2（ProcessEnv ほか 9 本を engine へ寄せる・SpecKey・TexData・Mip・colorOf…）。段 2 で凍結を縮める時は `layers freeze`。

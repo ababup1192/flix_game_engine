@@ -279,6 +279,37 @@
       }
     },
     {
+      "id": "layers",
+      "sub": "layers",
+      "flags": [],
+      "pass": "none",
+      "when": {
+        "anyOf": [
+          {
+            "suffixes": [
+              ".flix"
+            ],
+            "prefixes": [
+              "engine/src/",
+              "engine_world/src/",
+              "engine_tools/src/",
+              "render_gl/src/",
+              "engine/test/",
+              "engine_world/test/",
+              "engine_tools/test/",
+              "render_gl/test/"
+            ]
+          },
+          {
+            "prefixes": [
+              "bin/lint-rules/layers.json",
+              "docs/layers.md"
+            ]
+          }
+        ]
+      }
+    },
+    {
       "id": "doc-shape",
       "sub": "doc-shape",
       "flags": [],

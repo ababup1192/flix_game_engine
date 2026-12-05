@@ -8,7 +8,7 @@ import (
 
 func init() {
 	registerEngineOnly("layers",
-		"engine のソースを役に振った表（bin/lint-rules/layers.json）の検査: cover（覆い）・edges（逆向きの参照）・testroles・commits",
+		"engine のソースを役に振った表（bin/lint-rules/layers.json）: check（L1〜L7 の検査）・add（新しいファイルの振り）・freeze・docs・cover・edges・testroles・commits",
 		cmdLayers)
 }
 

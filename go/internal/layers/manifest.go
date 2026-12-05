@@ -35,8 +35,10 @@ type Manifest struct {
 	PublicAPI  map[string]string `json:"publicApi"`
 	// Stage2Moves は段 2 で package を engine へ寄せるファイル（ファイル → 寄せ先の package）。
 	Stage2Moves map[string]string `json:"stage2Moves"`
-	Frozen      Frozen            `json:"frozen"`
-	CommitFit   CommitFit         `json:"commitFit"`
+	// IOForbidden は `\ IO` を新しく持ってはいけない役（L3 の a）。名札が純粋でも音・絵の部品は今 IO を持つ物があるので、役ごとに選ぶ。
+	IOForbidden []string  `json:"ioForbidden,omitempty"`
+	Frozen      Frozen    `json:"frozen"`
+	CommitFit   CommitFit `json:"commitFit"`
 }
 
 // Role は役 1 つ。区画（Sections）を持つ役の振り先は "役:区画"。
@@ -86,9 +88,19 @@ type Question struct {
 	Note string `json:"note,omitempty"`
 }
 
-// Frozen は凍結の初めの値。段 0 では 3.2 の表との一致の検査に、段 1 では「増えたら止める」に使う。
+// Frozen は凍結の値。段 0 では 3.2 の表との一致の検査に、段 1 では「増えたら止める」（減るのは通して縮めるよう促す）に使う。
+// どれも減る方向にだけ書き換える（`bin/fge layers freeze`）。
 type Frozen struct {
+	// ReverseEdges は索引の参照から数えた逆向き（L1）。
 	ReverseEdges []FrozenEdge `json:"reverseEdges"`
+	// EffectEdges は effect の宣言を字で探して足した逆向き（L1 の補い。索引に effect は載らない）。
+	EffectEdges []FrozenEdge `json:"effectEdges,omitempty"`
+	// InternalEdges は別の役の Internal を引く参照（L6）。
+	InternalEdges []FrozenEdge `json:"internalEdges,omitempty"`
+	// IOFiles は純粋な役にある `\ IO` を持つ宣言のファイル（L3 の a）。
+	IOFiles []string `json:"ioFiles,omitempty"`
+	// UnusedPub は参照が 0 の pub 宣言の名前（L4）。
+	UnusedPub []string `json:"unusedPub,omitempty"`
 }
 
 // FrozenEdge は逆向きの組と件数。

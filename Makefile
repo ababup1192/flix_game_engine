@@ -889,7 +889,7 @@ refactor-smoke: ### | engine の新しい型を使う小さな場面で check（
 #   loop           ループ GIF の継ぎ目（最終コマ→0 コマ）。描き出し済みのコマが前提なので手で回す
 #   load-copy      render_gl の LwjglLoad と engine_tools の HeadlessLoad の写し（pool とデコーダー）が同じか
 #   huge-methods   JVM が JIT しない大きさ（8,000 バイト超）の関数を jar から数える（JARS=<jar…>）
-#   layers         engine のソースを役に振った表（bin/lint-rules/layers.json）の検査: 規則が全ファイルを 1 度ずつ覆うか・役の向きと逆の参照の件数が凍結と合うか（refactor の索引を読む）
+#   layers         engine のソースを役に振った表（bin/lint-rules/layers.json）の検査 L1〜L7: 覆い・役の向きの逆の参照・純粋な役の IO・使われない pub・Internal・docs/layers.md の生成（refactor の索引を読む）
 #
 # 名前ごとの bin/fge のサブコマンドと引数。LINT_SELF_TEST の物は先に --self-test を通す（自己テストが壊れた lint には門番をさせない）。
 LINT_CMD_palette       := palette
@@ -924,9 +924,9 @@ LINT_SH_huge-methods = jars="$(if $(JARS),$(JARS),$(HUGE_METHODS_JARS))"; \
 	if [ -z "$$jars" ]; then echo "[lint huge-methods] 見る jar がありません。ベンチを 1 回流すか JARS=<jar> で渡してください"; exit 2; fi; \
 	bin/fge huge-methods $$jars
 
-# 役の表（plans/layer-split.md）の段 0 の門。索引（build/refactor/spans-resolved.*.tsv）が要るので既定の束には入れない。
-# WhyNot: 既定の束に入れない — 索引が無い・古い時に赤になる。段 1 で layers check にまとめ、コミット時に索引を作り直す形にする。
-LINT_SH_layers = bin/fge layers cover && bin/fge layers edges --check && bin/fge layers testroles --check
+# 役の表（plans/layer-split.md）の門（layers check = L1〜L7・testroles = test の振り）。索引（build/refactor/spans-resolved.*.tsv）が要るので既定の束には入れない。
+# WhyNot: 既定の束に入れない — 索引が無い・古い時に赤になる。コミットでは precommit の layers が索引が古ければ索引を読む検査を飛ばし、ここで通す。
+LINT_SH_layers = bin/fge layers check && bin/fge layers testroles --check
 
 # LwjglLoad と HeadlessLoad は層が互いを見ないので同じ部分を 2 つ持つ。毎コミットの precommit-local もこの 1 文を使う。
 LINT_SH_load-copy = copy_of() { sed -n -e '/def pollMillis/p' -e '/PNG \/ JPEG を stb_image/,$$p' "$$1"; }; \
