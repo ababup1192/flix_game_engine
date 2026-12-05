@@ -192,10 +192,10 @@ mod Render3d {
 
     /// 先に上げた物の控え。builtKey = 最後に上げた宣言の key・meshes・programs・textures = 上げた物（置き場の鍵か、材質のプログラムの番号）・
     /// rebuilds = 組み直した世代（新しい物が頭・rebuildStreakLimit() 個まで）・pairs = 先に作る集まりと場面の組・settled = 作り終えた組の番号
-    /// （その組の形を meshes に足した物）。
+    /// （その組の形を meshes に足した物）・kept = 作り終えた組の控え・形・絵の lastUsed（毎コマ今の世代にして、置き場の上限と idle で捨てられないようにする）。
     pub type alias PreloadState = {
         builtKey = Option[DrawCmd.StaticKey], meshes = Set[String], programs = Set[Int32], textures = Set[TextureSlot], rebuilds = List[Int64],
-        pairs = Vector[(Scene3d.StaticGroup, Scene3d.Scene3dCmd)], settled = Set[Int32]
+        pairs = Vector[(Scene3d.StaticGroup, Scene3d.Scene3dCmd)], settled = Set[Int32], kept = Vector[Array[Int64, Static]]
     }
 
     /// 1 つの場面の光を uniform へ渡す形にした物（点光源・スポットは Scene3d.pickLights で選んだ後）。

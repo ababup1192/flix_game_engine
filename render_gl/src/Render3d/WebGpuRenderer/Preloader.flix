@@ -46,13 +46,15 @@ pub mod Render3d.WebGpuRenderer.Preloader {
 
     /// 宣言の集まりを場面ごとに持ち越しの行で先に作り（描かない・このコマの予算まで）、進み具合を返す。
     pub def prepareGroups(r: Renderer, host: Host): Scene3d.PreloadProgress \ IO =
+        let RendererData.RendererData({gen = genHolder | _}) = r;
         let {preloaded = preloaded, statics = statics | _} = storesOf(r);
         let held = Ref.get(preloaded);
         if (Vector.isEmpty(held#pairs)) Scene3d.noPreload()
         else {
             let builder = staticBuilderOf(r, host);
-            let (progress, settled, meshes) = Render3d.Preload.stepGroups(held#pairs, held#settled, (g, scene) -> WebGpuStatic.prepareAhead(statics, builder, scene, g));
-            Ref.put({ settled = settled, meshes = Set.union(held#meshes, meshes) | held }, preloaded);
+            let (progress, settled, meshes, kept) = Render3d.Preload.stepGroups(held#pairs, held#settled, held#kept, Array.get(0, genHolder),
+                                                                                (g, scene) -> WebGpuStatic.prepareAhead(statics, builder, scene, g));
+            Ref.put({ settled = settled, meshes = Set.union(held#meshes, meshes), kept = kept | held }, preloaded);
             progress
         }
 
@@ -85,7 +87,7 @@ pub mod Render3d.WebGpuRenderer.Preloader {
             }
         });
         { builtKey = Some(cmd#key), rebuilds = Nil, meshes = groups |> List.map(vg -> Mesh3d.contentHash(snd(vg)#batch#head#fields#mesh)) |> List.toSet,
-          textures = List.toSet(textures), pairs = Render3d.Preload.groupPairsOf(planner, cmd), settled = Set.empty() }
+          textures = List.toSet(textures), pairs = Render3d.Preload.groupPairsOf(planner, cmd), settled = Set.empty(), kept = Vector.empty() }
 
     /// 形 mesh の頂点の色の pipeline（画面の形式・標本 1・色の pass）を作る。骨つきの物は形にジョイントがある時だけ。
     def preloadShape(r: Renderer, mesh: MeshBuffers, skinned: Bool, variant: ShaderVariant): Unit \ IO =

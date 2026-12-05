@@ -28,14 +28,15 @@ mod LwjglEnv {
         splashShotPath = Option[String],
         fixedDt = Option[Float64],
         preloadAheadBeforeLoop = Bool,
+        preloadAheadInLoop = Bool,
         portraitView = Option[Vec2.Vec2],
         hiddenSize = Option[(Int32, Int32)],
         backend = Backend
     }
 
-    /// 描き手が先に作る宣言（withPreload3d と、View に初めて出た staticGroup）を受けて作るか。dt を固定したウィンドウと FLIX_GE_FRAME_SHOT のウィンドウでは作らない。
+    /// 描き手が先に作る宣言（withPreload3d と、View に初めて出た staticGroup）を受けて作るか。dt を固定したウィンドウと FLIX_GE_FRAME_SHOT のウィンドウでは作らない（FLIX_GE_PRELOAD_AHEAD_IN_LOOP=1 なら作る・測りのため）。
     // WhyNot: 撮るウィンドウで先に作らない — 作り終えるコマが描き手の実時間で決まり、engine が出す黒の明けるコマが回ごとに違って、同じ操作の絵が揃わない。
-    pub def isPreloadAhead(env: Settings): Bool = Option.isEmpty(env#fixedDt) and Option.isEmpty(env#frameShotDir)
+    pub def isPreloadAhead(env: Settings): Bool = (Option.isEmpty(env#fixedDt) and Option.isEmpty(env#frameShotDir)) or env#preloadAheadInLoop
 
     /// 最初のコマの前の先作り（Platform.Draw3d.preload3dWithin）を受けて作るか。撮る文脈でも FLIX_GE_PRELOAD_AHEAD=1 なら作る（ループの中の先作りは isPreloadAhead のまま）。
     pub def isPreloadAheadBeforeLoop(env: Settings): Bool = isPreloadAhead(env) or env#preloadAheadBeforeLoop
@@ -90,6 +91,7 @@ mod LwjglEnv {
           splashShotPath = filled("FLIX_GE_SPLASH_SHOT"),
           fixedDt = filled("FLIX_GE_FIXED_DT") |> Option.flatMap(text -> Result.toOption(parseFixedDt(text))),
           preloadAheadBeforeLoop = filled("FLIX_GE_PRELOAD_AHEAD") |> Option.exists(value -> value != "0"),
+          preloadAheadInLoop = filled("FLIX_GE_PRELOAD_AHEAD_IN_LOOP") |> Option.exists(value -> value != "0"),
           portraitView = filled("FLIX_GE_PORTRAIT") |> Option.filter(text -> text != "0") |> Option.flatMap(text -> Result.toOption(parsePortraitView(text))),
           hiddenSize = if (Map.memberOf("FLIX_GE_HIDDEN", env)) filled("FLIX_GE_WINDOW_SIZE") |> Option.flatMap(windowSizeOf) else None,
           backend = backendOf(env) }
