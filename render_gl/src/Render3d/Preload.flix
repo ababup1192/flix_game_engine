@@ -11,7 +11,7 @@ mod Render3d.Preload {
 
     /// 何も上げていない状態。
     pub def empty(): PreloadState =
-        { builtKey = None, meshes = Set.empty(), programs = Set.empty(), textures = Set.empty(), rebuilds = Nil, pairs = Vector.empty(), settled = Set.empty() }
+        { builtKey = None, meshes = Set.empty(), programs = Set.empty(), textures = Set.empty(), rebuilds = Nil, pairs = Vector.empty(), settled = Set.empty(), kept = Vector.empty() }
 
     /// 宣言 cmd の形と絵と材質のプログラムを上げ（upload）、宣言の集まりをこのコマの予算まで先に作って進み具合を返す。gen = これから描く画面のコマの世代。
     pub def preload(gl: GlContext, state: State, gen: Int64, textureOf: String -> Option[Scene3dRenderer.RegisteredTexture] \ IO,
@@ -56,11 +56,11 @@ mod Render3d.Preload {
             // WhyNot: 描き先の標本の数から版を 1 つに決めない — 描き先（画面か MSAA の Pass か）は場面を描くコマまで分からず、外すと先に作った物を使わない。
             let prepare = (g: Scene3d.StaticGroup, scene: Scene3d.Scene3dCmd) -> {
                 let plain = Render3d.GlStatic.prepareAhead(gl, state, gen, tables, false, scene, g);
-                let covered = if (Render3d.ScenePlan.coverageOf(caps, 4, scene)) Render3d.GlStatic.prepareAhead(gl, state, gen, tables, true, scene, g) else true;
-                plain and covered
+                let covered = if (Render3d.ScenePlan.coverageOf(caps, 4, scene)) Render3d.GlStatic.prepareAhead(gl, state, gen, tables, true, scene, g) else Some(Vector.empty());
+                plain |> Option.flatMap(p -> covered |> Option.map(c -> Vector.append(p, c)))
             };
-            let (progress, settled, meshes) = stepGroups(held#pairs, held#settled, prepare);
-            Ref.put({ settled = settled, meshes = Set.union(held#meshes, meshes) | held }, preloadRef);
+            let (progress, settled, meshes, kept) = stepGroups(held#pairs, held#settled, held#kept, gen, prepare);
+            Ref.put({ settled = settled, meshes = Set.union(held#meshes, meshes), kept = kept | held }, preloadRef);
             progress
         }
 
@@ -74,14 +74,29 @@ mod Render3d.Preload {
         else ();
         groups |> List.flatMap(g -> List.map(scene -> (g, scene), scenes)) |> List.toVector
 
-    /// 組 pairs を prepare（作り終えていれば真）で 1 つずつ進め、進み具合と、作り終えた組の番号（settled に足した物）と、
-    /// このコマで初めて作り終えた組の形の中身の鍵（置き場の上限で捨てる候補から外す）を返す（GL と WebGPU の両方が呼ぶ）。
-    pub def stepGroups(pairs: Vector[(Scene3d.StaticGroup, Scene3d.Scene3dCmd)], settled: Set[Int32],
-                       prepare: (Scene3d.StaticGroup, Scene3d.Scene3dCmd) -> Bool \ IO): (Scene3d.PreloadProgress, Set[Int32], Set[String]) \ IO =
-        let done = pairs |> Vector.mapWithIndex((i, pair) -> (i, prepare(fst(pair), snd(pair)))) |> Vector.filter(snd) |> Vector.map(fst);
+    /// 組 pairs を prepare（作り終えていれば、その組の控え・形・絵の lastUsed の入れ物を返す）で 1 つずつ進め、進み具合と、作り終えた組の番号と、
+    /// このコマで初めて作り終えた組の形の中身の鍵（置き場の上限で捨てる候補から外す）と、作り終えた組の lastUsed の入れ物を返す（GL と WebGPU の両方が呼ぶ）。
+    /// 作り終えた組は prepare せず、kept の lastUsed を gen にするだけにする。refreshEvery() コマに 1 回だけ全部 prepare し直し（捨てられていれば作り直し、入れ物も取り直す）。
+    // WhyNot: 作り終えた組を毎コマ prepare しない — 名前で控えを引いて形と絵を触る費用が 1 組あたり約 1 µs で、200 組だと毎コマ 0.2 ms の CPU になる。
+    // WhyNot: kept の lastUsed を触らずに間引かない — 置き場の上限を超える構成では「今のコマに使った物は捨てない」が唯一の守りで、古くなると捨てて作り直しが続く。
+    pub def stepGroups(pairs: Vector[(Scene3d.StaticGroup, Scene3d.Scene3dCmd)], settled: Set[Int32], kept: Vector[Array[Int64, Static]], gen: Int64,
+                       prepare: (Scene3d.StaticGroup, Scene3d.Scene3dCmd) -> Option[Vector[Array[Int64, Static]]] \ IO):
+                       (Scene3d.PreloadProgress, Set[Int32], Set[String], Vector[Array[Int64, Static]]) \ IO =
+        Vector.forEach(cell -> Array.put(gen, 0, cell), kept);
+        let refresh = Int64.remainder(gen, refreshEvery()) == 0i64;
+        let pending = pairs |> Vector.mapWithIndex((i, pair) -> (i, pair)) |> Vector.filter(ip -> refresh or not Set.memberOf(fst(ip), settled));
+        let results = pending |> Vector.map(ip -> (fst(ip), prepare(fst(snd(ip)), snd(snd(ip)))));
+        let done = results |> Vector.filter(res -> Option.nonEmpty(snd(res))) |> Vector.map(fst);
         let fresh = done |> Vector.filter(i -> not Set.memberOf(i, settled)) |> Vector.toList;
         let meshes = fresh |> List.flatMap(i -> Scene3d.groupInstancesOf(fst(Vector.get(i, pairs))) |> List.map(inst -> Mesh3d.contentHash(Scene3d.instanceFieldsOf(inst)#mesh)));
-        ({ done = Vector.length(done), total = Vector.length(pairs) }, Set.union(settled, List.toSet(fresh)), List.toSet(meshes))
+        let cells = results |> Vector.flatMap(res -> Option.getWithDefault(Vector.empty(), snd(res)));
+        let doneCount = if (refresh) Vector.length(done) else Set.size(settled) + Vector.length(done);
+        let nextSettled = if (refresh) done |> Vector.toList |> List.toSet else Set.union(settled, List.toSet(fresh));
+        let nextKept = if (refresh) cells else Vector.append(kept, cells);
+        ({ done = doneCount, total = Vector.length(pairs) }, nextSettled, List.toSet(meshes), nextKept)
+
+    /// 作り終えた組を prepare し直す間隔（コマ）。
+    def refreshEvery(): Int64 = 32i64
 
     /// 先に上げる物の材質が読む "tex3d:" の絵 name が宣言の textures に無い時の知らせの文（GL と WebGPU の両方が出す）。
     pub def missingTextureLine(name: String): String =
@@ -121,7 +136,7 @@ mod Render3d.Preload {
         let pairs = groupPairsOf(state#planner, cmd);
         let programs = programsIn(allMaterials);
         let textures = uploadTextures(gl, state, gen, source, textureReadsIn(allMaterials));
-        { builtKey = Some(cmd#key), rebuilds = Nil, meshes = meshes, pairs = pairs, settled = Set.empty(), programs = programs, textures = textures }
+        { builtKey = Some(cmd#key), rebuilds = Nil, meshes = meshes, pairs = pairs, settled = Set.empty(), kept = Vector.empty(), programs = programs, textures = textures }
 
     /// batch の頭の物（plain の後に材質の batch）。
     def headsOf(plain: List[SpanBatch], materials: List[MaterialBatch[SpanBatch]]): List[Render3d.MeshDraw] =

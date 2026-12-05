@@ -679,6 +679,13 @@ mod Render3d.StaticRows {
                 }
         }
 
+    /// 集まり g を variant で作った控えの lastUsed の入れ物（先に作った集まりを、控えを引き直さずに今のコマで使った物にするため）。
+    pub def lastUsedCellOf(cache: Cache[a], g: Scene3d.StaticGroup, variant: String): Option[Array[Int64, Static]] \ IO =
+        let f = Scene3d.staticGroupFieldsOf(g);
+        let items = unchecked_cast(f#items as Object);
+        let held = Map.getWithDefault(f#name, Nil, Ref.get(cache#entries));
+        sameEntryOf(f, variant, items, held) |> Option.map(e -> e#lastUsed)
+
     /// held のうち、f と同じ集まり（items の値・外した鍵）を variant で作った控え。
     def sameEntryOf(f: Scene3d.StaticGroupFields, variant: String, items: Object, held: List[Entry[a]]): Option[Entry[a]] \ IO =
         List.find(e -> isSameGroup(f, e) and e#variant == variant and e#items.containsKey(items), held)

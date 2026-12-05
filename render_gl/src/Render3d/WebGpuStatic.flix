@@ -90,13 +90,16 @@ mod Render3d.WebGpuStatic {
         } else ()
 
     /// 先に上げる宣言の集まり g を、場面 scene の行で描かずに作る（作り終えていれば真）。
-    /// 作り終えた集まりの形と材質の絵は今のコマで使った物にする（描かない間も置き場の上限で捨てない）。
+    /// 作り終えた集まりの形と材質の絵は今のコマで使った物にし、その集まりの控えと形と絵の lastUsed の入れ物を返す（描かない間も置き場の上限で捨てない）。
     // WhyNot: 絵を先に上げた物（Preloaded の textures）として後回しにするだけにしない — 宣言の物だけで上限を超えると結局捨て、捨てた絵の番号を持つ集まりを作り直す（endFrame）。
     //   作り直した集まりがまた絵を作って上限を超え、作り終えた後も数コマごとに作り直しが続く。
-    pub def prepareAhead(st: StaticCache, b: Builder, scene: Scene3d.Scene3dCmd, g: Scene3d.StaticGroup): Bool \ IO =
-        let made = StaticRows.prepareAhead(b#planner, st#cache, b#tables#gen, g, StaticRows.carriedKeyOf(false, scene), false, scene, stepsOf(st, b, scene));
+    pub def prepareAhead(st: StaticCache, b: Builder, scene: Scene3d.Scene3dCmd, g: Scene3d.StaticGroup): Option[Vector[Array[Int64, Static]]] \ IO =
+        let variant = StaticRows.carriedKeyOf(false, scene);
+        let made = StaticRows.prepareAhead(b#planner, st#cache, b#tables#gen, g, variant, false, scene, stepsOf(st, b, scene));
         made |> Option.forEach(keep(b, b#tables#gen));
-        Option.nonEmpty(made)
+        made |> Option.map(c -> Vector.append(Vector.map(s -> s#lastUsed, c#rows#meshSlots),
+                                              Vector.append(Render3d.TextureTable3d.lastUsedCellsOf(WebGpuMaterials.texturesOf(b#materials), c#textureHandles),
+                                                            Option.toList(StaticRows.lastUsedCellOf(st#cache, g, variant)) |> List.toVector)))
 
     /// 持ち越した物 c の形と材質の絵を、作り直さずにコマ gen で使った物にする。
     def keep(b: Builder, gen: Int64, c: Carried): Unit \ IO =
