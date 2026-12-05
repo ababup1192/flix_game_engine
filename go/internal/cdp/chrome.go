@@ -2,7 +2,6 @@ package cdp
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"os"
@@ -176,10 +175,26 @@ func (b *browser) pageWS(timeout time.Duration) (string, error) {
 			}
 		}
 		if time.Now().After(deadline) {
-			return "", errors.New("Chrome に頁（page の target）が見当たらない")
+			return "", b.pageMissingError(hc)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
+}
+
+// pageMissingError は頁が出ない時の知らせに、Chrome が止まったか・口が生きているか・出力の末尾を添える。
+func (b *browser) pageMissingError(hc *http.Client) error {
+	exited := false
+	select {
+	case <-b.exited:
+		exited = true
+	default:
+	}
+	version := "返らない"
+	if resp, err := hc.Get(fmt.Sprintf("http://127.0.0.1:%d/json/version", b.port)); err == nil {
+		resp.Body.Close()
+		version = resp.Status
+	}
+	return fmt.Errorf("Chrome に頁（page の target）が見当たらない（exited=%v /json/version=%s）:\n%s", exited, version, b.stderr.String())
 }
 
 // stop は Browser.close で閉じるよう頼み、閉じなければ自分の組へ SIGKILL を送る。作業用のフォルダも消す。
