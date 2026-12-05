@@ -1,6 +1,6 @@
 ### 3D の重さ（引いて使う）
 summary: 3D の重さ（staticGroup・draw call・GPU・ブラウザ版の 3D の起動）
-keywords: 点光源の影, 区画, 群れ, staticGroup, 建物, 柱, 動かない物, 3D の群れ, 人 500 体, instances, draw call, MultiMesh3d, 影の地図, rebuild-hint, glb, 256 MB
+keywords: lod, LOD, Cross-fade, 木の段, 点光源の影, 区画, 群れ, staticGroup, 建物, 柱, 動かない物, 3D の群れ, 人 500 体, instances, draw call, MultiMesh3d, 影の地図, rebuild-hint, glb, 256 MB
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -8,6 +8,7 @@ keywords: 点光源の影, 区画, 群れ, staticGroup, 建物, 柱, 動かな�
 | 毎コマの View で staticGroup・形・絵・材質を作っていないか調べる | `bin/fge view-perf`（コミット時は足した行だけ・`--all` で全部）・直し方: 読み込みで 1 回作り Resources に置く（軽い所は view-perf.local.json の exempt に理由つき） |
 | 3D の建物・柱など動かない物（静的・建物 動かない）が多く draw call が多い・数千〜1 万個で重い | 読み込みで 1 回 `Scene3d.staticGroup(name, items)` を Resources に持ち毎コマ `groups` に載せる（毎コマ staticGroup を呼ばない・動かす物は `Scene3d.withoutItems` で外す・Blender で手でつながない・engine の `docs/scene3d.md`「動かない物をまとめる（staticGroup）」） |
 | 3D の群れ（群れ 3D）・3D で数が多い物の置き方を選ぶ（人 500 体・弾・草・町・敵） | 動かない → `Scene3d.staticGroup`／動く同じ形が 2,000 体以上 → `MultiMesh3d.build(形, n, i -> 行列)` を `multiMeshes` へ（`withMaterial`・`withColors`）／それ未満（500 体など）・骨・光る → 毎コマ `instances` に `Scene3d.meshInstance(形, Mat4.translate(位置))`（engine の `docs/scene3d.md`「物の置き方を選ぶ」） |
+| 3D の木・岩を遠くほど粗い段へ替える（lod・LOD）・段が替わる所が急に見える・ちらつく | 区画ごとに段の数だけ `Scene3d.staticGroup`（"lod:区画:段"）を読み込みで 1 回作り、毎コマは今の段の集まりだけ `groups` へ。段は画面での高さの割合 `frac = 高さ ÷ (2 × 距離 × tan(fovY/2))` と降順のしきい値で決め、**ヒステリシス**（粗い側へは しきい値 × 0.9 を割った時・細かい側へは × 1.1 を超えた時だけ）と **tick**（0.4 秒ごとにだけ評価。tick の間は何もしない）で行き来を止める。段が替わった区画だけ次の tick までの 0.4 秒、集まりから外して個別の物 2 段を重ねる（前の段 `Scene3d.withDitherOpacity(o)`・次の段 `Scene3d.withDitherComplement(o)` と `withInstanceCastShadows(false)`。**同じ o**（= 1 − 進み）を渡すと画素が重ならず欠けない）。同時に fade する木の本数に上限を置き、超えた区画は fade 無しで即替える。**木ごとに段を決めない**: (区画, 段) の集まりが 16 → 約 30 に増え、tick のたびに `withoutItems` の作り直しが山になる（p99 3.1 → 10.7 ms）・区画ごとの fade は +0.00 ms。`ditherOpacityOf(i) < 1.0` で透かし中かを読まない（補いは 1〜2）・fade 中の個別の物は `staticGroup` へ入れない（engine の `docs/scene3d.md` の dither の節） |
 | 点光源の影（たいまつ・街灯の `withPointShadows`）がある場面で 3D の群れ（MultiMesh3d・人・弾）が数百体を超える・影の区画分け | 群れを最初から地面の格子（区画）ごとの `MultiMesh3d` に分けて `multiMeshes` に並べる（1 本の群れだと灯り 1 本 × 面 6 つごとに全員を描く・区画の 1 辺は点光源 range の約 1.1 倍・8×8 など細かすぎると draw が増えて逆効果・人 500 では分けなくてよい・engine の `docs/performance.md`「点光源の影と群れの区画分け」） |
 | 3D の絵が「場面の絵が 256 MB を超えて使われている」 | `"gltf": { "maxNormalSide": 1024 }`（絵は `maxTextureSide`）・`Texture3d.limitSize(1024)` → 足りなければ `scene3dTextureBudgetMB`・枚数は `scene3dTextureBudgetCount` |
 | 3D のビルボード（木・人の板が数百枚）で draw が多い | 同じ絵の板を `scene#billboards` に続けて並べる（板を staticGroup にしない・前後の順を崩さない・engine の `docs/scene3d.md`「ビルボードの draw の数」） |
