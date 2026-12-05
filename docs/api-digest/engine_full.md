@@ -1,4 +1,4 @@
-<!-- engine v0.127.0 / 生成: 2026-12-05 -->
+<!-- engine v0.127.0 / 生成: 2026-12-06 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_full
@@ -54,3 +54,5 @@
   `pub def flowTake(app: App.App[w, ef], design: Vec2.Vec2, flowPath: String, fps: Int32): Result[String, FlowTake[w]] \ ef + IO`
 - flow を流して mark の区間を撮る（flowTake → writeFrames）。design は video#soft#design、間引く速さは video#fps。
   `pub def writeFlow(settings: Settings, video: Video[w], app: App.App[w, ef], flowPath: String): Result[String, Painter] \ ef + IO`
+- flow を流して、全コマ（間引かない）・音（audio.f64・fps.txt）・tape.json を video#outDir へ書く。video#fps は flow の fps に置き換える。
+  `pub def writeTape(settings: Settings, video: Video[w], app: App.App[w, ef], table: Tape.Table[w], flowPath: String): Result[String, Option[String]] \ ef + IO`

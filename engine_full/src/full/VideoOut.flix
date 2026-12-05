@@ -20,7 +20,10 @@
 pub mod VideoOut {
 
 
+    import java.io.BufferedOutputStream
+    import java.io.DataOutputStream
     import java.io.File
+    import java.io.FileOutputStream
     import java.io.FileWriter
     import java.io.OutputStream
     import java.lang.Process
@@ -173,14 +176,20 @@ pub mod VideoOut {
         } with Fs.FileRead.runWithIO
 
     def takeOfScript(app: App.App[w, ef], design: Vec2.Vec2, flowPath: String, fps: Int32, fresh: w, script: Flow.Script): Result[String, FlowTake[w]] \ ef + Fs.FileRead =
-        let start = { world = Flow.Cli.startWorld(app, design, fresh, script), state = App.freshStepState() };
-        match Flow.play(app, { design = design, limit = 100000000 }, script, start) {
-            case Err(failure) =>
-                Err("${flowPath}:${Int32.toString(failure#at#number)}: ${failure#why}（${failure#at#text}）" + (if (failure#seen == "") "" else " / ${failure#seen}"))
-            case Ok(outcome) =>
+        match playScript(app, design, 100000000, fresh, script) {
+            case Err(failure) => Err(failureText(flowPath, failure))
+            case Ok(outcome)  =>
                 segmentsOf(outcome#marks) |> Result.mapErr(why -> "${flowPath} の mark: ${why}")
                     |> Result.map(segments -> cutTake(outcome#frames, segments, strideOf(script#fps, fps)))
         }
+
+    /// 読み込んだ flow を新しい World から最後まで流す（flowTake と writeTape が共有する）。limit = 流すフレームの上限。
+    def playScript(app: App.App[w, ef], design: Vec2.Vec2, limit: Int32, fresh: w, script: Flow.Script): Result[Flow.Failure[w], Flow.Outcome[w]] \ ef + Fs.FileRead =
+        let start = { world = Flow.Cli.startWorld(app, design, fresh, script), state = App.freshStepState() };
+        Flow.play(app, { design = design, limit = limit }, script, start)
+
+    def failureText(flowPath: String, failure: Flow.Failure[w]): String =
+        "${flowPath}:${Int32.toString(failure#at#number)}: ${failure#why}（${failure#at#text}）" + (if (failure#seen == "") "" else " / ${failure#seen}")
 
     def strideOf(playFps: Float64, fps: Int32): Int32 =
         let ratio = Float64.round(playFps / Int32.toFloat64(Int32.max(1, fps)));
@@ -216,6 +225,128 @@ pub mod VideoOut {
                 println("[video] ${flowPath}: ${Int32.toString(take#segments)} 区間・${Int32.toString(List.length(take#painted))} コマ（${Int32.toString(video#fps)} fps）");
                 Ok(writeFrames(settings, video, take#painted))
         }
+
+    // ── テープ（tape.json・コマ・音） ──
+
+    /// flow を流して、全コマ（間引かない）・音（audio.f64・fps.txt）・tape.json を video#outDir へ書く。video#fps は flow の fps に置き換える。
+    /// 音は app の withMixer の物（無ければ AudioMixer.defaults）で混ぜ、音の素材は project.json の sounds から読む。mark は flow に書いた順に Tape へ渡す。
+    /// Ok(None) = 最後まで流せた・Ok(Some(理由)) = flow が途中で止まった（そこまでは書いた）・Err = flow を読めない・tape.json を作れない（理由の 1 行）。
+    /// tape.json を作れない時（同じ名前の mark など）もコマと音は書く。
+    // WhyNot: 区間（in_ / out_）で切らず fps へ間引かない — テープの頁は flow の全フレームを秒で引き、音の長さがコマの数と合わなくなる。
+    pub def writeTape(settings: Settings, video: Video[w], app: App.App[w, ef], table: Tape.Table[w], flowPath: String): Result[String, Option[String]] \ ef + IO =
+        let design = video#soft#design;
+        let played = run {
+            let fresh = App.freshWorld(app, design);
+            match Flow.Parse.parseFile(Flow.vocabOf(app, fresh), flowPath, Flow.Cli.readText) {
+                case Err(problems) => Err("${flowPath} を読めない\n" + Flow.Parse.problemsText(problems))
+                case Ok(script)    => Ok((script, playScript(app, design, frameBudgetOf(script), fresh, script)))
+            }
+        } with Fs.FileRead.runWithIO;
+        match played {
+            case Err(why) => Err(why)
+            case Ok((script, result)) =>
+                let (outcome, stopped) = match result {
+                    case Ok(done)     => (done, None)
+                    case Err(failure) => (failure#upTo, Some(failureText(flowPath, failure)))
+                };
+                writeTapeFiles(settings, video, app, table, flowPath, script, outcome) |> Result.map(_ -> stopped)
+        }
+
+    def writeTapeFiles(settings: Settings, video: Video[w], app: App.App[w, ef], table: Tape.Table[w], flowPath: String,
+                       script: Flow.Script, outcome: Flow.Outcome[w]): Result[String, Unit] \ ef + IO =
+        let out = video#outDir;
+        discard (new File(out)).mkdirs();
+        let rate = Float64.tryToInt32(Float64.round(script#fps)) |> Option.getWithDefault(30);
+        writeText("${out}/fps.txt", Int32.toString(rate));
+        writeAudio("${out}/audio.f64", script#fps, app, outcome);
+        discard writeFrames(settings, { fps = rate | video }, Flow.worldsOf(outcome));
+        let marks = script#lines |> List.filterMap(line -> match line#step {
+            case Flow.Step.Mark(name) => Some(name)
+            case _                    => None
+        });
+        let flowRun = { game = (new File(".")).getCanonicalFile().getName(), flow = flowPath, fps = script#fps, design = video#soft#design,
+                        marks = marks, outcome = outcome };
+        match Tape.toJson(table, flowRun) {
+            case Ok(text) => Ok(writeText("${out}/tape.json", text))
+            case Err(why) => Err("tape: ${why}（${out}/tape.json は書かない）")
+        }
+
+    /// flow を最後まで流すのに要るフレームの数の上限（無限に続く flow の保険）: 手ごとに、取りうる秒 × fps と、記録が書いたフレームの数の大きい方に 1 を足して合わせる。
+    // WhyNot: 決めた数にしない — flow の長さは flow ごとに違い、長い flow では上限が先に当たって途中で止まる。
+    def frameBudgetOf(script: Flow.Script): Int32 =
+        script#lines |> List.foldLeft((sum, line) -> sum + stepFrames(script#fps, line#step) + 1, 1)
+
+    def stepFrames(fps: Float64, step: Flow.Step): Int32 =
+        let bySeconds = Float64.ceil(stepSeconds(fps, step) * fps) |> Float64.tryToInt32 |> Option.getWithDefault(Int32.maxValue() / 4);
+        Int32.max(bySeconds, recordedFrames(step))
+
+    /// 手に記録が書いたフレームの数（ns の数。書いていなければ 0）。
+    def recordedFrames(step: Flow.Step): Int32 = match step {
+        case Flow.Step.Tap(_, opt)     => List.length(opt#ns)
+        case Flow.Step.Hold(_, _, opt) => List.length(opt#ns)
+        case Flow.Step.Release(_, opt) => List.length(opt#ns)
+        case Flow.Step.Wait(_, opt)    => List.length(opt#ns)
+        case _                         => 0
+    }
+
+    /// 手 1 つが取りうる一番長い秒（フレームを使わない手は 0）。
+    def stepSeconds(fps: Float64, step: Flow.Step): Float64 = match step {
+        case Flow.Step.Wait(span, _)          => spanSeconds(fps, span)
+        case Flow.Step.Tap(_, _)              => readyWaitSeconds()
+        case Flow.Step.Hold(_, Some(span), _) => readyWaitSeconds() + spanSeconds(fps, span)
+        case Flow.Step.Hold(_, None, _)       => readyWaitSeconds()
+        case Flow.Step.Until(_, max)          => max
+        case Flow.Step.Drive(_, _, max)       => max
+        case _                                => 0.0
+    }
+
+    def spanSeconds(fps: Float64, span: Flow.Span): Float64 = match span {
+        case Flow.Span.Secs(s)   => s
+        case Flow.Span.Frames(n) => if (fps > 0.0) Int32.toFloat64(n) / fps else 0.0
+    }
+
+    /// tap と hold の前に、入力を受けられるまで Flow.play が待つ秒の上限。
+    // WhyNot: Flow の外で好きな秒にしない — Flow.play の ready の待ちの上限（10 秒）に合わせる。短いと上限が先に当たり、長いと上限が効かない。
+    def readyWaitSeconds(): Float64 = 10.0
+
+    def sampleRate(): Int32 = 44100
+
+    /// 各フレームに鳴った音と鳴り続ける音を、そのフレームの World のミキサーで混ぜて書く（左右交互の 64bit 浮動小数・ビッグエンディアン）。
+    def writeAudio(path: String, fps: Float64, app: App.App[w, ef], outcome: Flow.Outcome[w]): Unit \ ef + IO =
+        let entries = soundEntries();
+        let sounds = entries |> List.foldLeft((acc, e) -> Map.insert(e#name, AudioMixdown.loadWavStereo(sampleRate(), e#path), acc), Map.empty());
+        let loops = entries |> List.filter(e -> e#looping) |> List.foldLeft((acc, e) ->
+            match AudioMixdown.loadLoopStart(sampleRate(), e#path) {
+                case Some(at) => Map.insert(e#name, at, acc)
+                case None     => acc
+            }, Map.empty());
+        let mixerAt = App.mixerOf(app) |> Option.getWithDefault(_ -> AudioMixer.defaults());
+        let frames = outcome#frames |> List.map(played ->
+            { plays = played#step#sounds, sustained = played#step#sustained, mixer = mixerAt(played#step#after) });
+        writeSamples(path, AudioMixdown.mixdownStereo(sampleRate(), fps, sounds, loops, frames))
+
+    def writeSamples(path: String, mixed: AudioMixdown.Stereo): Unit \ IO =
+        let out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(path)));
+        let n = Int32.min(Vector.length(mixed#left), Vector.length(mixed#right));
+        def go(i: Int32): Unit \ IO =
+            if (i >= n) ()
+            else {
+                out.writeDouble(Vector.get(i, mixed#left));
+                out.writeDouble(Vector.get(i, mixed#right));
+                go(i + 1)
+            };
+        go(0);
+        out.close()
+
+    /// project.json の sounds（読めなければ空）。
+    def soundEntries(): List[GameEngine.AudioEntry] \ IO =
+        let loaded = run { ProjectLoader.loadProject(".") } with Fs.FileRead.runWithIO;
+        loaded |> Result.toOption |> Option.map(found -> found#config#soundManifest) |> Option.getWithDefault(Nil)
+
+    def writeText(path: String, text: String): Unit \ IO =
+        let out = new FileWriter(path);
+        out.write(text);
+        out.close()
 
     def writeFramesWith(settings: Settings, video: Video[w], passesOf: PassesOf[w], worlds: List[w]): Painter \ IO =
         discard (new File(video#outDir)).mkdirs();

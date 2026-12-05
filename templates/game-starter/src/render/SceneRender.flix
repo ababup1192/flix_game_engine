@@ -11,11 +11,11 @@ mod SceneRender {
 
     import java.io.File
 
-    def design(): Vec2.Vec2 = { x = World.width(), y = World.height() }
+    pub def design(): Vec2.Vec2 = { x = World.width(), y = World.height() }
 
-    def ttf(): String = "assets/Xolonium-Regular.ttf"
+    pub def ttf(): String = "assets/Xolonium-Regular.ttf"
 
-    def cfgOf(outDir: String, atlas: FontAtlas, bg: Color): HeadlessRender.RenderConfig =
+    pub def cfgOf(outDir: String, atlas: FontAtlas, bg: Color): HeadlessRender.RenderConfig =
         // 面の縁はならさない — 8×8 のドット絵を整数倍で置く画面なので、ならすと
         // sprite.json の legend に無い中間色が縁に湧く。字は読めないと困るので既定のまま残す。
         { design = design(), scale = 2, background = bg,

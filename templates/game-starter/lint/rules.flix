@@ -39,6 +39,8 @@ mod GameLint {
                 |> allowIn(Fn.E2e_play, "Makefile の口（make flow）が名前で呼ぶ入口")
                 |> allowIn(Fn.E2e_vocab, "Makefile の口（make flow-vocab）と bin/headless-run が名前で呼ぶ入口")
                 |> allowIn(Fn.E2e_jobs, "描き出しの常駐（HEADLESS_RESIDENT=1）が名前で呼ぶ入口の束")
+                |> allowIn(Fn.FlowVideo_play, "Makefile の口（make tape）が bin/headless-run で名前で呼ぶ入口")
+                |> allowIn(Fn.FlowVideo_jobs, "撮影の常駐（HEADLESS_RESIDENT=1）が名前で呼ぶ入口の束")
                 |> allowIn(Fn.SceneRender_atelier, "Makefile の口（make atelier-preview）が flix run --entrypoint で呼ぶ入口")
                 |> allowIn(Fn.Palette_write, "Makefile の口（make palette）が flix run --entrypoint で呼ぶ入口"),
             customRule({ id = "test-calc", check = testCalc }),

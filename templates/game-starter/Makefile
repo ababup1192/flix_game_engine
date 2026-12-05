@@ -34,6 +34,7 @@ endif
 # 空白を退避してから渡す（レシピの中の $(ENGINE) は "" で括ってあるのでそのままでよい）。
 space := $(subst ,, )
 include $(subst $(space),\$(space),$(ENGINE))/mk/game.mk
+include $(subst $(space),\$(space),$(ENGINE))/mk/tape.mk
 
 .PHONY: atelier-preview
 atelier-preview:
