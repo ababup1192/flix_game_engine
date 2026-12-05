@@ -3,7 +3,7 @@
 
 # API ダイジェスト
 
-engine / engine_world / engine_tools が公開している `pub def` / `pub enum` /
+engine / engine_world / engine_tools / engine_full が公開している `pub def` / `pub enum` /
 `pub type alias` の一覧。**API の型・引数を調べる時は、ソースを grep する前に
 まずここを読む。** 実装や WhyNot コメントまでは載っていないので、シグネチャだけで
 足りないときにだけ元ファイルを開く。
@@ -16,3 +16,4 @@ grep 代わりの重い作業になってしまうため）。調べたいモジ
 | engine | 100 | 1363 | [api-digest/engine.md](api-digest/engine.md) |
 | engine_world | 148 | 1916 | [api-digest/engine_world.md](api-digest/engine_world.md) |
 | engine_tools | 29 | 247 | [api-digest/engine_tools.md](api-digest/engine_tools.md) |
+| engine_full | 3 | 22 | [api-digest/engine_full.md](api-digest/engine_full.md) |
