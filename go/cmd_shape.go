@@ -16,6 +16,19 @@ func init() {
 	register("shape",
 		"3D の形の JSON（*.shape.json）を検査し、Blender で glb・当たりの .col.glb・4 方向の絵・report.json へ組む（--check は Blender なしで検査だけ）。"+shapeUsage,
 		cmdShape)
+	// WhyNot: precommit の表の中だけに置かない — 配る一式の照合は検査データが名乗る入口を --list で探し、無いと bundle-zip が止まる。
+	register("shape-stale",
+		"<file.shape.json|.glb …> の属するゲームで、形の JSON より古い glb があれば止める（precommit の shape-stale と同じ検査）。",
+		cmdShapeStale)
+}
+
+func cmdShapeStale(out, _ *strings.Builder, rest []string, _ bool) int {
+	root, err := os.Getwd()
+	if err != nil {
+		fmt.Fprintf(out, "shape-stale: %v\n", err)
+		return 2
+	}
+	return shape.StaleGate(out, root, rest)
 }
 
 func cmdShape(out, errOut *strings.Builder, rest []string, _ bool) int {
