@@ -5,7 +5,10 @@ pub mod Tape.Internal.Values {
     use Util.Json.Json
 
     /// i フレーム目の秒（小数 3 桁に丸める）。
-    pub def secondsAt(fps: Float64, i: Int32): Float64 = Float64.round(Int32.toFloat64(i) / fps * 1000.0) / 1000.0
+    pub def secondsAt(fps: Float64, i: Int32): Float64 = roundSeconds(Int32.toFloat64(i) / fps)
+
+    /// 秒を小数 3 桁に丸める（芯の欄もトラックも同じ丸め）。
+    pub def roundSeconds(seconds: Float64): Float64 = Float64.round(seconds * 1000.0) / 1000.0
 
     pub def intJson(n: Int32): Json = Json.JNumber(JsonCodec.intToBd(n))
 
