@@ -73,7 +73,8 @@ pub mod Render3d.InstanceValues {
     def numberedMultiOf(g: MultiMesh3d.MultiMesh3d -> MeshBatch \ ef, sceneFrustum: Frustum.Frustum, casters: List[Option[Frustum.Frustum]],
                         mp: Render3d.MultiMeshPlan.Planned): NumberedMulti \ ef =
         let lit = Render3d.MultiMeshPlan.isVisibleIn(sceneFrustum, mp#mesh);
-        let shadows = List.map(c -> Option.exists(f -> Render3d.MultiMeshPlan.isVisibleIn(f, mp#mesh), c), casters);
+        let castsShadows = MultiMesh3d.fieldsOf(mp#mesh)#castShadows;
+        let shadows = List.map(c -> castsShadows and Option.exists(f -> Render3d.MultiMeshPlan.isVisibleIn(f, mp#mesh), c), casters);
         let batch = if (lit or List.exists(identity, shadows)) Some(g(mp#mesh)) else None;
         { planned = mp, lit = lit, shadows = shadows, batch = batch }
 
@@ -127,18 +128,23 @@ pub mod Render3d.InstanceValues {
     // WhyNot: 中身で比べない — MultiMesh3d は作った後に変わらない値なので、参照が同じなら中身も同じ。中身の比べは詰めるのと同じ代金になる。
     def packOrCarry(out: FloatBuffer, scratch: Array[Float32, Static], carry: MultiCarry, gen: Int64, mm: MultiMesh3d.MultiMesh3d, count: Int32): Unit \ IO =
         if (Array.get(0, carry#frame) != gen) rotateCarry(carry, gen) else ();
-        let key = unchecked_cast(mm as Object);
+        let r = MultiMesh3d.fieldsOf(mm);
+        let key = unchecked_cast(r#transforms as Object);
+        let emission = Array.get(19, scratch);
         let now = Array.get(0, carry#maps);
         let held = now.get(key);
         let found = if (Objects.isNull(held)) Array.get(1, carry#maps).get(key) else held;
-        let r = MultiMesh3d.fieldsOf(mm);
         let floats = count * floatsPerInstance();
+        let marker = unchecked_cast(Carried.Carried(r#colors, emission, Array.empty(Static, 0)) as Object);
         if (Objects.isNull(found)) {
             packMultiFrom(out, scratch, r#transforms, r#colors, 0, count);
-            discard now.put(key, unchecked_cast((Array.empty(Static, 0): Array[Float32, Static]) as Object))
+            discard now.put(key, marker)
         } else {
-            let data: Array[Float32, Static] = unchecked_cast(found as Array[Float32, Static]);
-            if (Array.length(data) >= floats) {
+            let Carried.Carried(colors, em, data) = unchecked_cast(found as Carried);
+            if (not (isSameColors(colors, r#colors) and em == emission)) {
+                packMultiFrom(out, scratch, r#transforms, r#colors, 0, count);
+                discard now.put(key, marker)
+            } else if (Array.length(data) >= floats) {
                 discard out.put(data, 0, floats);
                 discard now.put(key, found)
             } else {
@@ -148,17 +154,28 @@ pub mod Render3d.InstanceValues {
                 let view = out.duplicate();
                 discard view.position(start);
                 discard view.get(kept, 0, floats);
-                discard now.put(key, unchecked_cast(kept as Object))
+                discard now.put(key, unchecked_cast(Carried.Carried(r#colors, emission, kept) as Object))
             }
         };
         ()
+
+    // 控えの値 = 詰めた時の colors と emission（19 番）も持つ。鍵は transforms の参照だけなので、withMaterial・withColors・withCastShadows が
+    // transforms を共有したままの別の群れに、他の群れの 19 番や色を描かないための確かめ。
+    enum Carried { case Carried(Option[Vector[Float64]], Float32, Array[Float32, Static]) }
+
+    // WhyNot: colors を中身で比べない — 詰めるのと同じ代金になる。Option の包みも作り直されうるので中の Vector の参照で見る。
+    def isSameColors(a: Option[Vector[Float64]], b: Option[Vector[Float64]]): Bool \ IO = match (a, b) {
+        case (None, None)       => true
+        case (Some(x), Some(y)) => Objects.equals(unchecked_cast(x as Object), unchecked_cast(y as Object))
+        case _                  => false
+    }
 
     // 前の前のコマの表を捨て、そこにしか無い控えの並びを free へ戻す。
     def rotateCarry(carry: MultiCarry, gen: Int64): Unit \ IO =
         let dropped = Array.get(1, carry#maps);
         let kept = Array.get(0, carry#maps);
         dropped.values().toArray() |> Array.forEach(v -> {
-            let data: Array[Float32, Static] = unchecked_cast(v as Array[Float32, Static]);
+            let Carried.Carried(_, _, data) = unchecked_cast(v as Carried);
             if (Array.length(data) > 0 and not kept.containsValue(v)) Ref.put(data :: Ref.get(carry#free), carry#free) else ()
         });
         Array.put(kept, 1, carry#maps);

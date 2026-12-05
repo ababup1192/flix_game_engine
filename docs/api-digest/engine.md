@@ -1110,7 +1110,7 @@
 
 ## MultiMesh3d — `engine/src/scene3d/MultiMesh3d.flix`
 - 中身（描き手と engine_tools 専用。ゲームは build・withColors・withMaterial で作る）。
-  `pub type alias MultiMeshFields = { mesh = Mesh3d.Mesh3d, transforms = Vector[Float64], colors = Option[Vector[Float64]], material = Option[Scene3d.Material3d], blendRequested = Bool, bounds = Option[Mesh3d.Bounds], simulation = Option[Simulation3d.Simulation3d[Simulation3d.Elements]] }`
+  `pub type alias MultiMeshFields = { mesh = Mesh3d.Mesh3d, transforms = Vector[Float64], colors = Option[Vector[Float64]], material = Option[Scene3d.Material3d], blendRequested = Bool, bounds = Option[Mesh3d.Bounds], simulation = Option[Simulation3d.Simulation3d[Simulation3d.Elements]], castShadows = Bool }`
 - `pub type alias MultiMesh3d = MultiMeshData`
 - mesh を n 体、i 体目を worldOf(i) の行列で置く（行列の下の行は読まない）。群れ全体の境界もここで出す。
   `pub def build(mesh: Mesh3d.Mesh3d, n: Int32, worldOf: Int32 -> Mat4.Mat4): MultiMesh3d`
@@ -1118,6 +1118,8 @@
   `pub def withColors(colorOf: Int32 -> Color, mm: MultiMesh3d): MultiMesh3d`
 - 材質を付ける。半透明の材質は不透明として描く（中の 1 体ずつを奥から手前に並べられないため）。描き手は初めて描くコマに 1 回知らせる。
   `pub def withMaterial(m: Scene3d.Material3d, mm: MultiMesh3d): MultiMesh3d`
+- 群れが影の地図（太陽・スポット・点光源）に描かれるかを決める（既定 真）。偽の群れは色の pass・奥行きには今どおり描く。
+  `pub def withCastShadows(on: Bool, mm: MultiMesh3d): MultiMesh3d`
 - 中身を読む（描き手と engine_tools 専用）。
   `pub def fieldsOf(mm: MultiMesh3d): MultiMeshFields`
 - 置く体の数。

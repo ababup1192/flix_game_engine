@@ -374,6 +374,15 @@ mod TestDrawHash {
         let at = (mm: MultiMesh3d.MultiMesh3d) -> keyOf(inputs(), { req = { scenes = { scene = { multiMeshes = mm :: Nil | base#scene } | base } :: Nil | f#req } | f });
         Assert.assertEq(expected = (true, false), (at(crowd(0.0)) == at(crowd(0.0)), at(crowd(0.0)) == at(crowd(0.5))))
 
+    // 影を落とさない群れは鍵を変え、真に戻せば付ける前と同じ鍵になる。
+    @Test
+    def testMultiMeshCastShadowsChangesKeyOnlyWhenOff(): Unit \ Assert =
+        let f = frame();
+        let base = sceneAt(Mat4.identity());
+        let crowd = MultiMesh3d.build(redTriangle(), 3, i -> Mat4.translate(Vec3.v3(Int32.toFloat64(i), 0.0, 2.0)));
+        let at = (mm: MultiMesh3d.MultiMesh3d) -> keyOf(inputs(), { req = { scenes = { scene = { multiMeshes = mm :: Nil | base#scene } | base } :: Nil | f#req } | f });
+        Assert.assertTrue(at(crowd) != at(MultiMesh3d.withCastShadows(false, crowd)) and at(crowd) == at(crowd |> MultiMesh3d.withCastShadows(false) |> MultiMesh3d.withCastShadows(true)))
+
     // 環境マップを付けると鍵が変わり、強さ・箱・絵が違っても鍵が変わる。None の鍵が付ける前と同じ字のままなのは、下の固定の鍵の比べ（Pinned）が守る。
     @Test
     def testEnvironmentMapChangesKey(): Unit \ Assert =

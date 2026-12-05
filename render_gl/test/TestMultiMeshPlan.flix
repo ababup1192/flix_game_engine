@@ -161,4 +161,48 @@ mod Render3d.TestMultiMeshPlan {
         let carried = frames |> List.map(match (gen, mm) -> packedAt(carry, Int32.toInt64(gen + 1), mm));
         let fresh = frames |> List.map(match (_, mm) -> packedAt(freshMultiCarry(), 1i64, mm));
         Assert.assertEq(expected = fresh, carried)
+
+    // ── 影の口（withCastShadows）と控えの鍵 ──
+
+    /// 偽の群れは影の地図に入らず場面の pass には入り、真の群れは今のまま影にも入る。
+    @Test
+    def testQuietMultiMeshStaysOutOfShadowMapButIsLit(): Unit \ {Assert, IO} =
+        let spot = (mm: MultiMesh3d.MultiMesh3d) -> numbered({ spotLights = shadowSpot() :: Nil | withMulti(mm, sceneOf(Nil)) });
+        let (quiet, _) = spot(crowd(4) |> MultiMesh3d.withCastShadows(false));
+        let (loud, _) = spot(crowd(4));
+        Assert.assertEq(expected = ((4 :: Nil, Nil), (4 :: Nil, (4 :: Nil) :: Nil)),
+                        ((counts(quiet#draws#plain), quiet#shadowPlans |> List.flatMap(s -> counts(s#plain))), (counts(loud#draws#plain), loud#shadowPlans |> List.map(s -> counts(s#plain)))))
+
+    def glowing(k: Float64): Scene3d.Material3d = red() |> Scene3d.withEmissionIntensity(k)
+
+    /// emission だけ違う 2 群れ（transforms は同じ参照）を同じコマに続けて詰めても、19 番はそれぞれの値になる。
+    @Test
+    def testCarryDoesNotMixEmissionOfSharedTransforms(): Unit \ {Assert, IO} =
+        let base = crowd(3);
+        let a = base |> MultiMesh3d.withMaterial(glowing(2.0));
+        let b = base |> MultiMesh3d.withMaterial(glowing(5.0));
+        let carry = freshMultiCarry();
+        discard List.range(1, 5) |> List.map(gen -> { discard packedAt(carry, Int32.toInt64(gen), a); packedAt(carry, Int32.toInt64(gen), b) });
+        let at19 = (mm: MultiMesh3d.MultiMesh3d) -> List.nth(19, packedAt(carry, 5i64, mm));
+        Assert.assertEq(expected = (Some(2.0f32), Some(5.0f32)), (at19(a), at19(b)))
+
+    /// colors だけ違う 2 群れ（transforms は同じ参照）も、控えを取り違えず毎コマ詰めた物と同じ。
+    @Test
+    def testCarryDoesNotMixColorsOfSharedTransforms(): Unit \ {Assert, IO} =
+        let base = crowd(3);
+        let a = base |> MultiMesh3d.withColors(_ -> Color.rgb(1.0, 0.0, 0.0));
+        let b = base |> MultiMesh3d.withColors(_ -> Color.rgb(0.0, 0.0, 1.0));
+        let carry = freshMultiCarry();
+        let frames = List.range(1, 6) |> List.map(gen -> (packedAt(carry, Int32.toInt64(gen), a), packedAt(carry, Int32.toInt64(gen), b)));
+        let fresh = (packedAt(freshMultiCarry(), 1i64, a), packedAt(freshMultiCarry(), 1i64, b));
+        Assert.assertEq(expected = List.repeat(5, fresh), frames)
+
+    /// withCastShadows を毎コマ掛け直す使い方でも、transforms の参照が同じなので控えは外れず（鍵 1 つ）、並びは毎回詰めた物と同じ。
+    @Test
+    def testCarrySurvivesReapplyingCastShadowsEveryFrame(): Unit \ {Assert, IO} =
+        let base = crowd(3) |> MultiMesh3d.withColors(i -> Color.rgb(0.1 * Int32.toFloat64(i), 0.2, 0.3));
+        let carry = freshMultiCarry();
+        let runs = List.range(1, 6) |> List.map(gen -> packedAt(carry, Int32.toInt64(gen), base |> MultiMesh3d.withCastShadows(false)));
+        let fresh = packedAt(freshMultiCarry(), 1i64, base);
+        Assert.assertEq(expected = (List.repeat(5, fresh), 1), (runs, Array.get(0, carry#maps).size()))
 }

@@ -1,5 +1,7 @@
 // 同じ形をたくさん置く物（MultiMesh3d）の作り方・境界・材質・1 体ずつへの作り直しと、場面の描く物の数え方（Scene3d.instancesOf・hasDrawnInstance）。
 mod TestMultiMesh3d {
+    import java.lang.Object
+    import java.util.Objects
 
     def box(): Mesh3d.Mesh3d =
         Mesh3d.fromPolygons({ points = Vec3.v3(-0.5, -0.5, -0.5) :: Vec3.v3(0.5, -0.5, -0.5) :: Vec3.v3(0.5, 0.5, 0.5) :: Nil, color = Color.rgb(1.0, 1.0, 1.0) } :: Nil)
@@ -75,4 +77,31 @@ mod TestMultiMesh3d {
         let camera = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
         let sceneWith = (mm: MultiMesh3d.MultiMesh3d) -> { multiMeshes = mm :: Nil | Scene3d.scene(camera, Vec2.v2(64.0, 64.0)) };
         Assert.assertEq(expected = (true, false), (Scene3d.hasDrawnInstance(sceneWith(crowd(1))), Scene3d.hasDrawnInstance(sceneWith(crowd(0)))))
+
+    def castsOf(is: List[Scene3d.Instance3d]): List[Bool] = is |> List.map(i -> Scene3d.instanceFieldsOf(i)#castShadows)
+
+    /// 群れは既定で影を落とし、withCastShadows(false) で偽になる。withColors・withMaterial を通しても値が残る。
+    @Test
+    def testCastShadowsDefaultsToTrueAndSurvivesOtherSetters(): Unit \ Assert =
+        let quiet = crowd(2) |> MultiMesh3d.withCastShadows(false);
+        let through = quiet |> MultiMesh3d.withColors(_ -> Color.rgb(1.0, 0.0, 0.0)) |> MultiMesh3d.withMaterial(glass());
+        Assert.assertEq(expected = (true, false, false), (MultiMesh3d.fieldsOf(crowd(2))#castShadows, MultiMesh3d.fieldsOf(quiet)#castShadows, MultiMesh3d.fieldsOf(through)#castShadows))
+
+    /// 偽は 1 体（headOf）・1 体ずつの作り直し（toInstances）・場面が開いた全 instance（instancesOf）の全部に届く。真は今どおり全部真。
+    @Test
+    def testCastShadowsReachesHeadAndEveryInstance(): Unit \ Assert =
+        let quiet = crowd(3) |> MultiMesh3d.withCastShadows(false);
+        let camera = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
+        let opened = (mm: MultiMesh3d.MultiMesh3d) -> Scene3d.instancesOf({ multiMeshes = mm :: Nil | Scene3d.scene(camera, Vec2.v2(64.0, 64.0)) });
+        Assert.assertEq(expected = (List.repeat(1, false), List.repeat(3, false), List.repeat(3, false), List.repeat(3, true)),
+                        (castsOf(MultiMesh3d.headOf(quiet) :: Nil), castsOf(MultiMesh3d.toInstances(quiet)), castsOf(opened(quiet)), castsOf(MultiMesh3d.toInstances(crowd(3)))))
+
+    /// withCastShadows を掛け直しても transforms と colors の参照は変わらない（描き手の控えの鍵）。
+    @Test
+    def testCastShadowsKeepsVectorReferences(): Unit \ {Assert, IO} =
+        let mm = crowd(2) |> MultiMesh3d.withColors(_ -> Color.rgb(1.0, 0.0, 0.0));
+        let again = mm |> MultiMesh3d.withCastShadows(false) |> MultiMesh3d.withCastShadows(true);
+        let same = (a: Vector[Float64], b: Vector[Float64]) -> Objects.equals(unchecked_cast(a as Object), unchecked_cast(b as Object));
+        let colorsOf = (m: MultiMesh3d.MultiMesh3d) -> Option.getWithDefault(Vector.empty(), MultiMesh3d.fieldsOf(m)#colors);
+        Assert.assertEq(expected = (true, true), (same(MultiMesh3d.fieldsOf(mm)#transforms, MultiMesh3d.fieldsOf(again)#transforms), same(colorsOf(mm), colorsOf(again))))
 }

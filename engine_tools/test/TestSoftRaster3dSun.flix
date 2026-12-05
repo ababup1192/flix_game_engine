@@ -160,4 +160,12 @@ mod SoftRaster3d.TestSoftRaster3dSun {
         let plain = centerRed(withMaterial(solid));
         let glossy = centerRed(withMaterial(Scene3d.withMetallicRoughness(0.0, 0.5, solid)));
         Assert.assertTrue(glossy > plain)
+
+    /// 影を落とす群れ（既定）は浮いた板として床を暗くし、withCastShadows(false) の群れは床を暗くしない（板の絵だけ描く）。
+    @Test
+    def testQuietMultiMeshDoesNotDarkenTheFloor(): Unit \ {Assert, IO} =
+        let tilted = { direction = Vec3.v3(0.0, -1.0, 0.2), shadow = Some(shadowSettings()) | downward() };
+        let board = MultiMesh3d.build(Mesh3d.fromPolygons(up(-2.0, 2.0, -2.0, 2.0, 3.0) :: Nil), 1, _ -> Mat4.identity());
+        let floorAfter = (mm: MultiMesh3d.MultiMesh3d) -> redAt(renderWithWhite(16, { multiMeshes = mm :: Nil | sceneOf(Some(tilted), false) }), 8, 8);
+        Assert.assertTrue(floorAfter(board) < floorAfter(board |> MultiMesh3d.withCastShadows(false)))
 }

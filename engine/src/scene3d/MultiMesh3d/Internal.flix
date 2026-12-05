@@ -8,7 +8,7 @@ pub mod MultiMesh3d.Internal {
     // WhyNot: countOf を宣言の数にしない — countOf で回して transforms を引く所が範囲の外を引く。置き換えない読む所は空として見るだけにする。
     pub def withSimulation(mesh: Mesh3d.Mesh3d, sim: Simulation3d.Simulation3d[Simulation3d.Elements]): MultiMesh3d.MultiMesh3d =
         MultiMeshData.MultiMeshData({ mesh = mesh, transforms = Vector.empty(), colors = None, material = None, blendRequested = false,
-                                      bounds = None, simulation = Some(sim) })
+                                      bounds = None, simulation = Some(sim), castShadows = true })
 
     /// mm の見た目の仕事の宣言（withSimulation で作った物と、描き手が asExternalInstances で置き換えた物）。
     pub def simulationOf(mm: MultiMesh3d.MultiMesh3d): Option[Simulation3d.Simulation3d[Simulation3d.Elements]] =

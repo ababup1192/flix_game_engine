@@ -572,7 +572,7 @@ pub mod Scene3d {
 
     /// 置いた物が影の地図（太陽・スポット・点光源）に描かれるかを決める（既定 真）。偽の物は色の pass・奥行きの場面には今どおり描く。
     /// 光る箱・炎・一人称の手のように、自分で光って影を落とさない物に使う（中に置いた点光源を自分の箱が遮らない）。
-    /// staticGroup の中の物は影の束から外れ、StaticBatch でつながない。MultiMesh3d には効かない。ビルボードは `withCastShadows`。
+    /// staticGroup の中の物は影の束から外れ、StaticBatch でつながない。MultiMesh3d の群れは `MultiMesh3d.withCastShadows`。ビルボードは `withCastShadows`。
     // WhyNot: 影を避けるために材質を半透明にしない — 半透明は写し・映り込みに入らず、材質の鍵が変わって batch が分かれる。
     pub def withInstanceCastShadows(on: Bool, i: Instance3d): Instance3d =
         let InstanceData.InstanceData(r) = i;

@@ -608,6 +608,7 @@ let fish = MultiMesh3d.build(fishMesh, n, i -> Mat4.mul(Mat4.translate(posOf(i))
 ```
 
 - 毎コマ作り直してよい（参照が同じ値を続けて渡すコマは、描き手が詰めた並びを持ち越す。ポーズ中は詰めない）
+- 影を落とさなくてよい群れ（遠い草など）は `MultiMesh3d.withCastShadows(false)`。色の pass・奥行きには今どおり描き、影の地図（太陽・スポット・点光源）にだけ描かない。毎コマ掛け直しても控えは外れない（群れの 1 体ずつの値を持つ `transforms` の参照は変わらない）。島の木のような `staticGroup` の中の物は `Scene3d.withInstanceCastShadows(false)`
 - 群れ全体の境界で視錐台の外を間引く（1 体ずつは間引かない）。マップ全体に散らばる物（草・木）は区画（数十 m 角）ごとに分け、弾は届かない距離で消す
 - 点光源の影（`Scene3d.withPointShadows`）がある場面では、群れが数百体を超えたら区画ごとの `MultiMesh3d` に分けて `multiMeshes` に並べる。1 辺は点光源の range の約 1.1〜1.3 倍（range 11 m・広場 50 m で 3×3〜4×4）、細かい 8×8 は draw が増えて逆効果。1,999 人・たいまつ 4 本で 2.87 → 2.1 ms。灯り 1 本・500 人以下は分けない（数と理由は [performance.md](performance.md) の「点光源の影と群れの区画分け」）
 - 影は落とす（スポット・太陽・点光源。並びは 1 回だけ詰めて影の pass と共有する）。奥行きの書き出し（`Output.Depth`）にも書く

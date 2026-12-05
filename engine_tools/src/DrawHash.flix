@@ -394,7 +394,9 @@ pub mod DrawHash {
         match r#material {
             case None    => out.writeByte(0i32)
             case Some(m) => out.writeByte(1i32); putMaterial(out, m)
-        }
+        };
+        // WhyNot: 真の時は書かない — 今までの場面の鍵が全部変わり、前の版と比べる撮り（テープ）が全部食い違う（putSceneCmd の instance の castShadows と同じ）。
+        if (r#castShadows) () else out.writeByte(0i32)
 
     def putInstance(out: DataOutputStream, i: Scene3d.InstanceFields): Unit \ IO = match i {
         case { mesh = mesh, world = world, tint = tint, material = material, pose = pose, lightmap = _, name = _, ditherOpacity = ditherOpacity, castShadows = castShadows } =>
