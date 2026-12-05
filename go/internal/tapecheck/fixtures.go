@@ -27,6 +27,7 @@ import (
 //	views                  viewsSite（縦と横の 2 本と書き出し）
 //	viewsNoRange           viewsSiteNoRange（Range を読まずいつも丸ごと返す置き場）
 //	forkViews              fork に縦横 2 本の動画と縦のテープを足した物（TestGraphJumpToTheOtherPageKeepsPcView の置き場）
+//	fingers                ブラウザ版の fge-web.js の canvas の指の配線だけを読んだ頁（tape の頁ではない）
 const (
 	fixSample       = "sample"
 	fixFork         = "fork"
@@ -35,6 +36,7 @@ const (
 	fixViews        = "views"
 	fixViewsNoRange = "viewsNoRange"
 	fixForkViews    = "forkViews"
+	fixFingers      = "fingers"
 	builtPrefix     = "built:"
 )
 
@@ -55,7 +57,7 @@ func fixturePages(fixture string) []string {
 
 // knownFixtures は --dry が全部組んで確かめる fixture（built は代表の 1 つ）。
 func knownFixtures() []string {
-	return []string{fixSample, fixFork, fixForkSolo, fixTwoTapes, fixViews, fixViewsNoRange, fixForkViews, builtPrefix + "other:6.2:960x540"}
+	return []string{fixSample, fixFork, fixForkSolo, fixTwoTapes, fixViews, fixViewsNoRange, fixForkViews, fixFingers, builtPrefix + "other:6.2:960x540"}
 }
 
 type builtSpec struct {
@@ -78,7 +80,7 @@ func parseBuilt(name string) (builtSpec, bool) {
 
 func validFixture(name string) bool {
 	switch name {
-	case fixSample, fixFork, fixForkSolo, fixTwoTapes, fixViews, fixViewsNoRange, fixForkViews:
+	case fixSample, fixFork, fixForkSolo, fixTwoTapes, fixViews, fixViewsNoRange, fixForkViews, fixFingers:
 		return true
 	}
 	_, ok := parseBuilt(name)
@@ -149,6 +151,8 @@ func (f *fixtures) buildOne(name string) error {
 		return f.buildFork([]int{0, 1}, []string{"light", "dark"}, fixForkViews, true)
 	case fixTwoTapes:
 		return f.buildTwoTapes()
+	case fixFingers:
+		return f.buildFingers()
 	case fixViews, fixViewsNoRange:
 		return f.buildViews(name)
 	}
@@ -527,4 +531,63 @@ func phoneTape(raw []byte) ([]byte, error) {
 		o.(map[string]any)["rect"].(map[string]any)["h"] = 0.05
 	}
 	return json.Marshal(m)
+}
+
+// fingersPage は本物の fge-web.js を読んだ頁。起動（fgeBoot）は load の捕捉で止め、canvas の指の配線（fgeWireInput）だけを掛ける。
+// canvas は CSS px と画素を 1:1 にする。
+// WhyNot: 起動まで走らせない。wasm と GPU が要り、指の扱いの確かめが遅く不安定になる。
+const fingersPage = `<!DOCTYPE html><html><head><style>body{margin:0}#fge-canvas{position:fixed;left:0;top:0;width:400px;height:300px}
+#pad{position:fixed;left:0;top:300px;width:400px;height:100px}</style>
+<script>addEventListener("load", function (e) {
+  e.stopImmediatePropagation();
+  fgeCanvas = document.getElementById("fge-canvas");
+  fgeWireInput();
+  window.fgeFingersReady = true;
+}, true);</script>
+<script src="fge-switches.js"></script><script src="fge-web.js"></script></head>
+<body><canvas id="fge-canvas" width="400" height="300"></canvas><div id="pad"></div>
+<script>
+// pointer の event を作って送る（down は canvas か pad、move と up は canvas から window へ浮かぶ）。
+function finger(type, id, x, y, primary, on) {
+  var el = on === "pad" ? document.getElementById("pad") : fgeCanvas;
+  el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: "touch", isPrimary: !!primary, clientX: x, clientY: y, bubbles: true, cancelable: true }));
+}
+// scenario は前の行の指・コマ・ラッチを捨ててから fn を流し、返した物を行の期待が読める 1 本の文字列にする。
+async function scenario(fn) {
+  fgeTouchForget();
+  fgeBeginFrame(); fgeBeginFrame();
+  fgePointer.buttons = [false, false, false];
+  fgePointer.wheel = 0;
+  fgeWeb.touchGestures = null;
+  fgeLatch = Object.create(null);
+  return JSON.stringify(await fn());
+}
+// frame はコマを 1 つ進めてゲームが読む値を返す。
+function frame() {
+  fgeBeginFrame();
+  return { click: fgePointer.frameLatch[0], down: fgePointerDown(0), x: fgePointer.x, y: fgePointer.y };
+}
+// pick は frame() の並びから keys の欄だけを残す（行が見たい欄だけを期待に書ける）。
+function pick(frames) {
+  var keys = Array.prototype.slice.call(arguments, 1);
+  return frames.map(function (f) { var o = {}; keys.forEach(function (k) { o[k] = f[k]; }); return o; });
+}
+</script></body></html>`
+
+// buildFingers は fingersPage と、本物の fge-web.js・fge-switches.js を 1 つの origin に置く。
+func (f *fixtures) buildFingers() error {
+	dir, err := f.mkdir(fixFingers)
+	if err != nil {
+		return err
+	}
+	for _, name := range []string{"fge-web.js", "fge-switches.js"} {
+		if err := copyFile(f.path("engine_web/js/"+name), filepath.Join(dir, name)); err != nil {
+			return err
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "index.html"), []byte(fingersPage), 0o644); err != nil {
+		return err
+	}
+	f.serveDir(fixFingers, "", dir)
+	return nil
 }

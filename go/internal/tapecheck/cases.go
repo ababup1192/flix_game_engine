@@ -153,7 +153,7 @@ var groupCases = []Case{
 }
 
 // Cases は表の全部。group・wide・script・page・views の本物の Chrome のテストの行。
-var Cases = slices.Concat(groupCases, wideCases, scriptCases, pageCases, viewsCases)
+var Cases = slices.Concat(groupCases, wideCases, scriptCases, pageCases, viewsCases, fingersCases)
 
 func jsonOf(v any) string {
 	b, _ := json.Marshal(v)
@@ -396,4 +396,70 @@ var UISuites = []uiSuite{
 	{Name: "wideForm", Fixture: fixSample, Page: pageTape, Cases: wideFormCases()},
 	{Name: "script/tape", Fixture: fixSample, Page: pageTape, Cases: scriptTapeCases},
 	{Name: "script/other", Fixture: fixSample, Page: pageOther, Cases: scriptOtherCases},
+}
+
+// fingersCases は fge-web.js の canvas の指の扱い（fgeGesture*）。頁は fixture の fingers（400x400・canvas は上 300・下 100 が pad）。
+// 期待は frame() の JSON の文字列で、1 コマ 1 つ（{click, down, x, y}）。
+// WhyNot: 押している状態を 1 コマごとに別の式へ分けない。1 回のタップが 2 回の押しになる再発は、コマの並びで初めて見える。
+var fingersView = view{400, 400, false, false}
+
+func fingersCase(name, was, script, want string) Case {
+	return Case{Name: name, Fixture: fixFingers, URL: "/index.html", View: fingersView, Open: openBare,
+		Expect: Expect{Expr: "scenario(async () => { " + script + " })", Op: "eq", Want: want}, Was: was}
+}
+
+var fingersCases = []Case{
+	fingersCase("パッドに置いた主な指とは別の canvas の指のタップがクリックになる", "TestCanvasFingers",
+		`finger("pointerdown", 1, 50, 350, true, "pad");
+		  finger("pointerdown", 2, 120, 80); finger("pointerup", 2, 121, 81); return pick([frame()], "click", "x", "y");`,
+		`[{"click":true,"x":120,"y":80}]`),
+	fingersCase("同じコマに来た 2 本のタップは次のコマへ 1 つずつ出る", "TestCanvasFingers",
+		`finger("pointerdown", 1, 50, 50, true); finger("pointerdown", 2, 200, 100);
+		  finger("pointerup", 2, 200, 100); finger("pointerup", 1, 50, 50); return pick([frame(), frame()], "click", "x");`,
+		`[{"click":true,"x":200},{"click":true,"x":50}]`),
+	fingersCase("主な指の横のドラッグ中の 2 本目のタップはクリックにもカーソルの跳びにもならない", "TestCanvasFingers",
+		`finger("pointerdown", 1, 50, 50, true); finger("pointermove", 1, 90, 52, true);
+		  finger("pointerdown", 2, 300, 200); finger("pointerup", 2, 300, 200); return pick([frame()], "click", "x", "down");`,
+		`[{"click":false,"x":90,"down":true}]`),
+	fingersCase("大きく動かした 2 本目の指はクリックにならない", "TestCanvasFingers",
+		`finger("pointerdown", 1, 50, 50, true); finger("pointerdown", 2, 200, 100);
+		  finger("pointermove", 2, 240, 100); finger("pointerup", 2, 240, 100); return pick([frame()], "click");`,
+		`[{"click":false}]`),
+	fingersCase("指を置いている間は置いた所で押している状態になる", "TestCanvasFingers",
+		`finger("pointerdown", 1, 70, 60, true); return pick([frame()], "down", "click", "x", "y");`,
+		`[{"down":true,"click":false,"x":70,"y":60}]`),
+	fingersCase("押しを読んだコマの後に離したタップは、離した後のコマで押し直しにならない", "90e1463b4",
+		`finger("pointerdown", 1, 70, 60, true); var a = frame(); var b = frame();
+		  fgeBeginFrame(); finger("pointerup", 1, 70, 60, true); var mid = fgePointerDown(0);
+		  var c = frame(); return [a.down, b.down, mid, c.down];`,
+		`[true,true,false,false]`),
+	fingersCase("コマの始まりとゲームが読む間に置いて離したタップはクリックになる", "90e1463b4",
+		`fgeBeginFrame(); finger("pointerdown", 1, 70, 60, true); fgeBeginFrame();
+		  finger("pointerup", 1, 70, 60, true); return pick([frame()], "click", "x");`,
+		`[{"click":true,"x":70}]`),
+	fingersCase("縦のドラッグに決まると押している状態が落ちる", "TestCanvasFingers",
+		`finger("pointerdown", 1, 70, 60, true); finger("pointermove", 1, 70, 120, true); return pick([frame()], "down");`,
+		`[{"down":false}]`),
+	fingersCase("2 本置くとカーソルは後の指・後の指を離すと先の指の押しが残る", "TestCanvasFingers",
+		`finger("pointerdown", 1, 50, 50, true); finger("pointerdown", 2, 200, 100); var a = frame();
+		  finger("pointerup", 2, 200, 100); frame(); var b = frame(); return pick([a, b], "x", "down");`,
+		`[{"x":200,"down":true},{"x":50,"down":true}]`),
+	fingersCase("主でない指だけで置いた指も押している状態になる", "TestCanvasFingers",
+		`finger("pointerdown", 1, 50, 350, true, "pad"); finger("pointerdown", 2, 150, 90); return pick([frame()], "down", "x");`,
+		`[{"down":true,"x":150}]`),
+	fingersCase("長押しに決まると押している状態が落ち、離すと長押しのキーだけが出る", "TestCanvasFingers",
+		`fgeWeb.touchGestures = { longPress: "Escape" }; var keep = fgeLongPressMs; fgeLongPressMs = 30;
+		  finger("pointerdown", 1, 70, 60, true); await new Promise(r => setTimeout(r, 80)); fgeLongPressMs = keep;
+		  var held = frame(); finger("pointerup", 1, 70, 60, true); var f = frame();
+		  return { held: held.down, click: f.click, escaped: !!fgeFrameLatch.Escape };`,
+		`{"held":false,"click":false,"escaped":true}`),
+	fingersCase("離した合図の来なかった指は次の主な指で捨てられる", "TestCanvasFingers",
+		`finger("pointerdown", 1, 50, 350, true, "pad"); finger("pointerdown", 2, 50, 50);
+		  finger("pointerdown", 3, 200, 100, true); finger("pointermove", 3, 200, 160, true); return pick([frame()], "down");`,
+		`[{"down":false}]`),
+	fingersCase("touch の event に canvas の指が無ければ残った追い先を捨てる", "TestCanvasFingers",
+		`finger("pointerdown", 1, 50, 350, true, "pad"); finger("pointerdown", 2, 50, 50);
+		  dispatchEvent(new TouchEvent("touchend", { touches: [] })); await new Promise(r => setTimeout(r, 200));
+		  return fgePointer.buttons[0] || fgeGesture !== null;`,
+		`false`),
 }

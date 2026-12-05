@@ -61,6 +61,7 @@ func freshState(v view) string {
 const (
 	openLoad  = ""      // splash が消える・動画が読める・fonts・posterCSS まで待つ
 	openPlain = "plain" // Navigate して動画が読めるまで（splash や posterCSS を気にしない行）
+	openBare  = "bare"  // tape の頁でない頁（fixture の fingers）。頁が window.fgeFingersReady を立てるまで
 )
 
 const loadedPlain = `document.readyState === "complete" && typeof video !== "undefined" && video.readyState >= 1`
@@ -158,6 +159,13 @@ func (r *runner) run(w row, body func(p *cdp.Page) error) error {
 	if err := openPage(p, w.url, w.open); err != nil {
 		return err
 	}
+	// WhyNot: tape の頁でない頁に freshState を当てない。anns・edits・form は tape の頁の変数で、無い頁では必ず落ちる。
+	if w.open == openBare {
+		if err := body(p); err != nil {
+			return err
+		}
+		return noErrors(p)
+	}
 	var fresh bool
 	if err := p.Eval(freshState(w.view), &fresh); err != nil {
 		return fmt.Errorf("始まりの状態を読めない: %w", err)
@@ -174,6 +182,9 @@ func (r *runner) run(w row, body func(p *cdp.Page) error) error {
 func openPage(p *cdp.Page, url, open string) error {
 	if err := p.Navigate(url); err != nil {
 		return err
+	}
+	if open == openBare {
+		return p.WaitFor(`window.fgeFingersReady === true`, 30*time.Second)
 	}
 	if open == openPlain {
 		return p.WaitFor(loadedPlain, 30*time.Second)

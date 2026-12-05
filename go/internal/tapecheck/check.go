@@ -124,7 +124,7 @@ func validate(cases []Case, suites []uiSuite) error {
 		if err := checkPlace(c.Name, c.Fixture, c.Page); err != nil {
 			return err
 		}
-		if c.Open != openLoad && c.Open != openPlain {
+		if c.Open != openLoad && c.Open != openPlain && c.Open != openBare {
 			return fmt.Errorf("%s: 未知の Open %q", c.Name, c.Open)
 		}
 		if !strings.HasPrefix(c.URL, "/") {
@@ -199,7 +199,7 @@ func jobsOf(cases []Case, suites []uiSuite) []job {
 	return jobs
 }
 
-// dryRun は Chrome を起こさず、各確かめの URL を頁として取れ、頁が TAPE を含むことまで見る。
+// dryRun は Chrome を起こさず、各確かめの URL を頁として取れ、頁が組めた印（pageMarker）を含むことまで見る。
 func dryRun(stdout, stderr io.Writer, f *fixtures) int {
 	bad, n := 0, 0
 	each := func(name, fixture, page, url string, v view) {
@@ -209,8 +209,8 @@ func dryRun(stdout, stderr io.Writer, f *fixtures) int {
 		case err != nil:
 			fmt.Fprintf(stderr, "NG %s: %v\n", name, err)
 			bad++
-		case !strings.Contains(got, "TAPE"):
-			fmt.Fprintf(stderr, "NG %s: 頁に TAPE が無い\n", name)
+		case !strings.Contains(got, pageMarker(fixture)):
+			fmt.Fprintf(stderr, "NG %s: 頁に %s が無い\n", name, pageMarker(fixture))
 			bad++
 		default:
 			fmt.Fprintf(stdout, "ok  %dx%d %s  %s\n", v.w, v.h, url, name)
@@ -229,6 +229,14 @@ func dryRun(stdout, stderr io.Writer, f *fixtures) int {
 	}
 	fmt.Fprintf(stdout, "dry: %d 行の頁を組み立てられた（Chrome は起こしていない）\n", n)
 	return 0
+}
+
+// pageMarker は fixture の頁が組めた印の字。tape の頁は TAPE、fingers の頁は自分が立てる旗。
+func pageMarker(fixture string) string {
+	if fixture == fixFingers {
+		return "fgeFingersReady"
+	}
+	return "TAPE"
 }
 
 func fetch(url string) (string, error) {
