@@ -2,7 +2,6 @@
 
 mod TestTaskPool {
     import java.lang.ArrayIndexOutOfBoundsException
-    import java.lang.Thread
 
     use TaskPool.Internal.forEachChunkOf
 
@@ -51,10 +50,9 @@ mod TestTaskPool {
         };
         Assert.assertEq(expected = 0, calls)
 
-    // 後ろの区間（spawn した側）の投げた Java の例外が、呼んだ所へそのままの型で出る。
-    @Test
-    def testExceptionFromSpawnedChunkReachesTheCaller(): Unit \ { Assert, IO } =
-        let caught = try {
+    /// 区間の 1 つが範囲の外を書いた時、呼んだ所で ArrayIndexOutOfBoundsException を捕まえられたか。
+    def caughtFromSpawnedChunk(): Bool =
+        try {
             region rc {
                 let a = Array.repeat(rc, 10, 0);
                 forEachChunkOf(rc, 4, 100, (lo, _hi) -> if (lo == 50) Array.put(1, 99, a) else ());
@@ -62,10 +60,18 @@ mod TestTaskPool {
             }
         } catch {
             case _: ArrayIndexOutOfBoundsException => true
+        }
+
+    // 後ろの区間（spawn した側）の投げた Java の例外が、呼んだ所へそのままの型で出る。
+    @Test
+    def testExceptionFromSpawnedChunkReachesTheCaller(): Unit \ { Assert, IO } =
+        let caught = Ref.fresh(Static, false);
+        // WhyNot: テストを回すスレッドで直に呼ばない — 子の例外は親のスレッドへの割り込みで届き、その割り込みが region を出た後に遅れて着くと、
+        // 同じスレッドで次に回るテストが InterruptedException で落ちる。使い捨てのスレッドに受けさせる。
+        region rc {
+            spawn Ref.put(caughtFromSpawnedChunk(), caught) @ rc
         };
-        // WhyNot: 割り込みの印を残さない — 子の例外は親のスレッドへ割り込みで届き、印が残るとテストを回す同じスレッドの次のテストが InterruptedException で落ちる。
-        discard Thread.interrupted();
-        Assert.assertTrue(caught)
+        Assert.assertTrue(Ref.get(caught))
 
     // 区間 1〜8 のどれでも、順に流した時（区間 1 つ）と 5 コマ後の x がビット単位で同じ。
     @Test
