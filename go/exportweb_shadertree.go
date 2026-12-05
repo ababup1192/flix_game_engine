@@ -23,6 +23,9 @@ func assetSourceOf(game string, trees shaderTrees, rel string) string {
 // shaderJSONFiles はゲームの assets/ の下の *.shader.json の道（ゲームの根から数える）。
 func shaderJSONFiles(game string) ([]string, error) {
 	files, err := walkFiles(filepath.Join(game, "assets"), nil)
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
 	if err != nil {
 		return nil, err
 	}

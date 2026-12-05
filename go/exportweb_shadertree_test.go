@@ -49,3 +49,10 @@ func TestShaderTexturesReadFromOpenedTree(t *testing.T) {
 		t.Fatalf("木に開いた写しの tex を拾わなかった: %v", got)
 	}
 }
+
+func TestShaderJSONFilesIsEmptyWhenTheGameHasNoAssets(t *testing.T) {
+	got, err := shaderJSONFiles(t.TempDir())
+	if err != nil || len(got) != 0 {
+		t.Fatalf("assets/ の無いゲームで %v, %v", got, err)
+	}
+}
