@@ -18,7 +18,7 @@ func gameTapeDir(t *testing.T, withGame bool) string {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	makeVideo(t, filepath.Join(dir, VideoFile), 1)
+	writeVideo(t, filepath.Join(dir, VideoFile))
 	if err := os.WriteFile(filepath.Join(dir, TapeFile), readFile(t, otherPath), 0o644); err != nil {
 		t.Fatal(err)
 	}

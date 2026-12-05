@@ -193,15 +193,15 @@ func copyFile(src, dst string) error {
 }
 
 // video は ffmpeg の試験用の絵（testsrc2）の mp4。同じ (秒, 大きさ) は 1 回だけ作って複製する。
-// ffmpeg が無ければ落とす（Skip しない: 門が黙って通らない）。
+// ffmpeg が無ければ落とす（Skip しない: 門が黙って通らない）。FFMPEG があればそれを使う（go のテストは偽の ffmpeg を差す）。
 func (f *fixtures) video(secs float64, size string) (string, error) {
 	key := fmt.Sprintf("%g-%s", secs, size)
 	if p, ok := f.videos[key]; ok {
 		return p, nil
 	}
-	ff, err := exec.LookPath("ffmpeg")
+	ff, err := findFFmpeg()
 	if err != nil {
-		return "", fmt.Errorf("ffmpeg が要る: %w", err)
+		return "", err
 	}
 	dir := filepath.Join(f.work, "videos")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -213,6 +213,18 @@ func (f *fixtures) video(secs float64, size string) (string, error) {
 		return "", fmt.Errorf("試験の動画を作れない: %v\n%s", err, out)
 	}
 	f.videos[key] = p
+	return p, nil
+}
+
+func findFFmpeg() (string, error) {
+	name := os.Getenv("FFMPEG")
+	if name == "" {
+		name = "ffmpeg"
+	}
+	p, err := exec.LookPath(name)
+	if err != nil {
+		return "", fmt.Errorf("ffmpeg が要る: %w", err)
+	}
 	return p, nil
 }
 

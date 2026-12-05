@@ -13,10 +13,10 @@ import (
 // writeViews は dir に横の tape.json と 960×540 の動画、phone が非 nil なら縦の tape-phone.json と 540×960 の動画を書く。
 func writeViews(t *testing.T, dir string, tape []byte, phone []byte) {
 	t.Helper()
-	makeVideoSized(t, filepath.Join(dir, VideoFile), 6.2, "960x540")
+	writeVideo(t, filepath.Join(dir, VideoFile))
 	writeFile(t, filepath.Join(dir, TapeFile), string(tape))
 	if phone != nil {
-		makeVideoSized(t, filepath.Join(dir, PhoneVideoFile), 6.2, "540x960")
+		writeVideo(t, filepath.Join(dir, PhoneVideoFile))
 		writeFile(t, filepath.Join(dir, PhoneTapeFile), string(phone))
 	}
 }

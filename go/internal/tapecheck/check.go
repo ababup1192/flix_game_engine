@@ -75,6 +75,10 @@ func Run(root string, args []string, stdout, stderr io.Writer) int {
 	if dry {
 		return dryRun(stdout, stderr, f)
 	}
+	if err := checkRealFFmpeg(f); err != nil {
+		fmt.Fprintln(stderr, "tape check: 本物の ffmpeg:", err)
+		return 1
+	}
 	return runAll(stdout, stderr, f, jobs)
 }
 

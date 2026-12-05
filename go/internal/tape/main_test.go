@@ -1,26 +1,12 @@
 package tape
 
 import (
-	"fmt"
 	"os"
-	"sync"
 	"testing"
-)
 
-// videoCacheDir は makeVideoSized が作った試験の動画の置き場（パッケージのテストの間だけ）。
-var (
-	videoCacheDir string
-	videoCacheMu  sync.Mutex
+	"github.com/ababup1192/flix_game_engine/go/internal/tape/ffmpegtest"
 )
 
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "tape-video-")
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-	videoCacheDir = dir
-	code := m.Run()
-	os.RemoveAll(dir)
-	os.Exit(code)
+	os.Exit(ffmpegtest.Main(m.Run))
 }

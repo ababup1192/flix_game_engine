@@ -2,7 +2,6 @@ package tapecheck
 
 import (
 	"bytes"
-	"os/exec"
 	"strings"
 	"testing"
 )
@@ -11,13 +10,7 @@ import (
 const engineRoot = "../../.."
 
 func TestDryBuildsEveryFixtureAndEveryRowPage(t *testing.T) {
-	// --dry は Chrome を起こさず、全 fixture を組み、表の全行の頁を http で取って TAPE を含むのを見る。
-	if testing.Short() {
-		t.Skip("-short では ffmpeg の動画を作らない")
-	}
-	if _, err := exec.LookPath("ffmpeg"); err != nil {
-		t.Skip("ffmpeg が無い")
-	}
+	// --dry は Chrome を起こさず、全 fixture を組み（ffmpeg は TestMain の偽）、表の全行の頁を http で取って TAPE を含むのを見る。
 	var out, errOut bytes.Buffer
 	if code := Run(engineRoot, []string{"--dry"}, &out, &errOut); code != 0 {
 		t.Fatalf("exit %d\n%s%s", code, out.String(), errOut.String())

@@ -202,7 +202,7 @@ func writeForkDirs(t *testing.T, root string, names []string, tapes [][]byte) []
 		if err := os.MkdirAll(d, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		makeVideo(t, filepath.Join(d, VideoFile), 6.2)
+		writeVideo(t, filepath.Join(d, VideoFile))
 		if err := os.WriteFile(filepath.Join(d, TapeFile), tapes[i], 0o644); err != nil {
 			t.Fatal(err)
 		}
