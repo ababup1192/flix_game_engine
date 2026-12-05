@@ -2969,26 +2969,24 @@
 ## Tape — `engine_world/src/Tape.flix`
 - 画面に出ている物 1 つ。id = 物の名前（同じ物は同じ id）、name = 人に見せる名前、rect = design の px。
   `pub type alias ScreenObject = { id = String, name = String, rect = Rect2.Rect2 }`
-- メッセージウィンドウの寸法（テープの頁が直した台詞を重ねる所）。x0 / x1 = 字の左右の端（画面の幅に対する割合）、
-  `pub type alias MessageBox = { x0 = Float64, x1 = Float64, cy = Float64, lh = Float64, padTop = Float64, padBot = Float64, font = Float64, cps = Float64, when = Map[String, String] }`
-- 台詞の 1 行。id = 行の番号、node = そのノード、speaker = 話し手の表示名（None ならコマンドの行）、text = 台詞かコマンドの字。
-  `pub type alias Line = { id = Int32, node = String, speaker = Option[String], text = String }`
-- 話し手 1 人。id = 話し手の id（地の文は空）、name = 表示名、color・ink = 「#rrggbb」の字。
-  `pub type alias Speaker = { id = String, name = String, color = String, ink = String }`
-- 選択肢を選んだ所。at = 選択肢が出たフレーム、line = 最初の選択肢の行、node = そのノード、
-  `pub type alias Choice = { at = Int32, line = Int32, node = String, options = List[String], picked = Int32, question = String }`
-- 流した間に開いたシナリオ。yarn = シナリオのファイル、node = 最初に開いたノード、lines = 開いたノードの行、speakers = 話し手（地の文が先頭）。
-  `pub type alias Opened = { yarn = String, node = String, lines = List[Line], speakers = List[Speaker] }`
-- セリフの口。open = 流した結果からシナリオを引く（2 つ以上のファイルにまたがる等は Err）、
-  `pub type alias Dialogue[w] = { open = Flow.Outcome[w] -> Result[String, Opened], cursor = w -> String, choices = List[Flow.Played[w]] -> List[Choice], messageBox = Option[MessageBox] }`
+- 区間（Timeline.Clip）に付けるタグ。id = ref で指される時だけ付ける識別子（空なら書かない）、label = 帯に出す字、
+  `pub type alias ClipTag = { id = String, label = String, ref = String }`
+- 時刻の 1 点。at = 秒、payload = 点に添える JSON（無ければ JNull）。id・label・ref は ClipTag と同じ。
+  `pub type alias Marker = { at = Float64, id = String, label = String, ref = String, payload = Json }`
+- 値の列。points = (秒, 値)。値は数か文字だけ（数は折れ線・文字は階段で出る）。
+  `pub type alias Series = { name = String, points = List[(Float64, Json)] }`
+- ジャンルが足す 1 本のトラック。name = 一意の名前（空と重なりは toJson が Err）、version = data と汎用の欄の意味の版、
+  `pub type alias Track = { name = String, version = Int32, title = String, clips = List[Timeline.Clip[ClipTag]], markers = List[Marker], series = List[Series], data = Json }`
 - ゲームが渡す表。title = 題名、sceneNames = flow の mark の名前 → 人に見せる名前（無ければ mark の名前）、
-  `pub type alias Table[w] = { title = String, sceneNames = Map[String, String], soundLabels = Map[String, String], hiddenSounds = Set[String], probes = List[String], probeRows = List[Flow.ProbeRow[w]], probeNames = Map[String, String], objects = Option[w -> List[ScreenObject]], dialogue = Option[Dialogue[w]] }`
+  `pub type alias Table[w] = { title = String, sceneNames = Map[String, String], soundLabels = Map[String, String], hiddenSounds = Set[String], probes = List[String], probeRows = List[Flow.ProbeRow[w]], probeNames = Map[String, String], objects = Option[w -> List[ScreenObject]], tracks = List[Run[w] -> Result[String, Track]] }`
 - 流した 1 回。game = ゲームのフォルダ名、flow = flow のパス、fps = flow の fps、design = 画面の大きさ（物の矩形を割る）、
   `pub type alias Run[w] = { game = String, flow = String, fps = Float64, design = Vec2.Vec2, marks = List[String], outcome = Flow.Outcome[w] }`
 - 何も差し出さない表（{ 変える欄 = … | Tape.emptyTable() } で要る欄だけ書く）。
   `pub def emptyTable(): Table[w]`
-- tape.json の文字。同じ名前の mark・知らない問い・Dialogue が開けない時は Err（理由の 1 行）。
+- tape.json の文字。同じ名前の mark・知らない問い・トラックの作り手の Err・トラック名の重なりと空は Err（理由の 1 行）。
   `pub def toJson(table: Table[w], flowRun: Run[w]): Result[String, String]`
+- 時刻表から区間を作る。各フレームの World から (時刻表, 再生位置) を引き、tag の Active が続く間を tape の秒の Clip 1 つにまとめる
+  `pub def clipsOfTimeline(tagOf: a -> ClipTag, timelineAt: w -> Option[(Timeline.Timeline[a], Timeline.Playhead)], flowRun: Run[w]): List[Timeline.Clip[ClipTag]] with Order[a]`
 
 ## TaskPool — `engine_world/src/TaskPool.flix`
 - [0, n) を区間に分け、区間ごとに f(始め, 終わり)（終わりは含まない）を並べて呼び、全部終えてから戻る。n = 0 なら f を呼ばない。
