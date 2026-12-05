@@ -157,6 +157,13 @@
       "hint": "奥でプロセスを終えない（常駐の /run から呼ばれると常駐ごと落ちる）。奥は終了コード（Int32）を返し、入口の頭の 1 行で App.Headless.exitWith(xJob(App.Headless.requestFromProcess())) か ProcessEnv.exitWith(コード) に渡す。例外は skip に並べたファイルだけ（ProcessEnv が終える 1 か所。理由はその行の WhyNot）（engine の docs/design/render-speed.md 2.5 節）"
     },
     {
+      "id": "tape-core-pure",
+      "suffixes": [".flix"],
+      "prefixes": ["engine_world/src/Tape"],
+      "pattern": "\\bunchecked_cast\\b|\\bimport\\s+java\\.",
+      "hint": "テープの芯（Tape）は純粋に保つ。unchecked_cast で effect を消さず、Java を呼ばない（動画・ファイル・プロセスは外の入口 VideoOut の側。Tape の pub の型に effect が無い事は go/internal/apidigest の TestTapeSignaturesCarryNoEffect が見る）"
+    },
+    {
       "id": "gltf-parse-no-log",
       "suffixes": [".flix"],
       "prefixes": ["engine/src/scene3d/Gltf/Internal/Parse.flix", "engine/src/scene3d/Gltf/Internal/Codec.flix"],

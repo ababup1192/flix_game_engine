@@ -28,6 +28,7 @@
 - **ActiveDocs** — 「いま表示に使っている Doc(JSON)はどれか」を debug/active-docs.json に名乗る（Studio の「表示中」バッジはこれを読む）。書くのは App.withDocTable の出力（一覧が変わった実機のフレームの後だけ）。
 - **Suggest** — 知らない名前に近い名前の候補を付ける（編集距離 2 以内か頭が同じ物を 3 つまで）。flow の check・始まりの名前・台本の節の名前で使う。
 - **Annotate** — 実行中のゲームを一時停止して、画面の気になる場所を矩形で囲んで記録する。App.withAnnotationContext でゲームが「その瞬間の文脈」（場面・台本の行など (見出し, 値) の並びと、層の enum の列。z の範囲は zRange から引く）を渡すと、チケットの README 冒頭と z の横に載る。App.withWorldDump を繋ぐとその瞬間の World の要約が world.json として同梱される（チケットから直す Doc を引く順: README の文脈 → annotation.json → world.json）。README では 1 字ずつ置かれた字を 1 行の文字列に束ねて出す。
+- **Tape** — flow を流した結果（Flow.Outcome）から、テープの頁が読む tape.json の文字を作る純粋な書き手。ゲームが表（Tape.Table: 題名・シーン名・音の名前・載せる問い・画面の物・セリフの口 Tape.Dialogue）を組んで Tape.toJson に渡す。動画・コマ・公開・頁は知らない（外の入口の仕事）。何も出さない表は Tape.emptyTable。
 - **App.RemoteDebug** — 起動中のゲームを外部プロセスが HTTP で操作・観測する口。POST /render は App.onRenderRequest で登録した「描き出しの実体」を温まった JVM で実行し、描き出したパス列を返す（プレイ状態には触れない）。`view=shot` は App.onShotRequest で今の World を 1 枚に描く。
 - **App.Headless** — 窓を開かないゲーム。始まり（`talk node=… line=…` など）から組んで 1 枚撮る口を、待ち受けか 1 回きり（FGE_SHOT）で開く。セーブも記録も書かない。
 - **App.DevTools** — 開発の道具（リモートデバッグの命令口・ゲームの名簿・flow の記録・ヒッチの見張り・Doc の保存検知・F8 の注釈の書き出し・環境変数の表）の組。`App.launch` はデスクトップの組（`App.DevTools.desktop(env)`）で走り、道具を持たない起動（ブラウザ版の入口など）は `App.launchWithDevTools(App.DevTools.none(), app)`。

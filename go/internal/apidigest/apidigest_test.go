@@ -194,3 +194,27 @@ func TestIsInternalModuleMatchesWholeSegmentOnly(t *testing.T) {
 		}
 	}
 }
+
+// Tape（tape.json の純粋な書き手）の pub の型に effect（`\ 名前`）が出ない。出ると、外の IO を呼ぶ物が芯に入ったと分かる。
+func TestTapeSignaturesCarryNoEffect(t *testing.T) {
+	seen := 0
+	for _, target := range Build(repoRoot(), filepath.Join(repoRoot(), "docs"), day) {
+		inTape := false
+		for _, line := range strings.Split(target.Content, "\n") {
+			if strings.HasPrefix(line, "## ") {
+				inTape = strings.HasPrefix(line, "## Tape — ") || strings.HasPrefix(line, "## Tape.")
+				continue
+			}
+			if !inTape || !strings.HasPrefix(line, "  `pub ") {
+				continue
+			}
+			seen++
+			if strings.Contains(line, " \\ ") {
+				t.Errorf("Tape の pub の型に effect がある: %s", strings.TrimSpace(line))
+			}
+		}
+	}
+	if seen == 0 {
+		t.Fatal("api-digest に Tape の節が無い（見る物が無いまま緑にしない）")
+	}
+}
