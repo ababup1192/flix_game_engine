@@ -49,3 +49,62 @@ func (r *Runner) busyNote() string {
 	}
 	return BusyNote(load, runtime.NumCPU())
 }
+
+// SystemMem は物理メモリのバイト数。読めない機械（Windows）では false。
+func SystemMem() (uint64, bool) {
+	if b, err := os.ReadFile("/proc/meminfo"); err == nil {
+		for _, line := range strings.Split(string(b), "\n") {
+			if rest, ok := strings.CutPrefix(line, "MemTotal:"); ok {
+				kb, err := strconv.ParseUint(strings.TrimSuffix(strings.TrimSpace(rest), " kB"), 10, 64)
+				return kb * 1024, err == nil
+			}
+		}
+		return 0, false
+	}
+	out, err := exec.Command("sysctl", "-n", "hw.memsize").Output()
+	if err != nil {
+		return 0, false
+	}
+	v, err := strconv.ParseUint(strings.TrimSpace(string(out)), 10, 64)
+	return v, err == nil
+}
+
+// teavmDefaultMB は TeaVM の JVM の既定の上限（go/exportweb_build.go の teavmHeap の 6g）。これより大きい値は足さない。
+const teavmDefaultMB = 6 * 1024
+
+// ParallelEnv は n 本を同時に流す組の子へ足す環境変数。bin/flix の JVM は物理メモリの 50% まで育つので、
+// 本数で割った割合へ絞る（FGE_MAX_RAM_PERCENT）。TeaVM は 1 組に 1 本（writes の teavm）なので、同じ割合の MB を上限にする。
+// WhyNot: 人が自分で置いた値は上書きしない — 小さく絞って流している時に広げない。
+func ParallelEnv(n int, env []string, mem func() (uint64, bool)) []string {
+	if n <= 1 {
+		return nil
+	}
+	has := func(name string) bool {
+		for _, kv := range env {
+			if strings.HasPrefix(kv, name+"=") {
+				return true
+			}
+		}
+		return false
+	}
+	pct := 50 / n
+	if pct < 10 {
+		pct = 10
+	}
+	var add []string
+	if !has("FGE_MAX_RAM_PERCENT") {
+		add = append(add, fmt.Sprintf("FGE_MAX_RAM_PERCENT=%d", pct))
+	}
+	if !has("FLIX_GE_TEAVM_XMX") && mem != nil {
+		if total, ok := mem(); ok {
+			mb := int(total / (1024 * 1024) * uint64(pct) / 100)
+			if mb < 1024 {
+				mb = 1024
+			}
+			if mb < teavmDefaultMB {
+				add = append(add, fmt.Sprintf("FLIX_GE_TEAVM_XMX=%dm", mb))
+			}
+		}
+	}
+	return add
+}

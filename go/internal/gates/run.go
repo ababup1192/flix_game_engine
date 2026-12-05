@@ -43,6 +43,10 @@ type Runner struct {
 	CoveredFor string
 	// Load は機械のロードアベレージ（nil なら混みを知らせない）。
 	Load func() (float64, bool)
+	// Mem は物理メモリのバイト数（nil なら TeaVM の上限を絞らない）。並べた組の RAM の上限を決めるのに使う。
+	Mem func() (uint64, bool)
+	// batchEnv は今流している組の子へ足す環境（並べた時だけ。組を起こす前に置き、全部終わってから消す）。
+	batchEnv []string
 	// Results は流した順の結果（ledgerから使った物も入る）。
 	Results []Result
 }
@@ -58,6 +62,8 @@ type Result struct {
 	HasPrev bool
 	Took    time.Duration
 	Code    int
+	// With は同じ組で同時に流した本数（1 は単独）。秒が直列の目安の何倍かを混雑の目安にするため。
+	With int
 }
 
 // SetNoReuse は all の中の noReuse を持つ門を Runner へ覚えさせる。
@@ -87,6 +93,7 @@ func (r *Runner) ids(used bool) []string {
 // NewRunner は本物の make を起こす Runner。
 func NewRunner(out, errOut io.Writer, root string) *Runner {
 	r := &Runner{Out: out, Err: errOut, Root: root, Env: os.Environ()}
+	r.Mem = SystemMem
 	r.Exec = func(line []string) (int, bool) { return r.execMake(line, r.Out, r.Err) }
 	r.ExecTo = r.execMake
 	return r
@@ -95,7 +102,7 @@ func NewRunner(out, errOut io.Writer, root string) *Runner {
 func (r *Runner) execMake(line []string, out, errOut io.Writer) (int, bool) {
 	cmd := exec.Command(line[0], line[1:]...)
 	cmd.Dir = r.Root
-	cmd.Env = makeEnv(r.Env)
+	cmd.Env = makeEnv(append(append([]string{}, r.Env...), r.batchEnv...))
 	cmd.Stdout = out
 	cmd.Stderr = errOut
 	cmd.Stdin = os.Stdin
@@ -334,6 +341,10 @@ func (r *Runner) runBatch(batch []Gate, first, total int, extra []string) ([]Res
 		}
 	} else {
 		fmt.Fprintf(r.Out, "[verify] 同時に流す: %d 本（出力は終わった後にまとめて出します）\n", len(todo))
+		r.batchEnv = ParallelEnv(len(todo), r.Env, r.Mem)
+		if len(r.batchEnv) > 0 {
+			fmt.Fprintf(r.Out, "[verify]   RAM を本数で割ります: %s\n", strings.Join(r.batchEnv, " "))
+		}
 		var wg sync.WaitGroup
 		bufs := make([]*bytes.Buffer, len(batch))
 		sigs := make([]bool, len(batch))
@@ -348,10 +359,14 @@ func (r *Runner) runBatch(batch []Gate, first, total int, extra []string) ([]Res
 			}(k)
 		}
 		wg.Wait()
+		r.batchEnv = nil
 		for _, k := range todo {
 			fmt.Fprintf(r.Out, "\n[verify] ---- %s の出力 ----\n%s", batch[k].ID, bufs[k].String())
 			signaled = signaled || sigs[k]
 		}
+	}
+	for k := range res {
+		res[k].With = len(todo)
 	}
 	if r.Ledger != nil {
 		for _, k := range todo {

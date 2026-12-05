@@ -182,11 +182,28 @@ func writeReport(r *gates.Runner, path string) {
 	if path == "" {
 		return
 	}
-	body := "used " + strings.Join(r.UsedIDs(), " ") + "\nran " + strings.Join(r.RanIDs(), " ") + "\n"
+	body := "used " + strings.Join(r.UsedIDs(), " ") + "\nran " + strings.Join(r.RanIDs(), " ") + "\n" + tookLines(r.Results)
 	_ = os.MkdirAll(filepath.Dir(path), 0o755)
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		fmt.Fprintf(os.Stderr, "[verify] --report を書けません: %v\n", err)
 	}
+}
+
+// tookLines は流した門の秒と同時に流した本数、前の緑との比（並べて混んだ度合いを次の組の調整の根拠にする）。
+// WhyNot: 偽の赤を自動で流し直さない — 並べたせいで落ちたのか門が本当に赤なのかを人が秒の比から読む。
+func tookLines(results []gates.Result) string {
+	var b strings.Builder
+	for _, x := range results {
+		if x.Used {
+			continue
+		}
+		fmt.Fprintf(&b, "took %s %ds with=%d", x.ID, int(x.Took.Round(time.Second)/time.Second), max(x.With, 1))
+		if x.HasPrev && x.Prev.Secs > 0 {
+			fmt.Fprintf(&b, " prev=%ds x%.2f", x.Prev.Secs, x.Took.Seconds()/float64(x.Prev.Secs))
+		}
+		b.WriteString("\n")
+	}
+	return b.String()
 }
 
 // runSelected は suite affected: test-select の答えを Runner へ渡す。--dry-run は答え（理由つき）を出すだけ。

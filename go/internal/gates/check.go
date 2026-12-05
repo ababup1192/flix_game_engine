@@ -235,6 +235,18 @@ func Check(root string, f *File, facts *Facts) []string {
 			add("check-docs-sync の %s に docs-sync:%s の門がありません", n, n)
 		}
 	}
+	// writes は字が完全に同じ時だけ重なりと見る（overlaps）ので、親子（build/x と build/x/y）で書くと並んでしまう。
+	for i, g := range f.Gates {
+		for _, h := range f.Gates[i+1:] {
+			for _, x := range g.Writes {
+				for _, y := range h.Writes {
+					if strings.HasPrefix(y, x+"/") || strings.HasPrefix(x, y+"/") {
+						add("%s と %s: writes の %s と %s は親子で、字が違うので重ならない扱いになります（同じ字で書く）", g.ID, h.ID, x, y)
+					}
+				}
+			}
+		}
+	}
 	a := append([]string{}, releaseMakes...)
 	b := append([]string{}, facts.ReleaseGates...)
 	sort.Strings(a)

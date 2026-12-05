@@ -814,16 +814,35 @@ go-test: ### [PKG=<名前>,…] [FRESH=<名前>,…] | go/ のテスト（PKG �
 
 .PHONY: go-test-full
 # 前のリリースのタグから go/ に差が無い時は cache ありで流し、外の Chrome・ffmpeg・cwebp を起こす所（main・cdp・tape・migrate・compare）だけ cache なしで流す。
+# さらに、go/ の木・go/ がきれい・外の道具の版が前の緑（build/gates/go-test-full.key）と同じなら、外を起こす所も飛ばして cache ありの 1 本だけにする（鍵は bin/fge go-test-key）。
+# FGE_GATES_FRESH を環境に置くと鍵を見ずに必ず流す（make の変数でなく環境変数なのは、gates が子の make へ渡す前にコマンド行の変数を消すため）。
 # WhyNot: go test の既定の 10 分に任せない — 外の Chrome と ffmpeg を起こす tape は、機械が混むと 1 パッケージで 10 分を超え、偽の赤になる。
+# WhyNot: 前のタグを素の git describe で取らない — GL の jar の置き場のタグ（fge-gl-…）を拾い、版のタグとの差を見なくなる。
 # WhyNot: 差が無い時の全部を cache なしにしない — go のソースが同じなら結果も同じで、変わりうるのは外の道具の版だけ。その版は go の test cache が追わないので、外を起こす所だけ毎回流し直す。
-go-test-full: ### | go/ のテスト（リリースの門。前のタグから go/ に差があれば全部 cache なし・無ければ cache あり＋外の Chrome・ffmpeg を起こす所だけ cache なし）
-	@cd go && last=$$(git describe --tags --abbrev=0 2>/dev/null); \
+# WhyNot: 鍵に gates の ledger を使わない — ledger は木が同じ時しか当たらず、版上げで木が変わるたびに外れる。
+# WhyNot: Chrome を起こす 3 パッケージを -p 既定（CPU 数）で並べない — 1 本ごとに Chrome を起こすので、同時に何個も起きると頁が応えず偽の赤になる。
+GO_CHROME_PKGS = . ./internal/cdp/... ./internal/tape/...
+GO_EXTERNAL_PKGS = $(GO_CHROME_PKGS) ./internal/migrate/... ./internal/compare/...
+GO_TEST_CHROME_P ?= 2
+go-test-full: ### | go/ のテスト（リリースの門。go/ の木と外の道具の版が前の緑と同じなら外を起こす所は飛ばす・FGE_GATES_FRESH=1 で必ず流す。差があれば全部 cache なし）
+	@cd go && keyfile=../build/gates/go-test-full.key; mkdir -p ../build/gates; hit=; \
+	cur=$$(../bin/fge go-test-key 2>../build/gates/go-test-full.why) || { cur=; }; \
+	why=$$(cat ../build/gates/go-test-full.why 2>/dev/null); /bin/rm -f ../build/gates/go-test-full.why; \
+	if [ -n "$$FGE_GATES_FRESH" ]; then echo "[go-test-full] 鍵: 外れ（FGE_GATES_FRESH で必ず流す）"; \
+	elif [ -z "$$cur" ]; then echo "[go-test-full] 鍵: 外れ（$${why}）"; \
+	elif [ "$$cur" = "$$(cat "$$keyfile" 2>/dev/null)" ]; then hit=1; echo "[go-test-full] 鍵: 当たり（go/ の木と外の道具の版が前の緑と同じ。外を起こす所は飛ばす）"; \
+	else echo "[go-test-full] 鍵: 外れ（前の緑の鍵と違う）"; fi; \
+	if [ -n "$$hit" ]; then CGO_ENABLED=0 go test -timeout 20m ./...; exit $$?; fi; \
+	last=$$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null); \
 	if [ -n "$$last" ] && git diff --quiet "$$last" -- . ; then \
 		echo "[go-test-full] $$last から go/ に差が無いので、外の道具を起こす所だけ cache なし"; \
-		CGO_ENABLED=0 go test ./... && CGO_ENABLED=0 go test -count=1 -timeout 20m . ./internal/cdp/... ./internal/tape/... ./internal/migrate/... ./internal/compare/...; \
+		CGO_ENABLED=0 go test -timeout 20m ./... && CGO_ENABLED=0 go test -count=1 -p $(GO_TEST_CHROME_P) -timeout 20m $(GO_EXTERNAL_PKGS); \
 	else \
-		CGO_ENABLED=0 go test -count=1 -timeout 20m ./...; \
-	fi
+		mod=$$(go list -m); \
+		CGO_ENABLED=0 go test -count=1 -timeout 20m $$(go list ./... | grep -v -x -e "$$mod" -e "$$mod/internal/cdp" -e "$$mod/internal/tape") \
+		&& CGO_ENABLED=0 go test -count=1 -p $(GO_TEST_CHROME_P) -timeout 20m $(GO_CHROME_PKGS); \
+	fi || exit 1; \
+	[ -z "$$cur" ] || { printf '%s\n' "$$cur" > "$$keyfile.new" && mv "$$keyfile.new" "$$keyfile"; }
 
 # arm64 の Mac で x86-64 の結果を確かめる（Rosetta）。arm64 は a*b+c を FMA にまとめることがあり、
 # 包み忘れると境目の画素だけが Mac と Windows でずれる（px の積は float64(…) か dot で包む）。
@@ -1297,7 +1316,12 @@ studio-parity: ### [STUDIO=<パス>|none] | Studio の check-agents-parity を�
 # new-game-check も一員 — 選びの表では engine だけを直した時に選ばれないので、engine の API の変化で産声（game-starter）が壊れるのを版ごとに 1 回は拾う。
 # 同時に流す門の数（gates.json の writes を宣言して重ならない門が続く所だけ並ぶ。GATE_JOBS=1 で全部順に）。
 GATE_JOBS ?= 3
-RELEASE_GATES := release-guard sync $(RELEASE_TEST) gl-parity web-load-check go-test-full determinism gl-capture-check smoke-devtools webgpu-v1-check-web physics2d-same web-telemetry-check new-game-check
+# 並べ方は組ごと（bin/fge gates は並びで隣り合い、gates.json の writes が重ならない門だけを GATE_JOBS 本まで同時に流す。組の全部が終わるまで次へ行かない）。
+#   前半は 1 本ずつ → G1 web-load-check・go-test-full・gl-parity → G2 determinism・physics2d-same・new-game-check → G3 gl-capture-check・web-telemetry-check → smoke-devtools → webgpu-v1-check-web（solo）
+# 組の切れ目は writes の重なり（rpg-starter・devtools-registry・teavm）が作る。並びを替えたら go/internal/gates の TestReleaseGatesBatches が組を照らす。
+# WhyNot: gl-parity を test-release の前や並びの後ろへ置かない — test-release の後なら出力先（bench/gl_parity/debug）が G1 の 2 本と重ならず、G1 の最長に隠れる。
+# WhyNot: new-game-check を G1 に入れない — 中の go-build が bin/fge-go を作り直し、G1 の go-test-full が bin/fge で go-test-key を引く。G2 は go が rename で差し替える（走っている bin/fge は古い物のまま・起こす側は新旧どちらかの完全な物）ことに頼る。
+RELEASE_GATES := release-guard sync $(RELEASE_TEST) web-load-check go-test-full gl-parity determinism physics2d-same new-game-check gl-capture-check web-telemetry-check smoke-devtools webgpu-v1-check-web
 .PHONY: release
 release: release-verify ### [JOBS=1] | release-verify と同じ
 
@@ -1308,7 +1332,7 @@ RELEASE_MARKER := release/verified.txt
 .PHONY: release-verify
 release-verify: ## [STUDIO=none] [JOBS=1] [FRESH=1] | リリースの門を手元で通し（同じ木で緑の門はledgerから使う）、通した commit を release/verified.txt に書く（公開は CI の release-publish）
 	@mkdir -p $(dir $(RELEASE_MARKER)) build/gates
-	@bin/fge gates --run "$(RELEASE_GATES)" --fail-fast --jobs $(GATE_JOBS) --report build/gates/release-report.txt $(if $(FRESH),--fresh) -- $(foreach v,JOBS STUDIO,$(if $(filter command line,$(origin $(v))),$(v)=$($(v))))
+	@$(if $(FRESH),FGE_GATES_FRESH=1 )bin/fge gates --run "$(RELEASE_GATES)" --fail-fast --jobs $(GATE_JOBS) --report build/gates/release-report.txt $(if $(FRESH),--fresh) -- $(foreach v,JOBS STUDIO,$(if $(filter command line,$(origin $(v))),$(v)=$($(v))))
 	@printf 'version %s\nsha %s\ngates %s\nused %s\nran %s\nat %s\n' "$(VERSION)" "$(RELEASE_SHA)" "$(RELEASE_GATES)" \
 	  "$$(sed -n 's/^used //p' build/gates/release-report.txt)" "$$(sed -n 's/^ran //p' build/gates/release-report.txt)" "$$(date -u +%Y-%m-%dT%H:%M:%SZ)" > $(RELEASE_MARKER)
 	@echo "[release-verify] v$(VERSION) の門を $(RELEASE_SHA) で通しました（印: ledgerから使った門 / 流した門を分けて書いてあります）。次は:"
