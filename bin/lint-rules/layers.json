@@ -160,7 +160,7 @@
     },
     {
      "name": "gl",
-     "summary": "Gl*（GlRows・GlStatic・GlScreenPasses…）・RenderTargetGl・RenderBuf・GpuTimer・GlCallLog",
+     "summary": "Gl*（GlRows・GlStatic・GlScreenPasses…）・RenderTargetGl・RenderBuf・GlCallLog",
      "deps": [
       "plan"
      ]
@@ -440,7 +440,7 @@
   },
   {
    "where": "render_gl/src/",
-   "regex": "^(RenderTargetGl|RenderBuf|GpuTimer|GlCallLog)(\\.flix|/)",
+   "regex": "^(RenderTargetGl|RenderBuf|GlCallLog)(\\.flix|/)",
    "role": "renderer:gl"
   },
   {
@@ -842,7 +842,6 @@
   "render_gl/src/Target.flix": "renderer:gl",
   "render_gl/test/TestGlOpaqueCopy.flix": "renderer:gl",
   "render_gl/test/TestGpuSpans.flix": "renderer:plan",
-  "render_gl/test/TestGpuTimer.flix": "renderer:gl",
   "render_gl/test/TestMaterialIntern.flix": "renderer:plan",
   "render_gl/test/TestRender3dBatch.flix": "renderer:gl",
   "render_gl/test/TestRender3dJointTexture.flix": "renderer:gl",
@@ -953,11 +952,6 @@
     "from": "renderer:plan",
     "to": "renderer:gl",
     "refs": 134
-   },
-   {
-    "from": "renderer:webgpu",
-    "to": "renderer:gl",
-    "refs": 11
    },
    {
     "from": "scene",

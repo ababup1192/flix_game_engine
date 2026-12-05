@@ -32,7 +32,7 @@
 | 区画 | 中身 | 区画の中で依存してよい先 |
 |---|---|---|
 | plan | ScenePlan・SceneList・StaticRows・Material・Uniforms・ShaderLibrary・Render3dShaders/Glsl/Wgsl・RenderFrame の合成・RenderPaint の決め・フォント・スプライト | なし |
-| gl | Gl*（GlRows・GlStatic・GlScreenPasses…）・RenderTargetGl・RenderBuf・GpuTimer・GlCallLog | plan |
+| gl | Gl*（GlRows・GlStatic・GlScreenPasses…）・RenderTargetGl・RenderBuf・GlCallLog | plan |
 | webgpu | WebGpu*・Render3d/WebGpuRenderer 以下・RenderPaint/Internal/WebGpu* | plan |
 | desktop | LwjglLayer・Lwjgl*・SdlPad・RenderAudio・GlOffscreen・WebGpuOffscreen・GpuOffscreen・WebGpuWindowLayer | gl・webgpu |
 
