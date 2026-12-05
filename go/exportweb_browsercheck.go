@@ -28,6 +28,10 @@ func webLoadCheckWait() time.Duration {
 	return 90 * time.Second
 }
 
+// captureWeb は checkWebLoadsRecording が頁を開く道。テストが Chrome を起こさずに Options の組み立てと返事の読みだけを見るために差し替える。
+// WhyNot: cmd_webcapture には同じ変数を足さない — seam が 2 つに割れる。あちらは偽の Chrome と偽サーバを通す。
+var captureWeb = cdp.Capture
+
 // checkWebLoads は書き出し先 out を 127.0.0.1 の使い捨てのサーバーで配り、ヘッドレスの Chrome で頁の旗 capture:<n> の頁を開いて、
 // wasm の compile・instantiate と main の最初の数コマで頁が止まらないかを見る。
 // Chrome が無ければ確かめずに skipped へ理由を返す（err は nil）。
@@ -60,7 +64,7 @@ func checkWebLoadsRecording(out string, frames, titleFrames int, wait time.Durat
 		if err != nil {
 			return "", nil, err
 		}
-		res, err := cdp.Capture(opt)
+		res, err := captureWeb(opt)
 		if err != nil {
 			if backend == "" {
 				return "", nil, err
