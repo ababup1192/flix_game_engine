@@ -5,38 +5,32 @@ import (
 	"bytes"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/ababup1192/flix_game_engine/go/internal/tape/ffmpegtest"
 )
 
-// writeBigTapeDir は crf 8 で大きく作った試験の動画を置いたテープのフォルダを作り、動画の大きさを返す。
+// bigVideoBytes は writeBigTapeDir が置く動画の大きさ。偽の ffmpeg が縮めて書く大きさ（ffmpegtest.ShrunkBytes）より大きい。
+const bigVideoBytes = 4 * ffmpegtest.ShrunkBytes
+
+// writeBigTapeDir は大きな動画を置いたテープのフォルダを作り、動画の大きさを返す。
 // 頁の TAPE は Render と同じく "video":"video.mp4" の直後に videoBytes を持つ。
 func writeBigTapeDir(t *testing.T, dir string) int64 {
 	t.Helper()
-	ff, err := exec.LookPath("ffmpeg")
-	if err != nil {
-		t.Skip("ffmpeg が無い")
-	}
 	writeTapeDir(t, dir)
 	video := filepath.Join(dir, VideoFile)
-	out, err := exec.Command(ff, "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi",
-		"-i", "testsrc2=size=270x480:rate=30:duration=2", "-c:v", "libx264", "-crf", "8", "-pix_fmt", "yuv420p", video).CombinedOutput()
-	if err != nil {
-		t.Fatalf("試験の動画を作れない: %v\n%s", err, out)
-	}
-	info, err := os.Stat(video)
-	if err != nil {
+	if err := os.WriteFile(video, make([]byte, bigVideoBytes), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	page := fmt.Sprintf("<!doctype html>\n<html><head>\n<title>t</title></head><body><script>const TAPE = {\"game\":\"g\",\"commit\":\"abc1234\",\"video\":\"video.mp4\",\"videoBytes\":%d};</script></body></html>", info.Size())
+	page := fmt.Sprintf("<!doctype html>\n<html><head>\n<title>t</title></head><body><script>const TAPE = {\"game\":\"g\",\"commit\":\"abc1234\",\"video\":\"video.mp4\",\"videoBytes\":%d};</script></body></html>", bigVideoBytes)
 	if err := os.WriteFile(filepath.Join(dir, IndexFile), []byte(page), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return info.Size()
+	return bigVideoBytes
 }
 
 // placedSize は置き場の枝に置いた name/file の大きさ。

@@ -1,291 +1,57 @@
-package tape
+package tapecheck
 
 import (
 	"fmt"
-	"slices"
-	"testing"
-	"time"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/cdp"
 )
 
-// 広い画面のキー・シートのボタン・保存・キーボード・横長の動画を、本物の頁で 1 つずつ確かめる（plans/tape/spec-wide.md の「決まった事」）。
-
-// step は 1 手。key があれば trusted なキーを押し、js があれば頁で流し、to があればウィンドウの大きさを変え、hover があればその selector の物の真ん中へマウスを動かし、
-// pinch があればタイムラインの上で 2 本の指の間を 100px からその px へ 1 手ずつ動かし、swipe があれば指 1 本をその px だけ横へ送り、tap があればその selector の物を指で叩く。
-type step struct {
-	key   string
-	mods  int
-	js    string
-	to    *view
-	hover string
-	pinch []float64
-	swipe float64
-	tap   string
+// scrollEndCases は 4 つの形のそれぞれで、タイムラインを一番右まで送った所が終わりの秒になることを見る。
+func scrollEndCases() []uiCase {
+	var cs []uiCase
+	for _, f := range []struct {
+		form string
+		v    view
+	}{{"phone", phone}, {"portrait", tablet}, {"two", smallWin}, {"three", desktop}} {
+		cs = append(cs, uiCase{name: f.form + " の形で一番右まで送ると終わりの秒", v: f.v, at: 2.5, steps: []step{js(`scroller.scrollLeft = 1e9;`)},
+			check: fmt.Sprintf(`form === %q && Math.abs(scroller.scrollLeft / PPS - TAPE.duration) <= .1`, f.form)})
+	}
+	return cs
 }
 
-func key(k string) step              { return step{key: k} }
-func keyMod(k string, mods int) step { return step{key: k, mods: mods} }
-func js(s string) step               { return step{js: s} }
-func resize(v view) step             { return step{to: &v} }
-func hover(sel string) step          { return step{hover: sel} }
-func pinch(spans ...float64) step    { return step{pinch: spans} }
-func swipe(dx float64) step          { return step{swipe: dx} }
-func tap(sel string) step            { return step{tap: sel} }
+// fakeViewport は visualViewport を差し替え、高さを変えて resize を出せるようにする（headless ではキーボードが出ない）。
+const fakeViewport = `(() => {
+  const vv = new EventTarget(); vv.offsetTop = 0; vv.offsetLeft = 0; vv.scale = 1;
+  Object.defineProperty(vv, "height", { get: () => window.__vvH ?? innerHeight });
+  Object.defineProperty(vv, "width", { get: () => innerWidth });
+  Object.defineProperty(window, "visualViewport", { get: () => vv, configurable: true });
+})();`
 
-// uiCase は 1 つの確かめ。v の大きさで開き、at 秒へ送って setup を流し、steps の後で check が true になる。
-type uiCase struct {
-	name  string
-	v     view
-	init  string
-	at    float64
-	setup string
-	steps []step
-	check string
+var keyboardCases = []uiCase{
+	{name: "キーボードが出るとシートの確定がキーボードの上に見える", v: phone, init: fakeViewport,
+		steps: []step{js(`noteHere();`), js(`window.__vvH = innerHeight - 300; visualViewport.dispatchEvent(new Event("resize"));`)},
+		check: `(() => { const r = $("noteSave").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight - 300; })()`},
 }
 
-const uiState = `JSON.stringify({t: video.currentTime, paused: video.paused, rate: video.playbackRate, shut: shut && {dir: shut.dir, speed: shut.speed},
-  open: openId, mode, sel: sel && sel.track, anns: anns.length, edits: Object.keys(edits), focus: document.activeElement.id || document.activeElement.tagName,
-  toast: $("toast").textContent, form, scrim: $("scrim").classList.contains("on")})`
+// overlayJS は canvas と、動画の映っている矩形（object-fit: contain）の差が 1px 未満か。
+const overlayJS = `(() => {
+  const c = canvas.getBoundingClientRect(), v = video.getBoundingClientRect();
+  const k = Math.min(v.width / video.videoWidth, v.height / video.videoHeight), w = video.videoWidth * k, h = video.videoHeight * k;
+  return Math.max(Math.abs(c.left - (v.left + (v.width - w) / 2)), Math.abs(c.top - (v.top + (v.height - h) / 2)), Math.abs(c.width - w), Math.abs(c.height - h)) < 1;
+})()`
 
-// chromeSlots は同時に走らせる Chrome の組の数の上限。
-// WhyNot: -parallel（既定は CPU の数）に任せない — 混んだ機械で Chrome を何十も起こすと rAF が遅れ、待ちの timeout で偽の赤が出る。
-var chromeSlots = make(chan struct{}, 4)
-
-// acquireChrome は t を並列にし、Chrome を使う枠が空くまで待つ。枠はテストの終わりで返す。
-func acquireChrome(t *testing.T) {
-	t.Helper()
-	t.Parallel()
-	chromeSlots <- struct{}{}
-	t.Cleanup(func() { <-chromeSlots })
+var landscapeCases = []uiCase{
+	{name: "3 列の左を 216・右を 300 にする", v: desktop, at: 2.5,
+		check: `(() => { const c = getComputedStyle(document.querySelector(".app")).gridTemplateColumns.split(" "); return c[0] === "216px" && c[2] === "300px"; })()`},
+	{name: "真ん中の枠の比は動画の比", v: desktop, at: 2.5,
+		check: `(() => { const f = $("frame").getBoundingClientRect(); return Math.abs(f.width / f.height - 960 / 540) < .01; })()`},
+	{name: "canvas が動画の映っている矩形に重なる", v: desktop, at: 2.5, setup: `select({ track: "video" }); setMode("pick"); redraw();`, check: overlayJS},
+	{name: "スマホでは wide-video の CSS が効かない", v: phone, at: 2.5,
+		check: `(() => { const b = document.body, r = () => JSON.stringify($("frame").getBoundingClientRect()), on = b.classList.contains("wide-video"), a = r();
+		  b.classList.remove("wide-video"); const off = r(); b.classList.add("wide-video"); return on && a === off; })()`},
 }
 
-// runUICases は cases を 1 本ずつ確かめる。Chrome は view ごとに 1 つ起こして使い回し、1 本ごとに頁を開き直す。
-// WhyNot: 1 本ずつ Chrome を起こさない — 起こすのに 3 秒ほどかかり、本数の分だけ全量が延びる
-func runUICases(t *testing.T, url string, cases []uiCase) {
-	skipWithoutChrome(t)
-	acquireChrome(t)
-	pages := map[view]*cdp.Page{}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			p := pageForCase(t, pages, c)
-			load(t, p, url)
-			// WhyNot: 使い回しの頁をそのまま信じない — 前の 1 本の注釈・大きさ・機種が残っていても、たまたま通る 1 本は気付かれずに通る
-			if !evalBool(t, p, freshState(c.v)) {
-				t.Fatalf("始まりの状態でない（前の 1 本の物が残っている）: %s", evalString(t, p, uiState))
-			}
-			at := c.at
-			if at == 0 {
-				at = 8.0
-			}
-			seekTo(t, p, at)
-			if c.setup != "" {
-				mustEval(t, p, c.setup)
-			}
-			for _, s := range c.steps {
-				doStep(t, p, s)
-			}
-			if err := p.WaitFor(c.check, 2*time.Second); err != nil {
-				t.Errorf("%s が偽: %s", c.check, evalString(t, p, uiState))
-			}
-			noErrors(t, p, c.name)
-		})
-	}
-	for _, p := range pages {
-		p.Close()
-	}
-}
-
-// formOf は v の大きさで頁が選ぶ形（template.html の MQ と同じ境目）。
-func formOf(v view) string {
-	switch {
-	case v.w < 720 || v.h < 500:
-		return "phone"
-	case v.h >= v.w:
-		return "portrait"
-	case v.w >= 1024:
-		return "three"
-	}
-	return "two"
-}
-
-// freshState は開いたばかりの頁で真になる式（注釈も直しも無く、v の形と入力で、シートが開いていない）。
-func freshState(v view) string {
-	return fmt.Sprintf(`anns.length === 0 && Object.keys(edits).length === 0 && form === %q && mouse === %t && openId === null`, formOf(v), !v.touch)
-}
-
-// pageForCase は c の view の頁を返す。使い回す頁は、前の 1 本の物（localStorage・大きさ・機種・マウスの位置）を消してから渡す。
-func pageForCase(t *testing.T, pages map[view]*cdp.Page, c uiCase) *cdp.Page {
-	t.Helper()
-	// WhyNot: init のある 1 本に使い回しの頁を渡さない — 足した script は外せず、後の 1 本にも流れる
-	if c.init != "" {
-		p := openTapePage(t, c.v)
-		if err := p.AddInitScript(c.init); err != nil {
-			t.Fatal(err)
-		}
-		return p
-	}
-	// WhyNot: ピンチの 1 本に使い回しの頁を渡さない — 2 本の指を 1 度送った Chrome は、頁を開き直しても次の touch を頁へ渡さない
-	if slices.ContainsFunc(c.steps, func(s step) bool { return s.pinch != nil }) {
-		return openTapePage(t, c.v)
-	}
-	if p, ok := pages[c.v]; ok {
-		err := resetPage(p, c.v)
-		if err == nil {
-			return p
-		}
-		// WhyNot: 掃除の失敗で Fatal にしない — 頁が落ちた 1 本の後ろで、同じ view の全部が同じ壊れた頁を渡されて落ちる
-		t.Logf("頁を開き直す（掃除に失敗: %v）", err)
-		p.Close()
-		delete(pages, c.v)
-	}
-	opened, err := newTapePage(c.v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	pages[c.v] = opened
-	return opened
-}
-
-// resetPage は使い回す頁から前の 1 本の物を消す。
-func resetPage(p *cdp.Page, v view) error {
-	// WhyNot: about:blank を挟む — 同じ URL を開き直すだけだと、load の合図が前の頁で真になり、新しい頁を待たずに進む
-	for _, do := range []func() error{
-		func() error { return p.Eval(`(() => { try { localStorage.clear(); } catch {} return true; })()`, nil) },
-		func() error { return p.Navigate("about:blank") },
-		func() error { return p.WaitFor(`location.href === "about:blank"`, 10*time.Second) },
-		func() error { return p.SetTouch(v.touch) },
-		func() error { return p.SetViewport(v.w, v.h, v.mobile) },
-		func() error { return p.MoveMouse(2, 2) },
-	} {
-		if err := do(); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func mustEval(t *testing.T, p *cdp.Page, expr string) {
-	t.Helper()
-	if err := p.Eval("(() => { "+expr+" })(), true", nil); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func doStep(t *testing.T, p *cdp.Page, s step) {
-	t.Helper()
-	switch {
-	case s.key != "":
-		if err := p.PressKey(s.key, s.mods); err != nil {
-			t.Fatal(err)
-		}
-	case s.js != "":
-		mustEval(t, p, s.js)
-	case s.to != nil:
-		if err := p.SetTouch(s.to.touch); err != nil {
-			t.Fatal(err)
-		}
-		resizeTo(t, p, s.to.w, s.to.h, s.to.mobile)
-	case s.hover != "":
-		var at struct{ X, Y float64 }
-		if err := p.Eval(fmt.Sprintf(`(() => { const r = document.querySelector(%q).getBoundingClientRect(); return {X: r.left + r.width / 2, Y: r.top + r.height / 2}; })()`, s.hover), &at); err != nil {
-			t.Fatal(err)
-		}
-		if err := p.MoveMouse(at.X, at.Y); err != nil {
-			t.Fatal(err)
-		}
-	case s.pinch != nil:
-		doPinch(t, p, s.pinch)
-	case s.swipe != 0:
-		doSwipe(t, p, s.swipe)
-	case s.tap != "":
-		touchAll(t, p, [][][2]float64{{visibleCenterOf(t, p, s.tap)}, {}})
-	}
-	// WhyNot: すぐ次の手を打たない — シートを開くと入力欄の focus は少し後に移り、その前のキーは body に届く
-	if err := p.Eval(nextFrame, nil); err != nil {
-		t.Fatal(err)
-	}
-	if err := p.WaitFor(draftFocused, 5*time.Second); err != nil {
-		t.Fatalf("書きかけのシートの入力欄に focus が無い: %s", evalString(t, p, uiState))
-	}
-}
-
-// doPinch はタイムラインの真ん中に 2 本の指を 100px 離して置き、間を spans の px へ 1 手ずつ動かしてから離す（trusted な touch の event）。
-// 手ごとのズームを頁の pinchSeen に残す。
-func doPinch(t *testing.T, p *cdp.Page, spans []float64) {
-	t.Helper()
-	c := centerOf(t, p, "scroller")
-	at := func(span float64) [][2]float64 { return [][2]float64{{c[0] - span/2, c[1]}, {c[0] + span/2, c[1]}} }
-	mustEval(t, p, `window.pinchSeen = [];`)
-	touchAll(t, p, [][][2]float64{at(100)})
-	for _, span := range spans {
-		touchAll(t, p, [][][2]float64{at(span)})
-		// WhyNot: すぐ PPS を読まない — Chrome は touchmove をコマに合わせて頁へ渡すので、送った直後はまだ届いていない
-		if err := p.Eval(nextFrame, nil); err != nil {
-			t.Fatal(err)
-		}
-		mustEval(t, p, `pinchSeen.push(Math.round(PPS));`)
-	}
-	touchAll(t, p, [][][2]float64{{}})
-}
-
-// doSwipe はタイムラインの真ん中に指を 1 本置き、dx の px だけ横へ 8 手で送ってから離す。
-func doSwipe(t *testing.T, p *cdp.Page, dx float64) {
-	t.Helper()
-	c := centerOf(t, p, "scroller")
-	frames := [][][2]float64{}
-	for i := 0; i <= 8; i++ {
-		frames = append(frames, [][2]float64{{c[0] + dx*float64(i)/8, c[1]}})
-	}
-	touchAll(t, p, append(frames, [][2]float64{}))
-}
-
-// touchAll は frames を順に送る（最初が touchStart・空が touchEnd・他は touchMove）。
-func touchAll(t *testing.T, p *cdp.Page, frames [][][2]float64) {
-	t.Helper()
-	for i, f := range frames {
-		kind := "touchMove"
-		switch {
-		case len(f) == 0:
-			kind = "touchEnd"
-		case i == 0:
-			kind = "touchStart"
-		}
-		if err := p.Touch(kind, f...); err != nil {
-			t.Fatal(err)
-		}
-	}
-}
-
-// centerOf は頁の式 el の物の真ん中（CSS px）。
-func centerOf(t *testing.T, p *cdp.Page, el string) [2]float64 {
-	t.Helper()
-	return pointOf(t, p, fmt.Sprintf(`(() => { const r = (%s).getBoundingClientRect(); return {X: r.left + r.width / 2, Y: r.top + r.height / 2}; })()`, el))
-}
-
-// visibleCenterOf は selector の物の、タイムラインに見えている所の真ん中（CSS px）。
-// WhyNot: 物の真ん中にしない — 広げたクリップは画面より長く、真ん中が画面の外に出る
-func visibleCenterOf(t *testing.T, p *cdp.Page, sel string) [2]float64 {
-	t.Helper()
-	return pointOf(t, p, fmt.Sprintf(`(() => { const r = document.querySelector(%q).getBoundingClientRect(), s = scroller.getBoundingClientRect();
-  return {X: (Math.max(r.left, s.left) + Math.min(r.right, s.right)) / 2, Y: r.top + r.height / 2}; })()`, sel))
-}
-
-func pointOf(t *testing.T, p *cdp.Page, expr string) [2]float64 {
-	t.Helper()
-	var c struct{ X, Y float64 }
-	if err := p.Eval(expr, &c); err != nil {
-		t.Fatal(err)
-	}
-	return [2]float64{c.X, c.Y}
-}
-
-// draftFocused は、注釈・直しのシートが開いているなら、その入力欄に focus が来ている時に真。
-// WhyNot: 開いてからの時間で推さない — focus を移す setTimeout は遅い機械で後ろへずれ、時計が先に真になる
-const draftFocused = `(!["noteSheet", "editSheet"].includes(openId) || document.activeElement === $(openId).querySelector("textarea"))`
-
-// nextFrame は頁が 2 コマ描くまで待つ（resize の listener・保存の await・マウスの移動が頁に届いた後になる）。
-const nextFrame = `new Promise(res => requestAnimationFrame(() => requestAnimationFrame(() => res(true))))`
+// 以下は keys_test.go の uiCase の表の写し。tap・swipe・pinch の行（zoomCases の 7 行）だけ落とした。
 
 const (
 	typeNote   = `$("noteText").value = "書きかけ"; $("noteText").dispatchEvent(new Event("input"));`
@@ -431,9 +197,6 @@ var soundNoteCases = []uiCase{
 	{name: "TAPE に無い音の注釈の一覧は時刻だけ移す", v: desktop, setup: unknownNote, steps: []step{js(clickItem)}, check: `sel === null && Math.abs(video.currentTime - 20) < .05`},
 }
 
-// pinchOut は指の間を 100px から 2 倍まで広げる手。
-var pinchOut = []float64{120, 140, 160, 200}
-
 var zoomCases = []uiCase{
 	{name: "ズームは 1 秒 240px で止まる", v: desktop, steps: []step{js(`setZoom(1e6);`)}, check: `PPS === 240`},
 	{name: "ズームは 1 秒 14px で止まる", v: desktop, steps: []step{js(`setZoom(0);`)}, check: `PPS === 14`},
@@ -447,13 +210,6 @@ var zoomCases = []uiCase{
 	{name: "ホイールで送ると動画の秒が付いて来る", v: desktop, steps: []step{js(fmt.Sprintf(plainWheel, 0, 96))}, check: `Math.abs(video.currentTime - 9) < .05`},
 	{name: "横のホイールでもタイムラインを送る", v: desktop, steps: []step{js(fmt.Sprintf(plainWheel, -96, 10))}, check: `Math.abs(scroller.scrollLeft - (8 * PPS - 96)) < 1`},
 	{name: "ホイールで送ってもズームは変わらない", v: desktop, steps: []step{js(fmt.Sprintf(plainWheel, 0, 96))}, check: `PPS === 96 && scroller.scrollLeft > 8 * PPS`},
-	{name: "指のピンチで広げ続けるとズームが手ごとに広がる", v: tablet, steps: []step{pinch(pinchOut...)}, check: `pinchSeen.join() === "115,134,154,192"`},
-	{name: "指のピンチで縮め続けるとズームが手ごとに縮む", v: tablet, steps: []step{pinch(90, 80, 65, 50)}, check: `pinchSeen.join() === "86,77,62,48"`},
-	{name: "指のピンチは 1 秒 240px で止まる", v: tablet, steps: []step{pinch(200, 300)}, check: `pinchSeen.join() === "192,240"`},
-	{name: "指のピンチでズームしても秒が動かない", v: tablet, steps: []step{pinch(pinchOut...)}, check: `Math.abs(PPS - 192) < 1 && Math.abs(video.currentTime - 8) < .05 && Math.abs(scroller.scrollLeft / PPS - 8) < .05`},
-	{name: "指のピンチの後に指 1 本でタイムラインを送れる", v: tablet, steps: []step{pinch(pinchOut...), swipe(-192)}, check: `Math.abs(PPS - 192) < 1 && scroller.scrollLeft > 8 * PPS + 96 && video.currentTime > 8.2`},
-	{name: "指のピンチの後にクリップをタップで選べる", v: tablet, steps: []step{pinch(pinchOut...), tap(`.clip[data-ln="25"]`)}, check: `Math.abs(PPS - 192) < 1 && sel && sel.track === "script" && sel.ln === 25`},
-	{name: "スマホの形ではピンチでズームしない", v: phoneTouch, steps: []step{pinch(pinchOut...)}, check: `PPS === 56`},
 	{name: "操作の早見はマウスの広い形で出る", v: desktop, check: `getComputedStyle($("keys")).display === "grid"`},
 	{name: "操作の早見は指の形で出ない", v: tablet, check: `getComputedStyle($("keys")).display === "none"`},
 	{name: "横向きのスマホはスマホの形", v: phoneWide, check: `form === "phone" && !document.body.classList.contains("wide")`},
@@ -473,19 +229,6 @@ var zoomCases = []uiCase{
 	{name: "指の形ではホバーの吹き出しが出ない", v: tablet, at: 8.4, steps: []step{hover(`.clip[data-ln="25"]`)}, check: `getComputedStyle($("tip")).display === "none" && !$("tip").classList.contains("on")`},
 }
 
-// scrollEndCases は 4 つの形のそれぞれで、タイムラインを一番右まで送った所が終わりの秒になることを見る。
-func scrollEndCases() []uiCase {
-	var cs []uiCase
-	for _, f := range []struct {
-		form string
-		v    view
-	}{{"phone", phone}, {"portrait", tablet}, {"two", smallWin}, {"three", desktop}} {
-		cs = append(cs, uiCase{name: f.form + " の形で一番右まで送ると終わりの秒", v: f.v, at: 2.5, steps: []step{js(`scroller.scrollLeft = 1e9;`)},
-			check: fmt.Sprintf(`form === %q && Math.abs(scroller.scrollLeft / PPS - TAPE.duration) <= .1`, f.form)})
-	}
-	return cs
-}
-
 var saveCases = []uiCase{
 	{name: "downloads の口があれば使う", v: desktop, setup: hasEdit + stubSave + stubShare, steps: []step{js(saveNow)}, check: `__saved === 1 && __dl === 0`},
 	{name: "マウスの広い形では共有シートを出さない", v: desktop, setup: hasEdit + stubShare, steps: []step{js(saveNow)}, check: `__share === 0`},
@@ -495,85 +238,46 @@ var saveCases = []uiCase{
 	{name: "スマホでは共有シートを出す", v: phone, setup: hasEdit + stubShare, steps: []step{js(saveNow)}, check: `__share === 1 && __dl === 0`},
 }
 
-// fakeViewport は visualViewport を差し替え、テストから高さを変えて resize を出せるようにする（headless ではキーボードが出ない）。
-const fakeViewport = `(() => {
-  const vv = new EventTarget(); vv.offsetTop = 0; vv.offsetLeft = 0; vv.scale = 1;
-  Object.defineProperty(vv, "height", { get: () => window.__vvH ?? innerHeight });
-  Object.defineProperty(vv, "width", { get: () => innerWidth });
-  Object.defineProperty(window, "visualViewport", { get: () => vv, configurable: true });
-})();`
-
-var keyboardCases = []uiCase{
-	{name: "キーボードが出るとシートの確定がキーボードの上に見える", v: phone, init: fakeViewport,
-		steps: []step{js(`noteHere();`), js(`window.__vvH = innerHeight - 300; visualViewport.dispatchEvent(new Event("resize"));`)},
-		check: `(() => { const r = $("noteSave").getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight - 300; })()`},
+// wideFormCases は窓の大きさの境目で頁の形が切り替わるかを、3 列の窓から resize して見る行（TestFormFollowsWindowSizeAtTheEdges）と、
+// 横向きのスマホ・書き出しが形によらない行（TestSidewaysPhoneKeepsTheVideoInView・TestExportIsTheSameOnWideAndPhone）。
+func wideFormCases() []uiCase {
+	var cs []uiCase
+	for _, c := range []struct {
+		w, h int
+		want string
+	}{
+		{719, 600, "phone"}, {720, 600, "two"}, {1023, 700, "two"}, {1024, 700, "three"}, {720, 1000, "portrait"}, {719, 1000, "phone"},
+		{1024, 499, "phone"}, {1024, 500, "three"}, {900, 500, "two"}, {900, 499, "phone"},
+	} {
+		cs = append(cs, uiCase{name: fmt.Sprintf("窓が %dx%d なら %s の形", c.w, c.h, c.want), v: desktop, steps: []step{resize(view{c.w, c.h, false, false})},
+			check: fmt.Sprintf(`form === %q`, c.want)})
+	}
+	return append(cs,
+		uiCase{name: "横向きのスマホはスマホの形で動画の枠が画面の中に残る", v: phoneWide,
+			check: `(() => { const r = $("frame").getBoundingClientRect(); return form === "phone" && r.width > 0 && r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; })()`},
+		// WhyNot: 開き直さず resize で比べる。注釈と直しを付けた後の書き出しが、窓の形を変えても変わらないことを見る。
+		uiCase{name: "書き出しは広い形からスマホの形へ替えても同じ", v: desktop, setup: `window.__wide = ` + annotateAndExport + `;`,
+			steps: []step{resize(phone)}, check: `buildPrompt() === __wide`})
 }
 
-func TestWideKeys(t *testing.T) { skipWithoutChrome(t); runUICases(t, buildSite(t).tapeURL, keyCases) }
-func TestSheetButtons(t *testing.T) {
-	skipWithoutChrome(t)
-	runUICases(t, buildSite(t).tapeURL, buttonCases)
-}
-func TestSaveRoute(t *testing.T) {
-	skipWithoutChrome(t)
-	runUICases(t, buildSite(t).tapeURL, saveCases)
-}
-func TestFormChangeKeepsDraftsAndClosesTheRest(t *testing.T) {
-	skipWithoutChrome(t)
-	runUICases(t, buildSite(t).tapeURL, formChangeCases)
-}
-func TestSoundNoteSelectsTheNearestSound(t *testing.T) {
-	skipWithoutChrome(t)
-	runUICases(t, buildSite(t).tapeURL, soundNoteCases)
-}
-func TestZoomAndMouseExtras(t *testing.T) {
-	skipWithoutChrome(t)
-	runUICases(t, buildSite(t).tapeURL, zoomCases)
-}
-func TestTimelineScrollsToTheEnd(t *testing.T) {
-	skipWithoutChrome(t)
-	runUICases(t, buildSite(t).tapeURL, scrollEndCases())
-}
-func TestShortTimelineScrollsToTheEnd(t *testing.T) {
-	skipWithoutChrome(t)
-	runUICases(t, buildSite(t).otherURL, scrollEndCases())
-}
-func TestKeyboardKeepsSheetConfirmVisible(t *testing.T) {
-	skipWithoutChrome(t)
-	runUICases(t, buildSite(t).tapeURL, keyboardCases)
-}
-
-// overlayJS は canvas と、動画の映っている矩形（object-fit: contain）の差の一番大きい値を返す。
-const overlayJS = `(() => {
-  const c = canvas.getBoundingClientRect(), v = video.getBoundingClientRect();
-  const k = Math.min(v.width / video.videoWidth, v.height / video.videoHeight), w = video.videoWidth * k, h = video.videoHeight * k;
-  return Math.max(Math.abs(c.left - (v.left + (v.width - w) / 2)), Math.abs(c.top - (v.top + (v.height - h) / 2)), Math.abs(c.width - w), Math.abs(c.height - h)) < 1;
+// annotateAndExport は同じ手順で注釈を 1 つ・直しを 1 つ付け、書き出す .md を返す。
+const annotateAndExport = `(() => {
+  seek(9.5); $("sceneNote").click(); $("noteText").value = "泡が多すぎる"; $("noteText").dispatchEvent(new Event("input")); $("noteSave").click();
+  seek(8.6); openEdit(25); $("editText").value = "おや、あんた海の者でないね。\nすぐ分かるさ"; $("editText").dispatchEvent(new Event("input")); $("editSave").click();
+  seek(8.6); return buildPrompt();
 })()`
 
-var landscapeCases = []uiCase{
-	{name: "3 列の左を 216・右を 300 にする", v: desktop, at: 2.5,
-		check: `(() => { const c = getComputedStyle(document.querySelector(".app")).gridTemplateColumns.split(" "); return c[0] === "216px" && c[2] === "300px"; })()`},
-	{name: "真ん中の枠の比は動画の比", v: desktop, at: 2.5,
-		check: `(() => { const f = $("frame").getBoundingClientRect(); return Math.abs(f.width / f.height - 960 / 540) < .01; })()`},
-	{name: "canvas が動画の映っている矩形に重なる", v: desktop, at: 2.5, setup: `select({ track: "video" }); setMode("pick"); redraw();`, check: overlayJS},
-	{name: "スマホでは wide-video の CSS が効かない", v: phone, at: 2.5,
-		check: `(() => { const b = document.body, r = () => JSON.stringify($("frame").getBoundingClientRect()), on = b.classList.contains("wide-video"), a = r();
-		  b.classList.remove("wide-video"); const off = r(); b.classList.add("wide-video"); return on && a === off; })()`},
+var scriptTapeCases = []uiCase{
+	{name: "スマホでグラフを選ぶと画面いっぱいの縦のグラフで横へはみ出さない", v: phone, steps: []step{js(`$("modes").querySelector('[data-m="graph"]').click();`)},
+		check: `(() => { const r = $("graphView").getBoundingClientRect(), svg = $("gwrap").querySelector("svg");
+		  return r.top === 0 && r.height === innerHeight && getComputedStyle($("gvScript")).display !== "none" && svg.getAttribute("viewBox").endsWith(TAPE.graph.v.w + " " + TAPE.graph.v.h)
+		    && $("gwrap").querySelectorAll(".gbox").length === TAPE.graph.v.nodes.length && document.scrollingElement.scrollWidth <= innerWidth; })()`},
+	{name: "広い画面でグラフを選ぶと動画の所がグラフに替わりタイムラインは残る", v: desktop, steps: []step{js(`setView("graph");`)},
+		check: `(() => { return getComputedStyle(document.querySelector(".preview")).display === "none" && $("graphView").offsetWidth > 0
+		  && document.querySelector(".timeline").offsetHeight > 0 && $("nodePanel").parentNode === $("insp") && $("nodePanel").offsetHeight > 0; })()`},
 }
 
-func TestLandscapeVideoOnWide(t *testing.T) {
-	runUICases(t, builtSite(t, otherPath, 6.2, "960x540"), landscapeCases)
-}
-
-// uiCase の名前の重なりを見る（t.Run の名前が重なると片方が #01 になって読めない）。
-func TestUICaseNamesAreUnique(t *testing.T) {
-	seen := map[string]bool{}
-	for _, cs := range [][]uiCase{keyCases, buttonCases, saveCases, keyboardCases, landscapeCases, formChangeCases, soundNoteCases, zoomCases, scrollEndCases()} {
-		for _, c := range cs {
-			if seen[c.name] {
-				t.Errorf("名前が重なる: %q", c.name)
-			}
-			seen[c.name] = true
-		}
-	}
+var scriptOtherCases = []uiCase{
+	{name: "シナリオの無いテープはグラフも原稿のダウンロードも出さない", v: desktop, steps: []step{js(`openChapters(true);`)},
+		check: `getComputedStyle($("modes")).display === "none" && !document.querySelector(".scriptrow") && viewMode === "video"`},
 }

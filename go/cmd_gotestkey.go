@@ -6,7 +6,6 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/ababup1192/flix_game_engine/go/internal/cdp"
 	"github.com/ababup1192/flix_game_engine/go/internal/testkey"
 )
 
@@ -27,7 +26,6 @@ func cmdGoTestKey(out, errOut *strings.Builder, rest []string, _ bool) int {
 			return string(b), err
 		},
 		Getenv: os.Getenv,
-		Chrome: cdp.FindChrome,
 		Web:    func(name string) string { return findWebTool(name, root) },
 	})
 	if err != nil {

@@ -35,6 +35,9 @@ const webConsoleErrorsInit = `(function () {
   window.addEventListener("unhandledrejection", function (e) { push("unhandledrejection: " + ((e.reason && e.reason.stack) || e.reason)); });
 })();`
 
+// webConsoleErrorsEval は webConsoleErrorsInit が積んだ行を合図の後に読む式。
+const webConsoleErrorsEval = "window.fgeConsoleErrors || null"
+
 // webConsoleErrorsOf は頁が積んだ行（webConsoleErrorsInit）を読む。頁が積み場を持たない時は空。
 func webConsoleErrorsOf(raw []byte) ([]string, error) {
 	if len(raw) == 0 || string(raw) == "null" {
@@ -163,7 +166,7 @@ func cmdWebCapture(out, errOut *strings.Builder, args []string) int {
 
 	if consoleErrors {
 		opt.InitScript = webConsoleErrorsInit + "\n" + opt.InitScript
-		opt.Eval = "window.fgeConsoleErrors || null"
+		opt.Eval = webConsoleErrorsEval
 	}
 	res, err := cdp.Capture(opt)
 	if err != nil {

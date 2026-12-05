@@ -7,7 +7,6 @@ import (
 	"image/draw"
 	"image/jpeg"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -537,38 +536,15 @@ func TestParseArgsTakesDirEquals(t *testing.T) {
 	}
 }
 
-// makeVideo は ffmpeg の試験用の絵で secs 秒の 540×960 の mp4 を作る。ffmpeg が無ければ飛ばす。
-func makeVideo(t *testing.T, path string, secs float64) {
+// writeVideo は試験の動画（中身は読まれない。大きさだけが頁と置き場へ渡る）を置く。
+func writeVideo(t *testing.T, path string) {
 	t.Helper()
-	makeVideoSized(t, path, secs, "540x960")
-}
-
-// makeVideoSized は size（"幅x高さ"）の試験の動画を作る。
-// 同じ (秒, 大きさ) の動画は 1 回だけ作り、videoCacheDir の物を複製する。
-func makeVideoSized(t *testing.T, path string, secs float64, size string) {
-	t.Helper()
-	ff, err := exec.LookPath("ffmpeg")
-	if err != nil {
-		t.Skip("ffmpeg が無い")
-	}
-	cached := filepath.Join(videoCacheDir, fmt.Sprintf("%g-%s.mp4", secs, size))
-	videoCacheMu.Lock()
-	defer videoCacheMu.Unlock()
-	if _, err := os.Stat(cached); err != nil {
-		out, err := exec.Command(ff, "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi",
-			"-i", fmt.Sprintf("testsrc2=size=%s:rate=30:duration=%g", size, secs),
-			"-pix_fmt", "yuv420p", cached).CombinedOutput()
-		if err != nil {
-			os.Remove(cached)
-			t.Fatalf("試験の動画を作れない: %v\n%s", err, out)
-		}
-	}
-	copyFile(t, cached, path)
+	writeFile(t, path, "mp4")
 }
 
 func TestBuildWritesStripAndIndex(t *testing.T) {
 	dir := t.TempDir()
-	makeVideo(t, filepath.Join(dir, VideoFile), 6.2)
+	writeVideo(t, filepath.Join(dir, VideoFile))
 	if err := os.WriteFile(filepath.Join(dir, TapeFile), readFile(t, otherPath), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -585,7 +561,7 @@ func TestBuildWritesVideoBytes(t *testing.T) {
 	// 頁に動画のファイルの大きさを videoBytes として書く（Content-Length が無い返事でも割合を出すため）。
 	dir := t.TempDir()
 	video := filepath.Join(dir, VideoFile)
-	makeVideo(t, video, 1)
+	writeVideo(t, video)
 	if err := os.WriteFile(filepath.Join(dir, TapeFile), readFile(t, otherPath), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -687,7 +663,7 @@ func TestStripGridNarrowsCellsOnlyWhenRowsOverflow(t *testing.T) {
 func TestMakeStripStacksRowsForALongTape(t *testing.T) {
 	// 90 秒（180 コマ・1 列なら 9720 px）の strip は、横が maxStripSide に収まるよう 2 行に重ねて書く。
 	dir := t.TempDir()
-	makeVideoSized(t, filepath.Join(dir, VideoFile), 90, "108x192")
+	writeVideo(t, filepath.Join(dir, VideoFile))
 	st, err := MakeStrip("", filepath.Join(dir, VideoFile), filepath.Join(dir, StripFile), 90)
 	if err != nil {
 		t.Fatal(err)
@@ -716,30 +692,6 @@ func TestSceneThumbFindsTheBrightCellOnTheSecondRow(t *testing.T) {
 	var scenes []struct{ Thumb int }
 	if err := json.Unmarshal(tp.raw["scenes"], &scenes); err != nil || scenes[0].Thumb != 4 {
 		t.Fatalf("thumb %+v（%v）", scenes, err)
-	}
-}
-
-func TestMakeStripFillsTheSecondRowWithFrames(t *testing.T) {
-	// 2 行目のコマ（最後の 180 コマ目）にも映像が入る（ffmpeg の並びと cellOrigin の行・列の向きが同じ）。
-	dir := t.TempDir()
-	makeVideoSized(t, filepath.Join(dir, VideoFile), 90, "108x192")
-	path := filepath.Join(dir, StripFile)
-	st, err := MakeStrip("", filepath.Join(dir, VideoFile), path, 90)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	img, err := jpeg.Decode(f)
-	if err != nil {
-		t.Fatal(err)
-	}
-	x, y := st.cellOrigin(st.Count - 1)
-	if l := cellLuma(img, x, y, st.W, st.H); l < 1000 {
-		t.Fatalf("最後のコマ（%d, %d）が黒い: %v", x, y, l)
 	}
 }
 

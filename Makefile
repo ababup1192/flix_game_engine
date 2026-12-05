@@ -556,6 +556,12 @@ web-telemetry-check: ### | rpg-starter を --telemetry で書き出し、ヘッ�
 		|| { tail -30 $(WEB_TELEMETRY_OUT)/export.log; echo "[web-telemetry-check] rpg-starter を --telemetry で書き出せない ($(WEB_TELEMETRY_OUT)/export.log)"; exit 1; }
 	@bin/fge web-telemetry-check $(WEB_TELEMETRY_OUT)/rpg
 
+# tape の頁の確かめの表（go/internal/tapecheck の Cases・UISuites）を、GPU オフの本物の Chrome（view ごとに 1 つ）で流す。
+# WhyNot: go test に入れない — go/ のテストから本物の Chrome を無くす方針で、tape の頁を守るのはこの門が受け持つ。
+.PHONY: tape-check
+tape-check: ### [ARGS=--dry] | tape の頁の表の確かめを本物の Chrome で流す（ffmpeg が要る・約 45 秒。--dry は Chrome を起こさず頁の組み立てだけ）
+	@bin/fge tape check $(ARGS)
+
 .PHONY: web-size-update
 web-size-update: ### [WEB_LOAD_GAMES=<ゲーム…>] [WEB_EXPORT=off] | web-load-check の書き出しの classes.wasm.br の大きさで testdata/web-size.tsv の記録を書き換える（増えを受け入れる時・理由はコミットに）
 	@set -e; for game in $(WEB_LOAD_GAMES); do \
@@ -813,7 +819,7 @@ go-test: ### [PKG=<名前>,…] [FRESH=<名前>,…] | go/ のテスト（PKG �
 	$(if $(FRESH),&& CGO_ENABLED=0 go test -count=1 $(call GO_PKG_PATHS,$(FRESH)))
 
 .PHONY: go-test-full
-# 前のリリースのタグから go/ に差が無い時は cache ありで流し、外の Chrome・ffmpeg・cwebp を起こす所（main・cdp・tape・migrate・compare）だけ cache なしで流す。
+# 前のリリースのタグから go/ に差が無い時は cache ありで流し、外の ffmpeg・cwebp を起こす所（main・migrate・compare。cdp・tape は偽の Chrome・偽の ffmpeg）だけ cache なしで流す。
 # さらに、go/ の木・go/ がきれい・外の道具の版が前の緑（build/gates/go-test-full.key）と同じなら、外を起こす所も飛ばして cache ありの 1 本だけにする（鍵は bin/fge go-test-key）。
 # FGE_GATES_FRESH を環境に置くと鍵を見ずに必ず流す（make の変数でなく環境変数なのは、gates が子の make へ渡す前にコマンド行の変数を消すため）。
 # WhyNot: go test の既定の 10 分に任せない — 外の Chrome と ffmpeg を起こす tape は、機械が混むと 1 パッケージで 10 分を超え、偽の赤になる。
@@ -1317,11 +1323,11 @@ studio-parity: ### [STUDIO=<パス>|none] | Studio の check-agents-parity を�
 # 同時に流す門の数（gates.json の writes を宣言して重ならない門が続く所だけ並ぶ。GATE_JOBS=1 で全部順に）。
 GATE_JOBS ?= 3
 # 並べ方は組ごと（bin/fge gates は並びで隣り合い、gates.json の writes が重ならない門だけを GATE_JOBS 本まで同時に流す。組の全部が終わるまで次へ行かない）。
-#   前半は 1 本ずつ → G1 web-load-check・go-test-full・gl-parity → G2 determinism・physics2d-same・new-game-check → G3 gl-capture-check・web-telemetry-check → smoke-devtools → webgpu-v1-check-web（solo）
+#   前半は 1 本ずつ → G1 web-load-check・go-test-full・gl-parity → G2 determinism・physics2d-same・new-game-check → G3 gl-capture-check・web-telemetry-check・tape-check → smoke-devtools → webgpu-v1-check-web（solo）
 # 組の切れ目は writes の重なり（rpg-starter・devtools-registry・teavm）が作る。並びを替えたら go/internal/gates の TestReleaseGatesBatches が組を照らす。
 # WhyNot: gl-parity を test-release の前や並びの後ろへ置かない — test-release の後なら出力先（bench/gl_parity/debug）が G1 の 2 本と重ならず、G1 の最長に隠れる。
 # WhyNot: new-game-check を G1 に入れない — 中の go-build が bin/fge-go を作り直し、G1 の go-test-full が bin/fge で go-test-key を引く。G2 は go が rename で差し替える（走っている bin/fge は古い物のまま・起こす側は新旧どちらかの完全な物）ことに頼る。
-RELEASE_GATES := release-guard sync $(RELEASE_TEST) web-load-check go-test-full gl-parity determinism physics2d-same new-game-check gl-capture-check web-telemetry-check smoke-devtools webgpu-v1-check-web
+RELEASE_GATES := release-guard sync $(RELEASE_TEST) web-load-check go-test-full gl-parity determinism physics2d-same new-game-check gl-capture-check web-telemetry-check tape-check smoke-devtools webgpu-v1-check-web
 .PHONY: release
 release: release-verify ### [JOBS=1] | release-verify と同じ
 
