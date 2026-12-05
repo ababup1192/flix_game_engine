@@ -14,7 +14,7 @@ func init() {
 		"flow の動画に注釈を付ける頁を束ねる: tape --dir <フォルダ>（tape.json と video.mp4 → strip.jpg と index.html）・tape --group <フォルダ>…（分岐した複数のテープを分岐のグラフでつなぐ）・tape publish <フォルダ>…（Pages の置き場へ置いて URL を出す）・tape check [--dry]（tape の頁を本物の Chrome で開き、表の確かめを流す門）",
 		func(out, errOut *strings.Builder, rest []string, _ bool) int {
 			if len(rest) > 0 && rest[0] == "check" {
-				return tapecheck.Run(rest[1:], os.Stdout, os.Stderr)
+				return tapecheck.Run(repoRoot(), rest[1:], os.Stdout, os.Stderr)
 			}
 			var splash tape.Splash
 			if len(rest) == 0 || rest[0] != "publish" {

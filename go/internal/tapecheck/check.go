@@ -1,48 +1,35 @@
-// Package tapecheck は tape の頁を本物の Chrome で開き、表（Cases）の確かめを流す門（bin/fge tape check）。
+// Package tapecheck は tape の頁を本物の Chrome（GPU オフ）で開き、表（Cases・UISuites）の確かめを流す門（bin/fge tape check）。
 package tapecheck
 
 import (
-	"embed"
 	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
+	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/cdp"
-	"github.com/ababup1192/flix_game_engine/go/internal/tape"
 )
 
-//go:embed testdata
-var testdata embed.FS
+// chromeJobs は同時に起こす Chrome（view ごとに 1 つ）の数。
+// WhyNot: view の数だけ並べない。混んだ機械で Chrome を何十も起こすと rAF が遅れ、待ちの timeout で偽の赤が出る。
+const chromeJobs = 3
 
-// WhyNot: 頁のどの script より先に流す。後だと起動中の例外を拾えず、頁が壊れていても「エラー無し」になる。
-const initScript = `
-window.__errs = [];
-addEventListener("error", e => window.__errs.push("error: " + e.message));
-addEventListener("unhandledrejection", e => window.__errs.push("rejection: " + e.reason));
-const __ce = console.error; console.error = (...a) => { window.__errs.push("console: " + a.join(" ")); __ce(...a); };
-`
-
-type viewSize struct {
-	w, h          int
-	mobile, touch bool
+// job は表の 1 行（Case でも uiCase でも）を流す形。
+type job struct {
+	name, was string
+	v         view
+	run       func(r *runner, f *fixtures) error
 }
 
-var views = map[string]viewSize{
-	"phone":   {375, 667, true, false},
-	"desktop": {1440, 900, false, false},
-	"tablet":  {820, 1180, true, true},
-}
-
-// Run は bin/fge tape check。--dry は Chrome を起こさず、表と fixture と頁の組み立てだけを確かめる。
-func Run(args []string, stdout, stderr io.Writer) int {
+// Run は bin/fge tape check。root は engine の root。--dry は Chrome を起こさず、表と fixture と頁の組み立てだけを確かめる。
+func Run(root string, args []string, stdout, stderr io.Writer) int {
 	dry := false
 	for _, a := range args {
 		switch a {
@@ -53,46 +40,99 @@ func Run(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 	}
-	if err := validate(Cases); err != nil {
+	if err := validate(Cases, UISuites); err != nil {
 		fmt.Fprintln(stderr, "tape check:", err)
 		return 1
 	}
-	root, err := os.MkdirTemp("", "tape-check-")
+	// 置き場は gates.json の writes（build/tape-check）の下。
+	parent := filepath.Join(root, "build", "tape-check")
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	work, err := os.MkdirTemp(parent, "run-")
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
-	defer os.RemoveAll(root)
-	base, err := buildFixtures(root)
-	if err != nil {
+	defer os.RemoveAll(work)
+	f := newFixtures(root, work)
+	defer f.close()
+	names := neededFixtures(Cases, UISuites)
+	if dry {
+		names = append(names, knownFixtures()...)
+	}
+	t0 := time.Now()
+	if err := f.build(names); err != nil {
 		fmt.Fprintln(stderr, "tape check:", err)
 		return 1
 	}
-	// WhyNot: 1 つのサーバの下に fixture を並べない。リンクで移った先の location.pathname が /forkGroup/dark/… になり、頁の中の絶対 path の期待が必ず偽になる。
-	origins := map[string]string{}
-	for name := range base {
-		srv := httptest.NewServer(http.FileServer(http.Dir(filepath.Join(root, name))))
-		defer srv.Close()
-		origins[name] = srv.URL
-	}
+	fmt.Fprintf(stdout, "fixture %d 個を組んだ（%.1f 秒）\n", len(dedup(names)), time.Since(t0).Seconds())
+	jobs := jobsOf(Cases, UISuites)
 	if dry {
-		return dryRun(stdout, stderr, origins)
+		return dryRun(stdout, stderr, f)
 	}
-	return runAll(stdout, stderr, origins)
+	return runAll(stdout, stderr, f, jobs)
 }
 
-func validate(cases []Case) error {
+func dedup(names []string) []string {
 	seen := map[string]bool{}
+	var out []string
+	for _, n := range names {
+		if !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+func validate(cases []Case, suites []uiSuite) error {
+	seen := map[string]bool{}
+	checkView := func(name string, v view) error {
+		if v.w <= 0 || v.h <= 0 {
+			return fmt.Errorf("%s: view の大きさが 0", name)
+		}
+		return nil
+	}
+	checkPlace := func(name, fixture, page string) error {
+		if !validFixture(fixture) {
+			return fmt.Errorf("%s: 未知の Fixture %q", name, fixture)
+		}
+		for _, p := range fixturePages(fixture) {
+			if p == page {
+				return nil
+			}
+		}
+		return fmt.Errorf("%s: Fixture %q に Page %q は無い", name, fixture, page)
+	}
 	for _, c := range cases {
 		if seen[c.Name] {
 			return fmt.Errorf("同じ名前の確かめが 2 つ: %s", c.Name)
 		}
 		seen[c.Name] = true
-		if _, ok := views[c.View]; !ok {
-			return fmt.Errorf("%s: 未知の View %q", c.Name, c.View)
+		if err := checkView(c.Name, c.View); err != nil {
+			return err
 		}
-		if c.Fixture != forkGroup && c.Fixture != forkSolo {
-			return fmt.Errorf("%s: 未知の Fixture %q", c.Name, c.Fixture)
+		if err := checkPlace(c.Name, c.Fixture, c.Page); err != nil {
+			return err
+		}
+		if c.Open != openLoad && c.Open != openPlain {
+			return fmt.Errorf("%s: 未知の Open %q", c.Name, c.Open)
+		}
+		if !strings.HasPrefix(c.URL, "/") {
+			return fmt.Errorf("%s: URL は / で始める: %q", c.Name, c.URL)
+		}
+		for _, s := range c.Steps {
+			n := 0
+			for _, set := range []bool{s.Eval != "", s.Wait != "", s.Reload} {
+				if set {
+					n++
+				}
+			}
+			if n != 1 {
+				return fmt.Errorf("%s: Step は Eval・Wait・Reload のどれか 1 つ", c.Name)
+			}
 		}
 		switch c.Expect.Op {
 		case "eq", "has", "suffix", "between", "true":
@@ -103,127 +143,84 @@ func validate(cases []Case) error {
 			return fmt.Errorf("%s: Expr が空", c.Name)
 		}
 	}
+	for _, s := range suites {
+		if err := checkPlace(s.Name, s.Fixture, s.Page); err != nil {
+			return err
+		}
+		// WhyNot: 名前の重なりは suite の中で見る。t.Run の名前が重なると片方が #01 になって読めない。
+		inSuite := map[string]bool{}
+		for _, c := range s.Cases {
+			if inSuite[c.name] {
+				return fmt.Errorf("%s: 同じ名前の確かめが 2 つ: %s", s.Name, c.name)
+			}
+			inSuite[c.name] = true
+			if c.check == "" {
+				return fmt.Errorf("%s/%s: check が空", s.Name, c.name)
+			}
+			if err := checkView(s.Name+"/"+c.name, c.v); err != nil {
+				return err
+			}
+		}
+	}
 	return nil
 }
 
-// buildFixtures は fixture を root の下に作り、fixture 名ごとの置き場（root からの path の頭）を返す。
-// 動画は ffmpeg の試験用の絵（本物の flow の動画は要らない: 頁が読むのは長さとコマだけ）。
-func buildFixtures(root string) (map[string]string, error) {
-	ff, err := exec.LookPath("ffmpeg")
-	if err != nil {
-		return nil, fmt.Errorf("ffmpeg が無い: %w", err)
+func neededFixtures(cases []Case, suites []uiSuite) []string {
+	var names []string
+	for _, c := range cases {
+		names = append(names, c.Fixture)
 	}
-	mp4 := filepath.Join(root, "src.mp4")
-	if out, err := exec.Command(ff, "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi",
-		"-i", "testsrc2=size=540x960:rate=30:duration=6.2", "-pix_fmt", "yuv420p", mp4).CombinedOutput(); err != nil {
-		return nil, fmt.Errorf("試験の動画を作れない: %v\n%s", err, out)
+	for _, s := range suites {
+		names = append(names, s.Fixture)
 	}
-	base := map[string]string{}
-	for _, f := range []struct {
-		name  string
-		names []string
-		picks []int
-	}{{forkGroup, []string{"light", "dark"}, []int{0, 1}}, {forkSolo, []string{"solo"}, []int{0}}} {
-		dir := filepath.Join(root, f.name)
-		if err := writeGame(dir); err != nil {
-			return nil, err
-		}
-		var dirs []string
-		for i, n := range f.names {
-			d := filepath.Join(dir, n)
-			if err := os.MkdirAll(d, 0o755); err != nil {
-				return nil, err
-			}
-			if err := copyFile(mp4, filepath.Join(d, tape.VideoFile)); err != nil {
-				return nil, err
-			}
-			raw, err := forkTape(f.picks[i])
-			if err != nil {
-				return nil, err
-			}
-			if err := os.WriteFile(filepath.Join(d, tape.TapeFile), raw, 0o644); err != nil {
-				return nil, err
-			}
-			dirs = append(dirs, d)
-		}
-		var err error
-		if len(dirs) > 1 {
-			_, err = tape.BuildGroup(tape.Options{Group: dirs, Commit: "abc1234"}, nil)
-		} else {
-			_, err = tape.Build(tape.Options{Dir: dirs[0], Commit: "abc1234"})
-		}
-		if err != nil {
-			return nil, fmt.Errorf("%s を組めない: %w", f.name, err)
-		}
-		base[f.name] = "/" + f.name
-	}
-	return base, nil
+	return dedup(names)
 }
 
-func copyFile(src, dst string) error {
-	b, err := os.ReadFile(src)
-	if err != nil {
-		return err
+// jobsOf は表を流す順の行にする。
+func jobsOf(cases []Case, suites []uiSuite) []job {
+	var jobs []job
+	for _, c := range cases {
+		jobs = append(jobs, job{name: c.Name, was: c.Was, v: c.View, run: func(r *runner, f *fixtures) error { return runCase(r, f, c) }})
 	}
-	return os.WriteFile(dst, b, 0o644)
+	for _, s := range suites {
+		for _, c := range s.Cases {
+			jobs = append(jobs, job{name: s.Name + " / " + c.name, v: c.v, run: func(r *runner, f *fixtures) error {
+				return r.runUICase(f.origin(s.Fixture, s.Page), s.url(), c)
+			}})
+		}
+	}
+	return jobs
 }
 
-// writeGame は dir をゲームのルートにする（project.json と、fork.tape.json の yarn が指すシナリオ）。
-func writeGame(dir string) error {
-	talk := filepath.Join(dir, "assets", "talk")
-	if err := os.MkdirAll(talk, 0o755); err != nil {
-		return err
-	}
-	if err := os.WriteFile(filepath.Join(dir, "project.json"), []byte(`{"title": "灯台守の夜"}`), 0o644); err != nil {
-		return err
-	}
-	yarn, err := testdata.ReadFile("testdata/night.yarn")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(filepath.Join(talk, "night.yarn"), yarn, 0o644)
-}
-
-// forkTape は分岐の見本を picked で選んだ物にする。2 つ目（眠る）を選んだテープは、4 秒から Sleep のノードの行が映る。
-func forkTape(picked int) ([]byte, error) {
-	raw, err := testdata.ReadFile("testdata/fork.tape.json")
-	if err != nil {
-		return nil, err
-	}
-	var m map[string]any
-	if err := json.Unmarshal(raw, &m); err != nil {
-		return nil, err
-	}
-	m["choices"].([]any)[0].(map[string]any)["picked"] = picked
-	if picked == 1 {
-		m["lines"].(map[string]any)["22"] = map[string]any{"who": "地の文", "text": "灯台守は眠った", "node": "Sleep"}
-		m["timeline"] = []any{[]any{0, nil}, []any{1.5, 3}, []any{2, 4}, []any{3.2, 10}, []any{4, 22}, []any{5.5, nil}}
-	}
-	return json.Marshal(m)
-}
-
-// dryRun は Chrome を起こさず、各確かめの URL を頁として取れ、頁が表の式の使う関数と TAPE を含むことまで見る。
-func dryRun(stdout, stderr io.Writer, origins map[string]string) int {
-	bad := 0
-	for _, c := range Cases {
-		url := origins[c.Fixture] + c.URL
-		page, err := fetch(strings.SplitN(url, "#", 2)[0])
+// dryRun は Chrome を起こさず、各確かめの URL を頁として取れ、頁が TAPE を含むことまで見る。
+func dryRun(stdout, stderr io.Writer, f *fixtures) int {
+	bad, n := 0, 0
+	each := func(name, fixture, page, url string, v view) {
+		n++
+		got, err := fetch(f.origin(fixture, page) + strings.SplitN(url, "#", 2)[0])
 		switch {
 		case err != nil:
-			fmt.Fprintf(stderr, "NG %s: %v\n", c.Name, err)
+			fmt.Fprintf(stderr, "NG %s: %v\n", name, err)
 			bad++
-		case !strings.Contains(page, "const TAPE") && !strings.Contains(page, "TAPE ="):
-			fmt.Fprintf(stderr, "NG %s: 頁に TAPE が無い\n", c.Name)
+		case !strings.Contains(got, "TAPE"):
+			fmt.Fprintf(stderr, "NG %s: 頁に TAPE が無い\n", name)
 			bad++
 		default:
-			v := views[c.View]
-			fmt.Fprintf(stdout, "ok  %-4s %dx%d %s  %s\n", c.View, v.w, v.h, c.URL, c.Name)
+			fmt.Fprintf(stdout, "ok  %dx%d %s  %s\n", v.w, v.h, url, name)
+		}
+	}
+	for _, c := range Cases {
+		each(c.Name, c.Fixture, c.Page, c.URL, c.View)
+	}
+	for _, s := range UISuites {
+		for _, c := range s.Cases {
+			each(s.Name+" / "+c.name, s.Fixture, s.Page, s.url(), c.v)
 		}
 	}
 	if bad > 0 {
 		return 1
 	}
-	fmt.Fprintf(stdout, "dry: %d 本の頁を組み立てられた（Chrome は起こしていない）\n", len(Cases))
+	fmt.Fprintf(stdout, "dry: %d 行の頁を組み立てられた（Chrome は起こしていない）\n", n)
 	return 0
 }
 
@@ -240,90 +237,90 @@ func fetch(url string) (string, error) {
 	return string(b), nil
 }
 
-// runAll は view ごとに Chrome を 1 つ起こして使い回し、1 本ごとに頁を開き直す。
-// WhyNot: 1 本ごとに Chrome を起こさない — 起動が 3 秒ほどかかり、本数の分だけ門が延びる。
-func runAll(stdout, stderr io.Writer, origins map[string]string) int {
-	pages := map[string]*cdp.Page{}
-	defer func() {
-		for _, p := range pages {
-			p.Close()
+// runAll は view ごとに goroutine を 1 つ立て（同時に chromeJobs まで）、その中で Chrome を 1 つ使い回して表の順に流す。
+func runAll(stdout, stderr io.Writer, f *fixtures, jobs []job) int {
+	byView := map[view][]job{}
+	var order []view
+	for _, j := range jobs {
+		if _, ok := byView[j.v]; !ok {
+			order = append(order, j.v)
 		}
-	}()
-	red := 0
-	for _, c := range Cases {
-		p := pages[c.View]
-		if p == nil {
-			v := views[c.View]
-			var err error
-			p, err = cdp.OpenPage(cdp.PageOptions{Width: v.w, Height: v.h, Mobile: v.mobile, Touch: v.touch, InitScript: initScript, ExtraArgs: []string{"--disable-gpu"}})
-			if err != nil {
-				fmt.Fprintln(stderr, "tape check: Chrome を起こせない:", err)
-				return 1
-			}
-			pages[c.View] = p
-		}
-		t0 := time.Now()
-		if err := runCase(p, origins[c.Fixture], c); err != nil {
-			fmt.Fprintf(stderr, "NG %s（%s）: %v\n", c.Name, c.Was, err)
-			red++
-		} else {
-			fmt.Fprintf(stdout, "ok  %.1fs %s\n", time.Since(t0).Seconds(), c.Name)
-		}
+		byView[j.v] = append(byView[j.v], j)
 	}
+	// 行の多い view から起こす（最後に長い view が 1 つ残って全体が延びない）。
+	sort.SliceStable(order, func(a, b int) bool { return len(byView[order[a]]) > len(byView[order[b]]) })
+	var (
+		mu      sync.Mutex
+		wg      sync.WaitGroup
+		red     int
+		started = make(chan struct{}, chromeJobs)
+	)
+	t0 := time.Now()
+	for _, v := range order {
+		wg.Add(1)
+		started <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-started }()
+			r := newRunner()
+			defer r.close()
+			vt := time.Now()
+			for _, j := range byView[v] {
+				t := time.Now()
+				err := j.run(r, f)
+				mu.Lock()
+				if err != nil {
+					red++
+					fmt.Fprintf(stderr, "NG %s（%s）: %v\n", j.name, j.was, err)
+				} else {
+					fmt.Fprintf(stdout, "ok  %dx%d %.1fs %s\n", v.w, v.h, time.Since(t).Seconds(), j.name)
+				}
+				mu.Unlock()
+			}
+			mu.Lock()
+			fmt.Fprintf(stdout, "view %dx%d: %d 行 %.1f 秒\n", v.w, v.h, len(byView[v]), time.Since(vt).Seconds())
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
 	if red > 0 {
-		fmt.Fprintf(stderr, "tape check: %d / %d 本が赤\n", red, len(Cases))
+		fmt.Fprintf(stderr, "tape check: %d / %d 行が赤\n", red, len(jobs))
 		return 1
 	}
-	fmt.Fprintf(stdout, "tape check: %d 本が緑\n", len(Cases))
+	fmt.Fprintf(stdout, "tape check: %d 行が緑（%.1f 秒）\n", len(jobs), time.Since(t0).Seconds())
 	return 0
 }
 
-const loaded = `document.readyState === "complete" && typeof video !== "undefined" && video.readyState >= 1`
-
-func runCase(p *cdp.Page, base string, c Case) error {
-	// WhyNot: 前の 1 本の localStorage（注釈・直し）を持ち越さない。同じ origin の頁は同じ鍵を読み、たまたま通る本が出る。
-	if err := p.Navigate(base + "/"); err == nil {
-		_ = p.Eval(`localStorage.clear(), true`, nil)
-	}
-	if err := p.Navigate(base + c.URL); err != nil {
-		return err
-	}
-	if err := p.WaitFor(loaded, 30*time.Second); err != nil {
-		return err
-	}
-	for _, s := range c.Steps {
-		if s.Eval != "" {
-			if err := p.Eval(s.Eval, nil); err != nil {
-				return err
+func runCase(r *runner, f *fixtures, c Case) error {
+	return r.run(row{view: c.View, url: f.origin(c.Fixture, c.Page) + c.URL, open: c.Open, init: c.Init}, func(p *cdp.Page) error {
+		for _, s := range c.Steps {
+			switch {
+			case s.Eval != "":
+				if err := p.Eval(s.Eval, nil); err != nil {
+					return err
+				}
+			case s.Wait != "":
+				if err := p.WaitFor(s.Wait, 30*time.Second); err != nil {
+					return err
+				}
+			case s.Reload:
+				if err := reload(p, f.origin(c.Fixture, c.Page)+c.URL); err != nil {
+					return err
+				}
 			}
 		}
-		if s.Wait != "" {
-			if err := p.WaitFor(s.Wait, 30*time.Second); err != nil {
-				return err
+		if c.Expect.Op == "true" {
+			if err := p.WaitFor(c.Expect.Expr, 30*time.Second); err != nil {
+				return fmt.Errorf("%s が偽", c.Expect.Expr)
 			}
+			return nil
 		}
-	}
-	if c.Expect.Op == "true" {
-		if err := p.WaitFor(c.Expect.Expr, 30*time.Second); err != nil {
-			return fmt.Errorf("%s が偽", c.Expect.Expr)
-		}
-	} else {
 		var got any
 		if err := p.Eval(c.Expect.Expr, &got); err != nil {
 			return err
 		}
-		if err := compare(got, c.Expect); err != nil {
-			return err
-		}
-	}
-	var errs []string
-	if err := p.Eval(`window.__errs`, &errs); err != nil {
-		return fmt.Errorf("initScript が流れていない（window.__errs が無い）: %w", err)
-	}
-	if len(errs) > 0 {
-		return fmt.Errorf("console にエラー: %v", errs)
-	}
-	return nil
+		return compare(got, c.Expect)
+	})
 }
 
 func compare(got any, e Expect) error {
@@ -351,8 +348,9 @@ func compare(got any, e Expect) error {
 		if !ok || !rok || len(r) != 2 {
 			return fmt.Errorf("between は数と [lo, hi]: %v", got)
 		}
-		if f < r[0].(float64) || f > r[1].(float64) {
-			return fmt.Errorf("got %v（want %v〜%v）", f, r[0], r[1])
+		lo, hi := r[0].(float64), r[1].(float64)
+		if f < lo || f > hi {
+			return fmt.Errorf("got %v（want %v〜%v）", f, lo, hi)
 		}
 	}
 	return nil
