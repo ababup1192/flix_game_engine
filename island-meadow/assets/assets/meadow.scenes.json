@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "title": "場面の説明",
+  "note": "描き出しの場面（make render SHOT=<name>・make render-all）の説明。name は SceneRender.shotNames() の名前とそろえる。ここを直すと Studio のギャラリーのカードの題と一言が変わる（絵そのものは変わらない）。",
+  "rows": [
+    {
+      "name": "main",
+      "title": "ゲーム画面",
+      "desc": "遊んでいる最中の画面をそのまま 1 枚。",
+      "tags": [
+        "顔"
+      ]
+    },
+    {
+      "name": "quit",
+      "title": "終了の確認",
+      "desc": "Esc か窓の閉じるボタンで出る確認の窓（場面のどれよりも手前の層）。",
+      "tags": []
+    }
+  ]
+}

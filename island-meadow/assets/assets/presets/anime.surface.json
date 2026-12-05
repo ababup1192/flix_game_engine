@@ -1,0 +1,99 @@
+{
+  "version": 1,
+  "title": "草の塗り",
+  "note": "草の葉の色。h（頂点の色の R = 根元 0・先 1）を色の段（stops）で引く。gust = 風で動いた量（positionOffset）で段を先の色の側へずらして、風の当たる所を明るくする。steps > 0 で段（アニメ調・ドット風）に量子化。",
+  "name": "grass",
+  "cycleRate": 0.0,
+  "shared": [
+    [
+      "h",
+      {
+        "kind": "vertexColor",
+        "chan": "r"
+      }
+    ],
+    [
+      "gust",
+      {
+        "kind": "math1",
+        "op": "sat",
+        "of": {
+          "kind": "math2",
+          "op": "mul",
+          "a": {
+            "kind": "positionOffset",
+            "axis": "x"
+          },
+          "b": {
+            "kind": "const",
+            "value": 1.6666666666666667
+          }
+        }
+      }
+    ]
+  ],
+  "out": {
+    "kind": "fill",
+    "shade": {
+      "kind": "gradient",
+      "stops": [
+        [
+          0.0,
+          "#1c6a34"
+        ],
+        [
+          0.25,
+          "#3c9a3c"
+        ],
+        [
+          0.6,
+          "#86d84c"
+        ],
+        [
+          1.0,
+          "#f6f27a"
+        ]
+      ],
+      "field": {
+        "kind": "quantize",
+        "of": {
+          "kind": "math1",
+          "op": "sat",
+          "of": {
+            "kind": "math2",
+            "op": "add",
+            "a": {
+              "kind": "use",
+              "name": "h"
+            },
+            "b": {
+              "kind": "math2",
+              "op": "mul",
+              "a": {
+                "kind": "math2",
+                "op": "mul",
+                "a": {
+                  "kind": "use",
+                  "name": "gust"
+                },
+                "b": {
+                  "kind": "use",
+                  "name": "h"
+                }
+              },
+              "b": {
+                "kind": "const",
+                "value": 0.8
+              }
+            }
+          }
+        },
+        "steps": 3
+      }
+    },
+    "alpha": {
+      "kind": "const",
+      "value": 1.0
+    }
+  }
+}
