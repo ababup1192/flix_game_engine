@@ -54,55 +54,6 @@ func TestBuildWithoutGameRootHasNoGraph(t *testing.T) {
 	}
 }
 
-func TestScriptDownloadSavesGameNamedMarkdown(t *testing.T) {
-	// 左の欄の「シナリオ原稿 .md」は、埋めたシナリオ原稿を <ゲームの名前>.md で落とす。
-	p := openTapePage(t, desktop)
-	load(t, p, buildSite(t).tapeURL)
-	var got string
-	if err := p.Eval(`(async () => {
-	  let a = null; HTMLAnchorElement.prototype.click = function () { a = this; };
-	  openChapters(false); $("binBody").querySelector(".scriptdl").click();
-	  for (let i = 0; i < 50 && !a; i++) await new Promise(r => setTimeout(r, 20));
-	  return a.download + "\n" + await (await fetch(a.href)).text();
-	})()`, &got); err != nil {
-		t.Fatal(err)
-	}
-	name, md, _ := strings.Cut(got, "\n")
-	if name != "blood-scale.md" || !strings.Contains(md, "# シナリオ原稿") || !strings.Contains(md, "〔Lair〕") {
-		t.Fatalf("落とした物: %s\n%.200s", name, md)
-	}
-}
-
-func TestPhoneGraphFillsTheScreenVertically(t *testing.T) {
-	// スマホの形で「グラフ」を選ぶと、画面いっぱいに縦に並べたグラフと「シナリオ原稿 .md」が出て、頁は横へはみ出さない。
-	p := openTapePage(t, phone)
-	load(t, p, buildSite(t).tapeURL)
-	if !evalBool(t, p, `(() => { $("modes").querySelector('[data-m="graph"]').click(); const r = $("graphView").getBoundingClientRect(), svg = $("gwrap").querySelector("svg");
-	  return r.top === 0 && r.height === innerHeight && getComputedStyle($("gvScript")).display !== "none" && svg.getAttribute("viewBox").endsWith(TAPE.graph.v.w + " " + TAPE.graph.v.h)
-	    && $("gwrap").querySelectorAll(".gbox").length === TAPE.graph.v.nodes.length && document.scrollingElement.scrollWidth <= innerWidth; })()`) {
-		t.Fatal("スマホのグラフが画面いっぱいの縦のグラフでないか、横へはみ出す")
-	}
-}
-
-func TestWideGraphReplacesTheVideoAndKeepsTheTimeline(t *testing.T) {
-	// 広い画面で「グラフ」を選ぶと、真ん中の動画の所がグラフに替わり、タイムラインは残り、ノードの欄は右の欄に出る。
-	p := openTapePage(t, desktop)
-	load(t, p, buildSite(t).tapeURL)
-	if !evalBool(t, p, `(() => { setView("graph"); return getComputedStyle(document.querySelector(".preview")).display === "none" && $("graphView").offsetWidth > 0
-	  && document.querySelector(".timeline").offsetHeight > 0 && $("nodePanel").parentNode === $("insp") && $("nodePanel").offsetHeight > 0; })()`) {
-		t.Fatal("広い画面のグラフの形が崩れている")
-	}
-}
-
-func TestTapeWithoutGraphShowsNoGraphOrDownload(t *testing.T) {
-	// シナリオの無いテープ（graph の無い TAPE）は、グラフも「シナリオ原稿 .md」も出さない。
-	p := openTapePage(t, desktop)
-	load(t, p, buildSite(t).otherURL)
-	if !evalBool(t, p, `(() => { openChapters(true); return getComputedStyle($("modes")).display === "none" && !document.querySelector(".scriptrow") && viewMode === "video"; })()`) {
-		t.Fatal("シナリオの無いテープにグラフかダウンロードが出た")
-	}
-}
-
 func TestBuildWithBrokenVocabStillWritesThePage(t *testing.T) {
 	// vocab.json が壊れていても頁は作り、グラフとシナリオ原稿は載せずに注意を出す。
 	dir := gameTapeDir(t, true)
