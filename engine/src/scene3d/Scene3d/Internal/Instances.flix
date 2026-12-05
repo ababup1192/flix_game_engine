@@ -8,6 +8,10 @@ pub mod Scene3d.Internal.Instances {
     // WhyNot: 映り込みだけの材質（Reflections.ScreenSpace）は外さない — 床・壁・車の下の影は消えない。
     pub def castsShadowFields(f: InstanceFields): Bool = f#castShadows and not seesThroughOf(f)
 
+    /// 画素の模様で透かしている物か（withDitherOpacity・withDitherComplement のどちらでも。既定の 1 だけが偽）。
+    // WhyNot: `>= 1.0` や `< 1.0` で比べない — 補い（1 超）が「透かしていない」に混ざり、つないだ形が全部同じ割合になる。
+    pub def isDitheredFields(f: InstanceFields): Bool = f#ditherOpacity != 1.0
+
     /// 置いた物の材質が奥の透ける読みを持つか（材質の値ごとに初めて読んだ時に求めた Lazy）。
     def seesThroughOf(f: InstanceFields): Bool = match f#material {
         case None    => false

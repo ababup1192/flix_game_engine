@@ -583,13 +583,15 @@ pub mod Render3dShaders {
         ShaderAst.function("r3d_ditherThreshold", ShaderAst.Ty.F32, pp :: Nil,
             declI :: ret(div(paren(add(at(bayerTable(), idx), f("0.5"))), f("16.0"))) :: Nil)
 
-    /// 画素の模様で透かす discard（vDither が 1 未満で、画素のしきい値が vDither 以上なら捨てる。Scene3d.ditherKeepsPixel と同じ式）。
+    /// 画素の模様で透かす discard（vDither が 1 未満で、画素のしきい値が vDither 以上なら捨てる。1 超（Scene3d.withDitherComplement）は、しきい値が vDither − 1 未満なら捨てる。Scene3d.ditherKeepsPixel と同じ式）。
     /// 画素の位置は uPsxTarget（PS1 風でない場面にも毎回入る）で描き先の左上を 0 にそろえ、GL と WebGPU の模様を同じにする。
     // WhyNot: 透かす物だけ別のプログラムの版にしない — 割合は 1 体ごとの値で、版を増やすと batch が分かれ、プログラムの数も倍になる。
     def ditherDiscard(): ShaderAst.Statement =
         let o = ShaderAst.varying(Float.Float, ditherVarying());
         let threshold = call(Float.Float, ditherThreshold(), arg(ShaderAst.pixelFromTopLeft(psxTargetRect())) :: Nil);
-        ifInline(ShaderAst.and_(lt(o, f("1.0")), le(o, threshold)), ShaderAst.discard_())
+        let drops = ShaderAst.and_(lt(o, f("1.0")), le(o, threshold));
+        let dropsComplement = ShaderAst.and_(ShaderAst.gt(o, f("1.0")), lt(threshold, sub(o, f("1.0"))));
+        ifInline(ShaderAst.or_(drops, dropsComplement), ShaderAst.discard_())
 
     /// 材質の部品: definition = 部品の字（GLSL は uniform と関数・WGSL は binding の宣言と関数。片方の言語の本文だけを持つ）・
     /// cutoutAlpha = cutout の判定の α（部品の字。materialEval の albedo を albedo の名前で読む）・readsTextures = 部品が sg_texMip を定義するか（絵を読む材質）。

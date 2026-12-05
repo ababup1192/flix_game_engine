@@ -37,11 +37,11 @@ mod Render3d.TestPointShadowVariants {
 
     @Test
     def testDefaultGlslIsUnchanged(): Unit \ Assert =
-        Assert.assertEq(expected = "3606cae2e4049dc96dfa4c9c50196e8d8b0a3f98b45aa2bd7063095302c585ff", sha256(defaultGlsl()))
+        Assert.assertEq(expected = "67ca15e3c9016846c4eaa9baf9b5a30c0e37830d2c0a0ab3c6a14a0f6697f8fe", sha256(defaultGlsl()))
 
     @Test
     def testDefaultWgslIsUnchanged(): Unit \ Assert =
-        Assert.assertEq(expected = "497c6c313269a02077c9d957bc9da0b15f82bdd5da9e8671f68df762559f6bc7", sha256(defaultWgsl()))
+        Assert.assertEq(expected = "999b720c1bb66ac7938d07bdb110b21549ee6d397ada46208d3d6eaf7cc730ea", sha256(defaultWgsl()))
 
     // ── 変種の鍵と字（GL）──
 

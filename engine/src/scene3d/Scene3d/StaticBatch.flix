@@ -30,7 +30,7 @@ pub mod Scene3d.StaticBatch {
     pub def isCombinable(i: Scene3d.Instance3d): Bool =
         let f = Scene3d.instanceFieldsOf(i);
         Option.isEmpty(Scene3d.lightmapOf(i)) and Option.isEmpty(Scene3d.skinningOf(i)) and Option.isEmpty(Mesh3d.skinJoints(f#mesh))
-            and not Scene3d.isBlendedFields(f) and f#ditherOpacity >= 1.0 and f#castShadows
+            and not Scene3d.isBlendedFields(f) and not Scene3d.Internal.Instances.isDitheredFields(f) and f#castShadows
             and not (f#material |> Option.exists(m -> Scene3d.Internal.Wind.isOffset(Scene3d.materialFieldsOf(m))))
             and not (f#material |> Option.exists(m -> Option.nonEmpty(Scene3d.materialFieldsOf(m)#normalMap)))
 

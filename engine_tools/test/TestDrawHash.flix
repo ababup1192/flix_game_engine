@@ -327,7 +327,11 @@ mod TestDrawHash {
 
     // 画素の模様で残す割合は 1（既定）なら鍵を変えず、0.5 なら変える。
     @Test
-    def testDitherOpacityChangesKeyOnlyBelowOne(): Unit \ Assert =
+    def testComplementChangesKey(): Unit \ Assert =
+        Assert.assertTrue(sceneKeyOf(paintedTriangle(false)) != sceneKeyOf(paintedTriangle(false) |> Scene3d.withDitherComplement(0.5)))
+
+    @Test
+    def testDitherOpacityChangesKeyOnlyWhenNotOne(): Unit \ Assert =
         let plain = sceneKeyOf(paintedTriangle(false));
         Assert.assertTrue(plain == sceneKeyOf(paintedTriangle(false) |> Scene3d.withDitherOpacity(1.0))
                           and plain != sceneKeyOf(paintedTriangle(false) |> Scene3d.withDitherOpacity(0.5)))

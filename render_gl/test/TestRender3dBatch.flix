@@ -202,6 +202,12 @@ mod Render3d.TestBatch {
         let d = drawOf(Scene3d.meshInstance(triangle(1.0), Mat4.identity()) |> Scene3d.withTint({ r = 0.5, g = 1.0, b = 0.0 }), false);
         Assert.assertEq(expected = (RenderUtil.f32(c#r), 1.0f32, 0.0f32), { let out = packed(PackMode.Lit, d); (out.get(28), out.get(29), out.get(30)) })
 
+    /// 補い（withDitherComplement）の 1 超の値も丸めず 31 個目に入る。
+    @Test
+    def testPackCarriesComplementUnrounded(): Unit \ {Assert, IO} =
+        let d = drawOf(Scene3d.meshInstance(triangle(1.0), Mat4.identity()) |> Scene3d.withDitherComplement(0.5), false);
+        Assert.assertEq(expected = 1.5f32, packed(PackMode.Lit, d).get(31))
+
     /// 画素の模様で残す割合は 31 個目に入る（既定は 1）。
     @Test
     def testPackPutsDitherOpacity(): Unit \ {Assert, IO} =
