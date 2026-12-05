@@ -520,6 +520,7 @@ function fgeBeginFrame() {
   if (fgeUsedAssets !== null) fgeUsedAssets.frame++;
   fgeFrameLatch = fgeLatch;
   fgeLatch = Object.create(null);
+  if (fgeTouchShown !== null) fgeTouchShown.frames = (fgeTouchShown.frames || 0) + 1;
   fgeTouchClickNext();
   fgePointer.frameLatch = fgePointer.latch;
   fgePointer.latch = [false, false, false];
@@ -844,8 +845,11 @@ var fgeGesture = null;
 var fgeExtraTaps = new Map();
 var fgeTouchOrder = 0;
 var fgeTouchHolding = false;
+// 今押している状態として見せている指（fgeGesture か fgeExtraTaps の 1 つ）。frames = 見せたままコマが始まった回数。
+var fgeTouchShown = null;
 // 指の今の状態から、左ボタンの押している状態とカーソルを作り直す。
 function fgeTouchSyncHold() {
+  fgeTouchShown = null;
   if (fgeGesture && fgeGesture.mode === "swipe") { fgeTouchHolding = false; return; }
   // WhyNot: 視点のドラッグに入った後も左ボタンを押したままにしない — 置いた時の押しが残り、ドラッグの間ずっと押した扱いになる。
   if (fgeGesture && fgeGesture.mode === "look") { if (fgeTouchHolding) fgePointer.buttons[0] = false; fgeTouchHolding = false; return; }
@@ -857,6 +861,7 @@ function fgeTouchSyncHold() {
     fgePointer.y = best.py;
     fgePointer.buttons[0] = true;
     fgeTouchHolding = true;
+    fgeTouchShown = best;
   } else if (fgeTouchHolding) {
     // WhyNot: 指が押していない時に落とさない — マウスも付いた端末で、押したままのマウスの左ボタンが離れる。
     fgePointer.buttons[0] = false;
@@ -865,6 +870,10 @@ function fgeTouchSyncHold() {
 }
 // 同じコマに来た 2 つ目からのタップ。1 コマに 1 つずつ出す（frame#cursor と frame#mouseClicked は 1 つしか無い）。
 var fgeTapQueue = [];
+// 離したタップをクリックにするか。押している状態を見せたままコマが 2 回始まった指は、ゲームが押しを読んでいる。
+// WhyNot: 読んだ押しをもう一度クリックにしない — 離した後のコマで押しが立ち直り、1 回のタップが 2 回の押しになる（開いた画面の下の物まで押す）。
+// WhyNot: 1 回では見たことにしない — コマの始まりとゲームが押しを読む間に離しが来ると、ゲームは押しを 1 度も読まない。
+function fgeTouchSeen(t) { return (t.frames || 0) >= 2; }
 function fgeTouchClick(x, y) {
   if (fgePointer.latch[0] || fgeTapQueue.length > 0) { fgeTapQueue.push({ x: x, y: y }); return; }
   fgePointer.x = x;
@@ -964,7 +973,7 @@ function fgeGestureUp(e) {
     fgeExtraTaps.delete(e.pointerId);
     fgeTouchSyncHold();
     // WhyNot: 横のドラッグ中はクリックにしない — 左ボタンを押したままのカーソルが 2 本目の指の所へ跳び、ドラッグしている物がそこへ飛ぶ。
-    if (!t.moved && !(fgeGesture && fgeGesture.mode === "swipe")) fgeTouchClick(t.px, t.py);
+    if (!t.moved && !(fgeGesture && fgeGesture.mode === "swipe") && !fgeTouchSeen(t)) fgeTouchClick(t.px, t.py);
     return;
   }
   var g = fgeGesture;
@@ -975,7 +984,7 @@ function fgeGestureUp(e) {
     fgeTapKey(fgeGestureKey("longPress"));
   } else if (g.mode === "tap") {
     // WhyNot: 離した所で押さない — 指を離す時のずれで隣のボタンを押す。押した時の位置に戻してから押す。
-    fgeTouchClick(g.px, g.py);
+    if (!fgeTouchSeen(g)) fgeTouchClick(g.px, g.py);
   } else if (g.mode === "swipe") {
     var dx = e.clientX - g.x0, dy = e.clientY - g.y0;
     // WhyNot: 画面の端から始まった払いをスワイプにしない — Android・iOS の「戻る」のジェスチャーと同じ指の動きで、両方が起きる。

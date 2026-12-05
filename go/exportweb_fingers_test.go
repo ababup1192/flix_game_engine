@@ -134,6 +134,22 @@ func TestCanvasFingers(t *testing.T) {
 			t.Errorf("(70,60) で押したまま・クリックはまだのはず: %+v", got[0])
 		}
 	})
+	t.Run("押しを読んだコマの後に離したタップは、離した後のコマで押し直しにならない", func(t *testing.T) {
+		var got []bool
+		fingerScenario(t, page, `finger("pointerdown", 1, 70, 60, true); var a = frame(); var b = frame();
+		  fgeBeginFrame(); finger("pointerup", 1, 70, 60, true); var mid = fgePointerDown(0);
+		  var c = frame(); return [a.down, b.down, mid, c.down];`, &got)
+		if !got[0] || !got[1] || got[2] || got[3] {
+			t.Errorf("押す・押す・離す・離したままのはず: %v", got)
+		}
+	})
+	t.Run("コマの始まりとゲームが読む間に置いて離したタップはクリックになる", func(t *testing.T) {
+		got := frames(t, `fgeBeginFrame(); finger("pointerdown", 1, 70, 60, true); fgeBeginFrame();
+		  finger("pointerup", 1, 70, 60, true); return [frame()];`)
+		if !got[0].Click || got[0].X != 70 {
+			t.Errorf("(70,60) のクリックのはず: %+v", got[0])
+		}
+	})
 	t.Run("縦のドラッグに決まると押している状態が落ちる", func(t *testing.T) {
 		got := frames(t, `finger("pointerdown", 1, 70, 60, true); finger("pointermove", 1, 70, 120, true); return [frame()];`)
 		if got[0].Down {
