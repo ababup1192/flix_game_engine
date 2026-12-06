@@ -94,8 +94,6 @@
   `pub def noteStaticItems(cfg: RenderConfig, name: String, staticItems: List[a]): Unit \ IO`
 - 描画コマンド列を 1 枚の PNG に生成する（World を介さない場面や、投影済みの静止画に使う）。
   `pub def renderPng(cfg: RenderConfig, drawables: List[GameEngine.Drawable], polygons: List[GameEngine.PolygonRenderCmd], name: String): Unit \ IO`
-- 複数フォントで生成する renderPng。`extraFonts` はテクスチャ名（実機の project.json の
-  `pub def renderPngFonts(cfg: RenderConfig, extraFonts: Map[String, SoftRaster.FontEntry], drawables: List[GameEngine.Drawable], polygons: List[GameEngine.PolygonRenderCmd], name: String): Unit \ IO`
 - 宣言シェーダー面つきの renderPng。surfaces（Render.shaderSurfaces の出力と同形の
   `pub def renderPngWith(cfg: RenderConfig, drawables: List[GameEngine.Drawable], polygons: List[GameEngine.PolygonRenderCmd], surfaces: List[SoftRaster.SurfaceCmd], name: String): Unit \ IO`
 - シルエット生成の絞り方。既定に使うのは WorldBand — 全アイテムを黒にすると画面が
@@ -134,8 +132,6 @@
   `pub def silhouettePngSoft(cfg: RenderConfig, scope: SilhouetteScope, soft: SoftScene, name: String): Unit \ IO`
 - passes を宣言順に生成した画像（毎回透明から。後の pass は前の pass の名前を貼れる）。
   `pub def passImagesOf(cfg: RenderConfig, fonts: Map[String, SoftRaster.FontEntry], fontAntialias: SoftRaster.FontAntialias, passes: List[PassSpec]): Map[String, SoftRaster.PassImage] \ IO`
-- 追加の生成済み画像（pass のレンダーターゲットなど）を textures に混ぜて本編を PNG に生成する。
-  `pub def renderPngWithImages(cfg: RenderConfig, images: Map[String, SoftRaster.PassImage], drawables: List[GameEngine.Drawable], polygons: List[GameEngine.PolygonRenderCmd], surfaces: List[SoftRaster.SurfaceCmd], name: String): Unit \ IO`
 - passes を宣言順に生成してから本編を PNG に生成する（GL の renderFrame と同じ順序 —
   `pub def renderPngWithPasses(cfg: RenderConfig, passes: List[PassSpec], drawables: List[GameEngine.Drawable], polygons: List[GameEngine.PolygonRenderCmd], surfaces: List[SoftRaster.SurfaceCmd], name: String): Unit \ IO`
 - frames を stride 枚ごとに間引き、各コマを toCmds で描いて GIF ＋ コマ別 PNG に生成する。
@@ -162,8 +158,6 @@
   `pub def maskPixel(curve: Float64 -> Float64, t: Float64): Int32`
 - 0(中心)→1(縁)を素通しする既定カーブ（直線減衰）。
   `pub def linearCurve(t: Float64): Float64`
-- maskPixel が「穴」として使う既定の平坦部の広さ（0..1、画像半径に対する比率）。
-  `pub def defaultHoleFrac(): Float64`
 - t が holeFrac 以下なら完全に素通し（1.0 固定）、それ以降は残り区間へ curve を
   `pub def maskCurveWithHole(holeFrac: Float64, curve: Float64 -> Float64, t: Float64): Float64`
 - size×size の正方形の中で、画素 (x, y) の中心から 0(中心)→1(縁) に正規化した距離。
@@ -331,8 +325,6 @@
   `pub def droppedLine(x: Dropped): String`
 - 要求を 1 枚の PNG に描き出して書き出す。PNG を書く render* は RenderCache を通る
   `pub def render(req: RasterReq): Unit \ IO`
-- 追加フォントつきの render。`extraFonts` はテクスチャ名（"font_girl" など。実機の
-  `pub def renderFonts(req: RasterReq, extraFonts: Map[String, FontEntry]): Unit \ IO`
 - シェーダー面つきの render（面は ShaderEval で画素評価して z 順に合流する）。
   `pub def renderWithSurfaces(req: RasterReq, surfaces: List[SurfaceCmd]): Unit \ IO`
 - 追加の描き出し済み画像（pass のレンダーターゲットなど）も混ぜて描き、PNG に書き出す render。
@@ -363,10 +355,6 @@
   `pub def renderToImageCachedAntialias(req: RasterReq, surfaces: List[SurfaceCmd], extraFonts: Map[String, FontEntry], fontAntialias: FontAntialias, extraImages: Map[String, PassImage], warnLog: TexWarnLog, cache: TextureCache): BufferedImage \ IO`
 - image 全面を c の不透明で塗る（画面の clearColor と LoadOp.Clear の塗りはどれもこれを通す）。
   `pub def fillClear(image: BufferedImage, c: Color): Unit \ IO`
-- pass（レンダーターゲット）描き出し用の入口（Rgba8Unorm・等倍）。req#background は使わない — 塗るかどうか
-  `pub def renderPassImage(req: RasterReq, base: Option[BufferedImage], extraImages: Map[String, PassImage]): BufferedImage \ IO`
-- 追加フォントとシェーダー面も使える renderPassImage（pass の中の字を、本編と同じ本で描く）。
-  `pub def renderPassImageFonts(req: RasterReq, base: Option[BufferedImage], surfaces: List[SurfaceCmd], extraFonts: Map[String, FontEntry], fontAntialias: FontAntialias, extraImages: Map[String, PassImage]): BufferedImage \ IO`
 - Pass 1 枚の描き方。format = 描き先の形式。base = 前の中身（Keep。texels が Some ならテクセル寸法の絵・None ならそのままの寸法で写す）。
   `pub type alias PassDraw = { format = RenderTarget.Format, base = Option[PassImage], clear = Option[Color], texels = Option[(Int32, Int32)] }`
 - Pass 1 枚を how の決まりで描き出す（HeadlessRender が Pass ごとに呼ぶ入口）。
@@ -407,8 +395,6 @@
   `pub def lightProbe(env: Scene3d.Environment3d, pointLights: List[Scene3d.PointLight], spotLights: List[Scene3d.SpotLight]): LightProbe`
 - world の点 position・法線 normal（長さ 1）に probe の光が当てる量（色ごと。toonSteps の丸めまで済ませた値）。太陽の拡散は lightmap の面には足さない。
   `pub def lightAt(probe: LightProbe, position: Vec3.Vec3, normal: Vec3.Vec3): Color`
-- 目 eye から見た world の点 position の色 c に、距離のかすみを掛けた色（fog が None なら c のまま）。
-  `pub def fogAt(env: Scene3d.Environment3d, eye: Vec3.Vec3, position: Vec3.Vec3, c: Color): Color`
 - 3D の色を作る最後の組み立て（GL の r3d_surfaceOut と同じ式。gl-parity の式の行が値をそろえて確かめる）:
   `pub def surfaceOutAt(env: Scene3d.Environment3d, eye: Vec3.Vec3, position: Vec3.Vec3, albedoLinear: Color, tint: Color, light: Color, emission: Color, intensity: Float64, fogOn: Bool): Color`
 - 場面の影（影を落とすスポットが無ければ None）。生成した SoftRaster3dLight がスポットごとに shadowFactorAt へ渡す。

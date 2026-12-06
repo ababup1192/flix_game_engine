@@ -5,12 +5,6 @@
 
 `engine/src` 配下の `pub def` / `pub enum` / `pub type alias` の一覧。索引は [api-digest.md](../api-digest.md)。
 
-## Anchor — `engine/src/core/Anchor.flix`
-- 文字列から Anchor を parse する。scene.json の `"anchor": "FullRect"` 等のパース用。
-  `pub def fromString(s: String): Option[Anchor]`
-- anchor preset と親 rect (+ 子の natural size + margin) から子の rect を計算する。
-  `pub def applyAnchor(anchor: Anchor, parentRect: Rect2.Rect2, childSize: Vec2.Vec2, margin: Float64): Rect2.Rect2`
-
 ## AnimationClip3d — `engine/src/scene3d/AnimationClip3d.flix`
 - キーフレームの間のつなぎ方。Linear = 2 つの値の間をなめらかにつなぐ（回転は球面の上で）・Step = 次のキーフレームまで前の値のまま。
   `pub enum Interpolation with Eq { case Linear case Step }`
@@ -117,8 +111,6 @@
 - `pub def logoTextureName(): String`
 - ロゴの一辺（px）。
   `pub def logoSide(): Int32`
-- この大きさで字を出すとドットが 1:1 で揃う。拡大するなら整数倍にする
-  `pub def fontSize(): Float64`
 - Text.make / Text.measure がそのまま使えるフォントアトラス。
   `pub def atlas(): FontAtlas`
 - フォントアトラスの画素（ARGB・行優先）。字は白、地は透明。
@@ -127,8 +119,6 @@
   `pub def logoArgb(): Vector[Int32]`
 
 ## BootFontData — `engine/src/render2d/BootFontData.flix`
-- 素材の出どころ（ライセンス表記のため実行時にも名乗れるようにしてある）。
-  `pub def source(): String`
 - アトラスの一辺。Text の表示サイズ計算がアトラスを正方と決め打つので正方。
   `pub def side(): Int32`
 - 生成ピクセル高さ。この大きさで出すとドットが 1:1 で揃う。
@@ -719,8 +709,6 @@
 ## GpuHandle — `engine/src/core/GpuHandle.flix`
 - タイルマップの GPU インスタンスバッファのハンドル（`initTileBuffer` が返す）。
   `pub enum TileVao { case TileVao(Int32) }`
-- 永続化した静的多角形の GPU バッファのハンドル（`initStaticPolys` が返す）。
-  `pub enum StaticVao { case StaticVao(Int32, Int32) }`
 - テクスチャの GPU ハンドル。
   `pub enum TextureId { case TextureId(Int32) }`
 - 宣言シェーダー面をコンパイルした GPU プログラムのハンドル（`buildProgram` が返す）。
@@ -729,12 +717,6 @@
   `pub def wrapTileVao(v: Int32): TileVao`
 - ハンドルから Int32 の実体を取り出す（バックエンドが描画時に呼ぶ）。
   `pub def tileVaoInt(h: TileVao): Int32`
-- 静的多角形の VAO/VBO の実体をハンドルに包む（バックエンドが割り当て時に呼ぶ）。
-  `pub def wrapStaticVao(vao: Int32, vbo: Int32): StaticVao`
-- ハンドルから VAO の実体を取り出す（描画時に使う）。
-  `pub def staticVaoInt(h: StaticVao): Int32`
-- ハンドルから VBO の実体を取り出す（解放時に使う）。
-  `pub def staticVboInt(h: StaticVao): Int32`
 - Int32 の実体をハンドルに包む。
   `pub def wrapTextureId(v: Int32): TextureId`
 - ハンドルから Int32 の実体を取り出す。
@@ -802,10 +784,6 @@
 ## InputEvent — `engine/src/render2d/InputEvent.flix`
 - 現在押されているキーのセットを取得する（GameEngine.allKeys() を全て走査）
   `pub def currentKeys(): Set[GameEngine.Key] \ Platform.Input`
-
-## JoyoKanji — `engine/src/core/JoyoKanji.flix`
-- アトラスにベイクする全コードポイントを 1 行の文字列として返す。
-  `pub def text(): String`
 
 ## LightModel3d — `engine/src/scene3d/LightModel3d.flix`
 - スカラーの値の式。
@@ -1435,16 +1413,12 @@
   `pub def portraitConfigOf(proj: Project, view: Vec2.Vec2): Option[ProjectConfig]`
 - project.json を読んで Project を組み立てる。
   `pub def loadProject(rootDir: String): Result[String, Project] \ {Fs.FileRead}`
-- プロジェクトディレクトリを再帰的に走査して *.scene.json を列挙する。
-  `pub def findSceneFiles(rootDir: String): Result[String, List[String]] \ Fs.Glob`
 - flix.toml の依存の行 `"github:ababup1192/flix_game_engine" = { version = "x.y.z", … }` の版。
   `pub def engineVersionOf(toml: String): Option[String]`
 
 ## Projection — `engine/src/render2d/drawable/Projection.flix`
 - ビュー変換: screenPos = worldPos * scale - offset。
   `pub type alias ViewTransform = { offset = Vec2.Vec2, scale = Vec2.Vec2 }`
-- world 座標を screen 座標に変換する: screen = world * scale - offset
-  `pub def applyToWorldPos(transform: ViewTransform, worldPos: Vec2.Vec2): Vec2.Vec2`
 - カメラ位置 `center` を画面中央に置く投影を作る。
   `pub def viewTransform(zoom: Vec2.Vec2, center: Vec2.Vec2, viewport: {viewportWidth = Float64, viewportHeight = Float64}): ViewTransform`
 
@@ -2508,12 +2482,8 @@
   `pub def paramNames(spec: Spec): List[String]`
 - Param の名前に使える字か（英数字と '_'・1 字以上）。JSON の読みが確かめる。
   `pub def paramNameOk(name: String): Bool`
-- 面に渡された値の表から、Spec の Param の値を正典順に並べる（表に無い名前は 0）。
-  `pub def paramValues(spec: Spec, params: Map[String, Float64]): List[Float64]`
 - Spec の Param を、値の表の値の Const に置き換える（表に無い名前は 0）。
   `pub def bindParams(params: Map[String, Float64], spec: Spec): Spec`
-- 面に渡された値の表に無い Param の名前（知らせる物）。
-  `pub def missingParams(spec: Spec, params: Map[String, Float64]): List[String]`
 - この節が、子の場を自分の uv と違う uv で読むなら、その子（shift の dx・dy は今の uv で読むので入らない）。
   `pub def remappedChild(field: Field): Option[Field]`
 - 負の指数の pow の底の下限（GLSL と CPU が同じ値を読む）。
@@ -2546,8 +2516,6 @@
   `pub def usesWorld3d(spec: Spec): Bool`
 - 材質（Spec・自分で光る色 emission・metallic と roughness の場 metallicRoughness）の中の Param の名前。Spec の paramNames の後ろに、emission にだけ出てくる名前を
   `pub def materialParamNames(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade]): List[String]`
-- 材質に渡された値の表から、materialParamNames の順に値を並べる（表に無い名前は 0）。
-  `pub def materialParamValues(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade], params: Map[String, Float64]): List[Float64]`
 - 色の Param を値の表の値の Const に置き換える（bindParams の色の版。emission を CPU で評価する前に通す）。
   `pub def bindShadeParams(params: Map[String, Float64], shade: Shade): Shade`
 - 材質（Spec と emission）の中の (テクスチャ名, 補間) の組。Spec の texReads の後ろに、emission にだけ出てくる組を
@@ -2854,8 +2822,6 @@
 ## TextLayout — `engine/src/core/TextLayout.flix`
 - 文字を 0 以上の Unicode 番号に直す。
   `pub def charToCodePoint(ch: Char): Int32`
-- 行の高さ（文字サイズの 1.2 倍。詰め気味の標準的な行間）。
-  `pub def lineHeightMultiplier(): Float64`
 - 1 行のテキストを中央に置くための、横方向のずらし量。
   `pub def centerOffset(totalAdvance: Float64, scale: Float64): Float64`
 - 各文字の送り幅の合計（＝テキスト全体の幅。ベイク基準の単位）。

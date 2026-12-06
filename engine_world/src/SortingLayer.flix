@@ -203,12 +203,6 @@ pub mod SortingLayer {
             |> List.forAll(pair -> { let (back, front) = pair; top(back) < bottom(front) });
         wellFormed and apart
 
-    /// 表の決まりをテストで確かめる用: どの層も outer（底, 天井）の中に収まるか。
-    /// HUD の層をエンジンの HUD の範囲（0..ZBand.innerMax）に収めるときに使う。
-    pub def isWithin(outer: (Int32, Int32), layers: List[t]): Bool with SortingLayer[t] =
-        let (outerLow, outerHigh) = outer;
-        layers |> List.forAll(layer -> outerLow <= bottom(layer) and top(layer) <= outerHigh)
-
     // ── 木をたどる ──
 
     /// 絵の列に掛ける変換（道中の mapItems を外から内へ合わせた物。None は何も掛けない）。

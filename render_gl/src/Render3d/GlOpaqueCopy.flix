@@ -164,10 +164,6 @@ pub mod Render3d.GlOpaqueCopy {
                 made
         }
 
-    def releaseAll(gl: GlContext, cache: Cache): Unit \ IO =
-        Ref.get(cache) |> List.forEach(e -> snd(e) |> Option.forEach(t -> destroy(gl, t)));
-        Ref.put(Nil, cache)
-
     /// 場面の描き先の FBO source（DEPTH24_STENCIL8 の深度つき。msaa = 標本つきならその色の形式）の矩形 rect から写しの絵を作り、その絵（texture の番号）を返す（作れない機種は None）。
     /// proj = 射影の行列（列優先 16 個）。描き終えたら FBO を source・viewport を rect・scissor を scissor・深度とカリングを有効に戻す
     /// （blend と depthMask は場面の描き始めと同じ: blend 無効・depthMask 有効）。
@@ -246,11 +242,4 @@ pub mod Render3d.GlOpaqueCopy {
             gl.bindTexture(GlConst.TEXTURE_2D, 0);
             gl.useProgram(0)
         }
-
-    /// 持っている物を手放す。
-    pub def release(gl: GlContext, state: State): Unit \ IO =
-        let d = state#screenPasses;
-        releaseAll(gl, d#copy);
-        Ref.get(d#emptyCopy) |> Option.forEach(t -> gl.deleteTexture(t));
-        Ref.put(None, d#emptyCopy)
 }

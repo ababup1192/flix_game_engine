@@ -300,9 +300,6 @@ mod Render3d.WebGpuShadowBoards {
         let bundles = Ref.get(h#bundles) |> Map.valuesOf;
         Ref.put((() -> { h#values.destroy(); bundles |> List.forEach(x -> x#bundle.release()) }) :: Ref.get(b#retired), b#retired)
 
-    /// 動かない板の集まりが替わった回数（診断・試し）。
-    pub def invalidationsOf(b: Boards): Int32 \ IO = Array.get(0, b#invalidations)
-
     /// 画面のコマを submit した後に 1 回: 前に作り直した物を手放し、しばらく見分けなかった場面の控えを手放す物に回す。
     pub def endFrame(b: Boards, gen: Int64): Unit \ IO =
         Ref.get(b#retired) |> List.forEach(f -> f());

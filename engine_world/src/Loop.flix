@@ -24,9 +24,6 @@ pub mod Loop {
     /// 鳴り続ける音の音量と高さ。volume は 0.0〜1.0、pitch は 1.0 = 元のまま・2.0 で 1 オクターブ上。
     pub type alias Mix = { volume = Float64, pitch = Float64 }
 
-    /// 元の音量・元の高さ。
-    pub def plain(): Mix = { volume = 1.0, pitch = 1.0 }
-
     /// f の中で宣言した音を、宣言した順の App.Sustain の列にする（App.withSustained に渡す形）。
     /// nameOf は音の型から project.json の sounds の名前を返す。
     pub def collect(nameOf: s -> String, f: Unit -> Unit \ ef): List[App.Sustain] \ (ef - Loop[s]) =

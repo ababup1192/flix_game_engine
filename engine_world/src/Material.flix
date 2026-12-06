@@ -172,17 +172,6 @@ pub mod Material {
           sizeTo = 0.0,
           blend = DrawCmd.BlendMode.Add }
 
-    /// 静的なむらの設定(色だけ差し替えて水にもマグマにも使う)。セルに1〜2個、
-    /// 直径4〜7px の薄い暗色 — 全面一色のベタを有機的に破る係。channel 61 は
-    /// 粒(71..)・泡(84..)と重ならない範囲。水とマグマは同じセルに来ないので channel は共用。
-    pub def blotch(color: Color): BlotchFx =
-        { color = color,
-          channel = 61,
-          alphaBase = 0.1,
-          alphaSpan = 0.08,
-          sizeBase = 2.0,
-          sizeSpan = 1.5 }
-
     /// 輪郭フチの色の決め方。Uniform = 全周同じ色(水の岸辺線)。
     /// ByNormal = 外向き法線で選ぶ(壁: 上向き=光の当たる天板 top、下向き=足元の陰 shade、
     /// 横向き=side)。

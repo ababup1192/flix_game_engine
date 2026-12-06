@@ -184,22 +184,6 @@ pub mod ProjectLoader {
 
     // ========================================================================
 
-    /// プロジェクトディレクトリを再帰的に走査して *.scene.json を列挙する。
-    /// 返るパスは rootDir からの相対形 (<ゲーム>/src/scenes/MenuScene.scene.json なら "src/scenes/MenuScene.scene.json" 等)。
-    /// IDE 側はこれを scene リストに表示し、クリックで loadScene に渡す。
-    pub def findSceneFiles(rootDir: String): Result[String, List[String]] \ Fs.Glob =
-        Fs.Glob.glob(rootDir, "**/*.scene.json")
-            |> Result.mapErr(e -> "Failed to list *.scene.json under ${rootDir}: ${e}")
-            |> Result.map(List.map(absPath ->
-                // glob は絶対パス or rootDir 相対で返すので、rootDir プレフィックスを剥がす
-                if (String.startsWith({prefix = rootDir + "/"}, absPath))
-                    absPath.substring(String.length(rootDir) + 1)
-                else if (String.startsWith({prefix = rootDir}, absPath))
-                    absPath.substring(String.length(rootDir))
-                else
-                    absPath
-            ))
-
     // ========================================================================
     // JSON 抽出ヘルパー
     // ========================================================================

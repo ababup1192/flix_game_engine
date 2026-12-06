@@ -36,7 +36,4 @@ mod Render3d.GlShadowCache {
     def destroy(gl: GlContext, e: Entry): Unit \ IO =
         gl.deleteFramebuffer(e#target#fbo);
         gl.deleteTexture(e#target#tex)
-
-    /// 控えの数（テスト）。
-    pub def sizeOf(c: Cache): Int32 \ IO = ShadowCacheTable.sizeOf(c)
 }

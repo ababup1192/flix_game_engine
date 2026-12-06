@@ -160,12 +160,6 @@ pub mod SoftRaster {
     pub def render(req: RasterReq): Unit \ IO =
         RenderCache.writePlainPng(req, Nil, Map.empty(), Map.empty())
 
-    /// 追加フォントつきの render。`extraFonts` はテクスチャ名（"font_girl" など。実機の
-    /// project.json の fonts[].name に "font_" を付けた物）→ その本。既定フォント
-    /// （req#fontTtf / req#fontAtlas）はそのまま効くので、混ぜたい本だけ渡せばよい。
-    pub def renderFonts(req: RasterReq, extraFonts: Map[String, FontEntry]): Unit \ IO =
-        RenderCache.writePlainPng(req, Nil, extraFonts, Map.empty())
-
     /// シェーダー面つきの render（面は ShaderEval で画素評価して z 順に合流する）。
     pub def renderWithSurfaces(req: RasterReq, surfaces: List[SurfaceCmd]): Unit \ IO =
         RenderCache.writePlainPng(req, surfaces, Map.empty(), Map.empty())
@@ -291,21 +285,6 @@ pub mod SoftRaster {
         g.setColor(awtColor(c, 1.0f32));
         g.fillRect(0i32, 0i32, image.getWidth(), image.getHeight());
         g.dispose()
-
-    /// pass（レンダーターゲット）描き出し用の入口（Rgba8Unorm・等倍）。req#background は使わない — 塗るかどうか
-    /// （clearColor）の判断は呼び出し側（HeadlessRender）が持つので、ここで塗ると判断が二重になる。
-    /// `base` が Some ならその画像のコピーの上に描き足す（呼び出し側の画像は変異させない —
-    /// 前フレームの中身は残像の証拠としてそのまま残したい）、None なら全画素透明から始める。
-    pub def renderPassImage(req: RasterReq, base: Option[BufferedImage],
-                            extraImages: Map[String, PassImage]): BufferedImage \ IO =
-        renderPassImageFonts(req, base, Nil, Map.empty(), Map.empty(), extraImages)
-
-    /// 追加フォントとシェーダー面も使える renderPassImage（pass の中の字を、本編と同じ本で描く）。
-    pub def renderPassImageFonts(req: RasterReq, base: Option[BufferedImage], surfaces: List[SurfaceCmd],
-                                 extraFonts: Map[String, FontEntry], fontAntialias: FontAntialias,
-                                 extraImages: Map[String, PassImage]): BufferedImage \ IO =
-        toArgbImage(renderPass({ format = RenderTarget.Format.Rgba8Unorm, base = Option.map(PassImage.Rgba8Unorm, base),
-                                   clear = None, texels = None }, req, surfaces, extraFonts, fontAntialias, extraImages))
 
     /// Pass 1 枚の描き方。format = 描き先の形式。base = 前の中身（Keep。texels が Some ならテクセル寸法の絵・None ならそのままの寸法で写す）。
     /// clear = LoadOp.Clear の色（Some なら base を見ずにその色の不透明で塗ってから描く。Rgba16Float では 1 を超える色も切らない）。

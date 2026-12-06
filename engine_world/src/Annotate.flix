@@ -162,8 +162,6 @@ pub mod Annotate {
 
     // ── デバッグ小物の共通の見た目（黒地のパネル + 白文字）──
 
-    def badgeFontSize(): Float64 = 8.0
-
     def badgePad(): Float64 = 3.0
 
     /// パネル全体（pad 込み）の大きさ。右寄せ・下寄せの位置計算に使う。
@@ -226,10 +224,6 @@ pub mod Annotate {
         let message = "fps ${fps}";
         let size = badgeSize(fontAtlas, fontSize, message);
         badge(fontAtlas, fontSize, { x = design#x - size#x - 4.0, y = 4.0 }, message)
-
-    /// パネルの字の大きさの既定。実機のデバッグ表示は組み込みフォントの等倍で出すので、
-    /// これを使うのは見本を生成する側（feature_lab の gallery）だけ。
-    pub def defaultBadgeFontSize(): Float64 = badgeFontSize()
 
     // ── 座標変換（不変条件: toDesign(view, toScreen(view, p)) == p）──
 

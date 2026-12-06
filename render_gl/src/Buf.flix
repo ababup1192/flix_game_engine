@@ -16,9 +16,6 @@ mod RenderBuf {
         let n = Int32.max(1, room);
         { cell = Array#{gl.allocFloats(n)} @ Static, room = Array#{n} @ Static }
 
-    /// いま入る数（float 何個ぶんか）。
-    pub def room(b: Buf): Int32 \ IO = Array.get(0, b#room)
-
     /// 書き込み先そのもの。
     pub def buffer(b: Buf): FloatBuffer \ IO = Array.get(0, b#cell)
 

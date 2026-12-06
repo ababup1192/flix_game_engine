@@ -10,9 +10,6 @@ pub mod TextLayout {
     pub def charToCodePoint(ch: Char): Int32 =
         Int32.bitwiseAnd(Char.toBmpCodePoint(ch), 0xFFFF)
 
-    /// 行の高さ（文字サイズの 1.2 倍。詰め気味の標準的な行間）。
-    pub def lineHeightMultiplier(): Float64 = 1.2
-
     /// 1 行のテキストを中央に置くための、横方向のずらし量。
     pub def centerOffset(totalAdvance: Float64, scale: Float64): Float64 =
         -1.0 * totalAdvance * scale / 2.0

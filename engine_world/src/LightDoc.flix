@@ -200,9 +200,4 @@ pub mod LightDoc {
     // ========================================================================
     // load（ファイル読み — parse は純粋なまま、IO はここだけ）
     // ========================================================================
-
-    /// path を読んで Spec にする。DocJson.readJson と同じ fail 経路
-    /// （読めない・崩れているときは Err）。
-    pub def load(path: String): Result[JsonError, Spec] \ Fs.FileRead =
-        DocJson.readJson(path) |> Result.flatMap(parse)
 }

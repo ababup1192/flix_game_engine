@@ -62,9 +62,6 @@ pub mod RenderPaint.Internal.TargetTable {
     /// name がターゲットか（history を含む。中身を上下逆に格納する backend が、貼る時の uv を返すのに使う）。
     pub def isTarget(table: Table, name: String): Bool \ IO = Map.memberOf(name, Ref.get(table#targetsRef))
 
-    /// 名前 → ターゲットの今の表（history を含む）。同じ描画の中で名前を何度も引く所が 1 回だけ読む。
-    pub def rows(table: Table): Map[String, Row] \ IO = Ref.get(table#targetsRef)
-
     /// ターゲットの名前の全部（history を含む）。
     pub def names(table: Table): Set[String] \ IO = Map.keysOf(Ref.get(table#targetsRef))
 

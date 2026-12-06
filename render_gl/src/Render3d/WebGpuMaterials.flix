@@ -277,11 +277,6 @@ pub mod Render3d.WebGpuMaterials {
         Array.put(Array.get(0, s#valuesSerial) + 1i64, 0, s#valuesSerial);
         retireCachedGroups(m)
 
-    /// group 1 を (作った数, 控えから使った数)・今の控えの数（テストが読む）。
-    pub def groupCacheStatsOf(m: Materials): ((Int64, Int64), Int32) \ IO =
-        let MaterialsData.MaterialsData(s) = m;
-        ((Array.get(0, s#groupStats), Array.get(1, s#groupStats)), s#groupCache.size())
-
     /// 次の絵の通し番号。
     def nextTextureSerial(m: Materials): Int64 \ IO =
         let MaterialsData.MaterialsData(s) = m;

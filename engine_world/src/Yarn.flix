@@ -349,9 +349,6 @@ pub mod Yarn {
         commands = List[String]
     }
 
-    /// enum の全部の値を名前の一覧にする（語彙の欄を作る所で使う）。
-    pub def namesOf(name: a -> String, values: List[a]): List[String] = values |> List.map(name)
-
     /// 語彙を vocab.json の形にする（キーの順は固定。flow の e2e/vocab.json と同じ書き方）。
     pub def vocabJson(vocab: Vocab): String =
         let quote = text -> "\"" + escape(text) + "\"";

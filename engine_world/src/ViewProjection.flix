@@ -77,9 +77,6 @@ pub mod ViewProjection {
         case QuarterInverse(QuarterSpec)
     }
 
-    pub def all(): List[Mode] =
-        Mode.Side :: Mode.TopDown :: Mode.Quarter :: Mode.FirstPerson :: Nil
-
     /// 目録や Makefile に出す名前。**視点名の文字列はここだけ**。
     pub def key(m: Mode): String = match m {
         case Mode.Side        => "side"
@@ -104,10 +101,6 @@ pub mod ViewProjection {
     /// 横から見た画面。center を画面の中央に zoom 倍（1 world = zoom px）で映す。
     /// 等倍で world = 画面 px にしたいなら `{ center = design/2, zoom = 1.0 }`。
     pub def side(spec: FlatSpec): ViewProjection = ViewProjection.SideOf(spec)
-
-    /// 真上から見た画面。持ち物も式も side と同じで、違うのは y の意味だけ
-    /// （横視点は上下・見下ろしは奥行き）。
-    pub def topDown(spec: FlatSpec): ViewProjection = ViewProjection.TopDownOf(spec)
 
     /// 斜め見下ろし（クォータービュー）。
     /// tile = タイル 1 マスの画面上の幅と高さ（2:1 のひし形なら y = x / 2）、

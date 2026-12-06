@@ -18,10 +18,6 @@ pub mod BootFont {
     /// ロゴの一辺（px）。
     pub def logoSide(): Int32 = BootFontData.logoSide()
 
-    /// この大きさで字を出すとドットが 1:1 で揃う。拡大するなら整数倍にする
-    /// （ビットマップなので半端な倍率では輪郭が濁る）。
-    pub def fontSize(): Float64 = BootFontData.fontSize()
-
     /// Text.make / Text.measure がそのまま使えるフォントアトラス。
     pub def atlas(): FontAtlas =
         { textureName = textureName(),

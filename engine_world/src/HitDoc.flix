@@ -92,18 +92,4 @@ pub mod HitDoc {
     /// path を読んで Sheet にする。読めない・崩れているときは位置付きの Err。
     pub def load(path: String): Result[JsonError, Sheet] \ Fs.FileRead =
         DocJson.readJson(path) |> Result.flatMap(json -> parse(json))
-
-    /// 起動時用: 読めない・必須キーの欠落は bug! で起動を止めて loud に知らせる。
-    pub def loadOrBug(path: String, required: List[String]): Sheet \ Fs.FileRead =
-        match load(path) {
-            case Ok(sheet) => checkGaps(required, sheet)
-            case Err(e)    => bug!("hitbox: ${DocJson.describe(e)}")
-        }
-
-    /// 欠けが無ければそのまま返し、有れば bug! で止める。
-    def checkGaps(required: List[String], sheet: Sheet): Sheet =
-        match gaps(required, sheet) {
-            case Nil  => sheet
-            case msgs => bug!("hitbox: ${String.intercalate(" / ", msgs)}")
-        }
 }

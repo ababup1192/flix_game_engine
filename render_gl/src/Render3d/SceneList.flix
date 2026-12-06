@@ -158,9 +158,6 @@ mod Render3d.SceneList {
     /// hasCopyRows に、場面の持ち越した集まりの行 carried も数える。場面を内側の描き先へ描くか・写しを組むかの判定はこれで 1 か所にそろえる。
     pub def hasCopyRowsWith(list: SceneList, carried: List[SceneList]): Bool = hasCopyRows(list) or List.exists(hasCopyRows, carried)
 
-    /// needsCopy に、場面の持ち越した集まりの行 carried も数える。
-    pub def needsCopyWith(list: SceneList, carried: List[SceneList]): Bool \ IO = needsCopy(list) or List.exists(needsCopy, carried)
-
     /// 持ち越した行のどの範囲を流すか。BeforeCopy = 写しを読まない行・EarlyCopy = 映り込みだけを読む行・LateCopy = 奥が透ける行・Whole = 全部（奥行きの書き出しは写さない）。
     pub enum CarriedPart {
         case Whole

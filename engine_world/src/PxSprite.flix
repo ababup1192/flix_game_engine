@@ -121,26 +121,6 @@ pub mod PxSprite {
             }
         }
 
-    /// anchor（握るところ）を軸に turn（1 周 = 1.0）だけ回して、アトラスの 1 クアッドで描く。
-    ///
-    /// 絵は「自分の真ん中」で回るので、anchor が真ん中でない絵をそのまま回すと anchor が
-    /// 指した点から離れていく（振り上げた道具が手から飛んでいく）。そこで「回したあとに
-    /// anchor がちょうど at へ来る」置き場所を先に逆算する: 真ん中から anchor へのベクトルを
-    /// 回した差ぶんだけ、置き場所をずらせばよい。
-    pub def drawQuadTurned(spec: { doc = PxSpriteDoc.Doc, baked = PxSpriteAtlas.Baked,
-                                   texture = String, sprite = String, frame = String,
-                                   at = Vec2.Vec2, flipX = Bool, scale = Int32,
-                                   turn = Float64, z = Int32 }): List[Render.PlacedItem] =
-        let quad = at -> drawQuad(spec#doc, spec#baked, spec#texture, spec#sprite, spec#frame,
-                                  at, spec#flipX, spec#scale, spec#z);
-        if (Float64.abs(spec#turn) < 0.0001) quad(spec#at)
-        else {
-            let a = anchorOffsetOf(spec#doc, spec#sprite, spec#frame, spec#scale);
-            let spun = Render.rotated(spec#turn, a :: Nil) |> List.head |> Option.getWithDefault(a);
-            quad(Vec2.add(spec#at, Vec2.sub(a, spun)))
-                |> List.map(p -> { item = Render.turned(spec#turn, p#item) | p })
-        }
-
     /// 文字格子の左上を at に置いて、アトラスの 1 クアッドで描く。
     /// anchor がどこにあっても左上でそろうので、道具のアイコンや一覧のように「枠に並べる」用途に向く。
     pub def drawQuadTopLeft(spec: { doc = PxSpriteDoc.Doc, baked = PxSpriteAtlas.Baked,

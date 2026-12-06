@@ -153,11 +153,6 @@ mod Render3d.GlRows {
 
     /// 行 list の半透明の行（firstBlendedRowOf から・計画が遠い物から並べた）を、深度を読むが書かずに α で重ねて描く（色の pass だけ）。無ければ何もしない。
     /// 混ぜ方は glBlendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA)。描き終えたら blend を切り深度の書き込みを戻す。
-    pub def drawBlendedRows(gl: GlContext, state: State, gen: Int64, camera: CameraData, eye: Vec3.Vec3, source: TextureSource,
-                            ready: PassPrograms, held: HeldTextures, inputs: SceneInputs, list: SceneList): Unit \ IO =
-        drawBlendedSpan(gl, state, gen, camera, eye, source, ready, held, inputs, list, firstBlendedRowOf(list), rowCountOf(list))
-
-    /// drawBlendedRows の、行 first から end の前までだけを描く版（デカールの板を写しの前に、残りを写しの後に描く）。
     pub def drawBlendedSpan(gl: GlContext, state: State, gen: Int64, camera: CameraData, eye: Vec3.Vec3, source: TextureSource,
                             ready: PassPrograms, held: HeldTextures, inputs: SceneInputs, list: SceneList, first: Int32, end: Int32): Unit \ IO =
         if (first >= end) ()

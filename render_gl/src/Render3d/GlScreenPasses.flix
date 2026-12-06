@@ -213,13 +213,4 @@ pub mod Render3d.GlScreenPasses {
     def destroyTarget(gl: GlContext, t: MaskTarget): Unit \ IO =
         gl.deleteFramebuffer(t#fbo);
         gl.deleteTexture(t#tex)
-
-    /// 持っている物を手放す。
-    pub def release(gl: GlContext, state: State): Unit \ IO =
-        let d = state#screenPasses;
-        Ref.get(d#targets) |> Option.forEach(e -> { let (_, _, a, b) = e; destroyTarget(gl, a); destroyTarget(gl, b) });
-        Ref.put(None, d#targets);
-        Map.forEach((_, p) -> if (p#program == 0) () else gl.deleteProgram(p#program), Ref.get(d#programs));
-        Ref.put(Map.empty(), d#programs);
-        Render3d.GlOpaqueCopy.release(gl, state)
 }

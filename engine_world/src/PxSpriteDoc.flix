@@ -53,11 +53,6 @@ pub mod PxSpriteDoc {
     pub def empty(): Doc =
         { version = 1, note = None, legend = Map.empty(), sprites = Map.empty() }
 
-    /// コマも何も持たないスプライト。Sprite を組み立てる呼び側の土台
-    /// （フィールドが増えてもここだけ直せばよい）。
-    pub def emptySprite(): Sprite =
-        { anchor = { x = 0.0, y = 0.0 }, frames = Map.empty(), clips = Map.empty() }
-
     /// コマを 1 枚も持たない動き。既定の速さは 8fps(人が歩く絵でだいたい合う)。
     pub def emptyClip(): Clip =
         { frames = Nil, fps = 8.0, loop = Loop.Forward }
@@ -67,11 +62,6 @@ pub mod PxSpriteDoc {
         DocJson.parse(String.trim(text))
             |> Option.flatMap(JsonCodec.expectObject)
             |> Option.map(fromRoot)
-
-    /// パース済みの Json 値から Doc へ(エディタの doc/path 経路用 — fromJson と同じ fail-open)。
-    /// オブジェクトでなければ None(呼び手が empty を使う)。
-    pub def fromJsonValue(json: Json): Option[Doc] =
-        JsonCodec.expectObject(json) |> Option.map(fromRoot)
 
     def fromRoot(root: Map[String, Json]): Doc =
         let d = empty();
