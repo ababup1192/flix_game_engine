@@ -57,19 +57,9 @@ pub mod App.RemoteDebug {
         serve = (Request, OutputStream) -> Unit \ IO    // 本文を書く（flush は serve が決める）
     }
 
-    /// 環境変数 DEBUG_HTTP_PORT からポート番号を読む。未設定・数値でなければ None。
-    pub def portFromEnv(): Option[Int32] \ IO = portOf(ProcessEnv.snapshot())
-
-    /// portFromEnv の中身。env は入口の頭で読んだ環境変数の表。
-    pub def portOf(env: Map[String, String]): Option[Int32] =
-        Map.get("DEBUG_HTTP_PORT", env) |> Option.flatMap(Int32.fromString)
-
     /// 命令口を開くポート: DEBUG_HTTP_PORT があればそれ、無ければ 0（OS に空いたポートを選ばせる）。
     /// 0 で開いた時は、開けたポートを ~/.flix_ge_studio/games.json に書き置く（App.GameRegistry・start が書く）。
-    /// DEBUG_HTTP_PORT=off なら開かない。
-    pub def portToOpen(): Option[Int32] \ IO = portToOpenOf(ProcessEnv.snapshot())
-
-    /// portToOpen の中身。env は入口の頭で読んだ環境変数の表。
+    /// DEBUG_HTTP_PORT=off なら開かない。env は入口の頭で読んだ環境変数の表。
     pub def portToOpenOf(env: Map[String, String]): Option[Int32] =
         match Map.getWithDefault("DEBUG_HTTP_PORT", "", env) {
             case ""    => Some(0)
@@ -102,16 +92,14 @@ pub mod App.RemoteDebug {
     pub def start(port: Int32, render: Option[Unit -> List[String] \ IO]): Bridge \ IO =
         open(port, render, true, Nil)
 
-    /// 窓なしのゲーム（App.Headless）の待ち受け: 同じ橋を、名乗らず（listening の行も書き置きも無し）に開く。
-    pub def startQuiet(port: Int32): Bridge \ IO = open(port, None, false, Nil)
-
-    /// startQuiet に、橋の外で答える口（DirectRoute）を足して開く。
+    /// 窓なしのゲーム（App.Headless）の待ち受け: 同じ橋を、名乗らず（listening の行も書き置きも無し）に、
+    /// 橋の外で答える口（DirectRoute）を足して開く。
     // WhyNot: direct の依頼を橋と同じ 1 本の HTTP の糸で受けない — 長い /run の間、/hello も会話の列の
     // /step も待たされ、2 件目の /run に busy と答えることもできない。糸を増やす代わりに、橋へ渡す依頼は
     // 1 件ずつ錠で並べる（awaitAnswer は他の番号の答えを捨てるので、橋を 2 本の糸が同時に待つと答えが消える）。
     pub def startQuietWith(port: Int32, direct: List[DirectRoute]): Bridge \ IO = open(port, None, false, direct)
 
-    /// startQuiet で開いた橋を閉じる（書き置きに触れない）。
+    /// startQuietWith で開いた橋を閉じる（書き置きに触れない）。
     pub def stopQuiet(bridge: Bridge): Unit \ IO =
         let server = bridge#server;
         server.stop(0)
@@ -493,11 +481,6 @@ pub mod App.RemoteDebug {
                 case _ => Err("error: dt is milliseconds in 0.1..100 (got '${spec}')")
             }
         }
-
-    /// クエリを何も書かなかった時の StepParams（view=status・止めない・max 1200・dt 1/60 秒）。
-    pub def defaultParams(): StepParams =
-        { view = View.Status, rect = None, stopWhen = Until.Always, maxFrames = 1200,
-          traceEvery = None, dtSeconds = 1.0 / 60.0 }
 
     /// 1 リクエストで実行できる合成フレーム数の天井（60fps で 1 分ぶん）。
     pub def frameCap(): Int32 = 3600
