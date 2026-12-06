@@ -1,9 +1,13 @@
-<!-- engine v0.127.0 / 生成: 2026-12-06 -->
+<!-- engine v0.127.0 / 生成: 2026-12-07 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_tools
 
 `engine_tools/src` 配下の `pub def` / `pub enum` / `pub type alias` の一覧。索引は [api-digest.md](../api-digest.md)。
+
+## AtomicFile — `engine_tools/src/AtomicFile.flix`
+- `path` へ書く。`fill` は渡された一時ファイルへ中身を全部書く関数。
+  `pub def write(path: String, fill: File -> Unit \ IO): Unit \ IO`
 
 ## CpuTiming — `engine_tools/src/CpuTiming.flix`
 - 測り方: warmup は捨てる回数、runs は測る回数。

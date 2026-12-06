@@ -1,4 +1,4 @@
-<!-- engine v0.127.0 / 生成: 2026-12-06 -->
+<!-- engine v0.127.0 / 生成: 2026-12-07 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -3869,6 +3869,8 @@
   `pub def vocabJson(vocab: Vocab): String`
 - 語彙を path に書く（書けたか）。書き込みは Fs.FileWrite の中。
   `pub def writeVocab(path: String, vocab: Vocab): Bool \ Fs.FileWrite`
+- JSON の字の中へ入れる前に、バックスラッシュ・二重引用符・改行を逃がす（Flow.vocabJson も使う）。
+  `pub def escape(text: String): String`
 
 ## YarnCommands — `engine_world/src/YarnCommands.flix`
 - Doc のどこから名前を集めるか（vocab.json の from の 1 行と同じ）。doc は vocab.json のフォルダから数えたパス。
