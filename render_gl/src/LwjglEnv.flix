@@ -61,7 +61,7 @@ mod LwjglEnv {
     // WhyNot: 読めない FLIX_GE_FIXED_DT で起動を止めない — 開発の道具の口なので、遊べる窓を落とすほどではない。
     // 黙って実時間に戻すと「固定したつもりで絵が揺れる」になるので、知らせだけは出す。
     pub def load(): Settings \ IO =
-        let env = snapshot();
+        let env = ProcessEnv.snapshot();
         let settings = fromMap(env);
         warnUnreadableFixedDt(env, settings);
         warnUnreadablePortrait(env, settings);
@@ -71,13 +71,7 @@ mod LwjglEnv {
 
     /// 3D の置いた物の描き方。FGE_INSTANCING=off は全部の物を batch にせず、物ごとの材質で来た順に描く（batch の鍵と順の確かめの比べ相手）。
     pub def drawMode(): Render3d.DrawMode \ IO =
-        if (Map.get("FGE_INSTANCING", snapshot()) == Some("off")) Render3d.DrawMode.OneByOne else Render3d.DrawMode.Instanced
-
-    /// 今のプロセスの環境変数を丸ごと表にする（render_gl の中で環境変数を読むのはここだけ）。
-    /// mod が pub でないので、ゲームからは見えない（ゲームは engine_world の ProcessEnv.snapshot）。
-    // WhyNot: engine_world の ProcessEnv.snapshot を呼ばない — 層は engine と自分のソースしか見ないので、render_gl から engine_world は見えない。
-    pub def snapshot(): Map[String, String] \ IO =
-        run { Sys.Env.getEnv() } with Sys.Env.runWithIO
+        if (Map.get("FGE_INSTANCING", ProcessEnv.snapshot()) == Some("off")) Render3d.DrawMode.OneByOne else Render3d.DrawMode.Instanced
 
     /// 環境変数の表から読む（知らせは出さない）。FLIX_GE_FIXED_DT が読めない値なら fixedDt は None。
     pub def fromMap(env: Map[String, String]): Settings =

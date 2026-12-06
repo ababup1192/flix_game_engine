@@ -263,7 +263,7 @@ pub mod LwjglLayer {
     /// java ランチャは -XstartOnFirstThread 付きの起動で、環境変数 `JAVA_STARTED_ON_FIRST_THREAD_<pid>` を "1" にする
     /// （LWJGL / GLFW が最初のスレッドで動いているかを見るのと同じ変数）。game.relaunched の無い起動でも二重に起動し直さない。
     def isStartedOnFirstThread(): Bool \ IO =
-        Map.get("JAVA_STARTED_ON_FIRST_THREAD_${ProcessHandle.current().pid()}", LwjglEnv.snapshot()) == Some("1")
+        Map.get("JAVA_STARTED_ON_FIRST_THREAD_${ProcessHandle.current().pid()}", ProcessEnv.snapshot()) == Some("1")
 
     /// `rootDir` 直下の project.json を読んで `withLwjgl` を起動する便利ラッパ。
     /// examples の Main.flix からは `with LwjglLayer.withProject(".")` の形で
@@ -275,7 +275,7 @@ pub mod LwjglLayer {
             a \ ef - Platform.Services - Platform.Annotation - LoadProgress + IO + Fs.FileRead =
         match ProjectLoader.loadProject(rootDir) {
             case Ok(proj)  =>
-                let env = LwjglEnv.snapshot();
+                let env = ProcessEnv.snapshot();
                 withLwjgl(LwjglEnv.withWindowSize(Map.get("FLIX_GE_WINDOW_SIZE", env), bootConfigOf(proj, LwjglEnv.fromMap(env)#portraitView)), f)
             case Err(msg) => bug!("Failed to load project.json: ${msg}")
         }

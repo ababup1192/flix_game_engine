@@ -36,7 +36,7 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
     @DontInline
     pub def withWindow(config: GameEngine.EngineConfig, env: LwjglEnv.Settings, f: Unit -> a \ ef):
             Result[String, a] \ ef - Platform.Services - Platform.Annotation - LoadProgress + IO =
-        let failMode = Map.get("FLIX_GE_WEBGPU_FAIL", LwjglEnv.snapshot()) |> Option.getWithDefault("");
+        let failMode = Map.get("FLIX_GE_WEBGPU_FAIL", ProcessEnv.snapshot()) |> Option.getWithDefault("");
         openDevice(failMode)
             |> Result.flatMap(dawn -> openWindowOrDestroy(dawn, config, env#hidden, failMode))
             |> Result.map(opened -> runWindow(config, env, fst(opened), snd(opened), f))

@@ -135,7 +135,7 @@ pub mod GpuShot {
     def openSession(scale: Int32): Result[String, GpuOffscreen.Session] \ IO =
         match (run { ProjectLoader.loadProject(".") } with Fs.FileRead.runWithIO) {
             case Err(why)   => Err("project.json を読めない: ${why}")
-            case Ok(loaded) => GpuOffscreen.open(LwjglEnv.fromMap(LwjglEnv.snapshot())#backend, { config = loaded#config, scale = scale })
+            case Ok(loaded) => GpuOffscreen.open(LwjglEnv.fromMap(ProcessEnv.snapshot())#backend, { config = loaded#config, scale = scale })
         }
 
     /// 今の project.json の textures（読めなければ None = 見直さない）。
