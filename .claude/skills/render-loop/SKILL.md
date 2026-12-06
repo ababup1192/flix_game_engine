@@ -90,7 +90,7 @@ engine リポでテンプレを横断するときも同じで、ルートの `ma
 docs/headless-render-recipe.md。リファレンス画像の更新は `make -C templates/<name> reference-update`（bin/reference-update.sh）、
 比較は `make -C templates/<name> reference-check`（bin/reference-check.sh）。git に入るのは SHA256SUMS.txt と title.png だけ。
 守ることは 2 つ: 調整中の画は `debug/` 行きの別 entrypoint に分けてリファレンス画像を汚さない・
-テストは検証だけ（描き出しは `SceneRender.all` の仕事）。見る 1 枚を GPU で撮る `oneJob` の形も同じ文書にある。
+テストは検証だけ（描き出しは `SceneRender.all` の仕事）。見る 1 枚の撮り方（`ShotOut.oneMain`）も同じ文書にある。
 
 ## 3D と post process は途中の Pass の絵で切り分ける
 

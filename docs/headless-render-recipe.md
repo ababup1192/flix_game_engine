@@ -177,7 +177,7 @@ bin/fge digest debug/my_scene.png                         # 目視の前に数�
 
 ## 9. ゲームの描き出し: 見る 1 枚（GPU）と比べる全場面（CPU）
 
-テンプレートから作ったゲームの描き出し（`<ゲーム>/src/render/SceneRender.flix`）は、用途の違う 2 つの口を持つ。
+テンプレートから作ったゲームの描き出し（`<ゲーム>/src/dev/render/SceneRender.flix`）は、用途の違う 2 つの口を持つ。
 ほかの文書で「比べる描き出し」「見る 1 枚」と書いた時は、この節を指す。
 
 | 口 | 描き手 | 置き場 | 誰が使う |
@@ -197,29 +197,27 @@ bin/fge digest debug/my_scene.png                         # 目視の前に数�
   `FGE_GPU=off` の時だけ常駐で CPU の 1 枚を描く（[docs/design/render-speed.md](design/render-speed.md)）。
 - sound-novel の `small-*`・`portrait-*`・`cast-sample` のように、画面の大きさや描く元を替えた場面は App の view で塗れないので、見る 1 枚も CPU。
 
-形（写経元は `templates/retro3d-horror-starter/src/render/SceneRender.flix` の `oneJob`・`allShots`・`jobs`）:
+形（写経元は `templates/game-starter/src/dev/render/SceneRender.flix`。入口の宣言は 1 行・引数なし・IO だけ。bin/headless-run がその形で拾う）:
 
 ```flix
-pub def allShots(): List[String] \ IO = shotsInto(HeadlessRender.shotsDir(), _ -> true)
+mod SceneRender {
+    use fge::{Resources, ShotOut}
 
-def oneJob(req: App.Headless.Request): Int32 \ IO =
-    let env = App.Headless.envOf(req);
-    let mode = GpuShot.modeOf(env);
-    GpuShot.connect(mode);                 // AWT を使う前に 1 回
-    // SHOT の名前の検査・res を 1 回だけ読む・選んだ場面を (Resources.of(res, w), "debug/<名前>.png") の列に
-    match GpuShot.renderShots(mode, scale, Game.app(docs), shots) {
-        case Some(paths) => // 指紋の記録（App.Headless.writeShotRecord("debug", …)）を書く
-        case None        => // CPU の道（shotsWith(res, "debug", keep)）で描き直す
-    }
+    pub def one(): Unit \ IO = ShotOut.oneMain(spec())
+    pub def all(): Unit \ IO = ShotOut.allMain(spec())
+    pub def allShots(): List[String] \ IO = ShotOut.writeAll(spec())   // Main の App.onRenderRequest が呼ぶ
 
-pub def jobs(): List[App.Headless.Job] =
-    App.Headless.gpuJob("SceneRender", "one", req -> oneJob(req)) ::
-    App.Headless.job("SceneRender", "all", req -> allJob(req)) :: Nil
+    def spec(): ShotOut.Spec[Resources.With[Res.Res, World.World]] =
+        { loadApp = () -> Game.app(Controls.loadDocs()), scale = 2, cfg = c -> { shapeAntialias = false | c } }
+}
 ```
 
-`scale` は CPU の描き出しと同じにする（GPU と CPU の絵が同じ大きさで並ぶ）。GPU の道は App の view を塗るので、
-SceneRender の CPU 用の組み立て（`sceneOf`）は通らない。描き出しの表（`debug/ui-overflow.tsv`・`z-audit.tsv`）を書くゲームは、
-表を CPU の組み立てから書く形を残す。古い版からの直し方は [docs/migrations/0.124.0.md](migrations/0.124.0.md)。
+`ShotOut`（engine_full）が場面の名前（`App.withShots`）・World（`App.buildStart`）・指紋（`App.withFingerprint`）・絵（App の view・HUD・後がけ・静的な層。
+`App.buildFrame`）・字（project.json の fonts）・地の色（project.json の clearColor）を App から読む。ゲームが渡すのは App の組み方・倍率・
+`RenderConfig` の上書き（ドット絵の `shapeAntialias = false` など）だけ。GPU の道（見る 1 枚）と CPU の道（比べる全場面）が同じ App を通る。
+動画（`make tape`）は `VideoOut.tapeMain`（`FlowVideo.play`）。後がけを通さない絵にしたい時だけ `TapeSpec#scene` に `Some(…)` を渡す。
+描き出しの表（`debug/ui-overflow.tsv`・`z-audit.tsv`）を書くゲームは、表を CPU の組み立てから書く形を残す。
+古い版からの直し方は [docs/migrations/0.124.0.md](migrations/0.124.0.md)。古い自前の SceneRender・FlowVideo もそのまま動く（直さなくてよい）。
 
 ## pass（レンダーターゲット）を使う場面
 
