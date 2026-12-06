@@ -7,12 +7,12 @@ mod SceneRender {
 
     import java.io.File
 
-    def design(): Vec2.Vec2 = { x = World.width(), y = World.height() }
+    pub def design(): Vec2.Vec2 = { x = World.width(), y = World.height() }
 
-    def ttf(): String = "assets/PixelMplus10-Regular.ttf"
+    pub def ttf(): String = "assets/PixelMplus10-Regular.ttf"
 
     /// 描き出しの倍率（窓の大きさ = design × 倍率）。
-    def scale(): Int32 = 2
+    pub def scale(): Int32 = 2
 
     /// 描く元（実機の起動と同じ Controls.loadDocs から組む）。
     def loadRes(): Res.Res \ IO = Res.build(loadDocs())
