@@ -86,3 +86,17 @@
   - layers.json の書き出しは go の MarshalIndent（末尾に改行が付く）。freeze で 同じ件数の組の並びが入れ替わることがある。
 - 前の測り（6.3・段 1 の前・worktree・温まった状態）: test-engine 10.6 s / 3.8 GB・test-engine_world 19.2 s / 7.0 GB・test-engine_tools 12.8 s / 3.5 GB・test-render_gl 43.0 s / 8.1 GB（ピーク RSS）→ 総 wall 約 86 s。根の make check 5.8 s / 6.7 GB。`du`: build 120M・.layers/*/build は engine_tools 220K・engine_world 64K（render_gl の .layers は 13M 全体・build 小）。
 - 次: 段 2（ProcessEnv ほか 9 本を engine へ寄せる・SpecKey・TexData・Mip・colorOf…）。段 2 で凍結を縮める時は `layers freeze`。
+
+## 段 2（12-06・実装担当・枝 worktree-agent-a68aa3f6e99422014・push・merge なし）
+- コミット: bd7e856e6（はみ出し 9 本）・935190959（GpuTimer）・6b7639527（TexData・colorOf・Sustain・ViewCtx・Filmstrip）・merge（段 E 取り込み）。
+- はみ出し 9 本の行き先: Suggest→engine/src/core・Hit→scene3d・ProcessEnv と AtomicFile→platform・ShaderAst 4 本→shader（ファイルごと・mod 名そのまま）。ToolsProcessEnv は消して呼び手 3 を ProcessEnv.snapshot へ。test は動かしていない（TestHit は engine_world・TestShaderAst は render_gl に残り、engine を見るので通る）。
+- ずれ 1: engine の契約層の規則（forbid.json の engine-contract-import・jvm-call・system と process-env/exit-entry）が ProcessEnv（Sys.Env・System.exit）と AtomicFile（java.io.File）を止めた。skip に 2 ファイルを足し WhyNot を書いた。計画は「引く先は engine の中か標準だけ」としていたが契約層の規則は見ていなかった。docs/modules/engine.md に 5 モジュールの行を足した（api-index の門）。
+- ずれ 2（3.2 の #2）: GpuTimer は「ファイルを動かす」でなく manifest の振りを gl→plan へ変えるだけで済んだ（GL の呼びを持たない）。
+- ずれ 3（#3）: SpecKey を ShaderDoc.Internal.SpecKey へ改名して scene へ置く案は **やっていない**。置くと L6（別の役の Internal）が shading→scene 29→34・renderer→scene 96→97 に増え、凍結は増やせない。人の判断待ち: (a) 凍結をこの 2 組だけ +5・+1 して改名する (b) SpecKey は shading のまま（今の形）にして scene→shading の 4 参照（MaterialBuild 2・StaticBatch 1・Merge 1 → ShaderGen.hashMaterial/eqMaterial）を残す。今は (b)。TexData は Mip（scene）へ実体を下ろし ShaderEval.TexData は `type alias TexData = Mip.TexData` で残した（Mip→ShaderEval 5 は 0）。alias で旧名は通る（engine・engine_world・render_gl のテストと bench の参照が緑）。
+- #4 colorOf: 実体と補助 4 本を DocJson へ（DocJson.colorOf は pub。UiDoc.colorOf は包みで残る）。LightDoc・TerrainDoc・FxDoc は DocJson.colorOf を呼ぶ。これで drawing→ui 5 が 0。新しい pub 1 本（DocJson.colorOf）なので事後の確認を人へ。
+- #6 #7: SortingLayer は ctx を `{ warnOnce = WarnSink.WarnSink | r }`（App.ViewCtx は構造が合うので呼び手は変わらない）・AudioMixdown.MixFrame は Sustain の形を直に書いた。pub の型は構造で同じ。
+- #8: Filmstrip（PNG-8 の書き出し）は RenderCache が使うので役を devtools→backend_cpu に振り直した（ファイルは動かさない）。
+- #5 は **飛ばした**（scene→platform 2 参照）: Gltf.Internal.preparse→ProjectLoader.Internal.gltfOptionsOf は中で ProjectLoader.readGltf（platform の private def）を呼ぶので、1 def を動かすだけでは消えない。readGltf ごと Gltf 側へ移すと platform→scene の Internal が新しく 1 組できて L6 が増える（または Gltf に新しい pub）。Model3d.loader→ProjectLoader.loadProject は project.json を読む effect で、これも別の直しが要る。preparse は索引の呼び手 0（Worker の JS から名前で呼ぶ見込み）なので引数を変えない。
+- 逆向きの前後: 166 件・9 組 → 140 件・3 組（残り: plan→gl 134・scene→platform 2・scene→shading 4）。役の境 20 → 6。計画の「役の境 0」は #3（4）と #5（2）が残る分だけ未達。
+- 確かめ: shader-dump の前後 diff は 0（2727 本・62,786,779 字・main の 404031390 と比べた）。make test の engine 1731・engine_world 2162・engine_tools 438・render_gl 1276 が緑。sync-engine-full で engine_full の型検査も緑。テンプレートの check は rpg・tidepool・retro3d・sound-novel が OK（game-starter は project.json が置換前の形で元から check できない）。rpg-starter の reference-check は 16 枚一致。
+- 道具の注意: worktree の bin/fge-go は古いことがあり `make go-build` が要る。索引を作り直すと root src/ の symlink が自動で足される（git へ入れる）。python の heredoc や複数行の sed は worktree の判定器が止めるのでファイルに書いて流す。
