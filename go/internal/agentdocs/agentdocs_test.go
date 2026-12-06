@@ -46,7 +46,7 @@ func TestDetectOnTemplates(t *testing.T) {
 		"rpg-starter":            {"2d-pixel", "web"},
 		"sound-novel-starter":    {"novel", "web"},
 		"tidepool-starter":       {"2d-pixel", "2d-smooth"}, // 古い game-starter の sprite.json の写しを持つので、今の雛形との違いが 2d-pixel の目印に数えられる
-		"game-starter":           nil,
+		"game-starter":           {"web"}, // web/WebMain.flix（ブラウザ版の門）を持つ。絵の目印は無い
 	}
 	for name, w := range want {
 		got := topicsOf(Detect(filepath.Join(root, "templates", name), root))
