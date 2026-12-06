@@ -114,3 +114,10 @@
 - `Gltf.Internal.preparse` は readText を呼ぶ（引数・戻りは同じなので engine_web の Worker は変更なし）。`Model3d.loader` は loadFile（project.json の "gltf" だけを読む。ほかの欄が壊れていても gltf は読める点だけ前と違う）。
 - 消した: ProjectLoader.readGltf・optionalBool・ProjectLoader/Internal.flix（空になった）と layers.json の例外と symlink 2 本。
 - 逆向き: scene→platform 2→0・L6 scene→platform 1→0。残りは plan→gl 134 のみ（役の境 0）。make check・test-engine 1733・test-engine_world 2244 緑。
+
+## pre-commit の穴（12-06・枝 worktree-agent-a6b758e542d50f9dc）
+- 原因: layers が読む build/refactor/spans-resolved.{decl,refs}.tsv を書くのは flixlint の LoadDecls/rebuildDecls（show・context・`index --decls`）だけ。`usages`・`search` が作り直すのは spans-resolved.tsv（全体）だけで decl・refs の更新時刻は動かない。IndexStale は refs.tsv の更新時刻を見ていたので、usages の直後でも「索引より新しい .flix」と出て --if-fresh が L1・L3・L4・L6 を飛ばした。
+- 直し: IndexStale を中身で決める（decl.tsv の `#file <パス> <ハッシュ>` と今の .flix の sha256 頭 8 バイト・decl と refs の頭の src= の一致）。写しの道（src/<pkg>/…）は realPath で実体へ。索引に入らない区画（engine_web・engine_full）は見ず、入る区画のフォルダに足した新ファイルは古い扱い。
+- コミット時: precommit.json の when が .flix（覆う src・test）か layers.json・docs/layers.md を足した時だけ layers を呼ぶ。そこで古ければ `refactor index --decls` で作り直し（落ちたらコミットを止める・作り直しても古いなら止める）、`layers check`（--if-fresh なし）を流す。関わらない物だけのステージでは layers 自体が走らない。
+- 秒数: 作り直し 7.2 秒（常駐が温かい時・.flix 1 本変更）／冷えた索引から 8.4 秒。合っている時は java を起こさず約 1.4 秒。
+- 手で直した後は `bin/fge refactor index --decls`（usages だけでは decl・refs は新しくならない）。
