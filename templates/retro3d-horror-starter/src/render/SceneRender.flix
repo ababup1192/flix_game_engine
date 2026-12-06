@@ -123,7 +123,7 @@ mod SceneRender {
                     |> List.map(p -> { name = p#name, clear = p#clear, drawables = p#drawables, polygons = p#polygons, surfaces = p#surfaces, scenes = p#scenes, target = p#target });
                 (specs, built#present :: Nil)
         };
-        let soft = Render.softSceneOf(MapView.textureInfoOf, List.append(frame, View.hud(ctx, res, w)));
+        let soft = Render.softSceneOf(MapView.textureInfoOf, App.composeScene(None, 1.0, design(), { world = frame, hud = View.hud(ctx, res, w) }));
         { passes = passes, drawables = soft#drawables, polygons = soft#polygons, surfaces = soft#surfaces,
           scenes = soft#scenes, multiMeshCounts = soft#multiMeshCounts, fonts = Map.empty(), fontAntialias = Map.empty() }
 }
