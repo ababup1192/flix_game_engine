@@ -21,3 +21,7 @@
 
 ## 段 A の結果（worktree）
 - review1 の必須 3・推奨 4〜7・小さな点を計画へ入れた。人の決め 4 つを第 9 節へ。見積もり 約 4.5 h。
+
+## 段 0〜4 の結果
+- 字: shader-dump before/after は diff -r が空（2727 本 + screen pass 13 本）。PNG: gl_parity の debug 187 枚の SHA 前後で同じ（make gl-parity・make webgpu-v1-check とも OK）。game-starter-3d reference-check 5 枚 OK。go test 緑。enum-catch-all は 3 enum とも 0 か所・一時の case _ で 2 enum とも止まるのを確認して戻した。
+- diff を読んだ: programOf・sharedKindOf は AoBlurV だけ AoBlurH へ・ほかは自分自身。drawMask・encodeMask は AoBlurH だけ (b,a)・ほか 7 腕 (a,b)。
