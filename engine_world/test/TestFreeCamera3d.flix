@@ -420,4 +420,37 @@ mod TestFreeCamera3d {
     def testSwapWithoutMainSceneChangesNothing(): Unit \ Assert =
         let items = placed(sceneSized(base(), 100.0, 20.0)) :: Nil;
         Assert.assertEq(expected = tup(base()#eye) :: Nil, swapped(items) |> List.map(c -> tup(c#eye)))
+
+    def orbiting(): Annotate.State = { freeCamera = Some(Annotate.FreeCamera.Orbit(pivotAt())) | Annotate.initial() }
+
+    def eyeOfPose(st: Annotate.State): Option[(Float64, Float64, Float64)] =
+        FreeCamera3d.poseOf(st#freeCamera) |> Option.map(c -> tup(c#eye))
+
+    @Test
+    def testResetViewLeavesTheCameraMode(): Unit \ Assert =
+        Assert.assertEq(expected = false, Annotate.resetView(orbiting())#freeCamera |> Option.nonEmpty)
+
+    @Test
+    def testScrubStepKeepsTheOrbitPose(): Unit \ Assert =
+        let st = orbiting();
+        let after = Annotate.scrubStep({ back = true, backEdge = true, fwd = false, fwdEdge = false }, 10, st);
+        Assert.assertEq(expected = eyeOfPose(st), eyeOfPose(after))
+
+    @Test
+    def testJumpStepKeepsTheOrbitPose(): Unit \ Assert =
+        let st = orbiting();
+        let after = Annotate.jumpStep({ home = true, end = false, next = false, prev = false, play = false }, 10, st);
+        Assert.assertEq(expected = eyeOfPose(st), eyeOfPose(after))
+
+    def dragging(): Annotate.State = { dragStart = Some(Vec2.v2(3.0, 4.0)) | Annotate.initial() }
+
+    @Test
+    def testEnteringTheCameraDropsTheRectDrag(): Unit \ Assert =
+        let after = FreeCamera3d.afterToggle(None, Some(Annotate.FreeCamera.Flat(flat())), dragging());
+        Assert.assertEq(expected = false, Option.nonEmpty(after#dragStart))
+
+    @Test
+    def testStayingOutKeepsTheRectDrag(): Unit \ Assert =
+        let after = FreeCamera3d.afterToggle(None, None, dragging());
+        Assert.assertEq(expected = true, Option.nonEmpty(after#dragStart))
 }

@@ -34,8 +34,12 @@
 ## Annotate — `engine_world/src/Annotate.flix`
 - 一時停止中の見え方。zoom はデザイン中央を焦点にした一様拡大、pan はその後の平行移動。
   `pub type alias View = { zoom = Float64, pan = Vec2.Vec2, design = Vec2.Vec2 }`
+- 3D の自由カメラ（回り込み）の状態。pivot = 回る中心・yaw / pitch = 見る向き・dist = pivot までの距離・
+  `pub type alias OrbitState = { pivot = Vec3.Vec3, yaw = Float64, pitch = Float64, dist = Float64, base = Camera3d.Camera3d }`
+- 自由カメラ。Flat = 2D（中心と倍率）・Orbit = 3D の主役の回り込み。
+  `pub enum FreeCamera { case Flat({ center = Vec2.Vec2, zoom = Float64 }) case Orbit(OrbitState) }`
 - アノテーションモードの全状態。App のループが毎フレーム持ち回す。
-  `pub type alias State = { paused = Bool, frame = Int64, zoom = Float64, pan = Vec2.Vec2, dragStart = Option[Vec2.Vec2], prevLeftDown = Bool, prevPanActive = Bool, prevMouse = Vec2.Vec2, toast = Option[{ message = String, framesLeft = Int32 }], scrub = Int32, scrubHold = Int32, scrubShow = Int32, fpsAvg = Float64, heavy = List[Int32], playing = Bool, freeCamera = Option[{ center = Vec2.Vec2, zoom = Float64 }] }`
+  `pub type alias State = { paused = Bool, frame = Int64, zoom = Float64, pan = Vec2.Vec2, dragStart = Option[Vec2.Vec2], prevLeftDown = Bool, prevPanActive = Bool, prevMouse = Vec2.Vec2, toast = Option[{ message = String, framesLeft = Int32 }], scrub = Int32, scrubHold = Int32, scrubShow = Int32, fpsAvg = Float64, heavy = List[Int32], playing = Bool, freeCamera = Option[FreeCamera] }`
 - 一時停止中の 1 フレームぶんのマウスと画面の状態。App が effect で読んで渡す。
   `pub type alias MouseInput = { cursor = Vec2.Vec2, leftDown = Bool, middleDown = Bool, spaceDown = Bool, scroll = Float64, design = Vec2.Vec2 }`
 - 起動直後の状態（等倍・停止していない・ドラッグしていない）。

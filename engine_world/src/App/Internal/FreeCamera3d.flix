@@ -94,7 +94,6 @@ pub mod App.Internal.FreeCamera3d {
     def scenesOfItem(at: Vec2.Vec2, item: Render.Item): List[Scene] = match item {
         case Render.Item.Scene3d(cmd) => (at, cmd) :: Nil
         case Render.Item.Clipped(c)   => scenesOfItem(at, c#inner)
-        case Render.Item.MultiMesh2d(_) => Nil
         case _                        => Nil
     }
 
@@ -157,6 +156,11 @@ pub mod App.Internal.FreeCamera3d {
             case Some(_) => if (cPressed) None else current
             case None    => if (cPressed or cameraEntry) Some(enter()) else None
         }
+
+    /// toggle の結果を状態へ入れる。入ったコマは矩形のドラッグを捨てる（捨てないと確定して注釈が書き出される）。
+    pub def afterToggle(before: Option[Annotate.FreeCamera], after: Option[Annotate.FreeCamera], state: Annotate.State): Annotate.State =
+        let entering = Option.isEmpty(before) and Option.nonEmpty(after);
+        { freeCamera = after, dragStart = if (entering) None else state#dragStart | state }
 
     /// 2D のカメラの差し替えへ渡す物（Orbit の時は無し）。
     pub def flatOf(fc: Option[Annotate.FreeCamera]): Option[{ center = Vec2.Vec2, zoom = Float64 }] = match fc {

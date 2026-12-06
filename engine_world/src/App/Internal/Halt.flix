@@ -35,8 +35,7 @@ pub mod App.Internal.Halt {
               play = App.justPressed(GameEngine.Key.P, frame) },
             historyLen, arrowed);
         let displayed = App.worldAt(history, scrubbed#scrub, world);
-        // 自由カメラの入り切り（入る時はゲームのカメラのまま始める）。
-        // 3D の主役は止めた World の絵から引く（view の無いゲームは絵が無いので Flat）。
+        // WhyNot: 3D の主役を毎コマの木（frame）から引かない — 入るコマではまだ組んでいない。止めた World の絵で足りる。
         let enterCamera = () -> {
             let flat = gameCameraOf(r, design, displayed);
             match App.Internal.RecFields.lookOf(r)#view {
@@ -47,7 +46,8 @@ pub mod App.Internal.Halt {
                 case None => Annotate.FreeCamera.Flat(flat)
             }
         };
-        let toggled = { freeCamera = App.Internal.FreeCamera3d.toggle(scrubbed#freeCamera, App.justPressed(GameEngine.Key.C, frame), cameraEntry, enterCamera) | scrubbed };
+        let toggled = App.Internal.FreeCamera3d.afterToggle(scrubbed#freeCamera,
+                          App.Internal.FreeCamera3d.toggle(scrubbed#freeCamera, App.justPressed(GameEngine.Key.C, frame), cameraEntry, enterCamera), scrubbed);
         let app = freeCameraApp(gameApp, App.Internal.FreeCamera3d.flatOf(toggled#freeCamera));
         // WhyNot: マウスを frame から取らない — frame は pollEvents の前に組むので 1 コマ古く、止めたコマの frame#cursor はキャプチャした時の位置で止まっている。
         let input = { cursor = Platform.Input.getMousePosition(),
@@ -133,6 +133,7 @@ pub mod App.Internal.Halt {
                                                                         height = input#design#y });
                 let (next, emitted) = Annotate.step({ leftDown = false, middleDown = false,
                                                       spaceDown = false, scroll = 0.0 | input }, state);
+                // WhyNot: prevPanActive を欄に分けない — 入退場のコマでも prevMouse は毎コマ更新されるので、持ち替えても差分は 1 コマぶんで跳ばない。
                 ({ freeCamera = Some(moved), prevPanActive = dragging | next }, emitted)
         }
 
