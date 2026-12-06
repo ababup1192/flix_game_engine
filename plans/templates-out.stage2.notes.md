@@ -146,3 +146,16 @@ refactor で引いた回数: 約 85 回（outline 約 30・show 13（1 回に複
 - 消えた手書き: keys.schema.json の手書き（生成物へ）・KeysDoc.fromRoot/keysOr/version・TestDocs の keys の橋渡し 2 本・ThemeDoc.colorOf の String の match。
 - テスト: engine は TestDocSpec に 10 本増。game-starter は 21 → 19 本（橋渡し 2 本を engine 側へ）。コードのみ 647 → 631 行。
 - 絵: 画素の変化は無い想定（render-all の結果は親の確認待ち）。
+
+## 2b-2（門を game-starter へ向ける）
+
+- 行 9: `web-load-check-2d` は rpg と game-starter の 2 本を流す。testdata/web-size.tsv に game-starter 795,589 の行（rpg の行は残す）。
+- 行 10: Makefile に `webgpu-v1-check-web-game-starter`・`smoke-devtools-game-starter`・`web-telemetry-check-game-starter` を足した（元の口は変数 WEBGPU_V1_GAME・WEB_TELEMETRY_GAME で的を替えるだけ・rpg の分は残す）。gates.json に同名の門・RELEASE_GATES に 3 本・game-starter の unit の gates に 2 本。run_batch_test の組の期待を足した。
+- game-starter に web/WebMain.flix と project.json の web 欄（keysDoc・dpad）を足した。
+- 行 15: exportweb_touch_test の 2 本（web が解ける・keys.schema.json の綴りが WebLayer と同じ）に game-starter を足した。
+- bin/check-external.sh の既定の的に game-starter を足した。
+- 字体: 書き出しの font-bake が「字の漏れ 94 字」で止まった（Xolonium は日本語の字を持たず、scenes.json・Doc のラベル・テストの文言が日本語）。assets を Xolonium から PixelMplus10-Regular.ttf（rpg と同じ 1.1 MB・fontSize 10）へ替え、SceneRender.ttf も合わせた。4 色のドット絵に合う。M+ のライセンス表記は rpg 側と同じ扱い（写し先に置く件は計画の行 14・34）。
+- reference: title.png と ITEMS.tsv・SHA256SUMS.txt を撮り直した（字体が替わり、表紙は全画素が変わった）。game-starter の reference-update だけ打った。
+- engine_full の feeds に game-starter は足さない: 足すと engine を 1 行触っただけで new-game-check が選ばれ、testselect の TestNarrowGatesFollowOnlyTheirOwnFiles が落ちる。
+- testselect の TestEngineWorldSrcSkipsOtherLayers（tape-check が余分に選ばれる）は、HEAD の素の木でも落ちる。この段の変更とは関係ない。
+- check-external: game-starter は基準から増えたエラー 0。落ちたのは外のゲーム（night_apartment・internet_dungeon・fps3d_lab・Studio の server）の 50 件で、この段の変更とは別（基準の作り直しの話）。
