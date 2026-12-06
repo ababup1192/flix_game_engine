@@ -83,6 +83,17 @@ pub mod DocSpec {
         case some       => some
     }
 
+    /// 宣言した hex の欄 key の、rec での色。key が無い・hex の欄でないなら None。
+    pub def colorOf(spec: Spec[r], rec: r, key: String): Option[Color] = colorAt(bodyIn(spec), erase(rec), key)
+
+    def colorAt(body: Body, rec: Object, key: String): Option[Color] =
+        body#rows |> List.find(row -> row#key == key) |> Option.flatMap(row -> hexAt(row, rec))
+
+    def hexAt(row: Row[Object], rec: Object): Option[Color] = match row#access {
+        case DocField.Internal.Access.Hex(get, _) => Some(get(rec))
+        case _                                    => None
+    }
+
     /// sections 方言の schema。default は seed を書いた物。
     pub def toSchema(spec: Spec[r], seed: r): Json = schemaAt(bodyIn(spec), erase(seed))
 
@@ -160,7 +171,7 @@ pub mod DocSpec {
     def readValue(row: Row[Object], json: Json, acc: (Object, List[String])): (Object, List[String]) =
         let (r, lines) = acc;
         match DocField.Internal.decodeAt(row, json, r) {
-            case Ok(next) => (next, lines)
+            case Ok(next) => (next, List.reverse(DocField.Internal.notesAt(row, json)) ::: lines)
             case Err(why) => (r, Log.fellBackLine("doc", row#key, "既定値", why) :: lines)
         }
 

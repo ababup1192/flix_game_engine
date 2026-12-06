@@ -11,8 +11,8 @@ pub mod DocField.Internal {
     /// 欄の宣言の中身。key = JSON の鍵・access = 欄の型ごとの get と set・meta = schema に書く物。
     pub type alias Row[r] = { key = String, access = Access[r], meta = Meta }
 
-    /// typeJson = schema の type・range = 両端を含む範囲（数の無い欄では照らさない）・label・group = schema の見出しとタブ。
-    pub type alias Meta = { typeJson = Json, range = Option[(Float64, Float64)], label = Option[String], group = Option[String] }
+    /// typeJson = schema の type・range = 両端を含む範囲（数の無い欄では照らさない）・label・group = schema の見出しとタブ・widget = Studio の入力部品の名前。
+    pub type alias Meta = { typeJson = Json, range = Option[(Float64, Float64)], label = Option[String], group = Option[String], widget = Option[String] }
 
     /// 欄の型ごとの get と set。Named = 名前の字で読み書きする欄（set は知らない名前で None）・
     /// Nested = 入れ子の欄（get・set = 中の record の出し入れ・rows = 中の欄・known = rows の鍵。中の record の型は Object に消してある）。
@@ -22,6 +22,7 @@ pub mod DocField.Internal {
         case Whole(r -> Int32, (Int32, r) -> r)
         case Text(r -> String, (String, r) -> r)
         case TextList(r -> List[String], (List[String], r) -> r)
+        case Keys(r -> List[GameEngine.Key], (List[GameEngine.Key], r) -> r)
         case Flag(r -> Bool, (Bool, r) -> r)
         case Hex(r -> Color, (Color, r) -> r)
         case Rgb(r -> Color, (Color, r) -> r)
@@ -45,7 +46,12 @@ pub mod DocField.Internal {
     pub def restore(o: Object): r = unchecked_cast(o as r)
 
     /// schema の type だけ決めた Meta。
-    pub def metaOf(typeJson: Json): Meta = { typeJson = typeJson, range = None, label = None, group = None }
+    pub def metaOf(typeJson: Json): Meta = { typeJson = typeJson, range = None, label = None, group = None, widget = None }
+
+    /// キーの列の欄の Meta（type は GameEngine.Key の名前の enum の配列・widget "key" は「押して割り当て」）。
+    pub def keysMeta(): Meta =
+        let names = GameEngine.allKeys() |> List.map(k -> JString("${k}")) |> List.toVector;
+        { widget = Some("key") | metaOf(JObject(Map#{ "list" => JObject(Map#{ "enum" => JArray(names) }) })) }
 
     /// 読んで範囲を照らす。読めない・外れたら理由を Err に返す（r は変えない）。
     pub def decodeAt(row: Row[Object], json: Json, r: Object): Result[String, Object] =
@@ -55,6 +61,7 @@ pub mod DocField.Internal {
             case Access.Whole(_, set)         => setWith(set, r, decodeWhole(json, range))
             case Access.Text(_, set)          => setWith(set, r, decodeText(json))
             case Access.TextList(_, set)      => setWith(set, r, decodeTextList(json))
+            case Access.Keys(_, set)          => setWith(set, r, decodeKeys(json))
             case Access.Flag(_, set)          => setWith(set, r, decodeFlag(json))
             case Access.Hex(_, set)           => setWith(set, r, decodeHex(json))
             case Access.Rgb(_, set)           => setWith(set, r, decodeRgb(json, range))
@@ -74,6 +81,7 @@ pub mod DocField.Internal {
         case Access.Whole(get, _)    => JNumber(JsonCodec.intToBd(get(r)))
         case Access.Text(get, _)     => JString(get(r))
         case Access.TextList(get, _) => JArray(get(r) |> List.map(JString) |> List.toVector)
+        case Access.Keys(get, _)     => JArray(get(r) |> List.map(k -> JString("${k}")) |> List.toVector)
         case Access.Flag(get, _)     => JBool(get(r))
         case Access.Hex(get, _)      => JString(Color.toHex(get(r)))
         case Access.Rgb(get, _)      => rgbJson(get(r))
@@ -124,6 +132,32 @@ pub mod DocField.Internal {
 
     def decodeTextList(json: Json): Result[String, List[String]] =
         JsonCodec.decodeList(JsonCodec.expectString, json) |> Option.toOk("字の配列でない")
+
+    // WhyNot: 知らない名前 1 個で列ごと既定へ落とさない — 書き間違い 1 個で操作全体を殺さない。空になる形（全部知らない・空の配列）だけ Err にして seed へ落とす。
+    def decodeKeys(json: Json): Result[String, List[GameEngine.Key]] =
+        JsonCodec.decodeList(JsonCodec.expectString, json) |> Option.toOk("字の配列でない") |> Result.flatMap(keysFrom)
+
+    def keysFrom(names: List[String]): Result[String, List[GameEngine.Key]] =
+        let keys = InputMap.keysOf(names);
+        if (List.isEmpty(keys)) Err("使えるキー名が 1 つも無い") else Ok(keys)
+
+    /// 読めた欄 json が言うべき行（今はキーの列の、落とした知らない名前）。入れ子の中の欄の分も返す。
+    pub def notesAt(row: Row[Object], json: Json): List[String] = match row#access {
+        case Access.Keys(_, _) => unknownKeyNotes(row#key, json)
+        case Access.Nested(n)  => nestedNotes(n#rows, json)
+        case _                 => Nil
+    }
+
+    def unknownKeyNotes(key: String, json: Json): List[String] =
+        let unknown = JsonCodec.decodeList(JsonCodec.expectString, json) |> Option.getWithDefault(Nil)
+            |> List.filter(n -> Option.isEmpty(InputMap.keyOf(n)));
+        if (List.isEmpty(unknown)) Nil
+        else Log.fellBackLine("doc", "${key} のキー名 ${String.intercalate(", ", unknown)}", "無し", "GameEngine.Key に無い名前") :: Nil
+
+    def nestedNotes(rows: List[Row[Object]], json: Json): List[String] = match JsonCodec.expectObject(json) {
+        case Some(m) => rows |> List.flatMap(row -> Map.get(row#key, m) |> Option.map(j -> notesAt(row, j)) |> Option.getWithDefault(Nil))
+        case None    => Nil
+    }
 
     def decodeFlag(json: Json): Result[String, Bool] = JsonCodec.expectBool(json) |> Option.toOk("true か false でない")
 
@@ -182,7 +216,7 @@ pub mod DocField.Internal {
 
     def baseOf(meta: Meta, order: Int32): Map[String, Json] =
         Map#{ "order" => JNumber(JsonCodec.intToBd(order)) } |> insertSome("label", Option.map(JString, meta#label))
-            |> insertSome("group", Option.map(JString, meta#group))
+            |> insertSome("group", Option.map(JString, meta#group)) |> insertSome("widget", Option.map(JString, meta#widget))
 
     def insertSome(key: String, value: Option[Json], m: Map[String, Json]): Map[String, Json] = match value {
         case Some(json) => Map.insert(key, json, m)

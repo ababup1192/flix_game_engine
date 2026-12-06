@@ -1098,6 +1098,8 @@
   `pub def text(key: String, get: r -> String, set: (String, r) -> r): DocField[r]`
 - 字の並び（JSON の文字列の配列。空の配列もそのまま読む）。
   `pub def textList(key: String, get: r -> List[String], set: (List[String], r) -> r): DocField[r]`
+- キー割り当ての列（JSON は "left": ["Left", "A"]・名前は GameEngine.Key の綴り）。知らない名前はその 1 個だけ落として 1 行言う。
+  `pub def keyList(key: String, get: r -> List[GameEngine.Key], set: (List[GameEngine.Key], r) -> r): DocField[r]`
 - true か false。
   `pub def bool(key: String, get: r -> Bool, set: (Bool, r) -> r): DocField[r]`
 - sRGB の色（"#rrggbb"）。
@@ -1162,6 +1164,8 @@
   `pub def read(spec: Spec[r], seed: r, json: Json): (r, List[String])`
 - path の Doc を読む。無ければ黙って seed・読めなければ 1 行言って seed・読めない欄は 1 行ずつ言ってその欄だけ seed の値。
   `pub def loadOr(spec: Spec[r], seed: r, path: String): r \ Fs.FileRead`
+- 宣言した hex の欄 key の、rec での色。key が無い・hex の欄でないなら None。
+  `pub def colorOf(spec: Spec[r], rec: r, key: String): Option[Color]`
 - sections 方言の schema。default は seed を書いた物。
   `pub def toSchema(spec: Spec[r], seed: r): Json`
 - 組ごとに schema のファイルを toSchema の出力で書き直す（中身が同じなら書かない）。返すのは書いた・書けなかった行。
