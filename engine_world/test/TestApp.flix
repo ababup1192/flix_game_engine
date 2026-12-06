@@ -670,8 +670,23 @@ mod TestApp {
     // decideBranch: F8 と停止状態から決まる、このフレームの進み方
 
     /// 何も押していない、走っているフレーム。
-    def running(): { f8Pressed = Bool, canDebug = Bool, remoteHold = Bool, wasPaused = Bool } =
-        { f8Pressed = false, canDebug = true, remoteHold = false, wasPaused = false }
+    def running(): { f8Pressed = Bool, canDebug = Bool, remoteHold = Bool, wasPaused = Bool, cameraPressed = Bool } =
+        { f8Pressed = false, canDebug = true, remoteHold = false, wasPaused = false, cameraPressed = false }
+
+    @Test
+    def testDecideBranchShiftF8PausesIntoCameraMode(): Unit \ Assert =
+        Assert.assertEq(expected = (App.Internal.Runner.Branch.Paused, true),
+            App.Internal.Runner.decideBranch({ f8Pressed = true, cameraPressed = true | running() }) |> b -> (b#branch, b#cameraEntry))
+
+    @Test
+    def testDecideBranchShiftF8WhilePausedResumesWithoutCameraEntry(): Unit \ Assert =
+        Assert.assertEq(expected = (App.Internal.Runner.Branch.Resuming, false),
+            App.Internal.Runner.decideBranch({ f8Pressed = true, cameraPressed = true, wasPaused = true | running() }) |> b -> (b#branch, b#cameraEntry))
+
+    @Test
+    def testDecideBranchF8AloneIsNotCameraEntry(): Unit \ Assert =
+        Assert.assertEq(expected = false,
+            App.Internal.Runner.decideBranch({ f8Pressed = true | running() })#cameraEntry)
 
     // 走っているときに F8 を押すと止まる。
     @Test
