@@ -49,7 +49,7 @@ pub mod Annotate {
         fpsAvg = Float64,                  // 直近フレームの dt の指数移動平均（0.0 = まだ計測していない）
         heavy = List[Int32],               // 重いコマの scrub 位置（小さい順。履歴と同じ数え方。空 = 持っていない）
         playing = Bool,                    // 止めた画面で履歴を再生中か
-        freeCamera = Option[{ center = Vec2.Vec2, zoom = Float64 }] // 自由カメラ（None = ゲームのカメラ）
+        freeCamera = Option[FreeCamera]      // 自由カメラ（None = ゲームのカメラ）
     }
 
     /// 一時停止中の 1 フレームぶんのマウスと画面の状態。App が effect で読んで渡す。

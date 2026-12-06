@@ -419,12 +419,13 @@ pub mod App.Internal.Paint {
         inspected = List[Render.PlacedItem],   // 見え方と一緒に動く重ね物（ドラッグ中の矩形）
         fixed = List[Render.PlacedItem],       // 見え方の後に重ねる物（fps・トースト・スクラブの位置）
         fixedAlpha = Float64,                  // ViewCtx#fixedAlpha に渡す系の固定刻みの端数（止めた画面は 0）
-        physicsAlpha = Float64                 // ViewCtx#physicsAlpha に渡す物理の刻みの端数（止めた画面は 0）
+        physicsAlpha = Float64,                // ViewCtx#physicsAlpha に渡す物理の刻みの端数（止めた画面は 0）
+        camera3d = Option[Camera3d.Camera3d]   // 自由カメラ（3D）の姿勢。Some の間だけ主役の Scene3d の姿勢を差し替える
     }
 
     /// 等倍の見え方に fixed を重ねるだけの Look。design は等倍なので使われず、0 で足りる。
     pub def plainLook(fixed: List[Render.PlacedItem]): Look =
-        { view = { zoom = 1.0, pan = Vec2.zero(), design = Vec2.zero() }, inspected = Nil, fixed = fixed, fixedAlpha = 0.0, physicsAlpha = 0.0 }
+        { view = { zoom = 1.0, pan = Vec2.zero(), design = Vec2.zero() }, inspected = Nil, fixed = fixed, fixedAlpha = 0.0, physicsAlpha = 0.0, camera3d = None }
 
     /// フレームをまたいで持ち回す、描き方の覚え（タイル層の VAO・欠けの無かった字の指紋・予算を知らせたか）。
     pub type alias Painted = { tileCache = TileCache, glyphSeen = Option[Int64], budgetWarned = Bool }
@@ -561,7 +562,13 @@ pub mod App.Internal.Paint {
         App.Internal.RecFields.lookOf(r)#view |> Option.map(App.Internal.RecFields.viewFnOf) |> Option.map(toItems -> {
             let atlas = Platform.GpuResources.getFontAtlas("default");
             let ctx = ctxWithLook(baseCtx(app, design, display, atlas, warnOnce, diagnostics), progressFor(app, tileCache, world), look);
-            let frame = buildFrameReusing(app, design, ctx, world, toItems, tileCache#postSkeleton);
+            let framed = buildFrameReusing(app, design, ctx, world, toItems, tileCache#postSkeleton);
+            let frame = match look#camera3d {
+                case None => framed
+                case Some(free) =>
+                    let swapped = App.Internal.FreeCamera3d.swapSceneCamera(free, design, framed#plan, framed#items);
+                    { plan = swapped#plan, items = swapped#items | framed }
+            };
             let facts = Render.Internal.SpecFacts.tableFrom(tileCache#specFacts);
             let plan = notePassIssues(warnOnce, Render.Internal.PassReads.resolveWith(facts, tileCache#passTargets, frame#plan));
             let letterboxItems = letterboxItemsOf(app, design, ctx, world);

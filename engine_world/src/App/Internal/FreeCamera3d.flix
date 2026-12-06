@@ -152,7 +152,7 @@ pub mod App.Internal.FreeCamera3d {
 
     /// C で入り切り。cameraEntry（Shift+F8 で止めたコマ）なら、入っていない時に入る。入っている時の cameraEntry は何もしない。
     /// enter は入る時だけ評価する（レイの当たりは重い）。
-    pub def toggle(current: Option[Annotate.FreeCamera], cPressed: Bool, cameraEntry: Bool, enter: Unit -> Annotate.FreeCamera): Option[Annotate.FreeCamera] =
+    pub def toggle(current: Option[Annotate.FreeCamera], cPressed: Bool, cameraEntry: Bool, enter: Unit -> Annotate.FreeCamera \ ef): Option[Annotate.FreeCamera] \ ef =
         match current {
             case Some(_) => if (cPressed) None else current
             case None    => if (cPressed or cameraEntry) Some(enter()) else None

@@ -215,15 +215,16 @@ pub mod App.Internal.Runner {
     /// - デバッグ機能が使えない構成（canDebug が偽）でも F8 は効かない
     /// - 停止を抜けるフレームは Running でなく Resuming。ここで World を進めると、
     ///   スクラブで巻き戻した瞬間が 1 フレーム分だけ飛ぶ
+    /// - Shift+F8 で止めた（走っている間から）フレームだけ `cameraEntry` が真（止めてそのまま自由カメラへ入る）。再開は Shift でも F8 と同じ
     pub def decideBranch(input: { f8Pressed = Bool, canDebug = Bool,
-                                  remoteHold = Bool, wasPaused = Bool }):
-                        { branch = Branch, toggled = Bool } =
+                                  remoteHold = Bool, wasPaused = Bool, cameraPressed = Bool }):
+                        { branch = Branch, toggled = Bool, cameraEntry = Bool } =
         let toggled = input#f8Pressed and input#canDebug and not input#remoteHold;
         let pausedNow = if (toggled) not input#wasPaused else input#wasPaused;
         let branch = if (pausedNow) Branch.Paused
                      else if (input#wasPaused) Branch.Resuming
                      else Branch.Running;
-        { branch = branch, toggled = toggled }
+        { branch = branch, toggled = toggled, cameraEntry = toggled and input#cameraPressed and not input#wasPaused }
 
     /// 毎フレーム: キーを読み Frame に埋め込む → 終了判定 → リモートコマンド → リロード →
     /// 1 フレームの中身（traceFrame。時計と系で World を進め、音の名前を導く。trace・台本・/step と同じ 1 本）→ 音を鳴らす →
@@ -304,12 +305,13 @@ pub mod App.Internal.Runner {
                   st: LoopState[w]): (App.Internal.DevTools.State, w) \ (ef + efTools + Platform.Services + Fs.FileRead + Fs.FileWrite + IO) =
         let decided = decideBranch({ f8Pressed = App.justPressed(GameEngine.Key.F8, frame),
                                      canDebug = st#flags#canDebug, remoteHold = App.Internal.DevTools.hookHoldsControl(hooks, st#tools),
-                                     wasPaused = st#anno#paused });
+                                     wasPaused = st#anno#paused,
+                                     cameraPressed = App.isDown(GameEngine.Key.LeftShift, frame) or App.isDown(GameEngine.Key.RightShift, frame) });
         // デバッグモードの出入りをウィンドウタイトルとカーソル形状で示す
         // （停止中は正確に囲うための十字カーソル）
         if (decided#toggled) applyToggleLook(decided#branch) else ();
         match decided#branch {
-            case Branch.Paused   => loop(app, hooks, pausedStep(app, hooks, frame, st))
+            case Branch.Paused   => loop(app, hooks, pausedStep(app, hooks, frame, decided#cameraEntry, st))
             case Branch.Resuming =>
                 let resumed = resumingStep(app, hooks, Platform.Window.getDisplay(), st);
                 Platform.Window.presentFrame();
@@ -326,8 +328,8 @@ pub mod App.Internal.Runner {
     }
 
     /// 止めた画面のフレーム: 注釈とスクラブを動かして凍結した絵を出し、チケットに記録の写しを入れた次の状態。
-    def pausedStep(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], frame: App.Frame, st: LoopState[w]): LoopState[w] \ (ef + efTools + Platform.Window + Platform.Input + Platform.Rendering + RenderTarget.Target + IO) =
-        let (nextAnno, ticket, painted) = App.Internal.Halt.pausedStep(app, App.Internal.DevTools.hookSaveAnnotation(hooks), st#warnOnce, st#design, Platform.Window.getDisplay(), st#world, st#history, frame,
+    def pausedStep(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], frame: App.Frame, cameraEntry: Bool, st: LoopState[w]): LoopState[w] \ (ef + efTools + Platform.Window + Platform.Input + Platform.Rendering + RenderTarget.Target + IO) =
+        let (nextAnno, ticket, painted) = App.Internal.Halt.pausedStep(app, App.Internal.DevTools.hookSaveAnnotation(hooks), st#warnOnce, st#design, Platform.Window.getDisplay(), st#world, st#history, frame, cameraEntry,
             { paused = true | st#anno },
             { tileCache = st#tileCache, glyphSeen = st#glyphSeen, budgetWarned = st#budgetWarned });
         Platform.Window.presentFrame();
