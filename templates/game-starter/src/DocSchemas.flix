@@ -5,8 +5,6 @@ mod DocSchemas {
 
     /// (Doc, schema) の組。
     pub def files(): List[DocSpec.FileCheck] = List#{
-        // 見本: SampleDoc の行（見本を消すとこの行も消し、make doc-schema で schema を書き直す）
-        DocSpec.file(SampleDoc.spec(), SampleDoc.rec(SampleDoc.defaults()), SampleDoc.path(), "assets/sample.schema.json"),
         DocSpec.file(ThemeDoc.spec(), ThemeDoc.rec(ThemeDoc.defaults()), ThemeDoc.path(), "assets/theme.schema.json")
     }
 

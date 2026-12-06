@@ -8,6 +8,20 @@
       "order": 2,
       "type": "color"
     },
+    "accentDark": {
+      "default": "#305f92",
+      "kind": "field",
+      "label": "差し色（暗い面）",
+      "order": 4,
+      "type": "color"
+    },
+    "accentLight": {
+      "default": "#bcdefa",
+      "kind": "field",
+      "label": "差し色（明るい面）",
+      "order": 3,
+      "type": "color"
+    },
     "bg": {
       "default": "#11111a",
       "kind": "field",
@@ -33,38 +47,6 @@
           "order": 3,
           "type": "float"
         },
-        "grain": {
-          "default": 0,
-          "label": "粒（面の内側に明暗の点）",
-          "max": 1,
-          "min": 0,
-          "order": 4,
-          "type": "float"
-        },
-        "grainScale": {
-          "default": 1,
-          "label": "粒の粗さ（大きいほど塊になる）",
-          "max": 4,
-          "min": 1,
-          "order": 5,
-          "type": "int"
-        },
-        "lightX": {
-          "default": -1,
-          "label": "光の向き・横（-1 左 / 0 なし / +1 右）",
-          "max": 1,
-          "min": -1,
-          "order": 6,
-          "type": "int"
-        },
-        "lightY": {
-          "default": -1,
-          "label": "光の向き・縦（-1 上 / 0 なし / +1 下）",
-          "max": 1,
-          "min": -1,
-          "order": 7,
-          "type": "int"
-        },
         "rim": {
           "default": 1,
           "label": "ふち光（光の側の縁を明るく）",
@@ -76,7 +58,7 @@
       },
       "kind": "record",
       "label": "ドット絵の仕上げ",
-      "order": 3
+      "order": 5
     }
   },
   "version": 1

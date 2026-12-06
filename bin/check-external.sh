@@ -37,7 +37,7 @@ default_games=(
 	"$engine/templates/sound-novel-starter"
 	"$engine/templates/tidepool-starter"
 )
-# WhyNot: game-starter を入れない — src に make new-game が埋める字（__WW__ など）が残っていて、写しても型検査に通らない。
+# WhyNot: game-starter を今は入れない — 2D 骨組みへ向け直す段（templates-out の行 26）で足す。
 
 if [ "${1:-}" = "--compare" ]; then
 	if [ $# -ne 3 ]; then echo "usage: $0 --compare <基準.tsv> <今.tsv>" >&2; exit 2; fi

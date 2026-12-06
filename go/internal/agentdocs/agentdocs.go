@@ -153,7 +153,7 @@ var (
 )
 
 // ProjectTopics は project.json の agentDocs.topics を返す。書いていなければ ok=false。
-// WhyNot: encoding/json で読まない — game-starter の project.json は __W__ のような産む前の字を持ち、JSON として読めない。
+// WhyNot: encoding/json で読まない — 古い版のテンプレートの project.json は __W__ のような産む前の字を持ち、JSON として読めない。
 func ProjectTopics(game string) (topics []string, ok bool) {
 	b, err := os.ReadFile(filepath.Join(game, "project.json"))
 	if err != nil {
@@ -214,7 +214,7 @@ func ProjectMode(game string) string {
 var versionLineRe = regexp.MustCompile(`(?m)^(\s*)"version"\s*:\s*[0-9]+\s*,\s*\n`)
 
 // WithTopics は project.json の字の agentDocs.topics を topics に替える（無ければ "version" の行の次に 1 行足す）。
-// WhyNot: JSON として読んで書き直さない — 産む前の字（__W__）を持ち、鍵の並びと // の注記を人が読む順で残したい。
+// WhyNot: JSON として読んで書き直さない — 古い版は産む前の字（__W__）を持ち、鍵の並びと // の注記を人が読む順で残したい。
 func WithTopics(projectJSON string, topics []string) (string, error) {
 	quoted := make([]string, len(topics))
 	for i, t := range topics {
@@ -417,7 +417,7 @@ func Detect(game, engine string) Detection {
 			return nil
 		}
 		name := e.Name()
-		if strings.HasPrefix(name, "__NAME__") || (top && residue.matches(p, name)) {
+		if strings.HasPrefix(name, "__NAME__") || strings.HasPrefix(name, starterName+".") || (top && residue.matches(p, name)) {
 			return nil
 		}
 		if novelJSONRe.MatchString(name) {
@@ -447,7 +447,10 @@ func Detect(game, engine string) Detection {
 	return d
 }
 
-// residueSet は engine の game-starter の assets/__NAME__.<残り> の中身（__NAME__ のまま）。
+// starterName は engine の game-starter が持つ既定の名前（古い版は __NAME__ の字）。make new-game が新しい名前へ置き換える。
+const starterName = "mygame"
+
+// residueSet は engine の game-starter の assets/<既定の名前>.<残り> の中身（既定の名前のまま）。
 type residueSet map[string][]byte
 
 // starterResidue は雛形の残りを見分ける表を作る。engine が空・読めなければ空（目印に数える側へ倒れる）。
@@ -463,6 +466,9 @@ func starterResidue(engine string) residueSet {
 	}
 	for _, e := range entries {
 		rest, ok := strings.CutPrefix(e.Name(), "__NAME__.")
+		if !ok {
+			rest, ok = strings.CutPrefix(e.Name(), starterName+".")
+		}
 		if !ok || e.IsDir() {
 			continue
 		}
@@ -473,7 +479,7 @@ func starterResidue(engine string) residueSet {
 	return set
 }
 
-// matches は assets/<名前>.<残り> が、__NAME__ を <名前> に戻した雛形と中身が同じか。
+// matches は assets/<名前>.<残り> が、既定の名前（古い版は __NAME__）を <名前> に戻した雛形と中身が同じか。
 func (r residueSet) matches(path, name string) bool {
 	for rest, tpl := range r {
 		stem, ok := strings.CutSuffix(name, "."+rest)
@@ -484,7 +490,8 @@ func (r residueSet) matches(path, name string) bool {
 		if err != nil {
 			return false
 		}
-		return bytes.Equal(b, bytes.ReplaceAll(tpl, []byte("__NAME__"), []byte(stem)))
+		want := bytes.ReplaceAll(bytes.ReplaceAll(tpl, []byte("__NAME__"), []byte(stem)), []byte(starterName), []byte(stem))
+		return bytes.Equal(b, want)
 	}
 	return false
 }

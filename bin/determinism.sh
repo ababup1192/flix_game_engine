@@ -16,7 +16,7 @@
 # 窓を開くので CI には載せない。リリースの全量のゲートで回す（先に make sync-engine-full）。
 #
 # 出力: build/determinism/<フォルダの名前>/record.flow（記録）・run.log（記録の起動）・replay-<名前>.log（再生）。
-# WhyNot: game-starter を既定に入れない — テンプレの src に make new-game が埋める字（__WW__ など）が残っていて、その場では組めない。
+# WhyNot: game-starter を今は既定に入れない — 入力の台本（testdata/determinism/）を足す段（templates-out の段 5）で入れる。
 # WhyNot: リポジトリの外のゲーム（night_apartment など）を既定に入れない — その場の lib は自分の版の engine。引数で渡せば流せる。
 set -euo pipefail
 

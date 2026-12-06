@@ -45,7 +45,7 @@ func TestDetectOnTemplates(t *testing.T) {
 		"hd2d-starter":           {"3d", "web"}, // ドット絵の板を png で持つので 2d-pixel は目印に当たらない（project.json で塞ぐ）
 		"rpg-starter":            {"2d-pixel", "web"},
 		"sound-novel-starter":    {"novel", "web"},
-		"tidepool-starter":       {"2d-smooth"},
+		"tidepool-starter":       {"2d-pixel", "2d-smooth"}, // 古い game-starter の sprite.json の写しを持つので、今の雛形との違いが 2d-pixel の目印に数えられる
 		"game-starter":           nil,
 	}
 	for name, w := range want {
@@ -85,11 +85,11 @@ func TestChooseFallsBackToAllWithoutDrawingMarks(t *testing.T) {
 func TestDetectSkipsStarterResidue(t *testing.T) {
 	root := engineRoot(t)
 	game := t.TempDir()
-	tpl, err := os.ReadFile(filepath.Join(root, "templates", "game-starter", "assets", "__NAME__.sprite.json"))
+	tpl, err := os.ReadFile(filepath.Join(root, "templates", "game-starter", "assets", "mygame.sprite.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	write(t, filepath.Join(game, "assets", "plateau.sprite.json"), strings.ReplaceAll(string(tpl), "__NAME__", "plateau"))
+	write(t, filepath.Join(game, "assets", "plateau.sprite.json"), strings.ReplaceAll(string(tpl), "mygame", "plateau"))
 	write(t, filepath.Join(game, "src", "City.flix"), "def f(): Unit = Scene3d.meshInstance()")
 	if got := topicsOf(Detect(game, root)); !reflect.DeepEqual(got, []string{"3d"}) {
 		t.Errorf("雛形の残りの sprite.json を数えた: %v", got)

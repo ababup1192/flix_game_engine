@@ -68,7 +68,7 @@ mod TestShaderExprRoundTrip {
 
     // ── テンプレの 4 本 ────────────────────────────────────
 
-    def background(): Json \ IO = templateDoc("game-starter/assets/__NAME__.shader.json")
+    def background(): Json \ IO = templateDoc("game-starter/assets/mygame.shader.json")
     def rock(): Json \ IO = templateDoc("tidepool-starter/assets/rock.shader.json")
     def water(): Json \ IO = templateDoc("tidepool-starter/assets/water.shader.json")
     def caustics(): Json \ IO = templateDoc("tidepool-starter/assets/caustics.shader.json")

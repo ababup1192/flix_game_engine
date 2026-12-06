@@ -157,7 +157,7 @@ type checker struct {
 
 type resource struct{ Pattern, Schema string }
 
-// placeholderRe はテンプレートの project.json の「"designWidth": __W__」のような穴。
+// placeholderRe は古い版のテンプレートの project.json の「"designWidth": __W__」のような穴。
 var placeholderRe = regexp.MustCompile(`:\s*__[A-Z0-9_]+__`)
 
 // resources はプロジェクトの project.json の editor.resources[]。読めなければ空 (探し方の 2 番目へ落ちる)。

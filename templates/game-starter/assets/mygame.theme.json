@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "title": "色",
+  "note": "絵の見え方。shade はドット絵の塗りの仕上げ（読み込み時に 1 回だけ掛かるので、何体出しても重くならない）。いじると何が変わるか: bg=画面の下地 / accent=主人公の色 / accentLight・accentDark=主人公の明るい面と暗い面 / shade.rim=光の側の縁を明るく / shade.contact=影の側の縁を暗く / shade.dither=明暗の境を市松に散らす。",
+  "bg": "#11111a",
+  "accent": "#63b0ff",
+  "accentLight": "#bcdefa",
+  "accentDark": "#305f92",
+  "shade": {
+    "rim": 1.0,
+    "contact": 1.0,
+    "dither": 0.5
+  }
+}

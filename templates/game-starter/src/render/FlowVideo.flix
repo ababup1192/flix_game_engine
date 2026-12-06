@@ -21,7 +21,7 @@ mod FlowVideo {
         let video = { outDir = out, fps = 30, soft = cfg, softFonts = _ -> atlas, extraFonts = Map.empty(), images = Nil,
                       scene = fonts -> h -> sceneOf(fonts, h), wanted = _ -> true, bakeSurfaces = false, encoders = Nil };
         let probes = E2e.table()#probes;
-        let table = { title = "__TITLE__", probes = probes |> List.map(row -> row#name), probeRows = probes | Tape.emptyTable() };
+        let table = { title = View.titleText(), probes = probes |> List.map(row -> row#name), probeRows = probes | Tape.emptyTable() };
         match VideoOut.writeTape(settings, video, Game.app(docs), table, Map.getWithDefault("FLOW", "", env)) {
             case Ok(None)      => println("rendered: ${out}"); 0
             case Ok(Some(why)) => println("FAIL ${why}"); 1

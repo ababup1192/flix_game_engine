@@ -6,6 +6,12 @@ mod TestStarts {
 
     def app(): App.App[Resources.With[Res.Res, World.World], {}] \ Fs.FileRead = Game.app(Controls.loadDocs())
 
+    /// title は表紙のまま（主人公は出ていない）。
+    @Test
+    def testTitleKeepsTheHeroOut(): Unit \ Assert + Fs.FileRead =
+        let started = App.startOrBug(app(), "title", Map.empty());
+        Assert.assertEq(expected = None, Resources.read((_, w) -> heroOf(w), started))
+
     /// at は主人公を x・y に置く。
     @Test
     def testAtPlacesTheHero(): Unit \ Assert + Fs.FileRead =

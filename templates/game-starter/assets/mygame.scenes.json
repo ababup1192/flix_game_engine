@@ -1,8 +1,14 @@
 {
   "version": 1,
   "title": "場面の説明",
-  "note": "描き出しの場面（make render SHOT=<name>・make render-all）の説明。name は SceneRender.shotNames() の名前とそろえる。ここを直すと Studio のギャラリーのカードの題と一言が変わる（絵そのものは変わらない）。",
+  "note": "描き出しの場面（make render SHOT=<name>・make render-all）の説明。name は Shots.names() の名前とそろえる。ここを直すと Studio のギャラリーのカードの題と一言が変わる（絵そのものは変わらない）。",
   "rows": [
+    {
+      "name": "title",
+      "title": "表紙",
+      "desc": "題と、Enter かタップで始める案内。",
+      "tags": []
+    },
     {
       "name": "main",
       "title": "ゲーム画面",

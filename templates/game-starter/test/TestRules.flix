@@ -1,17 +1,27 @@
 // ルールだけをテストする（方針どおり）。座標の写経や描画はテストしない。
-// 期待値はリテラルでなく Doc の既定値や絵から導く。主人公の規則のテストは test/sample/TestSampleRules。
+// 期待値はリテラルでなく Doc の既定値や絵から導く。主人公の規則のテストは test/TestHero。
 mod TestRules {
 
     use fge::{PxSpriteDoc, ShaderDoc, SortingLayer}
 
-    // 見本: d・res の sample・keys の 2 欄は見本の Doc（見本を消すと Res.Docs の欄と一緒に消す。test/sample/TestSampleRules も res を使う）
-    def d(): SampleDoc.Doc = SampleDoc.defaults()
-
     pub def res(): Res.Res =
-        Res.build({ sample = d(), keys = KeysDoc.defaults(), theme = ThemeDoc.defaults(),
+        Res.build({ keys = KeysDoc.defaults(), theme = ThemeDoc.defaults(),
                     sprites = PxSpriteDoc.empty(), shader = ShaderDoc.demoSurface() })
 
-    pub def w0(): World.World = World.initial()
+    /// 遊びの途中（表紙を抜けた所）。
+    pub def w0(): World.World = World.begin(World.initial())
+
+    @Test
+    def testGameStartsAtTheTitle(): Unit \ Assert =
+        Assert.assertEq(expected = (true, true), (World.isTitle(World.initial()), Option.isEmpty(World.heroAt(World.initial()))))
+
+    @Test
+    def testBeginLeavesTheTitleForPlay(): Unit \ Assert =
+        Assert.assertEq(expected = (false, false), (World.isTitle(w0()), Option.isEmpty(World.heroAt(w0()))))
+
+    @Test
+    def testTitleDoesNotMoveAnything(): Unit \ Assert =
+        Assert.assertEq(expected = true, Option.isEmpty(World.heroAt(World.step(res(), { x = 1.0, y = 1.0 }, 0.1, World.initial()))))
 
     @Test
     def testQuitAskedThenNoReturnsToPlay(): Unit \ Assert =

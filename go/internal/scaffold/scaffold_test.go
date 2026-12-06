@@ -51,6 +51,44 @@ func TestTitleIsReplacedAfterNameLikeThePerlLine(t *testing.T) {
 	}
 }
 
+func TestDefaultsAreReplacedWithNameThenTitle(t *testing.T) {
+	got := ApplyDefaults("mygame: My Game", "mygame2", "a mygame b")
+	if got != "mygame2: a mygame b" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestDimensionsRewriteOnlyTheNamedLines(t *testing.T) {
+	json := "{\"designWidth\": 480, \"x\": 480, \"windowWidth\": 960}"
+	if got := ApplyDimensions("project.json", json, 240, 320); got != "{\"designWidth\": 240, \"x\": 480, \"windowWidth\": 480}" {
+		t.Errorf("got %q", got)
+	}
+	flix := "pub def designWidth(): Int32 = 480\npub def designHeight(): Int32 = 300\ndef k(): Int32 = 480\n"
+	if got := ApplyDimensions("src/World.flix", flix, 240, 320); got != "pub def designWidth(): Int32 = 240\npub def designHeight(): Int32 = 320\ndef k(): Int32 = 480\n" {
+		t.Errorf("got %q", got)
+	}
+	if got := ApplyDimensions("src/Other.flix", flix, 240, 320); got != flix {
+		t.Errorf("他のファイルを書き換えた: %q", got)
+	}
+}
+
+// テンプレートが持つ大きさの行を、書き換えの規則が全部見つけること（行の形を変えて規則が空振りするのを止める）。
+func TestDimensionsHitEveryLineOfTheRealStarter(t *testing.T) {
+	for rel, want := range map[string]int{"project.json": 4, "project.schema.json": 4, "src/World.flix": 2} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "..", "templates", "game-starter", filepath.FromSlash(rel)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		hits := 0
+		for _, r := range dimRules[rel] {
+			hits += len(r.re.FindAllString(string(b), -1))
+		}
+		if hits != want {
+			t.Errorf("%s: 大きさの行 %d 本, want %d", rel, hits, want)
+		}
+	}
+}
+
 func TestStyleNoteTakesTheBlankLineAfterTheHeading(t *testing.T) {
 	in := "x\n## この画面の画風\n\n<!-- 注文 -->\n"
 	want := "x\n## この画面の画風\n\n（テンプレ rpg-starter の画風の仮置き。**最初に決めて、ここに** 自分の画風を書き直す — 決め方は画風の聞き取りスキル）\n<!-- 注文 -->\n"
