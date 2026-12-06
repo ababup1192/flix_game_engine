@@ -10,10 +10,11 @@ mod Res {
         keys = KeysDoc.Doc,
         look = LookDoc.Doc,
         walk = WalkDoc.Doc,
-        places = PlacesDoc.Doc
+        places = PlacesDoc.Doc,
+        hero = List[Hero.Part]
     }
 
-    /// 描く元の束。level・hero・post は毎コマ組み直さない（広場の多角形と主人公の部品は 1 度だけ・後がけは look を読み直した時だけ）。
+    /// 描く元の束。level・hero・post は毎コマ組み直さない（広場の多角形と主人公の部品は 1 度だけ読む・後がけは look を読み直した時だけ）。
     pub type alias Res = {
         game = GameDoc.Doc,
         keys = KeysDoc.Doc,
@@ -28,7 +29,7 @@ mod Res {
     /// Doc の束から描く元を組む。
     pub def build(docs: Docs): Res =
         { game = docs#game, keys = docs#keys, look = docs#look, walk = docs#walk, places = docs#places,
-          level = Level.build(), hero = Hero.parts(), post = LookDoc.postOf(docs#look) }
+          level = Level.build(), hero = docs#hero, post = LookDoc.postOf(docs#look) }
 
     pub def walkOf(res: Res): WalkDoc.Rec = WalkDoc.rec(res#walk)
 

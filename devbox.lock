@@ -39,6 +39,44 @@
         }
       }
     },
+    "blockbench@5.2.2": {
+      "last_modified": "2026-12-01T11:01:33Z",
+      "resolved": "github:NixOS/nixpkgs/0239e8531fa85b5e6c75eb4bac462c20a9aae230#blockbench",
+      "source": "devbox-search",
+      "version": "5.2.2",
+      "systems": {
+        "aarch64-darwin": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/nl84y3i47p01jlb380wckrjyd5fszppq-blockbench-5.2.2",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/nl84y3i47p01jlb380wckrjyd5fszppq-blockbench-5.2.2"
+        },
+        "aarch64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/rzr6378pwqqkxmxbpnyjl907xcrd3gpi-blockbench-5.2.2",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/rzr6378pwqqkxmxbpnyjl907xcrd3gpi-blockbench-5.2.2"
+        },
+        "x86_64-linux": {
+          "outputs": [
+            {
+              "name": "out",
+              "path": "/nix/store/1i89v705y2fxpky40nh4kp65r9r28l55-blockbench-5.2.2",
+              "default": true
+            }
+          ],
+          "store_path": "/nix/store/1i89v705y2fxpky40nh4kp65r9r28l55-blockbench-5.2.2"
+        }
+      }
+    },
     "ffmpeg@latest": {
       "last_modified": "2026-07-23T13:11:22Z",
       "resolved": "github:NixOS/nixpkgs/6d12004108e0e4a5cfa4bd83b14477f040b15773#ffmpeg",

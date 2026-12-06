@@ -2,7 +2,7 @@
 // FLOW_VIEW は見ない: このゲームの画面は 1 つだけで、phone を渡されても同じ絵を撮る。
 // WhyNot: 後がけ（PostStack）の Pass を通さない — VideoOut.writeTape は Pass の計画を受ける口を持たない。撮る絵は View.frame と View.hud の合流で、色の掛け目・ブルームは載らない。
 mod FlowVideo {
-    use fge::{App, Color, FontAtlas, HeadlessFont, HeadlessRender, Render, Resources, Tape, VideoOut}
+    use fge::{App, Color, FontAtlas, HeadlessFont, HeadlessLoad, HeadlessRender, Render, Resources, Tape, VideoOut}
 
     pub def play(): Unit \ IO = App.Headless.exitWith(playJob(App.Headless.requestFromProcess()))
 
@@ -14,7 +14,7 @@ mod FlowVideo {
         let env = App.Headless.envOf(req);
         // WhyNot: 設定を字の用意より後に作らない — GPU で塗る回は AWT より先に GL へ繋ぐ必要がある（VideoOut.settingsOf）。
         let settings = VideoOut.settingsOf(env);
-        let docs = run { Controls.loadDocs() } with Fs.FileRead.runWithIO;
+        let docs = run { HeadlessLoad.handle(Controls.loadDocs) } with Fs.FileRead.runWithIO;
         let atlas = HeadlessFont.buildUiAtlas(SceneRender.ttf(), SceneRender.ttf());
         let out = Map.getWithDefault("FLOW_OUT", "debug/video/tape", env);
         let cfg = { design = SceneRender.design(), scale = SceneRender.scale(), background = Color.rgb(0.0, 0.0, 0.0), fontTtf = SceneRender.ttf(), fontAtlas = atlas,

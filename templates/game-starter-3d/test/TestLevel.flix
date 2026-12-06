@@ -1,12 +1,12 @@
 // 広場の形・当たり・カメラのテスト。場所の Doc の点が見える床の上にあること、壁の前でカメラが寄ることを確かめる。
 mod TestLevel {
-    use fge::{CollisionShape3d, Vec3}
+    use fge::{CollisionShape3d, HeadlessLoad, Vec3}
 
-    def docs(): Res.Docs \ Fs.FileRead = Controls.loadDocs()
+    def docs(): Res.Docs \ IO = run { HeadlessLoad.handle(Controls.loadDocs) } with Fs.FileRead.runWithIO
 
     /// 場所の Doc の点に立って 1 コマ進めると、足が床に着き、高さが点の高さのまま（点が空中や床の中だと変わる）。
     @Test
-    def testEveryPlaceStandsOnTheFloor(): Unit \ Assert + Fs.FileRead =
+    def testEveryPlaceStandsOnTheFloor(): Unit \ Assert + Fs.FileRead + IO =
         let res = Res.build(docs());
         let settled = PlacesDoc.placesOf(res#places) |> Map.toList |> List.map(row -> {
             let (name, spot) = row;

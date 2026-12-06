@@ -7,7 +7,8 @@
     "ffmpeg@latest",
     "go@1.26",
     "libwebp@latest",
-    "blender@5.2.3"
+    "blender@5.2.3",
+    "blockbench@5.2.2"
   ],
   "shell": {
     "init_hook": [

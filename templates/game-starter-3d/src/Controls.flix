@@ -3,7 +3,7 @@
 // 保存即反映（watchFile）・F1 一括リロードの読み直しもここに置く。
 mod Controls {
 
-    use fge::{App, DocTable, GameEngine, Resources, SortingLayer, Vec2}
+    use fge::{App, DocTable, GameEngine, LoadProgress, Resources, SortingLayer, Vec2}
 
     /// 毎フレームのシステム。表紙では Enter かクリックで遊びへ進む（クリックはマウスも取り込む）。
     /// 取り込み中の Esc は放すだけ・放している間の Esc は終了の確認を出す。確認の窓が出ている間は Enter で終わる・Esc で戻る。
@@ -47,9 +47,9 @@ mod Controls {
     // ── Doc の読み込み・読み直し（watchFile / F1） ──
 
     /// 起動時と描き出しが同じ形で読む Doc の束。
-    pub def loadDocs(): Res.Docs \ Fs.FileRead =
+    pub def loadDocs(): Res.Docs \ Fs.FileRead + IO + LoadProgress =
         { game = GameDoc.loadOr(GameDoc.path()), keys = KeysDoc.loadOr(KeysDoc.path()), look = LookDoc.loadOr(LookDoc.path()),
-          walk = WalkDoc.loadOr(WalkDoc.path()), places = PlacesDoc.load(PlacesDoc.path()) }
+          walk = WalkDoc.loadOr(WalkDoc.path()), places = PlacesDoc.load(PlacesDoc.path()), hero = Hero.loadOrBug() }
 
     /// Doc の一覧表(DocTable)。watchFile・F1 の一括リロード・Studio へ名乗る「表示中」の 3 つは、どれもこの 1 枚から導出する。
     /// docId は project.json の editor.resources[] の id と同じ物。
