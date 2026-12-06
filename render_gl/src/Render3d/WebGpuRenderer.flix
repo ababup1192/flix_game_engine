@@ -299,7 +299,7 @@ pub mod Render3d.WebGpuRenderer {
                    defaultTextureBudget(), Some(Render3d.Internal.SimulationHooks.webGpu(gpu)))
 
     def emptyPreloaded(): Preloaded =
-        { builtKey = None, meshes = Set.empty(), textures = Set.empty(), rebuilds = Nil, pairs = Vector.empty(), settled = Set.empty() }
+        { builtKey = None, meshes = Set.empty(), textures = Set.empty(), rebuilds = Nil, pairs = Vector.empty(), settled = Set.empty(), kept = Vector.empty() }
 
     /// 変種 v の場面の group 0 の形の番号（足す binding の bit の和。0 = 既定。ビルボード・空も同じ場面の pass ではこの layout で作る）。
     pub def layoutCodeOf(v: ShaderVariant): Int32 =
@@ -411,9 +411,9 @@ pub mod Render3d.WebGpuRenderer {
 
     /// 先に上げた物の控え（GL の Render3d.PreloadState の WebGPU の分。材質の program は捨てないので控えない）。builtKey = 最後に上げた宣言の key・
     /// meshes = 上げた形の鍵（Mesh3d.contentHash）・textures = 上げた絵の置き場の鍵・rebuilds = 組み直した世代（Render3d.Preload.noteRebuild）。
-    /// pairs = 先に作る集まりと場面の組・settled = 作り終えた組の番号（その組の形を meshes に足した物）。
+    /// pairs = 先に作る集まりと場面の組・settled = 作り終えた組の番号（その組の形を meshes に足した物）・kept = 作り終えた組の控え・形・絵の lastUsed。
     type alias Preloaded = { builtKey = Option[DrawCmd.StaticKey], meshes = Set[String], textures = Set[TextureSlot], rebuilds = List[Int64],
-                             pairs = Vector[(Scene3d.StaticGroup, Scene3d.Scene3dCmd)], settled = Set[Int32] }
+                             pairs = Vector[(Scene3d.StaticGroup, Scene3d.Scene3dCmd)], settled = Set[Int32], kept = Vector[Array[Int64, Static]] }
 
     /// 宣言 cmd の形と絵と材質の program と pipeline を上げ、宣言の集まりをこのコマの予算まで先に作って進み具合を返す（中身は Preloader.preload）。
     pub def preload(r: Renderer, host: Host, cmd: Scene3d.PreloadCmd): Scene3d.PreloadProgress \ IO = Preloader.preload(r, host, cmd)

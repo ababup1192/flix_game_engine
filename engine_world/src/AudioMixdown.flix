@@ -23,7 +23,7 @@ pub mod AudioMixdown {
     import java.nio.file.Paths
 
     /// 1 コマぶんの音の宣言。
-    pub type alias MixFrame = { plays = List[String], sustained = List[App.Sustain], mixer = AudioMixer.Mixer }
+    pub type alias MixFrame = { plays = List[String], sustained = List[{ name = String, volume = Float64, pitch = Float64 }], mixer = AudioMixer.Mixer }
 
     /// コマの並びを sampleRate の波形へ書き出す。sounds に無い名前は鳴らない（実機と同じ）。
     pub def mixdown(sampleRate: Int32, fps: Float64, sounds: Map[String, Vector[Float64]],

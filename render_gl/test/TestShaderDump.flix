@@ -59,12 +59,11 @@ mod TestShaderDump {
             |> List.flatMap(k -> { materialOcclusion = true | k } :: { materialOcclusion = true, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, vertexTint = false, variant = { ambientOcclusion = true | k#variant } | k } :: Nil)
 
     /// 材質の frag は描き手と同じ道（部品の所が空いた字に部品を入れる・Render3d.ShaderLibrary.withMaterialPart）で作る。
-    def materialFragments(): List[(String, String)] =
+    def materialFragments(): List[(String, String)] \ IO =
         let d = Render3d.ProgramKey.defaultShaderVariant();
         let kinds = surfaceKinds(d) ::: (allVariants() |> List.filter(v -> variantLabel(v) != variantLabel(d)) |> List.flatMap(representativeKinds)) ::: materialOcclusionKinds(d);
-        materials() |> List.flatMap(nm -> {
-            let (name, spec) = nm;
-            kinds |> List.flatMap(k -> {
+        materials() |> List.flatMap(nm -> kinds |> List.map(k -> (nm, k))) |> RenderGlTestCorpus.parMap(nmk -> {
+                let ((name, spec), k) = nmk;
                 let glsl = ShaderGen.compile3d(spec, glowOf(), metalOf(k), k#materialOcclusion);
                 let wgsl = ShaderGen.Wgsl.compile3d(spec, glowOf(), metalOf(k), k#materialOcclusion, 1);
                 let glslTemplate = Render3dGlsl.materialFragmentTemplate(k, not List.isEmpty(glsl#texReads));
@@ -73,8 +72,7 @@ mod TestShaderDump {
                  Render3d.ShaderLibrary.withMaterialPart(glslTemplate, Render3d.ShaderLibrary.glslPartText(glsl), glsl#cutoutAlpha)) ::
                 ("wgsl/frag-material-${name}-${kindLabel(k)}.wgsl",
                  Render3d.ShaderLibrary.withMaterialPart(wgslTemplate, Render3d.ShaderLibrary.wgslPartText(wgsl), wgsl#cutoutAlpha)) :: Nil
-            })
-        })
+        }) |> List.flatten
 
     def materialVertices(): List[(String, String)] =
         flags() |> List.flatMap(skinned -> flags() |> List.flatMap(uv -> flags() |> List.flatMap(lightmap -> flags() |> List.flatMap(psx -> {
@@ -86,8 +84,8 @@ mod TestShaderDump {
              else ("glsl/vertex-material-${label}t.vert", Render3dGlsl.materialVertexSourceTinted({ skinned = false, uv = uv, lightmap = false }, psx, false, true)) :: Nil)
         }))))
 
-    def perVariant(): List[(String, String)] =
-        allVariants() |> List.flatMap(v -> {
+    def perVariant(): List[(String, String)] \ IO =
+        allVariants() |> RenderGlTestCorpus.parMap(v -> {
             let l = variantLabel(v);
             ("glsl/light-${l}.glsl", Render3dGlsl.lightSourceFor(v)) ::
             ("wgsl/light-${l}.wgsl", Render3dWgsl.lightSourceFor(v)) ::
@@ -103,7 +101,7 @@ mod TestShaderDump {
             ("wgsl/metallic-${l}.wgsl", Render3dWgsl.metallicRoughnessSourceFor(v)) ::
             ("glsl/lightmap-light-${l}.glsl", Render3dGlsl.lightmapLightSourceFor(v)) ::
             ("wgsl/variant-decl-${l}.wgsl", Render3dWgsl.variantDeclarations(v)) :: Nil
-        })
+        }) |> List.flatten
 
     def litVertices(): List[(String, String)] =
         flags() |> List.flatMap(skinned -> flags() |> List.map(psx ->
@@ -135,7 +133,7 @@ mod TestShaderDump {
         ("wgsl/shadow.wgsl", Render3dWgsl.shadowSource()) :: Nil
 
     /// 全部の版の (ファイルの名前, 字)。
-    def allSources(): List[(String, String)] =
+    def allSources(): List[(String, String)] \ IO =
         singles() ::: perVariant() ::: litVertices() ::: materialVertices() ::: materialFragments()
 
     /// allSources を JVM の中で 1 回だけ組んだ物と、その組んだ時間（ms）。

@@ -181,6 +181,11 @@ mod Render3d.TextureTable3d {
         Ref.put(Nil, table#dropped);
         dropped
 
+    /// 番号 handles の絵の lastUsed の入れ物（表を一巡する）。
+    pub def lastUsedCellsOf(table: Table, handles: Set[Int32]): Vector[Array[Int64, Static]] \ IO =
+        if (Set.isEmpty(handles)) Vector.empty()
+        else Ref.get(table#entries) |> Map.valuesOf |> List.filter(e -> Set.memberOf(e#handle, handles)) |> List.map(e -> e#lastUsed) |> List.toVector
+
     /// 番号 handles の絵を今のコマ gen で使った物にする（表を一巡する。名前を引き直さずに持ち越した行の絵を使った物にする）。
     pub def touchHandles(table: Table, gen: Int64, handles: Set[Int32]): Unit \ IO =
         if (Set.isEmpty(handles)) ()

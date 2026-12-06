@@ -57,6 +57,10 @@
 - スクリーン px の塗り潰しコマンド列に変換する。`screenPos` は描画原点
   `pub def toRenderCmds(screenPos: Vec2.Vec2, scaleVec: Vec2.Vec2, arc: Arc): List[GameEngine.PolygonRenderCmd]`
 
+## AtomicFile — `engine/src/platform/AtomicFile.flix`
+- `path` へ書く。`fill` は渡された一時ファイルへ中身を全部書く関数。
+  `pub def write(path: String, fill: File -> Unit \ IO): Unit \ IO`
+
 ## AudioStreamPlayer — `engine/src/render2d/AudioStreamPlayer.flix`
 - デフォルト値で AudioStreamPlayer を生成する
   `pub def make(stream: String): AudioStreamPlayer`
@@ -738,6 +742,28 @@
 - FGE_HASH_COLLIDE=1 なら h の下位 4 bit、それ以外は h のまま。
   `pub def maskHash(h: Int64): Int64`
 
+## Hit — `engine/src/scene3d/Hit.flix`
+- 当たりの形 1 個。dx/dy は持ち主の位置からのずれ（px）で、錨（中心か足元か）は絵に従う。
+  `pub enum HitShape { case CircleH({ dx = Float64, dy = Float64, r = Float64 }) case BoxH({ dx = Float64, dy = Float64, w = Float64, h = Float64 }) }`
+- 当たり判定に置く物 1 個。tag は当たったとき返してほしい値（敵そのもの等）。
+  `pub type alias Body[a] = { tag = a, pos = Vec2.Vec2, shapes = List[HitShape] }`
+- 1対1の判定。posA に置いた shapesA と posB に置いた shapesB がどこかで重なるか。
+  `pub def overlaps(posA: Vec2.Vec2, shapesA: List[HitShape], posB: Vec2.Vec2, shapesB: List[HitShape]): Bool`
+- pos に置いた shapes に最初に触れている body の tag（無ければ None）。
+  `pub def firstHit(pos: Vec2.Vec2, shapes: List[HitShape], bodies: List[Body[a]]): Option[a]`
+- pos に置いた shapes に触れている全 body の tag。
+  `pub def hits(pos: Vec2.Vec2, shapes: List[HitShape], bodies: List[Body[a]]): List[a]`
+- pos に置いた shapes がどれかに触れているか。
+  `pub def anyHit(pos: Vec2.Vec2, shapes: List[HitShape], bodies: List[Body[a]]): Bool`
+- 宣言した寸法を Physics2D 系の Store に流すための変換。オフセットは呼び側が位置に足す。
+  `pub def toCollisionShape(shape: HitShape): (Vec2.Vec2, CollisionShape2D)`
+- 円×円: 中心間の距離が半径の和より短ければ当たり（ちょうど接するのは外）。
+  `pub def circleCircle(ca: Vec2.Vec2, ra: Float64, cb: Vec2.Vec2, rb: Float64): Bool`
+- 箱×箱: 軸ごとに中心間のずれが半分幅の和より小さければ当たり（AABB）。
+  `pub def boxBox(ca: Vec2.Vec2, wa: Float64, ha: Float64, cb: Vec2.Vec2, wb: Float64, hb: Float64): Bool`
+- 点×箱: 点が中心 c・幅 w・高さ h の箱の中か（縁の上は外 — boxBox の点版）。
+  `pub def pointBox(p: Vec2.Vec2, c: Vec2.Vec2, w: Float64, h: Float64): Bool`
+
 ## IdentityCache — `engine/src/core/IdentityCache.flix`
 - 参照の鍵 → 答えの 2 世代の控え（fresh で作り、lookup・put・advance だけで触る）。
   `pub type alias IdentityCache = IdentityCacheData`
@@ -1041,10 +1067,12 @@
 ## Mip — `engine/src/scene3d/Mip.flix`
 - 段を作る時の、4 つのテクセルの色の平均の仕方。SrgbCurve = 8bit の値を sRGB の曲線の値と見て、線形の量へ戻して平均し、
   `pub enum Average with Eq, ToString { case SrgbCurve case Raw }`
+- テクスチャ 1 枚ぶんの画素（ARGB・正立・行優先）。Tex ノードが CPU 側で標本する素材。
+  `pub type alias TexData = { width = Int32, height = Int32, pixels = Vector[Int32] }`
 - 絵 tex の段の列（段 0 = tex・1 × 1 まで）。次の段の辺は floor(n / 2)（1 未満にはしない）で、
-  `pub def build(average: Average, tex: ShaderEval.TexData): List[ShaderEval.TexData]`
+  `pub def build(average: Average, tex: TexData): List[TexData]`
 - tex の長い辺が maxSide 以下になるまで、Raw の段と同じ縮め方で半分にした絵（もう収まっていれば tex のまま）。
-  `pub def shrinkTo(maxSide: Int32, tex: ShaderEval.TexData): ShaderEval.TexData`
+  `pub def shrinkTo(maxSide: Int32, tex: TexData): TexData`
 - half の絵（width × height・halves = 1 画素 r, g, b, α の half の bit・行優先）の段の列 (幅, 高さ, half の bit)（段 0 = 元の絵・1 × 1 まで）。
   `pub def buildRgba16Float(width: Int32, height: Int32, halves: Vector[Int16]): List[(Int32, Int32, Vector[Int16])]`
 - 絵を読む座標の、画面の右隣と下隣の画素との差（uv の単位）。
@@ -1381,6 +1409,12 @@
   `pub def tonemapCurve(op: Tonemap, whitePoint: Float64, x: Field): Field`
 - source の Pass を FXAA 3.11（PC の簡単な版）でならした面。斜めの 4 点（NW・NE・SW・SE）と真ん中の明るさから縁の向きを出し、
   `pub def fxaaSpec(source: String): ShaderDoc.Spec`
+
+## ProcessEnv — `engine/src/platform/ProcessEnv.flix`
+- 今のプロセスの環境変数を丸ごと表にする。
+  `pub def snapshot(): Map[String, String] \ IO`
+- 0 ならそのまま戻り、それ以外はその終了コードでプロセスを終える。
+  `pub def exitWith(code: Int32): Unit \ IO`
 
 ## ProjectLoader — `engine/src/core/ProjectLoader.flix`
 - project.json から組み立てた、engine 起動に渡すための設定。
@@ -2109,6 +2143,318 @@
 - 場面の描き先 width × height の画素に対する mask の大きさ（1 画素以上）。
   `pub def maskSizeOf(ao: AmbientOcclusion, width: Int32, height: Int32): (Int32, Int32)`
 
+## ShaderAst — `engine/src/shader/ShaderAst.flix`
+- 値の型（printer が宣言の型の字を選ぶ）。Texture2d は色の絵・DepthTexture2d は奥行きの絵（GLSL はどちらも sampler2D）・
+  `pub enum Ty with Eq, ToString { case F32, I32, U32, Bool, Vec2, Vec3, Vec4, IVec2, IVec4, Mat3, Mat4, Texture2d, DepthTexture2d, DepthTexture2dMs, DepthTexture2dArray, Sampler, Void }`
+- 式の型のマーカー（Expr[t] の t）。値は持たない。
+  `pub enum Float { case Float }`
+- `pub enum Int { case Int }`
+- `pub enum UInt { case UInt }`
+- `pub enum Boolean { case Boolean }`
+- `pub enum Vec2 { case Vec2 }`
+- `pub enum Vec3 { case Vec3 }`
+- `pub enum Vec4 { case Vec4 }`
+- `pub enum IVec2 { case IVec2 }`
+- `pub enum Mat3 { case Mat3 }`
+- `pub enum Mat4 { case Mat4 }`
+- `pub enum Tex { case Tex }`
+- `pub enum DepthTex { case DepthTex }`
+- `pub enum DepthTexMs { case DepthTexMs }`
+- 出す言語。
+  `pub enum Lang with Eq { case Glsl, Wgsl }`
+- 二項の演算。
+  `pub enum BinOp with Eq { case Add, Sub, Mul, Div, Mod, Lt, Le, Gt, Ge, EqOp, Ne, And, Or, BitAnd, Shl }`
+- 組み込みの関数（名前は言語ごとに printer が選ぶ）。
+  `pub enum BuiltinFn with Eq { case Floor, Abs, Normalize, Asin, Sign, Fwidth, Length, Dot, Distance, Cross, Atan2, Max, Min, Determinant, Clamp, Mix case TextureSize case TargetDepthTexel case TargetTexel case TargetDepthTexelMs case TargetColorTexel case Fract, Sqrt, Pow, Cos, Sin }`
+- uniform の読み方の字（base に swizzle を付けて読む。swizzle は空でよい）。
+  `pub type alias Access = { base = String, swizzle = String }`
+- uniform の読み: name = 名前（鍵）・ty = 型・言語ごとの読む字（None はその言語では宣言しない欄）・
+  `pub type alias UniformRef = { name = String, ty = Ty, glsl = Option[Access], wgsl = Option[Access], glslType = String, length = Option[Int32] }`
+- 文の置き方: Inline = 1 行（GLSL は波かっこを付けない）・Block = 波かっこのブロック。
+  `pub enum Layout with Eq { case Inline, Block }`
+- print する時に初めて作る字（光の式の木の生成のように重い字）と、その字が読む定義（deps）と uniform。
+  `pub type alias GeneratedText = { text = String, deps = List[Definition], uniforms = List[UniformRef] }`
+- 言語ごとの本文の字（extern 関数）。Text = この字を置く・Outside = 周りの字が定義する（置かない）・Missing = この言語には無い（print すると止める）。
+  `pub enum Body { case Text(String) case Generated(String, Lazy[GeneratedText]) case Outside case Missing }`
+- `pub def eq(a1: Body, b1: Body): Bool`
+- 生成した字 text の GeneratedText。deps = candidates のうち名前が字に名前として出てくる物・uniforms = uniforms のうち GLSL の名前が字に出てくる物。
+  `pub def generatedText(text: String, candidates: List[Definition], uniforms: List[UniformRef]): GeneratedText`
+- extern 関数: 本文は言語ごとの字。deps = 本文が読む定義（先に並べる。Generated の本文が読む物は本文が持つ）・
+  `pub type alias ExternDef = { name = String, ret = Ty, params = List[Ty], glsl = Body, wgsl = Body, deps = List[Def], derivative = Bool }`
+- 決まった値の配列（GLSL は大域の const・WGSL は使う関数の頭の var）。
+  `pub type alias ConstArrayDef = { name = String, elem = Ty, values = List[String] }`
+- `pub type alias Expr[t] = ExprData[t]`
+- 文（外から case を作らせない）。
+  `pub type alias Statement = Stmt`
+- 定義（外から case を作らせない）。
+  `pub type alias Definition = Def`
+- 式の型。
+  `pub def tyOf(e: Expr[t]): Ty`
+- 定義の名前。
+  `pub def nameOf(d: Definition): String`
+- 型のマーカー t の値の型（引数・局所の変数を作る時に、マーカーの値 Float.Float・Vec3.Vec3 などを渡す）。
+  `pub type alias TyWitness[t] = t`
+- `pub def tyOfMarker(x: t): Ty } instance Marker[Float] { pub def tyOfMarker(_x: Float): Ty`
+- float のリテラル（字のまま出す。1e-12 などの綴りを保つため字で受ける）。小数点か指数の無い字は止める（WGSL が i32 と読む）。
+  `pub def f(text: String): Expr[Float]`
+- 整数のリテラル。
+  `pub def i(x1: Int32): Expr[Int]`
+- 真偽のリテラル。
+  `pub def bool(b1: Bool): Expr[Boolean]`
+- 名前の読み（引数・局所の変数）。
+  `pub def ref(w1: TyWitness[t], name: String): Expr[t] with Marker[t]`
+- uniform の読み。u#ty はマーカー t と同じ型にする。
+  `pub def uniform(w1: TyWitness[t], u: UniformRef): Expr[t] with Marker[t]`
+- 描き先の左上を 0 とする画素の位置。targetRect = 描き先の矩形 (左下の x, y, 幅, 高さ) の uniform（GLSL の gl_FragCoord は描き先の左下が原点なので、この矩形で直す。WGSL では読まない）。
+  `pub def pixelFromTopLeft(targetRect: UniformRef): Expr[IVec2]`
+- 描き先の画素の真ん中の NDC（−1..1・y は上へ）。targetRect = 描き先の矩形 (左下の x, y, 幅, 高さ) の uniform（GLSL の gl_FragCoord は描き先の左下が原点なので、この矩形で直す。WGSL では読まない）・width と height = 描き先の大きさ（画素）。
+  `pub def pixelNdc(targetRect: UniformRef, width: Expr[Float], height: Expr[Float]): Expr[Vec2]`
+- 描き先いっぱいを覆う三角形の頂点の clip の位置（vertex の入口で使う）。
+  `pub def fullscreenPosition(): Expr[Vec4]`
+- 四角の角（0〜1・y は下向き）。
+  `pub def quadCorner(): Expr[Vec2]`
+- frag が表の面か（入口の本文の中だけで読む。GLSL は gl_FrontFacing・WGSL は入口の @builtin(front_facing)）。
+  `pub def frontFacing(): Expr[Boolean]`
+- 言語ごとに字の違う式（材質の部品が作った字・言語ごとに引数の違う絵の読み）。字が 1 つの名前・欄の読み・呼び出しでなければ printer が括弧で包む。
+  `pub def rawExpr(w1: TyWitness[t], glsl: String, wgsl: String, deps: List[Definition], derivative: Bool): Expr[t] with Marker[t]`
+- 言語 lang だけの字の式（片方の言語の字しか持たない部品。GL の描き手は GLSL の材質の部品だけを持つ）。ほかの言語で print すると止める。
+  `pub def rawExprIn(w1: TyWitness[t], lang: Lang, text: String, deps: List[Definition], derivative: Bool): Expr[t] with Marker[t]`
+- 言語ごとに名前か引数の並びの違う関数の呼び出し（GLSL は glslName(glslArgs)・WGSL は wgslName(wgslArgs)）。deps と derivative は rawExpr と同じ。
+  `pub def callIn(w1: TyWitness[t], glslName: String, glslArgs: List[Arg], wgslName: String, wgslArgs: List[Arg], deps: List[Definition], derivative: Bool): Expr[t] with Marker[t]`
+- WGSL の sampler の名前 name の引数（callIn の WGSL の引数）。
+  `pub def samplerArg(name: String): Arg`
+- 同じ型どうしの四則。
+  `pub def add(a1: Expr[t], b1: Expr[t]): Expr[t] with Numeric[t]`
+- `pub def sub(a1: Expr[t], b1: Expr[t]): Expr[t] with Numeric[t]`
+- `pub def mul(a1: Expr[t], b1: Expr[t]): Expr[t] with Numeric[t]`
+- `pub def div(a1: Expr[t], b1: Expr[t]): Expr[t] with Numeric[t]`
+- float のベクトルと f32 の四則（a1 の型のまま）。
+  `pub def addS(a1: Expr[t], s: Expr[Float]): Expr[t] with FloatLike[t]`
+- `pub def mulS(a1: Expr[t], s: Expr[Float]): Expr[t] with FloatLike[t]`
+- `pub def divS(a1: Expr[t], s: Expr[Float]): Expr[t] with FloatLike[t]`
+- 行列 × ベクトル・行列 × 行列。
+  `pub def mulMV(m: Expr[Mat4], v: Expr[Vec4]): Expr[Vec4]`
+- `pub def mulMM(a1: Expr[Mat4], b1: Expr[Mat4]): Expr[Mat4]`
+- ビットの積。
+  `pub def bitAnd(a1: Expr[Int], b1: Expr[Int]): Expr[Int]`
+- スカラーの比べ。
+  `pub def lt(a1: Expr[t], b1: Expr[t]): Expr[Boolean] with Scalar[t]`
+- `pub def le(a1: Expr[t], b1: Expr[t]): Expr[Boolean] with Scalar[t]`
+- `pub def gt(a1: Expr[t], b1: Expr[t]): Expr[Boolean] with Scalar[t]`
+- `pub def ge(a1: Expr[t], b1: Expr[t]): Expr[Boolean] with Scalar[t]`
+- `pub def eq(a1: Expr[t], b1: Expr[t]): Expr[Boolean] with Scalar[t]`
+- `pub def ne(a1: Expr[t], b1: Expr[t]): Expr[Boolean] with Scalar[t]`
+- 論理の積・和。
+  `pub def and_(a1: Expr[Boolean], b1: Expr[Boolean]): Expr[Boolean]`
+- `pub def or_(a1: Expr[Boolean], b1: Expr[Boolean]): Expr[Boolean]`
+- 符号を返す。
+  `pub def neg(a1: Expr[t]): Expr[t] with Numeric[t]`
+- 意味の無い括弧（今の字の括弧を保つ）。
+  `pub def paren(a1: Expr[t]): Expr[t]`
+- cond ? a1 : b1。a1 と b1 は両方を計算してよい式だけ（WGSL の select は両側を計算する。危ない側は If の文で書く）。
+  `pub def ternary(cond: Expr[Boolean], a1: Expr[t], b1: Expr[t]): Expr[t]`
+- 決まった値の配列 array の index 番目（配列の要素は f32）。
+  `pub def at(array: Definition, index: Expr[Int]): Expr[Float]`
+- 大域の変数 d の値（配列でない物）。
+  `pub def readGlobal(w1: TyWitness[t], d: Definition): Expr[t] with Marker[t]`
+- 大域の配列の変数 d の index 番目。
+  `pub def readGlobalAt(w1: TyWitness[t], d: Definition, index: Expr[Int]): Expr[t] with Marker[t]`
+- `pub def x(v: Expr[t]): Expr[Swizzle.Elem[t]] with Swizzle[t]`
+- `pub def y(v: Expr[t]): Expr[Swizzle.Elem[t]] with Swizzle[t]`
+- `pub def z(v: Expr[t]): Expr[Float] with Has3[t]`
+- `pub def w(v: Expr[Vec4]): Expr[Float]`
+- `pub def r(v: Expr[t]): Expr[Float] with FloatVector[t]`
+- `pub def g(v: Expr[t]): Expr[Float] with FloatVector[t]`
+- `pub def b(v: Expr[t]): Expr[Float] with Has3[t]`
+- `pub def a(v: Expr[Vec4]): Expr[Float]`
+- `pub def xy(v: Expr[t]): Expr[Vec2] with Has3[t]`
+- `pub def xz(v: Expr[t]): Expr[Vec2] with Has3[t]`
+- `pub def zw(v: Expr[Vec4]): Expr[Vec2]`
+- `pub def xyz(v: Expr[Vec4]): Expr[Vec3]`
+- `pub def rgb(v: Expr[Vec4]): Expr[Vec3]`
+- `pub def vec2Of(x1: Expr[Float], y1: Expr[Float]): Expr[Vec2]`
+- `pub def vec3Of(x1: Expr[Float], y1: Expr[Float], z1: Expr[Float]): Expr[Vec3]`
+- `pub def vec3Splat(x1: Expr[Float]): Expr[Vec3]`
+- `pub def vec4Of(x1: Expr[Float], y1: Expr[Float], z1: Expr[Float], w1: Expr[Float]): Expr[Vec4]`
+- `pub def vec3FromVec2(v: Expr[Vec2], z1: Expr[Float]): Expr[Vec3]`
+- `pub def vec4FromVec3(v: Expr[Vec3], w1: Expr[Float]): Expr[Vec4]`
+- `pub def ivec2Of(x1: Expr[Int], y1: Expr[Int]): Expr[IVec2]`
+- `pub def ivec2Splat(x1: Expr[Int]): Expr[IVec2]`
+- `pub def ivec2FromVec2(v: Expr[Vec2]): Expr[IVec2]`
+- `pub def vec2FromIVec2(v: Expr[IVec2]): Expr[Vec2]`
+- `pub def toFloat(x1: Expr[Int]): Expr[Float]`
+- `pub def toInt(x1: Expr[Float]): Expr[Int]`
+- `pub def floor(a1: Expr[t]): Expr[t] with FloatLike[t]`
+- `pub def abs(a1: Expr[t]): Expr[t] with FloatLike[t]`
+- `pub def normalize(a1: Expr[t]): Expr[t] with FloatVector[t]`
+- `pub def asin(a1: Expr[Float]): Expr[Float]`
+- `pub def fwidth(a1: Expr[t]): Expr[t] with FloatLike[t]`
+- `pub def length(a1: Expr[t]): Expr[Float] with FloatVector[t]`
+- `pub def dot(a1: Expr[t], b1: Expr[t]): Expr[Float] with FloatVector[t]`
+- `pub def distance(a1: Expr[t], b1: Expr[t]): Expr[Float] with FloatVector[t]`
+- `pub def cross(a1: Expr[Vec3], b1: Expr[Vec3]): Expr[Vec3]`
+- `pub def atan2(y1: Expr[Float], x1: Expr[Float]): Expr[Float]`
+- `pub def max(a1: Expr[t], b1: Expr[t]): Expr[t] with FloatLike[t]`
+- 2 つの小さい方。
+  `pub def minOf(a1: Expr[t], b1: Expr[t]): Expr[t] with FloatLike[t]`
+- clamp(a1, lo, hi)（同じ型）。
+  `pub def clamp(a1: Expr[t], lo: Expr[t], hi: Expr[t]): Expr[t] with FloatLike[t]`
+- clamp(float のベクトル, f32, f32)（WGSL の printer が f32 をベクトルに広げる）。
+  `pub def clampS(a1: Expr[t], lo: Expr[Float], hi: Expr[Float]): Expr[t] with FloatLike[t]`
+- clamp(ivec2, ivec2, ivec2)。
+  `pub def clampI(a1: Expr[IVec2], lo: Expr[IVec2], hi: Expr[IVec2]): Expr[IVec2]`
+- 奥行きの絵 map の mip レベル 0 の大きさ（画素）。
+  `pub def textureSize(map: Expr[DepthTex]): Expr[IVec2]`
+- 色の絵 map の mip レベル 0 の大きさ（画素）。
+  `pub def textureSizeOf(map: Expr[Tex]): Expr[IVec2]`
+- GPU が描いた色の描き先 map の画素 texel（GL の行の数え方）の赤。
+  `pub def targetTexel(map: Expr[Tex], texel: Expr[IVec2]): Expr[Float]`
+- 小数の部分（x − floor(x)）。
+  `pub def fract(a1: Expr[Float]): Expr[Float]`
+- 平方根。
+  `pub def sqrt(a1: Expr[Float]): Expr[Float]`
+- a1 の a2 乗（a1 は 0 以上）。
+  `pub def pow(a1: Expr[Float], a2: Expr[Float]): Expr[Float]`
+- cos（ラジアン）。
+  `pub def cos(a1: Expr[Float]): Expr[Float]`
+- sin（ラジアン）。
+  `pub def sin(a1: Expr[Float]): Expr[Float]`
+- 整数のベクトル v の各成分に整数 s を掛ける。
+  `pub def mulIS(v: Expr[IVec2], s: Expr[Int]): Expr[IVec2]`
+- GPU が描いた奥行きの描き先 map の画素 texel の奥行き（行は GL の数え方。WGSL で描いた地図は行 0 が上なので、WGSL の字は読む直前に行を返す）。
+  `pub def targetDepthTexel(map: Expr[DepthTex], texel: Expr[IVec2]): Expr[Float]`
+- 標本つきの奥行きの描き先 map の標本 0 の、画素 texel の奥行き（行は GL の数え方）。
+  `pub def targetDepthTexelMs(map: Expr[DepthTexMs], texel: Expr[IVec2]): Expr[Float]`
+- 色の描き先 map（RGBA16Float など）の画素 texel の色（行は GL の数え方）。
+  `pub def targetColorTexel(map: Expr[Tex], texel: Expr[IVec2]): Expr[Vec4]`
+- mix(a1, b1, f32)。
+  `pub def mixS(a1: Expr[t], b1: Expr[t], s: Expr[Float]): Expr[t] with FloatLike[t]`
+- 変えない局所の値（GLSL は型つきの宣言・WGSL は let）。返り値の式でその名前を読む。
+  `pub def let_(name: String, e: Expr[t]): (Statement, Expr[t])`
+- 後で書き替える局所の変数（WGSL は var）。
+  `pub def var_(name: String, e: Expr[t]): (Statement, Expr[t])`
+- 代入（target は var_ の変数か大域の変数。違えば組む時に止める）。
+  `pub def assign(target: Expr[t], e: Expr[t]): Statement`
+- 1 足す（x++）。
+  `pub def incr(target: Expr[Int]): Statement`
+- 1 行の if（GLSL は波かっこなし。emitAndReturn のように 1 行に収まらない文はブロックに置く）。
+  `pub def ifInline(cond: Expr[Boolean], s: Statement): Statement`
+- ブロックの if。
+  `pub def ifBlock(cond: Expr[Boolean], body: List[Statement]): Statement`
+- ブロックの if と else。
+  `pub def ifElse(cond: Expr[Boolean], body: List[Statement], otherwise: List[Statement]): Statement`
+- for (int name = start; cond; name++)。body は数え上げの変数を受けて文を返す。layout は 1 行かブロックか。
+  `pub def for_(name: String, start: Expr[Int], cond: Expr[Int] -> Expr[Boolean], layout: Layout, body: Expr[Int] -> List[Statement]): Statement`
+- 値を返す。
+  `pub def ret(e: Expr[t]): Statement`
+- 画素を捨てる。
+  `pub def discard_(): Statement`
+- frag の色を出す（GLSL は fragColor への代入・WGSL は return）。入口の本文の最後の文にだけ置ける（if・for の中には置けない）。
+  `pub def emit(e: Expr[Vec4]): Statement`
+- frag の色を出して抜ける（GLSL は fragColor への代入と return・WGSL は return）。入口の本文の中だけに置ける。
+  `pub def emitAndReturn(e: Expr[Vec4]): Statement`
+- 言語ごとに頭の字の違う 1 行の文（頭の字 + 式 + ;。GLSL の大域の変数への代入と WGSL の局所の値のように、置き場だけが言語で違う所）。
+  `pub def headed(glslHead: String, wgslHead: String, e: Expr[t]): Statement`
+- 言語ごとに字の違う文（字下げと改行は printer が付ける。複数の行は改行で区切る。空の字はその言語では何も置かない）。
+  `pub def rawStatement(glsl: String, wgsl: String): Statement`
+- varying の補間: Smooth = 遠近で補正・Flat = 1 つの頂点の値・Affine = 画面の上でまっすぐ（PS1 風の uv）。
+  `pub enum Interp with Eq { case Smooth, Flat, Affine }`
+- varying 1 つ（location は WGSL の @location。GLSL は名前でつなぐ）。
+  `pub type alias Varying = { name = String, ty = Ty, location = Int32, interp = Interp }`
+- frag の入口: inputName = WGSL の入口の引数の struct の名前・declarations = 本文から辿れない定義（材質の部品・WGSL の binding の宣言）・
+  `pub type alias FragmentEntry = { inputName = String, declarations = List[Definition], inputs = List[Varying], body = List[Statement], writesColor = Bool }`
+- 頂点の属性 1 つ。glslLocation = GLSL の `layout (location = n) in`・wgslLocation = WGSL の入口の struct の @location（None はその言語では属性で受けない。
+  `pub type alias Attribute = { name = String, ty = Ty, glslLocation = Option[Int32], wgslLocation = Option[Int32] }`
+- vertex の入口: inputName・outputName = WGSL の入口の引数と返り値の struct の名前・declarations = 本文から辿れない定義（WGSL の binding の宣言）・
+  `pub type alias VertexEntry = { inputName = String, outputName = String, declarations = List[Definition], attributes = List[Attribute], outputs = List[Varying], body = List[Statement] }`
+- varying v の読み（frag の入口の本文の中だけ。GLSL は名前・Affine は w で割り戻す・WGSL は入口の引数の欄）。
+  `pub def varying(w1: TyWitness[t], v: Varying): Expr[t] with Marker[t]`
+- varying v を同じ名前の局所の値に置く文（言語ごとの字の部品が varying を名前で読む所。GLSL は in の名前のまま読めるので何も置かない・WGSL は入口の引数の欄を写す）。
+  `pub def varyingAsLocal(v: Varying): Statement`
+- 頂点の属性 a の読み（vertex の入口の本文の中だけ。GLSL は名前・WGSL は入口の引数の欄）。
+  `pub def attribute(w1: TyWitness[t], a: Attribute): Expr[t] with Marker[t]`
+- varying v に値 e を書く文（vertex の入口の本文の中だけ）。
+  `pub def output(v: Varying, e: Expr[t]): Statement`
+- clip の位置 e（GL の clip: z は −w..w）を出す文（vertex の入口の本文のif・for の外に 1 回だけ）。WGSL は sg_clipFromGl で z を 0..w へ移す。
+  `pub def clipOut(e: Expr[Vec4]): Statement`
+- 言語 lang でだけ置く文の並び（入口の本文の中だけ。ほかの言語では何も置かない）。
+  `pub def onlyIn(lang: Lang, body: List[Statement]): Statement`
+- GLSL の四角の角の属性 aCorner の location（GL の描き手の四角の buffer）。
+  `pub def quadCornerLocation(): Int32`
+- vertex v と frag f の組の誤り（f が受ける varying が v の表に同じ型・location・補間で無い・どちらかの表で location が重なる）。
+  `pub def linkErrors(v: VertexEntry, f: FragmentEntry): List[String]`
+- 関数の引数（名前と型）。返り値の式で本文から読む。
+  `pub def param(w1: TyWitness[t], name: String): ((String, Ty), Expr[t]) with Marker[t]`
+- 関数の定義。ret = 返り値の型（Void なら値を返さない）。
+  `pub def function(name: String, ret: Ty, params: List[(String, Ty)], body: List[Statement]): Definition`
+- extern 関数の定義。
+  `pub def externFunction(x1: ExternDef): Definition`
+- 決まった値の配列の定義。
+  `pub def constArray(c: ConstArrayDef): Definition`
+- 大域の変数の定義（name・型・配列の長さ・初めの値・片方の言語だけに置くならその言語）。
+  `pub def privateVar(name: String, w1: TyWitness[t], length: Option[Int32], init: Option[Expr[t]], lang: Option[Lang]): Definition with Marker[t]`
+- `pub type alias Arg = ArgData`
+- 引数 1 つ。
+  `pub def arg(e: Expr[t]): Arg`
+- 関数 d を args で呼ぶ。w1 = 返り値の型のマーカー（d の返り値の型と同じにする）。引数の型が d の引数と違えば止める。
+  `pub def call(w1: TyWitness[t], d: Definition, args: List[Arg]): Expr[t] with Marker[t]`
+- 返り値の無い関数 d を呼ぶ文。
+  `pub def callStmt(d: Definition, args: List[Arg]): Statement`
+- frag の画素の位置（WGSL の入口が @builtin(position) を写す。GLSL は gl_FragCoord を直に読むので置かない）。
+  `pub def fragCoord(): Definition`
+- vertex の頂点の番号（WGSL の入口が @builtin(vertex_index) を写す。GLSL は gl_VertexID を直に読む）。
+  `pub def vertexIndex(): Definition`
+- roots と、それが言語 lang で辿って使う定義を、使う前に 1 回ずつ並べた列（roots の順を保つ）。
+  `pub def collect(lang: Lang, roots: List[Definition]): Result[String, List[Definition]]`
+- collect の Err で止める版。
+  `pub def collectOrBug(lang: Lang, roots: List[Definition]): List[Definition]`
+- 定義 d の、組む時の検査の誤りの文（関数でなければ空）。print は誤りがあれば止める。
+  `pub def errorsOf(d: Definition): List[String]`
+
+## ShaderAst.Entry — `engine/src/shader/ShaderAst/Entry.flix`
+- frag の入口 e の定義と本文（entryOrBug）。
+  `pub def fragmentOrBug(lang: Lang, e: FragmentEntry): (List[Definition], List[Statement])`
+- vertex の入口 e の定義と本文（entryOrBug。WGSL は sg_clipFromGl を足す）。
+  `pub def vertexOrBug(lang: Lang, e: VertexEntry): (List[Definition], List[Statement])`
+- 入口が辿る定義 defs が画素の位置（r3d_fragCoord）を読むか。
+  `pub def readsFragCoord(defs: List[Definition]): Bool`
+- 入口が辿る定義 defs が頂点の番号（r3d_vertexIndex）を読むか。
+  `pub def readsVertexIndex(defs: List[Definition]): Bool`
+- 入口の本文 body か、それが辿る関数 defs が四角の角（quadCorner）を読むか。
+  `pub def readsQuadCorner(defs: List[Definition], body: List[Statement]): Bool`
+- 入口の本文が表裏（frontFacing）を読むか（入口が辿る関数の中では使えないので本文だけを見る）。
+  `pub def readsFrontFacing(body: List[Statement]): Bool`
+
+## ShaderAst.Glsl — `engine/src/shader/ShaderAst/Glsl.flix`
+- 型の字。
+  `pub def tyName(t: Ty): String`
+- 式の字。
+  `pub def expression(e: Expr[t]): String`
+- 定義 1 つの字（辿った定義は含めない）。
+  `pub def definition(d: Definition): String`
+- roots と、それが辿って使う定義を、使う前に 1 回ずつ並べた字（読む uniform の宣言の行が先。組む時の検査を通す）。
+  `pub def print(roots: List[Definition]): String`
+- uniform refs の宣言の行（並べた順。GLSL の名前の重なりは 1 行に）。
+  `pub def uniformDeclarations(refs: List[ShaderAst.UniformRef]): String`
+- frag の入口の字（#version・in の宣言・fragColor・uniform の宣言・辿った定義・main）。
+  `pub def fragment(e: ShaderAst.FragmentEntry): String`
+- vertex の入口の字（#version・属性・out の宣言・uniform の宣言・辿った定義・main）。四角の角を読む本文は aCorner の属性を先に置く。
+  `pub def vertex(e: ShaderAst.VertexEntry): String`
+
+## ShaderAst.Wgsl — `engine/src/shader/ShaderAst/Wgsl.flix`
+- 型の字。
+  `pub def tyName(t: Ty): String`
+- 式の字。
+  `pub def expression(e: Expr[t]): String`
+- 定義 1 つの字（辿った定義は含めない）。
+  `pub def definition(d: Definition): String`
+- roots と、それが辿って使う定義を、使う前に 1 回ずつ並べた字（組む時の検査を通す）。
+  `pub def print(roots: List[Definition]): String`
+- frag の入口の字（辿った定義・入口の引数の struct・fs_main）。画素の位置を読む本文は入口の頭で r3d_fragCoord へ写す。
+  `pub def fragment(e: ShaderAst.FragmentEntry): String`
+- vertex の入口の字（辿った定義・入口の引数と返り値の struct・vs_main）。頂点の番号を読む本文は入口の頭で r3d_vertexIndex へ写す。
+  `pub def vertex(e: ShaderAst.VertexEntry): String`
+
 ## ShaderDoc — `engine/src/shader/ShaderDoc.flix`
 - 位置 (u,v) のどちらの軸を読むか。
   `pub enum Axis with Eq, ToString { case U case V }`
@@ -2205,7 +2551,7 @@
 
 ## ShaderEval — `engine/src/shader/ShaderEval.flix`
 - テクスチャ 1 枚ぶんの画素（ARGB・正立・行優先）。Tex ノードが CPU 側で標本する素材。
-  `pub type alias TexData = { width = Int32, height = Int32, pixels = Vector[Int32] }`
+  `pub type alias TexData = Mip.TexData`
 - Rgba16Float の Pass の画素（wgpu の TextureFormat::Rgba16Float の絵を CPU で持つ形）。
   `pub type alias HdrTexture = HdrTextureData`
 - x を half（16bit の浮動小数）の精度に丸めた値（GPU の Rgba16Float の描き先が書く値。65504 を超えると無限大）。
@@ -2460,6 +2806,14 @@
 - Float64 のビットを流す（NaN は 1 つのビットに、-0.0 は 0.0 にまとめて流す）。
   `pub def mixFloat64(x: Float64, h: StateHash): StateHash`
 - `pub def toInt64(h: StateHash): Int64`
+
+## Suggest — `engine/src/core/Suggest.flix`
+- a と b の編集距離（大文字小文字は区別しない）。隣り合う 2 字の入れ替え（tpa → tap）も 1 と数える。
+  `pub def distance(a: String, b: String): Int32`
+- known のうち name に近い名前（距離 2 以内（3 字以下の名前は 1 以内）か、2 字以上の頭が同じ物）を近い順に 3 つまで。
+  `pub def near(name: String, known: List[String]): List[String]`
+- 知らせの後ろに付ける 1 句: 近い名前があれば「（もしかして: a / b）」、無ければ使える名前を 12 個まで。
+  `pub def hint(name: String, known: List[String]): String`
 
 ## Text — `engine/src/render2d/Text.flix`
 - テキストとフォントアトラスから Text を生成する。

@@ -14,6 +14,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/forbid"
 	"github.com/ababup1192/flix_game_engine/go/internal/hoist"
 	"github.com/ababup1192/flix_game_engine/go/internal/jargon"
+	"github.com/ababup1192/flix_game_engine/go/internal/layers"
 	"github.com/ababup1192/flix_game_engine/go/internal/makefiledup"
 	"github.com/ababup1192/flix_game_engine/go/internal/maxlines"
 	"github.com/ababup1192/flix_game_engine/go/internal/notesrotate"
@@ -82,6 +83,11 @@ func cmdPrecommit(out, errOut *strings.Builder, rest []string, _ bool) int {
 		"max-lines":     lintOf(maxlines.Run, abs),
 		"verb-names":    lintOf(verbnames.Run, abs),
 		"state-shape":   lintOf(stateshape.Run, abs),
+		// 索引を読む検査は、索引が古い・無い時はコミットでは飛ばす（push 前の make lint ONLY=layers で通す）。
+		"layers": func(o, e *strings.Builder, _ []string) int {
+			code, err := layers.Run(o, e, abs, []string{"check", "--if-fresh"})
+			return orAbort(e, code, err)
+		},
 		"f32": func(o, e *strings.Builder, args []string) int {
 			code, err := f32.Run(o, e, abs, args, f32.Options{})
 			return orAbort(e, code, err)

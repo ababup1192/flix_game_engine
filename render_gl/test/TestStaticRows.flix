@@ -963,19 +963,6 @@ mod Render3d.TestStaticRows {
         let progress = Render3d.Preload.preload(recordingGl(freshRecorded()), freshState(), 1i64, noRegistered, Scene3d.preloadCmd("k", () -> Nil));
         Assert.assertEq(expected = (true, true), (Scene3d.isPreloaded(progress), Scene3d.isPreloaded((Scene3dRenderer.none()#preload)(1i64, noRegistered, Scene3d.preloadCmd("k", () -> Nil)))))
 
-    /// GL の描き手は、作り終えた宣言の集まりの形を、描かないコマでも今のコマで使った物にする（置き場の上限で古い物として捨てない）。
-    @Test
-    def testGlPreloadTouchesGroupMeshesEveryFrame(): Unit \ {Assert, IO} =
-        let gl = recordingGl(freshRecorded());
-        let state = freshState();
-        let cmd = { groups = () -> boxes("f1") :: Nil, scenes = () -> sceneOf(Nil) :: Nil | Scene3d.preloadCmd("k", () -> Nil) };
-        List.range(1, 40) |> List.forEach(gen -> {
-            discard Render3d.Preload.preload(gl, state, Int32.toInt64(gen), noRegistered, cmd);
-            Render3d.endFrame(gl, state, Int32.toInt64(gen))
-        });
-        let lastUsed = Render3d.MeshTable.createdOf(state#meshes) |> Map.valuesOf |> List.map(e -> { let (_, _, used) = e; used }) |> List.toSet;
-        Assert.assertEq(expected = Set#{39i64}, lastUsed)
-
     /// GL のコマの終わりは、形の置き場が捨てた番号を行に持つ集まりだけを外し、ほかの集まりは残す。
     @Test
     def testGlEndFrameDropsOnlyGroupsReadingDroppedMeshes(): Unit \ {Assert, IO} =
@@ -989,4 +976,103 @@ mod Render3d.TestStaticRows {
         let handle = firstMesh |> Option.map(m -> Render3d.MeshTable.numberOf(state#meshes, 1i64, m)) |> Option.getWithDefault(-1);
         Render3d.GlStatic.endFrame(gl, state#statics, 1i64, Set#{handle});
         Assert.assertEq(expected = 1, Render3d.GlStatic.sizeOf(state#statics))
+
+    // ── 作り終えた集まりは毎コマ prepare されない（Render3d.Preload.stepGroups）──
+
+    def twoPairs(): Vector[(Scene3d.StaticGroup, Scene3d.Scene3dCmd)] = Vector#{(boxes("a"), sceneOf(Nil)), (boxes("b"), sceneOf(Nil))}
+
+    /// prepare が呼ばれた回数を数え、常に作り終えたと答える（入れ物は返さない）。
+    def countingPrepare(calls: Ref[Int32, Static]): (Scene3d.StaticGroup, Scene3d.Scene3dCmd) -> Option[Vector[Array[Int64, Static]]] \ IO =
+        (_, _) -> { Ref.put(Ref.get(calls) + 1, calls); Some(Vector.empty()) }
+
+    /// 更新の周期に当たらないコマ（gen 1）で、作り終えた組は prepare されない。
+    @Test
+    def testSettledGroupsAreNotPreparedBetweenRefreshes(): Unit \ {Assert, IO} =
+        let calls = Ref.fresh(Static, 0);
+        discard Render3d.Preload.stepGroups(twoPairs(), Set#{0, 1}, Vector.empty(), 1i64, countingPrepare(calls));
+        Assert.assertEq(expected = 0, Ref.get(calls))
+
+    /// 作り終えた組を prepare しなくても、進み具合は全部済み（2 / 2）のまま。
+    @Test
+    def testSettledGroupsStillCountAsDone(): Unit \ {Assert, IO} =
+        let (progress, _, _, _) = Render3d.Preload.stepGroups(twoPairs(), Set#{0, 1}, Vector.empty(), 1i64, countingPrepare(Ref.fresh(Static, 0)));
+        Assert.assertEq(expected = (2, 2), (progress#done, progress#total))
+
+    /// まだ作り終えていない組は、周期に当たらないコマでも prepare される。
+    @Test
+    def testUnsettledGroupsArePreparedEveryFrame(): Unit \ {Assert, IO} =
+        let calls = Ref.fresh(Static, 0);
+        discard Render3d.Preload.stepGroups(twoPairs(), Set#{0}, Vector.empty(), 1i64, countingPrepare(calls));
+        Assert.assertEq(expected = 1, Ref.get(calls))
+
+    /// 更新の周期に当たるコマ（gen 64）は、作り終えた組も prepare し直す。
+    @Test
+    def testSettledGroupsAreRefreshedOnTheInterval(): Unit \ {Assert, IO} =
+        let calls = Ref.fresh(Static, 0);
+        discard Render3d.Preload.stepGroups(twoPairs(), Set#{0, 1}, Vector.empty(), 64i64, countingPrepare(calls));
+        Assert.assertEq(expected = 2, Ref.get(calls))
+
+    /// 更新のコマで捨てられていた組（prepare が None）は、作り終えた組の番号から外れ、次のコマから prepare される。
+    @Test
+    def testEvictedGroupLeavesSettledOnRefresh(): Unit \ {Assert, IO} =
+        let (_, settled, _, _) = Render3d.Preload.stepGroups(twoPairs(), Set#{0, 1}, Vector.empty(), 64i64, (_, _) -> None);
+        Assert.assertEq(expected = Set.empty(), settled)
+
+    /// 作り終えた組の lastUsed の入れ物は、prepare せずに毎コマ今の世代になる。
+    @Test
+    def testKeptCellsAreTouchedEveryFrame(): Unit \ {Assert, IO} =
+        let cell = Array#{0i64} @ Static;
+        discard Render3d.Preload.stepGroups(twoPairs(), Set#{0, 1}, Vector#{cell}, 5i64, countingPrepare(Ref.fresh(Static, 0)));
+        Assert.assertEq(expected = 5i64, Array.get(0, cell))
+
+    /// GL の描き手は、作り終えた宣言の集まりの形を、描かないコマでも今のコマで使った物にする（置き場の上限で捨てない）。
+    @Test
+    def testGlPreloadKeepsSettledGroupMeshesUsedEveryFrame(): Unit \ {Assert, IO} =
+        let gl = recordingGl(freshRecorded());
+        let state = freshState();
+        let cmd = { groups = () -> boxes("f1") :: Nil, scenes = () -> sceneOf(Nil) :: Nil | Scene3d.preloadCmd("k", () -> Nil) };
+        List.range(1, 40) |> List.forEach(gen -> {
+            discard Render3d.Preload.preload(gl, state, Int32.toInt64(gen), noRegistered, cmd);
+            Render3d.endFrame(gl, state, Int32.toInt64(gen))
+        });
+        let lastUsed = Render3d.MeshTable.createdOf(state#meshes) |> Map.valuesOf |> List.map(e -> { let (_, _, used) = e; used }) |> List.toSet;
+        Assert.assertEq(expected = Set#{39i64}, lastUsed)
+
+    /// 宣言の key が替わって集まりが宣言から外れると、その形はもう今のコマで使った物にならず、捨てられる側になる。
+    @Test
+    def testGlGroupsLeavingTheDeclarationAreNoLongerKept(): Unit \ {Assert, IO} =
+        let gl = recordingGl(freshRecorded());
+        let state = freshState();
+        let withGroup = { groups = () -> boxes("f1") :: Nil, scenes = () -> sceneOf(Nil) :: Nil | Scene3d.preloadCmd("k1", () -> Nil) };
+        let without = { groups = () -> Nil, scenes = () -> sceneOf(Nil) :: Nil | Scene3d.preloadCmd("k2", () -> Nil) };
+        List.range(1, 11) |> List.forEach(gen -> {
+            discard Render3d.Preload.preload(gl, state, Int32.toInt64(gen), noRegistered, withGroup);
+            Render3d.endFrame(gl, state, Int32.toInt64(gen))
+        });
+        List.range(11, 21) |> List.forEach(gen -> {
+            discard Render3d.Preload.preload(gl, state, Int32.toInt64(gen), noRegistered, without);
+            Render3d.endFrame(gl, state, Int32.toInt64(gen))
+        });
+        let lastUsed = Render3d.MeshTable.createdOf(state#meshes) |> Map.valuesOf |> List.map(e -> { let (_, _, used) = e; used }) |> List.toSet;
+        Assert.assertEq(expected = Set#{10i64}, lastUsed)
+
+    /// 更新の周期の 1 つ手前のコマ（gen 63）では、作り終えた組を prepare し直さない。
+    @Test
+    def testSettledGroupsAreNotRefreshedJustBeforeTheInterval(): Unit \ {Assert, IO} =
+        let calls = Ref.fresh(Static, 0);
+        discard Render3d.Preload.stepGroups(twoPairs(), Set#{0, 1}, Vector.empty(), 63i64, countingPrepare(calls));
+        Assert.assertEq(expected = 0, Ref.get(calls))
+
+    /// 持ち越しを手放す idle（128 コマ）を超えて回しても、作り終えた集まりの形は今のコマで使った物のまま。
+    @Test
+    def testGlSettledGroupMeshesSurviveTheIdleSweep(): Unit \ {Assert, IO} =
+        let gl = recordingGl(freshRecorded());
+        let state = freshState();
+        let cmd = { groups = () -> boxes("f1") :: Nil, scenes = () -> sceneOf(Nil) :: Nil | Scene3d.preloadCmd("k", () -> Nil) };
+        List.range(1, 301) |> List.forEach(gen -> {
+            discard Render3d.Preload.preload(gl, state, Int32.toInt64(gen), noRegistered, cmd);
+            Render3d.endFrame(gl, state, Int32.toInt64(gen))
+        });
+        let lastUsed = Render3d.MeshTable.createdOf(state#meshes) |> Map.valuesOf |> List.map(e -> { let (_, _, used) = e; used }) |> List.toSet;
+        Assert.assertEq(expected = Set#{300i64}, lastUsed)
 }

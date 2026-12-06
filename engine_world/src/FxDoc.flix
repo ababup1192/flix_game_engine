@@ -123,7 +123,7 @@ pub mod FxDoc {
         parseWith(Map.empty(), json)
 
     /// パレット付きの parse。emitter の color に "@名前" と書くと palette から解決する
-    /// （ui.json の色方言と同一 — UiDoc.colorOf に一本化）。テーマ切替は「palette を
+    /// （ui.json の色方言と同一 — DocJson.colorOf に一本化）。テーマ切替は「palette を
     /// 差し替えて parse し直す」だけ（Spec は pure data なので作り直しが安い）。
     pub def parseWith(palette: Map[String, Color], json: Json): Result[JsonError, Spec] =
         match json {
@@ -287,7 +287,7 @@ pub mod FxDoc {
                 DocJson.atNode(path, Err(DocJson.jsonError(Root, Set#{"blend must be normal|add|multiply (got: ${unknown})"})))
         }
 
-    /// "color": [<色>, ...]（1 色以上）。色表記は ui.json と同一（UiDoc.colorOf に一本化）。
+    /// "color": [<色>, ...]（1 色以上）。色表記は ui.json と同一（DocJson.colorOf に一本化）。
     /// palette に有る名前は "@名前" で参照できる（テーマの色キー — parseWith 経由のみ）。
     def parseColors(palette: Map[String, Color], path: String, m: Map[String, Json]): Result[JsonError, List[Color]] =
         match Map.get("color", m) {
@@ -296,7 +296,7 @@ pub mod FxDoc {
                     DocJson.atNode(path, Err(DocJson.jsonError(Root, Set#{"color must have at least 1 entry"})))
                 else
                     DocJson.atNode(path,
-                        Result.traverse(c -> UiDoc.colorOf(palette, "color", c), Vector.toList(arr)))
+                        Result.traverse(c -> DocJson.colorOf(palette, "color", c), Vector.toList(arr)))
             case Some(_) => DocJson.atNode(path, Err(DocJson.jsonError(Root, Set#{"color must be an array of colors"})))
             case None    => DocJson.atNode(path, Err(DocJson.jsonError(Root, Set#{"'color' is required"})))
         }

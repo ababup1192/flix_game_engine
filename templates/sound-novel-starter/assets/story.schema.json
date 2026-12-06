@@ -20,10 +20,6 @@
       "type": "string",
       "description": "タイトル画面の題"
     },
-    "subtitle": {
-      "type": "string",
-      "description": "タイトル画面の題の下の 1 行"
-    },
     "titlePhoto": {
       "type": "string",
       "description": "タイトル画面の写真（novel.backdrops.json の photos の鍵）"

@@ -379,7 +379,7 @@ mod FlowVideo {
             case World.Scene.Title(_) =>
                 let count = List.length(WorldMenu.titleItems());
                 let top = Layout.titleHeadingY(fit);
-                thing("title_logo", "題字", rectOf(Layout.width(fit) * 0.2, top, Layout.width(fit) * 0.6, Layout.titleSubtitleY(fit) + 22.0 - top)) ::
+                thing("title_logo", "題字", rectOf(Layout.width(fit) * 0.2, top, Layout.width(fit) * 0.6, Layout.titleHeadingBottomY(fit) + 22.0 - top)) ::
                 thing("title_menu", "タイトルのメニュー", boxOf(List.range(0, count) |> List.map(i -> Layout.titleItem(fit, i, count)))) :: Nil
             case World.Scene.Credits(_, _) => thing("credits", "クレジット", Layout.screen(fit)) :: Nil
             case World.Scene.Reading(r) =>

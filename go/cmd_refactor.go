@@ -16,6 +16,7 @@ import (
 	"github.com/ababup1192/flix_game_engine/go/internal/heavy"
 	"github.com/ababup1192/flix_game_engine/go/internal/hooks"
 	"github.com/ababup1192/flix_game_engine/go/internal/javacmd"
+	"github.com/ababup1192/flix_game_engine/go/internal/layers"
 	"github.com/ababup1192/flix_game_engine/go/internal/mvncache"
 	"github.com/ababup1192/flix_game_engine/go/internal/refactorhost"
 	"github.com/ababup1192/flix_game_engine/go/internal/status"
@@ -35,6 +36,9 @@ func cmdRefactor(out, errOut *strings.Builder, rest []string, asJSON bool) int {
 	root, rest, ok := declValueFlag(rest, "--root")
 	if !ok {
 		root = refactorRoot()
+	}
+	if layer, r2, ok := declValueFlag(rest, "--layer"); ok {
+		return runLayerSearch(out, errOut, root, r2, layer, asJSON)
 	}
 	if asJSON {
 		rest = append(dropJSONFlag(rest), "--json")
@@ -68,13 +72,51 @@ const engineRefactorUsage = `
                                                        欄を問わず全部: file:line:col・囲む def・パターンに出る欄・| _ の有無
                                                        （typed の索引と同じ走行の汎用の AST から。欄の組が同じ別の型があれば、
                                                        型の名前が残っていない所は ? で並べて数えない）。--label x を付けると今まで通り
-  show … --numbered                                    本文の各行の頭に元のファイルの行番号（番号とタブ 1 つ）。--head・--lines と組める
+  search … --layer <役>[:区画]                         答えを役（bin/lint-rules/layers.json・docs/layers.md）で絞る。件数も絞った数。例: --layer shading・--layer renderer:gl
+  show … --numbered                                 本文の各行の頭に元のファイルの行番号（番号とタブ 1 つ）。--head・--lines と組める
   search・show・outline … --cached                     前に作った宣言の索引（build/refactor/spans-<stage>.decl.tsv）を java を起こさずに読む。
                                                        頭の 1 行に索引を作った時刻と、その後に直したファイルの数。直したファイルの
                                                        答えは今の字から同じ名前を探し直して「直した」と目印を付ける。索引が無ければ
                                                        作りに行かずに止まる。usages などほかの操作では断る（古い答えで直さないように）。
                                                        engine の根では bench・engine_web は引かない
 `
+
+// runLayerSearch は search の答えを役（役:区画）で絞る。役の表は bin/lint-rules/layers.json。
+// WhyNot: show・usages などには付けない — 宣言の場所を引く search だけが「役の探し物」で、usages の呼び手を役で絞ると直し漏れを作る。
+func runLayerSearch(out, errOut *strings.Builder, root string, rest []string, layer string, asJSON bool) int {
+	if firstWord(rest) != "search" || asJSON {
+		fmt.Fprintln(errOut, "refactor: --layer は search だけ（--json とは組めない）")
+		return 2
+	}
+	m, err := layers.Load(root)
+	if err != nil {
+		fmt.Fprintf(errOut, "refactor: --layer: %v\n", err)
+		return 2
+	}
+	// 絞る前に切られないよう、中の search には --all を付けて全件を受け、切るのはこちらで（既定は 30 件）。
+	userAll := hasFlag(rest, "--all")
+	inner := append([]string{"--root", root}, rest...)
+	if !userAll {
+		inner = append(inner, "--all")
+	}
+	var o strings.Builder
+	code := cmdRefactor(&o, errOut, inner, false)
+	if code != 0 {
+		out.WriteString(o.String())
+		return code
+	}
+	limit := 30
+	if userAll {
+		limit = 0
+	}
+	text, err := layers.FilterSearch(root, m, layer, o.String(), limit)
+	if err != nil {
+		fmt.Fprintf(errOut, "refactor: %v\n", err)
+		return 2
+	}
+	out.WriteString(text)
+	return 0
+}
 
 func dropFlag(rest []string, flag string) ([]string, bool) {
 	out := make([]string, 0, len(rest))

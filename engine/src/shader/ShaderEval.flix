@@ -15,7 +15,7 @@ pub mod ShaderEval {
     /// テクスチャ 1 枚ぶんの画素（ARGB・正立・行優先）。Tex ノードが CPU 側で標本する素材。
     /// GL の pass ターゲットは上下逆格納だが描き出しの pass 画像は正立なので、CPU 側は反転しない
     /// （反転の吸収は GL の uTexFlip だけが持つ既存の非対称と同型）。
-    pub type alias TexData = { width = Int32, height = Int32, pixels = Vector[Int32] }
+    pub type alias TexData = Mip.TexData
 
     /// 1 を超える値を持てる画素（Rgba16Float の Pass を CPU で読む形。1 画素に r, g, b, α の 4 つ・行優先・正立）。
     /// 値は half の精度に丸めた物。外から作らせない（hdrTextureOf と hdrTextureOfHalves だけが作る・読むのは hdrWidthOf / hdrHeightOf / hdrChannelOf）。
