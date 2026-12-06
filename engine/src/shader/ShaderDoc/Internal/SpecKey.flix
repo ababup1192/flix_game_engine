@@ -1,7 +1,7 @@
-// ShaderGen.Internal.SpecKey — Spec と材質の構造比較（eqSpec・eqMaterial）と中身の鍵（hashMaterial）。
+// ShaderDoc.Internal.SpecKey — Spec と材質の構造比較（eqSpec・eqMaterial）と中身の鍵（hashMaterial）。
 // 外から呼ぶ口は ShaderGen に残してある。
 
-pub mod ShaderGen.Internal.SpecKey {
+pub mod ShaderDoc.Internal.SpecKey {
     import java.lang.{Object => JObject}
     import java.lang.ref.WeakReference
     import java.lang.Double

@@ -168,24 +168,24 @@ pub mod ShaderGen {
         }
 
     /// Spec 2 つの構造比較（program キャッシュの正当性の中核）。真 ⇒ compile は純関数なので GLSL も等しい。
-    /// テクスチャの名前は比べず、texNames の正典順での番号を比べる。決まりと WhyNot は ShaderGen.Internal.SpecKey.eqSpec。
-    pub def eqSpec(a: ShaderDoc.Spec, b: ShaderDoc.Spec): Bool = ShaderGen.Internal.SpecKey.eqSpec(a, b)
+    /// テクスチャの名前は比べず、texNames の正典順での番号を比べる。決まりと WhyNot は ShaderDoc.Internal.SpecKey.eqSpec。
+    pub def eqSpec(a: ShaderDoc.Spec, b: ShaderDoc.Spec): Bool = ShaderDoc.Internal.SpecKey.eqSpec(a, b)
 
     /// 2 つの材質（spec・自分で光る色 emission・metallic と roughness の場 metallicRoughness）が同じ GLSL を生むか（render_gl の材質の program キャッシュの鍵）。
     pub def eqMaterial(specA: ShaderDoc.Spec, emissionA: Option[ShaderDoc.Shade], metallicRoughnessA: Option[ShaderDoc.Shade],
                        specB: ShaderDoc.Spec, emissionB: Option[ShaderDoc.Shade], metallicRoughnessB: Option[ShaderDoc.Shade]): Bool =
-        ShaderGen.Internal.SpecKey.eqMaterial(specA, emissionA, metallicRoughnessA, specB, emissionB, metallicRoughnessB)
+        ShaderDoc.Internal.SpecKey.eqMaterial(specA, emissionA, metallicRoughnessA, specB, emissionB, metallicRoughnessB)
 
     /// a と b が同じ物か（中身ではなく参照）。
-    pub def isSameSpec(a: ShaderDoc.Spec, b: ShaderDoc.Spec): Bool = ShaderGen.Internal.SpecKey.isSameSpec(a, b)
+    pub def isSameSpec(a: ShaderDoc.Spec, b: ShaderDoc.Spec): Bool = ShaderDoc.Internal.SpecKey.isSameSpec(a, b)
 
     /// 2 つの色（emission か metallicRoughness）が同じ物か（両方無いか、参照が同じ）。
-    pub def isSameEmission(a: Option[ShaderDoc.Shade], b: Option[ShaderDoc.Shade]): Bool = ShaderGen.Internal.SpecKey.isSameEmission(a, b)
+    pub def isSameEmission(a: Option[ShaderDoc.Shade], b: Option[ShaderDoc.Shade]): Bool = ShaderDoc.Internal.SpecKey.isSameEmission(a, b)
 
     /// 材質（spec・emission・metallicRoughness）の中身の鍵。eqMaterial が真の 2 つは必ず同じ値になる（違う中身が同じ値になることはありうるので、
     /// 引き当てた後は eqMaterial で確かめる）。
     pub def hashMaterial(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade]): Int64 =
-        ShaderGen.Internal.SpecKey.hashMaterial(spec, emission, metallicRoughness)
+        ShaderDoc.Internal.SpecKey.hashMaterial(spec, emission, metallicRoughness)
 
 
     /// Spec → fragment シェーダー全体（prelude + main）。uTime uniform を前提に持つ。

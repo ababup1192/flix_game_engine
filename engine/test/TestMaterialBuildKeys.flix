@@ -1,5 +1,5 @@
 // 材質の木から導く欄（shaderHash・texReads）を引き継ぐ口（Scene3d.withSpecName・withoutMetallicRoughness）と、
-// 絵の名前まで比べる木の比べ（ShaderGen.Internal.SpecKey.eqMaterialExact）。
+// 絵の名前まで比べる木の比べ（ShaderDoc.Internal.SpecKey.eqMaterialExact）。
 mod TestMaterialBuildKeys {
 
     def texField(name: String): ShaderDoc.Field =
@@ -37,6 +37,6 @@ mod TestMaterialBuildKeys {
         let glow = (name: String) -> Scene3d.materialFieldsOf(Scene3d.material(specNamed("a")) |> Scene3d.withEmission(ShaderDoc.Shade.Rgb({ r = texField(name), g = texField(name), b = texField(name) })));
         let (a, b) = (glow("e1"), glow("e2"));
         Assert.assertEq(expected = (false, true),
-            (ShaderGen.Internal.SpecKey.eqMaterialExact(a#spec, a#emission, a#metallicRoughnessShade, b#spec, b#emission, b#metallicRoughnessShade),
+            (ShaderDoc.Internal.SpecKey.eqMaterialExact(a#spec, a#emission, a#metallicRoughnessShade, b#spec, b#emission, b#metallicRoughnessShade),
              ShaderGen.eqMaterial(a#spec, a#emission, a#metallicRoughnessShade, b#spec, b#emission, b#metallicRoughnessShade)))
 }
