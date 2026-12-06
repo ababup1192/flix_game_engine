@@ -1140,6 +1140,10 @@
   `pub def decodeObject(fromRoot: Map[String, Json] -> a \ ef, text: String): Option[a] \ ef`
 - path の Doc を読む。読めない・壊れているときは fallback（fail-open）。
   `pub def loadOr(decode: String -> Option[a] \ ef, fallback: a, path: String): a \ ef + Fs.FileRead`
+- path を読んで decode する。無ければ黙って fallback・読めない／decode が Err のときは
+  `pub def readOr(scope: String, fellBackTo: String, decode: String -> Result[String, a] \ ef, fallback: a, path: String): a \ ef + Fs.FileRead`
+- path を読んで trim して JSON にする。読めないとき readError・JSON でないとき parseError で
+  `pub def readJsonWith(readError: IoError -> e, parseError: e, path: String): Result[e, Json] \ Fs.FileRead`
 - path のファイルを読んで JSON にする。読めない・崩れているときは Err で返す。
   `pub def readJson(path: String): Result[JsonError, Json] \ Fs.FileRead`
 - JSON オブジェクトなら中身の Map を返す。違えば label 入りの文で断る。
