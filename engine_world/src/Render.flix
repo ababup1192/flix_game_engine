@@ -388,24 +388,11 @@ pub mod Render {
 
     /// 角を丸める（Box に効く）。
     pub def rounded(radius: Float64, item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Box(b) =>
-                Item.Box({ style = Some(DrawCmd.withCornerRadius(radius, styleOf(b#style))) | b })
-            case Item.MultiMesh2d(_) => leaf
-            case other => other
-        }, item)
+        Render.Internal.Modifiers.rounded(radius, item)
 
     /// 透明度（alpha）を指定した値にする（Sprite / Box / Poly / Text に効く。Text は字の画素の濃さ）。
     pub def fade(alpha: Float64, item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Sprite(s) => Item.Sprite({ alpha = alpha | s })
-            case Item.Box(b)    => Item.Box({ alpha = alpha | b })
-            case Item.Poly(p)   => Item.Poly({ alpha = alpha | p })
-            case Item.Text(t)   => Item.Text({ alpha = alpha | t })
-            case Item.Shader(s) => Item.Shader({ alpha = alpha | s })
-            case Item.MultiMesh2d(g) => Item.MultiMesh2d({ alpha = alpha | g })
-            case other                => other
-        }, item)
+        Render.Internal.Modifiers.fade(alpha, item)
 
     /// 置き場所はそのままに、中身（Item）だけ入れ替える。`fade` や `rounded` のような
     /// 「Item を受けて Item を返す」修飾を、置き場所つきの物へ掛ける口。
@@ -415,7 +402,7 @@ pub mod Render {
 
     /// 組み上がった列を丸ごと薄くする（`fade` の列版）。覆い・淡い層・消えていく残像に使う。
     pub def fadeAll(alpha: Float64, items: List[PlacedItem]): List[PlacedItem] =
-        items |> List.map(placed -> overItem(fade(alpha), placed))
+        Render.Internal.Modifiers.fadeAll(alpha, items)
 
     /// ピクセルの重ね方を変える（Sprite / Box / Poly に効く。Text は文字の可読性が第一で対象外）。
     /// Add = 明るく足す（グロー・炎・魔法）、Multiply = 暗く沈める（影・暗くするオーバーレイ）。
@@ -423,14 +410,7 @@ pub mod Render {
     /// オーバーレイより小さい z に置くこと。同じ zIndex 同士では draw の並べ順が奥/手前を決める
     /// （安定ソートは同順位を入力順のまま保つため、先に並べた物ほど奥＝ blend が効く側になる）。
     pub def blended(mode: DrawCmd.BlendMode, item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Sprite(s) => Item.Sprite({ blend = mode | s })
-            case Item.Box(b)    => Item.Box({ blend = mode | b })
-            case Item.Poly(p)   => Item.Poly({ blend = mode | p })
-            case Item.Shader(s) => Item.Shader({ blend = mode | s })
-            case Item.MultiMesh2d(g) => Item.MultiMesh2d({ blend = mode | g })
-            case other          => other
-        }, item)
+        Render.Internal.Modifiers.blended(mode, item)
 
     /// 描画物 1 つの重なり順（Clipped は中身の z）。
     pub def zOf(item: Item): Int32 =
@@ -492,35 +472,13 @@ pub mod Render {
     ///
     /// 群れ（multiMesh2d）は Poly の頂点と同じく、群れの中の位置（回転・大きさを掛けた後）が升目に載るよう位置の列を書き直す。
     pub def snapped(step: Float64, item: Item): Item =
-        if (not Float64.isFinite(step) or step <= 0.0) item
-        else onLeaf(leaf -> match leaf {
-            case Item.Poly(p) => Item.Poly({ vertices = List.map(snapVec(step), p#vertices) | p })
-            case Item.MultiMesh2d(g) => Item.MultiMesh2d(Render.Internal.MultiMeshItem.snapped(step, Vec2.zero(), Vec2.zero(), g))
-            case other        => other
-        }, item)
+        Render.Internal.Modifiers.snapped(step, item)
 
     /// snapped の列版（置き場所も升目に載せる）。
     /// 群れは 1 匹ずつの位置（置き場所 + 群れの中の位置）が升目に載るよう、置き場所を丸めて位置の列を書き直す
     /// （丸めがカメラの前に来る。回転・大きさが掛かった後に丸めると 1e-9 px 前後ずれうるので、置いた直後に掛ける）。
     pub def snappedAll(step: Float64, items: List[PlacedItem]): List[PlacedItem] =
-        if (not Float64.isFinite(step) or step <= 0.0) items
-        else items |> List.map(p -> snapPlaced(step, p))
-
-    def snapPlaced(step: Float64, p: PlacedItem): PlacedItem =
-        let (at, item) = snapItemAt(step, p#at, p#item);
-        { at = at, item = item }
-
-    /// 置き場所 at の item を升目へ載せた (置き場所, item)。Clipped は芯へ届けて clip 矩形は丸めない。
-    def snapItemAt(step: Float64, at: Vec2.Vec2, item: Item): (Vec2.Vec2, Item) =
-        match item {
-            case Item.Clipped(c)     =>
-                let (movedAt, inner) = snapItemAt(step, at, c#inner);
-                (movedAt, Item.Clipped({ inner = inner | c }))
-            case Item.MultiMesh2d(g) =>
-                let newAt = snapVec(step, at);
-                (newAt, Item.MultiMesh2d(Render.Internal.MultiMeshItem.snapped(step, at, newAt, g)))
-            case other               => (snapVec(step, at), snapped(step, other))
-        }
+        Render.Internal.Modifiers.snappedAll(step, items)
 
     def snapVec(step: Float64, v: Vec2.Vec2): Vec2.Vec2 =
         { x = Float64.round(v#x / step) * step, y = Float64.round(v#y / step) * step }
@@ -542,16 +500,11 @@ pub mod Render {
     /// 掛け算ではなく差し替えなので、すでに色が乗っている絵に重ねても足し合わさらない。
     /// 箱や絵の無い多角形は素通し（色を持つ場所が別なので、ここでは触らない）。
     pub def tinted(color: Color, item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Sprite(sp) => Item.Sprite({ tint = color | sp })
-            case Item.Poly(p) if not Option.isEmpty(p#texture) => Item.Poly({ color = color | p })
-            case Item.MultiMesh2d(g) => Item.MultiMesh2d({ tint = Some(color) | g })
-            case other           => other
-        }, item)
+        Render.Internal.Modifiers.tinted(color, item)
 
     /// tinted の列版。
     pub def tintedAll(color: Color, items: List[PlacedItem]): List[PlacedItem] =
-        items |> List.map(p -> { item = tinted(color, p#item) | p })
+        Render.Internal.Modifiers.tintedAll(color, items)
 
     /// 絵を多角形で型抜きする（Sprite にだけ効く。空 = 抜かない）。ガラス片・ちぎれた紙のような
     /// 「矩形でない切り出し」を、黒い覆いの偽装なしで一級にする口。
@@ -561,11 +514,7 @@ pub mod Render {
     /// 縁は AA なしの硬い縁（GL: ステンシル / SoftRaster: Java2D clip — docs/backend-parity.md）。
     /// GL では型抜き 1 体ごとに run の一括 draw から単発 draw に落ちる — 何百枚も撒く層には使わない。
     pub def masked(polys: List[List[Vec2.Vec2]], item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Sprite(s) => Item.Sprite({ maskPolys = polys | s })
-            case Item.MultiMesh2d(_) => leaf
-            case other          => other
-        }, item)
+        Render.Internal.Modifiers.masked(polys, item)
 
     /// 絵を回した後で、中心を軸に画面の縦方向へ k 倍につぶす（Sprite にだけ効く。1.0 = つぶさない）。
     /// rotation と組むと四角が平行四辺形になる — sprite-stacking（輪切りを回して重ねる）で
@@ -574,45 +523,17 @@ pub mod Render {
     /// 位置も縦に縮めたいなら、置き場所を呼び手で縮めてから掛ける（外に turned を重ねても平行四辺形は回らない）。
     /// WhyNot: scaled で縦を縮めて代わりにしない — scale は回す前に掛かるので、回した絵は長方形のまま。
     pub def squashedY(k: Float64, item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Sprite(s) => Item.Sprite({ squashY = k | s })
-            case Item.MultiMesh2d(_) => leaf
-            case other          => other
-        }, item)
+        Render.Internal.Modifiers.squashedY(k, item)
 
     /// 飾りの無い箱（角丸・枠線・縞・市松・回転がどれも無い単色）を、同じ形の多角形へ直す。
     /// 静的レイヤー（1 度だけ GPU に生成する層）は多角形だけを生成の対象にするので、箱で組んだ絵を
     /// そこへ載せたいときの入口。飾りのある箱・箱以外はそのまま返す（生成されずに動的側へ残る）。
     pub def boxAsPoly(item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Box(b) =>
-                if (Float64.abs(b#rotation) > 0.000001 or not plainStyle(b#style)) leaf
-                else Item.Poly({ vertices = { x = 0.0, y = 0.0 } :: { x = b#size#x, y = 0.0 }
-                                     :: { x = b#size#x, y = b#size#y } :: { x = 0.0, y = b#size#y } :: Nil,
-                                 color = b#color, alpha = b#alpha, zIndex = b#zIndex,
-                                 blend = b#blend, grad = None, triangles = None, texture = None })
-            case Item.MultiMesh2d(_) => leaf
-            case other => other
-        }, item)
+        Render.Internal.Modifiers.boxAsPoly(item)
 
     /// boxAsPoly の列版。
     pub def boxesAsPolys(items: List[PlacedItem]): List[PlacedItem] =
-        items |> List.map(p -> { item = boxAsPoly(p#item) | p })
-
-    /// その箱が「ただの単色の矩形」か（角丸・枠線・縞・市松がどれも無い）。
-    def plainStyle(style: Option[GameEngine.BoxStyle]): Bool =
-        match style {
-            case None    => true
-            case Some(s) =>
-                let DrawCmd.BoxStyle.BoxStyle(rad, bw, _br, _bg, _bb, ba,
-                                              _sr, _sg, _sb, sa, _sw, _sp, _sd,
-                                              _kr, _kg, _kb, ka, _kc) = s;
-                Float64.abs(rad) < 0.000001
-                    and Float64.abs(bw) < 0.000001
-                    and ba == 0.0
-                    and sa == 0.0
-                    and ka == 0.0
-        }
+        Render.Internal.Modifiers.boxesAsPolys(items)
 
     /// 頂点列を左右に鏡映する（縦軸で x を反転・2 回で元に戻る）。polygon や Bezier の
     /// 輪郭・背骨に渡す前に使う。鏡映は頂点の上でだけ提供する（Text のような
@@ -647,14 +568,7 @@ pub mod Render {
     /// Poly が頂点の原点（＝置き場所）。Shader の面は傾かない — uv の向きが面と一緒に回ると
     /// 模様の意味が変わってしまうので、模様を回したいときは spec 側の Rotate を使う。
     pub def turned(t: Float64, item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Sprite(s) => Item.Sprite({ rotation = s#rotation + t | s })
-            case Item.Box(b)    => Item.Box({ rotation = b#rotation + t | b })
-            case Item.Text(x)   => Item.Text({ rotation = x#rotation + t | x })
-            case Item.Poly(p)   => Item.Poly({ vertices = rotated(t, p#vertices) | p })
-            case Item.MultiMesh2d(g) => Item.MultiMesh2d({ rotation = g#rotation + t | g })
-            case other          => other
-        }, item)
+        Render.Internal.Modifiers.turned(t, item)
 
     /// 置き場所つきの列を、pivot（画面座標）のまわりに丸ごと t 傾ける。カード 1 枚のように
     /// 複数部品で 1 つの物を作っているとき、これを通せば全体が 1 枚の板のように傾く
@@ -662,11 +576,7 @@ pub mod Render {
     /// 注意: clip 矩形（clipped）の枠は傾かない — 中身だけが回る。centered=false のスプライトは
     /// 中心位置がここでは分からないため左上を軸に回る（既定の centered=true ならズレない）。
     pub def turnedAll(t: Float64, pivot: Vec2.Vec2, items: List[PlacedItem]): List[PlacedItem] =
-        items |> List.map(placed -> {
-            let anchor = anchorOf(placed);
-            let shift = Vec2.sub(rotAbout(t, pivot, anchor), anchor);
-            { at = Vec2.add(placed#at, shift), item = turned(t, placed#item) }
-        })
+        Render.Internal.Modifiers.turnedAll(t, pivot, items)
 
     /// 置き場所つきの列を、pivot（画面座標）のまわりに t（1 周 = 1.0）回す純関数。
     /// at を pivot まわりに公転させ、中身は自分の軸で t 自転する: Sprite / Box / Text は
@@ -677,64 +587,26 @@ pub mod Render {
     /// turnedAll と違い anchor（Box の中心）を見ない素朴な at 公転 — Box を「1 枚の板」として
     /// 回したいときは turnedAll、破片に細物（ハイライトの Poly など）を追随させるのはこちら。
     pub def rotatedAroundAll(t: Float64, pivot: Vec2.Vec2, items: List[PlacedItem]): List[PlacedItem] =
-        items |> List.map(placed -> match leafOf(placed#item) {
-            case Item.Shader(_)  => placed
-            case Item.Scene3d(_) => placed
-            case Item.MultiMesh2d(_) => { at = rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
-            case _               => { at = rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
-        })
-
-    /// その item が「自分の軸で回るときの中心」（画面座標）。turnedAll はこの点を pivot の
-    /// まわりに動かすことで、部品の自転と公転を噛み合わせる。
-    def anchorOf(placed: PlacedItem): Vec2.Vec2 =
-        match leafOf(placed#item) {
-            case Item.Box(b) => Vec2.add(placed#at, Vec2.div(b#size, 2.0))
-            case Item.MultiMesh2d(_) => placed#at
-            case _           => placed#at
-        }
+        Render.Internal.Modifiers.rotatedAroundAll(t, pivot, items)
 
     /// 枠線を付ける（Box に効く）。
     pub def outline(color: Color, width: Float64, item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Box(b) =>
-                Item.Box({ style = Some(DrawCmd.withBorder(color, width, 1.0, styleOf(b#style))) | b })
-            case Item.MultiMesh2d(_) => leaf
-            case other => other
-        }, item)
+        Render.Internal.Modifiers.outline(color, width, item)
 
     /// 濃さつきの枠線を付ける（Box に効く）。outline は枠が常に不透明 — 中身を邪魔しない
     /// 薄い枠（ホバー枠・ガイド線）はこちらで alpha を渡す。同型の引数の取り違えを防ぐため
     /// 名前つきで渡す。
     pub def outlineA(border: { color = Color, alpha = Float64, width = Float64 }, item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Box(b) =>
-                Item.Box({ style = Some(DrawCmd.withBorder(border#color, border#width, border#alpha,
-                                                           styleOf(b#style))) | b })
-            case Item.MultiMesh2d(_) => leaf
-            case other => other
-        }, item)
+        Render.Internal.Modifiers.outlineA(border, item)
 
     /// 縞模様を敷く（Box に効く）。dir は 0 = 斜め 45° / 1 = 横縞 / 2 = 縦縞。
     pub def striped(stripe: { color = Color, alpha = Float64, width = Float64, period = Float64, dir = Int32 },
                     item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Box(b) =>
-                Item.Box({ style = Some(DrawCmd.withStripe(stripe#color, stripe#alpha, stripe#width,
-                                                           stripe#period, stripe#dir,
-                                                           styleOf(b#style))) | b })
-            case Item.MultiMesh2d(_) => leaf
-            case other => other
-        }, item)
+        Render.Internal.Modifiers.striped(stripe, item)
 
     /// 市松のタイルを重ねる（Box に効く）。PC-98 の網ディザ風。
     pub def checker(c: { color = Color, alpha = Float64, cell = Float64 }, item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Box(b) =>
-                Item.Box({ style = Some(DrawCmd.withChecker(c#color, c#alpha, c#cell,
-                                                            styleOf(b#style))) | b })
-            case Item.MultiMesh2d(_) => leaf
-            case other => other
-        }, item)
+        Render.Internal.Modifiers.checker(c, item)
 
     /// 大きさ系の属性を factor 倍する（全種類の item に効く）。camera の zoom 適用の芯:
     /// Box は size と style の太さ、Sprite は scale、Text は fontSize、Poly は頂点を、
@@ -744,32 +616,7 @@ pub mod Render {
     /// これではなく boxAt のサイズや sprite の scale を変えること。正しく見えるのは、at にも
     /// 同じ倍率を掛ける camera 経路（CameraRig.centerOn）だけ。
     pub def scaled(factor: Float64, item: Item): Item =
-        // 等倍は恒等 — zoom 1.0 の camera 経路で全 item を作り直さない。
-        if (factor == 1.0) item else
-        onLeaf(leaf -> match leaf {
-            case Item.Sprite(s) =>
-                // maskPolys はクアッドのローカル px なので、クアッドと一緒に伸縮しないと
-                // 型抜きの形だけ置き去りになる（Shader の mask と同じ扱い）。
-                Item.Sprite({ scale = { x = s#scale#x * factor, y = s#scale#y * factor },
-                              maskPolys = s#maskPolys |> List.map(poly ->
-                                  poly |> List.map(v -> Vec2.mul(v, factor))) | s })
-            case Item.Text(t)   => Item.Text({ fontSize = t#fontSize * factor,
-                                               wrapWidth = Option.map(w -> w * factor, t#wrapWidth) | t })
-            case Item.Box(b)    =>
-                let style1 = b#style |> Option.map(s -> DrawCmd.scalePx(factor, s));
-                Item.Box({ size = { x = b#size#x * factor, y = b#size#y * factor }, style = style1 | b })
-            case Item.Poly(p)   => Item.Poly({ vertices = List.map(v -> Vec2.mul(v, factor), p#vertices) | p })
-            case Item.Shader(s) =>
-                Item.Shader({ rect = { position = Vec2.mul(s#rect#position, factor),
-                                       size = Vec2.mul(s#rect#size, factor) },
-                              mask = s#mask |> List.map(poly ->
-                                  poly |> List.map(v -> Vec2.mul(v, factor))) | s })
-            // カメラの画角はそのまま — 場面の矩形が伸びれば中の絵も同じ割合で伸びる。
-            case Item.Scene3d(s) => Item.Scene3d({ size = Vec2.mul(s#size, factor) | s })
-            // 群れごと at を軸に広がる（間隔も）。1 匹ずつ大きくするのは MultiMesh2d.withScales。
-            case Item.MultiMesh2d(g) => Item.MultiMesh2d({ scale = g#scale * factor | g })
-            case Item.Clipped(_) => bug!("Render.scaled: onLeaf が Clipped を剥がすのでここには届かない")
-        }, item)
+        Render.Internal.Modifiers.scaled(factor, item)
 
     /// 修飾の土台になる style（無ければ solid）。
     def styleOf(style: Option[GameEngine.BoxStyle]): GameEngine.BoxStyle =
