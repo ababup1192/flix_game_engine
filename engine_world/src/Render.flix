@@ -408,6 +408,7 @@ pub mod Render {
     def leafOf(item: Item): Item =
         match item {
             case Item.Clipped(c) => leafOf(c#inner)
+            // WhyNot: 種類ごとの腕を並べない — 問うのは「Clipped か」だけで、新しい種類もそのまま芯になる。
             case leaf            => leaf
         }
 
@@ -433,6 +434,7 @@ pub mod Render {
     def onLeaf(f: Item -> Item, item: Item): Item =
         match item {
             case Item.Clipped(c) => Item.Clipped({ inner = onLeaf(f, c#inner) | c })
+            // WhyNot: 種類ごとの腕を並べない — 種類の見分けは f の match が全腕で持つ。ここは Clipped を剥がすだけ。
             case leaf            => f(leaf)
         }
 
@@ -508,6 +510,7 @@ pub mod Render {
     def overClipRects(f: Rect2.Rect2 -> Rect2.Rect2, item: Item): Item =
         match item {
             case Item.Clipped(c) => Item.Clipped({ rect = f(c#rect), inner = overClipRects(f, c#inner) })
+            // WhyNot: 種類ごとの腕を並べない — 触るのは Clipped の矩形だけで、葉はどの種類でもそのまま返す。
             case leaf            => leaf
         }
 
@@ -907,6 +910,7 @@ pub mod Render {
                     case Some(r) => Some(Rect2.intersect(r, c#rect))
                 };
                 unwrapClip(c#inner, merged)
+            // WhyNot: 種類ごとの腕を並べない — Clipped を剥がす以外に種類で変わる事が無い。
             case leaf => (leaf, clip)
         }
 

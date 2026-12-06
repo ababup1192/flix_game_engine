@@ -5,6 +5,7 @@ pub mod Render.Internal.Inspect {
         items |> List.foldLeft((acc, placed) -> {
             let leaf = match placed#item {
                 case Render.Item.Clipped(_) => fst(Render.unwrapClip(placed#item, None))
+                // WhyNot: 種類ごとの腕を並べない — ここは Clipped を剥がすだけで、種類の見分けは下の match が全腕で持つ。
                 case other           => other
             };
             match leaf {
@@ -136,6 +137,7 @@ pub mod Render.Internal.Inspect {
             case Render.Item.Clipped(_)  =>
                 let (leaf, clip) = Render.unwrapClip(placed#item, None);
                 Render.asScene3d(leaf) |> Option.map(sc -> { at = placed#at, clip = clip, scene = sc })
+            // WhyNot: Clipped 以外の種類の腕を並べない — 外側が見るのは「clip なしの Scene3d」と「Clipped（下で剥がして asScene3d が全腕で見る）」だけ。
             case _                => None
         })
 
