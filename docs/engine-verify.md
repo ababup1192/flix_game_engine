@@ -43,6 +43,17 @@ tape の頁（`go/internal/tape` の template.html とその JS・`go/internal/t
 
 門の結果は `bin/fge gates` が、作業ツリーがきれい（追跡していない新しいファイルも汚れ。gates.json の `ledgerIgnoresUntracked` の場所（`plans/`・`debug/` など）の物は数えない）で緑の時にledger `build/gates/passed.tsv` へ書く（木のハッシュ・門・引数・時刻・秒）。同じ木・同じ門・同じ引数の緑があれば `make verify` と `make release` は流さず「済み」にする（汚れた木では読みも書きもしない）。`SUITE=affected` は同じ木の緑が無い時、ledgerの最近の木のうち今の木との差が一番小さい木を前の木にして、その差で選び直す（前の木で緑の門は、差で選ばれなければ「済み」・選ばれれば差の分の引数だけ流す。release は同じ木の緑だけ）。流し直すのは `FRESH=1`（例 `make verify SUITE=affected FRESH=1`）、使い回さない門（副作用が目的・木の外で決まる）は gates.json の `noReuse` に理由つきで書く。門は `GATE_JOBS`（既定 3）まで、gates.json の `writes`（書く場所）を宣言して重ならない門が続く所だけ同時に流れる（窓を開く・時間を測る門は `solo`。`GATE_JOBS=1` で全部順に）。`make check-pkgs` は `CHECK_PKGS_JOBS`（既定 5）本ずつ並べ、export-web の wasm の brotli（q11・約 35 秒）は同じ中身なら `build/br-cache` から使う（新しい 6 個だけ残す）。流した門の秒が同じ門・同じ引数の前の緑（木は問わない）の 1.5 倍以上かつ 30 秒以上延びると、まとめの表の後に `[gates] 延びた: …` と調べる口（`bin/fge jvm-profile -- make …`）を知らせる（止めない・ledgerから使った門は比べない）。`make release` は画面を開く門（`SUITE=gui` の中身）も含み、ledgerから使った門と流した門を `release/verified.txt` の `used` `ran` に分けて書く。
 
+## enum の match の「その他」の腕（catch-all の表）
+
+`Render.Item` の match が `case _`（や変数の腕）で受けている所は `bin/lint-rules/enum-catch-all.json` の `allowed` が全部。
+`bin/fge enum-catch-all`（コミット時・`make lint ONLY=enum-catch-all`）が src の catch-all を def 単位（`Mod.def`・count は省略で 1）で表と突き合わせ、
+表に無い def に出る・数が増える・表の行より減る（消えた）のどれでも止める。test は数えない。
+
+- **新しい種類を `Render.Item` に足す時**: コンパイラが「腕が足りない」と知らせる全腕の match へ腕を足す。`case _` で通さない。
+- **`case _` を書きたくなった時**: まず腕を全部書く。「問うのは Clipped か」のように理由が型で言える時だけ `allowed` へ reason つきで 1 行足す（足して通す道にしない）。
+- **catch-all を直して消した時**: 表の行を消す（数が減っただけなら count を下げる）。表を古いまま残さない。
+- **別の enum（ScreenPassKind・ScenePassSpec・LightModel3d.LightKind）へ広げる時**: `enums` に 1 行、`allowed` に今ある catch-all を理由つきで書く。
+
 ## 絵の lint
 
 lint 群（矩形だけの View・色票・画像の量・画素の並び・コマ間）は保存時とコミット時の

@@ -1,4 +1,4 @@
-<!-- engine v0.127.0 / 生成: 2026-12-06 -->
+<!-- engine v0.127.0 / 生成: 2026-12-07 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -651,6 +651,10 @@
   `pub enum Key with Eq, Order, ToString { case A case B case C case D case E case F case G case H case I case J case K case L case M case N case O case P case Q case R case S case T case U case V case W case X case Y case Z case Digit0 case Digit1 case Digit2 case Digit3 case Digit4 case Digit5 case Digit6 case Digit7 case Digit8 case Digit9 case Up case Down case Left case Right case Enter case Space case Escape case Tab case Backspace case Insert case Delete case PageUp case PageDown case Home case End case CapsLock case F1 case F2 case F3 case F4 case F5 case F6 case F7 case F8 case F9 case F10 case F11 case F12 case Apostrophe case Comma case Minus case Period case Slash case Semicolon case Equal case LeftBracket case Backslash case RightBracket case GraveAccent case LeftShift case LeftCtrl case LeftAlt case LeftSuper case RightShift case RightCtrl case RightAlt case RightSuper case Menu case Numpad0 case Numpad1 case Numpad2 case Numpad3 case Numpad4 case Numpad5 case Numpad6 case Numpad7 case Numpad8 case Numpad9 case NumpadDecimal case NumpadDivide case NumpadMultiply case NumpadSubtract case NumpadAdd case NumpadEnter case NumpadEqual }`
 - Key の全バリアント。InputEvent などのイベント駆動入力で
   `pub def allKeys(): List[Key]`
+- "z" や "Enter" のようなキー名を Key へ(大文字小文字は区別しない)。
+  `pub def getKey(name: String): Option[Key]`
+- 名前の列 → キーの列(順は保つ)。知らない名前はその 1 個だけ捨てる —
+  `pub def getKeys(names: List[String]): List[Key]`
 - マウスボタン
   `pub enum MouseButton with Eq, Order, ToString { case Left case Right case Middle }`
 - MouseButton の全バリアント。InputEvent でマウス押下/離脱の
@@ -707,6 +711,8 @@
   `pub type alias LoadOptions = { limits = TextureLimits, pbr = Bool, vertexColors = Bool, occlusion = Bool }`
 - 上限なし・metallic・roughness を読まない・COLOR_0 を読まない・AO の絵を読まない。欄を書き替えて使う: `{ vertexColors = true | Gltf.defaultLoadOptions() }`。
   `pub def defaultLoadOptions(): LoadOptions`
+- project.json の根の object root の任意キー "gltf" を LoadOptions に読む（ProjectLoader が起動の時に呼ぶ）。無ければ defaultLoadOptions・形が違えば Err。
+  `pub def readLoadOptions(root: Map[String, Util.Json.Json]): Result[Util.Json.JsonError, LoadOptions]`
 - .glb のバイトから、絵と材質つきで作る。ゲームは Model3d.loader / load / decode を使う（engine のテストと bench が選択肢を直に渡す時の API）。
   `pub def decodeWith(decoder: ImageData.ImageDecoder, options: LoadOptions, key: Option[String], bytes: Vector[Int8]): Result[String, Model3d.Model3d] \ IO`
 
@@ -2608,6 +2614,8 @@
   `pub def sampleMipRgb(chain: Vector[TexData], sampling: { linear = Bool, repeat = Bool }, lod: Float64, u: Float64, v: Float64): (Float64, Float64, Float64)`
 - sampleMipRgb の half の段の列の版（値は線形の量のまま・1 を超えても切らない）。
   `pub def sampleMipRgbHdr(chain: Vector[HdrTexture], sampling: { linear = Bool, repeat = Bool }, lod: Float64, u: Float64, v: Float64): (Float64, Float64, Float64)`
+- fbmTile の period（マス数）。整数へ floor し、1 未満は 1。
+  `pub def periodCells(p: Float64): Int32`
 
 ## ShaderGen — `engine/src/shader/ShaderGen.flix`
 - vertex シェーダー（面 quad 1 枚・uv を渡すだけ）。Spec に依存しない固定ソース。

@@ -55,3 +55,11 @@
 - bench sprite-stress-bench（n=10000 の frame_p50）: 前 5.30/5.10/5.12・後 5.17/5.13/5.23。n=5000: 前 2.46/2.43/3.07・後 2.44/2.46/2.59。差は 1% 以内。この bench は Shader・Scene3d の経路をあまり通らないので、withoutShaders などの割り当ては見えていない（残す所は無し）。
 - game-starter の main・quit・title・walk は段の前後で SHA 同じ（NG のまま）・game-starter-3d は 5 枚 OK・予算 OK。
 - 道具の注: worktree 内の Bash は git と同じ行にある長い heredoc を「複雑」と止める。python は scratchpad のファイルへ書いてから流す。
+
+## 段 6 実装（12-07・枝 worktree-agent-a31c3c38e360222aa）
+- 表を強制: enum-catch-all.json の `allowed`（キーは Mod.def・count 省略は 1）を Go が読む。表に無い def・count 超え・表の行より減った/消えたで止まる。理由が空・enum が設定に無い・def 重複・count 負は読み込みで止まる。
+- maxSrc はやめて表の合計が上限（二重管理を避ける）。
+- 索引: match-sites は refactor の Builder.Load がソースの中身のハッシュで索引を持ち、古ければ自分で作り直す（黙って古い索引では通らない）。layers の StaleIndex は decl.tsv のファイル別ハッシュを見る別の道。順番は precommit.json で layers の後ろへ移し、作り直しを 1 回で共有。
+- gates.json の go の表に go/cmd_enumcatchall が無く precommit が落ちたので足した（段 0 の取りこぼし）。docs/api-digest も main 側のずれで再生成。
+- 試し: 子へ `case _` 追加→止まる・表から 1 行消す→止まる・precommit（layers→enum-catch-all の順）で止まる。すべて元へ戻した。
+- 別の enum を足す手順は docs/engine-verify.md「enum の match の「その他」の腕」。
