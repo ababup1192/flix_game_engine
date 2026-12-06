@@ -285,7 +285,7 @@ shadeAll(n, i -> ShaderEval.evalCompiled(compiled, u, v, time))
 
 ## 7. 残っている二乗の一覧
 
-**最終確認日: 2026-08-17**
+**最終確認日: 2026-12-07**（`UiHierarchy.childrenOf`・`Painter.zOrdered`・`TileLayer.sourceIdAt` を今のコードに合わせ、名前が無くなった 2 件（`Sprite.buildMaskData`・`ShaderEval.neighborCells`）を消した）
 
 `bin/fge quadratic`（2026-10-15）が機械で見るのは、fold の中で蓄積を `List.append` の
 第 1 引数に置く形と、文字列の蓄積に 1 回ごとに足す形だけ（コミット時は足した行だけ）。
@@ -314,21 +314,12 @@ shadeAll(n, i -> ShaderEval.evalCompiled(compiled, u, v, time))
 （線形の床が消えないため）。**2 点しか測らないので混合を分離できない**のも同じ理由で、
 このテストの限界として残る。
 
-### `UiHierarchy.childrenOf` — 1 つの親が子を 100 個以上持つ UI で今も二乗（要相談）
+### `UiHierarchy.childrenOf` — 直した（`Sort.sortStableBy` へ）
 
-`engine_world/src/UiHierarchy.flix:10`。原因は `List.sortBy`。
-
-- Flix の `List.sortBy` は**安定ではなく、pivot に最後の要素を採るクイックソート**
-  （stdlib の `Array.flix:1498` `quicksortPartition`）。
-  **すでに整列した並びを渡すと最悪の O(N²)** になる
-- しかも比較のたびにキー関数（`Map.get(id, order)`）を呼ぶので、**割り当ても二乗**になる
-
-`resolveInherited` / `UiLayout` の経路は `buildChildIndex` で「親 → 子の一覧」を 1 回だけ
-作る形に直したので、**ツリー全体を舐める二乗は 2026-08-13 に消えた**。残っているのは
-**1 つの親の子の数**に対する二乗で、今のテンプレでは 9 要素なので実害は出ていない。
-
-**直すと並び順が変わりうる**（安定ソートへ替えると、order が同値の兄弟の順が変わる）。
-`childrenOf` は pub なので pub 不変の門に当たる。**着手前に相談する。**
+`engine_world/src/UiHierarchy.flix:10`。以前は `List.sortBy`（最後の要素を pivot に採るクイックソート）で、
+整列済みの並びを渡すと最悪 O(N²) だった。今は `Sort.sortStableBy` で安定ソートなので、
+1 つの親が子を 100 個以上持っても二乗にならない。`resolveInherited` / `UiLayout` の経路は
+`buildChildIndex` で「親 → 子の一覧」を 1 回だけ作る形になっている。
 
 ### 毎フレームの `sortBy` — キーは比較のたびに 2 回組まれる
 
@@ -341,7 +332,7 @@ shadeAll(n, i -> ShaderEval.evalCompiled(compiled, u, v, time))
 比較の結果だけで決まり、要素の同一性は制御フローに入らない）。並びは変わらない。
 
 2026-08-17 にこの形で直したのは `UiExtract` の 3 本（`extract` / `extractPolys` /
-`extractShapes`）と `Painter.zOrdered`。**残りの `sortBy` を触るときは、キーが何を
+`extractShapes`）と `Painter.zOrdered`（今は `Sort.sortStableBy(it -> -distOf(it))`）。**残りの `sortBy` を触るときは、キーが何を
 呼んでいるかを先に見る。**
 
 ### 走査 5 本の同乗（適用 E）— 測って打ち切り済み
@@ -388,7 +379,6 @@ N が定数なので実害は無いと判断している。**N を決めるの�
 | 場所 | 事実 | 止めた理由 |
 |---|---|---|
 | `RenderPaint.buildProgram` | 面の Spec を **name で引き、中身（`eqSpec`）が違えば GLSL を組んでコンパイル・リンクし直す**。当たれば GLSL は組まない | 毎コマ中身が変わる Spec（濃さを `Const` で書き込む等）は毎コマ作り直しになる。濃さは `Render.fade`（uniform `uAlpha`）で渡す。作り直した古い program は引退させ、使われなくなってから消す。見つけ方は §11 |
-| `Sprite.buildMaskData:470` | mask 付き描画ごとに毎フレーム再三角形化（凹なら二乗） | mask はカメラ変換後の座標で毎フレーム値が変わる。**鍵にできる不変量が無い** |
 | `Shadow.rimBlocked:109` | 前面辺 × 全影四角形の O(E²) | 本物の二乗だが `Light.items` の呼び出し元がテストのみ。直しは空間分割 = 3-b |
 | `UiExtract.measureTexts:10` | 毎フレーム全テキストを再計測（可視でなくても・変わっていなくても） | 二乗ではなく係数。§10 の「まだ 1 度も採っていない手」に当たる |
 | `SoftRaster` の資産の読み直し | GIF は **コマ数 ×(1+pass 枚数)** だけ全 PNG と TTF を読み直す | 予算の門の右下。置き場は `RenderConfig` ではなく既存の `extraImages` / `extraFonts` 経路へ private で通す形（pub を増やさない）。**寿命は 1 回の描き出しの中に閉じる** |
@@ -403,11 +393,9 @@ N が定数なので実害は無いと判断している。**N を決めるの�
 - `UiFocus.hitTestUi:32` — 毎フレームではない。しかも `measures` が空 vs 実測で
   **計算そのものが違う**ので、`UiRender` と共有すると絵が変わる
 - `Terrain.surfaceItems:75` — 二乗ではなく線形。カリングは呼び側の仕事
-- `ShaderEval.neighborCells:368` — `envOf` と同じ経路・同じ性質・同じ分母で、そちらは打ち切り済み
 - `SoftRaster.Internal.Text.drawGlyph` の `deriveFont` — JDK が font strike をキャッシュしている
 - `RenderLint.pairsOf:193` — 全ペアが仕様で、出力自体が N²/2 要素ある
-- `TileLayer.sourceIdAt:117` — 形は正しいが**呼び出し元がゼロ**（`isWall` / `isFloor` にも無い）。
-  生死の門により、直す前に「消すか」を問う対象
+- `TileLayer.sourceIdAt:117` — 形は正しく、呼び出し元は `isWall` の 1 か所だけ。
 
 ---
 

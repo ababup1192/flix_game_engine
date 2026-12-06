@@ -484,7 +484,7 @@ pub mod LightModel3d.Codegen {
         case ScalarExpr.Clamp01(a) =>
             let (sa, ca) = scalarCode(t, fresh, env, a);
             (sa, match t {
-                case Target.Flix => "clamp01(${ca})"
+                case Target.Flix => "Num.clamp01(${ca})"
                 case Target.Glsl => "clamp(${ca}, 0.0, 1.0)"
                 case Target.Wgsl => "clamp(${ca}, 0.0, 1.0)"
             })
@@ -878,10 +878,9 @@ pub mod LightModel3d.Codegen {
     /// 生成した関数が呼ぶ小さな関数（使う物だけ。Flix は使わない def を止める）。
     def flixHelpers(used: Set[String]): String =
         let smooth = Set.memberOf("smoothstep", used);
-        (if (smooth or Set.memberOf("clamp01", used)) "    def clamp01(x: Float64): Float64 = Float64.max(0.0, Float64.min(1.0, x))\n\n" else "") +
         (if (smooth)
             "    def smoothstep(lo: Float64, hi: Float64, x: Float64): Float64 =\n" +
-            "        let t = if (hi == lo) (if (x >= hi) 1.0 else 0.0) else clamp01((x - lo) / (hi - lo));\n" +
+            "        let t = if (hi == lo) (if (x >= hi) 1.0 else 0.0) else Num.clamp01((x - lo) / (hi - lo));\n" +
             "        t * t * (3.0 - 2.0 * t)\n\n"
          else "") +
         (if (Set.memberOf("toon", used))

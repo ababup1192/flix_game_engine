@@ -197,12 +197,7 @@ pub mod Daylight {
         List.last(sorted) |> Option.getWithDefault(fallback)
 
     def mixColor(a: Color, b: Color, f: Float64): Color =
-        let t = Float64.truncateToFloat32(Num.clamp01(f));
-        let f32 = RenderUtil.f32;
-        let wide = Float32.toFloat64;
-        { r = wide(f32(a#r) + (f32(b#r) - f32(a#r)) * t),
-          g = wide(f32(a#g) + (f32(b#g) - f32(a#g)) * t),
-          b = wide(f32(a#b) + (f32(b#b) - f32(a#b)) * t) }
+        Color.mix(a, b, Num.clamp01(f))
 
     def wrap01(v: Float64): Float64 =
         let f = v - Float64.floor(v);

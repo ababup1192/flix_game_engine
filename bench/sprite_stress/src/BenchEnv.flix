@@ -1,5 +1,5 @@
 // BenchEnv — デスクトップの入口だけが使う物（環境変数・時計・標準出力）。
-// 直すのは bench/common の物。engine の根の make bench-common が sprite_stress・crowd2d・scene3d の src へ写す。
+// 直すのは bench/common の物。engine の根の make bench-common が sprite_stress・crowd2d・scene3d・hd2d_town・web_engine_compare の src へ写す。
 // WhyNot: BenchRun に入れない — ブラウザの組み立てが JVM の System へ届く。
 mod BenchEnv {
     import java.lang.System

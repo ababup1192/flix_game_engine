@@ -576,13 +576,13 @@ pub mod SoftRaster {
         }
 
     /// Normal の 1 チャンネル（src の成分 s・dst の成分 d・src の α a。0..255 に収める）。
-    def normalChannel(a: Int32, s: Int32, d: Int32): Int32 = clampI((s * a + d * (255 - a)) / 255, 0i32, 255i32)
+    def normalChannel(a: Int32, s: Int32, d: Int32): Int32 = Num.clampInt(0i32, 255i32, (s * a + d * (255 - a)) / 255)
 
     /// Add の 1 チャンネル。
-    def addChannel(a: Int32, s: Int32, d: Int32): Int32 = clampI(d + s * a / 255, 0i32, 255i32)
+    def addChannel(a: Int32, s: Int32, d: Int32): Int32 = Num.clampInt(0i32, 255i32, d + s * a / 255)
 
     /// Multiply の 1 チャンネル。
-    def multiplyChannel(a: Int32, s: Int32, d: Int32): Int32 = clampI(d * (255 - a * (255 - s) / 255) / 255, 0i32, 255i32)
+    def multiplyChannel(a: Int32, s: Int32, d: Int32): Int32 = Num.clampInt(0i32, 255i32, d * (255 - a * (255 - s) / 255) / 255)
 
     /// 合成した r, g, b に dst の alpha を付けて ARGB に組み直す。
     def packOver(dstArgb: Int32, r: Int32, g: Int32, b: Int32): Int32 =
@@ -646,9 +646,6 @@ pub mod SoftRaster {
     def ri(x: Float64): Int32 =
         Float64.tryToInt32(x + 0.5) |> Option.getWithDefault(0i32)
 
-    /// v を [lo, hi] に収める。
-    def clampI(v: Int32, lo: Int32, hi: Int32): Int32 =
-        Int32.max(lo, Int32.min(hi, v))
 
     /// BufferedImage を PNG として書く。親ディレクトリが無ければ作る。
     /// 書き終えてから path へ置き換える（走行中のゲームの裏で描いていて途中で閉じても、書きかけを残さない）。

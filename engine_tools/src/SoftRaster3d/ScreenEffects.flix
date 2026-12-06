@@ -30,8 +30,8 @@ pub mod SoftRaster3d.ScreenEffects {
     /// 場面の描き先の画素 (x, y)（m#layer の中）の SSAO の値（mask の画素の真ん中が乗る画素を読む。GPU の Render3d.ScreenPasses.screenMaskAt と同じ）。
     pub def valueAt(m: Mask, x: Int32, y: Int32): Float64 =
         let (lw, lh) = m#layer;
-        let mx = clampInt(floorInt((Int32.toFloat64(x) + 0.5) * Int32.toFloat64(m#width) / Int32.toFloat64(lw)), 0, m#width - 1);
-        let my = clampInt(floorInt((Int32.toFloat64(y) + 0.5) * Int32.toFloat64(m#height) / Int32.toFloat64(lh)), 0, m#height - 1);
+        let mx = Num.clampInt(0, m#width - 1, floorInt((Int32.toFloat64(x) + 0.5) * Int32.toFloat64(m#width) / Int32.toFloat64(lw)));
+        let my = Num.clampInt(0, m#height - 1, floorInt((Int32.toFloat64(y) + 0.5) * Int32.toFloat64(m#height) / Int32.toFloat64(lh)));
         Vector.get(my * m#width + mx, m#values)
 
     /// 直接光に掛ける値 1 − lightAffect × (1 − ao)。
@@ -39,7 +39,6 @@ pub mod SoftRaster3d.ScreenEffects {
 
     def floorInt(v: Float64): Int32 = Float64.tryToInt32(Float64.floor(v)) |> Option.getWithDefault(0)
 
-    def clampInt(v: Int32, lo: Int32, hi: Int32): Int32 = Int32.max(lo, Int32.min(hi, v))
 
     /// R8 の描き先へ書いた値（0..1 を 1/255 に丸める）。
     def quantized(v: Float64): Float64 = Float64.floor(Num.clamp01(v) * 255.0 + 0.5) / 255.0
@@ -61,8 +60,8 @@ pub mod SoftRaster3d.ScreenEffects {
     /// 場面の矩形の中の画素 (qx, qy)（矩形に収める）の奥行きの値。
     def depthAt(input: Input, qx: Int32, qy: Int32): Float64 =
         let (rx, ry, rw, rh) = input#rect;
-        let x = rx + clampInt(qx, 0, rw - 1);
-        let y = ry + clampInt(qy, 0, rh - 1);
+        let x = rx + Num.clampInt(0, rw - 1, qx);
+        let y = ry + Num.clampInt(0, rh - 1, qy);
         let w = ShaderEval.hdrWidthOf(input#depth);
         if (x < 0 or y < 0 or x >= w or y >= ShaderEval.hdrHeightOf(input#depth)) 1.0
         else ShaderEval.hdrChannelOf(input#depth, (y * w + x) * 4)
@@ -80,8 +79,8 @@ pub mod SoftRaster3d.ScreenEffects {
     /// mask の画素 (mx, my) の真ん中が乗る、場面の矩形の中の奥行きの画素。
     def centerOf(input: Input, mw: Int32, mh: Int32, mx: Int32, my: Int32): (Int32, Int32) =
         let (_, _, rw, rh) = input#rect;
-        (clampInt(floorInt((Int32.toFloat64(mx) + 0.5) * Int32.toFloat64(rw) / Int32.toFloat64(mw)), 0, rw - 1),
-         clampInt(floorInt((Int32.toFloat64(my) + 0.5) * Int32.toFloat64(rh) / Int32.toFloat64(mh)), 0, rh - 1))
+        (Num.clampInt(0, rw - 1, floorInt((Int32.toFloat64(mx) + 0.5) * Int32.toFloat64(rw) / Int32.toFloat64(mw))),
+         Num.clampInt(0, rh - 1, floorInt((Int32.toFloat64(my) + 0.5) * Int32.toFloat64(rh) / Int32.toFloat64(mh))))
 
     def shorter(a: Vec3.Vec3, b: Vec3.Vec3): Vec3.Vec3 = if (Vec3.dot(a, a) < Vec3.dot(b, b)) a else b
 
@@ -122,7 +121,7 @@ pub mod SoftRaster3d.ScreenEffects {
 
     /// mask の画素 (mx, my) を (sx, sy) の向きに奥行きを見てぼかした値（src = 前の回の mask）。
     def blurAt(input: Input, mw: Int32, mh: Int32, src: Array[Float64, Static], sx: Int32, sy: Int32, mx: Int32, my: Int32): Float64 \ IO =
-        let maskAt = (x: Int32, y: Int32) -> Array.get(clampInt(y, 0, mh - 1) * mw + clampInt(x, 0, mw - 1), src);
+        let maskAt = (x: Int32, y: Int32) -> Array.get(Num.clampInt(0, mh - 1, y) * mw + Num.clampInt(0, mw - 1, x), src);
         let depthOfMask = (x: Int32, y: Int32) -> { let (cx, cy) = centerOf(input, mw, mh, x, y); depthAt(input, cx, cy) };
         let c = depthOfMask(mx, my);
         if (c >= 1.0) maskAt(mx, my)
@@ -130,8 +129,8 @@ pub mod SoftRaster3d.ScreenEffects {
             let start = (ScreenEffects3d.Internal.blurCenterWeight() * maskAt(mx, my), ScreenEffects3d.Internal.blurCenterWeight());
             let (sum, total) = (-2 :: -1 :: 1 :: 2 :: Nil) |> List.foldLeft((acc, k) -> {
                 let (s, w) = acc;
-                let qx = clampInt(mx + k * sx, 0, mw - 1);
-                let qy = clampInt(my + k * sy, 0, mh - 1);
+                let qx = Num.clampInt(0, mw - 1, mx + k * sx);
+                let qy = Num.clampInt(0, mh - 1, my + k * sy);
                 let wk = if (Int32.abs(k) == 1) ScreenEffects3d.Internal.blurNearWeight() else ScreenEffects3d.Internal.blurFarWeight();
                 let dq = depthOfMask(qx, qy);
                 if (Float64.abs(dq - c) <= ScreenEffects3d.Internal.blurDepthTolerance() * c) (s + wk * maskAt(qx, qy), w + wk) else acc

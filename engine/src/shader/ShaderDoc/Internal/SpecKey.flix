@@ -268,7 +268,7 @@ pub mod ShaderDoc.Internal.SpecKey {
     pub def hashMaterial(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade]): Int64 = region rc {
         let acc = Ref.fresh(rc, -3750763034362895579i64);
         let names: Ref[Map[String, Int32], rc] = Ref.fresh(rc, Map.empty());
-        let tok = (t: Int64) -> Ref.put(hashStep(Ref.get(acc), t), acc);
+        let tok = (t: Int64) -> Ref.put(ContentHash.mix(t, Ref.get(acc)), acc);
         let tex = (n: String) -> {
             let seen = Ref.get(names);
             match Map.get(n, seen) {
@@ -291,12 +291,6 @@ pub mod ShaderDoc.Internal.SpecKey {
         Ref.get(acc)
     }
 
-    /// 鍵へ値 t を 1 つ混ぜる。
-    def hashStep(acc: Int64, t: Int64): Int64 =
-        let x0 = Int64.bitwiseXor(acc * 1099511628211i64, t);
-        let x1 = Int64.bitwiseXor(x0, Int64.logicalRightShift(dist = 33, x0)) * -49064778989728563i64;
-        let x2 = Int64.bitwiseXor(x1, Int64.logicalRightShift(dist = 33, x1)) * -4265267296055464877i64;
-        Int64.bitwiseXor(x2, Int64.logicalRightShift(dist = 33, x2))
 
     def hashFloat(tok: Int64 -> Unit \ ef, x: Float64): Unit \ ef =
         tok(Double.doubleToLongBits(x + 0.0))

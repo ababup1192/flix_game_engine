@@ -238,7 +238,6 @@ pub mod SoftRaster3d {
         if (not on) (r, g, b)
         else SoftRaster3dLight.fogAt(px, py, pz, ex, ey, ez, r, g, b, fr, fg, fb, near, far)
 
-    def clamp01(x: Float64): Float64 = Float64.max(0.0, Float64.min(1.0, x))
 
     // ════════════════════════════════════════════════════════
     // 場面 1 つを下地へ

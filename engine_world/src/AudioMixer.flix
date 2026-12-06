@@ -138,7 +138,7 @@ pub mod AudioMixer {
 
     def targetOf(mixer: Mixer, bus: String): (Float64, Float64) =
         let b = getBus(mixer, bus);
-        (clamp01(b#volume), clamp01(b#lowpassGainHF))
+        (Num.clamp01(b#volume), Num.clamp01(b#lowpassGainHF))
 
     /// バスに掛かっているダッキングの倍率（同じバスへ何本掛かっていても掛け算）。
     pub def duckGainOf(state: State, bus: String): Float64 =
@@ -163,11 +163,11 @@ pub mod AudioMixer {
 
     /// bus の音量を差し替えた新しいミキサー（Doc に無いバスなら足す）。
     pub def withBusVolume(bus: String, volume: Float64, mixer: Mixer): Mixer =
-        updateBus(bus, b -> { volume = clamp01(volume) | b }, mixer)
+        updateBus(bus, b -> { volume = Num.clamp01(volume) | b }, mixer)
 
     /// bus の高い音の残り具合を差し替えた新しいミキサー（夜の場面だけ籠もらせる、など）。
     pub def withLowpassGainHF(bus: String, gainHF: Float64, mixer: Mixer): Mixer =
-        updateBus(bus, b -> { lowpassGainHF = clamp01(gainHF) | b }, mixer)
+        updateBus(bus, b -> { lowpassGainHF = Num.clamp01(gainHF) | b }, mixer)
 
     /// 名前のスナップショットを重ねた新しいミキサー（無い名前なら元のまま）。
     /// 実際の音は transitionSeconds かけて新しい値へ移る（step が State の levels を寄せる）。
@@ -275,7 +275,7 @@ pub mod AudioMixer {
     /// 倍率を目標（鳴っている間は depth・それ以外は 1）へ一定の速さで寄せる。
     /// 速さは「下げ幅を attack / release 秒で渡り切る」速さ（0 秒なら一気に）。
     def stepDuck(d: Duck, busy: Bool, dt: Float64, current: Float64): Float64 =
-        let depth = clamp01(d#depth);
+        let depth = Num.clamp01(d#depth);
         let span = 1.0 - depth;
         let (target, seconds) = if (busy) (depth, d#attackSeconds) else (1.0, d#releaseSeconds);
         if (seconds <= 0.0 or span <= 0.0) target
@@ -303,5 +303,4 @@ pub mod AudioMixer {
         if (current > target) Float64.max(target, current - stepSize)
         else Float64.min(target, current + stepSize)
 
-    def clamp01(x: Float64): Float64 = Float64.max(0.0, Float64.min(1.0, x))
 }

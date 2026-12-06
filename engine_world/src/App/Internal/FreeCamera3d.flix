@@ -12,10 +12,9 @@ pub mod App.Internal.FreeCamera3d {
     /// 回り込みの中心とその距離（pivotOf の答え）。
     pub type alias Pivot = { pivot = Vec3.Vec3, dist = Float64 }
 
-    def pi(): Float64 = 3.141592653589793
 
     /// 回り込みの pitch の上下限（真上・真下の特異点を避ける）。
-    def pitchLimit(): Float64 = 89.0 * pi() / 180.0
+    def pitchLimit(): Float64 = 89.0 * Num.pi() / 180.0
 
     /// pivot までの距離の範囲。下限が上限より優先される。
     def clampDist(c: Camera3d.Camera3d, d: Float64): Float64 =
@@ -60,7 +59,7 @@ pub mod App.Internal.FreeCamera3d {
     pub def orbitStep(s: Annotate.OrbitState, g: Gesture, height: Float64): Annotate.OrbitState =
         if (not (height > 0.0)) s
         else {
-            let k = 2.0 * pi() / height;
+            let k = 2.0 * Num.pi() / height;
             let moved = g#orbit#x != 0.0 or g#orbit#y != 0.0;
             let turned = { yaw = s#yaw + k * g#orbit#x,
                            pitch = if (moved) Float64.max(0.0 - pitchLimit(), Float64.min(pitchLimit(), s#pitch + k * g#orbit#y)) else s#pitch | s };

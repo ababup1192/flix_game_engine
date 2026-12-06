@@ -12,7 +12,7 @@ pub mod SoftRaster.Internal.Sprite {
     import java.awt.geom.{RoundRectangle2D$Double => RoundRect}
     import java.awt.geom.{Line2D$Double => Line2D}
     import java.awt.geom.{Rectangle2D$Double => Rect2D}
-    use SoftRaster.{FontTable, TexWarnLog, awtColor, clampI, f32, ri, warnMissingTexture}
+    use SoftRaster.{FontTable, TexWarnLog, awtColor, f32, ri, warnMissingTexture}
     use SoftRaster.Internal.Text.{drawGlyph, fontFor, withTextHints}
 
     /// 1 つの Drawable を描く。texture が空なら box、`font_` ならグリフを直接 drawString、
@@ -253,10 +253,10 @@ pub mod SoftRaster.Internal.Sprite {
         let posX = originAxis(d#centered, d#position#x, displayW);
         let posY = originAxis(d#centered, d#position#y, displayH);
         // 元テクスチャ内の部分矩形（uv → px）。画像範囲へクランプする。
-        let sx = clampI(ri(d#uvOffset#x * texW), 0i32, img.getWidth());
-        let sy = clampI(ri(d#uvOffset#y * texH), 0i32, img.getHeight());
-        let sw = clampI(ri(d#uvScale#x * texW), 1i32, img.getWidth() - sx);
-        let sh = clampI(ri(d#uvScale#y * texH), 1i32, img.getHeight() - sy);
+        let sx = Num.clampInt(0i32, img.getWidth(), ri(d#uvOffset#x * texW));
+        let sy = Num.clampInt(0i32, img.getHeight(), ri(d#uvOffset#y * texH));
+        let sw = Num.clampInt(1i32, img.getWidth() - sx, ri(d#uvScale#x * texW));
+        let sh = Num.clampInt(1i32, img.getHeight() - sy, ri(d#uvScale#y * texH));
         let sub = img.getSubimage(sx, sy, sw, sh);
         // color tint と alpha を各バンドに乗算（白グリフ×tint=文字色、スプライトは概ね白×1）。
         let scales = Array#{f32(d#color#r), f32(d#color#g), f32(d#color#b), f32(d#alpha)} @ Static;

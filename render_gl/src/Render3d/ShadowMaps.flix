@@ -5,6 +5,7 @@
 // WhyNot: 影の地図の pass を Render3d.ScenePlan.ScenePassSpec の case にしない — 場面の pass の列（Render3d.SceneList.ScenePasses）は「場面の描き先 1 つへ書く」前提で、
 //   影の地図は鍵ごとの別の描き先へ深度だけを書き、GL では Design の場面より先に prepare の全部の場面の分を描く。case にすると場面の列を流す 2 つの backend に読まない case が生える。
 mod Render3d.ShadowMaps {
+    use ContentHash.{finalize, fnv1aStep}
     use Render3d.{ShadowLight, ShadowPlan, maxShadowMapSize, maxShadowPcfRadius}
     use Render3d.Batch.{MeshBatch}
     use Render3d.ScenePlan.{Planner, ScenePlan, warnShadowOnce}
@@ -154,8 +155,8 @@ mod Render3d.ShadowMaps {
     def lightKeyOf(l: Scene3d.PointShadows.ShadowedPointLight): (Int64, Int64) =
         let bits = (x: Float64) -> Double.doubleToLongBits(x + 0.0);
         let p = l#position;
-        let a = mixLane(mixLane(mixLane(seedA(), bits(p#x)), bits(p#y)), mixLane(bits(p#z), bits(l#range)));
-        (finalize(mixLane(a, bits(l#near))), finalize(mixLaneB(mixLaneB(seedB(), bits(p#x) + bits(l#far)), bits(p#y) + bits(p#z) + bits(l#range))))
+        let a = fnv1aStep(fnv1aStep(fnv1aStep(seedA(), bits(p#x)), bits(p#y)), fnv1aStep(bits(p#z), bits(l#range)));
+        (finalize(fnv1aStep(a, bits(l#near))), finalize(mixLaneB(mixLaneB(seedB(), bits(p#x) + bits(l#far)), bits(p#y) + bits(p#z) + bits(l#range))))
 
     /// 灯り 1 本の面の数（layer は slot × この数 + 面。塗りのシェーダーの uPointShadowAtlas.y）。
     pub def facesPerLight(): Int32 = 6
@@ -428,7 +429,7 @@ mod Render3d.ShadowMaps {
                 if (keyedCountOf(list, 0, n, 0) > maxKeyedInstances() or hasUnkeyableRow(list, textureOf, 0, n)) None
                 else {
                     // acc = 2 本の鍵の途中の値（組を返す再帰にせず、1 面に 1 つの入れ物へ混ぜる）。
-                    let acc = Array#{mixLane(mixLane(seedA(), Int32.toInt64(t#size)), Int32.toInt64(n)), mixLane(seedB(), Int32.toInt64(n))} @ Static;
+                    let acc = Array#{fnv1aStep(fnv1aStep(seedA(), Int32.toInt64(t#size)), Int32.toInt64(n)), fnv1aStep(seedB(), Int32.toInt64(n))} @ Static;
                     mixView(matrixArray(pass#map#view), 0, acc);
                     mixRows(out, textureOf, bodies, list, 0, n, acc);
                     Some((finalize(Array.get(0, acc)), finalize(Array.get(1, acc))))
@@ -454,7 +455,7 @@ mod Render3d.ShadowMaps {
 
     /// acc の 2 本へ x を混ぜる。
     def mixBoth(acc: Array[Int64, Static], x: Int64): Unit \ IO =
-        Array.put(mixLane(Array.get(0, acc), x), 0, acc);
+        Array.put(fnv1aStep(Array.get(0, acc), x), 0, acc);
         Array.put(mixLaneB(Array.get(1, acc), x), 1, acc)
 
     def mixView(view: Array[Float32, Static], i: Int32, acc: Array[Int64, Static]): Unit \ IO =
@@ -512,12 +513,12 @@ mod Render3d.ShadowMaps {
     def bodyHashOf(out: FloatBuffer, i: Int32): Int64 \ IO =
         let base = i * floatsPerInstance();
         let at = (k: Int32) -> floatBits(out.get(base + k));
-        let h0 = mixLane(seedA(), at(0));
-        let h1 = mixLane(h0, at(1)); let h2 = mixLane(h1, at(2)); let h3 = mixLane(h2, at(3));
-        let h4 = mixLane(h3, at(4)); let h5 = mixLane(h4, at(5)); let h6 = mixLane(h5, at(6)); let h7 = mixLane(h6, at(7));
-        let h8 = mixLane(h7, at(8)); let h9 = mixLane(h8, at(9)); let h10 = mixLane(h9, at(10)); let h11 = mixLane(h10, at(11));
-        let h12 = mixLane(h11, at(12)); let h13 = mixLane(h12, at(13)); let h14 = mixLane(h13, at(14)); let h15 = mixLane(h14, at(15));
-        let h = finalize(mixLane(h15, at(23)));
+        let h0 = fnv1aStep(seedA(), at(0));
+        let h1 = fnv1aStep(h0, at(1)); let h2 = fnv1aStep(h1, at(2)); let h3 = fnv1aStep(h2, at(3));
+        let h4 = fnv1aStep(h3, at(4)); let h5 = fnv1aStep(h4, at(5)); let h6 = fnv1aStep(h5, at(6)); let h7 = fnv1aStep(h6, at(7));
+        let h8 = fnv1aStep(h7, at(8)); let h9 = fnv1aStep(h8, at(9)); let h10 = fnv1aStep(h9, at(10)); let h11 = fnv1aStep(h10, at(11));
+        let h12 = fnv1aStep(h11, at(12)); let h13 = fnv1aStep(h12, at(13)); let h14 = fnv1aStep(h13, at(14)); let h15 = fnv1aStep(h14, at(15));
+        let h = finalize(fnv1aStep(h15, at(23)));
         if (h == 0i64) 1i64 else h
 
     /// 形の中身の鍵（16 進 16 字）を 64 bit にする。
@@ -532,19 +533,12 @@ mod Render3d.ShadowMaps {
 
     def seedB(): Int64 = 7046029254386353131i64
 
-    /// FNV-1a の 1 段（x 全体を 1 度に混ぜる）。
-    def mixLane(h: Int64, x: Int64): Int64 = Int64.bitwiseXor(h, x) * 1099511628211i64
 
-    /// mixLane と別の混ぜ方（足してから素数を掛け、回す）。同じ入力が 2 本とも同じ値に潰れにくくする。
+    /// ContentHash.fnv1aStep と別の混ぜ方（足してから素数を掛け、回す）。同じ入力が 2 本とも同じ値に潰れにくくする。
     def mixLaneB(h: Int64, x: Int64): Int64 =
         let m = (h + x) * -7046029254386353131i64;
         Int64.bitwiseXor(m, Int64.logicalRightShift({ dist = 29 }, m))
 
-    /// murmur3 の finalizer（最後の数ビットまで散らす）。
-    def finalize(h: Int64): Int64 =
-        let a = Int64.bitwiseXor(h, Int64.logicalRightShift({ dist = 33 }, h)) * -49064778989728563i64;
-        let b = Int64.bitwiseXor(a, Int64.logicalRightShift({ dist = 33 }, a)) * -4265267296055464877i64;
-        Int64.bitwiseXor(b, Int64.logicalRightShift({ dist = 33 }, b))
 
     /// 面 layer の描き方の決まり: 点光源の面は、前にその layer へ描いた中身の鍵と同じなら draw を呼ばず前の深度を使い（touch で使った印だけ付ける）、
     /// 違えば draw で描いて、描き切れた（draw が真）時だけ鍵を控える。点光源の面でない pass は毎コマ draw する。

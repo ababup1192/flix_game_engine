@@ -135,9 +135,6 @@ pub mod Color {
             else if (h6 < 4.0) (p, q, spec#v)
             else if (h6 < 5.0) (u, p, spec#v)
             else (spec#v, p, q);
-        { r = clamp01(r), g = clamp01(g), b = clamp01(b) }
+        { r = Num.clamp01(r), g = Num.clamp01(g), b = Num.clamp01(b) }
 
-    /// 0〜1 へ収める。
-    def clamp01(x: Float64): Float64 =
-        Float64.max(0.0, Float64.min(1.0, x))
 }
