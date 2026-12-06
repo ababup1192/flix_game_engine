@@ -2,7 +2,7 @@
 ///
 /// 層と、呼んでよい向き（矢印の向きだけ。逆は止める）:
 ///
-///     App の境目（Main・Game・src/dev/ の E2e・Starts と src/dev/render/）── どれを呼んでもよい
+///     App の境目（Main・Game・src/dev/ の E2e・Starts・DevHooks と src/dev/render/）── どれを呼んでもよい
 ///        ↓
 ///     入力の境目（Controls）── キーと押し所から規則を呼ぶ。押し所を選ぶのに View の木も読む
 ///        ↓
@@ -52,7 +52,7 @@ mod GameLint {
     def inputFiles(): Set[String] = Set#{"src/Controls.flix"}
 
     /// App の境目のファイル（src/dev/render/ の下はいつも App の境目）。
-    def appFiles(): Set[String] = Set#{"src/Main.flix", "src/Game.flix", "src/dev/E2e.flix", "src/dev/Starts.flix"}
+    def appFiles(): Set[String] = Set#{"src/Main.flix", "src/Game.flix", "src/dev/E2e.flix", "src/dev/Starts.flix", "src/dev/DevHooks.flix"}
 
     // ── 層 ──
 

@@ -24,13 +24,6 @@ mod Game {
             |> App.withDocTable(Controls.docTable())
             // クリックでマウスを窓に取り込み、動き（frame#mouseDelta）でカメラを回す（Esc で放す）。
             |> App.withMouseCapture(Resources.read((_, w) -> World.wantsMouseCapture(w)))
-            // 好きな場面から起動する・テストと flow が場面を名前で組む（START="at x=4 z=-2 yaw=90" など）。
-            |> App.withStarts(Starts.all() |> List.map(Resources.liftStart))
-            // 描き出しの場面を実機でも開く（START=shot:main。描き出しと同じ World から始まる）。
-            |> App.withShots(Resources.shotsOf(Shots.names(), Shots.worldOf))
-            // e2e/<名前>.flow の語彙（役・問い）と、記録の再生が比べる指紋。
-            |> App.withFlow(E2e.table())
-            |> App.withFingerprint(Resources.read(E2e.fingerprint))
-            // 1 行の要点（flow の失敗・リモートの /step が最後の World として見せる）。
-            |> App.withStatusLine(Resources.read(E2e.fingerprint))
+            // 開発の道具（START=・描き出し・flow・指紋）が名前で引く物。
+            |> DevHooks.attach
 }

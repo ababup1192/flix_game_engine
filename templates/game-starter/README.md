@@ -40,7 +40,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
    6. `src/Controls.flix` … キーの割り当てと Doc の読み込み・読み直し。Esc で終了の確認を出す（閉じるボタンは Main の `App.withCloseRequest`）。
    7. `src/dev/Starts.flix` … 始まりの登録簿。起動（`START=`）・flow の `start`・テストが名前で場面を組む。
    8. `src/dev/E2e.flix` … `e2e/*.flow` の語彙（役・問い）と指紋。手順書の書き方は engine の `engine_world/src/Flow.flix` 冒頭。
-   9. `src/dev/render/SceneRender.flix` … 決定的な場面を PNG に描き出す（リファレンス画像用。描き方はエンジンの `ShotOut`。場面を足す手順は `src/dev/Shots.flix` から。API の型は engine の `docs/api-digest/engine_full.md`）。`src/dev/` は開発用（テスト・描き出し・schema の書き直し）で、遊びを直す時は読まない（出荷はされる）。
+   9. `src/dev/render/SceneRender.flix` … 決定的な場面を PNG に描き出す（リファレンス画像用。描き方はエンジンの `ShotOut`。場面を足す手順は `src/dev/Shots.flix` から。API の型は engine の `docs/api-digest/engine_full.md`）。`src/dev/` は開発用（テスト・描き出し・schema の書き直し。`DevHooks` がこれらを `Game.app` へ繋ぐ）で、遊びを直す時は読まない（出荷はされる）。
 3. 色・絵・キーは `assets/` の Doc（保存即反映）をいじる:
    - `assets/*.theme.json` … 4 色の色票。`src/doc/ThemeDoc.flix` が読む。
    - `assets/player.keys.json` … キー割り当て。`src/doc/KeysDoc.flix` が読む。
@@ -56,7 +56,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 
 - `e2e/walk.flow`・`e2e/title.flow`・`e2e/tape.flow` … 手順書の見本。`e2e/vocab.json` は `make flow-vocab` で作り直す。
 - `World.Quit`・`View.quitPrompt` … 終了の確認の窓。外すと Esc と閉じるボタンは即終了になる。
-- `App.withDebug`・`App.withAnnotationContext`・`App.onRenderRequest`（`src/Main.flix`）… 開発の道具の口。
+- `App.withDebug`・`App.withAnnotationContext`（`src/dev/DevHooks.flix` の `attachWindow`）・`App.onRenderRequest`（`src/Main.flix`）… 開発の道具の口。
 
 ## 絵の開発ループ
 

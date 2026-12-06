@@ -55,8 +55,8 @@ mod World {
     pub type alias Pov = { feet = Vec3.Vec3, heading = Float64, yaw = Float64, pitch = Float64, steps = Float64, walking = Bool }
 
     // 盤の寸法（project.json の designWidth・designHeight と同じ値）。
-    pub def designWidth(): Int32 = 480
-    pub def designHeight(): Int32 = 300
+    def designWidth(): Int32 = 480
+    def designHeight(): Int32 = 300
     pub def width(): Float64 = Int32.toFloat64(designWidth())
     pub def height(): Float64 = Int32.toFloat64(designHeight())
 
