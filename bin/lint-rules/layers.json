@@ -781,7 +781,6 @@
   "engine/src/core/JoyoKanji.flix": "platform",
   "engine/src/core/PixelBuffer.flix": "scene",
   "engine/src/core/ProjectLoader.flix": "platform",
-  "engine/src/core/ProjectLoader/Internal.flix": "platform",
   "engine/src/core/TextLayout.flix": "scene",
   "engine/src/platform/AtomicFile.flix": "platform",
   "engine/src/platform/BackgroundLoad.flix": "platform",
@@ -957,11 +956,6 @@
     "from": "renderer:plan",
     "to": "renderer:gl",
     "refs": 134
-   },
-   {
-    "from": "scene",
-    "to": "platform",
-    "refs": 2
    }
   ],
   "effectEdges": [
@@ -1025,11 +1019,6 @@
    {
     "from": "renderer",
     "to": "base",
-    "refs": 1
-   },
-   {
-    "from": "scene",
-    "to": "platform",
     "refs": 1
    }
   ],

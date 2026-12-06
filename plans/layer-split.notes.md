@@ -108,3 +108,9 @@
 - 確かめ: shader-dump 前後 diff 0（2727 本・62,786,779 字）・test engine 1733・engine_world 2244・render_gl 1276・engine_tools 438 緑・make check OK・layers check OK・docs --check 一致。
 - 次: 残る逆向きは plan→gl 134（render_gl の中の区画）と scene→platform 2（段 2 の #5・readGltf と loadProject）。
 - 道具の注意: worktree は build/refactor の索引の clone が古く refs.tsv が無い。spans-resolved.*.tsv を消して `refactor search` で作り直してから layers check。engine/src のファイルを動かす時は src/ と engine_full/src/ の symlink も git mv 相当で付け替える。
+
+## #5（12-06・枝 worktree-agent-ad8c819d15e8db0ba・push・merge なし）
+- "gltf" の読み方を scene へ移した。新 mod `Gltf.Internal.ProjectOptions`（engine/src/scene3d/Gltf/Internal/ProjectOptions.flix・readRoot・readText・loadFile）。ProjectLoader は新 pub `Gltf.readLoadOptions(root)`（中は readRoot）を buildProject から呼ぶ。Internal を直に呼ぶと L6 が増えるので pub で包んだ。
+- `Gltf.Internal.preparse` は readText を呼ぶ（引数・戻りは同じなので engine_web の Worker は変更なし）。`Model3d.loader` は loadFile（project.json の "gltf" だけを読む。ほかの欄が壊れていても gltf は読める点だけ前と違う）。
+- 消した: ProjectLoader.readGltf・optionalBool・ProjectLoader/Internal.flix（空になった）と layers.json の例外と symlink 2 本。
+- 逆向き: scene→platform 2→0・L6 scene→platform 1→0。残りは plan→gl 134 のみ（役の境 0）。make check・test-engine 1733・test-engine_world 2244 緑。

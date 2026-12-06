@@ -126,7 +126,7 @@ pub mod Gltf.Internal {
     /// 並びと、使う絵（Gltf.decodeWith が解く絵）の (画像の番号, バイトの中の始まり, 長さ) を返す。
     pub def preparse(gltfText: String, bytes: Vector[Int8]): Result[String, (LoadProgress.Internal.PreparsedParts, List[(Int32, Int32, Int32)])] =
         forM (
-            options <- ProjectLoader.Internal.gltfOptionsOf(gltfText);
+            options <- Gltf.Internal.ProjectOptions.readText(gltfText);
             parsed <- Gltf.Internal.Parse.parse(Gltf.Internal.Parse.readOptionsOf(options), bytes)
         ) yield {
             let used = Gltf.usedImages(options, parsed#materials);
