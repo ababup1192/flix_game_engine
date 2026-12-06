@@ -228,15 +228,28 @@ mod TestFrameAllocBits {
             else Some((boxBits(b), vecBits(p), bitsOf(r))))));
         Assert.assertEq(expected = Nil, List.take(5, bad))
 
+    /// xs の要素ごとに f を別のスレッドで回し、結果を xs の並びで返す（箱 1 つが数百 ms の重さなので、要素ごとに 1 本で足りる）。
+    // WhyNot: render_gl の RenderGlTestCorpus.parMap を使わない — engine の層から LwjglLoad の pool は見えない。
+    def parMapEach(f: a -> b \ IO, xs: List[a]): List[b] \ IO =
+        let n = List.length(xs);
+        let out: Array[Option[b], Static] = Array.repeat(Static, n, None);
+        region rc {
+            xs |> List.forEachWithIndex((i, x) -> spawn Array.put(Some(f(x)), i, out) @ rc)
+        };
+        Array.toList(out) |> List.map(y -> match y {
+            case Some(v) => v
+            case None    => bug!("TestFrameAllocBits.parMapEach: 仕事が結果を置かずに終わった")
+        })
+
     /// 全部の箱と、点を足元にしたカプセル（半径 × 高さ 1.3・0.4・0・NaN・2.0・−1）で、新しい penetration と書き換える前の式のビットが同じ。
     @Test
-    def testPenetrationBits(): Unit \ Assert =
+    def testPenetrationBits(): Unit \ {Assert, IO} =
         let pts = collisionPoints() |> List.take(800);
         let heights = 1.3 :: 0.4 :: 0.0 :: (0.0 / 0.0) :: 2.0 :: -1.0 :: Nil;
         let caps = pts |> List.flatMap(p -> collisionRadii() |> List.flatMap(r -> heights |> List.map(h -> { feet = p, radius = r, height = h })));
-        let bad = collisionBoxes() |> List.flatMap(b -> caps |> List.filterMap(c ->
+        let bad = collisionBoxes() |> parMapEach(b -> caps |> List.filterMap(c ->
             if (bitsOf(CollisionShape3d.penetration(b, c)) == bitsOf(oldPenetration(b, c))) None
-            else Some((boxBits(b), vecBits(c#feet), bitsOf(c#radius), bitsOf(c#height)))));
+            else Some((boxBits(b), vecBits(c#feet), bitsOf(c#radius), bitsOf(c#height))))) |> List.flatten;
         Assert.assertEq(expected = Nil, List.take(5, bad))
 
     /// 書き換える前の footprintOf（向きのある箱を囲む水平の広がり）。

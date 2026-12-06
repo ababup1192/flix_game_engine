@@ -281,7 +281,7 @@ mod TestWgslDawn {
         })
 
     /// 3D の材質の frag の変種: 絵を読む材質と読まない材質は ProgramKind の全部の組・ほかの材質は 2 つの組。
-    def materialFragments(): List[(String, String)] =
+    def materialFragments(): List[(String, String)] \ IO =
         let kinds = programKinds();
         let few = kinds |> List.filter(k -> (not k#blend) and (not k#coverage) and (not k#lightmap));
         materialVariants() |> List.flatMap(v -> {
@@ -293,8 +293,8 @@ mod TestWgslDawn {
             let occluded = if (name == "textured-metal") few |> List.filter(k -> k#metallicRoughness) |> List.flatMap(k -> { materialOcclusion = true | k } :: { materialOcclusion = true, lightmap = true | k }
                 :: { materialOcclusion = true, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, vertexTint = false, variant = { ambientOcclusion = true | k#variant } | k } :: Nil) else Nil;
             let mo = ShaderGen.Wgsl.compile3d(spec, glow, metal, true, 1);
-            ((chosen ::: variants) |> List.map(k -> ("frag ${name} ${kindLabel(k)}", Render3dWgsl.materialFragmentSource(m, k)))) :::
-            (occluded |> List.map(k -> ("frag ${name} ${kindLabel(k)}+occ", Render3dWgsl.materialFragmentSource(mo, k))))
+            ((chosen ::: variants) |> RenderGlTestCorpus.parMap(k -> ("frag ${name} ${kindLabel(k)}", Render3dWgsl.materialFragmentSource(m, k)))) :::
+            (occluded |> RenderGlTestCorpus.parMap(k -> ("frag ${name} ${kindLabel(k)}+occ", Render3dWgsl.materialFragmentSource(mo, k))))
         })
 
     /// 手で書いた 2D の面の WGSL（組めない面の単色の代わり）。

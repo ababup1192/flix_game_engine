@@ -59,7 +59,7 @@ mod Render3d.TestGlslEsKeywords {
         { uniforms = "uniform float uTime;\n", functions = "void materialEval(out vec4 albedo, out vec3 emission) {}\n",
           paramNames = Nil, texReads = Nil, cutoutAlpha = "albedo.a" }
 
-    def sources(): List[(String, String)] =
+    def sources(): List[(String, String)] \ IO =
         let fixed =
             ("meshVertex", Render3dGlsl.meshVertexSource()) ::
             ("skinnedMeshVertex", Render3dGlsl.skinnedMeshVertexSource()) ::
@@ -79,25 +79,25 @@ mod Render3d.TestGlslEsKeywords {
             ("polyBatchVertex", RenderShader.polyBatchVertexShaderSource()) ::
             ("polyBatchFragment", RenderShader.polyBatchFragmentShaderSource()) ::
             ("fallbackFragment", RenderShader.fallbackFragmentSource()) :: Nil;
-        let perVariant = variants() |> List.flatMap(v ->
+        let perVariant = variants() |> RenderGlTestCorpus.parMap(v ->
             ("litVertex ${variantName(v)}", Render3dGlsl.litVertexSourceFor(false, v)) ::
             ("litVertex skinned ${variantName(v)}", Render3dGlsl.litVertexSourceFor(true, v)) ::
             ("litFragment ${variantName(v)}", Render3dGlsl.litFragmentSourceFor(v)) ::
             ("billboardVertex ${variantName(v)}", Render3dGlsl.billboardVertexSourceFor(v)) ::
-            ("billboardFragment ${variantName(v)}", Render3dGlsl.billboardFragmentSourceFor(v)) :: Nil);
+            ("billboardFragment ${variantName(v)}", Render3dGlsl.billboardFragmentSourceFor(v)) :: Nil) |> List.flatten;
         let materialVertex = bools() |> List.flatMap(sk -> bools() |> List.flatMap(uv -> bools() |> List.flatMap(lm -> bools() |> List.map(px ->
             ("materialVertex skinned=${sk} uv=${uv} lightmap=${lm} psx=${px}", Render3dGlsl.materialVertexSourceFor({ skinned = sk, uv = uv, lightmap = lm }, px))))));
-        let materialFragment = variants() |> List.flatMap(kindsOf) |> List.map(k ->
+        let materialFragment = variants() |> List.flatMap(kindsOf) |> RenderGlTestCorpus.parMap(k ->
             ("materialFragment ${kindName(k)}", Render3dGlsl.materialFragmentSource(solidGlsl(), k)));
         fixed ::: perVariant ::: materialVertex ::: materialFragment
 
     @Test
-    def testNoShaderUsesWordsReservedInGlslEs300(): Unit \ Assert =
+    def testNoShaderUsesWordsReservedInGlslEs300(): Unit \ {Assert, IO} =
         let words = Pattern.compile("\\w+");
         let reserved = List.toSet(esReserved());
-        let found = sources() |> List.flatMap(entry -> {
+        let found = sources() |> RenderGlTestCorpus.parMap(entry -> {
             let (name, source) = entry;
             reservedWordsIn(words, reserved, source) |> List.distinct |> List.map(w -> "${name}: ${w}")
-        });
+        }) |> List.flatten;
         Assert.assertEq(expected = Nil, List.take(10, found))
 }
