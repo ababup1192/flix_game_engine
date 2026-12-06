@@ -93,7 +93,7 @@ mod V2Baked {
     pub def writeCpu(scene: Scene3d.Scene3dCmd, path: String): Unit \ IO =
         let req: SoftRaster.RasterReq =
             { drawables = Nil, polygons = Nil, design = Vec2.v2(320.0, 180.0), scale = 3, background = Color.rgb(0.0, 0.0, 0.0), texturePath = Map.empty(),
-              fontTtf = "../../templates/game-starter/assets/Xolonium-Regular.ttf",
+              fontTtf = "../common/assets/Xolonium-Regular.ttf",
               fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0, ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
               outPath = "", shapeAntialias = true, textAntialias = true, scenes = { at = Vec2.zero(), clip = None, scene = scene } :: Nil, generated = Nil };
         let img: BufferedImage = SoftRaster.renderToImageFull(req, Nil, Map.empty(), Map.empty());

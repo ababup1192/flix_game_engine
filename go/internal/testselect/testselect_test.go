@@ -244,7 +244,7 @@ func TestRootWiringSelectsEverything(t *testing.T) {
 // 安全側: 全部の時のテストは全パッケージ。
 func TestEverythingTestsAllPackages(t *testing.T) {
 	p := plan(t, env, Options{}, files("Makefile")...)
-	if !hasVar(p, "test", "PKGS", "engine engine_tools engine_world game-starter hd2d-starter hd2d_town render_gl retro3d-horror-starter rpg-starter sound-novel-starter swarm2d_example tidepool-starter") {
+	if !hasVar(p, "test", "PKGS", "engine engine_tools engine_world hd2d-starter hd2d_town render_gl retro3d-horror-starter rpg-starter sound-novel-starter swarm2d_example tidepool-starter") {
 		t.Errorf("run %v", lines(p))
 	}
 }
@@ -297,10 +297,10 @@ func TestEngineTestDataIsReadByRenderGl(t *testing.T) {
 	}
 }
 
-// game-starter のフォントは symlink で読む hd2d_town のテストと scene3d・sprite_stress の型検査も流す。
-func TestGameStarterFontReachesBenches(t *testing.T) {
-	p := plan(t, env, Options{}, files("templates/game-starter/assets/Xolonium-Regular.ttf")...)
-	if !hasVar(p, "test", "PKGS", "engine_tools game-starter hd2d_town render_gl") || !hasVar(p, "check-pkgs", "DIRS", "bench/scene3d bench/sprite_stress") {
+// bench/common/assets のフォントは symlink で読む hd2d_town のテストと scene3d・sprite_stress・webgpu_v2 の型検査も流す。
+func TestBenchCommonFontReachesBenches(t *testing.T) {
+	p := plan(t, env, Options{}, files("bench/common/assets/Xolonium-Regular.ttf")...)
+	if !hasVar(p, "test", "PKGS", "hd2d_town") || !hasVar(p, "check-pkgs", "DIRS", "bench/crowd2d bench/scene3d bench/sprite_stress bench/webgpu_v2") {
 		t.Errorf("run %v", lines(p))
 	}
 }

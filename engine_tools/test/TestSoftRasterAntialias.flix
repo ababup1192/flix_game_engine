@@ -28,7 +28,7 @@ mod TestSoftRasterAntialias {
            blend = DrawCmd.BlendMode.Normal, clip = None, grad = None, triangles = None, texture = None }: GameEngine.PolygonRenderCmd) :: Nil
 
     def cfg(shapes: Bool, text: Bool): HeadlessRender.RenderConfig \ IO =
-        let ttf = "../templates/game-starter/assets/Xolonium-Regular.ttf";
+        let ttf = "test/assets/Xolonium-Regular.ttf";
         { design = design(), scale = 1, background = { r = 0.05, g = 0.06, b = 0.09 },
           fontTtf = ttf, fontAtlas = HeadlessFont.buildUiAtlas(ttf, ttf),
           outDir = outDir(), frameW = 64, frameH = 48,

@@ -9,7 +9,7 @@
 // なぜ SDF でなく 1bit ビットマップなのか: 起動画面は決まった大きさでしか字を出さないので
 // SDF の利点 (任意拡大) を使わない。1bit なら埋め込み量が 2 桁小さく、生成も AWT だけで済む。
 //
-// 素材: templates/rpg-starter/assets/PixelMplus10-Regular.ttf (PixelMplus / M+ FONT LICENSE)
+// 素材: render_gl/test/assets/fonts/PixelMplus10-Regular.ttf (PixelMplus / M+ FONT LICENSE)
 //       docs/brand/flix_ge_icon.png
 import java.awt.Color;
 import java.awt.Font;
@@ -27,7 +27,7 @@ import javax.imageio.ImageIO;
 
 public class BootFontGen {
 
-    static final String TTF = "templates/rpg-starter/assets/PixelMplus10-Regular.ttf";
+    static final String TTF = "render_gl/test/assets/fonts/PixelMplus10-Regular.ttf";
     static final String LOGO = "docs/brand/flix_ge_icon.png";
     static final String OUT = "engine/src/render2d/BootFontData.flix";
     static final String SOURCE_NOTE = "PixelMplus10-Regular.ttf / 10px / M+ FONT LICENSE";

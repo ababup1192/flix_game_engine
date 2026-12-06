@@ -61,7 +61,7 @@ authors     = ["you <you@example.com>"]
 `Text` を 1 文字でも描くなら（描かない場面はまず無い）、フォントが要る。要るのは 3 つだけ:
 
 1. **TTF 本体**を 1 本、`assets/` に置く（Xolonium 等。このリポジトリの
-   `templates/game-starter/assets/Xolonium-Regular.ttf` を丸ごとコピーしてよい）
+   `engine_tools/test/assets/Xolonium-Regular.ttf`（OFL-Xolonium.txt も一緒に） を丸ごとコピーしてよい）
 2. `HeadlessFont.buildAtlas("ui", ttfPath)` を呼んで `FontAtlas` を作る
    （GL が無くても Java2D の `FontMetrics` だけでメトリクスを測る。グリフ画像そのものは
    bake しない — 実描画は `SoftRaster` が出力解像度で直接 `drawString` するので不要）
