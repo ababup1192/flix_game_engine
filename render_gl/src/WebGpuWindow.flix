@@ -142,11 +142,6 @@ pub mod WebGpuWindow {
     /// ウィンドウの出来事を受け取る（大きさが変わった callback もここで走る）。
     pub def pollEvents(): Unit \ IO = GLFW.glfwPollEvents()
 
-    /// ウィンドウの閉じるボタンが押されたか。
-    pub def shouldClose(win: Window): Bool \ IO =
-        let WindowData.WindowData(w) = win;
-        GLFW.glfwWindowShouldClose(w#window)
-
     /// 描き先を捨て、ウィンドウを閉じる。
     pub def close(win: Window): Unit \ IO =
         let WindowData.WindowData(w) = win;

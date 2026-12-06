@@ -571,13 +571,7 @@
   `pub type alias RenderJobs = { requested = AtomicLong, done = AtomicLong, running = AtomicLong, last = AtomicReference[String], wake = JQueue[String] }`
 - 橋の外で、HTTP の糸の中で答える口（App.Headless の /hello・/run）。path が合う依頼はキューへ積まず、
   `pub type alias DirectRoute = { path = String, serve = (Request, OutputStream) -> Unit \ IO }`
-- 環境変数 DEBUG_HTTP_PORT からポート番号を読む。未設定・数値でなければ None。
-  `pub def portFromEnv(): Option[Int32] \ IO`
-- portFromEnv の中身。env は入口の頭で読んだ環境変数の表。
-  `pub def portOf(env: Map[String, String]): Option[Int32]`
 - 命令口を開くポート: DEBUG_HTTP_PORT があればそれ、無ければ 0（OS に空いたポートを選ばせる）。
-  `pub def portToOpen(): Option[Int32] \ IO`
-- portToOpen の中身。env は入口の頭で読んだ環境変数の表。
   `pub def portToOpenOf(env: Map[String, String]): Option[Int32]`
 - 実際に開けたポート（0 で開いた時に OS が選んだ番号を知る）。
   `pub def boundPort(bridge: Bridge): Int32 \ IO`
@@ -587,11 +581,9 @@
   `pub def untagged(raw: String): Option[(Int64, String)]`
 - 127.0.0.1 の port で HTTP サーバを立てて Bridge を返す。
   `pub def start(port: Int32, render: Option[Unit -> List[String] \ IO]): Bridge \ IO`
-- 窓なしのゲーム（App.Headless）の待ち受け: 同じ橋を、名乗らず（listening の行も書き置きも無し）に開く。
-  `pub def startQuiet(port: Int32): Bridge \ IO`
-- startQuiet に、橋の外で答える口（DirectRoute）を足して開く。
+- 窓なしのゲーム（App.Headless）の待ち受け: 同じ橋を、名乗らず（listening の行も書き置きも無し）に、
   `pub def startQuietWith(port: Int32, direct: List[DirectRoute]): Bridge \ IO`
-- startQuiet で開いた橋を閉じる（書き置きに触れない）。
+- startQuietWith で開いた橋を閉じる（書き置きに触れない）。
   `pub def stopQuiet(bridge: Bridge): Unit \ IO`
 - ゲームループが毎フレーム呼ぶ非ブロッキングの受信。届いていなければ None。
   `pub def pollRequest(bridge: Bridge): Option[String] \ IO`
@@ -613,8 +605,6 @@
   `pub type alias StepParams = { view = View, rect = Option[Rect2.Rect2], stopWhen = Until, maxFrames = Int32, traceEvery = Option[Int32], dtSeconds = Float64 }`
 - クエリ Map を StepParams へ。不正な値は理由つきの Err（応答にそのまま載せる）。
   `pub def parseParams(queryMap: Map[String, String]): Result[String, StepParams]`
-- クエリを何も書かなかった時の StepParams（view=status・止めない・max 1200・dt 1/60 秒）。
-  `pub def defaultParams(): StepParams`
 - 1 リクエストで実行できる合成フレーム数の天井（60fps で 1 分ぶん）。
   `pub def frameCap(): Int32`
 - until 条件の 1 フレームぶんの判定。このフレームで鳴った音名と「無音が何フレーム
