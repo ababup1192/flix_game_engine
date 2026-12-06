@@ -1,47 +1,52 @@
-// Hero — 主人公（flix くん）を低ポリの多角形で組む。形は足元を原点・+Z 向きの局所座標で 1 度だけ作り（Res が持つ）、
-// 毎コマは部品ごとの行列だけを替えて歩きと瞬きを出す。色は 2D の骨組みの絵（帽子・顔・体・手足）と同じ配り。
+// Hero — 主人公（flix くん）を assets/flix_kun.glb のボクセルモデルから組む。
+// モデルは Blockbench で直す（assets/flix_kun.bbmodel が元）。グループ名 = glb のノード名 = 部品の名前で、ノードの原点が関節（pivot）。
+// 形は起動時に 1 度だけ読み（Res が持つ）、毎コマは部品ごとの行列だけを替えて歩きと瞬きを出す。
 mod Hero {
-    use fge::{Mat4, Mesh3d, Num, Scene3d, Vec3}
-    use Shapes.{Rgb, v}
+    use fge::{LoadProgress, Mat4, Model3d, Num, Scene3d, Vec3}
+    use Shapes.v
 
     /// 部品が何を動かすか（Body は動かない・Eyes は瞬き・Arm と Leg は左右で逆に振る）。
     pub enum Role with Eq { case Body, Eyes, ArmL, ArmR, LegL, LegR }
 
-    /// 部品 1 つ。pivot = 回す・縮める中心（関節の位置）。
-    pub type alias Part = { name = String, role = Role, pivot = Vec3.Vec3, mesh = Mesh3d.Mesh3d }
+    /// 部品 1 つ。pivot = 回す・縮める中心（関節の位置）。parts = そのノードの形（材質ごとに 1 つ）。
+    pub type alias Part = { name = String, role = Role, pivot = Vec3.Vec3, parts = List[Model3d.ModelPart] }
 
     /// 今の姿勢。phase = 歩いた歩数（1 歩で半周）・t = 時刻（瞬きの周期）。
     pub type alias Pose = { feet = Vec3.Vec3, heading = Float64, phase = Float64, walking = Bool, t = Float64 }
 
-    def cream(): Rgb = (0.88, 0.97, 0.82)
-    def green(): Rgb = (0.53, 0.75, 0.44)
-    def teal(): Rgb = (0.20, 0.41, 0.34)
-    def ink(): Rgb = (0.03, 0.09, 0.12)
+    def path(): String = "assets/flix_kun.glb"
 
-    def part(name: String, role: Role, pivot: Vec3.Vec3, polys: List[Mesh3d.Polygon]): Part =
-        { name = name, role = role, pivot = pivot, mesh = Mesh3d.fromPolygons(polys) }
+    /// ノードの名前から役を引く（Blockbench のグループ名）。ほかの名前のノードは部品にしない。
+    def roleOf(name: String): Option[Role] = match name {
+        case "body" => Some(Role.Body)
+        case "eyeL" => Some(Role.Eyes)
+        case "eyeR" => Some(Role.Eyes)
+        case "armL" => Some(Role.ArmL)
+        case "armR" => Some(Role.ArmR)
+        case "legL" => Some(Role.LegL)
+        case "legR" => Some(Role.LegR)
+        case _      => None
+    }
 
-    /// 部品の一覧（身長 1 m・肩幅 0.6 m）。
-    pub def parts(): List[Part] =
-        let flatFront = Num.pi() / 8.0;
-        let side = (sign: Float64) -> {
-            let x = sign * 0.27;
-            let lx = sign * 0.1;
-            let arm = if (sign < 0.0) Role.ArmL else Role.ArmR;
-            let leg = if (sign < 0.0) Role.LegL else Role.LegR;
-            let eye = if (sign < 0.0) "eyeL" else "eyeR";
-            part(if (sign < 0.0) "armL" else "armR", arm, v(x, 0.62, 0.0),
-                List.append(Shapes.box(x, 0.0, 0.38, 0.24, 0.1, 0.0, green()), Shapes.box(x, 0.0, 0.31, 0.08, 0.11, 0.0, cream())))
-                :: part(if (sign < 0.0) "legL" else "legR", leg, v(lx, 0.36, 0.0),
-                    List.append(Shapes.box(lx, 0.0, 0.1, 0.26, 0.14, 0.0, teal()), Shapes.box(lx, 0.03, 0.0, 0.1, 0.17, 0.0, cream())))
-                :: part(eye, Role.Eyes, v(sign * 0.09, 0.785, 0.22), Shapes.slab(sign * 0.09 - 0.035, sign * 0.09 + 0.035, 0.755, 0.815, 0.205, 0.228, ink())) :: Nil
-        };
-        part("body", Role.Body, Vec3.zero(),
-            List.flatten(Shapes.frustum(6, 0.0, 0.0, 0.34, 0.3, 0.24, 0.2, 0.0, green()) :: Shapes.frustum(6, 0.0, 0.0, 0.3, 0.06, 0.2, 0.24, 0.0, teal())
-                :: Shapes.frustum(8, 0.0, 0.0, 0.62, 0.24, 0.23, 0.23, flatFront, green())
-                :: Shapes.frustum(8, 0.0, 0.0, 0.86, 0.1, 0.25, 0.18, flatFront, cream())
-                :: Shapes.slab(-0.2, 0.2, 0.86, 0.9, 0.2, 0.36, cream()) :: Nil))
-            :: List.append(side(-1.0), side(1.0))
+    /// 部品の一覧（身長 1 m）。形のあるノードだけ。
+    def partsOf(model: Model3d.Model3d): List[Part] =
+        model#nodes |> List.filterMap(node ->
+            roleOf(node#name) |> Option.map(role ->
+                { name = node#name, role = role, pivot = Model3d.nodeOrigin(node), parts = Model3d.partsOfNode(node, model) }))
+
+    /// glb を読んで部品にする。読めない・body が無い時は Err（理由つき）。
+    pub def load(): Result[String, List[Part]] \ Fs.FileRead + IO + LoadProgress =
+        let ps = Model3d.load(Model3d.loader(), path()) |> Result.map(partsOf);
+        match ps {
+            case Ok(list) => if (List.exists(pt -> pt#role == Role.Body, list)) Ok(list) else Err("${path()}: body のノードが無い")
+            case Err(why) => Err(why)
+        }
+
+    /// 起動時の必須のアセット。読めないまま遊ばせると主人公が出ないので、ここで止める。
+    pub def loadOrBug(): List[Part] \ Fs.FileRead + IO + LoadProgress = match load() {
+        case Ok(ps)   => ps
+        case Err(why) => bug!("[hero] 主人公のモデルを読めない: ${why}")
+    }
 
     /// 部品の姿勢。歩く間は腕と脚を逆に振り（脚は腕より大きく）、頭が 1 歩ごとに沈む。立つ間は 3 秒ごとに瞬きする。
     def swing(role: Role, p: Pose): Float64 =
@@ -65,5 +70,12 @@ mod Hero {
 
     /// 描く物（毎コマ呼ぶ。形は作り直さず、行列だけ替える）。
     pub def instances(ps: List[Part], p: Pose): List[Scene3d.Instance3d] =
-        ps |> List.map(pt -> Scene3d.meshInstance(pt#mesh, poseOf(pt, p)) |> Scene3d.withName("hero_${pt#name}"))
+        ps |> List.flatMap(pt -> pt#parts |> List.map(mp -> {
+            let placed = Scene3d.meshInstance(mp#mesh, poseOf(pt, p));
+            let lit = match mp#material {
+                case Some(m) => Scene3d.withMaterial(m, placed)
+                case None    => placed
+            };
+            Scene3d.withName("hero_${pt#name}", lit)
+        }))
 }

@@ -35,7 +35,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
    2. `src/World.flix` … 遊びの状態と、次の状態を作る規則（`step`。純粋）。画面は `Screen` の enum（`Title`・`Play`）。
    3. `src/Res.flix` … 描く元（Doc・広場 `Level`・主人公の部品 `Hero`・後がけ）。Doc を足すときは World でなくここに欄と `with*` を足す。
    4. `src/Level.flix` … 広場の形（多角形）と当たりの箱（坂は傾けた箱）。形のコードの道具は `src/Shapes.flix`。
-   5. `src/Hero.flix` … 主人公を低ポリの部品で組む。歩きの手足の振りと瞬きは部品の行列だけを毎コマ替えて出す。
+   5. `src/Hero.flix` … 主人公を assets/flix_kun.glb（Blockbench のボクセルモデル。元は assets/flix_kun.bbmodel）の部品で組む。歩きの手足の振りと瞬きは部品の行列だけを毎コマ替えて出す。
    6. `src/OrbitCamera.flix` … 主人公の後ろを回るカメラ。間に当たりの箱があれば手前へ寄る。
    7. `src/SceneView.flix`・`src/View.flix` … 場面（空・太陽の影・霞）と HUD。層の表は `src/ZOrder.flix`。
    8. `src/Controls.flix` … キーとマウスの入力・マウスの取り込み・Doc の読み込みと読み直し。

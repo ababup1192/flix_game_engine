@@ -6,7 +6,7 @@ mod TestRules {
 
     pub def res(): Res.Res =
         Res.build({ game = GameDoc.defaults(), keys = KeysDoc.defaults(), look = LookDoc.defaults(), walk = WalkDoc.defaults(),
-                    places = PlacesDoc.defaults() })
+                    places = PlacesDoc.defaults(), hero = Nil })
 
     /// 遊びの途中（表紙を抜けた所）。
     pub def w0(): World.World = World.begin(res(), World.initial())

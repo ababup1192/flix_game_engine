@@ -3,7 +3,7 @@
 //       make render-all → build/shots/main.png（比べる全場面。CPU（SoftRaster）で決定的に描く）
 // 描くのは実機と同じ View.frame（3D の場面）に後がけ（res#post）を掛け、View.hud（字・確認の窓）を重ねた物。
 mod SceneRender {
-    use fge::{App, Color, GpuShot, HeadlessFont, HeadlessRender, PostStack, Render, Resources, Vec2}
+    use fge::{App, Color, GpuShot, HeadlessFont, HeadlessLoad, HeadlessRender, PostStack, Render, Resources, Vec2}
 
     import java.io.File
 
@@ -17,7 +17,7 @@ mod SceneRender {
     /// 描く元（実機の起動と同じ Controls.loadDocs から組む）。
     def loadRes(): Res.Res \ IO = Res.build(loadDocs())
 
-    def loadDocs(): Res.Docs \ IO = run { Controls.loadDocs() } with Fs.FileRead.runWithIO
+    def loadDocs(): Res.Docs \ IO = run { HeadlessLoad.handle(Controls.loadDocs) } with Fs.FileRead.runWithIO
 
     // ── 決定的な場面（スナップショット） ──
 
