@@ -1,8 +1,12 @@
 package layers
 
 import (
+	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -257,25 +261,118 @@ type CheckOptions struct {
 	IfFresh bool // 索引が無い・古い時は索引を読む検査を飛ばして知らせる（コミット時）
 }
 
-// IndexStale は索引が無い・古い（索引より新しい .flix がある）時に、その理由を返す。
+// IndexStale は索引が無い・今のソースと合わない時に、その理由を返す（合っていれば ""）。
+// 索引の decl.tsv が持つ #file の中身のハッシュを、今の .flix と比べる。
+// WhyNot: 更新時刻で比べない。usages・search が作り直すのは spans-resolved.tsv だけで decl.tsv・refs.tsv は書き替えないため、
+// 作り直した直後でも「古い」と出て L1・L3・L4・L6 が飛んでいた。git の切り替えで時刻だけ新しくなる偽の「古い」も出ていた。
 func IndexStale(root string, files []File) string {
-	st, err := os.Stat(filepath.Join(root, "build", "refactor", "spans-resolved.refs.tsv"))
+	dir := filepath.Join(root, "build", "refactor")
+	declSrc, hashes, err := readDeclHashes(filepath.Join(dir, "spans-resolved.decl.tsv"))
 	if err != nil {
-		return "索引（build/refactor/spans-resolved.*.tsv）がありません"
+		return "索引（build/refactor/spans-resolved.decl.tsv）がありません"
 	}
-	if d, err := os.Stat(filepath.Join(root, "build", "refactor", "spans-resolved.decl.tsv")); err != nil || d.ModTime().After(st.ModTime()) {
-		st = d
+	refsSrc, err := readRefsSrc(filepath.Join(dir, "spans-resolved.refs.tsv"))
+	if err != nil {
+		return "索引（build/refactor/spans-resolved.refs.tsv）がありません"
 	}
-	var newer []string
-	for _, f := range files {
-		if i, err := os.Stat(filepath.Join(root, filepath.FromSlash(f.Path))); err == nil && st != nil && i.ModTime().After(st.ModTime()) {
-			newer = append(newer, f.Path)
+	if declSrc == "" || declSrc != refsSrc {
+		return "索引の decl.tsv と refs.tsv が別の走行の物です"
+	}
+	indexed := map[string]bool{}
+	indexedDirs := map[string]bool{}
+	var stale []string
+	for p, h := range hashes {
+		real := realPath(p)
+		indexed[real] = true
+		indexedDirs[path.Dir(real)] = true
+		if fileHash16(filepath.Join(root, filepath.FromSlash(real))) != h {
+			stale = append(stale, real)
 		}
 	}
-	if len(newer) > 0 {
-		return fmt.Sprintf("索引より新しい .flix が %d 本あります（例 %s）", len(newer), newer[0])
+	for _, f := range files {
+		// 索引に入らない区画（engine_web など）は見ない。入る区画のフォルダに新しく足したファイルは古い扱い。
+		if !indexed[f.Path] && indexedDirs[path.Dir(f.Path)] {
+			stale = append(stale, f.Path)
+		}
+	}
+	if len(stale) > 0 {
+		sort.Strings(stale)
+		return fmt.Sprintf("索引を作った後に中身が替わった・足された .flix が %d 本あります（例 %s）", len(stale), stale[0])
 	}
 	return ""
+}
+
+// fileHash16 は flixlint の decl.tsv の #file と同じハッシュ（中身の sha256 の頭 8 バイト。読めなければ ""）。
+func fileHash16(p string) string {
+	data, err := os.ReadFile(p)
+	if err != nil {
+		return ""
+	}
+	h := sha256.Sum256(data)
+	return hex.EncodeToString(h[:8])
+}
+
+// headSrc は索引の頭の行の src=<鍵> の鍵（無ければ ""）。
+func headSrc(line string) string {
+	for _, w := range strings.Fields(line) {
+		if v, ok := strings.CutPrefix(w, "src="); ok {
+			return v
+		}
+	}
+	return ""
+}
+
+// readDeclHashes は decl.tsv の頭の行の鍵と #file の行（パス → ハッシュ）を読む。
+func readDeclHashes(p string) (string, map[string]string, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return "", nil, err
+	}
+	defer f.Close()
+	hashes := map[string]string{}
+	src := ""
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1<<20), 1<<24)
+	for first := true; sc.Scan(); first = false {
+		line := sc.Text()
+		if first {
+			src = headSrc(line)
+			continue
+		}
+		if !strings.HasPrefix(line, "#file ") {
+			break // #file の行は宣言の行より前にまとまっている
+		}
+		if name, h, ok := strings.Cut(line[len("#file "):], " "); ok {
+			hashes[name] = h
+		}
+	}
+	return src, hashes, sc.Err()
+}
+
+// readRefsSrc は refs.tsv の頭の行の鍵を読む。
+func readRefsSrc(p string) (string, error) {
+	f, err := os.Open(p)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1<<20), 1<<24)
+	sc.Scan()
+	return headSrc(sc.Text()), sc.Err()
+}
+
+// StaleIndex は manifest が覆う .flix に対して索引が古い・無い時の理由（合っていれば ""）。コミット時に作り直すかを決める。
+func StaleIndex(root string) (string, error) {
+	m, err := Load(root)
+	if err != nil {
+		return "", err
+	}
+	files, err := ListFiles(root, m)
+	if err != nil {
+		return "", err
+	}
+	return IndexStale(root, files), nil
 }
 
 // Check は L1〜L7 を流す。止める物があれば 1。
@@ -324,10 +421,10 @@ func Check(out, errOut *strings.Builder, root string, m *Manifest, opt CheckOpti
 
 	if why := IndexStale(root, files); why != "" {
 		if opt.IfFresh {
-			fmt.Fprintf(out, "[layers check] 索引を読む検査（L1・L3・L4・L6）を飛ばします: %s。make lint ONLY=layers で通す\n", why)
+			fmt.Fprintf(out, "[layers check] 索引を読む検査（L1・L3・L4・L6）を飛ばします: %s。bin/fge refactor index --decls で作り直して通す\n", why)
 			return finish(out, errOut, problems), nil
 		}
-		fmt.Fprintf(out, "[layers check] 注意: %s（bin/fge refactor search <語> で作り直すと確かです）\n", why)
+		fmt.Fprintf(out, "[layers check] 注意: %s（bin/fge refactor index --decls で作り直す）\n", why)
 	}
 
 	ix, err := LoadIndex(root)

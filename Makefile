@@ -944,7 +944,7 @@ LINT_SH_huge-methods = jars="$(if $(JARS),$(JARS),$(HUGE_METHODS_JARS))"; \
 	bin/fge huge-methods $$jars
 
 # 役の表（plans/layer-split.md）の門（layers check = L1〜L7・testroles = test の振り）。索引（build/refactor/spans-resolved.*.tsv）が要るので既定の束には入れない。
-# WhyNot: 既定の束に入れない — 索引が無い・古い時に赤になる。コミットでは precommit の layers が索引が古ければ索引を読む検査を飛ばし、ここで通す。
+# WhyNot: 既定の束に入れない — 索引が無い・古い時に赤になる。コミットでは precommit の layers が、索引が古ければ bin/fge refactor index --decls で作り直してから流す（作り直せなければ止める）。
 LINT_SH_layers = bin/fge layers check && bin/fge layers testroles --check
 
 # LwjglLoad と HeadlessLoad は層が互いを見ないので同じ部分を 2 つ持つ。毎コミットの precommit-local もこの 1 文を使う。

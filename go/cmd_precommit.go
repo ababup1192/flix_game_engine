@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/anim"
 	"github.com/ababup1192/flix_game_engine/go/internal/docrefs"
@@ -83,10 +85,10 @@ func cmdPrecommit(out, errOut *strings.Builder, rest []string, _ bool) int {
 		"max-lines":     lintOf(maxlines.Run, abs),
 		"verb-names":    lintOf(verbnames.Run, abs),
 		"state-shape":   lintOf(stateshape.Run, abs),
-		// 索引を読む検査は、索引が古い・無い時はコミットでは飛ばす（push 前の make lint ONLY=layers で通す）。
+		// 索引を読む検査（L1・L3・L4・L6）は飛ばさない。この検査が走るのは役の表が覆う .flix か layers.json をステージした時だけ
+		// （precommit.json の when）で、その時に索引が古ければ作り直してから流す。作り直せなければ止める。
 		"layers": func(o, e *strings.Builder, _ []string) int {
-			code, err := layers.Run(o, e, abs, []string{"check", "--if-fresh"})
-			return orAbort(e, code, err)
+			return runLayersGate(o, e, abs)
 		},
 		"f32": func(o, e *strings.Builder, args []string) int {
 			code, err := f32.Run(o, e, abs, args, f32.Options{})
@@ -134,4 +136,33 @@ func cmdPrecommit(out, errOut *strings.Builder, rest []string, _ bool) int {
 		},
 	})
 	return orAbort(errOut, code, err)
+}
+
+// runLayersGate は layers check を、索引（spans-resolved.{decl,refs}.tsv）を今のソースに合わせてから流す。
+// WhyNot: 古い索引で飛ばして通さない。飛ばすと役の向きの逆・使われない pub・Internal を足したコミットが素通りしていた。
+// 合っている時は java を起こさない（中身のハッシュで見る）ので、作り直しは .flix を直した時だけ。
+func runLayersGate(o, e *strings.Builder, root string) int {
+	why, err := layers.StaleIndex(root)
+	if err != nil {
+		return orAbort(e, 2, err)
+	}
+	if why != "" {
+		start := time.Now()
+		var ro, re strings.Builder
+		if code := cmdRefactorRun(&ro, &re, root, []string{"index", "--decls"}); code != 0 {
+			msg := strings.TrimSpace(re.String() + ro.String())
+			if len(msg) > 400 {
+				msg = msg[len(msg)-400:]
+			}
+			fmt.Fprintf(e, "[layers] 索引を作り直せなかったのでコミットを止めます（%s）: %s\n  直したら bin/fge refactor index --decls を打って、もう一度コミットする\n", why, msg)
+			return 1
+		}
+		if still, _ := layers.StaleIndex(root); still != "" {
+			fmt.Fprintf(e, "[layers] 索引を作り直しても古いままなのでコミットを止めます（%s）。bin/fge refactor index --decls --rebuild を打つ\n", still)
+			return 1
+		}
+		fmt.Fprintf(o, "[layers] 索引を作り直しました（%.1f 秒・%s）\n", time.Since(start).Seconds(), why)
+	}
+	code, err := layers.Run(o, e, root, []string{"check"})
+	return orAbort(e, code, err)
 }
