@@ -40,15 +40,15 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
    6. `src/Controls.flix` … キーの割り当てと Doc の読み込み・読み直し。Esc で終了の確認を出す（閉じるボタンは Main の `App.withCloseRequest`）。
    7. `src/dev/Starts.flix` … 始まりの登録簿。起動（`START=`）・flow の `start`・テストが名前で場面を組む。
    8. `src/dev/E2e.flix` … `e2e/*.flow` の語彙（役・問い）と指紋。手順書の書き方は engine の `engine_world/src/Flow.flix` 冒頭。
-   9. `src/dev/render/SceneRender.flix` … 決定的な場面を PNG に描き出す（リファレンス画像用。描き方はエンジンの `ShotOut`。場面を足す手順は `src/dev/Shots.flix` から。API の型は engine の `docs/api-digest/engine_full.md`）。`src/dev/` は開発用（テスト・描き出し）で、遊びを直す時は読まない（出荷はされる）。
+   9. `src/dev/render/SceneRender.flix` … 決定的な場面を PNG に描き出す（リファレンス画像用。描き方はエンジンの `ShotOut`。場面を足す手順は `src/dev/Shots.flix` から。API の型は engine の `docs/api-digest/engine_full.md`）。`src/dev/` は開発用（テスト・描き出し・schema の書き直し）で、遊びを直す時は読まない（出荷はされる）。
 3. 色・絵・キーは `assets/` の Doc（保存即反映）をいじる:
-   - `assets/*.theme.json` … 4 色の色票。`src/ThemeDoc.flix` が読む。
-   - `assets/player.keys.json` … キー割り当て。`src/KeysDoc.flix` が読む。
-   - `assets/*.game.json` … 主人公の速さと、表紙・終了の確認の文言。`src/GameDoc.flix` が読む。
+   - `assets/*.theme.json` … 4 色の色票。`src/doc/ThemeDoc.flix` が読む。
+   - `assets/player.keys.json` … キー割り当て。`src/doc/KeysDoc.flix` が読む。
+   - `assets/*.game.json` … 主人公の速さと、表紙・終了の確認の文言。`src/doc/GameDoc.flix` が読む。
    - `assets/*.sprite.json` … ドット絵（文字格子）。4 色だけで全部を手で打ち、動き（idle・walk・sway）は `clips` で束ねます。
    - `assets/*.shader.json` … 背景の塗り（画素ごとの計算）。書き方は engine の `docs/shader-doc.md`。
 
-それぞれに Studio 用の schema が並んでいて、`project.json` の `editor.resources` が宣言しています。
+それぞれに Studio 用の schema が並んでいて、`project.json` の `editor.resources` が宣言しています。欄を足す時は `src/doc/` の `*Doc.flix`（欄の宣言）を直し、`bin/fge task doc-schema` で schema を書き直します。
 
 ## ゲームを作る人が消してよい物
 

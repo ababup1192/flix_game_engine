@@ -40,14 +40,14 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
    7. `src/SceneView.flix`・`src/View.flix` … 場面（空・太陽の影・霞）と HUD。層の表は `src/ZOrder.flix`。
    8. `src/Controls.flix` … キーとマウスの入力・マウスの取り込み・Doc の読み込みと読み直し。
    9. `src/dev/Starts.flix`・`src/dev/E2e.flix` … 始まりの登録簿と、`e2e/*.flow` の語彙（役・問い・場所の名前）。
-   10. `src/dev/render/SceneRender.flix` … 決定的な場面を PNG に描き出す（リファレンス画像用。描き方はエンジンの `ShotOut`。場面を足す手順は `src/dev/Shots.flix` から。API の型は engine の `docs/api-digest/engine_full.md`）。`src/dev/` は開発用（テスト・描き出し）で、遊びを直す時は読まない（出荷はされる）。
+   10. `src/dev/render/SceneRender.flix` … 決定的な場面を PNG に描き出す（リファレンス画像用。描き方はエンジンの `ShotOut`。場面を足す手順は `src/dev/Shots.flix` から。API の型は engine の `docs/api-digest/engine_full.md`）。`src/dev/` は開発用（テスト・描き出し・schema の書き直し）で、遊びを直す時は読まない（出荷はされる）。
 3. 見た目・手触り・キーは `assets/` の Doc（保存即反映）をいじる:
    - `assets/*.look.json` … 太陽と影・空と霞・ポストプロセス。`psx` を true にすると PS1 風の粗さになる。
    - `assets/*.walk.json` … 歩く速さ・カメラの距離と角度・マウスの感度。
    - `assets/*.places.json` … 場所の名前と点（flow の `walk <名前>`・始まりの `place`）。
    - `assets/player.keys.json` … キー割り当て。`assets/*.game.json` … 表紙の題・案内・確認の文言。
 
-それぞれに Studio 用の schema が並んでいて、`project.json` の `editor.resources` が宣言しています。
+それぞれに Studio 用の schema が並んでいて、`project.json` の `editor.resources` が宣言しています。欄を足す時は `src/doc/` の `*Doc.flix`（欄の宣言）を直し、`bin/fge task doc-schema` で schema を書き直します。
 
 ## ゲームを作る人が消してよい物
 
