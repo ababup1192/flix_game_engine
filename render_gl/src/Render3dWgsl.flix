@@ -105,9 +105,6 @@ pub mod Render3dWgsl {
     // WhyNot: 長さ 0 の p の normalize を if で避けない — select は両側を計算するが、NaN の側は捨てられる。
     pub def applyNormalMapSource(): String = ShaderAst.Wgsl.print(Render3dShaders.applyNormalMap() :: Nil)
 
-    /// Render3dGlsl.applyNormalLayersSource と同じ式。
-    pub def applyNormalLayersSource(): String = ShaderAst.Wgsl.print(Render3dShaders.applyNormalLayers() :: Nil)
-
     /// group 0 の場面と変種 v の binding の宣言（frag の入口の declarations）。
     def sceneBindings(v: Render3d.ProgramKey.ShaderVariant, more: String): List[ShaderAst.Definition] = sceneBindingsFor(false, v, more)
 

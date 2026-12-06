@@ -122,9 +122,6 @@ pub mod Render3dGlsl {
     /// ビルボードの頂点シェーダー（本文は Render3dShaders.billboardVertex）: カメラの right / up で四角を立てる（aCorner は 0〜1・y は下向き）。板ごとの値は instance の attribute（location 1〜4・
     /// 並びは Render3d.SceneList.billboardValueFloats: 点と光の当て方・anchor と size・貼る範囲の uv・tint と影を受ける点を離す長さ）。
     /// uRightPerBillboard = 1 なら板の横の向きを tint の欄から読む（影の地図の点光源の面）。
-    pub def billboardVertexSource(): String = billboardVertexSourceFor(Render3d.ProgramKey.defaultShaderVariant())
-
-    /// 変種 v の billboardVertexSource（v#psx なら四角の角を丸める）。
     pub def billboardVertexSourceFor(v: Render3d.ProgramKey.ShaderVariant): String =
         ShaderAst.Glsl.vertex(Render3dShaders.billboardVertex(v, Render3dShaders.BillboardRight.ByUniform, Nil))
 

@@ -96,11 +96,6 @@ pub mod SoftRaster3d {
         let (r, g, b) = evalLight(lights, SoftRaster3d.PointShadows.allLit(), position#x, position#y, position#z, normal#x, normal#y, normal#z, sunLit, unoccluded());
         { r = r, g = g, b = b }
 
-    /// 目 eye から見た world の点 position の色 c に、距離のかすみを掛けた色（fog が None なら c のまま）。
-    pub def fogAt(env: Scene3d.Environment3d, eye: Vec3.Vec3, position: Vec3.Vec3, c: Color): Color =
-        let (r, g, b) = applyFog(compileFog(env#fog), eye#x, eye#y, eye#z, position#x, position#y, position#z, c#r, c#g, c#b);
-        { r = r, g = g, b = b }
-
     /// 3D の色を作る最後の組み立て（GL の r3d_surfaceOut と同じ式。gl-parity の式の行が値をそろえて確かめる）:
     /// 色 = albedoLinear × tint × light（fogOn なら env#fog のかすみ。かすみの色は線形の量へ戻す）+ 線形へ戻した emission × intensity を、
     /// 画面の値へ戻した色。tint と light は呼ぶ側が線形の量にして渡す（GL の uniform と同じ）。

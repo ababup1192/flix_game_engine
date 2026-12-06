@@ -94,8 +94,4 @@ pub mod Render3d.Internal.Compute {
             case Some((qs, begin, end)) => encoder.beginComputePass(label, qs, begin, end)
             case None                   => encoder.beginComputePass(label, (checked_cast(null): QuerySet), 0, 0)
         }
-
-    /// encoder で buffer の [offset, offset + size) を 0 にする（pass の外で）。
-    pub def clearBuffer(encoder: CommandEncoder, buffer: Buffer, offset: Int64, size: Int64): Unit \ IO =
-        encoder.clearBuffer(buffer, offset, size)
 }

@@ -7,9 +7,6 @@
 //       docs/brand/flix_ge_icon.png
 pub mod BootFontData {
 
-    /// 素材の出どころ（ライセンス表記のため実行時にも名乗れるようにしてある）。
-    pub def source(): String = "PixelMplus10-Regular.ttf / 10px / M+ FONT LICENSE"
-
     /// アトラスの一辺。Text の表示サイズ計算がアトラスを正方と決め打つので正方。
     pub def side(): Int32 = 128
 

@@ -79,24 +79,6 @@ pub mod Terrain {
                 Material.surfaceItems(entry#spec#surface, cell, tileSize,
                                       time, entry#z#surface, edgesOf(entry#cells, cell))))
 
-    /// 面シェーダー等を地形の形どおりに抜くためのマスク多角形(ワールド座標)。
-    /// 塗りに使うのと同じ DualGrid.resolve(丸角固定・揺らぎなし)を通すので、マスクの形は
-    /// 画面に出る塗りと 1px も違わない。角ごとのタイル頂点は角の原点からの相対なので、
-    /// 原点を足してワールド座標へ直す。
-    pub def maskPolys(tileSize: Float64, flagsAt: ((Int32, Int32)) -> DualGrid.Corner,
-                      corners: List[(Int32, Int32)]): List[List[Vec2.Vec2]] =
-        corners |> List.flatMap(corner -> {
-            let flags = flagsAt(corner);
-            if (DualGrid.caseIndex(flags) == 0) Nil
-            else {
-                let tile = DualGrid.resolve({ tile = tileSize, corner = corner,
-                                              style = DualGrid.CornerStyle.Round,
-                                              jitter = 0.0 }, flags);
-                let origin = DualGrid.originOf(tileSize, corner);
-                tile#polys |> List.map(poly -> poly |> List.map(v -> Vec2.add(origin, v)))
-            }
-        })
-
     /// 教科書用の1発 API: Doc 由来の表 + rows → 置き場所つき描画(origin で盤ずらし)。
     /// 返すのは table に載った地形(石垣・畑など)だけ — ベース床は含めない。
     /// 床は角の変化形を持たないベタ塗りで DualGrid の仕事ではなく、呼び側(View)が

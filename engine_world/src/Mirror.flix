@@ -20,14 +20,6 @@ pub mod Mirror {
     /// しかならず、姿に見えない。いちばん暗い輪郭まで返すと、今度は面に紙を貼ったように見える。
     pub type alias Style = { alpha = Float64, lit = Float64, floor = Float64, dim = Float64 }
 
-    /// 夜のガラス。明暗を強く分ける（暗い部屋を背にした面の見え方）。
-    pub def glassStyle(): Style =
-        { alpha = 0.8, lit = 0.35, floor = 0.1, dim = 0.95 }
-
-    /// 明暗を分けない素の面（磨いた床・ためし置き）。全部を同じ濃さで薄く返す。
-    pub def plainStyle(alpha: Float64): Style =
-        { alpha = alpha, lit = 2.0, floor = 0.0, dim = 1.0 }
-
     /// 走りの列を面に映す。走りは**面の上の座標に置いてから**渡すこと
     /// （どのコマのどこを面のどこへ合わせるかは呼び側の決めごと）。
     /// 面から縦にはみ出した走りは落とし、横にはみ出した走りは縁で刈る。

@@ -15,11 +15,6 @@ pub mod PxShade {
         lightY = Int32
     }
 
-    /// よくある設定（左上からの光・ふち光と接地影は全部・ディザは半分）。
-    pub def defaults(): Spec =
-        { rim = 1.0, contact = 1.0, dither = 0.5, grain = 0.0, grainScale = 1,
-          lightX = -1, lightY = -1 }
-
     /// 何も掛けない設定（絵をそのまま使いたいとき）。
     pub def none(): Spec =
         { rim = 0.0, contact = 0.0, dither = 0.0, grain = 0.0, grainScale = 1,

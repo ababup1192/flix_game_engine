@@ -191,9 +191,6 @@ mod Render3d.WebGpuShadowCache {
         e#depth.destroy();
         e#cameras |> Vector.forEach(match (buffer, group) -> { group.release(); buffer.destroy() })
 
-    /// 控えの数（テストと診断）。
-    pub def sizeOf(c: Cache): Int32 \ IO = ShadowCacheTable.sizeOf(c#table)
-
     /// 全部を手放す（描き手を手放す時。encoder は submit 済み）。
     pub def release(c: Cache): Unit \ IO =
         Ref.get(c#retired) |> List.forEach(destroyEntry);

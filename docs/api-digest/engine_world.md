@@ -72,8 +72,6 @@
   `pub def fpsOf(state: State): Int32`
 - fps の絵。画面右上に固定で置く。
   `pub def fpsItems(fontAtlas: FontAtlas, fontSize: Float64, design: Vec2.Vec2, fps: Int32): List[Render.PlacedItem]`
-- パネルの字の大きさの既定。実機のデバッグ表示は組み込みフォントの等倍で出すので、
-  `pub def defaultBadgeFontSize(): Float64`
 - デザイン座標 → 画面座標。デザイン中央 c を焦点に zoom 倍し、pan だけずらす。
   `pub def toScreen(view: View, p: Vec2.Vec2): Vec2.Vec2`
 - 画面座標 → デザイン座標（toScreen の逆写像）。
@@ -1608,14 +1606,6 @@
   `pub eff GameLogger { def drainEntries(): List[Entry] }`
 - 1 行のログエントリ。色は color で Text に乗算する。
   `pub type alias Entry = { text = String, color = Color }`
-- player 行のデフォルト色（白）
-  `pub def playerColor(): Color`
-- enemy 行のデフォルト色（赤系・薄め）
-  `pub def enemyColor(): Color`
-- ゲームオーバー行の色（濃赤）。enemyColor の薄赤と区別して際立たせる。
-  `pub def gameOverColor(): Color`
-- `Tween.withScheduler` と同じ流儀の handler 注入。
-  `pub def withLogger(rc: Region[r]): (Unit -> a \ ef) -> a \ (ef - GameLogger) + r`
 
 ## Grid — `engine_world/src/Grid.flix`
 - `cell` の中心のピクセル位置。原点 (0, 0) がセル (0, 0) の左上であるグリッド上で。
@@ -1686,8 +1676,6 @@
   `pub def parse(json: Json): Result[JsonError, Sheet]`
 - path を読んで Sheet にする。読めない・崩れているときは位置付きの Err。
   `pub def load(path: String): Result[JsonError, Sheet] \ Fs.FileRead`
-- 起動時用: 読めない・必須キーの欠落は bug! で起動を止めて loud に知らせる。
-  `pub def loadOrBug(path: String, required: List[String]): Sheet \ Fs.FileRead`
 
 ## HoldPress — `engine_world/src/HoldPress.flix`
 - 貯まった秒・いま貯めているか（ゲージを出すか）・合図を出した後で離すのを待っているか。
@@ -1699,8 +1687,6 @@
   `pub def step(cfg: Config, held: Bool, enabled: Bool, dt: Float64, s: HoldPress): (HoldPress, Bool)`
 - ゲージがどこまで満ちたか（0 → 1）。
   `pub def progress(cfg: Config, s: HoldPress): Float64`
-- 貯めた秒を捨てる（確認の窓を開いた・場面が切り替わった）。離すのを待つ印は残す。
-  `pub def cleared(s: HoldPress): HoldPress`
 
 ## InputEdge — `engine_world/src/InputEdge.flix`
 - キーが押された瞬間のフレームだけ true: 今 (`cur`) は押されていて、前フレーム
@@ -1846,8 +1832,6 @@
   `pub def toLightMapConfig(spec: Spec, ctx: { occluders = List[List[Vec2.Vec2]], viewport = Vec2.Vec2, passName = String, z = Int32 }): Light.LightMapConfig`
 - toLightMapConfig と同じだが、lights を丸ごと runtimeLights に差し替える
   `pub def toLightMapConfigWithLights(spec: Spec, runtimeLights: List[Light.Light], ctx: { occluders = List[List[Vec2.Vec2]], viewport = Vec2.Vec2, passName = String, z = Int32 }): Light.LightMapConfig`
-- path を読んで Spec にする。DocJson.readJson と同じ fail 経路
-  `pub def load(path: String): Result[JsonError, Spec] \ Fs.FileRead`
 
 ## Loop — `engine_world/src/Loop.flix`
 - 鳴り続ける音の effect。s はゲームが選ぶ音の型。
@@ -1856,8 +1840,6 @@
   `pub eff Loop { def hold(sound: s, mix: Loop.Mix): Unit }`
 - 鳴り続ける音の音量と高さ。volume は 0.0〜1.0、pitch は 1.0 = 元のまま・2.0 で 1 オクターブ上。
   `pub type alias Mix = { volume = Float64, pitch = Float64 }`
-- 元の音量・元の高さ。
-  `pub def plain(): Mix`
 - f の中で宣言した音を、宣言した順の App.Sustain の列にする（App.withSustained に渡す形）。
   `pub def collect(nameOf: s -> String, f: Unit -> Unit \ ef): List[App.Sustain] \ (ef - Loop[s])`
 
@@ -1878,8 +1860,6 @@
   `pub def bubble(color: Color): SurfaceFx`
 - マグマ自身の照り(加算の淡い橙の光の粒)。セルに1〜2個、ゆっくり明滅する。
   `pub def glow(color: Color): SurfaceFx`
-- 静的なむらの設定(色だけ差し替えて水にもマグマにも使う)。セルに1〜2個、
-  `pub def blotch(color: Color): BlotchFx`
 - 輪郭フチの色の決め方。Uniform = 全周同じ色(水の岸辺線)。
   `pub enum EdgeKind { case Uniform(Color) case ByNormal({ top = Color, side = Color, shade = Color }) }`
 - 立体感の決め方。Flat = 持ち上げない(水面)。Lifted = 輪郭を height ぶん持ち上げ、
@@ -1898,10 +1878,6 @@
 ## Mirror — `engine_world/src/Mirror.flix`
 - 面の返し方。alpha = 濃さ、lit = これ以上明るい色は光として面に足す、
   `pub type alias Style = { alpha = Float64, lit = Float64, floor = Float64, dim = Float64 }`
-- 夜のガラス。明暗を強く分ける（暗い部屋を背にした面の見え方）。
-  `pub def glassStyle(): Style`
-- 明暗を分けない素の面（磨いた床・ためし置き）。全部を同じ濃さで薄く返す。
-  `pub def plainStyle(alpha: Float64): Style`
 - 走りの列を面に映す。走りは**面の上の座標に置いてから**渡すこと
   `pub def runs(spec: { runs = List[PxSprite.Run], glass = Rect2.Rect2, style = Style, resolver = String -> Color, z = Int32 }): List[Render.PlacedItem]`
 
@@ -2290,8 +2266,6 @@
 ## PxShade — `engine_world/src/PxShade.flix`
 - 仕上げの重み。0 にしたものは掛からない。
   `pub type alias Spec = { rim = Float64, contact = Float64, dither = Float64, grain = Float64, grainScale = Int32, lightX = Int32, lightY = Int32 }`
-- よくある設定（左上からの光・ふち光と接地影は全部・ディザは半分）。
-  `pub def defaults(): Spec`
 - 何も掛けない設定（絵をそのまま使いたいとき）。
   `pub def none(): Spec`
 - 材料の「中の色 → (明るい色, 暗い色)」の表。文字はその絵の legend に合わせ、
@@ -2316,8 +2290,6 @@
   `pub def sizeOf(doc: PxSpriteDoc.Doc, sprite: String, frame: String, scale: Int32): Option[Vec2.Vec2]`
 - 置き方の規約（anchor セルの左上 = at）はここが唯一の持ち主 — 呼び側で同じ計算を
   `pub def anchorOffsetOf(doc: PxSpriteDoc.Doc, sprite: String, frame: String, scale: Int32): Vec2.Vec2`
-- anchor（握るところ）を軸に turn（1 周 = 1.0）だけ回して、アトラスの 1 クアッドで描く。
-  `pub def drawQuadTurned(spec: { doc = PxSpriteDoc.Doc, baked = PxSpriteAtlas.Baked, texture = String, sprite = String, frame = String, at = Vec2.Vec2, flipX = Bool, scale = Int32, turn = Float64, z = Int32 }): List[Render.PlacedItem]`
 - 文字格子の左上を at に置いて、アトラスの 1 クアッドで描く。
   `pub def drawQuadTopLeft(spec: { doc = PxSpriteDoc.Doc, baked = PxSpriteAtlas.Baked, texture = String, sprite = String, frame = String, at = Vec2.Vec2, scale = Int32, z = Int32 }): List[Render.PlacedItem]`
 
@@ -2326,8 +2298,6 @@
   `pub type alias Slot = { x = Int32, y = Int32, w = Int32, h = Int32 }`
 - 生成した結果。pixels は side×side の ARGB(行優先)。regions のキーは (スプライト名, コマ名)。
   `pub type alias Baked = { side = Int32, regions = Map[(String, String), Slot], pixels = Vector[Int32] }`
-- 何も持たない空のアトラス(「まだ生成していない」の置き場)。
-  `pub def empty(): Baked`
 - Doc の全スプライト×全コマを 1 枚に生成する。コマの順は Map 順(名前順)で決定的。
   `pub def bake(doc: PxSpriteDoc.Doc, resolver: String -> Color): Baked`
 - bake の Result 版。どの辺長でも全コマを詰められないときは Err で、既定値を使うかどうかを
@@ -2356,14 +2326,10 @@
   `pub type alias Doc = { version = Int32, note = Option[String], legend = Map[Char, String], sprites = Map[String, Sprite] }`
 - 何も描かない空の Doc。「まだ読めていない」の置き場 — draw は常に空を返す。
   `pub def empty(): Doc`
-- コマも何も持たないスプライト。Sprite を組み立てる呼び側の土台
-  `pub def emptySprite(): Sprite`
 - コマを 1 枚も持たない動き。既定の速さは 8fps(人が歩く絵でだいたい合う)。
   `pub def emptyClip(): Clip`
 - テキストから Doc へ(fail-open)。JSON でない・形が違うフィールドは既定へ落とす。
   `pub def fromJson(text: String): Option[Doc]`
-- パース済みの Json 値から Doc へ(エディタの doc/path 経路用 — fromJson と同じ fail-open)。
-  `pub def fromJsonValue(json: Json): Option[Doc]`
 - 動きの t 秒後に出すコマの名前。動きが無い・fps が 0 以下なら None
   `pub def clipFrameAt(doc: Doc, sprite: String, clip: String, seconds: Float64): Option[String]`
 - 通し番号 step(0,1,2,…)を、回し方に沿ったコマ番号へ写す。
@@ -2415,8 +2381,6 @@
   `pub def orBoxAt(center: Vec2.Vec2, size: Vec2.Vec2, color: Color, zIndex: Int32, items: List[PlacedItem]): List[PlacedItem]`
 - 単色塗りの多角形。頂点は置き場所からの相対座標で渡す（絶対座標で組みたいときは
   `pub def polygon(vertices: List[Vec2.Vec2], color: Color, zIndex: Int32): Item`
-- polygon の、割り方を先に渡す形。order は読み込みの時に Triangulate.indices で 1 度だけ作った列。
-  `pub def polygonWithTriangles(vertices: List[Vec2.Vec2], order: Vector[Int32], color: Color, zIndex: Int32): Item`
 - 正 n 角形（外接半径 radius・頂点が真上・原点中心）。三角形・ひし形・六角形はこれ。
   `pub def ngon(n: Int32, radius: Float64, color: Color, zIndex: Int32): Item`
 - ngon を中心 center に置く近道。
@@ -2429,8 +2393,6 @@
   `pub def ellipseSegs(radii: Vec2.Vec2, segs: Int32, color: Color, zIndex: Int32): Item`
 - ellipseSegs を中心 center に置く近道。
   `pub def ellipseSegsAt(center: Vec2.Vec2, radii: Vec2.Vec2, segs: Int32, color: Color, zIndex: Int32): PlacedItem`
-- その大きさの楕円に見合う縁の分割数。頂点の間隔がおよそ 2px になる所で頭打ちにする
-  `pub def ellipseSegsFor(radii: Vec2.Vec2): Int32`
 - 扇形（パイ。要が原点）。中心角が半周を超える形（パックマン等）も正しく塗れる
   `pub def sector(radius: Float64, sweep: {fromT = Float64, toT = Float64}, color: Color, zIndex: Int32): Item`
 - sector を中心 center に置く近道。
@@ -2826,8 +2788,6 @@
   `pub type alias Schema = { version = Int32, sections = Map[String, Section] }`
 - スキーマ JSON を読み取る。形が仕様に合わないときは、どのセクション・どのフィールドで
   `pub def fromJson(json: Json): Result[String, Schema]`
-- path のスキーマファイルを読んで Schema にする。読めない・崩れている・形が違う、の
-  `pub def load(path: String): Result[String, Schema] \ Fs.FileRead`
 - ゲームコードが期待するフィールド名集合と、スキーマのセクションを突き合わせる
   `pub def checkSection(sectionKey: String, expected: Set[String], schema: Schema): Result[String, Unit]`
 - Schema を JSON に戻す。fromJson と round-trip する(widget / default は原文どおり)。
@@ -2905,8 +2865,6 @@
   `pub def stack(ctx: { warnOnce = WarnSink.WarnSink | r }, layer: t, tree: Tree[t, a]): List[Render.PlacedItem] with SortingLayer[t], ToString[t]`
 - 表の決まりをテストで確かめる用: 奥から手前へ並べた層が、どれも底 <= 天井で、隣どうし交ざらずに上がっていくか。
   `pub def isStacked(layers: List[t]): Bool with SortingLayer[t]`
-- 表の決まりをテストで確かめる用: どの層も outer（底, 天井）の中に収まるか。
-  `pub def isWithin(outer: (Int32, Int32), layers: List[t]): Bool with SortingLayer[t]`
 
 ## SpatialGrid — `engine_world/src/SpatialGrid.flix`
 - 近くの物を引く格子。`build` か `buildBy` で作る。
@@ -2971,8 +2929,6 @@
   `pub def staticItems(opts: { tileSize = Float64, styleMix = DualGrid.StyleMix }, table: List[Entry], corners: List[(Int32, Int32)]): List[Render.PlacedItem]`
 - 表面の時間演出(水のきらめきなど)。静止した見た目と違い毎フレーム呼ぶ —
   `pub def surfaceItems(tileSize: Float64, table: List[Entry], time: Float64): List[Render.PlacedItem]`
-- 面シェーダー等を地形の形どおりに抜くためのマスク多角形(ワールド座標)。
-  `pub def maskPolys(tileSize: Float64, flagsAt: ((Int32, Int32)) -> DualGrid.Corner, corners: List[(Int32, Int32)]): List[List[Vec2.Vec2]]`
 - 教科書用の1発 API: Doc 由来の表 + rows → 置き場所つき描画(origin で盤ずらし)。
   `pub def fromRows(opts: { tileSize = Float64, origin = Vec2.Vec2, styleMix = DualGrid.StyleMix }, table: List[{ char = Char, spec = Material.Spec, z = { fill = Int32, stroke = Int32, surface = Int32 } }], rows: List[String]): List[Render.PlacedItem]`
 
@@ -2987,10 +2943,6 @@
   `pub def defaults(): Doc`
 - テキストから Doc へ(fail-open)。entries の char 重複は先勝ちでまとめ(Studio 契約)、
   `pub def fromJson(text: String): Option[Doc]`
-- path の Doc を読む。読めない・壊れているときは defaults(fail-open)。
-  `pub def load(p: String): Doc \ Fs.FileRead`
-- EntryDoc(文字列の色)→ Material.Spec(実色)。resolve は呼び側供給
-  `pub def specOf(resolve: String -> Color, e: EntryDoc): Material.Spec`
 - Studio パレット供給口: entries の {char, name} だけを並べる(1エントリ=1ボタン)。
   `pub def palette(doc: Doc): List[{ char = Char, name = String }]`
 
@@ -3011,8 +2963,6 @@
   `pub type alias CenteredAt = { text = String, atlas = FontAtlas, size = Float64, color = Color, z = Int32, center = Vec2.Vec2 }`
 - 一行を点 `center` のまわりのど真ん中に置いたテキスト描画アイテム。画面中央の
   `pub def centeredAt(a: CenteredAt): Render.PlacedItem`
-- リロード失敗などのエラー文を画面左上に赤字で出す（None なら何も出さない）。
-  `pub def errorBanner(atlas: FontAtlas, error: Option[String]): List[Render.PlacedItem]`
 
 ## TileScene — `engine_world/src/TileScene.flix`
 - Spec を sourceRect 付き Sprite の PlacedItem 列に写す（world 座標のまま）。
@@ -3642,15 +3592,12 @@
   `pub type alias FirstPersonSpec =`
 - screen → world の戻し方を持つ写し方だけを抜き出した形（inverseOf で取り出す）。
   `pub enum Inverse { case FlatInverse(FlatSpec) case QuarterInverse(QuarterSpec) }`
-- `pub def all(): List[Mode]`
 - 目録や Makefile に出す名前。**視点名の文字列はここだけ**。
   `pub def key(m: Mode): String`
 - world の h（高さ）が絵に効くか。Quarter は画面の上へ持ち上がり、
   `pub def usesHeight(m: Mode): Bool`
 - 横から見た画面。center を画面の中央に zoom 倍（1 world = zoom px）で映す。
   `pub def side(spec: FlatSpec): ViewProjection`
-- 真上から見た画面。持ち物も式も side と同じで、違うのは y の意味だけ
-  `pub def topDown(spec: FlatSpec): ViewProjection`
 - 斜め見下ろし（クォータービュー）。
   `pub def quarter(spec: QuarterSpec): ViewProjection`
 - 一人称。**カメラは呼ぶ側が渡す**（既存の Persp.Camera をそのまま受ける）。
@@ -3748,8 +3695,6 @@
   `pub def make(initial: a, cap: Int32): Worldline[a]`
 - 今の状態（世界線上の現在地）。
   `pub def current(wl: Worldline[a]): a`
-- current だけを差し替える（past/future は不動 = 履歴を刻まない補正）。
-  `pub def replaceCurrent(a: a, wl: Worldline[a]): Worldline[a]`
 - 新しい現在へ進む。今の current を past へ積み（cap で古い端を切り詰め）、future を捨てる。
   `pub def record(a: a, wl: Worldline[a]): Worldline[a]`
 - 1 回遡る。past が空なら何もしない（最古で止まる）。手放した current は future へ積む。
@@ -3843,8 +3788,6 @@
   `pub def valueToJson(value: Value): Json`
 - speakers = 話し手の id、nodes = コードが開くノード、tags = タグのキーと取れる値（空なら値を書かない #key）、
   `pub type alias Vocab = { speakers = List[String], nodes = List[String], tags = List[(String, List[String])], commands = List[String] }`
-- enum の全部の値を名前の一覧にする（語彙の欄を作る所で使う）。
-  `pub def namesOf(name: a -> String, values: List[a]): List[String]`
 - 語彙を vocab.json の形にする（キーの順は固定。flow の e2e/vocab.json と同じ書き方）。
   `pub def vocabJson(vocab: Vocab): String`
 - 語彙を path に書く（書けたか）。書き込みは Fs.FileWrite の中。

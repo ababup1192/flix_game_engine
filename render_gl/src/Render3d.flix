@@ -35,7 +35,7 @@ mod Render3d {
     use Render3d.Batch.{MeshBatch}
     use Render3d.ScenePlan.{PlanCaps, ScenePassSpec, coverageOf, groupScenesWith, planScenes}
     use Render3d.SceneList.{CarriedPart, SceneList, buildScenePasses, carriedSpanOf, contextOf, firstBillboardRowOf, firstBlendedRowOf}
-    use Render3d.GlRows.{SceneInputs, SceneItem, SceneTarget, drawBlendedRows, drawRows, uploadRows}
+    use Render3d.GlRows.{SceneInputs, SceneItem, SceneTarget, drawRows, uploadRows}
     use Render3d.Shadow.{bindShadowMap, renderShadows, sweepShadowTargets, unbindShadowMap}
     use Render3d.Material.{MaterialTable, bindEnvironmentMap, releaseEnvironmentMap, resolveMaterials, sweepMaterials, sweepTextures3d}
     use Render3d.Counts.{BatchBreak, Counter, Phase, count, countDrawCallAt, noteDroppedLights, takeCounts, timed}

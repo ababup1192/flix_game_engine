@@ -47,12 +47,6 @@ pub mod RawDraw {
         Item.Poly({ vertices = vertices, color = color, alpha = 1.0, zIndex = zIndex,
                     blend = DrawCmd.BlendMode.Normal, grad = None, triangles = None, texture = None })
 
-    /// polygon の、割り方を先に渡す形。order は読み込みの時に Triangulate.indices で 1 度だけ作った列。
-    /// 数百頂点の形を毎フレーム描く絵（イラストの輪郭など）は、これで描くたびの耳切りを省く。絵は polygon と同じ。
-    pub def polygonWithTriangles(vertices: List[Vec2.Vec2], order: Vector[Int32], color: Color, zIndex: Int32): Item =
-        Item.Poly({ vertices = vertices, color = color, alpha = 1.0, zIndex = zIndex,
-                    blend = DrawCmd.BlendMode.Normal, grad = None, triangles = Some(order), texture = None })
-
     // ── 図形の語彙（polygon の上に組んだ形。凹も可 — 描画側の耳切りが三角形化する）──
     // 角度はぜんぶ「1 周 = 1.0 の回転量 t」で渡す（t = 0 が真上・時計回り = 画面の見た目どおり）。
     // 各図形は Item 版（頂点は原点中心。fade などの修飾をパイプで重ねてから置く）と、
@@ -88,12 +82,6 @@ pub mod RawDraw {
     pub def ellipseSegsAt(center: Vec2.Vec2, radii: Vec2.Vec2, segs: Int32, color: Color,
                           zIndex: Int32): PlacedItem =
         { at = center, item = ellipseSegs(radii, segs, color, zIndex) }
-
-    /// その大きさの楕円に見合う縁の分割数。頂点の間隔がおよそ 2px になる所で頭打ちにする
-    /// （それ以上細かくしても画面では丸さが変わらない）。
-    pub def ellipseSegsFor(radii: Vec2.Vec2): Int32 =
-        let r = Float64.max(radii#x, radii#y);
-        Int32.max(6, Int32.min(32, Num.floorInt(r) + 6))
 
     /// 扇形（パイ。要が原点）。中心角が半周を超える形（パックマン等）も正しく塗れる
     /// — 凹みは描画側の耳切りが三角形化する。

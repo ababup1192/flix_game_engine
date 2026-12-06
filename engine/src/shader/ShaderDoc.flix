@@ -580,10 +580,6 @@ pub mod ShaderDoc {
     pub def paramNameOk(name: String): Bool =
         not String.isEmpty(name) and String.forAll(c -> Char.isLetterOrDigit(c) or c == '_', name)
 
-    /// 面に渡された値の表から、Spec の Param の値を正典順に並べる（表に無い名前は 0）。
-    pub def paramValues(spec: Spec, params: Map[String, Float64]): List[Float64] =
-        paramNames(spec) |> List.map(n -> Map.getWithDefault(n, 0.0, params))
-
     /// Spec の Param を、値の表の値の Const に置き換える（表に無い名前は 0）。
     /// 描き出し（CPU）はこれを通した Spec を評価する — Const と同じ道で読むので、DrawHash の鍵にも値が入る
     /// （ShaderJson.toJson が値を書く）。GL は Spec を置き換えず uniform で渡す（値が変わっても program を作り直さない）。
@@ -593,10 +589,6 @@ pub mod ShaderDoc {
             case Field.Param(pm) => Field.Const(Map.getWithDefault(pm#name, 0.0, params))
             case other           => other
         }), spec)
-
-        /// 面に渡された値の表に無い Param の名前（知らせる物）。
-    pub def missingParams(spec: Spec, params: Map[String, Float64]): List[String] =
-        paramNames(spec) |> List.filter(n -> not Map.memberOf(n, params))
 
     /// この節が、子の場を自分の uv と違う uv で読むなら、その子（shift の dx・dy は今の uv で読むので入らない）。
     /// 場を足したらここへも 1 case 足す（wildcard を置かないのは、uv を曲げる場を足した時に黙らせないため）。
@@ -775,10 +767,6 @@ pub mod ShaderDoc {
     /// 初出順で足す。この並びが 3D の GLSL の uniform 番号（uParam0…）の正典（ShaderGen.compile3d）。
     pub def materialParamNames(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade]): List[String] =
         paramNamesIn(materialFields(spec, emission, metallicRoughness))
-
-    /// 材質に渡された値の表から、materialParamNames の順に値を並べる（表に無い名前は 0）。
-    pub def materialParamValues(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade], params: Map[String, Float64]): List[Float64] =
-        materialParamNames(spec, emission, metallicRoughness) |> List.map(n -> Map.getWithDefault(n, 0.0, params))
 
     /// 材質の全部の場（spec → emission → metallicRoughness の順。この並びが Param と Tex の番号の正典）。
     // WhyNot: metallicRoughness を emission の Option[Shade] に混ぜない — 同じ型の 2 つを取り違えても型で止まらない。並びの 3 番目に固定する。

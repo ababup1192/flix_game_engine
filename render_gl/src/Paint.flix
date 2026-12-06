@@ -645,9 +645,6 @@ mod RenderPaint {
     pub def textureInfo(paint: Paint, name: String): Option[RenderAsset.TextureInfo] \ IO =
         Map.get(name, Ref.get(texturesOf(paint)#registryRef))
 
-    /// 今の登録簿の全部。
-    pub def registry(paint: Paint): RenderAsset.TextureRegistry \ IO = Ref.get(texturesOf(paint)#registryRef)
-
     /// 登録簿を足す（同じ名前は渡した方を取る — 起動画面の分を残したままゲームの分を足す時の形）。
     pub def addTextures(textures: RenderAsset.TextureRegistry, paint: Paint): Unit \ IO =
         let {registryRef = registryRef | _} = texturesOf(paint);

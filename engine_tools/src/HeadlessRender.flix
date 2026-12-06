@@ -162,17 +162,6 @@ pub mod HeadlessRender {
         writeItemStats(cfg, name, List.length(drawables) + List.length(polygons), 0, 0, (0, 0));
         SoftRaster.render(reqOf(cfg, drawables, polygons, pngPath(cfg, name)))
 
-    /// 複数フォントで生成する renderPng。`extraFonts` はテクスチャ名（実機の project.json の
-    /// fonts[].name に "font_" を付けた物。HeadlessFont.buildAtlas が付ける名前と同じ）→ その本。
-    /// 既定フォント（cfg#fontTtf / cfg#fontAtlas）はそのまま効くので、混ぜたい本だけ渡す。
-    /// 名前が実機と食い違うと、その字は既定フォントで描かれる（消えはしない）。
-    pub def renderPngFonts(cfg: RenderConfig, extraFonts: Map[String, SoftRaster.FontEntry],
-                           drawables: List[GameEngine.Drawable],
-                           polygons: List[GameEngine.PolygonRenderCmd], name: String): Unit \ IO =
-        warnDropped(drawables, name);
-        writeItemStats(cfg, name, List.length(drawables) + List.length(polygons), 0, 0, (0, 0));
-        SoftRaster.renderFonts(reqOf(cfg, drawables, polygons, pngPath(cfg, name)), extraFonts)
-
     /// 宣言シェーダー面つきの renderPng。surfaces（Render.shaderSurfaces の出力と同形の
     /// 構造レコード）は ShaderEval の画素評価で生成され、z 順で他の描き物と合流する。
     /// 面の tex 場（Field.Tex）が読めるのはゲームのテクスチャだけ — pass の名前も読むなら
@@ -513,26 +502,6 @@ pub mod HeadlessRender {
             case RenderTarget.Format.Rgba16Float => SoftRaster.PassImage.Rgba16Float(ShaderEval.hdrTextureOf(tw, th, Vector.empty()))
             case RenderTarget.Format.R32Float    => SoftRaster.PassImage.R32Float(ShaderEval.hdrTextureOf(tw, th, Vector.empty()))
         }
-
-    /// 追加の生成済み画像（pass のレンダーターゲットなど）を textures に混ぜて本編を PNG に生成する。
-    pub def renderPngWithImages(cfg: RenderConfig, images: Map[String, SoftRaster.PassImage],
-                                drawables: List[GameEngine.Drawable],
-                                polygons: List[GameEngine.PolygonRenderCmd],
-                                surfaces: List[SoftRaster.SurfaceCmd], name: String): Unit \ IO =
-        writeItemStats(cfg, name, List.length(drawables) + List.length(polygons), 0,
-                       List.length(surfaces), (0, 0));
-        renderPngWithImagesCore(cfg, images, drawables, polygons, surfaces, name)
-
-    /// renderPngWithImages の中身から「値段の記録」だけを外した実体。
-    /// WhyNot: renderPngWithPasses からはこちらを呼ぶ — 公開の方を呼ぶと、pass を足した数を
-    /// 本編だけの数で上書きしてしまい、pass へ絵を移した場面が予算をすり抜ける。
-    def renderPngWithImagesCore(cfg: RenderConfig, images: Map[String, SoftRaster.PassImage],
-                                drawables: List[GameEngine.Drawable],
-                                polygons: List[GameEngine.PolygonRenderCmd],
-                                surfaces: List[SoftRaster.SurfaceCmd], name: String): Unit \ IO =
-        warnDropped(drawables, name);
-        SoftRaster.renderFull(reqOf(cfg, drawables, polygons, pngPath(cfg, name)),
-            surfaces, Map.empty(), images)
 
     /// passes を宣言順に生成してから本編を PNG に生成する（GL の renderFrame と同じ順序 —
     /// 後の pass の drawables は先に生成した pass の名前を貼れる）。

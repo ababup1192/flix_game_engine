@@ -289,8 +289,6 @@ pub mod Render3d.Uniforms {
         withLocation(u, locs, at -> gl.uniform3f(at, x, y, z))
     pub def put4f(gl: GlContext, locs: UniformLocations, u: R3dUniform, x: Float32, y: Float32, z: Float32, w: Float32): Unit \ IO =
         withLocation(u, locs, at -> gl.uniform4f(at, x, y, z, w))
-    pub def put1fv(gl: GlContext, locs: UniformLocations, u: R3dUniform, v: Array[Float32, Static]): Unit \ IO = withLocation(u, locs, at -> gl.uniform1fv(at, v))
-    pub def put2fv(gl: GlContext, locs: UniformLocations, u: R3dUniform, v: Array[Float32, Static]): Unit \ IO = withLocation(u, locs, at -> gl.uniform2fv(at, v))
     pub def put3fv(gl: GlContext, locs: UniformLocations, u: R3dUniform, v: Array[Float32, Static]): Unit \ IO = withLocation(u, locs, at -> gl.uniform3fv(at, v))
     pub def putMatrix4(gl: GlContext, locs: UniformLocations, u: R3dUniform, m: Array[Float32, Static]): Unit \ IO =
         withLocation(u, locs, at -> gl.uniformMatrix4fv(at, false, m))

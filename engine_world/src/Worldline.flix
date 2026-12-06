@@ -35,13 +35,6 @@ pub mod Worldline {
         let Worldline.Worldline(r) = wl;
         r#current
 
-    /// current だけを差し替える（past/future は不動 = 履歴を刻まない補正）。
-    /// 遡った現在地に瞬間的な調整（入力エッジ状態の引き継ぎ等）を乗せる時に使う。record と違い
-    /// 新しい一手にはならない — 世界線上の位置は変えず、その点の値だけを置き換える。
-    pub def replaceCurrent(a: a, wl: Worldline[a]): Worldline[a] =
-        let Worldline.Worldline(r) = wl;
-        Worldline.Worldline({ current = a | r })
-
     /// 新しい現在へ進む。今の current を past へ積み（cap で古い端を切り詰め）、future を捨てる。
     /// future を捨てるのは「遡った先で別の一手を指したら、辿らなかった未来は無効になる」ため。
     pub def record(a: a, wl: Worldline[a]): Worldline[a] =

@@ -20,10 +20,6 @@ pub mod PxSpriteAtlas {
         pixels = Vector[Int32]
     }
 
-    /// 何も持たない空のアトラス(「まだ生成していない」の置き場)。
-    pub def empty(): Baked =
-        { side = 0, regions = Map.empty(), pixels = Vector.empty() }
-
     /// アトラス辺長の候補。ドット絵の格子は小さいので 16px から。2048 で収まらない Doc は
     /// regions から溢れたコマが欠ける(fail-open: 描かれないだけで落ちない)。
     def sideCandidates(): List[Int32] = 16 :: 32 :: 64 :: 128 :: 256 :: 512 :: 1024 :: 2048 :: Nil

@@ -11,11 +11,6 @@ pub mod Projection {
     /// scale は zoom 倍率、offset は screen 原点のずれ。
     pub type alias ViewTransform = { offset = Vec2.Vec2, scale = Vec2.Vec2 }
 
-    /// world 座標を screen 座標に変換する: screen = world * scale - offset
-    pub def applyToWorldPos(transform: ViewTransform, worldPos: Vec2.Vec2): Vec2.Vec2 =
-        {x = worldPos#x * transform#scale#x - transform#offset#x,
-         y = worldPos#y * transform#scale#y - transform#offset#y}
-
     /// カメラ位置 `center` を画面中央に置く投影を作る。
     ///   screen = world * zoom - (center * zoom - viewport/2)
     /// zoom は「大きいほど寄る」（例: 0.32 で引き）。Bevy OrthographicProjection.scale とは

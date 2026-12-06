@@ -30,7 +30,4 @@ pub mod HoldPress {
     /// ゲージがどこまで満ちたか（0 → 1）。
     pub def progress(cfg: Config, s: HoldPress): Float64 =
         if (cfg#seconds <= 0.0) 0.0 else Num.clamp01(s#charge / cfg#seconds)
-
-    /// 貯めた秒を捨てる（確認の窓を開いた・場面が切り替わった）。離すのを待つ印は残す。
-    pub def cleared(s: HoldPress): HoldPress = { charge = 0.0, holding = false | s }
 }

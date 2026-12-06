@@ -29,10 +29,6 @@ pub mod PhysicsWorld3d.Internal.Shape {
     pub def massOfParts(sphere: Bool, hx: Float64, hy: Float64, hz: Float64): Float64 =
         if (sphere) 4.0 / 3.0 * PortableMath.pi() * hx * hx * hx else 8.0 * hx * hy * hz
 
-    pub def massOf(s: Shape): Float64 =
-        let (x, y, z) = halfOf(s);
-        massOfParts(isSphere(s), x, y, z)
-
     /// 局所の軸 k（0〜2）の慣性の逆数（箱は m(h₂² + h₃²)/3 の逆数・球は 2/5·m·r² の逆数）。
     pub def inverseInertiaAxis(sphere: Bool, k: Int32, hx: Float64, hy: Float64, hz: Float64): Float64 =
         let m = massOfParts(sphere, hx, hy, hz);
