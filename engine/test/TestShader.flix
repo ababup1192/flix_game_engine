@@ -65,14 +65,14 @@ def bodyOfField(field: ShaderDoc.Field): String =
 /// prelude は長さだけ pin（本文は別扱い）。長さが変わったら prelude を触った合図。
 @Test
 def testPreludeLength(): Unit \ Assert =
-    Assert.assertEq(expected = 4592, String.length(ShaderGen.preludeSource()))
+    Assert.assertEq(expected = 5065, String.length(ShaderGen.preludeSource()))
 
 /// prelude の中身も pin する。長さだけでは、断片を入れ替えても総文字数が同じなら緑のまま通り、
 /// GLSL の宣言順が狂って面が代替の絵に落ちても誰も気づけない。
 /// 組み立て方（+ の連鎖か 1 回組みか）を変えるときは、この値が動かないことが唯一の証拠になる。
 @Test
 def testPreludeContent(): Unit \ Assert =
-    Assert.assertEq(expected = 914099489, Hash.hash(ShaderGen.preludeSource()))
+    Assert.assertEq(expected = -1281935243, Hash.hash(ShaderGen.preludeSource()))
 
 /// demoSurface の main 式（prelude 抜き）。Ramp の三角波位相・Uv 展開まで含めて決定論で pin。
 @Test
@@ -89,14 +89,14 @@ def testWorleyNodeSnapshot(): Unit \ Assert =
     let field = ShaderDoc.Field.Worley({ scale = 6.0, seed = 42, out = ShaderDoc.WorleyOut.F2mF1 });
     let expected =
         "outColor = vec4(vec3(0.0, 0.0, 0.0), " +
-        "(sg_worleyF1F2((vUv) * 6.0, 42.0).y - sg_worleyF1F2((vUv) * 6.0, 42.0).x));";
+        "(sg_worleyF1F2((vUv) * 6.0, 42).y - sg_worleyF1F2((vUv) * 6.0, 42).x));";
     Assert.assertEq(expected = expected, bodyOfField(field))
 
 /// Fbm ノード単体の GLSL 片。
 @Test
 def testFbmNodeSnapshot(): Unit \ Assert =
     let field = ShaderDoc.Field.Fbm({ octaves = 2, scale = 3.0, seed = 5 });
-    Assert.assertEq(expected = "outColor = vec4(vec3(0.0, 0.0, 0.0), sg_fbm((vUv) * 3.0, 2, 5.0));",
+    Assert.assertEq(expected = "outColor = vec4(vec3(0.0, 0.0, 0.0), sg_fbm((vUv) * 3.0, 2, 5));",
                     bodyOfField(field))
 
 /// Smoothstep ノード（inner を包んで 0..1 に絞る）。
@@ -588,9 +588,9 @@ def cycField(): ShaderDoc.Field =
 def testHash1NodeSnapshot(): Unit \ Assert =
     let none = ShaderDoc.Field.Hash1({ scale = 8.0, seed = 5, bucket = None });
     let buck = ShaderDoc.Field.Hash1({ scale = 8.0, seed = 5, bucket = Some(cycField()) });
-    let expNone = "outColor = vec4(vec3(0.0, 0.0, 0.0), sg_hash1(floor((vUv) * 8.0), 5.0));";
+    let expNone = "outColor = vec4(vec3(0.0, 0.0, 0.0), sg_hash1(floor((vUv) * 8.0), 5));";
     let expBuck = "outColor = vec4(vec3(0.0, 0.0, 0.0), " +
-        "sg_hash1((floor((vUv) * 8.0) + (floor((uTime * 0.5 + (0.0))))), 5.0));";
+        "sg_hash1((floor((vUv) * 8.0) + floor(floor((uTime * 0.5 + (0.0))))), 5));";
     Assert.assertEq(expected = (expNone, expBuck), (bodyOfField(none), bodyOfField(buck)))
 
 /// ⑤ Hash2 の GLSL 片（bucket 無し=comp u / bucket 有り=comp v）。
@@ -599,9 +599,9 @@ def testHash2NodeSnapshot(): Unit \ Assert =
     let none = ShaderDoc.Field.Hash2({ scale = 8.0, seed = 22, comp = ShaderDoc.Axis.U, bucket = None });
     let buck = ShaderDoc.Field.Hash2({ scale = 8.0, seed = 22, comp = ShaderDoc.Axis.V,
                                        bucket = Some(cycField()) });
-    let expNone = "outColor = vec4(vec3(0.0, 0.0, 0.0), (sg_hash2(floor((vUv) * 8.0), 22.0)).x);";
+    let expNone = "outColor = vec4(vec3(0.0, 0.0, 0.0), (sg_hash2(floor((vUv) * 8.0), 22)).x);";
     let expBuck = "outColor = vec4(vec3(0.0, 0.0, 0.0), " +
-        "(sg_hash2((floor((vUv) * 8.0) + (floor((uTime * 0.5 + (0.0))))), 22.0)).y);";
+        "(sg_hash2((floor((vUv) * 8.0) + floor(floor((uTime * 0.5 + (0.0))))), 22)).y);";
     Assert.assertEq(expected = (expNone, expBuck), (bodyOfField(none), bodyOfField(buck)))
 
 /// ⑥ hash1 の eval は代表点で 0..1 の範囲に収まる（範囲の正気のみ・GPU 一致は非主張）。
@@ -905,7 +905,7 @@ def testFbmTileNodeSnapshot(): Unit \ Assert =
     let field = ShaderDoc.Field.FbmTile({ octaves = 2, scale = 4.0,
                                           period = { x = 4.0, y = 4.0 }, seed = 7 });
     Assert.assertEq(expected =
-        "outColor = vec4(vec3(0.0, 0.0, 0.0), sg_fbmTile((vUv) * 4.0, vec2(4.0, 4.0), 2, 7.0));",
+        "outColor = vec4(vec3(0.0, 0.0, 0.0), sg_fbmTile((vUv) * 4.0, vec2(4.0, 4.0), 2, 7));",
         bodyOfField(field))
 
 /// FbmTile は period ちょうどでラップして値が一致する（= スクロールでループが閉じる証拠）。

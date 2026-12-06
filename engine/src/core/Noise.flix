@@ -1,8 +1,7 @@
 /// Noise — 2D の画素の道具。コードで絵を作る時の、むらのある値（地形・霧・石肌）を返す CPU の noise。
-/// Scene3d.NormalMap・SfxSynth.noise（音）・ShaderEval の noise（GPU 側の式）とは別の物。
+/// Scene3d.NormalMap・SfxSynth.noise（音）とは別の物。ShaderEval と GPU のシェーダーのノイズは、格子点の乱数にこの hash2Unit と同じ値を使う。
 /// 整数の hash（PCG）と float の四則・floor・sqrt だけで書くので、PC（JVM）とブラウザ（wasm）で同じ値になる。
-/// WhyNot: ShaderEval の `fract(sin(x) * 43758.5)` の hash を使わない — sin が JVM と wasm で最下位ビットずれる。
-/// WhyNot: GPU のシェーダーと同じ値は求めない — GPU の noise は別の式で、そろえると整数 hash を捨てることになる。
+/// WhyNot: `fract(sin(x) * 43758.5)` の hash を使わない — sin が JVM と wasm で最下位ビットずれ、GPU とも一致しない。
 /// 座標は Int32 に収まる範囲（±2^31 未満）で使う。
 pub mod Noise {
 
@@ -47,7 +46,7 @@ pub mod Noise {
     /// 周期つきの value（0..1）。格子の番号を period（横・縦の格子の数・1 未満は 1）で折り返して hash に渡すので、
     /// x と x + period#x（y も同じ）が同じ値になり、敷き詰めても・横に流しても継ぎ目が出ない。負の座標も同じ周期で数える。
     /// 0 <= x < period#x の範囲では value と同じ値。x + period#x は浮動小数の丸めで最下位ビットが揃わない事がある（格子の上や 2 の冪の刻みでは揃う）。
-    /// ShaderDoc の fbmTile の period と同じ意味（GPU 側は別の hash なので値は一致しない）。
+    /// ShaderDoc の fbmTile の period と同じ意味（GPU 側は float の補間なので格子点以外の値は丸めの差が出る）。
     pub def valueTile(x: Float64, y: Float64, period: {x = Int32, y = Int32}, seed: Int32): Float64 =
         valueWrapped(x, y, Int32.max(1, period#x), Int32.max(1, period#y), seed)
 

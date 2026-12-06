@@ -2,8 +2,8 @@
 // SoftRaster（描き出し・動画・スナップショット）はシェーダー面の画素をこれで塗る。
 // テスト（代表点 (u,v,t) の値を釘打ち）にも使う。何万画素も評価する側は compile で
 // 面ごとに 1 回だけ組み直してから evalCompiled を画素ごとに呼ぶ。
-// GPU と byte 一致させる義務はない（Hash は近似で可）が、式の構造は ShaderGen と同じにして
-// 「数式の正気」を確かめる（網目が目地で立つ・スクロールで動く・パレットが回る、など）。
+// ノイズの格子点の乱数は GPU（WGSL・GLSL）と同じ整数 hash（Noise.hash2Unit）で、ビットまで同じ値になる。
+// それ以外の式は Float64 と f32 の差が残るので、式の構造を ShaderGen と同じにして「数式の正気」を確かめる。
 //
 // 読む順: 公開の入口（evalPixel …）→ compile（Spec → Node の木）→ evalNode（画素 1 つ）→ ノイズ。
 
@@ -124,12 +124,12 @@ pub mod ShaderEval {
         case Const(Float64)
         case UvU
         case UvV
-        case Worley(Float64, Float64, ShaderDoc.WorleyOut)             // scale, seed, out
-        case Fbm(Float64, Int32, Float64)                             // scale, octaves, seed
-        case FbmTile(Float64, Float64, Float64, Int32, Float64)       // scale, period x/y, octaves, seed
+        case Worley(Float64, Int32, ShaderDoc.WorleyOut)               // scale, seed, out
+        case Fbm(Float64, Int32, Int32)                               // scale, octaves, seed
+        case FbmTile(Float64, Int32, Int32, Int32, Int32)               // scale, period x/y（1 以上の整数マス）, octaves, seed
         case Smoothstep(Float64, Float64, Node)                       // lo, hi, of
         case Scaled(Float64, Float64, Float64, Node)                  // factor, scroll x/y, of
-        case Warp(Float64, Float64, Float64, Node)                    // scale, amount, seed, of
+        case Warp(Float64, Float64, Int32, Node)                      // scale, amount, seed, of
         case Swirl(Float64, Float64, Float64, Float64, Node)          // cx, cy, strength, rate, of
         case Angle(Float64, Float64)                                  // cx, cy
         case Rotate(Float64, Float64, Float64, Float64, Node)         // cx, cy, turns, rate, of
@@ -140,12 +140,12 @@ pub mod ShaderEval {
         case RadialAspect(Float64, Float64, Float64)                  // cx, cy, aspect
         case Quantize(Float64, Node)                                  // 段の数, of
         case Scales(Float64, Float64)                                 // scale, stagger
-        case Glints(Float64, Float64, Float64, Float64)               // scale, rate, density, seed
+        case Glints(Float64, Float64, Float64, Int32)                 // scale, rate, density, seed
         case Ripples(Float64, Float64, Float64, Float64)              // freq, amp, speed, seed
-        case Sparkle(Float64, Float64, Float64, Float64)              // scale, rate, density, seed
+        case Sparkle(Float64, Float64, Float64, Int32)                // scale, rate, density, seed
         case Bin(ShaderDoc.BinOp, Node, Node)
-        case Hash1(Float64, Float64, Option[Node])                    // scale, seed, bucket
-        case Hash2(Float64, Float64, ShaderDoc.Axis, Option[Node])    // scale, seed, comp, bucket
+        case Hash1(Float64, Int32, Option[Node])                      // scale, seed, bucket
+        case Hash2(Float64, Int32, ShaderDoc.Axis, Option[Node])      // scale, seed, comp, bucket
         case Un(ShaderDoc.UnOp, Node)
         case Pow(Node, Float64)
         case Time(Float64, Node)                                      // scale, offset
@@ -538,13 +538,13 @@ pub mod ShaderEval {
                     case ShaderDoc.Axis.U => Node.UvU
                     case ShaderDoc.Axis.V => Node.UvV
                 }
-            case ShaderDoc.Field.Worley(w)      => Node.Worley(w#scale, Int32.toFloat64(w#seed), w#out)
-            case ShaderDoc.Field.Fbm(b)         => Node.Fbm(b#scale, b#octaves, Int32.toFloat64(b#seed))
+            case ShaderDoc.Field.Worley(w)      => Node.Worley(w#scale, w#seed, w#out)
+            case ShaderDoc.Field.Fbm(b)         => Node.Fbm(b#scale, b#octaves, b#seed)
             case ShaderDoc.Field.FbmTile(b)     =>
-                Node.FbmTile(b#scale, b#period#x, b#period#y, b#octaves, Int32.toFloat64(b#seed))
+                Node.FbmTile(b#scale, periodCells(b#period#x), periodCells(b#period#y), b#octaves, b#seed)
             case ShaderDoc.Field.Smoothstep(s)  => Node.Smoothstep(s#lo, s#hi, sub(s#of))
             case ShaderDoc.Field.Scaled(s)      => Node.Scaled(s#factor, s#scroll#x, s#scroll#y, sub(s#of))
-            case ShaderDoc.Field.Warp(wp)       => Node.Warp(wp#scale, wp#amount, Int32.toFloat64(wp#seed), sub(wp#of))
+            case ShaderDoc.Field.Warp(wp)       => Node.Warp(wp#scale, wp#amount, wp#seed, sub(wp#of))
             case ShaderDoc.Field.Swirl(sw)      => Node.Swirl(sw#cx, sw#cy, sw#strength, sw#rate, sub(sw#of))
             case ShaderDoc.Field.Angle(an)      => Node.Angle(an#cx, an#cy)
             case ShaderDoc.Field.Rotate(rt)     => Node.Rotate(rt#cx, rt#cy, rt#turns, rt#rate, sub(rt#of))
@@ -555,12 +555,12 @@ pub mod ShaderEval {
             case ShaderDoc.Field.RadialAspect(ra) => Node.RadialAspect(ra#cx, ra#cy, ra#aspect)
             case ShaderDoc.Field.Quantize(q)    => Node.Quantize(Int32.toFloat64(Int32.max(1, q#steps)), sub(q#of))
             case ShaderDoc.Field.Scales(sc)     => Node.Scales(sc#scale, sc#stagger)
-            case ShaderDoc.Field.Glints(g)      => Node.Glints(g#scale, g#rate, g#density, Int32.toFloat64(g#seed))
+            case ShaderDoc.Field.Glints(g)      => Node.Glints(g#scale, g#rate, g#density, g#seed)
             case ShaderDoc.Field.Ripples(rp)    => Node.Ripples(rp#freq, rp#amp, rp#speed, Int32.toFloat64(rp#seed))
-            case ShaderDoc.Field.Sparkle(sp)    => Node.Sparkle(sp#scale, sp#rate, sp#density, Int32.toFloat64(sp#seed))
+            case ShaderDoc.Field.Sparkle(sp)    => Node.Sparkle(sp#scale, sp#rate, sp#density, sp#seed)
             case ShaderDoc.Field.Bin(bn)        => Node.Bin(bn#op, sub(bn#a), sub(bn#b))
-            case ShaderDoc.Field.Hash1(h)       => Node.Hash1(h#scale, Int32.toFloat64(h#seed), Option.map(sub, h#bucket))
-            case ShaderDoc.Field.Hash2(h)       => Node.Hash2(h#scale, Int32.toFloat64(h#seed), h#comp, Option.map(sub, h#bucket))
+            case ShaderDoc.Field.Hash1(h)       => Node.Hash1(h#scale, h#seed, Option.map(sub, h#bucket))
+            case ShaderDoc.Field.Hash2(h)       => Node.Hash2(h#scale, h#seed, h#comp, Option.map(sub, h#bucket))
             case ShaderDoc.Field.Un(un)         => Node.Un(un#op, sub(un#of))
             case ShaderDoc.Field.Pow(pw)        => Node.Pow(sub(pw#of), pw#p)
             case ShaderDoc.Field.Time(tm)       => Node.Time(tm#scale, sub(tm#offset))
@@ -747,7 +747,7 @@ pub mod ShaderEval {
                 evalNode(of, x * factor + scrollX * t, y * factor + scrollY * t, t, env)
             case Node.Warp(scale, amount, seed, of) =>
                 let ox = fbm(x * scale, y * scale, 3, seed) - 0.5;
-                let oy = fbm(x * scale, y * scale, 3, seed + 91.0) - 0.5;
+                let oy = fbm(x * scale, y * scale, 3, seed + 91) - 0.5;
                 evalNode(of, x + ox * amount, y + oy * amount, t, env)
             case Node.Swirl(cx, cy, strength, rate, of) =>
                 let px = x - cx;
@@ -792,7 +792,7 @@ pub mod ShaderEval {
                 let fpx = Num.fract(px);
                 let fpy = Num.fract(py);
                 let on = if (hash1(ipx, ipy, sd) >= 1.0 - density) 1.0 else 0.0;
-                let phase = hash1(ipx, ipy, sd + 7.0) * 6.2831853;
+                let phase = hash1(ipx, ipy, sd + 7) * 6.2831853;
                 let tw = Float64.max(0.0, Num.sin(t * rate + phase));
                 let dash = (1.0 - smoothstep(0.04, 0.10, Float64.abs(fpy - 0.5))) *
                            (1.0 - smoothstep(0.28, 0.46, Float64.abs(fpx - 0.5)));
@@ -822,18 +822,18 @@ pub mod ShaderEval {
                 let cy = Float64.floor(y * scale);
                 match bucket {
                     case None    => hash1(cx, cy, seed)
-                    case Some(b) => let bv = evalNode(b, x, y, t, env); hash1(cx + bv, cy + bv, seed)
+                    case Some(b) => let bv = Float64.floor(evalNode(b, x, y, t, env)); hash1(cx + bv, cy + bv, seed)
                 }
             case Node.Hash2(scale, seed, comp, bucket) =>
                 let cx = Float64.floor(x * scale);
                 let cy = Float64.floor(y * scale);
                 let (hx, hy) = match bucket {
                     case None    => (cx, cy)
-                    case Some(b) => let bv = evalNode(b, x, y, t, env); (cx + bv, cy + bv)
+                    case Some(b) => let bv = Float64.floor(evalNode(b, x, y, t, env)); (cx + bv, cy + bv)
                 };
                 match comp {
                     case ShaderDoc.Axis.U => hash1(hx, hy, seed)
-                    case ShaderDoc.Axis.V => hash1(hx + 19.19, hy + 7.31, seed)
+                    case ShaderDoc.Axis.V => hash1(hx, hy, Int32.bitwiseXor(seed, 0x5bd1e995))
                 }
             case Node.Un(op, of) =>
                 let v = evalNode(of, x, y, t, env);
@@ -1056,14 +1056,22 @@ pub mod ShaderEval {
         def times(i, acc) = if (i >= k) acc else times(i + 1, acc * base);
         if (k == 0) 1.0 else times(1, base)
 
-    // ── ノイズの CPU 版（GLSL prelude と同じ構造・byte 一致は狙わない）──
+    // ── ノイズの CPU 版（GLSL prelude と同じ構造・格子点の乱数はビットまで同じ）──
     // 近傍 3x3 セルは (-1,-1) (0,-1) (1,-1) (-1,0) … の順（j が外・i が内）に回る。最小を取る順が
     // 変わると同じ距離のときに選ぶ方が変わりうるので、この順を変えない。
 
-    def hash1(px: Float64, py: Float64, seed: Float64): Float64 =
-        Num.fract(Num.sin(px * 127.1 + py * 311.7 + seed * 0.017) * 43758.5453123)
+    def hash1(px: Float64, py: Float64, seed: Int32): Float64 =
+        Noise.hash2Unit(latticeCell(px), latticeCell(py), seed)
 
-    def worleyF1F2(px: Float64, py: Float64, seed: Float64): (Float64, Float64) =
+    /// 格子の番号（floor した値の Int32）。Int32 に入らない値は 0（Noise.value と同じ）。
+    def latticeCell(f: Float64): Int32 =
+        let fl = Float64.floor(f);
+        if (fl >= -2147483648.0 and fl <= 2147483647.0) Float64.truncateToInt32(fl) else 0
+
+    /// fbmTile の period（マス数）。整数へ floor し、1 未満は 1。
+    pub def periodCells(p: Float64): Int32 = Int32.max(1, latticeCell(p))
+
+    def worleyF1F2(px: Float64, py: Float64, seed: Int32): (Float64, Float64) =
         let ipx = Float64.floor(px);
         let ipy = Float64.floor(py);
         let fpx = Num.fract(px);
@@ -1077,7 +1085,7 @@ pub mod ShaderEval {
                 let cx = ipx + gx;
                 let cy = ipy + gy;
                 let ox = hash1(cx, cy, seed);
-                let oy = hash1(cx + 19.19, cy + 7.31, seed);
+                let oy = hash1(cx, cy, Int32.bitwiseXor(seed, 0x5bd1e995));
                 let rx = (gx + ox) - fpx;
                 let ry = (gy + oy) - fpy;
                 let d = Num.sqrt(rx * rx + ry * ry);
@@ -1106,12 +1114,12 @@ pub mod ShaderEval {
             };
         Num.clamp01(cell(0, 8.0))
 
-    def sparkleAt(px: Float64, py: Float64, t: Float64, rate: Float64, density: Float64, sd: Float64): Float64 =
+    def sparkleAt(px: Float64, py: Float64, t: Float64, rate: Float64, density: Float64, sd: Int32): Float64 =
         let ipx = Float64.floor(px);
         let ipy = Float64.floor(py);
         let fpx = Num.fract(px);
         let fpy = Num.fract(py);
-        let tt = t * rate + hash1(ipx, ipy, sd + 3.0) * 6.2831853;
+        let tt = t * rate + hash1(ipx, ipy, sd + 3) * 6.2831853;
         let cyc = Float64.floor(tt / 6.2831853);
         let icx = ipx + cyc;
         let icy = ipy + cyc;
@@ -1119,15 +1127,15 @@ pub mod ShaderEval {
         let s = Float64.max(0.0, Num.sin(tt));
         let s4 = (s * s) * (s * s);
         let tw = (s4 * s4) * s4;
-        let hx = hash1(icx, icy, sd + 11.0);
-        let hy = hash1(icx + 19.19, icy + 7.31, sd + 11.0);
+        let hx = hash1(icx, icy, sd + 11);
+        let hy = hash1(icx, icy, Int32.bitwiseXor(sd + 11, 0x5bd1e995));
         let posX = 0.15 + 0.7 * hx;
         let posY = 0.15 + 0.7 * hy;
         let d = Float64.abs(fpx - posX) + Float64.abs(fpy - posY);
         let point = 1.0 - smoothstep(0.04, 0.26, d);
         on * tw * point
 
-    def valueNoise(px: Float64, py: Float64, seed: Float64): Float64 =
+    def valueNoise(px: Float64, py: Float64, seed: Int32): Float64 =
         let ipx = Float64.floor(px);
         let ipy = Float64.floor(py);
         let fx = Num.fract(px);
@@ -1142,36 +1150,38 @@ pub mod ShaderEval {
         Num.lerp(Num.lerp(a, b, wx), Num.lerp(c, d, wx), wy)
 
     // オクターブを 0 から順に足す（画素ごとに呼ばれるので、リストを作らずに回す）。
-    def fbm(px: Float64, py: Float64, octaves: Int32, seed: Float64): Float64 =
+    def fbm(px: Float64, py: Float64, octaves: Int32, seed: Int32): Float64 =
         def octave(i, sum, amp, freq) =
             if (i >= octaves) sum
-            else octave(i + 1, sum + amp * valueNoise(px * freq, py * freq, seed + Int32.toFloat64(i) * 13.0),
+            else octave(i + 1, sum + amp * valueNoise(px * freq, py * freq, seed + i * 13),
                         amp * 0.5, freq * 2.0);
         octave(0, 0.0, 0.5, 1.0)
 
-    // GLSL の mod と同じ折り返し（結果の符号は m 側・fract と違い任意周期）。
-    def gmod(x: Float64, m: Float64): Float64 = x - m * Float64.floor(x / m)
-
-    // 格子点を period で折り返す value noise（GLSL prelude の sg_valueNoiseTile と同じ構造）。
-    def valueNoiseTile(px: Float64, py: Float64, periodX: Float64, periodY: Float64, seed: Float64): Float64 =
+    // 格子点を整数の period（1 以上）で折り返す value noise（GLSL prelude の sg_valueNoiseTile と同じ構造）。
+    // 剰余は floor 側（負の格子も 0..period-1 へ入る）。
+    def valueNoiseTile(px: Float64, py: Float64, periodX: Int32, periodY: Int32, seed: Int32): Float64 =
         let ipx = Float64.floor(px);
         let ipy = Float64.floor(py);
         let fx = Num.fract(px);
         let fy = Num.fract(py);
         let wx = fx * fx * (3.0 - 2.0 * fx);
         let wy = fy * fy * (3.0 - 2.0 * fy);
-        let a = hash1(gmod(ipx + 0.0, periodX), gmod(ipy + 0.0, periodY), seed);
-        let b = hash1(gmod(ipx + 1.0, periodX), gmod(ipy + 0.0, periodY), seed);
-        let c = hash1(gmod(ipx + 0.0, periodX), gmod(ipy + 1.0, periodY), seed);
-        let d = hash1(gmod(ipx + 1.0, periodX), gmod(ipy + 1.0, periodY), seed);
+        let x0 = Int32.modulo(latticeCell(ipx), periodX);
+        let x1 = Int32.modulo(latticeCell(ipx) + 1, periodX);
+        let y0 = Int32.modulo(latticeCell(ipy), periodY);
+        let y1 = Int32.modulo(latticeCell(ipy) + 1, periodY);
+        let a = Noise.hash2Unit(x0, y0, seed);
+        let b = Noise.hash2Unit(x1, y0, seed);
+        let c = Noise.hash2Unit(x0, y1, seed);
+        let d = Noise.hash2Unit(x1, y1, seed);
         Num.lerp(Num.lerp(a, b, wx), Num.lerp(c, d, wx), wy)
 
-    // 周期つき fbm。オクターブごとに period も freq 倍する（sg_fbmTile と同じ構造）。
-    def fbmTile(px: Float64, py: Float64, periodX: Float64, periodY: Float64, octaves: Int32, seed: Float64): Float64 =
+    // i 枚目の period は 2^i 倍（GLSL の sg_fbmTile と同じ）。
+    def fbmTile(px: Float64, py: Float64, periodX: Int32, periodY: Int32, octaves: Int32, seed: Int32): Float64 =
         def octave(i, sum, amp, freq) =
             if (i >= octaves) sum
-            else octave(i + 1, sum + amp * valueNoiseTile(px * freq, py * freq, periodX * freq, periodY * freq,
-                                                          seed + Int32.toFloat64(i) * 13.0),
+            else octave(i + 1, sum + amp * valueNoiseTile(px * freq, py * freq, periodX * Float64.truncateToInt32(freq),
+                                                          periodY * Float64.truncateToInt32(freq), seed + i * 13),
                         amp * 0.5, freq * 2.0);
         octave(0, 0.0, 0.5, 1.0)
 

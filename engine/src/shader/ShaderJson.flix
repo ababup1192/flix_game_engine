@@ -280,7 +280,7 @@ pub mod ShaderJson {
                 forM (
                     octaves <- forM (n <- intOr("octaves", 3, m)) yield capOctaves(n);
                     scale   <- numOr("scale", 4.0, m);
-                    period  <- parseVec2("period", m);
+                    period  <- parseVec2("period", m) |> Result.map(wholePeriod);
                     seed    <- intOr("seed", 0, m)
                 ) yield ShaderDoc.Field.FbmTile({ octaves = octaves, scale = scale,
                                                   period = period, seed = seed })
@@ -620,6 +620,13 @@ pub mod ShaderJson {
         }) yield o
 
     /// "scroll": {"x":.., "y":..} を Vec2 へ。
+    /// fbmTile の period を格子のマス数（1 以上の整数）にする。直したら 1 行知らせる（使う所の ShaderEval.periodCells は黙って直す）。
+    // WhyNot: 整数でない period を Err にしない — 前の版の shader.json は小数の period で読めていたので、起動を止めずに近い模様で描く。
+    def wholePeriod(p: Vec2.Vec2): Vec2.Vec2 =
+        let w: Vec2.Vec2 = { x = Float64.max(1.0, Float64.floor(p#x)), y = Float64.max(1.0, Float64.floor(p#y)) };
+        if (w#x == p#x and w#y == p#y) p
+        else Log.fellBackThen("shader", "fbmTile の period (${p#x}, ${p#y})", "(${w#x}, ${w#y})", "period は格子のマス数なので 1 以上の整数", w)
+
     def parseVec2(key: String, m: Map[String, Json]): Result[JsonError, Vec2.Vec2] =
         reqKey(key, m) |> Result.flatMap(json -> match json {
             case JObject(vm) => forM (x <- numAt("x", vm); y <- numAt("y", vm)) yield ({ x = x, y = y }: Vec2.Vec2)

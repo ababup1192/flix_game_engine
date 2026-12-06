@@ -22,17 +22,39 @@ pub mod ShaderGen {
         "    vUv = vertex.zw;\n" +
         "}\n"
 
+    /// 格子点の乱数（PCG hash）の GLSL。WGSL の ShaderGen.Wgsl.hashSource と演算子の並びを TestWgslPairs が比べる。
+    def hashSource(): String = joinParts(
+        // 格子点の乱数は PCG hash（Noise.hash2Unit と同じビット）。24 bit を 2^-24 倍して 0 以上 1 未満にする。
+        "uint sg_pcg(uint v) {\n" ::
+        "    uint s = v * 747796405u + 2891336453u;\n" ::
+        "    uint w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;\n" ::
+        "    return (w >> 22u) ^ w;\n" ::
+        "}\n" ::
+        "float sg_hashI(int x, int y, int seed) {\n" ::
+        "    uint h = sg_pcg(uint(y) + sg_pcg(uint(x) + sg_pcg(uint(seed))));\n" ::
+        "    return float(h >> 8u) * 5.9604644775390625e-8;\n" ::
+        "}\n" ::
+        "float sg_hash1(vec2 p, int seed) {\n" ::
+        "    return sg_hashI(int(floor(p.x)), int(floor(p.y)), seed);\n" ::
+        "}\n" ::
+        "vec2 sg_hash2(vec2 p, int seed) {\n" ::
+        "    return vec2(sg_hash1(p, seed), sg_hash1(p, seed ^ 0x5bd1e995));\n" ::
+        "}\n" :: Nil)
+
+    /// 格子の番号を周期で折り返す整数の関数の GLSL。
+    def wrapSource(): String = joinParts(
+        // 格子の番号 i を 0..pr-1 へ折り返す（pr は 1 以上）。% は符号なしにだけ掛ける — GLSL の % は負の値で未定義。
+        "int sg_wrap(int i, int pr) {\n" ::
+        "    uint a = uint(abs(i)) % uint(pr);\n" ::
+        "    return (i < 0 && a != 0u) ? pr - int(a) : int(a);\n" ::
+        "}\n" :: Nil)
+
     /// ノイズ関数の固定テンプレ（hash2 / worley / fbm）。Spec に依存しないので 1 度だけ pin し、
     /// Spec スナップショットからは除外する（テストで preludeSource を別途スナップする）。
     pub def preludeSource(): String = joinParts(
-        "float sg_hash1(vec2 p, float seed) {\n" ::
-        "    return fract(sin(dot(p, vec2(127.1, 311.7)) + seed * 0.017) * 43758.5453123);\n" ::
-        "}\n" ::
-        "vec2 sg_hash2(vec2 p, float seed) {\n" ::
-        "    return vec2(sg_hash1(p, seed), sg_hash1(p + vec2(19.19, 7.31), seed));\n" ::
-        "}\n" ::
+        hashSource() ::
         // Worley: 近傍 3x3 セルの特徴点までの距離から F1(最近) と F2(次近) を求める。
-        "vec2 sg_worleyF1F2(vec2 p, float seed) {\n" ::
+        "vec2 sg_worleyF1F2(vec2 p, int seed) {\n" ::
         "    vec2 ip = floor(p);\n" ::
         "    vec2 fp = fract(p);\n" ::
         "    float f1 = 8.0; float f2 = 8.0;\n" ::
@@ -48,7 +70,7 @@ pub mod ShaderGen {
         "    return vec2(f1, f2);\n" ::
         "}\n" ::
         // value noise（格子 4 点の hash を双一次補間）と、その多重和 fbm。
-        "float sg_valueNoise(vec2 p, float seed) {\n" ::
+        "float sg_valueNoise(vec2 p, int seed) {\n" ::
         "    vec2 ip = floor(p);\n" ::
         "    vec2 fp = fract(p);\n" ::
         "    vec2 w = fp * fp * (3.0 - 2.0 * fp);\n" ::
@@ -74,12 +96,12 @@ pub mod ShaderGen {
         "    return clamp(best, 0.0, 1.0);\n" ::
         "}\n" ::
         // まばらに明滅する短い横線のきらめき。セルごとに density で点灯・位相ずれで sin 明滅。
-        "float sg_glints(vec2 uv, float scale, float rate, float density, float seed) {\n" ::
+        "float sg_glints(vec2 uv, float scale, float rate, float density, int seed) {\n" ::
         "    vec2 p = uv * scale;\n" ::
         "    vec2 ip = floor(p);\n" ::
         "    vec2 fp = fract(p);\n" ::
         "    float on = step(1.0 - density, sg_hash1(ip, seed));\n" ::
-        "    float phase = sg_hash1(ip, seed + 7.0) * 6.2831853;\n" ::
+        "    float phase = sg_hash1(ip, seed + 7) * 6.2831853;\n" ::
         "    float tw = max(0.0, sin(uTime * rate + phase));\n" ::
         "    float dash = (1.0 - smoothstep(0.04, 0.10, abs(fp.y - 0.5))) *\n" ::
         "                 (1.0 - smoothstep(0.28, 0.46, abs(fp.x - 0.5)));\n" ::
@@ -94,44 +116,50 @@ pub mod ShaderGen {
         "}\n" ::
         // 点滅の回 cyc ごとに「光るセル(on)」と「セル内の位置(pos)」を選び直すので
         // 同じ場所で繰り返さず毎回ランダムな所に出る。pow を大きくして一瞬で光り一瞬で消える鋭いパルス。
-        "float sg_sparkle(vec2 uv, float scale, float rate, float density, float seed) {\n" ::
+        "float sg_sparkle(vec2 uv, float scale, float rate, float density, int seed) {\n" ::
         "    vec2 p = uv * scale;\n" ::
         "    vec2 ip = floor(p);\n" ::
         "    vec2 fp = fract(p);\n" ::
-        "    float t = uTime * rate + sg_hash1(ip, seed + 3.0) * 6.2831853;\n" ::
+        "    float t = uTime * rate + sg_hash1(ip, seed + 3) * 6.2831853;\n" ::
         "    float cyc = floor(t / 6.2831853);\n" ::
         "    float on = step(1.0 - density, sg_hash1(ip + cyc, seed));\n" ::
         "    float tw = pow(max(0.0, sin(t)), 12.0);\n" ::
-        "    vec2 pos = 0.15 + 0.7 * sg_hash2(ip + cyc, seed + 11.0);\n" ::
+        "    vec2 pos = 0.15 + 0.7 * sg_hash2(ip + cyc, seed + 11);\n" ::
         "    vec2 e = fp - pos;\n" ::
         "    float d = abs(e.x) + abs(e.y);\n" ::
         "    float point = 1.0 - smoothstep(0.04, 0.26, d);\n" ::
         "    return on * tw * point;\n" ::
         "}\n" ::
-        "float sg_fbm(vec2 p, int octaves, float seed) {\n" ::
+        "float sg_fbm(vec2 p, int octaves, int seed) {\n" ::
         "    float sum = 0.0; float amp = 0.5; float freq = 1.0;\n" ::
         "    for (int i = 0; i < octaves; i++) {\n" ::
-        "        sum += amp * sg_valueNoise(p * freq, seed + float(i) * 13.0);\n" ::
+        "        sum += amp * sg_valueNoise(p * freq, seed + i * 13);\n" ::
         "        freq *= 2.0; amp *= 0.5;\n" ::
         "    }\n" ::
         "    return sum;\n" ::
         "}\n" ::
-        // 周期つき value noise: 格子点を period で折り返してから hash する（period マスで模様が閉じる）。
-        "float sg_valueNoiseTile(vec2 p, vec2 period, float seed) {\n" ::
+        wrapSource() ::
+        // 周期つき value noise: 格子の番号を整数の period で折り返してから hash する（period マスで模様が閉じる）。
+        "float sg_valueNoiseTile(vec2 p, vec2 period, int seed) {\n" ::
         "    vec2 ip = floor(p);\n" ::
         "    vec2 fp = fract(p);\n" ::
         "    vec2 w = fp * fp * (3.0 - 2.0 * fp);\n" ::
-        "    float a = sg_hash1(mod(ip + vec2(0.0, 0.0), period), seed);\n" ::
-        "    float b = sg_hash1(mod(ip + vec2(1.0, 0.0), period), seed);\n" ::
-        "    float c = sg_hash1(mod(ip + vec2(0.0, 1.0), period), seed);\n" ::
-        "    float d = sg_hash1(mod(ip + vec2(1.0, 1.0), period), seed);\n" ::
+        "    ivec2 pr = max(ivec2(period), ivec2(1));\n" ::
+        "    int x0 = sg_wrap(int(ip.x), pr.x);\n" ::
+        "    int x1 = sg_wrap(int(ip.x) + 1, pr.x);\n" ::
+        "    int y0 = sg_wrap(int(ip.y), pr.y);\n" ::
+        "    int y1 = sg_wrap(int(ip.y) + 1, pr.y);\n" ::
+        "    float a = sg_hashI(x0, y0, seed);\n" ::
+        "    float b = sg_hashI(x1, y0, seed);\n" ::
+        "    float c = sg_hashI(x0, y1, seed);\n" ::
+        "    float d = sg_hashI(x1, y1, seed);\n" ::
         "    return mix(mix(a, b, w.x), mix(c, d, w.x), w.y);\n" ::
         "}\n" ::
         // 周期つき fbm。オクターブごとに period も freq 倍する（各層とも同じ位置で折り返す）。
-        "float sg_fbmTile(vec2 p, vec2 period, int octaves, float seed) {\n" ::
+        "float sg_fbmTile(vec2 p, vec2 period, int octaves, int seed) {\n" ::
         "    float sum = 0.0; float amp = 0.5; float freq = 1.0;\n" ::
         "    for (int i = 0; i < octaves; i++) {\n" ::
-        "        sum += amp * sg_valueNoiseTile(p * freq, period * freq, seed + float(i) * 13.0);\n" ::
+        "        sum += amp * sg_valueNoiseTile(p * freq, period * freq, seed + i * 13);\n" ::
         "        freq *= 2.0; amp *= 0.5;\n" ::
         "    }\n" ::
         "    return sum;\n" ::
@@ -725,17 +753,17 @@ pub mod ShaderGen {
                     case ShaderDoc.Axis.V => "(" + uv + ").y"
                 }
             case ShaderDoc.Field.Worley(w) =>
-                let inner = "sg_worleyF1F2((" + uv + ") * " + f(w#scale) + ", " + fSeed(w#seed) + ")";
+                let inner = "sg_worleyF1F2((" + uv + ") * " + f(w#scale) + ", " + iSeed(w#seed) + ")";
                 match w#out {
                     case ShaderDoc.WorleyOut.F1    => "(" + inner + ".x)"
                     case ShaderDoc.WorleyOut.F2    => "(" + inner + ".y)"
                     case ShaderDoc.WorleyOut.F2mF1 => "(" + inner + ".y - " + inner + ".x)"
                 }
             case ShaderDoc.Field.Fbm(b) =>
-                "sg_fbm((" + uv + ") * " + f(b#scale) + ", " + iLit(b#octaves) + ", " + fSeed(b#seed) + ")"
+                "sg_fbm((" + uv + ") * " + f(b#scale) + ", " + iLit(b#octaves) + ", " + iSeed(b#seed) + ")"
             case ShaderDoc.Field.FbmTile(b) =>
-                "sg_fbmTile((" + uv + ") * " + f(b#scale) + ", vec2(" + f(b#period#x) + ", " +
-                f(b#period#y) + "), " + iLit(b#octaves) + ", " + fSeed(b#seed) + ")"
+                "sg_fbmTile((" + uv + ") * " + f(b#scale) + ", vec2(" + f(Int32.toFloat64(ShaderEval.periodCells(b#period#x))) + ", " +
+                f(Int32.toFloat64(ShaderEval.periodCells(b#period#y))) + "), " + iLit(b#octaves) + ", " + iSeed(b#seed) + ")"
             case ShaderDoc.Field.Smoothstep(s) =>
                 smoothstepName(tex) + "(" + f(s#lo) + ", " + f(s#hi) + ", " + fieldExpr(s#of, uv, env, tex) + ")"
             case ShaderDoc.Field.Scaled(s) =>
@@ -745,8 +773,8 @@ pub mod ShaderGen {
                 fieldExpr(s#of, uv2, env, tex)
             case ShaderDoc.Field.Warp(wp) =>
                 // fbm でずらしたオフセットを uv に足して inner を読む（ドメインワープ）。
-                let off = "(vec2(sg_fbm((" + uv + ") * " + f(wp#scale) + ", 3, " + fSeed(wp#seed) +
-                          "), sg_fbm((" + uv + ") * " + f(wp#scale) + ", 3, " + fSeed(wp#seed) + " + 91.0)) - 0.5)";
+                let off = "(vec2(sg_fbm((" + uv + ") * " + f(wp#scale) + ", 3, " + iSeed(wp#seed) +
+                          "), sg_fbm((" + uv + ") * " + f(wp#scale) + ", 3, " + iSeed(wp#seed + 91) + ")) - 0.5)";
                 let uv2 = "((" + uv + ") + " + off + " * " + f(wp#amount) + ")";
                 fieldExpr(wp#of, uv2, env, tex)
             case ShaderDoc.Field.Swirl(sw) =>
@@ -786,13 +814,13 @@ pub mod ShaderGen {
                 "sg_scales((" + uv + "), " + f(sc#scale) + ", " + f(sc#stagger) + ")"
             case ShaderDoc.Field.Glints(g) =>
                 "sg_glints((" + uv + "), " + f(g#scale) + ", " + f(g#rate) + ", " +
-                f(g#density) + ", " + fSeed(g#seed) + ")"
+                f(g#density) + ", " + iSeed(g#seed) + ")"
             case ShaderDoc.Field.Ripples(rp) =>
                 "sg_ripples((" + uv + "), " + f(rp#freq) + ", " + f(rp#amp) + ", " +
                 f(rp#speed) + ", " + fSeed(rp#seed) + ")"
             case ShaderDoc.Field.Sparkle(sp) =>
                 "sg_sparkle((" + uv + "), " + f(sp#scale) + ", " + f(sp#rate) + ", " +
-                f(sp#density) + ", " + fSeed(sp#seed) + ")"
+                f(sp#density) + ", " + iSeed(sp#seed) + ")"
             case ShaderDoc.Field.Bin(bn) =>
                 let ae = fieldExpr(bn#a, uv, env, tex);
                 let be = fieldExpr(bn#b, uv, env, tex);
@@ -808,13 +836,13 @@ pub mod ShaderGen {
             case ShaderDoc.Field.Hash1(h) =>
                 // セルの整数座標 floor(uv*scale) を hash に渡す。bucket が有れば座標に足す（GLSL の
                 // vec2+float は自動で両成分に配る）。既存 sg_hash1 を呼ぶだけ（prelude は増やさない）。
-                "sg_hash1(" + hashCoord(h#scale, h#bucket, uv, env, tex) + ", " + fSeed(h#seed) + ")"
+                "sg_hash1(" + hashCoord(h#scale, h#bucket, uv, env, tex) + ", " + iSeed(h#seed) + ")"
             case ShaderDoc.Field.Hash2(h) =>
                 let comp = match h#comp {
                     case ShaderDoc.Axis.U => ".x"
                     case ShaderDoc.Axis.V => ".y"
                 };
-                "(sg_hash2(" + hashCoord(h#scale, h#bucket, uv, env, tex) + ", " + fSeed(h#seed) + "))" + comp
+                "(sg_hash2(" + hashCoord(h#scale, h#bucket, uv, env, tex) + ", " + iSeed(h#seed) + "))" + comp
             case ShaderDoc.Field.Un(un) =>
                 let x = fieldExpr(un#of, uv, env, tex);
                 match un#op {
@@ -1001,7 +1029,7 @@ pub mod ShaderGen {
         let cell = "floor((" + uv + ") * " + f(scale) + ")";
         match bucket {
             case None    => cell
-            case Some(b) => "(" + cell + " + (" + fieldExpr(b, uv, env, tex) + "))"
+            case Some(b) => "(" + cell + " + floor(" + fieldExpr(b, uv, env, tex) + "))"
         }
 
     /// Snap の分割数（ShaderEval.snapCells と同じ下切り）。
@@ -1042,9 +1070,14 @@ pub mod ShaderGen {
         let s = "${x}";
         if (String.contains({ substr = "." }, s) or String.contains({ substr = "E" }, s)) s else s + ".0"
 
-    /// seed（Int32）を GLSL の float リテラルへ（hash 関数は float seed を取る）。
+    /// seed（Int32）を GLSL・WGSL の float リテラルへ。sg_ripples の sin の位相だけがこれを読む（hash の seed は整数）。
     def fSeed(seed: Int32): String =
         f(Int32.toFloat64(seed))
+
+    /// seed（Int32）を hash 関数へ渡す整数のリテラルへ。
+    /// WhyNot: Int32.min を "-2147483648" と書かない — GLSL は 2147483648 が int に入らず、符号を後から付ける読み方で落ちる。
+    def iSeed(seed: Int32): String =
+        if (seed == Int32.minValue()) "(-2147483647 - 1)" else iLit(seed)
 
     def iLit(n: Int32): String = "${n}"
 }

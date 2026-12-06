@@ -1,7 +1,7 @@
 // PostStack.Internal.Waves — 向きと長さの違う波を重ねた揺らぎ（−1..1）の場。画面の歪みと霧のむらが使う。
 // ゲームからは呼ばない（PostStack の中身）。
-// WhyNot: Fbm・FbmTile（hash の value noise）を使わない — hash は fract(sin(大きい数) × 43758) で、GPU の float32 と CPU の Float64 で
-// 模様がまるごと違う（3 つの描き手で同じ絵にならない）。sin の引数が数十までの波の和なら float32 でも 1e-5 ほどしか違わない。
+// WhyNot: Fbm・FbmTile（格子の value noise）を使わない — 波の和は格子を持たず、sin の引数が数十までなら
+// float32 でも CPU の Float64 と 1e-5 ほどしか違わない（格子の境の floor の食い違いが出ない）。
 pub mod PostStack.Internal.Waves {
 
     use ShaderDoc.{BinOp, Field, UnOp}
