@@ -139,3 +139,10 @@ refactor で引いた回数: 約 85 回（outline 約 30・show 13（1 回に複
 - 必須 9 は見送り: Render.outline にすると表紙で約 9,000 画素・確認の窓で約 8,000 画素変わる。今のままで WhyNot を 1 行。
 - 望ましいも一部: Controls.update・reload の畳み込み・bakeAtlas・onTitle・drawSprite・colorOf・frameBorder を box に・README の流れ。残り（quit の 2 当たり・KeysDoc#version・FlowVideo 以外の What コメント）は未。
 - コードのみ 647 行。
+
+## engine A・B
+- 口: `DocField.keyList(key, get: r -> List[GameEngine.Key], set)`・`DocSpec.colorOf(spec, rec, key): Option[Color]`（hex の欄だけ・無い名前と hex でない欄は None）。下回りは DocField.Internal（Access.Keys・Meta.widget・keysMeta・notesAt）。
+- 知らないキー名は 1 個だけ落とし、その 1 行は DocSpec.read の lines で返す（Log へ直に出すとテスターが stderr で落とす）。全部落ちる・空配列は seed へ 1 行。schema は widget "key"＋ GameEngine.allKeys 全部の enum（手書きの 52 個より増える）。
+- 消えた手書き: keys.schema.json の手書き（生成物へ）・KeysDoc.fromRoot/keysOr/version・TestDocs の keys の橋渡し 2 本・ThemeDoc.colorOf の String の match。
+- テスト: engine は TestDocSpec に 10 本増。game-starter は 21 → 19 本（橋渡し 2 本を engine 側へ）。コードのみ 647 → 631 行。
+- 絵: 画素の変化は無い想定（render-all の結果は親の確認待ち）。

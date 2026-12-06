@@ -40,12 +40,5 @@ mod ThemeDoc {
 
     /// スプライトの意味色キー → 実色。未知のキーはマゼンタ（描き忘れが目に見える）。
     pub def colorOf(doc: Doc, key: String): Color =
-        let r = rec(doc);
-        match key {
-            case "bg"          => r#bg
-            case "accent"      => r#accent
-            case "accentLight" => r#accentLight
-            case "accentDark"  => r#accentDark
-            case _             => { r = 1.0, g = 0.0, b = 1.0 }
-        }
+        DocSpec.colorOf(spec(), rec(doc), key) |> Option.getWithDefault({ r = 1.0, g = 0.0, b = 1.0 })
 }

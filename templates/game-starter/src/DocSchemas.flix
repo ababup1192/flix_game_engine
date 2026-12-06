@@ -6,7 +6,8 @@ mod DocSchemas {
     /// (Doc, schema) の組。
     pub def files(): List[DocSpec.FileCheck] = List#{
         DocSpec.file(GameDoc.spec(), GameDoc.rec(GameDoc.defaults()), GameDoc.path(), "assets/game.schema.json"),
-        DocSpec.file(ThemeDoc.spec(), ThemeDoc.rec(ThemeDoc.defaults()), ThemeDoc.path(), "assets/theme.schema.json")
+        DocSpec.file(ThemeDoc.spec(), ThemeDoc.rec(ThemeDoc.defaults()), ThemeDoc.path(), "assets/theme.schema.json"),
+        DocSpec.file(KeysDoc.spec(), KeysDoc.rec(KeysDoc.defaults()), KeysDoc.path(), "assets/keys.schema.json")
     }
 
     /// schema を spec の出力で書き直す。
