@@ -426,44 +426,13 @@ pub mod Annotate {
                 { position = Vec2.add(pos, lo), size = Vec2.sub(hi, lo) }
         }
 
-    /// 描画命令（Drawable）の列から矩形に重なる物を列挙する。view を持たず生の描画チャンネルを
-    /// 登録するゲーム向け。texture が空の Drawable は単色の箱（scale が px サイズ）、
-    /// それ以外はスプライト（scale は倍率・region 表示ぶんは uvScale で縮む）として外形を出す。
-    pub def hitsFromDrawables(sizeOf: String -> Option[GameEngine.TextureInfo] \ ef,
-                              rect: Rect2.Rect2, ds: List[GameEngine.Drawable]): List[Hit] \ ef =
-        ds |> List.filterMap(dd -> {
-            let d = DrawCmd.toSpec(dd);
-            let aabb = drawableAabb(sizeOf, d);
-            if (rectIntersects(rect, aabb))
-                Some({ kind = if (d#texture == "") "box" else "sprite",
-                       name = d#texture, position = d#position, zIndex = d#zIndex, aabb = aabb })
-            else None
-        })
-
-    /// 矩形を中心のまわりで縦に |k| 倍する（squashY の外形）。Item と Drawable の 2 つの経路が同じ形を出すよう、ここだけで計算する。
-    /// WhyNot: 回した後のつぶしを正確に出さない — 外形はどちらの経路も回転を無視した近似で、片方だけ正確にすると 2 つが食い違う。
+    /// 矩形を中心のまわりで縦に |k| 倍する（squashY の外形）。
+    /// WhyNot: 回した後のつぶしを正確に出さない — 外形は回転を無視した近似（itemAabb の決まり）で、つぶしだけ正確にしても外形は正しくならない。
     def squashedAabb(k: Float64, r: Rect2.Rect2): Rect2.Rect2 =
         if (k == 1.0) r
         else {
             let h = Float64.abs(r#size#y * k);
             { position = { x = r#position#x, y = r#position#y + (r#size#y - h) / 2.0 }, size = { x = r#size#x, y = h } }
-        }
-
-    /// Drawable 1 件を覆う矩形（デザイン座標）。回転は無視した外形の近似。
-    def drawableAabb(sizeOf: String -> Option[GameEngine.TextureInfo] \ ef,
-                     d: DrawCmd.DrawableSpec): Rect2.Rect2 \ ef =
-        let base = if (d#texture == "") { x = 1.0, y = 1.0 }
-                   else match sizeOf(d#texture) {
-                       case Some(info) => { x = info#width * d#uvScale#x, y = info#height * d#uvScale#y }
-                       case None       => Vec2.zero()
-                   };
-        let size = { x = base#x * Float64.abs(d#scale#x), y = base#y * Float64.abs(d#scale#y) };
-        let unsquashedTopLeft = if (d#centered) Vec2.sub(d#position, Vec2.div(size, 2.0)) else d#position;
-        let aabb = squashedAabb(d#squashY, { position = unsquashedTopLeft, size = size });
-        // clip 矩形の外は描かれない — 外形も clip 矩形と交差させる(itemAabb の Clipped と同じ理由)。
-        match d#clip {
-            case None    => aabb
-            case Some(r) => Rect2.intersect(r, aabb)
         }
 
     /// 描画物 1 件を Hit の形へ。
@@ -666,7 +635,7 @@ pub mod Annotate {
     /// 描く前の絵（PlacedItem）へ見え方（ズーム・パン）を適用する。式は toScreen と同じで、
     /// カメラの centerOn（大きさも zoom 倍・シェーダー面の矩形と mask も一緒に動く）に任せる:
     /// (p − design/2) × zoom + design/2 + pan = centerOn(design/2 − pan/zoom)。
-    /// WhyNot: 描画命令（applyInspect）へ掛けない — シェーダー面・タイル層・静的層は命令の形を持たず、
+    /// WhyNot: 描画命令（Drawable）へ掛けない — シェーダー面・タイル層・静的層は命令の形を持たず、
     /// 掛けられない物を別の形へ落として描くと、止めた絵だけが本編と違う規則で描かれる。
     pub def applyInspectItems(view: View, items: List[Render.PlacedItem]): List[Render.PlacedItem] =
         if (isIdentity(view)) items
@@ -675,36 +644,6 @@ pub mod Annotate {
             CameraRig.centerOn(Vec2.sub(half, Vec2.div(view#pan, view#zoom)),
                                zoom = view#zoom, design = view#design, items)
         }
-
-    /// 描画命令の列へ見え方（ズーム・パン）を適用する。位置は toScreen、大きさは zoom 倍。
-    /// 角丸・枠線幅など px 単位の飾り（BoxStyle）も一緒に zoom 倍する —— これを忘れると
-    /// 角丸ボックスで描いた円が拡大時に四角へ化ける。
-    pub def applyInspect(view: View, ds: List[GameEngine.Drawable]): List[GameEngine.Drawable] =
-        if (isIdentity(view)) ds
-        else ds |> List.map(dd -> {
-            let d = DrawCmd.toSpec(dd);
-            DrawCmd.make({ position = toScreen(view, d#position),
-                           scale = Vec2.mul(d#scale, view#zoom),
-                           style = Option.map(st -> scaleStyle(view#zoom, st), d#style),
-                           // clip 矩形も一緒に写す — 忘れると中身だけ動いて、切り口が
-                           // スクリーンに置き去りになる(ズームすると見当違いに切れる)。
-                           clip = Option.map(r -> inspectRect(view, r), d#clip) | d })
-        })
-
-    /// 矩形へ見え方を適用する(位置は toScreen、大きさは zoom 倍。軸平行なので厳密に写る)。
-    def inspectRect(view: View, r: Rect2.Rect2): Rect2.Rect2 =
-        { position = toScreen(view, r#position),
-          size = { x = r#size#x * view#zoom, y = r#size#y * view#zoom } }
-
-    /// BoxStyle の px 単位フィールドを zoom 倍する（対象フィールドの表は DrawCmd.scalePx が持つ）。
-    def scaleStyle(zoom: Float64, style: GameEngine.BoxStyle): GameEngine.BoxStyle =
-        DrawCmd.scalePx(zoom, style)
-
-    /// タイルマップの描画命令へ見え方を適用する（位置は toScreen、タイル倍率は zoom 倍）。
-    pub def applyInspectTiles(view: View, ts: List[GameEngine.TileMapRenderCmd]): List[GameEngine.TileMapRenderCmd] =
-        if (isIdentity(view)) ts
-        else ts |> List.map(t -> { position = toScreen(view, t#position),
-                                   tileScale = Vec2.mul(t#tileScale, view#zoom) | t })
 
     /// 等倍・ずらし無し（変換しても何も変わらない）か。
     pub def isIdentity(view: View): Bool =

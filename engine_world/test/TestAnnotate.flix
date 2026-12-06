@@ -281,11 +281,11 @@ mod TestAnnotate {
     /// 【円が四角に化ける不具合の回帰】半径 5 の円（角丸ボックス）を 2 倍で見ると、
     /// 大きさ（10→20）と一緒に角丸半径（5→10）も 2 倍になり、円のままでいる。
     @Test
-    def testApplyInspectKeepsCircleRound(): Unit \ Assert =
+    def testApplyInspectItemsKeepsCircleRound(): Unit \ Assert =
         let view = { zoom = 2.0, pan = Vec2.zero(), design = design() };
         let yellow = { r = 1.0, g = 1.0, b = 0.0 };
-        let (drawables, _) = Render.draw({ at = { x = 0.0, y = 0.0 }, item = RawDraw.circle(5.0, yellow, 0) } :: Nil);
-        match Annotate.applyInspect(view, drawables) {
+        let (drawables, _) = Render.draw(Annotate.applyInspectItems(view, { at = { x = 0.0, y = 0.0 }, item = RawDraw.circle(5.0, yellow, 0) } :: Nil));
+        match drawables {
             case d :: Nil =>
                 match DrawCmd.styleOf(d) {
                     case Some(style) =>
@@ -297,18 +297,17 @@ mod TestAnnotate {
             case _ => bug!("円 1 個は描画命令 1 件になるはず")
         }
 
-    /// 描く前の絵へ掛けた見え方は、描画命令へ掛けた見え方と同じ所・同じ大きさに写る
-    /// （止めている間の絵を本編と同じ renderFrame で描いても、ズーム・パンの見た目は変わらない）。
+    /// 箱は見え方と一緒に動く（位置は toScreen・大きさは zoom 倍）。デザイン 200×100・中央 (100,50)・2 倍・pan (30,-10):
+    /// (100-100)*2+100+30 = 130, (50-50)*2+50-10 = 40、大きさ 10×20 → 20×40。
     @Test
-    def testApplyInspectItemsMatchesApplyInspect(): Unit \ Assert =
+    def testApplyInspectItemsMovesBox(): Unit \ Assert =
         let view = { zoom = 2.0, pan = { x = 30.0, y = -10.0 }, design = design() };
         let items = { at = { x = 100.0, y = 50.0 }, item = RawDraw.box({ x = 10.0, y = 20.0 }, { r = 1.0, g = 0.0, b = 0.0 }, 0) } :: Nil;
-        let placeOf = ds -> ds |> List.map(d -> {
-            let spec = DrawCmd.toSpec(d);
-            (spec#position#x, spec#position#y, DrawCmd.scaleOf(d)#x, DrawCmd.scaleOf(d)#y) });
-        let (viaItems, _) = Render.draw(Annotate.applyInspectItems(view, items));
-        let (drawn, _) = Render.draw(items);
-        Assert.assertEq(expected = placeOf(Annotate.applyInspect(view, drawn)), placeOf(viaItems))
+        let (drawn, _) = Render.draw(Annotate.applyInspectItems(view, items));
+        Assert.assertEq(expected = (130.0, 40.0, 20.0, 40.0) :: Nil,
+            drawn |> List.map(d -> {
+                let spec = DrawCmd.toSpec(d);
+                (spec#position#x, spec#position#y, DrawCmd.scaleOf(d)#x, DrawCmd.scaleOf(d)#y) }))
 
     /// シェーダー面も見え方と一緒に動く（位置は toScreen・大きさは zoom 倍）。
     /// 描画命令へ見え方を掛けると面は掛けられず、止めた絵だけ面が代表色のベタ塗りになっていた。
@@ -330,40 +329,6 @@ mod TestAnnotate {
         let (plain, _) = Render.draw(items);
         let at = ds -> List.map(d -> (DrawCmd.toSpec(d)#position#x, DrawCmd.toSpec(d)#position#y), ds);
         Assert.assertEq(expected = at(plain), at(kept))
-
-    /// 生の描画命令（Drawable）からの列挙: 中心置き・2 倍のスプライト（元 10×20 → 外形 20×40、
-    /// 左上 (90,80)）は矩形に重なり、種類 "sprite" とテクスチャ名で報告される。
-    /// （view を持たず生チャンネルを登録するゲーム向けの経路）
-    @Test
-    def testHitsFromDrawablesFindsSprite(): Unit \ Assert =
-        let white = { r = 1.0, g = 1.0, b = 1.0 };
-        let drawable = DrawCmd.make({
-                         texture = "unit", position = { x = 100.0, y = 100.0 },
-                         scale = { x = 2.0, y = 2.0 }, rotation = 0.0, color = white,
-                         alpha = 1.0, centered = true, uvOffset = { x = 0.0, y = 0.0 },
-                         uvScale = { x = 1.0, y = 1.0 }, zIndex = 5, style = None, clip = None,
-                         blend = DrawCmd.BlendMode.Normal, mask = Nil, squashY = 1.0 });
-        let sizeOf = _ -> Some({ id = GpuHandle.wrapTextureId(0), width = 10.0, height = 20.0 });
-        let rect = { position = { x = 95.0, y = 95.0 }, size = { x = 10.0, y = 10.0 } };
-        match Annotate.hitsFromDrawables(sizeOf, rect, drawable :: Nil) {
-            case hit :: Nil => Assert.assertEq(expected = ("sprite", "unit", 90.0, 80.0),
-                (hit#kind, hit#name, hit#aabb#position#x, hit#aabb#position#y))
-            case _ => bug!("矩形に重なる描画命令は 1 件だけのはず")
-        }
-
-    /// タイルマップへの見え方の適用: 2 倍ズームで置き場所は中央焦点で写り、タイル倍率も 2 倍になる。
-    /// （デザイン 200×100・中央 (100,50)。位置 (50,25) → (50-100)*2+100 = 0, (25-50)*2+50 = 0）
-    @Test
-    def testApplyInspectTilesScalesPositionAndTiles(): Unit \ Assert =
-        let view = { zoom = 2.0, pan = Vec2.zero(), design = design() };
-        let tile = { textureName = "floor", tileSize = 16.0, position = { x = 50.0, y = 25.0 },
-                     tileScale = { x = 1.0, y = 1.0 }, color = { r = 1.0, g = 1.0, b = 1.0 },
-                     zIndex = 0, tileVaoId = GpuHandle.wrapTileVao(1), tileCount = 10 };
-        match Annotate.applyInspectTiles(view, tile :: Nil) {
-            case t :: Nil => Assert.assertEq(expected = (0.0, 0.0, 2.0, 2.0),
-                (t#position#x, t#position#y, t#tileScale#x, t#tileScale#y))
-            case _ => bug!("タイルマップ命令は 1 件のまま返るはず")
-        }
 
     // ========================================================================
     // 書き出す本文

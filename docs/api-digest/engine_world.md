@@ -96,8 +96,6 @@
   `pub def hits(sizeOf: String -> Option[GameEngine.TextureInfo] \ ef, rect: Rect2.Rect2, items: List[Render.PlacedItem]): List[Hit] \ ef`
 - 描画物 1 件を覆う矩形（デザイン座標）。回転は無視した外形の近似。
   `pub def itemAabb(sizeOf: String -> Option[GameEngine.TextureInfo] \ ef, placed: Render.PlacedItem): Rect2.Rect2 \ ef`
-- 描画命令（Drawable）の列から矩形に重なる物を列挙する。view を持たず生の描画チャンネルを
-  `pub def hitsFromDrawables(sizeOf: String -> Option[GameEngine.TextureInfo] \ ef, rect: Rect2.Rect2, ds: List[GameEngine.Drawable]): List[Hit] \ ef`
 - 注釈を書き出す瞬間の、ゲーム側の文脈（App.withAnnotationContext で繋ぐ）。
   `pub type alias Context[t, h] = { facts = List[(String, String)], layers = List[t], hudLayers = List[h] }`
 - 書き出しが引く形: 層の z の範囲の表 (名前, 底, 天井)（天井は含む）。描画物の z に、最初に
@@ -122,10 +120,6 @@
   `pub def overlayItems(dragStart: Vec2.Vec2, cursorDesign: Vec2.Vec2): List[Render.PlacedItem]`
 - 描く前の絵（PlacedItem）へ見え方（ズーム・パン）を適用する。式は toScreen と同じで、
   `pub def applyInspectItems(view: View, items: List[Render.PlacedItem]): List[Render.PlacedItem]`
-- 描画命令の列へ見え方（ズーム・パン）を適用する。位置は toScreen、大きさは zoom 倍。
-  `pub def applyInspect(view: View, ds: List[GameEngine.Drawable]): List[GameEngine.Drawable]`
-- タイルマップの描画命令へ見え方を適用する（位置は toScreen、タイル倍率は zoom 倍）。
-  `pub def applyInspectTiles(view: View, ts: List[GameEngine.TileMapRenderCmd]): List[GameEngine.TileMapRenderCmd]`
 - 等倍・ずらし無し（変換しても何も変わらない）か。
   `pub def isIdentity(view: View): Bool`
 
