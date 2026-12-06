@@ -104,11 +104,8 @@ pub mod App.Internal.RecFields {
     /// r の sound の欄を f で置き換えた Rec。
     pub def mapSound(f: SoundFields[w, ef] -> SoundFields[w, ef], r: App.Rec[w, ef]): App.Rec[w, ef] = { sound = SoundOf.SoundOf(f(soundOf(r))) | r }
 
-    /// App.Rec の tools の欄: 開発の道具が読む宣言（デバッグの生投影・注釈・1 行サマリ・リモートの描き出しと撮影とハンドラ・指紋）。
+    /// App.Rec の tools の欄: 開発の道具が読む宣言（注釈・1 行サマリ・リモートの描き出しと撮影とハンドラ・指紋）。
     pub type alias ToolsFields[w: Type, ef: Eff] = {
-        // view = None のゲームがデバッグ機能を使うための生投影（フォントアトラス名と、World →
-        // 描画チャンネル 3 本）。描画はせずチャンネルを返すだけの関数を繋ぐ。
-        debugView = Option[DebugViewFn[w, ef]],
         // 注釈の矩形（デザイン座標）と表示中の瞬間の World からテキストを組む。
         // 注釈チケットに world.json として同梱され、リモートデバッグの view=full にもなる。
         worldDump = Option[(Rect2.Rect2, w) -> String \ ef],
@@ -146,8 +143,8 @@ pub mod App.Internal.RecFields {
         backgroundSteps = List[(LoadProgress.DecodeBudget, Float64, w) -> App.Internal.BackgroundLoad.StepResult[w] \ {IO, Fs.FileRead}],
         // このコマに後回しの素材を解いてよい量を World から導く（withDecodeBudget）。全部の backgroundSteps が同じ値を受ける。
         decodeBudget = w -> LoadProgress.DecodeBudget,
-        // ブラウザ版で届いていない物を App が待つ間の替え口（withLoadWait・withLoadWaitStyle・withLoadingIndicator・withLoadGate・withLoadWaitCancelKeys）。
-        loadWaitView = Option[(Option[LoadProgress.LoadWait], w) -> w], loadWaitStyle = w -> App.LoadWaitStyle,
+        // ブラウザ版で届いていない物を App が待つ間の替え口（withLoadWait・withLoadingIndicator・withLoadGate・withLoadWaitCancelKeys）。
+        loadWaitView = Option[(Option[LoadProgress.LoadWait], w) -> w],
         loadingIndicator = App.LoadingIndicator, loadGate = Option[w -> List[String]], loadWaitCancelKeys = Option[Set[GameEngine.Key]]
     }
 
@@ -223,12 +220,6 @@ pub mod App.Internal.RecFields {
     pub enum FlowOf[w](Flow.Table[w])
 
     pub def flowOf(r: App.Rec[w, ef]): Flow.Table[w] = match scenesOf(r)#flow { case FlowOf.FlowOf(t) => t }
-
-    /// App.Rec の debugView の欄（withDebugView）。包む理由は ViewFn と同じ。
-    pub enum DebugViewFn[w: Type, ef: Eff]((String, w -> (List[GameEngine.Drawable], List[GameEngine.TileMapRenderCmd], List[GameEngine.PolygonRenderCmd]) \ ef))
-
-    pub def debugViewOf(r: App.Rec[w, ef]): Option[(String, w -> (List[GameEngine.Drawable], List[GameEngine.TileMapRenderCmd], List[GameEngine.PolygonRenderCmd]) \ ef)] =
-        Option.map(match DebugViewFn.DebugViewFn(v) -> v, toolsOf(r)#debugView)
 
     /// App.Rec の mixer の欄（withMixer）。包む理由は ViewFn と同じ。
     pub enum MixerFn[w: Type, ef: Eff](w -> AudioMixer.Mixer \ ef)

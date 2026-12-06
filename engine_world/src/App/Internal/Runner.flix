@@ -505,8 +505,7 @@ pub mod App.Internal.Runner {
             case App.Internal.LoadWait.Step.Hold           => showSlow(app, hooks, frame, frameStart, base, opened, { trace = Some(stillTrace(app, frame, loaded, Nil)) | still })
             case App.Internal.LoadWait.Step.Advance(input) =>
                 let ctx = { missing = watch#missing, policies = policiesOf(a), nowSec = watch#nowSec, frame = givenFrameOf(frame, input),
-                            loaded = loaded, stepState = st#stepState, real = held#real, stored = List.map(s -> s#replay, stores),
-                            styleOf = App.Internal.RecFields.loadingOf(App.rec(app))#loadWaitStyle };
+                            loaded = loaded, stepState = st#stepState, real = held#real, stored = List.map(s -> s#replay, stores) };
                 advanceSlow(app, hooks, frame, frameStart, base, opened, ctx, planned)
         }
 
