@@ -870,23 +870,17 @@ pub mod App.RemoteDebug {
             case None         => "(no statusLine wired; use view=scene or wire App.withStatusLine)"
         }
 
-    /// view=scene の本文。view（PlacedItem 投影）か debugView（生チャンネル投影）から、
-    /// 矩形に重なる描画物を列挙する。どちらも無いゲームは観測手段が無い旨を返す。
+    /// view=scene の本文。view（PlacedItem 投影）から矩形に重なる描画物を列挙する。view が無いゲームは観測手段が無い旨を返す。
     def sceneText(app: App.App[w, ef], rect: Rect2.Rect2, world: w): String \ (ef + Platform.Window + Platform.GpuResources) =
         let r = App.rec(app);
-        match (Option.map(App.Internal.RecFields.viewFnOf, App.Internal.RecFields.lookOf(r)#view), App.Internal.RecFields.debugViewOf(r)) {
-            case (Some(toItems), _) =>
+        match Option.map(App.Internal.RecFields.viewFnOf, App.Internal.RecFields.lookOf(r)#view) {
+            case Some(toItems) =>
                 let atlas = Platform.GpuResources.getFontAtlas("default");
                 // 画面座標の矩形と突き合わせるので、カメラ適用後（=画面に出ている）items を使う
                 let hitList = Annotate.hits(name -> Platform.GpuResources.getTextureInfo(name), rect,
                                             App.Internal.Paint.sceneItems(app, Platform.Window.getViewportRect()#size, Platform.Window.getDisplay(), atlas, WarnSink.quiet(), None, world, toItems));
                 sceneBlock(rect, hitList)
-            case (None, Some((_, toChannels))) =>
-                let (drawables, _, _) = toChannels(world);
-                let hitList = Annotate.hitsFromDrawables(name -> Platform.GpuResources.getTextureInfo(name),
-                                                         rect, drawables);
-                sceneBlock(rect, hitList)
-            case (None, None) => "[scene]\n(no view/debugView wired)"
+            case None => "[scene]\n(no view wired)"
         }
 
     // ── リモートデバッグ（HTTP）: /step・/flow の実行器（中身は Flow.play = 実機と同じ 1 フレーム）──

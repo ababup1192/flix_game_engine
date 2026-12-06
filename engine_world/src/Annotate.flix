@@ -700,12 +700,6 @@ pub mod Annotate {
     def scaleStyle(zoom: Float64, style: GameEngine.BoxStyle): GameEngine.BoxStyle =
         DrawCmd.scalePx(zoom, style)
 
-    /// 多角形の描画命令へ見え方を適用する（頂点は画面 px の絶対座標なので各頂点を写す）。
-    pub def applyInspectPoly(view: View, ps: List[GameEngine.PolygonRenderCmd]): List[GameEngine.PolygonRenderCmd] =
-        if (isIdentity(view)) ps
-        else ps |> List.map(p -> { vertices = List.map(v -> toScreen(view, v), p#vertices),
-                                   clip = Option.map(r -> inspectRect(view, r), p#clip) | p })
-
     /// タイルマップの描画命令へ見え方を適用する（位置は toScreen、タイル倍率は zoom 倍）。
     pub def applyInspectTiles(view: View, ts: List[GameEngine.TileMapRenderCmd]): List[GameEngine.TileMapRenderCmd] =
         if (isIdentity(view)) ts

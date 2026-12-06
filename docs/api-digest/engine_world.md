@@ -124,8 +124,6 @@
   `pub def applyInspectItems(view: View, items: List[Render.PlacedItem]): List[Render.PlacedItem]`
 - 描画命令の列へ見え方（ズーム・パン）を適用する。位置は toScreen、大きさは zoom 倍。
   `pub def applyInspect(view: View, ds: List[GameEngine.Drawable]): List[GameEngine.Drawable]`
-- 多角形の描画命令へ見え方を適用する（頂点は画面 px の絶対座標なので各頂点を写す）。
-  `pub def applyInspectPoly(view: View, ps: List[GameEngine.PolygonRenderCmd]): List[GameEngine.PolygonRenderCmd]`
 - タイルマップの描画命令へ見え方を適用する（位置は toScreen、タイル倍率は zoom 倍）。
   `pub def applyInspectTiles(view: View, ts: List[GameEngine.TileMapRenderCmd]): List[GameEngine.TileMapRenderCmd]`
 - 等倍・ずらし無し（変換しても何も変わらない）か。
@@ -242,8 +240,6 @@
   `pub def debugFromEnv(): Bool \ IO`
 - debugFromEnv の中身。env は入口の頭で読んだ環境変数の表。
   `pub def debugOf(env: Map[String, String]): Bool`
-- 自前描画（view = None）のゲームがデバッグ機能（F8）を使えるようにする生投影を繋ぐ。
-  `pub def withDebugView(font: {font = String}, f: w -> (List[GameEngine.Drawable], List[GameEngine.TileMapRenderCmd], List[GameEngine.PolygonRenderCmd]) \ ef, app: App[w, ef]): App[w, ef]`
 - 注釈（F8 の矩形）を書き出すとき「囲った瞬間の World」をテキストにしてチケットへ
   `pub def withWorldDump(f: (Rect2.Rect2, w) -> String \ ef, app: App[w, ef]): App[w, ef]`
 - 注釈（F8 の矩形）を書き出すとき、README の冒頭と annotation.json の "context" に載せる
@@ -274,14 +270,10 @@
   `pub def withMissingAssets(spec: App.Internal.BackgroundLoad.MissingSpec[w], app: App[w, ef]): App[w, ef]`
 - withBackgroundLoad・withMissingAssets の step を、このコマの予算で宣言の順に 1 回ずつ当てる（1 コマの予算は 1 つ）。
   `pub def stepBackgroundLoad(app: App[w, ef], world: w): w \ {IO, Fs.FileRead}`
-- 押した時の待ちの間、押す前の場面へ戻した World の扱い。KeepRunning = 入力なしで進め続ける（タイトルの演出と BGM が動く）・
-  `pub enum LoadWaitStyle with Eq, ToString { case KeepRunning, Freeze }`
 - 待つ間の表示。Default = 押した点からの波紋と 0.5 秒を超えたら右下の輪・Hidden = どちらも出さない・Custom = 待ちの間は毎コマゲームが描く（z は ZBand.loadingBase から上・字はゲームのフォントで・後回しの絵とフォントを使うと待ちが明けない）。
   `pub enum LoadingIndicator { case Default, Hidden, Custom((ViewCtx, LoadProgress.LoadWait) -> List[Render.PlacedItem]) }`
 - App が待っている間の様子を毎コマ World へ写す（待ちが明けたコマに 1 回 None）。選んだ行を光らせる・自前の表示を出す時だけ繋ぐ。
   `pub def withLoadWait(f: (Option[LoadProgress.LoadWait], w) -> w, app: App[w, ef]): App[w, ef]`
-- 押した時の待ちの間、戻した World を進め続けるか止めるか（既定は KeepRunning）。戻した World から場面ごとに選べる。
-  `pub def withLoadWaitStyle(f: w -> LoadWaitStyle, app: App[w, ef]): App[w, ef]`
 - 読み込み中の表示を替える（既定は Default）。
   `pub def withLoadingIndicator(indicator: LoadingIndicator, app: App[w, ef]): App[w, ef]`
 - 次の場面で使う後回しの名前を World が言う。進めた World が届いていない名前を返したら、その World を出さずに待つ

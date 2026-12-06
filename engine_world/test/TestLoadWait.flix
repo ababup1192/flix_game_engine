@@ -14,13 +14,11 @@ mod TestLoadWait {
 
     def press(): App.Frame = pressOf(Key.Enter)
 
-    def keepRunning(): Int32 -> App.LoadWaitStyle = _ -> App.LoadWaitStyle.KeepRunning
-
     /// 照らす時の物（扱いの表は policies・押す前の World は loaded・store の記録は stored）。
     def ctxOf(missing: Set[String], policies: Map[String, LoadProgress.MissingPolicy], nowSec: Float64, frame: App.Frame,
               loaded: Int32, stored: List[Int32 -> Int32]): LoadWait.Context[Int32] =
         { missing = missing, policies = policies, nowSec = nowSec, frame = frame, loaded = loaded,
-          stepState = App.freshStepState(), real = App.freshStepState()#real, stored = stored, styleOf = keepRunning() }
+          stepState = App.freshStepState(), real = App.freshStepState()#real, stored = stored }
 
     def ctx(missing: Set[String], nowSec: Float64, frame: App.Frame, loaded: Int32): LoadWait.Context[Int32] =
         ctxOf(missing, Map.empty(), nowSec, frame, loaded, Nil)
@@ -257,19 +255,11 @@ mod TestLoadWait {
     // 待つ間・届いた時・諦め・取り消し
     // ========================================================================
 
-    /// 押した時の待ちの間は、既定（KeepRunning）で入力なしで進める
+    /// 押した時の待ちの間は、入力なしで進める
     @Test
     def testKeepRunningAdvancesWithoutInput(): Unit \ Assert =
         let (step, _) = LoadWait.plan(settings(), live(), watch(Set#{"bg"}, 0.5), 5, App.freshStepState(), pressedWait(Set#{"bg"}));
         Assert.assertEq(expected = "idle", stepText(step))
-
-    /// 戻した World が Freeze を選んでいれば、進めずに描き直す
-    @Test
-    def testFreezeHolds(): Unit \ Assert =
-        let frozen = { styleOf = _ -> App.LoadWaitStyle.Freeze | ctx(Set#{"bg"}, 0.0, press(), 5) };
-        let (_, waiting) = LoadWait.decide(candidate(Set#{"bg"}, true), frozen, LoadWait.initial());
-        let (step, _) = LoadWait.plan(settings(), live(), watch(Set#{"bg"}, 0.5), 5, App.freshStepState(), waiting);
-        Assert.assertEq(expected = "hold", stepText(step))
 
     /// 控えの外の待ちは、届くまで描き直す
     @Test

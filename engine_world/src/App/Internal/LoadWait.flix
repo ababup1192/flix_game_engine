@@ -153,10 +153,10 @@ pub mod App.Internal.LoadWait {
 
     /// 照らす時に要る物。missing = まだ届いていない名前・policies = 届いていない名前の扱い（無い名前は種類の既定）・nowSec = 今の時刻・
     /// frame = 候補へ渡した入力・loaded = 進める前の World・stepState = 進める前の StepState・real = このコマで進めた実時間の時計・
-    /// stored = このコマの store の記録・styleOf = 戻した World を進め続けるか。
+    /// stored = このコマの store の記録。
     pub type alias Context[w] = { missing = Set[String], policies = Map[String, LoadProgress.MissingPolicy], nowSec = Float64,
                                   frame = App.Frame, loaded = w, stepState = App.StepState, real = Clock.Clock[Clock.Real],
-                                  stored = List[w -> w], styleOf = w -> App.LoadWaitStyle }
+                                  stored = List[w -> w] }
 
     /// 照らした答え（どの World を出し、どの一発の音を鳴らすか）。Candidate = 候補を出す・Loaded = 候補を捨てて進める前の World を描き直す・
     /// Restored = 候補を捨てて押した所の控えへ戻す（戻した World と、実時間だけ進めた StepState）。
@@ -223,7 +223,7 @@ pub mod App.Internal.LoadWait {
                 let chime = if (isIdleMode(state#mode)) candidate#sounds |> List.filter(name -> not Set.memberOf(name, ctx#missing)) else Nil;
                 let names = Set.union(hits, joinedOf(ctx, hits, state#gaveUp));
                 let wt = { code = candidate#failed, names = names, total = Set.size(names), startedSec = ctx#nowSec, pressed = true,
-                           frozen = ctx#styleOf(restored) == App.LoadWaitStyle.Freeze,
+                           frozen = false,
                            chimed = addCounts(Map.unionWith((x, y) -> x + y, state#owed, s#played), chime), ripple = isIdleMode(state#mode) };
                 (Show.Restored(restored, { real = ctx#real, pending = App.Internal.Frame.noPending() | s#stepState }, chime),
                  { mode = Mode.Waiting(wt), snapshot = Some({ world = restored, stored = Nil, played = Map.empty() | s }), owed = Map.empty() | state })

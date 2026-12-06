@@ -180,10 +180,10 @@ pub mod App {
               parallaxLayers = Nil, hudView = None, letterboxView = None, staticLayers = None,
               preload3d = None, autoPreload3d = AutoPreload3d.Cover, tileLayers = None, spriteAtlases = _ -> Nil, generatedTextures = _ -> Nil, pixelSnap = _ -> 0.0 }),
           sound = App.Internal.RecFields.SoundOf.SoundOf({ audio = _worlds -> checked_ecast(Nil), sustained = _world -> checked_ecast(Nil), mixer = None }),
-          tools = App.Internal.RecFields.ToolsOf.ToolsOf({ debugView = None, worldDump = None, annotationContext = None, statusLine = None,
+          tools = App.Internal.RecFields.ToolsOf.ToolsOf({ worldDump = None, annotationContext = None, statusLine = None,
               remoteRender = None, shot = None, remoteHandlers = Nil, fingerprint = None }),
           loading = App.Internal.RecFields.LoadingOf.LoadingOf({ backgroundSteps = Nil, decodeBudget = _ -> LoadProgress.DecodeBudget.Idle(4.0),
-              loadWaitView = None, loadWaitStyle = _ -> LoadWaitStyle.KeepRunning, loadingIndicator = LoadingIndicator.Default,
+              loadWaitView = None, loadingIndicator = LoadingIndicator.Default,
               loadGate = None, loadWaitCancelKeys = None }),
           window = App.Internal.RecFields.WindowDeclOf.WindowDeclOf({ cursor = None, fullscreen = None, mouseCapture = None }),
           scenes = App.Internal.RecFields.ScenesOf.ScenesOf({ outputs = Nil, starts = Nil, shots = Nil,
@@ -472,17 +472,9 @@ pub mod App {
     pub def debugOf(env: Map[String, String]): Bool =
         Map.getWithDefault("DEBUG", "", env) != ""
 
-    /// デバッグ機能が使える構成か（debug 有効 かつ 凍結画面を描く手段 = view か debugView がある）。
+    /// デバッグ機能が使える構成か（debug 有効 かつ 凍結画面を描く手段 = view がある）。
     def canDebug(r: Rec[w, ef]): Bool =
-        r#debug and (Option.nonEmpty(App.Internal.RecFields.lookOf(r)#view) or Option.nonEmpty(App.Internal.RecFields.toolsOf(r)#debugView))
-
-    /// 自前描画（view = None）のゲームがデバッグ機能（F8）を使えるようにする生投影を繋ぐ。
-    /// f は World を描画チャンネル（drawable / tileMap / polygon）へ投影する（描画はしない）。
-    /// font は一時停止中のメッセージ表示に使うフォントアトラス名（そのゲームが持つ物を指定）。
-    pub def withDebugView(font: {font = String},
-                          f: w -> (List[GameEngine.Drawable], List[GameEngine.TileMapRenderCmd], List[GameEngine.PolygonRenderCmd]) \ ef,
-                          app: App[w, ef]): App[w, ef] =
-        App.App(App.Internal.RecFields.mapTools(g -> { debugView = Some(App.Internal.RecFields.DebugViewFn.DebugViewFn((font#font, f))) | g }, rec(app)))
+        r#debug and Option.nonEmpty(App.Internal.RecFields.lookOf(r)#view)
 
     /// 注釈（F8 の矩形）を書き出すとき「囲った瞬間の World」をテキストにしてチケットへ
     /// world.json として同梱する関数を繋ぐ。絵の情報（annotation.json）とシムの中身を
@@ -615,18 +607,11 @@ pub mod App {
 
     // ── ブラウザ版で、届いていない後回しの素材と後から取るコードを App が待つ（デスクトップ・テスト・描き出しでは待たない）──
 
-    /// 押した時の待ちの間、押す前の場面へ戻した World の扱い。KeepRunning = 入力なしで進め続ける（タイトルの演出と BGM が動く）・
-    /// Freeze = 進めずに描き直す（勝手に動かしたくない場面）。
-    pub enum LoadWaitStyle with Eq, ToString { case KeepRunning, Freeze }
-
     /// 待つ間の表示。Default = 押した点からの波紋と 0.5 秒を超えたら右下の輪・Hidden = どちらも出さない・Custom = 待ちの間は毎コマゲームが描く（z は ZBand.loadingBase から上・字はゲームのフォントで・後回しの絵とフォントを使うと待ちが明けない）。
     pub enum LoadingIndicator { case Default, Hidden, Custom((ViewCtx, LoadProgress.LoadWait) -> List[Render.PlacedItem]) }
 
     /// App が待っている間の様子を毎コマ World へ写す（待ちが明けたコマに 1 回 None）。選んだ行を光らせる・自前の表示を出す時だけ繋ぐ。
     pub def withLoadWait(f: (Option[LoadProgress.LoadWait], w) -> w, app: App[w, ef]): App[w, ef] = App.App(App.Internal.RecFields.mapLoading(g -> { loadWaitView = Some(f) | g }, rec(app)))
-
-    /// 押した時の待ちの間、戻した World を進め続けるか止めるか（既定は KeepRunning）。戻した World から場面ごとに選べる。
-    pub def withLoadWaitStyle(f: w -> LoadWaitStyle, app: App[w, ef]): App[w, ef] = App.App(App.Internal.RecFields.mapLoading(g -> { loadWaitStyle = f | g }, rec(app)))
 
     /// 読み込み中の表示を替える（既定は Default）。
     pub def withLoadingIndicator(indicator: LoadingIndicator, app: App[w, ef]): App[w, ef] = App.App(App.Internal.RecFields.mapLoading(g -> { loadingIndicator = indicator | g }, rec(app)))

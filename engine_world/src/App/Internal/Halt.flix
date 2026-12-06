@@ -2,19 +2,11 @@
 // ゲームからは呼ばない（App の中身。ゲームの src・test で App.Internal. を書くと lint が止める）。
 pub mod App.Internal.Halt {
 
-    /// 一時停止中に扱う 1 フレームぶんの描画チャンネル（エンジンへそのまま渡せる形）。
-    type alias DebugChannels = {
-        drawables = List[GameEngine.Drawable],
-        tileMaps = List[GameEngine.TileMapRenderCmd],
-        polygons = List[GameEngine.PolygonRenderCmd]
-    }
-
     /// 一時停止中の 1 フレーム。← → の時間スクラブで表示する瞬間を選び、マウスを読んで
     /// ズーム・パン・ドラッグを進め、矩形が確定したら「表示中の瞬間」の注釈一式を書き出し、
     /// その World の絵に見え方とドラッグ中の矩形を重ねて描く。
     /// World には一切触れない（凍結中の絵は選んだ World から毎フレーム投影し直す）。
     /// view のゲームは走っている間と同じ renderFrame で描く（見え方だけが pausedLook）。
-    /// debugView（生チャンネル投影）のゲームは描画命令へ見え方を掛ける（renderPaused）。
     /// 塗ったコマを画面へ出す（presentFrame）のは呼ぶ側。saveAnnotation は注釈を書き出す開発の道具（書いたフォルダ。持たなければ None）。
     pub def pausedStep(gameApp: App[w, ef], saveAnnotation: GameEngine.AnnotationRequest -> Option[String] \ efTools, warnOnce: WarnSink.WarnSink, design: Vec2.Vec2, display: Display.Display, world: w, history: List[w], frame: App.Frame,
                        cameraEntry: Bool, anno: Annotate.State, painted: App.Internal.Paint.Painted):
@@ -100,22 +92,7 @@ pub mod App.Internal.Halt {
                 };
                 let shown = toastAfter(emitted, saved, next);
                 (shown, saved, paint(pausedLook(design, input#cursor, historyLen, shown), afterShot))
-            case None => match App.Internal.RecFields.debugViewOf(r) {
-                case Some((fontName, toChannels)) =>
-                    let atlas = Platform.GpuResources.getFontAtlas(fontName);
-                    let (drawables, tileMaps, polygons) = toChannels(displayed);
-                    let hitList = match emitted {
-                        case Some(rect) =>
-                            Annotate.hitsFromDrawables(name -> Platform.GpuResources.getTextureInfo(name), rect, drawables)
-                        case None => Nil
-                    };
-                    let (shown, saved) = finishPaused(saveAnnotation, { design = design, cursor = input#cursor, atlas = atlas,
-                                                         historyLen = historyLen, shownFrame = shownFrame },
-                                                       next, emitted, dump,
-                                                       { drawables = drawables, tileMaps = tileMaps, polygons = polygons }, hitList);
-                    (shown, saved, painted)
-                case None => (next, None, painted)
-            }
+            case None => (next, None, painted)
         }
 
     /// 止めた画面のマウス 1 手。自由カメラ中は左・中・右ボタンのドラッグとホイールがカメラを動かす
@@ -183,24 +160,6 @@ pub mod App.Internal.Halt {
           fixed = List.append(toast, List.append(scrub, Annotate.heavyBandItems(design, anno#scrub, historyLen, anno#heavy))), fixedAlpha = 0.0, physicsAlpha = 0.0,
           camera3d = App.Internal.FreeCamera3d.poseOf(anno#freeCamera) }
 
-    /// debugView のゲームの一時停止フレームの締め: 矩形が確定していれば注釈を書き出してトーストを出し、凍結画面を描く。
-    /// 返すのは次の停止の状態と、書き出したチケットのフォルダ（遊んだ記録の写しを入れる所）。
-    def finishPaused(saveAnnotation: GameEngine.AnnotationRequest -> Option[String] \ efTools, ctx: { design = Vec2.Vec2, cursor = Vec2.Vec2, atlas = FontAtlas,
-                            historyLen = Int32, shownFrame = Int64 },
-                     anno: Annotate.State, emitted: Option[Rect2.Rect2],
-                     dump: { text = String, context = Annotate.Table },
-                     channels: DebugChannels, hitList: List[Annotate.Hit]): (Annotate.State, Option[String]) \ (Platform.Draw2d + efTools) =
-        // saveAnnotation は直前に塗ったコマを撮るので、等倍・重ね物無しのコマを先に塗る。
-        let saved = match emitted {
-            case Some(rect) =>
-                Platform.Draw2d.renderCommands(channels#drawables, channels#tileMaps, channels#polygons, Nil);
-                saveAnnotation(buildAnnotationRequest(ctx#design, rect, ctx#shownFrame, dump, hitList))
-            case None => None
-        };
-        let shown = toastAfter(emitted, saved, anno);
-        renderPaused(ctx, shown, channels);
-        (shown, saved)
-
     /// 確定した矩形の注釈一式（JSON・README の要約）を、開発の道具の saveAnnotation へ渡す依頼に組む。
     /// ファイルへの書き出しとスクリーンショット撮影・シャッター音は道具（デスクトップは Platform.Annotation の handler）が引き受ける。
     def buildAnnotationRequest(design: Vec2.Vec2, rect: Rect2.Rect2, frameNo: Int64,
@@ -213,36 +172,4 @@ pub mod App.Internal.Halt {
             json = Annotate.annotationJsonWith(dump#context, { frame = frameNo, design = design, rect = rect }, hitList),
             readmeBody = if (dumpText == "") body else body + "\n- シム状態のダンプ: world.json",
             worldDump = dumpText }
-
-    /// debugView のゲームの凍結中の絵を描く: ドラッグ中の矩形を重ね、ズーム・パンを適用して描画命令にする。
-    /// 保存完了メッセージとスクラブ位置は見え方の適用後に重ねるので、ズーム中も画面に固定される。
-    /// 等倍・ずらし無し・表示物無しのときは通常描画と同じ命令列になる。
-    def renderPaused(ctx: { design = Vec2.Vec2, cursor = Vec2.Vec2, atlas = FontAtlas,
-                            historyLen = Int32, shownFrame = Int64 },
-                     anno: Annotate.State, channels: DebugChannels): Unit \ Platform.Draw2d =
-        let view = Annotate.viewOf(ctx#design, anno);
-        let overlay = match anno#dragStart {
-            case Some(start) => Annotate.overlayItems(start, Annotate.toDesign(view, ctx#cursor))
-            case None        => Nil
-        };
-        let (overlaySprites, overlayPolygons) = Render.draw(overlay);
-        // デバッグの小物はゲームのフォントを使わない。ゲームのフォントは「出た字から順に用意する」
-        // ので、まだ用意されていない字は出せず、しかもこの停止中の経路は追加で作ることを頼まない。
-        // 組み込みフォント（常に全部そろっているドット絵の字）を決め打ちで使う。
-        let debugAtlas = lazy BootFont.atlas();
-        let toastPlaced = match anno#toast {
-            case Some(t) => Annotate.toastItems(force debugAtlas, (force debugAtlas)#fontSize, t#message)
-            case None    => Nil
-        };
-        let scrubPlaced = if (anno#scrub > 0 and anno#scrubShow > 0)
-                              Annotate.scrubIndicatorItems(force debugAtlas, (force debugAtlas)#fontSize, ctx#design,
-                                                           anno#scrub, ctx#historyLen)
-                          else Nil;
-        let (fixedSprites, fixedPolygons) = Render.draw(List.append(toastPlaced, scrubPlaced));
-        // debugView のゲームは静的レイヤー（withStaticLayers）を持たないので、retained の静的依頼は無し（Nil）。
-        Platform.Draw2d.renderCommands(
-            List.append(Annotate.applyInspect(view, List.append(channels#drawables, overlaySprites)), fixedSprites),
-            Annotate.applyInspectTiles(view, channels#tileMaps),
-            List.append(Annotate.applyInspectPoly(view, List.append(channels#polygons, overlayPolygons)), fixedPolygons),
-            Nil)
 }
