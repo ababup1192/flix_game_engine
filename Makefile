@@ -893,6 +893,7 @@ refactor-smoke: ### | engine の新しい型を使う小さな場面で check（
 #   z-table        z を数で決める所がパッケージに 1 か所か（散ると同じ数を取り合う。docs/z-bands.md）
 #   forbid         古い書き方を 1 行の正規表現で止め、代わりの物を出す（bin/lint-rules/forbid.json）
 #   max-lines      engine の src の .flix の行数の上限（超えた物は max-lines.json の exempt）
+#   enum-catch-all enum の match の「その他」の腕が src で増えていないか（数の門。bin/lint-rules/enum-catch-all.json）
 #   value-discard  値を let _ = で捨てていないか（純粋な式だと Flix が呼び出しごと消す。docs/error-handling.md の決まり 3）
 #   quadratic      fold の中で蓄積を作り直す二乗の形（docs/performance.md「二乗を書かない」）
 #   view-perf      毎コマ通る View の中で staticGroup・Mesh3d.from*・材質を作っていないか（refactor の索引を読む。docs/performance.md の 12 節）
@@ -919,6 +920,7 @@ LINT_CMD_f32           := f32
 LINT_CMD_z-table       := z-table --all
 LINT_CMD_forbid        := forbid --all
 LINT_CMD_max-lines     := max-lines --all
+LINT_CMD_enum-catch-all := enum-catch-all
 LINT_CMD_value-discard := value-discard --all
 LINT_CMD_quadratic     := quadratic --all
 LINT_CMD_view-perf      := view-perf --all

@@ -388,24 +388,11 @@ pub mod Render {
 
     /// 角を丸める（Box に効く）。
     pub def rounded(radius: Float64, item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Box(b) =>
-                Item.Box({ style = Some(DrawCmd.withCornerRadius(radius, styleOf(b#style))) | b })
-            case Item.MultiMesh2d(_) => leaf
-            case other => other
-        }, item)
+        Render.Internal.Modifiers.rounded(radius, item)
 
     /// 透明度（alpha）を指定した値にする（Sprite / Box / Poly / Text に効く。Text は字の画素の濃さ）。
     pub def fade(alpha: Float64, item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Sprite(s) => Item.Sprite({ alpha = alpha | s })
-            case Item.Box(b)    => Item.Box({ alpha = alpha | b })
-            case Item.Poly(p)   => Item.Poly({ alpha = alpha | p })
-            case Item.Text(t)   => Item.Text({ alpha = alpha | t })
-            case Item.Shader(s) => Item.Shader({ alpha = alpha | s })
-            case Item.MultiMesh2d(g) => Item.MultiMesh2d({ alpha = alpha | g })
-            case other                => other
-        }, item)
+        Render.Internal.Modifiers.fade(alpha, item)
 
     /// 置き場所はそのままに、中身（Item）だけ入れ替える。`fade` や `rounded` のような
     /// 「Item を受けて Item を返す」修飾を、置き場所つきの物へ掛ける口。
@@ -415,7 +402,7 @@ pub mod Render {
 
     /// 組み上がった列を丸ごと薄くする（`fade` の列版）。覆い・淡い層・消えていく残像に使う。
     pub def fadeAll(alpha: Float64, items: List[PlacedItem]): List[PlacedItem] =
-        items |> List.map(placed -> overItem(fade(alpha), placed))
+        Render.Internal.Modifiers.fadeAll(alpha, items)
 
     /// ピクセルの重ね方を変える（Sprite / Box / Poly に効く。Text は文字の可読性が第一で対象外）。
     /// Add = 明るく足す（グロー・炎・魔法）、Multiply = 暗く沈める（影・暗くするオーバーレイ）。
@@ -423,14 +410,7 @@ pub mod Render {
     /// オーバーレイより小さい z に置くこと。同じ zIndex 同士では draw の並べ順が奥/手前を決める
     /// （安定ソートは同順位を入力順のまま保つため、先に並べた物ほど奥＝ blend が効く側になる）。
     pub def blended(mode: DrawCmd.BlendMode, item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Sprite(s) => Item.Sprite({ blend = mode | s })
-            case Item.Box(b)    => Item.Box({ blend = mode | b })
-            case Item.Poly(p)   => Item.Poly({ blend = mode | p })
-            case Item.Shader(s) => Item.Shader({ blend = mode | s })
-            case Item.MultiMesh2d(g) => Item.MultiMesh2d({ blend = mode | g })
-            case other          => other
-        }, item)
+        Render.Internal.Modifiers.blended(mode, item)
 
     /// 描画物 1 つの重なり順（Clipped は中身の z）。
     pub def zOf(item: Item): Int32 =
@@ -492,35 +472,13 @@ pub mod Render {
     ///
     /// 群れ（multiMesh2d）は Poly の頂点と同じく、群れの中の位置（回転・大きさを掛けた後）が升目に載るよう位置の列を書き直す。
     pub def snapped(step: Float64, item: Item): Item =
-        if (not Float64.isFinite(step) or step <= 0.0) item
-        else onLeaf(leaf -> match leaf {
-            case Item.Poly(p) => Item.Poly({ vertices = List.map(snapVec(step), p#vertices) | p })
-            case Item.MultiMesh2d(g) => Item.MultiMesh2d(Render.Internal.MultiMeshItem.snapped(step, Vec2.zero(), Vec2.zero(), g))
-            case other        => other
-        }, item)
+        Render.Internal.Modifiers.snapped(step, item)
 
     /// snapped の列版（置き場所も升目に載せる）。
     /// 群れは 1 匹ずつの位置（置き場所 + 群れの中の位置）が升目に載るよう、置き場所を丸めて位置の列を書き直す
     /// （丸めがカメラの前に来る。回転・大きさが掛かった後に丸めると 1e-9 px 前後ずれうるので、置いた直後に掛ける）。
     pub def snappedAll(step: Float64, items: List[PlacedItem]): List[PlacedItem] =
-        if (not Float64.isFinite(step) or step <= 0.0) items
-        else items |> List.map(p -> snapPlaced(step, p))
-
-    def snapPlaced(step: Float64, p: PlacedItem): PlacedItem =
-        let (at, item) = snapItemAt(step, p#at, p#item);
-        { at = at, item = item }
-
-    /// 置き場所 at の item を升目へ載せた (置き場所, item)。Clipped は芯へ届けて clip 矩形は丸めない。
-    def snapItemAt(step: Float64, at: Vec2.Vec2, item: Item): (Vec2.Vec2, Item) =
-        match item {
-            case Item.Clipped(c)     =>
-                let (movedAt, inner) = snapItemAt(step, at, c#inner);
-                (movedAt, Item.Clipped({ inner = inner | c }))
-            case Item.MultiMesh2d(g) =>
-                let newAt = snapVec(step, at);
-                (newAt, Item.MultiMesh2d(Render.Internal.MultiMeshItem.snapped(step, at, newAt, g)))
-            case other               => (snapVec(step, at), snapped(step, other))
-        }
+        Render.Internal.Modifiers.snappedAll(step, items)
 
     def snapVec(step: Float64, v: Vec2.Vec2): Vec2.Vec2 =
         { x = Float64.round(v#x / step) * step, y = Float64.round(v#y / step) * step }
@@ -542,16 +500,11 @@ pub mod Render {
     /// 掛け算ではなく差し替えなので、すでに色が乗っている絵に重ねても足し合わさらない。
     /// 箱や絵の無い多角形は素通し（色を持つ場所が別なので、ここでは触らない）。
     pub def tinted(color: Color, item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Sprite(sp) => Item.Sprite({ tint = color | sp })
-            case Item.Poly(p) if not Option.isEmpty(p#texture) => Item.Poly({ color = color | p })
-            case Item.MultiMesh2d(g) => Item.MultiMesh2d({ tint = Some(color) | g })
-            case other           => other
-        }, item)
+        Render.Internal.Modifiers.tinted(color, item)
 
     /// tinted の列版。
     pub def tintedAll(color: Color, items: List[PlacedItem]): List[PlacedItem] =
-        items |> List.map(p -> { item = tinted(color, p#item) | p })
+        Render.Internal.Modifiers.tintedAll(color, items)
 
     /// 絵を多角形で型抜きする（Sprite にだけ効く。空 = 抜かない）。ガラス片・ちぎれた紙のような
     /// 「矩形でない切り出し」を、黒い覆いの偽装なしで一級にする口。
@@ -561,11 +514,7 @@ pub mod Render {
     /// 縁は AA なしの硬い縁（GL: ステンシル / SoftRaster: Java2D clip — docs/backend-parity.md）。
     /// GL では型抜き 1 体ごとに run の一括 draw から単発 draw に落ちる — 何百枚も撒く層には使わない。
     pub def masked(polys: List[List[Vec2.Vec2]], item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Sprite(s) => Item.Sprite({ maskPolys = polys | s })
-            case Item.MultiMesh2d(_) => leaf
-            case other          => other
-        }, item)
+        Render.Internal.Modifiers.masked(polys, item)
 
     /// 絵を回した後で、中心を軸に画面の縦方向へ k 倍につぶす（Sprite にだけ効く。1.0 = つぶさない）。
     /// rotation と組むと四角が平行四辺形になる — sprite-stacking（輪切りを回して重ねる）で
@@ -574,45 +523,17 @@ pub mod Render {
     /// 位置も縦に縮めたいなら、置き場所を呼び手で縮めてから掛ける（外に turned を重ねても平行四辺形は回らない）。
     /// WhyNot: scaled で縦を縮めて代わりにしない — scale は回す前に掛かるので、回した絵は長方形のまま。
     pub def squashedY(k: Float64, item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Sprite(s) => Item.Sprite({ squashY = k | s })
-            case Item.MultiMesh2d(_) => leaf
-            case other          => other
-        }, item)
+        Render.Internal.Modifiers.squashedY(k, item)
 
     /// 飾りの無い箱（角丸・枠線・縞・市松・回転がどれも無い単色）を、同じ形の多角形へ直す。
     /// 静的レイヤー（1 度だけ GPU に生成する層）は多角形だけを生成の対象にするので、箱で組んだ絵を
     /// そこへ載せたいときの入口。飾りのある箱・箱以外はそのまま返す（生成されずに動的側へ残る）。
     pub def boxAsPoly(item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Box(b) =>
-                if (Float64.abs(b#rotation) > 0.000001 or not plainStyle(b#style)) leaf
-                else Item.Poly({ vertices = { x = 0.0, y = 0.0 } :: { x = b#size#x, y = 0.0 }
-                                     :: { x = b#size#x, y = b#size#y } :: { x = 0.0, y = b#size#y } :: Nil,
-                                 color = b#color, alpha = b#alpha, zIndex = b#zIndex,
-                                 blend = b#blend, grad = None, triangles = None, texture = None })
-            case Item.MultiMesh2d(_) => leaf
-            case other => other
-        }, item)
+        Render.Internal.Modifiers.boxAsPoly(item)
 
     /// boxAsPoly の列版。
     pub def boxesAsPolys(items: List[PlacedItem]): List[PlacedItem] =
-        items |> List.map(p -> { item = boxAsPoly(p#item) | p })
-
-    /// その箱が「ただの単色の矩形」か（角丸・枠線・縞・市松がどれも無い）。
-    def plainStyle(style: Option[GameEngine.BoxStyle]): Bool =
-        match style {
-            case None    => true
-            case Some(s) =>
-                let DrawCmd.BoxStyle.BoxStyle(rad, bw, _br, _bg, _bb, ba,
-                                              _sr, _sg, _sb, sa, _sw, _sp, _sd,
-                                              _kr, _kg, _kb, ka, _kc) = s;
-                Float64.abs(rad) < 0.000001
-                    and Float64.abs(bw) < 0.000001
-                    and ba == 0.0
-                    and sa == 0.0
-                    and ka == 0.0
-        }
+        Render.Internal.Modifiers.boxesAsPolys(items)
 
     /// 頂点列を左右に鏡映する（縦軸で x を反転・2 回で元に戻る）。polygon や Bezier の
     /// 輪郭・背骨に渡す前に使う。鏡映は頂点の上でだけ提供する（Text のような
@@ -647,14 +568,7 @@ pub mod Render {
     /// Poly が頂点の原点（＝置き場所）。Shader の面は傾かない — uv の向きが面と一緒に回ると
     /// 模様の意味が変わってしまうので、模様を回したいときは spec 側の Rotate を使う。
     pub def turned(t: Float64, item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Sprite(s) => Item.Sprite({ rotation = s#rotation + t | s })
-            case Item.Box(b)    => Item.Box({ rotation = b#rotation + t | b })
-            case Item.Text(x)   => Item.Text({ rotation = x#rotation + t | x })
-            case Item.Poly(p)   => Item.Poly({ vertices = rotated(t, p#vertices) | p })
-            case Item.MultiMesh2d(g) => Item.MultiMesh2d({ rotation = g#rotation + t | g })
-            case other          => other
-        }, item)
+        Render.Internal.Modifiers.turned(t, item)
 
     /// 置き場所つきの列を、pivot（画面座標）のまわりに丸ごと t 傾ける。カード 1 枚のように
     /// 複数部品で 1 つの物を作っているとき、これを通せば全体が 1 枚の板のように傾く
@@ -662,11 +576,7 @@ pub mod Render {
     /// 注意: clip 矩形（clipped）の枠は傾かない — 中身だけが回る。centered=false のスプライトは
     /// 中心位置がここでは分からないため左上を軸に回る（既定の centered=true ならズレない）。
     pub def turnedAll(t: Float64, pivot: Vec2.Vec2, items: List[PlacedItem]): List[PlacedItem] =
-        items |> List.map(placed -> {
-            let anchor = anchorOf(placed);
-            let shift = Vec2.sub(rotAbout(t, pivot, anchor), anchor);
-            { at = Vec2.add(placed#at, shift), item = turned(t, placed#item) }
-        })
+        Render.Internal.Modifiers.turnedAll(t, pivot, items)
 
     /// 置き場所つきの列を、pivot（画面座標）のまわりに t（1 周 = 1.0）回す純関数。
     /// at を pivot まわりに公転させ、中身は自分の軸で t 自転する: Sprite / Box / Text は
@@ -677,64 +587,26 @@ pub mod Render {
     /// turnedAll と違い anchor（Box の中心）を見ない素朴な at 公転 — Box を「1 枚の板」として
     /// 回したいときは turnedAll、破片に細物（ハイライトの Poly など）を追随させるのはこちら。
     pub def rotatedAroundAll(t: Float64, pivot: Vec2.Vec2, items: List[PlacedItem]): List[PlacedItem] =
-        items |> List.map(placed -> match leafOf(placed#item) {
-            case Item.Shader(_)  => placed
-            case Item.Scene3d(_) => placed
-            case Item.MultiMesh2d(_) => { at = rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
-            case _               => { at = rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
-        })
-
-    /// その item が「自分の軸で回るときの中心」（画面座標）。turnedAll はこの点を pivot の
-    /// まわりに動かすことで、部品の自転と公転を噛み合わせる。
-    def anchorOf(placed: PlacedItem): Vec2.Vec2 =
-        match leafOf(placed#item) {
-            case Item.Box(b) => Vec2.add(placed#at, Vec2.div(b#size, 2.0))
-            case Item.MultiMesh2d(_) => placed#at
-            case _           => placed#at
-        }
+        Render.Internal.Modifiers.rotatedAroundAll(t, pivot, items)
 
     /// 枠線を付ける（Box に効く）。
     pub def outline(color: Color, width: Float64, item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Box(b) =>
-                Item.Box({ style = Some(DrawCmd.withBorder(color, width, 1.0, styleOf(b#style))) | b })
-            case Item.MultiMesh2d(_) => leaf
-            case other => other
-        }, item)
+        Render.Internal.Modifiers.outline(color, width, item)
 
     /// 濃さつきの枠線を付ける（Box に効く）。outline は枠が常に不透明 — 中身を邪魔しない
     /// 薄い枠（ホバー枠・ガイド線）はこちらで alpha を渡す。同型の引数の取り違えを防ぐため
     /// 名前つきで渡す。
     pub def outlineA(border: { color = Color, alpha = Float64, width = Float64 }, item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Box(b) =>
-                Item.Box({ style = Some(DrawCmd.withBorder(border#color, border#width, border#alpha,
-                                                           styleOf(b#style))) | b })
-            case Item.MultiMesh2d(_) => leaf
-            case other => other
-        }, item)
+        Render.Internal.Modifiers.outlineA(border, item)
 
     /// 縞模様を敷く（Box に効く）。dir は 0 = 斜め 45° / 1 = 横縞 / 2 = 縦縞。
     pub def striped(stripe: { color = Color, alpha = Float64, width = Float64, period = Float64, dir = Int32 },
                     item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Box(b) =>
-                Item.Box({ style = Some(DrawCmd.withStripe(stripe#color, stripe#alpha, stripe#width,
-                                                           stripe#period, stripe#dir,
-                                                           styleOf(b#style))) | b })
-            case Item.MultiMesh2d(_) => leaf
-            case other => other
-        }, item)
+        Render.Internal.Modifiers.striped(stripe, item)
 
     /// 市松のタイルを重ねる（Box に効く）。PC-98 の網ディザ風。
     pub def checker(c: { color = Color, alpha = Float64, cell = Float64 }, item: Item): Item =
-        onLeaf(leaf -> match leaf {
-            case Item.Box(b) =>
-                Item.Box({ style = Some(DrawCmd.withChecker(c#color, c#alpha, c#cell,
-                                                            styleOf(b#style))) | b })
-            case Item.MultiMesh2d(_) => leaf
-            case other => other
-        }, item)
+        Render.Internal.Modifiers.checker(c, item)
 
     /// 大きさ系の属性を factor 倍する（全種類の item に効く）。camera の zoom 適用の芯:
     /// Box は size と style の太さ、Sprite は scale、Text は fontSize、Poly は頂点を、
@@ -744,32 +616,7 @@ pub mod Render {
     /// これではなく boxAt のサイズや sprite の scale を変えること。正しく見えるのは、at にも
     /// 同じ倍率を掛ける camera 経路（CameraRig.centerOn）だけ。
     pub def scaled(factor: Float64, item: Item): Item =
-        // 等倍は恒等 — zoom 1.0 の camera 経路で全 item を作り直さない。
-        if (factor == 1.0) item else
-        onLeaf(leaf -> match leaf {
-            case Item.Sprite(s) =>
-                // maskPolys はクアッドのローカル px なので、クアッドと一緒に伸縮しないと
-                // 型抜きの形だけ置き去りになる（Shader の mask と同じ扱い）。
-                Item.Sprite({ scale = { x = s#scale#x * factor, y = s#scale#y * factor },
-                              maskPolys = s#maskPolys |> List.map(poly ->
-                                  poly |> List.map(v -> Vec2.mul(v, factor))) | s })
-            case Item.Text(t)   => Item.Text({ fontSize = t#fontSize * factor,
-                                               wrapWidth = Option.map(w -> w * factor, t#wrapWidth) | t })
-            case Item.Box(b)    =>
-                let style1 = b#style |> Option.map(s -> DrawCmd.scalePx(factor, s));
-                Item.Box({ size = { x = b#size#x * factor, y = b#size#y * factor }, style = style1 | b })
-            case Item.Poly(p)   => Item.Poly({ vertices = List.map(v -> Vec2.mul(v, factor), p#vertices) | p })
-            case Item.Shader(s) =>
-                Item.Shader({ rect = { position = Vec2.mul(s#rect#position, factor),
-                                       size = Vec2.mul(s#rect#size, factor) },
-                              mask = s#mask |> List.map(poly ->
-                                  poly |> List.map(v -> Vec2.mul(v, factor))) | s })
-            // カメラの画角はそのまま — 場面の矩形が伸びれば中の絵も同じ割合で伸びる。
-            case Item.Scene3d(s) => Item.Scene3d({ size = Vec2.mul(s#size, factor) | s })
-            // 群れごと at を軸に広がる（間隔も）。1 匹ずつ大きくするのは MultiMesh2d.withScales。
-            case Item.MultiMesh2d(g) => Item.MultiMesh2d({ scale = g#scale * factor | g })
-            case Item.Clipped(_) => bug!("Render.scaled: onLeaf が Clipped を剥がすのでここには届かない")
-        }, item)
+        Render.Internal.Modifiers.scaled(factor, item)
 
     /// 修飾の土台になる style（無ければ solid）。
     def styleOf(style: Option[GameEngine.BoxStyle]): GameEngine.BoxStyle =
@@ -799,7 +646,7 @@ pub mod Render {
     /// 常に design 解像度なので等倍 = 全面ぴったり。blend / alpha / tint は
     /// overItem + blended / fade / tinted で後がけする。
     pub def blit(name: String, design: Vec2.Vec2, z: Int32): PlacedItem =
-        { at = { x = design#x / 2.0, y = design#y / 2.0 }, item = sprite(name, z) }
+        Render.Internal.PassPlanning.blit(name, design, z)
 
     /// レンダーターゲット name の一部 src（ターゲット上の px 矩形）を、at を中心に size の
     /// 四角へ伸縮して貼る。表示の大きさは「切り出した src の大きさ × scale」なので
@@ -808,12 +655,7 @@ pub mod Render {
     /// blend / alpha / tint / 反転は overItem + blended / fade / tinted 等で後がけする。
     pub def blitRegion(spec: { name = String, src = Rect2.Rect2,
                                at = Vec2.Vec2, size = Vec2.Vec2, z = Int32 }): PlacedItem =
-        { at = spec#at,
-          item = Item.Sprite({ texture = spec#name, tint = white(), alpha = 1.0,
-              scale = { x = spec#size#x / spec#src#size#x, y = spec#size#y / spec#src#size#y },
-              rotation = 0.0, centered = true, flipH = false, flipV = false,
-              sourceRect = Some(spec#src), zIndex = spec#z,
-              blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 }) }
+        Render.Internal.PassPlanning.blitRegion(spec)
 
     /// Pass 1 枚を描き出し側の宣言（engine_tools の HeadlessRender.PassSpec と同形のレコード）へ
     /// 詰め替える。Shader 面は surfaces に分け（ShaderEval が画素ごとに描く）、3D の場面は scenes に分け、残りを drawables にする。
@@ -822,7 +664,7 @@ pub mod Render {
     /// textureInfoOf は region 付き sprite の UV 解決口（region を使わない pass なら
     /// `_ -> None` でよい）。
     pub def passSpecOf(textureInfoOf: String -> Option[GameEngine.TextureInfo] \ ef, p: Pass): PassSpecRec \ ef =
-        passSpecScaled(textureInfoOf, RenderTarget.defaultDescriptor(), p)
+        Render.Internal.PassPlanning.passSpecOf(textureInfoOf, p)
 
     /// 描き出し側の Pass 1 枚の宣言（HeadlessRender.PassSpec と同じ欄）。
     pub type alias PassSpecRec = {
@@ -834,21 +676,11 @@ pub mod Render {
         target = RenderTarget.Descriptor
     }
 
-    /// target の scale は RenderTarget.scaleOf で範囲に収めて入れる（描き出し側は読むだけ）。
-    def passSpecScaled(textureInfoOf: String -> Option[GameEngine.TextureInfo] \ ef, target: RenderTarget.Descriptor, p: Pass): PassSpecRec \ ef =
-        let (ds, ps) = drawWith(textureInfoOf, withoutScenes3d(withoutShaders(p#items)));
-        { name = p#name, clear = p#clear, drawables = ds, polygons = ps,
-          surfaces = shaderSurfaces(p#items), scenes = drawScenes3d(p#items),
-          target = { scale = RenderTarget.scaleOf(target) | target } }
-
     /// Pass の計画を描き出し側の宣言の列へ。実機（App.withPassPlan）と同じ resolvePassReads を通し、
     /// 倍率は plan#targets から読む。issues は呼び手が知らせる。
     pub def passSpecsOf(textureInfoOf: String -> Option[GameEngine.TextureInfo] \ ef, plan: PassPlan):
             { specs = List[PassSpecRec], issues = List[PassPlanIssue] } \ ef =
-        let resolved = resolvePassReads(Set.empty(), plan);
-        let specs = resolved#plan#passes |> List.map(p ->
-            passSpecScaled(textureInfoOf, targetDescriptorOf(resolved#plan, p#name), p));
-        { specs = specs, issues = resolved#issues }
+        Render.Internal.PassPlanning.passSpecsOf(textureInfoOf, plan)
 
     // ── Pass の計画（列と、名前ごとのターゲットの作り方）──
 
@@ -859,15 +691,12 @@ pub mod Render {
     pub type alias PassPlan = { passes = List[Pass], targets = Map[String, RenderTarget.Descriptor] }
 
     /// 作り方を全部既定にした計画。
-    pub def passPlan(passes: List[Pass]): PassPlan = { passes = passes, targets = Map.empty() }
+    pub def passPlan(passes: List[Pass]): PassPlan = Render.Internal.PassPlanning.passPlan(passes)
 
     /// 2 つの計画を a の後ろに b をつないで 1 つにする（a の Pass が先に描かれ、b の Pass は a の Pass を名前で読める）。
     /// 名前が両方にあれば足さず、重なった名前ごとに DuplicatePass を返す（PostStack の計画をゲームの計画に足す口）。
     pub def mergePassPlans(a: PassPlan, b: PassPlan): Result[List[PassPlanIssue], PassPlan] =
-        let names = a#passes |> List.map(p -> p#name) |> List.toSet;
-        let clashes = b#passes |> List.filter(p -> Set.memberOf(p#name, names)) |> List.map(p -> PassPlanIssue.DuplicatePass(p#name));
-        if (not List.isEmpty(clashes)) Err(clashes)
-        else Ok({ passes = List.append(a#passes, b#passes), targets = Map.union(a#targets, b#targets) })
+        Render.Internal.PassPlanning.mergePassPlans(a, b)
 
     /// 計画の中の、読み方・宣言の問題（resolvePassReads が知らせる物）。payload は (Pass の名前, 読んだ名前)。
     pub enum PassPlanIssue with Eq, ToString {
@@ -887,18 +716,18 @@ pub mod Render {
 
     /// Pass の名前 → このコマで使うターゲットの倍率（RenderTarget.scaleOf で範囲に収めた値）。
     pub def targetScaleOf(plan: PassPlan, name: String): Float64 =
-        RenderTarget.scaleOf(targetDescriptorOf(plan, name))
+        Render.Internal.PassPlanning.targetScaleOf(plan, name)
 
     /// Pass の名前 → ターゲットの作り方（書かなかった名前は RenderTarget.defaultDescriptor()）。寸法は RenderTarget.texelSizeOf で決める。
     pub def targetDescriptorOf(plan: PassPlan, name: String): RenderTarget.Descriptor =
-        Map.getWithDefault(name, RenderTarget.defaultDescriptor(), plan#targets)
+        Render.Internal.PassPlanning.targetDescriptorOf(plan, name)
 
     /// Pass の items の読みを書き換えた計画と、問題の一覧。
     /// 前に宣言した Pass と普通のテクスチャはそのまま・自分の名前は RenderTarget.historyName・後ろの Pass と、knownTargets にあって
     /// このコマで宣言していない名前は missingName へ。同名の 2 回目以降と '@' を含む名前の Pass は列から外す。
     /// knownTargets = これまでに Pass として宣言した名前（実機はコマをまたいで増えるだけ・描き出しは空）。
     pub def resolvePassReads(knownTargets: Set[String], plan: PassPlan): { plan = PassPlan, issues = List[PassPlanIssue] } =
-        Render.Internal.PassReads.resolve(knownTargets, plan)
+        Render.Internal.PassPlanning.resolvePassReads(knownTargets, plan)
 
     // ── extract / 射影（lib が Drawable を1回だけ組む）──
 
@@ -922,71 +751,19 @@ pub mod Render {
     /// 文は Java の 32bit hash 経由でなく codepoint を直接多項式へ fold する — 32bit hash を
     /// 素材にすると、文どうしがその 32bit で衝突した時点で 64bit 指紋も丸ごと潰れるため。
     pub def glyphFingerprint(items: List[PlacedItem]): Int64 =
-        items |> List.foldLeft((acc, placed) -> {
-            let leaf = match placed#item {
-                case Item.Clipped(_) => fst(unwrapClip(placed#item, None))
-                case other           => other
-            };
-            match leaf {
-                case Item.Text(t) =>
-                    let withTexture = acc * 1099511628211i64 + Int32.toInt64(Hash.hash(t#fontAtlas#textureName));
-                    t#text |> String.toList |> List.foldLeft((inner, ch) -> {
-                        let cp = TextLayout.charToCodePoint(ch);
-                        inner * 1099511628211i64 + Int32.toInt64(cp)
-                    }, withTexture)
-                case Item.MultiMesh2d(_) => acc
-                case _ => acc
-            }
-        }, -3750763034362895579i64)
+        Render.Internal.Inspect.glyphFingerprint(items)
 
     /// 描く物が名前で引く絵とフォント（sprite と絵つきの多角形の texture・Shader 面の tex 場・字のフォントのアトラスの texture 名）。
     /// Clipped は中身を見る。3D の場面の中は数えない（BackgroundLoad が受け持つ）。
-    pub def assetNames(items: List[PlacedItem]): Set[String] = unsafe IO {
-        let texNamesOf = specTable();
-        items |> List.foldLeft((acc, placed) -> match unwrapClip(placed#item, None) {
-            case (Item.Sprite(s), _) => Set.insert(s#texture, acc)
-            case (Item.Poly(p), _)   => p#texture |> Option.map(t -> Set.insert(t#name, acc)) |> Option.getWithDefault(acc)
-            case (Item.Text(t), _)   => Set.insert(t#fontAtlas#textureName, acc)
-            case (Item.Shader(s), _) => List.foldLeft((names, n) -> Set.insert(n, names), acc, cachedBySpec(texNamesOf, ShaderDoc.texNames, s#spec))
-            case (Item.MultiMesh2d(g), _) => Set.insert(Render.Internal.MultiMeshItem.textureOf(g), acc)
-            case _                   => acc
-        }, Set.empty())
-    }
+    pub def assetNames(items: List[PlacedItem]): Set[String] =
+        Render.Internal.Inspect.assetNames(items)
 
     /// 描く物のうち、フォントのアトラスにまだ無い字を「テクスチャ名 → 字」で集める。
     /// 起動時に用意するのは「ソースとアセットに書いてある字」なので、実行中に計算で作った字や
     /// プレイヤーが入れた名前はここに出てくる。渡した先（描画部）が作って足す。
     /// たいていは空なので、毎フレーム呼んでよい。
     pub def missingGlyphs(items: List[PlacedItem]): Map[String, Set[Int32]] =
-        items |> List.foldLeft((acc, placed) -> {
-            let (leaf, _clip) = unwrapClip(placed#item, None);
-            match leaf {
-                case Item.Text(t) if not hasMissingGlyph(t#fontAtlas, t#text, 0, String.length(t#text)) => acc
-                case Item.Text(t) =>
-                    let atlas = t#fontAtlas;
-                    let missing = t#text |> String.toList |> List.filterMap(ch -> {
-                        let cp = TextLayout.charToCodePoint(ch);
-                        // 改行は字ではない（レイアウトの区切り）。
-                        if (cp == 10 or Map.memberOf(cp, atlas#glyphs)) None else Some(cp)
-                    });
-                    if (List.isEmpty(missing)) acc
-                    else {
-                        let had = Map.get(atlas#textureName, acc) |> Option.getWithDefault(Set.empty());
-                        Map.insert(atlas#textureName, Set.union(had, List.toSet(missing)), acc)
-                    }
-                case Item.MultiMesh2d(_) => acc
-                case _ => acc
-            }
-        }, Map.empty())
-
-    // 先に字の列を作らずに見る — 欠けた字はたいてい無く、毎コマすべての字の列を作って捨てることになるため。
-    def hasMissingGlyph(atlas: FontAtlas, text: String, i: Int32, n: Int32): Bool =
-        if (i >= n) false
-        else {
-            let cp = TextLayout.charToCodePoint(String.charAt(i, text));
-            if (cp != 10 and not Map.memberOf(cp, atlas#glyphs)) true
-            else hasMissingGlyph(atlas, text, i + 1, n)
-        }
+        Render.Internal.Inspect.missingGlyphs(items)
 
     /// Shader 面だけを取り出して Platform.Draw2d.drawSurface が受ける描画依頼へ変換する（GL 経路専用）。
     /// programOf は Spec → コンパイル済みプログラムのハンドル（バックエンドが用意）。
@@ -1009,29 +786,7 @@ pub mod Render {
     /// これを SoftRaster の surfaces に渡すと、draw の代表色ベタ塗りの代わりに
     /// ShaderEval の画素評価で描ける（draw 側からは withoutShaders で外して二重にしない）。
     pub def shaderSurfaces(items: List[PlacedItem]): List[ShaderSurface] =
-        items |> List.filterMap(placed -> {
-            let (leaf, _clip) = unwrapClip(placed#item, None);
-            match leaf {
-                case Item.Shader(s) =>
-                    Some({ rect = { position = placed#at, size = s#rect#size },
-                           spec = ShaderDoc.Internal.bindRectSize(s#rect#size, ShaderDoc.bindParams(s#params, foldAlpha(s#alpha, s#spec))), time = s#t,
-                           mask = s#mask |> List.map(poly ->
-                               poly |> List.map(v -> Vec2.add(placed#at, v))),
-                           zIndex = s#zIndex, blend = s#blend })
-                case Item.MultiMesh2d(_) => None
-                case _ => None
-            }
-        })
-
-    /// GL の無い道へ渡す Spec: 面の濃さを場の alpha への掛け算に畳む（1.0 ならそのまま）。
-    /// CPU はシェーダーを作らないので、Spec が毎コマ違っても重くならない。GL は uAlpha で同じ式（clamp(場の alpha × 濃さ)）になる。
-    def foldAlpha(k: Float64, spec: ShaderDoc.Spec): ShaderDoc.Spec =
-        if (k == 1.0) spec
-        else match spec#out {
-            case ShaderDoc.Out.Fill(fill) =>
-                { out = ShaderDoc.Out.Fill({ alpha = ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Mul,
-                        a = fill#alpha, b = ShaderDoc.Field.Const(k) }) | fill }) | spec }
-        }
+        Render.Internal.Inspect.shaderSurfaces(items)
 
     /// 面（Item.Shader）か 3D の場面（Item.Scene3d）の後ろに同じ zIndex の他の描き物を並べた z と、
     /// 面と場面が同じ z に並んだ z（小さい順）。描き手は同じ z の中を種類の順
@@ -1040,63 +795,23 @@ pub mod Render {
     /// App は面か場面のある画面でこれを見て、z ごとに 1 度だけ知らせる。描き出しのテストからも呼べる（純粋）。
     // WhyNot: 面どうし・場面どうしの同じ z は数えない — 同じ種類の中は並びの順で描かれ、並びが効く。
     pub def surfaceZShared(items: List[PlacedItem]): List[Int32] =
-        let (_, _, shared) = items |> List.foldLeft((acc, placed) -> {
-            let (surfaceZs, sceneZs, found) = acc;
-            let (leaf, _clip) = unwrapClip(placed#item, None);
-            let z = zOf(leaf);
-            match leaf {
-                case Item.Shader(_)  =>
-                    (Set.insert(z, surfaceZs), sceneZs, if (Set.memberOf(z, sceneZs)) Set.insert(z, found) else found)
-                case Item.Scene3d(_) =>
-                    (surfaceZs, Set.insert(z, sceneZs), if (Set.memberOf(z, surfaceZs)) Set.insert(z, found) else found)
-                case Item.MultiMesh2d(_) =>
-                    if (Set.memberOf(z, surfaceZs) or Set.memberOf(z, sceneZs)) (surfaceZs, sceneZs, Set.insert(z, found)) else acc
-                case _               =>
-                    if (Set.memberOf(z, surfaceZs) or Set.memberOf(z, sceneZs)) (surfaceZs, sceneZs, Set.insert(z, found)) else acc
-            }
-        }, ((Set.empty(): Set[Int32]), (Set.empty(): Set[Int32]), (Set.empty(): Set[Int32])));
-        Set.toList(shared)
+        Render.Internal.Inspect.surfaceZShared(items)
 
     /// Shader 面を除いた PlacedItem 列（GL 経路で draw に渡す前に外す — 本物のシェーダーは
     /// drawShaders + Platform.Draw2d.drawSurface が別チャンネルで描くので、draw の代表色ベタ塗りと二重にしない）。
     pub def withoutShaders(items: List[PlacedItem]): List[PlacedItem] =
-        items |> List.filter(placed -> {
-            let (leaf, _clip) = unwrapClip(placed#item, None);
-            match leaf {
-                case Item.Shader(_) => false
-                case Item.MultiMesh2d(_) => true
-                case _              => true
-            }
-        })
+        Render.Internal.Inspect.withoutShaders(items)
 
     /// 3D の場面だけを取り出して Platform.Draw3d.drawScene3d が受ける命令へ（GL 経路専用。Clipped も剥がして拾う）。
     /// 位置は placed#at（カメラの平行移動とズームを済ませた点）、大きさは scaled 済みの cmd#size。
     /// Clipped の矩形（入れ子は交差）は命令の clip に写す — GL はその矩形と場面の矩形の重なりの外を描かない。
     pub def drawScenes3d(items: List[PlacedItem]): List[Scene3d.RenderCmd] =
-        items |> List.filterMap(placed -> match placed#item {
-            case Item.Scene3d(sc) => Some({ at = placed#at, clip = None, scene = sc })
-            case Item.MultiMesh2d(_) => None
-            case Item.Clipped(_)  =>
-                let (leaf, clip) = unwrapClip(placed#item, None);
-                match leaf {
-                    case Item.Scene3d(sc) => Some({ at = placed#at, clip = clip, scene = sc })
-                    case Item.MultiMesh2d(_) => None
-                    case _                => None
-                }
-            case _                => None
-        })
+        Render.Internal.Inspect.drawScenes3d(items)
 
     /// 3D の場面を除いた PlacedItem 列（GL 経路と CPU の描き出しで drawWith に渡す前に外す — 場面は drawScenes3d が
     /// 別に運ぶので、toDrawables の代わりの暗い矩形を同じ z に重ねない）。
     pub def withoutScenes3d(items: List[PlacedItem]): List[PlacedItem] =
-        items |> List.filter(placed -> {
-            let (leaf, _clip) = unwrapClip(placed#item, None);
-            match leaf {
-                case Item.Scene3d(_) => false
-                case Item.MultiMesh2d(_) => true
-                case _               => true
-            }
-        })
+        Render.Internal.Inspect.withoutScenes3d(items)
 
     /// CPU の描き出しへ渡す物（engine_tools の HeadlessRender.SoftScene と同じ欄）。
     // WhyNot: HeadlessRender.SoftScene を直に返さない — engine_world は engine_tools を参照しない層。欄が同じなので
