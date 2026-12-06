@@ -6,8 +6,6 @@
 // kind を書かない欄は出発点の kind として混ぜる。知らない名前（preset・quality・msaa・kind）は出発点へ落として 1 行言う。数の欄に数でない物があれば Err。
 pub mod PostStack.Internal.Doc {
 
-    use IoError.IoError
-    use IoError.ErrorKind
     use Util.Json.Json
     use Util.Json.Json.{JObject, JArray, JNull}
     use Util.Json.JsonError
@@ -17,15 +15,7 @@ pub mod PostStack.Internal.Doc {
         DocJson.readJson(path) |> Result.flatMap(fromJson)
 
     pub def loadOr(fallback: Stack, path: String): Stack \ Fs.FileRead =
-        let readResult = run { Fs.ReadFile.read(path) } with Fs.ReadFile.runWithFileRead;
-        match readResult {
-            case Err(IoError(ErrorKind.NotFound, _)) => fallback
-            case Err(error) => Log.fellBackThen("post", path, "渡された Stack", "ファイルを読めません（${error}）", fallback)
-            case Ok(text) => match parse(text) {
-                case Ok(s)  => s
-                case Err(e) => Log.fellBackThen("post", path, "渡された Stack", "${e}", fallback)
-            }
-        }
+        DocJson.readOr("post", "渡された Stack", text -> parse(text) |> Result.mapErr(e -> "${e}"), fallback, path)
 
     pub def parse(text: String): Result[JsonError, Stack] =
         DocJson.parse(String.trim(text))
