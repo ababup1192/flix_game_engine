@@ -20,7 +20,7 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 | `make render SHOT=main` | その場面だけ `debug/main.png` へ描き出す（GPU が既定・CPU に固定は `FGE_GPU=off`） |
 | `make reference-check`  | 描き出した絵をリファレンス画像とバイト比較する |
 | `make flow FLOW=e2e/walk.flow` | 手順書（1 行 1 手）を画面なしで実機と同じ道に流す（場所の名前へ歩く） |
-| `START="at x=4 y=0.6 z=-2 yaw=90" make run` | 始まりの登録簿（`src/Starts.flix`）の場面から起動する |
+| `START="at x=4 y=0.6 z=-2 yaw=90" make run` | 始まりの登録簿（`src/dev/Starts.flix`）の場面から起動する |
 
 ## 1 フレームの流れ
 
@@ -39,8 +39,8 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
    6. `src/OrbitCamera.flix` … 主人公の後ろを回るカメラ。間に当たりの箱があれば手前へ寄る。
    7. `src/SceneView.flix`・`src/View.flix` … 場面（空・太陽の影・霞）と HUD。層の表は `src/ZOrder.flix`。
    8. `src/Controls.flix` … キーとマウスの入力・マウスの取り込み・Doc の読み込みと読み直し。
-   9. `src/Starts.flix`・`src/E2e.flix` … 始まりの登録簿と、`e2e/*.flow` の語彙（役・問い・場所の名前）。
-   10. `src/render/SceneRender.flix` … 決定的な場面を PNG に描き出す（リファレンス画像用）。
+   9. `src/dev/Starts.flix`・`src/dev/E2e.flix` … 始まりの登録簿と、`e2e/*.flow` の語彙（役・問い・場所の名前）。
+   10. `src/dev/render/SceneRender.flix` … 決定的な場面を PNG に描き出す（リファレンス画像用。描き方はエンジンの `ShotOut`。場面を足す手順は `src/dev/Shots.flix` から。API の型は engine の `docs/api-digest/engine_full.md`）。`src/dev/` は開発用（テスト・描き出し）で、遊びを直す時は読まない（出荷はされる）。
 3. 見た目・手触り・キーは `assets/` の Doc（保存即反映）をいじる:
    - `assets/*.look.json` … 太陽と影・空と霞・ポストプロセス。`psx` を true にすると PS1 風の粗さになる。
    - `assets/*.walk.json` … 歩く速さ・カメラの距離と角度・マウスの感度。

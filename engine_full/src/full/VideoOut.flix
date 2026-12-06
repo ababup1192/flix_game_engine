@@ -860,4 +860,71 @@ pub mod VideoOut {
         let out = new FileWriter("${video#outDir}/frames.json");
         out.write(text);
         out.close()
+
+    // ── テープの入口（make tape FLOW=…） ──
+
+    /// tapeMain に渡す物。loadApp = App の組み立て・scale = 描き出しの倍率・title = 表の題（GameDoc の題。project.json の title とは別物）・
+    /// cfg = RenderConfig への上書き（ドット絵の画面の `shapeAntialias = false` など）・
+    /// scene = 1 コマの絵の組み方（字の引き口 → World → 絵）。None なら App の view と静的な層（実機と同じ絵）で、
+    /// 後がけを通さない絵（3D の View.frame + View.hud）にしたい時だけ渡す。
+    pub type alias TapeSpec[w: Type] = {
+        loadApp = Unit -> App.App[w, {}] \ Fs.FileRead + IO,
+        scale = Int32,
+        title = String,
+        cfg = HeadlessRender.RenderConfig -> HeadlessRender.RenderConfig,
+        scene = Option[(String -> FontAtlas) -> w -> List[Render.PlacedItem]]
+    }
+
+    /// flow（env の FLOW）を流して、全コマ・音・tape.json を FLOW_OUT（既定 debug/video/tape）へ書き、終了コードで終わる入口。
+    /// 0 = 撮れた・1 = flow が途中で止まった（そこまでは書く）・2 = flow を読めない・tape.json を作れない・project.json を読めない。
+    /// 問いの表は App の withFlow から読む。
+    pub def tapeMain(spec: TapeSpec[w]): Unit \ IO =
+        App.Headless.exitWith(tapeCode(spec, App.Headless.envOf(App.Headless.requestFromProcess())))
+
+    // WhyNot: 設定を字の用意より後に作らない — GPU で塗る回は AWT より先に GL へ繋ぐ必要がある（settingsOf）。
+    def tapeCode(spec: TapeSpec[w], env: Map[String, String]): Int32 \ IO =
+        let settings = settingsOf(env);
+        let loaded = run {
+            match ProjectLoader.loadProject(".") {
+                case Err(why)   => Err("project.json を読めない: ${why}")
+                case Ok(proj)   =>
+                    let fonts = proj#config#fontManifest;
+                    match ShotOut.fontPathOf(fonts) {
+                        case None    => Err("project.json の fonts が空")
+                        case Some(ttf) => Ok((spec#loadApp(), proj#config#designWidth, proj#config#designHeight, ttf, proj#config#clearColor))
+                    }
+            }
+        } with Fs.FileRead.runWithIO;
+        match loaded {
+            case Err(why) => println("FAIL ${why}"); 2
+            case Ok((app, designW, designH, ttf, clear)) =>
+                let design = { x = Int32.toFloat64(designW), y = Int32.toFloat64(designH) };
+                let atlas = HeadlessFont.buildUiAtlas(ttf, ttf);
+                let out = Map.getWithDefault("FLOW_OUT", "debug/video/tape", env);
+                let toItems = match App.Internal.RecFields.lookOf(App.rec(app))#view {
+                    case Some(v) => App.Internal.RecFields.viewFnOf(v)
+                    case None    => (_, _) -> Nil
+                };
+                let fresh = run { App.freshWorld(app, design) } with Fs.FileRead.runWithIO;
+                let generated = App.buildFrame(app, design, App.viewCtxOf(atlas, design), fresh, toItems)#generated;
+                let base = { design = design, scale = spec#scale, background = clear, fontTtf = ttf, fontAtlas = atlas,
+                             outDir = out, frameW = designW * spec#scale, frameH = designH * spec#scale | HeadlessRender.defaults() };
+                let cfg = { generated = generated | spec#cfg(base) };
+                let sceneOf = match spec#scene {
+                    case Some(f) => f
+                    case None    => fonts -> w -> {
+                        let ctx = App.viewCtxOfFonts(fonts(""), fonts, design);
+                        List.append(App.buildFrame(app, design, ctx, w, toItems)#items, App.Internal.Paint.staticPausedItems(app, design, w))
+                    }
+                };
+                let video = { outDir = out, fps = 30, soft = cfg, softFonts = _ -> atlas, extraFonts = Map.empty(), images = Nil,
+                              scene = sceneOf, wanted = _ -> true, bakeSurfaces = false, encoders = Nil };
+                let probes = App.Internal.RecFields.flowOf(App.rec(app))#probes;
+                let table = { title = spec#title, probes = probes |> List.map(row -> row#name), probeRows = probes | Tape.emptyTable() };
+                match writeTape(settings, video, app, table, Map.getWithDefault("FLOW", "", env)) {
+                    case Ok(None)      => println("rendered: ${out}"); 0
+                    case Ok(Some(why)) => println("FAIL ${why}"); 1
+                    case Err(why)      => println("FAIL ${why}"); 2
+                }
+        }
 }

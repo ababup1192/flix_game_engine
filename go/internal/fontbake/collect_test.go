@@ -185,3 +185,10 @@ func TestGameOriginIsListedFirst(t *testing.T) {
 		t.Fatalf("got %+v", cs.Origins['泉'])
 	}
 }
+
+func TestDevRenderFolderIsNotGame(t *testing.T) {
+	cs, _ := collectFrom(t, map[string]string{"src/dev/render/A.flix": "def f(): String = \"泉\"\n"})
+	if cs.Game['泉'] {
+		t.Fatal("src/dev/render の字が遊ぶ画面の字になった")
+	}
+}

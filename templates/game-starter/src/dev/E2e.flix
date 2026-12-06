@@ -1,26 +1,18 @@
 // E2e — e2e/<名前>.flow の語彙（App.withFlow の表と指紋）と、画面なしで流す入口。
+// roles・probes・fingerprint はゲームを作る人が書く。src/dev/ はゲームの遊びを直す時は読まない物（出荷はされる）。
 // flow の書き方は engine の engine_world/src/Flow.flix 冒頭。名前の一覧は流すたびに e2e/vocab.json へ書き出す。
 //   make flow FLOW=e2e/quit.flow   画面なしで最後まで流す
 mod E2e {
-    use fge::{App, Flow, InputMap, Resources, Vec2}
+    use fge::{Flow, InputMap, Resources, Vec2}
     use fge::GameEngine.Key
 
     /// make flow（bin/fge flow run|check）が流す入口。
-    pub def play(): Unit \ IO = App.Headless.exitWith(playJob(App.Headless.requestFromProcess()))
-
-    def playJob(req: App.Headless.Request): Int32 \ IO =
-        run { Flow.Cli.mainOf(Game.app(Controls.loadDocs()), App.Headless.envOf(req)) } with Fs.FileRead.runWithIO with Fs.FileWrite.runWithIO
+    pub def play(): Unit \ IO =
+        run { Flow.Cli.main(Game.app(Controls.loadDocs())) } with Fs.FileRead.runWithIO with Fs.FileWrite.runWithIO
 
     /// 語彙 e2e/vocab.json だけを書く入口（bin/headless-run が jar を作った時に流す・make flow-vocab）。
-    pub def vocab(): Unit \ IO = App.Headless.exitWith(vocabJob(App.Headless.requestFromProcess()))
-
-    def vocabJob(req: App.Headless.Request): Int32 \ IO =
-        run { Flow.Cli.vocabMainOf(Game.app(Controls.loadDocs()), App.Headless.envOf(req)) } with Fs.FileRead.runWithIO with Fs.FileWrite.runWithIO
-
-    /// 常駐（App.Headless.serveJobs）が /run で流す E2e の入口の束。
-    pub def jobs(): List[App.Headless.Job] =
-        App.Headless.job("E2e", "play", req -> playJob(req)) ::
-        App.Headless.job("E2e", "vocab", req -> vocabJob(req)) :: Nil
+    pub def vocab(): Unit \ IO =
+        run { Flow.Cli.writeVocabOf(Game.app(Controls.loadDocs())) } with Fs.FileRead.runWithIO with Fs.FileWrite.runWithIO
 
     /// 役の名前 → キー（表の先頭のキーを押す。player.keys.json の既定と同じ）。
     def roles(): InputMap.Table[String] =

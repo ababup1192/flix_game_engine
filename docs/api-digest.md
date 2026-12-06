@@ -16,4 +16,4 @@ grep 代わりの重い作業になってしまうため）。調べたいモジ
 | engine | 107 | 1571 | [api-digest/engine.md](api-digest/engine.md) |
 | engine_world | 146 | 1913 | [api-digest/engine_world.md](api-digest/engine_world.md) |
 | engine_tools | 28 | 246 | [api-digest/engine_tools.md](api-digest/engine_tools.md) |
-| engine_full | 3 | 23 | [api-digest/engine_full.md](api-digest/engine_full.md) |
+| engine_full | 4 | 30 | [api-digest/engine_full.md](api-digest/engine_full.md) |

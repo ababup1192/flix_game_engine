@@ -1,4 +1,4 @@
-<!-- engine v0.127.0 / 生成: 2026-12-06 -->
+<!-- engine v0.127.0 / 生成: 2026-12-07 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_full
@@ -22,6 +22,18 @@
   `pub def missingFrom(path: String, scenes: List[Scene3d.Scene3dCmd]): List[String] \ IO`
 - 環境変数 FLIX_GE_SHADER_VARIANTS（記録の道）があれば、場面 scenes を描く時に使う鍵をその記録へ書き足す（無ければ何もしない）。
   `pub def recordFromEnv(scenes: List[Scene3d.Scene3dCmd]): Unit \ IO`
+
+## ShotOut — `engine_full/src/full/ShotOut.flix`
+- loadApp = App の組み立て（Doc を読むので FileRead）・scale = 描き出しの倍率（窓の大きさ = design × 倍率）・
+  `pub type alias Spec[w: Type] = { loadApp = Unit -> App.App[w, {}] \ Fs.FileRead + IO, scale = Int32, cfg = HeadlessRender.RenderConfig -> HeadlessRender.RenderConfig }`
+- 場面を全部 build/shots/ へ CPU で書き、書いた PNG のパス列を返す。走行中のゲームへの POST /render（App.onRenderRequest）もこれを呼ぶ。
+  `pub def writeAll(spec: Spec[w]): List[String] \ IO`
+- SHOT で指した場面だけを debug/ へ書く入口（スナップショットを汚さない）。終了コードで終わる。
+  `pub def oneMain(spec: Spec[w]): Unit \ IO`
+- 場面を全部 build/shots/ へ書く入口。
+  `pub def allMain(spec: Spec[w]): Unit \ IO`
+- project.json の fonts の "default"（無ければ先頭）の字のパス。rootDir の "./" は落とす（ゲームが書く "assets/…" と同じ字にする）。
+  `pub def fontPathOf(fonts: List[{ name = String, path = String, fontSize = Float64 }]): Option[String]`
 
 ## VideoOut — `engine_full/src/full/VideoOut.flix`
 - 何で塗ったか（frames.json の painter）。
@@ -56,3 +68,7 @@
   `pub def writeFlow(settings: Settings, video: Video[w], app: App.App[w, ef], flowPath: String): Result[String, Painter] \ ef + IO`
 - flow を流して、全コマ（間引かない）・音（audio.f64・fps.txt）・tape.json を video#outDir へ書く。video#fps は flow の fps に置き換える。
   `pub def writeTape(settings: Settings, video: Video[w], app: App.App[w, ef], table: Tape.Table[w], flowPath: String): Result[String, Option[String]] \ ef + IO`
+- tapeMain に渡す物。loadApp = App の組み立て・scale = 描き出しの倍率・title = 表の題（GameDoc の題。project.json の title とは別物）・
+  `pub type alias TapeSpec[w: Type] = { loadApp = Unit -> App.App[w, {}] \ Fs.FileRead + IO, scale = Int32, title = String, cfg = HeadlessRender.RenderConfig -> HeadlessRender.RenderConfig, scene = Option[(String -> FontAtlas) -> w -> List[Render.PlacedItem]] }`
+- flow（env の FLOW）を流して、全コマ・音・tape.json を FLOW_OUT（既定 debug/video/tape）へ書き、終了コードで終わる入口。
+  `pub def tapeMain(spec: TapeSpec[w]): Unit \ IO`

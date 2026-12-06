@@ -7,7 +7,7 @@
   "windowWidth": 960,
   "windowHeight": 600,
   "windowScale": 2,
-  "clearColor": {"r": 0.031373, "g": 0.094118, "b": 0.125490},
+  "clearColor": {"r": 0.03137254901960784, "g": 0.09411764705882353, "b": 0.12549019607843137},
   "maxDeltaTime": 0.05,
   "textures": [],
   "// glyphs": "起動時に焼く字。auto=出た字から順に焼く / used=ソースとアセットにある字を先に焼く / all=フォントの全字",
