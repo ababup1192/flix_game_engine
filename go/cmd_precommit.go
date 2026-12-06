@@ -142,7 +142,7 @@ func cmdPrecommit(out, errOut *strings.Builder, rest []string, _ bool) int {
 }
 
 // runLayersGate は layers check を、索引（spans-resolved.{decl,refs}.tsv）を今のソースに合わせてから流す。
-// WhyNot: 古い索引で飛ばして通さない。飛ばすと役の向きの逆・使われない pub・Internal を足したコミットが素通りしていた。
+// WhyNot: 古い索引で飛ばして通さない。飛ばすと役の向きの逆・使われない pub・Internal を足したコミットが検査をすり抜けていた。
 // 合っている時は java を起こさない（中身のハッシュで見る）ので、作り直しは .flix を直した時だけ。
 func runLayersGate(o, e *strings.Builder, root string) int {
 	why, err := layers.StaleIndex(root)
