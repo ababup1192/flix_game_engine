@@ -13,7 +13,7 @@
   },
   {
    "name": "platform",
-   "summary": "実機・ブラウザとの口の契約（Platform・RenderTarget・ProjectLoader・BackgroundLoad・ContentCache・AtomicFile・ProcessEnv・ゲームパッド）",
+   "summary": "実機・ブラウザとの口の契約（Platform・RenderTarget・ProjectLoader・BackgroundLoad・ContentCache・ProcessEnv・ゲームパッド）",
    "kind": "effect",
    "deps": [
     "base",
@@ -782,7 +782,6 @@
   "engine/src/core/PixelBuffer.flix": "scene",
   "engine/src/core/ProjectLoader.flix": "platform",
   "engine/src/core/TextLayout.flix": "scene",
-  "engine/src/platform/AtomicFile.flix": "platform",
   "engine/src/platform/BackgroundLoad.flix": "platform",
   "engine/src/platform/BackgroundLoad/Internal.flix": "platform",
   "engine/src/platform/GamepadMap.flix": "platform",
@@ -811,6 +810,7 @@
   "engine/test/engine/render/TestCollisionShape2D.flix": "scene",
   "engine/test/engine/render/TestRect.flix": "scene",
   "engine/test/engine/render/TestTransform.flix": "scene",
+  "engine_tools/src/AtomicFile.flix": "backend_cpu",
   "engine_tools/src/Filmstrip.flix": "backend_cpu",
   "engine_tools/src/HeadlessFont.flix": "backend_cpu",
   "engine_tools/src/RenderLint.flix": "devtools",

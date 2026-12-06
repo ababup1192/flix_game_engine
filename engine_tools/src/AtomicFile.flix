@@ -4,8 +4,8 @@
 // 「前の中身」か「新しい中身」のどちらかしか見えず、書きかけのファイルは残らない。
 // 走行中のゲームの裏で描き出していて途中でウィンドウを閉じた・make と同時に書いた、のような
 // 途中で止まる書き出し（PNG・WAV）に使う。
-// WhyNot: engine の契約層の import 規則（forbid.json の engine-contract-import）の例外。engine_tools と render_gl の両方が使うので、
-// 兄弟の層どうしが見える engine へ置いた。java.io.File の rename は effect の op に出すほどの物ではない。
+// WhyNot: engine（契約層）に置かない — java.io.File を import するので、engine の import 規則（forbid.json の engine-contract-import）に例外を足すことになる。
+// 呼ぶのは engine_tools の書き出し（PNG・WAV）だけなので、そこへ置いた。java.io.File の rename は effect の op に出すほどの物ではない。
 pub mod AtomicFile {
     import java.io.File
 

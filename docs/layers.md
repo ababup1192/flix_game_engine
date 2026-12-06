@@ -12,7 +12,7 @@
 | 役 | 役割 | 依存してよい先 | 純粋 / effect | package |
 |---|---|---|---|---|
 | **base** | ベクトル・行列・色・ノイズ・ハッシュ・並べ替え・多角形・Log・文字列の候補出し（Suggest） | なし | 純粋 | engine |
-| **platform** | 実機・ブラウザとの口の契約（Platform・RenderTarget・ProjectLoader・BackgroundLoad・ContentCache・AtomicFile・ProcessEnv・ゲームパッド） | base・scene | effect | engine |
+| **platform** | 実機・ブラウザとの口の契約（Platform・RenderTarget・ProjectLoader・BackgroundLoad・ContentCache・ProcessEnv・ゲームパッド） | base・scene | effect | engine |
 | **scene** | 描く物の記述（DrawCmd・2D の部品・Scene3d/Mesh3d/Camera3d・ShaderDoc・Gltf・Mip・画像と文字の型・Ray3d・当たりの形・Hit・AudioStreamPlayer） | base | 純粋 | engine |
 | **shading** | 見た目の式（LightModel3d・ShaderGen/Eval/Json・ShaderAst・PostProcess） | base・scene・platform | 純粋 | engine |
 | **framework** | ゲームの土台（ECS・Doc/Schema/JSON・セーブ・Clock・Tween・TaskPool・WarnSink・Grid・PropertyTest 以外の検査の道具 AllocMeter・GameLogger） | base・scene・platform | 混ざり | engine_world |
