@@ -1,0 +1,150 @@
+// ShotOut — ゲームの場面を画面なしで PNG に書く 1 つの口（make render SHOT= の見る 1 枚・make render-all の比べる全場面）。
+// 場面の名前・World・指紋・view・後がけは App が持つ物（withShots・withFingerprint・view・withPostStackParams）を読む。
+// ゲームが渡すのは App の組み方（loadApp）・倍率・RenderConfig の上書きだけ。
+//
+//   見る 1 枚（oneMain） : GPU（FGE_GPU。既定は GPU を試し、使えなければ CPU）で実機と同じ道で塗る。debug/<場面>.png
+//   比べる全場面（allMain・writeAll） : CPU（SoftRaster）で決定的に描く。build/shots/<場面>.png（reference と比べる）
+//
+// ゲームに置く形（src/dev/render/SceneRender.flix）:
+//   pub def one(): Unit \ IO = ShotOut.oneMain(spec())
+//   pub def all(): Unit \ IO = ShotOut.allMain(spec())
+pub mod ShotOut {
+    import java.io.File
+
+    /// loadApp = App の組み立て（Doc を読むので FileRead）・scale = 描き出しの倍率（窓の大きさ = design × 倍率）・
+    /// cfg = CPU の描き出しの RenderConfig への上書き（ドット絵の画面の `shapeAntialias = false` など）。
+    pub type alias Spec[w: Type] = {
+        loadApp = Unit -> App.App[w, {}] \ Fs.FileRead + IO,
+        scale = Int32,
+        cfg = HeadlessRender.RenderConfig -> HeadlessRender.RenderConfig
+    }
+
+    /// App と、project.json から読む物（design の大きさ・既定の字・地の色）。
+    type alias Loaded[w: Type] = { app = App.App[w, {}], designW = Int32, designH = Int32, ttf = String, clear = Color }
+
+    /// 場面を全部 build/shots/ へ CPU で書き、書いた PNG のパス列を返す。走行中のゲームへの POST /render（App.onRenderRequest）もこれを呼ぶ。
+    pub def writeAll(spec: Spec[w]): List[String] \ IO =
+        shotsInto(spec, HeadlessRender.shotsDir(), _ -> true)
+
+    /// SHOT で指した場面だけを debug/ へ書く入口（スナップショットを汚さない）。終了コードで終わる。
+    pub def oneMain(spec: Spec[w]): Unit \ IO =
+        App.Headless.exitWith(oneCode(spec, App.Headless.envOf(App.Headless.requestFromProcess())))
+
+    /// 場面を全部 build/shots/ へ書く入口。
+    pub def allMain(spec: Spec[w]): Unit \ IO =
+        discard writeAll(spec);
+        App.Headless.exitWith(0)
+
+    def oneCode(spec: Spec[w], env: Map[String, String]): Int32 \ IO =
+        let mode = GpuShot.modeOf(env);
+        GpuShot.connect(mode);
+        match load(spec) {
+            case Err(why) =>
+                println("[render] ${why}");
+                1
+            case Ok(loaded) =>
+                let names = App.shotNames(loaded#app);
+                let wanted = Map.getWithDefault("SHOT", "", env) |> String.splitOn(substr = " ")
+                    |> List.map(String.trim) |> List.filter(n -> not String.isEmpty(n));
+                let known = List.toSet(names);
+                let unknown = wanted |> List.filter(n -> not Set.memberOf(n, known));
+                if (List.isEmpty(wanted) or not List.isEmpty(unknown)) {
+                    println("[render] 描けない名前です: ${List.join(" ", unknown)}");
+                    println("[render] SHOT=<場面> に使えるのは: ${List.join(" ", names)}");
+                    1
+                } else {
+                    let picked = List.toSet(wanted);
+                    discard (new File("debug")).mkdirs();
+                    let shots = worldsOf(loaded, n -> Set.memberOf(n, picked));
+                    let painted = GpuShot.renderShots(mode, spec#scale, loaded#app,
+                        shots |> List.map(nw -> { let (name, w) = nw; (w, "debug/${name}.png") }));
+                    match painted {
+                        case Some(paths) =>
+                            shots |> List.forEach(nw -> { let (name, w) = nw; writeRecord(loaded, "debug", name, w) });
+                            paths |> List.forEach(path -> println("rendered: ${path}"))
+                        case None => discard shotsWith(spec, loaded, "debug", n -> Set.memberOf(n, picked))
+                    };
+                    0
+                }
+        }
+
+    def shotsInto(spec: Spec[w], outDir: String, keep: String -> Bool): List[String] \ IO =
+        match load(spec) {
+            case Err(why)   => println("[render] ${why}"); Nil
+            case Ok(loaded) => shotsWith(spec, loaded, outDir, keep)
+        }
+
+    def shotsWith(spec: Spec[w], loaded: Loaded[w], outDir: String, keep: String -> Bool): List[String] \ IO =
+        discard (new File(outDir)).mkdirs();
+        let atlas = HeadlessFont.buildUiAtlas(loaded#ttf, loaded#ttf);
+        worldsOf(loaded, keep) |> List.map(nw -> {
+            let (name, w) = nw;
+            let path = shoot(spec, loaded, atlas, outDir, name, w);
+            writeRecord(loaded, outDir, name, w);
+            path
+        })
+
+    /// 1 場面を PNG に書き、書いたパスを返す。実機の毎コマと同じ App.buildFrame（view・視差・HUD・後がけ）に、
+    /// 実機が別に敷く静的な層を足して塗る。
+    def shoot(spec: Spec[w], loaded: Loaded[w], atlas: FontAtlas, outDir: String, name: String, world: w): String \ IO =
+        let design = designOf(loaded);
+        let frame = App.buildFrame(loaded#app, design, App.viewCtxOf(atlas, design), world, viewOf(loaded#app));
+        let items = List.append(frame#items, App.Internal.Paint.staticPausedItems(loaded#app, design, world));
+        let base = { design = design, scale = spec#scale, background = loaded#clear, fontTtf = loaded#ttf, fontAtlas = atlas,
+                     outDir = outDir, frameW = loaded#designW * spec#scale, frameH = loaded#designH * spec#scale | HeadlessRender.defaults() };
+        let cfg = { generated = frame#generated | spec#cfg(base) };
+        let texInfo = HeadlessRender.generatedTextureInfo(frame#generated);
+        let passes = Render.passSpecsOf(texInfo, frame#plan)#specs
+            |> List.map(s -> { name = s#name, clear = s#clear, drawables = s#drawables, polygons = s#polygons, surfaces = s#surfaces, scenes = s#scenes, target = s#target });
+        let soft = Render.softSceneOf(texInfo, items);
+        HeadlessRender.renderPngFull(cfg, { passes = passes, drawables = soft#drawables, polygons = soft#polygons, surfaces = soft#surfaces,
+                                            scenes = soft#scenes, multiMeshCounts = soft#multiMeshCounts, fonts = Map.empty(), fontAntialias = Map.empty() }, name);
+        let path = "${outDir}/${name}.png";
+        println("rendered: ${path}");
+        path
+
+    /// App の view（無ければ何も描かない）。
+    def viewOf(app: App.App[w, {}]): (App.ViewCtx, w) -> List[Render.PlacedItem] =
+        match App.Internal.RecFields.lookOf(App.rec(app))#view {
+            case Some(v) => App.Internal.RecFields.viewFnOf(v)
+            case None    => (_, _) -> Nil
+        }
+
+    /// keep が真の場面を、App の withShots から作った World と組にして返す。組めない場面は理由を 1 行言って飛ばす。
+    def worldsOf(loaded: Loaded[w], keep: String -> Bool): List[(String, w)] \ IO =
+        App.shotNames(loaded#app) |> List.filter(keep) |> List.filterMap(name ->
+            match (run { App.buildStart(loaded#app, designOf(loaded), App.shotStartName(name), Map.empty()) } with Fs.FileRead.runWithIO) {
+                case Ok(w)    => Some((name, w))
+                case Err(why) => println("[render] 場面 ${name} を組めない: ${why}"); None
+            })
+
+    /// build/shots/<場面>.json（指紋つき）。
+    def writeRecord(loaded: Loaded[w], outDir: String, name: String, world: w): Unit \ IO =
+        let fingerprint = App.Internal.RecFields.toolsOf(App.rec(loaded#app))#fingerprint |> Option.map(f -> f(world));
+        App.Headless.writeShotRecord(outDir, name, fingerprint)
+
+    def designOf(loaded: Loaded[w]): Vec2.Vec2 =
+        { x = Int32.toFloat64(loaded#designW), y = Int32.toFloat64(loaded#designH) }
+
+    /// project.json の fonts の "default"（無ければ先頭）の字のパス。rootDir の "./" は落とす（ゲームが書く "assets/…" と同じ字にする）。
+    pub def fontPathOf(fonts: List[{ name = String, path = String, fontSize = Float64 }]): Option[String] =
+        let found = match List.find(f -> f#name == "default", fonts) {
+            case Some(f) => Some(f)
+            case None    => List.head(fonts)
+        };
+        found |> Option.map(f -> if (String.startsWith(prefix = "./", f#path)) String.drop(2, f#path) else f#path)
+
+    def load(spec: Spec[w]): Result[String, Loaded[w]] \ IO =
+        run {
+            match ProjectLoader.loadProject(".") {
+                case Err(why)   => Err("project.json を読めない: ${why}")
+                case Ok(loaded) =>
+                    let fonts = loaded#config#fontManifest;
+                    match fontPathOf(fonts) {
+                        case None    => Err("project.json の fonts が空")
+                        case Some(ttf) => Ok({ app = spec#loadApp(), designW = loaded#config#designWidth, designH = loaded#config#designHeight,
+                                             ttf = ttf, clear = loaded#config#clearColor })
+                    }
+            }
+        } with Fs.FileRead.runWithIO
+}
