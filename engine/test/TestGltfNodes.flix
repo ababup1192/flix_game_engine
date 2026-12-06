@@ -93,7 +93,7 @@ mod TestGltf.Nodes {
         let baked = m#parts |> List.head |> Option.map(p -> TestGltf.positionOf(p#mesh, 0)) |> Option.getWithDefault(Vec3.zero());
         Assert.assertEq(expected = Some((-1.0, 0.0, 0.0)), Model3d.partLocalToNode(nodeAt(1, m), m) |> Option.map(inv -> rounded(Mat4.apply(inv, baked))))
 
-    /// skin のある glb の part は、ノードの world と焼いた行列が違いうるので None。
+    /// skin のある glb の part は、ノードの world と事前計算した行列が違いうるので None。
     @Test
     def testPartLocalToNodeIsNoneWithSkin(): Unit \ {Assert, IO} =
         let (skinned, _) = TestGltf.loadSkinned();

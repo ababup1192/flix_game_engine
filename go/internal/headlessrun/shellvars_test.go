@@ -79,7 +79,7 @@ func TestNoUnbracedVariableBeforeWideChar(t *testing.T) {
 	}
 }
 
-// TestPatternCatchesTheIncident は、落ちた行の形を正規表現が拾うこと（拾えなければ上のテストは素通りする）。
+// TestPatternCatchesTheIncident は、落ちた行の形を正規表現が拾うこと（拾えなければ上のテストは何も検出せず通ってしまう）。
 func TestPatternCatchesTheIncident(t *testing.T) {
 	for _, line := range []string{`"（鍵: $lock）"`, `.claude=$$b）。`} {
 		if !unbracedBeforeWide.MatchString(line) {

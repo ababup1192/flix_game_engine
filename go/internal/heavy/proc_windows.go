@@ -19,7 +19,7 @@ const (
 // processAlive は pid が生きているか。
 //
 // WhyNot: FindProcess で見ないのは、Windows では死んだ pid でも成功するため。
-// 起動時刻は見ないので、番号の使い回しは見分けられない（札が残っても --status で見える）。
+// 起動時刻は見ないので、番号の使い回しは見分けられない（ラベルが残っても --status で見える）。
 func processAlive(pid int, started string) bool {
 	if pid <= 0 {
 		return false

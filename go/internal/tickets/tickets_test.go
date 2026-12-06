@@ -14,7 +14,7 @@ import (
 
 const ticketID = "20261018-120000_game_f100"
 
-// localAt は機械のタイムゾーンの壁時計 wall を RFC3339 にする。
+// localAt は機械のタイムゾーンの実時間 wall を RFC3339 にする。
 // WhyNot: 時差を書かない。チケットの ID の時刻も週の区切りも機械のタイムゾーンで読まれるので、+09:00 と書くと
 // ほかのタイムゾーンの機械でチケットの前後や週がずれる。
 func localAt(t *testing.T, wall string) string {
@@ -26,7 +26,7 @@ func localAt(t *testing.T, wall string) string {
 	return at.Format(time.RFC3339)
 }
 
-// commitAt は時刻（機械のタイムゾーンの壁時計）を決めてコミットし、sha を返す。
+// commitAt は時刻（機械のタイムゾーンの実時間）を決めてコミットし、sha を返す。
 func commitAt(t *testing.T, root, wall, msg string, files map[string]string) string {
 	t.Helper()
 	when := localAt(t, wall)
