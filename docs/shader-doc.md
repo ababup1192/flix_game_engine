@@ -411,6 +411,17 @@ version 3 以上は「新しい engine が要る」と言う（version 2 を読�
 ブラウザ版の wasm は式の前段を持たない（門は `bin/web-shader-expr-check.sh`）。式は保存即反映のあるデスクトップ版だけが読む。
 開けない文書があると書き出しは止まる。色票の名前の色（`@sky`）に場を掛ける式は、色票を知らない書き出しでは開けないので `#rrggbb` で書く。
 
+## ノイズの乱数（hash）・bucket・seed
+
+`fbm`・`fbmTile`・`worley`・`warp`・`glints`・`sparkle`・`hash1` / `hash2` の格子点の乱数は、整数の PCG hash（`Noise.hash2Unit` と同じ）で、
+CPU（`ShaderEval`）と GPU（GLSL・WGSL）が**ビットまで同じ値**を返す（`bench/gl_parity` の `hashBits` の行が毎回確かめる）。残る CPU と GPU の差は
+`floor` の境の f32 の丸め・`sin` の誤差・fbm の足し合わせの丸めで、雲のようになだらかな場は ±1〜2/255 に収まる。
+
+- **seed** は Int32 のまま整数として渡る（上限なし・負も可）。`fbm` の i 枚目は `seed + i*13`、`warp` の y 方向は `seed + 91`、`hash2` の v 成分は `seed ^ 0x5bd1e995`（別系統の乱数）。
+- **bucket**（`hash1` / `hash2`）は `floor` して整数にしてから升目の番号へ足す。整数の bucket は模様をその升目の数だけずらし、`0.5` は `0` と同じ（振り直しではなく「ずらし」）。
+- **`fbmTile` の period** は整数で使う。整数でない値は読み込み時に `floor`（1 未満は 1）へ直して 1 行知らせる。
+- 格子の番号は Int32 に収まる範囲（CPU は範囲外で 0）、GPU の f32 では 2^24 を超えると隣の格子とつぶれる。`scroll * time` で長く流す場は 2^24 未満に収める。
+
 ## 生成での注意
 
 - 実機は GPU（`ShaderGen` が GLSL を作る）、生成は CPU（`ShaderEval` が画素ごとに評価）。
