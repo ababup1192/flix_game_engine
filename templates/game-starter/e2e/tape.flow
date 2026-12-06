@@ -1,6 +1,6 @@
 # テープ（make tape FLOW=e2e/tape.flow）の見本: 主人公を歩かせる。mark の名前が頁のシーンになる（1 つずつ）。
 fps 30
-start at x=60 y=60
+start at x=60 y=200
 mark walk
 hold right 1.0
 mark stop

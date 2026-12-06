@@ -2,63 +2,32 @@
   "//": "生成物: theme の欄の宣言（DocSpec.make）から DocSpec.writeSchemas が書く。手で直さない",
   "sections": {
     "accent": {
-      "default": "#63b0ff",
+      "default": "#88c070",
       "kind": "field",
-      "label": "差し色",
-      "order": 2,
-      "type": "color"
-    },
-    "accentDark": {
-      "default": "#305f92",
-      "kind": "field",
-      "label": "差し色（暗い面）",
-      "order": 4,
-      "type": "color"
-    },
-    "accentLight": {
-      "default": "#bcdefa",
-      "kind": "field",
-      "label": "差し色（明るい面）",
+      "label": "明るい面",
       "order": 3,
       "type": "color"
     },
-    "bg": {
-      "default": "#11111a",
+    "accentDark": {
+      "default": "#346856",
       "kind": "field",
-      "label": "背景",
-      "order": 1,
+      "label": "暗い面",
+      "order": 2,
       "type": "color"
     },
-    "shade": {
-      "fields": {
-        "contact": {
-          "default": 1,
-          "label": "接地影（影の側の縁を暗く）",
-          "max": 1,
-          "min": 0,
-          "order": 2,
-          "type": "float"
-        },
-        "dither": {
-          "default": 0.5,
-          "label": "ディザ（明暗の境を市松に散らす）",
-          "max": 1,
-          "min": 0,
-          "order": 3,
-          "type": "float"
-        },
-        "rim": {
-          "default": 1,
-          "label": "ふち光（光の側の縁を明るく）",
-          "max": 1,
-          "min": 0,
-          "order": 1,
-          "type": "float"
-        }
-      },
-      "kind": "record",
-      "label": "ドット絵の仕上げ",
-      "order": 5
+    "accentLight": {
+      "default": "#e0f8d0",
+      "kind": "field",
+      "label": "最も明るい色",
+      "order": 4,
+      "type": "color"
+    },
+    "bg": {
+      "default": "#081820",
+      "kind": "field",
+      "label": "最も暗い色（輪郭・影・縁）",
+      "order": 1,
+      "type": "color"
     }
   },
   "version": 1

@@ -1,30 +1,294 @@
 {
   "version": 1,
   "title": "ドット絵",
-  "note": "ドット絵。文字は意味色キーで、実色は ThemeDoc.resolver が解決する。hero は 8×8・scale 2 で 16×16px。絵は差し色 1 色（a）で平らに塗ってあり、ふち光（A）と接地影（d）は読み込み時に PxShade が乗せる — 光の向きを絵ごとに手で管理しない。手で塗り分けたいなら World.shaded を外す。",
+  "note": "4 色のドット絵（画風 B）。文字は意味色キーで、実色は ThemeDoc.resolver が解決する: k=最も暗い色（輪郭・影）・d=暗い面・a=明るい面・A=最も明るい色。色はこの 4 つだけで、仕上げ（ふち光・ディザ）は掛けず、全部を手で打つ。",
   "entityId": "mygame.sprites",
   "legend": {
+    "k": "bg",
+    "d": "accentDark",
     "a": "accent",
-    "A": "accentLight",
-    "d": "accentDark"
+    "A": "accentLight"
   },
   "sprites": {
     "hero": {
-      "note": "8×8 の丸っこい主人公。平らに塗るだけでよい（明暗は PxShade が足す）。",
+      "note": "10×12 の主人公。立ち（idle）と歩き 2 コマ。足の形が左右で違う（同じ形のコマを並べても歩いて見えない）。",
       "anchor": {
         "x": 0.0,
         "y": 0.0
       },
       "frames": {
         "idle": [
-          "..aaaa..",
-          ".aaaaaa.",
-          "aaaaaaaa",
-          "aaaaaaaa",
-          "aaaaaaaa",
-          "aaaaaaaa",
-          ".aaaaaa.",
-          "..aaaa.."
+          "...kkkk...",
+          "..kddddk..",
+          ".kddddddk.",
+          ".kAAAAAAk.",
+          ".kAkAAkAk.",
+          ".kAAAAAAk.",
+          "..kkAAkk..",
+          ".kaaaaaak.",
+          ".kaaddaak.",
+          ".kaaaaaak.",
+          "..kd..dk..",
+          "..kk..kk.."
+        ],
+        "walk1": [
+          "...kkkk...",
+          "..kddddk..",
+          ".kddddddk.",
+          ".kAAAAAAk.",
+          ".kAkAAkAk.",
+          ".kAAAAAAk.",
+          "..kkAAkk..",
+          ".kaaaaaak.",
+          "kkaaddaak.",
+          ".kaaaaaak.",
+          ".kdk..dk..",
+          ".kkk..kk.."
+        ],
+        "walk2": [
+          "...kkkk...",
+          "..kddddk..",
+          ".kddddddk.",
+          ".kAAAAAAk.",
+          ".kAkAAkAk.",
+          ".kAAAAAAk.",
+          "..kkAAkk..",
+          ".kaaaaaak.",
+          ".kaaddaakk",
+          ".kaaaaaak.",
+          "..kd..kdk.",
+          "..kk..kkk."
+        ]
+      }
+    },
+    "shadow": {
+      "note": "主人公の足元の影。",
+      "anchor": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "frames": {
+        "f0": [
+          ".kkkkkkkkkk.",
+          "..kkkkkkkk.."
+        ]
+      }
+    },
+    "hillA": {
+      "note": "遠い丘。",
+      "anchor": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "frames": {
+        "f0": [
+          "...............aaaaaa...............",
+          "............aaaaaaaaaaaa............",
+          "...........aaaaaaaaaaaaaa...........",
+          ".........aaaaaaaaaaaaaaaaaa.........",
+          "........aaaaaaaaaaaaaaaaaaaa........",
+          ".......aaaaaaaaaaaaaaaaaaaaaa.......",
+          "......aaaaaaaaaaaaaaaaaaaaaaaa......",
+          ".....aaaaaaaaaaaaaaaaaaaaaaaaaa.....",
+          "....aaaaaaaaaaaaaaaaaaaaaaaaaaaa....",
+          "...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...",
+          "..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..",
+          "..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..",
+          ".adadadadadadadadadadadadadadadadad.",
+          "dddddddddddddddddddddddddddddddddddd"
+        ]
+      }
+    },
+    "hillB": {
+      "note": "遠い丘。",
+      "anchor": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "frames": {
+        "f0": [
+          "...........aaaaaa...........",
+          ".........aaaaaaaaaa.........",
+          ".......aaaaaaaaaaaaaa.......",
+          "......aaaaaaaaaaaaaaaa......",
+          ".....aaaaaaaaaaaaaaaaaa.....",
+          "....aaaaaaaaaaaaaaaaaaaa....",
+          "...aaaaaaaaaaaaaaaaaaaaaa...",
+          "..aaaaaaaaaaaaaaaaaaaaaaaa..",
+          ".adadadadadadadadadadadadad.",
+          "dddddddddddddddddddddddddddd"
+        ]
+      }
+    },
+    "hillC": {
+      "note": "遠い丘。",
+      "anchor": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "frames": {
+        "f0": [
+          ".................aaaaaaaaaa.................",
+          "..............aaaaaaaaaaaaaaaa..............",
+          "...........aaaaaaaaaaaaaaaaaaaaaa...........",
+          ".........aaaaaaaaaaaaaaaaaaaaaaaaaa.........",
+          "........aaaaaaaaaaaaaaaaaaaaaaaaaaaa........",
+          "......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa......",
+          ".....aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.....",
+          "...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...",
+          "..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..",
+          ".aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
+          ".adadadadadadadadadadadadadadadadadadadadad.",
+          "dddddddddddddddddddddddddddddddddddddddddddd"
+        ]
+      }
+    },
+    "treeRound": {
+      "note": "丸い木。",
+      "anchor": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "frames": {
+        "f0": [
+          ".......kkkk.......",
+          "....kkkaaadkkk....",
+          "...kaaaaadddddk...",
+          "..kaaaaadddddddk..",
+          ".kaaaaadddddddddk.",
+          ".kaaaaddddddddddk.",
+          "kaaaaddddddddddddk",
+          "kaaadddddddddddddk",
+          "kaaddddddddddddddk",
+          ".kddddddddddddddk.",
+          ".kddddddddddddddk.",
+          "..kddddddddddddk..",
+          "...kddddddddddk...",
+          "....kkkddddkkk....",
+          ".......kddk.......",
+          ".......kddk.......",
+          ".......kddk.......",
+          ".......kddk.......",
+          ".......kadk.......",
+          ".......kddk.......",
+          ".......kadk.......",
+          ".......kddk......."
+        ]
+      }
+    },
+    "treePine": {
+      "note": "とがった木。",
+      "anchor": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "frames": {
+        "f0": [
+          "......kk......",
+          "......kk......",
+          ".....kddk.....",
+          ".....kddk.....",
+          "....kddddk....",
+          "....kkkkkk....",
+          ".....kddk.....",
+          "....kadddk....",
+          "....kddddk....",
+          "...kdaddddk...",
+          "..kkkkkkkkkk..",
+          ".....kddk.....",
+          "....kddddk....",
+          "...kdaddddk...",
+          ".kadadddddddk.",
+          "kkkkkkkkkkkkkk",
+          "......kk......",
+          "......kk......",
+          "......kk......",
+          "......kk......",
+          "......kk......"
+        ]
+      }
+    },
+    "grass": {
+      "note": "地面の上の縁。f0 と f1 を交互に出すと草が揺れる。",
+      "anchor": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "frames": {
+        "f0": [
+          "k..k..k.",
+          "kk.kk.kk",
+          "dddddddd",
+          "dadadada",
+          "dddddddd",
+          "ddaddada"
+        ],
+        "f1": [
+          ".k..k..k",
+          "kk.kk.kk",
+          "dddddddd",
+          "dadadada",
+          "dddddddd",
+          "ddaddada"
+        ]
+      }
+    },
+    "pebble": {
+      "note": "土の小石。",
+      "anchor": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "frames": {
+        "f0": [
+          ".AA.",
+          "aaak"
+        ]
+      }
+    },
+    "flower": {
+      "note": "土の花。f0 と f1 で風に揺れる。",
+      "anchor": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "frames": {
+        "f0": [
+          "..A..",
+          ".AkA.",
+          "..A..",
+          "..a..",
+          ".aa..",
+          "..a.."
+        ],
+        "f1": [
+          "...A.",
+          "..AkA",
+          "...A.",
+          "..a..",
+          ".aa..",
+          "..a.."
+        ]
+      }
+    },
+    "tuft": {
+      "note": "手前の草むら。",
+      "anchor": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "frames": {
+        "f0": [
+          "a..a..a...",
+          "aa.aa.aa..",
+          "kaakaakaa.",
+          "dkkkkkkkd."
+        ],
+        "f1": [
+          ".a..a..a..",
+          "aa.aa.aa..",
+          "kaakaakaa.",
+          "dkkkkkkkd."
         ]
       }
     }

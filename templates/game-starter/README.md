@@ -20,7 +20,9 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 | `make reference-check`  | 描き出した絵をリファレンス画像とバイト比較する |
 | `make reference-update` | いまの `build/shots/` をリファレンス画像として更新する |
 | `make flow FLOW=e2e/quit.flow` | 手順書（1 行 1 手）を画面なしで実機と同じ道に流す |
-| `START="at x=40 y=40" make run` | 始まりの登録簿（`src/Starts.flix`）の場面から起動する |
+| `START="at x=40 y=200" make run` | 始まりの登録簿（`src/Starts.flix`）の場面から起動する |
+
+スクロールが要るなら engine の Camera を足す（このスターターは画面 1 枚で動く）。
 
 ## 読む順（全体像のつかみ方）
 
@@ -29,14 +31,14 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
    1. `src/Game.flix` … App の組み立て。実機の起動（`src/Main.flix`）・flow・テストが同じ `Game.app` を使う。
    2. `src/World.flix` … 遊びの状態そのものと、次の状態を作る規則（`step`。純粋）。画面は `Screen` の enum（`Title`・`Play`）。
    3. `src/Res.flix` … 描く元（Doc と、Doc から作る仕上げ済みのドット絵・アトラス）。Doc を足すときは World でなくここに欄と `with*` を足す。
-   4. `src/View.flix` … 描く元と状態を絵に写す。場面に積んだ部品（背景・主役・塵・表紙の字）と、終了の確認の窓・静的な縁の枠。
+   4. `src/View.flix` … 描く元と状態を絵に写す。場面に積んだ部品（空・遠景・地面・主役・手前の草・表紙の字）と、終了の確認の窓・静的な縁の枠。
    5. `src/ZOrder.flix` … 画面全体の層の表。新しい層はここに case を足す。
    6. `src/Controls.flix` … キーの割り当てと Doc の読み込み・読み直し。Esc で終了の確認を出す（閉じるボタンは Main の `App.withCloseRequest`）。
    7. `src/Starts.flix` … 始まりの登録簿。起動（`START=`）・flow の `start`・テストが名前で場面を組む。
    8. `src/E2e.flix` … `e2e/*.flow` の語彙（役・問い）と指紋。手順書の書き方は engine の `engine_world/src/Flow.flix` 冒頭。
    9. `src/render/SceneRender.flix` … 決定的な場面を PNG に描き出す（リファレンス画像用）。
 3. 色・絵・キーは `assets/` の Doc（保存即反映）をいじる:
-   - `assets/*.theme.json` … 色票と仕上げの強さ。`src/ThemeDoc.flix` が読む。
+   - `assets/*.theme.json` … 4 色の色票。`src/ThemeDoc.flix` が読む。
    - `assets/player.keys.json` … キー割り当て。`src/KeysDoc.flix` が読む。
    - `assets/*.sprite.json` … ドット絵（文字格子）。絵は差し色 1 色で平らに塗り、ふち光・影は読み込み時に `PxShade` が乗せます。
    - `assets/*.shader.json` … 背景の塗り（画素ごとの計算）。書き方は engine の `docs/shader-doc.md`。

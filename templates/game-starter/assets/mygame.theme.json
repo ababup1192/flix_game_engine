@@ -1,14 +1,9 @@
 {
   "version": 1,
   "title": "色",
-  "note": "絵の見え方。shade はドット絵の塗りの仕上げ（読み込み時に 1 回だけ掛かるので、何体出しても重くならない）。いじると何が変わるか: bg=画面の下地 / accent=主人公の色 / accentLight・accentDark=主人公の明るい面と暗い面 / shade.rim=光の側の縁を明るく / shade.contact=影の側の縁を暗く / shade.dither=明暗の境を市松に散らす。",
-  "bg": "#11111a",
-  "accent": "#63b0ff",
-  "accentLight": "#bcdefa",
-  "accentDark": "#305f92",
-  "shade": {
-    "rim": 1.0,
-    "contact": 1.0,
-    "dither": 0.5
-  }
+  "note": "絵の見え方。画風は 4 色のドット絵で、色はこの 4 つだけ。bg=最も暗い色（輪郭・影・画面の縁）/ accentDark=暗い面 / accent=明るい面 / accentLight=最も明るい色。ドット絵の legend（k・d・a・A）と空の塗りがこの 4 色を引く。",
+  "bg": "#081820",
+  "accent": "#88c070",
+  "accentLight": "#e0f8d0",
+  "accentDark": "#346856"
 }

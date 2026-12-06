@@ -52,9 +52,8 @@ mod Controls {
     def reloadKeys(res: Res.Res): Res.Res \ Fs.FileRead =
         Res.withKeys(KeysDoc.load(KeysDoc.path()), res)
 
-    /// テーマは色に加えて仕上げの強さも持つので、絵も読み直して掛け直す。
     def reloadTheme(res: Res.Res): Res.Res \ Fs.FileRead =
-        Res.withTheme(ThemeDoc.load(ThemeDoc.path()), PxSpriteDoc.load(World.spritePath()), res)
+        Res.withTheme(ThemeDoc.load(ThemeDoc.path()), res)
 
     def reloadSprites(res: Res.Res): Res.Res \ Fs.FileRead =
         Res.withSprites(PxSpriteDoc.load(World.spritePath()), res)

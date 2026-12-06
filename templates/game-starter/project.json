@@ -7,7 +7,7 @@
   "windowWidth": 960,
   "windowHeight": 600,
   "windowScale": 2,
-  "clearColor": {"r": 0.066667, "g": 0.066667, "b": 0.101961},
+  "clearColor": {"r": 0.031373, "g": 0.094118, "b": 0.125490},
   "maxDeltaTime": 0.05,
   "textures": [],
   "// glyphs": "起動時に焼く字。auto=出た字から順に焼く / used=ソースとアセットにある字を先に焼く / all=フォントの全字",
@@ -17,7 +17,7 @@
   ],
   "sounds": [],
   "// shots": "render の場面の名前（source of truth は Shots.names。ここは bin/fge render の使い方に出す写し）。場面を足したら Shots.names と一緒にここも足す",
-  "shots": ["title", "main", "quit"],
+  "shots": ["title", "main", "walk", "quit"],
   "// tasks": "ゲーム固有の作業（bin/fge task <名前> [K=V…]・Makefile に別名があれば make <名前> も）。entry はヘッドレスの入口・cmd はコマンドの並び・env は K=V の既定",
   "tasks": {
     "doc-schema": {"entry": "DocSchemas.write", "about": "欄の宣言（DocSpec）で読む Doc の schema（assets/*.schema.json）を spec の出力で書き直す"}
@@ -29,14 +29,14 @@
       {
         "id": "theme",
         "pattern": "assets/mygame.theme.json",
-        "title": "色（背景・差し色）",
+        "title": "色（4 色）",
         "schema": "assets/theme.schema.json",
         "role": "material"
       },
       {
         "id": "shader",
         "pattern": "assets/*.shader.json",
-        "title": "空の塗り",
+        "title": "空の塗り（4 色のうち 2 色）",
         "schema": "assets/shader.schema.json",
         "role": "material"
       },

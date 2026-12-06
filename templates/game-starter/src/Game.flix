@@ -17,7 +17,7 @@ mod Game {
             reloads = Nil
         })
             |> App.withDocTable(Controls.docTable())
-            // 好きな場面から起動する・テストと flow が場面を名前で組む（START="at x=40 y=40" など）。
+            // 好きな場面から起動する・テストと flow が場面を名前で組む（START="at x=40 y=200" など）。
             |> App.withStarts(Starts.all() |> List.map(Resources.liftStart))
             // 描き出しの場面を実機でも開く（START=shot:main。描き出しと同じ World から始まる）。
             |> App.withShots(Resources.shotsOf(Shots.names(), Shots.worldOf))

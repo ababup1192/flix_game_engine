@@ -6,10 +6,10 @@ mod Shots {
     /// 場面の題と一言（Studio のギャラリーに出るラベル）は assets/*.scenes.json 側で、name をここの名前とそろえる。
     /// 場面を足したら、ここと sceneOf と project.json の shots を一緒に足す。
     pub def names(): List[String] =
-        "title" :: "main" :: "quit" :: Nil
+        "title" :: "main" :: "walk" :: "quit" :: Nil
 
     /// 名前 → 描き出しと同じ初めの World（initialWorld）から組んだ場面の World。描き出しはこの World をそのまま描く。
-    pub def worldOf(name: String, _res: Res.Res): Option[World.World] = sceneOf(name, initialWorld())
+    pub def worldOf(name: String, res: Res.Res): Option[World.World] = sceneOf(name, res, initialWorld())
 
     /// 描き出しの初めの World（時刻は renderTime）。
     def initialWorld(): World.World = { t = renderTime() | World.initial() }
@@ -20,10 +20,11 @@ mod Shots {
 
     /// 名前 → その場面の World。names と対で保つ。名前で引く形にしてあるので、
     /// SHOT で 1 枚だけ生成するときに残りの場面は組まない。
-    def sceneOf(name: String, w0: World.World): Option[World.World] =
+    def sceneOf(name: String, res: Res.Res, w0: World.World): Option[World.World] =
         match name {
             case "title" => Some(w0)
             case "main"  => Some(World.begin(w0))
+            case "walk"  => Some(World.step(res, { x = -1.0, y = 0.0 }, 0.0, World.placeHero(res, { x = 330.0, y = 215.0 }, w0)))   // 左へ歩いている途中（歩きのコマ・反転）
             case "quit"  => Some(World.askQuit(World.begin(w0)))   // Esc・閉じるボタンで出る終了の確認（Layer.Prompt）
             case _       => None
         }

@@ -15,8 +15,8 @@ mod TestStarts {
     /// at は主人公を x・y に置く。
     @Test
     def testAtPlacesTheHero(): Unit \ Assert + Fs.FileRead =
-        let started = App.startOrBug(app(), "at", Map#{"x" => "60", "y" => "50"});
-        Assert.assertEq(expected = Some((60.0, 50.0)), Resources.read((_, w) -> heroOf(w), started))
+        let started = App.startOrBug(app(), "at", Map#{"x" => "60", "y" => "200"});
+        Assert.assertEq(expected = Some((60.0, 200.0)), Resources.read((_, w) -> heroOf(w), started))
 
     /// 数でない座標は組まずに理由を返す。
     @Test

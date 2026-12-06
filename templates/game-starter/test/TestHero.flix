@@ -24,10 +24,10 @@ mod TestHero {
 
     @Test
     def testHeroClampedInsideScreen(): Unit \ Assert =
-        // 端で止まるのはルール。左上へどれだけ押しても主人公全体が画面内に残る。
+        // 端で止まるのはルール。左上へどれだけ押しても主人公全体が画面内（と地面の上）に残る。
         let w = World.step(res(), { x = -1.0, y = -1.0 }, 1000.0, w0());
         let box = World.heroBox(res());
-        Assert.assertEq(expected = Some((box#x / 2.0, box#y / 2.0)), World.heroAt(w) |> Option.map(p -> (p#x, p#y)))
+        Assert.assertEq(expected = Some((box#x / 2.0, World.minCenterY(box))), World.heroAt(w) |> Option.map(p -> (p#x, p#y)))
 
     @Test
     def testHeroBoxFollowsTheSprite(): Unit \ Assert =

@@ -2,7 +2,7 @@
 // Res は World を使わない（使う向きは World → Res だけ。lint/rules.flix の module-cycle）。
 mod Res {
 
-    use fge::{PxShade, PxSpriteAtlas, PxSpriteDoc, ShaderDoc}
+    use fge::{PxSpriteAtlas, PxSpriteDoc, ShaderDoc}
 
     /// 起動時と描き出しが同じ形で読む Doc の束（Controls.loadDocs）。
     pub type alias Docs = {
@@ -16,7 +16,6 @@ mod Res {
     pub type alias Res = {
         keys = KeysDoc.Doc,
         theme = ThemeDoc.Doc,
-        // 仕上げ（shaded）を掛けた後のドット絵。
         sprites = PxSpriteDoc.Doc,
         // ドット絵を 1 枚にまとめたアトラスと、その画素から導いた鍵（bakedOf）。
         atlas = PxSpriteAtlas.Baked,
@@ -24,11 +23,10 @@ mod Res {
         shader = ShaderDoc.Spec
     }
 
-    /// Doc の束から描く元を組む（仕上げとアトラスもここで作る）。
+    /// Doc の束から描く元を組む（アトラスもここで作る）。
     pub def build(docs: Docs): Res =
-        let sprites = shaded(docs#theme, docs#sprites);
-        let (baked, key) = bakedOf(docs#theme, sprites);
-        { keys = docs#keys, theme = docs#theme, sprites = sprites, atlas = baked, atlasKey = key, shader = docs#shader }
+        let (baked, key) = bakedOf(docs#theme, docs#sprites);
+        { keys = docs#keys, theme = docs#theme, sprites = docs#sprites, atlas = baked, atlasKey = key, shader = docs#shader }
 
     /// GPU に登録するアトラスの論理名（View の drawQuad と Main の withSpriteAtlases がこの名前で待ち合わせる）。
     pub def atlasName(): String = "px"
@@ -36,14 +34,6 @@ mod Res {
     /// GPU と描き出しへ渡すアトラスの一覧。
     pub def atlases(res: Res): List[{ texture = String, key = String, baked = PxSpriteAtlas.Baked }] =
         { texture = atlasName(), key = res#atlasKey, baked = res#atlas } :: Nil
-
-    /// 「中の色 → (明るい色, 暗い色)」の対応。色そのものでなく文字の並びなので、絵の構造 = コード側に置く。
-    def shadeRamp(): PxShade.Ramp =
-        Map#{ 'a' => ('A', 'd') }
-
-    /// 読み込んだドット絵に仕上げ（ふち光・接地影・ディザ）を掛ける。掛かるのは読み込み直後の 1 回だけ。
-    def shaded(theme: ThemeDoc.Doc, doc: PxSpriteDoc.Doc): PxSpriteDoc.Doc =
-        PxShade.shadeDoc(ThemeDoc.pxShade(theme), shadeRamp(), doc)
 
     /// ドット絵を 1 枚のアトラスにまとめ、GPU キャッシュ用の鍵と対で返す。
     ///
@@ -60,17 +50,15 @@ mod Res {
 
     pub def withKeys(keys: KeysDoc.Doc, res: Res): Res = { keys = keys | res }
 
-    /// テーマには仕上げの強さも入っているので、色を変えたら絵も掛け直す（sprites は仕上げを掛ける前の Doc）。
-    pub def withTheme(theme: ThemeDoc.Doc, sprites: PxSpriteDoc.Doc, res: Res): Res =
-        withShadedSprites(theme, sprites, res)
+    /// 絵の色は legend の意味色キーをテーマで解いて作るので、色を変えたらアトラスも作り直す。
+    pub def withTheme(theme: ThemeDoc.Doc, res: Res): Res = withBaked(theme, res#sprites, res)
 
-    pub def withSprites(sprites: PxSpriteDoc.Doc, res: Res): Res = withShadedSprites(res#theme, sprites, res)
+    pub def withSprites(sprites: PxSpriteDoc.Doc, res: Res): Res = withBaked(res#theme, sprites, res)
 
     pub def withShader(shader: ShaderDoc.Spec, res: Res): Res = { shader = shader | res }
 
     /// WhyNot: 位置や時刻の更新ではここを通らない（作り直すのは Doc を読み直した時だけ）。
-    def withShadedSprites(theme: ThemeDoc.Doc, sprites: PxSpriteDoc.Doc, res: Res): Res =
-        let doc = shaded(theme, sprites);
-        let (baked, key) = bakedOf(theme, doc);
-        { theme = theme, sprites = doc, atlas = baked, atlasKey = key | res }
+    def withBaked(theme: ThemeDoc.Doc, sprites: PxSpriteDoc.Doc, res: Res): Res =
+        let (baked, key) = bakedOf(theme, sprites);
+        { theme = theme, sprites = sprites, atlas = baked, atlasKey = key | res }
 }

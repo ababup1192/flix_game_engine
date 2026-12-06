@@ -1,5 +1,5 @@
-# 主人公を左上の寄りに置いて右へ歩かせる。
-start at x=60 y=60
+# 主人公を左寄りに置いて右へ歩かせる。
+start at x=60 y=160
 expect x=60
 hold right 0.5
-expect x>60&y=60
+expect x>60&y=160
