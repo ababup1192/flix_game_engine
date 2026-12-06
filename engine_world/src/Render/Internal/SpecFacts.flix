@@ -70,12 +70,10 @@ pub mod Render.Internal.SpecFacts {
         let surfaces = items |> List.filterMap(placed -> {
             let leaf = match placed#item {
                 case Render.Item.Clipped(_) => fst(Render.unwrapClip(placed#item, None))
+                // WhyNot: 種類ごとの腕を並べない — ここは Clipped を剥がすだけで、種類の見分けは asShader が全腕で持つ。
                 case other                  => other
             };
-            match leaf {
-                case Render.Item.Shader(s) => Some((placed, s))
-                case _                     => None
-            }
+            Render.asShader(leaf) |> Option.map(s -> (placed, s))
         });
         List.zip(surfaces, factsFor(List.map(ps -> snd(ps)#spec, surfaces))) |> List.map(sf -> {
             let ((placed, s), facts) = sf;
@@ -93,9 +91,9 @@ pub mod Render.Internal.SpecFacts {
     pub def world3dReadersWith(table: Table, items: List[Render.PlacedItem]): List[String] =
         items |> List.filterMap(placed -> {
             let (leaf, _clip) = Render.unwrapClip(placed#item, None);
-            match leaf {
-                case Render.Item.Shader(s) if factsOf(table, s#spec)#world3d => Some(s#spec#name)
-                case _                                                       => None
+            match Render.asShader(leaf) {
+                case Some(s) if factsOf(table, s#spec)#world3d => Some(s#spec#name)
+                case _                                         => None
             }
         }) |> List.distinct
 
@@ -103,10 +101,10 @@ pub mod Render.Internal.SpecFacts {
     pub def missingParamsWith(table: Table, items: List[Render.PlacedItem]): List[(String, String)] =
         items |> List.flatMap(placed -> {
             let (leaf, _clip) = Render.unwrapClip(placed#item, None);
-            match leaf {
-                case Render.Item.Shader(s) => factsOf(table, s#spec)#paramNames
+            match Render.asShader(leaf) {
+                case Some(s) => factsOf(table, s#spec)#paramNames
                     |> List.filterMap(n -> if (Map.memberOf(n, s#params)) None else Some((s#spec#name, n)))
-                case _ => Nil
+                case None => Nil
             }
         }) |> List.distinct
 }

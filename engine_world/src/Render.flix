@@ -233,8 +233,12 @@ pub mod Render {
         match item {
             case Item.Shader(s)  => Item.Shader({ params = Map.union(params, s#params) | s })
             case Item.Clipped(c) => Item.Clipped({ inner = withParamsItem(params, c#inner) | c })
+            case Item.Sprite(_)  => item
+            case Item.Text(_)    => item
+            case Item.Box(_)     => item
+            case Item.Poly(_)    => item
+            case Item.Scene3d(_) => item
             case Item.MultiMesh2d(_) => item
-            case other           => other
         }
 
     /// World / Normal を読む面の Spec の名前（重複なし・知らせる物）。2D の面ではその値は 0 になる。
@@ -350,14 +354,61 @@ pub mod Render {
                 bug!("Render.atCenter: Poly は at がそのまま中心 — { at = center, item = … } と書く")
             case Item.MultiMesh2d(_) =>
                 bug!("Render.atCenter: 群れの位置は at を原点にした値 — { at = center, item = … } と書く")
-            case _ =>
-                { at = { x = center#x - size#x / 2.0, y = center#y - size#y / 2.0 }, item = item }
+            case Item.Sprite(_)  => centered(center, size, item)
+            case Item.Text(_)    => centered(center, size, item)
+            case Item.Box(_)     => centered(center, size, item)
+            case Item.Shader(_)  => centered(center, size, item)
+            case Item.Scene3d(_) => centered(center, size, item)
+            case Item.Clipped(_) => bug!("Render.atCenter: leafOf が Clipped を剥がすのでここには届かない")
+        }
+
+    def centered(center: Vec2.Vec2, size: Vec2.Vec2, item: Item): PlacedItem =
+        { at = { x = center#x - size#x / 2.0, y = center#y - size#y / 2.0 }, item = item }
+
+    /// 剥がした芯の item が Shader ならその欄。種類を足した時にコンパイルが止まるよう、素の `_` で受けず全腕を書く（asScene3d・asMultiMesh2d も同じ）。
+    def asShader(leaf: Item): Option[{ rect = Rect2.Rect2, spec = ShaderDoc.Spec, t = Float64,
+                                       mask = List[List[Vec2.Vec2]], zIndex = Int32, blend = DrawCmd.BlendMode, alpha = Float64,
+                                       params = Map[String, Float64] }] =
+        match leaf {
+            case Item.Sprite(_) => None
+            case Item.Text(_) => None
+            case Item.Box(_) => None
+            case Item.Poly(_) => None
+            case Item.Clipped(_) => bug!("Render.asShader: 呼び手が unwrapClip で Clipped を剥がしてから渡す")
+            case Item.Shader(v) => Some(v)
+            case Item.Scene3d(_) => None
+            case Item.MultiMesh2d(_) => None
+        }
+
+    def asScene3d(leaf: Item): Option[Scene3d.Scene3dCmd] =
+        match leaf {
+            case Item.Sprite(_) => None
+            case Item.Text(_) => None
+            case Item.Box(_) => None
+            case Item.Poly(_) => None
+            case Item.Clipped(_) => bug!("Render.asScene3d: 呼び手が unwrapClip で Clipped を剥がしてから渡す")
+            case Item.Shader(_) => None
+            case Item.Scene3d(v) => Some(v)
+            case Item.MultiMesh2d(_) => None
+        }
+
+    def asMultiMesh2d(leaf: Item): Option[Render.Internal.MultiMeshItem.Group] =
+        match leaf {
+            case Item.Sprite(_) => None
+            case Item.Text(_) => None
+            case Item.Box(_) => None
+            case Item.Poly(_) => None
+            case Item.Clipped(_) => bug!("Render.asMultiMesh2d: 呼び手が unwrapClip で Clipped を剥がしてから渡す")
+            case Item.Shader(_) => None
+            case Item.Scene3d(_) => None
+            case Item.MultiMesh2d(v) => Some(v)
         }
 
     /// Clipped を剥がした芯の item（ガード判定用 — clip 矩形は見ない）。
     def leafOf(item: Item): Item =
         match item {
             case Item.Clipped(c) => leafOf(c#inner)
+            // WhyNot: 種類ごとの腕を並べない — 問うのは「Clipped か」だけで、新しい種類もそのまま芯になる。
             case leaf            => leaf
         }
 
@@ -383,6 +434,7 @@ pub mod Render {
     def onLeaf(f: Item -> Item, item: Item): Item =
         match item {
             case Item.Clipped(c) => Item.Clipped({ inner = onLeaf(f, c#inner) | c })
+            // WhyNot: 種類ごとの腕を並べない — 種類の見分けは f の match が全腕で持つ。ここは Clipped を剥がすだけ。
             case leaf            => f(leaf)
         }
 
@@ -458,6 +510,7 @@ pub mod Render {
     def overClipRects(f: Rect2.Rect2 -> Rect2.Rect2, item: Item): Item =
         match item {
             case Item.Clipped(c) => Item.Clipped({ rect = f(c#rect), inner = overClipRects(f, c#inner) })
+            // WhyNot: 種類ごとの腕を並べない — 触るのは Clipped の矩形だけで、葉はどの種類でもそのまま返す。
             case leaf            => leaf
         }
 
@@ -837,7 +890,13 @@ pub mod Render {
     def multiMeshCountsOf(items: List[PlacedItem]): List[Int32] =
         items |> List.filterMap(placed -> match leafOf(placed#item) {
             case Item.MultiMesh2d(g) => Some(Render.Internal.MultiMeshItem.countOf(g))
-            case _                   => None
+            case Item.Sprite(_)      => None
+            case Item.Text(_)        => None
+            case Item.Box(_)         => None
+            case Item.Poly(_)        => None
+            case Item.Shader(_)      => None
+            case Item.Scene3d(_)     => None
+            case Item.Clipped(_)     => bug!("Render.multiMeshCountsOf: leafOf が Clipped を剥がすのでここには届かない")
         })
 
     /// Clipped を剥がし、(芯の item, 有効な clip 矩形) を返す。入れ子の clip 矩形は交差する。
@@ -851,6 +910,7 @@ pub mod Render {
                     case Some(r) => Some(Rect2.intersect(r, c#rect))
                 };
                 unwrapClip(c#inner, merged)
+            // WhyNot: 種類ごとの腕を並べない — Clipped を剥がす以外に種類で変わる事が無い。
             case leaf => (leaf, clip)
         }
 

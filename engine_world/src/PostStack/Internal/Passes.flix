@@ -412,8 +412,12 @@ pub mod PostStack.Internal.Passes {
     def sceneIn(at: Vec2.Vec2, item: Render.Item): Option[(Vec2.Vec2, Scene3d.Scene3dCmd)] = match item {
         case Render.Item.Scene3d(cmd) => Some((at, cmd))
         case Render.Item.Clipped(c)   => sceneIn(at, c#inner)
+        case Render.Item.Sprite(_) => None
+        case Render.Item.Text(_) => None
+        case Render.Item.Box(_) => None
+        case Render.Item.Poly(_) => None
+        case Render.Item.Shader(_) => None
         case Render.Item.MultiMesh2d(_) => None
-        case _                        => None
     }
 
     /// 一番大きい場面の、scenesOf の並びの中の番号（同じ大きさなら先の物）。
@@ -440,8 +444,12 @@ pub mod PostStack.Internal.Passes {
         case Render.Item.Clipped(c)   =>
             let (next, inner) = sceneInputsIn(n, inputs, count, c#inner);
             (next, Render.Item.Clipped({ inner = inner | c }))
+        case Render.Item.Sprite(_) => (count, item)
+        case Render.Item.Text(_) => (count, item)
+        case Render.Item.Box(_) => (count, item)
+        case Render.Item.Poly(_) => (count, item)
+        case Render.Item.Shader(_) => (count, item)
         case Render.Item.MultiMesh2d(_) => (count, item)
-        case _                        => (count, item)
     }
 
     def area(cmd: Scene3d.Scene3dCmd): Float64 = cmd#size#x * cmd#size#y

@@ -45,7 +45,14 @@ pub mod Render.Internal.Extract {
             case Render.Item.MultiMesh2d(g) if Option.nonEmpty(MultiMesh2d.fieldsOf(g#mesh)#sourceRect) =>
                 let name = Render.Internal.MultiMeshItem.textureOf(g);
                 if (Set.memberOf(name, acc)) acc else Set.insert(name, acc)
-            case _ => acc
+            case Render.Item.Sprite(_)      => acc
+            case Render.Item.MultiMesh2d(_) => acc
+            case Render.Item.Text(_)        => acc
+            case Render.Item.Box(_)         => acc
+            case Render.Item.Poly(_)        => acc
+            case Render.Item.Shader(_)      => acc
+            case Render.Item.Scene3d(_)     => acc
+            case Render.Item.Clipped(_)     => acc
         }, Set.empty())
 
     /// pushPlain に、clip の無い region つき Sprite（寸法は infos から引く）を足した物。
@@ -62,6 +69,7 @@ pub mod Render.Internal.Extract {
             case Render.Item.MultiMesh2d(g) =>
                 pushMultiMesh(Map.get(Render.Internal.MultiMeshItem.textureOf(g), infos) |> Option.flatten, ds, placed#at, g);
                 true
+            // WhyNot: 残りの種類の腕を並べない — 速い道は数の多い 2 種類だけで、ほかは網羅の pushPlain・toDrawables が受ける。
             case _ => pushPlain(ds, placed)
         }
 
@@ -81,6 +89,7 @@ pub mod Render.Internal.Extract {
             case Render.Item.Box(b) =>
                 MutList.push(boxDrawable(b#size, b#color, b#alpha, b#rotation, b#style, b#zIndex, b#blend, placed#at), ds);
                 true
+            // WhyNot: 残りの種類の腕を並べない — 速い道に乗らない物は false を返して網羅の pushPlaced へ落とす。
             case _ => false
         }
 
@@ -100,6 +109,7 @@ pub mod Render.Internal.Extract {
         match placed#item {
             case Render.Item.Clipped(_) => pushClipped(toDs, ds, ps, placed)
             case Render.Item.Poly(p)    => MutList.push(polyCmd(at, p), ps)
+            // WhyNot: 種類ごとの腕を増やさない — 8000 バイト（JIT）の上限があり、残りは網羅の toDs が受ける。
             case other                  => toDs(other, at) |> List.forEach(d -> MutList.push(d, ds))
         };
         // WhyNot: この () を消さない — match の枝の呼び出しが末尾になり、drawInto のループが JIT から外れる。
@@ -189,6 +199,7 @@ pub mod Render.Internal.Extract {
                 case None => Render.toDrawables(item, pos)
             }
             case Render.Item.MultiMesh2d(g) => multiMeshDrawables(multiMeshInfo(textureInfoOf, g), g, pos)
+            // WhyNot: 残りの種類の腕を並べない — 速い道で特別に扱うのは上の 3 種類だけで、ほかは網羅の toDrawables が受ける。
             case other => Render.toDrawables(other, pos)
         }
 

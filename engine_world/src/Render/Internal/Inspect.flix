@@ -5,6 +5,7 @@ pub mod Render.Internal.Inspect {
         items |> List.foldLeft((acc, placed) -> {
             let leaf = match placed#item {
                 case Render.Item.Clipped(_) => fst(Render.unwrapClip(placed#item, None))
+                // WhyNot: 種類ごとの腕を並べない — ここは Clipped を剥がすだけで、種類の見分けは下の match が全腕で持つ。
                 case other           => other
             };
             match leaf {
@@ -14,8 +15,13 @@ pub mod Render.Internal.Inspect {
                         let cp = TextLayout.charToCodePoint(ch);
                         inner * 1099511628211i64 + Int32.toInt64(cp)
                     }, withTexture)
+                case Render.Item.Sprite(_) => acc
+                case Render.Item.Box(_) => acc
+                case Render.Item.Poly(_) => acc
+                case Render.Item.Shader(_) => acc
+                case Render.Item.Scene3d(_) => acc
                 case Render.Item.MultiMesh2d(_) => acc
-                case _ => acc
+                case Render.Item.Clipped(_) => bug!("Render.glyphFingerprint: unwrapClip が Clipped を剥がすのでここには届かない")
             }
         }, -3750763034362895579i64)
 
@@ -27,7 +33,9 @@ pub mod Render.Internal.Inspect {
             case (Render.Item.Text(t), _)   => Set.insert(t#fontAtlas#textureName, acc)
             case (Render.Item.Shader(s), _) => List.foldLeft((names, n) -> Set.insert(n, names), acc, Render.cachedBySpec(texNamesOf, ShaderDoc.texNames, s#spec))
             case (Render.Item.MultiMesh2d(g), _) => Set.insert(Render.Internal.MultiMeshItem.textureOf(g), acc)
-            case _                   => acc
+            case (Render.Item.Box(_), _)     => acc
+            case (Render.Item.Scene3d(_), _) => acc
+            case (Render.Item.Clipped(_), _) => bug!("Render.assetNames: unwrapClip が Clipped を剥がすのでここには届かない")
         }, Set.empty())
     }
 
@@ -48,8 +56,13 @@ pub mod Render.Internal.Inspect {
                         let had = Map.get(atlas#textureName, acc) |> Option.getWithDefault(Set.empty());
                         Map.insert(atlas#textureName, Set.union(had, List.toSet(missing)), acc)
                     }
+                case Render.Item.Sprite(_) => acc
+                case Render.Item.Box(_) => acc
+                case Render.Item.Poly(_) => acc
+                case Render.Item.Shader(_) => acc
+                case Render.Item.Scene3d(_) => acc
                 case Render.Item.MultiMesh2d(_) => acc
-                case _ => acc
+                case Render.Item.Clipped(_) => bug!("Render.missingGlyphs: unwrapClip が Clipped を剥がすのでここには届かない")
             }
         }, Map.empty())
 
@@ -65,15 +78,14 @@ pub mod Render.Internal.Inspect {
     pub def shaderSurfaces(items: List[Render.PlacedItem]): List[Render.ShaderSurface] =
         items |> List.filterMap(placed -> {
             let (leaf, _clip) = Render.unwrapClip(placed#item, None);
-            match leaf {
-                case Render.Item.Shader(s) =>
+            match Render.asShader(leaf) {
+                case Some(s) =>
                     Some({ rect = { position = placed#at, size = s#rect#size },
                            spec = ShaderDoc.Internal.bindRectSize(s#rect#size, ShaderDoc.bindParams(s#params, foldAlpha(s#alpha, s#spec))), time = s#t,
                            mask = s#mask |> List.map(poly ->
                                poly |> List.map(v -> Vec2.add(placed#at, v))),
                            zIndex = s#zIndex, blend = s#blend })
-                case Render.Item.MultiMesh2d(_) => None
-                case _ => None
+                case None => None
             }
         })
 
@@ -97,22 +109,25 @@ pub mod Render.Internal.Inspect {
                     (Set.insert(z, surfaceZs), sceneZs, if (Set.memberOf(z, sceneZs)) Set.insert(z, found) else found)
                 case Render.Item.Scene3d(_) =>
                     (surfaceZs, Set.insert(z, sceneZs), if (Set.memberOf(z, surfaceZs)) Set.insert(z, found) else found)
-                case Render.Item.MultiMesh2d(_) =>
-                    if (Set.memberOf(z, surfaceZs) or Set.memberOf(z, sceneZs)) (surfaceZs, sceneZs, Set.insert(z, found)) else acc
-                case _               =>
-                    if (Set.memberOf(z, surfaceZs) or Set.memberOf(z, sceneZs)) (surfaceZs, sceneZs, Set.insert(z, found)) else acc
+                case Render.Item.Sprite(_)      => markIfShared(z, surfaceZs, sceneZs, found, acc)
+                case Render.Item.Box(_)         => markIfShared(z, surfaceZs, sceneZs, found, acc)
+                case Render.Item.Text(_)        => markIfShared(z, surfaceZs, sceneZs, found, acc)
+                case Render.Item.Poly(_)        => markIfShared(z, surfaceZs, sceneZs, found, acc)
+                case Render.Item.MultiMesh2d(_) => markIfShared(z, surfaceZs, sceneZs, found, acc)
+                case Render.Item.Clipped(_)     => bug!("Render.surfaceZShared: unwrapClip が Clipped を剥がすのでここには届かない")
             }
         }, ((Set.empty(): Set[Int32]), (Set.empty(): Set[Int32]), (Set.empty(): Set[Int32])));
         Set.toList(shared)
 
+    /// 面でも場面でもない物の z が、面か場面の z と同じなら found へ足す（同じなら acc のまま）。
+    def markIfShared(z: Int32, surfaceZs: Set[Int32], sceneZs: Set[Int32], found: Set[Int32],
+                     acc: (Set[Int32], Set[Int32], Set[Int32])): (Set[Int32], Set[Int32], Set[Int32]) =
+        if (Set.memberOf(z, surfaceZs) or Set.memberOf(z, sceneZs)) (surfaceZs, sceneZs, Set.insert(z, found)) else acc
+
     pub def withoutShaders(items: List[Render.PlacedItem]): List[Render.PlacedItem] =
         items |> List.filter(placed -> {
             let (leaf, _clip) = Render.unwrapClip(placed#item, None);
-            match leaf {
-                case Render.Item.Shader(_) => false
-                case Render.Item.MultiMesh2d(_) => true
-                case _              => true
-            }
+            Option.isEmpty(Render.asShader(leaf))
         })
 
     pub def drawScenes3d(items: List[Render.PlacedItem]): List[Scene3d.RenderCmd] =
@@ -121,21 +136,14 @@ pub mod Render.Internal.Inspect {
             case Render.Item.MultiMesh2d(_) => None
             case Render.Item.Clipped(_)  =>
                 let (leaf, clip) = Render.unwrapClip(placed#item, None);
-                match leaf {
-                    case Render.Item.Scene3d(sc) => Some({ at = placed#at, clip = clip, scene = sc })
-                    case Render.Item.MultiMesh2d(_) => None
-                    case _                => None
-                }
+                Render.asScene3d(leaf) |> Option.map(sc -> { at = placed#at, clip = clip, scene = sc })
+            // WhyNot: Clipped 以外の種類の腕を並べない — 外側が見るのは「clip なしの Scene3d」と「Clipped（下で剥がして asScene3d が全腕で見る）」だけ。
             case _                => None
         })
 
     pub def withoutScenes3d(items: List[Render.PlacedItem]): List[Render.PlacedItem] =
         items |> List.filter(placed -> {
             let (leaf, _clip) = Render.unwrapClip(placed#item, None);
-            match leaf {
-                case Render.Item.Scene3d(_) => false
-                case Render.Item.MultiMesh2d(_) => true
-                case _               => true
-            }
+            Option.isEmpty(Render.asScene3d(leaf))
         })
 }

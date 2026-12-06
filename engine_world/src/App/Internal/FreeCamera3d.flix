@@ -94,7 +94,12 @@ pub mod App.Internal.FreeCamera3d {
     def scenesOfItem(at: Vec2.Vec2, item: Render.Item): List[Scene] = match item {
         case Render.Item.Scene3d(cmd) => (at, cmd) :: Nil
         case Render.Item.Clipped(c)   => scenesOfItem(at, c#inner)
-        case _                        => Nil
+        case Render.Item.Sprite(_) => Nil
+        case Render.Item.Text(_) => Nil
+        case Render.Item.Box(_) => Nil
+        case Render.Item.Poly(_) => Nil
+        case Render.Item.Shader(_) => Nil
+        case Render.Item.MultiMesh2d(_) => Nil
     }
 
     /// 描く木の中の場面を並びの順に（Pass の items → items。Clipped の中まで）。PostStack は world を Pass 側へ入れるので Pass を先に見る。
@@ -121,7 +126,12 @@ pub mod App.Internal.FreeCamera3d {
     def mapItem(f: Scene3d.Scene3dCmd -> Scene3d.Scene3dCmd, item: Render.Item): Render.Item = match item {
         case Render.Item.Scene3d(cmd) => Render.Item.Scene3d(f(cmd))
         case Render.Item.Clipped(c)   => Render.Item.Clipped({ inner = mapItem(f, c#inner) | c })
-        case _                        => item
+        case Render.Item.Sprite(_) => item
+        case Render.Item.Text(_) => item
+        case Render.Item.Box(_) => item
+        case Render.Item.Poly(_) => item
+        case Render.Item.Shader(_) => item
+        case Render.Item.MultiMesh2d(_) => item
     }
 
     def mapPlaced(f: Scene3d.Scene3dCmd -> Scene3d.Scene3dCmd, placed: Render.PlacedItem): Render.PlacedItem =

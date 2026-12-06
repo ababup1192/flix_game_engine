@@ -361,8 +361,13 @@ pub mod Annotate {
                 let name = Ray3d.nearestInstance(ray, sc#camera#far, Scene3d.instancesOf(sc))
                     |> Option.map(match (i, _) -> Scene3d.nameOf(i)) |> Option.getWithDefault("");
                 { name = name | hit }
+            case Render.Item.Sprite(_) => hit
+            case Render.Item.Text(_) => hit
+            case Render.Item.Box(_) => hit
+            case Render.Item.Poly(_) => hit
+            case Render.Item.Clipped(_) => hit
+            case Render.Item.Shader(_) => hit
             case Render.Item.MultiMesh2d(_) => hit
-            case _ => hit
         }
 
     /// 描画物 1 件を覆う矩形（デザイン座標）。回転は無視した外形の近似。

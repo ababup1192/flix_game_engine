@@ -23,10 +23,7 @@ pub mod Render.Internal.MultiMeshItem {
         let kept = items |> List.filter(placed -> not isGroup(placed#item));
         (kept, List.length(items) - List.length(kept))
 
-    def isGroup(item: Render.Item): Bool = match Render.leafOf(item) {
-        case Render.Item.MultiMesh2d(_) => true
-        case _                          => false
-    }
+    def isGroup(item: Render.Item): Bool = Option.nonEmpty(Render.asMultiMesh2d(Render.leafOf(item)))
 
     /// 速い道（描き手へ列のまま渡す道）に乗る群れ 1 つ。at = 置き場所・clip = Clipped の入れ子を交差した矩形。
     pub type alias Fast = { at = Vec2.Vec2, clip = Option[Rect2.Rect2], group = Group }
@@ -71,7 +68,9 @@ pub mod Render.Internal.MultiMeshItem {
             case Render.Item.Text(t)        => dropWaiting(t#zIndex, waiting, fallen)
             case Render.Item.Shader(s)      => dropWaiting(s#zIndex, waiting, fallen)
             case Render.Item.Clipped(_)     => scanItem(Render.leafOf(item), idx, waiting, fallen)
-            case _                          => waiting
+            // WhyNot: Poly・Scene3d は待ちを落とさない — 別の列で群れの後ろに描くので、z が同じでも群れの前後は変わらない（partitionMultiMeshes の doc）。
+            case Render.Item.Poly(_)        => waiting
+            case Render.Item.Scene3d(_)     => waiting
         }
 
     /// z で待っている群れを今の道へ落とす（待ちが空の間は Map を引かない）。
@@ -102,10 +101,7 @@ pub mod Render.Internal.MultiMeshItem {
 
     def fastOf(placed: Render.PlacedItem): Option[Fast] =
         let (leaf, clip) = Render.unwrapClip(placed#item, None);
-        match leaf {
-            case Render.Item.MultiMesh2d(g) => Some({ at = placed#at, clip = clip, group = g })
-            case _                          => None
-        }
+        Render.asMultiMesh2d(leaf) |> Option.map(g -> { at = placed#at, clip = clip, group = g })
 
     /// 速い道の群れ 1 つぶんの描画依頼。絵の寸法は切り出しのある群れだけ textureInfoOf で引く（引けなければ全体 × 大きさ。今の道と同じ）。
     pub def toRenderCmd(textureInfoOf: String -> Option[GameEngine.TextureInfo] \ ef, fast: Fast): DrawCmd.MultiMesh2dRenderCmd \ ef =

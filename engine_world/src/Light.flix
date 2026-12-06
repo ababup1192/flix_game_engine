@@ -174,11 +174,7 @@ pub mod Light {
 
     /// ハロに光の色と強さを乗せる（Sprite の tint と alpha を差し替える薄い修飾）。
     def tintHalo(light: Light, item: Render.Item): Render.Item =
-        match item {
-            case Render.Item.Sprite(s) =>
-                Render.Item.Sprite({ tint = light#color, alpha = light#halo | s })
-            case other => other
-        }
+        Render.fade(light#halo, Render.tinted(light#color, item))
 
     // ── 低レベル口（通常は items を使う。多灯シーンで occluders 判定を挟まず
     //    直接呼びたいときに使う） ──

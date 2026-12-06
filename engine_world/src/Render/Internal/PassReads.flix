@@ -18,7 +18,9 @@ pub mod Render.Internal.PassReads {
                 case Render.Item.Shader(sh)  => Render.Internal.SpecFacts.factsOf(facts, sh#spec)#texNames
                 case Render.Item.Scene3d(sc) => sc#billboards |> List.map(b -> Scene3d.billboardFieldsOf(b)#texture)
                 case Render.Item.MultiMesh2d(g) => Render.Internal.MultiMeshItem.textureOf(g) :: Nil
-                case _                       => Nil
+                case Render.Item.Text(_)     => Nil
+                case Render.Item.Box(_)      => Nil
+                case Render.Item.Clipped(_)  => bug!("Render.passReadNames: unwrapClip が Clipped を剥がすのでここには届かない")
             }
         }) |> List.distinct
 
@@ -41,7 +43,9 @@ pub mod Render.Internal.PassReads {
             case Render.Item.Scene3d(sc) =>
                 if (List.forAll(b -> { let t = Scene3d.billboardFieldsOf(b)#texture; f(t) == t }, sc#billboards)) leaf
                 else Render.Item.Scene3d({ billboards = List.map(renameBillboard(f), sc#billboards) | sc })
-            case other            => other
+            case Render.Item.Text(_)     => leaf
+            case Render.Item.Box(_)      => leaf
+            case Render.Item.Clipped(_)  => bug!("Render.renameReads: onLeafIO が Clipped を剥がすのでここには届かない")
         }, item)
 
     /// ビルボードの貼る絵の名前だけを f で替える（ほかの欄はそのまま）。
@@ -61,6 +65,7 @@ pub mod Render.Internal.PassReads {
     def onLeafIO(f: Render.Item -> Render.Item \ IO, item: Render.Item): Render.Item \ IO =
         match item {
             case Render.Item.Clipped(c) => Render.Item.Clipped({ inner = onLeafIO(f, c#inner) | c })
+            // WhyNot: 種類ごとの腕を並べない — 種類の見分けは f の match が全腕で持つ（Render.onLeaf と同じ）。
             case leaf                   => f(leaf)
         }
 

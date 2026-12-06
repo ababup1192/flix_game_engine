@@ -337,6 +337,7 @@ pub mod SortingLayer {
                     case Some(rect) => Rect2.intersect(rect, c#rect)
                 };
                 clipOf(c#inner, Some(here))
+            // WhyNot: 種類ごとの腕を並べない — 問うのは「Clipped か」だけで、どの種類でも枠は変わらない。
             case _ => outer
         }
 

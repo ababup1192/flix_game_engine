@@ -77,8 +77,12 @@ pub mod App.Internal.AutoPreload {
     def scenesOfItem(item: Render.Item): List[Scene3d.Scene3dCmd] = match item {
         case Render.Item.Scene3d(cmd) => cmd :: Nil
         case Render.Item.Clipped(c)   => scenesOfItem(c#inner)
+        case Render.Item.Sprite(_) => Nil
+        case Render.Item.Text(_) => Nil
+        case Render.Item.Box(_) => Nil
+        case Render.Item.Poly(_) => Nil
+        case Render.Item.Shader(_) => Nil
         case Render.Item.MultiMesh2d(_) => Nil
-        case _                        => Nil
     }
 
     /// items の 3D の場面から、名前が names の集まりを外した物。
@@ -88,8 +92,12 @@ pub mod App.Internal.AutoPreload {
     def stripItem(names: Set[String], item: Render.Item): Render.Item = match item {
         case Render.Item.Scene3d(cmd) => Render.Item.Scene3d({ groups = cmd#groups |> List.filter(g -> not Set.memberOf(nameOf(g), names)) | cmd })
         case Render.Item.Clipped(c)   => Render.Item.Clipped({ inner = stripItem(names, c#inner) | c })
+        case Render.Item.Sprite(_) => item
+        case Render.Item.Text(_) => item
+        case Render.Item.Box(_) => item
+        case Render.Item.Poly(_) => item
+        case Render.Item.Shader(_) => item
         case Render.Item.MultiMesh2d(_) => item
-        case other                    => other
     }
 
     def nameOf(g: Scene3d.StaticGroup): String = Scene3d.staticGroupFieldsOf(g)#name
