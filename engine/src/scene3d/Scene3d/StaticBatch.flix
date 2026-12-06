@@ -95,7 +95,7 @@ pub mod Scene3d.StaticBatch {
 
     def isSameMaterialTree(a: Option[Scene3d.MaterialFields], b: Option[Scene3d.MaterialFields]): Bool = match (a, b) {
         case (None, None)       => true
-        case (Some(x), Some(y)) => ShaderGen.eqMaterial(x#spec, x#emission, x#metallicRoughnessShade, y#spec, y#emission, y#metallicRoughnessShade)
+        case (Some(x), Some(y)) => ShaderDoc.Internal.SpecKey.eqMaterial(x#spec, x#emission, x#metallicRoughnessShade, y#spec, y#emission, y#metallicRoughnessShade)
         case _                  => false
     }
 

@@ -17,3 +17,16 @@ def testAllKeysCoversAllVariants(): Unit \ Assert =
 @Test
 def testAllKeysHasNoDuplicates(): Unit \ Assert =
     Assert.assertEq(expected = 101, Set.size(List.toSet(GameEngine.allKeys())))
+
+/// キー名は大文字小文字を区別せず引け、知らない名前は None になる
+@Test
+def testGetKeyIgnoresCase(): Unit \ Assert =
+    Assert.assertEq(
+        expected = (Some(GameEngine.Key.Z), Some(GameEngine.Key.LeftShift), None),
+        (GameEngine.getKey("z"), GameEngine.getKey("leftshift"), GameEngine.getKey("nosuchkey")))
+
+/// 知らない名前はその 1 個だけ捨て、残りの順は保つ
+@Test
+def testGetKeysDropsUnknownNamesOnly(): Unit \ Assert =
+    Assert.assertEq(expected = GameEngine.Key.Left :: GameEngine.Key.A :: Nil,
+        GameEngine.getKeys("Left" :: "Sinistra" :: "A" :: Nil))

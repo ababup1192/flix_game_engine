@@ -11,7 +11,7 @@ pub mod Scene3d.Internal.MaterialBuild {
     // WhyNot: 絵の組を描き手の側の shaderHash の表に控えない — shaderHash は絵の名前を比べない鍵で、同じ木で別の絵を貼る材質が同じ鍵になる。
     pub def withShaderKeys(r: MaterialFields): MaterialFields =
         let (spec, emission, metallicRoughness) = (r#spec, r#emission, r#metallicRoughnessShade);
-        { shaderHash = lazy HashCollisionTest.maskHash(ShaderGen.hashMaterial(spec, emission, metallicRoughness)),
+        { shaderHash = lazy HashCollisionTest.maskHash(ShaderDoc.Internal.SpecKey.hashMaterial(spec, emission, metallicRoughness)),
           texReads = lazy ShaderDoc.materialTexReads(spec, emission, metallicRoughness),
           seesThrough = lazy ShaderDoc.readsOpaqueCopy(spec, emission, metallicRoughness),
           readsOffset = lazy ShaderDoc.readsPositionOffset(spec, emission, metallicRoughness) | r }
@@ -19,7 +19,7 @@ pub mod Scene3d.Internal.MaterialBuild {
     /// withShaderKeys の、shaderHash だけを作り直す版（spec の名前だけを替えた時。texReads・seesThrough・readsOffset は名前を読まないので前の Lazy のまま）。
     def withShaderHash(r: MaterialFields): MaterialFields =
         let (spec, emission, metallicRoughness) = (r#spec, r#emission, r#metallicRoughnessShade);
-        { shaderHash = lazy HashCollisionTest.maskHash(ShaderGen.hashMaterial(spec, emission, metallicRoughness)) | r }
+        { shaderHash = lazy HashCollisionTest.maskHash(ShaderDoc.Internal.SpecKey.hashMaterial(spec, emission, metallicRoughness)) | r }
 
     pub def withMetallicRoughnessOf(mr: MetallicRoughness, r: MaterialFields): Material3d =
         let shade = metallicRoughnessShadeOf(mr#texture, r#occlusion);

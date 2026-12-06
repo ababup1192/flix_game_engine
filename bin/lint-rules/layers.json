@@ -801,6 +801,7 @@
   "engine/src/scene3d/Vec3.flix": "base",
   "engine/src/shader/ShaderDoc.flix": "scene",
   "engine/src/shader/ShaderDoc/Internal.flix": "scene",
+  "engine/src/shader/ShaderDoc/Internal/SpecKey.flix": "scene",
   "engine/test/TestContentHash.flix": "scene",
   "engine/test/TestFrameDiagnostics.flix": "platform",
   "engine/test/TestMeshArraysFixed.flix": "shading",
@@ -959,11 +960,6 @@
    },
    {
     "from": "scene",
-    "to": "shading",
-    "refs": 4
-   },
-   {
-    "from": "scene",
     "to": "platform",
     "refs": 2
    }
@@ -979,7 +975,7 @@
    {
     "from": "renderer",
     "to": "scene",
-    "refs": 96
+    "refs": 97
    },
    {
     "from": "backend_cpu",
@@ -989,7 +985,7 @@
    {
     "from": "shading",
     "to": "scene",
-    "refs": 29
+    "refs": 34
    },
    {
     "from": "app",
@@ -1009,7 +1005,7 @@
    {
     "from": "renderer",
     "to": "shading",
-    "refs": 3
+    "refs": 2
    },
    {
     "from": "app",

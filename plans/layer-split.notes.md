@@ -100,3 +100,11 @@
 - 逆向きの前後: 166 件・9 組 → 140 件・3 組（残り: plan→gl 134・scene→platform 2・scene→shading 4）。役の境 20 → 6。計画の「役の境 0」は #3（4）と #5（2）が残る分だけ未達。
 - 確かめ: shader-dump の前後 diff は 0（2727 本・62,786,779 字・main の 404031390 と比べた）。make test の engine 1731・engine_world 2162・engine_tools 438・render_gl 1276 が緑。sync-engine-full で engine_full の型検査も緑。テンプレートの check は rpg・tidepool・retro3d・sound-novel が OK（game-starter は project.json が置換前の形で元から check できない）。rpg-starter の reference-check は 16 枚一致。
 - 道具の注意: worktree の bin/fge-go は古いことがあり `make go-build` が要る。索引を作り直すと root src/ の symlink が自動で足される（git へ入れる）。python の heredoc や複数行の sed は worktree の判定器が止めるのでファイルに書いて流す。
+
+## 段 2 の続き（12-06・枝 worktree-agent-a0d914f1f4c746051・push・merge なし）
+- 段 A（22f1e8ec3）: キー名の引きを `GameEngine.getKey`・`getKeys`（platform）へ。`InputMap.keyOf`・`keysOf` は pub のまま中で呼ぶだけ（bench/hd2d_town が使う）。`DocField.Internal` は GameEngine を直に呼ぶ。engine の TestKey に 2 本。framework → app 2 → 0（check の落ちが消えた）。逆向き 142 → 140。
+- 段 B（3ed830244）: SpecKey は notes の想定どおり `ShaderGen.Internal.SpecKey` という mod だった（改名先は `ShaderDoc.Internal.SpecKey`）。ファイルを engine/src/shader/ShaderDoc/Internal/ へ動かし layers.json の例外表で scene に振った（`layers add` は shader/ の規則に当たって足せない）。scene の 4 か所（MaterialBuild 2・Merge 1・StaticBatch 1）は直に呼ぶ。ShaderGen の外向きの口（eqSpec ほか 5 本）は残す。scene → shading 4 → 0。逆向き 140 → 136・2 組（plan→gl 134・scene→platform 2）。
+- L6 の凍結: shading → scene 29→34・renderer → scene 96→97（人の許した分だけ手で増やした）。ほか renderer → shading 3→2（MaterialIntern が scene の Internal を引くようになった）は freeze で縮めた。
+- 確かめ: shader-dump 前後 diff 0（2727 本・62,786,779 字）・test engine 1733・engine_world 2244・render_gl 1276・engine_tools 438 緑・make check OK・layers check OK・docs --check 一致。
+- 次: 残る逆向きは plan→gl 134（render_gl の中の区画）と scene→platform 2（段 2 の #5・readGltf と loadProject）。
+- 道具の注意: worktree は build/refactor の索引の clone が古く refs.tsv が無い。spans-resolved.*.tsv を消して `refactor search` で作り直してから layers check。engine/src のファイルを動かす時は src/ と engine_full/src/ の symlink も git mv 相当で付け替える。

@@ -100,7 +100,7 @@ mod Render3d.ScenePlan.MaterialIntern {
         else List.find(e -> isSameTree(e#tree, m), unchecked_cast(found as List[TreeEntry]))
 
     def isSameTree(a: Scene3d.MaterialFields, b: Scene3d.MaterialFields): Bool =
-        ShaderGen.Internal.SpecKey.eqMaterialExact(a#spec, a#emission, a#metallicRoughnessShade, b#spec, b#emission, b#metallicRoughnessShade)
+        ShaderDoc.Internal.SpecKey.eqMaterialExact(a#spec, a#emission, a#metallicRoughnessShade, b#spec, b#emission, b#metallicRoughnessShade)
 
     /// e の木で m と木の外の欄が同じ値（無ければ e の木と Lazy を借りた m を作って控える）。使った値を列の頭へ動かす。
     def valueWithFieldsOf(e: TreeEntry, m: Scene3d.MaterialFields): Scene3d.MaterialFields \ IO =

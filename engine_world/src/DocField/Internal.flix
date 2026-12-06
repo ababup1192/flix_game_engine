@@ -138,7 +138,7 @@ pub mod DocField.Internal {
         JsonCodec.decodeList(JsonCodec.expectString, json) |> Option.toOk("字の配列でない") |> Result.flatMap(keysFrom)
 
     def keysFrom(names: List[String]): Result[String, List[GameEngine.Key]] =
-        let keys = InputMap.keysOf(names);
+        let keys = GameEngine.getKeys(names);
         if (List.isEmpty(keys)) Err("使えるキー名が 1 つも無い") else Ok(keys)
 
     /// 読めた欄 json が言うべき行（今はキーの列の、落とした知らない名前）。入れ子の中の欄の分も返す。
@@ -150,7 +150,7 @@ pub mod DocField.Internal {
 
     def unknownKeyNotes(key: String, json: Json): List[String] =
         let unknown = JsonCodec.decodeList(JsonCodec.expectString, json) |> Option.getWithDefault(Nil)
-            |> List.filter(n -> Option.isEmpty(InputMap.keyOf(n)));
+            |> List.filter(n -> Option.isEmpty(GameEngine.getKey(n)));
         if (List.isEmpty(unknown)) Nil
         else Log.fellBackLine("doc", "${key} のキー名 ${String.intercalate(", ", unknown)}", "無し", "GameEngine.Key に無い名前") :: Nil
 

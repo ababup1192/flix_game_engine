@@ -44,7 +44,7 @@ pub mod Decal3d.Internal.Merge {
         List.reverse(out)
 
     def isSameTree(a: Scene3d.MaterialFields, b: Scene3d.MaterialFields): Bool =
-        ShaderGen.eqMaterial(a#spec, a#emission, a#metallicRoughnessShade, b#spec, b#emission, b#metallicRoughnessShade)
+        ShaderDoc.Internal.SpecKey.eqMaterial(a#spec, a#emission, a#metallicRoughnessShade, b#spec, b#emission, b#metallicRoughnessShade)
 
     def placeOnTarget(ds: List[PreparedDecal], f: Scene3d.InstanceFields): (List[Scene3d.Instance3d], Option[String]) =
         match skipReasonOf(f) {
