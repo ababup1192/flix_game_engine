@@ -1,0 +1,70 @@
+# My Game
+
+flix_game_engine の 3D スターター。表紙（Enter かクリックで始まる）と、段差と坂のある小さな広場を、
+主人公（flix くん）で歩ける三人称の骨組みです。主人公の後ろのカメラをマウスで回して見回します。
+形はすべてコードの多角形で、glb や絵のファイルは使いません。
+`make new-game` で生成された時点で check / test / render が全部通る状態です（このフォルダのままでも組めます）。
+
+## 始め方
+
+Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶので、devbox shell の外でも動きます。
+エンジンの場所が既定（生成時に埋め込み）と違うときは `ENGINE=/path/to/flix_game_engine` を付けてください。
+
+| コマンド | 何をするか |
+|---|---|
+| `make run`    | ゲームを起動する（ウィンドウが開く。WASD で歩く・クリックでマウスを取り込んで見回す・Esc で放す／終了の確認） |
+| `make debug`  | 保存即反映(watchFile)と F8 を有効にして起動 |
+| `make check`  | 型検査だけ走らせる（一番速い確認） |
+| `make test`   | テストを実行する |
+| `make render-all`   | 比べる全場面を `build/shots/` へ描き出す（CPU・決定的。人は見ない） |
+| `make render SHOT=main` | その場面だけ `debug/main.png` へ描き出す（GPU が既定・CPU に固定は `FGE_GPU=off`） |
+| `make reference-check`  | 描き出した絵をリファレンス画像とバイト比較する |
+| `make flow FLOW=e2e/walk.flow` | 手順書（1 行 1 手）を画面なしで実機と同じ道に流す（場所の名前へ歩く） |
+| `START="at x=4 y=0.6 z=-2 yaw=90" make run` | 始まりの登録簿（`src/Starts.flix`）の場面から起動する |
+
+## 1 フレームの流れ
+
+入力 → `Controls.update`（キーとマウスを入力へ）→ `World.step`（純粋な状態遷移。歩きは engine の `CharacterBody3d.moveAndSlide`）→
+`View.frame`（3D の場面）→ 後がけ（`LookDoc.postOf`）→ `View.hud`（字・確認の窓）。
+
+## 読む順（全体像のつかみ方）
+
+1. まず `make run` で遊ぶ（Enter で始まり、WASD で歩き、マウスで見回す）。
+2. コードは **エントリ→状態→描画** の順で読む:
+   1. `src/Game.flix` … App の組み立て。実機の起動（`src/Main.flix`）・flow・テストが同じ `Game.app` を使う。
+   2. `src/World.flix` … 遊びの状態と、次の状態を作る規則（`step`。純粋）。画面は `Screen` の enum（`Title`・`Play`）。
+   3. `src/Res.flix` … 描く元（Doc・広場 `Level`・主人公の部品 `Hero`・後がけ）。Doc を足すときは World でなくここに欄と `with*` を足す。
+   4. `src/Level.flix` … 広場の形（多角形）と当たりの箱（坂は傾けた箱）。形のコードの道具は `src/Shapes.flix`。
+   5. `src/Hero.flix` … 主人公を低ポリの部品で組む。歩きの手足の振りと瞬きは部品の行列だけを毎コマ替えて出す。
+   6. `src/OrbitCamera.flix` … 主人公の後ろを回るカメラ。間に当たりの箱があれば手前へ寄る。
+   7. `src/SceneView.flix`・`src/View.flix` … 場面（空・太陽の影・霞）と HUD。層の表は `src/ZOrder.flix`。
+   8. `src/Controls.flix` … キーとマウスの入力・マウスの取り込み・Doc の読み込みと読み直し。
+   9. `src/Starts.flix`・`src/E2e.flix` … 始まりの登録簿と、`e2e/*.flow` の語彙（役・問い・場所の名前）。
+   10. `src/render/SceneRender.flix` … 決定的な場面を PNG に描き出す（リファレンス画像用）。
+3. 見た目・手触り・キーは `assets/` の Doc（保存即反映）をいじる:
+   - `assets/*.look.json` … 太陽と影・空と霞・ポストプロセス。`psx` を true にすると PS1 風の粗さになる。
+   - `assets/*.walk.json` … 歩く速さ・カメラの距離と角度・マウスの感度。
+   - `assets/*.places.json` … 場所の名前と点（flow の `walk <名前>`・始まりの `place`）。
+   - `assets/player.keys.json` … キー割り当て。`assets/*.game.json` … 表紙の題・案内・確認の文言。
+
+それぞれに Studio 用の schema が並んでいて、`project.json` の `editor.resources` が宣言しています。
+
+## ゲームを作る人が消してよい物
+
+- `e2e/walk.flow`・`e2e/title.flow` … 手順書の見本。`e2e/vocab.json` は `make flow-vocab` で作り直す。
+- `World.Quit`・`View.quitPrompt` … 終了の確認の窓。外すと Esc と閉じるボタンは即終了になる。
+- `App.withDebug`・`App.withAnnotationContext`・`App.onRenderRequest`（`src/Main.flix`）… 開発の道具の口。
+
+## 絵の開発ループ
+
+- **画風は最初に決めて `AGENTS.local.md` に書く**。この骨組みの見た目（昼の低ポリ）は一例で、
+  そのまま引き継ぐ物ではありません（好みの聞き取りは `/style-interview`、部品選びは engine の `docs/art-ref/visual-dict.md`）。
+- 見る絵は直した場面だけ `make render SHOT=<場面>`（GPU・`debug/`）。
+- `make render-all` で `build/shots/` に決定的な PNG を描き出し、`make reference-update` で更新、`make reference-check` で防護。
+
+## AI エージェント向け指針の配布（sync-agents）
+
+エンジン側で `make sync-agents GAME=/path/to/このゲーム` を実行すると、エンジン共通の
+エージェント指針（agents-pack/AGENTS.core.md）とこのゲームの `AGENTS.local.md` を連結した
+`AGENTS.md` が生成され、共通スキルが `.claude/skills/` にコピーされます。`AGENTS.md` は
+生成物なので直接編集せず、ゲーム固有の原則は `AGENTS.local.md` に書いて再 sync してください。

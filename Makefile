@@ -1830,10 +1830,13 @@ check-pkgs: ### DIRS="<フォルダ…>" [CHECK_PKGS_JOBS=5] | テストを持�
 # game-starter を build/new-game-check へ産み、make new-game の産声の確認（check → test → lint-flixlint → render-all）を通す。
 # WhyNot: game-starter を素のフォルダで検査しない — 産んだ物の名前・題・大きさの置換が通ることまで見る。
 NEW_GAME_CHECK_DIR := $(CURDIR)/build/new-game-check
+NEW_GAME_CHECK_3D_DIR := $(CURDIR)/build/new-game-check-3d
 .PHONY: new-game-check
-new-game-check: ### | game-starter を build/new-game-check へ産んで産声の確認を通す（engine 側か game-starter を直した時・bin/fge test-select が選ぶ）
+new-game-check: ### | game-starter と game-starter-3d を build/new-game-check{,-3d} へ産んで産声の確認を通す（engine 側か game-starter を直した時・bin/fge test-select が選ぶ）
 	@case "$(NEW_GAME_CHECK_DIR)" in */build/new-game-check) rm -r -f "$(NEW_GAME_CHECK_DIR)";; *) exit 2;; esac
 	@$(MAKE) --no-print-directory new-game GAME="$(NEW_GAME_CHECK_DIR)" NAME=newgamecheck TITLE=check
+	@case "$(NEW_GAME_CHECK_3D_DIR)" in */build/new-game-check-3d) rm -r -f "$(NEW_GAME_CHECK_3D_DIR)";; *) exit 2;; esac
+	@$(MAKE) --no-print-directory new-game GAME="$(NEW_GAME_CHECK_3D_DIR)" NAME=newgamecheck3d TITLE=check TEMPLATE=game-starter-3d
 
 # bin/fge gates --check が Makefile の値を受け取る口（1 行 1 つ）。
 .PHONY: gates-facts

@@ -1,0 +1,4 @@
+# 表紙で Enter を押すと遊びへ進む。
+expect screen=Title
+tap confirm
+expect screen=Play

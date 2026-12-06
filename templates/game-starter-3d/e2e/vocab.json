@@ -1,0 +1,32 @@
+{
+  "verbs": ["start", "tap", "hold", "release", "wait", "until", "drive", "expect", "mark", "run", "saveload", "reload", "request", "close", "rewind", "walk", "face"],
+  "settings": ["fps", "ready"],
+  "options": {},
+  "roles": ["forward", "back", "left", "right", "turnLeft", "turnRight", "confirm", "cancel"],
+  "probes": [
+    {"name": "x", "kind": "num", "doc": "足元の x（m。出ていない画面では -1）"},
+    {"name": "y", "kind": "num", "doc": "足元の高さ（m。段と坂で変わる）"},
+    {"name": "z", "kind": "num", "doc": "足元の z（m。出ていない画面では -1）"},
+    {"name": "screen", "kind": "text", "doc": "今の画面（Title・Play）"},
+    {"name": "quit", "kind": "text", "doc": "終了の確認（Playing・Asking・Confirmed）"}
+  ],
+  "drives": [],
+  "starts": [
+    {"name": "title", "doc": "表紙（起動の既定）", "args": {}},
+    {"name": "play", "doc": "広場の始めの場所（Doc の場所 start）に立つ所", "args": {}},
+    {"name": "at", "doc": "足元 x・y・z（m）に立ち、yaw（度・0 で +Z・90 で +X）を向いた所。y は立つ床の高さに合わせる", "args": {"x": "0", "y": "0", "yaw": "0", "z": "0"}},
+    {"name": "place", "doc": "場所の表（mygame.places.json）の at=<名前> の所に立ち、yaw（度）を向いた所（flow の walk と同じ名前）", "args": {"at": "", "yaw": "0"}},
+    {"name": "shot:title", "doc": "描き出しの場面（make render SHOT=title）", "args": {}},
+    {"name": "shot:main", "doc": "描き出しの場面（make render SHOT=main）", "args": {}},
+    {"name": "shot:walk", "doc": "描き出しの場面（make render SHOT=walk）", "args": {}},
+    {"name": "shot:ramp", "doc": "描き出しの場面（make render SHOT=ramp）", "args": {}},
+    {"name": "shot:quit", "doc": "描き出しの場面（make render SHOT=quit）", "args": {}}
+  ],
+  "keys": ["A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P", "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z", "Digit0", "Digit1", "Digit2", "Digit3", "Digit4", "Digit5", "Digit6", "Digit7", "Digit8", "Digit9", "Up", "Down", "Left", "Right", "Enter", "Space", "Escape", "Tab", "Backspace", "Insert", "Delete", "PageUp", "PageDown", "Home", "End", "CapsLock", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "Apostrophe", "Comma", "Minus", "Period", "Slash", "Semicolon", "Equal", "LeftBracket", "Backslash", "RightBracket", "GraveAccent", "LeftShift", "LeftCtrl", "LeftAlt", "LeftSuper", "RightShift", "RightCtrl", "RightAlt", "RightSuper", "Menu", "Numpad0", "Numpad1", "Numpad2", "Numpad3", "Numpad4", "Numpad5", "Numpad6", "Numpad7", "Numpad8", "Numpad9", "NumpadDecimal", "NumpadDivide", "NumpadMultiply", "NumpadSubtract", "NumpadAdd", "NumpadEnter", "NumpadEqual"],
+  "ready": false,
+  "replies": false,
+  "fingerprint": true,
+  "saveLoad": false,
+  "walker": true,
+  "places": ["fountain_side", "platform_south", "ramp_foot", "ramp_top", "start", "steps_foot"]
+}

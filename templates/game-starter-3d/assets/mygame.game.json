@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "note": "プレイヤーに見える文言。title・hint = 表紙の題と案内 / controls = 遊んでいる間に画面の下へ出す操作の案内 / quitPrompt = Esc で出る終了の確認の文言。保存するとその場で変わる。",
+  "title": "My Game",
+  "hint": "Press Enter or click",
+  "controls": "WASD: move   Mouse: look   Esc: quit",
+  "quitPrompt": "Quit?  Enter: yes  /  Esc: no"
+}

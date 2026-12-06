@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "title": "場所",
+  "note": "名前を付けた場所。flow の walk <名前>・face <名前> の行き先と問い near（今いる場所の名前）・start place at=<名前> が引く。x・y・z は engine の座標（m）で足元の高さ。radius = 着いたとみなす水平の半径（m）。start は遊び始めに立つ所。曲がる所は場所を 1 つ足して walk を 2 行にする（道は探さない）。広場の形（src/Level.flix）を動かしたら点も合わせる。",
+  "rows": [
+    { "name": "start", "x": -1.45, "y": 0.6, "z": -2.35, "radius": 0.4 },
+    { "name": "steps_foot", "x": 0.0, "y": 0.0, "z": -6.6, "radius": 0.4 },
+    { "name": "platform_south", "x": 0.0, "y": 0.6, "z": -3.0, "radius": 0.4 },
+    { "name": "fountain_side", "x": 0.0, "y": 0.6, "z": -1.2, "radius": 0.4 },
+    { "name": "ramp_top", "x": 4.6, "y": 0.6, "z": 2.5, "radius": 0.4 },
+    { "name": "ramp_foot", "x": 8.4, "y": 0.0, "z": 2.5, "radius": 0.4 }
+  ]
+}

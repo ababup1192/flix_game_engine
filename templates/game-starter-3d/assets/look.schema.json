@@ -1,0 +1,229 @@
+{
+  "//": "生成物: look の欄の宣言（DocSpec.make）から DocSpec.writeSchemas が書く。手で直さない",
+  "sections": {
+    "ambient": {
+      "default": "#576180",
+      "group": "空と霞",
+      "kind": "field",
+      "label": "どこにでも当たる光",
+      "order": 8,
+      "type": "color"
+    },
+    "bloom": {
+      "default": 0.25,
+      "group": "ポストプロセス",
+      "kind": "field",
+      "label": "明るい所のにじみ（0 でにじませない）",
+      "max": 2,
+      "min": 0,
+      "order": 20,
+      "type": "float"
+    },
+    "exposure": {
+      "default": -0.2,
+      "group": "ポストプロセス",
+      "kind": "field",
+      "label": "露出（段）",
+      "max": 4,
+      "min": -4,
+      "order": 17,
+      "type": "float"
+    },
+    "fog": {
+      "default": "#cce0f7",
+      "group": "空と霞",
+      "kind": "field",
+      "label": "霞の色",
+      "order": 12,
+      "type": "color"
+    },
+    "fogFar": {
+      "default": 62,
+      "group": "空と霞",
+      "kind": "field",
+      "label": "霞が濃くなりきる距離（m）",
+      "max": 300,
+      "min": 1,
+      "order": 11,
+      "type": "float"
+    },
+    "fogNear": {
+      "default": 16,
+      "group": "空と霞",
+      "kind": "field",
+      "label": "霞の始まる距離（m）",
+      "max": 200,
+      "min": 0,
+      "order": 10,
+      "type": "float"
+    },
+    "fxaa": {
+      "default": true,
+      "group": "ポストプロセス",
+      "kind": "field",
+      "label": "縁のならし（FXAA）",
+      "order": 22,
+      "type": "bool"
+    },
+    "gain": {
+      "default": [
+        1.05,
+        0.99,
+        0.9
+      ],
+      "group": "ポストプロセス",
+      "kind": "field",
+      "label": "明るい所の掛け目",
+      "max": 2,
+      "min": 0,
+      "order": 19,
+      "type": {
+        "list": "float"
+      }
+    },
+    "hemisphere": {
+      "default": 0.25,
+      "group": "空と霞",
+      "kind": "field",
+      "label": "上を向く面ほど明るくする量",
+      "max": 1,
+      "min": 0,
+      "order": 9,
+      "type": "float"
+    },
+    "psx": {
+      "default": false,
+      "group": "ポストプロセス",
+      "kind": "field",
+      "label": "PS1 風（粗い画素・頂点の揺れ・色数を落とす）",
+      "order": 23,
+      "type": "bool"
+    },
+    "saturation": {
+      "default": 1.05,
+      "group": "ポストプロセス",
+      "kind": "field",
+      "label": "彩度",
+      "max": 2,
+      "min": 0,
+      "order": 18,
+      "type": "float"
+    },
+    "shadowDistance": {
+      "default": 60,
+      "group": "太陽と影",
+      "kind": "field",
+      "label": "影を描く奥行き（m）",
+      "max": 150,
+      "min": 5,
+      "order": 6,
+      "type": "float"
+    },
+    "shadowMapSize": {
+      "default": 2048,
+      "group": "太陽と影",
+      "kind": "field",
+      "label": "影の地図の一辺（画素。0 で影なし）",
+      "max": 4096,
+      "min": 256,
+      "order": 7,
+      "type": "int"
+    },
+    "shadowStrength": {
+      "default": 0.85,
+      "group": "太陽と影",
+      "kind": "field",
+      "label": "影の濃さ（0〜1）",
+      "max": 1,
+      "min": 0,
+      "order": 5,
+      "type": "float"
+    },
+    "skyGround": {
+      "default": "#8c998c",
+      "group": "空と霞",
+      "kind": "field",
+      "label": "地平線より下の色",
+      "order": 15,
+      "type": "color"
+    },
+    "skyHorizon": {
+      "default": "#c7e0fa",
+      "group": "空と霞",
+      "kind": "field",
+      "label": "地平線の近くの空の色",
+      "order": 14,
+      "type": "color"
+    },
+    "skyTop": {
+      "default": "#4780db",
+      "group": "空と霞",
+      "kind": "field",
+      "label": "空の天辺の色",
+      "order": 13,
+      "type": "color"
+    },
+    "sunAzimuth": {
+      "default": -50,
+      "group": "太陽と影",
+      "kind": "field",
+      "label": "太陽の方位（度・+Z 側から +X へ）",
+      "max": 180,
+      "min": -180,
+      "order": 2,
+      "type": "float"
+    },
+    "sunColor": {
+      "default": "#fff2d6",
+      "group": "太陽と影",
+      "kind": "field",
+      "label": "太陽の色",
+      "order": 4,
+      "type": "color"
+    },
+    "sunElevation": {
+      "default": 41,
+      "group": "太陽と影",
+      "kind": "field",
+      "label": "太陽の高さ（度）",
+      "max": 89,
+      "min": 5,
+      "order": 1,
+      "type": "float"
+    },
+    "sunIntensity": {
+      "default": 1.15,
+      "group": "太陽と影",
+      "kind": "field",
+      "label": "太陽の強さ",
+      "max": 5,
+      "min": 0,
+      "order": 3,
+      "type": "float"
+    },
+    "view": {
+      "default": "agx",
+      "group": "ポストプロセス",
+      "kind": "field",
+      "label": "曲線（agx = 明るい所を白飛びさせない）",
+      "order": 16,
+      "type": {
+        "enum": [
+          "agx",
+          "standard"
+        ]
+      }
+    },
+    "vignette": {
+      "default": 0.3,
+      "group": "ポストプロセス",
+      "kind": "field",
+      "label": "周りを暗く",
+      "max": 1,
+      "min": 0,
+      "order": 21,
+      "type": "float"
+    }
+  },
+  "version": 1
+}
