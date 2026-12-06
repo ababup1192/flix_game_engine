@@ -130,8 +130,8 @@ pub mod Model3d {
     /// 無い欄は Gltf.defaultLoadOptions）。LoadProgress.runNoop の下では imageDecoder で止まるので、画面なしは HeadlessLoad.handle で包む。
     // WhyNot: 選択肢を引数で受けない — 鍵の有無・PBR・頂点の色を読み込みのたびにゲームが選ぶと、同じ glb の色が場所によって変わる。
     pub def loader(): Loader \ LoadProgress + Fs.FileRead =
-        let options = match ProjectLoader.loadProject(".") {
-            case Ok(p)  => p#gltf
+        let options = match Gltf.Internal.ProjectOptions.loadFile() {
+            case Ok(o)  => o
             case Err(e) => Log.fellBackThen("scene3d", "Model3d.loader の project.json", "Gltf.defaultLoadOptions()", e, Gltf.defaultLoadOptions())
         };
         LoaderData.LoaderData(LoadProgress.imageDecoder(), withOcclusionNotice(options), LoadProgress.downloads()#preparsedOf)

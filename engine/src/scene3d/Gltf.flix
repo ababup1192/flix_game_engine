@@ -35,6 +35,9 @@ pub mod Gltf {
     /// 上限なし・metallic・roughness を読まない・COLOR_0 を読まない・AO の絵を読まない。欄を書き替えて使う: `{ vertexColors = true | Gltf.defaultLoadOptions() }`。
     pub def defaultLoadOptions(): LoadOptions = { limits = noTextureLimits(), pbr = false, vertexColors = false, occlusion = false }
 
+    /// project.json の根の object root の任意キー "gltf" を LoadOptions に読む（ProjectLoader が起動の時に呼ぶ）。無ければ defaultLoadOptions・形が違えば Err。
+    pub def readLoadOptions(root: Map[String, Util.Json.Json]): Result[Util.Json.JsonError, LoadOptions] = Gltf.Internal.ProjectOptions.readRoot(root)
+
     /// .glb のバイトから、絵と材質つきで作る。ゲームは Model3d.loader / load / decode を使う（engine のテストと bench が選択肢を直に渡す時の API）。
     /// 壊れている・読まない物を含む時は Err。TEXCOORD_0・TANGENT が読めない（数が頂点の数と違う・NaN か無限）時は、その欄を使わずに読んで 1 行知らせる。
     /// parts に材質（baseColorTexture → Scene3d.texturedMaterial・normalTexture → 法線マップ・emissive → emission・sampler の wrap）、

@@ -123,7 +123,7 @@ pub mod ProjectLoader {
             soundJson  <- getField(root, "sounds");
             sounds     <- readSounds(rootDir, soundJson);
             portrait   <- readPortraitDesign(root);
-            gltf       <- readGltf(root)
+            gltf       <- Gltf.readLoadOptions(root)
         ) yield {
             let config: ProjectConfig = {
                 rootDir         = rootDir,
@@ -312,26 +312,6 @@ pub mod ProjectLoader {
             maxH   <- optionalInt(m, "maxHeight", Int32.max(minH, width * 12 / 5));
             spec   <- checkPortraitSpec({ width = width, minHeight = minH, maxHeight = maxH })
         ) yield spec
-
-    /// gltf（任意）。無ければ Gltf.defaultLoadOptions。有るのに形が違えば Err（portraitDesign と同じく起動の時に止める）。
-    def readGltf(root: Map[String, Util.Json.Json]): Result[JsonError, Gltf.LoadOptions] =
-        let base = Gltf.defaultLoadOptions();
-        match Map.get("gltf", root) {
-            case None       => Ok(base)
-            case Some(json) =>
-                forM (
-                    m            <- matchObject(json, "gltf");
-                    pbr          <- optionalBool(m, "pbr", base#pbr);
-                    vertexColors <- optionalBool(m, "vertexColors", base#vertexColors);
-                    occlusion    <- optionalBool(m, "occlusion", base#occlusion);
-                    baseSide     <- optionalInt(m, "maxTextureSide", base#limits#baseColor);
-                    normalSide   <- optionalInt(m, "maxNormalSide", base#limits#normal);
-                    _            <- if (baseSide >= 1 and normalSide >= 1) Ok(()) else Err(err("gltf の maxTextureSide と maxNormalSide は 1 以上"))
-                ) yield { limits = { baseColor = baseSide, normal = normalSide }, pbr = pbr, vertexColors = vertexColors, occlusion = occlusion }
-        }
-
-    def optionalBool(map: Map[String, Util.Json.Json], key: String, fallback: Bool): Result[JsonError, Bool] =
-        if (Map.memberOf(key, map)) getBool(map, key) else Ok(fallback)
 
     def optionalInt(map: Map[String, Util.Json.Json], key: String, fallback: Int32): Result[JsonError, Int32] =
         if (Map.memberOf(key, map)) getInt(map, key) else Ok(fallback)
