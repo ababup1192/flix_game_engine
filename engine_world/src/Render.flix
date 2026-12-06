@@ -799,7 +799,7 @@ pub mod Render {
     /// 常に design 解像度なので等倍 = 全面ぴったり。blend / alpha / tint は
     /// overItem + blended / fade / tinted で後がけする。
     pub def blit(name: String, design: Vec2.Vec2, z: Int32): PlacedItem =
-        { at = { x = design#x / 2.0, y = design#y / 2.0 }, item = sprite(name, z) }
+        Render.Internal.PassPlanning.blit(name, design, z)
 
     /// レンダーターゲット name の一部 src（ターゲット上の px 矩形）を、at を中心に size の
     /// 四角へ伸縮して貼る。表示の大きさは「切り出した src の大きさ × scale」なので
@@ -808,12 +808,7 @@ pub mod Render {
     /// blend / alpha / tint / 反転は overItem + blended / fade / tinted 等で後がけする。
     pub def blitRegion(spec: { name = String, src = Rect2.Rect2,
                                at = Vec2.Vec2, size = Vec2.Vec2, z = Int32 }): PlacedItem =
-        { at = spec#at,
-          item = Item.Sprite({ texture = spec#name, tint = white(), alpha = 1.0,
-              scale = { x = spec#size#x / spec#src#size#x, y = spec#size#y / spec#src#size#y },
-              rotation = 0.0, centered = true, flipH = false, flipV = false,
-              sourceRect = Some(spec#src), zIndex = spec#z,
-              blend = DrawCmd.BlendMode.Normal, maskPolys = Nil, squashY = 1.0 }) }
+        Render.Internal.PassPlanning.blitRegion(spec)
 
     /// Pass 1 枚を描き出し側の宣言（engine_tools の HeadlessRender.PassSpec と同形のレコード）へ
     /// 詰め替える。Shader 面は surfaces に分け（ShaderEval が画素ごとに描く）、3D の場面は scenes に分け、残りを drawables にする。
@@ -822,7 +817,7 @@ pub mod Render {
     /// textureInfoOf は region 付き sprite の UV 解決口（region を使わない pass なら
     /// `_ -> None` でよい）。
     pub def passSpecOf(textureInfoOf: String -> Option[GameEngine.TextureInfo] \ ef, p: Pass): PassSpecRec \ ef =
-        passSpecScaled(textureInfoOf, RenderTarget.defaultDescriptor(), p)
+        Render.Internal.PassPlanning.passSpecOf(textureInfoOf, p)
 
     /// 描き出し側の Pass 1 枚の宣言（HeadlessRender.PassSpec と同じ欄）。
     pub type alias PassSpecRec = {
@@ -834,21 +829,11 @@ pub mod Render {
         target = RenderTarget.Descriptor
     }
 
-    /// target の scale は RenderTarget.scaleOf で範囲に収めて入れる（描き出し側は読むだけ）。
-    def passSpecScaled(textureInfoOf: String -> Option[GameEngine.TextureInfo] \ ef, target: RenderTarget.Descriptor, p: Pass): PassSpecRec \ ef =
-        let (ds, ps) = drawWith(textureInfoOf, withoutScenes3d(withoutShaders(p#items)));
-        { name = p#name, clear = p#clear, drawables = ds, polygons = ps,
-          surfaces = shaderSurfaces(p#items), scenes = drawScenes3d(p#items),
-          target = { scale = RenderTarget.scaleOf(target) | target } }
-
     /// Pass の計画を描き出し側の宣言の列へ。実機（App.withPassPlan）と同じ resolvePassReads を通し、
     /// 倍率は plan#targets から読む。issues は呼び手が知らせる。
     pub def passSpecsOf(textureInfoOf: String -> Option[GameEngine.TextureInfo] \ ef, plan: PassPlan):
             { specs = List[PassSpecRec], issues = List[PassPlanIssue] } \ ef =
-        let resolved = resolvePassReads(Set.empty(), plan);
-        let specs = resolved#plan#passes |> List.map(p ->
-            passSpecScaled(textureInfoOf, targetDescriptorOf(resolved#plan, p#name), p));
-        { specs = specs, issues = resolved#issues }
+        Render.Internal.PassPlanning.passSpecsOf(textureInfoOf, plan)
 
     // ── Pass の計画（列と、名前ごとのターゲットの作り方）──
 
@@ -859,15 +844,12 @@ pub mod Render {
     pub type alias PassPlan = { passes = List[Pass], targets = Map[String, RenderTarget.Descriptor] }
 
     /// 作り方を全部既定にした計画。
-    pub def passPlan(passes: List[Pass]): PassPlan = { passes = passes, targets = Map.empty() }
+    pub def passPlan(passes: List[Pass]): PassPlan = Render.Internal.PassPlanning.passPlan(passes)
 
     /// 2 つの計画を a の後ろに b をつないで 1 つにする（a の Pass が先に描かれ、b の Pass は a の Pass を名前で読める）。
     /// 名前が両方にあれば足さず、重なった名前ごとに DuplicatePass を返す（PostStack の計画をゲームの計画に足す口）。
     pub def mergePassPlans(a: PassPlan, b: PassPlan): Result[List[PassPlanIssue], PassPlan] =
-        let names = a#passes |> List.map(p -> p#name) |> List.toSet;
-        let clashes = b#passes |> List.filter(p -> Set.memberOf(p#name, names)) |> List.map(p -> PassPlanIssue.DuplicatePass(p#name));
-        if (not List.isEmpty(clashes)) Err(clashes)
-        else Ok({ passes = List.append(a#passes, b#passes), targets = Map.union(a#targets, b#targets) })
+        Render.Internal.PassPlanning.mergePassPlans(a, b)
 
     /// 計画の中の、読み方・宣言の問題（resolvePassReads が知らせる物）。payload は (Pass の名前, 読んだ名前)。
     pub enum PassPlanIssue with Eq, ToString {
@@ -887,18 +869,18 @@ pub mod Render {
 
     /// Pass の名前 → このコマで使うターゲットの倍率（RenderTarget.scaleOf で範囲に収めた値）。
     pub def targetScaleOf(plan: PassPlan, name: String): Float64 =
-        RenderTarget.scaleOf(targetDescriptorOf(plan, name))
+        Render.Internal.PassPlanning.targetScaleOf(plan, name)
 
     /// Pass の名前 → ターゲットの作り方（書かなかった名前は RenderTarget.defaultDescriptor()）。寸法は RenderTarget.texelSizeOf で決める。
     pub def targetDescriptorOf(plan: PassPlan, name: String): RenderTarget.Descriptor =
-        Map.getWithDefault(name, RenderTarget.defaultDescriptor(), plan#targets)
+        Render.Internal.PassPlanning.targetDescriptorOf(plan, name)
 
     /// Pass の items の読みを書き換えた計画と、問題の一覧。
     /// 前に宣言した Pass と普通のテクスチャはそのまま・自分の名前は RenderTarget.historyName・後ろの Pass と、knownTargets にあって
     /// このコマで宣言していない名前は missingName へ。同名の 2 回目以降と '@' を含む名前の Pass は列から外す。
     /// knownTargets = これまでに Pass として宣言した名前（実機はコマをまたいで増えるだけ・描き出しは空）。
     pub def resolvePassReads(knownTargets: Set[String], plan: PassPlan): { plan = PassPlan, issues = List[PassPlanIssue] } =
-        Render.Internal.PassReads.resolve(knownTargets, plan)
+        Render.Internal.PassPlanning.resolvePassReads(knownTargets, plan)
 
     // ── extract / 射影（lib が Drawable を1回だけ組む）──
 
