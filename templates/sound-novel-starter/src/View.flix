@@ -555,7 +555,6 @@ mod View {
         let headingSize = fittedSize(s#title, atlas, 64.0, Layout.width(fit) - 48.0);
         let heading = TextDraw.centered({ text = s#title, atlas = atlas, size = headingSize, color = t#ink, z = zText(), centerX = center,
                                           y = Layout.titleHeadingY(fit) + (64.0 - headingSize) / 2.0 });
-        let sub = TextDraw.centered({ text = s#subtitle, atlas = atlas, size = 18.0, color = t#inkSeen, z = zText(), centerX = center, y = Layout.titleSubtitleY(fit) });
         let placed = WorldMenu.titleItems() |> List.zipWithIndex;
         let count = List.length(placed);
         let pulse = if (pressed) pressPulse(env) else 0.0;
@@ -570,7 +569,7 @@ mod View {
         }) |> Option.toList;
         let glow = if (pressed) pressGlow(env, placed, cursor, count, pulse) else Nil;
         // WhyNot: 下に操作の案内を描かない — 項目そのものが押せる物として読め、指の端末で「クリックか Enter」は誤りになる。
-        List.flatten((shade :: heading :: sub :: Nil) :: glow :: marker :: items :: Nil)
+        List.flatten((shade :: heading :: Nil) :: glow :: marker :: items :: Nil)
 
     /// 押した時の待ちの間の脈（0..1。実時間で 1 秒に 1 回ほど息をする）。
     def pressPulse(env: Env): Float64 =

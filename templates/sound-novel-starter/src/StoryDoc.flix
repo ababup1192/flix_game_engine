@@ -191,14 +191,13 @@ mod StoryDoc {
         case Label.ScriptEditsSkipped => ("scriptEditsSkipped", "台本が変わっていたので直しを当てていません")
     }
 
-    /// title / subtitle = タイトル画面の文言、titlePhoto / titleGrade / titleAmbience = タイトル画面の背景（写真・時間帯は
+    /// title = タイトル画面の題、titlePhoto / titleGrade / titleAmbience = タイトル画面の背景（写真・時間帯は
     /// novel.backdrops.json の鍵）と環境音（project.json の sounds の名前）、opening = 「はじめから」で開くノード、names = 話し手の id → 呼び名、
     /// vars = シナリオの変数の名前（$ を付けない）→ 表示名、labels = Label の鍵 → 言葉、replace = 台本の字 → 画面に出す字（主人公の名前など）、
     /// gameLabels = ゲームが決める鍵 → 言葉（結末の名前など、Label に無い言葉。引くのは gameLabelOf）。
     pub type alias Rec = {
         version = Int32,
         title = String,
-        subtitle = String,
         titlePhoto = String,
         titleGrade = String,
         titleAmbience = String,
@@ -218,7 +217,7 @@ mod StoryDoc {
     pub def path(): String = "assets/novel.story.json"
 
     pub def defaults(): Doc =
-        Doc.Doc({ version = 1, title = "雪どけを待たない便り", subtitle = "冬の山里で、坂の上の工房へ便りを届ける。",
+        Doc.Doc({ version = 1, title = "雪どけを待たない便り",
                   titlePhoto = "slope", titleGrade = "morning", titleAmbience = "amb_winter_wind",
                   opening = "WinterRoute", names = Map.empty(), vars = Map.empty(), labels = Map.empty(), replace = Map.empty(), gameLabels = Map.empty() })
 
@@ -286,7 +285,6 @@ mod StoryDoc {
             |> Option.getWithDefault(Map.empty());
         Doc.Doc({ version = JsonCodec.intOr("version", d#version, root),
                   title = JsonCodec.stringOr("title", d#title, root),
-                  subtitle = JsonCodec.stringOr("subtitle", d#subtitle, root),
                   titlePhoto = JsonCodec.stringOr("titlePhoto", d#titlePhoto, root),
                   titleGrade = JsonCodec.stringOr("titleGrade", d#titleGrade, root),
                   titleAmbience = JsonCodec.stringOr("titleAmbience", d#titleAmbience, root),

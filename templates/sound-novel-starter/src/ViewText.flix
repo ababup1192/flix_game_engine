@@ -240,7 +240,16 @@ mod ViewText {
             View.zVeil()));
         band(fade, top, 0.0, Float64.min(0.95, 0.7 * a)) :: band(top, size#y, Float64.min(0.95, 0.7 * a), Float64.min(0.97, 1.05 * a)) :: Nil
 
-    /// 縦の画面の頁: 行を上から積む（portraitPage の Page）。
+    /// 縦の頁の行の塊の上端（<<text at=>> の top・center・bottom。頁の欄 y から h の中に height の塊を置く）。
+    def stackTop(stage: Stage.Stage, y: Float64, h: Float64, height: Float64): Float64 =
+        let room = Float64.max(0.0, h - height);
+        match PropertyTween.nameEnd(Stage.textAtKey(), stage#props) {
+            case Some("center") => y + room / 2.0
+            case Some("bottom") => y + room
+            case _              => y
+        }
+
+    /// 縦の画面の頁: 行を積む（<<text at=>> で上・真ん中・下）（portraitPage の Page）。
     def portraitStack(atlas: FontAtlas, env: Env, r: World.Read, window: ThemeDoc.Window): List[Render.PlacedItem] =
         let t = View.theme(env);
         let style = styleOf(window, r#stage);
@@ -253,6 +262,8 @@ mod ViewText {
         let older = r#page#lines |> List.map(line -> blockOf(line, String.length(line#text), false));
         let current = r#page#current |> Option.map(line -> blockOf(line, Page.visibleCount(r#page), true)) |> Option.toList;
         let shown = keepLatest(area#size#y, List.append(older, current));
+        let stackHeight = shown |> List.foldLeft((sum, b) -> sum + b#height + Layout.paragraphGap(), 0.0);
+        let top = stackTop(r#stage, area#position#y, area#size#y, stackHeight);
         let (items, endY) = shown |> List.foldLeft((acc, b) -> {
             let (done, y) = acc;
             let speaker = speakerOf(b#line, env);
@@ -260,7 +271,7 @@ mod ViewText {
             let nameInk = if (b#isCurrent) speaker#color else Color.mix(speaker#color, t#panel, 0.45);
             (portraitBlock(atlas, sizes, { x = area#position#x, y = y }, area#size#x, { body = ink, name = nameInk }, b#visible, b#line, window#showName, style, env) :: done,
              y + b#height + Layout.paragraphGap())
-        }, (Nil, area#position#y));
+        }, (Nil, top));
         let mark = waitMark(atlas, { x = area#position#x + area#size#x - 12.0, y = endY - Layout.paragraphGap() - 4.0 }, env, r);
         let veil = if (style#outline) Nil else portraitVeil(env, r#stage);
         List.flatten(veil :: List.flatten(List.reverse(items)) :: mark :: Nil)
