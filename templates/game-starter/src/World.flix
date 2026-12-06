@@ -54,8 +54,8 @@ mod World {
     }
 
     // 盤の寸法（project.json の designWidth・designHeight と同じ値）。
-    pub def designWidth(): Int32 = 480
-    pub def designHeight(): Int32 = 300
+    def designWidth(): Int32 = 480
+    def designHeight(): Int32 = 300
     pub def width(): Float64 = Int32.toFloat64(designWidth())
     pub def height(): Float64 = Int32.toFloat64(designHeight())
 

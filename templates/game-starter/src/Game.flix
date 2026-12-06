@@ -26,7 +26,7 @@ mod Game {
             |> App.withFingerprint(Resources.read(E2e.fingerprint))
             // 1 行の要点（flow の失敗・リモートの /step が最後の World として見せる）。
             |> App.withStatusLine(Resources.read(E2e.fingerprint))
-            // WhyNot: Main で足さない — 描き出しの GPU の道（SceneRender.oneJob の GpuShot.renderShots）も Game.app で塗るので、
+            // WhyNot: Main で足さない — 描き出しの GPU の道（ShotOut.oneMain の GpuShot.renderShots）も Game.app で塗るので、
             // Main だけに繋ぐと描き出しで絵が黙って欠ける。テスト・flow では使われないだけで害は無い。
             |> App.withSpriteAtlases(Resources.read((res, _) -> Res.atlases(res)))
             |> App.withStaticLayer(Resources.read((res, _) -> View.staticKey(res#theme)),

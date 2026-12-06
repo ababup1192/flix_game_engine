@@ -2,7 +2,7 @@
 ///
 /// 層と、呼んでよい向き（矢印の向きだけ。逆は止める）:
 ///
-///     App の境目（Main・Game・E2e・Starts・src/render/）── どれを呼んでもよい
+///     App の境目（Main・Game・src/dev/ の E2e・Starts と src/dev/render/）── どれを呼んでもよい
 ///        ↓
 ///     入力の境目（Controls）── キーと押し所から規則を呼ぶ。押し所を選ぶのに View の木も読む
 ///        ↓
@@ -34,13 +34,10 @@ mod GameLint {
             customRule({ id = "pub-no-caller", check = pubNoCaller })
                 |> allowIn(Fn.SceneRender_all, "Makefile の口（make render-all）が名前で呼ぶ入口")
                 |> allowIn(Fn.SceneRender_one, "Makefile の口（make render）が名前で呼ぶ入口")
-                |> allowIn(Fn.SceneRender_jobs, "描き出しの常駐（HEADLESS_RESIDENT=1）が名前で呼ぶ入口の束")
                 |> allowIn(Fn.DocSchemas_write, "project.json の tasks（bin/fge task doc-schema）が名前で呼ぶ入口")
                 |> allowIn(Fn.E2e_play, "Makefile の口（make flow）が名前で呼ぶ入口")
                 |> allowIn(Fn.E2e_vocab, "Makefile の口（make flow-vocab）と bin/headless-run が名前で呼ぶ入口")
-                |> allowIn(Fn.E2e_jobs, "描き出しの常駐（HEADLESS_RESIDENT=1）が名前で呼ぶ入口の束")
-                |> allowIn(Fn.FlowVideo_play, "Makefile の口（make tape）が bin/headless-run で名前で呼ぶ入口")
-                |> allowIn(Fn.FlowVideo_jobs, "撮影の常駐（HEADLESS_RESIDENT=1）が名前で呼ぶ入口の束"),
+                |> allowIn(Fn.FlowVideo_play, "Makefile の口（make tape）が bin/headless-run で名前で呼ぶ入口"),
             customRule({ id = "test-calc", check = testCalc }),
             customRule({ id = "test-branch", check = testBranch })
         })
@@ -54,20 +51,20 @@ mod GameLint {
     /// 入力の境目のファイル。
     def inputFiles(): Set[String] = Set#{"src/Controls.flix"}
 
-    /// App の境目のファイル（src/render/ の下はいつも App の境目）。
-    def appFiles(): Set[String] = Set#{"src/Main.flix", "src/Game.flix", "src/E2e.flix", "src/Starts.flix"}
+    /// App の境目のファイル（src/dev/render/ の下はいつも App の境目）。
+    def appFiles(): Set[String] = Set#{"src/Main.flix", "src/Game.flix", "src/dev/E2e.flix", "src/dev/Starts.flix"}
 
     // ── 層 ──
 
     def isViewFile(file: String): Bool =
         Set.memberOf(file, viewFiles())
-            or (String.startsWith(prefix = "src/", file) and not String.startsWith(prefix = "src/render/", file)
+            or (String.startsWith(prefix = "src/", file) and not String.startsWith(prefix = "src/dev/render/", file)
                 and (String.startsWith(prefix = "src/View", file) or String.endsWith(suffix = "View.flix", file)))
 
     def isInputBoundary(file: String): Bool = Set.memberOf(file, inputFiles())
 
     def isAppBoundary(file: String): Bool =
-        Set.memberOf(file, appFiles()) or String.startsWith(prefix = "src/render/", file)
+        Set.memberOf(file, appFiles()) or String.startsWith(prefix = "src/dev/render/", file)
 
     def isRuleSide(file: String): Bool =
         String.startsWith(prefix = "src/", file) and not isViewFile(file) and not isInputBoundary(file) and not isAppBoundary(file)
