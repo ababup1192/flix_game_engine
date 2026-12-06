@@ -27,6 +27,13 @@
   "editor": {
     "resources": [
       {
+        "id": "game",
+        "pattern": "assets/mygame.game.json",
+        "title": "遊びの調整値と文言",
+        "schema": "assets/game.schema.json",
+        "role": "tuning"
+      },
+      {
         "id": "theme",
         "pattern": "assets/mygame.theme.json",
         "title": "色（4 色）",

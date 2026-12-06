@@ -8,9 +8,9 @@ mod ThemeDoc {
     pub type alias Rec = {
         // 画風は 4 色。bg が最も暗く（輪郭・影）、accentDark・accent・accentLight の順に明るい。
         bg = Color,
+        accentDark = Color,
         accent = Color,
-        accentLight = Color,
-        accentDark = Color
+        accentLight = Color
     }
     pub enum Doc(Rec)
     pub def rec(d: Doc): Rec = match d { case Doc.Doc(r) => r }
@@ -21,10 +21,8 @@ mod ThemeDoc {
     pub def defaults(): Doc = Doc.Doc(defaultRec())
 
     def defaultRec(): Rec =
-        { bg     = Color.rgb(0.031373, 0.094118, 0.125490),
-          accent = Color.rgb(0.533333, 0.752941, 0.439216),
-          accentLight = Color.rgb(0.878431, 0.972549, 0.815686),
-          accentDark = Color.rgb(0.203922, 0.407843, 0.337255) }
+        let hex = text -> Color.hex(text) |> Option.getWithDefault({ r = 1.0, g = 0.0, b = 1.0 });
+        { bg = hex("#081820"), accentDark = hex("#346856"), accent = hex("#88c070"), accentLight = hex("#e0f8d0") }
 
     /// 欄の宣言（schema の並びもこの順）。
     pub def spec(): DocSpec.Spec[Rec] =
@@ -36,12 +34,12 @@ mod ThemeDoc {
         })
 
     /// path の Doc を読む。無い・壊れているときは既定値で続ける（読めない欄は 1 行言う）。
-    pub def load(p: String): Doc \ Fs.FileRead = Doc.Doc(DocSpec.loadOr(spec(), defaultRec(), p))
+    pub def loadOr(p: String): Doc \ Fs.FileRead = Doc.Doc(DocSpec.loadOr(spec(), defaultRec(), p))
 
     // ── resolver ──
 
     /// スプライトの意味色キー → 実色。未知のキーはマゼンタ（描き忘れが目に見える）。
-    pub def resolver(doc: Doc, key: String): Color =
+    pub def colorOf(doc: Doc, key: String): Color =
         let r = rec(doc);
         match key {
             case "bg"          => r#bg

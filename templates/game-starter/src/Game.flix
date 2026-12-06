@@ -12,7 +12,7 @@ mod Game {
     pub def app(docs: Res.Docs): App.App[Resources.With[Res.Res, World.World], {}] =
         App.game({
             init = Resources.of(Res.build(docs), World.initial()),
-            update = Resources.system(Controls.step),
+            update = Resources.system(Controls.update),
             view = Resources.view(View.frame),
             reloads = Nil
         })

@@ -1,4 +1,4 @@
-// Controls — キーを軸へ写し、World.step で 1 歩進める（純粋）。
+// Controls — キーを軸へ写し、World.step で 1 歩進める（Controls.update は毎フレームの入口）。
 // どのキーがどの操作かは KeysDoc（player.keys.json）が決める。Doc の読み込み（loadDocs）と、
 // 保存即反映（watchFile）・F1 一括リロードの読み直しもここに置く。
 mod Controls {
@@ -7,7 +7,7 @@ mod Controls {
 
     /// 毎フレームのシステム。表紙では Enter かクリックで遊びへ進む。終了の確認の窓が出ている間は Enter で終わる・Esc で戻る。
     /// Esc と Enter は OS の決まりに合わせた固定のキー（割り当ての Doc には載せない）。
-    pub def step(frame: App.Frame, res: Res.Res, w: World.World): World.World =
+    pub def update(frame: App.Frame, res: Res.Res, w: World.World): World.World =
         let pressed = key -> App.justPressed(key, frame);
         let w1 =
             if (World.isAskingQuit(w))
@@ -42,24 +42,12 @@ mod Controls {
 
     /// 起動時と描き出しが同じ形で読む Doc の束。
     pub def loadDocs(): Res.Docs \ Fs.FileRead =
-        { keys = KeysDoc.load(KeysDoc.path()), theme = ThemeDoc.load(ThemeDoc.path()),
-          sprites = PxSpriteDoc.load(World.spritePath()), shader = loadShader() }
+        { game = GameDoc.loadOr(GameDoc.path()), keys = KeysDoc.loadOr(KeysDoc.path()), theme = ThemeDoc.loadOr(ThemeDoc.path()),
+          sprites = PxSpriteDoc.load(Res.spritePath()), shader = loadShader() }
 
     /// 空の塗り。壊れていれば engine の見本の面にする（何も出ないより気付ける）。
     def loadShader(): ShaderDoc.Spec \ Fs.FileRead =
-        ShaderJson.loadOr(ShaderDoc.demoSurface(), World.shaderPath())
-
-    def reloadKeys(res: Res.Res): Res.Res \ Fs.FileRead =
-        Res.withKeys(KeysDoc.load(KeysDoc.path()), res)
-
-    def reloadTheme(res: Res.Res): Res.Res \ Fs.FileRead =
-        Res.withTheme(ThemeDoc.load(ThemeDoc.path()), res)
-
-    def reloadSprites(res: Res.Res): Res.Res \ Fs.FileRead =
-        Res.withSprites(PxSpriteDoc.load(World.spritePath()), res)
-
-    def reloadShader(res: Res.Res): Res.Res \ Fs.FileRead =
-        Res.withShader(loadShader(), res)
+        ShaderJson.loadOr(ShaderDoc.demoSurface(), Res.shaderPath())
 
     /// Doc の一覧表(DocTable)。watchFile・F1 の一括リロード・Studio へ名乗る「表示中」の 3 つは、どれもこの 1 枚から導出する。
     /// docId は project.json の editor.resources[] の id と同じ物。
@@ -67,9 +55,10 @@ mod Controls {
     /// 読み直しで替わるのは Res だけで、World に収め直す物が無いので settle は (_, w) -> w。
     pub def docTable(): List[DocTable.Entry[Resources.With[Res.Res, World.World]]] =
         let unchanged = (_, w) -> w;
-        Resources.reloadRow("keys",   KeysDoc.path(),     reloadKeys, unchanged)
-            :: Resources.reloadRow("theme",  ThemeDoc.path(),    reloadTheme, unchanged)
-            :: Resources.reloadRow("sprite", World.spritePath(), reloadSprites, unchanged)
-            :: Resources.reloadRow("shader", World.shaderPath(), reloadShader, unchanged)
+        Resources.reloadRow("game", GameDoc.path(), res -> Res.withGame(GameDoc.loadOr(GameDoc.path()), res), unchanged)
+            :: Resources.reloadRow("keys", KeysDoc.path(), res -> Res.withKeys(KeysDoc.loadOr(KeysDoc.path()), res), unchanged)
+            :: Resources.reloadRow("theme", ThemeDoc.path(), res -> Res.withTheme(ThemeDoc.loadOr(ThemeDoc.path()), res), unchanged)
+            :: Resources.reloadRow("sprite", Res.spritePath(), res -> Res.withSprites(PxSpriteDoc.load(Res.spritePath()), res), unchanged)
+            :: Resources.reloadRow("shader", Res.shaderPath(), res -> Res.withShader(loadShader(), res), unchanged)
             :: Nil
 }

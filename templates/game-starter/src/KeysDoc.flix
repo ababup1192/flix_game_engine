@@ -35,7 +35,7 @@ mod KeysDoc {
         DocJson.decodeObject(fromRoot, text)
 
     /// path の Doc を読む。読めない・壊れているときは defaults（fail-open）。
-    pub def load(p: String): Doc \ Fs.FileRead =
+    pub def loadOr(p: String): Doc \ Fs.FileRead =
         DocJson.loadOr(fromJson, defaults(), p)
 
     def fromRoot(root: Map[String, Json]): Doc =

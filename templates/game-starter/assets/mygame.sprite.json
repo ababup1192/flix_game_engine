@@ -11,74 +11,183 @@
   },
   "sprites": {
     "hero": {
-      "note": "10×12 の主人公。立ち（idle）と歩き 2 コマ。足の形が左右で違う（同じ形のコマを並べても歩いて見えない）。",
+      "note": "18×24 の flix くん（f の形の主役）。足元の中央の最下段のセルが anchor（置いた点 = 足の位置）。idle は目をつぶるコマ入り・walk は接地 2 つと通過の 3 コマで往復（接地は手前の足が明るい・奥の足が暗い）。",
       "anchor": {
-        "x": 0.0,
-        "y": 0.0
+        "x": 9.0,
+        "y": 23.0
+      },
+      "clips": {
+        "idle": {
+          "frames": [
+            "idle",
+            "idle",
+            "idle",
+            "idle_b"
+          ],
+          "fps": 3.0,
+          "loop": "Forward"
+        },
+        "walk": {
+          "frames": [
+            "walk_a",
+            "walk_pass",
+            "walk_b"
+          ],
+          "fps": 8.0,
+          "loop": "PingPong"
+        }
       },
       "frames": {
         "idle": [
-          "...kkkk...",
-          "..kddddk..",
-          ".kddddddk.",
-          ".kAAAAAAk.",
-          ".kAkAAkAk.",
-          ".kAAAAAAk.",
-          "..kkAAkk..",
-          ".kaaaaaak.",
-          ".kaaddaak.",
-          ".kaaaaaak.",
-          "..kd..dk..",
-          "..kk..kk.."
+          ".......kkkk.......",
+          "......kAAAAkk.....",
+          ".....kAAAAAAAkkk..",
+          "....kAAAAAAAAAAAk.",
+          "....kAAAAAAAkkAAAk",
+          "...kAAAAAAAAk.kAAk",
+          "...kkkkkkkkkkkkkk.",
+          "..kAAAAAAAAAAAAk..",
+          "..kAAAAAAAAAAAAk..",
+          "...kkkkkkkkkkkk...",
+          ".....kaaaaadk.....",
+          ".....kaAaaAdk.....",
+          ".....kaAaaAdk.....",
+          "...kkkaaaaadkkk...",
+          "..kaaaaaaaaaaadk..",
+          "..kaaaaaaaaaaadk..",
+          "..kdddaaaaaadddk..",
+          ".kkkkkaaaaadkkkkk.",
+          "kAAk.kaaaaadk.kAAk",
+          "kAAk.kddddddk.kAAk",
+          ".kk..kkkkkkkkk.kk.",
+          "....kAAAAkAAAAk...",
+          "....kAAAAkAAAAk...",
+          ".....kkkk.kkkk...."
         ],
-        "walk1": [
-          "...kkkk...",
-          "..kddddk..",
-          ".kddddddk.",
-          ".kAAAAAAk.",
-          ".kAkAAkAk.",
-          ".kAAAAAAk.",
-          "..kkAAkk..",
-          ".kaaaaaak.",
-          "kkaaddaak.",
-          ".kaaaaaak.",
-          ".kdk..dk..",
-          ".kkk..kk.."
+        "idle_b": [
+          ".......kkkk.......",
+          "......kAAAAkk.....",
+          ".....kAAAAAAAkkk..",
+          "....kAAAAAAAAAAAk.",
+          "....kAAAAAAAkkAAAk",
+          "...kAAAAAAAAk.kAAk",
+          "...kkkkkkkkkkkkkk.",
+          "..kAAAAAAAAAAAAk..",
+          "..kAAAAAAAAAAAAk..",
+          "...kkkkkkkkkkkk...",
+          ".....kaaaaadk.....",
+          ".....kaaaaadk.....",
+          ".....kaAaaAdk.....",
+          "...kkkaaaaadkkk...",
+          "..kaaaaaaaaaaadk..",
+          "..kaaaaaaaaaaadk..",
+          "..kdddaaaaaadddk..",
+          ".kkkkkaaaaadkkkkk.",
+          "kAAk.kaaaaadk.kAAk",
+          "kAAk.kddddddk.kAAk",
+          ".kk..kkkkkkkkk.kk.",
+          "....kAAAAkAAAAk...",
+          "....kAAAAkAAAAk...",
+          ".....kkkk.kkkk...."
         ],
-        "walk2": [
-          "...kkkk...",
-          "..kddddk..",
-          ".kddddddk.",
-          ".kAAAAAAk.",
-          ".kAkAAkAk.",
-          ".kAAAAAAk.",
-          "..kkAAkk..",
-          ".kaaaaaak.",
-          ".kaaddaakk",
-          ".kaaaaaak.",
-          "..kd..kdk.",
-          "..kk..kkk."
+        "walk_a": [
+          "..................",
+          ".......kkkk.......",
+          "......kAAAAkk.....",
+          ".....kAAAAAAAkkk..",
+          "....kAAAAAAAAAAAk.",
+          "....kAAAAAAAkkAAAk",
+          "...kAAAAAAAAk.kAAk",
+          "...kkkkkkkkkkkkkk.",
+          "..kAAAAAAAAAAAAk..",
+          "..kAAAAAAAAAAAAk..",
+          "...kkkkkkkkkkkk...",
+          ".....kaaaaadk.....",
+          ".....kaaaaAdk.....",
+          ".....kaaaaAdk.....",
+          "...kkkaaaaadkkk...",
+          "..kaaaaaaaaaaadk..",
+          "..kaaaaaaaaaaadk..",
+          "..kdddaaaaaadddkk.",
+          "...kkkaaaaadkkkAAk",
+          ".kk..kddddddk.kAAk",
+          "kAAkkkkkkkkkkkkkk.",
+          "kAAkaaadk..kAAAAAk",
+          ".kkdddddk..kAAAAAk",
+          "...kkkkk....kkkkk."
+        ],
+        "walk_pass": [
+          ".......kkkk.......",
+          "......kAAAAkk.....",
+          ".....kAAAAAAAkkk..",
+          "....kAAAAAAAAAAAk.",
+          "....kAAAAAAAkkAAAk",
+          "...kAAAAAAAAk.kAAk",
+          "...kkkkkkkkkkkkkk.",
+          "..kAAAAAAAAAAAAk..",
+          "..kAAAAAAAAAAAAk..",
+          "...kkkkkkkkkkkk...",
+          ".....kaaaaadk.....",
+          ".....kaaaaAdk.....",
+          ".....kaaaaAdk.....",
+          "...kkkaaaaadkkk...",
+          "..kaaaaaaaaaaadk..",
+          "..kaaaaaaaaaaadk..",
+          "..kdddaaaaaadddk..",
+          ".kkkkkaaaaadkkkkk.",
+          "kAAk.kaaaaadk.kAAk",
+          "kAAk.kddddddk.kAAk",
+          ".kk...kkkkkk...kk.",
+          "......kAAAAk......",
+          ".....kAAAAAAk.....",
+          "......kkkkkk......"
+        ],
+        "walk_b": [
+          "..................",
+          ".......kkkk.......",
+          "......kAAAAkk.....",
+          ".....kAAAAAAAkkk..",
+          "....kAAAAAAAAAAAk.",
+          "....kAAAAAAAkkAAAk",
+          "...kAAAAAAAAk.kAAk",
+          "...kkkkkkkkkkkkkk.",
+          "..kAAAAAAAAAAAAk..",
+          "..kAAAAAAAAAAAAk..",
+          "...kkkkkkkkkkkk...",
+          ".....kaaaaadk.....",
+          ".....kaaaaAdk.....",
+          ".....kaaaaAdk.....",
+          "...kkkaaaaadkkk...",
+          "..kaaaaaaaaaaadk..",
+          "..kaaaaaaaaaaadk..",
+          ".kkdddaaaaaadddk..",
+          "kAAkkkaaaaadkkk...",
+          "kAAk.kddddddk..kk.",
+          ".kk.kkkkkkkkkkkAAk",
+          "...kAAAAk..kaaaAAk",
+          "..kAAAAAk..kdddddk",
+          "...kkkkk....kkkkk."
         ]
       }
     },
     "shadow": {
-      "note": "主人公の足元の影。",
+      "note": "主人公の足元の影。中心が anchor。",
       "anchor": {
-        "x": 0.0,
-        "y": 0.0
+        "x": 7.0,
+        "y": 1.0
       },
       "frames": {
         "f0": [
-          ".kkkkkkkkkk.",
-          "..kkkkkkkk.."
+          ".kkkkkkkkkkkk.",
+          "..kkkkkkkkkk.."
         ]
       }
     },
     "hillA": {
-      "note": "遠い丘。",
+      "note": "遠い丘。 左下の最下段のセルが anchor（足元に置く）。",
       "anchor": {
         "x": 0.0,
-        "y": 0.0
+        "y": 13.0
       },
       "frames": {
         "f0": [
@@ -100,10 +209,10 @@
       }
     },
     "hillB": {
-      "note": "遠い丘。",
+      "note": "遠い丘。 左下の最下段のセルが anchor（足元に置く）。",
       "anchor": {
         "x": 0.0,
-        "y": 0.0
+        "y": 9.0
       },
       "frames": {
         "f0": [
@@ -121,10 +230,10 @@
       }
     },
     "hillC": {
-      "note": "遠い丘。",
+      "note": "遠い丘。 左下の最下段のセルが anchor（足元に置く）。",
       "anchor": {
         "x": 0.0,
-        "y": 0.0
+        "y": 11.0
       },
       "frames": {
         "f0": [
@@ -144,10 +253,10 @@
       }
     },
     "treeRound": {
-      "note": "丸い木。",
+      "note": "丸い木。 左下の最下段のセルが anchor（足元に置く）。",
       "anchor": {
         "x": 0.0,
-        "y": 0.0
+        "y": 21.0
       },
       "frames": {
         "f0": [
@@ -177,10 +286,10 @@
       }
     },
     "treePine": {
-      "note": "とがった木。",
+      "note": "とがった木。 左下の最下段のセルが anchor（足元に置く）。",
       "anchor": {
         "x": 0.0,
-        "y": 0.0
+        "y": 20.0
       },
       "frames": {
         "f0": [
@@ -209,7 +318,7 @@
       }
     },
     "grass": {
-      "note": "地面の上の縁。f0 と f1 を交互に出すと草が揺れる。",
+      "note": "地面の上の縁。sway の clip で f0 と f1 を交互に出す。",
       "anchor": {
         "x": 0.0,
         "y": 0.0
@@ -231,6 +340,16 @@
           "dddddddd",
           "ddaddada"
         ]
+      },
+      "clips": {
+        "sway": {
+          "frames": [
+            "f0",
+            "f1"
+          ],
+          "fps": 0.2,
+          "loop": "Forward"
+        }
       }
     },
     "pebble": {
@@ -247,7 +366,7 @@
       }
     },
     "flower": {
-      "note": "土の花。f0 と f1 で風に揺れる。",
+      "note": "土の花。sway の clip で風に揺れる。",
       "anchor": {
         "x": 0.0,
         "y": 0.0
@@ -269,6 +388,16 @@
           ".aa..",
           "..a.."
         ]
+      },
+      "clips": {
+        "sway": {
+          "frames": [
+            "f0",
+            "f1"
+          ],
+          "fps": 0.2,
+          "loop": "Forward"
+        }
       }
     },
     "tuft": {
@@ -290,6 +419,16 @@
           "kaakaakaa.",
           "dkkkkkkkd."
         ]
+      },
+      "clips": {
+        "sway": {
+          "frames": [
+            "f0",
+            "f1"
+          ],
+          "fps": 0.2,
+          "loop": "Forward"
+        }
       }
     }
   }

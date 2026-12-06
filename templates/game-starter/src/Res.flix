@@ -6,6 +6,7 @@ mod Res {
 
     /// 起動時と描き出しが同じ形で読む Doc の束（Controls.loadDocs）。
     pub type alias Docs = {
+        game = GameDoc.Doc,
         keys = KeysDoc.Doc,
         theme = ThemeDoc.Doc,
         sprites = PxSpriteDoc.Doc,
@@ -14,10 +15,11 @@ mod Res {
 
     /// 描く元の束。
     pub type alias Res = {
+        game = GameDoc.Doc,
         keys = KeysDoc.Doc,
         theme = ThemeDoc.Doc,
         sprites = PxSpriteDoc.Doc,
-        // ドット絵を 1 枚にまとめたアトラスと、その画素から導いた鍵（bakedOf）。
+        // ドット絵を 1 枚にまとめたアトラスと、その画素から導いた鍵（bakeAtlas）。
         atlas = PxSpriteAtlas.Baked,
         atlasKey = String,
         shader = ShaderDoc.Spec
@@ -25,10 +27,14 @@ mod Res {
 
     /// Doc の束から描く元を組む（アトラスもここで作る）。
     pub def build(docs: Docs): Res =
-        let (baked, key) = bakedOf(docs#theme, docs#sprites);
-        { keys = docs#keys, theme = docs#theme, sprites = docs#sprites, atlas = baked, atlasKey = key, shader = docs#shader }
+        let (baked, key) = bakeAtlas(docs#theme, docs#sprites);
+        { game = docs#game, keys = docs#keys, theme = docs#theme, sprites = docs#sprites, atlas = baked, atlasKey = key, shader = docs#shader }
 
-    /// GPU に登録するアトラスの論理名（View の drawQuad と Main の withSpriteAtlases がこの名前で待ち合わせる）。
+    pub def spritePath(): String = "assets/mygame.sprite.json"
+
+    pub def shaderPath(): String = "assets/mygame.shader.json"
+
+    /// GPU に登録するアトラスの論理名（View の drawQuad と Game.app の withSpriteAtlases がこの名前で待ち合わせる）。
     pub def atlasName(): String = "px"
 
     /// GPU と描き出しへ渡すアトラスの一覧。
@@ -41,12 +47,14 @@ mod Res {
     /// まとめずに描く PxSprite.draw は 1 コマを画素ぶんの四角に開くので、マス目や群れを出した瞬間に組む数の桁が変わる。
     ///
     /// **なぜ鍵に画素のハッシュを混ぜるか**: 絵が変わったとき鍵が同じままだと GPU に古いテクスチャが残って画面が更新されない。
-    def bakedOf(theme: ThemeDoc.Doc, sprites: PxSpriteDoc.Doc): (PxSpriteAtlas.Baked, String) =
-        let baked = PxSpriteAtlas.bake(sprites, key -> ThemeDoc.resolver(theme, key));
+    def bakeAtlas(theme: ThemeDoc.Doc, sprites: PxSpriteDoc.Doc): (PxSpriteAtlas.Baked, String) =
+        let baked = PxSpriteAtlas.bake(sprites, key -> ThemeDoc.colorOf(theme, key));
         let h = baked#pixels |> Vector.foldLeft((acc, px) -> acc * 31 + px, 17);
         (baked, "${atlasName()}:${Int32.toString(baked#side)}:${Int32.toString(h)}")
 
     // ── Doc の差し替え（保存即反映。Controls.docTable の reload） ──
+
+    pub def withGame(game: GameDoc.Doc, res: Res): Res = { game = game | res }
 
     pub def withKeys(keys: KeysDoc.Doc, res: Res): Res = { keys = keys | res }
 
@@ -59,6 +67,6 @@ mod Res {
 
     /// WhyNot: 位置や時刻の更新ではここを通らない（作り直すのは Doc を読み直した時だけ）。
     def withBaked(theme: ThemeDoc.Doc, sprites: PxSpriteDoc.Doc, res: Res): Res =
-        let (baked, key) = bakedOf(theme, sprites);
+        let (baked, key) = bakeAtlas(theme, sprites);
         { theme = theme, sprites = sprites, atlas = baked, atlasKey = key | res }
 }

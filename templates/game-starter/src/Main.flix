@@ -9,7 +9,7 @@ def main(): Unit \ IO =
         run {
             App.loadAndLaunch(() -> {
                 Game.app(Controls.loadDocs())
-                    // WhyNot: Esc ですぐ終了にしない — quitWhen を差し替えて、Esc も閉じるボタンも確認（Controls.step）へ回す。
+                    // WhyNot: Esc ですぐ終了にしない — quitWhen を差し替えて、Esc も閉じるボタンも確認（Controls.update）へ回す。
                     |> App.withCloseRequest(Resources.mapWorld((_, w) -> World.askQuit(w)))
                     |> App.quitWhen((_, h) -> Resources.read((_, w) -> World.isQuitting(w), h))
                     |> App.withAnnotationContext(Resources.read((res, w) ->

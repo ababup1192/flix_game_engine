@@ -1,4 +1,4 @@
-// Doc の読み方のテスト。DocSpec で宣言した Doc（theme）は checkFiles の 1 本だけ（Doc ごとの橋渡しは書かない）。
+// Doc の読み方のテスト。DocSpec で宣言した Doc（game・theme）は checkFiles の 1 本だけ（Doc ごとの橋渡しは書かない）。
 // まだ宣言へ移していない Doc（keys）は JSON 橋渡しを最大 3 本まで（同型の重複は書かない）。
 mod TestDocs {
 
@@ -11,7 +11,7 @@ mod TestDocs {
 
     @Test
     def testKeysBrokenFallsBack(): Unit \ Assert =
-        // 読めない JSON は None（起動の読み込み KeysDoc.load はそこで既定へ落ちる。ゲームは必ず起動する）。
+        // 読めない JSON は None（起動の読み込み KeysDoc.loadOr はそこで既定へ落ちる。ゲームは必ず起動する）。
         Assert.assertEq(expected = true, Option.isEmpty(KeysDoc.fromJson("{oops")))
 
     @Test

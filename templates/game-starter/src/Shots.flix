@@ -14,7 +14,7 @@ mod Shots {
     /// 描き出しの初めの World（時刻は renderTime）。
     def initialWorld(): World.World = { t = renderTime() | World.initial() }
 
-    /// 生成するときの時刻（秒）。実時間でなく固定値を使う — 空の流れも塵の位置もこの t
+    /// 生成するときの時刻（秒）。実時間でなく固定値を使う — 空の流れも草の揺れもこの t
     /// だけで決まるので、何度生成しても同じ PNG が出る（スナップショットのバイト比較が成り立つ）。
     def renderTime(): Float64 = 3.0
 

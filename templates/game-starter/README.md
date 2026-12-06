@@ -24,6 +24,10 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 
 スクロールが要るなら engine の Camera を足す（このスターターは画面 1 枚で動く）。
 
+## 1 フレームの流れ
+
+入力 → `Controls.update`（キーを軸へ）→ `World.step`（純粋な状態遷移）→ `View.frame`（絵のリスト）→ `SortingLayer.compose`（層の重ね）。
+
 ## 読む順（全体像のつかみ方）
 
 1. まず `make run` で遊ぶ（Enter で始まり、矢印キーで主人公が動く）。
@@ -40,7 +44,8 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 3. 色・絵・キーは `assets/` の Doc（保存即反映）をいじる:
    - `assets/*.theme.json` … 4 色の色票。`src/ThemeDoc.flix` が読む。
    - `assets/player.keys.json` … キー割り当て。`src/KeysDoc.flix` が読む。
-   - `assets/*.sprite.json` … ドット絵（文字格子）。絵は差し色 1 色で平らに塗り、ふち光・影は読み込み時に `PxShade` が乗せます。
+   - `assets/*.game.json` … 主人公の速さと、表紙・終了の確認の文言。`src/GameDoc.flix` が読む。
+   - `assets/*.sprite.json` … ドット絵（文字格子）。4 色だけで全部を手で打ち、動き（idle・walk・sway）は `clips` で束ねます。
    - `assets/*.shader.json` … 背景の塗り（画素ごとの計算）。書き方は engine の `docs/shader-doc.md`。
 
 それぞれに Studio 用の schema が並んでいて、`project.json` の `editor.resources` が宣言しています。

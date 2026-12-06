@@ -5,7 +5,7 @@ mod TestRules {
     use fge::{PxSpriteDoc, ShaderDoc, SortingLayer}
 
     pub def res(): Res.Res =
-        Res.build({ keys = KeysDoc.defaults(), theme = ThemeDoc.defaults(),
+        Res.build({ game = GameDoc.defaults(), keys = KeysDoc.defaults(), theme = ThemeDoc.defaults(),
                     sprites = PxSpriteDoc.empty(), shader = ShaderDoc.demoSurface() })
 
     /// 遊びの途中（表紙を抜けた所）。
