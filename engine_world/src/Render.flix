@@ -233,8 +233,12 @@ pub mod Render {
         match item {
             case Item.Shader(s)  => Item.Shader({ params = Map.union(params, s#params) | s })
             case Item.Clipped(c) => Item.Clipped({ inner = withParamsItem(params, c#inner) | c })
+            case Item.Sprite(_)  => item
+            case Item.Text(_)    => item
+            case Item.Box(_)     => item
+            case Item.Poly(_)    => item
+            case Item.Scene3d(_) => item
             case Item.MultiMesh2d(_) => item
-            case other           => other
         }
 
     /// World / Normal を読む面の Spec の名前（重複なし・知らせる物）。2D の面ではその値は 0 になる。
@@ -350,9 +354,16 @@ pub mod Render {
                 bug!("Render.atCenter: Poly は at がそのまま中心 — { at = center, item = … } と書く")
             case Item.MultiMesh2d(_) =>
                 bug!("Render.atCenter: 群れの位置は at を原点にした値 — { at = center, item = … } と書く")
-            case _ =>
-                { at = { x = center#x - size#x / 2.0, y = center#y - size#y / 2.0 }, item = item }
+            case Item.Sprite(_)  => centered(center, size, item)
+            case Item.Text(_)    => centered(center, size, item)
+            case Item.Box(_)     => centered(center, size, item)
+            case Item.Shader(_)  => centered(center, size, item)
+            case Item.Scene3d(_) => centered(center, size, item)
+            case Item.Clipped(_) => bug!("Render.atCenter: leafOf が Clipped を剥がすのでここには届かない")
         }
+
+    def centered(center: Vec2.Vec2, size: Vec2.Vec2, item: Item): PlacedItem =
+        { at = { x = center#x - size#x / 2.0, y = center#y - size#y / 2.0 }, item = item }
 
     /// Clipped を剥がした芯の item（ガード判定用 — clip 矩形は見ない）。
     def leafOf(item: Item): Item =
@@ -837,7 +848,13 @@ pub mod Render {
     def multiMeshCountsOf(items: List[PlacedItem]): List[Int32] =
         items |> List.filterMap(placed -> match leafOf(placed#item) {
             case Item.MultiMesh2d(g) => Some(Render.Internal.MultiMeshItem.countOf(g))
-            case _                   => None
+            case Item.Sprite(_)      => None
+            case Item.Text(_)        => None
+            case Item.Box(_)         => None
+            case Item.Poly(_)        => None
+            case Item.Shader(_)      => None
+            case Item.Scene3d(_)     => None
+            case Item.Clipped(_)     => bug!("Render.multiMeshCountsOf: leafOf が Clipped を剥がすのでここには届かない")
         })
 
     /// Clipped を剥がし、(芯の item, 有効な clip 矩形) を返す。入れ子の clip 矩形は交差する。

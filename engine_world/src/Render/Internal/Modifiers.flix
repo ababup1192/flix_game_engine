@@ -5,8 +5,13 @@ pub mod Render.Internal.Modifiers {
         Render.onLeaf(leaf -> match leaf {
             case Render.Item.Box(b) =>
                 Render.Item.Box({ style = Some(DrawCmd.withCornerRadius(radius, Render.styleOf(b#style))) | b })
+            case Render.Item.Sprite(_) => leaf
+            case Render.Item.Text(_) => leaf
+            case Render.Item.Poly(_) => leaf
+            case Render.Item.Shader(_) => leaf
+            case Render.Item.Scene3d(_) => leaf
             case Render.Item.MultiMesh2d(_) => leaf
-            case other => other
+            case Render.Item.Clipped(_) => bug!("Render.rounded: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def fade(alpha: Float64, item: Render.Item): Render.Item =
@@ -17,7 +22,8 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Text(t)   => Render.Item.Text({ alpha = alpha | t })
             case Render.Item.Shader(s) => Render.Item.Shader({ alpha = alpha | s })
             case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d({ alpha = alpha | g })
-            case other                => other
+            case Render.Item.Scene3d(_) => leaf
+            case Render.Item.Clipped(_) => bug!("Render.fade: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def fadeAll(alpha: Float64, items: List[Render.PlacedItem]): List[Render.PlacedItem] =
@@ -30,7 +36,9 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Poly(p)   => Render.Item.Poly({ blend = mode | p })
             case Render.Item.Shader(s) => Render.Item.Shader({ blend = mode | s })
             case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d({ blend = mode | g })
-            case other          => other
+            case Render.Item.Text(_) => leaf
+            case Render.Item.Scene3d(_) => leaf
+            case Render.Item.Clipped(_) => bug!("Render.blended: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def snapped(step: Float64, item: Render.Item): Render.Item =
@@ -38,7 +46,12 @@ pub mod Render.Internal.Modifiers {
         else Render.onLeaf(leaf -> match leaf {
             case Render.Item.Poly(p) => Render.Item.Poly({ vertices = List.map(Render.snapVec(step), p#vertices) | p })
             case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d(Render.Internal.MultiMeshItem.snapped(step, Vec2.zero(), Vec2.zero(), g))
-            case other        => other
+            case Render.Item.Sprite(_) => leaf
+            case Render.Item.Text(_) => leaf
+            case Render.Item.Box(_) => leaf
+            case Render.Item.Shader(_) => leaf
+            case Render.Item.Scene3d(_) => leaf
+            case Render.Item.Clipped(_) => bug!("Render.snapped: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def snappedAll(step: Float64, items: List[Render.PlacedItem]): List[Render.PlacedItem] =
@@ -58,15 +71,25 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.MultiMesh2d(g) =>
                 let newAt = Render.snapVec(step, at);
                 (newAt, Render.Item.MultiMesh2d(Render.Internal.MultiMeshItem.snapped(step, at, newAt, g)))
-            case other               => (Render.snapVec(step, at), snapped(step, other))
+            case Render.Item.Sprite(_) => (Render.snapVec(step, at), snapped(step, item))
+            case Render.Item.Text(_) => (Render.snapVec(step, at), snapped(step, item))
+            case Render.Item.Box(_) => (Render.snapVec(step, at), snapped(step, item))
+            case Render.Item.Poly(_) => (Render.snapVec(step, at), snapped(step, item))
+            case Render.Item.Shader(_) => (Render.snapVec(step, at), snapped(step, item))
+            case Render.Item.Scene3d(_) => (Render.snapVec(step, at), snapped(step, item))
         }
 
     pub def tinted(color: Color, item: Render.Item): Render.Item =
         Render.onLeaf(leaf -> match leaf {
             case Render.Item.Sprite(sp) => Render.Item.Sprite({ tint = color | sp })
             case Render.Item.Poly(p) if not Option.isEmpty(p#texture) => Render.Item.Poly({ color = color | p })
+            case Render.Item.Poly(_) => leaf
             case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d({ tint = Some(color) | g })
-            case other           => other
+            case Render.Item.Text(_) => leaf
+            case Render.Item.Box(_) => leaf
+            case Render.Item.Shader(_) => leaf
+            case Render.Item.Scene3d(_) => leaf
+            case Render.Item.Clipped(_) => bug!("Render.tinted: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def tintedAll(color: Color, items: List[Render.PlacedItem]): List[Render.PlacedItem] =
@@ -75,15 +98,25 @@ pub mod Render.Internal.Modifiers {
     pub def masked(polys: List[List[Vec2.Vec2]], item: Render.Item): Render.Item =
         Render.onLeaf(leaf -> match leaf {
             case Render.Item.Sprite(s) => Render.Item.Sprite({ maskPolys = polys | s })
+            case Render.Item.Text(_) => leaf
+            case Render.Item.Box(_) => leaf
+            case Render.Item.Poly(_) => leaf
+            case Render.Item.Shader(_) => leaf
+            case Render.Item.Scene3d(_) => leaf
             case Render.Item.MultiMesh2d(_) => leaf
-            case other          => other
+            case Render.Item.Clipped(_) => bug!("Render.masked: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def squashedY(k: Float64, item: Render.Item): Render.Item =
         Render.onLeaf(leaf -> match leaf {
             case Render.Item.Sprite(s) => Render.Item.Sprite({ squashY = k | s })
+            case Render.Item.Text(_) => leaf
+            case Render.Item.Box(_) => leaf
+            case Render.Item.Poly(_) => leaf
+            case Render.Item.Shader(_) => leaf
+            case Render.Item.Scene3d(_) => leaf
             case Render.Item.MultiMesh2d(_) => leaf
-            case other          => other
+            case Render.Item.Clipped(_) => bug!("Render.squashedY: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def boxAsPoly(item: Render.Item): Render.Item =
@@ -94,8 +127,13 @@ pub mod Render.Internal.Modifiers {
                                      :: { x = b#size#x, y = b#size#y } :: { x = 0.0, y = b#size#y } :: Nil,
                                  color = b#color, alpha = b#alpha, zIndex = b#zIndex,
                                  blend = b#blend, grad = None, triangles = None, texture = None })
+            case Render.Item.Sprite(_) => leaf
+            case Render.Item.Text(_) => leaf
+            case Render.Item.Poly(_) => leaf
+            case Render.Item.Shader(_) => leaf
+            case Render.Item.Scene3d(_) => leaf
             case Render.Item.MultiMesh2d(_) => leaf
-            case other => other
+            case Render.Item.Clipped(_) => bug!("Render.boxAsPoly: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def boxesAsPolys(items: List[Render.PlacedItem]): List[Render.PlacedItem] =
@@ -123,7 +161,9 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Text(x)   => Render.Item.Text({ rotation = x#rotation + t | x })
             case Render.Item.Poly(p)   => Render.Item.Poly({ vertices = Render.rotated(t, p#vertices) | p })
             case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d({ rotation = g#rotation + t | g })
-            case other          => other
+            case Render.Item.Shader(_) => leaf
+            case Render.Item.Scene3d(_) => leaf
+            case Render.Item.Clipped(_) => bug!("Render.turned: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def turnedAll(t: Float64, pivot: Vec2.Vec2, items: List[Render.PlacedItem]): List[Render.PlacedItem] =
@@ -137,8 +177,12 @@ pub mod Render.Internal.Modifiers {
         items |> List.map(placed -> match Render.leafOf(placed#item) {
             case Render.Item.Shader(_)  => placed
             case Render.Item.Scene3d(_) => placed
+            case Render.Item.Sprite(_) => { at = Render.rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
+            case Render.Item.Text(_) => { at = Render.rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
+            case Render.Item.Box(_) => { at = Render.rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
+            case Render.Item.Poly(_) => { at = Render.rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
             case Render.Item.MultiMesh2d(_) => { at = Render.rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
-            case _               => { at = Render.rotAbout(t, pivot, placed#at), item = turned(t, placed#item) }
+            case Render.Item.Clipped(_) => bug!("Render.rotatedAroundAll: leafOf が Clipped を剥がすのでここには届かない")
         })
 
     /// その item が「自分の軸で回るときの中心」（画面座標）。turnedAll はこの点を pivot の
@@ -146,16 +190,26 @@ pub mod Render.Internal.Modifiers {
     def anchorOf(placed: Render.PlacedItem): Vec2.Vec2 =
         match Render.leafOf(placed#item) {
             case Render.Item.Box(b) => Vec2.add(placed#at, Vec2.div(b#size, 2.0))
+            case Render.Item.Sprite(_) => placed#at
+            case Render.Item.Text(_) => placed#at
+            case Render.Item.Poly(_) => placed#at
+            case Render.Item.Shader(_) => placed#at
+            case Render.Item.Scene3d(_) => placed#at
             case Render.Item.MultiMesh2d(_) => placed#at
-            case _           => placed#at
+            case Render.Item.Clipped(_) => bug!("Render.anchorOf: leafOf が Clipped を剥がすのでここには届かない")
         }
 
     pub def outline(color: Color, width: Float64, item: Render.Item): Render.Item =
         Render.onLeaf(leaf -> match leaf {
             case Render.Item.Box(b) =>
                 Render.Item.Box({ style = Some(DrawCmd.withBorder(color, width, 1.0, Render.styleOf(b#style))) | b })
+            case Render.Item.Sprite(_) => leaf
+            case Render.Item.Text(_) => leaf
+            case Render.Item.Poly(_) => leaf
+            case Render.Item.Shader(_) => leaf
+            case Render.Item.Scene3d(_) => leaf
             case Render.Item.MultiMesh2d(_) => leaf
-            case other => other
+            case Render.Item.Clipped(_) => bug!("Render.outline: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def outlineA(border: { color = Color, alpha = Float64, width = Float64 }, item: Render.Item): Render.Item =
@@ -163,8 +217,13 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Box(b) =>
                 Render.Item.Box({ style = Some(DrawCmd.withBorder(border#color, border#width, border#alpha,
                                                            Render.styleOf(b#style))) | b })
+            case Render.Item.Sprite(_) => leaf
+            case Render.Item.Text(_) => leaf
+            case Render.Item.Poly(_) => leaf
+            case Render.Item.Shader(_) => leaf
+            case Render.Item.Scene3d(_) => leaf
             case Render.Item.MultiMesh2d(_) => leaf
-            case other => other
+            case Render.Item.Clipped(_) => bug!("Render.outlineA: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def striped(stripe: { color = Color, alpha = Float64, width = Float64, period = Float64, dir = Int32 },
@@ -174,8 +233,13 @@ pub mod Render.Internal.Modifiers {
                 Render.Item.Box({ style = Some(DrawCmd.withStripe(stripe#color, stripe#alpha, stripe#width,
                                                            stripe#period, stripe#dir,
                                                            Render.styleOf(b#style))) | b })
+            case Render.Item.Sprite(_) => leaf
+            case Render.Item.Text(_) => leaf
+            case Render.Item.Poly(_) => leaf
+            case Render.Item.Shader(_) => leaf
+            case Render.Item.Scene3d(_) => leaf
             case Render.Item.MultiMesh2d(_) => leaf
-            case other => other
+            case Render.Item.Clipped(_) => bug!("Render.striped: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def checker(c: { color = Color, alpha = Float64, cell = Float64 }, item: Render.Item): Render.Item =
@@ -183,8 +247,13 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Box(b) =>
                 Render.Item.Box({ style = Some(DrawCmd.withChecker(c#color, c#alpha, c#cell,
                                                             Render.styleOf(b#style))) | b })
+            case Render.Item.Sprite(_) => leaf
+            case Render.Item.Text(_) => leaf
+            case Render.Item.Poly(_) => leaf
+            case Render.Item.Shader(_) => leaf
+            case Render.Item.Scene3d(_) => leaf
             case Render.Item.MultiMesh2d(_) => leaf
-            case other => other
+            case Render.Item.Clipped(_) => bug!("Render.checker: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
     pub def scaled(factor: Float64, item: Render.Item): Render.Item =

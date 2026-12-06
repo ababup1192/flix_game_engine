@@ -41,7 +41,9 @@ pub mod Render.Internal.PassReads {
             case Render.Item.Scene3d(sc) =>
                 if (List.forAll(b -> { let t = Scene3d.billboardFieldsOf(b)#texture; f(t) == t }, sc#billboards)) leaf
                 else Render.Item.Scene3d({ billboards = List.map(renameBillboard(f), sc#billboards) | sc })
-            case other            => other
+            case Render.Item.Text(_)     => leaf
+            case Render.Item.Box(_)      => leaf
+            case Render.Item.Clipped(_)  => bug!("Render.renameReads: onLeafIO が Clipped を剥がすのでここには届かない")
         }, item)
 
     /// ビルボードの貼る絵の名前だけを f で替える（ほかの欄はそのまま）。
