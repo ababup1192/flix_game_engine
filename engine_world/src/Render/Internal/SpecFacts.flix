@@ -70,7 +70,7 @@ pub mod Render.Internal.SpecFacts {
         let surfaces = items |> List.filterMap(placed -> {
             let leaf = match placed#item {
                 case Render.Item.Clipped(_) => fst(Render.unwrapClip(placed#item, None))
-                // WhyNot: 種類ごとの腕を並べない — ここは Clipped を剥がすだけで、種類の見分けは asShader が全腕で持つ。
+                // catch-all-ok: 種類ごとの腕を並べない — ここは Clipped を剥がすだけで、種類の見分けは asShader が全腕で持つ。
                 case other                  => other
             };
             Render.asShader(leaf) |> Option.map(s -> (placed, s))

@@ -65,7 +65,7 @@ pub mod Render.Internal.PassReads {
     def onLeafIO(f: Render.Item -> Render.Item \ IO, item: Render.Item): Render.Item \ IO =
         match item {
             case Render.Item.Clipped(c) => Render.Item.Clipped({ inner = onLeafIO(f, c#inner) | c })
-            // WhyNot: 種類ごとの腕を並べない — 種類の見分けは f の match が全腕で持つ（Render.onLeaf と同じ）。
+            // catch-all-ok: 種類ごとの腕を並べない — 種類の見分けは f の match が全腕で持つ（Render.onLeaf と同じ）。
             case leaf                   => f(leaf)
         }
 
