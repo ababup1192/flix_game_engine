@@ -1,6 +1,6 @@
 {
   "note": "enum の match が「その他」の腕（case _ ・変数の腕）で受ける物が src で増えていないかの数の門。bin/fge enum-catch-all がこの表を読む。数えるのは src だけ（test は取り出しの Some/None で直さない決め）。減ったら maxSrc を下げる。直している間に増えないための歯止めで、表に足して通す道にしない（計画は plans/render-item-exhaustive.md）。",
   "enums": [
-    { "enum": "Render.Item", "maxSrc": 36 }
+    { "enum": "Render.Item", "maxSrc": 13 }
   ]
 }

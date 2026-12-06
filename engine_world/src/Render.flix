@@ -365,6 +365,45 @@ pub mod Render {
     def centered(center: Vec2.Vec2, size: Vec2.Vec2, item: Item): PlacedItem =
         { at = { x = center#x - size#x / 2.0, y = center#y - size#y / 2.0 }, item = item }
 
+    /// 剥がした芯の item が Shader ならその欄。種類を足した時にコンパイルが止まるよう、素の `_` で受けず全腕を書く（asScene3d・asMultiMesh2d も同じ）。
+    def asShader(leaf: Item): Option[{ rect = Rect2.Rect2, spec = ShaderDoc.Spec, t = Float64,
+                                       mask = List[List[Vec2.Vec2]], zIndex = Int32, blend = DrawCmd.BlendMode, alpha = Float64,
+                                       params = Map[String, Float64] }] =
+        match leaf {
+            case Item.Sprite(_) => None
+            case Item.Text(_) => None
+            case Item.Box(_) => None
+            case Item.Poly(_) => None
+            case Item.Clipped(_) => bug!("Render.asShader: 呼び手が unwrapClip で Clipped を剥がしてから渡す")
+            case Item.Shader(v) => Some(v)
+            case Item.Scene3d(_) => None
+            case Item.MultiMesh2d(_) => None
+        }
+
+    def asScene3d(leaf: Item): Option[Scene3d.Scene3dCmd] =
+        match leaf {
+            case Item.Sprite(_) => None
+            case Item.Text(_) => None
+            case Item.Box(_) => None
+            case Item.Poly(_) => None
+            case Item.Clipped(_) => bug!("Render.asScene3d: 呼び手が unwrapClip で Clipped を剥がしてから渡す")
+            case Item.Shader(_) => None
+            case Item.Scene3d(v) => Some(v)
+            case Item.MultiMesh2d(_) => None
+        }
+
+    def asMultiMesh2d(leaf: Item): Option[Render.Internal.MultiMeshItem.Group] =
+        match leaf {
+            case Item.Sprite(_) => None
+            case Item.Text(_) => None
+            case Item.Box(_) => None
+            case Item.Poly(_) => None
+            case Item.Clipped(_) => bug!("Render.asMultiMesh2d: 呼び手が unwrapClip で Clipped を剥がしてから渡す")
+            case Item.Shader(_) => None
+            case Item.Scene3d(_) => None
+            case Item.MultiMesh2d(v) => Some(v)
+        }
+
     /// Clipped を剥がした芯の item（ガード判定用 — clip 矩形は見ない）。
     def leafOf(item: Item): Item =
         match item {

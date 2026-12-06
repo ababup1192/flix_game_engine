@@ -45,7 +45,14 @@ pub mod Render.Internal.Extract {
             case Render.Item.MultiMesh2d(g) if Option.nonEmpty(MultiMesh2d.fieldsOf(g#mesh)#sourceRect) =>
                 let name = Render.Internal.MultiMeshItem.textureOf(g);
                 if (Set.memberOf(name, acc)) acc else Set.insert(name, acc)
-            case _ => acc
+            case Render.Item.Sprite(_)      => acc
+            case Render.Item.MultiMesh2d(_) => acc
+            case Render.Item.Text(_)        => acc
+            case Render.Item.Box(_)         => acc
+            case Render.Item.Poly(_)        => acc
+            case Render.Item.Shader(_)      => acc
+            case Render.Item.Scene3d(_)     => acc
+            case Render.Item.Clipped(_)     => acc
         }, Set.empty())
 
     /// pushPlain に、clip の無い region つき Sprite（寸法は infos から引く）を足した物。

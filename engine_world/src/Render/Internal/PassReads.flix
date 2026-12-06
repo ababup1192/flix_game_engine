@@ -18,7 +18,9 @@ pub mod Render.Internal.PassReads {
                 case Render.Item.Shader(sh)  => Render.Internal.SpecFacts.factsOf(facts, sh#spec)#texNames
                 case Render.Item.Scene3d(sc) => sc#billboards |> List.map(b -> Scene3d.billboardFieldsOf(b)#texture)
                 case Render.Item.MultiMesh2d(g) => Render.Internal.MultiMeshItem.textureOf(g) :: Nil
-                case _                       => Nil
+                case Render.Item.Text(_)     => Nil
+                case Render.Item.Box(_)      => Nil
+                case Render.Item.Clipped(_)  => bug!("Render.passReadNames: unwrapClip が Clipped を剥がすのでここには届かない")
             }
         }) |> List.distinct
 
