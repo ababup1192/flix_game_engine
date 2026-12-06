@@ -93,7 +93,6 @@ mod SceneRender {
             }))
 
     /// 1 枚の中身: View.frame に後がけ（res#post）を掛け、View.hud を重ねる（実機の App.withPostStackParams と HUD と同じ）。
-    /// HUD は App.composeScene で z を持ち上げる — 実機と同じ。持ち上げないと z=0 の帯が同順位の 3D の面に隠れる。
     /// HUD は App.composeScene で z を持ち上げる（実機と同じ）。持ち上げないと z=0 の帯が同順位の 3D の面に隠れる。
     /// WhyNot: 毎回 Stack を組まない — 実機と同じ res#post から組めば、後がけを替えた時に描き出しの PNG と実機の絵が食い違わない。
     def sceneOf(ctx: App.ViewCtx, res: Res.Res, w: World.World): HeadlessRender.Scene =
