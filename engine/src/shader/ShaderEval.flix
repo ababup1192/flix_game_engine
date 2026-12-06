@@ -1056,7 +1056,7 @@ pub mod ShaderEval {
         def times(i, acc) = if (i >= k) acc else times(i + 1, acc * base);
         if (k == 0) 1.0 else times(1, base)
 
-    // ── ノイズの CPU 版（GLSL prelude と同じ構造・byte 一致は狙わない）──
+    // ── ノイズの CPU 版（GLSL prelude と同じ構造・格子点の乱数はビットまで同じ）──
     // 近傍 3x3 セルは (-1,-1) (0,-1) (1,-1) (-1,0) … の順（j が外・i が内）に回る。最小を取る順が
     // 変わると同じ距離のときに選ぶ方が変わりうるので、この順を変えない。
 
@@ -1069,7 +1069,7 @@ pub mod ShaderEval {
         if (fl >= -2147483648.0 and fl <= 2147483647.0) Float64.truncateToInt32(fl) else 0
 
     /// fbmTile の period（マス数）。整数へ floor し、1 未満は 1。
-    def periodCells(p: Float64): Int32 = Int32.max(1, latticeCell(p))
+    pub def periodCells(p: Float64): Int32 = Int32.max(1, latticeCell(p))
 
     def worleyF1F2(px: Float64, py: Float64, seed: Int32): (Float64, Float64) =
         let ipx = Float64.floor(px);

@@ -27,9 +27,39 @@ mod ShaderGen.Wgsl.TestWgslPairs {
             else go(i + 1, acc);
         go(0, Nil)
 
+    /// 字 s の演算子（`*` `+` `^` `%` `<` と `>>`）を出てくる順に。型・関数・変数の名前の違いは見ない。
+    // WhyNot: 字ごとの比べにしない — 2 言語の型の書き方（uint と u32・select と ?:）が違い、置き換えでは字がそろわない。
+    def operatorsIn(s: String): List[String] =
+        let chars = String.toList(s) |> List.toVector;
+        let n = Vector.length(chars);
+        let at = (i: Int32) -> if (i >= 0 and i < n) Vector.get(i, chars) else ' ';
+        def go(i: Int32, acc: List[String]): List[String] =
+            if (i >= n) List.reverse(acc)
+            else if (at(i) == '>' and at(i + 1) == '>') go(i + 2, ">>" :: acc)
+            else if (at(i) == '*' or at(i) == '+' or at(i) == '^' or at(i) == '%' or at(i) == '<') go(i + 1, Char.toString(at(i)) :: acc)
+            else go(i + 1, acc);
+        go(0, Nil)
+
     @Test
     def testNoiseFunctionsHaveTheSameNumbers(): Unit \ Assert =
         Assert.assertEq(expected = numbersIn(ShaderGen.preludeSource()), numbersIn(ShaderGen.Wgsl.prelude()))
+
+    /// hash（pcg・格子点・hash2 の別 seed）の演算子と数の並びが GLSL と WGSL で同じ。
+    @Test
+    def testHashHasTheSameOperators(): Unit \ Assert =
+        Assert.assertEq(expected = (operatorsIn(ShaderGen.hashSource()), numbersIn(ShaderGen.hashSource())),
+                        (operatorsIn(ShaderGen.Wgsl.hashSource()), numbersIn(ShaderGen.Wgsl.hashSource())))
+
+    /// 格子の折り返し（符号なしの %・負の値を戻す式）の演算子と数の並びが GLSL と WGSL で同じ。
+    @Test
+    def testWrapHasTheSameOperators(): Unit \ Assert =
+        Assert.assertEq(expected = (operatorsIn(ShaderGen.wrapSource()), numbersIn(ShaderGen.wrapSource())),
+                        (operatorsIn(ShaderGen.Wgsl.wrapSource()), numbersIn(ShaderGen.Wgsl.wrapSource())))
+
+    /// 演算子の抜き方: シフトの 2 文字は 1 つ・名前や型の字は見ない。
+    @Test
+    def testOperatorsReadShiftAsOne(): Unit \ Assert =
+        Assert.assertEq(expected = "*" :: ">>" :: "^" :: "%" :: "+" :: Nil, operatorsIn("uint s = v * 7u; (s >> 28u) ^ s; a % b + c -> d"))
 
     @Test
     def testBlurHasTheSameNumbers(): Unit \ Assert =

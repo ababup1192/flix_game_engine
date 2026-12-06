@@ -247,18 +247,37 @@ pub mod ShaderGen.Wgsl {
             case _                        => false
         }) |> List.map(s -> "    let ${slotName(s)} = sg.${slotName(s)};\n") |> joinParts
 
+    /// 格子点の乱数（PCG hash）の WGSL。ShaderGen.hashSource と演算子の並びを TestWgslPairs が比べる。
+    def hashSource(): String = joinParts(
+        "fn sg_pcg(v: u32) -> u32 {\n" ::
+        "    let s = v * 747796405u + 2891336453u;\n" ::
+        "    let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u;\n" ::
+        "    return (w >> 22u) ^ w;\n" ::
+        "}\n" ::
+        "fn sg_hashI(x: i32, y: i32, seed: i32) -> f32 {\n" ::
+        "    let h = sg_pcg(u32(y) + sg_pcg(u32(x) + sg_pcg(u32(seed))));\n" ::
+        "    return f32(h >> 8u) * 5.9604644775390625e-8;\n" ::
+        "}\n" ::
+        "fn sg_hash1(p: vec2f, seed: i32) -> f32 {\n" ::
+        "    return sg_hashI(i32(floor(p.x)), i32(floor(p.y)), seed);\n" ::
+        "}\n" ::
+        "fn sg_hash2(p: vec2f, seed: i32) -> vec2f {\n" ::
+        "    return vec2f(sg_hash1(p, seed), sg_hash1(p, seed ^ 0x5bd1e995));\n" ::
+        "}\n" :: Nil)
+
+    /// 格子の番号を周期で折り返す整数の関数の WGSL。
+    def wrapSource(): String = joinParts(
+        "fn sg_wrap(i: i32, pr: i32) -> i32 {\n" ::
+        "    let a = u32(abs(i)) % u32(pr);\n" ::
+        "    return select(i32(a), pr - i32(a), i < 0 && a != 0u);\n" ::
+        "}\n" :: Nil)
+
     /// ノイズの関数（ShaderGen.preludeSource と 1 行ずつ同じ式）。sg.uTime を読む。
     // WhyNot: % で割った余りを取らない — WGSL の % は 0 の向きに切り、負の値で GLSL の mod と答えが違う。sg_mod は GLSL の mod の式。
     def prelude(): String = joinParts(
         "fn sg_mod(x: f32, y: f32) -> f32 { return x - y * floor(x / y); }\n" ::
-        "fn sg_mod2(x: vec2f, y: vec2f) -> vec2f { return x - y * floor(x / y); }\n" ::
-        "fn sg_hash1(p: vec2f, seed: f32) -> f32 {\n" ::
-        "    return fract(sin(dot(p, vec2f(127.1, 311.7)) + seed * 0.017) * 43758.5453123);\n" ::
-        "}\n" ::
-        "fn sg_hash2(p: vec2f, seed: f32) -> vec2f {\n" ::
-        "    return vec2f(sg_hash1(p, seed), sg_hash1(p + vec2f(19.19, 7.31), seed));\n" ::
-        "}\n" ::
-        "fn sg_worleyF1F2(p: vec2f, seed: f32) -> vec2f {\n" ::
+        hashSource() ::
+        "fn sg_worleyF1F2(p: vec2f, seed: i32) -> vec2f {\n" ::
         "    let ip = floor(p);\n" ::
         "    let fp = fract(p);\n" ::
         "    var f1 = 8.0; var f2 = 8.0;\n" ::
@@ -273,7 +292,7 @@ pub mod ShaderGen.Wgsl {
         "    }\n" ::
         "    return vec2f(f1, f2);\n" ::
         "}\n" ::
-        "fn sg_valueNoise(p: vec2f, seed: f32) -> f32 {\n" ::
+        "fn sg_valueNoise(p: vec2f, seed: i32) -> f32 {\n" ::
         "    let ip = floor(p);\n" ::
         "    let fp = fract(p);\n" ::
         "    let w = fp * fp * (3.0 - 2.0 * fp);\n" ::
@@ -296,12 +315,12 @@ pub mod ShaderGen.Wgsl {
         "    }\n" ::
         "    return clamp(best, 0.0, 1.0);\n" ::
         "}\n" ::
-        "fn sg_glints(uv: vec2f, scale: f32, rate: f32, density: f32, seed: f32) -> f32 {\n" ::
+        "fn sg_glints(uv: vec2f, scale: f32, rate: f32, density: f32, seed: i32) -> f32 {\n" ::
         "    let p = uv * scale;\n" ::
         "    let ip = floor(p);\n" ::
         "    let fp = fract(p);\n" ::
         "    let on = step(1.0 - density, sg_hash1(ip, seed));\n" ::
-        "    let phase = sg_hash1(ip, seed + 7.0) * 6.2831853;\n" ::
+        "    let phase = sg_hash1(ip, seed + 7) * 6.2831853;\n" ::
         "    let tw = max(0.0, sin(sg.uTime * rate + phase));\n" ::
         "    let dash = (1.0 - smoothstep(0.04, 0.10, abs(fp.y - 0.5))) *\n" ::
         "               (1.0 - smoothstep(0.28, 0.46, abs(fp.x - 0.5)));\n" ::
@@ -313,42 +332,48 @@ pub mod ShaderGen.Wgsl {
         "    let band = uv.y * freq + wob + sg.uTime * speed;\n" ::
         "    return 0.5 + 0.5 * sin(band * 6.2831853);\n" ::
         "}\n" ::
-        "fn sg_sparkle(uv: vec2f, scale: f32, rate: f32, density: f32, seed: f32) -> f32 {\n" ::
+        "fn sg_sparkle(uv: vec2f, scale: f32, rate: f32, density: f32, seed: i32) -> f32 {\n" ::
         "    let p = uv * scale;\n" ::
         "    let ip = floor(p);\n" ::
         "    let fp = fract(p);\n" ::
-        "    let t = sg.uTime * rate + sg_hash1(ip, seed + 3.0) * 6.2831853;\n" ::
+        "    let t = sg.uTime * rate + sg_hash1(ip, seed + 3) * 6.2831853;\n" ::
         "    let cyc = floor(t / 6.2831853);\n" ::
         "    let on = step(1.0 - density, sg_hash1(ip + cyc, seed));\n" ::
         "    let tw = pow(max(0.0, sin(t)), 12.0);\n" ::
-        "    let pos = 0.15 + 0.7 * sg_hash2(ip + cyc, seed + 11.0);\n" ::
+        "    let pos = 0.15 + 0.7 * sg_hash2(ip + cyc, seed + 11);\n" ::
         "    let e = fp - pos;\n" ::
         "    let d = abs(e.x) + abs(e.y);\n" ::
         "    let point = 1.0 - smoothstep(0.04, 0.26, d);\n" ::
         "    return on * tw * point;\n" ::
         "}\n" ::
-        "fn sg_fbm(p: vec2f, octaves: i32, seed: f32) -> f32 {\n" ::
+        "fn sg_fbm(p: vec2f, octaves: i32, seed: i32) -> f32 {\n" ::
         "    var sum = 0.0; var amp = 0.5; var freq = 1.0;\n" ::
         "    for (var i = 0; i < octaves; i++) {\n" ::
-        "        sum += amp * sg_valueNoise(p * freq, seed + f32(i) * 13.0);\n" ::
+        "        sum += amp * sg_valueNoise(p * freq, seed + i * 13);\n" ::
         "        freq *= 2.0; amp *= 0.5;\n" ::
         "    }\n" ::
         "    return sum;\n" ::
         "}\n" ::
-        "fn sg_valueNoiseTile(p: vec2f, period: vec2f, seed: f32) -> f32 {\n" ::
+        wrapSource() ::
+        "fn sg_valueNoiseTile(p: vec2f, period: vec2f, seed: i32) -> f32 {\n" ::
         "    let ip = floor(p);\n" ::
         "    let fp = fract(p);\n" ::
         "    let w = fp * fp * (3.0 - 2.0 * fp);\n" ::
-        "    let a = sg_hash1(sg_mod2(ip + vec2f(0.0, 0.0), period), seed);\n" ::
-        "    let b = sg_hash1(sg_mod2(ip + vec2f(1.0, 0.0), period), seed);\n" ::
-        "    let c = sg_hash1(sg_mod2(ip + vec2f(0.0, 1.0), period), seed);\n" ::
-        "    let d = sg_hash1(sg_mod2(ip + vec2f(1.0, 1.0), period), seed);\n" ::
+        "    let pr = max(vec2<i32>(period), vec2<i32>(1));\n" ::
+        "    let x0 = sg_wrap(i32(ip.x), pr.x);\n" ::
+        "    let x1 = sg_wrap(i32(ip.x) + 1, pr.x);\n" ::
+        "    let y0 = sg_wrap(i32(ip.y), pr.y);\n" ::
+        "    let y1 = sg_wrap(i32(ip.y) + 1, pr.y);\n" ::
+        "    let a = sg_hashI(x0, y0, seed);\n" ::
+        "    let b = sg_hashI(x1, y0, seed);\n" ::
+        "    let c = sg_hashI(x0, y1, seed);\n" ::
+        "    let d = sg_hashI(x1, y1, seed);\n" ::
         "    return mix(mix(a, b, w.x), mix(c, d, w.x), w.y);\n" ::
         "}\n" ::
-        "fn sg_fbmTile(p: vec2f, period: vec2f, octaves: i32, seed: f32) -> f32 {\n" ::
+        "fn sg_fbmTile(p: vec2f, period: vec2f, octaves: i32, seed: i32) -> f32 {\n" ::
         "    var sum = 0.0; var amp = 0.5; var freq = 1.0;\n" ::
         "    for (var i = 0; i < octaves; i++) {\n" ::
-        "        sum += amp * sg_valueNoiseTile(p * freq, period * freq, seed + f32(i) * 13.0);\n" ::
+        "        sum += amp * sg_valueNoiseTile(p * freq, period * freq, seed + i * 13);\n" ::
         "        freq *= 2.0; amp *= 0.5;\n" ::
         "    }\n" ::
         "    return sum;\n" ::
