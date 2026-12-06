@@ -222,7 +222,7 @@ func projectTitle(dir string) string {
 	var p struct {
 		Title string `json:"title"`
 	}
-	// WhyNot: 置き換え前の字（__TITLE__）を題として出さない — 一覧を読む人には意味が無い。
+	// WhyNot: 古い版の置き換え前の字（__TITLE__）を題として出さない — 一覧を読む人には意味が無い。
 	if json.Unmarshal(b, &p) != nil || strings.Contains(p.Title, "__") {
 		return ""
 	}

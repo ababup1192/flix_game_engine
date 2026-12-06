@@ -5,7 +5,7 @@
 //       |> DocField.range(0.0, 60.0) |> DocField.label("画面の上の端で見下ろす角度（度）") |> DocField.group("カメラ")
 //
 // JSON の形は欄の型ごとに 1 つ: float・int・bool はそのまま・hex は "#rrggbb"・rgb は [r, g, b]（{r, g, b} も読む）・
-// vec2 は {"x", "y"}（[x, y] も読む）・text は字・choice は名前の字・record は入れ子 1 段の object。書く形はいつも前の方。
+// vec2 は {"x", "y"}（[x, y] も読む）・text は字・keyList は キー名の配列・choice は名前の字・record は入れ子 1 段の object。書く形はいつも前の方。
 pub mod DocField {
     use Util.Json.Json
     use Util.Json.Json.{JObject, JString, JArray}
@@ -37,6 +37,12 @@ pub mod DocField {
     @DontInline
     pub def textList(key: String, get: r -> List[String], set: (List[String], r) -> r): DocField[r] =
         Field.Field({ key = key, access = Access.TextList(get, set), meta = DocField.Internal.metaOf(listOf("text")) })
+
+    /// キー割り当ての列（JSON は "left": ["Left", "A"]・名前は GameEngine.Key の綴り）。知らない名前はその 1 個だけ落として 1 行言う。
+    /// 全部落ちて空になる形（空の配列・全部知らない名前）は get(r) のまま 1 行言う。schema は widget "key"（Studio の押して割り当て）。
+    @DontInline
+    pub def keyList(key: String, get: r -> List[GameEngine.Key], set: (List[GameEngine.Key], r) -> r): DocField[r] =
+        Field.Field({ key = key, access = Access.Keys(get, set), meta = DocField.Internal.keysMeta() })
 
     /// true か false。
     @DontInline

@@ -1,4 +1,4 @@
-# Esc で終了の確認を出して取り消す（終了の確認は骨組みの物。主人公の問いは使わない）。
+# Esc で終了の確認を出して取り消す。
 expect quit=Playing
 tap cancel
 expect quit=Asking

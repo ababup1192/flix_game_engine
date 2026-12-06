@@ -1,20 +1,14 @@
 // World — 遊びの状態そのものと、次の状態を作る規則（すべて純粋）。
-// 主人公を矢印キーで動かすだけの最小の骨組み。Doc（速さ・キー・色・絵・空の塗り）と
-// Doc から作る物（仕上げたドット絵・アトラス）は Res が持ち、World は持たない（読む口は res を受ける）。
-//
-// ── 場面 ──
-// 画面は Screen の enum で分け、その画面だけが持つ値は payload に入れる。今は Play の 1 つだけ。
-// 表紙・クリア等を足すときは Screen に case を足し、step と View を match で分ける（手本は tidepool-starter）。
+// Doc と Doc から作る物（仕上げたドット絵・アトラス）は Res が持ち、World は持たない。
+// 画面は Screen の enum で分け、その画面だけが持つ値は payload に入れる。表紙・クリアなどを足すときは case を足す。
 mod World {
 
-    use fge::{Vec2}
+    use fge::{PxSprite, PxSpriteDoc, Vec2}
 
     /// このフレームの入力（横・縦の軸値。-1 / 0 / +1）。
-    // 見本: Input は step の input 引数の型。見本を消すと step の input・Controls.step の axisOf の呼びと一緒に未使用になる
-    pub type alias Input = Sample.Axis
+    pub type alias Axis = { x = Float64, y = Float64 }
 
-    /// 終了の確認。Esc か窓の閉じるボタンで Asking（確認の窓を出し、主人公は止まる）、
-    /// はいで Confirmed（Main の App.quitWhen がこれを見て閉じる）、いいえで Playing へ戻る。
+    /// 終了の確認。Esc か窓の閉じるボタンで Asking、はいで Confirmed（Main の App.quitWhen がこれを見て閉じる）。
     pub enum Quit with Eq, ToString {
         case Playing
         case Asking
@@ -23,28 +17,35 @@ mod World {
 
     /// マウスで押せる物（View が描く木に ZStack.hit で積み、Controls が SortingLayer.pickFrom で引く）。
     pub enum Press with Eq, ToString {
-        case QuitYes   // 終了の確認の窓の中（Enter と同じ）
-        case QuitNo    // 窓の外（Esc と同じ）
+        case QuitYes
+        case QuitNo
     }
 
-    /// どの画面か。その画面だけが持つ値を payload に持つ。
+    /// どの画面か。
     pub enum Screen {
-        /// 主人公を動かしている。
+        case Title
         case Play(Session)
     }
 
-    /// 遊んでいる間の中身（主人公の中心の位置）。
-    pub type alias SessionRec = {
-        x = Float64,
-        y = Float64
+    /// 主人公の向き（絵は右向きで描いてあり、左向きは反転して貼る）。
+    pub enum Facing with Eq {
+        case Left
+        case Right
     }
 
-    /// 遊んでいる間の中身。作るのは World の中（initial・mapSessionRec）だけ。読む口は sessionRecOf・書く口は mapSession。
+    /// 遊んでいる間の中身（主人公の中心の位置・向き・歩いているか）。
+    pub type alias SessionRec = {
+        x = Float64,
+        y = Float64,
+        facing = Facing,
+        walking = Bool
+    }
+
     enum SessionOf(SessionRec)
 
     pub type alias Session = SessionOf
 
-    /// 遊びの状態。t は積み上げた秒（空の流れ・塵・待ち姿の揺れがこれを見る）。
+    /// 遊びの状態。t は積み上げた秒（空の流れ・草の揺れ・clips のコマがこれを見る）。
     /// t と quit はどの画面でも使うので、Screen の外に置く。
     pub type alias World = {
         t = Float64,
@@ -52,30 +53,55 @@ mod World {
         quit = Quit
     }
 
-    // ── 盤の寸法（design __W__×__H__ の中の定数。project.json と同じ値） ──
-
-    pub def width(): Float64 = __W__.0
-    pub def height(): Float64 = __H__.0
+    // 盤の寸法（project.json の designWidth・designHeight と同じ値）。
+    pub def designWidth(): Int32 = 480
+    pub def designHeight(): Int32 = 300
+    pub def width(): Float64 = Int32.toFloat64(designWidth())
+    pub def height(): Float64 = Int32.toFloat64(designHeight())
 
     /// ドット絵を何倍の大きさで描くか（1 セル = 何 px か）。
     pub def spriteScale(): Int32 = 2
 
-    // 見本: board を消すと、Sample を呼ぶ heroBox・placeHero・moveHero・initial も一緒に未使用になる
-    def board(): Sample.Board = { width = width(), height = height() }
+    /// 地面の上の縁の y。空と遠景はこれより上・主人公の足はこれより下だけを歩く。
+    pub def groundTop(): Float64 = 120.0
 
-    /// 主人公の大きさ = 絵の大きさ（規則は Sample.heroBox）。
-    // 見本: 見本を消すと heroBox と、呼ぶ placeHero・moveHero・View.inputOf の heroBox 欄が一緒に未使用になる
-    pub def heroBox(res: Res.Res): Vec2.Vec2 = Sample.heroBox(res#sprites, spriteScale())
+    /// 地面の上の縁（草）の 1 コマの大きさ。草を並べる間隔・土の始まる高さ・主人公の足の下限が絵から決まる。
+    /// WhyNot: 固定値にしない。草を描き替えたとき、右端の隙間や足が草に埋まる高さが静かにずれる。絵が読めていないときだけ 0。
+    pub def grassSize(sprites: PxSpriteDoc.Doc): Vec2.Vec2 =
+        PxSprite.sizeOf(sprites, "grass", "f0", spriteScale()) |> Option.getWithDefault(Vec2.zero())
 
-    pub def spritePath(): String = "assets/__NAME__.sprite.json"
+    /// 主人公の中心の y の下限（足が草の縁の下に残る高さ）。
+    pub def minCenterY(res: Res.Res, box: Vec2.Vec2): Float64 = groundTop() + grassSize(res#sprites)#y - box#y / 2.0
 
-    pub def shaderPath(): String = "assets/__NAME__.shader.json"
+    /// 主人公の絵の名前。差し替えるときに変わるのは sprite.json のこの 1 項目だけ（コマは clips が決める）。
+    pub def heroSprite(): String = "hero"
 
-    /// ゲーム開始時の状態。主人公は画面の真ん中。
-    // 見本: 見本を消すと、初めの位置（Sample.init）の行と Session の中身（SessionRec）を作り替える
+    /// 主人公の大きさ = 絵の大きさ（コマの大きさは全部そろえる）。
+    /// WhyNot: 固定値にしない。絵だけ大きくして当たりが古いまま、という食い違いが出る。絵がまだ読めていないときだけ 16×16。
+    pub def heroBox(res: Res.Res): Vec2.Vec2 =
+        PxSprite.sizeOf(res#sprites, heroSprite(), "idle", spriteScale())
+            |> Option.getWithDefault({ x = 16.0, y = 16.0 })
+
+    /// ゲーム開始時の状態（表紙）。
     pub def initial(): World =
-        let p = Sample.init(board());
-        { t = 0.0, screen = Screen.Play(SessionOf.SessionOf({ x = p#x, y = p#y })), quit = Quit.Playing }
+        { t = 0.0, screen = Screen.Title, quit = Quit.Playing }
+
+    /// 表紙から遊びへ進む（主人公は画面の真ん中）。表紙以外ではそのまま。
+    pub def begin(w: World): World = match w#screen {
+        case Screen.Title   => { screen = Screen.Play(SessionOf.SessionOf(
+            { x = width() / 2.0, y = height() * 0.7, facing = Facing.Right, walking = false })) | w }
+        case Screen.Play(_) => w
+    }
+
+    pub def isTitle(w: World): Bool = match w#screen {
+        case Screen.Title   => true
+        case Screen.Play(_) => false
+    }
+
+    pub def screenName(w: World): String = match w#screen {
+        case Screen.Title   => "Title"
+        case Screen.Play(_) => "Play"
+    }
 
     def sessionRec(session: Session): SessionRec = match session {
         case SessionOf.SessionOf(rec) => rec
@@ -83,47 +109,59 @@ mod World {
 
     def mapSessionRec(f: SessionRec -> SessionRec, session: Session): Session = SessionOf.SessionOf(f(sessionRec(session)))
 
-    /// 遊んでいる間の中身（Play の外は None）。
-    def sessionRecOf(w: World): Option[SessionRec] = match w#screen {
-        case Screen.Play(session) => Some(sessionRec(session))
-    }
-
     /// 遊んでいる間の中身を f で替える（Play の外はそのまま）。
     def mapSession(f: SessionRec -> SessionRec, w: World): World = match w#screen {
+        case Screen.Title         => w
         case Screen.Play(session) => { screen = Screen.Play(mapSessionRec(f, session)) | w }
     }
 
     /// 主人公の中心（主人公が出ていない画面では None）。
-    // 見本: 見本を消すと heroAt と呼び手（View.inputOf・E2e.heroCoord・E2e.fingerprint・Starts は placeHero）が一緒に未使用になる
-    pub def heroAt(w: World): Option[Vec2.Vec2] =
-        sessionRecOf(w) |> Option.map(rec -> { x = rec#x, y = rec#y })
+    pub def heroAt(w: World): Option[Vec2.Vec2] = match w#screen {
+        case Screen.Title         => None
+        case Screen.Play(session) => Some({ x = sessionRec(session)#x, y = sessionRec(session)#y })
+    }
 
-    /// 主人公の中心を p に置く（画面の外は内へ寄せる。主人公が出ていない画面ではそのまま）。
-    // 見本: 見本を消すと placeHero と呼び手の Starts.at（・coordOf）が一緒に未使用になる
+    /// 主人公が今出す動き（sprite.json の clips の名前）。コマは PxSpriteDoc.clipFrameAt が時刻から選ぶ。
+    pub def heroClip(w: World): String = match w#screen {
+        case Screen.Title         => "idle"
+        case Screen.Play(session) => if (sessionRec(session)#walking) "walk" else "idle"
+    }
+
+    /// 左向きなら絵を反転して貼る。
+    pub def heroFlipped(w: World): Bool = match w#screen {
+        case Screen.Title         => false
+        case Screen.Play(session) => sessionRec(session)#facing == Facing.Left
+    }
+
+    /// 中心を p に置く（盤の外・地面の外は内へ寄せる）。
+    def place(res: Res.Res, p: Vec2.Vec2): Vec2.Vec2 =
+        let box = heroBox(res);
+        Vec2.clamp(p, { x = box#x / 2.0, y = minCenterY(res, box) }, { x = width() - box#x / 2.0, y = height() - box#y / 2.0 })
+
+    /// 押している向きから、進んだ後の中身（動かなければ向きは変えない）。
+    def walked(res: Res.Res, input: Axis, dt: Float64, rec: SessionRec): SessionRec =
+        let speed = GameDoc.rec(res#game)#heroSpeed;
+        let p = place(res, { x = rec#x + input#x * speed * dt, y = rec#y + input#y * speed * dt });
+        let facing = if (input#x < 0.0) Facing.Left else if (input#x > 0.0) Facing.Right else rec#facing;
+        { x = p#x, y = p#y, facing = facing, walking = input#x != 0.0 or input#y != 0.0 }
+
+    /// 主人公の中心を p に置いて遊びを始める（盤の外は内へ寄せる）。
     pub def placeHero(res: Res.Res, p: Vec2.Vec2, w: World): World =
-        let q = Sample.place(board(), heroBox(res), p);
-        mapSession(_ -> { x = q#x, y = q#y }, w)
-
-    /// 入力の向きに Doc（sample.kind.json）の速さで主人公を動かす。
-    // 見本: 見本を消すと moveHero と step の mapSession(moveHero …) の行が一緒に未使用になる
-    def moveHero(res: Res.Res, input: Input, dt: Float64, rec: SessionRec): SessionRec =
-        let p = Sample.step(board(), heroBox(res), SampleDoc.rec(res#sample)#speed, input, dt, { x = rec#x, y = rec#y });
-        { x = p#x, y = p#y }
+        let q = place(res, p);
+        mapSession(rec -> { x = q#x, y = q#y | rec }, begin(w))
 
     /// 入力と経過時間から次の状態を作る。
-    /// 終了の確認の窓が出ている間は動かない（時刻だけ進むので空や塵は流れ続ける）。
-    pub def step(res: Res.Res, input: Input, dt: Float64, w: World): World =
+    /// 終了の確認の窓が出ている間は動かない（時刻だけ進むので空や雲は流れ続ける）。
+    pub def step(res: Res.Res, input: Axis, dt: Float64, w: World): World =
         let advanced = { t = w#t + dt | w };
         if (w#quit != Quit.Playing) advanced
-        else mapSession(rec -> moveHero(res, input, dt, rec), advanced)
+        else mapSession(rec -> walked(res, input, dt, rec), advanced)
 
-    // ── 終了の確認 ──
-
-    /// Esc・閉じるボタン: 遊んでいる間なら確認の窓を出す。
+    /// Esc・閉じるボタン: 確認の窓を出す。
     pub def askQuit(w: World): World =
         if (w#quit == Quit.Playing) { quit = Quit.Asking | w } else w
 
-    /// 確認の窓への答え（yes なら終わる・no なら遊びへ戻る）。窓が出ていないときは何もしない。
+    /// 確認の窓への答え（yes なら終わる・no なら戻る）。窓が出ていないときは何もしない。
     pub def answerQuit(yes: Bool, w: World): World =
         if (w#quit != Quit.Asking) w
         else if (yes) { quit = Quit.Confirmed | w }

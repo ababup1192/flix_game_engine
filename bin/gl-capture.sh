@@ -29,8 +29,7 @@
 # WhyNot: rpg・ノベルの menu を既定に入れない — START の登録簿に menu を開いた始まりが無い（開くには操作の記録が要り、C6 の仕事）。
 # WhyNot: fps3d_lab などリポジトリの外のゲームを既定に入れない — その場の lib は自分の版の engine で、写して lib を替えると
 # 撮る物がゲームの版と別物になる。3D の実機の道は bench/scene3d で撮る。
-# WhyNot: game-starter を既定に入れない — テンプレの src に make new-game が埋める字（__WW__ など）が残っていて、
-# その場では組めない。
+# WhyNot: game-starter を今は既定に入れない — 場面の基準を取り直す段（templates-out の段 5）で入れる。
 # WhyNot: ゲームの終わりを待たない — 撮る口は 64 枚で止まるだけで、ゲームは閉じない。FRAMES+1 枚目が出たら
 # （FRAMES 枚目を書き終えた印）プロセスの組ごと止める。headless-run が java を子として起こすので、子だけ残さない。
 set -euo pipefail

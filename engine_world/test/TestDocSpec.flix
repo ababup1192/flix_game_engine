@@ -1,5 +1,6 @@
 // TestDocSpec — 欄の宣言から読む: 書かない欄は seed のまま・vec2 は [x, y] も rgb は {r, g, b} も読む・
-// 形の違い・範囲の外・知らない鍵は seed のまま 1 行・schema の default は seed・checkFiles は Doc の鍵の誤りと古い schema を 1 行ずつ拾う。
+// 形の違い・範囲の外・知らない鍵は seed のまま 1 行・schema の default は seed・checkFiles は Doc の鍵の誤りと古い schema を 1 行ずつ拾う・
+// keyList は知らないキー名を 1 個だけ落とす・colorOf は宣言した hex の欄だけ引く。
 mod TestDocSpec {
     type alias Water = { tiling = Float64, scroll = Vec2.Vec2, tint = Color, deep = Color, steps = Int32, on = Bool }
 
@@ -92,4 +93,66 @@ mod TestDocSpec {
             DocSpec.file(spec(), seed(), "test/assets/docspec/water-typo.json", "test/assets/docspec/water-stale.schema.json")
         });
         Assert.assertEq(expected = 2, List.length(lines))
+
+    type alias Pad = { left = List[GameEngine.Key] }
+
+    def padSeed(): Pad = { left = GameEngine.Key.Left :: GameEngine.Key.A :: Nil }
+
+    def padSpec(): DocSpec.Spec[Pad] = DocSpec.make("pad", List#{
+        DocField.keyList("left", r -> r#left, (v, r) -> { left = v | r })
+    })
+
+    def readPadWith(text: String): (Pad, List[String]) =
+        DocJson.parse(text) |> Option.map(DocSpec.read(padSpec(), padSeed())) |> Option.getWithDefault((padSeed(), "JSON でない" :: Nil))
+
+    def readPad(text: String): Pad = fst(readPadWith(text))
+
+    def leftSection(key: String): Option[Util.Json.Json] =
+        JsonCodec.expectObject(DocSpec.toSchema(padSpec(), padSeed()))
+            |> Option.flatMap(Map.get("sections")) |> Option.flatMap(JsonCodec.expectObject)
+            |> Option.flatMap(Map.get("left")) |> Option.flatMap(JsonCodec.expectObject) |> Option.flatMap(Map.get(key))
+
+    @Test
+    def testKeyListDropsOnlyTheUnknownName(): Unit \ Assert =
+        Assert.assertEq(expected = GameEngine.Key.D :: GameEngine.Key.Space :: Nil, readPad("{\"left\": [\"D\", \"Sinistra\", \"Space\"]}")#left)
+
+    @Test
+    def testKeyListSaysOneLineForTheDroppedName(): Unit \ Assert =
+        Assert.assertEq(expected = 1, List.length(snd(readPadWith("{\"left\": [\"D\", \"Sinistra\", \"Space\"]}"))))
+
+    @Test
+    def testKeyListOfOnlyUnknownNamesFallsBackToTheSeed(): Unit \ Assert =
+        Assert.assertEq(expected = padSeed()#left, readPad("{\"left\": [\"Hop\", \"Skip\"]}")#left)
+
+    @Test
+    def testKeyListOfAnEmptyArrayFallsBackToTheSeed(): Unit \ Assert =
+        Assert.assertEq(expected = padSeed()#left, readPad("{\"left\": []}")#left)
+
+    @Test
+    def testKeyListSchemaDefaultIsTheSeedNames(): Unit \ Assert =
+        Assert.assertEq(expected = Some("Left" :: "A" :: Nil),
+            leftSection("default") |> Option.flatMap(names -> JsonCodec.decodeList(JsonCodec.expectString, names)))
+
+    @Test
+    def testKeyListSchemaAsksForTheKeyWidget(): Unit \ Assert =
+        Assert.assertEq(expected = Some("key"), leftSection("widget") |> Option.flatMap(JsonCodec.expectString))
+
+    @Test
+    def testKeyListSchemaListsEveryKeyName(): Unit \ Assert =
+        let count = leftSection("type") |> Option.flatMap(JsonCodec.expectObject) |> Option.flatMap(Map.get("list"))
+            |> Option.flatMap(JsonCodec.expectObject) |> Option.flatMap(Map.get("enum"))
+            |> Option.flatMap(names -> JsonCodec.decodeList(JsonCodec.expectString, names)) |> Option.map(List.length);
+        Assert.assertEq(expected = Some(List.length(GameEngine.allKeys())), count)
+
+    @Test
+    def testColorOfReadsADeclaredHexField(): Unit \ Assert =
+        Assert.assertEq(expected = Some("#003366"), DocSpec.colorOf(spec(), seed(), "deep") |> Option.map(Color.toHex))
+
+    @Test
+    def testColorOfAnUndeclaredNameIsNone(): Unit \ Assert =
+        Assert.assertEq(expected = None, DocSpec.colorOf(spec(), seed(), "nowhere") |> Option.map(Color.toHex))
+
+    @Test
+    def testColorOfAFieldThatIsNotHexIsNone(): Unit \ Assert =
+        Assert.assertEq(expected = None, DocSpec.colorOf(spec(), seed(), "tiling") |> Option.map(Color.toHex))
 }

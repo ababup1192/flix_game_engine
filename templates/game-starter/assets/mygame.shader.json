@@ -1,0 +1,81 @@
+{
+  "version": 1,
+  "title": "背景のゆらぎ",
+  "note": "空の塗り。上から下への移り変わり（uv v）に雲のムラ（fbm）を混ぜ、quantize で 2 段に割って 4 色のうち 2 色（accent と accentLight）だけを出す（中間色を作らない）。調整ノブ: 流れの速さ=scaled.scroll / 雲の粗さ=fbmTile.scale / 雲の強さ=2 つめの math2.mul の const 0.25 / 空の高さの効き=1 つめの math2.mul の const 0.8。fbmTile.period は整数のままにする（流しても継ぎ目が出ない）。make debug 中に保存すると即反映（App.watchFile）。書式は engine の docs/shader-doc.md。",
+  "name": "background",
+  "cycleRate": 0.0,
+  "out": {
+    "kind": "fill",
+    "shade": {
+      "kind": "gradient",
+      "stops": [
+        [
+          0.0,
+          "#88c070"
+        ],
+        [
+          0.25,
+          "#88c070"
+        ],
+        [
+          0.4,
+          "#e0f8d0"
+        ],
+        [
+          1.0,
+          "#e0f8d0"
+        ]
+      ],
+      "field": {
+        "kind": "quantize",
+        "steps": 2,
+        "of": {
+          "kind": "math2",
+          "op": "add",
+          "a": {
+            "kind": "math2",
+            "op": "mul",
+            "a": {
+              "kind": "uv",
+              "axis": "v"
+            },
+            "b": {
+              "kind": "const",
+              "value": 0.8
+            }
+          },
+          "b": {
+            "kind": "math2",
+            "op": "mul",
+            "a": {
+              "kind": "scaled",
+              "factor": 1.0,
+              "scroll": {
+                "x": 0.03,
+                "y": 0.0
+              },
+              "of": {
+                "kind": "fbmTile",
+                "octaves": 3,
+                "scale": 3.0,
+                "period": {
+                  "x": 4.0,
+                  "y": 4.0
+                },
+                "seed": 5
+              }
+            },
+            "b": {
+              "kind": "const",
+              "value": 0.25
+            }
+          }
+        }
+      }
+    },
+    "alpha": {
+      "kind": "const",
+      "value": 1.0
+    }
+  }
+}

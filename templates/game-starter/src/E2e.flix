@@ -1,6 +1,6 @@
 // E2e — e2e/<名前>.flow の語彙（App.withFlow の表と指紋）と、画面なしで流す入口。
 // flow の書き方は engine の engine_world/src/Flow.flix 冒頭。名前の一覧は流すたびに e2e/vocab.json へ書き出す。
-//   make flow FLOW=e2e/quit.flow   画面なしで最後まで流す（e2e/walk.flow は見本の主人公の分）
+//   make flow FLOW=e2e/quit.flow   画面なしで最後まで流す
 mod E2e {
     use fge::{App, Flow, InputMap, Resources, Vec2}
     use fge::GameEngine.Key
@@ -28,7 +28,6 @@ mod E2e {
         (Key.Enter, "confirm") :: (Key.Escape, "cancel") :: Nil
 
     /// 主人公の中心（出ていない画面では -1）。
-    // 見本: 見本を消すと heroCoord と x・y の問いが一緒に未使用になる
     def heroCoord(pick: Vec2.Vec2 -> Float64, w: World.World): Float64 =
         World.heroAt(w) |> Option.map(pick) |> Option.getWithDefault(-1.0)
 
@@ -36,15 +35,14 @@ mod E2e {
     pub def table(): Flow.Table[Resources.With[Res.Res, World.World]] =
         { roles = _ -> roles(),
           probes =
-              // 見本: x・y の 2 つの問い（消したら make flow-vocab で e2e/vocab.json を作り直す。e2e/walk.flow も消す）
               { name = "x", doc = "主人公の中心の x（出ていない画面では -1）", read = Flow.Probe.Num(Resources.read((_, w) -> heroCoord(p -> p#x, w))) } ::
               { name = "y", doc = "主人公の中心の y（出ていない画面では -1）", read = Flow.Probe.Num(Resources.read((_, w) -> heroCoord(p -> p#y, w))) } ::
+              { name = "screen", doc = "今の画面（Title・Play）", read = Flow.Probe.Text(Resources.read((_, w) -> World.screenName(w))) } ::
               { name = "quit", doc = "終了の確認（Playing・Asking・Confirmed）", read = Flow.Probe.Text(Resources.read((_, w) -> "${w#quit}")) } :: Nil
           | Flow.emptyTable() }
 
     /// 指紋の元（記録の再生が比べる）: 進行に効く欄だけ。
     pub def fingerprint(_res: Res.Res, w: World.World): String =
-        // 見本: hero= の部分（見本を消すと at の行と一緒に消す）
         let at = World.heroAt(w) |> Option.map(p -> "${p#x},${p#y}") |> Option.getWithDefault("-");
         "hero=${at}|quit=${w#quit}"
 }

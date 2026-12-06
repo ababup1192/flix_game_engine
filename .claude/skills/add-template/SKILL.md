@@ -13,8 +13,8 @@ allowed-tools: Read, Grep, Glob, Bash, Edit, Write
 - **具体値式**（rpg / sound-novel / tidepool-starter）: 値をそのまま書く。**in-repo で
   `make -C templates/<name> check / test / render-all` が通りリファレンス画像を持つ**作り込み例。
   凝った演出もテストも載せられる。Studio の「はじめる」は複製で始まる。
-- **トークン式**（game-starter）: `__NAME__` `__W__` などを埋めた最小の骨組み。
-  in-repo ではビルドしない（`make new-game` が置換して初めて動く）。W/H を引数で決める素体。
+- **骨組み**（game-starter）: 既定の名前 `mygame`・題 `My Game`・480×300 を本物の値として持つ最小の骨組み。
+  in-repo でそのまま check / test / render-all が通り、`make new-game` が名前・題・大きさを置換する。
 
 ## 空の抜け殻を置かない
 
@@ -61,10 +61,7 @@ Studio のジャンルカードのサムネイルは `GET /genesis/title` がこ
 他のリファレンス画像 PNG は管理外（`make reference-check` は一覧と突き合わせて退行を見る）。
 `SHA256SUMS.txt` を作り忘れると、clone した人の `make reference-check` が「リファレンス画像がまだ作られていません」で止まる。
 
-**トークン式（game-starter）だけは `SHA256SUMS.txt` を持てない。** `__W__` を埋める前は
-型検査が通らず描き出せないので、退行検知そのものが成り立たない（`TEMPLATE_DIRS` から
-除外されているのも同じ理由）。`title.png` は Studio のサムネイル用に手で置く。
-この 1 本を「期待値の更新し忘れ」として直そうとしない。
+**game-starter の `reference/` は段 2b で基準を撮り直すまで `SHA256SUMS.txt` を持たない。** `title.png` は Studio のサムネイル用に手で置く。
 
 ### 3. `make lint ONLY=palette` を通す
 

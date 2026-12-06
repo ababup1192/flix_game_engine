@@ -2,81 +2,32 @@
   "//": "生成物: theme の欄の宣言（DocSpec.make）から DocSpec.writeSchemas が書く。手で直さない",
   "sections": {
     "accent": {
-      "default": "#63b0ff",
+      "default": "#88c070",
       "kind": "field",
-      "label": "差し色",
+      "label": "明るい面",
+      "order": 3,
+      "type": "color"
+    },
+    "accentDark": {
+      "default": "#346856",
+      "kind": "field",
+      "label": "暗い面",
       "order": 2,
       "type": "color"
     },
-    "bg": {
-      "default": "#11111a",
+    "accentLight": {
+      "default": "#e0f8d0",
       "kind": "field",
-      "label": "背景",
-      "order": 1,
+      "label": "最も明るい色",
+      "order": 4,
       "type": "color"
     },
-    "shade": {
-      "fields": {
-        "contact": {
-          "default": 1,
-          "label": "接地影（影の側の縁を暗く）",
-          "max": 1,
-          "min": 0,
-          "order": 2,
-          "type": "float"
-        },
-        "dither": {
-          "default": 0.5,
-          "label": "ディザ（明暗の境を市松に散らす）",
-          "max": 1,
-          "min": 0,
-          "order": 3,
-          "type": "float"
-        },
-        "grain": {
-          "default": 0,
-          "label": "粒（面の内側に明暗の点）",
-          "max": 1,
-          "min": 0,
-          "order": 4,
-          "type": "float"
-        },
-        "grainScale": {
-          "default": 1,
-          "label": "粒の粗さ（大きいほど塊になる）",
-          "max": 4,
-          "min": 1,
-          "order": 5,
-          "type": "int"
-        },
-        "lightX": {
-          "default": -1,
-          "label": "光の向き・横（-1 左 / 0 なし / +1 右）",
-          "max": 1,
-          "min": -1,
-          "order": 6,
-          "type": "int"
-        },
-        "lightY": {
-          "default": -1,
-          "label": "光の向き・縦（-1 上 / 0 なし / +1 下）",
-          "max": 1,
-          "min": -1,
-          "order": 7,
-          "type": "int"
-        },
-        "rim": {
-          "default": 1,
-          "label": "ふち光（光の側の縁を明るく）",
-          "max": 1,
-          "min": 0,
-          "order": 1,
-          "type": "float"
-        }
-      },
-      "kind": "record",
-      "label": "ドット絵の仕上げ",
-      "order": 3
+    "bg": {
+      "default": "#081820",
+      "kind": "field",
+      "label": "最も暗い色（輪郭・影・縁）",
+      "order": 1,
+      "type": "color"
     }
   },
   "version": 1

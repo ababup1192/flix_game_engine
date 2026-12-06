@@ -7,7 +7,7 @@ mod ZOrder {
     use fge::SortingLayer
 
     pub enum Layer with Eq, ToString {
-        case Scene   // 場面の絵（背景・主人公・塵）
+        case Scene   // 場面の絵（背景・主人公・手前の草）
         case Frame   // 画面の縁の枠（App.withStaticLayer で 1 度だけ作る静的な絵。compose を通らないので z は bottom で引く）
         case Prompt  // 終了の確認の窓（場面と枠のどれよりも手前）
     }

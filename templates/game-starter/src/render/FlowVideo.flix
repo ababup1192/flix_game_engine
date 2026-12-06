@@ -15,13 +15,14 @@ mod FlowVideo {
         let settings = VideoOut.settingsOf(env);
         let docs = run { Controls.loadDocs() } with Fs.FileRead.runWithIO;
         let atlas = HeadlessFont.buildUiAtlas(SceneRender.ttf(), SceneRender.ttf());
-        let generated = App.generatedOfAtlases(Res.atlases(Res.build(docs)));
+        let res = Res.build(docs);
+        let generated = App.generatedOfAtlases(Res.atlases(res));
         let out = Map.getWithDefault("FLOW_OUT", "debug/video/tape", env);
-        let cfg = { generated = generated | SceneRender.cfgOf(out, atlas, ThemeDoc.rec(Res.build(docs)#theme)#bg) };
+        let cfg = { generated = generated | SceneRender.cfgOf(out, atlas, ThemeDoc.rec(res#theme)#bg) };
         let video = { outDir = out, fps = 30, soft = cfg, softFonts = _ -> atlas, extraFonts = Map.empty(), images = Nil,
                       scene = fonts -> h -> sceneOf(fonts, h), wanted = _ -> true, bakeSurfaces = false, encoders = Nil };
         let probes = E2e.table()#probes;
-        let table = { title = "__TITLE__", probes = probes |> List.map(row -> row#name), probeRows = probes | Tape.emptyTable() };
+        let table = { title = GameDoc.rec(docs#game)#title, probes = probes |> List.map(row -> row#name), probeRows = probes | Tape.emptyTable() };
         match VideoOut.writeTape(settings, video, Game.app(docs), table, Map.getWithDefault("FLOW", "", env)) {
             case Ok(None)      => println("rendered: ${out}"); 0
             case Ok(Some(why)) => println("FAIL ${why}"); 1

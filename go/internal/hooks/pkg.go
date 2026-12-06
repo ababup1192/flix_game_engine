@@ -50,7 +50,7 @@ func expandHome(path string) string {
 }
 
 // FindPkg は編集ファイルから flix.toml まで遡ってパッケージの根を探す（無ければ空）。
-// 置き換える前の写し元（make new-game の雛形）はパッケージとして扱わない。
+// 置き換える前の写し元（古い版の make new-game の雛形）はパッケージとして扱わない。
 func FindPkg(r *Rules, path string) string {
 	pkg := findPkgRoot(r, path)
 	if pkg != "" && isUnfilledTemplate(pkg) {
@@ -59,7 +59,8 @@ func FindPkg(r *Rules, path string) string {
 	return pkg
 }
 
-// unfilledTemplateToken は make new-game が置き換える字。project.json に残っていれば写し元のまま。
+// unfilledTemplateToken は古い版の make new-game が置き換える字。project.json に残っていれば写し元のまま。
+// 今の game-starter は字を持たない本物の既定値なので、これには当たらず普通のパッケージとして検査される。
 // WhyNot: templates/game-starter の名前で外さない。名前で外すと、雛形を足した・名前を変えた時に
 // 型検査が通らない写し元をまた検査して赤を出す（engine の Makefile の new-game も同じ字で見分ける）。
 const unfilledTemplateToken = "__NAME__"

@@ -145,10 +145,8 @@ clean-game-builds: ### | templates/*/build/ と bench/*/build/ と engine のパ
 	echo "[clean-game-builds] $$removed build dir(s) removed"
 
 # ── テスト ────────────────────────────────────────────────
-# 検査・生成の対象になるテンプレ。game-starter だけ外すのは、あれが __NAME__ / __W__ の
-# トークンを入れたままの写し元で、そのままではコンパイルできないため
-# (トークンを置換したコピー側で make new-game が check / test / render を通す)。
-TEMPLATE_DIRS := $(filter-out templates/game-starter,$(wildcard templates/*))
+# 検査・生成の対象になるテンプレ。
+TEMPLATE_DIRS := $(wildcard templates/*)
 # テストを持つ bench（ALL=1 とリリースの門で流す）。ほかの bench は test/ を持たない。
 BENCH_TEST_DIRS := bench/hd2d_town bench/swarm2d_example
 
@@ -938,7 +936,6 @@ LINT_SH_load-copy = copy_of() { sed -n -e '/def pollMillis/p' -e '/PNG \/ JPEG �
 
 # テンプレートの lint/rules.flix（依存の向き・View が World を受けない・テストの形）を、そのテンプレートの make lint-flixlint で見る。
 # 1 本 7 秒ほどで CPU を多く使うので、既定の束には入れない。コミットでは precommit-local が、触ったテンプレートの分だけ流す。
-# WhyNot: game-starter を入れない — src に make new-game が埋める字（__WW__ など）が残っていて読めない（TEMPLATE_DIRS が外している）。
 # WhyNot: $(MAKE) でなく make と書く — precommit は make -q で口の有無を見て、$(MAKE) の行は -q でも走る。
 TEMPLATE_RULES_DIRS := $(patsubst %/lint/rules.flix,%,$(wildcard $(addsuffix /lint/rules.flix,$(TEMPLATE_DIRS))))
 LINT_SH_template-rules = for t in $(TEMPLATE_RULES_DIRS); do \
@@ -1812,7 +1809,7 @@ check-pkgs: ### DIRS="<フォルダ…>" [CHECK_PKGS_JOBS=5] | テストを持�
 	if [ -n "$$failed" ]; then echo "[check-pkgs] 赤:$$failed"; exit 1; fi; echo "[check-pkgs] OK"
 
 # game-starter を build/new-game-check へ産み、make new-game の産声の確認（check → test → lint-flixlint → render-all）を通す。
-# WhyNot: game-starter を素のフォルダで組まない — src に new-game が埋める字（__WW__ など）が残っていて読めない。
+# WhyNot: game-starter を素のフォルダで検査しない — 産んだ物の名前・題・大きさの置換が通ることまで見る。
 NEW_GAME_CHECK_DIR := $(CURDIR)/build/new-game-check
 .PHONY: new-game-check
 new-game-check: ### | game-starter を build/new-game-check へ産んで産声の確認を通す（engine 側か game-starter を直した時・bin/fge test-select が選ぶ）
@@ -1834,7 +1831,7 @@ gates-facts: ### | gates.json と比べる Makefile の値（テストのパッ�
 #   - NAME  … Flix パッケージ名（小文字英字はじまり・[a-z0-9_]）。sprite の entityId にも使う。
 #   - TITLE … ウィンドウの題名（省略時は NAME）。
 #   - W/H   … design 解像度（省略時は 480×300。ウィンドウはその 2 倍）。
-# 中身は bin/fge new-game（go/internal/scaffold）。テンプレートを写して __NAME__/__TITLE__/__W__/__H__/__WW__/__WH__ を置換し、
+# 中身は bin/fge new-game（go/internal/scaffold）。テンプレートを写して既定の名前（mygame）・題（My Game）・大きさ（480×300・窓は 2 倍）を置換し、
 # lib/ を engine の手元の物から種付けし、git init・sync-agents・sync-fge-go の後に check → test → render を通し、最後にスターターの写しだけの最初の commit を作る（git の user.name・email が無い機械では作らず 1 行言う。bin/fge new-game の中身）。
 # ここに残すのは engine の作業コピーだけで要る前処理（engine-full-fresh・fge-go を組む）。
 # 題名は自由文（アポストロフィ・空白・記号を含みうる）。make の export で環境変数として渡し（execve が値をそのまま載せる）、

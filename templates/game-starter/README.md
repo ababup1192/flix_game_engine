@@ -1,8 +1,8 @@
-# __TITLE__
+# My Game
 
-flix_game_engine のスターター。主人公（ドット絵）を矢印キーで動かせるだけの、
+flix_game_engine のスターター。表紙（Enter かタップで始まる）と、主人公（ドット絵）を矢印キーで動かせるだけの、
 「ここから自分のゲームを育てる」ための骨組みが入っています。
-`make new-game` で生成された時点で check / test / render が全部通る状態です。
+`make new-game` で生成された時点で check / test / render が全部通る状態です（このフォルダのままでも組めます）。
 
 ## 始め方
 
@@ -15,51 +15,48 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 | `make debug`  | 保存即反映(watchFile)と F8 を有効にして起動 |
 | `make check`  | 型検査だけ走らせる（一番速い確認） |
 | `make test`   | テストを実行する |
-| `bin/fge task palette` | Studio 用の色の写し(`assets/__NAME__.palette.json`)を作り直す |
 | `make render-all`   | 比べる全場面を `build/shots/` へ描き出す（CPU・決定的。人は見ない） |
 | `make render SHOT=main` | その場面だけ `debug/main.png` へ描き出す（GPU が既定・CPU に固定は `FGE_GPU=off`） |
 | `make reference-check`  | 描き出した絵をリファレンス画像とバイト比較する |
 | `make reference-update` | いまの `build/shots/` をリファレンス画像として更新する |
-| `make atelier-preview` | atelier/ の候補と assets/ の現行を debug/atelier/ に描き出す |
-| `make flow FLOW=e2e/quit.flow` | 手順書（1 行 1 手）を画面なしで実機と同じ道に流す（`e2e/walk.flow` は見本の主人公の分） |
-| `START="at x=40 y=40" make run` | 始まりの登録簿（`src/Starts.flix`）の場面から起動する |
+| `make flow FLOW=e2e/quit.flow` | 手順書（1 行 1 手）を画面なしで実機と同じ道に流す |
+| `START="at x=40 y=200" make run` | 始まりの登録簿（`src/Starts.flix`）の場面から起動する |
+
+スクロールが要るなら engine の Camera を足す（このスターターは画面 1 枚で動く）。
+
+## 1 フレームの流れ
+
+入力 → `Controls.update`（キーを軸へ）→ `World.step`（純粋な状態遷移）→ `View.frame`（絵のリスト）→ `SortingLayer.compose`（層の重ね）。
 
 ## 読む順（全体像のつかみ方）
 
-**遊ぶ → 読む → JSON をいじる** の順で仕組みが見えます。
-
-1. まず `make run` で遊ぶ（矢印キーで主人公が動く）。
+1. まず `make run` で遊ぶ（Enter で始まり、矢印キーで主人公が動く）。
 2. コードは **エントリ→状態→描画** の順で読む:
-   1. `src/Game.flix` … 3 つを App に繋ぐ目次。冒頭 doc に**毎フレームの流れ
-      （入力→状態更新→描画 がどの行か）**が書いてある。まずここ。実機の起動（`src/Main.flix`）・
-      flow・テストが同じ `Game.app` を使う。`src/Main.flix` は窓にだけ効く口（アトラス・終了の確認）を足して起動する。
-   2. `src/World.flix` … 遊びの状態そのものと、次の状態を作る規則（`step` が入力→更新。純粋）。
-      画面は `Screen` の enum（今は `Play` だけ）で、その画面だけの値は payload の中に持つ。
-   3. `src/Res.flix` … 描く元（Doc と、Doc から作る仕上げ済みのドット絵・アトラス）。Doc を読み直した時だけ替わる。
-      Doc を足すときは World でなくここに欄と `with*` を足す。
-   4. `src/View.flix` … 描く元と状態を絵に写す（何をどこに描くか）。冒頭 doc に場面に**積んだ部品**
-      （背景・主役・粒がどの関数か）と、終了の確認の窓・静的な縁の枠が並べてある。
-   5. `src/ZOrder.flix` … 画面全体の層の表（場面・縁の枠・確認の窓の前後）。新しい層はここに case を足す。
+   1. `src/Game.flix` … App の組み立て。実機の起動（`src/Main.flix`）・flow・テストが同じ `Game.app` を使う。
+   2. `src/World.flix` … 遊びの状態そのものと、次の状態を作る規則（`step`。純粋）。画面は `Screen` の enum（`Title`・`Play`）。
+   3. `src/Res.flix` … 描く元（Doc と、Doc から作る仕上げ済みのドット絵・アトラス）。Doc を足すときは World でなくここに欄と `with*` を足す。
+   4. `src/View.flix` … 描く元と状態を絵に写す。場面に積んだ部品（空・遠景・地面・主役・手前の草・表紙の字）と、終了の確認の窓・静的な縁の枠。
+   5. `src/ZOrder.flix` … 画面全体の層の表。新しい層はここに case を足す。
    6. `src/Controls.flix` … キーの割り当てと Doc の読み込み・読み直し。Esc で終了の確認を出す（閉じるボタンは Main の `App.withCloseRequest`）。
    7. `src/Starts.flix` … 始まりの登録簿。起動（`START=`）・flow の `start`・テストが名前で場面を組む。
    8. `src/E2e.flix` … `e2e/*.flow` の語彙（役・問い）と指紋。手順書の書き方は engine の `engine_world/src/Flow.flix` 冒頭。
-   9. `src/render/SceneRender.flix` … 決定的な場面を PNG に描き出す（リファレンス画像とアトリエ）。
-3. 手触り・色・絵は下の `assets/` の Doc を保存即反映でいじる。
+   9. `src/render/SceneRender.flix` … 決定的な場面を PNG に描き出す（リファレンス画像用）。
+3. 色・絵・キーは `assets/` の Doc（保存即反映）をいじる:
+   - `assets/*.theme.json` … 4 色の色票。`src/ThemeDoc.flix` が読む。
+   - `assets/player.keys.json` … キー割り当て。`src/KeysDoc.flix` が読む。
+   - `assets/*.game.json` … 主人公の速さと、表紙・終了の確認の文言。`src/GameDoc.flix` が読む。
+   - `assets/*.sprite.json` … ドット絵（文字格子）。4 色だけで全部を手で打ち、動き（idle・walk・sway）は `clips` で束ねます。
+   - `assets/*.shader.json` … 背景の塗り（画素ごとの計算）。書き方は engine の `docs/shader-doc.md`。
 
-数値・色・絵は `assets/` の Doc（保存即反映）:
+それぞれに Studio 用の schema が並んでいて、`project.json` の `editor.resources` が宣言しています。
 
-- `assets/sample.kind.json` … 手触りの数値（例: 速さ）。`src/sample/SampleDoc.flix` が読む。
-- `assets/*.theme.json` … 色票。`src/ThemeDoc.flix` が読む。
-- `assets/__NAME__.palette.json` … Studio のドット絵エディタに「意味色キー → 実色」を教える写し（生成物）。
-  つや・影のような派生色はコードで導いていて Studio からは見えないので、`bin/fge task palette` で
-  書き出して `*.sprite.json` の `paletteFile` から指す。手で直さない（色を変えるのはテーマ側）。
-- `assets/*.sprite.json` … ドット絵（文字格子）。entityId は `<パッケージ名>.sprites`。
-  絵は差し色 1 色で平らに塗り、ふち光・影は読み込み時に `PxShade` が乗せます。
-- `assets/*.shader.json` … 背景の塗り（画素ごとの計算）。単色の四角の代わり。
-  書き方は engine の `docs/shader-doc.md`。
+## ゲームを作る人が消してよい物
 
-それぞれに Studio 用の schema（sections 方言 / sprite は draft-07）が並んでいて、
-`project.json` の `editor.resources` が宣言しています。Studio で開けばそのまま編集できます。
+どれもゲームの骨組みの外側に付いているので、要らなければ消せます。
+
+- `e2e/walk.flow`・`e2e/title.flow`・`e2e/tape.flow` … 手順書の見本。`e2e/vocab.json` は `make flow-vocab` で作り直す。
+- `World.Quit`・`View.quitPrompt` … 終了の確認の窓。外すと Esc と閉じるボタンは即終了になる。
+- `App.withDebug`・`App.withAnnotationContext`・`App.onRenderRequest`（`src/Main.flix`）… 開発の道具の口。
 
 ## 絵の開発ループ
 
@@ -67,7 +64,6 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
   そのまま引き継ぐ物ではありません（好みの聞き取りは `/style-interview`、部品選びは engine の `docs/art-ref/visual-dict.md`）。
 - 見る絵は直した場面だけ `make render SHOT=<場面>`（GPU・`debug/`）、動きは動画かテープ。
 - `make render-all` で `build/shots/` に決定的な PNG を描き出し、`make reference-update` で更新、`make reference-check` で防護。
-- 候補のスプライト・テーマは `atelier/` に置き、`make atelier-preview` で `debug/atelier/` に描き出して目視。
 
 ## AI エージェント向け指針の配布（sync-agents）
 

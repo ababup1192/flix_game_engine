@@ -1,6 +1,6 @@
 // Package scaffold は新しいゲームをテンプレートから作る（make new-game と fge new の中身）。決まりの本文は plans/windows.md 5 節の #3。
 //
-// テンプレートを写す → __NAME__ などを置き換える → lib に engine_full と依存を置く → git init → agents-pack と fge-go を配る →
+// テンプレートを写す → 既定の名前・題・大きさ（と古い版の __NAME__ などの字）を置き換える → lib に engine_full と依存を置く → git init → agents-pack と fge-go を配る →
 // check → test → lint-flixlint → render-all を通し、最後に写しの最初の commit を作る。置き換えの規則は前の make new-game の perl の 1 行と同じ。
 package scaffold
 
@@ -28,6 +28,13 @@ const (
 	DefaultTemplate = "game-starter"
 	DefaultW        = 480
 	DefaultH        = 300
+)
+
+// テンプレートが本物として持つ名前と題。make new-game は新しいゲームの名前・題へ置き換える。
+// 古い版のテンプレートが持つ __NAME__ などの字は、Tokens の置き換えで引き続き受ける。
+const (
+	TemplateName  = "mygame"
+	TemplateTitle = "My Game"
 )
 
 var (
@@ -205,6 +212,53 @@ func ApplyTokens(text string, tokens [][2]string) string {
 	return text
 }
 
+// ApplyDefaults は text のテンプレート既定の名前と題を、新しいゲームの名前と題へ置き換える。
+// 名前を先にする: 題に TemplateName が含まれても、題の中は書き換えない。
+func ApplyDefaults(text, name, title string) string {
+	text = strings.ReplaceAll(text, TemplateName, name)
+	return strings.ReplaceAll(text, TemplateTitle, title)
+}
+
+type dimRule struct {
+	re     *regexp.Regexp
+	window int // 窓の寸法なら 2（design の倍）、そうでなければ 1
+	height bool
+}
+
+// dimRules はテンプレートの大きさを持つファイルと行。
+// WhyNot: 480 や 300 を全ファイルで置換しない — 他の数にも現れる。決めたファイルの決めた行だけを書き換える。
+var dimRules = map[string][]dimRule{
+	"project.json": {
+		{regexp.MustCompile(`("designWidth":\s*)\d+`), 1, false},
+		{regexp.MustCompile(`("designHeight":\s*)\d+`), 1, true},
+		{regexp.MustCompile(`("windowWidth":\s*)\d+`), 2, false},
+		{regexp.MustCompile(`("windowHeight":\s*)\d+`), 2, true},
+	},
+	"project.schema.json": {
+		{regexp.MustCompile(`("designWidth":[^\n]*"default":\s*)\d+`), 1, false},
+		{regexp.MustCompile(`("designHeight":[^\n]*"default":\s*)\d+`), 1, true},
+		{regexp.MustCompile(`("windowWidth":[^\n]*"default":\s*)\d+`), 2, false},
+		{regexp.MustCompile(`("windowHeight":[^\n]*"default":\s*)\d+`), 2, true},
+	},
+	"src/World.flix": {
+		{regexp.MustCompile(`(def designWidth\(\): Int32 = )\d+`), 1, false},
+		{regexp.MustCompile(`(def designHeight\(\): Int32 = )\d+`), 1, true},
+	},
+}
+
+// ApplyDimensions は rel（テンプレートの根からの相対パス）が大きさを持つファイルなら、その行を w×h（窓は 2 倍）へ書き換える。
+func ApplyDimensions(rel, text string, w, h int) string {
+	for _, r := range dimRules[rel] {
+		n := w
+		if r.height {
+			n = h
+		}
+		repl := "${1}" + strconv.Itoa(n*r.window)
+		text = r.re.ReplaceAllString(text, repl)
+	}
+	return text
+}
+
 // IsTokenTarget は置き換える物か（*.flix *.json *.toml *.md Makefile）。絵や音はそのまま写す。
 func IsTokenTarget(base string) bool {
 	if base == "Makefile" {
@@ -284,11 +338,6 @@ func Create(r Request, d Deps) error {
 	if r.H != "" {
 		h, _ = strconv.Atoi(r.H)
 	}
-	if r.W == "" && r.H == "" {
-		if b, err := os.ReadFile(filepath.Join(tplDir, "project.json")); err == nil && strings.Contains(string(b), "__W__") {
-			d.printf("[new-game] W/H 未指定 — トークン式テンプレの既定 480×300 で作ります\n")
-		}
-	}
 	d.printf("[new-game] %s を作成します (NAME=%s TITLE=%s design=%dx%d TEMPLATE=%s)\n", r.Game, r.Name, r.Title, w, h, r.Template)
 
 	if err := copyTemplate(tplDir, r.Game); err != nil {
@@ -303,6 +352,9 @@ func Create(r Request, d Deps) error {
 		return err
 	}
 	if err := replaceTokens(r.Game, Tokens(r.Name, r.Title, w, h)); err != nil {
+		return err
+	}
+	if err := applyDefaults(r.Game, r.Name, r.Title, w, h); err != nil {
 		return err
 	}
 	if err := rewriteFile(filepath.Join(r.Game, "AGENTS.local.md"), func(s string) string { return WithStyleNote(s, r.Template) }); err != nil {
@@ -383,7 +435,7 @@ func printNext(r Request, d Deps, committed bool) {
 		d.printf("    cd %s && bin/fge refactor outline src/Main.flix   … このゲームの .flix の目次（索引は裏で作成済み・.flix は cat せずこれで読む）\n", r.Game)
 	}
 	if b, err := os.ReadFile(filepath.Join(r.Game, "AGENTS.local.md")); err == nil && strings.Contains(string(b), "## 見本の部分") {
-		d.printf("    見本（主人公・KeysDoc・SampleDoc）は src/sample・test/sample に集めてある。外す順と目印（grep -rn '見本:' src test）は AGENTS.local.md の「見本の部分」\n")
+		d.printf("    外せる見本の部分がある。外す順と目印は AGENTS.local.md の「見本の部分」\n")
 	}
 	// WhyNot: fge new から呼ばれた時に上書きの 1 行を出さない — fge new が同じ 1 行を最後に出すので、2 回並ぶ。
 	if IsBundle(r.Engine) && r.PackNote {
@@ -512,7 +564,7 @@ func copyTree(src, dest string) error {
 	})
 }
 
-// renameNameAssets は assets/__NAME__.* を assets/<名前>.* に替える。
+// renameNameAssets は assets/mygame.*（古い版のテンプレートは assets/__NAME__.*）を assets/<名前>.* に替える。
 func renameNameAssets(game, name string) error {
 	dir := filepath.Join(game, "assets")
 	entries, err := os.ReadDir(dir)
@@ -522,6 +574,9 @@ func renameNameAssets(game, name string) error {
 	for _, e := range entries {
 		rest, ok := strings.CutPrefix(e.Name(), "__NAME__.")
 		if !ok {
+			rest, ok = strings.CutPrefix(e.Name(), TemplateName+".")
+		}
+		if !ok || name == TemplateName {
 			continue
 		}
 		if err := os.Rename(filepath.Join(dir, e.Name()), filepath.Join(dir, name+"."+rest)); err != nil {
@@ -529,6 +584,20 @@ func renameNameAssets(game, name string) error {
 		}
 	}
 	return nil
+}
+
+func applyDefaults(game, name, title string, w, h int) error {
+	return filepath.WalkDir(game, func(p string, de fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !de.Type().IsRegular() || !IsTokenTarget(de.Name()) {
+			return nil
+		}
+		rel, _ := filepath.Rel(game, p)
+		rel = filepath.ToSlash(rel)
+		return rewriteFile(p, func(s string) string { return ApplyDimensions(rel, ApplyDefaults(s, name, title), w, h) })
+	})
 }
 
 func replaceTokens(game string, tokens [][2]string) error {
