@@ -586,7 +586,7 @@ pub mod Render {
 
     /// boxAsPoly の列版。
     pub def boxesAsPolys(items: List[PlacedItem]): List[PlacedItem] =
-        Render.Internal.Modifiers.boxesAsPolys(items)
+        items |> List.map(p -> { item = boxAsPoly(p#item) | p })
 
     /// 頂点列を左右に鏡映する（縦軸で x を反転・2 回で元に戻る）。polygon や Bezier の
     /// 輪郭・背骨に渡す前に使う。鏡映は頂点の上でだけ提供する（Text のような

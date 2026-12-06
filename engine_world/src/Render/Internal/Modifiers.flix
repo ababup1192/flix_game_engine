@@ -136,9 +136,6 @@ pub mod Render.Internal.Modifiers {
             case Render.Item.Clipped(_) => bug!("Render.boxAsPoly: onLeaf が Clipped を剥がすのでここには届かない")
         }, item)
 
-    pub def boxesAsPolys(items: List[Render.PlacedItem]): List[Render.PlacedItem] =
-        items |> List.map(p -> { item = boxAsPoly(p#item) | p })
-
     /// その箱が「ただの単色の矩形」か（角丸・枠線・縞・市松がどれも無い）。
     def plainStyle(style: Option[GameEngine.BoxStyle]): Bool =
         match style {
