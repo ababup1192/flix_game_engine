@@ -1,0 +1,136 @@
+{
+  "//": "生成物: walk の欄の宣言（DocSpec.make）から DocSpec.writeSchemas が書く。手で直さない",
+  "sections": {
+    "distance": {
+      "default": 3.6,
+      "group": "カメラ",
+      "kind": "field",
+      "label": "主人公からカメラまでの距離（m。壁があれば手前へ寄る）",
+      "max": 15,
+      "min": 1,
+      "order": 8,
+      "type": "float"
+    },
+    "fovDeg": {
+      "default": 50,
+      "group": "カメラ",
+      "kind": "field",
+      "label": "縦の視野角（度）",
+      "max": 100,
+      "min": 20,
+      "order": 13,
+      "type": "float"
+    },
+    "height": {
+      "default": 0.95,
+      "group": "歩き",
+      "kind": "field",
+      "label": "体の高さ（m）",
+      "max": 1.9,
+      "min": 0.5,
+      "order": 4,
+      "type": "float"
+    },
+    "mouseDegPerPx": {
+      "default": 0.15,
+      "group": "カメラ",
+      "kind": "field",
+      "label": "マウス 1 px で回る角（度）",
+      "max": 1,
+      "min": 0.02,
+      "order": 7,
+      "type": "float"
+    },
+    "pitchMaxDeg": {
+      "default": 70,
+      "group": "カメラ",
+      "kind": "field",
+      "label": "見下ろしの最大（度）",
+      "max": 85,
+      "min": 10,
+      "order": 12,
+      "type": "float"
+    },
+    "pitchMinDeg": {
+      "default": 4,
+      "group": "カメラ",
+      "kind": "field",
+      "label": "見下ろしの最小（度。下がると見上げる）",
+      "max": 60,
+      "min": -20,
+      "order": 11,
+      "type": "float"
+    },
+    "pitchStartDeg": {
+      "default": 22,
+      "group": "カメラ",
+      "kind": "field",
+      "label": "始めの見下ろしの角（度）",
+      "max": 85,
+      "min": 0,
+      "order": 10,
+      "type": "float"
+    },
+    "radius": {
+      "default": 0.25,
+      "group": "歩き",
+      "kind": "field",
+      "label": "体の半径（m）",
+      "max": 0.5,
+      "min": 0.1,
+      "order": 3,
+      "type": "float"
+    },
+    "speed": {
+      "default": 2.5,
+      "group": "歩き",
+      "kind": "field",
+      "label": "歩く速さ（m/秒）",
+      "max": 8,
+      "min": 0.3,
+      "order": 1,
+      "type": "float"
+    },
+    "stride": {
+      "default": 0.6,
+      "group": "歩き",
+      "kind": "field",
+      "label": "1 歩の長さ（m。手足の振りの周期）",
+      "max": 2,
+      "min": 0.2,
+      "order": 2,
+      "type": "float"
+    },
+    "targetHeight": {
+      "default": 0.8,
+      "group": "カメラ",
+      "kind": "field",
+      "label": "カメラが見る点の足元からの高さ（m）",
+      "max": 2,
+      "min": 0,
+      "order": 9,
+      "type": "float"
+    },
+    "turnDegPerSec": {
+      "default": 80,
+      "group": "カメラ",
+      "kind": "field",
+      "label": "キーでカメラを回す速さ（度/秒）",
+      "max": 240,
+      "min": 20,
+      "order": 6,
+      "type": "float"
+    },
+    "turnRate": {
+      "default": 14,
+      "group": "歩き",
+      "kind": "field",
+      "label": "歩く向きへ体が回る速さ（ラジアン/秒）",
+      "max": 40,
+      "min": 1,
+      "order": 5,
+      "type": "float"
+    }
+  },
+  "version": 1
+}

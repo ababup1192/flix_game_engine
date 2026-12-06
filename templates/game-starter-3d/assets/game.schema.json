@@ -1,0 +1,34 @@
+{
+  "//": "生成物: game の欄の宣言（DocSpec.make）から DocSpec.writeSchemas が書く。手で直さない",
+  "sections": {
+    "controls": {
+      "default": "WASD: move   Mouse: look   Esc: quit",
+      "kind": "field",
+      "label": "遊んでいる間の操作の案内",
+      "order": 3,
+      "type": "text"
+    },
+    "hint": {
+      "default": "Press Enter or click",
+      "kind": "field",
+      "label": "表紙の案内",
+      "order": 2,
+      "type": "text"
+    },
+    "quitPrompt": {
+      "default": "Quit?  Enter: yes  /  Esc: no",
+      "kind": "field",
+      "label": "終了の確認の文言",
+      "order": 4,
+      "type": "text"
+    },
+    "title": {
+      "default": "My Game",
+      "kind": "field",
+      "label": "表紙の題",
+      "order": 1,
+      "type": "text"
+    }
+  },
+  "version": 1
+}

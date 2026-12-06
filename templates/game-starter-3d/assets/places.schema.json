@@ -1,0 +1,52 @@
+{
+  "//": "<名前>.places.json の形の宣言（Studio の sections の書き方）。歩かせ方（向きを合わせて前へ・詰まった・落ちた）は engine の Flow の walk。この Doc は行き先の名前と点だけ。",
+  "version": 1,
+  "sections": {
+    "note": {
+      "kind": "field",
+      "type": "text",
+      "label": "メモ",
+      "order": 0,
+      "widget": "multiline",
+      "help": "この Doc が何のためにあるかの覚え書き。歩き方には効かない"
+    },
+    "rows": {
+      "kind": "list",
+      "label": "場所（1 行 = walk <name> の行き先 1 つ）",
+      "fields": {
+        "name": {
+          "type": "string",
+          "order": 1,
+          "required": true,
+          "label": "場所の名前",
+          "help": "flow の walk・face・near= と start place at= に書く綴り"
+        },
+        "x": {
+          "type": "float",
+          "order": 2,
+          "label": "x（m）",
+          "help": "engine の座標（配置の表の −x）"
+        },
+        "y": {
+          "type": "float",
+          "order": 3,
+          "label": "足元の高さ（m）",
+          "help": "階の床か踊り場の高さ。1 m を超えて違う高さでは着いたことにならない"
+        },
+        "z": {
+          "type": "float",
+          "order": 4,
+          "label": "z（m）"
+        },
+        "radius": {
+          "type": "float",
+          "order": 5,
+          "label": "着いたとみなす半径（m）",
+          "min": 0.1,
+          "max": 5,
+          "default": 0.5
+        }
+      }
+    }
+  }
+}

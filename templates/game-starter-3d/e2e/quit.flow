@@ -1,0 +1,8 @@
+# Esc で終了の確認を出して取り消す。確認の窓の間は歩かない。
+start play
+expect quit=Playing
+tap cancel
+expect quit=Asking
+hold forward 0.4
+tap cancel
+expect quit=Playing

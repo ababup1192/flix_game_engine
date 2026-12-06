@@ -1,0 +1,13 @@
+# テープ（make tape FLOW=e2e/tape.flow）の見本: 表紙 → Enter → 広場を歩いて段差と坂を上り、カメラを回す。mark の名前が頁のシーンになる（1 つずつ）。
+fps 30
+mark title
+wait 1.5
+tap confirm
+mark plaza
+walk steps_foot
+walk platform_south
+mark ramp
+walk ramp_top
+mark look
+hold turnRight 2.5
+wait 0.5
