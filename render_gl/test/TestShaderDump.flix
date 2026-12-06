@@ -159,6 +159,44 @@ mod TestShaderDump {
         };
         Assert.assertEq(expected = 2727, List.length(sources))
 
+    def screenPassKinds(): List[Render3d.ScreenPasses.ScreenPassKind] =
+        Render3d.ScreenPasses.ScreenPassKind.AoMask :: Render3d.ScreenPasses.ScreenPassKind.AoBlurH ::
+        Render3d.ScreenPasses.ScreenPassKind.AoBlurV :: Render3d.ScreenPasses.ScreenPassKind.ShowAo ::
+        Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy :: Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyMs ::
+        Render3d.ScreenPasses.ScreenPassKind.DepthFromBuffer :: Render3d.ScreenPasses.ScreenPassKind.DepthFromBufferMs :: Nil
+
+    def kindFile(k: Render3d.ScreenPasses.ScreenPassKind): String = match k {
+        case Render3d.ScreenPasses.ScreenPassKind.AoMask => "ao-mask"
+        case Render3d.ScreenPasses.ScreenPassKind.AoBlurH => "ao-blur-h"
+        case Render3d.ScreenPasses.ScreenPassKind.AoBlurV => "ao-blur-v"
+        case Render3d.ScreenPasses.ScreenPassKind.ShowAo => "show-ao"
+        case Render3d.ScreenPasses.ScreenPassKind.OpaqueCopy => "opaque-copy"
+        case Render3d.ScreenPasses.ScreenPassKind.OpaqueCopyMs => "opaque-copy-ms"
+        case Render3d.ScreenPasses.ScreenPassKind.DepthFromBuffer => "depth-from-buffer"
+        case Render3d.ScreenPasses.ScreenPassKind.DepthFromBufferMs => "depth-from-buffer-ms"
+    }
+
+    /// 画面の上の pass の frag を、描き手に渡る道（makeRuntimeProvider）で組んだ (ファイルの名前, 字)。GLSL に無い種類は出ない。
+    def screenPassSources(): List[(String, String)] =
+        let provider = Render3dShaders.makeRuntimeProvider();
+        screenPassKinds() |> List.flatMap(k ->
+            let key = Render3d.ShaderSourceKey.ScreenPassFragment(k);
+            let name = kindFile(k);
+            (match (provider#glsl)(key) { case Some(t) => ("screen/glsl/${name}.frag", t) :: Nil case None => Nil }) :::
+            (match (provider#wgsl)(key) { case Some(t) => ("screen/wgsl/${name}.wgsl", t) :: Nil case None => Nil }))
+
+    /// allSources に入れない: その数（2727）と GLSL の uniform の表の test（uSsao* は表に無い）を動かさないため。
+    @Test
+    def testScreenPassSourcesAreBuilt(): Unit \ {Assert, IO} =
+        let sources = screenPassSources();
+        match Object.toOption(System.getenv("FLIX_GE_SHADER_DUMP")) {
+            case Some(dir) =>
+                sources |> List.forEach(s -> write(dir, fst(s), snd(s)));
+                println("[shader-dump] screen pass ${List.length(sources)} 本 → ${dir}")
+            case None => ()
+        };
+        Assert.assertEq(expected = 13, List.length(sources))
+
     /// vertex と frag の入口の全部の組（ビルボードの変種と横の向き・影の地図の frag・空・blit）で、frag が受ける varying が vertex の表に同じ形であり、location が重ならない。
     @Test
     def testEveryStagePairLinks(): Unit \ Assert =

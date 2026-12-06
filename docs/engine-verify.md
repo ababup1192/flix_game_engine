@@ -45,15 +45,15 @@ tape の頁（`go/internal/tape` の template.html とその JS・`go/internal/t
 
 ## enum の match の「その他」の腕（catch-all の印）
 
-`Render.Item` の match が `case _`（や変数の腕）で受けている所は、腕の行か直前の行に **`// catch-all-ok: 理由`** が要る。
+`enum-catch-all.json` の `enums` の型（`Render.Item`・`Render3d.ScreenPasses.ScreenPassKind`・`Render3d.ScenePlan.ScenePassSpec`）の match が `case _`（や変数の腕）で受けている所は、腕の行か直前の行に **`// catch-all-ok: 理由`** が要る。
 `bin/fge enum-catch-all`（コミット時・`make lint ONLY=enum-catch-all`）が src の catch-all を `match-sites` で拾い、
 印の無い腕・理由が空の印・catch-all でなくなった腕に残る古い印のどれでも `ファイル:行` を出して止める。test は見ない。
 許している所の一覧は `bin/fge enum-catch-all --list`（ファイル:行・def・理由）。理由は WhyNot と二重に書かず、印の 1 行に書く。
 
-- **新しい種類を `Render.Item` に足す時**: コンパイラが「腕が足りない」と知らせる全腕の match へ腕を足す。`case _` で通さない。
-- **`case _` を書きたくなった時**: まず腕を全部書く。「問うのは Clipped か」のように理由が型で言える時だけ、直前の行に `// catch-all-ok: 理由` を書く。
+- **新しい種類を `enums` の型に足す時**: コンパイラが「腕が足りない」と知らせる全腕の match へ腕を足す。`case _` で通さない。
+- **`case _` を書きたくなった時**: まず腕を全部書く。「問うのは Clipped か」（Render.Item の例）のように理由が型で言える時だけ、直前の行に `// catch-all-ok: 理由` を書く。
 - **catch-all を直して消した時**: その腕の印も消す（残すと「古い印」で止まる）。
-- **別の enum（ScreenPassKind・ScenePassSpec・LightModel3d.LightKind）へ広げる時**: `bin/lint-rules/enum-catch-all.json` の `enums` に 1 行足し、今ある catch-all に印を付ける。
+- **別の enum（LightModel3d.LightKind など）へ広げる時**: `bin/lint-rules/enum-catch-all.json` の `enums` に 1 行足し、今ある catch-all に印を付ける。
 
 ## 絵の lint
 

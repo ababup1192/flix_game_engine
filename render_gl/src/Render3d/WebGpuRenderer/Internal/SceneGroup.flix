@@ -83,6 +83,6 @@ pub mod Render3d.WebGpuRenderer.Internal.SceneGroup {
         let ground = background |> Option.map(c -> (c#r, c#g, c#b, 1.0)) |> Option.getWithDefault((0.0, 0.0, 0.0, 0.0));
         match spec {
             case ScenePassSpec.DepthOut(_) => (1.0, 1.0, 1.0, 1.0)
-            case _                         => ground
+            case ScenePassSpec.Color       => ground
         }
 }
