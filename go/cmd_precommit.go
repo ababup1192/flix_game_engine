@@ -85,6 +85,9 @@ func cmdPrecommit(out, errOut *strings.Builder, rest []string, _ bool) int {
 		"max-lines":     lintOf(maxlines.Run, abs),
 		"verb-names":    lintOf(verbnames.Run, abs),
 		"state-shape":   lintOf(stateshape.Run, abs),
+		"enum-catch-all": func(o, e *strings.Builder, _ []string) int {
+			return cmdEnumCatchAll(o, e, []string{"--root", abs}, false)
+		},
 		// 索引を読む検査（L1・L3・L4・L6）は飛ばさない。この検査が走るのは役の表が覆う .flix か layers.json をステージした時だけ
 		// （precommit.json の when）で、その時に索引が古ければ作り直してから流す。作り直せなければ止める。
 		"layers": func(o, e *strings.Builder, _ []string) int {

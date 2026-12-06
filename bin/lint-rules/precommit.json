@@ -141,6 +141,23 @@
       }
     },
     {
+      "id": "enum-catch-all",
+      "sub": "enum-catch-all",
+      "flags": [],
+      "pass": "none",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ],
+        "prefixes": [
+          "engine/src/",
+          "render_gl/src/",
+          "engine_world/src/",
+          "engine_tools/src/"
+        ]
+      }
+    },
+    {
       "id": "z-table",
       "sub": "z-table",
       "flags": [],
