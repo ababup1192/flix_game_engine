@@ -2,7 +2,7 @@
 // 並列の handler（LwjglLoad・HeadlessLoad）の決まりは、それぞれの層のテストが LoadProgress.Conformance で確かめる。
 mod TestLoadProgress {
     import java.lang.{RuntimeException, System, Thread}
-    import java.util.concurrent.atomic.AtomicBoolean
+    import java.util.concurrent.atomic.{AtomicBoolean, AtomicLong}
     import java.util.concurrent.{Callable, Executors}
 
     /// f を流し、届いた知らせを (phase, done, total) の並びで結果と一緒に返す。
@@ -20,16 +20,19 @@ mod TestLoadProgress {
         }
 
     /// 順に回す handler（runTasksInOrder）を LoadProgress.Conformance へ渡す道具。
-    def harness(): LoadProgress.Conformance.Harness = {
-        handle = collecting,
-        sleepMs = ms -> Thread.sleep(ms),
-        fail = message -> throw new RuntimeException(message),
-        nowMs = () -> System.currentTimeMillis(),
-        newFlag = () -> {
-            let flag = new AtomicBoolean(false);
-            { raise = () -> flag.set(true), isRaised = () -> flag.get() }
+    // WhyNot: 順に回す handler は眠りの長さを見ない（1 本ずつ呼ぶだけ）ので、眠らず仮想の時計を進める。
+    def harness(): LoadProgress.Conformance.Harness \ IO =
+        let virtualMs = new AtomicLong(0i64);
+        {
+            handle = collecting,
+            sleepMs = ms -> discard virtualMs.addAndGet(ms),
+            fail = message -> throw new RuntimeException(message),
+            nowMs = () -> virtualMs.get(),
+            newFlag = () -> {
+                let flag = new AtomicBoolean(false);
+                { raise = () -> flag.set(true), isRaised = () -> flag.get() }
+            }
         }
-    }
 
     def threeChars(): List[String] = "a" :: "b" :: "c" :: Nil
 
