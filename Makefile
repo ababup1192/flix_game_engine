@@ -1549,25 +1549,14 @@ sync-root-src-missing: ### | ルート src/ の足りない symlink だけを張
 # src/<層>/ (層のソース)・test/ (層のテストと読み込む資料) をファイル単位の symlink で並べる。
 # 層どうしは互いのソースを持たないので、render_gl が engine_world を呼ぶような層の破れは
 # ここでのコンパイルが止める。symlink なので、ソースを直したら張り直さずにそのまま組める
-# (.flix を足した・消した・改名したときだけ張り直す。make test は毎回張り直す)。
+# (.flix を足した・消した・改名したときだけ張り直す。make test は毎回流すが、差だけ直すので変わっていなければ書かない)。
 # engine/testkit/ の .flix は、別の package の test が使うテストの道具の置き場（package にしない・本番の src に入れない）。
 # 各作業場の test/ へ張る。engine 自身の test は engine/test を直に組むので、ここへ移す物は engine 側にも張る道を足してから移す（plans/layer-split.md 5.1）。
 # .layers/templates は engine_tools のテストが ../templates/ のフォントを読むための道。
 # .layers/docs は engine_world のテストが ../docs/water.schema.json（生成物）を spec と照らすための道。
 .PHONY: sync-layers
-sync-layers: gl-jar ## | render_gl / engine_world / engine_tools の検査用の作業場（.layers/）を張り直す
-	@for pkg in $(LAYER_PKGS); do \
-		dir="$(LAYER_ROOT)/$$pkg"; \
-		rm -rf "$$dir/src" "$$dir/test"; \
-		mkdir -p "$$dir"; \
-		ln -sfn "$(CURDIR)/$$pkg/flix.toml" "$$dir/flix.toml"; \
-		for part in "$(ENGINE_DIR)/src:src/$(ENGINE_DIR)" "$$pkg/src:src/$$pkg" "$$pkg/test:test"; do \
-			from="$${part%%:*}"; to="$${part#*:}"; \
-			[ -d "$$from" ] || continue; \
-			bin/link-tree.sh "$(CURDIR)/$$from" "$$dir/$$to" || exit 1; \
-		done; \
-		[ ! -d "$(ENGINE_DIR)/testkit" ] || bin/link-tree.sh --name '*.flix' "$(CURDIR)/$(ENGINE_DIR)/testkit" "$$dir/test" || exit 1; \
-	done; \
+sync-layers: gl-jar ## | render_gl / engine_world / engine_tools の検査用の作業場（.layers/）を、元との差だけ直す
+	@bin/sync-layer.sh "$(CURDIR)" "$(LAYER_ROOT)" "$(ENGINE_DIR)" $(LAYER_PKGS) || exit 1; \
 	ln -sfn ../templates "$(LAYER_ROOT)/templates"; \
 	ln -sfn ../docs "$(LAYER_ROOT)/docs"; \
 	find $(LAYER_ROOT) -type l | awk 'END { print "[sync-layers] " NR " symlink(s)" }'
