@@ -83,7 +83,7 @@ World に Doc・アトラス・シェーダーの Spec・音の Mixer を平ら�
   Res は World を使わない（使う向きは World → Res だけ）
 - **画面は enum にし、その画面だけの値は payload に持つ。** 1 画面のゲームでも `Screen { Play(Session) }` から
   始める。表紙やゲームオーバーを足す時は case を足すだけで、直す所は match の網羅が全部知らせる
-- **enum の match に `case _` を書かない**（種類を足した時に型が知らせなくなる）。`Render.Item` は `bin/fge enum-catch-all` が表で止める（手順は [docs/engine-verify.md](engine-verify.md) の「enum の match の「その他」の腕」）
+- **enum の match に `case _` を書かない**（種類を足した時に型が知らせなくなる）。`Render.Item` は `bin/fge enum-catch-all` が止める（理由が型で言える腕だけ `// catch-all-ok: 理由`・手順は [docs/engine-verify.md](engine-verify.md) の「enum の match の「その他」の腕」）
 - **payload の record は、非 pub の 1 case の enum と `pub type alias` で包む**（外から作らせない）。
   同じ名前にすると E5848 になるので `enum SessionOf(SessionRec)` + `pub type alias Session = SessionOf`。
   中は record のまま回し、読む口（`sessionRecOf`）と書く口（`mapSession`）を 1 つずつ置く

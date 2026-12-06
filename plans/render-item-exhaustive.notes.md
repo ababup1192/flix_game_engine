@@ -63,3 +63,10 @@
 - gates.json の go の表に go/cmd_enumcatchall が無く precommit が落ちたので足した（段 0 の取りこぼし）。docs/api-digest も main 側のずれで再生成。
 - 試し: 子へ `case _` 追加→止まる・表から 1 行消す→止まる・precommit（layers→enum-catch-all の順）で止まる。すべて元へ戻した。
 - 別の enum を足す手順は docs/engine-verify.md「enum の match の「その他」の腕」。
+
+## 印へ替える（12-07・枝 worktree-agent-a64814fa1d2edc721）
+- 許す所の表（JSON の `allowed`）をやめ、catch-all の腕の行か直前の行の `// catch-all-ok: 理由` にした。13 か所の WhyNot の文をそのまま印へ替えた（二重に書かない）。
+- lint（go/cmd_enumcatchall.go）: match-sites の site（match の範囲）から、最初の腕と同じ字下げの `case _`・`case 変数` の腕を拾う（入れ子の match の `case _` は見ない）。印なし・理由が空・古い印（どの catch-all にも使われなかった印）で止まる。`--list` で許している所の一覧。
+- 落とし穴: engine_world は src/engine_world・engine_world/src・engine_full/src/engine_world の 3 つの名前で同じ実体が見える（symlink）。match-sites のパスも走査のパスも EvalSymlinks でそろえる（そろえないと同じ印が 3 回「古い」と出た）。実体は engine_world/src。
+- 試し: 印を 1 つ消す→止まる・Modifiers に印なし `case _`→止まる・全腕の match に印→古い印で止まる（どれも戻した）。
+- 土台: 枝が古かったので最初に main へ fast-forward した。go の precommit の並び順の test（TestChecksRunInRulesOrder）と testselect の test は main からすでに赤（この変更と無関係）。

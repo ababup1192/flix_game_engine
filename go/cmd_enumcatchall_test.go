@@ -1,35 +1,49 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
 
-func TestJudgeEnumCatchAll(t *testing.T) {
-	allowed := []enumCatchAllAllowed{
-		{Def: "Render.leafOf", Enum: "Render.Item", Reason: "r", Count: 1},
-		{Def: "Render.pair", Enum: "Render.Item", Reason: "r", Count: 2},
+func catchAllRead(files map[string]string) func(string) ([]string, error) {
+	return func(f string) ([]string, error) {
+		s, ok := files[f]
+		if !ok {
+			return nil, fmt.Errorf("no file %s", f)
+		}
+		return strings.Split(s, "\n"), nil
 	}
-	site := func(owner, file string, line int) catchAllSite {
-		return catchAllSite{File: file, Line: line, Owner: owner}
-	}
+}
+
+// 1 行目が match の頭（site.Line=1）、最後の行が閉じ括弧（EndLine=行数）。
+func catchAllSiteOf(file, src string) catchAllSite {
+	return catchAllSite{File: file, Line: 1, EndLine: len(strings.Split(src, "\n")), Owner: "A.f"}
+}
+
+func TestJudgeCatchAllMarks(t *testing.T) {
 	cases := []struct {
-		name  string
-		sites []catchAllSite
-		want  string // 空なら問題なし。あれば最初の 1 件に含まれる語
+		name   string
+		src    string
+		want   string // 空なら問題なし。あれば最初の 1 件に含まれる語
+		marked int
 	}{
-		{"表どおり", []catchAllSite{site("Render.leafOf", "src/a.flix", 1), site("Render.pair", "src/a.flix", 5), site("Render.pair", "src/a.flix", 9)}, ""},
-		{"test は数えない", []catchAllSite{site("Render.leafOf", "src/a.flix", 1), site("Render.pair", "src/a.flix", 5), site("Render.pair", "src/a.flix", 9), site("T.t", "test/T.flix", 3)}, ""},
-		{"表に無い def", []catchAllSite{site("Render.leafOf", "src/a.flix", 1), site("Render.pair", "src/a.flix", 5), site("Render.pair", "src/a.flix", 9), site("Render.fresh", "src/b.flix", 7)}, "Render.fresh の catch-all が表に無い（src/b.flix:7）。腕を全部書く"},
-		{"count を超えた", []catchAllSite{site("Render.leafOf", "src/a.flix", 1), site("Render.leafOf", "src/a.flix", 2), site("Render.pair", "src/a.flix", 5), site("Render.pair", "src/a.flix", 9)}, "Render.leafOf の catch-all が 2（表は 1"},
-		{"count が減った", []catchAllSite{site("Render.leafOf", "src/a.flix", 1), site("Render.pair", "src/a.flix", 5)}, "Render.pair の catch-all が 1 へ減った。表の count を 1 へ下げる"},
-		{"表の行の catch-all が消えた", []catchAllSite{site("Render.pair", "src/a.flix", 5), site("Render.pair", "src/a.flix", 9)}, "Render.leafOf の catch-all が無くなった。表（allowed）から消す"},
+		{"直前の行の印", "match x {\n    case A => 1\n    // catch-all-ok: 問うのは A だけ\n    case _ => 2\n}", "", 1},
+		{"行末の印", "match x {\n    case A => 1\n    case other => other // catch-all-ok: 剥がすだけ\n}", "", 1},
+		{"印が無い", "match x {\n    case A => 1\n    case _ => 2\n}", "src/a.flix:3: A.f の catch-all に印が無い。腕を全部書く", 0},
+		{"理由が空", "match x {\n    case A => 1\n    // catch-all-ok:\n    case _ => 2\n}", "印に理由が無い", 0},
+		{"WhyNot では通らない", "match x {\n    case A => 1\n    // WhyNot: 並べない\n    case _ => 2\n}", "印が無い", 0},
+		{"2 行前の印は届かない", "match x {\n    case A => 1\n    // catch-all-ok: 離れた印\n    // 説明\n    case _ => 2\n}", "印が無い", 0},
+		{"ガードつきの変数の腕", "match x {\n    case A => 1\n    // catch-all-ok: 速い道\n    case y if y > 0 => 2\n}", "", 1},
+		{"入れ子の case _ は見ない", "match x {\n    case A => match y {\n        case _ => 1\n    }\n    // catch-all-ok: 外側だけ\n    case _ => 2\n}", "", 1},
+		{"型の腕は catch-all でない", "match x {\n    case A => 1\n    case B(z) => 2\n}", "腕の行を読めない", 0},
 	}
 	for _, c := range cases {
-		got := judgeEnumCatchAll("Render.Item", allowed, c.sites)
+		files := map[string]string{"src/a.flix": c.src}
+		marks, _, got := judgeCatchAllMarks([]catchAllSite{catchAllSiteOf("src/a.flix", c.src)}, catchAllRead(files))
 		if c.want == "" {
-			if len(got) != 0 {
-				t.Errorf("%s: 止まらないはずが %v", c.name, got)
+			if len(got) != 0 || len(marks) != c.marked {
+				t.Errorf("%s: 止まらないはずが %v（印 %d）", c.name, got, len(marks))
 			}
 			continue
 		}
@@ -39,29 +53,41 @@ func TestJudgeEnumCatchAll(t *testing.T) {
 	}
 }
 
-func TestParseEnumCatchAll(t *testing.T) {
-	head := `{"enums":[{"enum":"Render.Item"}],"allowed":[`
+func TestJudgeCatchAllMarksSkipsTest(t *testing.T) {
+	src := "match x {\n    case A => 1\n    case _ => 2\n}"
+	s := catchAllSiteOf("engine_world/test/T.flix", src)
+	_, _, got := judgeCatchAllMarks([]catchAllSite{s}, catchAllRead(map[string]string{}))
+	if len(got) != 0 {
+		t.Errorf("test は見ないはずが %v", got)
+	}
+}
+
+func TestStaleCatchAllMarks(t *testing.T) {
+	found := map[string][]int{"src/a.flix": {3, 8}}
+	got := staleCatchAllMarks(found, map[string]bool{"src/a.flix:3": true})
+	if len(got) != 1 || !strings.Contains(got[0], "src/a.flix:8: 印が古い") {
+		t.Errorf("使われない印 1 件だけを期待、実際は %v", got)
+	}
+	if got := staleCatchAllMarks(found, map[string]bool{"src/a.flix:3": true, "src/a.flix:8": true}); len(got) != 0 {
+		t.Errorf("全部使われているのに %v", got)
+	}
+}
+
+func TestMarkReason(t *testing.T) {
 	cases := []struct {
-		name, body, wantErr string
-		count               int
+		line, reason string
+		found        bool
 	}{
-		{"省略の count は 1", `{"def":"A.f","enum":"Render.Item","reason":"x"}`, "", 1},
-		{"count 2", `{"def":"A.f","enum":"Render.Item","reason":"x","count":2}`, "", 2},
-		{"理由が空", `{"def":"A.f","enum":"Render.Item","reason":" "}`, "reason が無い", 0},
-		{"enum が設定に無い", `{"def":"A.f","enum":"Other","reason":"x"}`, "enums に無い", 0},
-		{"def の重複", `{"def":"A.f","enum":"Render.Item","reason":"x"},{"def":"A.f","enum":"Render.Item","reason":"y"}`, "2 つある", 0},
-		{"count が負", `{"def":"A.f","enum":"Render.Item","reason":"x","count":-1}`, "count が負", 0},
+		{"    // catch-all-ok: 理由", "理由", true},
+		{"    case _ => x // catch-all-ok: 理由 2", "理由 2", true},
+		{"    // catch-all-ok:", "", true},
+		{"    // WhyNot: x", "", false},
+		{"    case _ => x", "", false},
 	}
 	for _, c := range cases {
-		cfg, err := parseEnumCatchAll([]byte(head + c.body + `]}`))
-		if c.wantErr == "" {
-			if err != nil || cfg.Allowed[0].Count != c.count {
-				t.Errorf("%s: err=%v count=%d", c.name, err, cfg.Allowed[0].Count)
-			}
-			continue
-		}
-		if err == nil || !strings.Contains(err.Error(), c.wantErr) {
-			t.Errorf("%s: %q を含む失敗を期待、実際は %v", c.name, c.wantErr, err)
+		r, f := markReason(c.line)
+		if r != c.reason || f != c.found {
+			t.Errorf("%q: got (%q,%v)", c.line, r, f)
 		}
 	}
 }

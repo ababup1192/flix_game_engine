@@ -1,75 +1,8 @@
 {
-  "note": "enum の match が「その他」の腕（case _ ・変数の腕）で受ける物の表。bin/fge enum-catch-all が src の catch-all を allowed と def 単位で突き合わせる（test は数えない）。表に無い def に出たら止まり、表の行より減っても止まる（表を縮める）。1 つの def に複数あれば count（省略は 1）。上限の数は別に持たず表の合計が上限。表に足して通す道にしない（計画は plans/render-item-exhaustive.md）。新しい enum は enums へ 1 行足し、allowed に今ある catch-all を理由つきで書く。S＝Clipped 判定だけ・F＝速い道。",
+  "note": "enum の match が「その他」の腕（case _ ・変数の腕）で受ける所は、腕の行か直前の行に `// catch-all-ok: 理由` が無いと bin/fge enum-catch-all が止める（test は見ない）。印のある腕が catch-all でなくなったら古い印として止める。許している所の一覧は `bin/fge enum-catch-all --list`。新しい enum は enums へ 1 行足し、今ある catch-all に印を付ける。",
   "enums": [
     {
       "enum": "Render.Item"
-    }
-  ],
-  "allowed": [
-    {
-      "def": "Render.leafOf",
-      "enum": "Render.Item",
-      "reason": "S: 問うのは「Clipped か」だけ。新しい種類もそのまま芯になる"
-    },
-    {
-      "def": "Render.onLeaf",
-      "enum": "Render.Item",
-      "reason": "S: Clipped を剥がして葉を f へ渡すだけ。種類の見分けは f の全腕が持つ"
-    },
-    {
-      "def": "Render.overClipRects",
-      "enum": "Render.Item",
-      "reason": "S: 触るのは Clipped の矩形だけ。葉は種類によらずそのまま"
-    },
-    {
-      "def": "Render.unwrapClip",
-      "enum": "Render.Item",
-      "reason": "S: Clipped を剥がす以外に種類で変わる事が無い（毎コマの道・箱の割り当てを避ける WhyNot あり）"
-    },
-    {
-      "def": "Render.Internal.PassReads.onLeafIO",
-      "enum": "Render.Item",
-      "reason": "S: onLeaf の効果つき版。種類の見分けは f の全腕が持つ"
-    },
-    {
-      "def": "Render.Internal.Inspect.glyphFingerprint",
-      "enum": "Render.Item",
-      "reason": "S: 外側は Clipped を剥がすだけ。種類は内側の全腕が見る"
-    },
-    {
-      "def": "Render.Internal.SpecFacts.drawShadersBy",
-      "enum": "Render.Item",
-      "reason": "S: 外側は Clipped を剥がすだけ。種類は asShader（全腕）が見る"
-    },
-    {
-      "def": "Render.Internal.Inspect.drawScenes3d",
-      "enum": "Render.Item",
-      "reason": "S: 外側が見るのは clip なしの Scene3d と Clipped だけ。剥がした後は asScene3d（全腕）が見る"
-    },
-    {
-      "def": "SortingLayer.clipOf",
-      "enum": "Render.Item",
-      "reason": "S: 問うのは「Clipped か」だけ。枠は種類によらない"
-    },
-    {
-      "def": "Render.Internal.Extract.pushPlainAtlas",
-      "enum": "Render.Item",
-      "reason": "F: 速い道。数の多い種類だけ先に済ませ、残りは網羅の pushPlain・toDrawables へ落とす"
-    },
-    {
-      "def": "Render.Internal.Extract.pushPlain",
-      "enum": "Render.Item",
-      "reason": "F: 速い道。Sprite と Box だけ先に済ませ、残りは false を返して網羅の pushPlaced へ落とす"
-    },
-    {
-      "def": "Render.Internal.Extract.pushPlaced",
-      "enum": "Render.Item",
-      "reason": "F: 8000 バイト（JIT）の上限で腕を増やせない。残りは網羅の toDs が受ける"
-    },
-    {
-      "def": "Render.Internal.Extract.toDrawablesAtlas",
-      "enum": "Render.Item",
-      "reason": "F: 速い道。特別に扱う 3 種類以外は網羅の toDrawables へ落とす"
     }
   ]
 }
