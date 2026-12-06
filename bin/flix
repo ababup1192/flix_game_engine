@@ -155,6 +155,11 @@ case "${1:-}" in
     check|build|build-pkg|build-jar|build-fatjar)
         [ "${FGE_FULL_JIT:-}" = 1 ] || FLAGS="-XX:TieredStopAtLevel=1 $FLAGS" ;;
 esac
+# test も FGE_TEST_C1=1 の時だけ C1 で止める（Makefile の PKG_TEST が engine_tools・engine_world に付ける）。
+# WhyNot: test の既定は C1 にしない — render_gl は C2 頼みの重いテストがあり、C1 では 36→53 秒に遅くなり 1 件落ちた。
+case "${1:-}" in
+    test) [ "${FGE_TEST_C1:-}" != 1 ] || FLAGS="-XX:TieredStopAtLevel=1 $FLAGS" ;;
+esac
 # WhyNot: 標準出力の文字コードを JVM の既定に任せない — ロケールの無い所（コンテナ・CI・素の sh）では ASCII で書き、
 # ログの日本語が ?????? になる。
 ENC_FLAGS="-Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8"

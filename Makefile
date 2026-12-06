@@ -158,7 +158,9 @@ BENCH_TEST_DIRS := bench/hd2d_town bench/swarm2d_example
 # engine の上の 3 層は .layers/ の作業場で回す (張り方は sync-layers)。
 TEST_DIRS := $(ENGINE_DIR) $(LAYER_DIRS)
 # 1 つのパッケージ ($$dir) のテストを流す形 (test・test-<名前> が共有する)。
-PKG_TEST = (cd "$$dir" && "$(CURDIR)/bin/with-sample-tests" . "$(FLIX_TEST)" test)
+# engine_tools・engine_world だけテストの JVM を C1 で止める（bin/flix の FGE_TEST_C1。測りは plans/layer-test-c1.notes.md）。
+# WhyNot: render_gl・engine には付けない — C2 頼みの重いテストが遅くなり、render_gl は 1 件落ちた。
+PKG_TEST = (cd "$$dir" && case "$$dir" in */engine_tools|*/engine_world) export FGE_TEST_C1=1;; esac; "$(CURDIR)/bin/with-sample-tests" . "$(FLIX_TEST)" test)
 # WhyNot: JOBS と ALL をシェルの環境から受けない — 環境に JOBS がある機械で make test が黙って並列になる。コマンド行から来た時だけ効かせる。
 # 既定は 8（12 コア・64 GB の機械で JOBS=6・8・12 を測り、8 で最遅のパッケージ 1 本の時間に届き、12 は JVM が 10 本同時になってメモリだけ 1.5 倍になった）。逐次は JOBS=1。
 TEST_JOBS := $(if $(filter command line,$(origin JOBS)),$(JOBS),8)
