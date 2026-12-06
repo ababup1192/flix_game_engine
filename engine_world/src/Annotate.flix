@@ -16,6 +16,22 @@ pub mod Annotate {
         design = Vec2.Vec2   // デザイン解像度（拡大の焦点 = この中央）
     }
 
+    /// 3D の自由カメラ（回り込み）の状態。pivot = 回る中心・yaw / pitch = 見る向き・dist = pivot までの距離・
+    /// base = 入った時の主役のカメラ（fovY・near・far・lensShift・roll はここから写す）。
+    pub type alias OrbitState = {
+        pivot = Vec3.Vec3,
+        yaw = Float64,
+        pitch = Float64,
+        dist = Float64,
+        base = Camera3d.Camera3d
+    }
+
+    /// 自由カメラ。Flat = 2D（中心と倍率）・Orbit = 3D の主役の回り込み。
+    pub enum FreeCamera {
+        case Flat({ center = Vec2.Vec2, zoom = Float64 })
+        case Orbit(OrbitState)
+    }
+
     /// アノテーションモードの全状態。App のループが毎フレーム持ち回す。
     pub type alias State = {
         paused = Bool,                     // 時間停止中か
