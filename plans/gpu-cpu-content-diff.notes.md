@@ -43,4 +43,4 @@ refactor: search/show を --cached で 約 20 回。.flix への grep: 約 10 �
 - reference/SHA256SUMS.txt を 5 枚とも更新（帯は全場面に出るため。main 以外は前後の画素差を測っていない）。
 - retro3d の reference は title.png と ITEMS.tsv だけ（SHA 一覧なし）のため更新なし。retro3d の描き出しは未撮影。
 - 雲の差（件 2）は未対応（受け入れるか engine の hash 変更かの相談待ち）。
-- retro3d: render-all 16 枚の SHA は reference と同じ（いつも crt の道で描くので、HUD の持ち上げは crt を切った時だけ効く）。
+- retro3d は今は触らない（人の指示）。直しは外した。同じ形（crt を切った時に HUD が 3D の面に隠れる）が残っている。
