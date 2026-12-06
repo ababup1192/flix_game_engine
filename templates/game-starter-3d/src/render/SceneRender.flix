@@ -93,13 +93,14 @@ mod SceneRender {
             }))
 
     /// 1 枚の中身: View.frame に後がけ（res#post）を掛け、View.hud を重ねる（実機の App.withPostStackParams と HUD と同じ）。
+    /// HUD は App.composeScene で z を持ち上げる（実機と同じ）。持ち上げないと z=0 の帯が同順位の 3D の面に隠れる。
     /// WhyNot: 毎回 Stack を組まない — 実機と同じ res#post から組めば、後がけを替えた時に描き出しの PNG と実機の絵が食い違わない。
     def sceneOf(ctx: App.ViewCtx, res: Res.Res, w: World.World): HeadlessRender.Scene =
         let built = PostStack.buildReusing(None, ctx#display#sizeClass, { size = design(), clear = Color.rgb(0.0, 0.0, 0.0), world = View.frame(ctx, res, w) },
                                            res#post, PostStack.noParams());
         let specs = Render.passSpecsOf(_ -> None, built#plan)#specs
             |> List.map(s -> { name = s#name, clear = s#clear, drawables = s#drawables, polygons = s#polygons, surfaces = s#surfaces, scenes = s#scenes, target = s#target });
-        let soft = Render.softSceneOf(_ -> None, built#present :: View.hud(ctx, res, w));
+        let soft = Render.softSceneOf(_ -> None, App.composeScene(None, 1.0, design(), { world = built#present :: Nil, hud = View.hud(ctx, res, w) }));
         { passes = specs, drawables = soft#drawables, polygons = soft#polygons, surfaces = soft#surfaces,
           scenes = soft#scenes, multiMeshCounts = soft#multiMeshCounts, fonts = Map.empty(), fontAntialias = Map.empty() }
 }
