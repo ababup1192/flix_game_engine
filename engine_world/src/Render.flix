@@ -751,71 +751,19 @@ pub mod Render {
     /// 文は Java の 32bit hash 経由でなく codepoint を直接多項式へ fold する — 32bit hash を
     /// 素材にすると、文どうしがその 32bit で衝突した時点で 64bit 指紋も丸ごと潰れるため。
     pub def glyphFingerprint(items: List[PlacedItem]): Int64 =
-        items |> List.foldLeft((acc, placed) -> {
-            let leaf = match placed#item {
-                case Item.Clipped(_) => fst(unwrapClip(placed#item, None))
-                case other           => other
-            };
-            match leaf {
-                case Item.Text(t) =>
-                    let withTexture = acc * 1099511628211i64 + Int32.toInt64(Hash.hash(t#fontAtlas#textureName));
-                    t#text |> String.toList |> List.foldLeft((inner, ch) -> {
-                        let cp = TextLayout.charToCodePoint(ch);
-                        inner * 1099511628211i64 + Int32.toInt64(cp)
-                    }, withTexture)
-                case Item.MultiMesh2d(_) => acc
-                case _ => acc
-            }
-        }, -3750763034362895579i64)
+        Render.Internal.Inspect.glyphFingerprint(items)
 
     /// 描く物が名前で引く絵とフォント（sprite と絵つきの多角形の texture・Shader 面の tex 場・字のフォントのアトラスの texture 名）。
     /// Clipped は中身を見る。3D の場面の中は数えない（BackgroundLoad が受け持つ）。
-    pub def assetNames(items: List[PlacedItem]): Set[String] = unsafe IO {
-        let texNamesOf = specTable();
-        items |> List.foldLeft((acc, placed) -> match unwrapClip(placed#item, None) {
-            case (Item.Sprite(s), _) => Set.insert(s#texture, acc)
-            case (Item.Poly(p), _)   => p#texture |> Option.map(t -> Set.insert(t#name, acc)) |> Option.getWithDefault(acc)
-            case (Item.Text(t), _)   => Set.insert(t#fontAtlas#textureName, acc)
-            case (Item.Shader(s), _) => List.foldLeft((names, n) -> Set.insert(n, names), acc, cachedBySpec(texNamesOf, ShaderDoc.texNames, s#spec))
-            case (Item.MultiMesh2d(g), _) => Set.insert(Render.Internal.MultiMeshItem.textureOf(g), acc)
-            case _                   => acc
-        }, Set.empty())
-    }
+    pub def assetNames(items: List[PlacedItem]): Set[String] =
+        Render.Internal.Inspect.assetNames(items)
 
     /// 描く物のうち、フォントのアトラスにまだ無い字を「テクスチャ名 → 字」で集める。
     /// 起動時に用意するのは「ソースとアセットに書いてある字」なので、実行中に計算で作った字や
     /// プレイヤーが入れた名前はここに出てくる。渡した先（描画部）が作って足す。
     /// たいていは空なので、毎フレーム呼んでよい。
     pub def missingGlyphs(items: List[PlacedItem]): Map[String, Set[Int32]] =
-        items |> List.foldLeft((acc, placed) -> {
-            let (leaf, _clip) = unwrapClip(placed#item, None);
-            match leaf {
-                case Item.Text(t) if not hasMissingGlyph(t#fontAtlas, t#text, 0, String.length(t#text)) => acc
-                case Item.Text(t) =>
-                    let atlas = t#fontAtlas;
-                    let missing = t#text |> String.toList |> List.filterMap(ch -> {
-                        let cp = TextLayout.charToCodePoint(ch);
-                        // 改行は字ではない（レイアウトの区切り）。
-                        if (cp == 10 or Map.memberOf(cp, atlas#glyphs)) None else Some(cp)
-                    });
-                    if (List.isEmpty(missing)) acc
-                    else {
-                        let had = Map.get(atlas#textureName, acc) |> Option.getWithDefault(Set.empty());
-                        Map.insert(atlas#textureName, Set.union(had, List.toSet(missing)), acc)
-                    }
-                case Item.MultiMesh2d(_) => acc
-                case _ => acc
-            }
-        }, Map.empty())
-
-    // 先に字の列を作らずに見る — 欠けた字はたいてい無く、毎コマすべての字の列を作って捨てることになるため。
-    def hasMissingGlyph(atlas: FontAtlas, text: String, i: Int32, n: Int32): Bool =
-        if (i >= n) false
-        else {
-            let cp = TextLayout.charToCodePoint(String.charAt(i, text));
-            if (cp != 10 and not Map.memberOf(cp, atlas#glyphs)) true
-            else hasMissingGlyph(atlas, text, i + 1, n)
-        }
+        Render.Internal.Inspect.missingGlyphs(items)
 
     /// Shader 面だけを取り出して Platform.Draw2d.drawSurface が受ける描画依頼へ変換する（GL 経路専用）。
     /// programOf は Spec → コンパイル済みプログラムのハンドル（バックエンドが用意）。
@@ -838,29 +786,7 @@ pub mod Render {
     /// これを SoftRaster の surfaces に渡すと、draw の代表色ベタ塗りの代わりに
     /// ShaderEval の画素評価で描ける（draw 側からは withoutShaders で外して二重にしない）。
     pub def shaderSurfaces(items: List[PlacedItem]): List[ShaderSurface] =
-        items |> List.filterMap(placed -> {
-            let (leaf, _clip) = unwrapClip(placed#item, None);
-            match leaf {
-                case Item.Shader(s) =>
-                    Some({ rect = { position = placed#at, size = s#rect#size },
-                           spec = ShaderDoc.Internal.bindRectSize(s#rect#size, ShaderDoc.bindParams(s#params, foldAlpha(s#alpha, s#spec))), time = s#t,
-                           mask = s#mask |> List.map(poly ->
-                               poly |> List.map(v -> Vec2.add(placed#at, v))),
-                           zIndex = s#zIndex, blend = s#blend })
-                case Item.MultiMesh2d(_) => None
-                case _ => None
-            }
-        })
-
-    /// GL の無い道へ渡す Spec: 面の濃さを場の alpha への掛け算に畳む（1.0 ならそのまま）。
-    /// CPU はシェーダーを作らないので、Spec が毎コマ違っても重くならない。GL は uAlpha で同じ式（clamp(場の alpha × 濃さ)）になる。
-    def foldAlpha(k: Float64, spec: ShaderDoc.Spec): ShaderDoc.Spec =
-        if (k == 1.0) spec
-        else match spec#out {
-            case ShaderDoc.Out.Fill(fill) =>
-                { out = ShaderDoc.Out.Fill({ alpha = ShaderDoc.Field.Bin({ op = ShaderDoc.BinOp.Mul,
-                        a = fill#alpha, b = ShaderDoc.Field.Const(k) }) | fill }) | spec }
-        }
+        Render.Internal.Inspect.shaderSurfaces(items)
 
     /// 面（Item.Shader）か 3D の場面（Item.Scene3d）の後ろに同じ zIndex の他の描き物を並べた z と、
     /// 面と場面が同じ z に並んだ z（小さい順）。描き手は同じ z の中を種類の順
@@ -869,63 +795,23 @@ pub mod Render {
     /// App は面か場面のある画面でこれを見て、z ごとに 1 度だけ知らせる。描き出しのテストからも呼べる（純粋）。
     // WhyNot: 面どうし・場面どうしの同じ z は数えない — 同じ種類の中は並びの順で描かれ、並びが効く。
     pub def surfaceZShared(items: List[PlacedItem]): List[Int32] =
-        let (_, _, shared) = items |> List.foldLeft((acc, placed) -> {
-            let (surfaceZs, sceneZs, found) = acc;
-            let (leaf, _clip) = unwrapClip(placed#item, None);
-            let z = zOf(leaf);
-            match leaf {
-                case Item.Shader(_)  =>
-                    (Set.insert(z, surfaceZs), sceneZs, if (Set.memberOf(z, sceneZs)) Set.insert(z, found) else found)
-                case Item.Scene3d(_) =>
-                    (surfaceZs, Set.insert(z, sceneZs), if (Set.memberOf(z, surfaceZs)) Set.insert(z, found) else found)
-                case Item.MultiMesh2d(_) =>
-                    if (Set.memberOf(z, surfaceZs) or Set.memberOf(z, sceneZs)) (surfaceZs, sceneZs, Set.insert(z, found)) else acc
-                case _               =>
-                    if (Set.memberOf(z, surfaceZs) or Set.memberOf(z, sceneZs)) (surfaceZs, sceneZs, Set.insert(z, found)) else acc
-            }
-        }, ((Set.empty(): Set[Int32]), (Set.empty(): Set[Int32]), (Set.empty(): Set[Int32])));
-        Set.toList(shared)
+        Render.Internal.Inspect.surfaceZShared(items)
 
     /// Shader 面を除いた PlacedItem 列（GL 経路で draw に渡す前に外す — 本物のシェーダーは
     /// drawShaders + Platform.Draw2d.drawSurface が別チャンネルで描くので、draw の代表色ベタ塗りと二重にしない）。
     pub def withoutShaders(items: List[PlacedItem]): List[PlacedItem] =
-        items |> List.filter(placed -> {
-            let (leaf, _clip) = unwrapClip(placed#item, None);
-            match leaf {
-                case Item.Shader(_) => false
-                case Item.MultiMesh2d(_) => true
-                case _              => true
-            }
-        })
+        Render.Internal.Inspect.withoutShaders(items)
 
     /// 3D の場面だけを取り出して Platform.Draw3d.drawScene3d が受ける命令へ（GL 経路専用。Clipped も剥がして拾う）。
     /// 位置は placed#at（カメラの平行移動とズームを済ませた点）、大きさは scaled 済みの cmd#size。
     /// Clipped の矩形（入れ子は交差）は命令の clip に写す — GL はその矩形と場面の矩形の重なりの外を描かない。
     pub def drawScenes3d(items: List[PlacedItem]): List[Scene3d.RenderCmd] =
-        items |> List.filterMap(placed -> match placed#item {
-            case Item.Scene3d(sc) => Some({ at = placed#at, clip = None, scene = sc })
-            case Item.MultiMesh2d(_) => None
-            case Item.Clipped(_)  =>
-                let (leaf, clip) = unwrapClip(placed#item, None);
-                match leaf {
-                    case Item.Scene3d(sc) => Some({ at = placed#at, clip = clip, scene = sc })
-                    case Item.MultiMesh2d(_) => None
-                    case _                => None
-                }
-            case _                => None
-        })
+        Render.Internal.Inspect.drawScenes3d(items)
 
     /// 3D の場面を除いた PlacedItem 列（GL 経路と CPU の描き出しで drawWith に渡す前に外す — 場面は drawScenes3d が
     /// 別に運ぶので、toDrawables の代わりの暗い矩形を同じ z に重ねない）。
     pub def withoutScenes3d(items: List[PlacedItem]): List[PlacedItem] =
-        items |> List.filter(placed -> {
-            let (leaf, _clip) = unwrapClip(placed#item, None);
-            match leaf {
-                case Item.Scene3d(_) => false
-                case Item.MultiMesh2d(_) => true
-                case _               => true
-            }
-        })
+        Render.Internal.Inspect.withoutScenes3d(items)
 
     /// CPU の描き出しへ渡す物（engine_tools の HeadlessRender.SoftScene と同じ欄）。
     // WhyNot: HeadlessRender.SoftScene を直に返さない — engine_world は engine_tools を参照しない層。欄が同じなので
