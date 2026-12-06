@@ -2,12 +2,13 @@
 // 256 × 1 の RGBA32F に塗り、8 bit に丸める前の値で比べる。どちらも同じ機械の GPU の f32 なので、式の字が同じなら値も同じになるはず。
 // 画素 i の uv は ((i + 0.5) / 256, fract(i × 0.618034))。絵を読む面には、読む名前ごとに 8 × 8 の決まった絵を貼る（GL も WebGPU も同じ並びの同じ絵）。
 // 差は |gl − webgpu| / max(1, |gl|) の成分ごとの最大。上限 limit() を超えた物があれば exit 1。
-// 上限 1e−4 の理由: sin・cos に大きな引数（uTime を掛けた位相・hash）が入る節は、GLSL と WGSL が別のコンパイラ（GL の driver と Tint）を通り、
-//   掛けて足す所の丸め方がそろわない。8 bit の 1/40 段なので絵には出ない（測った値は plans/engine-webgpu.md の 12.17）。
+// 上限 3e−5 の理由: sin・cos に大きな引数（uTime を掛けた位相）が入る節は、GLSL と WGSL が別のコンパイラ（GL の driver と Tint）を通り、
+//   掛けて足す所の丸め方がそろわない（今の最大は caustics の 6e−6）。8 bit の 1/1000 段以下なので絵には出ない。
+//   整数の PCG はビットまで同じ値を返すので、`hashBits` の行が Noise.hash2Unit から導いた期待値と GL・WebGPU の両方を 0 の差で比べる。
 //
 // 入口: `make -C bench/gl_parity wgsl-rows`（PARITY_WGSL_ROWS=1 で ParityMain の main がここへ来る）。GPU と Dawn の要る門。
 mod WgslRows {
-    use fge::{Color, GlOffscreen, LwjglLayer, PostProcess, ShaderDoc, ShaderGen, ShaderJson, Sort, WebGpuDevice, WebGpuOffscreen}
+    use fge::{Color, GlOffscreen, Noise, LwjglLayer, PostProcess, ShaderDoc, ShaderGen, ShaderJson, Sort, WebGpuDevice, WebGpuOffscreen}
     use fge::GlOffscreen.{RowUniform, RowTexels, RowTexture}
     use fge::ShaderDoc.{Field, Shade, Out, Axis, TexChan, BinOp, UnOp, FilterMode, WorleyOut, Axis3}
     import java.io.File
@@ -22,7 +23,7 @@ mod WgslRows {
 
     def time(): Float64 = 1.25
 
-    def limit(): Float64 = 1.0e-4
+    def limit(): Float64 = 3.0e-5
 
     // ── 面 ──
 
@@ -55,7 +56,7 @@ mod WgslRows {
         ("sparkle", Field.Sparkle({ scale = 8.0, rate = 1.5, density = 0.4, seed = 9 })) ::
         ("binDiv", Field.Bin({ op = BinOp.Div, a = u(), b = Field.Bin({ op = BinOp.Sub, a = v(), b = c(0.5) }) })) ::
         ("binStep", Field.Bin({ op = BinOp.Step, a = u(), b = v() })) ::
-        ("hash1", Field.Hash1({ scale = 16.0, seed = 10, bucket = Some(c(0.5)) })) ::
+        ("hash1", Field.Hash1({ scale = 16.0, seed = 10, bucket = Some(c(3.0)) })) ::
         ("hash2", Field.Hash2({ scale = 16.0, seed = 11, comp = Axis.V, bucket = None })) ::
         ("sqrt", Field.Un({ op = UnOp.Sqrt, of = Field.Bin({ op = BinOp.Sub, a = u(), b = c(0.25) }) })) ::
         ("log2", Field.Un({ op = UnOp.Log2, of = Field.Bin({ op = BinOp.Mul, a = u(), b = c(8.0) }) })) ::
@@ -237,21 +238,22 @@ mod WgslRows {
     /// 1 つの行（名前・GLSL・WGSL・GL の uniform・WebGPU の値・絵）。
     /// mustVary = r が行の中で変わるはずの行（変わらなければ、読みが mip のレベルを選んでいない）。
     type alias Row = { name = String, glsl = String, wgsl = String, glUniforms = List[(String, RowUniform)], values = Vector[Float32], textures = List[RowTexture],
-                       mustVary = Bool }
+                       mustVary = Bool,
+                       expect = Option[Vector[Float32]] }
 
     def rows(): List[Row] \ IO =
         let surfaces = surfaceSpecs() |> List.map(spec -> {
             let out = ShaderGen.Wgsl.compile(spec);
             { name = "face " + spec#name, glsl = surfaceGlsl(spec), wgsl = surfaceWgsl(spec), glUniforms = surfaceGlUniforms(spec),
-              values = packSlots(1, out#slots), textures = texturesOf(out#texReads), mustVary = false }
+              values = packSlots(1, out#slots), textures = texturesOf(out#texReads), mustVary = false, expect = None }
         });
         let mats = materials() |> List.map(entry -> {
             let (name, spec, glow, metal) = entry;
             let m = ShaderGen.Wgsl.compile3d(spec, glow, metal, false, 0);
             { name = "material " + name, glsl = materialGlsl("sg_rowUv", spec, glow, metal), wgsl = materialWgsl("sg_rowUv", spec, glow, metal),
-              glUniforms = materialGlUniforms(spec, glow, metal), values = packSlots(1, m#slots), textures = texturesOf(m#texReads), mustVary = false }
+              glUniforms = materialGlUniforms(spec, glow, metal), values = packSlots(1, m#slots), textures = texturesOf(m#texReads), mustVary = false, expect = None }
         });
-        surfaces ::: mats ::: mipRow() :: Nil
+        surfaces ::: mats ::: mipRow() :: hashBitsRows()
 
     /// 2 つのレベルの色が違う（レベル 0 = 暗い赤・レベル 1 = 明るい赤）絵を、mip のレベルが行の中で 0 から 1 へ移る座標で読む材質の行。
     def mipRow(): Row =
@@ -263,7 +265,45 @@ mod WgslRows {
         { name = "material mip（2 レベル）", glsl = materialGlsl("sg_rowUvMip", spec, None, None), wgsl = materialWgsl("sg_rowUvMip", spec, None, None),
           glUniforms = ("uTime", RowUniform.FloatValue(time())) :: ("uTexFlip0", RowUniform.FloatValue(0.0)) :: ("uTexLevels0", RowUniform.FloatValue(2.0)) :: Nil,
           values = packSlots(List.length(chain#levels), m#slots),
-          textures = chain :: Nil, mustVary = true }
+          textures = chain :: Nil, mustVary = true, expect = None }
+
+    // ── 格子点の hash の 24 bit（Noise.hash2Unit と同じ値を GL・WebGPU が返すか）──
+
+    /// 画素 i の格子 k = i - 128（負の格子を含む）。u * 256 - 128.5 は i + 0.5 - 128.5 で、2 のべきの掛け算と小さい整数の引き算なので f32 で厳密。
+    def latticeK(): Field = Field.Bin({ op = BinOp.Sub, a = Field.Bin({ op = BinOp.Mul, a = u(), b = c(256.0) }), b = c(128.5) })
+
+    /// 値 h（24 bit の整数 / 2^24）を、上位・中位・下位の 8 bit へ分けて r・g・b に出す（どの掛け算も 2 のべきで f32 に厳密）。
+    def bitsSpec(name: String, h: Field): ShaderDoc.Spec =
+        let digit = (scaleBy: Float64) -> Field.Un({ op = UnOp.Floor, of = Field.Bin({ op = BinOp.Mul, a = Field.Un({ op = UnOp.Fract, of = Field.Bin({ op = BinOp.Mul, a = h, b = c(scaleBy) }) }), b = c(256.0) }) });
+        fill(name, 0.0, Shade.Rgb({ r = Field.Un({ op = UnOp.Floor, of = Field.Bin({ op = BinOp.Mul, a = h, b = c(256.0) }) }), g = digit(256.0), b = digit(65536.0) }), c(1.0))
+
+    def floorMod(x: Int32, n: Int32): Int32 = Int32.modulo(x, n)
+
+    /// 期待値の行（画素 i ごとの r・g・b = hash の上位・中位・下位 8 bit・a = 1）。期待の hash は Noise.hash2Unit から導く。
+    def expectBits(hashAt: Int32 -> Float64): Vector[Float32] =
+        Vector.range(0, width()) |> Vector.flatMap(i -> {
+            let h24 = Float64.truncateToInt32(hashAt(i - 128) * 16777216.0);
+            let digit = (n: Int32) -> Int32.toFloat32(Int32.bitwiseAnd(Int32.rightShift(h24, n), 255));
+            Vector#{digit(16), digit(8), digit(0), 1.0f32}
+        })
+
+    def hashBitsRow(name: String, h: Field, hashAt: Int32 -> Float64): Row =
+        let spec = bitsSpec(name, h);
+        let out = ShaderGen.Wgsl.compile(spec);
+        { name = "face " + name, glsl = surfaceGlsl(spec), wgsl = surfaceWgsl(spec), glUniforms = surfaceGlUniforms(spec),
+          values = packSlots(1, out#slots), textures = Nil, mustVary = true, expect = Some(expectBits(hashAt)) }
+
+    /// 負の格子・seed 違い・hash2 の別系統の seed・fbmTile の負の格子の折り返し。
+    def hashBitsRows(): List[Row] =
+        let hash1 = (seed: Int32) -> Field.Hash1({ scale = 1.0, seed = seed, bucket = Some(latticeK()) });
+        let tile = Field.At({ u = latticeK(), v = c(-4.0), of = Field.FbmTile({ octaves = 1, scale = 1.0, period = { x = 5.0, y = 3.0 }, seed = 7 }) });
+        hashBitsRow("hashBits seed 0", hash1(0), k -> Noise.hash2Unit(k, k, 0)) ::
+        hashBitsRow("hashBits seed 7", hash1(7), k -> Noise.hash2Unit(k, k, 7)) ::
+        hashBitsRow("hashBits seed -90", hash1(-90), k -> Noise.hash2Unit(k, k, -90)) ::
+        hashBitsRow("hashBits seed 2147483647", hash1(2147483647), k -> Noise.hash2Unit(k, k, 2147483647)) ::
+        hashBitsRow("hashBits hash2 v", Field.Hash2({ scale = 1.0, seed = 7, comp = Axis.V, bucket = Some(latticeK()) }),
+                    k -> Noise.hash2Unit(k, k, Int32.bitwiseXor(7, 0x5bd1e995))) ::
+        hashBitsRow("hashBits fbmTile", Field.Bin({ op = BinOp.Mul, a = tile, b = c(2.0) }), k -> Noise.hash2Unit(floorMod(k, 5), floorMod(-4, 3), 7)) :: Nil
 
     def diffOf(gl: Vector[Float32], gpu: Vector[Float32]): Float64 =
         Vector.zip(gl, gpu) |> Vector.foldLeft((acc, p) -> {
@@ -272,6 +312,10 @@ mod WgslRows {
             let d = Float64.abs(a - b) / Float64.max(1.0, Float64.abs(a));
             if (d != d) Float64.positiveInfinity() else Float64.max(acc, d)
         }, 0.0)
+
+    /// r・g・b が期待値と等しくない成分の数（a は見ない）。
+    def bitsMismatch(got: Vector[Float32], want: Vector[Float32]): Int32 =
+        Vector.zip(got, want) |> Vector.mapWithIndex((j, p) -> if (Int32.remainder(j, 4) != 3 and fst(p) != snd(p)) 1 else 0) |> Vector.sum
 
     /// r の値の最大と最小の差（行が 1 色で塗られていないか — 式が値を出さずに 0 どうしで一致していないか — を読む数）。
     def spreadOf(xs: Vector[Float32]): Float64 =
@@ -303,9 +347,14 @@ mod WgslRows {
                     let d = diffOf(a, b);
                     let spread = spreadOf(a);
                     let flat = r#mustVary and spread == 0.0;
-                    let ok = d <= limit() and not flat;
+                    let wrong = match r#expect {
+                        case None       => 0
+                        case Some(want) => bitsMismatch(a, want) + bitsMismatch(b, want)
+                    };
+                    let ok = d <= limit() and not flat and wrong == 0;
                     ("[wgsl-rows] ${r#name}: 差 ${d}・GL の r の幅 ${spread}" + (if (d <= limit()) "" else "（上限 ${limit()} を超えた）") +
-                     (if (flat) "（変わるはずの r が変わらない）" else ""), ok)
+                     (if (flat) "（変わるはずの r が変わらない）" else "") +
+                     (if (wrong > 0) "（hash2Unit の期待値と違う成分 ${wrong} 個）" else ""), ok)
                 case (Err(e), _) => ("[wgsl-rows] ${r#name}: GL で塗れない: ${e}", false)
                 case (_, Err(e)) => ("[wgsl-rows] ${r#name}: WebGPU で塗れない: ${e}", false)
             }
