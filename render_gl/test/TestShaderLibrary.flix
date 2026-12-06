@@ -47,8 +47,9 @@ mod Render3d.TestShaderLibrary {
         { pointShadows = true, physicalUnits = false, psx = true, skyIrradiance = true, ambientOcclusion = true, bakedShadows = false } :: Nil
 
     /// (鍵, 直に print した字, 部品を入れた字) の組。
-    def materialPairs(): List[(String, String, String)] =
-        variants() |> List.flatMap(v -> kindsOf(v) |> List.flatMap(k -> specs() |> List.flatMap(spec -> {
+    def materialPairs(): List[(String, String, String)] \ IO =
+        variants() |> List.flatMap(v -> kindsOf(v) |> List.flatMap(k -> specs() |> List.map(spec -> (k, spec)))) |> RenderGlTestCorpus.parMap(ks -> {
+            let (k, spec) = ks;
             let glsl = ShaderGen.compile3d(spec, None, metalOf(k), k#materialOcclusion);
             let wgsl = ShaderGen.Wgsl.compile3d(spec, None, metalOf(k), k#materialOcclusion, 1);
             let name = spec#name + ":" + Render3d.ShaderSourceKey.toKeyString(Render3d.ShaderSourceKey.MaterialFragmentTemplate(k, false));
@@ -56,10 +57,10 @@ mod Render3d.TestShaderLibrary {
              Render3d.ShaderLibrary.withMaterialPart(Render3dGlsl.materialFragmentTemplate(k, not List.isEmpty(glsl#texReads)), Render3d.ShaderLibrary.glslPartText(glsl), glsl#cutoutAlpha)) ::
             ("wgsl:" + name, Render3dWgsl.materialFragmentSource(wgsl, k),
              Render3d.ShaderLibrary.withMaterialPart(Render3dWgsl.materialFragmentTemplate(k, not List.isEmpty(wgsl#texReads)), Render3d.ShaderLibrary.wgslPartText(wgsl), wgsl#cutoutAlpha)) :: Nil
-        })))
+        }) |> List.flatten
 
     @Test
-    def testMaterialPartInTemplateEqualsDirectPrint(): Unit \ Assert =
+    def testMaterialPartInTemplateEqualsDirectPrint(): Unit \ {Assert, IO} =
         Assert.assertEq(expected = Nil, materialPairs() |> List.filter(t -> { let (_, direct, filled) = t; direct != filled }) |> List.map(t -> { let (k, _, _) = t; k }))
 
     @Test
