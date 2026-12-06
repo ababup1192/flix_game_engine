@@ -19,7 +19,7 @@ JVM を 2 つ替えて（`bin/fge render` を 2 回）描いた。**9 場面す�
 | game-starter | title・main・walk・quit | 4 / 4 同じ |
 | game-starter-3d | title・main・walk・ramp・quit | 5 / 5 同じ |
 
-- 3 回目（もう 1 つ別の JVM・場面を 1 枚だけで描く並び替え）は段 1 の追試（本書末の「追試」）に書く。
+- 追試も同じ: game-starter-3d を 3 つ目の JVM（場面の並びを替えた）で描き、main と quit を 1 場面だけの JVM で描いた。どれも先の SHA と同じ（JVM を替えた 3 回と単独 2 回で揺れ 0）。cold の CPU で描いた SHA も git の基準と一致。
 - 時刻・並列の順・乱数は、場面が決めた時刻（`Shots.initialWorld` の renderTime）と整数の hash（noise-int-hash 後）で固定されており、揺れの原因は見つからなかった。
 - 注意: これは「同じ機械・同じドライバ・同じ engine」の内の話。ドライバ（OS の更新）や GPU が替われば画素は変わる前提で、基準の鍵に入れる（4 節）。
 - 注意: 負荷が高い時（別の java が走っている時）・窓が出ない環境・ディスプレイの有無での揺れは測っていない。
@@ -55,7 +55,7 @@ JVM を 2 つ替えて（`bin/fge render` を 2 回）描いた。**9 場面す�
 | 道 | game-starter（4 場面） | game-starter-3d（5 場面） |
 |---|---|---|
 | CPU・render-cache あり（2 回目以降） | 約 15 s | 約 17 s |
-| CPU・cold（`FGE_RENDER_CACHE=off`） | （未測定・2D は軽い） | 約 COLD_3D（1 場面 約 2 分・11 コア使い切り） |
+| CPU・cold（`FGE_RENDER_CACHE=off`） | （未測定・2D は軽い） | 約 9 分 36 秒（1 場面 約 2 分・11 コア使い切り・CPU 時間 5657 s） |
 | GPU（JVM 起動を含む 1 回） | 0.9〜1.4 s | 1.6〜2.2 s |
 
 - GPU は 1 回が JVM 起動を含んで約 1〜2 秒。render-cache が効いても CPU は 15 s 前後で、GPU の 10 倍。
@@ -155,7 +155,7 @@ flix（`bin/fge refactor search --cached` で引いた名前）:
 | 段 | 内容 | 見積もり | 確かめ方 |
 |---|---|---|---|
 | 0 | 本計画のレビュー（レビュー役 → 80〜90 点）→ 人と相談 | 0.5 日 | レビュー役の指摘に答える |
-| 1 | 追試: 3 回目の JVM・1 場面だけの JVM・別の負荷（並列の java）で SHA が揺れないか | 0.5 日 | 9 場面 × 3 条件で SHA が同じ |
+| 1 | 追試（3 回目の JVM・1 場面だけの JVM は済み）: 別の負荷（並列の java）・窓の無い環境・2 台目の機械で SHA が揺れないか | 0.5 日 | 9 場面 × 各条件で SHA が同じ |
 | 2 | `SceneRender.allGpu`（2 テンプレ）と `render --all` の GPU の分岐・build/shots-gpu | 1 日 | GPU で 9 場面が 10 秒以内・2 回の SHA が同じ |
 | 3 | `gpuref`（置き場・鍵・古さ検出）と `reference check/update` の GPU の道 | 1.5 日 | go のテスト（鍵が替わると別の置き場・CPU 基準が替わると古い）＋手で 1 周 |
 | 4 | pre-commit・`make release`・CI（`FGE_GPU=off`）の配線 | 0.5 日 | 3 つの口で CPU/GPU のどちらを使ったかが 1 行で出る |
@@ -163,7 +163,7 @@ flix（`bin/fge refactor search --cached` で引いた名前）:
 
 ## 7. 人に決めてほしい問い
 
-1. 初回の GPU の基準は「CPU の基準と許容幅で突き合わせて通れば作る」でよいか（許容幅 1.5% は 2 節の案）。それとも初回は必ず CPU の cold 描きの SHA 比べを通す（初回だけ 3D で約 COLD_3D）か。
+1. 初回の GPU の基準は「CPU の基準と許容幅で突き合わせて通れば作る」でよいか（許容幅 1.5% は 2 節の案）。それとも初回は必ず CPU の cold 描きの SHA 比べを通す（初回だけ game-starter-3d で約 9 分 36 秒）か。
 2. GPU の基準が古い時（CPU 基準が更新された）は、止めて CPU 比べへ落とす（案）でよいか。自動で作り直す案は、壊れた絵を受け入れる穴があるので推さない。
 3. `render-budget` の `.items.tsv`・`.json` は GPU の道でも書かせるか（`SceneRender.allGpu` で 1 JVM が両方出す）、`render-budget` だけ CPU の描きを残すか。
 4. GPU の基準の置き場は OS の cache（`~/Library/Caches/...`）でよいか。ゲームの `build/`（clean で消える・ゲームごとに閉じる）の方が良いか。
