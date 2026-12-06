@@ -266,6 +266,19 @@ pub mod GameEngine {
         Key.NumpadDecimal :: Key.NumpadDivide :: Key.NumpadMultiply ::
         Key.NumpadSubtract :: Key.NumpadAdd :: Key.NumpadEnter :: Key.NumpadEqual :: Nil
 
+    /// "z" や "Enter" のようなキー名を Key へ(大文字小文字は区別しない)。
+    /// 綴りは Key の ToString — キー設定 Doc とデバッグの台本が同じ名前で
+    /// 通る(別々の綴り表を作らない)。
+    pub def getKey(name: String): Option[Key] =
+        allKeys()
+            |> List.find(key -> String.toLowerCase("${key}") == String.toLowerCase(name))
+
+    /// 名前の列 → キーの列(順は保つ)。知らない名前はその 1 個だけ捨てる —
+    /// 書き間違い 1 個で操作全体を殺さない。空になったとき既定へ落とすかは
+    /// 呼び側が決める。
+    pub def getKeys(names: List[String]): List[Key] =
+        List.filterMap(getKey, names)
+
     /// マウスボタン
     pub enum MouseButton with Eq, Order, ToString {
         case Left
