@@ -73,7 +73,13 @@ pub mod Render3d.GlScreenPasses {
         Render3d.ScreenPasses.passesOf(inputs) |> List.filter(p -> p#scaled) |> List.forEach(p -> {
             let (drawTo, readFrom) = match p#kind {
                 case ScreenPassKind.AoBlurH => (b, a)
-                case _                      => (a, b)
+                case ScreenPassKind.AoMask => (a, b)
+                case ScreenPassKind.AoBlurV => (a, b)
+                case ScreenPassKind.ShowAo => (a, b)
+                case ScreenPassKind.OpaqueCopy => (a, b)
+                case ScreenPassKind.OpaqueCopyMs => (a, b)
+                case ScreenPassKind.DepthFromBuffer => (a, b)
+                case ScreenPassKind.DepthFromBufferMs => (a, b)
             };
             gl.bindFramebuffer(GlConst.FRAMEBUFFER, drawTo#fbo);
             drawPass(gl, state, p, values, target, depth, readFrom#tex)
@@ -143,7 +149,13 @@ pub mod Render3d.GlScreenPasses {
     pub def programOf(gl: GlContext, state: State, kind: ScreenPassKind): Program \ IO =
         let shared = match kind {
             case ScreenPassKind.AoBlurV => ScreenPassKind.AoBlurH
-            case other                  => other
+            case ScreenPassKind.AoBlurH => ScreenPassKind.AoBlurH
+            case ScreenPassKind.AoMask => ScreenPassKind.AoMask
+            case ScreenPassKind.ShowAo => ScreenPassKind.ShowAo
+            case ScreenPassKind.OpaqueCopy => ScreenPassKind.OpaqueCopy
+            case ScreenPassKind.OpaqueCopyMs => ScreenPassKind.OpaqueCopyMs
+            case ScreenPassKind.DepthFromBuffer => ScreenPassKind.DepthFromBuffer
+            case ScreenPassKind.DepthFromBufferMs => ScreenPassKind.DepthFromBufferMs
         };
         let key = ToString.toString(shared);
         let d = state#screenPasses;

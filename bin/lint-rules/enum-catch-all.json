@@ -3,6 +3,12 @@
   "enums": [
     {
       "enum": "Render.Item"
+    },
+    {
+      "enum": "Render3d.ScreenPasses.ScreenPassKind"
+    },
+    {
+      "enum": "Render3d.ScenePlan.ScenePassSpec"
     }
   ]
 }

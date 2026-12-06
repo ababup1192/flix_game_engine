@@ -122,7 +122,13 @@ pub mod Render3d.WebGpuScreenPasses {
                     let (i, p) = ip;
                     let (drawTo, readFrom) = match p#kind {
                         case ScreenPassKind.AoBlurH => (masks#b, masks#a)
-                        case _                      => (masks#a, masks#b)
+                        case ScreenPassKind.AoMask => (masks#a, masks#b)
+                        case ScreenPassKind.AoBlurV => (masks#a, masks#b)
+                        case ScreenPassKind.ShowAo => (masks#a, masks#b)
+                        case ScreenPassKind.OpaqueCopy => (masks#a, masks#b)
+                        case ScreenPassKind.OpaqueCopyMs => (masks#a, masks#b)
+                        case ScreenPassKind.DepthFromBuffer => (masks#a, masks#b)
+                        case ScreenPassKind.DepthFromBufferMs => (masks#a, masks#b)
                     };
                     let mask = if (p#readsMask) readFrom.defaultView() else sp#blankMask.defaultView();
                     encodePass(sp, host, p, values, target, Vector.get(i, masks#values), depth.defaultView(), mask,
@@ -199,7 +205,13 @@ pub mod Render3d.WebGpuScreenPasses {
     /// ぼかしの縦は横と同じ frag（向きは uniform）。
     def sharedKindOf(kind: ScreenPassKind): ScreenPassKind = match kind {
         case ScreenPassKind.AoBlurV => ScreenPassKind.AoBlurH
-        case other                  => other
+        case ScreenPassKind.AoBlurH => ScreenPassKind.AoBlurH
+        case ScreenPassKind.AoMask => ScreenPassKind.AoMask
+        case ScreenPassKind.ShowAo => ScreenPassKind.ShowAo
+        case ScreenPassKind.OpaqueCopy => ScreenPassKind.OpaqueCopy
+        case ScreenPassKind.OpaqueCopyMs => ScreenPassKind.OpaqueCopyMs
+        case ScreenPassKind.DepthFromBuffer => ScreenPassKind.DepthFromBuffer
+        case ScreenPassKind.DepthFromBufferMs => ScreenPassKind.DepthFromBufferMs
     }
 
     def moduleOf(sp: ScreenPasses, kind: ScreenPassKind): Option[ShaderModule] \ IO =

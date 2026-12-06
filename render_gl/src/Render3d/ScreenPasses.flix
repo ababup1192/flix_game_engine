@@ -114,7 +114,10 @@ pub mod Render3d.ScreenPasses {
         case ScreenPassKind.OpaqueCopyMs => Render3d.OpaqueCopyPass.wgslBindings(true)
         case ScreenPassKind.DepthFromBuffer   => Render3d.OpaqueCopyPass.depthWgslBindings(false)
         case ScreenPassKind.DepthFromBufferMs => Render3d.OpaqueCopyPass.depthWgslBindings(true)
-        case _                           => wgslBindings()
+        case ScreenPassKind.AoMask  => wgslBindings()
+        case ScreenPassKind.AoBlurH => wgslBindings()
+        case ScreenPassKind.AoBlurV => wgslBindings()
+        case ScreenPassKind.ShowAo  => wgslBindings()
     }
 
     /// SsaoValues のバイト数（vec4 が 8 つ）。
@@ -270,18 +273,17 @@ pub mod Render3d.ScreenPasses {
     /// pass kind の frag の入口（GL は declarations を空・WebGPU は wgslBindings）。
     pub def fragment(kind: ScreenPassKind, bindings: List[Definition]): ShaderAst.FragmentEntry =
         let p = ShaderAst.pixelFromTopLeft(targetRef());
-        let body = match kind {
-            case ScreenPassKind.AoMask  => emitGray(call(Float.Float, occlusionAt(), arg(p) :: Nil)) :: Nil
-            case ScreenPassKind.AoBlurH => emitGray(call(Float.Float, blurAt(), arg(p) :: Nil)) :: Nil
-            case ScreenPassKind.AoBlurV => emitGray(call(Float.Float, blurAt(), arg(p) :: Nil)) :: Nil
-            case ScreenPassKind.ShowAo  => emitGray(screenMaskAt(maskTex(), p, zw(target()))) :: Nil
-            case _                      => Nil
-        };
         match kind {
+            case ScreenPassKind.AoMask  => ssaoEntry(bindings, emitGray(call(Float.Float, occlusionAt(), arg(p) :: Nil)))
+            case ScreenPassKind.AoBlurH => ssaoEntry(bindings, emitGray(call(Float.Float, blurAt(), arg(p) :: Nil)))
+            case ScreenPassKind.AoBlurV => ssaoEntry(bindings, emitGray(call(Float.Float, blurAt(), arg(p) :: Nil)))
+            case ScreenPassKind.ShowAo  => ssaoEntry(bindings, emitGray(screenMaskAt(maskTex(), p, zw(target()))))
             case ScreenPassKind.OpaqueCopy   => Render3d.OpaqueCopyPass.fragment(false, bindings)
             case ScreenPassKind.OpaqueCopyMs => Render3d.OpaqueCopyPass.fragment(true, bindings)
             case ScreenPassKind.DepthFromBuffer   => Render3d.OpaqueCopyPass.depthFragment(false, bindings)
             case ScreenPassKind.DepthFromBufferMs => Render3d.OpaqueCopyPass.depthFragment(true, bindings)
-            case _                           => { inputName = "SsaoIn", declarations = bindings, inputs = Nil, body = body, writesColor = true }
         }
+
+    def ssaoEntry(bindings: List[Definition], out: ShaderAst.Statement): ShaderAst.FragmentEntry =
+        { inputName = "SsaoIn", declarations = bindings, inputs = Nil, body = out :: Nil, writesColor = true }
 }
