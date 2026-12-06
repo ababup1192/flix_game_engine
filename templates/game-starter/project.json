@@ -13,7 +13,7 @@
   "// glyphs": "起動時に焼く字。auto=出た字から順に焼く / used=ソースとアセットにある字を先に焼く / all=フォントの全字",
   "glyphs": "auto",
   "fonts": [
-    {"name": "default", "path": "assets/Xolonium-Regular.ttf", "fontSize": 60.0}
+    {"name": "default", "path": "assets/PixelMplus10-Regular.ttf", "fontSize": 10.0}
   ],
   "sounds": [],
   "// shots": "render の場面の名前（source of truth は Shots.names。ここは bin/fge render の使い方に出す写し）。場面を足したら Shots.names と一緒にここも足す",
@@ -76,5 +76,9 @@
         "role": "tuning"
       }
     ]
+  },
+  "web": {
+    "keysDoc": "assets/player.keys.json",
+    "virtualPad": { "dpad": true }
   }
 }

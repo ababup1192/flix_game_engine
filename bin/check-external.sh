@@ -33,11 +33,11 @@ default_games=(
 	"$workspace/fps3d_lab"
 	"${FGE_STUDIO:-$HOME/Desktop/flix_ge_studio}/server"
 	"${FGE_DESKTOP_GAMES:-$HOME/Desktop}/internet_dungeon"
+	"$engine/templates/game-starter"
 	"$engine/templates/rpg-starter"
 	"$engine/templates/sound-novel-starter"
 	"$engine/templates/tidepool-starter"
 )
-# WhyNot: game-starter を今は入れない — 2D 骨組みへ向け直す段（templates-out の行 26）で足す。
 
 if [ "${1:-}" = "--compare" ]; then
 	if [ $# -ne 3 ]; then echo "usage: $0 --compare <基準.tsv> <今.tsv>" >&2; exit 2; fi

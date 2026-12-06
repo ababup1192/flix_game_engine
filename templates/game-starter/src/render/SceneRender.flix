@@ -8,7 +8,7 @@ mod SceneRender {
 
     pub def design(): Vec2.Vec2 = { x = World.width(), y = World.height() }
 
-    pub def ttf(): String = "assets/Xolonium-Regular.ttf"
+    pub def ttf(): String = "assets/PixelMplus10-Regular.ttf"
 
     /// 描き出しの倍率（窓の大きさ = design × 倍率）。
     def scale(): Int32 = 2
