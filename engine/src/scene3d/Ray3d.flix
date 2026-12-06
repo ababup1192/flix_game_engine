@@ -71,7 +71,7 @@ pub mod Ray3d {
     pub def hitBox(r: Ray3d, maxDistance: Float64, b: CollisionShape3d.Box3d): Option[RayHit] =
         boxSpan(r, b) |> Option.flatMap(span -> {
             let (tmin, tmax, normal) = span;
-            // WhyNot: 板の上から始まるレイを「中から」として捨てない — 板の上に合わせた足元は丸めで板の 1e-16 m 下に来うるので、下向きのレイが板を素通りする。
+            // WhyNot: 板の上から始まるレイを「中から」として捨てない — 板の上に合わせた足元は丸めで板の 1e-16 m 下に来うるので、下向きのレイが板をすり抜ける。
             // WhyNot: 板と平行なレイには効かせない — 床の高さで打つ横向きのレイが全部床に当たり、見通しと壁の判定が壊れる。
             let start = if (tmin >= 0.0) Some(tmin) else if (tmax >= 0.0 - flatSkin() and startsOnBoard(r, b)) Some(0.0) else None;
             start |> Option.filter(t -> t <= maxDistance) |> Option.map(t -> { distance = t, point = pointAt(r, t), normal = normal })
