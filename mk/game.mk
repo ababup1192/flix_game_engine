@@ -115,7 +115,7 @@ replay: ## FLOW=<flow> [PERF=1] [PORT=8765] | DEBUG で起動し、flow を流�
 	trap 'kill $$pid 2>/dev/null' EXIT INT TERM; \
 	tries=0; until curl -sf "http://127.0.0.1:$$port/help" >/dev/null 2>&1; do \
 		kill -0 $$pid 2>/dev/null || { echo "ゲームが起動の途中で終わった"; exit 1; }; \
-		tries=$$((tries + 1)); test $$tries -le 300 || { echo "命令口（127.0.0.1:$$port）が開かない"; exit 1; }; sleep 1; done; \
+		tries=$$((tries + 1)); test $$tries -le 300 || { echo "命令口（127.0.0.1:$${port}）が開かない"; exit 1; }; sleep 1; done; \
 	curl -s -X POST "http://127.0.0.1:$$port/$(if $(PERF),perf,flow)?path=$(FLOW)&$(if $(PERF),,apply=1&)halt=1"; \
 	echo "止めた画面: ← → で動く・Home/End・P 再生・C 自由カメラ（ホイール・中ボタンのドラッグ）・[ ] 重いコマへ・F8 で抜ける。窓を閉じると終わる"; \
 	wait $$pid
