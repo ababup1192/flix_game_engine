@@ -11,8 +11,6 @@
 // （version・title・note・$schema と "//" で始まる鍵は Doc の外形なので言わない）。
 // schema は Studio の sections 方言（欄ごとに kind "field" の section・order は並びの順・default は seed を書いた物）。
 pub mod DocSpec {
-    use IoError.IoError
-    use IoError.ErrorKind
     use Util.Json.Json
     use Util.Json.Json.{JObject, JString, JNumber}
     use DocField.Internal.{Row, erase, restore}
@@ -71,17 +69,7 @@ pub mod DocSpec {
 
     /// path の JSON。無ければ黙って None・読めない・JSON でなければ 1 行言って None。
     def loadJsonOf(path: String): Option[Json] \ Fs.FileRead =
-        let readResult = run { Fs.ReadFile.read(path) } with Fs.ReadFile.runWithFileRead;
-        match readResult {
-            case Err(IoError(ErrorKind.NotFound, _)) => None
-            case Err(error) => Log.fellBackThen("doc", path, "丸ごと既定値", "ファイルを読めません（${error}）", None)
-            case Ok(text)   => parseOf(path, text)
-        }
-
-    def parseOf(path: String, text: String): Option[Json] = match DocJson.parse(String.trim(text)) {
-        case None       => Log.fellBackThen("doc", path, "丸ごと既定値", "JSON として読めない", None)
-        case some       => some
-    }
+        DocJson.readOr("doc", "丸ごと既定値", text -> DocJson.parse(String.trim(text)) |> Option.toOk("JSON として読めない") |> Result.map(Some), None, path)
 
     /// 宣言した hex の欄 key の、rec での色。key が無い・hex の欄でないなら None。
     pub def colorOf(spec: Spec[r], rec: r, key: String): Option[Color] = colorAt(bodyIn(spec), erase(rec), key)
@@ -183,10 +171,7 @@ pub mod DocSpec {
         }
 
     def readJsonAt(path: String): Result[String, Json] \ Fs.FileRead =
-        let content = run { Fs.ReadFile.read(path) } with Fs.ReadFile.runWithFileRead;
-        content
-            |> Result.mapErr(error -> "${path}: 読めない（${error}）")
-            |> Result.flatMap(text -> DocJson.parse(String.trim(text)) |> Option.toOk("${path}: JSON として読めない"))
+        DocJson.readJsonWith(error -> "${path}: 読めない（${error}）", "${path}: JSON として読めない", path)
 
     def withoutNotes(json: Json): Json = match json {
         case JObject(m) => JObject(Map.filterWithKey((k, _) -> not String.startsWith(prefix = "//", k), m))

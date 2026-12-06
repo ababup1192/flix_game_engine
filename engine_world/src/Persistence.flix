@@ -35,11 +35,7 @@ pub mod Persistence {
     /// `Saveable` を実装した型を `path` から読み出す。
     /// ファイル不在・パース失敗・形式不一致は `None`。
     pub def load(path: String): Option[a] \ Fs.FileRead with Saveable[a] =
-        let readResult = run {
-            Fs.ReadFile.read(path)
-        } with Fs.ReadFile.runWithFileRead;
-        readResult
+        DocJson.readJsonWith(_ -> (), (), path)
             |> Result.toOption
-            |> Option.flatMap(DocJson.parse)
             |> Option.flatMap(Saveable.fromJson)
 }

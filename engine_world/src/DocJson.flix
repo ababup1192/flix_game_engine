@@ -69,28 +69,36 @@ pub mod DocJson {
     /// 読めないときだけ標準エラーへ 1 行知らせる — 何も知らせないと「保存したのに
     /// 効かない」の原因が追えない。
     pub def loadOr(decode: String -> Option[a] \ ef, fallback: a, path: String): a \ ef + Fs.FileRead =
+        readOr("doc", "丸ごと既定値", text -> decode(text) |> Option.toOk("JSON として読めないか形が違います"), fallback, path)
+
+    /// path を読んで decode する。無ければ黙って fallback・読めない／decode が Err のときは
+    /// scope と fellBackTo つきで 1 行知らせて fallback。loadOr・PostStack・DocSpec の
+    /// 「無ければ黙って既定・壊れていれば知らせて既定」をここ 1 箇所にする。
+    pub def readOr(scope: String, fellBackTo: String, decode: String -> Result[String, a] \ ef, fallback: a, path: String): a \ ef + Fs.FileRead =
         let readResult = run { Fs.ReadFile.read(path) } with Fs.ReadFile.runWithFileRead;
         match readResult {
             case Err(IoError(ErrorKind.NotFound, _)) => fallback
-            case Err(error) => warnFellBack(fallback, path, "ファイルを読めません（${error}）")
+            case Err(error) => Log.fellBackThen(scope, path, fellBackTo, "ファイルを読めません（${error}）", fallback)
             case Ok(text) => match decode(text) {
-                case Some(doc) => doc
-                case None      => warnFellBack(fallback, path, "JSON として読めないか形が違います")
+                case Ok(doc)     => doc
+                case Err(reason) => Log.fellBackThen(scope, path, fellBackTo, reason, fallback)
             }
         }
 
-    /// 既定値へ替えた事実を 1 行知らせてから fallback を返す。呼ばれるのは読み込み・
-    /// リロード時だけで毎フレームは通らない。
-    def warnFellBack(fallback: a, path: String, reason: String): a =
-        Log.fellBackThen("doc", path, "丸ごと既定値", reason, fallback)
+    /// path を読んで trim して JSON にする。読めないとき readError・JSON でないとき parseError で
+    /// 呼び手の Err の型に合わせて返す（Doc ごとにエラーの文面が違うため）。
+    pub def readJsonWith(readError: IoError -> e, parseError: e, path: String): Result[e, Json] \ Fs.FileRead =
+        let content = run { Fs.ReadFile.read(path) } with Fs.ReadFile.runWithFileRead;
+        content
+            |> Result.mapErr(readError)
+            |> Result.flatMap(text -> parse(String.trim(text)) |> Option.toOk(parseError))
 
     /// path のファイルを読んで JSON にする。読めない・崩れているときは Err で返す。
     pub def readJson(path: String): Result[JsonError, Json] \ Fs.FileRead =
-        let content = run { Fs.ReadFile.read(path) } with Fs.ReadFile.runWithFileRead;
-        content
-            |> Result.mapErr(readError -> jsonError(PathTag.Root, Set#{"failed to read: ${readError}"}))
-            |> Result.flatMap(text -> parse(String.trim(text))
-                |> Option.toOk(jsonError(PathTag.Root, Set#{"JSON parse failed: ${path}"})))
+        readJsonWith(
+            readError -> jsonError(PathTag.Root, Set#{"failed to read: ${readError}"}),
+            jsonError(PathTag.Root, Set#{"JSON parse failed: ${path}"}),
+            path)
 
     /// JSON オブジェクトなら中身の Map を返す。違えば label 入りの文で断る。
     pub def asObject(label: String, json: Json): Result[JsonError, Map[String, Json]] =

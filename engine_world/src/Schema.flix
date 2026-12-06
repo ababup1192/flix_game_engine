@@ -91,14 +91,8 @@ pub mod Schema {
     /// path のスキーマファイルを読んで Schema にする。読めない・崩れている・形が違う、の
     /// どの段階で失敗したかがわかる文で断る。
     pub def load(path: String): Result[String, Schema] \ Fs.FileRead =
-        let readResult = run { Fs.ReadFile.read(path) } with Fs.ReadFile.runWithFileRead;
-        match readResult {
-            case Err(e)      => Err("スキーマファイルが読めません (${path}): ${e}")
-            case Ok(content) =>
-                DocJson.parse(String.trim(content))
-                    |> Option.toOk("スキーマの JSON が崩れています (${path})")
-                    |> Result.flatMap(fromJson)
-        }
+        DocJson.readJsonWith(e -> "スキーマファイルが読めません (${path}): ${e}", "スキーマの JSON が崩れています (${path})", path)
+            |> Result.flatMap(fromJson)
 
     /// ゲームコードが期待するフィールド名集合と、スキーマのセクションを突き合わせる
     /// (起動時 fail-fast 用)。過不足を「無い: xxx / 余分: yyy」の平易な 1 行で返す。
