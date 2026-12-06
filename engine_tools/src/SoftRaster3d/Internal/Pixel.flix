@@ -2,7 +2,7 @@
 
 pub mod SoftRaster3d.Internal.Pixel {
 
-    use SoftRaster3d.{Baked, Fog, Ink, Lights, Mat, PlacedBake, NeighborWeights, NormalMapping, Occlusions, ShadeEnv, Tri, affineSlot, applyFog, applyNormalMap, billboardCutoff, clamp01, colorSlot, evalLight, evalLightBaked, offsetSlot, stride, sunLitOf, tangentSlot, toSrgbOpaque, unoccluded, uv2Slot, uvSlot}
+    use SoftRaster3d.{Baked, Fog, Ink, Lights, Mat, PlacedBake, NeighborWeights, NormalMapping, Occlusions, ShadeEnv, Tri, affineSlot, applyFog, applyNormalMap, billboardCutoff, colorSlot, evalLight, evalLightBaked, offsetSlot, stride, sunLitOf, tangentSlot, toSrgbOpaque, unoccluded, uv2Slot, uvSlot}
 
     /// 三角形 ti が行 py（画素の中心の y）で覆う画素の奥行きを比べ、手前なら番号と重み（画面の段の λ0・λ1）を残す。
     /// ビルボードの α の抜きと cutout の材質の α の抜きと画素の模様の抜き（Scene3d.ditherKeepsPixel）は、深度を書く前に行う（抜いた画素の奥の物が見える）。
@@ -206,7 +206,7 @@ pub mod SoftRaster3d.Internal.Pixel {
         match depthBand {
             case Some((near, range)) =>
                 let (dx, dy, dz) = (px - ex, py - ey, pz - ez);
-                let gray = clamp01((Num.sqrt(dx * dx + dy * dy + dz * dz) - near) / Float64.max(range, 1.0e-6));
+                let gray = Num.clamp01((Num.sqrt(dx * dx + dy * dy + dz * dz) - near) / Float64.max(range, 1.0e-6));
                 (gray, gray, gray, 1.0)
             case None =>
                 let point = surfaceAt(v, weights);

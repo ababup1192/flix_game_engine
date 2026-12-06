@@ -1,6 +1,6 @@
 // BenchRun — 区間を順に回して 1 コマの値を集め、区間ごとに 1 行の JSON にする。
 // デスクトップとブラウザの入口が同じ物を使う（JVM だけの API を呼ばない）。
-// 直すのは bench/common の物。engine の根の make bench-common が sprite_stress・crowd2d・scene3d の src へ写す。
+// 直すのは bench/common の物。engine の根の make bench-common が sprite_stress・crowd2d・scene3d・hd2d_town・web_engine_compare の src へ写す。
 // WhyNot: src へ symlink しない — flix build（headless-run・gl-capture が使う）は symlink の .flix を読まない。
 mod BenchRun {
     use fge::{App, FrameDiagnostics, RenderUtil, Sort, TextSplit}

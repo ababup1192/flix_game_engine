@@ -33,6 +33,7 @@ mod Render3d.WebGpuShadowBoards {
     import java.lang.Double
     import java.lang.Object
     import java.util.Objects
+    use ContentHash.{finalize, fnv1aStep}
     use Render3d.SceneList.{SceneList, firstBillboardRowOf, rowCountOf, textureIdAt}
     use Render3d.ShadowMaps.{ShadowPass}
 
@@ -224,7 +225,7 @@ mod Render3d.WebGpuShadowBoards {
         let picked = found |> Array.foldLeft((acc, c) -> if (Set.memberOf(c#key, keys) and not Map.memberOf(c#key, acc)) Map.insert(c#key, c#cast, acc) else acc, Map.empty());
         let list = Render3d.SceneList.buildShadowList(inputs#context, Nil, Nil, picked |> Map.valuesOf |> List.map(f -> (f, None)));
         let (rx, ry, rz) = right;
-        let folded = keys |> Set.foldLeft(mixLane, mixLane(mixLane(mixLane(seed(), bits(rx)), bits(ry)), bits(rz)));
+        let folded = keys |> Set.foldLeft(fnv1aStep, fnv1aStep(fnv1aStep(fnv1aStep(seed(), bits(rx)), bits(ry)), bits(rz)));
         { key = "|bb:${Int64.toString(finalize(folded))}:${Int32.toString(Set.size(keys))}", keys = keys, list = list, values = inputs#place(list#values),
           bundles = Ref.fresh(Static, Map.empty()) }
 
@@ -236,13 +237,13 @@ mod Render3d.WebGpuShadowBoards {
         match (inputs#textureOf)(f#texture) {
             case Some(rt) if rt#flipped => (0i64, 0i64)
             case Some(rt) => if (not inputs#hasGroup(rt#texId)) (0i64, 0i64) else {
-                let s = finalize(mixLane(mixLane(mixLane(mixLane(seed(), Int32.toInt64(rt#texId)), bits(f#position#x)), bits(f#position#y)), bits(f#position#z)));
+                let s = finalize(fnv1aStep(fnv1aStep(fnv1aStep(fnv1aStep(seed(), Int32.toInt64(rt#texId)), bits(f#position#x)), bits(f#position#y)), bits(f#position#z)));
                 let r = f#sourceRect;
-                let h0 = mixLane(mixLane(mixLane(seed(), Int32.toInt64(rt#texId)), Int32.toInt64(Hash.hash(rt#version))), bits(rt#width));
-                let h1 = mixLane(mixLane(mixLane(mixLane(h0, bits(rt#height)), bits(r#position#x)), bits(r#position#y)), bits(r#size#x));
-                let h2 = mixLane(mixLane(mixLane(mixLane(h1, bits(r#size#y)), bits(f#position#x)), bits(f#position#y)), bits(f#position#z));
-                let h3 = mixLane(mixLane(mixLane(mixLane(h2, bits(f#size#x)), bits(f#size#y)), bits(f#anchor#x)), bits(f#anchor#y));
-                let k = finalize(mixLane(h3, (if (f#lit) 1i64 else 0i64) + (if (f#receiveShadows) 2i64 else 0i64)));
+                let h0 = fnv1aStep(fnv1aStep(fnv1aStep(seed(), Int32.toInt64(rt#texId)), Int32.toInt64(Hash.hash(rt#version))), bits(rt#width));
+                let h1 = fnv1aStep(fnv1aStep(fnv1aStep(fnv1aStep(h0, bits(rt#height)), bits(r#position#x)), bits(r#position#y)), bits(r#size#x));
+                let h2 = fnv1aStep(fnv1aStep(fnv1aStep(fnv1aStep(h1, bits(r#size#y)), bits(f#position#x)), bits(f#position#y)), bits(f#position#z));
+                let h3 = fnv1aStep(fnv1aStep(fnv1aStep(fnv1aStep(h2, bits(f#size#x)), bits(f#size#y)), bits(f#anchor#x)), bits(f#anchor#y));
+                let k = finalize(fnv1aStep(h3, (if (f#lit) 1i64 else 0i64) + (if (f#receiveShadows) 2i64 else 0i64)));
                 (if (k == 0i64) 1i64 else k, if (s == 0i64) 1i64 else s)
             }
             case None => (0i64, 0i64)
@@ -325,12 +326,5 @@ mod Render3d.WebGpuShadowBoards {
 
     def seed(): Int64 = -3750763034362895579i64
 
-    /// FNV-1a の 1 段（Render3d.ShadowMaps と同じ）。
-    def mixLane(h: Int64, x: Int64): Int64 = Int64.bitwiseXor(h, x) * 1099511628211i64
 
-    /// murmur3 の finalizer。
-    def finalize(h: Int64): Int64 =
-        let a = Int64.bitwiseXor(h, Int64.logicalRightShift({ dist = 33 }, h)) * -49064778989728563i64;
-        let c = Int64.bitwiseXor(a, Int64.logicalRightShift({ dist = 33 }, a)) * -4265267296055464877i64;
-        Int64.bitwiseXor(c, Int64.logicalRightShift({ dist = 33 }, c))
 }

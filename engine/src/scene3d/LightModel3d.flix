@@ -399,7 +399,7 @@ pub mod LightModel3d {
         Vec3Expr.Let("v", Vec3Expr.Scale(toEye, ScalarExpr.Ref("invToEye")),
         Vec3Expr.LetScalar("nv", ScalarExpr.Max(ScalarExpr.Num(minNormalView()), ScalarExpr.Dot(n, Vec3Expr.Ref("v"))),
         Vec3Expr.LetScalar("viewTerm", ScalarExpr.Div(smithOne(nv, alpha), ScalarExpr.Mul(ScalarExpr.Num(4.0), nv)),
-        Vec3Expr.LetScalar("dScale", ScalarExpr.Div(alphaSq, ScalarExpr.Num(pi())), body))))))))))))
+        Vec3Expr.LetScalar("dScale", ScalarExpr.Div(alphaSq, ScalarExpr.Num(Num.pi())), body))))))))))))
 
     /// Schlick-GGX の G1(x) = x / (x × (1 − α / 2) + α / 2)。
     def smithOne(x: ScalarExpr, alpha: ScalarExpr): ScalarExpr =
@@ -459,7 +459,7 @@ pub mod LightModel3d {
     /// 向き d（長さ 1）で環境マップ（正距円筒）を読む座標。u = 0.5 + atan2(d.x, −d.z) / 2π・v = 0.5 − asin(d.y) / π（v = 0 が絵の上 = 真上）。
     /// 向きは座標の約束（Scene3d の頭）のまま: 絵の真ん中（u = 0.5）が −Z・u = 0.75 が +X・u = 0 と 1 の継ぎ目が +Z。
     pub def environmentUvOf(d: Vec3.Vec3): (Float64, Float64) =
-        (0.5 + Num.atan2(d#x, 0.0 - d#z) / (2.0 * pi()), 0.5 - Num.asin(Float64.max(-1.0, Float64.min(1.0, d#y))) / pi())
+        (0.5 + Num.atan2(d#x, 0.0 - d#z) / (2.0 * Num.pi()), 0.5 - Num.asin(Float64.max(-1.0, Float64.min(1.0, d#y))) / Num.pi())
 
     /// 環境マップを読む段（roughness × 最後の段。levels = 段の数）。GPU は Render3dShaders.environmentColorAt が同じ式を木で書く。
     pub def environmentLodOf(roughness: Float64, levels: Int32): Float64 =
@@ -534,7 +534,6 @@ pub mod LightModel3d {
     /// n·v の下限（縁で 0 割りにならないように）。
     def minNormalView(): Float64 = LightModel3d.Internal.minNormalView()
 
-    def pi(): Float64 = 3.141592653589793
 
     /// 映り込みに使う空の 3 色（線形の量）と curve。場面に空があればその空・無ければ ambient + hemisphere の色（真っ黒にしない）。
     /// GL の uniform と CPU の描き手の引数は、この値を同じに入れる。
@@ -567,7 +566,7 @@ pub mod LightModel3d {
         let glow = Float64.max(0.0, sun#glow);
         if (not (len > 1.0e-12) or (intensity <= 0.0 and glow <= 0.0)) off
         else {
-            let toRadians = (deg: Float64) -> deg * pi() / 180.0;
+            let toRadians = (deg: Float64) -> deg * Num.pi() / 180.0;
             let radius = toRadians(Num.clamp(0.0, 179.0, sun#angularDiameter)) * 0.5;
             let innerCos = Num.cos(radius * 0.85);
             let outerCos = Float64.min(Num.cos(radius * 1.15), innerCos - 1.0e-4);
@@ -600,9 +599,9 @@ pub mod LightModel3d {
     /// 拡散の光 e に、Physical なら 1/π を掛ける（Legacy は掛けない。入力で選ぶ変種は Select で 1/π か 1）。
     def diffuseScaled(v: LightVariant, e: Vec3Expr): Vec3Expr = match v#lightUnits {
         case Some(Scene3d.LightUnits.Legacy)   => e
-        case Some(Scene3d.LightUnits.Physical) => Vec3Expr.Scale(e, ScalarExpr.Num(1.0 / pi()))
+        case Some(Scene3d.LightUnits.Physical) => Vec3Expr.Scale(e, ScalarExpr.Num(1.0 / Num.pi()))
         case None => Vec3Expr.Scale(e, ScalarExpr.Select(Cond.Greater(ScalarExpr.In(ScalarInput.PhysicalUnits), ScalarExpr.Num(0.0)),
-                                                         ScalarExpr.Num(1.0 / pi()), ScalarExpr.Num(1.0)))
+                                                         ScalarExpr.Num(1.0 / Num.pi()), ScalarExpr.Num(1.0)))
     }
 
     /// スポット 1 本の cone と shadowLit を、bindAttenuationAndFacing の名前に足して body の中で使えるようにする。

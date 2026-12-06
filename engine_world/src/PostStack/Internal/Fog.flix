@@ -16,7 +16,7 @@ pub mod PostStack.Internal.Fog {
 
     /// むらの波（長さは noise.size に掛ける倍率）。
     def noiseWaves(): List[Wave] =
-        let pi = Waves.pi();
+        let pi = Num.pi();
         { angle = 0.13 * pi, length = 1.0, weight = 0.4, phase0 = 0.0 } :: { angle = 0.58 * pi, length = 0.71, weight = 0.3, phase0 = 1.9 }
             :: { angle = 0.86 * pi, length = 0.47, weight = 0.2, phase0 = 3.3 } :: { angle = 0.34 * pi, length = 0.31, weight = 0.1, phase0 = 4.7 } :: Nil
 

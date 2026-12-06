@@ -25,7 +25,7 @@ pub mod Arc {
     def defaultSegments(): Int32 = 32
 
     /// 全周 = 2π（ラジアン）。全周リングの endAngle 既定や、比率→角度の換算に使う。
-    pub def tau(): Float64 = 6.283185307179586
+    pub def tau(): Float64 = Num.tau()
 
     /// 半径・太さ・開始/終了角を指定して円弧を生成する（alpha=1.0 不透明、segments 既定）。
     pub def make(radius: Float64, width: Float64,

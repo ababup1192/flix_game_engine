@@ -642,11 +642,11 @@ physics2d-same: ### [CPU=<倍>] | 2D の物理の指紋を PC とブラウザ（
 	[ -z "$$bad" ] || { echo "[physics2d-same] 違う:$$bad"; exit 1; }; \
 	echo "[physics2d-same] OK"
 
-# 3 つのベンチが共通に使う BenchRun.flix・BenchEnv.flix (bench/common) を各ベンチの src へ写す。直すのは bench/common の物。
+# 5 つのベンチが共通に使う BenchRun.flix・BenchEnv.flix (bench/common) を各ベンチの src へ写す。直すのは bench/common の物。
 .PHONY: bench-common
-bench-common: ### | bench/common の BenchRun.flix・BenchEnv.flix を 3 つのベンチの src へ写す
-	@for b in sprite_stress crowd2d scene3d; do cp bench/common/BenchRun.flix bench/common/BenchEnv.flix bench/$$b/src/; done
-	@echo "[bench-common] bench/common の 2 本を 3 つのベンチの src へ写した"
+bench-common: ### | bench/common の BenchRun.flix・BenchEnv.flix を 5 つのベンチの src へ写す
+	@for b in sprite_stress crowd2d scene3d hd2d_town web_engine_compare; do cp bench/common/BenchRun.flix bench/common/BenchEnv.flix bench/$$b/src/; done
+	@echo "[bench-common] bench/common の 2 本を 5 つのベンチの src へ写した"
 
 # ベンチのブラウザ版。bench-web-export は bench/<BENCH> を build/bench-web/<BENCH> へ書き出し、結果を頁の上と window.__bench に出す
 # script (bench/common/bench-overlay.js) を index.html に差し込む。bench-web は書き出してからヘッドレスの Chrome で開き、測り終えた結果を JSON で出す。

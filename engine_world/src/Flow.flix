@@ -212,7 +212,7 @@ pub mod Flow {
 
     /// 語彙を e2e/vocab.json の形にする（bin/fge flow check が読む。キーの順は固定）。
     pub def vocabJson(vocab: Vocab): String =
-        let quote = text -> "\"" + escape(text) + "\"";
+        let quote = text -> "\"" + Yarn.escape(text) + "\"";
         let list = xs -> "[" + (xs |> List.map(quote) |> String.intercalate(", ")) + "]";
         let argsJson = args -> "{" + (args |> Map.toList |> List.map(entry -> { let (k, v) = entry; "${quote(k)}: ${quote(v)}" }) |> String.intercalate(", ")) + "}";
         let probes = vocab#probes |> List.map(row -> { let (name, kind, doc) = row;
@@ -238,10 +238,6 @@ pub mod Flow {
         "  \"walker\": ${vocab#walker},\n" +
         "  \"places\": ${list(vocab#places)}\n" +
         "}\n"
-
-    def escape(text: String): String =
-        text |> String.replace(src = "\\", dst = "\\\\") |> String.replace(src = "\"", dst = "\\\"")
-             |> String.replace(src = "\n", dst = "\\n")
 
     // ── 手順（読み手が作る形）──
 

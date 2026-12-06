@@ -5,10 +5,8 @@
 /// 光の並びは LightModel3d.packPointLights・packSpotLights の形。shadow = 影を落とすスポット（SoftRaster3d.SpotShadow）。
 pub mod SoftRaster3dLight {
 
-    def clamp01(x: Float64): Float64 = Float64.max(0.0, Float64.min(1.0, x))
-
     def smoothstep(lo: Float64, hi: Float64, x: Float64): Float64 =
-        let t = if (hi == lo) (if (x >= hi) 1.0 else 0.0) else clamp01((x - lo) / (hi - lo));
+        let t = if (hi == lo) (if (x >= hi) 1.0 else 0.0) else Num.clamp01((x - lo) / (hi - lo));
         t * t * (3.0 - 2.0 * t)
 
     def toon(steps: Int32, x: Float64): Float64 =
@@ -36,7 +34,7 @@ pub mod SoftRaster3dLight {
         };
         let (points_10X, points_10Y, points_10Z) = lightAtPoints(points, 0, pointLit, pX, pY, pZ, nX, nY, nZ, physicalUnits, inverseUnitsPerMeterSquared, 0.0, 0.0, 0.0);
         let (spots_11X, spots_11Y, spots_11Z) = lightAtSpots(spots, 0, shadow, pX, pY, pZ, nX, nY, nZ, physicalUnits, inverseUnitsPerMeterSquared, 0.0, 0.0, 0.0);
-        let sunFacing_12 = clamp01((0.0 + (((nX * sunDirX) + (nY * sunDirY)) + (nZ * sunDirZ))));
+        let sunFacing_12 = Num.clamp01((0.0 + (((nX * sunDirX) + (nY * sunDirY)) + (nZ * sunDirZ))));
         let t_13 = (if ((physicalUnits > 0.0)) 0.3183098861837907 else 1.0);
         (toon(steps, ((((((t_9X + sky_0) * ao) * materialOcclusion) + (points_10X * aoDirect)) + (spots_11X * aoDirect)) + ((((sunColorX * sunFacing_12) * sunLit) * t_13) * aoDirect))), toon(steps, ((((((t_9Y + sky_0) * ao) * materialOcclusion) + (points_10Y * aoDirect)) + (spots_11Y * aoDirect)) + ((((sunColorY * sunFacing_12) * sunLit) * t_13) * aoDirect))), toon(steps, ((((((t_9Z + sky_0) * ao) * materialOcclusion) + (points_10Z * aoDirect)) + (spots_11Z * aoDirect)) + ((((sunColorZ * sunFacing_12) * sunLit) * t_13) * aoDirect))))
 
@@ -55,7 +53,7 @@ pub mod SoftRaster3dLight {
         let t_0 = (pX - eyeX);
         let t_1 = (pY - eyeY);
         let t_2 = (pZ - eyeZ);
-        let t_3 = clamp01(((Num.sqrt((((t_0 * t_0) + (t_1 * t_1)) + (t_2 * t_2))) - fogNear) / Float64.max((fogFar - fogNear), 1.0e-6)));
+        let t_3 = Num.clamp01(((Num.sqrt((((t_0 * t_0) + (t_1 * t_1)) + (t_2 * t_2))) - fogNear) / Float64.max((fogFar - fogNear), 1.0e-6)));
         ((colorX + ((fogColorX - colorX) * t_3)), (colorY + ((fogColorY - colorY) * t_3)), (colorZ + ((fogColorZ - colorZ) * t_3)))
 
     /// skyModel の空の色（太陽の値は LightModel3d.skySunValuesOf）。
@@ -105,7 +103,7 @@ pub mod SoftRaster3dLight {
         let l_15X = sunDirX;
         let l_15Y = sunDirY;
         let l_15Z = sunDirZ;
-        let facing_16 = clamp01((0.0 + (((nX * sunDirX) + (nY * sunDirY)) + (nZ * sunDirZ))));
+        let facing_16 = Num.clamp01((0.0 + (((nX * sunDirX) + (nY * sunDirY)) + (nZ * sunDirZ))));
         let (t_26X, t_26Y, t_26Z) = if ((facing_16 > 0.0)) {
             let h_17X = (l_15X + v_8X);
             let h_17Y = (l_15Y + v_8Y);
@@ -215,7 +213,7 @@ pub mod SoftRaster3dLight {
             let dSq_l1 = (((d_l0X * d_l0X) + (d_l0Y * d_l0Y)) + (d_l0Z * d_l0Z));
             let t_l5 = if ((physicalUnits > 0.0)) {
                 let ratio_l2 = (dSq_l1 / Float64.max(Vector.get(i + 6, lights), 1.0e-12));
-                let window_l3 = clamp01((1.0 - (ratio_l2 * ratio_l2)));
+                let window_l3 = Num.clamp01((1.0 - (ratio_l2 * ratio_l2)));
                 ((window_l3 * window_l3) / Float64.max((dSq_l1 * inverseUnitsPerMeterSquared), 1.0e-4))
             } else {
                 let falloff_l4 = Float64.max(0.0, (1.0 - (dSq_l1 / Float64.max(Vector.get(i + 6, lights), 1.0e-12))));
@@ -226,7 +224,7 @@ pub mod SoftRaster3dLight {
             let l_l8X = (d_l0X * inv_l7);
             let l_l8Y = (d_l0Y * inv_l7);
             let l_l8Z = (d_l0Z * inv_l7);
-            let facing_l9 = clamp01((0.0 + (((nX * l_l8X) + (nY * l_l8Y)) + (nZ * l_l8Z))));
+            let facing_l9 = Num.clamp01((0.0 + (((nX * l_l8X) + (nY * l_l8Y)) + (nZ * l_l8Z))));
             let k_l10 = (att_l6 * facing_l9);
             let t_l11 = (if ((physicalUnits > 0.0)) 0.3183098861837907 else 1.0);
             let t_l12 = Vector.get(i / 7, pointLit);
@@ -242,7 +240,7 @@ pub mod SoftRaster3dLight {
             let dSq_l1 = (((d_l0X * d_l0X) + (d_l0Y * d_l0Y)) + (d_l0Z * d_l0Z));
             let t_l5 = if ((physicalUnits > 0.0)) {
                 let ratio_l2 = (dSq_l1 / Float64.max(Vector.get(i + 11, lights), 1.0e-12));
-                let window_l3 = clamp01((1.0 - (ratio_l2 * ratio_l2)));
+                let window_l3 = Num.clamp01((1.0 - (ratio_l2 * ratio_l2)));
                 ((window_l3 * window_l3) / Float64.max((dSq_l1 * inverseUnitsPerMeterSquared), 1.0e-4))
             } else {
                 let falloff_l4 = Float64.max(0.0, (1.0 - (dSq_l1 / Float64.max(Vector.get(i + 11, lights), 1.0e-12))));
@@ -253,7 +251,7 @@ pub mod SoftRaster3dLight {
             let l_l8X = (d_l0X * inv_l7);
             let l_l8Y = (d_l0Y * inv_l7);
             let l_l8Z = (d_l0Z * inv_l7);
-            let facing_l9 = clamp01((0.0 + (((nX * l_l8X) + (nY * l_l8Y)) + (nZ * l_l8Z))));
+            let facing_l9 = Num.clamp01((0.0 + (((nX * l_l8X) + (nY * l_l8Y)) + (nZ * l_l8Z))));
             let k_l10 = (att_l6 * facing_l9);
             let cone_l11 = smoothstep(Vector.get(i + 6, lights), Vector.get(i + 7, lights), (0.0 - (((l_l8X * Vector.get(i + 3, lights)) + (l_l8Y * Vector.get(i + 4, lights))) + (l_l8Z * Vector.get(i + 5, lights)))));
             let lit_l12 = (if (((k_l10 > 0.0) and (cone_l11 > 0.0))) SoftRaster3d.shadowFactorAt(shadow, i, pX, pY, pZ) else 1.0);
@@ -270,7 +268,7 @@ pub mod SoftRaster3dLight {
             let dSq_l1 = (((d_l0X * d_l0X) + (d_l0Y * d_l0Y)) + (d_l0Z * d_l0Z));
             let t_l5 = if ((physicalUnits > 0.0)) {
                 let ratio_l2 = (dSq_l1 / Float64.max(Vector.get(i + 6, lights), 1.0e-12));
-                let window_l3 = clamp01((1.0 - (ratio_l2 * ratio_l2)));
+                let window_l3 = Num.clamp01((1.0 - (ratio_l2 * ratio_l2)));
                 ((window_l3 * window_l3) / Float64.max((dSq_l1 * inverseUnitsPerMeterSquared), 1.0e-4))
             } else {
                 let falloff_l4 = Float64.max(0.0, (1.0 - (dSq_l1 / Float64.max(Vector.get(i + 6, lights), 1.0e-12))));
@@ -281,7 +279,7 @@ pub mod SoftRaster3dLight {
             let l_l8X = (d_l0X * inv_l7);
             let l_l8Y = (d_l0Y * inv_l7);
             let l_l8Z = (d_l0Z * inv_l7);
-            let facing_l9 = clamp01((0.0 + (((nX * l_l8X) + (nY * l_l8Y)) + (nZ * l_l8Z))));
+            let facing_l9 = Num.clamp01((0.0 + (((nX * l_l8X) + (nY * l_l8Y)) + (nZ * l_l8Z))));
             let k_l10 = (att_l6 * facing_l9);
             let (t_l21X, t_l21Y, t_l21Z) = if ((k_l10 > 0.0)) {
                 let h_l11X = (l_l8X + v_8X);
@@ -312,7 +310,7 @@ pub mod SoftRaster3dLight {
             let dSq_l1 = (((d_l0X * d_l0X) + (d_l0Y * d_l0Y)) + (d_l0Z * d_l0Z));
             let t_l5 = if ((physicalUnits > 0.0)) {
                 let ratio_l2 = (dSq_l1 / Float64.max(Vector.get(i + 11, lights), 1.0e-12));
-                let window_l3 = clamp01((1.0 - (ratio_l2 * ratio_l2)));
+                let window_l3 = Num.clamp01((1.0 - (ratio_l2 * ratio_l2)));
                 ((window_l3 * window_l3) / Float64.max((dSq_l1 * inverseUnitsPerMeterSquared), 1.0e-4))
             } else {
                 let falloff_l4 = Float64.max(0.0, (1.0 - (dSq_l1 / Float64.max(Vector.get(i + 11, lights), 1.0e-12))));
@@ -323,7 +321,7 @@ pub mod SoftRaster3dLight {
             let l_l8X = (d_l0X * inv_l7);
             let l_l8Y = (d_l0Y * inv_l7);
             let l_l8Z = (d_l0Z * inv_l7);
-            let facing_l9 = clamp01((0.0 + (((nX * l_l8X) + (nY * l_l8Y)) + (nZ * l_l8Z))));
+            let facing_l9 = Num.clamp01((0.0 + (((nX * l_l8X) + (nY * l_l8Y)) + (nZ * l_l8Z))));
             let k_l10 = (att_l6 * facing_l9);
             let cone_l11 = smoothstep(Vector.get(i + 6, lights), Vector.get(i + 7, lights), (0.0 - (((l_l8X * Vector.get(i + 3, lights)) + (l_l8Y * Vector.get(i + 4, lights))) + (l_l8Z * Vector.get(i + 5, lights)))));
             let lit_l12 = (if (((k_l10 > 0.0) and (cone_l11 > 0.0))) SoftRaster3d.shadowFactorAt(shadow, i, pX, pY, pZ) else 1.0);

@@ -514,7 +514,7 @@ pub mod PostStack.Internal.Passes {
 
     /// 横のずれ（u）と縦のずれ（v）を作る波の組（向きと長さを散らし、重ねて 1 本ずつの縞が見えないようにした数）。長さは noiseSize に掛ける倍率。
     def distortWaves(): (List[Wave], List[Wave]) =
-        let pi = Waves.pi();
+        let pi = Num.pi();
         ({ angle = 0.42 * pi, length = 2.0, weight = 0.4, phase0 = 0.0 } :: { angle = 0.61 * pi, length = 1.37, weight = 0.3, phase0 = 1.3 }
              :: { angle = 0.17 * pi, length = 0.91, weight = 0.2, phase0 = 2.9 } :: { angle = 0.83 * pi, length = 0.59, weight = 0.1, phase0 = 4.1 } :: Nil,
          { angle = 0.55 * pi, length = 1.83, weight = 0.4, phase0 = 0.7 } :: { angle = 0.31 * pi, length = 1.21, weight = 0.3, phase0 = 2.2 }

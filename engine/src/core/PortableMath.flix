@@ -6,7 +6,7 @@
 pub mod PortableMath {
 
     /// π。
-    pub def pi(): Float64 = 3.141592653589793
+    pub def pi(): Float64 = Num.pi()
 
     /// 平方根（IEEE で正しく丸めるので JVM と wasm で同じ）。
     pub def sqrt(x: Float64): Float64 = Num.sqrt(x)

@@ -10,12 +10,18 @@ pub mod ContentHash {
     /// 何も混ぜていない鍵。
     pub def start(): Int64 = -3750763034362895579i64
 
-    /// 鍵 h へ 64 bit の語 word を 1 つ強く混ぜる（ShaderGen.hashMaterial と同じ混ぜ方）。
+    /// 鍵 h へ 64 bit の語 word を 1 つ強く混ぜる（ShaderDoc の材質の鍵も同じ混ぜ方）。
     pub def mix(word: Int64, h: Int64): Int64 =
-        let x0 = Int64.bitwiseXor(h * 1099511628211i64, word);
-        let x1 = Int64.bitwiseXor(x0, Int64.logicalRightShift(dist = 33, x0)) * -49064778989728563i64;
-        let x2 = Int64.bitwiseXor(x1, Int64.logicalRightShift(dist = 33, x1)) * -4265267296055464877i64;
-        Int64.bitwiseXor(x2, Int64.logicalRightShift(dist = 33, x2))
+        finalize(Int64.bitwiseXor(h * 1099511628211i64, word))
+
+    /// FNV-1a の 1 段（x 全体を 1 度に混ぜる）。散らしが弱いので、最後に finalize を通して使う。
+    pub def fnv1aStep(h: Int64, x: Int64): Int64 = Int64.bitwiseXor(h, x) * 1099511628211i64
+
+    /// murmur3 の finalizer（最後の数ビットまで散らす）。
+    pub def finalize(h: Int64): Int64 =
+        let a = Int64.bitwiseXor(h, Int64.logicalRightShift(dist = 33, h)) * -49064778989728563i64;
+        let b = Int64.bitwiseXor(a, Int64.logicalRightShift(dist = 33, a)) * -4265267296055464877i64;
+        Int64.bitwiseXor(b, Int64.logicalRightShift(dist = 33, b))
 
     /// 字 s（長さと UTF-16 の並び）を混ぜる。
     pub def mixString(s: String, h: Int64): Int64 =

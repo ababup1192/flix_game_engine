@@ -368,7 +368,8 @@ pub mod Yarn {
     pub def writeVocab(path: String, vocab: Vocab): Bool \ Fs.FileWrite =
         run { Fs.WriteFile.write({str = vocabJson(vocab)}, path) |> Result.isOk } with Fs.WriteFile.runWithFileWrite
 
-    def escape(text: String): String =
+    /// JSON の字の中へ入れる前に、バックスラッシュ・二重引用符・改行を逃がす（Flow.vocabJson も使う）。
+    pub def escape(text: String): String =
         text |> String.replace(src = "\\", dst = "\\\\") |> String.replace(src = "\"", dst = "\\\"")
              |> String.replace(src = "\n", dst = "\\n")
 }
