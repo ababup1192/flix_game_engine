@@ -172,6 +172,7 @@ func TestEngineWorldSrcSkipsOtherLayers(t *testing.T) {
 		"make render-par",
 		"make sync-engine-full",
 		"make sync-engine-full-web",
+		"make tape-check",
 		"make test JOBS=6 PKGS='engine_world hd2d-starter hd2d_town retro3d-horror-starter rpg-starter sound-novel-starter swarm2d_example tidepool-starter'",
 		"make web-load-check",
 	})
@@ -244,7 +245,7 @@ func TestRootWiringSelectsEverything(t *testing.T) {
 // 安全側: 全部の時のテストは全パッケージ。
 func TestEverythingTestsAllPackages(t *testing.T) {
 	p := plan(t, env, Options{}, files("Makefile")...)
-	if !hasVar(p, "test", "PKGS", "engine engine_tools engine_world game-starter hd2d-starter hd2d_town render_gl retro3d-horror-starter rpg-starter sound-novel-starter swarm2d_example tidepool-starter") {
+	if !hasVar(p, "test", "PKGS", "engine engine_tools engine_world game-starter game-starter-3d hd2d-starter hd2d_town render_gl retro3d-horror-starter rpg-starter sound-novel-starter swarm2d_example tidepool-starter") {
 		t.Errorf("run %v", lines(p))
 	}
 }

@@ -57,10 +57,6 @@
 - スクリーン px の塗り潰しコマンド列に変換する。`screenPos` は描画原点
   `pub def toRenderCmds(screenPos: Vec2.Vec2, scaleVec: Vec2.Vec2, arc: Arc): List[GameEngine.PolygonRenderCmd]`
 
-## AtomicFile — `engine/src/platform/AtomicFile.flix`
-- `path` へ書く。`fill` は渡された一時ファイルへ中身を全部書く関数。
-  `pub def write(path: String, fill: File -> Unit \ IO): Unit \ IO`
-
 ## AudioStreamPlayer — `engine/src/render2d/AudioStreamPlayer.flix`
 - デフォルト値で AudioStreamPlayer を生成する
   `pub def make(stream: String): AudioStreamPlayer`
@@ -349,8 +345,12 @@
 ## ContentHash — `engine/src/core/ContentHash.flix`
 - 何も混ぜていない鍵。
   `pub def start(): Int64`
-- 鍵 h へ 64 bit の語 word を 1 つ強く混ぜる（ShaderGen.hashMaterial と同じ混ぜ方）。
+- 鍵 h へ 64 bit の語 word を 1 つ強く混ぜる（ShaderDoc の材質の鍵も同じ混ぜ方）。
   `pub def mix(word: Int64, h: Int64): Int64`
+- FNV-1a の 1 段（x 全体を 1 度に混ぜる）。散らしが弱いので、最後に finalize を通して使う。
+  `pub def fnv1aStep(h: Int64, x: Int64): Int64`
+- murmur3 の finalizer（最後の数ビットまで散らす）。
+  `pub def finalize(h: Int64): Int64`
 - 字 s（長さと UTF-16 の並び）を混ぜる。
   `pub def mixString(s: String, h: Int64): Int64`
 - 数の並び v（長さと値のビット）を混ぜる。
