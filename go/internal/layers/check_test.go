@@ -1,10 +1,13 @@
 package layers
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func engineRoot(t *testing.T) string {
@@ -314,4 +317,68 @@ func TestValidatePackagesRejectsInvisibleDependency(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("app → base だけが見えない: %v", got)
 	}
+}
+
+// 索引の古さは更新時刻でなく #file の中身のハッシュで決める（usages が spans-resolved.tsv だけ書き直しても、時刻の差で古いと言わない）。
+func TestIndexStaleComparesContentHashes(t *testing.T) {
+	const body = "module A {}\n"
+	hash := fileHash16Text(body)
+	decl := func(src, entries string) string { return "# fge-refactor-decls 1 src=" + src + " env=e\n" + entries }
+	const head = "# fge-refactor-refs 1 src="
+	cases := []struct {
+		name     string
+		decl     string
+		refs     string
+		src      string // a.flix の中身
+		extra    string // 足した b.flix（索引に無い）
+		wantWhy  string // 理由に含む語（"" なら合っている）
+		touchNew bool   // ソースを索引より新しい時刻にする
+	}{
+		{"合っている", decl("k", "#file engine/src/a.flix "+hash+"\n"), head + "k\n", body, "", "", false},
+		{"時刻だけ新しい", decl("k", "#file engine/src/a.flix "+hash+"\n"), head + "k\n", body, "", "", true},
+		{"中身が替わった", decl("k", "#file engine/src/a.flix "+hash+"\n"), head + "k\n", body + "// x\n", "", "1 本", false},
+		{"足したファイル", decl("k", "#file engine/src/a.flix "+hash+"\n"), head + "k\n", body, "module B {}\n", "engine/src/b.flix", false},
+		{"写しの道で載る", decl("k", "#file src/engine/a.flix "+hash+"\n"), head + "k\n", body, "", "", false},
+		{"decl と refs の鍵が違う", decl("k", "#file engine/src/a.flix "+hash+"\n"), head + "z\n", body, "", "別の走行", false},
+		{"refs が無い", decl("k", "#file engine/src/a.flix "+hash+"\n"), "", body, "", "refs.tsv", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			root := t.TempDir()
+			write := func(rel, text string) {
+				p := filepath.Join(root, filepath.FromSlash(rel))
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(text), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write("build/refactor/spans-resolved.decl.tsv", c.decl)
+			if c.refs != "" {
+				write("build/refactor/spans-resolved.refs.tsv", c.refs)
+			}
+			write("engine/src/a.flix", c.src)
+			files := []File{{Path: "engine/src/a.flix", Kind: Src}}
+			if c.extra != "" {
+				write("engine/src/b.flix", c.extra)
+				files = append(files, File{Path: "engine/src/b.flix", Kind: Src})
+			}
+			if c.touchNew {
+				future := time.Now().Add(time.Hour)
+				if err := os.Chtimes(filepath.Join(root, "engine", "src", "a.flix"), future, future); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got := IndexStale(root, files)
+			if (c.wantWhy == "") != (got == "") || !strings.Contains(got, c.wantWhy) {
+				t.Fatalf("理由に %q を含むはず（空なら合っている）: %q", c.wantWhy, got)
+			}
+		})
+	}
+}
+
+func fileHash16Text(s string) string {
+	h := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(h[:8])
 }
