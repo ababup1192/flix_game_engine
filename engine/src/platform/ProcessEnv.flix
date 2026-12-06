@@ -1,7 +1,8 @@
-// ProcessEnv — プロセスの境目。環境変数の表を読むのと、終了コードでプロセスを終えるのはここだけ（engine_world とその上。
-// engine は環境変数を読まず（例外は門の試験の口 HashCollisionTest だけ）、engine_world が見えない render_gl・engine_tools は環境変数を読む写しを 1 つずつ持つ）。
+// ProcessEnv — プロセスの境目。環境変数の表を読むのと、終了コードでプロセスを終えるのはここだけ（engine に置く: render_gl・engine_tools・engine_world のどれからも見える）。
 // 入口の頭（ゲームの main・描き出しの入口・App.launch など）で 1 回だけ snapshot を読み、要る値を引数で奥へ渡す。
 // 常駐（App.Headless）から呼ばれる入口は snapshot を読まず、要求の表（App.Headless.envOf(req)）を読む。
+// WhyNot: engine の契約層の規則（forbid.json の engine-contract-jvm-call・engine-contract-system）の例外。engine_world・engine_tools・render_gl の
+// 3 つが同じ入口を使うので、兄弟の層どうしが見える engine へ置いた。他のファイルは環境変数を読まない。
 pub mod ProcessEnv {
     import java.lang.System
 

@@ -11,10 +11,10 @@
 
 | 役 | 役割 | 依存してよい先 | 純粋 / effect | package |
 |---|---|---|---|---|
-| **base** | ベクトル・行列・色・ノイズ・ハッシュ・並べ替え・多角形・Log・文字列の候補出し（Suggest） | なし | 純粋 | engine・engine_world |
-| **platform** | 実機・ブラウザとの口の契約（Platform・RenderTarget・ProjectLoader・BackgroundLoad・ContentCache・AtomicFile・ProcessEnv・ゲームパッド） | base・scene | effect | engine・engine_world・engine_tools |
-| **scene** | 描く物の記述（DrawCmd・2D の部品・Scene3d/Mesh3d/Camera3d・ShaderDoc・Gltf・Mip・画像と文字の型・Ray3d・当たりの形・Hit・AudioStreamPlayer） | base | 純粋 | engine・engine_world |
-| **shading** | 見た目の式（LightModel3d・ShaderGen/Eval/Json・ShaderAst・PostProcess） | base・scene・platform | 純粋 | engine・render_gl |
+| **base** | ベクトル・行列・色・ノイズ・ハッシュ・並べ替え・多角形・Log・文字列の候補出し（Suggest） | なし | 純粋 | engine |
+| **platform** | 実機・ブラウザとの口の契約（Platform・RenderTarget・ProjectLoader・BackgroundLoad・ContentCache・AtomicFile・ProcessEnv・ゲームパッド） | base・scene | effect | engine |
+| **scene** | 描く物の記述（DrawCmd・2D の部品・Scene3d/Mesh3d/Camera3d・ShaderDoc・Gltf・Mip・画像と文字の型・Ray3d・当たりの形・Hit・AudioStreamPlayer） | base | 純粋 | engine |
+| **shading** | 見た目の式（LightModel3d・ShaderGen/Eval/Json・ShaderAst・PostProcess） | base・scene・platform | 純粋 | engine |
 | **framework** | ゲームの土台（ECS・Doc/Schema/JSON・セーブ・Clock・Tween・TaskPool・WarnSink・Grid・PropertyTest 以外の検査の道具 AllocMeter・GameLogger） | base・scene・platform | 混ざり | engine_world |
 | **audio** | 音の合成・ミキサー・フェード・Sfx・Emit | base・platform・framework | 純粋 | engine_world |
 | **physics** | 物理のシミュレーション（PhysicsWorld2d/3d・RigidBody・Collider・CharacterBody3d・PhysicsDoc2d・HitDoc・Scene3dCheck） | base・scene・framework | 純粋 | engine_world |
@@ -22,9 +22,9 @@
 | **ui** | 画面の部品（UiDoc・UiLayout・Flex・メニュー・RichText） | base・scene・platform・framework・drawing | 純粋 | engine_world |
 | **story** | 台本・時刻表・会話の進行（Yarn*・Timeline・Journey・SceneSeq・Calendar・Worldline） | framework・ui・audio・drawing | 混ざり | engine_world |
 | **renderer** | 描き手（区画 4 つ） | base・scene・shading・platform | effect | render_gl |
-| **backend_cpu** | CPU の描き手 SoftRaster・SoftRaster3d・RenderCache・DrawHash・HeadlessFont・ShadowmaskBake | base・scene・shading・platform | effect | engine_tools |
+| **backend_cpu** | CPU の描き手 SoftRaster・SoftRaster3d・RenderCache・Filmstrip・DrawHash・HeadlessFont・ShadowmaskBake | base・scene・shading・platform | effect | engine_tools |
 | **app** | ゲームループ（App・Flow・Runner・RemoteDebug・HitchDetector）と、app に結ばれた口（Resources・InputMap・Loop・Tape・Annotate・PropertyTest） | framework・drawing・physics・ui・story・audio | effect | engine_world |
-| **devtools** | 作り手の道具（Headless 描き出し・ReferenceSite/Diff・RenderLint・Filmstrip・GifEncoder・SfxSynth・CpuTiming・LogCapture） | backend_cpu | effect | engine_tools |
+| **devtools** | 作り手の道具（Headless 描き出し・ReferenceSite/Diff・RenderLint・GifEncoder・SfxSynth・CpuTiming・LogCapture） | backend_cpu | effect | engine_tools |
 | **assembly** | 組み立て（engine_full/src/full・engine_web）。役でなく末端 | * | effect | engine_web・engine_full |
 
 `renderer` の区画（`--layer renderer:<区画>`）:
@@ -32,7 +32,7 @@
 | 区画 | 中身 | 区画の中で依存してよい先 |
 |---|---|---|
 | plan | ScenePlan・SceneList・StaticRows・Material・Uniforms・ShaderLibrary・Render3dShaders/Glsl/Wgsl・RenderFrame の合成・RenderPaint の決め・フォント・スプライト | なし |
-| gl | Gl*（GlRows・GlStatic・GlScreenPasses…）・RenderTargetGl・RenderBuf・GpuTimer・GlCallLog | plan |
+| gl | Gl*（GlRows・GlStatic・GlScreenPasses…）・RenderTargetGl・RenderBuf・GlCallLog | plan |
 | webgpu | WebGpu*・Render3d/WebGpuRenderer 以下・RenderPaint/Internal/WebGpu* | plan |
 | desktop | LwjglLayer・Lwjgl*・SdlPad・RenderAudio・GlOffscreen・WebGpuOffscreen・GpuOffscreen・WebGpuWindowLayer | gl・webgpu |
 

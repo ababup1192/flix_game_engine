@@ -1,13 +1,9 @@
-<!-- engine v0.127.0 / 生成: 2026-12-05 -->
+<!-- engine v0.127.0 / 生成: 2026-12-06 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_tools
 
 `engine_tools/src` 配下の `pub def` / `pub enum` / `pub type alias` の一覧。索引は [api-digest.md](../api-digest.md)。
-
-## AtomicFile — `engine_tools/src/AtomicFile.flix`
-- `path` へ書く。`fill` は渡された一時ファイルへ中身を全部書く関数。
-  `pub def write(path: String, fill: File -> Unit \ IO): Unit \ IO`
 
 ## CpuTiming — `engine_tools/src/CpuTiming.flix`
 - 測り方: warmup は捨てる回数、runs は測る回数。
@@ -547,7 +543,3 @@
   `pub def environmentDirectionAt(pX: Float64, pY: Float64, pZ: Float64, nX: Float64, nY: Float64, nZ: Float64, _albedoX: Float64, _albedoY: Float64, _albedoZ: Float64, _metalRoughX: Float64, metalRoughY: Float64, _metalRoughZ: Float64, eyeX: Float64, eyeY: Float64, eyeZ: Float64, envBoxMinX: Float64, envBoxMinY: Float64, envBoxMinZ: Float64, envBoxMaxX: Float64, envBoxMaxY: Float64, envBoxMaxZ: Float64, envBoxCenterX: Float64, envBoxCenterY: Float64, envBoxCenterZ: Float64, envBoxOn: Float64): (Float64, Float64, Float64)`
 - 点光源 1 本の影の割合（LightModel3d.PointShadowCodegen の式。光が届かない・面が背を向けた・near より手前の点は 1）。
   `pub def pointShadowLitAt(faces: Vector[Vector[Float64]], tileSize: Int32, pcf: Int32, scale: Float64, bias: Float64, normalBias: Float64, lightX: Float64, lightY: Float64, lightZ: Float64, reach: Float64, near: Float64, depthA: Float64, depthB: Float64, strength: Float64, pX: Float64, pY: Float64, pZ: Float64, gX: Float64, gY: Float64, gZ: Float64, nX: Float64, nY: Float64, nZ: Float64): Float64`
-
-## ToolsProcessEnv — `engine_tools/src/ToolsProcessEnv.flix`
-- 今のプロセスの環境変数を丸ごと表にする。
-  `pub def snapshot(): Map[String, String] \ IO`

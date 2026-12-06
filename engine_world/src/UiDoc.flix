@@ -835,56 +835,9 @@ pub mod UiDoc {
         }
 
     /// 色 1 値のパース（"#rrggbb" / {"hsv":[h,s,v]} / {"rgb":[r,g,b]} / "@パレット名"）。
-    /// pub なのは fx.json（FxDoc）が同じ色表記を読むため — 色方言の定義はここに一本化する。
+    /// pub なのは fx.json（FxDoc）が同じ色表記を読むため。実体は DocJson.colorOf（drawing の Doc が ui を引かずに読めるように）。
     pub def colorOf(palette: Map[String, Color], key: String, json: Json): Result[JsonError, Color] =
-        match json {
-            case JString(s) =>
-                if (String.startsWith(prefix = "@", s))
-                    Map.get(String.drop(1, s), palette) |> Option.toOk(DocJson.jsonError(Root,
-                        Set#{"${key}: unknown palette color '${s}' (defined: ${definedNames(palette)})"}))
-                else hexToColor(s)
-            case JObject(m)   => match (Map.get("hsv", m), Map.get("rgb", m)) {
-                case (Some(hsvJson), None) =>
-                    floats3(key, hsvJson) |> Result.map(t -> {
-                        let (h, s, v) = t;
-                        Color.hsv({ h = h, s = s, v = v })
-                    })
-                case (None, Some(rgbJson)) =>
-                    floats3(key, rgbJson) |> Result.map(t -> {
-                        let (r, g, b) = t;
-                        ({ r = r, g = g, b = b }: Color)
-                    })
-                case _ => Err(colorFormatError(key))
-            }
-            case _ => Err(colorFormatError(key))
-        }
-
-    /// パレット定義名の一覧を読みやすい形にする(空なら "none")。
-    def definedNames(palette: Map[String, Color]): String =
-        let names = Map.keysOf(palette) |> Set.toList;
-        if (List.isEmpty(names)) "none" else String.intercalate(", ", names)
-
-    def colorFormatError(key: String): JsonError =
-        DocJson.jsonError(Root, Set#{"${key} must be \"#rrggbb\", {\"hsv\":[h,s,v]}, or {\"rgb\":[r,g,b]}"})
-
-    def floats3(key: String, json: Json): Result[JsonError, (Float64, Float64, Float64)] =
-        match json {
-            case JArray(v) => match Vector.toList(v) {
-                case JNumber(a) :: JNumber(b) :: JNumber(c) :: Nil =>
-                    Ok((bigDecToF64(a), bigDecToF64(b), bigDecToF64(c)))
-                case _ => Err(DocJson.jsonError(Root, Set#{"${key} components must be 3 numbers"}))
-            }
-            case _ => Err(DocJson.jsonError(Root, Set#{"${key} components must be 3 numbers"}))
-        }
-
-    /// "#rrggbb"（先頭 # は任意）を Color へ。6 桁 16 進以外は Err。
-    /// 読み取り自体は Color.hex が持つ（Flix のリテラルからも同じ変換を使えるように）。
-    /// ここは JSON の言葉づかいでの説明を足すだけ。
-    def hexToColor(hex: String): Result[JsonError, Color] =
-        match Color.hex(hex) {
-            case Some(c) => Ok(c)
-            case None    => Err(DocJson.jsonError(Root, Set#{"hex color must be #rrggbb (got: ${hex})"}))
-        }
+        DocJson.colorOf(palette, key, json)
 
     def white(): Color = {r = 1.0, g = 1.0, b = 1.0}
 

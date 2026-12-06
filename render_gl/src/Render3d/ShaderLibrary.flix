@@ -343,7 +343,7 @@ pub mod Render3d.ShaderLibrary {
     /// 環境変数 FLIX_GE_SHADER_VARIANTS（記録のファイルの道。fge run と fge debug が web/WebMain.flix のあるゲームにだけ置く）があれば、
     /// provider に記録を足した ShaderSources（新しい鍵を見た時だけファイルへ書く）。無ければ記録しない ShaderSources。
     pub def recordingFromEnv(provider: ShaderSourceProvider): ShaderSources \ IO =
-        match Map.get("FLIX_GE_SHADER_VARIANTS", LwjglEnv.snapshot()) |> Option.filter(p -> not String.isEmpty(p)) {
+        match Map.get("FLIX_GE_SHADER_VARIANTS", ProcessEnv.snapshot()) |> Option.filter(p -> not String.isEmpty(p)) {
             case None       => withoutRecording(provider)
             case Some(path) => recordingTo(path, provider)
         }

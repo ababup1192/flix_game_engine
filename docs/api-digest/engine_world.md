@@ -690,7 +690,7 @@
 
 ## AudioMixdown — `engine_world/src/AudioMixdown.flix`
 - 1 コマぶんの音の宣言。
-  `pub type alias MixFrame = { plays = List[String], sustained = List[App.Sustain], mixer = AudioMixer.Mixer }`
+  `pub type alias MixFrame = { plays = List[String], sustained = List[{ name = String, volume = Float64, pitch = Float64 }], mixer = AudioMixer.Mixer }`
 - コマの並びを sampleRate の波形へ書き出す。sounds に無い名前は鳴らない（実機と同じ）。
   `pub def mixdown(sampleRate: Int32, fps: Float64, sounds: Map[String, Vector[Float64]], frames: List[MixFrame]): Vector[Float64]`
 - mixdown に、鳴り続ける音のループ点を足した物。loopStarts = 名前 → 繰り返しの頭のサンプル番号
@@ -1148,6 +1148,8 @@
   `pub def atNode(path: String, r: Result[JsonError, a]): Result[JsonError, a]`
 - エラーを編集者向けの一文にする。jsonError / atNode が詰めた文章は `TypeMismatch` のコンテナを
   `pub def describe(e: JsonError): String`
+- 色 1 値のパース（"#rrggbb" / {"hsv":[h,s,v]} / {"rgb":[r,g,b]} / "@パレット名"）。色方言の定義はここに一本化する。
+  `pub def colorOf(palette: Map[String, Color], key: String, json: Json): Result[JsonError, Color]`
 
 ## DocSpec — `engine_world/src/DocSpec.flix`
 - Doc 1 種の欄の宣言（make で作る）。
@@ -1680,28 +1682,6 @@
   `pub def indexOf(key: Key, n: Int32): Int32`
 - 鍵で列から 1 つ選ぶ（空なら None）。台詞の差分・敵の出す技・タイルの柄を、乱数の状態を
   `pub def pickBy(key: Key, xs: List[a]): Option[a]`
-
-## Hit — `engine_world/src/Hit.flix`
-- 当たりの形 1 個。dx/dy は持ち主の位置からのずれ（px）で、錨（中心か足元か）は絵に従う。
-  `pub enum HitShape { case CircleH({ dx = Float64, dy = Float64, r = Float64 }) case BoxH({ dx = Float64, dy = Float64, w = Float64, h = Float64 }) }`
-- 当たり判定に置く物 1 個。tag は当たったとき返してほしい値（敵そのもの等）。
-  `pub type alias Body[a] = { tag = a, pos = Vec2.Vec2, shapes = List[HitShape] }`
-- 1対1の判定。posA に置いた shapesA と posB に置いた shapesB がどこかで重なるか。
-  `pub def overlaps(posA: Vec2.Vec2, shapesA: List[HitShape], posB: Vec2.Vec2, shapesB: List[HitShape]): Bool`
-- pos に置いた shapes に最初に触れている body の tag（無ければ None）。
-  `pub def firstHit(pos: Vec2.Vec2, shapes: List[HitShape], bodies: List[Body[a]]): Option[a]`
-- pos に置いた shapes に触れている全 body の tag。
-  `pub def hits(pos: Vec2.Vec2, shapes: List[HitShape], bodies: List[Body[a]]): List[a]`
-- pos に置いた shapes がどれかに触れているか。
-  `pub def anyHit(pos: Vec2.Vec2, shapes: List[HitShape], bodies: List[Body[a]]): Bool`
-- 宣言した寸法を Physics2D 系の Store に流すための変換。オフセットは呼び側が位置に足す。
-  `pub def toCollisionShape(shape: HitShape): (Vec2.Vec2, CollisionShape2D)`
-- 円×円: 中心間の距離が半径の和より短ければ当たり（ちょうど接するのは外）。
-  `pub def circleCircle(ca: Vec2.Vec2, ra: Float64, cb: Vec2.Vec2, rb: Float64): Bool`
-- 箱×箱: 軸ごとに中心間のずれが半分幅の和より小さければ当たり（AABB）。
-  `pub def boxBox(ca: Vec2.Vec2, wa: Float64, ha: Float64, cb: Vec2.Vec2, wb: Float64, hb: Float64): Bool`
-- 点×箱: 点が中心 c・幅 w・高さ h の箱の中か（縁の上は外 — boxBox の点版）。
-  `pub def pointBox(p: Vec2.Vec2, c: Vec2.Vec2, w: Float64, h: Float64): Bool`
 
 ## HitDoc — `engine_world/src/HitDoc.flix`
 - 名前 → 形の列。hitbox.json の "hit" と同じ形。
@@ -2292,12 +2272,6 @@
   `pub def resolveQuality(sizeClass: Display.SizeClass, s: Stack): Stack`
 - 問題 1 件の知らせの字。
   `pub def issueText(issue: Issue): String`
-
-## ProcessEnv — `engine_world/src/ProcessEnv.flix`
-- 今のプロセスの環境変数を丸ごと表にする。
-  `pub def snapshot(): Map[String, String] \ IO`
-- 0 ならそのまま戻り、それ以外はその終了コードでプロセスを終える。
-  `pub def exitWith(code: Int32): Unit \ IO`
 
 ## PropertyTest — `engine_world/src/PropertyTest.flix`
 - 1 回分の入力。r はゲームの役の enum。マウスは左ボタン 1 つ。
@@ -2924,7 +2898,7 @@
 - 層の天井の z。
   `pub def top(layer: t): Int32 with SortingLayer[t]`
 - 層ごとの木を 1 本の絵の列にする。各層の木はその層の底から積み、topLayer で送った物は送り先の層の
-  `pub def compose(ctx: App.ViewCtx, entries: List[(t, Tree[t, a])]): List[Render.PlacedItem] with SortingLayer[t], ToString[t]`
+  `pub def compose(ctx: { warnOnce = WarnSink.WarnSink | r }, entries: List[(t, Tree[t, a])]): List[Render.PlacedItem] with SortingLayer[t], ToString[t]`
 - 木に積んだ当たり（ZStack.hit・hitAnywhere・blocking・modal）の列。前後は compose と同じ道筋で決まる
   `pub def hitsOf(entries: List[(t, Tree[t, a])]): Hits[a] with SortingLayer[t], ToString[t]`
 - point の下のいちばん手前の押せる物（無い・窓が塞いでいる所は None）。`pickIn(point, hitsOf(entries))`。
@@ -2940,7 +2914,7 @@
 - 0.39 で消す —— 当たりは描く木に ZStack.hit で積み、pickFrom で選ぶ（この口は描く木と別の表を書かせる）。
   `pub def pick(point: Vec2.Vec2, entries: List[(t, List[(a, Rect2.Rect2)])]): Option[a] with SortingLayer[t]`
 - 1 つの層だけの compose。
-  `pub def stack(ctx: App.ViewCtx, layer: t, tree: Tree[t, a]): List[Render.PlacedItem] with SortingLayer[t], ToString[t]`
+  `pub def stack(ctx: { warnOnce = WarnSink.WarnSink | r }, layer: t, tree: Tree[t, a]): List[Render.PlacedItem] with SortingLayer[t], ToString[t]`
 - 表の決まりをテストで確かめる用: 奥から手前へ並べた層が、どれも底 <= 天井で、隣どうし交ざらずに上がっていくか。
   `pub def isStacked(layers: List[t]): Bool with SortingLayer[t]`
 - 表の決まりをテストで確かめる用: どの層も outer（底, 天井）の中に収まるか。
@@ -2963,14 +2937,6 @@
   `pub def flee(canEnter: ((Int32, Int32)) -> Bool, self: (Int32, Int32), threat: (Int32, Int32), limit: Int32): Option[(Int32, Int32)]`
 - 気の向くままの 1 歩。何歩目か（beat）と塩（salt）のハッシュで向きを引くので、
   `pub def wander(canEnter: ((Int32, Int32)) -> Bool, self: (Int32, Int32), beat: Int32, salt: Int32): Option[(Int32, Int32)]`
-
-## Suggest — `engine_world/src/Suggest.flix`
-- a と b の編集距離（大文字小文字は区別しない）。隣り合う 2 字の入れ替え（tpa → tap）も 1 と数える。
-  `pub def distance(a: String, b: String): Int32`
-- known のうち name に近い名前（距離 2 以内（3 字以下の名前は 1 以内）か、2 字以上の頭が同じ物）を近い順に 3 つまで。
-  `pub def near(name: String, known: List[String]): List[String]`
-- 知らせの後ろに付ける 1 句: 近い名前があれば「（もしかして: a / b）」、無ければ使える名前を 12 個まで。
-  `pub def hint(name: String, known: List[String]): String`
 
 ## Sway — `engine_world/src/Sway.flix`
 - 基本の揺れ。sin(time*freq + phase*2π)、範囲 -1..1。phase(0..1)で個体ごとに位相をずらす。

@@ -142,16 +142,16 @@
       "id": "process-env-entry",
       "suffixes": [".flix"],
       "prefixes": ["engine/src/", "engine_world/src/", "engine_tools/src/", "templates/"],
-      "skip": ["engine_world/src/ProcessEnv.flix", "engine_tools/src/SoftRaster.flix", "engine_tools/src/SoftRaster3d.flix", "engine_tools/src/ToolsProcessEnv.flix", "engine/src/core/HashCollisionTest.flix"],
+      "skip": ["engine/src/platform/ProcessEnv.flix", "engine_tools/src/SoftRaster.flix", "engine_tools/src/SoftRaster3d.flix", "engine/src/core/HashCollisionTest.flix"],
       "skipDirs": ["test", "build", "lib"],
       "pattern": "\\bSystem\\.getenv\\b|\\bSys\\.Env\\.|\\bFlow\\.Cli\\.envOr\\b",
-      "hint": "環境変数は入口の頭で 1 回だけ読み、要る値を引数で奥へ渡す。入口の頭で App.Headless.envOf(req)（常駐の /run からも呼ぶ <名前>Job(req)）か ProcessEnv.snapshot() を読み、奥は Map[String, String] を引数で受ける（Flow.Cli.getEnvOr(env, 名前, 既定値)・Flow.Cli.mainOf(app, env) の形）。常駐では奥で読むと、要求の env ではなく常駐を起こした時の env が見える。例外は skip に並べたファイルだけ（ProcessEnv が読む 1 か所・engine_world が見えない engine_tools の写し ToolsProcessEnv と、出力に効かない調子の旗 FGE_SOFT_SERIAL と、engine のリポの門だけで使うハッシュの衝突の試験の口 FGE_HASH_COLLIDE（HashCollisionTest）。理由はその行の WhyNot）（engine の docs/design/render-speed.md 2.5 節）"
+      "hint": "環境変数は入口の頭で 1 回だけ読み、要る値を引数で奥へ渡す。入口の頭で App.Headless.envOf(req)（常駐の /run からも呼ぶ <名前>Job(req)）か ProcessEnv.snapshot() を読み、奥は Map[String, String] を引数で受ける（Flow.Cli.getEnvOr(env, 名前, 既定値)・Flow.Cli.mainOf(app, env) の形）。常駐では奥で読むと、要求の env ではなく常駐を起こした時の env が見える。例外は skip に並べたファイルだけ（ProcessEnv が読む 1 か所と、出力に効かない調子の旗 FGE_SOFT_SERIAL と、engine のリポの門だけで使うハッシュの衝突の試験の口 FGE_HASH_COLLIDE（HashCollisionTest）。理由はその行の WhyNot）（engine の docs/design/render-speed.md 2.5 節）"
     },
     {
       "id": "process-exit-entry",
       "suffixes": [".flix"],
       "prefixes": ["engine/src/", "engine_world/src/", "engine_tools/src/", "templates/"],
-      "skip": ["engine_world/src/ProcessEnv.flix"],
+      "skip": ["engine/src/platform/ProcessEnv.flix"],
       "skipDirs": ["test", "build", "lib"],
       "pattern": "\\bSystem\\.exit\\b",
       "hint": "奥でプロセスを終えない（常駐の /run から呼ばれると常駐ごと落ちる）。奥は終了コード（Int32）を返し、入口の頭の 1 行で App.Headless.exitWith(xJob(App.Headless.requestFromProcess())) か ProcessEnv.exitWith(コード) に渡す。例外は skip に並べたファイルだけ（ProcessEnv が終える 1 か所。理由はその行の WhyNot）（engine の docs/design/render-speed.md 2.5 節）"
@@ -176,7 +176,7 @@
       "id": "engine-contract-import",
       "suffixes": [".flix"],
       "prefixes": ["engine/src/"],
-      "skip": ["engine/src/core/IdentityCache.flix"],
+      "skip": ["engine/src/core/IdentityCache.flix", "engine/src/platform/AtomicFile.flix"],
       "skipDirs": ["test", "build", "lib"],
       "pattern": "\\bimport\\s+\\S",
       "hint": "engine（契約層）は型と純粋な関数だけを持つ。import してよいのは java.lang.{Math, Float, Double, Object, Throwable, System（stderr だけ）}・java.math.*・java.security.MessageDigest・java.nio.ByteBuffer・java.lang.ref.WeakReference（例外は skip の IdentityCache が参照で引く表 java.util.IdentityHashMap を使う 1 か所。理由はそのファイルの WhyNot）。スレッド（java.util.concurrent）・絵のデコード（java.awt・javax.imageio）・プロセス・ファイル（java.io.File）・開発の道具（java.lang.management・com.sun）は handler の側（render_gl・engine_tools・engine_world）へ置き、effect の op（LoadProgress.runTasks・imageDecoder など）で受け取る（engine の docs/migrations/0.81.0.md）",
@@ -186,16 +186,16 @@
       "id": "engine-contract-jvm-call",
       "suffixes": [".flix"],
       "prefixes": ["engine/src/"],
-      "skip": [],
+      "skip": ["engine/src/platform/ProcessEnv.flix"],
       "skipDirs": ["test", "build", "lib"],
       "pattern": "\\bSys\\.Env\\.|\\bProcessBuilder\\b|\\bProcessHandle\\b|\\bspawn\\s+\\S|\\bChannel\\.|\\.runWithIO\\b",
-      "hint": "engine（契約層）で JVM の物を直に呼ばない: 環境変数（Sys.Env）は engine_world の ProcessEnv.snapshot() を入口の頭で読んで引数で渡す・スレッド（spawn・Channel）は LoadProgress.runTasks のように handler へ任せる・ファイルや時計の runWithIO は handler の側で張る・プロセスの起動し直しは LwjglLayer.ensureMainThread()（engine の docs/migrations/0.81.0.md）"
+      "hint": "engine（契約層）で JVM の物を直に呼ばない: 環境変数（Sys.Env）は ProcessEnv.snapshot() を入口の頭で読んで引数で渡す・スレッド（spawn・Channel）は LoadProgress.runTasks のように handler へ任せる・ファイルや時計の runWithIO は handler の側で張る・プロセスの起動し直しは LwjglLayer.ensureMainThread()（engine の docs/migrations/0.81.0.md）"
     },
     {
       "id": "engine-contract-system",
       "suffixes": [".flix"],
       "prefixes": ["engine/src/"],
-      "skip": ["engine/src/core/HashCollisionTest.flix"],
+      "skip": ["engine/src/core/HashCollisionTest.flix", "engine/src/platform/ProcessEnv.flix"],
       "skipDirs": ["test", "build", "lib"],
       "pattern": "\\bSystem\\.(?:[a-df-z]\\w*|e[a-qs-z]\\w*|er[a-qs-z]\\w*|err\\w+)",
       "hint": "engine（契約層）で使ってよい System は stderr（System.err・Log が持つ）だけ（例外は skip の HashCollisionTest が門の試験の口 FGE_HASH_COLLIDE を読む 1 か所。理由はその行の WhyNot）。設定の値（System.getProperty）・時刻・プロセスの終わりは handler の側（render_gl・engine_tools・engine_world）で読み、値か effect の op で受け取る（engine の docs/migrations/0.81.0.md）"

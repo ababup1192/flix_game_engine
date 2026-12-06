@@ -7,8 +7,7 @@
    "kind": "pure",
    "deps": [],
    "packages": [
-    "engine",
-    "engine_world"
+    "engine"
    ],
    "sections": []
   },
@@ -21,9 +20,7 @@
     "scene"
    ],
    "packages": [
-    "engine",
-    "engine_world",
-    "engine_tools"
+    "engine"
    ],
    "sections": []
   },
@@ -35,8 +32,7 @@
     "base"
    ],
    "packages": [
-    "engine",
-    "engine_world"
+    "engine"
    ],
    "sections": []
   },
@@ -50,8 +46,7 @@
     "platform"
    ],
    "packages": [
-    "engine",
-    "render_gl"
+    "engine"
    ],
    "sections": []
   },
@@ -165,7 +160,7 @@
     },
     {
      "name": "gl",
-     "summary": "Gl*（GlRows・GlStatic・GlScreenPasses…）・RenderTargetGl・RenderBuf・GpuTimer・GlCallLog",
+     "summary": "Gl*（GlRows・GlStatic・GlScreenPasses…）・RenderTargetGl・RenderBuf・GlCallLog",
      "deps": [
       "plan"
      ]
@@ -189,7 +184,7 @@
   },
   {
    "name": "backend_cpu",
-   "summary": "CPU の描き手 SoftRaster・SoftRaster3d・RenderCache・DrawHash・HeadlessFont・ShadowmaskBake",
+   "summary": "CPU の描き手 SoftRaster・SoftRaster3d・RenderCache・Filmstrip・DrawHash・HeadlessFont・ShadowmaskBake",
    "kind": "effect",
    "deps": [
     "base",
@@ -221,7 +216,7 @@
   },
   {
    "name": "devtools",
-   "summary": "作り手の道具（Headless 描き出し・ReferenceSite/Diff・RenderLint・Filmstrip・GifEncoder・SfxSynth・CpuTiming・LogCapture）",
+   "summary": "作り手の道具（Headless 描き出し・ReferenceSite/Diff・RenderLint・GifEncoder・SfxSynth・CpuTiming・LogCapture）",
    "kind": "effect",
    "deps": [
     "backend_cpu"
@@ -414,27 +409,6 @@
    "role": "ui"
   },
   {
-   "where": "engine_world/src/",
-   "heads": [
-    "Hit"
-   ],
-   "role": "scene"
-  },
-  {
-   "where": "engine_world/src/",
-   "heads": [
-    "Process"
-   ],
-   "role": "platform"
-  },
-  {
-   "where": "engine_world/src/",
-   "heads": [
-    "Suggest"
-   ],
-   "role": "base"
-  },
-  {
    "where": "engine_tools/src/",
    "heads": [
     "",
@@ -445,14 +419,6 @@
     "Soft"
    ],
    "role": "backend_cpu"
-  },
-  {
-   "where": "engine_tools/src/",
-   "heads": [
-    "Atomic",
-    "Tools"
-   ],
-   "role": "platform"
   },
   {
    "where": "engine_tools/src/",
@@ -474,7 +440,7 @@
   },
   {
    "where": "render_gl/src/",
-   "regex": "^(RenderTargetGl|RenderBuf|GpuTimer|GlCallLog)(\\.flix|/)",
+   "regex": "^(RenderTargetGl|RenderBuf|GlCallLog)(\\.flix|/)",
    "role": "renderer:gl"
   },
   {
@@ -486,11 +452,6 @@
    "where": "render_gl/src/",
    "regex": "(^|/)(Gl[A-Z]|GlRows)",
    "role": "renderer:gl"
-  },
-  {
-   "where": "render_gl/src/",
-   "regex": "^ShaderAst(\\.flix|/)",
-   "role": "shading"
   },
   {
    "where": "render_gl/src/",
@@ -821,10 +782,12 @@
   "engine/src/core/ProjectLoader.flix": "platform",
   "engine/src/core/ProjectLoader/Internal.flix": "platform",
   "engine/src/core/TextLayout.flix": "scene",
+  "engine/src/platform/AtomicFile.flix": "platform",
   "engine/src/platform/BackgroundLoad.flix": "platform",
   "engine/src/platform/BackgroundLoad/Internal.flix": "platform",
   "engine/src/platform/GamepadMap.flix": "platform",
   "engine/src/platform/Platform.flix": "platform",
+  "engine/src/platform/ProcessEnv.flix": "platform",
   "engine/src/platform/RenderTarget.flix": "platform",
   "engine/src/scene3d/Frustum.flix": "base",
   "engine/src/scene3d/LightModel3d.flix": "shading",
@@ -847,10 +810,12 @@
   "engine/test/engine/render/TestCollisionShape2D.flix": "scene",
   "engine/test/engine/render/TestRect.flix": "scene",
   "engine/test/engine/render/TestTransform.flix": "scene",
+  "engine_tools/src/Filmstrip.flix": "backend_cpu",
   "engine_tools/src/HeadlessFont.flix": "backend_cpu",
   "engine_tools/src/RenderLint.flix": "devtools",
   "engine_tools/src/RenderService.flix": "devtools",
   "engine_tools/test/SoftRaster3dLightGen.flix": "shading",
+  "engine_tools/test/TestFilmstrip.flix": "backend_cpu",
   "engine_tools/test/TestRenderCachePassChain.flix": "devtools",
   "engine_tools/test/TestRenderPasses.flix": "devtools",
   "engine_tools/test/TestRenderPassesHdr.flix": "devtools",
@@ -879,7 +844,7 @@
   "render_gl/src/Target.flix": "renderer:gl",
   "render_gl/test/TestGlOpaqueCopy.flix": "renderer:gl",
   "render_gl/test/TestGpuSpans.flix": "renderer:plan",
-  "render_gl/test/TestGpuTimer.flix": "renderer:gl",
+  "render_gl/test/TestGpuTimer.flix": "renderer:plan",
   "render_gl/test/TestMaterialIntern.flix": "renderer:plan",
   "render_gl/test/TestRender3dBatch.flix": "renderer:gl",
   "render_gl/test/TestRender3dJointTexture.flix": "renderer:gl",
@@ -977,17 +942,7 @@
  "publicApi": {
   "LodGroup": "区画 LOD の公開 API（pub 10・engine/src/scene3d/LodGroup.flix）。engine の中に呼び手が無く、ゲームの外から使う前提。段 7a の (c2) で残す（7b で消さない・7d で bench へ移さない）"
  },
- "stage2Moves": {
-  "engine_tools/src/AtomicFile.flix": "engine",
-  "engine_tools/src/ToolsProcessEnv.flix": "engine",
-  "engine_world/src/Hit.flix": "engine",
-  "engine_world/src/ProcessEnv.flix": "engine",
-  "engine_world/src/Suggest.flix": "engine",
-  "render_gl/src/ShaderAst.flix": "engine",
-  "render_gl/src/ShaderAst/Entry.flix": "engine",
-  "render_gl/src/ShaderAst/Glsl.flix": "engine",
-  "render_gl/src/ShaderAst/Wgsl.flix": "engine"
- },
+ "stage2Moves": {},
  "ioForbidden": [
   "base",
   "scene",
@@ -1002,44 +957,14 @@
     "refs": 134
    },
    {
-    "from": "renderer:webgpu",
-    "to": "renderer:gl",
-    "refs": 11
-   },
-   {
     "from": "scene",
     "to": "shading",
-    "refs": 9
-   },
-   {
-    "from": "drawing",
-    "to": "ui",
-    "refs": 5
-   },
-   {
-    "from": "drawing",
-    "to": "app",
-    "refs": 2
+    "refs": 4
    },
    {
     "from": "scene",
     "to": "platform",
     "refs": 2
-   },
-   {
-    "from": "audio",
-    "to": "app",
-    "refs": 1
-   },
-   {
-    "from": "backend_cpu",
-    "to": "devtools",
-    "refs": 1
-   },
-   {
-    "from": "renderer:plan",
-    "to": "renderer:desktop",
-    "refs": 1
    }
   ],
   "effectEdges": [

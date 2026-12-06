@@ -8,7 +8,7 @@
 // 語彙（version 1）: トップレベルの darkness / rim / haloDiameterFactor / ambient /
 // shadowStrength / lights は全て
 // optional（省略時は Light の既定値相当の既定値）。色表記は ui.json と同じ
-// （UiDoc.colorOf に一本化。#rrggbb / {"hsv":...} / {"rgb":...}）。
+// （DocJson.colorOf に一本化。#rrggbb / {"hsv":...} / {"rgb":...}）。
 // "version" / "$schema" / "note" / "//" キーは fx.json / ui.json と同じ扱い。
 //
 // エラーはノードのパス付き（例: `at lights[0]: 'radius' is required`）— fx/ui と同じ流儀で
@@ -95,7 +95,7 @@ pub mod LightDoc {
     def parseAmbient(top: Map[String, Json]): Result[JsonError, Color] =
         match Map.get("ambient", top) {
             case None       => Ok(Light.defaultAmbient())
-            case Some(json) => UiDoc.colorOf(Map.empty(), "ambient", json)
+            case Some(json) => DocJson.colorOf(Map.empty(), "ambient", json)
         }
 
     /// "lights": [...]（省略時は空 = 光源なし）。
@@ -139,12 +139,12 @@ pub mod LightDoc {
             case Ok(_)             => Err(DocJson.jsonError(Root, Set#{"${key} must be [x, y]"}))
         }
 
-    /// 色（必須）。色表記は ui.json と同一 — UiDoc.colorOf に一本化（palette 参照 "@name" は
+    /// 色（必須）。色表記は ui.json と同一 — DocJson.colorOf に一本化（palette 参照 "@name" は
     /// light.json には無いので空パレットで呼ぶ）。
     def parseColorRequired(key: String, m: Map[String, Json]): Result[JsonError, Color] =
         match Map.get(key, m) {
             case None       => Err(DocJson.jsonError(Root, Set#{"'${key}' is required"}))
-            case Some(json) => UiDoc.colorOf(Map.empty(), key, json)
+            case Some(json) => DocJson.colorOf(Map.empty(), key, json)
         }
 
     // ========================================================================

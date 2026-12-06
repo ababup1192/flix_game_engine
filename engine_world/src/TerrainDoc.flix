@@ -190,11 +190,11 @@ pub mod TerrainDoc {
             case EdgeRef.ByNormal(b) => b#top :: b#side :: b#shade :: Nil
         }
 
-    /// colorOf が実色にできる表記かどうか（"@キー" か、UiDoc.colorOf が読める "#rrggbb"）。
+    /// colorOf が実色にできる表記かどうか（"@キー" か、DocJson.colorOf が読める "#rrggbb"）。
     def isKnownColorRef(s: String): Bool =
         String.startsWith(prefix = "@", s)
             or (Util.Json.Json.JString(s)
-                    |> (json -> UiDoc.colorOf(Map.empty(), "terrain", json))
+                    |> (json -> DocJson.colorOf(Map.empty(), "terrain", json))
                     |> Result.isOk)
 
     /// forceStyleOf が受け取れる名前（"mix" は「混ぜる」を選ぶ正常系なので含む）。
@@ -262,7 +262,7 @@ pub mod TerrainDoc {
     // 解決(文字列の色・名前 → Material の実値。specOf の内部)
     // ════════════════════════════════════════════════════════
 
-    /// 色文字列 → 実色。"#rrggbb" はリテラル(UiDoc.colorOf 委譲)、"@key" は resolve(key)。
+    /// 色文字列 → 実色。"#rrggbb" はリテラル(DocJson.colorOf 委譲)、"@key" は resolve(key)。
     /// 壊れた表記・壊れた @キーは resolve の未知キー既定(ThemeDoc.resolver ならマゼンタ =
     /// 描き忘れが目に見える)へ落とす — fail-open。
     def colorOf(resolve: String -> Color, s: String): Color =
@@ -270,7 +270,7 @@ pub mod TerrainDoc {
             resolve(String.drop(1, s))
         else
             Util.Json.Json.JString(s)
-                |> (json -> UiDoc.colorOf(Map.empty(), "terrain", json))
+                |> (json -> DocJson.colorOf(Map.empty(), "terrain", json))
                 |> Result.toOption
                 |> Option.getWithDefault(resolve(s))    // "#" でも "@" でもない → 未知キー扱い
 
