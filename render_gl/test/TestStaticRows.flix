@@ -8,7 +8,6 @@ mod Render3d.TestStaticRows {
 
     import fge.gl.GlContext
     import java.lang.System
-    import java.lang.Thread
 
     def noRegistered(_name: String): Option[Scene3dRenderer.RegisteredTexture] \ IO = checked_ecast(None)
 
@@ -36,11 +35,24 @@ mod Render3d.TestStaticRows {
     def town(): Scene3d.StaticGroup =
         Scene3d.staticGroup("town", ("a", boxAt(1.0)) :: ("b", boxAt(2.0)) :: ("c", boxAt(3.0)) :: Nil)
 
-    /// GPU を呼ばない作る仕事: 置くたびに builds へ 1 足し、その数を置いた物にする。手放した物は retire へ。pause = 形 1 つごとに待つ ms（0 で待たない）。
-    def countingSteps(builds: Ref[Int32, Static], retire: Int32 -> Unit \ IO, pause: Int64): BuildSteps[Int32] \ IO =
+    /// GPU を呼ばない作る仕事: 置くたびに builds へ 1 足し、その数を置いた物にする。手放した物は retire へ。
+    def countingSteps(builds: Ref[Int32, Static], retire: Int32 -> Unit \ IO): BuildSteps[Int32] \ IO =
         { tables = freshTables(), resolve = requests -> Vector.map(_ -> 0, requests),
-          prepareMesh = _ -> if (pause > 0i64) Thread.sleep(pause) else (), prepareMaterial = _ -> (),
+          prepareMesh = _ -> (), prepareMaterial = _ -> (),
           place = _ -> { Ref.put(Ref.get(builds) + 1, builds); Ref.get(builds) }, uploadCount = _ -> 0, uploadAt = (_, _) -> (), retire = retire }
+
+    /// 試しの仮想の時計（ナノ秒）。経った時間は advanceMs だけが進める。
+    // WhyNot: 作るのが遅い所を Thread.sleep で作らない — 眠りは実時間を使うだけで、予算の判定は時計の差しか見ない。
+    def virtualClock(): Ref[Int64, Static] \ IO = Ref.fresh(Static, 0i64)
+
+    def advanceMs(now: Ref[Int64, Static], ms: Int64): Unit \ IO = Ref.put(Ref.get(now) + ms * 1000000i64, now)
+
+    /// 仮想の時計 now で時刻を読む控え。
+    def clockedCache(now: Ref[Int64, Static]): Render3d.StaticRows.Cache[Int32] \ IO = { clock = () -> Ref.get(now) | freshCache() }
+
+    /// 形 1 つごとに仮想の時計を 4 ms 進める作る仕事（作るのが遅い機械）。
+    def slowSteps(builds: Ref[Int32, Static], retire: Int32 -> Unit \ IO, now: Ref[Int64, Static]): BuildSteps[Int32] \ IO =
+        { prepareMesh = _ -> advanceMs(now, 4i64) | countingSteps(builds, retire) }
 
     /// 時計の止まった控え（経った時間がいつも 0 なので、1 回の呼び出しで作り終える）。
     // WhyNot: 作り終える前提の試しに本当の時計を使わない — 機械が混むと 1 コマの予算で作り終わらず、作った数や手放した物がずれる。
@@ -56,7 +68,7 @@ mod Render3d.TestStaticRows {
         let cache = frozenCache();
         let builds = Ref.fresh(Static, 0);
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
-        let steps = countingSteps(builds, _ -> (), 0i64);
+        let steps = countingSteps(builds, _ -> ());
         gens |> List.forEach(match (gen, g) -> discard ensureWith(planner, cache, gen, g, steps));
         Ref.get(builds)
 
@@ -96,7 +108,7 @@ mod Render3d.TestStaticRows {
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let builds = Ref.fresh(Static, 0);
-        let steps = countingSteps(builds, _ -> Ref.put(Ref.get(retired) + 1, retired), 0i64);
+        let steps = countingSteps(builds, _ -> Ref.put(Ref.get(retired) + 1, retired));
         List.range(1, 4) |> List.forEach(gen -> (g :: tinted :: Nil) |> List.forEach(x -> discard ensureWith(planner, cache, Int32.toInt64(gen), x, steps)));
         Assert.assertEq(expected = (2, 0, 2), (Ref.get(builds), Ref.get(retired), sizeOf(cache)))
 
@@ -106,7 +118,7 @@ mod Render3d.TestStaticRows {
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let destroyed = Ref.fresh(Static, Nil);
-        let steps = countingSteps(Ref.fresh(Static, 0), p -> Ref.put(p :: Ref.get(destroyed), destroyed), 0i64);
+        let steps = countingSteps(Ref.fresh(Static, 0), p -> Ref.put(p :: Ref.get(destroyed), destroyed));
         discard ensureWith(planner, cache, 1i64, town(), steps);
         discard ensureWith(planner, cache, 2i64, town(), steps);
         Assert.assertEq(expected = 1 :: Nil, Ref.get(destroyed))
@@ -118,7 +130,7 @@ mod Render3d.TestStaticRows {
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let destroyed = Ref.fresh(Static, Nil);
         let destroy = (p: Int32) -> Ref.put(p :: Ref.get(destroyed), destroyed);
-        let steps = countingSteps(Ref.fresh(Static, 0), destroy, 0i64);
+        let steps = countingSteps(Ref.fresh(Static, 0), destroy);
         let kept = town();
         discard ensureWith(planner, cache, 1i64, Scene3d.staticGroup("gone", ("x", boxAt(1.0)) :: Nil), steps);
         discard ensureWith(planner, cache, 1i64, kept, steps);
@@ -132,7 +144,7 @@ mod Render3d.TestStaticRows {
     def testRebuildStreakWarnsOnce(): Unit \ {Assert, IO} =
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
-        let steps = countingSteps(Ref.fresh(Static, 0), _ -> (), 0i64);
+        let steps = countingSteps(Ref.fresh(Static, 0), _ -> ());
         discard stderrOf(() -> List.range(1, 70) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), town(), steps)));
         Assert.assertTrue(Set.memberOf("@staticGroup:town", Ref.get(planner#sceneWarnedRef)))
 
@@ -142,7 +154,7 @@ mod Render3d.TestStaticRows {
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let g = town();
-        let steps = countingSteps(Ref.fresh(Static, 0), _ -> (), 0i64);
+        let steps = countingSteps(Ref.fresh(Static, 0), _ -> ());
         List.range(1, 40) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), g, steps));
         Assert.assertFalse(Set.memberOf("@staticGroup:town", Ref.get(planner#sceneWarnedRef)))
 
@@ -151,7 +163,7 @@ mod Render3d.TestStaticRows {
     def testScatteredRebuildsWarn(): Unit \ {Assert, IO} =
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
-        let steps = countingSteps(Ref.fresh(Static, 0), _ -> (), 0i64);
+        let steps = countingSteps(Ref.fresh(Static, 0), _ -> ());
         let g = town();
         let hidden = Scene3d.withoutItems(Set#{"b"}, g);
         let groupAt = (gen: Int32) -> if (Int32.remainder(gen / 5, 2) == 0) g else hidden;
@@ -164,7 +176,7 @@ mod Render3d.TestStaticRows {
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let builds = Ref.fresh(Static, 0);
-        let steps = countingSteps(builds, _ -> (), 0i64);
+        let steps = countingSteps(builds, _ -> ());
         let g = town();
         let tintedAt = (gen: Int32) -> Scene3d.withGroupTint(Color.rgb(1.0, Int32.toFloat64(gen) / 100.0, 0.5), g);
         discard stderrOf(() -> List.range(1, 40) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), tintedAt(gen), steps)));
@@ -177,7 +189,7 @@ mod Render3d.TestStaticRows {
     def testRemovedEveryFrameWarnsSameItemsRebuild(): Unit \ {Assert, IO} =
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
-        let steps = countingSteps(Ref.fresh(Static, 0), _ -> (), 0i64);
+        let steps = countingSteps(Ref.fresh(Static, 0), _ -> ());
         let g = town();
         let hiddenAt = (gen: Int32) -> Scene3d.withoutItems(Set#{Int32.toString(gen)}, g);
         discard stderrOf(() -> List.range(1, 40) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), hiddenAt(gen), steps)));
@@ -189,7 +201,7 @@ mod Render3d.TestStaticRows {
     def testSameItemsRebuildsAreCounted(): Unit \ {Assert, IO} =
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
-        let steps = countingSteps(Ref.fresh(Static, 0), _ -> (), 0i64);
+        let steps = countingSteps(Ref.fresh(Static, 0), _ -> ());
         let g = town();
         let hiddenAt = (gen: Int32) -> Scene3d.withoutItems(Set#{Int32.toString(gen)}, g);
         List.range(1, 5) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), hiddenAt(gen), steps));
@@ -202,7 +214,7 @@ mod Render3d.TestStaticRows {
     def testOccasionalSwapsDoNotWarn(): Unit \ {Assert, IO} =
         let cache = frozenCache();
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
-        let steps = countingSteps(Ref.fresh(Static, 0), _ -> (), 0i64);
+        let steps = countingSteps(Ref.fresh(Static, 0), _ -> ());
         let g = town();
         let hidden = Scene3d.withoutItems(Set#{"b"}, g);
         let groupAt = (gen: Int32) -> if (Int32.remainder(gen / 50, 2) == 0) g else hidden;
@@ -219,9 +231,9 @@ mod Render3d.TestStaticRows {
     /// staticGroup を作り直した集まりは、作り終えるまで前の控えの物を返し、作り終えたコマから新しい物を返す。
     @Test
     def testRemadeGroupShowsPreviousUntilBuilt(): Unit \ {Assert, IO} =
-        let steps = countingSteps(Ref.fresh(Static, 0), _ -> (), 4i64);
+        let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
         let next = town();
-        let answers = answersOver(steps, freshCache(), (1i64, town()) :: List.map(gen -> (Int32.toInt64(gen), next), List.range(2, 8)));
+        let answers = answersOver(steps, clockedCache(now), (1i64, town()) :: List.map(gen -> (Int32.toInt64(gen), next), List.range(2, 8)));
         Assert.assertEq(expected = (1, 1, 2), (List.head(answers) |> Option.getWithDefault(0), List.nth(1, answers) |> Option.getWithDefault(0),
                                                List.last(answers) |> Option.getWithDefault(0)))
 
@@ -229,9 +241,9 @@ mod Render3d.TestStaticRows {
     @Test
     def testPreviousIsRetiredWhenRebuildFinishes(): Unit \ {Assert, IO} =
         let retired = Ref.fresh(Static, Nil);
-        let steps = countingSteps(Ref.fresh(Static, 0), p -> Ref.put(p :: Ref.get(retired), retired), 4i64);
+        let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), p -> Ref.put(p :: Ref.get(retired), retired), now);
         let next = town();
-        let cache = freshCache();
+        let cache = clockedCache(now);
         let answers = answersOver(steps, cache, (1i64, town()) :: (2i64, next) :: Nil);
         let whileBuilding = Ref.get(retired);
         discard answersOver(steps, cache, List.map(gen -> (Int32.toInt64(gen), next), List.range(3, 8)));
@@ -240,23 +252,23 @@ mod Render3d.TestStaticRows {
     /// 同じ items の値で外した鍵だけが替わった集まりは、前の控えを描かずにそのコマで作る。
     @Test
     def testRemovedKeysBuildInOneFrame(): Unit \ {Assert, IO} =
-        let steps = countingSteps(Ref.fresh(Static, 0), _ -> (), 4i64);
+        let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
         let g = town();
-        Assert.assertEq(expected = 1 :: 2 :: Nil, answersOver(steps, freshCache(), (1i64, g) :: (2i64, Scene3d.withoutItems(Set#{"b"}, g)) :: Nil))
+        Assert.assertEq(expected = 1 :: 2 :: Nil, answersOver(steps, clockedCache(now), (1i64, g) :: (2i64, Scene3d.withoutItems(Set#{"b"}, g)) :: Nil))
 
     /// 作り終える前に毎コマ別の値へ替わり続けると、始め直しの上限の後はそのコマで作る。
     @Test
     def testEndlessRemakesBuildInOneFrame(): Unit \ {Assert, IO} =
-        let steps = countingSteps(Ref.fresh(Static, 0), _ -> (), 4i64);
-        let answers = answersOver(steps, freshCache(), List.range(1, 7) |> List.map(gen -> (Int32.toInt64(gen), town())));
+        let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
+        let answers = answersOver(steps, clockedCache(now), List.range(1, 7) |> List.map(gen -> (Int32.toInt64(gen), town())));
         Assert.assertEq(expected = 1 :: 1 :: 1 :: 1 :: 2 :: 3 :: Nil, answers)
 
     /// 作るのが遅くても、毎コマ別の値を渡し続ければ作り直しの知らせが出る。
     @Test
     def testSlowEndlessRemakesStillWarn(): Unit \ {Assert, IO} =
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
-        let steps = countingSteps(Ref.fresh(Static, 0), _ -> (), 4i64);
-        let cache = freshCache();
+        let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
+        let cache = clockedCache(now);
         discard stderrOf(() -> List.range(1, 40) |> List.forEach(gen -> discard ensureWith(planner, cache, Int32.toInt64(gen), town(), steps)));
         Assert.assertTrue(Set.memberOf("@staticGroup:town", Ref.get(planner#sceneWarnedRef)))
 
@@ -265,7 +277,7 @@ mod Render3d.TestStaticRows {
     def testRebuildKeepsOtherVariantEntry(): Unit \ {Assert, IO} =
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let retired = Ref.fresh(Static, Nil);
-        let steps = countingSteps(Ref.fresh(Static, 0), p -> Ref.put(p :: Ref.get(retired), retired), 0i64);
+        let steps = countingSteps(Ref.fresh(Static, 0), p -> Ref.put(p :: Ref.get(retired), retired));
         let cache = frozenCache();
         let g = town();
         discard ensure(planner, cache, 1i64, g, "color", false, sceneOf(Nil), steps);
@@ -279,7 +291,7 @@ mod Render3d.TestStaticRows {
     def testClearWhereKeepsUnbrokenEntries(): Unit \ {Assert, IO} =
         let retired = Ref.fresh(Static, Nil);
         let retire = (p: Int32) -> Ref.put(p :: Ref.get(retired), retired);
-        let steps = countingSteps(Ref.fresh(Static, 0), retire, 0i64);
+        let steps = countingSteps(Ref.fresh(Static, 0), retire);
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let cache = frozenCache();
         discard List.map(name -> ensureWith(planner, cache, 1i64, boxes(name), steps), "a" :: "b" :: "c" :: Nil);
@@ -290,8 +302,8 @@ mod Render3d.TestStaticRows {
     @Test
     def testClearWhereKeepsWorkBeforePlace(): Unit \ {Assert, IO} =
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
-        let steps = countingSteps(Ref.fresh(Static, 0), _ -> (), 4i64);
-        let cache = freshCache();
+        let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
+        let cache = clockedCache(now);
         discard Render3d.StaticRows.prepareAhead(planner, cache, 1i64, boxes("a"), "", false, sceneOf(Nil), steps);
         Render3d.StaticRows.clearWhere(cache, _ -> true, _ -> ());
         Assert.assertEq(expected = 1, buildingCountOf(cache))
@@ -302,7 +314,7 @@ mod Render3d.TestStaticRows {
         // Instanced ではつなぐ段が先に予算を使い、形を作る段まで届かない
         let planner = freshPlanner(Render3d.DrawMode.OneByOne);
         let made = Ref.fresh(Static, 0);
-        let steps = { prepareMesh = (_: Mesh3d.Mesh3d) -> Ref.put(Ref.get(made) + 1, made) | countingSteps(Ref.fresh(Static, 0), _ -> (), 0i64) };
+        let steps = { prepareMesh = (_: Mesh3d.Mesh3d) -> Ref.put(Ref.get(made) + 1, made) | countingSteps(Ref.fresh(Static, 0), _ -> ()) };
         let big = Scene3d.meshInstance(Mesh3d.withBoxUvs(1.0, gridMesh(50)), Mat4.identity());
         let g = Scene3d.staticGroup("g", ("small", boxAt(1.0)) :: ("big", big) :: Nil);
         let b = startBuild(planner, false, sceneOf(Nil), g);
@@ -323,10 +335,11 @@ mod Render3d.TestStaticRows {
         let retired = Ref.fresh(Static, Nil);
         let retire = (p: Int32) -> Ref.put(p :: Ref.get(retired), retired);
         let builds = Ref.fresh(Static, 0);
-        let quick = countingSteps(builds, retire, 0i64);
-        let slow = { uploadCount = _ -> 1000, uploadAt = (_, _) -> Thread.sleep(5i64) | quick };
+        let quick = countingSteps(builds, retire);
+        let now = virtualClock();
+        let slow = { uploadCount = _ -> 1000, uploadAt = (_, _) -> advanceMs(now, 5i64) | quick };
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
-        let cache = freshCache();
+        let cache = clockedCache(now);
         discard ensureWith(planner, cache, 1i64, town(), quick);
         let second = town();
         List.range(2, 40) |> List.forEach(gen -> if (Ref.get(builds) < 2) discard ensureWith(planner, cache, Int32.toInt64(gen), second, slow) else ());
@@ -337,8 +350,8 @@ mod Render3d.TestStaticRows {
     /// 長く進めなかった作りかけは sweep が外す。
     @Test
     def testSweepDropsIdleWork(): Unit \ {Assert, IO} =
-        let steps = countingSteps(Ref.fresh(Static, 0), _ -> (), 4i64);
-        let cache = freshCache();
+        let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
+        let cache = clockedCache(now);
         discard answersOver(steps, cache, (1i64, town()) :: (2i64, town()) :: Nil);
         let before = buildingCountOf(cache);
         sweep(cache, 20i64, 5i64, _ -> ());
@@ -347,8 +360,8 @@ mod Render3d.TestStaticRows {
     /// 作り直しの途中で前の値へ戻ると、作りかけを捨てる。
     @Test
     def testReturningToPreviousDropsWork(): Unit \ {Assert, IO} =
-        let steps = countingSteps(Ref.fresh(Static, 0), _ -> (), 4i64);
-        let cache = freshCache();
+        let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
+        let cache = clockedCache(now);
         let g = town();
         let answers = answersOver(steps, cache, (1i64, g) :: (2i64, town()) :: (3i64, g) :: Nil);
         Assert.assertEq(expected = (1 :: 1 :: 1 :: Nil, 0), (answers, buildingCountOf(cache)))
@@ -357,7 +370,7 @@ mod Render3d.TestStaticRows {
     @Test
     def testDeclaredGroupSurvivesTheSweepWhileAway(): Unit \ {Assert, IO} =
         let builds = Ref.fresh(Static, 0);
-        let steps = countingSteps(builds, _ -> (), 0i64);
+        let steps = countingSteps(builds, _ -> ());
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let cache = frozenCache();
         let g = town();
@@ -374,9 +387,9 @@ mod Render3d.TestStaticRows {
     @Test
     def testDeclaredNewValueShowsPreviousUntilBuilt(): Unit \ {Assert, IO} =
         let builds = Ref.fresh(Static, 0);
-        let steps = countingSteps(builds, _ -> (), 4i64);
+        let now = virtualClock(); let steps = slowSteps(builds, _ -> (), now);
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
-        let cache = freshCache();
+        let cache = clockedCache(now);
         discard ensureWith(planner, cache, 1i64, boxes("t"), steps);
         let next = boxes("t");
         let answers = List.range(2, 60) |> List.map(gen -> {
@@ -397,9 +410,9 @@ mod Render3d.TestStaticRows {
         let now = Ref.fresh(Static, 0i64);
         let cache = { clock = () -> Ref.get(now) | freshCache() };
         let made = Ref.fresh(Static, 0);
-        let counted = (n: Ref[Int32, Static]) -> { prepareMesh = (_: Mesh3d.Mesh3d) -> { Ref.put(Ref.get(now) + 1000000i64, now); Ref.put(Ref.get(n) + 1, n) } | countingSteps(made, _ -> (), 0i64) };
+        let counted = (n: Ref[Int32, Static]) -> { prepareMesh = (_: Mesh3d.Mesh3d) -> { Ref.put(Ref.get(now) + 1000000i64, now); Ref.put(Ref.get(n) + 1, n) } | countingSteps(made, _ -> ()) };
         let (a, b, c) = (Ref.fresh(Static, 0), Ref.fresh(Static, 0), Ref.fresh(Static, 0));
-        (("a", a) :: ("b", b) :: ("c", c) :: Nil) |> List.forEach(match (name, _) -> discard ensureWith(planner, cache, 1i64, boxes(name), countingSteps(made, _ -> (), 0i64)));
+        (("a", a) :: ("b", b) :: ("c", c) :: Nil) |> List.forEach(match (name, _) -> discard ensureWith(planner, cache, 1i64, boxes(name), countingSteps(made, _ -> ())));
         (("a", a) :: ("b", b) :: ("c", c) :: Nil) |> List.forEach(match (name, n) -> discard ensureWith(planner, cache, 2i64, boxes(name), counted(n)));
         Assert.assertEq(expected = (true, 1), (Ref.get(a) > 1, Ref.get(c)))
 
@@ -772,7 +785,7 @@ mod Render3d.TestStaticRows {
         let builds = Ref.fresh(Static, 0);
         let retired = Ref.fresh(Static, Nil);
         let steps = { place = (rows: CarriedRows) -> { Ref.put(Ref.get(builds) + 1, builds); rows#combinedAway },
-                      retire = (made: Int32) -> Ref.put(made :: Ref.get(retired), retired) | countingSteps(builds, _ -> (), 0i64) };
+                      retire = (made: Int32) -> Ref.put(made :: Ref.get(retired), retired) | countingSteps(builds, _ -> ()) };
         let planner = Render3d.ScenePlan.freshGlPlanner(Render3d.DrawMode.Instanced);
         let drawn = List.range(1, 5) |> List.map(gen -> ensureWith(planner, cache, Int32.toInt64(gen), g, steps));
         Assert.assertEq(expected = (0 :: 2 :: 2 :: 2 :: Nil, 2, 0 :: Nil), (drawn, Ref.get(builds), Ref.get(retired)))
@@ -784,7 +797,7 @@ mod Render3d.TestStaticRows {
         let at = (x: Float64) -> Scene3d.meshInstance(mesh, Mat4.translate(Vec3.v3(x, 0.0, 0.0))) |> Scene3d.withMaterial(materialOf(0.1));
         let g = Scene3d.staticGroup("shared", ("a", at(1.0)) :: ("b", at(2.0)) :: ("c", at(3.0)) :: Nil);
         let cache = frozenCache();
-        let steps = { place = (rows: CarriedRows) -> rows#combinedAway | countingSteps(Ref.fresh(Static, 0), _ -> (), 0i64) };
+        let steps = { place = (rows: CarriedRows) -> rows#combinedAway | countingSteps(Ref.fresh(Static, 0), _ -> ()) };
         let planner = Render3d.ScenePlan.freshGlPlanner(Render3d.DrawMode.Instanced);
         let ahead = Render3d.StaticRows.prepareAhead(planner, cache, 1i64, g, "", false, sceneOf(Nil), steps);
         let drawn = List.range(2, 4) |> List.map(gen -> ensureWith(planner, cache, Int32.toInt64(gen), g, steps));
@@ -860,8 +873,8 @@ mod Render3d.TestStaticRows {
     def testPreparedAheadIsNotBuiltAgain(): Unit \ {Assert, IO} =
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let builds = Ref.fresh(Static, 0);
-        let steps = countingSteps(builds, _ -> (), 4i64);
-        let cache = freshCache();
+        let now = virtualClock(); let steps = slowSteps(builds, _ -> (), now);
+        let cache = clockedCache(now);
         let g = town();
         let readyAt = List.range(1, 10) |> List.map(gen -> Option.nonEmpty(Render3d.StaticRows.prepareAhead(planner, cache, Int32.toInt64(gen), g, "", false, sceneOf(Nil), steps)));
         let drawn = ensureWith(planner, cache, 20i64, g, steps);
@@ -872,8 +885,9 @@ mod Render3d.TestStaticRows {
     def testDrawingFinishesTheAheadWork(): Unit \ {Assert, IO} =
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let meshes = Ref.fresh(Static, 0);
-        let steps = { prepareMesh = (_: Mesh3d.Mesh3d) -> { Thread.sleep(4i64); Ref.put(Ref.get(meshes) + 1, meshes) } | countingSteps(Ref.fresh(Static, 0), _ -> (), 0i64) };
-        let cache = freshCache();
+        let now = virtualClock();
+        let steps = { prepareMesh = (_: Mesh3d.Mesh3d) -> { advanceMs(now, 4i64); Ref.put(Ref.get(meshes) + 1, meshes) } | countingSteps(Ref.fresh(Static, 0), _ -> ()) };
+        let cache = clockedCache(now);
         let g = town();
         let ready = Option.nonEmpty(Render3d.StaticRows.prepareAhead(planner, cache, 1i64, g, "", false, sceneOf(Nil), steps));
         discard ensureWith(planner, cache, 2i64, g, steps);
@@ -896,8 +910,8 @@ mod Render3d.TestStaticRows {
     @Test
     def testPrepareAheadWaitsWhenOverBudget(): Unit \ {Assert, IO} =
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
-        let steps = countingSteps(Ref.fresh(Static, 0), _ -> (), 4i64);
-        let cache = freshCache();
+        let now = virtualClock(); let steps = slowSteps(Ref.fresh(Static, 0), _ -> (), now);
+        let cache = clockedCache(now);
         let ahead = (name: String) -> Option.nonEmpty(Render3d.StaticRows.prepareAhead(planner, cache, 1i64, boxes(name), "", false, sceneOf(Nil), steps));
         let answers = List.map(ahead, "a" :: "b" :: "c" :: Nil);
         Assert.assertEq(expected = (false :: false :: false :: Nil, 1), (answers, buildingCountOf(cache)))
@@ -907,7 +921,7 @@ mod Render3d.TestStaticRows {
     def testPlaceWaitsForTheNextFrameWhenLittleIsLeft(): Unit \ {Assert, IO} =
         let planner = freshPlanner(Render3d.DrawMode.Instanced);
         let builds = Ref.fresh(Static, 0);
-        let steps = countingSteps(builds, _ -> (), 0i64);
+        let steps = countingSteps(builds, _ -> ());
         let b = startBuild(planner, false, sceneOf(Nil), town());
         let made = stepBuild(planner, steps, b, () -> 0i64, 2000000i64);
         Assert.assertEq(expected = (None, 0), (made, Ref.get(builds)))
