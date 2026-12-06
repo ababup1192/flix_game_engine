@@ -20,7 +20,7 @@ mod TestSoftRaster3dPsx {
             { drawables = Nil, polygons = Nil,
               design = { x = 8.0, y = 8.0 }, scale = 1, background = Color.rgb(0.0, 0.0, 0.0),
               texturePath = Map.empty(),
-              fontTtf = "../templates/game-starter/assets/Xolonium-Regular.ttf",
+              fontTtf = "test/assets/Xolonium-Regular.ttf",
               fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
                             ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
               outPath = "", shapeAntialias = true, textAntialias = true,

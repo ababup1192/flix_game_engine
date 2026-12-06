@@ -6,7 +6,7 @@ mod TestFontAtlasBake {
     import java.nio.file.Files
     import java.nio.file.Paths
 
-    def ttf(): String = "../templates/rpg-starter/assets/PixelMplus10-Regular.ttf"
+    def ttf(): String = "test/assets/fonts/PixelMplus10-Regular.ttf"
 
     /// 小さなゲームの根（project.json とフォント 1 本）を作り、その根を返す。
     def makeProject(name: String): String \ IO =
@@ -196,7 +196,7 @@ mod TestFontAtlasBake {
         let root = makeProject("font");
         discard FontAtlasBake.bakeProject(root, FontAtlasBake.Glyphs.Only(wanted()), "${root}/build/font-atlas");
         discard Files.write(Paths.get("${root}/assets/f.ttf"),
-            Files.readAllBytes(Paths.get("../templates/retro3d-horror-starter/assets/fonts/KaiseiTokumin-Regular.ttf")));
+            Files.readAllBytes(Paths.get("test/assets/fonts/KaiseiTokumin-Regular.ttf")));
         let loaded = RenderFontCache.loadBaked(root, entryOf(root, 10.0), fontBytesOf(root));
         deleteTree(new File(root));
         Assert.assertTrue(sideOfLoaded(loaded) |> Option.exists(Result.isErr))

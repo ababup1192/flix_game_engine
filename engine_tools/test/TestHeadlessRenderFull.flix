@@ -8,8 +8,8 @@ mod TestHeadlessRenderFull {
 
     def outDir(): String = "build/test/renderfull"
 
-    def uiTtf(): String = "../templates/game-starter/assets/Xolonium-Regular.ttf"
-    def altTtf(): String = "../templates/rpg-starter/assets/PixelMplus10-Regular.ttf"
+    def uiTtf(): String = "test/assets/Xolonium-Regular.ttf"
+    def altTtf(): String = "test/assets/PixelMplus10-Regular.ttf"
 
     /// UI のフォントのアトラス（4 本のテストと textOnly の毎回で同じ物なので、JVM で 1 回だけ組む）。
     // WhyNot: テストごとに組み直さない — 字のアトラスの焼きが cfg() の呼ぶたびに走り、このファイルの時間の大半だった。

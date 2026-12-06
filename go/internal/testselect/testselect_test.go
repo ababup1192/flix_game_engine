@@ -297,10 +297,10 @@ func TestEngineTestDataIsReadByRenderGl(t *testing.T) {
 	}
 }
 
-// game-starter のフォントは symlink で読む hd2d_town のテストと scene3d・sprite_stress の型検査も流す。
-func TestGameStarterFontReachesBenches(t *testing.T) {
-	p := plan(t, env, Options{}, files("templates/game-starter/assets/Xolonium-Regular.ttf")...)
-	if !hasVar(p, "test", "PKGS", "engine_tools hd2d_town render_gl") || !hasVar(p, "check-pkgs", "DIRS", "bench/scene3d bench/sprite_stress") {
+// bench/common/assets のフォントは symlink で読む hd2d_town のテストと scene3d・sprite_stress・webgpu_v2 の型検査も流す。
+func TestBenchCommonFontReachesBenches(t *testing.T) {
+	p := plan(t, env, Options{}, files("bench/common/assets/Xolonium-Regular.ttf")...)
+	if !hasVar(p, "test", "PKGS", "hd2d_town") || !hasVar(p, "check-pkgs", "DIRS", "bench/crowd2d bench/scene3d bench/sprite_stress bench/webgpu_v2") {
 		t.Errorf("run %v", lines(p))
 	}
 }

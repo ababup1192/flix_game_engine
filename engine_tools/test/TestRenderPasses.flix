@@ -25,7 +25,7 @@ mod TestRenderPasses {
           background = { r = 0.0, g = 0.0, b = 0.0 },
           texturePath = Map.empty(),
           generated = Nil,
-          fontTtf = "../templates/game-starter/assets/Xolonium-Regular.ttf",
+          fontTtf = "test/assets/Xolonium-Regular.ttf",
           fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
                         ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
           outDir = "build/test/renderpasses", frameW = 4, frameH = 4,

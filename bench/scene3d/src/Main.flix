@@ -156,7 +156,7 @@ mod SceneBench {
     def firstOf(knobs: Map[String, String]): Result[String, Scene] \ Fs.FileRead + IO =
         let mode = First.modeOf(knobs) |> Option.getWithDefault(First.Mode.Group);
         if (mode == First.Mode.Skin) {
-            let p = Map.getWithDefault("person", "../../templates/retro3d-horror-starter/assets/characters/teacher_woman.glb", knobs);
+            let p = Map.getWithDefault("person", "assets/teacher_woman.glb", knobs);
             Fs.FileRead.readBytes(p) |> Result.mapErr(e -> "${p}: 読めない（${e}）") |> Result.flatMap(Gltf.decodeWith(HeadlessLoad.stbDecoder(), Gltf.defaultLoadOptions(), None))
                 |> Result.map(model -> Scene.First(First.kitOf(mode, knobs, Some(model))))
         } else Ok(Scene.First(First.kitOf(mode, knobs, None)))
