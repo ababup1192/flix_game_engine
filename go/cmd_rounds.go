@@ -9,7 +9,7 @@ import (
 
 func init() {
 	register("rounds",
-		"絵の周回を debug/history/<名前>/ に積み、止まって依頼主に聞く所を案内する。rounds snap <名前> <PNG か sprite.json> <台本> / rounds restore <名前> rN <台本>",
+		"絵の周回を debug/history/<名前>/ に積み、止まって依頼主に聞く所を案内する。rounds snap <名前> <PNG か sprite.json…> <台本>（sprite.json は複数枚を縦に積める）/ rounds restore <名前> rN <台本> / rounds note <名前> <批評の返り>",
 		cmdRounds)
 }
 

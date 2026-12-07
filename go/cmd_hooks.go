@@ -34,6 +34,7 @@ func init() {
 	register("hook-read-guard", "大きな .flix の丸読み (Read の範囲なし・cat) を止める (PreToolUse)", cmdHookReadGuard)
 	register("hook-search-first", ".flix の名前を grep で探す最初の 1 回だけ、grep の代わりに索引（refactor usages）の答えを返す (PreToolUse)", cmdHookSearchFirst)
 	register("hook-search-nudge", ".flix の名前を grep で探した後に、索引で引く道具（refactor search・show・usages）を 1 回だけ案内する (PostToolUse)", cmdHookSearchNudge)
+	register("hook-art-nudge", "sprite.json の束が変わった直後に、rounds snap で見本を作る・r1 を批評させる次の 1 手を案内する (PostToolUse)", cmdHookArtNudge)
 	register("hook-index-warm", "探す道具の索引（refactor show・search・usages）を裏で作り始める (SessionStart)", cmdHookIndexWarm)
 	register("hook-session-diet", "廃止・何もしない (古い settings.json の呼び出しを壊さないため口だけ残す)", cmdHookSessionDiet)
 }
@@ -169,6 +170,14 @@ func cmdHookSearchNudge(out, _ *strings.Builder, _ []string, _ bool) int {
 		return 0
 	}
 	return hooks.RunSearchNudge(out, c.root, repoRoot(), c.in)
+}
+
+func cmdHookArtNudge(out, _ *strings.Builder, _ []string, _ bool) int {
+	c := newHookCall()
+	if !c.active() {
+		return 0
+	}
+	return hooks.RunArtNudge(out, c.root, repoRoot(), c.in)
 }
 
 func cmdHookReadGuard(_, errOut *strings.Builder, _ []string, _ bool) int {

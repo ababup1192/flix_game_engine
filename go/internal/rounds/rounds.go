@@ -5,6 +5,7 @@ package rounds
 //
 //	fge-go rounds snap <名前> <PNG か sprite.json か WAV> <台本> [--new] [--max N] [--bg "#2a2a33"]
 //	fge-go rounds restore <名前> rN <台本>
+//	fge-go rounds note <名前> <返りのファイル> [rN]
 //	fge-go rounds --help
 //
 // snap は rN.png（絵）と rN.<台本のファイル名>（台本の写し）を空いている次の番号で積む。
@@ -14,7 +15,7 @@ package rounds
 //
 // WhyNot: 案内の文言をコードが持つのは、文書に書いた決まりは呼ぶ側の prompt（「5 周まで」等）に
 // 上書きされるが、口の出力は周ごとに必ず目に入るため。止める理由は docs/drawing-floor.md の
-// 「絵の周回の理由」。
+// 「絵の周回の理由」。批評の依頼文と brief.md の雛形は文言だけを rounds.json の欄に置く（無いと LoadRules が止まる）。
 
 import (
 	"encoding/json"
@@ -43,6 +44,9 @@ type rulesFile struct {
 	AskAt      *int    `json:"askAt"`
 	HistoryDir *string `json:"historyDir"`
 	DefaultBg  *string `json:"defaultBg"`
+	// Critic は r1 を積んだ時に出す批評の案内（行の配列。{name} {sheet} {brief} {word} {files} {note} を置き換える）。
+	CriticPrompt []string `json:"criticPrompt"`
+	BriefLines   []string `json:"briefLines"`
 }
 
 // Rules は周回の決まり。すべて JSON から来る。
@@ -51,6 +55,9 @@ type Rules struct {
 	AskAt      int
 	HistoryDir string
 	DefaultBg  string
+	// CriticPrompt は r1 の批評の依頼文、BriefLines は brief.md の雛形（どちらも 1 行ずつ）。
+	CriticPrompt []string
+	BriefLines   []string
 }
 
 // LoadRules は規約データを読む。
@@ -73,14 +80,19 @@ func LoadRules(root string) (*Rules, error) {
 		return nil, fmt.Errorf("%s に historyDir がありません", RulesPath)
 	case f.DefaultBg == nil:
 		return nil, fmt.Errorf("%s に defaultBg がありません", RulesPath)
+	case len(f.CriticPrompt) == 0:
+		return nil, fmt.Errorf("%s に criticPrompt がありません", RulesPath)
+	case len(f.BriefLines) == 0:
+		return nil, fmt.Errorf("%s に briefLines がありません", RulesPath)
 	}
-	return &Rules{*f.MaxRounds, *f.AskAt, *f.HistoryDir, *f.DefaultBg}, nil
+	return &Rules{*f.MaxRounds, *f.AskAt, *f.HistoryDir, *f.DefaultBg, f.CriticPrompt, f.BriefLines}, nil
 }
 
 // Usage は --help の本文。
 const Usage = `使い方: bin/fge rounds <口> ...   絵の周回を debug/history/<名前>/ に積む（ゲームのルートで流す）
 
   rounds snap <名前> <PNG か sprite.json か WAV> <台本> [--new] [--max N] [--bg "#2a2a33"]
+  rounds snap <名前> <a.sprite.json> <b.sprite.json> … <台本>   sprite.json が 2 枚以上なら、幅をそろえて上から順に縦へ積んだ 1 枚の見本にする
       rN.png（WAV なら rN.wav と波形の rN.png）と rN.<台本のファイル名> を空いている次の番号で積み、次にすることを出す。
       sprite.json は全コマを並べた見本のシートに描く。
       --new  前の周回を debug/history/<名前>-old-<日時> へ退けて r1 から始める（別の作業のとき）
@@ -89,6 +101,8 @@ const Usage = `使い方: bin/fge rounds <口> ...   絵の周回を debug/histo
       --bg   見本のシートの背景
   rounds restore <名前> rN <台本>
       その周に保存した台本を <台本> の場所へ戻す（戻したら流し直して描く）。
+  rounds note <名前> <返りのファイル> [rN]
+      批評の返りを rN.critic.md に積む（N は最後の周）。r1 は返りの 1 行目に、r1 の snap の案内にある合言葉が要る。
 
 周の数の決まりは bin/lint-rules/rounds.json。出る案内に従う。
 `
@@ -114,6 +128,8 @@ func Run(out, errOut io.Writer, rulesRoot, gameRoot string, args []string) (int,
 		return snap(out, errOut, rules, gameRoot, args[1:])
 	case "restore":
 		return restore(out, errOut, rules, gameRoot, args[1:])
+	case "note":
+		return note(out, errOut, rules, gameRoot, args[1:])
 	}
 	fmt.Fprintf(errOut, "rounds: 知らない口: %s\n\n", args[0])
 	fmt.Fprint(errOut, Usage)
@@ -234,11 +250,17 @@ func snap(out, errOut io.Writer, rules *Rules, gameRoot string, args []string) (
 		fmt.Fprintf(errOut, "rounds: %v\n", err)
 		return 2, nil
 	}
-	if len(positional) != 3 {
-		fmt.Fprint(errOut, "rounds snap: <名前> <PNG か sprite.json か WAV> <台本> の 3 つが要る\n\n"+Usage)
+	if len(positional) < 3 {
+		fmt.Fprint(errOut, "rounds snap: <名前> <PNG か sprite.json か WAV> <台本> の 3 つが要る（sprite.json は複数枚並べられる）\n\n"+Usage)
 		return 2, nil
 	}
-	name, picture, script := positional[0], resolve(gameRoot, positional[1]), resolve(gameRoot, positional[2])
+	name, script := positional[0], resolve(gameRoot, positional[len(positional)-1])
+	pictureArgs := positional[1 : len(positional)-1]
+	pictures := make([]string, len(pictureArgs))
+	for i, a := range pictureArgs {
+		pictures[i] = resolve(gameRoot, a)
+	}
+	picture := pictures[0]
 	if err := checkName(name); err != nil {
 		fmt.Fprintf(errOut, "rounds: %v\n", err)
 		return 2, nil
@@ -249,10 +271,18 @@ func snap(out, errOut io.Writer, rules *Rules, gameRoot string, args []string) (
 	isSprite := strings.HasSuffix(picture, ".sprite.json")
 	isWAV := strings.HasSuffix(strings.ToLower(picture), ".wav")
 	if !isSprite && !isWAV && !strings.HasSuffix(strings.ToLower(picture), ".png") {
-		fmt.Fprintf(errOut, "rounds: 絵は PNG か *.sprite.json、音は WAV にする: %s\n", positional[1])
+		fmt.Fprintf(errOut, "rounds: 絵は PNG か *.sprite.json、音は WAV にする: %s\n", pictureArgs[0])
 		return 2, nil
 	}
-	for _, p := range []string{picture, script} {
+	if len(pictures) > 1 {
+		for i, p := range pictures {
+			if !strings.HasSuffix(p, ".sprite.json") {
+				fmt.Fprintf(errOut, "rounds: 2 枚以上を並べるのは *.sprite.json だけ（PNG・WAV は 1 枚ずつ）: %s\n", pictureArgs[i])
+				return 2, nil
+			}
+		}
+	}
+	for _, p := range append(append([]string{}, pictures...), script) {
 		if !pxlib.HasFile(p) {
 			fmt.Fprintf(errOut, "rounds: %s が無い\n", relTo(gameRoot, p))
 			return 2, nil
@@ -283,12 +313,19 @@ func snap(out, errOut io.Writer, rules *Rules, gameRoot string, args []string) (
 	delegated := DelegatedMax(hist)
 	pngPath := filepath.Join(hist, fmt.Sprintf("r%d.png", n))
 	if isSprite {
-		frames, err := WriteSpriteSheet(gameRoot, picture, pngPath, bg, errOut)
+		counts, err := WriteSpriteSheets(gameRoot, pictures, pngPath, bg, errOut)
 		if err != nil {
 			fmt.Fprintf(errOut, "rounds: %v\n", err)
 			return 1, nil
 		}
-		fmt.Fprintf(out, "見本: %d コマ\n", frames)
+		if len(pictures) == 1 {
+			fmt.Fprintf(out, "見本: %d コマ\n", counts[0])
+		} else {
+			fmt.Fprintf(out, "見本: %d 枚を上から順に縦へ積んだ\n", len(pictures))
+			for i, p := range pictures {
+				fmt.Fprintf(out, "  %d 段目: %s（%d コマ）\n", i+1, relTo(gameRoot, p), counts[i])
+			}
+		}
 	} else if isWAV {
 		// 音: rN.wav をそのまま積み、聞く前に目で見る波形とスペクトログラムを rN.png に描く
 		if err := copyFile(picture, filepath.Join(hist, fmt.Sprintf("r%d.wav", n))); err != nil {
@@ -326,6 +363,11 @@ func snap(out, errOut io.Writer, rules *Rules, gameRoot string, args []string) (
 		fmt.Fprintf(out, "  bin/fge rounds restore %s r%d %s\n", name, n-1, relTo(gameRoot, script))
 		if n == rules.MaxRounds {
 			fmt.Fprintf(out, "r%d が最後の周（%d 周まで）。選ばれた周を提出する\n", n, rules.MaxRounds)
+		}
+	}
+	if n == 1 && !isWAV {
+		if err := writeCriticGuide(out, rules, gameRoot, hist, name, pictures, pngPath); err != nil {
+			return 2, err
 		}
 	}
 	return 0, nil
@@ -426,12 +468,81 @@ func spriteFrames(doc map[string]any) [][]string {
 	return frames
 }
 
-// WriteSpriteSheet は sprite.json の全コマを並べた見本を outPNG に書き、コマの数を返す。
-// 色名は gameRoot の下の *.theme.json・paletteFile・palette から解く（pxlib.LegendColorsOf）。
+// WriteSpriteSheet は sprite.json の全コマを並べた見本を outPNG に書き、コマの数を返す（1 枚の呼び方）。
 func WriteSpriteSheet(gameRoot, spritePath, outPNG, bg string, warn io.Writer) (int, error) {
+	counts, err := WriteSpriteSheets(gameRoot, []string{spritePath}, outPNG, bg, warn)
+	if err != nil {
+		return 0, err
+	}
+	return counts[0], nil
+}
+
+// WriteSpriteSheets は複数の sprite.json の見本を、幅を最大の幅にそろえて（左寄せ・余白は背景色）上から順に縦に積んだ
+// 1 枚にして outPNG に書き、枚ごとのコマの数を返す。
+func WriteSpriteSheets(gameRoot string, spritePaths []string, outPNG, bg string, warn io.Writer) ([]int, error) {
+	back, ok := pxlib.RGBAOfValue(bg)
+	if !ok {
+		return nil, fmt.Errorf("--bg の色が読めない: %s", bg)
+	}
+	imgs := make([]*image.NRGBA, len(spritePaths))
+	counts := make([]int, len(spritePaths))
+	for i, p := range spritePaths {
+		img, n, err := spriteSheetImage(gameRoot, p, back, warn)
+		if err != nil {
+			return nil, err
+		}
+		imgs[i], counts[i] = img, n
+	}
+	img := stackSheets(imgs, back)
+	f, err := os.Create(outPNG)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if err := png.Encode(f, img); err != nil {
+		return nil, err
+	}
+	return counts, nil
+}
+
+func toNRGBA(c pxlib.RGBA) color.NRGBA { return color.NRGBA{c[0], c[1], c[2], c[3]} }
+
+// stackSheets は見本を上から順に縦に積む。幅は最大にそろえ、足りない右側は背景色。
+func stackSheets(imgs []*image.NRGBA, back pxlib.RGBA) *image.NRGBA {
+	if len(imgs) == 1 {
+		return imgs[0]
+	}
+	w, h := 0, 0
+	for _, im := range imgs {
+		w = max(w, im.Bounds().Dx())
+		h += im.Bounds().Dy()
+	}
+	out := image.NewNRGBA(image.Rect(0, 0, w, h))
+	bc := toNRGBA(back)
+	for y := 0; y < h; y++ {
+		for x := 0; x < w; x++ {
+			out.SetNRGBA(x, y, bc)
+		}
+	}
+	y := 0
+	for _, im := range imgs {
+		b := im.Bounds()
+		for yy := 0; yy < b.Dy(); yy++ {
+			for xx := 0; xx < b.Dx(); xx++ {
+				out.SetNRGBA(xx, y+yy, im.NRGBAAt(b.Min.X+xx, b.Min.Y+yy))
+			}
+		}
+		y += b.Dy()
+	}
+	return out
+}
+
+// spriteSheetImage は sprite.json 1 枚の全コマを並べた見本の画像とコマの数を返す。
+// 色名は gameRoot の下の *.theme.json・paletteFile・palette から解く（pxlib.LegendColorsOf）。
+func spriteSheetImage(gameRoot, spritePath string, back pxlib.RGBA, warn io.Writer) (*image.NRGBA, int, error) {
 	doc, ok := pxlib.AsObject(pxlib.LoadJSON(spritePath))
 	if !ok {
-		return 0, fmt.Errorf("読めない: %s", relTo(gameRoot, spritePath))
+		return nil, 0, fmt.Errorf("読めない: %s", relTo(gameRoot, spritePath))
 	}
 	legend, unresolved := pxlib.LegendColorsOf(gameRoot, doc)
 	if len(unresolved) > 0 {
@@ -439,11 +550,7 @@ func WriteSpriteSheet(gameRoot, spritePath, outPNG, bg string, warn io.Writer) (
 	}
 	frames := spriteFrames(doc)
 	if len(frames) == 0 {
-		return 0, fmt.Errorf("見本にするコマが無い: %s", relTo(gameRoot, spritePath))
-	}
-	back, ok := pxlib.RGBAOfValue(bg)
-	if !ok {
-		return 0, fmt.Errorf("--bg の色が読めない: %s", bg)
+		return nil, 0, fmt.Errorf("見本にするコマが無い: %s", relTo(gameRoot, spritePath))
 	}
 	fw, fh := 0, 0
 	runeFrames := make([][][]rune, len(frames))
@@ -467,11 +574,10 @@ func WriteSpriteSheet(gameRoot, spritePath, outPNG, bg string, warn io.Writer) (
 	cols := max(1, min(len(frames), sheetMaxWidth/(cellW+sheetGap)))
 	nrows := (len(frames) + cols - 1) / cols
 	img := image.NewNRGBA(image.Rect(0, 0, sheetGap+cols*(cellW+sheetGap), sheetGap+nrows*(cellH+sheetGap)))
-	toColor := func(c pxlib.RGBA) color.NRGBA { return color.NRGBA{c[0], c[1], c[2], c[3]} }
 	b := img.Bounds()
 	for y := b.Min.Y; y < b.Max.Y; y++ {
 		for x := b.Min.X; x < b.Max.X; x++ {
-			img.SetNRGBA(x, y, toColor(back))
+			img.SetNRGBA(x, y, toNRGBA(back))
 		}
 	}
 	for i, rows := range runeFrames {
@@ -485,22 +591,14 @@ func WriteSpriteSheet(gameRoot, spritePath, outPNG, bg string, warn io.Writer) (
 				if !ok {
 					c = missingColor
 				}
-				img.SetNRGBA(ox+x, oy+y, toColor(c))
+				img.SetNRGBA(ox+x, oy+y, toNRGBA(c))
 				for dy := 0; dy < zoom; dy++ {
 					for dx := 0; dx < zoom; dx++ {
-						img.SetNRGBA(ox+fw+sheetGap+x*zoom+dx, oy+y*zoom+dy, toColor(c))
+						img.SetNRGBA(ox+fw+sheetGap+x*zoom+dx, oy+y*zoom+dy, toNRGBA(c))
 					}
 				}
 			}
 		}
 	}
-	f, err := os.Create(outPNG)
-	if err != nil {
-		return 0, err
-	}
-	defer f.Close()
-	if err := png.Encode(f, img); err != nil {
-		return 0, err
-	}
-	return len(frames), nil
+	return img, len(frames), nil
 }

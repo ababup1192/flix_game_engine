@@ -137,6 +137,8 @@ type Rules struct {
 	ReadGuard  *ReadGuard  `json:"readGuard"`
 	// SearchNudge は hook-search-nudge の設定（searchnudge.go）。
 	SearchNudge *SearchNudge `json:"searchNudge"`
+	// ArtNudge は hook-art-nudge の設定（artnudge.go）。
+	ArtNudge *ArtNudge `json:"artNudge"`
 }
 
 // LoadRules は規約データを読む。
