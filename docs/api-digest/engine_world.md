@@ -1120,12 +1120,8 @@
   `pub def readJsonWith(readError: IoError -> e, parseError: e, path: String): Result[e, Json] \ Fs.FileRead`
 - path のファイルを読んで JSON にする。読めない・崩れているときは Err で返す。
   `pub def readJson(path: String): Result[JsonError, Json] \ Fs.FileRead`
-- JSON オブジェクトなら中身の Map を返す。違えば label 入りの文で断る。
-  `pub def asObject(label: String, json: Json): Result[JsonError, Map[String, Json]]`
-- key の数値（必須）。
-  `pub def numAt(key: String, m: Map[String, Json]): Result[JsonError, Float64]`
-- key の数値（無ければ fallback）。
-  `pub def numOr(key: String, fallback: Float64, m: Map[String, Json]): Result[JsonError, Float64]`
+- "key": [x, y] を Vec2 へ（必須）。{x, y} の形は読まない（JsonCodec.decodeVec2 の形と違う）。
+  `pub def requireVec2Pair(key: String, m: Map[String, Json]): Result[JsonError, Vec2.Vec2]`
 - field のオブジェクト（名前 → 配列）を、要素パーサで名前ごとのリストに読む。
   `pub def sheetAt(field: String, itemAt: Json -> Result[JsonError, a], top: Map[String, Json]): Result[JsonError, Map[String, List[a]]]`
 - エラーにノードの名前パス（例: "gallery/row1/box"）を前置する。ドキュメント木のパーサが
