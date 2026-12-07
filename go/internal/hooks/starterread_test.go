@@ -13,20 +13,21 @@ import (
 const starterReadRule = `{"minFiles": 2, "minLines": 150, "maxNames": 14, "maxChars": 3000,
  "message": "新しいゲームの雛形（まだ git で未変更の src/・test/ の {n} 本・{lines} 行）を丸ごと読もうとしています。書き直す前提なら全文は要りません。宣言の一覧:\n{list}\n次の 1 手: 直す所の本文だけ bin/fge refactor show <Mod.名前>・使う所は usages <Mod.名前>。全文が本当に要るなら、同じ cat をもう一度流せば通ります。"}`
 
-// starterRoot は出荷の hooks.json に starterRead を足した規約の置き場。
+// starterRoot は出荷の hooks.json の starterRead をテストの規約に差し替えた（withRule が偽なら抜いた）規約の置き場。
 func starterRoot(t *testing.T, withRule bool) string {
 	t.Helper()
 	root := nudgeRoot(t)
-	if !withRule {
-		return root
-	}
 	path := filepath.Join(root, RulesPath)
 	data, _ := os.ReadFile(path)
 	var js map[string]json.RawMessage
 	if err := json.Unmarshal(data, &js); err != nil {
 		t.Fatal(err)
 	}
-	js["starterRead"] = json.RawMessage(starterReadRule)
+	if withRule {
+		js["starterRead"] = json.RawMessage(starterReadRule)
+	} else {
+		delete(js, "starterRead")
+	}
 	out, _ := json.Marshal(js)
 	os.WriteFile(path, out, 0o644)
 	return root
@@ -234,5 +235,12 @@ func TestStarterReadStopsAForLoopWhoseVariableSitsInsideThePath(t *testing.T) {
 	cmd := `for f in Game Main World Controls Res; do echo "=== $f"; cat src/$f.flix; done 2>&1 | head -300`
 	if deny, r := runStarter(t, starterRoot(t, true), game, transcript, cmd); !deny || !strings.HasPrefix(r, starterReadMark) {
 		t.Errorf("変数がパスの途中にある for ループの丸読みも止めるはず: deny=%v %s", deny, r)
+	}
+}
+
+func TestStarterReadIsOnInTheShippedRules(t *testing.T) {
+	game, transcript := starterGame(t)
+	if deny, r := runStarter(t, nudgeRoot(t), game, transcript, e1FirstCat); !deny || !strings.HasPrefix(r, starterReadMark) {
+		t.Errorf("出荷の hooks.json では雛形の丸読みを止めるはず: %s", r)
 	}
 }
