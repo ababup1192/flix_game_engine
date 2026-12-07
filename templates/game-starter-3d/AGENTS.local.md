@@ -11,6 +11,7 @@ sync で AGENTS.md に入るので、重複して書かない。書いたらこ�
 ## 書き方の決まり（check の回し方）
 
 - 1 つのモジュールは 1 回の Write で最後まで書き切る。モジュールを書き終えるまで `bin/fge check` しない（書きかけの間の赤は、まだ直していない他のファイルの赤が混ざるだけ）。
+- World・Doc の欄・入力の欄を作り替えるなら、最初の check の前に雛形の test（`TestLevel`・`TestRules`・`TestShippedHero`・`TestShippedLevel`・`TestStarts`）を `git rm` する。雛形の World を前提にしているので直すと 1 本ずつの往復になり、緑になる直前まで赤が残る。新しい test は check が緑になってから自分の World に合わせて書く。`src/dev/render/*.flix` は消さず、World の名前を変えたら一緒に直す。
 - check が落ちたら `.test-logs/check.log` の全部のエラーを見て、まとめて 1 回で直す（1 つのエラーに 1 手を使わない）。
 - 書く前に避ける Flix の落とし穴:
   - 予約語は欄・変数・関数の名前に使えない: `def` `from` `run` `type` `mod` `enum` `fix` `as` `into` `spawn` `region` `project` `solve` `inject` `handler` `query` `select` `where`
