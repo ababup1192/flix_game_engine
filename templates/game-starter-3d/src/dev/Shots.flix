@@ -2,9 +2,8 @@
 mod Shots {
     use fge::Vec3
 
-    // WhyNot: 名前をここ・sceneOf・project.json の shots・assets/*.scenes.json の name で別々にしない（場面を足したら全部へ足す。make render と SHOT の当たりはこの並びを見る）。
-    pub def names(): List[String] =
-        "title" :: "main" :: "walk" :: "ramp" :: "quit" :: Nil
+    // WhyNot: 場面の名前は project.json の shots（bin/fge render の使い方に出す写し。Go が JVM を起こさず読む）と assets/*.scenes.json の name にもある。足したらそちらへも足す。
+    pub def names(): List[String] = List.map(fst, table())
 
     pub def worldOf(name: String, res: Res.Res): Option[World.World] = sceneOf(name, res, initialWorld())
 
@@ -17,14 +16,15 @@ mod Shots {
     def push(res: Res.Res, forward: Float64, strafe: Float64, dt: Float64, w: World.World): World.World =
         World.step(res, { forward = forward, strafe = strafe, turn = 0.0, look = { x = 0.0, y = 0.0 } }, dt, w)
 
-    // WhyNot: 全場面の表にしない。名前で引くので、SHOT で 1 枚だけ生成するときに残りの場面を組まない。
+    // WhyNot: 各場面は World を組む関数のまま持つ。SHOT で 1 枚だけ生成するときに、選ばれなかった場面を組まない。
+    def table(): List[(String, (Res.Res, World.World) -> World.World)] =
+        ("title", (_, w) -> w) ::
+        ("main", (res, w) -> push(res, 0.0, 0.0, 0.0, push(res, -1.0, 0.0, 0.25, World.placeAt(res, Vec3.v3(-1.45, 0.6, -1.8), 0.0, w)))) ::
+        ("walk", (res, w) -> push(res, 0.0, 1.0, 0.12, World.placeAt(res, Vec3.v3(-2.5, 0.6, -1.0), 0.0, w))) ::
+        ("ramp", (res, w) -> World.placeAt(res, Vec3.v3(6.5, 0.3, 2.5), 0.0, w)) ::
+        ("quit", (res, w) -> World.askQuit(World.begin(res, w))) ::
+        Nil
+
     def sceneOf(name: String, res: Res.Res, w0: World.World): Option[World.World] =
-        match name {
-            case "title" => Some(w0)
-            case "main"  => Some(push(res, 0.0, 0.0, 0.0, push(res, -1.0, 0.0, 0.25, World.placeAt(res, Vec3.v3(-1.45, 0.6, -1.8), 0.0, w0))))
-            case "walk"  => Some(push(res, 0.0, 1.0, 0.12, World.placeAt(res, Vec3.v3(-2.5, 0.6, -1.0), 0.0, w0)))
-            case "ramp"  => Some(World.placeAt(res, Vec3.v3(6.5, 0.3, 2.5), 0.0, w0))
-            case "quit"  => Some(World.askQuit(World.begin(res, w0)))
-            case _       => None
-        }
+        List.find(p -> fst(p) == name, table()) |> Option.map(p -> snd(p)(res, w0))
 }
