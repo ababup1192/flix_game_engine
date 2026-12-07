@@ -75,10 +75,10 @@ func TestGuideFindsHeadBullets(t *testing.T) {
 	}
 }
 
-func TestGuideShowsAPIInTwoLines(t *testing.T) {
+func TestGuideGroupsAPIHitsByMod(t *testing.T) {
 	got, _ := guide(t, guideEngine(t), "スプライト", GuideOptions{})
-	if !strings.Contains(got, "[api] Render — engine_world/src/Render.flix  全テクスチャのスプライト。\n      `pub def sprite(") {
-		t.Errorf("api は見出しと宣言の 2 行:\n%s", got)
+	if !strings.Contains(got, "[api] Render（1 件）: sprite  → bin/fge api Render") {
+		t.Errorf("api は Mod ごとに 1 行（件数・名前・引き口）:\n%s", got)
 	}
 }
 
