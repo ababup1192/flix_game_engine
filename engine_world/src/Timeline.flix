@@ -499,22 +499,6 @@ pub mod Timeline {
 
     // ── 待ち ──
 
-    /// 場面の時計 wall と、待ちが解けた時刻の列から、時刻表の上の時刻を出す（playheadOn の、解いた時刻だけを持つ形）。
-    /// 解けていない待ちではそこで止まる。View もこの値を受け取るだけ（時刻の純関数のまま）。O(待ちの数)。
-    /// 待ちに着く前の時刻は解いた時刻に数えない（resume は着く前の時刻を記録しないので、resume で作った列ではどちらでも同じ）。
-    // WhyNot: 待ちに着く前の解いた時刻を「着いた瞬間に解いた」と数えない — 早押しを数えないのが resume の決まりで、
-    //   手で書いた列だけ早押しが効くと、同じ押し方で PlaybackLog と結果が分かれる。
-    pub def playheadOf(wall: Float64, resumes: List[Float64], tl: Timeline[a]): Playhead = playheadOn(wall, logOfResumes(resumes), tl)
-
-    /// いま解けていない待ちで止まっているか。
-    pub def isWaiting(wall: Float64, resumes: List[Float64], tl: Timeline[a]): Bool = isWaitingOn(wall, logOfResumes(resumes), tl)
-
-    /// 決定キーを押した。待ちで止まっている間だけ解いた時刻を記録する（待ちに着く前の早押しは数えない）。
-    pub def resume(wall: Float64, resumes: List[Float64], tl: Timeline[a]): List[Float64] =
-        if (isWaiting(wall, resumes, tl)) List.append(resumes, wall :: Nil) else resumes
-
-    def logOfResumes(resumes: List[Float64]): PlaybackLog = LogData.LogData(resumes |> List.map(Control.Resume))
-
     // ── 再生の操作の記録（PlaybackLog: 待ちを解く resume と、先へ飛ぶ seek を 1 本に持つ） ──
     // Godot の AnimationPlayer の seek・Unity の PlayableDirector の time / Resume と同じ操作。
     // World は PlaybackLog を持ち、毎フレーム playheadOn(場面の時計, 記録, 表) で再生位置を引く。

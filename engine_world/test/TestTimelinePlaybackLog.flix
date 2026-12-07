@@ -91,17 +91,6 @@ mod TestTimelinePlaybackLog {
         Assert.assertEq(expected = List#{"arrive"}, play((i, wall, p) -> if (i == 0) Timeline.skipToNextWait(wall, p, tl) else p))
 
     @Test
-    def testTheResumeListContinuesFromTheWait(): Unit \ Assert =
-        // 待ち（表の 3 秒）に壁の 3 秒で着き、6 秒で解いた: 6.5 秒には表の 3.5 秒・解いた待ちは 1 つ。
-        let tl = cut();
-        let head = Timeline.playheadOf(6.5, Timeline.resume(6.0, Nil, tl), tl);
-        Assert.assertEq(expected = (3.5, 1), (head#t, head#passed))
-
-    @Test
-    def testAResumeTimeBeforeTheWaitIsNotCounted(): Unit \ Assert =
-        Assert.assertEq(expected = true, Timeline.isWaiting(5.0, List#{1.0}, cut()))
-
-    @Test
     def testStartedClipsIncludeTheOnesInsideASkippedRange(): Unit \ Assert =
         let tl = cut();
         Assert.assertEq(expected = List#{Cut.Walk, Cut.Arrive, Cut.Read},
