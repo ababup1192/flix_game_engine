@@ -301,6 +301,41 @@ func TestCreateSeedsLibWithWritableEngineFull(t *testing.T) {
 	}
 }
 
+func TestCreateCopiesOnlyTheJarDependenciesTheTomlDeclares(t *testing.T) {
+	e := bundleEngine(t)
+	put(t, e, "engine_full/flix.toml", "[dependencies]\n\"x.jar\" = \"1\"\n\n[jar-dependencies]\n\"lwjgl-3.4.1-natives-linux.jar\" = \"url:https://h/a\"\n\"fge-gl-abc.jar\" = \"url:https://h/b\"\n")
+	put(t, e, "engine_full/lib/external/lwjgl-3.4.1-natives-linux.jar", "new")
+	put(t, e, "engine_full/lib/external/lwjgl-3.4.0-natives-linux.jar", "old")
+	put(t, e, "render_gl/lib/external/lwjgl-3.4.1-natives-linux.jar", "render_gl")
+	put(t, e, "render_gl/lib/external/fge-gl-abc.jar", "gl")
+	w := newWorld(t, e)
+	if err := w.create(t, "linux"); err != nil {
+		t.Fatal(err)
+	}
+	if got := get(t, w.game, "lib/external/lwjgl-3.4.1-natives-linux.jar"); got != "new" {
+		t.Errorf("engine_full の側を写していません: %q", got)
+	}
+	if get(t, w.game, "lib/external/fge-gl-abc.jar") != "gl" {
+		t.Error("engine_full に無い宣言を render_gl から写していません")
+	}
+	if exists(w.game, "lib/external/lwjgl-3.4.0-natives-linux.jar") || exists(w.game, "lib/external/x.jar") {
+		t.Error("toml の [jar-dependencies] に無い名前を写しています")
+	}
+}
+
+func TestCreateSkipsEmptyJarDependencies(t *testing.T) {
+	e := bundleEngine(t)
+	put(t, e, "engine_full/flix.toml", "[jar-dependencies]\n\"lwjgl-3.4.1-natives-linux.jar\" = \"url:https://h/a\"\n")
+	put(t, e, "engine_full/lib/external/lwjgl-3.4.1-natives-linux.jar", "")
+	w := newWorld(t, e)
+	if err := w.create(t, "linux"); err != nil {
+		t.Fatal(err)
+	}
+	if exists(w.game, "lib/external/lwjgl-3.4.1-natives-linux.jar") {
+		t.Error("大きさ 0 の jar を写しています")
+	}
+}
+
 func TestBundleEngineWritesNoLocalMk(t *testing.T) {
 	w := newWorld(t, bundleEngine(t))
 	if err := w.create(t, "linux"); err != nil {

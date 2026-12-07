@@ -668,17 +668,31 @@ func seedLib(r Request, ef EngineFull, d Deps) error {
 			return err
 		}
 	}
-	// WhyNot: LWJGL の natives を手元から写す — flix.toml の jar-dependencies は coursier を通らず lib/cache にも入らないので、
+	// WhyNot: natives と GL の層の jar を手元から写す — flix.toml の jar-dependencies は coursier を通らず lib/cache にも入らないので、
 	// 無ければ Flix が 1 本ずつ Maven Central へ取りに行き、続けて作ると 429 で止まる。
-	natives, _ := filepath.Glob(filepath.Join(r.Engine, "render_gl", "lib", "external", "lwjgl-*-natives-*.jar"))
-	for _, j := range natives {
-		to := filepath.Join(r.Game, "lib", "external", filepath.Base(j))
+	// WhyNot: lib/external を glob で拾わない — gitignore の置き場に版を上げる前の jar が残り、2 つの版の natives が classpath に並ぶ。
+	// ゲームへ写す toml が宣言する名前だけを写す。
+	copied, missing := 0, 0
+	for _, name := range jarDepsOf(ef.Toml) {
+		to := filepath.Join(r.Game, "lib", "external", name)
 		if _, err := os.Stat(to); err == nil {
 			continue
 		}
-		if err := copyFile(j, to, 0o644); err != nil {
+		from := firstNonEmpty(
+			filepath.Join(r.Engine, "engine_full", "lib", "external", name),
+			filepath.Join(r.Engine, "render_gl", "lib", "external", name),
+		)
+		if from == "" {
+			missing++
+			continue
+		}
+		if err := copyFile(from, to, 0o644); err != nil {
 			return err
 		}
+		copied++
+	}
+	if copied > 0 || missing > 0 {
+		d.printf("[new-game] jar-dependencies を engine の手元から %d 個写しました（手元に無い %d 個は初回ビルドで取りに行く）\n", copied, missing)
 	}
 	cache := filepath.Join(r.Engine, "lib", "cache")
 	if info, err := os.Lstat(cache); err == nil && info.IsDir() {
@@ -696,4 +710,38 @@ func seedLib(r Request, ef EngineFull, d Deps) error {
 		d.printf("[new-game] lib/ を種付けしました（Maven の取り物は lib/cache に取る。無い物は初回ビルドで取りに行く）\n")
 	}
 	return nil
+}
+
+var jarDepKeyRe = regexp.MustCompile(`^\s*"([^"]+\.jar)"\s*=`)
+
+// jarDepsOf は toml の [jar-dependencies] の節が宣言する jar の名前を返す（読めなければ空）。
+func jarDepsOf(toml string) []string {
+	b, err := os.ReadFile(toml)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	in := false
+	for _, line := range strings.Split(string(b), "\n") {
+		t := strings.TrimSpace(line)
+		if strings.HasPrefix(t, "[") {
+			in = t == "[jar-dependencies]"
+			continue
+		}
+		if m := jarDepKeyRe.FindStringSubmatch(line); in && m != nil {
+			names = append(names, m[1])
+		}
+	}
+	return names
+}
+
+// firstNonEmpty は paths のうち中身のある最初のファイルを返す（無ければ ""）。
+// WhyNot: 大きさ 0 の物を使わない — 取りかけで止まった jar を写すと、Flix は在ると見て取り直さずビルドが落ち続ける。
+func firstNonEmpty(paths ...string) string {
+	for _, p := range paths {
+		if info, err := os.Stat(p); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
+			return p
+		}
+	}
+	return ""
 }
