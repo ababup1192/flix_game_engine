@@ -36,6 +36,7 @@ type buildResult struct {
 	SHA256    string          `json:"sha256"`
 	Findings  []finding       `json:"findings"`
 	Report    string          `json:"report"`
+	spec      *spec           // sounds へ足す名前を取る元
 }
 
 type buildOptions struct {
@@ -77,7 +78,7 @@ func buildSpec(engineRoot, workRoot string, s *spec, opt buildOptions) (*buildRe
 	br := &buildResult{Spec: s.Path, Target: s.Target, Rate: s.Rate, Samples: res.frames(), LoopStart: res.loopStart, Channels: len(res.out),
 		Seconds: float64(res.frames()) / float64(s.Rate), LUFS: finite(LUFS(s.Rate, loopBody(res.out, res.loopStart))),
 		PeakDBFS: finite(dBFS(peakOf(res.out...))), TruePeak: finite(dBFS(truePeakOf(res.out...))), Breaks: res.breaks,
-		SHA256: hex.EncodeToString(sum[:]), Findings: runChecks(r, res, st, rules)}
+		spec: s, SHA256: hex.EncodeToString(sum[:]), Findings: runChecks(r, res, st, rules)}
 	fmtRules, err := checkres.LoadRules(engineRoot)
 	if err != nil {
 		return nil, err

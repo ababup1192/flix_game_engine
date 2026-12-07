@@ -154,6 +154,27 @@ func cmdBuild(out, errOut *strings.Builder, engineRoot, workRoot string, args []
 	if !ok {
 		return 1
 	}
+	var added []string
+	var diff *soundDiff
+	if check {
+		if d, ok, err := diffSounds(workRoot); err != nil {
+			fmt.Fprintf(errOut, "snd: %v\n", err)
+		} else if ok {
+			diff = &d
+		}
+	} else {
+		var entries []soundEntry
+		for _, br := range results {
+			if br.Wrote {
+				entries = append(entries, soundOf(br.spec))
+			}
+		}
+		var err error
+		if added, err = addSounds(workRoot, entries); err != nil {
+			fmt.Fprintf(errOut, "snd: %v\n", err)
+			return 1
+		}
+	}
 	if asJSON {
 		// 標準出力は詰めた形: 音ごとの要点と新しい形の check（古い findings は report.json に全部ある）
 		var brief []map[string]any
@@ -165,7 +186,14 @@ func cmdBuild(out, errOut *strings.Builder, engineRoot, workRoot string, args []
 			brief = append(brief, map[string]any{"spec": br.Spec, "target": br.Target, "wrote": br.Wrote, "seconds": br.Seconds,
 				"lufs": br.LUFS, "peakDbfs": br.PeakDBFS, "truePeakDbtp": br.TruePeak, "report": br.Report, "check": chk})
 		}
-		out.Write(checkres.Compact(map[string]any{"results": brief, "advice": advice, "exit": code}))
+		res := map[string]any{"results": brief, "advice": advice, "exit": code}
+		if len(added) > 0 {
+			res["soundsAdded"] = added
+		}
+		if diff != nil {
+			res["soundsDiff"] = diff
+		}
+		out.Write(checkres.Compact(res))
 		return code
 	}
 	for _, br := range results {
@@ -173,6 +201,12 @@ func cmdBuild(out, errOut *strings.Builder, engineRoot, workRoot string, args []
 	}
 	for _, a := range advice {
 		out.WriteString("advice " + a + "\n")
+	}
+	for _, n := range added {
+		out.WriteString("sounds: project.json の sounds へ足した " + n + "\n")
+	}
+	if diff != nil {
+		out.WriteString(diff.text())
 	}
 	return code
 }
