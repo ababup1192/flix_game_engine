@@ -526,3 +526,20 @@ func TestDashboardRepliesAreCounted(t *testing.T) {
 		t.Errorf("返事の行が出ません: %v", lines)
 	}
 }
+
+func TestHooksPathWiredAcceptsRelativeAndAbsolute(t *testing.T) {
+	root := t.TempDir()
+	cases := map[string]bool{
+		"":                                      false,
+		"bin/githooks":                          true,
+		filepath.Join(root, "bin", "githooks"):  true,
+		filepath.Join(root, "bin", "githooks/"): true,
+		"other/hooks":                           false,
+		"/elsewhere/bin/githooks":               false,
+	}
+	for in, want := range cases {
+		if got := hooksPathWired(root, in); got != want {
+			t.Errorf("hooksPathWired(%q) = %v, want %v", in, got, want)
+		}
+	}
+}

@@ -123,6 +123,25 @@ func (c *ctx) firstLine(rel string) string {
 	return ""
 }
 
+// hooksPathWired は core.hooksPath が root の bin/githooks を指すか。
+// 文字列で "bin/githooks" と比べるだけだと、worktree からも効くよう絶対パスで配線した clone を未配線と誤って言う。
+func hooksPathWired(root, configured string) bool {
+	if configured == "" {
+		return false
+	}
+	if !filepath.IsAbs(configured) {
+		configured = filepath.Join(root, configured)
+	}
+	if r, err := filepath.EvalSymlinks(configured); err == nil {
+		configured = r
+	}
+	want := filepath.Join(root, "bin", "githooks")
+	if r, err := filepath.EvalSymlinks(want); err == nil {
+		want = r
+	}
+	return filepath.Clean(configured) == filepath.Clean(want)
+}
+
 // ---- 節 ------------------------------------------------------------------
 
 func sectionGit(c *ctx, out *[]string) {
@@ -140,7 +159,7 @@ func sectionGit(c *ctx, out *[]string) {
 		*out = append(*out, "  "+line)
 	}
 	// コミット時のゲートは clone ごとに配線が要る。読むだけの status は知らせるだけ。
-	if c.isDir("bin/githooks") && c.git("config", "core.hooksPath") != "bin/githooks" {
+	if c.isDir("bin/githooks") && !hooksPathWired(c.root, c.git("config", "core.hooksPath")) {
 		*out = append(*out, "  未配線: pre-commit ゲートが効いていません → "+cmdhint.Command("hooks"))
 	}
 }
