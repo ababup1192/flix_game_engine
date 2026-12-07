@@ -1,6 +1,6 @@
 // WhyNot: 広場だけ動かさない。場所の名前と点は Doc（mygame.places.json）が持つので、ここを動かしたら Doc の点も合わせる（TestLevel が照らす）。
 mod Level {
-    use fge::{Color, CollisionShape3d, CollisionWorld3d, Mat4, Mesh3d, Num, Scene3d}
+    use fge::{Color, CollisionShape3d, CollisionWorld3d, Mat4, Mesh3d, Mesh3dShapes, Num, Scene3d, Vec3}
     use Shapes.{Rgb, v, color, jitter}
 
     pub type alias Built = { instances = List[Scene3d.Instance3d], boxes = List[CollisionShape3d.Box3d], world = CollisionWorld3d.CollisionWorld3d }
@@ -23,6 +23,11 @@ mod Level {
         { instances = meshNamed("ground", ground()) :: meshNamed("paving", paving()) :: meshNamed("terrain", terrain()) :: meshNamed("props", props()) :: Nil,
           boxes = bs, world = CollisionWorld3d.build(2.0, bs) }
 
+    def at(x: Float64, y: Float64, z: Float64, yaw: Float64): Mat4.Mat4 =
+        Mat4.mul(Mat4.translate(v(x, y, z)), Mat4.rotateY(yaw))
+
+    def shade(c: Rgb): Color = color(c, 1.0)
+
     def meshNamed(name: String, polys: List[Mesh3d.Polygon]): Scene3d.Instance3d =
         Scene3d.meshInstance(Mesh3d.fromPolygons(polys), Mat4.identity()) |> Scene3d.withName(name)
 
@@ -44,7 +49,8 @@ mod Level {
         let top = platformTop() - 0.005;
         let steps = List.range(0, 3) |> List.flatMap(i -> {
             let z0 = -5.8 + 0.6 * Int32.toFloat64(i);
-            Shapes.slab(-2.0, 2.0, 0.0, 0.2 * Int32.toFloat64(i + 1), z0, z0 + 0.6, stone())
+            let h = 0.2 * Int32.toFloat64(i + 1);
+            Mesh3dShapes.transformed(Mat4.translate(v(0.0, h / 2.0, z0 + 0.3)), Mesh3dShapes.box(v(4.0, h, 0.6), shade(stone())))
         });
         let strip = (i: Int32) -> {
             let xa = 5.0 + Int32.toFloat64(i);
@@ -52,33 +58,34 @@ mod Level {
             Shapes.facing(v(0.3, 1.0, 0.0), v(xa, ha, 1.0) :: v(xa, ha, 4.0) :: v(xa + 1.0, ha - 0.2, 4.0) :: v(xa + 1.0, ha - 0.2, 1.0) :: Nil, color(dirt(), 0.85 + 0.15 * jitter(i, 4)))
         };
         let wall = (z: Float64, out: Float64) -> Shapes.facing(v(0.0, 0.0, out), v(5.0, platformTop(), z) :: v(8.0, 0.0, z) :: v(5.0, 0.0, z) :: Nil, color(stoneDark(), 0.9));
-        List.flatten(Shapes.slab(-5.0, 5.0, 0.0, top, -4.0, 4.0, stoneDark()) :: steps :: List.map(strip, List.range(0, 3)) :: (wall(1.0, -1.0) :: wall(4.0, 1.0) :: Nil) :: Nil)
+        List.flatten(Mesh3dShapes.transformed(Mat4.translate(v(0.0, top / 2.0, 0.0)), Mesh3dShapes.box(v(10.0, top, 8.0), shade(stoneDark()))) :: steps :: List.map(strip, List.range(0, 3)) :: (wall(1.0, -1.0) :: wall(4.0, 1.0) :: Nil) :: Nil)
 
     def props(): List[Mesh3d.Polygon] =
         List.flatten(
-            Shapes.frustum(8, 0.0, 0.5, 0.6, 0.7, 1.35, 1.2, 0.2, stone()) ::
+            Mesh3dShapes.transformed(at(0.0, 0.6 + 0.7 / 2.0, 0.5, 0.2 - Num.pi() / 2.0), Mesh3dShapes.cylinder(1.35, 1.2, 0.7, 8, shade(stone()))) ::
             Shapes.disc(8, 0.0, 0.5, 1.25, 1.05, 0.2, Color.rgb(0.25, 0.50, 0.70)) ::
-            Shapes.frustum(6, 0.0, 0.5, 0.6, 1.5, 0.22, 0.14, 0.4, stoneDark()) ::
-            Shapes.frustum(8, 0.0, 0.5, 2.0, 0.22, 0.34, 0.5, 0.0, stone()) ::
-            Shapes.frustum(5, 7.6, -0.9, 0.0, 0.55, 0.62, 0.36, 0.3, (0.46, 0.46, 0.48)) ::
-            Shapes.frustum(5, 8.7, -1.7, 0.0, 0.3, 0.38, 0.22, 1.1, (0.40, 0.40, 0.42)) ::
-            Shapes.frustum(6, -6.3, -6.4, 0.0, 0.42, 0.5, 0.3, 0.7, (0.52, 0.50, 0.48)) ::
-            Shapes.box(3.7, -2.6, 0.6, 0.8, 0.8, 0.35, wood()) ::
-            Shapes.box(3.65, -2.55, 1.4, 0.5, 0.5, 1.1, (0.58, 0.40, 0.22)) ::
-            Shapes.box(-7.6, -4.6, 0.0, 1.0, 1.0, 0.9, (0.46, 0.30, 0.16)) ::
-            Shapes.frustum(8, -3.7, -2.9, 0.6, 0.95, 0.34, 0.36, 0.0, wood()) ::
-            Shapes.frustum(7, -3.05, -3.5, 0.6, 0.72, 0.28, 0.29, 0.5, (0.45, 0.30, 0.16)) ::
-            Shapes.frustum(8, 6.2, -2.6, 0.0, 0.88, 0.33, 0.35, 0.8, (0.50, 0.33, 0.19)) ::
-            Shapes.frustum(6, 3.4, 2.6, 0.6, 2.7, 0.07, 0.05, 0.0, (0.16, 0.16, 0.18)) ::
-            Shapes.box(3.4, 2.6, 3.3, 0.32, 0.3, 0.2, (1.0, 0.86, 0.45)) ::
+            Mesh3dShapes.transformed(at(0.0, 0.6 + 1.5 / 2.0, 0.5, 0.4 - Num.pi() / 2.0), Mesh3dShapes.cylinder(0.22, 0.14, 1.5, 6, shade(stoneDark()))) ::
+            Mesh3dShapes.transformed(at(0.0, 2.0 + 0.22 / 2.0, 0.5, 0.0 - Num.pi() / 2.0), Mesh3dShapes.cylinder(0.34, 0.5, 0.22, 8, shade(stone()))) ::
+            Mesh3dShapes.transformed(at(7.6, 0.0 + 0.55 / 2.0, -0.9, 0.3 - Num.pi() / 2.0), Mesh3dShapes.cylinder(0.62, 0.36, 0.55, 5, shade((0.46, 0.46, 0.48)))) ::
+            Mesh3dShapes.transformed(at(8.7, 0.0 + 0.3 / 2.0, -1.7, 1.1 - Num.pi() / 2.0), Mesh3dShapes.cylinder(0.38, 0.22, 0.3, 5, shade((0.40, 0.40, 0.42)))) ::
+            Mesh3dShapes.transformed(at(-6.3, 0.0 + 0.42 / 2.0, -6.4, 0.7 - Num.pi() / 2.0), Mesh3dShapes.cylinder(0.5, 0.3, 0.42, 6, shade((0.52, 0.50, 0.48)))) ::
+            Mesh3dShapes.transformed(at(3.7, 0.6 + 0.8 / 2.0, -2.6, 0.35), Mesh3dShapes.box(v(0.8, 0.8, 0.8), shade(wood()))) ::
+            Mesh3dShapes.transformed(at(3.65, 1.4 + 0.5 / 2.0, -2.55, 1.1), Mesh3dShapes.box(v(0.5, 0.5, 0.5), shade((0.58, 0.40, 0.22)))) ::
+            Mesh3dShapes.transformed(at(-7.6, 0.0 + 1.0 / 2.0, -4.6, 0.9), Mesh3dShapes.box(v(1.0, 1.0, 1.0), shade((0.46, 0.30, 0.16)))) ::
+            Mesh3dShapes.transformed(at(-3.7, 0.6 + 0.95 / 2.0, -2.9, 0.0 - Num.pi() / 2.0), Mesh3dShapes.cylinder(0.34, 0.36, 0.95, 8, shade(wood()))) ::
+            Mesh3dShapes.transformed(at(-3.05, 0.6 + 0.72 / 2.0, -3.5, 0.5 - Num.pi() / 2.0), Mesh3dShapes.cylinder(0.28, 0.29, 0.72, 7, shade((0.45, 0.30, 0.16)))) ::
+            Mesh3dShapes.transformed(at(6.2, 0.0 + 0.88 / 2.0, -2.6, 0.8 - Num.pi() / 2.0), Mesh3dShapes.cylinder(0.33, 0.35, 0.88, 8, shade((0.50, 0.33, 0.19)))) ::
+            Mesh3dShapes.transformed(at(3.4, 0.6 + 2.7 / 2.0, 2.6, 0.0 - Num.pi() / 2.0), Mesh3dShapes.cylinder(0.07, 0.05, 2.7, 6, shade((0.16, 0.16, 0.18)))) ::
+            Mesh3dShapes.transformed(at(3.4, 3.3 + 0.32 / 2.0, 2.6, 0.2), Mesh3dShapes.box(v(0.3, 0.32, 0.3), shade((1.0, 0.86, 0.45)))) ::
             tree(-8.5, 3.5, 2.4, 1.0, 0.0) :: tree(-10.2, -2.4, 1.6, 0.75, 0.4) :: tree(9.8, 6.4, 1.8, 0.8, 0.7) :: Nil)
 
     def tree(x: Float64, z: Float64, height: Float64, size: Float64, yaw: Float64): List[Mesh3d.Polygon] =
         let tier = (i: Int32) -> {
             let f = Int32.toFloat64(i);
-            Shapes.frustum(7, x, z, height * (0.5 + 0.3 * f), 1.4 * size - 0.1 * f, (1.7 - 0.4 * f) * size, 0.0, yaw + 0.7 * f, (0.20 + 0.02 * f, 0.45 + 0.03 * f, 0.20 + 0.02 * f))
+            let h = 1.4 * size - 0.1 * f;
+            Mesh3dShapes.transformed(at(x, height * (0.5 + 0.3 * f) + h / 2.0, z, yaw + 0.7 * f - Num.pi() / 2.0), Mesh3dShapes.cylinder((1.7 - 0.4 * f) * size, 0.0, h, 7, shade((0.20 + 0.02 * f, 0.45 + 0.03 * f, 0.20 + 0.02 * f))))
         };
-        List.flatten(Shapes.frustum(6, x, z, 0.0, height, 0.26, 0.2, yaw, bark()) :: List.map(tier, List.range(0, 3)))
+        List.flatten(Mesh3dShapes.transformed(at(x, 0.0 + height / 2.0, z, yaw - Num.pi() / 2.0), Mesh3dShapes.cylinder(0.26, 0.2, height, 6, shade(bark()))) :: List.map(tier, List.range(0, 3)))
 
     // WhyNot: 見える物と別に動かさない。箱の形は見える物の外形に合わせる。
     def boxes(): List[CollisionShape3d.Box3d] =
