@@ -1,0 +1,3 @@
+- 調べ: 落ち先は flixlint v0.10.0（外部モジュール）の show.go withLeadingDoc。索引の古い行が .flix の行数を超えると、範囲の検査（show.go:70）より先に lines[start-2] で panic。declSet.show の作り直しの道に着かない。
+- 直し: go/cmd_refactor_guard.go の runGuarded が index out of range の panic だけ受け、index --decls を流して 1 回引き直す。
+- 確かめ: 先頭に 200 行足して索引→戻して show World.step が作り直して通る。テスト 2 本（cmd_refactor_guard_test.go）緑。
