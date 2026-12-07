@@ -175,5 +175,7 @@
     "silentEnvVar": "HEADLESS_SILENT_SECS",
     "entryDefault": "E2e.serveHeadless",
     "entryEnvVar": "HEADLESS_RESIDENT_ENTRY"
-  }
+  },
+  "starterRead": {"minFiles": 2, "minLines": 150, "maxNames": 14, "maxChars": 3000,
+    "message": "新しいゲームの雛形（まだ git で未変更の src/・test/ の {n} 本・{lines} 行）を丸ごと読もうとしています。書き直す前提なら全文は要りません。宣言の一覧:\n{list}\n次の 1 手: 配線（App の組み立て・入力→状態→描画）は `bin/fge refactor show Game.app,World.step,View.frame,Controls.update`、直す所の本文は `bin/fge refactor show <Mod.名前>`・使う所は `usages <Mod.名前>`。"}
 }
