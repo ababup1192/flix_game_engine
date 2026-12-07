@@ -259,6 +259,11 @@
       "why": "生まれたゲームに配る AGENTS.md と skills の元"
     },
     {
+      "src": "plugins",
+      "dest": "plugins",
+      "why": "bin/fge plugin list・add が引く Plugin の元（plugin.json と写す src・test）。無いとゲームから plugin add が「plugins/ がありません」で止まる"
+    },
+    {
       "src": "templates",
       "dest": "templates",
       "pruneDirs": ["lib", "build", ".devbox"],

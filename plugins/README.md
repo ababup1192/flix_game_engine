@@ -1,23 +1,27 @@
 # plugins
 
-ゲームへ写して使う部品の置き場。engine の一部ではなく、**手で写す**（自動で入れる仕組みはまだ無い）。
+ゲームへ足して使う部品の置き場。engine の一部ではなく、`bin/fge plugin add <名前>` でゲームへ写す。
 
 ## 道具
 
 - `bin/fge plugin list` — 名前・種類（`engine` / `copy`）・summary
-- `bin/fge plugin check` — 全部の `plugin.json` を検査（知らない scope 名・requires の循環と未宣言・`code` の値・フォルダ名）
-- `bin/fge plugin add <名前>` — `code: engine` の種類だけ。ゲームの `project.json` の `plugins` へ宣言する（`requires` の親も足す・src は写さない）。`copy` の種類は下の手で写す
+- `bin/fge plugin check` — 全部の `plugin.json` を検査（知らない scope 名・requires の循環と未宣言・`code` の値・フォルダ名・置き方）
+- `bin/fge plugin add <名前> [--force]` — ゲームのフォルダで流す。`requires` の親も同じ流れで足し、`project.json` の `plugins` へ宣言する
+  - `code: copy` — `src/Plugin.flix`（無ければ）・`src/Plugin/**`・`test/**` を元のバイトのまま写す。先に在って元と違う物があれば、何も書かずに止まる（`--force` で元へ戻す）
+  - `code: engine` — 宣言だけ（src は engine に入っている）
 
-## 入れ方（`code: copy`）
+手順は `bin/fge guide plugin`。
 
-1. `plugins/<名前>/src/Plugin.flix` と `src/Plugin/*.flix` をゲームの `src/` へ、`test/*.flix` をゲームの `test/` へ写す。
-   すでにゲームに `src/Plugin.flix` があれば、それは上書きしない（中身は `pub mod Plugin {}` だけ）。
-2. `bin/fge check` と `make test` を流す。テストは 1 つずつ足しても緑になる形で書いてある（ゲームの Mod を引かない）。
+## 入れた後
+
+1. `bin/fge check` と `make test` を流す。テストは 1 つずつ足しても緑になる形で書いてある（ゲームの Mod を引かない）。
+2. 呼ぶ 1 行を World・Controls へ書く（`plugin add` の出力の「次」に `usage` の例が出る）。
 3. 値（重力・体力など）は部品へ直に書かず、ゲームの Doc から引数で渡す。
+4. 写した物は直さない。直すなら先に engine の `plugins/<名前>/` を直す（ゲームだけ直すと再実行で「元と違う」で止まる）。
 
 ## plugin.json の欄
 
-`name`・`summary`・`code`（`copy` = 写して使う）・`uses`・`requires`・`engine`（動く engine の版。空は問わない）。
+`name`・`summary`・`code`（`copy` = 写して使う）・`uses`・`requires`・`engine`（動く engine の版。空は問わない）・`usage`（任意。呼び方の 1 行の例）。
 
 ## 一覧
 

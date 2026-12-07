@@ -6,5 +6,6 @@
     "core"
   ],
   "requires": [],
-  "engine": ""
+  "engine": "",
+  "usage": "敵や針に触れた時に Plugin.Vitals.hurt(1, from, 1.0, v)・毎フレーム Plugin.Vitals.tick(dt, v)"
 }

@@ -1,11 +1,12 @@
 // Package plugins は plugins/*/plugin.json（Plugin の宣言の 1 つの元）を読み、scopes の検査へつなぎ、
-// engine 種類の Plugin をゲームの project.json に宣言する。
+// copy 種類の Plugin をゲームへ写し、engine 種類の Plugin を project.json に宣言する（add.go）。
 package plugins
 
 import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -28,6 +29,10 @@ type Decl struct {
 	Uses     []string `json:"uses"`
 	Requires []string `json:"requires"`
 	Engine   string   `json:"engine"`
+	// Usage は呼び方の 1 行の例（任意）。plugin add の出力の「次」に出す。
+	Usage string `json:"usage"`
+	// Root は plugin.json を置いたフォルダ（Check が中の置き方を見る）。
+	Root string `json:"-"`
 	// Dir は plugin.json を置いたフォルダ名（name と同じでなければ止める）。
 	Dir string `json:"-"`
 }
@@ -52,6 +57,7 @@ func Load(engine string) ([]Decl, error) {
 			return nil, fmt.Errorf("%s: %v", f, err)
 		}
 		d.Dir = filepath.Base(filepath.Dir(f))
+		d.Root = filepath.Dir(f)
 		out = append(out, d)
 	}
 	return out, nil
@@ -74,11 +80,38 @@ func Check(m *scopes.Manifest, decls []Decl) []string {
 		if d.Code != CodeEngine && d.Code != CodeCopy {
 			out = append(out, fmt.Sprintf("プラグイン %s の code %q は %s か %s にしてください", d.Name, d.Code, CodeEngine, CodeCopy))
 		}
+		if d.Root != "" {
+			out = append(out, checkLayout(d)...)
+		}
 		if strings.TrimSpace(d.Summary) == "" {
 			out = append(out, fmt.Sprintf("プラグイン %s の summary が空です", d.Name))
 		}
 	}
 	return append(out, cp.CheckPlugins()...)
+}
+
+// checkLayout は Plugin のフォルダの置き方を見る（.flix 以外・隠しファイル・src/ 直下の Plugin.flix 以外は止める）。
+// WhyNot: .DS_Store は止めない — mac が plugins/ に勝手に落とす物で、人が直せる物ではないため。
+func checkLayout(d Decl) []string {
+	var out []string
+	_ = filepath.WalkDir(d.Root, func(path string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() || e.Name() == ".DS_Store" {
+			return nil
+		}
+		rel, _ := filepath.Rel(d.Root, path)
+		rel = filepath.ToSlash(rel)
+		switch {
+		case rel == "plugin.json":
+		case strings.HasPrefix(e.Name(), "."):
+			out = append(out, fmt.Sprintf("プラグイン %s に隠しファイル %s があります", d.Name, rel))
+		case !strings.HasSuffix(rel, ".flix"):
+			out = append(out, fmt.Sprintf("プラグイン %s に .flix 以外のファイル %s があります（写すのは .flix だけ）", d.Name, rel))
+		case strings.HasPrefix(rel, "src/") && !strings.Contains(strings.TrimPrefix(rel, "src/"), "/") && rel != "src/Plugin.flix":
+			out = append(out, fmt.Sprintf("プラグイン %s の %s は src/ 直下に置けません（src/Plugin/ の下へ）", d.Name, rel))
+		}
+		return nil
+	})
+	return out
 }
 
 // Find は名前の宣言を返す。
@@ -89,55 +122,4 @@ func Find(decls []Decl, name string) (Decl, bool) {
 		}
 	}
 	return Decl{}, false
-}
-
-// AddEngine は engine 種類の Plugin name をゲームの project.json の plugins へ宣言し、requires の親も足す。
-// src は写さない（engine の fpkg に入っている）。足した名前（宣言済みは除く）を返す。
-func AddEngine(decls []Decl, game, name string) ([]string, error) {
-	d, ok := Find(decls, name)
-	if !ok {
-		return nil, fmt.Errorf("Plugin %s は plugins/ にありません（一覧は bin/fge plugin list）", name)
-	}
-	if d.Code != CodeEngine {
-		return nil, fmt.Errorf("Plugin %s は %s の種類で、copy の add はまだ無い（T2b）。今は plugins/%s/ を手で写す", name, d.Code, name)
-	}
-	var want []string
-	seen := map[string]bool{}
-	var walk func(n string) error
-	walk = func(n string) error {
-		if seen[n] {
-			return nil
-		}
-		seen[n] = true
-		p, ok := Find(decls, n)
-		if !ok {
-			return fmt.Errorf("Plugin %s の requires %s は plugins/ にありません", name, n)
-		}
-		for _, r := range p.Requires {
-			if err := walk(r); err != nil {
-				return err
-			}
-		}
-		want = append(want, n)
-		return nil
-	}
-	if err := walk(name); err != nil {
-		return nil, err
-	}
-	path := filepath.Join(game, "project.json")
-	b, err := os.ReadFile(path)
-	if err != nil {
-		return nil, fmt.Errorf("ゲームの project.json が読めません: %v", err)
-	}
-	added, nb, err := withPlugins(b, want)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %v", path, err)
-	}
-	if len(added) == 0 {
-		return nil, nil
-	}
-	if err := os.WriteFile(path, nb, 0o644); err != nil {
-		return nil, err
-	}
-	return added, nil
 }

@@ -6,5 +6,6 @@
     "core"
   ],
   "requires": [],
-  "engine": ""
+  "engine": "",
+  "usage": "Controls の update で Plugin.GridPick.move(dir, cols, rows, c)（矢印）と cellUnder(tileSize, origin, cols, rows, mouse)（クリック）・View が range の升を塗る"
 }

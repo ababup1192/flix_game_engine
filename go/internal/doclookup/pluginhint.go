@@ -13,7 +13,7 @@ const maxPluginHint = 3
 
 // writePluginHint は問いの語が Plugin の名前か summary に当たる時、出力の最後に案内を 1 行だけ足す。
 // WhyNot: 当たった行を変えない・絞らない・隠さない — 入れていないゲームでも guide の行は見えるまま、案内だけ足す（人の決定）。
-func writePluginHint(out io.Writer, engine, prefix, q string) {
+func writePluginHint(out io.Writer, engine, q string) {
 	decls, err := plugins.Load(engine)
 	if err != nil || len(decls) == 0 {
 		return
@@ -34,7 +34,7 @@ func writePluginHint(out io.Writer, engine, prefix, q string) {
 			if d.Code == plugins.CodeEngine {
 				parts = append(parts, fmt.Sprintf("Plugin %s（engine 同梱）を使う: `bin/fge plugin add %s`", d.Name, d.Name))
 			} else {
-				parts = append(parts, fmt.Sprintf("Plugin %s（写して使う）: %splugins/%s/ を手で写す", d.Name, prefix, d.Name))
+				parts = append(parts, fmt.Sprintf("Plugin %s（写して使う）: `bin/fge plugin add %s`", d.Name, d.Name))
 			}
 			break
 		}

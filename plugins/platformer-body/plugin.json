@@ -6,5 +6,6 @@
     "core"
   ],
   "requires": [],
-  "engine": ""
+  "engine": "",
+  "usage": "World の step で Plugin.PlatformerBody.step(settings, solid, oneWay, tileSize, input, dt, body)"
 }

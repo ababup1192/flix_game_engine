@@ -1,0 +1,15 @@
+### 部品（Plugin）を足す
+summary: 使い回せる部品（体力・升の移動・横スクロールの体）をゲームへ足す手順
+keywords: plugin, 部品, vitals, grid-move, grid-pick, platformer-body, 写す
+> この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
+
+| やりたいこと | 使う道具 |
+|---|---|
+| 何があるか見る（名前・種類・1 行説明） | `bin/fge plugin list`（`engine` は engine に同梱・`copy` はゲームへ写す） |
+| 足す（ゲームのフォルダで） | `bin/fge plugin add <名前>`（copy は src/Plugin/・test/ へ写し、project.json の plugins へ宣言する） |
+| 足した後に確かめる | `bin/fge check` → `make test`（写したテストは単体で緑・ゲームの Mod を引かない） |
+| 呼ぶ（World の step・Controls から 1 行） | `plugin add` の出力の「次: 2」の例。型・引数は `bin/fge api Plugin.<Mod>` |
+| 値（重力・体力・無敵秒数）を決める | ゲームの Doc に置き引数で渡す（Plugin へ直に書かない・`/wire-doc`） |
+| 写した物を直したい | まず engine の `plugins/<名前>/` を直す。ゲームの写しだけ直すと、再実行で「元と違う」で止まる |
+| 元と同じかを確かめる・元へ戻す | `bin/fge plugin add <名前>`（一致なら「済み」・違えば差を出して止まる）・戻すなら `--force` |
+| 写し先が詰まる（mod の二重・同名ファイル） | 止まった行のファイルを見る。ゲームの mod が `Plugin.<Mod>` を名乗っていないか |
