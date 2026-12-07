@@ -161,7 +161,7 @@ func cmdHookSearchFirst(out, _ *strings.Builder, _ []string, _ bool) int {
 	if !c.active() {
 		return 0
 	}
-	return hooks.RunSearchFirst(out, c.root, repoRoot(), c.in)
+	return hooks.RunSearchFirst(out, c.root, os.Getenv("CLAUDE_PROJECT_DIR"), repoRoot(), c.in)
 }
 
 func cmdHookSearchNudge(out, _ *strings.Builder, _ []string, _ bool) int {
@@ -185,5 +185,5 @@ func cmdHookReadGuard(_, errOut *strings.Builder, _ []string, _ bool) int {
 	if !c.active() {
 		return 0
 	}
-	return hooks.RunReadGuard(errOut, c.root, repoRoot(), c.in)
+	return hooks.RunReadGuard(errOut, c.root, os.Getenv("CLAUDE_PROJECT_DIR"), repoRoot(), c.in)
 }

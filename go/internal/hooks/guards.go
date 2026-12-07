@@ -97,7 +97,7 @@ func RunAssetGuard(errOut io.Writer, root, fallback string, in io.Reader) int {
 }
 
 // RunReadGuard は大きな .flix と大きな文書（g.Docs）の丸読みを止める。
-func RunReadGuard(errOut io.Writer, root, fallback string, in io.Reader) int {
+func RunReadGuard(errOut io.Writer, root, projectDir, fallback string, in io.Reader) int {
 	payload, ok := ReadPayload(in)
 	if !ok {
 		return 0
@@ -126,11 +126,16 @@ func RunReadGuard(errOut io.Writer, root, fallback string, in io.Reader) int {
 	}
 	var msgs []string
 	seen := map[string]bool{}
+	// WhyNot: 持ち主の判定は search-first と同じ engineOwner — 別々に決めると 1 回の読みが 2 つの hook で止まる。
+	owner := engineOwner(payload, projectDir, r)
 	for _, path := range cands {
 		if seen[path] {
 			continue
 		}
 		seen[path] = true
+		if owner.ownsRead(filepath.Clean(absolutize(payload, base, path)), isRead) {
+			continue
+		}
 		max, message := 0, ""
 		switch {
 		case strings.HasSuffix(path, g.Suffix):

@@ -39,6 +39,16 @@ type searcher struct {
 	jarPath    string
 	stdlibDone bool
 	stdlibOK   bool
+	// engine は engine の根。apiMods は api-digest の Mod 名 → 節のファイル（要る時に 1 回だけ読む）。
+	engine  string
+	apiMods map[string]string
+}
+
+func (s *searcher) digestMods() map[string]string {
+	if s.apiMods == nil {
+		s.apiMods = DigestMods(s.engine)
+	}
+	return s.apiMods
 }
 
 func newSearcher(engine, game, fallback string) (*searcher, error) {
@@ -58,7 +68,7 @@ func newSearcher(engine, game, fallback string) (*searcher, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &searcher{legacy: loadLegacy(engine), rules: r, index: BuildIndex(items, r), doc: doc, shipped: shipped, names: names, flix: flixVersion(engine, r)}
+	s := &searcher{legacy: loadLegacy(engine), rules: r, index: BuildIndex(items, r), doc: doc, shipped: shipped, names: names, flix: flixVersion(engine, r), engine: engine}
 	if src := s.stdlibSource(); src != nil {
 		s.jarPath = filepath.Join(engine, filepath.FromSlash(src.Jar))
 	}
@@ -146,7 +156,8 @@ func (s *searcher) writeHits(out io.Writer, q string, hits []Hit, opt GuideOptio
 	}
 	units := s.groupAPI(hits)
 	lines, shown, shownHits := 0, 0, 0
-	var sections []string
+	var sections, footText []string
+	apiShown := map[string]bool{}
 	for _, u := range units {
 		if shown >= maxHits || lines+u.lines() > maxLines {
 			break
@@ -154,8 +165,12 @@ func (s *searcher) writeHits(out io.Writer, q string, hits []Hit, opt GuideOptio
 		if u.group != "" {
 			fmt.Fprintln(out, clip(s.groupLine(u), r.MaxChars))
 			lines++
+			apiShown[u.group] = true
 		} else {
 			lines += s.showHit(out, u.hits[0], opt)
+			if k := u.hits[0].Item.Kind; k == KindModule || k == KindGuide || k == KindDoc {
+				footText = append(footText, u.hits[0].Item.Display)
+			}
 			if id := u.hits[0].Item.SectionID; id != "" && !contains(sections, id) {
 				sections = append(sections, id)
 			}
@@ -168,6 +183,9 @@ func (s *searcher) writeHits(out io.Writer, q string, hits []Hit, opt GuideOptio
 	}
 	if len(sections) > 0 {
 		fmt.Fprintln(out, format(*m.SectionHint, map[string]string{"sections": strings.Join(sections, "・")}))
+	}
+	if f := apiFooter(*m.APIFooter, "guide", footText, s.digestMods(), apiShown); f != "" {
+		fmt.Fprintln(out, f)
 	}
 	if !s.shipped {
 		fmt.Fprintln(out, *m.NoShipList)

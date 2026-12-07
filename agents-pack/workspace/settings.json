@@ -33,7 +33,7 @@
         ]
       },
       {
-        "matcher": "Grep|Bash",
+        "matcher": "Read|Grep|Bash",
         "hooks": [
           {
             "type": "command",

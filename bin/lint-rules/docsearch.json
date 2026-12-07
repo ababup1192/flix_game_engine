@@ -35,6 +35,7 @@
     "more": "[guide] ほか {n} 件（--all で広げる・語を足して絞る）",
     "apiGroup": "[api] {mod}（{n} 件{legacy}）: {names}  → bin/fge api {mod}",
     "legacyMark": "・古い口 → {to}",
+    "apiFooter": "[{kind}] 型・引数: bin/fge api {mods}（上の表のファイルは開かない）",
     "noShipList": "[guide] この engine には bin/lint-rules/stage-engine.json が無いので、docs/ を配る物で絞らずに引きました",
     "nameHit": "[{kind}] {name} — {where}",
     "nameHitStdlib": "[stdlib] {name}{note}",

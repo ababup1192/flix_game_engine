@@ -106,7 +106,7 @@ func TestAPIStopsAt40Lines(t *testing.T) {
 	root := t.TempDir()
 	write(t, filepath.Join(root, "docs/api-digest/engine.md"), strings.Repeat("hit\n", 50))
 	var out strings.Builder
-	API(&out, root, "hit")
+	API(&out, root, "hit", false)
 	if n := strings.Count(out.String(), "\n"); n != MaxLines {
 		t.Fatalf("%d 行", n)
 	}
@@ -116,7 +116,7 @@ func TestAPIFindsQualifiedNameInsideItsSection(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "docs", "api-digest", "w.md"), "## Water3d — `a/Water3d.flix`\n- 水の材質。\n  `pub def material(s: Settings): Material3d`\n- 既定値。\n  `pub def defaults(): Settings`\n\n## Other — `a/Other.flix`\n- 別。\n  `pub def material(x: Int32): Int32`\n")
 	var out strings.Builder
-	API(&out, dir, "Water3d.material")
+	API(&out, dir, "Water3d.material", false)
 	got := out.String()
 	if !strings.Contains(got, "pub def material(s: Settings)") || strings.Contains(got, "Int32): Int32") || strings.Contains(got, "defaults") {
 		t.Fatalf("節の中の material だけ出す: %q", got)
@@ -127,7 +127,7 @@ func TestAPIFindsNestedModuleQualifiedName(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "docs", "api-digest", "e.md"), "## Scene3d.Psx — `a/Psx.flix`\n- 揺れ。\n  `pub def wobble(x: Int32): Int32`\n")
 	var out strings.Builder
-	API(&out, dir, "Scene3d.Psx.wobble")
+	API(&out, dir, "Scene3d.Psx.wobble", false)
 	if !strings.Contains(out.String(), "pub def wobble") {
 		t.Fatalf("入れ子の mod: %q", out.String())
 	}

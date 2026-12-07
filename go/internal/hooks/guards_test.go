@@ -29,7 +29,7 @@ func runAsset(t *testing.T, root string, v any) (int, string) {
 func runRead(t *testing.T, root string, v any) (int, string) {
 	t.Helper()
 	var e strings.Builder
-	code := RunReadGuard(&e, root, repoRoot(), payloadOf(t, v))
+	code := RunReadGuard(&e, root, "", repoRoot(), payloadOf(t, v))
 	return code, e.String()
 }
 
