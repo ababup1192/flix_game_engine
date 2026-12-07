@@ -27,7 +27,8 @@
       "make gallery-sounds",
       "bin/fge refactor",
       "bin/fge px",
-      "bin/fge loop"
+      "bin/fge loop",
+      "bin/fge digest"
     ]
   }
 }

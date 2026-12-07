@@ -21,7 +21,8 @@ sync: 2026-11-16
      音どうしの聞こえ方（BGM と効果音の音量差・効果音の間だけ BGM を下げる・籠もらせる・連打の間引き）は
      WAV を作り直さず mixer.json（`App.withMixer` + `AudioMixer`）で直す。混ぜた後の音を聴くなら
      `AudioMixdown` で実機と同じ規則の WAV に書き出す（engine の docs/audio.md）
-3. 出力を読む。各場面 PNG は Read で目視、音は sounds.png（1 音 1 段の波形と
+3. 出力を読む。直した後の見直しなら先に `bin/fge digest <前> <後>` で差の画素数を出し、差の出た場面だけを目で見る。
+   各場面 PNG は Read で 1 回だけ目視（同じ PNG を読み直さない）、音は sounds.png（1 音 1 段の波形と
    スペクトログラム。名前・長さ(ms)・サンプルレート・ピーク振幅つき）を Read で目視し、
    debug/sounds/*.wav を聴く。BGM があれば music.png も同じ見方で見る。ループ GIF（コマ 0 に
    戻る演出）が対象にあれば、目視の前に

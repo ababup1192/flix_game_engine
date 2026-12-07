@@ -72,6 +72,7 @@ grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を�
 | Doc・アトラス・シェーダーを World に平らに持たず外に出す | App の w を `Resources.With[res, w]`・`Resources.system` / `view` / `read`・読み直しは `Resources.reloadRow`（game-starter は `Res.docRows` の行から作る） |
 | Doc が壊れたら既定値で続けて知らせる | `DocJson.loadOr` + `Log.fellBackThen` / `warnThen` |
 | 直した後に絵を確かめる（見る 1 枚） | `bin/fge render <場面>`（`make render SHOT="a b"`・GPU が既定で `debug/<場面>.png`・CPU に固定は `FGE_GPU=off`）。動きはその場面の動画かテープ → 仕上げ `bin/fge reference check` |
+| 直す前と後で絵が変わったかを確かめる（PNG を何度も読まない） | 先に `bin/fge digest <前.png> <後.png>`（フォルダどうしも可）で差の画素数を出し、差が無い・狙い通りの所だけなら目で見ない。目で見るのは 1 場面につき直す前と後の 1 回ずつで、同じ PNG を読み直さない（読んだ絵は以後の返答ごとに読み直され、トークンを食う） |
 | 退行を止める比べる全場面（人は見ない） | `make render-all`（CPU・決定的・`build/shots/`）→ `reference-check` / `reference-update`（engine の `docs/headless-render-recipe.md`） |
 | 描き出した絵がリファレンスと違った（画素の差が出た）時のコミット | 狙っていない差なら入れずに止めて報告。意図した差は `bin/fge reference update` で直した `reference/SHA256SUMS.txt` を同じコミットに（無いと pre-commit が止める） |
 | 起動して確かめるだけ（数十秒で自分で止め、ウィンドウを残さない） | `make run RUN_SECONDS=40`（macOS か Linux で。プロセスの組ごと止め、時間で止めた時は成功で返る） |
