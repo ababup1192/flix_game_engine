@@ -14,12 +14,14 @@ pub mod Plugin.Save {
     pub def make(format: SaveFormat.Format, toJson: a -> Json, fromJson: Json -> Result[String, a]): Codec[a] =
         { format = format, toJson = toJson, fromJson = fromJson }
 
-    /// 起動で読んだ結果。Refused は今のゲームより新しい版（書かない）・Broken は読めない字（理由つき）。
+    /// 起動で読んだ結果。Refused は今のゲームより新しい版（書かない）・Broken は形が違う字（控えてから書ける）・
+    /// Unreadable は IO で読めなかった（理由つき。ファイルの中身が分からないので isBlocked が true で書かない）。
     pub enum Loaded[a] with Eq, ToString {
         case Missing
         case Found(a)
         case Refused(Int32)
         case Broken(String)
+        case Unreadable(String)
     }
 
     /// load の答え。pending は World の pending の欄の初めの値に入れる。
@@ -62,8 +64,14 @@ pub mod Plugin.Save {
     def pendingWith(slot: Int32, gate: Gate): Pending[a] =
         PendingData.PendingData({ slot = slot, rev = 0, gate = gate, last = None })
 
-    /// まだ何も頼んでいない欄（新しく始める時・load の前）。
+    /// まだ何も頼んでいない欄（テストと load の前だけ）。新しく始める時は今の pending を restart で持ち越す
+    /// （none で作り直すと、未来の版・古い版を守る門が消えて上書きする）。
     pub def none(slot: Int32): Pending[a] = pendingWith(slot, Gate.Open)
+
+    /// 新しく始める時に、頼み（rev と最後の値）だけ消して門は残す。
+    pub def restart(pending: Pending[a]): Pending[a] = match pending {
+        case PendingData.PendingData(r) => PendingData.PendingData({ rev = 0, last = None | r })
+    }
 
     /// 起動の 1 回。ファイルが無ければ Missing・読めれば Found・未来の版は Refused・読めない字は Broken。
     /// slot はここで 1 度だけ決める（request には渡さない）。
@@ -71,7 +79,7 @@ pub mod Plugin.Save {
         let path = SaveManager.slotPath(slot);
         match Fs.FileRead.read(path) {
             case Err(IoError.IoError(IoError.ErrorKind.NotFound, _)) => { state = Loaded.Missing, pending = none(slot) }
-            case Err(error) => { state = Loaded.Broken("${path} を読めない: ${error}"), pending = pendingWith(slot, Gate.Block) }
+            case Err(error) => { state = Loaded.Unreadable("${path} を読めない: ${error}"), pending = pendingWith(slot, Gate.Block) }
             case Ok(text) => openText(codec, slot, path, text)
         }
 

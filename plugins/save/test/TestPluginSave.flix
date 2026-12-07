@@ -4,7 +4,7 @@ mod TestPluginSave {
     use Plugin.Save
     use Util.Json.Json
     use Util.Json.Json.JObject
-    use fge::{DocJson, JsonCodec, SaveFormat}
+    use fge::{DocJson, JsonCodec, LogCapture, SaveFormat}
 
     /// (hp, name)。record は Eq を持たないので組で持つ。
     type alias Toy = (Int32, String)
@@ -51,15 +51,25 @@ mod TestPluginSave {
             def readBytes(path, k) = k(found(path) |> Result.map(String.toBytes))
         }
 
-    /// 書く f を流し、書かれた (道, 字) を順に返す。
+    /// どの道を読んでも PermissionDenied になる disk の上で load を流す。
+    def loadDenied(): Save.Opened[Toy] =
+        run Save.load(codec(), 1) with handler Fs.FileRead {
+            def read(path, k)      = k(Err(denied(path)))
+            def readLines(path, k) = k(Err(denied(path)))
+            def readBytes(path, k) = k(Err(denied(path)))
+        }
+
+    def denied(path: String): IoError.IoError = IoError.IoError(IoError.ErrorKind.PermissionDenied, path)
+
+    /// 書く f を流し、書こうとした (道, 字) を順に返す。denied の道は書けず Err になる（書こうとした事は残る）。
     // WhyNot: 結果を型の引数にしない — 13 個の op の handler を型ごとに作り直し、テストのコンパイルが重くなる。
-    def writesOf(f: Unit -> Unit \ Fs.FileWrite): List[(String, String)] =
+    def writesOf(denied: Map[String, Result[IoError.IoError, Unit]], f: Unit -> Unit \ Fs.FileWrite): List[(String, String)] =
         region rc {
             let writes = Ref.fresh(rc, Nil);
             let ok = Ok(());
             let unsupported = path -> Err(IoError.IoError(IoError.ErrorKind.Unsupported, path));
             run f() with handler Fs.FileWrite {
-                def write(data, path, k)          = { Ref.put((path, data#str) :: Ref.get(writes), writes); k(ok) }
+                def write(data, path, k)          = { Ref.put((path, data#str) :: Ref.get(writes), writes); k(Map.getWithDefault(path, ok, denied)) }
                 def writeLines(_data, path, k)    = k(unsupported(path))
                 def writeBytes(_data, path, k)    = k(unsupported(path))
                 def append(_data, path, k)        = k(unsupported(path))
@@ -78,8 +88,14 @@ mod TestPluginSave {
 
     /// pending を持つ World の代わりに pending そのものを渡して、出力を n 回書く。
     def writeTimes(n: Int32, pending: Save.Pending[Toy]): List[(String, String)] =
+        writeTimesDenying(Map.empty(), n, pending)
+
+    def writeTimesDenying(denied: Map[String, Result[IoError.IoError, Unit]], n: Int32, pending: Save.Pending[Toy]): List[(String, String)] =
         let out = Save.output(codec(), p -> p);
-        writesOf(() -> List.forEach(_ -> (out#write)(pending), List.range(0, n)))
+        writesOf(denied, () -> List.forEach(_ -> (out#write)(pending), List.range(0, n)))
+
+    def deny(path: String): Map[String, Result[IoError.IoError, Unit]] =
+        Map#{ path => Err(IoError.IoError(IoError.ErrorKind.PermissionDenied, path)) }
 
     def asked(opened: Save.Opened[Toy]): Save.Pending[Toy] = Save.request(toy(), opened#pending)
 
@@ -191,4 +207,44 @@ mod TestPluginSave {
     @Test
     def testToStringDoesNotShowTheKeptText(): Unit \ Assert =
         Assert.assertEq(expected = "Pending(rev=0, keep)", ToString.toString(loadOn(Map#{ mainPath() => v1Text() })#pending))
+
+    @Test
+    def testAnIoErrorOnLoadIsUnreadable(): Unit \ Assert =
+        Assert.assertEq(expected = Save.Loaded.Unreadable("saves/slot1.json を読めない: IoError(PermissionDenied, saves/slot1.json)"), loadDenied()#state)
+
+    @Test
+    def testAnIoErrorOnLoadBlocksWrites(): Unit \ Assert =
+        Assert.assertEq(expected = true, Save.isBlocked(loadDenied()#pending))
+
+    @Test
+    def testAnIoErrorOnLoadWritesNothing(): Unit \ Assert =
+        Assert.assertEq(expected = Nil, writeTimes(1, asked(loadDenied())))
+
+    @Test
+    def testTheMainFileIsNotWrittenWhenTheBackupCannotBeWritten(): Unit \ Assert + IO =
+        Assert.assertEq(expected = ("saves/slot1.json.v1.bak", v1Text()) :: Nil,
+                        fst(LogCapture.capture(() -> writeTimesDenying(deny("saves/slot1.json.v1.bak"), 1, asked(loadOn(Map#{ mainPath() => v1Text() }))))))
+
+    @Test
+    def testAFailedMainWriteDoesNotStopTheGame(): Unit \ Assert + IO =
+        Assert.assertEq(expected = mainWrite() :: Nil,
+                        fst(LogCapture.capture(() -> writeTimesDenying(deny(mainPath()), 1, Save.request(toy(), Save.none(1))))))
+
+    @Test
+    def testAFailedWriteSaysOneLine(): Unit \ Assert + IO =
+        Assert.assertEq(expected = 1,
+                        List.length(snd(LogCapture.capture(() -> writeTimesDenying(deny(mainPath()), 1, Save.request(toy(), Save.none(1)))))))
+
+    @Test
+    def testRestartKeepsTheBlockOfAFutureVersion(): Unit \ Assert =
+        Assert.assertEq(expected = Nil, writeTimes(1, Save.request(toy(), Save.restart(loadOn(Map#{ mainPath() => futureText() })#pending))))
+
+    @Test
+    def testRestartKeepsTheBackupOfAnOlderVersion(): Unit \ Assert =
+        Assert.assertEq(expected = ("saves/slot1.json.v1.bak", v1Text()) :: mainWrite() :: Nil,
+                        writeTimes(1, Save.request(toy(), Save.restart(asked(loadOn(Map#{ mainPath() => v1Text() }))))))
+
+    @Test
+    def testRestartForgetsTheLastRequest(): Unit \ Assert =
+        Assert.assertEq(expected = None, Save.lastRequested(Save.restart(Save.request(toy(), Save.none(1)))))
 }

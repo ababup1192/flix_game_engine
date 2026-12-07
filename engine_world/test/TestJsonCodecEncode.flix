@@ -28,6 +28,10 @@ mod TestJsonCodecEncode {
         Assert.assertEq(expected = true, JsonCodec.boolOr("alive", false, sample()))
 
     @Test
+    def testEncodeFloatWritesNullForNaNAndInfinity(): Unit \ Assert =
+        Assert.assertEq(expected = (Json.JNull, Json.JNull), (JsonCodec.encodeFloat(Float64.nan()), JsonCodec.encodeFloat(Float64.positiveInfinity())))
+
+    @Test
     def testEncodeObjectKeepsTheLaterDuplicate(): Unit \ Assert =
         let dup = JsonCodec.encodeObject(("a", JsonCodec.encodeInt(1)) :: ("a", JsonCodec.encodeInt(2)) :: Nil);
         Assert.assertEq(expected = 2, JsonCodec.intOr("a", 0, fieldsOf(dup)))

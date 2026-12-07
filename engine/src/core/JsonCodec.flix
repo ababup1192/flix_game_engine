@@ -10,7 +10,7 @@ pub mod JsonCodec {
     import java.math.{BigDecimal => JBigDecimal}
 
     use Util.Json.Json
-    use Util.Json.Json.{JObject, JString, JNumber, JBool, JArray}
+    use Util.Json.Json.{JObject, JString, JNumber, JBool, JArray, JNull}
     use Util.Json.JsonError
     use Util.Json.JsonError.JsonError.Decode
     use Util.Json.JsonError.DecodeErrorKind.TypeMismatch
@@ -148,7 +148,9 @@ pub mod JsonCodec {
     pub def encodeInt(value: Int32): Json = JNumber(intToBd(value))
 
     /// `Float64` を JSON 数値へ。`expectFloat`・`floatOr` で読み戻せる。
-    pub def encodeFloat(value: Float64): Json = JNumber(floatToBd(value))
+    /// NaN・無限大は JSON に書けないので null を書く（読み戻すと `floatOr` は既定値・`requireFloat` は Err）。
+    pub def encodeFloat(value: Float64): Json =
+        if (Float64.isFinite(value)) JNumber(floatToBd(value)) else JNull
 
     /// `String` を JSON 文字列へ。`expectString`・`stringOr` で読み戻せる。
     pub def encodeString(value: String): Json = JString(value)
