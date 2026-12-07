@@ -10,13 +10,15 @@ sync で AGENTS.md に入るので、重複して書かない。書いたらこ�
 
 ## 書き方の決まり（check の回し方）
 
+- 雛形の src は全部を cat しない。`bin/fge refactor outline <ファイル>` で目次を見て、要る宣言だけ `bin/fge refactor show <Mod.名前>` で読む。
 - 1 つのモジュールは 1 回の Write で最後まで書き切る。モジュールを書き終えるまで `bin/fge check` しない（書きかけの間の赤は、まだ直していない他のファイルの赤が混ざるだけ）。
 - World・Doc の欄・入力の欄を作り替えるなら、最初の check の前に雛形の test（`TestHero`・`TestRules`・`TestGame`・`TestDocRow`・`TestShippedDocRow`・`TestStarts`）を `git rm` する。雛形の World を前提にしているので直すと 1 本ずつの往復になり、緑になる直前まで赤が残る。新しい test は check が緑になってから自分の World に合わせて書く。`src/dev/render/*.flix` は消さず、World の名前を変えたら一緒に直す。
 - check が落ちたら `.test-logs/check.log` の全部のエラーを見て、まとめて 1 回で直す（1 つのエラーに 1 手を使わない）。
 - 書く前に避ける Flix の落とし穴:
-  - 予約語は欄・変数・関数の名前に使えない: `def` `from` `run` `type` `mod` `enum` `fix` `as` `into` `spawn` `region` `project` `solve` `inject` `handler` `query` `select` `where`
+  - 予約語は欄・変数・関数の名前に使えない: `def` `case` `from` `run` `type` `mod` `enum` `fix` `as` `into` `spawn` `region` `project` `solve` `inject` `handler` `query` `select` `where`
   - `Option.isSome`・`orElse` は無い → `Option.nonEmpty`・`Option.isEmpty`・`Option.getWithDefault(既定, o)`
   - `Math.*`・`Float64.sqrt/sin/cos/pi/clamp` は無い → engine の `Num`（`use fge::{Num}`）: `Num.sqrt`・`Num.sin`・`Num.pi()`・`Num.clamp(lo, hi, x)`・`Num.clampInt(lo, hi, x)`
+  - `Either` は無い → `Result[e, a]`（`Ok`・`Err`）か自分の enum。`Int64.fromInt32` は無い → `Int32.toInt64(x)`。`Float64.compare` は無い → `a <=> b`。`Int32.clamp` は使えない → `Num.clampInt`
   - `Array.fill` は無い → `Array.repeat(rc, n, x)`。engine の型は mod の頭に `use fge::{名前}`（`bin/fge engine-uses` で足せる）
   - record の更新は `{ 欄 = 値 | r }`（元の record が右）。record は Eq を持てない（比べるなら 1 欄の enum で包む）
   - `///` は宣言（`def`・`type`・`enum`・`mod`）の前にだけ書く。record の欄の前・式の中のコメントは `//`
@@ -35,6 +37,7 @@ sync で AGENTS.md に入るので、重複して書かない。書いたらこ�
 
 ## 絵の道
 
+- 出来た画面は `bin/fge render <場面名>` の PNG を Read で見る。画面を操作する道具（computer-use）は読み込まない。
 - 絵は台本（`art/*.px.star` など）→ `bin/fge px build <台本>` → `bin/fge px check <sprite.json>`（色の門は `art/game.colorgate.json`・色はテーマの 4 色）。sprite.json の形は `assets/` の物の先頭を見る。
 - 絵を担当（サブエージェント）へ渡す時は、自分で `/pixel-art` を読まず、依頼文に「先に /pixel-art を読む」と書く。
 
