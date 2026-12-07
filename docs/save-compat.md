@@ -188,3 +188,9 @@ def packageVersionOf(toml: String): Option[String] =
 `Saveable` の型なら `SaveFormat.saveValue(SaveManager.slotPath(1), value, format)` /
 `SaveFormat.loadValue(道, format)`（ファイルが無ければ `Ok(None)`）。JSON のまま扱うなら `save` / `load`。
 読み書きは `Fs.FileRead` / `Fs.FileWrite` の上だけなので、デスクトップもブラウザ（`WebFs`）も同じコードで動く。
+
+## ゲームへ足す: Plugin.Save
+
+`save` の Plugin（`bin/fge plugin add save`）が、`SaveFormat.wrap`・`decodeText` の上に決まり 5・6 を守る書き口を持つ。
+`App.Output.write` は `Fs.FileWrite` だけを持ち `SaveFormat.save`（`Fs.FileRead` も要る）を呼べないので、
+控えの字は起動の `Plugin.Save.load` で読んで持ち、書く時は毎回「控え → 本体」の順に書く。ゲームが書くのは値 ⇄ JSON の 2 関数と `SaveFormat.make`。

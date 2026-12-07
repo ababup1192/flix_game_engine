@@ -10,7 +10,7 @@ pub mod JsonCodec {
     import java.math.{BigDecimal => JBigDecimal}
 
     use Util.Json.Json
-    use Util.Json.Json.{JObject, JString, JNumber, JBool, JArray}
+    use Util.Json.Json.{JObject, JString, JNumber, JBool, JArray, JNull}
     use Util.Json.JsonError
     use Util.Json.JsonError.JsonError.Decode
     use Util.Json.JsonError.DecodeErrorKind.TypeMismatch
@@ -139,6 +139,28 @@ pub mod JsonCodec {
             let stripped = JBigDecimal.valueOf(Int32.toFloat64(value)).stripTrailingZeros();
             if (stripped.scale() < 0) stripped.setScale(0) else stripped
         }
+
+    // ════════════════════════════════════════════════════════
+    // 書く口: 値 1 つを Json へ（読む口 expect* / *Or と対）
+    // ════════════════════════════════════════════════════════
+
+    /// `Int32` を JSON 数値へ。`expectInt`・`intOr` で読み戻せる。
+    pub def encodeInt(value: Int32): Json = JNumber(intToBd(value))
+
+    /// `Float64` を JSON 数値へ。`expectFloat`・`floatOr` で読み戻せる。
+    /// NaN・無限大は JSON に書けないので null を書く（読み戻すと `floatOr` は既定値・`requireFloat` は Err）。
+    pub def encodeFloat(value: Float64): Json =
+        if (Float64.isFinite(value)) JNumber(floatToBd(value)) else JNull
+
+    /// `String` を JSON 文字列へ。`expectString`・`stringOr` で読み戻せる。
+    pub def encodeString(value: String): Json = JString(value)
+
+    /// `Bool` を JSON 真偽値へ。`expectBool`・`boolOr` で読み戻せる。
+    pub def encodeBool(value: Bool): Json = JBool(value)
+
+    /// (キー, 値) の並びを JSON object へ。同じキーは後ろの物が残る。`expectObject` で読み戻せる。
+    pub def encodeObject(fields: List[(String, Json)]): Json =
+        JObject(List.foldLeft((acc, field) -> Map.insert(fst(field), snd(field), acc), Map.empty(), fields))
 
     // ════════════════════════════════════════════════════════
     // Map[String, T] の round-trip

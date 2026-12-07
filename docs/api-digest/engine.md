@@ -764,6 +764,16 @@
   `pub def floatToBd(value: Float64): BigDecimal`
 - `Int32` を `BigDecimal` に。trailing zero 除去で「100」として書き出す。
   `pub def intToBd(value: Int32): BigDecimal`
+- `Int32` を JSON 数値へ。`expectInt`・`intOr` で読み戻せる。
+  `pub def encodeInt(value: Int32): Json`
+- `Float64` を JSON 数値へ。`expectFloat`・`floatOr` で読み戻せる。
+  `pub def encodeFloat(value: Float64): Json`
+- `String` を JSON 文字列へ。`expectString`・`stringOr` で読み戻せる。
+  `pub def encodeString(value: String): Json`
+- `Bool` を JSON 真偽値へ。`expectBool`・`boolOr` で読み戻せる。
+  `pub def encodeBool(value: Bool): Json`
+- (キー, 値) の並びを JSON object へ。同じキーは後ろの物が残る。`expectObject` で読み戻せる。
+  `pub def encodeObject(fields: List[(String, Json)]): Json`
 - `Map[String, T]` を JSON object として encode する。`encodeEntry` は 1 要素 encoder。
   `pub def encodeStringMap(encodeEntry: t -> Json, entries: Map[String, t]): Json`
 - JSON object を `Map[String, T]` として decode する。要素のいずれかが None なら全体 None。
