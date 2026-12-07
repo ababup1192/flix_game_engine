@@ -32,6 +32,7 @@ grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を�
 - **エンジンにある物（メニュー・スクロール・文字折り・当たり判定・地形・音のバス・長押し…）を自前で書かない**。
   ゲームに自前の物があってもエンジンの物を選ぶ。早見表で道具が決まればそのまま使い、表に無い時だけ `bin/fge module` / `bin/fge api` で引く。
   使い方はモジュール冒頭の doc と `templates/` が正。「一番高い API で書けたか」を疑う。
+  **.flix を書く前に `bin/fge plugin list`**（升目の移動・横スクロールの体・体力。`plugin add` で足す）。
 - **言葉は業界の語**（カタカナか英語）で、説明は平易に。造語・比喩・このリポだけの意味を作らない。
   名前は業界の語 → 他のエンジン（迷ったら Bevy）の順に探す。動詞は `load`/`fetch` 外から取る（失敗しうる）・
   `build`/`compute` 計算して作る・`with` 新しい値を返す・`to` 作り直す / `as` 見方だけ変える（`is`/`get` は lint が見る）。
@@ -44,6 +45,7 @@ grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を�
 - 区切りごとに `NOTES.md` の先頭へ「今どこまで・次やること」を 3 行書く。広い探索はサブエージェントに任せ、結論だけ返させる。
 - 絵を描く前に `.claude/rules/drawing.md` を読む。入口はドット絵 `/pixel-art`・格子に乗らない 2D の絵 `/smooth-render`・3D の場面 `/scene3d-look`。
   絵を委ねる親は prompt に「N 周まで」と文で書かず、drawing.md の「絵の周回」を指す（周を任せる時は snap の `--max N`）。
+  **敵を図形と乱数で作らない・commit 前に別の担当が批評**（`/pixel-art`）。
 - 作業に入る前に当たるスキル（一覧は下の「配られているスキル」）を読む。サブエージェントには rules とスキルの自動読みが効かないので、
   委ねる親は読ませる rules とスキルを prompt で名指しする。
 - フックの無いエージェントは手で: 最初に `bin/fge status`・`.flix` を直すたび `bin/fge check`・clone ごとに `make hooks`（Windows は `git config core.hooksPath bin/githooks`）。
@@ -64,7 +66,6 @@ grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を�
 | やりたいこと | 使う道具 |
 |---|---|
 | 早見表に載っていない分野の行を引く・語で全部の節から探す | `bin/fge guide <節>`（節の一覧は `bin/fge guide`）/ `bin/fge guide <語>` |
-| 使い回せる部品（Plugin）を探す・足す | `bin/fge plugin list` → `bin/fge plugin add <名前>`（手順は `bin/fge guide plugin`） |
 | 作るゲームの分野（3D・ドット絵・ノベル・ブラウザ版）を決める・変える | project.json の `agentDocs.topics` を直して `make sync-agents`・産む時は `fge new <名前> --topics 3d,web` |
 | 物を重ねる・手前と奥を決める | `ZStack.of` / `leaf` の木を根で `SortingLayer.compose` |
 | 隠れてはいけない表示（スコア・案内） | `App.withHudView` |
