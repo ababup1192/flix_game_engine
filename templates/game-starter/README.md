@@ -31,7 +31,10 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 ## 読む順（全体像のつかみ方）
 
 1. まず `make run` で遊ぶ（Enter で始まり、矢印キーで主人公が動く）。
-2. コードは **エントリ→状態→描画** の順で読む:
+2. コードは丸ごと読まない（cat・Read で全文を開かない）。まず宣言の一覧を 1 手で見る:
+   `bin/fge refactor outline src/Game.flix,src/World.flix,src/Res.flix,src/View.flix,src/ZOrder.flix,src/Controls.flix,src/Sound.flix,src/Main.flix`
+   直す所の本文は `bin/fge refactor show <Mod.名前>`、呼び手や型も一緒に見るなら `bin/fge refactor context <Mod.名前>`。
+   各ファイルの役目（**エントリ→状態→描画** の順）:
    1. `src/Game.flix` … App の組み立て。実機の起動（`src/Main.flix`）・flow・テストが同じ `Game.app` を使う。
    2. `src/World.flix` … 遊びの状態そのものと、次の状態を作る規則（`step`。純粋）。画面は `Screen` の enum（`Title`・`Play`）。
    3. `src/Res.flix` … 描く元（Doc と、Doc から作る仕上げ済みのドット絵・アトラス）。Doc を足すときは World でなくここに欄と `with*` を足す。
