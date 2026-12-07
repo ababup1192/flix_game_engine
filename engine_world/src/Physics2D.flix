@@ -30,7 +30,7 @@ pub mod Physics2D {
         List.filter(contact -> contact#a == id or contact#b == id, contacts)
 
     /// id が 1 つでも接触に絡んでいるか。「パドルに当たったら」の条件をそのまま書ける。
-    pub def touches(id: EntityId, contacts: List[Contact]): Bool =
+    pub def isTouching(id: EntityId, contacts: List[Contact]): Bool =
         List.exists(contact -> contact#a == id or contact#b == id, contacts)
 
     /// 接触の相手側の id。id がその接触に絡んでいなければ None。

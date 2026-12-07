@@ -271,7 +271,7 @@ pub mod SoftRaster3d {
                     (Int32.max(1, SoftRaster3d.Internal.roundInt(scene#size#x)), Int32.max(1, SoftRaster3d.Internal.roundInt(scene#size#y)))
             };
             let layer: Array[Int32, Static] = Array.repeat(Static, lw * lh, 0);
-            let ao = SoftRaster3d.ScreenEffects.maskFor(floatPasses, scene, (rx0, ry0, dw, dh), (lw, lh));
+            let ao = SoftRaster3d.ScreenEffects.computeSceneMask(floatPasses, scene, (rx0, ry0, dw, dh), (lw, lh));
             renderLayerOrMask(scene, lw, lh, textures, time, ao, LayerOut.Argb(layer));
             let buf: Array[Int32, rc] = Array.empty(rc, w * h);
             discard image.getRGB(x0, y0, w, h, buf, 0, w);
@@ -685,8 +685,8 @@ pub mod SoftRaster3d {
                       solid: List[Placed]): Lights \ IO =
         let textureOf = (name: String) -> Map.get(name, materialTextures) |> Option.flatMap(Vector.head);
         let casters = List.filter(castsShadow, solid);
-        let shadow = if (isDepth) None else SoftRaster3d.ShadowMaps.shadowOf(casters, picked#spotLights);
-        let sun = SoftRaster3d.ShadowMaps.sunOf(casters, textureOf, scene);
+        let shadow = if (isDepth) None else SoftRaster3d.ShadowMaps.buildSpotShadow(casters, picked#spotLights);
+        let sun = SoftRaster3d.ShadowMaps.buildSunLight(casters, textureOf, scene);
         let pointShadows = if (isDepth) None else SoftRaster3d.PointShadows.build(casters, textureOf, picked);
         SoftRaster3d.PointShadows.withSceneLighting(pointShadows, picked, compileLinearLights(picked#environment, picked#pointLights, picked#spotLights, shadow, sun))
 
@@ -803,7 +803,7 @@ pub mod SoftRaster3d {
 
     /// 置いた物を光の目 eye から見た n × n の深度の地図（SoftRaster3d.ShadowMaps.buildShadowMap と同じ形。視錐台の間引きは eye の行列から作る）。
     /// engine の開発用の口: 正射影の三角形の道を gl-parity と単体テストが確かめる。
-    pub def depthMapOf(instances: List[Scene3d.Instance3d], eye: LightEye, n: Int32): Vector[Float64] \ IO =
+    pub def buildDepthMap(instances: List[Scene3d.Instance3d], eye: LightEye, n: Int32): Vector[Float64] \ IO =
         SoftRaster3d.ShadowMaps.buildShadowMap(instances |> List.map(placedOf), SoftRaster3d.ShadowMaps.noBillboards(), eye, Frustum.ofClipMatrix(Mat4.mul(eye#proj, eye#view)), n)
 
     def inkOf(tex: ShaderEval.TexData, f: Scene3d.BillboardFields): Ink =

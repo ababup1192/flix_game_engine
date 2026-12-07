@@ -58,11 +58,11 @@ app |> App.addClock({ clockOf = w -> w#play, withClock = (c, w) -> { play = c | 
     |> App.withAudio(ws -> Timeline.soundsOnClock(ws#after#play, ws#after#cueAt, Cue.timeline()))
 ```
 
-### soundsSince と soundsOnClock
+### soundsOnClock と soundsOn
 
-`Timeline.soundsSince(起点, 前の秒, 今の秒, 表)` は秒を World に持つゲームの関数（前後の秒は `withAudio` の
-before / after から渡す）。`soundsOnClock` は `App.addClock` で時計を進めるゲームの関数（前後の秒は時計が持つ）。
-時計を使い始めたプロジェクトでは、lint が `soundsBetween` / `soundsSince` / `progressSince` を止める。
+`soundsOnClock(時計, 起点, 表)` は `App.addClock` で時計を進めるゲームの関数（前後の秒は時計が持つ）。
+時計を持たないゲームは `soundsOn(Playback.Play, playheadAt(前の秒), playheadAt(今の秒), 表)`・進みは `progressOf(タグ, playheadAt(今 - 起点), 表)`。
+旧名 `soundsBetween` / `soundsSince` / `progressSince` は lint の `clock-old-sounds` が止める。
 
 ## ジャンルごとの使い方
 
@@ -104,7 +104,7 @@ E7491 で止まり、型の無い形では全部通った。今の形で止ま�
 | `Clock.after(Clock.since(Clock.zero(), 遊びの今), Clock.zero())` で別の時計の時刻へ付け替える・`Clock.startAt` で時計を手で進める | `clock-made-time`（src の `Clock.after(.., Clock.zero())`・`Clock.since(Clock.zero(), ..)`・`Clock.startAt`。render/ と test/ は見ない） |
 | 同じフレームに時計を 2 回進める（1 回目の区間の音が消える） | 進めるのは App だけ（`App.addClock`）。ゲームのコードの `Clock.advance` / `App.tickClocks` は `clock-advance` が止める（test/ は見ない）。同じ欄を `addClock` で 2 回宣言する形は止まらない |
 | 実時間の時計を止める | 実時間は App が `frame#realNow` で配り、ゲームは時計を持たない。`Clock[Real]` と書くと `clock-real-clock` が止める |
-| 旧 `soundsBetween` に古い prev を渡す | `soundsOnClock` は区間を時計から取る。`App.addClock` のあるプロジェクトの `soundsBetween` / `soundsSince` / `progressSince` は `clock-old-sounds` が止める |
+| 旧 `soundsBetween` に古い prev を渡す | `soundsOnClock` は区間を時計から取る。旧名の `soundsBetween` / `soundsSince` / `progressSince` は `clock-old-sounds` が止める |
 | `frame#dt` で遊びを進める（ポーズしても動く） | 機械では止めない（実時間で動かす物もある）。`App.addClock` の doc と手本で `Clock.dtOf` を使う |
 
 ## Flix で書くときの注意

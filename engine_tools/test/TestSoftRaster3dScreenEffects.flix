@@ -11,7 +11,7 @@ mod TestSoftRaster3dScreenEffects {
         ShaderEval.hdrTextureOfHalves(32, 16, Vector.range(0, 32 * 16) |> Vector.flatMap(_ -> Vector#{RenderUtil.f32(d), 0.0f32, 0.0f32, 1.0f32}))
 
     def maskOf(depth: ShaderEval.HdrTexture): SoftRaster3d.ScreenEffects.Mask \ IO =
-        SoftRaster3d.ScreenEffects.maskOf({ depth = depth, rect = (0, 0, 32, 16), layer = (32, 16), scene = scene(), depthRange = 60.0,
+        SoftRaster3d.ScreenEffects.computeMask({ depth = depth, rect = (0, 0, 32, 16), layer = (32, 16), scene = scene(), depthRange = 60.0,
                                             ao = { scale = 1.0 | ScreenEffects3d.ambientOcclusion() } })
 
     @Test

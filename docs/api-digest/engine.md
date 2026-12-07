@@ -601,10 +601,6 @@
   `pub enum Key with Eq, Order, ToString { case A case B case C case D case E case F case G case H case I case J case K case L case M case N case O case P case Q case R case S case T case U case V case W case X case Y case Z case Digit0 case Digit1 case Digit2 case Digit3 case Digit4 case Digit5 case Digit6 case Digit7 case Digit8 case Digit9 case Up case Down case Left case Right case Enter case Space case Escape case Tab case Backspace case Insert case Delete case PageUp case PageDown case Home case End case CapsLock case F1 case F2 case F3 case F4 case F5 case F6 case F7 case F8 case F9 case F10 case F11 case F12 case Apostrophe case Comma case Minus case Period case Slash case Semicolon case Equal case LeftBracket case Backslash case RightBracket case GraveAccent case LeftShift case LeftCtrl case LeftAlt case LeftSuper case RightShift case RightCtrl case RightAlt case RightSuper case Menu case Numpad0 case Numpad1 case Numpad2 case Numpad3 case Numpad4 case Numpad5 case Numpad6 case Numpad7 case Numpad8 case Numpad9 case NumpadDecimal case NumpadDivide case NumpadMultiply case NumpadSubtract case NumpadAdd case NumpadEnter case NumpadEqual }`
 - Key の全バリアント。InputEvent などのイベント駆動入力で
   `pub def allKeys(): List[Key]`
-- "z" や "Enter" のようなキー名を Key へ(大文字小文字は区別しない)。
-  `pub def getKey(name: String): Option[Key]`
-- 名前の列 → キーの列(順は保つ)。知らない名前はその 1 個だけ捨てる —
-  `pub def getKeys(names: List[String]): List[Key]`
 - マウスボタン
   `pub enum MouseButton with Eq, Order, ToString { case Left case Right case Middle }`
 - MouseButton の全バリアント。InputEvent でマウス押下/離脱の
@@ -705,12 +701,6 @@
   `pub def anyHit(pos: Vec2.Vec2, shapes: List[HitShape], bodies: List[Body[a]]): Bool`
 - 宣言した寸法を Physics2D 系の Store に流すための変換。オフセットは呼び側が位置に足す。
   `pub def toCollisionShape(shape: HitShape): (Vec2.Vec2, CollisionShape2D)`
-- 円×円: 中心間の距離が半径の和より短ければ当たり（ちょうど接するのは外）。
-  `pub def circleCircle(ca: Vec2.Vec2, ra: Float64, cb: Vec2.Vec2, rb: Float64): Bool`
-- 箱×箱: 軸ごとに中心間のずれが半分幅の和より小さければ当たり（AABB）。
-  `pub def boxBox(ca: Vec2.Vec2, wa: Float64, ha: Float64, cb: Vec2.Vec2, wb: Float64, hb: Float64): Bool`
-- 点×箱: 点が中心 c・幅 w・高さ h の箱の中か（縁の上は外 — boxBox の点版）。
-  `pub def pointBox(p: Vec2.Vec2, c: Vec2.Vec2, w: Float64, h: Float64): Bool`
 
 ## IdentityCache — `engine/src/core/IdentityCache.flix`
 - 参照の鍵 → 答えの 2 世代の控え（fresh で作り、lookup・put・advance だけで触る）。

@@ -54,7 +54,7 @@ println(RenderCache.statsLine(session))   // [render-cache] 塗った 12・写�
 入れない物: 書き先のパス（`outPath`）・欠け名の控え（`warnLog`）。どれも画素に効かない。
 命令が引かないテクスチャも入れない（画像 1 枚の描き直しで、それを使わない絵まで塗り直さない）。
 
-鍵だけ欲しい時（ゲームの側で同じ絵をまとめる・調べる）は `RenderCache.keyOf(session, encoding, frame, extraImages, textures)`。
+鍵だけ欲しい時（ゲームの側で同じ絵をまとめる・調べる）は `RenderCache.computeKey(session, encoding, frame, extraImages, textures)`。
 writeFramePng と同じ鍵が返る（指紋の取り方を写さない）。
 
 ### 鍵を作らない時（いつも塗る）
@@ -92,7 +92,7 @@ writeFramePng と同じ鍵が返る（指紋の取り方を写さない）。
 
 ## SoftRaster でない描き手の絵（画面なしの WebGPU）
 
-移行の比べのコマを WebGPU で塗る時（`VideoOut` の `FGE_PNG_PAINTER=webgpu`）は、同じ置き場へ `RenderCache.painterKeyOf(鍵, 描き手の素性)`（`鍵 + "\n" + 素性` の SHA-256）の名前で入れる（`copyPaintedPng`・`storePaintedPng`）。鍵は描く命令から作るので描き手を含まず、そのままの名前だと SoftRaster の絵と入れ替わる。素性はアダプターの名前（Dawn が返す字。OS の版も入る）で、Dawn の版は鍵の engine の指紋（fpkg の flix.toml の `[mvn-dependencies]` の jWebGPU の版）に入る。`bin/fge migrate` の Go（`painterKey`）も同じ式で引く。
+移行の比べのコマを WebGPU で塗る時（`VideoOut` の `FGE_PNG_PAINTER=webgpu`）は、同じ置き場へ `RenderCache.computePainterKey(鍵, 描き手の素性)`（`鍵 + "\n" + 素性` の SHA-256）の名前で入れる（`copyPaintedPng`・`storePaintedPng`）。鍵は描く命令から作るので描き手を含まず、そのままの名前だと SoftRaster の絵と入れ替わる。素性はアダプターの名前（Dawn が返す字。OS の版も入る）で、Dawn の版は鍵の engine の指紋（fpkg の flix.toml の `[mvn-dependencies]` の jWebGPU の版）に入る。`bin/fge migrate` の Go（`painterKey`）も同じ式で引く。
 
 ## 置き場
 

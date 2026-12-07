@@ -46,7 +46,7 @@ pub mod SoftRaster3d.Targets {
             let (x0, y0, w, h) = placed#box;
             let (lw, lh) = placed#layer;
             let layer: Array[Float64, Static] = Array.repeat(Static, lw * lh * 4, 0.0);
-            let ao = SoftRaster3d.ScreenEffects.maskFor(floatPasses, cmd#scene, placed#rect, placed#layer);
+            let ao = SoftRaster3d.ScreenEffects.computeSceneMask(floatPasses, cmd#scene, placed#rect, placed#layer);
             SoftRaster3d.renderLayerOrMask(cmd#scene, lw, lh, textures, time, ao, SoftRaster3d.LayerOut.Rgba(layer));
             List.range(0, h) |> List.forEach(j -> {
                 let ly = SoftRaster3d.nearestIndex(y0 + j - ry0, dh, lh);

@@ -142,7 +142,7 @@ pub mod App.RemoteDebug {
                                 let id = issued.incrementAndGet();
                                 let request = tagged(id, raw);
                                 discard requests.offer(request);
-                                let waitNs = answerWaitSecs(parseRequest(raw)#params) * 1_000_000_000i64;
+                                let waitNs = answerWaitSeconds(parseRequest(raw)#params) * 1_000_000_000i64;
                                 let answer = awaitAnswer(responses, id, System.nanoTime() + waitNs);
                                 if (Option.isEmpty(answer)) discard requests.remove(request) else ();
                                 bridgeLock.unlock();
@@ -601,14 +601,14 @@ pub mod App.RemoteDebug {
     // WhyNot: view=shot も 10 秒にそろえない — 1 枚撮りは場面を組んで塗るまでを主の糸で行うので、重いゲームでは
     // 10 秒を超える（internet_dungeon の会話のプレビューが Studio で「did not answer within 10s」になった）。
     // ほかの要求まで長くしないのは、主の糸が固まった時に 10 秒で気づけるようにするため。
-    pub def answerWaitSecs(params: Map[String, String]): Int64 =
+    pub def answerWaitSeconds(params: Map[String, String]): Int64 =
         match Map.get("wait", params) |> Option.flatMap(Int64.fromString) {
             case Some(secs) if secs >= 1i64 and secs <= 600i64 => secs
             case _ => if (Map.get("view", params) == Some("shot")) 60i64 else 10i64
         }
 
     /// 時間内に答えられなかったときの応答。古い Studio はこの 1 行目を「描いている途中」と読む
-    /// （make での描き出しに切り替えない）ので、待つ秒数を変えても文面は変えない（answerWaitSecs）。
+    /// （make での描き出しに切り替えない）ので、待つ秒数を変えても文面は変えない（answerWaitSeconds）。
     pub def busyText(): String = "error: game loop did not answer within 10s\n"
 
     /// 描き出しの実体（App.onRenderRequest）を登録していないゲームへの応答。

@@ -161,13 +161,13 @@ pub mod App {
     }
 
     /// 初期 World だけを持つ空の App。絵はまだ無い（withView で繋ぐまで何も描かない）。
-    /// 初期値を画面サイズから組みたいゲームは makeWith を使う。
+    /// 初期値を画面サイズから組みたいゲームは makeFromDesign を使う。
     pub def make(init: w): App[w, ef] =
-        makeWith(_ -> checked_ecast(init))
+        makeFromDesign(_ -> checked_ecast(init))
 
     /// 初期 World を design 解像度（project.json の designWidth/Height）から組む入口。
     /// launch が画面サイズを読んで f へ渡すので、ゲーム側はエンジン API に触れない。
-    pub def makeWith(f: Vec2.Vec2 -> w \ ef): App[w, ef] =
+    pub def makeFromDesign(f: Vec2.Vec2 -> w \ ef): App[w, ef] =
         // 既定の hook は純粋だが、フィールド型は効果多相 ef。Pure は任意の ef に安全に広げられるので
         // 本体を checked_ecast で ef へ widen して型を合わせる（呼び出し側が ef を絞る）。
         App.App({ fonts = Nil, debug = false, pipelinedRendering = false, diagnostics = false,
@@ -466,10 +466,10 @@ pub mod App {
 
     /// 環境変数 DEBUG が空でない値で設定されていれば true（例: `DEBUG=true flix run`）。
     /// Main から `App.withDebug(App.debugFromEnv())` の形で使う。
-    pub def debugFromEnv(): Bool \ IO = debugOf(ProcessEnv.snapshot())
+    pub def debugFromEnv(): Bool \ IO = isDebug(ProcessEnv.snapshot())
 
     /// debugFromEnv の中身。env は入口の頭で読んだ環境変数の表。
-    pub def debugOf(env: Map[String, String]): Bool =
+    pub def isDebug(env: Map[String, String]): Bool =
         Map.getWithDefault("DEBUG", "", env) != ""
 
     /// デバッグ機能が使える構成か（debug 有効 かつ 凍結画面を描く手段 = view がある）。
@@ -1062,7 +1062,7 @@ pub mod App {
     pub def loadAndLaunch(loadApp: Unit -> App[w, {}] \ ef2): Unit \ (ef2 + Platform.Services + Platform.Annotation + LoadProgress + Fs.FileRead + Fs.FileWrite + IO) =
         let env = ProcessEnv.snapshot();
         // WhyNot: 記録しないと env で分かる起動で中身を控えない — 3D の形などの大きな字を、起動の World が決まるまで抱えることになる。
-        if (not debugOf(env) or Option.isEmpty(Flow.Record.pathOf(env))) launchWithDevTools(App.DevTools.desktop(env), loadApp())
+        if (not isDebug(env) or Option.isEmpty(Flow.Record.pathOf(env))) launchWithDevTools(App.DevTools.desktop(env), loadApp())
         else {
             let (app, read) = Flow.Record.captureReads(loadApp);
             launchWithDevTools(desktopTools(env, Some(read)), app)

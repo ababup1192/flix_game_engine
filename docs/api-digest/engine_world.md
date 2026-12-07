@@ -155,7 +155,7 @@
 - 初期 World だけを持つ空の App。絵はまだ無い（withView で繋ぐまで何も描かない）。
   `pub def make(init: w): App[w, ef]`
 - 初期 World を design 解像度（project.json の designWidth/Height）から組む入口。
-  `pub def makeWith(f: Vec2.Vec2 -> w \ ef): App[w, ef]`
+  `pub def makeFromDesign(f: Vec2.Vec2 -> w \ ef): App[w, ef]`
 - 起動時に 1 回だけ走るシステムを末尾へ繋ぐ（追加順に適用される）。
   `pub def addStartup(sys: w -> w \ ef, app: App[w, ef]): App[w, ef]`
 - 毎フレーム走るシステムを末尾へ繋ぐ（追加順に適用される）。
@@ -231,7 +231,7 @@
 - 環境変数 DEBUG が空でない値で設定されていれば true（例: `DEBUG=true flix run`）。
   `pub def debugFromEnv(): Bool \ IO`
 - debugFromEnv の中身。env は入口の頭で読んだ環境変数の表。
-  `pub def debugOf(env: Map[String, String]): Bool`
+  `pub def isDebug(env: Map[String, String]): Bool`
 - 注釈（F8 の矩形）を書き出すとき「囲った瞬間の World」をテキストにしてチケットへ
   `pub def withWorldDump(f: (Rect2.Rect2, w) -> String \ ef, app: App[w, ef]): App[w, ef]`
 - 注釈（F8 の矩形）を書き出すとき、README の冒頭と annotation.json の "context" に載せる
@@ -483,7 +483,7 @@
 - nowNs から windowSecs の寿命を取る。今の寿命の方が長く残っていれば今のまま（短い幅で縮めない）。
   `pub def extendLease(nowNs: Int64, windowSecs: Int64, lease: Lease): Lease`
 - 寿命の残りの秒（切れていれば 0）。
-  `pub def idleLeftSecs(nowNs: Int64, lease: Lease): Int64`
+  `pub def idleLeftSeconds(nowNs: Int64, lease: Lease): Int64`
 - resident.json の 1 件（値は全部文字列。games.json と同じ流儀）。
   `pub type alias ResidentEntry = { pid = String, port = String, dir = String, manifest = String, started = String }`
 - resident.json の中身。
@@ -622,7 +622,7 @@
 - 番号 id の依頼が済んだか。後の番号の回でまとめて描き終えていても済んだ扱い
   `pub def isRenderSettled(id: Int64, done: Int64): Bool`
 - 橋が主の糸の答えを待つ秒数。`wait=<秒>`（1〜600）があればそれ、無ければ view=shot は 60 秒、ほかは 10 秒。
-  `pub def answerWaitSecs(params: Map[String, String]): Int64`
+  `pub def answerWaitSeconds(params: Map[String, String]): Int64`
 - 時間内に答えられなかったときの応答。古い Studio はこの 1 行目を「描いている途中」と読む
   `pub def busyText(): String`
 - 描き出しの実体（App.onRenderRequest）を登録していないゲームへの応答。
@@ -1562,7 +1562,7 @@
 - 進行中の burst 全部の、時刻 now の粒（placedItemsOfAll と同じ時刻の取り方）。
   `pub def particlesOfAll(now: Float64, bursts: List[Burst]): List[Particle]`
 - 円（中心と半径）が粒（直径 size の円とみなす）に重なるか。
-  `pub def touches(circle: { center = Vec2.Vec2, radius = Float64 }, particle: Particle): Bool`
+  `pub def isTouching(circle: { center = Vec2.Vec2, radius = Float64 }, particle: Particle): Bool`
 
 ## FxDoc — `engine_world/src/FxDoc.flix`
 - 正規化寿命 u（0 = 生まれた瞬間, 1 = 消える瞬間）→ 倍率、のカーブ。
@@ -1712,25 +1712,19 @@
 
 ## Lifetime — `engine_world/src/Lifetime.flix`
 - `pub type alias Lifetime = { startedAt = Float64, dur = Float64 }`
-- 時刻 now に、長さ dur で発火する。
+- 時刻 now に、長さ dur で発火する。WhyNot: Fx の Burst が秒（Float64）で持つので、時計の型を付けない版を残す。
   `pub def fire(now: Float64, dur: Float64): Lifetime`
 - 発火からの経過秒（負にもなり得る＝startedAt を未来に置けば「遅延」になる）。
   `pub def elapsedOf(now: Float64, l: Lifetime): Float64`
-- 進行度 0..1（開始で 0・寿命で 1）。
-  `pub def progressOf(now: Float64, l: Lifetime): Float64`
-- 残り秒（0 未満にはならない）。
-  `pub def remaining(now: Float64, l: Lifetime): Float64`
-- まだ再生中か（0 ≤ 経過 < 寿命）。
-  `pub def alive(now: Float64, l: Lifetime): Bool`
 - 時計 c で測る寿命（誕生時刻は Clock.Time[c]）。
   `pub type alias Span[c] = { startedAt = Clock.Time[c], dur = Float64 }`
 - 時刻 now（Clock.nowOf(w#play) や frame#realNow）に、長さ dur で発火する。
   `pub def fireOn(now: Clock.Time[c], dur: Float64): Span[c]`
-- 進行度 0..1（progressOf と同じ）を、寿命と同じ時計の今で読む。
+- 進行度 0..1（開始で 0・寿命で 1）を、寿命と同じ時計の今で読む。
   `pub def progressOn(now: Clock.Time[c], l: Span[c]): Float64`
-- まだ再生中か（alive と同じ）を、寿命と同じ時計の今で読む。
+- まだ再生中か（0 ≤ 経過 < 寿命）を、寿命と同じ時計の今で読む。
   `pub def aliveOn(now: Clock.Time[c], l: Span[c]): Bool`
-- 残り秒（remaining と同じ）を、寿命と同じ時計の今で読む。
+- 残り秒（0 未満にはならない）を、寿命と同じ時計の今で読む。
   `pub def remainingOn(now: Clock.Time[c], l: Span[c]): Float64`
 
 ## Light — `engine_world/src/Light.flix`
@@ -1902,7 +1896,7 @@
 - id が絡む接触だけを残す。「このフレームでボールに起きたこと」を一度で取り出せる。
   `pub def contactsOf(id: EntityId, contacts: List[Contact]): List[Contact]`
 - id が 1 つでも接触に絡んでいるか。「パドルに当たったら」の条件をそのまま書ける。
-  `pub def touches(id: EntityId, contacts: List[Contact]): Bool`
+  `pub def isTouching(id: EntityId, contacts: List[Contact]): Bool`
 - 接触の相手側の id。id がその接触に絡んでいなければ None。
   `pub def other(id: EntityId, contact: Contact): Option[EntityId]`
 - contact の法線を「id を押し出す向き」に揃える（a 側ならそのまま・b 側なら反転）。
@@ -3048,17 +3042,11 @@
   `pub def progressOf(tag: a, head: Playhead, tl: Timeline[a]): Float64 with Order[a]`
 - 前のフレームの時刻 prev から今の now までに鳴らす効果音。区間は
   `pub def soundsOn(playback: Playback, prev: Playhead, now: Playhead, tl: Timeline[a]): List[String]`
-- 待ちの無い表で、前のフレームの秒 prev から今の now までに鳴らす効果音（soundsOn の Play と同じ (prev, now]）。
-  `pub def soundsBetween(prev: Float64, now: Float64, tl: Timeline[a]): List[String]`
-- 起点 at（演出を始めた World の時刻）から測る時刻表で、1 フレームの前後の時刻
-  `pub def soundsSince(at: Float64, beforeNow: Float64, afterNow: Float64, tl: Timeline[a]): List[String]`
-- 起点 at から測った時刻 now での、タグのクリップの進み 0..1（progressOf と同じ境目）。
-  `pub def progressSince(at: Float64, now: Float64, tag: a, tl: Timeline[a]): Float64 with Order[a]`
 - 起点 at（時計 c の時刻）から測る待ちの無い表で、時計 clock のこのフレーム (prev, now] に鳴らす効果音。
   `pub def soundsOnClock(clock: Clock.Clock[c], at: Clock.Time[c], tl: Timeline[a]): List[String]`
 - 時計を持たない時刻（App が配る実時間 frame#realNow）で鳴らす口。前後の今は withAudio の before / after の欄から渡す
   `pub def soundsBetweenTimes(at: Clock.Time[c], frame: { before = Clock.Time[c], after = Clock.Time[c] }, tl: Timeline[a]): List[String]`
-- 起点 at から測る表の、時計 clock の今でのタグのクリップの進み 0..1（progressSince と同じ境目）。
+- 起点 at から測る表の、時計 clock の今でのタグのクリップの進み 0..1（progressOf と同じ境目）。
   `pub def progressOn(clock: Clock.Clock[c], at: Clock.Time[c], tag: a, tl: Timeline[a]): Float64 with Order[a]`
 - 長さを合わせる音（withFittedSound）を書き出すときの長さ（秒）。
   `pub def soundLengthOf(name: String, tl: Timeline[a]): Option[Float64]`
@@ -3312,22 +3300,15 @@
 
 ## UiScroll — `engine_world/src/UiScroll.flix`
 - 遡れる上限。内容がビューポートに収まるなら 0。
-  `pub def maxOffset(size: {content = Int32, viewport = Int32}): Int32`
-- delta ぶん遡る(正 = 過去へ、負 = 末尾へ)。両端で止まる。
-  `pub def scrollBy(delta: Int32, size: {content = Int32, viewport = Int32}, offset: Int32): Int32`
-- いま見えている範囲の先頭(内容先頭からの位置)。List.drop にそのまま渡せる。
-  `pub def top(size: {content = Int32, viewport = Int32}, offset: Int32): Int32`
-- 画面の上にまだ内容があるか(「▲」のような印の出し分けに)。
-  `pub def moreAbove(size: {content = Int32, viewport = Int32}, offset: Int32): Bool`
-- 画面の下にまだ内容があるか(「▼」)。内容が縮んで古い offset が上限を超えていても
-  `pub def moreBelow(size: {content = Int32, viewport = Int32}, offset: Int32): Bool`
-- `pub def maxOffsetPx(size: {contentPx = Float64, viewportPx = Float64}): Float64`
+  `pub def maxOffsetPx(size: {contentPx = Float64, viewportPx = Float64}): Float64`
 - delta ピクセルぶん遡る(正 = 過去へ)。両端で止まる。NaN は 0 扱い(位置を汚染しない)。
   `pub def scrollByPx(delta: Float64, size: {contentPx = Float64, viewportPx = Float64}, offsetPx: Float64): Float64`
 - いま見えている範囲の先頭(内容先頭からのピクセル位置)。
   `pub def topPx(size: {contentPx = Float64, viewportPx = Float64}, offsetPx: Float64): Float64`
-- `pub def moreAbovePx(size: {contentPx = Float64, viewportPx = Float64}, offsetPx: Float64): Bool`
-- `pub def moreBelowPx(size: {contentPx = Float64, viewportPx = Float64}, offsetPx: Float64): Bool`
+- 画面の上にまだ内容があるか(「▲」のような印の出し分けに)。
+  `pub def moreAbovePx(size: {contentPx = Float64, viewportPx = Float64}, offsetPx: Float64): Bool`
+- 画面の下にまだ内容があるか(「▼」)。内容が縮んで古い offset が上限を超えていても
+  `pub def moreBelowPx(size: {contentPx = Float64, viewportPx = Float64}, offsetPx: Float64): Bool`
 - 行の高さが一定のリストをピクセル位置で覗くときの描画計画:
   `pub def visibleRows(rowH: Float64, size: {contentPx = Float64, viewportPx = Float64}, offsetPx: Float64): { first = Int32, shift = Float64, count = Int32 }`
 - 行の格子に揃えて delta 行ぶん動かす(正 = 過去へ)。ピクセル位置が行の途中でも、

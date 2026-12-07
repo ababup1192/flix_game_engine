@@ -131,13 +131,11 @@
 - SoftScene のシルエット PNG（silhouettePngWith の 3D 込みの版）。3D の場面は silhouetteScenes で黒にする。
   `pub def silhouettePngSoft(cfg: RenderConfig, scope: SilhouetteScope, soft: SoftScene, name: String): Unit \ IO`
 - passes を宣言順に生成した画像（毎回透明から。後の pass は前の pass の名前を貼れる）。
-  `pub def passImagesOf(cfg: RenderConfig, fonts: Map[String, SoftRaster.FontEntry], fontAntialias: SoftRaster.FontAntialias, passes: List[PassSpec]): Map[String, SoftRaster.PassImage] \ IO`
+  `pub def buildPassImages(cfg: RenderConfig, fonts: Map[String, SoftRaster.FontEntry], fontAntialias: SoftRaster.FontAntialias, passes: List[PassSpec]): Map[String, SoftRaster.PassImage] \ IO`
 - passes を宣言順に生成してから本編を PNG に生成する（GL の renderFrame と同じ順序 —
   `pub def renderPngWithPasses(cfg: RenderConfig, passes: List[PassSpec], drawables: List[GameEngine.Drawable], polygons: List[GameEngine.PolygonRenderCmd], surfaces: List[SoftRaster.SurfaceCmd], name: String): Unit \ IO`
 - frames を stride 枚ごとに間引き、各コマを toCmds で描いて GIF ＋ コマ別 PNG に生成する。
   `pub def renderGif(cfg: RenderConfig, frames: List[w], stride: Int32, toCmds: w -> (List[GameEngine.Drawable], List[GameEngine.PolygonRenderCmd]), name: String): ReferenceSite.Filmstrip \ IO`
-- 複数フォントで生成する renderGif。`extraFonts` はテクスチャ名（実機の project.json の
-  `pub def renderGifFonts(cfg: RenderConfig, extraFonts: Map[String, SoftRaster.FontEntry], frames: List[w], stride: Int32, toCmds: w -> (List[GameEngine.Drawable], List[GameEngine.PolygonRenderCmd]), name: String): ReferenceSite.Filmstrip \ IO`
 - シェーダー面つきの renderGif（renderPngWith の GIF 版）。toCmds が各コマの
   `pub def renderGifWith(cfg: RenderConfig, frames: List[w], stride: Int32, toCmds: w -> (List[GameEngine.Drawable], List[GameEngine.PolygonRenderCmd], List[SoftRaster.SurfaceCmd]), name: String): ReferenceSite.Filmstrip \ IO`
 - pass つきの renderGif（renderPngWithPasses の GIF 版）。toCmds が各コマの
@@ -167,7 +165,7 @@
 - 環境変数で受け取って描き出す。DIFF_DIR = ゲームのディレクトリ、
   `pub def pairs(): Unit \ IO`
 - pairs の中身。env は入口の頭で読んだ環境変数の表。
-  `pub def pairsOf(env: Map[String, String]): Unit \ IO`
+  `pub def writePairs(env: Map[String, String]): Unit \ IO`
 
 ## ReferenceSite — `engine_tools/src/ReferenceSite.flix`
 - サイト全体の設定。1 サイト 1 レコードで名前渡しする。
@@ -197,13 +195,13 @@
 - SoftRaster.render* の書き方（フルカラー）で req#outPath へ書く。字の縁は本ごとの表（SoftRaster.FontAntialias）で決める。
   `pub def writePlainPngAntialias(req: SoftRaster.RasterReq, surfaces: List[SoftRaster.SurfaceCmd], extraFonts: Map[String, SoftRaster.FontEntry], fontAntialias: SoftRaster.FontAntialias, extraImages: Map[String, SoftRaster.PassImage]): Unit \ IO`
 - 描き手 painter で塗った絵の置き場の名前（DrawHash の鍵の字 key と描き手の素性の SHA-256 の字）。
-  `pub def painterKeyOf(key: String, painter: String): String \ IO`
+  `pub def computePainterKey(key: String, painter: String): String \ IO`
 - painter で塗った key のコマが置き場にあれば outPath へ写して true。置き場を使わない・verify・鍵が `-` の時は false（塗る）。
   `pub def copyPaintedPng(session: Session, painter: String, key: String, outPath: String): Bool \ IO`
 - painter で塗った image を outPath へ（writeFramePng と同じ書き方で）書き、鍵が `-` でなければ置き場へも入れる。
   `pub def storePaintedPng(session: Session, painter: String, key: String, image: BufferedImage, outPath: String): Unit \ IO`
 - 1 コマの鍵（writeFramePng がキャッシュに使うのと同じ物）。鍵を作れなければ None。
-  `pub def keyOf(session: Session, encoding: DrawHash.PngEncoding, frame: DrawHash.Frame, extraImages: Map[String, SoftRaster.PassImage], textures: SoftRaster.TextureCache): Option[DrawHash.Key] \ IO`
+  `pub def computeKey(session: Session, encoding: DrawHash.PngEncoding, frame: DrawHash.Frame, extraImages: Map[String, SoftRaster.PassImage], textures: SoftRaster.TextureCache): Option[DrawHash.Key] \ IO`
 - pass を持つ 1 枚（SoftRaster.render* の書き方・フルカラー）を req#outPath へ書く。pass の絵は鍵が外れた時だけ paintPasses で塗る。
   `pub def writePlainPngPassed(req: SoftRaster.RasterReq, surfaces: List[SoftRaster.SurfaceCmd], extraFonts: Map[String, SoftRaster.FontEntry], fontAntialias: SoftRaster.FontAntialias, passes: List[PassChain.PassKeyInput], paintPasses: Unit -> Map[String, SoftRaster.PassImage] \ IO): Unit \ IO`
 - 前に inputs から書いた一式（noteWrittenFiles で控えた物）が、そのままのバイト列で残っているか。
@@ -400,7 +398,7 @@
 - drawScene の、R32Float の Pass の絵 floatPasses（名前 → 絵）を読める版（画面の上の技の奥行き）。
   `pub def drawSceneWithPasses(image: BufferedImage, sf: Float64, textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], floatPasses: Map[String, ShaderEval.HdrTexture], time: Float64, cmd: Scene3d.RenderCmd): Unit \ IO`
 - 置いた物を光の目 eye から見た n × n の深度の地図（SoftRaster3d.ShadowMaps.buildShadowMap と同じ形。視錐台の間引きは eye の行列から作る）。
-  `pub def depthMapOf(instances: List[Scene3d.Instance3d], eye: LightEye, n: Int32): Vector[Float64] \ IO`
+  `pub def buildDepthMap(instances: List[Scene3d.Instance3d], eye: LightEye, n: Int32): Vector[Float64] \ IO`
 - 三角形の道の射影の種類。Perspective(near) は w = 目の座標の −z で w ≥ near の側を残す・Orthographic は w = 1 で z ≥ −w の側を残す。
   `pub enum Projection { case Perspective(Float64) case Orthographic }`
 - 影の地図を描く光の目。
@@ -457,19 +455,19 @@
 - 作った mask。width × height の値（行優先・左上から）・layer = 場面の描き先の大きさ・lightAffect = 直接光に掛ける割合。
   `pub type alias Mask = { width = Int32, height = Int32, values = Vector[Float64], layer = (Int32, Int32), lightAffect = Float64 }`
 - 場面 scene の mask（+ao の Native の場面で、奥行きの Pass が floatPasses にある時だけ）。rect = 奥行きの Pass の中の場面の矩形（左上・幅・高さ）・
-  `pub def maskFor(floatPasses: Map[String, ShaderEval.HdrTexture], scene: Scene3d.Scene3dCmd, rect: (Int32, Int32, Int32, Int32), layer: (Int32, Int32)): Option[Mask] \ IO`
+  `pub def computeSceneMask(floatPasses: Map[String, ShaderEval.HdrTexture], scene: Scene3d.Scene3dCmd, rect: (Int32, Int32, Int32, Int32), layer: (Int32, Int32)): Option[Mask] \ IO`
 - 場面の描き先の画素 (x, y)（m#layer の中）の SSAO の値（mask の画素の真ん中が乗る画素を読む。GPU の Render3d.ScreenPasses.screenMaskAt と同じ）。
   `pub def valueAt(m: Mask, x: Int32, y: Int32): Float64`
 - 直接光に掛ける値 1 − lightAffect × (1 − ao)。
   `pub def directOf(m: Mask, ao: Float64): Float64`
 - 場面の SSAO の mask（mask → 横 → 縦。各回の後で 1/255 に丸める）。
-  `pub def maskOf(input: Input): Mask \ IO`
+  `pub def computeMask(input: Input): Mask \ IO`
 
 ## SoftRaster3d.ShadowMaps — `engine_tools/src/SoftRaster3d/ShadowMaps.flix`
 - spots（pickLights の後の並び）のうち shadow が Some の最初の 1 本の地図。mapSize が 0 以下なら影を落とさない。
-  `pub def shadowOf(instances: List[Placed], spots: List[Scene3d.SpotLight]): SpotShadow \ IO`
+  `pub def buildSpotShadow(instances: List[Placed], spots: List[Scene3d.SpotLight]): SpotShadow \ IO`
 - 場面の太陽（Scene3d.directionalLightOf）と、その影の地図（Scene3d.directionalShadowOf の箱で、影を落とす物から作る）。
-  `pub def sunOf(instances: List[Placed], textureOf: String -> Option[ShaderEval.TexData], scene: Scene3d.Scene3dCmd): SoftRaster3d.Sun.Light \ IO`
+  `pub def buildSunLight(instances: List[Placed], textureOf: String -> Option[ShaderEval.TexData], scene: Scene3d.Scene3dCmd): SoftRaster3d.Sun.Light \ IO`
 - 影の地図に描くビルボード（中身と段 0 の絵と板の横の向き）と、その板の縦と前の向き（basis の right は使わず、板ごとの横の向きを使う）。
   `pub type alias BillboardCasters = { casters = List[(Scene3d.BillboardFields, ShaderEval.TexData, Vec3.Vec3)], basis = { right = Vec3.Vec3, up = Vec3.Vec3, facing = Vec3.Vec3 } }`
 - `pub def noBillboards(): BillboardCasters`

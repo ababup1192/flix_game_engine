@@ -14,7 +14,7 @@ pub mod SoftRaster3d.ScreenEffects {
 
     /// 場面 scene の mask（+ao の Native の場面で、奥行きの Pass が floatPasses にある時だけ）。rect = 奥行きの Pass の中の場面の矩形（左上・幅・高さ）・
     /// layer = 場面の描き先の大きさ。
-    pub def maskFor(floatPasses: Map[String, ShaderEval.HdrTexture], scene: Scene3d.Scene3dCmd, rect: (Int32, Int32, Int32, Int32),
+    pub def computeSceneMask(floatPasses: Map[String, ShaderEval.HdrTexture], scene: Scene3d.Scene3dCmd, rect: (Int32, Int32, Int32, Int32),
                     layer: (Int32, Int32)): Option[Mask] \ IO =
         let found = if (scene#resolution != Scene3d.Resolution.Native or not Scene3d.preloadVariantOf(scene)#ambientOcclusion) None
                     else scene#screenInputs |> Option.flatMap(inputs -> {
@@ -23,7 +23,7 @@ pub mod SoftRaster3d.ScreenEffects {
                         yield { depth = depth, rect = rect, layer = layer, scene = scene, depthRange = fields#depthRange, ao = ao }
                     });
         match found {
-            case Some(input) => Some(maskOf(input))
+            case Some(input) => Some(computeMask(input))
             case None        => None
         }
 
@@ -139,7 +139,7 @@ pub mod SoftRaster3d.ScreenEffects {
         }
 
     /// 場面の SSAO の mask（mask → 横 → 縦。各回の後で 1/255 に丸める）。
-    pub def maskOf(input: Input): Mask \ IO =
+    pub def computeMask(input: Input): Mask \ IO =
         let (lw, lh) = input#layer;
         let (mw, mh) = ScreenEffects3d.maskSizeOf(input#ao, lw, lh);
         let f = frameOf(input);

@@ -50,8 +50,6 @@
     "Arc": "RawDraw",
     "Text": "Render.text / TextDraw",
     "TileLayer": "TileScene",
-    "Timeline.soundsBetween": "Timeline.soundsOnClock",
-    "Timeline.soundsSince": "Timeline.soundsOnClock",
     "App.withPostStack": "App.withPostStackParams"
   },
   "plannedOrigin": {

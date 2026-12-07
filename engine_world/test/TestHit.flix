@@ -75,12 +75,12 @@ mod TestHit {
              hit1(at(0.0, 0.0), a, at(4.9, 0.0), b),
              hit1(at(0.0, 0.0), a, at(0.5, 0.5), box(0.0, 0.0, 2.0, 2.0))))
 
-    /// 点×箱: 縁の上は外・中は当たり（boxBox の点版という契約を固定する）。
+    /// 点（幅高 0 の箱）×箱: 縁の上は外・中は当たり。
     @Test
     def testPointBoxEdgeIsOut(): Unit \ Assert =
         Assert.assertEq(expected = (false, true),
-            (Hit.pointBox({ x = 3.0, y = 0.0 }, { x = 0.0, y = 0.0 }, 6.0, 4.0),
-             Hit.pointBox({ x = 2.9, y = 0.0 }, { x = 0.0, y = 0.0 }, 6.0, 4.0)))
+            (hit1(at(3.0, 0.0), box(0.0, 0.0, 0.0, 0.0), at(0.0, 0.0), box(0.0, 0.0, 6.0, 4.0)),
+             hit1(at(2.9, 0.0), box(0.0, 0.0, 0.0, 0.0), at(0.0, 0.0), box(0.0, 0.0, 6.0, 4.0))))
 
     /// 複数箱の意味論: 全長 24 の見た目のミサイルでも、当たりが先端の 6×6 だけなら
     /// 胴体・尾部への接触は外れで、先端だけが当たる。
@@ -117,7 +117,7 @@ mod TestHit {
             :: Nil;
         Assert.assertEq(
             expected = List.map(match (ra, rb, d) -> engineCircle(ra, rb, d), cases),
-            List.map(match (ra, rb, d) -> Hit.circleCircle(at(0.0, 0.0), ra, at(d, 0.0), rb), cases))
+            List.map(match (ra, rb, d) -> hit1(at(0.0, 0.0), circle(0.0, 0.0, ra), at(d, 0.0), circle(0.0, 0.0, rb)), cases))
 
     /// エンジン側の円×円判定（同じ線引きであることの突き合わせ相手）。
     def engineCircle(ra: Float64, rb: Float64, d: Float64): Bool =

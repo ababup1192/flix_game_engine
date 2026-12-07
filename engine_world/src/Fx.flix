@@ -90,7 +90,7 @@ pub mod Fx {
         List.flatMap(b -> particlesAt(b#spec, b#seed, Lifetime.elapsedOf(now, b#life), b#at), bursts)
 
     /// 円（中心と半径）が粒（直径 size の円とみなす）に重なるか。
-    pub def touches(circle: { center = Vec2.Vec2, radius = Float64 }, particle: Particle): Bool =
+    pub def isTouching(circle: { center = Vec2.Vec2, radius = Float64 }, particle: Particle): Bool =
         Vec2.length(Vec2.sub(circle#center, particle#center)) <= circle#radius + particle#size / 2.0
 
     // ── sample の内部（emitter・粒の導出）──

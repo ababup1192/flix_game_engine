@@ -258,7 +258,7 @@ mod TestRenderPasses {
                      | { vertices = { x = 0.0, y = 0.0 } :: { x = 4.0, y = 0.0 } :: { x = 0.0, y = 4.0 } :: Nil,
                          color = { r = 1.0, g = 1.0, b = 1.0 }, alpha = 1.0, zIndex = 0, clip = None,
                          blend = DrawCmd.BlendMode.Normal, grad = None, triangles = None, texture = None } };
-        let images = HeadlessRender.passImagesOf(cfg(1), Map.empty(), Map.empty(), { polygons = poly :: Nil | emptyPass(RenderTarget.LoadOp.ClearTransparent) } :: Nil);
+        let images = HeadlessRender.buildPassImages(cfg(1), Map.empty(), Map.empty(), { polygons = poly :: Nil | emptyPass(RenderTarget.LoadOp.ClearTransparent) } :: Nil);
         Assert.assertEq(expected = true, Map.memberOf(history, images))
 
     // ── 縮んだ pass（RenderTarget.Descriptor の scale）──

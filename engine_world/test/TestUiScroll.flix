@@ -1,62 +1,53 @@
-// TestUiScroll — 末尾基準スクロールの勘定を具体値で固定する: 上限 clamp・両端で止まる・
+// TestUiScroll — 末尾基準スクロール（px）の勘定を具体値で固定する: 上限 clamp・両端で止まる・
 // 表示範囲の先頭・「まだある」印の出し分け。単位は呼び側が決めるのでテストは行数のつもり。
 mod TestUiScroll {
 
-    /// 内容 30 行を 18 行のビューポートで見る（バックログの典型）。
-    def size(): { content = Int32, viewport = Int32 } = { content = 30, viewport = 18 }
+    /// 内容 30 行（行高 11px = 330px）を 18 行（198px）のビューポートで見る（バックログの典型）。
+    def sizePx(): { contentPx = Float64, viewportPx = Float64 } =
+        { contentPx = 330.0, viewportPx = 198.0 }
 
     @Test
     def testMaxOffsetIsOverflow(): Unit \ Assert =
-        // 遡れる上限 = はみ出した行数。収まっているなら 0。
-        Assert.assertEq(expected = (12, 0),
-            (UiScroll.maxOffset(size()),
-             UiScroll.maxOffset({ content = 5, viewport = 18 })))
-
-    @Test
-    def testScrollByStopsAtBothEnds(): Unit \ Assert =
-        // 大きく遡っても上限で止まり、大きく戻しても 0 で止まる（端で閉じたりしない）。
-        let atTop = UiScroll.scrollBy(999, size(), 0);
-        Assert.assertEq(expected = (12, 0),
-            (atTop, UiScroll.scrollBy(-999, size(), atTop)))
+        // 遡れる上限 = はみ出したぶん（12 行 = 132px）。収まっているなら 0。
+        Assert.assertEq(expected = (132.0, 0.0),
+            (UiScroll.maxOffsetPx(sizePx()),
+             UiScroll.maxOffsetPx({ contentPx = 55.0, viewportPx = 198.0 })))
 
     @Test
     def testTopFollowsOffset(): Unit \ Assert =
         // offset 0 = 末尾張り付き（先頭は content - viewport）。遡るほど先頭が上がる。
-        Assert.assertEq(expected = (12, 9, 0),
-            (UiScroll.top(size(), 0), UiScroll.top(size(), 3), UiScroll.top(size(), 12)))
+        Assert.assertEq(expected = (132.0, 99.0, 0.0),
+            (UiScroll.topPx(sizePx(), 0.0), UiScroll.topPx(sizePx(), 33.0), UiScroll.topPx(sizePx(), 132.0)))
 
     @Test
     def testMoreMarkersAtEnds(): Unit \ Assert =
         // 末尾では上にだけ、途中では両方、一番上では下にだけ「まだある」。
         Assert.assertEq(
             expected = ((true, false), (true, true), (false, true)),
-            ((UiScroll.moreAbove(size(), 0), UiScroll.moreBelow(size(), 0)),
-             (UiScroll.moreAbove(size(), 3), UiScroll.moreBelow(size(), 3)),
-             (UiScroll.moreAbove(size(), 12), UiScroll.moreBelow(size(), 12))))
+            ((UiScroll.moreAbovePx(sizePx(), 0.0), UiScroll.moreBelowPx(sizePx(), 0.0)),
+             (UiScroll.moreAbovePx(sizePx(), 33.0), UiScroll.moreBelowPx(sizePx(), 33.0)),
+             (UiScroll.moreAbovePx(sizePx(), 132.0), UiScroll.moreBelowPx(sizePx(), 132.0))))
 
     @Test
     def testFittingContentNeverScrolls(): Unit \ Assert =
         // ビューポートに収まる内容はどう操作しても 0 のままで、印も出ない。
-        let fits = { content = 5, viewport = 18 };
+        let fits = { contentPx = 55.0, viewportPx = 198.0 };
         Assert.assertEq(
-            expected = (0, false, false),
-            (UiScroll.scrollBy(7, fits, 0), UiScroll.moreAbove(fits, 0), UiScroll.moreBelow(fits, 0)))
+            expected = (0.0, false, false),
+            (UiScroll.scrollByPx(77.0, fits, 0.0), UiScroll.moreAbovePx(fits, 0.0), UiScroll.moreBelowPx(fits, 0.0)))
 
     @Test
     def testStaleOffsetShowsNoPhantomMarker(): Unit \ Assert =
         // 内容が縮んで古い offset が上限を超えていても、全部見えているなら ▼ を出さない
         // (top も 0 に張り付く)。offset を World に持つ呼び側で起きる形。
-        let shrunk = { content = 3, viewport = 18 };
+        let shrunk = { contentPx = 33.0, viewportPx = 198.0 };
         Assert.assertEq(
-            expected = (0, false),
-            (UiScroll.top(shrunk, 5), UiScroll.moreBelow(shrunk, 5)))
+            expected = (0.0, false),
+            (UiScroll.topPx(shrunk, 55.0), UiScroll.moreBelowPx(shrunk, 55.0)))
 
     // ========================================================================
-    // ピクセル版(行高 11px・30 行 = 330px を 198px のビューポートで見る = 上の行版と同じ形)
+    // スクロール位置・描画計画・行の格子（上と同じ 330px を 198px で見る）
     // ========================================================================
-
-    def sizePx(): { contentPx = Float64, viewportPx = Float64 } =
-        { contentPx = 330.0, viewportPx = 198.0 }
 
     @Test
     def testPxScrollClampsAndStops(): Unit \ Assert =

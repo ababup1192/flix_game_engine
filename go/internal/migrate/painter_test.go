@@ -19,7 +19,7 @@ func writeFile(t *testing.T, path, text string) {
 	}
 }
 
-// engine の TestRenderCachePainter.painterKeyOfMatchesGo と同じ値。
+// engine の TestRenderCachePainter.computePainterKeyMatchesGo と同じ値。
 func TestPainterKeyIsTheSameFormulaAsTheEngine(t *testing.T) {
 	if got := painterKey("abc", "webgpu X"); got != "70f9eafc038469c97ce72e1586c67dbade76b7f3ac2e192cc4a7910e2685dc2a" {
 		t.Fatalf("painterKey = %s", got)

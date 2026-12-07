@@ -12,24 +12,11 @@ pub mod Lifetime {
 
     pub type alias Lifetime = { startedAt = Float64, dur = Float64 }
 
-    /// 時刻 now に、長さ dur で発火する。
+    /// 時刻 now に、長さ dur で発火する。WhyNot: Fx の Burst が秒（Float64）で持つので、時計の型を付けない版を残す。
     pub def fire(now: Float64, dur: Float64): Lifetime = { startedAt = now, dur = dur }
 
     /// 発火からの経過秒（負にもなり得る＝startedAt を未来に置けば「遅延」になる）。
     pub def elapsedOf(now: Float64, l: Lifetime): Float64 = now - l#startedAt
-
-    /// 進行度 0..1（開始で 0・寿命で 1）。
-    pub def progressOf(now: Float64, l: Lifetime): Float64 =
-        Num.clamp01((now - l#startedAt) / l#dur)
-
-    /// 残り秒（0 未満にはならない）。
-    pub def remaining(now: Float64, l: Lifetime): Float64 =
-        Float64.max(0.0, l#dur - (now - l#startedAt))
-
-    /// まだ再生中か（0 ≤ 経過 < 寿命）。
-    pub def alive(now: Float64, l: Lifetime): Bool =
-        let e = now - l#startedAt;
-        e >= 0.0 and e < l#dur
 
     // ── 時計の型つき（Clock.Time[c] で測る寿命。違う時計の今で読むとコンパイルが止まる）──
     // 時計ではなく時刻を受け取るのは、実時間には時計が無く App が配る frame#realNow（時刻）だけがあるため。
@@ -40,16 +27,16 @@ pub mod Lifetime {
     /// 時刻 now（Clock.nowOf(w#play) や frame#realNow）に、長さ dur で発火する。
     pub def fireOn(now: Clock.Time[c], dur: Float64): Span[c] = { startedAt = now, dur = dur }
 
-    /// 進行度 0..1（progressOf と同じ）を、寿命と同じ時計の今で読む。
+    /// 進行度 0..1（開始で 0・寿命で 1）を、寿命と同じ時計の今で読む。
     pub def progressOn(now: Clock.Time[c], l: Span[c]): Float64 =
         Num.clamp01(Clock.since(l#startedAt, now) / l#dur)
 
-    /// まだ再生中か（alive と同じ）を、寿命と同じ時計の今で読む。
+    /// まだ再生中か（0 ≤ 経過 < 寿命）を、寿命と同じ時計の今で読む。
     pub def aliveOn(now: Clock.Time[c], l: Span[c]): Bool =
         let e = Clock.since(l#startedAt, now);
         e >= 0.0 and e < l#dur
 
-    /// 残り秒（remaining と同じ）を、寿命と同じ時計の今で読む。
+    /// 残り秒（0 未満にはならない）を、寿命と同じ時計の今で読む。
     pub def remainingOn(now: Clock.Time[c], l: Span[c]): Float64 =
         Float64.max(0.0, l#dur - Clock.since(l#startedAt, now))
 }
