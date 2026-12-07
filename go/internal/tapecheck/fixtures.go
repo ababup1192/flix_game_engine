@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ababup1192/flix_game_engine/go/internal/ffmpegcmd"
 	"github.com/ababup1192/flix_game_engine/go/internal/tape"
 )
 
@@ -220,16 +221,11 @@ func (f *fixtures) video(secs float64, size string) (string, error) {
 	return p, nil
 }
 
+// findFFmpeg は ffmpegcmd の探し順（tapecheck は engine の中で流れるので cwd が engine の根）。
 func findFFmpeg() (string, error) {
-	name := os.Getenv("FFMPEG")
-	if name == "" {
-		name = "ffmpeg"
-	}
-	p, err := exec.LookPath(name)
-	if err != nil {
-		return "", fmt.Errorf("ffmpeg が要る: %w", err)
-	}
-	return p, nil
+	root, _ := os.Getwd()
+	p, _, err := ffmpegcmd.Resolve(root, root)
+	return p, err
 }
 
 func (f *fixtures) videoTo(dst string, secs float64, size string) error {

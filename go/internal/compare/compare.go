@@ -36,10 +36,12 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/ababup1192/flix_game_engine/go/internal/ffmpegcmd"
 	"github.com/ababup1192/flix_game_engine/go/internal/heavy"
 	"github.com/ababup1192/flix_game_engine/go/internal/proposal"
 	"github.com/ababup1192/flix_game_engine/go/internal/rendercache"
 	"github.com/ababup1192/flix_game_engine/go/internal/shotsdir"
+	"github.com/ababup1192/flix_game_engine/go/internal/status"
 	"github.com/ababup1192/flix_game_engine/go/internal/useengine"
 	"github.com/ababup1192/flix_game_engine/go/internal/videos"
 	"github.com/ababup1192/flix_game_engine/go/internal/wavfile"
@@ -612,27 +614,19 @@ func pixelAt(img image.Image, x, y int) color.RGBA {
 
 // ── 動画 ─────────────────────────────────────────────────
 
-// findFFmpeg は PATH・FFMPEG・nix store の順に ffmpeg を探す。
-func findFFmpeg() string {
-	if v := os.Getenv("FFMPEG"); v != "" {
-		return v
-	}
-	if p, err := exec.LookPath("ffmpeg"); err == nil {
-		return p
-	}
-	matches, _ := filepath.Glob("/nix/store/*-ffmpeg-*-bin/bin/ffmpeg")
-	sort.Strings(matches)
-	if len(matches) > 0 {
-		return matches[len(matches)-1]
-	}
-	return ""
+// findFFmpeg は ffmpegcmd の探し順で ffmpeg を探す（無ければ ""）。
+// WhyNot: 探す口を自前に持たない — Flix・mk・tapecheck と別の順で探すと、同じ機械で動画を比べる所だけ ffmpeg が見つからない。
+func findFFmpeg(game string) string {
+	root, _ := filepath.Abs(game)
+	engine, _ := status.FindEngineDir(root, "mk/game.mk")
+	return ffmpegcmd.Find(root, engine)
 }
 
 // diffVideo はコマごとの md5 で差のあるコマを数え、左右に並べた mp4 と最初に差の出たコマの絵を書く。
 func diffVideo(o Options, name, basePath, curPath string) (string, string, string) {
-	ff := findFFmpeg()
+	ff := findFFmpeg(o.Game)
 	if ff == "" {
-		return "ffmpeg が見つからないのでコマは比べていません（FFMPEG= で場所を渡す）", "", ""
+		return "ffmpeg が見つからないのでコマは比べていません（FFMPEG= で場所を渡す・入れ方は bin/fge ffmpeg --require）", "", ""
 	}
 	fa, errA := frameHashes(ff, basePath)
 	fb, errB := frameHashes(ff, curPath)

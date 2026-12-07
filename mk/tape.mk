@@ -13,10 +13,12 @@
 
 # FlowVideo が書いたコマと音（$(1) のフォルダ）を H.264 + AAC の mp4（$(2)）に束ねるシェルの 1 文。映像の旗は $(3)、音の旗は $(4)。
 # GPU で塗れた時は frames.mkv（幅と高さは engine が偶数にそろえる）、塗れない時は連番 PNG（縦の design は 540×1169 のように奇数のまま）。
+# WhyNot: ffmpeg の探しを flow-mp4 の中に置く — sound-novel-starter の Makefile は FFMPEG を export せずにこの文を呼ぶので、$$FFMPEG の直書きでは PATH に無い機械で壊れる。
 # WhyNot: crop を外さない — SoftRaster で塗った連番 PNG は奇数のままで、yuv420p の H.264 は幅と高さが偶数でないと ffmpeg が書かずに止まる。
 flow-mp4 = fps=$$(cat $(1)/fps.txt); \
 	if [ -f $(1)/frames.mkv ]; then frames="-i $(1)/frames.mkv"; else frames="-framerate $$fps -i $(1)/f%04d.png"; fi; \
-	ffmpeg -y -loglevel error $$frames -f f64be -ar 44100 -ac 2 -i $(1)/audio.f64 \
+	ff=$${FFMPEG:-}; [ -n "$$ff" ] || ff=$$("$(ENGINE)/bin/fge" ffmpeg --require) || exit 2; \
+	"$$ff" -y -loglevel error $$frames -f f64be -ar 44100 -ac 2 -i $(1)/audio.f64 \
 	  -vf "crop=trunc(iw/2)*2:trunc(ih/2)*2" $(3) -r $$fps $(4) -shortest -movflags +faststart $(2)
 # テープ（make tape）の符号化: 字の頁が続くノベル向けに小さく（雨の降る 540×1170 の画面で 10 分 40 MB ほど・字は crf 20 と見分けがつかない）。
 # 置き場（GitHub）は 1 ファイル 100 MB まで。bin/fge tape publish は 95 MB を超えた動画を同じ設定で縮めてから置く（go/internal/tape の ShrinkVideoArgs とそろえる）。
@@ -109,6 +111,9 @@ tape-page = if [ -n "$(FLOWS)" ]; then \
 tape-export-watch = if [ -n "$$ew" ] && [ -z "$$ewtold" ] && [ -s "$(TAPE_WEB)/export.code" ] && [ "$$(cat "$(TAPE_WEB)/export.code")" != 0 ]; then \
 	   ewtold=1; tail -8 "$(TAPE_WEB)/export.log"; \
 	   echo "tape: ブラウザ版の書き出しが止まった（ログ $(TAPE_WEB)/export.log）。録画は撮り終えるまで続け、最後に止まる。直したら make tape-publish（録画は撮り直さない）"; fi
+# ffmpeg の道を決めて FFMPEG に入れるシェルの 1 文（bin/headless-run と bin/fge tape が FFMPEG を読む。無ければ java を起こす前に 2 で止める）。
+# WhyNot: 撮り終えてから mp4 で落とさない — 数分撮った後に ffmpeg が無いと分かる順は無駄が大きい。PATH に無い機械では録画も黙って SoftRaster の PNG 連番へ落ちて 4 倍遅い。
+tape-ffmpeg = FFMPEG=$$("$(ENGINE)/bin/fge" ffmpeg --require) || exit 2; export FFMPEG
 .PHONY: tape tape-publish tape-args
 # WhyNot: commit の有無を録画の前（ここ）で見る — 頁づくりで commit が取れずに落ちると、録画と書き出しを終えた数分を捨てる。
 tape-args:
@@ -120,7 +125,7 @@ tape-args:
 	@for v in $(TAPE_VIEWS); do case "$$v" in pc|phone) ;; *) echo "tape: TAPE_VIEWS に並べるのは phone と pc（$$v は知らない）"; exit 2;; esac; done
 
 tape: tape-args ## FLOW=e2e/<名前>.flow（か FLOWS="…"） [TAPE_FRESH=1] | flow を動画にしてテープの頁を作る（撮り終えた flow は入力が同じなら撮り直さない）
-	@jobs=$(tape-jobs); t0=$$(date +%s); pids=""; ew=""; ewtold=""; \
+	@$(tape-ffmpeg); jobs=$(tape-jobs); t0=$$(date +%s); pids=""; ew=""; ewtold=""; \
 	 trap '$(call tape-kill,$$(pgrep -P $$$$)); exit 130' INT TERM; \
 	 $(tape-jar) || { echo "tape: 録画の jar を作れなかった"; exit 1; }; \
 	 print=$$($(tape-print)); \
@@ -164,7 +169,7 @@ tape: tape-args ## FLOW=e2e/<名前>.flow（か FLOWS="…"） [TAPE_FRESH=1] | 
 tape-publish: tape-args ## FLOW=…（か FLOWS="…"） | 録画に触らず、ブラウザ版の書き出しとテープの頁だけを作り直す（make tape が書き出しで止まった後）
 	@for f in $(or $(FLOWS),$(FLOW)); do n=$$(basename $$f .flow); \
 	   test -f debug/tape/$$n/tape.json || { echo "tape-publish: debug/tape/$$n/tape.json が無い（先に make tape で撮る）"; exit 2; }; done
-	@if [ "$(TAPE_PLAY)" = 1 ]; then \
+	@$(tape-ffmpeg); if [ "$(TAPE_PLAY)" = 1 ]; then \
 	   mkdir -p "$(TAPE_WEB)"; \
 	   $(tape-export) || { echo "tape-publish: ブラウザ版を書き出せなかった（書き出さずに作るなら TAPE_PLAY=0）"; exit 1; }; \
 	   $(tape-after-export) || exit 1; \

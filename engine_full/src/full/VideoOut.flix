@@ -395,7 +395,8 @@ pub mod VideoOut {
             case Err(why) =>
                 if (settings#gpu == GpuShot.Mode.On) bug!("[video] FGE_GPU=on だが GPU で塗れない: ${why}")
                 else {
-                    println("[video] GPU が使えない: ${why} — SoftRaster で塗る");
+                    let remedy = if (String.contains(substr = "ffmpeg を立てられない", why)) " 原因: ffmpeg が見つからない。直し方: bin/fge ffmpeg --require で探した所と入れ方を見る" else "";
+                    println("[video] GPU が使えない: ${why} — SoftRaster（約 10 倍遅い）で塗る。${remedy}");
                     (Painter.Soft, writeSoft(settings#paint, video, passesOf, baked, jobs))
                 }
         }

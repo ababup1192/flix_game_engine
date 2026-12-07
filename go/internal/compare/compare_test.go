@@ -148,7 +148,7 @@ func TestFrameRangesFoldsRuns(t *testing.T) {
 }
 
 func TestVideoDiffListsFramesAndWritesSideBySide(t *testing.T) {
-	ff := findFFmpeg()
+	ff := findFFmpeg(".")
 	if ff == "" {
 		t.Skip("ffmpeg が無い")
 	}
