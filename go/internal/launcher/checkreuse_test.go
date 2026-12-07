@@ -108,3 +108,10 @@ func TestCheckWaitsForHeldLockThenReusesTheRecord(t *testing.T) {
 		t.Errorf("鍵を待って記録を使い回すはずが bin/flix を呼んだ: %q", got)
 	}
 }
+
+func TestDeclTipGoesBeforeTheFixEverythingLine(t *testing.T) {
+	got := withTipBeforeLastLine("[check] NG 2 件\n→ 次の check の前に 2 件を全部直す（…）\n", "誤りの行（src/A.flix:3）を含む宣言を読む")
+	if !strings.HasSuffix(got, "誤りの行（src/A.flix:3）を含む宣言を読む\n→ 次の check の前に 2 件を全部直す（…）\n") {
+		t.Errorf("got %q", got)
+	}
+}
