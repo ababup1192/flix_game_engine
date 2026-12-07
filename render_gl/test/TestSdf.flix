@@ -20,12 +20,12 @@ mod TestSdf {
     @Test
     def testCornerOutsidePositive(): Unit \ Assert =
         Assert.assertTrue(approx(RenderSdf.roundedBox(50.0, 30.0, 50.0, 30.0, 10.0),
-                                  RenderUtil.sqrtF(200.0) - 10.0))
+                                  Num.sqrt(200.0) - 10.0))
 
     /// 角丸の弧上 (境界=0)。角中心 (40,20) から半径10の点 (40+10cos45, 20+10sin45)。
     @Test
     def testRoundedCornerArcIsZero(): Unit \ Assert =
-        let d = 10.0 / RenderUtil.sqrtF(2.0);
+        let d = 10.0 / Num.sqrt(2.0);
         Assert.assertTrue(approx(RenderSdf.roundedBox(40.0 + d, 20.0 + d, 50.0, 30.0, 10.0), 0.0))
 
     /// r=0 は通常の矩形 SDF と一致。中心 → -min(half)=-30、辺上 → 0。

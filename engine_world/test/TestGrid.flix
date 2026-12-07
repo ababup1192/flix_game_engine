@@ -24,13 +24,13 @@ mod TestGrid {
         let right = Grid.neighborOf({x = 5, y = 5}, Dir4.Right);
         Assert.assertEq(expected = ((5, 4), (6, 5)), ((up#x, up#y), (right#x, right#y)))
 
-    /// inRectOf は列 [0,cols)・行 [0,rows) の内側だけ true。境界と外側は false。
+    /// isInRect は列 [0,cols)・行 [0,rows) の内側だけ true。境界と外側は false。
     @Test
-    def testInRectOf(): Unit \ Assert =
+    def testIsInRect(): Unit \ Assert =
         Assert.assertEq(
             expected = (true, false, false, false),
-            (Grid.inRectOf({x = 0, y = 0}, 3, 3), Grid.inRectOf({x = 3, y = 0}, 3, 3),
-             Grid.inRectOf({x = -1, y = 0}, 3, 3), Grid.inRectOf({x = 0, y = 3}, 3, 3)))
+            (Grid.isInRect({x = 0, y = 0}, 3, 3), Grid.isInRect({x = 3, y = 0}, 3, 3),
+             Grid.isInRect({x = -1, y = 0}, 3, 3), Grid.isInRect({x = 0, y = 3}, 3, 3)))
 
     /// cellAtCentered はセル中心が整数の座標系：セル (2,3) の中心 (2.0, 3.0) はそのセルに入る。
     @Test

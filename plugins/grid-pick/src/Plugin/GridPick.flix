@@ -11,12 +11,12 @@ pub mod Plugin.GridPick {
     /// 盤（cols × rows）の外へは出ない。
     pub def move(dir: Dir4.Dir4, cols: Int32, rows: Int32, c: Cursor): Cursor =
         let next = Grid.neighborOf(c#cell, dir);
-        if (Grid.inRectOf(next, cols, rows)) { cell = next } else c
+        if (Grid.isInRect(next, cols, rows)) { cell = next } else c
 
     /// マウスの位置の下の升（origin は盤の左上の座標）。盤の外は None。
     pub def cellUnder(tileSize: Float64, origin: Vec2.Vec2, cols: Int32, rows: Int32, mouse: Vec2.Vec2): Option[Grid.Cell] =
         let c = Grid.cellAt(tileSize, { x = mouse#x - origin#x, y = mouse#y - origin#y });
-        if (Grid.inRectOf(c, cols, rows)) Some(c) else None
+        if (Grid.isInRect(c, cols, rows)) Some(c) else None
 
     def asTuple(c: Grid.Cell): (Int32, Int32) = (c#x, c#y)
 

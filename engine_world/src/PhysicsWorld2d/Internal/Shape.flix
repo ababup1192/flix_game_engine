@@ -82,7 +82,7 @@ pub mod PhysicsWorld2d.Internal.Shape {
     /// (面積, 原点まわりの面積の二次モーメント)。重さと慣性は density を掛けた物。
     pub def areaAndMoment(shape: Shape): (Float64, Float64) = match shape {
         case Shape.Circle(r) =>
-            let a = PortableMath.pi() * r * r;
+            let a = Num.pi() * r * r;
             (a, a * r * r / 2.0)
         case Shape.Polygon(xs, ys, _, _) =>
             let n = Vector.length(xs);

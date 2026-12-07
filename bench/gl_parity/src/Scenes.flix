@@ -892,7 +892,7 @@ mod Scenes {
         let skin = skinPlateSkin();
         let half = angle / 2.0;
         let bent = Skin3d.restPose(skin) |> Vector.mapWithIndex((i, rest) ->
-            if (i == 1) { rotation = { x = 0.0, y = 0.0, z = RenderUtil.sinF(half), w = RenderUtil.cosF(half) } | rest } else rest);
+            if (i == 1) { rotation = { x = 0.0, y = 0.0, z = Num.sin(half), w = Num.cos(half) } | rest } else rest);
         Pose3d.compute(skin, bent)
 
     def skinBendSpot(): Scene3d.SpotLight =

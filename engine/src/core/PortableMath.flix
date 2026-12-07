@@ -5,24 +5,21 @@
 // WhyNot: Num の中に置かない — Num.sin と同じ名前が並び、取り違えやすい。
 pub mod PortableMath {
 
-    /// π。
-    pub def pi(): Float64 = Num.pi()
-
     /// 平方根（IEEE で正しく丸めるので JVM と wasm で同じ）。
     pub def sqrt(x: Float64): Float64 = Num.sqrt(x)
 
     /// sin。[-π, π) へ畳んでから四分円で [-π/4, π/4] の多項式へ寄せる。-360〜360 度で Math.sin との差は 1e-12 未満。
     pub def sin(x: Float64): Float64 =
         let twoPi = 6.283185307179586;
-        let k = Float64.floor((x + pi()) / twoPi);
+        let k = Float64.floor((x + Num.pi()) / twoPi);
         let r = x - k * twoPi;
         let halfPi = 1.5707963267948966;
         let quarter = 0.7853981633974483;
-        if (r > 3.0 * quarter) sinPoly(pi() - r)
+        if (r > 3.0 * quarter) sinPoly(Num.pi() - r)
         else if (r > quarter) cosPoly(r - halfPi)
         else if (r >= -quarter) sinPoly(r)
         else if (r >= -3.0 * quarter) -cosPoly(r + halfPi)
-        else -sinPoly(r + pi())
+        else -sinPoly(r + Num.pi())
 
     /// cos（sin を π/2 ずらす）。
     pub def cos(x: Float64): Float64 = sin(x + 1.5707963267948966)
@@ -32,7 +29,7 @@ pub mod PortableMath {
         if (x == 0.0 and y == 0.0) 0.0
         else if (Float64.abs(y) <= Float64.abs(x)) {
             let a = atanUnit(y / x);
-            if (x > 0.0) a else if (y >= 0.0) a + pi() else a - pi()
+            if (x > 0.0) a else if (y >= 0.0) a + Num.pi() else a - Num.pi()
         } else {
             let a = atanUnit(x / y);
             if (y > 0.0) 1.5707963267948966 - a else -1.5707963267948966 - a

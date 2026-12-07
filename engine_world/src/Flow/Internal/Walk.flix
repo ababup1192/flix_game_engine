@@ -108,7 +108,7 @@ pub mod Flow.Internal.Walk {
         let dz = at#z - feet#z;
         let cross = facing#z * dx - facing#x * dz;
         let dot = facing#x * dx + facing#z * dz;
-        PortableMath.atan2(cross, dot) * 180.0 / PortableMath.pi()
+        PortableMath.atan2(cross, dot) * 180.0 / Num.pi()
 
     def isInside(feet: Vec3.Vec3, place: Flow.Place): Bool =
         horizontalGap(feet, place#at) <= place#radius and Float64.abs(place#at#y - feet#y) <= arriveHeight()

@@ -9,7 +9,7 @@ pub mod Quad {
     /// 四隅。`angle = 0` は軸並行の箱で、ローカル +x 軸（halfW 方向）が `angle` の向きへ
     /// 回る。隅は (-halfW, -halfH) の角から巻いて返す。
     pub def rotated(center: Vec2.Vec2, halfW: Float64, halfH: Float64, angle: Float64): List[Vec2.Vec2] =
-        let u = { x = RenderUtil.cosF(angle), y = RenderUtil.sinF(angle) };  // 回転後のローカル +x 軸
+        let u = { x = Num.cos(angle), y = Num.sin(angle) };  // 回転後のローカル +x 軸
         let v = { x = -u#y, y = u#x };                                       // 回転後のローカル +y 軸
         let corner = (sx, sy) -> Vec2.add(center, Vec2.add(Vec2.mul(u, sx * halfW), Vec2.mul(v, sy * halfH)));
         corner(-1.0, -1.0) :: corner(1.0, -1.0) :: corner(1.0, 1.0) :: corner(-1.0, 1.0) :: Nil

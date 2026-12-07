@@ -20,7 +20,7 @@ pub mod Curve {
     /// 中心 0 のまわりを振幅 `amp` で往復する波。`freq` は 1 秒あたりの角速度（ラジアン）、
     /// `phase` は t=0 での位相。ゆらぎ・点滅・上下動などの反復に使う。
     pub def sine(amp: Float64, freq: Float64, phase: Float64, t: Float64): Float64 =
-        amp * RenderUtil.sinF(freq * t + phase)
+        amp * Num.sin(freq * t + phase)
 
     /// 一定の角速度 `rate`（ラジアン毎秒）で回り続ける角度。回転する装飾や針に使う。
     pub def spin(rate: Float64, t: Float64): Float64 =
@@ -52,7 +52,7 @@ pub mod Curve {
     /// 式は amp · e^(−decay·t) · cos(freq·t)。t=0 で amp、時間とともに 0 へ落ち着く。
     /// 着地のあとの「ぷるん」、UI が跳ねて収まる動きに使う。
     pub def dampedSpring(amp: Float64, decay: Float64, freq: Float64, t: Float64): Float64 =
-        amp * Float64.exp(-decay * t) * RenderUtil.cosF(freq * t)
+        amp * Float64.exp(-decay * t) * Num.cos(freq * t)
 
     /// (時刻, 値) の折れ線を `t` で読んだ値。`keyframes` は時刻の昇順。区間内は線形に
     /// 補間し、先頭の時刻より前は先頭値・末尾の時刻より後は末尾値で平ら（外挿しない）。
@@ -121,9 +121,9 @@ pub mod Curve {
         match e {
             case Ease.Linear       => t
             case Ease.SmoothStep   => t * t * (3.0 - 2.0 * t)
-            case Ease.InSine       => 1.0 - RenderUtil.cosF(t * halfPi())
-            case Ease.OutSine      => RenderUtil.sinF(t * halfPi())
-            case Ease.InOutSine    => 0.5 - 0.5 * RenderUtil.cosF(t * 2.0 * halfPi())
+            case Ease.InSine       => 1.0 - Num.cos(t * halfPi())
+            case Ease.OutSine      => Num.sin(t * halfPi())
+            case Ease.InOutSine    => 0.5 - 0.5 * Num.cos(t * 2.0 * halfPi())
             case Ease.InQuad       => pow(t, 2.0)
             case Ease.OutQuad      => mirrorOut(t, 2.0)
             case Ease.InOutQuad    => inOutPower(t, 2.0)
@@ -175,14 +175,14 @@ pub mod Curve {
     def inElastic(t: Float64): Float64 =
         if (t <= 0.0) 0.0
         else if (t >= 1.0) 1.0
-        else -(pow(2.0, 10.0 * t - 10.0)) * RenderUtil.sinF((10.0 * t - 10.75) * (4.0 * halfPi() / 3.0))
+        else -(pow(2.0, 10.0 * t - 10.0)) * Num.sin((10.0 * t - 10.75) * (4.0 * halfPi() / 3.0))
 
     def inOutElastic(t: Float64): Float64 =
         let w = 4.0 * halfPi() / 4.5;
         if (t <= 0.0) 0.0
         else if (t >= 1.0) 1.0
-        else if (t < 0.5) -(pow(2.0, 20.0 * t - 10.0) * RenderUtil.sinF((20.0 * t - 11.125) * w)) / 2.0
-        else ((pow(2.0, 10.0 - 20.0 * t)) * RenderUtil.sinF((20.0 * t - 11.125) * w)) / 2.0 + 1.0
+        else if (t < 0.5) -(pow(2.0, 20.0 * t - 10.0) * Num.sin((20.0 * t - 11.125) * w)) / 2.0
+        else ((pow(2.0, 10.0 - 20.0 * t)) * Num.sin((20.0 * t - 11.125) * w)) / 2.0 + 1.0
 
     def outBounce(t: Float64): Float64 =
         let n = 7.5625;

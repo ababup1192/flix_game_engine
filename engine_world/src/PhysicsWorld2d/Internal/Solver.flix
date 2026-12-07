@@ -33,7 +33,7 @@ pub mod PhysicsWorld2d.Internal.Solver {
     type alias Soft = (Float64, Float64, Float64, Float64, Float64)
 
     def softOf(h: Float64): Soft =
-        let omega = 2.0 * PortableMath.pi() * Float64.min(contactHertz(), 0.25 / h);
+        let omega = 2.0 * Num.pi() * Float64.min(contactHertz(), 0.25 / h);
         let a1 = 2.0 * contactDamping() + h * omega;
         let a2 = h * omega * a1;
         let a3 = 1.0 / (1.0 + a2);

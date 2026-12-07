@@ -68,7 +68,7 @@ pub mod Grid {
 
     /// `cell` が `cols` x `rows` のグリッド内にあるか: 列が [0, cols)、行が [0, rows)。
     /// 列も行も持たないグリッドは何も含まない。
-    pub def inRectOf(cell: Cell, cols: Int32, rows: Int32): Bool =
+    pub def isInRect(cell: Cell, cols: Int32, rows: Int32): Bool =
         cell#x >= 0 and cell#x < cols and cell#y >= 0 and cell#y < rows
 
     /// 見えている矩形に重なるマスを並べる（盤の外は含めない）。

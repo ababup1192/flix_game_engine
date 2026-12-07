@@ -167,7 +167,7 @@ mod Bench {
         let fi = Int32.toFloat64(i);
         let radius = 14.0 + 128.0 * fract(fi * 0.61803);
         let angle = fi * 2.39996 + t * (0.4 + 1.6 * fract(fi * 0.2716));
-        { x = 160.0 + RenderUtil.cosF(angle) * radius, y = 120.0 + RenderUtil.sinF(angle) * radius * 0.72 }
+        { x = 160.0 + Num.cos(angle) * radius, y = 120.0 + Num.sin(angle) * radius * 0.72 }
 
     def placedOf(i: Int32, t: Float64): Render.PlacedItem =
         if (Int32.modulo(i, 2) == 0)

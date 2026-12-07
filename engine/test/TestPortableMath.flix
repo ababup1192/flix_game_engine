@@ -4,7 +4,7 @@
 @Test
 def testPortableSinMatchesMath(): Unit \ Assert =
     let worst = List.range(-360, 361) |> List.foldLeft((acc, d) -> {
-        let x = Int32.toFloat64(d) * PortableMath.pi() / 180.0;
+        let x = Int32.toFloat64(d) * Num.pi() / 180.0;
         Float64.max(acc, Float64.abs(PortableMath.sin(x) - Num.sin(x)))
     }, 0.0);
     Assert.assertTrue(worst < 1.0e-12)
@@ -13,7 +13,7 @@ def testPortableSinMatchesMath(): Unit \ Assert =
 @Test
 def testPortableCosMatchesMath(): Unit \ Assert =
     let worst = List.range(-360, 361) |> List.foldLeft((acc, d) -> {
-        let x = Int32.toFloat64(d) * PortableMath.pi() / 180.0;
+        let x = Int32.toFloat64(d) * Num.pi() / 180.0;
         Float64.max(acc, Float64.abs(PortableMath.cos(x) - Num.cos(x)))
     }, 0.0);
     Assert.assertTrue(worst < 1.0e-12)
@@ -22,7 +22,7 @@ def testPortableCosMatchesMath(): Unit \ Assert =
 @Test
 def testPortableAtan2MatchesMath(): Unit \ Assert =
     let worst = List.range(0, 72) |> List.foldLeft((acc, i) -> {
-        let a = Int32.toFloat64(i) * 5.0 * PortableMath.pi() / 180.0 + 0.01;
+        let a = Int32.toFloat64(i) * 5.0 * Num.pi() / 180.0 + 0.01;
         let y = 3.0 * Num.sin(a);
         let x = 3.0 * Num.cos(a);
         Float64.max(acc, Float64.abs(PortableMath.atan2(y, x) - Num.atan2(y, x)))
