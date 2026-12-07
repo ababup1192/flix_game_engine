@@ -96,13 +96,7 @@ pub mod RenderCache {
         writePng(session, DrawHash.PngEncoding.Filmstrip,
                  { req = req, surfaces = surfaces, extraFonts = extraFonts, fontAntialias = Map.empty() }, extraImages, warnLog, textures)
 
-    /// SoftRaster.render* の書き方（フルカラー）で req#outPath へ書く。SoftRaster.render* の中身。
-    pub def writePlainPng(req: SoftRaster.RasterReq, surfaces: List[SoftRaster.SurfaceCmd],
-                          extraFonts: Map[String, SoftRaster.FontEntry],
-                          extraImages: Map[String, SoftRaster.PassImage]): Unit \ IO =
-        writePlainPngAntialias(req, surfaces, extraFonts, Map.empty(), extraImages)
-
-    /// writePlainPng の、字の縁を本ごとに決める表（SoftRaster.FontAntialias）つき版。
+    /// SoftRaster.render* の書き方（フルカラー）で req#outPath へ書く。字の縁は本ごとの表（SoftRaster.FontAntialias）で決める。
     pub def writePlainPngAntialias(req: SoftRaster.RasterReq, surfaces: List[SoftRaster.SurfaceCmd],
                                    extraFonts: Map[String, SoftRaster.FontEntry], fontAntialias: SoftRaster.FontAntialias,
                                    extraImages: Map[String, SoftRaster.PassImage]): Unit \ IO =

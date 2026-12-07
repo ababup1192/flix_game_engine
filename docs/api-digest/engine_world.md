@@ -3736,7 +3736,7 @@
   `pub def vocabJson(vocab: Vocab): String`
 - 語彙を path に書く（書けたか）。書き込みは Fs.FileWrite の中。
   `pub def writeVocab(path: String, vocab: Vocab): Bool \ Fs.FileWrite`
-- JSON の字の中へ入れる前に、バックスラッシュ・二重引用符・改行を逃がす（Flow.vocabJson も使う）。
+- JSON の字の中へ入れる前に、バックスラッシュ・二重引用符・改行を逃がす。
   `pub def escape(text: String): String`
 
 ## YarnCommands — `engine_world/src/YarnCommands.flix`

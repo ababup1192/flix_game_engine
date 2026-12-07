@@ -57,7 +57,7 @@
   "plannedOrigin": {
     "talk": {
       "mods": ["Yarn", "YarnRunner", "YarnCommands", "YarnCommands.Param", "YarnStorage"],
-      "frozenRefs": 1
+      "frozenRefs": 0
     }
   },
   "plugins": []

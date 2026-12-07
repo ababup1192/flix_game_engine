@@ -436,7 +436,7 @@ pub mod VideoOut {
 - 常駐の中では `RenderCache.freshSession()` を要求ごとに作る（2.2 節の `PerRequest`）。ファイルの指紋のキャッシュ（`digests`）を要求をまたいで持ちたければ、
   `ContentCache` を通す。柱 2 の側には、`RenderCache.settings` と `engineDigest` が env と作業ディレクトリを直に読んでいる所を、引数で受ける形にしてもらう
   （2.5 節の env の行）。
-- 静止画の `SoftRaster.render*` は、もう `RenderCache.writePlainPng` を通る。柱 1 の常駐は、それに乗るだけでよい。
+- 静止画の `SoftRaster.render*` は、もう `RenderCache.writePlainPngAntialias` を通る。柱 1 の常駐は、それに乗るだけでよい。
 
 ## 5. ゲームが書き換える所（internet_dungeon）
 
@@ -448,7 +448,7 @@ iopure（`ababup1192/id-x-iopure`）の形の上に積む。
 | `FlowVideo.play()` → `playWith(settings)`（もう `Int32` を返し、`RenderEnv.video` を通らない） | `playJob(shared, req)` | 常駐の入口になる |
 | ほかの `*-video` の入口（`RenderEnv.video` の handler が `System.exit(1)` を呼ぶ） | handler が終了コードを返す形にする | 常駐ごと落ちない |
 | `VideoKit.kitScaled` と `SceneRender.kitOf` で、フォントとアトラスを二重に組んでいる | `RenderKit.buildShared(atlasSource, look, camera, scale)` を 1 つにして `ContentCache.loadOrBuild` で包む。`PerRequest` は要求ごと | 撮るたびの kit（約 1 s）と Doc（約 1 s）が消える |
-| `VideoKit.writeFramesWhere` / `writeFramesBaked` / `writeFrame`（drawWith → `renderToImageCached` → `Filmstrip.renderFrame`）と、`SceneRender.burnItems` の同じ並び | 動画はエンジンの `VideoOut`、静止画は `RenderCache.writePlainPng` | 塗る物の選択・鍵・連番がエンジンへ移る。ゲームに残るのは「World → 層 → items」と「コマの入力」と「見回りの中身」 |
+| `VideoKit.writeFramesWhere` / `writeFramesBaked` / `writeFrame`（drawWith → `renderToImageCached` → `Filmstrip.renderFrame`）と、`SceneRender.burnItems` の同じ並び | 動画はエンジンの `VideoOut`、静止画は `RenderCache.writePlainPngAntialias` | 塗る物の選択・鍵・連番がエンジンへ移る。ゲームに残るのは「World → 層 → items」と「コマの入力」と「見回りの中身」 |
 | `<ゲーム>/bin/mix-video-sfx.py` が `f%04d.png` を読む | frames.json を見て、`frames.mkv`（Gl）か連番（Soft）を読む | PNG を通さない |
 | `<ゲーム>/bin/video-status.py` が `f*.png` を数える | frames.json があれば、その `frames` と `last` を使う | |
 | `SceneRender.one` がメソッドの大きさの上限ぎりぎり | 場面の表を `shotNames` ごとの小さな関数へ分ける | jar が作れなくなる穴を先に除く |
