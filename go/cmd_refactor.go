@@ -58,6 +58,19 @@ func cmdRefactor(out, errOut *strings.Builder, rest []string, asJSON bool) int {
 		out.WriteString(numberShown(o.String()))
 		return code
 	}
+	if firstWord(rest) == "outline" && !isHelp(rest) {
+		var o strings.Builder
+		code := cmdRefactorRun(&o, errOut, root, rest)
+		switch {
+		case code != 0:
+			out.WriteString(o.String())
+		case hasFlag(rest, "--json"):
+			out.WriteString(addOutlineDocsJSON(root, o.String()))
+		default:
+			out.WriteString(addOutlineDocsText(root, o.String()))
+		}
+		return code
+	}
 	code := cmdRefactorRun(out, errOut, root, rest)
 	if isHelp(rest) {
 		out.WriteString(engineRefactorUsage)
@@ -74,7 +87,8 @@ const engineRefactorUsage = `
                                                        （typed の索引と同じ走行の汎用の AST から。欄の組が同じ別の型があれば、
                                                        型の名前が残っていない所は ? で並べて数えない）。--label x を付けると今まで通り
   search … --layer <役>[:区画]                         答えを役（bin/lint-rules/layers.json・docs/layers.md）で絞る。件数も絞った数。例: --layer shading・--layer renderer:gl
-  show … --numbered                                 本文の各行の頭に元のファイルの行番号（番号とタブ 1 つ）。--head・--lines と組める
+  outline …                                         宣言の行の後ろに /// の 1 行目（あれば。60 字で切る）を「  — 」で付ける。--json は欄 doc
+  show … --numbered                                本文の各行の頭に元のファイルの行番号（番号とタブ 1 つ）。--head・--lines と組める
   search・show・outline … --cached                     前に作った宣言の索引（build/refactor/spans-<stage>.decl.tsv）を java を起こさずに読む。
                                                        頭の 1 行に索引を作った時刻と、その後に直したファイルの数。直したファイルの
                                                        答えは今の字から同じ名前を探し直して「直した」と目印を付ける。索引が無ければ

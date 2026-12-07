@@ -459,12 +459,20 @@ func cachedOutline(w, errOut *strings.Builder, root string, d cachedDecls, q cac
 		sort.SliceStable(in, func(i, j int) bool { return in[i].Line < in[j].Line })
 		found = append(found, in...)
 	}
+	type outlined struct {
+		cachedFound
+		Doc string `json:"doc,omitempty"` // 浅い方が勝つので、埋め込みの Doc（search の目印）を隠す
+	}
+	docs := make([]outlined, len(found))
+	for i, f := range found {
+		docs[i] = outlined{f, firstDocLine(files.get(f.File), f.Line)}
+	}
 	if q.asJSON {
-		writeCachedJSON(w, q, d, map[string]any{"found": found}, 0)
+		writeCachedJSON(w, q, d, map[string]any{"found": docs}, 0)
 		return 0
 	}
 	file := ""
-	for _, f := range found {
+	for i, f := range found {
 		if f.File != file {
 			file = f.File
 			mark := ""
@@ -480,6 +488,9 @@ func cachedOutline(w, errOut *strings.Builder, root string, d cachedDecls, q cac
 		marks := ""
 		if f.Gone {
 			marks = "  直した（同じ名前の宣言が今のファイルに無い）"
+		}
+		if docs[i].Doc != "" {
+			marks = outlineDocSep + docs[i].Doc + marks
 		}
 		fmt.Fprintf(w, "%s%d  %s%s\n", indent, f.Line, f.Sig, marks)
 	}

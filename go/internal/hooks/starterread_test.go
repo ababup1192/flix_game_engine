@@ -126,7 +126,7 @@ func TestStarterReadSecondReasonIsShortWithoutTheList(t *testing.T) {
 	game, transcript := starterGame(t)
 	os.WriteFile(transcript, []byte(`{"content":"`+starterReadMark+`"}`+"\n"), 0o644)
 	_, reason := runStarter(t, starterRoot(t, true), game, transcript, e1SecondCat)
-	if !strings.Contains(reason, "丸ごと読みは止めています") || strings.Contains(reason, "World.step") {
+	if !strings.Contains(reason, "丸ごと読みは止めています") || strings.Contains(reason, "src/World.flix（") {
 		t.Errorf("2 回目は一覧なしの短い文言のはず: %s", reason)
 	}
 }
@@ -227,5 +227,13 @@ func TestStarterReadDoesNothingWithoutTheRule(t *testing.T) {
 	game, transcript := starterGame(t)
 	if deny, _ := runStarter(t, starterRoot(t, false), game, transcript, e1FirstCat); deny {
 		t.Error("hooks.json に starterRead が無いゲームでは何もしないはず")
+	}
+}
+
+func TestStarterReadStopsAForLoopWhoseVariableSitsInsideThePath(t *testing.T) {
+	game, transcript := starterGame(t)
+	cmd := `for f in Game Main World Controls Res; do echo "=== $f"; cat src/$f.flix; done 2>&1 | head -300`
+	if deny, r := runStarter(t, starterRoot(t, true), game, transcript, cmd); !deny || !strings.HasPrefix(r, starterReadMark) {
+		t.Errorf("変数がパスの途中にある for ループの丸読みも止めるはず: deny=%v %s", deny, r)
 	}
 }
