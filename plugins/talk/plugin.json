@@ -1,0 +1,11 @@
+{
+  "name": "talk",
+  "summary": "NPC の会話・台詞の窓・複数ページ・はい／いいえ・分岐を台本 *.yarn で → bin/fge guide talk",
+  "code": "engine",
+  "uses": [
+    "core"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "台本は assets/talk/*.yarn・bin/fge yarn build assets/talk --no-vocab → Yarn.loadOr + YarnRunner.start / step。窓は UiDialog・選択肢の番号はゲームが持つ。bin/fge guide talk"
+}

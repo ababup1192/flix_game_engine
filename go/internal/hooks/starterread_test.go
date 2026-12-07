@@ -17,16 +17,17 @@ const starterReadRule = `{"minFiles": 2, "minLines": 150, "maxNames": 14, "maxCh
 func starterRoot(t *testing.T, withRule bool) string {
 	t.Helper()
 	root := nudgeRoot(t)
-	if !withRule {
-		return root
-	}
 	path := filepath.Join(root, RulesPath)
 	data, _ := os.ReadFile(path)
 	var js map[string]json.RawMessage
 	if err := json.Unmarshal(data, &js); err != nil {
 		t.Fatal(err)
 	}
-	js["starterRead"] = json.RawMessage(starterReadRule)
+	if withRule {
+		js["starterRead"] = json.RawMessage(starterReadRule)
+	} else {
+		delete(js, "starterRead")
+	}
 	out, _ := json.Marshal(js)
 	os.WriteFile(path, out, 0o644)
 	return root

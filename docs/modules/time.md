@@ -20,7 +20,7 @@
 | 長押しで決める・飛ばす（会話のスキップ・消去の確認） | HoldPress |
 | 一続きの振り付け(歩く→拾う→戻る)の現在区間を時刻から引く | Timeline（build の append で並べ、stateOf / progressOf で引く） |
 | 経路(脚の列)の現在地・歩き量・到着を時刻から引く | Journey |
-| イベントシーン(カット列)を世界の状態を見ながら順に演じる | SceneSeq |
+| イベントシーン(カット列)・会話中のイベント（歩く・！）を 1 つ終わるまで待って順に演じる | SceneSeq |
 | 一定間隔で合図を出す・残り時間を数える | Clock（実例: `templates/sound-novel-starter/src/World.flix`） |
 | 一過性演出（発火→寿命）の経過・進行・生存を時刻から引く | Lifetime（時計の型つきは Span[c] と fireOn / progressOn / aliveOn / remainingOn） |
 | ゲームの中の時計と暦を回す（分・時・日・季節・年） | Calendar |
