@@ -107,7 +107,7 @@ mod TestRenderPasses {
               polygons = Nil, design = c#design, scale = c#scale, background = c#background,
               texturePath = c#texturePath, fontTtf = c#fontTtf, fontAtlas = c#fontAtlas,
               outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil, generated = Nil };
-        let img = SoftRaster.renderToImageFull(req, Nil, Map.empty(), Map#{"paper" => SoftRaster.PassImage.Rgba8Unorm(paper)});
+        let img = SoftRaster.renderToImage(req, { images = Map#{"paper" => SoftRaster.PassImage.Rgba8Unorm(paper)} | SoftRaster.noExtras() });
         Assert.assertEq(expected = (255, 0, 255, 0), channels(img.getRGB(2i32, 2i32)))
 
     // 作った絵（RasterReq#generated）は、ファイルも Pass も経由せず名前で引かれる（実機が GPU へ上げた絵を名前で引くのと同じ）。
@@ -122,7 +122,7 @@ mod TestRenderPasses {
               texturePath = c#texturePath, fontTtf = c#fontTtf, fontAtlas = c#fontAtlas,
               outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil,
               generated = { name = "paper", key = "k1", image = image } :: Nil };
-        let img = SoftRaster.renderToImageFull(req, Nil, Map.empty(), Map.empty());
+        let img = SoftRaster.renderToImage(req, SoftRaster.noExtras());
         Assert.assertEq(expected = (255, 0, 255, 0), channels(img.getRGB(2i32, 2i32)))
 
     // シェーダー面の tex 場が pass の描き出し（extraImages）を読める。
@@ -149,8 +149,7 @@ mod TestRenderPasses {
                                b = texOf(ShaderDoc.TexChan.B) }),
                            alpha = ShaderDoc.Field.Const(1.0) }) },
               time = 0.0, mask = Nil, zIndex = 0, blend = DrawCmd.BlendMode.Normal };
-        let img = SoftRaster.renderToImageFull(req, surface :: Nil, Map.empty(),
-                                               Map#{"paper" => SoftRaster.PassImage.Rgba8Unorm(paper)});
+        let img = SoftRaster.renderToImage(req, { surfaces = surface :: Nil, images = Map#{"paper" => SoftRaster.PassImage.Rgba8Unorm(paper)} | SoftRaster.noExtras() });
         Assert.assertEq(expected = (255, 0, 255, 0) :: (255, 255, 0, 0) :: Nil,
             channels(img.getRGB(1i32, 1i32)) :: channels(img.getRGB(3i32, 3i32)) :: Nil)
 
@@ -195,7 +194,7 @@ mod TestRenderPasses {
               polygons = Nil, design = { x = 256.0, y = 256.0 }, scale = c#scale,
               background = c#background, texturePath = c#texturePath, fontTtf = c#fontTtf,
               fontAtlas = c#fontAtlas, outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil, generated = Nil };
-        let img = SoftRaster.renderToImageFull(req, Nil, Map.empty(), Map.empty());
+        let img = SoftRaster.renderToImage(req, SoftRaster.noExtras());
         Assert.assertEq(expected = (255, 255, 255, 255) :: (255, 0, 0, 0) :: Nil,
             channels(img.getRGB(128i32, 128i32)) :: channels(img.getRGB(0i32, 0i32)) :: Nil)
 

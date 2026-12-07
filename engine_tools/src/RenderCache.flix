@@ -201,7 +201,8 @@ pub mod RenderCache {
             case Some(_) => PassChain.chainKey(passes, frame, (f, standIns) ->
                 keyWithImages(session, DrawHash.PngEncoding.Plain, f, s#textures, _ -> standIns))
         };
-        let paint = () -> SoftRaster.renderToImageCachedAntialias(req, surfaces, extraFonts, fontAntialias, paintPasses(), warnLog, s#textures);
+        let paint = () -> SoftRaster.renderToImage(req, { surfaces = surfaces, fonts = extraFonts, fontAntialias = fontAntialias,
+                                                      images = paintPasses(), warnLog = Some(warnLog), cache = Some(s#textures) });
         settle(session, DrawHash.PngEncoding.Plain, req#outPath, key, paint)
 
     // WhyNot: 鍵と塗りを別の関数に分けない — 鍵に入れる値（frame・extraImages・textures）と塗りに渡す値が
@@ -210,8 +211,8 @@ pub mod RenderCache {
                  extraImages: Map[String, SoftRaster.PassImage],
                  warnLog: SoftRaster.TexWarnLog, textures: SoftRaster.TextureCache): Unit \ IO =
         let SessionData.SessionData(s) = session;
-        let paint = () -> SoftRaster.renderToImageCachedAntialias(frame#req, frame#surfaces, frame#extraFonts, frame#fontAntialias,
-                                                                  extraImages, warnLog, textures);
+        let paint = () -> SoftRaster.renderToImage(frame#req, { surfaces = frame#surfaces, fonts = frame#extraFonts, fontAntialias = frame#fontAntialias,
+                                                    images = extraImages, warnLog = Some(warnLog), cache = Some(textures) });
         let key = match s#root {
             case None    => None
             case Some(_) => keyOf(session, encoding, frame, extraImages, textures)

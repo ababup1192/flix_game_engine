@@ -56,7 +56,7 @@ mod TestSoftRaster3d {
                             ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
               outPath = "", shapeAntialias = true, textAntialias = true,
               scenes = cmdOf(scene) :: Nil, generated = Nil };
-        SoftRaster.renderToImageFull(req, Nil, Map.empty(), Map.map(SoftRaster.PassImage.Rgba8Unorm, images))
+        SoftRaster.renderToImage(req, { images = Map.map(SoftRaster.PassImage.Rgba8Unorm, images) | SoftRaster.noExtras() })
 
     def render(scene: Scene3d.Scene3dCmd): BufferedImage \ IO = renderWith(black(), Map.empty(), scene)
 

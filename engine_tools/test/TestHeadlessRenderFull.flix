@@ -48,7 +48,7 @@ mod TestHeadlessRenderFull {
             { drawables = drawables, polygons = Nil, design = c#design, scale = c#scale, background = c#background,
               texturePath = c#texturePath, fontTtf = c#fontTtf, fontAtlas = c#fontAtlas, outPath = "${outDir()}/direct.png",
               shapeAntialias = c#shapeAntialias, textAntialias = c#textAntialias, scenes = Nil, generated = Nil };
-        SoftRaster.renderFull(req, surface() :: Nil, fonts, Map.empty());
+        SoftRaster.render(req, { surfaces = surface() :: Nil, fonts = fonts | SoftRaster.noExtras() });
         Assert.assertEq(expected = bytesOf("${outDir()}/direct.png"), bytesOf("${outDir()}/full.png"))
 
     /// 追加フォントを渡さないと、その字は描けず絵が変わる（渡した本が字に届いている）。

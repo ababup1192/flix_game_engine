@@ -96,7 +96,7 @@ mod V2Baked {
               fontTtf = "../common/assets/Xolonium-Regular.ttf",
               fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0, ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
               outPath = "", shapeAntialias = true, textAntialias = true, scenes = { at = Vec2.zero(), clip = None, scene = scene } :: Nil, generated = Nil };
-        let img: BufferedImage = SoftRaster.renderToImageFull(req, Nil, Map.empty(), Map.empty());
+        let img: BufferedImage = SoftRaster.renderToImage(req, SoftRaster.noExtras());
         let file = new File(path);
         discard file.getParentFile().mkdirs();
         discard ImageIO.write(img, "png", file)

@@ -157,7 +157,7 @@ mod TestSoftRaster {
             fontTtf = "test/assets/Xolonium-Regular.ttf",
             fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
                           ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
-            outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil, generated = Nil });
+            outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil, generated = Nil }, SoftRaster.noExtras());
         let grayAt = y -> { let (_, r, _, _) = channels(img.getRGB(1i32, y)); r };
         Assert.assertEq(expected = 32 :: 96 :: 159 :: 223 :: Nil,
             grayAt(0i32) :: grayAt(1i32) :: grayAt(2i32) :: grayAt(3i32) :: Nil)
@@ -182,7 +182,7 @@ mod TestSoftRaster {
             fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
                           ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
             outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil,
-            generated = { name = "corners", key = "corners", image = { width = 2, height = 2, argb = corners } } :: Nil });
+            generated = { name = "corners", key = "corners", image = { width = 2, height = 2, argb = corners } } :: Nil }, SoftRaster.noExtras());
         let at = (x, y) -> channels(img.getRGB(x, y));
         Assert.assertEq(expected = (255, 255, 0, 0) :: (255, 0, 255, 0) :: (255, 0, 0, 255) :: (255, 255, 255, 255) :: Nil,
             at(0i32, 0i32) :: at(3i32, 0i32) :: at(0i32, 3i32) :: at(3i32, 3i32) :: Nil)
@@ -225,11 +225,11 @@ mod TestSoftRaster {
         let req = texturedReq(path);
         let cache = SoftRaster.freshTextureCache();
         let warnLog = SoftRaster.freshTexWarnLog();
-        let plain = SoftRaster.renderToImage(req);
-        let first = SoftRaster.renderToImageCached(req, Nil, Map.empty(), Map.empty(), warnLog, cache);
+        let plain = SoftRaster.renderToImage(req, SoftRaster.noExtras());
+        let first = SoftRaster.renderToImage(req, { warnLog = Some(warnLog), cache = Some(cache) | SoftRaster.noExtras() });
         writeSolidPng(path, blue);
-        let second = SoftRaster.renderToImageCached(req, Nil, Map.empty(), Map.empty(), warnLog, cache);
-        let fresh = SoftRaster.renderToImage(req);
+        let second = SoftRaster.renderToImage(req, { warnLog = Some(warnLog), cache = Some(cache) | SoftRaster.noExtras() });
+        let fresh = SoftRaster.renderToImage(req, SoftRaster.noExtras());
         Assert.assertEq(expected = red :: red :: red :: blue :: Nil,
             centerOf(plain) :: centerOf(first) :: centerOf(second) :: centerOf(fresh) :: Nil)
 
@@ -266,8 +266,8 @@ mod TestSoftRaster {
         let surfaces = halfTexSurface("t") :: Nil;
         let cache = SoftRaster.freshTextureCache();
         let warnLog = SoftRaster.freshTexWarnLog();
-        let fresh = pixelsOf(SoftRaster.renderToImageFull(req, surfaces, Map.empty(), Map.empty()));
-        let cached = List.range(0, 3) |> List.map(_ -> pixelsOf(SoftRaster.renderToImageCached(req, surfaces, Map.empty(), Map.empty(), warnLog, cache)));
+        let fresh = pixelsOf(SoftRaster.renderToImage(req, { surfaces = surfaces | SoftRaster.noExtras() }));
+        let cached = List.range(0, 3) |> List.map(_ -> pixelsOf(SoftRaster.renderToImage(req, { surfaces = surfaces, warnLog = Some(warnLog), cache = Some(cache) | SoftRaster.noExtras() })));
         Assert.assertEq(expected = fresh :: fresh :: fresh :: Nil, cached)
 
     /// Pass の絵を読む面は控えない: 同じ名前の Pass の中身が替われば、同じキャッシュでも新しい中身で描く。
@@ -284,7 +284,7 @@ mod TestSoftRaster {
         let red = solid(argb(255, 255, 0, 0));
         let cache = SoftRaster.freshTextureCache();
         let warnLog = SoftRaster.freshTexWarnLog();
-        List.range(0, 3) |> List.forEach(_ -> discard SoftRaster.renderToImageCached(req, surfaces, Map.empty(), green, warnLog, cache));
-        let after = centerOf(SoftRaster.renderToImageCached(req, surfaces, Map.empty(), red, warnLog, cache));
-        Assert.assertEq(expected = centerOf(SoftRaster.renderToImageFull(req, surfaces, Map.empty(), red)), after)
+        List.range(0, 3) |> List.forEach(_ -> discard SoftRaster.renderToImage(req, { surfaces = surfaces, images = green, warnLog = Some(warnLog), cache = Some(cache) | SoftRaster.noExtras() }));
+        let after = centerOf(SoftRaster.renderToImage(req, { surfaces = surfaces, images = red, warnLog = Some(warnLog), cache = Some(cache) | SoftRaster.noExtras() }));
+        Assert.assertEq(expected = centerOf(SoftRaster.renderToImage(req, { surfaces = surfaces, images = red | SoftRaster.noExtras() })), after)
 }

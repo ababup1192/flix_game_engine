@@ -155,47 +155,45 @@ pub mod SoftRaster {
     pub def droppedLine(x: Dropped): String =
         "[render] 描き出せない指定: ${x#attr} ×${x#count} — ${x#hint}"
 
-    /// 要求を 1 枚の PNG に描き出して書き出す。PNG を書く render* は RenderCache を通る
+    /// render・renderToImage に足せる入力。足りない欄は `noExtras()` の既定で、
+    /// `{ surfaces = s, fonts = f | noExtras() }` のように要る欄だけ上書きして渡す。
+    /// surfaces は Drawable / Polygon と同じ (zIndex, 追加順) の安定ソートに合流する
+    /// （面より手前の物は面の上に描かれる — GL 経路の renderFrameMixed と同じ z 合流の意図）。
+    /// fonts はテクスチャ名 → 追加の本（知らない名前の字は既定フォントへ落とす）。
+    /// fontAntialias は本ごとの字の縁（表に無い本は絵全体の設定）。
+    /// images はテクスチャ名 → 描き出した絵（pass のレンダーターゲットなど）で、texturePath の読み込み結果へ
+    /// 上書き合流する（同名は images が勝つ — ファイルの古い絵より、いま描き出したばかりの絵のほうが実機に近い）。
+    /// warnLog は欠け名の知らせの控え（None なら 1 枚ごとに作る・コマ列では持ち回ると同じ知らせが並ばない）。
+    /// cache は画像・フォントの読み込みの控え（None なら毎回読む・コマ列では持ち回ると 2 コマ目から読まない）。
+    /// render（PNG を書く）は warnLog と cache を使わない（RenderCache が自分で持つ）。
+    pub type alias RasterExtras = {
+        surfaces = List[SurfaceCmd],
+        fonts = Map[String, FontEntry],
+        fontAntialias = FontAntialias,
+        images = Map[String, PassImage],
+        warnLog = Option[TexWarnLog],
+        cache = Option[TextureCache]
+    }
+
+    /// 何も足さない RasterExtras（面なし・追加の本なし・字の縁は絵全体の設定・追加の絵なし・控えなし）。
+    pub def noExtras(): RasterExtras =
+        { surfaces = Nil, fonts = Map.empty(), fontAntialias = Map.empty(), images = Map.empty(), warnLog = None, cache = None }
+
+    /// 要求を 1 枚の PNG に描き出して書き出す。PNG を書く render は RenderCache を通る
     /// （同じ鍵の絵がキャッシュにあれば塗らずに写す。バイト列は塗った時と同じ）。
-    pub def render(req: RasterReq): Unit \ IO =
-        RenderCache.writePlainPng(req, Nil, Map.empty(), Map.empty())
-
-    /// シェーダー面つきの render（面は ShaderEval で画素評価して z 順に合流する）。
-    pub def renderWithSurfaces(req: RasterReq, surfaces: List[SurfaceCmd]): Unit \ IO =
-        RenderCache.writePlainPng(req, surfaces, Map.empty(), Map.empty())
-
-    /// 追加の描き出し済み画像（pass のレンダーターゲットなど）も混ぜて描き、PNG に書き出す render。
-    pub def renderFull(req: RasterReq, surfaces: List[SurfaceCmd],
-                       extraFonts: Map[String, FontEntry],
-                       extraImages: Map[String, PassImage]): Unit \ IO =
-        RenderCache.writePlainPng(req, surfaces, extraFonts, extraImages)
+    pub def render(req: RasterReq, extras: RasterExtras): Unit \ IO =
+        RenderCache.writePlainPngAntialias(req, extras#surfaces, extras#fonts, extras#fontAntialias, extras#images)
 
     /// 要求を 1 枚の BufferedImage に描き出して返す（PNG 書き出しはしない）。
     /// PNG スナップショット（render）と GIF アニメ（GifEncoder が 1 フレームずつ集める）の
-    /// 共有ラスタライズ経路。`outPath` は使わない。
-    pub def renderToImage(req: RasterReq): BufferedImage \ IO =
-        renderToImageWith(req, Nil)
-
-    /// renderToImage のシェーダー面つき版。surfaces は Drawable / Polygon と同じ
-    /// (zIndex, 追加順) の安定ソートに合流する（面より手前の物は面の上に描かれる —
-    /// GL 経路の renderFrameMixed と同じ z 合流の意図）。
-    pub def renderToImageWith(req: RasterReq, surfaces: List[SurfaceCmd]): BufferedImage \ IO =
-        renderToImageFonts(req, surfaces, Map.empty())
-
-    /// renderToImageWith の複数フォント版。`extraFonts` はテクスチャ名 → 追加の本。
-    /// グリフはテクスチャ名で本を選んで描く（知らない名前は既定フォントへ落とす）。
-    pub def renderToImageFonts(req: RasterReq, surfaces: List[SurfaceCmd],
-                               extraFonts: Map[String, FontEntry]): BufferedImage \ IO =
-        renderToImageFull(req, surfaces, extraFonts, Map.empty())
-
-    /// renderToImageFonts の「追加の描き出し済み画像」つき版。`extraImages` はテクスチャ名 →
-    /// 描き出した BufferedImage（pass のレンダーターゲットなど、ファイルに落とさず直接混ぜたい絵）。
-    /// texturePath の読み込み結果へ上書き合流する（同名は extraImages が勝つ — ファイルの
-    /// 古い絵より、いま描き出したばかりの絵のほうが実機に近い）。
-    pub def renderToImageFull(req: RasterReq, surfaces: List[SurfaceCmd],
-                              extraFonts: Map[String, FontEntry],
-                              extraImages: Map[String, PassImage]): BufferedImage \ IO =
-        renderToImageLogged(req, surfaces, extraFonts, extraImages, freshTexWarnLog())
+    /// 共有ラスタライズ経路。`outPath` は使わない。控え（warnLog・cache）は知らせの回数と読む回数にだけ効き、
+    /// 描き出す画素には一切影響しない（バイト一致はそのまま）。
+    pub def renderToImage(req: RasterReq, extras: RasterExtras): BufferedImage \ IO =
+        let warnLog = match extras#warnLog {
+            case Some(log) => log
+            case None      => freshTexWarnLog()
+        };
+        renderToImageWithCache(req, extras#surfaces, extras#fonts, extras#fontAntialias, extras#images, warnLog, extras#cache)
 
     /// tex 場の欠け名を知らせた控え。GIF などコマ列の描き出しで同じ物を渡し続けると、
     /// 同じ名前の知らせがコマ数ぶん並ばない（GL 側の missingSurfaceTexRef と同じ「一度だけ」）。
@@ -215,14 +213,6 @@ pub mod SoftRaster {
             Log.warn("texture '${name}' が見つからない — 描かない"
                 + "（project.json の textures に同名の宣言があるか・コードで作った絵（PxSpriteAtlas など）なら、描く App に App.withSpriteAtlases か App.withGeneratedTextures を繋いだか確認）")
         }
-
-    /// renderToImageFull の欠け名控えつき版。控えは知らせの回数にだけ効き、
-    /// 描き出す画素には一切影響しない（バイト一致はそのまま）。
-    pub def renderToImageLogged(req: RasterReq, surfaces: List[SurfaceCmd],
-                                extraFonts: Map[String, FontEntry],
-                                extraImages: Map[String, PassImage],
-                                warnLog: TexWarnLog): BufferedImage \ IO =
-        renderToImageWithCache(req, surfaces, extraFonts, Map.empty(), extraImages, warnLog, None)
 
     /// texturePath の画像を 1 回だけ読むためのキャッシュ（ファイルのパス → ARGB にそろえた画像）。
     /// コマ列（動画 1 本・全場面の描き出し 1 周）の前に 1 本作って持ち回ると、2 コマ目からは
@@ -252,21 +242,6 @@ pub mod SoftRaster {
             case Some(img) => { discard table.putIfAbsent(path, img); Some(table.get(path)) }
             case None      => None
         }
-
-    /// renderToImageLogged のテクスチャキャッシュつき版。画素は renderToImageLogged と 1 バイトも
-    /// 変わらない（読む画像が同じで、読む回数だけが減る）。
-    pub def renderToImageCached(req: RasterReq, surfaces: List[SurfaceCmd],
-                                extraFonts: Map[String, FontEntry],
-                                extraImages: Map[String, PassImage],
-                                warnLog: TexWarnLog, cache: TextureCache): BufferedImage \ IO =
-        renderToImageWithCache(req, surfaces, extraFonts, Map.empty(), extraImages, warnLog, Some(cache))
-
-    /// renderToImageCached の、字の縁を本ごとに決める表つき版（表に無い本は絵全体の設定）。
-    pub def renderToImageCachedAntialias(req: RasterReq, surfaces: List[SurfaceCmd],
-                                         extraFonts: Map[String, FontEntry], fontAntialias: FontAntialias,
-                                         extraImages: Map[String, PassImage],
-                                         warnLog: TexWarnLog, cache: TextureCache): BufferedImage \ IO =
-        renderToImageWithCache(req, surfaces, extraFonts, fontAntialias, extraImages, warnLog, Some(cache))
 
     def renderToImageWithCache(req: RasterReq, surfaces: List[SurfaceCmd],
                                extraFonts: Map[String, FontEntry], fontAntialias: FontAntialias,

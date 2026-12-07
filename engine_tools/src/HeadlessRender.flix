@@ -160,7 +160,7 @@ pub mod HeadlessRender {
                       polygons: List[GameEngine.PolygonRenderCmd], name: String): Unit \ IO =
         warnDropped(drawables, name);
         writeItemStats(cfg, name, List.length(drawables) + List.length(polygons), 0, 0, (0, 0));
-        SoftRaster.render(reqOf(cfg, drawables, polygons, pngPath(cfg, name)))
+        SoftRaster.render(reqOf(cfg, drawables, polygons, pngPath(cfg, name)), SoftRaster.noExtras())
 
     /// 宣言シェーダー面つきの renderPng。surfaces（Render.shaderSurfaces の出力と同形の
     /// 構造レコード）は ShaderEval の画素評価で生成され、z 順で他の描き物と合流する。
@@ -174,7 +174,7 @@ pub mod HeadlessRender {
         warnDropped(drawables, name);
         writeItemStats(cfg, name, List.length(drawables) + List.length(polygons), 0,
                        List.length(surfaces), (0, 0));
-        SoftRaster.renderWithSurfaces(reqOf(cfg, drawables, polygons, pngPath(cfg, name)), surfaces)
+        SoftRaster.render(reqOf(cfg, drawables, polygons, pngPath(cfg, name)), { surfaces = surfaces | SoftRaster.noExtras() })
 
     // ════════════════════════════════════════════════════════
     // シルエット生成 — 造形（形が物として読めるか）を目視するための材料づくり
@@ -447,8 +447,9 @@ pub mod HeadlessRender {
     /// 絵の読み込みも 1 回ごとにやり直す（renderPngFull の 1 枚と同じ仕事を測る）。
     pub def renderImageFull(cfg: RenderConfig, scene: Scene): BufferedImage \ IO =
         let images = passImagesOf(cfg, scene#fonts, scene#fontAntialias, scene#passes);
-        SoftRaster.renderToImageCachedAntialias({ scenes = scene#scenes | reqOf(cfg, scene#drawables, scene#polygons, "") },
-            scene#surfaces, scene#fonts, scene#fontAntialias, images, SoftRaster.freshTexWarnLog(), SoftRaster.freshTextureCache())
+        SoftRaster.renderToImage({ scenes = scene#scenes | reqOf(cfg, scene#drawables, scene#polygons, "") },
+            { surfaces = scene#surfaces, fonts = scene#fonts, fontAntialias = scene#fontAntialias, images = images,
+              warnLog = Some(SoftRaster.freshTexWarnLog()), cache = Some(SoftRaster.freshTextureCache()) })
 
     /// renderImageFull の SoftScene 版（pass も追加の字も無い 1 枚。3D のゲームの場面）。
     pub def renderImageSoft(cfg: RenderConfig, soft: SoftScene): BufferedImage \ IO =
@@ -540,8 +541,8 @@ pub mod HeadlessRender {
         let images = List.zipWithIndex(sampled) |> List.map(pair -> {
             let (i, w) = pair;
             let (drawables, polygons) = toCmds(w);
-            let img = SoftRaster.renderToImageCached(reqOf(cfg, drawables, polygons, gifPath(cfg, name)),
-                                                     Nil, extraFonts, Map.empty(), warnLog, cache);
+            let img = SoftRaster.renderToImage(reqOf(cfg, drawables, polygons, gifPath(cfg, name)),
+                                               { fonts = extraFonts, warnLog = Some(warnLog), cache = Some(cache) | SoftRaster.noExtras() });
             Filmstrip.renderFrame(img, "${cfg#outDir}/frames/${name}/${i}.png");
             img
         });
@@ -572,8 +573,8 @@ pub mod HeadlessRender {
         let images = List.zipWithIndex(sampled) |> List.map(pair -> {
             let (i, w) = pair;
             let (drawables, polygons, surfaces) = toCmds(w);
-            let img = SoftRaster.renderToImageCached(reqOf(cfg, drawables, polygons, gifPath(cfg, name)),
-                                                     surfaces, Map.empty(), Map.empty(), warnLog, cache);
+            let img = SoftRaster.renderToImage(reqOf(cfg, drawables, polygons, gifPath(cfg, name)),
+                                               { surfaces = surfaces, warnLog = Some(warnLog), cache = Some(cache) | SoftRaster.noExtras() });
             Filmstrip.renderFrame(img, "${cfg#outDir}/frames/${name}/${i}.png");
             img
         });
@@ -617,8 +618,9 @@ pub mod HeadlessRender {
             let (i, w) = pair;
             let scene = toScene(w);
             let passImages = passImagesOf(cfg, scene#fonts, scene#fontAntialias, scene#passes);
-            let img = SoftRaster.renderToImageCachedAntialias({ scenes = scene#scenes | reqOf(cfg, scene#drawables, scene#polygons, gifPath(cfg, name)) },
-                                                              scene#surfaces, scene#fonts, scene#fontAntialias, passImages, warnLog, cache);
+            let img = SoftRaster.renderToImage({ scenes = scene#scenes | reqOf(cfg, scene#drawables, scene#polygons, gifPath(cfg, name)) },
+                                               { surfaces = scene#surfaces, fonts = scene#fonts, fontAntialias = scene#fontAntialias,
+                                                 images = passImages, warnLog = Some(warnLog), cache = Some(cache) });
             Filmstrip.renderFrame(img, "${cfg#outDir}/frames/${name}/${i}.png");
             img
         });
