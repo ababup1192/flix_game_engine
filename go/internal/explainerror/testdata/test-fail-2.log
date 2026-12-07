@@ -1,0 +1,107 @@
+Picked up JAVA_TOOL_OPTIONS: -Djava.awt.headless=true
+Found '[38;2;68;147;200mflix.toml[0m'. Checking dependencies...
+Resolving Flix dependencies...
+  Cached `flix.toml` from `[38;2;68;147;200mababup1192/flix_game_engine[0m` ([38;2;44;181;233mv0.127.0[0m).
+Downloading Flix dependencies...
+  Cached `package.fpkg` from `[38;2;68;147;200mababup1192/flix_game_engine[0m` ([38;2;44;181;233mv0.127.0[0m).
+Resolving Maven dependencies...
+  Adding `[38;2;68;147;200mcom.github.xpenatan.jParser:api-core[0m' ([38;2;44;181;233mv1.2.8[0m).
+  Adding `[38;2;68;147;200morg.lwjgl:lwjgl-stb[0m' ([38;2;44;181;233mv3.4.1[0m).
+  Adding `[38;2;68;147;200mcom.github.xpenatan.jParser:loader-core[0m' ([38;2;44;181;233mv1.2.8[0m).
+  Adding `[38;2;68;147;200mcom.github.xpenatan.jWebGPU:webgpu-desktop-jni-dawn_mac_arm64[0m' ([38;2;44;181;233mv0.3.4[0m).
+  Adding `[38;2;68;147;200mcom.github.xpenatan.jParser:runtime-jni[0m' ([38;2;44;181;233mv1.2.8[0m).
+  Adding `[38;2;68;147;200morg.lwjgl:lwjgl-openal[0m' ([38;2;44;181;233mv3.4.1[0m).
+  Adding `[38;2;68;147;200mcom.github.xpenatan.jWebGPU:webgpu-desktop-jni[0m' ([38;2;44;181;233mv0.3.4[0m).
+  Adding `[38;2;68;147;200mcom.github.xpenatan.jParser:runtime-desktop-jni_mac_arm64[0m' ([38;2;44;181;233mv1.2.8[0m).
+  Adding `[38;2;68;147;200morg.lwjgl:lwjgl-opengl[0m' ([38;2;44;181;233mv3.4.1[0m).
+  Adding `[38;2;68;147;200morg.lwjgl:lwjgl-glfw[0m' ([38;2;44;181;233mv3.4.1[0m).
+  Adding `[38;2;68;147;200morg.lwjgl:lwjgl[0m' ([38;2;44;181;233mv3.4.1[0m).
+  Adding `[38;2;68;147;200mcom.github.xpenatan.jWebGPU:webgpu-jni[0m' ([38;2;44;181;233mv0.3.4[0m).
+  Adding `[38;2;68;147;200morg.lwjgl:lwjgl-sdl[0m' ([38;2;44;181;233mv3.4.1[0m).
+  Running Maven dependency resolver.
+Downloading external jar dependencies...
+  Cached `fge-gl-74a38999ac15.jar` from `https://github.com/ababup1192/flix_game_engine/releases/download/fge-gl-74a38999ac15/fge-gl-74a38999ac15.jar`.
+Dependency resolution completed.
+[38;2;220;105;105mAssertion failed: [0mexpected [38;2;100;130;160m`9`[0m, but got [38;2;229;192;123m`6`[0m
+[38;2;220;105;105mAssertion failed: [0mexpected [38;2;100;130;160m`left`[0m, but got [38;2;229;192;123m`right`[0m
+Running 30 tests...
+
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestDocRow.testFileChecksHoldOnlyTheDocSpecRows  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestDocRow.testFileChecksHoldOnlyTheDocSpecRows 6.3ms
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestDocRow.testToDocTableKeepsDocIdAndPathOfEveryRow  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestDocRow.testToDocTableKeepsDocIdAndPathOfEveryRow 2.5ms
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestDocs.testShippedDocsMatchTheirSpec  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestDocs.testShippedDocsMatchTheirSpec 13.7ms
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestGame.testGameAppUploadsTheSpriteAtlas  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestGame.testGameAppUploadsTheSpriteAtlas 14.2ms
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestGame.testSpriteLegendColorsAllResolve  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestGame.testSpriteLegendColorsAllResolve 6.0ms
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestHero.testHeroBoxFollowsTheSprite  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestHero.testHeroBoxFollowsTheSprite 682.3us
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestHero.testHeroClampedInsideScreen  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestHero.testHeroClampedInsideScreen 487.4us
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestHero.testHeroStaysWhileAskingQuit  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestHero.testHeroStaysWhileAskingQuit 492.1us
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestHero.testHeroWalksTheDocSpeedInOneSecond  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestHero.testHeroWalksTheDocSpeedInOneSecond 205.5us
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestHero.testHeroWalksTheFixtureSpeed  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestHero.testHeroWalksTheFixtureSpeed 147.8us
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestHero.testScratchOneFails  [48;2;222;56;43m[38;2;204;204;204m FAIL [0m[0m TestHero.testScratchOneFails ([38;2;232;111;102m[38;2;220;105;105mAssertion failed: [0mexpected [38;2;100;130;160m`9`[0m, but got [38;2;229;192;123m`6`[0m[0m)
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestHero.testScratchTwoFails  [48;2;222;56;43m[38;2;204;204;204m FAIL [0m[0m TestHero.testScratchTwoFails ([38;2;232;111;102m[38;2;220;105;105mAssertion failed: [0mexpected [38;2;100;130;160m`left`[0m, but got [38;2;229;192;123m`right`[0m[0m)
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestHero.testStepMovesRightWhenPushedRight  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestHero.testStepMovesRightWhenPushedRight 264.0us
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestRules.testBeginLeavesTheTitleForPlay  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestRules.testBeginLeavesTheTitleForPlay 224.9us
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestRules.testClickInsideQuitWindowQuits  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestRules.testClickInsideQuitWindowQuits 2.6ms
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestRules.testClickOutsideQuitWindowReturnsToPlay  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestRules.testClickOutsideQuitWindowReturnsToPlay 578.7us
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestRules.testGameStartsAtTheTitle  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestRules.testGameStartsAtTheTitle 93.4us
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestRules.testLayersAreStackedBackToFront  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestRules.testLayersAreStackedBackToFront 206.0us
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestRules.testQuitAskedThenNoReturnsToPlay  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestRules.testQuitAskedThenNoReturnsToPlay 291.5us
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestRules.testQuitConfirmedOnlyAfterYes  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestRules.testQuitConfirmedOnlyAfterYes 75.4us
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestRules.testTitleDoesNotMoveAnything  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestRules.testTitleDoesNotMoveAnything 115.5us
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestShippedDocRow.testLoadAllReadsEveryRowOnTopOfTheSeed  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestShippedDocRow.testLoadAllReadsEveryRowOnTopOfTheSeed 960.5us
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestSound.testAskQuitRingsBlip  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestSound.testAskQuitRingsBlip 405.5us
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestSound.testBeginRingsOk  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestSound.testBeginRingsOk 162.7us
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestSound.testFieldPlaysFromTheStart  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestSound.testFieldPlaysFromTheStart 376.0us
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestSound.testGameAppWiresTheCues  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestSound.testGameAppWiresTheCues 2.1ms
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestSound.testNoChangeRingsNothing  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestSound.testNoChangeRingsNothing 96.1us
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestStarts.testAtPlacesTheHero  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestStarts.testAtPlacesTheHero 12.6ms
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestStarts.testAtRefusesANonNumber  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestStarts.testAtRefusesANonNumber 7.4ms
+  [48;2;255;199;6m[38;2;204;204;204m TEST [0m[0m TestStarts.testTitleKeepsTheHeroOut  [48;2;57;181;74m[38;2;204;204;204m PASS [0m[0m TestStarts.testTitleKeepsTheHeroOut 6.4ms
+
+--------------------------------------------------------------------------------
+
+  [48;2;222;56;43m[38;2;204;204;204m FAIL [0m[0m TestHero.testScratchTwoFails
+         /Users/me/game/test/TestHero.flix:30
+    [38;2;220;105;105mAssertion failed: [0mexpected [38;2;100;130;160m`left`[0m, but got [38;2;229;192;123m`right`[0m
+    java.lang.AssertionError: [38;2;220;105;105mAssertion failed: [0mexpected [38;2;100;130;160m`left`[0m, but got [38;2;229;192;123m`right`[0m
+    	at TestHero.Clo$testScratchTwoFails$1626359.applyFrame(Assert.flix:171)
+    	at TestHero.Clo$testScratchTwoFails$1626359.invoke(Assert.flix)
+    	at Eff$Assert.assert(Eff$Assert)
+    	at dev.flix.runtime.Handler$.installHandler(dev/flix/runtime/Handler$)
+    	at TestHero.Def$testScratchTwoFails.staticApply(/Users/me/game/test/TestHero.flix:30)
+    	at TestHero.Def$testScratchTwoFails.invoke(/Users/me/game/test/TestHero.flix)
+    	at TestHero.m_testScratchTwoFails(TestHero)
+    	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+    	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+    	at ca.uwaterloo.flix.runtime.JvmLoader$.invoke(JvmLoader.scala:77)
+    	at ca.uwaterloo.flix.runtime.JvmLoader$.$anonfun$load$2(JvmLoader.scala:58)
+    	at ca.uwaterloo.flix.tools.Tester$TestRunner.runTest(Tester.scala:188)
+    	at ca.uwaterloo.flix.tools.Tester$TestRunner.$anonfun$run$7(Tester.scala:159)
+    	at ca.uwaterloo.flix.tools.Tester$TestRunner.$anonfun$run$7$adapted(Tester.scala:158)
+    	at scala.collection.immutable.Vector.foreach(Vector.scala:2125)
+    	at ca.uwaterloo.flix.tools.Tester$TestRunner.run(Tester.scala:158)
+
+  [48;2;222;56;43m[38;2;204;204;204m FAIL [0m[0m TestHero.testScratchOneFails
+         /Users/me/game/test/TestHero.flix:26
+    [38;2;220;105;105mAssertion failed: [0mexpected [38;2;100;130;160m`9`[0m, but got [38;2;229;192;123m`6`[0m
+    java.lang.AssertionError: [38;2;220;105;105mAssertion failed: [0mexpected [38;2;100;130;160m`9`[0m, but got [38;2;229;192;123m`6`[0m
+    	at TestHero.Clo$testScratchOneFails$1617734.applyFrame(Assert.flix:171)
+    	at TestHero.Clo$testScratchOneFails$1617734.invoke(Assert.flix)
+    	at Eff$Assert.assert(Eff$Assert)
+    	at dev.flix.runtime.Handler$.installHandler(dev/flix/runtime/Handler$)
+    	at TestHero.Def$testScratchOneFails.staticApply(/Users/me/game/test/TestHero.flix:26)
+    	at TestHero.Def$testScratchOneFails.invoke(/Users/me/game/test/TestHero.flix)
+    	at TestHero.m_testScratchOneFails(TestHero)
+    	at java.base/jdk.internal.reflect.DirectMethodHandleAccessor.invoke(DirectMethodHandleAccessor.java:104)
+    	at java.base/java.lang.reflect.Method.invoke(Method.java:565)
+    	at ca.uwaterloo.flix.runtime.JvmLoader$.invoke(JvmLoader.scala:77)
+    	at ca.uwaterloo.flix.runtime.JvmLoader$.$anonfun$load$2(JvmLoader.scala:58)
+    	at ca.uwaterloo.flix.tools.Tester$TestRunner.runTest(Tester.scala:188)
+    	at ca.uwaterloo.flix.tools.Tester$TestRunner.$anonfun$run$7(Tester.scala:159)
+    	at ca.uwaterloo.flix.tools.Tester$TestRunner.$anonfun$run$7$adapted(Tester.scala:158)
+    	at scala.collection.immutable.Vector.foreach(Vector.scala:2125)
+    	at ca.uwaterloo.flix.tools.Tester$TestRunner.run(Tester.scala:158)
+
+--------------------------------------------------------------------------------
+
+Passed: [38;2;57;181;74m28[0m, Failed: [38;2;232;111;102m2[0m. Skipped: [38;2;255;199;6m0[0m. Elapsed: 84.5ms.
+Tester Error

@@ -60,6 +60,10 @@ type Options struct {
 	Names  Names
 	// EngineRepo は engine のリポの中か（そこでは use fge:: と言わない）。
 	EngineRepo bool
+	// Verb は何の出力か（VerbCheck・VerbTest。空は check）。頭の行・最後の行・--at の例の言い方を切り替える。
+	Verb string
+	// Cwd は test の絶対パスを相対にする根（symlink を解いた物）。SummarizeTest だけが読む。
+	Cwd string
 }
 
 // Root は構文エラーの根（ファイルごとに 1 つ）。
@@ -98,6 +102,7 @@ type Report struct {
 	FileKinds      map[string]string
 	Tips           []Tip
 	EngineRepo     bool
+	Verb           string
 	Entries        []Entry
 	passthrough    string
 }
@@ -117,7 +122,7 @@ func Analyze(r *Rules, text string, o Options) Report {
 	if o.HasStatus {
 		failed = o.Status != 0
 	}
-	rep := Report{Failed: failed, Count: len(entries), LogPath: o.LogPath, EngineRepo: o.EngineRepo, Entries: entries}
+	rep := Report{Failed: failed, Count: len(entries), LogPath: o.LogPath, EngineRepo: o.EngineRepo, Verb: o.Verb, Entries: entries}
 	if !failed {
 		return rep
 	}

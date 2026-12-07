@@ -18,6 +18,7 @@ const (
 	maxMsgRunes  = 160
 	maxDepsMods  = 3
 	defaultAtLog = ".test-logs/check.log"
+	testLogPath  = ".test-logs/test.log"
 )
 
 func clipRunes(s string, n int) string {
@@ -39,7 +40,7 @@ func (rep Report) Render() string {
 			}
 			note = fmt.Sprintf(" (警告 %d 件%s)", n, where)
 		}
-		return "[check] OK" + note
+		return "[" + rep.verb() + "] OK" + note
 	}
 	if rep.passthrough != "" || len(rep.Entries) == 0 {
 		return rep.passthrough
@@ -88,11 +89,11 @@ func atOf(e Entry) string {
 
 func (rep Report) render(bodyLimit, perFile int) string {
 	var out []string
-	head := fmt.Sprintf("[check] NG %d 件", rep.Count)
+	head := fmt.Sprintf("[%s] NG %d 件", rep.verb(), rep.Count)
 	if rep.LogPath != "" {
 		head += " — 全文 " + rep.LogPath
 	}
-	head += "・1 件だけ全文は bin/fge explain-error --at " + rep.atExample()
+	head += "・1 件だけ全文は bin/fge explain-error --at " + rep.atExample() + rep.atLogFlag()
 	out = append(out, head)
 
 	for i, rt := range rep.Roots {
@@ -137,11 +138,30 @@ func (rep Report) render(bodyLimit, perFile int) string {
 
 // fixAllLine は最後の行に置く。tail で末尾だけ見られても残るように頭ではなく末尾へ。
 func (rep Report) fixAllLine() string {
+	return fixAllLine(rep.verb(), rep.Count, rep.LogPath)
+}
+
+func fixAllLine(verb string, count int, logPath string) string {
 	where := ""
-	if rep.LogPath != "" {
-		where = "全文 " + rep.LogPath + " を読み、"
+	if logPath != "" {
+		where = "全文 " + logPath + " を読み、"
 	}
-	return fmt.Sprintf("→ 次の check の前に %d 件を全部直す（%s1 件直すたびに check を打ち直さない）", rep.Count, where)
+	return fmt.Sprintf("→ 次の %s の前に %d 件を全部直す（%s1 件直すたびに %s を打ち直さない）", verb, count, where, verb)
+}
+
+func (rep Report) verb() string {
+	if rep.Verb == "" {
+		return VerbCheck
+	}
+	return rep.Verb
+}
+
+// atLogFlag は --at が既定の check.log でなく test.log を読むための --log。
+func (rep Report) atLogFlag() string {
+	if rep.verb() != VerbTest {
+		return ""
+	}
+	return " --log " + testLogPath
 }
 
 func (rep Report) depsLine() string {

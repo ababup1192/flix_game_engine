@@ -2,6 +2,8 @@ package launcher
 
 import (
 	"bytes"
+	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -221,6 +223,92 @@ func TestTestWritesFailMarkAndReturnsOneOnRed(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(l.Root, ".test-logs", "test.fail")); err != nil {
 		t.Fatal("test.fail が無い")
+	}
+}
+
+// fakeExplainTest は赤の要約を作る子を、決まった文を出すこの test の binary 自身に差し替える（self の explain-error は呼ばない）。
+// WhyNot: sh で代えない。go/ の中から sh を起こさない決まり（Windows に sh が無い）。
+func fakeExplainTest(l *Launcher, summary string) {
+	l.explainTestCmd = func(int) *exec.Cmd {
+		c := exec.Command(os.Args[0], "-test.run=^TestHelperExplainTestChild$")
+		c.Env = append(os.Environ(), "FGE_FAKE_EXPLAIN_SUMMARY="+summary)
+		return c
+	}
+}
+
+// TestHelperExplainTestChild は fakeExplainTest の子として起きた時だけ、標準入力を捨てて決まった文を出す。
+func TestHelperExplainTestChild(t *testing.T) {
+	summary, ok := os.LookupEnv("FGE_FAKE_EXPLAIN_SUMMARY")
+	if !ok {
+		return
+	}
+	io.Copy(io.Discard, os.Stdin)
+	fmt.Fprint(os.Stdout, summary)
+	os.Exit(0)
+}
+
+func setFlixOutput(t *testing.T, l *Launcher, script string) {
+	t.Helper()
+	if err := os.WriteFile(filepath.Join(l.Engine, "bin", "flix"), []byte("#!/bin/sh\n"+script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// 赤: 標準出力は子の要約で、最後の行が「次の test の前に」。終了コード 1・test.fail ができる。
+func TestTestPrintsTheSummaryOnRed(t *testing.T) {
+	l, _, out := newTestLauncher(t, "")
+	setFlixOutput(t, l, "echo red\nexit 3\n")
+	fakeExplainTest(l, "[test] NG 2 件\n 1. A.a  test/A.flix:1\n→ 次の test の前に 2 件を全部直す\n")
+	if code := l.Test(nil); code != 1 {
+		t.Fatalf("code %d", code)
+	}
+	if _, err := os.Stat(filepath.Join(l.Root, ".test-logs", "test.fail")); err != nil {
+		t.Fatal("test.fail が無い")
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if lines[0] != "[test] NG 2 件" || !strings.HasPrefix(lines[len(lines)-1], "→ 次の test の前に") || len(lines) != 3 {
+		t.Fatalf("out %q", out.String())
+	}
+}
+
+// 子が空を返した時は末尾 40 行へ戻る。
+func TestTestFallsBackToTail40WhenTheSummaryIsEmpty(t *testing.T) {
+	l, _, out := newTestLauncher(t, "")
+	setFlixOutput(t, l, "i=1\nwhile [ $i -le 60 ]; do echo line$i; i=$((i+1)); done\nexit 3\n")
+	fakeExplainTest(l, "")
+	l.Test(nil)
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 40 || lines[0] != "line21" || lines[39] != "line60" {
+		t.Fatalf("lines %d %q..%q", len(lines), lines[0], lines[len(lines)-1])
+	}
+}
+
+// 緑は末尾 5 行のまま、色だけ消す（grep Passed: 47 が当たる）。
+func TestTestGreenKeepsFiveLinesWithoutColor(t *testing.T) {
+	l, _, out := newTestLauncher(t, "")
+	rules, err := os.ReadFile(filepath.Join("..", "..", "..", "bin", "lint-rules", "explain-error.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(l.Engine, "bin", "lint-rules")
+	os.MkdirAll(dir, 0o755)
+	os.WriteFile(filepath.Join(dir, "explain-error.json"), rules, 0o644)
+	setFlixOutput(t, l, "printf 'a\\nb\\nc\\nd\\ne\\nf\\n\\033[1mPassed: \\033[32m47\\033[0m, Failed: 0\\n'\n")
+	if code := l.Test(nil); code != 0 {
+		t.Fatalf("code %d", code)
+	}
+	got := out.String()
+	if strings.Contains(got, "\x1b") || strings.Count(got, "\n") != 5 || !strings.Contains(got, "Passed: 47, Failed: 0") {
+		t.Fatalf("out %q", got)
+	}
+}
+
+// 規約が読めない engine でも緑は止めず、今の末尾 5 行のまま出す。
+func TestTestGreenWithoutRulesPrintsRawTail(t *testing.T) {
+	l, _, out := newTestLauncher(t, "")
+	setFlixOutput(t, l, "printf '\\033[32mok\\033[0m\\n'\n")
+	if code := l.Test(nil); code != 0 || !strings.Contains(out.String(), "\x1b[32mok") {
+		t.Fatalf("code %d out %q", code, out.String())
 	}
 }
 
