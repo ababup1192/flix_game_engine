@@ -8,11 +8,12 @@ claude -p は打った場所を作業場にするので、ゲームの外のお�
 `testdata/agent-eval/workspace.json` を、`agents-pack/workspace/AGENTS.md` と 1 行の `CLAUDE.md`（`@AGENTS.md`）だけを置いたフォルダで
 `<engine>/bin/fge agent-eval --tasks <engine>/testdata/agent-eval/workspace.json` と打つ。
 
-| 口 | いつ | 時間と費用の目安（0.35.21・18 題） |
+| 口 | いつ | 時間と費用の目安（1 本 約 $0.33・30〜90 秒・3 本並べる） |
 |---|---|---|
-| `make agent-eval ONLY=<お題>` | 早見表の行とお題を足したとき | 1 本 30〜90 秒 |
-| `make agent-eval [REPEAT=3]` | 文書を整理した前後 | 1 回分 約 6 分・$6 |
-| `make agent-eval-release` | エンジンのリリースの後（ゲームを追随させてから） | 3 回分 約 20 分・$18・入力 1300 万 tok |
+| `make agent-eval ONLY=<お題>` | 早見表の行とお題を足したとき | 1 本 30〜90 秒・約 $0.33 |
+| `make agent-eval-core [REPEAT=3]` | 文書・口の名前を直した前後（**まずこれ**） | 30 題 1 回分 約 10 分・約 $10（3 回分 約 30 分・約 $30） |
+| `make agent-eval [REPEAT=3]` | 文書を大きく整理した前後 | engine の 283 題 + ゲームのお題 1 回分 約 $95・1 時間前後（分野の絞りで減る） |
+| `make agent-eval-release` | エンジンのリリースの後（ゲームを追随させてから） | 全部のお題 × 3 回 約 $280 前後（旧: 18 題で約 $18）。まず `agent-eval-core` で足りるか考える |
 | `make agent-eval-compare A= B=` | 2 回の記録を並べる（何回か流した記録は平均で比べる） | すぐ |
 
 heavy の鍵は取らない。claude -p は返事を待つ間ほとんど CPU を使わないので、鍵を取るとほかの作業場の
@@ -75,6 +76,63 @@ others や read にいくつ並べても点にならない（依頼主の決定�
 ほかのお題の語がいくつ当たったか（`crossLoose` 答え全体・`crossStrict` choice）も持つ。前の版が loose の記録なら、
 比べる表と「下がった」は loose の点どうしで出す（採点を替えただけで鳴らないように）。どのお題の点が採点でどう変わったかは、
 `make agent-eval-release` の出力の「答え全体 → 本命」の表。0.35.27 までの記録を付け直すときは `--rescore --loose`。
+
+## お題の分野（topics）
+
+お題に `"topics": ["3d"]` のように分野を書くと、そのゲームの分野（AGENTS.md の見出しの `topics=`・元は project.json の
+`agentDocs.topics`）に重なる時だけ流れる。値は `3d`・`3d-perf`・`2d-pixel`・`2d-smooth`・`novel`・`web`・`web-publish`・`tools`
+（`agentdocs.Names`）。複数書くと「どれかが重なれば流す」（`["3d","web"]` は 3D だけのゲームでも流れる）。
+書かない物は共通で、どのゲームでも流れる。`["all"]` のゲームには全部が流れる。
+
+- 付けるのは分野がはっきりした物だけ。3D の絵（glb・ポストスタック・点光源）は `3d`、ブラウザ版の書き出しと実機は `web`、
+  ノベル（yarn・`<<…>>`）は `novel`、ドット絵は `2d-pixel`。迷う物・どの分野のゲームにも要る物（refactor・heavy・Timeline・Doc）は付けない。
+- `--only`（と `make agent-eval ONLY=…`・`agent-eval-core`）で名指ししたお題は、分野が合わなくても流れる。
+  分野の絞りを頼りに全部を流す時と、名指しで流す時では対象が変わる。
+- 付けた数は `python3 -c` などで `"topics"` を数える（engine.json は 283 題のうち 152 題）。
+
+## 迷いのお題（似た口のどちらを選ぶか）
+
+早見表の 1 行を引けたかではなく、**名前が似た口・古い口が残る口のどちらを選ぶか**を測るお題。`expect` に正しい方、`avoid` に取り違えやすい方を書く。
+
+| お題 | 正しい方 | 取り違えやすい方 |
+|---|---|---|
+| place-center-box | `RawDraw.boxAt`・`Render.atCenter`（中心置き） | `Render.at`（左上置き） |
+| turn-item-fraction・rotate-vertices-turns | `Render.turned`・`Render.rotated`（1 周 = 1.0） | `Rot2.fromRadians`・`Vec2.rotated`（ラジアン） |
+| px-sprite-draw | `PxSprite.draw`・`drawQuad` | 旧い Drawable の `Sprite` |
+| clock-sounds-on-clock | `Timeline.soundsOnClock` | `soundsBetween`・`soundsSince`（lint の clock-old-sounds） |
+| poststack-2d-flicker | `App.withPostStackParams` | 毎コマ Stack を返す `withPostStack` |
+| headless-gif-full | `HeadlessRender.renderGifFull` | `SoftRaster` を直に呼ぶ |
+| num-trig-circle | `Num.sin`・`Num.cos`・`Num.tau` | `PortableMath.*` |
+| mixed-fish-coral-3d | 動く群れは `MultiMesh3d.build`・動かない物は `Scene3d.staticGroup` | 片方に寄せる |
+| light-pool-center | `Render.lightAt`（1 枚もの） | `Render.glowAt`（同心円の輪） |
+
+足す時の決まり:
+- prompt は依頼の言葉だけ（正解の名前を入れない）。決め手になる条件（「中心の座標」「1 周の何割か」「前のコマから今のコマまで」）は言葉で書く。
+- `avoid` の語は、答えの choice の 1 つ全体に当たる。「X は使わない」と書いた行は打ち消しとして数えないが、
+  `Render.at` のように別の名前（`Render.atCenter`）の頭に当たる語は `\b` で切る（Go の正規表現に先読み・後読みは無い）。
+- 名前は今の engine にある物だけ（`bin/fge refactor search <語> --cached`）。改名が決まった・進行中の名前は expect に使わない
+  （直す時にお題も直す手間が増え、旧名・新名どちらの答えも誤りに見える）。
+- 足したら、正しい答えの文に `expect` が全部当たり `avoid` が当たらないこと、間違いの文に `avoid` が当たることを python の `re` で確かめる
+  （claude は呼ばない）。`bin/fge agent-eval` にお題の検査だけの口は無い。
+
+## 小さな組（前後を比べる用）
+
+`agents-pack/agent-eval/core.ids`（ゲームでは `agent-eval/core.ids`）に、全部の中から 30 題の id を並べてある。
+迷いのお題 10・各分野の代表（3D・ブラウザ版・ノベル・ドット絵・音）・早見表に無い共通のお題・refactor の口の代表。
+お題の写しは作らず、本体は engine.json の 1 つだけ。
+
+```
+make agent-eval-core                      # 30 題を 1 回。約 10 分・約 $10
+make agent-eval-core LABEL=前 REPEAT=3    # 3 回流して平均で比べる（約 $30）
+# 直した後
+make agent-eval-core LABEL=後 REPEAT=3
+make agent-eval-compare A=前 B=後
+```
+
+- 中身は `make agent-eval ONLY=<core.ids の id をカンマでつないだ物>`。分野の絞りは外れるので、3D やブラウザ版でないゲームは
+  `core.ids` のその行を消して流す。
+- 組を入れ替えたら、前後を比べる記録は組が同じ物どうしにする。
+- 1 回の値でぶれる（入力トークンは同じお題で 2〜3 倍の幅）ので、`REPEAT=3` で平均を見る。点が下がったお題は直す前に答えを読む。
 
 ## 点が見ていない物（読むときの注意）
 

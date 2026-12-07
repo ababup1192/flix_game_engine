@@ -83,7 +83,7 @@ HELP_TAIL = echo ""; echo "make render の場面: $(SHOTS)"; $(if $(RENDER_NOTE)
 fge_space := $(subst ,, )
 include $(subst $(fge_space),\$(fge_space),$(ENGINE))/mk/common.mk
 
-.PHONY: status run debug replay font-bake test build dist-linux dist-macos dist-windows dist-all check flow flow-vocab render render-all gallery-sounds reference-check reference-update render-budget render-lint lint lint-doc-refs lint-record-wrap lint-flixlint lint-forbid lint-huge-methods lint-rules-link video-entries src check-docs-sync compare agent-eval agent-eval-compare agent-eval-release engine-upgrade web-pages-stage dashboard
+.PHONY: status run debug replay font-bake test build dist-linux dist-macos dist-windows dist-all check flow flow-vocab render render-all gallery-sounds reference-check reference-update render-budget render-lint lint lint-doc-refs lint-record-wrap lint-flixlint lint-forbid lint-huge-methods lint-rules-link video-entries src check-docs-sync compare agent-eval agent-eval-core agent-eval-compare agent-eval-release engine-upgrade web-pages-stage dashboard
 
 ##@ 遊ぶ・確かめる
 # RUN_SECONDS=N を付けると N 秒でゲームを止める（run・debug。起動して確かめるだけの時。止め忘れでウィンドウが残らない）。
@@ -410,6 +410,14 @@ agent-eval: ### [ONLY=id,…] [LABEL=名前] | 何も教えていない claude �
 	"$$fge" agent-eval $(foreach f,$(wildcard agent-eval/*.json),--tasks $(f)) --add-dir "$(AGENT_EVAL_ENGINE)" \
 		$(if $(ONLY),--only $(ONLY)) $(if $(LABEL),--label $(LABEL)) $(if $(JOBS),--jobs $(JOBS)) \
 		$(if $(REPEAT),--repeat $(REPEAT))
+
+# 前後を比べる用の小さな組。お題の id の一覧は agent-eval/core.ids（engine から配られる・約 30 題）。
+# WhyNot: お題を写した別の JSON にしない — 本体は engine.json の 1 つだけにして、直した時に 2 か所を揃える手間を無くす。
+#   ONLY で名指しすると topics の絞りが外れるので、3D やブラウザ版でないゲームは core.ids のその分野の行を消して流す。
+agent-eval-core: ### [LABEL=名前] [REPEAT=3] | 小さな組（agent-eval/core.ids の約 30 題）だけを流す。前後を比べる用
+	@test -f agent-eval/core.ids || { echo "[agent-eval] agent-eval/core.ids がありません（engine 側で make sync-agents GAME=$(CURDIR)）"; exit 1; }
+	@ids=$$(sed 's/#.*//' agent-eval/core.ids | tr -d ' \t\r' | grep -v '^$$' | paste -sd, -); \
+	$(MAKE) agent-eval ONLY="$$ids"
 
 # エンジンの版ごとの測り（リリースの後・make engine-upgrade の後に 1 回）。全部のお題を REPEAT 回流し、
 # agent-eval/history/<版>.json（コミットする）に残して 1 つ前の版と比べ、下がったお題を出す。
