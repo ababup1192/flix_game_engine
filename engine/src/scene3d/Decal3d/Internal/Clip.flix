@@ -21,7 +21,7 @@ pub mod Decal3d.Internal.Clip {
         let box = boxOf(d#center, d#normal, d#size, d#rotation);
         let cutoff = Float64.min(180.0, Float64.max(0.0, d#angleCutoff));
         let offset = d#offset |> Option.getWithDefault(Float64.min(box#size#x, box#size#y) * 0.01);
-        { box = box, uvRect = d#uvRect, minFacingCos = Num.cos(cutoff * PortableMath.pi() / 180.0), offset = offset }
+        { box = box, uvRect = d#uvRect, minFacingCos = Num.cos(cutoff * Num.pi() / 180.0), offset = offset }
 
     /// 点・面の向き・大きさ・回り（度・正面から見て反時計回り）から箱を組む。right・up は正面から見た画面の右・上。
     /// 面の向きが真上・真下に近い時は −Z を上の手がかりにする。
@@ -32,7 +32,7 @@ pub mod Decal3d.Internal.Clip {
         // WhyNot: cross(hint, forward) で right を組まない — 左手系では right × up が見る向き（−forward）になる組み方でないと、絵が鏡に映した向きで貼られる。
         let right0 = Vec3.normalized(Vec3.cross(forward, hint));
         let up0 = Vec3.cross(right0, forward);
-        let a = rotationDeg * PortableMath.pi() / 180.0;
+        let a = rotationDeg * Num.pi() / 180.0;
         let (s, c) = (Num.sin(a), Num.cos(a));
         let right = Vec3.add(Vec3.mul(right0, c), Vec3.mul(up0, s));
         let up = Vec3.sub(Vec3.mul(up0, c), Vec3.mul(right0, s));

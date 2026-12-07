@@ -65,7 +65,7 @@ mod TestPhysicsWorld3d {
 
     // ── 斜面 ──
 
-    def slopeAngle(): Float64 = 20.0 * PortableMath.pi() / 180.0
+    def slopeAngle(): Float64 = 20.0 * Num.pi() / 180.0
 
     /// 20° の斜面（向きのある Fixed の箱）と、その面にぴったり載せた箱の 2 秒後の動いた距離。
     def slopeSlide(mu: Float64): Float64 =
@@ -104,7 +104,7 @@ mod TestPhysicsWorld3d {
     @Test
     def testSphereInverseInertiaMatchesFormula(): Unit \ Assert =
         let r = 0.5;
-        let m = 4.0 / 3.0 * PortableMath.pi() * r * r * r;
+        let m = 4.0 / 3.0 * Num.pi() * r * r * r;
         Assert.assertTrue(Float64.abs(PhysicsWorld3d.Internal.Shape.inverseInertiaAxis(true, 0, r, r, r) - 1.0 / (0.4 * m * r * r)) < 1.0e-9)
 
     // ── 箱と箱の当たり（純関数・Narrowphase を直に） ──
@@ -144,8 +144,8 @@ mod TestPhysicsWorld3d {
     /// 辺と辺（a を x 軸まわりに 45°・b を z 軸まわりに 45° 回して 1 cm 食い込ませる）は 1 点。
     @Test
     def testEdgeOnEdgeMakesOnePoint(): Unit \ Assert =
-        let qa = Quat.fromAxisAngle(Vec3.v3(1.0, 0.0, 0.0), PortableMath.pi() / 4.0);
-        let qb = Quat.fromAxisAngle(Vec3.v3(0.0, 0.0, 1.0), PortableMath.pi() / 4.0);
+        let qa = Quat.fromAxisAngle(Vec3.v3(1.0, 0.0, 0.0), Num.pi() / 4.0);
+        let qb = Quat.fromAxisAngle(Vec3.v3(0.0, 0.0, 1.0), Num.pi() / 4.0);
         let edge = PortableMath.sqrt(0.5);
         let (n, _, _, _, _, _) = collide(zero(), qa, Vec3.v3(0.0, 2.0 * edge - 0.01, 0.0), qb);
         Assert.assertEq(expected = 1, n)
@@ -153,14 +153,14 @@ mod TestPhysicsWorld3d {
     /// b を y 軸まわりに 90° 回しても、積んだ面の法線は a から b へ +y。
     @Test
     def testNormalPointsUpWhenTopBoxIsTurnedNinetyDegrees(): Unit \ Assert =
-        let q = Quat.fromAxisAngle(Vec3.v3(0.0, 1.0, 0.0), PortableMath.pi() / 2.0);
+        let q = Quat.fromAxisAngle(Vec3.v3(0.0, 1.0, 0.0), Num.pi() / 2.0);
         let (_, nx, ny, nz, _, _) = collide(zero(), Quat.identity(), Vec3.v3(0.0, 0.99, 0.0), q);
         Assert.assertTrue(Float64.abs(nx) < 1.0e-9 and Float64.abs(ny - 1.0) < 1.0e-9 and Float64.abs(nz) < 1.0e-9)
 
     /// 90° 回した箱でも 4 点。
     @Test
     def testTurnedBoxStillMakesFourPoints(): Unit \ Assert =
-        let q = Quat.fromAxisAngle(Vec3.v3(0.0, 1.0, 0.0), PortableMath.pi() / 2.0);
+        let q = Quat.fromAxisAngle(Vec3.v3(0.0, 1.0, 0.0), Num.pi() / 2.0);
         let (n, _, _, _, _, _) = collide(zero(), Quat.identity(), Vec3.v3(0.0, 0.99, 0.0), q);
         Assert.assertEq(expected = 4, n)
 

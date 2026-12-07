@@ -23,6 +23,6 @@ mod RenderSdf {
         let inner = Float64.min(Float64.max(qx, qy), 0.0);
         let ox = Float64.max(qx, 0.0);
         let oy = Float64.max(qy, 0.0);
-        inner + RenderUtil.sqrtF(ox * ox + oy * oy) - r
+        inner + Num.sqrt(ox * ox + oy * oy) - r
 
 }

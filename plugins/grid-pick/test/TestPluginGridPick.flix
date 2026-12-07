@@ -40,7 +40,7 @@ mod TestPluginGridPick {
 
     @Test
     def testRangeOfTwoStepsInTheOpenIsThirteenCells(): Unit \ Assert =
-        Assert.assertEq(expected = 13, List.length(GridPick.range(c -> Grid.inRectOf(c, 9, 9), at(4, 4), 2)))
+        Assert.assertEq(expected = 13, List.length(GridPick.range(c -> Grid.isInRect(c, 9, 9), at(4, 4), 2)))
 
     @Test
     def testRangeStopsAtTheStepLimit(): Unit \ Assert =

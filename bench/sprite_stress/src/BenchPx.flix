@@ -140,8 +140,8 @@ mod BenchPx {
             let fi = Int32.toFloat64(i);
             let radius = 14.0 + 96.0 * fract(fi * 0.61803);
             let angle = fi * 2.39996 + w#t * (0.4 + 1.6 * fract(fi * 0.2716));
-            let at: Vec2.Vec2 = { x = 160.0 + RenderUtil.cosF(angle) * radius,
-                                  y = 120.0 + RenderUtil.sinF(angle) * radius * 0.72 };
+            let at: Vec2.Vec2 = { x = 160.0 + Num.cos(angle) * radius,
+                                  y = 120.0 + Num.sin(angle) * radius * 0.72 };
             let frame = if (Int32.modulo(i, 2) == 0) "walk0" else "walk1";
             let flip = Int32.modulo(i, 3) == 0;
             if (quad)

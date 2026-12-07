@@ -1353,8 +1353,6 @@
   `pub def toRenderCmd(screenPos: Vec2.Vec2, scaleVec: Vec2.Vec2, poly: Polygon): GameEngine.PolygonRenderCmd`
 
 ## PortableMath — `engine/src/core/PortableMath.flix`
-- π。
-  `pub def pi(): Float64`
 - 平方根（IEEE で正しく丸めるので JVM と wasm で同じ）。
   `pub def sqrt(x: Float64): Float64`
 - sin。[-π, π) へ畳んでから四分円で [-π/4, π/4] の多項式へ寄せる。-360〜360 度で Math.sin との差は 1e-12 未満。
@@ -1581,9 +1579,6 @@
   `pub def f32(v: Float64): Float32`
 - Float64 → Int32 (四捨五入)
   `pub def floatToInt32(v: Float64): Int32`
-- `pub def sinF(x: Float64): Float64`
-- `pub def cosF(x: Float64): Float64`
-- `pub def sqrtF(x: Float64): Float64`
 
 ## Rot2 — `engine/src/core/Rot2.flix`
 - 向き。中身は cos・sin の読む口からだけ見える。

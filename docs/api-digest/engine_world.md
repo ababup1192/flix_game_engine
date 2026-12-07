@@ -1619,7 +1619,7 @@
 - `cell` から方向 `d` へ 1 歩進んだセル。
   `pub def neighborOf(cell: Cell, d: Dir4.Dir4): Cell`
 - `cell` が `cols` x `rows` のグリッド内にあるか: 列が [0, cols)、行が [0, rows)。
-  `pub def inRectOf(cell: Cell, cols: Int32, rows: Int32): Bool`
+  `pub def isInRect(cell: Cell, cols: Int32, rows: Int32): Bool`
 - 見えている矩形に重なるマスを並べる（盤の外は含めない）。
   `pub def cellsIn(spec: { tileSize = Float64, area = { position = Vec2.Vec2, size = Vec2.Vec2 }, cols = Int32, rows = Int32, margin = { left = Int32, top = Int32, right = Int32, bottom = Int32 } }): List[Cell]`
 - 余分を見ない margin（見えている矩形にちょうど重なるマスだけ）。

@@ -384,8 +384,8 @@ mod RenderFrame {
                       uox: Float64, uoy: Float64, usx: Float64, usy: Float64,
                       sq: Float64, style: Option[DrawCmd.BoxStyle], useTex: Bool, sdf: Bool): Unit \ IO =
         let f32 = RenderUtil.f32;
-        let c = RenderUtil.cosF(rot);
-        let s = RenderUtil.sinF(rot);
+        let c = Num.cos(rot);
+        let s = Num.sin(rot);
         let tx = posX + sizeX / 2.0 - c * sizeX / 2.0 + s * sizeY / 2.0;
         let ty = posY + sizeY / 2.0 - sq * s * sizeX / 2.0 - sq * c * sizeY / 2.0;
         let base = slot * instanceFloats();
@@ -847,8 +847,8 @@ mod RenderFrame {
         let ah = Float64.abs(sizeY);
         if (aw < 0.000001 or ah < 0.000001) Nil
         else {
-            let c = RenderUtil.cosF(rot);
-            let s = RenderUtil.sinF(rot);
+            let c = Num.cos(rot);
+            let s = Num.sin(rot);
             let tx = posX + sizeX / 2.0 - c * sizeX / 2.0 + s * sizeY / 2.0;
             let ty = posY + sizeY / 2.0 - sq * s * sizeX / 2.0 - sq * c * sizeY / 2.0;
             mask |> List.map(poly -> poly |> List.map(v -> {

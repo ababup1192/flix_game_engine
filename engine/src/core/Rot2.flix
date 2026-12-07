@@ -24,7 +24,7 @@ pub mod Rot2 {
         }
 
     /// 度から作る（Doc の角度・ゲームの入口）。y が下向きの画面の座標では、正の角は時計回りに見える。
-    pub def fromDegrees(degrees: Float64): Rot2 = fromRadians(degrees * PortableMath.pi() / 180.0)
+    pub def fromDegrees(degrees: Float64): Rot2 = fromRadians(degrees * Num.pi() / 180.0)
 
     /// ラジアンから作る。
     pub def fromRadians(radians: Float64): Rot2 = fromCosSin(PortableMath.cos(radians), PortableMath.sin(radians))
@@ -37,7 +37,7 @@ pub mod Rot2 {
     pub def toRadians(r: Rot2): Float64 = PortableMath.atan2(sin(r), cos(r))
 
     /// 角（度・[-180, 180]）。
-    pub def toDegrees(r: Rot2): Float64 = toRadians(r) * 180.0 / PortableMath.pi()
+    pub def toDegrees(r: Rot2): Float64 = toRadians(r) * 180.0 / Num.pi()
 
     /// a だけ回した後に b だけ回した向き（角の足し算）。
     pub def mul(a: Rot2, b: Rot2): Rot2 =

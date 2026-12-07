@@ -171,7 +171,7 @@ mod TestDecal3d {
 
     @Test
     def testRotatedUnevenlyScaledTargetFloatsAlongItsWorldNormal(): Unit \ Assert =
-        let turned = Scene3d.meshInstance(wallMesh(2.0, white()), Mat4.mul(Mat4.rotateY(PortableMath.pi() / 2.0), Mat4.scale(Vec3.v3(1.0, 3.0, 2.0))));
+        let turned = Scene3d.meshInstance(wallMesh(2.0, white()), Mat4.mul(Mat4.rotateY(Num.pi() / 2.0), Mat4.scale(Vec3.v3(1.0, 3.0, 2.0))));
         let pts = pointsOf(Decal3d.buildInstances(Decal3d.decal(grime(), Vec3.v3(0.0, 0.0, 0.0), Vec3.v3(1.0, 0.0, 0.0)) :: Nil, turned :: Nil));
         Assert.assertTrue(not List.isEmpty(pts) and List.forAll(p -> near(p#x, 0.01), pts))
 

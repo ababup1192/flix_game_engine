@@ -80,7 +80,7 @@ pub mod Bezier {
         List.range(0, 10) |> List.map(i -> {
             let a = -1.5707963267948966 + 3.141592653589793 * Int32.toFloat64(i) / 5.0;
             let r = if (Int32.modulo(i, 2) == 0) rOut#rOut else rIn#rIn;
-            { x = center#x + r * RenderUtil.cosF(a), y = center#y + r * RenderUtil.sinF(a) }
+            { x = center#x + r * Num.cos(a), y = center#y + r * Num.sin(a) }
         })
 
     /// 楕円の輪郭（segments は 16〜24 で十分丸い）。頂点列なので fill・stroke・加工が自由。
@@ -92,12 +92,12 @@ pub mod Bezier {
     /// 回転つき楕円の輪郭（angle ラジアン。y 下向きの画面座標では正 = 時計回り）。
     pub def ellipseRot(center: Vec2.Vec2, rx: Float64, ry: Float64, angle: Float64,
                        segments: Int32): List[Vec2.Vec2] =
-        let ca = RenderUtil.cosF(angle);
-        let sa = RenderUtil.sinF(angle);
+        let ca = Num.cos(angle);
+        let sa = Num.sin(angle);
         List.range(0, segments) |> List.map(i -> {
             let a = Num.tau() * Int32.toFloat64(i) / Int32.toFloat64(segments);
-            let ex = rx * RenderUtil.cosF(a);
-            let ey = ry * RenderUtil.sinF(a);
+            let ex = rx * Num.cos(a);
+            let ey = ry * Num.sin(a);
             { x = center#x + ex * ca - ey * sa, y = center#y + ex * sa + ey * ca }
         })
 

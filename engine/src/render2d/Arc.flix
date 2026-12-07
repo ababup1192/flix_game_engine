@@ -119,8 +119,8 @@ pub mod Arc {
             let n = Int32.max(1, r#segments);
             let step = sweep / Int32.toFloat64(n);
             let mkPt = (angle, radius) ->
-                ({x = screenPos#x + RenderUtil.cosF(angle) * radius * sx,
-                  y = screenPos#y + RenderUtil.sinF(angle) * radius * sy}: Vec2.Vec2);
+                ({x = screenPos#x + Num.cos(angle) * radius * sx,
+                  y = screenPos#y + Num.sin(angle) * radius * sy}: Vec2.Vec2);
             List.range(0, n) |> List.map(i -> {
                 let a0 = r#startAngle + step * Int32.toFloat64(i);
                 let a1 = r#startAngle + step * Int32.toFloat64(i + 1);

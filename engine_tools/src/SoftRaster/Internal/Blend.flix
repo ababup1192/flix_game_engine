@@ -118,8 +118,8 @@ pub mod SoftRaster.Internal.Blend {
     def turnedBounds(rot: Float64, r: Rect2.Rect2): Rect2.Rect2 =
         if (rot == 0.0) r
         else {
-            let c = Float64.abs(RenderUtil.cosF(rot));
-            let s = Float64.abs(RenderUtil.sinF(rot));
+            let c = Float64.abs(Num.cos(rot));
+            let s = Float64.abs(Num.sin(rot));
             let hw = Float64.abs(r#size#x) / 2.0;
             let hh = Float64.abs(r#size#y) / 2.0;
             let w = c * hw + s * hh;

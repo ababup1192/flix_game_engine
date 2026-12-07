@@ -125,7 +125,7 @@ mod TestViewProjection {
         // （盤を狭めたら本数も減ることまで見て、検査が空回りしないようにする）。
         let small = coverOn(6.0, 20, 20);
         Assert.assertEq(expected = (0, true),
-            (small |> List.count(c -> not Grid.inRectOf(c, 20, 20)),
+            (small |> List.count(c -> not Grid.isInRect(c, 20, 20)),
              List.length(small) < List.length(cover(6.0))))
 
     @Test
