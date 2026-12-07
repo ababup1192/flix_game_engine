@@ -295,3 +295,41 @@ func TestRuleNamesExistInApiDigest(t *testing.T) {
 		}
 	}
 }
+
+func TestDiffBaseSeesUnstagedAddedLines(t *testing.T) {
+	root := writeGame(t)
+	runGit(t, root, "init", "-q")
+	runGit(t, root, "add", ".")
+	runGit(t, root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
+	body := strings.Replace(readFile(t, filepath.Join(root, "src/Game.flix")), "def smooth(t: Int32): Int32 = Mesh3d.fromArrays(t)", "def smooth(t: Int32): Int32 = Mesh3d.fromArrays(t + 1)", 1)
+	put(t, root, "src/Game.flix", body)
+	put(t, root, SpansPath, readFile(t, "testdata/spans-resolved.tsv"))
+	var out, errOut strings.Builder
+	code, err := Run(&out, &errOut, root, []string{"--diff-base", "HEAD"})
+	if err != nil || code != 1 || !strings.Contains(errOut.String(), "src/Game.flix:8 (Game.smooth)") || strings.Contains(errOut.String(), "(Game.frame)") {
+		t.Fatalf("add していない差も見る: code=%d err=%v\n%s", code, err, errOut.String())
+	}
+	var out2, err2 strings.Builder
+	if code, _ := Run(&out2, &err2, root, []string{"--diff-base", "HEAD", "src/Other.flix"}); code != 0 {
+		t.Fatalf("名指しの外の差は見ない: code=%d\n%s", code, err2.String())
+	}
+}
+
+func TestNoRefreshSkipsStaleIndexWithoutStartingJVM(t *testing.T) {
+	root := writeGame(t)
+	runGit(t, root, "init", "-q")
+	runGit(t, root, "add", ".")
+	runGit(t, root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
+	body := strings.Replace(readFile(t, filepath.Join(root, "src/Game.flix")), "def smooth(t: Int32): Int32 = Mesh3d.fromArrays(t)", "def smooth(t: Int32): Int32 = Mesh3d.fromArrays(t + 1)", 1)
+	put(t, root, SpansPath, readFile(t, "testdata/spans-resolved.tsv"))
+	old := time.Now().Add(-time.Hour)
+	os.Chtimes(filepath.Join(root, SpansPath), old, old)
+	put(t, root, "src/Game.flix", body) // 索引より新しい
+	Refresh = func(string) error { t.Fatal("early は索引を作り直さない"); return nil }
+	defer func() { Refresh = nil }()
+	var out, errOut strings.Builder
+	code, err := Run(&out, &errOut, root, []string{"--diff-base", "HEAD", "--no-refresh"})
+	if err != nil || code != 0 || !strings.Contains(out.String(), "飛ばしました") {
+		t.Fatalf("code=%d err=%v\n%s", code, err, out.String())
+	}
+}

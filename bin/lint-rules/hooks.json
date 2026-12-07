@@ -124,13 +124,29 @@
     }
   },
   "checkNudge": {
-    "note": "hook-check-nudge (PostToolUse・Write / Edit / MultiEdit / Bash。SessionStart の hook-check-nudge --start が担当ごとの基準を取る)。根の .flix が最後の check の記録（build/check-nudge/results/）から minFiles 個以上変わった、または 1 個以上が minAgeSec 秒変わったままなら、その呼びの中で bin/fge heavy --short bin/fge check を 1 回だけ同期で流し、要約の頭を次の道具の結果に載せる（止めない）。同じ fingerprint では 2 度流さず、前に流してから minGapSec 秒以内も流さない。syncMaxSec 秒を超えたら heavy へ SIGTERM（2 秒後も残れば SIGKILL）して timeout の 1 行だけ出す。heavy の枠に空きが無ければ待たず busy の 1 行。結果は手の check・Stop と同じ記録へ書かれ、同じ入力なら使い回される。状態は <根>/stateDir（state-<担当>.json・dir-root.json・log）。文の {n}（変わった数）・{sec}（流した秒）・{head}（要約の頭）・{lines}（根の全部。根が無ければ最初の 2 行）・{keepGoing}（根が未定義の名前・型だけの時の足し文）は置き換わる。環境変数 FGE_CHECK_NUDGE=0 でも止まる。いじると変わる物: minFiles・minAgeSec を上げると流れる回が減る（D1 型へ寄って遅くなる時の戻し方は minFiles 6・minAgeSec 600 か enabled を false）。",
+    "note": "hook-check-nudge (PostToolUse・Write / Edit / MultiEdit / Bash。SessionStart の hook-check-nudge --start が担当ごとの基準を取る)。根の .flix が最後の check の記録（build/check-nudge/results/）から minFiles 個以上変わった、または 1 個以上が minAgeSec 秒変わったままなら、その呼びの中で bin/fge heavy --short bin/fge check を 1 回だけ同期で流し、要約の頭を次の道具の結果に載せる（止めない）。同じ fingerprint では 2 度流さず、前に流してから minGapSec 秒以内も流さない。syncMaxSec 秒を超えたら heavy へ SIGTERM（2 秒後も残れば SIGKILL）して timeout の 1 行だけ出す。heavy の枠に空きが無ければ待たず busy の 1 行。結果は手の check・Stop と同じ記録へ書かれ、同じ入力なら使い回される。状態は <根>/stateDir（state-<担当>.json・dir-root.json・log）。文の {n}（変わった数）・{sec}（流した秒）・{head}（要約の頭）・{lines}（根の全部。根が無ければ最初の 2 行）・{keepGoing}（根が未定義の名前・型だけの時の足し文）は置き換わる。環境変数 FGE_CHECK_NUDGE=0 でも止まる。early（先出し）は check が緑の時（か手で打った check が緑で未表示の時）に、この担当が触った .flix だけへ bin/fge precommit --early（commit の門の速い Go の検査。JVM・make は起こさない）を流して畳んだ結果を足す。上限は maxLines 行・1 行 maxLineRunes 字・全体 maxRunes 字で、超えたら「ほか n 件」に畳み、同じ集合は「前と同じ」1 行・0 件は何も足さない。engine の根（engine/src/ と go/ がある根）では出さない。いじると変わる物: minFiles・minAgeSec を上げると流れる回が減る（D1 型へ寄って遅くなる時の戻し方は minFiles 6・minAgeSec 600 か enabled を false）。",
     "enabled": true,
     "minFiles": 2,
     "minAgeSec": 180,
     "minGapSec": 120,
     "syncMaxSec": 20,
     "stateDir": "build/check-nudge",
+    "early": {
+      "enabled": true,
+      "maxSec": 8,
+      "maxLines": 14,
+      "maxLineRunes": 160,
+      "maxRunes": 1500,
+      "maxSites": 3,
+      "messages": {
+        "head": "[gate] commit 前の検査 NG {count} 件（{sec} 秒・自分が触った .flix {files} 本）",
+        "line": "  {id} {count} 件: {sites}  → {hint}",
+        "same": "[gate] 前と同じ {count} 件",
+        "more": "  ほか {n} 件 → bin/fge precommit --early で全文",
+        "others": "  ほか {n} ファイルに他の変更（commit の時に見える）",
+        "timeout": "[gate] 時間内に終わらなかった → bin/fge precommit --early"
+      }
+    },
     "messages": {
       "ran": "[check] 前の check から .flix が {n} ファイル変わったので check を流した（{sec} 秒）: {head}{keepGoing}\n{lines}\n  → 次の check の前に全部直す（全文 .test-logs/check.log。1 件直すたびに check を打ち直さない）",
       "green": "[check] OK（前の check から .flix が {n} ファイル変わったので流した・{sec} 秒）",

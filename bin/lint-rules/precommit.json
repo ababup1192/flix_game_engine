@@ -31,6 +31,7 @@
   "checks": [
     {
       "id": "flix-reserved",
+      "early": true,
       "sub": "flix-reserved",
       "flags": [],
       "pass": "matched",
@@ -42,6 +43,7 @@
     },
     {
       "id": "value-discard",
+      "early": true,
       "sub": "value-discard",
       "flags": [],
       "pass": "matched",
@@ -153,6 +155,7 @@
     },
     {
       "id": "forbid",
+      "early": true,
       "sub": "forbid",
       "flags": [],
       "pass": "matched",
@@ -198,6 +201,7 @@
     },
     {
       "id": "quadratic",
+      "early": true,
       "sub": "quadratic",
       "flags": [],
       "pass": "none",
@@ -209,6 +213,7 @@
     },
     {
       "id": "view-perf",
+      "early": true,
       "sub": "view-perf",
       "flags": [],
       "pass": "none",
@@ -412,6 +417,7 @@
     },
     {
       "id": "doc-refs",
+      "early": true,
       "sub": "doc-refs",
       "flags": [],
       "pass": "matched",

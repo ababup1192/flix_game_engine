@@ -5,6 +5,7 @@ package quadratic
 //	fge-go quadratic                       ステージした差分の + 行だけ (コミット時はこれ)
 //	fge-go quadratic --all                 リポの .flix を全部 (古い除外もここで裁く)
 //	fge-go quadratic [path/to/X.flix ...]  そのファイルを全部
+//	fge-go quadratic --diff-base REV [path ...]  REV との差で足した行だけ (追跡外の .flix は全行)。path は絞り込み
 //	fge-go quadratic --warn ...            出す物は同じで、終了コードだけ 0 にする
 //	fge-go quadratic --root DIR ...        リポジトリのルートを差し替える
 //
@@ -24,6 +25,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/ababup1192/flix_game_engine/go/internal/diffadded"
 	"github.com/ababup1192/flix_game_engine/go/internal/pxlib"
 )
 
@@ -232,6 +234,43 @@ func (r *Rules) stagedHits(root string) ([]Hit, []NearHit, error) {
 	return hits, near, nil
 }
 
+// diffHits は base との差で足した行だけを見る。only が空でなければ、そのパスの物だけ。
+// WhyNot: 本文を git show :path でなく作業ツリーから読むのは、add していない版と追跡外の .flix も見るため。
+func (r *Rules) diffHits(root, base string, only []string) ([]Hit, []NearHit, error) {
+	added, err := diffadded.Lines(root, base, only)
+	if err != nil {
+		return nil, nil, err
+	}
+	var paths []string
+	for p := range added {
+		if r.InScope(p) {
+			paths = append(paths, p)
+		}
+	}
+	sort.Strings(paths)
+	var hits []Hit
+	var near []NearHit
+	for _, p := range paths {
+		body, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(p)))
+		if err != nil {
+			continue
+		}
+		for _, h := range Scan(p, string(body)) {
+			if _, ok := added[p][h.Line]; ok {
+				hits = append(hits, h)
+			}
+		}
+		for _, h := range ScanNear(p, string(body)) {
+			_, a := added[p][h.Line]
+			_, b := added[p][h.LoopLine]
+			if a || b {
+				near = append(near, h)
+			}
+		}
+	}
+	return hits, near, nil
+}
+
 func (r *Rules) allFiles(root string) ([]string, error) {
 	var files []string
 	err := filepath.WalkDir(root, func(path string, d os.DirEntry, err error) error {
@@ -278,13 +317,18 @@ func Run(out, errOut *strings.Builder, root string, args []string) (int, error) 
 		return 2, err
 	}
 	all, warn := false, false
+	base := ""
 	var named []string
-	for _, a := range args {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
 		switch {
 		case a == "--all":
 			all = true
 		case a == "--warn":
 			warn = true
+		case a == "--diff-base" && i+1 < len(args):
+			i++
+			base = args[i]
 		case strings.HasPrefix(a, "--"):
 		default:
 			named = append(named, a)
@@ -293,6 +337,10 @@ func Run(out, errOut *strings.Builder, root string, args []string) (int, error) 
 	var hits []Hit
 	var near []NearHit
 	switch {
+	case base != "" && !all:
+		if hits, near, err = rules.diffHits(root, base, named); err != nil {
+			return 2, err
+		}
 	case all || len(named) > 0:
 		files := named
 		if all {

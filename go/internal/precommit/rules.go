@@ -99,6 +99,8 @@ type Check struct {
 	Flags []string `json:"flags"`
 	Pass  string   `json:"pass"`
 	When  Matcher  `json:"when"`
+	// Early は bin/fge precommit --early（commit の前に、作業ツリーの変えた .flix へ先に流す）の対象か。欄が無い古い写しは nil。
+	Early *bool `json:"early"`
 }
 
 // StagedImages は今回ステージした画像を裁くときの決まり。

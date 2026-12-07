@@ -42,6 +42,8 @@ type Options struct {
 	Images func(root string) int
 	// JSON は止めた検査を --json の配列で Stdout へ出す（人向けの知らせは Stderr へ移る）。
 	JSON bool
+	// Early は commit の前の先出し（early.go）。ステージでなく作業ツリーの変えた物へ、early の検査だけを流す。
+	Early bool
 	// Fge は project.json の precommit を流す bin/fge の実体。空なら今走っている実行ファイル。
 	Fge string
 }
@@ -110,6 +112,9 @@ func Run(out *strings.Builder, opts Options) (int, error) {
 	}
 	defer func() { _ = os.Chdir(old) }()
 
+	if opts.Early {
+		return r.runEarly(), nil
+	}
 	staged, err := r.stagedFiles()
 	if err != nil {
 		return 2, err
