@@ -53,6 +53,11 @@ sync で AGENTS.md に入るので、重複して書かない。書いたらこ�
 - `String.replace(src = 古, dst = 新, s)`・`String.length(s)`・`String.takeLeft(n, s)`・`Int32.fromString(s): Option`・`Int32.toString(n)`・`Int32.toFloat64(n)`・`Int32.min/max(a, b)`・`Float64.min/max/floor/round(…)`
 - `Color.hex("#rrggbb"): Option[Color]`・`Render.textTinted(文, fontAtlas, size, tint, z): Item`・`TextDraw.width(文, atlas, size): Float64`・`TextDraw.centeredAt({…}): PlacedItem`・`Log.warn(行)`
 
+## 絵の道
+
+- この雛形の主役は 3D のモデル（`assets/flix_kun.bbmodel` → `flix_kun.glb`）。ドット絵（px の道具・色の門）は 3D の場面には使わない。UI やビルボードにドット絵が要る時だけ 2D 雛形の `bin/fge px build` → `bin/fge px check <sprite.json>` を使う。
+- 絵を担当（サブエージェント）へ渡す時は、自分で `/pixel-art` を読まず、依頼文に「先に /pixel-art を読む（ドット絵の時だけ）」と書く。
+
 ## このゲームの画風
 
 - 画風 A: 昼の低ポリ（面ごとに明るさをずらした多角形・太陽の影・空と霞）。色は LookDoc（assets/mygame.look.json）。主役の flix くんは緑の体と生成りの帽子・手足で、背景より明るい色で分ける。

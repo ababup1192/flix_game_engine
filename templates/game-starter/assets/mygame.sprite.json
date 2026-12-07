@@ -3,6 +3,7 @@
   "title": "ドット絵",
   "note": "4 色のドット絵（画風 B）。文字は意味色キーで、実色は ThemeDoc.resolver が解決する: k=最も暗い色（輪郭・影）・d=暗い面・a=明るい面・A=最も明るい色。色はこの 4 つだけで、仕上げ（ふち光・ディザ）は掛けず、全部を手で打つ。",
   "entityId": "mygame.sprites",
+  "paletteFile": "assets/mygame.theme.json",
   "legend": {
     "k": "bg",
     "d": "accentDark",
