@@ -32,5 +32,5 @@ description: "まだコードに繋がっていない Doc(JSON) を loader（def
    - 壊れた JSON → 既定値へ落ちる
    - 1 フィールド上書き → その値だけ変わる
    - rows があるなら、rows の長さに追随する
-   期待値は Doc の既定値（コード側の defaults）から導き、数値リテラルを貼らない。
+   テストは出荷した JSON を読まず、Doc を `X.Doc.Doc({ 欄 = … | X.rec(X.defaults()) })` で自分で組む。defaults を使う期待値は欄を読む式で書く（quality-assurance）。
 5. `bin/fge check` → `bin/fge test`（macOS と Linux では make check → make test でもよい）で確認して報告する。
