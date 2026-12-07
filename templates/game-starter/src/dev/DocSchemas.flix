@@ -1,14 +1,10 @@
 // DocSchemas — 欄の宣言（DocSpec）で読む Doc と、その schema の表。
-// TestDocs が checkFiles で照らし、doc-schema（project.json の tasks）が schema を書き直す。Doc を DocSpec へ移したらここに 1 行足す。
+// TestDocs が checkFiles で照らし、doc-schema（project.json の tasks）が schema を書き直す。Doc の行は Res.docRows に足す。
 mod DocSchemas {
     use fge::{DocSpec}
 
-    /// (Doc, schema) の組。
-    pub def files(): List[DocSpec.FileCheck] = List#{
-        DocSpec.file(GameDoc.spec(), GameDoc.rec(GameDoc.defaults()), GameDoc.path(), "assets/game.schema.json"),
-        DocSpec.file(ThemeDoc.spec(), ThemeDoc.rec(ThemeDoc.defaults()), ThemeDoc.path(), "assets/theme.schema.json"),
-        DocSpec.file(KeysDoc.spec(), KeysDoc.rec(KeysDoc.defaults()), KeysDoc.path(), "assets/keys.schema.json")
-    }
+    /// (Doc, schema) の組。Res.docRows の DocSpec の行から作る。
+    pub def files(): List[DocSpec.FileCheck] = DocRow.fileChecks(Res.docRows())
 
     /// schema を spec の出力で書き直す。
     pub def write(): Unit \ IO =

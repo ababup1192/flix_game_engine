@@ -9,9 +9,9 @@
 mod Game {
     use fge::{App, PostStack, Resources}
 
-    pub def app(docs: Res.Docs): App.App[Resources.With[Res.Res, World.World], {}] =
+    pub def app(loaded: Res.Res): App.App[Resources.With[Res.Res, World.World], {}] =
         App.game({
-            init = Resources.of(Res.build(docs), World.initial()),
+            init = Resources.of(loaded, World.initial()),
             update = Resources.system(Controls.update),
             view = Resources.view(View.frame),
             reloads = Nil
@@ -21,7 +21,7 @@ mod Game {
             // WhyNot: App.withPostStack で毎コマ Stack を組まない — 毎コマ新しい Stack だと手順（Pass の並びと Spec）を毎コマ組み直す。
             //   Stack は Res が Doc を読んだ時に 1 回組み、毎コマ動かす数は無いので noParams を渡す。
             |> App.withPostStackParams(Resources.read((res, _) -> res#post), Resources.read((_, _) -> PostStack.noParams()))
-            |> App.withDocTable(Controls.docTable())
+            |> App.withDocTable(DocRow.toDocTable(Res.docRows()))
             // クリックでマウスを窓に取り込み、動き（frame#mouseDelta）でカメラを回す（Esc で放す）。
             |> App.withMouseCapture(Resources.read((_, w) -> World.wantsMouseCapture(w)))
             // 開発の道具（START=・描き出し・flow・指紋）が名前で引く物。

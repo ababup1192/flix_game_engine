@@ -15,7 +15,9 @@ mod LookDoc {
     pub enum Doc(Rec)
     pub def rec(d: Doc): Rec = match d { case Doc.Doc(r) => r }
 
-    pub def path(): String = "assets/mygame.look.json"
+    /// 置き場と schema の置き場。読むのも照らすのもここから（Res.docRows）。
+    pub def file(): DocRow.DocFile[Doc] =
+        DocRow.docFile(spec(), defaultRec(), Doc.Doc, { doc = "assets/mygame.look.json", schema = "assets/look.schema.json" })
 
     pub def defaults(): Doc = Doc.Doc(defaultRec())
 
@@ -28,7 +30,7 @@ mod LookDoc {
           psx = false }
 
     /// 欄の宣言（schema の並びもこの順）。
-    pub def spec(): DocSpec.Spec[Rec] =
+    def spec(): DocSpec.Spec[Rec] =
         let sun = DocField.group("太陽と影");
         let air = DocField.group("空と霞");
         let post = DocField.group("ポストプロセス");
@@ -74,6 +76,4 @@ mod LookDoc {
             |> PostStack.withBloom(if (l#bloom > 0.0) Some({ threshold = 1.0, smoothness = 0.5, size = 0.04, strength = l#bloom | PostStack.bloom() }) else None)
             |> PostStack.withVignette(Some({ strength = l#vignette, inner = 0.45, outer = 1.1, center = { x = 0.5, y = 0.5 } }))
             |> PostStack.withFxaa(l#fxaa)
-
-    pub def loadOr(p: String): Doc \ Fs.FileRead = Doc.Doc(DocSpec.loadOr(spec(), defaultRec(), p))
 }

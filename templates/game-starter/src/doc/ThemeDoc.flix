@@ -15,7 +15,9 @@ mod ThemeDoc {
     pub enum Doc(Rec)
     pub def rec(d: Doc): Rec = match d { case Doc.Doc(r) => r }
 
-    pub def path(): String = "assets/mygame.theme.json"
+    /// 置き場と schema の置き場。読むのも照らすのもここから（Res.docRows）。
+    pub def file(): DocRow.DocFile[Doc] =
+        DocRow.docFile(spec(), defaultRec(), Doc.Doc, { doc = "assets/mygame.theme.json", schema = "assets/theme.schema.json" })
 
     /// コード側の既定値（assets/mygame.theme.json と同じ値から出発する）。
     pub def defaults(): Doc = Doc.Doc(defaultRec())
@@ -25,16 +27,13 @@ mod ThemeDoc {
         { bg = hex("#081820"), accentDark = hex("#346856"), accent = hex("#88c070"), accentLight = hex("#e0f8d0") }
 
     /// 欄の宣言（schema の並びもこの順）。
-    pub def spec(): DocSpec.Spec[Rec] =
+    def spec(): DocSpec.Spec[Rec] =
         DocSpec.make("theme", List#{
             DocField.hex("bg", r -> r#bg, (v, r) -> { bg = v | r }) |> DocField.label("最も暗い色（輪郭・影・縁）"),
             DocField.hex("accentDark", r -> r#accentDark, (v, r) -> { accentDark = v | r }) |> DocField.label("暗い面"),
             DocField.hex("accent", r -> r#accent, (v, r) -> { accent = v | r }) |> DocField.label("明るい面"),
             DocField.hex("accentLight", r -> r#accentLight, (v, r) -> { accentLight = v | r }) |> DocField.label("最も明るい色")
         })
-
-    /// path の Doc を読む。無い・壊れているときは既定値で続ける（読めない欄は 1 行言う）。
-    pub def loadOr(p: String): Doc \ Fs.FileRead = Doc.Doc(DocSpec.loadOr(spec(), defaultRec(), p))
 
     // ── resolver ──
 

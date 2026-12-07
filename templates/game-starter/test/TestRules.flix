@@ -2,11 +2,9 @@
 // 期待値はリテラルでなく Doc の既定値や絵から導く。主人公の規則のテストは test/TestHero。
 mod TestRules {
 
-    use fge::{PxSpriteDoc, ShaderDoc, SortingLayer}
+    use fge::{SortingLayer}
 
-    pub def res(): Res.Res =
-        Res.build({ game = GameDoc.defaults(), keys = KeysDoc.defaults(), theme = ThemeDoc.defaults(),
-                    sprites = PxSpriteDoc.empty(), shader = ShaderDoc.demoSurface() })
+    pub def res(): Res.Res = Res.defaults()
 
     /// 遊びの途中（表紙を抜けた所）。
     pub def w0(): World.World = World.begin(World.initial())

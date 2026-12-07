@@ -19,7 +19,9 @@ mod KeysDoc {
     pub enum Doc(Rec)
     pub def rec(d: Doc): Rec = match d { case Doc.Doc(r) => r }
 
-    pub def path(): String = "assets/player.keys.json"
+    /// 置き場と schema の置き場。読むのも照らすのもここから（Res.docRows）。
+    pub def file(): DocRow.DocFile[Doc] =
+        DocRow.docFile(spec(), defaultRec(), Doc.Doc, { doc = "assets/player.keys.json", schema = "assets/keys.schema.json" })
 
     /// コード側の既定（assets/player.keys.json と同じ割り当てから出発する）。
     pub def defaults(): Doc = Doc.Doc(defaultRec())
@@ -31,14 +33,11 @@ mod KeysDoc {
           down  = Key.Down :: Key.S :: Nil }
 
     /// 欄の宣言（schema の並びもこの順）。
-    pub def spec(): DocSpec.Spec[Rec] =
+    def spec(): DocSpec.Spec[Rec] =
         DocSpec.make("keys", List#{
             DocField.keyList("left", r -> r#left, (v, r) -> { left = v | r }) |> DocField.label("左へ動く"),
             DocField.keyList("right", r -> r#right, (v, r) -> { right = v | r }) |> DocField.label("右へ動く"),
             DocField.keyList("up", r -> r#up, (v, r) -> { up = v | r }) |> DocField.label("上へ動く"),
             DocField.keyList("down", r -> r#down, (v, r) -> { down = v | r }) |> DocField.label("下へ動く")
         })
-
-    /// path の Doc を読む。無い・壊れているときは既定値で続ける（読めない欄は 1 行言う）。
-    pub def loadOr(p: String): Doc \ Fs.FileRead = Doc.Doc(DocSpec.loadOr(spec(), defaultRec(), p))
 }

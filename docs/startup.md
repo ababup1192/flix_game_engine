@@ -21,6 +21,7 @@ macOS は応答なしのくるくるを出す。
 例の `LayoutDoc`・`ObjMesh` はゲームの中の名前（engine の物ではない）。
 
 ```flix
+// Doc の束を返す古い形の例（game-starter は Res.Res を返し、docRows から読む）。
 pub def loadDocs(): Res.Docs \ Fs.FileRead + IO + LoadProgress =
     LoadProgress.report("reading docs...", 0, 0);                    // 区切り 1 つ（本数不明の流れるバー）
     let layout = LayoutDoc.load(LayoutDoc.path());

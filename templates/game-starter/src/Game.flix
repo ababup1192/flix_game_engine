@@ -9,14 +9,14 @@
 mod Game {
     use fge::{App, Resources}
 
-    pub def app(docs: Res.Docs): App.App[Resources.With[Res.Res, World.World], {}] =
+    pub def app(loaded: Res.Res): App.App[Resources.With[Res.Res, World.World], {}] =
         App.game({
-            init = Resources.of(Res.build(docs), World.initial()),
+            init = Resources.of(loaded, World.initial()),
             update = Resources.system(Controls.update),
             view = Resources.view(View.frame),
             reloads = Nil
         })
-            |> App.withDocTable(Controls.docTable())
+            |> App.withDocTable(DocRow.toDocTable(Res.docRows()))
             // 開発の道具（START=・描き出し・flow・指紋）が名前で引く物。
             |> DevHooks.attach
             // WhyNot: Main で足さない — 描き出しの GPU の道（ShotOut.oneMain の GpuShot.renderShots）も Game.app で塗るので、

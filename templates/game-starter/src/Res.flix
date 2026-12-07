@@ -2,16 +2,7 @@
 // Res は World を使わない（使う向きは World → Res だけ。lint/rules.flix の module-cycle）。
 mod Res {
 
-    use fge::{PxSpriteAtlas, PxSpriteDoc, ShaderDoc}
-
-    /// 起動時と描き出しが同じ形で読む Doc の束（Controls.loadDocs）。
-    pub type alias Docs = {
-        game = GameDoc.Doc,
-        keys = KeysDoc.Doc,
-        theme = ThemeDoc.Doc,
-        sprites = PxSpriteDoc.Doc,
-        shader = ShaderDoc.Spec
-    }
+    use fge::{PxSpriteAtlas, PxSpriteDoc, ShaderDoc, ShaderJson}
 
     /// 描く元の束。
     pub type alias Res = {
@@ -25,14 +16,27 @@ mod Res {
         shader = ShaderDoc.Spec
     }
 
-    /// Doc の束から描く元を組む（アトラスもここで作る）。
-    pub def build(docs: Docs): Res =
-        let (baked, key) = bakeAtlas(docs#theme, docs#sprites);
-        { game = docs#game, keys = docs#keys, theme = docs#theme, sprites = docs#sprites, atlas = baked, atlasKey = key, shader = docs#shader }
+    /// Doc が 1 つも読めない時の描く元（テストもこれを使う）。
+    pub def defaults(): Res =
+        let (baked, key) = bakeAtlas(ThemeDoc.defaults(), PxSpriteDoc.empty());
+        { game = GameDoc.defaults(), keys = KeysDoc.defaults(), theme = ThemeDoc.defaults(), sprites = PxSpriteDoc.empty(),
+          atlas = baked, atlasKey = key, shader = ShaderDoc.demoSurface() }
 
-    pub def spritePath(): String = "assets/mygame.sprite.json"
+    /// Doc の表。起動時の読み込み・保存即反映・F1・Studio の「表示中」・schema の照らしは、どれもこの 1 枚から作る。
+    /// docId は project.json の editor.resources[] の id。起動時は上から順に 1 回ずつ読む。
+    /// Doc を足すときは、Res の欄・defaults の値・ここの 1 行を足す。
+    /// アトラスを作り直す行（theme・sprite）は、元が全部そろう行（sprite）を最後に置く（重い作り直しを 1 回で済ませる）。
+    pub def docRows(): List[DocRow.DocRow[Res]] = List#{
+        DocRow.docFileRow("game", GameDoc.file(), (d, r) -> { game = d | r }),
+        DocRow.docFileRow("keys", KeysDoc.file(), (d, r) -> { keys = d | r }),
+        DocRow.docFileRow("theme", ThemeDoc.file(), withTheme),
+        DocRow.docRow("sprite", spritePath(), PxSpriteDoc.load, withSprites),
+        DocRow.docRow("shader", shaderPath(), p -> ShaderJson.loadOr(ShaderDoc.demoSurface(), p), (d, r) -> { shader = d | r })
+    }
 
-    pub def shaderPath(): String = "assets/mygame.shader.json"
+    def spritePath(): String = "assets/mygame.sprite.json"
+
+    def shaderPath(): String = "assets/mygame.shader.json"
 
     /// GPU に登録するアトラスの論理名（View の drawQuad と Game.app の withSpriteAtlases がこの名前で待ち合わせる）。
     pub def atlasName(): String = "px"
@@ -52,18 +56,12 @@ mod Res {
         let h = baked#pixels |> Vector.foldLeft((acc, px) -> acc * 31 + px, 17);
         (baked, "${atlasName()}:${Int32.toString(baked#side)}:${Int32.toString(h)}")
 
-    // ── Doc の差し替え（保存即反映。Controls.docTable の reload） ──
-
-    pub def withGame(game: GameDoc.Doc, res: Res): Res = { game = game | res }
-
-    pub def withKeys(keys: KeysDoc.Doc, res: Res): Res = { keys = keys | res }
+    // ── Doc の差し替え（保存即反映。docRows の set） ──
 
     /// 絵の色は legend の意味色キーをテーマで解いて作るので、色を変えたらアトラスも作り直す。
-    pub def withTheme(theme: ThemeDoc.Doc, res: Res): Res = withBaked(theme, res#sprites, res)
+    def withTheme(theme: ThemeDoc.Doc, res: Res): Res = withBaked(theme, res#sprites, res)
 
     pub def withSprites(sprites: PxSpriteDoc.Doc, res: Res): Res = withBaked(res#theme, sprites, res)
-
-    pub def withShader(shader: ShaderDoc.Spec, res: Res): Res = { shader = shader | res }
 
     /// WhyNot: 位置や時刻の更新ではここを通らない（作り直すのは Doc を読み直した時だけ）。
     def withBaked(theme: ThemeDoc.Doc, sprites: PxSpriteDoc.Doc, res: Res): Res =

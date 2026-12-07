@@ -79,7 +79,7 @@ World に Doc・アトラス・シェーダーの Spec・音の Mixer を平ら�
 
 - **Doc と、Doc から作る物（仕上げたドット絵・アトラス・面の列）は `Res` に置く。** App の w は
   `Resources.With[Res, World]` にし、系・絵・読む口は `Resources.system` / `view` / `read` を通す。
-  Doc を読み直すのは `Controls.docTable` の `Resources.reloadRow` の行だけ（settle で World を新しい Res に収める）。
+  Doc を読み直すのは `Resources.reloadRow` の行だけ（game-starter は `Res.docRows` から `DocRow.toDocTable` で作る。古い形は `Controls.docTable`）（settle で World を新しい Res に収める）。
   Res は World を使わない（使う向きは World → Res だけ）
 - **画面は enum にし、その画面だけの値は payload に持つ。** 1 画面のゲームでも `Screen { Play(Session) }` から
   始める。表紙やゲームオーバーを足す時は case を足すだけで、直す所は match の網羅が全部知らせる

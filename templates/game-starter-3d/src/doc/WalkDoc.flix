@@ -23,7 +23,9 @@ mod WalkDoc {
     pub enum Doc(Rec)
     pub def rec(d: Doc): Rec = match d { case Doc.Doc(r) => r }
 
-    pub def path(): String = "assets/mygame.walk.json"
+    /// 置き場と schema の置き場。読むのも照らすのもここから（Res.docRows）。
+    pub def file(): DocRow.DocFile[Doc] =
+        DocRow.docFile(spec(), defaultRec(), Doc.Doc, { doc = "assets/mygame.walk.json", schema = "assets/walk.schema.json" })
 
     pub def defaults(): Doc = Doc.Doc(defaultRec())
 
@@ -32,7 +34,7 @@ mod WalkDoc {
           distance = 3.6, targetHeight = 0.8, pitchStartDeg = 22.0, pitchMinDeg = 4.0, pitchMaxDeg = 70.0, fovDeg = 50.0 }
 
     /// 欄の宣言（schema の並びもこの順）。歩きとカメラは別のタブに分ける。
-    pub def spec(): DocSpec.Spec[Rec] =
+    def spec(): DocSpec.Spec[Rec] =
         let walk = DocField.group("歩き");
         let cam = DocField.group("カメラ");
         DocSpec.make("walk", List#{
@@ -50,7 +52,4 @@ mod WalkDoc {
             DocField.float("pitchMaxDeg", r -> r#pitchMaxDeg, (v, r) -> { pitchMaxDeg = v | r }) |> DocField.range(10.0, 85.0) |> DocField.label("見下ろしの最大（度）") |> cam,
             DocField.float("fovDeg", r -> r#fovDeg, (v, r) -> { fovDeg = v | r }) |> DocField.range(20.0, 100.0) |> DocField.label("縦の視野角（度）") |> cam
         })
-
-    /// path の Doc を読む。無い・壊れているときは既定値で続ける（読めない欄は 1 行言う）。
-    pub def loadOr(p: String): Doc \ Fs.FileRead = Doc.Doc(DocSpec.loadOr(spec(), defaultRec(), p))
 }

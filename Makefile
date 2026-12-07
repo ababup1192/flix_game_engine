@@ -955,6 +955,12 @@ LINT_SH_load-copy = copy_of() { sed -n -e '/def pollMillis/p' -e '/PNG \/ JPEG �
 	  echo "[lint load-copy] NG: LwjglLoad と HeadlessLoad の写し（pollMillis と「PNG / JPEG を stb_image」から下）が違います。片方を直したらもう片方へ写す（層が互いに見えないので 2 つ持つ）"; exit 1; \
 	fi; echo "[lint load-copy] OK"
 
+# game-starter と game-starter-3d の src/doc/DocRow.flix は同じ中身を 2 つ持つ（テンプレは互いに依存できない）。
+# WhyNot: 片方だけ直した食い違いを黙って通さない。行の型を分けたくなったら、この検査を外す前に engine の口へ上げる（plans/doc-one-line.md）。
+LINT_SH_docrow-copy = if ! cmp -s templates/game-starter/src/doc/DocRow.flix templates/game-starter-3d/src/doc/DocRow.flix; then \
+	  echo "[lint docrow-copy] NG: game-starter と game-starter-3d の src/doc/DocRow.flix が違います。片方を直したらもう片方へ写す"; exit 1; \
+	fi; echo "[lint docrow-copy] OK"
+
 # テンプレートの lint/rules.flix（依存の向き・View が World を受けない・テストの形）を、そのテンプレートの make lint-flixlint で見る。
 # 1 本 7 秒ほどで CPU を多く使うので、既定の束には入れない。コミットでは precommit-local が、触ったテンプレートの分だけ流す。
 # WhyNot: $(MAKE) でなく make と書く — precommit は make -q で口の有無を見て、$(MAKE) の行は -q でも走る。
@@ -972,7 +978,7 @@ lint_sh = $(if $(LINT_CMD_$1),$(if $(filter $1,$(LINT_SELF_TEST)),bin/fge $(firs
 # WhyNot: view-perf も既定の束に入れない — 見る前に templates と bench の索引を作る（1 本数秒〜20 秒の java）。
 # WhyNot: 名前ごとのターゲットに分けて依存に並べない — make -j で並べると出力が混ざり、どの lint が落ちたか読めない。
 # WhyNot: 1 本ずつサブシェルで流す — 検査の 1 文が exit しても、後ろの lint の当たりを 1 回で見たい。
-LINT_DEFAULT := forbid max-lines value-discard hoist record-wrap state-shape doc-refs z-table f32 load-copy
+LINT_DEFAULT := forbid max-lines value-discard hoist record-wrap state-shape doc-refs z-table f32 load-copy docrow-copy
 LINT_RUN := $(if $(ONLY),$(subst $(comma), ,$(ONLY)),$(LINT_DEFAULT))
 .PHONY: lint
 lint: ## [ONLY=<名前>,…] | 検査をまとめて流す（無ければ今 0 件の 10 本）。名前は make help-all の最後

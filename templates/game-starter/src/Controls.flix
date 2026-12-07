@@ -1,9 +1,9 @@
 // Controls — キーを軸へ写し、World.step で 1 歩進める（Controls.update は毎フレームの入口）。
 // どのキーがどの操作かは KeysDoc（player.keys.json）が決める。Doc の読み込み（loadDocs）と、
-// 保存即反映（watchFile）・F1 一括リロードの読み直しもここに置く。
+// 保存即反映（watchFile）・F1 一括リロードの表は Res.docRows から作る。
 mod Controls {
 
-    use fge::{App, DocTable, GameEngine, PxSpriteDoc, Resources, ShaderDoc, ShaderJson, SortingLayer, Vec2}
+    use fge::{App, GameEngine, SortingLayer, Vec2}
 
     /// 毎フレームのシステム。表紙では Enter かクリックで遊びへ進む。終了の確認の窓が出ている間は Enter で終わる・Esc で戻る。
     /// Esc と Enter は OS の決まりに合わせた固定のキー（割り当ての Doc には載せない）。
@@ -38,27 +38,8 @@ mod Controls {
             case None                      => w
         }
 
-    // ── Doc の読み込み・読み直し（watchFile / F1） ──
+    // ── Doc の読み込み ──
 
-    /// 起動時と描き出しが同じ形で読む Doc の束。
-    pub def loadDocs(): Res.Docs \ Fs.FileRead =
-        { game = GameDoc.loadOr(GameDoc.path()), keys = KeysDoc.loadOr(KeysDoc.path()), theme = ThemeDoc.loadOr(ThemeDoc.path()),
-          sprites = PxSpriteDoc.load(Res.spritePath()), shader = loadShader() }
-
-    /// 空の塗り。壊れていれば engine の見本の面にする（何も出ないより気付ける）。
-    def loadShader(): ShaderDoc.Spec \ Fs.FileRead =
-        ShaderJson.loadOr(ShaderDoc.demoSurface(), Res.shaderPath())
-
-    /// Doc の一覧表(DocTable)。watchFile・F1 の一括リロード・Studio へ名乗る「表示中」の 3 つは、どれもこの 1 枚から導出する。
-    /// docId は project.json の editor.resources[] の id と同じ物。
-    /// Doc を足すときは Res に欄と with* を足し、ここに Resources.reloadRow を 1 行足す。
-    /// 読み直しで替わるのは Res だけで、World に収め直す物が無いので settle は (_, w) -> w。
-    pub def docTable(): List[DocTable.Entry[Resources.With[Res.Res, World.World]]] =
-        let unchanged = (_, w) -> w;
-        Resources.reloadRow("game", GameDoc.path(), res -> Res.withGame(GameDoc.loadOr(GameDoc.path()), res), unchanged)
-            :: Resources.reloadRow("keys", KeysDoc.path(), res -> Res.withKeys(KeysDoc.loadOr(KeysDoc.path()), res), unchanged)
-            :: Resources.reloadRow("theme", ThemeDoc.path(), res -> Res.withTheme(ThemeDoc.loadOr(ThemeDoc.path()), res), unchanged)
-            :: Resources.reloadRow("sprite", Res.spritePath(), res -> Res.withSprites(PxSpriteDoc.load(Res.spritePath()), res), unchanged)
-            :: Resources.reloadRow("shader", Res.shaderPath(), res -> Res.withShader(loadShader(), res), unchanged)
-            :: Nil
+    /// 起動時と描き出しが同じ形で読む描く元（Res.docRows の全行を既定値の上に順に読む）。
+    pub def loadDocs(): Res.Res \ Fs.FileRead = DocRow.loadAll(Res.docRows(), Res.defaults())
 }

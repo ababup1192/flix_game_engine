@@ -1,9 +1,9 @@
 // Controls — キーとマウスを入力へ写し、World.step で 1 歩進める（Controls.update は毎フレームの入口）。
 // どのキーがどの操作かは KeysDoc（player.keys.json）が決める。Doc の読み込み（loadDocs）と、
-// 保存即反映（watchFile）・F1 一括リロードの読み直しもここに置く。
+// 保存即反映（watchFile）・F1 一括リロードの表は Res.docRows から作る。
 mod Controls {
 
-    use fge::{App, DocTable, GameEngine, LoadProgress, Resources, SortingLayer, Vec2}
+    use fge::{App, GameEngine, LoadProgress, SortingLayer, Vec2}
 
     /// 毎フレームのシステム。表紙では Enter かクリックで遊びへ進む（クリックはマウスも取り込む）。
     /// 取り込み中の Esc は放すだけ・放している間の Esc は終了の確認を出す。確認の窓が出ている間は Enter で終わる・Esc で戻る。
@@ -44,23 +44,9 @@ mod Controls {
             case None                      => w
         }
 
-    // ── Doc の読み込み・読み直し（watchFile / F1） ──
+    // ── Doc の読み込み ──
 
-    /// 起動時と描き出しが同じ形で読む Doc の束。
-    pub def loadDocs(): Res.Docs \ Fs.FileRead + IO + LoadProgress =
-        { game = GameDoc.loadOr(GameDoc.path()), keys = KeysDoc.loadOr(KeysDoc.path()), look = LookDoc.loadOr(LookDoc.path()),
-          walk = WalkDoc.loadOr(WalkDoc.path()), places = PlacesDoc.load(PlacesDoc.path()), hero = Hero.loadOrBug() }
-
-    /// Doc の一覧表(DocTable)。watchFile・F1 の一括リロード・Studio へ名乗る「表示中」の 3 つは、どれもこの 1 枚から導出する。
-    /// docId は project.json の editor.resources[] の id と同じ物。
-    /// Doc を足すときは Res に欄と with* を足し、ここに Resources.reloadRow を 1 行足す。
-    /// 読み直しで替わるのは Res だけで、World に収め直す物が無いので settle は (_, w) -> w。
-    pub def docTable(): List[DocTable.Entry[Resources.With[Res.Res, World.World]]] =
-        let unchanged = (_, w) -> w;
-        Resources.reloadRow("game", GameDoc.path(), res -> Res.withGame(GameDoc.loadOr(GameDoc.path()), res), unchanged)
-            :: Resources.reloadRow("keys", KeysDoc.path(), res -> Res.withKeys(KeysDoc.loadOr(KeysDoc.path()), res), unchanged)
-            :: Resources.reloadRow("look", LookDoc.path(), res -> Res.withLook(LookDoc.loadOr(LookDoc.path()), res), unchanged)
-            :: Resources.reloadRow("walk", WalkDoc.path(), res -> Res.withWalk(WalkDoc.loadOr(WalkDoc.path()), res), unchanged)
-            :: Resources.reloadRow("places", PlacesDoc.path(), res -> Res.withPlaces(PlacesDoc.load(PlacesDoc.path()), res), unchanged)
-            :: Nil
+    /// 起動時と描き出しが同じ形で読む描く元（Res.docRows の全行を既定値の上に順に読む。hero は表に載せず既定値の引数）。
+    pub def loadDocs(): Res.Res \ Fs.FileRead + IO + LoadProgress =
+        DocRow.loadAll(Res.docRows(), Res.defaults(Hero.loadOrBug()))
 }
