@@ -62,7 +62,7 @@ mod TestFxParticles {
     @Test
     def testParticlesOfAllUsesEachBurstsAge(): Unit \ Assert =
         let spec = { name = "test", duration = 1.0, note = None, emitters = { count = 1 | emitter() } :: Nil };
-        let bursts = Fx.burst(spec, 0, { x = 100.0, y = 0.0 }, 1.0) :: Nil;
+        let bursts = Fx.makeBurst(spec, 0, { x = 100.0, y = 0.0 }, 1.0) :: Nil;
         Assert.assertEq(expected = List#{(105.0, 0.0)},
             Fx.particlesOfAll(1.5, bursts) |> List.map(p -> (round(p#center#x), round(p#center#y))))
 }
