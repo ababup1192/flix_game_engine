@@ -37,7 +37,7 @@ type StarterRead struct {
 const starterReadMark = "[fge 骨組みの一覧]"
 
 // starterRepeatMessage は 2 回目以降の理由（宣言の一覧は 1 回目だけ）。
-const starterRepeatMessage = "雛形の丸ごと読みは止めています。直す所は `bin/fge refactor show <Mod.名前>`（周りも見るなら `context`）で引いてください。1 本だけなら Read で読めます。"
+const starterRepeatMessage = "雛形の丸ごと読みは止めています（Read で 1 本ずつ開いても量は同じです）。配線（App の組み立て・入力→状態→描画）は `bin/fge refactor show Game.app,World.step,View.frame,Controls.update` の 1 手、直す所は `bin/fge refactor show <Mod.名前>`（周りも見るなら `context`）で引いてください。"
 
 var (
 	starterMod  = regexp.MustCompile(`^\s*mod\s+([A-Za-z_][A-Za-z0-9_.]*)\s*\{`)
@@ -96,6 +96,10 @@ func starterTargets(cmd, cwd string, g *ReadGuard) (files []string, project stri
 	seen := map[string]bool{}
 	args := append(WholeCatTargets(cmd, g.CatCommands), BroadReadTargets(cmd, g)...)
 	for _, arg := range append(args, loopReadTargets(cmd, g)...) {
+		// 変数の残った語（ループの外から見た src/$f.flix）は実在しない 1 本に数えると全体を捨てる。
+		if strings.Contains(arg, "$") {
+			continue
+		}
 		paths := []string{resolveDir(dir, arg)}
 		if strings.ContainsAny(arg, "*?[") {
 			paths, _ = filepath.Glob(resolveDir(dir, arg))
@@ -267,12 +271,15 @@ func loopReadTargets(cmd string, g *ReadGuard) []string {
 			continue
 		}
 		body := strings.TrimSpace(strings.TrimPrefix(seg, "do "))
-		joined := strings.Join(items, " ")
-		for _, ref := range []string{`"$` + name + `"`, `"${` + name + `}"`, "${" + name + "}", "$" + name} {
-			body = strings.ReplaceAll(body, ref, joined)
+		// 語ごとに差し替える: 変数がパスの途中にある形（cat src/$f.flix）を、並べた語を 1 本に繋いで壊さないため。
+		for _, item := range items {
+			one := body
+			for _, ref := range []string{"${" + name + "}", "$" + name} {
+				one = strings.ReplaceAll(one, ref, item)
+			}
+			out = append(out, WholeCatTargets(one, g.CatCommands)...)
+			out = append(out, BroadReadTargets(one, g)...)
 		}
-		out = append(out, WholeCatTargets(body, g.CatCommands)...)
-		out = append(out, BroadReadTargets(body, g)...)
 	}
 	return out
 }
