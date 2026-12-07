@@ -78,7 +78,7 @@ var fixHints = map[string]string{
 	"snd.breaks":           "そのままでよい（破った所として報告に残る）",
 	"snd.clip":             "post に normalize を書く（倍率だけで ±1 に収める）か、声の gain を下げる",
 	"snd.seam.step":        "ループの頭と終わりの値をそろえる（ゼロ交差で切る・終わりに短い fade）",
-	"snd.seam.level":       "ループの終わりと頭の音量をそろえる（終わりの減衰を短く・頭の立ち上がりを遅く）",
+	"snd.seam.level":       "ループの終わりと頭の音量をそろえる（終わりの減衰を短く・頭の立ち上がりを遅く。曲なら旋律の最後の小節を休みで終えない）",
 	"snd.bars":             "曲の長さを tempo の整数小節にする（loop の頭か曲の終わりを小節の頭へ）",
 	"snd.loudness":         "post に normalize（lufs を省くと kind の目安）",
 	"snd.peak":             "post に normalize（peak_dbtp の上限で倍率を下げる）",

@@ -140,6 +140,7 @@
     {"about": "ブラウザ版の頁の JS の名前の照らし（exportweb_tapcheck_test が engine_web/js/fge-web.js を読む）", "reads": {"prefixes": ["engine_web/js/"]}, "pkgs": ["."]},
     {"about": "docs の schema（px の op の表と比べる）", "reads": {"prefixes": ["docs/"], "suffixes": [".schema.json"]}, "pkgs": ["px", "apidigest", "hooks"]},
     {"about": "形の道具の schema（shape のテストが docs/shape.schema.json と go/internal/shape の写しを比べる）", "reads": {"basenames": ["shape.schema.json"]}, "pkgs": ["shape"]},
+    {"about": "スターターの音（snd の TestStartersMatchExample が game-starter・game-starter-3d の art/・atelier/ を見本の build と比べる）", "reads": {"prefixes": ["templates/game-starter/art/", "templates/game-starter/atelier/", "templates/game-starter-3d/art/", "templates/game-starter-3d/atelier/"]}, "pkgs": ["snd"]},
     {"about": "音の op の表（snd の TestDocsAreInSync が docs/snd-ops.md を生成物と比べる。docs-sync に snd の検査は無い）", "reads": {"basenames": ["snd-ops.md"]}, "docs": true, "pkgs": ["snd"]},
     {"about": "agents-pack と .claude の json（manifest・codex-hooks ほか）", "reads": {"prefixes": ["agents-pack/", ".claude/"]}, "pkgs": ["genrules", "hooks", "prunetools", "status", "syncagents"]},
     {"about": "lint/ の doc の参照の表", "reads": {"prefixes": ["lint/"]}, "pkgs": ["docrefs", "gates"]},

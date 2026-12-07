@@ -177,3 +177,11 @@ func TestTruePeakSeesBetweenSamples(t *testing.T) {
 		t.Fatalf("標本 %.3f・true peak %.3f", p, tp)
 	}
 }
+
+// mus.bars に和音の並びを渡した時は、part を渡すよう言う。
+func TestBarsRejectsChordList(t *testing.T) {
+	_, err := starBuild(t, "p = mus.chords(\"C | G\")\nmus.bars(p)\n")
+	if err == nil || !strings.Contains(err.Error(), "part（mus.mml") {
+		t.Fatalf("part を渡すよう言うはず: %v", err)
+	}
+}

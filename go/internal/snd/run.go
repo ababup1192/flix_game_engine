@@ -2,6 +2,7 @@ package snd
 
 // fge snd の口。
 //
+//	fge snd example                                          調え済みの台本の見本を出す（example.go）
 //	fge snd build <x.snd.star|x.sndsrc.json>... [--check]   鳴らして検査し、gate を通れば target の WAV を書く
 //	fge snd gen <x.snd.star>                                 台本が書いた sndsrc と譜面をファイルへ書く
 //	fge snd snap <x.snd.star|x.sndsrc.json> [--new] [--max N] build して、書いた WAV を fge rounds の周に積む
@@ -26,6 +27,7 @@ import (
 
 const usage = `使い方: bin/fge snd <口> ...   音の指定（*.sndsrc.json・台本 *.snd.star）を鳴らして検査する（ゲームのルートで流す）
 
+  snd example                   調え済みの台本の見本（効果音 2・曲 1）を出す。> art/sound.snd.star で使える
   snd build <x.snd.star か x.sndsrc.json>... [--check]
       鳴らして検査し、gate を通れば target の WAV を書く（--check は検査だけ。既定はステレオ・"channels": "mono" で 1 本）。
       検査の結果は debug/snd/<名前>/report.json（check に score・next・1 件ずつの code・got・want・gap・fix）・
@@ -56,6 +58,9 @@ func Run(out, errOut *strings.Builder, engineRoot, workRoot string, args []strin
 	}
 	rest := args[1:]
 	switch args[0] {
+	case "example":
+		out.WriteString(exampleScript)
+		return 0
 	case "build":
 		return cmdBuild(out, errOut, engineRoot, workRoot, rest, asJSON)
 	case "gen":

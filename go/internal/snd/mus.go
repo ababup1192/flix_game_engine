@@ -230,6 +230,9 @@ func partOf(fn string, v starlark.Value) ([]string, error) {
 	for i := range out {
 		s, ok := starlark.AsString(l.Index(i))
 		if !ok {
+			if _, isList := l.Index(i).(*starlark.List); isList {
+				return nil, fmt.Errorf("%s: 和音の並び（mus.chords の戻り）は渡せない。part（mus.mml・mus.arp などの戻り）を渡す。小節の数は len(chords)", fn)
+			}
 			return nil, fmt.Errorf("%s: 段 %d が文字列でない", fn, i)
 		}
 		out[i] = s

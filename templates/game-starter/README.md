@@ -50,6 +50,13 @@ Flix コンパイラはエンジンリポの `bin/flix` ラッパ経由で呼ぶ
 
 それぞれに Studio 用の schema が並んでいて、`project.json` の `editor.resources` が宣言しています。欄を足す時は `src/doc/` の `*Doc.flix`（欄の宣言）を直し、`bin/fge task doc-schema` で schema を書き直します。
 
+## 音
+
+最初から効果音 2 つ（始める・終了の確認）と曲 1 本が鳴ります。台本は `art/sound.snd.star`（足すのは 1 行）、WAV は `atelier/`、名前と鳴らす所は `src/Sound.flix`。
+
+- `atelier/` の音は試しの置き場です。配る前に人が `assets/` へ写して採用し、`project.json` の `sounds` の path を替えます（`dist` は `assets` と `project.json` だけを入れます）。
+- ブラウザ版へ出す時、自作の音なら `AUDIO=ok` を付けます（付けないと web の書き出しが止まります）。
+
 ## ゲームを作る人が消してよい物
 
 どれもゲームの骨組みの外側に付いているので、要らなければ消せます。
