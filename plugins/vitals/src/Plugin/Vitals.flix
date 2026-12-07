@@ -1,5 +1,12 @@
 // Plugin.Vitals — 体力・無敵時間・のけぞり。呼ばれるだけの純粋な関数と record（World も Doc も引かない）。
 // 単位: 時間は秒・のけぞりは呼び手が決めた向きと大きさの Vec2（動かすのは呼び手）。
+//
+// 例:
+//   World の欄に vitals = Vitals.init(Doc の maxHp)
+//   step:     let v1 = Vitals.tick(dt, w#vitals);
+//             let (v2, hit) = if (touchesEnemy) Vitals.hurt(1, { x = 80.0, y = -60.0 }, 1.0, v1) else (v1, false);  // 押し返しの向きと無敵の秒は Doc から
+//             if (Vitals.isDead(v2)) ゲームオーバーへ else { vitals = v2 | w }   // hit が true の時だけ音・演出
+//   View:     if (not Vitals.isBlinking(w#time, w#vitals)) 自機を描く・体力の表示は w#vitals#hp / #maxHp
 pub mod Plugin.Vitals {
 
     use fge::Vec2

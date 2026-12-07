@@ -1,5 +1,12 @@
 // Plugin.GridMove — 升から升へ 1 歩ずつ進む移動と箱押し。純粋な関数と record（World も Doc も引かない）。
 // 升は Grid.Cell で受け渡す。歩く間の位置は posOf が 2 つの升の中心をなめらかにつなぐ（絵を動かすのは呼び手）。
+//
+// 例:
+//   World の欄に mover = GridMove.init({ x = 2, y = 3 })（箱押しなら boxes = List[Grid.Cell] も）
+//   step:     let m1 = GridMove.advance(dt, Doc の stepSeconds, w#mover);
+//             let m2 = match 押した向き { case Some(dir) => GridMove.tryStep(World.canEnter(level), dir, m1) case None => m1 };
+//             箱押しは (m2, boxes2, pushed) = GridMove.push(solid, w#boxes, dir, m1)（pushed の before・after で箱の絵を遅れて動かす）
+//   View:     GridMove.posOf(tileSize, Curve.Ease.…, w#mover) の位置へ絵を置く。歩き終わり（isMoving が false）で到着の判定
 pub mod Plugin.GridMove {
 
     use fge::{Curve, Dir4, Grid, Vec2}

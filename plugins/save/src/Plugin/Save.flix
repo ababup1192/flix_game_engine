@@ -3,6 +3,15 @@
 // 流れ: 起動で load（World の pending の初めの値と読んだ結果が返る）→ 宿などで request → output が書く。
 // 前のセーブを消さない決め（docs/save-compat.md の 5・6）は門（Gate）が持つ:
 //   Open = そのまま書ける・Keep = 書く前に読んだ字を控えへ写す・Block = 未来の版か読めない物なので書かない。
+//
+// 例（Toy = (hp, name) の値を 1 枠に保存する）:
+//   toJson(t)   = JsonCodec.encodeObject(("hp", JsonCodec.encodeInt(fst(t))) :: ("name", JsonCodec.encodeString(snd(t))) :: Nil)
+//   fromJson(j) = JsonCodec.expectObject(j) |> Option.map(o -> (JsonCodec.intOr("hp", 10, o), JsonCodec.stringOr("name", "none", o))) |> Option.toOk("object でない")
+//   codec       = Save.make(SaveFormat.make("名前", 1), toJson, fromJson)   // 版を上げる時は |> SaveFormat.withMigration(1, 古い版の Json -> Result[String, Json])
+//   起動        opened = Save.load(codec, 1)（Controls.loadDocs で読み、Res の欄へ）→ World.initial() の pending に opened#pending・opened#state が Found(v) なら v で続きから
+//   保存        { pending = Save.request(値, w#pending) | w }・新しく始める時は { pending = Save.restart(w#pending) | World.initial() }
+//   Main        App.addOutput(Resources.liftOutput(Save.output(codec, w -> w#pending)))
+//   表示        Save.isBlocked(w#pending) が true なら「記録できません」を出す
 pub mod Plugin.Save {
 
     use Util.Json.Json
