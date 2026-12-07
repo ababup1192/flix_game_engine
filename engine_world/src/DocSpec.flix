@@ -26,8 +26,8 @@ pub mod DocSpec {
     /// Doc 1 種の欄の宣言（make で作る）。
     pub type alias Spec[r] = SpecOf[r]
 
-    /// linesOf = Doc の JSON を読んで言う行・schema = toSchema の出力（r は閉じ込めて消す）。
-    enum FileCheckOf({ docPath = String, schemaPath = String, linesOf = Json -> List[String], schema = Json })
+    /// linesOf = Doc の JSON を読んで言う行・schema = toSchema の出力・seedDoc = toJson の出力（r は閉じ込めて消す）。
+    enum FileCheckOf({ docPath = String, schemaPath = String, linesOf = Json -> List[String], schema = Json, seedDoc = Json })
 
     /// 出した Doc とその schema の組（file で作り、checkFiles に並べる）。
     pub type alias FileCheck = FileCheckOf
@@ -94,7 +94,7 @@ pub mod DocSpec {
         })
 
     /// 組ごとに schema のファイルを toSchema の出力で書き直す（中身が同じなら書かない）。返すのは書いた・書けなかった行。
-    // WhyNot: Doc の方は書き直さない — Doc は人と Studio が書く値で、spec から作れるのは既定値だけ。
+    // WhyNot: Doc の方は書き直さない（無い時だけ writeMissingDocs）— Doc は人と Studio が書く値で、spec から作れるのは既定値だけ。
     pub def writeSchemas(entries: List[FileCheck]): List[String] \ {Fs.FileRead, Fs.FileWrite} =
         entries |> List.filterMap(writeSchema)
 
@@ -107,12 +107,36 @@ pub mod DocSpec {
             case Err(error) => Some("${c#schemaPath}: 書けない（${error}）")
         }
 
+    /// seed を Doc の JSON にした物（鍵 version は 1・あとは欄ごとの値）。loadOr で読むと seed に戻る。
+    pub def toJson(spec: Spec[r], seed: r): Json = docJsonAt(bodyIn(spec), erase(seed))
+
+    def docJsonAt(body: Body, seed: Object): Json =
+        match DocField.Internal.encodeRows(body#rows, seed) {
+            case JObject(m) => JObject(Map.insert("version", JNumber(JsonCodec.intToBd(1)), m))
+            case other      => other
+        }
+
+    /// 組ごとに Doc のファイルが無ければ toJson の出力で書く。あれば（読めなくても）触らない。返すのは書いた・書けなかった行。
+    // WhyNot: あるファイルは直さない — 人と Studio が直した値を消さないため。
+    pub def writeMissingDocs(entries: List[FileCheck]): List[String] \ {Fs.FileRead, Fs.FileWrite} =
+        entries |> List.filterMap(writeMissingDoc)
+
+    def writeMissingDoc(entry: FileCheck): Option[String] \ {Fs.FileRead, Fs.FileWrite} =
+        let FileCheckOf.FileCheckOf(c) = entry;
+        match (run { Fs.ReadFile.read(c#docPath) } with Fs.ReadFile.runWithFileRead) {
+            case Ok(_)  => None
+            case Err(_) => match (run { Fs.WriteFile.write({ str = pretty(c#seedDoc) + "\n" }, c#docPath) } with Fs.WriteFile.runWithFileWrite) {
+                case Ok(_)      => Some("書いた: ${c#docPath}")
+                case Err(error) => Some("${c#docPath}: 書けない（${error}）")
+            }
+        }
+
     /// docPath の Doc と schemaPath の schema を spec で照らす組。seed は既定値（defaults()）。
     pub def file(spec: Spec[r], seed: r, docPath: String, schemaPath: String): FileCheck = fileAt(bodyIn(spec), erase(seed), docPath, schemaPath)
 
     def fileAt(body: Body, seed: Object, docPath: String, schemaPath: String): FileCheck =
         FileCheckOf.FileCheckOf({ docPath = docPath, schemaPath = schemaPath,
-                                  linesOf = json -> snd(readAt(body, seed, json)), schema = schemaAt(body, seed) })
+                                  linesOf = json -> snd(readAt(body, seed, json)), schema = schemaAt(body, seed), seedDoc = docJsonAt(body, seed) })
 
     /// 出した Doc が 1 行も言わずに読めるか・schema のファイルが toSchema の出力と同じか。違う所を 1 行ずつ返す（揃っていれば Nil）。
     /// schema の最上位の "//" で始まる鍵は注釈なので比べない。
