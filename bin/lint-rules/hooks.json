@@ -87,7 +87,7 @@
     "assetsDir": "assets",
     "atelierDir": "atelier",
     "suffixes": [".sprite.json", ".anim.json", ".chip.json", ".sfx.json", ".png", ".wav", ".ogg", ".mp3", ".ttf", ".otf"],
-    "message": "{path} は素材のスロットなので直に書けません。AI が作る素材は atelier/ に書きます（中身は同じ Doc 形式）。採用は swap で、前の中身は atelier/archive/ に積まれます。代わりに {atelier} へ書いてください。",
+    "message": "{path} は素材のスロットなので直に書けません。AI が作る素材は atelier/ に書きます（中身は同じ Doc 形式）。assets/ へ写す採用は人が Studio で行います。`bin/fge swap` はありません。代わりに {atelier} へ書いてください（音の WAV は atelier/ のまま project.json の sounds の path に書けば鳴ります。今は path を手で書きます）。",
     "bashInPlace": ["tee", "truncate"],
     "bashCopy": ["cp", "mv", "install", "rsync", "ln"]
   },
