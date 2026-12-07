@@ -159,7 +159,7 @@ mod TestHeadless {
         let lease = { deadline = 10_500_000_000i64, window = 180i64 };
         Assert.assertEq(
             expected = (10i64, 0i64),
-            (App.Headless.idleLeftSecs(0i64, lease), App.Headless.idleLeftSecs(20_000_000_000i64, lease)))
+            (App.Headless.idleLeftSeconds(0i64, lease), App.Headless.idleLeftSeconds(20_000_000_000i64, lease)))
 
     // ========================================================================
     // resident.json

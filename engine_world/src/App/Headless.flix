@@ -226,7 +226,7 @@ pub mod App.Headless {
         if (deadline >= lease#deadline) { deadline = deadline, window = windowSecs } else lease
 
     /// 寿命の残りの秒（切れていれば 0）。
-    pub def idleLeftSecs(nowNs: Int64, lease: Lease): Int64 =
+    pub def idleLeftSeconds(nowNs: Int64, lease: Lease): Int64 =
         Int64.max(0i64, (lease#deadline - nowNs) / 1_000_000_000i64)
 
     /// resident.json の 1 件（値は全部文字列。games.json と同じ流儀）。
@@ -423,7 +423,7 @@ pub mod App.Headless {
         let lease = leaseOf(station);
         let text = helloText({ pid = station#pid, dir = station#dir, manifest = station#manifest,
                                served = served.get(), busy = busy.get(),
-                               idleLeft = idleLeftSecs(System.nanoTime(), lease), idleWindow = lease#window,
+                               idleLeft = idleLeftSeconds(System.nanoTime(), lease), idleWindow = lease#window,
                                env = station#startEnv, jobs = station#names });
         body.write(text.getBytes("UTF-8"));
         body.flush()

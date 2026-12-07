@@ -155,7 +155,7 @@
 - 初期 World だけを持つ空の App。絵はまだ無い（withView で繋ぐまで何も描かない）。
   `pub def make(init: w): App[w, ef]`
 - 初期 World を design 解像度（project.json の designWidth/Height）から組む入口。
-  `pub def makeWith(f: Vec2.Vec2 -> w \ ef): App[w, ef]`
+  `pub def makeFromDesign(f: Vec2.Vec2 -> w \ ef): App[w, ef]`
 - 起動時に 1 回だけ走るシステムを末尾へ繋ぐ（追加順に適用される）。
   `pub def addStartup(sys: w -> w \ ef, app: App[w, ef]): App[w, ef]`
 - 毎フレーム走るシステムを末尾へ繋ぐ（追加順に適用される）。
@@ -483,7 +483,7 @@
 - nowNs から windowSecs の寿命を取る。今の寿命の方が長く残っていれば今のまま（短い幅で縮めない）。
   `pub def extendLease(nowNs: Int64, windowSecs: Int64, lease: Lease): Lease`
 - 寿命の残りの秒（切れていれば 0）。
-  `pub def idleLeftSecs(nowNs: Int64, lease: Lease): Int64`
+  `pub def idleLeftSeconds(nowNs: Int64, lease: Lease): Int64`
 - resident.json の 1 件（値は全部文字列。games.json と同じ流儀）。
   `pub type alias ResidentEntry = { pid = String, port = String, dir = String, manifest = String, started = String }`
 - resident.json の中身。
@@ -622,7 +622,7 @@
 - 番号 id の依頼が済んだか。後の番号の回でまとめて描き終えていても済んだ扱い
   `pub def isRenderSettled(id: Int64, done: Int64): Bool`
 - 橋が主の糸の答えを待つ秒数。`wait=<秒>`（1〜600）があればそれ、無ければ view=shot は 60 秒、ほかは 10 秒。
-  `pub def answerWaitSecs(params: Map[String, String]): Int64`
+  `pub def answerWaitSeconds(params: Map[String, String]): Int64`
 - 時間内に答えられなかったときの応答。古い Studio はこの 1 行目を「描いている途中」と読む
   `pub def busyText(): String`
 - 描き出しの実体（App.onRenderRequest）を登録していないゲームへの応答。

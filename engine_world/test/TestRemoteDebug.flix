@@ -261,22 +261,22 @@ mod TestRemoteDebug {
     /// 1 枚撮り（view=shot）の要求は、橋が主の糸の答えを 60 秒待つ。
     @Test
     def testAnswerWaitIsLongForShot(): Unit \ Assert =
-        Assert.assertEq(expected = 60i64, App.RemoteDebug.answerWaitSecs(Map#{ "view" => "shot" }))
+        Assert.assertEq(expected = 60i64, App.RemoteDebug.answerWaitSeconds(Map#{ "view" => "shot" }))
 
     /// それ以外の要求は 10 秒のまま（主の糸が固まったら 10 秒で気づく）。
     @Test
     def testAnswerWaitStaysShortForStatus(): Unit \ Assert =
-        Assert.assertEq(expected = 10i64, App.RemoteDebug.answerWaitSecs(Map#{ "view" => "status" }))
+        Assert.assertEq(expected = 10i64, App.RemoteDebug.answerWaitSeconds(Map#{ "view" => "status" }))
 
     /// wait=<秒> があれば、それを使う。
     @Test
     def testAnswerWaitTakesWaitParam(): Unit \ Assert =
-        Assert.assertEq(expected = 120i64, App.RemoteDebug.answerWaitSecs(Map#{ "view" => "shot", "wait" => "120" }))
+        Assert.assertEq(expected = 120i64, App.RemoteDebug.answerWaitSeconds(Map#{ "view" => "shot", "wait" => "120" }))
 
     /// 範囲の外（1〜600 の外）の wait= は使わない。
     @Test
     def testAnswerWaitIgnoresOutOfRangeWait(): Unit \ Assert =
-        Assert.assertEq(expected = 10i64, App.RemoteDebug.answerWaitSecs(Map#{ "wait" => "0" }))
+        Assert.assertEq(expected = 10i64, App.RemoteDebug.answerWaitSeconds(Map#{ "wait" => "0" }))
 
     // ── /flow?apply=1&halt=1 の履歴 ──
 

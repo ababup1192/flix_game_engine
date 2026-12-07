@@ -341,14 +341,14 @@ mod TestApp {
             ((visible#position#x, visible#position#y), (visible#size#x, visible#size#y)))
 
     // ========================================================================
-    // makeWith: 初期 World は design サイズから組める
+    // makeFromDesign: 初期 World は design サイズから組める
     // ========================================================================
 
-    // makeWith の init は design サイズを受け取る（launch が画面サイズを渡して呼ぶ）。
+    // makeFromDesign の init は design サイズを受け取る（launch が画面サイズを渡して呼ぶ）。
     // 320 の半分 = 160 が出れば、画面中央のような導出をゲーム側がベタ書きせずに書ける。
     @Test
     def testMakeWithBuildsInitFromViewport(): Unit \ Assert =
-        let app = App.makeWith(design -> design#x / 2.0);
+        let app = App.makeFromDesign(design -> design#x / 2.0);
         let init = App.Internal.RecFields.simOf(App.rec(app))#init;
         Assert.assertEq(expected = 160.0, init(testViewport()))
 
