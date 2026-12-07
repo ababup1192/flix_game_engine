@@ -261,7 +261,7 @@ func runSyncCheck(cmd *exec.Cmd, max time.Duration) (text string, code int, time
 	return "", 0, true
 }
 
-// summarizeCheck は流した check の出力 text から、要約の頭（件数と根の数）・根の最初の 2 行（各 100 字まで）・未定義の名前・型だけか を取る。
+// summarizeCheck は流した check の出力 text から、要約の頭（件数と根の数）・根の全部（根が無ければ最初の 2 行。各 100 字まで）・未定義の名前・型だけか を取る。
 func summarizeCheck(root, text string) (head, lines string, undefinedOnly bool) {
 	var rest []string
 	for _, l := range strings.Split(strings.TrimSpace(text), "\n") {
@@ -287,6 +287,18 @@ func summarizeCheck(root, text string) (head, lines string, undefinedOnly bool) 
 		if b, err := os.ReadFile(filepath.Join(root, ".test-logs", "check.log")); err == nil {
 			rep := explainerror.Analyze(rules, string(b), explainerror.Options{})
 			head = fmt.Sprintf("NG %d 件（根 %d）", rep.Count, len(rep.Roots))
+			// 根 1 だけ見せると、それを直して打ち直す往復になる。根は全部並べる。
+			if len(rep.Roots) > 0 {
+				var rl []string
+				for i, rt := range rep.Roots {
+					e := rt.Entry
+					rl = append(rl, fmt.Sprintf("  根 %d（%s:%d）%s Error  %s", i+1, e.File, e.Line, e.Kind, clipRunes(e.Msg, 100)))
+					if rt.Hint != "" {
+						rl = append(rl, "    → "+clipRunes(rt.Hint, 100))
+					}
+				}
+				lines = strings.Join(rl, "\n")
+			}
 			undefinedOnly = rep.Failed && len(rep.Roots) == 0 && len(rep.UseMissing) == 0 && !rep.DepsUnreadable && len(rep.Bodies) > 0
 			for _, b := range rep.Bodies {
 				if !strings.HasPrefix(b.Entry.Msg, "Undefined name") && !strings.HasPrefix(b.Entry.Msg, "Undefined type") {

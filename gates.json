@@ -136,6 +136,7 @@
   "goReads": [
     {"about": "engine 側の src を読む go のテスト（api-digest・doc の参照・fallback・forbid・precommit ほか）", "reads": {"prefixes": ["engine/src/", "engine_world/src/", "engine_tools/src/", "render_gl/src/"]}, "pkgs": ["apidigest", "apiindex", "apireleased", "docrefs", "f32", "fallback", "flixdecl", "forbid", "headlessrun", "precommit", "quadratic", "viewperf", "."]},
     {"about": "templates/ の本物を読む go のテスト（yarn の template_vocab が sound-novel-starter の語彙。tape の shrink が読むのは mk/tape.mk で wiring が拾う。ほかの go のテストの templates/ は一時フォルダの作り物）", "reads": {"prefixes": ["templates/sound-novel-starter/"]}, "pkgs": ["yarn"]},
+    {"about": "雛形の丸読みの hook（starterread_test が templates/game-starter の src・test を写してベンチの台を作る）", "reads": {"prefixes": ["templates/game-starter/"]}, "pkgs": ["hooks"]},
     {"about": "ブラウザ版のキーの突き合わせ（exportweb_touch_test が templates の project.json・keys.schema.json と engine_web の WebLayer.flix を読む）", "reads": {"anyOf": [{"prefixes": ["templates/"], "basenames": ["project.json", "keys.schema.json"]}, {"prefixes": ["engine_web/src/"]}]}, "pkgs": ["."]},
     {"about": "ブラウザ版の頁の JS の名前の照らし（exportweb_tapcheck_test が engine_web/js/fge-web.js を読む）", "reads": {"prefixes": ["engine_web/js/"]}, "pkgs": ["."]},
     {"about": "docs の schema（px の op の表と比べる）", "reads": {"prefixes": ["docs/"], "suffixes": [".schema.json"]}, "pkgs": ["px", "apidigest", "hooks"]},
