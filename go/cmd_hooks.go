@@ -9,11 +9,13 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"io"
 	"os"
 	"strings"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/anim"
+	"github.com/ababup1192/flix_game_engine/go/internal/explainerror"
 	"github.com/ababup1192/flix_game_engine/go/internal/hooks"
 	"github.com/ababup1192/flix_game_engine/go/internal/sprite"
 	"github.com/ababup1192/flix_game_engine/go/internal/status"
@@ -26,6 +28,14 @@ func init() {
 		dir, _ := status.ResolveEngineDir(pkg)
 		return dir
 	}
+	hooks.ExplainSummary = func(root string, code int, logRel, out string) string {
+		var sb strings.Builder
+		c, err := explainerror.Run(&sb, root, []string{"--status", fmt.Sprint(code), "--log", logRel}, strings.NewReader(out), &lazyNames{})
+		if err != nil || c != 0 {
+			return ""
+		}
+		return sb.String()
+	}
 	register("hook-art-edit", "絵に関わるファイルを書いた直後の検査 (PostToolUse)", cmdHookArtEdit)
 	register("hook-flix-touch", "このセッションが .flix を触った印を置く (PostToolUse)", cmdHookFlixTouch)
 	register("hook-flix-work", "作業の区切りで Flix を型検査する (Stop / SubagentStop)", cmdHookFlixWork)
@@ -35,6 +45,7 @@ func init() {
 	register("hook-search-first", ".flix の名前を grep で探す最初の 1 回だけ、grep の代わりに索引（refactor usages）の答えを返す (PreToolUse)", cmdHookSearchFirst)
 	register("hook-search-nudge", ".flix の名前を grep で探した後に、索引で引く道具（refactor search・show・usages）を 1 回だけ案内する (PostToolUse)", cmdHookSearchNudge)
 	register("hook-art-nudge", "sprite.json の束が変わった直後に、rounds snap で見本を作る・r1 を批評させる次の 1 手を案内する (PostToolUse)", cmdHookArtNudge)
+	register("hook-check-nudge", ".flix が最後の check から閾値ぶん変わったら check を 1 回同期で流し、要約の頭を載せる (PostToolUse)・--start は担当の基準を取る (SessionStart)", cmdHookCheckNudge)
 	register("hook-index-warm", "探す道具の索引（refactor show・search・usages）を裏で作り始める (SessionStart)", cmdHookIndexWarm)
 	register("hook-session-diet", "廃止・何もしない (古い settings.json の呼び出しを壊さないため口だけ残す)", cmdHookSessionDiet)
 }
@@ -186,4 +197,17 @@ func cmdHookReadGuard(_, errOut *strings.Builder, _ []string, _ bool) int {
 		return 0
 	}
 	return hooks.RunReadGuard(errOut, c.root, os.Getenv("CLAUDE_PROJECT_DIR"), repoRoot(), c.in)
+}
+
+func cmdHookCheckNudge(out, _ *strings.Builder, rest []string, _ bool) int {
+	c := newHookCall()
+	if !c.active() {
+		return 0
+	}
+	self, err := os.Executable()
+	if err != nil {
+		return 0
+	}
+	start := len(rest) > 0 && rest[0] == "--start"
+	return hooks.RunCheckNudge(out, c.root, repoRoot(), self, start, c.in)
 }

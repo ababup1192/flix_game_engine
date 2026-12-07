@@ -23,6 +23,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ababup1192/flix_game_engine/go/internal/checkfp"
 	"github.com/ababup1192/flix_game_engine/go/internal/explainerror"
 	"github.com/ababup1192/flix_game_engine/go/internal/shellrun"
 )
@@ -77,7 +78,7 @@ func RunFlixWork(errOut io.Writer, root string, in io.Reader) int {
 			writeStopState(r, pkg, sig)
 			continue // コメント・空行だけの差分は型検査の対象にならない
 		}
-		code, out, ok := checkPkg(r, root, pkg)
+		code, out, summary, ok := checkPkgRecorded(r, root, pkg)
 		if !ok {
 			continue // bin/flix が見つからない・起こせない・時間切れ。次の区切りで見る
 		}
@@ -85,11 +86,16 @@ func RunFlixWork(errOut io.Writer, root string, in io.Reader) int {
 		if code == 0 {
 			continue
 		}
-		block := explainerror.FirstErrorBlock(rules, out,
-			*r.FlixWork.ErrorBlockMaxLines, *r.FlixWork.TailLinesWhenNoBlock)
-		msg := fmt.Sprintf("# hook-flix-work: %s で型検査 NG\n%s", filepath.Base(pkg), block)
-		if tip := explainerror.Prescribe(rules, block); tip != "" {
-			msg += "\n" + fmt.Sprintf(rules.TipFormat, tip)
+		var msg string
+		if summary != "" {
+			msg = fmt.Sprintf("# hook-flix-work: %s で型検査 NG\n%s", filepath.Base(pkg), summary)
+		} else {
+			block := explainerror.FirstErrorBlock(rules, out,
+				*r.FlixWork.ErrorBlockMaxLines, *r.FlixWork.TailLinesWhenNoBlock)
+			msg = fmt.Sprintf("# hook-flix-work: %s で型検査 NG\n%s", filepath.Base(pkg), block)
+			if tip := explainerror.Prescribe(rules, block); tip != "" {
+				msg += "\n" + fmt.Sprintf(rules.TipFormat, tip)
+			}
 		}
 		failures = append(failures, msg)
 	}
@@ -99,6 +105,47 @@ func RunFlixWork(errOut io.Writer, root string, in io.Reader) int {
 	fmt.Fprintf(errOut, "%s\n\n(計 %.1fs)\n",
 		strings.Join(failures, "\n\n"), time.Since(t0).Seconds())
 	return 2
+}
+
+// ExplainSummary は check の出力 out（終了コード code）を explain-error の要約にする（main が入れる）。logRel は全文の置き場（root からの相対）。
+// 空を返したら要約なしで記録する。
+// WhyNot: hooks から explain-error の道具（名前の表を持つ main の物）を直に呼ばない。入れ物にしておけば、テストが本物の java や自分自身を起こさない。
+var ExplainSummary = func(root string, code int, logRel, out string) string { return "" }
+
+// checkPkgRecorded は checkPkg の前に、dir の記録（手の check・同期の check・前の Stop が書いた物）が今の入力と同じ sig なら
+// それを返し、java を起こさない。流した時は記録を書く。返す summary は explain-error の要約（無ければ空）。
+func checkPkgRecorded(r *Rules, root, pkg string) (int, string, string, bool) {
+	dir := CheckDir(root, pkg)
+	bin := flixBin(root, dir)
+	if bin == "" {
+		return 0, "", "", false
+	}
+	fp := checkfp.Scan(dir, nil)
+	sig := checkfp.Sig(dir, fp, bin)
+	if rec := checkfp.ReadRecord(root, dir); rec != nil && rec.Sig == sig && (rec.Code == 0 || rec.Summary != "") {
+		rec.At = time.Now().UnixNano()
+		checkfp.WriteRecord(root, dir, rec)
+		return rec.Code, "", rec.Summary, true
+	}
+	code, out, ok := checkPkg(r, root, pkg)
+	if !ok {
+		return 0, "", "", false
+	}
+	summary := ""
+	if err := os.MkdirAll(checkfp.ResultsDir(root), 0o755); err == nil {
+		logPath := checkfp.LogPath(root, dir)
+		if os.WriteFile(logPath, []byte(out), 0o644) == nil {
+			rel, err := filepath.Rel(root, logPath)
+			if err != nil {
+				rel = logPath
+			}
+			summary = ExplainSummary(root, code, filepath.ToSlash(rel), out)
+		}
+	}
+	checkfp.WriteRecord(root, dir, &checkfp.Record{
+		Dir: dir, Sig: sig, Code: code, At: time.Now().UnixNano(), Summary: summary, Source: "stop", Files: fp.Hashes(),
+	})
+	return code, out, summary, true
 }
 
 // checkPkg はそのパッケージで bin/flix check を 1 回流して (終了コード, 出力) を返す。bin/flix が無い・起こせない・

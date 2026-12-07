@@ -127,20 +127,22 @@ func (d *ReadGuardDocs) matches(path string) bool {
 // AssetGuard・ReadGuard は LoadRules では必須にしない（古い hooks.json のゲームで
 // ほかのフックまで止めないため）。欠けていれば各フックが読み直し先を探す（LoadGuardRules）。
 type Rules struct {
-	FlixWork   FlixWork    `json:"flixWork"`
-	Flixlint   FlixlintPin `json:"flixlint"`
+	FlixWork FlixWork    `json:"flixWork"`
+	Flixlint FlixlintPin `json:"flixlint"`
 	// WhyNot: 古い checkd 節だけの hooks.json で止めない。bin/lint-rules はゲームへ sync-agents で配るので、fge-go より古い
 	// hooks.json のゲームがあり、読めないとどのフックも止まる。
-	Legacy *legacyCheckd `json:"checkd"`
-	ArtEdit    ArtEdit     `json:"artEdit"`
-	AssetGuard *AssetGuard `json:"assetGuard"`
-	ReadGuard  *ReadGuard  `json:"readGuard"`
+	Legacy     *legacyCheckd `json:"checkd"`
+	ArtEdit    ArtEdit       `json:"artEdit"`
+	AssetGuard *AssetGuard   `json:"assetGuard"`
+	ReadGuard  *ReadGuard    `json:"readGuard"`
 	// SearchNudge は hook-search-nudge の設定（searchnudge.go）。
 	SearchNudge *SearchNudge `json:"searchNudge"`
 	// ApiFirst は engine の .flix の読みを api の節で返す設定（apifirst.go）。無い hooks.json では何もしない。
 	ApiFirst *ApiFirst `json:"apiFirst"`
 	// ArtNudge は hook-art-nudge の設定（artnudge.go）。
 	ArtNudge *ArtNudge `json:"artNudge"`
+	// CheckNudge は hook-check-nudge の設定（checknudge.go）。無い hooks.json では何もしない。
+	CheckNudge *CheckNudge `json:"checkNudge"`
 }
 
 // LoadRules は規約データを読む。
