@@ -21,16 +21,39 @@ import (
 	"sort"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/ababup1192/flix_game_engine/go/internal/apidigest"
+	"github.com/ababup1192/flix_game_engine/go/internal/suggest"
 )
 
 // MaxLines は 1 回に出す行の上限（旧レシピの head -40）。
 const MaxLines = 40
 
+// ModMaxLines は Mod の節を説明つきで出す行の上限。超えたら宣言 1 行ずつに畳む。
+const ModMaxLines = 60
+
+// maxNearMods は外れた Mod 名に添える近い Mod の数。
+const maxNearMods = 5
+
+var (
+	// sectionModRe は節の見出しの Mod 名の形。route.go の modShapeRe と違い、末尾の . は許さない。
+	sectionModRe = regexp.MustCompile(`^[A-Z][A-Za-z0-9_]*(\.[A-Z][A-Za-z0-9_]*)*$`)
+	// apiWordRe は大小違いで Mod を引く時の字の形。
+	apiWordRe = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)*$`)
+)
+
 // API は engine の根 engine の docs/api-digest から Q を引いて out に書く。
-func API(out io.Writer, engine, q string) int {
+// Q が Mod 名ちょうどならその節を丸ごと（all なら畳まず全部）、そうでなければ Mod.名前 か字を含む行。
+func API(out io.Writer, engine, q string, all bool) int {
 	if q == "" {
 		fmt.Fprintln(out, "usage: bin/fge api <関数名やモジュール名>（make api Q=<…> も同じ）")
 		return 1
+	}
+	// WhyNot: 節の一致を Mod.名前（splitQualified）より先に見る — App.RemoteDebug は Mod の App の名前 RemoteDebug にも読める。
+	secs := apidigest.Sections(engine)
+	if sec, note, ok := apiSectionFor(secs, q); ok {
+		writeSection(out, secs, sec, note, all)
+		return 0
 	}
 	re := compileGrep(q)
 	files, _ := filepath.Glob(filepath.Join(engine, "docs", "api-digest", "*.md"))
@@ -56,10 +79,69 @@ func API(out io.Writer, engine, q string) int {
 	}
 	if len(hits) == 0 {
 		fmt.Fprintf(out, "[api] '%s' に当たりなし。bin/fge module <やりたいこと> で別名を探す\n", q)
+		if sectionModRe.MatchString(q) {
+			if near := nearSectionMods(secs, q); len(near) > 0 {
+				fmt.Fprintf(out, "[api] 近い Mod: %s\n", strings.Join(near, " / "))
+			}
+		}
 		return 0
 	}
 	writeLines(out, hits)
 	return 0
+}
+
+// apiSectionFor は q に当たる節。Mod 名ちょうど、でなければ大小違いで 1 つに決まる時（note に引き直した旨）。
+func apiSectionFor(secs []apidigest.Section, q string) (sec apidigest.Section, note string, ok bool) {
+	if sectionModRe.MatchString(q) {
+		if s, found := apidigest.Find(secs, q); found {
+			return s, "", true
+		}
+	}
+	if !apiWordRe.MatchString(q) {
+		return apidigest.Section{}, "", false
+	}
+	var same []apidigest.Section
+	for _, s := range secs {
+		if strings.EqualFold(s.Mod, q) {
+			same = append(same, s)
+		}
+	}
+	if len(same) != 1 {
+		return apidigest.Section{}, "", false
+	}
+	return same[0], fmt.Sprintf("[api] '%s' を %s として引いた", q, same[0].Mod), true
+}
+
+func nearSectionMods(secs []apidigest.Section, q string) []string {
+	var out []string
+	for _, s := range secs {
+		if closeName(q, s.Mod) {
+			out = append(out, s.Mod)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return suggest.Distance(q, out[i]) < suggest.Distance(q, out[j]) })
+	if len(out) > maxNearMods {
+		out = out[:maxNearMods]
+	}
+	return out
+}
+
+func writeSection(out io.Writer, secs []apidigest.Section, sec apidigest.Section, note string, all bool) {
+	if note != "" {
+		fmt.Fprintln(out, note)
+	}
+	// WhyNot: <ENGINE>/ の前置きを付けない — 担当がそのファイルを cat しに行く道を作らない。
+	fmt.Fprintf(out, "[api] %s — %s（pub %d 個）\n", sec.Mod, sec.File, len(sec.Entries))
+	lines := ModMaxLines
+	if all {
+		lines = 0
+	}
+	if body := apidigest.Render(sec, lines, 0); body != "" {
+		fmt.Fprintln(out, body)
+	}
+	if kids := apidigest.Children(secs, sec.Mod); len(kids) > 0 {
+		fmt.Fprintf(out, "子の Mod: %s（bin/fge api %s）\n", strings.Join(kids, "・"), kids[0])
+	}
 }
 
 var qualifiedRe = regexp.MustCompile(`^([A-Z][A-Za-z0-9_]*(?:\.[A-Z][A-Za-z0-9_]*)*)\.([A-Za-z_][A-Za-z0-9_]*)$`)
@@ -117,6 +199,78 @@ func qualifiedHits(path, mod, name string) []string {
 	return hits
 }
 
+// DigestMods は Mod 名 → 節のファイル（api-digest の節の見出し）。
+func DigestMods(engine string) map[string]string {
+	out := map[string]string{}
+	for _, s := range apidigest.Sections(engine) {
+		out[s.Mod] = s.File
+	}
+	return out
+}
+
+const (
+	apiFooterMax = 5
+	// defaultAPIFooter は規約（docsearch.json の messages.apiFooter）が読めない時の字。
+	defaultAPIFooter = "[{kind}] 型・引数: bin/fge api {mods}（上の表のファイルは開かない）"
+)
+
+var footerModRe = regexp.MustCompile(`[A-Z][A-Za-z0-9]*(?:\.[A-Z][A-Za-z0-9]*)*`)
+
+// apiFooterMods は出た行の本文に出てくる Mod（mods にある物だけ・出てくる順・重なりなし・最大 max 個）。
+// 本文に既に bin/fge api がある行と、module の行の `→` の左・`（実例: …）` の中は見ない。
+// WhyNot: 実例のパス（templates/…/Page.flix）の Page を Mod と取り違えない。
+func apiFooterMods(text []string, mods map[string]string, max int, skip map[string]bool) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, line := range text {
+		if strings.Contains(line, "bin/fge api") {
+			continue
+		}
+		body := line
+		if i := strings.Index(body, "  "); i >= 0 && strings.Contains(body[:i], ":") {
+			body = body[i+2:]
+		}
+		if i := strings.Index(body, " → "); i >= 0 {
+			body = body[i+len(" → "):]
+		}
+		if i := strings.Index(body, "（実例:"); i >= 0 {
+			body = body[:i]
+		}
+		for _, tok := range footerModRe.FindAllString(body, -1) {
+			if _, ok := mods[tok]; !ok || seen[tok] || skip[tok] {
+				continue
+			}
+			seen[tok] = true
+			out = append(out, tok)
+			if len(out) == max {
+				return out
+			}
+		}
+	}
+	return out
+}
+
+// apiFooter は出た行の末尾に付ける api への案内 1 行（Mod が 0 なら空）。tmpl は規約の messages.apiFooter。
+func apiFooter(tmpl, kind string, text []string, mods map[string]string, skip map[string]bool) string {
+	found := apiFooterMods(text, mods, apiFooterMax, skip)
+	if len(found) == 0 {
+		return ""
+	}
+	return format(tmpl, map[string]string{"kind": kind, "mods": strings.Join(found, "・")})
+}
+
+// APIHint は target（Mod.名前）の Mod が engine の api-digest にあれば、api で引く 1 行（無ければ空）。
+func APIHint(engine, target string) string {
+	mod, _, ok := splitQualified(target)
+	if !ok {
+		return ""
+	}
+	if _, found := DigestMods(engine)[mod]; !found {
+		return ""
+	}
+	return "engine の名前は bin/fge api " + target
+}
+
 // Module は engine の docs/modules/*.md から Q を（固定の字として・大小を問わず）引いて out に書く。
 // prefix は行の頭に付ける engine の前置き（engine の根で打てば空・ゲームでは "<ENGINE>/"）。
 func Module(out io.Writer, engine, prefix, q string) int {
@@ -166,6 +320,13 @@ func Module(out io.Writer, engine, prefix, q string) int {
 		return 0
 	}
 	writeLines(out, hits)
+	tmpl := defaultAPIFooter
+	if r, err := LoadRules(engine); err == nil {
+		tmpl = *r.Messages.APIFooter
+	}
+	if f := apiFooter(tmpl, "module", hits, DigestMods(engine), nil); f != "" {
+		fmt.Fprintln(out, f)
+	}
 	return 0
 }
 

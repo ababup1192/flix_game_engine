@@ -1,0 +1,131 @@
+package doclookup
+
+// 何を守るか: bin/fge api <Mod> が節を丸ごと出し、他の道具（module・guide）が出力の末尾に api への案内を 1 行まとめること。
+
+import (
+	"fmt"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const apiTextDraw = "## TextDraw — `engine_world/src/TextDraw.flix`\n" +
+	"- 幅。\n  `pub def width(text: String): Float64`\n" +
+	"- `wrapWidth` で折り返した寸法。\n  `pub def wrappedSize(text: String, wrapWidth: Float64): Vec2.Vec2`\n" +
+	"\n## Other — `engine_world/src/Other.flix`\n- TextDraw.width を使う別の物。\n  `pub def other(): Int32`\n"
+
+func apiEngine(t *testing.T, digest string) string {
+	t.Helper()
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "docs", "api-digest", "w.md"), digest)
+	return dir
+}
+
+func api(t *testing.T, dir, q string, all bool) string {
+	t.Helper()
+	var out strings.Builder
+	API(&out, dir, q, all)
+	return out.String()
+}
+
+func TestAPIModNamePrintsWholeSection(t *testing.T) {
+	got := api(t, apiEngine(t, apiTextDraw), "TextDraw", false)
+	if !strings.HasPrefix(got, "[api] TextDraw — engine_world/src/TextDraw.flix（pub 2 個）\n") ||
+		!strings.Contains(got, "wrappedSize") || strings.Contains(got, "other()") {
+		t.Fatalf("節の全宣言だけ:\n%s", got)
+	}
+}
+
+func TestAPIFoldsBigSectionAndAllLiftsTheCut(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("## Big — `a/Big.flix`\n")
+	for i := 0; i < 70; i++ {
+		fmt.Fprintf(&b, "- 説明。\n  `pub def f%d(): Int32`\n", i)
+	}
+	dir := apiEngine(t, b.String())
+	folded := api(t, dir, "Big", false)
+	if strings.Contains(folded, "説明") || !strings.Contains(folded, "bin/fge api Big --all") {
+		t.Fatalf("宣言だけに畳んで続きを出す:\n%s", folded)
+	}
+	if all := api(t, dir, "Big", true); !strings.Contains(all, "f69") || !strings.Contains(all, "説明") {
+		t.Fatalf("--all は全部")
+	}
+}
+
+func TestAPISectionBeatsQualifiedName(t *testing.T) {
+	dir := apiEngine(t, "## App — `a/App.flix`\n- 動かす。\n  `pub def RemoteDebug(): Int32`\n\n## App.RemoteDebug — `a/App/RemoteDebug.flix`\n- 子。\n  `pub def attach(): Int32`\n")
+	got := api(t, dir, "App.RemoteDebug", false)
+	if !strings.Contains(got, "attach") || strings.Contains(got, "動かす") {
+		t.Fatalf("子の節:\n%s", got)
+	}
+	parent := api(t, dir, "App", false)
+	if !strings.Contains(parent, "子の Mod: App.RemoteDebug") {
+		t.Fatalf("親の末尾に子の行:\n%s", parent)
+	}
+}
+
+func TestAPICaseInsensitiveOnlyWhenOneSection(t *testing.T) {
+	dir := apiEngine(t, apiTextDraw)
+	if got := api(t, dir, "textdraw", false); !strings.Contains(got, "'textdraw' を TextDraw として引いた") || !strings.Contains(got, "wrappedSize") {
+		t.Fatalf("1 つに決まる:\n%s", got)
+	}
+	two := apiEngine(t, "## Ab — `a/Ab.flix`\n- a。\n  `pub def a(): Int32`\n\n## AB — `a/AB.flix`\n- b。\n  `pub def b(): Int32`\n")
+	if got := api(t, two, "ab", false); strings.Contains(got, "として引いた") {
+		t.Fatalf("2 つ以上は節にしない:\n%s", got)
+	}
+}
+
+func TestAPIMissingModSuggestsNear(t *testing.T) {
+	got := api(t, apiEngine(t, apiTextDraw), "TextDrawz", false)
+	if !strings.Contains(got, "近い Mod: TextDraw") {
+		t.Fatalf("近い Mod:\n%s", got)
+	}
+}
+
+func TestAPIFooterFindsModsOnlyInTheRightOfArrow(t *testing.T) {
+	mods := map[string]string{"Flex": "", "TextDraw": "", "Page": "", "UiDialog": ""}
+	text := []string{
+		"docs/modules/ui.md:21  折り返す → Flex（wrappedText）/ TextDraw（wrappedSize）  （実例: templates/x/src/Page.flix）",
+		"docs/modules/ui.md:22  Zzz → TextDraw.width / Unknown / UiDialog",
+		"docs/modules/ui.md:23  何か → bin/fge api Flex",
+	}
+	got := apiFooterMods(text, mods, 5, nil)
+	if strings.Join(got, ",") != "Flex,TextDraw,UiDialog" {
+		t.Fatalf("%v", got)
+	}
+	if got := apiFooterMods(text, mods, 2, nil); len(got) != 2 {
+		t.Fatalf("最大 2: %v", got)
+	}
+	if got := apiFooterMods(text[2:], mods, 5, nil); len(got) != 0 {
+		t.Fatalf("api が既にある行は見ない: %v", got)
+	}
+}
+
+func TestModuleEndsWithOneAPIFooterLine(t *testing.T) {
+	engine := guideEngine(t)
+	var out strings.Builder
+	Module(&out, engine, "", "傾ける")
+	lines := strings.Split(strings.TrimRight(out.String(), "\n"), "\n")
+	if len(lines) != 2 || lines[0] != "docs/modules/render.md:5  絵を傾ける → Render（turned）" || !strings.HasPrefix(lines[1], "[module] 型・引数: bin/fge api Render") {
+		t.Fatalf("行の形は変えず末尾に 1 行:\n%s", out.String())
+	}
+	out.Reset()
+	Module(&out, engine, "", "3D")
+	if strings.Contains(out.String(), "bin/fge api") {
+		t.Fatalf("Mod が無ければ出さない:\n%s", out.String())
+	}
+}
+
+func TestGuideModuleHitGetsFooterButNotAPIGroup(t *testing.T) {
+	got, _ := guide(t, guideEngine(t), "傾ける", GuideOptions{})
+	if !strings.Contains(got, "[guide] 型・引数: bin/fge api Render") {
+		t.Fatalf("module の当たりの後に 1 行:\n%s", got)
+	}
+}
+
+func TestGuideModListPointsToAPI(t *testing.T) {
+	got, _ := guide(t, guideEngine(t), "Render", GuideOptions{})
+	if !strings.Contains(got, "bin/fge api Render") {
+		t.Fatalf("Mod 一覧の末尾に api:\n%s", got)
+	}
+}

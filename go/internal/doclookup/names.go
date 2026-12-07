@@ -1,7 +1,7 @@
 package doclookup
 
 // 名前の表: engine の api-digest・ゲームの src・Flix の標準ライブラリの宣言を Mod → 名前 で引けるようにする。
-// api は docs/api-digest/*.md（読み手は index.go の digestEntries と同じ）、src と stdlib は flixdecl で読む。
+// api は docs/api-digest/*.md（読み手は apidigest）、src と stdlib は flixdecl で読む。
 
 import (
 	"archive/zip"
@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/ababup1192/flix_game_engine/go/internal/apidigest"
 	"github.com/ababup1192/flix_game_engine/go/internal/flixdecl"
 )
 
@@ -139,48 +140,10 @@ func namesOfMods(mods []flixdecl.ModDecls, kind Kind, file string) []Name {
 // scanOptions は src・stdlib の宣言の読み方（入れ子の mod を点でつなぎ、struct・trait も拾う）。
 var scanOptions = flixdecl.ScanOptions{NestedMods: true, Types: true, Private: true}
 
-// digestEntry は api-digest の宣言 1 つ（`## Mod — file` の節の下の `- 説明` と、字下げの `宣言`）。
-type digestEntry struct {
-	Mod, File string
-	Head      string // 節の見出しから ` を除いた字
-	Parts     []string
-	Doc, Decl string
-	Line      int // 1 から
-}
-
-// digestEntries は api-digest 1 本を宣言ごとに読む。
-func digestEntries(lines []string) []digestEntry {
-	var out []digestEntry
-	head, mod, file := "", "", ""
-	for i := 0; i < len(lines); i++ {
-		t := lines[i]
-		if h, ok := strings.CutPrefix(t, "## "); ok {
-			head = strings.ReplaceAll(h, "`", "")
-			mod, file, _ = strings.Cut(head, " — ")
-			continue
-		}
-		if !strings.HasPrefix(t, "- ") {
-			continue
-		}
-		start := i
-		parts := []string{strings.TrimPrefix(t, "- ")}
-		for i+1 < len(lines) && strings.HasPrefix(lines[i+1], "  ") {
-			i++
-			parts = append(parts, strings.TrimSpace(lines[i]))
-		}
-		decl, doc := parts[len(parts)-1], strings.Join(parts[:len(parts)-1], " ")
-		if strings.HasPrefix(parts[0], "`") {
-			decl, doc = parts[0], strings.Join(parts[1:], " ")
-		}
-		out = append(out, digestEntry{Mod: mod, File: file, Head: head, Parts: parts, Doc: doc, Decl: decl, Line: start + 1})
-	}
-	return out
-}
-
 // apiNames は api-digest 1 本の名前。File は宣言があるソース（見出しの後ろ）で、digest 自体ではない。
 func apiNames(path string) []Name {
 	var out []Name
-	for _, e := range digestEntries(readFileLines(path)) {
+	for _, e := range apidigest.Entries(readFileLines(path)) {
 		decl := strings.Trim(e.Decl, "`")
 		ident, eff := identOf(decl)
 		if ident == "" {

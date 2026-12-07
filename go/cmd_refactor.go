@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/ababup1192/flix_game_engine/go/internal/doclookup"
 	"github.com/ababup1192/flix_game_engine/go/internal/flixlintpin"
 	"github.com/ababup1192/flix_game_engine/go/internal/heavy"
 	"github.com/ababup1192/flix_game_engine/go/internal/hooks"
@@ -145,6 +146,30 @@ func isHelp(rest []string) bool {
 }
 
 func cmdRefactorRun(out, errOut *strings.Builder, root string, rest []string) int {
+	code := runRefactor(out, errOut, root, rest)
+	if code != 0 {
+		addEngineAPIHint(errOut, root, rest)
+	}
+	return code
+}
+
+// addEngineAPIHint は show・usages が「索引にありません」で外れた名前が engine の Mod.名前 なら、api で引く 1 行を足す。
+// WhyNot: ゲームの根の refactor に engine の索引を作らない — engine の名前を読むだけなら api の節で足りる。
+func addEngineAPIHint(errOut *strings.Builder, root string, rest []string) {
+	q, ok := parseTreeQuery(rest)
+	if !ok || q.target == "" || (q.op != "show" && q.op != "usages") || !strings.Contains(errOut.String(), "索引にありません") {
+		return
+	}
+	engine, _ := lookupEngine("")
+	if filepath.Clean(engine) == filepath.Clean(root) {
+		return
+	}
+	if hint := doclookup.APIHint(engine, q.target); hint != "" {
+		fmt.Fprintln(errOut, hint)
+	}
+}
+
+func runRefactor(out, errOut *strings.Builder, root string, rest []string) int {
 	if _, self := status.FindEngineDir(root, "mk/game.mk"); self {
 		reportRootSrcSync(root)
 	}

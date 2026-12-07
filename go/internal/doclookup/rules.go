@@ -60,6 +60,7 @@ type Messages struct {
 	NoShipList  *string `json:"noShipList"`
 	APIGroup    *string `json:"apiGroup"`
 	LegacyMark  *string `json:"legacyMark"`
+	APIFooter   *string `json:"apiFooter"`
 
 	NameHit             *string `json:"nameHit"`
 	NameHitStdlib       *string `json:"nameHitStdlib"`
@@ -90,6 +91,7 @@ var messageVars = map[string][]string{
 	"noShipList":  nil,
 	"apiGroup":    {"mod", "n", "names", "legacy"},
 	"legacyMark":  {"to"},
+	"apiFooter":   {"kind", "mods"},
 
 	"nameHit":             {"kind", "name", "where"},
 	"nameHitStdlib":       {"name", "note"},

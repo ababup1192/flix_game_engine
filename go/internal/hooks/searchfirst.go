@@ -66,13 +66,21 @@ var (
 )
 
 // RunSearchFirst は名前の字の検索の最初の 1 回だけ、索引の答えを返して grep を止める。いつも 0。
-func RunSearchFirst(out io.Writer, root, fallback string, in io.Reader) int {
+// projectDir は CLAUDE_PROJECT_DIR（engine を直す人かを決める。空なら api-first は何もしない）。
+func RunSearchFirst(out io.Writer, root, projectDir, fallback string, in io.Reader) int {
 	payload, ok := ReadPayload(in)
 	if !ok {
 		return 0
 	}
 	r := LoadGuardRules(root, fallback, func(r *Rules) bool { return r.SearchNudge != nil })
 	if r == nil {
+		return 0
+	}
+	// engine の .flix の持ち主は api-first。止める回も印の後も、lineRead と名前の grep は重ねて言わない。
+	if v := engineOwner(payload, projectDir, r); v.owned {
+		if v.deny != "" {
+			denyWith(out, v.deny)
+		}
 		return 0
 	}
 	deadline := time.Now().Add(searchFirstLimit)

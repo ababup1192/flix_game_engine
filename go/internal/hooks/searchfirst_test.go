@@ -53,7 +53,7 @@ func firstOnce(t *testing.T, game, transcript string) (deny bool, reason string)
 	in, _ := json.Marshal(map[string]any{"session_id": "s1", "transcript_path": transcript, "cwd": game,
 		"tool_name": "Bash", "tool_input": map[string]any{"command": "grep -rn enterFight " + game}})
 	var out strings.Builder
-	RunSearchFirst(&out, root, "", strings.NewReader(string(in)))
+	RunSearchFirst(&out, root, "", "", strings.NewReader(string(in)))
 	if out.Len() == 0 {
 		return false, ""
 	}
@@ -141,7 +141,7 @@ func runFirst(t *testing.T, game, transcript, cmd string) (deny bool, reason str
 	in, _ := json.Marshal(map[string]any{"session_id": "s1", "transcript_path": transcript, "cwd": game,
 		"tool_name": "Bash", "tool_input": map[string]any{"command": cmd}})
 	var out strings.Builder
-	RunSearchFirst(&out, nudgeRoot(t), "", strings.NewReader(string(in)))
+	RunSearchFirst(&out, nudgeRoot(t), "", "", strings.NewReader(string(in)))
 	var js struct {
 		H struct {
 			Decision string `json:"permissionDecision"`

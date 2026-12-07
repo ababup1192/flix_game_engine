@@ -137,6 +137,8 @@ type Rules struct {
 	ReadGuard  *ReadGuard  `json:"readGuard"`
 	// SearchNudge は hook-search-nudge の設定（searchnudge.go）。
 	SearchNudge *SearchNudge `json:"searchNudge"`
+	// ApiFirst は engine の .flix の読みを api の節で返す設定（apifirst.go）。無い hooks.json では何もしない。
+	ApiFirst *ApiFirst `json:"apiFirst"`
 	// ArtNudge は hook-art-nudge の設定（artnudge.go）。
 	ArtNudge *ArtNudge `json:"artNudge"`
 }

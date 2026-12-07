@@ -116,6 +116,13 @@
       "renew": "（束の中身の半分以上が前と入れ替わっています。別の絵を描き始めたなら、snap に --new を付けて周を新しくしてください）"
     }
   },
+  "apiFirst": {
+    "note": "api-first (PreToolUse・Read / Grep / Bash。hook-search-first と hook-read-guard の中で engineOwner が呼ぶ)。CLAUDE_PROJECT_DIR がゲーム（docs/api-digest を持たない）の担当が、別の場所の engine の .flix（docs/api-digest に節がある）を Read・grep・cat・head・tail・sed・awk・less・bat で読もうとした時に、その Mod の api の節を理由に入れて止める（deny）。同じ Mod の 2 回目（記録に [fge api: <Mod>] がある）は通す。maxLines＝節を説明つきで返す行の上限（超えたら宣言 1 行ずつ）・maxChars＝理由全体の字数（複数 Mod なら Mod の数で割る）・maxDenies＝記録に出る異なる Mod の印がこの数に達したら止めずに今までの止め（lineRead・search-first・read guard）へ返す。記録が読めない時も返す。いじると変わる物: maxDenies を上げると 1 セッションで止める Mod が増える・maxChars を下げると節が宣言の名前だけに畳まれやすい。",
+    "maxLines": 60,
+    "maxChars": 3000,
+    "maxDenies": 6,
+    "message": "本文が要るなら同じ読みをもう一度流せば通る（止めるのはこの Mod の最初の 1 回だけ）。1 つの宣言は bin/fge api <Mod>.<名前>。"
+  },
   "readGuard": {
     "note": "hook-read-guard (PreToolUse・Read / Bash)。suffix のファイルが maxLines 行を超えるとき、Read を limit 無し（か limit が maxLines を超えて）で呼ぶ・Bash で catCommands をパイプもリダイレクトも無しに呼ぶのを止める。`cat x.flix | grep` は止めない。readCommands（head・tail は -n が maxLines 超・less・bat は常に）・awk（NR で絞らない時）・sed -n の範囲が maxRangeLines 超・`cat x | head -n 400` も同じに止める。docs は大きな文書（AGENTS*.md・docs/・agents-pack/guide/）の丸読みを止める。message の {path}・{lines}・{max} は置き換わる。",
     "suffix": ".flix",

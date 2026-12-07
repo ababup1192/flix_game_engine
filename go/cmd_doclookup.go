@@ -92,9 +92,10 @@ func lookupEngine(given string) (dir, prefix string) {
 }
 
 func cmdAPI(out, _ *strings.Builder, rest []string, _ bool) int {
-	given, q := lookupArgs(dropJSONFlag(rest))
+	rest, all := dropFlag(dropJSONFlag(rest), "--all")
+	given, q := lookupArgs(rest)
 	engine, _ := lookupEngine(given)
-	return doclookup.API(out, engine, q)
+	return doclookup.API(out, engine, q, all)
 }
 
 func cmdModule(out, _ *strings.Builder, rest []string, _ bool) int {

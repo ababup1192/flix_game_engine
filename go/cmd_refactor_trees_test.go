@@ -455,3 +455,27 @@ func TestTreeMentionsLooksOnlyAtOwnSources(t *testing.T) {
 		t.Error("Own の中の字を大文字小文字を越えて見つけない")
 	}
 }
+
+// ゲームの根の refactor が engine の Mod.名前を「索引にありません」で外したら、api で引く 1 行を足す。
+func TestAddEngineAPIHintOnlyForEngineMods(t *testing.T) {
+	engine := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(engine, "docs", "api-digest"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(engine, "docs", "api-digest", "w.md"), []byte("## TextDraw — `a/TextDraw.flix`\n- 幅。\n  `pub def width(): Int32`\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(engine)
+	var e strings.Builder
+	e.WriteString("refactor: TextDraw.width は索引にありません\n")
+	addEngineAPIHint(&e, t.TempDir(), []string{"show", "TextDraw.width"})
+	if !strings.Contains(e.String(), "engine の名前は bin/fge api TextDraw.width") {
+		t.Errorf("1 行足す: %q", e.String())
+	}
+	var other strings.Builder
+	other.WriteString("refactor: Game.f は索引にありません\n")
+	addEngineAPIHint(&other, t.TempDir(), []string{"show", "Game.f"})
+	if strings.Contains(other.String(), "bin/fge api") {
+		t.Errorf("engine の Mod でなければ足さない: %q", other.String())
+	}
+}

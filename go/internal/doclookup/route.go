@@ -199,7 +199,7 @@ func (s *searcher) writeModList(out io.Writer, mod string, opt GuideOptions) {
 			groups = append(groups, group{n.Kind, n.File, []Name{n}})
 		}
 	}
-	budget := s.rules.MaxLinesAll - 3
+	budget := s.rules.MaxLinesAll - 4
 	lines, shown := 0, 0
 	var firstFile string
 	for _, g := range groups {
@@ -230,6 +230,10 @@ func (s *searcher) writeModList(out io.Writer, mod string, opt GuideOptions) {
 	}
 	if rest := len(ns) - shown; rest > 0 {
 		fmt.Fprintln(out, format(*m.ListTruncated, map[string]string{"n": strconv.Itoa(rest), "mod": mod}))
+	}
+	// WhyNot: refactor の案内だけにしない — ゲームの根の refactor は engine の索引を持たず、engine の Mod は api でしか引けない。
+	if _, ok := s.digestMods()[mod]; ok {
+		fmt.Fprintln(out, format(*m.APIFooter, map[string]string{"kind": "guide", "mods": mod}))
 	}
 	if firstFile != "" {
 		file, _, _ := strings.Cut(firstFile, ":")

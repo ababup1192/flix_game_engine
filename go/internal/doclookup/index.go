@@ -9,6 +9,7 @@ import (
 	"unicode"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/agentdocs"
+	"github.com/ababup1192/flix_game_engine/go/internal/apidigest"
 	"github.com/ababup1192/flix_game_engine/go/internal/stageengine"
 )
 
@@ -184,7 +185,7 @@ func moduleItems(path, rel string) []Item {
 // apiItems は api-digest の宣言 1 つ（説明の行と、続く字下げの行）を 1 件にする。
 func apiItems(path, rel string) []Item {
 	var out []Item
-	for _, e := range digestEntries(readFileLines(path)) {
+	for _, e := range apidigest.Entries(readFileLines(path)) {
 		shown := "[api] " + e.Head
 		if e.Doc != "" {
 			shown += "  " + e.Doc
