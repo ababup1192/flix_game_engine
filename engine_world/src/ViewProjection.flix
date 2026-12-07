@@ -78,7 +78,7 @@ pub mod ViewProjection {
     }
 
     /// 目録や Makefile に出す名前。**視点名の文字列はここだけ**。
-    pub def key(m: Mode): String = match m {
+    pub def toKey(m: Mode): String = match m {
         case Mode.Side        => "side"
         case Mode.TopDown     => "topdown"
         case Mode.Quarter     => "quarter"

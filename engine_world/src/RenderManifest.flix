@@ -132,7 +132,7 @@ pub mod RenderManifest {
         let obj = JObject(Map#{
             "version"    => JNumber(JsonCodec.intToBd(1)),
             "shot"       => JString(meta#shot),
-            "view"       => JString(ViewProjection.key(ViewProjection.modeOf(vp))),
+            "view"       => JString(ViewProjection.toKey(ViewProjection.modeOf(vp))),
             "design"     => JObject(Map#{ "w" => num(design#x), "h" => num(design#y) }),
             "background" => JString(Color.toHex(meta#background)),
             "projection" => projectionJson(vp),
@@ -196,7 +196,7 @@ pub mod RenderManifest {
     // ── 写し方（視点ごとに形が違ってよい唯一の場所） ──
 
     def projectionJson(vp: ViewProjection.ViewProjection): Json =
-        let kind = JString(ViewProjection.key(ViewProjection.modeOf(vp)));
+        let kind = JString(ViewProjection.toKey(ViewProjection.modeOf(vp)));
         match vp {
             case ViewProjection.ViewProjection.SideOf(s)    => flatJson(kind, s)
             case ViewProjection.ViewProjection.TopDownOf(s) => flatJson(kind, s)
