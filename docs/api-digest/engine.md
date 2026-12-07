@@ -151,7 +151,7 @@
 - ズーム倍率を設定する
   `pub def setZoom(zoom: Vec2.Vec2, camera: Camera): Camera`
 - カメラから ViewTransform（world → screen 変換）を作る。
-  `pub def getViewTransform(camera: Camera, center: Vec2.Vec2, viewport: {viewportWidth = Float64, viewportHeight = Float64}): Projection.ViewTransform`
+  `pub def viewTransformOf(camera: Camera, center: Vec2.Vec2, viewport: {viewportWidth = Float64, viewportHeight = Float64}): Projection.ViewTransform`
 
 ## Camera3d — `engine/src/scene3d/Camera3d.flix`
 - eye = 目の位置・yaw / pitch = 向き（ラジアン。座標の約束はファイルの頭）・fovY = 縦の画角（ラジアン）・near / far = 写す奥行きの範囲。
@@ -188,62 +188,22 @@
 ## CollisionShape2D — `engine/src/physics2d/CollisionShape2D.flix`
 - 2 つの形状が重なっているか判定する。
   `pub def checkOverlap(posA: Vec2.Vec2, shapeA: CollisionShape2D, posB: Vec2.Vec2, shapeB: CollisionShape2D): Bool`
-- AABB 矩形同士の重なり判定。
-  `pub def checkRectRect(posA: Vec2.Vec2, sizeA: Vec2.Vec2, posB: Vec2.Vec2, sizeB: Vec2.Vec2): Bool`
-- 円同士の重なり判定。
-  `pub def checkCircleCircle(posA: Vec2.Vec2, radiusA: Float64, posB: Vec2.Vec2, radiusB: Float64): Bool`
-- 円と矩形の重なり判定。
-  `pub def checkCircleRect(circlePos: Vec2.Vec2, radius: Float64, rectPos: Vec2.Vec2, rectSize: Vec2.Vec2): Bool`
 - カプセルの軸線分の両端点を返す。
   `pub def capsuleSegment(pos: Vec2.Vec2, radius: Float64, height: Float64, vertical: Bool): (Vec2.Vec2, Vec2.Vec2)`
 - 点から線分への最短距離の二乗を返す。
   `pub def pointToSegmentDistSq(point: Vec2.Vec2, segA: Vec2.Vec2, segB: Vec2.Vec2): Float64`
 - 二つの線分間の最短距離の二乗を返す。
   `pub def segmentToSegmentDistSq(a1: Vec2.Vec2, a2: Vec2.Vec2, b1: Vec2.Vec2, b2: Vec2.Vec2): Float64`
-- カプセルと円の重なり判定。
-  `pub def checkCapsuleCircle(capsulePos: Vec2.Vec2, capsuleRadius: Float64, capsuleHeight: Float64, capsuleVertical: Bool, circlePos: Vec2.Vec2, circleRadius: Float64): Bool`
-- カプセルと矩形の重なり判定。
-  `pub def checkCapsuleRect(capsulePos: Vec2.Vec2, capsuleRadius: Float64, capsuleHeight: Float64, capsuleVertical: Bool, rectPos: Vec2.Vec2, rectSize: Vec2.Vec2): Bool`
-- カプセル同士の重なり判定。
-  `pub def checkCapsuleCapsule(posA: Vec2.Vec2, radiusA: Float64, heightA: Float64, verticalA: Bool, posB: Vec2.Vec2, radiusB: Float64, heightB: Float64, verticalB: Bool): Bool`
 - 坂の 3 頂点を返す（pos は外接箱の中心・y は下向き正）。
   `pub def slopeVertices(pos: Vec2.Vec2, size: Vec2.Vec2, riseRight: Bool): (Vec2.Vec2, Vec2.Vec2, Vec2.Vec2)`
 - 線分上で点 p に最も近い点を返す。
   `pub def closestPointOnSegment(p: Vec2.Vec2, segA: Vec2.Vec2, segB: Vec2.Vec2): Vec2.Vec2`
-- 円と坂の重なり判定。
-  `pub def checkCircleSlope(circlePos: Vec2.Vec2, radius: Float64, slopePos: Vec2.Vec2, slopeSize: Vec2.Vec2, riseRight: Bool): Bool`
-- カプセルと坂の重なり判定。
-  `pub def checkCapsuleSlope(capsulePos: Vec2.Vec2, radius: Float64, height: Float64, vertical: Bool, slopePos: Vec2.Vec2, slopeSize: Vec2.Vec2, riseRight: Bool): Bool`
 - 2 つの形状の重なりを解消する変位ベクトルを返す。
   `pub def resolveOverlap(posA: Vec2.Vec2, shapeA: CollisionShape2D, posB: Vec2.Vec2, shapeB: CollisionShape2D): Option[Vec2.Vec2]`
-- AABB 矩形同士の MTV。重なる軸のうち侵入量が小さい方向に押し出す。
-  `pub def resolveRectRect(posA: Vec2.Vec2, sizeA: Vec2.Vec2, posB: Vec2.Vec2, sizeB: Vec2.Vec2): Option[Vec2.Vec2]`
-- 円同士の MTV。中心間ベクトル方向に sumR - distance だけ押し出す。
-  `pub def resolveCircleCircle(posA: Vec2.Vec2, radiusA: Float64, posB: Vec2.Vec2, radiusB: Float64): Option[Vec2.Vec2]`
-- 円と矩形の MTV。
-  `pub def resolveCircleRect(circlePos: Vec2.Vec2, radius: Float64, rectPos: Vec2.Vec2, rectSize: Vec2.Vec2): Option[Vec2.Vec2]`
-- カプセルと円の MTV。カプセルを円から離す変位を返す。
-  `pub def resolveCapsuleCircle(capsulePos: Vec2.Vec2, capsuleRadius: Float64, capsuleHeight: Float64, capsuleVertical: Bool, circlePos: Vec2.Vec2, circleRadius: Float64): Option[Vec2.Vec2]`
-- カプセルと矩形の MTV。カプセルを矩形から離す変位を返す。
-  `pub def resolveCapsuleRect(capsulePos: Vec2.Vec2, radius: Float64, height: Float64, vertical: Bool, rectPos: Vec2.Vec2, rectSize: Vec2.Vec2): Option[Vec2.Vec2]`
-- カプセル同士の MTV。A を B から離す変位を返す。
-  `pub def resolveCapsuleCapsule(posA: Vec2.Vec2, radiusA: Float64, heightA: Float64, verticalA: Bool, posB: Vec2.Vec2, radiusB: Float64, heightB: Float64, verticalB: Bool): Option[Vec2.Vec2]`
-- カプセルと坂の MTV。カプセルを坂から離す変位を返す。
-  `pub def resolveCapsuleSlope(capsulePos: Vec2.Vec2, radius: Float64, height: Float64, vertical: Bool, slopePos: Vec2.Vec2, slopeSize: Vec2.Vec2, riseRight: Bool): Option[Vec2.Vec2]`
-- 円と坂の MTV。円を坂から離す変位を返す。
-  `pub def resolveCircleSlope(circlePos: Vec2.Vec2, radius: Float64, slopePos: Vec2.Vec2, slopeSize: Vec2.Vec2, riseRight: Bool): Option[Vec2.Vec2]`
 - 点が多角形の内部にあるか。交差数の偶奇で判定するので凹んだ形でも正しい。
   `pub def pointInPolygon(p: Vec2.Vec2, polyPos: Vec2.Vec2, points: List[Vec2.Vec2]): Bool`
 - ローカル頂点列の外接箱。外接箱近似のペアと事前の足切りに使う。
   `pub def polygonBounds(points: List[Vec2.Vec2]): Rect2.Rect2`
-- 円と多角形の重なり判定（checkCircleSlope の n 辺版）。
-  `pub def checkCirclePolygon(circlePos: Vec2.Vec2, radius: Float64, polyPos: Vec2.Vec2, points: List[Vec2.Vec2]): Bool`
-- カプセルと多角形の重なり判定（checkCapsuleSlope の n 辺版）。
-  `pub def checkCapsulePolygon(capsulePos: Vec2.Vec2, radius: Float64, height: Float64, vertical: Bool, polyPos: Vec2.Vec2, points: List[Vec2.Vec2]): Bool`
-- 円と多角形の MTV。円を多角形から離す変位を返す。
-  `pub def resolveCirclePolygon(circlePos: Vec2.Vec2, radius: Float64, polyPos: Vec2.Vec2, points: List[Vec2.Vec2]): Option[Vec2.Vec2]`
-- カプセルと多角形の MTV。カプセルを多角形から離す変位を返す。
-  `pub def resolveCapsulePolygon(capsulePos: Vec2.Vec2, radius: Float64, height: Float64, vertical: Bool, polyPos: Vec2.Vec2, points: List[Vec2.Vec2]): Option[Vec2.Vec2]`
 - 頂点列が多角形として成立するか検証する。壊れていれば平易な日本語の理由を返す。
   `pub def validatePolygonPoints(points: List[Vec2.Vec2]): Result[String, Unit]`
 
@@ -336,19 +296,19 @@
 - 何も混ぜていない鍵。
   `pub def start(): Int64`
 - 鍵 h へ 64 bit の語 word を 1 つ強く混ぜる（ShaderDoc の材質の鍵も同じ混ぜ方）。
-  `pub def mix(word: Int64, h: Int64): Int64`
+  `pub def combine(word: Int64, h: Int64): Int64`
 - FNV-1a の 1 段（x 全体を 1 度に混ぜる）。散らしが弱いので、最後に finalize を通して使う。
   `pub def fnv1aStep(h: Int64, x: Int64): Int64`
 - murmur3 の finalizer（最後の数ビットまで散らす）。
   `pub def finalize(h: Int64): Int64`
 - 字 s（長さと UTF-16 の並び）を混ぜる。
-  `pub def mixString(s: String, h: Int64): Int64`
+  `pub def combineString(s: String, h: Int64): Int64`
 - 数の並び v（長さと値のビット）を混ぜる。
-  `pub def mixInt32s(v: Vector[Int32], h: Int64): Int64`
+  `pub def combineInt32s(v: Vector[Int32], h: Int64): Int64`
 - 数の並び v（長さと値のビット）を混ぜる。
-  `pub def mixInt16s(v: Vector[Int16], h: Int64): Int64`
+  `pub def combineInt16s(v: Vector[Int16], h: Int64): Int64`
 - 浮動小数の並び v（長さと値のビット。NaN は 1 つのビットにまとめ、-0.0 と 0.0 は分ける）を混ぜる。
-  `pub def mixFloat64s(v: Vector[Float64], h: Int64): Int64`
+  `pub def combineFloat64s(v: Vector[Float64], h: Int64): Int64`
 - a と b が同じ並びか（同じ値の並びなら比べずに真）。
   `pub def isSameInt32s(a: Vector[Int32], b: Vector[Int32]): Bool`
 - a と b が同じ並びか（同じ値の並びなら比べずに真）。
@@ -2621,15 +2581,15 @@
 - 3D のメッシュの画素 1 つの入力。world = 画素の world の点・normal = 外向きの法線（長さは問わない）・
   `pub type alias SurfacePoint = { world = Vec3.Vec3, normal = Vec3.Vec3, uv = Vec2.Vec2, color = Color, offset = Vec3.Vec3 }`
 - 3D のメッシュの画素 1 つ（時刻 t）の (r, g, b, α)。色は光を当てる前の色（albedo）。
-  `pub def evalCompiled3(compiled: CompiledSpec, point: SurfacePoint, t: Float64): (Float64, Float64, Float64, Float64)`
+  `pub def evalCompiled3d(compiled: CompiledSpec, point: SurfacePoint, t: Float64): (Float64, Float64, Float64, Float64)`
 - 3D の材質の画素 1 つ: 光を当てる前の色（albedo）・α・自分で光る色（emission。無ければ黒）。
   `pub type alias MaterialSample = { albedo = Color, alpha = Float64, emission = Color, metallicRoughness = Option[(Float64, Float64)], materialOcclusion = Float64 }`
 - evalCompiled3 に emission を足した版（bindings の評価を色・α・emission で共有する）。
-  `pub def evalMaterial3(compiled: CompiledSpec, point: SurfacePoint, t: Float64): MaterialSample`
+  `pub def evalMaterial3d(compiled: CompiledSpec, point: SurfacePoint, t: Float64): MaterialSample`
 - evalMaterial3 の、段つきの絵を lod で読む版。nextX・nextY = 右隣・下隣の画素の入力（隣が三角形の外でも、重みを外へ延ばした値）。
-  `pub def evalMaterial3Mip(compiled: CompiledSpec, center: SurfacePoint, nextX: SurfacePoint, nextY: SurfacePoint, t: Float64): MaterialSample`
+  `pub def evalMaterial3dMip(compiled: CompiledSpec, center: SurfacePoint, nextX: SurfacePoint, nextY: SurfacePoint, t: Float64): MaterialSample`
 - evalMaterial3Mip の、写し（compileMaterialWithCopy で組んだ材質の葉 SceneColor・SceneDepthDifference）の画素ごとの入力つき版。
-  `pub def evalMaterial3MipCopy(compiled: CompiledSpec, center: SurfacePoint, nextX: SurfacePoint, nextY: SurfacePoint, t: Float64, fragX: Float64, fragY: Float64, bendX: Float64, bendY: Float64, viewDistance: Float64, viewY: Float64): MaterialSample`
+  `pub def evalMaterial3dMipCopy(compiled: CompiledSpec, center: SurfacePoint, nextX: SurfacePoint, nextY: SurfacePoint, t: Float64, fragX: Float64, fragY: Float64, bendX: Float64, bendY: Float64, viewDistance: Float64, viewY: Float64): MaterialSample`
 - 段の列 chain の uv (u, v) の r・g・b を lod で読む（sampleMip と同じ読み方。3D の法線マップが読む）。
   `pub def sampleMipRgb(chain: Vector[TexData], sampling: { linear = Bool, repeat = Bool }, lod: Float64, u: Float64, v: Float64): (Float64, Float64, Float64)`
 - sampleMipRgb の half の段の列の版（値は線形の量のまま・1 を超えても切らない）。
@@ -2828,11 +2788,11 @@
 - 何も流していない指紋（FNV-1a の 64 bit の初期値）。
   `pub def start(): StateHash`
 - 64 bit の語を 1 つ流す。
-  `pub def mixInt64(word: Int64, h: StateHash): StateHash`
-- `pub def mixInt32(word: Int32, h: StateHash): StateHash`
-- `pub def mixBool(b: Bool, h: StateHash): StateHash`
+  `pub def combineInt64(word: Int64, h: StateHash): StateHash`
+- `pub def combineInt32(word: Int32, h: StateHash): StateHash`
+- `pub def combineBool(b: Bool, h: StateHash): StateHash`
 - Float64 のビットを流す（NaN は 1 つのビットに、-0.0 は 0.0 にまとめて流す）。
-  `pub def mixFloat64(x: Float64, h: StateHash): StateHash`
+  `pub def combineFloat64(x: Float64, h: StateHash): StateHash`
 - `pub def toInt64(h: StateHash): Int64`
 
 ## Suggest — `engine/src/core/Suggest.flix`
@@ -3034,7 +2994,7 @@
 - 現在のスケールにベクトルを乗算する
   `pub def applyScale(ratio: Vec2.Vec2, t: Transform): Transform`
 - 指定した点への角度（ラジアン）を返す
-  `pub def getAngleTo(point: Vec2.Vec2, t: Transform): Float64`
+  `pub def angleTo(point: Vec2.Vec2, t: Transform): Float64`
 - 指定した点の方を向くように回転する
   `pub def lookAt(point: Vec2.Vec2, t: Transform): Transform`
 

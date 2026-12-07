@@ -310,7 +310,7 @@ mod TestShaderWorld3d {
         Assert.assertEq(expected = List.range(1, 7) |> List.map(n -> "t${n}"), ShaderDoc.texNames(limited))
 
     // ════════════════════════════════════════════════════════════════════
-    // 段つきの絵（ShaderEval.evalMaterial3Mip）
+    // 段つきの絵（ShaderEval.evalMaterial3dMip）
     // ════════════════════════════════════════════════════════════════════
 
     /// redRamp の段（4 × 1 → 2 × 1 → 1 × 1。段 1 の赤は 43・213）を読む材質の、uv (u, 0.5) の画素の α。

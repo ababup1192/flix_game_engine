@@ -88,7 +88,7 @@ pub mod RenderCache {
             + "・鍵なしで塗った ${Int64.toString(s#uncached.get())}${verify}（置き場 ${place}）"
 
     /// 動画・GIF のコマを 1 枚 req#outPath へ書く（Filmstrip.renderFrame と同じバイト列）。
-    /// 引数は SoftRaster.renderToImageCached と同じ。鍵がキャッシュにあれば塗らずに写す。
+    /// 引数は SoftRaster.renderToImage と同じ。鍵がキャッシュにあれば塗らずに写す。
     pub def writeFramePng(session: Session, req: SoftRaster.RasterReq, surfaces: List[SoftRaster.SurfaceCmd],
                           extraFonts: Map[String, SoftRaster.FontEntry],
                           extraImages: Map[String, SoftRaster.PassImage],

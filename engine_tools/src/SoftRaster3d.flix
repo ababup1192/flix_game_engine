@@ -7,9 +7,9 @@
 //
 //   色     = 頂点の色 × tint × light
 //   材質のある置いた物: 色 = albedo × tint × light（頂点の色は掛けない。材質の Spec が VertexColor で読む）・fog の後に emission を足す
-//            albedo・α・emission = ShaderEval.evalMaterial3(world の点・法線・uv・頂点の色, 時刻)。cutout なら α < 材質のしきい値（Scene3d.cutoutThresholdOf）の画素を捨てる（深度も書かない）
+//            albedo・α・emission = ShaderEval.evalMaterial3d(world の点・法線・uv・頂点の色, 時刻)。cutout なら α < 材質のしきい値（Scene3d.cutoutThresholdOf）の画素を捨てる（深度も書かない）
 //            材質の Tex の名前は "tex3d:" なら場面の textures、ほかは全体の登録から引いた絵（drawScene の textures）。
-//            段つきの絵は lod を求めて段を読む（ShaderEval.evalMaterial3Mip。右隣と下隣の画素の入力は、三角形の重みを外へ延ばして求める）。
+//            段つきの絵は lod を求めて段を読む（ShaderEval.evalMaterial3dMip。右隣と下隣の画素の入力は、三角形の重みを外へ延ばして求める）。
 //            cutout の α は段 0 で読む。
 //            1 つの材質が読む絵の組は Scene3d.maxMaterialTextures() まで（後ろの組は 0。GL と同じ）。
 //            法線マップ（uv つきの形だけ・材質の wrap・Linear）: T = normalize(T − N (N·T))・B = cross(N, T) × w・c = 絵の rgb・
@@ -724,7 +724,7 @@ pub mod SoftRaster3d {
     /// 写しを読む葉の入力のうち場面ごとに決まる物。active = 写しを持つ描きか・right・up = 目の向きの右と上（長さ 1）・height = 層の高さ（行は下が 0）。
     type alias CopyFrame = { active = Bool, right = Vec3.Vec3, up = Vec3.Vec3, height = Float64, ssr = Option[SoftRaster3d.Internal.ScreenReflections.Source] }
 
-    /// 写しを読む葉の画素ごとの入力（ShaderEval.evalMaterial3MipCopy の引数）。
+    /// 写しを読む葉の画素ごとの入力（ShaderEval.evalMaterial3dMipCopy の引数）。
     type alias CopyInput = { active = Bool, fragX = Float64, fragY = Float64, bendX = Float64, bendY = Float64, viewDistance = Float64, viewY = Float64 }
 
     /// 行 y を塗って out へ書く。1 段目で画素ごとに一番手前の不透明の三角形を選んで塗り、その行に半透明の物があれば上に重ねる。

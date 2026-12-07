@@ -1,5 +1,5 @@
 // HeadlessRender.renderPngFull — ShaderDoc の面と追加フォントを 1 枚に一緒に渡せること。
-// 追加フォントが届いたかは、渡した時と渡さない時で絵が変わるか、SoftRaster.renderFull に直に渡した絵と同じかで見る。
+// 追加フォントが届いたかは、渡した時と渡さない時で絵が変わるか、SoftRaster.render に直に渡した絵と同じかで見る。
 // 字の縁のならし（textAntialias）は本ごとの表（Scene#fontAntialias）で決められ、表に入れた本の字だけが絵全体の設定と違う。
 mod TestHeadlessRenderFull {
     import java.io.File
@@ -38,7 +38,7 @@ mod TestHeadlessRenderFull {
     def scene(fonts: Map[String, SoftRaster.FontEntry], drawables: List[GameEngine.Drawable]): HeadlessRender.Scene =
         { passes = Nil, drawables = drawables, polygons = Nil, surfaces = surface() :: Nil, scenes = Nil, fonts = fonts, fontAntialias = Map.empty(), multiMeshCounts = Nil }
 
-    /// 面と追加フォントを一緒に渡した絵は、SoftRaster.renderFull に同じ物を直に渡した絵とバイトまで同じ。
+    /// 面と追加フォントを一緒に渡した絵は、SoftRaster.render に同じ物を直に渡した絵とバイトまで同じ。
     @Test
     def testFullMatchesSoftRasterRenderFull(): Unit \ IO + Assert =
         let (drawables, fonts) = altText();
