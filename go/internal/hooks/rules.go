@@ -139,6 +139,8 @@ type Rules struct {
 	SearchNudge *SearchNudge `json:"searchNudge"`
 	// StarterRead は雛形の丸読みを止める設定（starterread.go）。無い hooks.json では何もしない。
 	StarterRead *StarterRead `json:"starterRead"`
+	// MakePrint は make -p を止める設定（makeprint.go）。無い hooks.json では何もしない。
+	MakePrint *MakePrint `json:"makePrint"`
 	// ApiFirst は engine の .flix の読みを api の節で返す設定（apifirst.go）。無い hooks.json では何もしない。
 	ApiFirst *ApiFirst `json:"apiFirst"`
 	// ArtNudge は hook-art-nudge の設定（artnudge.go）。

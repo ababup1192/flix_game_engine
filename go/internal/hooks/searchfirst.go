@@ -76,6 +76,10 @@ func RunSearchFirst(out io.Writer, root, projectDir, fallback string, in io.Read
 	if r == nil {
 		return 0
 	}
+	if reason := makePrintReason(payload, r); reason != "" {
+		denyWith(out, reason)
+		return 0
+	}
 	// engine の .flix の持ち主は api-first。止める回も印の後も、lineRead と名前の grep は重ねて言わない。
 	if v := engineOwner(payload, projectDir, r); v.owned {
 		if v.deny != "" {

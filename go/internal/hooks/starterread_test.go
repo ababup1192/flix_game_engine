@@ -113,11 +113,28 @@ func TestStarterReadListsNamesThatShowAccepts(t *testing.T) {
 	}
 }
 
-func TestStarterReadLetsTheCatThroughOnceTheRecordHasTheMark(t *testing.T) {
+func TestStarterReadStopsTheCatAgainOnceTheRecordHasTheMark(t *testing.T) {
 	game, transcript := starterGame(t)
 	os.WriteFile(transcript, []byte(`{"content":"`+starterReadMark+`"}`+"\n"), 0o644)
-	if deny, _ := runStarter(t, starterRoot(t, true), game, transcript, e1SecondCat); deny {
-		t.Error("記録に印があれば（この担当でもう 1 回止めた）通すはず")
+	if deny, _ := runStarter(t, starterRoot(t, true), game, transcript, e1SecondCat); !deny {
+		t.Error("記録に印があっても丸ごと読みは止めるはず")
+	}
+}
+
+func TestStarterReadSecondReasonIsShortWithoutTheList(t *testing.T) {
+	game, transcript := starterGame(t)
+	os.WriteFile(transcript, []byte(`{"content":"`+starterReadMark+`"}`+"\n"), 0o644)
+	_, reason := runStarter(t, starterRoot(t, true), game, transcript, e1SecondCat)
+	if !strings.Contains(reason, "丸ごと読みは止めています") || strings.Contains(reason, "World.step") {
+		t.Errorf("2 回目は一覧なしの短い文言のはず: %s", reason)
+	}
+}
+
+func TestStarterReadLetsASingleCatThroughEvenAfterTheMark(t *testing.T) {
+	game, transcript := starterGame(t)
+	os.WriteFile(transcript, []byte(`{"content":"`+starterReadMark+`"}`+"\n"), 0o644)
+	if deny, _ := runStarter(t, starterRoot(t, true), game, transcript, "cat src/World.flix"); deny {
+		t.Error("1 本だけの cat は 2 回目でも通すはず")
 	}
 }
 
@@ -129,6 +146,50 @@ func TestStarterReadLetsOtherReadsThrough(t *testing.T) {
 		if deny, reason := runStarter(t, root, game, transcript, c); deny && strings.HasPrefix(reason, starterReadMark) {
 			t.Errorf("雛形の丸読みとして止めないはず: %s", c)
 		}
+	}
+}
+
+func TestStarterReadStopsAForLoopThatCatsTheListedFiles(t *testing.T) {
+	game, transcript := starterGame(t)
+	cmd := `for f in src/Game.flix src/Main.flix src/World.flix src/Controls.flix src/Res.flix; do echo "== $f"; cat "$f"; done`
+	if deny, r := runStarter(t, starterRoot(t, true), game, transcript, cmd); !deny || !strings.HasPrefix(r, starterReadMark) {
+		t.Errorf("for の列挙の cat は止めるはず: %s", r)
+	}
+}
+
+func TestStarterReadStopsAForLoopOverAGlobWithBareVariable(t *testing.T) {
+	game, transcript := starterGame(t)
+	if deny, r := runStarter(t, starterRoot(t, true), game, transcript, `for f in src/*.flix; do cat $f; done`); !deny || !strings.HasPrefix(r, starterReadMark) {
+		t.Errorf("for の glob の cat $f は止めるはず: %s", r)
+	}
+}
+
+func TestStarterReadStopsAForLoopThatReadsWithWideSed(t *testing.T) {
+	game, transcript := starterGame(t)
+	if deny, r := runStarter(t, starterRoot(t, true), game, transcript, `for f in src/*.flix; do sed -n 1,400p "$f"; done`); !deny || !strings.HasPrefix(r, starterReadMark) {
+		t.Errorf("for の広い sed は止めるはず: %s", r)
+	}
+}
+
+func TestStarterReadLetsAForLoopThatCountsLinesThrough(t *testing.T) {
+	game, transcript := starterGame(t)
+	if deny, r := runStarter(t, starterRoot(t, true), game, transcript, `for f in src/*.flix; do wc -l "$f"; done`); deny && strings.HasPrefix(r, starterReadMark) {
+		t.Error("wc -l は丸読みでないので止めないはず")
+	}
+}
+
+func TestStarterReadLetsAForLoopThatGrepsThrough(t *testing.T) {
+	game, transcript := starterGame(t)
+	if deny, r := runStarter(t, starterRoot(t, true), game, transcript, `for f in src/*.flix; do grep -n def "$f"; done`); deny && strings.HasPrefix(r, starterReadMark) {
+		t.Error("grep は丸読みでないので止めないはず")
+	}
+}
+
+func TestStarterReadStopsASecondForLoopAfterTheMark(t *testing.T) {
+	game, transcript := starterGame(t)
+	os.WriteFile(transcript, []byte(`{"content":"`+starterReadMark+`"}`+"\n"), 0o644)
+	if deny, _ := runStarter(t, starterRoot(t, true), game, transcript, `for f in src/*.flix; do cat "$f"; done`); !deny {
+		t.Error("1 度止めた後の for の打ち直しも止めるはず")
 	}
 }
 
