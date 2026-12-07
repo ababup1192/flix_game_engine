@@ -54,11 +54,11 @@ pub mod PhysicsDoc2d {
         match Map.get("world", top) {
             case None => Ok(base)
             case Some(json) => forM (
-                m        <- DocJson.atNode("world", DocJson.asObject("world", json));
+                m        <- DocJson.atNode("world", JsonCodec.requireObject("world", json));
                 gravity  <- DocJson.atNode("world", parseGravity(base#gravity, m));
-                substeps <- DocJson.atNode("world", DocJson.numOr("solverSubsteps", Int32.toFloat64(base#solverSubsteps), m));
-                linear   <- DocJson.atNode("world", DocJson.numOr("sleepLinearThreshold", base#sleepLinearThreshold, m));
-                angular  <- DocJson.atNode("world", DocJson.numOr("sleepAngularThreshold", base#sleepAngularThreshold, m));
+                substeps <- DocJson.atNode("world", JsonCodec.requireFloatOr("solverSubsteps", Int32.toFloat64(base#solverSubsteps), m));
+                linear   <- DocJson.atNode("world", JsonCodec.requireFloatOr("sleepLinearThreshold", base#sleepLinearThreshold, m));
+                angular  <- DocJson.atNode("world", JsonCodec.requireFloatOr("sleepAngularThreshold", base#sleepAngularThreshold, m));
                 _s       <- require(substeps >= 1.0 and substeps <= 64.0 and Float64.floor(substeps) == substeps,
                                     "world.solverSubsteps must be a whole number within 1..64 (got: ${substeps})");
                 _f       <- require(isFinite(gravity#x) and isFinite(gravity#y) and isFinite(linear) and isFinite(angular),
@@ -79,7 +79,7 @@ pub mod PhysicsDoc2d {
         match Map.get("materials", top) {
             case None => Ok(Map.empty())
             case Some(json) => forM (
-                m       <- DocJson.atNode("materials", DocJson.asObject("materials", json));
+                m       <- DocJson.atNode("materials", JsonCodec.requireObject("materials", json));
                 entries <- Result.traverse(entry -> parseMaterial(fst(entry), snd(entry)), Map.toList(m))
             ) yield List.toMap(entries)
         }
@@ -87,10 +87,10 @@ pub mod PhysicsDoc2d {
     def parseMaterial(name: String, json: Json): Result[JsonError, (String, PhysicsMaterial.PhysicsMaterial)] =
         let at = "materials.${name}";
         forM (
-            m           <- DocJson.atNode(at, DocJson.asObject("material", json));
-            friction    <- DocJson.atNode(at, DocJson.numAt("friction", m));
-            restitution <- DocJson.atNode(at, DocJson.numAt("restitution", m));
-            density     <- DocJson.atNode(at, DocJson.numAt("density", m));
+            m           <- DocJson.atNode(at, JsonCodec.requireObject("material", json));
+            friction    <- DocJson.atNode(at, JsonCodec.requireFloat("friction", m));
+            restitution <- DocJson.atNode(at, JsonCodec.requireFloat("restitution", m));
+            density     <- DocJson.atNode(at, JsonCodec.requireFloat("density", m));
             _ok         <- require(PhysicsMaterial.isValid({ friction = friction, restitution = restitution, density = density }),
                                    "${at}: friction and restitution must be >= 0 and density > 0 (got: ${friction}, ${restitution}, ${density})")
         ) yield (name, { friction = friction, restitution = restitution, density = density })

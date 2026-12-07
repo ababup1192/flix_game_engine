@@ -57,11 +57,11 @@ pub mod LightDoc {
         match json {
             case JObject(top) => forM (
                 _v         <- DocJson.checkVersion("light document", top);
-                darkness   <- DocJson.atNode("(root)", DocJson.numOr("darkness", defaultDarkness(), top));
+                darkness   <- DocJson.atNode("(root)", JsonCodec.requireFloatOr("darkness", defaultDarkness(), top));
                 rim        <- parseRim(top);
                 factorOpt  <- DocJson.atNode("(root)", (DocJson.getAtKeyOpt(Root, "haloDiameterFactor", top): Result[JsonError, Option[Float64]]));
                 ambient    <- parseAmbient(top);
-                shadowStrength <- DocJson.atNode("(root)", DocJson.numOr("shadowStrength", Light.defaultShadowStrength(), top));
+                shadowStrength <- DocJson.atNode("(root)", JsonCodec.requireFloatOr("shadowStrength", Light.defaultShadowStrength(), top));
                 _s         <- require(shadowStrength >= 0.0 and shadowStrength <= 1.0,
                                       "shadowStrength must be within 0..1 (got: ${shadowStrength})");
                 note       <- (DocJson.getAtKeyOpt(Root, "note", top): Result[JsonError, Option[String]]);
@@ -85,8 +85,8 @@ pub mod LightDoc {
             case Err(e)      => Err(e)
             case Ok(None)    => Ok({ width = Shadow.defaultRimWidth(), strength = Shadow.defaultRimStrength() })
             case Ok(Some(m)) => DocJson.atNode("rim", forM (
-                width    <- DocJson.numOr("width", Shadow.defaultRimWidth(), m);
-                strength <- DocJson.numOr("strength", Shadow.defaultRimStrength(), m)
+                width    <- JsonCodec.requireFloatOr("width", Shadow.defaultRimWidth(), m);
+                strength <- JsonCodec.requireFloatOr("strength", Shadow.defaultRimStrength(), m)
             ) yield { width = width, strength = strength })
         }
 
@@ -106,7 +106,7 @@ pub mod LightDoc {
                 Result.traverse(entry -> {
                     let (i, json) = entry;
                     forM (
-                        m     <- DocJson.atNode("lights[${i}]", DocJson.asObject("light", json));
+                        m     <- DocJson.atNode("lights[${i}]", JsonCodec.requireObject("light", json));
                         light <- parseLight("lights[${i}]", m)
                     ) yield light
                 }, List.zipWithIndex(Vector.toList(arr)))
@@ -117,11 +117,11 @@ pub mod LightDoc {
     /// 同じ「既定の目安」ではなく、光の演出値なので 0.35 を素朴な既定にする）。
     def parseLight(path: String, m: Map[String, Json]): Result[JsonError, LightSpec] =
         DocJson.atNode(path, forM (
-            at      <- parseVec2("at", m);
-            radius  <- DocJson.numAt("radius", m);
+            at      <- DocJson.requireVec2Pair("at", m);
+            radius  <- JsonCodec.requireFloat("radius", m);
             _r      <- require(radius > 0.0, "radius must be > 0 (got: ${radius})");
             color   <- parseColorRequired("color", m);
-            halo    <- DocJson.numOr("halo", defaultHalo(), m);
+            halo    <- JsonCodec.requireFloatOr("halo", defaultHalo(), m);
             _h      <- require(halo >= 0.0 and halo <= 1.0, "halo must be within 0..1 (got: ${halo})")
         ) yield ({ at = at, radius = radius, color = color, halo = halo }: LightSpec))
 
@@ -130,14 +130,6 @@ pub mod LightDoc {
 
     def require(ok: Bool, msg: String): Result[JsonError, Unit] =
         if (ok) Ok(()) else Err(DocJson.jsonError(Root, Set#{msg}))
-
-    /// "key": [x, y] を Vec2 へ（必須）。
-    def parseVec2(key: String, m: Map[String, Json]): Result[JsonError, Vec2.Vec2] =
-        match (DocJson.getAtKey(Root, key, m): Result[JsonError, List[Float64]]) {
-            case Err(e)            => Err(e)
-            case Ok(x :: y :: Nil) => Ok({x = x, y = y})
-            case Ok(_)             => Err(DocJson.jsonError(Root, Set#{"${key} must be [x, y]"}))
-        }
 
     /// 色（必須）。色表記は ui.json と同一 — DocJson.colorOf に一本化（palette 参照 "@name" は
     /// light.json には無いので空パレットで呼ぶ）。

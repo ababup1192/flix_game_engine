@@ -52,7 +52,7 @@ pub mod HitDoc {
     /// hitbox.json 全体を Sheet にする（version 確認 + "hit" の名前 → 形の列）。
     pub def parse(json: Json): Result[JsonError, Sheet] =
         forM (
-            top   <- DocJson.asObject("hitbox", json);
+            top   <- JsonCodec.requireObject("hitbox", json);
             _v    <- DocJson.checkVersion("hitbox", top);
             sheet <- DocJson.sheetAt("hit", parseShape, top)
         ) yield sheet
@@ -60,7 +60,7 @@ pub mod HitDoc {
     /// 形 1 個を読む。"shape" で種類を選び、寸法は種類ごとに読む。
     def parseShape(json: Json): Result[JsonError, HitShape] =
         forM (
-            m     <- DocJson.asObject("shape", json);
+            m     <- JsonCodec.requireObject("shape", json);
             kind  <- (DocJson.getAtKey(Root, "shape", m): Result[JsonError, String]);
             shape <- parseKind(kind, m)
         ) yield shape
@@ -69,11 +69,11 @@ pub mod HitDoc {
     def parseKind(kind: String, m: Map[String, Json]): Result[JsonError, HitShape] =
         match kind {
             case "circle" => forM (
-                dx <- DocJson.numAt("dx", m); dy <- DocJson.numAt("dy", m);
+                dx <- JsonCodec.requireFloat("dx", m); dy <- JsonCodec.requireFloat("dy", m);
                 r  <- positiveAt("r", m)
             ) yield HitShape.CircleH({ dx = dx, dy = dy, r = r })
             case "box" => forM (
-                dx <- DocJson.numAt("dx", m); dy <- DocJson.numAt("dy", m);
+                dx <- JsonCodec.requireFloat("dx", m); dy <- JsonCodec.requireFloat("dy", m);
                 w  <- positiveAt("w", m); h <- positiveAt("h", m)
             ) yield HitShape.BoxH({ dx = dx, dy = dy, w = w, h = h })
             case unknown =>
@@ -83,7 +83,7 @@ pub mod HitDoc {
 
     /// key の数値（0 より大きいこと）。負・ゼロの寸法は判定が黙って縮む・消えるので断る。
     def positiveAt(key: String, m: Map[String, Json]): Result[JsonError, Float64] =
-        DocJson.numAt(key, m) |> Result.flatMap(v ->
+        JsonCodec.requireFloat(key, m) |> Result.flatMap(v ->
             if (v > 0.0) Ok(v)
             else Err(DocJson.jsonError(Root, Set#{"${key} must be positive (got ${v})"})))
 

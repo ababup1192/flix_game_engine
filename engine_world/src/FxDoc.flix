@@ -130,7 +130,7 @@ pub mod FxDoc {
             case JObject(top) => forM (
                 _v       <- DocJson.checkVersion("fx document", top);
                 name     <- (DocJson.getAtKey(Root, "name", top): Result[JsonError, String]);
-                duration <- DocJson.numAt("duration", top);
+                duration <- JsonCodec.requireFloat("duration", top);
                 _dur     <- require(duration > 0.0, "(top)", "duration must be > 0 (got: ${duration})");
                 note     <- (DocJson.getAtKeyOpt(Root, "note", top): Result[JsonError, Option[String]]);
                 emitters <- parseEmitters(palette, top)
@@ -147,7 +147,7 @@ pub mod FxDoc {
                     Result.traverse(entry -> {
                         let (i, json) = entry;
                         forM (
-                            m       <- DocJson.atNode("emitters[${i}]", DocJson.asObject("emitter", json));
+                            m       <- DocJson.atNode("emitters[${i}]", JsonCodec.requireObject("emitter", json));
                             emitter <- parseEmitter(palette, "emitters[${i}]", m)
                         ) yield emitter
                     }, List.zipWithIndex(Vector.toList(arr)))
@@ -162,7 +162,7 @@ pub mod FxDoc {
             _cnt      <- require(count >= 1, path, "count must be >= 1 (got: ${count})");
             mode      <- parseMode(path, m);
             shape     <- parseShape(path, m);
-            size      <- DocJson.atNode(path, DocJson.numAt("size", m));
+            size      <- DocJson.atNode(path, JsonCodec.requireFloat("size", m));
             _size     <- require(size > 0.0, path, "size must be > 0 (got: ${size})");
             color     <- parseColors(palette, path, m);
             life      <- parseLife("${path}.life", m);
@@ -204,8 +204,8 @@ pub mod FxDoc {
             case Err(e)       => DocJson.atNode(path, Err(e))
             case Ok(None)     => Ok({ w = 0.0, h = 0.0 })
             case Ok(Some(sm)) => forM (
-                w  <- DocJson.atNode(path, DocJson.numOr("w", 0.0, sm));
-                h  <- DocJson.atNode(path, DocJson.numOr("h", 0.0, sm));
+                w  <- DocJson.atNode(path, JsonCodec.requireFloatOr("w", 0.0, sm));
+                h  <- DocJson.atNode(path, JsonCodec.requireFloatOr("h", 0.0, sm));
                 _w <- require(w >= 0.0 and h >= 0.0, path, "spawn w/h must be >= 0 (got: ${w}, ${h})")
             ) yield { w = w, h = h }
         }
@@ -217,8 +217,8 @@ pub mod FxDoc {
             case Err(e)       => DocJson.atNode(path, Err(e))
             case Ok(None)     => Ok(Vec2.zero())
             case Ok(Some(am)) => forM (
-                x <- DocJson.atNode(path, DocJson.numOr("x", 0.0, am));
-                y <- DocJson.atNode(path, DocJson.numOr("y", 0.0, am))
+                x <- DocJson.atNode(path, JsonCodec.requireFloatOr("x", 0.0, am));
+                y <- DocJson.atNode(path, JsonCodec.requireFloatOr("y", 0.0, am))
             ) yield ({ x = x, y = y }: Vec2.Vec2)
         }
 
@@ -231,7 +231,7 @@ pub mod FxDoc {
             case Ok(Some(wm)) => forM (
                 amp  <- parseXYOr(path, "amp", wm);
                 freq <- parseXYOr(path, "freq", wm);
-                vary <- DocJson.atNode(path, DocJson.numOr("vary", 0.0, wm));
+                vary <- DocJson.atNode(path, JsonCodec.requireFloatOr("vary", 0.0, wm));
                 _amp <- require(amp#x >= 0.0 and amp#y >= 0.0, path,
                                 "wobble amp x/y must be >= 0 (got: ${amp#x}, ${amp#y})");
                 _frq <- require(freq#x >= 0.0 and freq#y >= 0.0, path,
@@ -246,8 +246,8 @@ pub mod FxDoc {
             case Err(e)       => DocJson.atNode(path, Err(e))
             case Ok(None)     => Ok(Vec2.zero())
             case Ok(Some(xm)) => forM (
-                x <- DocJson.atNode(path, DocJson.numOr("x", 0.0, xm));
-                y <- DocJson.atNode(path, DocJson.numOr("y", 0.0, xm))
+                x <- DocJson.atNode(path, JsonCodec.requireFloatOr("x", 0.0, xm));
+                y <- DocJson.atNode(path, JsonCodec.requireFloatOr("y", 0.0, xm))
             ) yield ({ x = x, y = y }: Vec2.Vec2)
         }
 
@@ -255,7 +255,7 @@ pub mod FxDoc {
     /// 雨・火花にそのまま使える見え方（0 だと尾が消えて streak を選んだ意味が無くなる）。
     def parseStretch(path: String, m: Map[String, Json]): Result[JsonError, Float64] =
         forM (
-            v  <- DocJson.atNode(path, DocJson.numOr("stretch", 0.05, m));
+            v  <- DocJson.atNode(path, JsonCodec.requireFloatOr("stretch", 0.05, m));
             _v <- require(v >= 0.0, path, "stretch must be >= 0 (got: ${v})")
         ) yield v
 
@@ -307,8 +307,8 @@ pub mod FxDoc {
             case Err(e)       => DocJson.atNode(path, Err(e))
             case Ok(None)     => DocJson.atNode(path, Err(DocJson.jsonError(Root, Set#{"'life' is required ({\"base\": seconds})"})))
             case Ok(Some(lm)) => forM (
-                base  <- DocJson.atNode(path, DocJson.numAt("base", lm));
-                vary  <- DocJson.atNode(path, DocJson.numOr("vary", 0.0, lm));
+                base  <- DocJson.atNode(path, JsonCodec.requireFloat("base", lm));
+                vary  <- DocJson.atNode(path, JsonCodec.requireFloatOr("vary", 0.0, lm));
                 _base <- require(base > 0.0, path, "base must be > 0 (got: ${base})");
                 _vary <- requireVary(path, vary)
             ) yield { base = base, vary = vary }
@@ -322,8 +322,8 @@ pub mod FxDoc {
             case Err(e)       => DocJson.atNode(path, Err(e))
             case Ok(None)     => Ok({ base = 0.0, vary = 0.0, over = CurveSpec.Constant })
             case Ok(Some(sm)) => forM (
-                base  <- DocJson.atNode(path, DocJson.numAt("base", sm));
-                vary  <- DocJson.atNode(path, DocJson.numOr("vary", 0.0, sm));
+                base  <- DocJson.atNode(path, JsonCodec.requireFloat("base", sm));
+                vary  <- DocJson.atNode(path, JsonCodec.requireFloatOr("vary", 0.0, sm));
                 _vary <- requireVary(path, vary);
                 over  <- parseCurveAt(path, "over", sm);
                 _int  <- require(not isFlicker(over), path, "speed.over does not support flicker (position needs a closed-form integral)");
@@ -346,8 +346,8 @@ pub mod FxDoc {
             case Err(e)       => DocJson.atNode(path, Err(e))
             case Ok(None)     => Ok({ base = 0.0, spread = 0.0, mode = DirMode.Random })
             case Ok(Some(dm)) => forM (
-                base   <- DocJson.atNode(path, DocJson.numOr("base", 0.0, dm));
-                spread <- DocJson.atNode(path, DocJson.numOr("spread", 0.0, dm));
+                base   <- DocJson.atNode(path, JsonCodec.requireFloatOr("base", 0.0, dm));
+                spread <- DocJson.atNode(path, JsonCodec.requireFloatOr("spread", 0.0, dm));
                 mode   <- parseDirMode(path, dm)
             ) yield { base = base, spread = spread, mode = mode }
         }
@@ -370,10 +370,10 @@ pub mod FxDoc {
             case Err(e)       => DocJson.atNode(path, Err(e))
             case Ok(None)     => Ok({ base = 0.0, spread = 0.0, spin = 0.0, spinSpread = 0.0 })
             case Ok(Some(tm)) => forM (
-                base       <- DocJson.atNode(path, DocJson.numOr("base", 0.0, tm));
-                spread     <- DocJson.atNode(path, DocJson.numOr("spread", 0.0, tm));
-                spin       <- DocJson.atNode(path, DocJson.numOr("spin", 0.0, tm));
-                spinSpread <- DocJson.atNode(path, DocJson.numOr("spinSpread", 0.0, tm));
+                base       <- DocJson.atNode(path, JsonCodec.requireFloatOr("base", 0.0, tm));
+                spread     <- DocJson.atNode(path, JsonCodec.requireFloatOr("spread", 0.0, tm));
+                spin       <- DocJson.atNode(path, JsonCodec.requireFloatOr("spin", 0.0, tm));
+                spinSpread <- DocJson.atNode(path, JsonCodec.requireFloatOr("spinSpread", 0.0, tm));
                 _s         <- require(spread >= 0.0 and spinSpread >= 0.0, path,
                                       "turn spread/spinSpread must be >= 0 (got: ${spread}, ${spinSpread})")
             ) yield { base = base, spread = spread, spin = spin, spinSpread = spinSpread }
@@ -398,23 +398,23 @@ pub mod FxDoc {
         match kind {
             case "constant" => Ok(CurveSpec.Constant)
             case "linear"   => forM (
-                fromV <- DocJson.numAt("from", cm);
-                toV   <- DocJson.numAt("to", cm)
+                fromV <- JsonCodec.requireFloat("from", cm);
+                toV   <- JsonCodec.requireFloat("to", cm)
             ) yield CurveSpec.Linear({ fromV = fromV, toV = toV })
             case "fadeOut"  => Ok(CurveSpec.Linear({ fromV = 1.0, toV = 0.0 }))
-            case "easeIn"   => DocJson.numOr("power", 2.0, cm) |> Result.map(p -> CurveSpec.EaseIn({ power = p }))
-            case "easeOut"  => DocJson.numOr("power", 2.0, cm) |> Result.map(p -> CurveSpec.EaseOut({ power = p }))
-            case "peak"     => DocJson.numAt("at", cm) |> Result.flatMap(at ->
+            case "easeIn"   => JsonCodec.requireFloatOr("power", 2.0, cm) |> Result.map(p -> CurveSpec.EaseIn({ power = p }))
+            case "easeOut"  => JsonCodec.requireFloatOr("power", 2.0, cm) |> Result.map(p -> CurveSpec.EaseOut({ power = p }))
+            case "peak"     => JsonCodec.requireFloat("at", cm) |> Result.flatMap(at ->
                 if (at < 0.0 or at > 1.0)
                     Err(DocJson.jsonError(Root, Set#{"peak 'at' must be within 0..1 (got: ${at})"}))
                 else Ok(CurveSpec.Peak({ at = at })))
             case "flicker"  => forM (
-                rate   <- DocJson.numAt("rate", cm);
-                amount <- DocJson.numOr("amount", 1.0, cm)
+                rate   <- JsonCodec.requireFloat("rate", cm);
+                amount <- JsonCodec.requireFloatOr("amount", 1.0, cm)
             ) yield CurveSpec.Flicker({ rate = rate, amount = amount })
             case "pulse"    => forM (
-                rate <- DocJson.numAt("rate", cm);
-                minV <- DocJson.numOr("min", 0.0, cm);
+                rate <- JsonCodec.requireFloat("rate", cm);
+                minV <- JsonCodec.requireFloatOr("min", 0.0, cm);
                 _min <- if (minV < 0.0 or minV > 1.0)
                             Err(DocJson.jsonError(Root, Set#{"pulse 'min' must be within 0..1 (got: ${minV})"}))
                         else Ok(())

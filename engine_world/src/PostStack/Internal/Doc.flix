@@ -9,6 +9,8 @@ pub mod PostStack.Internal.Doc {
     use Util.Json.Json
     use Util.Json.Json.{JObject, JArray, JNull}
     use Util.Json.JsonError
+    use Util.Json.JsonError.JsonError.Decode
+    use Util.Json.JsonError.DecodeErrorKind.TypeMismatch
     use PostStack.{Fields, Stack, StackData, Bloom, BloomSource, Vignette, ColorGrade, ViewTransform, DepthOfField, Quality, Msaa, Preset, Distortion, DistortionMask, HeightFog, FogNoise}
 
     pub def load(path: String): Result[JsonError, Stack] \ Fs.FileRead =
@@ -23,7 +25,7 @@ pub mod PostStack.Internal.Doc {
             |> Result.flatMap(fromJson)
 
     def fromJson(json: Json): Result[JsonError, Stack] =
-        forM (top <- DocJson.asObject("post.json", json);
+        forM (top <- JsonCodec.requireObject("post.json", json);
               _ <- DocJson.checkVersion("post", top);
               f <- fieldsFrom(top))
         yield StackData.StackData(f)
@@ -81,14 +83,15 @@ pub mod PostStack.Internal.Doc {
 
     // ── 数の欄 ──
 
-    def numOr(key: String, fallback: Float64, m: Map[String, Json]): Result[JsonError, Float64] = match Map.get(key, m) {
-        case None    => Ok(fallback)
-        case Some(j) => JsonCodec.expectFloat(j) |> Option.toOk(err("${key} は数で書く"))
-    }
+    def numOr(key: String, fallback: Float64, m: Map[String, Json]): Result[JsonError, Float64] =
+        JsonCodec.requireFloatOr(key, fallback, m) |> Result.mapErr(e -> match e {
+            case Decode(_, TypeMismatch(why)) => err(why)
+            case other                        => other
+        })
 
     def boolOr(key: String, fallback: Bool, m: Map[String, Json]): Result[JsonError, Bool] = match Map.get(key, m) {
         case None    => Ok(fallback)
-        case Some(j) => JsonCodec.expectBool(j) |> Option.toOk(err("${key} は true か false で書く"))
+        case Some(j) => JsonCodec.expectBool(j) |> Option.toOk(err("'${key}' must be true or false"))
     }
 
     def rgbOr(key: String, fallback: Color, m: Map[String, Json]): Result[JsonError, Color] = match Map.get(key, m) {
