@@ -129,3 +129,21 @@ func TestGuideModListPointsToAPI(t *testing.T) {
 		t.Fatalf("Mod 一覧の末尾に api:\n%s", got)
 	}
 }
+
+func TestAPIWordListsModsWhoseNameContainsItAboveLineHits(t *testing.T) {
+	digest := "## AaaDiag — `a/AaaDiag.flix`\n- JSON の字にする。\n  `pub def toJson(d: Int32): String`\n" +
+		"\n## JsonCodec — `a/JsonCodec.flix`\n- 取り出す。\n  `pub def expectInt(e: Int32): Int32`\n" +
+		"\n## DocJson — `a/DocJson.flix`\n- 読む。\n  `pub def read(e: Int32): Int32`\n"
+	got := api(t, apiEngine(t, digest), "Json", false)
+	first, _, _ := strings.Cut(got, "\n")
+	if !strings.Contains(first, "JsonCodec・DocJson") || strings.Index(got, "toJson") < len(first) {
+		t.Fatalf("先頭 1 行に前方一致 → 途中一致の順で Mod を出し、その下に行の当たり:\n%s", got)
+	}
+}
+
+func TestAPIShortWordDoesNotListMods(t *testing.T) {
+	got := api(t, apiEngine(t, apiTextDraw), "te", false)
+	if strings.Contains(got, "Mod 名に") {
+		t.Fatalf("2 字以下は Mod 名の列を出さない:\n%s", got)
+	}
+}

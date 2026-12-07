@@ -252,11 +252,16 @@ func guideResults(s *searcher) func(string) []recallItem {
 			return []recallItem{{File: "agents-pack/" + sec.File, Text: sec.Body}}
 		}
 		var out []recallItem
-		for i, h := range s.search(q, nil) {
+		// 出力は api の当たりを Mod ごとに 1 行へまとめる（groupAPI）ので、上位 5 は件ではなくその単位で数える。
+		for i, u := range s.groupAPI(s.search(q, nil)) {
 			if i >= 5 {
 				break
 			}
-			out = append(out, recallItem{File: h.Item.File, Text: h.Item.Text})
+			var text []string
+			for _, h := range u.hits {
+				text = append(text, h.Item.Text)
+			}
+			out = append(out, recallItem{File: u.hits[0].Item.File, Text: strings.Join(text, "\n")})
 		}
 		return out
 	}

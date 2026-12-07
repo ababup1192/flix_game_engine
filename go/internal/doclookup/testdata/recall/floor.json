@@ -1,5 +1,5 @@
 {
-  "note": "TestRecallDev・TestRecallTune272 の床（後退の門）。床は 2026-12-04 に測った値から 2 問分を空けた値（dev は 78 問で 1 問 1.28 点 → −2.6 点・tune272 は 269 本で 1 問 0.37 点 → −0.7 点）。上がった時はテストが t.Log で言うので、人が測った値と床を書き替える（自動では上げない）。dev・tune272 は調整に使った表で blind ではないので、効き目の数としては読まない。",
-  "dev":     {"measuredTop1": 64.1, "measuredTop5": 82.1, "floorTop1": 61.5, "floorTop5": 79.5},
-  "tune272": {"measuredTop1": 47.6, "measuredTop5": 65.8, "floorTop1": 46.8, "floorTop5": 65.0}
+  "note": "TestRecallDev・TestRecallTune272 の床（後退の門）。床は 2026-12-07 に測り直した値から 2 問分を空けた値（dev は 78 問で 1 問 1.28 点 → −2.6 点・tune272 は 280 問で 1 問 0.36 点 → −0.7 点。測り直した訳: guide が api を Mod ごとに 1 行へまとめたので上位 5 をその単位で数え直し・tune272 の問いが 269 → 280 に増えた）。上がった時はテストが t.Log で言うので、人が測った値と床を書き替える（自動では上げない）。dev・tune272 は調整に使った表で blind ではないので、効き目の数としては読まない。",
+  "dev":     {"measuredTop1": 60.3, "measuredTop5": 84.6, "floorTop1": 57.7, "floorTop5": 82.0},
+  "tune272": {"measuredTop1": 46.4, "measuredTop5": 65.7, "floorTop1": 45.7, "floorTop5": 65.0}
 }

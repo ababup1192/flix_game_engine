@@ -55,6 +55,9 @@ func API(out io.Writer, engine, q string, all bool) int {
 		writeSection(out, secs, sec, note, all)
 		return 0
 	}
+	if mods := modsNamedLike(secs, q); len(mods) > 0 {
+		fmt.Fprintf(out, "[api] Mod 名に '%s' を含む: %s（節ごと: bin/fge api %s）\n", q, strings.Join(mods, "・"), mods[0])
+	}
 	re := compileGrep(q)
 	files, _ := filepath.Glob(filepath.Join(engine, "docs", "api-digest", "*.md"))
 	sort.Strings(files)
@@ -110,6 +113,43 @@ func apiSectionFor(secs []apidigest.Section, q string) (sec apidigest.Section, n
 		return apidigest.Section{}, "", false
 	}
 	return same[0], fmt.Sprintf("[api] '%s' を %s として引いた", q, same[0].Mod), true
+}
+
+// minNamedLikeLen より短い字は Mod 名の一部としては広すぎる。
+const minNamedLikeLen = 3
+
+// modsNamedLike は名前に q（大小無視）を含む節の Mod。前方一致を先・次に途中一致、それぞれ宣言の多い順。最大 maxNearMods 個。
+// WhyNot: 行の grep だけだと、字を本文に含む無関係な行が api-digest のファイル順で先に 40 行を埋め、名前の合う Mod に着かない。
+func modsNamedLike(secs []apidigest.Section, q string) []string {
+	if len(q) < minNamedLikeLen || !apiWordRe.MatchString(q) || strings.Contains(q, ".") {
+		return nil
+	}
+	lq := strings.ToLower(q)
+	var prefix, inner []apidigest.Section
+	for _, s := range secs {
+		if strings.Contains(s.Mod, ".") {
+			continue
+		}
+		switch l := strings.ToLower(s.Mod); {
+		case strings.HasPrefix(l, lq):
+			prefix = append(prefix, s)
+		case strings.Contains(l, lq):
+			inner = append(inner, s)
+		}
+	}
+	byEntries := func(x []apidigest.Section) {
+		sort.SliceStable(x, func(i, j int) bool { return len(x[i].Entries) > len(x[j].Entries) })
+	}
+	byEntries(prefix)
+	byEntries(inner)
+	var out []string
+	for _, s := range append(prefix, inner...) {
+		if len(out) == maxNearMods {
+			break
+		}
+		out = append(out, s.Mod)
+	}
+	return out
 }
 
 func nearSectionMods(secs []apidigest.Section, q string) []string {
