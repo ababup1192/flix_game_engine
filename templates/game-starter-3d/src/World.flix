@@ -60,7 +60,7 @@ mod World {
           steps = 0.0, walking = false, captured = false }
 
     pub def begin(res: Res.Res, w: World): World = match w#screen {
-        case Screen.Title   => { screen = Screen.Play(standing(res, spawnOf(res), 0.0)) | w }
+        case Screen.Title   => { screen = Screen.Play(standing(res, spawnOf(res), Res.walkOf(res)#yawStartDeg * rad())) | w }
         case Screen.Play(_) => w
     }
 

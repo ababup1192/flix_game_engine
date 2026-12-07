@@ -18,7 +18,7 @@
       "label": "縦の視野角（度）",
       "max": 100,
       "min": 20,
-      "order": 13,
+      "order": 14,
       "type": "float"
     },
     "height": {
@@ -48,7 +48,7 @@
       "label": "見下ろしの最大（度）",
       "max": 85,
       "min": 10,
-      "order": 12,
+      "order": 13,
       "type": "float"
     },
     "pitchMinDeg": {
@@ -58,7 +58,7 @@
       "label": "見下ろしの最小（度。下がると見上げる）",
       "max": 60,
       "min": -20,
-      "order": 11,
+      "order": 12,
       "type": "float"
     },
     "pitchStartDeg": {
@@ -68,7 +68,7 @@
       "label": "始めの見下ろしの角（度）",
       "max": 85,
       "min": 0,
-      "order": 10,
+      "order": 11,
       "type": "float"
     },
     "radius": {
@@ -129,6 +129,16 @@
       "max": 40,
       "min": 1,
       "order": 5,
+      "type": "float"
+    },
+    "yawStartDeg": {
+      "default": 0,
+      "group": "カメラ",
+      "kind": "field",
+      "label": "始めのカメラの向き（度。0 で +Z を見て・増えると +X 側へ回る）",
+      "max": 180,
+      "min": -180,
+      "order": 10,
       "type": "float"
     }
   },
