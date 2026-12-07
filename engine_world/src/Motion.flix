@@ -17,5 +17,5 @@ pub mod Motion {
 
     /// 時刻 t での基準位置からのずれ。triWave で駆動するので速さは一定（4×amplitude/period）。
     pub def swingOffset(osc: Swing, t: Float64): Vec2.Vec2 =
-        Vec2.mul(osc#axis, osc#amplitude * Curve.triWave(t / osc#period + osc#phase))
+        Vec2.mul(osc#axis, osc#amplitude * Curve.triangleWave(t / osc#period + osc#phase))
 }
