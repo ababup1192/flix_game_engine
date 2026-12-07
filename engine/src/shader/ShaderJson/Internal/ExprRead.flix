@@ -8,7 +8,7 @@ pub mod ShaderJson.Internal.ExprRead {
     use Util.Json.JsonError
     use ShaderJson.Internal.ExprLower.{Ctx, Prop}
     use ShaderJson.Internal.ExprVocab.{fieldKeysOf, shadeFieldKeysOf}
-    use ShaderJson.Internal.ExprJson.{arrayOf, objectOf, pairOf, namedPairOf, pairJson, numberOf, kindOf, insertSome}
+    use ShaderJson.Internal.ExprJson.{pairOf, namedPairOf, pairJson, kindOf, insertSome}
 
     /// 前段: 木の JSON へ開く。誤りは「場所の何字目: 文」の 1 行。
     pub def expand(palette: Map[String, Color], json: Json): Result[JsonError, Json] = match json {
@@ -34,7 +34,7 @@ pub mod ShaderJson.Internal.ExprRead {
 
     /// shared の [名前, 場] の列（形の崩れた物は飛ばす）。
     def sharedItems(top: Map[String, Json]): List[Json] =
-        Map.get("shared", top) |> Option.flatMap(arrayOf) |> Option.map(Vector.toList) |> Option.getWithDefault(Nil)
+        Map.get("shared", top) |> Option.flatMap(JsonCodec.expectArray) |> Option.map(Vector.toList) |> Option.getWithDefault(Nil)
 
     def sharedNames(top: Map[String, Json]): List[String] =
         sharedItems(top) |> List.filterMap(item -> namedPairOf(item) |> Option.map(fst))
@@ -48,7 +48,7 @@ pub mod ShaderJson.Internal.ExprRead {
         List.foldLeft((b, item) -> b or (pairOf(item) |> Option.exists(p -> fieldUsesExpr(snd(p)))), false, sharedItems(top))
 
     def outUsesExpr(out: Option[Json]): Bool =
-        out |> Option.flatMap(objectOf) |> Option.exists(m ->
+        out |> Option.flatMap(JsonCodec.expectObject) |> Option.exists(m ->
             shadeUsesExpr(Map.get("shade", m)) or (Map.get("alpha", m) |> Option.exists(fieldUsesExpr)))
 
     def shadeUsesExpr(shade: Option[Json]): Bool = match shade {
@@ -87,7 +87,7 @@ pub mod ShaderJson.Internal.ExprRead {
         }
 
     def cycleRateOf(top: Map[String, Json]): Result[JsonError, Float64] =
-        Ok(Map.get("cycleRate", top) |> Option.flatMap(numberOf) |> Option.getWithDefault(0.0))
+        Ok(Map.get("cycleRate", top) |> Option.flatMap(JsonCodec.expectFloat) |> Option.getWithDefault(0.0))
 
     /// 組み込みの名前・関数の名前とぶつかる名前か。
     def takenNames(): Set[String] =
@@ -109,7 +109,7 @@ pub mod ShaderJson.Internal.ExprRead {
 
     def propValue(name: String, v: Json): Result[JsonError, Prop] = match v {
         case JNumber(_) =>
-            numberOf(v) |> Option.map(x -> Prop.PNum(v, x)) |> Option.toOk(err("properties \"${name}\": 数が大きすぎる"))
+            JsonCodec.expectFloat(v) |> Option.map(x -> Prop.PNum(v, x)) |> Option.toOk(err("properties \"${name}\": 数が大きすぎる"))
         case JString(s) if String.startsWith({ prefix = "@" }, s) or String.startsWith({ prefix = "#" }, s) => Ok(Prop.PColor(s))
         case JArray(xy) if Vector.length(xy) == 2 => vecProp(name, Vector.get(0, xy), Vector.get(1, xy))
         case _ => Err(err("properties \"${name}\": 値は数・色（\"#rrggbb\"・\"@名前\"）・[x, y] のどれか"))
@@ -117,7 +117,7 @@ pub mod ShaderJson.Internal.ExprRead {
 
     def vecProp(name: String, x: Json, y: Json): Result[JsonError, Prop] = match (x, y) {
         case (JNumber(_), JNumber(_)) =>
-            Ok(Prop.PVec(x, y, numberOf(x) |> Option.getWithDefault(0.0), numberOf(y) |> Option.getWithDefault(0.0)))
+            Ok(Prop.PVec(x, y, JsonCodec.expectFloat(x) |> Option.getWithDefault(0.0), JsonCodec.expectFloat(y) |> Option.getWithDefault(0.0)))
         case _ => Err(err("properties \"${name}\": vec2 は [数, 数]"))
     }
 

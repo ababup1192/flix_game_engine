@@ -223,7 +223,7 @@ pub mod Gltf.Internal.Parse {
     def canKeepFileTangents(baked: Option[TextureTransform]): Bool =
         baked |> Option.forAll(t -> t#rotation == 0.0 and t#scaleU > 0.0 and t#scaleV > 0.0)
 
-    def numberAt(key: String, o: Obj): Option[Float64] = Map.get(key, o) |> Option.flatMap(numberOf)
+    def numberAt(key: String, o: Obj): Option[Float64] = Map.get(key, o) |> Option.flatMap(JsonCodec.expectFloat)
 
 
     // ── バイト ──────────────────────────────────────────────
@@ -309,20 +309,10 @@ pub mod Gltf.Internal.Parse {
     def entryAt(kind: String, index: Int32, items: Vector[Obj]): Result[String, Obj] =
         Vector.nth(index, items) |> Option.toOk("glTF: ${kind}[${index}] が無い")
 
-    def intOf(key: String, o: Obj): Option[Int32] = match Map.get(key, o) {
-        case Some(JNumber(d)) => BigDecimal.tryToInt32(d)
-        case _ => None
-    }
+    def intOf(key: String, o: Obj): Option[Int32] = Map.get(key, o) |> Option.flatMap(JsonCodec.expectInt)
 
-    def stringOf(key: String, o: Obj): Option[String] = match Map.get(key, o) {
-        case Some(JString(s)) => Some(s)
-        case _ => None
-    }
+    def stringOf(key: String, o: Obj): Option[String] = Map.get(key, o) |> Option.flatMap(JsonCodec.expectString)
 
-    def numberOf(j: Json): Option[Float64] = match j {
-        case JNumber(d) => BigDecimal.tryToFloat64(d)
-        case _ => None
-    }
 
     def intsOf(key: String, o: Obj): Vector[Int32] = match Map.get(key, o) {
         case Some(JArray(items)) => Vector.filterMap(item -> match item {
@@ -336,7 +326,7 @@ pub mod Gltf.Internal.Parse {
     def numbersOf(key: String, width: Int32, o: Obj): Result[String, Option[Vector[Float64]]] = match Map.get(key, o) {
         case None => Ok(None)
         case Some(JArray(items)) =>
-            let nums = Vector.filterMap(numberOf, items);
+            let nums = Vector.filterMap(JsonCodec.expectFloat, items);
             if (Vector.length(nums) != width or Vector.length(items) != width) Err("glTF: ${key} が ${width} 個の数でない")
             else Ok(Some(nums))
         case Some(_) => Err("glTF: ${key} が数の並びでない")
