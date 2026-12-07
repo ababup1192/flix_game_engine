@@ -50,12 +50,12 @@ mod TestFxParticles {
     def testNoParticlesOutsideTheDuration(): Unit \ Assert =
         Assert.assertEq(expected = (0, 0), (List.length(Fx.particles(scattered(), 7i64, 1.5)), List.length(Fx.sample(scattered(), 7i64, 1.5))))
 
-    /// touches は粒の半径ぶん広く当たる（中心 5 の粒・直径 2 に、4 から半径 0 は当たり、3.9 からは外れる）。
+    /// isTouching は粒の半径ぶん広く当たる（中心 5 の粒・直径 2 に、4 から半径 0 は当たり、3.9 からは外れる）。
     @Test
     def testTouchesUsesTheParticleRadius(): Unit \ Assert =
         let spec = { name = "test", duration = 1.0, note = None, emitters = { count = 1 | emitter() } :: Nil };
         let particle = Fx.particles(spec, 0i64, 0.5) |> List.head;
-        let hit = x -> particle |> Option.exists(Fx.touches({ center = { x = x, y = 0.0 }, radius = 0.0 }));
+        let hit = x -> particle |> Option.exists(Fx.isTouching({ center = { x = x, y = 0.0 }, radius = 0.0 }));
         Assert.assertEq(expected = (true, false), (hit(4.0), hit(3.9)))
 
     /// burst 全部の粒は drawAll と同じ時刻の取り方で出る（生まれた時刻 1.0・今 1.5 → 経過 0.5）。

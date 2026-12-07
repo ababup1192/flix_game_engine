@@ -1562,7 +1562,7 @@
 - 進行中の burst 全部の、時刻 now の粒（placedItemsOfAll と同じ時刻の取り方）。
   `pub def particlesOfAll(now: Float64, bursts: List[Burst]): List[Particle]`
 - 円（中心と半径）が粒（直径 size の円とみなす）に重なるか。
-  `pub def touches(circle: { center = Vec2.Vec2, radius = Float64 }, particle: Particle): Bool`
+  `pub def isTouching(circle: { center = Vec2.Vec2, radius = Float64 }, particle: Particle): Bool`
 
 ## FxDoc — `engine_world/src/FxDoc.flix`
 - 正規化寿命 u（0 = 生まれた瞬間, 1 = 消える瞬間）→ 倍率、のカーブ。
@@ -1896,7 +1896,7 @@
 - id が絡む接触だけを残す。「このフレームでボールに起きたこと」を一度で取り出せる。
   `pub def contactsOf(id: EntityId, contacts: List[Contact]): List[Contact]`
 - id が 1 つでも接触に絡んでいるか。「パドルに当たったら」の条件をそのまま書ける。
-  `pub def touches(id: EntityId, contacts: List[Contact]): Bool`
+  `pub def isTouching(id: EntityId, contacts: List[Contact]): Bool`
 - 接触の相手側の id。id がその接触に絡んでいなければ None。
   `pub def other(id: EntityId, contact: Contact): Option[EntityId]`
 - contact の法線を「id を押し出す向き」に揃える（a 側ならそのまま・b 側なら反転）。

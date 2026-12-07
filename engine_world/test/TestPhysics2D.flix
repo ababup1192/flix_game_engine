@@ -125,7 +125,7 @@ mod TestPhysics2D {
                         (posXY(ball(), separated), posXY(wall(), separated)))
 
     // ========================================================================
-    // 接触の読み取り補助 — contactsOf / touches / other
+    // 接触の読み取り補助 — contactsOf / isTouching / other
     // ========================================================================
 
     // 3 者（ball・wall・brick）の接触列を作る補助。ball-wall と wall-brick の 2 接触。
@@ -143,13 +143,13 @@ mod TestPhysics2D {
                       List.length(Physics2D.contactsOf(99, sampleContacts())));
         Assert.assertEq(expected = (1, 2, 0), counts)
 
-    // touches は「1 つでも絡んでいるか」: 当事者 3 者は true、部外者は false、空列は false。
+    // isTouching は「1 つでも絡んでいるか」: 当事者 3 者は true、部外者は false、空列は false。
     @Test
     def testTouchesDetectsParticipation(): Unit \ Assert =
-        let actual = (Physics2D.touches(ball(), sampleContacts()),
-                      Physics2D.touches(brick(), sampleContacts()),
-                      Physics2D.touches(99, sampleContacts()),
-                      Physics2D.touches(ball(), Nil));
+        let actual = (Physics2D.isTouching(ball(), sampleContacts()),
+                      Physics2D.isTouching(brick(), sampleContacts()),
+                      Physics2D.isTouching(99, sampleContacts()),
+                      Physics2D.isTouching(ball(), Nil));
         Assert.assertEq(expected = (true, true, false, false), actual)
 
     // other は接触の相手側: a から見れば b、b から見れば a、部外者には None。
