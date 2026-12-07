@@ -35,6 +35,7 @@ func cmdPlugin(out, errOut *strings.Builder, rest []string, _ bool) int {
 		for _, d := range decls {
 			fmt.Fprintf(out, "%-16s %-7s %s\n", d.Name, d.Code, d.Summary)
 		}
+		fmt.Fprintln(out, "使い方は各プラグインの頭: bin/fge refactor outline src/Plugin/<Mod>.flix")
 		return 0
 	case "check":
 		m, err := scopes.LoadEngine(engine)

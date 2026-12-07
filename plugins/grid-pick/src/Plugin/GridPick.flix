@@ -1,5 +1,12 @@
 // Plugin.GridPick — 升の選択カーソル・動ける範囲・経路。純粋な関数と record（World も Doc も引かない）。
 // 升は Grid.Cell で受け渡す。engine の GridSearch は tuple (Int32, Int32) で答えるので、変換はこの中だけで済ませる。
+//
+// 例:
+//   World の欄に cursor = GridPick.init({ x = 0, y = 0 })・range = List[Grid.Cell]
+//   Controls: 矢印は GridPick.move(dir, cols, rows, w#cursor)・クリックは GridPick.cellUnder(tileSize, origin, cols, rows, mouse) が Some(c) の時だけ { cell = c }
+//   選んだ時: range = GridPick.range(World.canEnter(w), 駒の升, 歩数)・移動先の確認は GridPick.inRange(c, w#range)
+//   動かす時: GridPick.pathTo(World.canEnter(w), 駒の升, 行き先, 歩数) の升を 1 つずつ歩かせる（Nil は着けない）
+//   View:     range の升を塗り、w#cursor#cell に枠を描く
 pub mod Plugin.GridPick {
 
     use fge::{Dir4, Grid, GridSearch, Vec2}

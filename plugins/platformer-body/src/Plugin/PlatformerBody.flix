@@ -2,6 +2,12 @@
 // 単位は px と秒。y は下向き。pos は足元（箱の下の辺の真ん中）で、size は当たりの箱の大きさ。
 // 値は呼び手の Doc から Settings として渡す（defaults は始める時の目安）。物理（PhysicsWorld2d）は使わない:
 // ジャンプの手触り（コヨーテ時間・先行入力・離した時の高さ）は速度を直に決める形が要るため。
+//
+// 例:
+//   World の欄に body = PlatformerBody.init({ x = 40.0, y = 100.0 })・値は Doc から { gravity = doc#gravity, … | PlatformerBody.defaults() }
+//   step:     let input = { move = 左右の -1 から 1, jump = if (押した瞬間) Jump.Pressed else if (押し続け) Jump.Held else Jump.Off, down = 下を押している };
+//             { body = PlatformerBody.step(settings, solid, oneWay, tileSize, input, dt, w#body) | w }   // solid・oneWay は Grid.Cell -> Bool
+//   View:     w#body#pos（足元）に絵を置き、w#body#facing で左右を反転・w#body#onGround で空中の絵に替える
 pub mod Plugin.PlatformerBody {
 
     use fge::{Grid, Vec2}
