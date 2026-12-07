@@ -54,6 +54,11 @@ sync で AGENTS.md に入るので、重複して書かない。書いたらこ�
 - `Color.hex("#rrggbb"): Option[Color]`・`Render.textTinted(文, fontAtlas, size, tint, z): Item`・`TextDraw.width(文, atlas, size): Float64`・`TextDraw.centeredAt({…}): PlacedItem`・`Log.warn(行)`
 - `PxSprite.drawQuad(doc, baked, texture, sprite, frame, at, flipX, scale, z): List[PlacedItem]`・`PxSprite.sizeOf(doc, sprite, frame, scale): Option[Vec2]`（当たり・並べる間隔は絵の大きさから取る）
 
+## 絵の道
+
+- 絵は台本（`art/*.px.star` など）→ `bin/fge px build <台本>` → `bin/fge px check <sprite.json>`（色の門は `art/game.colorgate.json`・色はテーマの 4 色）。sprite.json の形は `assets/` の物の先頭を見る。
+- 絵を担当（サブエージェント）へ渡す時は、自分で `/pixel-art` を読まず、依頼文に「先に /pixel-art を読む」と書く。
+
 ## このゲームの画風
 
 - 画風 B: 4 色のドット絵（携帯ゲーム機の液晶のような濃緑から淡緑の 4 階調）。色は ThemeDoc の 4 色だけ（bg=輪郭と影・accentDark・accent・accentLight）。
