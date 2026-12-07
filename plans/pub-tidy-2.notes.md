@@ -1,0 +1,19 @@
+# pub-tidy-2 引き継ぎ
+- 段 1（数え直し・12-07）: 数えは python（scratchpad/pubtidy2/c2.py＝pubtidy1 の cnt.py に plugin-samples と engine_full の列を足した物・出力は 2nd.txt）。索引 refs.tsv は 08:59（第 1 弾より前）なので内・test の数は実装の日に作り直して流し直す。ext は ext-repos の写し（今朝 07:15・既定の枝の先頭だけ）。plug は /Users/abab/Desktop/plugin-samples（crate-push の src・lint）。サンプル Plugin の worktree（agent-aab2145ac11f8490f）には plugins/ がまだ無い。
+- 見つけた食い違い: 第 1 弾の 2 章は `VideoOut.settingsOf` を「全部 engine の中の口」と書いたが、templates の FlowVideo.flix が 10 行・ext が 31 行使う（古い口）。0.128.0 の移行メモが `Flow.Cli.mainOf`・`vocabMainOf`・`VideoOut.*`・`HeadlessRender.*` を「1 文字も変えない」と約束している。`App.startOrBug`（tpl 26・ext 32）と `Flow.Cli.writeVocabOf`（tpl 2・plug 1）は凍結の unusedPub なので改名できない。
+- 外れた案: Log.fellBack 系・Fx.derive・Sway.wave・DocJson.parse は外が 25〜100 行で効きが低い（第 3 弾の据え置き）。`collect` 3 本は effect の走らせ口の同じ型で、Mod 名で区別できる（直さない）。`getBus` は Map を引くだけで get* に合う（直さない）。Scene3d の For/Of 53 名は新名が弱い（直さない）。
+- 段 2（計画）: pub-tidy-2.md（第 2 弾）・pub-tidy-3.md（第 3 弾）を書いた。
+- 段 2 の終わり: pub-tidy-2.md（7 組・約 24 本の pub が減る・改名 16 名・約 8.7 h・問い 3）と pub-tidy-3.md（3a 8 組・3b 4 組・約 8.5 h＋約 7〜11 h・問い 5）を書いた。templates の他のテンプレ（rpg・sound-novel など）の呼びが第 3 弾で出るので問い 1。
+- 第 1 レビュー（12-07・pub-tidy-2.review1.md 74 点・pub-tidy-3.review1.md 68 点）: plugin-samples に tiny-tactics が増え、`Grid.inRectOf` が 4 行当たる（第 2 弾の「外 0」が崩れる）。plug 列は src・test・lint・web で数え直す（c2.py の os.walk は debug・atelier まで潜って遅い）。
+- 第 2 弾の必ず直す: inRectOf を第 3 弾へ・`GpuShot.shotOf` はゲームに置く口なので消さない・0.128.0.md 19 行（HeadlessRender は変えていない）は未リリースの同じ版で食い違う・G2-1 の案内（agents-pack/guide/time-audio.md・docs/modules/time.md）と時計の無いゲームの置き換え先・凍結は 297→292（progressOn・moreAbovePx・moreBelowPx も凍結）・`getKey` は Option を返すので get* の例外に書かない。
+- 第 3 弾の必ず直す: 0.128.0 の 19 行は先の版の約束ではない（据え置きの根拠は ext の多さへ）・H8 の前→後の型が違う（外すか問いへ）・H3 は xAt の行に合う（直すなら valueAt）・H5 は `atTopLeft` 案・問い 1 に D（テンプレに当たる組を外す）を足す・plugin-samples は 0.127.0 固定なので上げる時に直す・H6 の rotatedAroundAll は第 2 弾に組が無い。
+- 第 2 版（12-07・review1 74 点の 6 点）: `Grid.inRectOf` は plugin-samples 5 行で第 3 弾へ・`GpuShot.shotOf`→`makeShot`・移行メモは 0.128.0.md の第 1 弾の節の後へ足し 19 行を狭める・G2-1 の文書（time-audio.md・modules/time.md・forbid の whenProject を外す）と時計なしの置き換え先・凍結 297→292（5 本）・`getKey`/`getKeys`→`keyOf`/`keysOf`（呼び手は engine_world で層は壊れない。第 1 弾 6 章の向きは逆の書き間違い）。
+- 数え: 新しい索引（10:47 以降）で plug は tiny-tactics 込み。`Grid.inRectOf` だけ plug 5・ほかの第 2 弾の名前は 0。改名 18 名・pub −23・約 9.8 h・残る問い 1（`InputMap.keyOf` の一本化は第 3 弾が推し）。
+- 第 2 レビュー（12-07・pub-tidy-2.review2.md・84 点）: review1 の 6 点は全部直った。層の向きは計画者が正しい（getKey の呼び手 DocField.Internal・InputMap は両方 engine_world）。必ず直す 4 点: GpuShot.shotOf は改名せず G2-0 の例外へ（案内している口・GlOffscreen の doc が VideoOut.settingsOf と並べる）／getKey→keyOf は InputMap.keyOf と同じ中身の 2 本が同じ名前になる。本文を InputMap へ移して GameEngine.getKey・getKeys を消す案が外 0 で pub −2（改名で入れるなら −2 点・外す か寄せるなら ±0）／0.128.0 の 19 行の書き直しに G2-4 を書かない／G2-0・3 章の「1 文字も変えない約束」の根拠を ext の多さへ。
+- 人の決定（12-07）: 第 2 版 84 点で実装へ。getKey・getKeys は「InputMap へ寄せる」（本文を InputMap.keyOf・keysOf へ移し GameEngine.getKey・getKeys を消す）。GpuShot.shotOf は review2 どおり改名せず据え置き（G2-0 の例外）。review2 の直すと良い点（0.128.0 19 行は節を指す・G2-0 44 行と 3 章の根拠を ext の数へ・GlOffscreen 249 行の doc）は実装の最初に計画へ反映してから始める。
+- 段 0（実装担当）: 計画 11 章に人の決定を反映（getKey は InputMap へ移し消す・shotOf 据え置き・G2-0 の根拠を ext の数へ）。
+- G2-0 コミット 2d85880d9・G2-1 コミット 41d7ea1aa（pub 5 消し・1 非 pub・test engine_world 緑）
+- G2-3 コミット dbb68ce3e（touches→isTouching 2・getKey/getKeys 消し InputMap へ。DocField.Internal は framework の役で app の InputMap を呼ぶと L1 逆向きになるので、非 pub の keyNamed を内に置いた＝同じ 2 行が InputMap.keyOf と重なる）
+- G2-5 UiScroll bbdff4b61（行版 5 消し）・G2-6 小物（コミット済み・Secs 2・makeWith）
+- G2-2 コミット fe1311c56（改名 10・engine_full の VideoOut と bench/gl_parity も直した・test engine_tools 緑・sync-engine-full 緑）
+- G2-4 コミット 76a4ace52（Hit 3 pub 減・renderGifFonts 非 pub。renderGifFull・silhouettePngWith は agent-eval/backlog が案内する唯一の口なので残した・silhouette 系・renderPassImageWith・passKeyInputsOf は test が直に叩くので残した）。凍結 297→291（Clock.startAt も test から参照）

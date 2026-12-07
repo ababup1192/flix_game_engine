@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/checkfp"
@@ -121,10 +122,20 @@ func (l *Launcher) explainTo(code int, logPath string) string {
 	_ = explain.Run()
 	if code != 0 {
 		if tip := l.declTip(logPath); tip != "" {
-			fmt.Fprintln(&buf, tip)
+			return withTipBeforeLastLine(buf.String(), tip)
 		}
 	}
 	return buf.String()
+}
+
+// withTipBeforeLastLine は案内を最後の行（「全部直す」）の前へ差し込む。末尾へ足すと tail で見る担当から「全部直す」が切れる。
+func withTipBeforeLastLine(out, tip string) string {
+	body := strings.TrimRight(out, "\n")
+	i := strings.LastIndex(body, "\n")
+	if i < 0 || !strings.HasPrefix(body[i+1:], "→ 次の check の前に") {
+		return out + tip + "\n"
+	}
+	return body[:i+1] + tip + "\n" + body[i+1:] + "\n"
 }
 
 func (l *Launcher) explainCmd(code int) *exec.Cmd {
