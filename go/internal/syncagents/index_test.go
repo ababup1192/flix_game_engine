@@ -37,20 +37,18 @@ func syncedAgentsMd(t *testing.T, root, projectJSON string) string {
 
 const topics3d = "{\n  \"version\": 1,\n  \"agentDocs\": { \"topics\": [\"3d\"] }\n}\n"
 
-// 既定の形（index）は核の行と、ほかの節の目次（1 節 1 行）だけを載せる。
+// 既定の形（index）は核の行と、節の一覧の引き方の 1 行だけを載せる（節ごとの目次は載せない）。
 func TestSyncDefaultsToCoreAndTableOfContents(t *testing.T) {
 	s := syncedAgentsMd(t, splitFixture(t), topics3d)
 	for _, want := range []string{
 		"topics=3d mode=index.", "| 並べる | Sort |",
-		"- `bin/fge guide 3d` — 3D の光と影（2 行）。語: 光, 影（このゲームの分野）",
-		"- `bin/fge guide novel` — ノベルの台本（1 行）",
-		"- `bin/fge guide ui` — 重なり順と UI（1 行）",
+		"節の一覧は `bin/fge guide`・語で引くのは `bin/fge guide <語>`",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("%q が無い:\n%s", want, s)
 		}
 	}
-	for _, not := range []string{"| 光 | Scene3d |", "| 立ち絵 | Novel |", "| 窓 | Window |"} {
+	for _, not := range []string{"| 光 | Scene3d |", "| 立ち絵 | Novel |", "| 窓 | Window |", "- `bin/fge guide novel`", "- `bin/fge guide 3d`"} {
 		if strings.Contains(s, not) {
 			t.Errorf("節の行が載っている %q:\n%s", not, s)
 		}

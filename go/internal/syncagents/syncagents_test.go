@@ -83,12 +83,9 @@ func TestSyncWritesAgentsMd(t *testing.T) {
 		"ゲーム固有部は AGENTS.local.md を編集して再 sync -->\n\n" +
 		"# core\n\n本文\n\n" +
 		"## 配られているスキル（sync-agents が自動生成。手で編集しない）\n\n" +
-		"- `alpha` — 〜のときに使う。\n" +
-		"- `beta` — 引き金の無い説明。\n" +
-		"- `delta` — A のときなど。\n" +
-		"- `gamma` — \n\n" +
+		"スキルは `.claude/skills/<名前>/SKILL.md`（一覧は `ls .claude/skills`）。\n\n" +
 		"## 早見表の引き方（bin/fge guide）\n\n" +
-		"下の早見表は全部の分野の節を載せています。長いので、読み切れない時は語で引く: `bin/fge guide <語>`（節ごとは `bin/fge guide <分野>`）。\n" +
+		"下の早見表は全部の分野の節を載せています。長いので、読み切れない時は語で引く: `bin/fge guide <語>`（節の一覧は `bin/fge guide`）。\n" +
 		"分野を決める・変える: project.json の `agentDocs.topics`（例 `[\"3d\",\"web\"]`・全部は `[\"all\"]`）を直して `make sync-agents`。\n"
 	if string(body) != want {
 		t.Errorf("AGENTS.md が\n%q\n期待\n%q", string(body), want)
@@ -111,7 +108,7 @@ func TestSyncKeepsOnlyChosenTopicSections(t *testing.T) {
 	body, _ := os.ReadFile(filepath.Join(game, "AGENTS.md"))
 	s := string(body)
 	for _, want := range []string{"(engine v1.2.3). topics=3d. 編集しないで", "| 光 | Scene3d |", "| 並べる | Sort |",
-		"- ノベルの行（2 行）は外しています: `bin/fge guide novel`"} {
+		"外した節の一覧は `bin/fge guide`"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("%q が無い:\n%s", want, s)
 		}

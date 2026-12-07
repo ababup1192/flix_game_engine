@@ -26,32 +26,12 @@ sync で AGENTS.md に入るので、重複して書かない。書いたらこ�
 
 - 場面の値は場面の enum（`World.Screen` の case の payload）の中に・Doc と描く元は `Res` に。World の一番上の欄に足していかない。
 
-## 雛形のファイルの地図（どこに何があるかの当たり。書き換える前の本文は読んでよい）
-
-- `src/`: `Main`（起動だけ・触らない）・`Game`（`App.game` に system・view・Doc の行を束ねる。場面・出力を足す所）・`World`（`Screen`・`Session`・`Quit`・`Press` の型と状態）・`Controls`（入力 → World・`loadDocs`）・`Res`（Doc の束。Doc を足すと `Res` の型・`defaults`・`docRows` に 1 行ずつ）・`View`（`In`・`inputOf`・入口の `frame`・`hud`）・`SceneView`（Scene3d の組み）・`Hero`（主人公の形と歩きの姿勢）・`Level`（見える形と当たりの箱の表）・`OrbitCamera`（後ろを回るカメラ）・`Shapes`（多角形の形）・`ZOrder`・`Sound`。
-- `src/doc/`: `GameDoc`・`KeysDoc`・`LookDoc`・`PlacesDoc`・`WalkDoc`（1 つ = Rec + Doc + file + defaults + spec）と `DocRow`（束ねる口・触らない）。`src/dev/`: `Starts`・`Shots`・`E2e`・`DevHooks`・`DocSchemas`・`render/`。
-- 座標は Y が上・1 単位 = 1 m。替える順: World の型 → Res（Doc を足す）→ Controls → Level・Hero → SceneView・View → Game → Sound → dev の Starts・Shots → test。
-
 ## Doc の欄（値は直書きせず Doc へ。1 つの Doc = src/doc/XxxDoc.flix）
 
 - 形は `GameDoc.flix` と同じ: `Rec = { 欄 = 型 }` を `enum Doc(Rec)` で包み、`spec()` で欄を宣言する（`file`・`defaults` も同じファイル）。
 - 欄 1 つ: `DocField.float("heroSpeed", r -> r#heroSpeed, (v, r) -> { heroSpeed = v | r }) |> DocField.range(0.0, 600.0) |> DocField.label("主人公の速さ") |> DocField.group("tuning")`。
   種類は `float`・`int`・`text`・`textList`・`bool`・`hex`（Color）・`choice`。並べるのは `DocSpec.make("名前", List#{ 欄… })`。色は `DocSpec.colorOf(spec, rec, key): Option[Color]`。
 - Doc を足す手順: `GameDoc.flix` を写して XxxDoc.flix を作る → `Res` の型・`defaults`・`docRows` に 1 行ずつ → `assets/*.json` を置く → `bin/fge task doc-schema`。
-
-## View の決まり（lint の view-no-world・rule-to-view）
-
-- View の部品（`src/View*.flix`・`*View.flix` の関数）は `World.World` を引数に取らない。入口（`View.frame`・`View.hud`）が `View.inputOf` で組んだ `In`（要る値だけの record）か、要る値だけを受ける。
-- 規則の側（World など View・Controls 以外）は View を呼ばない。大きさ・並び・z の順は規則の側のファイルに置き、View がそれを呼ぶ。
-- View と規則の側は Controls を呼ばない。入力が決めた値は World に置き、View は `In` で受ける。Doc を読む所は Game・Starts に置く。
-- どうしても例外にするなら `lint/rules.flix` の allowIn に理由つきで足す。
-
-## よく使う口（Flix 標準は関数を先・相手を後に渡す。無い口は `bin/fge api <名前>`）
-
-- `List.map(f, l)`・`List.filter(f, l)`・`List.find(f, l): Option`・`List.flatMap(f, l)`・`List.exists(f, l)`・`List.foldLeft(f, 初期値, l)`・`List.length(l)`・`List.reverse(l)`・`List.nth(i, l): Option`・`List.range(a, b)`・`List.sortBy(f, l)`
-- `Option.map(f, o)`・`Option.flatMap(f, o)`・`Map.get(key, m): Option`・`Map.getWithDefault(key, 既定, m)`・`Vector.nth(i, v): Option`・`Vector.foldLeft(f, 初期値, v)`・`Result.flatMap(f, r)`・`Result.mapErr(f, r)`
-- `String.replace(src = 古, dst = 新, s)`・`String.length(s)`・`String.takeLeft(n, s)`・`Int32.fromString(s): Option`・`Int32.toString(n)`・`Int32.toFloat64(n)`・`Int32.min/max(a, b)`・`Float64.min/max/floor/round(…)`
-- `Color.hex("#rrggbb"): Option[Color]`・`Render.textTinted(文, fontAtlas, size, tint, z): Item`・`TextDraw.width(文, atlas, size): Float64`・`TextDraw.centeredAt({…}): PlacedItem`・`Log.warn(行)`
 
 ## 絵の道
 
@@ -60,9 +40,7 @@ sync で AGENTS.md に入るので、重複して書かない。書いたらこ�
 
 ## このゲームの画風
 
-- 画風 A: 昼の低ポリ（面ごとに明るさをずらした多角形・太陽の影・空と霞）。色は LookDoc（assets/mygame.look.json）。主役の flix くんは緑の体と生成りの帽子・手足で、背景より明るい色で分ける。
-- やらない: 絵（PNG・glb）を貼って形を作らない（形はコードの多角形 `Shapes`）。ベタ 1 色の面を作らない（`Shapes` が面ごとに明るさをずらす）。PS1 風にしたい時は look の `psx` を true にする（画面の粗さだけが替わる）。
-- 層: 空 → 地面と広場（段・坂・噴水・木・小物）→ 主人公（影つき）→ 霞。時間は瞬き・歩きの手足・表紙のカメラの回りで流す。
+- **仮置き**（昼の低ポリ・色は LookDoc）。絵を描く前に自分のゲームの画風へ書き換える（`/style-interview`）。書き換えるまでの縛りは雛形の物: 形はコードの多角形 `Shapes`・ベタ 1 色の面を作らない。
 
 ## 骨組みの形
 
