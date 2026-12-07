@@ -1,0 +1,10 @@
+{
+  "name": "grid-move",
+  "summary": "升目の上の 1 升ずつの移動と、箱を押す規則。Plugin.GridMove（写して使う）",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [],
+  "engine": ""
+}

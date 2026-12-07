@@ -1,0 +1,10 @@
+{
+  "name": "platformer-body",
+  "summary": "横スクロール系の体: 重力・接地・ジャンプ（コヨーテ・先行入力・長押し）・すり抜け床。Plugin.PlatformerBody（写して使う）",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [],
+  "engine": ""
+}

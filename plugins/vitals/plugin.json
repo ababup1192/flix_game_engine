@@ -1,0 +1,10 @@
+{
+  "name": "vitals",
+  "summary": "体力・無敵時間・被弾の弾き飛ばし。Plugin.Vitals（写して使う）",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [],
+  "engine": ""
+}
