@@ -1,0 +1,3 @@
+- 調べ済み: 2D・3D の src 直下全ファイルと lint/rules.flix・project.json・README のパス記述（agent-eval・agents-pack は未確認）。
+- refactor 0 回・grep 数回（lint/rules.flix と README の src パス行を拾うため。.md・Makefile 系で .flix の名前探しではない）。
+- 結論は plans/template-src-trim.md。テンプレ内で動かせるのは Main の開発 3 行のみ、他は engine 拡張の相談。

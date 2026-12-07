@@ -1,0 +1,13 @@
+# pub-tidy-3 引き継ぎ
+- v2（12-07・計画を直す段）: review1 の 7 つを全部直した。3a を「芯（H1・H2・H9 inRectOf→isInRect）」と「テンプレに当たる組（H3 valueAt・H4・H5 atTopLeft・H7）」に割り、後者は問い 1 の答え（推し D＝入れない）まで着手しない。H8 withStaticLayer は外して問い 2（推し 残す）。H6 は据え置き。
+- 3b（M1〜M4）は engine 拡張なので実装の段から切り離し、人の相談の後に別計画（pub-tidy-3b.md）へ。0.128.0 の「変えていない」を先の版の約束と読む根拠は全部 ext の数へ置き換えた。plugin-samples は 0.127.0 固定なので版を上げる時に plugin-samples 側で直す（7 章）。
+- 残った問い: 11 章の 5 つ（テンプレ・H8・3b・PortableMath.pi・据え置き）。次は再レビュー。
+- review2（12-07・再レビュー）: 88 点。review1 の 7 つは全部直った。必ず直す 2 つ: H9 は `inRectOf` が v0.127.0 にすでにあるので「同じ版で 2 回改名」ではなく、`inRect`→`isInRect` と `inRectOf`→`isInRect` の 2 行で決める／H2 は問い 4 待ちなのに 0 章・S1 で「すぐ」になっている。
+- あると良い: M1 の凍結の根拠は `isPublicAPI` でなく check.go 488 の `ratchetSet`（名前の集合）・H4 の docs のファイル名・3b の ext 約 40 と約 27 の書き分け。
+- 次: 計画を直す段で上の 2 つを直し、人へ 11 章の問いを出す。
+- review2（88 点）反映: H9 は v0.127.0 に inRectOf が既にあるので、第 1 弾の行を inRect→isInRect に直し第 3 弾に inRectOf→isInRect の行を必ず足すと決め切った。S1 を H1（すぐ）と H2（問い 4 が A の時だけ・S1b）に分け、0 章・問い 1・問い 4 の時間と ext を一致させた（H1・H9 のみ 2.7 h／ext 41）。
+- 軽い直し: M1 の凍結の根拠を ratchetSet に・H4 の docs は agents-pack/guide/3d.md・api-digest は生成物・3b の ext 約 47 と約 27 を書き分け。
+- 2026-12-07 人の決め: 問い1 D（テンプレに当たる組は外す）・問い2 A（withStaticLayer 残す）・問い3 A（M1・M2 だけ別計画へ）・問い4 A（PortableMath.pi を消す）・問い5 A（全部見送り）。→ 3a は H1・H2・H9。
+- 3a 実装（12-07・担当 sonnet）: H1（sinF・cosF・sqrtF を消し Num へ・engine 25＋test 2＋bench 3 ファイル）・H2（PortableMath.pi を消し Num.pi へ・11 ファイル）・H9（Grid.inRectOf→isInRect・test 4 ファイル＋plugins/grid-pick 2 ファイル）を 1 コミット（1e26002c6・枝 worktree-agent-a7fdc93f772b0a6a4）。
+- 緑: bin/fge check・make test-engine 1747・test-engine_world 2235・test-render_gl 1277・テンプレ 2 つの check・lint layers の check 部分 OK。testroles の差 2 本は main でも同じ（今回の前から）。凍結は変わらず。docs/migrations/0.128.0.md は第 1 弾の行を直し第 3 弾の節を足した。
+- 注意: src/ 下は engine/src 等への symlink で `sed -i ''` は realpath へ。BSD sed は \b 不可。
