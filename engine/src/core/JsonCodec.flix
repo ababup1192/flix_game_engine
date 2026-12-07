@@ -141,6 +141,26 @@ pub mod JsonCodec {
         }
 
     // ════════════════════════════════════════════════════════
+    // 書く口: 値 1 つを Json へ（読む口 expect* / *Or と対）
+    // ════════════════════════════════════════════════════════
+
+    /// `Int32` を JSON 数値へ。`expectInt`・`intOr` で読み戻せる。
+    pub def encodeInt(value: Int32): Json = JNumber(intToBd(value))
+
+    /// `Float64` を JSON 数値へ。`expectFloat`・`floatOr` で読み戻せる。
+    pub def encodeFloat(value: Float64): Json = JNumber(floatToBd(value))
+
+    /// `String` を JSON 文字列へ。`expectString`・`stringOr` で読み戻せる。
+    pub def encodeString(value: String): Json = JString(value)
+
+    /// `Bool` を JSON 真偽値へ。`expectBool`・`boolOr` で読み戻せる。
+    pub def encodeBool(value: Bool): Json = JBool(value)
+
+    /// (キー, 値) の並びを JSON object へ。同じキーは後ろの物が残る。`expectObject` で読み戻せる。
+    pub def encodeObject(fields: List[(String, Json)]): Json =
+        JObject(List.foldLeft((acc, field) -> Map.insert(fst(field), snd(field), acc), Map.empty(), fields))
+
+    // ════════════════════════════════════════════════════════
     // Map[String, T] の round-trip
     // ════════════════════════════════════════════════════════
 

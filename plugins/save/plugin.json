@@ -1,0 +1,11 @@
+{
+  "name": "save",
+  "summary": "セーブ・ロード・続きから・宿で記録。値⇄JSON の 2 関数を書けば、版つきの包み・古い版の控え・未来の版を上書きしない決め・書けない時の警告・App への 1 行・読み直しの門の部品まで写す。Plugin.Save（写して使う）",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "Plugin.Save.make(SaveFormat.make(\"名前\", 版), toJson, fromJson) → 起動 Plugin.Save.load(codec, 1)・保存したい所 w#pending = Plugin.Save.request(値, w#pending)・Main に App.addOutput(Resources.liftOutput(Plugin.Save.output(codec, w -> w#pending)))"
+}

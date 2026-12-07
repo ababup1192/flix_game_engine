@@ -1,6 +1,6 @@
 ### テスト・flow・記録と再生・セーブ
 summary: テスト・flow・記録と再生・セーブの互換
-keywords: PropertyTest, Doc 色, DocField hex, traceFrame, e2e, flow, withStarts, withShots, SaveFormat, LogCapture, FIXED_DT, DocSpec, DocField, Doc, 動画, writeFlow, flowTake
+keywords: セーブ, ロード, 続きから, 記録, save, PropertyTest, Doc 色, DocField hex, traceFrame, e2e, flow, withStarts, withShots, SaveFormat, LogCapture, FIXED_DT, DocSpec, DocField, Doc, 動画, writeFlow, flowTake
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -15,7 +15,8 @@ keywords: PropertyTest, Doc 色, DocField hex, traceFrame, e2e, flow, withStarts
 | 描き出しの場面を実機で開く | `App.withShots`（`Shots.names`）+ `bin/fge run SHOT=<場面>` |
 | 記録の再生が起動時刻などで `expect world=` に止まる | `App.withWorldSummaryMask`（その欄だけ決まった値へ） |
 | 実機の窓の絵が毎回同じかを頭の数コマで確かめる | `FLIX_GE_FIXED_DT=1/60` + `FLIX_GE_HIDDEN=1` + `FLIX_GE_FRAME_SHOT=<フォルダ>` + `START=<場面>` で `make run RUN_SECONDS=30` を 2 回し `frame-N.png` を比べる（撮るのは 64 枚まで・窓は閉じない） |
-| セーブの形を変える・古いセーブを読む・控えを残す | `SaveFormat.make` + `withMigration` → `SaveFormat.load` / `save`（未来の版は上書きしない） |
+| ゲームにセーブ・ロード・続きから・宿で記録を足す | `bin/fge plugin add save`（`Plugin.Save`。版つきの包み・古い版の控え・未来の版を上書きしない決め・書けない時の警告・`App.addOutput` への 1 行まで入る。値 ⇄ JSON の 2 関数と `SaveFormat.make("名前", 版)` だけ書く。`SaveFormat.save` は `Fs.FileRead` も要り `addOutput` から呼べないので、自前の Saves を書く前に Plugin を見る） |
+| セーブの形を変える（版を上げる）・古いセーブを読む | `SaveFormat.make("名前", 版) \|> SaveFormat.withMigration(旧版, 書き換え)` を `Plugin.Save.make` へ渡す（控え・未来の版は Plugin が守る。決まりは engine の `docs/save-compat.md`） |
 | どの版のゲームが書いたセーブかを残す | `SaveFormat.withGameVersion("1.4.0")`・読むのは `SaveFormat.gameVersionOf(json)`・上げ忘れはテスト `testSaveGameVersionMatchesFlixToml`（project.json の `"version"` は使わない・形の版と別で読み方を分ける材料にしない） |
 | Doc 色（color・カラー）の欄・Doc に色を置く・数の範囲と見出しを付ける | `DocField.hex("sky", get, set)`（Color・"#rrggbb"）・整数 `DocField.int`・範囲 `DocField.range(0.0, 1.0, 欄)`・見出し `DocField.label("空", 欄)`（`DocSpec.make` の 1 欄）|
 | Doc（JSON）の欄を足す・新しい Doc を作る | `DocSpec.make` に `DocField.float` / `int` / `bool` / `hex` / `rgb` / `vec2` / `choice` を 1 欄 1 行・`DocSpec.loadOr`・テストは `DocSpec.checkFiles`（`JsonCodec.*Or` を並べない） |
