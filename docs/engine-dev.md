@@ -68,6 +68,14 @@ grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を�
 
 **1 つの動詞に 2 つの意味を持たせない**（`get` が実は読み込みに行く名前は、呼ぶ側が値段を読み違える）。
 
+表の例外（直さないと決めた物。次の見直しで同じ物を拾わないよう書いておく）:
+
+- `On` が「〜の上へ」の意味の名前（`Scene3d.Psx.isOn`・`CameraRig.centerOn`・`App.reloadOn`・`App.buildStartOn`・`UiStore.focusOn`）。
+- 古い口 `Flow.Cli.mainOf`・`vocabMainOf`・`VideoOut.settingsOf`・`GpuShot.shotOf`（`Of` が IO）。外のゲームの呼びが多い（templates 5/5/10・外の 15 本 12/12/31）か、ゲームを作る人へ案内している口なので改名しない。
+- IO を伴う関数は `xOf` にしない。外から取るなら `load*`、IO で計算するなら `compute*`・`build*`、渡した部品から作るなら `make*`。
+- `get*` は欄・Map・List を引くだけで、見つからなくても既定を返す物（`AudioMixer.getBus`）。見つからないことがある・失敗しうるなら `get*` にしない。
+- 層の向き: engine_world は engine を呼べる（逆は不可）。
+
 ### 3. 迷ったときの決め方
 
 その名前を英語で読んだ人に意味が通るか。通らないなら、業界の語をもう一度探す。
