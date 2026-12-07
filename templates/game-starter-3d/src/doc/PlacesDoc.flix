@@ -1,6 +1,4 @@
-// PlacesDoc — mygame.places.json（名前を付けた場所）の宣言ドキュメント層。
-// flow の walk・face の行き先と問い near・始まりの place が引く。座標は engine の向き（足元の高さ込み・m）。
-// fail-open — 読めない・壊れているときは場所の無い表へ落とす（walk の行は「場所が無い」で止まる）。
+// WhyNot: 座標を別の向きで書かない。engine の向き（足元の高さ込み・m）。
 mod PlacesDoc {
     use fge::{DocJson, Flow, JsonCodec, Vec3}
     use Util.Json.Json
@@ -21,7 +19,6 @@ mod PlacesDoc {
         Map.get("rows", root) |> Option.flatMap(JsonCodec.decodeList(rowOf)) |> Option.getWithDefault(Nil)
             |> List.toMap |> Doc.Doc
 
-    /// 1 行（name・x・y・z・radius）→ (名前, 場所)。名前の無い行は読めない（表ごと既定へ落とす）。
     def rowOf(element: Json): Option[(String, Flow.Place)] =
         JsonCodec.expectObject(element) |> Option.flatMap(row ->
             Map.get("name", row) |> Option.flatMap(JsonCodec.expectString) |> Option.map(name ->

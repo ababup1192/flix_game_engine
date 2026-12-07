@@ -1,6 +1,3 @@
-// LookDoc — mygame.look.json（昼の見た目: 太陽と影・空と霞・ポストプロセス）の宣言ドキュメント層。
-// 画風は昼の低ポリ。太陽の影と空と霞で奥行きを出し、PS1 風（psx）は画面の粗さだけを替える切り替え。
-// assets/look.schema.json は spec() から書く（TestDocs が照らす）。fail-open: 読めない欄は既定値へ落とす。
 mod LookDoc {
     use fge::{Color, DocField, DocSpec, PostStack}
 
@@ -15,7 +12,6 @@ mod LookDoc {
     pub enum Doc(Rec)
     pub def rec(d: Doc): Rec = match d { case Doc.Doc(r) => r }
 
-    /// 置き場と schema の置き場。読むのも照らすのもここから（Res.docRows）。
     pub def file(): DocRow.DocFile[Doc] =
         DocRow.docFile(spec(), defaultRec(), Doc.Doc, { doc = "assets/mygame.look.json", schema = "assets/look.schema.json" })
 
@@ -29,7 +25,6 @@ mod LookDoc {
           view = PostStack.ViewTransform.AgX, exposure = -0.2, saturation = 1.05, gain = Color.rgb(1.05, 0.99, 0.9), bloom = 0.25, vignette = 0.3, fxaa = true,
           psx = false }
 
-    /// 欄の宣言（schema の並びもこの順）。
     def spec(): DocSpec.Spec[Rec] =
         let sun = DocField.group("太陽と影");
         let air = DocField.group("空と霞");
@@ -66,7 +61,7 @@ mod LookDoc {
         case _                                => "agx"
     }
 
-    /// 画面全体の後がけ（曲線・露出・色の掛け目・にじみ・周りを暗く・縁のならし）。Doc を読み直した時だけ組む。
+    /// 画面全体の後がけ。Doc を読み直した時だけ組む。
     pub def postOf(look: Doc): PostStack.Stack =
         let l = rec(look);
         PostStack.preset(PostStack.Preset.Neutral)

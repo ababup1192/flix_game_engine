@@ -1,29 +1,22 @@
-// E2e — e2e/<名前>.flow の語彙（App.withFlow の表と指紋）と、画面なしで流す入口。
-// roles・probes・fingerprint はゲームを作る人が書く。src/dev/ はゲームの遊びを直す時は読まない物（出荷はされる）。
-// flow の書き方は engine の engine_world/src/Flow.flix 冒頭。名前の一覧は流すたびに e2e/vocab.json へ書き出す。
-//   make flow FLOW=e2e/quit.flow   画面なしで最後まで流す
 mod E2e {
     use fge::{Flow, HeadlessLoad, InputMap, Num, Resources, Vec3}
     use fge::GameEngine.Key
 
-    /// make flow（bin/fge flow run|check）が流す入口。
     pub def play(): Unit \ IO =
         run { Flow.Cli.main(Game.app(HeadlessLoad.handle(Controls.loadDocs))) } with Fs.FileRead.runWithIO with Fs.FileWrite.runWithIO
 
-    /// 語彙 e2e/vocab.json だけを書く入口（bin/headless-run が jar を作った時に流す・make flow-vocab）。
     pub def vocab(): Unit \ IO =
         run { Flow.Cli.writeVocabOf(Game.app(HeadlessLoad.handle(Controls.loadDocs))) } with Fs.FileRead.runWithIO with Fs.FileWrite.runWithIO
 
-    /// 役の名前 → キー（表の先頭のキーを押す。player.keys.json の既定と同じ）。
+    // WhyNot: player.keys.json の既定と別のキーにしない（表の先頭のキーを押す）。
     def roles(): InputMap.Table[String] =
         (Key.W, "forward") :: (Key.S, "back") :: (Key.A, "left") :: (Key.D, "right") ::
         (Key.Q, "turnLeft") :: (Key.E, "turnRight") :: (Key.Enter, "confirm") :: (Key.Escape, "cancel") :: Nil
 
-    /// 足元の 1 つの値（出ていない画面では -1）。
     def feetCoord(pick: Vec3.Vec3 -> Float64, w: World.World): Float64 =
         World.feetOf(w) |> Option.map(pick) |> Option.getWithDefault(-1.0)
 
-    /// flow の表: 役と問い。walk・face の行き先は場所の Doc（mygame.places.json）。
+    /// flow の表: 役と問い。
     pub def table(): Flow.Table[Resources.With[Res.Res, World.World]] =
         { roles = _ -> roles(),
           probes =
@@ -36,12 +29,11 @@ mod E2e {
                           forward = "forward", turn = Flow.Turn.Keys("turnLeft", "turnRight") })
           | Flow.emptyTable() }
 
-    /// flow の歩く手・向く手に渡す体の様子（歩く向きはカメラの向き）。
     def poseOf(w: World.World): Flow.Pose =
         let yaw = World.yawOf(w);
         { feet = World.feetOf(w) |> Option.getWithDefault(Vec3.zero()), facing = Vec3.v3(Num.sin(yaw), 0.0, Num.cos(yaw)), onFloor = World.isOnFloor(w) }
 
-    /// 指紋の元（記録の再生が比べる）: 進行に効く欄だけ（足元は cm に丸める）。
+    // WhyNot: 時刻など進行に効かない欄を入れない。記録の再生が比べる指紋がぶれる（足元は cm に丸める）。
     pub def fingerprint(_res: Res.Res, w: World.World): String =
         let cm = (v: Float64) -> Int32.toString(Float64.round(v * 100.0) |> Float64.tryToInt32 |> Option.getWithDefault(0));
         let at = World.feetOf(w) |> Option.map(p -> "${cm(p#x)},${cm(p#y)},${cm(p#z)}") |> Option.getWithDefault("-");

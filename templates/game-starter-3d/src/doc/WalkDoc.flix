@@ -1,7 +1,3 @@
-// WalkDoc — mygame.walk.json（歩きとカメラの手触り）の宣言ドキュメント層。
-// 歩く速さ・1 歩の長さは 2D の骨組みの主人公（身長 48 px・毎秒 120 px・歩きの絵が毎秒 4 歩）を身長 1 m に写した値
-// （身長の 2.5 倍を毎秒歩く = 2.5 m/s・1 歩 0.6 m）。向きの速さ・マウスの感度は retro3d の WalkDoc と同じ値。
-// fail-open: 読めない・壊れているときは既定値へ落とす。
 mod WalkDoc {
     use fge::{DocField, DocSpec}
 
@@ -23,7 +19,6 @@ mod WalkDoc {
     pub enum Doc(Rec)
     pub def rec(d: Doc): Rec = match d { case Doc.Doc(r) => r }
 
-    /// 置き場と schema の置き場。読むのも照らすのもここから（Res.docRows）。
     pub def file(): DocRow.DocFile[Doc] =
         DocRow.docFile(spec(), defaultRec(), Doc.Doc, { doc = "assets/mygame.walk.json", schema = "assets/walk.schema.json" })
 
@@ -33,7 +28,6 @@ mod WalkDoc {
         { speed = 2.5, stride = 0.6, radius = 0.25, height = 0.95, turnRate = 14.0, turnDegPerSec = 80.0, mouseDegPerPx = 0.15,
           distance = 3.6, targetHeight = 0.8, pitchStartDeg = 22.0, pitchMinDeg = 4.0, pitchMaxDeg = 70.0, fovDeg = 50.0 }
 
-    /// 欄の宣言（schema の並びもこの順）。歩きとカメラは別のタブに分ける。
     def spec(): DocSpec.Spec[Rec] =
         let walk = DocField.group("歩き");
         let cam = DocField.group("カメラ");

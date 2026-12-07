@@ -1,35 +1,26 @@
-// World — 遊びの状態そのものと、次の状態を作る規則（すべて純粋）。
-// Doc と、Doc・コードから作る物（広場の形と当たり・主人公の部品・後がけ）は Res が持ち、World は持たない。
-// 画面は Screen の enum で分け、その画面だけが持つ値は payload に入れる。クリア・ポーズなどを足すときは case を足す。
-// 向きの決まり: yaw・heading は 0 で +Z・増えると +X へ回る。pitch は正で見下ろす（engine のカメラと同じ）。
+// WhyNot: 向きの決まりを engine のカメラと変えない。yaw・heading は 0 で +Z・増えると +X へ回る。pitch は正で見下ろす。
 mod World {
 
     use fge::{CharacterBody3d, Num, Vec2, Vec3}
 
-    /// このフレームの入力。forward・strafe・turn は -1 / 0 / +1、look は取り込み中のマウスの動き（px）。
     pub type alias Input = { forward = Float64, strafe = Float64, turn = Float64, look = Vec2.Vec2 }
 
-    /// 終了の確認。Esc か窓の閉じるボタンで Asking、はいで Confirmed（Main の App.quitWhen がこれを見て閉じる）。
     pub enum Quit with Eq, ToString {
         case Playing
         case Asking
         case Confirmed
     }
 
-    /// マウスで押せる物（View が描く木に ZStack.hit で積み、Controls が SortingLayer.pickFrom で引く）。
     pub enum Press with Eq, ToString {
         case QuitYes
         case QuitNo
     }
 
-    /// どの画面か。
     pub enum Screen {
         case Title
         case Play(Session)
     }
 
-    /// 遊んでいる間の中身。body = 足元と床の状態・yaw・pitch = カメラの向き・heading = 主人公の向き・
-    /// steps = 歩いた歩数（手足の振りの位相）・captured = マウスを窓に取り込んでいるか。
     pub type alias Session = {
         body = CharacterBody3d.Body,
         yaw = Float64,
@@ -40,17 +31,17 @@ mod World {
         captured = Bool
     }
 
-    /// 遊びの状態。t は積み上げた秒（瞬き・表紙のカメラの回りがこれを見る）。t と quit はどの画面でも使うので、Screen の外に置く。
+    // WhyNot: t と quit を Screen の payload に入れない。どの画面でも使う。
+    /// 遊びの状態。t は積み上げた秒。
     pub type alias World = {
         t = Float64,
         screen = Screen,
         quit = Quit
     }
 
-    /// 描くのに要る見た目の姿（表紙では広場を回るカメラと立つ主人公）。
     pub type alias Pov = { feet = Vec3.Vec3, heading = Float64, yaw = Float64, pitch = Float64, steps = Float64, walking = Bool }
 
-    // 盤の寸法（project.json の designWidth・designHeight と同じ値）。
+    // WhyNot: 片方だけ変えない。project.json の designWidth・designHeight と同じ値でないと、盤と窓がずれる。
     def designWidth(): Int32 = 480
     def designHeight(): Int32 = 300
     pub def width(): Float64 = Int32.toFloat64(designWidth())
@@ -58,11 +49,9 @@ mod World {
 
     def rad(): Float64 = Num.pi() / 180.0
 
-    /// ゲーム開始時の状態（表紙）。
     pub def initial(): World = { t = 0.0, screen = Screen.Title, quit = Quit.Playing }
 
-    /// 立つ所（Doc の場所 start）。
-    /// WhyNot: 場所が読めない時も動く既定の点を持つ — 無いと落ちる所に立って、Doc を直すまで何も見えない。
+    // WhyNot: 場所が読めない時も動く既定の点を持つ — 無いと落ちる所に立って、Doc を直すまで何も見えない。
     def spawnOf(res: Res.Res): Vec3.Vec3 =
         Map.get("start", PlacesDoc.placesOf(res#places)) |> Option.map(p -> p#at) |> Option.getWithDefault(Vec3.v3(0.0, 0.6, -2.6))
 
@@ -70,13 +59,11 @@ mod World {
         { body = CharacterBody3d.bodyAt(feet), yaw = yaw, pitch = Res.walkOf(res)#pitchStartDeg * rad(), heading = yaw,
           steps = 0.0, walking = false, captured = false }
 
-    /// 表紙から遊びへ進む（Doc の場所 start に立つ）。表紙以外ではそのまま。
     pub def begin(res: Res.Res, w: World): World = match w#screen {
         case Screen.Title   => { screen = Screen.Play(standing(res, spawnOf(res), 0.0)) | w }
         case Screen.Play(_) => w
     }
 
-    /// 足元 feet に立って遊びを始める（yaw はカメラと主人公の向き）。
     pub def placeAt(res: Res.Res, feet: Vec3.Vec3, yaw: Float64, w: World): World =
         { screen = Screen.Play(standing(res, feet, yaw)) | w }
 
@@ -90,13 +77,11 @@ mod World {
         case Screen.Play(_) => "Play"
     }
 
-    /// 遊んでいる間の中身（表紙では None）。
     def sessionOf(w: World): Option[Session] = match w#screen {
         case Screen.Title         => None
         case Screen.Play(session) => Some(session)
     }
 
-    /// 遊んでいる間の中身を f で替える（Play の外はそのまま）。
     def mapSession(f: Session -> Session, w: World): World = match w#screen {
         case Screen.Title         => w
         case Screen.Play(session) => { screen = Screen.Play(f(session)) | w }
@@ -105,21 +90,16 @@ mod World {
     def recOr(res: Res.Res, w: World): Session =
         sessionOf(w) |> Option.getWithDefault({ yaw = 0.12 * w#t - 0.5, heading = 0.12 * w#t + 2.2 | standing(res, spawnOf(res), 0.0) })
 
-    /// 見た目の姿（表紙では広場を回るカメラと立つ主人公）。
     pub def povOf(res: Res.Res, w: World): Pov =
         let s = recOr(res, w);
         { feet = s#body#feet, heading = s#heading, yaw = s#yaw, pitch = s#pitch, steps = s#steps, walking = s#walking }
 
-    /// 主人公の足元（出ていない画面では None）。
     pub def feetOf(w: World): Option[Vec3.Vec3] = sessionOf(w) |> Option.map(s -> s#body#feet)
 
     pub def isOnFloor(w: World): Bool =
         sessionOf(w) |> Option.map(s -> CharacterBody3d.isOnFloor(s#body)) |> Option.getWithDefault(false)
 
-    /// カメラの向き（flow の walk が前へ歩く向きに使う）。
     pub def yawOf(w: World): Float64 = sessionOf(w) |> Option.map(s -> s#yaw) |> Option.getWithDefault(0.0)
-
-    // ── マウスの取り込み（クリックで取り込み・Esc で放す） ──
 
     pub def captureMouse(w: World): World = mapSession(s -> { captured = true | s }, w)
 
@@ -127,18 +107,13 @@ mod World {
 
     pub def isCaptured(w: World): Bool = sessionOf(w) |> Option.map(s -> s#captured) |> Option.getWithDefault(false)
 
-    /// 取り込みたいか（App.withMouseCapture が毎コマ読む）。確認の窓が出ている間は放す。
     pub def wantsMouseCapture(w: World): Bool = isCaptured(w) and w#quit == Quit.Playing
-
-    // ── 歩き ──
 
     def bodySettings(wk: WalkDoc.Rec): CharacterBody3d.Settings = CharacterBody3d.settings(wk#radius, wk#height)
 
-    /// 角度の差を -π..π へ。
     def wrapPi(a: Float64): Float64 = a - Num.tau() * Float64.floor((a + Num.pi()) / Num.tau())
 
-    /// カメラを回してから、カメラの向きに合わせて歩く。壁と段と坂は engine の体（moveAndSlide）が受け持つ。
-    /// 主人公の向きは歩く向きへ turnRate で回る（その場で振り向く）。
+    // WhyNot: 壁・段・坂の当たりをここで解かない。engine の体（moveAndSlide）が受け持つ。
     def walked(res: Res.Res, input: Input, dt: Float64, s: Session): Session =
         let wk = Res.walkOf(res);
         let yaw = s#yaw + input#turn * wk#turnDegPerSec * rad() * dt + input#look#x * wk#mouseDegPerPx * rad();
@@ -153,18 +128,15 @@ mod World {
         let heading = if (len < 0.01) s#heading else s#heading + Num.clamp(0.0 - turn, turn, wrapPi(Num.atan2(wishX, wishZ) - s#heading));
         { body = body, yaw = yaw, pitch = pitch, heading = heading, steps = s#steps + moved / wk#stride, walking = len >= 0.01 | s }
 
-    /// 入力と経過時間から次の状態を作る。
-    /// 終了の確認の窓が出ている間は動かない（時刻だけ進むので表紙のカメラや瞬きは流れ続ける）。
+    /// 入力と経過時間から次の状態を作る（純粋）。
     pub def step(res: Res.Res, input: Input, dt: Float64, w: World): World =
         let advanced = { t = w#t + dt | w };
         if (w#quit != Quit.Playing) advanced
         else mapSession(s -> walked(res, input, dt, s), advanced)
 
-    /// Esc・閉じるボタン: 確認の窓を出す。
     pub def askQuit(w: World): World =
         if (w#quit == Quit.Playing) { quit = Quit.Asking | w } else w
 
-    /// 確認の窓への答え（yes なら終わる・no なら戻る）。窓が出ていないときは何もしない。
     pub def answerQuit(yes: Bool, w: World): World =
         if (w#quit != Quit.Asking) w
         else if (yes) { quit = Quit.Confirmed | w }

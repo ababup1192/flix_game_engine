@@ -1,13 +1,10 @@
-// OrbitCamera — 主人公の後ろを回る三人称のカメラ。見る点（target）から yaw・pitch の逆向きへ distance 離れた所に置き、
-// 間に当たりの箱があれば箱の手前で止める（壁にめり込まない）。engine の Camera3d の上に載せるだけで、engine に口は足さない。
+// WhyNot: engine に口を足さない。engine の Camera3d の上に載せるだけ。
 mod OrbitCamera {
     use fge::{Camera3d, CollisionShape3d, Num, Vec3}
 
-    /// カメラの体の半径（m）。これだけ箱から離れて止まる。
     def radius(): Float64 = 0.25
 
-    /// 目を置く向き（見る向きの逆）へ 0.15 m ずつ進み、最初に箱に食い込む手前の距離を返す（無ければ distance）。
-    /// WhyNot: 箱の面との交点を解かない — 傾いた箱（坂）も同じ「球が食い込むか」の 1 つの問いで済み、細かい誤差は 0.15 m 以内。
+    // WhyNot: 箱の面との交点を解かない — 傾いた箱（坂）も同じ「球が食い込むか」の 1 つの問いで済み、細かい誤差は 0.15 m 以内。
     def reach(boxes: List[CollisionShape3d.Box3d], target: Vec3.Vec3, away: Vec3.Vec3, distance: Float64): Float64 =
         let n = Float64.tryToInt32(Float64.ceil(distance / 0.15)) |> Option.getWithDefault(1);
         let at = (i: Int32) -> Float64.min(distance, 0.15 * Int32.toFloat64(i));

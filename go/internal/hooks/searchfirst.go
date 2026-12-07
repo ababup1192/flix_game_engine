@@ -84,6 +84,10 @@ func RunSearchFirst(out io.Writer, root, projectDir, fallback string, in io.Read
 		return 0
 	}
 	deadline := time.Now().Add(searchFirstLimit)
+	if reason := starterReadReason(payload, projectDir, r); reason != "" {
+		denyWith(out, reason)
+		return 0
+	}
 	if reason := lineReadReason(payload, r.SearchNudge.Suffix, searchFirstLimit); reason != "" {
 		denyWith(out, reason)
 		return 0
@@ -105,16 +109,20 @@ func RunSearchFirst(out io.Writer, root, projectDir, fallback string, in io.Read
 	}
 	query := strings.Join(args, " ")
 	answer, late := runRefactor(project, time.Until(deadline), append([]string{"usages"}, args...)...)
+	stop := denyWith
+	if mixesWrites(payload.sub("tool_input").str("command"), r.SearchNudge.WriteCommands) {
+		stop = contextWith
+	}
 	switch {
 	case late && strong:
 		if seen, readable := markInTranscript(agentTranscript(payload), lateMark); !readable || seen {
 			return 0
 		}
-		denyWith(out, fmt.Sprintf("%s 索引が %s の答えに間に合わなかった（裏で作っている）。grep の代わりに打つ: cd %s && bin/fge refactor usages %s"+
+		stop(out, fmt.Sprintf("%s 索引が %s の答えに間に合わなかった（裏で作っている）。grep の代わりに打つ: cd %s && bin/fge refactor usages %s"+
 			"（%s）。字で探すのが正しい物（文字列・コメント・ログ・文書）なら、同じ grep をもう一度流せば通る。",
 			lateMark, query, project, query, searchHint(args)))
 	case firstHit.MatchString(answer) || args[0] == "--label" && strings.Contains(answer, "--receiver"):
-		denyWith(out, fmt.Sprintf("%s grep の代わりに索引で引いた（cd %s && bin/fge refactor usages %s）:\n%s\n"+
+		stop(out, fmt.Sprintf("%s grep の代わりに索引で引いた（cd %s && bin/fge refactor usages %s）:\n%s\n"+
 			"この答えで足りなければ、同じ grep をもう一度流せば通る（止めるのはこの担当の最初の 1 回だけ）。"+
 			"%s。文字列・文書・JSON の値は grep のままで良い。",
 			searchFirstMark, project, query, clip(answer, 60), searchHint(args)))
@@ -147,6 +155,82 @@ func denyWith(out io.Writer, reason string) {
 	js, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
 		"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": reason}})
 	fmt.Fprintln(out, string(js))
+}
+
+// contextWith は止めずに、理由を additionalContext として添えて通す。
+// WhyNot: 書き込みが混ざる手を deny しない。deny は書き込みの段（python の heredoc・sed -i）ごと捨て、担当は同じ書き込みを流し直す。
+func contextWith(out io.Writer, reason string) {
+	js, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
+		"hookEventName": "PreToolUse", "additionalContext": reason}})
+	fmt.Fprintln(out, string(js))
+}
+
+// mixesWrites は cmd に書き込む段（script の heredoc・ファイルへのリダイレクト・sed -i・writeCommands の道具）があるか。
+// WhyNot: BashWriteTargets を使わない。tee・cp を拾うかが AssetGuard の設定で決まり、空の設定では拾わない。
+func mixesWrites(cmd string, writeCommands []string) bool {
+	if cmd == "" {
+		return false
+	}
+	for _, line := range strings.Split(cmd, "\n") {
+		if heredocStart.MatchString(line) && !shellInterpreter.MatchString(line) {
+			return true
+		}
+	}
+	for _, seg := range shellSegments(runnableShell(cmd)) {
+		if redirectsToFile(seg) {
+			return true
+		}
+		w := shellWords(strings.TrimSpace(seg))
+		for len(w) > 0 && (w[0] == "sudo" || strings.Contains(w[0], "=") && !strings.HasPrefix(w[0], "-")) {
+			w = w[1:]
+		}
+		if len(w) == 0 {
+			continue
+		}
+		name := filepath.Base(w[0])
+		if name == "sed" {
+			for _, a := range w[1:] {
+				if strings.HasPrefix(a, "-i") || strings.HasPrefix(a, "--in-place") {
+					return true
+				}
+			}
+		}
+		for _, c := range writeCommands {
+			if name == c || strings.HasSuffix(c, "*") && strings.HasPrefix(name, strings.TrimSuffix(c, "*")) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// redirectsToFile は引用符の外の > がファイルへ向くか（/dev/null と 2>&1 のような番号への向け直しは除く）。
+func redirectsToFile(seg string) bool {
+	quote := byte(0)
+	for i := 0; i < len(seg); i++ {
+		c := seg[i]
+		switch {
+		case quote != 0:
+			if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '>':
+			rest := strings.TrimLeft(seg[i+1:], ">|")
+			if strings.HasPrefix(rest, "&") {
+				continue
+			}
+			target := ""
+			if f := strings.Fields(rest); len(f) > 0 {
+				target = strings.Trim(f[0], `"'`)
+			}
+			if target != "" && target != "/dev/null" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 var sedLines = regexp.MustCompile(`^(\d+)(?:,(\d+))?p$`)

@@ -300,11 +300,11 @@ func TestSearchFirstIgnoresWordsInsideAHeredocScript(t *testing.T) {
 	}
 }
 
-func TestSearchFirstStillStopsAGrepBeforeTheHeredoc(t *testing.T) {
+func TestSearchFirstStillAnswersAGrepBeforeTheHeredoc(t *testing.T) {
 	game, transcript := firstFixture(t)
 	cmd := "grep -rn enterFight " + game + " && python3 - <<'EOF'\nprint(1)\nEOF"
-	if deny, _ := runFirst(t, game, transcript, cmd); !deny {
-		t.Errorf("heredoc の前のシェルの grep は今まで通り止めるはず")
+	if decision, text := runFirstRaw(t, game, transcript, cmd); decision != "" || !strings.Contains(text, searchFirstMark) {
+		t.Errorf("heredoc の前のシェルの grep にも索引の答えを返し、script の書き込みが混ざるので止めずに添えるはず: %q %s", decision, text)
 	}
 }
 

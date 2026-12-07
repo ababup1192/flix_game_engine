@@ -1,6 +1,3 @@
-// エントリーポイント。App の組み立ては Game.app（flow の入口 E2e とテストも同じ物を使う）。
-// ここで足すのは main だけが知る物（終了の確認と、窓でだけ動く開発の道具 DevHooks.attachWindow・POST /render）。
-
 use fge::{App, LwjglLayer, Resources}
 
 def main(): Unit \ IO =

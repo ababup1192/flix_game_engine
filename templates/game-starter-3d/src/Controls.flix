@@ -1,13 +1,9 @@
-// Controls — キーとマウスを入力へ写し、World.step で 1 歩進める（Controls.update は毎フレームの入口）。
-// どのキーがどの操作かは KeysDoc（player.keys.json）が決める。Doc の読み込み（loadDocs）と、
-// 保存即反映（watchFile）・F1 一括リロードの表は Res.docRows から作る。
 mod Controls {
 
     use fge::{App, GameEngine, LoadProgress, SortingLayer, Vec2}
 
-    /// 毎フレームのシステム。表紙では Enter かクリックで遊びへ進む（クリックはマウスも取り込む）。
-    /// 取り込み中の Esc は放すだけ・放している間の Esc は終了の確認を出す。確認の窓が出ている間は Enter で終わる・Esc で戻る。
-    /// Esc と Enter は OS の決まりに合わせた固定のキー（割り当ての Doc には載せない）。
+    // WhyNot: Esc と Enter を割り当ての Doc に載せない。OS の決まりに合わせた固定のキー。
+    /// 毎フレームのシステム（入力を World.step へ渡す入口）。
     pub def update(frame: App.Frame, res: Res.Res, w: World.World): World.World =
         let pressed = key -> App.justPressed(key, frame);
         let w1 =
@@ -24,7 +20,6 @@ mod Controls {
         // WhyNot: 取り込みを World.step の前に始めない — クリックしたコマの mouseDelta は取り込む前に自由に動いた量で、視点が跳ねる。
         if (frame#mouseClicked and not World.isAskingQuit(w) and not World.isAskingQuit(w1)) World.captureMouse(next) else next
 
-    /// このフレームのキーとマウスを入力へ（逆向きが同時なら打ち消して 0）。マウスは取り込み中だけ見る。
     def inputOf(frame: App.Frame, keys: KeysDoc.Doc, captured: Bool): World.Input =
         let held = ks -> List.exists(k -> App.isDown(k, frame), ks);
         let axis = (negDown, posDown) ->
@@ -35,7 +30,7 @@ mod Controls {
           turn = axis(held(k#turnLeft), held(k#turnRight)),
           look = if (captured) frame#mouseDelta else Vec2.zero() }
 
-    /// cursor を押した。押した物は絵と同じ木（View.hudLayers）から描く順の手前で選ぶ —— 窓の奥には届かない。
+    // WhyNot: 当たりを別に持たない。絵と同じ木（View.hudLayers）から描く順の手前を選ぶので、窓の奥には届かない。
     pub def tapAt(res: Res.Res, cursor: Vec2.Vec2, w: World.World): World.World =
         let ctx = App.pickCtx({ x = World.width(), y = World.height() });
         match SortingLayer.pickFrom(cursor, View.hudLayers(ctx, View.inputOf(res, w))) {
@@ -44,9 +39,6 @@ mod Controls {
             case None                      => w
         }
 
-    // ── Doc の読み込み ──
-
-    /// 起動時と描き出しが同じ形で読む描く元（Res.docRows の全行を既定値の上に順に読む。hero は表に載せず既定値の引数）。
     pub def loadDocs(): Res.Res \ Fs.FileRead + IO + LoadProgress =
         DocRow.loadAll(Res.docRows(), Res.defaults(Hero.loadOrBug()))
 }

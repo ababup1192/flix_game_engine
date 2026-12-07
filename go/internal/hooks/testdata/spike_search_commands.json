@@ -1,0 +1,165 @@
+{
+ "note": "スパイク e1・e2・d2 の記録から取った、search の知らせ（nudge）と search-first の拒否（deny）が付いた手。heredoc の本文は 2 行に縮めた。nudge = 知らせを出すか・firstDeny = 最初の 1 回を止めるか・context = 止めずに索引の答えを添えるか。fix = 誤爆を消す直し（1 = ファイル名を名前と見ない・2 = 探す字を探す先の手がかりに数えない・both = どちらでも）。",
+ "commands": [
+  {
+   "spike": "e1",
+   "kind": "nudge",
+   "cmd": "cat bin/lint-rules/max-lines.json | head -20; grep -n 'rule\\|name' lint/rules.flix | head -30; cat .claude/settings.json | head -40",
+   "nudge": true,
+   "firstDeny": true,
+   "context": false,
+   "fix": "",
+   "note": "本物の名前の検索（当たりを保つ）"
+  },
+  {
+   "spike": "e1",
+   "kind": "nudge",
+   "cmd": "sed -i '' \"s/else Vector.nth(' ', cell#y \\* level#cols + cell#x, level#chars)/else Vector.nth(cell#y * level#cols + cell#x, level#chars) |> Option.getWithDefault(' ')/\" src/Maps.flix && bin/fge check 2>&1 | grep -A6 'Maps.flix' | head -20",
+   "nudge": false,
+   "firstDeny": false,
+   "context": false,
+   "fix": "both",
+   "note": "check の出力をファイル名で絞る grep（標準入力）"
+  },
+  {
+   "spike": "e1",
+   "kind": "nudge",
+   "cmd": "cat > src/Battle.flix <<'EOF'\n// Battle — ターン制の戦闘 1 回分。コマンド（たたかう・じゅもん・どうぐ・にげる）を選ぶと、\n// その場で主人公と敵の 1 ターンを決め（resolve）、出来事を文の列（Beat）にして 1 枚ずつ見せる。\nEOF\nbin/fge check 2>&1 | grep -A8 'Battle.flix' | head -30",
+   "nudge": false,
+   "firstDeny": false,
+   "context": false,
+   "fix": "both",
+   "note": "check の出力をファイル名で絞る grep（標準入力）"
+  },
+  {
+   "spike": "e1",
+   "kind": "nudge",
+   "cmd": "cat > src/SaveData.flix <<'EOF'\n// SaveData — 宿で書くセーブ 1 枠の中身（どの地図のどのマスに・どちらを向いて・主人公の強さと持ち物・進み具合）と、\n// その値 ⇄ JSON。書く・読む・控えは Plugin.Save が引き受ける。\nEOF\nbin/fge check 2>&1 | grep -A6 'SaveData.flix' | head -20",
+   "nudge": false,
+   "firstDeny": false,
+   "context": false,
+   "fix": "both",
+   "note": "check の出力をファイル名で絞る grep（標準入力）"
+  },
+  {
+   "spike": "e1",
+   "kind": "nudge",
+   "cmd": "cat > src/ZOrder.flix <<'EOF'\n// ZOrder — 画面全体の重なりの層（奥から手前）。Unity の Sorting Layer と同じ考え方。\n// 層の中の前後は ZStack に積んだ順で決まり、葉の中の z は 0..31。根で SortingLayer.compose に渡す（View.frame）。\nEOF\ncat > src/PanelView.flix <<'EOF'\n// PanelView — 窓の部品（紙の窓・字・カーソル・メニュー・状態の窓・会話の窓）。\n// 窓は生成りの紙（paper）に墨（ink）の字、縁は焦げ茶（brownDark）と焦げた紙（paperDark）の 2 重線、四隅に橙の鋲。\nEOF\nbin/fge check 2>&1 | grep -A6 'PanelView.flix' | head -20",
+   "nudge": false,
+   "firstDeny": false,
+   "context": false,
+   "fix": "both",
+   "note": "check の出力をファイル名で絞る grep（標準入力）"
+  },
+  {
+   "spike": "e1",
+   "kind": "nudge",
+   "cmd": "cat > src/TitleView.flix <<'EOF'\n// TitleView — 表紙（草地と木の上に題の窓・はじめから／つづきから）とエンディング（文が下から上へ流れ、町の人が並ぶ）。\nmod TitleView {\nEOF\nbin/fge check 2>&1 | grep -A6 'TitleView.flix' | head -20",
+   "nudge": false,
+   "firstDeny": false,
+   "context": false,
+   "fix": "both",
+   "note": "check の出力をファイル名で絞る grep（標準入力）"
+  },
+  {
+   "spike": "e1",
+   "kind": "nudge",
+   "cmd": "bin/fge refactor show Cutscene.step,Cutscene.isEmoting,Cutscene.start; grep -n \"emote\\|isEmoting\" src/MapView.flix src/View.flix | head",
+   "nudge": true,
+   "firstDeny": true,
+   "context": false,
+   "fix": "",
+   "note": "本物の名前の検索（当たりを保つ）"
+  },
+  {
+   "spike": "e1",
+   "kind": "deny",
+   "cmd": "S=/tmp/scratch/gendoc.py && sed -i '' 's/(\"def\",\"int\",df)/(\"guard\",\"int\",df)/; s/atk = Int32, def = Int32, exp/atk = Int32, guard = Int32, exp/; s/heroDef/heroGuard/; s/defPerLevel/guardPerLevel/; s/（攻撃力 − 守り\\/2）/（攻撃力 − 守り\\/2）/' $S && python3 $S && bin/fge check 2>&1 | grep -v 'View.flix\\|World.flix' | head -20",
+   "nudge": false,
+   "firstDeny": false,
+   "context": false,
+   "fix": "both",
+   "note": "拒否の誤爆: ファイル名で絞る grep。sed -i・python3 の書き込みも混ざる"
+  },
+  {
+   "spike": "e2",
+   "kind": "nudge",
+   "cmd": "sed -i '' 's/(\"def\",\"int\"/(\"guard\",\"int\"/g; s/\"Lv1 のまもり\")/\"Lv1 のまもり\")/' /tmp/scratch/rpgdoc.py && sed -i '' 's/(\"def\",\"int\",\\([0-9]*\\),\"まもり\")/(\"guard\",\"int\",\\1,\"まもり\")/g' /tmp/scratch/rpgdoc.py && grep -c '\"def\"' /tmp/scratch/rpgdoc.py; sed -i '' 's/(\"defUp\"/(\"guardUp\"/' /tmp/scratch/rpgdoc.py; python3 /tmp/scratch/rpgdoc.py && bin/fge check 2>&1 | grep -v View.flix | head -20",
+   "nudge": false,
+   "firstDeny": false,
+   "context": false,
+   "fix": "both",
+   "note": "check の出力をファイル名で絞る grep（標準入力）"
+  },
+  {
+   "spike": "e2",
+   "kind": "nudge",
+   "cmd": "sed -i '' 's/bitCount = 11/dist = 11/' src/Rng.flix && sed -i '' 's/|> Map.fromList(cells/|> List.toMap(cells/; s/Map.fromList(cells/List.toMap(cells/; s/|> Map.fromList }/|> List.toMap }/' src/Maps.flix && bin/fge check 2>&1 | grep -v View.flix | grep -A3 -E 'Maps|Rng|Party' | head -20",
+   "nudge": false,
+   "firstDeny": false,
+   "context": false,
+   "fix": "both",
+   "note": "check の出力をファイル名で絞る grep（標準入力）"
+  },
+  {
+   "spike": "e2",
+   "kind": "deny",
+   "cmd": "python3 - <<'EOF'\ncols = [(\"ink\",\"#1c1626\",\"輪郭・影・窓の地（最も暗い）\"),(\"paper\",\"#f3ead2\",\"紙の白（字・窓の縁）\"),\n(\"stone\",\"#a29a96\",\"石の明るい面\"),(\"slate\",\"#5e5866\",\"石の暗い面\"),(\"skin\",\"#eab48c\",\"肌\"),\nEOF\ngrep -rn 'accentDark\\|accentLight\\|#accent\\|#bg\\b' src test --include=*.flix | wc -l",
+   "nudge": true,
+   "firstDeny": false,
+   "context": true,
+   "fix": "",
+   "note": "python の heredoc の書き込みに本物の欄の grep が混ざる: 止めず additionalContext で添える"
+  },
+  {
+   "spike": "d2",
+   "kind": "nudge",
+   "cmd": "for n in YarnRunner.Event YarnRunner.Action YarnRunner.Shown; do bin/fge refactor show $n --cached 2>/dev/null || bin/fge refactor show $n; done; grep -rln \"YarnRunner\" --include=*.flix templates engine_world/src spikes 2>/dev/null | head -20",
+   "nudge": true,
+   "firstDeny": true,
+   "context": false,
+   "fix": "",
+   "note": "本物の名前の検索（当たりを保つ）"
+  },
+  {
+   "spike": "d2",
+   "kind": "nudge",
+   "cmd": "grep -n \"pub type alias ViewCtx\" -A6 engine_world/src/App.flix; grep -n \"pub enum Ease\" -A6 engine_world/src/Curve.flix engine/src/*/Curve.flix 2>/dev/null | head; grep -n \"pub def of\\|pub def leaf\\|pub def topLayer\" engine_world/src/ZStack.flix",
+   "nudge": true,
+   "firstDeny": true,
+   "context": false,
+   "fix": "",
+   "note": "本物の名前の検索（当たりを保つ）"
+  },
+  {
+   "spike": "synthetic",
+   "kind": "nudge",
+   "cmd": "bin/fge check 2>&1 | grep -A8 -E 'Battle|Maps.flix' | head -20",
+   "nudge": false,
+   "firstDeny": false,
+   "context": false,
+   "fix": "2",
+   "note": "名前の形の語（Battle）とファイル名が並ぶ: ① では Battle が残り、② で消える"
+  },
+  {
+   "spike": "synthetic",
+   "kind": "nudge",
+   "cmd": "grep -rn 'View.flix' src",
+   "nudge": false,
+   "firstDeny": false,
+   "context": false,
+   "fix": "1",
+   "note": "ファイル名を src の中で探す: 探す先が src なので ② では消えず、① で消える"
+  },
+  {
+   "spike": "synthetic",
+   "kind": "deny",
+   "cmd": "grep -rn 'accentDark\\|accentLight\\|#accent\\|#bg\\b' src test --include=*.flix | wc -l",
+   "nudge": true,
+   "firstDeny": true,
+   "context": false,
+   "fix": "",
+   "note": "e2 の拒否から書き込みを除いた同じ grep: 今まで通り 1 回止める"
+  }
+ ]
+}
