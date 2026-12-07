@@ -50,18 +50,19 @@ func withoutMake(t *testing.T) {
 func TestProjectPrecommitRunsFgeWithStagedFile(t *testing.T) {
 	root := fakeRepo(t)
 	writeFile(t, root, "project.json", `{"precommit": ["lint-flixlint --quick"]}`)
-	_, child, code := projectGateRun(t, root, "art/a.sprite.json")
-	if code != 0 || !strings.Contains(child, "args: lint-flixlint --quick") || !strings.Contains(child, "art/a.sprite.json") {
-		t.Errorf("project.json の precommit が引数とステージを受け取っていない: code=%d out=%q", code, child)
+	_, _, code := projectGateRun(t, root, "art/a.sprite.json")
+	log := precommitLog(t, root)
+	if code != 0 || !strings.Contains(log, "args: lint-flixlint --quick") || !strings.Contains(log, "art/a.sprite.json") {
+		t.Errorf("project.json の precommit が引数とステージを受け取っていない: code=%d log=%q", code, log)
 	}
 }
 
 func TestProjectPrecommitTaskNameRunsThroughTask(t *testing.T) {
 	root := fakeRepo(t)
 	writeFile(t, root, "project.json", `{"tasks": {"palette-gate": {"entry": "Gate.main"}}, "precommit": ["palette-gate"]}`)
-	_, child, _ := projectGateRun(t, root, "notes.txt")
-	if !strings.Contains(child, "args: task palette-gate") {
-		t.Errorf("tasks の名前が bin/fge task で流れていない: %q", child)
+	_, _, _ = projectGateRun(t, root, "notes.txt")
+	if log := precommitLog(t, root); !strings.Contains(log, "args: task palette-gate") {
+		t.Errorf("tasks の名前が bin/fge task で流れていない: %q", log)
 	}
 }
 

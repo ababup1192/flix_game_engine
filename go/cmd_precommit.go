@@ -55,9 +55,8 @@ func lintOf(fn func(out, errOut *strings.Builder, root string, args []string) (i
 // バイナリの置き場を当てにすることになり、fail-open の条件が 1 つ増えるため。
 // 出力の並びは precommit 側が決める (検査の出力が先・ゲートの知らせが最後)。
 //
-// WhyNot: --json を持たないのは、読み手が人 (コミットを止められた人) だけで、
-// 機械可読の出力を要る場面が無いため。
-func cmdPrecommit(out, errOut *strings.Builder, rest []string, _ bool) int {
+// --json は止めた検査だけを bin/fge check --json と同じ並びの配列にする（人向けの文は stderr へ）。
+func cmdPrecommit(out, errOut *strings.Builder, rest []string, asJSON bool) int {
 	root, rest := declRootFlag(rest)
 	abs, err := precommit.ResolveRoot(root)
 	if err != nil {
@@ -133,6 +132,7 @@ func cmdPrecommit(out, errOut *strings.Builder, rest []string, _ bool) int {
 		Stdout: os.Stdout,
 		Stderr: os.Stderr,
 		Lints:  lints,
+		JSON:   asJSON,
 		Images: func(root string) int {
 			var body strings.Builder
 			return runImages(&body, root, false)

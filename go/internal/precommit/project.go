@@ -88,13 +88,15 @@ func (r *runner) runProjectSteps(p projectGates, staged []string) (int, error) {
 		cmd := exec.Command(fge, args...)
 		cmd.Dir = r.root
 		cmd.Env = append(os.Environ(), "STAGED_FILE="+name)
-		cmd.Stdout = r.opts.Stdout
-		cmd.Stderr = r.opts.Stderr
+		var buf strings.Builder
+		cmd.Stdout = &buf
+		cmd.Stderr = &buf
 		if err := cmd.Run(); err != nil && cmd.ProcessState == nil {
 			fmt.Fprintf(r.parent, "[pre-commit] project.json の precommit の %q を起こせません: %v\n", step, err)
 			code = 1
 			continue
 		}
+		r.settle(step, cmd.ProcessState.ExitCode(), buf.String())
 		if cmd.ProcessState.ExitCode() != 0 {
 			code = 1
 		}
