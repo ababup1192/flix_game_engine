@@ -1712,25 +1712,19 @@
 
 ## Lifetime — `engine_world/src/Lifetime.flix`
 - `pub type alias Lifetime = { startedAt = Float64, dur = Float64 }`
-- 時刻 now に、長さ dur で発火する。
+- 時刻 now に、長さ dur で発火する。WhyNot: Fx の Burst が秒（Float64）で持つので、時計の型を付けない版を残す。
   `pub def fire(now: Float64, dur: Float64): Lifetime`
 - 発火からの経過秒（負にもなり得る＝startedAt を未来に置けば「遅延」になる）。
   `pub def elapsedOf(now: Float64, l: Lifetime): Float64`
-- 進行度 0..1（開始で 0・寿命で 1）。
-  `pub def progressOf(now: Float64, l: Lifetime): Float64`
-- 残り秒（0 未満にはならない）。
-  `pub def remaining(now: Float64, l: Lifetime): Float64`
-- まだ再生中か（0 ≤ 経過 < 寿命）。
-  `pub def alive(now: Float64, l: Lifetime): Bool`
 - 時計 c で測る寿命（誕生時刻は Clock.Time[c]）。
   `pub type alias Span[c] = { startedAt = Clock.Time[c], dur = Float64 }`
 - 時刻 now（Clock.nowOf(w#play) や frame#realNow）に、長さ dur で発火する。
   `pub def fireOn(now: Clock.Time[c], dur: Float64): Span[c]`
-- 進行度 0..1（progressOf と同じ）を、寿命と同じ時計の今で読む。
+- 進行度 0..1（開始で 0・寿命で 1）を、寿命と同じ時計の今で読む。
   `pub def progressOn(now: Clock.Time[c], l: Span[c]): Float64`
-- まだ再生中か（alive と同じ）を、寿命と同じ時計の今で読む。
+- まだ再生中か（0 ≤ 経過 < 寿命）を、寿命と同じ時計の今で読む。
   `pub def aliveOn(now: Clock.Time[c], l: Span[c]): Bool`
-- 残り秒（remaining と同じ）を、寿命と同じ時計の今で読む。
+- 残り秒（0 未満にはならない）を、寿命と同じ時計の今で読む。
   `pub def remainingOn(now: Clock.Time[c], l: Span[c]): Float64`
 
 ## Light — `engine_world/src/Light.flix`
@@ -3048,17 +3042,11 @@
   `pub def progressOf(tag: a, head: Playhead, tl: Timeline[a]): Float64 with Order[a]`
 - 前のフレームの時刻 prev から今の now までに鳴らす効果音。区間は
   `pub def soundsOn(playback: Playback, prev: Playhead, now: Playhead, tl: Timeline[a]): List[String]`
-- 待ちの無い表で、前のフレームの秒 prev から今の now までに鳴らす効果音（soundsOn の Play と同じ (prev, now]）。
-  `pub def soundsBetween(prev: Float64, now: Float64, tl: Timeline[a]): List[String]`
-- 起点 at（演出を始めた World の時刻）から測る時刻表で、1 フレームの前後の時刻
-  `pub def soundsSince(at: Float64, beforeNow: Float64, afterNow: Float64, tl: Timeline[a]): List[String]`
-- 起点 at から測った時刻 now での、タグのクリップの進み 0..1（progressOf と同じ境目）。
-  `pub def progressSince(at: Float64, now: Float64, tag: a, tl: Timeline[a]): Float64 with Order[a]`
 - 起点 at（時計 c の時刻）から測る待ちの無い表で、時計 clock のこのフレーム (prev, now] に鳴らす効果音。
   `pub def soundsOnClock(clock: Clock.Clock[c], at: Clock.Time[c], tl: Timeline[a]): List[String]`
 - 時計を持たない時刻（App が配る実時間 frame#realNow）で鳴らす口。前後の今は withAudio の before / after の欄から渡す
   `pub def soundsBetweenTimes(at: Clock.Time[c], frame: { before = Clock.Time[c], after = Clock.Time[c] }, tl: Timeline[a]): List[String]`
-- 起点 at から測る表の、時計 clock の今でのタグのクリップの進み 0..1（progressSince と同じ境目）。
+- 起点 at から測る表の、時計 clock の今でのタグのクリップの進み 0..1（progressOf と同じ境目）。
   `pub def progressOn(clock: Clock.Clock[c], at: Clock.Time[c], tag: a, tl: Timeline[a]): Float64 with Order[a]`
 - 長さを合わせる音（withFittedSound）を書き出すときの長さ（秒）。
   `pub def soundLengthOf(name: String, tl: Timeline[a]): Option[Float64]`

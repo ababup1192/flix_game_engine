@@ -6,7 +6,7 @@
 | | 足した物 | 何を解くか |
 |---|---|---|
 | N1 | `App.trace` / `App.traceFrame` / `App.TraceStep` + `PropertyTest` | 画面を開かずに実機と同じ経路（advanceFrame → audio → sustained）を流し、でたらめな入力で「どう遊んでも崩れない決まり」を確かめる |
-| N2 | `Timeline.soundsSince` / `progressSince` | 途中で始まる演出（起点の時刻を World に持つ）の音と進みを、同じ時刻表から引く |
+| N2 | `Timeline.soundsOnClock` / `progressOn` | 途中で始まる演出（起点の時刻を World に持つ）の音と進みを、同じ時刻表から引く |
 | N3 | `eff Emit[e]` + `Emit.collect` / `Emit.Events` / `collectInto` / `since` | 規則の奥で起きた出来事を、戻り値を変えずに外へ出し、固定刻みでも 1 回ずつ鳴らす |
 | N4 | `Hash01.indexOf` / `pickBy` | 番号で列から 1 つ選ぶ（同じ番号なら毎回同じ・乱数の状態を持たない） |
 
@@ -32,10 +32,10 @@
 **ほかのジャンルでは:** アクション = HP が負にならない・敵の数 = 涌いた数 − 倒した数。RPG = 所持金 = 前 + 拾った − 買った。
 パズル = 手数が 0 より下にならない。UI = 開いた窓は必ず閉じられる（Escape を押し続ければ最初の画面へ戻る）。
 
-## N2 起点から測る時刻表（soundsSince / progressSince）
+## N2 起点から測る時刻表（soundsOnClock / progressOn）
 
-**何を:** `soundsSince(起点, 前のフレームの時刻, 今の時刻, 表)` = `soundsBetween(前 − 起点, 今 − 起点)`。
-`progressSince(起点, 今, タグ, 表)` = 起点から測った `progressOf`。
+**何を:** `soundsOnClock(時計, 起点, 表)` = 起点から測った、時計のこのフレームの区間の音。
+`progressOn(時計, 起点, タグ, 表)` = 起点から測った `progressOf`。
 
 **なぜ:** 灯りが消える・敵が倒れる演出は、ゲームの時計の途中で始まる。起点を World に 1 つ持てば、鳴らす側（audio）と
 描く側（view）が同じ表を読み、音と絵がずれない。起点を置いたフレームは前の時刻が起点より前なので、頭の音も鳴る。

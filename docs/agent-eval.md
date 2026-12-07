@@ -99,7 +99,7 @@ others や read にいくつ並べても点にならない（依頼主の決定�
 | place-center-box | `RawDraw.boxAt`・`Render.atCenter`（中心置き） | `Render.at`（左上置き） |
 | turn-item-fraction・rotate-vertices-turns | `Render.turned`・`Render.rotated`（1 周 = 1.0） | `Rot2.fromRadians`・`Vec2.rotated`（ラジアン） |
 | px-sprite-draw | `PxSprite.draw`・`drawQuad` | 旧い Drawable の `Sprite` |
-| clock-sounds-on-clock | `Timeline.soundsOnClock` | `soundsBetween`・`soundsSince`（lint の clock-old-sounds） |
+| clock-sounds-on-clock | `Timeline.soundsOnClock` | `soundsBetween`・`soundsSince`（消えた名前。lint の clock-old-sounds） |
 | poststack-2d-flicker | `App.withPostStackParams` | 毎コマ Stack を返す `withPostStack` |
 | headless-gif-full | `HeadlessRender.renderGifFull` | `SoftRaster` を直に呼ぶ |
 | num-trig-circle | `Num.sin`・`Num.cos`・`Num.tau` | `PortableMath.*` |

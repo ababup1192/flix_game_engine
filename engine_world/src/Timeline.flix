@@ -456,22 +456,12 @@ pub mod Timeline {
     /// 待ちの無い表で、前のフレームの秒 prev から今の now までに鳴らす効果音（soundsOn の Play と同じ (prev, now]）。
     /// 場面の頭の音も鳴らすなら最初のフレームは
     /// prev を負にするか、soundsOn の Enter を使う。
-    pub def soundsBetween(prev: Float64, now: Float64, tl: Timeline[a]): List[String] =
+    def soundsBetween(prev: Float64, now: Float64, tl: Timeline[a]): List[String] =
         soundsOn(Playback.Play, playheadAt(prev), playheadAt(now), tl)
 
-    /// 起点 at（演出を始めた World の時刻）から測る時刻表で、1 フレームの前後の時刻
-    /// beforeNow → afterNow の間に鳴らす効果音。起点を置いたフレームは beforeNow < at なので頭の音も鳴る。
-    /// 待ちの無い表に限る（soundsBetween と同じ）。
-    pub def soundsSince(at: Float64, beforeNow: Float64, afterNow: Float64, tl: Timeline[a]): List[String] =
-        soundsBetween(beforeNow - at, afterNow - at, tl)
-
-    /// 起点 at から測った時刻 now での、タグのクリップの進み 0..1（progressOf と同じ境目）。
-    pub def progressSince(at: Float64, now: Float64, tag: a, tl: Timeline[a]): Float64 with Order[a] =
-        progressOf(tag, playheadAt(now - at), tl)
-
     // ── 時計の型つきで読む口（Clock[c]。起点 at と時計が違う時計だとコンパイルが止まる）──
-    // soundsSince は秒を World に持つゲームの口（前後の秒は withAudio の before / after から渡す）、
-    // soundsOnClock は App.addClock で時計を進めるゲームの口（前後の秒は時計が持つ）。
+    // soundsOnClock は App.addClock で時計を進めるゲームの口（前後の秒は時計が持つ）、
+    // soundsBetweenTimes は時計を持たない実時間の口（前後の今は withAudio の before / after から渡す）。
     // 起点 at を時計ではなく時刻で受けないのは、今と起点がどちらも Time[c] になり、取り違えても通るため。
 
     /// 起点 at（時計 c の時刻）から測る待ちの無い表で、時計 clock のこのフレーム (prev, now] に鳴らす効果音。
@@ -488,7 +478,7 @@ pub mod Timeline {
                                tl: Timeline[a]): List[String] =
         soundsBetween(Clock.since(at, frame#before), Clock.since(at, frame#after), tl)
 
-    /// 起点 at から測る表の、時計 clock の今でのタグのクリップの進み 0..1（progressSince と同じ境目）。
+    /// 起点 at から測る表の、時計 clock の今でのタグのクリップの進み 0..1（progressOf と同じ境目）。
     pub def progressOn(clock: Clock.Clock[c], at: Clock.Time[c], tag: a, tl: Timeline[a]): Float64 with Order[a] =
         progressOf(tag, playheadAt(Clock.since(at, Clock.nowOf(clock))), tl)
 

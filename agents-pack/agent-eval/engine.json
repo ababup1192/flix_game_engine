@@ -251,7 +251,7 @@
       "prompt": "勝ったときの演出の時刻表に、紙吹雪を表の頭から 1.5 秒の所へ、前の物の終わりを待たずに重ねて出したい。待つ所の無い演出なので音を鳴らす側は簡単に済ませたい。並びはコードに書くので、書き間違えたら遊ぶ前に止めたい",
       "expect": [
         {"re": "Timeline\\.insert", "why": "決まった時刻に重ねる Timeline.insert"},
-        {"re": "Timeline\\.soundsBetween", "why": "待ちの無い表の音 Timeline.soundsBetween"},
+        {"re": "Timeline\\.soundsOn", "why": "待ちの無い表の音 Timeline.soundsOn（時計のあるゲームは soundsOnClock）"},
         {"re": "Timeline\\.buildOrPanic", "why": "並びをコードが書く表 Timeline.buildOrPanic"}
       ]
     },

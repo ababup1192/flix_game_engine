@@ -5,7 +5,7 @@ keywords: Timeline, addClock, ポーズ, ヒットストップ, 拍, Sfx, Loop, 
 
 | やりたいこと | 使う道具 |
 |---|---|
-| 演出の時刻表を書く・鳴らす | `Timeline.build`+`withSound` → `soundsBetween` → `App.withAudio` |
+| 演出の時刻表を書く・鳴らす | `Timeline.build`+`withSound` → `soundsOn`（時計のあるゲームは `soundsOnClock`）→ `App.withAudio` |
 | 演出の待ちが先の拍で変わる（全部済んでから始める） | `Timeline.afterAll`（基準ごとに間）→ `Timeline.build` |
 | 演出をスキップ・読み終えを待つ・続きを後から足す | `Timeline.PlaybackLog`（`resumeOn` / `skipToNextWait`）→ `playheadOn`・`soundsOnWall`・`startedOnWall` |
 | 時刻表を途中で変える | 毎コマ組み直す・変えるのは後ろへ足すのと今より後ろを縮めるだけ |

@@ -326,33 +326,40 @@ mod TestTimeline {
         Assert.assertEq(expected = (Timeline.clip(Lead.Gap, 0.35, 0.2)#start, 1.5, 2.7),
                         (startOf(Lead.Gap, tl), startOf(Lead.Turn, tl), Timeline.endOf(tl)))
 
+    def between(prev: Float64, now: Float64, tl: Timeline.Timeline[a]): List[String] =
+        Timeline.soundsOn(Playback.Play, Timeline.playheadAt(prev), Timeline.playheadAt(now), tl)
+
     @Test
-    def testSoundsBetweenHearsEachSoundOnceAtItsStart(): Unit \ Assert =
-        // 待ちの無い表では、soundsBetween は (prev, now] の境目で鳴る（同じ拍で 2 回鳴らない・頭の音は負の prev で）。
+    def testPlayHearsEachSoundOnceAtItsStart(): Unit \ Assert =
+        // 待ちの無い表では、Play は (prev, now] の境目で鳴る（同じ拍で 2 回鳴らない・頭の音は負の prev で）。
         let tl = intro(175.0, 2.0, 0.32);
         let slam = startOf(Intro.Slam, tl);
         Assert.assertEq(expected = (List#{"introSlam"}, Nil, List#{"warning"}),
-                        (Timeline.soundsBetween(slam - 0.01, slam, tl), Timeline.soundsBetween(slam, slam + 0.01, tl),
-                         Timeline.soundsBetween(-1.0, 0.0, tl)))
+                        (between(slam - 0.01, slam, tl), between(slam, slam + 0.01, tl), between(-1.0, 0.0, tl)))
 
     // ── 起点から測る（soundsSince / progressSince）──
 
+    /// 前のフレームの今 prev から今 now まで、止めずに進めた時計。
+    def frameClock(prev: Float64, now: Float64): Clock.Clock[c] =
+        Clock.advance(Clock.paceOf(Clock.Run.Running), now - prev, Clock.startAt(prev))
+
     /// 起点 at を置いたフレームから 1/60 秒ずつ刻むと、どの起点でも全部の音がちょうど 1 回ずつ鳴る。
     @Test
-    def testSoundsSinceHearsEverySoundOnceFromAnyOrigin(): Unit \ Assert =
+    def testSoundsOnClockHearsEverySoundOnceFromAnyOrigin(): Unit \ Assert =
         let tl = intro(175.0, 2.0, 0.32);
         let heard = at -> List.range(0, Float64.ceil((Timeline.endOf(tl) + 0.1) * 60.0) |> Float64.tryToInt32 |> Option.getWithDefault(0))
-            |> List.flatMap(i -> Timeline.soundsSince(at, at + Int32.toFloat64(i - 1) / 60.0, at + Int32.toFloat64(i) / 60.0, tl));
+            |> List.flatMap(i -> Timeline.soundsOnClock(frameClock(at + Int32.toFloat64(i - 1) / 60.0, at + Int32.toFloat64(i) / 60.0),
+                                                        Clock.after(at, Clock.zero()), tl));
         Assert.assertEq(expected = List#{introOrder(), introOrder(), introOrder()},
             List#{heard(0.0), heard(3.7), heard(100.25)})
 
-    /// 起点 at から測った進みは、0 から測った進み（progressOf）と同じ。
+    /// 起点 at から測った進み（progressOn）は、0 から測った進み（progressOf）と同じ。
     @Test
-    def testProgressSinceMatchesProgressFromZero(): Unit \ Assert =
+    def testProgressOnMatchesProgressFromZero(): Unit \ Assert =
         let tl = intro(175.0, 2.0, 0.32);
         let mid = startOf(Intro.Wipe, tl) + 0.15;
         let fromZero = Timeline.progressOf(Intro.Wipe, Timeline.playheadAt(mid), tl);
-        Assert.assertTrue(Float64.abs(Timeline.progressSince(3.7, 3.7 + mid, Intro.Wipe, tl) - fromZero) < 0.001)
+        Assert.assertTrue(Float64.abs(Timeline.progressOn(Clock.startAt(3.7 + mid), Clock.after(3.7, Clock.zero()), Intro.Wipe, tl) - fromZero) < 0.001)
 
     // ── 場面 4: 手番の時刻表（待ちが拍ごとに変わる）──
 
