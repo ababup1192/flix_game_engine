@@ -502,20 +502,10 @@ func buildAgentsDoc(root string, r *Rules, game, version string, choice agentdoc
 	if style != "" {
 		parts = append(parts, "", style)
 	}
-	parts = append(parts, "", "## 配られているスキル（sync-agents が自動生成。手で編集しない）", "")
-	skills, err := skillDirNames(root, r)
-	if err != nil {
-		return agentsDoc{}, err
-	}
-	skillsDir := pyJoin(root, r.SkillsDir)
-	for _, name := range skills {
-		desc, err := skillDescription(pyJoin(pyJoin(skillsDir, name), r.SkillFile))
-		if err != nil {
-			return agentsDoc{}, err
-		}
-		parts = append(parts, fmt.Sprintf("- `%s` — %s", name, shortTrigger(r, triggerSentence(r, desc))))
-	}
-	parts = append(parts, "", guideNote(core, choice))
+	// WhyNot: スキル 1 本ずつの一覧を載せない — Claude Code は skill_listing で説明つきの一覧を別に常駐させるので二重になる。Codex は AGENTS.md だけを読むので、置き場の 1 行は残す。
+	parts = append(parts, "", "## 配られているスキル（sync-agents が自動生成。手で編集しない）", "",
+		"スキルは `.claude/skills/<名前>/SKILL.md`（一覧は `ls .claude/skills`）。")
+	parts = append(parts, "", guideNote(choice))
 	head := strings.Join(parts, "\n") + "\n"
 	text := head
 	for _, block := range []string{rest, core.Table(choice)} {
@@ -526,48 +516,21 @@ func buildAgentsDoc(root string, r *Rules, game, version string, choice agentdoc
 	return agentsDoc{text: text, headEnd: len(head), choice: choice, localBytes: len(rest) + len(style)}, nil
 }
 
-// guideNote は早見表の引き方の節。外した節ごとに 1 行（index の形では全部の節の目次）。
-func guideNote(core agentdocs.CoreDoc, choice agentdocs.Choice) string {
+// guideNote は早見表の引き方の節。
+// WhyNot: 外した節ごとの 1 行・節の目次を載せない — ベンチで引かれた節は 4 つだけで、残りは毎応答の読み込みになるだけだった。一覧は `bin/fge guide` が返す。
+func guideNote(choice agentdocs.Choice) string {
 	lines := []string{"## 早見表の引き方（bin/fge guide）", ""}
-	omitted := core.Omitted(choice)
 	switch {
 	case choice.Mode == agentdocs.ModeIndex:
-		lines = append(lines, "下の早見表は共通の核だけです。分野ごとの行は節に分けて engine に置いてあります。**文書を丸ごと読まず**、語で引く: "+
-			"`bin/fge guide <語>`（全部の節から語を含む行・語は空白で区切れる）・`bin/fge guide <節>`（節ごと）。")
+		lines = append(lines, "下の早見表は共通の核だけです。**文書を丸ごと読まず**、節の一覧は `bin/fge guide`・語で引くのは `bin/fge guide <語>`。")
 		lines = append(lines, fmt.Sprintf("このゲームの分野は %s（%s）。", choice.Label(), choiceSource(choice)))
 	case choice.All:
-		lines = append(lines, "下の早見表は全部の分野の節を載せています。長いので、読み切れない時は語で引く: `bin/fge guide <語>`（節ごとは `bin/fge guide <分野>`）。")
+		lines = append(lines, "下の早見表は全部の分野の節を載せています。長いので、読み切れない時は語で引く: `bin/fge guide <語>`（節の一覧は `bin/fge guide`）。")
 	default:
-		lines = append(lines, fmt.Sprintf("このゲームの分野は %s（%s）。下の早見表は共通とこの分野の節だけです。", choice.Label(), choiceSource(choice)))
-	}
-	for _, s := range omitted {
-		if choice.Mode == agentdocs.ModeIndex {
-			lines = append(lines, tocLine(s, choice))
-			continue
-		}
-		lines = append(lines, fmt.Sprintf("- %sの行（%d 行）は外しています: `bin/fge guide %s`", s.Heading, len(s.Rows), s.ID))
-	}
-	if len(omitted) > 0 && choice.Mode != agentdocs.ModeIndex {
-		lines = append(lines, "語で全部の節から引く: `bin/fge guide <語>`。")
+		lines = append(lines, fmt.Sprintf("このゲームの分野は %s（%s）。下の早見表は共通とこの分野の節だけです。外した節の一覧は `bin/fge guide`・語で引くのは `bin/fge guide <語>`。", choice.Label(), choiceSource(choice)))
 	}
 	lines = append(lines, "分野を決める・変える: project.json の `agentDocs.topics`（例 `[\"3d\",\"web\"]`・全部は `[\"all\"]`）を直して `make sync-agents`。")
 	return strings.Join(lines, "\n")
-}
-
-// tocLine は節 1 つの目次の 1 行（summary が無ければ見出し）。そのゲームの分野の節には印を付ける。
-func tocLine(s agentdocs.CoreSection, choice agentdocs.Choice) string {
-	what := s.Summary
-	if what == "" {
-		what = s.Heading
-	}
-	line := fmt.Sprintf("- `bin/fge guide %s` — %s（%d 行）", s.ID, what, len(s.Rows))
-	if s.Keywords != "" {
-		line += "。語: " + s.Keywords
-	}
-	if !s.Always && !s.Split && choice.Has(s.Section.Owner()) {
-		line += "（このゲームの分野）"
-	}
-	return line
 }
 
 func choiceSource(c agentdocs.Choice) string {

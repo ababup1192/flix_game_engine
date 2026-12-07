@@ -8,18 +8,9 @@ lint・フック・make の口で止まる決まりはここに書かない（�
 
 | したいこと | 打ちそうになる形 | 代わりに打つ |
 |---|---|---|
-| 名前の一部から宣言を探す | `grep -rn "def foo"` | `bin/fge refactor search <語>` |
 | 関数・型の本文だけを読む | `cat X.flix`・Read（範囲なし）・`sed -n 120,180p X.flix`・`head -n 200 X.flix` | `bin/fge refactor show <Mod.名前>` |
 | ファイルの宣言の一覧（目次）を見る | `cat X.flix`・`grep -n "def " X.flix` | `bin/fge refactor outline <ファイル>` |
-| 直す前に周り（本文・呼び手・呼ぶ先・型）を 1 回で見る | `cat` と `grep` を何度も | `bin/fge refactor context <Mod.名前>`（呼ぶ先の木は `trace`） |
-| 使う所・呼び手を全部（直す所の洗い出し） | `grep -rn "foo("`・`grep -rn "Mod.foo"` | `bin/fge refactor usages <Mod.名前> [--callers]` |
 | record の欄を読む・書く所 | `grep -rn "press ="`・`grep -rn "#press"` | `bin/fge refactor usages --label <欄> [--receiver <型>] [--read\|--write]` |
-| 型を record のパターンで分解している所を欄を問わず全部 | `grep -rn "\| _ } = state"` | `bin/fge refactor usages --receiver <型> --what pattern` |
-| 使われていない pub | （grep では探せない） | `bin/fge refactor usages --unused` |
-| 本文の中の直す行の番号 | `grep -n`・`sed -n 120,180p` | `bin/fge refactor show <Mod.名前> --numbered` |
-| 別の担当が書き換え中で索引を作れない・待てない時に宣言を引く | `grep -rn "def foo"` | `search`・`show`・`outline` に `--cached` |
-
-grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を落とす。文字列・文書・JSON の値は grep のままで良い。詳しい表は `/flix-docs`。
 
 ## 文書の引き方（開く前に）
 
@@ -55,11 +46,7 @@ grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を�
 
 ## やりたいこと → 道具（早見表。まずここを引く）
 
-1 行 1 件・80 字まで。行には名前だけ置き、詳しい所は `--help`・engine の docs・モジュール冒頭の doc へ。
 表に無ければ `bin/fge module <やりたいことの語>`、型と引数は `bin/fge api <名前>`。ゲーム固有は `AGENTS.local.md`。
-表の `make <x>` の多くは `bin/fge <x>` でも打てる（一覧は `bin/fge`）。Windows は `bin/fge` で打ち、bin/fge に無い make の行は macOS か Linux で。
-
-ゲーム固有の新しい仕組みを入れたら `AGENTS.local.md` に 1 行と `agent-eval/` のお題を 1 本足し、`make agent-eval ONLY=<お題>` で当たるのを確かめる。**足すのと対で、まとめられる行はまとめ、使われなくなった行は消す**。
 
 ### 共通
 
