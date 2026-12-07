@@ -1,6 +1,6 @@
 package hooks
 
-// 雛形の丸読み（hook-search-first の中）— 新しいゲームの雛形の .flix を cat で何本も並べて読む最初の 1 回だけ止め、
+// 雛形の丸読み（hook-search-first の中）— 新しいゲームの雛形の .flix を cat で何本も並べて読む止め（2 回目以降は一覧なしの短い文言）、
 // 宣言の一覧（show へそのまま渡せる Mod.名前）を返す。
 //
 // WhyNot: 索引（refactor outline）を使わない。開始 20 秒は索引がまだ間に合わず、待つと止めが空振りする。
@@ -36,6 +36,9 @@ type StarterRead struct {
 // starterReadMark は止めた時の理由の頭に置く決まり文句（記録の中で 2 回目を見分ける）。
 const starterReadMark = "[fge 骨組みの一覧]"
 
+// starterRepeatMessage は 2 回目以降の理由（宣言の一覧は 1 回目だけ）。
+const starterRepeatMessage = "雛形の丸ごと読みは止めています。直す所は `bin/fge refactor show <Mod.名前>`（周りも見るなら `context`）で引いてください。1 本だけなら Read で読めます。"
+
 var (
 	starterMod  = regexp.MustCompile(`^\s*mod\s+([A-Za-z_][A-Za-z0-9_.]*)\s*\{`)
 	starterDecl = regexp.MustCompile(`^\s*(pub\s+)?(def|enum|type\s+alias|eff)\s+([A-Za-z_][A-Za-z0-9_]*)`)
@@ -70,8 +73,9 @@ func starterReadReason(p Payload, projectDir string, r *Rules) string {
 	if lines < cfg.MinLines || !unchangedSinceRoot(r, project, files) {
 		return ""
 	}
-	if seen, readable := markInTranscript(agentTranscript(p), starterReadMark); !readable || seen {
-		return ""
+	// WhyNot: 印があっても通さない。一覧を返した 4 秒後に同じ cat を打ち直されて全文を読み切られた。印は文言の出し分けだけに使う。
+	if seen, _ := markInTranscript(agentTranscript(p), starterReadMark); seen {
+		return starterReadMark + " " + starterRepeatMessage
 	}
 	return starterReadMark + " " + fill(cfg.Message, map[string]string{
 		"n":     strconv.Itoa(len(files)),
@@ -90,7 +94,8 @@ func starterTargets(cmd, cwd string, g *ReadGuard) (files []string, project stri
 		}
 	}
 	seen := map[string]bool{}
-	for _, arg := range append(WholeCatTargets(cmd, g.CatCommands), BroadReadTargets(cmd, g)...) {
+	args := append(WholeCatTargets(cmd, g.CatCommands), BroadReadTargets(cmd, g)...)
+	for _, arg := range append(args, loopReadTargets(cmd, g)...) {
 		paths := []string{resolveDir(dir, arg)}
 		if strings.ContainsAny(arg, "*?[") {
 			paths, _ = filepath.Glob(resolveDir(dir, arg))
@@ -233,4 +238,41 @@ func starterNamesOf(f string) ([]starterName, int) {
 		doc = ""
 	}
 	return out, lines
+}
+
+var loopVar = regexp.MustCompile(`^for\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\s+(.*)$`)
+
+// loopReadTargets は `for f in A B; do cat "$f"; done` の形で、本文が丸読み（cat・head・長い sed の範囲など）に当たる時だけ、
+// in の後の語を読む対象として返す。
+// WhyNot: 本文が wc -l "$f"・grep -n def "$f" のような絞る形なら数えない（画面へ出ないので止める理由が無い）。
+// WhyNot: $(…) や変数で作る列は見ない。展開した先をここでは知れない。
+func loopReadTargets(cmd string, g *ReadGuard) []string {
+	var out []string
+	var name string
+	var items []string
+	for _, seg := range shellSplit.Split(runnableShell(cmd), -1) {
+		seg = strings.TrimSpace(seg)
+		if m := loopVar.FindStringSubmatch(seg); m != nil {
+			name, items = m[1], nil
+			if !strings.Contains(m[2], "`") && !strings.Contains(m[2], "$") {
+				items = shellWords(m[2])
+			}
+			continue
+		}
+		if name == "" || len(items) == 0 {
+			continue
+		}
+		if seg == "done" {
+			name, items = "", nil
+			continue
+		}
+		body := strings.TrimSpace(strings.TrimPrefix(seg, "do "))
+		joined := strings.Join(items, " ")
+		for _, ref := range []string{`"$` + name + `"`, `"${` + name + `}"`, "${" + name + "}", "$" + name} {
+			body = strings.ReplaceAll(body, ref, joined)
+		}
+		out = append(out, WholeCatTargets(body, g.CatCommands)...)
+		out = append(out, BroadReadTargets(body, g)...)
+	}
+	return out
 }

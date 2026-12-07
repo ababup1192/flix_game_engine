@@ -91,6 +91,11 @@
     "bashInPlace": ["tee", "truncate"],
     "bashCopy": ["cp", "mv", "install", "rsync", "ln"]
   },
+  "makePrint": {
+    "note": "make -p は変数の一覧だけでなく既定のターゲット（ゲームの起動）まで走らせる。-n・-q・-f /dev/null が付く形は通す。{engine} は engineNote（ENGINE の値が読めた時だけ）。",
+    "message": "`make -p` は既定のターゲット（ゲームの起動）まで走らせるので止めました。{engine}",
+    "engineNote": "engine の場所は {engine}（{file} の ENGINE）です。"
+  },
   "searchNudge": {
     "note": "hook-search-nudge (PostToolUse・Grep / Bash)。suffix のファイルか src/・test/ の下を、名前（def の行・Mod.名前・camelCase の語）か record の欄（`x =`・`#x`）で grep・rg した後に message を返す（止めない）。担当（セッション × サブエージェント × 記録のファイル）ごとに数え、1 回目と、その後 every 回ごとに返す。",
     "suffix": ".flix",
