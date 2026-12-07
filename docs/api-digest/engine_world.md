@@ -3300,22 +3300,15 @@
 
 ## UiScroll — `engine_world/src/UiScroll.flix`
 - 遡れる上限。内容がビューポートに収まるなら 0。
-  `pub def maxOffset(size: {content = Int32, viewport = Int32}): Int32`
-- delta ぶん遡る(正 = 過去へ、負 = 末尾へ)。両端で止まる。
-  `pub def scrollBy(delta: Int32, size: {content = Int32, viewport = Int32}, offset: Int32): Int32`
-- いま見えている範囲の先頭(内容先頭からの位置)。List.drop にそのまま渡せる。
-  `pub def top(size: {content = Int32, viewport = Int32}, offset: Int32): Int32`
-- 画面の上にまだ内容があるか(「▲」のような印の出し分けに)。
-  `pub def moreAbove(size: {content = Int32, viewport = Int32}, offset: Int32): Bool`
-- 画面の下にまだ内容があるか(「▼」)。内容が縮んで古い offset が上限を超えていても
-  `pub def moreBelow(size: {content = Int32, viewport = Int32}, offset: Int32): Bool`
-- `pub def maxOffsetPx(size: {contentPx = Float64, viewportPx = Float64}): Float64`
+  `pub def maxOffsetPx(size: {contentPx = Float64, viewportPx = Float64}): Float64`
 - delta ピクセルぶん遡る(正 = 過去へ)。両端で止まる。NaN は 0 扱い(位置を汚染しない)。
   `pub def scrollByPx(delta: Float64, size: {contentPx = Float64, viewportPx = Float64}, offsetPx: Float64): Float64`
 - いま見えている範囲の先頭(内容先頭からのピクセル位置)。
   `pub def topPx(size: {contentPx = Float64, viewportPx = Float64}, offsetPx: Float64): Float64`
-- `pub def moreAbovePx(size: {contentPx = Float64, viewportPx = Float64}, offsetPx: Float64): Bool`
-- `pub def moreBelowPx(size: {contentPx = Float64, viewportPx = Float64}, offsetPx: Float64): Bool`
+- 画面の上にまだ内容があるか(「▲」のような印の出し分けに)。
+  `pub def moreAbovePx(size: {contentPx = Float64, viewportPx = Float64}, offsetPx: Float64): Bool`
+- 画面の下にまだ内容があるか(「▼」)。内容が縮んで古い offset が上限を超えていても
+  `pub def moreBelowPx(size: {contentPx = Float64, viewportPx = Float64}, offsetPx: Float64): Bool`
 - 行の高さが一定のリストをピクセル位置で覗くときの描画計画:
   `pub def visibleRows(rowH: Float64, size: {contentPx = Float64, viewportPx = Float64}, offsetPx: Float64): { first = Int32, shift = Float64, count = Int32 }`
 - 行の格子に揃えて delta 行ぶん動かす(正 = 過去へ)。ピクセル位置が行の途中でも、

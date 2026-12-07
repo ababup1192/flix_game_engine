@@ -1,39 +1,18 @@
 // UiScroll — 「ビューポートより長い内容を、位置をひとつ持って覗く」の共通の勘定(純粋)。
 // 単位は呼び側が決める(行・項目・ピクセル)。offset は「末尾から何単位遡ったか」で、
 // 0 = 末尾に張り付き。会話ログ・チャット・履歴のような「新しいものが下へ増える」UI の
-// 既定に合わせる — 先頭基準で使いたい呼び側は top を読めばよい。
+// 既定に合わせる — 先頭基準で使いたい呼び側は topPx を読めばよい。
 // 端に着いたときの振る舞い(閉じる・音を鳴らす等)はここでは決めない — 端で値が
 // 止まるだけにして、暗黙のモード遷移で誤操作を作らないのは呼び側の規約。
 
 pub mod UiScroll {
 
-    /// 遡れる上限。内容がビューポートに収まるなら 0。
-    pub def maxOffset(size: {content = Int32, viewport = Int32}): Int32 =
-        Int32.max(0, size#content - size#viewport)
-
-    /// delta ぶん遡る(正 = 過去へ、負 = 末尾へ)。両端で止まる。
-    pub def scrollBy(delta: Int32, size: {content = Int32, viewport = Int32}, offset: Int32): Int32 =
-        Int32.max(0, Int32.min(maxOffset(size), offset + delta))
-
-    /// いま見えている範囲の先頭(内容先頭からの位置)。List.drop にそのまま渡せる。
-    pub def top(size: {content = Int32, viewport = Int32}, offset: Int32): Int32 =
-        Int32.max(0, size#content - size#viewport - offset)
-
-    /// 画面の上にまだ内容があるか(「▲」のような印の出し分けに)。
-    pub def moreAbove(size: {content = Int32, viewport = Int32}, offset: Int32): Bool =
-        top(size, offset) > 0
-
-    /// 画面の下にまだ内容があるか(「▼」)。内容が縮んで古い offset が上限を超えていても
-    /// 嘘の ▼ を出さないよう、moreAbove と同じくここで clamp して判定する。
-    pub def moreBelow(size: {content = Int32, viewport = Int32}, offset: Int32): Bool =
-        Int32.min(offset, maxOffset(size)) > 0
-
     // ========================================================================
-    // ピクセル版。上の行(項目)単位と同じ勘定を Float64 で行う — トラックパッドの
-    // 端数をそのまま位置に流す「なめらかスクロール」用。単位が違うだけなので、
+    // ピクセル単位の勘定。トラックパッドの端数をそのまま位置に流す「なめらかスクロール」用。
     // 行単位で使いたい操作(キーの ↑↓ など)は stepRow で行の格子に揃えられる。
     // ========================================================================
 
+    /// 遡れる上限。内容がビューポートに収まるなら 0。
     pub def maxOffsetPx(size: {contentPx = Float64, viewportPx = Float64}): Float64 =
         Float64.max(0.0, size#contentPx - size#viewportPx)
 
@@ -46,9 +25,12 @@ pub mod UiScroll {
     pub def topPx(size: {contentPx = Float64, viewportPx = Float64}, offsetPx: Float64): Float64 =
         Float64.max(0.0, size#contentPx - size#viewportPx - offsetPx)
 
+    /// 画面の上にまだ内容があるか(「▲」のような印の出し分けに)。
     pub def moreAbovePx(size: {contentPx = Float64, viewportPx = Float64}, offsetPx: Float64): Bool =
         topPx(size, offsetPx) > 0.0
 
+    /// 画面の下にまだ内容があるか(「▼」)。内容が縮んで古い offset が上限を超えていても
+    /// 嘘の ▼ を出さないよう、moreAbovePx と同じくここで clamp して判定する。
     pub def moreBelowPx(size: {contentPx = Float64, viewportPx = Float64}, offsetPx: Float64): Bool =
         Float64.min(offsetPx, maxOffsetPx(size)) > 0.0
 
