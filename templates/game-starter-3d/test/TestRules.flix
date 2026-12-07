@@ -2,7 +2,7 @@
 // 期待値はリテラルでなく Doc の既定値や広場の形（Level）から導く。
 mod TestRules {
 
-    use fge::{SortingLayer, Vec3}
+    use fge::{Num, SortingLayer, Vec3}
 
     pub def res(): Res.Res = Res.defaults(Nil)
 
@@ -51,6 +51,13 @@ mod TestRules {
         let (_, _, z0) = feet(w0());
         let (_, _, z1) = feet(holdWith(fixture, input(1.0), 0.5, w0()));
         Assert.assertEq(expected = cm(0.5), cm(z1 - z0))
+
+    @Test
+    def testBeginFacesTheDocStartYaw(): Unit \ Assert =
+        // テストが値を自分で置く（90 度）。表紙を抜けた時のカメラの向きが Doc の yawStartDeg になる。
+        let fixture = { walk = WalkDoc.Doc.Doc({ yawStartDeg = 90.0 | WalkDoc.rec(WalkDoc.defaults()) }) | res() };
+        let begun = World.begin(fixture, World.initial());
+        Assert.assertEq(expected = cm(Num.pi() / 2.0), cm(World.yawOf(begun)))
 
     @Test
     def testFountainBlocksTheWalk(): Unit \ Assert =

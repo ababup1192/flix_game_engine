@@ -11,6 +11,7 @@ mod WalkDoc {
         mouseDegPerPx = Float64,
         distance = Float64,
         targetHeight = Float64,
+        yawStartDeg = Float64,
         pitchStartDeg = Float64,
         pitchMinDeg = Float64,
         pitchMaxDeg = Float64,
@@ -26,7 +27,7 @@ mod WalkDoc {
 
     def defaultRec(): Rec =
         { speed = 2.5, stride = 0.6, radius = 0.25, height = 0.95, turnRate = 14.0, turnDegPerSec = 80.0, mouseDegPerPx = 0.15,
-          distance = 3.6, targetHeight = 0.8, pitchStartDeg = 22.0, pitchMinDeg = 4.0, pitchMaxDeg = 70.0, fovDeg = 50.0 }
+          distance = 3.6, targetHeight = 0.8, yawStartDeg = 0.0, pitchStartDeg = 22.0, pitchMinDeg = 4.0, pitchMaxDeg = 70.0, fovDeg = 50.0 }
 
     def spec(): DocSpec.Spec[Rec] =
         let walk = DocField.group("歩き");
@@ -41,6 +42,7 @@ mod WalkDoc {
             DocField.float("mouseDegPerPx", r -> r#mouseDegPerPx, (v, r) -> { mouseDegPerPx = v | r }) |> DocField.range(0.02, 1.0) |> DocField.label("マウス 1 px で回る角（度）") |> cam,
             DocField.float("distance", r -> r#distance, (v, r) -> { distance = v | r }) |> DocField.range(1.0, 15.0) |> DocField.label("主人公からカメラまでの距離（m。壁があれば手前へ寄る）") |> cam,
             DocField.float("targetHeight", r -> r#targetHeight, (v, r) -> { targetHeight = v | r }) |> DocField.range(0.0, 2.0) |> DocField.label("カメラが見る点の足元からの高さ（m）") |> cam,
+            DocField.float("yawStartDeg", r -> r#yawStartDeg, (v, r) -> { yawStartDeg = v | r }) |> DocField.range(-180.0, 180.0) |> DocField.label("始めのカメラの向き（度。0 で +Z を見て・増えると +X 側へ回る）") |> cam,
             DocField.float("pitchStartDeg", r -> r#pitchStartDeg, (v, r) -> { pitchStartDeg = v | r }) |> DocField.range(0.0, 85.0) |> DocField.label("始めの見下ろしの角（度）") |> cam,
             DocField.float("pitchMinDeg", r -> r#pitchMinDeg, (v, r) -> { pitchMinDeg = v | r }) |> DocField.range(-20.0, 60.0) |> DocField.label("見下ろしの最小（度。下がると見上げる）") |> cam,
             DocField.float("pitchMaxDeg", r -> r#pitchMaxDeg, (v, r) -> { pitchMaxDeg = v | r }) |> DocField.range(10.0, 85.0) |> DocField.label("見下ろしの最大（度）") |> cam,
