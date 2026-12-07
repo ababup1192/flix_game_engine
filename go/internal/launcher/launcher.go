@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/checkfp"
+	"github.com/ababup1192/flix_game_engine/go/internal/explainerror"
 	"github.com/ababup1192/flix_game_engine/go/internal/shellrun"
 	"github.com/ababup1192/flix_game_engine/go/internal/shotsdir"
 	"github.com/ababup1192/flix_game_engine/go/internal/status"
@@ -30,6 +31,8 @@ type Launcher struct {
 	Self           string
 	Project        Project
 	Stdout, Stderr io.Writer
+	// explainTestCmd は赤の test.log を要約する子を作る（テストが差し替える。nil なら自分自身の explain-error --test）。
+	explainTestCmd func(code int) *exec.Cmd
 }
 
 // New はゲームの根 root の Launcher。engine の場所は make の ENGINE と同じ決まり（status.ResolveEngineDir）。
@@ -330,8 +333,8 @@ func (l *Launcher) Check(vars map[string]string) int {
 	return code
 }
 
-// Test はテストを headless で流す（make test）。出力は .test-logs/test.log に落とし、緑なら末尾 5 行・赤なら末尾 40 行と
-// .test-logs/test.fail（make status が読む）。
+// Test はテストを headless で流す（make test）。出力は .test-logs/test.log に落とし、緑なら色を消した末尾 5 行・赤なら
+// 落ちた test の要約（名前・場所・期待と実際。読めなければ末尾 40 行）と .test-logs/test.fail（make status が読む）。
 func (l *Launcher) Test(vars map[string]string) int {
 	logs := filepath.Join(l.Root, ".test-logs")
 	if err := os.MkdirAll(logs, 0o755); err != nil {
@@ -365,12 +368,53 @@ func (l *Launcher) Test(vars map[string]string) int {
 	log.Close()
 	b, _ := os.ReadFile(logPath)
 	if code == 0 {
-		l.Stdout.Write(tailLines(b, 5))
+		l.Stdout.Write(l.withoutAnsi(tailLines(b, 5)))
 		return 0
 	}
 	_ = os.WriteFile(failMark, nil, 0o644)
+	if summary := l.explainTestTo(code, logPath); summary != "" {
+		fmt.Fprint(l.Stdout, summary)
+		return 1
+	}
 	l.Stdout.Write(tailLines(b, 40))
 	return 1
+}
+
+// withoutAnsi は色の制御文字を消す（`grep Passed: 47` が当たるように）。規約が読めない時は何もしない。
+//
+// WhyNot: 子の explain-error へ緑も渡さない。緑は毎回で、子を 1 回起こす時間だけ遅くなるため。
+func (l *Launcher) withoutAnsi(b []byte) []byte {
+	r, err := explainerror.LoadRules(l.Engine)
+	if err != nil {
+		return b
+	}
+	return r.Ansi.ReplaceAll(b, nil)
+}
+
+// explainTestTo は赤の test.log の要約を作る。子が落ちた時・要約が空の時は空（呼び手が末尾 40 行へ戻る）。
+func (l *Launcher) explainTestTo(code int, logPath string) string {
+	in, err := os.Open(logPath)
+	if err != nil {
+		return ""
+	}
+	defer in.Close()
+	build := l.explainTestCmd
+	if build == nil {
+		build = l.defaultExplainTestCmd
+	}
+	var buf bytes.Buffer
+	explain := build(code)
+	explain.Stdin, explain.Stdout, explain.Stderr = in, &buf, l.Stderr
+	if err := explain.Run(); err != nil {
+		return ""
+	}
+	return buf.String()
+}
+
+func (l *Launcher) defaultExplainTestCmd(code int) *exec.Cmd {
+	c := exec.Command(l.Self, "explain-error", "--test", "--status", fmt.Sprint(code), "--log", filepath.Join(".test-logs", "test.log"))
+	c.Dir = l.Root
+	return c
 }
 
 func runCode(cmd *exec.Cmd) int {

@@ -139,7 +139,7 @@ mod GameLint {
             let ((a, b), (_, _, fn, line)) = p;
             if (Set.memberOf(a, reach(b)))
                 Some(Flixlint.Violation.inBody(facts, "module-cycle", fn, line, "${a} uses ${b}, and ${b} leads back to ${a}",
-                    "依存は一方通行にする。両方が要る型・値は下の層のファイル（どちらからも使ってよい側）へ移し、下の層から上を呼ばない"))
+                    "依存は一方通行にする。輪の 2 つのファイルが両方使う型・値を、下の層のファイル（World・Doc 側。どちらからも使ってよい）へ移す。例: View と Controls が同じ型を使うなら、型を World 側へ移して両方がそれを使う"))
             else None
         })
 
@@ -175,7 +175,7 @@ mod GameLint {
             |> List.filter(d -> d#isPub and String.startsWith(prefix = "src/", d#file) and d#file != "src/Main.flix"
                 and not Set.memberOf(d#fn, fromOutside))
             |> List.map(d -> Flixlint.Violation.atDef(facts, "pub-no-caller", d, "has no caller outside its module",
-                "外の mod から呼ばれない pub は pub を外すか消す（bin/fge refactor make-private・remove-dead）。Makefile や常駐が名前で呼ぶ入口だけ allowIn に理由を書く"))
+                "呼び手がどこにも無い → 消す（bin/fge refactor remove-dead --def <Mod.名前> --apply）。同じ mod の中にだけある → pub を外す（make-private --def <Mod.名前> --apply）。Makefile や常駐が名前で呼ぶ入口だけ allowIn に理由を書く"))
 
     /// test/ のテストの本体と、呼ぶ所が 1 か所だけの test/ の手伝いの def で、値を加工する List の関数を呼ぶ所。
     def testCalc(facts: Facts): List[Violation] =
@@ -186,11 +186,11 @@ mod GameLint {
         Flixlint.Facts.calls(facts)
             |> List.filter(c -> Set.memberOf(c#callee, shaping) and inTest(facts, c#caller) and not sharedHelper(c#caller))
             |> List.map(c -> Flixlint.Violation.atCall(facts, "test-calc", c,
-                "テストの中で値を加工しない（List.map・sum・fold・filter・count など）。テストが置いた数は直に、defaults から使う数は欄を読む式で書き、本体の口が返す値をそのまま assertEq で比べる（quality-assurance）。要る形を作る口が本体に無ければ本体に足す"))
+                "テストの中で値を加工しない（List.map・sum・fold・filter・count など）。期待値は Doc の既定値か直の値で書き、本体が返す値をそのまま assertEq で比べる。例: `assertEq(Rules.total(w), 30)`・`assertEq(Rules.total(w), X.defaults()#base + 5)`（期待値を List.sum などで作らない）。要る形を作る口が本体に無ければ本体に足す（quality-assurance）"))
 
     /// test/ の中の分岐: if・match と、Some と None・Ok と Err を分ける getWithDefault・fold。
     def testBranch(facts: Facts): List[Violation] =
-        let reason = "テストで分けない。Option・Result は Some(…)・Ok(…) のまま assertEq で比べ、作る値は本体の型と関数で 1 通りに決める（quality-assurance）";
+        let reason = "テストで分けない。Option・Result は Some(…)・Ok(…) のまま assertEq で比べ、作る値は本体の型と関数で 1 通りに決める。例: `assertEq(Rules.find(w, id), Some(sword))`・`assertEq(Rules.parse(s), Ok(3))`。場合ごとに別のテストへ分ける（quality-assurance）";
         let splitting = Set#{Fn.Option_getWithDefault, Fn.Option_fold, Fn.Result_getWithDefault};
         let byBranch = Flixlint.Facts.branches(facts)
             |> List.filter(b -> inTest(facts, b#fn))
@@ -211,7 +211,7 @@ mod GameLint {
                 case _ => false
             })
             |> List.map(c -> Flixlint.Violation.atCall(facts, "test-shipped-doc", c,
-                "規則のテストは出荷 JSON を読まない。`X.Doc.Doc({ weapons = {…} :: Nil | X.rec(X.defaults()) })` のように rows もテストが置く。出荷物の検査なら test/TestShipped*.flix へ移す（quality-assurance）"))
+                "規則のテストは出荷 JSON（assets/）を読む口（`X.load…`・`Doc.fromFile` など）を呼ばない。Doc はテストが組む: `X.Doc.Doc({ weapons = {…} :: Nil | X.rec(X.defaults()) })`。出荷物の検査なら test/TestShipped*.flix へ移す（quality-assurance）"))
 
     def inTest(facts: Facts, fn: Fn): Bool =
         Flixlint.Facts.defOf(facts, fn) |> Option.exists(d -> String.startsWith(prefix = "test/", d#file))

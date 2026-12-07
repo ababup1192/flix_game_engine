@@ -29,7 +29,7 @@ type block struct {
 	lineno string // 行番号 (読めなければ空)
 }
 
-// ParseArgs は --status / --log を読む。
+// ParseArgs は --status / --log / --test などを読む。
 //
 // WhyNot: 知らない引数をエラーにしないのは、この道具がパイプの途中に居て、
 // 引数の解釈で落ちると check の結果そのものが読めなくなるため。
@@ -58,6 +58,8 @@ func ParseArgs(args []string) Options {
 			o.JSON = true
 		case "--root":
 			o.RootOnly = true
+		case "--test":
+			o.Verb = VerbTest
 		}
 	}
 	return o
@@ -87,6 +89,11 @@ func Run(out io.Writer, root string, args []string, in io.Reader, names Names) (
 	data, err := io.ReadAll(in)
 	if err != nil {
 		return 2, fmt.Errorf("標準入力を読めません: %v", err)
+	}
+	if o.Verb == VerbTest && o.At == "" && !o.JSON {
+		o.Cwd = realCwd()
+		fmt.Fprint(out, summarizeTestRun(rules, string(data), o))
+		return 0, nil
 	}
 	if o.RootOnly {
 		o.Names = nil // 位置だけ欲しい口なので、名前の表を読まない

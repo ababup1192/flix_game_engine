@@ -1,0 +1,38 @@
+Picked up JAVA_TOOL_OPTIONS: -Djava.awt.headless=true
+Found '[38;2;68;147;200mflix.toml[0m'. Checking dependencies...
+Resolving Flix dependencies...
+  Cached `flix.toml` from `[38;2;68;147;200mababup1192/flix_game_engine[0m` ([38;2;44;181;233mv0.127.0[0m).
+Downloading Flix dependencies...
+  Cached `package.fpkg` from `[38;2;68;147;200mababup1192/flix_game_engine[0m` ([38;2;44;181;233mv0.127.0[0m).
+Resolving Maven dependencies...
+  Adding `[38;2;68;147;200mcom.github.xpenatan.jParser:api-core[0m' ([38;2;44;181;233mv1.2.8[0m).
+  Adding `[38;2;68;147;200morg.lwjgl:lwjgl-stb[0m' ([38;2;44;181;233mv3.4.1[0m).
+  Adding `[38;2;68;147;200mcom.github.xpenatan.jParser:loader-core[0m' ([38;2;44;181;233mv1.2.8[0m).
+  Adding `[38;2;68;147;200mcom.github.xpenatan.jWebGPU:webgpu-desktop-jni-dawn_mac_arm64[0m' ([38;2;44;181;233mv0.3.4[0m).
+  Adding `[38;2;68;147;200mcom.github.xpenatan.jParser:runtime-jni[0m' ([38;2;44;181;233mv1.2.8[0m).
+  Adding `[38;2;68;147;200morg.lwjgl:lwjgl-openal[0m' ([38;2;44;181;233mv3.4.1[0m).
+  Adding `[38;2;68;147;200mcom.github.xpenatan.jWebGPU:webgpu-desktop-jni[0m' ([38;2;44;181;233mv0.3.4[0m).
+  Adding `[38;2;68;147;200mcom.github.xpenatan.jParser:runtime-desktop-jni_mac_arm64[0m' ([38;2;44;181;233mv1.2.8[0m).
+  Adding `[38;2;68;147;200morg.lwjgl:lwjgl-opengl[0m' ([38;2;44;181;233mv3.4.1[0m).
+  Adding `[38;2;68;147;200morg.lwjgl:lwjgl-glfw[0m' ([38;2;44;181;233mv3.4.1[0m).
+  Adding `[38;2;68;147;200morg.lwjgl:lwjgl[0m' ([38;2;44;181;233mv3.4.1[0m).
+  Adding `[38;2;68;147;200mcom.github.xpenatan.jWebGPU:webgpu-jni[0m' ([38;2;44;181;233mv0.3.4[0m).
+  Adding `[38;2;68;147;200morg.lwjgl:lwjgl-sdl[0m' ([38;2;44;181;233mv3.4.1[0m).
+  Running Maven dependency resolver.
+Downloading external jar dependencies...
+  Cached `fge-gl-74a38999ac15.jar` from `https://github.com/ababup1192/flix_game_engine/releases/download/fge-gl-74a38999ac15/fge-gl-74a38999ac15.jar`.
+Dependency resolution completed.
+-- [38;2;68;147;200mRedundancy Error[0m [38;2;68;147;200m[E8736][0m --------------------------------- [38;2;68;147;200mtest/TestHero.flix[0m
+
+>> Unused local variable '[38;2;232;111;102munused[0m'. The variable is not referenced within its scope.
+
+[38;2;140;140;140m27 | [0m        [38;2;250;62;131mlet[0m [38;2;200;200;194munused[0m = [38;2;255;140;245m1[0m;
+                 [38;2;232;111;102m^^^^^^[0m
+                 unused local variable.
+
+[4mExplanation:[0m Flix does not allow unused local variables.
+An unused local variable can be prefixed with an underscore to suppress
+this error. For example:
+
+    let _unused = <exp>
+

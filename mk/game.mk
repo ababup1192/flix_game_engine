@@ -138,7 +138,8 @@ dashboard: ## | ダッシュボードを開く（AI が置いた絵・案を見�
 check: ## [QUIET=0] | 型検査だけ（一番速い確認）
 	@$(FGE_RUN) check $(if $(QUIET),QUIET="$(QUIET)")
 
-# 出力は .test-logs/test.log に落とし、緑なら末尾 5 行だけ見せる。
+# 出力は .test-logs/test.log に落とし、緑なら色を消した末尾 5 行だけ見せる。赤なら失敗した test の名前・期待と実際・場所の要約
+# （test のコンパイルエラーは check と同じ形の要約）。全文は .test-logs/test.log。
 # make status が「最後にいつ・緑か赤か」をこの記録から読む。
 #
 test: ## | テストを headless で流す（記録は .test-logs/）

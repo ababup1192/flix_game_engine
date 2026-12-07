@@ -1,6 +1,6 @@
 ### 確かめの道具
 summary: 確かめの道具（描き出しの検査・比べる・動画・RenderCache・速い run・task・agent-eval）
-keywords: render-lint, compare, videos, RenderCache, VideoOut, HeadlessRender, task, agent-eval, lint-doc-refs
+keywords: gate, 止まる規則, pub-no-caller, test-calc, test-branch, module-cycle, test-shipped-doc, render-lint, compare, videos, RenderCache, VideoOut, HeadlessRender, task, agent-eval, lint-doc-refs
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -8,6 +8,10 @@ keywords: render-lint, compare, videos, RenderCache, VideoOut, HeadlessRender, t
 | 画面なしで描く・Item を描く命令にする関数を呼ぶ | `SoftRaster.renderToImage`・`Render.toDrawables`・`Render.softSceneOf`（`make api Q=Render.`） |
 | `Render.Internal` などを使いたい | `<モジュール>.Internal.*` は書かない（app-internal が止める）・engine に相談 |
 | 描き出しの字の被り・z の外れを止める | `make render-lint`（許す物は `text-audit.local.json`） |
+| lint の pub-no-caller（呼び手が無い pub） | 呼び手がどこにも無い → `bin/fge refactor remove-dead --def <Mod.名前> --apply`・同じ mod の中にだけある → `make-private --def <Mod.名前> --apply`・Makefile や task が名前で呼ぶ入口だけ <ゲーム>/lint/rules.flix の allowIn へ理由つきで |
+| lint の test-calc・test-branch | 期待値は Doc の既定値か直の値で書き本体の返す値をそのまま比べる: `assertEq(Rules.total(w), 30)`・`assertEq(Rules.find(w, id), Some(sword))`・`assertEq(Rules.parse(s), Ok(3))`。test/ に List.map・sum・fold・if・match を書かず、場合ごとに別のテストへ |
+| lint の test-shipped-doc | test/ から出荷 JSON を読む口を呼ばず Doc をテストで組む: `X.Doc.Doc({ weapons = {…} :: Nil \| X.rec(X.defaults()) })`（出荷物の検査は test/TestShipped*.flix） |
+| lint の module-cycle | 輪の 2 つの src/ ファイルが両方使う型・値を、下の層（World・Doc 側）のファイルへ移す |
 | 依存の向き・View に World を渡さない | `bin/fge lint-flixlint`（View は World から In を組み部品は In を受ける・決まりは <ゲーム>/lint/rules.flix） |
 | 直す前と後の絵・音・動画を比べる | `make compare BASE=<ref>` |
 | 動画が最後まで撮れたか | `bin/fge videos status` |
