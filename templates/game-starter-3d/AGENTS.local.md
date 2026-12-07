@@ -11,6 +11,7 @@ sync で AGENTS.md に入るので、重複して書かない。書いたらこ�
 ## 書き方の決まり（check の回し方）
 
 - 雛形の src は全部を cat しない。`bin/fge refactor outline <ファイル>` で目次を見て、要る宣言だけ `bin/fge refactor show <Mod.名前>` で読む。
+- 自作する前に engine の部品を `bin/fge guide <名前>` で引く: 升目の盤・字の格子の読み → `Grid`、最短の道・群れの向き → `FlowField`、種から決まる乱数 → `Hash01`、出来事を外へ出す（音や粒の鳴らし分け）→ `Emit`、なめらかな変化 → `Curve.Ease`、寿命つきの物 → `Lifetime`。
 - 1 つのモジュールは 1 回の Write で最後まで書き切る。モジュールを書き終えるまで `bin/fge check` しない（書きかけの間の赤は、まだ直していない他のファイルの赤が混ざるだけ）。
 - World・Doc の欄・入力の欄を作り替えるなら、最初の check の前に雛形の test（`TestLevel`・`TestRules`・`TestShippedHero`・`TestShippedLevel`・`TestStarts`）を `git rm` する。雛形の World を前提にしているので直すと 1 本ずつの往復になり、緑になる直前まで赤が残る。新しい test は check が緑になってから自分の World に合わせて書く。`src/dev/render/*.flix` は消さず、World の名前を変えたら一緒に直す。
 - check が落ちたら `.test-logs/check.log` の全部のエラーを見て、まとめて 1 回で直す（1 つのエラーに 1 手を使わない）。
