@@ -24,6 +24,34 @@ sync で AGENTS.md に入るので、重複して書かない。書いたらこ�
 
 - 場面の値は場面の enum（`World.Screen` の case の payload）の中に・Doc と描く元は `Res` に。World の一番上の欄に足していかない。
 
+## 雛形のファイルの地図（全文は読まず、替える所だけ `bin/fge refactor outline`・`show` で開く）
+
+- `src/`: `Main`（起動だけ・触らない）・`Game`（`App.game` に system・view・Doc の行を束ねる。場面・出力を足す所）・`World`（`Screen`・`Session`・`Quit`・`Press` の型と状態）・`Controls`（入力 → World・`loadDocs`）・`Res`（Doc とアトラスの束。Doc を足すと `Res` の型・`defaults`・`docRows` に 1 行ずつ）・`View`（`In`・`inputOf`・入口の `frame`）・`ZOrder`（Layer と z）・`Sound`（効果音と BGM）。
+- `src/doc/`: `GameDoc`・`KeysDoc`・`ThemeDoc`（1 つ = Rec + Doc + file + defaults + spec）と `DocRow`（束ねる口・触らない）。`src/dev/`: `Starts`（開始地点）・`Shots`（絵の名前）・`E2e`・`DevHooks`・`DocSchemas`・`render/`。
+- 替える順: World の型 → Res（Doc を足す）→ Controls → View → Game → Sound → dev の Starts・Shots → test。
+
+## Doc の欄（値は直書きせず Doc へ。1 つの Doc = src/doc/XxxDoc.flix）
+
+- 形は `GameDoc.flix` と同じ: `Rec = { 欄 = 型 }` を `enum Doc(Rec)` で包み、`spec()` で欄を宣言する（`file`・`defaults` も同じファイル）。
+- 欄 1 つ: `DocField.float("heroSpeed", r -> r#heroSpeed, (v, r) -> { heroSpeed = v | r }) |> DocField.range(0.0, 600.0) |> DocField.label("主人公の速さ") |> DocField.group("tuning")`。
+  種類は `float`・`int`・`text`・`textList`・`bool`・`hex`（Color）・`choice`。並べるのは `DocSpec.make("名前", List#{ 欄… })`。色は `DocSpec.colorOf(spec, rec, key): Option[Color]`。
+- Doc を足す手順: `GameDoc.flix` を写して XxxDoc.flix を作る → `Res` の型・`defaults`・`docRows` に 1 行ずつ → `assets/*.json` を置く → `bin/fge task doc-schema`。
+
+## View の決まり（lint の view-no-world・rule-to-view）
+
+- View の部品（`src/View*.flix`・`*View.flix` の関数）は `World.World` を引数に取らない。入口（`View.frame`）が `View.inputOf` で組んだ `In`（要る値だけの record）か、要る値だけを受ける。
+- 規則の側（World など View・Controls 以外）は View を呼ばない。大きさ・並び・z の順は規則の側のファイルに置き、View がそれを呼ぶ。
+- View と規則の側は Controls を呼ばない。入力が決めた値は World に置き、View は `In` で受ける。Doc を読む所は Game・Starts に置く。
+- どうしても例外にするなら `lint/rules.flix` の allowIn に理由つきで足す。
+
+## よく使う口（Flix 標準は関数を先・相手を後に渡す。無い口は `bin/fge api <名前>`）
+
+- `List.map(f, l)`・`List.filter(f, l)`・`List.find(f, l): Option`・`List.flatMap(f, l)`・`List.exists(f, l)`・`List.foldLeft(f, 初期値, l)`・`List.length(l)`・`List.reverse(l)`・`List.nth(i, l): Option`・`List.range(a, b)`・`List.sortBy(f, l)`
+- `Option.map(f, o)`・`Option.flatMap(f, o)`・`Map.get(key, m): Option`・`Map.getWithDefault(key, 既定, m)`・`Vector.nth(i, v): Option`・`Vector.foldLeft(f, 初期値, v)`・`Result.flatMap(f, r)`・`Result.mapErr(f, r)`
+- `String.replace(src = 古, dst = 新, s)`・`String.length(s)`・`String.takeLeft(n, s)`・`Int32.fromString(s): Option`・`Int32.toString(n)`・`Int32.toFloat64(n)`・`Int32.min/max(a, b)`・`Float64.min/max/floor/round(…)`
+- `Color.hex("#rrggbb"): Option[Color]`・`Render.textTinted(文, fontAtlas, size, tint, z): Item`・`TextDraw.width(文, atlas, size): Float64`・`TextDraw.centeredAt({…}): PlacedItem`・`Log.warn(行)`
+- `PxSprite.drawQuad(doc, baked, texture, sprite, frame, at, flipX, scale, z): List[PlacedItem]`・`PxSprite.sizeOf(doc, sprite, frame, scale): Option[Vec2]`（当たり・並べる間隔は絵の大きさから取る）
+
 ## このゲームの画風
 
 - 画風 B: 4 色のドット絵（携帯ゲーム機の液晶のような濃緑から淡緑の 4 階調）。色は ThemeDoc の 4 色だけ（bg=輪郭と影・accentDark・accent・accentLight）。
