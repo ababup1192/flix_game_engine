@@ -14,7 +14,7 @@
 ## 最短手順
 
 1. WAV を用意する。合成なら台本（`*.snd.star`）を書いて `bin/fge snd build` で `atelier/sfx/` などへ書き出す（AI が作る物は atelier/ へ。`assets/` へは直に書けない）。録音・素材ならそのまま `assets/sfx/` に置く。
-2. project.json の `sounds` に載せる。path は手で書く（`snd build` は WAV を書くだけで project.json は触らない）。合成した音は atelier/ の path のまま鳴る。
+2. project.json の `sounds` に載せる。合成した音は `snd build` が、書いた WAV の名前（target の名前）で足す（既にある項目・他の欄は触らない。path は atelier/ のまま鳴る）。録音・素材は path を手で書く。`snd build --check` は src/Sound.flix の名前と sounds の差を報告する。
 
 ```json
 "sounds": [
