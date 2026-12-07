@@ -785,6 +785,58 @@
 - 現在押されているキーのセットを取得する（GameEngine.allKeys() を全て走査）
   `pub def currentKeys(): Set[GameEngine.Key] \ Platform.Input`
 
+## JsonCodec — `engine/src/core/JsonCodec.flix`
+- JSON object なら中身の Map を、そうでなければ None を返す。
+  `pub def expectObject(element: Json): Option[Map[String, Json]]`
+- JSON 文字列なら中身を返す。
+  `pub def expectString(element: Json): Option[String]`
+- JSON 数値を Int32 として取り出す。`BigDecimal -> Float64 -> Int32` の 2 段階の変換。
+  `pub def expectInt(element: Json): Option[Int32]`
+- JSON 数値を Float64 として取り出す。数値以外は None。
+  `pub def expectFloat(element: Json): Option[Float64]`
+- JSON 真偽値を取り出す。真偽値以外は None。
+  `pub def expectBool(element: Json): Option[Bool]`
+- JSON 配列なら中身を、そうでなければ None を返す。
+  `pub def expectArray(element: Json): Option[Vector[Json]]`
+- object から `key` の値を取り出す。無ければ `'key' is required`。
+  `pub def requireKey(key: String, obj: Map[String, Json]): Result[JsonError, Json]`
+- object から `key` を Float64 として取り出す。無い・数値でない・有限でないと Err。
+  `pub def requireFloat(key: String, obj: Map[String, Json]): Result[JsonError, Float64]`
+- object から `key` を Int32 として取り出す。小数は 0 へ切り捨てる（`1.5 → 1`）ので整数かは見ない。
+  `pub def requireInt(key: String, obj: Map[String, Json]): Result[JsonError, Int32]`
+- object から `key` を String として取り出す。無い・文字列でないと Err。
+  `pub def requireString(key: String, obj: Map[String, Json]): Result[JsonError, String]`
+- 値（鍵ではなく Json そのもの）が object なら中身を返す。他の require* と違い Map ではなく
+  `pub def requireObject(label: String, element: Json): Result[JsonError, Map[String, Json]]`
+- 無ければ `fallback`、あって数値でないと Err（`floatOr` は型違いも `fallback` で、ここは断る）。
+  `pub def requireFloatOr(key: String, fallback: Float64, obj: Map[String, Json]): Result[JsonError, Float64]`
+- `Float64` を `BigDecimal` に。trailing zero 除去で「100」(「100.0」ではなく) として書き出す。
+  `pub def floatToBd(value: Float64): BigDecimal`
+- `Int32` を `BigDecimal` に。trailing zero 除去で「100」として書き出す。
+  `pub def intToBd(value: Int32): BigDecimal`
+- `Map[String, T]` を JSON object として encode する。`encodeEntry` は 1 要素 encoder。
+  `pub def encodeStringMap(encodeEntry: t -> Json, entries: Map[String, t]): Json`
+- JSON object を `Map[String, T]` として decode する。要素のいずれかが None なら全体 None。
+  `pub def decodeStringMap(decodeEntry: Json -> Option[t], element: Json): Option[Map[String, t]]`
+- `List[T]` を JSON array として encode する。
+  `pub def encodeList(encodeEntry: t -> Json, entries: List[t]): Json`
+- JSON array を `List[T]` として decode する。要素のいずれかが None なら全体 None。
+  `pub def decodeList(decodeEntry: Json -> Option[t], element: Json): Option[List[t]]`
+- `{x: Float, y: Float}` の Vec2 を JSON object に encode する。
+  `pub def encodeVec2(vec: Vec2.Vec2): Json`
+- JSON object を Vec2 に decode する。x/y どちらか欠落でも 0.0 で補完。
+  `pub def decodeVec2(element: Json): Option[Vec2.Vec2]`
+- `Option[Json]` を Vec2 に。欠落 / 不正なら `(defaultValue, defaultValue)`。
+  `pub def decodeVec2OrDefault(optElement: Option[Json], defaultValue: Float64): Vec2.Vec2`
+- object から `key` を Float64 として読む。無い・数値でなければ `fallback`。
+  `pub def floatOr(key: String, fallback: Float64, obj: Map[String, Json]): Float64`
+- object から `key` を Int32 として読む。無い・整数でなければ `fallback`。
+  `pub def intOr(key: String, fallback: Int32, obj: Map[String, Json]): Int32`
+- object から `key` を String として読む。無い・文字列でなければ `fallback`。
+  `pub def stringOr(key: String, fallback: String, obj: Map[String, Json]): String`
+- object から `key` を Bool として読む。無い・真偽値でなければ `fallback`。
+  `pub def boolOr(key: String, fallback: Bool, obj: Map[String, Json]): Bool`
+
 ## LightModel3d — `engine/src/scene3d/LightModel3d.flix`
 - スカラーの値の式。
   `pub enum ScalarExpr with Eq { case Num(Float64) case In(ScalarInput) case LightField(ScalarLightField) case Add(ScalarExpr, ScalarExpr) case Sub(ScalarExpr, ScalarExpr) case Mul(ScalarExpr, ScalarExpr) case Div(ScalarExpr, ScalarExpr) case Max(ScalarExpr, ScalarExpr) case Min(ScalarExpr, ScalarExpr) case Pow(ScalarExpr, ScalarExpr) case Sqrt(ScalarExpr) case InverseSqrt(ScalarExpr) case Clamp01(ScalarExpr) case Smoothstep(ScalarExpr, ScalarExpr, ScalarExpr) case Dot(Vec3Expr, Vec3Expr) case Length(Vec3Expr) case X(Vec3Expr) case Y(Vec3Expr) case Z(Vec3Expr) case Select(Cond, ScalarExpr, ScalarExpr) case Let(String, ScalarExpr, ScalarExpr) case LetVec3(String, Vec3Expr, ScalarExpr) case Ref(String) }`

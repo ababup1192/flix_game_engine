@@ -1120,12 +1120,8 @@
   `pub def readJsonWith(readError: IoError -> e, parseError: e, path: String): Result[e, Json] \ Fs.FileRead`
 - path のファイルを読んで JSON にする。読めない・崩れているときは Err で返す。
   `pub def readJson(path: String): Result[JsonError, Json] \ Fs.FileRead`
-- JSON オブジェクトなら中身の Map を返す。違えば label 入りの文で断る。
-  `pub def asObject(label: String, json: Json): Result[JsonError, Map[String, Json]]`
-- key の数値（必須）。
-  `pub def numAt(key: String, m: Map[String, Json]): Result[JsonError, Float64]`
-- key の数値（無ければ fallback）。
-  `pub def numOr(key: String, fallback: Float64, m: Map[String, Json]): Result[JsonError, Float64]`
+- "key": [x, y] を Vec2 へ（必須）。{x, y} の形は読まない（JsonCodec.decodeVec2 の形と違う）。
+  `pub def requireVec2Pair(key: String, m: Map[String, Json]): Result[JsonError, Vec2.Vec2]`
 - field のオブジェクト（名前 → 配列）を、要素パーサで名前ごとのリストに読む。
   `pub def sheetAt(field: String, itemAt: Json -> Result[JsonError, a], top: Map[String, Json]): Result[JsonError, Map[String, List[a]]]`
 - エラーにノードの名前パス（例: "gallery/row1/box"）を前置する。ドキュメント木のパーサが
@@ -1721,44 +1717,6 @@
   `pub def total(legs: List[Leg]): Float64`
 - t 秒時点の現在地。脚の途中なら src→dst の直線補間、全脚を過ぎたら
   `pub def at(legs: List[Leg], t: Float64): Sample`
-
-## JsonCodec — `engine_world/src/JsonCodec.flix`
-- JSON object なら中身の Map を、そうでなければ None を返す。
-  `pub def expectObject(element: Json): Option[Map[String, Json]]`
-- JSON 文字列なら中身を返す。
-  `pub def expectString(element: Json): Option[String]`
-- JSON 数値を Int32 として取り出す。`BigDecimal -> Float64 -> Int32` の 2 段階の変換。
-  `pub def expectInt(element: Json): Option[Int32]`
-- JSON 数値を Float64 として取り出す。数値以外は None。
-  `pub def expectFloat(element: Json): Option[Float64]`
-- JSON 真偽値を取り出す。真偽値以外は None。
-  `pub def expectBool(element: Json): Option[Bool]`
-- `Float64` を `BigDecimal` に。trailing zero 除去で「100」(「100.0」ではなく) として書き出す。
-  `pub def floatToBd(value: Float64): BigDecimal`
-- `Int32` を `BigDecimal` に。trailing zero 除去で「100」として書き出す。
-  `pub def intToBd(value: Int32): BigDecimal`
-- `Map[String, T]` を JSON object として encode する。`encodeEntry` は 1 要素 encoder。
-  `pub def encodeStringMap(encodeEntry: t -> Json, entries: Map[String, t]): Json`
-- JSON object を `Map[String, T]` として decode する。要素のいずれかが None なら全体 None。
-  `pub def decodeStringMap(decodeEntry: Json -> Option[t], element: Json): Option[Map[String, t]]`
-- `List[T]` を JSON array として encode する。
-  `pub def encodeList(encodeEntry: t -> Json, entries: List[t]): Json`
-- JSON array を `List[T]` として decode する。要素のいずれかが None なら全体 None。
-  `pub def decodeList(decodeEntry: Json -> Option[t], element: Json): Option[List[t]]`
-- `{x: Float, y: Float}` の Vec2 を JSON object に encode する。
-  `pub def encodeVec2(vec: Vec2.Vec2): Json`
-- JSON object を Vec2 に decode する。x/y どちらか欠落でも 0.0 で補完。
-  `pub def decodeVec2(element: Json): Option[Vec2.Vec2]`
-- `Option[Json]` を Vec2 に。欠落 / 不正なら `(defaultValue, defaultValue)`。
-  `pub def decodeVec2OrDefault(optElement: Option[Json], defaultValue: Float64): Vec2.Vec2`
-- object から `key` を Float64 として読む。無い・数値でなければ `fallback`。
-  `pub def floatOr(key: String, fallback: Float64, obj: Map[String, Json]): Float64`
-- object から `key` を Int32 として読む。無い・整数でなければ `fallback`。
-  `pub def intOr(key: String, fallback: Int32, obj: Map[String, Json]): Int32`
-- object から `key` を String として読む。無い・文字列でなければ `fallback`。
-  `pub def stringOr(key: String, fallback: String, obj: Map[String, Json]): String`
-- object から `key` を Bool として読む。無い・真偽値でなければ `fallback`。
-  `pub def boolOr(key: String, fallback: Bool, obj: Map[String, Json]): Bool`
 
 ## Lifetime — `engine_world/src/Lifetime.flix`
 - `pub type alias Lifetime = { startedAt = Float64, dur = Float64 }`

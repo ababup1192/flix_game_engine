@@ -1,6 +1,9 @@
 // JsonCodec — JSON の読み書きでよく使う小さなヘルパを 1 箇所に集める。
 // 各 Codec がめいめいに書いていた変換を共有でき、`Saveable` の toJson / fromJson を短く書ける。
 // 利用例: JSON object から値を取り出す / Map や List を JSON と相互変換する / Vec2 を読み書きする。
+// 取り出しの 3 系統（取り違えやすい）:
+//   `expect*` = Json -> Option（ゆるい。型違いは None）／`*Or` = 既定値つき（型違いも既定値）／
+//   `require*` = (key, Map) -> Result[JsonError, _]（きびしい。無い・型違いは Err。小数は 0 へ切り捨て）。
 // 注意: decode 系は純粋 (`Json -> Option[T]`)。encode 用の数値変換 (`floatToBd` / `intToBd`) は
 //   内部の `unsafe IO` で副作用を隠すので、呼び出し側は純粋関数として扱える。
 pub mod JsonCodec {
@@ -8,6 +11,10 @@ pub mod JsonCodec {
 
     use Util.Json.Json
     use Util.Json.Json.{JObject, JString, JNumber, JBool, JArray}
+    use Util.Json.JsonError
+    use Util.Json.JsonError.JsonError.Decode
+    use Util.Json.JsonError.DecodeErrorKind.TypeMismatch
+    use Util.Json.JsonPath
 
     // ════════════════════════════════════════════════════════
     // 値の取り出し: 期待型ならその中身を、そうでなければ None を返す
@@ -28,7 +35,7 @@ pub mod JsonCodec {
         }
 
     /// JSON 数値を Int32 として取り出す。`BigDecimal -> Float64 -> Int32` の 2 段階の変換。
-    /// 範囲外 / 小数 / 数値以外は None。
+    /// 小数は 0 へ切り捨てる（`1.5 → Some(1)`）。Int32 の範囲外 / 数値以外は None。
     pub def expectInt(element: Json): Option[Int32] =
         match element {
             case JNumber(bd) =>
@@ -48,6 +55,68 @@ pub mod JsonCodec {
         match element {
             case JBool(value) => Some(value)
             case _               => None
+        }
+
+    /// JSON 配列なら中身を、そうでなければ None を返す。
+    pub def expectArray(element: Json): Option[Vector[Json]] =
+        match element {
+            case JArray(items) => Some(items)
+            case _                => None
+        }
+
+    // ════════════════════════════════════════════════════════
+    // きびしい取り出し: 無い・型違いは JsonError（文は英語）
+    // ════════════════════════════════════════════════════════
+
+    def typeMismatch(message: String): JsonError =
+        Decode(JsonPath.empty(), TypeMismatch(message))
+
+    /// object から `key` の値を取り出す。無ければ `'key' is required`。
+    pub def requireKey(key: String, obj: Map[String, Json]): Result[JsonError, Json] =
+        match Map.get(key, obj) {
+            case Some(value) => Ok(value)
+            case None        => Err(typeMismatch("'${key}' is required"))
+        }
+
+    /// object から `key` を Float64 として取り出す。無い・数値でない・有限でないと Err。
+    pub def requireFloat(key: String, obj: Map[String, Json]): Result[JsonError, Float64] =
+        requireKey(key, obj) |> Result.flatMap(value -> match value {
+            case JNumber(bd) => match BigDecimal.tryToFloat64(bd) {
+                case Some(number) => Ok(number)
+                case None         => Err(typeMismatch("'${key}' is not a finite number"))
+            }
+            case _ => Err(typeMismatch("'${key}' must be a number"))
+        })
+
+    /// object から `key` を Int32 として取り出す。小数は 0 へ切り捨てる（`1.5 → 1`）ので整数かは見ない。
+    /// `must be an integer` は Int32 の範囲外のときだけ出る。
+    pub def requireInt(key: String, obj: Map[String, Json]): Result[JsonError, Int32] =
+        requireFloat(key, obj) |> Result.flatMap(number -> match Float64.tryToInt32(number) {
+            case Some(whole) => Ok(whole)
+            case None        => Err(typeMismatch("'${key}' must be an integer"))
+        })
+
+    /// object から `key` を String として取り出す。無い・文字列でないと Err。
+    pub def requireString(key: String, obj: Map[String, Json]): Result[JsonError, String] =
+        requireKey(key, obj) |> Result.flatMap(value -> match value {
+            case JString(text) => Ok(text)
+            case _             => Err(typeMismatch("'${key}' must be a string"))
+        })
+
+    /// 値（鍵ではなく Json そのもの）が object なら中身を返す。他の require* と違い Map ではなく
+    /// 値を取る。違えば `${label} must be a JSON object`。
+    pub def requireObject(label: String, element: Json): Result[JsonError, Map[String, Json]] =
+        match element {
+            case JObject(map) => Ok(map)
+            case _            => Err(typeMismatch("${label} must be a JSON object"))
+        }
+
+    /// 無ければ `fallback`、あって数値でないと Err（`floatOr` は型違いも `fallback` で、ここは断る）。
+    pub def requireFloatOr(key: String, fallback: Float64, obj: Map[String, Json]):
+            Result[JsonError, Float64] =
+        match Map.get(key, obj) {
+            case None    => Ok(fallback)
+            case Some(_) => requireFloat(key, obj)
         }
 
     // ════════════════════════════════════════════════════════

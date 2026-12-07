@@ -6,14 +6,14 @@ pub mod ShaderJson.Internal.ExprWriter {
     use Util.Json.Json
     use Util.Json.Json.{JObject, JArray, JNumber, JString, JBool}
     use ShaderJson.Internal.ExprVocab.{PKind, paramsOf, leafKindOf, funcOf, unaryFuncOf}
-    use ShaderJson.Internal.ExprJson.{objectOf, arrayOf, pairOf, stringOf, pairJson, insertSome}
+    use ShaderJson.Internal.ExprJson.{pairOf, pairJson, insertSome}
 
     /// 式の字と、その強さ（1 = + -・2 = * /・3 = 前置きの -・4 = それ以上分けない）。
     type alias Text = (String, Int32)
 
     /// 木の文書を式の文書へ。_s数字 の shared は使う所へ埋め戻して書く。
     pub def writeDoc(doc: Json): Result[String, Json] =
-        objectOf(ShaderJson.Internal.ExprCanon.inlineGenerated(doc))
+        JsonCodec.expectObject(ShaderJson.Internal.ExprCanon.inlineGenerated(doc))
             |> Option.toOk("ShaderDoc は JSON の物（{..}）")
             |> Result.flatMap(writeTop)
 
@@ -34,7 +34,7 @@ pub mod ShaderJson.Internal.ExprWriter {
 
     def writeBinding(item: Json): Result[String, Json] =
         pairOf(item) |> Option.toOk("shared の 1 つは [名前, 場]") |> Result.flatMap(p ->
-            stringOf(fst(p)) |> Option.toOk("shared の名前は字") |> Result.flatMap(n ->
+            JsonCodec.expectString(fst(p)) |> Option.toOk("shared の名前は字") |> Result.flatMap(n ->
                 forM (_ <- checkRefName(n); f <- fieldSlot(snd(p))) yield pairJson(JString(n), f)))
 
     def writeOut(out: Option[Json]): Result[String, Json] = match out {
@@ -232,7 +232,7 @@ pub mod ShaderJson.Internal.ExprWriter {
         case PKind.OptField(_)     => writeField(j) |> Result.map(fst)
         case PKind.MaybeField      => writeField(j) |> Result.map(fst)
         case PKind.AlwaysField(_)  => writeField(j) |> Result.map(fst)
-        case PKind.ReqChoice(_)    => stringOf(j) |> Option.map(quote) |> Option.toOk("選ぶ欄に字でない物")
+        case PKind.ReqChoice(_)    => JsonCodec.expectString(j) |> Option.map(quote) |> Option.toOk("選ぶ欄に字でない物")
         case PKind.AlwaysBool(_)   => boolText(j)
         case _                     => numText(j)
     }
@@ -310,7 +310,7 @@ pub mod ShaderJson.Internal.ExprWriter {
 
     /// 座標を読む葉を座標 p で書く。
     def writeLeaf(leaf: Json, p: Text): Result[String, Text] =
-        objectOf(leaf) |> Option.toOk("葉が JSON の物でない") |> Result.flatMap(m -> leafText(m, p))
+        JsonCodec.expectObject(leaf) |> Option.toOk("葉が JSON の物でない") |> Result.flatMap(m -> leafText(m, p))
 
     def leafText(m: Map[String, Json], p: Text): Result[String, Text] = match kindOf(m) {
         case "uv"    => Ok((if (fst(p) == "uv") "uv.${axisXy(m)}" else "${atom(p, 4)}.${axisXy(m)}", 4))
@@ -326,7 +326,7 @@ pub mod ShaderJson.Internal.ExprWriter {
     // ── 色 ───────────────────────────────────────────────
 
     pub def writeShade(shade: Json): Result[String, String] =
-        objectOf(shade) |> Option.toOk("shade は {\"kind\": ..} の物") |> Result.flatMap(shadeText)
+        JsonCodec.expectObject(shade) |> Option.toOk("shade は {\"kind\": ..} の物") |> Result.flatMap(shadeText)
 
     def shadeText(m: Map[String, Json]): Result[String, String] = match kindOf(m) {
         case "solid"    => child("color", m) |> Result.flatMap(solidText)
@@ -347,7 +347,7 @@ pub mod ShaderJson.Internal.ExprWriter {
     }
 
     def stopsText(j: Json): Result[String, String] =
-        arrayOf(j) |> Option.toOk("gradient の stops は列") |> Result.flatMap(v ->
+        JsonCodec.expectArray(j) |> Option.toOk("gradient の stops は列") |> Result.flatMap(v ->
             traverse(stopText, Vector.toList(v)) |> Result.map(String.intercalate(", ")))
 
     def stopText(s: Json): Result[String, String] =

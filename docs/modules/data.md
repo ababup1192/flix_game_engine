@@ -23,7 +23,7 @@
 - **SaveManager** — セーブデータをスロット番号でファイルに保存・読み出しする薄い層。
 - **SaveFormat** — セーブを「形式の名前・版・中身」で包み、版 n → n+1 の書き換えを順に通して今の形で渡す。古い版を上書きする前の控え・未来の版を上書きしない判断・見本を読むテスト（checkSamples）も持つ。
 - **Worldline** — World の軌跡（履歴・巻き戻し・リプレイ・分岐の土台）。時間区間の振り付けは Timeline（別物）。
-- **JsonCodec** — 値 ⇄ JSON の純変換ヘルパ（expect 系 / encode・decode）。
+- **JsonCodec** — 値 ⇄ JSON の純変換ヘルパ（expect 系 / encode・decode）（engine/src/core にある）。
 - **DocJson** — Doc を読むときの JSON 道具箱。parse・デコード補助（atNode 等）と fail-open 読み込み（loadOr・checkVersion）。
 - **DocSpec** — Doc 1 種の欄の宣言（DocField の並び）から、読む・schema・出した Doc と schema の照らし（checkFiles）を作る。形違い・範囲外・知らない鍵は欄ごとに既定値のまま 1 行言う。
 - **DocField** — Doc の欄 1 つの宣言（JSON の鍵・形・範囲・見出し）。JSON の形は型ごとに 1 つ（vec2 は {x, y} で書き [x, y] も読む・色は hex と rgb を分ける）。

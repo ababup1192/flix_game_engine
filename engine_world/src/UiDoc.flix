@@ -139,7 +139,7 @@ pub mod UiDoc {
             case Ok(Some(m)) =>
                 Map.foldLeftWithKey((acc, tname, json) -> forM (
                     sofar <- acc;
-                    tmap  <- DocJson.asObject("template '${tname}'", json)
+                    tmap  <- JsonCodec.requireObject("template '${tname}'", json)
                 ) yield Map.insert(tname, tmap, sofar), Ok(Map.empty()), m)
         }
 
@@ -200,7 +200,7 @@ pub mod UiDoc {
                                  "instance cycle: ${String.intercalate(" -> ", List.reverse(instPath :: env#stack))}"}))
                          else Ok(());
             docJson   <- Map.get(instPath, env#resolver) |> Option.toOk(unloadedErr(instPath));
-            topMap    <- DocJson.asObject("instance '${instPath}'", docJson);
+            topMap    <- JsonCodec.requireObject("instance '${instPath}'", docJson);
             top       <- parseTopLevel(topMap);
             own       <- instanceOwnFields(nodeMap);
             overrides <- parseOverrides(nodeMap);
@@ -234,7 +234,7 @@ pub mod UiDoc {
             case Ok(Some(m)) => m |> Map.toList |> Result.traverse(entry -> {
                 let (relPath, json) = entry;
                 forM (
-                    patch <- DocJson.asObject("override '${relPath}'", json);
+                    patch <- JsonCodec.requireObject("override '${relPath}'", json);
                     _ok   <- validatePatch(relPath, patch)
                 ) yield (relPath, patch)
             })
@@ -358,7 +358,7 @@ pub mod UiDoc {
                 Result.traverse(entry -> {
                     let (i, child) = entry;
                     forM (
-                        m    <- DocJson.atNode("${path}[${i}]", DocJson.asObject("child", child));
+                        m    <- DocJson.atNode("${path}[${i}]", JsonCodec.requireObject("child", child));
                         spec <- parseNode(env, path, i, m)
                     ) yield spec
                 }, List.zipWithIndex(Vector.toList(arr)))
@@ -597,7 +597,7 @@ pub mod UiDoc {
 
     def parseEllipse(map: Map[String, Json]): Result[JsonError, UiShape.Shape] =
         forM (
-            radii    <- parseVec2("radii", map);
+            radii    <- DocJson.requireVec2Pair("radii", map);
             segsOpt  <- (DocJson.getAtKeyOpt(Root, "segments", map): Result[JsonError, Option[Int32]]);
             via      <- parseVia(map)
         ) yield UiShape.Shape.EllipseS({ radii = radii, segments = Option.getWithDefault(32, segsOpt), via = via })
@@ -787,14 +787,6 @@ pub mod UiDoc {
             case _ => Err(DocJson.jsonError(Root, Set#{"point must be [x, y]"}))
         }
 
-    /// [x, y] を Vec2 へ（必須）。
-    def parseVec2(key: String, map: Map[String, Json]): Result[JsonError, Vec2.Vec2] =
-        match (DocJson.getAtKey(Root, key, map): Result[JsonError, List[Float64]]) {
-            case Err(e)            => Err(e)
-            case Ok(x :: y :: Nil) => Ok({x = x, y = y})
-            case Ok(_)             => Err(DocJson.jsonError(Root, Set#{"${key} must be [x, y]"}))
-        }
-
     /// [x, y] を Vec2 へ。キー欠落は None。
     def parseVec2Opt(key: String, map: Map[String, Json]): Result[JsonError, Option[Vec2.Vec2]] =
         match (DocJson.getAtKeyOpt(Root, key, map): Result[JsonError, Option[List[Float64]]]) {
@@ -815,8 +807,8 @@ pub mod UiDoc {
             case Err(e)      => Err(e)
             case Ok(None)    => Ok(None)
             case Ok(Some(m)) => forM (
-                pos  <- parseVec2("pos", m);
-                size <- parseVec2("size", m)
+                pos  <- DocJson.requireVec2Pair("pos", m);
+                size <- DocJson.requireVec2Pair("size", m)
             ) yield Some(({position = pos, size = size}: Rect2.Rect2))
         }
 
@@ -1052,7 +1044,7 @@ pub mod UiDoc {
     def overlayInlinePalette(filePalette: Map[String, Json], top: Map[String, Json]): Result[JsonError, Map[String, Json]] =
         match Map.get("palette", top) {
             case None    => Ok(filePalette)
-            case Some(j) => DocJson.asObject("palette", j)
+            case Some(j) => JsonCodec.requireObject("palette", j)
                 |> Result.map(inline -> Map.foldLeftWithKey((acc, k, v) -> Map.insert(k, v, acc), filePalette, inline))
         }
 

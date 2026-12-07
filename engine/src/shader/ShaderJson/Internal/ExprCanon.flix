@@ -6,7 +6,7 @@ pub mod ShaderJson.Internal.ExprCanon {
     use Util.Json.Json
     use Util.Json.Json.{JObject, JArray, JNumber, JString}
     use ShaderJson.Internal.ExprVocab.{PKind, paramsOf, fieldKeysOf, shadeFieldKeysOf, isGeneratedName}
-    use ShaderJson.Internal.ExprJson.{kindOf, mapObject, mapArray, mapSecond, adjustKeys, numberOf, namedPairOf, arrayOf, allSome, pairJson, stringAt}
+    use ShaderJson.Internal.ExprJson.{kindOf, mapObject, mapArray, mapSecond, adjustKeys, namedPairOf, allSome, pairJson, stringAt}
 
     /// 正規形へ寄せてから括り出す。
     pub def canon(doc: Json): Json = hoistDoc(normalizeDoc(doc))
@@ -48,7 +48,7 @@ pub mod ShaderJson.Internal.ExprCanon {
         ) yield JString("#${hex2(r)}${hex2(g)}${hex2(b)}")
 
     def byteAt(key: String, m: Map[String, Json]): Option[Int32] =
-        Map.get(key, m) |> Option.flatMap(numberOf) |> Option.flatMap(byteOfValue)
+        Map.get(key, m) |> Option.flatMap(JsonCodec.expectFloat) |> Option.flatMap(byteOfValue)
 
     /// 0..1 の値が n/255 ちょうどなら n。
     def byteOfValue(x: Float64): Option[Int32] =
@@ -79,8 +79,8 @@ pub mod ShaderJson.Internal.ExprCanon {
         }
 
     def isDefaultValue(pk: PKind, v: Json): Bool = match pk {
-        case PKind.OptNum(d)    => numberOf(v) == Some(d)
-        case PKind.OptInt(d)    => numberOf(v) == Some(d)
+        case PKind.OptNum(d)    => JsonCodec.expectFloat(v) == Some(d)
+        case PKind.OptInt(d)    => JsonCodec.expectFloat(v) == Some(d)
         case PKind.OptVec(x, y) => ShaderJson.Internal.ExprLower.vecEquals(v, x, y)
         case PKind.OptField(d)  => ShaderJson.Internal.ExprLower.isConstOf(v, d)
         case _                  => false
@@ -93,7 +93,7 @@ pub mod ShaderJson.Internal.ExprCanon {
         sameNumbers(mapObject(top -> top |> Map.remove("version") |> Map.remove("note") |> Map.remove("title"), doc))
 
     def sameNumbers(j: Json): Json = match j {
-        case JNumber(_) => numberOf(j) |> Option.map(x -> JNumber(JBigDecimal.valueOf(x))) |> Option.getWithDefault(j)
+        case JNumber(_) => JsonCodec.expectFloat(j) |> Option.map(x -> JNumber(JBigDecimal.valueOf(x))) |> Option.getWithDefault(j)
         case JObject(m) => JObject(Map.map(sameNumbers, m))
         case JArray(v)  => JArray(Vector.map(sameNumbers, v))
         case other      => other
@@ -104,7 +104,7 @@ pub mod ShaderJson.Internal.ExprCanon {
     /// shared の [名前, 場] を読む（形が崩れていれば None）。
     pub def bindingsOf(top: Map[String, Json]): Option[List[(String, Json)]] = match Map.get("shared", top) {
         case None         => Some(Nil)
-        case Some(shared) => arrayOf(shared) |> Option.flatMap(items -> allSome(namedPairOf, Vector.toList(items)))
+        case Some(shared) => JsonCodec.expectArray(shared) |> Option.flatMap(items -> allSome(namedPairOf, Vector.toList(items)))
     }
 
     def bindingsJson(bs: List[(String, Json)]): Json =
@@ -142,7 +142,7 @@ pub mod ShaderJson.Internal.ExprCanon {
 
     /// 物なら f の答え、物でなければそのまま。
     def mapObjectOr(f: Map[String, Json] -> Json, j: Json): Json =
-        ShaderJson.Internal.ExprJson.objectOf(j) |> Option.map(f) |> Option.getWithDefault(j)
+        JsonCodec.expectObject(j) |> Option.map(f) |> Option.getWithDefault(j)
 
     def substituteIn(env: Map[String, Json], m: Map[String, Json], field: Json): Json =
         if (kindOf(m) == "use")

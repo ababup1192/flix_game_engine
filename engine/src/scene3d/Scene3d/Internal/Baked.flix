@@ -105,10 +105,7 @@ pub mod Scene3d.Internal.Baked {
                                 "lights" => JArray(lights), "objects" => JObject(objects) });
         Util.Json.toPrettyString(2, obj) + "\n"
 
-    def numberOf(key: String, m: Map[String, Json]): Option[Float64] = match Map.get(key, m) {
-        case Some(JNumber(n)) => BigDecimal.tryToFloat64(n)
-        case _                => None
-    }
+    def numberOf(key: String, m: Map[String, Json]): Option[Float64] = Map.get(key, m) |> Option.flatMap(JsonCodec.expectFloat)
 
     def intOf(key: String, m: Map[String, Json]): Option[Int32] = numberOf(key, m) |> Option.flatMap(x -> Float64.tryToInt32(Float64.round(x)))
 

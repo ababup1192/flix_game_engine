@@ -187,6 +187,12 @@ mod TestHit {
             HitDoc.gaps("player" :: Nil, sheet) |> List.exists(msg ->
                 String.contains(substr = "player' must have at least 1 shape", msg)))
 
+    /// 必須の鍵が無い時は、外側の path の後ろに JsonCodec の文が付く。
+    @Test
+    def testMissingKeyKeepsOuterPath(): Unit \ Assert =
+        let missing = "{ \"hit\": { \"player\": [ { \"shape\": \"circle\", \"dx\": 0, \"dy\": 0 } ] } }";
+        Assert.assertEq(expected = "at hit.player[0]: 'r' is required", parseMessage(missing))
+
     /// 負・ゼロの寸法は loud に断る（黙って判定が縮まない）。
     @Test
     def testNegativeSizeIsLoud(): Unit \ Assert =
@@ -239,7 +245,7 @@ mod TestHit {
     /// text の一番外のオブジェクトを Map にする（テスト入力用の近道）。
     def topOf(text: String): Map[String, Json] =
         DocJson.parse(text)
-            |> Option.flatMap(json -> DocJson.asObject("top", json) |> Result.toOption)
+            |> Option.flatMap(json -> JsonCodec.requireObject("top", json) |> Result.toOption)
             |> Option.getWithDefault(Map.empty())
 
     /// 結果のエラーを一文にする（成功なら "ok"）。

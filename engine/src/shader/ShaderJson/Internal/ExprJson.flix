@@ -5,41 +5,21 @@ pub mod ShaderJson.Internal.ExprJson {
     use Util.Json.Json
     use Util.Json.Json.{JObject, JArray, JNumber, JString}
 
-    pub def objectOf(j: Json): Option[Map[String, Json]] = match j {
-        case JObject(m) => Some(m)
-        case _          => None
-    }
-
-    pub def arrayOf(j: Json): Option[Vector[Json]] = match j {
-        case JArray(v) => Some(v)
-        case _         => None
-    }
-
-    pub def stringOf(j: Json): Option[String] = match j {
-        case JString(s) => Some(s)
-        case _          => None
-    }
-
-    pub def numberOf(j: Json): Option[Float64] = match j {
-        case JNumber(bd) => BigDecimal.tryToFloat64(bd)
-        case _           => None
-    }
-
     /// 2 つだけの列 `[a, b]`。
     pub def pairOf(j: Json): Option[(Json, Json)] =
-        arrayOf(j) |> Option.flatMap(v -> if (Vector.length(v) == 2) Some((Vector.get(0, v), Vector.get(1, v))) else None)
+        JsonCodec.expectArray(j) |> Option.flatMap(v -> if (Vector.length(v) == 2) Some((Vector.get(0, v), Vector.get(1, v))) else None)
 
     /// shared の 1 つ `["名前", 値]`。
     pub def namedPairOf(j: Json): Option[(String, Json)] =
-        pairOf(j) |> Option.flatMap(p -> stringOf(fst(p)) |> Option.map(n -> (n, snd(p))))
+        pairOf(j) |> Option.flatMap(p -> JsonCodec.expectString(fst(p)) |> Option.map(n -> (n, snd(p))))
 
     pub def pairJson(a: Json, b: Json): Json = JArray(Vector#{ a, b })
 
     pub def kindOf(m: Map[String, Json]): String =
-        Map.get("kind", m) |> Option.flatMap(stringOf) |> Option.getWithDefault("")
+        Map.get("kind", m) |> Option.flatMap(JsonCodec.expectString) |> Option.getWithDefault("")
 
     pub def stringAt(key: String, m: Map[String, Json]): Option[String] =
-        Map.get(key, m) |> Option.flatMap(stringOf)
+        Map.get(key, m) |> Option.flatMap(JsonCodec.expectString)
 
     /// 物なら中身を f で替え、物でなければそのまま。
     pub def mapObject(f: Map[String, Json] -> Map[String, Json], j: Json): Json = match j {

@@ -100,21 +100,13 @@ pub mod DocJson {
             jsonError(PathTag.Root, Set#{"JSON parse failed: ${path}"}),
             path)
 
-    /// JSON オブジェクトなら中身の Map を返す。違えば label 入りの文で断る。
-    pub def asObject(label: String, json: Json): Result[JsonError, Map[String, Json]] =
-        match json {
-            case JObject(m) => Ok(m)
-            case _          => Err(jsonError(PathTag.Root, Set#{"${label} must be a JSON object"}))
+    /// "key": [x, y] を Vec2 へ（必須）。{x, y} の形は読まない（JsonCodec.decodeVec2 の形と違う）。
+    pub def requireVec2Pair(key: String, m: Map[String, Json]): Result[JsonError, Vec2.Vec2] =
+        match (getAtKey(PathTag.Root, key, m): Result[JsonError, List[Float64]]) {
+            case Err(e)            => Err(e)
+            case Ok(x :: y :: Nil) => Ok({x = x, y = y})
+            case Ok(_)             => Err(jsonError(PathTag.Root, Set#{"${key} must be [x, y]"}))
         }
-
-    /// key の数値（必須）。
-    pub def numAt(key: String, m: Map[String, Json]): Result[JsonError, Float64] =
-        (getAtKey(PathTag.Root, key, m): Result[JsonError, Float64])
-
-    /// key の数値（無ければ fallback）。
-    pub def numOr(key: String, fallback: Float64, m: Map[String, Json]): Result[JsonError, Float64] =
-        (getAtKeyOpt(PathTag.Root, key, m): Result[JsonError, Option[Float64]])
-            |> Result.map(Option.getWithDefault(fallback))
 
     /// field のオブジェクト（名前 → 配列）を、要素パーサで名前ごとのリストに読む。
     /// 要素のエラーには "field.名前[i]" の位置が付き、"//" で始まる名前はコメントとして飛ばす。
