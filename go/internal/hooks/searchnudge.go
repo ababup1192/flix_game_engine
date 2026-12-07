@@ -32,6 +32,8 @@ type SearchNudge struct {
 	Message string `json:"message"`
 	// Every は 1 回目の後に何回ごとに言い直すか（0 なら 1 回目だけ）。
 	Every int `json:"every"`
+	// WriteCommands は書き込む段と見るコマンドの名前（hook-search-first が名前の grep と混ざる時に止めない。`*` で終われば頭の一致）。
+	WriteCommands []string `json:"writeCommands"`
 }
 
 var (
@@ -149,7 +151,9 @@ func nameSearchOf(p Payload, suffix string) (pat, dir string, ok bool) {
 		if pat == "" || !nameLike(pat) && fieldLabelOf(pat) == "" && !(lowerNameLike(pat) && namesFlixFile(rest, suffix)) {
 			continue
 		}
-		if flixTarget(strings.Join(rest, " ")+" "+seg, suffix) || searchesFlixProject(seg, rest, dir) {
+		// WhyNot: 探す字そのものを探す先の手がかりに数えない。`check | grep 'Maps.flix'` は標準入力を読む grep で、
+		// 字の中の .flix を探す先と取り違えると、ログを絞るだけの手にまで知らせが付く。
+		if flixTarget(strings.Join(rest, " ")+" "+strings.Replace(seg, pat, "", 1), suffix) || searchesFlixProject(seg, rest, dir) {
 			at := dir
 			for _, w := range rest {
 				if !strings.HasPrefix(w, "-") {
@@ -176,6 +180,10 @@ func nameLike(pat string) bool {
 		}
 	}
 	for _, alt := range alts {
+		// WhyNot: `View.flix` を Mod.名前（nudgeQual）と見ない。ファイルの名前を探す字で、索引には当たらない。
+		if fileExt.MatchString(alt) {
+			continue
+		}
 		if nudgeDef.MatchString(alt) || nudgeQual.MatchString(alt) || nudgeType.MatchString(alt) ||
 			nudgeCamel.MatchString(alt) || nudgeUpper.MatchString(alt) {
 			return true

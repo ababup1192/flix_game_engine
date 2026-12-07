@@ -1,14 +1,11 @@
-// ZOrder — HUD 全体の重なりの層（奥から手前）。Unity の Sorting Layer と同じ考え方。3D の場面は HUD の奥（View.frame）。
-// 新しい層（ポーズ・持ち物）は case を足し、zRange に範囲を書く（書き忘れは match の網羅で止まる）。
-// 層の中の前後は ZStack に積んだ順で決まり、葉の中の z は 0..31。根で SortingLayer.compose に渡す（View.hud）。
-// 使い方の全文は engine の engine_world/src/SortingLayer.flix 冒頭と docs/z-bands.md。
+// WhyNot: 葉の中の z を 0..31 の外にしない。層の中の前後は z でなく ZStack に積んだ順で決まる。
 mod ZOrder {
 
     use fge::SortingLayer
 
     pub enum Layer with Eq, ToString {
-        case Hud     // 表紙の字・操作の案内
-        case Prompt  // 終了の確認の窓（HUD のどれよりも手前）
+        case Hud
+        case Prompt
     }
 
     instance SortingLayer[Layer] {
@@ -19,6 +16,5 @@ mod ZOrder {
             }
     }
 
-    /// 奥から手前へ全部の層（F8 の注釈の文脈・表のテストが使う）。
     pub def layers(): List[Layer] = Layer.Hud :: Layer.Prompt :: Nil
 }

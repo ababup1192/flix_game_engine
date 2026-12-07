@@ -1,6 +1,3 @@
-// Starts — 始まりの登録簿（App.withStarts。Game が Resources.liftStart で組の行へ持ち上げる）。名前と引数から、新しく作った初期の World を場面へ組む。
-// 起動（START="at x=4 z=-2 yaw=90"）・リモートの POST /start・flow の `start at`・テストの App.startOrBug が同じ表を引く。
-// 場面を足したら、その場面へ入る始まりもここに 1 行足す（テストと flow がその場面から始められる）。
 mod Starts {
     use fge::{Num, Resources, Vec3}
 

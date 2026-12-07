@@ -1,15 +1,13 @@
-// ZOrder — 画面全体の重なりの層（奥から手前）。Unity の Sorting Layer と同じ考え方。
-// 新しい層（ポーズ・確認の窓）は case を足し、zRange に範囲を書く（書き忘れは match の網羅で止まる）。
-// 層の中の前後は ZStack に積んだ順で決まり、葉の中の z は 0..31。根で SortingLayer.compose に渡す（View.frame）。
-// 使い方の全文は engine の engine_world/src/SortingLayer.flix 冒頭と docs/z-bands.md。
+// WhyNot: 葉の中の z を 0..31 の外にしない。層の中の前後は z でなく ZStack に積んだ順で決まる。
 mod ZOrder {
 
     use fge::SortingLayer
 
     pub enum Layer with Eq, ToString {
-        case Scene   // 場面の絵（背景・主人公・手前の草）
-        case Frame   // 画面の縁の枠（App.withStaticLayer で 1 度だけ作る静的な絵。compose を通らないので z は bottom で引く）
-        case Prompt  // 終了の確認の窓（場面と枠のどれよりも手前）
+        case Scene
+        // WhyNot: Frame の z を compose に任せない。App.withStaticLayer で 1 度だけ作る静的な絵で compose を通らないので、zRange の bottom で引く。
+        case Frame
+        case Prompt
     }
 
     instance SortingLayer[Layer] {
@@ -21,6 +19,5 @@ mod ZOrder {
             }
     }
 
-    /// 奥から手前へ全部の層（F8 の注釈の文脈・表のテストが使う）。
     pub def layers(): List[Layer] = Layer.Scene :: Layer.Frame :: Layer.Prompt :: Nil
 }

@@ -1,33 +1,27 @@
-// 音の決まり（World の値だけで決まる）と、Game.app への配線。
 mod TestSound {
     use fge::{App, GameEngine, Resources}
 
     def pressed(key: GameEngine.Key): App.Frame =
         { justPressed = Set#{key}, down = Set#{key}, dt = 0.016 | App.emptyFrame() }
 
-    /// 始める（表紙から遊びへ）と Ok が鳴る。
     @Test
     def testBeginRingsOk(): Unit \ Assert =
         Assert.assertEq(expected = Sound.Se.Ok :: Nil, Sound.cuesOf({ before = World.initial(), after = World.begin(World.initial()) }))
 
-    /// 終了の確認の窓を開くと Blip が鳴る。
     @Test
     def testAskQuitRingsBlip(): Unit \ Assert =
         let w = World.begin(World.initial());
         Assert.assertEq(expected = Sound.Se.Blip :: Nil, Sound.cuesOf({ before = w, after = World.askQuit(w) }))
 
-    /// 変わらないフレームでは鳴らさない。
     @Test
     def testNoChangeRingsNothing(): Unit \ Assert =
         let w = World.begin(World.initial());
         Assert.assertEq(expected = Nil, Sound.cuesOf({ before = w, after = w }))
 
-    /// 曲は表紙から Field が流れ続ける。
     @Test
     def testFieldPlaysFromTheStart(): Unit \ Assert =
         Assert.assertEq(expected = Sound.Bgm.Field :: Nil, Sound.bgmOf(World.initial()))
 
-    /// Game.app の配線: Enter で始めたフレームに se_ok が入り、起動から bgm_field が宣言される。
     @Test
     def testGameAppWiresTheCues(): Unit \ Assert =
         let loaded = Res.defaults();
