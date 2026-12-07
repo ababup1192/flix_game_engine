@@ -7,7 +7,7 @@ pub mod Query {
 
     /// 2 種の component を「両方持つ」entity だけを取り出し、その値の組を返す。
     /// 片方しか持たない entity は結果に含めない。
-    pub def with2(a: Map[EntityId, x], b: Map[EntityId, y]): Map[EntityId, (x, y)] =
+    pub def innerJoin2(a: Map[EntityId, x], b: Map[EntityId, y]): Map[EntityId, (x, y)] =
         a |> Map.foldLeftWithKey((acc, id, va) ->
             match Map.get(id, b) {
                 case Some(vb) => Map.insert(id, (va, vb), acc)
@@ -16,7 +16,7 @@ pub mod Query {
 
     /// target を、other を見ながら更新する。両方持つ entity だけ update を適用し、
     /// other を持たない entity の target 値はそのまま残す（movement 等の土台）。
-    pub def updateWith2(target: Map[EntityId, x], other: Map[EntityId, y],
+    pub def updateJoined2(target: Map[EntityId, x], other: Map[EntityId, y],
                         update: x -> y -> x): Map[EntityId, x] =
         target |> Map.foldLeftWithKey((acc, id, tv) ->
             match Map.get(id, other) {
@@ -30,7 +30,7 @@ pub mod Query {
         List.foldLeft((m, x) -> Map.insert(keyOf(x), valOf(x), m), Map.empty(), xs)
 
     /// entity レコードのリストから id 集合（tag）を作る。
-    pub def tagOf(keyOf: a -> EntityId, xs: List[a]): Set[EntityId] =
+    pub def toIdSet(keyOf: a -> EntityId, xs: List[a]): Set[EntityId] =
         xs |> List.map(keyOf) |> List.toSet
 
     /// 印（tag）が付いた entity の値だけ f を通す。印の無い entity は値も並びもそのまま。
@@ -39,7 +39,7 @@ pub mod Query {
 
     /// 2 store を join し、両方持つ entity だけを f で射影して list 化する（with2 の list 版）。
     /// 注: foldLeft の prepend ゆえ結果は id 降順。順序非依存（後段で安定ソート等）の用途向け。
-    pub def with2List(a: Map[EntityId, x], b: Map[EntityId, y], f: EntityId -> x -> y -> r): List[r] =
+    pub def innerJoin2List(a: Map[EntityId, x], b: Map[EntityId, y], f: EntityId -> x -> y -> r): List[r] =
         a |> Map.foldLeftWithKey((acc, id, va) ->
             match Map.get(id, b) {
                 case Some(vb) => f(id, va, vb) :: acc

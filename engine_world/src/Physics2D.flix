@@ -63,7 +63,7 @@ pub mod Physics2D {
     /// 動かない（静止は「速度の店に居ない」というデータの不在で表す）。位置だけを返す純関数。
     pub def integrate(dt: Float64, velocities: Map[EntityId, Vec2.Vec2],
                       positions: Map[EntityId, Vec2.Vec2]): Map[EntityId, Vec2.Vec2] =
-        Query.updateWith2(positions, velocities, (pos, vel) -> Vec2.add(pos, Vec2.mul(vel, dt)))
+        Query.updateJoined2(positions, velocities, (pos, vel) -> Vec2.add(pos, Vec2.mul(vel, dt)))
 
     // ── detect: 重なりを接触として集める（検出だけ）──
 

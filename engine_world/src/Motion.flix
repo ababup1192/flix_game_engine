@@ -8,7 +8,7 @@ pub mod Motion {
     /// position を velocity で dt 秒積分する。両方持つ entity だけ動く。
     pub def integrate(positions: Map[EntityId, Vec2.Vec2],
                       velocities: Map[EntityId, Vec2.Vec2], dt: Float64): Map[EntityId, Vec2.Vec2] =
-        Query.updateWith2(positions, velocities, (p, v) -> Vec2.add(p, Vec2.mul(v, dt)))
+        Query.updateJoined2(positions, velocities, (p, v) -> Vec2.add(p, Vec2.mul(v, dt)))
 
     /// 物の往復運動の仕様。基準位置からのずれを時刻の純関数で導く（状態を持たない・振り子）。
     /// axis は動く方向・amplitude は振れ幅・period は往復 1 周期の秒数・phase は位相（0..1）。
