@@ -103,7 +103,7 @@ func parseSpec(path string, data []byte) (*spec, error) {
 	case !strings.HasSuffix(s.Target, ".wav"):
 		bad("target は .wav で終わる名前にする（got %q）", s.Target)
 	case starbox.IsUnderAssets(s.Target):
-		bad("target %q は assets/ の下（AI が作る物は atelier/ へ。採用は swap）", s.Target)
+		bad("target %q は assets/ の下（AI が作る物は atelier/ へ。assets/ へ写す採用は人が Studio で行う。atelier/ の WAV は project.json の sounds の path にそのまま書けば鳴る）", s.Target)
 	}
 	if v, ok := root["loop_start_ms"].(float64); ok {
 		s.LoopStartMs = &v

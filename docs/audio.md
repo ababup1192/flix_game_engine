@@ -13,14 +13,16 @@
 
 ## 最短手順
 
-1. WAV を用意する（合成なら後述の SfxSynth を使う。録音・素材ならそのまま `assets/sfx/` に置く）。
-2. project.json の `sounds` に登録する。
+1. WAV を用意する。合成なら台本（`*.snd.star`）を書いて `bin/fge snd build` で `atelier/sfx/` などへ書き出す（AI が作る物は atelier/ へ。`assets/` へは直に書けない）。録音・素材ならそのまま `assets/sfx/` に置く。
+2. project.json の `sounds` に載せる。path は手で書く（`snd build` は WAV を書くだけで project.json は触らない）。合成した音は atelier/ の path のまま鳴る。
 
 ```json
 "sounds": [
-  { "name": "push", "path": "assets/sfx/push.wav", "looping": false }
+  { "name": "push", "path": "atelier/sfx/push.wav", "looping": false }
 ]
 ```
+
+録音・素材は `assets/sfx/push.wav` のように assets/ の path を手で書く。
 
 3. 「前後の World から鳴らす音名を導く」純関数を書く（templates/tidepool-starter/src/Controls.flix の `sounds` と同じ形）。
 

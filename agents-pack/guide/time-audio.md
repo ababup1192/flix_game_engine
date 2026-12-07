@@ -17,4 +17,5 @@ keywords: Timeline, addClock, ポーズ, ヒットストップ, 拍, Sfx, Loop, 
 | 曲の頭を 1 回だけ鳴らし本編をループ | `SfxSynth.renderLooped` + `App.withSustained` |
 | 音の長さ（秒）を使う | `GameEngine.Audio.audioSeconds(name)`（WAV を `Fs.FileRead.readBytes` で読まない） |
 | 効果音・曲を作る・直す（音割れも検査） | 台本 `*.snd.star` か `*.sndsrc.json` を `bin/fge snd build` |
+| 作った音を鳴らす（作る → 置く → 登録 → 鳴らす） | `snd build` が `atelier/…wav` を書く → project.json の `sounds` に name と path（`atelier/…wav` のまま）を手で書く → `App.withAudio`。録音素材は `assets/` に置いて同じく手で `sounds` へ |
 | BGM・効果音を外のフリー素材から選ぶ（規約） | engine の `docs/audio.md`「外から持ってくる BGM・効果音」（クレジットは `CREDITS.md` とゲームの中） |

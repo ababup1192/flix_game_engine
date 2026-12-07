@@ -277,7 +277,7 @@ func parseSpec(r *reader, root *pxlib.Obj) *specDoc {
 	if s.Target == "" {
 		r.bad("target", "書き出す sprite.json（atelier/ の下）が無い")
 	} else if isUnderAssets(s.Target) {
-		r.bad("target", "assets/ を指している — 候補は atelier/ に書く（採用は swap）")
+		r.bad("target", "assets/ を指している — 候補は atelier/ に書く（assets/ へ写す採用は人が Studio で行う）")
 	}
 	s.Light = lightSpec{Dir: [3]float64{-1, -1, 0}}
 	if lv, ok := root.Get("light"); ok {
