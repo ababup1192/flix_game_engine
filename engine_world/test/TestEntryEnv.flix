@@ -30,7 +30,7 @@ mod TestEntryEnv {
     @Test
     def testDebugOfNeedsNonEmptyValue(): Unit \ Assert =
         Assert.assertEq(expected = (false, false, true),
-            (App.debugOf(Map.empty()), App.debugOf(Map#{ "DEBUG" => "" }), App.debugOf(Map#{ "DEBUG" => "1" })))
+            (App.isDebug(Map.empty()), App.isDebug(Map#{ "DEBUG" => "" }), App.isDebug(Map#{ "DEBUG" => "1" })))
 
     /// FLOW_RECORD: 無し = 既定の置き場・"0" = 書かない・それ以外 = そのパス。
     @Test

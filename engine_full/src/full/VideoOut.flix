@@ -150,7 +150,7 @@ pub mod VideoOut {
         writeFramesWith(settings, video, None, worlds)
 
     /// writeFrames の、本編より先に Pass を描く形。passes = 字のアトラスの引き口 → World → Pass の計画（実機の App.withPassPlan と同じ物を渡す）。
-    /// GPU の道は App.Internal.Paint.drawPassPlan で（known はコマをまたいで持ち回す）、SoftRaster の道は HeadlessRender.passImagesOf で Pass を塗ってから本編を描く。
+    /// GPU の道は App.Internal.Paint.drawPassPlan で（known はコマをまたいで持ち回す）、SoftRaster の道は HeadlessRender.buildPassImages で Pass を塗ってから本編を描く。
     /// history は動画でも毎コマ透明（どのコマから見ても同じ絵）。bakeSurfaces は本編の面にだけ効き、Pass の中の面は毎コマ評価する。
     /// 鍵（drawhash.txt）: Pass の無いコマは writeFrames と同じ鍵。Pass のあるコマは、SoftRaster で塗る時だけ塗った Pass の画素込みの鍵で、
     /// GPU の道と鍵だけの回は `-`。
@@ -510,7 +510,7 @@ pub mod VideoOut {
     def keyWithoutPainting(session: RenderCache.Session, textures: SoftRaster.TextureCache, video: Video[w],
                            passesOf: PassesOf[w], baked: Baked, index: Int32, world: w): String \ IO =
         if (not List.isEmpty(planOf(passesOf, video#softFonts, world)#passes)) "-"
-        else RenderCache.keyOf(session, DrawHash.PngEncoding.Filmstrip, softFrame(video, baked, index, world), Map.empty(), textures)
+        else RenderCache.computeKey(session, DrawHash.PngEncoding.Filmstrip, softFrame(video, baked, index, world), Map.empty(), textures)
             |> Option.map(DrawHash.toHex) |> Option.getWithDefault("-")
 
     // ── SoftRaster ──
@@ -535,7 +535,7 @@ pub mod VideoOut {
                     else {
                         let frame = softFrame(video, baked, i, w);
                         let images = passImages(video, warn, frame, planOf(passesOf, video#softFonts, w));
-                        let key = RenderCache.keyOf(session, DrawHash.PngEncoding.Filmstrip, frame, images, textures)
+                        let key = RenderCache.computeKey(session, DrawHash.PngEncoding.Filmstrip, frame, images, textures)
                             |> Option.map(DrawHash.toHex) |> Option.getWithDefault("-");
                         discard keys.put(i, key);
                         RenderCache.writeFramePng(session, frame#req, frame#surfaces, frame#extraFonts, images, warnLog, textures)
@@ -553,7 +553,7 @@ pub mod VideoOut {
         if (List.isEmpty(plan#passes)) Map.empty()
         else {
             let prepared = Render.passSpecsOf(sizeInfoOf(video), plan);
-            let images = HeadlessRender.passImagesOf({ texturePath = frame#req#texturePath | video#soft }, video#extraFonts, Map.empty(), prepared#specs);
+            let images = HeadlessRender.buildPassImages({ texturePath = frame#req#texturePath | video#soft }, video#extraFonts, Map.empty(), prepared#specs);
             WarnSink.warnAllThen(warn, prepared#issues |> List.map(issue -> "[video] pass: ${issue}"), images)
         }
 

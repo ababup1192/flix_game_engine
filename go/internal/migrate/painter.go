@@ -154,7 +154,7 @@ func painterMismatch(base, cur string) string {
 	return fmt.Sprintf("基準と新しい撮りの描き手が違うので画素を比べない（基準: %s・新しい撮り: %s）。%s", base, cur, hint)
 }
 
-// painterKey は描き手 painter で塗ったコマの render-cache の名前（engine の RenderCache.painterKeyOf と同じ式）。
+// painterKey は描き手 painter で塗ったコマの render-cache の名前（engine の RenderCache.computePainterKey と同じ式）。
 func painterKey(key, painter string) string {
 	sum := sha256.Sum256([]byte(key + "\n" + painter))
 	return hex.EncodeToString(sum[:])

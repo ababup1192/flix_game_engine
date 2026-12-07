@@ -231,7 +231,7 @@
 - 環境変数 DEBUG が空でない値で設定されていれば true（例: `DEBUG=true flix run`）。
   `pub def debugFromEnv(): Bool \ IO`
 - debugFromEnv の中身。env は入口の頭で読んだ環境変数の表。
-  `pub def debugOf(env: Map[String, String]): Bool`
+  `pub def isDebug(env: Map[String, String]): Bool`
 - 注釈（F8 の矩形）を書き出すとき「囲った瞬間の World」をテキストにしてチケットへ
   `pub def withWorldDump(f: (Rect2.Rect2, w) -> String \ ef, app: App[w, ef]): App[w, ef]`
 - 注釈（F8 の矩形）を書き出すとき、README の冒頭と annotation.json の "context" に載せる

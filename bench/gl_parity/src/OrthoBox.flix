@@ -1,5 +1,5 @@
 // 正射影の三角形の道（E 段階）: 箱 1 つを正射影で size × size の深度の地図に塗り、GL（GlOffscreen.drawDepthTriangles）と
-// CPU（SoftRaster3d.depthMapOf）の深度を突き合わせる。箱は near と far の両方の面をまたぐので、z ≥ −w の切りと w = 1 の深度が両方効く。
+// CPU（SoftRaster3d.buildDepthMap）の深度を突き合わせる。箱は near と far の両方の面をまたぐので、z ≥ −w の切りと w = 1 の深度が両方効く。
 // 正射影のカメラを場面に置く口は無いので、行列と箱はここで組む（Camera3d は変えない）。
 // 深度は NDC の z × 0.5 + 0.5（何も無い画素は 1）で、行 0 が NDC の y = −1 側。
 mod OrthoBox {
@@ -52,7 +52,7 @@ mod OrthoBox {
     /// CPU の側の深度（置いた物の world が頂点を写す。GL の側は同じ写しを頂点へ先に掛けてある）。
     def drawCpu(): Vector[Float64] \ IO =
         let placed = Scene3d.meshInstance(box(), world());
-        SoftRaster3d.depthMapOf(placed :: Nil, { view = Mat4.identity(), proj = ortho(), projection = SoftRaster3d.Projection.Orthographic }, size())
+        SoftRaster3d.buildDepthMap(placed :: Nil, { view = Mat4.identity(), proj = ortho(), projection = SoftRaster3d.Projection.Orthographic }, size())
 
     /// 1 行（行頭タグ・列順は ExprRows の行と同じ）を出し、合っていれば真。
     pub def report(gl: Result[String, Vector[Float32]]): Bool \ IO =

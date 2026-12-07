@@ -4,7 +4,7 @@ mod SoftRaster3d.ShadowMaps {
     use SoftRaster3d.{LightEye, Mat, Placed, Projection, SpotShadow, billboardQuadTris, binRows, forEachRow, hoist, inkOf, instanceTris, rowMajorOf, spotShadowOf}
 
     /// spots（pickLights の後の並び）のうち shadow が Some の最初の 1 本の地図。mapSize が 0 以下なら影を落とさない。
-    pub def shadowOf(instances: List[Placed], spots: List[Scene3d.SpotLight]): SpotShadow \ IO =
+    pub def buildSpotShadow(instances: List[Placed], spots: List[Scene3d.SpotLight]): SpotShadow \ IO =
         let caster = List.zipWithIndex(spots) |> List.findMap(entry -> {
             let (index, spot) = entry;
             spot#shadow |> Option.filter(sm -> sm#mapSize > 0) |> Option.map(sm -> (index, spot, sm))
@@ -23,7 +23,7 @@ mod SoftRaster3d.ShadowMaps {
 
     /// 場面の太陽（Scene3d.directionalLightOf）と、その影の地図（Scene3d.directionalShadowOf の箱で、影を落とす物から作る）。
     /// textureOf = ビルボードの絵の名前 → 段 0 の絵（castShadows のビルボードを影の地図に描く）。
-    pub def sunOf(instances: List[Placed], textureOf: String -> Option[ShaderEval.TexData], scene: Scene3d.Scene3dCmd): SoftRaster3d.Sun.Light \ IO =
+    pub def buildSunLight(instances: List[Placed], textureOf: String -> Option[ShaderEval.TexData], scene: Scene3d.Scene3dCmd): SoftRaster3d.Sun.Light \ IO =
         let light = Scene3d.directionalLightOf(scene);
         let shadow = Scene3d.directionalShadowOf(scene) |> Option.map(setup -> {
             let eye = { view = Mat4.identity(), proj = setup#matrix, projection = Projection.Orthographic };

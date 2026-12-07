@@ -466,10 +466,10 @@ pub mod App {
 
     /// 環境変数 DEBUG が空でない値で設定されていれば true（例: `DEBUG=true flix run`）。
     /// Main から `App.withDebug(App.debugFromEnv())` の形で使う。
-    pub def debugFromEnv(): Bool \ IO = debugOf(ProcessEnv.snapshot())
+    pub def debugFromEnv(): Bool \ IO = isDebug(ProcessEnv.snapshot())
 
     /// debugFromEnv の中身。env は入口の頭で読んだ環境変数の表。
-    pub def debugOf(env: Map[String, String]): Bool =
+    pub def isDebug(env: Map[String, String]): Bool =
         Map.getWithDefault("DEBUG", "", env) != ""
 
     /// デバッグ機能が使える構成か（debug 有効 かつ 凍結画面を描く手段 = view がある）。
@@ -1062,7 +1062,7 @@ pub mod App {
     pub def loadAndLaunch(loadApp: Unit -> App[w, {}] \ ef2): Unit \ (ef2 + Platform.Services + Platform.Annotation + LoadProgress + Fs.FileRead + Fs.FileWrite + IO) =
         let env = ProcessEnv.snapshot();
         // WhyNot: 記録しないと env で分かる起動で中身を控えない — 3D の形などの大きな字を、起動の World が決まるまで抱えることになる。
-        if (not debugOf(env) or Option.isEmpty(Flow.Record.pathOf(env))) launchWithDevTools(App.DevTools.desktop(env), loadApp())
+        if (not isDebug(env) or Option.isEmpty(Flow.Record.pathOf(env))) launchWithDevTools(App.DevTools.desktop(env), loadApp())
         else {
             let (app, read) = Flow.Record.captureReads(loadApp);
             launchWithDevTools(desktopTools(env, Some(read)), app)

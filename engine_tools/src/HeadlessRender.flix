@@ -423,7 +423,7 @@ pub mod HeadlessRender {
         warnDropped(scene#drawables, name);
         RenderCache.writePlainPngPassed({ scenes = scene#scenes | reqOf(cfg, scene#drawables, scene#polygons, pngPath(cfg, name)) },
             scene#surfaces, scene#fonts, scene#fontAntialias, passKeyInputsOf(cfg, scene#fonts, scene#fontAntialias, scene#passes),
-            () -> passImagesOf(cfg, scene#fonts, scene#fontAntialias, scene#passes))
+            () -> buildPassImages(cfg, scene#fonts, scene#fontAntialias, scene#passes))
 
     /// CPU で描く 1 枚に要る物（engine_world の Render.softSceneOf が同じ形のレコードを返す）。
     /// drawables は Shader 面と 3D の場面を外して下ろした物（代わりの矩形と二重にしない）。
@@ -446,7 +446,7 @@ pub mod HeadlessRender {
     /// （PNG に書かない・描き出しのキャッシュを通さない・知らせと値段の記録を残さない）。CPU の描く速さを測る口が使う。
     /// 絵の読み込みも 1 回ごとにやり直す（renderPngFull の 1 枚と同じ仕事を測る）。
     pub def renderImageFull(cfg: RenderConfig, scene: Scene): BufferedImage \ IO =
-        let images = passImagesOf(cfg, scene#fonts, scene#fontAntialias, scene#passes);
+        let images = buildPassImages(cfg, scene#fonts, scene#fontAntialias, scene#passes);
         SoftRaster.renderToImage({ scenes = scene#scenes | reqOf(cfg, scene#drawables, scene#polygons, "") },
             { surfaces = scene#surfaces, fonts = scene#fonts, fontAntialias = scene#fontAntialias, images = images,
               warnLog = Some(SoftRaster.freshTexWarnLog()), cache = Some(SoftRaster.freshTextureCache()) })
@@ -471,7 +471,7 @@ pub mod HeadlessRender {
     /// 自分の history（RenderTarget.historyName）を読む pass には、全画素透明の 1 枚をその名前で渡す
     /// （描き出しは毎コマ「1 コマ目」— GIF もコマをまたがない決まりと同じ）。
     /// 動画のコマ（RenderCache.writeFramePng の extraImages）にも渡せる。
-    pub def passImagesOf(cfg: RenderConfig, fonts: Map[String, SoftRaster.FontEntry], fontAntialias: SoftRaster.FontAntialias,
+    pub def buildPassImages(cfg: RenderConfig, fonts: Map[String, SoftRaster.FontEntry], fontAntialias: SoftRaster.FontAntialias,
                      passes: List[PassSpec]): Map[String, SoftRaster.PassImage] \ IO =
         passes |> List.foldLeft((acc, p) -> {
             let history = RenderTarget.historyName(p#name);
@@ -617,7 +617,7 @@ pub mod HeadlessRender {
         let images = List.zipWithIndex(sampled) |> List.map(pair -> {
             let (i, w) = pair;
             let scene = toScene(w);
-            let passImages = passImagesOf(cfg, scene#fonts, scene#fontAntialias, scene#passes);
+            let passImages = buildPassImages(cfg, scene#fonts, scene#fontAntialias, scene#passes);
             let img = SoftRaster.renderToImage({ scenes = scene#scenes | reqOf(cfg, scene#drawables, scene#polygons, gifPath(cfg, name)) },
                                                { surfaces = scene#surfaces, fonts = scene#fonts, fontAntialias = scene#fontAntialias,
                                                  images = passImages, warnLog = Some(warnLog), cache = Some(cache) });

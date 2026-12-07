@@ -112,7 +112,7 @@ pub mod RenderCache {
     /// bin/fge migrate（go/internal/migrate の painterKey）も同じ式で引く。
     // WhyNot: DrawHash の鍵をそのまま置き場の名前に使わない — 鍵は描く命令から作るので描き手を含まず、
     //   SoftRaster の絵と WebGPU の絵が同じ名前に入って入れ替わる。
-    pub def painterKeyOf(key: String, painter: String): String \ IO =
+    pub def computePainterKey(key: String, painter: String): String \ IO =
         sha256("${key}\n${painter}".getBytes("UTF-8"))
 
     /// painter で塗った key のコマが置き場にあれば outPath へ写して true。置き場を使わない・verify・鍵が `-` の時は false（塗る）。
@@ -146,17 +146,17 @@ pub mod RenderCache {
         }
 
     def paintedPath(dir: String, painter: String, key: String): String \ IO =
-        let name = painterKeyOf(key, painter);
+        let name = computePainterKey(key, painter);
         "${dir}/${String.takeLeft(2, name)}/${name}.png"
 
     /// 1 コマの鍵（writeFramePng がキャッシュに使うのと同じ物）。鍵を作れなければ None。
     /// テクスチャの指紋は `textures` の中の画像（塗る時に使う物）から取る。
-    pub def keyOf(session: Session, encoding: DrawHash.PngEncoding, frame: DrawHash.Frame,
+    pub def computeKey(session: Session, encoding: DrawHash.PngEncoding, frame: DrawHash.Frame,
                   extraImages: Map[String, SoftRaster.PassImage], textures: SoftRaster.TextureCache): Option[DrawHash.Key] \ IO =
         keyWithImages(session, encoding, frame, textures, used ->
             extraImages |> Map.filterWithKey((name, _) -> Set.memberOf(name, used)) |> Map.map(passImageDigest))
 
-    /// keyOf の、命令が引く名前の絵の指紋（used = 引く名前）を呼ぶ側が決める版。
+    /// computeKey の、命令が引く名前の絵の指紋（used = 引く名前）を呼ぶ側が決める版。
     def keyWithImages(session: Session, encoding: DrawHash.PngEncoding, frame: DrawHash.Frame, textures: SoftRaster.TextureCache,
                       imagesOf: Set[String] -> Map[String, String] \ IO): Option[DrawHash.Key] \ IO =
         let SessionData.SessionData(s) = session;
@@ -209,7 +209,7 @@ pub mod RenderCache {
                                                     images = extraImages, warnLog = Some(warnLog), cache = Some(textures) });
         let key = match s#root {
             case None    => None
-            case Some(_) => keyOf(session, encoding, frame, extraImages, textures)
+            case Some(_) => computeKey(session, encoding, frame, extraImages, textures)
         };
         settle(session, encoding, frame#req#outPath, key, paint)
 
