@@ -186,11 +186,11 @@ func runRefactor(out, errOut *strings.Builder, root string, rest []string) int {
 	trees, notes := refactorTrees(root)
 	gate := treeGate{path: filepath.Join(root, "build", "refactor", "trees-skip.json"), stamp: treeStamp, run: runTreeRefactor, mu: &sync.Mutex{}, ran: indexLogSince}
 	if !ok || (len(trees) == 0 && len(notes) == 0) {
-		return refactor.Run(out, errOut, root, rest, opts)
+		return runGuarded(out, errOut, root, rest, opts)
 	}
 	runRoot := func(rest []string) (string, string, int) {
 		var o, e strings.Builder
-		code := refactor.Run(&o, &e, root, rest, opts)
+		code := runGuarded(&o, &e, root, rest, opts)
 		return o.String(), e.String(), code
 	}
 	r := treeRefactor{
