@@ -275,3 +275,64 @@ func TestNearStopExemptAndSkipDirs(t *testing.T) {
 		t.Fatal("stopSkipDirNames の扱いが違う")
 	}
 }
+
+func commitBase(t *testing.T, root string) {
+	t.Helper()
+	run(t, root, "init", "-q")
+	run(t, root, "add", ".")
+	run(t, root, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base")
+}
+
+const addedDef = "mod Old {\n    def old(xs: List[Int32]): List[Int32] =\n        List.foldLeft((acc, x) -> List.append(acc, x :: Nil), Nil, xs)\n" +
+	"    def added(cs: List[String]): String =\n        List.foldLeft((s, c) -> \"${s}${c}\", \"\", cs)\n}\n"
+
+func TestDiffBaseSeesUnstagedAddedLinesOnly(t *testing.T) {
+	root := writeRepo(t, `{}`)
+	commitBase(t, root)
+	if err := os.WriteFile(filepath.Join(root, "src/Old.flix"), []byte(addedDef), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut strings.Builder
+	code, err := Run(&out, &errOut, root, []string{"--diff-base", "HEAD"})
+	if err != nil || code != 1 || !strings.Contains(errOut.String(), "src/Old.flix:5 (added)") || strings.Contains(errOut.String(), "(old)") {
+		t.Fatalf("code=%d err=%v\n%s", code, err, errOut.String())
+	}
+}
+
+func TestDiffBaseTreatsUntrackedFlixAsAllAdded(t *testing.T) {
+	root := writeRepo(t, `{}`)
+	commitBase(t, root)
+	if err := os.WriteFile(filepath.Join(root, "src/New.flix"), []byte(strings.Replace(addedDef, "mod Old", "mod New", 1)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errOut strings.Builder
+	code, _ := Run(&out, &errOut, root, []string{"--diff-base", "HEAD"})
+	if code != 1 || !strings.Contains(errOut.String(), "src/New.flix:3 (old)") || !strings.Contains(errOut.String(), "src/New.flix:5 (added)") {
+		t.Fatalf("code=%d\n%s", code, errOut.String())
+	}
+}
+
+func TestDiffBaseNamedPathsOnlyFilter(t *testing.T) {
+	root := writeRepo(t, `{}`)
+	commitBase(t, root)
+	for _, f := range []string{"src/Old.flix", "src/New.flix"} {
+		if err := os.WriteFile(filepath.Join(root, f), []byte(addedDef), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out, errOut strings.Builder
+	Run(&out, &errOut, root, []string{"--diff-base", "HEAD", "src/New.flix"})
+	if strings.Contains(errOut.String(), "src/Old.flix") || !strings.Contains(errOut.String(), "src/New.flix:5 (added)") {
+		t.Fatalf("名指しは絞り込みだけ（ファイル全体は見ない）:\n%s", errOut.String())
+	}
+}
+
+func TestDiffBaseWithoutHeadSeesUntracked(t *testing.T) {
+	root := writeRepo(t, `{}`)
+	run(t, root, "init", "-q")
+	var out, errOut strings.Builder
+	code, err := Run(&out, &errOut, root, []string{"--diff-base", "HEAD"})
+	if err != nil || code != 1 || !strings.Contains(errOut.String(), "src/Old.flix:3 (old)") {
+		t.Fatalf("HEAD が無くても落ちない: code=%d err=%v\n%s", code, err, errOut.String())
+	}
+}

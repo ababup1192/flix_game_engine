@@ -58,6 +58,10 @@ func lintOf(fn func(out, errOut *strings.Builder, root string, args []string) (i
 // --json は止めた検査だけを bin/fge check --json と同じ並びの配列にする（人向けの文は stderr へ）。
 func cmdPrecommit(out, errOut *strings.Builder, rest []string, asJSON bool) int {
 	root, rest := declRootFlag(rest)
+	early := false
+	if len(rest) > 0 && rest[0] == "--early" {
+		early, rest = true, rest[1:]
+	}
 	abs, err := precommit.ResolveRoot(root)
 	if err != nil {
 		return orAbort(errOut, 2, err)
@@ -133,6 +137,7 @@ func cmdPrecommit(out, errOut *strings.Builder, rest []string, asJSON bool) int 
 		Stderr: os.Stderr,
 		Lints:  lints,
 		JSON:   asJSON,
+		Early:  early,
 		Images: func(root string) int {
 			var body strings.Builder
 			return runImages(&body, root, false)

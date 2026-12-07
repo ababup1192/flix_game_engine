@@ -6,6 +6,8 @@ package viewperf
 //	fge-go view-perf                       ステージした差分の + 行にある呼び出しだけ (コミット時はこれ)
 //	fge-go view-perf --all                 全パッケージの全部 (今あるぶんの一覧)
 //	fge-go view-perf [DIR ...]             そのパッケージ (flix.toml のある dir) の全部
+//	fge-go view-perf --diff-base REV [path ...]  REV との差で足した行だけ (追跡外の .flix は全行)。path は絞り込み
+//	fge-go view-perf --no-refresh ...      古い索引を作り直さず（JVM を起こさず）そのパッケージを飛ばす
 //	fge-go view-perf --warn ...            出す物は同じで、終了コードだけ 0 にする
 //	fge-go view-perf --root DIR ...        リポジトリのルートを差し替える
 //
@@ -26,6 +28,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ababup1192/flix_game_engine/go/internal/diffadded"
 	"github.com/ababup1192/flix_game_engine/go/internal/pxlib"
 )
 
@@ -430,12 +433,19 @@ func newestFlix(dir string) time.Time {
 }
 
 // ensureSpans は索引を返す。ソースより古ければ Refresh で作り直す。作れなければ理由。
-func ensureSpans(dir string) (string, string) {
+// noRefresh なら古い索引を作り直さず（JVM を起こさず）理由を返す。
+func ensureSpans(dir string, noRefresh bool) (string, string) {
 	p := filepath.Join(dir, SpansPath)
 	info, err := os.Stat(p)
 	fresh := err == nil && !info.ModTime().Before(newestFlix(dir))
 	if fresh {
 		return p, ""
+	}
+	if noRefresh {
+		if err == nil {
+			return "", "索引が古いので作り直さない（--no-refresh）"
+		}
+		return "", "索引がありません（--no-refresh）"
 	}
 	if Refresh == nil {
 		if err == nil {
@@ -504,13 +514,21 @@ func Run(out, errOut *strings.Builder, root string, args []string) (int, error) 
 		return 2, err
 	}
 	all, warn := false, false
+	base := ""
+	noRefresh := false
 	var named []string
-	for _, a := range args {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
 		switch {
 		case a == "--all":
 			all = true
 		case a == "--warn":
 			warn = true
+		case a == "--no-refresh":
+			noRefresh = true
+		case a == "--diff-base" && i+1 < len(args):
+			i++
+			base = args[i]
 		case strings.HasPrefix(a, "--"):
 		default:
 			named = append(named, a)
@@ -521,12 +539,17 @@ func Run(out, errOut *strings.Builder, root string, args []string) (int, error) 
 	switch {
 	case all:
 		pkgs = rules.allPackages(root)
-	case len(named) > 0:
+	case len(named) > 0 && base == "":
 		for _, n := range named {
 			pkgs = append(pkgs, filepath.ToSlash(filepath.Clean(n)))
 		}
 	default:
-		if added, err = addedLines(root); err != nil {
+		if base != "" {
+			added, err = diffadded.Lines(root, base, named)
+		} else {
+			added, err = addedLines(root)
+		}
+		if err != nil {
 			return 2, err
 		}
 		set := map[string]bool{}
@@ -548,7 +571,7 @@ func Run(out, errOut *strings.Builder, root string, args []string) (int, error) 
 	var hits []Hit
 	for _, pkg := range pkgs {
 		dir := filepath.Join(root, filepath.FromSlash(pkg))
-		spans, why := ensureSpans(dir)
+		spans, why := ensureSpans(dir, noRefresh)
 		if why != "" {
 			// WhyNot: 索引を作れない時に止めないのは、型が通らない途中の差分でコミットを止めると
 			// 型の誤りの知らせがこの lint に隠れるため (型は別の門が見る)。

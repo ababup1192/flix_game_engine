@@ -42,6 +42,8 @@ type CheckNudge struct {
 	// StateDir は状態と log の置き場（根からの相対）。
 	StateDir string             `json:"stateDir"`
 	Messages CheckNudgeMessages `json:"messages"`
+	// Early は check が緑の時の先出し（checkearly.go）。無ければ出さない。
+	Early *CheckNudgeEarly `json:"early"`
 }
 
 // CheckNudgeMessages は出す文。{n} 変わった数・{sec} 流した秒・{head} 要約の頭・{keepGoing} 未定義だけの時の足し文・{lines} 根の最初の 2 行。
@@ -95,6 +97,14 @@ var (
 type nudgeAgent struct {
 	StartedAt int64             `json:"startedAt"`
 	Base      map[string]string `json:"base"`
+	// Last は前の hook の時の作業ツリー（Bash の後の差を、この担当が触った物として数えるための基準）。
+	Last map[string]string `json:"last,omitempty"`
+	// Touched はこの担当が触った .flix（根からの相対）。early の範囲。
+	Touched []string `json:"touched,omitempty"`
+	// EarlyShownSig は early を出した時の check の記録の Sig。記録でなく担当ごとの state に持つのは、並行の担当・Stop の check が記録を書き直すと印が消えるため。
+	EarlyShownSig string `json:"earlyShownSig,omitempty"`
+	// EarlySetSig は前に出した early の件の集合の指紋（同じ集合は 1 行に畳む）。
+	EarlySetSig string `json:"earlySetSig,omitempty"`
 }
 
 type nudgeDir struct {
@@ -132,7 +142,8 @@ func checkNudge(out io.Writer, root string, g *CheckNudge, self string, p Payloa
 	if start {
 		// compact・resume・clear でも同じ session_id で来るので、基準があれば取り直さない。
 		if !haveAgent {
-			writeJSON(dir, agentPath, &nudgeAgent{StartedAt: now.Unix(), Base: checkfp.Scan(root, nil).Hashes()})
+			base := checkfp.Scan(root, nil).Hashes()
+			writeJSON(dir, agentPath, &nudgeAgent{StartedAt: now.Unix(), Base: base, Last: base})
 		}
 		return 0
 	}
@@ -152,6 +163,15 @@ func checkNudge(out io.Writer, root string, g *CheckNudge, self string, p Payloa
 		ag = &nudgeAgent{StartedAt: now.Unix(), Base: base}
 		writeJSON(dir, agentPath, ag)
 	}
+	early := g.Early.usable(root)
+	if early && ag.trackTouched(root, p, fp) {
+		writeJSON(dir, agentPath, ag)
+	}
+	emit := func(msg string) {
+		js, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
+			"hookEventName": "PostToolUse", "additionalContext": msg}})
+		fmt.Fprintln(out, string(js))
+	}
 	ref := checkfp.FromHashes(ag.Base)
 	rec := checkfp.ReadRecord(root, root)
 	if rec != nil && rec.Files != nil && rec.At/1e9 >= ag.StartedAt {
@@ -165,6 +185,18 @@ func checkNudge(out io.Writer, root string, g *CheckNudge, self string, p Payloa
 		if ds.DivergedSince != 0 {
 			ds.DivergedSince = 0
 			writeJSON(dir, dirPath, ds)
+		}
+		// 手で打った check が緑で、nudge が流していない時。差が 0 で hook は check を流さないので、early だけを 1 度出す。
+		if early && rec != nil && rec.Code == 0 && rec.At/1e9 >= ag.StartedAt && rec.Sig != ag.EarlyShownSig {
+			ag.EarlyShownSig = rec.Sig
+			msg, kind, sec := composeEarly(root, self, g.Early, ag, 0, 0)
+			writeJSON(dir, agentPath, ag)
+			if kind != "" {
+				appendNudgeLog(dir, now, p, kind, 0, sec)
+			}
+			if msg != "" {
+				emit(msg)
+			}
 		}
 		return 0
 	}
@@ -197,9 +229,7 @@ func checkNudge(out io.Writer, root string, g *CheckNudge, self string, p Payloa
 		if msg == "" {
 			return
 		}
-		js, _ := json.Marshal(map[string]any{"hookSpecificOutput": map[string]any{
-			"hookEventName": "PostToolUse", "additionalContext": msg}})
-		fmt.Fprintln(out, string(js))
+		emit(msg)
 	}
 	repl := func(s string, kv ...string) string {
 		pairs := append([]string{"{n}", fmt.Sprint(n)}, kv...)
@@ -222,7 +252,23 @@ func checkNudge(out io.Writer, root string, g *CheckNudge, self string, p Payloa
 	}
 	secs := fmt.Sprintf("%.0f", sec)
 	if code == 0 {
-		say("green", repl(g.Messages.Green, "{sec}", secs), sec)
+		green := repl(g.Messages.Green, "{sec}", secs)
+		if early {
+			shown := sig
+			if r2 := checkfp.ReadRecord(root, root); r2 != nil && r2.Code == 0 {
+				shown = r2.Sig
+			}
+			ag.EarlyShownSig = shown
+			msg, kind, esec := composeEarly(root, self, g.Early, ag, countOthers(fp.Diff(ref), ag), 1)
+			writeJSON(dir, agentPath, ag)
+			if kind != "" {
+				appendNudgeLog(dir, now, p, kind, n, esec)
+			}
+			if msg != "" {
+				green += "\n" + msg
+			}
+		}
+		say("green", green, sec)
 		return 0
 	}
 	head, lines, undefinedOnly := summarizeCheck(root, text)
@@ -238,14 +284,33 @@ func checkNudge(out io.Writer, root string, g *CheckNudge, self string, p Payloa
 func runSyncCheck(cmd *exec.Cmd, max time.Duration) (text string, code int, timedOut bool) {
 	var buf strings.Builder
 	cmd.Stdout, cmd.Stderr = &buf, &buf
+	code, timedOut = waitOrStop(cmd, max)
+	if timedOut {
+		return "", 0, true
+	}
+	return buf.String(), code, false
+}
+
+// runSyncStdout は runSyncCheck と同じ待ち方で、標準出力だけを返す（標準エラーの知らせを JSON に混ぜないため）。
+func runSyncStdout(cmd *exec.Cmd, max time.Duration) (stdout string, code int, timedOut bool) {
+	var buf strings.Builder
+	cmd.Stdout = &buf
+	code, timedOut = waitOrStop(cmd, max)
+	if timedOut {
+		return "", 0, true
+	}
+	return buf.String(), code, false
+}
+
+func waitOrStop(cmd *exec.Cmd, max time.Duration) (code int, timedOut bool) {
 	if err := cmd.Start(); err != nil {
-		return "", 2, false
+		return 2, false
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	select {
 	case <-done:
-		return buf.String(), cmd.ProcessState.ExitCode(), false
+		return cmd.ProcessState.ExitCode(), false
 	case <-time.After(max):
 	}
 	// Windows では Signal が SIGTERM を送れないので、すぐ Kill に落ちる。
@@ -258,7 +323,7 @@ func runSyncCheck(cmd *exec.Cmd, max time.Duration) (text string, code int, time
 		_ = cmd.Process.Kill()
 		<-done
 	}
-	return "", 0, true
+	return 0, true
 }
 
 // summarizeCheck は流した check の出力 text から、要約の頭（件数と根の数）・根の全部（根が無ければ最初の 2 行。各 100 字まで）・未定義の名前・型だけか を取る。
