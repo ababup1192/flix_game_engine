@@ -29,4 +29,8 @@
 - `grid-move` — 升目の移動と箱押し
 - `grid-pick` — 升目のカーソル・範囲・経路
 - `platformer-body` — 重力・ジャンプ・すり抜け床
-- `save` — セーブ・ロード・続きから（版つきの包み・古い版の控え・未来の版を上書きしない）
+- `save` — セーブ・ロード・続きから（版つきの包み・古い版の控え・未来の版を上書きしない）。値 ⇔ JSON の 2 関数の書き方の例は `save/test/TestPluginSave.flix` の `toJson`・`fromJson`（`JsonCodec.encodeObject`・`expectObject`・`intOr`）
+
+## 決めなかった候補
+
+- `menu`（選択肢のカーソルと窓の重なり）— 窓の重なりは各ゲームの `Phase` の enum で足りていて困った跡が無く、重ね方の半分は見た目の決め。カーソルの本体は `UiMenu.moveCursor` と同じ 1 行。長い一覧の巻き取り・選べない項目が要るゲームが出たら小さく作る。

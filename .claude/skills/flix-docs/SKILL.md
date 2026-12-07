@@ -88,7 +88,7 @@ engine を上げて lib の束が替わった後も、そのまま引いてよ�
 ## Java より標準ライブラリ
 
 Java の API を呼ぶ前に、Flix の標準ライブラリに同じ物が無いか https://api.flix.dev/ で確かめる。
-よく要る物: ファイルは `Fs`、バッファ読みは `BufReader`、乱数は `Math.Random` / `Math.Shuffle`、
+よく要る物: ファイルは `Fs`、バッファ読みは `BufReader`、遊びの結果に効く乱数は `Hash01`（鍵 = ターン数・敵の番号など。flow の再生とセーブで同じ目・`bin/fge api Hash01`）、`Math.Random` は結果に効かない飾り（粒の散り）だけ・並べ替えは `Math.Shuffle`、
 数と文字列の変換は `Int32.fromString`・`Int32.toInt64`・`Int32.tryToInt8` など各型のモジュール（`truncateTo*` は精度を捨てる時だけ）。
 
 ## 型が教えてくれない落とし穴
