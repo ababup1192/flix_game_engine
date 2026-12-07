@@ -40,6 +40,8 @@ type Options struct {
 	Lints map[string]Lint
 	// Images は「過去から追跡されている絵」の検査 (終了コードだけを見る)。
 	Images func(root string) int
+	// JSON は止めた検査を --json の配列で Stdout へ出す（人向けの知らせは Stderr へ移る）。
+	JSON bool
 	// Fge は project.json の precommit を流す bin/fge の実体。空なら今走っている実行ファイル。
 	Fge string
 }
@@ -49,6 +51,10 @@ type runner struct {
 	rules  *Rules
 	root   string
 	parent *strings.Builder
+	// stops は止めた検査の出力・quiet は止めなかった検査の出力（build/precommit.log へ回す）。
+	stops []section
+	quiet []section
+	final string
 }
 
 // ResolveRoot は根を絶対パスに直し、途中の symlink も解く。
@@ -108,7 +114,21 @@ func Run(out *strings.Builder, opts Options) (int, error) {
 	if err != nil {
 		return 2, err
 	}
-	return r.gate(staged)
+	code, err := r.gate(staged)
+	if err != nil {
+		return code, err
+	}
+	// WhyNot: 塊を gate の中で書かないのは、画像・絵の差など r.parent へ貯める止めより前に出して並びを決めるため。
+	note := r.writeTail()
+	if r.opts.JSON {
+		io.WriteString(r.opts.Stderr, r.parent.String())
+		r.parent.Reset()
+		io.WriteString(r.opts.Stderr, note+r.final)
+		return code, nil
+	}
+	// WhyNot: 止めた知らせを最後に置くのは、読み手が末尾の 1 行で止まったかを見分けるため（log の知らせはその前）。
+	r.parent.WriteString(note + r.final)
+	return code, nil
 }
 
 // stagedFiles は今回ステージしたパス。--files が来ていればそちらを使う。
@@ -232,7 +252,7 @@ func (r *runner) gate(staged []string) (int, error) {
 	if failed {
 		// WhyNot: フックを飛ばす書き方を案内しないのは、止めた理由を直さずに通す道を
 		// 止めた本人が示すことになるため（エージェントはそのまま使う）。
-		fmt.Fprint(r.parent, "[pre-commit] 止めました。上の文を読んで直してから再コミット\n")
+		r.final = "[pre-commit] 止めました。上の文を読んで直してから再コミット\n"
 		return 1, nil
 	}
 	return 0, nil
@@ -259,10 +279,8 @@ func (r *runner) runLint(c Check, args []string) (int, error) {
 	}
 	var body, errBody strings.Builder
 	code := fn(&body, &errBody, args)
-	// WhyNot: stderr を先に書くのは、2>&1 でまとめて受けたときに
-	// 1 本の検査の中で行順が入れ替わらないようにするため。
-	io.WriteString(r.opts.Stderr, errBody.String())
-	io.WriteString(r.opts.Stdout, body.String())
+	// WhyNot: stderr を先にするのは、これまで 2>&1 で受けた時と同じ行順にするため。
+	r.settle(c.Sub, code, errBody.String()+body.String())
 	return code, nil
 }
 
@@ -332,7 +350,7 @@ func (r *runner) runDocsSync() int {
 		fmt.Fprintln(r.parent, r.rules.FailOpen.TargetMissing)
 		return 0
 	}
-	return r.runMake("-s", t)
+	return r.runMake(t, "-s", t)
 }
 
 func (r *runner) sayMakeMissing(target string) {
@@ -432,7 +450,7 @@ func (r *runner) runLocalGate(target string, staged []string) (int, error) {
 		return 0, err
 	}
 	defer os.Remove(name)
-	return r.runMake("-s", target, "STAGED_FILE="+name), nil
+	return r.runMake(target, "-s", target, "STAGED_FILE="+name), nil
 }
 
 // writeStagedFile はステージしたパスを 1 行 1 つで一時ファイルに書き、そのパスを返す。
@@ -452,17 +470,20 @@ func writeStagedFile(staged []string) (string, error) {
 	return f.Name(), nil
 }
 
-// runMake は出力をそのまま見せて終了コードを返す。
-func (r *runner) runMake(args ...string) int {
+// runMake は make を流し、出力を id の検査の出力として振り分けて終了コードを返す。
+func (r *runner) runMake(id string, args ...string) int {
 	cmd := exec.Command("make", args...)
 	cmd.Dir = r.root
-	cmd.Stdout = r.opts.Stdout
-	cmd.Stderr = r.opts.Stderr
+	var buf strings.Builder
+	cmd.Stdout = &buf
+	cmd.Stderr = &buf
 	_ = cmd.Run()
-	if cmd.ProcessState == nil {
-		return 1
+	code := 1
+	if cmd.ProcessState != nil {
+		code = cmd.ProcessState.ExitCode()
 	}
-	return cmd.ProcessState.ExitCode()
+	r.settle(id, code, buf.String())
+	return code
 }
 
 // checkUseEngineToml は、use-engine が一時的に書き換えた flix.toml のエンジンの版を

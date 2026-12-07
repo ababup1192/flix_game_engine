@@ -1,6 +1,6 @@
 ### 道具（引いて使う）
 summary: 道具（engine の版上げ・片付け・書き換え・配る・テープ・ダッシュボード）と言語の小道具
-keywords: engine-upgrade, worktree, rename, tape, dashboard, refactor, Sort, TextSplit, Num.sqrt, renderFrames, RENDER_FRAMES, sips, 切り抜き, 1 コマの ms, 乱数, ランダム, seed, 命中, Hash01, 地図, マップ, 1 字 1 マス, Grid, JSON を読む, JsonCodec
+keywords: sheet, 並べた 1 枚, contact sheet, engine-upgrade, worktree, rename, tape, dashboard, refactor, Sort, TextSplit, Num.sqrt, renderFrames, RENDER_FRAMES, sips, 切り抜き, 1 コマの ms, 乱数, ランダム, seed, 命中, Hash01, 地図, マップ, 1 字 1 マス, Grid, JSON を読む, JsonCodec
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -12,7 +12,7 @@ keywords: engine-upgrade, worktree, rename, tape, dashboard, refactor, Sort, Tex
 | たまった git worktree を片付ける | `make worktree-gc` → `APPLY=1`（枝は残す） |
 | Makefile・shell から python3 を呼ぶ（`tool 'python3' not found`） | レシピは `$(PYTHON3)`・shell は `$(ENGINE)/bin/py3`（素の python3 は lint-forbid が止める） |
 | 描き出しを続けて流す時の JVM の立ち上げを省く | `HEADLESS_RESIDENT=1`（入口は `<名前>Job(req): Int32` と `jobs()`）・`bin/fge resident status` / `verify`・GPU の入口は常駐を通らない |
-| 何枚も描き出して見る | `make render SHOT="a b c"`（1 回の JVM に並べる） |
+| 何枚も描き出して見る | `make render SHOT="a b c"`（1 回の JVM に並べる）。2 場面以上は並べた 1 枚 `debug/sheet.png` も書く（左上の番号が並び順・最後の行に対応）。個々の絵を 1 枚ずつ Read せずこれを 1 回見る |
 | 描き出しを何コマ進めた絵にするかを変えて撮り直す（群れが動くまで・切り替えの途中） | コマ数を Shots に直書きして sed で書き換えない。`oneJob` の `env`（`App.Headless.envOf(req)`）から `Int32.fromString(Map.getWithDefault("RENDER_FRAMES", "180", env))` を読み、Shots へは引数で渡す（Shots は Headless を引かない）→ `RENDER_FRAMES=600 make render SHOT=main` |
 | 描き出した PNG の一部を拡大して見る（python3・PIL は使わない） | `sips -c <高さ> <幅> --cropOffset <y> <x> debug/main.png --out debug/crop.png` → 要れば `sips -z <高さ> <幅> debug/crop.png --out debug/crop2.png` で拡大 → 切り抜きを Read |
 | 1 コマが何 ms かを測る（flow の wait を変えて全体の秒から割る・`make render` を 2 回流して比べるのは測れない） | `make render` は cache が写すだけの回があり時間にならない。実機の 1 コマは `App.withDiagnostics` → `FrameDiagnostics.summaryLines`・`FLIX_GE_NO_VSYNC=1` で 60 fps の上限を外す（`bin/fge guide perf2d`・engine の `docs/performance.md`） |
