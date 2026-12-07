@@ -93,6 +93,41 @@ mod TestRay3d {
             (triangleHit(Vec3.v3(0.0, 0.0, -5.0), Vec3.v3(0.0, 0.0, 1.0)), triangleHit(Vec3.v3(0.0, 0.0, 5.0), Vec3.v3(0.0, 0.0, -1.0)),
              triangleHit(Vec3.v3(0.0, -1.0, -5.0), Vec3.v3(0.0, 0.0, 1.0)), triangleHit(Vec3.v3(2.0, 0.0, -5.0), Vec3.v3(0.0, 0.0, 1.0))))
 
+    /// 原点を通る床（法線が上）への当たり。
+    def planeHit(start: Vec3.Vec3, toward: Vec3.Vec3, maxDistance: Float64): Option[(Int32, (Int32, Int32, Int32), (Int32, Int32, Int32))] =
+        Ray3d.hitPlane(Ray3d.ray3d(start, toward), maxDistance, Vec3.zero(), Vec3.v3(0.0, 1.0, 0.0)) |> Option.map(hitMm)
+
+    /// 真上 (0, 5, 0) から真下へ: 距離 5 で当たり、面の向きは来た側（上）。
+    @Test
+    def testHitPlaneHeadOn(): Unit \ Assert =
+        Assert.assertEq(expected = Some((5000, (0, 0, 0), (0, 1000, 0))), planeHit(Vec3.v3(0.0, 5.0, 0.0), Vec3.v3(0.0, -1.0, 0.0), 100.0))
+
+    /// (−3, 3, 0) から (1, −1, 0) の向きへ: 距離 3√2（≒ 4.243）で原点に当たる。
+    @Test
+    def testHitPlaneOblique(): Unit \ Assert =
+        Assert.assertEq(expected = Some((4243, (0, 0, 0), (0, 1000, 0))), planeHit(Vec3.v3(-3.0, 3.0, 0.0), Vec3.v3(1.0, -1.0, 0.0), 100.0))
+
+    /// 床の下 (0, −5, 0) から真上へ: 裏からも距離 5 で当たり、面の向きは来た側（下）。
+    @Test
+    def testHitPlaneFromBelowFacesDown(): Unit \ Assert =
+        Assert.assertEq(expected = Some((5000, (0, 0, 0), (0, -1000, 0))), planeHit(Vec3.v3(0.0, -5.0, 0.0), Vec3.v3(0.0, 1.0, 0.0), 100.0))
+
+    /// 床と平行なレイは当たらない。
+    @Test
+    def testHitPlaneParallelMisses(): Unit \ Assert =
+        Assert.assertEq(expected = None, planeHit(Vec3.v3(0.0, 5.0, 0.0), Vec3.v3(1.0, 0.0, 0.0), 100.0))
+
+    /// 距離 5 の床は maxDistance 3 では当たらず、床から離れる向きのレイ（面がレイの後ろ）も当たらない。
+    @Test
+    def testHitPlaneBeyondMaxDistanceAndBehindMiss(): Unit \ Assert =
+        Assert.assertEq(expected = (None, None),
+                        (planeHit(Vec3.v3(0.0, 5.0, 0.0), Vec3.v3(0.0, -1.0, 0.0), 3.0), planeHit(Vec3.v3(0.0, 5.0, 0.0), Vec3.v3(0.0, 1.0, 0.0), 100.0)))
+
+    /// 始まりが床の上なら距離 0 で当たる。
+    @Test
+    def testHitPlaneStartingOnPlaneHitsAtZero(): Unit \ Assert =
+        Assert.assertEq(expected = Some((0, (1000, 0, 2000), (0, 1000, 0))), planeHit(Vec3.v3(1.0, 0.0, 2.0), Vec3.v3(0.0, -1.0, 0.0), 100.0))
+
     /// z = 0 の四角形を z = 3 へ置いた形に、原点から +Z へ距離 3 で当たる（形の座標から world へ写してから見る）。
     @Test
     def testHitMeshUsesWorld(): Unit \ Assert =

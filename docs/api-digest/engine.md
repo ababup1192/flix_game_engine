@@ -1,4 +1,4 @@
-<!-- engine v0.127.0 / 生成: 2026-12-07 -->
+<!-- engine v0.127.0 / 生成: 2026-12-08 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -1060,6 +1060,18 @@
 - 頂点のタンジェント（頂点ごとに x・y・z・w の 4 つ。cross(法線, xyz) × w が絵の上を向く）。uv の無い形は None。
   `pub def tangents(m: Mesh3d): Option[Vector[Float64]]`
 
+## Mesh3dShapes — `engine/src/scene3d/Mesh3dShapes.flix`
+- 箱（size = x・y・z の長さ）。原点が中心で、x は ±size.x/2・y は ±size.y/2・z は ±size.z/2。
+  `pub def box(size: Vec3.Vec3, color: Color): List[Mesh3d.Polygon]`
+- 円柱（下の半径 radius・上の半径 radiusTop・高さ height・横の分割 segments で、3 より小さければ 3）。原点が中心で y は ±height/2。
+  `pub def cylinder(radius: Float64, radiusTop: Float64, height: Float64, segments: Int32, color: Color): List[Mesh3d.Polygon]`
+- 円錐（底の半径 radius・高さ height）。cylinder の radiusTop = 0。原点が中心で、先が +height/2・底が -height/2。
+  `pub def cone(radius: Float64, height: Float64, segments: Int32, color: Color): List[Mesh3d.Polygon]`
+- 床の板（上向き・y = 0・size.x が X の長さ・size.y が Z の長さ）。原点が中心。上からだけ見える（裏は描かれない）。
+  `pub def plane(size: Vec2.Vec2, color: Color): List[Mesh3d.Polygon]`
+- 多角形の列を行列 m で動かす（移動・回転・拡大縮小。塔 = 箱 + 錐のように、複数の形を 1 つの Mesh3d にまとめる時に使う）。
+  `pub def transformed(m: Mat4.Mat4, polys: List[Mesh3d.Polygon]): List[Mesh3d.Polygon]`
+
 ## Mip — `engine/src/scene3d/Mip.flix`
 - 段を作る時の、4 つのテクセルの色の平均の仕方。SrgbCurve = 8bit の値を sRGB の曲線の値と見て、線形の量へ戻して平均し、
   `pub enum Average with Eq, ToString { case SrgbCurve case Raw }`
@@ -1479,6 +1491,8 @@
   `pub def hitCapsule(r: Ray3d, maxDistance: Float64, c: CollisionShape3d.Capsule3d): Option[RayHit]`
 - 三角形 (a, b, c) に当たる所（表裏とも・縁を含む・maxDistance まで）。面積 0 の三角形とレイが面に平行な時は None。
   `pub def hitTriangle(r: Ray3d, maxDistance: Float64, a: Vec3.Vec3, b: Vec3.Vec3, c: Vec3.Vec3): Option[RayHit]`
+- 無限の平面（point を通り、向き normal）に当たる所（表裏とも・maxDistance まで。Unity の Plane.Raycast・Godot の Plane.intersects_ray と同じ）。
+  `pub def hitPlane(r: Ray3d, maxDistance: Float64, point: Vec3.Vec3, normal: Vec3.Vec3): Option[RayHit]`
 - 形 mesh（形の座標）を world で置いた物に当たる所（三角形の表裏とも）。境界の箱に触れない時は三角形を見ない。
   `pub def hitMesh(r: Ray3d, maxDistance: Float64, mesh: Mesh3d.Mesh3d, world: Mat4.Mat4): Option[RayHit]`
 - 置いた物の列のうち、レイが一番近くで当たる物とその所（当たらなければ None。同じ距離なら列の前）。

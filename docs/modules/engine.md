@@ -85,6 +85,7 @@
 | 3D の物の置き場所（位置・回転・拡大）を 1 つの値で持ちたい | Transform3d |
 | 3D の回転を四元数で持つ・2 つの向きの間をなめらかにつなぐ | Quat |
 | 3D の形（頂点・法線・色・三角形）を作る・箱や板を組む・uv を付ける（withUvs・withBoxUvs） | Mesh3d |
+| 箱・円柱・円錐・床の板をコードで作る（プリミティブ・Godot の BoxMesh/CylinderMesh/PlaneMesh・Unity の GameObject.CreatePrimitive・Bevy の Cuboid/Cylinder/Cone）・形を行列で動かして 1 つにまとめる | Mesh3dShapes.box・cylinder・cone・plane・transformed（原点中心。Mesh3d.fromPolygons へ渡す） |
 | 壁・床・道に汚れ・血・弾痕・標示を貼る（形の上の薄い板・mesh decal。読み込みか当たった時に 1 回・毎コマ呼ばない・骨つきの的には貼らない） | Decal3d.buildInstances（値は Decal3d.decal） |
 | 同じ 2D の絵をたくさん（群れ・弾・花びら）を位置の列で 1 個の item にして置く（Godot の MultiMesh を MultiMeshInstance2D で描く形。1 匹ずつ選ぶ物は Sprite のまま） | MultiMesh2d.build・withRotations・withScales・withColors（`Render.multiMesh2d(mm, z)` で置く） |
 | 同じ形の動く物をたくさん（群れ・弾・草）1 回の instanced draw で描く（Godot の MultiMesh。動かない物は Scene3d.staticGroup） | MultiMesh3d.build（Scene3d の multiMeshes に載せる） |
@@ -114,6 +115,7 @@
 | 3D の当たり判定の形（向きのある箱・球・縦のカプセル）を作る・glb のノードから箱を作る・回す扉の箱 | CollisionShape3d（boxOfNode / boxesOfNodes・transformBox・debugMesh。2D は CollisionShape2D） |
 | 動かない 3D の箱をたくさん持ち、足元の近くの箱だけを引く | CollisionWorld3d（build / boxesNear。歩くのは engine_world の CharacterBody3d） |
 | 一人称で見ている物を調べる（クロスヘアの先の物の名前・壁で遮る）・画面の点から 3D のレイを伸ばす | Ray3d.pickNearest（Camera3d.forwardRay / screenPointToRay・的は Ray3d.boxTargetsOf・docs/scene3d.md の「見ている物を調べる」） |
+| マウスで床を選ぶ・レイと平面の交点（Unity の Plane.Raycast・Godot の Plane.intersects_ray） | Ray3d.hitPlane（升へは Grid.cellAt に (x, z) を渡す） |
 | Blender で頂点の色にベイクした明るさ（glTF の COLOR_0）で 3D の部屋を描く・PS1 の頂点の色の 2 倍 | project.json の "gltf": { "vertexColors": true } で COLOR_0 を読む（線形 → 画面の値で baseColorFactor に掛ける・既定は読まない）+ Model3d.scaleVertexColors（docs/scene3d.md の「glb の頂点の色」） |
 | Blender でベイクした光（lightmap と 2 本目の uv）を 3D の部屋に貼る | Scene3d.withLightmap（Gltf の TEXCOORD_1 → Mesh3d.uvs2・docs/lightmap.md） |
 | 3D の絵が場面の絵の上限（256 MB・64 枚）を超える・大きすぎる絵を縮める | project.json の "gltf" の maxTextureSide / maxNormalSide・Texture3d.limitSize・project.json の scene3dTextureBudgetMB / scene3dTextureBudgetCount（docs/lightmap.md の「場面の絵の予算」） |

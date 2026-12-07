@@ -182,6 +182,20 @@ pub mod Ray3d {
             }
         }
 
+    /// 無限の平面（point を通り、向き normal）に当たる所（表裏とも・maxDistance まで。Unity の Plane.Raycast・Godot の Plane.intersects_ray と同じ）。
+    /// 面の向き（normal）はレイの来た側を向く。始まりが面の上なら距離 0 で当たる。レイが面に平行な時・normal の長さが 0 の時・maxDistance を超える時・面がレイの後ろの時は None。
+    /// 床をクリックで選ぶ時は、hitPlane の point を Grid.cellAt へ（3D は x・z を Vec2 で渡す）。
+    pub def hitPlane(r: Ray3d, maxDistance: Float64, point: Vec3.Vec3, normal: Vec3.Vec3): Option[RayHit] =
+        let d = direction(r);
+        let n = Vec3.normalized(normal);
+        let along = Vec3.dot(n, d);
+        if (Float64.abs(along) < 1.0e-12) None
+        else {
+            let t = Vec3.dot(n, Vec3.sub(point, origin(r))) / along;
+            if (t < 0.0 or t > maxDistance) None
+            else Some({ distance = t, point = pointAt(r, t), normal = if (along > 0.0) Vec3.mul(n, -1.0) else n })
+        }
+
     /// 形 mesh（形の座標）を world で置いた物に当たる所（三角形の表裏とも）。境界の箱に触れない時は三角形を見ない。
     /// 三角形を全部見るので、調べる物 1 つに 1 回の想定（部屋の壁を全部並べて毎コマ引かない — 壁は箱で）。
     pub def hitMesh(r: Ray3d, maxDistance: Float64, mesh: Mesh3d.Mesh3d, world: Mat4.Mat4): Option[RayHit] =
