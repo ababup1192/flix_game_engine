@@ -316,7 +316,7 @@ pub mod Mesh3d {
 
     /// base の鍵に tag と floats を足した鍵（SHA-256 は "tag|base の字" を流す）。
     def chained(base: Digest, tag: String, floats: Unit -> List[Vector[Float64]]): Digest =
-        { key = lazy keyOf(ContentHash.mixString(tag, force base#key), floats(), Nil),
+        { key = lazy keyOf(ContentHash.combineString(tag, force base#key), floats(), Nil),
           sha = lazy digestOf("${tag}|${force base#sha}", floats(), Nil) }
 
     /// 頂点ごとのタンジェント（x・y・z・w）。三角形ごとに
@@ -393,12 +393,12 @@ pub mod Mesh3d {
 
     /// tag と並びの鍵の 2 本（どちらも初めて読む時に取る）。
     def digestFrom(tag: String, floats: List[Vector[Float64]], ints: List[Vector[Int32]]): Digest =
-        { key = lazy keyOf(ContentHash.mixString(tag, ContentHash.start()), floats, ints), sha = lazy digestOf(tag, floats, ints) }
+        { key = lazy keyOf(ContentHash.combineString(tag, ContentHash.start()), floats, ints), sha = lazy digestOf(tag, floats, ints) }
 
     /// 鍵 seed に並び（長さと値のビット）を順に足した 64 bit の鍵。
     def keyOf(seed: Int64, floats: List[Vector[Float64]], ints: List[Vector[Int32]]): Int64 =
-        let withFloats = List.foldLeft((h, v) -> ContentHash.mixFloat64s(v, h), seed, floats);
-        List.foldLeft((h, v) -> ContentHash.mixInt32s(v, h), withFloats, ints)
+        let withFloats = List.foldLeft((h, v) -> ContentHash.combineFloat64s(v, h), seed, floats);
+        List.foldLeft((h, v) -> ContentHash.combineInt32s(v, h), withFloats, ints)
 
     /// 鍵の字（SHA-256 の 16 進）。tag の字と、各並びの長さと値のバイト（Float64 は IEEE 754 のビットのまま）を順に流す。
     // WhyNot: 値を文字列につないでから SHA を取らない — 頂点 16 万の形で Double.toString だけで数十 ms かかる。
@@ -551,7 +551,7 @@ pub mod Mesh3d {
             Log.fellBackThen("scene3d", "Mesh3d.scaleColors の k ${k}", "1 倍", "NaN・負・無限は掛けられない", m)
         else {
             let r = recOf(m);
-            let tag = (d: Digest) -> ({ key = lazy ContentHash.mix(Double.doubleToLongBits(k), ContentHash.mixString("colorScale", force d#key)),
+            let tag = (d: Digest) -> ({ key = lazy ContentHash.combine(Double.doubleToLongBits(k), ContentHash.combineString("colorScale", force d#key)),
                                         sha = lazy digestOf("colorScale|${k}|${force d#sha}", Nil, Nil) }: Digest);
             Mesh3dData.Mesh3dData(withDigests(tag(r#content), tag(r#base), { vertices = { colors = Vector.map(c -> c * k, r#vertices#colors) | r#vertices } | r }))
         }
@@ -602,7 +602,7 @@ pub mod Mesh3d {
     /// （ブラウザの書き出しの道と版 — ImageData.ImageDecoder の versionedKey）。後から uv を付けると、その uv は鍵に足す。
     // WhyNot: 読み直しで中身が変わりうる道（デスクトップの開発中のファイル）を key にしない — GL が前の中身の頂点バッファを使い続ける。
     pub def withContentKey(key: String, m: Mesh3d): Mesh3d =
-        let keyed = { key = lazy ContentHash.mixString(key, ContentHash.mixString("key", ContentHash.start())), sha = lazy digestOf("key|${key}", Nil, Nil) };
+        let keyed = { key = lazy ContentHash.combineString(key, ContentHash.combineString("key", ContentHash.start())), sha = lazy digestOf("key|${key}", Nil, Nil) };
         Mesh3dData.Mesh3dData(withDigests(keyed, keyed, recOf(m)))
 
     /// 軸にそろった箱（AABB）の最小と最大の角。

@@ -25,7 +25,7 @@ App が固定刻みで進める。体の id は ECS の `EntityId`。3D（`Physi
 |---|---|
 | `Rot2.identity`・`fromCosSin`・`fromDegrees`・`fromRadians`・`cos`・`sin`・`mul`・`inverse`・`rotate`・`nlerp`・`toRadians`・`toDegrees` | 2D の向き（Box2D 3 の `b2Rot`） |
 | `PortableMath.sin`・`cos`・`atan2`・`sqrt`・`pi` | JVM と wasm で同じビットを返す数の道具 |
-| `StateHash.start`・`mixFloat64`・`mixInt64`・`mixInt32`・`mixBool`・`toInt64` | 状態のビットの 64 bit の指紋 |
+| `StateHash.start`・`combineFloat64`・`combineInt64`・`combineInt32`・`combineBool`・`toInt64` | 状態のビットの 64 bit の指紋 |
 
 描くだけの計算（色・画面の揺れ・カメラ）は `Num` のままでよい。ずれても絵が数画素違うだけで、World は分かれない。
 

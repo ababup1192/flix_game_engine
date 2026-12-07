@@ -424,14 +424,14 @@ pub mod PhysicsWorld2d {
     /// JVM と wasm の比べ・巻き戻しのテストに使う（控えも入れるので、指紋が同じ World は次の刻みも同じ）。
     pub def stateHash(w: PhysicsWorld2d): Int64 =
         let d = data(w);
-        let withBodies = Vector.foldLeft((h, x) -> StateHash.mixFloat64(x, h),
-                                         Vector.foldLeft((h, id) -> StateHash.mixInt32(id, h), StateHash.start(), d#ids), d#state);
-        let withSleep = Vector.foldLeft((h, b) -> StateHash.mixBool(b, h), withBodies, d#asleep);
-        let withPairs = Vector.foldLeft((h, k) -> StateHash.mixInt64(k, h), withSleep, d#touching);
+        let withBodies = Vector.foldLeft((h, x) -> StateHash.combineFloat64(x, h),
+                                         Vector.foldLeft((h, id) -> StateHash.combineInt32(id, h), StateHash.start(), d#ids), d#state);
+        let withSleep = Vector.foldLeft((h, b) -> StateHash.combineBool(b, h), withBodies, d#asleep);
+        let withPairs = Vector.foldLeft((h, k) -> StateHash.combineInt64(k, h), withSleep, d#touching);
         let (keys, features, normal, tangent) = d#warm;
-        let withWarm = Vector.foldLeft((h, k) -> StateHash.mixInt64(k, h), withPairs, keys)
-            |> h0 -> Vector.foldLeft((h, f) -> StateHash.mixInt32(f, h), h0, features)
-            |> h1 -> Vector.foldLeft((h, x) -> StateHash.mixFloat64(x, h), h1, normal)
-            |> h2 -> Vector.foldLeft((h, x) -> StateHash.mixFloat64(x, h), h2, tangent);
+        let withWarm = Vector.foldLeft((h, k) -> StateHash.combineInt64(k, h), withPairs, keys)
+            |> h0 -> Vector.foldLeft((h, f) -> StateHash.combineInt32(f, h), h0, features)
+            |> h1 -> Vector.foldLeft((h, x) -> StateHash.combineFloat64(x, h), h1, normal)
+            |> h2 -> Vector.foldLeft((h, x) -> StateHash.combineFloat64(x, h), h2, tangent);
         StateHash.toInt64(withWarm)
 }

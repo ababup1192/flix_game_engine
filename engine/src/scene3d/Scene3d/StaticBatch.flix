@@ -287,10 +287,10 @@ pub mod Scene3d.StaticBatch {
     //   小さな形を沢山繋ぐ集まり（S2）で初めて描くコマが 30 ms 延びた。鍵が同じでも表は頂点で確かめる（Mesh3d.isSameContent）ので 64 bit で足りる。
     def contentKeyOf(withTint: Bool, fs: List[Scene3d.InstanceFields]): String =
         let one = (h: Int64, f: Scene3d.InstanceFields) -> {
-            let withShape = ContentHash.mixFloat64s(Mat4.asRows(f#world), ContentHash.mixString(Mesh3d.contentHash(f#mesh), h));
-            if (withTint) ContentHash.mixFloat64s(Vector#{f#tint#r, f#tint#g, f#tint#b}, withShape) else withShape
+            let withShape = ContentHash.combineFloat64s(Mat4.asRows(f#world), ContentHash.combineString(Mesh3d.contentHash(f#mesh), h));
+            if (withTint) ContentHash.combineFloat64s(Vector#{f#tint#r, f#tint#g, f#tint#b}, withShape) else withShape
         };
-        let h = List.foldLeft(one, ContentHash.mixString(if (withTint) "tint" else "-", ContentHash.start()), fs);
+        let h = List.foldLeft(one, ContentHash.combineString(if (withTint) "tint" else "-", ContentHash.start()), fs);
         "static-batch|${List.length(fs)}|${ContentHash.toHex(h)}"
 
     type alias Arrays = { positions = Vector[Float64], normals = Vector[Float64], colors = Vector[Float64], uvs = Vector[Float64], indices = Vector[Int32] }

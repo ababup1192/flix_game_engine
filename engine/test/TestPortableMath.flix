@@ -78,19 +78,19 @@ def testRot2InverseCancels(): Unit \ Assert =
 /// 同じ語の並びは同じ指紋
 @Test
 def testStateHashSameInputSameHash(): Unit \ Assert =
-    let h = () -> StateHash.start() |> StateHash.mixFloat64(1.5) |> StateHash.mixInt32(7) |> StateHash.toInt64;
+    let h = () -> StateHash.start() |> StateHash.combineFloat64(1.5) |> StateHash.combineInt32(7) |> StateHash.toInt64;
     Assert.assertEq(expected = h(), h())
 
 /// 並びを入れ替えると指紋が変わる
 @Test
 def testStateHashOrderMatters(): Unit \ Assert =
-    let a = StateHash.start() |> StateHash.mixInt32(1) |> StateHash.mixInt32(2) |> StateHash.toInt64;
-    let b = StateHash.start() |> StateHash.mixInt32(2) |> StateHash.mixInt32(1) |> StateHash.toInt64;
+    let a = StateHash.start() |> StateHash.combineInt32(1) |> StateHash.combineInt32(2) |> StateHash.toInt64;
+    let b = StateHash.start() |> StateHash.combineInt32(2) |> StateHash.combineInt32(1) |> StateHash.toInt64;
     Assert.assertTrue(a != b)
 
 /// 最下位ビットだけ違う数は指紋も違う
 @Test
 def testStateHashSeesLastBit(): Unit \ Assert =
-    let a = StateHash.start() |> StateHash.mixFloat64(1.0) |> StateHash.toInt64;
-    let b = StateHash.start() |> StateHash.mixFloat64(1.0000000000000002) |> StateHash.toInt64;
+    let a = StateHash.start() |> StateHash.combineFloat64(1.0) |> StateHash.toInt64;
+    let b = StateHash.start() |> StateHash.combineFloat64(1.0000000000000002) |> StateHash.toInt64;
     Assert.assertTrue(a != b)
