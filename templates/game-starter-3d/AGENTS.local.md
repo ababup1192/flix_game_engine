@@ -26,7 +26,7 @@ sync で AGENTS.md に入るので、重複して書かない。書いたらこ�
 
 - 場面の値は場面の enum（`World.Screen` の case の payload）の中に・Doc と描く元は `Res` に。World の一番上の欄に足していかない。
 
-## 雛形のファイルの地図（全文は読まず、替える所だけ `bin/fge refactor outline`・`show` で開く）
+## 雛形のファイルの地図（どこに何があるかの当たり。書き換える前の本文は読んでよい）
 
 - `src/`: `Main`（起動だけ・触らない）・`Game`（`App.game` に system・view・Doc の行を束ねる。場面・出力を足す所）・`World`（`Screen`・`Session`・`Quit`・`Press` の型と状態）・`Controls`（入力 → World・`loadDocs`）・`Res`（Doc の束。Doc を足すと `Res` の型・`defaults`・`docRows` に 1 行ずつ）・`View`（`In`・`inputOf`・入口の `frame`・`hud`）・`SceneView`（Scene3d の組み）・`Hero`（主人公の形と歩きの姿勢）・`Level`（見える形と当たりの箱の表）・`OrbitCamera`（後ろを回るカメラ）・`Shapes`（多角形の形）・`ZOrder`・`Sound`。
 - `src/doc/`: `GameDoc`・`KeysDoc`・`LookDoc`・`PlacesDoc`・`WalkDoc`（1 つ = Rec + Doc + file + defaults + spec）と `DocRow`（束ねる口・触らない）。`src/dev/`: `Starts`・`Shots`・`E2e`・`DevHooks`・`DocSchemas`・`render/`。
