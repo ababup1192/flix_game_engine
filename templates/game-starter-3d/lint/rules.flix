@@ -14,10 +14,11 @@
 /// 2 つのファイルが同じ型を要るなら、その型を下の層のファイル（どちらも使ってよい側）へ移す。
 /// App の境目どうし（Game が E2e の flow の語彙を読み、E2e の入口が Game の App を流す）だけは輪に数えない。
 ///
-/// テストの形（test-calc・test-branch）は quality-assurance スキルの「期待値は Doc の既定値か直の値で書く」を機械で止める物。
+/// テストの形（test-calc・test-branch・test-shipped-doc）は quality-assurance スキルの「期待値は Doc から導く」節を機械で止める物。
 ///
 /// 名前は flixlint が作る Flixlint.Names から取るので、消えた def を指す allowIn はコンパイルで止まる。
-/// 規則の本文はテンプレートどうしで同じ。ゲームごとに変えるのは「このゲームの表」の節だけ。
+/// test-shipped-doc と test-calc の文は game-starter・game-starter-3d が先で、他のテンプレートは古い文のまま。
+/// ほかの規則の本文はテンプレートどうしで同じ。ゲームごとに変えるのは「このゲームの表」の節だけ。
 mod GameLint {
     use Flixlint.{RuleSet, customRule, allowIn}
     use Flixlint.Facts.{Facts, Def}
@@ -40,10 +41,11 @@ mod GameLint {
                 |> allowIn(Fn.E2e_play, "Makefile の口（make flow）が名前で呼ぶ入口")
                 |> allowIn(Fn.E2e_vocab, "Makefile の口（make flow-vocab）と bin/headless-run が名前で呼ぶ入口")
                 |> allowIn(Fn.FlowVideo_play, "Makefile の口（make tape）が bin/headless-run で名前で呼ぶ入口"),
+            customRule({ id = "test-shipped-doc", check = testShippedDoc }),
             customRule({ id = "test-calc", check = testCalc })
-                |> allowIn(Fn.TestLevel_testEveryPlaceStandsOnTheFloor, "Doc の場所の数だけ同じ問いを繰り返す表の検査（場所の数は Doc が決める）"),
+                |> allowIn(Fn.TestShippedLevel_testEveryPlaceStandsOnTheFloor, "Doc の場所の数だけ同じ問いを繰り返す表の検査（場所の数は Doc が決める）"),
             customRule({ id = "test-branch", check = testBranch })
-                |> allowIn(Fn.TestRules_hold, "押し続けるコマ数への写し（入力の組み立て）")
+                |> allowIn(Fn.TestRules_holdWith, "押し続けるコマ数への写し（入力の組み立て）")
                 |> allowIn(Fn.TestRules_feet, "足元がある時だけ座標へ写す（表紙では無い）")
                 |> allowIn(Fn.TestRules_cm, "センチへ丸める（比べる値の組み立て）")
         })
@@ -53,6 +55,10 @@ mod GameLint {
 
     /// src/View*.flix・src/*View.flix のほかに View の層に数えるファイル（描く部品だけを持つファイル）。
     def viewFiles(): Set[String] = Set#{}
+
+    /// 出荷した JSON（assets/*.json）を読んでよい test/ のファイル。出荷物の検査（TestShipped*）と、引数・起動との橋渡し。
+    def isShippedTestFile(file: String): Bool =
+        String.startsWith(prefix = "test/TestShipped", file) or file == "test/TestStarts.flix" or file == "test/TestGame.flix"
 
     /// 入力の境目のファイル。
     def inputFiles(): Set[String] = Set#{"src/Controls.flix"}
@@ -180,7 +186,7 @@ mod GameLint {
         Flixlint.Facts.calls(facts)
             |> List.filter(c -> Set.memberOf(c#callee, shaping) and inTest(facts, c#caller) and not sharedHelper(c#caller))
             |> List.map(c -> Flixlint.Violation.atCall(facts, "test-calc", c,
-                "テストの中で値を加工しない（List.map・sum・fold・filter・count など）。期待値は Doc の既定値か直の値で書き、本体の口が返す値をそのまま assertEq で比べる（quality-assurance）。要る形を作る口が本体に無ければ本体に足す"))
+                "テストの中で値を加工しない（List.map・sum・fold・filter・count など）。テストが置いた数は直に、defaults から使う数は欄を読む式で書き、本体の口が返す値をそのまま assertEq で比べる（quality-assurance）。要る形を作る口が本体に無ければ本体に足す"))
 
     /// test/ の中の分岐: if・match と、Some と None・Ok と Err を分ける getWithDefault・fold。
     def testBranch(facts: Facts): List[Violation] =
@@ -193,6 +199,19 @@ mod GameLint {
             |> List.filter(c -> Set.memberOf(c#callee, splitting) and inTest(facts, c#caller))
             |> List.map(c -> Flixlint.Violation.atCall(facts, "test-branch", c, reason));
         byBranch ::: byCall
+
+    /// 許しの外の test/ の def が、src/ の def のうち出荷した JSON を読む物（Fs.FileRead を持つ）を呼ぶ所（名前で渡すのも数える）。
+    def testShippedDoc(facts: Facts): List[Violation] =
+        let readsFile = fn -> Flixlint.Facts.effectOf(facts, fn) |> Set.exists(e -> Flixlint.Facts.effName(facts, e) == "Fs.FileRead");
+        Flixlint.Facts.calls(facts) |> List.filter(c ->
+            match (Flixlint.Facts.defOf(facts, c#caller), Flixlint.Facts.defOf(facts, c#callee)) {
+                case (Some(caller), Some(callee)) =>
+                    String.startsWith(prefix = "test/", caller#file) and not isShippedTestFile(caller#file)
+                        and String.startsWith(prefix = "src/", callee#file) and readsFile(c#callee)
+                case _ => false
+            })
+            |> List.map(c -> Flixlint.Violation.atCall(facts, "test-shipped-doc", c,
+                "規則のテストは出荷 JSON を読まない。`X.Doc.Doc({ weapons = {…} :: Nil | X.rec(X.defaults()) })` のように rows もテストが置く。出荷物の検査なら test/TestShipped*.flix へ移す（quality-assurance）"))
 
     def inTest(facts: Facts, fn: Fn): Bool =
         Flixlint.Facts.defOf(facts, fn) |> Option.exists(d -> String.startsWith(prefix = "test/", d#file))

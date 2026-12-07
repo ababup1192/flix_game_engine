@@ -12,9 +12,12 @@ mod TestRules {
     def input(forward: Float64): World.Input = { forward = forward, strafe = 0.0, turn = 0.0, look = { x = 0.0, y = 0.0 } }
 
     /// 0.05 秒ずつ seconds 秒だけ入力を押し続ける（1 コマ 0.05 秒は project.json の maxDeltaTime 以下）。
-    pub def hold(i: World.Input, seconds: Float64, w: World.World): World.World =
+    pub def hold(i: World.Input, seconds: Float64, w: World.World): World.World = holdWith(res(), i, seconds, w)
+
+    /// hold と同じで、Doc の束（Res）を渡す版。
+    def holdWith(r: Res.Res, i: World.Input, seconds: Float64, w: World.World): World.World =
         List.range(0, Float64.tryToInt32(Float64.round(seconds / 0.05)) |> Option.getWithDefault(0))
-            |> List.foldLeft((acc, _) -> World.step(res(), i, 0.05, acc), w)
+            |> List.foldLeft((acc, _) -> World.step(r, i, 0.05, acc), w)
 
     def feet(w: World.World): (Float64, Float64, Float64) =
         World.feetOf(w) |> Option.map(p -> (p#x, p#y, p#z)) |> Option.getWithDefault((0.0, 0.0, 0.0))
@@ -40,6 +43,14 @@ mod TestRules {
         let (_, _, z0) = feet(w0());
         let (_, _, z1) = feet(hold(input(1.0), 0.5, w0()));
         Assert.assertEq(expected = cm(speed * 0.5), cm(z1 - z0))
+
+    @Test
+    def testHeroWalksTheFixtureSpeed(): Unit \ Assert =
+        // テストが値を自分で置く（1.0）。出荷した JSON を調整しても落ちない。
+        let fixture = { walk = WalkDoc.Doc.Doc({ speed = 1.0 | WalkDoc.rec(WalkDoc.defaults()) }) | res() };
+        let (_, _, z0) = feet(w0());
+        let (_, _, z1) = feet(holdWith(fixture, input(1.0), 0.5, w0()));
+        Assert.assertEq(expected = cm(0.5), cm(z1 - z0))
 
     @Test
     def testFountainBlocksTheWalk(): Unit \ Assert =

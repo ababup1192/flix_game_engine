@@ -46,6 +46,13 @@ mod TestHero {
         Assert.assertEq(expected = Some(speed), Option.map2((a, b) -> a - b, heroX(moved), heroX(w0())))
 
     @Test
+    def testHeroWalksTheFixtureSpeed(): Unit \ Assert =
+        // テストが値を自分で置く（60.0）。出荷した JSON を調整しても落ちない。
+        let fixture = { game = GameDoc.Doc.Doc({ heroSpeed = 60.0 | GameDoc.rec(GameDoc.defaults()) }) | res() };
+        let moved = World.step(fixture, { x = 1.0, y = 0.0 }, 1.0, w0());
+        Assert.assertEq(expected = Some(60.0), Option.map2((a, b) -> a - b, heroX(moved), heroX(w0())))
+
+    @Test
     def testHeroStaysWhileAskingQuit(): Unit \ Assert =
         // 確認の窓が出ている間は押しても動かない。
         let asked = World.askQuit(w0());

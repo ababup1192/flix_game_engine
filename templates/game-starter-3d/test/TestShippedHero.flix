@@ -1,5 +1,5 @@
 // 主人公のモデル（assets/flix_kun.glb）が Hero の部品になること。Blockbench でグループ名を替えると、ここで気づく。
-mod TestHero {
+mod TestShippedHero {
     use fge::HeadlessLoad
 
     def load(): Result[String, List[Hero.Part]] \ IO = run { HeadlessLoad.handle(Hero.load) } with Fs.FileRead.runWithIO
