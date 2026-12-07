@@ -34,6 +34,11 @@ mod Hero {
             roleOf(node#name) |> Option.map(role ->
                 { name = node#name, role = role, pivot = Model3d.nodeOrigin(node), parts = Model3d.partsOfNode(node, model) }))
 
+    /// 歩き・瞬きが動かす 7 つの部品のうち、glb に無いか形を持たない物の名前（Blockbench でグループ名を替えた時に引っかかる）。
+    pub def missingParts(ps: List[Part]): List[String] =
+        let shaped = ps |> List.filter(pt -> not List.isEmpty(pt#parts)) |> List.map(pt -> pt#name) |> List.toSet;
+        ("body" :: "eyeL" :: "eyeR" :: "armL" :: "armR" :: "legL" :: "legR" :: Nil) |> List.filter(n -> not Set.memberOf(n, shaped))
+
     /// glb を読んで部品にする。読めない・body が無い時は Err（理由つき）。
     pub def load(): Result[String, List[Part]] \ Fs.FileRead + IO + LoadProgress =
         let ps = Model3d.load(Model3d.loader(), path()) |> Result.map(partsOf);

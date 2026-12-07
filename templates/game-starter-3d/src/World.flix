@@ -30,7 +30,7 @@ mod World {
 
     /// 遊んでいる間の中身。body = 足元と床の状態・yaw・pitch = カメラの向き・heading = 主人公の向き・
     /// steps = 歩いた歩数（手足の振りの位相）・captured = マウスを窓に取り込んでいるか。
-    pub type alias SessionRec = {
+    pub type alias Session = {
         body = CharacterBody3d.Body,
         yaw = Float64,
         pitch = Float64,
@@ -39,10 +39,6 @@ mod World {
         walking = Bool,
         captured = Bool
     }
-
-    enum SessionOf(SessionRec)
-
-    pub type alias Session = SessionOf
 
     /// 遊びの状態。t は積み上げた秒（瞬き・表紙のカメラの回りがこれを見る）。t と quit はどの画面でも使うので、Screen の外に置く。
     pub type alias World = {
@@ -70,19 +66,19 @@ mod World {
     def spawnOf(res: Res.Res): Vec3.Vec3 =
         Map.get("start", PlacesDoc.placesOf(res#places)) |> Option.map(p -> p#at) |> Option.getWithDefault(Vec3.v3(0.0, 0.6, -2.6))
 
-    def standing(res: Res.Res, feet: Vec3.Vec3, yaw: Float64): SessionRec =
+    def standing(res: Res.Res, feet: Vec3.Vec3, yaw: Float64): Session =
         { body = CharacterBody3d.bodyAt(feet), yaw = yaw, pitch = Res.walkOf(res)#pitchStartDeg * rad(), heading = yaw,
           steps = 0.0, walking = false, captured = false }
 
     /// 表紙から遊びへ進む（Doc の場所 start に立つ）。表紙以外ではそのまま。
     pub def begin(res: Res.Res, w: World): World = match w#screen {
-        case Screen.Title   => { screen = Screen.Play(SessionOf.SessionOf(standing(res, spawnOf(res), 0.0))) | w }
+        case Screen.Title   => { screen = Screen.Play(standing(res, spawnOf(res), 0.0)) | w }
         case Screen.Play(_) => w
     }
 
     /// 足元 feet に立って遊びを始める（yaw はカメラと主人公の向き）。
     pub def placeAt(res: Res.Res, feet: Vec3.Vec3, yaw: Float64, w: World): World =
-        { screen = Screen.Play(SessionOf.SessionOf(standing(res, feet, yaw))) | w }
+        { screen = Screen.Play(standing(res, feet, yaw)) | w }
 
     pub def isTitle(w: World): Bool = match w#screen {
         case Screen.Title   => true
@@ -94,20 +90,20 @@ mod World {
         case Screen.Play(_) => "Play"
     }
 
-    def sessionRec(session: Session): SessionRec = match session {
-        case SessionOf.SessionOf(rec) => rec
+    /// 遊んでいる間の中身（表紙では None）。
+    def sessionOf(w: World): Option[Session] = match w#screen {
+        case Screen.Title         => None
+        case Screen.Play(session) => Some(session)
     }
 
     /// 遊んでいる間の中身を f で替える（Play の外はそのまま）。
-    def mapSession(f: SessionRec -> SessionRec, w: World): World = match w#screen {
+    def mapSession(f: Session -> Session, w: World): World = match w#screen {
         case Screen.Title         => w
-        case Screen.Play(session) => { screen = Screen.Play(SessionOf.SessionOf(f(sessionRec(session)))) | w }
+        case Screen.Play(session) => { screen = Screen.Play(f(session)) | w }
     }
 
-    def recOr(res: Res.Res, w: World): SessionRec = match w#screen {
-        case Screen.Title         => { yaw = 0.12 * w#t - 0.5, heading = 0.12 * w#t + 2.2 | standing(res, spawnOf(res), 0.0) }
-        case Screen.Play(session) => sessionRec(session)
-    }
+    def recOr(res: Res.Res, w: World): Session =
+        sessionOf(w) |> Option.getWithDefault({ yaw = 0.12 * w#t - 0.5, heading = 0.12 * w#t + 2.2 | standing(res, spawnOf(res), 0.0) })
 
     /// 見た目の姿（表紙では広場を回るカメラと立つ主人公）。
     pub def povOf(res: Res.Res, w: World): Pov =
@@ -115,21 +111,13 @@ mod World {
         { feet = s#body#feet, heading = s#heading, yaw = s#yaw, pitch = s#pitch, steps = s#steps, walking = s#walking }
 
     /// 主人公の足元（出ていない画面では None）。
-    pub def feetOf(w: World): Option[Vec3.Vec3] = match w#screen {
-        case Screen.Title         => None
-        case Screen.Play(session) => Some(sessionRec(session)#body#feet)
-    }
+    pub def feetOf(w: World): Option[Vec3.Vec3] = sessionOf(w) |> Option.map(s -> s#body#feet)
 
-    pub def isOnFloor(w: World): Bool = match w#screen {
-        case Screen.Title         => false
-        case Screen.Play(session) => CharacterBody3d.isOnFloor(sessionRec(session)#body)
-    }
+    pub def isOnFloor(w: World): Bool =
+        sessionOf(w) |> Option.map(s -> CharacterBody3d.isOnFloor(s#body)) |> Option.getWithDefault(false)
 
     /// カメラの向き（flow の walk が前へ歩く向きに使う）。
-    pub def yawOf(w: World): Float64 = match w#screen {
-        case Screen.Title         => 0.0
-        case Screen.Play(session) => sessionRec(session)#yaw
-    }
+    pub def yawOf(w: World): Float64 = sessionOf(w) |> Option.map(s -> s#yaw) |> Option.getWithDefault(0.0)
 
     // ── マウスの取り込み（クリックで取り込み・Esc で放す） ──
 
@@ -137,10 +125,7 @@ mod World {
 
     pub def releaseMouse(w: World): World = mapSession(s -> { captured = false | s }, w)
 
-    pub def isCaptured(w: World): Bool = match w#screen {
-        case Screen.Title         => false
-        case Screen.Play(session) => sessionRec(session)#captured
-    }
+    pub def isCaptured(w: World): Bool = sessionOf(w) |> Option.map(s -> s#captured) |> Option.getWithDefault(false)
 
     /// 取り込みたいか（App.withMouseCapture が毎コマ読む）。確認の窓が出ている間は放す。
     pub def wantsMouseCapture(w: World): Bool = isCaptured(w) and w#quit == Quit.Playing
@@ -154,7 +139,7 @@ mod World {
 
     /// カメラを回してから、カメラの向きに合わせて歩く。壁と段と坂は engine の体（moveAndSlide）が受け持つ。
     /// 主人公の向きは歩く向きへ turnRate で回る（その場で振り向く）。
-    def walked(res: Res.Res, input: Input, dt: Float64, s: SessionRec): SessionRec =
+    def walked(res: Res.Res, input: Input, dt: Float64, s: Session): Session =
         let wk = Res.walkOf(res);
         let yaw = s#yaw + input#turn * wk#turnDegPerSec * rad() * dt + input#look#x * wk#mouseDegPerPx * rad();
         let pitch = Num.clamp(wk#pitchMinDeg * rad(), wk#pitchMaxDeg * rad(), s#pitch + input#look#y * wk#mouseDegPerPx * rad());

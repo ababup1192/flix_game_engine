@@ -34,16 +34,12 @@ mod World {
     }
 
     /// 遊んでいる間の中身（主人公の中心の位置・向き・歩いているか）。
-    pub type alias SessionRec = {
+    pub type alias Session = {
         x = Float64,
         y = Float64,
         facing = Facing,
         walking = Bool
     }
-
-    enum SessionOf(SessionRec)
-
-    pub type alias Session = SessionOf
 
     /// 遊びの状態。t は積み上げた秒（空の流れ・草の揺れ・clips のコマがこれを見る）。
     /// t と quit はどの画面でも使うので、Screen の外に置く。
@@ -88,8 +84,8 @@ mod World {
 
     /// 表紙から遊びへ進む（主人公は画面の真ん中）。表紙以外ではそのまま。
     pub def begin(w: World): World = match w#screen {
-        case Screen.Title   => { screen = Screen.Play(SessionOf.SessionOf(
-            { x = width() / 2.0, y = height() * 0.7, facing = Facing.Right, walking = false })) | w }
+        case Screen.Title   => { screen = Screen.Play(
+            { x = width() / 2.0, y = height() * 0.7, facing = Facing.Right, walking = false }) | w }
         case Screen.Play(_) => w
     }
 
@@ -103,35 +99,28 @@ mod World {
         case Screen.Play(_) => "Play"
     }
 
-    def sessionRec(session: Session): SessionRec = match session {
-        case SessionOf.SessionOf(rec) => rec
+    /// 遊んでいる間の中身（表紙では None）。
+    def sessionOf(w: World): Option[Session] = match w#screen {
+        case Screen.Title         => None
+        case Screen.Play(session) => Some(session)
     }
 
-    def mapSessionRec(f: SessionRec -> SessionRec, session: Session): Session = SessionOf.SessionOf(f(sessionRec(session)))
-
     /// 遊んでいる間の中身を f で替える（Play の外はそのまま）。
-    def mapSession(f: SessionRec -> SessionRec, w: World): World = match w#screen {
+    def mapSession(f: Session -> Session, w: World): World = match w#screen {
         case Screen.Title         => w
-        case Screen.Play(session) => { screen = Screen.Play(mapSessionRec(f, session)) | w }
+        case Screen.Play(session) => { screen = Screen.Play(f(session)) | w }
     }
 
     /// 主人公の中心（主人公が出ていない画面では None）。
-    pub def heroAt(w: World): Option[Vec2.Vec2] = match w#screen {
-        case Screen.Title         => None
-        case Screen.Play(session) => Some({ x = sessionRec(session)#x, y = sessionRec(session)#y })
-    }
+    pub def heroAt(w: World): Option[Vec2.Vec2] = sessionOf(w) |> Option.map(s -> { x = s#x, y = s#y })
 
     /// 主人公が今出す動き（sprite.json の clips の名前）。コマは PxSpriteDoc.clipFrameAt が時刻から選ぶ。
-    pub def heroClip(w: World): String = match w#screen {
-        case Screen.Title         => "idle"
-        case Screen.Play(session) => if (sessionRec(session)#walking) "walk" else "idle"
-    }
+    pub def heroClip(w: World): String =
+        sessionOf(w) |> Option.map(s -> if (s#walking) "walk" else "idle") |> Option.getWithDefault("idle")
 
     /// 左向きなら絵を反転して貼る。
-    pub def heroFlipped(w: World): Bool = match w#screen {
-        case Screen.Title         => false
-        case Screen.Play(session) => sessionRec(session)#facing == Facing.Left
-    }
+    pub def heroFlipped(w: World): Bool =
+        sessionOf(w) |> Option.map(s -> s#facing == Facing.Left) |> Option.getWithDefault(false)
 
     /// 中心を p に置く（盤の外・地面の外は内へ寄せる）。
     def place(res: Res.Res, p: Vec2.Vec2): Vec2.Vec2 =
@@ -139,7 +128,7 @@ mod World {
         Vec2.clamp(p, { x = box#x / 2.0, y = minCenterY(res, box) }, { x = width() - box#x / 2.0, y = height() - box#y / 2.0 })
 
     /// 押している向きから、進んだ後の中身（動かなければ向きは変えない）。
-    def walked(res: Res.Res, input: Axis, dt: Float64, rec: SessionRec): SessionRec =
+    def walked(res: Res.Res, input: Axis, dt: Float64, rec: Session): Session =
         let speed = GameDoc.rec(res#game)#heroSpeed;
         let p = place(res, { x = rec#x + input#x * speed * dt, y = rec#y + input#y * speed * dt });
         let facing = if (input#x < 0.0) Facing.Left else if (input#x > 0.0) Facing.Right else rec#facing;
