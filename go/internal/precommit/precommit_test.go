@@ -185,12 +185,12 @@ func TestFailingLintStopsWithFinalNotice(t *testing.T) {
 		fmt.Fprintln(errOut, "つまずきました")
 		return 1
 	}
-	parent, child, childErr, code := gateRun(t, root, []string{"--files", "a.ui.json"}, lints, nil)
+	parent, child, _, code := gateRun(t, root, []string{"--files", "a.ui.json"}, lints, nil)
 	if code != 1 {
 		t.Fatalf("止まるはずが code=%d", code)
 	}
-	if child != "はみ出します\n" || childErr != "つまずきました\n" {
-		t.Errorf("子の出力が親の側へ混ざっている: %q / %q", child, childErr)
+	if !strings.Contains(child, "── ui-overflow（終了コード 1）\nつまずきました\nはみ出します\n") {
+		t.Errorf("止めた検査の本文が末尾の塊に無い: %q", child)
 	}
 	want := "[pre-commit] 止めました。上の文を読んで直してから再コミット\n"
 	if parent != want {
@@ -430,9 +430,9 @@ func TestLocalGatePassesNamesVerbatim(t *testing.T) {
 		t.Fatal(err)
 	}
 	name := `a$(shell echo x)"b.txt`
-	_, child, _, code := gateRun(t, root, []string{"--files", name}, okLints(t), nil)
-	if code != 0 || !strings.Contains(child, name) {
-		t.Errorf("名前がそのまま届いていない: code=%d out=%q", code, child)
+	_, _, _, code := gateRun(t, root, []string{"--files", name}, okLints(t), nil)
+	if log := precommitLog(t, root); code != 0 || !strings.Contains(log, name) {
+		t.Errorf("名前がそのまま届いていない: code=%d log=%q", code, log)
 	}
 }
 
@@ -551,4 +551,14 @@ func TestReferenceDriftInEngineLayout(t *testing.T) {
 	if code == 0 || !strings.Contains(parent, "templates/demo") {
 		t.Errorf("engine のソースの直しで描き出した差が通った: parent=%q code=%d", parent, code)
 	}
+}
+
+// precommitLog は止めなかった検査の出力の回し先（build/precommit.log）の中身。
+func precommitLog(t *testing.T, root string) string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(root, LogPath))
+	if err != nil {
+		return ""
+	}
+	return string(data)
 }
