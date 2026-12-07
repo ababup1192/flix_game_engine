@@ -1614,7 +1614,7 @@
   `pub def cellAtCentered(p: Vec2.Vec2): Cell`
 - 文字の並び（rows）の大きさ。`cols` は**一番長い行**の文字数で、短い行は右が
   `pub def dimsOfRows(rows: List[String]): { cols = Int32, rows = Int32 }`
-- 文字の並びを「(セル, その文字)」の列にほどく。並びは上の行から、行の中は左から
+- 地図・盤など文字の行で書いた格子を「(セル, その文字)」の列にほどく（String.toList で自前でほどく前にこれ）。並びは上の行から、行の中は左から
   `pub def cellsOfRows(rows: List[String]): List[(Cell, Char)]`
 - `cell` から方向 `d` へ 1 歩進んだセル。
   `pub def neighborOf(cell: Cell, d: Dir4.Dir4): Cell`

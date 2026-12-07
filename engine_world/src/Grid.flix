@@ -44,7 +44,7 @@ pub mod Grid {
         { cols = rows |> List.foldLeft((acc, row) -> Int32.max(acc, String.length(row)), 0),
           rows = List.length(rows) }
 
-    /// 文字の並びを「(セル, その文字)」の列にほどく。並びは上の行から、行の中は左から
+    /// 地図・盤など文字の行で書いた格子を「(セル, その文字)」の列にほどく（String.toList で自前でほどく前にこれ）。並びは上の行から、行の中は左から
     /// （毎回同じ順なので、畳み込んだ結果が作り直しでもぶれない）。
     /// 短い行はそこで終わる — 空きを埋める文字は呼び側が決める（意味づけはゲームの仕事）。
     pub def cellsOfRows(rows: List[String]): List[(Cell, Char)] =
