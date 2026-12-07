@@ -289,6 +289,9 @@ func (l *Launcher) Check(vars map[string]string) int {
 	cmd.Stdout, cmd.Stderr = log, log
 	code := runCode(cmd)
 	log.Close()
+	if code != 0 {
+		keepFailedCheckLog(logPath)
+	}
 	if lookup(vars, "QUIET") == "0" {
 		b, _ := os.ReadFile(logPath)
 		l.Stdout.Write(b)

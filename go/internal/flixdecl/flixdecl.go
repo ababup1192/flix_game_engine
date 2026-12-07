@@ -42,6 +42,8 @@ type Decl struct {
 	Text string
 	// Line は宣言の頭の行（1 から。eff の op は eff の行）。
 	Line int
+	// Private は pub が付いていない宣言（ScanOptions.Private の時だけ入る。Text は pub を補った字）。
+	Private bool
 }
 
 // ModDecls は 1 つの mod に属する宣言。出現順のまま。
@@ -405,6 +407,9 @@ type ScanOptions struct {
 	NestedMods bool
 	// Types は pub struct・pub trait（lawful・sealed 付きも）を拾い、mod の外の型と trait の中の pub def を型と同じ名前の mod へ入れる。
 	Types bool
+	// Private は pub の付かない def・enum・type alias・eff・struct・trait も拾う（Decl.Private が真）。
+	// WhyNot: 「pub でない」と言い切る近い名前の案内に要る。api-digest の出力は pub だけで固定なので、既定は偽。
+	Private bool
 }
 
 var typeDeclRe = regexp.MustCompile(`^pub` + pySpace + `+(?:(?:lawful|sealed)` + pySpace + `+)*(struct|trait)` + pySpace + `+([A-Za-z][A-Za-z0-9_]*)`)
@@ -431,18 +436,25 @@ func ScanTextWith(text string, opt ScanOptions) []ModDecls {
 		return ""
 	}
 
+	var privateAt map[int]bool
 	var order []string
 	buckets := map[string][]Decl{}
+	var curLine int
 	add := func(mod string, d Decl) {
+		d.Private = privateAt[curLine]
 		if _, seen := buckets[mod]; !seen {
 			order = append(order, mod)
 		}
 		buckets[mod] = append(buckets[mod], d)
 	}
 
+	if opt.Private {
+		lines, privateAt = withPubOnPrivate(lines)
+	}
 	pendingDoc, hasPending := "", false
 	for i := 0; i < len(lines); i++ {
 		stripped := Strip(lines[i])
+		curLine = i
 		if strings.HasPrefix(stripped, "///") {
 			if !hasPending {
 				pendingDoc, hasPending = Strip(stripped[3:]), true
@@ -567,4 +579,32 @@ func enumOwner(decl string) string {
 		return m[1]
 	}
 	return ""
+}
+
+var (
+	privateDeclRe = regexp.MustCompile(`^(\s*)((?:opaque|lawful|sealed)\s+)*(def|enum|type\s+alias|eff|struct|trait)\s`)
+	effOrTraitRe  = regexp.MustCompile(`^\s*(?:pub\s+)?(?:(?:opaque|lawful|sealed)\s+)*(?:eff|trait)\s`)
+)
+
+// withPubOnPrivate は pub の付かない宣言の行に pub を補った行の並びと、補った行の番号を返す（元の lines は変えない）。
+// eff・trait の本文の中の def は、op・メンバーなので補わない（eff の読み手が元の字を要る）。
+func withPubOnPrivate(lines []string) ([]string, map[int]bool) {
+	out := make([]string, len(lines))
+	private := map[int]bool{}
+	bodyEnd := -1
+	for i, l := range lines {
+		out[i] = l
+		if i < bodyEnd {
+			continue
+		}
+		if effOrTraitRe.MatchString(l) {
+			_, end := extractBlock(lines, i)
+			bodyEnd = end
+		}
+		if m := privateDeclRe.FindStringSubmatch(l); m != nil {
+			out[i] = m[1] + "pub " + l[len(m[1]):]
+			private[i] = true
+		}
+	}
+	return out, private
 }

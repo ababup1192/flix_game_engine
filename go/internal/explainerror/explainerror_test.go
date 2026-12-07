@@ -48,15 +48,16 @@ func TestOkNotesLogPath(t *testing.T) {
 	}
 }
 
-// 失敗は 1 件目を全文、残りを file:line の一覧に畳む。
-func TestFailureShowsFirstBlockAndRest(t *testing.T) {
+// 失敗はファイルごとに 1 件 1 行へ畳み、全文の置き場と --at の口を添える。
+func TestFailureListsFilesAndPointsToFullLog(t *testing.T) {
 	got := Summarize(load(t), twoErrors, Options{Status: 1, HasStatus: true, LogPath: "check.log"})
 	for _, want := range []string{
-		"-- Type Error [E5252] ---- src/Foo.flix",
-		"残り 1 件:",
-		"  test/TestBar.flix:40 — Resolution Error [E3138]",
-		"Compilation failed with 2 error(s).",
-		"全文: check.log",
+		"[check] NG 2 件 — 全文 check.log",
+		"bin/fge explain-error --at src/Foo.flix:12",
+		"src/Foo.flix（Type 1）",
+		"  :12  Unable to unify.",
+		"test/TestBar.flix（Resolution 1）",
+		"  :40  Undefined name.",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q が出ていない:\n%s", want, got)
@@ -64,11 +65,16 @@ func TestFailureShowsFirstBlockAndRest(t *testing.T) {
 	}
 }
 
-// 処方箋は今表示している 1 件目に対して引く。
-func TestPrescriptionComesFromFirstBlock(t *testing.T) {
+// 処方箋は出した件に当たった物を 1 行ずつ。
+func TestPrescriptionsComeFromShownBlocks(t *testing.T) {
 	got := Summarize(load(t), twoErrors, Options{Status: 1, HasStatus: true})
-	if !strings.HasSuffix(got, "処方箋: レコードは Eq/Order を持てない。比較したい値は名前付き 1 フィールド enum で包む (詳細は /compile-fix)") {
-		t.Errorf("got %q", got)
+	for _, want := range []string{
+		"処方箋: [E5252] レコードは Eq/Order を持てない。比較したい値は名前付き 1 フィールド enum で包む",
+		"処方箋: [E3138] 定義が見つからない",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("%q が出ていない:\n%s", want, got)
+		}
 	}
 }
 
@@ -91,24 +97,22 @@ func TestUnknownFormatPassesThrough(t *testing.T) {
 	}
 }
 
-// --status が無いときは、エラーブロックの有無で失敗を決める。
 func TestStatuslessUsesBlocks(t *testing.T) {
 	if got := Summarize(load(t), "全部緑\n", Options{}); got != "[check] OK" {
 		t.Errorf("got %q", got)
 	}
-	if got := Summarize(load(t), twoErrors, Options{}); !strings.Contains(got, "残り 1 件:") {
+	if got := Summarize(load(t), twoErrors, Options{}); !strings.HasPrefix(got, "[check] NG 2 件") {
 		t.Errorf("got %q", got)
 	}
 }
 
-// 色付けの制御文字は落としてから照合する。
 func TestAnsiIsStripped(t *testing.T) {
 	text := "\x1b[31m-- Type Error [E6217] ---- \x1b[0msrc/A.flix\n\n  7 | foo\n"
 	got := Summarize(load(t), text, Options{Status: 1, HasStatus: true})
 	if strings.Contains(got, "\x1b") {
 		t.Errorf("制御文字が残っている: %q", got)
 	}
-	if !strings.HasPrefix(got, "-- Type Error [E6217] ---- src/A.flix") {
+	if !strings.Contains(got, "src/A.flix（Type 1）") {
 		t.Errorf("got %q", got)
 	}
 }
@@ -183,43 +187,32 @@ Hint: 'spawn' is a keyword.
 Compilation failed with 2 error(s).
 `
 
-// 1 件目に当たりが無く 2 件目の本文に予約語の Hint があるときは、2 件目を先頭に出して処方箋を付ける。
-func TestLeadIsFirstBlockWithReservedHit(t *testing.T) {
+func TestRootUsesReservedHintFromLaterBlock(t *testing.T) {
 	got := Summarize(load(t), spawnAsName, Options{Status: 1, HasStatus: true})
 	for _, want := range []string{
-		"-- Parse Error [E6629] ---- src/Foo.flix\n",
-		"Hint: 'spawn' is a keyword.",
-		"残り 1 件:",
-		"  src/Foo.flix:3 — Parse Error [E6405]",
+		"根 1（src/Foo.flix:3）Parse Error  Expected at least one <Ident>.",
 		"'spawn' は Flix の予約語",
+		"連鎖の疑い（数だけ）",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("%q が出ていない:\n%s", want, got)
 		}
 	}
-	if !strings.HasPrefix(got, "-- Parse Error [E6629]") {
-		t.Errorf("先頭が E6629 でない:\n%s", got)
-	}
-	if strings.Contains(got, "  src/Foo.flix:3 — Parse Error [E6629]") {
-		t.Errorf("先頭に出した物が残りに入っている:\n%s", got)
-	}
 }
 
-// 予約語の当たりは、ほかの処方箋の当たりより先に見る。
-func TestReservedHitWinsOverOtherPrescription(t *testing.T) {
+func TestReservedRootComesFirst(t *testing.T) {
 	text := "-- Type Error [E5252] ---- src/A.flix\n\n7 | x\n\n" +
-		"-- Parse Error [E6629] ---- src/B.flix\n\nHint: 'spawn' is a keyword.\n"
+		"-- Parse Error [E6629] ---- src/B.flix\n\n>> Expected <name> before 'spawn'.\n\n3 | x\n"
 	got := Summarize(load(t), text, Options{Status: 1, HasStatus: true})
-	if !strings.HasPrefix(got, "-- Parse Error [E6629]") {
+	if !strings.Contains(got, "根 1（src/B.flix:3）") {
 		t.Errorf("got %q", got)
 	}
 }
 
-// どの本文にも当たりが無ければ 1 件目のまま。
-func TestLeadStaysFirstWhenNoHit(t *testing.T) {
+func TestNoHitStillListsEverything(t *testing.T) {
 	text := "-- Weird Error [E0001] ---- src/A.flix\n\n7 | a\n\n-- Weird Error [E0002] ---- src/B.flix\n\n9 | b\n"
 	got := Summarize(load(t), text, Options{Status: 1, HasStatus: true})
-	if !strings.HasPrefix(got, "-- Weird Error [E0001]") {
+	if !strings.Contains(got, "src/A.flix（Weird 1）") || !strings.Contains(got, "src/B.flix（Weird 1）") {
 		t.Errorf("got %q", got)
 	}
 }
