@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/agentdocs"
+	"github.com/ababup1192/flix_game_engine/go/internal/scopes"
 )
 
 // GuideOptions は bin/fge guide の旗。
@@ -30,6 +31,8 @@ type searcher struct {
 	index   *Index
 	doc     agentdocs.CoreDoc
 	shipped bool
+	// legacy は古い口（Mod または Mod.名前）→ 新しい口の案内（scopes.json の legacy。無ければ空）。
+	legacy map[string]string
 	// 名前の表（api・src は最初から・標準ライブラリは要る時に足す）と、標準ライブラリを読む jar・Flix の版。
 	names      *NameTable
 	flix       string
@@ -55,7 +58,7 @@ func newSearcher(engine, game, fallback string) (*searcher, error) {
 	if err != nil {
 		return nil, err
 	}
-	s := &searcher{rules: r, index: BuildIndex(items, r), doc: doc, shipped: shipped, names: names, flix: flixVersion(engine, r)}
+	s := &searcher{legacy: loadLegacy(engine), rules: r, index: BuildIndex(items, r), doc: doc, shipped: shipped, names: names, flix: flixVersion(engine, r)}
 	if src := s.stdlibSource(); src != nil {
 		s.jarPath = filepath.Join(engine, filepath.FromSlash(src.Jar))
 	}
@@ -72,7 +75,7 @@ func (s *searcher) section(q string) (agentdocs.CoreSection, bool) {
 
 // search は語の問いを BM25 で引き、種類で絞った当たり（全部）を返す。
 func (s *searcher) search(q string, kinds []Kind) []Hit {
-	hits := s.index.Search(BuildQuery(q, s.rules), 0)
+	hits := s.sinkLegacy(s.index.Search(BuildQuery(q, s.rules), 0))
 	if len(kinds) == 0 {
 		return hits
 	}
@@ -139,19 +142,26 @@ func (s *searcher) writeHits(out io.Writer, q string, hits []Hit, opt GuideOptio
 	if opt.All {
 		maxLines, maxHits = r.MaxLinesAll, len(hits)
 	}
-	lines, shown := 0, 0
+	units := s.groupAPI(hits)
+	lines, shown, shownHits := 0, 0, 0
 	var sections []string
-	for _, h := range hits {
-		if shown >= maxHits || lines+len(strings.Split(h.Item.Display, "\n")) > maxLines {
+	for _, u := range units {
+		if shown >= maxHits || lines+u.lines() > maxLines {
 			break
 		}
-		lines += s.showHit(out, h, opt)
-		if h.Item.SectionID != "" && !contains(sections, h.Item.SectionID) {
-			sections = append(sections, h.Item.SectionID)
+		if u.group != "" {
+			fmt.Fprintln(out, clip(s.groupLine(u), r.MaxChars))
+			lines++
+		} else {
+			lines += s.showHit(out, u.hits[0], opt)
+			if id := u.hits[0].Item.SectionID; id != "" && !contains(sections, id) {
+				sections = append(sections, id)
+			}
 		}
+		shownHits += len(u.hits)
 		shown++
 	}
-	if rest := len(hits) - shown; rest > 0 {
+	if rest := len(hits) - shownHits; rest > 0 {
 		fmt.Fprintln(out, format(*m.More, map[string]string{"n": strconv.Itoa(rest)}))
 	}
 	if len(sections) > 0 {
@@ -193,4 +203,101 @@ func summarySuffix(s agentdocs.CoreSection) string {
 		return ""
 	}
 	return " — " + s.Summary
+}
+
+// hitUnit は出力の 1 単位（api は Mod ごとの group・それ以外は当たり 1 件）。
+type hitUnit struct {
+	group string // api の Mod 名（空なら当たり 1 件）
+	hits  []Hit
+}
+
+func (u hitUnit) lines() int {
+	if u.group != "" {
+		return 1
+	}
+	n := len(strings.Split(u.hits[0].Item.Display, "\n"))
+	if u.hits[0].Item.Skill != "" {
+		n++
+	}
+	return n
+}
+
+// groupAPI は api の当たりを Mod ごとに 1 単位へまとめる（並びは Mod の最初の当たりの位置）。
+// WhyNot: 宣言ごとに 2 行で出さない — 1 つの Mod の宣言が上位 8 件を埋め、別の Mod の当たりが見えなくなる。
+func (s *searcher) groupAPI(hits []Hit) []hitUnit {
+	var units []hitUnit
+	idx := map[string]int{}
+	for _, h := range hits {
+		if h.Item.Kind != KindAPI || h.Item.Mod == "" {
+			units = append(units, hitUnit{hits: []Hit{h}})
+			continue
+		}
+		if i, ok := idx[h.Item.Mod]; ok {
+			units[i].hits = append(units[i].hits, h)
+			continue
+		}
+		idx[h.Item.Mod] = len(units)
+		units = append(units, hitUnit{group: h.Item.Mod, hits: []Hit{h}})
+	}
+	return units
+}
+
+const groupNames = 3
+
+// groupLine は Mod まとめの 1 行（当たった宣言の名前を先頭 3 つまで・古い口は印）。
+func (s *searcher) groupLine(u hitUnit) string {
+	m := s.rules.Messages
+	var names []string
+	seen := map[string]bool{}
+	for _, h := range u.hits {
+		n := h.Item.Name
+		if n == "" || seen[n] {
+			continue
+		}
+		seen[n] = true
+		if len(names) < groupNames {
+			if to, ok := s.legacy[u.group+"."+n]; ok {
+				n += "（古い口 → " + to + "）"
+			}
+			names = append(names, n)
+		}
+	}
+	list := strings.Join(names, "・")
+	if len(seen) > groupNames {
+		list += "・ほか"
+	}
+	mark := ""
+	if to, ok := s.legacy[u.group]; ok {
+		mark = format(*m.LegacyMark, map[string]string{"to": to})
+	}
+	return format(*m.APIGroup, map[string]string{"mod": u.group, "n": strconv.Itoa(len(u.hits)), "names": list, "legacy": mark})
+}
+
+// sinkLegacy は古い口の当たりの点に legacyFactor を掛けて並べ直す（隠さない）。
+func (s *searcher) sinkLegacy(hits []Hit) []Hit {
+	if len(s.legacy) == 0 || s.rules.LegacyFactor == 1 {
+		return hits
+	}
+	for i := range hits {
+		it := hits[i].Item
+		if it.Kind != KindAPI {
+			continue
+		}
+		_, whole := s.legacy[it.Mod]
+		_, decl := s.legacy[it.Mod+"."+it.Name]
+		if whole || decl {
+			hits[i].Score *= s.rules.LegacyFactor
+		}
+	}
+	s.index.sortHits(hits)
+	return hits
+}
+
+// loadLegacy は engine の scopes.json の legacy を読む（無い・読めない engine では空）。
+func loadLegacy(engine string) map[string]string {
+	m, err := scopes.LoadEngine(engine)
+	if err != nil {
+		return nil
+	}
+	return m.Legacy
 }

@@ -58,6 +58,8 @@ type Messages struct {
 	SectionHint *string `json:"sectionHint"`
 	More        *string `json:"more"`
 	NoShipList  *string `json:"noShipList"`
+	APIGroup    *string `json:"apiGroup"`
+	LegacyMark  *string `json:"legacyMark"`
 
 	NameHit             *string `json:"nameHit"`
 	NameHitStdlib       *string `json:"nameHitStdlib"`
@@ -86,6 +88,8 @@ var messageVars = map[string][]string{
 	"sectionHint": {"sections"},
 	"more":        {"n"},
 	"noShipList":  nil,
+	"apiGroup":    {"mod", "n", "names", "legacy"},
+	"legacyMark":  {"to"},
 
 	"nameHit":             {"kind", "name", "where"},
 	"nameHitStdlib":       {"name", "note"},
@@ -138,6 +142,7 @@ type rulesFile struct {
 		MaxLinesAll  *int     `json:"maxLinesAll"`
 		MaxChars     *int     `json:"maxChars"`
 		WeakCoverage *float64 `json:"weakCoverage"`
+		LegacyFactor *float64 `json:"legacyFactor"`
 	} `json:"output"`
 	Messages *Messages `json:"messages"`
 }
@@ -177,7 +182,9 @@ type Rules struct {
 	// 出力の量。
 	MaxHits, MaxLines, MaxLinesAll, MaxChars int
 	WeakCoverage                             float64
-	Messages                                 Messages
+	// LegacyFactor は古い口（scopes.json の legacy）の点に掛ける数（同じ点なら新しい口が先に並ぶ）。
+	LegacyFactor float64
+	Messages     Messages
 	// synonyms は小文字の語 → その語の組（小文字）。
 	synonyms map[string][]string
 	// identifiers は小文字の名前 → 同じ働きの呼び名の組（小文字）。
@@ -228,10 +235,10 @@ func LoadRules(root string) (*Rules, error) {
 		MaxDistance: *f.Names.MaxDistance, MaxNear: *f.Names.MaxNear, MinPrefix: *f.Names.MinPrefix, SearchFallback: *f.Names.SearchFallback,
 		FlixVersionFile: *f.FlixVersion.File, FlixVersionKey: *f.FlixVersion.Key,
 		MaxHits: *o.MaxHits, MaxLines: *o.MaxLines, MaxLinesAll: *o.MaxLinesAll, MaxChars: *o.MaxChars,
-		WeakCoverage: *o.WeakCoverage,
-		Messages:     *f.Messages,
-		synonyms:     syn,
-		identifiers:  idents,
+		WeakCoverage: *o.WeakCoverage, LegacyFactor: *o.LegacyFactor,
+		Messages:    *f.Messages,
+		synonyms:    syn,
+		identifiers: idents,
 	}, nil
 }
 

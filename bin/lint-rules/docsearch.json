@@ -1,5 +1,5 @@
 {
-  "note": "bin/fge guide の索引と並べ方の規約データ。この JSON が source of truth で、go/internal/doclookup の LoadRules が読む（鍵が欠けたら名指しで止まり、既定値へは倒さない）。sources は索引に入れる物（kind は guide・module・api・doc・skill・src・stdlib。glob・walk・jar のちょうど 1 つ。root は engine か game で省けば engine。boost は種類ごとの重みで、件数の多い api が上位を埋めないように掛ける。shippedOnly は engine の zip に運ぶ物（bin/lint-rules/stage-engine.json）だけを入れる。guide の AGENTS.core.md は同じフォルダの guide/*.md も一緒に読む）。bm25 の rerankDepth は boost を掛ける上位の件数（0 なら全件）。query: 語は空白・ひらがな（splitAtHiragana）・漢字とカタカナと英数の境（splitAtScriptChange）で切り、. と _ では切らない。synonym（docsearch-synonyms.json）は synonymCountBy で数えた語の数が synonymMaxWords 以下の短い問いにだけ synonymWeight で足す。1 文字の語は本文の部分一致で singleRuneWeight を掛けて数える。output: 上位 maxHits 件・maxLines 行（--all で maxLinesAll 行）・1 行 maxChars 字。1 位が問いの語の weakCoverage 未満しか含まなければ weak を頭に出す。値の決め方と測った数は plans/docsearch.md と go/internal/doclookup/testdata/recall/floor.json。",
+  "note": "bin/fge guide の索引と並べ方の規約データ。この JSON が source of truth で、go/internal/doclookup の LoadRules が読む（鍵が欠けたら名指しで止まり、既定値へは倒さない）。sources は索引に入れる物（kind は guide・module・api・doc・skill・src・stdlib。glob・walk・jar のちょうど 1 つ。root は engine か game で省けば engine。boost は種類ごとの重みで、件数の多い api が上位を埋めないように掛ける。shippedOnly は engine の zip に運ぶ物（bin/lint-rules/stage-engine.json）だけを入れる。guide の AGENTS.core.md は同じフォルダの guide/*.md も一緒に読む）。bm25 の rerankDepth は boost を掛ける上位の件数（0 なら全件）。query: 語は空白・ひらがな（splitAtHiragana）・漢字とカタカナと英数の境（splitAtScriptChange）で切り、. と _ では切らない。synonym（docsearch-synonyms.json）は synonymCountBy で数えた語の数が synonymMaxWords 以下の短い問いにだけ synonymWeight で足す。1 文字の語は本文の部分一致で singleRuneWeight を掛けて数える。output: 上位 maxHits 件・maxLines 行（--all で maxLinesAll 行）・1 行 maxChars 字。1 位が問いの語の weakCoverage 未満しか含まなければ weak を頭に出す。api の当たりは Mod ごとに 1 行（apiGroup）にまとめ、scopes.json の legacy（古い口）の点には legacyFactor を掛けて下へ沈める（隠さない）。値の決め方と測った数は plans/docsearch.md と go/internal/doclookup/testdata/recall/floor.json。",
   "sources": [
     {"kind": "guide",  "glob": "agents-pack/AGENTS.core.md",    "boost": 2.0},
     {"kind": "skill",  "glob": "agents-pack/skills/*/SKILL.md", "boost": 1.5},
@@ -24,7 +24,7 @@
   },
   "names": {"maxDistance": 2, "maxNear": 5, "minPrefix": 2, "searchFallback": 3},
   "flixVersion": {"file": "flix.toml", "key": "flix"},
-  "output": {"maxHits": 8, "maxLines": 20, "maxLinesAll": 60, "maxChars": 200, "weakCoverage": 0.5},
+  "output": {"maxHits": 8, "maxLines": 20, "maxLinesAll": 60, "maxChars": 200, "weakCoverage": 0.5, "legacyFactor": 0.5},
   "messages": {
     "usage": "usage: bin/fge guide <節> で早見表の節を丸ごと・bin/fge guide <語…> で早見表・モジュール・API・文書・スキルから当たりの強い順に引く（--all で上限を広げる・--kind guide|module|api|doc|skill で絞る）。節:",
     "weak": "[guide] '{q}' の語の多くを含む行はありません（書かれていないかもしれません）。一部の語が当たった行:",
@@ -33,6 +33,8 @@
     "skillHint": "      使う: Claude は /{skill}・ほかのエージェントは .agents/skills/{skill}/SKILL.md を読む",
     "sectionHint": "[guide] 節ごと: bin/fge guide <節>（当たった節: {sections}）",
     "more": "[guide] ほか {n} 件（--all で広げる・語を足して絞る）",
+    "apiGroup": "[api] {mod}（{n} 件{legacy}）: {names}  → bin/fge api {mod}",
+    "legacyMark": "・古い口 → {to}",
     "noShipList": "[guide] この engine には bin/lint-rules/stage-engine.json が無いので、docs/ を配る物で絞らずに引きました",
     "nameHit": "[{kind}] {name} — {where}",
     "nameHitStdlib": "[stdlib] {name}{note}",

@@ -23,7 +23,8 @@ type Item struct {
 	SectionID string // guide の節の id（AGENTS.core.md の頭は "core"）
 	Skill     string // skill の名前
 	Boost     float64
-	Order     int // sources の並び順（同点の時）
+	Order     int    // sources の並び順（同点の時）
+	Mod, Name string // api の宣言の Mod と名前（api 以外は空）
 }
 
 // LoadItems は規約 r の sources を engine の根から読んで索引の件にする。
@@ -188,7 +189,8 @@ func apiItems(path, rel string) []Item {
 		if e.Doc != "" {
 			shown += "  " + e.Doc
 		}
-		out = append(out, Item{File: rel, Line: e.Line, Text: e.Head + " " + strings.Join(e.Parts, " "), Display: shown + "\n      " + e.Decl})
+		name, _ := identOf(strings.Trim(e.Decl, "`"))
+		out = append(out, Item{Mod: e.Mod, Name: name, File: rel, Line: e.Line, Text: e.Head + " " + strings.Join(e.Parts, " "), Display: shown + "\n      " + e.Decl})
 	}
 	return out
 }
