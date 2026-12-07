@@ -118,14 +118,15 @@ func devboxBins(engine string) []string {
 	if engine == "" {
 		return nil
 	}
-	out := []string{devboxBinPath(engine)}
+	out := []string{DevboxBinPath(engine)}
 	if main := MainCheckout(engine); main != "" && sameFile(filepath.Join(engine, "devbox.json"), filepath.Join(main, "devbox.json")) {
-		out = append(out, devboxBinPath(main))
+		out = append(out, DevboxBinPath(main))
 	}
 	return out
 }
 
-func devboxBinPath(root string) string {
+// DevboxBinPath は devbox の bin（root/.devbox/nix/profile/default/bin）。在るかは見ない。ffmpegcmd も同じ置き場を見る。
+func DevboxBinPath(root string) string {
 	return filepath.Join(root, ".devbox", "nix", "profile", "default", "bin")
 }
 
@@ -151,7 +152,7 @@ func DevboxBin(engine string) string {
 }
 
 func devboxBinOf(root string) string {
-	bin := devboxBinPath(root)
+	bin := DevboxBinPath(root)
 	if info, err := os.Stat(filepath.Join(bin, exe())); err == nil && !info.IsDir() {
 		return bin
 	}

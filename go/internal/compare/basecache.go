@@ -70,7 +70,7 @@ func baseCacheKey(o Options, sha, engineDir string) string {
 		"tools=" + engineToolsSum(engineDir),
 	}
 	if len(o.Videos) > 0 {
-		ff := findFFmpeg()
+		ff := findFFmpeg(o.Game)
 		if ff == "" {
 			return ""
 		}
