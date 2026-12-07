@@ -8,9 +8,10 @@ keywords: セーブ, ロード, 続きから, 記録, save, PropertyTest, Doc �
 | テストで系に渡す 1 コマ（キー・dt・カーソル）を組む | `{ down = Set#{Key.Space}, justPressed = Set#{Key.Space}, dt = 0.016 \| App.emptyFrame() }`（全部の欄を書かない・差から作るなら `App.frameOf`） |
 | どう遊んでも崩れない決まりを確かめる（性質テスト） | `PropertyTest.forAll` |
 | テストで実機と同じ 1 コマを進める（時計・固定刻み・系・音） | `App.traceFrame`（`App.freshStepState()` から持ち回す）か列ごと `App.trace`（`App.Internal.*` は書かない・lint-forbid の app-internal） |
+| `.flow` の動詞と書き方（`start tap hold release wait until expect drive mark run saveload walk face`・設定 `fps ready`）を引く | `bin/fge flow --help`（各動詞 1 行・問いの書き方まで）。`bin/fge flow run <flow>` は語彙が古ければ自分で書き直し、書き間違いの FAIL だけで止まる |
 | e2e の手順を画面なしで流す | `e2e/<名前>.flow` + `App.withFlow`・`bin/fge flow check`・`bin/fge flow` |
 | `run` で入れる部品の flow を単独で流す | 部品にも親と同じ設定の行（`fps`・`ready`）を書く（違えば `bin/fge flow check` が止める）・離した時に受ける押し方も `ready off` は要らない |
-| セーブして読み直しても後の遊びが変わらないか | flow の表に `saveRoundTrip = Some({ save, load, unsaved })` + 落ち着いた所に `saveload` の 1 行 → `bin/fge flow`（ウィンドウを開いたまま読み直さない・engine の `docs/flow.md`「セーブの読み直しの門」） |
+| セーブして読み直しても後の遊びが変わらないか | flow の表に `saveRoundTrip = Some({ save, load, unsaved })` + 落ち着いた所に `saveload` の 1 行 → `bin/fge flow`（ウィンドウを開いたまま読み直さない・`saveload` は表に `saveRoundTrip` がある時だけ書ける） |
 | 好きな場面から起動・記録を再生 | `App.withStarts`（`START=`・`startOrBug`）・`bin/fge flow` |
 | 描き出しの場面を実機で開く | `App.withShots`（`Shots.names`）+ `bin/fge run SHOT=<場面>` |
 | 記録の再生が起動時刻などで `expect world=` に止まる | `App.withWorldSummaryMask`（その欄だけ決まった値へ） |

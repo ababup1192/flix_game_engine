@@ -12,4 +12,4 @@ keywords: 一人称, 当たり, Ray3d, 視点, 照準, walk, 歩き試し, place
 | 一人称の体の範囲を見る・床の箱が坂か | `CharacterBody3d.aabbOf(settings, body)` → `CollisionShape3d.boxOfBounds(Mat4.identity(), ..)` → `debugMesh`・`CharacterBody3d.isTilted(box)`（手で箱を組まない） |
 | 照準の先の物を調べる（E で扉） | `Camera3d.forwardRay(cam)` → `Ray3d.pickNearest(ray, 距離, 的)`・的は `Ray3d.boxTargetsOf(n -> 鍵, nodes)`（壁も入れて遮る・内積で代わりにしない） |
 | 見えない壁・通れる柵・外へ抜ける戸を止める | テストに `Assert.assertEq(expected = Nil, Scene3dCheck.check(visible, collisionWorld, bodySettings, start))`（python で当たりを調べない） |
-| 一人称で「ここからあそこへ歩けるか」を確かめる | flow の `walker = Some({ pose, places, forward, turn = Flow.Turn.Keys(左, 右) })` + `*.places.json` → `walk <場所>`・`face <場所>`・`expect near=<場所>`（`hold forward 4.2` の並びを書かない・engine の `docs/flow.md`「歩き試し」） |
+| 一人称で「ここからあそこへ歩けるか」を確かめる | flow の `walker = Some({ pose, places, forward, turn = Flow.Turn.Keys(左, 右) })` + `*.places.json` → `walk <場所>`・`face <場所>`・`expect near=<場所>`（`hold forward 4.2` の並びを書かない。`walk` は着くまで前を押して向きを合わせ、詰まる・落ちる・`max` 秒で止まる。`face` は向きだけ。`near=<場所>` は表の `walker` がある時の問い） |
