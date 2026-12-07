@@ -27,6 +27,8 @@ type Name struct {
 	Doc       string
 	File      string
 	Line      int
+	// Pub は pub の宣言か。非 pub は表の Add で別に持ち、Exact・Mod・Mods・Len・sameIdent には出ない（今の使い手は pub だけ）。
+	Pub bool
 }
 
 // Qualified は Mod.名前（eff の op は Mod.Eff.op）。
@@ -44,15 +46,23 @@ type NameTable struct {
 	byKey   map[string][]int // mod + "\x00" + ident（eff の op は mod.Eff でも引ける）
 	byIdent map[string][]int // 小文字の名前
 	mods    []string
+	// priv は非 pub の宣言（ExactAny・NearIdents だけが読む）。
+	priv      []Name
+	privByKey map[string][]int
 }
 
 func newNameTable() *NameTable {
-	return &NameTable{byMod: map[string][]int{}, byKey: map[string][]int{}, byIdent: map[string][]int{}}
+	return &NameTable{byMod: map[string][]int{}, byKey: map[string][]int{}, byIdent: map[string][]int{}, privByKey: map[string][]int{}}
 }
 
 // Add は名前を足す。
 func (t *NameTable) Add(ns ...Name) {
 	for _, n := range ns {
+		if !n.Pub {
+			t.privByKey[n.Mod+"\x00"+n.Ident] = append(t.privByKey[n.Mod+"\x00"+n.Ident], len(t.priv))
+			t.priv = append(t.priv, n)
+			continue
+		}
 		i := len(t.names)
 		t.names = append(t.names, n)
 		if _, seen := t.byMod[n.Mod]; !seen {
@@ -120,14 +130,14 @@ func namesOfMods(mods []flixdecl.ModDecls, kind Kind, file string) []Name {
 			if ident == "" {
 				continue
 			}
-			out = append(out, Name{Kind: kind, Mod: md.Mod, Ident: ident, Eff: eff, Signature: d.Text, Doc: d.Doc, File: file, Line: d.Line})
+			out = append(out, Name{Kind: kind, Mod: md.Mod, Ident: ident, Eff: eff, Signature: d.Text, Doc: d.Doc, File: file, Line: d.Line, Pub: !d.Private})
 		}
 	}
 	return out
 }
 
 // scanOptions は src・stdlib の宣言の読み方（入れ子の mod を点でつなぎ、struct・trait も拾う）。
-var scanOptions = flixdecl.ScanOptions{NestedMods: true, Types: true}
+var scanOptions = flixdecl.ScanOptions{NestedMods: true, Types: true, Private: true}
 
 // digestEntry は api-digest の宣言 1 つ（`## Mod — file` の節の下の `- 説明` と、字下げの `宣言`）。
 type digestEntry struct {
@@ -176,7 +186,7 @@ func apiNames(path string) []Name {
 		if ident == "" {
 			continue
 		}
-		out = append(out, Name{Kind: KindAPI, Mod: e.Mod, Ident: ident, Eff: eff, Signature: decl, Doc: e.Doc, File: e.File})
+		out = append(out, Name{Kind: KindAPI, Mod: e.Mod, Ident: ident, Eff: eff, Signature: decl, Doc: e.Doc, File: e.File, Pub: true})
 	}
 	return out
 }

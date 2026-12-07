@@ -14,6 +14,8 @@ package explainerror
 import (
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"unicode"
@@ -25,13 +27,6 @@ type block struct {
 	label  string // エラー種別 (例: Type Error [E5252])
 	path   string // ファイル
 	lineno string // 行番号 (読めなければ空)
-}
-
-// Options は要約の引数。
-type Options struct {
-	Status    int    // check の終了コード
-	HasStatus bool   // --status が渡されたか
-	LogPath   string // 全文の置き場所として案内するパス (空なら案内しない)
 }
 
 // ParseArgs は --status / --log を読む。
@@ -54,89 +49,80 @@ func ParseArgs(args []string) Options {
 			if i < len(args) {
 				o.LogPath = args[i]
 			}
+		case "--at":
+			i++
+			if i < len(args) {
+				o.At = args[i]
+			}
+		case "--json":
+			o.JSON = true
+		case "--root":
+			o.RootOnly = true
 		}
 	}
 	return o
 }
 
-// Run は標準入力を読んで要約を 1 つ書き出す。
-func Run(out io.Writer, root string, args []string, in io.Reader) (int, error) {
+// Run は標準入力を読んで要約を 1 つ書き出す。--at のときは保存済みのログを読む。
+func Run(out io.Writer, root string, args []string, in io.Reader, names Names) (int, error) {
 	rules, err := LoadRules(root)
 	if err != nil {
 		return 2, err
+	}
+	o := ParseArgs(args)
+	o.Names = names
+	o.Source = fileSource(root)
+	o.EngineRepo = isEngineRoot(root)
+	if o.At != "" {
+		path := o.LogPath
+		if path == "" {
+			path = defaultAtLog
+		}
+		data, err := os.ReadFile(filepath.Join(root, path))
+		if err != nil {
+			return 2, fmt.Errorf("保存したログを読めません (%s): %v", path, err)
+		}
+		return runAt(out, rules, string(data), o)
 	}
 	data, err := io.ReadAll(in)
 	if err != nil {
 		return 2, fmt.Errorf("標準入力を読めません: %v", err)
 	}
-	fmt.Fprintln(out, Summarize(rules, string(data), ParseArgs(args)))
+	if o.RootOnly {
+		o.Names = nil // 位置だけ欲しい口なので、名前の表を読まない
+		if loc := Analyze(rules, string(data), o).RootLocation(); loc != "" {
+			fmt.Fprintln(out, loc)
+		}
+		return 0, nil
+	}
+	fmt.Fprintln(out, Summarize(rules, string(data), o))
 	return 0, nil
 }
 
-// Summarize は check の出力 1 本を要約した文字列を返す。
-func Summarize(r *Rules, text string, o Options) string {
-	lines := splitLines(r.Ansi.ReplaceAllString(text, ""))
-	blocks := parseBlocks(r, lines)
-	failed := len(blocks) > 0
-	if o.HasStatus {
-		failed = o.Status != 0
-	}
-
-	if !failed {
-		note := ""
-		if len(blocks) > 0 {
-			where := ""
-			if o.LogPath != "" {
-				where = " — 全文は " + o.LogPath
-			}
-			note = fmt.Sprintf(" (警告 %d 件%s)", len(blocks), where)
+// fileSource は root からの相対パス file を 1 行ずつ読む（読めなければ nil）。
+func fileSource(root string) func(string) []string {
+	return func(file string) []string {
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(file)))
+		if err != nil {
+			return nil
 		}
-		return "[check] OK" + note
+		return strings.Split(string(data), "\n")
 	}
-	if len(blocks) == 0 {
-		return rstrip(text)
-	}
-
-	lead := leadIndex(r, lines, blocks)
-	out := []string{blockText(lines, blocks, lead)}
-	if len(blocks) > 1 {
-		out = append(out, "", fmt.Sprintf("残り %d 件:", len(blocks)-1))
-		for i, b := range blocks {
-			if i == lead {
-				continue
-			}
-			loc := b.path
-			if b.lineno != "" {
-				loc = b.path + ":" + b.lineno
-			}
-			out = append(out, fmt.Sprintf("  %s — %s", loc, b.label))
-		}
-	}
-	if tail := lastLineWith(lines, r.ErrorCountMark); tail != "" {
-		out = append(out, "", strings.TrimSpace(tail))
-	}
-	if o.LogPath != "" {
-		out = append(out, "全文: "+o.LogPath)
-	}
-	tip := Prescribe(r, out[0])
-	if tip != "" {
-		out = append(out, fmt.Sprintf(r.TipFormat, tip))
-	}
-	return strings.Join(out, "\n")
 }
 
-// leadIndex は先頭に見せるエラーを選ぶ。予約語の当たる本文、ほかの処方箋の当たる本文、1 件目の順。
-// WhyNot: 1 件目固定にしないのは、Flix が予約語の名前に「Expected at least one <Ident>」と原因の読めない文を 1 件目に出し、
-// 予約語と言う Hint を 2 件目以降にしか出さないことがあるため。
-func leadIndex(r *Rules, lines []string, blocks []block) int {
-	for _, hit := range []func(*Rules, string) string{prescribeReserved, Prescribe} {
-		for i := range blocks {
-			if hit(r, blockText(lines, blocks, i)) != "" {
-				return i
-			}
-		}
+// isEngineRoot は root が engine のリポ（配り元）か。
+func isEngineRoot(root string) bool {
+	_, err := os.Stat(filepath.Join(root, "agents-pack", "manifest.json"))
+	return err == nil
+}
+
+// Summarize は check の出力 1 本を要約した文字列を返す（o.JSON なら checkres の並びの JSON）。
+func Summarize(r *Rules, text string, o Options) string {
+	rep := Analyze(r, text, o)
+	if o.JSON {
+		return rep.JSON()
 	}
-	return 0
+	return rep.Render()
 }
 
 // FirstErrorBlock は Flix の出力から最初のエラーブロックだけ抜く。
@@ -214,15 +200,6 @@ func blockText(lines []string, blocks []block, idx int) string {
 		end = blocks[idx+1].index
 	}
 	return rstrip(strings.Join(lines[start:end], "\n"))
-}
-
-func lastLineWith(lines []string, mark string) string {
-	for i := len(lines) - 1; i >= 0; i-- {
-		if strings.Contains(lines[i], mark) {
-			return lines[i]
-		}
-	}
-	return ""
 }
 
 func rstrip(s string) string { return strings.TrimRightFunc(s, unicode.IsSpace) }

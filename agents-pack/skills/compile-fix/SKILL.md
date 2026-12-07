@@ -18,7 +18,9 @@ sync: 2026-10-26
 4. 該当しない場合は、エラー箇所と関連する型定義を読んで診断する（ゲームの宣言は
    `bin/fge refactor show <Mod.T>` で本文だけ引く。ファイルを丸ごと読まない）
 
-補足: `bin/fge check` の失敗出力の末尾には `bin/fge explain-error` が処方箋 1 行を自動で添える。
+補足: `bin/fge check` の失敗出力は `bin/fge explain-error` が 2,500 字までに絞る（ファイルごとの根・use 漏れの Mod 畳み・
+予約語・近い名前・処方箋を 1 行ずつ）。全文は `.test-logs/check.log`。1 件だけ全文で読むなら
+`bin/fge explain-error --at <file:行>`（ファイルごとは `--at <file>`）。連鎖の疑いと言われた件は、根を直してから見直す。
 
 ## 既知の落とし穴リスト
 
