@@ -16,6 +16,10 @@
 | 粒をふわっと明滅させる | FxDoc（カーブ pulse） |
 | 撃つたびに出る効果を発生・寿命回収・描画で回す | Fx（makeBurst / removeExpired / placedItemsOfAll） |
 | 揺れる演出を作る（浮遊・風のなびき） | Sway（実例: `templates/game-starter/src/View.flix`） |
+| パーティクルシステム（ParticleSystem・GPUParticles2D・CPUParticles）で爆発・火花・花火・雨を出す | Fx / FxDoc |
+| 弾・弾幕（bullet・projectile・ObjectPool・オブジェクトプール）を撃つ・寿命で回収する | Fx / Emit / Lifetime / Motion |
+| 風・振り子・揺れ（wind・sway・pendulum） | Sway / Curve |
+| 煙・きらきら・火の粉・湯気（smoke・sparkle・spark・蛍）をその場で舞わせる | Fx / FxDoc（wobble・pulse） |
 
 ## モジュール 1 行紹介
 

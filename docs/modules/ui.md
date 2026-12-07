@@ -27,6 +27,14 @@
 | 絵の上に散らばった選べる物を矢印・Tab・ホバーで巡る（キーのフォーカスとホバーを 1 つにする・:focus-visible の枠） | UiFocusNav（Target の列を作るだけ。UiDoc の画面は targetsOfUi。並びの決まったメニューは UiMenu） |
 | 説明の窓（ツールチップ）を見ている物の脇の、画面からはみ出さず他の物に重ならない所へ置く | UiTooltip（computePlacement。脇に余地が無い画面は Side.Over で見ている物の上に重ねる。窓の字を折るのは RichText.wrapLinesBy） |
 | meta "prefix/N" から番号を読む | UiMeta |
+| flexbox・CSS 風・アンカー（Control node・Anchor・レイアウト）で UI を並べる | UiLayout / Flex / Anchor |
+| UI ボタン・HP バー・プログレスバー・ゲージ（UIバインド・ステータスウィンドウ） | UiWidget / UiBinding |
+| スクロールビュー（ScrollContainer・ScrollView） | UiScroll |
+| リッチテキスト（BBCode・TextMeshPro・色や大きさを文の途中で変える） | RichText |
+| 文字を描く（文字描画・draw_string・日本語の字の表） | TextDraw / FontAtlas / JoyoKanji |
+| インベントリ・アイテムスロット・ドラッグ&ドロップの UI | UiWidget / UiLayout / UiScroll / TileState |
+| メニュー・フォーカス移動（キーとパッドで項目を選ぶ） | UiMenu / UiFocus / UiFocusNav |
+| 文字送り・タイプライター（typewriter）・会話イベント・選択肢 | UiTypewriter / UiDialog / Yarn |
 
 ## モジュール 1 行紹介
 

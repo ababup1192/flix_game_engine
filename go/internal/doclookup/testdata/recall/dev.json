@@ -164,6 +164,10 @@
     {
      "file": "engine_world.md",
      "re": "Render —.*三角形"
+    },
+    {
+     "file": "modules/render.md",
+     "re": "Triangulate"
     }
    ]
   },
@@ -476,6 +480,10 @@
     {
      "file": "modules/engine.md",
      "re": "レンダーターゲット"
+    },
+    {
+     "file": "modules/render.md",
+     "re": "SubViewport"
     }
    ]
   },
@@ -652,6 +660,10 @@
     {
      "file": "modules/engine.md",
      "re": "ノイズ"
+    },
+    {
+     "file": "modules/base.md",
+     "re": "ノイズ"
     }
    ]
   },
@@ -784,6 +796,10 @@
     {
      "file": "modules/debug.md",
      "re": "記録|再生"
+    },
+    {
+     "file": "modules/input.md",
+     "re": "リプレイ"
     }
    ]
   },
@@ -960,6 +976,10 @@
     {
      "file": "engine_world.md",
      "re": "Motion —"
+    },
+    {
+     "file": "modules/fx.md",
+     "re": "振り子"
     }
    ]
   },
@@ -1007,6 +1027,10 @@
    "answers": [
     {
      "file": "engine_world.md",
+     "re": "視差"
+    },
+    {
+     "file": "modules/camera.md",
      "re": "視差"
     }
    ]

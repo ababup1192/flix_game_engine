@@ -35,6 +35,16 @@
 | 画面を素材にする・複数光源・残像を作る（レンダーターゲットに描いてテクスチャとして貼り戻す） | Pass（`App.withPassPlan` に `Render.passPlan(列)`）。ターゲットは design 解像度・宣言順に本編より先に描かれ、`Render.sprite(name, z)` で貼れる |
 | Pass を描き出し（HeadlessRender の PassSpec）へ詰め替える（Shader 面の外し忘れを防ぐ） | Render.passSpecOf |
 | 全面でない面（横長のストリップなど）から pass を等倍・鏡像で読む（陽炎・水面の映り込み） | Render.passStripDy（Shift の dy 場を作る） |
+| ポストエフェクト（post processing・ビネット・CRT・ディザ・歪み）を画面全体に掛ける | PostStack |
+| シェーダー（ShaderGraph・自作の面・GLSL）を宣言で書く | ShaderDoc / ShaderGen |
+| ミニマップ・レンダーテクスチャ・別の viewport に描く（SubViewport） | RenderTarget / Viewport |
+| フルスクリーン・解像度の切り替え | Display / Viewport |
+| 描画順・前後関係（z-index・Y ソート・レイヤー） | ZStack / SortingLayer / ZBand |
+| 図形を描く（draw_rect・draw_circle・draw_line・Graphics） | RawDraw |
+| 三角形分割・多角形（Polygon・Triangulate） | Triangulate / Polygon |
+| ピクセルバッファ・画素を直に書く（Texture2D.SetPixel・Image） | PixelBuffer |
+| スプライン・曲線（Bezier・Catmull-Rom・Path2D）を引く | Bezier / Curve |
+| 場面転換・画面遷移・シーン切り替え・暗転（scene transition・フェード・ワイプ） | Transition |
 
 ## モジュール 1 行紹介
 

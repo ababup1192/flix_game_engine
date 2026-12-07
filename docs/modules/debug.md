@@ -21,6 +21,8 @@
 | 開発の道具（命令口・flow の記録・名簿・ヒッチの見張り・保存検知・F8 の注釈）を持たずにゲームを走らせる（ブラウザ版の入口・配る版） | App.DevTools（`App.launchWithDevTools(App.DevTools.none(), app)`） |
 | 実機（スマホ）の頁から fps・CPU・F3 の数・誤りを開発の機械へ流す・実機の頁へ場面と操作を命令して測らせる | App.DevTools（`browserWithTelemetry`）+ `bin/fge export-web --telemetry` + `bin/fge web-serve`（実機・同じ Wi-Fi・QR・`push`・`tail`・WebGPU の実機は `--tls`・[docs/live-device.md](../live-device.md)） |
 | 走行中に生成した絵を静止画の描き出しでも同じ絵にする | App.generatedOfAtlases → RenderConfig#generated → HeadlessRender.generatedTextureInfo（実例: `templates/tidepool-starter/src/render/SceneRender.flix`） |
+| プロファイラ・メモリ・FPS 表示・負荷を測る（profiler・GC・フレーム時間） | FrameDiagnostics / AllocMeter |
+| ログ・デバッグ表示（print・log・デバッグ出力） | GameLogger / Log / WarnSink |
 
 ## モジュール 1 行紹介
 

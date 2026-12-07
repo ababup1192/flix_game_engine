@@ -16,6 +16,9 @@
 | Doc の欄を 1 欄 1 行で宣言し、読む・schema・既定値・範囲をそこからだけ作る・出した Doc と schema をテスト 1 本で照らす | DocSpec（make・loadOr・checkFiles・writeSchemas）/ DocField（float・int・bool・text・hex・rgb・vec2・choice・record（入れ子 1 段）・range）。手本 templates/hd2d-starter/src/TownLook.flix・engine の Water3d.Internal.Doc |
 | 既定値で続けたことを 1 行知らせる（純粋な関数の中から） | Log.fellBackThen / warnThen / warnAllThen（`let _ = Log.warn(..)` は消える。docs/error-handling.md の決まり 3） |
 | リソース JSON の形（型・必須・既定値）を公式スキーマ方言で宣言する | Schema（実例: `templates/tidepool-starter/project.schema.json`） |
+| セーブデータ・PlayerPrefs・ConfigFile・オートセーブ・ユーザーデータ | SaveManager / Persistence / SaveFormat |
+| データ駆動・ScriptableObject・Resource・Prefab（プレハブ）・設定ファイル（JSON） | DocSpec / DocJson / DocTable / Query |
+| undo・やり直し・巻き戻し（rewind） | Worldline |
 
 ## モジュール 1 行紹介
 

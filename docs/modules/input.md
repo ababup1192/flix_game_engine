@@ -31,6 +31,15 @@
 | 描き出しの場面と同じ World から実機で開く | App.withShots（`<ゲーム>/src/Shots.flix`）+ `SHOT=<場面> make run`（docs/flow.md） |
 | e2e のテスト・動画の手順を 1 行 1 手で書いて画面なしで流す（待ちは問いが立つまで・失敗は行番号つき） | Flow（App.withFlow の表・`make flow FLOW=e2e/x.flow`・`bin/fge flow check`。実例: `templates/tidepool-starter/e2e/level1.flow`） |
 | でたらめなキー・マウス操作で「どう遊んでも崩れない決まり」を確かめる（性質テスト）・画面なしで実機と同じ経路を流す | PropertyTest（forAll / generate / firstBroken）+ App.trace（実例: `templates/tidepool-starter/test/TestTrace.flix`） |
+| キーコンフィグ・リマップ・アクションマップ（Godot InputMap・Unity Input System・GetKey） | InputMap / InputEdge |
+| ゲームパッド・コントローラー（gamepad・joypad・振動以外のボタンとスティック） | GamepadMap / InputMap |
+| タッチ操作・スワイプ・仮想パッド（touch・virtual joystick） | InputMap / InputEdge |
+| OnTriggerEnter・Area2D・センサー・当たりイベント（領域に入った・出た） | SensorEvent2d / CollisionEvent2d |
+| 円・箱・矩形の重なり（hitbox・overlap・AABB）を聞く | Hit / Rect2 |
+| CharacterBody2D・CharacterController・move_and_slide・壁で止まる・ジャンプ（キャラクターの移動と当たり） | CharacterBody3d / PhysicsWorld2d |
+| 重力で落とす・剛体（RigidBody2D / Rigidbody2D） | PhysicsWorld2d / PhysicsWorld3d |
+| 遊んだ操作を録る・リプレイ・画面録画・動画を撮る・スクリーンショット | Flow（Flow.Record）/ App.Headless |
+| ユニットテスト・スナップショットテスト・ヘッドレス・プロパティテスト（画面なしで流す） | Flow / PropertyTest / App.Headless / WorldHash |
 
 ## モジュール 1 行紹介
 

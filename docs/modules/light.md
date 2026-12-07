@@ -25,6 +25,11 @@
 | 光側は暖色・影側は寒色へ近づけて階調を増やす | Color.warm / Color.cool |
 | 段々の光（ドット絵調の輪・ディザの光）を面 1 枚で作る | ShaderDoc.bayer4 / bayer8 + Field.Quantize + Field.RectSize（下の手本。専用の部品は無い） |
 | 下がる落ち方（中心 1 → 縁 0・縁の傾きが 0）を自分で計算する | Num.smoothFalloff |
+| ライト・照明（PointLight2D・Light2D・DirectionalLight・ポイントライト・ライトマップ） | Light / LightDoc / Daylight / Scene3d |
+| 昼夜の移り変わり（day night cycle・時間帯・朝夕）・天気 | Daylight / Calendar / Fx |
+| 鏡・反射（mirror・reflection） | Mirror / Scene3d |
+| 色（Color・HSV・rgb・グラデーション・gradient）を作る・混ぜる | Color |
+| ベクトル（Vector2・Vec2・内積・正規化）・角度（atan2） | Vec2 / Rot2 / Num |
 
 ## 段々の光の手本
 
