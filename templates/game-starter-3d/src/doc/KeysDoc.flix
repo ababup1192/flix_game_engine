@@ -21,7 +21,9 @@ mod KeysDoc {
     pub enum Doc(Rec)
     pub def rec(d: Doc): Rec = match d { case Doc.Doc(r) => r }
 
-    pub def path(): String = "assets/player.keys.json"
+    /// 置き場と schema の置き場。読むのも照らすのもここから（Res.docRows）。
+    pub def file(): DocRow.DocFile[Doc] =
+        DocRow.docFile(spec(), defaultRec(), Doc.Doc, { doc = "assets/player.keys.json", schema = "assets/keys.schema.json" })
 
     /// コード側の既定（assets/player.keys.json と同じ割り当てから出発する）。
     pub def defaults(): Doc = Doc.Doc(defaultRec())
@@ -31,7 +33,7 @@ mod KeysDoc {
           turnLeft = Key.Q :: Key.Left :: Nil, turnRight = Key.E :: Key.Right :: Nil }
 
     /// 欄の宣言（schema の並びもこの順）。
-    pub def spec(): DocSpec.Spec[Rec] =
+    def spec(): DocSpec.Spec[Rec] =
         DocSpec.make("keys", List#{
             DocField.keyList("forward", r -> r#forward, (v, r) -> { forward = v | r }) |> DocField.label("前へ歩く"),
             DocField.keyList("back", r -> r#back, (v, r) -> { back = v | r }) |> DocField.label("後ろへ歩く"),
@@ -40,7 +42,4 @@ mod KeysDoc {
             DocField.keyList("turnLeft", r -> r#turnLeft, (v, r) -> { turnLeft = v | r }) |> DocField.label("カメラを左へ回す"),
             DocField.keyList("turnRight", r -> r#turnRight, (v, r) -> { turnRight = v | r }) |> DocField.label("カメラを右へ回す")
         })
-
-    /// path の Doc を読む。無い・壊れているときは既定値で続ける（読めない欄は 1 行言う）。
-    pub def loadOr(p: String): Doc \ Fs.FileRead = Doc.Doc(DocSpec.loadOr(spec(), defaultRec(), p))
 }

@@ -37,7 +37,8 @@ JSON の既定値を調整してもテストが壊れないようにするため
 ## 橋渡しテストは 1 Doc につき最大 3 本（DocSpec で宣言した Doc は書かない）
 
 `DocSpec` で宣言した Doc（`DocSpec.make` に `DocField` を 1 欄 1 行）は橋渡しテストを書かない。
-`testShippedDocsMatchTheirSpec`（`DocSpec.checkFiles(DocSchemas.files())` が `Nil`）の 1 本に、`DocSchemas.files()` へ 1 行足すだけ。
+`testShippedDocsMatchTheirSpec`（`DocSpec.checkFiles(DocSchemas.files())` が `Nil`）の 1 本に、`Res.docRows` の `DocRow.docFileRow` の行が載る
+（`Res.docRows` が無い古い形のゲームは `DocSchemas.files()` へ 1 行足す）。
 欄の読み方・既定値・範囲は `DocField` / `DocSpec` が engine で 1 回だけテストされている。
 まだ宣言へ移していない Doc だけ、次の 3 本。
 
