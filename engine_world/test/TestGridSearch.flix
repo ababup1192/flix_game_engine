@@ -63,7 +63,7 @@ mod TestGridSearch {
     /// canEnter が「盤内かつ非壁」の両方を担い、探索がそれを尊重することを確認する。
     @Test
     def testDistancesDisconnectedIsAbsent(): Unit \ Assert =
-        let canEnter = c -> Grid.inRect(c, 3, 1) and c != (1, 0);
+        let canEnter = c -> Grid.inRectOf({x = fst(c), y = snd(c)}, 3, 1) and c != (1, 0);
         let field = GridSearch.distances(canEnter, (0, 0) :: Nil, 64);
         Assert.assertEq(expected = (Some(0), None),
             (Map.get((0, 0), field), Map.get((2, 0), field)))
