@@ -11,7 +11,7 @@ def testRectRectOverlapping(): Unit \ Assert =
     let posB = {x = 3.0, y = 0.0};
     let sizeA = {x = 4.0, y = 4.0};
     let sizeB = {x = 4.0, y = 4.0};
-    Assert.assertEq(expected = true, CollisionShape2D.checkRectRect(posA, sizeA, posB, sizeB))
+    Assert.assertEq(expected = true, CollisionShape2D.checkOverlap(posA, CollisionShape2D.RectShape2D({width = sizeA#x, height = sizeA#y}), posB, CollisionShape2D.RectShape2D({width = sizeB#x, height = sizeB#y})))
 
 /// 離れている矩形
 @Test
@@ -20,7 +20,7 @@ def testRectRectNotOverlapping(): Unit \ Assert =
     let posB = {x = 10.0, y = 0.0};
     let sizeA = {x = 4.0, y = 4.0};
     let sizeB = {x = 4.0, y = 4.0};
-    Assert.assertEq(expected = false, CollisionShape2D.checkRectRect(posA, sizeA, posB, sizeB))
+    Assert.assertEq(expected = false, CollisionShape2D.checkOverlap(posA, CollisionShape2D.RectShape2D({width = sizeA#x, height = sizeA#y}), posB, CollisionShape2D.RectShape2D({width = sizeB#x, height = sizeB#y})))
 
 /// 辺が接触（タンジェント）は重ならない
 @Test
@@ -29,7 +29,7 @@ def testRectRectTouching(): Unit \ Assert =
     let posB = {x = 4.0, y = 0.0};
     let sizeA = {x = 4.0, y = 4.0};
     let sizeB = {x = 4.0, y = 4.0};
-    Assert.assertEq(expected = false, CollisionShape2D.checkRectRect(posA, sizeA, posB, sizeB))
+    Assert.assertEq(expected = false, CollisionShape2D.checkOverlap(posA, CollisionShape2D.RectShape2D({width = sizeA#x, height = sizeA#y}), posB, CollisionShape2D.RectShape2D({width = sizeB#x, height = sizeB#y})))
 
 /// 完全に包含
 @Test
@@ -38,7 +38,7 @@ def testRectRectContained(): Unit \ Assert =
     let posB = {x = 0.0, y = 0.0};
     let sizeA = {x = 10.0, y = 10.0};
     let sizeB = {x = 2.0, y = 2.0};
-    Assert.assertEq(expected = true, CollisionShape2D.checkRectRect(posA, sizeA, posB, sizeB))
+    Assert.assertEq(expected = true, CollisionShape2D.checkOverlap(posA, CollisionShape2D.RectShape2D({width = sizeA#x, height = sizeA#y}), posB, CollisionShape2D.RectShape2D({width = sizeB#x, height = sizeB#y})))
 
 // ========================================================================
 // checkCircleCircle
@@ -49,21 +49,21 @@ def testRectRectContained(): Unit \ Assert =
 def testCircleCircleOverlapping(): Unit \ Assert =
     let posA = {x = 0.0, y = 0.0};
     let posB = {x = 3.0, y = 0.0};
-    Assert.assertEq(expected = true, CollisionShape2D.checkCircleCircle(posA, 2.0, posB, 2.0))
+    Assert.assertEq(expected = true, CollisionShape2D.checkOverlap(posA, CollisionShape2D.CircleShape2D({radius = 2.0}), posB, CollisionShape2D.CircleShape2D({radius = 2.0})))
 
 /// 離れている円
 @Test
 def testCircleCircleNotOverlapping(): Unit \ Assert =
     let posA = {x = 0.0, y = 0.0};
     let posB = {x = 10.0, y = 0.0};
-    Assert.assertEq(expected = false, CollisionShape2D.checkCircleCircle(posA, 2.0, posB, 2.0))
+    Assert.assertEq(expected = false, CollisionShape2D.checkOverlap(posA, CollisionShape2D.CircleShape2D({radius = 2.0}), posB, CollisionShape2D.CircleShape2D({radius = 2.0})))
 
 /// 接触（タンジェント）は重ならない
 @Test
 def testCircleCircleTouching(): Unit \ Assert =
     let posA = {x = 0.0, y = 0.0};
     let posB = {x = 4.0, y = 0.0};
-    Assert.assertEq(expected = false, CollisionShape2D.checkCircleCircle(posA, 2.0, posB, 2.0))
+    Assert.assertEq(expected = false, CollisionShape2D.checkOverlap(posA, CollisionShape2D.CircleShape2D({radius = 2.0}), posB, CollisionShape2D.CircleShape2D({radius = 2.0})))
 
 // ========================================================================
 // checkCircleRect
@@ -75,7 +75,7 @@ def testCircleRectOverlappingSide(): Unit \ Assert =
     let circlePos = {x = 0.0, y = 3.0};
     let rectPos = {x = 0.0, y = 0.0};
     let rectSize = {x = 4.0, y = 4.0};
-    Assert.assertEq(expected = true, CollisionShape2D.checkCircleRect(circlePos, 2.0, rectPos, rectSize))
+    Assert.assertEq(expected = true, CollisionShape2D.checkOverlap(circlePos, CollisionShape2D.CircleShape2D({radius = 2.0}), rectPos, CollisionShape2D.RectShape2D({width = rectSize#x, height = rectSize#y})))
 
 /// 円が矩形から離れている
 @Test
@@ -83,7 +83,7 @@ def testCircleRectNotOverlapping(): Unit \ Assert =
     let circlePos = {x = 10.0, y = 10.0};
     let rectPos = {x = 0.0, y = 0.0};
     let rectSize = {x = 4.0, y = 4.0};
-    Assert.assertEq(expected = false, CollisionShape2D.checkCircleRect(circlePos, 2.0, rectPos, rectSize))
+    Assert.assertEq(expected = false, CollisionShape2D.checkOverlap(circlePos, CollisionShape2D.CircleShape2D({radius = 2.0}), rectPos, CollisionShape2D.RectShape2D({width = rectSize#x, height = rectSize#y})))
 
 /// 円が矩形のコーナーに重なる
 @Test
@@ -91,7 +91,7 @@ def testCircleRectCornerOverlap(): Unit \ Assert =
     let circlePos = {x = 3.0, y = 3.0};
     let rectPos = {x = 0.0, y = 0.0};
     let rectSize = {x = 4.0, y = 4.0};
-    Assert.assertEq(expected = true, CollisionShape2D.checkCircleRect(circlePos, 2.0, rectPos, rectSize))
+    Assert.assertEq(expected = true, CollisionShape2D.checkOverlap(circlePos, CollisionShape2D.CircleShape2D({radius = 2.0}), rectPos, CollisionShape2D.RectShape2D({width = rectSize#x, height = rectSize#y})))
 
 /// 円が矩形のコーナー外側で離れている
 @Test
@@ -99,7 +99,7 @@ def testCircleRectCornerMiss(): Unit \ Assert =
     let circlePos = {x = 4.0, y = 4.0};
     let rectPos = {x = 0.0, y = 0.0};
     let rectSize = {x = 4.0, y = 4.0};
-    Assert.assertEq(expected = false, CollisionShape2D.checkCircleRect(circlePos, 1.0, rectPos, rectSize))
+    Assert.assertEq(expected = false, CollisionShape2D.checkOverlap(circlePos, CollisionShape2D.CircleShape2D({radius = 1.0}), rectPos, CollisionShape2D.RectShape2D({width = rectSize#x, height = rectSize#y})))
 
 /// 円の中心が矩形の内部にある
 @Test
@@ -107,7 +107,7 @@ def testCircleRectCircleInsideRect(): Unit \ Assert =
     let circlePos = {x = 0.5, y = 0.5};
     let rectPos = {x = 0.0, y = 0.0};
     let rectSize = {x = 10.0, y = 10.0};
-    Assert.assertEq(expected = true, CollisionShape2D.checkCircleRect(circlePos, 1.0, rectPos, rectSize))
+    Assert.assertEq(expected = true, CollisionShape2D.checkOverlap(circlePos, CollisionShape2D.CircleShape2D({radius = 1.0}), rectPos, CollisionShape2D.RectShape2D({width = rectSize#x, height = rectSize#y})))
 
 // ========================================================================
 // checkOverlap（汎用ディスパッチ）
@@ -222,33 +222,25 @@ def testPointToSegmentDistSqDegenerate(): Unit \ Assert =
 @Test
 def testCapsuleCircleOverlapping(): Unit \ Assert =
     Assert.assertEq(expected = true,
-        CollisionShape2D.checkCapsuleCircle(
-            {x = 0.0, y = 0.0}, 2.0, 10.0, true,
-            {x = 3.0, y = 0.0}, 2.0))
+        CollisionShape2D.checkOverlap({x = 0.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 2.0, height = 10.0, vertical = true}), {x = 3.0, y = 0.0}, CollisionShape2D.CircleShape2D({radius = 2.0})))
 
 /// 縦向きカプセルと円が離れている
 @Test
 def testCapsuleCircleNotOverlapping(): Unit \ Assert =
     Assert.assertEq(expected = false,
-        CollisionShape2D.checkCapsuleCircle(
-            {x = 0.0, y = 0.0}, 2.0, 10.0, true,
-            {x = 10.0, y = 0.0}, 2.0))
+        CollisionShape2D.checkOverlap({x = 0.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 2.0, height = 10.0, vertical = true}), {x = 10.0, y = 0.0}, CollisionShape2D.CircleShape2D({radius = 2.0})))
 
 /// カプセルの端点付近で円と重なる
 @Test
 def testCapsuleCircleOverlapNearEnd(): Unit \ Assert =
     Assert.assertEq(expected = true,
-        CollisionShape2D.checkCapsuleCircle(
-            {x = 0.0, y = 0.0}, 2.0, 10.0, true,
-            {x = 0.0, y = 7.0}, 2.5))
+        CollisionShape2D.checkOverlap({x = 0.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 2.0, height = 10.0, vertical = true}), {x = 0.0, y = 7.0}, CollisionShape2D.CircleShape2D({radius = 2.5})))
 
 /// カプセルの端点から離れている
 @Test
 def testCapsuleCircleMissNearEnd(): Unit \ Assert =
     Assert.assertEq(expected = false,
-        CollisionShape2D.checkCapsuleCircle(
-            {x = 0.0, y = 0.0}, 2.0, 10.0, true,
-            {x = 0.0, y = 8.0}, 2.0))
+        CollisionShape2D.checkOverlap({x = 0.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 2.0, height = 10.0, vertical = true}), {x = 0.0, y = 8.0}, CollisionShape2D.CircleShape2D({radius = 2.0})))
 
 // ========================================================================
 // checkCapsuleRect
@@ -262,17 +254,13 @@ def testCapsuleCircleMissNearEnd(): Unit \ Assert =
 @Test
 def testCapsuleRectOverlappingSide(): Unit \ Assert =
     Assert.assertEq(expected = true,
-        CollisionShape2D.checkCapsuleRect(
-            {x = 0.0, y = 0.0}, 2.0, 10.0, true,
-            {x = 3.5, y = 0.0}, {x = 4.0, y = 4.0}))
+        CollisionShape2D.checkOverlap({x = 0.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 2.0, height = 10.0, vertical = true}), {x = 3.5, y = 0.0}, CollisionShape2D.RectShape2D({width = 4.0, height = 4.0})))
 
 /// 縦向きカプセルと矩形が離れている
 @Test
 def testCapsuleRectNotOverlapping(): Unit \ Assert =
     Assert.assertEq(expected = false,
-        CollisionShape2D.checkCapsuleRect(
-            {x = 0.0, y = 0.0}, 2.0, 10.0, true,
-            {x = 20.0, y = 0.0}, {x = 4.0, y = 4.0}))
+        CollisionShape2D.checkOverlap({x = 0.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 2.0, height = 10.0, vertical = true}), {x = 20.0, y = 0.0}, CollisionShape2D.RectShape2D({width = 4.0, height = 4.0})))
 
 /// カプセルの半径範囲内で矩形の角と重なる
 ///
@@ -283,17 +271,13 @@ def testCapsuleRectNotOverlapping(): Unit \ Assert =
 @Test
 def testCapsuleRectCornerOverlap(): Unit \ Assert =
     Assert.assertEq(expected = true,
-        CollisionShape2D.checkCapsuleRect(
-            {x = 0.0, y = 0.0}, 2.0, 10.0, true,
-            {x = 2.5, y = 4.5}, {x = 2.0, y = 2.0}))
+        CollisionShape2D.checkOverlap({x = 0.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 2.0, height = 10.0, vertical = true}), {x = 2.5, y = 4.5}, CollisionShape2D.RectShape2D({width = 2.0, height = 2.0})))
 
 /// カプセルの半径範囲外で矩形の角と交差しない
 @Test
 def testCapsuleRectCornerMiss(): Unit \ Assert =
     Assert.assertEq(expected = false,
-        CollisionShape2D.checkCapsuleRect(
-            {x = 0.0, y = 0.0}, 1.0, 6.0, true,
-            {x = 4.0, y = 6.0}, {x = 2.0, y = 2.0}))
+        CollisionShape2D.checkOverlap({x = 0.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 1.0, height = 6.0, vertical = true}), {x = 4.0, y = 6.0}, CollisionShape2D.RectShape2D({width = 2.0, height = 2.0})))
 
 // ========================================================================
 // checkCapsuleCapsule
@@ -303,33 +287,25 @@ def testCapsuleRectCornerMiss(): Unit \ Assert =
 @Test
 def testCapsuleCapsuleOverlapping(): Unit \ Assert =
     Assert.assertEq(expected = true,
-        CollisionShape2D.checkCapsuleCapsule(
-            {x = 0.0, y = 0.0}, 2.0, 10.0, true,
-            {x = 3.0, y = 0.0}, 2.0, 10.0, true))
+        CollisionShape2D.checkOverlap({x = 0.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 2.0, height = 10.0, vertical = true}), {x = 3.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 2.0, height = 10.0, vertical = true})))
 
 /// 平行な縦向きカプセル同士が離れている
 @Test
 def testCapsuleCapsuleNotOverlapping(): Unit \ Assert =
     Assert.assertEq(expected = false,
-        CollisionShape2D.checkCapsuleCapsule(
-            {x = 0.0, y = 0.0}, 2.0, 10.0, true,
-            {x = 10.0, y = 0.0}, 2.0, 10.0, true))
+        CollisionShape2D.checkOverlap({x = 0.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 2.0, height = 10.0, vertical = true}), {x = 10.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 2.0, height = 10.0, vertical = true})))
 
 /// 縦と横のカプセルが交差している
 @Test
 def testCapsuleCapsuleCross(): Unit \ Assert =
     Assert.assertEq(expected = true,
-        CollisionShape2D.checkCapsuleCapsule(
-            {x = 0.0, y = 0.0}, 1.0, 10.0, true,
-            {x = 0.0, y = 0.0}, 1.0, 10.0, false))
+        CollisionShape2D.checkOverlap({x = 0.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 1.0, height = 10.0, vertical = true}), {x = 0.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 1.0, height = 10.0, vertical = false})))
 
 /// 接触ぎりぎりで離れている（半径の和 = 距離）
 @Test
 def testCapsuleCapsuleTouching(): Unit \ Assert =
     Assert.assertEq(expected = false,
-        CollisionShape2D.checkCapsuleCapsule(
-            {x = 0.0, y = 0.0}, 2.0, 10.0, true,
-            {x = 4.0, y = 0.0}, 2.0, 10.0, true))
+        CollisionShape2D.checkOverlap({x = 0.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 2.0, height = 10.0, vertical = true}), {x = 4.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 2.0, height = 10.0, vertical = true})))
 
 // ========================================================================
 // checkOverlap: カプセル組み合わせのディスパッチ
@@ -398,8 +374,7 @@ def testCheckOverlapCircleSlope(): Unit \ Assert =
 @Test
 def testCircleSlopeHypotenuseMtv(): Unit \ Assert =
     let n = Vec2.normalized({x = -1.0, y = -1.0});
-    let mtv = CollisionShape2D.resolveCircleSlope(
-        Vec2.mul(n, 6.0), 8.0, {x = 0.0, y = 0.0}, {x = 32.0, y = 32.0}, true);
+    let mtv = CollisionShape2D.resolveOverlap(Vec2.mul(n, 6.0), CollisionShape2D.CircleShape2D({radius = 8.0}), {x = 0.0, y = 0.0}, CollisionShape2D.SlopeShape2D({width = 32.0, height = 32.0, riseRight = true}));
     Assert.assertEq(expected = Some((-1.4142, -1.4142)), mtvRound4(mtv))
 
 /// 坂から遠い円は重ならず MTV も無い
@@ -414,30 +389,26 @@ def testCircleSlopeFarApart(): Unit \ Assert =
 /// 円が坂の垂直面（右登りの右側面 x=16）にめり込む → 真横 +x へ押し出す
 @Test
 def testCircleSlopeVerticalFaceMtv(): Unit \ Assert =
-    let mtv = CollisionShape2D.resolveCircleSlope(
-        {x = 22.0, y = 0.0}, 8.0, {x = 0.0, y = 0.0}, {x = 32.0, y = 32.0}, true);
+    let mtv = CollisionShape2D.resolveOverlap({x = 22.0, y = 0.0}, CollisionShape2D.CircleShape2D({radius = 8.0}), {x = 0.0, y = 0.0}, CollisionShape2D.SlopeShape2D({width = 32.0, height = 32.0, riseRight = true}));
     Assert.assertEq(expected = Some((2.0, 0.0)), mtvRound4(mtv))
 
 /// 円が坂の底面（y=16）にめり込む → 真下 +y へ押し出す
 @Test
 def testCircleSlopeBottomFaceMtv(): Unit \ Assert =
-    let mtv = CollisionShape2D.resolveCircleSlope(
-        {x = 0.0, y = 22.0}, 8.0, {x = 0.0, y = 0.0}, {x = 32.0, y = 32.0}, true);
+    let mtv = CollisionShape2D.resolveOverlap({x = 0.0, y = 22.0}, CollisionShape2D.CircleShape2D({radius = 8.0}), {x = 0.0, y = 0.0}, CollisionShape2D.SlopeShape2D({width = 32.0, height = 32.0, riseRight = true}));
     Assert.assertEq(expected = Some((0.0, 2.0)), mtvRound4(mtv))
 
 /// 左登り坂（riseRight=false）の斜辺 → 鏡像の法線 (+1,-1)/√2 へ押し出す
 @Test
 def testCircleSlopeRiseLeftMtv(): Unit \ Assert =
     let n = Vec2.normalized({x = 1.0, y = -1.0});
-    let mtv = CollisionShape2D.resolveCircleSlope(
-        Vec2.mul(n, 6.0), 8.0, {x = 0.0, y = 0.0}, {x = 32.0, y = 32.0}, false);
+    let mtv = CollisionShape2D.resolveOverlap(Vec2.mul(n, 6.0), CollisionShape2D.CircleShape2D({radius = 8.0}), {x = 0.0, y = 0.0}, CollisionShape2D.SlopeShape2D({width = 32.0, height = 32.0, riseRight = false}));
     Assert.assertEq(expected = Some((1.4142, -1.4142)), mtvRound4(mtv))
 
 /// 円の中心が坂の内部 → 最も浅い辺（この配置では底面）へ、辺までの距離＋半径ぶん押し出す
 @Test
 def testCircleSlopeCenterInsideMtv(): Unit \ Assert =
-    let mtv = CollisionShape2D.resolveCircleSlope(
-        {x = 10.0, y = 12.0}, 2.0, {x = 0.0, y = 0.0}, {x = 32.0, y = 32.0}, true);
+    let mtv = CollisionShape2D.resolveOverlap({x = 10.0, y = 12.0}, CollisionShape2D.CircleShape2D({radius = 2.0}), {x = 0.0, y = 0.0}, CollisionShape2D.SlopeShape2D({width = 32.0, height = 32.0, riseRight = true}));
     Assert.assertEq(expected = Some((0.0, 6.0)), mtvRound4(mtv))
 
 /// resolveOverlap: 坂が A 側のときは円側 MTV の符号反転になる
@@ -490,30 +461,26 @@ def testCheckOverlapSlopeDispatchSymmetry(): Unit \ Assert =
 /// 縦カプセルが矩形の左辺にめり込む → 真横 -x へ 1 押し出す
 @Test
 def testCapsuleRectSideMtv(): Unit \ Assert =
-    let mtv = CollisionShape2D.resolveCapsuleRect(
-        {x = 0.0, y = 0.0}, 2.0, 10.0, true, {x = 5.0, y = 0.0}, {x = 8.0, y = 8.0});
+    let mtv = CollisionShape2D.resolveOverlap({x = 0.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 2.0, height = 10.0, vertical = true}), {x = 5.0, y = 0.0}, CollisionShape2D.RectShape2D({width = 8.0, height = 8.0}));
     Assert.assertEq(expected = Some((-1.0, 0.0)), mtvRound4(mtv))
 
 /// 縦カプセルと円 → 軸線分上の最近接点から円の反対向きへ押し出す
 @Test
 def testCapsuleCircleMtv(): Unit \ Assert =
-    let mtv = CollisionShape2D.resolveCapsuleCircle(
-        {x = 0.0, y = 0.0}, 2.0, 10.0, true, {x = 3.0, y = 0.0}, 2.0);
+    let mtv = CollisionShape2D.resolveOverlap({x = 0.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 2.0, height = 10.0, vertical = true}), {x = 3.0, y = 0.0}, CollisionShape2D.CircleShape2D({radius = 2.0}));
     Assert.assertEq(expected = Some((-1.0, 0.0)), mtvRound4(mtv))
 
 /// 平行な縦カプセル同士 → 半径和 4 に対し軸間距離 3 → 不足 1 を -x へ押し出す
 @Test
 def testCapsuleCapsuleParallelMtv(): Unit \ Assert =
-    let mtv = CollisionShape2D.resolveCapsuleCapsule(
-        {x = 0.0, y = 0.0}, 2.0, 10.0, true, {x = 3.0, y = 0.0}, 2.0, 10.0, true);
+    let mtv = CollisionShape2D.resolveOverlap({x = 0.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 2.0, height = 10.0, vertical = true}), {x = 3.0, y = 0.0}, CollisionShape2D.CapsuleShape2D({radius = 2.0, height = 10.0, vertical = true}));
     Assert.assertEq(expected = Some((-1.0, 0.0)), mtvRound4(mtv))
 
 /// 縦カプセルの下端が 45° 坂の斜辺にめり込む → 斜辺法線 (-1,-1)/√2 へ押し出す。
 /// 下端 (-2,-2) から斜辺までの距離は 2√2 → めり込み 4-2√2 ≈ 1.1716。
 @Test
 def testCapsuleSlopeHypotenuseMtv(): Unit \ Assert =
-    let mtv = CollisionShape2D.resolveCapsuleSlope(
-        {x = -2.0, y = -5.0}, 4.0, 14.0, true, {x = 0.0, y = 0.0}, {x = 32.0, y = 32.0}, true);
+    let mtv = CollisionShape2D.resolveOverlap({x = -2.0, y = -5.0}, CollisionShape2D.CapsuleShape2D({radius = 4.0, height = 14.0, vertical = true}), {x = 0.0, y = 0.0}, CollisionShape2D.SlopeShape2D({width = 32.0, height = 32.0, riseRight = true}));
     Assert.assertEq(expected = Some((-0.8284, -0.8284)), mtvRound4(mtv))
 
 // ========================================================================
@@ -573,37 +540,37 @@ def testPolygonBoundsValley(): Unit \ Assert =
 @Test
 def testCirclePolygonOverlapping(): Unit \ Assert =
     Assert.assertEq(expected = true,
-        CollisionShape2D.checkCirclePolygon({x = 10.0, y = 2.2}, 1.0, {x = 10.0, y = 5.0}, polygonSquarePoints()))
+        CollisionShape2D.checkOverlap({x = 10.0, y = 2.2}, CollisionShape2D.CircleShape2D({radius = 1.0}), {x = 10.0, y = 5.0}, CollisionShape2D.PolygonShape2D({points = polygonSquarePoints()})))
 
 /// 円が多角形から離れている
 @Test
 def testCirclePolygonNotOverlapping(): Unit \ Assert =
     Assert.assertEq(expected = false,
-        CollisionShape2D.checkCirclePolygon({x = 10.0, y = 1.0}, 1.0, {x = 10.0, y = 5.0}, polygonSquarePoints()))
+        CollisionShape2D.checkOverlap({x = 10.0, y = 1.0}, CollisionShape2D.CircleShape2D({radius = 1.0}), {x = 10.0, y = 5.0}, CollisionShape2D.PolygonShape2D({points = polygonSquarePoints()})))
 
 /// 辺に接触ちょうど（距離 = 半径）は重ならない
 @Test
 def testCirclePolygonTouching(): Unit \ Assert =
     Assert.assertEq(expected = false,
-        CollisionShape2D.checkCirclePolygon({x = 10.0, y = 2.0}, 1.0, {x = 10.0, y = 5.0}, polygonSquarePoints()))
+        CollisionShape2D.checkOverlap({x = 10.0, y = 2.0}, CollisionShape2D.CircleShape2D({radius = 1.0}), {x = 10.0, y = 5.0}, CollisionShape2D.PolygonShape2D({points = polygonSquarePoints()})))
 
 /// 円の中心が多角形の内部にある（包含）
 @Test
 def testCirclePolygonCenterInside(): Unit \ Assert =
     Assert.assertEq(expected = true,
-        CollisionShape2D.checkCirclePolygon({x = 10.0, y = 5.0}, 1.0, {x = 10.0, y = 5.0}, polygonSquarePoints()))
+        CollisionShape2D.checkOverlap({x = 10.0, y = 5.0}, CollisionShape2D.CircleShape2D({radius = 1.0}), {x = 10.0, y = 5.0}, CollisionShape2D.PolygonShape2D({points = polygonSquarePoints()})))
 
 /// 凹の pin: V 字の空隙に浮く円は重ならない（凸包近似ならここで true になってしまう）
 @Test
 def testCirclePolygonValleyNotchFloat(): Unit \ Assert =
     Assert.assertEq(expected = false,
-        CollisionShape2D.checkCirclePolygon({x = 0.0, y = -1.0}, 1.0, {x = 0.0, y = 0.0}, polygonValleyPoints()))
+        CollisionShape2D.checkOverlap({x = 0.0, y = -1.0}, CollisionShape2D.CircleShape2D({radius = 1.0}), {x = 0.0, y = 0.0}, CollisionShape2D.PolygonShape2D({points = polygonValleyPoints()})))
 
 /// 凹の pin: 谷底 (0,2) に届く大きさの円は重なる
 @Test
 def testCirclePolygonValleyBottomTouch(): Unit \ Assert =
     Assert.assertEq(expected = true,
-        CollisionShape2D.checkCirclePolygon({x = 0.0, y = 0.0}, 3.0, {x = 0.0, y = 0.0}, polygonValleyPoints()))
+        CollisionShape2D.checkOverlap({x = 0.0, y = 0.0}, CollisionShape2D.CircleShape2D({radius = 3.0}), {x = 0.0, y = 0.0}, CollisionShape2D.PolygonShape2D({points = polygonValleyPoints()})))
 
 // ========================================================================
 // checkCapsulePolygon
@@ -614,22 +581,19 @@ def testCirclePolygonValleyBottomTouch(): Unit \ Assert =
 @Test
 def testCapsulePolygonFloorContact(): Unit \ Assert =
     Assert.assertEq(expected = true,
-        CollisionShape2D.checkCapsulePolygon(
-            {x = -3.0, y = -3.8}, 1.0, 6.0, true, {x = 0.0, y = 0.0}, polygonValleyPoints()))
+        CollisionShape2D.checkOverlap({x = -3.0, y = -3.8}, CollisionShape2D.CapsuleShape2D({radius = 1.0, height = 6.0, vertical = true}), {x = 0.0, y = 0.0}, CollisionShape2D.PolygonShape2D({points = polygonValleyPoints()})))
 
 /// 縦カプセルの上端が谷ブロックの底面（y=4）に頭をぶつける
 @Test
 def testCapsulePolygonCeilingContact(): Unit \ Assert =
     Assert.assertEq(expected = true,
-        CollisionShape2D.checkCapsulePolygon(
-            {x = 0.0, y = 6.4}, 1.0, 6.0, true, {x = 0.0, y = 0.0}, polygonValleyPoints()))
+        CollisionShape2D.checkOverlap({x = 0.0, y = 6.4}, CollisionShape2D.CapsuleShape2D({radius = 1.0, height = 6.0, vertical = true}), {x = 0.0, y = 0.0}, CollisionShape2D.PolygonShape2D({points = polygonValleyPoints()})))
 
 /// 縦カプセルが多角形から離れている
 @Test
 def testCapsulePolygonApart(): Unit \ Assert =
     Assert.assertEq(expected = false,
-        CollisionShape2D.checkCapsulePolygon(
-            {x = 0.0, y = 9.0}, 1.0, 6.0, true, {x = 0.0, y = 0.0}, polygonValleyPoints()))
+        CollisionShape2D.checkOverlap({x = 0.0, y = 9.0}, CollisionShape2D.CapsuleShape2D({radius = 1.0, height = 6.0, vertical = true}), {x = 0.0, y = 0.0}, CollisionShape2D.PolygonShape2D({points = polygonValleyPoints()})))
 
 // ========================================================================
 // resolveCirclePolygon
@@ -638,37 +602,32 @@ def testCapsulePolygonApart(): Unit \ Assert =
 /// 外から上辺（y=-2）へ浅くめり込み → 真上 -y へ不足ぶん 0.5 押し出す
 @Test
 def testResolveCirclePolygonShallowMtv(): Unit \ Assert =
-    let mtv = CollisionShape2D.resolveCirclePolygon(
-        {x = 0.0, y = -3.0}, 1.5, {x = 0.0, y = 0.0}, polygonSquarePoints());
+    let mtv = CollisionShape2D.resolveOverlap({x = 0.0, y = -3.0}, CollisionShape2D.CircleShape2D({radius = 1.5}), {x = 0.0, y = 0.0}, CollisionShape2D.PolygonShape2D({points = polygonSquarePoints()}));
     Assert.assertEq(expected = Some((0.0, -0.5)), mtvRound4(mtv))
 
 /// 中心が内部 → 最短の境界（上辺・距離 1）へ、距離＋半径 = 2.5 押し出す
 @Test
 def testResolveCirclePolygonInsideMtv(): Unit \ Assert =
-    let mtv = CollisionShape2D.resolveCirclePolygon(
-        {x = 0.0, y = -1.0}, 1.5, {x = 0.0, y = 0.0}, polygonSquarePoints());
+    let mtv = CollisionShape2D.resolveOverlap({x = 0.0, y = -1.0}, CollisionShape2D.CircleShape2D({radius = 1.5}), {x = 0.0, y = 0.0}, CollisionShape2D.PolygonShape2D({points = polygonSquarePoints()}));
     Assert.assertEq(expected = Some((0.0, -2.5)), mtvRound4(mtv))
 
 /// 凹の pin: V 字の空隙で左斜面にめり込んだ円は、斜面から離れる向き（左上）へ押される。
 /// 窪みの奥（谷底方向）へ向かない。斜面最近接点 (-2.5,-0.5)・距離 0.5√2 → 不足 (√2-1)/2 ずつ。
 @Test
 def testResolveCirclePolygonNotchMtv(): Unit \ Assert =
-    let mtv = CollisionShape2D.resolveCirclePolygon(
-        {x = -2.0, y = -1.0}, 1.0, {x = 0.0, y = 0.0}, polygonValleyPoints());
+    let mtv = CollisionShape2D.resolveOverlap({x = -2.0, y = -1.0}, CollisionShape2D.CircleShape2D({radius = 1.0}), {x = 0.0, y = 0.0}, CollisionShape2D.PolygonShape2D({points = polygonValleyPoints()}));
     Assert.assertEq(expected = Some((0.2071, -0.2071)), mtvRound4(mtv))
 
 /// 時計回りで渡しても反時計回りと同じ結果（巻き順正規化の pin）
 @Test
 def testResolveCirclePolygonClockwiseMtv(): Unit \ Assert =
-    let mtv = CollisionShape2D.resolveCirclePolygon(
-        {x = -2.0, y = -1.0}, 1.0, {x = 0.0, y = 0.0}, List.reverse(polygonValleyPoints()));
+    let mtv = CollisionShape2D.resolveOverlap({x = -2.0, y = -1.0}, CollisionShape2D.CircleShape2D({radius = 1.0}), {x = 0.0, y = 0.0}, CollisionShape2D.PolygonShape2D({points = List.reverse(polygonValleyPoints())}));
     Assert.assertEq(expected = Some((0.2071, -0.2071)), mtvRound4(mtv))
 
 /// 3 頂点未満は潰れていて押し出す向きを決められない → None
 @Test
 def testResolveCirclePolygonTooFewPoints(): Unit \ Assert =
-    let mtv = CollisionShape2D.resolveCirclePolygon(
-        {x = 1.0, y = 0.0}, 2.0, {x = 0.0, y = 0.0}, {x = 0.0, y = 0.0} :: {x = 4.0, y = 0.0} :: Nil);
+    let mtv = CollisionShape2D.resolveOverlap({x = 1.0, y = 0.0}, CollisionShape2D.CircleShape2D({radius = 2.0}), {x = 0.0, y = 0.0}, CollisionShape2D.PolygonShape2D({points = {x = 0.0, y = 0.0} :: {x = 4.0, y = 0.0} :: Nil}));
     Assert.assertEq(expected = None, mtvRound4(mtv))
 
 // ========================================================================
@@ -678,15 +637,13 @@ def testResolveCirclePolygonTooFewPoints(): Unit \ Assert =
 /// 谷の左斜面に接地した縦カプセル → 斜面の外向き（左上 45°）へ押し出す
 @Test
 def testResolveCapsulePolygonFloorMtv(): Unit \ Assert =
-    let mtv = CollisionShape2D.resolveCapsulePolygon(
-        {x = -3.0, y = -3.8}, 1.0, 6.0, true, {x = 0.0, y = 0.0}, polygonValleyPoints());
+    let mtv = CollisionShape2D.resolveOverlap({x = -3.0, y = -3.8}, CollisionShape2D.CapsuleShape2D({radius = 1.0, height = 6.0, vertical = true}), {x = 0.0, y = 0.0}, CollisionShape2D.PolygonShape2D({points = polygonValleyPoints()}));
     Assert.assertEq(expected = Some((0.3071, -0.3071)), mtvRound4(mtv))
 
 /// 谷ブロックの底面（y=4）に頭をぶつけた縦カプセル → 真下 +y へ 0.6 押し出す
 @Test
 def testResolveCapsulePolygonCeilingMtv(): Unit \ Assert =
-    let mtv = CollisionShape2D.resolveCapsulePolygon(
-        {x = 0.0, y = 6.4}, 1.0, 6.0, true, {x = 0.0, y = 0.0}, polygonValleyPoints());
+    let mtv = CollisionShape2D.resolveOverlap({x = 0.0, y = 6.4}, CollisionShape2D.CapsuleShape2D({radius = 1.0, height = 6.0, vertical = true}), {x = 0.0, y = 0.0}, CollisionShape2D.PolygonShape2D({points = polygonValleyPoints()}));
     Assert.assertEq(expected = Some((0.0, 0.6)), mtvRound4(mtv))
 
 // ========================================================================

@@ -7,12 +7,12 @@ mod TestContentHash {
 
     @Test
     def testSameIntsGiveSameKey(): Unit \ Assert =
-        Assert.assertEq(expected = ContentHash.mixInt32s(ints(19), ContentHash.start()), ContentHash.mixInt32s(ints(19), ContentHash.start()))
+        Assert.assertEq(expected = ContentHash.combineInt32s(ints(19), ContentHash.start()), ContentHash.combineInt32s(ints(19), ContentHash.start()))
 
     /// 4 つずつ混ぜる所（頭の 16 個）と、残りを 1 つずつ混ぜる所（17 番目から）のどちらの 1 つが違っても、長さが違っても鍵が違う。
     @Test
     def testOneChangedIntChangesKey(): Unit \ Assert =
-        let key = (v: Vector[Int32]) -> ContentHash.mixInt32s(v, ContentHash.start());
+        let key = (v: Vector[Int32]) -> ContentHash.combineInt32s(v, ContentHash.start());
         let base = key(ints(19));
         Assert.assertEq(expected = (false, false, false),
             (key(Vector.update(5, -1, ints(19))) == base, key(Vector.update(17, -1, ints(19))) == base, key(ints(20)) == base))
@@ -20,17 +20,17 @@ mod TestContentHash {
     @Test
     def testFloatKeyTellsNegativeZero(): Unit \ Assert =
         let negativeZero = 0.0 * -1.0;
-        Assert.assertFalse(ContentHash.mixFloat64s(Vector#{ 0.0 }, ContentHash.start()) == ContentHash.mixFloat64s(Vector#{ negativeZero }, ContentHash.start()))
+        Assert.assertFalse(ContentHash.combineFloat64s(Vector#{ 0.0 }, ContentHash.start()) == ContentHash.combineFloat64s(Vector#{ negativeZero }, ContentHash.start()))
 
     @Test
     def testInt16KeyFollowsEveryValue(): Unit \ Assert =
-        let key = (v: Vector[Int16]) -> ContentHash.mixInt16s(v, ContentHash.start());
+        let key = (v: Vector[Int16]) -> ContentHash.combineInt16s(v, ContentHash.start());
         let base = Vector.range(0, 11) |> Vector.map(i -> Int32.clampToInt16(min = -32768i16, max = 32767i16, i * 300));
         Assert.assertEq(expected = (false, false), (key(Vector.update(2, 1i16, base)) == key(base), key(Vector.update(9, 1i16, base)) == key(base)))
 
     @Test
     def testStringKeyFollowsText(): Unit \ Assert =
-        Assert.assertFalse(ContentHash.mixString("ab", ContentHash.start()) == ContentHash.mixString("ba", ContentHash.start()))
+        Assert.assertFalse(ContentHash.combineString("ab", ContentHash.start()) == ContentHash.combineString("ba", ContentHash.start()))
 
     @Test
     def testHexIsSixteenDigitsWithLeadingZeros(): Unit \ Assert =

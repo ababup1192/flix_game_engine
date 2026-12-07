@@ -1020,7 +1020,7 @@ mod Scenes {
         { name = "skinNormal", via = ShotVia.ViaScreen, repeats = 1, targets = Map.empty(), exact = false, passes = Nil, items =
             Render.scene3d({ x = 40.0, y = 20.0 }, scene) :: Nil }
 
-    // ── scene 24〜26: 段つきの絵（mipmap。GL は sg_texMip と段つきの sampler・CPU は ShaderEval.evalMaterial3Mip）。B 段階 ──
+    // ── scene 24〜26: 段つきの絵（mipmap。GL は sg_texMip と段つきの sampler・CPU は ShaderEval.evalMaterial3dMip）。B 段階 ──
     // 遠くまで伸びる床に、1 テクセルごとの濃淡の市松を貼る。段が効けば遠くは中間の灰に落ち着き、効かなければ市松がざらつく。
     // 素の uv（mipFloor）・Scaled で uv を何倍にもした座標（mipFloorScaled）・shared に書いた atWorld の world の座標（mipFloorWorld）の 3 通りで、
     // GL の dFdx と CPU の隣の画素の評価が同じ段を選ぶかを見る。

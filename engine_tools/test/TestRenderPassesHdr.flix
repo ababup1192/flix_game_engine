@@ -56,7 +56,7 @@ mod TestRenderPassesHdr {
     /// 本編（8bit）で images を surfaces で読んだ絵の (x, y) の画素。
     def screenPixel(images: Map[String, SoftRaster.PassImage], surfaces: List[SoftRaster.SurfaceCmd],
                     drawables: List[GameEngine.Drawable], x: Int32, y: Int32): (Int32, Int32, Int32, Int32) \ IO =
-        channels(SoftRaster.renderToImageFull(req(cfg(1), drawables), surfaces, Map.empty(), images).getRGB(x, y))
+        channels(SoftRaster.renderToImage(req(cfg(1), drawables), { surfaces = surfaces, images = images | SoftRaster.noExtras() }).getRGB(x, y))
 
     /// Rgba16Float の絵の (x, y) の (r, g, b, α)。Rgba8Unorm が来たら止める。
     def hdrPixel(img: SoftRaster.PassImage, x: Int32, y: Int32): (Float64, Float64, Float64, Float64) =

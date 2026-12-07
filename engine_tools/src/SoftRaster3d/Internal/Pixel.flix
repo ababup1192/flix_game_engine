@@ -91,7 +91,7 @@ pub mod SoftRaster3d.Internal.Pixel {
     // WhyNot: いつも右隣と下隣を取らない — GL の dFdx / dFdy は 2 × 2 の区画の中の差なので、奇数の列では左隣との差になる。
     //   右隣で取ると奇数の列の lod が半画素ずれ、段の境目の画素が GL とそろわない（区画は層の左上を原点に取る）。
     // WhyNot: 段つきの絵を読む材質かを見てから隣を求める形にしない — 法線マップも隣の uv を読むので分岐が 2 つに割れる。ここは重みの
-    //   足し算で済み、重い評価（隣の bindings からの評価）は ShaderEval.evalMaterial3Mip が段つきの材質だけで行う。
+    //   足し算で済み、重い評価（隣の bindings からの評価）は ShaderEval.evalMaterial3dMip が段つきの材質だけで行う。
     pub def neighborWeights(tri: Tri, pixel: (Int32, Int32), l0: Float64, l1: Float64): NeighborWeights =
         let Tri.Tri(v, area, _, _, _) = tri;
         let (px, py) = pixel;
@@ -173,7 +173,7 @@ pub mod SoftRaster3d.Internal.Pixel {
     pub def isCutAway(m: Mat, time: Float64, affine: Float64, v: Vector[Float64], weights: (Float64, Float64, Float64, Float64)): Bool =
         let Mat.Mat(compiled, cutoff, _, _, _, _, _, _, _) = m;
         // WhyNot: cutoff が 0 の材質で α を求めない — cutout でない材質の画素ごとに材質の式を 1 回余分に回すことになる。
-        cutoff > 0.0 and ShaderEval.evalMaterial3(compiled, materialSurfaceAt(affine, v, weights), time)#alpha < cutoff
+        cutoff > 0.0 and ShaderEval.evalMaterial3d(compiled, materialSurfaceAt(affine, v, weights), time)#alpha < cutoff
 
     pub def perspectiveUv(v: Vector[Float64], l0: Float64, l1: Float64, l2: Float64,
                       q0: Float64, q1: Float64, q2: Float64): (Float64, Float64) =
@@ -352,8 +352,8 @@ pub mod SoftRaster3d.Internal.Pixel {
                       glossyFogged: ((Float64, Float64, Float64), Float64, Float64, Float64) -> (Float64, Float64, Float64)): (Float64, Float64, Float64, Float64) =
         let Mat.Mat(compiled, _, tr, tg, tb, _, intensity, _, transmits) = m;
         let (nextX, nextY) = neighbors;
-        let sample = if (copy#active) ShaderEval.evalMaterial3MipCopy(compiled, point, nextX, nextY, time, copy#fragX, copy#fragY, copy#bendX, copy#bendY, copy#viewDistance, copy#viewY)
-                     else ShaderEval.evalMaterial3Mip(compiled, point, nextX, nextY, time);
+        let sample = if (copy#active) ShaderEval.evalMaterial3dMipCopy(compiled, point, nextX, nextY, time, copy#fragX, copy#fragY, copy#bendX, copy#bendY, copy#viewDistance, copy#viewY)
+                     else ShaderEval.evalMaterial3dMip(compiled, point, nextX, nextY, time);
         let a = sample#albedo;
         let e = sample#emission;
         // WhyNot: emission の無い材質（0 の色）を変換に通さない — 0 は変換しても 0 で、材質の画素ごとに 3 回の表引きが無駄になる。

@@ -54,7 +54,7 @@ mod TestAllocGrowth {
     /// 幅 1 の通路（n×1 マス）を端から塗る。到達できるマス数がそのまま n になるので、
     /// N を増やしても近傍の数（1 マスあたり 4）は動かない。
     def reachableCells(n: Int32): Int32 =
-        GridSearch.reachable(c -> Grid.inRect(c, n, 1), (0, 0), n) |> List.length
+        GridSearch.reachable(c -> Grid.inRectOf({x = fst(c), y = snd(c)}, n, 1), (0, 0), n) |> List.length
 
     /// 割り当てバイト数を読める JVM である（読めないと以下の 3 つは 0 しか見ない）
     @Test

@@ -58,6 +58,13 @@ grep は別の mod の同じ名前を拾い、`use` で入れた素の名前を�
 | `is*` / `has*` / `can*` | Bool を返す |
 | `set*` / `with*` | 値を差し替える（`with*` は元を変えず新しい値を返す） |
 | `to*` / `as*` | 型を変える（`to*` は作り直す・`as*` は見方を変えるだけ） |
+| `xOf(元…)` | 渡した 1 つの元から値を取り出す・求める（引数が元）。副作用なしで安く、取り出せない時は `Option`。`get*` は欄や Map を引くだけの物で、導く計算があれば `xOf`。例 `Camera.viewTransformOf` |
+| `xAt(…, 点)` | 時刻・位置・添字 1 つの点での値（`Journey.sampleAt`）か、その点へ置いた物（`RawDraw.boxAt`）。ファイルを読むのは `load*` |
+| `xOn(…, 時計か記録)` | 渡した時計（`Clock.Time`）か記録（`PlaybackLog`）の上で同じ計算をする版。例 `Timeline.playheadOn`・`Lifetime.fireOn`。Clock.Time 版が本線 |
+| `xWith(…, 追加)` | 追加の引数（palette・resolver・cache・比べ方）を足した版。無印は既定を使う。前置の `with*` とは別 |
+| `xFor(…, 区分)` | 渡した区分（SizeClass・variant）向けに選ぶ版。例 `Scene3d.directionalShadowFor` |
+
+`make*` は渡した部品から新しい値を組み立てる（引数が材料）。`xOf` は渡した 1 つの元から値を読む・導く（引数が元）。
 
 **1 つの動詞に 2 つの意味を持たせない**（`get` が実は読み込みに行く名前は、呼ぶ側が値段を読み違える）。
 

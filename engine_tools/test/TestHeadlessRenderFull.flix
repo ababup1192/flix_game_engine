@@ -1,5 +1,5 @@
 // HeadlessRender.renderPngFull — ShaderDoc の面と追加フォントを 1 枚に一緒に渡せること。
-// 追加フォントが届いたかは、渡した時と渡さない時で絵が変わるか、SoftRaster.renderFull に直に渡した絵と同じかで見る。
+// 追加フォントが届いたかは、渡した時と渡さない時で絵が変わるか、SoftRaster.render に直に渡した絵と同じかで見る。
 // 字の縁のならし（textAntialias）は本ごとの表（Scene#fontAntialias）で決められ、表に入れた本の字だけが絵全体の設定と違う。
 mod TestHeadlessRenderFull {
     import java.io.File
@@ -38,7 +38,7 @@ mod TestHeadlessRenderFull {
     def scene(fonts: Map[String, SoftRaster.FontEntry], drawables: List[GameEngine.Drawable]): HeadlessRender.Scene =
         { passes = Nil, drawables = drawables, polygons = Nil, surfaces = surface() :: Nil, scenes = Nil, fonts = fonts, fontAntialias = Map.empty(), multiMeshCounts = Nil }
 
-    /// 面と追加フォントを一緒に渡した絵は、SoftRaster.renderFull に同じ物を直に渡した絵とバイトまで同じ。
+    /// 面と追加フォントを一緒に渡した絵は、SoftRaster.render に同じ物を直に渡した絵とバイトまで同じ。
     @Test
     def testFullMatchesSoftRasterRenderFull(): Unit \ IO + Assert =
         let (drawables, fonts) = altText();
@@ -48,7 +48,7 @@ mod TestHeadlessRenderFull {
             { drawables = drawables, polygons = Nil, design = c#design, scale = c#scale, background = c#background,
               texturePath = c#texturePath, fontTtf = c#fontTtf, fontAtlas = c#fontAtlas, outPath = "${outDir()}/direct.png",
               shapeAntialias = c#shapeAntialias, textAntialias = c#textAntialias, scenes = Nil, generated = Nil };
-        SoftRaster.renderFull(req, surface() :: Nil, fonts, Map.empty());
+        SoftRaster.render(req, { surfaces = surface() :: Nil, fonts = fonts | SoftRaster.noExtras() });
         Assert.assertEq(expected = bytesOf("${outDir()}/direct.png"), bytesOf("${outDir()}/full.png"))
 
     /// 追加フォントを渡さないと、その字は描けず絵が変わる（渡した本が字に届いている）。

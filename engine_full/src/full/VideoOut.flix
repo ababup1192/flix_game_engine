@@ -469,7 +469,7 @@ pub mod VideoOut {
                     texturePath = cfg#texturePath, fontTtf = cfg#fontTtf,
                     fontAtlas = cfg#fontAtlas, outPath = "",
                     shapeAntialias = cfg#shapeAntialias, textAntialias = cfg#textAntialias, scenes = Nil, generated = cfg#generated };
-        let full = SoftRaster.renderToImageCached(req, sc :: Nil, video#extraFonts, Map.empty(), warnLog, textures);
+        let full = SoftRaster.renderToImage(req, { surfaces = sc :: Nil, fonts = video#extraFonts, warnLog = Some(warnLog), cache = Some(textures) | SoftRaster.noExtras() });
         // 面の位置と大きさは design px。書き出した絵は出力の画素なので scale 倍で切り抜く。
         let px = v -> roundInt(v * Int32.toFloat64(cfg#scale));
         let x = Int32.max(0, px(r#position#x));

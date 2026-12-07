@@ -11,7 +11,7 @@ pub mod ContentHash {
     pub def start(): Int64 = -3750763034362895579i64
 
     /// 鍵 h へ 64 bit の語 word を 1 つ強く混ぜる（ShaderDoc の材質の鍵も同じ混ぜ方）。
-    pub def mix(word: Int64, h: Int64): Int64 =
+    pub def combine(word: Int64, h: Int64): Int64 =
         finalize(Int64.bitwiseXor(h * 1099511628211i64, word))
 
     /// FNV-1a の 1 段（x 全体を 1 度に混ぜる）。散らしが弱いので、最後に finalize を通して使う。
@@ -24,22 +24,22 @@ pub mod ContentHash {
         Int64.bitwiseXor(b, Int64.logicalRightShift(dist = 33, b))
 
     /// 字 s（長さと UTF-16 の並び）を混ぜる。
-    pub def mixString(s: String, h: Int64): Int64 =
+    pub def combineString(s: String, h: Int64): Int64 =
         let n = String.length(s);
-        String.foldLeft((acc, c) -> mix(Int32.toInt64(Char.toBmpCodePoint(c)), acc), mix(Int32.toInt64(n), h), s)
+        String.foldLeft((acc, c) -> combine(Int32.toInt64(Char.toBmpCodePoint(c)), acc), combine(Int32.toInt64(n), h), s)
 
     /// 数の並び v（長さと値のビット）を混ぜる。
-    pub def mixInt32s(v: Vector[Int32], h: Int64): Int64 =
-        mix(int32Lanes(v, Vector.length(v), 0, lane0(), lane1()), h)
+    pub def combineInt32s(v: Vector[Int32], h: Int64): Int64 =
+        combine(int32Lanes(v, Vector.length(v), 0, lane0(), lane1()), h)
 
     /// 数の並び v（長さと値のビット）を混ぜる。
-    pub def mixInt16s(v: Vector[Int16], h: Int64): Int64 =
-        mix(int16Lanes(v, Vector.length(v), 0, lane0(), lane1()), h)
+    pub def combineInt16s(v: Vector[Int16], h: Int64): Int64 =
+        combine(int16Lanes(v, Vector.length(v), 0, lane0(), lane1()), h)
 
     /// 浮動小数の並び v（長さと値のビット。NaN は 1 つのビットにまとめ、-0.0 と 0.0 は分ける）を混ぜる。
     // WhyNot: -0.0 を 0.0 にそろえない — 中身の確かめ（java.util.Arrays.equals）が 2 つを違う値と見るので、鍵も分ける。
-    pub def mixFloat64s(v: Vector[Float64], h: Int64): Int64 =
-        mix(float64Lanes(v, Vector.length(v), 0, lane0(), lane1()), h)
+    pub def combineFloat64s(v: Vector[Float64], h: Int64): Int64 =
+        combine(float64Lanes(v, Vector.length(v), 0, lane0(), lane1()), h)
 
     // ── 中身の比べ（鍵で引き当てた後の確かめ）──
     // WhyNot: Vector の == で比べない — Float64 の == は -0.0 と 0.0 を同じに・NaN を違うと見て、鍵（ビット）と食い違う。

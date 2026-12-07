@@ -1,6 +1,6 @@
 // SoftRaster3d の 3D の色（線形の量で計算し、色を作った直後に画面の値へ戻す）を、Scene3d の頭の「3D の色」の表の行ごとに式から導いた値で確かめる。
 //   値は 0 と 1 を避けて 0.5 などで置く（0 と 1 は sRGB の曲線で動かない点で、変換の抜けや 2 回がけが見えない）。
-//   場面は入口（SoftRaster.renderToImageFull）を通して描く。
+//   場面は入口（SoftRaster.renderToImage）を通して描く。
 // 場面はどれも 8×8（倍率 1）。カメラは原点で +Z を向き、縦の画角 90 度。板は z = 2 で画面いっぱい（x y −2..2）。
 mod TestSoftRaster3dLinear {
     import java.awt.image.BufferedImage
@@ -53,7 +53,7 @@ mod TestSoftRaster3dLinear {
                             ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
               outPath = "", shapeAntialias = true, textAntialias = true,
               scenes = { at = Vec2.zero(), clip = None, scene = scene } :: Nil, generated = Nil };
-        SoftRaster.renderToImageFull(req, Nil, Map.empty(), Map.empty())
+        SoftRaster.renderToImage(req, SoftRaster.noExtras())
 
     def redAt(img: BufferedImage, x: Int32, y: Int32): Int32 \ IO = Int32.bitwiseAnd(Int32.logicalRightShift(dist = 16, img.getRGB(x, y)), 255)
 

@@ -268,7 +268,7 @@ pub mod ShaderDoc.Internal.SpecKey {
     pub def hashMaterial(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade]): Int64 = region rc {
         let acc = Ref.fresh(rc, -3750763034362895579i64);
         let names: Ref[Map[String, Int32], rc] = Ref.fresh(rc, Map.empty());
-        let tok = (t: Int64) -> Ref.put(ContentHash.mix(t, Ref.get(acc)), acc);
+        let tok = (t: Int64) -> Ref.put(ContentHash.combine(t, Ref.get(acc)), acc);
         let tex = (n: String) -> {
             let seen = Ref.get(names);
             match Map.get(n, seen) {

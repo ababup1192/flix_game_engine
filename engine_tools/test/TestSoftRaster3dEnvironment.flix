@@ -44,7 +44,7 @@ mod TestSoftRaster3dEnvironment {
                             ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
               outPath = "", shapeAntialias = true, textAntialias = true,
               scenes = { at = Vec2.zero(), clip = None, scene = scene } :: Nil, generated = Nil };
-        SoftRaster.renderToImageFull(req, Nil, Map.empty(), Map.empty())
+        SoftRaster.renderToImage(req, SoftRaster.noExtras())
 
     def channelAt(img: BufferedImage, shift: Int32, x: Int32, y: Int32): Int32 \ IO = Int32.bitwiseAnd(Int32.logicalRightShift(dist = shift, img.getRGB(x, y)), 255)
 

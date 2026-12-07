@@ -23,7 +23,7 @@ pub mod Collision {
     /// monitoring/monitorable に当たる概念は持たない。
     pub def detectCollisions(positions: Map[EntityId, Vec2.Vec2],
                              colliders: Map[EntityId, Collider]): List[(EntityId, EntityId)] =
-        let bodies = Query.with2(positions, colliders);   // Map[EntityId, (Vec2, Collider)]
+        let bodies = Query.innerJoin2(positions, colliders);   // Map[EntityId, (Vec2, Collider)]
         let cs = cellSize(colliders);
         let grid = buildGrid(cs, bodies);
         Map.foldLeftWithKey((acc, id, body) ->

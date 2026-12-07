@@ -1452,7 +1452,7 @@ def testBlurBindingsInRepeatMaterialEqualOneByOne(): Unit \ Assert =
                                                     metallicRoughness = None, readsMaterialOcclusion = false, params = Map.empty(),
                                                     textures = Map#{ "t" => Vector#{ mottled4x3() } }, repeat = true });
         ((0.05, 0.95) :: (1.4, -0.3) :: (0.5, 0.5) :: Nil) |> List.map(p ->
-            ShaderEval.evalCompiled3(compiled, { world = Vec3.zero(), normal = Vec3.zero(), uv = { x = fst(p), y = snd(p) },
+            ShaderEval.evalCompiled3d(compiled, { world = Vec3.zero(), normal = Vec3.zero(), uv = { x = fst(p), y = snd(p) },
                                                  color = { r = 1.0, g = 1.0, b = 1.0 }, offset = Vec3.zero() }, 0.0))
     };
     Assert.assertEq(expected = at(true), at(false))
@@ -1787,4 +1787,4 @@ def testTexSizeInMaterialIsLevelZero(): Unit \ Assert =
     let compiled = ShaderEval.compileMaterial({ spec = alphaSpec(texSizeOf("t", ShaderDoc.Axis.U)), emission = None, metallicRoughness = None, readsMaterialOcclusion = false, params = Map.empty(),
                                                 textures = Map#{ "t" => Vector#{ level(4), level(2) } }, repeat = false });
     let point = { world = Vec3.zero(), normal = Vec3.zero(), uv = { x = 0.5, y = 0.5 }, color = { r = 1.0, g = 1.0, b = 1.0 }, offset = Vec3.zero() };
-    Assert.assertEq(expected = 4.0, ShaderEval.evalMaterial3(compiled, point, 0.0)#alpha)
+    Assert.assertEq(expected = 4.0, ShaderEval.evalMaterial3d(compiled, point, 0.0)#alpha)

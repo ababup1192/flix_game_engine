@@ -37,7 +37,7 @@ mod TestFxBurst {
     /// 発生の 4 値（種・位置・生まれた時刻）がそのままレコードに入る。
     @Test
     def testBurstKeepsFields(): Unit \ Assert =
-        let b = Fx.burst(specOf(1.0), 5, { x = 1.0, y = 2.0 }, 3.0);
+        let b = Fx.makeBurst(specOf(1.0), 5, { x = 1.0, y = 2.0 }, 3.0);
         // 誕生時刻＋寿命は Lifetime に入る（bornAt=3.0=life.startedAt、duration=1.0=life.dur）。
         Assert.assertEq(expected = (5i64, 1.0, 2.0, 3.0, 1.0),
             (b#seed, b#at#x, b#at#y, b#life#startedAt, b#life#dur))
@@ -53,22 +53,22 @@ mod TestFxBurst {
     ///        now=2.5: 残る    now=3.0: 残る    now=3.01: 消える
     @Test
     def testExpireBoundary(): Unit \ Assert =
-        let bursts = Fx.burst(specOf(1.0), 7, { x = 0.0, y = 0.0 }, 2.0) :: Nil;
+        let bursts = Fx.makeBurst(specOf(1.0), 7, { x = 0.0, y = 0.0 }, 2.0) :: Nil;
         Assert.assertEq(expected = (1, 1, 0),
-            (List.length(Fx.expire(2.5, bursts)),
-             List.length(Fx.expire(3.0, bursts)),
-             List.length(Fx.expire(3.01, bursts))))
+            (List.length(Fx.removeExpired(2.5, bursts)),
+             List.length(Fx.removeExpired(3.0, bursts)),
+             List.length(Fx.removeExpired(3.01, bursts))))
 
     /// 複数 spec 混在: 寿命は各 burst が値で持つ spec の duration で個別に判定される。
     /// now=1.0 では duration 0.5 の方だけ消え、duration 2.0 の方（seed 2）が残る。
     @Test
     def testExpireMixedDurations(): Unit \ Assert =
-        let bursts = Fx.burst(specOf(0.5), 1, { x = 0.0, y = 0.0 }, 0.0)
-                  :: Fx.burst(specOf(2.0), 2, { x = 0.0, y = 0.0 }, 0.0) :: Nil;
+        let bursts = Fx.makeBurst(specOf(0.5), 1, { x = 0.0, y = 0.0 }, 0.0)
+                  :: Fx.makeBurst(specOf(2.0), 2, { x = 0.0, y = 0.0 }, 0.0) :: Nil;
         Assert.assertEq(expected = (2, 2i64 :: Nil, 0),
-            (List.length(Fx.expire(0.4, bursts)),
-             List.map(b -> b#seed, Fx.expire(1.0, bursts)),
-             List.length(Fx.expire(2.5, bursts))))
+            (List.length(Fx.removeExpired(0.4, bursts)),
+             List.map(b -> b#seed, Fx.removeExpired(1.0, bursts)),
+             List.length(Fx.removeExpired(2.5, bursts))))
 
     // ════════════════════════════════════════════════════════
     // sampleAt / drawAll（平行移動）
@@ -94,17 +94,17 @@ mod TestFxBurst {
     /// 発生位置 (100, 50) へ平行移動した (104, 49) が粒数ぶん並ぶ。
     @Test
     def testDrawAllTranslates(): Unit \ Assert =
-        let bursts = Fx.burst(specOf(1.0), 0, { x = 100.0, y = 50.0 }, 1.0) :: Nil;
-        Assert.assertEq(expected = List.repeat(4, (104.0, 49.0)), ats(Fx.drawAll(1.5, bursts)))
+        let bursts = Fx.makeBurst(specOf(1.0), 0, { x = 100.0, y = 50.0 }, 1.0) :: Nil;
+        Assert.assertEq(expected = List.repeat(4, (104.0, 49.0)), ats(Fx.placedItemsOfAll(1.5, bursts)))
 
     /// 複数 burst: 絵はそれぞれの生まれた時刻からの経過で出る。now=1.5 で
     /// bornAt=0.0 の方は経過 1.5 > duration 1.0 なので絵ゼロ（expire 前でも安全）、
     /// bornAt=1.0 の方は経過 0.5 の絵が (10, 0) 起点で出る。
     @Test
     def testDrawAllPerBurstClock(): Unit \ Assert =
-        let bursts = Fx.burst(specOf(1.0), 0, { x = 0.0, y = 0.0 }, 0.0)
-                  :: Fx.burst(specOf(1.0), 0, { x = 10.0, y = 0.0 }, 1.0) :: Nil;
-        Assert.assertEq(expected = List.repeat(4, (14.0, -1.0)), ats(Fx.drawAll(1.5, bursts)))
+        let bursts = Fx.makeBurst(specOf(1.0), 0, { x = 0.0, y = 0.0 }, 0.0)
+                  :: Fx.makeBurst(specOf(1.0), 0, { x = 10.0, y = 0.0 }, 1.0) :: Nil;
+        Assert.assertEq(expected = List.repeat(4, (14.0, -1.0)), ats(Fx.placedItemsOfAll(1.5, bursts)))
 
     // ════════════════════════════════════════════════════════
     // FxDoc.empty（何も出さない spec）
@@ -120,8 +120,8 @@ mod TestFxBurst {
     /// 空の spec の burst は duration 0 なので、生まれた瞬間を過ぎたら expire が即回収する。
     @Test
     def testEmptyBurstExpiresImmediately(): Unit \ Assert =
-        let bursts = Fx.burst(FxDoc.empty(), 0, { x = 0.0, y = 0.0 }, 1.0) :: Nil;
+        let bursts = Fx.makeBurst(FxDoc.empty(), 0, { x = 0.0, y = 0.0 }, 1.0) :: Nil;
         Assert.assertEq(expected = (1, 0),
-            (List.length(Fx.expire(1.0, bursts)),
-             List.length(Fx.expire(1.01, bursts))))
+            (List.length(Fx.removeExpired(1.0, bursts)),
+             List.length(Fx.removeExpired(1.01, bursts))))
 }

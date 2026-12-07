@@ -303,11 +303,11 @@ pub mod Texture3d {
 
     /// 中身の 64 bit の鍵（在りかの種類の印・寸法・中身）。
     def keyOf(width: Int32, height: Int32, source: Source): Int64 =
-        let sized = (tag: Int64) -> ContentHash.start() |> ContentHash.mix(tag) |> ContentHash.mix(Int32.toInt64(width)) |> ContentHash.mix(Int32.toInt64(height));
+        let sized = (tag: Int64) -> ContentHash.start() |> ContentHash.combine(tag) |> ContentHash.combine(Int32.toInt64(width)) |> ContentHash.combine(Int32.toInt64(height));
         match source {
-            case Source.Argb(argb)          => sized(1i64) |> ContentHash.mixInt32s(argb)
-            case Source.PlatformImage(key)  => sized(2i64) |> ContentHash.mixString(key)
-            case Source.Rgba16Float(halves) => sized(3i64) |> ContentHash.mixInt16s(halves)
+            case Source.Argb(argb)          => sized(1i64) |> ContentHash.combineInt32s(argb)
+            case Source.PlatformImage(key)  => sized(2i64) |> ContentHash.combineString(key)
+            case Source.Rgba16Float(halves) => sized(3i64) |> ContentHash.combineInt16s(halves)
         }
 
     def shaOf(width: Int32, height: Int32, source: Source): String = match source {

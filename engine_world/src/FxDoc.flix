@@ -107,7 +107,7 @@ pub mod FxDoc {
     }
 
     /// 何も出さない空の Spec。「まだ読み込めていない」「効果なし」の置き場に使う —
-    /// Fx.sample は常に空を返し、duration 0 なので Fx.expire は即回収する。
+    /// Fx.sample は常に空を返し、duration 0 なので Fx.removeExpired は即回収する。
     /// parse は duration > 0・emitters 1 個以上を要求する（空文書を弾く検査は正しい）ので、
     /// 空の値はここが手で作る。
     pub def empty(): Spec =

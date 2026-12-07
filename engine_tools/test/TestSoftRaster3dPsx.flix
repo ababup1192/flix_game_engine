@@ -25,7 +25,7 @@ mod TestSoftRaster3dPsx {
                             ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
               outPath = "", shapeAntialias = true, textAntialias = true,
               scenes = { at = Vec2.zero(), clip = None, scene = scene } :: Nil, generated = Nil };
-        SoftRaster.renderToImageFull(req, Nil, Map.empty(), Map.empty())
+        SoftRaster.renderToImage(req, SoftRaster.noExtras())
 
     def pixels(img: BufferedImage): List[Int32] \ IO =
         List.range(0, 64) |> List.map(i -> img.getRGB(Int32.remainder(i, 8), i / 8))

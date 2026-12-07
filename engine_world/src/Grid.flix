@@ -3,56 +3,31 @@
 // 同じ掛け算・割り算を書かずに済む。
 // 利用例: マスの中心にキャラを置く / クリックした点がどのマスかを求める / 隣のマスを取る。
 // 注意: 知っているのはタイルの大きさだけで、盤が画面のどこにあるかは扱わない（位置合わせは呼び側）。
-// セル座標の規約は 2 つある: 左上原点・tileSize 割りの系（cellAt / cellOf）と、
+// セル座標の規約は 2 つある: 左上原点・tileSize 割りの系（cellAt / cellCenterOf）と、
 // セル中心が整数・境界 ±0.5 の系（cellAtCentered — GridRay / WallFaces の疑似 3D 側）。
 
 pub mod Grid {
-
-    /// `cell` の中心のピクセル位置。原点 (0, 0) がセル (0, 0) の左上であるグリッド上で。
-    /// セル (c, r) は x が [c*tileSize, (c+1)*tileSize) に広がるので、中心は半タイル分
-    /// ずれる。
-    pub def cellCenter(tileSize: Float64, cell: (Int32, Int32)): Vec2.Vec2 =
-        let (col, row) = cell;
-        { x = (Int32.toFloat64(col) + 0.5) * tileSize,
-          y = (Int32.toFloat64(row) + 0.5) * tileSize }
-
-    /// ピクセル位置がどのセルに入るか — 中心に限らずセル内の任意の点について `cellCenter`
-    /// の逆。floor を使うので、原点の左や上の点は 0 方向へ丸めず負のセルに入る。
-    pub def cellOf(tileSize: Float64, pos: Vec2.Vec2): (Int32, Int32) =
-        (floorDiv(pos#x, tileSize), floorDiv(pos#y, tileSize))
-
-    /// `cell` から方向 `d` へ 1 歩進んだセル。
-    pub def neighbor(cell: (Int32, Int32), d: Dir4.Dir4): (Int32, Int32) =
-        let (col, row) = cell;
-        let (dx, dy) = Dir4.delta(d);
-        (col + dx, row + dy)
-
-    /// `cell` が `cols` x `rows` のグリッド内にあるか: 列が [0, cols)、行が [0, rows)。
-    /// 列も行も持たないグリッドは何も含まない。
-    pub def inRect(cell: (Int32, Int32), cols: Int32, rows: Int32): Bool =
-        let (col, row) = cell;
-        col >= 0 and col < cols and row >= 0 and row < rows
 
     /// 浮動小数の除算を、含まれる整数セル添字へ切り下げる。
     def floorDiv(value: Float64, tileSize: Float64): Int32 =
         Num.floorInt(value / tileSize)
 
-    /// セル座標を名前付き成分で持つための record 型。列 = `x`、行 = `y`。tuple 版
-    /// `(col, row)` と同じ値を表すが、境界で `(a, b)` へ組み替えずそのまま渡せる。
+    /// セル座標を名前付き成分で持つための record 型。列 = `x`、行 = `y`。
     pub type alias Cell = { x = Int32, y = Int32 }
 
-    /// `cellCenter` の record 版。セルを `{x, y}` で受け取り中心のピクセル位置を返す。
-    /// tuple ↔ record の変換を呼び側に書かせないための入口で、値は tuple 版と一致する。
+    /// `cell` の中心のピクセル位置。原点 (0, 0) がセル (0, 0) の左上であるグリッド上で。
+    /// セル (c, r) は x が [c*tileSize, (c+1)*tileSize) に広がるので、中心は半タイル分
+    /// ずれる。
     pub def cellCenterOf(tileSize: Float64, cell: Cell): Vec2.Vec2 =
-        cellCenter(tileSize, (cell#x, cell#y))
+        { x = (Int32.toFloat64(cell#x) + 0.5) * tileSize,
+          y = (Int32.toFloat64(cell#y) + 0.5) * tileSize }
 
-    /// `cellOf` の record 版。ピクセル位置がどのセルに入るかを `{x, y}` で返す。floor で
-    /// 丸めるので原点の左・上の点は負のセルに入る（tuple 版と同じ）。`cellCenterOf` の逆。
-    /// 名前が `cellOfOf` にならないよう、他の record 版（`cellCenterOf` 等）の "Of" 付け足しでは
-    /// なく `cellAt` と別綴りにする（`Of` 自体が「〜が入るセル」を表す接尾で二重になるため）。
+    /// ピクセル位置がどのセルに入るか。中心に限らずセル内の任意の点について `cellCenterOf`
+    /// の逆。floor を使うので、原点の左や上の点は 0 方向へ丸めず負のセルに入る。
+    // WhyNot: `cellOf` と名付けない — `Of` が「〜が入るセル」を表す接尾で `cellOfOf` のように二重になるため、
+    //   `cellCenterOf` の対は `cellAt` と別綴りにする。
     pub def cellAt(tileSize: Float64, pos: Vec2.Vec2): Cell =
-        let (col, row) = cellOf(tileSize, pos);
-        { x = col, y = row }
+        { x = floorDiv(pos#x, tileSize), y = floorDiv(pos#y, tileSize) }
 
     /// 「セル中心が整数・境界が ±0.5」の座標系（1 マス = 1.0）で、世界点 `p` が属するセル。
     /// 境界 ±0.5 ちょうどの点は + 側のマスに属する（floor(p + 0.5) — どこから呼んでも
@@ -86,14 +61,15 @@ pub mod Grid {
                     })
             })
 
-    /// `neighbor` の record 版。`cell` から方向 `d` へ 1 歩進んだセルを `{x, y}` で返す。
+    /// `cell` から方向 `d` へ 1 歩進んだセル。
     pub def neighborOf(cell: Cell, d: Dir4.Dir4): Cell =
-        let (col, row) = neighbor((cell#x, cell#y), d);
-        { x = col, y = row }
+        let (dx, dy) = Dir4.delta(d);
+        { x = cell#x + dx, y = cell#y + dy }
 
-    /// `inRect` の record 版。`cell` が `cols` x `rows`（列 [0,cols)・行 [0,rows)）の内側か。
+    /// `cell` が `cols` x `rows` のグリッド内にあるか: 列が [0, cols)、行が [0, rows)。
+    /// 列も行も持たないグリッドは何も含まない。
     pub def inRectOf(cell: Cell, cols: Int32, rows: Int32): Bool =
-        inRect((cell#x, cell#y), cols, rows)
+        cell#x >= 0 and cell#x < cols and cell#y >= 0 and cell#y < rows
 
     /// 見えている矩形に重なるマスを並べる（盤の外は含めない）。
     ///

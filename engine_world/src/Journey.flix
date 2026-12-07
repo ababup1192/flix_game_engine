@@ -14,23 +14,23 @@ pub mod Journey {
     pub type alias Sample = { pos = Vec2.Vec2, walking = Float64, done = Bool }
 
     /// 脚 1 本の所要秒(距離 / 速さ)。速さ 0 以下は 0 秒(その場に着いている扱い)。
-    pub def legDur(leg: Leg): Float64 =
+    pub def legSeconds(leg: Leg): Float64 =
         if (leg#speed <= 0.0) 0.0
         else Vec2.distanceTo(leg#dst, leg#src) / leg#speed
 
     /// 全脚の合計秒。t がこれ以上なら done。
     pub def total(legs: List[Leg]): Float64 =
-        legs |> List.foldLeft((acc, leg) -> acc + legDur(leg), 0.0)
+        legs |> List.foldLeft((acc, leg) -> acc + legSeconds(leg), 0.0)
 
     /// t 秒時点の現在地。脚の途中なら src→dst の直線補間、全脚を過ぎたら
     /// 最後の dst に立って done。脚が無ければ原点で done(fail-open)。
-    pub def at(legs: List[Leg], t: Float64): Sample =
+    pub def sampleAt(legs: List[Leg], t: Float64): Sample =
         atWalked(legs, t, 0.0, { x = 0.0, y = 0.0 })
 
     def atWalked(legs: List[Leg], t: Float64, walked: Float64, last: Vec2.Vec2): Sample =
         match legs {
             case leg :: rest => {
-                let dur = legDur(leg);
+                let dur = legSeconds(leg);
                 if (t < dur) {
                     let k = Float64.max(0.0, Float64.min(1.0, t / dur));
                     { pos = { x = leg#src#x + (leg#dst#x - leg#src#x) * k,

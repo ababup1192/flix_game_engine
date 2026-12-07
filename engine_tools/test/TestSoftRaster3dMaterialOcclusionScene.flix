@@ -36,7 +36,7 @@ mod TestSoftRaster3dMaterialOcclusionScene {
                             ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
               outPath = "", shapeAntialias = true, textAntialias = true,
               scenes = { at = Vec2.zero(), clip = None, scene = scene } :: Nil, generated = Nil };
-        SoftRaster.renderToImageFull(req, Nil, Map.empty(), Map.empty())
+        SoftRaster.renderToImage(req, SoftRaster.noExtras())
 
     def redAt(img: BufferedImage, x: Int32, y: Int32): Int32 \ IO = Int32.bitwiseAnd(Int32.logicalRightShift(dist = 16, img.getRGB(x, y)), 255)
 

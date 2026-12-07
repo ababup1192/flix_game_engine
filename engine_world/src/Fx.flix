@@ -33,7 +33,7 @@ pub mod Fx {
         else spec#emitters |> List.flatMap(emitter -> sampleEmitter(emitter, seed, t))
 
     /// sample の絵（原点 (0, 0) 生まれ）を at へ平行移動して置く。
-    /// 「爆発をこの座標で」の定型を呼び側に書かせない（drawAll の内部でも使う）。
+    /// 「爆発をこの座標で」の定型を呼び側に書かせない（placedItemsOfAll の内部でも使う）。
     pub def sampleAt(spec: FxDoc.Spec, seed: Int64, t: Float64, at: Vec2.Vec2): List[Render.PlacedItem] =
         sample(spec, seed, t) |> Render.movedAll(at)
 
@@ -42,7 +42,7 @@ pub mod Fx {
     // ========================================================================
 
     /// 進行中の効果 1 つ。「どの spec を・どの種で・どこで」に加え、誕生時刻＋寿命を Lifetime で持つ。
-    /// 粒の状態は持たない — 絵は drawAll が (spec, seed, 経過秒) から毎回計算する。
+    /// 粒の状態は持たない — 絵は placedItemsOfAll が (spec, seed, 経過秒) から毎回計算する。
     /// spec は名前や参照でなく値で持つ: 複数の fx.json が混ざっても寿命の source of truth が burst 自身に宿り、
     /// どの spec の効果かを引く対応表が要らない。時刻管理は Lifetime に委ねる（得点ポップ等と同じ一族）。
     pub type alias Burst = { spec = FxDoc.Spec, seed = Int64, at = Vec2.Vec2, life = Lifetime.Lifetime }
@@ -51,18 +51,18 @@ pub mod Fx {
     /// 作るときはその時刻を渡す)。seed は「撃つたびに変える通し番号」— 同じ爆発が
     /// 毎回そっくり同じ姿になるのを避ける。ゲームの連番は Int32 が普通なので口は Int32 にし、
     /// sample が食べる Int64 への変換はここが済ませる。寿命は spec の duration。
-    pub def burst(spec: FxDoc.Spec, seed: Int32, at: Vec2.Vec2, bornAt: Float64): Burst =
+    pub def makeBurst(spec: FxDoc.Spec, seed: Int32, at: Vec2.Vec2, bornAt: Float64): Burst =
         { spec = spec, seed = Int32.toInt64(seed), at = at,
           life = Lifetime.fire(bornAt, spec#duration) }
 
     /// 寿命内（経過が寿命まで）の burst だけ残す。毎フレーム呼んで、終わった効果でリストが
     /// 伸び続けるのを防ぐ。境界の「経過 = 寿命」は sample がまだ絵を出す側なので、器も残す（≤）。
-    pub def expire(now: Float64, bursts: List[Burst]): List[Burst] =
+    pub def removeExpired(now: Float64, bursts: List[Burst]): List[Burst] =
         List.filter(b -> Lifetime.elapsedOf(now, b#life) <= b#life#dur, bursts)
 
     /// 進行中の burst 全部の、時刻 now の絵。各 burst の生まれた時刻からの経過で sampleAt を
-    /// 呼ぶだけ — 寿命切れは sample が空を返すので、expire より先に呼んでも安全。
-    pub def drawAll(now: Float64, bursts: List[Burst]): List[Render.PlacedItem] =
+    /// 呼ぶだけ — 寿命切れは sample が空を返すので、removeExpired より先に呼んでも安全。
+    pub def placedItemsOfAll(now: Float64, bursts: List[Burst]): List[Render.PlacedItem] =
         List.flatMap(b -> sampleAt(b#spec, b#seed, Lifetime.elapsedOf(now, b#life), b#at), bursts)
 
     // ========================================================================
@@ -85,7 +85,7 @@ pub mod Fx {
     pub def particlesAt(spec: FxDoc.Spec, seed: Int64, t: Float64, at: Vec2.Vec2): List[Particle] =
         particles(spec, seed, t) |> List.map(particle -> { center = Vec2.add(particle#center, at) | particle })
 
-    /// 進行中の burst 全部の、時刻 now の粒（drawAll と同じ時刻の取り方）。
+    /// 進行中の burst 全部の、時刻 now の粒（placedItemsOfAll と同じ時刻の取り方）。
     pub def particlesOfAll(now: Float64, bursts: List[Burst]): List[Particle] =
         List.flatMap(b -> particlesAt(b#spec, b#seed, Lifetime.elapsedOf(now, b#life), b#at), bursts)
 

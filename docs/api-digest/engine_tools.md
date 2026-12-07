@@ -28,7 +28,7 @@
   `pub enum PngEncoding with Eq, ToString { case Plain case Filmstrip }`
 - 命令に出ない入力の指紋。RenderCache が IO で読んで渡す（ここでは読まない）。
   `pub type alias Inputs = { engine = String, runtime = String, files = Map[String, String], images = Map[String, String] }`
-- 1 コマの描き出しに入る、ファイル以外の全部（SoftRaster.renderToImageCached の引数と同じ物）。
+- 1 コマの描き出しに入る、ファイル以外の全部（SoftRaster.renderToImage の引数と同じ物）。
   `pub type alias Frame = { req = SoftRaster.RasterReq, surfaces = List[SoftRaster.SurfaceCmd], extraFonts = Map[String, SoftRaster.FontEntry], fontAntialias = SoftRaster.FontAntialias }`
 - このコマの命令が名前で引く絵（Drawable と絵つきの多角形のテクスチャ名・シェーダー面の tex 場・3D の場面のビルボードと材質の tex 場）。
   `pub def usedTextures(frame: Frame): Set[String]`
@@ -323,36 +323,24 @@
   `pub def dropped(ds: List[GameEngine.Drawable]): List[Dropped]`
 - 報告を 1 行の文へ（呼び出し側がそのまま出せる形）。
   `pub def droppedLine(x: Dropped): String`
-- 要求を 1 枚の PNG に描き出して書き出す。PNG を書く render* は RenderCache を通る
-  `pub def render(req: RasterReq): Unit \ IO`
-- シェーダー面つきの render（面は ShaderEval で画素評価して z 順に合流する）。
-  `pub def renderWithSurfaces(req: RasterReq, surfaces: List[SurfaceCmd]): Unit \ IO`
-- 追加の描き出し済み画像（pass のレンダーターゲットなど）も混ぜて描き、PNG に書き出す render。
-  `pub def renderFull(req: RasterReq, surfaces: List[SurfaceCmd], extraFonts: Map[String, FontEntry], extraImages: Map[String, PassImage]): Unit \ IO`
+- render・renderToImage に足せる入力。足りない欄は `noExtras()` の既定で、
+  `pub type alias RasterExtras = { surfaces = List[SurfaceCmd], fonts = Map[String, FontEntry], fontAntialias = FontAntialias, images = Map[String, PassImage], warnLog = Option[TexWarnLog], cache = Option[TextureCache] }`
+- 何も足さない RasterExtras（面なし・追加の本なし・字の縁は絵全体の設定・追加の絵なし・控えなし）。
+  `pub def noExtras(): RasterExtras`
+- 要求を 1 枚の PNG に描き出して書き出す。PNG を書く render は RenderCache を通る
+  `pub def render(req: RasterReq, extras: RasterExtras): Unit \ IO`
 - 要求を 1 枚の BufferedImage に描き出して返す（PNG 書き出しはしない）。
-  `pub def renderToImage(req: RasterReq): BufferedImage \ IO`
-- renderToImage のシェーダー面つき版。surfaces は Drawable / Polygon と同じ
-  `pub def renderToImageWith(req: RasterReq, surfaces: List[SurfaceCmd]): BufferedImage \ IO`
-- renderToImageWith の複数フォント版。`extraFonts` はテクスチャ名 → 追加の本。
-  `pub def renderToImageFonts(req: RasterReq, surfaces: List[SurfaceCmd], extraFonts: Map[String, FontEntry]): BufferedImage \ IO`
-- renderToImageFonts の「追加の描き出し済み画像」つき版。`extraImages` はテクスチャ名 →
-  `pub def renderToImageFull(req: RasterReq, surfaces: List[SurfaceCmd], extraFonts: Map[String, FontEntry], extraImages: Map[String, PassImage]): BufferedImage \ IO`
+  `pub def renderToImage(req: RasterReq, extras: RasterExtras): BufferedImage \ IO`
 - tex 場の欠け名を知らせた控え。GIF などコマ列の描き出しで同じ物を渡し続けると、
   `pub type alias TexWarnLog = Ref[Set[String], Static]`
 - 欠け名の控えを新しく作る（コマ列の描き出しの前に 1 本作って持ち回る）。
   `pub def freshTexWarnLog(): TexWarnLog \ IO`
-- renderToImageFull の欠け名控えつき版。控えは知らせの回数にだけ効き、
-  `pub def renderToImageLogged(req: RasterReq, surfaces: List[SurfaceCmd], extraFonts: Map[String, FontEntry], extraImages: Map[String, PassImage], warnLog: TexWarnLog): BufferedImage \ IO`
 - texturePath の画像を 1 回だけ読むためのキャッシュ（ファイルのパス → ARGB にそろえた画像）。
   `pub enum TextureCache(ConcurrentHashMap[String, BufferedImage], ConcurrentHashMap[String, String], ConcurrentHashMap[String, List[FontCtx]], ConcurrentHashMap[String, Vector[ShaderEval.TexData]], ConcurrentHashMap[String, Vector[Int32]], ConcurrentHashMap[String, Bool])`
 - 空のキャッシュを作る（コマ列の描き出しの前に 1 本）。
   `pub def freshTextureCache(): TextureCache \ IO`
 - キャッシュからパスの画像を引く（無ければ読んで入れる。読み方は塗る時と同じ）。無い・読めないなら None。
   `pub def cachedTexture(cache: TextureCache, path: String): Option[BufferedImage] \ IO`
-- renderToImageLogged のテクスチャキャッシュつき版。画素は renderToImageLogged と 1 バイトも
-  `pub def renderToImageCached(req: RasterReq, surfaces: List[SurfaceCmd], extraFonts: Map[String, FontEntry], extraImages: Map[String, PassImage], warnLog: TexWarnLog, cache: TextureCache): BufferedImage \ IO`
-- renderToImageCached の、字の縁を本ごとに決める表つき版（表に無い本は絵全体の設定）。
-  `pub def renderToImageCachedAntialias(req: RasterReq, surfaces: List[SurfaceCmd], extraFonts: Map[String, FontEntry], fontAntialias: FontAntialias, extraImages: Map[String, PassImage], warnLog: TexWarnLog, cache: TextureCache): BufferedImage \ IO`
 - image 全面を c の不透明で塗る（画面の clearColor と LoadOp.Clear の塗りはどれもこれを通す）。
   `pub def fillClear(image: BufferedImage, c: Color): Unit \ IO`
 - Pass 1 枚の描き方。format = 描き先の形式。base = 前の中身（Keep。texels が Some ならテクセル寸法の絵・None ならそのままの寸法で写す）。

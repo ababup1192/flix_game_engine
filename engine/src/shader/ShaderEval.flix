@@ -377,7 +377,7 @@ pub mod ShaderEval {
 
     /// 3D のメッシュの画素 1 つ（時刻 t）の (r, g, b, α)。色は光を当てる前の色（albedo）。
     /// 場は point の uv で読む（ShaderGen.compile3d の sg_uv = vUv と同じ）。法線は長さ 1 にそろえてから読む（長さ 0 なら 0 のまま）。
-    pub def evalCompiled3(compiled: CompiledSpec, point: SurfacePoint, t: Float64): (Float64, Float64, Float64, Float64) =
+    pub def evalCompiled3d(compiled: CompiledSpec, point: SurfacePoint, t: Float64): (Float64, Float64, Float64, Float64) =
         match compiled {
             case Compiled.Compiled(bindings, shade, alpha, cycleRate, size, withInputs, _, _, _) => region rc {
                 let env = env3(bindings, size, withInputs, point, t, rc);
@@ -393,7 +393,7 @@ pub mod ShaderEval {
 
     /// evalCompiled3 に emission を足した版（bindings の評価を色・α・emission で共有する）。
     /// 光の計算は呼び手（SoftRaster3d）が albedo に掛け、その後に emission を足す。
-    pub def evalMaterial3(compiled: CompiledSpec, point: SurfacePoint, t: Float64): MaterialSample =
+    pub def evalMaterial3d(compiled: CompiledSpec, point: SurfacePoint, t: Float64): MaterialSample =
         match compiled {
             case Compiled.Compiled(bindings, shade, alpha, cycleRate, size, withInputs, emission, metal, _) => region rc {
                 let env = env3(bindings, size, withInputs, point, t, rc);
@@ -406,18 +406,18 @@ pub mod ShaderEval {
     /// 隣の入力の評価では tex を段 0 で読む（座標の式の中にある入れ子の tex は、隣では lod を求めずに読む）。
     /// 段つきの絵を読まない材質は evalMaterial3 と同じ（隣を評価しない）。
     // WhyNot: 真ん中の bindings の値を隣の評価に使い回さない — atWorld を shared に書く形では座標が bindings で決まり、差が 0 になって段 0 に落ちる。
-    pub def evalMaterial3Mip(compiled: CompiledSpec, center: SurfacePoint, nextX: SurfacePoint, nextY: SurfacePoint, t: Float64): MaterialSample =
-        evalMaterial3MipWith(compiled, center, nextX, nextY, t, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
+    pub def evalMaterial3dMip(compiled: CompiledSpec, center: SurfacePoint, nextX: SurfacePoint, nextY: SurfacePoint, t: Float64): MaterialSample =
+        evalMaterial3dMipWith(compiled, center, nextX, nextY, t, false, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0)
 
     /// evalMaterial3Mip の、写し（compileMaterialWithCopy で組んだ材質の葉 SceneColor・SceneDepthDifference）の画素ごとの入力つき版。
     /// fragX・fragY = 画素の位置（行は下が 0・画素の真ん中）・bendX・bendY = 法線マップの前と後の法線の差を目の空間へ移した x・y（法線マップの無い材質は 0）・
     /// viewDistance = 目からこの画素までの直線の距離・viewY = 目からこの画素への向きの y。
     // WhyNot: 6 つを record や組にまとめない — 画素ごとに呼ぶので、作る分が塗りに乗る。
-    pub def evalMaterial3MipCopy(compiled: CompiledSpec, center: SurfacePoint, nextX: SurfacePoint, nextY: SurfacePoint, t: Float64,
+    pub def evalMaterial3dMipCopy(compiled: CompiledSpec, center: SurfacePoint, nextX: SurfacePoint, nextY: SurfacePoint, t: Float64,
                                  fragX: Float64, fragY: Float64, bendX: Float64, bendY: Float64, viewDistance: Float64, viewY: Float64): MaterialSample =
-        evalMaterial3MipWith(compiled, center, nextX, nextY, t, true, fragX, fragY, bendX, bendY, viewDistance, viewY)
+        evalMaterial3dMipWith(compiled, center, nextX, nextY, t, true, fragX, fragY, bendX, bendY, viewDistance, viewY)
 
-    def evalMaterial3MipWith(compiled: CompiledSpec, center: SurfacePoint, nextX: SurfacePoint, nextY: SurfacePoint, t: Float64, copy: Bool,
+    def evalMaterial3dMipWith(compiled: CompiledSpec, center: SurfacePoint, nextX: SurfacePoint, nextY: SurfacePoint, t: Float64, copy: Bool,
                              fragX: Float64, fragY: Float64, bendX: Float64, bendY: Float64, viewDistance: Float64, viewY: Float64): MaterialSample =
         match compiled {
             case Compiled.Compiled(bindings, shade, alpha, cycleRate, size, withInputs, emission, metal, mipCount) => region rc {

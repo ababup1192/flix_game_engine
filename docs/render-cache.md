@@ -14,20 +14,20 @@ reference-check・make compare・動画のコマで、**前に塗ったのと同
 
 | 口 | 何もしなくても効くか |
 |---|---|
-| `SoftRaster.render` / `renderFonts` / `renderWithSurfaces` / `renderFull`（= `HeadlessRender.renderPng*`） | **効く**。雛形の render-all はこの口なので直さなくてよい |
-| 動画・自前のギャラリーで `Filmstrip.renderFrame(SoftRaster.renderToImageCached(…), path)` と書いている所 | 効かない。下の `RenderCache.writeFramePng` へ置き換える |
+| `SoftRaster.render`（= `HeadlessRender.renderPng*`） | **効く**。雛形の render-all はこの口なので直さなくてよい |
+| 動画・自前のギャラリーで `Filmstrip.renderFrame(SoftRaster.renderToImage(…), path)` と書いている所 | 効かない。下の `RenderCache.writeFramePng` へ置き換える |
 | `HeadlessRender.renderGif*` | 効かない（GIF を組むのに全部のコマの画像が要る） |
 
 ```flix
 // コマ列（動画 1 本）の前に 1 本作って持ち回る（ファイルの指紋を 1 回だけ読む）
 let session = RenderCache.freshSession();
-// …コマごとに（引数は SoftRaster.renderToImageCached と同じ + session。書き先は req#outPath）
+// …コマごとに（引数は SoftRaster.renderToImage の req と RasterExtras の欄 + session。書き先は req#outPath）
 RenderCache.writeFramePng(session, req, surfaces, extraFonts, Map.empty(), warnLog, textures);
 // …終わったら
 println(RenderCache.statsLine(session))   // [render-cache] 塗った 12・写した 940・鍵なしで塗った 0（置き場 …）
 ```
 
-`writeFramePng` は `Filmstrip.renderFrame` と同じバイト列（256 色以下なら PNG-8）、`SoftRaster.render*` は今まで通りのフルカラー。
+`writeFramePng` は `Filmstrip.renderFrame` と同じバイト列（256 色以下なら PNG-8）、`SoftRaster.render` は今まで通りのフルカラー。
 
 ## 鍵の中身
 
@@ -49,7 +49,7 @@ println(RenderCache.statsLine(session))   // [render-cache] 塗った 12・写�
 | `HeadlessRender.renderPngFull` の pass（`Scene#passes`） | 画素ではなく **pass の鍵**（その pass の命令の鍵に、前の pass の鍵と label = 名前・クリア・ターゲットの倍率と基準と形式・書き出しの倍率を混ぜた SHA-256）を、pass の名前・`@texels`・`@history` の名前で本編の鍵へ入れる（`RenderCache.Internal.PassChain.chainKey`）。本編の鍵が当たれば pass を 1 枚も塗らない。外れた時は pass を全部塗ってから本編を塗る（pass の絵そのものはキャッシュに入れない）。`PassSpec` の欄は `HeadlessRender.passLabelOf` が全欄名前つきで受けるので、欄が増えると止まる |
 | SoftRaster の版 | エンジンの fpkg（flix.toml が指す版）の中の、塗る道のソース（`src/engine/` と `src/engine_tools/` の .flix）と、flix.toml の `[mvn-dependencies]` の行（画像を読む lwjgl-stb・WebGPU の版）の SHA-256（`RenderCache.Internal.PaintDigest.paintDigestOf`）。engine_world・render_gl・engine_web を直しても鍵は変わらない — 外の層から塗りへ入る値（命令・字のアトラス・画像・TTF）は上の行で全部鍵に入るため。ゲームの `lib/` にある fpkg から取り、`lib/` が無い作業場（`bin/fge jar`）だけ `packages.lock` の fpkg 全体の記録で代える（鍵が違ってよい）。JVM の中で 1 回だけ取り、lock か fpkg が JVM の起動より新しければ鍵を作らない（起動したままのゲームの裏で組み直した時に、古いコードの絵を新しい鍵でキャッシュに入れない） |
 | JVM と OS | `java.vendor`・`java.runtime.version`・`java.vm.version`・`os.name`・`os.version`・`os.arch`・`java.awt.headless`・`sun.java2d.uiScale`・JVM の起動旗のうち絵を変えうる物（`-Dsun.java2d.*`・`-Dawt.*`・`-Djava.awt.*`・`-Dswing.*`・`-Dsun.font.*`。`RenderCache.paintFlagsOf`）。ヒープ・GC の旗（`-Xmx`・`-XX:MaxRAMPercentage`・`-Xlog`）は入れない — `migrate shoot` は並べる本数で MaxRAMPercentage を変えるので、入れると `--jobs` を変えただけで全部のコマが冷える |
-| PNG の書き方 | `Plain`（SoftRaster.render*）と `Filmstrip`（PNG-8 にしうる）は別の鍵 |
+| PNG の書き方 | `Plain`（SoftRaster.render）と `Filmstrip`（PNG-8 にしうる）は別の鍵 |
 
 入れない物: 書き先のパス（`outPath`）・欠け名の控え（`warnLog`）。どれも画素に効かない。
 命令が引かないテクスチャも入れない（画像 1 枚の描き直しで、それを使わない絵まで塗り直さない）。

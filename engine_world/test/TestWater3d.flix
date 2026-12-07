@@ -203,7 +203,7 @@ mod TestWater3d {
         let input = { spec = Water3d.Internal.Spec.spec(s), emission = Some(Water3d.Internal.Spec.emission(s)), metallicRoughness = None,
                       readsMaterialOcclusion = false, params = Map.empty(), textures = Map.empty(), repeat = false };
         let copy = ShaderEval.hdrTextureOf(2, 1, Vector#{ 1.0, 1.0, 1.0, 5.0, 1.0, 1.0, 1.0, 5.0 });
-        let e = ShaderEval.evalMaterial3MipCopy(ShaderEval.compileMaterialWithCopy(input, copy), depthPoint(), depthPoint(), depthPoint(), 0.0, 0.5, 0.5, 0.0, 0.0, 4.0, 0.0)#emission;
+        let e = ShaderEval.evalMaterial3dMipCopy(ShaderEval.compileMaterialWithCopy(input, copy), depthPoint(), depthPoint(), depthPoint(), 0.0, 0.5, 0.5, 0.0, 0.0, 4.0, 0.0)#emission;
         Texture3d.srgbToLinear(pick({ r = e#r, g = e#g, b = e#b }))
 
     def closeWithin(expected: Float64, tolerance: Float64, got: Float64): Bool = Float64.abs(got - expected) <= expected * tolerance

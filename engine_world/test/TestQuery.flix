@@ -9,14 +9,14 @@ mod TestQuery {
     def testWith2KeepsOnlyBoth(): Unit \ Assert =
         let a = Map#{1 => "a", 2 => "b"};
         let b = Map#{2 => 20, 3 => 30};
-        Assert.assertEq(expected = Map#{2 => ("b", 20)}, Query.with2(a, b))
+        Assert.assertEq(expected = Map#{2 => ("b", 20)}, Query.innerJoin2(a, b))
 
     /// updateWith2 は両方持つ entity だけ更新、other を持たない entity は据え置き。
     @Test
     def testUpdateWith2KeepsMissing(): Unit \ Assert =
         let target = Map#{1 => 10, 2 => 20};
         let other  = Map#{1 => 5};
-        Assert.assertEq(expected = Map#{1 => 15, 2 => 20}, Query.updateWith2(target, other, (t, o) -> t + o))
+        Assert.assertEq(expected = Map#{1 => 15, 2 => 20}, Query.updateJoined2(target, other, (t, o) -> t + o))
 
     // ── indexBy / tagOf（read-model mirror の核）──
 
@@ -28,7 +28,7 @@ mod TestQuery {
     @Test
     def testTagOfCollectsIds(): Unit \ Assert =
         let xs = {id = 4, hidden = true} :: {id = 8, hidden = false} :: Nil;
-        Assert.assertEq(expected = Set#{4, 8}, Query.tagOf(r -> r#id, xs))
+        Assert.assertEq(expected = Set#{4, 8}, Query.toIdSet(r -> r#id, xs))
 
     // ── updateTagged（With<T> フィルタ更新）──
 
@@ -48,5 +48,5 @@ mod TestQuery {
     def testWith2ListProjectsBoth(): Unit \ Assert =
         let a = Map#{1 => "a", 2 => "b"};   // id 1 は b を持たない → 除外
         let b = Map#{2 => 20};
-        Assert.assertEq(expected = ("b", 20) :: Nil, Query.with2List(a, b, (_, x, y) -> (x, y)))
+        Assert.assertEq(expected = ("b", 20) :: Nil, Query.innerJoin2List(a, b, (_, x, y) -> (x, y)))
 }

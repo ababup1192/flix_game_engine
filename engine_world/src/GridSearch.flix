@@ -94,5 +94,9 @@ pub mod GridSearch {
 
     /// マスの 4 近傍（上→下→左→右 の固定順）。探索の広げ方と訪問順をこの 1 箇所で決める。
     def neighbors(cell: (Int32, Int32)): List[(Int32, Int32)] =
-        Dir4.all() |> List.map(d -> Grid.neighbor(cell, d))
+        let (col, row) = cell;
+        Dir4.all() |> List.map(d -> {
+            let (dx, dy) = Dir4.delta(d);
+            (col + dx, row + dy)
+        })
 }

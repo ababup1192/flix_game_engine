@@ -6,36 +6,8 @@ mod TestGrid {
     /// セル中心はセル左上から半タイルずらした位置：(2,3) は tile=10 で (25, 35)。
     @Test
     def testCellCenterValue(): Unit \ Assert =
-        let center = Grid.cellCenter(10.0, (2, 3));
+        let center = Grid.cellCenterOf(10.0, {x = 2, y = 3});
         Assert.assertEq(expected = (25.0, 35.0), (center#x, center#y))
-
-    /// cellOf は cellCenter の逆：中心座標を渡すと元のセルに戻る（負のセルも floor で正しく戻る）。
-    @Test
-    def testCellRoundTrip(): Unit \ Assert =
-        let tileSize = 24.0;
-        let cells = (0, 0) :: (3, 2) :: (-1, 5) :: (7, -4) :: Nil;
-        Assert.assertEq(expected = cells,
-            List.map(cell -> Grid.cellOf(tileSize, Grid.cellCenter(tileSize, cell)), cells))
-
-    /// neighbor は方向の単位ステップだけ進んだセル：(5,5) の Up は (5,4)、Right は (6,5)。
-    @Test
-    def testNeighbor(): Unit \ Assert =
-        Assert.assertEq(expected = ((5, 4), (6, 5)),
-            (Grid.neighbor((5, 5), Dir4.Up), Grid.neighbor((5, 5), Dir4.Right)))
-
-    /// inRect は列 [0,cols)・行 [0,rows) の内側だけ true。境界と外側は false。
-    @Test
-    def testInRect(): Unit \ Assert =
-        Assert.assertEq(
-            expected = (true, false, false, false),
-            (Grid.inRect((0, 0), 3, 3), Grid.inRect((3, 0), 3, 3),
-             Grid.inRect((-1, 0), 3, 3), Grid.inRect((0, 3), 3, 3)))
-
-    /// record 版 cellCenterOf は tuple 版 cellCenter と一致：{x=2,y=3} は tile=10 で (25,35)。
-    @Test
-    def testCellCenterOfMatchesTuple(): Unit \ Assert =
-        let c = Grid.cellCenterOf(10.0, {x = 2, y = 3});
-        Assert.assertEq(expected = (25.0, 35.0), (c#x, c#y))
 
     /// cellAt は cellCenterOf の逆：中心座標を渡すと元のセルへ戻る（負のセルも floor で戻る）。
     @Test
@@ -45,18 +17,20 @@ mod TestGrid {
         let back = Grid.cellAt(ts, Grid.cellCenterOf(ts, cell));
         Assert.assertEq(expected = (-1, 5), (back#x, back#y))
 
-    /// neighborOf は neighbor と同じ結果を {x,y} で返す：(5,5) の Up は (5,4)。
+    /// neighborOf は方向の単位ステップだけ進んだセル：(5,5) の Up は (5,4)、Right は (6,5)。
     @Test
-    def testNeighborOfMatchesTuple(): Unit \ Assert =
-        let n = Grid.neighborOf({x = 5, y = 5}, Dir4.Up);
-        Assert.assertEq(expected = Grid.neighbor((5, 5), Dir4.Up), (n#x, n#y))
+    def testNeighborOf(): Unit \ Assert =
+        let up = Grid.neighborOf({x = 5, y = 5}, Dir4.Up);
+        let right = Grid.neighborOf({x = 5, y = 5}, Dir4.Right);
+        Assert.assertEq(expected = ((5, 4), (6, 5)), ((up#x, up#y), (right#x, right#y)))
 
-    /// inRectOf は inRect と同じ内外判定：内側は true、右端の外は false。
+    /// inRectOf は列 [0,cols)・行 [0,rows) の内側だけ true。境界と外側は false。
     @Test
-    def testInRectOfMatchesTuple(): Unit \ Assert =
+    def testInRectOf(): Unit \ Assert =
         Assert.assertEq(
-            expected = (true, false),
-            (Grid.inRectOf({x = 0, y = 0}, 3, 3), Grid.inRectOf({x = 3, y = 0}, 3, 3)))
+            expected = (true, false, false, false),
+            (Grid.inRectOf({x = 0, y = 0}, 3, 3), Grid.inRectOf({x = 3, y = 0}, 3, 3),
+             Grid.inRectOf({x = -1, y = 0}, 3, 3), Grid.inRectOf({x = 0, y = 3}, 3, 3)))
 
     /// cellAtCentered はセル中心が整数の座標系：セル (2,3) の中心 (2.0, 3.0) はそのセルに入る。
     @Test

@@ -23,7 +23,7 @@ mod TestOpaqueCopy {
 
     /// 画素の位置 (fragX, 0.5)・傾き bendX・目からの距離 4・向きの y viewY で材質を評価した発光 (r, g, b)。
     def read(compiled: ShaderEval.CompiledSpec, fragX: Float64, bendX: Float64, viewY: Float64): (Float64, Float64, Float64) =
-        let e = ShaderEval.evalMaterial3MipCopy(compiled, point(), point(), point(), 0.0, fragX, 0.5, bendX, 0.0, 4.0, viewY)#emission;
+        let e = ShaderEval.evalMaterial3dMipCopy(compiled, point(), point(), point(), 0.0, fragX, 0.5, bendX, 0.0, 4.0, viewY)#emission;
         (e#r, e#g, e#b)
 
     def plain(): ShaderEval.HdrTexture = copyOf((0.25, 0.5, 0.0, 10.0), (1.0, 0.0, 0.0, 20.0))
@@ -62,7 +62,7 @@ mod TestOpaqueCopy {
     /// 写しを渡さずに組むと、読めない所の値（SceneColor 0・SceneDepthDifference 1000）。
     @Test
     def testWithoutCopyReadsUnreadableValues(): Unit \ Assert =
-        let e = ShaderEval.evalMaterial3(ShaderEval.compileMaterial(input(0.0, false)), point(), 0.0)#emission;
+        let e = ShaderEval.evalMaterial3d(ShaderEval.compileMaterial(input(0.0, false)), point(), 0.0)#emission;
         Assert.assertEq(expected = (0.0, 0.0, 1000.0), (e#r, e#g, e#b))
 
     /// 距離の式: 射影した点を戻すと、目からの直線の距離（画面の端でも view の z でない）に戻る。

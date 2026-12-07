@@ -14,7 +14,7 @@ pub mod Curve {
 
     /// 速さ `speed` で増える量を `span` で折り返し、[0, span) に収めた値。落ち物や流れる
     /// 絵が端まで来たら反対側から出直す、途切れない周回に使う。
-    pub def loop(speed: Float64, span: Float64, t: Float64): Float64 =
+    pub def repeat(speed: Float64, span: Float64, t: Float64): Float64 =
         Num.fract(speed * t / span) * span
 
     /// 中心 0 のまわりを振幅 `amp` で往復する波。`freq` は 1 秒あたりの角速度（ラジアン）、
@@ -29,7 +29,7 @@ pub mod Curve {
     /// 周期 `period` で 0→1→0 を往復する三角波。前半で 0 から 1 へ直線で昇り、後半で
     /// 1 から 0 へ直線で降りる。sine より角ばった、行きも帰りも一定速の脈動に使う
     /// （フェード往復・点滅・ピストン運動など）。値は常に [0, 1]。
-    pub def tri(period: Float64, t: Float64): Float64 =
+    pub def triangle01(period: Float64, t: Float64): Float64 =
         if (period <= 0.0) 0.0
         else {
             let phase = Num.fract(t / period);      // [0, 1) の周期内位置
@@ -37,11 +37,11 @@ pub mod Curve {
         }
 
     /// [-1,1] の三角波（sin の直線版・速さ一定）。0 から立ち上がり、1/4 周期で +1、1/2 で 0、
-    /// 3/4 で -1、1 周期で 0 に戻る。tri が [0,1] の脈動なのに対し、こちらは符号つきの往復運動
+    /// 3/4 で -1、1 周期で 0 に戻る。triangle01 が [0,1] の脈動なのに対し、こちらは符号つきの往復運動
     /// （振り子・行き来する床）に使う。
-    /// 注意: Unity/Godot の PingPong（値域 0〜length）とは値域が違うので、混同を避けるため
-    /// triWave という別名にしている。
-    pub def triWave(u: Float64): Float64 =
+    // WhyNot: `pingPong` と名付けない — Unity/Godot の PingPong は値域 0〜length で、これとも triangle01 とも値域が違う。
+    //   値域は名前へ出す（triangle01 は [0, 1]・triangleWave は [-1, 1]）。
+    pub def triangleWave(u: Float64): Float64 =
         let p = u - Float64.floor(u);
         if (p < 0.25) 4.0 * p
         else if (p < 0.75) 2.0 - 4.0 * p
@@ -57,7 +57,7 @@ pub mod Curve {
     /// (時刻, 値) の折れ線を `t` で読んだ値。`keyframes` は時刻の昇順。区間内は線形に
     /// 補間し、先頭の時刻より前は先頭値・末尾の時刻より後は末尾値で平ら（外挿しない）。
     /// 宣言データで表した時間変化をそのまま評価する土台に使う。
-    pub def pieces(keyframes: List[(Float64, Float64)], t: Float64): Float64 =
+    pub def piecewiseLinear(keyframes: List[(Float64, Float64)], t: Float64): Float64 =
         match keyframes {
             case Nil               => 0.0
             case (t0, v0) :: rest  => walk(t0, v0, rest, t)

@@ -51,7 +51,7 @@ pub mod DrawHash {
         images = Map[String, String]
     }
 
-    /// 1 コマの描き出しに入る、ファイル以外の全部（SoftRaster.renderToImageCached の引数と同じ物）。
+    /// 1 コマの描き出しに入る、ファイル以外の全部（SoftRaster.renderToImage の引数と同じ物）。
     pub type alias Frame = {
         req = SoftRaster.RasterReq,
         surfaces = List[SoftRaster.SurfaceCmd],

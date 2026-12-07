@@ -139,8 +139,8 @@ pub mod CollisionShape2D {
     ///    |  |   <-->   |  |
     ///    +--+          +--+
     ///
-    pub def checkRectRect(posA: Vec2.Vec2, sizeA: Vec2.Vec2,
-                           posB: Vec2.Vec2, sizeB: Vec2.Vec2): Bool =
+    def checkRectRect(posA: Vec2.Vec2, sizeA: Vec2.Vec2,
+                       posB: Vec2.Vec2, sizeB: Vec2.Vec2): Bool =
         let halfA = Vec2.div(sizeA, 2.0);
         let halfB = Vec2.div(sizeB, 2.0);
         (posA#x + halfA#x > posB#x - halfB#x) and
@@ -153,8 +153,8 @@ pub mod CollisionShape2D {
     ///
     ///    (A)  <-->  (B)
     ///
-    pub def checkCircleCircle(posA: Vec2.Vec2, radiusA: Float64,
-                               posB: Vec2.Vec2, radiusB: Float64): Bool =
+    def checkCircleCircle(posA: Vec2.Vec2, radiusA: Float64,
+                           posB: Vec2.Vec2, radiusB: Float64): Bool =
         let distSq = Vec2.distanceSquaredTo(posA, posB);
         let sumR = radiusA + radiusB;
         distSq < sumR * sumR
@@ -166,8 +166,8 @@ pub mod CollisionShape2D {
     ///            |    |
     ///            +----+
     ///
-    pub def checkCircleRect(circlePos: Vec2.Vec2, radius: Float64,
-                             rectPos: Vec2.Vec2, rectSize: Vec2.Vec2): Bool =
+    def checkCircleRect(circlePos: Vec2.Vec2, radius: Float64,
+                         rectPos: Vec2.Vec2, rectSize: Vec2.Vec2): Bool =
         let halfW = rectSize#x / 2.0;
         let halfH = rectSize#y / 2.0;
         let dx = Float64.abs(circlePos#x - rectPos#x);
@@ -274,9 +274,9 @@ pub mod CollisionShape2D {
     ///    | |          O
     ///    | |
     ///
-    pub def checkCapsuleCircle(capsulePos: Vec2.Vec2, capsuleRadius: Float64,
-                                capsuleHeight: Float64, capsuleVertical: Bool,
-                                circlePos: Vec2.Vec2, circleRadius: Float64): Bool =
+    def checkCapsuleCircle(capsulePos: Vec2.Vec2, capsuleRadius: Float64,
+                            capsuleHeight: Float64, capsuleVertical: Bool,
+                            circlePos: Vec2.Vec2, circleRadius: Float64): Bool =
         let (segA, segB) = capsuleSegment(capsulePos, capsuleRadius, capsuleHeight, capsuleVertical);
         let distSq = pointToSegmentDistSq(circlePos, segA, segB);
         let sumR = capsuleRadius + circleRadius;
@@ -290,9 +290,9 @@ pub mod CollisionShape2D {
     ///    | |    |    |
     ///    | |    +----+
     ///
-    pub def checkCapsuleRect(capsulePos: Vec2.Vec2, capsuleRadius: Float64,
-                              capsuleHeight: Float64, capsuleVertical: Bool,
-                              rectPos: Vec2.Vec2, rectSize: Vec2.Vec2): Bool =
+    def checkCapsuleRect(capsulePos: Vec2.Vec2, capsuleRadius: Float64,
+                          capsuleHeight: Float64, capsuleVertical: Bool,
+                          rectPos: Vec2.Vec2, rectSize: Vec2.Vec2): Bool =
         let (segA, segB) = capsuleSegment(capsulePos, capsuleRadius, capsuleHeight, capsuleVertical);
         let halfW = rectSize#x / 2.0;
         let halfH = rectSize#y / 2.0;
@@ -320,10 +320,10 @@ pub mod CollisionShape2D {
     ///    | |     | |
     ///    | |     | |
     ///
-    pub def checkCapsuleCapsule(posA: Vec2.Vec2, radiusA: Float64,
-                                 heightA: Float64, verticalA: Bool,
-                                 posB: Vec2.Vec2, radiusB: Float64,
-                                 heightB: Float64, verticalB: Bool): Bool =
+    def checkCapsuleCapsule(posA: Vec2.Vec2, radiusA: Float64,
+                             heightA: Float64, verticalA: Bool,
+                             posB: Vec2.Vec2, radiusB: Float64,
+                             heightB: Float64, verticalB: Bool): Bool =
         let (segA1, segA2) = capsuleSegment(posA, radiusA, heightA, verticalA);
         let (segB1, segB2) = capsuleSegment(posB, radiusB, heightB, verticalB);
         let distSq = segmentToSegmentDistSq(segA1, segA2, segB1, segB2);
@@ -412,9 +412,9 @@ pub mod CollisionShape2D {
 
     /// 円と坂の重なり判定。
     /// 円の中心が三角形の中にあるか、3 辺のどれかに半径未満まで近ければ重なる。
-    pub def checkCircleSlope(circlePos: Vec2.Vec2, radius: Float64,
-                              slopePos: Vec2.Vec2, slopeSize: Vec2.Vec2,
-                              riseRight: Bool): Bool =
+    def checkCircleSlope(circlePos: Vec2.Vec2, radius: Float64,
+                          slopePos: Vec2.Vec2, slopeSize: Vec2.Vec2,
+                          riseRight: Bool): Bool =
         let (va, vb, vc) = slopeVertices(slopePos, slopeSize, riseRight);
         if (pointInTriangle(circlePos, va, vb, vc)) true
         else
@@ -426,10 +426,10 @@ pub mod CollisionShape2D {
     /// カプセルと坂の重なり判定。
     /// 軸線分の端点が三角形の中にあるか、3 辺のどれかに半径未満まで近ければ重なる
     /// （線分が三角形を貫くときは辺と交差するので距離 0 で拾える）。
-    pub def checkCapsuleSlope(capsulePos: Vec2.Vec2, radius: Float64,
-                               height: Float64, vertical: Bool,
-                               slopePos: Vec2.Vec2, slopeSize: Vec2.Vec2,
-                               riseRight: Bool): Bool =
+    def checkCapsuleSlope(capsulePos: Vec2.Vec2, radius: Float64,
+                           height: Float64, vertical: Bool,
+                           slopePos: Vec2.Vec2, slopeSize: Vec2.Vec2,
+                           riseRight: Bool): Bool =
         let (segA, segB) = capsuleSegment(capsulePos, radius, height, vertical);
         let (va, vb, vc) = slopeVertices(slopePos, slopeSize, riseRight);
         if (pointInTriangle(segA, va, vb, vc) or pointInTriangle(segB, va, vb, vc)) true
@@ -517,8 +517,8 @@ pub mod CollisionShape2D {
         }
 
     /// AABB 矩形同士の MTV。重なる軸のうち侵入量が小さい方向に押し出す。
-    pub def resolveRectRect(posA: Vec2.Vec2, sizeA: Vec2.Vec2,
-                             posB: Vec2.Vec2, sizeB: Vec2.Vec2): Option[Vec2.Vec2] =
+    def resolveRectRect(posA: Vec2.Vec2, sizeA: Vec2.Vec2,
+                         posB: Vec2.Vec2, sizeB: Vec2.Vec2): Option[Vec2.Vec2] =
         let halfA = Vec2.div(sizeA, 2.0);
         let halfB = Vec2.div(sizeB, 2.0);
         let dx = posA#x - posB#x;
@@ -532,8 +532,8 @@ pub mod CollisionShape2D {
             Some({x = 0.0, y = if (dy >= 0.0) overlapY else (-1.0 * overlapY)})
 
     /// 円同士の MTV。中心間ベクトル方向に sumR - distance だけ押し出す。
-    pub def resolveCircleCircle(posA: Vec2.Vec2, radiusA: Float64,
-                                 posB: Vec2.Vec2, radiusB: Float64): Option[Vec2.Vec2] =
+    def resolveCircleCircle(posA: Vec2.Vec2, radiusA: Float64,
+                             posB: Vec2.Vec2, radiusB: Float64): Option[Vec2.Vec2] =
         let diff = Vec2.sub(posA, posB);
         let dist = Vec2.length(diff);
         let sumR = radiusA + radiusB;
@@ -547,8 +547,8 @@ pub mod CollisionShape2D {
 
     /// 円と矩形の MTV。
     /// circlePos / rectPos は各中心座標。circle を rect から離す変位を返す。
-    pub def resolveCircleRect(circlePos: Vec2.Vec2, radius: Float64,
-                               rectPos: Vec2.Vec2, rectSize: Vec2.Vec2): Option[Vec2.Vec2] =
+    def resolveCircleRect(circlePos: Vec2.Vec2, radius: Float64,
+                           rectPos: Vec2.Vec2, rectSize: Vec2.Vec2): Option[Vec2.Vec2] =
         let halfW = rectSize#x / 2.0;
         let halfH = rectSize#y / 2.0;
         // 矩形上の最近接点
@@ -578,28 +578,28 @@ pub mod CollisionShape2D {
 
     /// カプセルと円の MTV。カプセルを円から離す変位を返す。
     /// 軸線分上で円中心に最も近い点を求め、その点を中心とする半径 radius の円として押し出す。
-    pub def resolveCapsuleCircle(capsulePos: Vec2.Vec2, capsuleRadius: Float64,
-                                  capsuleHeight: Float64, capsuleVertical: Bool,
-                                  circlePos: Vec2.Vec2, circleRadius: Float64): Option[Vec2.Vec2] =
+    def resolveCapsuleCircle(capsulePos: Vec2.Vec2, capsuleRadius: Float64,
+                              capsuleHeight: Float64, capsuleVertical: Bool,
+                              circlePos: Vec2.Vec2, circleRadius: Float64): Option[Vec2.Vec2] =
         let (segA, segB) = capsuleSegment(capsulePos, capsuleRadius, capsuleHeight, capsuleVertical);
         let p = closestPointOnSegment(circlePos, segA, segB);
         resolveCircleCircle(p, capsuleRadius, circlePos, circleRadius)
 
     /// カプセルと矩形の MTV。カプセルを矩形から離す変位を返す。
     /// 矩形に最も近い軸線分上の点を求め、その点を中心とする円として押し出す。
-    pub def resolveCapsuleRect(capsulePos: Vec2.Vec2, radius: Float64,
-                                height: Float64, vertical: Bool,
-                                rectPos: Vec2.Vec2, rectSize: Vec2.Vec2): Option[Vec2.Vec2] =
+    def resolveCapsuleRect(capsulePos: Vec2.Vec2, radius: Float64,
+                            height: Float64, vertical: Bool,
+                            rectPos: Vec2.Vec2, rectSize: Vec2.Vec2): Option[Vec2.Vec2] =
         let (segA, segB) = capsuleSegment(capsulePos, radius, height, vertical);
         let s = closestSegPointToRect(segA, segB, rectPos, rectSize);
         resolveCircleRect(s, radius, rectPos, rectSize)
 
     /// カプセル同士の MTV。A を B から離す変位を返す。
     /// 両軸線分の最近接点対を、それぞれの半径の円同士とみなして押し出す。
-    pub def resolveCapsuleCapsule(posA: Vec2.Vec2, radiusA: Float64,
-                                   heightA: Float64, verticalA: Bool,
-                                   posB: Vec2.Vec2, radiusB: Float64,
-                                   heightB: Float64, verticalB: Bool): Option[Vec2.Vec2] =
+    def resolveCapsuleCapsule(posA: Vec2.Vec2, radiusA: Float64,
+                               heightA: Float64, verticalA: Bool,
+                               posB: Vec2.Vec2, radiusB: Float64,
+                               heightB: Float64, verticalB: Bool): Option[Vec2.Vec2] =
         let (a1, a2) = capsuleSegment(posA, radiusA, heightA, verticalA);
         let (b1, b2) = capsuleSegment(posB, radiusB, heightB, verticalB);
         let (pa, pb) = closestPairSegSeg(a1, a2, b1, b2);
@@ -607,10 +607,10 @@ pub mod CollisionShape2D {
 
     /// カプセルと坂の MTV。カプセルを坂から離す変位を返す。
     /// 三角形に最も近い軸線分上の点を求め、その点を中心とする円として押し出す。
-    pub def resolveCapsuleSlope(capsulePos: Vec2.Vec2, radius: Float64,
-                                 height: Float64, vertical: Bool,
-                                 slopePos: Vec2.Vec2, slopeSize: Vec2.Vec2,
-                                 riseRight: Bool): Option[Vec2.Vec2] =
+    def resolveCapsuleSlope(capsulePos: Vec2.Vec2, radius: Float64,
+                             height: Float64, vertical: Bool,
+                             slopePos: Vec2.Vec2, slopeSize: Vec2.Vec2,
+                             riseRight: Bool): Option[Vec2.Vec2] =
         if (slopeSize#x < 0.000001 or slopeSize#y < 0.000001) None   // 潰れた坂は分離できない
         else
             let (segA, segB) = capsuleSegment(capsulePos, radius, height, vertical);
@@ -666,9 +666,9 @@ pub mod CollisionShape2D {
     /// 円と坂の MTV。円を坂から離す変位を返す。
     /// 中心が三角形の外なら「三角形上の最近接点から中心へ」の向きに不足ぶん押し出し、
     /// 中心が三角形の中なら最も浅い辺の外向き法線へ押し出す。
-    pub def resolveCircleSlope(circlePos: Vec2.Vec2, radius: Float64,
-                                slopePos: Vec2.Vec2, slopeSize: Vec2.Vec2,
-                                riseRight: Bool): Option[Vec2.Vec2] =
+    def resolveCircleSlope(circlePos: Vec2.Vec2, radius: Float64,
+                            slopePos: Vec2.Vec2, slopeSize: Vec2.Vec2,
+                            riseRight: Bool): Option[Vec2.Vec2] =
         if (slopeSize#x < 0.000001 or slopeSize#y < 0.000001) None   // 潰れた坂は分離できない
         else
             let (va, vb, vc) = slopeVertices(slopePos, slopeSize, riseRight);
@@ -798,8 +798,8 @@ pub mod CollisionShape2D {
 
     /// 円と多角形の重なり判定（checkCircleSlope の n 辺版）。
     /// 中心が内部にあるか、どれかの辺に半径未満まで近ければ重なる。
-    pub def checkCirclePolygon(circlePos: Vec2.Vec2, radius: Float64,
-                                polyPos: Vec2.Vec2, points: List[Vec2.Vec2]): Bool =
+    def checkCirclePolygon(circlePos: Vec2.Vec2, radius: Float64,
+                            polyPos: Vec2.Vec2, points: List[Vec2.Vec2]): Bool =
         // 辺の総当りの前に外接箱で足切りする（多角形は辺数が多く、離れている相手が大半のため）。
         let localBounds = polygonBounds(points);
         let worldBounds = {position = Vec2.add(localBounds#position, polyPos), size = localBounds#size};
@@ -817,9 +817,9 @@ pub mod CollisionShape2D {
     /// カプセルと多角形の重なり判定（checkCapsuleSlope の n 辺版）。
     /// 軸線分の端点が内部にあるか、どれかの辺に半径未満まで近ければ重なる
     /// （線分が多角形を貫くときは辺と交差するので距離 0 で拾える）。
-    pub def checkCapsulePolygon(capsulePos: Vec2.Vec2, radius: Float64,
-                                 height: Float64, vertical: Bool,
-                                 polyPos: Vec2.Vec2, points: List[Vec2.Vec2]): Bool =
+    def checkCapsulePolygon(capsulePos: Vec2.Vec2, radius: Float64,
+                             height: Float64, vertical: Bool,
+                             polyPos: Vec2.Vec2, points: List[Vec2.Vec2]): Bool =
         let (segA, segB) = capsuleSegment(capsulePos, radius, height, vertical);
         let edges = worldEdges(polyPos, points);
         if (insideEdges(segA, edges) or insideEdges(segB, edges)) true
@@ -838,8 +838,8 @@ pub mod CollisionShape2D {
     /// 押し出しの距離は必ず「辺（線分）への最近接点」から取る。坂の pushOutFromInside のような
     /// 「辺を通る直線への距離」は、凹んだ角の近くで辺の延長線を拾い誤った向きに押すため使わない。
     /// 3 頂点未満は None（潰れた坂と同じ政策）。
-    pub def resolveCirclePolygon(circlePos: Vec2.Vec2, radius: Float64,
-                                  polyPos: Vec2.Vec2, points: List[Vec2.Vec2]): Option[Vec2.Vec2] =
+    def resolveCirclePolygon(circlePos: Vec2.Vec2, radius: Float64,
+                              polyPos: Vec2.Vec2, points: List[Vec2.Vec2]): Option[Vec2.Vec2] =
         if (List.length(points) < 3) None
         else
             // 外向き法線の符号は巻き順で反転するため、どちら回りで渡されても
@@ -869,9 +869,9 @@ pub mod CollisionShape2D {
     /// カプセルと多角形の MTV。カプセルを多角形から離す変位を返す。
     /// 多角形に最も近い軸線分上の点を求め、その点を円とみなして円の MTV に還元する
     /// （既存のカプセル系と同じ還元）。
-    pub def resolveCapsulePolygon(capsulePos: Vec2.Vec2, radius: Float64,
-                                   height: Float64, vertical: Bool,
-                                   polyPos: Vec2.Vec2, points: List[Vec2.Vec2]): Option[Vec2.Vec2] =
+    def resolveCapsulePolygon(capsulePos: Vec2.Vec2, radius: Float64,
+                               height: Float64, vertical: Bool,
+                               polyPos: Vec2.Vec2, points: List[Vec2.Vec2]): Option[Vec2.Vec2] =
         let (segA, segB) = capsuleSegment(capsulePos, radius, height, vertical);
         let edges = worldEdges(polyPos, points);
         let s = if (insideEdges(segA, edges)) segA

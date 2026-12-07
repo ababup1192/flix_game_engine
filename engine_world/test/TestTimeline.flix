@@ -152,13 +152,13 @@ mod TestTimeline {
             else {
                 let next = wall + dt;
                 let pressed = List.exists(p -> wall < p and p <= next, presses);
-                let resumesNext = if (pressed) Timeline.resume(next, resumes, tl) else resumes;
-                let t0 = Timeline.playheadOf(wall, resumes, tl);
-                let t1 = Timeline.playheadOf(next, resumesNext, tl);
+                let resumesNext = if (pressed) Timeline.resumeOn(next, resumes, tl) else resumes;
+                let t0 = Timeline.playheadOn(wall, resumes, tl);
+                let t1 = Timeline.playheadOn(next, resumesNext, tl);
                 let playback = if (i == 0) Playback.Enter else Playback.Play;
                 go(next, resumesNext, i + 1, acc ::: Timeline.soundsOn(playback, t0, t1, tl))
             };
-        go(0.0, Nil, 0, Nil)
+        go(0.0, Timeline.playbackLog(), 0, Nil)
 
     @Test
     def testTalkWaitsForReaderThenWindowLeavesOnce(): Unit \ Assert =
@@ -172,16 +172,16 @@ mod TestTimeline {
     @Test
     def testTalkClockResumesFromPress(): Unit \ Assert =
         let tl = talk();
-        let resumes = Timeline.resume(8.0, Nil, tl);
-        Assert.assertEq(expected = true, Float64.abs(Timeline.playheadOf(8.1, resumes, tl)#t - 2.6) < 1.0e-9)
+        let resumes = Timeline.resumeOn(8.0, Timeline.playbackLog(), tl);
+        Assert.assertEq(expected = true, Float64.abs(Timeline.playheadOn(8.1, resumes, tl)#t - 2.6) < 1.0e-9)
 
     @Test
     def testClipAfterWaitStaysBeforeWhileWaiting(): Unit \ Assert =
         // 待ちの位置ちょうど（2.5 秒）で止まっている間、待ちの後に書いた窓の退きはまだ始まらない（音も鳴らない）。
         let tl = talk();
-        let head = Timeline.playheadOf(7.0, Nil, tl);
+        let head = Timeline.playheadOn(7.0, Timeline.playbackLog(), tl);
         Assert.assertEq(expected = (ClipState.Before, Nil),
-            (Timeline.stateOf(Talk.WindowOut, head, tl), Timeline.soundsOn(Playback.Play, Timeline.playheadOf(2.4, Nil, tl), head, tl)))
+            (Timeline.stateOf(Talk.WindowOut, head, tl), Timeline.soundsOn(Playback.Play, Timeline.playheadOn(2.4, Timeline.playbackLog(), tl), head, tl)))
 
     @Test
     def testPlacedBeforeWaitIsAnError(): Unit \ Assert =

@@ -772,7 +772,7 @@
 - よくある形（24 時間 = 1440 分・1 分 ≒ 0.7 秒 = 1 日約 17 分・1 季節 28 日・四季）。
   `pub def defaults(): Spec`
 - day 日目（0 始まり）の minuteOfDay 分に時計を合わせる。起床・寝直しに使う。
-  `pub def at(spec: Spec, day: Int32, minuteOfDay: Int32): Stamp`
+  `pub def makeStamp(spec: Spec, day: Int32, minuteOfDay: Int32): Stamp`
 - 実時間 dt 秒ぶん時を進める。1 フレームで何分進んでも取りこぼさない。
   `pub def advance(spec: Spec, dt: Float64, s: Stamp): Stamp`
 - 次の日の minuteOfDay 分へ飛ばす（寝る）。すでにその時刻を過ぎていても必ず翌日になる。
@@ -995,19 +995,19 @@
 - 進行度0から始まり、中央で1、進行度1で0へ戻る放物線。
   `pub def arch01(progress: Float64): Float64`
 - 速さ `speed` で増える量を `span` で折り返し、[0, span) に収めた値。落ち物や流れる
-  `pub def loop(speed: Float64, span: Float64, t: Float64): Float64`
+  `pub def repeat(speed: Float64, span: Float64, t: Float64): Float64`
 - 中心 0 のまわりを振幅 `amp` で往復する波。`freq` は 1 秒あたりの角速度（ラジアン）、
   `pub def sine(amp: Float64, freq: Float64, phase: Float64, t: Float64): Float64`
 - 一定の角速度 `rate`（ラジアン毎秒）で回り続ける角度。回転する装飾や針に使う。
   `pub def spin(rate: Float64, t: Float64): Float64`
 - 周期 `period` で 0→1→0 を往復する三角波。前半で 0 から 1 へ直線で昇り、後半で
-  `pub def tri(period: Float64, t: Float64): Float64`
+  `pub def triangle01(period: Float64, t: Float64): Float64`
 - [-1,1] の三角波（sin の直線版・速さ一定）。0 から立ち上がり、1/4 周期で +1、1/2 で 0、
-  `pub def triWave(u: Float64): Float64`
+  `pub def triangleWave(u: Float64): Float64`
 - 減衰バネ: 振幅 `amp` から始まり、`decay`（1 秒あたりの減り・大きいほど早く静まる）で
   `pub def dampedSpring(amp: Float64, decay: Float64, freq: Float64, t: Float64): Float64`
 - (時刻, 値) の折れ線を `t` で読んだ値。`keyframes` は時刻の昇順。区間内は線形に
-  `pub def pieces(keyframes: List[(Float64, Float64)], t: Float64): Float64`
+  `pub def piecewiseLinear(keyframes: List[(Float64, Float64)], t: Float64): Float64`
 - 進み 0〜1 を、値の進み 0〜1 へ写す曲線の名前。どれも 0 で 0・1 で 1 になる。
   `pub enum Ease with Eq { case Linear case SmoothStep case InSine case OutSine case InOutSine case InQuad case OutQuad case InOutQuad case InCubic case OutCubic case InOutCubic case InQuart case OutQuart case InOutQuart case InExpo case OutExpo case InOutExpo case InBack case OutBack case InOutBack case InElastic case OutElastic case InOutElastic case InBounce case OutBounce case InOutBounce }`
 - `pub def toString(e: Ease): String`
@@ -1548,18 +1548,18 @@
 - 進行中の効果 1 つ。「どの spec を・どの種で・どこで」に加え、誕生時刻＋寿命を Lifetime で持つ。
   `pub type alias Burst = { spec = FxDoc.Spec, seed = Int64, at = Vec2.Vec2, life = Lifetime.Lifetime }`
 - 時刻 bornAt に at で始まる効果を作る(普段は「今」を渡す。描き出しのように過去生まれを
-  `pub def burst(spec: FxDoc.Spec, seed: Int32, at: Vec2.Vec2, bornAt: Float64): Burst`
+  `pub def makeBurst(spec: FxDoc.Spec, seed: Int32, at: Vec2.Vec2, bornAt: Float64): Burst`
 - 寿命内（経過が寿命まで）の burst だけ残す。毎フレーム呼んで、終わった効果でリストが
-  `pub def expire(now: Float64, bursts: List[Burst]): List[Burst]`
+  `pub def removeExpired(now: Float64, bursts: List[Burst]): List[Burst]`
 - 進行中の burst 全部の、時刻 now の絵。各 burst の生まれた時刻からの経過で sampleAt を
-  `pub def drawAll(now: Float64, bursts: List[Burst]): List[Render.PlacedItem]`
+  `pub def placedItemsOfAll(now: Float64, bursts: List[Burst]): List[Render.PlacedItem]`
 - 時刻 t に見えている粒 1 つ。絵（sample）と同じ式から出るので、描いた所と当たる所はずれない。
   `pub type alias Particle = { emitter = String, index = Int32, cycle = Int64, center = Vec2.Vec2, size = Float64, alpha = Float64 }`
 - 時刻 t 秒に見えている粒の一覧（sample と同じ粒・同じ並び。見えない粒 = 大きさか濃さが 0 の粒は入らない）。
   `pub def particles(spec: FxDoc.Spec, seed: Int64, t: Float64): List[Particle]`
 - particles の中心を at へ平行移動した物（sampleAt と同じ置き方）。
   `pub def particlesAt(spec: FxDoc.Spec, seed: Int64, t: Float64, at: Vec2.Vec2): List[Particle]`
-- 進行中の burst 全部の、時刻 now の粒（drawAll と同じ時刻の取り方）。
+- 進行中の burst 全部の、時刻 now の粒（placedItemsOfAll と同じ時刻の取り方）。
   `pub def particlesOfAll(now: Float64, bursts: List[Burst]): List[Particle]`
 - 円（中心と半径）が粒（直径 size の円とみなす）に重なるか。
   `pub def touches(circle: { center = Vec2.Vec2, radius = Float64 }, particle: Particle): Bool`
@@ -1604,19 +1604,11 @@
   `pub type alias Entry = { text = String, color = Color }`
 
 ## Grid — `engine_world/src/Grid.flix`
-- `cell` の中心のピクセル位置。原点 (0, 0) がセル (0, 0) の左上であるグリッド上で。
-  `pub def cellCenter(tileSize: Float64, cell: (Int32, Int32)): Vec2.Vec2`
-- ピクセル位置がどのセルに入るか — 中心に限らずセル内の任意の点について `cellCenter`
-  `pub def cellOf(tileSize: Float64, pos: Vec2.Vec2): (Int32, Int32)`
-- `cell` から方向 `d` へ 1 歩進んだセル。
-  `pub def neighbor(cell: (Int32, Int32), d: Dir4.Dir4): (Int32, Int32)`
-- `cell` が `cols` x `rows` のグリッド内にあるか: 列が [0, cols)、行が [0, rows)。
-  `pub def inRect(cell: (Int32, Int32), cols: Int32, rows: Int32): Bool`
-- セル座標を名前付き成分で持つための record 型。列 = `x`、行 = `y`。tuple 版
+- セル座標を名前付き成分で持つための record 型。列 = `x`、行 = `y`。
   `pub type alias Cell = { x = Int32, y = Int32 }`
-- `cellCenter` の record 版。セルを `{x, y}` で受け取り中心のピクセル位置を返す。
+- `cell` の中心のピクセル位置。原点 (0, 0) がセル (0, 0) の左上であるグリッド上で。
   `pub def cellCenterOf(tileSize: Float64, cell: Cell): Vec2.Vec2`
-- `cellOf` の record 版。ピクセル位置がどのセルに入るかを `{x, y}` で返す。floor で
+- ピクセル位置がどのセルに入るか。中心に限らずセル内の任意の点について `cellCenterOf`
   `pub def cellAt(tileSize: Float64, pos: Vec2.Vec2): Cell`
 - 「セル中心が整数・境界が ±0.5」の座標系（1 マス = 1.0）で、世界点 `p` が属するセル。
   `pub def cellAtCentered(p: Vec2.Vec2): Cell`
@@ -1624,9 +1616,9 @@
   `pub def dimsOfRows(rows: List[String]): { cols = Int32, rows = Int32 }`
 - 文字の並びを「(セル, その文字)」の列にほどく。並びは上の行から、行の中は左から
   `pub def cellsOfRows(rows: List[String]): List[(Cell, Char)]`
-- `neighbor` の record 版。`cell` から方向 `d` へ 1 歩進んだセルを `{x, y}` で返す。
+- `cell` から方向 `d` へ 1 歩進んだセル。
   `pub def neighborOf(cell: Cell, d: Dir4.Dir4): Cell`
-- `inRect` の record 版。`cell` が `cols` x `rows`（列 [0,cols)・行 [0,rows)）の内側か。
+- `cell` が `cols` x `rows` のグリッド内にあるか: 列が [0, cols)、行が [0, rows)。
   `pub def inRectOf(cell: Cell, cols: Int32, rows: Int32): Bool`
 - 見えている矩形に重なるマスを並べる（盤の外は含めない）。
   `pub def cellsIn(spec: { tileSize = Float64, area = { position = Vec2.Vec2, size = Vec2.Vec2 }, cols = Int32, rows = Int32, margin = { left = Int32, top = Int32, right = Int32, bottom = Int32 } }): List[Cell]`
@@ -1712,11 +1704,11 @@
 - 時刻 t の見本。pos は現在地、walking は歩いた累計 px、done は全脚を歩き終えたか。
   `pub type alias Sample = { pos = Vec2.Vec2, walking = Float64, done = Bool }`
 - 脚 1 本の所要秒(距離 / 速さ)。速さ 0 以下は 0 秒(その場に着いている扱い)。
-  `pub def legDur(leg: Leg): Float64`
+  `pub def legSeconds(leg: Leg): Float64`
 - 全脚の合計秒。t がこれ以上なら done。
   `pub def total(legs: List[Leg]): Float64`
 - t 秒時点の現在地。脚の途中なら src→dst の直線補間、全脚を過ぎたら
-  `pub def at(legs: List[Leg], t: Float64): Sample`
+  `pub def sampleAt(legs: List[Leg], t: Float64): Sample`
 
 ## Lifetime — `engine_world/src/Lifetime.flix`
 - `pub type alias Lifetime = { startedAt = Float64, dur = Float64 }`
@@ -1883,7 +1875,7 @@
 - 世界の点をカメラ空間へ分解する。fwd = 視線方向の奥行き、lat = 右向きの横ずれ。
   `pub def toCam(cam: Camera, p: Vec2.Vec2): CamPoint`
 - カメラからの放射距離（陰影・霧・ソートはこれを使う。fwd だけだと
-  `pub def dist(c: CamPoint): Float64`
+  `pub def distance(c: CamPoint): Float64`
 - 透視除算（x）。fwd が小さいほど大きく横に開く。
   `pub def screenX(proj: Projection, c: CamPoint): Float64`
 - 透視除算（y）。h = ストリップの中の高さ（世界単位。- が上・+ が下。
@@ -2311,17 +2303,17 @@
 
 ## Query — `engine_world/src/Query.flix`
 - 2 種の component を「両方持つ」entity だけを取り出し、その値の組を返す。
-  `pub def with2(a: Map[EntityId, x], b: Map[EntityId, y]): Map[EntityId, (x, y)]`
+  `pub def innerJoin2(a: Map[EntityId, x], b: Map[EntityId, y]): Map[EntityId, (x, y)]`
 - target を、other を見ながら更新する。両方持つ entity だけ update を適用し、
-  `pub def updateWith2(target: Map[EntityId, x], other: Map[EntityId, y], update: x -> y -> x): Map[EntityId, x]`
+  `pub def updateJoined2(target: Map[EntityId, x], other: Map[EntityId, y], update: x -> y -> x): Map[EntityId, x]`
 - entity レコードのリストから component store を作る（scene→World read-model mirror の核）。
   `pub def indexBy(keyOf: a -> EntityId, valOf: a -> v, xs: List[a]): Map[EntityId, v]`
 - entity レコードのリストから id 集合（tag）を作る。
-  `pub def tagOf(keyOf: a -> EntityId, xs: List[a]): Set[EntityId]`
+  `pub def toIdSet(keyOf: a -> EntityId, xs: List[a]): Set[EntityId]`
 - 印（tag）が付いた entity の値だけ f を通す。印の無い entity は値も並びもそのまま。
   `pub def updateTagged(tag: Set[EntityId], f: v -> v, store: Map[EntityId, v]): Map[EntityId, v]`
 - 2 store を join し、両方持つ entity だけを f で射影して list 化する（with2 の list 版）。
-  `pub def with2List(a: Map[EntityId, x], b: Map[EntityId, y], f: EntityId -> x -> y -> r): List[r]`
+  `pub def innerJoin2List(a: Map[EntityId, x], b: Map[EntityId, y], f: EntityId -> x -> y -> r): List[r]`
 
 ## RandomUtil — `engine_world/src/RandomUtil.flix`
 - `pub def pick(l: List[a]): Option[a] \ Math.Random`
@@ -3070,12 +3062,6 @@
   `pub def progressOn(clock: Clock.Clock[c], at: Clock.Time[c], tag: a, tl: Timeline[a]): Float64 with Order[a]`
 - 長さを合わせる音（withFittedSound）を書き出すときの長さ（秒）。
   `pub def soundLengthOf(name: String, tl: Timeline[a]): Option[Float64]`
-- 場面の時計 wall と、待ちが解けた時刻の列から、時刻表の上の時刻を出す（playheadOn の、解いた時刻だけを持つ形）。
-  `pub def playheadOf(wall: Float64, resumes: List[Float64], tl: Timeline[a]): Playhead`
-- いま解けていない待ちで止まっているか。
-  `pub def isWaiting(wall: Float64, resumes: List[Float64], tl: Timeline[a]): Bool`
-- 決定キーを押した。待ちで止まっている間だけ解いた時刻を記録する（待ちに着く前の早押しは数えない）。
-  `pub def resume(wall: Float64, resumes: List[Float64], tl: Timeline[a]): List[Float64]`
 - 時刻表の再生の操作の記録。
   `pub type alias PlaybackLog = LogData`
 - まだ何も操作していない記録（演出の頭）。
@@ -3551,7 +3537,7 @@
 - screen → world の戻し方を持つ写し方だけを抜き出した形（inverseOf で取り出す）。
   `pub enum Inverse { case FlatInverse(FlatSpec) case QuarterInverse(QuarterSpec) }`
 - 目録や Makefile に出す名前。**視点名の文字列はここだけ**。
-  `pub def key(m: Mode): String`
+  `pub def toKey(m: Mode): String`
 - world の h（高さ）が絵に効くか。Quarter は画面の上へ持ち上がり、
   `pub def usesHeight(m: Mode): Bool`
 - 横から見た画面。center を画面の中央に zoom 倍（1 world = zoom px）で映す。

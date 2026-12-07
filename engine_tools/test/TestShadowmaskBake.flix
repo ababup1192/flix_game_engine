@@ -50,7 +50,7 @@ mod TestShadowmaskBake {
                             ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
               outPath = "", shapeAntialias = true, textAntialias = true,
               scenes = { at = Vec2.zero(), clip = None, scene = scene } :: Nil, generated = Nil };
-        SoftRaster.renderToImageFull(req, Nil, Map.empty(), Map.empty())
+        SoftRaster.renderToImage(req, SoftRaster.noExtras())
 
     /// 2 枚の絵で、どれかの成分の差が limit（0..255）を超える画素の数。
     def differing(a: BufferedImage, b: BufferedImage, limit: Int32): Int32 \ IO =

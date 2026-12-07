@@ -76,12 +76,12 @@ pub mod PhysicsWorld3d.Internal.Data {
 
     /// 各体の id・状態・眠りと、控えの鍵・特徴・衝撃を、Float64 のビットのまま id の順に流した 64 bit の指紋。
     pub def stateHash(d: Data): Int64 =
-        let withBodies = Vector.foldLeft((h, x) -> StateHash.mixFloat64(x, h),
-                                         Vector.foldLeft((h, id) -> StateHash.mixInt32(id, h), StateHash.start(), d#ids), d#state);
-        let withSleep = Vector.foldLeft((h, b) -> StateHash.mixBool(b, h), withBodies, d#asleep);
+        let withBodies = Vector.foldLeft((h, x) -> StateHash.combineFloat64(x, h),
+                                         Vector.foldLeft((h, id) -> StateHash.combineInt32(id, h), StateHash.start(), d#ids), d#state);
+        let withSleep = Vector.foldLeft((h, b) -> StateHash.combineBool(b, h), withBodies, d#asleep);
         let (keys, features, impulses) = d#warm;
-        let withWarm = Vector.foldLeft((h, k) -> StateHash.mixInt64(k, h), withSleep, keys)
-            |> h0 -> Vector.foldLeft((h, f) -> StateHash.mixInt32(f, h), h0, features)
-            |> h1 -> Vector.foldLeft((h, x) -> StateHash.mixFloat64(x, h), h1, impulses);
+        let withWarm = Vector.foldLeft((h, k) -> StateHash.combineInt64(k, h), withSleep, keys)
+            |> h0 -> Vector.foldLeft((h, f) -> StateHash.combineInt32(f, h), h0, features)
+            |> h1 -> Vector.foldLeft((h, x) -> StateHash.combineFloat64(x, h), h1, impulses);
         StateHash.toInt64(withWarm)
 }

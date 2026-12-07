@@ -181,7 +181,7 @@ pub mod Scene3d.Internal.Baked {
             let sized = List.take(needed, textures) |> List.forAll(tex -> Texture3d.width(tex) == t#atlasWidth and Texture3d.height(tex) == t#atlasHeight);
             if (List.length(textures) < needed) Err("ベイクした影の絵が足りない（灯りの channel は ${needed} 枚を要るが ${List.length(textures)} 枚）")
             else if (not sized) Err("ベイクした影の絵の大きさが JSON の ${t#atlasWidth} × ${t#atlasHeight} と違う（絵と JSON を同じベイクの物にそろえる）")
-            else Ok(BakedData.BakedData({ uid = ContentHash.toHex(ContentHash.mixString(text, ContentHash.start())), table = t, textures = textures, applied = true,
+            else Ok(BakedData.BakedData({ uid = ContentHash.toHex(ContentHash.combineString(text, ContentHash.start())), table = t, textures = textures, applied = true,
                                           meshes = IdentityCache.fresh(), groups = IdentityCache.fresh(), frames = IdentityCache.fresh(),
                                           missing = Ref.fresh(Static, None) }))
         })
