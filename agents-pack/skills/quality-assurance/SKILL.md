@@ -31,7 +31,7 @@ initialState の値の写し、getter/setter の恒等・委譲だけのラッ�
 
 ## 期待値は Doc から導く
 
-Doc に出した数を使う所は、**数のリテラルを貼らず Doc 経由の式で書く**（`300` ではなく `RulesDoc.rec(w#resources#rules)#reward`。rpg-starter の TestBoss）。
+Doc に出した数を使う所は、**数のリテラルを貼らず Doc 経由の式で書く**（`300` ではなく `RulesDoc.rec(w#resources#rules)#reward`）。
 JSON の既定値を調整してもテストが壊れないようにするため。
 
 ## 橋渡しテストは 1 Doc につき最大 3 本（DocSpec で宣言した Doc は書かない）

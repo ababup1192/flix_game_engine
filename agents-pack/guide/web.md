@@ -7,7 +7,7 @@ keywords: export-web, スマホ, 十字キー, スティック, 縦画面, 長�
 |---|---|
 | 開発の道具を持たずに走らせる（ブラウザ版の入口） | `App.launchWithDevTools(App.DevTools.none(), app)`（`App.debugFromEnv()` を呼ばない・`withDebug` は値で） |
 | `App.onRenderRequest` / `onShotRequest` を繋ぐ | `Game.app` でなく `Main` で（lint `dev-request-outside-main`） |
-| ゲームをブラウザ（PC の Chrome など）向けに書き出す | `web/WebMain.flix`（写経元は rpg-starter）を置き `bin/fge export-web <ゲーム>`（型検査だけ `--check`・engine の `docs/web-export.md`「書き出す」） |
+| ゲームをブラウザ（PC の Chrome など）向けに書き出す | `web/WebMain.flix`（写経元は game-starter）を置き `bin/fge export-web <ゲーム>`（型検査だけ `--check`・engine の `docs/web-export.md`「書き出す」） |
 | URL から決まった場面・台本の行で開く（`?talk=Lair&line=46`） | `web/WebMain.flix` で `App.launchWithDevTools(WebLayer.devTools(), app)`（頁の旗と並べる: `?talk=Lair&fge=fps`・engine の `docs/web-export.md`「URL から決まった場面・台本の行で開く」） |
 | スマホの時だけ字とボタンを大きく・並べ方を替える | View は `ctx#display#sizeClass == Display.SizeClass.Small`・当たりは `frame#sizeClass`・大きさは Doc・PC で試すのは `?fge=small,touch` |
 | スマホで遊べるようにする（十字キー・タップ・長押し・払う・向き） | project.json の `web`（`keysDoc`・`virtualPad`・`touchGestures`・`orientation`）・ゲームの側はキーとクリックのまま |
