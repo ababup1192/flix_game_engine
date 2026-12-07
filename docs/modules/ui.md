@@ -29,6 +29,7 @@
 | meta "prefix/N" から番号を読む | UiMeta |
 | flexbox・CSS 風・アンカー（Control node・Anchor・レイアウト）で UI を並べる | UiLayout / Flex / Anchor |
 | UI ボタン・HP バー・プログレスバー・ゲージ（UIバインド・ステータスウィンドウ） | UiWidget / UiBinding |
+| 押せるボタン・HUD パネルを View の中で 1 呼びで描く（GUI.Button・Button ノード・clickable box。枠・地・中央の字・押したか） | UiButton（make・panel。.ui.json を書かない即時描画。宣言 UI のボタンは UiDoc / UiFocus.hitTestUi） |
 | スクロールビュー（ScrollContainer・ScrollView） | UiScroll |
 | リッチテキスト（BBCode・TextMeshPro・色や大きさを文の途中で変える） | RichText |
 | 文字を描く（文字描画・draw_string・日本語の字の表） | TextDraw / FontAtlas / JoyoKanji |
@@ -43,6 +44,7 @@
 - **UiStore** — UI を作る「部品ごとの表」の束と、その足し引きの基本操作。
 - **UiLayout** — 縦か横に並べる指定から、各 UI 要素の画面上の矩形を自動で決める。
 - **Flex** — 宣言的なノード木を UiLayout でレイアウトし、描画物の列に落とす薄い汎用層。
+- **UiButton** — 押せるボタンと板を矩形 1 つで描く（枠・地・中央の字）。make は押されたかも返す。
 - **UiWidget** — UI 要素の「見た目の中身」（箱・文字・スプライト）の属性と操作。
 - **UiShape** — 図形 widget の共有語彙（circle / star / line などのパラメトリック図形）。
 - **UiExtract** — 配置と表示可否が決まった UI を、描画部が食べられる絵の列に変換する。
