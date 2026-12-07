@@ -20,6 +20,7 @@ const launchUsage = `使い方（ゲームの根で）:
   bin/fge run [SHOT=<場面>] [K=V…]        ゲームを起動する（SHOT は描き出しの 1 枚と同じ World から F8 で止めた状態で開く）
   bin/fge debug [K=V…]                    保存即反映（watchFile）と F8 を有効にして起動する
   bin/fge render <場面>… [K=V…]           見る 1 枚ずつ debug/<場面>.png へ GPU で塗る（FGE_GPU=off で CPU）
+                                          2 場面以上は並べた 1 枚 debug/sheet.png も書く（左上の番号が並び順）
   bin/fge render --all [K=V…]             比べる全場面を build/shots/ へ描き出す（CPU・決定的）
   bin/fge render --list                   場面の名前（project.json の shots）
   bin/fge headless <Mod.entry> [K=V…]     ヘッドレスの入口を 1 つ流す（K=V は環境変数）

@@ -160,7 +160,17 @@ func (l *Launcher) Render(shots []string, vars map[string]string) int {
 	if code := l.RunPrebuild(); code != 0 {
 		return code
 	}
-	return l.Headless("SceneRender.one", merge(map[string]string{"SHOT": strings.Join(shots, " ")}, vars))
+	code := l.Headless("SceneRender.one", merge(map[string]string{"SHOT": strings.Join(shots, " ")}, vars))
+	if code != 0 {
+		return code
+	}
+	// WhyNot: 並べる失敗で描き出しを落とさない — 個々の PNG はもう書けている。
+	if path, names, err := WriteSheet(l.Root, shots); err != nil {
+		fmt.Fprintf(l.Stderr, "[fge] 並べた 1 枚を書けません: %v\n", err)
+	} else if path != "" {
+		fmt.Fprintln(l.Stderr, SheetNote(path, names))
+	}
+	return code
 }
 
 // RenderAll は比べる全場面を build/shots/ へ描き出し、成否にかかわらずヘッドレスのゲームの常駐を止める（make render-all）。
