@@ -72,7 +72,7 @@ mod TestMaterialOcclusion {
     def sampleOf(reads: Bool): ShaderEval.MaterialSample =
         let compiled = ShaderEval.compileMaterial({ spec = fill(), emission = None, metallicRoughness = Some(metal()), readsMaterialOcclusion = reads,
                                                     params = Map.empty(), textures = Map.empty(), repeat = true });
-        ShaderEval.evalMaterial3(compiled, { world = { x = 0.0, y = 0.0, z = 0.0 }, normal = { x = 0.0, y = 1.0, z = 0.0 }, uv = { x = 0.0, y = 0.0 },
+        ShaderEval.evalMaterial3d(compiled, { world = { x = 0.0, y = 0.0, z = 0.0 }, normal = { x = 0.0, y = 1.0, z = 0.0 }, uv = { x = 0.0, y = 0.0 },
                                              color = { r = 1.0, g = 1.0, b = 1.0 }, offset = Vec3.zero() }, 0.0)
 
     /// 材質の AO を読む材質は metallicRoughness の色の b を材質の AO として返す。

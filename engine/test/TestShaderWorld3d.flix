@@ -31,7 +31,7 @@ mod TestShaderWorld3d {
 
     /// 3D の画素 1 つの α（tex 無し・Param 無しで組み直す）。
     def alpha3(spec: ShaderDoc.Spec, at: Vec3.Vec3, n: Vec3.Vec3): Float64 =
-        alphaOf(ShaderEval.evalCompiled3(ShaderEval.compile(spec, Map.empty()), point(at, n), 0.0))
+        alphaOf(ShaderEval.evalCompiled3d(ShaderEval.compile(spec, Map.empty()), point(at, n), 0.0))
 
     /// 絵の無い材質の組み直し。
     def material(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], params: Map[String, Float64]): ShaderEval.CompiledSpec =
@@ -95,7 +95,7 @@ mod TestShaderWorld3d {
     def testEvalMaterial3ReturnsEmission(): Unit \ Assert =
         let glow = Shade.Rgb({ r = world(Axis3.X), g = Field.Const(0.5), b = Field.Const(0.0) });
         let compiled = material(alphaSpec(Field.Const(1.0)), Some(glow), Map.empty());
-        let sample = ShaderEval.evalMaterial3(compiled, point(v3(0.25, 0.0, 0.0), up()), 0.0);
+        let sample = ShaderEval.evalMaterial3d(compiled, point(v3(0.25, 0.0, 0.0), up()), 0.0);
         Assert.assertEq(expected = (0.5, 1.0, 0.25, 0.5, 0.0),
             (sample#albedo#r, sample#alpha, sample#emission#r, sample#emission#g, sample#emission#b))
 
@@ -105,14 +105,14 @@ mod TestShaderWorld3d {
     def testEvalMaterial3ClampsAlbedoButNotEmission(): Unit \ Assert =
         let rgb = (r, g) -> Shade.Rgb({ r = Field.Const(r), g = Field.Const(g), b = Field.Const(0.0) });
         let spec = { name = "t", cycleRate = 0.0, bindings = Nil, out = Out.Fill({ shade = rgb(1.5, 0.0), alpha = Field.Const(1.0) }) };
-        let sample = ShaderEval.evalMaterial3(material(spec, Some(rgb(1.5, -0.5)), Map.empty()), point(v3(0.0, 0.0, 0.0), up()), 0.0);
+        let sample = ShaderEval.evalMaterial3d(material(spec, Some(rgb(1.5, -0.5)), Map.empty()), point(v3(0.0, 0.0, 0.0), up()), 0.0);
         Assert.assertEq(expected = (1.0, 1.5, 0.0), (sample#albedo#r, sample#emission#r, sample#emission#g))
 
     /// emission が無い材質の emission は黒。
     @Test
     def testEvalMaterial3WithoutEmissionIsBlack(): Unit \ Assert =
         let compiled = material(alphaSpec(Field.Const(1.0)), None, Map.empty());
-        let sample = ShaderEval.evalMaterial3(compiled, point(v3(0.25, 0.0, 0.0), up()), 0.0);
+        let sample = ShaderEval.evalMaterial3d(compiled, point(v3(0.25, 0.0, 0.0), up()), 0.0);
         Assert.assertEq(expected = (0.0, 0.0, 0.0), (sample#emission#r, sample#emission#g, sample#emission#b))
 
     /// compileMaterial は spec と emission の両方の Param に値の表の値を入れる（a = 0.25 は α、b = 0.75 は emission の r）。
@@ -120,7 +120,7 @@ mod TestShaderWorld3d {
     def testCompileMaterialBindsParamsInSpecAndEmission(): Unit \ Assert =
         let glow = Shade.Rgb({ r = Field.Param({ name = "b" }), g = Field.Const(0.0), b = Field.Const(0.0) });
         let compiled = material(alphaSpec(Field.Param({ name = "a" })), Some(glow), Map#{ "a" => 0.25, "b" => 0.75 });
-        let sample = ShaderEval.evalMaterial3(compiled, point(v3(0.0, 0.0, 0.0), up()), 0.0);
+        let sample = ShaderEval.evalMaterial3d(compiled, point(v3(0.0, 0.0, 0.0), up()), 0.0);
         Assert.assertEq(expected = (0.25, 0.75), (sample#alpha, sample#emission#r))
 
     // ════════════════════════════════════════════════════════════════════
@@ -253,7 +253,7 @@ mod TestShaderWorld3d {
         let field = if (linear) Field.Sampler({ filter = ShaderDoc.FilterMode.Linear, of = read }) else read;
         let compiled = ShaderEval.compileMaterial({ spec = alphaSpec(field), emission = None, metallicRoughness = None, readsMaterialOcclusion = false, params = Map.empty(),
                                                     textures = Map#{ "ramp" => Vector#{ redRamp() } }, repeat = repeat });
-        ShaderEval.evalMaterial3(compiled, { uv = uv | point(v3(0.0, 0.0, 0.0), up()) }, 0.0)#alpha
+        ShaderEval.evalMaterial3d(compiled, { uv = uv | point(v3(0.0, 0.0, 0.0), up()) }, 0.0)#alpha
 
     /// Repeat は 0..1 の外の uv を繰り返す（u = 1.25 は u = 0.25 と同じテクセル）。
     @Test
@@ -275,7 +275,7 @@ mod TestShaderWorld3d {
     def testVertexColorReadsPointColor(): Unit \ Assert =
         let compiled = material(alphaSpec(Field.VertexColor({ chan = ShaderDoc.TexChan.G })), None, Map.empty());
         Assert.assertEq(expected = 0.3,
-            ShaderEval.evalMaterial3(compiled, { color = { r = 0.9, g = 0.3, b = 0.1 } | point(v3(0.0, 0.0, 0.0), up()) }, 0.0)#alpha)
+            ShaderEval.evalMaterial3d(compiled, { color = { r = 0.9, g = 0.3, b = 0.1 } | point(v3(0.0, 0.0, 0.0), up()) }, 0.0)#alpha)
 
     /// 2D の面の VertexColor は 1。
     @Test
@@ -321,7 +321,7 @@ mod TestShaderWorld3d {
         let compiled = ShaderEval.compileMaterial({ spec = alphaSpec(field), emission = None, metallicRoughness = None, readsMaterialOcclusion = false, params = Map.empty(),
                                                     textures = Map#{ "ramp" => List.toVector(Mip.build(Mip.Average.Raw, redRamp())) }, repeat = repeat });
         let at = (x: Float64) -> { uv = { x = x, y = 0.5 } | point(v3(0.0, 0.0, 0.0), up()) };
-        ShaderEval.evalMaterial3Mip(compiled, at(u), at(u + du), at(u), 0.0)#alpha
+        ShaderEval.evalMaterial3dMip(compiled, at(u), at(u + du), at(u), 0.0)#alpha
 
     def round6(x: Float64): Float64 = Float64.round(x * 1000000.0) / 1000000.0
 
@@ -375,7 +375,7 @@ mod TestShaderWorld3d {
     @Test
     def testPositionOffsetReadsTheOffset(): Unit \ Assert =
         let p = { offset = v3(0.0, 0.25, 0.0) | point(v3(1.0, 2.0, 3.0), up()) };
-        Assert.assertEq(expected = 0.25, alphaOf(ShaderEval.evalCompiled3(ShaderEval.compile(alphaSpec(offsetY()), Map.empty()), p, 0.0)))
+        Assert.assertEq(expected = 0.25, alphaOf(ShaderEval.evalCompiled3d(ShaderEval.compile(alphaSpec(offsetY()), Map.empty()), p, 0.0)))
 
     /// GLSL の材質の部品は varying の vOffset を読む。
     @Test
