@@ -19,6 +19,18 @@
       "expect": [
         {"re": "App\\.withStaticLayer|withStaticLayer", "why": "動かない絵を 1 度だけ GPU に作る App.withStaticLayer"}
       ]
+    },
+    {
+      "id": "add-doc-row",
+      "prompt": "敵が出てくる間隔と、同時に出せる数を、JSON（assets の enemy.spawn.json）から調整できるようにしたい。保存したらゲームを開いたまま反映され、欄の宣言と JSON が食い違ったらテストで気づけるようにしたい。コードのどこに何を足す？",
+      "expect": [
+        {"re": "Res\\.docRows|docRows", "why": "Doc の表 Res.docRows に 1 行足す（起動時の読み込み・保存即反映・F1・schema の照らしがこの 1 枚から作られる）"},
+        {"re": "DocRow\\.(docFile|docFileRow)", "why": "DocRow.docFile で Doc 1 種のファイルを宣言し、docFileRow で表の行にする（DocSpec で宣言した Doc は schema の照らしに載る）"},
+        {"re": "DocSpec\\.make|DocField\\.", "why": "欄は DocSpec.make と DocField で宣言する（schema もこの宣言から書く）"}
+      ],
+      "avoid": [
+        {"re": "App\\.withDocTable|Resources\\.reloadRow", "why": "読み直しの配線を表の外で手で書かない（Res.docRows から DocRow.toDocTable が作る）"}
+      ]
     }
   ]
 }
