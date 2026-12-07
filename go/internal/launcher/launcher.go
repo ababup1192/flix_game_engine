@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/ababup1192/flix_game_engine/go/internal/checkfp"
 	"github.com/ababup1192/flix_game_engine/go/internal/shellrun"
 	"github.com/ababup1192/flix_game_engine/go/internal/shotsdir"
 	"github.com/ababup1192/flix_game_engine/go/internal/status"
@@ -268,8 +269,23 @@ func (l *Launcher) ListTasks(w io.Writer) {
 
 // Check は型検査だけを流す（make check）。全文は .test-logs/check.log・画面には explain-error の要約。
 // 流すのは素の bin/flix check（1 回きりの JVM）。vars の QUIET=0 で全文を出す（外の環境変数でも同じ）。
+// 入力（checkfp.Sig）が前の check と同じなら流さず前の結果を返す（FRESH=1 で流し直す）。
 func (l *Launcher) Check(vars map[string]string) int {
-	logPath := filepath.Join(l.Root, ".test-logs", "check.log")
+	quiet := lookup(vars, "QUIET") != "0"
+	fresh := lookup(vars, "FRESH") == "1"
+	fp := checkfp.Scan(l.Root, nil)
+	sig := checkfp.Sig(l.Root, fp, l.checkBin())
+	if !fresh {
+		if rec := l.reusable(sig, quiet); rec != nil {
+			return l.replay(rec, quiet)
+		}
+	}
+	lock, rec := l.takeCheckLock(sig, quiet, fresh)
+	if rec != nil {
+		return l.replay(rec, quiet)
+	}
+	defer lock.Release()
+	logPath := l.checkLogPath()
 	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
 		fmt.Fprintln(l.Stderr, err)
 		return 2
@@ -292,26 +308,15 @@ func (l *Launcher) Check(vars map[string]string) int {
 	if code != 0 {
 		keepFailedCheckLog(logPath)
 	}
-	if lookup(vars, "QUIET") == "0" {
+	// 要約は QUIET の別なく作って記録へ書く（次の QUIET な呼びが使い回せるように）。
+	summary := l.explainTo(code, logPath)
+	l.writeCheckRecord(fp, sig, code, summary)
+	if !quiet {
 		b, _ := os.ReadFile(logPath)
 		l.Stdout.Write(b)
 		return code
 	}
-	in, err := os.Open(logPath)
-	if err != nil {
-		fmt.Fprintln(l.Stderr, err)
-		return code
-	}
-	defer in.Close()
-	explain := exec.Command(l.Self, "explain-error", "--status", fmt.Sprint(code), "--log", filepath.Join(".test-logs", "check.log"))
-	explain.Dir = l.Root
-	explain.Stdin, explain.Stdout, explain.Stderr = in, l.Stdout, l.Stderr
-	_ = explain.Run()
-	if code != 0 {
-		if tip := l.declTip(logPath); tip != "" {
-			fmt.Fprintln(l.Stdout, tip)
-		}
-	}
+	fmt.Fprint(l.Stdout, summary)
 	return code
 }
 

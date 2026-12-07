@@ -116,6 +116,22 @@
       "renew": "（束の中身の半分以上が前と入れ替わっています。別の絵を描き始めたなら、snap に --new を付けて周を新しくしてください）"
     }
   },
+  "checkNudge": {
+    "note": "hook-check-nudge (PostToolUse・Write / Edit / MultiEdit / Bash。SessionStart の hook-check-nudge --start が担当ごとの基準を取る)。根の .flix が最後の check の記録（build/check-nudge/results/）から minFiles 個以上変わった、または 1 個以上が minAgeSec 秒変わったままなら、その呼びの中で bin/fge heavy --short bin/fge check を 1 回だけ同期で流し、要約の頭を次の道具の結果に載せる（止めない）。同じ fingerprint では 2 度流さず、前に流してから minGapSec 秒以内も流さない。syncMaxSec 秒を超えたら heavy へ SIGTERM（2 秒後も残れば SIGKILL）して timeout の 1 行だけ出す。heavy の枠に空きが無ければ待たず busy の 1 行。結果は手の check・Stop と同じ記録へ書かれ、同じ入力なら使い回される。状態は <根>/stateDir（state-<担当>.json・dir-root.json・log）。文の {n}（変わった数）・{sec}（流した秒）・{head}（要約の頭）・{lines}（根の最初の 2 行）・{keepGoing}（根が未定義の名前・型だけの時の足し文）は置き換わる。環境変数 FGE_CHECK_NUDGE=0 でも止まる。いじると変わる物: minFiles・minAgeSec を上げると流れる回が減る（D1 型へ寄って遅くなる時の戻し方は minFiles 6・minAgeSec 600 か enabled を false）。",
+    "enabled": true,
+    "minFiles": 2,
+    "minAgeSec": 180,
+    "minGapSec": 120,
+    "syncMaxSec": 20,
+    "stateDir": "build/check-nudge",
+    "messages": {
+      "ran": "[check] 前の check から .flix が {n} ファイル変わったので check を流した（{sec} 秒）: {head}{keepGoing}\n{lines}\n  （全文は bin/fge check）",
+      "green": "[check] OK（前の check から .flix が {n} ファイル変わったので流した・{sec} 秒）",
+      "timeout": "[check] 前の check から .flix が {n} ファイル変わった → bin/fge check（3〜10 秒）を打ってください。流してみたが時間内に終わらなかった",
+      "busy": "[check] 前の check から .flix が {n} ファイル変わった → bin/fge check（3〜10 秒）。他の重い処理で枠が埋まっているので流さなかった",
+      "keepGoing": "。根は未定義の名前・型だけ: まだ書いていない名前なら続けてよい"
+    }
+  },
   "apiFirst": {
     "note": "api-first (PreToolUse・Read / Grep / Bash。hook-search-first と hook-read-guard の中で engineOwner が呼ぶ)。CLAUDE_PROJECT_DIR がゲーム（docs/api-digest を持たない）の担当が、別の場所の engine の .flix（docs/api-digest に節がある）を Read・grep・cat・head・tail・sed・awk・less・bat で読もうとした時に、その Mod の api の節を理由に入れて止める（deny）。同じ Mod の 2 回目（記録に [fge api: <Mod>] がある）は通す。maxLines＝節を説明つきで返す行の上限（超えたら宣言 1 行ずつ）・maxChars＝理由全体の字数（複数 Mod なら Mod の数で割る）・maxDenies＝記録に出る異なる Mod の印がこの数に達したら止めずに今までの止め（lineRead・search-first・read guard）へ返す。記録が読めない時も返す。いじると変わる物: maxDenies を上げると 1 セッションで止める Mod が増える・maxChars を下げると節が宣言の名前だけに畳まれやすい。",
     "maxLines": 60,

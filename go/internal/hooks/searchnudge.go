@@ -296,18 +296,27 @@ func flixTarget(s, suffix string) bool {
 	return false
 }
 
-// nudgeMark は担当ごとの印の置き場。担当はセッション・サブエージェント（agent_id）・記録のファイルの組で見分ける。
-func nudgeMark(p Payload) string {
+// nudgeKey は担当を見分ける短い印。担当はセッション・サブエージェント（agent_id）・記録のファイルの組で見分ける。取れなければ空。
+func nudgeKey(p Payload) string {
 	who := p.SessionID() + "\x00" + p.str("agent_id") + "\x00" + p.TranscriptPath()
 	if who == "\x00\x00" {
+		return ""
+	}
+	h := sha1.Sum([]byte(who))
+	return hex.EncodeToString(h[:8])
+}
+
+// nudgeMark は担当ごとの印の置き場。
+func nudgeMark(p Payload) string {
+	key := nudgeKey(p)
+	if key == "" {
 		return ""
 	}
 	dir, err := os.UserCacheDir()
 	if err != nil {
 		return ""
 	}
-	h := sha1.Sum([]byte(who))
-	return filepath.Join(dir, "fge", "search-nudge", hex.EncodeToString(h[:8]))
+	return filepath.Join(dir, "fge", "search-nudge", key)
 }
 
 // flixKeyword は小文字の 1 語のうち、Flix の予約語（名前でない）。
