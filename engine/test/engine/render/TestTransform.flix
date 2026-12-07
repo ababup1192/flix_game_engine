@@ -94,7 +94,7 @@ mod TestTransform {
     ///
     @Test
     def testGetAngleToRight(): Unit \ Assert =
-        let angle = Transform.getAngleTo({x = 1.0, y = 0.0}, mkT());
+        let angle = Transform.angleTo({x = 1.0, y = 0.0}, mkT());
         Assert.assertTrue(approx(angle, 0.0))
 
     /// 原点から +Y 方向 (0,1) への角度は PI/2
@@ -106,7 +106,7 @@ mod TestTransform {
     @Test
     def testGetAngleToUp(): Unit \ Assert =
         let pi = 3.14159265;
-        let angle = Transform.getAngleTo({x = 0.0, y = 1.0}, mkT());
+        let angle = Transform.angleTo({x = 0.0, y = 1.0}, mkT());
         Assert.assertTrue(approx(angle, pi / 2.0))
 
     /// 原点以外を起点にする場合、差分ベクトルで角度を計算する
@@ -116,7 +116,7 @@ mod TestTransform {
     @Test
     def testGetAngleToFromOffset(): Unit \ Assert =
         let t = mkT() |> Transform.setPosition({x = 1.0, y = 1.0});
-        let angle = Transform.getAngleTo({x = 2.0, y = 1.0}, t);
+        let angle = Transform.angleTo({x = 2.0, y = 1.0}, t);
         Assert.assertTrue(approx(angle, 0.0))
 
     // ========================================================================

@@ -17,7 +17,7 @@ mod TestCamera {
     @Test
     def testViewTransformAtOrigin(): Unit \ Assert =
         let cam = Camera.make({x = 0.0, y = 0.0});
-        let t = Camera.getViewTransform(cam, {x = 0.0, y = 0.0}, vp200x100());
+        let t = Camera.viewTransformOf(cam, {x = 0.0, y = 0.0}, vp200x100());
         Assert.assertEq(expected = true,
             approx(t#offset#x, -100.0) and approx(t#offset#y, -50.0)
                 and approx(t#scale#x, 1.0) and approx(t#scale#y, 1.0))
@@ -26,7 +26,7 @@ mod TestCamera {
     @Test
     def testViewTransformWithZoomAndCenter(): Unit \ Assert =
         let cam = Camera.make({x = 0.0, y = 0.0}) |> Camera.setZoom({x = 0.5, y = 0.5});
-        let t = Camera.getViewTransform(cam, {x = 50.0, y = 25.0}, vp200x100());
+        let t = Camera.viewTransformOf(cam, {x = 50.0, y = 25.0}, vp200x100());
         Assert.assertEq(expected = true,
             approx(t#offset#x, -75.0) and approx(t#offset#y, -37.5)
                 and approx(t#scale#x, 0.5) and approx(t#scale#y, 0.5))

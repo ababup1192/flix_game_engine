@@ -57,10 +57,10 @@ pub mod Transform {
         setScale({x = t#scale#x * ratio#x, y = t#scale#y * ratio#y}, t)
 
     /// 指定した点への角度（ラジアン）を返す
-    pub def getAngleTo(point: Vec2.Vec2, t: Transform): Float64 =
+    pub def angleTo(point: Vec2.Vec2, t: Transform): Float64 =
         Vec2.sub(point, t#position) |> Vec2.angle
 
     /// 指定した点の方を向くように回転する
     pub def lookAt(point: Vec2.Vec2, t: Transform): Transform =
-        setRotation(getAngleTo(point, t), t)
+        setRotation(angleTo(point, t), t)
 }
