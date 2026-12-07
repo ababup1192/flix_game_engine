@@ -2,7 +2,13 @@
 
 ゲームへ写して使う部品の置き場。engine の一部ではなく、**手で写す**（自動で入れる仕組みはまだ無い）。
 
-## 入れ方
+## 道具
+
+- `bin/fge plugin list` — 名前・種類（`engine` / `copy`）・summary
+- `bin/fge plugin check` — 全部の `plugin.json` を検査（知らない scope 名・requires の循環と未宣言・`code` の値・フォルダ名）
+- `bin/fge plugin add <名前>` — `code: engine` の種類だけ。ゲームの `project.json` の `plugins` へ宣言する（`requires` の親も足す・src は写さない）。`copy` の種類は下の手で写す
+
+## 入れ方（`code: copy`）
 
 1. `plugins/<名前>/src/Plugin.flix` と `src/Plugin/*.flix` をゲームの `src/` へ、`test/*.flix` をゲームの `test/` へ写す。
    すでにゲームに `src/Plugin.flix` があれば、それは上書きしない（中身は `pub mod Plugin {}` だけ）。
