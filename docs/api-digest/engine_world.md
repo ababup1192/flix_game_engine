@@ -3098,6 +3098,20 @@
 - bindings store を走査し、resolve が Some を返した entity の text を差し替える。
   `pub def apply(resolve: String -> Option[String], ui: UiStore.UiWorld): UiStore.UiWorld`
 
+## UiButton — `engine_world/src/UiButton.flix`
+- 見た目。borderWidth が 0 以下なら枠は描かない。hoverFill は cursor が rect の中にある間の地の色。
+  `pub type alias Style = { fill = Color, hoverFill = Color, border = Color, borderWidth = Float64, textColor = Color, fontSize = Float64, z = Int32 }`
+- このフレームの押しの入力（cursor は design 座標・clicked は左ボタンが新しく押された拍）。
+  `pub type alias Press = { cursor = Vec2.Vec2, clicked = Bool }`
+- 描く物と、押されたか。
+  `pub type alias Button = { items = List[Render.PlacedItem], clicked = Bool }`
+- 枠と地だけの板（字なし・押し判定なし）。HUD のパネルに使う。枠は z、地は z+1。
+  `pub def panel(rect: Rect2.Rect2, style: Style): List[Render.PlacedItem]`
+- rect の中に cursor があるか（枠の外側の線まで含む）。
+  `pub def isHovered(press: Press, rect: Rect2.Rect2): Bool`
+- ボタン 1 つ。地・枠・中央寄せの字（z+2）を描く物にし、press が rect の中の左クリックなら clicked = true。
+  `pub def make(atlas: FontAtlas, press: Press, rect: Rect2.Rect2, label: String, style: Style): Button`
+
 ## UiDialog — `engine_world/src/UiDialog.flix`
 - 会話 1 行。speaker = 話者名（空文字なら地の文）、body = 本文のスパン列。
   `pub type alias Line = { speaker = String, body = List[RichText.Span] }`
