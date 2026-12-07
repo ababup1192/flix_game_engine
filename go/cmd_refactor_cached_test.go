@@ -135,7 +135,7 @@ func TestCachedRefusesUsages(t *testing.T) {
 // outline はファイルの宣言を行の順に、頭の行つきで。
 func TestCachedOutlineListsDeclsInLineOrder(t *testing.T) {
 	out, _, _ := runCachedLine(cachedRoot(t), "outline src/R.flix --cached")
-	if !strings.Contains(out, "  3  pub def add(a: Int32, b: Int32): Int32 =\n  7  pub type alias State = {") {
+	if !strings.Contains(out, "  3  pub def add(a: Int32, b: Int32): Int32 =  — 足す。\n  7  pub type alias State = {") {
 		t.Errorf("out = %s", out)
 	}
 }
