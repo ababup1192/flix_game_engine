@@ -142,7 +142,7 @@ Map.get("bright", images) |> Option.forEach(img -> Filmstrip.renderFrame(SoftRas
 ```
 
 - `PostStack` で組んだ後がけは `PostStack.withDebugView(PostStack.DebugView.Bloom)`（`Scene`・`Depth` も）で途中の絵をそのまま画面に出せる。Pass の名前は `ps_scene`・`ps_depth`・`ps_bright`・`ps_bloom_down1`〜・`ps_bloom_up0`（にじみの出来上がり）・`ps_post`。
-- 前の Pass を読まない Pass（`scene`・`depth`）だけなら `HeadlessRender.renderPassImage(cfg, p, None)` で足りる。全部まとめては `HeadlessRender.passImagesOf`。
+- 前の Pass を読まない Pass（`scene`・`depth`）だけなら `HeadlessRender.renderPassImage(cfg, p, None)` で足りる。全部まとめては `HeadlessRender.buildPassImages`。
 - `SoftRaster.toArgbImage` は HDR の絵を 0..1 に切って 8bit にする。**`scene` の絵で真っ白な所が、tonemap の前に 1 を超えている所**。
 - 見る順: `scene`（光と material）→ `bright`（何が光る物として残ったか）→ `bloom_up0`（にじみの広さ）→ `post`（露出と色の仕上げ）。
 - **奥行き**: 場面の `output` を `Scene3d.Output.Depth({ near, range })` にする（near で黒・near + range で白・空は白・半透明の物は出ない）。

@@ -16,9 +16,8 @@
 //   });
 //   Timeline.progressOf(Intro.Hold, head, tl)                  // 描く側: 0..1
 //   Timeline.soundsOn(Playback.Play, before, after, tl)        // 鳴らす側: このフレームの音
-//   Timeline.soundsBetween(prevAge, age, tl)                  // 待ちの無い表なら秒 2 つで同じ物
-//   Timeline.soundsSince(w#outAt, ws#before#t, ws#after#t, tl) // 起点を World に持つ演出（途中で始まる）の音
-//   Timeline.progressSince(w#outAt, w#t, Fade.Out, tl)         // 同じ起点で描く側の進み
+//   Timeline.soundsOnClock(clock, w#outAt, tl)                 // 起点を World に持つ演出（途中で始まる）の音（時計のあるゲーム）
+//   Timeline.progressOn(clock, w#outAt, Fade.Out, tl)          // 同じ起点で描く側の進み
 //
 //   - 長さは Seconds / Beats / Bars と、曲に合わせて伸び縮みする ToNextBar（次の小節の頭まで）・
 //     ToBeat(n)（頭から n 拍目まで）・ToPickup(n)（次の小節の頭の n 拍前 = 弱起まで。余裕が n 拍未満なら

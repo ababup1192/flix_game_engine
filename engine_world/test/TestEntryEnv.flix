@@ -1,5 +1,5 @@
 // TestEntryEnv — 入口の頭で読んだ env の表を引数で受ける口（Flow.Cli.getEnvOr・RemoteDebug.portToOpenOf・
-// App.debugOf・Flow.Record.pathOf）が、プロセスの env を読んでいた口と同じ値を返すこと。
+// App.isDebug・Flow.Record.pathOf）が、プロセスの env を読んでいた口と同じ値を返すこと。
 
 mod TestEntryEnv {
 
