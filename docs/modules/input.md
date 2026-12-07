@@ -19,7 +19,7 @@
 | 当たり判定を JSON で宣言する | HitDoc + Hit |
 | キーが押された瞬間を取る | InputEdge |
 | 複数キーを 1 つの操作にまとめる（WASD と矢印の両対応） | InputMap（実例: `templates/rpg-starter/src/KeysDoc.flix`） |
-| 素の中心＋幅高の箱どうし・点×箱の重なりを聞く（接するのは外） | Hit.boxBox / pointBox |
+| 円・箱の形どうし（点は幅高 0 の箱）の重なりを聞く（接するのは外） | Hit.overlaps |
 | テスト用の入力フレームを組む | App.frameOf |
 | パッドのスティックで 360 度に動かす・右スティックでカメラを回す | `frame#leftStick` / `frame#rightStick`（長さ 0..1・右が +x・上が +y・遊び 0.18 を外した値・小数 4 桁・パッドが無ければ (0, 0)・1 台目だけ）。上下左右のキーへの読み替え（GamepadMap.table）も今までどおり残る。キーボードからスティックの値は作らない（ゲームの側）・flow は `lstick=x,y` `rstick=x,y` |
 | スマホのブラウザで、画面にスティックを出して 360 度に動かす | project.json の `web.virtualPad.stick: true`（左のゾーンに指を置いた所が中心・値は実機のパッドと同じ `frame#leftStick` に入る・`dpad` とは一緒に書けない・`buttons` とは一緒に使える・docs/startup.md の「画面のスティック」）。canvas の指の位置から自前で作らない |

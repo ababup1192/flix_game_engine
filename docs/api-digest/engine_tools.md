@@ -136,8 +136,6 @@
   `pub def renderPngWithPasses(cfg: RenderConfig, passes: List[PassSpec], drawables: List[GameEngine.Drawable], polygons: List[GameEngine.PolygonRenderCmd], surfaces: List[SoftRaster.SurfaceCmd], name: String): Unit \ IO`
 - frames を stride 枚ごとに間引き、各コマを toCmds で描いて GIF ＋ コマ別 PNG に生成する。
   `pub def renderGif(cfg: RenderConfig, frames: List[w], stride: Int32, toCmds: w -> (List[GameEngine.Drawable], List[GameEngine.PolygonRenderCmd]), name: String): ReferenceSite.Filmstrip \ IO`
-- 複数フォントで生成する renderGif。`extraFonts` はテクスチャ名（実機の project.json の
-  `pub def renderGifFonts(cfg: RenderConfig, extraFonts: Map[String, SoftRaster.FontEntry], frames: List[w], stride: Int32, toCmds: w -> (List[GameEngine.Drawable], List[GameEngine.PolygonRenderCmd]), name: String): ReferenceSite.Filmstrip \ IO`
 - シェーダー面つきの renderGif（renderPngWith の GIF 版）。toCmds が各コマの
   `pub def renderGifWith(cfg: RenderConfig, frames: List[w], stride: Int32, toCmds: w -> (List[GameEngine.Drawable], List[GameEngine.PolygonRenderCmd], List[SoftRaster.SurfaceCmd]), name: String): ReferenceSite.Filmstrip \ IO`
 - pass つきの renderGif（renderPngWithPasses の GIF 版）。toCmds が各コマの

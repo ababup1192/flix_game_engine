@@ -701,12 +701,6 @@
   `pub def anyHit(pos: Vec2.Vec2, shapes: List[HitShape], bodies: List[Body[a]]): Bool`
 - 宣言した寸法を Physics2D 系の Store に流すための変換。オフセットは呼び側が位置に足す。
   `pub def toCollisionShape(shape: HitShape): (Vec2.Vec2, CollisionShape2D)`
-- 円×円: 中心間の距離が半径の和より短ければ当たり（ちょうど接するのは外）。
-  `pub def circleCircle(ca: Vec2.Vec2, ra: Float64, cb: Vec2.Vec2, rb: Float64): Bool`
-- 箱×箱: 軸ごとに中心間のずれが半分幅の和より小さければ当たり（AABB）。
-  `pub def boxBox(ca: Vec2.Vec2, wa: Float64, ha: Float64, cb: Vec2.Vec2, wb: Float64, hb: Float64): Bool`
-- 点×箱: 点が中心 c・幅 w・高さ h の箱の中か（縁の上は外 — boxBox の点版）。
-  `pub def pointBox(p: Vec2.Vec2, c: Vec2.Vec2, w: Float64, h: Float64): Bool`
 
 ## IdentityCache — `engine/src/core/IdentityCache.flix`
 - 参照の鍵 → 答えの 2 世代の控え（fresh で作り、lookup・put・advance だけで触る）。

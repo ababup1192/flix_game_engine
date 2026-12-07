@@ -525,10 +525,10 @@ pub mod HeadlessRender {
     /// fonts[].name に "font_" を付けた物。HeadlessFont.buildAtlas が付ける名前と同じ）→ その本。
     /// 既定フォント（cfg#fontTtf / cfg#fontAtlas）はそのまま効くので、混ぜたい本だけ渡す。
     /// 名前が実機と食い違うと、その字は既定フォントで描かれる（消えはしない）。
-    pub def renderGifFonts(cfg: RenderConfig, extraFonts: Map[String, SoftRaster.FontEntry],
-                         frames: List[w], stride: Int32,
-                         toCmds: w -> (List[GameEngine.Drawable], List[GameEngine.PolygonRenderCmd]),
-                         name: String): ReferenceSite.Filmstrip \ IO =
+    def renderGifFonts(cfg: RenderConfig, extraFonts: Map[String, SoftRaster.FontEntry],
+                     frames: List[w], stride: Int32,
+                     toCmds: w -> (List[GameEngine.Drawable], List[GameEngine.PolygonRenderCmd]),
+                     name: String): ReferenceSite.Filmstrip \ IO =
         let sampled = every(stride, frames);
         // コマ列は同じ作りの絵が続くので、報告は先頭コマぶんだけ出す（同じ警告が何十行も並ばない）。
         List.head(sampled) |> Option.forEach(w -> warnDropped(fst(toCmds(w)), name));

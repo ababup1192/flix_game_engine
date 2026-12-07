@@ -65,7 +65,7 @@ pub mod Hit {
         { x = pos#x + dx, y = pos#y + dy }
 
     /// 円×円: 中心間の距離が半径の和より短ければ当たり（ちょうど接するのは外）。
-    pub def circleCircle(ca: Vec2.Vec2, ra: Float64, cb: Vec2.Vec2, rb: Float64): Bool =
+    def circleCircle(ca: Vec2.Vec2, ra: Float64, cb: Vec2.Vec2, rb: Float64): Bool =
         Vec2.distanceSquaredTo(ca, cb) < (ra + rb) * (ra + rb)
 
     /// 円×箱: 箱の中で円の中心に最も近い点（軸ごとのクランプ）までの距離が半径より
@@ -76,15 +76,9 @@ pub mod Hit {
         Vec2.distanceSquaredTo(c, nearest) < r * r
 
     /// 箱×箱: 軸ごとに中心間のずれが半分幅の和より小さければ当たり（AABB）。
-    /// HitShape を組まずに素の中心＋幅高で聞ける口 — タイルやプレイヤーの当たり箱など
-    /// 「形が 1 個で決まっている」照会はこちらが素直。境界規則は本体と同じ
-    /// 「ちょうど接するのは外」（足元のタイルには置ける・触れて初めて被弾する）。
-    pub def boxBox(ca: Vec2.Vec2, wa: Float64, ha: Float64,
-                   cb: Vec2.Vec2, wb: Float64, hb: Float64): Bool =
+    /// 境界規則は「ちょうど接するのは外」（足元のタイルには置ける・触れて初めて被弾する）。
+    def boxBox(ca: Vec2.Vec2, wa: Float64, ha: Float64,
+               cb: Vec2.Vec2, wb: Float64, hb: Float64): Bool =
         Float64.abs(ca#x - cb#x) < (wa + wb) / 2.0 and
         Float64.abs(ca#y - cb#y) < (ha + hb) / 2.0
-
-    /// 点×箱: 点が中心 c・幅 w・高さ h の箱の中か（縁の上は外 — boxBox の点版）。
-    pub def pointBox(p: Vec2.Vec2, c: Vec2.Vec2, w: Float64, h: Float64): Bool =
-        boxBox(p, 0.0, 0.0, c, w, h)
 }
