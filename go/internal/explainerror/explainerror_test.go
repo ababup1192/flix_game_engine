@@ -216,3 +216,11 @@ func TestNoHitStillListsEverything(t *testing.T) {
 		t.Errorf("got %q", got)
 	}
 }
+
+func TestFailureEndsWithFixEverythingBeforeTheNextCheck(t *testing.T) {
+	got := Summarize(load(t), twoErrors, Options{Status: 1, HasStatus: true, LogPath: "check.log"})
+	last := got[strings.LastIndex(got, "\n")+1:]
+	if !strings.Contains(last, "次の check の前に 2 件を全部直す") || !strings.Contains(last, "全文 check.log") {
+		t.Errorf("最後の行=%q", last)
+	}
+}
