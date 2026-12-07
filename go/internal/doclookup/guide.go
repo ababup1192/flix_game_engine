@@ -126,11 +126,11 @@ func Guide(out io.Writer, engine, q string, opt GuideOptions) int {
 	if len(hits) == 0 {
 		fmt.Fprintln(out, format(*m.None, map[string]string{"q": q, "items": strconv.Itoa(s.index.Len())}))
 		fmt.Fprintln(out, *m.SeeAlso)
-		writePluginHint(out, engine, opt.Prefix, q)
+		writePluginHint(out, engine, q)
 		return 0
 	}
 	s.writeHits(out, q, hits, opt)
-	writePluginHint(out, engine, opt.Prefix, q)
+	writePluginHint(out, engine, q)
 	return 0
 }
 

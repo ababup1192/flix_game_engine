@@ -1,24 +1,28 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/plugins"
 	"github.com/ababup1192/flix_game_engine/go/internal/scopes"
+	"github.com/ababup1192/flix_game_engine/go/internal/status"
 )
 
 func init() {
 	register("plugin",
-		"list（Plugin の名前・種類・summary）・check（plugins/*/plugin.json の検査）・add <名前>（engine 種類だけ・project.json の plugins へ宣言）[--engine <dir>]",
+		"list（Plugin の名前・種類・summary）・check（plugins/*/plugin.json の検査）・add <名前>（copy は src/Plugin/・test/ へ写し、engine 種類は宣言だけ。project.json の plugins へ宣言）[--force] [--engine <dir>]",
 		cmdPlugin)
 }
 
 func cmdPlugin(out, errOut *strings.Builder, rest []string, _ bool) int {
 	given, rest := pluginEngineFlag(dropJSONFlag(rest))
+	force, rest := pluginForceFlag(rest)
 	if len(rest) == 0 || (rest[0] != "list" && rest[0] != "check" && rest[0] != "add") {
-		fmt.Fprintln(errOut, "usage: bin/fge plugin list|check|add <名前> [--engine <engine の根>]")
+		fmt.Fprintln(errOut, "usage: bin/fge plugin list|check|add <名前> [--force] [--engine <engine の根>]")
 		return 2
 	}
 	engine, _ := lookupEngine(given)
@@ -49,21 +53,52 @@ func cmdPlugin(out, errOut *strings.Builder, rest []string, _ bool) int {
 		return 0
 	}
 	if len(rest) != 2 {
-		fmt.Fprintln(errOut, "usage: bin/fge plugin add <名前>")
+		fmt.Fprintln(errOut, "usage: bin/fge plugin add <名前> [--force]")
 		return 2
 	}
-	cwd, _ := os.Getwd()
-	added, err := plugins.AddEngine(decls, cwd, rest[1])
-	if err != nil {
-		fmt.Fprintf(errOut, "[plugin] %v\n", err)
+	if msg := pluginEngineMissing(engine); msg != "" {
+		fmt.Fprintf(errOut, "[plugin] %s\n", msg)
 		return 1
 	}
-	if len(added) == 0 {
-		fmt.Fprintf(out, "[plugin] %s は宣言済みです\n", rest[1])
-		return 0
+	cwd, _ := os.Getwd()
+	res, err := plugins.Add(decls, engine, cwd, rest[1], force)
+	if err != nil {
+		fmt.Fprintf(errOut, "[plugin] %v\n", err)
+		if errors.Is(err, plugins.ErrNotGame) {
+			return 2
+		}
+		return 1
 	}
-	fmt.Fprintf(out, "[plugin] project.json の plugins へ宣言しました: %s（src は写しません。engine に入っています）\n", strings.Join(added, "・"))
+	for _, l := range res.Lines() {
+		fmt.Fprintln(out, l)
+	}
 	return 0
+}
+
+// pluginEngineMissing は add が引く engine に plugins/ が無い時の案内（あれば空）。
+// 根（mk/common.mk）が見つかったかで、古い engine と engine 自体が無いのを分ける。
+func pluginEngineMissing(engine string) string {
+	if _, err := os.Stat(filepath.Join(engine, "mk", "common.mk")); err != nil {
+		return "engine が見つかりません（--engine <dir> か local.mk の ENGINE）"
+	}
+	if st, err := os.Stat(filepath.Join(engine, "plugins")); err != nil || !st.IsDir() {
+		return fmt.Sprintf("この engine（%s）には plugins/ がありません。bin/fge engine-upgrade で上げてください", status.ReadEngineVersion(engine))
+	}
+	return ""
+}
+
+// pluginForceFlag は --force だけを抜く。
+func pluginForceFlag(rest []string) (bool, []string) {
+	var words []string
+	force := false
+	for _, w := range rest {
+		if w == "--force" {
+			force = true
+		} else {
+			words = append(words, w)
+		}
+	}
+	return force, words
 }
 
 // pluginEngineFlag は --engine <dir> だけを抜く。

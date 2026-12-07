@@ -6,5 +6,6 @@
     "core"
   ],
   "requires": [],
-  "engine": ""
+  "engine": "",
+  "usage": "World の step で Plugin.GridMove.tryStep(World.canEnter(level), dir, m)・毎フレーム Plugin.GridMove.advance(dt, 0.12, m)"
 }

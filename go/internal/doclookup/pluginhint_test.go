@@ -37,10 +37,10 @@ func TestGuidePluginHintDoesNotChangeTheHitLines(t *testing.T) {
 	}
 }
 
-func TestGuidePluginHintCopyKindPointsAtFolder(t *testing.T) {
+func TestPluginHintCopyUsesAdd(t *testing.T) {
 	got, _ := guide(t, pluginEngine(t), "体力", GuideOptions{Prefix: "../engine/"})
-	if !strings.Contains(got, "Plugin vitals（写して使う）: ../engine/plugins/vitals/ を手で写す") {
-		t.Errorf("copy は写す場所を案内:\n%s", got)
+	if !strings.Contains(got, "Plugin vitals（写して使う）: `bin/fge plugin add vitals`") || strings.Contains(got, "手で写す") {
+		t.Errorf("copy も plugin add を案内:\n%s", got)
 	}
 }
 
