@@ -88,7 +88,7 @@ run {
 | ファイルを読む・書く | `Fs.readFile` `Fs.writeFile` `Fs.readLines` `Fs.writeLines` `Fs.appendFile` `Fs.appendLines` |
 | ファイルの有無・大きさ・消す・写す・動かす | `Fs.fileExists` `Fs.fileSize` `Fs.deleteFile` `Fs.copyFile` `Fs.moveFile` |
 | バッファ読み | `BufReader.withDefaultCapacity(rc, reader)` → `read` `peek` `readWhile` `skip` |
-| 乱数・並べ替え | `Math.Random` `Math.Shuffle`（足りなければ RandomUtil を広げる） |
+| 乱数・並べ替え | 結果に効く乱数は `Hash01`（鍵 = ターン数・敵の番号など。flow の再生とセーブで同じ目）。`Math.Random` は結果に効かない飾りだけ・並べ替えは `Math.Shuffle`（足りなければ RandomUtil を広げる） |
 | 文字列 → 数 | `Int32.fromString` → `Option[Int32]`・`Float64.fromString` |
 | 数の拡大 | `Int32.toInt64` `Int32.toFloat64` `Float32.toFloat64` |
 | 数の縮小（安全） | `Int32.tryToInt8` `Int32.tryToInt16` → `Option`（`truncateTo*` は精度を捨てる時だけ） |

@@ -7,5 +7,5 @@
   ],
   "requires": [],
   "engine": "",
-  "usage": "Plugin.Save.make(SaveFormat.make(\"名前\", 版), toJson, fromJson) → 起動の Controls.loadDocs で opened = Plugin.Save.load(codec, 1) して Res の欄に持たせ、Game.app で World.initial() の pending に opened#pending を入れる・保存したい所 { pending = Plugin.Save.request(値, w#pending) | w }・新しく始める時 { pending = Plugin.Save.restart(w#pending) | World.initial() }・Main に App.addOutput(Resources.liftOutput(Plugin.Save.output(codec, w -> w#pending)))"
+  "usage": "Plugin.Save.make(SaveFormat.make(\"名前\", 版), toJson, fromJson) → 起動の Controls.loadDocs で opened = Plugin.Save.load(codec, 1) して Res の欄に持たせ、Game.app で World.initial() の pending に opened#pending を入れる・保存したい所 { pending = Plugin.Save.request(値, w#pending) | w }・新しく始める時 { pending = Plugin.Save.restart(w#pending) | World.initial() }・Main に App.addOutput(Resources.liftOutput(Plugin.Save.output(codec, w -> w#pending)))・toJson/fromJson の書き方は写した test/TestPluginSave.flix の例（JsonCodec.encodeObject・expectObject・intOr）"
 }

@@ -1,6 +1,6 @@
 ### 道具（引いて使う）
 summary: 道具（engine の版上げ・片付け・書き換え・配る・テープ・ダッシュボード）と言語の小道具
-keywords: engine-upgrade, worktree, rename, tape, dashboard, refactor, Sort, TextSplit, Num.sqrt, renderFrames, RENDER_FRAMES, sips, 切り抜き, 1 コマの ms
+keywords: engine-upgrade, worktree, rename, tape, dashboard, refactor, Sort, TextSplit, Num.sqrt, renderFrames, RENDER_FRAMES, sips, 切り抜き, 1 コマの ms, 乱数, ランダム, seed, 命中, Hash01, 地図, マップ, 1 字 1 マス, Grid, JSON を読む, JsonCodec
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -46,6 +46,9 @@ keywords: engine-upgrade, worktree, rename, tape, dashboard, refactor, Sort, Tex
 | テープの push が `remote unpack failed` で落ちる（100 MB） | `bin/fge tape publish --yes` が縮める・古いゲームはテープの写しを engine の `mk/tape.mk` の include に替える（`TAPE_X264`・`TAPE_AAC`） |
 | テープの置き場の一覧（README・`games/<game>.md`）を作り直す | `bin/fge tape publish --reindex --repo <owner/name>`（過去の公開は `--seed-from debug/tape/published.jsonl`） |
 | 列を並べ替える（同じ鍵は来た順） | `Sort.sortStableBy(鍵の関数, 列)`（標準の `List.sortBy` は二乗） |
+| 戦闘の命中・落とす物など、遊びの結果に効く乱数（乱数・ランダム・seed。flow の再生とセーブで同じ目にする） | `Hash01.indexOf({ index = ターン数か敵の番号, channel = 何の目か }, n)`・`Hash01.pickBy(鍵, 列)`（`Math.Random` は結果に効かない飾りだけ・`bin/fge api Hash01`） |
+| 文字の行で地図を書く（地図・マップ・1 字 1 マス） | `Grid.cellsOfRows(rows)`・`Grid.dimsOfRows(rows)`（短い行はそのまま受ける・`bin/fge api Grid`） |
+| JSON を読む・組む（値 ⇔ JSON） | `JsonCodec.expectObject`・`encodeObject` など（`bin/fge api JsonCodec`・例は写した save の test の `toJson`・`fromJson`） |
 | 字を区切る・行に分ける（ブラウザ版に正規表現を入れない） | `TextSplit.split(区切り, s)`・`TextSplit.lines(s)`（標準の `String.split`・`lines` は lint が止める） |
 | 面の中で平方根・長さ 1 | ShaderDoc の `math1` の `sqrt`（`UnOp.Sqrt`）・`ShaderDoc.lengthOf` / `normalized`（近い値で代えない） |
 | 系・View の中で平方根・sin・cos・atan2・π | `Num.sin`・`Num.cos`・`Num.asin`・`Num.log`・`Num.sqrt`・`Num.atan2`・`Num.pi`・`Num.tau`・`Float64.pow`・`Float64.exp`（`java.lang.Math` を呼ばない） |
