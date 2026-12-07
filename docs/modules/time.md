@@ -24,6 +24,12 @@
 | 一定間隔で合図を出す・残り時間を数える | Clock（実例: `templates/sound-novel-starter/src/World.flix`） |
 | 一過性演出（発火→寿命）の経過・進行・生存を時刻から引く | Lifetime（時計の型つきは Span[c] と fireOn / progressOn / aliveOn / remainingOn） |
 | ゲームの中の時計と暦を回す（分・時・日・季節・年） | Calendar |
+| イージング（easing・ease in / out・緩急・加減速）で動きをつなぐ・Tween（DOTween） | Curve / EcsTween |
+| コルーチン・AnimationPlayer・タイムライン・動きの順序（steps を順に実行） | Timeline / SceneSeq |
+| タイマー（Timer ノード）・クールダウン・カウントダウン・Time.deltaTime（delta）・経過時間 | Clock |
+| Time.timeScale・スローモーション・ヒットストップ・時間の流れを変える | TimeScale |
+| 経由点（waypoint）を順にたどる・巡回（patrol）・経路を歩く | Journey |
+| カレンダー・日付・季節・暦（date・season）を進める | Calendar |
 
 ## モジュール 1 行紹介
 

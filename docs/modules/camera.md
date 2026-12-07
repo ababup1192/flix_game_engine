@@ -16,6 +16,9 @@
 | 「画面のここを 16px 直したい」を配置 Doc の数字へ翻訳する | ViewProjection.inverseOf → toWorldDelta（斜め見下ろしでは x だけ動かしても world は 2 軸とも動く） |
 | 斜め見下ろしで画面を覆うマスを列挙する（外接だけでは四隅と高いマスが落ちる） | ViewProjection.quarterOf → coveringCells（軸に平行な盤は Grid.cellsIn） |
 | 距離の遠→近の描画順（zIndex）を振る（疑似 3D の上塗り） | Painter（見下ろしの前後は Depth） |
+| カメラが主役を追う（Camera2D の follow・Cinemachine・スムーズな追従・カメラ追従） | CameraRig |
+| カメラシェイク・画面揺れ（camera shake・screen shake・trauma） | CameraRig |
+| 視差スクロール・パララックス（parallax・ParallaxBackground・奥の層ほどゆっくり動く背景） | CameraRig.parallaxCenter / Scatter.strip |
 
 ## モジュール 1 行紹介
 

@@ -18,6 +18,9 @@
 | 実機と同じ規則で混ぜた音を WAV に書き出したい（動画の音・聞き比べ） | AudioMixdown（コマごとの withAudio / withSustained / withMixer の結果から波形を作る。ステレオは loadWavStereo + mixdownStereo） |
 | ステレオの WAV を鳴らしたい・書き出したい | そのまま置けば鳴る（実機は 16bit のモノラル・ステレオどちらも）。書き出しは SfxSynth.wavBytesStereo / renderLoopedStereo（[audio.md](../audio.md) の「ステレオの WAV」） |
 | 効果音の素材を録音なしで作りたい（波形合成） | SfxSynth（engine_tools。詳しくは [audio.md](../audio.md)） |
+| 効果音（SFX・SE・AudioStreamPlayer・AudioSource・AudioClip）を鳴らす・BGM を流す | App.withAudio / Sfx / AudioStreamPlayer |
+| オーディオバス・ミキサー（AudioServer bus・AudioMixerGroup・音量の通り道） | AudioMixer |
+| 音量のフェードイン・フェードアウト・クロスフェード | AudioFade |
 
 ## モジュール 1 行紹介
 

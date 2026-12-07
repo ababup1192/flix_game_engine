@@ -20,6 +20,13 @@
 | 壁越しに見えるか（視線の遮蔽）を判定する（壁の向こうの松明を消す・敵から見えるか） | GridRay |
 | 見えている範囲に重なるマスだけ並べる（盤が広くても仕事は画面ぶん） | Grid.cellsIn |
 | マスごとの「いま」を持つ（耕した・濡れた・置いた。セーブに乗る側） | TileState |
+| 経路探索（pathfinding・最短経路・Dijkstra・BFS・A*。NavMesh の代わり。マス目の上で） | GridSearch（1 体の最短の歩数）/ FlowField（群れが共有する経路の地図） |
+| 敵 AI の追跡・逃走・徘徊・パトロール（NavMeshAgent・chase・flee・wander） | Steering / Journey |
+| 近傍探索・空間ハッシュ（spatial hash・quadtree の代わり。boids・flocking で近い相手だけ見る） | SpatialGrid |
+| 視界・見通し（FOV・line of sight・fog of war・マス目の raycast） | GridRay |
+| オートタイル（autotile・タイルの縁を自動でつなぐ・ブロブ） | DualGrid / Terrain / TileScene |
+| ローグライク・ターン制のマス目移動（Grid 移動・ダンジョンの盤・タイルマップの座標） | Grid / GridSearch / TileState |
+| 手続き生成（procedural generation。ダンジョン・ワールドの自動作成）の材料（決定論の乱数・ノイズ・無限の撒き方） | Hash01 / Noise / Scatter |
 
 ## モジュール 1 行紹介
 
