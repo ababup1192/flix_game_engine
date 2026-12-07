@@ -56,7 +56,8 @@ func (rep Report) Render() string {
 	}
 	s := short.render(0, 0)
 	if len([]rune(s)) > MaxRunes {
-		s = clipRunes(s, MaxRunes)
+		tail := "\n" + rep.fixAllLine()
+		s = clipRunes(strings.TrimSuffix(s, tail), MaxRunes-len([]rune(tail))) + tail
 	}
 	return s
 }
@@ -130,7 +131,17 @@ func (rep Report) render(bodyLimit, perFile int) string {
 	for _, t := range rep.Tips {
 		out = append(out, fmt.Sprintf("処方箋: [%s] %s", t.Key, t.Text))
 	}
+	out = append(out, rep.fixAllLine())
 	return strings.Join(out, "\n")
+}
+
+// fixAllLine は最後の行に置く。tail で末尾だけ見られても残るように頭ではなく末尾へ。
+func (rep Report) fixAllLine() string {
+	where := ""
+	if rep.LogPath != "" {
+		where = "全文 " + rep.LogPath + " を読み、"
+	}
+	return fmt.Sprintf("→ 次の check の前に %d 件を全部直す（%s1 件直すたびに check を打ち直さない）", rep.Count, where)
 }
 
 func (rep Report) depsLine() string {

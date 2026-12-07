@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/ababup1192/flix_game_engine/go/internal/checkfp"
+	"github.com/ababup1192/flix_game_engine/go/internal/explainerror"
 )
 
 func testCheckNudge() *CheckNudge {
@@ -401,5 +402,25 @@ func TestSummarizeCheckSkipsToolNoticesAndReuseHeader(t *testing.T) {
 	head, lines, _ := summarizeCheck(t.TempDir(), text)
 	if head != "NG 4 件 — 全文 a" || lines != "  src/A.flix（Resolution 1）\n  :2  Undefined name 'x'." {
 		t.Errorf("head=%q lines=%q", head, lines)
+	}
+}
+
+func TestSummarizeCheckListsEveryRootNotJustTheFirst(t *testing.T) {
+	root := t.TempDir()
+	rules, err := os.ReadFile(filepath.Join("..", "..", "..", explainerror.RulesPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for path, body := range map[string]string{
+		explainerror.RulesPath: string(rules),
+		".test-logs/check.log": "-- Parse Error [E6629] ---- src/A.flix\n\n>> Expected <name> before 'def'.\n\n2 | x\n\n" +
+			"-- Parse Error [E6629] ---- src/B.flix\n\n>> Expected <name> before 'spawn'.\n\n3 | y\n",
+	} {
+		os.MkdirAll(filepath.Dir(filepath.Join(root, path)), 0o755)
+		os.WriteFile(filepath.Join(root, path), []byte(body), 0o644)
+	}
+	_, lines, _ := summarizeCheck(root, "[check] NG 2 件\nsrc/A.flix（Parse 1）\n")
+	if !strings.Contains(lines, "根 1（src/A.flix:2）") || !strings.Contains(lines, "根 2（src/B.flix:3）") {
+		t.Errorf("lines=%q", lines)
 	}
 }
