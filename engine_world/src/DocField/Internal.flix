@@ -90,7 +90,7 @@ pub mod DocField.Internal {
         case Access.Nested(n)        => encodeRows(n#rows, n#get(r))
     }
 
-    def encodeRows(rows: List[Row[Object]], s: Object): Json =
+    pub def encodeRows(rows: List[Row[Object]], s: Object): Json =
         JObject(rows |> List.map(row -> (row#key, encodeAt(row, s))) |> List.toMap)
 
     def fieldsSchemaOf(rows: List[Row[Object]], s: Object): Json =

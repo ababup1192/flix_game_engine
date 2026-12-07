@@ -1,4 +1,4 @@
-<!-- engine v0.127.0 / 生成: 2026-12-07 -->
+<!-- engine v0.127.0 / 生成: 2026-12-08 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -1148,6 +1148,10 @@
   `pub def toSchema(spec: Spec[r], seed: r): Json`
 - 組ごとに schema のファイルを toSchema の出力で書き直す（中身が同じなら書かない）。返すのは書いた・書けなかった行。
   `pub def writeSchemas(entries: List[FileCheck]): List[String] \ {Fs.FileRead, Fs.FileWrite}`
+- seed を Doc の JSON にした物（鍵 version は 1・あとは欄ごとの値）。loadOr で読むと seed に戻る。
+  `pub def toJson(spec: Spec[r], seed: r): Json`
+- 組ごとに Doc のファイルが無ければ toJson の出力で書く。あれば（読めなくても）触らない。返すのは書いた・書けなかった行。
+  `pub def writeMissingDocs(entries: List[FileCheck]): List[String] \ {Fs.FileRead, Fs.FileWrite}`
 - docPath の Doc と schemaPath の schema を spec で照らす組。seed は既定値（defaults()）。
   `pub def file(spec: Spec[r], seed: r, docPath: String, schemaPath: String): FileCheck`
 - 出した Doc が 1 行も言わずに読めるか・schema のファイルが toSchema の出力と同じか。違う所を 1 行ずつ返す（揃っていれば Nil）。
