@@ -145,6 +145,7 @@
 - **GamepadMap** — ゲームパッド（Xbox 配置）のボタンとキーの対応表（1 ボタン = 1 キー）と、GUID と名前からパッドの機種（一般・Steam・不明）を決める純関数。GLFW と SDL3 を読むのは render_gl の LwjglInput。
 - **EngineSentinel** — engine fpkg のロードを consumer 側で trigger するためのモジュール。
 - **EngineSentinel.Marker** — EngineSentinel が使う印だけの小さな型。
+- **JsonCodec** — JSON の値の取り出し（`expect*` = Option・ゆるい）と値 ⇄ JSON の純変換ヘルパ。外のゲームも呼ぶ正本で、engine/src/core にある。
 
 ## シェーダー
 
