@@ -16,6 +16,7 @@ keywords: Timeline, addClock, ポーズ, ヒットストップ, 拍, Sfx, Loop, 
 | 音の名前を型で止める（一発と鳴り続ける音） | `Sfx[s]` / `Loop[s]` + `Sfx.collect` / `Loop.collect` |
 | 曲の頭を 1 回だけ鳴らし本編をループ | `SfxSynth.renderLooped` + `App.withSustained` |
 | 音の長さ（秒）を使う | `GameEngine.Audio.audioSeconds(name)`（WAV を `Fs.FileRead.readBytes` で読まない） |
-| 効果音・曲を作る・直す（音割れも検査） | 台本 `*.snd.star` か `*.sndsrc.json` を `bin/fge snd build` |
-| 作った音を鳴らす（作る → 置く → 登録 → 鳴らす） | `snd build` が `atelier/…wav` を書く → project.json の `sounds` に name と path（`atelier/…wav` のまま）を手で書く → `App.withAudio`。録音素材は `assets/` に置いて同じく手で `sounds` へ |
+| 効果音を作る・直す（音割れも検査） | スターターなら `art/sound.snd.star` に `sfx(...)` を 1 行足して `bin/fge snd build art/sound.snd.star`。無ければ `bin/fge snd example > art/sound.snd.star`（調え済みの見本）。個別の `*.sndsrc.json` も `snd build` |
+| 曲（BGM）を台本で書く | 見本の `bgm(...)` 1 行（速さ・和音・旋律）。部品は `mus.chords`・`mus.mml` → `snd.write_chip` → `op.song`。表は `bin/fge snd ops --md` の末尾 |
+| 作った音を鳴らす（作る → 置く → 登録 → 鳴らす） | `snd build` が `atelier/…wav` を書く → project.json の `sounds` に name・path・looping を手で書く（曲は `"looping": true`）→ スターターなら `Sound.Se`/`Sound.Bgm` に名前・`cuesOf`/`bgmOf` に 1 行（配線は `Game.app` に済み）。録音素材は `assets/` に置いて同じく手で `sounds` へ |
 | BGM・効果音を外のフリー素材から選ぶ（規約） | engine の `docs/audio.md`「外から持ってくる BGM・効果音」（クレジットは `CREDITS.md` とゲームの中） |
