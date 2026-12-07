@@ -1,0 +1,27 @@
+mod SpawnDoc {
+    use fge::{DocField, DocSpec, Vec2}
+
+    // WhyNot: record のまま外へ出さない。型検査が record を展開しないため enum で包む。
+    pub type alias Rec = {
+        at = Vec2.Vec2,
+        names = List[String]
+    }
+    pub enum Doc(Rec)
+    pub def rec(d: Doc): Rec = match d { case Doc.Doc(r) => r }
+
+    pub def file(): DocRow.DocFile[Doc] =
+        DocRow.docFile(spec(), defaultRec(), Doc.Doc, { doc = "assets/mygame.spawn.json", schema = "assets/spawn.schema.json" })
+
+    // WhyNot: assets/mygame.spawn.json と別の値にしない（同じ値から出発する）。
+    pub def defaults(): Doc = Doc.Doc(defaultRec())
+
+    def defaultRec(): Rec =
+        { at = Vec2.v2(1.5, -2.0), names = "a" :: "b" :: Nil }
+
+    def spec(): DocSpec.Spec[Rec] =
+        DocSpec.make("spawn", List#{
+            DocField.vec2("at", r -> r#at, (v, r) -> { at = v | r })
+                |> DocField.range(-9.0, 9.0),
+            DocField.textList("names", r -> r#names, (v, r) -> { names = v | r })
+        })
+}

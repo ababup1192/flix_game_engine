@@ -30,6 +30,7 @@
 - **DocJson** — Doc を読むときの JSON 道具箱。parse・デコード補助（atNode 等）と fail-open 読み込み（loadOr・checkVersion）。
 - **DocSpec** — Doc 1 種の欄の宣言（DocField の並び）から、読む・schema・出した Doc と schema の照らし（checkFiles）を作る。形違い・範囲外・知らない鍵は欄ごとに既定値のまま 1 行言う。
 - **DocField** — Doc の欄 1 つの宣言（JSON の鍵・形・範囲・見出し）。JSON の形は型ごとに 1 つ（vec2 は {x, y} で書き [x, y] も読む・色は hex と rgb を分ける）。
+- **`bin/fge doc new <名前> key:型=default[min,max]@label …`** — 新しい Doc の .flix（`src/doc/<Name>Doc.flix`）と Res への 3 行（型の欄・defaults・`Res.docRows` の 1 行）を 1 回だけ書く。型は text・textList・int・float・bool・hex・rgb・vec2（choice・record・group は手書き）。既存のファイルは上書きせず、Res の 3 か所が読めなければ何も書かずに足す 3 行を出して止まる。JSON と schema は書かない（`bin/fge task doc-schema`）。
 - **EcsCodec** — 「番号ごとの値の表」を JSON と相互変換する共通ヘルパ。
 - **CatalogContainer** — 「1 ファイル = 1 種類の一覧」を表す汎用の入れ物。
 - **Schema** — リソース（ゲームデータ JSON）の形を宣言する公式スキーマ方言（例: level.json の隣の level.schema.json）。データの形（type / required / default）はゲームも検証に使い、見せ方（widget）はエディタ専用でエンジンは開けない封筒として運ぶ。未知の type タグ・kind は黙って通さず Err にする。
