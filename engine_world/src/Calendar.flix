@@ -25,7 +25,7 @@ pub mod Calendar {
           daysPerSeason = 28, seasons = "春" :: "夏" :: "秋" :: "冬" :: Nil }
 
     /// day 日目（0 始まり）の minuteOfDay 分に時計を合わせる。起床・寝直しに使う。
-    pub def at(spec: Spec, day: Int32, minuteOfDay: Int32): Stamp =
+    pub def makeStamp(spec: Spec, day: Int32, minuteOfDay: Int32): Stamp =
         { minute = day * dayLength(spec) + minuteOfDay, carry = 0.0 }
 
     /// 実時間 dt 秒ぶん時を進める。1 フレームで何分進んでも取りこぼさない。
@@ -43,7 +43,7 @@ pub mod Calendar {
 
     /// 次の日の minuteOfDay 分へ飛ばす（寝る）。すでにその時刻を過ぎていても必ず翌日になる。
     pub def sleepTo(spec: Spec, minuteOfDay: Int32, s: Stamp): Stamp =
-        at(spec, dayOf(spec, s) + 1, minuteOfDay)
+        makeStamp(spec, dayOf(spec, s) + 1, minuteOfDay)
 
     // ── 読み出し ──
 

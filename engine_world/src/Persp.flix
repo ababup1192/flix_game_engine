@@ -52,7 +52,7 @@ pub mod Persp {
 
     /// カメラからの放射距離（陰影・霧・ソートはこれを使う。fwd だけだと
     /// 真横の物が「近いのに遠い」扱いになる）。
-    pub def dist(c: CamPoint): Float64 =
+    pub def distance(c: CamPoint): Float64 =
         Num.sqrt(c#fwd * c#fwd + c#lat * c#lat)
 
     /// 透視除算（x）。fwd が小さいほど大きく横に開く。

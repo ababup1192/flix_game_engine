@@ -12,15 +12,15 @@ mod TestJourney {
     def testDoneFlipsAtDistanceOverSpeed(): Unit \ Assert =
         let legs = leg() :: Nil;
         Assert.assertEq(expected = (false, true, true),
-            (Journey.at(legs, 2.999)#done, Journey.at(legs, 3.0)#done,
-             Journey.at(legs, 100.0)#done))
+            (Journey.sampleAt(legs, 2.999)#done, Journey.sampleAt(legs, 3.0)#done,
+             Journey.sampleAt(legs, 100.0)#done))
 
     /// 途中の pos は直線補間、done 後は最後の to に立つ(同じ Sample から読む)。
     @Test
     def testPosInterpolatesAndClampsAtEnd(): Unit \ Assert =
         let legs = leg() :: Nil;
-        let mid = Journey.at(legs, 1.5);
-        let end = Journey.at(legs, 9.0);
+        let mid = Journey.sampleAt(legs, 1.5);
+        let end = Journey.sampleAt(legs, 9.0);
         Assert.assertEq(expected = ((15.0, 0.0, false), (30.0, 0.0, true)),
             ((mid#pos#x, mid#pos#y, mid#done), (end#pos#x, end#pos#y, end#done)))
 
@@ -30,8 +30,8 @@ mod TestJourney {
         let legs = leg()
             :: { src = { x = 30.0, y = 0.0 }, dst = { x = 30.0, y = 40.0 }, speed = 20.0 } :: Nil;
         Assert.assertEq(expected = (15.0, 50.0, 70.0),
-            (Journey.at(legs, 1.5)#walking, Journey.at(legs, 4.0)#walking,
-             Journey.at(legs, 5.0)#walking))
+            (Journey.sampleAt(legs, 1.5)#walking, Journey.sampleAt(legs, 4.0)#walking,
+             Journey.sampleAt(legs, 5.0)#walking))
 
     /// 合計尺は各脚の 距離/速さ の和(30/10 + 40/20 = 5 秒)。
     @Test
@@ -44,8 +44,8 @@ mod TestJourney {
     @Test
     def testEmptyAndZeroSpeedFailOpen(): Unit \ Assert =
         let zero = { src = { x = 0.0, y = 0.0 }, dst = { x = 30.0, y = 0.0 }, speed = 0.0 };
-        let s0 = Journey.at(Nil, 1.0);
-        let s1 = Journey.at(zero :: Nil, 0.0);
+        let s0 = Journey.sampleAt(Nil, 1.0);
+        let s1 = Journey.sampleAt(zero :: Nil, 0.0);
         Assert.assertEq(expected = ((0.0, 0.0, true), (30.0, 0.0, true)),
             ((s0#pos#x, s0#pos#y, s0#done), (s1#pos#x, s1#pos#y, s1#done)))
 }

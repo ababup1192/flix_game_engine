@@ -292,7 +292,7 @@ pub mod ViewProjection {
 
     /// カメラからの距離（マス何個ぶんか）。
     pub def distanceOf(f: FirstPersonSpec, at: WorldPos): Float64 =
-        Persp.dist(Persp.toCam(f#camera, { x = at#x, y = at#y }))
+        Persp.distance(Persp.toCam(f#camera, { x = at#x, y = at#y }))
 
     /// 幅 width（world 単位）の物が、画面の中にどれだけ入っているか 0..1。
     /// 1.0 = 全部見えている / 0.0 = 画面の外。カメラの後ろも 0.0。
