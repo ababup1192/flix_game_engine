@@ -19,6 +19,8 @@ sync で AGENTS.md に入るので、重複して書かない。書いたらこ�
   - `Math.*`・`Float64.sqrt/sin/cos/pi/clamp` は無い → engine の `Num`（`use fge::{Num}`）: `Num.sqrt`・`Num.sin`・`Num.pi()`・`Num.clamp(lo, hi, x)`・`Num.clampInt(lo, hi, x)`
   - `Array.fill` は無い → `Array.repeat(rc, n, x)`。engine の型は mod の頭に `use fge::{名前}`（`bin/fge engine-uses` で足せる）
   - record の更新は `{ 欄 = 値 | r }`（元の record が右）。record は Eq を持てない（比べるなら 1 欄の enum で包む）
+  - `///` は宣言（`def`・`type`・`enum`・`mod`）の前にだけ書く。record の欄の前・式の中のコメントは `//`
+  - Python などの台本で .flix を書き出す時、文字列の値は `json.dumps(s, ensure_ascii=False)` で囲む（`"`・`\`・改行がそのまま Flix の文字列として通る）
 
 ## 状態の置き場
 
