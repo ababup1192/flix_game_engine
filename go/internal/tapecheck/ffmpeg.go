@@ -20,8 +20,12 @@ func checkRealFFmpeg(f *fixtures) error {
 	if err != nil {
 		return err
 	}
+	ff, err := findFFmpeg()
+	if err != nil {
+		return err
+	}
 	strip := filepath.Join(f.work, "long-strip.jpg")
-	st, err := tape.MakeStrip("", long, strip, 90)
+	st, err := tape.MakeStrip(ff, long, strip, 90)
 	if err != nil {
 		return err
 	}
@@ -38,10 +42,6 @@ func checkRealFFmpeg(f *fixtures) error {
 		return fmt.Errorf("最後のコマ（%d, %d）が黒い（平均の明るさ %.1f）", x, y, l)
 	}
 	short, err := f.video(2, "270x480")
-	if err != nil {
-		return err
-	}
-	ff, err := findFFmpeg()
 	if err != nil {
 		return err
 	}

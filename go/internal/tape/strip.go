@@ -2,6 +2,7 @@ package tape
 
 import (
 	"fmt"
+	"github.com/ababup1192/flix_game_engine/go/internal/ffmpegcmd"
 	"image"
 	_ "image/jpeg"
 	"math"
@@ -36,8 +37,9 @@ func stripGrid(n int) (w, h, cols, rows int) {
 	}
 }
 
-// resolveFFmpeg は ffmpeg（空なら環境変数 FFMPEG、それも無ければ PATH の ffmpeg）の道を返す。
+// resolveFFmpeg は ffmpeg（空なら環境変数 FFMPEG、それも無ければ PATH の ffmpeg、PATH にも無ければ ffmpegcmd の探し順）の道を返す。
 func resolveFFmpeg(ffmpeg string) (string, error) {
+	named := ffmpeg != "" || os.Getenv("FFMPEG") != ""
 	if ffmpeg == "" {
 		ffmpeg = os.Getenv("FFMPEG")
 	}
@@ -45,6 +47,13 @@ func resolveFFmpeg(ffmpeg string) (string, error) {
 		ffmpeg = "ffmpeg"
 	}
 	p, err := exec.LookPath(ffmpeg)
+	if err != nil && !named {
+		// WhyNot: PATH で見つかった物は ffmpegcmd へ回さない — tape の go のテストは PATH に偽の ffmpeg を置き、-version に答えないので ffmpegcmd の確かめで落ちる。
+		cwd, _ := os.Getwd()
+		if found := ffmpegcmd.Find(cwd, ""); found != "" {
+			return found, nil
+		}
+	}
 	if err != nil {
 		return "", fmt.Errorf("ffmpeg が見つからない（%s・PATH に置くか devbox の中で流す）: %w", ffmpeg, err)
 	}

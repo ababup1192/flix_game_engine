@@ -287,7 +287,11 @@ func (f *fixtures) buildSample() error {
 	if err := writePoster(filepath.Join(root, "poster.png")); err != nil {
 		return err
 	}
-	if _, err := tape.MakeStrip("", mp4, filepath.Join(root, tape.StripFile), sampleSeconds); err != nil {
+	ff, err := findFFmpeg()
+	if err != nil {
+		return err
+	}
+	if _, err := tape.MakeStrip(ff, mp4, filepath.Join(root, tape.StripFile), sampleSeconds); err != nil {
 		return err
 	}
 	for _, d := range []string{pageMock, pageTape, pageOther} {
