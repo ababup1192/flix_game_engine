@@ -1,11 +1,11 @@
 {
   "name": "conversation",
-  "summary": "会話の流れ。Yarn の台詞・選択肢・コマンドを State に畳み、字送り・送る/飛ばす・待ち 3 種・当て直し（Silent）の規則を持つ。描く物・矩形は持たず、view で論理の一覧だけ返す。Plugin.Conversation（写して使う）",
+  "summary": "会話の流れ。Yarn の台詞・選択肢・コマンドを State に畳み、字送り・送る/飛ばす・待ち 3 種・当て直し（Silent）・行ごとの口（hooks#line・chose）・Live のコマンドの取り出しの規則を持つ。描く物・矩形は持たず、view で論理の一覧だけ返す。Plugin.Conversation（写して使う）",
   "code": "copy",
   "uses": [
     "core"
   ],
   "requires": [],
   "engine": "",
-  "usage": "World の欄に conversation = Conversation.empty() を持たせ、Conversation.open(program, node, now, hooks, w)・毎フレーム Conversation.tick(program, cps, dt, now, hooks, w)・決定で Conversation.advance・選択肢は moveCursor / confirm / pick。描くのはゲーム: Conversation.view(w) の line・visible・options を読む"
+  "usage": "World の欄に conversation = Conversation.empty() を持たせ、Conversation.open(program, node, now, hooks, w)・毎フレーム Conversation.tick(program, cps, dt, now, hooks, w)・決定で Conversation.advance・選択肢は moveCursor / confirm / pick。描くのはゲーム: Conversation.view(w) の line・visible・options を読む。行を受ける（頁・履歴・既読）のは hooks#line、効果音は毎フレーム Conversation.takeCommands(w)、素材待ちは Conversation.release(hooks, w)"
 }

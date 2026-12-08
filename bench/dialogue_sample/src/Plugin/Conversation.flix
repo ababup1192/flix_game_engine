@@ -8,7 +8,10 @@
 //   決定:     if (App.justPressed(Key.Enter, frame)) Conversation.advance(program, w#now, hooks, w)  // 字を出し切る → 送る → 選択肢なら止まる
 //   選択肢:   Conversation.moveCursor(1, w) / Conversation.confirm(program, w#now, hooks, w)
 //   描く:     let v = Conversation.view(w);  v#line・v#visible（見せる字数）・v#options（本文・選べるか・選んでいるか）をゲームが貼る
-//   hooks:    { command = (replay, cmd, w) -> (w, Conversation.Wants.Nothing), snapshot = w -> Json, reset = (json, w) -> w }
+//   hooks:    { command = (replay, cmd, w) -> (w, Conversation.Wants.Nothing), line = (replay, line, w) -> w, chose = (replay, line, w) -> w,
+//             snapshot = w -> Json, reset = (json, w) -> w }
+//   行を受ける: hooks#line は行が出るたび（Silent の流し直しでも）・hooks#chose は選んだ選択肢ごとに呼ぶ。頁・履歴・既読・オートセーブはここで受け、markOf(w) で戻る先を取る
+//   出来事:   効果音など World に収まらない物は Live のコマンドが State に溜まる。毎フレーム takeCommands(w) で取り出して鳴らす
 pub mod Plugin.Conversation {
 
     use fge::{Clock, UiTypewriter, Yarn, YarnRunner}
@@ -35,9 +38,13 @@ pub mod Plugin.Conversation {
         case LineWait(Clock.Time[c])
     }
 
-    /// ゲームが渡す 3 つの口。command = コマンドの処理（World を直す・待ちを頼む）・snapshot = 今のゲームの舞台を Json に・reset = Json の舞台へ戻す。
+    /// ゲームが渡す 5 つの口。command = コマンドの処理（World を直す・待ちを頼む）・line = 行が出た（待ちが明けて見える時・Silent の流し直しも）・
+    /// chose = 選択肢を選んだ（選んだ行）・snapshot = 今のゲームの舞台を Json に・reset = Json の舞台へ戻す。
+    /// line と chose の時点では State の runner が進み終えており、markOf(w) がその行へ戻る先になる。
     pub type alias Hooks[w] = {
         command = (Replay, Yarn.Command, w) -> (w, Wants),
+        line = (Replay, Yarn.Line, w) -> w,
+        chose = (Replay, Yarn.Line, w) -> w,
         snapshot = w -> Json,
         reset = (Json, w) -> w
     }
@@ -55,7 +62,8 @@ pub mod Plugin.Conversation {
         hold = Hold[c],
         entry = Entry,
         closed = Bool,
-        serial = Int32
+        serial = Int32,
+        emitted = List[Yarn.Command]
     }
 
     /// 戻る先 1 つ: ブックマークと、そのノードの頭の舞台。履歴・セーブ枠が持つ（中身を見ない値）。
@@ -76,7 +84,7 @@ pub mod Plugin.Conversation {
 
     pub def empty(): State[c] =
         { runner = YarnRunner.closed(), line = None, held = None, reveal = UiTypewriter.done(""), options = Nil, cursor = 0,
-          hold = Hold.Free, entry = { node = "", lastLine = 0, at = Json.JNull }, closed = true, serial = 0 }
+          hold = Hold.Free, entry = { node = "", lastLine = 0, at = Json.JNull }, closed = true, serial = 0, emitted = Nil }
 
     pub def view(w: { conversation = State[c] | r }): View =
         let s = w#conversation;
@@ -117,15 +125,37 @@ pub mod Plugin.Conversation {
     pub def markOf(w: { conversation = State[c] | r }): Option[Mark] =
         YarnRunner.bookmarkOf(w#conversation#runner) |> Option.map(b -> { bookmark = b, entry = w#conversation#entry#at, serial = w#conversation#serial })
 
-    /// 戻る先へ当て直す: ノードの頭の舞台へ reset し、ブックマークの頭から Silent で流し直す。
+    /// 戻る先へ当て直す: ノードの頭の舞台へ reset し、ブックマークの頭から 1 手ずつ Silent で流し直す。途中の行・選択肢も hooks に届く
+    /// （流し直す間の serial は 0 から数え、終わりに mark の serial へ置く）。
     // WhyNot: 行ごとの舞台を持たない — 履歴の上限 × 舞台の大きさで重く、頭から流し直せば同じ形になる（S0b の test で確かめる）。
     pub def restoreTo(program: Yarn.Program, now: Clock.Time[c], hooks: Hooks[{ conversation = State[c] | r }], mark: Mark,
                       w: { conversation = State[c] | r }): { conversation = State[c] | r } =
-        let (runner, events) = YarnRunner.resume(program, mark#bookmark, now);
-        let fresh = { runner = runner, entry = { node = mark#bookmark#node, lastLine = 0, at = mark#entry }, closed = false | empty() };
+        let bm = mark#bookmark;
+        let fresh = { entry = { node = bm#node, lastLine = 0, at = mark#entry }, closed = false | empty() };
         let reset = hooks#reset(mark#entry, { conversation = fresh | w });
-        let done = absorb(program, Replay.Silent, now, hooks, events, reset);
+        let (runner, events) = YarnRunner.startWith(bm#storage, program, bm#node, now);
+        let started = absorb(program, Replay.Silent, now, hooks, events, { conversation = { runner = runner | reset#conversation } | reset });
+        let done = replaySteps(replayBudget(), program, now, hooks, bm#steps, started);
         { conversation = { reveal = UiTypewriter.skip(done#conversation#reveal), serial = mark#serial | done#conversation } | done }
+
+    def replayBudget(): Int32 = 10000
+
+    def replaySteps(budget: Int32, program: Yarn.Program, now: Clock.Time[c], hooks: Hooks[{ conversation = State[c] | r }],
+                    steps: List[YarnRunner.Action], w: { conversation = State[c] | r }): { conversation = State[c] | r } =
+        if (budget <= 0) w
+        else match (YarnRunner.waitUntilOf(w#conversation#runner), steps) {
+            case (Some(until), _)        => replaySteps(budget - 1, program, now, hooks, steps, stepRunner(program, Replay.Silent, YarnRunner.Action.Tick, until, hooks, w))
+            case (None, Nil)             => w
+            case (None, action :: rest)  => replaySteps(budget - 1, program, now, hooks, rest, stepRunner(program, Replay.Silent, action, now, hooks, w))
+        }
+
+    /// .yarn の line 行（1 始まり）を出している所から始める（章の途中から・検証の場面から）。それまでのコマンドは Silent で流す。
+    pub def openAt(program: Yarn.Program, node: String, line: Int32, now: Clock.Time[c], hooks: Hooks[{ conversation = State[c] | r }],
+                   w: { conversation = State[c] | r }): { conversation = State[c] | r } =
+        let (runner, events) = YarnRunner.startAt(program, node, line, now);
+        let fresh = { runner = runner, entry = { node = node, lastLine = 0, at = hooks#snapshot(w) }, closed = false | empty() };
+        let done = absorb(program, Replay.Silent, now, hooks, events, { conversation = fresh | w });
+        { conversation = { reveal = UiTypewriter.skip(done#conversation#reveal) | done#conversation } | done }
 
     // ── 出来事を畳む ──
 
@@ -137,13 +167,13 @@ pub mod Plugin.Conversation {
                   event: YarnRunner.Event, w: { conversation = State[c] | r }): { conversation = State[c] | r } =
         let w1 = trackEntry(program, hooks, event, w);
         match event {
-            case YarnRunner.Event.Line(line) => showLine(replay, line, w1)
+            case YarnRunner.Event.Line(line) => showLine(replay, hooks, line, w1)
             case YarnRunner.Event.Choices(options) =>
                 let s = w1#conversation;
                 { conversation = { options = options, cursor = firstAvailable(0, options) | s } | w1 }
             case YarnRunner.Event.Command(cmd) =>
                 let (w2, wants) = hooks#command(replay, cmd, w1);
-                wantHold(replay, now, wants, w2)
+                wantHold(replay, now, wants, emit(replay, cmd, w2))
             case YarnRunner.Event.Done =>
                 { conversation = { closed = true, line = None, options = Nil | w1#conversation } | w1 }
         }
@@ -167,18 +197,28 @@ pub mod Plugin.Conversation {
             case None            => w
         }
 
-    def showLine(replay: Replay, line: Yarn.Line, w: { conversation = State[c] | r }): { conversation = State[c] | r } =
+    def showLine(replay: Replay, hooks: Hooks[{ conversation = State[c] | r }], line: Yarn.Line,
+                 w: { conversation = State[c] | r }): { conversation = State[c] | r } =
         let s = { serial = w#conversation#serial + 1 | w#conversation };
         match (replay, s#hold) {
             case (Replay.Silent, _) =>
-                { conversation = { line = Some(line), held = None, reveal = UiTypewriter.done(line#text), options = Nil | s } | w }
+                hooks#line(replay, line, { conversation = { line = Some(line), held = None, reveal = UiTypewriter.done(line#text), options = Nil | s } | w })
             case (_, Hold.Wait(_)) =>
                 { conversation = { held = Some(line), line = None, options = Nil | s } | w }
             case (_, Hold.WaitOrTap(_)) =>
                 { conversation = { held = Some(line), line = None, options = Nil | s } | w }
             case _ =>
-                { conversation = { line = Some(line), held = None, reveal = UiTypewriter.start(line#text), options = Nil | s } | w }
+                hooks#line(replay, line, { conversation = { line = Some(line), held = None, reveal = UiTypewriter.start(line#text), options = Nil | s } | w })
         }
+
+    /// Live のコマンドを State に溜める（Silent の流し直しは溜めない — 音を二度鳴らさない）。
+    def emit(replay: Replay, cmd: Yarn.Command, w: { conversation = State[c] | r }): { conversation = State[c] | r } =
+        if (replay == Replay.Silent) w
+        else { conversation = { emitted = List.append(w#conversation#emitted, cmd :: Nil) | w#conversation } | w }
+
+    /// 溜まった Live のコマンドを古い順に取り出して空にする。ゲームが毎フレーム 1 回呼び、音や合図を鳴らす。
+    pub def takeCommands(w: { conversation = State[c] | r }): (List[Yarn.Command], { conversation = State[c] | r }) =
+        (w#conversation#emitted, { conversation = { emitted = Nil | w#conversation } | w })
 
     def wantHold(replay: Replay, now: Clock.Time[c], wants: Wants, w: { conversation = State[c] | r }): { conversation = State[c] | r } =
         if (replay == Replay.Silent) w
@@ -197,7 +237,7 @@ pub mod Plugin.Conversation {
     /// 時刻 now で、待ちが明けたか・字送り・<<wait>> を進める。
     pub def tick(program: Yarn.Program, cps: Float64, dt: Float64, now: Clock.Time[c], hooks: Hooks[{ conversation = State[c] | r }],
                  w: { conversation = State[c] | r }): { conversation = State[c] | r } =
-        let w1 = if (holdExpired(now, w#conversation#hold)) release(w) else w;
+        let w1 = if (holdExpired(now, w#conversation#hold)) release(hooks, w) else w;
         let s = w1#conversation;
         let w2 = if (isLineWaiting(s#hold)) w1 else { conversation = { reveal = UiTypewriter.step({ cps = cps }, dt, s#reveal) | s } | w1 };
         let (runner, events) = YarnRunner.step(YarnRunner.Action.Tick, now, w2#conversation#runner);
@@ -215,13 +255,18 @@ pub mod Plugin.Conversation {
         case _                => false
     }
 
-    /// 待ちを外し、隠していた行を出す。
-    def release(w: { conversation = State[c] | r }): { conversation = State[c] | r } =
+    /// 待ちを外し、隠していた行を出す（hooks#line を呼ぶ）。時刻の他の条件（素材が届いた・演出が終わった）で外したい時にゲームが呼ぶ。
+    pub def release(hooks: Hooks[{ conversation = State[c] | r }], w: { conversation = State[c] | r }): { conversation = State[c] | r } =
         let s = w#conversation;
         match s#held {
-            case Some(line) => { conversation = { hold = Hold.Free, held = None, line = Some(line), reveal = UiTypewriter.start(line#text) | s } | w }
-            case None       => { conversation = { hold = Hold.Free | s } | w }
+            case Some(line) =>
+                hooks#line(Replay.Live, line, { conversation = { hold = Hold.Free, held = None, line = Some(line), reveal = UiTypewriter.start(line#text) | s } | w })
+            case None => { conversation = { hold = Hold.Free | s } | w }
         }
+
+    /// 字送りを出し切る（見出しの途中でも全文を見せたい時・早送り）。
+    pub def revealAll(w: { conversation = State[c] | r }): { conversation = State[c] | r } =
+        { conversation = { reveal = UiTypewriter.skip(w#conversation#reveal) | w#conversation } | w }
 
     /// 決定: 押しても明けない待ちは何もしない・押すと明ける待ちは明ける・字の途中なら出し切る・出し終えていれば次へ（選択肢が出ている間は止まる）。
     pub def advance(program: Yarn.Program, now: Clock.Time[c], hooks: Hooks[{ conversation = State[c] | r }],
@@ -229,19 +274,32 @@ pub mod Plugin.Conversation {
         let s = w#conversation;
         match s#hold {
             case Hold.Wait(_)       => w
-            case Hold.WaitOrTap(_)  => release(w)
-            case Hold.LineWait(_)   => release(w)
+            case Hold.WaitOrTap(_)  => release(hooks, w)
+            case Hold.LineWait(_)   => release(hooks, w)
             case Hold.Free =>
                 if (s#closed or not List.isEmpty(s#options)) w
                 else if (not UiTypewriter.isDone(s#reveal)) { conversation = { reveal = UiTypewriter.skip(s#reveal) | s } | w }
                 else if (Option.isEmpty(s#line)) w
-                else stepRunner(program, YarnRunner.Action.Advance, now, hooks, w)
+                else stepRunner(program, Replay.Live, YarnRunner.Action.Advance, now, hooks, w)
         }
 
-    def stepRunner(program: Yarn.Program, action: YarnRunner.Action, now: Clock.Time[c], hooks: Hooks[{ conversation = State[c] | r }],
+    /// 実行器を 1 手進めて出来事を畳む。Choose は選ぶ前に options を消し（次が台詞でなく終わりでも選択肢が残らない）、hooks#chose を呼ぶ。
+    def stepRunner(program: Yarn.Program, replay: Replay, action: YarnRunner.Action, at: Clock.Time[c], hooks: Hooks[{ conversation = State[c] | r }],
                    w: { conversation = State[c] | r }): { conversation = State[c] | r } =
-        let (runner, events) = YarnRunner.step(action, now, w#conversation#runner);
-        absorb(program, Replay.Live, now, hooks, events, { conversation = { runner = runner | w#conversation } | w })
+        let w1 = match action {
+            case YarnRunner.Action.Choose(i) => chooseFrom(replay, i, hooks, w)
+            case _                           => w
+        };
+        let (runner, events) = YarnRunner.step(action, at, w1#conversation#runner);
+        absorb(program, replay, at, hooks, events, { conversation = { runner = runner | w1#conversation } | w1 })
+
+    def chooseFrom(replay: Replay, i: Int32, hooks: Hooks[{ conversation = State[c] | r }],
+                   w: { conversation = State[c] | r }): { conversation = State[c] | r } =
+        let cleared = { conversation = { options = Nil | w#conversation } | w };
+        match List.nth(i, w#conversation#options) {
+            case Some(o) => hooks#chose(replay, o#line, cleared)
+            case None    => cleared
+        }
 
     /// 入力を食ったか。ゲームの Controls が上の層から順に interact を呼び、Taken で止める。
     pub enum Consumed with Eq, ToString {
@@ -249,7 +307,7 @@ pub mod Plugin.Conversation {
         case Ignored
     }
 
-    /// この層が見る入力。pick = 当たりで選んだ選択肢の番号。
+    /// この層が見る入力。
     pub enum Key with Eq {
         case Confirm
         case Up
@@ -257,23 +315,29 @@ pub mod Plugin.Conversation {
         case Nothing
     }
 
-    pub type alias Input = { key = Key, pick = Option[Int32] }
+    /// pick = 当たりで選んだ番号（決める）・point = 指しているだけの番号（カーソルだけ動かす。マウスの hover）。
+    pub type alias Input = { key = Key, pick = Option[Int32], point = Option[Int32] }
 
     pub def interact(program: Yarn.Program, now: Clock.Time[c], hooks: Hooks[{ conversation = State[c] | r }], input: Input,
                      w: { conversation = State[c] | r }): ({ conversation = State[c] | r }, Consumed) =
-        let s = w#conversation;
+        let w0 = match input#point { case Some(i) => pointCursor(i, w) case None => w };
+        let s = w0#conversation;
         if (not List.isEmpty(s#options)) {
             match input#pick {
-                case Some(i) => (pick(program, i, now, hooks, w), Consumed.Taken)
+                case Some(i) => (pick(program, i, now, hooks, w0), Consumed.Taken)
                 case None =>
-                    if (input#key == Key.Up) (moveCursor(-1, w), Consumed.Taken)
-                    else if (input#key == Key.Down) (moveCursor(1, w), Consumed.Taken)
-                    else if (input#key == Key.Confirm) (confirm(program, now, hooks, w), Consumed.Taken)
-                    else (w, Consumed.Ignored)
+                    if (input#key == Key.Up) (moveCursor(-1, w0), Consumed.Taken)
+                    else if (input#key == Key.Down) (moveCursor(1, w0), Consumed.Taken)
+                    else if (input#key == Key.Confirm) (confirm(program, now, hooks, w0), Consumed.Taken)
+                    else (w0, Consumed.Ignored)
             }
         }
-        else if (input#key == Key.Confirm) (advance(program, now, hooks, w), Consumed.Taken)
-        else (w, Consumed.Ignored)
+        else if (input#key == Key.Confirm) (advance(program, now, hooks, w0), Consumed.Taken)
+        else (w0, Consumed.Ignored)
+
+    /// i 番目へカーソルを置く（選べない物・範囲の外は動かさない）。マウスで指した時。
+    pub def pointCursor(i: Int32, w: { conversation = State[c] | r }): { conversation = State[c] | r } =
+        if (availableAt(i, w#conversation#options)) { conversation = { cursor = i | w#conversation } | w } else w
 
     /// 選べる選択肢だけを飛ばしてカーソルを動かす（端で回り込む）。
     pub def moveCursor(delta: Int32, w: { conversation = State[c] | r }): { conversation = State[c] | r } =
@@ -303,5 +367,5 @@ pub mod Plugin.Conversation {
     /// i 番目を選ぶ（選べない物・範囲の外は何もしない）。
     pub def pick(program: Yarn.Program, i: Int32, now: Clock.Time[c], hooks: Hooks[{ conversation = State[c] | r }],
                    w: { conversation = State[c] | r }): { conversation = State[c] | r } =
-        if (availableAt(i, w#conversation#options)) stepRunner(program, YarnRunner.Action.Choose(i), now, hooks, w) else w
+        if (availableAt(i, w#conversation#options)) stepRunner(program, Replay.Live, YarnRunner.Action.Choose(i), now, hooks, w) else w
 }

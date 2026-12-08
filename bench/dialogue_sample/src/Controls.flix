@@ -15,14 +15,14 @@ mod Controls {
         let confirmed = pressed(GameEngine.Key.Enter) or pressed(GameEngine.Key.Space) or tapped == Some(View.Press.Advance);
         let input = { key = if (pressed(GameEngine.Key.Up)) Conversation.Key.Up else if (pressed(GameEngine.Key.Down)) Conversation.Key.Down
                             else if (confirmed) Conversation.Key.Confirm else Conversation.Key.Nothing,
-                      pick = match tapped { case Some(View.Press.Option(i)) => Some(i) case _ => None } };
+                      point = None, pick = match tapped { case Some(View.Press.Option(i)) => Some(i) case _ => None } };
         let w1 = if (pressed(GameEngine.Key.Tab)) { backlogOpen = not w0#backlogOpen | w0 } else w0;
         let (w2, consumed) =
             if (w1#backlogOpen) (if (pressed(GameEngine.Key.Escape)) { backlogOpen = false | w1 } else w1, Conversation.Consumed.Taken)
             else Conversation.interact(res#dialogue, w1#now, World.hooks(), input, w1);
         let w3 = if (consumed == Conversation.Consumed.Ignored and pressed(GameEngine.Key.Backspace)) World.rollback(res, w2) else w2;
         let w4 = Conversation.tick(res#dialogue, cps(), frame#dt, w3#now, World.hooks(), w3);
-        ScreenFx.tick(frame#dt, w4) |> World.syncLog
+        ScreenFx.tick(frame#dt, w4)
 
     // WhyNot: 当たりを別に持たない。絵と同じ木（View.layers）から描く順の手前を選ぶ。
     pub def tapAt(res: Res.Res, cursor: Vec2.Vec2, w: World.World): Option[View.Press] =

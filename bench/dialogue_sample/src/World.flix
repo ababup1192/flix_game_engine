@@ -31,12 +31,12 @@ mod World {
     pub def firstNode(): String = "Gate"
 
     pub def begin(res: Res.Res, w: World): World =
-        Conversation.open(res#dialogue, firstNode(), w#now, hooks(), { begun = true | w }) |> syncLog
+        Conversation.open(res#dialogue, firstNode(), w#now, hooks(), { begun = true | w })
 
     // ── コマンド ──
 
     pub def hooks(): Conversation.Hooks[World] =
-        { command = onCommand, snapshot = snapshotOf, reset = resetTo }
+        { command = onCommand, line = onLine, chose = (_, _, w) -> w, snapshot = snapshotOf, reset = resetTo }
 
     def argOf(i: Int32, cmd: Yarn.Command): String = List.nth(i, cmd#args) |> Option.getWithDefault("")
 
@@ -69,16 +69,10 @@ mod World {
 
     // ── 履歴と戻る ──
 
-    /// 新しい台詞が出ていたら履歴の頭へ足す（Conversation の serial で同じ行かを見る）。
-    pub def syncLog(w: World): World =
-        let v = Conversation.view(w);
-        let mark = Conversation.markOf(w);
-        let sameAsHead = match (List.head(w#log) |> Option.flatMap(e -> e#mark), mark) {
-            case (Some(a), Some(b)) => a#serial == b#serial
-            case _                  => false
-        };
-        if (v#line == "" or sameAsHead) w
-        else { log = { speaker = v#speaker, text = v#line, mark = mark } :: w#log | w }
+    /// 行が出たら履歴の頭へ足す（流し直しの行は足さない — 戻る時はゲームが履歴を切る）。
+    def onLine(replay: Conversation.Replay, line: Yarn.Line, w: World): World =
+        if (replay == Conversation.Replay.Silent) w
+        else { log = { speaker = line#speaker, text = line#text, mark = Conversation.markOf(w) } :: w#log | w }
 
     /// 1 つ前の台詞へ戻る（今の台詞の履歴を捨て、前の戻る先へ流し直す）。
     pub def rollback(res: Res.Res, w: World): World = match w#log {
@@ -94,16 +88,16 @@ mod World {
     /// 待ちと字送りを全部済ませる。
     pub def settle(res: Res.Res, w: World): World =
         let now = Clock.after(10.0, w#now);
-        Conversation.tick(res#dialogue, 40.0, 10.0, now, hooks(), ScreenFx.tick(10.0, { now = now | w })) |> syncLog
+        Conversation.tick(res#dialogue, 40.0, 10.0, now, hooks(), ScreenFx.tick(10.0, { now = now | w }))
 
     /// 今の台詞を読み終えて次へ。
     pub def readOn(res: Res.Res, w: World): World =
         let w1 = settle(res, w);
-        Conversation.advance(res#dialogue, w1#now, hooks(), w1) |> settle(res) |> syncLog
+        Conversation.advance(res#dialogue, w1#now, hooks(), w1) |> settle(res)
 
     /// i 番目の選択肢を選んで読み終える。
     pub def pickOption(res: Res.Res, i: Int32, w: World): World =
-        Conversation.pick(res#dialogue, i, w#now, hooks(), settle(res, w)) |> settle(res) |> syncLog
+        Conversation.pick(res#dialogue, i, w#now, hooks(), settle(res, w)) |> settle(res)
 
     pub def readOnN(res: Res.Res, n: Int32, w: World): World =
         if (n <= 0) w else readOnN(res, n - 1, readOn(res, w))
