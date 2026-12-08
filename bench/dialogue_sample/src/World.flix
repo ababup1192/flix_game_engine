@@ -79,26 +79,30 @@ mod World {
 
     // ── 履歴・セーブ・戻る ──
 
-    /// 行が出たら履歴へ足し、ノードへ入った時はオートセーブする。
+    /// 行が出たら履歴へ足し、ノードへ入った時はオートセーブする（Silent の流し直しでは書かない）。
     def onLine(replay: Conversation.Replay, line: Yarn.Line, w: World): World =
-        Backlog.recordLine(replay, line, w) |> SaveSlots.onLine(metaOf, replay, line)
+        let w1 = Backlog.recordLine(replay, line, w);
+        if (replay == Conversation.Replay.Silent) w1
+        else metaOf(w1) |> Option.map(m -> SaveSlots.autosave(w1#conversation#entry#node, m, w1)) |> Option.getWithDefault(w1)
 
-    def metaOf(w: World): SaveSlots.Meta = { stamp = "${Float64.truncateToInt32(w#t)} 秒", place = w#fx#bg, extra = Json.JNull }
+    /// 枠の見出しは今の行・中身は戻る先の Json。出している行が無ければ None。
+    def metaOf(w: World): Option[SaveSlots.Meta] =
+        Conversation.markOf(w) |> Option.map(mark ->
+            { stamp = "${Float64.truncateToInt32(w#t)} 秒", place = w#fx#bg, excerpt = Conversation.view(w)#line, payload = Conversation.markToJson(mark) })
 
     /// 1 つ前の台詞へ戻る。
     pub def rollback(res: Res.Res, w: World): World = Backlog.rollback(res#dialogue, w#now, hooks(), w)
 
     pub def saveTo(slot: Int32, w: World): World =
-        let (w1, _) = SaveSlots.save(slot, metaOf(w), w);
-        w1
+        metaOf(w) |> Option.map(m -> SaveSlots.save(slot, m, w)) |> Option.map(fst) |> Option.getWithDefault(w)
 
-    pub def quickSave(w: World): World = SaveSlots.quicksave(metaOf(w), w)
+    pub def quickSave(w: World): World = metaOf(w) |> Option.map(m -> SaveSlots.quicksave(m, w)) |> Option.getWithDefault(w)
 
     /// 枠の続きから始める（空の枠は何もしない）。履歴は今の台詞から始め直す。
-    pub def loadFrom(res: Res.Res, slot: Int32, w: World): World = match SaveSlots.entryAt(slot, w) {
-        case Some(e) => Backlog.restart(Conversation.restoreTo(res#dialogue, w#now, hooks(), e#mark, { screen = Screen.Talk | w }))
-        case None    => w
-    }
+    pub def loadFrom(res: Res.Res, slot: Int32, w: World): World =
+        SaveSlots.entryAt(slot, w) |> Option.flatMap(e -> Conversation.markFromJson(e#payload))
+            |> Option.map(mark -> Backlog.restart(Conversation.restoreTo(res#dialogue, w#now, hooks(), mark, { screen = Screen.Talk | w })))
+            |> Option.getWithDefault(w)
 
     // ── 描き出し・テスト用に読み進める ──
 

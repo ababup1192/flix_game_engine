@@ -73,3 +73,18 @@
 - 配線と規則: あり 232・275／無し 493・507（約半分）。描く: 132・150／232・209。ツール: 47・79／72・75。時間: 9・20 分／17・18 分。
 - 見た目: あり 2 本は手本（dialogue_sample）の窓と丸い人型にそろい、無し 2 本は顔・窓の外の景色・ボタンの帯など自分で描き込んで見た目が豊か。描くコードの差の多くはこれ（手本に寄せた分）。
 - あり の手当て: 既読を「記録する前に見る」をゲームが書いた・立ち絵の並びと背景の切り替えは 2 人とも自前（portrait-cast の要る理由）。写した Plugin が原因の lint の止まりは 0。
+## 12-08 S2 担当
+- 調べ: backlog の上限は `Backlog.empty(limit)` で既に引数（4 は何もしない）。save-slots が conversation を使っていたのは Entry#mark・excerpt（view#line）・onLine（entry#node）だけ。
+- 実装: ① `Conversation.markToJson` / `markFromJson`（Mark ⇄ Json。名前は engine の `YarnRunner.bookmarkToJson` に合わせた。`markOf(w)` が既にあるため `markOf(json)` は使えない）。
+  ② save-slots の Entry・Meta を `{ stamp, place, excerpt, payload = Json }` に（extra は payload に畳んだ）・requires は save だけ・版 2。`onLine` は消し、`autosave(key, meta, w)`（key が前と同じなら書かない）だけ残した。`save`・`quicksave` は Blocked を conversation の無さでは返さない（ゲームの metaOf が None なら呼ばない）。
+  ③ 古い版 1 の枠は読めず空き枠として扱う（migration は書かない。test: testAVersionOneSlotIsNotReadAsAnEntry）。
+  ④ Tape: `lineMarker`・`choiceMarker`・`optionMarkers`・`track`（約 30 行）。`Tape.markerJson` は pub でないので JSON までは見ず、Marker の欄を test。
+  ⑤ backlog の test に `$ran` の `<<set>>` を足し、選択を越えて戻すと変数も戻る test を 1 本。
+- 確かめ: bin/fge plugin check OK・dialogue_sample の make check OK・make test 98 本緑・tour.flow（指紋 ebfe33a9）と saves.flow（7af5758f）exit 0。描き出しの画素は見ていない（描く所は触っていない）。
+
+## 12-08 比べの穴の直し
+- 調べ: 止めていたのは各ゲームの lint/rules.flix（flixlint のゲーム側の規則）の pub-no-caller・test-branch・test-calc・test-shipped-doc と、doc-refs（Conversation の頭のコメントの `Key.Enter`）。
+- ① 写した Plugin を検査の外へ: 6 テンプレートと dialogue_sample の lint/rules.flix に `isPluginFile`（src/Plugin/・test/TestPlugin*）を足し、pub-no-caller・inTest・testShippedDoc から外した。Conversation の `Key.Enter` は文に直した。go テスト TestStarterLintRulesExemptCopiedPlugins が 7 本の表に免除が入っている事を見る。既に作った古いゲームは lint/rules.flix を自分で直す必要がある（plugin add は書き換えない）。
+- ② Conversation に `openWith(storage, program, node, …)`（open はこれを empty で呼ぶ）と `storageOf(w)` を足した。test 2 本。
+- ③ save-slots の頭のコメントと plugin.json の usage に、会話の外で位置と変数を payload へ入れて quicksave する例を足した。
+- 確かめ: plugin check OK・go test OK・dialogue_sample make check/test（100 本）・tour/saves flow exit 0・game-starter 由来の新ゲームに 3 Plugin を足して git commit が通る。dialogue_sample 自身のゲーム側ファイル（TestSaves など）の flixlint 指摘は元からあり、今回は触っていない。

@@ -1,45 +1,19 @@
 // Plugin.SaveSlots の規則のテスト（ゲームの Mod と .yarn を引かない。木の JSON を手で書く・ディスクは Fs の handler で差し替える）。
 mod TestPluginSaveSlots {
 
-    use fge::{Clock, Yarn}
-    use Plugin.Conversation
     use Plugin.Save
     use Plugin.SaveSlots
     use Util.Json.Json
 
-    pub enum Story
-
-    type alias W = { conversation = Conversation.State[Story], slots = SaveSlots.State }
+    type alias W = { slots = SaveSlots.State }
 
     type alias Disk = Map[String, String]
 
-    def treeText(): String =
-        "{'version': 2, 'files': ['t.yarn'], 'variables': [], 'nodes': ["
-        + "{'title': 'A', 'file': 't.yarn', 'line': 1, 'headers': [], 'body': ["
-        + "{'kind': 'line', 'line': 3, 'speaker': 'p', 'text': 'one'},"
-        + "{'kind': 'line', 'line': 5, 'speaker': 'p', 'text': 'two'},"
-        + "{'kind': 'jump', 'line': 6, 'node': 'B'}]},"
-        + "{'title': 'B', 'file': 't.yarn', 'line': 20, 'headers': [], 'body': ["
-        + "{'kind': 'line', 'line': 22, 'speaker': 'p', 'text': 'late'}]}]}"
+    def meta(stamp: String): SaveSlots.Meta = { stamp = stamp, place = "hall", excerpt = "one", payload = Json.JString(stamp) }
 
-    def program(): Yarn.Program =
-        Yarn.fromJson(String.replace(src = "'", dst = "\"", treeText())) |> Option.getWithDefault(Yarn.empty())
+    def world(slots: SaveSlots.State): W = { slots = slots }
 
-    def meta(stamp: String): SaveSlots.Meta = { stamp = stamp, place = "hall", extra = Json.JNull }
-
-    /// onLine を hooks#line に繋ぐ（日時は固定の字）。
-    def hooks(): Conversation.Hooks[W] =
-        { command = (_, _, w) -> (w, Conversation.Wants.Nothing),
-          line = (r, l, w) -> SaveSlots.onLine(_ -> meta("auto"), r, l, w),
-          chose = (_, _, w) -> w,
-          snapshot = _ -> Json.JNull,
-          reset = (_, w) -> w }
-
-    def world(slots: SaveSlots.State): W = { conversation = Conversation.empty(), slots = slots }
-
-    def opened(): W = Conversation.open(program(), "A", Clock.zero(), hooks(), world(SaveSlots.empty(5, 2)))
-
-    def next(w: W): W = Conversation.advance(program(), Clock.zero(), hooks(), Conversation.revealAll(w))
+    def opened(): W = world(SaveSlots.empty(5, 2))
 
     def excerptAt(slot: Int32, w: W): String = SaveSlots.entryAt(slot, w) |> Option.map(e -> e#excerpt) |> Option.getWithDefault("-")
 
@@ -72,23 +46,18 @@ mod TestPluginSaveSlots {
 
     @Test
     def testQuicksaveOverwritesWithoutAsking(): Unit \ Assert =
-        let w = SaveSlots.quicksave(meta("q2"), next(SaveSlots.quicksave(meta("q1"), opened())));
+        let w = SaveSlots.quicksave({ excerpt = "two" | meta("q2") }, SaveSlots.quicksave(meta("q1"), opened()));
         Assert.assertEq(expected = ("q2", "two"), (stampAt(SaveSlots.quickSlot(), w), excerptAt(SaveSlots.quickSlot(), w)))
 
     @Test
-    def testEnteringANodeAutosavesOnce(): Unit \ Assert =
-        Assert.assertEq(expected = ("auto", "one"), (stampAt(SaveSlots.autoSlot(), opened()), excerptAt(SaveSlots.autoSlot(), next(opened()))))
+    def testAutosaveWritesTheAutoSlotOncePerKey(): Unit \ Assert =
+        let w = SaveSlots.autosave("A", { excerpt = "again" | meta("a2") }, SaveSlots.autosave("A", meta("a1"), opened()));
+        Assert.assertEq(expected = ("a1", "one"), (stampAt(SaveSlots.autoSlot(), w), excerptAt(SaveSlots.autoSlot(), w)))
 
     @Test
-    def testEnteringTheNextNodeAutosavesAgain(): Unit \ Assert =
-        Assert.assertEq(expected = "late", excerptAt(SaveSlots.autoSlot(), next(next(opened()))))
-
-    @Test
-    def testReplayingSilentlyDoesNotAutosave(): Unit \ Assert =
-        let w = SaveSlots.onLine(_ -> meta("auto"), Conversation.Replay.Silent,
-                                 { speaker = "p", text = "x", parts = Nil, tags = Nil, source = { file = "t.yarn", line = 3 } },
-                                 world(SaveSlots.empty(5, 2)));
-        Assert.assertEq(expected = None, SaveSlots.entryAt(SaveSlots.autoSlot(), w) |> Option.map(e -> e#stamp))
+    def testAutosaveWritesAgainForANewKey(): Unit \ Assert =
+        let w = SaveSlots.autosave("B", meta("a2"), SaveSlots.autosave("A", meta("a1"), opened()));
+        Assert.assertEq(expected = "a2", stampAt(SaveSlots.autoSlot(), w))
 
     @Test
     def testPagesHoldPageSizeManualSlotsEach(): Unit \ Assert =
@@ -113,8 +82,10 @@ mod TestPluginSaveSlots {
     def testAnEntrySurvivesItsJsonText(): Unit \ Assert =
         let (w, _) = SaveSlots.save(2, meta("m1"), opened());
         let text = SaveSlots.entryAt(2, w) |> Option.map(e -> Save.textOf(SaveSlots.codec(), e)) |> Option.getWithDefault("");
-        let back = Save.parse(SaveSlots.codec(), text) |> Result.map(e -> (e#stamp, e#excerpt, e#mark#serial)) |> Result.getWithDefault(("", "", -1));
-        Assert.assertEq(expected = ("m1", "one", Conversation.view(w)#serial), back)
+        let back = Save.parse(SaveSlots.codec(), text) |> Result.map(e -> (e#stamp, e#excerpt, e#payload)) |> Result.getWithDefault(("", "", Json.JNull));
+        Assert.assertEq(expected = ("m1", "one", Json.JString("m1")), back)
+
+    def oldText(): String = "{\"format\": \"save-slot\", \"version\": 1, \"data\": {\"stamp\": \"old\", \"bookmark\": {}}}"
 
     def futureText(): String = "{\"format\": \"save-slot\", \"version\": 9, \"data\": {}}"
 
@@ -141,4 +112,9 @@ mod TestPluginSaveSlots {
         let slots = loadOn(Map#{"saves/slot4.json" => futureText()});
         let (_, outcome) = SaveSlots.save(4, meta("m1"), { slots = slots | opened() });
         Assert.assertEq(expected = SaveSlots.Outcome.Blocked, outcome)
+
+    @Test
+    def testAVersionOneSlotIsNotReadAsAnEntry(): Unit \ Assert =
+        let w = world(loadOn(Map#{"saves/slot4.json" => oldText()}));
+        Assert.assertEq(expected = "-", stampAt(4, w))
 }

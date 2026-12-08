@@ -54,6 +54,10 @@ mod GameLint {
     def isShippedTestFile(file: String): Bool =
         String.startsWith(prefix = "test/TestShipped", file) or file == "test/TestStarts.flix" or file == "test/TestGame.flix"
 
+    /// bin/fge plugin add が写した Plugin のファイル。直すのは元（plugins/）なので、pub-no-caller とテストの形の検査の外に置く。
+    def isPluginFile(file: String): Bool =
+        String.startsWith(prefix = "src/Plugin/", file) or String.startsWith(prefix = "test/TestPlugin", file)
+
     /// 入力の境目のファイル。
     def inputFiles(): Set[String] = Set#{"src/Controls.flix"}
 
@@ -163,7 +167,7 @@ mod GameLint {
                 case _                            => false
             }) |> List.map(c -> c#callee) |> List.toSet;
         Flixlint.Facts.defs(facts)
-            |> List.filter(d -> d#isPub and String.startsWith(prefix = "src/", d#file) and d#file != "src/Main.flix"
+            |> List.filter(d -> d#isPub and String.startsWith(prefix = "src/", d#file) and d#file != "src/Main.flix" and not isPluginFile(d#file)
                 and not Set.memberOf(d#fn, fromOutside))
             |> List.map(d -> Flixlint.Violation.atDef(facts, "pub-no-caller", d, "has no caller outside its module",
                 "呼び手がどこにも無い → この lint が出した名前を並べて 1 回で消す: bin/fge refactor remove-dead --def A,B,C --apply（1 つずつ流さない。--only unreferenced は Makefile が名前で呼ぶ入口まで消すので使わない）。同じ mod の中にだけある → まとめて pub を外す: bin/fge refactor make-private --def A,B,C --apply。Makefile や常駐が名前で呼ぶ入口だけ allowIn に理由を書く"))
@@ -197,7 +201,7 @@ mod GameLint {
         Flixlint.Facts.calls(facts) |> List.filter(c ->
             match (Flixlint.Facts.defOf(facts, c#caller), Flixlint.Facts.defOf(facts, c#callee)) {
                 case (Some(caller), Some(callee)) =>
-                    String.startsWith(prefix = "test/", caller#file) and not isShippedTestFile(caller#file)
+                    String.startsWith(prefix = "test/", caller#file) and not isShippedTestFile(caller#file) and not isPluginFile(caller#file)
                         and String.startsWith(prefix = "src/", callee#file) and readsFile(c#callee)
                 case _ => false
             })
@@ -205,5 +209,5 @@ mod GameLint {
                 "規則のテストは出荷 JSON（assets/）を読む口（`X.load…`・`Doc.fromFile` など）を呼ばない。Doc はテストが組む: `X.Doc.Doc({ weapons = {…} :: Nil | X.rec(X.defaults()) })`。出荷物の検査なら test/TestShipped*.flix へ移す（quality-assurance）"))
 
     def inTest(facts: Facts, fn: Fn): Bool =
-        Flixlint.Facts.defOf(facts, fn) |> Option.exists(d -> String.startsWith(prefix = "test/", d#file))
+        Flixlint.Facts.defOf(facts, fn) |> Option.exists(d -> String.startsWith(prefix = "test/", d#file) and not isPluginFile(d#file))
 }

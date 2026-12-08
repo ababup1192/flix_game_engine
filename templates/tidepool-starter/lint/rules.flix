@@ -55,6 +55,10 @@ mod GameLint {
     /// src/View*.flix・src/*View.flix のほかに View の層に数えるファイル（描く部品だけを持つファイル）。
     def viewFiles(): Set[String] = Set#{}
 
+    /// bin/fge plugin add が写した Plugin のファイル。直すのは元（plugins/）なので、pub-no-caller とテストの形の検査の外に置く。
+    def isPluginFile(file: String): Bool =
+        String.startsWith(prefix = "src/Plugin/", file) or String.startsWith(prefix = "test/TestPlugin", file)
+
     /// 入力の境目のファイル。
     def inputFiles(): Set[String] = Set#{"src/Controls.flix"}
 
@@ -164,7 +168,7 @@ mod GameLint {
                 case _                            => false
             }) |> List.map(c -> c#callee) |> List.toSet;
         Flixlint.Facts.defs(facts)
-            |> List.filter(d -> d#isPub and String.startsWith(prefix = "src/", d#file) and d#file != "src/Main.flix"
+            |> List.filter(d -> d#isPub and String.startsWith(prefix = "src/", d#file) and d#file != "src/Main.flix" and not isPluginFile(d#file)
                 and not Set.memberOf(d#fn, fromOutside))
             |> List.map(d -> Flixlint.Violation.atDef(facts, "pub-no-caller", d, "has no caller outside its module",
                 "外の mod から呼ばれない pub は pub を外すか消す（bin/fge refactor make-private・remove-dead）。Makefile や常駐が名前で呼ぶ入口だけ allowIn に理由を書く"))
@@ -193,5 +197,5 @@ mod GameLint {
         byBranch ::: byCall
 
     def inTest(facts: Facts, fn: Fn): Bool =
-        Flixlint.Facts.defOf(facts, fn) |> Option.exists(d -> String.startsWith(prefix = "test/", d#file))
+        Flixlint.Facts.defOf(facts, fn) |> Option.exists(d -> String.startsWith(prefix = "test/", d#file) and not isPluginFile(d#file))
 }

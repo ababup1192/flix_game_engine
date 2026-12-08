@@ -1,5 +1,5 @@
 // Plugin.SaveSlots — セーブ枠の一覧（手動・オート・クイック）・ページ・上書きの確認の要求・枠ごとの保存。Plugin.Save を枠ごとに 1 つ持つ。
-// 枠の中身は Plugin.Conversation の戻る先（Mark）＋見せる字（日時・場所・抜粋）＋サムネの鍵＋ゲームの追加の値（extra）。
+// 枠の中身は見せる字（日時・場所・見出し）＋サムネの鍵＋ゲームが入れる Json（payload。会話の戻る先なら Conversation.markToJson）。会話を知らない。
 // 描く物も矩形も持たない（view が枠の一覧を返す。枠の絵・サムネの画像はゲーム）。
 // 枠の番号: 0 = オート・1 = クイック・2〜(count+1) = 手動（ページに並ぶ）。
 //
@@ -7,22 +7,24 @@
 //   起動:   Controls.loadDocs で slots = SaveSlots.loadAll(SaveSlots.codec(), 6, 3)（Res の欄へ）→ World.initial() の slots に持たせる
 //   Main:   SaveSlots.outputs(SaveSlots.codec(), 6, w -> w#slots) の各出力を App.addOutput（Resources.liftOutput 越し）へ
 //   保存:   let (w1, outcome) = SaveSlots.save(slot, meta, w)（outcome が Confirm なら確認の窓 → SaveSlots.confirm(w) か cancel(w)）
-//   オート: hooks の line = (r, l, w) -> SaveSlots.onLine(describe, r, l, w)（ノードへ入るたびに枠 0 へ）・クイックは SaveSlots.quicksave(meta, w)
+//   オート: hooks#line など、いつ取るかはゲームが決める。SaveSlots.autosave(key, meta, w)（key が前と同じなら書かない。ノードの名前など）・クイックは SaveSlots.quicksave(meta, w)
+//   meta:   { stamp = 日時, place = 場所, excerpt = 見出し, payload = Conversation.markToJson(mark) }（見出しは Conversation.view(w)#line など）
 //   描く:   SaveSlots.view(w) の cells（filled・stamp・place・excerpt・thumb の鍵）をゲームが貼る。サムネの画像は Outcome.Saved の時にゲームが thumb の鍵へ書く
-//   戻る:   SaveSlots.entryAt(slot, w) が Some(e) なら Conversation.restoreTo(program, now, hooks, e#mark, w)
+//   会話の外（歩いている間）: payload は Json なら何でもよい。例: let meta = { stamp = 日時, place = "村", excerpt = "村を歩いている", payload = JsonCodec.encodeObject(("x", JsonCodec.encodeFloat(w#x)) :: ("flag", JsonCodec.encodeBool(w#metGate)) :: Nil) }
+//                SaveSlots.quicksave(meta, w)（手動は save(slot, meta, w)）。戻る時は SaveSlots.entryAt(slot, w) の e#payload から JsonCodec.floatOr("x", 0.0, …)・boolOr("flag", false, …) で x・flag を読んで World へ戻す（会話の Mark は要らない）
+//   戻る:   SaveSlots.entryAt(slot, w) が Some(e) なら Conversation.markFromJson(e#payload) の Mark を Conversation.restoreTo(program, now, hooks, mark, w)
 pub mod Plugin.SaveSlots {
 
-    use fge::{App, JsonCodec, SaveFormat, Yarn, YarnRunner}
-    use Plugin.Conversation
+    use fge::{App, JsonCodec, SaveFormat}
     use Plugin.Save
     use Util.Json.Json
 
-    pub type alias Entry = { stamp = String, place = String, excerpt = String, thumb = String, mark = Conversation.Mark, extra = Json }
+    pub type alias Entry = { stamp = String, place = String, excerpt = String, thumb = String, payload = Json }
 
-    /// ゲームが保存のたびに渡す、見せる字と追加の値。
-    pub type alias Meta = { stamp = String, place = String, extra = Json }
+    /// ゲームが保存のたびに渡す、見せる字（excerpt = 枠の見出し）と枠の中身。
+    pub type alias Meta = { stamp = String, place = String, excerpt = String, payload = Json }
 
-    /// held = 上書きの確認待ちの（枠・中身）。lastNode = オートセーブした最後のノード。
+    /// held = 上書きの確認待ちの（枠・中身）。lastKey = オートセーブした最後の key。
     type alias Data = {
         entries = Map[Int32, Entry],
         pendings = Map[Int32, Save.Pending[Entry]],
@@ -30,7 +32,7 @@ pub mod Plugin.SaveSlots {
         pageSize = Int32,
         page = Int32,
         held = Option[(Int32, Entry)],
-        lastNode = String
+        lastKey = String
     }
 
     // WhyNot: record をそのまま出さない — World の型に展開されて重くなる（lint の record-wrap）。
@@ -69,25 +71,22 @@ pub mod Plugin.SaveSlots {
     pub def thumbKey(slot: Int32): String = "saves/thumb${slot}.png"
 
     pub def empty(count: Int32, pageSize: Int32): State =
-        stateOf({ entries = Map.empty(), pendings = Map.empty(), count = count, pageSize = pageSize, page = 0, held = None, lastNode = "" })
+        stateOf({ entries = Map.empty(), pendings = Map.empty(), count = count, pageSize = pageSize, page = 0, held = None, lastKey = "" })
 
     // ── 保存の形 ──
 
-    pub def codec(): Save.Codec[Entry] = Save.make(SaveFormat.make("save-slot", 1), toJson, fromJson)
+    pub def codec(): Save.Codec[Entry] = Save.make(SaveFormat.make("save-slot", 2), toJson, fromJson)
 
     def toJson(e: Entry): Json =
         JsonCodec.encodeObject(("stamp", JsonCodec.encodeString(e#stamp)) :: ("place", JsonCodec.encodeString(e#place))
             :: ("excerpt", JsonCodec.encodeString(e#excerpt)) :: ("thumb", JsonCodec.encodeString(e#thumb))
-            :: ("bookmark", YarnRunner.bookmarkToJson(e#mark#bookmark)) :: ("entry", e#mark#entry)
-            :: ("serial", JsonCodec.encodeInt(e#mark#serial)) :: ("extra", e#extra) :: Nil)
+            :: ("payload", e#payload) :: Nil)
 
     def fromJson(json: Json): Result[String, Entry] =
         JsonCodec.expectObject(json) |> Option.flatMap(o ->
-            Map.get("bookmark", o) |> Option.flatMap(YarnRunner.bookmarkFromJson) |> Option.map(bookmark ->
+            Map.get("payload", o) |> Option.map(payload ->
                 { stamp = JsonCodec.stringOr("stamp", "", o), place = JsonCodec.stringOr("place", "", o),
-                  excerpt = JsonCodec.stringOr("excerpt", "", o), thumb = JsonCodec.stringOr("thumb", "", o),
-                  mark = { bookmark = bookmark, entry = Map.get("entry", o) |> Option.getWithDefault(Json.JNull), serial = JsonCodec.intOr("serial", 0, o) },
-                  extra = Map.get("extra", o) |> Option.getWithDefault(Json.JNull) }))
+                  excerpt = JsonCodec.stringOr("excerpt", "", o), thumb = JsonCodec.stringOr("thumb", "", o), payload = payload }))
             |> Option.toOk("save-slot の形が違う")
 
     // ── 起動・書き ──
@@ -113,24 +112,18 @@ pub mod Plugin.SaveSlots {
     def write(slot: Int32, e: Entry, s: Data): Data =
         { entries = Map.insert(slot, e, s#entries), pendings = Map.insert(slot, Save.request(e, pendingAt(slot, s)), s#pendings) | s }
 
-    def entryOf(slot: Int32, meta: Meta, excerpt: String, mark: Conversation.Mark): Entry =
-        { stamp = meta#stamp, place = meta#place, excerpt = excerpt, thumb = thumbKey(slot), mark = mark, extra = meta#extra }
-
-    def excerptOf(w: { conversation = Conversation.State[c] | r }): String = Conversation.view(w)#line
+    def entryOf(slot: Int32, meta: Meta): Entry =
+        { stamp = meta#stamp, place = meta#place, excerpt = meta#excerpt, thumb = thumbKey(slot), payload = meta#payload }
 
     // ── 手動・クイック・オート ──
 
     /// 手動の枠へ保存する。埋まっていれば確認の要求（Confirm）を返して待つ（confirm で書く・cancel で捨てる）。
-    pub def save(slot: Int32, meta: Meta, w: { slots = State, conversation = Conversation.State[c] | r }): ({ slots = State, conversation = Conversation.State[c] | r }, Outcome) =
+    pub def save(slot: Int32, meta: Meta, w: { slots = State | r }): ({ slots = State | r }, Outcome) =
         let d = dataOf(w#slots);
-        match Conversation.markOf(w) {
-            case None => (w, Outcome.Blocked)
-            case Some(mark) =>
-                let e = entryOf(slot, meta, excerptOf(w), mark);
-                if (Save.isBlocked(pendingAt(slot, d))) (w, Outcome.Blocked)
-                else if (Map.memberOf(slot, d#entries)) (withData(x -> { held = Some((slot, e)) | x }, w), Outcome.Confirm)
-                else (withData(x -> write(slot, e, x), w), Outcome.Saved)
-        }
+        let e = entryOf(slot, meta);
+        if (Save.isBlocked(pendingAt(slot, d))) (w, Outcome.Blocked)
+        else if (Map.memberOf(slot, d#entries)) (withData(x -> { held = Some((slot, e)) | x }, w), Outcome.Confirm)
+        else (withData(x -> write(slot, e, x), w), Outcome.Saved)
 
     /// 確認待ちの上書きを書く。
     pub def confirm(w: { slots = State | r }): { slots = State | r } = match dataOf(w#slots)#held {
@@ -144,24 +137,18 @@ pub mod Plugin.SaveSlots {
     pub def asking(w: { slots = State | r }): Option[Int32] = dataOf(w#slots)#held |> Option.map(fst)
 
     /// クイックセーブ（確認なしで枠 1 へ）。
-    pub def quicksave(meta: Meta, w: { slots = State, conversation = Conversation.State[c] | r }): { slots = State, conversation = Conversation.State[c] | r } =
-        autoWrite(quickSlot(), meta, w)
+    pub def quicksave(meta: Meta, w: { slots = State | r }): { slots = State | r } = autoWrite(quickSlot(), meta, w)
 
-    def autoWrite(slot: Int32, meta: Meta, w: { slots = State, conversation = Conversation.State[c] | r }): { slots = State, conversation = Conversation.State[c] | r } =
-        match Conversation.markOf(w) {
-            case Some(mark) =>
-                if (Save.isBlocked(pendingAt(slot, dataOf(w#slots)))) w
-                else withData(x -> write(slot, entryOf(slot, meta, excerptOf(w), mark), x), w)
-            case None => w
-        }
+    /// オートセーブ（枠 0 へ）。key が前に書いた時と同じなら書かない（ノードの名前を渡せば、ノードへ入るたびに 1 回だけ書く）。いつ呼ぶかはゲームの hook が決める。
+    pub def autosave(key: String, meta: Meta, w: { slots = State | r }): { slots = State | r } =
+        if (key == dataOf(w#slots)#lastKey) w
+        else autoWrite(autoSlot(), meta, withData(x -> { lastKey = key | x }, w))
 
-    /// hooks#line に繋ぐ: ノードへ入って最初の行が出るたびに枠 0 へオートセーブ（Silent の流し直しでは書かない）。describe は日時・場所・追加の値を作る関数。
-    pub def onLine(describe: { slots = State, conversation = Conversation.State[c] | r } -> Meta, replay: Conversation.Replay, _line: Yarn.Line, w: { slots = State, conversation = Conversation.State[c] | r }): { slots = State, conversation = Conversation.State[c] | r } =
-        let node = w#conversation#entry#node;
-        if (replay == Conversation.Replay.Silent or node == dataOf(w#slots)#lastNode) w
-        else autoWrite(autoSlot(), describe(w), withData(x -> { lastNode = node | x }, w))
+    def autoWrite(slot: Int32, meta: Meta, w: { slots = State | r }): { slots = State | r } =
+        if (Save.isBlocked(pendingAt(slot, dataOf(w#slots)))) w
+        else withData(x -> write(slot, entryOf(slot, meta), x), w)
 
-    /// 枠の中身（戻る先は e#mark）。
+    /// 枠の中身（戻る先は e#payload）。
     pub def entryAt(slot: Int32, w: { slots = State | r }): Option[Entry] = Map.get(slot, dataOf(w#slots)#entries)
 
     // ── ページ・描く元 ──
