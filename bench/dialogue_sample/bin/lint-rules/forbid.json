@@ -1,0 +1,703 @@
+{
+  "note": "lint-forbid（古い書き方を 1 行の正規表現で止め、代わりに使う物を出す）の規約データ。この JSON が source of truth で、bin/fge forbid はこれとゲームの bin/lint-rules/forbid.local.json（ゲーム固有の規則と除外。配り直しでも残る）を足して読む。1 件 = {id, suffixes / basenames / prefixes（見るファイル）, skip, skipDirs（パスのどの段にあっても見ないフォルダ名）, whenProject（そのファイルのプロジェクトの .flix に当たるときだけ効く）, notice（true なら当たりを知らせるだけで止めない。旧い名前を消すまでの数版に使う）, pattern, unlessLine（この行なら見逃す）, rawLine（true なら .flix でも文字列の中身を消さずに見る。コメントは落とす）, hint（代わりに何を使うか。必須）}。.flix は文字列とコメントを除いてから当てる。文脈の要る物（z の表 = z-table・let _ = = value-discard）は専用の lint が持つ。除外は exempt に \"パス::id\" と理由 1 行。コミット時に見るのは .flix と .java と Makefile と project.json と go/ の .go と .py と、配る手引き（agents-pack・.claude/skills・docs/art-ref）の .md だけ（precommit.json の forbid の when）。ほかの種類のファイルに規則を足すなら、そちらも足す。",
+  "rules": [
+    {
+      "id": "doc-by-hand-or-codec",
+      "suffixes": [".flix"],
+      "skip": ["plans/", "lib/", "build/", "bench/", "engine/", "engine_world/", "engine_tools/", "render_gl/", "src/engine"],
+      "notice": true,
+      "pattern": "\\bJsonCodec\\.(float|int|bool|string)Or\\(",
+      "hint": "Doc の欄を 型・既定値・読む所 の 3 か所に書かず、DocSpec.make に DocField.float / int / bool / text / hex / rgb / vec2 / choice / record を 1 欄 1 行で宣言する（読む・schema・範囲・既定値が 1 か所。手本 templates/hd2d-starter/src/TownLook.flix。キーの列・行の表など DocField に無い形の Doc だけ JsonCodec.*Or のまま）"
+    },
+    {
+      "id": "marker-silent-default",
+      "suffixes": [".flix"],
+      "skip": ["plans/", "lib/", "build/"],
+      "pattern": "\\bmarkerOr\\b|\\bmarkerWithDefault\\b",
+      "hint": "glb の印（MK_ など空の物のノード）が無い時に既定の位置で黙って続けない。読み込みの時に Model3d.nodeOrigins(名前の一覧, model) を 1 回呼び、欠けた名前の Err をその場で出す（起動で分かる）"
+    },
+    {
+      "id": "game-blender-python",
+      "suffixes": [".py"],
+      "skip": ["engine/test/data/", "engine_world/test/gen/", "go/internal/shape/", "plans/", "lib/", "build/"],
+      "pattern": "^\\s*(import\\s+bpy\\b|from\\s+bpy\\b)",
+      "hint": "3D の形は Blender の Python で書かず assets/shapes/<名前>.shape.json に書いて bin/fge shape で組む（部品の表は bin/fge guide 3d-shape）。部品で書けない形は、部品の名前の案と細かい部品で書いた JSON を添えて engine へ報告する。どうしても要るなら bin/lint-rules/forbid.local.json の exempt に \"パス::game-blender-python\": 理由 を書く"
+    },
+    {
+      "id": "teavm-jso-outside-fge-web",
+      "suffixes": [".java", ".flix"],
+      "skip": ["engine_web/java/fge/web/", "plans/", "lib/", "build/"],
+      "pattern": "^\\s*import\\s+org\\.teavm\\.(jso|interop)\\b",
+      "rawLine": true,
+      "hint": "TeaVM の JSO（JS の物）は fge.web（engine_web/java/fge/web）の外へ出さない。Flix の総称のデータや Object へ JS の物が入ると wasm が落ちる。fge.web に int・字・数・java.nio だけを受け渡す static の関数を足して、それを呼ぶ"
+    },
+    {
+      "id": "java-regex",
+      "suffixes": [".java", ".flix"],
+      "skip": ["plans/", ".claude/", "engine_full/src/", "src/engine/", "src/engine_world/", "src/engine_tools/", "src/render_gl/"],
+      "skipDirs": ["test", "build", "lib"],
+      "pattern": "\\bString\\.(split|lines|isMatch|isSubmatch|replaceMatches|replaceFirstMatch|toRegex|toRegexWithFlags)\\b|\\bRegex\\.[a-z]|\\bregex\"|\\bjava\\.util\\.regex\\b|\\bPattern\\.(compile|matches|quote)\\b|(?:(?:^|[^A-Za-z0-9_])[a-z_][A-Za-z0-9_]*|[\\])\"])\\.(split|matches|replaceAll|replaceFirst)\\(",
+      "hint": "Java の正規表現（java.util.regex）を使わない。1 か所でも呼ぶとブラウザ版の wasm に正規表現の一式（brotli で約 18 KB・4G で約 0.1 秒）が入る。Flix の String.split・String.lines・isMatch・replaceMatches・Regex も中で使う。決まった字で区切るなら TextSplit.split(区切り, s)、行に分けるなら TextSplit.lines（どちらも標準と同じ答え）、探すなら String.contains・indexOfLeft、替えるなら String.replace(src = …, dst = …)"
+    },
+    {
+      "id": "render-gl-body-desktop-import",
+      "prefixes": ["render_gl/src/"],
+      "basenames": ["Sprite.flix", "Paint.flix", "Frame.flix", "Target.flix", "Static.flix", "Shader.flix", "Buf.flix", "RenderTexture.flix", "PaintHandlers.flix", "Scene3dRenderer.flix", "Render3d.flix", "Render3dGlsl.flix", "Material.flix", "Shadow.flix", "Light.flix", "Counts.flix", "Preload.flix"],
+      "pattern": "^\\s*import\\s+(org\\.lwjgl|java\\.awt|fge\\.gl\\.(LwjglGl|RecordingGl))",
+      "rawLine": true,
+      "hint": "render_gl の描き手の本体（ブラウザでも同じ物を使う）は LWJGL と AWT を直に呼ばない。GL は引数の gl: GlContext（fge.gl。LWJGL 版を作るのは LwjglLayer・GlOffscreen だけ）、定数は GlConst、直接バッファは gl.allocFloats など。画像のデコードや字の生成は RenderPaint.AssetLoader（デスクトップは LwjglAssets）へ"
+    },
+    {
+      "id": "render-gl-body-desktop-module",
+      "prefixes": ["render_gl/src/"],
+      "basenames": ["Sprite.flix", "Paint.flix", "Frame.flix", "Target.flix", "Static.flix", "Shader.flix", "Buf.flix", "RenderTexture.flix", "PaintHandlers.flix", "Scene3dRenderer.flix"],
+      "pattern": "\\b(GpuTimer|Render3d|RenderFont|RenderFontCache|RenderGlyphGrow|RenderSplash|GlReadback|GlOffscreen|GlCallLog|LwjglLayer|LwjglAssets|LwjglEnv|LwjglInput|LwjglLoad|SdlPad|RenderAudio)\\.",
+      "hint": "render_gl の描き手の本体からデスクトップ専用の mod（LWJGL を直に呼ぶ物）を名前で呼ばない（ブラウザの組み立てが静的にたどって LWJGL に届く）。作る側が渡す値（Scene3dRenderer.Renderer・RenderPaint.FrameTimer・RenderPaint.AssetLoader）を通す"
+    },
+    {
+      "id": "pass-spec-of-map",
+      "suffixes": [".flix"],
+      "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "lib/", "build/"],
+      "pattern": "List\\.map\\(\\s*(p\\s*->\\s*)?Render\\.passSpecOf\\b",
+      "hint": "Pass の列は Render.passSpecsOf(texInfo, Render.passPlan(passes)) で下ろす（実機と同じく、まだ描いていない Pass の読みと history の書き換え・倍率を通す。passSpecOf は 1 枚用）"
+    },
+    {
+      "id": "zindex-big-literal",
+      "suffixes": [".flix"],
+      "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "lib/", "build/", "test/"],
+      "pattern": "\\bzIndex\\s*=\\s*[1-9][0-9]{2,}|\\bzIndex\\(\\s*[1-9][0-9]{2,}",
+      "hint": "z の大きな数で手前に出さない。部品は ZStack.of に積み、必ず手前の物は ZStack.topLayer(層, …)、隠れてはいけない表示は App.withHudView。葉の中の z は 0..31（docs/z-bands.md）"
+    },
+    {
+      "id": "stderr-println",
+      "suffixes": [".flix"],
+      "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "src/engine/", "src/engine_world/", "src/engine_tools/", "render_gl/", "src/render_gl/", "lib/", "build/"],
+      "pattern": "\\bSystem\\.(?:err|out)\\.print",
+      "hint": "知らせは Log を通す。既定値で続けたら Log.fellBack(領域, 対象, 既定値の名前, 理由)（純粋な関数の中は Log.fellBackThen / Log.warnThen）、定型に収まらない 1 行は Log.warn。出し先（stderr / stdout）と文面の型は Log が決める（engine の docs/error-handling.md の決まり 3）"
+    },
+    {
+      "id": "view-text-literal",
+      "suffixes": ["View.flix"],
+      "rawLine": true,
+      "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "src/engine/", "src/engine_world/", "src/engine_tools/", "render_gl/", "src/render_gl/", "lib/", "build/", "test/"],
+      "pattern": "\\btext\\s*=\\s*\"(?:\\$\\{[^}]*\\}|[^\"$])*?[A-Za-z\\p{Hiragana}\\p{Katakana}\\p{Han}]{2,}",
+      "hint": "プレイヤーの目に入る文言は Doc に置く（コードに書くのは Doc の既定値だけ。View に直に書くと Studio から変えられない）。Doc の欄を足して text = doc#欄 で引く"
+    },
+    {
+      "id": "deprecated-name",
+      "suffixes": [".flix"],
+      "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "src/engine/", "src/engine_world/", "src/engine_tools/", "render_gl/", "src/render_gl/", "lib/", "build/"],
+      "pattern": "\\bTimeline\\.buildOrBug\\b",
+      "hint": "旧名。Timeline.buildOrBug は Timeline.buildOrPanic へ改名した（引数は同じ・組めなければ名前と書き間違いの一覧を出して止める）。旧名は次のリリースで消える（engine の docs/migrations/0.35.38.md）"
+    },
+    {
+      "id": "clock-advance",
+      "suffixes": [".flix"],
+      "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "src/engine/", "src/engine_world/", "src/engine_tools/", "render_gl/", "src/render_gl/", "lib/", "build/"],
+      "skipDirs": ["test"],
+      "pattern": "\\bClock\\.advance\\b|\\bApp\\.tickClocks\\b|\\buse\\s+(?:fge::)?Clock\\.\\{[^}]*\\badvance\\b",
+      "hint": "時計を進めるのは App（毎フレーム 1 回。同じフレームに 2 回進めると 1 回目の区間の音が消える）。World の欄の時計は App.addClock で宣言し、止める理由と遅くする Plan は paceOf（Clock.paceOf・Clock.withSlow）で World から導く。テストで系を直に呼ぶときだけ test/ で App.tickClocks（engine の docs/clock.md）"
+    },
+    {
+      "id": "clock-real-clock",
+      "suffixes": [".flix"],
+      "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "src/engine/", "src/engine_world/", "src/engine_tools/", "render_gl/", "src/render_gl/", "lib/", "build/"],
+      "pattern": "\\bClock\\[\\s*(?:Clock\\.)?Real\\s*\\]",
+      "hint": "実時間の時計はゲームが持たない（止められると、ポーズメニューの点滅まで止まる）。実時間の今は frame#realNow（Clock.Time[Clock.Real]）を World の欄へ写して読む。寿命は Lifetime.fireOn(frame#realNow, 秒)（engine の docs/clock.md）"
+    },
+    {
+      "id": "clock-seconds-leak",
+      "suffixes": [".flix"],
+      "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "src/engine/", "src/engine_world/", "src/engine_tools/", "render_gl/", "src/render_gl/", "lib/", "build/"],
+      "pattern": "secondsOf\\(.*[-+]\\s*(?:Clock\\.)?secondsOf\\(|secondsOf\\((?:[^()]|\\((?:[^()]|\\([^()]*\\))*\\))*\\)\\s*(?:<|>|==|!=)|(?:[^-|=]>|<|==|!=)=?\\s*(?:Clock\\.)?secondsOf\\(|\\|>\\s*(?:Clock\\.)?secondsOf\\s*\\)\\s*(?:[-+<>]|==|!=)|\\bClock\\.after\\(\\s*(?:Clock\\.)?secondsOf\\(",
+      "hint": "secondsOf は周期の関数（Anim.frameAt・Sway.wave・Fx.derive）に渡す所だけ。時刻の差は Clock.since(起点, 今)・前後は Time のまま比べる（<・>・==）・ずらすのは Clock.after(秒, 時刻)。秒へ戻して引く・比べる・包み直すと、違う時計の時刻が混ざってもコンパイルが止まらない（engine の docs/clock.md）"
+    },
+    {
+      "id": "clock-old-sounds",
+      "suffixes": [".flix"],
+      "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "src/engine/", "src/engine_world/", "src/engine_tools/", "render_gl/", "src/render_gl/", "lib/", "build/"],
+      "pattern": "\\bTimeline\\.(?:soundsBetween|soundsSince|progressSince)\\b",
+      "hint": "時計を使うゲーム（App.addClock がある）は Timeline.soundsOnClock(時計, 起点, 表) と Timeline.progressOn(時計, 起点, タグ, 表)。時計の無いゲームは soundsBetween(前, 今, 表) → Timeline.soundsOn(Timeline.Playback.Play, playheadAt(前), playheadAt(今), 表)・progressSince(起点, 今, タグ, 表) → Timeline.progressOf(タグ, playheadAt(今 - 起点), 表)。実時間（frame#realNow）で鳴らす表は Timeline.soundsBetweenTimes(起点, { before, after }, 表)。前と今の秒は時計が持つので、古い prev を渡せず、止めて戻しても・スロー中でも音は 1 回だけ鳴る（engine の docs/clock.md）"
+    },
+    {
+      "id": "pair-construct",
+      "suffixes": [".flix"],
+      "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "src/engine/", "src/engine_world/", "src/engine_tools/", "render_gl/", "src/render_gl/", "lib/", "build/"],
+      "whenProject": "\\bResources\\.(?:of|With|read)\\b",
+      "pattern": "\\bresources = |\\{ *world = [^}|]*\\|",
+      "hint": "描く元と World の組（Resources.With）を record で直に組まない・欄を直に書き替えない。組むのは Resources.of、描く元を替えるのは読み直しの行（Resources.reloadRow / reloadUnnamedRow）、World だけを替えるのは Resources.mapWorld / system、読むだけは Resources.read（h#resources・h#world を読むのはよい）"
+    },
+    {
+      "id": "clock-made-time",
+      "suffixes": [".flix"],
+      "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "src/engine/", "src/engine_world/", "src/engine_tools/", "render_gl/", "src/render_gl/", "lib/", "build/",
+                 "src/Shots.flix", "templates/rpg-starter/src/Shots.flix", "templates/sound-novel-starter/src/Shots.flix",
+                 "templates/tidepool-starter/src/Shots.flix", "templates/game-starter/src/Shots.flix"],
+      "skipDirs": ["test", "render"],
+      "pattern": "\\bClock\\.after\\([^;]*\\bClock\\.zero\\(\\)|\\bClock\\.since\\(\\s*Clock\\.zero\\(\\)|\\bClock\\.startAt\\(",
+      "hint": "遊びの中で時刻や時計を数から作らない（Clock.after(秒, Clock.zero())・Clock.since(Clock.zero(), 時刻)・Clock.startAt は、別の時計の時刻へ付け替える・時計を手で進める抜け道になる）。今は Clock.nowOf(時計) か frame#realNow から読み、ずらすのは Clock.after(秒, 今)。決まった瞬間を撮る描き出し（render/）・ギャラリーの場面（src/Shots.flix・App.withShots）とテスト（test/）だけで使う（engine の docs/clock.md）"
+    },
+    {
+      "id": "process-env-entry",
+      "suffixes": [".flix"],
+      "prefixes": ["engine/src/", "engine_world/src/", "engine_tools/src/", "templates/"],
+      "skip": ["engine/src/platform/ProcessEnv.flix", "engine_tools/src/SoftRaster.flix", "engine_tools/src/SoftRaster3d.flix", "engine/src/core/HashCollisionTest.flix"],
+      "skipDirs": ["test", "build", "lib"],
+      "pattern": "\\bSystem\\.getenv\\b|\\bSys\\.Env\\.|\\bFlow\\.Cli\\.envOr\\b",
+      "hint": "環境変数は入口の頭で 1 回だけ読み、要る値を引数で奥へ渡す。入口の頭で App.Headless.envOf(req)（常駐の /run からも呼ぶ <名前>Job(req)）か ProcessEnv.snapshot() を読み、奥は Map[String, String] を引数で受ける（Flow.Cli.getEnvOr(env, 名前, 既定値)・Flow.Cli.mainOf(app, env) の形）。常駐では奥で読むと、要求の env ではなく常駐を起こした時の env が見える。例外は skip に並べたファイルだけ（ProcessEnv が読む 1 か所と、出力に効かない調子の旗 FGE_SOFT_SERIAL と、engine のリポの門だけで使うハッシュの衝突の試験の口 FGE_HASH_COLLIDE（HashCollisionTest）。理由はその行の WhyNot）（engine の docs/design/render-speed.md 2.5 節）"
+    },
+    {
+      "id": "process-exit-entry",
+      "suffixes": [".flix"],
+      "prefixes": ["engine/src/", "engine_world/src/", "engine_tools/src/", "templates/"],
+      "skip": ["engine/src/platform/ProcessEnv.flix"],
+      "skipDirs": ["test", "build", "lib"],
+      "pattern": "\\bSystem\\.exit\\b",
+      "hint": "奥でプロセスを終えない（常駐の /run から呼ばれると常駐ごと落ちる）。奥は終了コード（Int32）を返し、入口の頭の 1 行で App.Headless.exitWith(xJob(App.Headless.requestFromProcess())) か ProcessEnv.exitWith(コード) に渡す。例外は skip に並べたファイルだけ（ProcessEnv が終える 1 か所。理由はその行の WhyNot）（engine の docs/design/render-speed.md 2.5 節）"
+    },
+    {
+      "id": "tape-core-pure",
+      "suffixes": [".flix"],
+      "prefixes": ["engine_world/src/Tape"],
+      "pattern": "\\bunchecked_cast\\b|\\bimport\\s+java\\.",
+      "hint": "テープの芯（Tape）は純粋に保つ。unchecked_cast で effect を消さず、Java を呼ばない（動画・ファイル・プロセスは外の入口 VideoOut の側。Tape の pub の型に effect が無い事は go/internal/apidigest の TestTapeSignaturesCarryNoEffect が見る）"
+    },
+    {
+      "id": "gltf-parse-no-log",
+      "suffixes": [".flix"],
+      "prefixes": ["engine/src/scene3d/Gltf/Internal/Parse.flix", "engine/src/scene3d/Gltf/Internal/Codec.flix"],
+      "skip": [],
+      "skipDirs": ["test", "build", "lib"],
+      "pattern": "\\bLog\\.",
+      "hint": "glb の parse（Gltf.Internal.Parse）と並びにする所（Gltf.Internal.Codec）は Log を呼ばず、知らせを Parsed の lines（捨てた物は droppedLines）に積んで返す。ブラウザでは parse を Web Worker で回すので、ここで出した知らせはメインの ?fge=errors に載らない。出すのは assemble（Gltf.assembleBy）"
+    },
+    {
+      "id": "engine-contract-import",
+      "suffixes": [".flix"],
+      "prefixes": ["engine/src/"],
+      "skip": ["engine/src/core/IdentityCache.flix"],
+      "skipDirs": ["test", "build", "lib"],
+      "pattern": "\\bimport\\s+\\S",
+      "hint": "engine（契約層）は型と純粋な関数だけを持つ。import してよいのは java.lang.{Math, Float, Double, Object, Throwable, System（stderr だけ）}・java.math.*・java.security.MessageDigest・java.nio.ByteBuffer・java.lang.ref.WeakReference（例外は skip の IdentityCache が参照で引く表 java.util.IdentityHashMap を使う 1 か所。理由はそのファイルの WhyNot）。スレッド（java.util.concurrent）・絵のデコード（java.awt・javax.imageio）・プロセス・ファイル（java.io.File）・開発の道具（java.lang.management・com.sun）は handler の側（render_gl・engine_tools・engine_world）へ置き、effect の op（LoadProgress.runTasks・imageDecoder など）で受け取る（engine の docs/migrations/0.81.0.md）",
+      "unlessLine": "^\\s*import\\s+(?:java\\.lang\\.\\{\\s*(?:Math|Float|Double|Object|Throwable|System)(?:\\s*=>\\s*\\w+)?(?:\\s*,\\s*(?:Math|Float|Double|Object|Throwable|System)(?:\\s*=>\\s*\\w+)?)*\\s*\\}|java\\.lang\\.(?:Math|Float|Double|Object|Throwable|System)|java\\.math\\.[\\w.{}=> ,]+|java\\.security\\.MessageDigest|java\\.nio\\.ByteBuffer|java\\.lang\\.ref\\.WeakReference)\\s*(?://.*)?$"
+    },
+    {
+      "id": "engine-contract-jvm-call",
+      "suffixes": [".flix"],
+      "prefixes": ["engine/src/"],
+      "skip": ["engine/src/platform/ProcessEnv.flix"],
+      "skipDirs": ["test", "build", "lib"],
+      "pattern": "\\bSys\\.Env\\.|\\bProcessBuilder\\b|\\bProcessHandle\\b|\\bspawn\\s+\\S|\\bChannel\\.|\\.runWithIO\\b",
+      "hint": "engine（契約層）で JVM の物を直に呼ばない: 環境変数（Sys.Env）は ProcessEnv.snapshot() を入口の頭で読んで引数で渡す・スレッド（spawn・Channel）は LoadProgress.runTasks のように handler へ任せる・ファイルや時計の runWithIO は handler の側で張る・プロセスの起動し直しは LwjglLayer.ensureMainThread()（engine の docs/migrations/0.81.0.md）"
+    },
+    {
+      "id": "engine-contract-system",
+      "suffixes": [".flix"],
+      "prefixes": ["engine/src/"],
+      "skip": ["engine/src/core/HashCollisionTest.flix", "engine/src/platform/ProcessEnv.flix"],
+      "skipDirs": ["test", "build", "lib"],
+      "pattern": "\\bSystem\\.(?:[a-df-z]\\w*|e[a-qs-z]\\w*|er[a-qs-z]\\w*|err\\w+)",
+      "hint": "engine（契約層）で使ってよい System は stderr（System.err・Log が持つ）だけ（例外は skip の HashCollisionTest が門の試験の口 FGE_HASH_COLLIDE を読む 1 か所。理由はその行の WhyNot）。設定の値（System.getProperty）・時刻・プロセスの終わりは handler の側（render_gl・engine_tools・engine_world）で読み、値か effect の op で受け取る（engine の docs/migrations/0.81.0.md）"
+    },
+    {
+      "id": "engine-jvm-old-calls",
+      "suffixes": [".flix"],
+      "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "render_gl/", "src/engine/", "src/engine_world/", "src/engine_tools/", "src/render_gl/", "lib/", "build/"],
+      "pattern": "\\bGltf\\.(?:fromGlbTextured|loadTextured)(?:With)?\\(|\\bTexture3d\\.decode\\(|\\bGameEngine\\.ensureMainThread\\b",
+      "hint": "中で javax.imageio・ProcessBuilder を呼ぶ古い口は 0.84.0 で消えた: 読み込みの頭で let dec = LoadProgress.imageDecoder() を受け取り Gltf.fromGlbTexturedUsing(dec, limits, bytes)・Gltf.loadTexturedUsing(dec, limits, path)・Texture3d.decodeUsing(dec, bytes)（上限なしは Gltf.noTextureLimits()）。main の頭は LwjglLayer.ensureMainThread()。画面なしとテストの入口は HeadlessLoad.handle（engine の docs/migrations/0.81.0.md）"
+    },
+    {
+      "id": "headless-imageio-decoder",
+      "suffixes": [".flix"],
+      "skip": ["lib/", "build/"],
+      "pattern": "\\bHeadlessLoad\\.imageIoDecoder\\b",
+      "hint": "画面なしの絵の解き方は実機の窓と同じ stb_image になり、名前は HeadlessLoad.stbDecoder() に替わった（javax.imageio の解き方は JPEG の画素が窓とずれた）。読み込みの頭で受けるなら LoadProgress.imageDecoder() のまま"
+    },
+    {
+      "id": "hand-tonemap",
+      "suffixes": [
+        ".flix"
+      ],
+      "prefixes": [
+        "engine_world/src/",
+        "engine_tools/src/",
+        "templates/"
+      ],
+      "skip": [],
+      "skipDirs": [
+        "test",
+        "build",
+        "lib"
+      ],
+      "pattern": "\\b2\\.51\\b|\\b2\\.43\\b",
+      "hint": "トーンマップの曲線（ACES の近似の 2.51 / 2.43）を手で書かない。画面全体なら App.withPostStack（PostStack）・式の部品が要る時だけ PostProcess.tonemapped / tonemappedWith / tonemapCurve を使う（x の式を 1 回だけ評価し、白の点で正規化し、GPU と CPU で同じ木を通る）。場面の Pass は RenderTarget.withHdr にして 1 を超えた明るさを持つ（engine の docs/shader-doc.md「後処理（PostProcess）」）"
+    },
+    {
+      "id": "launch-for-bench",
+      "suffixes": [
+        ".flix"
+      ],
+      "skip": [
+        "engine/",
+        "engine_world/",
+        "engine_tools/",
+        "engine_full/",
+        "render_gl/",
+        "bench/",
+        "src/engine/",
+        "src/engine_world/",
+        "src/engine_tools/",
+        "src/render_gl/",
+        "lib/",
+        "build/"
+      ],
+      "skipDirs": [
+        "build",
+        "lib"
+      ],
+      "pattern": "\\bApp\\.launchForBench\\b",
+      "hint": "App.launchForBench は bench が系の中で IO を測るための入口で、ゲームからは呼ばない。ゲームは App.launch（系と View は純粋な App[w, {}]）で走らせる。系で IO が要るなら、読み込みは App を組む前（Main）・書き出しは App.addOutput・F8 の道具は App.onShotRequest へ（engine の docs/migrations/0.80.0.md）"
+    },
+    {
+      "id": "game-unsafe",
+      "suffixes": [
+        ".flix"
+      ],
+      "skip": [
+        "engine/",
+        "engine_web/",
+        "engine_full_web/",
+        "engine_world/",
+        "engine_tools/",
+        "engine_full/",
+        "render_gl/",
+        "bench/",
+        "src/engine/",
+        "src/engine_world/",
+        "src/engine_tools/",
+        "src/render_gl/",
+        "lib/",
+        "build/"
+      ],
+      "skipDirs": [
+        "build",
+        "lib",
+        "test",
+        "render"
+      ],
+      "pattern": "\\bunsafe\\b",
+      "hint": "ゲームの系と View では unsafe を書かない（App.launch は純粋な App[w, {}] だけを受け、系が外の世界に触れないことを型で守っている）。状態は World に・乱数は Rng の種を World に・知らせは ViewCtx#warnOnce へ。描き出し（src/render/）とテストは見ない（engine の docs/migrations/0.80.0.md）"
+    },
+    {
+      "id": "frame-diagnostics-in-system",
+      "suffixes": [
+        ".flix"
+      ],
+      "skip": [
+        "engine/",
+        "engine_world/",
+        "engine_tools/",
+        "engine_full/",
+        "render_gl/",
+        "bench/",
+        "src/engine/",
+        "src/engine_world/",
+        "src/engine_tools/",
+        "src/render_gl/",
+        "lib/",
+        "build/"
+      ],
+      "skipDirs": [
+        "build",
+        "lib",
+        "test",
+        "render"
+      ],
+      "pattern": "(?:^|[^x]|(?:^|[^t])x|(?:^|[^c])tx|\\wctx)#diagnostics\\b",
+      "hint": "Frame#diagnostics（前のフレームを描いた時間）を系で読んで World へ写さない。遊んだ記録に残らないので、再生（bin/fge flow・engine の make determinism）と食い違う。F3 の行は View か HUD で ctx#diagnostics から描く（FrameDiagnostics.summaryLines）。表示するかどうかの切り替えだけを World に置く。ViewCtx の引数の名前は ctx にし、Frame を ctx と名付けない（ほかの名前の #diagnostics は止まる）（engine の docs/migrations/0.84.1.md）"
+    },
+    {
+      "id": "game-unchecked-pure",
+      "suffixes": [
+        ".flix"
+      ],
+      "skip": [
+        "engine/",
+        "engine_world/",
+        "engine_tools/",
+        "engine_full/",
+        "render_gl/",
+        "bench/",
+        "src/engine/",
+        "src/engine_world/",
+        "src/engine_tools/",
+        "src/render_gl/",
+        "lib/",
+        "build/"
+      ],
+      "skipDirs": [
+        "build",
+        "lib",
+        "test",
+        "render"
+      ],
+      "pattern": "\\bunchecked_cast\\s*\\(.*\\\\\\s*\\{\\s*\\}\\s*\\)",
+      "hint": "ゲームの系と View では unchecked_cast(… as _ \\ {}) で effect を消さない（App.launch の純粋さの型の約束が崩れる）。Math を包むなら Num（Num.sin・Num.cos・Num.asin・Num.log・Num.sqrt）か標準の Float64.pow・Float64.exp を使う。描き出し（src/render/）とテストは見ない（engine の docs/migrations/0.80.0.md）"
+    },
+    {
+      "id": "game-app-direct",
+      "suffixes": [
+        ".flix"
+      ],
+      "skip": [
+        "engine/",
+        "engine_world/",
+        "engine_tools/",
+        "engine_full/",
+        "render_gl/",
+        "src/engine/",
+        "src/engine_world/",
+        "src/engine_tools/",
+        "src/render_gl/",
+        "lib/",
+        "build/"
+      ],
+      "skipDirs": [
+        "build",
+        "lib"
+      ],
+      "pattern": "\\bApp\\.App\\s*\\(",
+      "hint": "App を App.App(…) で直に組まない（効果のある App に withPipelinedRendering の旗を立てられ、handler の無いスレッドで系が走る）。App.game / App.make から始めて with* でつなぐ"
+    },
+    {
+      "id": "shader-render-cmd-alias",
+      "suffixes": [
+        ".flix"
+      ],
+      "skip": [
+        "engine_full/",
+        "lib/",
+        "build/"
+      ],
+      "pattern": "\\bShaderEffect\\.ShaderRenderCmd\\b",
+      "hint": "型は DrawCmd.SurfaceRenderCmd へ移した（中身は同じ）。ShaderEffect.ShaderRenderCmd は 0.84.0 で消えた（engine の docs/migrations/0.80.0.md）"
+    },
+    {
+      "id": "num-from-vec2",
+      "suffixes": [
+        ".flix"
+      ],
+      "skip": [
+        "engine/test/engine/TestNum.flix",
+        "engine_full/",
+        "lib/",
+        "build/"
+      ],
+      "pattern": "\\bVec2\\.(?:sqrt|sin|cos|atan2|pi|tau)\\(|\\buse\\s+(?:fge::)?Vec2\\.\\{[^}]*\\b(?:sqrt|sin|cos|atan2|pi|tau)\\b",
+      "hint": "数の関数は Num へ移した: Num.sqrt・Num.sin・Num.cos・Num.atan2・Num.pi・Num.tau（引数と値は同じ。mount = \"fge\" のゲームは use fge::{…} に Num も足す）。Vec2 の旧い名前は 0.84.0 で消えた（engine の docs/migrations/0.77.0.md）"
+    },
+    {
+      "id": "post-stack-per-frame-stack",
+      "suffixes": [
+        ".flix"
+      ],
+      "prefixes": [
+        "src/",
+        "templates/"
+      ],
+      "skip": [
+        "src/engine/",
+        "src/engine_world/",
+        "src/engine_tools/",
+        "src/render_gl/"
+      ],
+      "skipDirs": [
+        "test",
+        "build",
+        "lib"
+      ],
+      "notice": true,
+      "pattern": "\\bApp\\.withPostStack\\(|\\|>\\s*withPostStack\\(",
+      "hint": "App.withPostStackParams(w -> Stack, w -> PostStack.PostParams)。Stack は読み込みで 1 回作って Resources に置き（`*.post.json` は PostStack.loadOr）、毎コマ動かす数（露出・ブルームとビネットの強さ・ピント・時刻）は PostParams だけで渡す。withPostStack は毎コマ Stack を作ると手順（Pass の並びと Spec）も毎コマ組み直す（ブラウザの WebGL2 で毎コマ 1.3〜1.6 ms）。型は変わらず、withPostStack は 2 版後に外す"
+    },
+    {
+      "id": "gltf-old-loaders",
+      "suffixes": [
+        ".flix"
+      ],
+      "prefixes": [
+        "src/",
+        "templates/"
+      ],
+      "skip": [
+        "src/engine/",
+        "src/engine_world/",
+        "src/engine_tools/",
+        "src/render_gl/"
+      ],
+      "skipDirs": [
+        "test",
+        "build",
+        "lib"
+      ],
+      "notice": true,
+      "pattern": "\\bGltf\\.(fromGlb\\w*|load\\w*|decodeWith)\\(",
+      "hint": "glb は読み込みの頭で Model3d.loader() を 1 回作り、Model3d.load(loader, 道) か Model3d.decode(loader, 道, バイト)（BackgroundLoad の decode・並列の仕事の中）で読む。鍵の有無は decode が道から決め、PBR・頂点の色・絵の上限は project.json の \"gltf\" に書く。Gltf.decodeWith は engine のテストと bench が使う API（engine の docs/migrations/0.114.0.md）"
+    },
+    {
+      "id": "frame-literal",
+      "suffixes": [
+        ".flix"
+      ],
+      "skip": [
+        "engine_world/src/App.flix",
+        "src/engine_world/App.flix",
+        "engine_full/",
+        "lib/",
+        "build/"
+      ],
+      "notice": true,
+      "pattern": "\\bpadKind\\s*=\\s*(?:GamepadMap\\.)?PadKind\\.Unknown\\b",
+      "unlessLine": "\\|",
+      "hint": "App.Frame を字で全部の欄を書かず、{ down = …, dt = … | App.emptyFrame() } の形で替える（次の版で Frame に欄が増えても止まらない。前のフレームとの差から作るなら App.frameOf）。engine の docs/migrations/0.77.0.md"
+    },
+    {
+      "id": "app-internal",
+      "suffixes": [".flix"],
+      "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "render_gl/", "engine_web/", "bench/", "src/engine/", "src/engine_world/", "src/engine_tools/", "src/render_gl/", "src/engine_web/", "lib/", "build/"],
+      "skipDirs": ["build", "lib"],
+      "pattern": "\\b(?:App|Render|RenderFrame|RenderPaint|LwjglLayer|WebLayer|SoftRaster|BackgroundLoad|PostStack|LoadProgress|Gltf|Mesh3d|ProjectLoader|PhysicsWorld2d|PhysicsWorld3d|Physics|Scene3d|Decal3d|ShaderDoc|Dither|Water3d|ScreenEffects3d|ShaderGen|SoftRaster3d|LightModel3d)\\.Internal\\b",
+      "hint": "App.Internal・Render.Internal・RenderFrame.Internal・RenderPaint.Internal・LwjglLayer.Internal・WebLayer.Internal・SoftRaster.Internal・BackgroundLoad.Internal・PostStack.Internal・LoadProgress.Internal・Gltf.Internal・Mesh3d.Internal・ProjectLoader.Internal・PhysicsWorld2d.Internal・PhysicsWorld3d.Internal・Physics.Internal・Scene3d.Internal・Decal3d.Internal・ShaderDoc.Internal・Dither.Internal・Water3d.Internal・ScreenEffects3d.Internal・ShaderGen.Internal・SoftRaster3d.Internal・LightModel3d.Internal は engine のそのモジュールの中身でゲームからは呼ばない（版を上げると名前も形も黙って変わる。Mesh3d.Internal.fromTrusted は範囲の外の頂点の番号を持つ形も作れる）。glb はゲームから Model3d.loader / load / decode で読む。ゲームが使う関数は親のモジュールにある（App.launch・App.trace・App.traceFrame・App.frameOf・App.composeScene・App.withBackgroundLoad など。bin/fge api App.）。足りない関数があれば engine に足すよう相談する"
+    },
+    {
+      "id": "dev-request-outside-main",
+      "suffixes": [".flix"],
+      "skip": ["src/Main.flix", "src/E2e.flix", "templates/game-starter/src/Main.flix", "templates/game-starter/src/E2e.flix", "templates/game-starter-3d/src/Main.flix", "templates/game-starter-3d/src/E2e.flix", "templates/rpg-starter/src/Main.flix", "templates/rpg-starter/src/E2e.flix", "templates/sound-novel-starter/src/Main.flix", "templates/sound-novel-starter/src/E2e.flix", "templates/tidepool-starter/src/Main.flix", "templates/tidepool-starter/src/E2e.flix", "templates/hd2d-starter/src/Main.flix", "templates/hd2d-starter/src/E2e.flix", "templates/retro3d-horror-starter/src/Main.flix", "templates/retro3d-horror-starter/src/E2e.flix", "engine/", "engine_world/", "engine_tools/", "engine_full/", "render_gl/", "bench/", "src/engine/", "src/engine_world/", "src/engine_tools/", "src/render_gl/", "lib/", "build/"],
+      "skipDirs": ["build", "lib", "test", "render"],
+      "pattern": "\\bApp\\.on(?:Render|Shot)Request\\b",
+      "hint": "App.onRenderRequest・App.onShotRequest は開発の道具（リモートデバッグの /render と view=shot）の API なので、Game.app（テスト・flow・ブラウザ版と共有）では繋がず、Main（デスクトップの入口）と E2e（画面なしの入口）で繋ぐ（engine の docs/migrations/0.81.0.md）"
+    },
+    {
+      "id": "light-uniform-in-glsl",
+      "suffixes": [".flix"],
+      "rawLine": true,
+      "skip": ["engine/src/scene3d/LightModel3d/Codegen.flix", "src/engine/scene3d/LightModel3d/Codegen.flix", "engine/src/scene3d/LightModel3d/PointShadowCodegen.flix", "src/engine/scene3d/LightModel3d/PointShadowCodegen.flix", "engine_full/", "lib/", "build/"],
+      "pattern": "\"[^\"]*\\bu(?:Point|Spot)(?:Pos|Color|Range|Dir|Cone)\\[[A-Za-z_]\\w*\\]",
+      "hint": "光の式を GLSL の字で手で書かない（CPU の描き手と式が分かれる）。式は engine の LightModel3d の木に書き、GLSL は LightModel3d.Codegen.toGlsl で作る（点光源の影を引く式は LightModel3d.PointShadowCodegen。3D の描き手の式は Render3dShaders の木。uniform の位置を引く loc(program, \"uPointPos\") は止めない）"
+    },
+    {
+      "id": "render3d-shader-entry-by-hand",
+      "suffixes": [".flix"],
+      "prefixes": ["render_gl/src/Render3dGlsl.flix", "render_gl/src/Render3dWgsl.flix", "render_gl/src/Render3dShaders.flix", "render_gl/src/Render3d/"],
+      "rawLine": true,
+      "skip": ["render_gl/src/Render3dGlsl/MeshVertex.flix", "render_gl/src/Render3dWgsl/MeshVertex.flix", "render_gl/src/Render3d/WebGpuMipmaps.flix", "render_gl/src/Render3d/WebGpuShadowCache.flix"],
+      "pattern": "\"[^\"]*(?:#version 330|@fragment|@vertex)",
+      "hint": "3D の描き手のシェーダーの入口を字で手で書かない（GLSL と WGSL の式が分かれる）。本文は Render3dShaders に ShaderAst の木で書き、入口は ShaderAst の FragmentEntry / VertexEntry にして ShaderAst.Glsl / ShaderAst.Wgsl の fragment・vertex で出す（手書きのまま残すのは置いた物の頂点の Render3dGlsl.MeshVertex・Render3dWgsl.MeshVertex と、WebGPU の道具の pass の Render3d.WebGpuMipmaps・Render3d.WebGpuShadowCache）"
+    },
+    {
+      "id": "render3d-shader-source-direct",
+      "suffixes": [".flix"],
+      "prefixes": ["render_gl/src/Render3d/", "render_gl/src/Render3d.flix", "engine_web/src/"],
+      "rawLine": true,
+      "pattern": "(?:Render3d(?:Glsl|Wgsl)\\.\\w+Source(?:For)?|Render3d(?:Glsl|Wgsl)\\.materialFragmentTemplate|ShaderAst\\.(?:Glsl|Wgsl)\\.(?:fragment|vertex|print))\\(|use Render3d(?:Glsl|Wgsl)\\.\\{[^}]*(?:Source|materialFragmentTemplate)|use ShaderAst\\.(?:Glsl|Wgsl)\\.",
+      "hint": "3D の描き手はシェーダーの字を直に作らない（ブラウザの wasm に木と printer が残る）。字は描き手が持つ API（Render3d.ShaderLibrary の glslOrBug・optionalWgsl・materialGlsl など）から鍵（Render3d.ShaderSourceKey）で引く。新しい pass は ShaderSourceKey に case を足し、Render3dShaders.makeRuntimeProvider の match に足す。PC の既定の API を作るのは Render3d.makeRenderer と Render3d.WebGpuRenderer.createWith だけ"
+    },
+    {
+      "id": "web-shader-runtime-provider",
+      "suffixes": [".flix"],
+      "prefixes": ["engine_web/src/"],
+      "rawLine": true,
+      "pattern": "(?:Render3dShaders\\.makeRuntimeProvider|Render3d\\.makeRenderer|Render3d\\.WebGpuRenderer\\.(?:create|createWith|makeScenes))\\(",
+      "hint": "ブラウザの束からシェーダーの字をその場で作る道へ届かない（wasm に ShaderAst の木と printer が残る）。3D の描き手は Render3d.makeRendererWith と Render3d.WebGpuRenderer.makeScenesWithPlatformImages に、書き出しの時に作った表の API（WebLayer.Internal.WebShaderLibrary.provider）を渡して作る"
+    },
+    {
+      "id": "scene3d-linear-color-flag",
+      "suffixes": ["project.json"],
+      "skip": ["lib/", "build/"],
+      "pattern": "\"scene3dLinearColor\"\\s*:",
+      "hint": "scene3dLinearColor は 0.84.0 で消えた（3D の色は線形の計算だけ・書いても効かない）。キーを消し、0.78 の見え方に合わせるなら ambient・光の intensity と range を線形の目盛りで合わせ直す（engine の docs/migrations/0.79.0.md）"
+    },
+    {
+      "id": "list-sort-quadratic",
+      "suffixes": [".flix"],
+      "skip": ["engine_full/", "lib/", "build/"],
+      "pattern": "\\bList\\.sort(By|With)?\\b",
+      "hint": "標準の List.sort・sortBy・sortWith は並んだ入力と鍵が全部同じ入力で二乗になり、安定でもない。Sort.sortStable・Sort.sortStableBy(鍵の関数, 列)・Sort.sortStableWith(比べる関数, 列) へ（どんな入力でも n log n・同じ鍵は来た順）。来た順の番号を鍵に足していた所は外せる"
+    },
+    {
+      "id": "vector-array-sort-quadratic",
+      "suffixes": [".flix"],
+      "skip": ["engine_full/", "lib/", "build/"],
+      "pattern": "\\b(Vector|Array|Chain|MutList|Nel)\\.sort(By|With|Within)?\\b",
+      "hint": "標準の Vector・Array・Chain・MutList・Nel の sort 族も List と同じ単純なクイックソートで、並んだ入力で二乗になる。List.toList などで列にして Sort.sortStable・sortStableBy・sortStableWith を通し、戻す（どんな入力でも n log n・安定）"
+    },
+    {
+      "id": "physics-portable-math",
+      "suffixes": [".flix", ".java"],
+      "prefixes": ["engine/src/core/PortableMath.flix", "src/engine/core/PortableMath.flix", "engine/src/core/Rot2.flix", "src/engine/core/Rot2.flix",
+                   "engine_world/src/PhysicsWorld2d", "src/engine_world/PhysicsWorld2d", "engine_world/src/RigidBody2d.flix", "src/engine_world/RigidBody2d.flix",
+                   "engine_world/src/Collider2d.flix", "src/engine_world/Collider2d.flix",
+                   "engine_world/src/PhysicsWorld3d", "src/engine_world/PhysicsWorld3d",
+                   "engine_world/src/RigidBody3d.flix", "src/engine_world/RigidBody3d.flix",
+                   "engine_world/src/Collider3d.flix", "src/engine_world/Collider3d.flix",
+                   "engine_world/src/Physics/", "src/engine_world/Physics/"],
+      "pattern": "\\bNum\\.(sin|cos|tan|atan|atan2|asin|acos|log|log10|exp|pow|hypot)\\b|\\bMath\\.[a-z]|\\bStrictMath\\.|\\bFloat64\\.(pow|exp|log)\\b|\\bFloat32\\b",
+      "hint": "物理のファイルでは三角関数・指数・対数・Float32 を使わない（TeaVM では JS の Math になり、JVM と wasm で最下位ビットがずれて World が分かれる）。向きは Rot2 の組のまま回し、角から作るなら PortableMath.sin・cos・atan2、平方根は PortableMath.sqrt（engine の docs/physics.md）"
+    },
+    {
+      "id": "physics-step-direct",
+      "suffixes": [".flix"],
+      "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "src/engine/", "src/engine_world/", "src/engine_tools/", "lib/", "build/", "bench/physics2d/", "bench/physics3d/"],
+      "skipDirs": ["test"],
+      "pattern": "\\bPhysicsWorld[23]d\\.step\\b",
+      "hint": "物理の World を進めるのは App（App.addPhysics2d が遊びの時計で貯めた固定刻みで step し、出来事を onEvents へ渡す）。ゲームが step を呼ぶと、刻みの数がフレームの間隔で変わり、ポーズでも転がり続ける（engine の docs/physics.md）"
+    },
+    {
+      "id": "rot2-from-num",
+      "suffixes": [".flix"],
+      "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "src/engine/", "src/engine_world/", "src/engine_tools/", "lib/", "build/"],
+      "notice": true,
+      "pattern": "\\bRot2\\.fromCosSin\\(\\s*Num\\.",
+      "hint": "Num.cos・Num.sin で作った組を Rot2 にすると、ブラウザ版と PC で向きの最下位ビットが分かれ、物理の World の指紋が揃わなくなる。角から作るなら Rot2.fromDegrees・fromRadians（PortableMath を通る）"
+    },
+    {
+      "id": "camera3d-literal",
+      "suffixes": [".flix"],
+      "skip": ["engine/", "engine_world/", "engine_tools/", "engine_full/", "engine_web/", "render_gl/", "src/engine/", "src/engine_world/", "src/engine_tools/", "src/render_gl/", "lib/", "build/"],
+      "notice": true,
+      "pattern": "\\{\\s*eye\\s*=[^|}]*\\bfovY\\s*=|\\bfovY\\s*=[^|}]*\\blensShift\\s*=",
+      "unlessLine": "\\|",
+      "hint": "Camera3d を全部の欄を字で書かず、{ far = …, roll = … | Camera3d.camera(eye, yaw, pitch, fovY) } の形で替える（0.119.0 で欄 roll が増えて字で書いた所は止まった。次の版で Camera3d は閉じた型へ移す）。engine の docs/migrations/0.119.0.md"
+    },
+    {
+      "id": "app-with-passes",
+      "suffixes": [".flix"],
+      "skip": ["lib/", "build/"],
+      "skipDirs": ["build", "lib"],
+      "pattern": "\\bApp\\.withPasses\\b",
+      "hint": "App.withPasses は 0.101.0 で消した。Pass の列は Render.passPlan(列) で包んで App.withPassPlan へ渡す（倍率は targets）。画面全体のトーンマップ・ブルーム・奥行きのぼかしは App.withPostStack（engine の docs/migrations/0.101.0.md）"
+    },
+    {
+      "id": "bare-python3-in-make",
+      "suffixes": [
+        ".mk"
+      ],
+      "basenames": [
+        "Makefile"
+      ],
+      "skip": [
+        "lib/",
+        "build/",
+        "testdata/"
+      ],
+      "skipDirs": [
+        "build",
+        "lib"
+      ],
+      "pattern": "^\\t(.*[\\s;&|(@])?python3\\s",
+      "hint": "レシピで python3 を素のまま呼ばない。macOS で DEVELOPER_DIR が nix の apple-sdk を指すと「error: tool 'python3' not found」で止まる。$(PYTHON3)（mk/common.mk・中身は engine の bin/py3）と書く。common.mk を読まない Makefile は PYTHON3 ?= <engine>/bin/py3 を頭で決める"
+    },
+    {
+      "id": "old-test-targets",
+      "suffixes": [".md", ".json"],
+      "basenames": ["Makefile"],
+      "skip": ["docs/migrations/", "plans/", "NOTES.md", "lib/", "build/", "testdata/", "bin/lint-rules/forbid.json"],
+      "pattern": "\\bmake (test-par-all|test-par|test-all)\\b|\\bTEST=test(-all|-par|-par-all)?\\b|\\bTEST_PAR_JOBS\\b",
+      "unlessLine": "古い書き方|古い口",
+      "hint": "engine のテストの口は make test 1 つ（ALL=1 でテンプレートも・JOBS=<数> で並べて流す）。test-par-all → make test ALL=1 JOBS=6、test-all → make test ALL=1、test-par → make test JOBS=6、release の TEST=test-all → make release JOBS=1、TEST_PAR_JOBS → JOBS（engine の plans/gates-tidy.md 6 節）"
+    },
+    {
+      "id": "version-history-in-shipped-docs",
+      "prefixes": ["agents-pack/", ".claude/skills/", "docs/art-ref/"],
+      "suffixes": [".md"],
+      "pattern": "\\b0\\.\\d+\\.\\d+ ?(で消えた|より前の|から入った|で入った|で替わった|から使える)",
+      "hint": "配る手引き（早見表・skills・art-ref）に版の歴史を書かない。全ゲームが毎回読むので、今の書き方だけを書く。版上げで要る話は engine の docs/migrations/<版>.md へ（bin/fge migration-notes が版上げの時に焼く）"
+    },
+    {
+      "id": "go-exec-shell",
+      "prefixes": ["go/"],
+      "suffixes": [".go"],
+      "pattern": "\\bexec\\.Command(Context)?\\(\\s*(\\w+,\\s*)?\"(make|sh|bash|env)\"",
+      "hint": "go/ の中から make・sh・bash・env を起こさない（Windows には make が無く、sh と bash は Git Bash の場所を探さないと起きない。plans/windows.md 9 節）。fge 自身の作業は os.Executable() で起こすか同じプロセスで呼ぶ・案内の字は cmdhint.Command・engine の sh のスクリプトを起こすなら Git Bash を探す起動役（windows.md 3 節の 2）を通す。engine の開発だけで使う所は forbid.json の exempt に理由つきで足す"
+    },
+    {
+      "id": "exr-environment",
+      "suffixes": [
+        ".flix"
+      ],
+      "skip": [
+        "lib/",
+        "build/",
+        "plans/"
+      ],
+      "rawLine": true,
+      "pattern": "Texture3d\\.decode[A-Za-z]*\\([^\\n]*\\.exr\\b|\"[^\"]*\\.exr\"[^\\n]*Texture3d\\.decode",
+      "hint": "EXR は読まない。Blender（Compositor で Radiance HDR に書き出す）か `oiiotool in.exr -o out.hdr` で .hdr に替え、Texture3d.decodeHdr で読む（Blender・Poly Haven のパノラマは左右の鏡を --flop で直す）"
+    },
+    {
+      "id": "scene3d-screen-inputs-in-game",
+      "suffixes": [
+        ".flix"
+      ],
+      "skip": [
+        "engine/",
+        "engine_world/",
+        "engine_tools/",
+        "engine_full/",
+        "render_gl/",
+        "src/engine/",
+        "src/engine_world/",
+        "src/engine_tools/",
+        "src/render_gl/",
+        "lib/",
+        "build/",
+        "plans/"
+      ],
+      "pattern": "\\bScene3d\\.screenInputs\\s*\\(",
+      "hint": "画面の上の技の入力（Scene3d.screenInputs）は PostStack が奥行きを描く場面にだけ入れる。ゲームは PostStack.withAmbientOcclusion(Some({ radius = .. | PostStack.ambientOcclusion() }), stack) を書く（engine の docs/scene3d.md の「画面の上の技（SSAO）」）"
+    },
+    {
+      "id": "ssao-custom-spec",
+      "suffixes": [
+        ".flix"
+      ],
+      "skip": [
+        "lib/",
+        "build/",
+        "plans/"
+      ],
+      "rawLine": true,
+      "pattern": "name\\s*=\\s*\"ssao[A-Za-z_]*\"",
+      "hint": "SSAO を自分の Spec（PostStack.withCustom）で書かない。PostStack.withAmbientOcclusion は 3 つの描き手が同じ式で描き、環境の光と lightmap の光にだけ掛かる（engine の docs/scene3d.md の「画面の上の技（SSAO）」）"
+    },
+    {
+      "id": "then-with-unit",
+      "suffixes": [".flix"],
+      "skip": ["plans/", "lib/", "build/"],
+      "pattern": "\\b(?:warnThen|warnAllThen|fellBackThen)\\([^()]*(?:\\([^()]*\\)[^()]*)*,\\s*\\(\\)\\s*\\)",
+      "hint": "知らせの口の続きに () を渡さない（続きが Unit だと呼び出しごと消える）。続きに値を渡して使わせる。\\ IO の関数の中なら Log.warn(..); 続き でよい（消えない）"
+    },
+    {
+      "id": "warn-inside-foreach",
+      "suffixes": [".flix"],
+      "skip": ["plans/", "lib/", "build/"],
+      "pattern": "\\b(?:forEach|forEachWithIndex)\\(.*\\b(?:warnThen|warnAllThen|fellBackThen|Log\\.warn|Log\\.fellBack)\\b|\\bfold(?:Left|Right)\\(.*\\b(?:warnThen|warnAllThen|fellBackThen)\\(.*,\\s*\\(\\)\\s*,",
+      "hint": "forEach・初期値 () の fold の中で知らせない（値を使えず、純粋な関数だと呼び出しごと消える）。行を List.map などで集めて warnAllThen(口, 行の列, 続き) へ渡す。\\ IO の関数の中なら Log.warn(..); 続き でよい"
+    }
+  ],
+  "exempt": {
+    "testdata/refactor-smoke/src/Shot.flix::camera3d-literal": "refactor usages がパッケージの中で Camera3d を全部の欄を字で書いた組み立てを数えるかを見る見本",
+    "go/cmd_testselect_replay.go::go-exec-shell": "engine の開発だけで使う答え合わせ（make worktree-seed と門の make を流す）。ゲームには配らない",
+    "go/internal/gates/check.go::go-exec-shell": "engine の開発だけで使う gates --check（engine の Makefile の門と表の食い違いを make -p で読む）",
+    "go/internal/migrate/shoot.go::go-exec-shell": "migrate の撮り物は Windows の最初の版の外（plans/windows.md 5 節の #14）",
+    "go/internal/migrate/shootworker.go::go-exec-shell": "migrate の撮り物は Windows の最初の版の外（plans/windows.md 5 節の #14）",
+    "go/internal/headlessrun/lock_test.go::go-exec-shell": "bin/headless-run（bash）そのものを確かめるテスト",
+    "go/internal/status/engine_test.go::go-exec-shell": "Makefile の版の行を make に読ませて答え合わせするテスト",
+    "go/internal/precommit/precommit.go::go-exec-shell": "project.json に precommit の無いゲームと engine の作業場の Makefile のターゲット（precommit-local・check-docs-sync）。make が無ければ 1 行出して止める",
+    "engine_web/teavm/java/fge/teavmfix/Rewrite.java::java-regex": "書き出しの時に jar の中の正規表現の字を TeaVM 向けに直す道具（コメントで String.lines の名を出すだけ）。wasm には入らない",
+    "engine/test/TestShaderGenWgsl.flix::light-uniform-in-glsl": "LightModel3d.Codegen.toWgsl が出した字の欄の読み（vec4 の配列の x）を確かめるテスト。光の式を手で書いてはいない",
+    "src/AssistShow.flix::game-unchecked-pure": "internet_dungeon の Math.sin・cos の包み。Num.sin・Num.cos へ寄せるまで",
+    "src/CardPile.flix::game-unchecked-pure": "internet_dungeon の Math.sin の包み。Num.sin へ寄せるまで",
+    "src/EndScreen.flix::game-unchecked-pure": "internet_dungeon の Math.sin・cos の包み。Num.sin・Num.cos へ寄せるまで"
+  }
+}

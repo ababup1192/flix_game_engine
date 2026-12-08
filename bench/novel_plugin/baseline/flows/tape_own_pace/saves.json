@@ -1,0 +1,135 @@
+{
+  "config": {
+    "afterChoice": "StopSkip",
+    "ambienceVolume": 0.7,
+    "autoWait": 1.2,
+    "cps": 40,
+    "display": "Window",
+    "masterVolume": 1,
+    "musicVolume": 0.7,
+    "seVolume": 0.8,
+    "skipScope": "ReadOnly",
+    "windowAlpha": 0.74
+  },
+  "seen": [
+    "assets/talk/yukidoke.yarn:65",
+    "assets/talk/yukidoke.yarn:66",
+    "assets/talk/yukidoke.yarn:68",
+    "assets/talk/yukidoke.yarn:69",
+    "assets/talk/yukidoke.yarn:70",
+    "assets/talk/yukidoke.yarn:71",
+    "assets/talk/yukidoke.yarn:74",
+    "assets/talk/yukidoke.yarn:75",
+    "assets/talk/yukidoke.yarn:76",
+    "assets/talk/yukidoke.yarn:78",
+    "assets/talk/yukidoke.yarn:79",
+    "assets/talk/yukidoke.yarn:80",
+    "assets/talk/yukidoke.yarn:86",
+    "assets/talk/yukidoke.yarn:87",
+    "assets/talk/yukidoke.yarn:88",
+    "assets/talk/yukidoke.yarn:89",
+    "assets/talk/yukidoke.yarn:90",
+    "assets/talk/yukidoke.yarn:91"
+  ],
+  "serial": 1,
+  "slots": {
+    "0": {
+      "bookmark": {
+        "node": "StudioWindow",
+        "steps": [],
+        "storage": {
+          "variables": {
+            "$own_pace": true
+          },
+          "visits": {
+            "FirstLetter": 1
+          }
+        }
+      },
+      "entry": {
+        "page": {
+          "current": {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:91",
+            "speaker": "",
+            "speakerId": "",
+            "text": "手袋の支度に、その白い一枚が加わった。"
+          },
+          "lines": [],
+          "next": "Append"
+        },
+        "stage": {
+          "bg": {
+            "grade": "lamplight",
+            "photo": "desk_room"
+          },
+          "cast": {
+            "characters": [],
+            "props": []
+          },
+          "mode": "nvl",
+          "pages": 5,
+          "props": {
+            "names": {
+              "audio.ambience": null,
+              "cast.speaker": null
+            },
+            "nums": {
+              "actor.map.alpha": 1,
+              "actor.map.rotate": 0,
+              "actor.map.scale": 1,
+              "actor.map.x": 0,
+              "actor.map.y": 0,
+              "audio.ambienceVolume": 1,
+              "window.hidden": 0
+            }
+          }
+        }
+      },
+      "excerpt": "翌朝は小さな歩幅のまま、工房まで上った。",
+      "page": {
+        "current": {
+          "rubies": [],
+          "source": "assets/talk/yukidoke.yarn:100",
+          "speaker": "",
+          "speakerId": "",
+          "text": "翌朝は小さな歩幅のまま、工房まで上った。"
+        },
+        "lines": [],
+        "next": "Append"
+      },
+      "place": "工房の軒先",
+      "savedAt": 1786735938,
+      "serial": 1,
+      "speaker": "",
+      "stage": {
+        "bg": {
+          "grade": "morning",
+          "photo": "studio_eaves"
+        },
+        "cast": {
+          "characters": [],
+          "props": []
+        },
+        "mode": "bottom",
+        "pages": 6,
+        "props": {
+          "names": {
+            "audio.ambience": "amb_winter_wind",
+            "cast.speaker": null
+          },
+          "nums": {
+            "actor.map.alpha": 1,
+            "actor.map.rotate": 0,
+            "actor.map.scale": 1,
+            "actor.map.x": 0,
+            "actor.map.y": 0,
+            "audio.ambienceVolume": 1,
+            "window.hidden": 0
+          }
+        }
+      }
+    }
+  },
+  "version": 4
+}

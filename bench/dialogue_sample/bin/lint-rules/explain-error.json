@@ -1,0 +1,163 @@
+{
+  "note": "explain-error（flix check / test の出力の要約に添える処方箋）の規約データ。この JSON が source of truth で、bin/fge explain-error と bin/fge hook-flix-work / hook-flix-edit はこれを読んで動く。中身の由来は compile-fix スキル (.claude/skills/compile-fix/SKILL.md) の「既知の落とし穴リスト」で、落とし穴を足したら両方を直す。prescriptions は上から順に、エラー本文に key が最初に当たった 1 件を、出した件ごとに重複なしで最大 5 本出す（tip は 120 字以内）（具体的なエラー番号を先、言い回しだけの広い key を後に置く）。",
+  "prescriptions": [
+    {
+      "key": "Expected ',' before '='",
+      "tip": "予約語をレコードのフィールド名に使っている疑い (spawn/run/project 等)。別名へ逃がす"
+    },
+    {
+      "key": "Expected 'catch' or 'with'",
+      "tip": "予約語 run を式の頭に書いた疑い（run は run ... with ... の構文）。{ run = .. } の欄・変数の名前なら別名へ逃がす（全量は bin/lint-rules/flix-reserved.json）"
+    },
+    {
+      "key": "E5252",
+      "tip": "レコードは Eq/Order を持てない。比較したい値は名前付き 1 フィールド enum で包む"
+    },
+    {
+      "key": "E2916",
+      "tip": "engine の型なら mod の頭に use fge::{名前} が要る (Flix 0.78 の mount)。bin/fge engine-uses で足せる"
+    },
+    {
+      "key": "Undefined name 'Math.",
+      "tip": "Flix に Math はない。engine の Num を使う: Num.sqrt・sin・cos・asin・log・atan2(y, x)・pi()。物理の中は PortableMath"
+    },
+    {
+      "key": "Undefined name 'Float64.",
+      "tip": "Float64 に sqrt・sin・cos・pi・log・atan2 は無い。engine の Num を使う（use fge::{Num}）: Num.sqrt・Num.atan2(y, x)・Num.pi()"
+    },
+    {
+      "key": "Undefined name 'Array.fill'",
+      "tip": "Array.fill はない。同じ値で埋めるなら Array.repeat(rc, n, x)（領域 rc が先）"
+    },
+    {
+      "key": "Definition 'Int32.clamp' is not accessible",
+      "tip": "Int32.clamp は pub でない。Float64 は Num.clamp(lo, hi, x)・Int32 は Num.clampInt(lo, hi, x)（engine の Num）"
+    },
+    {
+      "key": "Undefined name 'Int32.clamp'",
+      "tip": "Int32.clamp は書けない。Int32 は Num.clampInt(lo, hi, x)・Float64 は Num.clamp(lo, hi, x)（engine の Num）"
+    },
+    {
+      "key": "Undefined name 'Option.",
+      "tip": "標準の Option に isSome・orElse は無い。Option.nonEmpty・Option.isEmpty・Option.getWithDefault(既定, o) を使う"
+    },
+    {
+      "key": "E2136",
+      "tip": "標準ライブラリに無い名前の疑い（engine なら bin/fge api <名前>）。engine の名前なら bin/fge engine-uses で use を足す"
+    },
+    {
+      "key": "E6795",
+      "tip": "多相 effect (eff E[t]) を 1 つの関数の中で別の型引数で使っている。型ごとに関数を分けるか、effect を分ける"
+    },
+    {
+      "key": "E9491",
+      "tip": "mod と同名の enum の pub は mod にそろえる (Flix 0.78)。pub でない mod の enum から pub を外す"
+    },
+    {
+      "key": "E5848",
+      "tip": "pub な mod と同名の enum は pub が要る (Flix 0.78)。隠すなら別の名前の非 pub の enum + pub type alias"
+    },
+    {
+      "key": "E3442",
+      "tip": "effect の型変数に型を当てられない (ef[t] は不可)。宣言した effect の名前で書く"
+    },
+    {
+      "key": "JvmToType",
+      "tip": "Java 呼び出しの型が決まっていない。連鎖の呼び出し（a.b().c()）を 1 文ずつ let に分け、Java へ渡す関数値は引数の型を書いて包む（i -> f(gl, i)）"
+    },
+    {
+      "key": "E6794",
+      "tip": "Doc の包みと record の取り違えの疑い。Doc を返す関数の戻りを直接 # で読まない・既定値の上書きは Doc.Doc({ x = v | rec(defaults()) })"
+    },
+    {
+      "key": "E6217",
+      "tip": "checked_ecast は不要。dispatch を単一の match に束ねる"
+    },
+    {
+      "key": "E3138",
+      "tip": "定義が見つからない。ファイル移動で test 側だけ取り残されていないか"
+    },
+    {
+      "key": "E5410",
+      "tip": "同名モジュールを別ファイルで開き直している。モジュールの再オープンは不可"
+    },
+    {
+      "key": "Unused definition",
+      "tip": "使われていない def は bin/fge refactor remove-dead で消す（pub にするのは公開する時だけ）"
+    },
+    {
+      "key": "ToString is not defined",
+      "tip": "未定義の名前の連鎖で型が決まらない時にも出る。先に Undefined の根を直す。型自体は with ToString を足す"
+    },
+    {
+      "key": "Non-exhaustive",
+      "tip": "enum の全ケースを網羅していない。足りない case か case _ を足す"
+    },
+    {
+      "key": "Expected Float32",
+      "tip": "Float32 は GL / OpenAL / STB の境界の内側だけ。engine の pub 面へ渡す値は Float64 のままでよい"
+    },
+    {
+      "key": "Missing label",
+      "tip": "record の欄が足りない。受け手の型を bin/fge refactor show <Mod.名前> で見て、欄をそろえる"
+    },
+    {
+      "key": "Extra label",
+      "tip": "record に受け手に無い欄がある。受け手の型を bin/fge refactor show <Mod.名前> で見て、欄をそろえる"
+    },
+    {
+      "key": "Unable to unify",
+      "tip": "型が合っていない。Int32/Int64 の混在・エフェクト注釈の不足をまず疑う"
+    },
+    {
+      "key": "expected 'List[",
+      "tip": "1 つを返す関数（TextDraw.centeredAt など）をリストの所へ渡した疑い。`f(x) :: Nil` で包むか、返り値の型を見直す（bin/fge refactor show <Mod.名前> で返す型を見る）"
+    },
+    {
+      "key": "Unexpected argument",
+      "tip": "引数の型か数が合っていない。呼ぶ先の宣言を bin/fge refactor show <Mod.名前> で見て、型と順番をそろえる"
+    },
+    {
+      "key": "Unexpected type",
+      "tip": "型が合っていない。Int32/Int64 の混在・Float64/Int32 の取り違えをまず疑う"
+    },
+    {
+      "key": "Unresolved type",
+      "tip": "Java の import は関数の中でなくモジュール直下に置く。例外型の ## 前置きは外す"
+    },
+    {
+      "key": "Undefined type",
+      "tip": "型の打ち間違い・まだ書いていない型・use の漏れのどれか。engine の型は bin/fge api <名前> で引く"
+    },
+    {
+      "key": "Undefined name",
+      "tip": "名前の打ち間違いか、モジュール名の付け忘れ (Module.name)。engine の docs/api-digest.md (bin/fge api 名前) で正しい名を引く"
+    },
+    {
+      "key": "Expected <declaration> before",
+      "tip": "直前の宣言の閉じ忘れ（} ・)）か、予約語が名前の位置にある疑い。根の行の前後を見る"
+    },
+    {
+      "key": "Expected <parameter> before",
+      "tip": "引数の名前に予約語（def・from・run など）を使った疑い。言い換えは bin/lint-rules/flix-reserved.json"
+    },
+    {
+      "key": "Expected <match-rule> before",
+      "tip": "match の case の書き方か、直前の case の式の閉じ忘れの疑い。case パターン => 式 の形をそろえる"
+    },
+    {
+      "key": "Unexpected token",
+      "tip": "予約語 (handler/do/run/spawn/region/project 等) を識別子に使っていないか"
+    }
+  ],
+  "tipFormat": "処方箋: %s (詳細は /compile-fix)",
+  "errorCountMark": "error(s)",
+  "headPattern": "^-- (.+?) -+ (\\S+)\\s*$",
+  "linenoPattern": "^\\s*(\\d+) \\|",
+  "ansiPattern": "\\x1b\\[[0-9;?]*[a-zA-Z]|\\x1b\\][^\\x07]*\\x07|\\x1b[=>]",
+  "headLookahead": 12,
+  "reservedPatterns": [
+    "before '([A-Za-z_][A-Za-z0-9_]*)'",
+    "'([A-Za-z_][A-Za-z0-9_]*)' is a keyword"
+  ]
+}

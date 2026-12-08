@@ -136,7 +136,8 @@ pub mod ShaderJson.Internal.ExprVocab {
         "fbm" :: "fbmTile" :: "worley" :: "hash" :: "hash2" :: "warp" :: "rotate" :: "swirl" :: "snap" ::
         "scaled" :: "shift" :: "tiling" :: "at" :: "triplanar" :: "disk" :: "radial" :: "radialAspect" ::
         "angle" :: "scales" :: "glints" :: "ripples" :: "sparkle" :: "tex" :: "texSize" :: "blur" ::
-        "nearest" :: "linear" :: "sceneColor" :: "sceneDepthDifference" :: "rgb" :: "gradient" :: "cosine" :: "time" :: Nil
+        "nearest" :: "linear" :: "sceneColor" :: "sceneDepthDifference" :: "rgb" :: "gradient" :: "cosine" :: "time" ::
+        ShaderJson.Internal.ExprSdf.names()
 
     /// 組み込みの名前（properties と shared に使えない）。
     pub def builtinNames(): List[String] =

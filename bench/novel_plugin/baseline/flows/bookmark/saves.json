@@ -1,0 +1,704 @@
+{
+  "config": {
+    "afterChoice": "StopSkip",
+    "ambienceVolume": 0.7,
+    "autoWait": 1.2,
+    "cps": 40,
+    "display": "Window",
+    "masterVolume": 1,
+    "musicVolume": 0.7,
+    "seVolume": 0.8,
+    "skipScope": "ReadOnly",
+    "windowAlpha": 0.74
+  },
+  "seen": [
+    "assets/talk/yukidoke.yarn:100",
+    "assets/talk/yukidoke.yarn:101",
+    "assets/talk/yukidoke.yarn:103",
+    "assets/talk/yukidoke.yarn:104",
+    "assets/talk/yukidoke.yarn:105",
+    "assets/talk/yukidoke.yarn:106",
+    "assets/talk/yukidoke.yarn:107",
+    "assets/talk/yukidoke.yarn:108",
+    "assets/talk/yukidoke.yarn:109",
+    "assets/talk/yukidoke.yarn:110",
+    "assets/talk/yukidoke.yarn:111",
+    "assets/talk/yukidoke.yarn:112",
+    "assets/talk/yukidoke.yarn:114",
+    "assets/talk/yukidoke.yarn:115",
+    "assets/talk/yukidoke.yarn:117",
+    "assets/talk/yukidoke.yarn:118",
+    "assets/talk/yukidoke.yarn:119",
+    "assets/talk/yukidoke.yarn:120",
+    "assets/talk/yukidoke.yarn:27",
+    "assets/talk/yukidoke.yarn:28",
+    "assets/talk/yukidoke.yarn:29",
+    "assets/talk/yukidoke.yarn:30",
+    "assets/talk/yukidoke.yarn:31",
+    "assets/talk/yukidoke.yarn:32",
+    "assets/talk/yukidoke.yarn:33",
+    "assets/talk/yukidoke.yarn:35",
+    "assets/talk/yukidoke.yarn:36",
+    "assets/talk/yukidoke.yarn:37",
+    "assets/talk/yukidoke.yarn:38",
+    "assets/talk/yukidoke.yarn:39",
+    "assets/talk/yukidoke.yarn:40",
+    "assets/talk/yukidoke.yarn:42",
+    "assets/talk/yukidoke.yarn:43",
+    "assets/talk/yukidoke.yarn:44",
+    "assets/talk/yukidoke.yarn:45",
+    "assets/talk/yukidoke.yarn:46",
+    "assets/talk/yukidoke.yarn:47",
+    "assets/talk/yukidoke.yarn:48",
+    "assets/talk/yukidoke.yarn:50",
+    "assets/talk/yukidoke.yarn:51",
+    "assets/talk/yukidoke.yarn:52",
+    "assets/talk/yukidoke.yarn:53",
+    "assets/talk/yukidoke.yarn:54",
+    "assets/talk/yukidoke.yarn:55",
+    "assets/talk/yukidoke.yarn:56",
+    "assets/talk/yukidoke.yarn:65",
+    "assets/talk/yukidoke.yarn:66",
+    "assets/talk/yukidoke.yarn:68",
+    "assets/talk/yukidoke.yarn:69",
+    "assets/talk/yukidoke.yarn:70",
+    "assets/talk/yukidoke.yarn:71",
+    "assets/talk/yukidoke.yarn:74",
+    "assets/talk/yukidoke.yarn:75",
+    "assets/talk/yukidoke.yarn:76",
+    "assets/talk/yukidoke.yarn:78",
+    "assets/talk/yukidoke.yarn:79",
+    "assets/talk/yukidoke.yarn:80",
+    "assets/talk/yukidoke.yarn:86",
+    "assets/talk/yukidoke.yarn:87",
+    "assets/talk/yukidoke.yarn:88",
+    "assets/talk/yukidoke.yarn:89",
+    "assets/talk/yukidoke.yarn:90",
+    "assets/talk/yukidoke.yarn:91"
+  ],
+  "serial": 5,
+  "slots": {
+    "0": {
+      "bookmark": {
+        "node": "Reply",
+        "steps": [],
+        "storage": {
+          "variables": {
+            "$own_pace": true
+          },
+          "visits": {
+            "FirstLetter": 1,
+            "StudioWindow": 1,
+            "WinterRoute": 1
+          }
+        }
+      },
+      "entry": {
+        "page": {
+          "current": {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:120",
+            "speaker": "",
+            "speakerId": "",
+            "text": "春まで。手袋の中で、指を一度握った。"
+          },
+          "lines": [
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:108",
+              "speaker": "冬馬",
+              "speakerId": "toma",
+              "text": "「午後二時なら、石垣の端まで日が入ります。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:109",
+              "speaker": "",
+              "speakerId": "",
+              "text": "冬馬は封筒の端を両手で持った。奥の机には版木がある。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:110",
+              "speaker": "",
+              "speakerId": "",
+              "text": "紙いっぱいの声に顔が重なり、用意した世間話を飲み込んだ。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:111",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「その木、彫っている途中ですか。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:112",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「ここでお仕事を？」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:114",
+              "speaker": "冬馬",
+              "speakerId": "toma",
+              "text": "「木版の仕事で、冬だけ借りています。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:115",
+              "speaker": "冬馬",
+              "speakerId": "toma",
+              "text": "「春には町へ戻ります。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:117",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「じゃあ、次の配達に行ってきます！」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:118",
+              "speaker": "冬馬",
+              "speakerId": "toma",
+              "text": "「門の右、石が出ています。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:119",
+              "speaker": "",
+              "speakerId": "",
+              "text": "背を向けると、封の端を切る音がした。"
+            }
+          ],
+          "next": "Append"
+        },
+        "stage": {
+          "bg": {
+            "grade": "morning",
+            "photo": "studio_eaves"
+          },
+          "cast": {
+            "characters": [],
+            "props": []
+          },
+          "mode": "bottom",
+          "pages": 7,
+          "props": {
+            "names": {
+              "audio.ambience": "amb_winter_wind",
+              "cast.speaker": null
+            },
+            "nums": {
+              "actor.map.alpha": 1,
+              "actor.map.rotate": 0,
+              "actor.map.scale": 1,
+              "actor.map.x": 0,
+              "actor.map.y": 0,
+              "actor.toma.alpha": 1,
+              "actor.toma.rotate": 0,
+              "actor.toma.scale": 1,
+              "actor.toma.x": 0,
+              "actor.toma.y": 0,
+              "audio.ambienceVolume": 1,
+              "window.hidden": 0
+            }
+          }
+        }
+      },
+      "excerpt": "配達のついでに封筒を渡し、次の朝には一通受け取る。",
+      "page": {
+        "current": {
+          "rubies": [],
+          "source": "assets/talk/yukidoke.yarn:130",
+          "speaker": "",
+          "speakerId": "",
+          "text": "配達のついでに封筒を渡し、次の朝には一通受け取る。"
+        },
+        "lines": [],
+        "next": "Append"
+      },
+      "place": "灯の部屋",
+      "savedAt": 1786735979,
+      "serial": 5,
+      "speaker": "",
+      "stage": {
+        "bg": {
+          "grade": "lamplight",
+          "photo": "desk_room"
+        },
+        "cast": {
+          "characters": [],
+          "props": []
+        },
+        "mode": "nvl",
+        "pages": 8,
+        "props": {
+          "names": {
+            "audio.ambience": null,
+            "cast.speaker": null
+          },
+          "nums": {
+            "actor.map.alpha": 1,
+            "actor.map.rotate": 0,
+            "actor.map.scale": 1,
+            "actor.map.x": 0,
+            "actor.map.y": 0,
+            "actor.toma.alpha": 1,
+            "actor.toma.rotate": 0,
+            "actor.toma.scale": 1,
+            "actor.toma.x": 0,
+            "actor.toma.y": 0,
+            "audio.ambienceVolume": 1,
+            "window.hidden": 0
+          }
+        }
+      }
+    },
+    "1": {
+      "bookmark": {
+        "node": "StudioWindow",
+        "steps": [],
+        "storage": {
+          "variables": {
+            "$own_pace": true
+          },
+          "visits": {
+            "FirstLetter": 1,
+            "WinterRoute": 1
+          }
+        }
+      },
+      "entry": {
+        "page": {
+          "current": {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:91",
+            "speaker": "",
+            "speakerId": "",
+            "text": "手袋の支度に、その白い一枚が加わった。"
+          },
+          "lines": [],
+          "next": "Append"
+        },
+        "stage": {
+          "bg": {
+            "grade": "lamplight",
+            "photo": "desk_room"
+          },
+          "cast": {
+            "characters": [],
+            "props": []
+          },
+          "mode": "nvl",
+          "pages": 6,
+          "props": {
+            "names": {
+              "audio.ambience": null,
+              "cast.speaker": null
+            },
+            "nums": {
+              "actor.map.alpha": 1,
+              "actor.map.rotate": 0,
+              "actor.map.scale": 1,
+              "actor.map.x": 0,
+              "actor.map.y": 0,
+              "audio.ambienceVolume": 1,
+              "window.hidden": 0
+            }
+          }
+        }
+      },
+      "excerpt": "翌朝は小さな歩幅のまま、工房まで上った。",
+      "page": {
+        "current": {
+          "rubies": [],
+          "source": "assets/talk/yukidoke.yarn:100",
+          "speaker": "",
+          "speakerId": "",
+          "text": "翌朝は小さな歩幅のまま、工房まで上った。"
+        },
+        "lines": [],
+        "next": "Append"
+      },
+      "place": "工房の軒先",
+      "savedAt": 1786735963,
+      "serial": 3,
+      "speaker": "",
+      "stage": {
+        "bg": {
+          "grade": "morning",
+          "photo": "studio_eaves"
+        },
+        "cast": {
+          "characters": [],
+          "props": []
+        },
+        "mode": "bottom",
+        "pages": 7,
+        "props": {
+          "names": {
+            "audio.ambience": "amb_winter_wind",
+            "cast.speaker": null
+          },
+          "nums": {
+            "actor.map.alpha": 1,
+            "actor.map.rotate": 0,
+            "actor.map.scale": 1,
+            "actor.map.x": 0,
+            "actor.map.y": 0,
+            "audio.ambienceVolume": 1,
+            "window.hidden": 0
+          }
+        }
+      }
+    },
+    "12": {
+      "bookmark": {
+        "node": "StudioWindow",
+        "steps": [],
+        "storage": {
+          "variables": {
+            "$own_pace": true
+          },
+          "visits": {
+            "FirstLetter": 1,
+            "WinterRoute": 1
+          }
+        }
+      },
+      "entry": {
+        "page": {
+          "current": {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:91",
+            "speaker": "",
+            "speakerId": "",
+            "text": "手袋の支度に、その白い一枚が加わった。"
+          },
+          "lines": [],
+          "next": "Append"
+        },
+        "stage": {
+          "bg": {
+            "grade": "lamplight",
+            "photo": "desk_room"
+          },
+          "cast": {
+            "characters": [],
+            "props": []
+          },
+          "mode": "nvl",
+          "pages": 6,
+          "props": {
+            "names": {
+              "audio.ambience": null,
+              "cast.speaker": null
+            },
+            "nums": {
+              "actor.map.alpha": 1,
+              "actor.map.rotate": 0,
+              "actor.map.scale": 1,
+              "actor.map.x": 0,
+              "actor.map.y": 0,
+              "audio.ambienceVolume": 1,
+              "window.hidden": 0
+            }
+          }
+        }
+      },
+      "excerpt": "翌朝は小さな歩幅のまま、工房まで上った。",
+      "page": {
+        "current": {
+          "rubies": [],
+          "source": "assets/talk/yukidoke.yarn:100",
+          "speaker": "",
+          "speakerId": "",
+          "text": "翌朝は小さな歩幅のまま、工房まで上った。"
+        },
+        "lines": [],
+        "next": "Append"
+      },
+      "place": "工房の軒先",
+      "savedAt": 1786735964,
+      "serial": 4,
+      "speaker": "",
+      "stage": {
+        "bg": {
+          "grade": "morning",
+          "photo": "studio_eaves"
+        },
+        "cast": {
+          "characters": [],
+          "props": []
+        },
+        "mode": "bottom",
+        "pages": 7,
+        "props": {
+          "names": {
+            "audio.ambience": "amb_winter_wind",
+            "cast.speaker": null
+          },
+          "nums": {
+            "actor.map.alpha": 1,
+            "actor.map.rotate": 0,
+            "actor.map.scale": 1,
+            "actor.map.x": 0,
+            "actor.map.y": 0,
+            "audio.ambienceVolume": 1,
+            "window.hidden": 0
+          }
+        }
+      }
+    },
+    "2": {
+      "bookmark": {
+        "node": "FirstLetter",
+        "steps": [],
+        "storage": {
+          "variables": {},
+          "visits": {
+            "WinterRoute": 1
+          }
+        }
+      },
+      "entry": {
+        "page": {
+          "current": {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:56",
+            "speaker": "",
+            "speakerId": "",
+            "text": "帰ったら返事を書こう。封筒を内ポケットへ入れた。"
+          },
+          "lines": [
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:50",
+              "speaker": "",
+              "speakerId": "",
+              "text": "宛名には、次にここへ来る方へ、とある。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:51",
+              "speaker": "",
+              "speakerId": "",
+              "text": "坂の下で封を開くと、折った紙が膝いっぱいに広がった。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:52",
+              "speaker": "",
+              "speakerId": "",
+              "text": "道の線に沿って、細かな斜線が重なっている。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:53",
+              "speaker": "",
+              "speakerId": "",
+              "text": "今朝、足を取られた曲がり角にもあった。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:54",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「見られてた。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:55",
+              "speaker": "",
+              "speakerId": "",
+              "text": "まだ会っていない私の靴の置き場を、考えた人がいる。"
+            }
+          ],
+          "next": "Append"
+        },
+        "stage": {
+          "bg": {
+            "grade": "morning",
+            "photo": "slope"
+          },
+          "cast": {
+            "characters": [],
+            "props": []
+          },
+          "mode": "nvl",
+          "pages": 3,
+          "props": {
+            "names": {
+              "audio.ambience": "amb_winter_wind",
+              "cast.speaker": null
+            },
+            "nums": {
+              "audio.ambienceVolume": 1,
+              "window.hidden": 0
+            }
+          }
+        }
+      },
+      "excerpt": "帰宅して鞄を床に置き、湯の入った椀で手を温めた。",
+      "page": {
+        "current": {
+          "rubies": [],
+          "source": "assets/talk/yukidoke.yarn:65",
+          "speaker": "",
+          "speakerId": "",
+          "text": "帰宅して鞄を床に置き、湯の入った椀で手を温めた。"
+        },
+        "lines": [
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:50",
+            "speaker": "",
+            "speakerId": "",
+            "text": "宛名には、次にここへ来る方へ、とある。"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:51",
+            "speaker": "",
+            "speakerId": "",
+            "text": "坂の下で封を開くと、折った紙が膝いっぱいに広がった。"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:52",
+            "speaker": "",
+            "speakerId": "",
+            "text": "道の線に沿って、細かな斜線が重なっている。"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:53",
+            "speaker": "",
+            "speakerId": "",
+            "text": "今朝、足を取られた曲がり角にもあった。"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:54",
+            "speaker": "灯",
+            "speakerId": "akari",
+            "text": "「見られてた。」"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:55",
+            "speaker": "",
+            "speakerId": "",
+            "text": "まだ会っていない私の靴の置き場を、考えた人がいる。"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:56",
+            "speaker": "",
+            "speakerId": "",
+            "text": "帰ったら返事を書こう。封筒を内ポケットへ入れた。"
+          }
+        ],
+        "next": "Append"
+      },
+      "place": "灯の部屋",
+      "savedAt": 1786735946,
+      "serial": 2,
+      "speaker": "",
+      "stage": {
+        "bg": {
+          "grade": "lamplight",
+          "photo": "desk_room"
+        },
+        "cast": {
+          "characters": [],
+          "props": []
+        },
+        "mode": "nvl",
+        "pages": 3,
+        "props": {
+          "names": {
+            "audio.ambience": null,
+            "cast.speaker": null
+          },
+          "nums": {
+            "audio.ambienceVolume": 1,
+            "window.hidden": 0
+          }
+        }
+      }
+    },
+    "3": {
+      "bookmark": {
+        "node": "WinterRoute",
+        "steps": [],
+        "storage": {
+          "variables": {},
+          "visits": {}
+        }
+      },
+      "entry": {
+        "page": {
+          "current": null,
+          "lines": [],
+          "next": "Append"
+        },
+        "stage": {
+          "bg": null,
+          "cast": {
+            "characters": [],
+            "props": []
+          },
+          "mode": "nvl",
+          "pages": 0,
+          "props": {
+            "names": {},
+            "nums": {}
+          }
+        }
+      },
+      "excerpt": "薄雪に、まだ靴の跡がない。",
+      "page": {
+        "current": {
+          "rubies": [],
+          "source": "assets/talk/yukidoke.yarn:27",
+          "speaker": "",
+          "speakerId": "",
+          "text": "薄雪に、まだ靴の跡がない。"
+        },
+        "lines": [],
+        "next": "Append"
+      },
+      "place": "冬の坂",
+      "savedAt": 1786735922,
+      "serial": 1,
+      "speaker": "",
+      "stage": {
+        "bg": {
+          "grade": "morning",
+          "photo": "slope"
+        },
+        "cast": {
+          "characters": [],
+          "props": []
+        },
+        "mode": "nvl",
+        "pages": 0,
+        "props": {
+          "names": {
+            "audio.ambience": "amb_winter_wind"
+          },
+          "nums": {
+            "audio.ambienceVolume": 1,
+            "window.hidden": 0
+          }
+        }
+      }
+    }
+  },
+  "version": 4
+}

@@ -1,0 +1,1401 @@
+{
+ "note": "役の manifest（bin/fge layers が読む source of truth。計画 plans/layer-split.md 第 3.1 版・案 B）。roles=役と区画と依存と packages・rules=ファイルの振り（上から見て最初に当たった物が効く・heads は名前の頭の英単語）・exceptions=規則との差だけ（ファイル→振り先）・questions=「ここを開く」の元・publicApi=使われなくても残す公開 API・stage2Moves=段 2 で engine へ寄せるファイル・frozen=逆向きの参照の初めの件数（3.2 の表）・commitFit=過去コミットの当てはめ。",
+ "roles": [
+  {
+   "name": "base",
+   "summary": "ベクトル・行列・色・ノイズ・ハッシュ・並べ替え・多角形・Log・文字列の候補出し（Suggest）",
+   "kind": "pure",
+   "deps": [],
+   "packages": [
+    "engine"
+   ],
+   "sections": []
+  },
+  {
+   "name": "platform",
+   "summary": "実機・ブラウザとの口の契約（Platform・RenderTarget・ProjectLoader・BackgroundLoad・ContentCache・ProcessEnv・ゲームパッド）",
+   "kind": "effect",
+   "deps": [
+    "base",
+    "scene"
+   ],
+   "packages": [
+    "engine"
+   ],
+   "sections": []
+  },
+  {
+   "name": "scene",
+   "summary": "描く物の記述（DrawCmd・2D の部品・Scene3d/Mesh3d/Camera3d・ShaderDoc・Gltf・Mip・画像と文字の型・Ray3d・当たりの形・Hit・AudioStreamPlayer）",
+   "kind": "pure",
+   "deps": [
+    "base"
+   ],
+   "packages": [
+    "engine"
+   ],
+   "sections": []
+  },
+  {
+   "name": "shading",
+   "summary": "見た目の式（LightModel3d・ShaderGen/Eval/Json・ShaderAst・PostProcess）",
+   "kind": "pure",
+   "deps": [
+    "base",
+    "scene",
+    "platform"
+   ],
+   "packages": [
+    "engine"
+   ],
+   "sections": []
+  },
+  {
+   "name": "framework",
+   "summary": "ゲームの土台（ECS・Doc/Schema/JSON・セーブ・Clock・Tween・TaskPool・WarnSink・Grid・PropertyTest 以外の検査の道具 AllocMeter・GameLogger）",
+   "kind": "mixed",
+   "deps": [
+    "base",
+    "scene",
+    "platform"
+   ],
+   "packages": [
+    "engine_world"
+   ],
+   "sections": []
+  },
+  {
+   "name": "audio",
+   "summary": "音の合成・ミキサー・フェード・Sfx・Emit",
+   "kind": "pure",
+   "deps": [
+    "base",
+    "platform",
+    "framework"
+   ],
+   "packages": [
+    "engine_world"
+   ],
+   "sections": []
+  },
+  {
+   "name": "physics",
+   "summary": "物理のシミュレーション（PhysicsWorld2d/3d・RigidBody・Collider・CharacterBody3d・PhysicsDoc2d・HitDoc・Scene3dCheck）",
+   "kind": "pure",
+   "deps": [
+    "base",
+    "scene",
+    "framework"
+   ],
+   "packages": [
+    "engine_world"
+   ],
+   "sections": []
+  },
+  {
+   "name": "drawing",
+   "summary": "作家向けの絵の部品（Render・RawDraw・Px*・Fx・Light/Shadow/Mirror/Daylight・PostStack・Water3d・Material・Terrain・Bezier・SortingLayer・RenderManifest）",
+   "kind": "pure",
+   "deps": [
+    "base",
+    "scene",
+    "shading",
+    "platform",
+    "framework"
+   ],
+   "packages": [
+    "engine_world"
+   ],
+   "sections": []
+  },
+  {
+   "name": "ui",
+   "summary": "画面の部品（UiDoc・UiLayout・Flex・メニュー・RichText）",
+   "kind": "pure",
+   "deps": [
+    "base",
+    "scene",
+    "platform",
+    "framework",
+    "drawing"
+   ],
+   "packages": [
+    "engine_world"
+   ],
+   "sections": []
+  },
+  {
+   "name": "story",
+   "summary": "台本・時刻表・会話の進行（Yarn*・Timeline・Journey・SceneSeq・Calendar・Worldline）",
+   "kind": "mixed",
+   "deps": [
+    "framework",
+    "ui",
+    "audio",
+    "drawing"
+   ],
+   "packages": [
+    "engine_world"
+   ],
+   "sections": []
+  },
+  {
+   "name": "renderer",
+   "summary": "描き手（区画 4 つ）",
+   "kind": "effect",
+   "deps": [
+    "base",
+    "scene",
+    "shading",
+    "platform"
+   ],
+   "packages": [
+    "render_gl"
+   ],
+   "sections": [
+    {
+     "name": "plan",
+     "summary": "ScenePlan・SceneList・StaticRows・Material・Uniforms・ShaderLibrary・Render3dShaders/Glsl/Wgsl・RenderFrame の合成・RenderPaint の決め・フォント・スプライト",
+     "deps": []
+    },
+    {
+     "name": "gl",
+     "summary": "Gl*（GlRows・GlStatic・GlScreenPasses…）・RenderTargetGl・RenderBuf・GlCallLog",
+     "deps": [
+      "plan"
+     ]
+    },
+    {
+     "name": "webgpu",
+     "summary": "WebGpu*・Render3d/WebGpuRenderer 以下・RenderPaint/Internal/WebGpu*",
+     "deps": [
+      "plan"
+     ]
+    },
+    {
+     "name": "desktop",
+     "summary": "LwjglLayer・Lwjgl*・SdlPad・RenderAudio・GlOffscreen・WebGpuOffscreen・GpuOffscreen・WebGpuWindowLayer",
+     "deps": [
+      "gl",
+      "webgpu"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "backend_cpu",
+   "summary": "CPU の描き手 SoftRaster・SoftRaster3d・RenderCache・Filmstrip・DrawHash・HeadlessFont・ShadowmaskBake",
+   "kind": "effect",
+   "deps": [
+    "base",
+    "scene",
+    "shading",
+    "platform"
+   ],
+   "packages": [
+    "engine_tools"
+   ],
+   "sections": []
+  },
+  {
+   "name": "app",
+   "summary": "ゲームループ（App・Flow・Runner・RemoteDebug・HitchDetector）と、app に結ばれた口（Resources・InputMap・Loop・Tape・Annotate・PropertyTest）",
+   "kind": "effect",
+   "deps": [
+    "framework",
+    "drawing",
+    "physics",
+    "ui",
+    "story",
+    "audio"
+   ],
+   "packages": [
+    "engine_world"
+   ],
+   "sections": []
+  },
+  {
+   "name": "devtools",
+   "summary": "作り手の道具（Headless 描き出し・ReferenceSite/Diff・RenderLint・GifEncoder・SfxSynth・CpuTiming・LogCapture）",
+   "kind": "effect",
+   "deps": [
+    "backend_cpu"
+   ],
+   "packages": [
+    "engine_tools"
+   ],
+   "sections": []
+  },
+  {
+   "name": "assembly",
+   "summary": "組み立て（engine_full/src/full・engine_web）。役でなく末端",
+   "kind": "effect",
+   "deps": [
+    "*"
+   ],
+   "packages": [
+    "engine_web",
+    "engine_full"
+   ],
+   "sections": []
+  }
+ ],
+ "sources": {
+  "src": [
+   "engine/src",
+   "engine_world/src",
+   "engine_tools/src",
+   "render_gl/src",
+   "engine_web/src",
+   "engine_full/src/full"
+  ],
+  "test": [
+   "engine/test",
+   "engine_world/test",
+   "engine_tools/test",
+   "render_gl/test"
+  ]
+ },
+ "rules": [
+  {
+   "where": "engine/src/core/",
+   "role": "base"
+  },
+  {
+   "where": "engine/src/physics2d/",
+   "role": "scene"
+  },
+  {
+   "where": "engine/src/platform/",
+   "role": "scene"
+  },
+  {
+   "where": "engine/src/render2d/",
+   "role": "scene"
+  },
+  {
+   "where": "engine/src/scene3d/",
+   "role": "scene"
+  },
+  {
+   "where": "engine/src/shader/",
+   "role": "shading"
+  },
+  {
+   "where": "engine_world/src/",
+   "heads": [
+    "Active",
+    "Alloc",
+    "Anim",
+    "Catalog",
+    "Clock",
+    "Curve",
+    "Dir",
+    "Doc",
+    "Ecs",
+    "Entity",
+    "Game",
+    "Grid",
+    "Hash",
+    "Hold",
+    "Input",
+    "Json",
+    "Lifetime",
+    "Motion",
+    "Palette",
+    "Persistence",
+    "Query",
+    "Random",
+    "Save",
+    "Schema",
+    "Steering",
+    "Task",
+    "Time",
+    "Warn",
+    "World"
+   ],
+   "role": "framework"
+  },
+  {
+   "where": "engine_world/src/",
+   "heads": [
+    "Annotate",
+    "App",
+    "Flow",
+    "Loop",
+    "Property",
+    "Resources",
+    "Tape"
+   ],
+   "role": "app"
+  },
+  {
+   "where": "engine_world/src/",
+   "heads": [
+    "Audio",
+    "Emit",
+    "Sfx"
+   ],
+   "role": "audio"
+  },
+  {
+   "where": "engine_world/src/",
+   "heads": [
+    "Bezier",
+    "Camera",
+    "Daylight",
+    "Depth",
+    "Dual",
+    "Exposure",
+    "Fx",
+    "Light",
+    "Material",
+    "Mirror",
+    "Painter",
+    "Persp",
+    "Post",
+    "Px",
+    "Quad",
+    "Raw",
+    "Render",
+    "Scatter",
+    "Shadow",
+    "Sorting",
+    "Sway",
+    "Terrain",
+    "Tile",
+    "Transition",
+    "View",
+    "Viewport",
+    "Wall",
+    "Water",
+    "Z"
+   ],
+   "role": "drawing"
+  },
+  {
+   "where": "engine_world/src/",
+   "heads": [
+    "Calendar",
+    "Journey",
+    "Timeline",
+    "Worldline",
+    "Yarn"
+   ],
+   "role": "story"
+  },
+  {
+   "where": "engine_world/src/",
+   "heads": [
+    "Character",
+    "Collider",
+    "Collision",
+    "Physics",
+    "Rigid",
+    "Scene",
+    "Sensor",
+    "Spatial"
+   ],
+   "role": "physics"
+  },
+  {
+   "where": "engine_world/src/",
+   "heads": [
+    "Flex",
+    "Rich",
+    "Text",
+    "Ui"
+   ],
+   "role": "ui"
+  },
+  {
+   "where": "engine_tools/src/",
+   "heads": [
+    "",
+    "Draw",
+    "Radial",
+    "Render",
+    "Shadowmask",
+    "Soft"
+   ],
+   "role": "backend_cpu"
+  },
+  {
+   "where": "engine_tools/src/",
+   "heads": [
+    "Cpu",
+    "Filmstrip",
+    "Gif",
+    "Headless",
+    "Log",
+    "Reference",
+    "Sfx"
+   ],
+   "role": "devtools"
+  },
+  {
+   "where": "render_gl/src/",
+   "regex": "(^|/)(WebGpuWindowLayer|Lwjgl|SdlPad|RenderAudio|GpuOffscreen|WebGpuOffscreen|GlOffscreen|GlReadback)",
+   "role": "renderer:desktop"
+  },
+  {
+   "where": "render_gl/src/",
+   "regex": "^(RenderTargetGl|RenderBuf|GlCallLog)(\\.flix|/)",
+   "role": "renderer:gl"
+  },
+  {
+   "where": "render_gl/src/",
+   "regex": "WebGpu",
+   "role": "renderer:webgpu"
+  },
+  {
+   "where": "render_gl/src/",
+   "regex": "(^|/)(Gl[A-Z]|GlRows)",
+   "role": "renderer:gl"
+  },
+  {
+   "where": "render_gl/src/",
+   "regex": ".",
+   "role": "renderer:plan"
+  },
+  {
+   "where": "engine_web/src/",
+   "role": "assembly"
+  },
+  {
+   "where": "engine_full/src/full/",
+   "role": "assembly"
+  },
+  {
+   "where": "engine/test/",
+   "heads": [
+    "",
+    "Identity",
+    "Noise",
+    "Portable",
+    "Rect",
+    "Vec"
+   ],
+   "role": "base"
+  },
+  {
+   "where": "engine/test/",
+   "heads": [
+    "Arc",
+    "Boot",
+    "Camera",
+    "Collision",
+    "Decal",
+    "Decoder",
+    "Draw",
+    "Foliage",
+    "Frame",
+    "Frustum",
+    "Gltf",
+    "Key",
+    "Lightmap",
+    "Load",
+    "Mesh",
+    "Multi",
+    "Pixel",
+    "Psx",
+    "Radial",
+    "Ray",
+    "Reflections",
+    "Scene",
+    "Simulation",
+    "Skinning",
+    "Spherical",
+    "Splash",
+    "Text",
+    "Texture",
+    "Uvs"
+   ],
+   "role": "scene"
+  },
+  {
+   "where": "engine/test/",
+   "heads": [
+    "Audio",
+    "Background",
+    "Content",
+    "Gamepad",
+    "Platform",
+    "Project",
+    "Render"
+   ],
+   "role": "platform"
+  },
+  {
+   "where": "engine/test/",
+   "heads": [
+    "Environment",
+    "Ground",
+    "Light",
+    "Material",
+    "Mip",
+    "Opaque",
+    "Point",
+    "Post",
+    "Shader"
+   ],
+   "role": "shading"
+  },
+  {
+   "where": "engine_world/test/",
+   "heads": [
+    "",
+    "Audio",
+    "Bezier",
+    "Camera",
+    "Daylight",
+    "Depth",
+    "Exposure",
+    "Fx",
+    "Light",
+    "Mirror",
+    "Painter",
+    "Persp",
+    "Post",
+    "Px",
+    "Quad",
+    "Raw",
+    "Render",
+    "Scatter",
+    "Shadow",
+    "Terrain",
+    "Tile",
+    "Transition",
+    "View",
+    "Wall",
+    "Water"
+   ],
+   "role": "drawing"
+  },
+  {
+   "where": "engine_world/test/",
+   "heads": [
+    "Active",
+    "Anim",
+    "Catalog",
+    "Curve",
+    "Dir",
+    "Doc",
+    "Ecs",
+    "Enum",
+    "Grid",
+    "Hash",
+    "Hold",
+    "Input",
+    "Json",
+    "Lifetime",
+    "Motion",
+    "Palette",
+    "Query",
+    "Save",
+    "Schema",
+    "Shader",
+    "Steering",
+    "Task",
+    "Time",
+    "Warn"
+   ],
+   "role": "framework"
+  },
+  {
+   "where": "engine_world/test/",
+   "heads": [
+    "Alloc",
+    "Annotate",
+    "App",
+    "Auto",
+    "Boot",
+    "Clip",
+    "Clock",
+    "Cursor",
+    "Determinism",
+    "Dev",
+    "Emit",
+    "Entry",
+    "Flow",
+    "Free",
+    "Generated",
+    "Headless",
+    "Hitch",
+    "Letterbox",
+    "Load",
+    "Multi",
+    "Pass",
+    "Preload",
+    "Property",
+    "Remote",
+    "Resources",
+    "Sfx",
+    "Static",
+    "Tape",
+    "Z"
+   ],
+   "role": "app"
+  },
+  {
+   "where": "engine_world/test/",
+   "heads": [
+    "Calendar",
+    "Journey",
+    "Timeline",
+    "Worldline",
+    "Yarn"
+   ],
+   "role": "story"
+  },
+  {
+   "where": "engine_world/test/",
+   "heads": [
+    "Character",
+    "Hit",
+    "Move",
+    "Physics",
+    "Scene",
+    "Spatial"
+   ],
+   "role": "physics"
+  },
+  {
+   "where": "engine_world/test/",
+   "heads": [
+    "Flex",
+    "Rich",
+    "Text",
+    "Ui"
+   ],
+   "role": "ui"
+  },
+  {
+   "where": "engine_tools/test/",
+   "heads": [
+    "",
+    "Engine",
+    "Light",
+    "Radial",
+    "Render",
+    "Shadowmask",
+    "Soft",
+    "Transmission"
+   ],
+   "role": "backend_cpu"
+  },
+  {
+   "where": "engine_tools/test/",
+   "heads": [
+    "Collision",
+    "Cpu",
+    "Draw",
+    "Filmstrip",
+    "Headless",
+    "Log",
+    "Normal",
+    "Sfx"
+   ],
+   "role": "devtools"
+  },
+  {
+   "where": "render_gl/test/",
+   "heads": [
+    "Compute",
+    "Material",
+    "Mesh",
+    "Normal",
+    "Point",
+    "Preload",
+    "Psx",
+    "Screen",
+    "Simulation",
+    "Submit",
+    "Surface",
+    "Upload",
+    "Web",
+    "Wgsl"
+   ],
+   "role": "renderer:webgpu"
+  },
+  {
+   "where": "render_gl/test/",
+   "heads": [
+    "Content",
+    "Crowd",
+    "Diagnostics",
+    "Draw",
+    "Fake",
+    "Font",
+    "Frame",
+    "Gl",
+    "Glsl",
+    "Instance",
+    "Mask",
+    "Multi",
+    "Opaque",
+    "Program",
+    "Render",
+    "Scene",
+    "Sdf",
+    "Shader",
+    "Shadow",
+    "Shape",
+    "Skipped",
+    "Target",
+    "Tex",
+    "Texture",
+    "Uniform",
+    "Vertex",
+    "Wind"
+   ],
+   "role": "renderer:plan"
+  },
+  {
+   "where": "render_gl/test/",
+   "heads": [
+    "Gpu",
+    "Lwjgl",
+    "Mouse",
+    "Simulations"
+   ],
+   "role": "renderer:desktop"
+  },
+  {
+   "where": "render_gl/test/",
+   "heads": [
+    "Static"
+   ],
+   "role": "renderer:gl"
+  }
+ ],
+ "exceptions": {
+  "engine/src/core/AudioUtil.flix": "platform",
+  "engine/src/core/ContentCache.flix": "platform",
+  "engine/src/core/DrawCmd.flix": "scene",
+  "engine/src/core/EngineSentinel.flix": "platform",
+  "engine/src/core/EngineSentinel/Marker.flix": "platform",
+  "engine/src/core/FontAtlas.flix": "scene",
+  "engine/src/core/FrameDiagnostics.flix": "platform",
+  "engine/src/core/ImageData.flix": "scene",
+  "engine/src/core/JoyoKanji.flix": "platform",
+  "engine/src/core/PixelBuffer.flix": "scene",
+  "engine/src/core/ProjectLoader.flix": "platform",
+  "engine/src/core/TextLayout.flix": "scene",
+  "engine/src/platform/BackgroundLoad.flix": "platform",
+  "engine/src/platform/BackgroundLoad/Internal.flix": "platform",
+  "engine/src/platform/GamepadMap.flix": "platform",
+  "engine/src/platform/Platform.flix": "platform",
+  "engine/src/platform/ProcessEnv.flix": "platform",
+  "engine/src/platform/RenderTarget.flix": "platform",
+  "engine/src/scene3d/Frustum.flix": "base",
+  "engine/src/scene3d/LightModel3d.flix": "shading",
+  "engine/src/scene3d/LightModel3d/Codegen.flix": "shading",
+  "engine/src/scene3d/LightModel3d/Internal.flix": "shading",
+  "engine/src/scene3d/LightModel3d/PointShadowCodegen.flix": "shading",
+  "engine/src/scene3d/Mat4.flix": "base",
+  "engine/src/scene3d/Quat.flix": "base",
+  "engine/src/scene3d/Transform3d.flix": "base",
+  "engine/src/scene3d/Vec3.flix": "base",
+  "engine/src/shader/ShaderDoc.flix": "scene",
+  "engine/src/shader/ShaderDoc/Internal.flix": "scene",
+  "engine/src/shader/ShaderDoc/Internal/SpecKey.flix": "scene",
+  "engine/test/TestContentHash.flix": "scene",
+  "engine/test/TestFrameDiagnostics.flix": "platform",
+  "engine/test/TestMeshArraysFixed.flix": "shading",
+  "engine/test/TestSceneCopyLeaves.flix": "shading",
+  "engine/test/TestTextSplit.flix": "base",
+  "engine/test/engine/TestDisplay.flix": "scene",
+  "engine/test/engine/render/TestCamera.flix": "scene",
+  "engine/test/engine/render/TestCollisionShape2D.flix": "scene",
+  "engine/test/engine/render/TestRect.flix": "scene",
+  "engine/test/engine/render/TestTransform.flix": "scene",
+  "engine_tools/src/AtomicFile.flix": "backend_cpu",
+  "engine_tools/src/Filmstrip.flix": "backend_cpu",
+  "engine_tools/src/HeadlessFont.flix": "backend_cpu",
+  "engine_tools/src/RenderLint.flix": "devtools",
+  "engine_tools/src/RenderService.flix": "devtools",
+  "engine_tools/test/SoftRaster3dLightGen.flix": "shading",
+  "engine_tools/test/TestFilmstrip.flix": "backend_cpu",
+  "engine_tools/test/TestRenderCachePassChain.flix": "devtools",
+  "engine_tools/test/TestRenderPasses.flix": "devtools",
+  "engine_tools/test/TestRenderPassesHdr.flix": "devtools",
+  "engine_tools/test/TestSoftRaster3dCull.flix": "scene",
+  "engine_tools/test/TestSoftRaster3dOpaqueCopy.flix": "scene",
+  "engine_tools/test/TestSoftRaster3dPinned.flix": "scene",
+  "engine_tools/test/TestSoftRasterAntialias.flix": "devtools",
+  "engine_world/src/FlowField.flix": "framework",
+  "engine_world/src/HitDoc.flix": "physics",
+  "engine_world/src/InputMap.flix": "app",
+  "engine_world/src/SceneSeq.flix": "story",
+  "engine_world/test/RenderStub.flix": "app",
+  "engine_world/test/TestAllocMeter.flix": "framework",
+  "engine_world/test/TestAudioMixer.flix": "audio",
+  "engine_world/test/TestFlowField.flix": "framework",
+  "engine_world/test/TestInputMap.flix": "app",
+  "engine_world/test/TestPostStack.flix": "app",
+  "engine_world/test/TestPostStackReuse.flix": "app",
+  "engine_world/test/TestPxSpriteAtlas.flix": "app",
+  "engine_world/test/TestRenderMultiMesh2d.flix": "app",
+  "engine_world/test/TestRenderScene3d.flix": "app",
+  "engine_world/test/TestSceneSeq.flix": "story",
+  "engine_world/test/TestUiDoc.flix": "app",
+  "render_gl/src/Audio.flix": "renderer:desktop",
+  "render_gl/src/Buf.flix": "renderer:gl",
+  "render_gl/src/Target.flix": "renderer:gl",
+  "render_gl/test/TestGlOpaqueCopy.flix": "renderer:gl",
+  "render_gl/test/TestGpuSpans.flix": "renderer:plan",
+  "render_gl/test/TestGpuTimer.flix": "renderer:plan",
+  "render_gl/test/TestMaterialIntern.flix": "renderer:plan",
+  "render_gl/test/TestRender3dBatch.flix": "renderer:gl",
+  "render_gl/test/TestRender3dJointTexture.flix": "renderer:gl",
+  "render_gl/test/TestRender3dSceneUniforms.flix": "scene",
+  "render_gl/test/TestScreenReflections.flix": "renderer:plan",
+  "render_gl/test/TestShaderAst.flix": "shading",
+  "render_gl/test/TestShaderLibraryDawn.flix": "renderer:webgpu",
+  "render_gl/test/TestShapeRows.flix": "renderer:gl",
+  "render_gl/test/TestWebGpuOffscreen.flix": "renderer:desktop"
+ },
+ "questions": {
+  "perf": [
+   {
+    "ask": "CPU が重い（描く準備）。draw call の数・間引き・バッチ・持ち越しを減らす",
+    "role": "renderer:plan",
+    "note": "scene3dCounts#batchBreaks・--top"
+   },
+   {
+    "ask": "1 つの draw・1 つの pass を軽くする（GPU が重い・shader が長い・分岐が多い）",
+    "role": "shading",
+    "note": "pass の数・影の地図の数なら renderer:plan（ScenePlan.ShadowCasters）、ポストの段の数なら drawing（PostStack）。数を減らす＝renderer(plan)／drawing(PostStack)・1 つの式を軽くする＝shading"
+   },
+   {
+    "ask": "2D の draw call・同じ絵が多い時の置き方",
+    "role": "drawing",
+    "note": "Render・MultiMesh2d の置き方。描き方の決めは renderer:plan。置く側を先に見る"
+   },
+   {
+    "ask": "GL でだけ／WebGPU でだけ遅い",
+    "role": "renderer",
+    "note": "gl／webgpu の区画。2 つの区画は同じ plan を流す。段 3 までは GL の driver が plan 区画の 4 本（Render3d 根・Paint・Frame・Shadow）にあるので、この 4 本も見る"
+   },
+   {
+    "ask": "物理が重い",
+    "role": "physics"
+   },
+   {
+    "ask": "UI が多くて重い",
+    "role": "ui"
+   },
+   {
+    "ask": "描く物を組み立てる CPU（Scene3d の with 連鎖・record の大きさ）",
+    "role": "scene"
+   },
+   {
+    "ask": "ヒッチ・起動・毎コマ全体",
+    "role": "app",
+    "note": "App.withDiagnostics・HitchDetector"
+   },
+   {
+    "ask": "make render-all・スナップショットが遅い",
+    "role": "backend_cpu"
+   },
+   {
+    "ask": "型検査・テストが遅い",
+    "role": "",
+    "note": "その役の --top（役ごとに測れる）"
+   }
+  ],
+  "look": [
+   {
+    "ask": "新しい種類の物を描けるようにする（欄・図形・光の種類の宣言）",
+    "role": "scene",
+    "note": "Scene3d に欄を足す・ShaderDoc に材質の宣言を足す"
+   },
+   {
+    "ask": "光・材質・ポスト・水の見た目の式を強くする",
+    "role": "shading",
+    "note": "ShaderGen の式・LightModel3d・PostProcess"
+   },
+   {
+    "ask": "作家が呼ぶ口を足す（部品・レシピ）",
+    "role": "drawing",
+    "note": "Light・Water3d・PostStack の引数・Fx"
+   },
+   {
+    "ask": "2D の絵の作り込み（ドット絵・粒・光・ポスト）",
+    "role": "drawing"
+   },
+   {
+    "ask": "音の見た目",
+    "role": "audio"
+   },
+   {
+    "ask": "UI の見た目",
+    "role": "ui"
+   },
+   {
+    "ask": "描き手が GL・WebGPU・CPU で食い違う",
+    "role": "renderer",
+    "note": "食い違った区画（または backend_cpu）＋ docs/backend-parity.md の表"
+   }
+  ]
+ },
+ "publicApi": {
+  "Bezier": "ベジェ曲線の公開 API（engine_world/src/Bezier.flix）。engine の中に呼び手が無い口も、ゲームが使う道具として残す",
+  "Daylight": "昼夜の色の変化の公開 API（engine_world/src/Daylight.flix）。engine の中に呼び手が無い口も、ゲームが使う道具として残す",
+  "HitDoc": "当たりの Doc の読み込みの公開 API（engine_world/src/HitDoc.flix）。docs/error-handling.md が案内する口で、engine の中に呼び手が無くても、ゲームが使う道具として残す",
+  "LodGroup": "区画 LOD の公開 API（pub 10・engine/src/scene3d/LodGroup.flix）。engine の中に呼び手が無く、ゲームの外から使う前提。段 7a の (c2) で残す（7b で消さない・7d で bench へ移さない）",
+  "Material": "模様の部品の公開 API（engine_world/src/Material.flix）。smooth-render スキルが案内する部品で、engine の中に呼び手が無くても、ゲームが使う道具として残す",
+  "Polygon": "多角形の公開 API（engine/src/render2d/Polygon.flix）。engine の中に呼び手が無い口も、ゲームが使う基本の道具として残す",
+  "RandomUtil": "乱数の公開 API（engine_world/src/RandomUtil.flix）。engine の中に呼び手が無い口も、ゲームが使う道具として残す",
+  "SaveManager.read": "セーブ枠の公開 API（engine_world/src/SaveManager.flix）。docs/save-compat.md が案内する slotPath と対で、engine の中に呼び手が無くても、ゲームのセーブの口として残す",
+  "SaveManager.write": "セーブ枠の公開 API（engine_world/src/SaveManager.flix）。docs/save-compat.md が案内する slotPath と対で、engine の中に呼び手が無くても、ゲームのセーブの口として残す",
+  "TileState": "タイルの状態の公開 API（engine_world/src/TileState.flix）。engine の中に呼び手が無い口も、ゲームが使う道具として残す",
+  "TimeScale": "時間の倍率の公開 API（engine_world/src/TimeScale.flix）。engine の中に呼び手が無い口も、ゲームが使う道具として残す",
+  "Vec2": "2D の数学の公開 API（engine/src/core/Vec2.flix）。engine の中に呼び手が無い口も、ゲームが使う基本の道具として残す",
+  "Vec2i": "整数の 2D 座標の公開 API（engine/src/core/Vec2i.flix）。engine の中に呼び手が無い口も、ゲームが使う基本の道具として残す"
+ },
+ "stage2Moves": {},
+ "ioForbidden": [
+  "base",
+  "scene",
+  "shading",
+  "physics"
+ ],
+ "frozen": {
+  "reverseEdges": [
+   {
+    "from": "renderer:plan",
+    "to": "renderer:gl",
+    "refs": 134
+   }
+  ],
+  "effectEdges": [
+   {
+    "from": "scene",
+    "to": "platform",
+    "refs": 5
+   }
+  ],
+  "internalEdges": [
+   {
+    "from": "renderer",
+    "to": "scene",
+    "refs": 97
+   },
+   {
+    "from": "backend_cpu",
+    "to": "scene",
+    "refs": 73
+   },
+   {
+    "from": "shading",
+    "to": "scene",
+    "refs": 34
+   },
+   {
+    "from": "app",
+    "to": "drawing",
+    "refs": 22
+   },
+   {
+    "from": "backend_cpu",
+    "to": "shading",
+    "refs": 3
+   },
+   {
+    "from": "drawing",
+    "to": "scene",
+    "refs": 3
+   },
+   {
+    "from": "renderer",
+    "to": "shading",
+    "refs": 2
+   },
+   {
+    "from": "app",
+    "to": "physics",
+    "refs": 1
+   },
+   {
+    "from": "app",
+    "to": "platform",
+    "refs": 1
+   },
+   {
+    "from": "devtools",
+    "to": "backend_cpu",
+    "refs": 1
+   },
+   {
+    "from": "renderer",
+    "to": "base",
+    "refs": 1
+   }
+  ],
+  "ioFiles": [
+   "engine/src/core/IdentityCache.flix",
+   "engine/src/core/ImageData.flix",
+   "engine/src/platform/LoadProgress.flix",
+   "engine/src/platform/LoadProgress/Conformance.flix",
+   "engine/src/scene3d/Gltf.flix",
+   "engine/src/scene3d/Gltf/Internal.flix",
+   "engine/src/scene3d/Model3d.flix",
+   "engine/src/scene3d/Scene3d/BakedShadows.flix",
+   "engine/src/scene3d/Scene3d/Internal/Baked.flix",
+   "engine/src/scene3d/Texture3d.flix"
+  ],
+  "unusedPub": [
+   "App.DevTools.browser",
+   "App.DevTools.browserWithTelemetry",
+   "App.DevTools.none",
+   "App.Headless.envOf",
+   "App.Headless.gpuJob",
+   "App.Headless.requestFromProcess",
+   "App.Headless.serve",
+   "App.Headless.serveJobsOnly",
+   "App.Headless.writeShotRecord",
+   "App.Internal.Paint.paintOnce",
+   "App.debugFromEnv",
+   "App.fontsOf",
+   "App.launch",
+   "App.launchForBench",
+   "App.loadAndLaunch",
+   "App.mixerOf",
+   "App.onRenderRequest",
+   "App.onRequest",
+   "App.startOrBug",
+   "App.withAnnotationContext",
+   "App.withCameraBounds",
+   "App.withCloseRequest",
+   "App.withCursor",
+   "App.withDiagnostics",
+   "App.withFonts",
+   "App.withFullscreen",
+   "App.withLoadGate",
+   "App.withLoadWait",
+   "App.withLoadWaitCancelKeys",
+   "App.withLoadingIndicator",
+   "App.withMixer",
+   "App.withMouseCapture",
+   "App.withPipelinedRendering",
+   "App.withPixelSnap",
+   "App.withSustained",
+   "App.withTileLayers",
+   "App.withWorldDump",
+   "AudioMixdown.loadLoopStart",
+   "AudioMixdown.peakOf",
+   "AudioMixerDoc.load",
+   "AudioStreamPlayer.applyAttach",
+   "AudioStreamPlayer.make",
+   "AudioStreamPlayer.play",
+   "AudioStreamPlayer.setLooping",
+   "AudioStreamPlayer.setPitch",
+   "AudioStreamPlayer.setVolume",
+   "AudioStreamPlayer.stop",
+   "Calendar.dateLabel",
+   "Calendar.dayOfWeek",
+   "Camera.getZoom",
+   "Camera.mapTransform",
+   "Camera.transform",
+   "Clock.compare",
+   "Clock.countdown",
+   "Clock.eq",
+   "Clock.tick",
+   "Clock.toString",
+   "Collider2d.circleRadius",
+   "Collider2d.vertices",
+   "CollisionEvent2d.isRemoved",
+   "CollisionEvent2d.pairOf",
+   "Color.cool",
+   "Color.warm",
+   "Curve.toString",
+   "DocField.choice",
+   "DocField.group",
+   "DocSpec.writeSchemas",
+   "DrawCmd.eq",
+   "DrawCmd.toString",
+   "DualGrid.roundOff",
+   "DualGrid.segmentsOf",
+   "Duration.divBy",
+   "Duration.isPositive",
+   "Duration.scale",
+   "Emit.countOf",
+   "Flow.Cli.envOr",
+   "Flow.Cli.main",
+   "Flow.Cli.writeVocabOf",
+   "Flow.Record.pathFromEnv",
+   "Flow.holds",
+   "Flow.rolesOf",
+   "FontAtlasBake.main",
+   "GifEncoder.encodeWithFrames",
+   "GlOffscreen.await",
+   "GlOffscreen.connect",
+   "GlOffscreen.drawDepthTriangles",
+   "GlOffscreen.drawFloatRows",
+   "GlOffscreen.ensureGlyphs",
+   "GlOffscreen.freshBuffer",
+   "GlOffscreen.lastDraw2dCounts",
+   "GlOffscreen.prepareInBackground",
+   "GlOffscreen.readRgba",
+   "GlOffscreen.setDiagnosticsEnabled",
+   "GlOffscreen.takeScene3dCounts",
+   "GlOffscreen.uploadImage",
+   "GlOffscreen.withHistoryKept",
+   "Gltf.Internal.preparse",
+   "GpuOffscreen.errorsOf",
+   "GpuOffscreen.fontTable",
+   "GpuOffscreen.openWebGpuOnly",
+   "GpuOffscreen.painterOf",
+   "GpuOffscreen.refreshTextures",
+   "HeadlessLoad.handle",
+   "HeadlessRender.generatedTextureInfo",
+   "HeadlessRender.imagePngs",
+   "HeadlessRender.noteStaticItems",
+   "HeadlessRender.renderGif",
+   "HeadlessRender.renderImageSoft",
+   "HeadlessRender.renderPngWithPasses",
+   "HeadlessRender.silhouettePng",
+   "Hit.anyHit",
+   "Hit.firstHit",
+   "Hit.hits",
+   "LoadProgress.Internal.makePreparsed",
+   "LwjglLayer.ensureMainThread",
+   "LwjglLayer.withProject",
+   "Model3d.load",
+   "PhysicsDoc2d.applyTo",
+   "PhysicsDoc2d.load",
+   "PhysicsDoc2d.loadOr",
+   "PhysicsWorld2d.angularVelocityOf",
+   "PhysicsWorld2d.bodies",
+   "PhysicsWorld2d.bodyCount",
+   "PhysicsWorld2d.colliderOf",
+   "PhysicsWorld2d.contains",
+   "PhysicsWorld2d.rotationOf",
+   "PhysicsWorld2d.setAngularVelocity",
+   "PhysicsWorld2d.settingsOf",
+   "PhysicsWorld2d.wakeUp",
+   "PostStack.customOf",
+   "PostStack.debugViewOf",
+   "PostStack.eq",
+   "PostStack.exposureOf",
+   "PostStack.load",
+   "PostStack.loadOr",
+   "PostStack.msaaOf",
+   "PostStack.timeOf",
+   "PostStack.toString",
+   "PxSprite.draw",
+   "PxSprite.drawQuadTopLeft",
+   "PxSpriteAtlas.asImages",
+   "PxSpriteDoc.load",
+   "RawDraw.ellipseSegsAt",
+   "Rect.mapTransform",
+   "Rect.mapVisual",
+   "Rect.transform",
+   "Rect.visual",
+   "ReferenceDiff.pairs",
+   "ReferenceSite.generate",
+   "ReferenceSite.noFilmstrip",
+   "ReferenceSite.noLint",
+   "Render.clippedAll",
+   "Render.darkAt",
+   "Render.masked",
+   "Render.outlineA",
+   "Render.passSpecOf",
+   "Render.passStripDy",
+   "Render.shaderFillMasked",
+   "Render.targetScaleOf",
+   "Render.vgrad",
+   "Render3d.WebGpuRenderer.makeScenesWithPlatformImages",
+   "Render3d.WebGpuRenderer.none",
+   "Render3d.makeRendererWith",
+   "RenderCache.copyPaintedPng",
+   "RenderCache.statsLine",
+   "RenderCache.storePaintedPng",
+   "RenderCache.writeFramePng",
+   "RenderLint.check",
+   "RenderManifest.pathOf",
+   "RenderManifest.write",
+   "RenderPaint.Internal.WebGpuPaint.makeOpaque",
+   "RenderPaint.Internal.WebGpuPaint.submitCount",
+   "RenderService.bytesReply",
+   "RenderService.idleSecondsFromEnv",
+   "RenderService.jsonReply",
+   "RenderService.portFromEnv",
+   "RenderService.serve",
+   "Resources.system",
+   "Resources.view",
+   "RigidBody2d.withAngularVelocity",
+   "RigidBody2d.withCollider",
+   "SaveFormat.loadValue",
+   "Scene3d.StaticBatch.instanceOf",
+   "Scene3d.pointLight",
+   "Scene3d.withIrradiance",
+   "SensorEvent2d.isRemoved",
+   "SensorEvent2d.startedPair",
+   "SensorEvent2d.stoppedPair",
+   "SfxSynth.rasp",
+   "SfxSynth.renderLooped",
+   "SfxSynth.renderLoopedStereo",
+   "SfxSynth.renderSetOnce",
+   "ShaderJson.load",
+   "ShaderJson.loadOr",
+   "SoftRaster.writeRadialPng",
+   "SortingLayer.isStacked",
+   "SortingLayer.toList",
+   "Sprite.make",
+   "Sprite.mapTransform",
+   "Sprite.mapVisual",
+   "Sprite.setAlpha",
+   "Sprite.setFlipH",
+   "Sprite.setFrame",
+   "Sprite.setHframes",
+   "Sprite.setOffset",
+   "Sprite.setSourceRect",
+   "Sprite.setVframes",
+   "Sprite.transform",
+   "Sprite.visual",
+   "SpriteFrames.addAnimation",
+   "SpriteFrames.animationNames",
+   "SpriteFrames.empty",
+   "SpriteFrames.frameRegion",
+   "SpriteFrames.frameTexture",
+   "Sway.drift",
+   "TaskPool.forEachChunk",
+   "Terrain.fromRows",
+   "Terrain.surfaceItems",
+   "TerrainDoc.palette",
+   "Text.mapTransform",
+   "Text.setText",
+   "Text.setVerticalAlignment",
+   "Text.transform",
+   "Text.visual",
+   "TileLayer.cellCenterOf",
+   "TileLayer.isFloor",
+   "TileLayer.make",
+   "TileLayer.mapTransform",
+   "TileLayer.mapVisual",
+   "TileLayer.toRenderCmd",
+   "TileLayer.transform",
+   "TileLayer.usedRect",
+   "TileLayer.visual",
+   "TileLayer.withGpuResources",
+   "TileSetAtlasSource.make",
+   "UiBinding.apply",
+   "UiDoc.loadOrBug",
+   "UiDoc.renderWith",
+   "UiFocusNav.isFocusVisible",
+   "UiFocusNav.rectOf",
+   "UiMenu.applyHighlight",
+   "UiMenu.applyItemTints",
+   "UiMenu.clampSelection",
+   "UiMenu.metaAtSelection",
+   "UiRender.renderUi",
+   "UiSpec.countPrefixedChildren",
+   "UiSpec.parseAt",
+   "UiSpec.reloadAll",
+   "UiSpec.spawnAsset",
+   "UiSpec.spawnAssetAs",
+   "UiStore.clearFocus",
+   "UiStore.focusOn",
+   "UiStore.forgetSource",
+   "UiStore.setBoxAlpha",
+   "UiStore.setBoxBorderColor",
+   "UiStore.setBoxBorderWidth",
+   "UiStore.setBoxColor",
+   "UiStore.setHeightPx",
+   "UiStore.setPolyPolys",
+   "UiStore.setShapeBorderColor",
+   "UiStore.setSprite",
+   "UiStore.setSpriteScale",
+   "UiStore.setSpriteTint",
+   "UiStore.setWidthPx",
+   "UiStore.widthPxOf",
+   "UiWidget.selectionMove",
+   "UiWidget.selectionMoveSkipping",
+   "Viewport.bounds",
+   "Viewport.offscreenEntities",
+   "Visual.getZIndex",
+   "WebGpuOffscreen.close",
+   "WebGpuOffscreen.drawFloatRows",
+   "WebGpuOffscreen.readRgba",
+   "WebGpuOffscreen.sizeOf",
+   "WebGpuOffscreen.targetOf",
+   "WebGpuWindow.backingScaleOf",
+   "WebGpuWindow.close",
+   "WebGpuWindow.formatOf",
+   "WebGpuWindow.open",
+   "WebGpuWindow.pollEvents",
+   "WebGpuWindow.resizeCount",
+   "WebGpuWindow.setWindowSize",
+   "WebGpuWindow.sizeOf",
+   "WebGpuWindow.surfaceOf",
+   "WebGpuWindow.windowSizeOf",
+   "Yarn.rubiesOf",
+   "Yarn.tagOf",
+   "Yarn.writeVocab",
+   "YarnCommands.Param.toString",
+   "YarnRunner.waitUntilOf",
+   "YarnRunner.withStorage"
+  ]
+ },
+ "commitFit": {
+  "perfRegex": "性能|速|fps|ms\\b|重い|軽|最適化|高速|キャッシュ|割り当て|alloc|draw call|ヒッチ|負荷|並列",
+  "lookRegex": "見た目|絵|光|影|水|ポスト|材質|シェーダ|shader|ライト|草|空|霧|ブルーム|質感|発光|反射|雲|フォグ|SSR|描画|ドット|粒|音|BGM|SE",
+  "window": 900,
+  "take": 25,
+  "pinned": [
+   "44675853f",
+   "49bd61246",
+   "303d5bbfa",
+   "14871ddc2",
+   "fdf89f75f",
+   "88fd3a4eb",
+   "dd4359e9d",
+   "92a522b3b",
+   "fad0d273a",
+   "eb27953a1",
+   "8d81ec05d",
+   "a3ca2c44c",
+   "ee77738b2",
+   "5f13b682d",
+   "4e0dc175a",
+   "809dfd0dd",
+   "a9ce0e5e2",
+   "7245031f4",
+   "05d404655",
+   "a222b37bf",
+   "19fa9d202",
+   "88e9b5a51",
+   "c0b51fd89",
+   "9e01fb67d",
+   "4ea21ff2b",
+   "781e23023",
+   "a5d4c8588",
+   "dfb07421e",
+   "1c21d2c93",
+   "e99bc104e",
+   "9f38cfaad",
+   "dd5051a7d",
+   "d523858fe",
+   "ce6134113",
+   "34b5f12bc",
+   "13916fe0e",
+   "5f8993f31",
+   "532517365",
+   "81a1bf228",
+   "1b9980e29",
+   "72ac188e3",
+   "5fb5fb689",
+   "07193d9e7",
+   "7d94aba85",
+   "d8a39c53a",
+   "68683df41",
+   "ea983088b",
+   "6d1355415",
+   "7ae2b6b4d",
+   "ca9c4c3c9"
+  ]
+ }
+}

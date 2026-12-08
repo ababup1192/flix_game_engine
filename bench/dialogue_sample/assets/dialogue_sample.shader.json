@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "note": "背景。空と地面の 2 色（param の rgb）を、うねる地平線で分ける。遠景の丘のシルエットを 1 枚重ねる。",
+  "properties": {},
+  "shared": [
+    ["horizon", "0.62 + 0.05 * sin(uv.x * 9.0) + 0.03 * sin(uv.x * 23.0)"],
+    ["hill", "step(0.48 + 0.08 * sin(uv.x * 5.0 + 1.0), uv.y)"]
+  ],
+  "out": { "kind": "fill",
+    "shade": "mix(mix(rgb(param.skyR, param.skyG, param.skyB) * (1.0 - uv.y * 0.35), rgb(param.skyR * 0.55, param.skyG * 0.55, param.skyB * 0.6), hill * (1.0 - step(horizon, uv.y))), rgb(param.gndR, param.gndG, param.gndB) * (0.8 + 0.2 * fbm(uv * 6.0, octaves: 3, scale: 1.0, seed: 3)), step(horizon, uv.y))",
+    "alpha": 1.0 }
+}

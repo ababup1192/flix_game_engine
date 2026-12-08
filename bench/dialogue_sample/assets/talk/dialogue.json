@@ -1,0 +1,215 @@
+{
+  "version": 2,
+  "note": "bin/fge yarn build が assets/talk/village.yarn から書いた木。手で直さない（.yarn を直して build する）",
+  "vocab": "",
+  "files": [
+    "assets/talk/village.yarn"
+  ],
+  "variables": [
+    {
+      "name": "$trust",
+      "value": 0,
+      "file": "assets/talk/village.yarn",
+      "line": 3
+    }
+  ],
+  "nodes": [
+    {
+      "title": "Gate",
+      "file": "assets/talk/village.yarn",
+      "line": 1,
+      "headers": [],
+      "body": [
+        {
+          "kind": "command",
+          "line": 4,
+          "name": "bg",
+          "args": [
+            "meadow"
+          ]
+        },
+        {
+          "kind": "command",
+          "line": 5,
+          "name": "show",
+          "args": [
+            "elder",
+            "at=right"
+          ]
+        },
+        {
+          "kind": "line",
+          "line": 6,
+          "speaker": "elder",
+          "text": "おお、旅の人か。この村へよく来なさった。"
+        },
+        {
+          "kind": "command",
+          "line": 7,
+          "name": "wait",
+          "args": [
+            "0.4"
+          ]
+        },
+        {
+          "kind": "line",
+          "line": 8,
+          "speaker": "elder",
+          "text": "日が落ちる前に、井戸の水を汲んでおいてくれんか。"
+        },
+        {
+          "kind": "options",
+          "line": 9,
+          "options": [
+            {
+              "line": 9,
+              "text": "引き受ける",
+              "body": [
+                {
+                  "kind": "set",
+                  "line": 10,
+                  "name": "$trust",
+                  "expr": {
+                    "kind": "+",
+                    "args": [
+                      {
+                        "kind": "variable",
+                        "name": "$trust"
+                      },
+                      {
+                        "kind": "value",
+                        "value": 1
+                      }
+                    ]
+                  }
+                },
+                {
+                  "kind": "line",
+                  "line": 11,
+                  "speaker": "elder",
+                  "text": "ありがたい。礼は後でするよ。"
+                }
+              ]
+            },
+            {
+              "line": 12,
+              "text": "先を急ぐ",
+              "body": [
+                {
+                  "kind": "line",
+                  "line": 13,
+                  "speaker": "elder",
+                  "text": "そうか。気を付けてな。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "command",
+          "line": 14,
+          "name": "hide",
+          "args": [
+            "elder"
+          ]
+        },
+        {
+          "kind": "command",
+          "line": 15,
+          "name": "bg",
+          "args": [
+            "dusk"
+          ]
+        },
+        {
+          "kind": "command",
+          "line": 16,
+          "name": "hold",
+          "args": [
+            "2"
+          ]
+        },
+        {
+          "kind": "line",
+          "line": 17,
+          "speaker": "elder",
+          "text": "日が暮れてきたの。"
+        },
+        {
+          "kind": "jump",
+          "line": 18,
+          "node": "Shop"
+        }
+      ]
+    },
+    {
+      "title": "Shop",
+      "file": "assets/talk/village.yarn",
+      "line": 20,
+      "headers": [],
+      "body": [
+        {
+          "kind": "command",
+          "line": 22,
+          "name": "show",
+          "args": [
+            "clerk",
+            "at=left"
+          ]
+        },
+        {
+          "kind": "command",
+          "line": 23,
+          "name": "beat",
+          "args": [
+            "0.5"
+          ]
+        },
+        {
+          "kind": "line",
+          "line": 24,
+          "speaker": "clerk",
+          "text": "いらっしゃい。薬草が入ってますよ。"
+        },
+        {
+          "kind": "options",
+          "line": 25,
+          "options": [
+            {
+              "line": 25,
+              "text": "買う",
+              "body": [
+                {
+                  "kind": "line",
+                  "line": 26,
+                  "speaker": "clerk",
+                  "text": "まいど。"
+                }
+              ]
+            },
+            {
+              "line": 27,
+              "text": "やめる",
+              "body": [
+                {
+                  "kind": "line",
+                  "line": 28,
+                  "speaker": "clerk",
+                  "text": "またどうぞ。"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "kind": "command",
+          "line": 29,
+          "name": "hide",
+          "args": [
+            "clerk"
+          ]
+        }
+      ]
+    }
+  ]
+}

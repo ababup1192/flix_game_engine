@@ -1,0 +1,13 @@
+{
+  "version": 2,
+  "note": "ドット絵の色の門（bin/fge px build の spec の gate と bin/fge px check が読む。書式は engine の docs/colorgate.schema.json）。破ってはいけない色の決まりだけを見る。default = files に書いていない新しい sprite.json に当てる画風。styles の game = assets/dialogue_sample.theme.json の 4 色（bg・accent・accentLight・accentDark）だけを使ってよい。いじると変わる物: テーマの色を変えると門もそれに追随する・画風を増やしたら styles に足して files で名指す。fidelity = 画風の塗りの細かさ（0 = low-bit 〜 1 = hi-bit。4 色の絵なので低め）。",
+  "default": "game",
+  "styles": {
+    "game": {
+      "label": "テーマ（dialogue_sample.theme.json）の 4 色の外",
+      "from": "assets/dialogue_sample.theme.json",
+      "fidelity": 0.2
+    }
+  },
+  "files": {}
+}
