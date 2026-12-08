@@ -8,14 +8,10 @@ mod TestShippedLevel {
     @Test
     def testEveryPlaceStandsOnTheFloor(): Unit \ Assert + Fs.FileRead + IO =
         let res = docs();
-        let settled = PlacesDoc.placesOf(res#places) |> Map.toList |> List.map(row -> {
-            let (name, spot) = row;
+        let settled = PlacesDoc.placesOf(res#places) |> Map.map(spot -> {
             let w = World.step(res, { forward = 0.0, strafe = 0.0, turn = 0.0, look = { x = 0.0, y = 0.0 } }, 0.05, World.placeAt(res, spot#at, 0.0, World.initial()));
-            (name, World.isOnFloor(w), World.feetOf(w) |> Option.map(p -> Float64.round(p#y * 100.0)))
+            (World.isOnFloor(w), World.feetOf(w) |> Option.map(p -> Float64.round(p#y * 100.0)))
         });
-        let expected = PlacesDoc.placesOf(res#places) |> Map.toList |> List.map(row -> {
-            let (name, spot) = row;
-            (name, true, Some(Float64.round(spot#at#y * 100.0)))
-        });
+        let expected = PlacesDoc.placesOf(res#places) |> Map.map(spot -> (true, Some(Float64.round(spot#at#y * 100.0))));
         Assert.assertEq(expected = expected, settled)
 }

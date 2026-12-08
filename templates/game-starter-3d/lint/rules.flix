@@ -42,12 +42,8 @@ mod GameLint {
                 |> allowIn(Fn.E2e_vocab, "Makefile の口（make flow-vocab）と bin/headless-run が名前で呼ぶ入口")
                 |> allowIn(Fn.FlowVideo_play, "Makefile の口（make tape）が bin/headless-run で名前で呼ぶ入口"),
             customRule({ id = "test-shipped-doc", check = testShippedDoc }),
-            customRule({ id = "test-calc", check = testCalc })
-                |> allowIn(Fn.TestShippedLevel_testEveryPlaceStandsOnTheFloor, "Doc の場所の数だけ同じ問いを繰り返す表の検査（場所の数は Doc が決める）"),
+            customRule({ id = "test-calc", check = testCalc }),
             customRule({ id = "test-branch", check = testBranch })
-                |> allowIn(Fn.TestRules_holdWith, "押し続けるコマ数への写し（入力の組み立て）")
-                |> allowIn(Fn.TestRules_feet, "足元がある時だけ座標へ写す（表紙では無い）")
-                |> allowIn(Fn.TestRules_cm, "センチへ丸める（比べる値の組み立て）")
         })
     })
 
@@ -175,7 +171,7 @@ mod GameLint {
             |> List.filter(d -> d#isPub and String.startsWith(prefix = "src/", d#file) and d#file != "src/Main.flix"
                 and not Set.memberOf(d#fn, fromOutside))
             |> List.map(d -> Flixlint.Violation.atDef(facts, "pub-no-caller", d, "has no caller outside its module",
-                "呼び手がどこにも無い → 消す（bin/fge refactor remove-dead --def <Mod.名前> --apply）。同じ mod の中にだけある → pub を外す（make-private --def <Mod.名前> --apply）。Makefile や常駐が名前で呼ぶ入口だけ allowIn に理由を書く"))
+                "呼び手がどこにも無い → この lint が出した名前を並べて 1 回で消す: bin/fge refactor remove-dead --def A,B,C --apply（1 つずつ流さない。--only unreferenced は Makefile が名前で呼ぶ入口まで消すので使わない）。同じ mod の中にだけある → まとめて pub を外す: bin/fge refactor make-private --def A,B,C --apply。Makefile や常駐が名前で呼ぶ入口だけ allowIn に理由を書く"))
 
     /// test/ のテストの本体と、呼ぶ所が 1 か所だけの test/ の手伝いの def で、値を加工する List の関数を呼ぶ所。
     def testCalc(facts: Facts): List[Violation] =
