@@ -304,8 +304,10 @@ func (c *telemetryCheck) checkStartup(jsonl string, hello map[string]any) {
 			preRows++
 		}
 	}
-	c.expect("startup の行に押す前の欄（origin の mainAt・gateAt・firstPresentAt・atTap・longTasksPreTap・押す前の f=0 の行）がある",
-		origin["mainAt"] != nil && origin["gateAt"] != nil && origin["firstPresentAt"] != nil && hasAtTap && hasPreTapTasks && preRows >= 1,
+	// WhyNot: 押したのが最初のコマより前なら、押す前に描いたコマは無いのが正しい（起動の速い 2D の game-starter は main の前に押される）。
+	tapBeforeFirstFrame := origin["tapAt"] != nil && origin["firstFrameAt"] != nil && num(origin["tapAt"]) < num(origin["firstFrameAt"])
+	c.expect("startup の行に押す前の欄（origin の mainAt・gateAt・firstPresentAt・atTap・longTasksPreTap・押す前の f=0 の行。最初のコマより前に押した時は行 0）がある",
+		origin["mainAt"] != nil && origin["gateAt"] != nil && origin["firstPresentAt"] != nil && hasAtTap && hasPreTapTasks && (preRows >= 1 || tapBeforeFirstFrame),
 		fmt.Sprintf("origin %v atTap %v preTap の longtask %v 押す前の行 %d", origin, hasAtTap, hasPreTapTasks, preRows))
 	// 情報だけ（headless の WebGL2 の数。plans/startup-stall.md の段 0）。
 	fmt.Fprintf(c.out, "  情報 %s\n", startupReport(line))
