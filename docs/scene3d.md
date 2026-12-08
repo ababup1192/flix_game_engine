@@ -463,7 +463,8 @@ Scene3d.occlusionOf(m)                                                 // Option
 
 - **既定は読まない**: `"occlusion"` を書かなければ AO の絵は decode もせず、材質・プログラム・絵は今までと 1 字も同じ。`pbr` と一緒に書く
 - **掛かる所**: 環境の光（ambient・hemisphere・景色の拡散の光・lightmap にベイクした光）と映り込み（空・環境マップ）に `1 + strength × (R − 1)` を掛ける（glTF の勧め）。
-  直接光（太陽・点光源・スポット）とその鏡面ハイライトには掛けない。SSAO（`ambientOcclusion`）とも重ねて掛かる（SSAO の後に掛ける）
+  直接光（太陽・点光源・スポット）とその鏡面ハイライトには掛けない。SSAO（`ambientOcclusion`）とも重ねて掛かる（SSAO の後に掛ける）。
+  なお SSAO 有効時（`+ao` 変種）は、映り込み（IBL / 空）にも Lagarde / Frostbite の **Specular Occlusion**（`clamp01((n·v + ao)^(roughness²) − 1 + ao)`）が自動で掛かり、机の下や隙間の不自然な環境反射漏れを抑える
 - **lightmap と重ねる時の注意**: ベイクした光に AO が入っている（Blender の Combined のベイクなど）と、AO が 2 回効いて隅が暗くなりすぎる。その時は `occlusion` を入れない
 - **metallic・roughness を持つ材質だけ**: AO の値は metallic・roughness の色の b で運ぶので、`withMetallicRoughness`・`withMetallicRoughnessTexture` の付いた材質だけが描く
   （`Scene3d.hasMaterialOcclusion`）。glb で metallic・roughness の付かない材質（`pbrMetallicRoughness` が無い・baseColor だけ）は AO の絵も読まない。

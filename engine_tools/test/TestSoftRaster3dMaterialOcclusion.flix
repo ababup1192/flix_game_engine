@@ -37,13 +37,15 @@ mod SoftRaster3d.TestSoftRaster3dMaterialOcclusion {
         Assert.assertEq(expected = 0.25, r)
 
     /// 金属（metallic 1・roughness 0.5・拡散 0）で光の無い面の、白い空の映り込みだけの色（真上から見る）。
-    def reflectionOf(ao: Float64): Float64 =
+    def reflectionWith(screenAo: Float64, matAo: Float64): Float64 =
         let (r, _, _) = SoftRaster3dLight.pbrAt(noLights(), noLights(), None, SoftRaster3d.PointShadows.allLit(), 0.0, 0.0, 0.0, 0.0, 1.0, 0.0,
                                                 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.5, 0.0,
                                                 0.0, 10.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0,
                                                 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0,
-                                                0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, ao, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+                                                0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, screenAo, matAo, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
         r
+
+    def reflectionOf(ao: Float64): Float64 = reflectionWith(1.0, ao)
 
     /// 空の映り込みは光が無くても明るい（下の比べの前提）。
     @Test
@@ -63,8 +65,16 @@ mod SoftRaster3d.TestSoftRaster3dMaterialOcclusion {
                                                     1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.3, 0.0,
                                                     0.0, 10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0,
                                                     0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0,
-                                                    0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, ao, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+                                                    0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, ao, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
             r
         };
         Assert.assertEq(expected = colorOf(1.0), colorOf(0.25))
+
+    /// 画面の SSAO による鏡面遮蔽（Lagarde / Frostbite 式）は、ao = 0 で映り込みを 0 に抑え、ao = 0.3 で ao = 1 より暗くなる。
+    @Test
+    def testReflectionIsAttenuatedByScreenAoSpecularOcclusion(): Unit \ Assert =
+        let full = reflectionWith(1.0, 1.0);
+        let mid = reflectionWith(0.3, 1.0);
+        let dark = reflectionWith(0.0, 1.0);
+        Assert.assertTrue(full > mid and mid > 0.0 and dark == 0.0)
 }
