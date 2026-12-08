@@ -4,7 +4,7 @@
   このファイルと `docs/engine-dev.md` は engine 自体を直す人向けで、ゲームを作る人には要らない
   （リリース・門・worktree・検証・engine の拡張の決まり）。丸読みしない。
 - **engine（このリポジトリ）を直す**なら `docs/engine-dev.md` を読む（Claude Code は `CLAUDE.md` の import で自動で読み込む。
-  Codex などは自分で開く）。
+  Gemini・Codex などは自分で開く。スキルは `.agents/skills.json` から `.claude/skills/` を読む）。
 
 ## どちらにも要る最小限
 
