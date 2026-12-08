@@ -1,0 +1,35 @@
+{
+  "note": "lint-quadratic（fold の中で蓄積を作り直す二乗の形）の規約データ。この JSON が source of truth で、bin/fge quadratic はこれを読んで動く。List.foldLeft / foldRight に渡したラムダの中で、蓄積（タプルで分解した別名・その欄も含む）を List.append の第 1 引数に置く形と、蓄積の文字列に 1 回ごとに足す形を見る。コミット時はステージした差分の + 行だけを見る（今ある二乗は docs/performance.md の残りの一覧）。 ゲームが自分の除外を足すときは bin/lint-rules/quadratic.local.json（{\"exempt\": {...}}）に書く。ここはエンジンが配るたびに上書きされるが、そちらは残る。",
+  "scopeSuffixes": [
+    ".flix"
+  ],
+  "skipPrefixes": [
+    "build/",
+    "lib/",
+    "testdata/",
+    "docs/",
+    "agents-pack/",
+    "engine_full/"
+  ],
+  "skipDirNames": [
+    "build",
+    "lib",
+    "test",
+    "node_modules"
+  ],
+  "stopSkipDirNames": [
+    "lint",
+    "sim"
+  ],
+  "exempt": {
+    "render_gl/src/FontCache.flix::fontHash": "N は SHA-256 の先頭 8 バイトで決まっている（組む文字列は常に 16 文字）。ゲームが N を決めない",
+    "render_gl/src/Render3d/ShadowMaps.flix::contentKeyOf": "面の行の数（形の種類。動く物の数ではない）で回る。staticGroup にしない形が数百ある場面は行も数百になり、その場面の面ごとに二乗になりうる（その場面は staticGroup にまとめる）",
+    "engine/src/scene3d/Scene3d/Internal/BakedLayout.flix::partsOf": "探す列は 1 つの面の頂点の番号（四角 1 枚で 4〜6 個・多角形でも数十）で、形の頂点の数では増えない",
+    "engine/src/scene3d/Scene3d/Internal/BakedLayout.flix::addNew": "partsOf と同じ（1 つの面の頂点の番号だけを探す）",
+    "engine_tools/src/ShadowmaskBake.flix::firstFree": "探す列は隣り合う灯りの channel（灯りは 30 本まで）",
+    "engine_tools/src/ShadowmaskBake.flix::putChannel": "絵の枚数（2〜3）を引く",
+    "engine_tools/src/ShadowmaskBake.flix::colorLights": "灯りの数（30 本まで）で回る",
+    "engine/src/scene3d/Scene3d/Internal/Baked.flix::slotOf": "影を落とす灯り（8 本まで）ごとに動く物と地図を読む物の箱を見る。灯りの数は場面の物の数で増えない",
+    "engine/src/scene3d/Scene3d/Internal/Baked.flix::warningsOf": "場面の点光源とベイクした灯り（どちらも数十本まで）を比べる。位置は誤差つきで比べるので Set で引けない"
+  }
+}

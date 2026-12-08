@@ -1,0 +1,89 @@
+{
+  "version": 1,
+  "agentDocs": { "topics": ["all"] },
+  "plugins": ["conversation"],
+  "title": "Dialogue Sample",
+  "designWidth": 480,
+  "designHeight": 300,
+  "windowWidth": 960,
+  "windowHeight": 600,
+  "windowScale": 2,
+  "clearColor": {"r": 0.03137254901960784, "g": 0.09411764705882353, "b": 0.12549019607843137},
+  "maxDeltaTime": 0.05,
+  "textures": [],
+  "// glyphs": "起動時に焼く字。auto=出た字から順に焼く / used=ソースとアセットにある字を先に焼く / all=フォントの全字",
+  "glyphs": "auto",
+  "fonts": [
+    {"name": "default", "path": "assets/PixelMplus10-Regular.ttf", "fontSize": 10.0}
+  ],
+  "sounds": [
+    {"name": "se_blip", "path": "atelier/sfx/se_blip.wav", "looping": false},
+    {"name": "se_ok", "path": "atelier/sfx/se_ok.wav", "looping": false},
+    {"name": "bgm_field", "path": "atelier/bgm/bgm_field.wav", "looping": true}
+  ],
+  "// shots": "render の場面の名前（source of truth は Shots.names。ここは bin/fge render の使い方に出す写し）。場面を足したら Shots.names と一緒にここも足す",
+  "shots": ["gate", "choice", "dusk", "shop", "log"],
+  "// tasks": "ゲーム固有の作業（bin/fge task <名前> [K=V…]・Makefile に別名があれば make <名前> も）。entry はヘッドレスの入口・cmd はコマンドの並び・env は K=V の既定",
+  "tasks": {
+    "doc-schema": {"entry": "DocSchemas.write", "about": "欄の宣言（DocSpec）で読む Doc の schema（assets/*.schema.json）を spec の出力で書き直す"}
+  },
+  "// precommit": "pre-commit で流す物の名前（tasks の名前か engine の検査の名前）",
+  "precommit": ["lint-flixlint"],
+  "editor": {
+    "resources": [
+      {
+        "id": "game",
+        "pattern": "assets/dialogue_sample.game.json",
+        "title": "遊びの調整値と文言",
+        "schema": "assets/game.schema.json",
+        "role": "tuning"
+      },
+      {
+        "id": "theme",
+        "pattern": "assets/dialogue_sample.theme.json",
+        "title": "色（4 色）",
+        "schema": "assets/theme.schema.json",
+        "role": "material"
+      },
+      {
+        "id": "shader",
+        "pattern": "assets/*.shader.json",
+        "title": "空の塗り（4 色のうち 2 色）",
+        "schema": "assets/shader.schema.json",
+        "role": "material"
+      },
+      {
+        "id": "sprite",
+        "pattern": "assets/*.sprite.json",
+        "title": "ドット絵",
+        "schema": "assets/sprite.schema.json",
+        "role": "material"
+      },
+      {
+        "id": "keys",
+        "pattern": "assets/player.keys.json",
+        "title": "キー割り当て（どのキーで動かすか）",
+        "schema": "assets/keys.schema.json",
+        "role": "tuning"
+      },
+      {
+        "id": "scenes",
+        "pattern": "assets/*.scenes.json",
+        "title": "場面の説明（ギャラリーに出る題と一言）",
+        "schema": "assets/scenes.schema.json",
+        "role": "tuning"
+      },
+      {
+        "id": "project",
+        "pattern": "project.json",
+        "schema": "project.schema.json",
+        "title": "ゲームの題・画面",
+        "role": "tuning"
+      }
+    ]
+  },
+  "web": {
+    "keysDoc": "assets/player.keys.json",
+    "virtualPad": { "dpad": true }
+  }
+}

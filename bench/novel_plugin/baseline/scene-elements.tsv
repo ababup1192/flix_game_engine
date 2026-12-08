@@ -1,0 +1,124 @@
+title	scene=Title	panel=Closed	mode=Nvl	bg=slope/morning
+title	object	title_logo	108,234,324,118
+title	object	title_menu	120,526,300,418
+nvl	scene=Reading	panel=Closed	mode=nvl	bg=slope/morning
+nvl	line		rubies=0	薄雪に、まだ靴の跡がない。
+nvl	line		rubies=0	祖父の空き家へ来てから、朝に用事があるのは初めてだ。
+nvl	line		rubies=0	まだ寝ぼけた体を、玄関で急かさずに待つ。
+nvl	object	backdrop	0,0,540,1170
+nvl	object	message	32,96,424,860
+nvl	object	quick_menu	468,82,66,198
+adv	scene=Reading	panel=Closed	mode=bottom	bg=studio_eaves/morning
+adv	line		rubies=0	翌朝は小さな歩幅のまま、工房まで上った。
+adv	line		rubies=0	郵便を入れ終えてから、私の封筒を取り出した。
+adv	line	灯	rubies=0	「地図、助かりました。小野灯です。これ、お礼です。」
+adv	line	冬馬	rubies=0	「榎本冬馬です。受け取ります。」
+adv	cast	toma	plain	right
+adv	object	backdrop	0,0,540,1170
+adv	object	toma	241,468,295,702
+adv	object	message	32,96,424,860
+adv	object	quick_menu	468,82,66,198
+choice	scene=Reading	panel=Closed	mode=nvl	bg=desk_room/lamplight
+choice	line		rubies=0	便せんを地図の隣に置いた。
+choice	line	灯	rubies=0	「地図をありがとうございました。今日の仕事は楽でし」
+choice	line	灯	rubies=0	「……ここは、消そう。」
+choice	choice	available=true	「私は、坂をゆっくり上がります」と添える
+choice	choice	available=true	地図の分かりやすさに礼を書く
+choice	object	backdrop	0,0,540,1170
+choice	object	message	32,96,424,674
+choice	object	choices	32,790,424,164
+choice	object	quick_menu	468,82,66,198
+eaves	scene=Reading	panel=Closed	mode=bottom	bg=studio_eaves/evening
+eaves	line	郵便局の人	rubies=0	「今日で終わりだね。助かったよ。」
+eaves	line	灯	rubies=0	「こちらこそ！　最後まで届けてきます。」
+eaves	line		rubies=0	そう答えて出た鞄に、今は工房宛ての一通だけがある。
+eaves	line		rubies=0	工房の屋根が見える坂で、新しい雪が袖に落ちた。
+eaves	line		rubies=0	白い粉の下で靴が滑り、足を開いて踏みとどまった。
+eaves	line		rubies=0	地図の斜線を思い出し、ざらつく場所に靴底を置く。
+eaves	line	灯	rubies=0	「この幅で、いい。」
+eaves	line		rubies=0	戸口に着くと、冬馬が軒下で待っていた。
+eaves	line	灯	rubies=0	「最後の一通です。今日で配達、終わりなんです。」
+eaves	cast	toma	plain	right
+eaves	object	backdrop	0,0,540,1170
+eaves	object	toma	241,468,295,702
+eaves	object	message	32,96,424,860
+eaves	object	quick_menu	468,82,66,198
+studio	scene=Reading	panel=Closed	mode=bottom	bg=studio/lamplight
+studio	line		rubies=0	戸が閉まると、灯油の匂いがした。刷り紙が頭上に揺れる。
+studio	line		rubies=0	私は鞄を足元に置き、手袋をそろえた。
+studio	line	冬馬	rubies=0	「お茶を、と思ったんですが。」
+studio	cast	toma	plain	left
+studio	object	backdrop	0,0,540,1170
+studio	object	toma	4,468,295,702
+studio	object	message	32,96,424,860
+studio	object	quick_menu	468,82,66,198
+invite	scene=Reading	panel=Closed	mode=bottom	bg=studio/lamplight
+invite	line	冬馬	rubies=0	「いえ。また、灯さんに会いたいです。」
+invite	line	冬馬	rubies=0	「配達のない日にも……」
+invite	line	灯	rubies=0	「配達のお礼、ということですか。」
+invite	line	冬馬	rubies=0	「枝に指の温度がある、という便りを二度読みました。」
+invite	line	灯	rubies=0	「版の、太く残った枝のこと。」
+invite	line	冬馬	rubies=0	「あれを読んで、削り直す手を止めました。」
+invite	line	冬馬	rubies=0	「封を開けて、灯さんが何を見たか読むのが楽しみでした。」
+invite	line		rubies=0	春には、この人の机も窓も町へ移る。
+invite	line		rubies=0	私の朝は、ここで続く。明日も同じだけ歩けるとは限らない。
+invite	line		rubies=0	手紙なら続けたい。一杯の間なら、今も座っていたい。
+invite	line		rubies=0	今日は帰る、と言ってもいい。手袋から手を離した。
+invite	choice	available=true	「返事を待てるなら、春からも手紙を」
+invite	choice	available=true	「今日は、一杯だけお茶をご一緒に」
+invite	choice	available=true	「この地図、大事にします」と別れる
+invite	cast	toma	smile	left
+invite	object	backdrop	0,0,540,1170
+invite	object	toma	4,468,295,702
+invite	object	message	32,96,424,586
+invite	object	choices	32,702,424,252
+invite	object	quick_menu	468,82,66,198
+ending	scene=Reading	panel=Closed	mode=nvl	bg=desk_room/night
+ending	line		rubies=0	鞄を逆さにして、底の紙くずを手のひらに受けた。
+ending	line		rubies=0	明朝は配達がない。目覚ましの針を戻す。
+ending	line		rubies=0	初日に伏せた地図を、今日は机いっぱいに広げた。
+ending	line	冬馬	rubies=0	「黒く濡れて見える所は氷です。白い砂の方へ足を。」
+ending	cast	map	plain	desk
+ending	object	backdrop	0,0,540,1170
+ending	object	map	139,807,262,328
+ending	object	message	32,96,424,860
+ending	object	quick_menu	468,82,66,198
+still	scene=Reading	panel=Closed	mode=nvl	bg=still_akari_slope/still_morning
+still	line		rubies=0	—— 雪どけを待たない便り ——
+still	object	backdrop	0,0,540,1170
+still	object	message	32,96,424,860
+still	object	quick_menu	468,82,66,198
+log	scene=Reading	panel=Log	mode=nvl	bg=desk_room/lamplight
+log	line		rubies=0	昨日は帰るなり横になり、便せんに触らなかった。
+log	line		rubies=0	今日も元気に坂を上りました、と書いて、線を引く。
+log	line		rubies=0	鉛筆を置いた一日は、確かにここにあった。
+log	choice	available=true	返事が遅れたのは、疲れて休んでいたからと書く
+log	choice	available=true	今日見つけた雪の形を描く
+log	object	backdrop	0,0,540,1170
+save	scene=Reading	panel=SaveSlots	mode=nvl	bg=desk_room/lamplight
+save	line		rubies=0	配達のついでに封筒を渡し、次の朝には一通受け取る。
+save	line		rubies=0	数日で、机の木目が隠れ始めた。
+save	line	冬馬	rubies=0	「白く残す線の両側を削るので、残す所ほど手が要ります。」
+save	object	backdrop	0,0,540,1170
+load	scene=Title	panel=LoadSlots	mode=Nvl	bg=slope/morning
+load	object	title_logo	108,234,324,118
+load	object	title_menu	120,526,300,418
+settings	scene=Reading	panel=Settings	mode=bottom	bg=studio_eaves/morning
+settings	line		rubies=0	翌朝は小さな歩幅のまま、工房まで上った。
+settings	line		rubies=0	郵便を入れ終えてから、私の封筒を取り出した。
+settings	line	灯	rubies=0	「地図、助かりました。小野灯です。これ、お礼です。」
+settings	line	冬馬	rubies=0	「榎本冬馬です。受け取ります。」
+settings	cast	toma	plain	right
+settings	object	backdrop	0,0,540,1170
+settings	object	toma	241,468,295,702
+ask	scene=Reading	panel=Closed	mode=bottom	bg=studio_eaves/morning
+ask	line		rubies=0	翌朝は小さな歩幅のまま、工房まで上った。
+ask	line		rubies=0	郵便を入れ終えてから、私の封筒を取り出した。
+ask	line	灯	rubies=0	「地図、助かりました。小野灯です。これ、お礼です。」
+ask	cast	toma	plain	right
+ask	object	backdrop	0,0,540,1170
+ask	object	toma	241,468,295,702
+ask	object	message	32,96,424,860
+ask	object	quick_menu	468,82,66,198
+credits	scene=Credits	panel=Closed	mode=Nvl	bg=slope/morning
+credits	object	credits	0,0,540,1170

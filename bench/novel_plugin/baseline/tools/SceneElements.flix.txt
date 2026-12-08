@@ -1,0 +1,35 @@
+// SceneElements — 旧テンプレートの各場面に「見える物」の一覧を出す（bench/novel_plugin/baseline の控えを撮る道具。旧を別リポへ移す前の 1 回だけ使う）。
+mod SceneElements {
+    use fge::{HeadlessLoad, Rect2}
+
+    pub def dump(): Unit \ IO =
+        let res = run {
+            let loaded = Controls.loadRes();
+            Res.withGame(HeadlessLoad.handle(() -> GameBoot.loadAssets(loaded#game)), loaded)
+        } with Fs.FileRead.runWithIO;
+        let design = SceneRender.design();
+        let screen = SceneRender.screenOf(design, SceneRender.declaredFontsOf(res));
+        let fit = SceneRender.fitOf(design, res);
+        Shots.names(res) |> List.forEach(name -> match Shots.worldOf(name, res) {
+            case Some(w) => dumpOne(name, screen, fit, res, w)
+            case None    => ()
+        })
+
+    def num(x: Float64): String = Int32.toString(Float64.tryToInt32(Float64.round(x)) |> Option.getWithDefault(0))
+
+    def rectText(r: Rect2.Rect2): String = "${num(r#position#x)},${num(r#position#y)},${num(r#size#x)},${num(r#size#y)}"
+
+    def dumpOne(name: String, screen: SceneRender.Screen, fit: Layout.Fit, res: Res.Res, w: World.World): Unit \ IO =
+        let stage = World.stageOf(res, w);
+        let bg = stage#shot |> Option.map(s -> "${s#photo}/${s#grade}") |> Option.getWithDefault("-");
+        println("@@\t${name}\tscene=${World.sceneName(w)}\tpanel=${World.panelName(w)}\tmode=${stage#mode}\tbg=${bg}");
+        match World.readOf(w) {
+            case Some(r) =>
+                let shown = r#page#lines ::: (r#page#current |> Option.toList);
+                shown |> List.forEach(l -> println("@@\t${name}\tline\t${l#speaker}\trubies=${Int32.toString(List.length(l#rubies))}\t${l#text}"));
+                World.choicesOf(w) |> List.forEach(o -> println("@@\t${name}\tchoice\tavailable=${o#available}\t${o#line#text}"));
+                stage#cast#shown |> List.forEach(s -> println("@@\t${name}\tcast\t${s#now#name}\t${s#now#face}\t${s#now#slot}"))
+            case None => ()
+        };
+        FlowVideo.objectsOf(screen#fonts, fit, res, w) |> List.forEach(o -> println("@@\t${name}\tobject\t${o#id}\t${rectText(o#rect)}"))
+}

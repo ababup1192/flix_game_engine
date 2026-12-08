@@ -1,0 +1,197 @@
+{
+  "note": "エージェントのフック（bin/fge hook-*）の判定値。この JSON が source of truth で、bin/fge hook-art-edit / hook-flix-touch / hook-flix-work / hook-flix-edit / hook-asset-guard / hook-read-guard / hook-art-nudge はこれを読んで動く。呼び出しの配線は .claude/settings.json と agents-pack/settings.json・agents-pack/codex-hooks.json にある。",
+  "flixWork": {
+    "note": "作業の区切り（Stop / SubagentStop）の型検査（bin/fge hook-flix-work）と、.flix を触った印（hook-flix-touch）の決め。検査は触ったパッケージで bin/flix check を 1 回流して終わる（JVM を残さない）。checkTimeoutSec を超えた check は止めて差し戻さない。",
+    "cacheDir": "~/.cache/fge-flix-work",
+    "stateHashLen": 16,
+    "pkgSearchDepth": 8,
+    "checkTimeoutSec": 150,
+    "gitTimeoutSec": 15,
+    "markerTtlSec": 86400,
+    "errorBlockMaxLines": 15,
+    "tailLinesWhenNoBlock": 10,
+    "patchFilePrefixes": [
+      "*** Add File: ",
+      "*** Update File: ",
+      "*** Delete File: ",
+      "*** Move to: "
+    ],
+    "commentOnlyPrefixes": [
+      "diff --git",
+      "index ",
+      "@@",
+      "new file mode",
+      "deleted file mode",
+      "similarity index",
+      "rename from",
+      "rename to",
+      "old mode",
+      "new mode"
+    ],
+    "commentMark": "//"
+  },
+  "flixlint": {
+    "note": "make lint-flixlint と bin/fge refactor の索引が使う flixlint の版（エンジンの版ごとに 1 つ）。bin/fge flixlint-prepare が本体を repoUrl のその版のタグで取り、shim の jar をリリースから取って sha256 が合う時だけ cacheDir/<版>/ に置く。flixlint は毎回 1 回きりの JVM で流す（常駐は立てない）。",
+    "cacheDir": "~/.cache/fge-flixlint",
+    "flixlintVersion": "0.10.0",
+    "shimJar": "flixlint-shim-0.80.0.jar",
+    "shimSha256": "5ca109fa019ee6d5d69cb96a290b121b95f60dfb1e353ce6c703460a77e11eca",
+    "shimUrl": "https://github.com/ababup1192/flixlint/releases/download/v{version}/{jar}",
+    "repoUrl": "https://github.com/ababup1192/flixlint.git"
+  },
+  "artEdit": {
+    "note": "絵に関わるファイルを書いた直後に、書いたファイルだけを見る。suffix に当たったら sub の検査を走らせ、失敗したら prefix + 出力を Claude へ返す。args の {file} は書かれたファイルのパスに置き換わる。",
+    "checks": [
+      {
+        "suffix": ".sprite.json",
+        "sub": "palette",
+        "args": [],
+        "prefix": "lint-palette が失敗しました。意味色キーが色票に無いと Studio が仮色で塗り、編集画面と実機で配色が食い違います。"
+      },
+      {
+        "suffix": ".ui.json",
+        "sub": "ui-overflow",
+        "args": ["--strict", "{file}"],
+        "prefix": "lint-ui-overflow が失敗しました。固定幅の枠内の text に wrap/fit が無いと、実行時の長い文言が枠からはみ出します。"
+      },
+      {
+        "suffix": ".flix",
+        "sub": "view",
+        "args": ["{file}"],
+        "prefix": ""
+      },
+      {
+        "suffix": ".sprite.json",
+        "sub": "sprite",
+        "args": ["{file}"],
+        "prefix": "lint-sprite が失敗しました。画素の並び（浮き・階段・細長さ・色数）を直すか、意図した物ならスプライトに \"lint-sprite\": \"対象外(種類) — 理由\" を書いてください。"
+      },
+      {
+        "suffix": ".sprite.json",
+        "sub": "anim",
+        "args": ["{file}"],
+        "prefix": "lint-anim が失敗しました。コマ間の飛び・体積・接地と 4 方向のそろいを直してください。"
+      }
+    ],
+    "remind": {
+      "note": "絵を描く View（pattern に当たる描画の呼び出しが minHits 回以上ある .flix）を書いたら、セッションに 1 回だけ message を返す。.claude/rules/drawing.md の paths は絵の Doc だけに絞ってあり（z や UI の直しのたびに全文を読ませない）、View からの入口はこの 1 行。印は OS の一時フォルダの markerPrefix + セッションの指紋。",
+      "suffix": ".flix",
+      "pattern": "\\b(?:RawDraw|Render|PxSprite|PxShade|ShaderDoc|Material|FxDoc|UiShape)\\.",
+      "minHits": 5,
+      "markerPrefix": "fge-art-remind-",
+      "message": "絵を描く View を書きました。絵を足す・変えるなら .claude/rules/drawing.md（絵の下限 5 性質・人に見せて確かめる・周回は r2 で止める）を先に読んでください（このセッションで 1 回だけ出ます）。絵（sprite.json）が出来たら `bin/fge rounds snap` で見本を作り、描いていない担当に 1 回批評させてください（依頼文は snap の案内に出ます）。"
+    }
+  },
+  "assetGuard": {
+    "note": "hook-asset-guard (PreToolUse・Write / Edit / MultiEdit / apply_patch / Bash)。ゲームの assetsDir の下で suffixes に当たる素材へ書く呼び出しを止め、atelierDir の同じ相対パスを返す。調整の Doc（*.cycle.json・*.cue.json・*.shader.json・*.theme.json など）は suffixes に入れない＝止めない。atelierDir が無いリポジトリ（エンジン本体など）では何もしない。message の {path} は止めたパス・{atelier} は代わりに書くパス。 Bash は書く先だけ見る（BashWriteTargets）: リダイレクトの行き先・dd of=・sed -i / perl -i の引数・bashInPlace の道具の引数・bashCopy の道具の行き先（ディレクトリごとも）・スクリプトの open(P, 'w') / Path(P).write_* / .save(P) / writeFileSync(P) の P。素材を読むだけ・読んで atelier/ へ書く・パスを書かない生成スクリプトの実行は止めない。",
+    "assetsDir": "assets",
+    "atelierDir": "atelier",
+    "suffixes": [".sprite.json", ".anim.json", ".chip.json", ".sfx.json", ".png", ".wav", ".ogg", ".mp3", ".ttf", ".otf"],
+    "message": "{path} は素材のスロットなので直に書けません。AI が作る素材は atelier/ に書きます（中身は同じ Doc 形式）。assets/ へ写す採用は人が Studio で行います。`bin/fge swap` はありません。代わりに {atelier} へ書いてください（音の WAV は atelier/ のまま project.json の sounds の path に書けば鳴ります。今は path を手で書きます）。",
+    "bashInPlace": ["tee", "truncate"],
+    "bashCopy": ["cp", "mv", "install", "rsync", "ln"]
+  },
+  "makePrint": {
+    "note": "make -p は変数の一覧だけでなく既定のターゲット（ゲームの起動）まで走らせる。-n・-q・-f /dev/null が付く形は通す。{engine} は engineNote（ENGINE の値が読めた時だけ）。",
+    "message": "`make -p` は既定のターゲット（ゲームの起動）まで走らせるので止めました。{engine}",
+    "engineNote": "engine の場所は {engine}（{file} の ENGINE）です。"
+  },
+  "searchNudge": {
+    "note": "hook-search-nudge (PostToolUse・Grep / Bash)。suffix のファイルか src/・test/ の下を、名前（def の行・Mod.名前・camelCase の語）か record の欄（`x =`・`#x`）で grep・rg した後に message を返す（止めない）。担当（セッション × サブエージェント × 記録のファイル）ごとに数え、1 回目と、その後 every 回ごとに返す。",
+    "suffix": ".flix",
+    "every": 5,
+    "writeCommands": ["tee", "cp", "mv", "rm", "python*", "node", "perl", "make"],
+    "writeCommandsNote": "hook-search-first は、名前の grep と同じコマンドに書き込む段（writeCommands・heredoc の script・ファイルへのリダイレクト・sed -i）が混ざる時は止めず、索引の答えを additionalContext で添えて通す（止めると書き込みごと捨てるため）。",
+    "message": "Flix の名前は字で探すより索引で引く方が確か: 宣言は bin/fge refactor search <語>（使う所を拾わない）・本文は show <Mod.名前>・使う所は usages <Mod.名前> [--callers]・record の欄（`press =`・`#press`）の読み書きは usages --label <欄> [--receiver <型>] [--read|--write]・直す前の周りは context <Mod.名前>。grep は別の mod の同じ名前を拾い、use で入れた素の名前を落とす。文書の言葉や JSON の値を探すなら grep のままで良い。"
+  },
+  "artNudge": {
+    "note": "hook-art-nudge (PostToolUse・Write / Edit / MultiEdit / Bash)。dirs の下の suffix のファイル（sprite.json）の中身が変わった直後に、周に合わせた文を返す（止めない）。単位は「生成スクリプト 1 本（か 1 回の Write|Edit）が変えた sprite.json の束」で、名前は Bash の command から scriptPattern で取った .py の basename（取れなければ変わった sprite.json が 1 枚ならそのファイル名・複数なら置き場のフォルダ名・Write|Edit は sprite.json のファイル名）。束の中身はその名前でこれまでに変わった sprite.json の和。周は debug/history/<名前> の r<N>.png の数で、r1 前は first・r1 済みで批評（r1.critic.md）が無ければ noCritic・r1 が批評済みなら afterCritic・r2 以降は黙る。first は同じ束に throttleSec 秒に 1 回（最初の 1 回は必ず出す）。noCritic と afterCritic は束ごとにセッションで 1 回。状態は <根>/stateDir/state.json、log は同じ所の log（1 行ずつ JSON・logMaxBytes を超えたら先頭を捨てる）。セッションが変わった最初の走りは指紋を取るだけで知らせない。historyDir は rounds.json の値を読み、読めない時は fallbackHistoryDir。文の {name}（束の名前）・{count}（枚数）・{files}（上から順の sprite.json）・{script}（台本）・{round}（積んだ周の数）は置き換わる。いじると変わる物: throttleSec を上げると同じ束への知らせが減る。",
+    "dirs": [
+      "atelier",
+      "assets"
+    ],
+    "suffix": ".sprite.json",
+    "stateDir": "build/art-nudge",
+    "throttleSec": 600,
+    "logMaxBytes": 1048576,
+    "scriptPattern": "(?:^|[\\s;&|(])python3?(?:\\s+-[A-Za-z]+)*\\s+(\\S+\\.py)\\b",
+    "fallbackHistoryDir": "debug/history",
+    "messages": {
+      "first": "sprite.json {count} 枚が変わりました（束の名前 {name}）。次の 1 手は見本を作ることです: `bin/fge rounds snap {name} {files} {script}` を流し、できた debug/history/{name}/r1.png を Read で見てください。r1 の批評は、描いていない担当へ snap の案内の依頼文をそのまま渡して 1 回だけ頼みます（台本が無い時は sprite.json 自身を渡します）。",
+      "noCritic": "{name} の r1 がまだ批評されていません。`bin/fge rounds snap` の案内にある依頼文を、描いていない担当へ渡して 1 回批評させ、返りを `bin/fge rounds note {name} <返りのファイル>` で積んでください。",
+      "afterCritic": "{name} の r1 は批評済みです。r2 は debug/history/{name}/r1.critic.md の BLOCKING を全部直してから `bin/fge rounds snap {name} {files} {script}` を流してください。",
+      "renew": "（束の中身の半分以上が前と入れ替わっています。別の絵を描き始めたなら、snap に --new を付けて周を新しくしてください）"
+    }
+  },
+  "checkNudge": {
+    "note": "hook-check-nudge (PostToolUse・Write / Edit / MultiEdit / Bash。SessionStart の hook-check-nudge --start が担当ごとの基準を取る)。根の .flix が最後の check の記録（build/check-nudge/results/）から minFiles 個以上変わった、または 1 個以上が minAgeSec 秒変わったままなら、その呼びの中で bin/fge heavy --short bin/fge check を 1 回だけ同期で流し、要約の頭を次の道具の結果に載せる（止めない）。同じ fingerprint では 2 度流さず、前に流してから minGapSec 秒以内も流さない。syncMaxSec 秒を超えたら heavy へ SIGTERM（2 秒後も残れば SIGKILL）して timeout の 1 行だけ出す。heavy の枠に空きが無ければ待たず busy の 1 行。結果は手の check・Stop と同じ記録へ書かれ、同じ入力なら使い回される。状態は <根>/stateDir（state-<担当>.json・dir-root.json・log）。文の {n}（変わった数）・{sec}（流した秒）・{head}（要約の頭）・{lines}（根の全部。根が無ければ最初の 2 行）・{keepGoing}（根が未定義の名前・型だけの時の足し文）は置き換わる。環境変数 FGE_CHECK_NUDGE=0 でも止まる。early（先出し）は check が緑の時（か手で打った check が緑で未表示の時）に、この担当が触った .flix だけへ bin/fge precommit --early（commit の門の速い Go の検査。JVM・make は起こさない）を流して畳んだ結果を足す。上限は maxLines 行・1 行 maxLineRunes 字・全体 maxRunes 字で、超えたら「ほか n 件」に畳み、同じ集合は「前と同じ」1 行・0 件は何も足さない。engine の根（engine/src/ と go/ がある根）では出さない。いじると変わる物: minFiles・minAgeSec を上げると流れる回が減る（D1 型へ寄って遅くなる時の戻し方は minFiles 6・minAgeSec 600 か enabled を false）。",
+    "enabled": true,
+    "minFiles": 2,
+    "minAgeSec": 180,
+    "minGapSec": 120,
+    "syncMaxSec": 20,
+    "stateDir": "build/check-nudge",
+    "early": {
+      "enabled": true,
+      "maxSec": 8,
+      "maxLines": 14,
+      "maxLineRunes": 160,
+      "maxRunes": 1500,
+      "maxSites": 3,
+      "messages": {
+        "head": "[gate] commit 前の検査 NG {count} 件（{sec} 秒・自分が触った .flix {files} 本）",
+        "line": "  {id} {count} 件: {sites}  → {hint}",
+        "same": "[gate] 前と同じ {count} 件",
+        "more": "  ほか {n} 件 → bin/fge precommit --early で全文",
+        "others": "  ほか {n} ファイルに他の変更（commit の時に見える）",
+        "timeout": "[gate] 時間内に終わらなかった → bin/fge precommit --early"
+      }
+    },
+    "messages": {
+      "ran": "[check] 前の check から .flix が {n} ファイル変わったので check を流した（{sec} 秒）: {head}{keepGoing}\n{lines}\n  → 次の check の前に全部直す（全文 .test-logs/check.log。1 件直すたびに check を打ち直さない）",
+      "green": "[check] OK（前の check から .flix が {n} ファイル変わったので流した・{sec} 秒）",
+      "timeout": "[check] 前の check から .flix が {n} ファイル変わった → bin/fge check（3〜10 秒）を打ってください。流してみたが時間内に終わらなかった",
+      "busy": "[check] 前の check から .flix が {n} ファイル変わった → bin/fge check（3〜10 秒）。他の重い処理で枠が埋まっているので流さなかった",
+      "keepGoing": "。根は未定義の名前・型だけ: まだ書いていない名前なら続けてよい"
+    }
+  },
+  "apiFirst": {
+    "note": "api-first (PreToolUse・Read / Grep / Bash。hook-search-first と hook-read-guard の中で engineOwner が呼ぶ)。CLAUDE_PROJECT_DIR がゲーム（docs/api-digest を持たない）の担当が、別の場所の engine の .flix（docs/api-digest に節がある）を Read・grep・cat・head・tail・sed・awk・less・bat で読もうとした時に、その Mod の api の節を理由に入れて止める（deny）。同じ Mod の 2 回目（記録に [fge api: <Mod>] がある）は通す。maxLines＝節を説明つきで返す行の上限（超えたら宣言 1 行ずつ）・maxChars＝理由全体の字数（複数 Mod なら Mod の数で割る）・maxDenies＝記録に出る異なる Mod の印がこの数に達したら止めずに今までの止め（lineRead・search-first・read guard）へ返す。記録が読めない時も返す。いじると変わる物: maxDenies を上げると 1 セッションで止める Mod が増える・maxChars を下げると節が宣言の名前だけに畳まれやすい。",
+    "maxLines": 60,
+    "maxChars": 3000,
+    "maxDenies": 6,
+    "message": "本文が要るなら同じ読みをもう一度流せば通る（止めるのはこの Mod の最初の 1 回だけ）。1 つの宣言は bin/fge api <Mod>.<名前>。"
+  },
+  "readGuard": {
+    "note": "hook-read-guard (PreToolUse・Read / Bash)。suffix のファイルが maxLines 行を超えるとき、Read を limit 無し（か limit が maxLines を超えて）で呼ぶ・Bash で catCommands をパイプもリダイレクトも無しに呼ぶのを止める。`cat x.flix | grep` は止めない。readCommands（head・tail は -n が maxLines 超・less・bat は常に）・awk（NR で絞らない時）・sed -n の範囲が maxRangeLines 超・`cat x | head -n 400` も同じに止める。docs は大きな文書（AGENTS*.md・docs/・agents-pack/guide/）の丸読みを止める。message の {path}・{lines}・{max} は置き換わる。",
+    "suffix": ".flix",
+    "maxLines": 300,
+    "catCommands": ["cat"],
+    "readCommands": ["head", "tail", "less", "more", "bat"],
+    "maxRangeLines": 150,
+    "docs": {
+      "suffix": ".md",
+      "maxLines": 300,
+      "pathMarkers": ["/AGENTS.md", "/AGENTS.core.md", "/AGENTS.local.md", "/docs/", "agents-pack/guide/"],
+      "message": "{path} は {lines} 行あります（{max} 行を超える文書は丸ごと読まない）。引くなら bin/fge guide <語>（早見表・分野の節）・bin/fge module <語>・bin/fge api <名前>。節を読むなら grep -n '^#' {path} で見出しの行を見て、Read の offset/limit で必要な範囲だけ読んでください。"
+    },
+    "message": "{path} は {lines} 行あります（{max} 行を超える .flix は丸ごと読まない）。関数・型の本文は bin/fge refactor show <Mod.名前>、このファイルの宣言の一覧は bin/fge refactor outline {path}、名前の一部からは bin/fge refactor search <語>。それ以外は Read の offset/limit（Codex なら sed -n '開始,終わりp'）で必要な範囲だけ読んでください。"
+  },
+  "resident": {
+    "note": "窓なしのゲームの常駐（bin/fge resident・設計 docs/design/render-speed.md 2.4）。maxDaemons は全部のゲームの根を合わせた常駐の数の上限。heap は HEADLESS_JAVA_OPTS に -Xmx が無い時に足す蓋（物理メモリの memoryShare を上限の数で割る。数が 1 でも 2 で割るのは、素の道の JVM と並んだ時に他のアプリの居場所を残すため）。",
+    "cacheDir": "~/.cache/flix-resident",
+    "stateHashLen": 16,
+    "maxDaemons": { "gbPerDaemon": 8, "cap": 2, "fallback": 1, "envVar": "RESIDENT_MAX_DAEMONS" },
+    "heap": { "memoryShare": 0.4, "minMB": 2048, "maxMB": 6144, "fallbackMB": 3072, "envVar": "RESIDENT_HEAP_MB" },
+    "readyWaitSec": 30,
+    "connectTimeoutSec": 2,
+    "helloTimeoutSec": 5,
+    "quitWaitSec": 5,
+    "silentSec": 120,
+    "silentEnvVar": "HEADLESS_SILENT_SECS",
+    "entryDefault": "E2e.serveHeadless",
+    "entryEnvVar": "HEADLESS_RESIDENT_ENTRY"
+  },
+  "starterRead": {"minFiles": 2, "minLines": 150, "maxNames": 14, "maxChars": 3000,
+    "message": "新しいゲームの雛形（まだ git で未変更の src/・test/ の {n} 本・{lines} 行）を丸ごと読もうとしています。書き直す前提なら全文は要りません。宣言の一覧:\n{list}\n次の 1 手: 配線（App の組み立て・入力→状態→描画）は `bin/fge refactor show Game.app,World.step,View.frame,Controls.update`、直す所の本文は `bin/fge refactor show <Mod.名前>`・使う所は `usages <Mod.名前>`。"}
+}

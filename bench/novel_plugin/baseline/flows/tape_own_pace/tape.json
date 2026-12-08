@@ -1,0 +1,1682 @@
+{
+  "branches": [],
+  "buses": {
+    "ambience": [
+      [
+        0,
+        -3.1
+      ],
+      [
+        9.533,
+        -4.01
+      ],
+      [
+        9.567,
+        -4.51
+      ],
+      [
+        11.433,
+        -4.42
+      ],
+      [
+        11.467,
+        -4.34
+      ],
+      [
+        11.5,
+        -4.26
+      ],
+      [
+        11.533,
+        -4.18
+      ],
+      [
+        11.567,
+        -4.09
+      ],
+      [
+        11.6,
+        -4.01
+      ],
+      [
+        11.633,
+        -3.93
+      ],
+      [
+        11.667,
+        -3.85
+      ],
+      [
+        11.7,
+        -3.78
+      ],
+      [
+        11.733,
+        -3.7
+      ],
+      [
+        11.767,
+        -3.62
+      ],
+      [
+        11.8,
+        -3.54
+      ],
+      [
+        11.833,
+        -3.47
+      ],
+      [
+        11.867,
+        -3.39
+      ],
+      [
+        11.9,
+        -3.32
+      ],
+      [
+        11.933,
+        -3.24
+      ],
+      [
+        11.967,
+        -3.17
+      ],
+      [
+        12,
+        -3.1
+      ]
+    ],
+    "bgm": [
+      [
+        0,
+        -3.1
+      ]
+    ],
+    "se": [
+      [
+        0,
+        -1.94
+      ]
+    ]
+  },
+  "choices": [
+    {
+      "line": 77,
+      "node": "FirstLetter",
+      "options": [
+        "「私は、坂をゆっくり上がります」と添える",
+        "地図の分かりやすさに礼を書く"
+      ],
+      "picked": 0,
+      "question": "「……ここは、消そう。」",
+      "t": 8.5
+    }
+  ],
+  "duration": 19.8,
+  "events": [
+    {
+      "kind": "line",
+      "node": "FirstLetter",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 2,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "FirstLetter"
+      },
+      "seq": 0,
+      "t": 0.433,
+      "text": "指が曲がるようになってから、木机に地図を開く。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "FirstLetter",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 3,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "FirstLetter"
+      },
+      "seq": 1,
+      "t": 1.5,
+      "text": "石垣の北側は、十一時を過ぎても日陰です。",
+      "who": "toma"
+    },
+    {
+      "kind": "line",
+      "node": "FirstLetter",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 4,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "FirstLetter"
+      },
+      "seq": 2,
+      "t": 2.533,
+      "text": "赤い小屋を回ると坂が緩く、手すりも使えます。",
+      "who": "toma"
+    },
+    {
+      "kind": "line",
+      "node": "FirstLetter",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 5,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "FirstLetter"
+      },
+      "seq": 3,
+      "t": 3.633,
+      "text": "黒く濡れて見える所は氷です。白い砂の方へ足を。",
+      "who": "toma"
+    },
+    {
+      "kind": "line",
+      "node": "FirstLetter",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 6,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "FirstLetter"
+      },
+      "seq": 4,
+      "t": 4.733,
+      "text": "小屋まで描いた手間が、今になって指に伝わる。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "FirstLetter",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 7,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "FirstLetter"
+      },
+      "seq": 5,
+      "t": 5.767,
+      "text": "便せんを地図の隣に置いた。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "FirstLetter",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 8,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "FirstLetter"
+      },
+      "seq": 6,
+      "t": 6.567,
+      "text": "地図をありがとうございました。今日の仕事は楽でし",
+      "who": "akari"
+    },
+    {
+      "kind": "line",
+      "node": "FirstLetter",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 9,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "FirstLetter"
+      },
+      "seq": 7,
+      "t": 7.7,
+      "text": "……ここは、消そう。",
+      "who": "akari"
+    },
+    {
+      "kind": "choice",
+      "node": "FirstLetter",
+      "options": [
+        "「私は、坂をゆっくり上がります」と添える",
+        "地図の分かりやすさに礼を書く"
+      ],
+      "picked": 0,
+      "seq": 8,
+      "t": 8.5
+    },
+    {
+      "kind": "line",
+      "node": "FirstLetter",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 11,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "FirstLetter"
+      },
+      "seq": 8,
+      "t": 9.533,
+      "text": "石垣の先から、歩幅を小さくしました。",
+      "who": "akari"
+    },
+    {
+      "kind": "line",
+      "node": "FirstLetter",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 12,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "FirstLetter"
+      },
+      "seq": 9,
+      "t": 10.533,
+      "text": "私は、坂をゆっくり上がります。",
+      "who": "akari"
+    },
+    {
+      "kind": "line",
+      "node": "FirstLetter",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 13,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "FirstLetter"
+      },
+      "seq": 10,
+      "t": 11.433,
+      "text": "その二行に、理由は足さなかった。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "FirstLetter",
+      "probes": {
+        "$own_pace": true,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 14,
+        "mode": "nvl",
+        "ownPace": true,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "FirstLetter"
+      },
+      "seq": 11,
+      "t": 12.333,
+      "text": "小野灯といいます。今日から配達を手伝っています。",
+      "who": "akari"
+    },
+    {
+      "kind": "line",
+      "node": "FirstLetter",
+      "probes": {
+        "$own_pace": true,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 15,
+        "mode": "nvl",
+        "ownPace": true,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "FirstLetter"
+      },
+      "seq": 12,
+      "t": 13.467,
+      "text": "宛名の所で、ペン先が浮いた。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "FirstLetter",
+      "probes": {
+        "$own_pace": true,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 16,
+        "mode": "nvl",
+        "ownPace": true,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "FirstLetter"
+      },
+      "seq": 13,
+      "t": 14.3,
+      "text": "工房の方へ、とだけ書き、窓から渡せる大きさに折る。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "FirstLetter",
+      "probes": {
+        "$own_pace": true,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 17,
+        "mode": "nvl",
+        "ownPace": true,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "FirstLetter"
+      },
+      "seq": 14,
+      "t": 15.4,
+      "text": "返事を求める行は足さず、封を押さえた。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "FirstLetter",
+      "probes": {
+        "$own_pace": true,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 18,
+        "mode": "nvl",
+        "ownPace": true,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "FirstLetter"
+      },
+      "seq": 15,
+      "t": 16.367,
+      "text": "明朝の鞄のそばに、封筒を立てかける。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "FirstLetter",
+      "probes": {
+        "$own_pace": true,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 19,
+        "mode": "nvl",
+        "ownPace": true,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "FirstLetter"
+      },
+      "seq": 16,
+      "t": 17.3,
+      "text": "手袋の支度に、その白い一枚が加わった。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "StudioWindow",
+      "probes": {
+        "$own_pace": true,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 20,
+        "mode": "bottom",
+        "ownPace": true,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "studio_eaves",
+        "sharedTiredness": false,
+        "talk": "StudioWindow"
+      },
+      "seq": 0,
+      "t": 18.267,
+      "text": "翌朝は小さな歩幅のまま、工房まで上った。",
+      "who": ""
+    }
+  ],
+  "flow": "e2e/tape_own_pace.flow",
+  "fps": 30,
+  "frames": [
+    {
+      "file": "frames/world/f0044.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seq": 0,
+      "t": 1.467
+    },
+    {
+      "file": "frames/all/f0044.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "FirstLetter",
+      "seq": 0,
+      "t": 1.467
+    },
+    {
+      "at": 0.25,
+      "cmd": "show",
+      "file": "frames/world/f0049.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seconds": 0.4,
+      "seq": 0,
+      "step": 0,
+      "t": 1.633
+    },
+    {
+      "at": 0.5,
+      "cmd": "show",
+      "file": "frames/world/f0052.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seconds": 0.4,
+      "seq": 0,
+      "step": 0,
+      "t": 1.733
+    },
+    {
+      "at": 0.75,
+      "cmd": "show",
+      "file": "frames/world/f0055.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seconds": 0.4,
+      "seq": 0,
+      "step": 0,
+      "t": 1.833
+    },
+    {
+      "file": "frames/world/f0075.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seq": 1,
+      "t": 2.5
+    },
+    {
+      "file": "frames/all/f0075.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "FirstLetter",
+      "seq": 1,
+      "t": 2.5
+    },
+    {
+      "file": "frames/world/f0108.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seq": 2,
+      "t": 3.6
+    },
+    {
+      "file": "frames/all/f0108.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "FirstLetter",
+      "seq": 2,
+      "t": 3.6
+    },
+    {
+      "file": "frames/world/f0141.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seq": 3,
+      "t": 4.7
+    },
+    {
+      "file": "frames/all/f0141.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "FirstLetter",
+      "seq": 3,
+      "t": 4.7
+    },
+    {
+      "file": "frames/world/f0172.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seq": 4,
+      "t": 5.733
+    },
+    {
+      "file": "frames/all/f0172.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "FirstLetter",
+      "seq": 4,
+      "t": 5.733
+    },
+    {
+      "at": 0.25,
+      "cmd": "hide",
+      "file": "frames/world/f0177.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seconds": 0.4,
+      "seq": 4,
+      "step": 0,
+      "t": 5.9
+    },
+    {
+      "at": 0.5,
+      "cmd": "hide",
+      "file": "frames/world/f0180.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seconds": 0.4,
+      "seq": 4,
+      "step": 0,
+      "t": 6
+    },
+    {
+      "at": 0.75,
+      "cmd": "hide",
+      "file": "frames/world/f0183.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seconds": 0.4,
+      "seq": 4,
+      "step": 0,
+      "t": 6.1
+    },
+    {
+      "file": "frames/world/f0196.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seq": 5,
+      "t": 6.533
+    },
+    {
+      "file": "frames/all/f0196.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "FirstLetter",
+      "seq": 5,
+      "t": 6.533
+    },
+    {
+      "file": "frames/world/f0230.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seq": 6,
+      "t": 7.667
+    },
+    {
+      "file": "frames/all/f0230.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "FirstLetter",
+      "seq": 6,
+      "t": 7.667
+    },
+    {
+      "file": "frames/world/f0254.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seq": 7,
+      "t": 8.467
+    },
+    {
+      "file": "frames/all/f0254.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "FirstLetter",
+      "seq": 7,
+      "t": 8.467
+    },
+    {
+      "file": "frames/world/f0315.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seq": 8,
+      "t": 10.5
+    },
+    {
+      "file": "frames/all/f0315.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "FirstLetter",
+      "seq": 8,
+      "t": 10.5
+    },
+    {
+      "file": "frames/world/f0342.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seq": 9,
+      "t": 11.4
+    },
+    {
+      "file": "frames/all/f0342.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "FirstLetter",
+      "seq": 9,
+      "t": 11.4
+    },
+    {
+      "file": "frames/world/f0369.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seq": 10,
+      "t": 12.3
+    },
+    {
+      "file": "frames/all/f0369.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "FirstLetter",
+      "seq": 10,
+      "t": 12.3
+    },
+    {
+      "file": "frames/world/f0403.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seq": 11,
+      "t": 13.433
+    },
+    {
+      "file": "frames/all/f0403.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "FirstLetter",
+      "seq": 11,
+      "t": 13.433
+    },
+    {
+      "file": "frames/world/f0428.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seq": 12,
+      "t": 14.267
+    },
+    {
+      "file": "frames/all/f0428.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "FirstLetter",
+      "seq": 12,
+      "t": 14.267
+    },
+    {
+      "file": "frames/world/f0461.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seq": 13,
+      "t": 15.367
+    },
+    {
+      "file": "frames/all/f0461.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "FirstLetter",
+      "seq": 13,
+      "t": 15.367
+    },
+    {
+      "file": "frames/world/f0490.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seq": 14,
+      "t": 16.333
+    },
+    {
+      "file": "frames/all/f0490.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "FirstLetter",
+      "seq": 14,
+      "t": 16.333
+    },
+    {
+      "file": "frames/world/f0518.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seq": 15,
+      "t": 17.267
+    },
+    {
+      "file": "frames/all/f0518.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "FirstLetter",
+      "seq": 15,
+      "t": 17.267
+    },
+    {
+      "file": "frames/world/f0547.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "FirstLetter",
+      "seq": 16,
+      "t": 18.233
+    },
+    {
+      "file": "frames/all/f0547.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "FirstLetter",
+      "seq": 16,
+      "t": 18.233
+    },
+    {
+      "at": 0.25,
+      "cmd": "bg",
+      "file": "frames/world/f0560.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "StudioWindow",
+      "seconds": 1.5,
+      "seq": -1,
+      "step": 0,
+      "t": 18.667
+    },
+    {
+      "at": 0.5,
+      "cmd": "bg",
+      "file": "frames/world/f0571.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "StudioWindow",
+      "seconds": 1.5,
+      "seq": -1,
+      "step": 0,
+      "t": 19.033
+    },
+    {
+      "at": 0.75,
+      "cmd": "bg",
+      "file": "frames/world/f0582.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "StudioWindow",
+      "seconds": 1.5,
+      "seq": -1,
+      "step": 0,
+      "t": 19.4
+    },
+    {
+      "file": "frames/world/f0593.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "StudioWindow",
+      "seq": 0,
+      "t": 19.767
+    },
+    {
+      "file": "frames/all/f0593.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "StudioWindow",
+      "seq": 0,
+      "t": 19.767
+    }
+  ],
+  "game": "sound-novel-starter",
+  "lines": {
+    "100": {
+      "node": "StudioWindow",
+      "text": "翌朝は小さな歩幅のまま、工房まで上った。",
+      "who": "地の文"
+    },
+    "101": {
+      "node": "StudioWindow",
+      "text": "郵便を入れ終えてから、私の封筒を取り出した。",
+      "who": "地の文"
+    },
+    "102": {
+      "cmd": "<<show toma plain at=right>>",
+      "node": "StudioWindow"
+    },
+    "103": {
+      "node": "StudioWindow",
+      "text": "地図、助かりました。小野灯です。これ、お礼です。",
+      "who": "灯"
+    },
+    "104": {
+      "node": "StudioWindow",
+      "text": "榎本冬馬です。受け取ります。",
+      "who": "冬馬"
+    },
+    "105": {
+      "node": "StudioWindow",
+      "text": "帰りは赤い小屋を回りました。",
+      "who": "灯"
+    },
+    "106": {
+      "node": "StudioWindow",
+      "text": "石垣は、十一時でも凍るので。",
+      "who": "冬馬"
+    },
+    "107": {
+      "node": "StudioWindow",
+      "text": "そうでしたか。今朝もまだ光ってました。",
+      "who": "灯"
+    },
+    "108": {
+      "node": "StudioWindow",
+      "text": "午後二時なら、石垣の端まで日が入ります。",
+      "who": "冬馬"
+    },
+    "109": {
+      "node": "StudioWindow",
+      "text": "冬馬は封筒の端を両手で持った。奥の机には版木がある。",
+      "who": "地の文"
+    },
+    "110": {
+      "node": "StudioWindow",
+      "text": "紙いっぱいの声に顔が重なり、用意した世間話を飲み込んだ。",
+      "who": "地の文"
+    },
+    "111": {
+      "node": "StudioWindow",
+      "text": "その木、彫っている途中ですか。",
+      "who": "灯"
+    },
+    "112": {
+      "node": "StudioWindow",
+      "text": "ここでお仕事を？",
+      "who": "灯"
+    },
+    "113": {
+      "cmd": "<<show toma puzzled>>",
+      "node": "StudioWindow"
+    },
+    "114": {
+      "node": "StudioWindow",
+      "text": "木版の仕事で、冬だけ借りています。",
+      "who": "冬馬"
+    },
+    "115": {
+      "node": "StudioWindow",
+      "text": "春には町へ戻ります。",
+      "who": "冬馬"
+    },
+    "116": {
+      "cmd": "<<show toma plain>>",
+      "node": "StudioWindow"
+    },
+    "117": {
+      "node": "StudioWindow",
+      "text": "じゃあ、次の配達に行ってきます！",
+      "who": "灯"
+    },
+    "118": {
+      "node": "StudioWindow",
+      "text": "門の右、石が出ています。",
+      "who": "冬馬"
+    },
+    "119": {
+      "node": "StudioWindow",
+      "text": "背を向けると、封の端を切る音がした。",
+      "who": "地の文"
+    },
+    "120": {
+      "node": "StudioWindow",
+      "text": "春まで。手袋の中で、指を一度握った。",
+      "who": "地の文"
+    },
+    "121": {
+      "cmd": "<<hide toma>>",
+      "node": "StudioWindow"
+    },
+    "122": {
+      "cmd": "<<jump Reply>>",
+      "node": "StudioWindow"
+    },
+    "62": {
+      "cmd": "<<audio ambience off>>",
+      "node": "FirstLetter"
+    },
+    "63": {
+      "cmd": "<<bg desk_room grade=lamplight time=1.5>>",
+      "node": "FirstLetter"
+    },
+    "64": {
+      "cmd": "<<window nvl>>",
+      "node": "FirstLetter"
+    },
+    "65": {
+      "node": "FirstLetter",
+      "text": "帰宅して鞄を床に置き、湯の入った椀で手を温めた。",
+      "who": "地の文"
+    },
+    "66": {
+      "node": "FirstLetter",
+      "text": "指が曲がるようになってから、木机に地図を開く。",
+      "who": "地の文"
+    },
+    "67": {
+      "cmd": "<<show map>>",
+      "node": "FirstLetter"
+    },
+    "68": {
+      "node": "FirstLetter",
+      "text": "石垣の北側は、十一時を過ぎても日陰です。",
+      "who": "冬馬"
+    },
+    "69": {
+      "node": "FirstLetter",
+      "text": "赤い小屋を回ると坂が緩く、手すりも使えます。",
+      "who": "冬馬"
+    },
+    "70": {
+      "node": "FirstLetter",
+      "text": "黒く濡れて見える所は氷です。白い砂の方へ足を。",
+      "who": "冬馬"
+    },
+    "71": {
+      "node": "FirstLetter",
+      "text": "小屋まで描いた手間が、今になって指に伝わる。",
+      "who": "地の文"
+    },
+    "72": {
+      "cmd": "<<hide map>>",
+      "node": "FirstLetter"
+    },
+    "73": {
+      "cmd": "<<window clear>>",
+      "node": "FirstLetter"
+    },
+    "74": {
+      "node": "FirstLetter",
+      "text": "便せんを地図の隣に置いた。",
+      "who": "地の文"
+    },
+    "75": {
+      "node": "FirstLetter",
+      "text": "地図をありがとうございました。今日の仕事は楽でし",
+      "who": "灯"
+    },
+    "76": {
+      "node": "FirstLetter",
+      "text": "……ここは、消そう。",
+      "who": "灯"
+    },
+    "77": {
+      "node": "FirstLetter",
+      "text": "「私は、坂をゆっくり上がります」と添える",
+      "who": "地の文"
+    },
+    "78": {
+      "node": "FirstLetter",
+      "text": "石垣の先から、歩幅を小さくしました。",
+      "who": "灯"
+    },
+    "79": {
+      "node": "FirstLetter",
+      "text": "私は、坂をゆっくり上がります。",
+      "who": "灯"
+    },
+    "80": {
+      "node": "FirstLetter",
+      "text": "その二行に、理由は足さなかった。",
+      "who": "地の文"
+    },
+    "82": {
+      "node": "FirstLetter",
+      "text": "地図の分かりやすさに礼を書く",
+      "who": "地の文"
+    },
+    "83": {
+      "node": "FirstLetter",
+      "text": "斜線のおかげで、帰りは足の置き場が分かりました。",
+      "who": "灯"
+    },
+    "84": {
+      "node": "FirstLetter",
+      "text": "赤い小屋の角まで描いてあって、迷いませんでした。",
+      "who": "灯"
+    },
+    "85": {
+      "node": "FirstLetter",
+      "text": "道のことを確かに書けたので、そこで結んだ。",
+      "who": "地の文"
+    },
+    "86": {
+      "node": "FirstLetter",
+      "text": "小野灯といいます。今日から配達を手伝っています。",
+      "who": "灯"
+    },
+    "87": {
+      "node": "FirstLetter",
+      "text": "宛名の所で、ペン先が浮いた。",
+      "who": "地の文"
+    },
+    "88": {
+      "node": "FirstLetter",
+      "text": "工房の方へ、とだけ書き、窓から渡せる大きさに折る。",
+      "who": "地の文"
+    },
+    "89": {
+      "node": "FirstLetter",
+      "text": "返事を求める行は足さず、封を押さえた。",
+      "who": "地の文"
+    },
+    "90": {
+      "node": "FirstLetter",
+      "text": "明朝の鞄のそばに、封筒を立てかける。",
+      "who": "地の文"
+    },
+    "91": {
+      "node": "FirstLetter",
+      "text": "手袋の支度に、その白い一枚が加わった。",
+      "who": "地の文"
+    },
+    "92": {
+      "cmd": "<<jump StudioWindow>>",
+      "node": "FirstLetter"
+    },
+    "97": {
+      "cmd": "<<audio ambience amb_winter_wind>>",
+      "node": "StudioWindow"
+    },
+    "98": {
+      "cmd": "<<bg studio_eaves grade=morning time=1.5>>",
+      "node": "StudioWindow"
+    },
+    "99": {
+      "cmd": "<<window bottom>>",
+      "node": "StudioWindow"
+    }
+  },
+  "msg": {
+    "cps": 40,
+    "cy": 0.4496,
+    "font": 0.0214,
+    "lh": 0.035,
+    "padBot": 0.7137,
+    "padTop": 0.0214,
+    "when": {
+      "mode": "Adv"
+    },
+    "x0": 0.0593,
+    "x1": 0.9407
+  },
+  "node": "FirstLetter",
+  "objects": [
+    {
+      "from": 0,
+      "id": "backdrop",
+      "name": "背景（灯の部屋）",
+      "rect": {
+        "h": 1,
+        "w": 1,
+        "x": 0,
+        "y": 0
+      },
+      "to": 18.267
+    },
+    {
+      "from": 0,
+      "id": "message",
+      "name": "メッセージウィンドウ",
+      "rect": {
+        "h": 0.735,
+        "w": 0.786,
+        "x": 0.059,
+        "y": 0.082
+      },
+      "to": 8.5
+    },
+    {
+      "from": 0,
+      "id": "quick_menu",
+      "name": "クイックメニュー",
+      "rect": {
+        "h": 0.169,
+        "w": 0.122,
+        "x": 0.868,
+        "y": 0.07
+      },
+      "to": 19.8
+    },
+    {
+      "from": 1.5,
+      "id": "map",
+      "name": "手描きの地図",
+      "rect": {
+        "h": 0.28,
+        "w": 0.485,
+        "x": 0.257,
+        "y": 0.69
+      },
+      "to": 5.767
+    },
+    {
+      "from": 8.5,
+      "id": "message",
+      "name": "メッセージウィンドウ",
+      "rect": {
+        "h": 0.576,
+        "w": 0.786,
+        "x": 0.059,
+        "y": 0.082
+      },
+      "to": 9.533
+    },
+    {
+      "from": 8.5,
+      "id": "choices",
+      "name": "選択肢",
+      "rect": {
+        "h": 0.14,
+        "w": 0.786,
+        "x": 0.059,
+        "y": 0.675
+      },
+      "to": 9.533
+    },
+    {
+      "from": 9.533,
+      "id": "message",
+      "name": "メッセージウィンドウ",
+      "rect": {
+        "h": 0.735,
+        "w": 0.786,
+        "x": 0.059,
+        "y": 0.082
+      },
+      "to": 19.8
+    },
+    {
+      "from": 18.267,
+      "id": "backdrop",
+      "name": "背景（工房の軒先）",
+      "rect": {
+        "h": 1,
+        "w": 1,
+        "x": 0,
+        "y": 0
+      },
+      "to": 19.8
+    }
+  ],
+  "playUrl": "",
+  "probeNames": {
+    "logSize": "ログ",
+    "mode": "出し方",
+    "phase": "場面",
+    "photo": "背景"
+  },
+  "probes": {
+    "logSize": [
+      [
+        0,
+        1
+      ],
+      [
+        0.433,
+        2
+      ],
+      [
+        1.5,
+        3
+      ],
+      [
+        2.533,
+        4
+      ],
+      [
+        3.633,
+        5
+      ],
+      [
+        4.733,
+        6
+      ],
+      [
+        5.767,
+        7
+      ],
+      [
+        6.567,
+        8
+      ],
+      [
+        7.7,
+        9
+      ],
+      [
+        9.533,
+        11
+      ],
+      [
+        10.533,
+        12
+      ],
+      [
+        11.433,
+        13
+      ],
+      [
+        12.333,
+        14
+      ],
+      [
+        13.467,
+        15
+      ],
+      [
+        14.3,
+        16
+      ],
+      [
+        15.4,
+        17
+      ],
+      [
+        16.367,
+        18
+      ],
+      [
+        17.3,
+        19
+      ],
+      [
+        18.267,
+        20
+      ]
+    ],
+    "mode": [
+      [
+        0,
+        "nvl"
+      ],
+      [
+        18.267,
+        "bottom"
+      ]
+    ],
+    "phase": [
+      [
+        0,
+        "Reading"
+      ]
+    ],
+    "photo": [
+      [
+        0,
+        "desk_room"
+      ],
+      [
+        18.267,
+        "studio_eaves"
+      ]
+    ]
+  },
+  "ranLines": [
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 66
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 67
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 68
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 69
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 70
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 71
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 72
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 73
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 74
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 75
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 76
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 77
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 78
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 79
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 80
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 81
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 86
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 87
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 88
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 89
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 90
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 91
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 92
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 97
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 98
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 99
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 100
+    }
+  ],
+  "scenes": [
+    {
+      "id": "letter",
+      "name": "letter",
+      "t": 0
+    },
+    {
+      "id": "choice",
+      "name": "choice",
+      "t": 9.533
+    },
+    {
+      "id": "eaves",
+      "name": "eaves",
+      "t": 18.3
+    }
+  ],
+  "screen": {
+    "h": 1170,
+    "w": 540
+  },
+  "sounds": [
+    {
+      "kind": "ambience",
+      "label": "amb_winter_wind",
+      "line": 100,
+      "name": "amb_winter_wind",
+      "t": 18.267
+    }
+  ],
+  "speaker": {
+    "冬馬": "toma",
+    "地の文": "",
+    "坂の家の人": "neighbor",
+    "灯": "akari",
+    "郵便局の人": "clerk"
+  },
+  "speakers": [
+    {
+      "color": "#e9c873",
+      "id": "",
+      "ink": "#f3eee4",
+      "name": "地の文"
+    },
+    {
+      "color": "#e9c873",
+      "id": "akari",
+      "ink": "#f3eee4",
+      "name": "灯"
+    },
+    {
+      "color": "#e9c873",
+      "id": "clerk",
+      "ink": "#f3eee4",
+      "name": "郵便局の人"
+    },
+    {
+      "color": "#e9c873",
+      "id": "neighbor",
+      "ink": "#f3eee4",
+      "name": "坂の家の人"
+    },
+    {
+      "color": "#e9c873",
+      "id": "toma",
+      "ink": "#f3eee4",
+      "name": "冬馬"
+    }
+  ],
+  "timeline": [
+    [
+      0,
+      65
+    ],
+    [
+      0.433,
+      66
+    ],
+    [
+      1.5,
+      68
+    ],
+    [
+      2.533,
+      69
+    ],
+    [
+      3.633,
+      70
+    ],
+    [
+      4.733,
+      71
+    ],
+    [
+      5.767,
+      74
+    ],
+    [
+      6.567,
+      75
+    ],
+    [
+      7.7,
+      76
+    ],
+    [
+      8.5,
+      77
+    ],
+    [
+      9.533,
+      78
+    ],
+    [
+      10.533,
+      79
+    ],
+    [
+      11.433,
+      80
+    ],
+    [
+      12.333,
+      86
+    ],
+    [
+      13.467,
+      87
+    ],
+    [
+      14.3,
+      88
+    ],
+    [
+      15.4,
+      89
+    ],
+    [
+      16.367,
+      90
+    ],
+    [
+      17.3,
+      91
+    ],
+    [
+      18.267,
+      100
+    ]
+  ],
+  "title": "雪どけを待たない便り",
+  "yarn": "assets/talk/yukidoke.yarn"
+}

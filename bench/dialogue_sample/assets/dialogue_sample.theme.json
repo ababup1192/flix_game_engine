@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "title": "色",
+  "note": "絵の見え方。画風は 4 色のドット絵で、色はこの 4 つだけ。bg=最も暗い色（輪郭・影・画面の縁）/ accentDark=暗い面 / accent=明るい面 / accentLight=最も明るい色。ドット絵の legend（k・d・a・A）と空の塗りがこの 4 色を引く。",
+  "bg": "#081820",
+  "accent": "#88c070",
+  "accentLight": "#e0f8d0",
+  "accentDark": "#346856"
+}

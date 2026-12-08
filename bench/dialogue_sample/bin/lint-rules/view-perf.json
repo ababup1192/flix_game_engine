@@ -1,0 +1,70 @@
+{
+  "note": "lint-view-perf（毎コマ通る View の中で、作ると遅い engine の関数を呼んでいないか）の規約データ。この JSON が source of truth で、bin/fge view-perf はこれを読んで動く。View の入口は名前でなく構造で決める: entries の関数（Resources.view）に渡した式の中の def から、呼び出しを辿って届く def。索引は bin/fge refactor の build/refactor/spans-resolved.tsv（コンパイラの名前解決の物）を読む。severity が stop の規則はコミットで止め、warn は知らせるだけ。コミット時はステージした差分の + 行にある呼び出しだけを見る（今あるぶんは --all で一覧する）。ゲームが自分の除外を足すときは bin/lint-rules/view-perf.local.json（{\"exempt\": {...}}）に書く。ここはエンジンが配るたびに上書きされるが、そちらは残る。",
+  "scopeSuffixes": [
+    ".flix"
+  ],
+  "skipPrefixes": [
+    "build/",
+    "lib/",
+    "testdata/",
+    "docs/",
+    "agents-pack/",
+    "engine/",
+    "engine_world/",
+    "engine_tools/",
+    "engine_web/",
+    "engine_full/",
+    "render_gl/"
+  ],
+  "skipDirNames": [
+    "testdata",
+    "build",
+    "lib",
+    "test"
+  ],
+  "engineMarkers": [
+    "engine_world/flix.toml"
+  ],
+  "entries": [
+    "Resources.view"
+  ],
+  "rules": [
+    {
+      "id": "static-group",
+      "severity": "stop",
+      "names": [
+        "Scene3d.staticGroup"
+      ],
+      "what": "Scene3d.staticGroup",
+      "instead": "読み込みで 1 回 Scene3d.staticGroup を作って Resources に置き、View は毎コマ groups に載せるだけにする。色だけ変えるなら Scene3d.withGroupTint（docs/performance.md の 12 節）"
+    },
+    {
+      "id": "mesh-build",
+      "severity": "stop",
+      "names": [
+        "Mesh3d.fromPolygons",
+        "Mesh3d.fromArrays",
+        "Mesh3d.fromTexturedPolygons",
+        "Mesh3d.fromObj",
+        "Texture3d.fromArgb",
+        "Texture3d.fromImage",
+        "Texture3d.fromPlatformImage",
+        "Texture3d.fromRgba16Float"
+      ],
+      "what": "メッシュ・テクスチャの組み立て",
+      "instead": "読み込みで 1 回作って Resources に置き、View は値で受け取って使い回す。作るたびに中身のハッシュを数え、描く側の表も引き直す。形が毎コマ変わるなら動く物は変形（Instance3d の行列）で表す（docs/performance.md の 12 節）"
+    },
+    {
+      "id": "material-build",
+      "severity": "warn",
+      "names": [
+        "Scene3d.material",
+        "Scene3d.texturedMaterial",
+        "Scene3d.withAlphaBlend"
+      ],
+      "what": "材質の組み立て",
+      "instead": "読み込みで 1 回作って Resources に置く。毎コマ変える数は Scene3d.withParams、透かすなら Scene3d.withDitherOpacity、1 体ごとの色は Scene3d.withTint（値が毎コマ同じなら遅くない: その時は view-perf.local.json の exempt へ理由つきで）"
+    }
+  ],
+  "exempt": {}
+}

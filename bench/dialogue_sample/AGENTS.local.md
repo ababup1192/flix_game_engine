@@ -1,0 +1,58 @@
+# このゲーム固有の設計原則
+
+（ここに、このゲームだけの原則を書く。共通の作法はエンジン側の AGENTS.core.md が
+sync で AGENTS.md に入るので、重複して書かない。書いたらこのゲームのフォルダで
+`make sync-agents` を打って AGENTS.md に反映する。）
+
+例:
+- 画面に文字を出さない。すべて絵と音で伝える。
+- プレイヤーは死なない。失敗は時間の損だけで表す。
+
+## 書き方の決まり（check の回し方）
+
+- 雛形の src は全部を cat しない。`bin/fge refactor outline <ファイル>` で目次を見て、要る宣言だけ `bin/fge refactor show <Mod.名前>` で読む。
+- 自作する前に `bin/fge guide <やりたいこと>` で engine の部品を引く（盤・経路・乱数・なめらかな変化・形など）。
+- 1 つのモジュールは 1 回の Write で最後まで書き切る。モジュールを書き終えるまで `bin/fge check` しない（書きかけの間の赤は、まだ直していない他のファイルの赤が混ざるだけ）。
+- World・Doc の欄・入力の欄を作り替えるなら、最初の check の前に雛形の test（`TestHero`・`TestRules`・`TestGame`・`TestDocRow`・`TestShippedDocRow`・`TestStarts`）を `git rm` する。雛形の World を前提にしているので直すと 1 本ずつの往復になり、緑になる直前まで赤が残る。新しい test は check が緑になってから自分の World に合わせて書く。`src/dev/render/*.flix` は消さず、World の名前を変えたら一緒に直す。
+- check が落ちたら `.test-logs/check.log` の全部のエラーを見て、まとめて 1 回で直す（1 つのエラーに 1 手を使わない）。
+- 書く前に避ける Flix の落とし穴:
+  - 予約語は欄・変数・関数の名前に使えない: `def` `case` `from` `run` `type` `mod` `enum` `fix` `as` `into` `spawn` `region` `project` `solve` `inject` `handler` `query` `select` `where`
+  - `Option.isSome`・`orElse` は無い → `Option.nonEmpty`・`Option.isEmpty`・`Option.getWithDefault(既定, o)`
+  - `Math.*`・`Float64.sqrt/sin/cos/pi/clamp` は無い → engine の `Num`（`use fge::{Num}`）: `Num.sqrt`・`Num.sin`・`Num.pi()`・`Num.clamp(lo, hi, x)`・`Num.clampInt(lo, hi, x)`
+  - `Either` は無い → `Result[e, a]`（`Ok`・`Err`）か自分の enum。`Int64.fromInt32` は無い → `Int32.toInt64(x)`。`Float64.compare` は無い → `a <=> b`。`Int32.clamp` は使えない → `Num.clampInt`
+  - `Array.fill` は無い → `Array.repeat(rc, n, x)`。engine の型は mod の頭に `use fge::{名前}`（`bin/fge engine-uses` で足せる）
+  - record の更新は `{ 欄 = 値 | r }`（元の record が右）。record は Eq を持てない（比べるなら 1 欄の enum で包む）
+  - `///` は宣言（`def`・`type`・`enum`・`mod`）の前にだけ書く。record の欄の前・式の中のコメントは `//`
+  - Python などの台本で .flix を書き出す時、文字列の値は `json.dumps(s, ensure_ascii=False)` で囲む（`"`・`\`・改行がそのまま Flix の文字列として通る）
+
+## 状態の置き場
+
+- 場面の値は場面の enum（`World.Screen` の case の payload）の中に・Doc と描く元は `Res` に。World の一番上の欄に足していかない。
+
+## Doc の欄（値は直書きせず Doc へ。1 つの Doc = src/doc/XxxDoc.flix）
+
+- 形は `GameDoc.flix` と同じ: `Rec = { 欄 = 型 }` を `enum Doc(Rec)` で包み、`spec()` で欄を宣言する（`file`・`defaults` も同じファイル）。
+- 欄 1 つ: `DocField.float("heroSpeed", r -> r#heroSpeed, (v, r) -> { heroSpeed = v | r }) |> DocField.range(0.0, 600.0) |> DocField.label("主人公の速さ") |> DocField.group("tuning")`。
+  種類は `float`・`int`・`text`・`textList`・`bool`・`hex`（Color）・`choice`。並べるのは `DocSpec.make("名前", List#{ 欄… })`。色は `DocSpec.colorOf(spec, rec, key): Option[Color]`。
+- Doc を足す手順: `GameDoc.flix` を写して XxxDoc.flix を作る → `Res` の型・`defaults`・`docRows` に 1 行ずつ → `assets/*.json` を置く → `bin/fge task doc-schema`。
+
+## 絵の道
+
+- 出来た画面は `bin/fge render <場面名>` の PNG を Read で見る。画面を操作する道具（computer-use）は読み込まない。
+- 絵は台本（`art/*.px.star` など）→ `bin/fge px build <台本>` → `bin/fge px check <sprite.json>`（色の門は `art/game.colorgate.json`・色はテーマの 4 色）。sprite.json の形は `assets/` の物の先頭を見る。
+- 絵を担当（サブエージェント）へ渡す時は、自分で `/pixel-art` を読まず、依頼文に「先に /pixel-art を読む」と書く。
+
+## 仕事の配り方
+
+- 最初の `[check] OK` の後は、新しいファイルを丸ごと書く仕事（1 ファイル 1 担当）と絵（sprite.json・見た目の確認）をサブエージェントへ渡す。依頼文には作るファイル名・使う型と関数の名前・終わりの条件（`bin/fge check` が通る）を書く。
+- 報告は 5 行までで、書いた本文やログを貼らせない。受け取ったら全文は読まず `bin/fge refactor outline <ファイル>` で確かめる。.flix を書く担当は同時に 1 人まで（型検査が相手の書きかけで止まる）。絵の担当は並べてよい。
+
+## このゲームの画風
+
+（テンプレ game-starter の画風の仮置き。**最初に決めて、ここに** 自分の画風を書き直す — 決め方は画風の聞き取りスキル）
+- **仮置き**（雛形の 4 色・液晶の濃緑のドット絵）。絵を描く前に自分のゲームの画風へ書き換える（`/style-interview`）。書き換えるまでの縛りは雛形の物: 色は ThemeDoc の 4 色だけ・グロー・アルファ・ふち光は使わない。
+
+## 骨組みの形
+
+- 表紙（`World.Screen.Title`）から Enter かクリックで遊び（`Play`）へ進む。主人公は `Play` の中にだけいる。
+- 終了の確認（`World.Quit`・`Press`・`askQuit`・`e2e/quit.flow`）と、窓の文言は骨組みの一部。

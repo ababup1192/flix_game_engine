@@ -1,0 +1,436 @@
+{
+  "version": 1,
+  "title": "ドット絵",
+  "note": "4 色のドット絵（画風 B）。文字は意味色キーで、実色は ThemeDoc.resolver が解決する: k=最も暗い色（輪郭・影）・d=暗い面・a=明るい面・A=最も明るい色。色はこの 4 つだけで、仕上げ（ふち光・ディザ）は掛けず、全部を手で打つ。",
+  "entityId": "dialogue_sample.sprites",
+  "paletteFile": "assets/dialogue_sample.theme.json",
+  "legend": {
+    "k": "bg",
+    "d": "accentDark",
+    "a": "accent",
+    "A": "accentLight"
+  },
+  "sprites": {
+    "hero": {
+      "note": "18×24 の flix くん（f の形の主役）。足元の中央の最下段のセルが anchor（置いた点 = 足の位置）。idle は目をつぶるコマ入り・walk は接地 2 つと通過の 3 コマで往復（接地は手前の足が明るい・奥の足が暗い）。",
+      "anchor": {
+        "x": 9.0,
+        "y": 23.0
+      },
+      "clips": {
+        "idle": {
+          "frames": [
+            "idle",
+            "idle",
+            "idle",
+            "idle_b"
+          ],
+          "fps": 3.0,
+          "loop": "Forward"
+        },
+        "walk": {
+          "frames": [
+            "walk_a",
+            "walk_pass",
+            "walk_b"
+          ],
+          "fps": 8.0,
+          "loop": "PingPong"
+        }
+      },
+      "frames": {
+        "idle": [
+          ".......kkkk.......",
+          "......kAAAAkk.....",
+          ".....kAAAAAAAkkk..",
+          "....kAAAAAAAAAAAk.",
+          "....kAAAAAAAkkAAAk",
+          "...kAAAAAAAAk.kAAk",
+          "...kkkkkkkkkkkkkk.",
+          "..kAAAAAAAAAAAAk..",
+          "..kAAAAAAAAAAAAk..",
+          "...kkkkkkkkkkkk...",
+          ".....kaaaaadk.....",
+          ".....kaAaaAdk.....",
+          ".....kaAaaAdk.....",
+          "...kkkaaaaadkkk...",
+          "..kaaaaaaaaaaadk..",
+          "..kaaaaaaaaaaadk..",
+          "..kdddaaaaaadddk..",
+          ".kkkkkaaaaadkkkkk.",
+          "kAAk.kaaaaadk.kAAk",
+          "kAAk.kddddddk.kAAk",
+          ".kk..kkkkkkkkk.kk.",
+          "....kAAAAkAAAAk...",
+          "....kAAAAkAAAAk...",
+          ".....kkkk.kkkk...."
+        ],
+        "idle_b": [
+          ".......kkkk.......",
+          "......kAAAAkk.....",
+          ".....kAAAAAAAkkk..",
+          "....kAAAAAAAAAAAk.",
+          "....kAAAAAAAkkAAAk",
+          "...kAAAAAAAAk.kAAk",
+          "...kkkkkkkkkkkkkk.",
+          "..kAAAAAAAAAAAAk..",
+          "..kAAAAAAAAAAAAk..",
+          "...kkkkkkkkkkkk...",
+          ".....kaaaaadk.....",
+          ".....kaaaaadk.....",
+          ".....kaAaaAdk.....",
+          "...kkkaaaaadkkk...",
+          "..kaaaaaaaaaaadk..",
+          "..kaaaaaaaaaaadk..",
+          "..kdddaaaaaadddk..",
+          ".kkkkkaaaaadkkkkk.",
+          "kAAk.kaaaaadk.kAAk",
+          "kAAk.kddddddk.kAAk",
+          ".kk..kkkkkkkkk.kk.",
+          "....kAAAAkAAAAk...",
+          "....kAAAAkAAAAk...",
+          ".....kkkk.kkkk...."
+        ],
+        "walk_a": [
+          "..................",
+          ".......kkkk.......",
+          "......kAAAAkk.....",
+          ".....kAAAAAAAkkk..",
+          "....kAAAAAAAAAAAk.",
+          "....kAAAAAAAkkAAAk",
+          "...kAAAAAAAAk.kAAk",
+          "...kkkkkkkkkkkkkk.",
+          "..kAAAAAAAAAAAAk..",
+          "..kAAAAAAAAAAAAk..",
+          "...kkkkkkkkkkkk...",
+          ".....kaaaaadk.....",
+          ".....kaaaaAdk.....",
+          ".....kaaaaAdk.....",
+          "...kkkaaaaadkkk...",
+          "..kaaaaaaaaaaadk..",
+          "..kaaaaaaaaaaadk..",
+          "..kdddaaaaaadddkk.",
+          "...kkkaaaaadkkkAAk",
+          ".kk..kddddddk.kAAk",
+          "kAAkkkkkkkkkkkkkk.",
+          "kAAkaaadk..kAAAAAk",
+          ".kkdddddk..kAAAAAk",
+          "...kkkkk....kkkkk."
+        ],
+        "walk_pass": [
+          ".......kkkk.......",
+          "......kAAAAkk.....",
+          ".....kAAAAAAAkkk..",
+          "....kAAAAAAAAAAAk.",
+          "....kAAAAAAAkkAAAk",
+          "...kAAAAAAAAk.kAAk",
+          "...kkkkkkkkkkkkkk.",
+          "..kAAAAAAAAAAAAk..",
+          "..kAAAAAAAAAAAAk..",
+          "...kkkkkkkkkkkk...",
+          ".....kaaaaadk.....",
+          ".....kaaaaAdk.....",
+          ".....kaaaaAdk.....",
+          "...kkkaaaaadkkk...",
+          "..kaaaaaaaaaaadk..",
+          "..kaaaaaaaaaaadk..",
+          "..kdddaaaaaadddk..",
+          ".kkkkkaaaaadkkkkk.",
+          "kAAk.kaaaaadk.kAAk",
+          "kAAk.kddddddk.kAAk",
+          ".kk...kkkkkk...kk.",
+          "......kAAAAk......",
+          ".....kAAAAAAk.....",
+          "......kkkkkk......"
+        ],
+        "walk_b": [
+          "..................",
+          ".......kkkk.......",
+          "......kAAAAkk.....",
+          ".....kAAAAAAAkkk..",
+          "....kAAAAAAAAAAAk.",
+          "....kAAAAAAAkkAAAk",
+          "...kAAAAAAAAk.kAAk",
+          "...kkkkkkkkkkkkkk.",
+          "..kAAAAAAAAAAAAk..",
+          "..kAAAAAAAAAAAAk..",
+          "...kkkkkkkkkkkk...",
+          ".....kaaaaadk.....",
+          ".....kaaaaAdk.....",
+          ".....kaaaaAdk.....",
+          "...kkkaaaaadkkk...",
+          "..kaaaaaaaaaaadk..",
+          "..kaaaaaaaaaaadk..",
+          ".kkdddaaaaaadddk..",
+          "kAAkkkaaaaadkkk...",
+          "kAAk.kddddddk..kk.",
+          ".kk.kkkkkkkkkkkAAk",
+          "...kAAAAk..kaaaAAk",
+          "..kAAAAAk..kdddddk",
+          "...kkkkk....kkkkk."
+        ]
+      }
+    },
+    "shadow": {
+      "note": "主人公の足元の影。中心が anchor。",
+      "anchor": {
+        "x": 7.0,
+        "y": 1.0
+      },
+      "frames": {
+        "f0": [
+          ".kkkkkkkkkkkk.",
+          "..kkkkkkkkkk.."
+        ]
+      }
+    },
+    "hillA": {
+      "note": "遠い丘。 左下の最下段のセルが anchor（足元に置く）。",
+      "anchor": {
+        "x": 0.0,
+        "y": 13.0
+      },
+      "frames": {
+        "f0": [
+          "...............aaaaaa...............",
+          "............aaaaaaaaaaaa............",
+          "...........aaaaaaaaaaaaaa...........",
+          ".........aaaaaaaaaaaaaaaaaa.........",
+          "........aaaaaaaaaaaaaaaaaaaa........",
+          ".......aaaaaaaaaaaaaaaaaaaaaa.......",
+          "......aaaaaaaaaaaaaaaaaaaaaaaa......",
+          ".....aaaaaaaaaaaaaaaaaaaaaaaaaa.....",
+          "....aaaaaaaaaaaaaaaaaaaaaaaaaaaa....",
+          "...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...",
+          "..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..",
+          "..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..",
+          ".adadadadadadadadadadadadadadadadad.",
+          "dddddddddddddddddddddddddddddddddddd"
+        ]
+      }
+    },
+    "hillB": {
+      "note": "遠い丘。 左下の最下段のセルが anchor（足元に置く）。",
+      "anchor": {
+        "x": 0.0,
+        "y": 9.0
+      },
+      "frames": {
+        "f0": [
+          "...........aaaaaa...........",
+          ".........aaaaaaaaaa.........",
+          ".......aaaaaaaaaaaaaa.......",
+          "......aaaaaaaaaaaaaaaa......",
+          ".....aaaaaaaaaaaaaaaaaa.....",
+          "....aaaaaaaaaaaaaaaaaaaa....",
+          "...aaaaaaaaaaaaaaaaaaaaaa...",
+          "..aaaaaaaaaaaaaaaaaaaaaaaa..",
+          ".adadadadadadadadadadadadad.",
+          "dddddddddddddddddddddddddddd"
+        ]
+      }
+    },
+    "hillC": {
+      "note": "遠い丘。 左下の最下段のセルが anchor（足元に置く）。",
+      "anchor": {
+        "x": 0.0,
+        "y": 11.0
+      },
+      "frames": {
+        "f0": [
+          ".................aaaaaaaaaa.................",
+          "..............aaaaaaaaaaaaaaaa..............",
+          "...........aaaaaaaaaaaaaaaaaaaaaa...........",
+          ".........aaaaaaaaaaaaaaaaaaaaaaaaaa.........",
+          "........aaaaaaaaaaaaaaaaaaaaaaaaaaaa........",
+          "......aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa......",
+          ".....aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.....",
+          "...aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...",
+          "..aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa..",
+          ".aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.",
+          ".adadadadadadadadadadadadadadadadadadadadad.",
+          "dddddddddddddddddddddddddddddddddddddddddddd"
+        ]
+      }
+    },
+    "treeRound": {
+      "note": "丸い木。 左下の最下段のセルが anchor（足元に置く）。",
+      "anchor": {
+        "x": 0.0,
+        "y": 21.0
+      },
+      "frames": {
+        "f0": [
+          ".......kkkk.......",
+          "....kkkaaadkkk....",
+          "...kaaaaadddddk...",
+          "..kaaaaadddddddk..",
+          ".kaaaaadddddddddk.",
+          ".kaaaaddddddddddk.",
+          "kaaaaddddddddddddk",
+          "kaaadddddddddddddk",
+          "kaaddddddddddddddk",
+          ".kddddddddddddddk.",
+          ".kddddddddddddddk.",
+          "..kddddddddddddk..",
+          "...kddddddddddk...",
+          "....kkkddddkkk....",
+          ".......kddk.......",
+          ".......kddk.......",
+          ".......kddk.......",
+          ".......kddk.......",
+          ".......kadk.......",
+          ".......kddk.......",
+          ".......kadk.......",
+          ".......kddk......."
+        ]
+      }
+    },
+    "treePine": {
+      "note": "とがった木。 左下の最下段のセルが anchor（足元に置く）。",
+      "anchor": {
+        "x": 0.0,
+        "y": 20.0
+      },
+      "frames": {
+        "f0": [
+          "......kk......",
+          "......kk......",
+          ".....kddk.....",
+          ".....kddk.....",
+          "....kddddk....",
+          "....kkkkkk....",
+          ".....kddk.....",
+          "....kadddk....",
+          "....kddddk....",
+          "...kdaddddk...",
+          "..kkkkkkkkkk..",
+          ".....kddk.....",
+          "....kddddk....",
+          "...kdaddddk...",
+          ".kadadddddddk.",
+          "kkkkkkkkkkkkkk",
+          "......kk......",
+          "......kk......",
+          "......kk......",
+          "......kk......",
+          "......kk......"
+        ]
+      }
+    },
+    "grass": {
+      "note": "地面の上の縁。sway の clip で f0 と f1 を交互に出す。",
+      "anchor": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "frames": {
+        "f0": [
+          "k..k..k.",
+          "kk.kk.kk",
+          "dddddddd",
+          "dadadada",
+          "dddddddd",
+          "ddaddada"
+        ],
+        "f1": [
+          ".k..k..k",
+          "kk.kk.kk",
+          "dddddddd",
+          "dadadada",
+          "dddddddd",
+          "ddaddada"
+        ]
+      },
+      "clips": {
+        "sway": {
+          "frames": [
+            "f0",
+            "f1"
+          ],
+          "fps": 0.2,
+          "loop": "Forward"
+        }
+      }
+    },
+    "pebble": {
+      "note": "土の小石。",
+      "anchor": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "frames": {
+        "f0": [
+          ".AA.",
+          "aaak"
+        ]
+      }
+    },
+    "flower": {
+      "note": "土の花。sway の clip で風に揺れる。",
+      "anchor": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "frames": {
+        "f0": [
+          "..A..",
+          ".AkA.",
+          "..A..",
+          "..a..",
+          ".aa..",
+          "..a.."
+        ],
+        "f1": [
+          "...A.",
+          "..AkA",
+          "...A.",
+          "...a.",
+          "..aa.",
+          "..a.."
+        ]
+      },
+      "clips": {
+        "sway": {
+          "frames": [
+            "f0",
+            "f1"
+          ],
+          "fps": 0.2,
+          "loop": "Forward"
+        }
+      }
+    },
+    "tuft": {
+      "note": "手前の草むら。",
+      "anchor": {
+        "x": 0.0,
+        "y": 0.0
+      },
+      "frames": {
+        "f0": [
+          "a..a..a...",
+          "aa.aa.aa..",
+          "kaakaakaa.",
+          "dkkkkkkkd."
+        ],
+        "f1": [
+          ".a..a..a..",
+          "aa.aa.aa..",
+          "kaakaakaa.",
+          "dkkkkkkkd."
+        ]
+      },
+      "clips": {
+        "sway": {
+          "frames": [
+            "f0",
+            "f1"
+          ],
+          "fps": 0.2,
+          "loop": "Forward"
+        }
+      }
+    }
+  }
+}

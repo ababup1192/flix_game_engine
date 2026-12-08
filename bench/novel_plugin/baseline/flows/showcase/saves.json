@@ -1,0 +1,317 @@
+{
+  "config": {
+    "afterChoice": "StopSkip",
+    "ambienceVolume": 0.7,
+    "autoWait": 1.2,
+    "cps": 40,
+    "display": "Window",
+    "masterVolume": 1,
+    "musicVolume": 0.7,
+    "seVolume": 0.8,
+    "skipScope": "ReadOnly",
+    "windowAlpha": 0.74
+  },
+  "seen": [
+    "assets/talk/yukidoke.yarn:193",
+    "assets/talk/yukidoke.yarn:194",
+    "assets/talk/yukidoke.yarn:195",
+    "assets/talk/yukidoke.yarn:196",
+    "assets/talk/yukidoke.yarn:197",
+    "assets/talk/yukidoke.yarn:198",
+    "assets/talk/yukidoke.yarn:201",
+    "assets/talk/yukidoke.yarn:202",
+    "assets/talk/yukidoke.yarn:203",
+    "assets/talk/yukidoke.yarn:205",
+    "assets/talk/yukidoke.yarn:206",
+    "assets/talk/yukidoke.yarn:207",
+    "assets/talk/yukidoke.yarn:208",
+    "assets/talk/yukidoke.yarn:209",
+    "assets/talk/yukidoke.yarn:210",
+    "assets/talk/yukidoke.yarn:216",
+    "assets/talk/yukidoke.yarn:217",
+    "assets/talk/yukidoke.yarn:263",
+    "assets/talk/yukidoke.yarn:264",
+    "assets/talk/yukidoke.yarn:265",
+    "assets/talk/yukidoke.yarn:266",
+    "assets/talk/yukidoke.yarn:267",
+    "assets/talk/yukidoke.yarn:268",
+    "assets/talk/yukidoke.yarn:270",
+    "assets/talk/yukidoke.yarn:271",
+    "assets/talk/yukidoke.yarn:272",
+    "assets/talk/yukidoke.yarn:274",
+    "assets/talk/yukidoke.yarn:275",
+    "assets/talk/yukidoke.yarn:276",
+    "assets/talk/yukidoke.yarn:277",
+    "assets/talk/yukidoke.yarn:278",
+    "assets/talk/yukidoke.yarn:287"
+  ],
+  "serial": 1,
+  "slots": {
+    "0": {
+      "bookmark": {
+        "node": "OneCup",
+        "steps": [],
+        "storage": {
+          "variables": {},
+          "visits": {
+            "Invitation": 1
+          }
+        }
+      },
+      "entry": {
+        "page": {
+          "current": {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:217",
+            "speaker": "冬馬",
+            "speakerId": "toma",
+            "text": "「はい。一杯ぶん、湯を沸かします。」"
+          },
+          "lines": [
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:201",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「配達のお礼、ということですか。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:202",
+              "speaker": "冬馬",
+              "speakerId": "toma",
+              "text": "「枝に指の温度がある、という便りを二度読みました。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:203",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「版の、太く残った枝のこと。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:205",
+              "speaker": "冬馬",
+              "speakerId": "toma",
+              "text": "「あれを読んで、削り直す手を止めました。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:206",
+              "speaker": "冬馬",
+              "speakerId": "toma",
+              "text": "「封を開けて、灯さんが何を見たか読むのが楽しみでした。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:207",
+              "speaker": "",
+              "speakerId": "",
+              "text": "春には、この人の机も窓も町へ移る。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:208",
+              "speaker": "",
+              "speakerId": "",
+              "text": "私の朝は、ここで続く。明日も同じだけ歩けるとは限らない。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:209",
+              "speaker": "",
+              "speakerId": "",
+              "text": "手紙なら続けたい。一杯の間なら、今も座っていたい。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:210",
+              "speaker": "",
+              "speakerId": "",
+              "text": "今日は帰る、と言ってもいい。手袋から手を離した。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:216",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「今日は、一杯飲む間だけ、ご一緒してもいいですか。」"
+            }
+          ],
+          "next": "Append"
+        },
+        "stage": {
+          "bg": {
+            "grade": "lamplight",
+            "photo": "studio"
+          },
+          "cast": {
+            "characters": [
+              {
+                "face": "smile",
+                "name": "toma",
+                "slot": "left"
+              }
+            ],
+            "props": []
+          },
+          "mode": "bottom",
+          "pages": 10,
+          "props": {
+            "names": {
+              "audio.ambience": null,
+              "cast.speaker": "toma",
+              "fx.particles": null,
+              "fx.particlesAt": null
+            },
+            "nums": {
+              "actor.map.alpha": 1,
+              "actor.map.rotate": 0,
+              "actor.map.scale": 1,
+              "actor.map.x": 0,
+              "actor.map.y": 0,
+              "actor.toma.alpha": 1,
+              "actor.toma.rotate": 0,
+              "actor.toma.scale": 1,
+              "actor.toma.x": 0,
+              "actor.toma.y": 0,
+              "audio.ambienceVolume": 1,
+              "camera.shakeAmp": 7,
+              "window.hidden": 0
+            }
+          }
+        }
+      },
+      "excerpt": "鞄から手を離し、湯気の前に腰を下ろした。",
+      "page": {
+        "current": {
+          "rubies": [],
+          "source": "assets/talk/yukidoke.yarn:263",
+          "speaker": "",
+          "speakerId": "",
+          "text": "鞄から手を離し、湯気の前に腰を下ろした。"
+        },
+        "lines": [
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:202",
+            "speaker": "冬馬",
+            "speakerId": "toma",
+            "text": "「枝に指の温度がある、という便りを二度読みました。」"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:203",
+            "speaker": "灯",
+            "speakerId": "akari",
+            "text": "「版の、太く残った枝のこと。」"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:205",
+            "speaker": "冬馬",
+            "speakerId": "toma",
+            "text": "「あれを読んで、削り直す手を止めました。」"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:206",
+            "speaker": "冬馬",
+            "speakerId": "toma",
+            "text": "「封を開けて、灯さんが何を見たか読むのが楽しみでした。」"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:207",
+            "speaker": "",
+            "speakerId": "",
+            "text": "春には、この人の机も窓も町へ移る。"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:208",
+            "speaker": "",
+            "speakerId": "",
+            "text": "私の朝は、ここで続く。明日も同じだけ歩けるとは限らない。"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:209",
+            "speaker": "",
+            "speakerId": "",
+            "text": "手紙なら続けたい。一杯の間なら、今も座っていたい。"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:210",
+            "speaker": "",
+            "speakerId": "",
+            "text": "今日は帰る、と言ってもいい。手袋から手を離した。"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:216",
+            "speaker": "灯",
+            "speakerId": "akari",
+            "text": "「今日は、一杯飲む間だけ、ご一緒してもいいですか。」"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:217",
+            "speaker": "冬馬",
+            "speakerId": "toma",
+            "text": "「はい。一杯ぶん、湯を沸かします。」"
+          }
+        ],
+        "next": "Append"
+      },
+      "place": "工房",
+      "savedAt": 1786735939,
+      "serial": 1,
+      "speaker": "",
+      "stage": {
+        "bg": {
+          "grade": "lamplight",
+          "photo": "studio"
+        },
+        "cast": {
+          "characters": [
+            {
+              "face": "smile",
+              "name": "toma",
+              "slot": "left"
+            }
+          ],
+          "props": []
+        },
+        "mode": "bottom",
+        "pages": 10,
+        "props": {
+          "names": {
+            "audio.ambience": null,
+            "cast.speaker": null,
+            "fx.particles": null,
+            "fx.particlesAt": null
+          },
+          "nums": {
+            "actor.map.alpha": 1,
+            "actor.map.rotate": 0,
+            "actor.map.scale": 1,
+            "actor.map.x": 0,
+            "actor.map.y": 0,
+            "actor.toma.alpha": 1,
+            "actor.toma.rotate": 0,
+            "actor.toma.scale": 1,
+            "actor.toma.x": 0,
+            "actor.toma.y": 0,
+            "audio.ambienceVolume": 1,
+            "camera.shakeAmp": 7,
+            "window.hidden": 0
+          }
+        }
+      }
+    }
+  },
+  "version": 4
+}

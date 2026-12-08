@@ -1,0 +1,40 @@
+{
+  "//": "生成物: game の欄の宣言（DocSpec.make）から DocSpec.writeSchemas が書く。手で直さない",
+  "sections": {
+    "heroSpeed": {
+      "default": 120,
+      "group": "tuning",
+      "kind": "field",
+      "label": "主人公の速さ（px/秒）",
+      "max": 600,
+      "min": 0,
+      "order": 1,
+      "type": "float"
+    },
+    "hint": {
+      "default": "Press Enter or tap",
+      "group": "text",
+      "kind": "field",
+      "label": "表紙の案内",
+      "order": 3,
+      "type": "text"
+    },
+    "quitPrompt": {
+      "default": "Quit?  Enter: yes  /  Esc: no",
+      "group": "text",
+      "kind": "field",
+      "label": "終了の確認の文言",
+      "order": 4,
+      "type": "text"
+    },
+    "title": {
+      "default": "Dialogue Sample",
+      "group": "text",
+      "kind": "field",
+      "label": "表紙の題",
+      "order": 2,
+      "type": "text"
+    }
+  },
+  "version": 1
+}

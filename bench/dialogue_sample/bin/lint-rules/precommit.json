@@ -1,0 +1,579 @@
+{
+  "note": "precommit（git commit の直前に走るゲート）の規約データ。この JSON が source of truth で、bin/fge precommit はこれを読んで動く。checks の並びはそのまま出力の並びになるので配列で持つ。",
+  "stagedImages": {
+    "sub": "images",
+    "imageExts": [
+      ".png",
+      ".gif",
+      ".jpg",
+      ".jpeg",
+      ".webp",
+      ".bmp"
+    ],
+    "galleryPrefix": "docs/gallery/",
+    "galleryMaxFileBytes": 307200,
+    "allowedPrefixes": [
+      "docs/gallery/",
+      "docs/brand/",
+      "assets/"
+    ],
+    "allowedSubstrings": [
+      "/assets/",
+      "/testdata/"
+    ],
+    "allowedSuffixes": [
+      "/reference/title.png"
+    ],
+    "allowedExact": [
+      "reference/title.png"
+    ]
+  },
+  "checks": [
+    {
+      "id": "flix-reserved",
+      "early": true,
+      "sub": "flix-reserved",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ]
+      }
+    },
+    {
+      "id": "value-discard",
+      "early": true,
+      "sub": "value-discard",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ]
+      }
+    },
+    {
+      "id": "view",
+      "sub": "view",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ]
+      }
+    },
+    {
+      "id": "palette",
+      "sub": "palette",
+      "flags": [],
+      "pass": "none",
+      "when": {
+        "anyOf": [
+          {
+            "suffixes": [
+              ".sprite.json",
+              ".theme.json"
+            ]
+          },
+          {
+            "substrings": [
+              "palette"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "ui-overflow",
+      "sub": "ui-overflow",
+      "flags": [
+        "--strict"
+      ],
+      "pass": "matched",
+      "when": {
+        "suffixes": [
+          ".ui.json"
+        ]
+      }
+    },
+    {
+      "id": "fallback",
+      "sub": "fallback",
+      "flags": [],
+      "pass": "none",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ]
+      }
+    },
+    {
+      "id": "f32",
+      "sub": "f32",
+      "flags": [],
+      "pass": "none",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ],
+        "prefixes": [
+          "engine/src/",
+          "engine_world/src/",
+          "engine_tools/src/"
+        ]
+      }
+    },
+    {
+      "id": "max-lines",
+      "sub": "max-lines",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ],
+        "prefixes": [
+          "engine/src/",
+          "render_gl/src/",
+          "engine_world/src/",
+          "engine_tools/src/"
+        ]
+      }
+    },
+    {
+      "id": "z-table",
+      "sub": "z-table",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ]
+      }
+    },
+    {
+      "id": "forbid",
+      "early": true,
+      "sub": "forbid",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "anyOf": [
+          {
+            "suffixes": [
+              ".flix",
+              ".java"
+            ]
+          },
+          {
+            "basenames": [
+              "Makefile",
+              "project.json"
+            ]
+          },
+          {
+            "prefixes": [
+              "go/"
+            ],
+            "suffixes": [
+              ".go"
+            ]
+          },
+          {
+            "suffixes": [
+              ".py"
+            ]
+          },
+          {
+            "prefixes": [
+              "agents-pack/",
+              ".claude/skills/",
+              "docs/art-ref/"
+            ],
+            "suffixes": [
+              ".md"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "quadratic",
+      "early": true,
+      "sub": "quadratic",
+      "flags": [],
+      "pass": "none",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ]
+      }
+    },
+    {
+      "id": "view-perf",
+      "early": true,
+      "sub": "view-perf",
+      "flags": [],
+      "pass": "none",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ]
+      }
+    },
+    {
+      "id": "tailcall-loop",
+      "sub": "tailcall-loop",
+      "flags": [
+        "--diff"
+      ],
+      "pass": "none",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ]
+      }
+    },
+    {
+      "id": "hoist",
+      "sub": "hoist",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ]
+      }
+    },
+    {
+      "id": "record-wrap",
+      "sub": "record-wrap",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ],
+        "exceptPrefixes": [
+          "testdata/"
+        ]
+      }
+    },
+    {
+      "id": "verb-names",
+      "sub": "verb-names",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ]
+      }
+    },
+    {
+      "id": "state-shape",
+      "sub": "state-shape",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ]
+      }
+    },
+    {
+      "id": "layers",
+      "sub": "layers",
+      "flags": [],
+      "pass": "none",
+      "when": {
+        "anyOf": [
+          {
+            "suffixes": [
+              ".flix"
+            ],
+            "prefixes": [
+              "engine/src/",
+              "engine_world/src/",
+              "engine_tools/src/",
+              "render_gl/src/",
+              "engine/test/",
+              "engine_world/test/",
+              "engine_tools/test/",
+              "render_gl/test/"
+            ]
+          },
+          {
+            "prefixes": [
+              "bin/lint-rules/layers.json",
+              "docs/layers.md"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "enum-catch-all",
+      "sub": "enum-catch-all",
+      "flags": [],
+      "pass": "none",
+      "when": {
+        "suffixes": [
+          ".flix"
+        ],
+        "prefixes": [
+          "engine/src/",
+          "render_gl/src/",
+          "engine_world/src/",
+          "engine_tools/src/"
+        ]
+      }
+    },
+    {
+      "id": "doc-shape",
+      "sub": "doc-shape",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "anyOf": [
+          {
+            "prefixes": [
+              "assets/"
+            ],
+            "suffixes": [
+              ".json"
+            ]
+          },
+          {
+            "substrings": [
+              "/assets/"
+            ],
+            "suffixes": [
+              ".json"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "yarn",
+      "sub": "yarn",
+      "flags": ["check"],
+      "pass": "matched",
+      "when": {
+        "anyOf": [
+          {
+            "suffixes": [
+              ".yarn"
+            ]
+          },
+          {
+            "basenames": [
+              "dialogue.json",
+              "vocab.json",
+              "vocab.std.json"
+            ]
+          },
+          {
+            "prefixes": [
+              "assets/"
+            ],
+            "suffixes": [
+              ".json"
+            ]
+          },
+          {
+            "substrings": [
+              "/assets/"
+            ],
+            "suffixes": [
+              ".json"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "makefile-dup",
+      "sub": "makefile-dup",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "basenames": [
+          "Makefile"
+        ]
+      }
+    },
+    {
+      "id": "notes-rotate",
+      "sub": "notes-rotate",
+      "flags": ["--check", "--staged"],
+      "pass": "none",
+      "when": {
+        "basenames": ["NOTES.md"]
+      }
+    },
+    {
+      "id": "doc-refs",
+      "early": true,
+      "sub": "doc-refs",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "suffixes": [
+          ".md",
+          ".flix"
+        ]
+      }
+    },
+    {
+      "id": "sprite",
+      "sub": "sprite",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "suffixes": [
+          ".sprite.json"
+        ],
+        "exceptPrefixes": [
+          "go/",
+          "testdata/"
+        ]
+      }
+    },
+    {
+      "id": "anim",
+      "sub": "anim",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "suffixes": [
+          ".sprite.json"
+        ],
+        "exceptPrefixes": [
+          "go/",
+          "testdata/"
+        ]
+      }
+    },
+    {
+      "id": "shape-stale",
+      "sub": "shape-stale",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "suffixes": [
+          ".shape.json",
+          ".glb"
+        ]
+      }
+    },
+    {
+      "id": "web-check",
+      "sub": "web-check",
+      "flags": [],
+      "pass": "matched",
+      "when": {
+        "basenames": [
+          "bundle.json",
+          "classes.wasm",
+          "classes.wasm.br",
+          "sums.json"
+        ],
+        "exceptPrefixes": [
+          "go/",
+          "testdata/"
+        ]
+      }
+    },
+    {
+      "id": "jargon",
+      "sub": "jargon",
+      "flags": [],
+      "pass": "none",
+      "when": {
+        "anyOf": [
+          {
+            "suffixes": [
+              ".md",
+              ".flix",
+              ".elm",
+              ".json",
+              ".py"
+            ]
+          },
+          {
+            "basenames": [
+              "Makefile"
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "docsSync": {
+    "target": "check-docs-sync",
+    "when": {
+      "anyOf": [
+        {
+          "basenames": [
+            "Makefile",
+            "gates.json",
+            "precommit.json",
+            "hooks.json",
+            "jdk.mk",
+            "devbox.json",
+            "devbox.lock"
+          ]
+        },
+        {
+          "prefixes": [
+            ".claude/",
+            "agents-pack/",
+            "templates/",
+            "go/internal/genrules/",
+            "go/internal/gates/",
+            "go/internal/syncagents/",
+            "go/internal/check/",
+            "go/internal/px/",
+            "go/internal/pxlib/",
+            "go/internal/apidigest/",
+            "go/internal/apiindex/",
+            "go/internal/checkrefs/"
+          ]
+        },
+        {
+          "suffixes": [
+            ".md",
+            ".flix"
+          ]
+        }
+      ]
+    }
+  },
+  "localGate": {
+    "target": "precommit-local"
+  },
+  "failOpen": {
+    "makeMissing": "[pre-commit] make が見つからないので Makefile の {target} を流せません。止めます（make を入れるか、ゲームなら project.json の precommit へ移すと make なしで流れます）",
+    "targetMissing": "[pre-commit] make check-docs-sync が無いので配線検査は飛ばします",
+    "targetMissingExitCode": 2
+  },
+  "referenceDrift": {
+    "note": "描き出した絵がリファレンスと違うのに、そのままコミットするのを止める（go/internal/precommit/refdrift.go）。affects はゲーム（テンプレート）の根からの相対で当てる、絵を変えうるファイル。engineSources は engine の作業場で全部のテンプレートの絵を変えうるファイル。見るのは前のコミットより後に描き出した比べる絵（build/shots/・古いゲームは gallery/）だけで、reference/SHA256SUMS.txt を同じコミットに入れていれば（bin/fge reference update = 意図した差のマーカー）通す。",
+    "affects": {
+      "anyOf": [{"suffixes": [".flix", ".json", ".png", ".wav", ".ttf", ".otf"]}],
+      "exceptPrefixes": ["gallery/", "reference/", "debug/", "docs/", "agent-eval/", "build/", "lib/", "notes/"]
+    },
+    "engineSources": {
+      "anyOf": [
+        {"prefixes": ["engine/src/"], "suffixes": [".flix"]},
+        {"prefixes": ["engine_world/src/"], "suffixes": [".flix"]},
+        {"prefixes": ["engine_tools/src/"], "suffixes": [".flix"]},
+        {"prefixes": ["render_gl/src/"], "suffixes": [".flix"]}
+      ]
+    }
+  }
+}

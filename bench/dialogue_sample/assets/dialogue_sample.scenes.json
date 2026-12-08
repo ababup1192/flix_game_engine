@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "title": "場面の説明",
+  "note": "描き出しの場面（make render SHOT=<name>・make render-all）の説明。name は Shots.names() の名前とそろえる。ここを直すと Studio のギャラリーのカードの題と一言が変わる（絵そのものは変わらない）。",
+  "rows": [
+    {
+      "name": "title",
+      "title": "表紙",
+      "desc": "題と、Enter かタップで始める案内。",
+      "tags": []
+    },
+    {
+      "name": "main",
+      "title": "ゲーム画面",
+      "desc": "立っている主人公。空・遠い丘と木・地面・手前の草が重なる。",
+      "tags": [
+        "顔"
+      ]
+    },
+    {
+      "name": "walk",
+      "title": "歩いている途中",
+      "desc": "左へ歩いている主人公（歩きのコマと向きの反転）。",
+      "tags": []
+    },
+    {
+      "name": "quit",
+      "title": "終了の確認",
+      "desc": "Esc か窓の閉じるボタンで出る確認の窓（場面のどれよりも手前の層）。",
+      "tags": []
+    }
+  ]
+}
