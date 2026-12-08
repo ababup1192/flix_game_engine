@@ -12,6 +12,7 @@
     { "name": "誤りを画面に出す", "search": "?fge=errors,webgl2", "switches": { "errors": true, "backend": "webgl2" } },
     { "name": "撮る頁でも最初のコマの前の先作りを通す", "search": "?fge=preloadahead", "switches": { "preloadahead": true } },
     { "name": "押してから main を呼ぶ今の順に戻す", "search": "?fge=tapfirst", "switches": { "tapfirst": true } },
+    { "name": "押さずに始める", "search": "?fge=autostart", "switches": { "autostart": true } },
     { "name": "点光源の影の面を毎コマ描く（持ち越しを切る）", "search": "?fge=shadowcache-off", "switches": { "shadowCacheOff": true } },
     { "name": "glb を Worker で解かない", "search": "?fge=noworker", "switches": { "noworker": true } },
     { "name": "telemetry の鍵（字の値）", "search": "?fge=telemetry:k3j9x0a7q2m4,fps", "switches": { "telemetry": "k3j9x0a7q2m4", "fps": true } },

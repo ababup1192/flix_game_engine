@@ -31,6 +31,7 @@ type webPageSwitches struct {
 	NoWorker       bool   `json:"noworker,omitempty"`
 	PreloadAhead   bool   `json:"preloadahead,omitempty"`
 	TapFirst       bool   `json:"tapfirst,omitempty"`
+	AutoStart      bool   `json:"autostart,omitempty"`
 	ShadowCacheOff bool   `json:"shadowCacheOff,omitempty"`
 	Telemetry      string `json:"telemetry,omitempty"` // 受け手（bin/fge web-serve）の使い捨ての鍵。[a-z0-9] の字だけ
 }
@@ -63,7 +64,7 @@ var webLegacyPageKeys = []struct{ Field, Key string }{
 }
 
 // webSwitchesWithoutLegacy は ?fge= の後に足した旗（前の鍵を持たない）。
-var webSwitchesWithoutLegacy = []string{"errors", "noworker", "preloadahead", "tapfirst", "shadowCacheOff", "telemetry"}
+var webSwitchesWithoutLegacy = []string{"errors", "noworker", "preloadahead", "tapfirst", "autostart", "shadowCacheOff", "telemetry"}
 
 // legacyQuery は旗を前の鍵の URL のクエリ（? を除く）にする。前の鍵を持たない欄があれば誤り。
 func (s webPageSwitches) legacyQuery() (string, error) {
@@ -200,6 +201,8 @@ func (s *webPageSwitches) applyBare(w string) bool {
 		s.PreloadAhead = true
 	case "tapfirst":
 		s.TapFirst = true
+	case "autostart":
+		s.AutoStart = true
 	case "shadowcache-off":
 		s.ShadowCacheOff = true
 	case "usedassets":

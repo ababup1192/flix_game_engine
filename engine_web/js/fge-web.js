@@ -45,7 +45,7 @@ var fgeSwitches = (function () {
   if (typeof fgePageSwitches !== "function") {
     console.error("[fge] 頁の旗の読み手（fge-switches.js）が index.html に無い — 旗は効かない（bin/fge export-web で書き出し直す）");
     return { fps: false, backend: "", net: "", sw: true, input: "", orientation: "", size: "", glcheck: false, loadtime: false,
-             capture: 0, deferred: "", usedAssets: false, webgpuFail: "", errors: false, noworker: false, preloadahead: false, tapfirst: false, shadowCacheOff: false, telemetry: "" };
+             capture: 0, deferred: "", usedAssets: false, webgpuFail: "", errors: false, noworker: false, preloadahead: false, tapfirst: false, autostart: false, shadowCacheOff: false, telemetry: "" };
   }
   var read = fgePageSwitches();
   read.legacy.forEach(function (l) { console.warn("[fge] ?" + l.from + " は ?fge=" + l.to + " に替わった（次の版で読まなくなる）"); });
@@ -2865,6 +2865,7 @@ async function fgeBoot() {
         resolve();
       };
       events.forEach(function (name) { window.addEventListener(name, go); });
+      fgeAutoStartIfAsked(go, events);
     });
     // 押す処理を登録した後に main の最初の長い塊が走るように、次の task で呼ぶ。
     setTimeout(function () { callMain(wasm0); }, 0);
@@ -2880,6 +2881,7 @@ async function fgeBoot() {
       resolve();
     };
     events.forEach(function (name) { window.addEventListener(name, go); });
+    fgeAutoStartIfAsked(go, events);
   });
   persistStorage();
 
@@ -2964,6 +2966,18 @@ function fgeServiceWorkerReport(scope) {
   try {
     new PerformanceObserver(function (l) { post(pick(l.getEntries())); }).observe({ type: "resource" });
   } catch (e) { /* 観られない版は次に開いた時に入る */ }
+}
+
+// ?fge=autostart: 押されるのを待たずに、押した時と同じ処理で始める（台本を直す道具の iframe が読み直すたびに押させない）。
+// WhyNot: 音を諦めない — 親の頁が iframe に allow="autoplay" を渡していれば、押さなくても resume が通る。通らなければ次に押した操作で起こす。
+function fgeAutoStartIfAsked(go, events) {
+  if (!fgeSwitches.autostart) return;
+  go({ type: "autostart", timeStamp: 0 });
+  var wake = function () {
+    fgeAudio.ctx.resume();
+    events.forEach(function (name) { window.removeEventListener(name, wake); });
+  };
+  events.forEach(function (name) { window.addEventListener(name, wake); });
 }
 
 function fgeNoteTapTime(e) {

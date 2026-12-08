@@ -32,18 +32,20 @@
 
 ## 担当 B: エディタの試作品
 
-- 置き場: 新しいリポジトリ `~/Desktop/novel-in-flix-ge/editor/`（engine には置かない。人の決め 12-08）。立て方は同 README.md。
+- 置き場: 新しいリポジトリ `~/Desktop/flix-novel-editor/editor/`（engine には置かない。人の決め 12-08）。立て方は同 README.md。
 - 骨組み: devbox(nodejs@22) + Vite 8 + vite-plugin-elm 4 + elm 0.19.1-6（npm の elm 0.19.3 だと elm.json の版と合わず落ちるので固定）+ TypeScript。ポート 5190。
 - `<yarn-editor>`（web/yarn-editor.ts・yarn-doc.ts・yarn-suggest.ts）: 1 行 = 1 つの `line` node（字だけ。種類は字から毎回求め、Decoration で色を付ける）。
   往復は 1 字も変わらない。決め: CRLF は LF で持ち書き出しで戻す（混在は最初の改行にそろう）。属性 `doc`/`speakers`/`playing-line` に加え、`goto-line`（"行#連番"）を足した。
 - vitest 20 件緑（yukidoke.yarn・scenario/test.yarn・境目の例・分類・補完の絞り込み）。
 - サーバ（server/yarn-api.ts・Vite の middleware）: /api/config（gameUrl・yarnFiles を足した）・/api/yarn・/api/vocab（speakers.from の doc の keys を引いて [{id,label}]）。保存の後に `bin/fge yarn build`（GAME_DIR で）。
 - ブラウザで確認: 頁が出る・色分け・話し手と `<<` の補完・自動保存 → 反映済み → iframe の src が `?talk=Start&line=18&r=3` に替わる（偽の fge で確認。本物の `yarn build` は流していない）。
+- 字下げした台詞（`    minato: …`）も台詞に分類（LineInfo に speakerStart を足し、色と補完をその位置へ）。話し手の名前を押す（か Cmd/Ctrl + .）と全員の一覧が出て、選ぶと名前だけ差し替わる（`replaceSpeaker`・`speakerSwitchCandidates`。Esc で閉じる）。
+  押す口は PM の handleClick が呼ばれなかったので handleDOMEvents.mousedown。vitest 35 件緑・画面で色・一覧・差し替え・docchange を確認（台本は元に戻して保存済み）。server/live.ts は直さず、字下げ台詞の文が切れるテストだけ足した。
 - まだ: 一時停止・次の選択肢・速さ（Elm の Msg → 下の帯に「未接続」まで）・注釈の送り先・playing-line を送る側・編集モードの枠。iframe のクエリの形は `gameSrcOf`（src/Main.elm）1 か所。
 
 ## 担当 A: シナリオと web 版
 
-置き場（人の決めで移動済み）: シナリオ `~/Desktop/novel-in-flix-ge/scenario/test.yarn`（3 ノード Start / Walk / Ending・39 行・話し手 chinatsu / minato）、ゲーム `~/Desktop/novel-in-flix-ge/game`（`bin/fge new novel-live-test --template sound-novel-starter` で作り、移した。絶対パスは残っていない）。
+置き場（人の決めで移動済み）: シナリオ `~/Desktop/flix-novel-editor/scenario/test.yarn`（3 ノード Start / Walk / Ending・39 行・話し手 chinatsu / minato）、ゲーム `~/Desktop/flix-novel-editor/game`（`bin/fge new novel-live-test --template sound-novel-starter` で作り、移した。絶対パスは残っていない）。
 
 ### 段 2: ゲーム
 - `bin/fge new` は約 2 分（初回の依存の取得）。
@@ -63,10 +65,40 @@ c. `--telemetry` の頁は fge-telemetry.js が **同じ origin の `/command` �
 - 頁の読み直し（`reload` 命令: `{op:"reload", query:"talk=Walk&line=21"}`）も web-serve の push で出せる（未実測）。親が iframe の src を変えて再読み込みする方が単純。
 
 ## 親: つないで動かした（12-08）
-- 起動: web-serve 8765（`bin/fge web-serve ~/Desktop/novel-in-flix-ge/game/build/web-telemetry --port 8765`）＋ editor 5190（GAME_URL に `?fge=telemetry:<鍵>`）。
+- 起動: web-serve 8765（`bin/fge web-serve ~/Desktop/flix-novel-editor/game/build/web-telemetry --port 8765`）＋ editor 5190（GAME_URL に `?fge=telemetry:<鍵>`）。
 - 保存 → `yarn build assets/talk` → 書き出しの `assets/assets/talk/dialogue.json` へ写す → iframe 読み直し、で台詞が反映された（editor/server/yarn-api.ts に写しを足した）。
 - 困り（人）: 読み直すたびに「タッチして開始」で止まる。
 - 台詞の文だけの直しは読み直し不要の道がある: talk の始まりの `edit.<行>=<後の文>&was.<行>=<fnv1a(前の文)>`（ScriptEdits.applyArgs）。
   URL で渡すと効いた。web-serve push の rd（`POST /start?name=talk&talk=Start&line=6&edit.6=…&was.6=…`）は ok が返るのに当たらない。
   日本語の受け渡しか RemoteDebug の parseQuery の decodeValue（+ と %20 だけ）の所が怪しい【未解決】。
 - 見つけた不具合: エディタで Cmd+Z が効かない（tiptap の History 拡張を入れていない）。
+
+## Cloudflare と elm-pages の調べ
+
+調べた日: 2026-12-08（公式文書の取得結果。Workers の無料枠は developers.cloudflare.com/workers/platform/limits/ ほか）
+
+1. Cloudflare 無料プラン
+- Workers: 1 日 100,000 リクエスト（UTC 0 時で戻る・超えると Error 1027）・CPU 10 ms/リクエスト・メモリ 128 MB・subrequest 50。
+  Worker の大きさは非圧縮 64 MiB（無料も有料も同じ・「圧縮の上限は無い」と書いてある）。WebAssembly の単独の上限は書かれず、メモリ 128 MB に数える。起動は 1 秒以内。
+  子プロセス・任意バイナリの実行: 公式に「できる」記述なし（未確認寄り）。WASM は事前コンパイル済みの module を WebAssembly.instantiate で動かす形で、スレッド無し・WASI は実験的。child_process のページは 404。
+- Pages（無料）: ビルド 500 回/月（同時 1）・1 サイト 20,000 ファイル・1 ファイル 25 MiB。Pages Functions は Workers の枠（リクエスト数と CPU）を使う。
+- Workers Static Assets: 1 バージョン 20,000 ファイル・1 ファイル 25 MiB。静的 asset のリクエストは無料で無制限。Worker を呼ぶ分だけ課金（無料枠超過は 429）。
+- R2: 10 GB-月・Class A 100 万/月・Class B 1,000 万/月・egress 無料（Standard のみ）。
+  KV: 読み 10 万/日・書き 1,000/日・削除 1,000/日・list 1,000/日・1 GB。
+  D1: 行読み 500 万/日・行書き 10 万/日・5 GB・DB 10 個。
+- Pages と Workers: Pages のトップに「新しい静的サイトとフルスタックは Workers から始める」とある。Workers を勧めている。
+- 出典: https://developers.cloudflare.com/workers/platform/limits/ ・ /pages/platform/limits/ ・ /workers/static-assets/billing-and-limitations/ ・ /workers/platform/pricing/ ・ /r2/pricing/ ・ /kv/platform/pricing/ ・ /d1/platform/pricing/ ・ /pages/ ・ /workers/runtime-apis/webassembly/
+
+2. elm-pages v3 × Cloudflare
+- 静的に書き出して置くだけなら Pages か Workers Static Assets で足りる（dist/ を置くだけ）。
+- server-render の adapter: 公式に同梱なのは Netlify だけ（https://elm-pages.com/docs/adapters）。Cloudflare は載っていない。コミュニティの adapter は Express の例（blaix/elm-pages-starter-express）が見つかった程度で、Cloudflare Workers 用の物は未確認（検索では出ず）。
+  自作するなら Adapter API（renderFunctionFilePath・routePatterns・apiRoutePatterns を受けて、render 関数を呼ぶ入口を作る）に沿う。Workers で動くかは未確認。
+- ブラウザ側の JS の入口は `index.ts`。`load`（Elm アプリの読み込み Promise を受ける async 関数）と `flags`（Shared.elm へ渡す値）を export する（https://elm-pages.com/docs/file-structure）。
+  tiptap の Custom Element は index.ts で import して `customElements.define` する形になるはずだが、elm-pages の文書に Custom Element の記述は見つからず（未確認）。
+
+3. Go の WASM
+- Workers の文書は Go を「WASM にすれば動く言語」の例に挙げるだけで、Go / TinyGo 向けの案内は無い（未確認）。
+- 大きさ（公式でない二次情報・目安）: 標準 Go（GOOS=js GOARCH=wasm）は最小で約 2 MB・ライブラリを入れると 10 MB 超。TinyGo は hello で数十〜数百 KB（TinyGo 公式の native 比較は 837k 対 10k）。
+  どちらも Workers の 64 MiB には収まる。効くのは CPU 10 ms（無料）と起動 1 秒・メモリ 128 MB の方。標準 Go の WASM は起動が重い見込み。
+- 台本の変換のような短い処理は、ブラウザ側で動かすのが無難（Workers の CPU 上限を避けられる）。実測は未実施。
+- 出典: https://go.dev/wiki/WebAssembly ・ https://tinygo.org/docs/guides/optimizing-binaries/ ・ https://www.tinygo.org/getting-started/overview/ ・ https://developers.cloudflare.com/workers/languages/
