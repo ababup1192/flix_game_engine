@@ -4,8 +4,9 @@
 // 例:
 //   World:    { conversation = Conversation.empty(), now = Clock.zero() ... }
 //   開く:     Conversation.open(program, "Gate", w#now, hooks, w)
+//   変数を持ち越す: 閉じる前に Conversation.storageOf(w) を取り（World の欄へ）、次は Conversation.openWith(storage, program, "Next", w#now, hooks, w)
 //   毎フレーム: Conversation.tick(program, 40.0, dt, w#now, hooks, w)
-//   決定:     if (App.justPressed(Key.Enter, frame)) Conversation.advance(program, w#now, hooks, w)  // 字を出し切る → 送る → 選択肢なら止まる
+//   決定:     決定キーが押された時に Conversation.advance(program, w#now, hooks, w)  // 字を出し切る → 送る → 選択肢なら止まる
 //   選択肢:   Conversation.moveCursor(1, w) / Conversation.confirm(program, w#now, hooks, w)
 //   描く:     let v = Conversation.view(w);  v#line・v#visible（見せる字数）・v#options（本文・選べるか・選んでいるか）をゲームが貼る
 //   hooks:    { command = (replay, cmd, w) -> (w, Conversation.Wants.Nothing), line = (replay, line, w) -> w, chose = (replay, line, w) -> w,
@@ -15,7 +16,7 @@
 //   出来事:   効果音など World に収まらない物は Live のコマンドが State に溜まる。毎フレーム takeCommands(w) で取り出して鳴らす
 pub mod Plugin.Conversation {
 
-    use fge::{Clock, JsonCodec, Tape, UiTypewriter, Yarn, YarnRunner}
+    use fge::{Clock, JsonCodec, Tape, UiTypewriter, Yarn, YarnRunner, YarnStorage}
     use Util.Json.Json
 
     /// 通常の流れ（Live）か、当て直し（Silent: 音・合図・tween を飛ばして終わりの形だけ置く）か。コマンドの処理が見る。
@@ -118,9 +119,17 @@ pub mod Plugin.Conversation {
 
     pub def open(program: Yarn.Program, node: String, now: Clock.Time[c], hooks: Hooks[{ conversation = State[c] | r }],
                  w: { conversation = State[c] | r }): { conversation = State[c] | r } =
-        let (runner, events) = YarnRunner.start(program, node, now);
+        openWith(YarnStorage.empty(), program, node, now, hooks, w)
+
+    /// open と同じだが、変数と訪れた数を storage から始める（前の会話の storageOf・セーブから読んだ物）。
+    pub def openWith(storage: YarnStorage.Storage, program: Yarn.Program, node: String, now: Clock.Time[c], hooks: Hooks[{ conversation = State[c] | r }],
+                     w: { conversation = State[c] | r }): { conversation = State[c] | r } =
+        let (runner, events) = YarnRunner.startWith(storage, program, node, now);
         let fresh = { runner = runner, entry = { node = node, lastLine = 0, at = hooks#snapshot(w) }, closed = false | empty() };
         absorb(program, Replay.Live, now, hooks, events, { conversation = fresh | w })
+
+    /// 今の Yarn の変数と訪れた数。閉じた後も残るので、次の会話の openWith へ渡せば変数を持ち越せる。
+    pub def storageOf(w: { conversation = State[c] | r }): YarnStorage.Storage = YarnRunner.storageOf(w#conversation#runner)
 
     /// 今の戻る先（ノードの頭の舞台と、今の所のブックマーク）。台詞の行ごとに履歴へ足す。
     pub def markOf(w: { conversation = State[c] | r }): Option[Mark] =

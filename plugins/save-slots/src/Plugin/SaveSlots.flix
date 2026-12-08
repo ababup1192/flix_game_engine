@@ -10,6 +10,8 @@
 //   オート: hooks#line など、いつ取るかはゲームが決める。SaveSlots.autosave(key, meta, w)（key が前と同じなら書かない。ノードの名前など）・クイックは SaveSlots.quicksave(meta, w)
 //   meta:   { stamp = 日時, place = 場所, excerpt = 見出し, payload = Conversation.markToJson(mark) }（見出しは Conversation.view(w)#line など）
 //   描く:   SaveSlots.view(w) の cells（filled・stamp・place・excerpt・thumb の鍵）をゲームが貼る。サムネの画像は Outcome.Saved の時にゲームが thumb の鍵へ書く
+//   会話の外（歩いている間）: payload は Json なら何でもよい。例: let meta = { stamp = 日時, place = "村", excerpt = "村を歩いている", payload = JsonCodec.encodeObject(("x", JsonCodec.encodeFloat(w#x)) :: ("flag", JsonCodec.encodeBool(w#metGate)) :: Nil) }
+//                SaveSlots.quicksave(meta, w)（手動は save(slot, meta, w)）。戻る時は SaveSlots.entryAt(slot, w) の e#payload から JsonCodec.floatOr("x", 0.0, …)・boolOr("flag", false, …) で x・flag を読んで World へ戻す（会話の Mark は要らない）
 //   戻る:   SaveSlots.entryAt(slot, w) が Some(e) なら Conversation.markFromJson(e#payload) の Mark を Conversation.restoreTo(program, now, hooks, mark, w)
 pub mod Plugin.SaveSlots {
 

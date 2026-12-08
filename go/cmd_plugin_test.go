@@ -69,3 +69,30 @@ func TestAddCommandWritesAndNeedsGameRoot(t *testing.T) {
 		t.Errorf("足せる: %d %q %q", code, out, errOut)
 	}
 }
+
+// 写した Plugin（src/Plugin/・test/TestPlugin*）は元で直すので、ゲームの lint の pub-no-caller とテストの形の検査の外に置く。
+// どのテンプレートから作ったゲームも plugin add の直後から precommit が通るよう、規則の表に isPluginFile が要る。
+func TestStarterLintRulesExemptCopiedPlugins(t *testing.T) {
+	files, err := filepath.Glob("../templates/*/lint/rules.flix")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("テンプレートの lint/rules.flix が見つからない: %v", err)
+	}
+	files = append(files, "../bench/dialogue_sample/lint/rules.flix")
+	for _, f := range files {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{
+			`def isPluginFile(file: String): Bool`,
+			`"src/Plugin/"`,
+			`"test/TestPlugin"`,
+			`and d#file != "src/Main.flix" and not isPluginFile(d#file)`,
+			`"test/", d#file) and not isPluginFile(d#file)`,
+		} {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("%s に %q が無い", f, want)
+			}
+		}
+	}
+}

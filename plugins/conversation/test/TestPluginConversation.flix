@@ -1,7 +1,7 @@
 // Plugin.Conversation の規則のテスト（ゲームの Mod と .yarn を引かない。木の JSON を手で書く）。
 mod TestPluginConversation {
 
-    use fge::{Clock, Yarn, YarnRunner}
+    use fge::{Clock, Yarn, YarnRunner, YarnStorage}
     use Plugin.Conversation
     use Util.Json.Json
 
@@ -21,7 +21,10 @@ mod TestPluginConversation {
         + "{'line': 8, 'text': 'no', 'body': []}]}]},"
         + "{'title': 'B', 'file': 't.yarn', 'line': 20, 'headers': [], 'body': ["
         + "{'kind': 'command', 'line': 22, 'name': 'hold', 'args': []},"
-        + "{'kind': 'line', 'line': 23, 'speaker': 'p', 'text': 'late'}]}]}"
+        + "{'kind': 'line', 'line': 23, 'speaker': 'p', 'text': 'late'}]},"
+        + "{'title': 'C', 'file': 't.yarn', 'line': 30, 'headers': [], 'body': ["
+        + "{'kind': 'set', 'line': 31, 'name': '$ran', 'expr': {'kind': 'value', 'value': true}},"
+        + "{'kind': 'line', 'line': 32, 'speaker': 'p', 'text': 'set'}]}]}"
 
     def program(): Yarn.Program =
         Yarn.fromJson(String.replace(src = "'", dst = "\"", treeText())) |> Option.getWithDefault(Yarn.empty())
@@ -115,4 +118,14 @@ mod TestPluginConversation {
     @Test
     def testRevealAllShowsTheWholeLine(): Unit \ Assert =
         Assert.assertEq(expected = 3, Conversation.view(Conversation.revealAll(openA()))#visible)
+
+    @Test
+    def testStorageOfTheClosedTalkSeedsTheNextOpenWith(): Unit \ Assert =
+        let first = Conversation.open(program(), "C", Clock.zero(), hooks(), initial());
+        let second = Conversation.openWith(Conversation.storageOf(first), program(), "A", Clock.zero(), hooks(), initial());
+        Assert.assertEq(expected = Some(Yarn.Value.Bool(true)), YarnStorage.get("$ran", Conversation.storageOf(second)))
+
+    @Test
+    def testOpenStartsWithEmptyVariables(): Unit \ Assert =
+        Assert.assertEq(expected = None, YarnStorage.get("$ran", Conversation.storageOf(openA())))
 }

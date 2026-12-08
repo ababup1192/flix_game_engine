@@ -9,5 +9,5 @@
     "save"
   ],
   "engine": "",
-  "usage": "起動の Controls.loadDocs で SaveSlots.loadAll(SaveSlots.codec(), 枠の数, 1 ページの数) を Res へ・World の欄 slots に持たせ、Main に SaveSlots.outputs(codec, 枠の数, w -> w#slots) を App.addOutput。保存は SaveSlots.save(slot, meta, w)（Confirm なら確認の窓 → confirm / cancel）・オートは SaveSlots.autosave(key, meta, w)（いつ取るかはゲームの hook・meta = { stamp, place, excerpt, payload }）・クイックは quicksave・描くのは SaveSlots.view(w)・戻るのは entryAt の e#payload を Conversation.markFromJson してから Conversation.restoreTo へ"
+  "usage": "起動の Controls.loadDocs で SaveSlots.loadAll(SaveSlots.codec(), 枠の数, 1 ページの数) を Res へ・World の欄 slots に持たせ、Main に SaveSlots.outputs(codec, 枠の数, w -> w#slots) を App.addOutput。保存は SaveSlots.save(slot, meta, w)（Confirm なら確認の窓 → confirm / cancel）・オートは SaveSlots.autosave(key, meta, w)（いつ取るかはゲームの hook・meta = { stamp, place, excerpt, payload }）・クイックは quicksave・描くのは SaveSlots.view(w)・会話の外（歩いている間）は meta の payload に JsonCodec.encodeObject で位置と変数を入れて quicksave(meta, w)（戻る時は entryAt の e#payload を JsonCodec.floatOr / boolOr で読む）・戻るのは entryAt の e#payload を Conversation.markFromJson してから Conversation.restoreTo へ"
 }

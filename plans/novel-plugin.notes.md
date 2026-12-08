@@ -69,3 +69,10 @@
   ④ Tape: `lineMarker`・`choiceMarker`・`optionMarkers`・`track`（約 30 行）。`Tape.markerJson` は pub でないので JSON までは見ず、Marker の欄を test。
   ⑤ backlog の test に `$ran` の `<<set>>` を足し、選択を越えて戻すと変数も戻る test を 1 本。
 - 確かめ: bin/fge plugin check OK・dialogue_sample の make check OK・make test 98 本緑・tour.flow（指紋 ebfe33a9）と saves.flow（7af5758f）exit 0。描き出しの画素は見ていない（描く所は触っていない）。
+
+## 12-08 比べの穴の直し
+- 調べ: 止めていたのは各ゲームの lint/rules.flix（flixlint のゲーム側の規則）の pub-no-caller・test-branch・test-calc・test-shipped-doc と、doc-refs（Conversation の頭のコメントの `Key.Enter`）。
+- ① 写した Plugin を検査の外へ: 6 テンプレートと dialogue_sample の lint/rules.flix に `isPluginFile`（src/Plugin/・test/TestPlugin*）を足し、pub-no-caller・inTest・testShippedDoc から外した。Conversation の `Key.Enter` は文に直した。go テスト TestStarterLintRulesExemptCopiedPlugins が 7 本の表に免除が入っている事を見る。既に作った古いゲームは lint/rules.flix を自分で直す必要がある（plugin add は書き換えない）。
+- ② Conversation に `openWith(storage, program, node, …)`（open はこれを empty で呼ぶ）と `storageOf(w)` を足した。test 2 本。
+- ③ save-slots の頭のコメントと plugin.json の usage に、会話の外で位置と変数を payload へ入れて quicksave する例を足した。
+- 確かめ: plugin check OK・go test OK・dialogue_sample make check/test（100 本）・tour/saves flow exit 0・game-starter 由来の新ゲームに 3 Plugin を足して git commit が通る。dialogue_sample 自身のゲーム側ファイル（TestSaves など）の flixlint 指摘は元からあり、今回は触っていない。
