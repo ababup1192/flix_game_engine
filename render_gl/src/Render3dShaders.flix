@@ -914,16 +914,34 @@ pub mod Render3dShaders {
                 // WhyNot: 光の式の木（LightModel3d）に足さない — emission はかすみの後に足す値で、木の出口はかすみの前の色。旗の無い材質の字を変えないため、旗がある時だけ文を足す。
                 // WhyNot: emission の画面の値へ直接掛けない — surfaceOutLit が線形へ戻すので 1 − F の 2.2 乗になる。線形の倍率 intensity に掛ければ同じ値が 1 回の掛け算で済む。
                 let fZero = f(Float64.toString(LightModel3d.Internal.dielectricF0()));
+                let minNv = f(Float64.toString(LightModel3d.Internal.minNormalView()));
+                let ccParams = u(Vec2.Vec2, R3dUniform.Clearcoat);
+                let (declCcStrength, ccStrength) = let_("ccStrength", x(ccParams));
+                let (declCcRough, ccRough) = let_("ccRough", y(ccParams));
+                let (declCcN, ccN) = let_("ccN", if (isNormalMapped(surface)) faceNormal else n);
+                let ccMr = vec3Of(f("0.0"), ccRough, if (occluded) z(metalRough) else f("0.0"));
+                let (declCcEnv, ccEnv) = var_("ccEnvColor", ShaderAst.vec3Splat(f("0.0")));
+                let readCcEnv = ifInline(ShaderAst.eq(u(Int.Int, R3dUniform.EnvOn), i(1)), assign(ccEnv, call(Vec3.Vec3, environmentColorAt(), arg(world) :: arg(ccN) :: arg(ShaderAst.vec3Splat(f("0.0"))) :: arg(ccMr) :: Nil)));
+                let ccSsrInputs = if (surface#screenReflections) arg(ShaderAst.vec3Splat(f("0.0"))) :: arg(ShaderAst.vec3Splat(f("1.0"))) :: Nil else Nil;
+                let (declCcLit, ccLit) = let_("ccLit", call(Vec3.Vec3, pbrAt(lv, spot), arg(world) :: arg(ccN) :: arg(ShaderAst.vec3Splat(f("0.0"))) :: arg(ShaderAst.vec3Splat(f("0.0"))) :: arg(ccMr) :: arg(ccEnv) :: ccSsrInputs));
+                let (declCcToEye, ccToEye) = let_("ccToEye", normalize(sub(eye(), world)));
+                let (declCcNv, ccNv) = let_("ccNv", ShaderAst.max(dot(ccN, ccToEye), minNv));
+                let (declCcOm, ccOm) = let_("ccOm", sub(f("1.0"), ccNv));
+                let (declCcOm2, ccOm2) = let_("ccOm2", mul(ccOm, ccOm));
+                let ccFresnel = add(fZero, mul(sub(ShaderAst.max(sub(f("1.0"), ccRough), fZero), fZero), mul(mul(ccOm2, ccOm2), ccOm)));
+                let (declLitCoated, litCoated) = let_("litCoated", add(mulS(lit, sub(f("1.0"), mul(ccStrength, ccFresnel))), mulS(ccLit, ccStrength)));
+                let clearcoatDecls = if (surface#clearcoat) declCcStrength :: declCcRough :: declCcN :: declCcEnv :: readCcEnv :: declCcLit :: declCcToEye :: declCcNv :: declCcOm :: declCcOm2 :: declLitCoated :: Nil else Nil;
+                let litOut = if (surface#clearcoat) litCoated else lit;
                 let (declToEye, toEye) = let_("trToEye", normalize(sub(eye(), world)));
-                let (declView, viewDot) = let_("trNv", ShaderAst.max(dot(n, toEye), f(Float64.toString(LightModel3d.Internal.minNormalView()))));
+                let (declView, viewDot) = let_("trNv", ShaderAst.max(dot(n, toEye), minNv));
                 let (declOm, om) = let_("trOm", sub(f("1.0"), viewDot));
                 let (declOm2, om2) = let_("trOm2", mul(om, om));
                 let fresnel = add(fZero, mul(sub(ShaderAst.max(sub(f("1.0"), ShaderAst.y(metalRough)), fZero), fZero), mul(mul(om2, om2), om)));
                 let (declKeep, keep) = let_("trKeep", sub(f("1.0"), fresnel));
                 let transmitDecls = if (surface#transmissionFresnel) declToEye :: declView :: declOm :: declOm2 :: declKeep :: Nil else Nil;
                 let intensityOut = if (surface#transmissionFresnel) mul(intensity, keep) else intensity;
-                declBase :: declEnv :: readEnv :: (ssrDecls ::: (declLit :: Nil)) ::: transmitDecls :::
-                toScreen(call(Vec3.Vec3, surfaceOutLit(), arg(lit) :: arg(emission) :: arg(intensityOut) :: arg(world) :: Nil)) :: Nil
+                declBase :: declEnv :: readEnv :: (ssrDecls ::: (declLit :: Nil)) ::: clearcoatDecls ::: transmitDecls :::
+                toScreen(call(Vec3.Vec3, surfaceOutLit(), arg(litOut) :: arg(emission) :: arg(intensityOut) :: arg(world) :: Nil)) :: Nil
             }
             else
                 toScreen(call(Vec3.Vec3, surfaceOut(),

@@ -267,13 +267,15 @@ pub mod Scene3d {
     /// screenAoOnBlend = 半透明でも画面の上の SSAO を受ける（デカールの板。Scene3d.Internal.MaterialFlags で立てる・既定は偽）・
     /// decal = デカールの板の材質（Scene3d.Internal.MaterialFlags で立てる・既定は偽。不透明の写しがある場面では、写しの前に描かれて写しに入る）・
     /// worldPositionOffset = 頂点シェーダーが world の頂点を動かす量（None なら動かさない。withWind で入れる）・
-    /// transmissionFresnel = emission に（1 − Fresnel）を掛ける（映り込みが強い浅い角度で、透けた底が強く出すぎない。Scene3d.Internal.MaterialFlags で立てる・既定は偽・水のプリセットだけが使う）。
+    /// transmissionFresnel = emission に（1 − Fresnel）を掛ける（映り込みが強い浅い角度で、透けた底が強く出すぎない。Scene3d.Internal.MaterialFlags で立てる・既定は偽・水のプリセットだけが使う）・
+    /// clearcoat = 上塗りの透明な光沢層（withClearcoat。車の塗装・漆・ニス。metallicRoughness を持つ材質の時だけ描く）。
     pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade],
                                       normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64,
                                       metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64],
                                       texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, decal = Bool,
                                       occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset],
-                                      normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], readsOffset = Lazy[Bool], reflections = Reflections, transmissionFresnel = Bool }
+                                      normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], readsOffset = Lazy[Bool], reflections = Reflections, transmissionFresnel = Bool,
+                                      clearcoat = Option[Clearcoat] }
 
     /// 頂点シェーダーが world の頂点を動かす量（Unreal の材質の World Position Offset）。Wind = 風で揺らす・Waves = Gerstner 波で揺らし、法線も波から出す。
     // WhyNot: 風の値を MaterialFields に平らに並べない — 後で足すカメラを向く板（billboard）も同じ頂点シェーダーの差し込みで、どちらか 1 つしか当てない。
@@ -306,6 +308,11 @@ pub mod Scene3d {
     /// metallicRoughness（withMetallicRoughness・withMetallicRoughnessTexture）を持つ材質の時だけ描く（hasMaterialOcclusion）。
     pub type alias Occlusion = { texture = String, strength = Float64 }
 
+    /// 材質の上塗りの透明な光沢層（glTF の KHR_materials_clearcoat と同じ決まり: 絶縁体 F0 = 0.04 の 2 層目の鏡面と映り込みを載せ、下の層を Fresnel で抑える）。
+    /// strength = 上塗りの強さ（0..1・0 で無し・1 で最大）・roughness = 上塗りの粗さ（0..1・0 で鏡面・1 でざらざら）。
+    /// metallicRoughness（withMetallicRoughness・withMetallicRoughnessTexture）を持つ材質の時だけ描く（hasClearcoat）。
+    pub type alias Clearcoat = { strength = Float64, roughness = Float64 }
+
     /// 材質の金属っぽさ（metallic・0 で絶縁体・1 で金属）と粗さ（roughness・0 で鏡・1 でざらざら）。どちらも 0..1。
     /// texture = 絵の名前（glTF の metallicRoughnessTexture と同じ決まり: B = metallic・G = roughness。絵の値に metallic・roughness を掛ける）・None なら値だけ。
     pub type alias MetallicRoughness = { metallic = Float64, roughness = Float64, texture = Option[String] }
@@ -321,7 +328,7 @@ pub mod Scene3d {
                                     blend = false, doubleSided = false, emissionIntensity = 1.0,
                                     metallicRoughness = None, metallicRoughnessShade = None, shaderHash = lazy 0i64, texReads = lazy Nil,
                                     maxMipLevels = Int32.maxValue(), screenAoOnBlend = false, decal = false, occlusion = None,
-                                    cutoutThreshold = defaultCutoutThreshold(), worldPositionOffset = None, normalFlows = None, seesThrough = lazy false, readsOffset = lazy false, reflections = Reflections.EnvironmentMap, transmissionFresnel = false } |> withShaderKeys)
+                                    cutoutThreshold = defaultCutoutThreshold(), worldPositionOffset = None, normalFlows = None, seesThrough = lazy false, readsOffset = lazy false, reflections = Reflections.EnvironmentMap, transmissionFresnel = false, clearcoat = None } |> withShaderKeys)
 
     /// spec の Tex の絵を読む mip のレベルの数を levels までにする（1 以上に直す。1 なら縮んでも元の絵だけを読む）。
     /// ドット絵のアトラスを貼る材質で、遠くや斜めで 1 つのタイルが 1 画素より小さく縮んだ所に隣のタイルの色が混ざるのを止める（atlasMipLevelsFor）。
@@ -507,6 +514,34 @@ pub mod Scene3d {
     /// 材質は読み込みで 1 回作って持つ。
     pub def withReflections(reflections: Reflections, m: Material3d): Material3d =
         MaterialData.MaterialData({ reflections = reflections | materialFieldsOf(m) })
+
+    /// 上塗りの透明な光沢層（クリアコート・車の塗装・漆・ニス・濡れた艶）を付ける（Godot clearcoat / Unity Lit Coat Mask / Bevy clearcoat / glTF KHR_materials_clearcoat）。
+    /// strength（強さ 0..1）と roughness（上塗りの粗さ 0..1）は 0..1 に丸める。withMetallicRoughness の付いた材質だけに効く。
+    /// 毎コマ強さや粗さを変えてもプログラムを組み直さない（描く物ごとの uniform）。
+    pub def withClearcoat(strength: Float64, roughness: Float64, m: Material3d): Material3d =
+        let MaterialData.MaterialData(r) = m;
+        MaterialData.MaterialData({ clearcoat = Some({ strength = unitOf(strength), roughness = unitOf(roughness) }) | r })
+
+    /// 上塗りの透明な光沢層を外す。
+    pub def withoutClearcoat(m: Material3d): Material3d =
+        let MaterialData.MaterialData(r) = m;
+        MaterialData.MaterialData({ clearcoat = None | r })
+
+    /// 材質のクリアコート（withClearcoat で入れていなければ None）。
+    pub def clearcoatOf(m: Material3d): Option[Clearcoat] = materialFieldsOf(m)#clearcoat
+
+    /// 描き手がクリアコートの段を描くか（withMetallicRoughness が付いていて、clearcoat の強さが 0 より大きい時だけ真）。
+    pub def hasClearcoat(m: MaterialFields): Bool =
+        Option.nonEmpty(m#metallicRoughnessShade) and match m#clearcoat {
+            case Some(c) => c#strength > 0.0
+            case None    => false
+        }
+
+    /// 描き手が uClearcoat に入れる値 (strength, roughness)（GL・WebGPU・CPU の描き手が同じ値を使う）。
+    pub def clearcoatUniformOf(m: MaterialFields): (Float64, Float64) = match m#clearcoat {
+        case Some(c) => (c#strength, c#roughness)
+        case None    => (0.0, 0.0)
+    }
 
     pub def withWrap(w: Wrap, m: Material3d): Material3d =
         let MaterialData.MaterialData(r) = m;

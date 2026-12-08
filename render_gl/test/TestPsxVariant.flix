@@ -14,7 +14,7 @@ mod Render3d.TestPsxVariant {
 
     def kind(uv: Bool): Render3d.ProgramKey.ProgramKind =
         { skinned = false, uv = uv, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false,
-          metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, vertexTint = false, variant = { pointShadows = false, physicalUnits = false, psx = true, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false } }
+          metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, variant = { pointShadows = false, physicalUnits = false, psx = true, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false } }
 
     def solidGlsl(): ShaderGen.MaterialGlsl =
         { uniforms = "uniform float uTime;\n", functions = "void materialEval(out vec4 albedo, out vec3 emission) {}\n",

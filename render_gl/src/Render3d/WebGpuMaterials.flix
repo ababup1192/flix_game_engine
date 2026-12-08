@@ -133,8 +133,8 @@ pub mod Render3d.WebGpuMaterials {
     /// 値の区画のそろえ（バイト。core の minUniformBufferOffsetAlignment と minStorageBufferOffsetAlignment の上限）。
     def valueAlignBytes(): Int32 = 4 * MaterialValues.valueAlign()
 
-    /// r3dDraw の binding の大きさ（Render3dWgsl の R3dDraw: f32 が 6 つ・16 バイトにそろえた vec4f が 1 つ。風の版は頂点シェーダーの R3dDraw の vec4f 2 つまで）。
-    pub def drawValueBytesOf(kind: Render3d.ProgramKey.ProgramKind): Int64 = if (kind#normalLayers) 112i64 else if (kind#wind) 80i64 else 48i64
+    /// r3dDraw の binding の大きさ（Render3dWgsl の R3dDraw: f32 が 6 つ・16 バイトにそろえた vec4f が 1 つ。風の版は 80・流れる法線マップの版は 112・クリアコートの版は 128）。
+    pub def drawValueBytesOf(kind: Render3d.ProgramKey.ProgramKind): Int64 = if (kind#clearcoat) 128i64 else if (kind#normalLayers) 112i64 else if (kind#wind) 80i64 else 48i64
 
     /// shaders = 材質の frag と頂点シェーダーの字を引く API。
     pub def create(gpu: WebGpu, binding: ValuesBinding, shaders: Render3d.ShaderLibrary.ShaderSources): Materials \ IO =

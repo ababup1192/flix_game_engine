@@ -474,6 +474,23 @@ Scene3d.occlusionOf(m)                                                 // Option
 - **絵の上限を超えた材質**: 読む絵の組が上限（`Scene3d.maxMaterialTextures()`）を超えて AO の絵が落ちると、AO は `1 − strength` の暗さになる（知らせの行に書く）
 - 3 つの描き手（GL・WebGPU・CPU）は同じ光の木（`LightModel3d` の変種 `materialOcclusion`）から作る
 
+### クリアコート（上塗りの透明な光沢層・Clearcoat）
+
+車の塗装・漆・ニス・カーボン上の樹脂層・濡れた艶のように、下の PBR 層の上に透明な絶縁体（`F0 = 0.04`）の 2 層目の光沢を重ねる（glTF `KHR_materials_clearcoat`・Godot `clearcoat`・Unity Lit Coat Mask・Bevy `clearcoat` に相当）。
+
+```flix
+let carPaint = Scene3d.solidMaterial(Color.rgb(0.75, 0.08, 0.1))
+    |> Scene3d.withMetallicRoughness(0.65, 0.38)
+    |> Scene3d.withClearcoat(1.0, 0.04)               // strength = 0..1・roughness = 0..1
+Scene3d.clearcoatOf(carPaint)                         // Option[{ strength, roughness }]
+Scene3d.withoutClearcoat(carPaint)                    // 外す
+```
+
+- **metallic・roughness を持つ材質だけ**: `withMetallicRoughness`・`withMetallicRoughnessTexture`・`withMetallicRoughnessShade` が付いていて `strength > 0` の材質だけが描く（`Scene3d.hasClearcoat`）。付いていない材質のシェーダーは今までと 1 字も同じ
+- **法線**: glTF `KHR_materials_clearcoat` と同じく、上塗り層は法線マップで傾ける前の幾何法線（両面の裏は裏返した法線）を使う。法線マップのある粗い下地の上に滑らかなクリア層を乗せられる
+- **エネルギー保存**: 2 層目の Schlick Fresnel（`F0 = 0.04`）で下の層を `(1 − strength × F)` 倍に抑え、太陽・点光源・スポットの鏡面と環境マップ / 空の映り込み（`roughness` の mip 段）を 2 層目として足す
+- **重さ**: クリアコート付きの材質は別のプログラム（`+cc`）。`strength` と `roughness` は描く物ごとの uniform（`uClearcoat`）なので、強さや粗さを毎コマ変えてもシェーダーを組み直さない。3 つの描き手（GL・WebGPU・CPU）で同じ式を使う
+
 ### glb の KHR_texture_transform
 
 材質の index のある絵（baseColor・normal・emissive・metallicRoughness・occlusion）が全部同じ `KHR_texture_transform` で、実際に読む uv（transform の `texCoord` の上書き、無ければ textureInfo の `texCoord`）が全部 0 番なら、

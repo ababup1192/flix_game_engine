@@ -353,8 +353,8 @@ pub mod SoftRaster3d {
     // WhyNot: 割合を Mat に持たせない — 材質の無い物（頂点の色）も透かす。
     enum Tri { case Tri(Vector[Float64], Float64, Int32, Int32, Float64) }
 
-    /// 置いた物 1 つの材質。組み直した Spec（Param は値に置き換え済み）・cutout の境の α（cutout でなければ 0。Scene3d.cutoutUniformOf）・置いた物の tint r, g, b（線形の量）・法線マップ・emissionIntensity。
-    enum Mat { case Mat(ShaderEval.CompiledSpec, Float64, Float64, Float64, Float64, Option[NormalMapping], Float64, Bool, Bool) }
+    /// 置いた物 1 つの材質。組み直した Spec（Param は値に置き換え済み）・cutout の境の α（cutout でなければ 0。Scene3d.cutoutUniformOf）・置いた物の tint r, g, b（線形の量）・法線マップ・emissionIntensity・screenSpaceReflections・transmissionFresnel・clearcoat。
+    enum Mat { case Mat(ShaderEval.CompiledSpec, Float64, Float64, Float64, Float64, Option[NormalMapping], Float64, Bool, Bool, Option[Scene3d.Clearcoat]) }
 
     /// 当てる法線マップ。絵の段の列・strength・0..1 の外の uv を繰り返すか・流れる 2 通りまでの値（Scene3d.withNormalLayers。None なら止めて 1 通り）。
     type alias NormalMapping = { texture = Vector[ShaderEval.TexData], strength = Float64, repeat = Bool, flows = Option[(Scene3d.NormalLayer, Option[Scene3d.NormalLayer])] }
@@ -400,7 +400,8 @@ pub mod SoftRaster3d {
             { texture = Map.getWithDefault((n#texture, Texture3d.mipSpaceOf(Texture3d.TextureUse.NormalMap)), blackTexture(), textures),
               strength = n#strength, repeat = repeat, flows = f#normalFlows });
         let t = Texture3d.srgbToLinearColor(tint);
-        Mat.Mat(compiled, Scene3d.cutoutUniformOf(f), t#r, t#g, t#b, normal, f#emissionIntensity, f#reflections == Scene3d.Reflections.ScreenSpace and Option.nonEmpty(f#metallicRoughnessShade), f#transmissionFresnel and Option.nonEmpty(f#metallicRoughnessShade))
+        let cc = if (Scene3d.hasClearcoat(f)) f#clearcoat else None;
+        Mat.Mat(compiled, Scene3d.cutoutUniformOf(f), t#r, t#g, t#b, normal, f#emissionIntensity, f#reflections == Scene3d.Reflections.ScreenSpace and Option.nonEmpty(f#metallicRoughnessShade), f#transmissionFresnel and Option.nonEmpty(f#metallicRoughnessShade), cc)
 
     /// 無い絵の代わり（透明な黒 1 × 1。GL の代わりの絵と同じ）。
     def blackTexture(): Vector[ShaderEval.TexData] = Vector#{ { width = 1, height = 1, pixels = Vector#{0} } }

@@ -106,7 +106,8 @@
     ["インベントリ", "inventory", "アイテム", "スロット", "slot", "持ち物", "バッグ", "bag"],
     ["プレハブ", "prefab", "scriptableobject", "テンプレート", "template", "雛形"],
     ["場面転換", "画面遷移", "シーン切り替え", "シーン遷移", "暗転", "transition", "フェード", "fade", "ワイプ", "wipe", "クロスフェード", "crossfade"],
-    ["カレンダー", "calendar", "暦", "日付", "date", "季節", "season"]
+    ["カレンダー", "calendar", "暦", "日付", "date", "季節", "season"],
+    ["クリアコート", "clearcoat", "漆", "ニス", "lacquer", "varnish", "coat"]
   ],
   "identifiers": [
     {"words": ["lerp", "mix", "interpolate", "blend"], "from": "Godot lerp・Unity Mathf.Lerp・Bevy Mix::mix"},
@@ -147,6 +148,7 @@
     {"words": ["quaternion", "quat", "basis"], "from": "Godot Quaternion / Basis・Unity Quaternion・Bevy Quat"},
     {"words": ["raycast2d", "raycast", "spherecast", "castray"], "from": "Godot RayCast2D・Unity Physics.Raycast・Rapier cast_ray"},
     {"words": ["shaderlab", "visualshader", "shadergraph"], "from": "Godot VisualShader・Unity Shader Graph"},
-    {"words": ["standardmaterial3d", "standardmaterial", "meshstandardmaterial", "albedo", "solidmaterial", "emissivematerial"], "from": "Godot StandardMaterial3D・Unity Standard Material・Three.js MeshStandardMaterial・Bevy StandardMaterial"}
+    {"words": ["standardmaterial3d", "standardmaterial", "meshstandardmaterial", "albedo", "solidmaterial", "emissivematerial"], "from": "Godot StandardMaterial3D・Unity Standard Material・Three.js MeshStandardMaterial・Bevy StandardMaterial"},
+    {"words": ["clearcoat", "clearcoatroughness", "coatmask", "khrmaterialsclearcoat", "withclearcoat"], "from": "Godot clearcoat・Unity Lit Coat Mask・Bevy clearcoat・Three.js clearcoat・glTF KHR_materials_clearcoat"}
   ]
 }

@@ -1710,7 +1710,7 @@
 - 材質の映り込みの元。EnvironmentMap = 環境マップ（無ければ空の色）・ScreenSpace = 不透明の写しの上で反射の線を辿り、当たらない所だけ環境マップへ戻す。
   `pub enum Reflections with Eq, ToString { case EnvironmentMap case ScreenSpace }`
 - 材質の中身。spec の Out の色 = 光を当てる前の色・params = spec の Param・
-  `pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade], normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64, metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64], texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, decal = Bool, occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset], normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], readsOffset = Lazy[Bool], reflections = Reflections, transmissionFresnel = Bool }`
+  `pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade], normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64, metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64], texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, decal = Bool, occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset], normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], readsOffset = Lazy[Bool], reflections = Reflections, transmissionFresnel = Bool, clearcoat = Option[Clearcoat] }`
 - 頂点シェーダーが world の頂点を動かす量（Unreal の材質の World Position Offset）。Wind = 風で揺らす・Waves = Gerstner 波で揺らし、法線も波から出す。
   `pub enum WorldPositionOffset { case Wind(Wind) case Waves(Waves) }`
 - Gerstner 波の組（水面・海）。1 組の基準の値から向き・長さ・高さの違う 4 本の波を導いて重ねる（Scene3d.Internal.Wind.waveRows の比）。
@@ -1721,6 +1721,8 @@
   `pub type alias Wind = { direction = Vec2.Vec2, strength = Float64, frequency = Float64, wavelength = Float64, weight = WindWeight }`
 - 材質の AO の絵（glTF の occlusionTexture と同じ決まり: R = 光の届く割合・掛ける値 = 1 + strength × (R − 1)）。
   `pub type alias Occlusion = { texture = String, strength = Float64 }`
+- 材質の上塗りの透明な光沢層（glTF の KHR_materials_clearcoat と同じ決まり: 絶縁体 F0 = 0.04 の 2 層目の鏡面と映り込みを載せ、下の層を Fresnel で抑える）。
+  `pub type alias Clearcoat = { strength = Float64, roughness = Float64 }`
 - 材質の金属っぽさ（metallic・0 で絶縁体・1 で金属）と粗さ（roughness・0 で鏡・1 でざらざら）。どちらも 0..1。
   `pub type alias MetallicRoughness = { metallic = Float64, roughness = Float64, texture = Option[String] }`
 - 材質（閉じた型 — 欄を後から足しても、ゲームの書いた値が壊れない）。material から作り、with… で足す。
@@ -1806,6 +1808,16 @@
   `pub def withNormalLayers(texture: String, a: NormalLayer, b: Option[NormalLayer], m: Material3d): Material3d`
 - 映り込みの元を替える（濡れた床・磨いた床・氷・水面）。ScreenSpace は withMetallicRoughness の付いた材質だけに効き、写しの上で反射の線を辿る。
   `pub def withReflections(reflections: Reflections, m: Material3d): Material3d`
+- 上塗りの透明な光沢層（クリアコート・車の塗装・漆・ニス・濡れた艶）を付ける（Godot clearcoat / Unity Lit Coat Mask / Bevy clearcoat / glTF KHR_materials_clearcoat）。
+  `pub def withClearcoat(strength: Float64, roughness: Float64, m: Material3d): Material3d`
+- 上塗りの透明な光沢層を外す。
+  `pub def withoutClearcoat(m: Material3d): Material3d`
+- 材質のクリアコート（withClearcoat で入れていなければ None）。
+  `pub def clearcoatOf(m: Material3d): Option[Clearcoat]`
+- 描き手がクリアコートの段を描くか（withMetallicRoughness が付いていて、clearcoat の強さが 0 より大きい時だけ真）。
+  `pub def hasClearcoat(m: MaterialFields): Bool`
+- 描き手が uClearcoat に入れる値 (strength, roughness)（GL・WebGPU・CPU の描き手が同じ値を使う）。
+  `pub def clearcoatUniformOf(m: MaterialFields): (Float64, Float64)`
 - `pub def withWrap(w: Wrap, m: Material3d): Material3d`
 - 材質の中身を読む（GL・CPU・鍵が使う）。
   `pub def materialFieldsOf(m: Material3d): MaterialFields`

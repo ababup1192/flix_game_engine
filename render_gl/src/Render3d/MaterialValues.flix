@@ -86,6 +86,11 @@ mod Render3d.MaterialValues {
         layout#paramNames |> List.forEachWithIndex((i, name) ->
             Array.put(RenderUtil.f32(Map.getWithDefault(name, 0.0, m#params)), sg + 1 + layout#readCount + i, values));
         Array.put(RenderUtil.f32(Scene3d.cutoutUniformOf(m)), at, values);
+        if (d#kind#clearcoat) {
+            let (cs, cr) = Scene3d.clearcoatUniformOf(m);
+            Array.put(RenderUtil.f32(cs), at + 28, values);
+            Array.put(RenderUtil.f32(cr), at + 29, values)
+        } else ();
         if (d#kind#normalLayers) Scene3d.Internal.NormalLayers.uniformOf(m, time) |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), at + 20 + i, values)) else ();
         if (d#kind#wind) Scene3d.Internal.Wind.uniformOf(m) |> Vector.forEachWithIndex((i, v) -> Array.put(RenderUtil.f32(v), at + 12 + i, values)) else ();
         if (d#kind#normalMap) m#normalMap |> Option.forEach(n -> {

@@ -83,7 +83,7 @@ pub mod SoftRaster3d.Internal.Pixel {
         (Vec3.v3(attr(v, t, b0, b1, b2), attr(v, t + 1, b0, b1, b2), attr(v, t + 2, b0, b1, b2)), attr(v, t + 3, b0, b1, b2))
 
     pub def normalMappingOf(m: Mat): Option[NormalMapping] =
-        let Mat.Mat(_, _, _, _, _, normal, _, _, _) = m;
+        let Mat.Mat(_, _, _, _, _, normal, _, _, _, _) = m;
         normal
 
     /// 三角形 tri の、画面の重み (l0, l1) の画素 pixel と 2 × 2 の区画を組む横隣と縦隣の画素の、奥行きで補正した重み
@@ -171,7 +171,7 @@ pub mod SoftRaster3d.Internal.Pixel {
 
     /// cutout の材質 m で、この画素の α が材質のしきい値未満か（cutout でない材質は捨てない）。
     pub def isCutAway(m: Mat, time: Float64, affine: Float64, v: Vector[Float64], weights: (Float64, Float64, Float64, Float64)): Bool =
-        let Mat.Mat(compiled, cutoff, _, _, _, _, _, _, _) = m;
+        let Mat.Mat(compiled, cutoff, _, _, _, _, _, _, _, _) = m;
         // WhyNot: cutoff が 0 の材質で α を求めない — cutout でない材質の画素ごとに材質の式を 1 回余分に回すことになる。
         cutoff > 0.0 and ShaderEval.evalMaterial3d(compiled, materialSurfaceAt(affine, v, weights), time)#alpha < cutoff
 
@@ -292,25 +292,52 @@ pub mod SoftRaster3d.Internal.Pixel {
                                                        er, eg, eb, if (Option.isEmpty(env#environment)) 0.0 else 1.0, sx, sy, sz, sr, sg, sb, sunLit,
                                                        physical, inverseUnits, materialAo,
                                                        ssrR, ssrG, ssrB, 1.0 - sure, 1.0 - sure, 1.0 - sure);
-            applyFog(env#fog, ex, ey, ez, px, py, pz, cr, cg, cb)
+            let (fr, fg, fb) = match clearcoatOf(material) {
+                case None => (cr, cg, cb)
+                case Some(cc) =>
+                    let cn = facingPoint#normal;
+                    let ccNormal = (cn#x, cn#y, cn#z);
+                    let (cer, ceg, ceb) = match env#environment {
+                        case Some(e) => SoftRaster3d.Internal.environmentColorAt(e, (px, py, pz), ccNormal, (0.0, 0.0, 0.0), (0.0, cc#roughness), env#eye)
+                        case None    => (0.0, 0.0, 0.0)
+                    };
+                    let (ccr, ccg, ccb) = SoftRaster3dLight.pbrAt(points, spots, shadow, pointLit, px, py, pz, cn#x, cn#y, cn#z, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+                                                                  0.0, cc#roughness, 0.0, ex, ey, ez, zr, zg, zb, hr, hg, hb, gr, gg, gb, curve,
+                                                                  tx, ty, tz, dr, dg, db, lr2, lg2, lb2, inner, outer, power,
+                                                                  cer, ceg, ceb, if (Option.isEmpty(env#environment)) 0.0 else 1.0, sx, sy, sz, sr, sg, sb, sunLit,
+                                                                  physical, inverseUnits, materialAo,
+                                                                  0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
+                    let ccNv = viewDotAt(cn, (px, py, pz), env#eye);
+                    let ccFresnel = 1.0 - transmissionOf(cc#roughness, ccNv);
+                    let keepBase = 1.0 - cc#strength * ccFresnel;
+                    (cr * keepBase + ccr * cc#strength, cg * keepBase + ccg * cc#strength, cb * keepBase + ccb * cc#strength)
+            };
+            applyFog(env#fog, ex, ey, ez, px, py, pz, fr, fg, fb)
         };
         // WhyNot: 旗の無い材質で n·v を求めない — 画素ごとの余分な平方根になる。
-        let Mat.Mat(_, _, _, _, _, _, _, _, transmits) = material;
-        let viewDot = if (transmits) {
-            let (dx, dy, dz) = (ex - px, ey - py, ez - pz);
-            Float64.max(LightModel3d.Internal.minNormalView(), (lightNormal#x * dx + lightNormal#y * dy + lightNormal#z * dz) / Float64.max(Num.sqrt(dx * dx + dy * dy + dz * dz), 1.0e-12))
-        } else 1.0;
+        let Mat.Mat(_, _, _, _, _, _, _, _, transmits, _) = material;
+        let viewDot = if (transmits) viewDotAt(lightNormal, (px, py, pz), env#eye) else 1.0;
         materialColor(material, env#lut, env#time, point, neighbors, copyInput, viewDot, litFogged, glossyFogged)
+
+    def viewDotAt(n: Vec3.Vec3, p: (Float64, Float64, Float64), eye: (Float64, Float64, Float64)): Float64 =
+        let (px, py, pz) = p;
+        let (ex, ey, ez) = eye;
+        let (dx, dy, dz) = (ex - px, ey - py, ez - pz);
+        Float64.max(LightModel3d.Internal.minNormalView(), (n#x * dx + n#y * dy + n#z * dz) / Float64.max(Num.sqrt(dx * dx + dy * dy + dz * dz), 1.0e-12))
 
     /// 材質 material の画素の映り込みを写しの上で辿った (r, g, b, 確からしさ)（画面の値の色。ScreenSpace でない材質・写しの無い描きは確からしさ 0）。
     // WhyNot: 確からしさを掛けた線形の色を作る所（呼び手）と辿る所を分ける — 辿りは @DontInline の 1 つに閉じ、画素のループに入る大きさを抑える。
     /// 材質が写しで映り込みを辿るか（Scene3d.Reflections.ScreenSpace）。
     def isScreenSpace(material: Mat): Bool =
-        let Mat.Mat(_, _, _, _, _, _, _, ssr, _) = material;
+        let Mat.Mat(_, _, _, _, _, _, _, ssr, _, _) = material;
         ssr
 
+    def clearcoatOf(material: Mat): Option[Scene3d.Clearcoat] =
+        let Mat.Mat(_, _, _, _, _, _, _, _, _, cc) = material;
+        cc
+
     def ssrOf(env: ShadeEnv, material: Mat, p: (Float64, Float64, Float64), n: (Float64, Float64, Float64), roughness: Float64): (Float64, Float64, Float64, Float64) =
-        let Mat.Mat(_, _, _, _, _, _, _, ssr, _) = material;
+        let Mat.Mat(_, _, _, _, _, _, _, ssr, _, _) = material;
         if (not ssr) (0.0, 0.0, 0.0, 0.0)
         else match env#copy#ssr {
             case Some(src) => SoftRaster3d.Internal.ScreenReflections.at(src, p, n, roughness)
@@ -350,7 +377,7 @@ pub mod SoftRaster3d.Internal.Pixel {
                       copy: SoftRaster3d.CopyInput, viewDot: Float64,
                       litFogged: ((Float64, Float64, Float64)) -> (Float64, Float64, Float64),
                       glossyFogged: ((Float64, Float64, Float64), Float64, Float64, Float64) -> (Float64, Float64, Float64)): (Float64, Float64, Float64, Float64) =
-        let Mat.Mat(compiled, _, tr, tg, tb, _, intensity, _, transmits) = m;
+        let Mat.Mat(compiled, _, tr, tg, tb, _, intensity, _, transmits, _) = m;
         let (nextX, nextY) = neighbors;
         let sample = if (copy#active) ShaderEval.evalMaterial3dMipCopy(compiled, point, nextX, nextY, time, copy#fragX, copy#fragY, copy#bendX, copy#bendY, copy#viewDistance, copy#viewY)
                      else ShaderEval.evalMaterial3dMip(compiled, point, nextX, nextY, time);

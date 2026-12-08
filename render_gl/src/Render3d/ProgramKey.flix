@@ -113,12 +113,13 @@ pub mod Render3d.ProgramKey {
     /// opaqueCopy = 不透明の写しを読む材質（奥が透ける読みか screenReflections。写しの binding と frag の並びが変わる）・
     /// screenReflections = 映り込みを写しの上で辿る（Scene3d.Reflections.ScreenSpace で、metallicRoughness が真の時だけ真。光の式の映り込みの入力が替わる）・
     /// transmissionFresnel = emission に（1 − Fresnel）を掛ける（Scene3d.Internal.MaterialFlags.withTransmissionFresnel で、metallicRoughness が真の時だけ真）・
+    /// clearcoat = 上塗りの透明な光沢層を重ねる（Scene3d.hasClearcoat。metallicRoughness が真の時だけ真）・
     /// vertexTint = 頂点ごとの線形の tint（location 8）を 1 体ごとの tint に掛ける（Scene3d.StaticBatch が tint の違う物を繋いだ形。frag の字は変えない）・
     /// variant = 場面のシェーダーの変種。
     // WhyNot: blend・doubleSided・coverage・metallicRoughness・screenAoOnBlend・materialOcclusion と変種を uniform で切り替えない — 使わない材質の GLSL の字が変わり、
     //   どの GPU でも同じ絵になる保証が崩れる。どれも偽の版は、それらを足す前と 1 字も同じ GLSL を組む。
     pub type alias ProgramKind = { skinned = Bool, uv = Bool, normalMap = Bool, lightmap = Bool, blend = Bool, doubleSided = Bool, coverage = Bool,
-                                   metallicRoughness = Bool, screenAoOnBlend = Bool, materialOcclusion = Bool, wind = Bool, normalLayers = Bool, opaqueCopy = Bool, screenReflections = Bool, transmissionFresnel = Bool, vertexTint = Bool, variant = ShaderVariant }
+                                   metallicRoughness = Bool, screenAoOnBlend = Bool, materialOcclusion = Bool, wind = Bool, normalLayers = Bool, opaqueCopy = Bool, screenReflections = Bool, transmissionFresnel = Bool, clearcoat = Bool, vertexTint = Bool, variant = ShaderVariant }
 
     /// 材質 m を変種 v で描く時に、半透明でも SSAO の mask を読むか（Scene3d.MaterialFields#screenAoOnBlend）。
     // WhyNot: 材質の欄をそのまま版に入れない — +ao の無い場面で同じ字のプログラムを 2 回組み、記録の行も増える。
@@ -135,7 +136,7 @@ pub mod Render3d.ProgramKey {
     pub def materialKey(m: Scene3d.MaterialFields, kind: ProgramKind): String =
         "3d" + (if (kind#skinned) "+skin" else "") + (if (kind#uv) "+uv" else "") + (if (kind#normalMap) "+nm" else "") + (if (kind#lightmap) "+lm" else "")
             + (if (kind#blend) "+bl" else "") + (if (kind#doubleSided) "+ds" else "") + (if (kind#coverage) "+cov" else "")
-            + (if (kind#metallicRoughness) "+mr" else "") + (if (kind#screenAoOnBlend) "+ab" else "") + (if (kind#materialOcclusion) "+occ" else "") + (if (kind#wind) "+wind" else "") + (if (kind#normalLayers) "+nl" else "") + (if (kind#opaqueCopy) "+oc" else "") + (if (kind#screenReflections) "+sr" else "") + (if (kind#transmissionFresnel) "+tf" else "") + (if (kind#vertexTint) "+vt" else "")
+            + (if (kind#metallicRoughness) "+mr" else "") + (if (kind#screenAoOnBlend) "+ab" else "") + (if (kind#materialOcclusion) "+occ" else "") + (if (kind#wind) "+wind" else "") + (if (kind#normalLayers) "+nl" else "") + (if (kind#opaqueCopy) "+oc" else "") + (if (kind#screenReflections) "+sr" else "") + (if (kind#transmissionFresnel) "+tf" else "") + (if (kind#clearcoat) "+cc" else "") + (if (kind#vertexTint) "+vt" else "")
             + variantKeyOf(kind#variant)
             + ":" + Int64.toString(force m#shaderHash)
 }

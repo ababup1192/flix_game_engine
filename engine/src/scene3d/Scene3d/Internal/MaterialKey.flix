@@ -16,7 +16,12 @@ pub mod Scene3d.Internal.MaterialKey {
         let reflections = if (m#reflections == Scene3d.Reflections.ScreenSpace and Option.nonEmpty(m#metallicRoughnessShade)) "|ssr" else "";
         // WhyNot: 偽の時に tf の欄を書かない — 欄を足す前の鍵の字を保つ。
         let transmission = if (m#transmissionFresnel) "|tf" else "";
-        "${force m#shaderHash}|${wrap}|${cutout}|${m#doubleSided}|${m#emissionIntensity}|${m#maxMipLevels}|${reads}|${params}${reflections}${transmission}"
+        // WhyNot: clearcoat の無い材質に cc の欄を書かない — 欄を足す前の鍵の字を保つ。
+        let clearcoat = match m#clearcoat {
+            case Some(c) if c#strength > 0.0 and Option.nonEmpty(m#metallicRoughnessShade) => "|cc=${c#strength},${c#roughness}"
+            case _ => ""
+        };
+        "${force m#shaderHash}|${wrap}|${cutout}|${m#doubleSided}|${m#emissionIntensity}|${m#maxMipLevels}|${reads}|${params}${reflections}${transmission}${clearcoat}"
 
     /// materialKeyOf に、つながない材質（半透明・法線マップ・法線マップの流れ・metallicRoughness・screenAoOnBlend・風）の欄も足した鍵。
     /// 欄の違う材質の物を 1 つの形につないで、頭の材質で描いてしまわない所（デカールのつなぎ）が使う。

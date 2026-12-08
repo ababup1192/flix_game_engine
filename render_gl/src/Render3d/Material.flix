@@ -8,7 +8,7 @@ mod Render3d.Material {
     use Render3d.Shadow.{putPointShadow, putShadow, putSunShadow}
     use Render3d.ShaderSourceKey
     use Render3d.Light.{putLights}
-    use Render3d.Uniforms.{R3dUniform, put1f, put1i, put4f}
+    use Render3d.Uniforms.{R3dUniform, put1f, put1i, put2f, put4f}
     use Render3d.{BoundTexture, CameraData, MaterialEntry, MaterialPass, MeshDraw, ProgramUniforms, State, TextureRead, TextureSlot, TextureSource, bakedTextureUnits, environmentTextureUnit, lightmapTextureUnit, normalMapTextureUnit, putDepthRange, useMeshProgram, warnDroppedTextures, warnSceneOnce}
     use Render3d.Internal.Programs.{bindDataTextureUnits, bindUnits, programUniformsOf}
     use Render3d.Internal.Meshes.{ensureTangents}
@@ -71,6 +71,7 @@ mod Render3d.Material {
                          m: Scene3d.MaterialFields, head: MeshDraw): Unit \ IO =
         let locs = entry#uniforms#locs;
         put1f(gl, locs, R3dUniform.Cutout, RenderUtil.f32(Scene3d.cutoutUniformOf(m)));
+        putClearcoat(gl, locs, m);
         putWind(gl, locs, m);
         putNormalLayers(gl, state, locs, m);
         // WhyNot: ShaderDoc.materialParamValues で並べない — あちらは上限を超えた tex を 0 にする前の Spec から名前を拾い、
@@ -84,6 +85,14 @@ mod Render3d.Material {
         Array.put(Int32.max(units, Array.get(1, bound)), 1, bound);
         if (entry#normalMapped) Array.put(1, 2, bound) else ();
         if (entry#lightmapped) Array.put(1, 3, bound) else ()
+
+    /// クリアコートの版のプログラムに uClearcoat を入れる（宣言していないプログラムは何もしない）。
+    def putClearcoat(gl: GlContext, locs: Render3d.Uniforms.UniformLocations, m: Scene3d.MaterialFields): Unit \ IO =
+        if (not Render3d.Uniforms.has(R3dUniform.Clearcoat, locs)) ()
+        else {
+            let (strength, roughness) = Scene3d.clearcoatUniformOf(m);
+            put2f(gl, locs, R3dUniform.Clearcoat, RenderUtil.f32(strength), RenderUtil.f32(roughness))
+        }
 
     /// 風の版のプログラムに uWindWave・uWindShape を入れる（宣言していないプログラムは何もしない）。
     def putWind(gl: GlContext, locs: Render3d.Uniforms.UniformLocations, m: Scene3d.MaterialFields): Unit \ IO =

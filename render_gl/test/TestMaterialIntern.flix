@@ -71,25 +71,26 @@ mod Render3d.TestMaterialIntern {
             ("worldPositionOffset", f -> { worldPositionOffset = Some(Scene3d.WorldPositionOffset.Wind(Scene3d.defaultWind())) | f }) ::
             ("normalFlows", f -> { normalFlows = Some((layer, None)) | f }) ::
             ("reflections", f -> { reflections = Scene3d.Reflections.ScreenSpace | f }) ::
-            ("transmissionFresnel", f -> { transmissionFresnel = true | f }) :: Nil;
+            ("transmissionFresnel", f -> { transmissionFresnel = true | f }) ::
+            ("clearcoat", f -> { clearcoat = Some({ strength = 0.8, roughness = 0.1 }) | f }) :: Nil;
         let merged = changes |> List.filter(nc -> {
             let (_, change) = nc;
             let p = planner();
             let base = Render3d.ScenePlan.internOf(p, fieldsOf(solid(0.3)));
             isSameObject(base, Render3d.ScenePlan.internOf(p, change(fieldsOf(solid(0.3)))))
         }) |> List.map(fst);
-        Assert.assertEq(expected = (17, Nil), (List.length(changes), merged))
+        Assert.assertEq(expected = (18, Nil), (List.length(changes), merged))
 
-    /// 木の外の欄の一覧（MaterialIntern.isSameFields が比べる 17 欄と木の 3 つ・Lazy の 3 つ）。欄を足すとここのパターンでコンパイルが止まる —
+    /// 木の外の欄の一覧（MaterialIntern.isSameFields が比べる 18 欄と木の 3 つ・Lazy の 4 つ）。欄を足すとここのパターンでコンパイルが止まる —
     /// 足した欄を isSameFields と testEachFieldAloneKeepsTheValuesApart の表にも足してから、ここに書き足す。
     @Test
     def testFieldComparisonListsEveryField(): Unit \ Assert =
         let named = match fieldsOf(solid(0.3)) {
             case { spec = _, params = _, cutout = _, emission = _, normalMap = _, wrap = _, blend = _, doubleSided = _, emissionIntensity = _,
                    metallicRoughness = _, metallicRoughnessShade = _, shaderHash = _, texReads = _, maxMipLevels = _, screenAoOnBlend = _, decal = _,
-                   occlusion = _, cutoutThreshold = _, worldPositionOffset = _, normalFlows = _, seesThrough = _, readsOffset = _, reflections = _, transmissionFresnel = _ } => 24
+                   occlusion = _, cutoutThreshold = _, worldPositionOffset = _, normalFlows = _, seesThrough = _, readsOffset = _, reflections = _, transmissionFresnel = _, clearcoat = _ } => 25
         };
-        Assert.assertEq(expected = 24, named)
+        Assert.assertEq(expected = 25, named)
 
     /// 材質を作る関数 make で frames コマ分の値を表へ通し、コマごとの置き換えた値を返す（コマの終わりに endPlannerFrame）。
     def internFrames(p: Render3d.ScenePlan.Planner, frames: List[List[Scene3d.Material3d]]): List[List[Scene3d.MaterialFields]] \ IO =

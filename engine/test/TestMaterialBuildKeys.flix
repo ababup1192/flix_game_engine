@@ -62,4 +62,15 @@ mod TestMaterialBuildKeys {
             case _ => false
         };
         Assert.assertEq(expected = (true, 2.5), (hasGlow, lit#emissionIntensity))
+
+    @Test
+    def testWithClearcoatClampsAndRequiresMetallicRoughness(): Unit \ Assert =
+        let plain = Scene3d.solidMaterial(Color.rgb(0.8, 0.1, 0.1)) |> Scene3d.withClearcoat(1.5, -0.2);
+        let pbr = plain |> Scene3d.withMetallicRoughness(0.1, 0.4);
+        let stripped = pbr |> Scene3d.withoutClearcoat;
+        let stored = Scene3d.clearcoatOf(pbr) |> Option.map(c -> (c#strength, c#roughness));
+        Assert.assertEq(
+            expected = (Some((1.0, 0.0)), false, true, None),
+            (stored, Scene3d.hasClearcoat(Scene3d.materialFieldsOf(plain)), Scene3d.hasClearcoat(Scene3d.materialFieldsOf(pbr)), Scene3d.clearcoatOf(stripped) |> Option.map(c -> c#strength))
+        )
 }

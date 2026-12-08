@@ -66,9 +66,13 @@ pub mod Render3dWgsl {
     // WhyNot: uCutout を i32 にしない — 値は計画の Float32 の values から読み、整数の bit で書く道を持たない。
     // WhyNot: 流れる法線マップの欄を全部の版の R3dDraw に足さない — 使わない材質の frag の字が変わる。流れる版だけ、風の欄（頂点シェーダーが宣言する 48〜80 バイト）の場所を
     //   uWindPad0・1 で空け、80〜112 バイトに uNormalLayerOffsets・uNormalLayerParams を置く（Render3d.MaterialValues の 20〜27 番）。
-    def drawDeclarations(normalMapped: Bool, normalLayers: Bool, lightmap: Bool): String =
+    def drawDeclarations(normalMapped: Bool, normalLayers: Bool, lightmap: Bool, clearcoat: Bool): String =
         let b = drawBinding();
-        let layerFields = if (normalLayers) ", uWindPad0: vec4f, uWindPad1: vec4f, uNormalLayerOffsets: vec4f, uNormalLayerParams: vec4f" else "";
+        let layerFields =
+            if (normalLayers and clearcoat) ", uWindPad0: vec4f, uWindPad1: vec4f, uNormalLayerOffsets: vec4f, uNormalLayerParams: vec4f, uClearcoat: vec2f"
+            else if (clearcoat) ", uWindPad0: vec4f, uWindPad1: vec4f, uNormalLayerPad0: vec4f, uNormalLayerPad1: vec4f, uClearcoat: vec2f"
+            else if (normalLayers) ", uWindPad0: vec4f, uWindPad1: vec4f, uNormalLayerOffsets: vec4f, uNormalLayerParams: vec4f"
+            else "";
         "struct R3dDraw { uCutout: f32, uNormalStrength: f32, uNormalLevels: f32, uLightmapLevels: f32, uLightmapSrgb: f32, uLightmapIntensity: f32, uLightmapUvRect: vec4f" + layerFields + " };\n" +
         "@group(1) @binding(${b}) var<uniform> r3dDraw: R3dDraw;\n" +
         (if (normalMapped) "@group(1) @binding(${b + 1}) var uNormalMap: texture_2d<f32>;\n@group(1) @binding(${b + 2}) var uNormalMapSampler: sampler;\n" else "") +
@@ -127,7 +131,7 @@ pub mod Render3dWgsl {
     /// 材質の frag の binding の宣言。映り込みを写しの上で辿る材質は、目と射影の行列（group 0 の binding 5）も frag で読む。
     /// 写しの上で辿る材質は映り込みの空に太陽を足すので、R3dScene を空の太陽の欄まで宣言する。
     def materialBindings(surface: Render3d.ProgramKey.ProgramKind): List[ShaderAst.Definition] =
-        let scene = sceneBindingsFor(surface#screenReflections, surface#variant, drawDeclarations(Render3dShaders.isNormalMapped(surface), surface#normalLayers, surface#lightmap));
+        let scene = sceneBindingsFor(surface#screenReflections, surface#variant, drawDeclarations(Render3dShaders.isNormalMapped(surface), surface#normalLayers, surface#lightmap, surface#clearcoat));
         if (surface#screenReflections) List.append(scene, billboardCameraBindings(false)) else scene
 
     /// 奥行きの書き出し（Output.Depth）の形だけの frag（Render3dGlsl.depthFragmentSource と同じ本文）。頂点シェーダーは litVertexSource。入口は fs_main。

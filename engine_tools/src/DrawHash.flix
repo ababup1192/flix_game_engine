@@ -446,7 +446,7 @@ pub mod DrawHash {
         case { spec = spec, params = params, cutout = cutout, emission = emission, normalMap = normalMap, wrap = wrap,
                blend = blend, doubleSided = doubleSided, emissionIntensity = emissionIntensity,
                metallicRoughness = metallicRoughness, metallicRoughnessShade = metallicRoughnessShade, shaderHash = _, texReads = _, maxMipLevels = maxMipLevels,
-               screenAoOnBlend = screenAoOnBlend, decal = _, occlusion = _, cutoutThreshold = cutoutThreshold, worldPositionOffset = _, normalFlows = normalFlows, seesThrough = _, readsOffset = _, reflections = reflections, transmissionFresnel = transmissionFresnel } =>
+               screenAoOnBlend = screenAoOnBlend, decal = _, occlusion = _, cutoutThreshold = cutoutThreshold, worldPositionOffset = _, normalFlows = normalFlows, seesThrough = _, readsOffset = _, reflections = reflections, transmissionFresnel = transmissionFresnel, clearcoat = clearcoat } =>
             putStr(out, ToString.toString(ShaderJson.toJson(spec)));
             putSize(out, Map.size(params));
             params |> Map.forEach((name, v) -> { putStr(out, name); putF(out, v) });
@@ -479,7 +479,9 @@ pub mod DrawHash {
             // WhyNot: 環境マップの時に何も書かない — 欄を足す前の材質の鍵の字を保つ。
             if (reflections == Scene3d.Reflections.ScreenSpace and Option.nonEmpty(metallicRoughnessShade)) out.writeByte(0x53) else ();
             // WhyNot: 偽の時に何も書かない — 欄を足す前の材質の鍵の字を保つ。
-            if (transmissionFresnel) out.writeByte(0x74) else ()
+            if (transmissionFresnel) out.writeByte(0x74) else ();
+            // WhyNot: クリアコートの無い材質に何も書かない — 欄を足す前の材質の鍵の字を保つ。
+            if (Option.nonEmpty(metallicRoughnessShade)) clearcoat |> Option.forEach(c -> if (c#strength > 0.0) { out.writeByte(0x63); putF(out, c#strength); putF(out, c#roughness) } else ()) else ()
     }
 
     /// Shade を 1 枚の Spec の Out に包む（JSON に書く口が Spec にしか無いため）。

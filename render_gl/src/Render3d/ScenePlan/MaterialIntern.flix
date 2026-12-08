@@ -145,7 +145,7 @@ mod Render3d.ScenePlan.MaterialIntern {
             and a#maxMipLevels == b#maxMipLevels and a#screenAoOnBlend == b#screenAoOnBlend and a#decal == b#decal and a#cutoutThreshold == b#cutoutThreshold
             and a#transmissionFresnel == b#transmissionFresnel and a#wrap == b#wrap and a#reflections == b#reflections and a#params == b#params
             and isSameNormalMap(a#normalMap, b#normalMap) and isSameMetallicRoughness(a#metallicRoughness, b#metallicRoughness)
-            and isSameOcclusion(a#occlusion, b#occlusion) and isSameWind(a, b) and isSameNormalFlows(a, b)
+            and isSameOcclusion(a#occlusion, b#occlusion) and isSameClearcoat(a#clearcoat, b#clearcoat) and isSameWind(a, b) and isSameNormalFlows(a, b)
 
     def isSameNormalMap(a: Option[Scene3d.NormalMap], b: Option[Scene3d.NormalMap]): Bool = match (a, b) {
         case (None, None)       => true
@@ -162,6 +162,12 @@ mod Render3d.ScenePlan.MaterialIntern {
     def isSameOcclusion(a: Option[Scene3d.Occlusion], b: Option[Scene3d.Occlusion]): Bool = match (a, b) {
         case (None, None)       => true
         case (Some(x), Some(y)) => x#texture == y#texture and x#strength == y#strength
+        case _                  => false
+    }
+
+    def isSameClearcoat(a: Option[Scene3d.Clearcoat], b: Option[Scene3d.Clearcoat]): Bool = match (a, b) {
+        case (None, None)       => true
+        case (Some(x), Some(y)) => x#strength == y#strength and x#roughness == y#roughness
         case _                  => false
     }
 

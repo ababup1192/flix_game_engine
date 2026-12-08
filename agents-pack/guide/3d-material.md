@@ -1,6 +1,6 @@
 ### 3D の材質・水・glb の絵
 summary: 3D の材質・水・デカール・glb の絵
-keywords: 草原, 揺れる, 突風, 旗, 葉, 木, 樹形, プリセット, Wind, Material3d, solidMaterial, emissiveMaterial, StandardMaterial3D, StandardMaterial, albedo, glb, 法線マップ, 水, 海, 波, Gerstner, 泡, Decal3d, 透け, 草, 反射, texture-import, texture-fetch, Poly Haven, ambientCG, triplanar, 崖, 地形
+keywords: 草原, 揺れる, 突風, 旗, 葉, 木, 樹形, プリセット, Wind, Material3d, solidMaterial, emissiveMaterial, clearcoat, クリアコート, 漆, 車塗装, StandardMaterial3D, StandardMaterial, albedo, glb, 法線マップ, 水, 海, 波, Gerstner, 泡, Decal3d, 透け, 草, 反射, texture-import, texture-fetch, Poly Haven, ambientCG, triplanar, 崖, 地形
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -31,6 +31,7 @@ keywords: 草原, 揺れる, 突風, 旗, 葉, 木, 樹形, プリセット, Win
 | カメラと主役の間の木・柱を透かす（スクリーンドア） | `Scene3d.withDitherOpacity(残す割合, i)`（staticGroup の物は `withoutItems` で instances へ・`withAlphaBlend(true, ..)` に替えて透かさない） |
 | 3D の単色・光る材質を 1 行で作る（StandardMaterial・albedo） | `Scene3d.solidMaterial(色)`（金属っぽさは `\|> Scene3d.withMetallicRoughness(m, r)`）・光る物は `Scene3d.emissiveMaterial(色, 強さ)` |
 | 3D の金属・樹脂の光沢（鏡面ハイライト） | `Scene3d.withMetallicRoughness(metallic, roughness, 材質)`・glb は `"gltf": { "pbr": true }`・外す `withoutMetallicRoughness`・絵で `withMetallicRoughnessTexture`（intensity でハイライトを偽装しない） |
+| 3D の車の塗装・漆・ニス・濡れた艶（2 層の上塗り光沢・Clearcoat） | `Scene3d.withClearcoat(strength, roughness, 材質)` + `withMetallicRoughness`・外す `withoutClearcoat`（毎コマ強さや粗さを変えてもシェーダーを組み直さない） |
 | glb の AO の絵（ORM / ARM の R）を環境の光にだけ効かせる | `"gltf": { "occlusion": true, "pbr": true }`・手で組む材質は `Scene3d.withOcclusionTexture(絵, strength, 材質)`（AO 入りの lightmap と重ねない・albedo に AO を焼き込まない） |
 | 3D の金属に周りの景色を映す・室内で位置をずらさない | `environmentMap = Some(Scene3d.environmentMap(Texture3d))`（`textures` にも載せる・強さ `withEnvironmentIntensity`・室内は `withEnvironmentBox({ min, max, center })`・自前の絵で偽装しない） |
 | 3D の地面を頂点の色で土・草・石に塗り分ける | Spec で `Blend({ a = Tex(土), b = Tex(草), by = VertexColor({ chan = G }) })`・roughness は `Scene3d.withMetallicRoughnessShade(shade, m)`（形を色ごとに分けない・法線マップは混ぜられない） |
