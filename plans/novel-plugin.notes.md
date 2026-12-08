@@ -34,3 +34,23 @@
 
 ## 12-08 髪の比べ（案 A: 4 関数のまま・案 B: sdPolygon）
 - B は sdPolygon（辺への距離の最小＋右への線の交差の偶奇で符号）を ExprSdf に足した。clerk 0.983・traveler 0.985（A は 0.930・0.950）。点の列は下絵から台本で自動に拾って間引いた物（手で打っていない）。
+
+## 12-08 S9 試し: kankan を conversation で書き直す（~/Desktop/kankan-plugin-trial・枝 plugin-trial・push なし）
+- コミット: 6763630（0.129.0 版上げ）→ 0a7c69e（agents-pack 配り直し）→ d1547aa・04e650d（conversation 化）。版上げ後の描き出し 35 枚と画素一致。
+- 行数（空行・コメントを除く）src 4,709（35 ファイル）→ 版上げ 4,710 → conversation 化 4,953（うち Plugin の写し 232 を引くと 4,721）・test 948 → 983（TestRead 4 本を足した）。減らなかった。
+- Plugin に足すと効く口（案）: ① hooks.line(replay, line, w)（頁・バックログ・既読・オートセーブが毎回 State の serial を見張っている）② restoreTo が行ごとの Mark を返す（NVL の頁とバックログの作り直しに、ノードの頭から自前で流し直した）③ release(w)（待ちを素材の到着など条件で外す。今は State を直に書いた）④ pick が options を消す（次の行が出るまで選択肢が残る）⑤ Hooks に効果 ef（効果音の出来事を Emit できず Read の cues へ溜めた）⑥ openAt(program, node, line)（Studio のプレビュー・描き出し）⑦ cursor を i へ置く pointCursor（マウスが乗った選択肢）⑧ revealAll(w)。
+- 道具の気づき: ゲームの bin/fge-go が 0.90 のままだと refactor の索引が flixlint で落ちる（make sync-agents GAME=… が bin/fge-go を配り直す）。make upgrade-game は agents-pack・bin/lint-rules を配らず、新しい fge-go と古い lint-rules で make check が落ちた。
+
+## 12-08 考え直しの根拠（kankan が減らなかった理由を数えた）
+
+- 既存 3 本がテンプレート（作った時点の sound-novel-starter）と同じ行: kankan 4,459/4,709（95%・自作 250）・haioku 8,663/9,704（89%・自作 1,041）・calamity 8,569/8,825（97%・自作 256）。
+  自作は GameCommands・GameView・GameRes・GameBoot と新しいファイルに集まり、View・Controls はほぼ触っていない（kankan の View 53/918）。
+  数えた台本と結果: `/private/tmp/claude-501/s/931722213906/scratchpad/ov/`（消えたら作り直す。`comm` で行の一致を数えるだけ）。
+- テンプレート src 8,758 行（空行とコメントを除く）の内訳（ファイル名からの大づかみ）:
+  画面を描く 1,894（22%）・入力 734（8%）・状態と読み口 1,242（14%）・仕組み 2,017（23%）・Doc の読み込み 1,447（17%）・道具（撮影・動画・テープ・flow）1,329（15%）・入口と hook 95（1%）。
+- 今の 3 プラグイン（conversation 371・backlog 99・save-slots 178）が置き換えるのは約 650 行 = 7%。仕組みを全部プラグインにしても 23% が上限。
+- 0 から組む時の数: dialogue_sample（aee9 の枝）はゲーム側 約 560 行（View 137）＋プラグインの写し 約 570 行で、会話・ログ・セーブの 3 画面が動く。
+- ui.json を使うテンプレート・ゲームは 0 本（engine のテストと lint の見本だけ）。画面はどれも View に手で描いている。
+- 人への提案（返事待ち）: プラグインは「仕組みだけ・見た目なし」のまま。物差しを「既存ゲームが減るか」から「0 から足す時の行数」へ替える。
+  テンプレート並みの画面（44%）はプラグインの外（examples の見本）に置く。engine の今ある UI の部品で 1 画面を書き直すスパイクで、画面がどこまで短くなるかを先に測る。
+- kankan の 4,681 の出どころ: ~/Desktop/kankan-plugin-trial の枝 plugin-trial・コミット ade8e96（hooks と backlog）。src 全体から `src/Plugin/**`（Plugin の写し 331 行）を引いた数。

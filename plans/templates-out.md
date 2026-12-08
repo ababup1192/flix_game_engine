@@ -83,6 +83,7 @@ wasm の関数名の集合だけでは足りない。JVM 側（`bin/fge refactor
 | 戦闘の UI・タイルマップ・会話窓・メニュー（rpg 16 枚） | render-all 16 枚・determinism（台本は戦闘に入らないので乱数は守っていない）・gl-capture 4 場面 | 2D 骨組みは小さいので**持たない**。bench に 2D の UI 場面（タイルマップ・窓・文字）を足すか、守りを捨てるか | **消える候補**。足す手間 4〜6 h |
 | 水・caustics・岩の shader（tidepool 8 枚） | render-all 8 枚・TestShaderExprRoundTrip・shader.json の大きさ | ET（shader.json 3 つ）＋web3d_stress。水の絵は Water3d の Plugin と bench/gl_parity | 絵は足せば消えない（2 h） |
 | ノベルの頁・立ち絵・ぼかし（novel 35 枚） | render-all 35 枚・gl-capture 2・determinism | 段 8 まで templates/ に残る（変わらない） | 消えない |
+| テープの会話の注釈（TestTape・TestFlowVideo・flow `tape`・`tape_own_pace`・`tape_thanks`） | novel の test と flow | dialogue_sample の Marker の test（novel-plugin 第 4.2 版 S2）。残りは旧と一緒に examples へ出る | 部分的に消える（12-08 novel-plugin 第 4.2 版の決め） |
 | 2D の sprite・アニメ・UI 部品 | 上のどれかの絵の中 | 2D 骨組みの 4〜6 枚 | 部分的に消える（段 1 の usages で確定） |
 
 **JVM 側の覆いは「差」で数える（`--unused` は使わない）**: engine の根の refactor の索引は engine・engine_world・engine_tools・render_gl とそのテストだけで、templates/ も bench/ も入っていない。だからテンプレートだけが使う pub は**今すでに `--unused` に出ており**、外しても新しくは出ず、bench で使う所を足しても消えない。物差しは次の差:
