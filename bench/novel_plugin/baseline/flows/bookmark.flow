@@ -1,0 +1,27 @@
+# 工房の軒先（ADV）でセーブし、灯の部屋（NVL）へ読み進めてからロードすると、同じ行・同じ舞台（写真・ADV）から読み直せる。
+start title
+tap confirm
+drive reader until choice max 90                # 最初の手紙の選択肢（NVL）
+tap confirm                                     # 「私は、坂をゆっくり上がります」と添える
+drive reader until talk=StudioWindow max 60
+wait 0.5
+tap 501,115                                     # 右の列のしおり
+tap 276,115                                     # しおりから開いた選びの「セーブ」
+expect panel=SaveSlots
+tap confirm                                     # 1 ページ目の 1 枚目の枠（空なので確認なしで書く）
+expect panel=SaveSlots
+tap back
+expect panel=Closed&talk=StudioWindow
+drive reader until talk=Reply max 60
+expect photo=desk_room&mode=nvl
+tap 501,115                                     # 右の列のしおり
+tap 396,115                                     # しおりから開いた選びの「ロード」
+expect panel=LoadSlots&tab=Auto                 # 開くのは一番新しいセーブのページ（灯の部屋のオートセーブ）
+tap tabNext                                     # 「クイック」のページを過ぎて
+tap tabNext                                     # 「1」のページへ
+expect tab=Numbered(1)
+tap confirm                                     # 1 枚目の枠から読む
+expect ask=Load(Numbered(1),0)
+tap left                                        # 確認の「はい」へ（初めは「いいえ」に居る）
+tap confirm                                     # 確認の「はい」
+expect panel=Closed&talk=StudioWindow&photo=studio_eaves&mode=bottom

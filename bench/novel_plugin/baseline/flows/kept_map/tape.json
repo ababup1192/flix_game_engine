@@ -1,0 +1,2641 @@
+{
+  "branches": [],
+  "buses": {
+    "ambience": [
+      [
+        0,
+        -3.1
+      ],
+      [
+        14.8,
+        -3.54
+      ],
+      [
+        14.817,
+        -4.01
+      ],
+      [
+        14.833,
+        -4.51
+      ],
+      [
+        16.717,
+        -4.47
+      ],
+      [
+        16.733,
+        -4.42
+      ],
+      [
+        16.75,
+        -4.38
+      ],
+      [
+        16.767,
+        -4.34
+      ],
+      [
+        16.783,
+        -4.3
+      ],
+      [
+        16.8,
+        -4.26
+      ],
+      [
+        16.817,
+        -4.22
+      ],
+      [
+        16.833,
+        -4.18
+      ],
+      [
+        16.85,
+        -4.13
+      ],
+      [
+        16.867,
+        -4.09
+      ],
+      [
+        16.883,
+        -4.05
+      ],
+      [
+        16.9,
+        -4.01
+      ],
+      [
+        16.917,
+        -3.97
+      ],
+      [
+        16.933,
+        -3.93
+      ],
+      [
+        16.95,
+        -3.89
+      ],
+      [
+        16.967,
+        -3.85
+      ],
+      [
+        16.983,
+        -3.81
+      ],
+      [
+        17,
+        -3.78
+      ],
+      [
+        17.017,
+        -3.74
+      ],
+      [
+        17.033,
+        -3.7
+      ],
+      [
+        17.05,
+        -3.66
+      ],
+      [
+        17.067,
+        -3.62
+      ],
+      [
+        17.083,
+        -3.58
+      ],
+      [
+        17.1,
+        -3.54
+      ],
+      [
+        17.117,
+        -3.51
+      ],
+      [
+        17.133,
+        -3.47
+      ],
+      [
+        17.15,
+        -3.43
+      ],
+      [
+        17.167,
+        -3.39
+      ],
+      [
+        17.183,
+        -3.36
+      ],
+      [
+        17.2,
+        -3.32
+      ],
+      [
+        17.217,
+        -3.28
+      ],
+      [
+        17.233,
+        -3.24
+      ],
+      [
+        17.25,
+        -3.21
+      ],
+      [
+        17.267,
+        -3.17
+      ],
+      [
+        17.283,
+        -3.13
+      ],
+      [
+        17.3,
+        -3.1
+      ]
+    ],
+    "bgm": [
+      [
+        0,
+        -3.1
+      ]
+    ],
+    "se": [
+      [
+        0,
+        -1.94
+      ]
+    ]
+  },
+  "choices": [
+    {
+      "line": 211,
+      "node": "Invitation",
+      "options": [
+        "「返事を待てるなら、春からも手紙を」",
+        "「今日は、一杯だけお茶をご一緒に」",
+        "「この地図、大事にします」と別れる"
+      ],
+      "picked": 2,
+      "question": "今日は帰る、と言ってもいい。手袋から手を離した。",
+      "t": 14.783
+    }
+  ],
+  "duration": 35.6,
+  "events": [
+    {
+      "kind": "line",
+      "node": "Invitation",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 2,
+        "mode": "bottom",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "studio",
+        "sharedTiredness": false,
+        "talk": "Invitation"
+      },
+      "seq": 0,
+      "t": 0.4,
+      "text": "私は鞄を足元に置き、手袋をそろえた。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "Invitation",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 3,
+        "mode": "bottom",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "studio",
+        "sharedTiredness": false,
+        "talk": "Invitation"
+      },
+      "seq": 1,
+      "t": 1.267,
+      "text": "お茶を、と思ったんですが。",
+      "who": "toma"
+    },
+    {
+      "kind": "line",
+      "node": "Invitation",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 4,
+        "mode": "bottom",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "studio",
+        "sharedTiredness": false,
+        "talk": "Invitation"
+      },
+      "seq": 2,
+      "t": 2.067,
+      "text": "あ、そんな、お気遣いなく。",
+      "who": "akari"
+    },
+    {
+      "kind": "line",
+      "node": "Invitation",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 5,
+        "mode": "bottom",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "studio",
+        "sharedTiredness": false,
+        "talk": "Invitation"
+      },
+      "seq": 3,
+      "t": 2.867,
+      "text": "いえ。また、灯さんに会いたいです。",
+      "who": "toma"
+    },
+    {
+      "kind": "line",
+      "node": "Invitation",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 6,
+        "mode": "bottom",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "studio",
+        "sharedTiredness": false,
+        "talk": "Invitation"
+      },
+      "seq": 4,
+      "t": 3.767,
+      "text": "配達のない日にも……",
+      "who": "toma"
+    },
+    {
+      "kind": "wait",
+      "node": "Invitation",
+      "seconds": 1.5,
+      "seq": 5,
+      "t": 4.483
+    },
+    {
+      "kind": "line",
+      "node": "Invitation",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 7,
+        "mode": "bottom",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "studio",
+        "sharedTiredness": false,
+        "talk": "Invitation"
+      },
+      "seq": 5,
+      "t": 5.983,
+      "text": "配達のお礼、ということですか。",
+      "who": "akari"
+    },
+    {
+      "kind": "line",
+      "node": "Invitation",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 8,
+        "mode": "bottom",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "studio",
+        "sharedTiredness": false,
+        "talk": "Invitation"
+      },
+      "seq": 6,
+      "t": 6.817,
+      "text": "枝に指の温度がある、という便りを二度読みました。",
+      "who": "toma"
+    },
+    {
+      "kind": "line",
+      "node": "Invitation",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 9,
+        "mode": "bottom",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "studio",
+        "sharedTiredness": false,
+        "talk": "Invitation"
+      },
+      "seq": 7,
+      "t": 7.883,
+      "text": "版の、太く残った枝のこと。",
+      "who": "akari"
+    },
+    {
+      "kind": "line",
+      "node": "Invitation",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 10,
+        "mode": "bottom",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "studio",
+        "sharedTiredness": false,
+        "talk": "Invitation"
+      },
+      "seq": 8,
+      "t": 8.683,
+      "text": "あれを読んで、削り直す手を止めました。",
+      "who": "toma"
+    },
+    {
+      "kind": "line",
+      "node": "Invitation",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 11,
+        "mode": "bottom",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "studio",
+        "sharedTiredness": false,
+        "talk": "Invitation"
+      },
+      "seq": 9,
+      "t": 9.633,
+      "text": "封を開けて、灯さんが何を見たか読むのが楽しみでした。",
+      "who": "toma"
+    },
+    {
+      "kind": "line",
+      "node": "Invitation",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 12,
+        "mode": "bottom",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "studio",
+        "sharedTiredness": false,
+        "talk": "Invitation"
+      },
+      "seq": 10,
+      "t": 10.75,
+      "text": "春には、この人の机も窓も町へ移る。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "Invitation",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 13,
+        "mode": "bottom",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "studio",
+        "sharedTiredness": false,
+        "talk": "Invitation"
+      },
+      "seq": 11,
+      "t": 11.6,
+      "text": "私の朝は、ここで続く。明日も同じだけ歩けるとは限らない。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "Invitation",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 14,
+        "mode": "bottom",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "studio",
+        "sharedTiredness": false,
+        "talk": "Invitation"
+      },
+      "seq": 12,
+      "t": 12.717,
+      "text": "手紙なら続けたい。一杯の間なら、今も座っていたい。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "Invitation",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 15,
+        "mode": "bottom",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "studio",
+        "sharedTiredness": false,
+        "talk": "Invitation"
+      },
+      "seq": 13,
+      "t": 13.767,
+      "text": "今日は帰る、と言ってもいい。手袋から手を離した。",
+      "who": ""
+    },
+    {
+      "kind": "choice",
+      "node": "Invitation",
+      "options": [
+        "「返事を待てるなら、春からも手紙を」",
+        "「今日は、一杯だけお茶をご一緒に」",
+        "「この地図、大事にします」と別れる"
+      ],
+      "picked": 2,
+      "seq": 14,
+      "t": 14.783
+    },
+    {
+      "kind": "line",
+      "node": "Invitation",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 17,
+        "mode": "bottom",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "studio",
+        "sharedTiredness": false,
+        "talk": "Invitation"
+      },
+      "seq": 14,
+      "t": 14.817,
+      "text": "誘ってくれて、ありがとうございます。今日は帰ります。",
+      "who": "akari"
+    },
+    {
+      "kind": "line",
+      "node": "Invitation",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 18,
+        "mode": "bottom",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "studio",
+        "sharedTiredness": false,
+        "talk": "Invitation"
+      },
+      "seq": 15,
+      "t": 15.933,
+      "text": "はい。小屋の手すり、角だけ釘が出ています。",
+      "who": "toma"
+    },
+    {
+      "kind": "line",
+      "node": "KeptMap",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 19,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "KeptMap"
+      },
+      "seq": 0,
+      "t": 16.933,
+      "text": "鞄を逆さにして、底の紙くずを手のひらに受けた。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "KeptMap",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 20,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "KeptMap"
+      },
+      "seq": 1,
+      "t": 17.933,
+      "text": "明朝は配達がない。目覚ましの針を戻す。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "KeptMap",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 21,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "KeptMap"
+      },
+      "seq": 2,
+      "t": 18.833,
+      "text": "初日に伏せた地図を、今日は机いっぱいに広げた。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "KeptMap",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 22,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "KeptMap"
+      },
+      "seq": 3,
+      "t": 19.833,
+      "text": "黒く濡れて見える所は氷です。白い砂の方へ足を。",
+      "who": "toma"
+    },
+    {
+      "kind": "line",
+      "node": "KeptMap",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 23,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "KeptMap"
+      },
+      "seq": 4,
+      "t": 20.883,
+      "text": "小屋の手すりは使えます。角の釘だけ避けてください。",
+      "who": "toma"
+    },
+    {
+      "kind": "line",
+      "node": "KeptMap",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 24,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "KeptMap"
+      },
+      "seq": 5,
+      "t": 21.983,
+      "text": "地図を裏返し、榎本冬馬、と書いた。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "KeptMap",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 25,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "KeptMap"
+      },
+      "seq": 6,
+      "t": 22.833,
+      "text": "私の名も知らないうちに、靴を置く場所を描いてくれた人。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "KeptMap",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 26,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "KeptMap"
+      },
+      "seq": 7,
+      "t": 23.933,
+      "text": "帰り際の、はい、という声は、余白の字よりずっと短かった。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "KeptMap",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 27,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "KeptMap"
+      },
+      "seq": 8,
+      "t": 25.05,
+      "text": "帰ってよかった。でも、会いたかった。",
+      "who": "akari"
+    },
+    {
+      "kind": "line",
+      "node": "KeptMap",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 28,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "KeptMap"
+      },
+      "seq": 9,
+      "t": 25.967,
+      "text": "配達の前夜、封筒を鞄に添えるのが好きだった。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "KeptMap",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 29,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "KeptMap"
+      },
+      "seq": 10,
+      "t": 26.933,
+      "text": "もうその支度はしない。書いた名前の墨が乾くのを待つ。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "KeptMap",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 30,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "KeptMap"
+      },
+      "seq": 11,
+      "t": 28,
+      "text": "地図を便りと重ね、抽斗の奥へしまった。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "KeptMap",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 31,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "KeptMap"
+      },
+      "seq": 12,
+      "t": 28.9,
+      "text": "坂の途中の斜線が、閉じた木の下に続いている。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "KeptMap",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 32,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "desk_room",
+        "sharedTiredness": false,
+        "talk": "KeptMap"
+      },
+      "seq": 13,
+      "t": 29.867,
+      "text": "指に残った紙の乾きをこすり、机を離れた。",
+      "who": ""
+    },
+    {
+      "kind": "wait",
+      "node": "KeptMap",
+      "seconds": 1,
+      "seq": 14,
+      "t": 30.783
+    },
+    {
+      "kind": "wait",
+      "node": "KeptMap",
+      "seconds": 3,
+      "seq": 14,
+      "t": 31.783
+    },
+    {
+      "kind": "line",
+      "node": "KeptMap",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 0,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Credits",
+        "photo": "still_akari_slope",
+        "sharedTiredness": false,
+        "talk": ""
+      },
+      "seq": 14,
+      "t": 34.783,
+      "text": "—— 雪どけを待たない便り ——",
+      "who": ""
+    }
+  ],
+  "flow": "e2e/kept_map.flow",
+  "fps": 60,
+  "frames": [
+    {
+      "file": "frames/world/f0075.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "Invitation",
+      "seq": 0,
+      "t": 1.25
+    },
+    {
+      "file": "frames/all/f0075.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "Invitation",
+      "seq": 0,
+      "t": 1.25
+    },
+    {
+      "file": "frames/world/f0123.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "Invitation",
+      "seq": 1,
+      "t": 2.05
+    },
+    {
+      "file": "frames/all/f0123.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "Invitation",
+      "seq": 1,
+      "t": 2.05
+    },
+    {
+      "file": "frames/world/f0171.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "Invitation",
+      "seq": 2,
+      "t": 2.85
+    },
+    {
+      "file": "frames/all/f0171.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "Invitation",
+      "seq": 2,
+      "t": 2.85
+    },
+    {
+      "file": "frames/world/f0225.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "Invitation",
+      "seq": 3,
+      "t": 3.75
+    },
+    {
+      "file": "frames/all/f0225.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "Invitation",
+      "seq": 3,
+      "t": 3.75
+    },
+    {
+      "file": "frames/world/f0268.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "Invitation",
+      "seq": 4,
+      "t": 4.467
+    },
+    {
+      "file": "frames/all/f0268.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "Invitation",
+      "seq": 4,
+      "t": 4.467
+    },
+    {
+      "file": "frames/world/f0408.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "Invitation",
+      "seq": 5,
+      "t": 6.8
+    },
+    {
+      "file": "frames/all/f0408.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "Invitation",
+      "seq": 5,
+      "t": 6.8
+    },
+    {
+      "file": "frames/world/f0472.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "Invitation",
+      "seq": 6,
+      "t": 7.867
+    },
+    {
+      "file": "frames/all/f0472.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "Invitation",
+      "seq": 6,
+      "t": 7.867
+    },
+    {
+      "file": "frames/world/f0520.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "Invitation",
+      "seq": 7,
+      "t": 8.667
+    },
+    {
+      "file": "frames/all/f0520.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "Invitation",
+      "seq": 7,
+      "t": 8.667
+    },
+    {
+      "at": 0.25,
+      "cmd": "show",
+      "file": "frames/world/f0527.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "Invitation",
+      "seconds": 0.4,
+      "seq": 7,
+      "step": 0,
+      "t": 8.783
+    },
+    {
+      "at": 0.5,
+      "cmd": "show",
+      "file": "frames/world/f0533.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "Invitation",
+      "seconds": 0.4,
+      "seq": 7,
+      "step": 0,
+      "t": 8.883
+    },
+    {
+      "at": 0.75,
+      "cmd": "show",
+      "file": "frames/world/f0539.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "Invitation",
+      "seconds": 0.4,
+      "seq": 7,
+      "step": 0,
+      "t": 8.983
+    },
+    {
+      "file": "frames/world/f0577.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "Invitation",
+      "seq": 8,
+      "t": 9.617
+    },
+    {
+      "file": "frames/all/f0577.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "Invitation",
+      "seq": 8,
+      "t": 9.617
+    },
+    {
+      "file": "frames/world/f0644.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "Invitation",
+      "seq": 9,
+      "t": 10.733
+    },
+    {
+      "file": "frames/all/f0644.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "Invitation",
+      "seq": 9,
+      "t": 10.733
+    },
+    {
+      "file": "frames/world/f0695.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "Invitation",
+      "seq": 10,
+      "t": 11.583
+    },
+    {
+      "file": "frames/all/f0695.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "Invitation",
+      "seq": 10,
+      "t": 11.583
+    },
+    {
+      "file": "frames/world/f0762.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "Invitation",
+      "seq": 11,
+      "t": 12.7
+    },
+    {
+      "file": "frames/all/f0762.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "Invitation",
+      "seq": 11,
+      "t": 12.7
+    },
+    {
+      "file": "frames/world/f0825.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "Invitation",
+      "seq": 12,
+      "t": 13.75
+    },
+    {
+      "file": "frames/all/f0825.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "Invitation",
+      "seq": 12,
+      "t": 13.75
+    },
+    {
+      "file": "frames/world/f0886.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "Invitation",
+      "seq": 13,
+      "t": 14.767
+    },
+    {
+      "file": "frames/all/f0886.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "Invitation",
+      "seq": 13,
+      "t": 14.767
+    },
+    {
+      "file": "frames/world/f0955.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "Invitation",
+      "seq": 14,
+      "t": 15.917
+    },
+    {
+      "file": "frames/all/f0955.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "Invitation",
+      "seq": 14,
+      "t": 15.917
+    },
+    {
+      "file": "frames/world/f1015.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "Invitation",
+      "seq": 15,
+      "t": 16.917
+    },
+    {
+      "file": "frames/all/f1015.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "Invitation",
+      "seq": 15,
+      "t": 16.917
+    },
+    {
+      "at": 0.25,
+      "cmd": "hide",
+      "file": "frames/world/f1022.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "KeptMap",
+      "seconds": 0.4,
+      "seq": -1,
+      "step": 0,
+      "t": 17.033
+    },
+    {
+      "at": 0.5,
+      "cmd": "hide",
+      "file": "frames/world/f1028.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "KeptMap",
+      "seconds": 0.4,
+      "seq": -1,
+      "step": 0,
+      "t": 17.133
+    },
+    {
+      "at": 0.75,
+      "cmd": "hide",
+      "file": "frames/world/f1034.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "KeptMap",
+      "seconds": 0.4,
+      "seq": -1,
+      "step": 0,
+      "t": 17.233
+    },
+    {
+      "at": 0.25,
+      "cmd": "bg",
+      "file": "frames/world/f1046.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "KeptMap",
+      "seconds": 2,
+      "seq": -1,
+      "step": 1,
+      "t": 17.433
+    },
+    {
+      "at": 0.5,
+      "cmd": "bg",
+      "file": "frames/world/f1076.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "KeptMap",
+      "seconds": 2,
+      "seq": -1,
+      "step": 1,
+      "t": 17.933
+    },
+    {
+      "at": 0.75,
+      "cmd": "bg",
+      "file": "frames/world/f1106.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "KeptMap",
+      "seconds": 2,
+      "seq": -1,
+      "step": 1,
+      "t": 18.433
+    },
+    {
+      "file": "frames/world/f1075.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "KeptMap",
+      "seq": 0,
+      "t": 17.917
+    },
+    {
+      "file": "frames/all/f1075.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "KeptMap",
+      "seq": 0,
+      "t": 17.917
+    },
+    {
+      "file": "frames/world/f1129.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "KeptMap",
+      "seq": 1,
+      "t": 18.817
+    },
+    {
+      "file": "frames/all/f1129.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "KeptMap",
+      "seq": 1,
+      "t": 18.817
+    },
+    {
+      "at": 0.25,
+      "cmd": "show",
+      "file": "frames/world/f1136.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "KeptMap",
+      "seconds": 0.4,
+      "seq": 1,
+      "step": 0,
+      "t": 18.933
+    },
+    {
+      "at": 0.5,
+      "cmd": "show",
+      "file": "frames/world/f1142.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "KeptMap",
+      "seconds": 0.4,
+      "seq": 1,
+      "step": 0,
+      "t": 19.033
+    },
+    {
+      "at": 0.75,
+      "cmd": "show",
+      "file": "frames/world/f1148.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "KeptMap",
+      "seconds": 0.4,
+      "seq": 1,
+      "step": 0,
+      "t": 19.133
+    },
+    {
+      "file": "frames/world/f1189.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "KeptMap",
+      "seq": 2,
+      "t": 19.817
+    },
+    {
+      "file": "frames/all/f1189.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "KeptMap",
+      "seq": 2,
+      "t": 19.817
+    },
+    {
+      "file": "frames/world/f1252.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "KeptMap",
+      "seq": 3,
+      "t": 20.867
+    },
+    {
+      "file": "frames/all/f1252.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "KeptMap",
+      "seq": 3,
+      "t": 20.867
+    },
+    {
+      "file": "frames/world/f1318.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "KeptMap",
+      "seq": 4,
+      "t": 21.967
+    },
+    {
+      "file": "frames/all/f1318.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "KeptMap",
+      "seq": 4,
+      "t": 21.967
+    },
+    {
+      "file": "frames/world/f1369.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "KeptMap",
+      "seq": 5,
+      "t": 22.817
+    },
+    {
+      "file": "frames/all/f1369.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "KeptMap",
+      "seq": 5,
+      "t": 22.817
+    },
+    {
+      "file": "frames/world/f1435.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "KeptMap",
+      "seq": 6,
+      "t": 23.917
+    },
+    {
+      "file": "frames/all/f1435.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "KeptMap",
+      "seq": 6,
+      "t": 23.917
+    },
+    {
+      "file": "frames/world/f1502.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "KeptMap",
+      "seq": 7,
+      "t": 25.033
+    },
+    {
+      "file": "frames/all/f1502.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "KeptMap",
+      "seq": 7,
+      "t": 25.033
+    },
+    {
+      "file": "frames/world/f1557.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "KeptMap",
+      "seq": 8,
+      "t": 25.95
+    },
+    {
+      "file": "frames/all/f1557.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "KeptMap",
+      "seq": 8,
+      "t": 25.95
+    },
+    {
+      "file": "frames/world/f1615.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "KeptMap",
+      "seq": 9,
+      "t": 26.917
+    },
+    {
+      "file": "frames/all/f1615.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "KeptMap",
+      "seq": 9,
+      "t": 26.917
+    },
+    {
+      "file": "frames/world/f1679.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "KeptMap",
+      "seq": 10,
+      "t": 27.983
+    },
+    {
+      "file": "frames/all/f1679.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "KeptMap",
+      "seq": 10,
+      "t": 27.983
+    },
+    {
+      "at": 0.25,
+      "cmd": "hide",
+      "file": "frames/world/f1686.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "KeptMap",
+      "seconds": 0.4,
+      "seq": 10,
+      "step": 0,
+      "t": 28.1
+    },
+    {
+      "at": 0.5,
+      "cmd": "hide",
+      "file": "frames/world/f1692.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "KeptMap",
+      "seconds": 0.4,
+      "seq": 10,
+      "step": 0,
+      "t": 28.2
+    },
+    {
+      "at": 0.75,
+      "cmd": "hide",
+      "file": "frames/world/f1698.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "KeptMap",
+      "seconds": 0.4,
+      "seq": 10,
+      "step": 0,
+      "t": 28.3
+    },
+    {
+      "file": "frames/world/f1733.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "KeptMap",
+      "seq": 11,
+      "t": 28.883
+    },
+    {
+      "file": "frames/all/f1733.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "KeptMap",
+      "seq": 11,
+      "t": 28.883
+    },
+    {
+      "file": "frames/world/f1791.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "KeptMap",
+      "seq": 12,
+      "t": 29.85
+    },
+    {
+      "file": "frames/all/f1791.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "KeptMap",
+      "seq": 12,
+      "t": 29.85
+    },
+    {
+      "file": "frames/world/f1846.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "KeptMap",
+      "seq": 13,
+      "t": 30.767
+    },
+    {
+      "file": "frames/all/f1846.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "KeptMap",
+      "seq": 13,
+      "t": 30.767
+    },
+    {
+      "at": 0.25,
+      "cmd": "bg",
+      "file": "frames/world/f1937.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "KeptMap",
+      "seconds": 2,
+      "seq": 13,
+      "step": 0,
+      "t": 32.283
+    },
+    {
+      "at": 0.5,
+      "cmd": "bg",
+      "file": "frames/world/f1967.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "KeptMap",
+      "seconds": 2,
+      "seq": 13,
+      "step": 0,
+      "t": 32.783
+    },
+    {
+      "at": 0.75,
+      "cmd": "bg",
+      "file": "frames/world/f1997.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "KeptMap",
+      "seconds": 2,
+      "seq": 13,
+      "step": 0,
+      "t": 33.283
+    },
+    {
+      "file": "frames/world/f2135.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "KeptMap",
+      "seq": 14,
+      "t": 35.583
+    },
+    {
+      "file": "frames/all/f2135.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "KeptMap",
+      "seq": 14,
+      "t": 35.583
+    }
+  ],
+  "game": "sound-novel-starter",
+  "lines": {
+    "189": {
+      "cmd": "<<fx off>>",
+      "node": "Invitation"
+    },
+    "190": {
+      "cmd": "<<audio ambience off>>",
+      "node": "Invitation"
+    },
+    "191": {
+      "cmd": "<<bg studio grade=lamplight time=1.5>>",
+      "node": "Invitation"
+    },
+    "192": {
+      "cmd": "<<show toma plain at=left>>",
+      "node": "Invitation"
+    },
+    "193": {
+      "node": "Invitation",
+      "text": "戸が閉まると、灯油の匂いがした。刷り紙が頭上に揺れる。",
+      "who": "地の文"
+    },
+    "194": {
+      "node": "Invitation",
+      "text": "私は鞄を足元に置き、手袋をそろえた。",
+      "who": "地の文"
+    },
+    "195": {
+      "node": "Invitation",
+      "text": "お茶を、と思ったんですが。",
+      "who": "冬馬"
+    },
+    "196": {
+      "node": "Invitation",
+      "text": "あ、そんな、お気遣いなく。",
+      "who": "灯"
+    },
+    "197": {
+      "node": "Invitation",
+      "text": "いえ。また、灯さんに会いたいです。",
+      "who": "冬馬"
+    },
+    "198": {
+      "node": "Invitation",
+      "text": "配達のない日にも……",
+      "who": "冬馬"
+    },
+    "199": {
+      "cmd": "<<window off>>",
+      "node": "Invitation"
+    },
+    "200": {
+      "cmd": "<<wait 1.5>>",
+      "node": "Invitation"
+    },
+    "201": {
+      "node": "Invitation",
+      "text": "配達のお礼、ということですか。",
+      "who": "灯"
+    },
+    "202": {
+      "node": "Invitation",
+      "text": "枝に指の温度がある、という便りを二度読みました。",
+      "who": "冬馬"
+    },
+    "203": {
+      "node": "Invitation",
+      "text": "版の、太く残った枝のこと。",
+      "who": "灯"
+    },
+    "204": {
+      "cmd": "<<show toma smile>>",
+      "node": "Invitation"
+    },
+    "205": {
+      "node": "Invitation",
+      "text": "あれを読んで、削り直す手を止めました。",
+      "who": "冬馬"
+    },
+    "206": {
+      "node": "Invitation",
+      "text": "封を開けて、灯さんが何を見たか読むのが楽しみでした。",
+      "who": "冬馬"
+    },
+    "207": {
+      "node": "Invitation",
+      "text": "春には、この人の机も窓も町へ移る。",
+      "who": "地の文"
+    },
+    "208": {
+      "node": "Invitation",
+      "text": "私の朝は、ここで続く。明日も同じだけ歩けるとは限らない。",
+      "who": "地の文"
+    },
+    "209": {
+      "node": "Invitation",
+      "text": "手紙なら続けたい。一杯の間なら、今も座っていたい。",
+      "who": "地の文"
+    },
+    "210": {
+      "node": "Invitation",
+      "text": "今日は帰る、と言ってもいい。手袋から手を離した。",
+      "who": "地の文"
+    },
+    "211": {
+      "node": "Invitation",
+      "text": "「返事を待てるなら、春からも手紙を」",
+      "who": "地の文"
+    },
+    "212": {
+      "node": "Invitation",
+      "text": "書ける日だけになりますが、春からも手紙を。",
+      "who": "灯"
+    },
+    "213": {
+      "node": "Invitation",
+      "text": "はい。どう続けるか、相談しましょう。",
+      "who": "冬馬"
+    },
+    "214": {
+      "cmd": "<<jump SlowLetters>>",
+      "node": "Invitation"
+    },
+    "215": {
+      "node": "Invitation",
+      "text": "「今日は、一杯だけお茶をご一緒に」",
+      "who": "地の文"
+    },
+    "216": {
+      "node": "Invitation",
+      "text": "今日は、一杯飲む間だけ、ご一緒してもいいですか。",
+      "who": "灯"
+    },
+    "217": {
+      "node": "Invitation",
+      "text": "はい。一杯ぶん、湯を沸かします。",
+      "who": "冬馬"
+    },
+    "218": {
+      "cmd": "<<jump OneCup>>",
+      "node": "Invitation"
+    },
+    "219": {
+      "node": "Invitation",
+      "text": "「この地図、大事にします」と別れる",
+      "who": "地の文"
+    },
+    "220": {
+      "node": "Invitation",
+      "text": "誘ってくれて、ありがとうございます。今日は帰ります。",
+      "who": "灯"
+    },
+    "221": {
+      "node": "Invitation",
+      "text": "はい。小屋の手すり、角だけ釘が出ています。",
+      "who": "冬馬"
+    },
+    "222": {
+      "cmd": "<<jump KeptMap>>",
+      "node": "Invitation"
+    },
+    "292": {
+      "cmd": "<<hide toma>>",
+      "node": "KeptMap"
+    },
+    "293": {
+      "cmd": "<<audio ambience off>>",
+      "node": "KeptMap"
+    },
+    "294": {
+      "cmd": "<<bg desk_room grade=night time=2.0>>",
+      "node": "KeptMap"
+    },
+    "295": {
+      "cmd": "<<window nvl>>",
+      "node": "KeptMap"
+    },
+    "296": {
+      "node": "KeptMap",
+      "text": "鞄を逆さにして、底の紙くずを手のひらに受けた。",
+      "who": "地の文"
+    },
+    "297": {
+      "node": "KeptMap",
+      "text": "明朝は配達がない。目覚ましの針を戻す。",
+      "who": "地の文"
+    },
+    "298": {
+      "cmd": "<<show map>>",
+      "node": "KeptMap"
+    },
+    "299": {
+      "node": "KeptMap",
+      "text": "初日に伏せた地図を、今日は机いっぱいに広げた。",
+      "who": "地の文"
+    },
+    "300": {
+      "node": "KeptMap",
+      "text": "黒く濡れて見える所は氷です。白い砂の方へ足を。",
+      "who": "冬馬"
+    },
+    "301": {
+      "node": "KeptMap",
+      "text": "小屋の手すりは使えます。角の釘だけ避けてください。",
+      "who": "冬馬"
+    },
+    "302": {
+      "node": "KeptMap",
+      "text": "地図を裏返し、榎本冬馬、と書いた。",
+      "who": "地の文"
+    },
+    "303": {
+      "node": "KeptMap",
+      "text": "私の名も知らないうちに、靴を置く場所を描いてくれた人。",
+      "who": "地の文"
+    },
+    "304": {
+      "node": "KeptMap",
+      "text": "帰り際の、はい、という声は、余白の字よりずっと短かった。",
+      "who": "地の文"
+    },
+    "305": {
+      "node": "KeptMap",
+      "text": "帰ってよかった。でも、会いたかった。",
+      "who": "灯"
+    },
+    "306": {
+      "node": "KeptMap",
+      "text": "配達の前夜、封筒を鞄に添えるのが好きだった。",
+      "who": "地の文"
+    },
+    "307": {
+      "node": "KeptMap",
+      "text": "もうその支度はしない。書いた名前の墨が乾くのを待つ。",
+      "who": "地の文"
+    },
+    "308": {
+      "cmd": "<<hide map>>",
+      "node": "KeptMap"
+    },
+    "309": {
+      "cmd": "<<window clear>>",
+      "node": "KeptMap"
+    },
+    "310": {
+      "node": "KeptMap",
+      "text": "地図を便りと重ね、抽斗の奥へしまった。",
+      "who": "地の文"
+    },
+    "311": {
+      "node": "KeptMap",
+      "text": "坂の途中の斜線が、閉じた木の下に続いている。",
+      "who": "地の文"
+    },
+    "312": {
+      "node": "KeptMap",
+      "text": "指に残った紙の乾きをこすり、机を離れた。",
+      "who": "地の文"
+    },
+    "313": {
+      "cmd": "<<wait 1>>",
+      "node": "KeptMap"
+    },
+    "314": {
+      "cmd": "<<window clear>>",
+      "node": "KeptMap"
+    },
+    "315": {
+      "cmd": "<<window off>>",
+      "node": "KeptMap"
+    },
+    "316": {
+      "cmd": "<<bg still_akari_slope grade=still_morning time=2.0>>",
+      "node": "KeptMap"
+    },
+    "317": {
+      "cmd": "<<fx snow>>",
+      "node": "KeptMap"
+    },
+    "318": {
+      "cmd": "<<wait 3>>",
+      "node": "KeptMap"
+    },
+    "319": {
+      "cmd": "<<fx off>>",
+      "node": "KeptMap"
+    },
+    "320": {
+      "node": "KeptMap",
+      "text": "—— 雪どけを待たない便り ——",
+      "who": "地の文"
+    }
+  },
+  "msg": {
+    "cps": 40,
+    "cy": 0.4496,
+    "font": 0.0214,
+    "lh": 0.035,
+    "padBot": 0.7137,
+    "padTop": 0.0214,
+    "when": {
+      "mode": "Adv"
+    },
+    "x0": 0.0593,
+    "x1": 0.9407
+  },
+  "node": "Invitation",
+  "objects": [
+    {
+      "from": 0,
+      "id": "backdrop",
+      "name": "背景（工房）",
+      "rect": {
+        "h": 1,
+        "w": 1,
+        "x": 0,
+        "y": 0
+      },
+      "to": 16.933
+    },
+    {
+      "from": 0,
+      "id": "toma",
+      "name": "冬馬",
+      "rect": {
+        "h": 0.6,
+        "w": 0.546,
+        "x": 0.007,
+        "y": 0.4
+      },
+      "to": 16.933
+    },
+    {
+      "from": 0,
+      "id": "message",
+      "name": "メッセージウィンドウ",
+      "rect": {
+        "h": 0.735,
+        "w": 0.786,
+        "x": 0.059,
+        "y": 0.082
+      },
+      "to": 14.783
+    },
+    {
+      "from": 0,
+      "id": "quick_menu",
+      "name": "クイックメニュー",
+      "rect": {
+        "h": 0.169,
+        "w": 0.122,
+        "x": 0.868,
+        "y": 0.07
+      },
+      "to": 35.583
+    },
+    {
+      "from": 14.783,
+      "id": "message",
+      "name": "メッセージウィンドウ",
+      "rect": {
+        "h": 0.501,
+        "w": 0.786,
+        "x": 0.059,
+        "y": 0.082
+      },
+      "to": 14.817
+    },
+    {
+      "from": 14.783,
+      "id": "choices",
+      "name": "選択肢",
+      "rect": {
+        "h": 0.215,
+        "w": 0.786,
+        "x": 0.059,
+        "y": 0.6
+      },
+      "to": 14.817
+    },
+    {
+      "from": 14.817,
+      "id": "message",
+      "name": "メッセージウィンドウ",
+      "rect": {
+        "h": 0.735,
+        "w": 0.786,
+        "x": 0.059,
+        "y": 0.082
+      },
+      "to": 35.583
+    },
+    {
+      "from": 16.933,
+      "id": "backdrop",
+      "name": "背景（灯の部屋）",
+      "rect": {
+        "h": 1,
+        "w": 1,
+        "x": 0,
+        "y": 0
+      },
+      "to": 31.783
+    },
+    {
+      "from": 18.833,
+      "id": "map",
+      "name": "手描きの地図",
+      "rect": {
+        "h": 0.28,
+        "w": 0.485,
+        "x": 0.257,
+        "y": 0.69
+      },
+      "to": 28
+    },
+    {
+      "from": 31.783,
+      "id": "backdrop",
+      "name": "背景（坂の後ろ姿）",
+      "rect": {
+        "h": 1,
+        "w": 1,
+        "x": 0,
+        "y": 0
+      },
+      "to": 35.583
+    },
+    {
+      "from": 35.583,
+      "id": "credits",
+      "name": "クレジット",
+      "rect": {
+        "h": 1,
+        "w": 1,
+        "x": 0,
+        "y": 0
+      },
+      "to": 35.6
+    }
+  ],
+  "playUrl": "",
+  "probeNames": {
+    "logSize": "ログ",
+    "mode": "出し方",
+    "phase": "場面",
+    "photo": "背景"
+  },
+  "probes": {
+    "logSize": [
+      [
+        0,
+        1
+      ],
+      [
+        0.4,
+        2
+      ],
+      [
+        1.267,
+        3
+      ],
+      [
+        2.067,
+        4
+      ],
+      [
+        2.867,
+        5
+      ],
+      [
+        3.767,
+        6
+      ],
+      [
+        5.983,
+        7
+      ],
+      [
+        6.817,
+        8
+      ],
+      [
+        7.883,
+        9
+      ],
+      [
+        8.683,
+        10
+      ],
+      [
+        9.633,
+        11
+      ],
+      [
+        10.75,
+        12
+      ],
+      [
+        11.6,
+        13
+      ],
+      [
+        12.717,
+        14
+      ],
+      [
+        13.767,
+        15
+      ],
+      [
+        14.817,
+        17
+      ],
+      [
+        15.933,
+        18
+      ],
+      [
+        16.933,
+        19
+      ],
+      [
+        17.933,
+        20
+      ],
+      [
+        18.833,
+        21
+      ],
+      [
+        19.833,
+        22
+      ],
+      [
+        20.883,
+        23
+      ],
+      [
+        21.983,
+        24
+      ],
+      [
+        22.833,
+        25
+      ],
+      [
+        23.933,
+        26
+      ],
+      [
+        25.05,
+        27
+      ],
+      [
+        25.967,
+        28
+      ],
+      [
+        26.933,
+        29
+      ],
+      [
+        28,
+        30
+      ],
+      [
+        28.9,
+        31
+      ],
+      [
+        29.867,
+        32
+      ],
+      [
+        34.783,
+        33
+      ],
+      [
+        35.583,
+        0
+      ]
+    ],
+    "mode": [
+      [
+        0,
+        "bottom"
+      ],
+      [
+        16.933,
+        "nvl"
+      ]
+    ],
+    "phase": [
+      [
+        0,
+        "Reading"
+      ],
+      [
+        35.583,
+        "Credits"
+      ]
+    ],
+    "photo": [
+      [
+        0,
+        "studio"
+      ],
+      [
+        16.933,
+        "desk_room"
+      ],
+      [
+        31.783,
+        "still_akari_slope"
+      ]
+    ]
+  },
+  "ranLines": [
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 194
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 195
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 196
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 197
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 198
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 199
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 200
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 201
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 202
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 203
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 204
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 205
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 206
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 207
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 208
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 209
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 210
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 211
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 219
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 220
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 221
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 222
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 292
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 293
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 294
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 295
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 296
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 297
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 298
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 299
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 300
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 301
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 302
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 303
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 304
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 305
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 306
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 307
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 308
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 309
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 310
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 311
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 312
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 313
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 314
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 315
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 316
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 317
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 318
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 319
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 320
+    }
+  ],
+  "scenes": [],
+  "screen": {
+    "h": 1170,
+    "w": 540
+  },
+  "sounds": [],
+  "speaker": {
+    "冬馬": "toma",
+    "地の文": "",
+    "坂の家の人": "neighbor",
+    "灯": "akari",
+    "郵便局の人": "clerk"
+  },
+  "speakers": [
+    {
+      "color": "#e9c873",
+      "id": "",
+      "ink": "#f3eee4",
+      "name": "地の文"
+    },
+    {
+      "color": "#e9c873",
+      "id": "akari",
+      "ink": "#f3eee4",
+      "name": "灯"
+    },
+    {
+      "color": "#e9c873",
+      "id": "clerk",
+      "ink": "#f3eee4",
+      "name": "郵便局の人"
+    },
+    {
+      "color": "#e9c873",
+      "id": "neighbor",
+      "ink": "#f3eee4",
+      "name": "坂の家の人"
+    },
+    {
+      "color": "#e9c873",
+      "id": "toma",
+      "ink": "#f3eee4",
+      "name": "冬馬"
+    }
+  ],
+  "timeline": [
+    [
+      0,
+      193
+    ],
+    [
+      0.4,
+      194
+    ],
+    [
+      1.267,
+      195
+    ],
+    [
+      2.067,
+      196
+    ],
+    [
+      2.867,
+      197
+    ],
+    [
+      3.767,
+      198
+    ],
+    [
+      5.983,
+      201
+    ],
+    [
+      6.817,
+      202
+    ],
+    [
+      7.883,
+      203
+    ],
+    [
+      8.683,
+      205
+    ],
+    [
+      9.633,
+      206
+    ],
+    [
+      10.75,
+      207
+    ],
+    [
+      11.6,
+      208
+    ],
+    [
+      12.717,
+      209
+    ],
+    [
+      13.767,
+      210
+    ],
+    [
+      14.783,
+      211
+    ],
+    [
+      14.817,
+      220
+    ],
+    [
+      15.933,
+      221
+    ],
+    [
+      16.933,
+      296
+    ],
+    [
+      17.933,
+      297
+    ],
+    [
+      18.833,
+      299
+    ],
+    [
+      19.833,
+      300
+    ],
+    [
+      20.883,
+      301
+    ],
+    [
+      21.983,
+      302
+    ],
+    [
+      22.833,
+      303
+    ],
+    [
+      23.933,
+      304
+    ],
+    [
+      25.05,
+      305
+    ],
+    [
+      25.967,
+      306
+    ],
+    [
+      26.933,
+      307
+    ],
+    [
+      28,
+      310
+    ],
+    [
+      28.9,
+      311
+    ],
+    [
+      29.867,
+      312
+    ],
+    [
+      31.783,
+      316
+    ],
+    [
+      34.783,
+      320
+    ],
+    [
+      35.583,
+      null
+    ]
+  ],
+  "title": "雪どけを待たない便り",
+  "yarn": "assets/talk/yukidoke.yarn"
+}

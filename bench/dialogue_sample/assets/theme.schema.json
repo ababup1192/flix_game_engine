@@ -1,0 +1,34 @@
+{
+  "//": "生成物: theme の欄の宣言（DocSpec.make）から DocSpec.writeSchemas が書く。手で直さない",
+  "sections": {
+    "accent": {
+      "default": "#88c070",
+      "kind": "field",
+      "label": "明るい面",
+      "order": 3,
+      "type": "color"
+    },
+    "accentDark": {
+      "default": "#346856",
+      "kind": "field",
+      "label": "暗い面",
+      "order": 2,
+      "type": "color"
+    },
+    "accentLight": {
+      "default": "#e0f8d0",
+      "kind": "field",
+      "label": "最も明るい色",
+      "order": 4,
+      "type": "color"
+    },
+    "bg": {
+      "default": "#081820",
+      "kind": "field",
+      "label": "最も暗い色（輪郭・影・縁）",
+      "order": 1,
+      "type": "color"
+    }
+  },
+  "version": 1
+}

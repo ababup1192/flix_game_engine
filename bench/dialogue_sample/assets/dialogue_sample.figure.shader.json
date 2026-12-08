@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "note": "立ち絵の黒いシルエット。頭と肩を alpha の形で抜く。param.tone で足元の青みを変える（話し手を明るくする）。",
+  "properties": {},
+  "shared": [
+    ["head", "disk(uv, cx: 0.5, cy: 0.2, radius: 0.15, feather: 0.01)"],
+    ["body", "smoothstep(0.35, 0.37, 1.0 - radialAspect(uv, cx: 0.5, cy: 1.05, aspect: 0.55))"]
+  ],
+  "out": { "kind": "fill", "shade": "mix(#05060a, #2a3350, param.tone * (1.0 - uv.y))", "alpha": "max(head, body)" }
+}

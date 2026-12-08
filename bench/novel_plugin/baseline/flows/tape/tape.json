@@ -1,0 +1,1052 @@
+{
+  "branches": [],
+  "buses": {
+    "ambience": [
+      [
+        0,
+        -3.1
+      ],
+      [
+        2,
+        -4.01
+      ],
+      [
+        2.033,
+        -4.51
+      ],
+      [
+        3.133,
+        -4.42
+      ],
+      [
+        3.167,
+        -4.34
+      ],
+      [
+        3.2,
+        -4.26
+      ],
+      [
+        3.233,
+        -4.18
+      ],
+      [
+        3.267,
+        -4.09
+      ],
+      [
+        3.3,
+        -4.01
+      ],
+      [
+        3.333,
+        -3.93
+      ],
+      [
+        3.367,
+        -3.85
+      ],
+      [
+        3.4,
+        -3.78
+      ],
+      [
+        3.433,
+        -3.7
+      ],
+      [
+        3.467,
+        -3.62
+      ],
+      [
+        3.5,
+        -3.54
+      ],
+      [
+        3.533,
+        -3.47
+      ],
+      [
+        3.567,
+        -3.39
+      ],
+      [
+        3.6,
+        -3.32
+      ],
+      [
+        3.633,
+        -3.24
+      ],
+      [
+        3.667,
+        -3.17
+      ],
+      [
+        3.7,
+        -3.1
+      ]
+    ],
+    "bgm": [
+      [
+        0,
+        -3.1
+      ]
+    ],
+    "se": [
+      [
+        0,
+        -1.94
+      ]
+    ]
+  },
+  "choices": [],
+  "duration": 14.133,
+  "events": [
+    {
+      "kind": "wait",
+      "node": "WinterRoute",
+      "seconds": 2,
+      "seq": 0,
+      "t": 2
+    },
+    {
+      "kind": "line",
+      "node": "WinterRoute",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 1,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "slope",
+        "sharedTiredness": false,
+        "talk": "WinterRoute"
+      },
+      "seq": 0,
+      "t": 4,
+      "text": "薄雪に、まだ靴の跡がない。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "WinterRoute",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 2,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "slope",
+        "sharedTiredness": false,
+        "talk": "WinterRoute"
+      },
+      "seq": 1,
+      "t": 4.767,
+      "text": "祖父の空き家へ来てから、朝に用事があるのは初めてだ。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "WinterRoute",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 3,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "slope",
+        "sharedTiredness": false,
+        "talk": "WinterRoute"
+      },
+      "seq": 2,
+      "t": 5.9,
+      "text": "まだ寝ぼけた体を、玄関で急かさずに待つ。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "WinterRoute",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 4,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "slope",
+        "sharedTiredness": false,
+        "talk": "WinterRoute"
+      },
+      "seq": 3,
+      "t": 6.9,
+      "text": "午前だけでいいからね。無理はしないで。",
+      "who": "clerk"
+    },
+    {
+      "kind": "line",
+      "node": "WinterRoute",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 5,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "slope",
+        "sharedTiredness": false,
+        "talk": "WinterRoute"
+      },
+      "seq": 4,
+      "t": 7.9,
+      "text": "はい、朝は得意です。お任せください。",
+      "who": "akari"
+    },
+    {
+      "kind": "line",
+      "node": "WinterRoute",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 6,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "slope",
+        "sharedTiredness": false,
+        "talk": "WinterRoute"
+      },
+      "seq": 5,
+      "t": 8.9,
+      "text": "坂の上は日陰が凍るよ。石垣の先、気をつけて。",
+      "who": "clerk"
+    },
+    {
+      "kind": "line",
+      "node": "WinterRoute",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 7,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "slope",
+        "sharedTiredness": false,
+        "talk": "WinterRoute"
+      },
+      "seq": 6,
+      "t": 10,
+      "text": "窓口で受け取った鞄は、思ったより腰の低い所に落ちた。",
+      "who": ""
+    },
+    {
+      "kind": "line",
+      "node": "WinterRoute",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 8,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "slope",
+        "sharedTiredness": false,
+        "talk": "WinterRoute"
+      },
+      "seq": 7,
+      "t": 11.133,
+      "text": "新しい配達の人かい。",
+      "who": "neighbor"
+    },
+    {
+      "kind": "line",
+      "node": "WinterRoute",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 9,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "slope",
+        "sharedTiredness": false,
+        "talk": "WinterRoute"
+      },
+      "seq": 8,
+      "t": 11.933,
+      "text": "冬の間だけ、お手伝いします。よろしくお願いします。",
+      "who": "akari"
+    },
+    {
+      "kind": "line",
+      "node": "WinterRoute",
+      "probes": {
+        "$own_pace": false,
+        "$shared_tiredness": false,
+        "choice": false,
+        "gate": "",
+        "logSize": 10,
+        "mode": "nvl",
+        "ownPace": false,
+        "panel": "Closed",
+        "phase": "Reading",
+        "photo": "slope",
+        "sharedTiredness": false,
+        "talk": "WinterRoute"
+      },
+      "seq": 9,
+      "t": 13.1,
+      "text": "上の工房の人、手紙が好きでね。今日も待ってるよ。",
+      "who": "neighbor"
+    }
+  ],
+  "flow": "e2e/tape.flow",
+  "fps": 30,
+  "frames": [
+    {
+      "at": 0.25,
+      "cmd": "bg",
+      "file": "frames/world/f0079.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "WinterRoute",
+      "seconds": 2.5,
+      "seq": -1,
+      "step": 0,
+      "t": 2.633
+    },
+    {
+      "at": 0.5,
+      "cmd": "bg",
+      "file": "frames/world/f0098.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "WinterRoute",
+      "seconds": 2.5,
+      "seq": -1,
+      "step": 0,
+      "t": 3.267
+    },
+    {
+      "at": 0.75,
+      "cmd": "bg",
+      "file": "frames/world/f0117.png",
+      "kind": "mid",
+      "layer": "world",
+      "node": "WinterRoute",
+      "seconds": 2.5,
+      "seq": -1,
+      "step": 0,
+      "t": 3.9
+    },
+    {
+      "file": "frames/world/f0142.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "WinterRoute",
+      "seq": 0,
+      "t": 4.733
+    },
+    {
+      "file": "frames/all/f0142.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "WinterRoute",
+      "seq": 0,
+      "t": 4.733
+    },
+    {
+      "file": "frames/world/f0176.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "WinterRoute",
+      "seq": 1,
+      "t": 5.867
+    },
+    {
+      "file": "frames/all/f0176.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "WinterRoute",
+      "seq": 1,
+      "t": 5.867
+    },
+    {
+      "file": "frames/world/f0206.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "WinterRoute",
+      "seq": 2,
+      "t": 6.867
+    },
+    {
+      "file": "frames/all/f0206.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "WinterRoute",
+      "seq": 2,
+      "t": 6.867
+    },
+    {
+      "file": "frames/world/f0236.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "WinterRoute",
+      "seq": 3,
+      "t": 7.867
+    },
+    {
+      "file": "frames/all/f0236.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "WinterRoute",
+      "seq": 3,
+      "t": 7.867
+    },
+    {
+      "file": "frames/world/f0266.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "WinterRoute",
+      "seq": 4,
+      "t": 8.867
+    },
+    {
+      "file": "frames/all/f0266.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "WinterRoute",
+      "seq": 4,
+      "t": 8.867
+    },
+    {
+      "file": "frames/world/f0299.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "WinterRoute",
+      "seq": 5,
+      "t": 9.967
+    },
+    {
+      "file": "frames/all/f0299.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "WinterRoute",
+      "seq": 5,
+      "t": 9.967
+    },
+    {
+      "file": "frames/world/f0333.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "WinterRoute",
+      "seq": 6,
+      "t": 11.1
+    },
+    {
+      "file": "frames/all/f0333.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "WinterRoute",
+      "seq": 6,
+      "t": 11.1
+    },
+    {
+      "file": "frames/world/f0357.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "WinterRoute",
+      "seq": 7,
+      "t": 11.9
+    },
+    {
+      "file": "frames/all/f0357.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "WinterRoute",
+      "seq": 7,
+      "t": 11.9
+    },
+    {
+      "file": "frames/world/f0392.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "WinterRoute",
+      "seq": 8,
+      "t": 13.067
+    },
+    {
+      "file": "frames/all/f0392.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "WinterRoute",
+      "seq": 8,
+      "t": 13.067
+    },
+    {
+      "file": "frames/world/f0423.png",
+      "kind": "lineDone",
+      "layer": "world",
+      "node": "WinterRoute",
+      "seq": 9,
+      "t": 14.1
+    },
+    {
+      "file": "frames/all/f0423.png",
+      "kind": "lineDone",
+      "layer": "all",
+      "node": "WinterRoute",
+      "seq": 9,
+      "t": 14.1
+    }
+  ],
+  "game": "sound-novel-starter",
+  "lines": {
+    "22": {
+      "cmd": "<<audio ambience amb_winter_wind>>",
+      "node": "WinterRoute"
+    },
+    "23": {
+      "cmd": "<<bg slope grade=morning time=2.5>>",
+      "node": "WinterRoute"
+    },
+    "24": {
+      "cmd": "<<window off>>",
+      "node": "WinterRoute"
+    },
+    "25": {
+      "cmd": "<<wait 2>>",
+      "node": "WinterRoute"
+    },
+    "26": {
+      "cmd": "<<window nvl>>",
+      "node": "WinterRoute"
+    },
+    "27": {
+      "node": "WinterRoute",
+      "text": "薄雪に、まだ靴の跡がない。",
+      "who": "地の文"
+    },
+    "28": {
+      "node": "WinterRoute",
+      "text": "祖父の空き家へ来てから、朝に用事があるのは初めてだ。",
+      "who": "地の文"
+    },
+    "29": {
+      "node": "WinterRoute",
+      "text": "まだ寝ぼけた体を、玄関で急かさずに待つ。",
+      "who": "地の文"
+    },
+    "30": {
+      "node": "WinterRoute",
+      "text": "午前だけでいいからね。無理はしないで。",
+      "who": "郵便局の人"
+    },
+    "31": {
+      "node": "WinterRoute",
+      "text": "はい、朝は得意です。お任せください。",
+      "who": "灯"
+    },
+    "32": {
+      "node": "WinterRoute",
+      "text": "坂の上は日陰が凍るよ。石垣の先、気をつけて。",
+      "who": "郵便局の人"
+    },
+    "33": {
+      "node": "WinterRoute",
+      "text": "窓口で受け取った鞄は、思ったより腰の低い所に落ちた。",
+      "who": "地の文"
+    },
+    "34": {
+      "cmd": "<<window clear>>",
+      "node": "WinterRoute"
+    },
+    "35": {
+      "node": "WinterRoute",
+      "text": "新しい配達の人かい。",
+      "who": "坂の家の人"
+    },
+    "36": {
+      "node": "WinterRoute",
+      "text": "冬の間だけ、お手伝いします。よろしくお願いします。",
+      "who": "灯"
+    },
+    "37": {
+      "node": "WinterRoute",
+      "text": "上の工房の人、手紙が好きでね。今日も待ってるよ。",
+      "who": "坂の家の人"
+    },
+    "38": {
+      "node": "WinterRoute",
+      "text": "石垣を回ると、靴底が横へ流れた。",
+      "who": "地の文"
+    },
+    "39": {
+      "node": "WinterRoute",
+      "text": "膝を曲げて止まり、石の白い粒を見つめる。",
+      "who": "地の文"
+    },
+    "40": {
+      "node": "WinterRoute",
+      "text": "次の一歩から、歩幅を半分にした。",
+      "who": "地の文"
+    },
+    "41": {
+      "cmd": "<<window clear>>",
+      "node": "WinterRoute"
+    },
+    "42": {
+      "node": "WinterRoute",
+      "text": "最後の一軒は、坂の上の古い工房だった。",
+      "who": "地の文"
+    },
+    "43": {
+      "node": "WinterRoute",
+      "text": "郵便受けの蓋を戻すと、庇の下の窓が開いた。",
+      "who": "地の文"
+    },
+    "44": {
+      "node": "WinterRoute",
+      "text": "石垣の所……。これを。",
+      "who": "冬馬"
+    },
+    "45": {
+      "node": "WinterRoute",
+      "text": "私にですか。ありがとうございます。",
+      "who": "灯"
+    },
+    "46": {
+      "node": "WinterRoute",
+      "text": "あの、お名前を。",
+      "who": "灯"
+    },
+    "47": {
+      "node": "WinterRoute",
+      "text": "雪明かりの向こうで、小さな封筒を持つ指だけが見えた。",
+      "who": "地の文"
+    },
+    "48": {
+      "node": "WinterRoute",
+      "text": "窓はもう閉まり、私の声がガラスに薄く残った。",
+      "who": "地の文"
+    },
+    "49": {
+      "cmd": "<<window clear>>",
+      "node": "WinterRoute"
+    },
+    "50": {
+      "node": "WinterRoute",
+      "text": "宛名には、次にここへ来る方へ、とある。",
+      "who": "地の文"
+    },
+    "51": {
+      "node": "WinterRoute",
+      "text": "坂の下で封を開くと、折った紙が膝いっぱいに広がった。",
+      "who": "地の文"
+    },
+    "52": {
+      "node": "WinterRoute",
+      "text": "道の線に沿って、細かな斜線が重なっている。",
+      "who": "地の文"
+    },
+    "53": {
+      "node": "WinterRoute",
+      "text": "今朝、足を取られた曲がり角にもあった。",
+      "who": "地の文"
+    },
+    "54": {
+      "node": "WinterRoute",
+      "text": "見られてた。",
+      "who": "灯"
+    },
+    "55": {
+      "node": "WinterRoute",
+      "text": "まだ会っていない私の靴の置き場を、考えた人がいる。",
+      "who": "地の文"
+    },
+    "56": {
+      "node": "WinterRoute",
+      "text": "帰ったら返事を書こう。封筒を内ポケットへ入れた。",
+      "who": "地の文"
+    },
+    "57": {
+      "cmd": "<<jump FirstLetter>>",
+      "node": "WinterRoute"
+    }
+  },
+  "msg": {
+    "cps": 40,
+    "cy": 0.4496,
+    "font": 0.0214,
+    "lh": 0.035,
+    "padBot": 0.7137,
+    "padTop": 0.0214,
+    "when": {
+      "mode": "Adv"
+    },
+    "x0": 0.0593,
+    "x1": 0.9407
+  },
+  "node": "WinterRoute",
+  "objects": [
+    {
+      "from": 0,
+      "id": "title_logo",
+      "name": "題字",
+      "rect": {
+        "h": 0.101,
+        "w": 0.6,
+        "x": 0.2,
+        "y": 0.2
+      },
+      "to": 2
+    },
+    {
+      "from": 0,
+      "id": "title_menu",
+      "name": "タイトルのメニュー",
+      "rect": {
+        "h": 0.357,
+        "w": 0.556,
+        "x": 0.222,
+        "y": 0.45
+      },
+      "to": 2
+    },
+    {
+      "from": 2,
+      "id": "backdrop",
+      "name": "背景（冬の坂）",
+      "rect": {
+        "h": 1,
+        "w": 1,
+        "x": 0,
+        "y": 0
+      },
+      "to": 14.133
+    },
+    {
+      "from": 2,
+      "id": "message",
+      "name": "メッセージウィンドウ",
+      "rect": {
+        "h": 0.735,
+        "w": 0.786,
+        "x": 0.059,
+        "y": 0.082
+      },
+      "to": 14.133
+    },
+    {
+      "from": 2,
+      "id": "quick_menu",
+      "name": "クイックメニュー",
+      "rect": {
+        "h": 0.169,
+        "w": 0.122,
+        "x": 0.868,
+        "y": 0.07
+      },
+      "to": 14.133
+    }
+  ],
+  "playUrl": "",
+  "probeNames": {
+    "logSize": "ログ",
+    "mode": "出し方",
+    "phase": "場面",
+    "photo": "背景"
+  },
+  "probes": {
+    "logSize": [
+      [
+        0,
+        0
+      ],
+      [
+        4,
+        1
+      ],
+      [
+        4.767,
+        2
+      ],
+      [
+        5.9,
+        3
+      ],
+      [
+        6.9,
+        4
+      ],
+      [
+        7.9,
+        5
+      ],
+      [
+        8.9,
+        6
+      ],
+      [
+        10,
+        7
+      ],
+      [
+        11.133,
+        8
+      ],
+      [
+        11.933,
+        9
+      ],
+      [
+        13.1,
+        10
+      ]
+    ],
+    "mode": [
+      [
+        0,
+        "Nvl"
+      ],
+      [
+        2,
+        "nvl"
+      ]
+    ],
+    "phase": [
+      [
+        0,
+        "Title"
+      ],
+      [
+        2,
+        "Reading"
+      ]
+    ],
+    "photo": [
+      [
+        0,
+        "slope"
+      ]
+    ]
+  },
+  "ranLines": [
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 22
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 23
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 24
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 25
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 26
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 27
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 28
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 29
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 30
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 31
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 32
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 33
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 34
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 35
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 36
+    },
+    {
+      "file": "assets/talk/yukidoke.yarn",
+      "line": 37
+    }
+  ],
+  "scenes": [
+    {
+      "id": "title",
+      "name": "タイトル",
+      "t": 0
+    },
+    {
+      "id": "slope",
+      "name": "slope",
+      "t": 2.033
+    },
+    {
+      "id": "clear",
+      "name": "頁をめくる",
+      "t": 11.167
+    }
+  ],
+  "screen": {
+    "h": 1170,
+    "w": 540
+  },
+  "sounds": [
+    {
+      "kind": "ambience",
+      "label": "amb_winter_wind",
+      "line": null,
+      "name": "amb_winter_wind",
+      "t": 0
+    }
+  ],
+  "speaker": {
+    "冬馬": "toma",
+    "地の文": "",
+    "坂の家の人": "neighbor",
+    "灯": "akari",
+    "郵便局の人": "clerk"
+  },
+  "speakers": [
+    {
+      "color": "#e9c873",
+      "id": "",
+      "ink": "#f3eee4",
+      "name": "地の文"
+    },
+    {
+      "color": "#e9c873",
+      "id": "akari",
+      "ink": "#f3eee4",
+      "name": "灯"
+    },
+    {
+      "color": "#e9c873",
+      "id": "clerk",
+      "ink": "#f3eee4",
+      "name": "郵便局の人"
+    },
+    {
+      "color": "#e9c873",
+      "id": "neighbor",
+      "ink": "#f3eee4",
+      "name": "坂の家の人"
+    },
+    {
+      "color": "#e9c873",
+      "id": "toma",
+      "ink": "#f3eee4",
+      "name": "冬馬"
+    }
+  ],
+  "timeline": [
+    [
+      0,
+      null
+    ],
+    [
+      2,
+      23
+    ],
+    [
+      4,
+      27
+    ],
+    [
+      4.767,
+      28
+    ],
+    [
+      5.9,
+      29
+    ],
+    [
+      6.9,
+      30
+    ],
+    [
+      7.9,
+      31
+    ],
+    [
+      8.9,
+      32
+    ],
+    [
+      10,
+      33
+    ],
+    [
+      11.133,
+      35
+    ],
+    [
+      11.933,
+      36
+    ],
+    [
+      13.1,
+      37
+    ]
+  ],
+  "title": "雪どけを待たない便り",
+  "yarn": "assets/talk/yukidoke.yarn"
+}

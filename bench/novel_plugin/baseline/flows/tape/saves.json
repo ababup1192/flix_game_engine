@@ -1,0 +1,96 @@
+{
+  "config": {
+    "afterChoice": "StopSkip",
+    "ambienceVolume": 0.7,
+    "autoWait": 1.2,
+    "cps": 40,
+    "display": "Window",
+    "masterVolume": 1,
+    "musicVolume": 0.7,
+    "seVolume": 0.8,
+    "skipScope": "ReadOnly",
+    "windowAlpha": 0.74
+  },
+  "seen": [
+    "assets/talk/yukidoke.yarn:27",
+    "assets/talk/yukidoke.yarn:28",
+    "assets/talk/yukidoke.yarn:29",
+    "assets/talk/yukidoke.yarn:30",
+    "assets/talk/yukidoke.yarn:31",
+    "assets/talk/yukidoke.yarn:32",
+    "assets/talk/yukidoke.yarn:33",
+    "assets/talk/yukidoke.yarn:35",
+    "assets/talk/yukidoke.yarn:36"
+  ],
+  "serial": 1,
+  "slots": {
+    "0": {
+      "bookmark": {
+        "node": "WinterRoute",
+        "steps": [],
+        "storage": {
+          "variables": {},
+          "visits": {}
+        }
+      },
+      "entry": {
+        "page": {
+          "current": null,
+          "lines": [],
+          "next": "Append"
+        },
+        "stage": {
+          "bg": null,
+          "cast": {
+            "characters": [],
+            "props": []
+          },
+          "mode": "nvl",
+          "pages": 0,
+          "props": {
+            "names": {},
+            "nums": {}
+          }
+        }
+      },
+      "excerpt": "薄雪に、まだ靴の跡がない。",
+      "page": {
+        "current": {
+          "rubies": [],
+          "source": "assets/talk/yukidoke.yarn:27",
+          "speaker": "",
+          "speakerId": "",
+          "text": "薄雪に、まだ靴の跡がない。"
+        },
+        "lines": [],
+        "next": "Append"
+      },
+      "place": "冬の坂",
+      "savedAt": 1786735924,
+      "serial": 1,
+      "speaker": "",
+      "stage": {
+        "bg": {
+          "grade": "morning",
+          "photo": "slope"
+        },
+        "cast": {
+          "characters": [],
+          "props": []
+        },
+        "mode": "nvl",
+        "pages": 0,
+        "props": {
+          "names": {
+            "audio.ambience": "amb_winter_wind"
+          },
+          "nums": {
+            "audio.ambienceVolume": 1,
+            "window.hidden": 0
+          }
+        }
+      }
+    }
+  },
+  "version": 4
+}

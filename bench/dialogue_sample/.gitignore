@@ -1,0 +1,34 @@
+lib/
+build/
+artifact/
+dist/
+dist-win/
+*.fpkg
+*.jar
+.DS_Store
+debug/
+gallery/
+# 生成した絵は git に入れない。リファレンス画像は SHA256SUMS.txt だけ追跡する。
+# title.png は Studio のジャンル札のサムネが実体を読むので例外。
+reference/**/*.png
+!reference/title.png
+# マシンごとの実行環境 (ENGINE/JAVA の場所) — 共有しない
+local.mk
+# テスト記録 (make status が読む) — マシンごとの物なので共有しない
+.test-logs/
+__pycache__/
+
+# LWJGL が実行時にネイティブを展開する置き場
+.lwjgl/
+bin/fge-go
+bin/dist/
+
+# engine の agents-pack が配る物（bin/fge sync-agents が書く）。engine リポの中の bench なので git に入れない
+/.agents/
+/.claude/
+/.codex/
+/bin/
+/agent-eval/
+/AGENTS.md
+/CLAUDE.md
+/.agents-pack.json

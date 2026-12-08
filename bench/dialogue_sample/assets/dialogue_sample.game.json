@@ -1,0 +1,8 @@
+{
+  "version": 1,
+  "note": "遊びの調整値と文言。heroSpeed=主人公の速さ（px/秒・大きいほど速く歩く）/ title・hint=表紙の題と案内 / quitPrompt=Esc で出る終了の確認の文言。",
+  "heroSpeed": 120.0,
+  "title": "Dialogue Sample",
+  "hint": "Press Enter or tap",
+  "quitPrompt": "Quit?  Enter: yes  /  Esc: no"
+}

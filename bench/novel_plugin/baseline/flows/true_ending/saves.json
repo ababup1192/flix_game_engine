@@ -1,0 +1,1257 @@
+{
+  "config": {
+    "afterChoice": "StopSkip",
+    "ambienceVolume": 0.7,
+    "autoWait": 1.2,
+    "cps": 40,
+    "display": "Window",
+    "masterVolume": 1,
+    "musicVolume": 0.7,
+    "seVolume": 0.8,
+    "skipScope": "ReadOnly",
+    "windowAlpha": 0.74
+  },
+  "seen": [
+    "assets/talk/yukidoke.yarn:100",
+    "assets/talk/yukidoke.yarn:101",
+    "assets/talk/yukidoke.yarn:103",
+    "assets/talk/yukidoke.yarn:104",
+    "assets/talk/yukidoke.yarn:105",
+    "assets/talk/yukidoke.yarn:106",
+    "assets/talk/yukidoke.yarn:107",
+    "assets/talk/yukidoke.yarn:108",
+    "assets/talk/yukidoke.yarn:109",
+    "assets/talk/yukidoke.yarn:110",
+    "assets/talk/yukidoke.yarn:111",
+    "assets/talk/yukidoke.yarn:112",
+    "assets/talk/yukidoke.yarn:114",
+    "assets/talk/yukidoke.yarn:115",
+    "assets/talk/yukidoke.yarn:117",
+    "assets/talk/yukidoke.yarn:118",
+    "assets/talk/yukidoke.yarn:119",
+    "assets/talk/yukidoke.yarn:120",
+    "assets/talk/yukidoke.yarn:130",
+    "assets/talk/yukidoke.yarn:131",
+    "assets/talk/yukidoke.yarn:132",
+    "assets/talk/yukidoke.yarn:133",
+    "assets/talk/yukidoke.yarn:134",
+    "assets/talk/yukidoke.yarn:135",
+    "assets/talk/yukidoke.yarn:136",
+    "assets/talk/yukidoke.yarn:138",
+    "assets/talk/yukidoke.yarn:139",
+    "assets/talk/yukidoke.yarn:140",
+    "assets/talk/yukidoke.yarn:142",
+    "assets/talk/yukidoke.yarn:143",
+    "assets/talk/yukidoke.yarn:144",
+    "assets/talk/yukidoke.yarn:150",
+    "assets/talk/yukidoke.yarn:151",
+    "assets/talk/yukidoke.yarn:152",
+    "assets/talk/yukidoke.yarn:153",
+    "assets/talk/yukidoke.yarn:162",
+    "assets/talk/yukidoke.yarn:163",
+    "assets/talk/yukidoke.yarn:164",
+    "assets/talk/yukidoke.yarn:165",
+    "assets/talk/yukidoke.yarn:167",
+    "assets/talk/yukidoke.yarn:169",
+    "assets/talk/yukidoke.yarn:170",
+    "assets/talk/yukidoke.yarn:171",
+    "assets/talk/yukidoke.yarn:173",
+    "assets/talk/yukidoke.yarn:174",
+    "assets/talk/yukidoke.yarn:175",
+    "assets/talk/yukidoke.yarn:176",
+    "assets/talk/yukidoke.yarn:177",
+    "assets/talk/yukidoke.yarn:178",
+    "assets/talk/yukidoke.yarn:179",
+    "assets/talk/yukidoke.yarn:180",
+    "assets/talk/yukidoke.yarn:182",
+    "assets/talk/yukidoke.yarn:183",
+    "assets/talk/yukidoke.yarn:193",
+    "assets/talk/yukidoke.yarn:194",
+    "assets/talk/yukidoke.yarn:195",
+    "assets/talk/yukidoke.yarn:196",
+    "assets/talk/yukidoke.yarn:197",
+    "assets/talk/yukidoke.yarn:198",
+    "assets/talk/yukidoke.yarn:201",
+    "assets/talk/yukidoke.yarn:202",
+    "assets/talk/yukidoke.yarn:203",
+    "assets/talk/yukidoke.yarn:205",
+    "assets/talk/yukidoke.yarn:206",
+    "assets/talk/yukidoke.yarn:207",
+    "assets/talk/yukidoke.yarn:208",
+    "assets/talk/yukidoke.yarn:209",
+    "assets/talk/yukidoke.yarn:210",
+    "assets/talk/yukidoke.yarn:212",
+    "assets/talk/yukidoke.yarn:213",
+    "assets/talk/yukidoke.yarn:227",
+    "assets/talk/yukidoke.yarn:228",
+    "assets/talk/yukidoke.yarn:229",
+    "assets/talk/yukidoke.yarn:230",
+    "assets/talk/yukidoke.yarn:231",
+    "assets/talk/yukidoke.yarn:232",
+    "assets/talk/yukidoke.yarn:234",
+    "assets/talk/yukidoke.yarn:235",
+    "assets/talk/yukidoke.yarn:236",
+    "assets/talk/yukidoke.yarn:237",
+    "assets/talk/yukidoke.yarn:242",
+    "assets/talk/yukidoke.yarn:243",
+    "assets/talk/yukidoke.yarn:244",
+    "assets/talk/yukidoke.yarn:248",
+    "assets/talk/yukidoke.yarn:249",
+    "assets/talk/yukidoke.yarn:250",
+    "assets/talk/yukidoke.yarn:258",
+    "assets/talk/yukidoke.yarn:27",
+    "assets/talk/yukidoke.yarn:28",
+    "assets/talk/yukidoke.yarn:29",
+    "assets/talk/yukidoke.yarn:30",
+    "assets/talk/yukidoke.yarn:31",
+    "assets/talk/yukidoke.yarn:32",
+    "assets/talk/yukidoke.yarn:33",
+    "assets/talk/yukidoke.yarn:35",
+    "assets/talk/yukidoke.yarn:36",
+    "assets/talk/yukidoke.yarn:37",
+    "assets/talk/yukidoke.yarn:38",
+    "assets/talk/yukidoke.yarn:39",
+    "assets/talk/yukidoke.yarn:40",
+    "assets/talk/yukidoke.yarn:42",
+    "assets/talk/yukidoke.yarn:43",
+    "assets/talk/yukidoke.yarn:44",
+    "assets/talk/yukidoke.yarn:45",
+    "assets/talk/yukidoke.yarn:46",
+    "assets/talk/yukidoke.yarn:47",
+    "assets/talk/yukidoke.yarn:48",
+    "assets/talk/yukidoke.yarn:50",
+    "assets/talk/yukidoke.yarn:51",
+    "assets/talk/yukidoke.yarn:52",
+    "assets/talk/yukidoke.yarn:53",
+    "assets/talk/yukidoke.yarn:54",
+    "assets/talk/yukidoke.yarn:55",
+    "assets/talk/yukidoke.yarn:56",
+    "assets/talk/yukidoke.yarn:65",
+    "assets/talk/yukidoke.yarn:66",
+    "assets/talk/yukidoke.yarn:68",
+    "assets/talk/yukidoke.yarn:69",
+    "assets/talk/yukidoke.yarn:70",
+    "assets/talk/yukidoke.yarn:71",
+    "assets/talk/yukidoke.yarn:74",
+    "assets/talk/yukidoke.yarn:75",
+    "assets/talk/yukidoke.yarn:76",
+    "assets/talk/yukidoke.yarn:78",
+    "assets/talk/yukidoke.yarn:79",
+    "assets/talk/yukidoke.yarn:80",
+    "assets/talk/yukidoke.yarn:86",
+    "assets/talk/yukidoke.yarn:87",
+    "assets/talk/yukidoke.yarn:88",
+    "assets/talk/yukidoke.yarn:89",
+    "assets/talk/yukidoke.yarn:90",
+    "assets/talk/yukidoke.yarn:91"
+  ],
+  "serial": 7,
+  "slots": {
+    "0": {
+      "bookmark": {
+        "node": "SlowLetters",
+        "steps": [],
+        "storage": {
+          "variables": {
+            "$own_pace": true,
+            "$shared_tiredness": true
+          },
+          "visits": {
+            "FirstLetter": 1,
+            "Invitation": 1,
+            "LastDelivery": 1,
+            "Reply": 1,
+            "StudioWindow": 1,
+            "WinterRoute": 1
+          }
+        }
+      },
+      "entry": {
+        "page": {
+          "current": {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:213",
+            "speaker": "冬馬",
+            "speakerId": "toma",
+            "text": "「はい。どう続けるか、相談しましょう。」"
+          },
+          "lines": [
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:201",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「配達のお礼、ということですか。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:202",
+              "speaker": "冬馬",
+              "speakerId": "toma",
+              "text": "「枝に指の温度がある、という便りを二度読みました。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:203",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「版の、太く残った枝のこと。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:205",
+              "speaker": "冬馬",
+              "speakerId": "toma",
+              "text": "「あれを読んで、削り直す手を止めました。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:206",
+              "speaker": "冬馬",
+              "speakerId": "toma",
+              "text": "「封を開けて、灯さんが何を見たか読むのが楽しみでした。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:207",
+              "speaker": "",
+              "speakerId": "",
+              "text": "春には、この人の机も窓も町へ移る。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:208",
+              "speaker": "",
+              "speakerId": "",
+              "text": "私の朝は、ここで続く。明日も同じだけ歩けるとは限らない。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:209",
+              "speaker": "",
+              "speakerId": "",
+              "text": "手紙なら続けたい。一杯の間なら、今も座っていたい。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:210",
+              "speaker": "",
+              "speakerId": "",
+              "text": "今日は帰る、と言ってもいい。手袋から手を離した。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:212",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「書ける日だけになりますが、春からも手紙を。」"
+            }
+          ],
+          "next": "Append"
+        },
+        "stage": {
+          "bg": {
+            "grade": "lamplight",
+            "photo": "studio"
+          },
+          "cast": {
+            "characters": [
+              {
+                "face": "smile",
+                "name": "toma",
+                "slot": "left"
+              }
+            ],
+            "props": []
+          },
+          "mode": "bottom",
+          "pages": 10,
+          "props": {
+            "names": {
+              "audio.ambience": null,
+              "cast.speaker": "toma",
+              "fx.particles": null,
+              "fx.particlesAt": null
+            },
+            "nums": {
+              "actor.map.alpha": 1,
+              "actor.map.rotate": 0,
+              "actor.map.scale": 1,
+              "actor.map.x": 0,
+              "actor.map.y": 0,
+              "actor.toma.alpha": 1,
+              "actor.toma.rotate": 0,
+              "actor.toma.scale": 1,
+              "actor.toma.x": 0,
+              "actor.toma.y": 0,
+              "audio.ambienceVolume": 1,
+              "camera.shakeAmp": 7,
+              "window.hidden": 0
+            }
+          }
+        }
+      },
+      "excerpt": "「返事は何日まで、って決めないでおきたいです。」",
+      "page": {
+        "current": {
+          "rubies": [],
+          "source": "assets/talk/yukidoke.yarn:227",
+          "speaker": "灯",
+          "speakerId": "akari",
+          "text": "「返事は何日まで、って決めないでおきたいです。」"
+        },
+        "lines": [
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:202",
+            "speaker": "冬馬",
+            "speakerId": "toma",
+            "text": "「枝に指の温度がある、という便りを二度読みました。」"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:203",
+            "speaker": "灯",
+            "speakerId": "akari",
+            "text": "「版の、太く残った枝のこと。」"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:205",
+            "speaker": "冬馬",
+            "speakerId": "toma",
+            "text": "「あれを読んで、削り直す手を止めました。」"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:206",
+            "speaker": "冬馬",
+            "speakerId": "toma",
+            "text": "「封を開けて、灯さんが何を見たか読むのが楽しみでした。」"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:207",
+            "speaker": "",
+            "speakerId": "",
+            "text": "春には、この人の机も窓も町へ移る。"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:208",
+            "speaker": "",
+            "speakerId": "",
+            "text": "私の朝は、ここで続く。明日も同じだけ歩けるとは限らない。"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:209",
+            "speaker": "",
+            "speakerId": "",
+            "text": "手紙なら続けたい。一杯の間なら、今も座っていたい。"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:210",
+            "speaker": "",
+            "speakerId": "",
+            "text": "今日は帰る、と言ってもいい。手袋から手を離した。"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:212",
+            "speaker": "灯",
+            "speakerId": "akari",
+            "text": "「書ける日だけになりますが、春からも手紙を。」"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:213",
+            "speaker": "冬馬",
+            "speakerId": "toma",
+            "text": "「はい。どう続けるか、相談しましょう。」"
+          }
+        ],
+        "next": "Append"
+      },
+      "place": "工房",
+      "savedAt": 1786736030,
+      "serial": 7,
+      "speaker": "灯",
+      "stage": {
+        "bg": {
+          "grade": "lamplight",
+          "photo": "studio"
+        },
+        "cast": {
+          "characters": [
+            {
+              "face": "smile",
+              "name": "toma",
+              "slot": "left"
+            }
+          ],
+          "props": []
+        },
+        "mode": "bottom",
+        "pages": 10,
+        "props": {
+          "names": {
+            "audio.ambience": null,
+            "cast.speaker": "akari",
+            "fx.particles": null,
+            "fx.particlesAt": null
+          },
+          "nums": {
+            "actor.map.alpha": 1,
+            "actor.map.rotate": 0,
+            "actor.map.scale": 1,
+            "actor.map.x": 0,
+            "actor.map.y": 0,
+            "actor.toma.alpha": 1,
+            "actor.toma.rotate": 0,
+            "actor.toma.scale": 1,
+            "actor.toma.x": 0,
+            "actor.toma.y": 0,
+            "audio.ambienceVolume": 1,
+            "camera.shakeAmp": 7,
+            "window.hidden": 0
+          }
+        }
+      }
+    },
+    "1": {
+      "bookmark": {
+        "node": "Invitation",
+        "steps": [],
+        "storage": {
+          "variables": {
+            "$own_pace": true,
+            "$shared_tiredness": true
+          },
+          "visits": {
+            "FirstLetter": 1,
+            "LastDelivery": 1,
+            "Reply": 1,
+            "StudioWindow": 1,
+            "WinterRoute": 1
+          }
+        }
+      },
+      "entry": {
+        "page": {
+          "current": {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:183",
+            "speaker": "冬馬",
+            "speakerId": "toma",
+            "text": "「その、ストーブのある方へ。」"
+          },
+          "lines": [
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:171",
+              "speaker": "",
+              "speakerId": "",
+              "text": "戸口に着くと、冬馬が軒下で待っていた。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:173",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「最後の一通です。今日で配達、終わりなんです。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:174",
+              "speaker": "冬馬",
+              "speakerId": "toma",
+              "text": "「ここまで、ありがとうございました。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:175",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「私宛ての便りも、ありがとうございました。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:176",
+              "speaker": "冬馬",
+              "speakerId": "toma",
+              "text": "「帰りは小屋の方へ。石垣は雪で境が見えません。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:177",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「はい。楽しかったです、それでは。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:178",
+              "speaker": "冬馬",
+              "speakerId": "toma",
+              "text": "「……あの。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:179",
+              "speaker": "",
+              "speakerId": "",
+              "text": "空の鞄を持ち直す。底が、折れた形のまま軽い。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:180",
+              "speaker": "",
+              "speakerId": "",
+              "text": "冬馬は戸を閉めなかった。帰る足を、私も止めた。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:182",
+              "speaker": "冬馬",
+              "speakerId": "toma",
+              "text": "「少し、話せますか。」"
+            }
+          ],
+          "next": "Append"
+        },
+        "stage": {
+          "bg": {
+            "grade": "evening",
+            "photo": "studio_eaves"
+          },
+          "cast": {
+            "characters": [
+              {
+                "face": "puzzled",
+                "name": "toma",
+                "slot": "right"
+              }
+            ],
+            "props": []
+          },
+          "mode": "bottom",
+          "pages": 10,
+          "props": {
+            "names": {
+              "audio.ambience": "amb_winter_wind",
+              "cast.speaker": "toma",
+              "fx.particles": "snow",
+              "fx.particlesAt": null
+            },
+            "nums": {
+              "actor.map.alpha": 1,
+              "actor.map.rotate": 0,
+              "actor.map.scale": 1,
+              "actor.map.x": 0,
+              "actor.map.y": 0,
+              "actor.toma.alpha": 1,
+              "actor.toma.rotate": 0,
+              "actor.toma.scale": 1,
+              "actor.toma.x": 0,
+              "actor.toma.y": 0,
+              "audio.ambienceVolume": 1,
+              "camera.shakeAmp": 7,
+              "window.hidden": 0
+            }
+          }
+        }
+      },
+      "excerpt": "戸が閉まると、灯油の匂いがした。刷り紙が頭上に揺れる。",
+      "page": {
+        "current": {
+          "rubies": [],
+          "source": "assets/talk/yukidoke.yarn:193",
+          "speaker": "",
+          "speakerId": "",
+          "text": "戸が閉まると、灯油の匂いがした。刷り紙が頭上に揺れる。"
+        },
+        "lines": [],
+        "next": "Append"
+      },
+      "place": "工房",
+      "savedAt": 1786736012,
+      "serial": 6,
+      "speaker": "",
+      "stage": {
+        "bg": {
+          "grade": "lamplight",
+          "photo": "studio"
+        },
+        "cast": {
+          "characters": [
+            {
+              "face": "plain",
+              "name": "toma",
+              "slot": "left"
+            }
+          ],
+          "props": []
+        },
+        "mode": "bottom",
+        "pages": 10,
+        "props": {
+          "names": {
+            "audio.ambience": null,
+            "cast.speaker": null,
+            "fx.particles": null,
+            "fx.particlesAt": null
+          },
+          "nums": {
+            "actor.map.alpha": 1,
+            "actor.map.rotate": 0,
+            "actor.map.scale": 1,
+            "actor.map.x": 0,
+            "actor.map.y": 0,
+            "actor.toma.alpha": 1,
+            "actor.toma.rotate": 0,
+            "actor.toma.scale": 1,
+            "actor.toma.x": 0,
+            "actor.toma.y": 0,
+            "audio.ambienceVolume": 1,
+            "camera.shakeAmp": 7,
+            "window.hidden": 0
+          }
+        }
+      }
+    },
+    "2": {
+      "bookmark": {
+        "node": "LastDelivery",
+        "steps": [],
+        "storage": {
+          "variables": {
+            "$own_pace": true,
+            "$shared_tiredness": true
+          },
+          "visits": {
+            "FirstLetter": 1,
+            "Reply": 1,
+            "StudioWindow": 1,
+            "WinterRoute": 1
+          }
+        }
+      },
+      "entry": {
+        "page": {
+          "current": {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:153",
+            "speaker": "",
+            "speakerId": "",
+            "text": "その先は、郵便を持って窓をたたくことができない。"
+          },
+          "lines": [
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:138",
+              "speaker": "",
+              "speakerId": "",
+              "text": "昨日は帰るなり横になり、便せんに触らなかった。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:139",
+              "speaker": "",
+              "speakerId": "",
+              "text": "今日も元気に坂を上りました、と書いて、線を引く。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:140",
+              "speaker": "",
+              "speakerId": "",
+              "text": "鉛筆を置いた一日は、確かにここにあった。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:142",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「昨日は疲れて、帰ってから休んでいました。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:143",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「手紙を書かずに過ごす日もあります。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:144",
+              "speaker": "",
+              "speakerId": "",
+              "text": "句点を置き、その先の余白はそのままにした。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:150",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「太く残った枝にも、あの朝の指の温度がありそうです。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:151",
+              "speaker": "",
+              "speakerId": "",
+              "text": "折った便せんの下から、臨時配達の予定表が出てきた。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:152",
+              "speaker": "",
+              "speakerId": "",
+              "text": "最後の日まで、あと三日。"
+            }
+          ],
+          "next": "Append"
+        },
+        "stage": {
+          "bg": {
+            "grade": "lamplight",
+            "photo": "desk_room"
+          },
+          "cast": {
+            "characters": [],
+            "props": []
+          },
+          "mode": "nvl",
+          "pages": 9,
+          "props": {
+            "names": {
+              "audio.ambience": null,
+              "cast.speaker": null
+            },
+            "nums": {
+              "actor.map.alpha": 1,
+              "actor.map.rotate": 0,
+              "actor.map.scale": 1,
+              "actor.map.x": 0,
+              "actor.map.y": 0,
+              "actor.toma.alpha": 1,
+              "actor.toma.rotate": 0,
+              "actor.toma.scale": 1,
+              "actor.toma.x": 0,
+              "actor.toma.y": 0,
+              "audio.ambienceVolume": 1,
+              "window.hidden": 0
+            }
+          }
+        }
+      },
+      "excerpt": "「今日で終わりだね。助かったよ。」",
+      "page": {
+        "current": {
+          "rubies": [],
+          "source": "assets/talk/yukidoke.yarn:162",
+          "speaker": "郵便局の人",
+          "speakerId": "clerk",
+          "text": "「今日で終わりだね。助かったよ。」"
+        },
+        "lines": [],
+        "next": "Append"
+      },
+      "place": "工房の軒先",
+      "savedAt": 1786735996,
+      "serial": 5,
+      "speaker": "郵便局の人",
+      "stage": {
+        "bg": {
+          "grade": "evening",
+          "photo": "studio_eaves"
+        },
+        "cast": {
+          "characters": [],
+          "props": []
+        },
+        "mode": "bottom",
+        "pages": 10,
+        "props": {
+          "names": {
+            "audio.ambience": "amb_winter_wind",
+            "cast.speaker": "clerk"
+          },
+          "nums": {
+            "actor.map.alpha": 1,
+            "actor.map.rotate": 0,
+            "actor.map.scale": 1,
+            "actor.map.x": 0,
+            "actor.map.y": 0,
+            "actor.toma.alpha": 1,
+            "actor.toma.rotate": 0,
+            "actor.toma.scale": 1,
+            "actor.toma.x": 0,
+            "actor.toma.y": 0,
+            "audio.ambienceVolume": 1,
+            "window.hidden": 0
+          }
+        }
+      }
+    },
+    "3": {
+      "bookmark": {
+        "node": "Reply",
+        "steps": [],
+        "storage": {
+          "variables": {
+            "$own_pace": true
+          },
+          "visits": {
+            "FirstLetter": 1,
+            "StudioWindow": 1,
+            "WinterRoute": 1
+          }
+        }
+      },
+      "entry": {
+        "page": {
+          "current": {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:120",
+            "speaker": "",
+            "speakerId": "",
+            "text": "春まで。手袋の中で、指を一度握った。"
+          },
+          "lines": [
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:108",
+              "speaker": "冬馬",
+              "speakerId": "toma",
+              "text": "「午後二時なら、石垣の端まで日が入ります。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:109",
+              "speaker": "",
+              "speakerId": "",
+              "text": "冬馬は封筒の端を両手で持った。奥の机には版木がある。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:110",
+              "speaker": "",
+              "speakerId": "",
+              "text": "紙いっぱいの声に顔が重なり、用意した世間話を飲み込んだ。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:111",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「その木、彫っている途中ですか。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:112",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「ここでお仕事を？」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:114",
+              "speaker": "冬馬",
+              "speakerId": "toma",
+              "text": "「木版の仕事で、冬だけ借りています。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:115",
+              "speaker": "冬馬",
+              "speakerId": "toma",
+              "text": "「春には町へ戻ります。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:117",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「じゃあ、次の配達に行ってきます！」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:118",
+              "speaker": "冬馬",
+              "speakerId": "toma",
+              "text": "「門の右、石が出ています。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:119",
+              "speaker": "",
+              "speakerId": "",
+              "text": "背を向けると、封の端を切る音がした。"
+            }
+          ],
+          "next": "Append"
+        },
+        "stage": {
+          "bg": {
+            "grade": "morning",
+            "photo": "studio_eaves"
+          },
+          "cast": {
+            "characters": [],
+            "props": []
+          },
+          "mode": "bottom",
+          "pages": 7,
+          "props": {
+            "names": {
+              "audio.ambience": "amb_winter_wind",
+              "cast.speaker": null
+            },
+            "nums": {
+              "actor.map.alpha": 1,
+              "actor.map.rotate": 0,
+              "actor.map.scale": 1,
+              "actor.map.x": 0,
+              "actor.map.y": 0,
+              "actor.toma.alpha": 1,
+              "actor.toma.rotate": 0,
+              "actor.toma.scale": 1,
+              "actor.toma.x": 0,
+              "actor.toma.y": 0,
+              "audio.ambienceVolume": 1,
+              "window.hidden": 0
+            }
+          }
+        }
+      },
+      "excerpt": "配達のついでに封筒を渡し、次の朝には一通受け取る。",
+      "page": {
+        "current": {
+          "rubies": [],
+          "source": "assets/talk/yukidoke.yarn:130",
+          "speaker": "",
+          "speakerId": "",
+          "text": "配達のついでに封筒を渡し、次の朝には一通受け取る。"
+        },
+        "lines": [],
+        "next": "Append"
+      },
+      "place": "灯の部屋",
+      "savedAt": 1786735979,
+      "serial": 4,
+      "speaker": "",
+      "stage": {
+        "bg": {
+          "grade": "lamplight",
+          "photo": "desk_room"
+        },
+        "cast": {
+          "characters": [],
+          "props": []
+        },
+        "mode": "nvl",
+        "pages": 8,
+        "props": {
+          "names": {
+            "audio.ambience": null,
+            "cast.speaker": null
+          },
+          "nums": {
+            "actor.map.alpha": 1,
+            "actor.map.rotate": 0,
+            "actor.map.scale": 1,
+            "actor.map.x": 0,
+            "actor.map.y": 0,
+            "actor.toma.alpha": 1,
+            "actor.toma.rotate": 0,
+            "actor.toma.scale": 1,
+            "actor.toma.x": 0,
+            "actor.toma.y": 0,
+            "audio.ambienceVolume": 1,
+            "window.hidden": 0
+          }
+        }
+      }
+    },
+    "4": {
+      "bookmark": {
+        "node": "StudioWindow",
+        "steps": [],
+        "storage": {
+          "variables": {
+            "$own_pace": true
+          },
+          "visits": {
+            "FirstLetter": 1,
+            "WinterRoute": 1
+          }
+        }
+      },
+      "entry": {
+        "page": {
+          "current": {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:91",
+            "speaker": "",
+            "speakerId": "",
+            "text": "手袋の支度に、その白い一枚が加わった。"
+          },
+          "lines": [],
+          "next": "Append"
+        },
+        "stage": {
+          "bg": {
+            "grade": "lamplight",
+            "photo": "desk_room"
+          },
+          "cast": {
+            "characters": [],
+            "props": []
+          },
+          "mode": "nvl",
+          "pages": 6,
+          "props": {
+            "names": {
+              "audio.ambience": null,
+              "cast.speaker": null
+            },
+            "nums": {
+              "actor.map.alpha": 1,
+              "actor.map.rotate": 0,
+              "actor.map.scale": 1,
+              "actor.map.x": 0,
+              "actor.map.y": 0,
+              "audio.ambienceVolume": 1,
+              "window.hidden": 0
+            }
+          }
+        }
+      },
+      "excerpt": "翌朝は小さな歩幅のまま、工房まで上った。",
+      "page": {
+        "current": {
+          "rubies": [],
+          "source": "assets/talk/yukidoke.yarn:100",
+          "speaker": "",
+          "speakerId": "",
+          "text": "翌朝は小さな歩幅のまま、工房まで上った。"
+        },
+        "lines": [],
+        "next": "Append"
+      },
+      "place": "工房の軒先",
+      "savedAt": 1786735963,
+      "serial": 3,
+      "speaker": "",
+      "stage": {
+        "bg": {
+          "grade": "morning",
+          "photo": "studio_eaves"
+        },
+        "cast": {
+          "characters": [],
+          "props": []
+        },
+        "mode": "bottom",
+        "pages": 7,
+        "props": {
+          "names": {
+            "audio.ambience": "amb_winter_wind",
+            "cast.speaker": null
+          },
+          "nums": {
+            "actor.map.alpha": 1,
+            "actor.map.rotate": 0,
+            "actor.map.scale": 1,
+            "actor.map.x": 0,
+            "actor.map.y": 0,
+            "audio.ambienceVolume": 1,
+            "window.hidden": 0
+          }
+        }
+      }
+    },
+    "5": {
+      "bookmark": {
+        "node": "FirstLetter",
+        "steps": [],
+        "storage": {
+          "variables": {},
+          "visits": {
+            "WinterRoute": 1
+          }
+        }
+      },
+      "entry": {
+        "page": {
+          "current": {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:56",
+            "speaker": "",
+            "speakerId": "",
+            "text": "帰ったら返事を書こう。封筒を内ポケットへ入れた。"
+          },
+          "lines": [
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:50",
+              "speaker": "",
+              "speakerId": "",
+              "text": "宛名には、次にここへ来る方へ、とある。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:51",
+              "speaker": "",
+              "speakerId": "",
+              "text": "坂の下で封を開くと、折った紙が膝いっぱいに広がった。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:52",
+              "speaker": "",
+              "speakerId": "",
+              "text": "道の線に沿って、細かな斜線が重なっている。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:53",
+              "speaker": "",
+              "speakerId": "",
+              "text": "今朝、足を取られた曲がり角にもあった。"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:54",
+              "speaker": "灯",
+              "speakerId": "akari",
+              "text": "「見られてた。」"
+            },
+            {
+              "rubies": [],
+              "source": "assets/talk/yukidoke.yarn:55",
+              "speaker": "",
+              "speakerId": "",
+              "text": "まだ会っていない私の靴の置き場を、考えた人がいる。"
+            }
+          ],
+          "next": "Append"
+        },
+        "stage": {
+          "bg": {
+            "grade": "morning",
+            "photo": "slope"
+          },
+          "cast": {
+            "characters": [],
+            "props": []
+          },
+          "mode": "nvl",
+          "pages": 3,
+          "props": {
+            "names": {
+              "audio.ambience": "amb_winter_wind",
+              "cast.speaker": null
+            },
+            "nums": {
+              "audio.ambienceVolume": 1,
+              "window.hidden": 0
+            }
+          }
+        }
+      },
+      "excerpt": "帰宅して鞄を床に置き、湯の入った椀で手を温めた。",
+      "page": {
+        "current": {
+          "rubies": [],
+          "source": "assets/talk/yukidoke.yarn:65",
+          "speaker": "",
+          "speakerId": "",
+          "text": "帰宅して鞄を床に置き、湯の入った椀で手を温めた。"
+        },
+        "lines": [
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:50",
+            "speaker": "",
+            "speakerId": "",
+            "text": "宛名には、次にここへ来る方へ、とある。"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:51",
+            "speaker": "",
+            "speakerId": "",
+            "text": "坂の下で封を開くと、折った紙が膝いっぱいに広がった。"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:52",
+            "speaker": "",
+            "speakerId": "",
+            "text": "道の線に沿って、細かな斜線が重なっている。"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:53",
+            "speaker": "",
+            "speakerId": "",
+            "text": "今朝、足を取られた曲がり角にもあった。"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:54",
+            "speaker": "灯",
+            "speakerId": "akari",
+            "text": "「見られてた。」"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:55",
+            "speaker": "",
+            "speakerId": "",
+            "text": "まだ会っていない私の靴の置き場を、考えた人がいる。"
+          },
+          {
+            "rubies": [],
+            "source": "assets/talk/yukidoke.yarn:56",
+            "speaker": "",
+            "speakerId": "",
+            "text": "帰ったら返事を書こう。封筒を内ポケットへ入れた。"
+          }
+        ],
+        "next": "Append"
+      },
+      "place": "灯の部屋",
+      "savedAt": 1786735946,
+      "serial": 2,
+      "speaker": "",
+      "stage": {
+        "bg": {
+          "grade": "lamplight",
+          "photo": "desk_room"
+        },
+        "cast": {
+          "characters": [],
+          "props": []
+        },
+        "mode": "nvl",
+        "pages": 3,
+        "props": {
+          "names": {
+            "audio.ambience": null,
+            "cast.speaker": null
+          },
+          "nums": {
+            "audio.ambienceVolume": 1,
+            "window.hidden": 0
+          }
+        }
+      }
+    }
+  },
+  "version": 4
+}

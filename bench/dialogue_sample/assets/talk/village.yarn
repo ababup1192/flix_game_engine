@@ -1,0 +1,34 @@
+title: Gate
+---
+<<declare $trust = 0>>
+<<bg meadow>>
+<<show elder at=right>>
+elder: おお、旅の人か。この村へよく来なさった。
+<<wait 0.4>>
+elder: 日が落ちる前に、井戸の水を汲んでおいてくれんか。
+-> 引き受ける
+    <<set $trust = $trust + 1>>
+    elder: ありがたい。礼は後でするよ。
+-> 先を急ぐ
+    elder: そうか。気を付けてな。
+<<hide elder>>
+<<bg dusk>>
+<<hold 2>>
+elder: 日が暮れてきたの。
+<<jump Shop>>
+===
+title: Shop
+---
+<<show clerk at=left>>
+<<beat 0.5>>
+clerk: いらっしゃい。薬草が入ってますよ。
+-> 買う
+    clerk: まいど。
+-> やめる
+    clerk: またどうぞ。
+<<hide clerk>>
+<<show traveler at=center>>
+<<beat 0.5>>
+traveler: いい村だ。今夜はここで休ませてもらうよ。
+<<hide traveler>>
+===
