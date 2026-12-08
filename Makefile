@@ -23,7 +23,7 @@ FLIX_TEST := $(CURDIR)/bin/flix
 
 # 全パッケージ共通のバージョン (lockstep)。sync 先ディレクトリ名や release の
 # asset 名に使う。make bump FROM=x TO=y で各 flix.toml と一緒に上げる。
-VERSION := 0.128.0
+VERSION := 0.129.0
 
 # engine は契約層 (依存ゼロ)。render_gl / engine_world / engine_tools はその上に載る層。
 ENGINE_DIR       := engine
@@ -508,7 +508,7 @@ webgpu-v1-check-web-game-starter: ### [WEB_EXPORT=off] | webgpu-v1-check-web を
 # WhyNot: 大きさを決まった値に揃えようとしない — 同じ jar を TeaVM に 2 回渡しても classes.wasm のクラス番号の範囲がずれ、.br が 1.5 MB のうち約 ±1 KB（±0.1%）揺れる。
 # flix の fatjar を --threads 1 にしても、TeaVM の側を JVM の CPU 1 つにしても止まらなかった（実測）。上限 WEB_SIZE_GROWTH の 3% の方が揺れより 30 倍大きいので門としては足りる。
 # WhyNot: 2D を作業中の門に入れない — 書き出しが 1 回 1 分半かかり、3D と engine_web を触るたびに倍になる。2D の wasm を太らせる変更はリリースまでに拾えば足りる。
-WEB_LOAD_GAMES   ?= templates/retro3d-horror-starter
+WEB_LOAD_GAMES   ?= templates/game-starter-3d
 WEB_LOAD_OUT     := build/web-load-check
 WEB_LOAD_FRAMES  ?= 10
 .PHONY: web-load-check

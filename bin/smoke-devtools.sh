@@ -27,7 +27,7 @@ expect() { # 名前 期待する頭 実際
   case "$3" in "$2"*) echo "[smoke-devtools] ok   $1";; *) echo "[smoke-devtools] FAIL $1: $(printf '%s' "$3" | head -2)"; FAIL=1;; esac
 }
 rm -f debug/flow-record/latest.flow
-DEBUG=1 FLIX_GE_HIDDEN=1 make run RUN_SECONDS=300 > "$LOG" 2>&1 &
+DEBUG=1 FLIX_GE_HIDDEN=1 FLIX_GE_MUTE=1 make run RUN_SECONDS=300 > "$LOG" 2>&1 &
 PID=$!
 PORT=""
 for _ in $(seq 1 240); do PORT=$(portOf); [ -n "$PORT" ] && break; sleep 1; done

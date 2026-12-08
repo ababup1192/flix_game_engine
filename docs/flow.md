@@ -162,6 +162,7 @@ face tv                               向きだけ（撮る前の画角）
   - `in_`/`out_` の組が 1 つも無い flow は全体を 1 区間にする（`mark title` のような場面名は組に数えない）。
   - 待ちは固定の `wait` でなく `until <式> max <秒>`。進みを見る問い（probe）が無ければ E2e に足す。倍速の区間に `until` の待ちを入れると見る時間が縮む。
   - 自前の絵の道（Pass を使う画面）は `VideoOut.flowTake` で受けて `writeFrames`（`writeFramesWithPasses`）へ。`walk` で書いた flow なら、撮ったコマはプレイヤーの移動で歩いた World そのもの。
+  - 3D の後がけ（PostStack）は、GPU で撮る時だけ動画にも乗る（`TapeSpec#scene = None`）。`--cpu`・GPU が使えない時・`FGE_VIDEO_PAINT=frames:` では 1 行知らせて外す。古い FlowVideo は `scene = None` にすると乗る。
   `walk` が詰まれば動画を書かずにその行の 1 行で止まる。
 - 向きを look（マウスの動き）で変えるゲーム（`Turn.Look`（予定））と、詰まった理由（段差の高さ・坂の角）を言う口はまだ無い。
 

@@ -31,7 +31,7 @@ mod SceneView {
         let scene = { instances = List.append(v#level#instances, Hero.instances(v#hero, pose)),
                       directionalLight = Some(sunOf(l)), sky = Some(sky), time = v#t,
                       environment = { ambient = l#ambient, hemisphere = l#hemisphere, toonSteps = 0,
-                                      fog = Some({ color = l#fog, near = l#fogNear, far = l#fogFar }), background = Some(l#skyHorizon) }
+                                      fog = Some({ color = l#fog, near = l#fogNear, far = l#fogFar }), background = None }
                       | Scene3d.scene(cameraOf(v), { x = World.width(), y = World.height() }) };
         let coarse = { resolution = Scene3d.Resolution.Design | scene } |> Scene3d.withPsx(Scene3d.psxPreset());
         if (l#psx) coarse else scene
