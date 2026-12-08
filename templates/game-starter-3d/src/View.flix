@@ -9,7 +9,7 @@ mod View {
     // WhyNot: 部品から World を読まない（lint/rules.flix の view-no-world）。読むのはこの In だけ。
     pub type alias In = { t = Float64, onTitle = Bool, game = GameDoc.Rec, askingQuit = Bool }
 
-    def sceneInOf(res: Res.Res, w: World.World): SceneView.In =
+    pub def sceneInOf(res: Res.Res, w: World.World): SceneView.In =
         { t = w#t, pov = World.povOf(res, w), look = LookDoc.rec(res#look), walk = Res.walkOf(res), level = res#level, hero = res#hero }
 
     pub def inputOf(res: Res.Res, w: World.World): In =

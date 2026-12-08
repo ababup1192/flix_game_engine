@@ -37,3 +37,9 @@
 - bench の 3 本（hd2d_town・scene3d・sprite_stress）の font の symlink は bench/common/assets へ張り替え。webgpu_v2 の BakedCases は ../common/assets を読む。gates.json は reads を bench/common/assets/ に替え、webgpu_v2 に足し、engine_tools・render_gl から .ttf の templates reads を外した。BootFontGen は render_gl/test/assets/fonts の PixelMplus10 を読む。
 - 残し: render_gl/test/TestWgslDawn.flix:146 と Makefile の `.layers/templates` は templates の .shader.json を読むので消さない（行 12・tidepool の写しと一緒に）。docs/shader-doc.md・modules/sprite.md は例としての game-starter（段 2 で直す）。
 - go test testselect の TestEngineWorldSrcSkipsOtherLayers は main でも落ちる（tape-check が余分）。無関係。
+
+## 12-08 段 3c（web-load-check の 3D の的・TestShaderVariants を game-starter-3d へ）
+- 変えた: Makefile の WEB_LOAD_GAMES 既定を templates/game-starter-3d・testdata/web-size.tsv に game-starter-3d 1570300（取り直した初回の値・3% の門の基準）・gates.json の about と writes・game-starter-3d に web/WebMain.flix（game-starter の写し＋withProject3d）・web/shader-variants.json（TestShaderVariants が書いた・materialShapes 空・variants は "" だけ）・test/TestShaderVariants.flix・SceneRender.shaderScenes（View.sceneInOf を pub に）。
+- 書き出しで出た 2 つの template 側の直し: LookDoc の `〜`（フォントに無い字）を「0 から 1」へ（assets/look.schema.json も）・SceneView の environment.background を None へ（sky と両方あると console.error が出る。engine は空を描き background を使わないので画素は同じはずだが reference は撮り直していない）。
+- 門: game-starter-3d check OK・test 33 件緑・make web-load-check（game-starter-3d）OK（webgpu・webgl2・preloadahead 同一画素・startup・size・shader-tree・telemetry-tree）。
+- 行 8（retro3d を消す前に残る穴）: game-starter-3d には glb が無く記録の materialShapes が空・skinned/cutout/doubleSided の材質の変種・+psx の変種・web.deferred（押してからの読み込み・Controls.loadGate）・大きい束の起動予算・NPC/アイテムの glb の経路が web-load-check で通らない。retro3d の wasm（1,720,575）の方が大きく、TeaVM に無いメソッドで落ちる検出の幅も広い。retro3d を消す前にこれらを bench/web3d_stress 等へ持たせるか決める。WEB_LOAD_GAMES の既定からは外したが、retro3d は手で指せば今も通る。
