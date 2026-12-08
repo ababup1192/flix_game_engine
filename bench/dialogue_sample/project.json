@@ -18,8 +18,7 @@
   ],
   "sounds": [
     {"name": "se_blip", "path": "atelier/sfx/se_blip.wav", "looping": false},
-    {"name": "se_ok", "path": "atelier/sfx/se_ok.wav", "looping": false},
-    {"name": "bgm_field", "path": "atelier/bgm/bgm_field.wav", "looping": true}
+    {"name": "se_ok", "path": "atelier/sfx/se_ok.wav", "looping": false}
   ],
   "// shots": "render の場面の名前（source of truth は Shots.names。ここは bin/fge render の使い方に出す写し）。場面を足したら Shots.names と一緒にここも足す",
   "shots": ["sil-elder", "sil-clerk", "sil-traveler", "traveler", "trio", "gate", "choice", "dusk", "shop", "log"],

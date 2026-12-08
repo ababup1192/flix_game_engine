@@ -22,3 +22,13 @@ __pycache__/
 .lwjgl/
 bin/fge-go
 bin/dist/
+
+# engine の agents-pack が配る物（bin/fge sync-agents が書く）。engine リポの中の bench なので git に入れない
+/.agents/
+/.claude/
+/.codex/
+/bin/
+/agent-eval/
+/AGENTS.md
+/CLAUDE.md
+/.agents-pack.json
