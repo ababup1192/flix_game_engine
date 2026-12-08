@@ -17,6 +17,7 @@ mod View {
         t = Float64,
         shader = ShaderDoc.Spec,
         figure = ShaderDoc.Spec,
+        elder = ShaderDoc.Spec,
         theme = ThemeDoc.Doc,
         talk = Conversation.View,
         fx = { prev = String, next = String, mix = Float64, offset = Vec2.Vec2 },
@@ -25,7 +26,7 @@ mod View {
     }
 
     pub def inputOf(res: Res.Res, w: World.World): In =
-        { t = w#t, shader = res#shader, figure = res#figure, theme = res#theme, talk = Conversation.view(w), fx = ScreenFx.view(w),
+        { t = w#t, shader = res#shader, figure = res#figure, elder = res#elder, theme = res#theme, talk = Conversation.view(w), fx = ScreenFx.view(w),
           cast = w#cast,
           backlog = if (w#backlogOpen) Some(w#log |> List.take(8) |> List.map(e -> "${e#speaker}  ${e#text}")) else None }
 
@@ -34,7 +35,8 @@ mod View {
 
     pub def layers(ctx: App.ViewCtx, w: In): List[(Layer, ZStack.Tree[Layer, Press])] =
         let scene = ZStack.of(ZStack.leaf(backdrop(w) :: Nil) :: ZStack.leaf(figures(w)) :: Nil);
-        (Layer.Scene, scene) :: (Layer.Prompt, talkWindow(ctx, w)) :: Nil
+        let prompt = if (w#cast == "proof" :: Nil) ZStack.leaf(Nil) else talkWindow(ctx, w);
+        (Layer.Scene, scene) :: (Layer.Prompt, prompt) :: Nil
 
     def colors(w: In): ThemeDoc.Rec = ThemeDoc.rec(w#theme)
 
@@ -70,13 +72,25 @@ mod View {
         case _       => 190.0
     }
 
+    /// 立ち絵の枠: elder は縦 4 : 横 3 の下絵なぞり、ほかは仮の細い枠。
+    def figureRect(key: String, bob: Float64): Rect2.Rect2 =
+        if (key == "elder") { position = { x = slotX(key) - 20.0, y = 40.0 + bob }, size = { x = 142.5, y = 190.0 } }
+        else { position = { x = slotX(key), y = 54.0 + bob }, size = { x = 100.0, y = 190.0 } }
+
+    // 輪郭の確かめ用: cast が proof 1 つなら、白地に elder を 225×300 で描く（下絵と同じ比）。
+    def proof(w: In): List[Render.PlacedItem] =
+        let white = Color.hex("#ffffff") |> Option.getWithDefault({ r = 1.0, g = 1.0, b = 1.0 });
+        { at = { x = 0.0, y = 0.0 }, item = RawDraw.box({ x = World.width(), y = World.height() }, white, 0) }
+            :: Render.withShaderParams(Map#{ "tone" => 0.0 },
+                Render.shaderFill(w#elder, { position = { x = 0.0, y = 0.0 }, size = { x = 225.0, y = 300.0 } }, w#t, 1)) :: Nil
+
     def figures(w: In): List[Render.PlacedItem] =
-        w#cast |> List.map(key -> {
+        if (w#cast == "proof" :: Nil) proof(w)
+        else w#cast |> List.map(key -> {
             let speaking = w#talk#speaker == key;
             let bob = Num.sin(w#t * 1.6 + slotX(key)) * 1.5;
             Render.withShaderParams(Map#{ "tone" => if (speaking) 1.0 else 0.0 },
-                Render.shaderFill(w#figure,
-                    { position = { x = slotX(key), y = 54.0 + bob }, size = { x = 100.0, y = 190.0 } }, w#t, 1))
+                Render.shaderFill(if (key == "elder") w#elder else w#figure, figureRect(key, bob), w#t, 1))
         })
 
     // ── 窓・字・選択肢 ──

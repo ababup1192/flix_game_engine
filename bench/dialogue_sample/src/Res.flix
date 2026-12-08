@@ -13,13 +13,14 @@ mod Res {
         atlasKey = String,
         shader = ShaderDoc.Spec,
         figure = ShaderDoc.Spec,
+        elder = ShaderDoc.Spec,
         dialogue = Yarn.Program
     }
 
     pub def defaults(): Res =
         let (baked, key) = bakeAtlas(ThemeDoc.defaults(), PxSpriteDoc.empty());
         { game = GameDoc.defaults(), keys = KeysDoc.defaults(), theme = ThemeDoc.defaults(), sprites = PxSpriteDoc.empty(),
-          atlas = baked, atlasKey = key, shader = ShaderDoc.demoSurface(), figure = ShaderDoc.demoSurface(), dialogue = Yarn.empty() }
+          atlas = baked, atlasKey = key, shader = ShaderDoc.demoSurface(), figure = ShaderDoc.demoSurface(), elder = ShaderDoc.demoSurface(), dialogue = Yarn.empty() }
 
     // WhyNot: docId を別に付けない。project.json の editor.resources[] の id と同じにする。
     // WhyNot: sprite の行を theme より前へ動かさない。元が全部そろう行（sprite）を最後に置き、重いアトラスの作り直しを 1 回で済ませる。
@@ -31,6 +32,7 @@ mod Res {
         DocRow.docRow("sprite", spritePath(), PxSpriteDoc.load, withSprites),
         DocRow.docRow("shader", shaderPath(), p -> ShaderJson.loadOr(ShaderDoc.demoSurface(), p), (d, r) -> { shader = d | r }),
         DocRow.docRow("figure", "assets/dialogue_sample.figure.shader.json", p -> ShaderJson.loadOr(ShaderDoc.demoSurface(), p), (d, r) -> { figure = d | r }),
+        DocRow.docRow("elder", "assets/dialogue_sample.elder.shader.json", p -> ShaderJson.loadOr(ShaderDoc.demoSurface(), p), (d, r) -> { elder = d | r }),
         DocRow.docRow("dialogue", "assets/talk/dialogue.json", p -> Yarn.loadOr(Yarn.empty(), p), (d, r) -> { dialogue = d | r })
     }
 

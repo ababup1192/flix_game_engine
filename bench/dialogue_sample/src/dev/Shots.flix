@@ -10,7 +10,11 @@ mod Shots {
 
     def toChoice(res: Res.Res, w: World.World): World.World = World.readOnN(res, 2, w) |> World.settle(res)
 
+    // 輪郭の確かめ用: 白地に elder だけ。
+    def proofWorld(w: World.World): World.World = { cast = "proof" :: Nil | w }
+
     def table(): List[(String, (Res.Res, World.World) -> World.World)] =
+        ("sil-elder", (_, w) -> proofWorld(w)) ::
         ("gate", (res, w) -> World.readOnN(res, 1, w) |> World.settle(res)) ::
         ("choice", (res, w) -> toChoice(res, w)) ::
         ("dusk", (res, w) -> World.readOnN(res, 1, World.pickOption(res, 0, toChoice(res, w)))) ::
