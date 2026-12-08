@@ -166,7 +166,7 @@ mod GameLint {
             |> List.filter(d -> d#isPub and String.startsWith(prefix = "src/", d#file) and d#file != "src/Main.flix"
                 and not Set.memberOf(d#fn, fromOutside))
             |> List.map(d -> Flixlint.Violation.atDef(facts, "pub-no-caller", d, "has no caller outside its module",
-                "呼び手がどこにも無い → 消す（bin/fge refactor remove-dead --def <Mod.名前> --apply）。同じ mod の中にだけある → pub を外す（make-private --def <Mod.名前> --apply）。Makefile や常駐が名前で呼ぶ入口だけ allowIn に理由を書く"))
+                "呼び手がどこにも無い → この lint が出した名前を並べて 1 回で消す: bin/fge refactor remove-dead --def A,B,C --apply（1 つずつ流さない。--only unreferenced は Makefile が名前で呼ぶ入口まで消すので使わない）。同じ mod の中にだけある → まとめて pub を外す: bin/fge refactor make-private --def A,B,C --apply。Makefile や常駐が名前で呼ぶ入口だけ allowIn に理由を書く"))
 
     /// test/ のテストの本体と、呼ぶ所が 1 か所だけの test/ の手伝いの def で、値を加工する List の関数を呼ぶ所。
     def testCalc(facts: Facts): List[Violation] =

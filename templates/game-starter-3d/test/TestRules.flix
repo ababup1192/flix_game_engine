@@ -11,18 +11,25 @@ mod TestRules {
 
     def input(forward: Float64): World.Input = { forward = forward, strafe = 0.0, turn = 0.0, look = { x = 0.0, y = 0.0 } }
 
-    /// 0.05 秒ずつ seconds 秒だけ入力を押し続ける（1 コマ 0.05 秒は project.json の maxDeltaTime 以下）。
-    pub def hold(i: World.Input, seconds: Float64, w: World.World): World.World = holdWith(res(), i, seconds, w)
+    /// 0.05 秒のコマを frames 回だけ入力を押し続ける（1 コマ 0.05 秒は project.json の maxDeltaTime 以下）。
+    pub def hold(i: World.Input, frames: Int32, w: World.World): World.World = holdWith(res(), i, frames, w)
 
     /// hold と同じで、Doc の束（Res）を渡す版。
-    def holdWith(r: Res.Res, i: World.Input, seconds: Float64, w: World.World): World.World =
-        List.range(0, Float64.tryToInt32(Float64.round(seconds / 0.05)) |> Option.getWithDefault(0))
-            |> List.foldLeft((acc, _) -> World.step(r, i, 0.05, acc), w)
+    def holdWith(r: Res.Res, i: World.Input, frames: Int32, w: World.World): World.World =
+        List.range(0, frames) |> List.foldLeft((acc, _) -> World.step(r, i, 0.05, acc), w)
 
-    def feet(w: World.World): (Float64, Float64, Float64) =
-        World.feetOf(w) |> Option.map(p -> (p#x, p#y, p#z)) |> Option.getWithDefault((0.0, 0.0, 0.0))
+    /// センチへ丸めた値（Float64 のまま。Option のまま比べるため）。
+    def cm(v: Float64): Float64 = Float64.round(v * 100.0)
 
-    def cm(v: Float64): Int32 = Float64.tryToInt32(Float64.round(v * 100.0)) |> Option.getWithDefault(0)
+    /// 足元の座標（無ければ None）。
+    def feet(w: World.World): Option[(Float64, Float64, Float64)] = World.feetOf(w) |> Option.map(p -> (p#x, p#y, p#z))
+
+    /// 足元の高さ（センチ）。足元が無ければ None。
+    def feetY(w: World.World): Option[Float64] = World.feetOf(w) |> Option.map(p -> cm(p#y))
+
+    /// 前から後へ足元が奥行き（z）方向へ進んだ距離（センチ）。どちらかに足元が無ければ None。
+    def walkedZ(before: World.World, after: World.World): Option[Float64] =
+        World.feetOf(before) |> Option.flatMap(a -> World.feetOf(after) |> Option.map(b -> cm(b#z - a#z)))
 
     @Test
     def testGameStartsAtTheTitle(): Unit \ Assert =
@@ -34,23 +41,19 @@ mod TestRules {
 
     @Test
     def testTitleDoesNotMoveAnything(): Unit \ Assert =
-        Assert.assertEq(expected = true, Option.isEmpty(World.feetOf(hold(input(1.0), 0.5, World.initial()))))
+        Assert.assertEq(expected = true, Option.isEmpty(World.feetOf(hold(input(1.0), 10, World.initial()))))
 
     @Test
     def testHeroWalksTheDocSpeedAlongTheCameraYaw(): Unit \ Assert =
         // 速さは Doc（speed）の値。カメラが +Z を向いている間、前へ押すと 0.5 秒でその距離だけ +Z へ進む（噴水に届かない範囲）。
         let speed = WalkDoc.rec(res()#walk)#speed;
-        let (_, _, z0) = feet(w0());
-        let (_, _, z1) = feet(hold(input(1.0), 0.5, w0()));
-        Assert.assertEq(expected = cm(speed * 0.5), cm(z1 - z0))
+        Assert.assertEq(expected = Some(cm(speed * 0.5)), walkedZ(w0(), hold(input(1.0), 10, w0())))
 
     @Test
     def testHeroWalksTheFixtureSpeed(): Unit \ Assert =
         // テストが値を自分で置く（1.0）。出荷した JSON を調整しても落ちない。
         let fixture = { walk = WalkDoc.Doc.Doc({ speed = 1.0 | WalkDoc.rec(WalkDoc.defaults()) }) | res() };
-        let (_, _, z0) = feet(w0());
-        let (_, _, z1) = feet(holdWith(fixture, input(1.0), 0.5, w0()));
-        Assert.assertEq(expected = cm(0.5), cm(z1 - z0))
+        Assert.assertEq(expected = Some(cm(0.5)), walkedZ(w0(), holdWith(fixture, input(1.0), 10, w0())))
 
     @Test
     def testBeginFacesTheDocStartYaw(): Unit \ Assert =
@@ -63,22 +66,19 @@ mod TestRules {
     def testFountainBlocksTheWalk(): Unit \ Assert =
         // 噴水の縁は段より高いので、押し続けても通り抜けない（足元の z は縁の手前に残る）。
         let rim = Level.fountainSouthEdge();
-        let (_, _, z) = feet(hold(input(1.0), 3.0, w0()));
-        Assert.assertEq(expected = true, z < rim)
+        Assert.assertEq(expected = Some(true), World.feetOf(hold(input(1.0), 60, w0())) |> Option.map(p -> p#z < rim))
 
     @Test
     def testSouthStairsLeadUpToThePlatform(): Unit \ Assert =
         // 3 段（0.2 m ずつ）は体の段差（stepHeight）以下なので、段の下から北へ歩くと台の高さまで上がる。
-        let w = hold(input(1.0), 1.5, World.placeAt(res(), Vec3.v3(0.0, 0.0, -7.0), 0.0, World.initial()));
-        let (_, y, _) = feet(w);
-        Assert.assertEq(expected = cm(Level.platformTop()), cm(y))
+        let w = hold(input(1.0), 30, World.placeAt(res(), Vec3.v3(0.0, 0.0, -7.0), 0.0, World.initial()));
+        Assert.assertEq(expected = Some(cm(Level.platformTop())), feetY(w))
 
     @Test
     def testRampLeadsUpToThePlatform(): Unit \ Assert =
         // 東の坂（傾けた箱）を西へ上ると台の高さまで上がる。
-        let w = hold(input(1.0), 2.0, World.placeAt(res(), Vec3.v3(8.4, 0.0, 2.5), -1.5707963, World.initial()));
-        let (_, y, _) = feet(w);
-        Assert.assertEq(expected = cm(Level.platformTop()), cm(y))
+        let w = hold(input(1.0), 40, World.placeAt(res(), Vec3.v3(8.4, 0.0, 2.5), -1.5707963, World.initial()));
+        Assert.assertEq(expected = Some(cm(Level.platformTop())), feetY(w))
 
     @Test
     def testQuitAskedThenNoReturnsToPlay(): Unit \ Assert =
@@ -95,7 +95,7 @@ mod TestRules {
     def testHeroStaysWhileAskingQuit(): Unit \ Assert =
         // 確認の窓が出ている間は押しても動かない。
         let asked = World.askQuit(w0());
-        Assert.assertEq(expected = feet(asked), feet(hold(input(1.0), 0.5, asked)))
+        Assert.assertEq(expected = feet(asked), feet(hold(input(1.0), 10, asked)))
 
     @Test
     def testClickInsideQuitWindowQuits(): Unit \ Assert =
