@@ -28,11 +28,11 @@ mod Render3d.TestUniformLayout {
     def testStructBytes(): Unit \ Assert =
         Assert.assertEq(expected = (1040, 992, 464), (bytesOf(sceneFields()), bytesOf(Render3d.UniformLayout.sceneFieldsWithoutSkySun()), bytesOf(lightFields())))
 
-    /// R3dLight の欄の位置: 点光源 8 本の値の後に atlas（128）・bias（144）・1 / unitsPerMeter²（152）・pad0（156）・PS1 風の値（160）・
+    /// R3dLight の欄の位置: 点光源 8 本の値の後に atlas（128）・bias（144）・1 / unitsPerMeter²（152）・uSunSoftness（156）・PS1 風の値（160）・
     /// 景色の拡散の光の係数（176）・割合（320）・点光源ごとのベイクの値 uBaked（336。array<vec4f, 8> なので 16 バイトの区切りへ寄る）。
     @Test
     def testLightFieldOffsets(): Unit \ Assert =
-        Assert.assertEq(expected = ("uPointShadow", 0) :: ("uPointShadowAtlas", 128) :: ("uPointShadowBias", 144) :: ("uInverseUnitsPerMeterSquared", 152) :: ("pad0", 156) :: ("uPsx", 160) ::
+        Assert.assertEq(expected = ("uPointShadow", 0) :: ("uPointShadowAtlas", 128) :: ("uPointShadowBias", 144) :: ("uInverseUnitsPerMeterSquared", 152) :: ("uSunSoftness", 156) :: ("uPsx", 160) ::
                                    ("uSh", 176) :: ("uSkyContribution", 320) :: ("uBaked", 336) :: Nil,
                         namedOffsets(lightFields(), lightOffsets()))
 
@@ -40,6 +40,6 @@ mod Render3d.TestUniformLayout {
     @Test
     def testStructSourceBreaksEvery16Bytes(): Unit \ Assert =
         Assert.assertEq(expected = "struct R3dLight {\n    uPointShadow: array<vec4f, 8>,\n    uPointShadowAtlas: vec4f,\n" +
-                                   "    uPointShadowBias: vec2f, uInverseUnitsPerMeterSquared: f32, pad0: f32,\n    uPsx: vec4f,\n    uSh: array<vec4f, 9>,\n    uSkyContribution: f32, uBaked: array<vec4f, 8>,\n};\n",
+                                   "    uPointShadowBias: vec2f, uInverseUnitsPerMeterSquared: f32, uSunSoftness: f32,\n    uPsx: vec4f,\n    uSh: array<vec4f, 9>,\n    uSkyContribution: f32, uBaked: array<vec4f, 8>,\n};\n",
                         structSource("R3dLight", lightFields()))
 }

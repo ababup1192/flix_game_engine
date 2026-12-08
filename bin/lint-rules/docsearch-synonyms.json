@@ -107,7 +107,8 @@
     ["プレハブ", "prefab", "scriptableobject", "テンプレート", "template", "雛形"],
     ["場面転換", "画面遷移", "シーン切り替え", "シーン遷移", "暗転", "transition", "フェード", "fade", "ワイプ", "wipe", "クロスフェード", "crossfade"],
     ["カレンダー", "calendar", "暦", "日付", "date", "季節", "season"],
-    ["クリアコート", "clearcoat", "漆", "ニス", "lacquer", "varnish", "coat"]
+    ["クリアコート", "clearcoat", "漆", "ニス", "lacquer", "varnish", "coat"],
+    ["ソフトシャドウ", "softshadow", "pcss", "penumbra", "半影"]
   ],
   "identifiers": [
     {"words": ["lerp", "mix", "interpolate", "blend"], "from": "Godot lerp・Unity Mathf.Lerp・Bevy Mix::mix"},

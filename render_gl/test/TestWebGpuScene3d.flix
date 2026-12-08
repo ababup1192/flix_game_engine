@@ -52,7 +52,7 @@ mod Render3d.WebGpuRenderer.TestWebGpuScene3d {
 
     def sunSampling(): ShadowSampling =
         ShadowSampling.Sun({ matrix = Mat4.translate(Vec3.v3(9.0, 0.0, 0.0)), bias = 0.5, normalShift = 1.5, pcfRadius = 2, strength = 0.625,
-                             forward = Vec3.v3(0.1, 0.2, 0.3), distance = 40.0, fadeWidth = 6.0 })
+                             forward = Vec3.v3(0.1, 0.2, 0.3), distance = 40.0, fadeWidth = 6.0, softnessScale = 0.0 })
 
     /// スポットの影: uShadowOn（220）に 1・uShadowSpot（232）・pcf（236）・bias（240）・濃さ（244）・行列の平行移動の x（272 + 48）。
     @Test

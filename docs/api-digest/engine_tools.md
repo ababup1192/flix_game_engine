@@ -476,7 +476,7 @@
 
 ## SoftRaster3d.Sun — `engine_tools/src/SoftRaster3d/Sun.flix`
 - 影の判定に要る値。matrix = 光の行列の 16 個（行優先）・mapSize・depthBias・pcfRadius・normalShift・strength・
-  `pub enum Shadow { case Shadow(Vector[Float64], Int32, Float64, Int32, Float64, Float64, Vector[Float64], Vector[Float64], Float64, Float64) }`
+  `pub enum Shadow { case Shadow(Vector[Float64], Int32, Float64, Int32, Float64, Float64, Vector[Float64], Vector[Float64], Float64, Float64, Float64) }`
 - 場面の太陽。点から太陽への向きの x・y・z・linear の color × intensity の r・g・b・影（無ければ None）。
   `pub enum Light { case Light(Float64, Float64, Float64, Float64, Float64, Float64, Option[Shadow]) }`
 - 太陽の無い場面。

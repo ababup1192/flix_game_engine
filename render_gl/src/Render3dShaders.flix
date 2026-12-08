@@ -657,11 +657,11 @@ pub mod Render3dShaders {
     /// シェーダーの名前のある点ごとの差し込み（木 → 木）。declarations = 光の式の定義の並びを差し替える・beforeLight = 光の計算の前の文を差し替える・
     /// colorOut = 画面の値の色を出す前に通す式・spotShadow = スポットの影の割合の関数を差し替える・clipOut = vertex が出す clip の位置（GL の clip）を通す式。
     pub type alias ShaderFeature = { declarations = List[Definition] -> List[Definition], beforeLight = (LightPoint, List[ShaderAst.Statement]) -> List[ShaderAst.Statement],
-                                     colorOut = Expr[Vec3] -> Expr[Vec3], spotShadow = Definition -> Definition, clipOut = Expr[Vec4] -> Expr[Vec4] }
+                                     colorOut = Expr[Vec3] -> Expr[Vec3], spotShadow = Definition -> Definition, sunShadow = Definition -> Definition, clipOut = Expr[Vec4] -> Expr[Vec4] }
 
     /// 何も差し込まない feature。
     pub def noFeature(): ShaderFeature =
-        { declarations = ds -> ds, beforeLight = (_, ss) -> ss, colorOut = c -> c, spotShadow = d -> d, clipOut = c -> c }
+        { declarations = ds -> ds, beforeLight = (_, ss) -> ss, colorOut = c -> c, spotShadow = d -> d, sunShadow = d -> d, clipOut = c -> c }
 
     /// 点光源の影（+ps）: 光の計算の前に r3d_pointShadowsAt で r3d_pointLit を埋める。
     pub def pointShadowsFeature(): ShaderFeature = pointShadowsFeatureFor(false)
@@ -756,7 +756,7 @@ pub mod Render3dShaders {
     /// a の後に b を当てる feature。
     def andThen(a1: ShaderFeature, b1: ShaderFeature): ShaderFeature =
         { declarations = ds -> b1#declarations(a1#declarations(ds)), beforeLight = (at, ss) -> b1#beforeLight(at, a1#beforeLight(at, ss)),
-          colorOut = c -> b1#colorOut(a1#colorOut(c)), spotShadow = d -> b1#spotShadow(a1#spotShadow(d)), clipOut = c -> b1#clipOut(a1#clipOut(c)) }
+          colorOut = c -> b1#colorOut(a1#colorOut(c)), spotShadow = d -> b1#spotShadow(a1#spotShadow(d)), sunShadow = d -> b1#sunShadow(a1#sunShadow(d)), clipOut = c -> b1#clipOut(a1#clipOut(c)) }
 
     /// 変種 v の feature（表の行の順に当てる）。
     pub def featureOf(v: Render3d.ProgramKey.ShaderVariant): ShaderFeature =
@@ -775,6 +775,7 @@ pub mod Render3dShaders {
         case Render3d.ProgramKey.VariantFlag.SkyIrradiance    => noFeature()
         case Render3d.ProgramKey.VariantFlag.AmbientOcclusion => screenAoFeature()
         case Render3d.ProgramKey.VariantFlag.BakedShadows     => noFeature()
+        case Render3d.ProgramKey.VariantFlag.SoftShadows      => { sunShadow = _ -> Render3d.SoftShadow.pcssSunLitAt() | noFeature() }
     }
 
     /// スポットの影を受けないプログラムの spotShadow（いつも 1）。
@@ -785,7 +786,7 @@ pub mod Render3dShaders {
 
     /// 光の式と、それと一緒に置く定義（太陽の影の割合 sunLitAt・かすみ・色を作る最後の組み立て。feature の declarations を足す）。
     pub def lightDefinitions(v: Render3d.ProgramKey.ShaderVariant, feature: ShaderFeature): List[Definition] =
-        feature#declarations(sunLitAt() :: lightAt(Render3d.ProgramKey.lightVariantOf(v), feature#spotShadow(spotShadow())) :: fogged() :: surfaceOut() :: Nil)
+        feature#declarations(feature#sunShadow(sunLitAt()) :: lightAt(Render3d.ProgramKey.lightVariantOf(v), feature#spotShadow(spotShadow())) :: fogged() :: surfaceOut() :: Nil)
 
     /// metallic と roughness を持つ材質の色 pbrAt と、それと一緒に置く定義（環境マップの読み・かすみ → emission の組み立て）。
     pub def metallicRoughnessDefinitions(v: Render3d.ProgramKey.ShaderVariant, feature: ShaderFeature): List[Definition] =
@@ -793,7 +794,7 @@ pub mod Render3dShaders {
 
     /// 光の計算の前に影の割合を埋める文（r3d_sunLit と feature の beforeLight）。
     def shadowsBeforeLight(feature: ShaderFeature, at: LightPoint): List[ShaderAst.Statement] =
-        feature#beforeLight(at, assign(ShaderAst.readGlobal(Float.Float, sunLit()), call(Float.Float, sunLitAt(), arg(at#point) :: arg(at#shift) :: arg(at#normal) :: Nil)) :: Nil)
+        feature#beforeLight(at, assign(ShaderAst.readGlobal(Float.Float, sunLit()), call(Float.Float, feature#sunShadow(sunLitAt()), arg(at#point) :: arg(at#shift) :: arg(at#normal) :: Nil)) :: Nil)
 
     /// 点 p の Output.Depth の灰色を出す文（andReturn なら出して抜ける）。
     def depthGrayOut(p: Expr[Vec3], andReturn: Bool): List[ShaderAst.Statement] =

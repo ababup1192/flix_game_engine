@@ -149,7 +149,7 @@ pub mod Render3d.UniformLayout {
 
     /// R3dLight の欄（点光源の影の値と 1 / unitsPerMeter² と PS1 風の値と景色の拡散の光）。
     pub enum LightField with Eq, Order, ToString {
-        case PointShadow, PointShadowAtlas, PointShadowBias, InverseUnitsPerMeterSquared, Pad0, Psx, Sh, SkyContribution, Baked
+        case PointShadow, PointShadowAtlas, PointShadowBias, InverseUnitsPerMeterSquared, SunSoftness, Psx, Sh, SkyContribution, Baked
     }
 
     /// R3dLight の表。uPointShadow = 点光源ごとの (slot, A, B, strength)・uPointShadowAtlas = (大きさ, 灯り 1 本の面の数, 縮み, pcf)・uPointShadowBias = (bias, normalBias)・
@@ -161,7 +161,7 @@ pub mod Render3d.UniformLayout {
         (LightField.PointShadowAtlas, "uPointShadowAtlas", FieldType.Vec4f) ::
         (LightField.PointShadowBias, "uPointShadowBias", FieldType.Vec2f) ::
         (LightField.InverseUnitsPerMeterSquared, "uInverseUnitsPerMeterSquared", FieldType.F32) ::
-        (LightField.Pad0, "pad0", FieldType.F32) ::
+        (LightField.SunSoftness, "uSunSoftness", FieldType.F32) ::
         (LightField.Psx, "uPsx", FieldType.Vec4f) ::
         (LightField.Sh, "uSh", FieldType.Vec4Array(9)) ::
         (LightField.SkyContribution, "uSkyContribution", FieldType.F32) ::

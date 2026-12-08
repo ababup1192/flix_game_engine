@@ -2,9 +2,9 @@
 pub mod SoftRaster3d.Sun {
 
     /// 影の判定に要る値。matrix = 光の行列の 16 個（行優先）・mapSize・depthBias・pcfRadius・normalShift・strength・
-    /// map = 地図（行 0 が NDC の y = −1 側）・view = 目の位置 3 つと前の向き 3 つ・distance・fadeWidth（Scene3d.SunShadowSetup）。
+    /// map = 地図（行 0 が NDC の y = −1 側）・view = 目の位置 3 つと前の向き 3 つ・distance・fadeWidth・softnessScale（Scene3d.SunShadowSetup）。
     pub enum Shadow {
-        case Shadow(Vector[Float64], Int32, Float64, Int32, Float64, Float64, Vector[Float64], Vector[Float64], Float64, Float64)
+        case Shadow(Vector[Float64], Int32, Float64, Int32, Float64, Float64, Vector[Float64], Vector[Float64], Float64, Float64, Float64)
     }
 
     /// 場面の太陽。点から太陽への向きの x・y・z・linear の color × intensity の r・g・b・影（無ければ None）。
@@ -33,7 +33,7 @@ pub mod SoftRaster3d.Sun {
     pub def shadowOf(setup: Scene3d.SunShadowSetup, eye: Vec3.Vec3, map: Vector[Float64]): Shadow =
         let f = setup#forward;
         Shadow.Shadow(SoftRaster3d.rowMajorOf(setup#matrix), setup#mapSize, setup#depthBias, setup#pcfRadius, setup#normalShift, setup#strength, map,
-                      Vector#{ eye#x, eye#y, eye#z, f#x, f#y, f#z }, setup#distance, setup#fadeWidth)
+                      Vector#{ eye#x, eye#y, eye#z, f#x, f#y, f#z }, setup#distance, setup#fadeWidth, setup#softnessScale)
 
     /// 点から太陽への向きの x・y・z と、color × intensity の r・g・b。
     pub def terms(s: Light): (Float64, Float64, Float64, Float64, Float64, Float64) =
@@ -52,10 +52,67 @@ pub mod SoftRaster3d.Sun {
     }
 
     def shadowedLit(shadow: Shadow, px: Float64, py: Float64, pz: Float64, gx: Float64, gy: Float64, gz: Float64): Float64 =
-        let Shadow.Shadow(m, n, bias, pcf, shift, strength, map, view, distance, fadeWidth) = shadow;
+        let Shadow.Shadow(m, n, bias, pcf, shift, strength, map, view, distance, fadeWidth, softnessScale) = shadow;
         let depth = (px - Vector.get(0, view)) * Vector.get(3, view) + (py - Vector.get(1, view)) * Vector.get(4, view)
                     + (pz - Vector.get(2, view)) * Vector.get(5, view);
         let fade = Float64.max(0.0, Float64.min(1.0, (distance - depth) / fadeWidth));
         if (fade <= 0.0) 1.0
-        else 1.0 - strength * fade * (1.0 - SoftRaster3d.shadowLitFractionAt(m, n, bias, pcf, map, shift, px, py, pz, gx, gy, gz))
+        else {
+            let fraction = if (softnessScale > 0.0) pcssLitFractionAt(m, n, bias, softnessScale, map, shift, px, py, pz, gx, gy, gz)
+                           else SoftRaster3d.shadowLitFractionAt(m, n, bias, pcf, map, shift, px, py, pz, gx, gy, gz);
+            1.0 - strength * fade * (1.0 - fraction)
+        }
+
+    /// PCSS（距離に応じたぼけ: 16 タップ Vogel ディスクの blocker search + 可変半径 PCF。Render3d.SoftShadow.pcssSunLitAt と同じ式）。
+    def pcssLitFractionAt(m: Vector[Float64], n: Int32, bias: Float64, softnessScale: Float64, map: Vector[Float64], shift: Float64,
+                          px0: Float64, py0: Float64, pz0: Float64, gx: Float64, gy: Float64, gz: Float64): Float64 =
+        let px = px0 + gx * shift;
+        let py = py0 + gy * shift;
+        let pz = pz0 + gz * shift;
+        let row = k -> Vector.get(k * 4, m) * px + Vector.get(k * 4 + 1, m) * py + Vector.get(k * 4 + 2, m) * pz + Vector.get(k * 4 + 3, m);
+        let w = row(3);
+        let (sx, sy, sz) = if (w <= 0.0) (2.0, 2.0, 0.0) else (row(0) / w, row(1) / w, row(2) / w);
+        if (sx < -1.0 or sx > 1.0 or sy < -1.0 or sy > 1.0) 1.0
+        else {
+            let depth = sz * 0.5 + 0.5 - bias;
+            let cx = SoftRaster3d.Internal.mapTexel(n, sx);
+            let cy = SoftRaster3d.Internal.mapTexel(n, sy);
+            let h = Num.sin(px0 * 12.9898 + py0 * 78.233 + pz0 * 37.719) * 43758.5453;
+            let angle = (h - Float64.floor(h)) * 6.2831853;
+            let searchR = Float64.max(2.0, Float64.min(20.0, softnessScale * 0.08));
+            let (blockerSum, blockers) = pcssBlockers(map, n, cx, cy, depth, angle, searchR, 0, 0.0, 0);
+            if (blockers == 0) 1.0
+            else {
+                let avgBlocker = blockerSum / Int32.toFloat64(blockers);
+                let penumbra = Float64.max(1.0, Float64.min(28.0, (depth - avgBlocker) * softnessScale));
+                let lit = pcssCountLit(map, n, cx, cy, depth, angle, penumbra, 0, 0);
+                Int32.toFloat64(lit) / 16.0
+            }
+        }
+
+    def pcssSampleDepth(map: Vector[Float64], n: Int32, cx: Int32, cy: Int32, angle: Float64, radius: Float64, i: Int32): Float64 =
+        let r = Num.sqrt((Int32.toFloat64(i) + 0.5) / 16.0) * radius;
+        let theta = Int32.toFloat64(i) * 2.3999632 + angle;
+        let ox = Float64.clampToInt32(min = -64, max = 64, nanValue = 0, Float64.floor(Num.cos(theta) * r + 0.5));
+        let oy = Float64.clampToInt32(min = -64, max = 64, nanValue = 0, Float64.floor(Num.sin(theta) * r + 0.5));
+        let tx = Int32.max(0, Int32.min(n - 1, cx + ox));
+        let ty = Int32.max(0, Int32.min(n - 1, cy + oy));
+        Vector.get(ty * n + tx, map)
+
+    def pcssBlockers(map: Vector[Float64], n: Int32, cx: Int32, cy: Int32, depth: Float64, angle: Float64, radius: Float64,
+                     i: Int32, acc: Float64, count: Int32): (Float64, Int32) =
+        if (i >= 16) (acc, count)
+        else {
+            let d = pcssSampleDepth(map, n, cx, cy, angle, radius, i);
+            if (d < depth) pcssBlockers(map, n, cx, cy, depth, angle, radius, i + 1, acc + d, count + 1)
+            else pcssBlockers(map, n, cx, cy, depth, angle, radius, i + 1, acc, count)
+        }
+
+    def pcssCountLit(map: Vector[Float64], n: Int32, cx: Int32, cy: Int32, depth: Float64, angle: Float64, radius: Float64,
+                     i: Int32, lit: Int32): Int32 =
+        if (i >= 16) lit
+        else {
+            let d = pcssSampleDepth(map, n, cx, cy, angle, radius, i);
+            pcssCountLit(map, n, cx, cy, depth, angle, radius, i + 1, if (depth <= d) lit + 1 else lit)
+        }
 }
