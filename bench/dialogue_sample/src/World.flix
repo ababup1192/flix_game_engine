@@ -2,13 +2,20 @@
 mod World {
 
     use fge::{Clock, Yarn}
+    use Plugin.Backlog
     use Plugin.Conversation
+    use Plugin.SaveSlots
     use Util.Json.Json
 
     /// 物語の時計の名前（Clock.Time の型引数）。
     pub enum Story
 
-    pub type alias Entry = { speaker = String, text = String, mark = Option[Conversation.Mark] }
+    /// 前面に出している画面。Saves の数はカーソル（ページ内の手動の枠の何番目か）。
+    pub enum Screen with Eq {
+        case Talk
+        case Log
+        case Saves(Int32)
+    }
 
     pub type alias World = {
         t = Float64,
@@ -17,26 +24,29 @@ mod World {
         conversation = Conversation.State[Story],
         fx = ScreenFx.State,
         cast = List[String],
-        log = List[Entry],
-        backlogOpen = Bool
+        backlog = Backlog.State,
+        slots = SaveSlots.State,
+        screen = Screen
     }
 
     pub def width(): Float64 = 480.0
     pub def height(): Float64 = 300.0
 
-    pub def initial(): World =
+    pub def initial(): World = initialWith(SaveSlots.empty(6, 3))
+
+    pub def initialWith(slots: SaveSlots.State): World =
         { t = 0.0, now = Clock.zero(), begun = false, conversation = Conversation.empty(), fx = ScreenFx.empty("meadow"),
-          cast = Nil, log = Nil, backlogOpen = false }
+          cast = Nil, backlog = Backlog.empty(200), slots = slots, screen = Screen.Talk }
 
     pub def firstNode(): String = "Gate"
 
     pub def begin(res: Res.Res, w: World): World =
-        Conversation.open(res#dialogue, firstNode(), w#now, hooks(), { begun = true | w }) |> syncLog
+        Conversation.open(res#dialogue, firstNode(), w#now, hooks(), { begun = true | w })
 
     // ── コマンド ──
 
     pub def hooks(): Conversation.Hooks[World] =
-        { command = onCommand, snapshot = snapshotOf, reset = resetTo }
+        { command = onCommand, line = onLine, chose = Backlog.recordChoice, snapshot = snapshotOf, reset = resetTo }
 
     def argOf(i: Int32, cmd: Yarn.Command): String = List.nth(i, cmd#args) |> Option.getWithDefault("")
 
@@ -67,26 +77,27 @@ mod World {
         case _ => w
     }
 
-    // ── 履歴と戻る ──
+    // ── 履歴・セーブ・戻る ──
 
-    /// 新しい台詞が出ていたら履歴の頭へ足す（Conversation の serial で同じ行かを見る）。
-    pub def syncLog(w: World): World =
-        let v = Conversation.view(w);
-        let mark = Conversation.markOf(w);
-        let sameAsHead = match (List.head(w#log) |> Option.flatMap(e -> e#mark), mark) {
-            case (Some(a), Some(b)) => a#serial == b#serial
-            case _                  => false
-        };
-        if (v#line == "" or sameAsHead) w
-        else { log = { speaker = v#speaker, text = v#line, mark = mark } :: w#log | w }
+    /// 行が出たら履歴へ足し、ノードへ入った時はオートセーブする。
+    def onLine(replay: Conversation.Replay, line: Yarn.Line, w: World): World =
+        Backlog.recordLine(replay, line, w) |> SaveSlots.onLine(metaOf, replay, line)
 
-    /// 1 つ前の台詞へ戻る（今の台詞の履歴を捨て、前の戻る先へ流し直す）。
-    pub def rollback(res: Res.Res, w: World): World = match w#log {
-        case _ :: prev :: rest => match prev#mark {
-            case Some(m) => { log = prev :: rest | Conversation.restoreTo(res#dialogue, w#now, hooks(), m, w) }
-            case None    => w
-        }
-        case _ => w
+    def metaOf(w: World): SaveSlots.Meta = { stamp = "${Float64.truncateToInt32(w#t)} 秒", place = w#fx#bg, extra = Json.JNull }
+
+    /// 1 つ前の台詞へ戻る。
+    pub def rollback(res: Res.Res, w: World): World = Backlog.rollback(res#dialogue, w#now, hooks(), w)
+
+    pub def saveTo(slot: Int32, w: World): World =
+        let (w1, _) = SaveSlots.save(slot, metaOf(w), w);
+        w1
+
+    pub def quickSave(w: World): World = SaveSlots.quicksave(metaOf(w), w)
+
+    /// 枠の続きから始める（空の枠は何もしない）。履歴は今の台詞から始め直す。
+    pub def loadFrom(res: Res.Res, slot: Int32, w: World): World = match SaveSlots.entryAt(slot, w) {
+        case Some(e) => Backlog.restart(Conversation.restoreTo(res#dialogue, w#now, hooks(), e#mark, { screen = Screen.Talk | w }))
+        case None    => w
     }
 
     // ── 描き出し・テスト用に読み進める ──
@@ -94,16 +105,16 @@ mod World {
     /// 待ちと字送りを全部済ませる。
     pub def settle(res: Res.Res, w: World): World =
         let now = Clock.after(10.0, w#now);
-        Conversation.tick(res#dialogue, 40.0, 10.0, now, hooks(), ScreenFx.tick(10.0, { now = now | w })) |> syncLog
+        Conversation.tick(res#dialogue, 40.0, 10.0, now, hooks(), ScreenFx.tick(10.0, { now = now | w }))
 
     /// 今の台詞を読み終えて次へ。
     pub def readOn(res: Res.Res, w: World): World =
         let w1 = settle(res, w);
-        Conversation.advance(res#dialogue, w1#now, hooks(), w1) |> settle(res) |> syncLog
+        Conversation.advance(res#dialogue, w1#now, hooks(), w1) |> settle(res)
 
     /// i 番目の選択肢を選んで読み終える。
     pub def pickOption(res: Res.Res, i: Int32, w: World): World =
-        Conversation.pick(res#dialogue, i, w#now, hooks(), settle(res, w)) |> settle(res) |> syncLog
+        Conversation.pick(res#dialogue, i, w#now, hooks(), settle(res, w)) |> settle(res)
 
     pub def readOnN(res: Res.Res, n: Int32, w: World): World =
         if (n <= 0) w else readOnN(res, n - 1, readOn(res, w))

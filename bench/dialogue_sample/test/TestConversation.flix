@@ -92,7 +92,7 @@ mod TestConversation {
     def testConfirmOnALineIsTaken(): Unit \ Assert + IO =
         let (_, consumed) = run1(r -> {
             let w0 = World.begin(r, World.initial());
-            Conversation.interact(r#dialogue, w0#now, World.hooks(), { key = Conversation.Key.Confirm, pick = None }, w0)
+            Conversation.interact(r#dialogue, w0#now, World.hooks(), { key = Conversation.Key.Confirm, pick = None, point = None }, w0)
         });
         Assert.assertEq(expected = Conversation.Consumed.Taken, consumed)
 }

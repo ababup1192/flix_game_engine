@@ -25,7 +25,7 @@ mod Shots {
         ("choice", (res, w) -> toChoice(res, w)) ::
         ("dusk", (res, w) -> duskWorld(res, w)) ::
         ("shop", (res, w) -> World.readOnN(res, 3, World.pickOption(res, 0, toChoice(res, w)))) ::
-        ("log", (res, w) -> { backlogOpen = true | World.readOnN(res, 1, World.pickOption(res, 0, toChoice(res, w))) }) :: Nil
+        ("log", (res, w) -> { screen = World.Screen.Log | World.readOnN(res, 1, World.pickOption(res, 0, toChoice(res, w))) }) :: Nil
 
     def sceneOf(name: String, res: Res.Res, w0: World.World): Option[World.World] =
         List.find(p -> fst(p) == name, table()) |> Option.map(p -> snd(p)(res, w0))

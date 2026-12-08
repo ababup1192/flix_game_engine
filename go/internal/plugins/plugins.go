@@ -123,3 +123,34 @@ func Find(decls []Decl, name string) (Decl, bool) {
 	}
 	return Decl{}, false
 }
+
+// CheckCopies は bench/*/ に写した Plugin のファイルが plugins/ の元とバイトで同じかを見る（違う所を返す）。
+// WhyNot: 写していないファイルは止めない — bench の見本は使う Plugin だけを写すため。
+func CheckCopies(engine string, decls []Decl) []string {
+	games, _ := filepath.Glob(filepath.Join(engine, "bench", "*", "flix.toml"))
+	sort.Strings(games)
+	var out []string
+	for _, d := range decls {
+		if d.Code != CodeCopy {
+			continue
+		}
+		files, err := collect(engine, d)
+		if err != nil {
+			out = append(out, fmt.Sprintf("プラグイン %s を読めません: %v", d.Name, err))
+			continue
+		}
+		for _, toml := range games {
+			game := filepath.Dir(toml)
+			for _, f := range files {
+				cur, err := os.ReadFile(filepath.Join(game, filepath.FromSlash(f.rel)))
+				if err != nil {
+					continue
+				}
+				if !bytes.Equal(lf(cur), lf(f.data)) {
+					out = append(out, fmt.Sprintf("bench/%s/%s が plugins/%s の元と違います（元を直して bin/fge plugin add %s --force で写し直す）", filepath.Base(game), f.rel, d.Dir, d.Name))
+				}
+			}
+		}
+	}
+	return out
+}

@@ -45,7 +45,7 @@ func TestPluginJsonUsage(t *testing.T) {
 	}
 }
 
-// 本物の plugins/* の copy 種類を空のゲームの形へ足し、元と同じ数のファイルが写る（型検査は段 4）。
+// 本物の plugins/* の copy 種類を空のゲームの形へ足し、requires の親を含めた元と同じ数のファイルが写る（型検査は段 4）。
 func TestRealPluginsCopyIntoFreshGame(t *testing.T) {
 	root := filepath.Join("..", "..", "..")
 	decls, err := Load(root)
@@ -63,9 +63,19 @@ func TestRealPluginsCopyIntoFreshGame(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", d.Name, err)
 		}
-		files, _ := collect(root, d)
-		if len(res.Written) != len(files) || res.Mod == "" || strings.TrimSpace(d.Usage) == "" {
-			t.Errorf("%s: 写した %d 件・元 %d 件・Mod %q・usage %q", d.Name, len(res.Written), len(files), res.Mod, d.Usage)
+		chain, _ := chainOf(decls, d.Name)
+		rels := map[string]bool{}
+		for _, c := range chain {
+			if c.Code == CodeCopy {
+				fs, _ := collect(root, c)
+				for _, f := range fs {
+					rels[f.rel] = true
+				}
+			}
+		}
+		files := len(rels)
+		if len(res.Written) != files || res.Mod == "" || strings.TrimSpace(d.Usage) == "" {
+			t.Errorf("%s: 写した %d 件・元 %d 件・Mod %q・usage %q", d.Name, len(res.Written), files, res.Mod, d.Usage)
 		}
 	}
 	if n < 4 {

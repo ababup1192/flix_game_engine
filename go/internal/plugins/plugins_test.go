@@ -111,3 +111,34 @@ func TestCheck_RealPlugins(t *testing.T) {
 		t.Errorf("今の plugins/ が止まった: %v", p)
 	}
 }
+
+func TestCheckCopiesFlagsABenchCopyThatDrifted(t *testing.T) {
+	eng := t.TempDir()
+	write(t, filepath.Join(eng, "plugins", "talk", "plugin.json"), `{"name":"talk","summary":"s","code":"copy","uses":["core"]}`)
+	write(t, filepath.Join(eng, "plugins", "talk", "src", "Plugin", "Talk.flix"), "mod Plugin.Talk {}\n")
+	write(t, filepath.Join(eng, "bench", "demo", "flix.toml"), "")
+	write(t, filepath.Join(eng, "bench", "demo", "src", "Plugin", "Talk.flix"), "mod Plugin.Talk { }\n")
+	decls, err := Load(eng)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := CheckCopies(eng, decls); len(got) != 1 {
+		t.Fatalf("want 1 problem, got %v", got)
+	}
+}
+
+func TestCheckCopiesPassesWhenTheCopyMatchesOrIsAbsent(t *testing.T) {
+	eng := t.TempDir()
+	write(t, filepath.Join(eng, "plugins", "talk", "plugin.json"), `{"name":"talk","summary":"s","code":"copy","uses":["core"]}`)
+	write(t, filepath.Join(eng, "plugins", "talk", "src", "Plugin", "Talk.flix"), "mod Plugin.Talk {}\n")
+	write(t, filepath.Join(eng, "bench", "same", "flix.toml"), "")
+	write(t, filepath.Join(eng, "bench", "same", "src", "Plugin", "Talk.flix"), "mod Plugin.Talk {}\r\n")
+	write(t, filepath.Join(eng, "bench", "none", "flix.toml"), "")
+	decls, err := Load(eng)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := CheckCopies(eng, decls); len(got) != 0 {
+		t.Fatalf("want no problem, got %v", got)
+	}
+}

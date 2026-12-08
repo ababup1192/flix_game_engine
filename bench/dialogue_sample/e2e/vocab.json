@@ -2,12 +2,13 @@
   "verbs": ["start", "tap", "hold", "release", "wait", "until", "drive", "expect", "mark", "run", "saveload", "reload", "request", "close", "rewind", "walk", "face"],
   "settings": ["fps", "ready"],
   "options": {},
-  "roles": ["up", "down", "confirm", "cancel", "back", "log"],
+  "roles": ["up", "down", "confirm", "cancel", "back", "log", "slots", "quicksave", "quickload"],
   "probes": [
     {"name": "line", "kind": "text", "doc": "今の台詞の字（全文）"},
     {"name": "speaker", "kind": "text", "doc": "今の話し手"},
     {"name": "options", "kind": "num", "doc": "選択肢の数"},
     {"name": "bg", "kind": "text", "doc": "背景の鍵"},
+    {"name": "filled", "kind": "num", "doc": "埋まっているセーブ枠の数（オート・クイック・手動）"},
     {"name": "cast", "kind": "num", "doc": "立ち絵の数"}
   ],
   "drives": [],

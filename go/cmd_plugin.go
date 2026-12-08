@@ -42,7 +42,7 @@ func cmdPlugin(out, errOut *strings.Builder, rest []string, _ bool) int {
 		if err != nil {
 			return orAbort(errOut, 0, err)
 		}
-		problems := plugins.Check(m, decls)
+		problems := append(plugins.Check(m, decls), plugins.CheckCopies(engine, decls)...)
 		for _, p := range problems {
 			fmt.Fprintf(errOut, "[plugin] %s\n", p)
 		}
