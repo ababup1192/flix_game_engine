@@ -46,8 +46,8 @@ allowed-tools: Read, Grep, Glob, Bash
 - [ ] 5. lib/ を消したコピーで外部 fetch 検証（fpkg と toml に加え、GL の層の jar `fge-gl-<ハッシュ>.jar` も置き場の Release から取れて build と run が通るか）
 ```
 
-手元の `make release` は release-guard → `sync` → `test-release`（全量ゲート・`make test ALL=1`（JOBS 既定 8）と同じ）→ `gl-parity` → `web-load-check`（3D のブラウザ版が書き出せて読めるか。2D の rpg-starter の wasm の大きさは `webgpu-v1-check-web` が同じ書き出しで見る）→ `go-test-full`（前のタグから go/ に差が無ければ cache あり＋外の Chrome・ffmpeg を起こす所だけ cache なし）→
-画面を開く門（determinism・gl-capture-check・smoke-devtools・webgpu-v1-check-web・physics2d-same・web-telemetry-check）を通して印を書くだけで、公開はしない。
+手元の `make release` は release-guard → `sync` → `test-release`（全量ゲート・`make test ALL=1`（JOBS 既定 8）と同じ）→ `go-test-full`（前のタグから go/ に差が無ければ cache あり＋外の Chrome・ffmpeg を起こす所だけ cache なし。guide の当たり率の床は止めずに知らせる）→ `gl-parity` →
+画面を開く門（determinism・physics2d-same・new-game-check・smoke-devtools-game-starter・webgpu-v1-check-web-game-starter。wasm の大きさ +3% もここで見る）を通して印を書くだけで、公開はしない。
 各門は `bin/fge gates` のledger（`build/gates/passed.tsv`）を引き、作業ツリーがきれいで同じ木・同じ門・同じ引数の緑があれば流さず「済み」にする
 （作業中に `make verify SUITE=affected GUI=1` を同じ木で流してあれば、その分は飛ぶ）。印 `release/verified.txt` の `used` がledgerから使った門、`ran` が流した門。
 `release-guard` と `sync` は毎回流す。流し直したい時は `make release FRESH=1`。CI は、印の版が `VERSION` と同じか・印の commit から HEAD までの差が印だけか・
@@ -57,6 +57,7 @@ Studio は凍結中なので studio-parity は門から外してある（plans/d
 CI ではテストを流し直さない（スナップショットが OS と JRE のフォントの差でずれる）。
 画面を開く門も `make release` の中で流れるので、手で `make verify SUITE=gui` を先に流す手順は要らない（`docs/flow.md` の決定性の門）。
 画面を開く門だけ先に確かめたい時は `make verify SUITE=gui`（ledgerは共通なので、緑なら release で飛ぶ）。何が流れるかだけ見るなら `DRY=1`。
+gl-capture-check・web-telemetry-check・tape-check・web-load-check（retro3d）は毎回の門から外した（止めた記録が 0 回・plans/release-gates-value.notes.md）。それぞれを直した時に手で流す。
 gl-capture-check が基準との字のふちのような小さい差を「小さい差で通した」と出しても止まらない（物差しは `docs/backend-parity.md` の「小さい差で通す」）。
 止まった時だけ `build/gl-capture/diff/` の絵を見て、意図した変化なら `make gl-capture-baseline` で撮り直して基準の .sha256 を同じコミットに入れる。
 

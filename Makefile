@@ -849,8 +849,9 @@ go-test: ### [PKG=<名前>,…] [FRESH=<名前>,…] | go/ のテスト（PKG �
 GO_CHROME_PKGS = . ./internal/cdp/... ./internal/tape/...
 GO_EXTERNAL_PKGS = $(GO_CHROME_PKGS) ./internal/migrate/... ./internal/compare/...
 GO_TEST_CHROME_P ?= 2
-go-test-full: ### | go/ のテスト（リリースの門。go/ の木と外の道具の版が前の緑と同じなら外を起こす所は飛ばす・FGE_GATES_FRESH=1 で必ず流す。差があれば全部 cache なし）
-	@cd go && keyfile=../build/gates/go-test-full.key; mkdir -p ../build/gates; hit=; \
+go-test-full: ### | go/ のテスト（リリースの門。go/ の木と外の道具の版が前の緑と同じなら外を起こす所は飛ばす・FGE_GATES_FRESH=1 で必ず流す。差があれば全部 cache なし。guide の当たり率の床は止めずに知らせる）
+	@/bin/rm -f build/gates/recall-warn.txt
+	@export FGE_RECALL_WARN_FILE=$(CURDIR)/build/gates/recall-warn.txt; cd go && keyfile=../build/gates/go-test-full.key; mkdir -p ../build/gates; hit=; \
 	cur=$$(../bin/fge go-test-key 2>../build/gates/go-test-full.why) || { cur=; }; \
 	why=$$(cat ../build/gates/go-test-full.why 2>/dev/null); /bin/rm -f ../build/gates/go-test-full.why; \
 	if [ -n "$$FGE_GATES_FRESH" ]; then echo "[go-test-full] 鍵: 外れ（FGE_GATES_FRESH で必ず流す）"; \
@@ -868,6 +869,7 @@ go-test-full: ### | go/ のテスト（リリースの門。go/ の木と外の�
 		&& CGO_ENABLED=0 go test -count=1 -p $(GO_TEST_CHROME_P) -timeout 20m $(GO_CHROME_PKGS); \
 	fi || exit 1; \
 	[ -z "$$cur" ] || { printf '%s\n' "$$cur" > "$$keyfile.new" && mv "$$keyfile.new" "$$keyfile"; }
+	@if [ -s build/gates/recall-warn.txt ]; then cat build/gates/recall-warn.txt; echo "[go-test-full] guide の当たり率が床を割った（止めない。後退なら直す・名前替えなら testdata/recall を直す）"; fi
 
 # arm64 の Mac で x86-64 の結果を確かめる（Rosetta）。arm64 は a*b+c を FMA にまとめることがあり、
 # 包み忘れると境目の画素だけが Mac と Windows でずれる（px の積は float64(…) か dot で包む）。
@@ -1354,11 +1356,15 @@ studio-parity: ### [STUDIO=<パス>|none] | Studio の check-agents-parity を�
 # 同時に流す門の数（gates.json の writes を宣言して重ならない門が続く所だけ並ぶ。GATE_JOBS=1 で全部順に）。
 GATE_JOBS ?= 3
 # 並べ方は組ごと（bin/fge gates は並びで隣り合い、gates.json の writes が重ならない門だけを GATE_JOBS 本まで同時に流す。組の全部が終わるまで次へ行かない）。
-#   前半は 1 本ずつ → G1 web-load-check・go-test-full・gl-parity → G2 determinism・physics2d-same・new-game-check → G3 gl-capture-check・web-telemetry-check・tape-check → smoke-devtools → webgpu-v1-check-web（solo）
-# 組の切れ目は writes の重なり（rpg-starter・devtools-registry・teavm）が作る。並びを替えたら go/internal/gates の TestReleaseGatesBatches が組を照らす。
+#   前半は 1 本ずつ → G1 go-test-full・gl-parity・determinism → G2 physics2d-same・new-game-check → smoke-devtools-game-starter → webgpu-v1-check-web-game-starter
+# 組の切れ目は writes の重なり（game-starter・teavm）が作る。並びを替えたら go/internal/gates の TestReleaseGatesBatches が組を照らす。
 # WhyNot: gl-parity を test-release の前や並びの後ろへ置かない — test-release の後なら出力先（bench/gl_parity/debug）が G1 の 2 本と重ならず、G1 の最長に隠れる。
+# WhyNot: gl-capture-check・web-telemetry-check（game-starter 版も）・tape-check を毎回の門に入れない — 12 月までの記録で不具合を止めた回が 0 で、
+#   基準の撮り直しと門の側の誤りだけだった（plans/release-gates-value.notes.md）。それぞれを直した時に手で流す。
+# WhyNot: web-load-check（retro3d）・rpg-starter の smoke-devtools と webgpu-v1-check-web を入れない — 門の対象は game-starter に寄せた。
+#   web-load-check は作業中の affected に残る。wasm の大きさ（+3%）は webgpu-v1-check-web-game-starter が見る。
 # WhyNot: new-game-check を G1 に入れない — 中の go-build が bin/fge-go を作り直し、G1 の go-test-full が bin/fge で go-test-key を引く。G2 は go が rename で差し替える（走っている bin/fge は古い物のまま・起こす側は新旧どちらかの完全な物）ことに頼る。
-RELEASE_GATES := release-guard sync $(RELEASE_TEST) web-load-check go-test-full gl-parity determinism physics2d-same new-game-check gl-capture-check web-telemetry-check tape-check smoke-devtools webgpu-v1-check-web web-telemetry-check-game-starter smoke-devtools-game-starter webgpu-v1-check-web-game-starter
+RELEASE_GATES := release-guard sync $(RELEASE_TEST) go-test-full gl-parity determinism physics2d-same new-game-check smoke-devtools-game-starter webgpu-v1-check-web-game-starter
 .PHONY: release
 release: release-verify ### [JOBS=1] | release-verify と同じ
 

@@ -302,7 +302,17 @@ func checkFloor(t *testing.T, name string, s recallScore, f recallFloor) {
 		for _, m := range s.Missed {
 			t.Log("  外れ: " + m)
 		}
-		t.Errorf("%s が床（上位1 %.1f・上位5 %.1f）を割った: %v。\n答えの行が動いた・名前が替わったなら testdata/recall/dev.json を直す。そうでなければ検索の後退（bin/lint-rules/docsearch.json か go/internal/doclookup を直した所を見る）", name, f.FloorTop1, f.FloorTop5, s)
+		msg := fmt.Sprintf("%s が床（上位1 %.1f・上位5 %.1f）を割った: %v。\n答えの行が動いた・名前が替わったなら testdata/recall/dev.json を直す。そうでなければ検索の後退（bin/lint-rules/docsearch.json か go/internal/doclookup を直した所を見る）", name, f.FloorTop1, f.FloorTop5, s)
+		// WhyNot: リリースの門（go-test-full）で止めない — 床は 2 回とも測り直して合わせただけで、後退を止めた記録が無い。知らせて人が決める。
+		if w := os.Getenv("FGE_RECALL_WARN_FILE"); w != "" {
+			if fh, err := os.OpenFile(w, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); err == nil {
+				fmt.Fprintln(fh, "[recall] "+strings.ReplaceAll(msg, "\n", " "))
+				fh.Close()
+			}
+			t.Log(msg)
+			return
+		}
+		t.Error(msg)
 		return
 	}
 	if top1 > f.MeasuredTop1+0.05 || top5 > f.MeasuredTop5+0.05 {

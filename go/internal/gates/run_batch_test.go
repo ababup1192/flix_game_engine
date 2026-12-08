@@ -54,11 +54,9 @@ func TestReleaseGatesBatches(t *testing.T) {
 		i += len(b)
 	}
 	want := []string{"release-guard", "sync", "test-release",
-		"web-load-check,go-test-full,gl-parity",
-		"determinism,physics2d-same,new-game-check",
-		"gl-capture-check,web-telemetry-check,tape-check",
-		"smoke-devtools", "webgpu-v1-check-web",
-		"web-telemetry-check-game-starter,smoke-devtools-game-starter", "webgpu-v1-check-web-game-starter"}
+		"go-test-full,gl-parity,determinism",
+		"physics2d-same,new-game-check",
+		"smoke-devtools-game-starter", "webgpu-v1-check-web-game-starter"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("組 = %v\n狙い = %v", got, want)
 	}
