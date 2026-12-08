@@ -36,7 +36,7 @@ keywords: sheet, 並べた 1 枚, contact sheet, engine-upgrade, worktree, renam
 | 人に案を見せて選んでもらう（ダッシュボード） | `bin/fge dashboard post <post.json>`（人は `make dashboard`） |
 | 人の返事を拾う・済ませる | `bin/fge dashboard inbox`（`--json`・`--all`）→ `bin/fge dashboard resolve <id>@<at>` |
 | 案を並べた静的な頁を作る | `reports/<名前>/proposal.json` → `bin/fge proposal build` |
-| flow の動画にスマホで注釈を付けてもらう頁（テープ） | sound-novel-starter の子で `make tape FLOW=e2e/tape.flow`（PC と並べるなら `TAPE_VIEWS="phone pc"`・engine の `docs/migrate-diff.md`「テープ」） |
+| flow の動画にスマホで注釈を付けてもらう頁（テープ）。頁が要らず動画だけなら `bin/fge video <flow>` | sound-novel-starter の子で `make tape FLOW=e2e/tape.flow`（PC と並べるなら `TAPE_VIEWS="phone pc"`・engine の `docs/migrate-diff.md`「テープ」） |
 | 選択肢の道ごとにテープを撮り分岐のグラフで移る | 結末ごとに同じ始まりの flow を書き `make tape FLOWS="e2e/a.flow e2e/b.flow"`（`bin/fge tape --group debug/tape/a debug/tape/b`）・公開は `bin/fge tape publish debug/tape/a debug/tape/b` |
 | テープを撮るのが遅い・分岐が多い | `make tape` は `bin/fge export-web --reuse` を使う（組み直させるなら `TAPE_WEB_REUSE=0`・ログは `$(TAPE_WEB)/export.log`）・並べる本数は `TAPE_JOBS`（既定 2） |
 | テンプレートを当て直す前後で同じ動きか確かめる | sound-novel-starter の子で前の版 `make migrate-baseline`・新しい版 `make migrate-new`・手触りは `make migrate-video`（engine の `docs/migrate-diff.md`「ゲームの make の口」） |

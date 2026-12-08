@@ -157,7 +157,11 @@ face tv                               向きだけ（撮る前の画角）
   walker を宣言したゲームで長さつきの `hold` が 3 行続くと `walk` を勧める `note` を出す（止めない）。
 - 決定性: 歩かせ方は World だけから決まる純粋な計算。記録（`latest.flow`）は今まで通り生のフレームを書く（`walk` の行は記録に出ない）。
   `walk` を書かない flow は 1 フレームも変わらない。
-- 動画: 区間（`mark in_<名前>` ～ `mark out_<名前>`。`in_<名前>@4` なら 4 倍速で音は無音・組が 1 つも無ければ全体 1 区間）は `VideoOut.flowTake` で受けて `writeFrames`（Pass を使う画面は `writeFramesWithPasses`）へ渡す。`walk` で書いた flow なら、撮ったコマはプレイヤーの移動で歩いた World そのもの。待ちは固定の `wait` でなく `until <式> max <秒>`。
+- 動画: `bin/fge video e2e/<名前>.flow`（`make video FLOW=…`）が、`mark in_<名前>` ～ `mark out_<名前>` の区間だけを音付きの mp4（`debug/video/<名前>.mp4`）にする。ffmpeg が要る（無ければ撮る前に止まる）。
+  - `mark in_<名前>@N`（N は 2 以上の整数）はその区間を N 倍速にし、音は無音。`out_` 側には書かない。`flow check` が `@x`・`@1`・片割れの `in_`/`out_` を撮る前に落とす。
+  - `in_`/`out_` の組が 1 つも無い flow は全体を 1 区間にする（`mark title` のような場面名は組に数えない）。
+  - 待ちは固定の `wait` でなく `until <式> max <秒>`。進みを見る問い（probe）が無ければ E2e に足す。倍速の区間に `until` の待ちを入れると見る時間が縮む。
+  - 自前の絵の道（Pass を使う画面）は `VideoOut.flowTake` で受けて `writeFrames`（`writeFramesWithPasses`）へ。`walk` で書いた flow なら、撮ったコマはプレイヤーの移動で歩いた World そのもの。
   `walk` が詰まれば動画を書かずにその行の 1 行で止まる。
 - 向きを look（マウスの動き）で変えるゲーム（`Turn.Look`（予定））と、詰まった理由（段差の高さ・坂の角）を言う口はまだ無い。
 

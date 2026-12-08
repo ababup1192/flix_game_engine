@@ -85,6 +85,7 @@ func CheckFile(v Vocab, path string) (problems []Problem, steps int, notes []Pro
 	}
 	c := &checker{vocab: v}
 	c.lines(path, string(data), 0)
+	c.problems = append(c.problems, c.lonelyMarks()...)
 	if len(c.problems) == 0 && c.steps == 0 {
 		c.problems = append(c.problems, Problem{Why: "手が 1 つも無い"})
 	}
@@ -100,6 +101,15 @@ type checker struct {
 	notes    []Problem
 	steps    int
 	holds    int
+	// marks は読んだ in_ / out_ の名前（in_ の @N は除く）。片割れを JVM の前に落とすために持つ。
+	marks []markRef
+}
+
+type markRef struct {
+	name   string
+	opens  bool
+	file   string
+	number int
 }
 
 // noteHold は長さつきの hold の続きを数え、deadReckoningRun 行目で 1 度だけ知らせる。
@@ -146,6 +156,9 @@ func (c *checker) lines(file, text string, depth int) {
 		}
 		c.noteHold(file, i+1, words)
 		isStep, why := c.line(depth, words)
+		if why == "" && words[0] == "mark" && len(words) == 2 {
+			c.noteMark(file, i+1, words[1])
+		}
 		if why != "" {
 			problem(why)
 		} else if isStep {
@@ -250,7 +263,7 @@ func (c *checker) line(depth int, w []string) (bool, string) {
 	case verb == "expect":
 		return true, "expect は 'expect <問い>'"
 	case verb == "mark" && n == 2:
-		return true, ""
+		return true, c.mark(w[1])
 	case verb == "mark":
 		return true, "mark は 'mark <名前>'"
 	case verb == "reload" && n >= 2:
@@ -623,4 +636,64 @@ func asciiFields(text string) []string {
 // trimASCII は前後の ASCII の空白と制御文字を落とす（Flix の String.trim = Java の trim と同じ）。
 func trimASCII(text string) string {
 	return strings.TrimFunc(text, func(r rune) bool { return r <= ' ' })
+}
+
+// mark は in_<名前>@N の N（2 以上の整数）と、out_ に @ を書けないことを確かめる（Flow.Cut.segmentsOf と同じ文面）。
+func (c *checker) mark(name string) string {
+	if rest, ok := strings.CutPrefix(name, "in_"); ok {
+		_, why := splitSpeed(rest)
+		return why
+	}
+	if rest, ok := strings.CutPrefix(name, "out_"); ok && strings.Contains(rest, "@") {
+		return fmt.Sprintf("out_%s に @ は書けない（倍速は in_ 側）", rest)
+	}
+	return ""
+}
+
+// splitSpeed は in_ の後ろ（walk か walk@4）を名前と理由に分ける。
+func splitSpeed(rest string) (string, string) {
+	parts := strings.Split(rest, "@")
+	switch len(parts) {
+	case 1:
+		return rest, ""
+	case 2:
+		if k, err := strconv.Atoi(parts[1]); err == nil && k >= 2 {
+			return parts[0], ""
+		}
+		return "", fmt.Sprintf("in_%s の倍速は 2 以上の整数", rest)
+	}
+	return "", fmt.Sprintf("in_%s の @ は 1 つだけ", rest)
+}
+
+// noteMark は読めた mark が in_ / out_ なら名前を覚える（組の確かめは lonelyMarks）。
+func (c *checker) noteMark(file string, number int, name string) {
+	if rest, ok := strings.CutPrefix(name, "in_"); ok {
+		if base, why := splitSpeed(rest); why == "" {
+			c.marks = append(c.marks, markRef{name: base, opens: true, file: file, number: number})
+		}
+	} else if rest, ok := strings.CutPrefix(name, "out_"); ok && !strings.Contains(rest, "@") {
+		c.marks = append(c.marks, markRef{name: rest, file: file, number: number})
+	}
+}
+
+// lonelyMarks は in_ と out_ の片割れだけの mark を返す（組が 0 は全体 1 区間なので問題にしない）。
+func (c *checker) lonelyMarks() []Problem {
+	opened, closed := map[string]bool{}, map[string]bool{}
+	for _, m := range c.marks {
+		if m.opens {
+			opened[m.name] = true
+		} else {
+			closed[m.name] = true
+		}
+	}
+	var out []Problem
+	for _, m := range c.marks {
+		if m.opens && !closed[m.name] {
+			out = append(out, Problem{File: m.file, Number: m.number, Text: "mark in_" + m.name, Why: "対の無い印 in_" + m.name + "（out_" + m.name + " が無い）"})
+		}
+		if !m.opens && !opened[m.name] {
+			out = append(out, Problem{File: m.file, Number: m.number, Text: "mark out_" + m.name, Why: "対の無い印 out_" + m.name + "（in_" + m.name + " が無い）"})
+		}
+	}
+	return out
 }

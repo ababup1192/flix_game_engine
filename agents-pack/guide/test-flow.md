@@ -1,6 +1,6 @@
 ### テスト・flow・記録と再生・セーブ
 summary: テスト・flow・記録と再生・セーブの互換
-keywords: セーブ, ロード, 続きから, 記録, save, PropertyTest, Doc 色, DocField hex, traceFrame, e2e, flow, withStarts, withShots, SaveFormat, LogCapture, FIXED_DT, DocSpec, DocField, Doc, doc new, Doc 足す, scaffold, 動画, flowTake, Flow.Cut
+keywords: セーブ, ロード, 続きから, 記録, save, PropertyTest, Doc 色, DocField hex, traceFrame, e2e, flow, withStarts, withShots, SaveFormat, LogCapture, FIXED_DT, DocSpec, DocField, Doc, doc new, Doc 足す, scaffold, 動画, video, flowTake, Flow.Cut
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -24,4 +24,4 @@ keywords: セーブ, ロード, 続きから, 記録, save, PropertyTest, Doc �
 | Doc の schema を作る | `DocSpec.writeSchemas` を project.json の tasks から（手で書かない） |
 | 出した版のセーブが新しい版でも読めるか | `test/save-samples/*.json` + `SaveFormat.checkSamples(フォルダ, 読み関数, 形式)` が `Nil`（engine の `docs/save-compat.md`） |
 | 知らせ（`Log.warnThen`）の経路と文面をテストで確かめる | `let (value, lines) = LogCapture.capture(() -> 式)`（System.setErr を自分で差し替えない） |
-| flow の `mark in_<名前>` / `out_<名前>` の区間を動画にする | `VideoOut.flowTake(app, design, flowPath, fps)` → `writeFrames`（Pass を使う画面は `writeFramesWithPasses`。区間の切り出しは `Flow.Cut` で、自前で書かない） |
+| flow の `mark in_<名前>` / `out_<名前>` の区間を動画（音付き mp4）にする | `bin/fge video e2e/<名前>.flow`（→ `debug/video/<名前>.mp4`・`in_<名前>@4` は 4 倍速・組が無ければ全体・`--cpu`・`--fps`・`--out`・`make video FLOW=…`。ffmpeg が要る。自前の絵の道は `VideoOut.flowTake` → `writeFrames`（Pass は `writeFramesWithPasses`）で、区間の切り出しは `Flow.Cut`） |
