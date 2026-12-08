@@ -208,6 +208,37 @@
           "args": [
             "clerk"
           ]
+        },
+        {
+          "kind": "command",
+          "line": 30,
+          "name": "show",
+          "args": [
+            "traveler",
+            "at=center"
+          ]
+        },
+        {
+          "kind": "command",
+          "line": 31,
+          "name": "beat",
+          "args": [
+            "0.5"
+          ]
+        },
+        {
+          "kind": "line",
+          "line": 32,
+          "speaker": "traveler",
+          "text": "いい村だ。今夜はここで休ませてもらうよ。"
+        },
+        {
+          "kind": "command",
+          "line": 33,
+          "name": "hide",
+          "args": [
+            "traveler"
+          ]
         }
       ]
     }
