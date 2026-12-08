@@ -60,3 +60,12 @@
 - save-slots（178 行・15 test）: Plugin.Save を枠ごとに 1 つ持つ（Map[枠, Pending]）。枠 0 = オート・1 = クイック・2〜 = 手動。save（埋まっていれば Confirm を返す）→ confirm / cancel・onLine でノードへ入るたびオート・outputs は枠ごとの App.Output のリスト。削除と サムネの画像書きは入れていない（サムネは鍵 thumbKey だけ）。
 - dialogue_sample: Screen enum（Talk・Log・Saves(cursor)）で画面を持つ。F2 = セーブの画面・F5/F9 = クイック・Tab = 履歴。e2e/saves.flow を足した（roles に slots・quicksave・quickload、probe filled）。tour.flow の結果は変わらない。
 - 気づき: Plugin の copy は plugin add で test も写る（Backlog の test は Conversation の木を自分で持つ）。Main の withSlotOutputs だけが Game.app の外（flow に書き出しを持たせない）。
+
+## 12-08 S2 担当
+- 調べ: backlog の上限は `Backlog.empty(limit)` で既に引数（4 は何もしない）。save-slots が conversation を使っていたのは Entry#mark・excerpt（view#line）・onLine（entry#node）だけ。
+- 実装: ① `Conversation.markToJson` / `markFromJson`（Mark ⇄ Json。名前は engine の `YarnRunner.bookmarkToJson` に合わせた。`markOf(w)` が既にあるため `markOf(json)` は使えない）。
+  ② save-slots の Entry・Meta を `{ stamp, place, excerpt, payload = Json }` に（extra は payload に畳んだ）・requires は save だけ・版 2。`onLine` は消し、`autosave(key, meta, w)`（key が前と同じなら書かない）だけ残した。`save`・`quicksave` は Blocked を conversation の無さでは返さない（ゲームの metaOf が None なら呼ばない）。
+  ③ 古い版 1 の枠は読めず空き枠として扱う（migration は書かない。test: testAVersionOneSlotIsNotReadAsAnEntry）。
+  ④ Tape: `lineMarker`・`choiceMarker`・`optionMarkers`・`track`（約 30 行）。`Tape.markerJson` は pub でないので JSON までは見ず、Marker の欄を test。
+  ⑤ backlog の test に `$ran` の `<<set>>` を足し、選択を越えて戻すと変数も戻る test を 1 本。
+- 確かめ: bin/fge plugin check OK・dialogue_sample の make check OK・make test 98 本緑・tour.flow（指紋 ebfe33a9）と saves.flow（7af5758f）exit 0。描き出しの画素は見ていない（描く所は触っていない）。

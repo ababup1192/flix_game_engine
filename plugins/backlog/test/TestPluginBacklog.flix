@@ -1,7 +1,7 @@
 // Plugin.Backlog の規則のテスト（ゲームの Mod と .yarn を引かない。木の JSON を手で書く）。
 mod TestPluginBacklog {
 
-    use fge::{Clock, Yarn}
+    use fge::{Clock, Yarn, YarnRunner}
     use Plugin.Backlog
     use Plugin.Conversation
     use Util.Json.Json
@@ -16,7 +16,7 @@ mod TestPluginBacklog {
         + "{'kind': 'line', 'line': 3, 'speaker': 'p', 'text': 'one'},"
         + "{'kind': 'line', 'line': 5, 'speaker': 'p', 'text': 'two'},"
         + "{'kind': 'options', 'line': 6, 'options': ["
-        + "{'line': 6, 'text': 'yes', 'body': [{'kind': 'line', 'line': 7, 'speaker': 'p', 'text': 'three'}]},"
+        + "{'line': 6, 'text': 'yes', 'body': [{'kind': 'set', 'line': 7, 'name': '$ran', 'expr': {'kind': 'value', 'value': true}}, {'kind': 'line', 'line': 7, 'speaker': 'p', 'text': 'three'}]},"
         + "{'line': 8, 'text': 'no', 'body': []}]}]}]}"
 
     def program(): Yarn.Program =
@@ -90,6 +90,15 @@ mod TestPluginBacklog {
     def testRollbackToALineOverAChoiceDropsTheChoiceToo(): Unit \ Assert =
         let w = Backlog.rollbackTo(program(), Clock.zero(), hooks(), 1, pickYes(next(next(opened()))));
         Assert.assertEq(expected = ("two", "one" :: "two" :: Nil), (Conversation.view(w)#line, textsOf(w)))
+
+    def isSet(w: W): Bool =
+        YarnRunner.valueOf("$ran", w#conversation#runner) |> Option.exists(v -> v == Yarn.Value.Bool(true))
+
+    @Test
+    def testRollbackOverAChoiceUndoesItsVariables(): Unit \ Assert =
+        let chose = pickYes(next(next(opened())));
+        let back = Backlog.rollbackTo(program(), Clock.zero(), hooks(), 1, chose);
+        Assert.assertEq(expected = (true, false), (isSet(chose), isSet(back)))
 
     @Test
     def testRestartKeepsOnlyTheShownLine(): Unit \ Assert =

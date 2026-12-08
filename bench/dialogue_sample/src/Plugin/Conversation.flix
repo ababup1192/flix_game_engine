@@ -11,10 +11,11 @@
 //   hooks:    { command = (replay, cmd, w) -> (w, Conversation.Wants.Nothing), line = (replay, line, w) -> w, chose = (replay, line, w) -> w,
 //             snapshot = w -> Json, reset = (json, w) -> w }
 //   行を受ける: hooks#line は行が出るたび（Silent の流し直しでも）・hooks#chose は選んだ選択肢ごとに呼ぶ。頁・履歴・既読・オートセーブはここで受け、markOf(w) で戻る先を取る
+//   保存:     markToJson(mark) / markFromJson(json)（セーブ枠の payload へ）。Tape へ: lineMarker(at, line)・choiceMarker(at, line)・optionMarkers(at, w)・track(markers)
 //   出来事:   効果音など World に収まらない物は Live のコマンドが State に溜まる。毎フレーム takeCommands(w) で取り出して鳴らす
 pub mod Plugin.Conversation {
 
-    use fge::{Clock, UiTypewriter, Yarn, YarnRunner}
+    use fge::{Clock, JsonCodec, Tape, UiTypewriter, Yarn, YarnRunner}
     use Util.Json.Json
 
     /// 通常の流れ（Live）か、当て直し（Silent: 音・合図・tween を飛ばして終わりの形だけ置く）か。コマンドの処理が見る。
@@ -368,4 +369,39 @@ pub mod Plugin.Conversation {
     pub def pick(program: Yarn.Program, i: Int32, now: Clock.Time[c], hooks: Hooks[{ conversation = State[c] | r }],
                    w: { conversation = State[c] | r }): { conversation = State[c] | r } =
         if (availableAt(i, w#conversation#options)) stepRunner(program, Replay.Live, YarnRunner.Action.Choose(i), now, hooks, w) else w
+
+    // ── Json（保存）・Tape（注釈）──
+
+    /// 戻る先を Json に（セーブ枠の中身）。
+    pub def markToJson(mark: Mark): Json =
+        JsonCodec.encodeObject(("bookmark", YarnRunner.bookmarkToJson(mark#bookmark)) :: ("entry", mark#entry)
+            :: ("serial", JsonCodec.encodeInt(mark#serial)) :: Nil)
+
+    /// markToJson の逆。形が違えば None。
+    pub def markFromJson(json: Json): Option[Mark] =
+        JsonCodec.expectObject(json) |> Option.flatMap(o ->
+            Map.get("bookmark", o) |> Option.flatMap(YarnRunner.bookmarkFromJson) |> Option.map(bookmark ->
+                { bookmark = bookmark, entry = Map.get("entry", o) |> Option.getWithDefault(Json.JNull), serial = JsonCodec.intOr("serial", 0, o) }))
+
+    /// 出た行を at 秒の Tape の注釈へ（label = 本文・ref = 話し手があれば speaker:名前）。
+    pub def lineMarker(at: Float64, line: Yarn.Line): Tape.Marker = markerOf("line", at, line)
+
+    /// 選んだ選択肢を at 秒の Tape の注釈へ。
+    pub def choiceMarker(at: Float64, line: Yarn.Line): Tape.Marker = markerOf("choice", at, line)
+
+    /// 今出ている選択肢を at 秒の Tape の注釈へ（出した順・選べるかは payload の available）。
+    pub def optionMarkers(at: Float64, w: { conversation = State[c] | r }): List[Tape.Marker] =
+        List.map(o -> optionMarker(at, o), w#conversation#options)
+
+    def optionMarker(at: Float64, o: YarnRunner.DialogueOption): Tape.Marker =
+        { payload = JsonCodec.encodeObject(("kind", JsonCodec.encodeString("option")) :: ("available", Json.JBool(o#available)) :: Nil) | markerOf("option", at, o#line) }
+
+    /// 注釈を 1 本の Tape のトラックにする。
+    pub def track(markers: List[Tape.Marker]): Tape.Track =
+        { name = "conversation", version = 1, title = "会話", clips = Nil, markers = markers, series = Nil, data = Json.JNull }
+
+    def markerOf(kind: String, at: Float64, line: Yarn.Line): Tape.Marker =
+        { at = at, id = Yarn.sourceText(line#source), label = line#text,
+          ref = if (line#speaker == "") "" else "speaker:${line#speaker}",
+          payload = JsonCodec.encodeObject(("kind", JsonCodec.encodeString(kind)) :: ("speaker", JsonCodec.encodeString(line#speaker)) :: Nil) }
 }
