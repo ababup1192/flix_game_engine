@@ -43,3 +43,11 @@
 - 書き出しで出た 2 つの template 側の直し: LookDoc の `〜`（フォントに無い字）を「0 から 1」へ（assets/look.schema.json も）・SceneView の environment.background を None へ（sky と両方あると console.error が出る。engine は空を描き background を使わないので画素は同じはずだが reference は撮り直していない）。
 - 門: game-starter-3d check OK・test 33 件緑・make web-load-check（game-starter-3d）OK（webgpu・webgl2・preloadahead 同一画素・startup・size・shader-tree・telemetry-tree）。
 - 行 8（retro3d を消す前に残る穴）: game-starter-3d には glb が無く記録の materialShapes が空・skinned/cutout/doubleSided の材質の変種・+psx の変種・web.deferred（押してからの読み込み・Controls.loadGate）・大きい束の起動予算・NPC/アイテムの glb の経路が web-load-check で通らない。retro3d の wasm（1,720,575）の方が大きく、TeaVM に無いメソッドで落ちる検出の幅も広い。retro3d を消す前にこれらを bench/web3d_stress 等へ持たせるか決める。WEB_LOAD_GAMES の既定からは外したが、retro3d は手で指せば今も通る。
+
+## 12-08 人の決め: web3d_stress は作らない
+- 行 8 の重い web の検査（glb の材質の変種・web.deferred・大きい束の起動予算・人物の glb）は、retro3d を外した時点で守りが無くなるのを受け入れる。下書き plans/web3d-stress.md は作らない決めの記録として残す。
+
+## 12-08 段 6a（examples 枝 stage-6a・push なし）
+- 手順: fge engines install 0.128.0 → 各ゲームで make status（bin/fge を配る・無いと engine-upgrade が落ちる）→ make engine-upgrade TO=0.128.0 → test・render-all・reference-check。lib 空は最初の check が約 10 秒で取る。Makefile の直しは不要（ENGINE は FGE_HOME の版へ落ちる）。
+- 5 本とも check・test 緑。reference: hd2d・rpg・retro3d 一致。tidepool 全 8 枚・sound-novel の title と portrait-title は engine 側でも同じ不一致（出力は engine と画素一致・基準が古い）。撮り直していない。
+- examples に .gitignore（agents-pack 生成物）・README 追記・docs/ci-draft.yml（無効）。
