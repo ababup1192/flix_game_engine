@@ -60,3 +60,16 @@
 - save-slots（178 行・15 test）: Plugin.Save を枠ごとに 1 つ持つ（Map[枠, Pending]）。枠 0 = オート・1 = クイック・2〜 = 手動。save（埋まっていれば Confirm を返す）→ confirm / cancel・onLine でノードへ入るたびオート・outputs は枠ごとの App.Output のリスト。削除と サムネの画像書きは入れていない（サムネは鍵 thumbKey だけ）。
 - dialogue_sample: Screen enum（Talk・Log・Saves(cursor)）で画面を持つ。F2 = セーブの画面・F5/F9 = クイック・Tab = 履歴。e2e/saves.flow を足した（roles に slots・quicksave・quickload、probe filled）。tour.flow の結果は変わらない。
 - 気づき: Plugin の copy は plugin add で test も写る（Backlog の test は Conversation の木を自分で持つ）。Main の withSlotOutputs だけが Game.app の外（flow に書き出しを持たせない）。
+
+## 12-08 比べ（S5 の前倒し・Plugin あり／無し × 各 2 人）
+- お題 `~/cmp/s5/TASK.md`（game-starter の歩き＋村人 2 人の会話・2 択と変数・履歴・3 枠セーブ・flow 1 本）。ゲームは `~/cmp/s5/{plug-a,plug-b,none-a,none-b}`、数えた台本 `~/cmp/s5/count.sh`（最初のコミットからの差・空行とコメントを除く・描く = *View*/*Draw* のファイル）。Plugin は S2 の枝（agent-ace98543ff3d9a394）の物。4 本とも親が check・test・flow を流し直して緑。
+- 配線と規則: あり 149・139／無し 290・264（約半分）。描く: 73・77／87・58。ツール: 49・48／60・46。時間: 9・8 分／13・8 分。赤: 3・8 前後／5・4 前後。
+- 中身の差: あり 2 本はセーブをファイルへ書く（save-slots の outputs）。無し b はメモリだけ（終わると消える）、無し a は SaveManager でファイルへ。
+- Plugin ありの穴: ① 写した src/Plugin と test/TestPlugin* がゲームの precommit（flixlint の pub-no-caller・test-branch など・doc-refs）で止まる。a は除外を自分で書いて通し、b はコミット 0 本で終わった ② `Conversation.open` が storage を受けず、会話をまたぐ変数は両者とも回り道 ③ 歩いている間のセーブの例が手本に無い。
+- 無しの詰まり: `$answer` の名前（両者）・lint の作法・S キーが下の歩きと重なる。
+
+## 12-08 ノベル風の比べ（穴の直しの後・あり／無し × 各 2 人）
+- お題 `~/cmp/s5/TASK-NOVEL.md`（タイトル・背景の切り替え・左右の立ち絵・字送り・選択肢で結末 2 つ・ログ・オート・既読スキップ・3 枠セーブ・flow 2 本）。ゲームは `~/cmp/s5/{nplug,nnone}-{a,b}`。Plugin は枝 worktree-agent-aaf80d5ea55866557（穴の直し）。4 本とも親が check・test・flow 2 本を流し直して緑。並べた絵 `debug/s5-novel-compare.png`。
+- 配線と規則: あり 232・275／無し 493・507（約半分）。描く: 132・150／232・209。ツール: 47・79／72・75。時間: 9・20 分／17・18 分。
+- 見た目: あり 2 本は手本（dialogue_sample）の窓と丸い人型にそろい、無し 2 本は顔・窓の外の景色・ボタンの帯など自分で描き込んで見た目が豊か。描くコードの差の多くはこれ（手本に寄せた分）。
+- あり の手当て: 既読を「記録する前に見る」をゲームが書いた・立ち絵の並びと背景の切り替えは 2 人とも自前（portrait-cast の要る理由）。写した Plugin が原因の lint の止まりは 0。
