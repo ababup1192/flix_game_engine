@@ -274,6 +274,7 @@
     },
     {
       "id": "state-shape",
+      "early": true,
       "sub": "state-shape",
       "flags": [],
       "pass": "matched",
