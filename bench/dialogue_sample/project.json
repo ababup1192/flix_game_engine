@@ -22,7 +22,7 @@
     {"name": "bgm_field", "path": "atelier/bgm/bgm_field.wav", "looping": true}
   ],
   "// shots": "render の場面の名前（source of truth は Shots.names。ここは bin/fge render の使い方に出す写し）。場面を足したら Shots.names と一緒にここも足す",
-  "shots": ["sil-elder", "gate", "choice", "dusk", "shop", "log"],
+  "shots": ["sil-elder", "sil-clerk", "sil-traveler", "traveler", "trio", "gate", "choice", "dusk", "shop", "log"],
   "// tasks": "ゲーム固有の作業（bin/fge task <名前> [K=V…]・Makefile に別名があれば make <名前> も）。entry はヘッドレスの入口・cmd はコマンドの並び・env は K=V の既定",
   "tasks": {
     "doc-schema": {"entry": "DocSchemas.write", "about": "欄の宣言（DocSpec）で読む Doc の schema（assets/*.schema.json）を spec の出力で書き直す"}

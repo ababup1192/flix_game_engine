@@ -10,14 +10,20 @@ mod Shots {
 
     def toChoice(res: Res.Res, w: World.World): World.World = World.readOnN(res, 2, w) |> World.settle(res)
 
-    // 輪郭の確かめ用: 白地に elder だけ。
-    def proofWorld(w: World.World): World.World = { cast = "proof" :: Nil | w }
+    // 輪郭の確かめ用: 白地にその立ち絵だけ。
+    def proofWorld(key: String, w: World.World): World.World = { cast = "proof:${key}" :: Nil | w }
+
+    def duskWorld(res: Res.Res, w: World.World): World.World = World.readOnN(res, 1, World.pickOption(res, 0, toChoice(res, w)))
 
     def table(): List[(String, (Res.Res, World.World) -> World.World)] =
-        ("sil-elder", (_, w) -> proofWorld(w)) ::
+        ("sil-elder", (_, w) -> proofWorld("elder", w)) ::
+        ("sil-clerk", (_, w) -> proofWorld("clerk", w)) ::
+        ("sil-traveler", (_, w) -> proofWorld("traveler", w)) ::
+        ("traveler", (res, w) -> { cast = "traveler" :: Nil | duskWorld(res, w) }) ::
+        ("trio", (res, w) -> { cast = "clerk" :: "traveler" :: "elder" :: Nil | World.readOnN(res, 1, w) |> World.settle(res) }) ::
         ("gate", (res, w) -> World.readOnN(res, 1, w) |> World.settle(res)) ::
         ("choice", (res, w) -> toChoice(res, w)) ::
-        ("dusk", (res, w) -> World.readOnN(res, 1, World.pickOption(res, 0, toChoice(res, w)))) ::
+        ("dusk", (res, w) -> duskWorld(res, w)) ::
         ("shop", (res, w) -> World.readOnN(res, 3, World.pickOption(res, 0, toChoice(res, w)))) ::
         ("log", (res, w) -> { backlogOpen = true | World.readOnN(res, 1, World.pickOption(res, 0, toChoice(res, w))) }) :: Nil
 
