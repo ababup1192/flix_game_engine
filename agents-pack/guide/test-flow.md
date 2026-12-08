@@ -1,6 +1,6 @@
 ### テスト・flow・記録と再生・セーブ
 summary: テスト・flow・記録と再生・セーブの互換
-keywords: セーブ, ロード, 続きから, 記録, save, PropertyTest, Doc 色, DocField hex, traceFrame, e2e, flow, withStarts, withShots, SaveFormat, LogCapture, FIXED_DT, DocSpec, DocField, Doc, 動画, writeFlow, flowTake
+keywords: セーブ, ロード, 続きから, 記録, save, PropertyTest, Doc 色, DocField hex, traceFrame, e2e, flow, withStarts, withShots, SaveFormat, LogCapture, FIXED_DT, DocSpec, DocField, Doc, doc new, Doc 足す, scaffold, 動画, writeFlow, flowTake
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -20,7 +20,7 @@ keywords: セーブ, ロード, 続きから, 記録, save, PropertyTest, Doc �
 | セーブの形を変える（版を上げる）・古いセーブを読む | `SaveFormat.make("名前", 版) \|> SaveFormat.withMigration(旧版, 書き換え)` を `Plugin.Save.make` へ渡す（控え・未来の版は Plugin が守る。決まりは engine の `docs/save-compat.md`） |
 | どの版のゲームが書いたセーブかを残す | `SaveFormat.withGameVersion("1.4.0")`・読むのは `SaveFormat.gameVersionOf(json)`・上げ忘れはテスト `testSaveGameVersionMatchesFlixToml`（project.json の `"version"` は使わない・形の版と別で読み方を分ける材料にしない） |
 | Doc 色（color・カラー）の欄・Doc に色を置く・数の範囲と見出しを付ける | `DocField.hex("sky", get, set)`（Color・"#rrggbb"）・整数 `DocField.int`・範囲 `DocField.range(0.0, 1.0, 欄)`・見出し `DocField.label("空", 欄)`（`DocSpec.make` の 1 欄）|
-| Doc（JSON）の欄を足す・新しい Doc を作る | `DocSpec.make` に `DocField.float` / `int` / `bool` / `hex` / `rgb` / `vec2` / `choice` を 1 欄 1 行・`DocSpec.loadOr`・テストは `DocSpec.checkFiles`（`JsonCodec.*Or` を並べない） |
+| Doc（JSON）の欄を足す・新しい Doc を作る | 新しい Doc は `bin/fge doc new <名前> 'key:型=既定'…` → `bin/fge task doc-schema`。欄は `DocSpec.make` に `DocField.float` / `int` / `bool` / `hex` / `rgb` / `vec2` / `choice` を 1 欄 1 行・`DocSpec.loadOr`・テストは `DocSpec.checkFiles`（`JsonCodec.*Or` を並べない） |
 | Doc の schema を作る | `DocSpec.writeSchemas` を project.json の tasks から（手で書かない） |
 | 出した版のセーブが新しい版でも読めるか | `test/save-samples/*.json` + `SaveFormat.checkSamples(フォルダ, 読み関数, 形式)` が `Nil`（engine の `docs/save-compat.md`） |
 | 知らせ（`Log.warnThen`）の経路と文面をテストで確かめる | `let (value, lines) = LogCapture.capture(() -> 式)`（System.setErr を自分で差し替えない） |
