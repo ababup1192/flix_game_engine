@@ -24,7 +24,7 @@ const earlyDiffBase = "HEAD"
 
 // earlyDefaultIDs は early 欄が 1 つも無い古い precommit.json（配った写し）で early とみなす検査の id。
 // engine-upgrade で写しが更新されたら、欄が優先される。
-var earlyDefaultIDs = []string{"value-discard", "forbid", "quadratic", "view-perf", "doc-refs", "flix-reserved"}
+var earlyDefaultIDs = []string{"value-discard", "forbid", "quadratic", "view-perf", "doc-refs", "flix-reserved", "state-shape"}
 
 // EarlyChecks は --early で流す検査（並びは checks のまま）。
 func (r *Rules) EarlyChecks() []Check {
@@ -105,8 +105,9 @@ func (r *runner) runEarly() int {
 		}
 		args := append([]string{}, c.Flags...)
 		if c.Pass == "none" {
-			// WhyNot: --no-refresh は view-perf が古い索引を JVM で作り直さないため（early は数秒の JVM を起こさない）。
-			args = append(args, "--diff-base", earlyDiffBase, "--no-refresh")
+			// WhyNot: --no-refresh を付けない — 書いた直後の .flix は必ず索引より新しく、付けると view-perf が毎回飛ぶ。
+			// 作り直しの JVM は、足した行に規則の関数名が出た時だけ起きる。
+			args = append(args, "--diff-base", earlyDiffBase)
 		}
 		args = append(args, matched...)
 		if _, err := r.runLint(c, args); err != nil {

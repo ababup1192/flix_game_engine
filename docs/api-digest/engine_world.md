@@ -1454,6 +1454,28 @@
 - ファイルに書く（書けたか）。
   `pub def writeText(path: String, text: String): Bool \ Fs.FileWrite`
 
+## Flow.Cut — `engine_world/src/Flow/Cut.flix`
+- 区間。startAt から endAt の手前までのフレーム。speed = 倍速（1 = 等倍）・number = 区間の番号（始まりの順・0 から）。
+  `pub type alias Segment = { startAt = Int32, endAt = Int32, speed = Int32, number = Int32 }`
+- 区間の一覧。whole = in_ / out_ の組が無く、全体を 1 区間にした。
+  `pub type alias Plan = { segments = List[Segment], whole = Bool }`
+- 切り出した結果。played = 区間のフレーム全部（間引かない）・painted = 描くコマ・
+  `pub type alias Cut[a] = { played = List[a], painted = List[a], heard = List[(a, Bool, Int32)] }`
+- 出力先の mp4 と、コマの速さ。
+  `pub type alias ClipSpec = { path = String, fps = Int32 }`
+- FLOW_CLIP（出力の mp4）があれば区間を mp4 に撮る。FLOW_FPS は 1 以上の整数で、読めなければ 30。
+  `pub def clipOf(env: Map[String, String]): Option[ClipSpec]`
+- 描くコマの間隔（flow のフレーム何個ごとに 1 コマか）。
+  `pub def strideOf(playFps: Float64, fps: Int32): Int32`
+- marks（名前 → その時までのフレーム数）から区間を、始まりのフレームの順に。total = フレームの総数。
+  `pub def segmentsOf(marks: Map[String, Int32], total: Int32): Result[String, Plan]`
+- frames から区間を切り出す。stride = 描くコマの間隔（等倍の区間。倍速は stride × 倍速）。
+  `pub def cutOf(frames: List[a], segments: List[Segment], stride: Int32): Cut[a]`
+- heard の中で、区間の番号か聞こえる／聞こえないが前と変わる位置（heard の添字）。
+  `pub def boundariesOf(heard: List[(a, Bool, Int32)]): List[Int32]`
+- 標本の位置 → 掛ける値。つなぎ目（標本の位置）の前後 width 個を、つなぎ目で 0 になる三角に。
+  `pub def fadeGainsOf(boundaries: List[Int32], width: Int32): Map[Int32, Float64]`
+
 ## Flow.Parse — `engine_world/src/Flow/Parse.flix`
 - 読めない行（file の number 行目。行番号は 1 から。0 = ファイルそのもの）。
   `pub type alias Problem = { file = String, number = Int32, text = String, why = String }`

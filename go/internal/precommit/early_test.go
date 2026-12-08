@@ -79,7 +79,7 @@ func TestEarlyRunsOnlyEarlyChecksOnChangedFlixNotStaged(t *testing.T) {
 	if c := calls["value-discard"]; c == nil || strings.Join(c.args, " ") != "src/A.flix" {
 		t.Fatalf("変えた .flix を渡す: %+v", c)
 	}
-	if c := calls["quadratic"]; c == nil || strings.Join(c.args, " ") != "--diff-base HEAD --no-refresh src/A.flix" {
+	if c := calls["quadratic"]; c == nil || strings.Join(c.args, " ") != "--diff-base HEAD src/A.flix" {
 		t.Fatalf("pass none は --diff-base HEAD と絞り込みのパス: %+v", c)
 	}
 	for _, off := range []string{"view", "tailcall-loop", "hoist"} {
@@ -164,7 +164,7 @@ func TestEarlyChecksFallBackToDefaultIDsWithoutEarlyField(t *testing.T) {
 	for _, c := range rules.EarlyChecks() {
 		ids = append(ids, c.ID)
 	}
-	if strings.Join(ids, ",") != "flix-reserved,value-discard,forbid,quadratic,view-perf,doc-refs" {
+	if strings.Join(ids, ",") != "flix-reserved,value-discard,forbid,quadratic,view-perf,state-shape,doc-refs" {
 		t.Fatalf("%v", ids)
 	}
 }
@@ -201,7 +201,7 @@ func TestShippedEarlyChecksAreTheFastGoOnes(t *testing.T) {
 	for _, c := range rules.EarlyChecks() {
 		ids = append(ids, c.ID)
 	}
-	if strings.Join(ids, ",") != "flix-reserved,value-discard,forbid,quadratic,view-perf,doc-refs" {
+	if strings.Join(ids, ",") != "flix-reserved,value-discard,forbid,quadratic,view-perf,state-shape,doc-refs" {
 		t.Fatalf("%v", ids)
 	}
 }

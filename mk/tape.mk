@@ -114,7 +114,7 @@ tape-export-watch = if [ -n "$$ew" ] && [ -z "$$ewtold" ] && [ -s "$(TAPE_WEB)/e
 # ffmpeg の道を決めて FFMPEG に入れるシェルの 1 文（bin/headless-run と bin/fge tape が FFMPEG を読む。無ければ java を起こす前に 2 で止める）。
 # WhyNot: 撮り終えてから mp4 で落とさない — 数分撮った後に ffmpeg が無いと分かる順は無駄が大きい。PATH に無い機械では録画も黙って SoftRaster の PNG 連番へ落ちて 4 倍遅い。
 tape-ffmpeg = FFMPEG=$$("$(ENGINE)/bin/fge" ffmpeg --require) || exit 2; export FFMPEG
-.PHONY: tape tape-publish tape-args
+.PHONY: tape tape-publish tape-args video
 # WhyNot: commit の有無を録画の前（ここ）で見る — 頁づくりで commit が取れずに落ちると、録画と書き出しを終えた数分を捨てる。
 tape-args:
 	@git rev-parse --verify -q HEAD >/dev/null 2>&1 || { echo "tape: commit が無い（ゲームのフォルダで最初の commit を作ってから流す: git add -A && git commit）"; exit 2; }
@@ -124,7 +124,7 @@ tape-args:
 	 test -z "$$dup" || { echo "tape: FLOWS に同じ名前の flow がある: $${dup}（debug/tape/<名前> が重なるので名前を分ける）"; exit 2; }
 	@for v in $(TAPE_VIEWS); do case "$$v" in pc|phone) ;; *) echo "tape: TAPE_VIEWS に並べるのは phone と pc（$$v は知らない）"; exit 2;; esac; done
 
-tape: tape-args ## FLOW=e2e/<名前>.flow（か FLOWS="…"） [TAPE_FRESH=1] | flow を動画にしてテープの頁を作る（撮り終えた flow は入力が同じなら撮り直さない）
+tape: tape-args ## FLOW=e2e/<名前>.flow（か FLOWS="…"） [TAPE_FRESH=1] | flow を動画にしてテープの頁を作る（撮り終えた flow は入力が同じなら撮り直さない。頁が要らず mp4 だけなら make video）
 	@$(tape-ffmpeg); jobs=$(tape-jobs); t0=$$(date +%s); pids=""; ew=""; ewtold=""; \
 	 trap '$(call tape-kill,$$(pgrep -P $$$$)); exit 130' INT TERM; \
 	 $(tape-jar) || { echo "tape: 録画の jar を作れなかった"; exit 1; }; \
@@ -165,6 +165,11 @@ tape: tape-args ## FLOW=e2e/<名前>.flow（か FLOWS="…"） [TAPE_FRESH=1] | 
 	 $(tape-page); \
 	 echo "tape: $$(( $$(date +%s) - t0 )) 秒"; \
 	 exit $$code
+
+# WhyNot: ここで ffmpeg・engine の確かめをしない — bin/fge video が java の前にする（make と素のターミナルで同じ止まり方にする）。
+video: ## FLOW=e2e/<名前>.flow [FPS=30] [OUT=…] [CPU=1] | flow の mark in_/out_ の区間を音付き mp4（debug/video/<名前>.mp4）にする（頁・commit・ブラウザ版の書き出しは要らない）
+	@test -n "$(FLOW)" || { echo "make video FLOW=e2e/<名前>.flow [FPS=30] [OUT=…] [CPU=1]"; exit 2; }
+	@"$(ENGINE)/bin/fge" video "$(FLOW)" $(if $(FPS),--fps $(FPS)) $(if $(OUT),--out "$(OUT)") $(if $(CPU),--cpu)
 
 tape-publish: tape-args ## FLOW=…（か FLOWS="…"） | 録画に触らず、ブラウザ版の書き出しとテープの頁だけを作り直す（make tape が書き出しで止まった後）
 	@for f in $(or $(FLOWS),$(FLOW)); do n=$$(basename $$f .flow); \

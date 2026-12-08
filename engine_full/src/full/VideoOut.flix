@@ -17,6 +17,7 @@
 //   FGE_VIDEO_PAINT=all|none|frames:A-B[,C-D]  塗るコア（既定 all）。all 以外は PNG で塗る（FGE_PNG_PAINTER の描き手）
 //   FGE_PNG_PAINTER=soft|webgpu  PNG を塗る描き手（既定 soft）。webgpu が開けない・誤りが出た時は SoftRaster で塗り直して 1 行知らせる
 //   FFMPEG                       GPU の道で使う ffmpeg（既定は PATH の ffmpeg）
+//   FLOW_CLIP=<mp4>              tapeMain が flow の区間（mark in_ / out_）を音付きの mp4 だけに撮る（FLOW_FPS = コマの速さ・既定 30）
 pub mod VideoOut {
 
 
@@ -145,9 +146,12 @@ pub mod VideoOut {
     /// 本編より先に描く Pass の計画の引き口（字のアトラスの引き口 → World → 計画）。None は Pass を描かない writeFrames。
     type alias PassesOf[w] = Option[(String -> FontAtlas) -> w -> Render.PassPlan]
 
+    /// SoftRaster で塗る時に、Pass を外して使う絵の組み（後がけを掛けない View と HUD）。None は外さない。
+    type alias BareOf[w] = Option[(String -> FontAtlas) -> w -> List[Render.PlacedItem]]
+
     /// コマを書き、frames.json と drawhash.txt を添える。何で塗ったかを返す。
     pub def writeFrames(settings: Settings, video: Video[w], worlds: List[w]): Painter \ IO =
-        writeFramesWith(settings, video, None, worlds)
+        writeFramesWith(settings, video, None, None, worlds)
 
     /// writeFrames の、本編より先に Pass を描く形。passes = 字のアトラスの引き口 → World → Pass の計画（実機の App.withPassPlan と同じ物を渡す）。
     /// GPU の道は App.Internal.Paint.drawPassPlan で（known はコマをまたいで持ち回す）、SoftRaster の道は HeadlessRender.buildPassImages で Pass を塗ってから本編を描く。
@@ -158,11 +162,14 @@ pub mod VideoOut {
     //   GPU で撮る意味が消える（後処理の Pass は 1 コマ数秒）。Pass の描く命令から鍵を畳む口（DrawHash.withPasses）が来るまで `-`。
     pub def writeFramesWithPasses(settings: Settings, video: Video[w],
                                   passes: (String -> FontAtlas) -> w -> Render.PassPlan, worlds: List[w]): Painter \ IO =
-        writeFramesWith(settings, video, Some(passes), worlds)
+        writeFramesWith(settings, video, Some(passes), None, worlds)
 
-    /// flow を流して撮る区間。played = mark in_<名前> から out_<名前> までのフレーム（区間を始まりの順につないだ物・60 fps のまま。音を混ぜる元）・
-    /// painted = played を fps に間引いた World（描くコマ）・segments = 区間の数。
-    pub type alias FlowTake[w] = { played = List[Flow.Played[w]], painted = List[w], segments = Int32 }
+    /// flow を流して撮る区間。played = mark in_<名前> から out_<名前> までのフレーム（区間を始まりの順につないだ物・flow の fps のまま・
+    /// 倍速の区間も間引かない。音を混ぜる元）・painted = played を fps に間引いた World（描くコマ。倍速の区間はさらに間引く）・
+    /// heard = 音に混ぜるフレームと（聞こえるか・区間の番号。Flow.Cut.cutOf）・segments = 区間の数・whole = in_ / out_ が無く全体を 1 区間にした・
+    /// playFps = flow の fps。
+    pub type alias FlowTake[w] = { played = List[Flow.Played[w]], painted = List[w], heard = List[(Flow.Played[w], Bool, Int32)],
+                                   segments = Int32, whole = Bool, playFps = Float64 }
 
     /// flow（e2e と同じ実行器・同じ始まり）を新しく作った World から流し、mark in_<名前> / out_<名前> の区間を切り出して fps に間引く。
     /// 読めない・途中で止まった（walk の詰まりも）・印の組が壊れている時は、その訳の 1 行。fps は flow の fps を割り切る数。
@@ -179,8 +186,12 @@ pub mod VideoOut {
         match playScript(app, design, 100000000, fresh, script) {
             case Err(failure) => Err(failureText(flowPath, failure))
             case Ok(outcome)  =>
-                segmentsOf(outcome#marks) |> Result.mapErr(why -> "${flowPath} の mark: ${why}")
-                    |> Result.map(segments -> cutTake(outcome#frames, segments, strideOf(script#fps, fps)))
+                Flow.Cut.segmentsOf(outcome#marks, List.length(outcome#frames)) |> Result.mapErr(why -> "${flowPath} の mark: ${why}")
+                    |> Result.map(plan -> {
+                        let cut = Flow.Cut.cutOf(outcome#frames, plan#segments, Flow.Cut.strideOf(script#fps, fps));
+                        { played = cut#played, painted = cut#painted |> List.map(p -> p#step#after), heard = cut#heard,
+                          segments = List.length(plan#segments), whole = plan#whole, playFps = script#fps }
+                    })
         }
 
     /// 読み込んだ flow を新しい World から最後まで流す（flowTake と writeTape が共有する）。limit = 流すフレームの上限。
@@ -191,41 +202,6 @@ pub mod VideoOut {
     def failureText(flowPath: String, failure: Flow.Failure[w]): String =
         "${flowPath}:${Int32.toString(failure#at#number)}: ${failure#why}（${failure#at#text}）" + (if (failure#seen == "") "" else " / ${failure#seen}")
 
-    def strideOf(playFps: Float64, fps: Int32): Int32 =
-        let ratio = Float64.round(playFps / Int32.toFloat64(Int32.max(1, fps)));
-        Int32.max(1, Float64.tryToInt32(ratio) |> Option.getWithDefault(1))
-
-    def cutTake(frames: List[Flow.Played[w]], segments: List[(Int32, Int32)], stride: Int32): FlowTake[w] =
-        let played = segments |> List.flatMap(seg -> frames |> List.drop(fst(seg)) |> List.take(snd(seg) - fst(seg)));
-        let painted = played |> List.zipWithIndex |> List.filter(p -> Int32.modulo(fst(p), stride) == 0) |> List.map(p -> snd(p)#step#after);
-        { played = played, painted = painted, segments = List.length(segments) }
-
-    /// mark の in_<名前> / out_<名前> の組を、始まりのフレームの順に (始まり, 終わり) で並べる。
-    // WhyNot: 対の無い印・逆向きの組を黙って落とさない — 動画が短くなったことに気付けない。
-    def segmentsOf(marks: Map[String, Int32]): Result[String, List[(Int32, Int32)]] =
-        let names = Map.keysOf(marks) |> Set.toList;
-        let ins = names |> List.filterMap(n -> String.stripPrefix(substr = "in_", n));
-        let outs = names |> List.filterMap(n -> String.stripPrefix(substr = "out_", n));
-        let inSet = List.toSet(ins);
-        let outSet = List.toSet(outs);
-        let lonely = List.append(ins |> List.filter(n -> not Set.memberOf(n, outSet)) |> List.map(n -> "in_${n}"),
-                                 outs |> List.filter(n -> not Set.memberOf(n, inSet)) |> List.map(n -> "out_${n}"));
-        let pairs = ins |> List.map(n -> (Map.getWithDefault("in_${n}", 0, marks), Map.getWithDefault("out_${n}", 0, marks)));
-        if (not List.isEmpty(lonely)) Err("対の無い印 ${List.join(", ", lonely)}")
-        else if (List.isEmpty(pairs)) Err("in_<名前> と out_<名前> の組が 1 つも無い")
-        else if (List.exists(p -> snd(p) <= fst(p), pairs)) Err("終わりが始まりより前の組がある")
-        else Ok(Sort.sortStableBy(fst, pairs))
-
-    /// flow を流して mark の区間を撮る（flowTake → writeFrames）。design は video#soft#design、間引く速さは video#fps。
-    /// 撮った区間の数とコマの数を 1 行言う。walk で書いた flow なら、撮ったコマはプレイヤーの移動で歩いた World そのもの。
-    pub def writeFlow(settings: Settings, video: Video[w], app: App.App[w, ef], flowPath: String): Result[String, Painter] \ ef + IO =
-        match flowTake(app, video#soft#design, flowPath, video#fps) {
-            case Err(why) => Err(why)
-            case Ok(take) =>
-                println("[video] ${flowPath}: ${Int32.toString(take#segments)} 区間・${Int32.toString(List.length(take#painted))} コマ（${Int32.toString(video#fps)} fps）");
-                Ok(writeFrames(settings, video, take#painted))
-        }
-
     // ── テープ（tape.json・コマ・音） ──
 
     /// flow を流して、全コマ（間引かない）・音（audio.f64・fps.txt）・tape.json を video#outDir へ書く。video#fps は flow の fps に置き換える。
@@ -234,6 +210,11 @@ pub mod VideoOut {
     /// tape.json を作れない時（同じ名前の mark など）もコマと音は書く。
     // WhyNot: 区間（in_ / out_）で切らず fps へ間引かない — テープの頁は flow の全フレームを秒で引き、音の長さがコマの数と合わなくなる。
     pub def writeTape(settings: Settings, video: Video[w], app: App.App[w, ef], table: Tape.Table[w], flowPath: String): Result[String, Option[String]] \ ef + IO =
+        writeTapeWith(settings, video, app, table, flowPath, None, None)
+
+    /// writeTape の、Pass の計画（passes）と SoftRaster で使う後がけなしの絵（bare）を受ける形。
+    def writeTapeWith(settings: Settings, video: Video[w], app: App.App[w, ef], table: Tape.Table[w], flowPath: String,
+                      passes: PassesOf[w], bare: BareOf[w]): Result[String, Option[String]] \ ef + IO =
         let design = video#soft#design;
         let played = run {
             let fresh = App.freshWorld(app, design);
@@ -249,17 +230,17 @@ pub mod VideoOut {
                     case Ok(done)     => (done, None)
                     case Err(failure) => (failure#upTo, Some(failureText(flowPath, failure)))
                 };
-                writeTapeFiles(settings, video, app, table, flowPath, script, outcome) |> Result.map(_ -> stopped)
+                writeTapeFiles(settings, video, app, table, flowPath, passes, bare, script, outcome) |> Result.map(_ -> stopped)
         }
 
     def writeTapeFiles(settings: Settings, video: Video[w], app: App.App[w, ef], table: Tape.Table[w], flowPath: String,
-                       script: Flow.Script, outcome: Flow.Outcome[w]): Result[String, Unit] \ ef + IO =
+                       passes: PassesOf[w], bare: BareOf[w], script: Flow.Script, outcome: Flow.Outcome[w]): Result[String, Unit] \ ef + IO =
         let out = video#outDir;
         discard (new File(out)).mkdirs();
         let rate = Float64.tryToInt32(Float64.round(script#fps)) |> Option.getWithDefault(30);
         writeText("${out}/fps.txt", Int32.toString(rate));
-        writeAudio("${out}/audio.f64", script#fps, app, outcome);
-        discard writeFrames(settings, { fps = rate | video }, Flow.worldsOf(outcome));
+        writeAudio("${out}/audio.f64", script#fps, app, outcome#frames |> List.map(played -> (played, true, 0)));
+        discard writeFramesWith(settings, { fps = rate | video }, passes, bare, Flow.worldsOf(outcome));
         let marks = script#lines |> List.filterMap(line -> match line#step {
             case Flow.Step.Mark(name) => Some(name)
             case _                    => None
@@ -312,7 +293,9 @@ pub mod VideoOut {
     def sampleRate(): Int32 = 44100
 
     /// 各フレームに鳴った音と鳴り続ける音を、そのフレームの World のミキサーで混ぜて書く（左右交互の 64bit 浮動小数・ビッグエンディアン）。
-    def writeAudio(path: String, fps: Float64, app: App.App[w, ef], outcome: Flow.Outcome[w]): Unit \ ef + IO =
+    /// heard = フレームと（聞こえるか・区間の番号）。聞こえない物は音を空にして混ぜる。区間の番号か聞こえるかが変わる所に短いフェードを掛ける。
+    // WhyNot: 倍速の区間の音を速めない — 聞き取れず、音程を保って縮める処理（atempo）は要らない。時間だけ縮めて無音にする。
+    def writeAudio(path: String, fps: Float64, app: App.App[w, ef], heard: List[(Flow.Played[w], Bool, Int32)]): Unit \ ef + IO =
         let entries = soundEntries();
         let sounds = entries |> List.foldLeft((acc, e) -> Map.insert(e#name, AudioMixdown.loadWavStereo(sampleRate(), e#path), acc), Map.empty());
         let loops = entries |> List.filter(e -> e#looping) |> List.foldLeft((acc, e) ->
@@ -321,9 +304,23 @@ pub mod VideoOut {
                 case None     => acc
             }, Map.empty());
         let mixerAt = App.mixerOf(app) |> Option.getWithDefault(_ -> AudioMixer.defaults());
-        let frames = outcome#frames |> List.map(played ->
-            { plays = played#step#sounds, sustained = played#step#sustained, mixer = mixerAt(played#step#after) });
-        writeSamples(path, AudioMixdown.mixdownStereo(sampleRate(), fps, sounds, loops, frames))
+        let frames = heard |> List.map(h -> {
+            let (played, audible, _) = h;
+            if (audible) { plays = played#step#sounds, sustained = played#step#sustained, mixer = mixerAt(played#step#after) }
+            else { plays = Nil, sustained = Nil, mixer = mixerAt(played#step#after) }
+        });
+        let mixed = AudioMixdown.mixdownStereo(sampleRate(), fps, sounds, loops, frames);
+        let seams = Flow.Cut.boundariesOf(heard) |> List.map(i -> roundInt(Int32.toFloat64(i) * Int32.toFloat64(sampleRate()) / fps));
+        writeSamples(path, fadedAt(seams, mixed))
+
+    /// つなぎ目（標本の位置）の前後を短く 0 へ絞る。つなぎ目が無ければそのまま。
+    def fadedAt(seams: List[Int32], mixed: AudioMixdown.Stereo): AudioMixdown.Stereo =
+        if (List.isEmpty(seams)) mixed
+        else {
+            let gains = Flow.Cut.fadeGainsOf(seams, sampleRate() / 200);
+            let apply = (i: Int32, v: Float64) -> v * Map.getWithDefault(i, 1.0, gains);
+            { left = Vector.mapWithIndex(apply, mixed#left), right = Vector.mapWithIndex(apply, mixed#right) }
+        }
 
     def writeSamples(path: String, mixed: AudioMixdown.Stereo): Unit \ IO =
         let out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(path)));
@@ -348,7 +345,7 @@ pub mod VideoOut {
         out.write(text);
         out.close()
 
-    def writeFramesWith(settings: Settings, video: Video[w], passesOf: PassesOf[w], worlds: List[w]): Painter \ IO =
+    def writeFramesWith(settings: Settings, video: Video[w], passesOf: PassesOf[w], bare: BareOf[w], worlds: List[w]): Painter \ IO =
         discard (new File(video#outDir)).mkdirs();
         let jobs = worlds |> List.zipWithIndex |> List.filter(p -> video#wanted(fst(p)));
         let all = List.length(jobs) == List.length(worlds);
@@ -359,8 +356,8 @@ pub mod VideoOut {
             else if (settings#gpu == GpuShot.Mode.Off or settings#paint != PaintRange.All or not all) pngPainterCase(settings#png)
             else Painter.Gl;
         let (painter, keys, paintedWith) = match chosen {
-            case Painter.WebGpu => writeWebGpuOrSoft(settings#paint, video, passesOf, baked, jobs)
-            case other          => withPaintedWith(paintWith(settings, video, passesOf, baked, jobs, other))
+            case Painter.WebGpu => writeWebGpuOrSoft(settings#paint, video, passesOf, bare, baked, jobs)
+            case other          => withPaintedWith(paintWith(settings, video, passesOf, bare, baked, jobs, other))
         };
         writeKeys(video#outDir, keys);
         writeFramesJson(video, settings#paint, painter, paintedWith, jobs, keys);
@@ -382,14 +379,14 @@ pub mod VideoOut {
         };
         (painter, keys, name)
 
-    def paintWith(settings: Settings, video: Video[w], passesOf: PassesOf[w], baked: Baked, jobs: List[(Int32, w)], chosen: Painter): (Painter, Map[Int32, String]) \ IO =
+    def paintWith(settings: Settings, video: Video[w], passesOf: PassesOf[w], bare: BareOf[w], baked: Baked, jobs: List[(Int32, w)], chosen: Painter): (Painter, Map[Int32, String]) \ IO =
         match chosen {
-            case Painter.Gl       => writeGlOrSoft(settings, video, passesOf, baked, jobs)
-            case Painter.KeysOnly => (Painter.KeysOnly, writeSoft(PaintRange.Nothing, video, passesOf, baked, jobs))
-            case _                => (Painter.Soft, writeSoft(settings#paint, video, passesOf, baked, jobs))
+            case Painter.Gl       => writeGlOrSoft(settings, video, passesOf, bare, baked, jobs)
+            case Painter.KeysOnly => (Painter.KeysOnly, writeSoftBare(PaintRange.Nothing, video, passesOf, bare, baked, jobs))
+            case _                => (Painter.Soft, writeSoftBare(settings#paint, video, passesOf, bare, baked, jobs))
         }
 
-    def writeGlOrSoft(settings: Settings, video: Video[w], passesOf: PassesOf[w], baked: Baked, jobs: List[(Int32, w)]): (Painter, Map[Int32, String]) \ IO =
+    def writeGlOrSoft(settings: Settings, video: Video[w], passesOf: PassesOf[w], bare: BareOf[w], baked: Baked, jobs: List[(Int32, w)]): (Painter, Map[Int32, String]) \ IO =
         match writeGl(settings, video, passesOf, baked, jobs) {
             case Ok(keys) => (Painter.Gl, keys)
             case Err(why) =>
@@ -397,7 +394,7 @@ pub mod VideoOut {
                 else {
                     let remedy = if (String.contains(substr = "ffmpeg を立てられない", why)) " 原因: ffmpeg が見つからない。直し方: bin/fge ffmpeg --require で探した所と入れ方を見る" else "";
                     println("[video] GPU が使えない: ${why} — SoftRaster（約 10 倍遅い）で塗る。${remedy}");
-                    (Painter.Soft, writeSoft(settings#paint, video, passesOf, baked, jobs))
+                    (Painter.Soft, writeSoftBare(settings#paint, video, passesOf, bare, baked, jobs))
                 }
         }
 
@@ -519,6 +516,17 @@ pub mod VideoOut {
     /// 何本の糸で並べて描くか（コマは互いに独立なので、糸を分けても絵は変わらない）。
     def lanes(): Int32 = 4
 
+    /// writeSoft の、bare があれば Pass を外して bare の絵で塗る形（外す時は 1 行知らせる）。
+    // WhyNot: SoftRaster で Pass を塗らない — 後がけは Pass の数だけ全画面を糸で塗るので動画が数十倍遅くなり、GPU の絵とも画素が合わない。
+    //   items に後がけの面（ps_）が入ったまま Pass だけ捨てると絵が壊れるので、絵の組みごと替える。
+    def writeSoftBare(paint: PaintRange, video: Video[w], passesOf: PassesOf[w], bare: BareOf[w], baked: Baked, jobs: List[(Int32, w)]): Map[Int32, String] \ IO =
+        match (passesOf, bare) {
+            case (Some(_), Some(scene)) =>
+                if (paint != PaintRange.Nothing) println("[video] GPU で塗らないので後がけ（PostStack）を載せずに撮る") else ();
+                writeSoft(paint, { scene = scene | video }, None, baked, jobs)
+            case _ => writeSoft(paint, video, passesOf, baked, jobs)
+        }
+
     /// SoftRaster で塗る（paint が真のコマだけ）。全部のコマの鍵を返す。
     def writeSoft(paint: PaintRange, video: Video[w], passesOf: PassesOf[w], baked: Baked, jobs: List[(Int32, w)]): Map[Int32, String] \ IO =
         let session = RenderCache.freshSession();
@@ -563,12 +571,12 @@ pub mod VideoOut {
     /// 連番の PNG を画面なしの WebGPU で塗る（paint が真のコマだけ）。全部のコマの鍵と、描き手の素性（`webgpu <アダプター>`）を返す。
     /// 開けない・WebGPU の誤りが出た時は SoftRaster で塗り直して 1 行知らせる。
     // WhyNot: 誤りが出た回の絵を残さない — 誤りの出た命令は描かれず、欠けた絵が「描き手の違い」に紛れて比べを通る。
-    def writeWebGpuOrSoft(paint: PaintRange, video: Video[w], passesOf: PassesOf[w], baked: Baked, jobs: List[(Int32, w)]): (Painter, Map[Int32, String], String) \ IO =
+    def writeWebGpuOrSoft(paint: PaintRange, video: Video[w], passesOf: PassesOf[w], bare: BareOf[w], baked: Baked, jobs: List[(Int32, w)]): (Painter, Map[Int32, String], String) \ IO =
         let keys = keysInLanes(video, passesOf, baked, jobs);
         match openWebGpu(video) {
             case Err(why) =>
                 println("[video] WebGPU で塗れない: ${why} — SoftRaster で塗る");
-                (Painter.Soft, writeSoft(paint, video, passesOf, baked, jobs), "soft")
+                (Painter.Soft, writeSoftBare(paint, video, passesOf, bare, baked, jobs), "soft")
             case Ok(session) =>
                 let painter = GpuOffscreen.painterOf(session);
                 let cache = RenderCache.freshSession();
@@ -577,7 +585,7 @@ pub mod VideoOut {
                 GpuOffscreen.close(session);
                 if (errors > 0) {
                     println("[video] WebGPU の誤り ${Int32.toString(errors)} 件（最後: ${last}）— SoftRaster で塗り直す");
-                    (Painter.Soft, writeSoft(paint, video, passesOf, baked, jobs), "soft")
+                    (Painter.Soft, writeSoftBare(paint, video, passesOf, bare, baked, jobs), "soft")
                 } else {
                     println(RenderCache.statsLine(cache));
                     (Painter.WebGpu, keys, painter)
@@ -866,8 +874,9 @@ pub mod VideoOut {
 
     /// tapeMain に渡す物。loadApp = App の組み立て・scale = 描き出しの倍率・title = 表の題（GameDoc の題。project.json の title とは別物）・
     /// cfg = RenderConfig への上書き（ドット絵の画面の `shapeAntialias = false` など）・
-    /// scene = 1 コマの絵の組み方（字の引き口 → World → 絵）。None なら App の view と静的な層（実機と同じ絵）で、
-    /// 後がけを通さない絵（3D の View.frame + View.hud）にしたい時だけ渡す。
+    /// scene = 1 コマの絵の組み方（字の引き口 → World → 絵）。None なら静止画（make render）と同じ絵で、後がけ（PostStack）も載る。
+    /// GPU で塗らない時（`--cpu`・GPU が使えない時・FGE_VIDEO_PAINT で一部だけ塗る時）は 1 行知らせて後がけを外す。
+    /// Some は後がけを通さない（3D の View.frame + View.hud を自分で組む時など）。
     pub type alias TapeSpec[w: Type] = {
         loadApp = Unit -> App.App[w, {}] \ Fs.FileRead + IO,
         scale = Int32,
@@ -911,21 +920,99 @@ pub mod VideoOut {
                 let base = { design = design, scale = spec#scale, background = clear, fontTtf = ttf, fontAtlas = atlas,
                              outDir = out, frameW = designW * spec#scale, frameH = designH * spec#scale | HeadlessRender.defaults() };
                 let cfg = { generated = generated | spec#cfg(base) };
-                let sceneOf = match spec#scene {
-                    case Some(f) => f
-                    case None    => fonts -> w -> {
-                        let ctx = App.viewCtxOfFonts(fonts(""), fonts, design);
-                        List.append(App.buildFrame(app, design, ctx, w, toItems)#items, App.Internal.Paint.staticPausedItems(app, design, w))
-                    }
+                let (sceneOf, passes, bare) = match spec#scene {
+                    case Some(f) => (f, None, None)
+                    case None    =>
+                        // WhyNot: 後がけの骨組み（skeleton）を持ち回さない — SoftRaster は糸を並べて塗るので順に依存させられず、答えは毎コマ組み直しと同じ。
+                        let framed = (fonts: String -> FontAtlas) -> (w: w) -> App.buildFrame(app, design, App.viewCtxOfFonts(fonts(""), fonts, design), w, toItems);
+                        let items = fonts -> w -> List.append(framed(fonts)(w)#items, App.Internal.Paint.staticPausedItems(app, design, w));
+                        let plan = fonts -> w -> framed(fonts)(w)#plan;
+                        let bareItems = fonts -> w -> {
+                            let layers = App.Internal.Paint.sceneLayers(app, design, App.viewCtxOfFonts(fonts(""), fonts, design), w, toItems);
+                            List.append(List.append(layers#world, layers#hud), App.Internal.Paint.staticPausedItems(app, design, w))
+                        };
+                        (items, Some(plan), Some(bareItems))
                 };
                 let video = { outDir = out, fps = 30, soft = cfg, softFonts = _ -> atlas, extraFonts = Map.empty(), images = Nil,
                               scene = sceneOf, wanted = _ -> true, bakeSurfaces = false, encoders = Nil };
                 let probes = App.Internal.RecFields.flowOf(App.rec(app))#probes;
                 let table = { title = spec#title, probes = probes |> List.map(row -> row#name), probeRows = probes | Tape.emptyTable() };
-                match writeTape(settings, video, app, table, Map.getWithDefault("FLOW", "", env)) {
-                    case Ok(None)      => println("rendered: ${out}"); 0
-                    case Ok(Some(why)) => println("FAIL ${why}"); 1
-                    case Err(why)      => println("FAIL ${why}"); 2
+                let flowPath = Map.getWithDefault("FLOW", "", env);
+                match Flow.Cut.clipOf(env) {
+                    case Some(clip) => clipCode(settings, video, passes, bare, app, flowPath, clip)
+                    case None       =>
+                        match writeTapeWith(settings, video, app, table, flowPath, passes, bare) {
+                            case Ok(None)      => println("rendered: ${out}"); 0
+                            case Ok(Some(why)) => println("FAIL ${why}"); 1
+                            case Err(why)      => println("FAIL ${why}"); 2
+                        }
                 }
+        }
+
+    // ── 区間の動画（FLOW_CLIP=<mp4>） ──
+
+    /// flow の区間を音付きの mp4 だけにする。0 = 撮れた・1 = flow が止まった・読めない・2 = mp4 を作れない。
+    /// 先頭の `[video] clip →` の行は、入口の Go が「この engine は FLOW_CLIP を知っている」と確かめる印。
+    // WhyNot: 区間を切る道を writeTape に混ぜない — テープの頁は全フレームを秒で引く。
+    // WhyNot: mp4 を最後の名前で直に書かない — 途中で落ちた・GPU から SoftRaster へ移った時に壊れた動画を残さないため .part.mp4 に書き、ffmpeg が 0 で終わってから改名する。
+    def clipCode(settings: Settings, video: Video[w], passes: PassesOf[w], bare: BareOf[w], app: App.App[w, ef], flowPath: String, clip: Flow.Cut.ClipSpec): Int32 \ ef + IO =
+        println("[video] clip → ${clip#path}");
+        match flowTake(app, video#soft#design, flowPath, clip#fps) {
+            case Err(why) => println("FAIL ${why}"); 1
+            case Ok(take) =>
+                let out = video#outDir;
+                let part = partPathOf(clip#path);
+                discard (new File(out)).mkdirs();
+                discard (new File(clip#path)).getAbsoluteFile().getParentFile().mkdirs();
+                discard (new File(part)).delete();
+                let seconds = Int32.toFloat64(List.length(take#played)) / take#playFps;
+                if (take#whole) println("[video] in_/out_ が無いので全体（${Float64.toString(seconds)} 秒）を撮る") else ();
+                writeAudio("${out}/audio.f64", take#playFps, app, take#heard);
+                let withClip = { fps = clip#fps, encoders = clipEncoder(out, clip, part) :: Nil | video };
+                let painter = writeFramesWith(settings, withClip, passes, bare, take#painted);
+                let code = match painter {
+                    case Painter.Gl => 0
+                    case Painter.KeysOnly => 2
+                    case _ => bundleClip(settings#ffmpeg, out, clip, part, List.length(take#painted))
+                };
+                if (code == 0 and (new File(part)).isFile()) {
+                    discard Files.move(Paths.get(part), Paths.get(clip#path), StandardCopyOption.REPLACE_EXISTING);
+                    println("[video] ${Int32.toString(take#segments)} 区間・${Int32.toString(List.length(take#painted))} コマ（${Int32.toString(clip#fps)} fps・${Float64.toString(Int32.toFloat64(List.length(take#painted)) / Int32.toFloat64(clip#fps))} 秒）→ ${clip#path}");
+                    0
+                } else {
+                    discard (new File(part)).delete();
+                    println("FAIL ${clip#path} を作れなかった（塗り方 ${ToString.toString(painter)}）");
+                    2
+                }
+        }
+
+    def partPathOf(mp4: String): String =
+        if (String.endsWith(suffix = ".mp4", mp4)) "${String.dropRight(4, mp4)}.part.mp4" else "${mp4}.part.mp4"
+
+    /// GPU の画素を ffmpeg へ直に流して mp4 まで書く 1 本。映像は出力の旗に -vf を入れない（startOne が -vf vflip を出力の前に置く。後ろの -vf が勝つと上下が逆になる）。
+    def clipEncoder(out: String, clip: Flow.Cut.ClipSpec, part: String): Encoder =
+        { rate = Int32.toString(clip#fps),
+          inputs = "-f" :: "f64be" :: "-ar" :: "44100" :: "-ac" :: "2" :: "-i" :: "${out}/audio.f64" :: Nil,
+          outputs = "-c:v" :: "libx264" :: "-preset" :: "medium" :: "-crf" :: "20" :: "-pix_fmt" :: "yuv420p"
+                    :: "-c:a" :: "aac" :: "-b:a" :: "160k" :: "-shortest" :: "-movflags" :: "+faststart" :: part :: Nil }
+
+    /// SoftRaster の連番 PNG（f0000.png …）と音を mp4 に束ねる。縦の design は奇数のままなので crop で偶数にそろえる（yuv420p の H.264 の決まり）。
+    def bundleClip(ffmpeg: String, out: String, clip: Flow.Cut.ClipSpec, part: String, frames: Int32): Int32 \ IO =
+        if (frames <= 0) 2
+        else {
+            let args = ffmpeg :: "-y" :: "-loglevel" :: "error" :: "-framerate" :: Int32.toString(clip#fps) :: "-i" :: "${out}/f%04d.png"
+                :: "-f" :: "f64be" :: "-ar" :: "44100" :: "-ac" :: "2" :: "-i" :: "${out}/audio.f64"
+                :: "-vf" :: "crop=trunc(iw/2)*2:trunc(ih/2)*2" :: "-c:v" :: "libx264" :: "-preset" :: "medium" :: "-crf" :: "20" :: "-pix_fmt" :: "yuv420p"
+                :: "-c:a" :: "aac" :: "-b:a" :: "160k" :: "-shortest" :: "-movflags" :: "+faststart" :: part :: Nil;
+            try {
+                region rc {
+                    let builder = new ProcessBuilder(List.toArray(rc, args));
+                    discard builder.redirectError(ProcessBuilder$Redirect.INHERIT);
+                    discard builder.redirectOutput(ProcessBuilder$Redirect.DISCARD);
+                    builder.start().waitFor()
+                }
+            } catch {
+                case e: Throwable => println("FAIL ffmpeg を立てられない（${ffmpeg}）: ${e.toString()}"); 2
+            }
         }
 }
