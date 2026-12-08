@@ -34,6 +34,30 @@ mod TestRemoteDebug {
             expected = Some("girl in rain"),
             Map.get("name", request#params))
 
+    // %XX の並びは UTF-8 のバイトとして読まれ、日本語の値になる。
+    @Test
+    def testParseRequestDecodesUtf8PercentEscapes(): Unit \ Assert =
+        let request = App.RemoteDebug.parseRequest("POST /start?edit.6=%E6%9D%A5%E3%81%A6%E3%80%82\n");
+        Assert.assertEq(
+            expected = Some("来て。"),
+            Map.get("edit.6", request#params))
+
+    // %3D と %26 は値の中の = と & になり、区切りとして読まれない。
+    @Test
+    def testParseRequestDecodesEscapedSeparatorsInsideValues(): Unit \ Assert =
+        let request = App.RemoteDebug.parseRequest("POST /start?t=a%3Db%26c\n");
+        Assert.assertEq(
+            expected = Some("a=b&c"),
+            Map.get("t", request#params))
+
+    // %XX の形になっていない % は字のまま残る。
+    @Test
+    def testParseRequestKeepsStrayPercent(): Unit \ Assert =
+        let request = App.RemoteDebug.parseRequest("POST /x?v=100%25%2\n");
+        Assert.assertEq(
+            expected = Some("100%%2"),
+            Map.get("v", request#params))
+
     // ========================================================================
     // findRoute: 任意ルート（App.onRequest）の照合
     // ========================================================================

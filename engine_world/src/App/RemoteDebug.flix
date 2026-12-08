@@ -362,11 +362,30 @@ pub mod App.RemoteDebug {
              })
              |> List.toMap
 
-    /// クエリ値の最小限の URL デコード（"+" と "%20" を空白へ）。値は英数字が基本の
-    /// プロトコルなので、全 %XX の復号表は持たない（必要になったら足す）。
+    /// クエリ値の URL デコード: "+" を空白へ、%XX をそのバイトへ戻し、バイトの列を UTF-8 として読む。
+    /// %XX の形になっていない "%" はそのまま残す。
+    // WhyNot: 呼ぶ側に生の UTF-8 を送らせない — web 版の命令の通り道（頁の JS → wasm）で英数字以外が崩れることがあり、%XX なら英数字だけで届く。
     def decodeValue(text: String): String =
-        text |> String.replace(src = "+", dst = " ")
-             |> String.replace(src = "%20", dst = " ")
+        String.toBytes(text) |> Vector.toList |> percentDecoded(Nil) |> List.toVector |> String.fromBytes
+
+    /// バイトの列の "+" と %XX を戻す（acc は戻した分を逆順に持つ）。
+    def percentDecoded(acc: List[Int8], bytes: List[Int8]): List[Int8] = match bytes {
+        case Nil => List.reverse(acc)
+        case b :: rest if b == 43i8 => percentDecoded(32i8 :: acc, rest)
+        case b :: hi :: lo :: rest if b == 37i8 => match (hexDigitOf(hi), hexDigitOf(lo)) {
+            case (Some(h), Some(l)) => percentDecoded(Int32.truncateToInt8(h * 16 + l) :: acc, rest)
+            case _                  => percentDecoded(b :: acc, hi :: lo :: rest)
+        }
+        case b :: rest => percentDecoded(b :: acc, rest)
+    }
+
+    /// 16 進の 1 字（0-9・A-F・a-f）のバイトの値。それ以外は None。
+    def hexDigitOf(b: Int8): Option[Int32] =
+        let c = Int8.toInt32(b);
+        if (c >= 48 and c <= 57) Some(c - 48)
+        else if (c >= 65 and c <= 70) Some(c - 55)
+        else if (c >= 97 and c <= 102) Some(c - 87)
+        else None
 
     /// ゲーム登録の任意ルート（App.onRequest）から、パスに完全一致する最初の 1 本を選ぶ。
     /// パスは parseRequest がクエリを外した後の物で照合する（"/save?slot=1" は "/save" に合う）。
