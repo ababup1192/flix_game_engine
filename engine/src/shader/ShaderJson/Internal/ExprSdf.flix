@@ -12,12 +12,13 @@ pub mod ShaderJson.Internal.ExprSdf {
         case "sdEllipse"       => true
         case "sdConvexPoly"    => true
         case "sdBezier"        => true
+        case "sdPolygon"       => true
         case "smin"            => true
         case _                 => false
     }
 
     pub def names(): List[String] =
-        "sdEllipse" :: "sdConvexPoly" :: "sdBezier" :: "smin" :: Nil
+        "sdEllipse" :: "sdConvexPoly" :: "sdPolygon" :: "sdBezier" :: "smin" :: Nil
 
     pub def lowerSdf(ctx: Ctx, f: String, ps: List[Expr], ns: Named, p: Int32): Result[ExprError, Val] =
         match ns {
@@ -54,6 +55,7 @@ pub mod ShaderJson.Internal.ExprSdf {
         case ("smin", a :: b :: k :: Nil) => Ok(smoothMin(a, b, k))
         case ("smin", _)       => arity(f, "(a, b, k)")
         case ("sdConvexPoly", x :: y :: vs) => convexPoly(x, y, vs)
+        case ("sdPolygon", x :: y :: vs)    => polygon(x, y, vs)
         case _                 => Err("${f} という関数は無い")
     }
 
@@ -115,4 +117,47 @@ pub mod ShaderJson.Internal.ExprSdf {
         let ex = "(${qx} - ${px})";
         let ey = "(${qy} - ${py})";
         "((${ey} * (${x} - ${px}) - ${ex} * (${y} - ${py})) / sqrt(${ex} * ${ex} + ${ey} * ${ey}))"
+
+    /// 凹みのある多角形（頂点は x0, y0, x1, y1, … の順・回る向きは問わない）。辺への距離の最小に、
+    /// 点から右へ引いた線が辺と交わる数の偶奇（IQ の sdPolygon と同じ）で符号をつける。
+    def polygon(x: String, y: String, vs: List[String]): Result[String, String] =
+        let n = List.length(vs) / 2;
+        if (Int32.remainder(List.length(vs), 2) != 0 or n < 3) Err("sdPolygon の引数は (x, y, x0, y0, x1, y1, x2, y2, …) で頂点は 3 つ以上")
+        else {
+            let pts = pairs(vs);
+            let edges = List.zip(pts, List.append(List.drop(1, pts), List.take(1, pts)));
+            let dists = List.map(e -> edgeSq(x, y, fst(e), snd(e)), edges);
+            let flips = List.map(e -> edgeFlip(x, y, fst(e), snd(e)), edges);
+            match (dists, flips) {
+                case (d :: ds, f :: fs) =>
+                    let dmin = List.foldLeft((acc, s) -> "min(${acc}, ${s})", d, ds);
+                    let sgn = List.foldLeft((acc, s) -> "(${acc} * ${s})", f, fs);
+                    Ok("(sqrt(${dmin}) * ${sgn})")
+                case _ => Err("sdPolygon の頂点が足りない")
+            }
+        }
+
+    /// 点から辺（線分）までの距離の 2 乗。
+    def edgeSq(x: String, y: String, p: (String, String), q: (String, String)): String =
+        let (px, py) = p;
+        let (qx, qy) = q;
+        let ex = "(${qx} - ${px})";
+        let ey = "(${qy} - ${py})";
+        let wx = "(${x} - ${px})";
+        let wy = "(${y} - ${py})";
+        let t = "clamp((${wx} * ${ex} + ${wy} * ${ey}) / (${ex} * ${ex} + ${ey} * ${ey}), 0.0, 1.0)";
+        let dx = "(${wx} - ${ex} * ${t})";
+        let dy = "(${wy} - ${ey} * ${t})";
+        "(${dx} * ${dx} + ${dy} * ${dy})"
+
+    /// 点から右への線が辺と交わるなら -1・交わらないなら 1。
+    def edgeFlip(x: String, y: String, p: (String, String), q: (String, String)): String =
+        let (px, py) = p;
+        let (qx, qy) = q;
+        let ex = "(${qx} - ${px})";
+        let ey = "(${qy} - ${py})";
+        let c1 = "step(${py}, ${y})";
+        let c2 = "(1.0 - step(${qy}, ${y}))";
+        let c3 = "step(${ey} * (${x} - ${px}), ${ex} * (${y} - ${py}))";
+        "(1.0 - 2.0 * (${c1} * ${c2} * ${c3} + (1.0 - ${c1}) * (1.0 - ${c2}) * (1.0 - ${c3})))"
 }

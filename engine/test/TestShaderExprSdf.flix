@@ -70,4 +70,21 @@ mod TestShaderExprSdf {
     def testGlslUsesOnlyPlainMath(): Unit \ Assert =
         let glsl = specOf("sdEllipse(uv.x, uv.y, 0.5, 0.5, 0.3, 0.2, 0.4)") |> Option.map(ShaderGen.compile) |> Option.getWithDefault("");
         Assert.assertEq(expected = true, String.contains({ substr = "sqrt" }, glsl))
+
+    // 凹みのある L 字: 内側が負・凹みの外は 0.15 だけ外・遠い点は最寄りの頂点まで。回る向きを変えても同じ。
+    def ell(): String = "0.2, 0.2, 0.8, 0.2, 0.8, 0.5, 0.5, 0.5, 0.5, 0.8, 0.2, 0.8"
+    def ellRev(): String = "0.2, 0.8, 0.5, 0.8, 0.5, 0.5, 0.8, 0.5, 0.8, 0.2, 0.2, 0.2"
+
+    @Test
+    def testPolygonConcaveSignsAndDistances(): Unit \ Assert =
+        let src = "sdPolygon(uv.x, uv.y, ${ell()}) + 0.5";
+        Assert.assertEq(expected = true,
+            close(alphaAt(src, 0.3, 0.3), 0.4) and close(alphaAt(src, 0.65, 0.65), 0.65) and
+            close(alphaAt(src, 0.9, 0.9), 0.5 + Num.sqrt(0.17)))
+
+    @Test
+    def testPolygonSameForReversedWinding(): Unit \ Assert =
+        Assert.assertEq(expected = true,
+            points() |> List.forAll(p -> close(alphaAt("sdPolygon(uv.x, uv.y, ${ell()}) + 0.5", fst(p), snd(p)),
+                                               alphaAt("sdPolygon(uv.x, uv.y, ${ellRev()}) + 0.5", fst(p), snd(p)))))
 }
