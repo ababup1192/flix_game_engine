@@ -13,6 +13,7 @@ pub mod ShaderJson.Internal.ExprCall {
     type alias Named = List[(String, Expr, Int32)]
 
     pub def lowerCall(ctx: Ctx, e: Expr, f: String, ps: List[Expr], ns: Named, p: Int32): Result[ExprError, Val] =
+        if (ShaderJson.Internal.ExprSdf.isSdf(f)) ShaderJson.Internal.ExprSdf.lowerSdf(ctx, f, ps, ns, p) else
         match unaryOpOf(f) {
             case Some(op) => lowerUnary(ctx, e, f, op, ps, ns, p)
             case None     => lowerMath(ctx, e, f, ps, ns, p)

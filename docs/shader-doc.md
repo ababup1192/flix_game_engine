@@ -384,6 +384,7 @@ CPU の描き（ShaderEval）・撮り・保存即反映はそのまま効く。
 | 混ぜる | `mix(a, b, 数)` は `mix`（丸めない）・`mix(a, b, 場)` と `blend(a, b, by)` は `blend`（by を 0..1 に丸める。**GLSL の mix と違う**） |
 | 雑音（1 つ目は座標） | `fbm(p, octaves:, scale:, seed:)` `fbmTile(p, period:, ..)` `worley(p, scale:, seed:, out: 'f2mf1')` `hash(p, ..)` `hash2(p, ..).x` |
 | 形（1 つ目は座標） | `disk(p, cx:, cy:, radius:, feather:)` `radial(p)` `radialAspect(p, aspect:)` `angle(p)` `scales(p, scale:)` `glints(p, ..)` `ripples(p, ..)` `sparkle(p, ..)` |
+| 形（距離・座標は x, y の 2 つの数） | `sdEllipse(x, y, cx, cy, rx, ry, angle)`（回した楕円）・`sdConvexPoly(x, y, x0, y0, x1, y1, x2, y2, …)`（凸多角形・頂点は画面で時計回り）・`sdBezier(x, y, ax, ay, bx, by, cx, cy, ra, rb)`（2 次ベジエの帯・半径は ra から rb へ・8 本の折れ線の近似）・`smin(a, b, k)`（なめらかな和）。内側が負（Inigo Quilez の sd* と同じ）。足す = `min`・引く = `max(a, -b)`。展開先は `sqrt` `min` `max` だけで、描き先の差は出ない |
 | 座標を変える | `warp(p, amount:, scale:, seed:)` `rotate(p, ..)` `swirl(p, ..)` `snap(p, cells:)`（1 つ目が vec2 なら座標・場なら包む）・包む形だけ: `scaled(x, factor:, scroll:)` `tiling(x, tiles:)` `shift(x, dx:, dy:)` `at(x, u:, v:)` `triplanar(x, scale:, sharpness:)` |
 | 加工 | `quantize(x, steps:)` `time(scale:, offset:)` |
 | テクスチャ | `tex('名前', p).r`（p は省くと uv・`.rgb` で色）`texSize('名前').x` `blur('名前', radius:, taps:, amount:).r` `nearest(x)` `linear(x)` |
