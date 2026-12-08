@@ -17,6 +17,7 @@
 //   FGE_VIDEO_PAINT=all|none|frames:A-B[,C-D]  塗るコア（既定 all）。all 以外は PNG で塗る（FGE_PNG_PAINTER の描き手）
 //   FGE_PNG_PAINTER=soft|webgpu  PNG を塗る描き手（既定 soft）。webgpu が開けない・誤りが出た時は SoftRaster で塗り直して 1 行知らせる
 //   FFMPEG                       GPU の道で使う ffmpeg（既定は PATH の ffmpeg）
+//   FLOW_CLIP=<mp4>              tapeMain が flow の区間（mark in_ / out_）を音付きの mp4 だけに撮る（FLOW_FPS = コマの速さ・既定 30）
 pub mod VideoOut {
 
 
@@ -160,9 +161,12 @@ pub mod VideoOut {
                                   passes: (String -> FontAtlas) -> w -> Render.PassPlan, worlds: List[w]): Painter \ IO =
         writeFramesWith(settings, video, Some(passes), worlds)
 
-    /// flow を流して撮る区間。played = mark in_<名前> から out_<名前> までのフレーム（区間を始まりの順につないだ物・60 fps のまま。音を混ぜる元）・
-    /// painted = played を fps に間引いた World（描くコマ）・segments = 区間の数。
-    pub type alias FlowTake[w] = { played = List[Flow.Played[w]], painted = List[w], segments = Int32 }
+    /// flow を流して撮る区間。played = mark in_<名前> から out_<名前> までのフレーム（区間を始まりの順につないだ物・flow の fps のまま・
+    /// 倍速の区間も間引かない。音を混ぜる元）・painted = played を fps に間引いた World（描くコマ。倍速の区間はさらに間引く）・
+    /// heard = 音に混ぜるフレームと（聞こえるか・区間の番号。Flow.Cut.cutOf）・segments = 区間の数・whole = in_ / out_ が無く全体を 1 区間にした・
+    /// playFps = flow の fps。
+    pub type alias FlowTake[w] = { played = List[Flow.Played[w]], painted = List[w], heard = List[(Flow.Played[w], Bool, Int32)],
+                                   segments = Int32, whole = Bool, playFps = Float64 }
 
     /// flow（e2e と同じ実行器・同じ始まり）を新しく作った World から流し、mark in_<名前> / out_<名前> の区間を切り出して fps に間引く。
     /// 読めない・途中で止まった（walk の詰まりも）・印の組が壊れている時は、その訳の 1 行。fps は flow の fps を割り切る数。
@@ -179,8 +183,12 @@ pub mod VideoOut {
         match playScript(app, design, 100000000, fresh, script) {
             case Err(failure) => Err(failureText(flowPath, failure))
             case Ok(outcome)  =>
-                segmentsOf(outcome#marks) |> Result.mapErr(why -> "${flowPath} の mark: ${why}")
-                    |> Result.map(segments -> cutTake(outcome#frames, segments, strideOf(script#fps, fps)))
+                Flow.Cut.segmentsOf(outcome#marks, List.length(outcome#frames)) |> Result.mapErr(why -> "${flowPath} の mark: ${why}")
+                    |> Result.map(plan -> {
+                        let cut = Flow.Cut.cutOf(outcome#frames, plan#segments, Flow.Cut.strideOf(script#fps, fps));
+                        { played = cut#played, painted = cut#painted |> List.map(p -> p#step#after), heard = cut#heard,
+                          segments = List.length(plan#segments), whole = plan#whole, playFps = script#fps }
+                    })
         }
 
     /// 読み込んだ flow を新しい World から最後まで流す（flowTake と writeTape が共有する）。limit = 流すフレームの上限。
@@ -190,41 +198,6 @@ pub mod VideoOut {
 
     def failureText(flowPath: String, failure: Flow.Failure[w]): String =
         "${flowPath}:${Int32.toString(failure#at#number)}: ${failure#why}（${failure#at#text}）" + (if (failure#seen == "") "" else " / ${failure#seen}")
-
-    def strideOf(playFps: Float64, fps: Int32): Int32 =
-        let ratio = Float64.round(playFps / Int32.toFloat64(Int32.max(1, fps)));
-        Int32.max(1, Float64.tryToInt32(ratio) |> Option.getWithDefault(1))
-
-    def cutTake(frames: List[Flow.Played[w]], segments: List[(Int32, Int32)], stride: Int32): FlowTake[w] =
-        let played = segments |> List.flatMap(seg -> frames |> List.drop(fst(seg)) |> List.take(snd(seg) - fst(seg)));
-        let painted = played |> List.zipWithIndex |> List.filter(p -> Int32.modulo(fst(p), stride) == 0) |> List.map(p -> snd(p)#step#after);
-        { played = played, painted = painted, segments = List.length(segments) }
-
-    /// mark の in_<名前> / out_<名前> の組を、始まりのフレームの順に (始まり, 終わり) で並べる。
-    // WhyNot: 対の無い印・逆向きの組を黙って落とさない — 動画が短くなったことに気付けない。
-    def segmentsOf(marks: Map[String, Int32]): Result[String, List[(Int32, Int32)]] =
-        let names = Map.keysOf(marks) |> Set.toList;
-        let ins = names |> List.filterMap(n -> String.stripPrefix(substr = "in_", n));
-        let outs = names |> List.filterMap(n -> String.stripPrefix(substr = "out_", n));
-        let inSet = List.toSet(ins);
-        let outSet = List.toSet(outs);
-        let lonely = List.append(ins |> List.filter(n -> not Set.memberOf(n, outSet)) |> List.map(n -> "in_${n}"),
-                                 outs |> List.filter(n -> not Set.memberOf(n, inSet)) |> List.map(n -> "out_${n}"));
-        let pairs = ins |> List.map(n -> (Map.getWithDefault("in_${n}", 0, marks), Map.getWithDefault("out_${n}", 0, marks)));
-        if (not List.isEmpty(lonely)) Err("対の無い印 ${List.join(", ", lonely)}")
-        else if (List.isEmpty(pairs)) Err("in_<名前> と out_<名前> の組が 1 つも無い")
-        else if (List.exists(p -> snd(p) <= fst(p), pairs)) Err("終わりが始まりより前の組がある")
-        else Ok(Sort.sortStableBy(fst, pairs))
-
-    /// flow を流して mark の区間を撮る（flowTake → writeFrames）。design は video#soft#design、間引く速さは video#fps。
-    /// 撮った区間の数とコマの数を 1 行言う。walk で書いた flow なら、撮ったコマはプレイヤーの移動で歩いた World そのもの。
-    pub def writeFlow(settings: Settings, video: Video[w], app: App.App[w, ef], flowPath: String): Result[String, Painter] \ ef + IO =
-        match flowTake(app, video#soft#design, flowPath, video#fps) {
-            case Err(why) => Err(why)
-            case Ok(take) =>
-                println("[video] ${flowPath}: ${Int32.toString(take#segments)} 区間・${Int32.toString(List.length(take#painted))} コマ（${Int32.toString(video#fps)} fps）");
-                Ok(writeFrames(settings, video, take#painted))
-        }
 
     // ── テープ（tape.json・コマ・音） ──
 
@@ -258,7 +231,7 @@ pub mod VideoOut {
         discard (new File(out)).mkdirs();
         let rate = Float64.tryToInt32(Float64.round(script#fps)) |> Option.getWithDefault(30);
         writeText("${out}/fps.txt", Int32.toString(rate));
-        writeAudio("${out}/audio.f64", script#fps, app, outcome);
+        writeAudio("${out}/audio.f64", script#fps, app, outcome#frames |> List.map(played -> (played, true, 0)));
         discard writeFrames(settings, { fps = rate | video }, Flow.worldsOf(outcome));
         let marks = script#lines |> List.filterMap(line -> match line#step {
             case Flow.Step.Mark(name) => Some(name)
@@ -312,7 +285,9 @@ pub mod VideoOut {
     def sampleRate(): Int32 = 44100
 
     /// 各フレームに鳴った音と鳴り続ける音を、そのフレームの World のミキサーで混ぜて書く（左右交互の 64bit 浮動小数・ビッグエンディアン）。
-    def writeAudio(path: String, fps: Float64, app: App.App[w, ef], outcome: Flow.Outcome[w]): Unit \ ef + IO =
+    /// heard = フレームと（聞こえるか・区間の番号）。聞こえない物は音を空にして混ぜる。区間の番号か聞こえるかが変わる所に短いフェードを掛ける。
+    // WhyNot: 倍速の区間の音を速めない — 聞き取れず、音程を保って縮める処理（atempo）は要らない。時間だけ縮めて無音にする。
+    def writeAudio(path: String, fps: Float64, app: App.App[w, ef], heard: List[(Flow.Played[w], Bool, Int32)]): Unit \ ef + IO =
         let entries = soundEntries();
         let sounds = entries |> List.foldLeft((acc, e) -> Map.insert(e#name, AudioMixdown.loadWavStereo(sampleRate(), e#path), acc), Map.empty());
         let loops = entries |> List.filter(e -> e#looping) |> List.foldLeft((acc, e) ->
@@ -321,9 +296,23 @@ pub mod VideoOut {
                 case None     => acc
             }, Map.empty());
         let mixerAt = App.mixerOf(app) |> Option.getWithDefault(_ -> AudioMixer.defaults());
-        let frames = outcome#frames |> List.map(played ->
-            { plays = played#step#sounds, sustained = played#step#sustained, mixer = mixerAt(played#step#after) });
-        writeSamples(path, AudioMixdown.mixdownStereo(sampleRate(), fps, sounds, loops, frames))
+        let frames = heard |> List.map(h -> {
+            let (played, audible, _) = h;
+            if (audible) { plays = played#step#sounds, sustained = played#step#sustained, mixer = mixerAt(played#step#after) }
+            else { plays = Nil, sustained = Nil, mixer = mixerAt(played#step#after) }
+        });
+        let mixed = AudioMixdown.mixdownStereo(sampleRate(), fps, sounds, loops, frames);
+        let seams = Flow.Cut.boundariesOf(heard) |> List.map(i -> roundInt(Int32.toFloat64(i) * Int32.toFloat64(sampleRate()) / fps));
+        writeSamples(path, fadedAt(seams, mixed))
+
+    /// つなぎ目（標本の位置）の前後を短く 0 へ絞る。つなぎ目が無ければそのまま。
+    def fadedAt(seams: List[Int32], mixed: AudioMixdown.Stereo): AudioMixdown.Stereo =
+        if (List.isEmpty(seams)) mixed
+        else {
+            let gains = Flow.Cut.fadeGainsOf(seams, sampleRate() / 200);
+            let apply = (i: Int32, v: Float64) -> v * Map.getWithDefault(i, 1.0, gains);
+            { left = Vector.mapWithIndex(apply, mixed#left), right = Vector.mapWithIndex(apply, mixed#right) }
+        }
 
     def writeSamples(path: String, mixed: AudioMixdown.Stereo): Unit \ IO =
         let out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(path)));
@@ -922,10 +911,82 @@ pub mod VideoOut {
                               scene = sceneOf, wanted = _ -> true, bakeSurfaces = false, encoders = Nil };
                 let probes = App.Internal.RecFields.flowOf(App.rec(app))#probes;
                 let table = { title = spec#title, probes = probes |> List.map(row -> row#name), probeRows = probes | Tape.emptyTable() };
-                match writeTape(settings, video, app, table, Map.getWithDefault("FLOW", "", env)) {
-                    case Ok(None)      => println("rendered: ${out}"); 0
-                    case Ok(Some(why)) => println("FAIL ${why}"); 1
-                    case Err(why)      => println("FAIL ${why}"); 2
+                let flowPath = Map.getWithDefault("FLOW", "", env);
+                match Flow.Cut.clipOf(env) {
+                    case Some(clip) => clipCode(settings, video, app, flowPath, clip)
+                    case None       =>
+                        match writeTape(settings, video, app, table, flowPath) {
+                            case Ok(None)      => println("rendered: ${out}"); 0
+                            case Ok(Some(why)) => println("FAIL ${why}"); 1
+                            case Err(why)      => println("FAIL ${why}"); 2
+                        }
                 }
+        }
+
+    // ── 区間の動画（FLOW_CLIP=<mp4>） ──
+
+    /// flow の区間を音付きの mp4 だけにする。0 = 撮れた・1 = flow が止まった・読めない・2 = mp4 を作れない。
+    /// 先頭の `[video] clip →` の行は、入口の Go が「この engine は FLOW_CLIP を知っている」と確かめる印。
+    // WhyNot: 区間を切る道を writeTape に混ぜない — テープの頁は全フレームを秒で引く。
+    // WhyNot: mp4 を最後の名前で直に書かない — 途中で落ちた・GPU から SoftRaster へ移った時に壊れた動画を残さないため .part.mp4 に書き、ffmpeg が 0 で終わってから改名する。
+    def clipCode(settings: Settings, video: Video[w], app: App.App[w, ef], flowPath: String, clip: Flow.Cut.ClipSpec): Int32 \ ef + IO =
+        println("[video] clip → ${clip#path}");
+        match flowTake(app, video#soft#design, flowPath, clip#fps) {
+            case Err(why) => println("FAIL ${why}"); 1
+            case Ok(take) =>
+                let out = video#outDir;
+                let part = partPathOf(clip#path);
+                discard (new File(out)).mkdirs();
+                discard (new File(clip#path)).getAbsoluteFile().getParentFile().mkdirs();
+                discard (new File(part)).delete();
+                let seconds = Int32.toFloat64(List.length(take#played)) / take#playFps;
+                if (take#whole) println("[video] in_/out_ が無いので全体（${Float64.toString(seconds)} 秒）を撮る") else ();
+                writeAudio("${out}/audio.f64", take#playFps, app, take#heard);
+                let withClip = { fps = clip#fps, encoders = clipEncoder(out, clip, part) :: Nil | video };
+                let painter = writeFrames(settings, withClip, take#painted);
+                let code = match painter {
+                    case Painter.Gl => 0
+                    case Painter.KeysOnly => 2
+                    case _ => bundleClip(settings#ffmpeg, out, clip, part, List.length(take#painted))
+                };
+                if (code == 0 and (new File(part)).isFile()) {
+                    discard Files.move(Paths.get(part), Paths.get(clip#path), StandardCopyOption.REPLACE_EXISTING);
+                    println("[video] ${Int32.toString(take#segments)} 区間・${Int32.toString(List.length(take#painted))} コマ（${Int32.toString(clip#fps)} fps・${Float64.toString(Int32.toFloat64(List.length(take#painted)) / Int32.toFloat64(clip#fps))} 秒）→ ${clip#path}");
+                    0
+                } else {
+                    discard (new File(part)).delete();
+                    println("FAIL ${clip#path} を作れなかった（塗り方 ${ToString.toString(painter)}）");
+                    2
+                }
+        }
+
+    def partPathOf(mp4: String): String =
+        if (String.endsWith(suffix = ".mp4", mp4)) "${String.dropRight(4, mp4)}.part.mp4" else "${mp4}.part.mp4"
+
+    /// GPU の画素を ffmpeg へ直に流して mp4 まで書く 1 本。映像は出力の旗に -vf を入れない（startOne が -vf vflip を出力の前に置く。後ろの -vf が勝つと上下が逆になる）。
+    def clipEncoder(out: String, clip: Flow.Cut.ClipSpec, part: String): Encoder =
+        { rate = Int32.toString(clip#fps),
+          inputs = "-f" :: "f64be" :: "-ar" :: "44100" :: "-ac" :: "2" :: "-i" :: "${out}/audio.f64" :: Nil,
+          outputs = "-c:v" :: "libx264" :: "-preset" :: "medium" :: "-crf" :: "20" :: "-pix_fmt" :: "yuv420p"
+                    :: "-c:a" :: "aac" :: "-b:a" :: "160k" :: "-shortest" :: "-movflags" :: "+faststart" :: part :: Nil }
+
+    /// SoftRaster の連番 PNG（f0000.png …）と音を mp4 に束ねる。縦の design は奇数のままなので crop で偶数にそろえる（yuv420p の H.264 の決まり）。
+    def bundleClip(ffmpeg: String, out: String, clip: Flow.Cut.ClipSpec, part: String, frames: Int32): Int32 \ IO =
+        if (frames <= 0) 2
+        else {
+            let args = ffmpeg :: "-y" :: "-loglevel" :: "error" :: "-framerate" :: Int32.toString(clip#fps) :: "-i" :: "${out}/f%04d.png"
+                :: "-f" :: "f64be" :: "-ar" :: "44100" :: "-ac" :: "2" :: "-i" :: "${out}/audio.f64"
+                :: "-vf" :: "crop=trunc(iw/2)*2:trunc(ih/2)*2" :: "-c:v" :: "libx264" :: "-preset" :: "medium" :: "-crf" :: "20" :: "-pix_fmt" :: "yuv420p"
+                :: "-c:a" :: "aac" :: "-b:a" :: "160k" :: "-shortest" :: "-movflags" :: "+faststart" :: part :: Nil;
+            try {
+                region rc {
+                    let builder = new ProcessBuilder(List.toArray(rc, args));
+                    discard builder.redirectError(ProcessBuilder$Redirect.INHERIT);
+                    discard builder.redirectOutput(ProcessBuilder$Redirect.DISCARD);
+                    builder.start().waitFor()
+                }
+            } catch {
+                case e: Throwable => println("FAIL ffmpeg を立てられない（${ffmpeg}）: ${e.toString()}"); 2
+            }
         }
 }
