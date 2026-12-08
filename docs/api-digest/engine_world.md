@@ -2929,6 +2929,10 @@
   `pub def centerLeft(text: String, atlas: FontAtlas, size: Float64, centerX: Float64): Float64`
 - 一行が `centerX` に水平中央で揃い、上端が `y` になるよう配置したテキスト描画
   `pub def centered(a: Centered): Render.PlacedItem`
+- `left` の引数一式。左端 `x` と上端 `y` に一行を左揃えで置く。
+  `pub type alias Left = { text = String, atlas = FontAtlas, size = Float64, color = Color, z = Int32, x = Float64, y = Float64 }`
+- 一行を左端 `x`・上端 `y` に左揃えで配置したテキスト描画アイテム。
+  `pub def left(a: Left): Render.PlacedItem`
 - `centeredAt` の引数一式。`Centered` の centerX/y の代わりに、縦横とも
   `pub type alias CenteredAt = { text = String, atlas = FontAtlas, size = Float64, color = Color, z = Int32, center = Vec2.Vec2 }`
 - 一行を点 `center` のまわりのど真ん中に置いたテキスト描画アイテム。画面中央の

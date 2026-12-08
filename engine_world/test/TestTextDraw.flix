@@ -42,6 +42,14 @@ mod TestTextDraw {
             expected = (TextDraw.centerLeft("AB", atlas(), 2.0, 100.0), 5.0),
             (pos#x, pos#y))
 
+    /// left は渡した (x, y) をそのまま左上に通す。
+    @Test
+    def testLeftPlacesAtExactXY(): Unit \ Assert =
+        let a = { text = "AB", atlas = atlas(), size = 2.0,
+                  color = {r = 1.0, g = 1.0, b = 1.0}, z = 0, x = 24.0, y = 12.0 };
+        let pos = TextDraw.left(a)#at;
+        Assert.assertEq(expected = (24.0, 12.0), (pos#x, pos#y))
+
     /// centeredAt の左上は center から寸法の半分だけ引いた点（縦横とも中央そろえ）：
     /// center=(100,50)・size="AB"(40,2) → 左上 (80, 49)。size() との整合で pin。
     @Test

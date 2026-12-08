@@ -26,7 +26,7 @@
 ## ShotOut — `engine_full/src/full/ShotOut.flix`
 - loadApp = App の組み立て（Doc を読むので FileRead）・scale = 描き出しの倍率（窓の大きさ = design × 倍率）・
   `pub type alias Spec[w: Type] = { loadApp = Unit -> App.App[w, {}] \ Fs.FileRead + IO, scale = Int32, cfg = HeadlessRender.RenderConfig -> HeadlessRender.RenderConfig }`
-- 場面を全部 build/shots/ へ CPU で書き、書いた PNG のパス列を返す。走行中のゲームへの POST /render（App.onRenderRequest）もこれを呼ぶ。
+- 場面を全部 build/shots/ へ書き（既定は GPU 優先、使えなければ / FGE_GPU=off なら CPU）、書いた PNG のパス列を返す。走行中のゲームへの POST /render（App.onRenderRequest）もこれを呼ぶ。
   `pub def writeAll(spec: Spec[w]): List[String] \ IO`
 - SHOT で指した場面だけを debug/ へ書く入口（スナップショットを汚さない）。終了コードで終わる。
   `pub def oneMain(spec: Spec[w]): Unit \ IO`

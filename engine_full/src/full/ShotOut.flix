@@ -3,7 +3,7 @@
 // ゲームが渡すのは App の組み方（loadApp）・倍率・RenderConfig の上書きだけ。
 //
 //   見る 1 枚（oneMain） : GPU（FGE_GPU。既定は GPU を試し、使えなければ CPU）で実機と同じ道で塗る。debug/<場面>.png
-//   比べる全場面（allMain・writeAll） : CPU（SoftRaster）で決定的に描く。build/shots/<場面>.png（reference と比べる）
+//   全場面（allMain・writeAll） : GPU 優先（FGE_GPU=off か GPU 不可のとき CPU）で build/shots/<場面>.png へ書く。
 //
 // ゲームに置く形（src/dev/render/SceneRender.flix）:
 //   pub def one(): Unit \ IO = ShotOut.oneMain(spec())
@@ -22,9 +22,30 @@ pub mod ShotOut {
     /// App と、project.json から読む物（design の大きさ・既定の字・地の色）。
     type alias Loaded[w: Type] = { app = App.App[w, {}], designW = Int32, designH = Int32, ttf = String, clear = Color }
 
-    /// 場面を全部 build/shots/ へ CPU で書き、書いた PNG のパス列を返す。走行中のゲームへの POST /render（App.onRenderRequest）もこれを呼ぶ。
+    /// 場面を全部 build/shots/ へ書き（既定は GPU 優先、使えなければ / FGE_GPU=off なら CPU）、書いた PNG のパス列を返す。走行中のゲームへの POST /render（App.onRenderRequest）もこれを呼ぶ。
     pub def writeAll(spec: Spec[w]): List[String] \ IO =
-        shotsInto(spec, HeadlessRender.shotsDir(), _ -> true)
+        let env = App.Headless.envOf(App.Headless.requestFromProcess());
+        let mode = GpuShot.modeOf(env);
+        GpuShot.connect(mode);
+        let outDir = HeadlessRender.shotsDir();
+        match load(spec) {
+            case Err(why) =>
+                println("[render] ${why}");
+                Nil
+            case Ok(loaded) =>
+                discard (new File(outDir)).mkdirs();
+                let shots = worldsOf(loaded, _ -> true);
+                let painted = GpuShot.renderShots(mode, spec#scale, loaded#app,
+                    shots |> List.map(nw -> { let (name, w) = nw; (w, "${outDir}/${name}.png") }));
+                match painted {
+                    case Some(paths) =>
+                        shots |> List.forEach(nw -> { let (name, w) = nw; writeRecord(loaded, outDir, name, w) });
+                        paths |> List.forEach(path -> println("rendered: ${path}"));
+                        paths
+                    case None =>
+                        shotsWith(spec, loaded, outDir, _ -> true)
+                }
+        }
 
     /// SHOT で指した場面だけを debug/ へ書く入口（スナップショットを汚さない）。終了コードで終わる。
     pub def oneMain(spec: Spec[w]): Unit \ IO =
@@ -66,12 +87,6 @@ pub mod ShotOut {
                     };
                     0
                 }
-        }
-
-    def shotsInto(spec: Spec[w], outDir: String, keep: String -> Bool): List[String] \ IO =
-        match load(spec) {
-            case Err(why)   => println("[render] ${why}"); Nil
-            case Ok(loaded) => shotsWith(spec, loaded, outDir, keep)
         }
 
     def shotsWith(spec: Spec[w], loaded: Loaded[w], outDir: String, keep: String -> Bool): List[String] \ IO =

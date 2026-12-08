@@ -42,6 +42,16 @@ pub mod TextDraw {
         { at = { x = centerLeft(a#text, a#atlas, a#size, a#centerX), y = a#y },
           item = Render.textTinted(a#text, a#atlas, a#size, a#color, a#z) }
 
+    /// `left` の引数一式。左端 `x` と上端 `y` に一行を左揃えで置く。
+    pub type alias Left = { text = String, atlas = FontAtlas, size = Float64,
+                            color = Color, z = Int32, x = Float64, y = Float64 }
+
+    /// 一行を左端 `x`・上端 `y` に左揃えで配置したテキスト描画アイテム。
+    /// HUD のラベルやスコアなど左基準で並べたい文字を、幅を測り直さず 1 呼びで置ける。
+    pub def left(a: Left): Render.PlacedItem =
+        { at = { x = a#x, y = a#y },
+          item = Render.textTinted(a#text, a#atlas, a#size, a#color, a#z) }
+
     /// `centeredAt` の引数一式。`Centered` の centerX/y の代わりに、縦横とも
     /// 中央に置きたい 1 点 `center` を渡す。
     pub type alias CenteredAt = { text = String, atlas = FontAtlas, size = Float64,
