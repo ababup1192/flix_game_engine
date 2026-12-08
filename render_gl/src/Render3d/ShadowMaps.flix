@@ -52,7 +52,7 @@ mod Render3d.ShadowMaps {
     pub enum ShadowSampling {
         case Spot({ matrix = Mat4.Mat4, bias = Float64, pcfRadius = Int32, strength = Float64, spotIndex = Int32 })
         case Sun({ matrix = Mat4.Mat4, bias = Float64, normalShift = Float64, pcfRadius = Int32, strength = Float64, forward = Vec3.Vec3,
-                   distance = Float64, fadeWidth = Float64 })
+                   distance = Float64, fadeWidth = Float64, softnessScale = Float64 })
         case Point(Scene3d.PointShadows.Atlas, Vector[Scene3d.Internal.Baked.Slot])
     }
 
@@ -190,7 +190,8 @@ mod Render3d.ShadowMaps {
                 ShadowSampling.Spot({ matrix = caster#matrix, bias = caster#settings#bias, pcfRadius = radius, strength = caster#settings#strength, spotIndex = spotIndex })
             case ShadowLight.Sun(setup) =>
                 ShadowSampling.Sun({ matrix = caster#matrix, bias = setup#depthBias, normalShift = setup#normalShift, pcfRadius = setup#pcfRadius,
-                                     strength = setup#strength, forward = setup#forward, distance = setup#distance, fadeWidth = setup#fadeWidth })
+                                     strength = setup#strength, forward = setup#forward, distance = setup#distance, fadeWidth = setup#fadeWidth,
+                                     softnessScale = setup#softnessScale })
             case ShadowLight.Point(p) => ShadowSampling.Point(p#atlas, p#slots)
         }
 

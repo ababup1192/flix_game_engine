@@ -193,6 +193,7 @@ let base = Scene3d.scene(camera, size);
 | `distance` | 150 | カメラからどこまでに影を落とすか（Unity の Shadow Distance）。`min(distance, カメラの far)`。手前の 1 割で影を薄める |
 | `casterReach` | 200 | 光の側へ、影を落とす物を拾う箱をどこまで延ばすか（画面の外の高い建物の影を拾う） |
 | `snapCells` | 0 | 箱の中心を動かす格子の細かさ（0 = 地図の 1 画素ごと。n > 0 = 半径の 1/n の格子ごと。下の「動かない物の影を持ち越す」） |
+| `softness` | 0.0 | PCSS（距離に応じたソフトシャドウ）の広がり（太陽の視直径ラジアン目安。0 = 固定幅 PCF・0.005〜0.02（実際の太陽 ≈ 0.009）で接地影はくっきり、遠い遮蔽物の影ほど自然にぼける） |
 
 - 地図の箱は、カメラの視錐台の `near..distance` の部分を囲む球から決める（半径はカメラの向きで変わらない）。地図の 1 画素の幅
   （`2r / mapSize`）に丸めるので、カメラを動かしても影の縁が画素の中で動かない。**太陽の向きを毎コマ変える場面（日没の動画）は軸が回るのでちらつく**
@@ -207,6 +208,9 @@ let base = Scene3d.scene(camera, size);
   描き直す（日没の動画で控えを毎コマ捨てない）。太陽の光による陰影と動く物の影は毎コマ正確な向きのままなので、`Scene3d.directionalLight` は毎コマ渡してよい。
   動かない太陽と 1 枚だけ描く場面は今と同じ画。毎コマ外れるのは、点光源（`withPointShadows`）を毎コマ動かした時
 - 半透明の物は影を落とさない。cutout の穴の影は埋まる（スポットの影と同じ）
+- **距離に応じたソフトシャドウ（`softness`・PCSS）**: 既定（`0.0`）は固定幅 PCF（`pcfRadius`）。`{ softness = 0.01 | Scene3d.directionalShadow() }` のように正の値を渡すと、
+  遮蔽物からの距離に応じてぼけ幅（penumbra）が広がる 16 タップ Vogel ディスクの PCSS（シェーダー変種 `+pcss`）で描く。
+  机に置いた小物の接地影は締まったまま、窓やブラインドなど離れた遮蔽物の影だけが柔らかくぼける（実際の太陽の視直径は `0.009` 付近）
 - 影の地図の draw は `drawCalls`・時間は `Phase.Shadows` に入る。1 つの場面にスポットの影と太陽の影があれば地図は 2 枚
 - `Scene3dCmd` を丸ごと書いているゲームは、欄 `directionalLight = None` を足す（`{ .. | Scene3d.scene(..) }` で替えているゲームは何も要らない）
 
@@ -463,7 +467,8 @@ Scene3d.occlusionOf(m)                                                 // Option
 
 - **既定は読まない**: `"occlusion"` を書かなければ AO の絵は decode もせず、材質・プログラム・絵は今までと 1 字も同じ。`pbr` と一緒に書く
 - **掛かる所**: 環境の光（ambient・hemisphere・景色の拡散の光・lightmap にベイクした光）と映り込み（空・環境マップ）に `1 + strength × (R − 1)` を掛ける（glTF の勧め）。
-  直接光（太陽・点光源・スポット）とその鏡面ハイライトには掛けない。SSAO（`ambientOcclusion`）とも重ねて掛かる（SSAO の後に掛ける）
+  直接光（太陽・点光源・スポット）とその鏡面ハイライトには掛けない。SSAO（`ambientOcclusion`）とも重ねて掛かる（SSAO の後に掛ける）。
+  なお SSAO 有効時（`+ao` 変種）は、映り込み（IBL / 空）にも Lagarde / Frostbite の **Specular Occlusion**（`clamp01((n·v + ao)^(roughness²) − 1 + ao)`）が自動で掛かり、机の下や隙間の不自然な環境反射漏れを抑える
 - **lightmap と重ねる時の注意**: ベイクした光に AO が入っている（Blender の Combined のベイクなど）と、AO が 2 回効いて隅が暗くなりすぎる。その時は `occlusion` を入れない
 - **metallic・roughness を持つ材質だけ**: AO の値は metallic・roughness の色の b で運ぶので、`withMetallicRoughness`・`withMetallicRoughnessTexture` の付いた材質だけが描く
   （`Scene3d.hasMaterialOcclusion`）。glb で metallic・roughness の付かない材質（`pbrMetallicRoughness` が無い・baseColor だけ）は AO の絵も読まない。

@@ -75,17 +75,18 @@ pub mod Scene3d {
     /// distance = カメラからどこまでに影を落とすか（Unity の Shadow Distance。min(distance, カメラの far) を使う）・
     /// casterReach = 光の側へ、影を落とす物を拾う箱をどこまで延ばすか（画面の外の高い建物の影を拾う）・
     /// snapCells = 箱の中心を動かす格子の細かさ（0 = 地図の 1 画素ごと・既定。n > 0 = 半径の 1/n の格子ごとにしか動かさず、半径も段階に丸める。
-    /// 格子の中でカメラが動いても光の行列が同じなので、動かない物の影の控えを持ち越せる。代わりに箱が広がって影が少し粗くなる）。
+    /// 格子の中でカメラが動いても光の行列が同じなので、動かない物の影の控えを持ち越せる。代わりに箱が広がって影が少し粗くなる）・
+    /// softness = 遮蔽物からの距離に応じて影をぼかす割合（PCSS・太陽の視直径ラジアン目安。0 = 固定幅 PCF・既定。0.005〜0.02（実際の太陽 ≈ 0.009）で接地影はくっきり、遠い影ほど自然にぼける）。
     pub type alias DirectionalShadow = { mapSize = Int32, bias = Float64, normalBias = Float64, pcfRadius = Int32, strength = Float64,
-                                         distance = Float64, casterReach = Float64, snapCells = Int32 }
+                                         distance = Float64, casterReach = Float64, snapCells = Int32, softness = Float64 }
 
     /// 白・intensity 1・影なしの太陽。ほかの値は `{ intensity = 1.2, shadow = Some(Scene3d.directionalShadow()) | Scene3d.directionalLight(d) }` の形で替える。
     pub def directionalLight(direction: Vec3.Vec3): DirectionalLight =
         { direction = direction, color = Color.rgb(1.0, 1.0, 1.0), intensity = 1.0, shadow = None }
 
-    /// mapSize 2048・bias 0.05 m・normalBias 1・pcfRadius 1・strength 0.8・distance 150 m・casterReach 200 m・snapCells 0 の太陽の影。
+    /// mapSize 2048・bias 0.05 m・normalBias 1・pcfRadius 1・strength 0.8・distance 150 m・casterReach 200 m・snapCells 0・softness 0 の太陽の影。
     pub def directionalShadow(): DirectionalShadow =
-        { mapSize = 2048, bias = 0.05, normalBias = 1.0, pcfRadius = 1, strength = 0.8, distance = 150.0, casterReach = 200.0, snapCells = 0 }
+        { mapSize = 2048, bias = 0.05, normalBias = 1.0, pcfRadius = 1, strength = 0.8, distance = 150.0, casterReach = 200.0, snapCells = 0, softness = 0.0 }
 
     /// 端末の区分ごとの太陽の影。Small（スマホ）= mapSize 1024・Medium と Large = 2048。ほかの欄は directionalShadow() と同じ。
     pub def directionalShadowFor(sizeClass: Display.SizeClass): DirectionalShadow = match sizeClass {
@@ -117,7 +118,7 @@ pub mod Scene3d {
     /// forward = カメラの前の向き・distance = min(distance, カメラの far)・fadeWidth = distance の手前から影を薄める幅・radius = 箱の横の半径（world）。
     pub type alias SunShadowSetup = { matrix = Mat4.Mat4, frustum = Frustum.Frustum, mapSize = Int32, pcfRadius = Int32, strength = Float64,
                                       depthBias = Float64, normalShift = Float64, forward = Vec3.Vec3, distance = Float64, fadeWidth = Float64,
-                                      radius = Float64 }
+                                      radius = Float64, softnessScale = Float64 }
 
     /// 太陽の影の地図の約束（GL と CPU で同じ。スポットの shadowMatrix の判定 1〜4 と同じ読み方で、行列だけ正射影）:
     ///   箱の横: カメラの視錐台のうち、目の前の向きの奥行き d が near..D（D = min(distance, far)）の部分の 8 つの角を囲む球。
@@ -1175,8 +1176,9 @@ pub mod Scene3d {
     /// physicalUnits = Physical の光の版（場面の lightUnits が Physical・+pu）・psx = PS1 風の版（場面の psx が Scene3d.Psx.isOn・+psx）。どれも偽なら既定の版（いつも組む）。
     /// skyIrradiance = 景色の拡散の光を混ぜる版（環境マップがあり skyContribution が 0 より大きい・+sh）・
     /// ambientOcclusion = 画面の上の SSAO の mask を読む版（screenInputs に ambientOcclusion がある色の場面・+ao）・
-    /// bakedShadows = ベイクした影を読む版（場面の bakedShadows が Some で pointShadows も Some・+smask。ベイクした物の描き物だけがこの版を使い、ほかの描き物は同じ場面でもこの旗を外した版）。
-    pub type alias PreloadVariant = { pointShadows = Bool, physicalUnits = Bool, psx = Bool, skyIrradiance = Bool, ambientOcclusion = Bool, bakedShadows = Bool }
+    /// bakedShadows = ベイクした影を読む版（場面の bakedShadows が Some で pointShadows も Some・+smask。ベイクした物の描き物だけがこの版を使い、ほかの描き物は同じ場面でもこの旗を外した版）・
+    /// softShadows = 太陽の影を遮蔽物からの距離でぼかす版（PCSS・DirectionalShadow#softness > 0・+pcss）。
+    pub type alias PreloadVariant = { pointShadows = Bool, physicalUnits = Bool, psx = Bool, skyIrradiance = Bool, ambientOcclusion = Bool, bakedShadows = Bool, softShadows = Bool }
 
     /// 場面 scene を描く時に描き手が組む変種（先に上げる宣言に、遊びで出す場面の設定から渡す）。
     // WhyNot: Design の解像度の場面を +ao にしない — 奥行きの Pass の中の場面の矩形は 2D の並びを描く時まで決まらず、場面を先に描く所で mask の場所を決められない。

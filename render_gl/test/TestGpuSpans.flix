@@ -5,7 +5,7 @@ mod Render3d.TestGpuSpans {
     @Test
     def testShadowSpanNamesByLight(): Unit \ Assert =
         let sun = Render3d.ShadowMaps.ShadowSampling.Sun({ matrix = Mat4.identity(), bias = 0.0, normalShift = 0.0, pcfRadius = 0, strength = 1.0,
-                                                           forward = Vec3.zero(), distance = 1.0, fadeWidth = 0.0 });
+                                                           forward = Vec3.zero(), distance = 1.0, fadeWidth = 0.0, softnessScale = 0.0 });
         let spot = Render3d.ShadowMaps.ShadowSampling.Spot({ matrix = Mat4.identity(), bias = 0.0, pcfRadius = 0, strength = 1.0, spotIndex = 0 });
         Assert.assertEq(expected = ("shadow:sun", "shadow:spot"), (Render3d.GpuSpans.shadowSpanOf(sun), Render3d.GpuSpans.shadowSpanOf(spot)))
 

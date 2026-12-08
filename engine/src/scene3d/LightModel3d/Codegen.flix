@@ -786,11 +786,11 @@ pub mod LightModel3d.Codegen {
         { name = "skyAt", model = skyModel(), doc = "skyModel の空の色（太陽の値は LightModel3d.skySunValuesOf）。",
           params = Param.Vec3Param(Vec3Input.SkyDirection) :: Param.Vec3Param(Vec3Input.SkyZenith) :: Param.Vec3Param(Vec3Input.SkyHorizon) ::
                    Param.Vec3Param(Vec3Input.SkyGround) :: Param.ScalarParam(ScalarInput.SkyCurve) :: skySun } ::
-        { name = "pbrAt", model = pbrModelFor(v), doc = "pbrModel の、かすみの前の色（light = lightAt か lightmapLightAt の値・metalRough の x = metallic・y = roughness・z は使わない・materialOcclusion = 材質の AO の絵の値（無ければ 1））。",
+        { name = "pbrAt", model = pbrModelFor(v), doc = "pbrModel の、かすみの前の色（light = lightAt か lightmapLightAt の値・metalRough の x = metallic・y = roughness・z は使わない・ao = SSAO の値（無ければ 1）・materialOcclusion = 材質の AO の絵の値（無ければ 1））。",
           params = Param.Points :: Param.Spots :: Param.Shadow :: Param.PointLit :: p :: n :: Param.Vec3Param(Vec3Input.Albedo) :: Param.Vec3Param(Vec3Input.Light) ::
                    Param.Vec3Param(Vec3Input.MetallicRoughness) :: Param.Vec3Param(Vec3Input.Eye) :: Param.Vec3Param(Vec3Input.SkyZenith) ::
                    Param.Vec3Param(Vec3Input.SkyHorizon) :: Param.Vec3Param(Vec3Input.SkyGround) :: Param.ScalarParam(ScalarInput.SkyCurve) ::
-                   skySun ::: Param.Vec3Param(Vec3Input.EnvironmentColor) :: Param.ScalarParam(ScalarInput.EnvironmentOn) :: sun ::: units ::: materialOcclusion ::
+                   skySun ::: Param.Vec3Param(Vec3Input.EnvironmentColor) :: Param.ScalarParam(ScalarInput.EnvironmentOn) :: sun ::: units ::: Param.ScalarParam(ScalarInput.ScreenAmbientOcclusion) :: materialOcclusion ::
                    Param.Vec3Param(Vec3Input.ScreenReflectionColor) :: Param.Vec3Param(Vec3Input.ScreenReflectionKeep) :: Nil } ::
         { name = "environmentDirectionAt", model = environmentDirection(),
           doc = "environmentDirection の、環境マップを読む向き（長さ 1。metalRough の x は使わない）。",

@@ -364,8 +364,9 @@ mod Render3d.WebGpuShadows {
         let biasAt = at(Render3d.UniformLayout.LightField.PointShadowBias);
         let (bias, normalBias) = values |> Option.map(v -> v#bias) |> Option.getWithDefault((0.0f32, 0.0f32));
         discard buf.putFloat(biasAt, bias).putFloat(biasAt + 4, normalBias);
+        let sunSoftness = samplings |> List.findMap(sunSoftnessOf) |> Option.getWithDefault(0.0);
         discard buf.putFloat(at(Render3d.UniformLayout.LightField.InverseUnitsPerMeterSquared), RenderUtil.f32(Render3d.Light.inverseUnitsPerMeterSquaredOf(scene)));
-        discard buf.putFloat(at(Render3d.UniformLayout.LightField.Pad0), 0.0f32);
+        discard buf.putFloat(at(Render3d.UniformLayout.LightField.SunSoftness), RenderUtil.f32(sunSoftness));
         let psx = Render3d.Light.psxValuesOf(scene);
         let psxAt = at(Render3d.UniformLayout.LightField.Psx);
         discard buf.putFloat(psxAt, Array.get(0, psx)).putFloat(psxAt + 4, Array.get(1, psx)).putFloat(psxAt + 8, Array.get(2, psx)).putFloat(psxAt + 12, Array.get(3, psx));
@@ -387,6 +388,11 @@ mod Render3d.WebGpuShadows {
         case Render3d.ShadowMaps.ShadowSampling.Point(a, slots) => Some((a, slots))
         case Render3d.ShadowMaps.ShadowSampling.Spot(_)  => None
         case Render3d.ShadowMaps.ShadowSampling.Sun(_)   => None
+    }
+
+    def sunSoftnessOf(s: Render3d.ShadowMaps.ShadowSampling): Option[Float64] = match s {
+        case Render3d.ShadowMaps.ShadowSampling.Sun(sun) => Some(sun#softnessScale)
+        case _                                           => None
     }
 
     /// 影の地図の行を形だけで描く時に pipeline を付ける関数の組（付けた pipeline の控えは組ごと・bundle は付けた物を持たずに始まる）。

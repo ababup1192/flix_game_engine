@@ -25,7 +25,7 @@ mod SoftRaster3d.TestSoftRaster3dSun {
         { intensity = 0.5 | Scene3d.directionalLight(Vec3.v3(0.0, -1.0, 0.0)) }
 
     def shadowSettings(): Scene3d.DirectionalShadow =
-        { mapSize = 256, bias = 0.02, normalBias = 0.0, pcfRadius = 0, strength = 0.8, distance = 50.0, casterReach = 20.0, snapCells = 0 }
+        { mapSize = 256, bias = 0.02, normalBias = 0.0, pcfRadius = 0, strength = 0.8, distance = 50.0, casterReach = 20.0, snapCells = 0, softness = 0.0 }
 
     def shadowed(): Scene3d.DirectionalLight =
         { shadow = Some(shadowSettings()) | downward() }
@@ -76,6 +76,12 @@ mod SoftRaster3d.TestSoftRaster3dSun {
     @Test
     def testBoardShadowsTheFloorBelowIt(): Unit \ {Assert, IO} =
         Assert.assertTrue(isNear(0.1, centerRed(sceneOf(Some(shadowed()), true))))
+
+    /// softness > 0（PCSS）でも板の真下の床は影に入り、板が無ければ明るいまま。
+    @Test
+    def testPcssShadowsTheFloorBelowBoard(): Unit \ {Assert, IO} =
+        let pcssSun = { shadow = Some({ softness = 0.04 | shadowSettings() }) | downward() };
+        Assert.assertTrue(isNear(0.1, centerRed(sceneOf(Some(pcssSun), true))) and isNear(0.5, centerRed(sceneOf(Some(pcssSun), false))))
 
     /// 影を落とす物が無ければ（板なし）影は出ない。
     @Test

@@ -5,7 +5,7 @@ def sunCamera(eye: Vec3.Vec3, yaw: Float64, pitch: Float64): Camera3d.Camera3d =
     { eye = eye, yaw = yaw, pitch = pitch, fovY = 1.0, near = 0.5, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }
 
 def sunShadowSettings(): Scene3d.DirectionalShadow =
-    { mapSize = 256, bias = 0.05, normalBias = 1.0, pcfRadius = 1, strength = 0.8, distance = 40.0, casterReach = 20.0, snapCells = 0 }
+    { mapSize = 256, bias = 0.05, normalBias = 1.0, pcfRadius = 1, strength = 0.8, distance = 40.0, casterReach = 20.0, snapCells = 0, softness = 0.0 }
 
 def sunLightOf(shadow: Option[Scene3d.DirectionalShadow]): Scene3d.DirectionalLight =
     { shadow = shadow | Scene3d.directionalLight(Vec3.v3(0.3, -1.0, 0.4)) }
@@ -232,3 +232,16 @@ def testFrustumCornersStayInsideSnappedBox(): Unit \ Assert =
         })
     };
     Assert.assertTrue(List.forAll(inside, cams))
+
+/// softness > 0 の時だけ softnessScale が正で、preloadVariantOf#softShadows が真になり、鍵に +pcss が付く。
+@Test
+def testSoftnessEnablesPcssVariant(): Unit \ Assert =
+    let cam = sunCamera(Vec3.zero(), 0.0, 0.0);
+    let plain = sunShadowScene(cam);
+    let soft = sunSceneWith(cam, Some(sunLightOf(Some({ softness = 0.05 | sunShadowSettings() }))));
+    let vPlain = Scene3d.preloadVariantOf(plain);
+    let vSoft = Scene3d.preloadVariantOf(soft);
+    Assert.assertTrue(sunSetupOf(plain)#softnessScale == 0.0 and sunSetupOf(soft)#softnessScale > 0.0
+                      and not vPlain#softShadows and vSoft#softShadows
+                      and not String.contains(substr = "+pcss", Scene3d.preloadVariantKey(vPlain))
+                      and String.contains(substr = "+pcss", Scene3d.preloadVariantKey(vSoft)))

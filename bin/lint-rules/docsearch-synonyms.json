@@ -107,7 +107,8 @@
     ["プレハブ", "prefab", "scriptableobject", "テンプレート", "template", "雛形"],
     ["場面転換", "画面遷移", "シーン切り替え", "シーン遷移", "暗転", "transition", "フェード", "fade", "ワイプ", "wipe", "クロスフェード", "crossfade"],
     ["カレンダー", "calendar", "暦", "日付", "date", "季節", "season"],
-    ["クリアコート", "clearcoat", "漆", "ニス", "lacquer", "varnish", "coat"]
+    ["クリアコート", "clearcoat", "漆", "ニス", "lacquer", "varnish", "coat"],
+    ["ソフトシャドウ", "softshadow", "pcss", "penumbra", "半影"]
   ],
   "identifiers": [
     {"words": ["lerp", "mix", "interpolate", "blend"], "from": "Godot lerp・Unity Mathf.Lerp・Bevy Mix::mix"},
@@ -149,6 +150,7 @@
     {"words": ["raycast2d", "raycast", "spherecast", "castray"], "from": "Godot RayCast2D・Unity Physics.Raycast・Rapier cast_ray"},
     {"words": ["shaderlab", "visualshader", "shadergraph"], "from": "Godot VisualShader・Unity Shader Graph"},
     {"words": ["standardmaterial3d", "standardmaterial", "meshstandardmaterial", "albedo", "solidmaterial", "emissivematerial"], "from": "Godot StandardMaterial3D・Unity Standard Material・Three.js MeshStandardMaterial・Bevy StandardMaterial"},
-    {"words": ["clearcoat", "clearcoatroughness", "coatmask", "khrmaterialsclearcoat", "withclearcoat"], "from": "Godot clearcoat・Unity Lit Coat Mask・Bevy clearcoat・Three.js clearcoat・glTF KHR_materials_clearcoat"}
+    {"words": ["clearcoat", "clearcoatroughness", "coatmask", "khrmaterialsclearcoat", "withclearcoat"], "from": "Godot clearcoat・Unity Lit Coat Mask・Bevy clearcoat・Three.js clearcoat・glTF KHR_materials_clearcoat"},
+    {"words": ["specularocclusion", "ao", "ssao", "ambientocclusion", "鏡面遮蔽"], "from": "Frostbite / Unreal / Godot Specular Occlusion・SSAO"}
   ]
 }

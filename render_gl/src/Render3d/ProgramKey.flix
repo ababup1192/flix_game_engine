@@ -12,7 +12,7 @@ pub mod Render3d.ProgramKey {
 
     /// 変種のフラグ（ShaderVariant の欄 1 つ）。
     pub enum VariantFlag with Eq, Order {
-        case PointShadows, PhysicalUnits, Psx, SkyIrradiance, AmbientOcclusion, BakedShadows
+        case PointShadows, PhysicalUnits, Psx, SkyIrradiance, AmbientOcclusion, BakedShadows, SoftShadows
     }
 
     /// WebGPU の場面の group 0 に変種が足す binding（Render3dWgsl.variantDeclarations と WebGpuRenderer.Group0.sceneLayoutDesc が並べる順）。
@@ -36,19 +36,23 @@ pub mod Render3d.ProgramKey {
         { flag = VariantFlag.SkyIrradiance, key = "+sh",  kindCodeBit = 2048, billboard = true,  group0 = Group0Binding.LightBuffer :: Nil } ::
         { flag = VariantFlag.AmbientOcclusion, key = "+ao", kindCodeBit = 4096, billboard = true, group0 = Group0Binding.AoMask :: Nil } ::
         { flag = VariantFlag.BakedShadows,  key = "+smask", kindCodeBit = 1048576, billboard = false,
-          group0 = Group0Binding.LightBuffer :: Group0Binding.PointShadowAtlas :: Group0Binding.BakedAtlas :: Nil } :: Nil
+          group0 = Group0Binding.LightBuffer :: Group0Binding.PointShadowAtlas :: Group0Binding.BakedAtlas :: Nil } ::
+        { flag = VariantFlag.SoftShadows,   key = "+pcss",  kindCodeBit = 2097152, billboard = false,
+          group0 = Group0Binding.LightBuffer :: Nil } :: Nil
 
     /// 変種 v のフラグの集まり（render_gl へ入る所で 1 回だけ変える）。
     pub def flagsOf(v: ShaderVariant): Set[VariantFlag] =
         let on = (b: Bool, flag: VariantFlag) -> if (b) flag :: Nil else Nil;
         List.toSet(on(v#pointShadows, VariantFlag.PointShadows) ::: on(v#physicalUnits, VariantFlag.PhysicalUnits) ::: on(v#psx, VariantFlag.Psx)
-                   ::: on(v#skyIrradiance, VariantFlag.SkyIrradiance) ::: on(v#ambientOcclusion, VariantFlag.AmbientOcclusion) ::: on(v#bakedShadows, VariantFlag.BakedShadows))
+                   ::: on(v#skyIrradiance, VariantFlag.SkyIrradiance) ::: on(v#ambientOcclusion, VariantFlag.AmbientOcclusion) ::: on(v#bakedShadows, VariantFlag.BakedShadows)
+                   ::: on(v#softShadows, VariantFlag.SoftShadows))
 
     /// フラグの集まり flags の変種。
     pub def variantOf(flags: Set[VariantFlag]): ShaderVariant =
         { pointShadows = Set.memberOf(VariantFlag.PointShadows, flags), physicalUnits = Set.memberOf(VariantFlag.PhysicalUnits, flags),
           psx = Set.memberOf(VariantFlag.Psx, flags), skyIrradiance = Set.memberOf(VariantFlag.SkyIrradiance, flags),
-          ambientOcclusion = Set.memberOf(VariantFlag.AmbientOcclusion, flags), bakedShadows = Set.memberOf(VariantFlag.BakedShadows, flags) }
+          ambientOcclusion = Set.memberOf(VariantFlag.AmbientOcclusion, flags), bakedShadows = Set.memberOf(VariantFlag.BakedShadows, flags),
+          softShadows = Set.memberOf(VariantFlag.SoftShadows, flags) }
 
     /// 変種 v の、ベイクした影の旗（+smask）を外した版。頂点の色のプログラム（材質の無い物）は 2 本目の uv を持たないので、この版の frag で描く（group 0 の layout は場面の変種のまま）。
     pub def litVariantOf(v: ShaderVariant): ShaderVariant = { bakedShadows = false | v }
@@ -61,7 +65,7 @@ pub mod Render3d.ProgramKey {
     // WhyNot: flagsOf の Set を作らない — 材質の問い合わせが置いた物 1 つごとに通り（kindCodeBitsOf）、
     // 毎コマ数千の Set と表の行を作って捨てる。フラグが 1 つも無い変種（たいていの場面）は表も作らない。
     pub def rowsOf(v: ShaderVariant): List[FlagRow] =
-        if (not (v#pointShadows or v#physicalUnits or v#psx or v#skyIrradiance or v#ambientOcclusion or v#bakedShadows)) Nil
+        if (not (v#pointShadows or v#physicalUnits or v#psx or v#skyIrradiance or v#ambientOcclusion or v#bakedShadows or v#softShadows)) Nil
         else flagRows() |> List.filter(row -> isFlagOn(v, row#flag))
 
     def isFlagOn(v: ShaderVariant, flag: VariantFlag): Bool = match flag {
@@ -71,6 +75,7 @@ pub mod Render3d.ProgramKey {
         case VariantFlag.SkyIrradiance    => v#skyIrradiance
         case VariantFlag.AmbientOcclusion => v#ambientOcclusion
         case VariantFlag.BakedShadows     => v#bakedShadows
+        case VariantFlag.SoftShadows      => v#softShadows
     }
 
     /// 点光源の影なし・Legacy の光・PS1 風なし・景色の拡散の光なしの変種。

@@ -286,11 +286,12 @@ pub mod SoftRaster3d.Internal.Pixel {
             let (hitR, hitG, hitB, sure) = ssrOf(env, material, (px, py, pz), normal, roughness);
             // WhyNot: 辿らない画素（ほとんどの光沢の画素）で線形への変換を呼ばない。
             let (ssrR, ssrG, ssrB) = if (sure > 0.0) (Texture3d.srgbToLinearLut(env#lut, hitR) * sure, Texture3d.srgbToLinearLut(env#lut, hitG) * sure, Texture3d.srgbToLinearLut(env#lut, hitB) * sure) else (0.0, 0.0, 0.0);
+            let screenAo = screenAoAt(env, pixel)#screen;
             let (cr, cg, cb) = SoftRaster3dLight.pbrAt(points, spots, shadow, pointLit, px, py, pz, lightNormal#x, lightNormal#y, lightNormal#z, br, bg, bb, lr, lg, lb,
                                                        metallic, roughness, 0.0, ex, ey, ez, zr, zg, zb, hr, hg, hb, gr, gg, gb, curve,
                                                        tx, ty, tz, dr, dg, db, lr2, lg2, lb2, inner, outer, power,
                                                        er, eg, eb, if (Option.isEmpty(env#environment)) 0.0 else 1.0, sx, sy, sz, sr, sg, sb, sunLit,
-                                                       physical, inverseUnits, materialAo,
+                                                       physical, inverseUnits, screenAo, materialAo,
                                                        ssrR, ssrG, ssrB, 1.0 - sure, 1.0 - sure, 1.0 - sure);
             let (fr, fg, fb) = match clearcoatOf(material) {
                 case None => (cr, cg, cb)
@@ -305,7 +306,7 @@ pub mod SoftRaster3d.Internal.Pixel {
                                                                   0.0, cc#roughness, 0.0, ex, ey, ez, zr, zg, zb, hr, hg, hb, gr, gg, gb, curve,
                                                                   tx, ty, tz, dr, dg, db, lr2, lg2, lb2, inner, outer, power,
                                                                   cer, ceg, ceb, if (Option.isEmpty(env#environment)) 0.0 else 1.0, sx, sy, sz, sr, sg, sb, sunLit,
-                                                                  physical, inverseUnits, materialAo,
+                                                                  physical, inverseUnits, screenAo, materialAo,
                                                                   0.0, 0.0, 0.0, 1.0, 1.0, 1.0);
                     let ccNv = viewDotAt(cn, (px, py, pz), env#eye);
                     let ccFresnel = 1.0 - transmissionOf(cc#roughness, ccNv);

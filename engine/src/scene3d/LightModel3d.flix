@@ -278,6 +278,18 @@ pub mod LightModel3d {
         let screen = if (v#ambientOcclusion) Vec3Expr.Scale(light, ScalarExpr.In(ScalarInput.ScreenAmbientOcclusion)) else light;
         materialOccluded(v, screen)
 
+    /// 映り込みに SSAO の鏡面遮蔽（Lagarde / Frostbite の specular occlusion: clamp01((n·v + ao)^(roughness²) − 1 + ao)）を掛ける。
+    /// withSurface の中（nv と roughness が束縛された範囲）で使う。変種 ambientOcclusion でなければ light のまま（SSAO を使わない場面の字は 1 字も変わらない）。
+    def screenSpecularOccluded(v: LightVariant, light: Vec3Expr): Vec3Expr =
+        if (not v#ambientOcclusion) light
+        else {
+            let ao = ScalarExpr.In(ScalarInput.ScreenAmbientOcclusion);
+            let r = ScalarExpr.Ref("roughness");
+            let base = ScalarExpr.Add(ScalarExpr.Ref("nv"), ao);
+            let factor = ScalarExpr.Clamp01(ScalarExpr.Add(ScalarExpr.Sub(ScalarExpr.Pow(base, ScalarExpr.Mul(r, r)), ScalarExpr.Num(1.0)), ao));
+            Vec3Expr.Scale(light, factor)
+        }
+
     /// light に材質の AO を掛けた物（変種 materialOcclusion でなければ light のまま）。
     def materialOccluded(v: LightVariant, light: Vec3Expr): Vec3Expr =
         if (v#materialOcclusion) Vec3Expr.Scale(light, ScalarExpr.In(ScalarInput.MaterialOcclusion)) else light
@@ -373,7 +385,7 @@ pub mod LightModel3d {
         let light = Vec3Expr.In(Vec3Input.Light);
         let diffuse = Vec3Expr.Scale(Vec3Expr.Mul(Vec3Expr.In(Vec3Input.Albedo), light), ScalarExpr.Sub(ScalarExpr.Num(1.0), ScalarExpr.Ref("metallic")));
         withSurface(Vec3Expr.Add(Vec3Expr.Add(diffuse, Vec3Expr.Add(Vec3Expr.Add(Vec3Expr.SumPoints(pointSpecular(v)), Vec3Expr.SumSpots(spotSpecular(v))), sunSpecular())),
-                                 materialOccluded(v, skyReflection(v))))
+                                 materialOccluded(v, screenSpecularOccluded(v, skyReflection(v)))))
 
     /// 面の値（metallic・roughness・α・α²・F0・目への向き v・n·v・見る側の項 viewTerm・分布の係数 dScale）を body の中で使えるようにする。
     /// 光のループの中の式は、これらをループの外で 1 回だけ計算した値として読む（光 1 本ごとに計算し直さない）。

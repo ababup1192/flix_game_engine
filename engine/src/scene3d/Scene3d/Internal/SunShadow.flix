@@ -31,10 +31,13 @@ pub mod Scene3d.Internal.SunShadow {
             let proj = Mat4.orthographic({ left = snappedX - radius, right = snappedX + radius, bottom = snappedY - radius, top = snappedY + radius,
                                            near = depth - radius - reach, far = depth + radius });
             let matrix = Mat4.mul(proj, view);
+            let depthRange = reach + 2.0 * radius;
+            let softnessScale = if (Float64.isFinite(s#softness) and s#softness > 0.0 and texel > 0.0) (depthRange * s#softness) / texel else 0.0;
             Some({ matrix = matrix, frustum = Frustum.ofClipMatrix(matrix), mapSize = size,
                    pcfRadius = Int32.max(0, Int32.min(s#pcfRadius, Scene3d.maxShadowPcfRadius())), strength = s#strength,
-                   depthBias = Float64.max(0.0, s#bias) / (reach + 2.0 * radius), normalShift = Float64.max(0.0, s#normalBias) * texel,
-                   forward = Camera3d.forward(cam), distance = distance, fadeWidth = Float64.max(distance * 0.1, 0.000001), radius = radius })
+                   depthBias = Float64.max(0.0, s#bias) / depthRange, normalShift = Float64.max(0.0, s#normalBias) * texel,
+                   forward = Camera3d.forward(cam), distance = distance, fadeWidth = Float64.max(distance * 0.1, 0.000001),
+                   radius = radius, softnessScale = softnessScale })
         }
 
     /// 視錐台を囲む球の半径 r・地図の一辺 size・格子の細かさ n から、箱の半分の幅・地図の 1 画素の world の幅・中心を丸める格子の幅。

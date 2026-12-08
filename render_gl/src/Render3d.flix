@@ -95,7 +95,7 @@ mod Render3d {
     /// normalShift = 受ける点を法線の向きへずらす world の長さ・forward = カメラの前の向き・fade = (distance, fadeWidth)。
     pub type alias SunShadowUse = {
         tex = Int32, matrix = Array[Float32, Static], bias = Float64, normalShift = Float64, pcfRadius = Int32, strength = Float64,
-        forward = Array[Float32, Static], distance = Float64, fadeWidth = Float64
+        forward = Array[Float32, Static], distance = Float64, fadeWidth = Float64, softnessScale = Float64
     }
 
     /// 塗りのシェーダーへ渡す点光源の影（Scene3d.PointShadows.atlasOf の値を uniform の並びにした物・pointShadowUseOf）。tex = atlas（深度の 2d-array）・

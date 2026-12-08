@@ -44,7 +44,7 @@ mod Render3d.TestShaderLibrary {
 
     def variants(): List[Render3d.ProgramKey.ShaderVariant] =
         Render3d.ProgramKey.defaultShaderVariant() ::
-        { pointShadows = true, physicalUnits = false, psx = true, skyIrradiance = true, ambientOcclusion = true, bakedShadows = false } :: Nil
+        { pointShadows = true, physicalUnits = false, psx = true, skyIrradiance = true, ambientOcclusion = true, bakedShadows = false, softShadows = false } :: Nil
 
     /// (鍵, 直に print した字, 部品を入れた字) の組。
     def materialPairs(): List[(String, String, String)] \ IO =
@@ -75,7 +75,7 @@ mod Render3d.TestShaderLibrary {
     @Test
     def testBillboardFragmentDependsOnlyOnBillboardVariant(): Unit \ Assert =
         let all = flags() |> List.flatMap(ao -> flags() |> List.flatMap(ps -> flags() |> List.flatMap(pu -> flags() |> List.flatMap(psx -> flags() |> List.map(sh ->
-            { pointShadows = ps, physicalUnits = pu, psx = psx, skyIrradiance = sh, ambientOcclusion = ao, bakedShadows = false })))));
+            { pointShadows = ps, physicalUnits = pu, psx = psx, skyIrradiance = sh, ambientOcclusion = ao, bakedShadows = false, softShadows = false })))));
         let differs = all |> List.filter(v -> {
             let bv = Render3d.ProgramKey.billboardVariantOf(v);
             Render3dWgsl.billboardFragmentSourceFor(v) != Render3dWgsl.billboardFragmentSourceFor(bv) or

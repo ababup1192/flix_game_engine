@@ -13,7 +13,7 @@ pub mod Render3d.Uniforms {
         case Ambient, Hemisphere, ToonSteps, PointCount, PointPos, PointColor, PointRange
         case SpotCount, SpotPos, SpotDir, SpotColor, SpotRange, SpotCone, FogOn, FogColor, FogRange, Eye
         case ShadowOn, ShadowSpot, ShadowMatrix, ShadowMap, ShadowBias, ShadowPcf, ShadowStrength
-        case SunDir, SunColor, SunShadowOn, SunMatrix, SunMap, SunBias, SunNormalShift, SunPcf, SunStrength, SunForward, SunFade
+        case SunDir, SunColor, SunShadowOn, SunMatrix, SunMap, SunBias, SunNormalShift, SunPcf, SunStrength, SunForward, SunFade, SunSoftness
         case PointShadow(Int32)
         case PointShadows
         case PointShadowAtlas, PointShadowBias, PointShadowMap
@@ -95,6 +95,7 @@ pub mod Render3d.Uniforms {
             case R3dUniform.SunStrength     => row("uSunStrength", "float")
             case R3dUniform.SunForward      => row("uSunForward", "vec3")
             case R3dUniform.SunFade         => row("uSunFade", "vec2")
+            case R3dUniform.SunSoftness     => row("uSunSoftness", "float")
             case R3dUniform.PointShadow(i)  => row("uPointShadow[${i}]", "vec4")
             case R3dUniform.PointShadows    => arrayRow("uPointShadow", "vec4", p)
             case R3dUniform.PointShadowAtlas => row("uPointShadowAtlas", "vec4")
@@ -169,7 +170,7 @@ pub mod Render3d.Uniforms {
         R3dUniform.SpotCone :: R3dUniform.FogOn :: R3dUniform.FogColor :: R3dUniform.FogRange :: R3dUniform.Eye ::
         R3dUniform.ShadowOn :: R3dUniform.ShadowSpot :: R3dUniform.ShadowMatrix :: R3dUniform.ShadowMap :: R3dUniform.ShadowBias :: R3dUniform.ShadowPcf ::
         R3dUniform.ShadowStrength :: R3dUniform.SunDir :: R3dUniform.SunColor :: R3dUniform.SunShadowOn :: R3dUniform.SunMatrix :: R3dUniform.SunMap ::
-        R3dUniform.SunBias :: R3dUniform.SunNormalShift :: R3dUniform.SunPcf :: R3dUniform.SunStrength :: R3dUniform.SunForward :: R3dUniform.SunFade ::
+        R3dUniform.SunBias :: R3dUniform.SunNormalShift :: R3dUniform.SunPcf :: R3dUniform.SunStrength :: R3dUniform.SunForward :: R3dUniform.SunFade :: R3dUniform.SunSoftness ::
         R3dUniform.PointShadows :: R3dUniform.PointShadowAtlas :: R3dUniform.PointShadowBias :: R3dUniform.PointShadowMap ::
         R3dUniform.InverseUnitsPerMeterSquared :: R3dUniform.Psx :: R3dUniform.PsxTarget :: R3dUniform.VertexSnap :: R3dUniform.Sh :: R3dUniform.SkyContribution ::
         R3dUniform.Zenith :: R3dUniform.Horizon :: R3dUniform.Ground :: R3dUniform.Curve :: R3dUniform.SkySunDir :: R3dUniform.SkySunDisk :: R3dUniform.SkySunGlow :: R3dUniform.EnvOn :: R3dUniform.EnvBoxOn :: R3dUniform.EnvBoxMin ::
@@ -408,6 +409,7 @@ pub mod Render3d.Uniforms {
             case R3dUniform.SunStrength     => (Ty.F32, scene("uSunStrength"))
             case R3dUniform.SunForward      => (Ty.Vec3, scene("uSunForward"))
             case R3dUniform.SunFade         => (Ty.Vec2, scene("uSunFade"))
+            case R3dUniform.SunSoftness     => (Ty.F32, light("uSunSoftness"))
             case R3dUniform.PointShadow(_)  => (Ty.Vec4, light("uPointShadow"))
             case R3dUniform.PointShadows    => (Ty.Vec4, light("uPointShadow"))
             case R3dUniform.PointShadowAtlas => (Ty.Vec4, light("uPointShadowAtlas"))

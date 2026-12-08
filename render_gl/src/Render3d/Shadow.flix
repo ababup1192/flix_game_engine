@@ -338,7 +338,7 @@ mod Render3d.Shadow {
             Cast.Sun({ tex = target#tex, matrix = matrixArray(s#matrix), bias = s#bias, normalShift = s#normalShift,
                        pcfRadius = s#pcfRadius, strength = s#strength,
                        forward = Array#{ RenderUtil.f32(f#x), RenderUtil.f32(f#y), RenderUtil.f32(f#z) } @ Static,
-                       distance = s#distance, fadeWidth = s#fadeWidth })
+                       distance = s#distance, fadeWidth = s#fadeWidth, softnessScale = s#softnessScale })
     }
 
     /// 塗りの間だけ影の地図を影の unit（スポットは 7・太陽は 13・点光源の atlas は 14）に貼る（unit 0 へ戻して返す）。None なら何もしない。
@@ -410,7 +410,8 @@ mod Render3d.Shadow {
                 put1i(gl, locs, R3dUniform.SunPcf, s#pcfRadius);
                 put1f(gl, locs, R3dUniform.SunStrength, RenderUtil.f32(s#strength));
                 put3fv(gl, locs, R3dUniform.SunForward, s#forward);
-                put2f(gl, locs, R3dUniform.SunFade, RenderUtil.f32(s#distance), RenderUtil.f32(s#fadeWidth))
+                put2f(gl, locs, R3dUniform.SunFade, RenderUtil.f32(s#distance), RenderUtil.f32(s#fadeWidth));
+                put1f(gl, locs, R3dUniform.SunSoftness, RenderUtil.f32(s#softnessScale))
         }
 
     /// 点光源の影の uniform を入れる（putShadow と同じ決まり。変種 +ps でないプログラムは何もしない・影の無い場面は全部の slot が −1 で、
