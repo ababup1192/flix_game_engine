@@ -1,0 +1,40 @@
+# 見本の一巡（bin/fge video e2e/tour.flow）。老人との会話 → 字送り → 選択肢 → 夕方 → 店員の買い物 → 旅人 → 履歴の窓。
+# 話し手の立ち絵が明るくなる所が見どころ（話している間は tone が 1）。
+fps 30
+start gate
+mark in_tour
+wait 2.5
+tap confirm                                  # 字送りを飛ばして 1 行目を出し切る
+wait 1.2
+tap confirm
+until options=2 max 10
+wait 1.5
+tap down
+wait 0.7
+tap up
+wait 0.7
+tap confirm                                  # 引き受ける
+wait 3.5
+tap confirm
+until bg=dusk max 8
+wait 4
+until speaker=elder max 8
+wait 1.5
+tap confirm
+until speaker=clerk max 10
+wait 2
+tap confirm
+until options=2 max 10
+wait 1.5
+tap confirm                                  # 買う
+wait 2
+tap confirm
+until speaker=traveler max 10
+wait 3.5
+tap confirm
+wait 1
+tap log                                      # 履歴を開く
+wait 4
+tap cancel                                   # 履歴を閉じる
+wait 3
+mark out_tour

@@ -27,4 +27,8 @@ clerk: いらっしゃい。薬草が入ってますよ。
 -> やめる
     clerk: またどうぞ。
 <<hide clerk>>
+<<show traveler at=center>>
+<<beat 0.5>>
+traveler: いい村だ。今夜はここで休ませてもらうよ。
+<<hide traveler>>
 ===
