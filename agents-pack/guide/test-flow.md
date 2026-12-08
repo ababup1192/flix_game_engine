@@ -24,4 +24,4 @@ keywords: セーブ, ロード, 続きから, 記録, save, PropertyTest, Doc �
 | Doc の schema を作る | `DocSpec.writeSchemas` を project.json の tasks から（手で書かない） |
 | 出した版のセーブが新しい版でも読めるか | `test/save-samples/*.json` + `SaveFormat.checkSamples(フォルダ, 読み関数, 形式)` が `Nil`（engine の `docs/save-compat.md`） |
 | 知らせ（`Log.warnThen`）の経路と文面をテストで確かめる | `let (value, lines) = LogCapture.capture(() -> 式)`（System.setErr を自分で差し替えない） |
-| flow の `mark in_<名前>` / `out_<名前>` の区間を動画（音付き mp4）にする | `bin/fge video e2e/<名前>.flow`（→ `debug/video/<名前>.mp4`・`in_<名前>@4` は 4 倍速・組が無ければ全体・`--cpu`・`--fps`・`--out`・`make video FLOW=…`。ffmpeg が要る。自前の絵の道は `VideoOut.flowTake` → `writeFrames`（Pass は `writeFramesWithPasses`）で、区間の切り出しは `Flow.Cut`） |
+| 動画（音付き mp4）を撮る。撮りたい状況を `start <名前> key=value` か `start shot:<場面>` で組み → `mark in_<名前>` ～ `out_<名前>` で囲む（表紙から `wait` で歩いて行かない） | `bin/fge video e2e/<名前>.flow`（→ `debug/video/<名前>.mp4`・始まりから先で待つ所だけ `until <問い> max <秒>`・`in_<名前>@4` は時間の流れを縮めて見せたい区間だけ・組が無ければ全体・`--cpu`・`--fps`・`--out`・`make video FLOW=…`。ffmpeg が要る。見本は雛形の `e2e/tape.flow`。自前の絵の道は `VideoOut.flowTake` → `writeFrames`（Pass は `writeFramesWithPasses`）で、区間の切り出しは `Flow.Cut`） |

@@ -1,7 +1,14 @@
-# テープ（make tape FLOW=e2e/tape.flow）の見本: 主人公を歩かせる。mark の名前が頁のシーンになる（1 つずつ）。
+# 動画・テープの見本。主人公を右へ歩かせる。
+# ① 撮り方: bin/fge video e2e/tape.flow（mp4 は debug/video/ へ。頁が要る時は make tape FLOW=e2e/tape.flow）。
+#    撮りたい区間を mark in_<名前> ～ mark out_<名前> で囲む。囲んだ所だけが動画になる。mark <場面名> は tape の頁の名前（1 つずつ）。
+# ② 始まり: 表紙から歩いて行かず、撮りたい状況を start で組む（start <名前> key=value か start shot:<場面>。一覧は e2e/vocab.json の starts）。
+#    始まりから先でどうしても待つ所だけ until <問い> max <秒>。
+# ③ 倍速（mark in_<名前>@4）は、時間の流れそのものを縮めて見せたい区間だけ。待ちを飛ばす道具には使わない。
 fps 30
 start at x=60 y=200
 mark walk
+mark in_walk
 hold right 1.0
+mark out_walk
 mark stop
 wait 0.5
