@@ -39,4 +39,27 @@ mod TestMaterialBuildKeys {
         Assert.assertEq(expected = (false, true),
             (ShaderDoc.Internal.SpecKey.eqMaterialExact(a#spec, a#emission, a#metallicRoughnessShade, b#spec, b#emission, b#metallicRoughnessShade),
              ShaderGen.eqMaterial(a#spec, a#emission, a#metallicRoughnessShade, b#spec, b#emission, b#metallicRoughnessShade)))
+
+    /// solidMaterial は単色の不透明 Spec を持ち、絵も発光も持たない。
+    @Test
+    def testSolidMaterialUsesSolidShadeAndOpaqueAlpha(): Unit \ Assert =
+        let c = Color.rgb(0.2, 0.5, 0.8);
+        let f = Scene3d.materialFieldsOf(Scene3d.solidMaterial(c));
+        let ok = match f#spec#out {
+            case ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid(s), alpha = ShaderDoc.Field.Const(a) }) =>
+                s#r == c#r and s#g == c#g and s#b == c#b and a == 1.0
+            case _ => false
+        };
+        Assert.assertEq(expected = (true, true, Nil), (ok, Option.isEmpty(f#emission), Scene3d.materialTexReadsOf(f)))
+
+    /// emissiveMaterial はベース色と発光色に同じ色を入れ、強さを emissionIntensity に設定する。
+    @Test
+    def testEmissiveMaterialSetsEmissionAndIntensity(): Unit \ Assert =
+        let c = Color.rgb(1.0, 0.6, 0.2);
+        let lit = Scene3d.materialFieldsOf(Scene3d.emissiveMaterial(c, 2.5));
+        let hasGlow = match lit#emission {
+            case Some(ShaderDoc.Shade.Solid(s)) => s#r == c#r and s#g == c#g and s#b == c#b
+            case _ => false
+        };
+        Assert.assertEq(expected = (true, 2.5), (hasGlow, lit#emissionIntensity))
 }

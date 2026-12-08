@@ -517,6 +517,15 @@ pub mod Scene3d {
         let MaterialData.MaterialData(r) = m;
         r
 
+    /// 単色の不透明 3D 材質（Godot StandardMaterial3D・Unity Standard Material・Bevy StandardMaterial の単色版）。
+    /// 金属っぽさや粗さは `|> Scene3d.withMetallicRoughness(metallic, roughness)` で続けて付ける。
+    pub def solidMaterial(color: Color): Material3d = Scene3d.Internal.MaterialBuild.solidMaterial(color)
+
+    /// 自分で光る単色の 3D 材質（クリスタル・松明・ネオンなど。ブルームと組み合わせる）。
+    /// ベース色と発光色の両方に `color` を入れ、強さを `withEmissionIntensity(intensity)` で設定する。
+    pub def emissiveMaterial(color: Color, intensity: Float64): Material3d =
+        solidMaterial(color) |> withEmission(ShaderDoc.Shade.Solid(color)) |> withEmissionIntensity(intensity)
+
     /// 絵 1 枚 × 頂点の色の材質（絵の r・g・b に VertexColor の r・g・b を掛け、α は絵の α）。filter = 絵の読み方（ドット絵なら Nearest）。
     /// 頂点の色が灰色の形（Kd の無い OBJ の材質は 0.6）に貼ると、その分だけ暗くなる。
     pub def texturedMaterial(texture: String, filter: ShaderDoc.FilterMode): Material3d = Scene3d.Internal.MaterialBuild.texturedMaterial(texture, filter)

@@ -68,6 +68,10 @@ pub mod Scene3d.Internal.MaterialBuild {
     pub def withoutPbrParams(params: Map[String, Float64]): Map[String, Float64] =
         Map.remove(pbrParamOcclusion(), Map.remove(pbrParamRoughness(), Map.remove(pbrParamMetallic(), params)))
 
+    pub def solidMaterial(color: Color): Material3d =
+        material({ name = "scene3d:solid", cycleRate = 0.0, bindings = Nil,
+                   out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid(color), alpha = ShaderDoc.Field.Const(1.0) }) })
+
     pub def texturedMaterial(texture: String, filter: ShaderDoc.FilterMode): Material3d =
         let read = (chan: ShaderDoc.TexChan) -> ShaderDoc.Field.Sampler({ filter = filter, of = ShaderDoc.Field.Tex({ name = texture, chan = chan }) });
         let tinted = (chan: ShaderDoc.TexChan) ->

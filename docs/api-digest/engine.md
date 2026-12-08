@@ -1809,6 +1809,10 @@
 - `pub def withWrap(w: Wrap, m: Material3d): Material3d`
 - 材質の中身を読む（GL・CPU・鍵が使う）。
   `pub def materialFieldsOf(m: Material3d): MaterialFields`
+- 単色の不透明 3D 材質（Godot StandardMaterial3D・Unity Standard Material・Bevy StandardMaterial の単色版）。
+  `pub def solidMaterial(color: Color): Material3d`
+- 自分で光る単色の 3D 材質（クリスタル・松明・ネオンなど。ブルームと組み合わせる）。
+  `pub def emissiveMaterial(color: Color, intensity: Float64): Material3d`
 - 絵 1 枚 × 頂点の色の材質（絵の r・g・b に VertexColor の r・g・b を掛け、α は絵の α）。filter = 絵の読み方（ドット絵なら Nearest）。
   `pub def texturedMaterial(texture: String, filter: ShaderDoc.FilterMode): Material3d`
 - 1 つの材質が読める (テクスチャ名, 補間) の組の上限（ShaderDoc.materialTexReads の並びの前から。法線マップは別枠）。
