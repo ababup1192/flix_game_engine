@@ -1,0 +1,14 @@
+{
+  "name": "save-slots",
+  "summary": "セーブ枠（手動・オート・クイック）・ページ・上書きの確認の要求・ノードへ入るたびのオートセーブ。Plugin.Save を枠ごとに持ち、枠の中身は Plugin.Conversation の戻る先＋見せる字＋サムネの鍵。描く物は持たず view で枠の一覧を返す。Plugin.SaveSlots（写して使う）",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [
+    "save",
+    "conversation"
+  ],
+  "engine": "",
+  "usage": "起動の Controls.loadDocs で SaveSlots.loadAll(SaveSlots.codec(), 枠の数, 1 ページの数) を Res へ・World の欄 slots に持たせ、Main に SaveSlots.outputs(codec, 枠の数, w -> w#slots) を App.addOutput。保存は SaveSlots.save(slot, meta, w)（Confirm なら確認の窓 → confirm / cancel）・hooks の line に SaveSlots.onLine(describe, ...)・クイックは quicksave・描くのは SaveSlots.view(w)・戻るのは entryAt の e#mark を Conversation.restoreTo へ"
+}

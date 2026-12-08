@@ -4,7 +4,9 @@
 mod View {
 
     use fge::{App, Color, Num, RawDraw, Rect2, Render, ShaderDoc, SortingLayer, Vec2, ZStack}
+    use Plugin.Backlog
     use Plugin.Conversation
+    use Plugin.SaveSlots
     use ZOrder.Layer
 
     pub enum Press with Eq {
@@ -22,13 +24,17 @@ mod View {
         talk = Conversation.View,
         fx = { prev = String, next = String, mix = Float64, offset = Vec2.Vec2 },
         cast = List[String],
-        backlog = Option[List[String]]
+        backlog = Option[List[String]],
+        saves = Option[(SaveSlots.View, Int32)]
     }
 
     pub def inputOf(res: Res.Res, w: World.World): In =
         { t = w#t, shader = res#shader, figure = res#figure, looks = Map#{ "elder" => res#elder, "clerk" => res#clerk, "traveler" => res#traveler }, theme = res#theme, talk = Conversation.view(w), fx = ScreenFx.view(w),
           cast = w#cast,
-          backlog = if (w#backlogOpen) Some(w#log |> List.take(8) |> List.map(e -> "${e#speaker}  ${e#text}")) else None }
+          backlog = if (w#screen == World.Screen.Log) Some(List.reverse(Backlog.view(w)) |> List.take(8) |> List.map(rowText)) else None,
+          saves = match w#screen { case World.Screen.Saves(i) => Some((SaveSlots.view(w), i)) case _ => None } }
+
+    def rowText(item: Backlog.Item): String = if (item#kind == Backlog.Kind.Chose) "> ${item#text}" else "${item#speaker}  ${item#text}"
 
     pub def frame(ctx: App.ViewCtx, res: Res.Res, w: World.World): List[Render.PlacedItem] =
         SortingLayer.compose(ctx, layers(ctx, inputOf(res, w)))
@@ -132,7 +138,11 @@ mod View {
             case Some(rows) => backlogPanel(w, ctx, rows)
             case None       => Nil
         };
-        ZStack.of(ZStack.leaf(List.flatten(panel :: name :: body :: log :: Nil))
+        let saves = match w#saves {
+            case Some((v, cursor)) => savesPanel(w, ctx, v, cursor)
+            case None              => Nil
+        };
+        ZStack.of(ZStack.leaf(List.flatten(panel :: name :: body :: log :: saves :: Nil))
             :: ZStack.leaf(List.flatten(options)) :: List.append(advance, optionHits))
 
     def optionRect(top: Float64, i: Int32): Rect2.Rect2 =
@@ -149,4 +159,19 @@ mod View {
         let c = colors(w);
         { at = { x = 8.0, y = 8.0 }, item = RawDraw.box({ x = 464.0, y = 130.0 }, c#bg, 4) }
             :: (rows |> List.mapWithIndex((i, row) -> textAt(w, ctx, { x = 16.0, y = 14.0 + Int32.toFloat64(i) * 14.0 }, 11.0, c#accentLight, String.take(40, row))))
+
+    // ── セーブの画面 ──
+
+    def cellText(label: String, c: SaveSlots.Cell): String =
+        if (c#filled) "${label}  ${c#stamp}  ${c#place}  ${String.take(16, c#excerpt)}" else "${label}  （空き）"
+
+    def savesPanel(w: In, ctx: App.ViewCtx, v: SaveSlots.View, cursor: Int32): List[Render.PlacedItem] =
+        let c = colors(w);
+        let rowAt = (i, color, text) -> textAt(w, ctx, { x = 16.0, y = 14.0 + Int32.toFloat64(i) * 16.0 }, 12.0, color, text);
+        let fixed = (cellText("オート", v#auto) :: cellText("クイック", v#quick) :: Nil)
+            |> List.mapWithIndex((i, text) -> rowAt(i, c#accentDark, text));
+        let manual = v#cells |> List.mapWithIndex((i, cell) -> rowAt(i + 2, if (i == cursor) c#accent else c#accentLight,
+            "${if (i == cursor) ">" else " "} ${cellText("枠 ${cell#slot - 1}", cell)}"));
+        let foot = rowAt(6, c#accent, if (Option.nonEmpty(v#asking)) "上書きしますか？ Enter = はい / Esc = やめる" else "ページ ${v#page + 1}/${v#pages}  Enter 保存  L ロード  Esc 閉じる");
+        { at = { x = 8.0, y = 8.0 }, item = RawDraw.box({ x = 464.0, y = 130.0 }, c#bg, 4) } :: foot :: List.append(fixed, manual)
 }

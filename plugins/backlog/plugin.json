@@ -1,0 +1,13 @@
+{
+  "name": "backlog",
+  "summary": "会話の履歴（出た行・選んだ選択肢・上限つき）・既読の鍵・そこへ戻る・1 つ前の台詞へ戻る。Plugin.Conversation の hooks#line・hooks#chose から受け、描く物は持たず view で古い順の行を返す。Plugin.Backlog（写して使う）",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [
+    "conversation"
+  ],
+  "engine": "",
+  "usage": "World の欄に backlog = Backlog.empty(200) と conversation を持たせ、Conversation.Hooks の line = Backlog.recordLine・chose = Backlog.recordChoice を渡す。描くのはゲーム: Backlog.view(w) の行（古い順・canReturn）。戻るのは Backlog.rollbackTo(program, now, hooks, i, w) / Backlog.rollback(program, now, hooks, w)・既読は Backlog.isRead(line, w)"
+}

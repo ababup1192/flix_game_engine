@@ -2,6 +2,7 @@
 mod Res {
 
     use fge::{PxSpriteAtlas, PxSpriteDoc, ShaderDoc, ShaderJson, Yarn}
+    use Plugin.SaveSlots
 
     /// 描く元の束。
     pub type alias Res = {
@@ -16,13 +17,15 @@ mod Res {
         elder = ShaderDoc.Spec,
         clerk = ShaderDoc.Spec,
         traveler = ShaderDoc.Spec,
-        dialogue = Yarn.Program
+        dialogue = Yarn.Program,
+        slots = SaveSlots.State
     }
 
     pub def defaults(): Res =
         let (baked, key) = bakeAtlas(ThemeDoc.defaults(), PxSpriteDoc.empty());
         { game = GameDoc.defaults(), keys = KeysDoc.defaults(), theme = ThemeDoc.defaults(), sprites = PxSpriteDoc.empty(),
-          atlas = baked, atlasKey = key, shader = ShaderDoc.demoSurface(), figure = ShaderDoc.demoSurface(), elder = ShaderDoc.demoSurface(), clerk = ShaderDoc.demoSurface(), traveler = ShaderDoc.demoSurface(), dialogue = Yarn.empty() }
+          atlas = baked, atlasKey = key, shader = ShaderDoc.demoSurface(), figure = ShaderDoc.demoSurface(), elder = ShaderDoc.demoSurface(), clerk = ShaderDoc.demoSurface(), traveler = ShaderDoc.demoSurface(), dialogue = Yarn.empty(),
+          slots = SaveSlots.empty(6, 3) }
 
     // WhyNot: docId を別に付けない。project.json の editor.resources[] の id と同じにする。
     // WhyNot: sprite の行を theme より前へ動かさない。元が全部そろう行（sprite）を最後に置き、重いアトラスの作り直しを 1 回で済ませる。

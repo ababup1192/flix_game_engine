@@ -1,0 +1,31 @@
+# セーブの一巡。ノードへ入ってオートセーブ → クイックセーブ → 先へ読み進めてクイックロードで戻る → セーブの画面で手動の枠へ保存・上書きの確認。
+fps 30
+start gate
+wait 2.5
+tap confirm
+wait 1.2
+tap confirm
+wait 2.5
+expect filled>=1                             # ノードの頭でオートセーブ済み
+expect options=2
+tap quicksave
+wait 0.3
+expect filled>=2
+tap confirm                                  # 引き受ける
+wait 0.5
+expect options=0
+tap quickload                                # 選択肢の所へ戻る
+wait 0.5
+expect options=2
+tap slots
+wait 0.3
+tap confirm                                  # 手動の枠 1 へ保存
+wait 0.3
+expect filled>=3
+tap confirm                                  # 同じ枠へ → 上書きの確認が出る
+wait 0.3
+tap confirm                                  # はい
+wait 0.3
+tap cancel                                   # 画面を閉じる
+wait 0.3
+expect options=2

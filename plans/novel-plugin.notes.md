@@ -34,3 +34,10 @@
 
 ## 12-08 髪の比べ（案 A: 4 関数のまま・案 B: sdPolygon）
 - B は sdPolygon（辺への距離の最小＋右への線の交差の偶奇で符号）を ExprSdf に足した。clerk 0.983・traveler 0.985（A は 0.930・0.950）。点の列は下絵から台本で自動に拾って間引いた物（手で打っていない）。
+
+## 12-08 段 A・段 B 担当（conversation の口・backlog・save-slots）
+- conversation に足した口: hooks#line（行が見える時・Silent の流し直しも）・hooks#chose・takeCommands（Live のコマンドを State に溜めて取り出す）・release(hooks, w)（引数に hooks が増えた: 隠していた行を出す時に line を呼ぶため）・openAt・pointCursor（Input に point）・revealAll。pick は選んだ後に options を消す。restoreTo はノードの頭から 1 手ずつ Silent で流し直し、途中の行・選択肢も hooks に届く（markOf(w) がその行の戻る先）。流し直す間の serial は 0 から数え、終わりに mark の serial へ置く。
+- backlog（99 行・12 test）: recordLine・recordChoice・view（古い順）・rollbackTo・rollback・restart（ロード後）・isRead・readKeys・withRead。
+- save-slots（178 行・15 test）: Plugin.Save を枠ごとに 1 つ持つ（Map[枠, Pending]）。枠 0 = オート・1 = クイック・2〜 = 手動。save（埋まっていれば Confirm を返す）→ confirm / cancel・onLine でノードへ入るたびオート・outputs は枠ごとの App.Output のリスト。削除と サムネの画像書きは入れていない（サムネは鍵 thumbKey だけ）。
+- dialogue_sample: Screen enum（Talk・Log・Saves(cursor)）で画面を持つ。F2 = セーブの画面・F5/F9 = クイック・Tab = 履歴。e2e/saves.flow を足した（roles に slots・quicksave・quickload、probe filled）。tour.flow の結果は変わらない。
+- 気づき: Plugin の copy は plugin add で test も写る（Backlog の test は Conversation の木を自分で持つ）。Main の withSlotOutputs だけが Game.app の外（flow に書き出しを持たせない）。
