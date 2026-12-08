@@ -34,7 +34,7 @@ mod LookDoc {
             DocField.float("sunAzimuth", r -> r#sunAzimuth, (v, r) -> { sunAzimuth = v | r }) |> DocField.range(-180.0, 180.0) |> DocField.label("太陽の方位（度・+Z 側から +X へ）") |> sun,
             DocField.float("sunIntensity", r -> r#sunIntensity, (v, r) -> { sunIntensity = v | r }) |> DocField.range(0.0, 5.0) |> DocField.label("太陽の強さ") |> sun,
             DocField.hex("sunColor", r -> r#sunColor, (v, r) -> { sunColor = v | r }) |> DocField.label("太陽の色") |> sun,
-            DocField.float("shadowStrength", r -> r#shadowStrength, (v, r) -> { shadowStrength = v | r }) |> DocField.range(0.0, 1.0) |> DocField.label("影の濃さ（0〜1）") |> sun,
+            DocField.float("shadowStrength", r -> r#shadowStrength, (v, r) -> { shadowStrength = v | r }) |> DocField.range(0.0, 1.0) |> DocField.label("影の濃さ（0 から 1）") |> sun,
             DocField.float("shadowDistance", r -> r#shadowDistance, (v, r) -> { shadowDistance = v | r }) |> DocField.range(5.0, 150.0) |> DocField.label("影を描く奥行き（m）") |> sun,
             DocField.int("shadowMapSize", r -> r#shadowMapSize, (v, r) -> { shadowMapSize = v | r }) |> DocField.range(256.0, 4096.0) |> DocField.label("影の地図の一辺（画素。0 で影なし）") |> sun,
             DocField.hex("ambient", r -> r#ambient, (v, r) -> { ambient = v | r }) |> DocField.label("どこにでも当たる光") |> air,
