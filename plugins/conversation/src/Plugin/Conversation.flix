@@ -5,6 +5,11 @@
 //   World:    { conversation = Conversation.empty(), now = Clock.zero() ... }
 //   開く:     Conversation.open(program, "Gate", w#now, hooks, w)
 //   変数を持ち越す: 閉じる前に Conversation.storageOf(w) を取り（World の欄へ）、次は Conversation.openWith(storage, program, "Next", w#now, hooks, w)
+//   行から遊ぶ: YarnStorage.withArgs(args, program, YarnStorage.empty()) が Ok(storage) なら Conversation.openAtWith(storage, program, node, line, w#now, hooks, w)
+//   コマンドの行から遊ぶ: 演出が見えるよう直前の台詞から始めて 1 回送る。
+//             match YarnLines.sayLineBefore(rows, line) { case Some(prev) => Conversation.advance(program, now, hooks, Conversation.revealAll(Conversation.openAtWith(storage, program, node, prev, now, hooks, w))) case None => Conversation.openAtWith(storage, program, node, line, now, hooks, w) }
+//             （rows = YarnLines.rowsOf(ノード)。続くコマンドは Live で takeCommands に出る）
+//   直したシナリオで遊ぶ: Conversation.openAtWith(storage, YarnPatch.applyTo(patch, program), node, line, now, hooks, w)（毎回元の program から当てる）
 //   毎フレーム: Conversation.tick(program, 40.0, dt, w#now, hooks, w)
 //   決定:     決定キーが押された時に Conversation.advance(program, w#now, hooks, w)  // 字を出し切る → 送る → 選択肢なら止まる
 //   選択肢:   Conversation.moveCursor(1, w) / Conversation.confirm(program, w#now, hooks, w)
@@ -164,7 +169,13 @@ pub mod Plugin.Conversation {
     /// .yarn の line 行（1 始まり）を出している所から始める（章の途中から・検証の場面から）。それまでのコマンドは Silent で流す。
     pub def openAt(program: Yarn.Program, node: String, line: Int32, now: Clock.Time[c], hooks: Hooks[{ conversation = State[c] | r }],
                    w: { conversation = State[c] | r }): { conversation = State[c] | r } =
-        let (runner, events) = YarnRunner.startAt(program, node, line, now);
+        openAtWith(YarnStorage.empty(), program, node, line, now, hooks, w)
+
+    /// openAt と同じだが、変数と訪れた数を storage から始める（$変数つきで行から遊ぶ。storage は YarnStorage.withArgs・storageOf・セーブから）。
+    // WhyNot: コマンドの行から遊ぶ口（直前の台詞から始めて 1 回送る）は足さない — 手順は mod の頭の例にして、呼ぶ側が行の一覧を見て選ぶ。
+    pub def openAtWith(storage: YarnStorage.Storage, program: Yarn.Program, node: String, line: Int32, now: Clock.Time[c],
+                       hooks: Hooks[{ conversation = State[c] | r }], w: { conversation = State[c] | r }): { conversation = State[c] | r } =
+        let (runner, events) = YarnRunner.startAtWith(storage, program, node, line, now);
         let fresh = { runner = runner, entry = { node = node, lastLine = 0, at = hooks#snapshot(w) }, closed = false | empty() };
         let done = absorb(program, Replay.Silent, now, hooks, events, { conversation = fresh | w });
         { conversation = { reveal = UiTypewriter.skip(done#conversation#reveal) | done#conversation } | done }

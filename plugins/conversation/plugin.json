@@ -7,5 +7,5 @@
   ],
   "requires": [],
   "engine": "",
-  "usage": "World の欄に conversation = Conversation.empty() を持たせ、Conversation.open(program, node, now, hooks, w)・毎フレーム Conversation.tick(program, cps, dt, now, hooks, w)・決定で Conversation.advance・選択肢は moveCursor / confirm / pick。描くのはゲーム: Conversation.view(w) の line・visible・options を読む。行を受ける（頁・履歴・既読）のは hooks#line、効果音は毎フレーム Conversation.takeCommands(w)、素材待ちは Conversation.release(hooks, w)、保存は Conversation.markToJson / markFromJson、Tape へは lineMarker・choiceMarker・optionMarkers・track"
+  "usage": "World の欄に conversation = Conversation.empty() を持たせ、Conversation.open(program, node, now, hooks, w)・毎フレーム Conversation.tick(program, cps, dt, now, hooks, w)・決定で Conversation.advance・選択肢は moveCursor / confirm / pick。描くのはゲーム: Conversation.view(w) の line・visible・options を読む。行を受ける（頁・履歴・既読）のは hooks#line、効果音は毎フレーム Conversation.takeCommands(w)、素材待ちは Conversation.release(hooks, w)、行から遊ぶ（$変数つき）は Conversation.openAtWith(storage, program, node, line, now, hooks, w)。コマンドの行からは YarnLines.sayLineBefore(YarnLines.rowsOf(ノード), line) が Some(prev) なら prev で openAtWith してから revealAll → advance を 1 回（続くコマンドが takeCommands に Live で出る）・None なら line で openAtWith。台詞を直した版は YarnPatch.applyTo(patch, 元の program) を program に渡す。保存は Conversation.markToJson / markFromJson、Tape へは lineMarker・choiceMarker・optionMarkers・track"
 }

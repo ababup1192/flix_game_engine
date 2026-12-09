@@ -115,6 +115,41 @@ mod TestPluginConversation {
         let (cmds, _) = Conversation.takeCommands(w);
         Assert.assertEq(expected = ("two", 0), (Conversation.view(w)#line, List.length(cmds)))
 
+    def seeded(): YarnStorage.Storage = YarnStorage.set("$hp", Yarn.Value.Number(3.0), YarnStorage.empty())
+
+    /// コマンドの行（4）から遊ぶ手順: 直前の台詞（3。YarnLines.sayLineBefore の答え）から始めて 1 回送る。
+    // WhyNot: sayLineBefore を呼ばない — 写し先のゲームが固定した engine の版に YarnLines が無いと、このテストが緑にならない。
+    def playFromCommand(): W =
+        next(Conversation.openAtWith(seeded(), program(), "A", 3, Clock.zero(), hooks(), initial()))
+
+    @Test
+    def testOpenAtWithStartsAtThatLine(): Unit \ Assert =
+        let w = Conversation.openAtWith(seeded(), program(), "A", 5, Clock.zero(), hooks(), initial());
+        Assert.assertEq(expected = "two", Conversation.view(w)#line)
+
+    @Test
+    def testOpenAtWithKeepsTheGivenVariables(): Unit \ Assert =
+        let w = Conversation.openAtWith(seeded(), program(), "A", 5, Clock.zero(), hooks(), initial());
+        Assert.assertEq(expected = Some(Yarn.Value.Number(3.0)), YarnStorage.get("$hp", Conversation.storageOf(w)))
+
+    @Test
+    def testOpenAtWithEmitsNoCommandsBeforeTheLine(): Unit \ Assert =
+        let w = Conversation.openAtWith(seeded(), program(), "A", 5, Clock.zero(), hooks(), initial());
+        Assert.assertEq(expected = 0, List.length(fst(Conversation.takeCommands(w))))
+
+    @Test
+    def testOpenAtWithAMissingLineShowsNothing(): Unit \ Assert =
+        let w = Conversation.openAtWith(seeded(), program(), "A", 99, Clock.zero(), hooks(), initial());
+        Assert.assertEq(expected = "", Conversation.view(w)#line)
+
+    @Test
+    def testPlayFromCommandRunsThatCommandLive(): Unit \ Assert =
+        Assert.assertEq(expected = "se" :: Nil, List.map(c -> c#name, fst(Conversation.takeCommands(playFromCommand()))))
+
+    @Test
+    def testPlayFromCommandStopsAtTheNextLine(): Unit \ Assert =
+        Assert.assertEq(expected = "two", Conversation.view(playFromCommand())#line)
+
     @Test
     def testRevealAllShowsTheWholeLine(): Unit \ Assert =
         Assert.assertEq(expected = 3, Conversation.view(Conversation.revealAll(openA()))#visible)
@@ -128,4 +163,18 @@ mod TestPluginConversation {
     @Test
     def testOpenStartsWithEmptyVariables(): Unit \ Assert =
         Assert.assertEq(expected = None, YarnStorage.get("$ran", Conversation.storageOf(openA())))
+
+    @Test
+    def testViewExposesRubiesOfTheCurrentLine(): Unit \ Assert =
+        let json = String.replace(src = "'", dst = "\"",
+            "{'version': 2, 'files': ['r.yarn'], 'variables': [], 'nodes': ["
+            + "{'title': 'R', 'file': 'r.yarn', 'line': 1, 'headers': [], 'body': ["
+            + "{'kind': 'line', 'line': 2, 'speaker': '', 'text': '舳先', 'parts': ["
+            + "{'markup': 'ruby', 'value': 'へさき'},"
+            + "{'text': '舳先'},"
+            + "{'close': 'ruby'}]}]}]}");
+        let prog = Yarn.fromJson(json) |> Option.getWithDefault(Yarn.empty());
+        let w = Conversation.open(prog, "R", Clock.zero(), hooks(), initial());
+        let rubyTexts = Conversation.view(w)#rubies |> List.map(r -> (r#start, r#length, r#text));
+        Assert.assertEq(expected = (0, 2, "へさき") :: Nil, rubyTexts)
 }
