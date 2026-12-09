@@ -247,4 +247,62 @@ mod TestPluginSave {
     @Test
     def testRestartForgetsTheLastRequest(): Unit \ Assert =
         Assert.assertEq(expected = None, Save.lastRequested(Save.restart(Save.request(toy(), Save.none(1)))))
+
+    def loadNamedOn(name: String, disk: Disk): Save.Opened[Toy] =
+        let found = path -> Map.get(path, disk) |> Option.toOk(IoError.IoError(IoError.ErrorKind.NotFound, path));
+        run Save.loadNamed(codec(), name) with handler Fs.FileRead {
+            def read(path, k)      = k(found(path))
+            def readLines(path, k) = k(found(path) |> Result.map(String.lines))
+            def readBytes(path, k) = k(found(path) |> Result.map(String.toBytes))
+        }
+
+    def deletesOf(f: Unit -> Unit \ Fs.FileWrite): List[String] =
+        region rc {
+            let deleted = Ref.fresh(rc, Nil);
+            let ok = Ok(());
+            let unsupported = path -> Err(IoError.IoError(IoError.ErrorKind.Unsupported, path));
+            run f() with handler Fs.FileWrite {
+                def write(_data, _path, k)        = k(ok)
+                def writeLines(_data, path, k)    = k(unsupported(path))
+                def writeBytes(_data, path, k)    = k(unsupported(path))
+                def append(_data, path, k)        = k(unsupported(path))
+                def appendLines(_data, path, k)   = k(unsupported(path))
+                def appendBytes(_data, path, k)   = k(unsupported(path))
+                def truncate(path, k)             = k(unsupported(path))
+                def copyWith(_src, dst, _opts, k) = k(unsupported(dst))
+                def moveWith(_src, dst, _opts, k) = k(unsupported(dst))
+                def delete(path, k)               = { Ref.put(path :: Ref.get(deleted), deleted); k(ok) }
+                def mkDir(_path, k)               = k(ok)
+                def mkDirs(_path, k)              = k(ok)
+                def mkTempDir(prefix, k)          = k(Err(IoError.IoError(IoError.ErrorKind.Unsupported, prefix)))
+            };
+            List.reverse(Ref.get(deleted))
+        }
+
+    @Test
+    def testNamedSaveReadsAndWritesNamedPath(): Unit \ Assert =
+        let opened = loadNamedOn("system", Map#{ "saves/system.json" => Save.textOf(codec(), toy()) });
+        Assert.assertEq(expected = Save.Loaded.Found(toy()), opened#state)
+
+    @Test
+    def testNamedSaveWritesToNamedPath(): Unit \ Assert =
+        let p = Save.request(toy(), Save.noneNamed("system"));
+        Assert.assertEq(expected = ("saves/system.json", Save.textOf(codec(), toy())) :: Nil, writeTimes(1, p))
+
+    @Test
+    def testRequestDeleteRemovesMainAndExtraPaths(): Unit \ Assert =
+        let p = Save.requestDelete(Save.none(2));
+        let out = Save.outputWithExtraDeletes(codec(), "saves/thumb2.png" :: Nil, x -> x);
+        Assert.assertEq(expected = "saves/slot2.json" :: "saves/thumb2.png" :: Nil, deletesOf(() -> (out#write)(p)))
+
+    @Test
+    def testRequestDeleteIsBlockedForFutureVersion(): Unit \ Assert =
+        let p = Save.requestDelete(loadOn(Map#{ mainPath() => futureText() })#pending);
+        let out = Save.output(codec(), x -> x);
+        Assert.assertEq(expected = Nil, deletesOf(() -> (out#write)(p)))
+
+    @Test
+    def testRequestDeleteClearsLastRequested(): Unit \ Assert =
+        let p = Save.requestDelete(Save.request(toy(), Save.none(1)));
+        Assert.assertEq(expected = None, Save.lastRequested(p))
 }

@@ -29,7 +29,11 @@
 - `grid-move` — 升目の移動と箱押し
 - `grid-pick` — 升目のカーソル・範囲・経路
 - `platformer-body` — 重力・ジャンプ・すり抜け床
-- `save` — セーブ・ロード・続きから（版つきの包み・古い版の控え・未来の版を上書きしない）。値 ⇔ JSON の 2 関数の書き方の例は `save/test/TestPluginSave.flix` の `toJson`・`fromJson`（`JsonCodec.encodeObject`・`expectObject`・`intOr`）
+- `save` — セーブ・ロード・続きから・名前付き保存・削除（版つきの包み・古い版の控え・未来の版を上書きしない）。値 ⇔ JSON の 2 関数の書き方の例は `save/test/TestPluginSave.flix` の `toJson`・`fromJson`（`JsonCodec.encodeObject`・`expectObject`・`intOr`）
+- `save-slots` — セーブ枠（手動・オート・クイック）・ページ・上書き/削除の確認・最新枠取得・サムネ同時削除
+- `conversation` — Yarn の会話進行（字送り・ルビ・選択肢・コマンド・待ち・`Silent` 当て直し・ブックマーク保存）
+- `backlog` — 会話履歴・既読（表示前既読判定 `lastWasRead`）・1 つ戻る・任意行への巻き戻し
+- `auto-skip` — 会話のオート送りと既読スキップ（選択肢停止・未読停止・演出待ち中は待機）
 
 ## 決めなかった候補
 

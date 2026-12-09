@@ -98,6 +98,7 @@ world の層は `ViewStage` が層の数で並べ、値は全部 `Stage` の `pr
 
 - `<<window 型|clear|off|on time=>>`: 型は `novel.theme.json` の `windows`（`kind` nvl|adv・`place` bottom|center・`frame` panel|outline・`showName`・`quotes`。名前 Nvl・Adv は使えない）
 - `<<text at= size= align= speed= lock=>>`: 大きさの名前は `novel.kind.json` の `textSizes`
+- 台詞の 1 行の中の `\n` は窓の中の強制の改行（`bin/fge yarn build` が木の字へ改行を入れる）。字の `\n` を出すなら `\\n`。選択肢の行でも同じ
 - `<<speak 名前>>`: 字を出さずに話す。項目の `speakFx` で粒を出す
 - `<<fx 名前 on=絵.点>>`: 引数の型 `Param.marker`。点は `novel.cast.json` の項目の `markers`・点から出せるのは `look: puff` の粒
 - 台詞ごとに World が `cast.speaker` を書き、`novel.cast.json` の `highlight`（dim・seconds）でほかの人物を暗くする。項目の `hideWindow` で、出ている間は文字の枠を消す

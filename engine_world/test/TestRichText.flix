@@ -210,6 +210,20 @@ mod TestRichText {
                         (count(Nil, 3.0), count({ start = 2, length = 2, text = "x" } :: Nil, 3.0),
                          count({ start = 2, length = 2, text = "xxx" } :: Nil, 3.0)))
 
+    // 英単語は途中で折らず、行に入らなければ単語ごと次の行へ送る（あ|Flix|い。字で折れば 2 行）。
+    @Test
+    def testRubyWrapMovesAWholeEnglishWordToTheNextLine(): Unit \ Assert =
+        let one = _ -> 1.0;
+        Assert.assertEq(expected = 3, RichText.rubyLineCountBy(one, t -> Int32.toFloat64(String.length(t)), 0.5, 4.0, Nil,
+                                                               RichText.plain("あFlixい") :: Nil))
+
+    // 1 行より広い英単語は字で折る（単語ごと送っても入らない）。
+    @Test
+    def testRubyWrapBreaksAWordWiderThanTheLineByCharacters(): Unit \ Assert =
+        let one = _ -> 1.0;
+        Assert.assertEq(expected = 3, RichText.rubyLineCountBy(one, t -> Int32.toFloat64(String.length(t)), 0.5, 3.0, Nil,
+                                                               RichText.plain("abcdefgh") :: Nil))
+
     // 句読点・閉じ括弧は行頭に送らず前の行にぶら下げる（字 1 つ分まで）。普通の字は送る。
     @Test
     def testRubyWrapHangsClosingPunctuation(): Unit \ Assert =

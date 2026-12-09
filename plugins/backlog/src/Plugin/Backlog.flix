@@ -21,13 +21,13 @@ pub mod Plugin.Backlog {
     /// 履歴の 1 行。mark は台詞の行にだけ（その行へ戻る先）。
     pub type alias Row = { kind = Kind, speaker = String, text = String, serial = Int32, mark = Option[Conversation.Mark] }
 
-    /// rows は新しい行が頭。read = 読んだ行の鍵（ファイル:行）。limit を越えた古い行は捨てる。
-    pub type alias State = { rows = List[Row], limit = Int32, read = Set[String] }
+    /// rows は新しい行が頭。read = 読んだ行の鍵（ファイル:行）。lastWasRead = 直前の行が表示前から既読だったか。limit を越えた古い行は捨てる。
+    pub type alias State = { rows = List[Row], limit = Int32, read = Set[String], lastWasRead = Bool }
 
     /// 描く元の 1 行。i は古い順の番号（rollbackTo へ渡す）。
     pub type alias Item = { i = Int32, kind = Kind, speaker = String, text = String, canReturn = Bool }
 
-    pub def empty(limit: Int32): State = { rows = Nil, limit = limit, read = Set.empty() }
+    pub def empty(limit: Int32): State = { rows = Nil, limit = limit, read = Set.empty(), lastWasRead = false }
 
     /// 履歴を古い順の一覧で返す。
     pub def view(w: { backlog = State | r }): List[Item] =
@@ -37,13 +37,17 @@ pub mod Plugin.Backlog {
     // ── 受ける（hooks#line・hooks#chose に繋ぐ）──
 
     /// 行が出た。Live は履歴へ足す（同じ serial の行は 1 度だけ）。Silent の流し直しは履歴を足さず、既読だけ付ける。
+    /// 同じ serial の重複呼び出し（known）では lastWasRead を上書きしない。
     pub def recordLine(replay: Conversation.Replay, line: Yarn.Line, w: { backlog = State, conversation = Conversation.State[c] | r }): { backlog = State, conversation = Conversation.State[c] | r } =
-        let read = Set.insert(Yarn.sourceText(line#source), w#backlog#read);
+        let key = Yarn.sourceText(line#source);
+        let wasRead = Set.memberOf(key, w#backlog#read);
+        let read = Set.insert(key, w#backlog#read);
         let serial = Conversation.view(w)#serial;
         let row = { kind = Kind.Said, speaker = line#speaker, text = line#text, serial = serial, mark = Conversation.markOf(w) };
         let known = match w#backlog#rows { case r1 :: _ => r1#kind == Kind.Said and r1#serial == serial case Nil => false };
-        if (replay == Conversation.Replay.Silent or known) { backlog = { read = read | w#backlog } | w }
-        else { backlog = { rows = capped(w#backlog#limit, row :: w#backlog#rows), read = read | w#backlog } | w }
+        if (replay == Conversation.Replay.Silent) { backlog = { read = read, lastWasRead = wasRead | w#backlog } | w }
+        else if (known) { backlog = { read = read | w#backlog } | w }
+        else { backlog = { rows = capped(w#backlog#limit, row :: w#backlog#rows), read = read, lastWasRead = wasRead | w#backlog } | w }
 
     /// 選択肢を選んだ。Live だけ履歴へ足す（戻る先は持たない — 戻るのは台詞の行へ）。
     pub def recordChoice(replay: Conversation.Replay, line: Yarn.Line, w: { backlog = State, conversation = Conversation.State[c] | r }): { backlog = State, conversation = Conversation.State[c] | r } =
@@ -90,6 +94,9 @@ pub mod Plugin.Backlog {
     // ── 既読 ──
 
     pub def isRead(line: Yarn.Line, w: { backlog = State | r }): Bool = Set.memberOf(Yarn.sourceText(line#source), w#backlog#read)
+
+    /// 直前に出た行が、表示前から既に既読だったか（既読色分け・未読スキップ停止用）。
+    pub def lastWasRead(w: { backlog = State | r }): Bool = w#backlog#lastWasRead
 
     /// 保存する既読の鍵（並びは鍵の順）。
     pub def readKeys(w: { backlog = State | r }): List[String] = Set.toList(w#backlog#read)

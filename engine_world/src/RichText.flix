@@ -143,18 +143,28 @@ pub mod RichText {
     /// Yarn の [ruby=よみ]字[/ruby] は Yarn.markupOf の範囲そのまま（YarnRunner の出来事の Line の text で数える）。
     pub type alias Ruby = { start = Int32, length = Int32, text = String }
 
-    /// 折り返しの 1 単位。親字とルビは 1 つの塊で、行をまたいで割らない。
+    /// 折り返しの 1 単位。親字とルビは 1 つの塊で、行をまたいで割らない。英数字のひと続き（Word）も行をまたいで割らない。
     enum Piece {
         case Glyph(Char, Span, Int32)
         case Group(List[(Char, Span, Int32)], Ruby)
+        case Word(List[(Char, Span, Int32)])
         case Newline
     }
 
-    /// 字の列をルビの塊ごとに切る（ルビの範囲が字の外・重なる時は、その分は塊にしない）。
+    /// 英単語の字（半角の英字・数字と、語の中の ' と -）。
+    def isWordChar(ch: Char): Bool = (ch >= 'a' and ch <= 'z') or (ch >= 'A' and ch <= 'Z') or (ch >= '0' and ch <= '9') or ch == '\'' or ch == '-'
+
+    /// 字の列をルビの塊・英単語ごとに切る（ルビの範囲が字の外・重なる時は、その分は塊にしない）。
+    /// 英単語はルビの頭の字の手前で切る（ルビの塊を優先する）。
     def piecesOf(rubies: List[Ruby], spans: List[Span]): List[Piece] =
         let glyphs = spans |> List.flatMap(span -> String.toList(span#text) |> List.map(ch -> (ch, span)))
                            |> List.zipWithIndex |> List.map(match (i, (ch, span)) -> (ch, span, i));
-        let rubyAt = i -> List.find(r -> r#start == i and r#length > 0, rubies);
+        let rubyStarts = rubies |> List.filter(r -> r#length > 0) |> List.map(r -> (r#start, r)) |> List.toMap;
+        let rubyAt = i -> Map.get(i, rubyStarts);
+        def word(rest: List[(Char, Span, Int32)], acc: List[(Char, Span, Int32)]): (List[(Char, Span, Int32)], List[(Char, Span, Int32)]) = match rest {
+            case (ch, span, i) :: more if isWordChar(ch) and Option.isEmpty(rubyAt(i)) => word(more, (ch, span, i) :: acc)
+            case _ => (List.reverse(acc), rest)
+        };
         def go(rest: List[(Char, Span, Int32)], acc: List[Piece]): List[Piece] = match rest {
             case Nil => List.reverse(acc)
             case (ch, span, i) :: more =>
@@ -164,6 +174,10 @@ pub mod RichText {
                         let base = List.take(r#length, rest);
                         if (List.length(base) == r#length and not List.exists(match (c, _, _) -> c == '\n', base))
                             go(List.drop(r#length, rest), Piece.Group(base, r) :: acc)
+                        else go(more, Piece.Glyph(ch, span, i) :: acc)
+                    case None if isWordChar(ch) =>
+                        let (letters, after) = word(more, (ch, span, i) :: Nil);
+                        if (List.length(letters) > 1) go(after, Piece.Word(letters) :: acc)
                         else go(more, Piece.Glyph(ch, span, i) :: acc)
                     case None => go(more, Piece.Glyph(ch, span, i) :: acc)
                 }
@@ -175,6 +189,7 @@ pub mod RichText {
     def pieceWidth(charWidth: Char -> Float64, rubyWidth: String -> Float64, rubySize: Float64, piece: Piece): Float64 = match piece {
         case Piece.Glyph(ch, _, _) => charWidth(ch)
         case Piece.Group(base, r)  => Float64.max(List.foldLeft((acc, g) -> { let (c, _, _) = g; acc + charWidth(c) }, 0.0, base), rubyWidth(r#text) - 2.0 * rubySize)
+        case Piece.Word(letters)   => List.foldLeft((acc, g) -> { let (c, _, _) = g; acc + charWidth(c) }, 0.0, letters)
         case Piece.Newline         => 0.0
     }
 
@@ -183,8 +198,14 @@ pub mod RichText {
 
     /// 塊の列を最大幅で行に割る（wrapLinesBy と同じ決まり: 行頭では折らない・'\n' で改行・空でも 1 行）。
     /// 加えて行頭に来てはいけない字はぶら下げる（はみ出しは字 1 つ分まで。続けて来ても 1 つ目だけ）。
+    /// 1 行より広い英単語だけは字に戻して折る（単語ごと送っても入らないため）。
     def wrapPieces(charWidth: Char -> Float64, rubyWidth: String -> Float64, rubySize: Float64, maxWidth: Float64, pieces: List[Piece]): List[List[Piece]] =
-        let (lines, line, _) = pieces |> List.foldLeft((acc, piece) -> {
+        let fitted = pieces |> List.flatMap(piece -> match piece {
+            case Piece.Word(letters) if pieceWidth(charWidth, rubyWidth, rubySize, piece) > maxWidth =>
+                letters |> List.map(match (c, span, i) -> Piece.Glyph(c, span, i))
+            case _ => piece :: Nil
+        });
+        let (lines, line, _) = fitted |> List.foldLeft((acc, piece) -> {
             let (done, cur, x) = acc;
             match piece {
                 case Piece.Newline => (List.reverse(cur) :: done, Nil, 0.0)
@@ -238,6 +259,9 @@ pub mod RichText {
                 List.append(chars, { at = { x = x + (w - rw(r#text)) / 2.0, y = y - rubySize - 1.0 },
                                      item = Render.textTinted(r#text, p#atlas, rubySize, tint, p#z) } :: Nil)
             else chars
+        case Piece.Word(letters) =>
+            withOffsets(match (c, _, _) -> cw(c), letters)
+                |> List.flatMap(match ((c, span, i), bx) -> if (i < visible) glyphItems(p, span, c, x + bx, y) else Nil)
         case Piece.Newline => Nil
     }
 

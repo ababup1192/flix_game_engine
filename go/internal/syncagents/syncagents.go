@@ -788,6 +788,11 @@ func copyFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
+	if linfo, lerr := os.Lstat(fsPath(dst)); lerr == nil && linfo.Mode()&os.ModeSymlink != 0 {
+		if err := os.Remove(fsPath(dst)); err != nil {
+			return err
+		}
+	}
 	if err := os.WriteFile(fsPath(dst), data, 0o666); err != nil {
 		return err
 	}

@@ -584,3 +584,35 @@ func TestSyncFixesCodexHooks(t *testing.T) {
 		t.Errorf(".codex/hooks.json を今の口へそろえていない: %s", s)
 	}
 }
+
+// 配り先に symlink（例: テンプレートの bin/lint-rules/*.json）があってもリンク先を書き換えずに実体へ置き換える。
+func TestCopyFileReplacesExistingSymlinkWithoutTouchingTarget(t *testing.T) {
+	dir := t.TempDir()
+	src := filepath.Join(dir, "src.json")
+	target := filepath.Join(dir, "readonly-target.json")
+	dst := filepath.Join(dir, "dst.json")
+	if err := os.WriteFile(src, []byte("new-content"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(target, []byte("original-target"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(target, dst); err != nil {
+		t.Skipf("symlink を作れない環境: %v", err)
+	}
+	if err := copyFile(src, dst); err != nil {
+		t.Fatalf("copyFile failed: %v", err)
+	}
+	linfo, err := os.Lstat(dst)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if linfo.Mode()&os.ModeSymlink != 0 {
+		t.Errorf("dst が symlink のまま残っている")
+	}
+	gotDst, _ := os.ReadFile(dst)
+	gotTarget, _ := os.ReadFile(target)
+	if string(gotDst) != "new-content" || string(gotTarget) != "original-target" {
+		t.Errorf("dst=%q target=%q", gotDst, gotTarget)
+	}
+}
