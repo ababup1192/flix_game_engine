@@ -113,6 +113,11 @@ WebGPU の `createShaderModule`・`createRenderPipeline`・`createRenderPipeline
   PC（`DEBUG_HTTP_PORT` の命令口）と頁（`{"op":"rd","raw":"GET /diag"}`）で同じ形。RemoteDebug の `handleRemote` ではなく DevTools の組が答える。
   **止めている間（`POST /halt`）と `POST /step` で進めたコマは入らない**: 答えは止める前のコマの値で、`frame` がそのコマの番号。診断を集めていなければ `{"error":"no frame diagnosed yet"}`。
   `GET /state` の書式（`ok frame=… mode=…`）は変わらない。
+- `POST /duck?on=1|0[&bus=a,b]`: 外の道具（エディタ・Studio）が音を出す間、ゲームのバスを 0 へ下げる（`App.withMixer` を繋いだゲームだけ。繋いでいなければ `error:`）。
+  **AudioMixer の `ducks`（他のバスが鳴る間だけ下げる）とは別物**。既定はミキサーの全部のバスで、`bus=` で絞る。バスの名前は要求の時にミキサーを見て決める
+  （ゲームごとに違うので決め打ちしない）。ミキサーに無い名前は下げず、答えの `missing=` に出る（全部無ければ何も下げない）。
+  答えは `ok duck=on buses=bgm,ambience missing=music`（下げたバスが無ければ `duck=off`）。エディタは先頭が `ok` かで成否を見る。
+  下がり方はミキサーの `transitionSeconds`。印は World・Res に持たない（セーブと決定性の要約に入れないため）。
 - `POST /perf` は頁では「no route」（HTTP のスレッドで描く道具なので）。`/render` も無い。
 - `measure` と `keys` の結果の欄は `bin/fge web-perf` の `raf` と同じ名前: `frames`・`intervalMedian`・`intervalP95`・`intervalP99`・`intervalMax`・`over10ms`・`over16ms`・
   `cpuFrames`・`cpuMedian`・`cpuP95`・`cpuP99`・`cpuMean`。**CPU の取り方は違う**: `web-perf` は rAF の callback の中の時間、頁の telemetry は `fge-web.js` が 1 コマごとに控える CPU（wasm を再開してから戻るまで）。
