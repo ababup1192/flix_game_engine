@@ -43,15 +43,30 @@ pub mod Plugin.Portraits {
 
     /// Doc の標準の欄。ファイルの名前と置き場はゲームが決める（configOf に Json を渡す）。
     pub type alias Config = { characters = Map[String, Entry], props = Map[String, Entry], slots = Map[String, Slot],
-                              fadeSeconds = Float64, fadeEase = Curve.Ease, highlight = Highlight }
+                              fadeSeconds = Float64, fadeEase = Curve.Ease, slideDistance = Float64, highlight = Highlight }
+
+    /// 出入りの向き（<<show … from=>>・<<hide … to=>>）。
+    pub enum Edge with Eq, ToString {
+        case Left
+        case Right
+        case Top
+        case Bottom
+    }
+
+    /// 置き場所からのずれと倍率（x / y は画面の幅・高さに対する割合・scale = 1 がそのまま）。
+    pub type alias Pose = { x = Float64, y = Float64, scale = Float64 }
+
+    pub def defaultPose(): Pose = { x = 0.0, y = 0.0, scale = 1.0 }
 
     /// 下に敷いた形と、その濃さ（敷いた時に見えていた濃さのまま変えない）。
     type alias Under = { figure = Figure, alpha = Float64 }
 
-    type alias Shown[c] = { kind = Kind, now = Figure, before = Option[Under], startedAt = Clock.Time[c], seconds = Float64, ease = Curve.Ease }
+    type alias Shown[c] = { kind = Kind, now = Figure, before = Option[Under], startedAt = Clock.Time[c], seconds = Float64, ease = Curve.Ease,
+                            poseFrom = Pose, poseTo = Pose, poseSince = Clock.Time[c], poseSeconds = Float64, poseEase = Curve.Ease }
 
     /// startedAt が先の時刻なら、その時刻まではその濃さのまま残る（delay 付きの hide）。
-    type alias Leaving[c] = { kind = Kind, figure = Figure, alpha = Float64, startedAt = Clock.Time[c], seconds = Float64, ease = Curve.Ease }
+    type alias Leaving[c] = { kind = Kind, figure = Figure, alpha = Float64, startedAt = Clock.Time[c], seconds = Float64, ease = Curve.Ease,
+                              poseFrom = Pose, poseTo = Pose }
 
     /// shown = 出ている物（出した順）、leaving = 消えていく物、speaker = 今の話し手、previous = その前の話し手、speakerSince = 話し手が替わった時刻。
     pub type alias State[c] = { shown = List[Shown[c]], leaving = List[Leaving[c]], speaker = Option[String], previous = Option[String], speakerSince = Clock.Time[c] }
@@ -59,25 +74,29 @@ pub mod Plugin.Portraits {
     /// 省いた語。face / slot が真なら、その物がもう出ていれば今の表情 / 位置のまま。
     type alias Keep = { face = Bool, slot = Bool }
 
-    /// 出す時の意味。exclusive = 位置が 1 つしか立てない位置か。
-    pub type alias ShowCue = { kind = Kind, figure = Figure, keep = Keep, seconds = Float64, exclusive = Bool, ease = Curve.Ease }
+    /// 出す時の意味。exclusive = 位置が 1 つしか立てない位置か・enterFrom = 端から滑って出る向き・slideDistance = 滑る距離（画面割合）・pose = 置き場所からのずれと倍率。
+    pub type alias ShowCue = { kind = Kind, figure = Figure, keep = Keep, seconds = Float64, exclusive = Bool, ease = Curve.Ease, enterFrom = Option[Edge], slideDistance = Float64, pose = Pose }
 
-    /// 消す時の意味。name が None なら全部、slot が Some ならその位置の物だけ。delay 秒の後から seconds 秒で消す。
-    pub type alias HideCue = { name = Option[String], slot = Option[String], seconds = Float64, delay = Float64, ease = Curve.Ease }
+    /// 消す時の意味。name が None なら全部、slot が Some ならその位置の物だけ。delay 秒の後から seconds 秒で消す。exitTo = 端へ滑って消える向き・slideDistance = 滑る距離。
+    pub type alias HideCue = { name = Option[String], slot = Option[String], seconds = Float64, delay = Float64, ease = Curve.Ease, exitTo = Option[Edge], slideDistance = Float64 }
+
+    /// 出ている物を動かす意味（<<move>>）。省いた x / y / scale は今の値のまま。
+    pub type alias MoveCue = { name = String, slot = Option[String], x = Option[Float64], y = Option[Float64], scale = Option[Float64], seconds = Float64, ease = Curve.Ease }
 
     pub enum Cue {
         case Show(ShowCue)
         case Hide(HideCue)
+        case Move(MoveCue)
     }
 
-    /// 描く元の 1 つ（重ね順の小さい順に並ぶ）。focus = 1 で絵のまま・1 - dim で聞き手。tint は人物にだけ付く。
+    /// 描く元の 1 つ（重ね順の小さい順に並ぶ）。focus = 1 で絵のまま・1 - dim で聞き手。tint は人物にだけ付く。pose = 置き場所からのずれと倍率。
     /// 表情を替えている間は、下に敷いた前の形も 1 つ（leaving = 偽・同じ order）。
-    pub type alias Placed = { kind = Kind, figure = Figure, alpha = Float64, focus = Float64, tint = Option[Color], order = (Int32, Int32), leaving = Bool }
+    pub type alias Placed = { kind = Kind, figure = Figure, alpha = Float64, focus = Float64, tint = Option[Color], pose = Pose, order = (Int32, Int32), leaving = Bool }
 
     pub def empty(): State[c] = { shown = Nil, leaving = Nil, speaker = None, previous = None, speakerSince = Clock.never() }
 
     pub def defaultConfig(): Config =
-        { characters = Map.empty(), props = Map.empty(), fadeSeconds = 0.4, fadeEase = Curve.Ease.InOutSine,
+        { characters = Map.empty(), props = Map.empty(), fadeSeconds = 0.4, fadeEase = Curve.Ease.InOutSine, slideDistance = 0.35,
           highlight = { dim = 0.35, seconds = 0.25, voices = Set.empty(), narration = Narration.Brighten, listenerTint = None },
           slots = Map#{ "left" => { x = 0.25, bottom = 1.0, height = 0.9, exclusive = true }, "center" => { x = 0.5, bottom = 1.0, height = 0.9, exclusive = true },
                         "right" => { x = 0.75, bottom = 1.0, height = 0.9, exclusive = true }, "item" => { x = 0.5, bottom = 0.62, height = 0.36, exclusive = true } } }
@@ -95,11 +114,12 @@ pub mod Plugin.Portraits {
         forM (obj <- JsonCodec.requireObject("portraits の設定", json);
               fadeSeconds <- JsonCodec.requireFloatOr("fadeSeconds", d#fadeSeconds, obj);
               fadeEase <- easeOf("fadeEase", d#fadeEase, obj);
+              slideDistance <- JsonCodec.requireFloatOr("slideDistance", d#slideDistance, obj);
               slots <- catalogOf("slots", slotOf, d#slots, obj);
               characters <- catalogOf("cast", entryFromJson(Kind.Character, "center"), d#characters, obj);
               props <- catalogOf("props", entryFromJson(Kind.Prop, "item"), d#props, obj);
               highlight <- highlightOf(d#highlight, obj))
-        yield { characters = characters, props = props, slots = slots, fadeSeconds = fadeSeconds, fadeEase = fadeEase, highlight = highlight }
+        yield { characters = characters, props = props, slots = slots, fadeSeconds = fadeSeconds, fadeEase = fadeEase, slideDistance = Float64.max(0.0, slideDistance), highlight = highlight }
 
     /// configOf が黙って直す既定の表情・位置の 1 行ずつ（直す物が無ければ空）。形が違って読めない Doc も空。
     pub def namesFixedBy(json: Json): List[String] = rawConfigOf(json) |> Result.map(unknownNamesOf) |> Result.getWithDefault(Nil)
@@ -260,7 +280,7 @@ pub mod Plugin.Portraits {
                     let figure = { name = name, face = Option.getWithDefault(entry#face, face), slot = Option.getWithDefault(entry#slot, slot) };
                     Ok(Cue.Show({ kind = kind, figure = figure, keep = { face = Option.isEmpty(face), slot = Option.isEmpty(slot) },
                                   seconds = secondsOr(config, seconds), exclusive = Map.get(figure#slot, config#slots) |> Option.exists(s -> s#exclusive),
-                                  ease = config#fadeEase }))
+                                  ease = config#fadeEase, enterFrom = None, slideDistance = config#slideDistance, pose = defaultPose() }))
                 }
         }
 
@@ -269,15 +289,44 @@ pub mod Plugin.Portraits {
     pub def hideCues(config: Config, name: Option[String], slot: Option[String], seconds: Option[Float64], delay: Float64): Result[String, List[Cue]] =
         if (name |> Option.exists(n -> Option.isEmpty(kindOf(config, n)))) Err("知らない人物か小物 '${Option.getWithDefault("", name)}'")
         else if (slot |> Option.exists(s -> not Map.memberOf(s, config#slots))) Err("知らない位置 '${Option.getWithDefault("", slot)}'")
-        else Ok(Cue.Hide({ name = name, slot = slot, seconds = secondsOr(config, seconds), delay = delay, ease = config#fadeEase }) :: Nil)
+        else Ok(Cue.Hide({ name = name, slot = slot, seconds = secondsOr(config, seconds), delay = delay, ease = config#fadeEase, exitTo = None, slideDistance = config#slideDistance }) :: Nil)
 
-    /// 出し入れの濃さの曲線を替えた意味（Doc の fadeEase の代わりに、命令の ease= を使う）。
+    /// 出ている物を動かす（<<move>>）。知らない名前・位置は Err。
+    pub def moveCue(config: Config, name: String, slot: Option[String], x: Option[Float64], y: Option[Float64], scale: Option[Float64], seconds: Option[Float64]): Result[String, Cue] =
+        if (Option.isEmpty(kindOf(config, name))) Err("知らない人物か小物 '${name}'")
+        else if (slot |> Option.exists(s -> not Map.memberOf(s, config#slots))) Err("知らない位置 '${Option.getWithDefault("", slot)}'")
+        else Ok(Cue.Move({ name = name, slot = slot, x = x, y = y, scale = scale, seconds = secondsOr(config, seconds), ease = config#fadeEase }))
+
+    /// 出し入れ・動きの曲線を替えた意味（Doc の fadeEase の代わりに、命令の ease= を使う）。
     pub def withEase(ease: Curve.Ease, cue: Cue): Cue = match cue {
         case Cue.Show(c) => Cue.Show({ ease = ease | c })
         case Cue.Hide(c) => Cue.Hide({ ease = ease | c })
+        case Cue.Move(c) => Cue.Move({ ease = ease | c })
     }
 
-    // ── <<show>>・<<hide>> の引数の表 ──
+    // ── <<show>>・<<hide>>・<<move>> の引数の表 ──
+
+    def edgeTable(): List[(String, Edge)] =
+        ("left", Edge.Left) :: ("right", Edge.Right) :: ("top", Edge.Top) :: ("bottom", Edge.Bottom) :: Nil
+
+    def edgeNamed(name: String): Option[Edge] = edgeTable() |> List.find(row -> fst(row) == name) |> Option.map(snd)
+
+    def edgeOffset(distance: Float64, edge: Edge): (Float64, Float64) = match edge {
+        case Edge.Left   => (0.0 - distance, 0.0)
+        case Edge.Right  => (distance, 0.0)
+        case Edge.Top    => (0.0, 0.0 - distance)
+        case Edge.Bottom => (0.0, distance)
+    }
+
+    def fromParam(): Param.Opt[String] = Param.choice("from", edgeTable() |> List.map(fst))
+
+    def toParam(): Param.Opt[String] = Param.choice("to", edgeTable() |> List.map(fst))
+
+    def xParam(): Param.Opt[Float64] = Param.num("x", -2.0, 2.0)
+
+    def yParam(): Param.Opt[Float64] = Param.num("y", -2.0, 2.0)
+
+    def scaleParam(): Param.Opt[Float64] = Param.num("scale", 0.1, 4.0)
 
     def castRefs(docPath: String): List[DocRef] = DocRef.Keys(docPath, "cast") :: DocRef.Keys(docPath, "props") :: Nil
 
@@ -304,43 +353,75 @@ pub mod Plugin.Portraits {
 
     def showSlot(docPath: String): Param.Opt[String] = Param.name("at", slotRefs(docPath))
 
-    /// <<show 名前 [表情] [at=位置] [time=秒] [ease=曲線]>> の引数の表。docPath = vocab.json から見た Doc の場所（"../novel.cast.json" など）。
-    /// ゲームの引数（from= x= …）を足して YarnCommands.spec へ渡す。
+    /// <<show 名前 [表情] [at=位置] [time=秒] [ease=曲線] [from=向き] [x=横] [y=縦] [scale=倍率]>> の引数の表。docPath = vocab.json から見た Doc の場所（"../novel.cast.json" など）。
     pub def showParams(docPath: String): List[Param.Erased] =
-        Param.erase(showWho(docPath)) :: Param.erase(showFace(docPath)) :: Param.erase(showSlot(docPath)) :: Param.erase(timeParam()) :: Param.erase(easeParam()) :: Nil
+        Param.erase(showWho(docPath)) :: Param.erase(showFace(docPath)) :: Param.erase(showSlot(docPath)) ::
+        Param.erase(timeParam()) :: Param.erase(easeParam()) :: Param.erase(fromParam()) ::
+        Param.erase(xParam()) :: Param.erase(yParam()) :: Param.erase(scaleParam()) :: Nil
 
     /// <<show>> の表（extra = ゲームだけの引数）。
     pub def showSpec(docPath: String, extra: List[Param.Erased]): YarnCommands.Spec =
-        YarnCommands.spec("show", "立ち絵か小物を出す（名前・表情・at = 位置・time = 秒・ease = 曲線）", List.append(showParams(docPath), extra))
+        YarnCommands.spec("show", "立ち絵か小物を出す（名前・表情・at = 位置・time = 秒・ease = 曲線・from = 滑って出る向き・x/y/scale = ずれと倍率）", List.append(showParams(docPath), extra))
 
     /// 読んだ引数から出す Cue。知らない名前・表情・位置は Err（直し方の 1 行）。
     pub def showCueOfArgs(config: Config, args: YarnCommands.Args): Result[String, Cue] =
         showCue(config, Param.get(showWho(""), args), Param.getOpt(showFace(""), args), Param.getOpt(showSlot(""), args), Param.getOpt(timeParam(), args))
-            |> Result.map(cue -> withEaseOfArgs(args, cue))
+            |> Result.map(cue -> {
+                let enterFrom = Param.getOpt(fromParam(), args) |> Option.flatMap(edgeNamed);
+                let pose = { x = Param.getOpt(xParam(), args) |> Option.getWithDefault(0.0),
+                             y = Param.getOpt(yParam(), args) |> Option.getWithDefault(0.0),
+                             scale = Param.getOpt(scaleParam(), args) |> Option.getWithDefault(1.0) };
+                let withMotion = match cue {
+                    case Cue.Show(c) => Cue.Show({ enterFrom = enterFrom, pose = pose | c })
+                    case other       => other
+                };
+                withEaseOfArgs(args, withMotion)
+            })
 
     def hideWho(docPath: String): Param.Opt[Or[String]] =
         Param.name("name", castRefs(docPath)) |> Param.orWords("all" :: Nil) |> Param.at(1) |> Param.oneOf("target")
 
     def hideSlot(docPath: String): Param.Opt[String] = Param.name("at", slotRefs(docPath)) |> Param.oneOf("target")
 
-    /// <<hide 名前|all [at=位置] [time=秒] [ease=曲線]>> の引数の表（at= だけでもよい）。ゲームの引数（to= など）を足して使う。
+    /// <<hide 名前|all [at=位置] [time=秒] [ease=曲線] [to=向き]>> の引数の表（at= だけでもよい）。
     pub def hideParams(docPath: String): List[Param.Erased] =
-        Param.erase(hideWho(docPath)) :: Param.erase(hideSlot(docPath)) :: Param.erase(timeParam()) :: Param.erase(easeParam()) :: Nil
+        Param.erase(hideWho(docPath)) :: Param.erase(hideSlot(docPath)) :: Param.erase(timeParam()) ::
+        Param.erase(easeParam()) :: Param.erase(toParam()) :: Nil
 
     /// <<hide>> の表（extra = ゲームだけの引数）。
     pub def hideSpec(docPath: String, extra: List[Param.Erased]): YarnCommands.Spec =
-        YarnCommands.spec("hide", "立ち絵か小物を消す（名前か all・at = 位置・time = 秒・ease = 曲線）", List.append(hideParams(docPath), extra))
+        YarnCommands.spec("hide", "立ち絵か小物を消す（名前か all・at = 位置・time = 秒・ease = 曲線・to = 滑って消える向き）", List.append(hideParams(docPath), extra))
 
     /// 読んだ引数から消す Cue（all = 全部・名前 = 同じ名前を全員・名前と at= = その位置の 1 人・at= だけ = その位置の物）。delay は <<move to=>> のように後から消す時の秒。
     pub def hideCuesOfArgs(config: Config, args: YarnCommands.Args, delay: Float64): Result[String, List[Cue]] =
         let seconds = Param.getOpt(timeParam(), args);
         let slot = Param.getOpt(hideSlot(""), args);
+        let exitTo = Param.getOpt(toParam(), args) |> Option.flatMap(edgeNamed);
         let cues = match Param.getOpt(hideWho(""), args) {
             case Some(Or.Value(name)) => hideCues(config, Some(name), slot, seconds, delay)
             case Some(Or.Word(_))     => if (Option.isEmpty(slot)) hideCues(config, None, None, seconds, delay) else Err("all と at= は一緒に書けない（その位置だけ消すなら at= だけ）")
             case None                 => if (Option.isEmpty(slot)) Ok(Nil) else hideCues(config, None, slot, seconds, delay)
         };
-        cues |> Result.map(List.map(cue -> withEaseOfArgs(args, cue)))
+        let attachTo = cue -> match cue {
+            case Cue.Hide(h) => Cue.Hide({ exitTo = exitTo | h })
+            case other       => other
+        };
+        cues |> Result.map(List.map(cue -> withEaseOfArgs(args, attachTo(cue))))
+
+    /// <<move 名前 [at=位置] [x=横] [y=縦] [scale=倍率] [time=秒] [ease=曲線]>> の引数の表。
+    pub def moveParams(docPath: String): List[Param.Erased] =
+        Param.erase(showWho(docPath)) :: Param.erase(showSlot(docPath)) :: Param.erase(xParam()) ::
+        Param.erase(yParam()) :: Param.erase(scaleParam()) :: Param.erase(timeParam()) :: Param.erase(easeParam()) :: Nil
+
+    /// <<move>> の表（extra = ゲームだけの引数）。
+    pub def moveSpec(docPath: String, extra: List[Param.Erased]): YarnCommands.Spec =
+        YarnCommands.spec("move", "出ている立ち絵か小物を動かす（名前・at = 位置・x/y/scale = ずれと倍率・time = 秒・ease = 曲線）", List.append(moveParams(docPath), extra))
+
+    /// 読んだ引数から動かす Cue。
+    pub def moveCueOfArgs(config: Config, args: YarnCommands.Args): Result[String, Cue] =
+        moveCue(config, Param.get(showWho(""), args), Param.getOpt(showSlot(""), args),
+                Param.getOpt(xParam(), args), Param.getOpt(yParam(), args), Param.getOpt(scaleParam(), args), Param.getOpt(timeParam(), args))
+            |> Result.map(cue -> withEaseOfArgs(args, cue))
 
     // ── 層に反映する ──
 
@@ -348,12 +429,14 @@ pub mod Plugin.Portraits {
     pub def targetOf(cue: Cue, st: State[c]): Option[(Kind, Figure)] = match cue {
         case Cue.Show(c) => Some((c#kind, targetFigure(c, st)))
         case Cue.Hide(_) => None
+        case Cue.Move(_) => None
     }
 
-    /// この show が、同じ名前の 1 人目を残したまま 2 人目を足すか（Hide は偽）。2 人目には動き（from= など）を書かない判断に使う。
+    /// この show が、同じ名前の 1 人目を残したまま 2 人目を足すか（Hide / Move は偽）。2 人目には動き（from= など）を書かない判断に使う。
     pub def isTwinShow(cue: Cue, st: State[c]): Bool = match cue {
         case Cue.Show(c) => List.isEmpty(matching(c, st)) and isShown(c#figure#name, st)
         case Cue.Hide(_) => false
+        case Cue.Move(_) => false
     }
 
     /// cues が消す物の名前（今出ている物のうち。同じ名前は 1 度だけ）。
@@ -361,6 +444,7 @@ pub mod Plugin.Portraits {
         let hiding = cues |> List.filterMap(cue -> match cue {
             case Cue.Hide(h) => Some(h)
             case Cue.Show(_) => None
+            case Cue.Move(_) => None
         });
         hiding |> List.flatMap(h -> st#shown |> List.filter(s -> hides(h, s)) |> List.map(s -> s#now#name)) |> List.toSet |> Set.toList
 
@@ -396,6 +480,7 @@ pub mod Plugin.Portraits {
         match cue {
             case Cue.Show(c) => showFigure(now, c, pruned)
             case Cue.Hide(h) => hideWhere(now, h, pruned)
+            case Cue.Move(m) => moveWhere(now, m, pruned)
         }
 
     /// 出す: 位置を省けば、出ている同じ名前を全員替える。位置を書けば、その位置の同じ名前の 1 人を替える。
@@ -404,8 +489,8 @@ pub mod Plugin.Portraits {
         if (List.isEmpty(matching(c, st))) {
             let target = targetFigure(c, st);
             let (out, kept) = List.partition(s -> c#exclusive and s#now#slot == target#slot, st#shown);
-            { shown = List.append(kept, entering(c#kind, now, target, c#seconds, c#ease) :: Nil),
-              leaving = List.append(st#leaving, out |> List.flatMap(leave(now, c#seconds, 0.0, c#ease))) | st }
+            { shown = List.append(kept, entering(c#kind, now, target, c#seconds, c#ease, c#enterFrom, c#slideDistance, c#pose) :: Nil),
+              leaving = List.append(st#leaving, out |> List.flatMap(leave(now, c#seconds, 0.0, c#ease, None, c#slideDistance))) | st }
         } else {
             let isTarget = (s: Shown[c]) -> s#now#name == c#figure#name and (c#keep#slot or s#now#slot == c#figure#slot);
             { shown = st#shown |> List.map(s -> if (isTarget(s)) recast(now, resolve(Some(s#now), c#figure, c#keep), c#seconds, c#ease, s) else s) | st }
@@ -413,10 +498,35 @@ pub mod Plugin.Portraits {
 
     def hideWhere(now: Clock.Time[c], h: HideCue, st: State[c]): State[c] =
         let (out, kept) = List.partition(s -> hides(h, s), st#shown);
-        { shown = kept, leaving = List.append(st#leaving, out |> List.flatMap(leave(now, h#seconds, h#delay, h#ease))) | st }
+        { shown = kept, leaving = List.append(st#leaving, out |> List.flatMap(leave(now, h#seconds, h#delay, h#ease, h#exitTo, h#slideDistance))) | st }
 
-    def entering(kind: Kind, now: Clock.Time[c], figure: Figure, seconds: Float64, ease: Curve.Ease): Shown[c] =
-        { kind = kind, now = figure, before = None, startedAt = now, seconds = seconds, ease = ease }
+    def moveWhere(now: Clock.Time[c], m: MoveCue, st: State[c]): State[c] =
+        let isTarget = (s: Shown[c]) -> s#now#name == m#name and (m#slot |> Option.forAll(p -> s#now#slot == p));
+        let moveOne = (s: Shown[c]) -> {
+            let cur = poseAt(now, s);
+            let dst = { x = Option.getWithDefault(cur#x, m#x), y = Option.getWithDefault(cur#y, m#y), scale = Option.getWithDefault(cur#scale, m#scale) };
+            { poseFrom = cur, poseTo = dst, poseSince = now, poseSeconds = m#seconds, poseEase = m#ease | s }
+        };
+        { shown = st#shown |> List.map(s -> if (isTarget(s)) moveOne(s) else s) | st }
+
+    def entering(kind: Kind, now: Clock.Time[c], figure: Figure, seconds: Float64, ease: Curve.Ease, enterFrom: Option[Edge], slideDistance: Float64, pose: Pose): Shown[c] =
+        let startPose = match enterFrom {
+            case Some(edge) =>
+                let (dx, dy) = edgeOffset(slideDistance, edge);
+                { x = pose#x + dx, y = pose#y + dy, scale = pose#scale }
+            case None => pose
+        };
+        { kind = kind, now = figure, before = None, startedAt = now, seconds = seconds, ease = ease,
+          poseFrom = startPose, poseTo = pose, poseSince = now, poseSeconds = if (Option.nonEmpty(enterFrom)) seconds else 0.0, poseEase = ease }
+
+    def lerpPose(startPose: Pose, endPose: Pose, t: Float64): Pose =
+        { x = startPose#x + (endPose#x - startPose#x) * t, y = startPose#y + (endPose#y - startPose#y) * t, scale = startPose#scale + (endPose#scale - startPose#scale) * t }
+
+    def poseAt(now: Clock.Time[c], s: Shown[c]): Pose =
+        lerpPose(s#poseFrom, s#poseTo, Curve.ease(s#poseEase, progressOf(now, s#poseSince, s#poseSeconds)))
+
+    def leavingPoseAt(now: Clock.Time[c], l: Leaving[c]): Pose =
+        lerpPose(l#poseFrom, l#poseTo, Curve.ease(l#ease, progressOf(now, l#startedAt, l#seconds)))
 
     /// 重ねの進み（0〜1。始まる前は 0・始まっていて秒が 0 なら 1）。
     def progressOf(now: Clock.Time[c], startedAt: Clock.Time[c], seconds: Float64): Float64 =
@@ -437,9 +547,16 @@ pub mod Plugin.Portraits {
 
     /// 消えていく物にする。見えている濃さから 0 へ消す（出てくる途中で消しても一度濃くしない）。
     /// 表情を替えている途中なら、下に敷いた形もその濃さから消す。秒も delay も 0 ならその場で消すので残さない。
-    def leave(now: Clock.Time[c], seconds: Float64, delay: Float64, ease: Curve.Ease, s: Shown[c]): List[Leaving[c]] =
+    def leave(now: Clock.Time[c], seconds: Float64, delay: Float64, ease: Curve.Ease, to: Option[Edge], slideDistance: Float64, s: Shown[c]): List[Leaving[c]] =
         let startsAt = Clock.after(Float64.max(0.0, delay), now);
-        let going = (under: Under) -> { kind = s#kind, figure = under#figure, alpha = under#alpha, startedAt = startsAt, seconds = seconds, ease = ease };
+        let cur = poseAt(now, s);
+        let endPose = match to {
+            case Some(edge) =>
+                let (dx, dy) = edgeOffset(slideDistance, edge);
+                { x = cur#x + dx, y = cur#y + dy, scale = cur#scale }
+            case None => cur
+        };
+        let going = (under: Under) -> { kind = s#kind, figure = under#figure, alpha = under#alpha, startedAt = startsAt, seconds = seconds, ease = ease, poseFrom = cur, poseTo = endPose };
         let top = { figure = s#now, alpha = nowAlphaOf(now, s) };
         if (seconds <= 0.0 and delay <= 0.0) Nil
         else List.map(going, (s#before |> Option.toList) ::: (top :: Nil)) |> List.filter(l -> l#alpha > 0.0)
@@ -458,7 +575,7 @@ pub mod Plugin.Portraits {
 
     /// 重ねの途中を終わりの形にする（セーブから戻った時）。
     pub def settle(st: State[c]): State[c] =
-        { shown = st#shown |> List.map(s -> { before = None, startedAt = Clock.never() | s }), leaving = Nil | st }
+        { shown = st#shown |> List.map(s -> { before = None, startedAt = Clock.never(), poseFrom = s#poseTo, poseSince = Clock.never(), poseSeconds = 0.0 | s }), leaving = Nil | st }
 
     // ── 話し手 ──
 
@@ -492,12 +609,13 @@ pub mod Plugin.Portraits {
         let going = st#leaving |> List.filter(l -> progressOf(now, l#startedAt, l#seconds) < 1.0) |> List.filterMap(l ->
             entryOf(config, l#kind, l#figure#name) |> Option.map(e ->
                 ((e#layer, 0), { kind = l#kind, figure = l#figure, alpha = leavingAlphaOf(now, l), focus = brightnessOf(now, config, st, l#kind, l#figure#name),
-                                 tint = tintOf(l#kind), order = (e#layer, 0), leaving = true } :: Nil)));
+                                 tint = tintOf(l#kind), pose = leavingPoseAt(now, l), order = (e#layer, 0), leaving = true } :: Nil)));
         let shown = st#shown |> List.filterMap(s ->
             entryOf(config, s#kind, s#now#name) |> Option.map(e -> {
                 let order = (e#layer, if (st#speaker == Some(s#now#name)) 2 else 1);
                 let focus = brightnessOf(now, config, st, s#kind, s#now#name);
-                let placed = (figure, alpha) -> { kind = s#kind, figure = figure, alpha = alpha, focus = focus, tint = tintOf(s#kind), order = order, leaving = false };
+                let pose = poseAt(now, s);
+                let placed = (figure, alpha) -> { kind = s#kind, figure = figure, alpha = alpha, focus = focus, tint = tintOf(s#kind), pose = pose, order = order, leaving = false };
                 let under = s#before |> Option.filter(_ -> progressOf(now, s#startedAt, s#seconds) < 1.0) |> Option.map(b -> placed(b#figure, b#alpha)) |> Option.toList;
                 (order, List.append(under, placed(s#now, nowAlphaOf(now, s)) :: Nil))
             }));
@@ -513,45 +631,80 @@ pub mod Plugin.Portraits {
         let k = Float64.min(1.0, Float64.min(fits(foot, h), Float64.min(fits(2.0 * cx, w), fits(2.0 * (screen#w - cx), w))));
         { position = { x = cx - w * k / 2.0, y = foot - h * k }, size = { x = w * k, y = h * k } }
 
+    /// rectOf に Pose（<<show>> の from=/x/y/scale・<<move>>）を足した矩形（足元基準で拡大縮小し、画面割合でずらす）。
+    pub def rectWithPose(screen: { w = Float64, h = Float64 }, slot: Slot, entry: Entry, pose: Pose): Rect2.Rect2 =
+        let base = rectOf(screen, slot, entry);
+        let s = Float64.max(0.0, pose#scale);
+        let nw = base#size#x * s;
+        let nh = base#size#y * s;
+        let cx = base#position#x + base#size#x / 2.0 + pose#x * screen#w;
+        let foot = base#position#y + base#size#y + pose#y * screen#h;
+        { position = { x = cx - nw / 2.0, y = foot - nh }, size = { x = nw, y = nh } }
+
     // ── セーブの Json ──
 
-    def figureToJson(f: Figure): Json =
-        JsonCodec.encodeObject(("name", JsonCodec.encodeString(f#name)) :: ("face", JsonCodec.encodeString(f#face)) :: ("slot", JsonCodec.encodeString(f#slot)) :: Nil)
+    def isDefaultPose(p: Pose): Bool =
+        Float64.abs(p#x) < 0.000001 and Float64.abs(p#y) < 0.000001 and Float64.abs(p#scale - 1.0) < 0.000001
 
-    def figureOf(json: Json): Result[JsonError, Figure] =
+    def poseToJson(p: Pose): Json =
+        JsonCodec.encodeObject(("x", JsonCodec.encodeFloat(p#x)) :: ("y", JsonCodec.encodeFloat(p#y)) :: ("scale", JsonCodec.encodeFloat(p#scale)) :: Nil)
+
+    def poseOf(json: Json): Result[JsonError, Pose] =
+        forM (o <- JsonCodec.requireObject("立ち絵のずれ", json);
+              x <- JsonCodec.requireFloatOr("x", 0.0, o);
+              y <- JsonCodec.requireFloatOr("y", 0.0, o);
+              scale <- JsonCodec.requireFloatOr("scale", 1.0, o))
+        yield { x = x, y = y, scale = scale }
+
+    def shownToJson(s: Shown[c]): Json =
+        let f = s#now;
+        let base = ("name", JsonCodec.encodeString(f#name)) :: ("face", JsonCodec.encodeString(f#face)) :: ("slot", JsonCodec.encodeString(f#slot)) :: Nil;
+        let fields = if (isDefaultPose(s#poseTo)) base else List.append(base, ("pose", poseToJson(s#poseTo)) :: Nil);
+        JsonCodec.encodeObject(fields)
+
+    def figurePoseOf(json: Json): Result[JsonError, (Figure, Pose)] =
         forM (o <- JsonCodec.requireObject("立ち絵の形", json);
               name <- JsonCodec.requireString("name", o);
               face <- JsonCodec.requireString("face", o);
-              slot <- JsonCodec.requireString("slot", o))
-        yield { name = name, face = face, slot = slot }
+              slot <- JsonCodec.requireString("slot", o);
+              pose <- match Map.get("pose", o) {
+                  case None             => Ok(defaultPose())
+                  case Some(Json.JNull) => Ok(defaultPose())
+                  case Some(p)          => poseOf(p)
+              })
+        yield ({ name = name, face = face, slot = slot }, pose)
 
-    /// セーブに残す形: { "characters": [形…], "props": [形…] }（出した順。重ねの途中は持たず、終わりの形だけ）。
+    /// セーブに残す形: { "characters": [形…], "props": [形…] }（出した順。重ねの途中は持たず、終わりの形とずれだけ）。
     pub def markToJson(st: State[c]): Json =
-        let of = (kind: Kind) -> st#shown |> List.filter(s -> s#kind == kind) |> List.map(s -> figureToJson(s#now));
+        let of = (kind: Kind) -> st#shown |> List.filter(s -> s#kind == kind) |> List.map(shownToJson);
         JsonCodec.encodeObject(("characters", Json.JArray(of(Kind.Character) |> List.toVector)) :: ("props", Json.JArray(of(Kind.Prop) |> List.toVector)) :: Nil)
 
     /// 残した形から、重ね終わった層を作る。小物が 1 つだけの旧形 "prop"（形か null）も読む。形の違う Json は Err（黙って空にしない）。
     pub def markFromJson(json: Json): Result[JsonError, State[c]] =
         forM (o <- JsonCodec.requireObject("立ち絵のセーブ", json);
-              characters <- figuresOf("characters", o);
+              characters <- figurePosesOf("characters", o);
               props <- propsOf(o))
         yield {
-            let shown = (kind, figure) -> { kind = kind, now = figure, before = None, startedAt = Clock.never(), seconds = 0.0, ease = Curve.Ease.InOutSine };
-            { shown = List.append(characters |> List.map(f -> shown(Kind.Character, f)), props |> List.map(f -> shown(Kind.Prop, f))) | empty() }
+            let shown = (kind, fp) -> {
+                let (figure, pose) = fp;
+                { kind = kind, now = figure, before = None, startedAt = Clock.never(), seconds = 0.0, ease = Curve.Ease.InOutSine,
+                  poseFrom = pose, poseTo = pose, poseSince = Clock.never(), poseSeconds = 0.0, poseEase = Curve.Ease.InOutSine }
+            };
+            { shown = List.append(characters |> List.map(fp -> shown(Kind.Character, fp)), props |> List.map(fp -> shown(Kind.Prop, fp))) | empty() }
         }
 
-    def figuresOf(key: String, o: Map[String, Json]): Result[JsonError, List[Figure]] = match Map.get(key, o) {
+    def figurePosesOf(key: String, o: Map[String, Json]): Result[JsonError, List[(Figure, Pose)]] = match Map.get(key, o) {
         case None                    => Ok(Nil)
-        case Some(Json.JArray(rows)) => Vector.toList(rows) |> List.foldRight(row -> acc -> acc |> Result.flatMap(rest -> figureOf(row) |> Result.map(f -> f :: rest)), Ok(Nil))
+        case Some(Json.JArray(rows)) => Vector.toList(rows) |> List.foldRight(row -> acc -> acc |> Result.flatMap(rest -> figurePoseOf(row) |> Result.map(fp -> fp :: rest)), Ok(Nil))
         case Some(_)                 => Err(bad("'${key}' は形の並び"))
     }
 
-    def propsOf(o: Map[String, Json]): Result[JsonError, List[Figure]] = match Map.get("props", o) {
-        case Some(_) => figuresOf("props", o)
+    def propsOf(o: Map[String, Json]): Result[JsonError, List[(Figure, Pose)]] = match Map.get("props", o) {
+        case Some(_) => figurePosesOf("props", o)
         case None    => match Map.get("prop", o) {
             case None             => Ok(Nil)
             case Some(Json.JNull) => Ok(Nil)
-            case Some(one)        => figureOf(one) |> Result.map(f -> f :: Nil)
+            case Some(one)        => figurePoseOf(one) |> Result.map(fp -> fp :: Nil)
         }
     }
 

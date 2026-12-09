@@ -94,7 +94,7 @@ mod TestPluginPortraits {
     def testOmittedArgumentsMarkTheCueAsKeepingTheShownForm(): Unit \ Assert =
         let kept = Portraits.showCue(config(), "b", None, None, None) |> Result.map(cue -> match cue {
             case Portraits.Cue.Show(c) => (c#keep#face, c#keep#slot, c#seconds)
-            case Portraits.Cue.Hide(_) => (false, false, 0.0)
+            case _                     => (false, false, 0.0)
         });
         Assert.assertEq(expected = Ok((true, true, 0.5)), kept)
 
@@ -408,4 +408,74 @@ mod TestPluginPortraits {
     @Test
     def testHideAllWithASlotIsAnError(): Unit \ Assert =
         Assert.assertTrue(Result.isErr(cuesOf("hide", "all" :: "at=left" :: Nil, 0.0)))
+
+    // ══ スライド入退場・move・rectWithPose ══
+
+    def moveCueOf(args: List[String]): Result[String, Portraits.Cue] =
+        let cmd = { name = "move", args = args, tags = Nil, source = { file = "test", line = 1 } };
+        YarnCommands.parse(Portraits.moveSpec("../novel.cast.json", Nil), cmd) |> Result.flatMap(a -> Portraits.moveCueOfArgs(config(), a))
+
+    @Test
+    def testShowFromLeftStartsShiftedLeft(): Unit \ Assert =
+        let st = appliedAt(0.0, "show", "a" :: "plain" :: "time=1" :: "from=left" :: Nil, Portraits.empty());
+        let x0 = List.head(Portraits.view(t(0.0), config(), st)) |> Option.map(p -> p#pose#x) |> Option.getWithDefault(0.0);
+        Assert.assertTrue(x0 < -0.3)
+
+    @Test
+    def testShowFromLeftSettlesAtZero(): Unit \ Assert =
+        let st = appliedAt(0.0, "show", "a" :: "plain" :: "time=1" :: "from=left" :: Nil, Portraits.empty());
+        let x1 = List.head(Portraits.view(t(1.0), config(), st)) |> Option.map(p -> p#pose#x) |> Option.getWithDefault(1.0);
+        Assert.assertTrue(Float64.abs(x1) < 0.000001)
+
+    @Test
+    def testHideToRightSlidesRightWhileLeaving(): Unit \ Assert =
+        let s0 = appliedAt(0.0, "show", "a" :: "plain" :: "time=0" :: Nil, Portraits.empty());
+        let s1 = appliedAt(1.0, "hide", "a" :: "time=1" :: "to=right" :: Nil, s0);
+        let xMid = List.head(Portraits.view(t(1.5), config(), s1)) |> Option.map(p -> p#pose#x) |> Option.getWithDefault(0.0);
+        Assert.assertTrue(xMid > 0.1)
+
+    @Test
+    def testMoveInterpolatesX(): Unit \ Assert =
+        let s0 = appliedAt(0.0, "show", "a" :: "plain" :: "time=0" :: Nil, Portraits.empty());
+        let s1 = moveCueOf("a" :: "x=0.2" :: "scale=1.2" :: "time=1" :: "ease=linear" :: Nil)
+            |> Result.map(c -> Portraits.apply(t(1.0), c, s0)) |> Result.getWithDefault(s0);
+        let pose = List.head(Portraits.view(t(1.5), config(), s1)) |> Option.map(p -> p#pose) |> Option.getWithDefault(Portraits.defaultPose());
+        Assert.assertTrue(near(0.1, pose#x))
+
+    @Test
+    def testMoveInterpolatesScale(): Unit \ Assert =
+        let s0 = appliedAt(0.0, "show", "a" :: "plain" :: "time=0" :: Nil, Portraits.empty());
+        let s1 = moveCueOf("a" :: "x=0.2" :: "scale=1.2" :: "time=1" :: "ease=linear" :: Nil)
+            |> Result.map(c -> Portraits.apply(t(1.0), c, s0)) |> Result.getWithDefault(s0);
+        let pose = List.head(Portraits.view(t(1.5), config(), s1)) |> Option.map(p -> p#pose) |> Option.getWithDefault(Portraits.defaultPose());
+        Assert.assertTrue(near(1.1, pose#scale))
+
+    @Test
+    def testRectWithPoseShiftsHorizontally(): Unit \ Assert =
+        let slot = Map.get("center", config()#slots) |> Option.getWithDefault({ x = 0.5, bottom = 1.0, height = 0.9, exclusive = true });
+        let entry = Portraits.entryOf(config(), Portraits.Kind.Character, "a") |> Option.getWithDefault({ label = "", aspect = 0.5, scale = 1.0, face = "plain", slot = "center", faces = Nil, layer = 500 });
+        let base = Portraits.rectOf({ w = 1000.0, h = 1000.0 }, slot, entry);
+        let moved = Portraits.rectWithPose({ w = 1000.0, h = 1000.0 }, slot, entry, { x = 0.1, y = 0.0, scale = 1.0 });
+        Assert.assertTrue(near(base#position#x + 100.0, moved#position#x))
+
+    @Test
+    def testRectWithPoseScalesHeight(): Unit \ Assert =
+        let slot = Map.get("center", config()#slots) |> Option.getWithDefault({ x = 0.5, bottom = 1.0, height = 0.9, exclusive = true });
+        let entry = Portraits.entryOf(config(), Portraits.Kind.Character, "a") |> Option.getWithDefault({ label = "", aspect = 0.5, scale = 1.0, face = "plain", slot = "center", faces = Nil, layer = 500 });
+        let base = Portraits.rectOf({ w = 1000.0, h = 1000.0 }, slot, entry);
+        let moved = Portraits.rectWithPose({ w = 1000.0, h = 1000.0 }, slot, entry, { x = 0.0, y = 0.0, scale = 1.2 });
+        Assert.assertTrue(moved#size#y > base#size#y)
+
+    @Test
+    def testMarkRoundTripKeepsMovedPose(): Unit \ Assert =
+        let s0 = appliedAt(0.0, "show", "a" :: "plain" :: "time=0" :: Nil, Portraits.empty());
+        let moved = moveCueOf("a" :: "x=0.25" :: "scale=1.3" :: "time=0" :: Nil)
+            |> Result.map(c -> Portraits.apply(t(1.0), c, s0)) |> Result.getWithDefault(s0);
+        let restoredX = Portraits.markFromJson(Portraits.markToJson(moved))
+            |> Result.map(st -> List.head(Portraits.view(t(2.0), config(), st)) |> Option.map(p -> p#pose#x));
+        Assert.assertEq(expected = Ok(Some(0.25)), restoredX)
+
+    @Test
+    def testConfigReadsSlideDistance(): Unit \ Assert =
+        Assert.assertEq(expected = Ok(0.5), Portraits.configOf(jsonOf("{'slideDistance': 0.5}")) |> Result.map(c -> c#slideDistance))
 }

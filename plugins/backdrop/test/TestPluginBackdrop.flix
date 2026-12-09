@@ -182,4 +182,33 @@ mod TestPluginBackdrop {
     @Test
     def testConfigWithANonListNamesIsAnError(): Unit \ Assert =
         Assert.assertTrue(Result.isErr(Backdrop.configOf(jsonOf("{'names': 'harbor'}"))))
+
+    // ══ 切り替えの種類・曲線 ══
+
+    @Test
+    def testTransitionDefaultsToFade(): Unit \ Assert =
+        Assert.assertEq(expected = Ok(Backdrop.Transition.Fade), cueOf("harbor" :: Nil) |> Result.map(c -> c#transition))
+
+    @Test
+    def testTransitionInCommandReachesView(): Unit \ Assert =
+        let st = shownAt(10.0, "town" :: "time=2" :: "transition=wipe" :: Nil, shownAt(0.0, "harbor" :: Nil, Backdrop.empty()));
+        Assert.assertEq(expected = Backdrop.Transition.Wipe, Backdrop.view(t(11.0), config(), st)#transition)
+
+    @Test
+    def testCutTransitionSwitchesWithoutFading(): Unit \ Assert =
+        let st = shownAt(10.0, "town" :: "time=2" :: "transition=cut" :: Nil, shownAt(0.0, "harbor" :: Nil, Backdrop.empty()));
+        Assert.assertFalse(Backdrop.isFading(t(10.0), st))
+
+    @Test
+    def testCommandEaseOverridesDocEase(): Unit \ Assert =
+        let st = shownAt(10.0, "town" :: "time=2" :: "ease=inQuad" :: Nil, shownAt(0.0, "harbor" :: Nil, Backdrop.empty()));
+        Assert.assertTrue(near(0.25, Backdrop.view(t(11.0), config(), st)#t))
+
+    @Test
+    def testConfigReadsDefaultTransition(): Unit \ Assert =
+        Assert.assertEq(expected = Ok(Backdrop.Transition.Black), Backdrop.configOf(jsonOf("{'transition': 'black'}")) |> Result.map(c -> c#transition))
+
+    @Test
+    def testConfigWithAnUnknownTransitionIsAnError(): Unit \ Assert =
+        Assert.assertTrue(Result.isErr(Backdrop.configOf(jsonOf("{'transition': 'spiral'}"))))
 }

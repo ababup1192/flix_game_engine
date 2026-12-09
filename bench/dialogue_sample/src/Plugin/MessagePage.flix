@@ -39,15 +39,22 @@ pub mod Plugin.MessagePage {
     /// <<text>> で決めた字の置き方。size = Config#textSizes の名前（空 = 倍率 1）・align / place は書いた時だけ・speed = 字送りの速さの倍率。
     pub type alias TextStyle = { size = String, align = Option[String], place = Option[String], speed = Float64 }
 
-    /// lines = 頁に積んだ読み終えた行（古い順）・current = 今の行・next = 次の行を積むか・mode・style。
-    pub type alias Page = { lines = List[Line], current = Option[Line], next = NextLine, mode = Mode, style = TextStyle }
+    /// 窓の薄さ（フェード中: alpha が target へ seconds 秒で動く）。
+    pub type alias WindowFade = { alpha = Float64, target = Float64, seconds = Float64 }
+
+    /// lines = 頁に積んだ読み終えた行（古い順）・current = 今の行・next = 次の行を積むか・mode・style・fade。
+    pub type alias Page = { lines = List[Line], current = Option[Line], next = NextLine, mode = Mode, style = TextStyle, fade = WindowFade }
 
     /// textSizes = 大きさの名前 → 倍率・quotes = 台詞（話し手のある行）を「」で包むか。
     pub type alias Config = { textSizes = Map[String, Float64], quotes = Bool }
 
     pub def defaultStyle(): TextStyle = { size = "", align = None, place = None, speed = 1.0 }
 
-    pub def empty(): Page = { lines = Nil, current = None, next = NextLine.Append, mode = Mode.Adv, style = defaultStyle() }
+    def settledFade(mode: Mode): WindowFade =
+        let a = if (mode == Mode.Off) 0.0 else 1.0;
+        { alpha = a, target = a, seconds = 0.0 }
+
+    pub def empty(): Page = { lines = Nil, current = None, next = NextLine.Append, mode = Mode.Adv, style = defaultStyle(), fade = settledFade(Mode.Adv) }
 
     pub def defaultConfig(): Config = { textSizes = Map.empty(), quotes = false }
 
@@ -132,12 +139,43 @@ pub mod Plugin.MessagePage {
     /// 頁をめくる（<<window clear>>）。今の行も消す。mode と style は変えない。
     pub def clear(page: Page): Page = { lines = Nil, current = None, next = NextLine.Append | page }
 
-    /// 窓を出す型か（Off = 隠す）。
-    pub def isVisible(page: Page): Bool = page#mode != Mode.Off
+    /// 窓を出す型か（Off かつフェードも終わっていれば偽）。
+    pub def isVisible(page: Page): Bool = page#mode != Mode.Off or page#fade#alpha > 0.0001
 
-    /// ADV / NVL / Off を替える。替わる時は頁をめくる・同じなら何もしない。
+    /// 窓の今の濃さ（0 = 隠れている・1 = 見えている。描く時の alpha に掛ける）。
+    pub def fadeAlpha(page: Page): Float64 = page#fade#alpha
+
+    /// 窓がフェード中か。
+    pub def isFading(page: Page): Bool = Float64.abs(page#fade#alpha - page#fade#target) > 0.0001
+
+    /// ADV / NVL / Off をその場で替える。替わる時は頁をめくる・同じなら何もしない。
     pub def withMode(mode: Mode, page: Page): Page =
-        if (mode == page#mode) page else { mode = mode | clear(page) }
+        if (mode == page#mode) page else { mode = mode, fade = settledFade(mode) | clear(page) }
+
+    /// 窓を seconds 秒かけて消す（<<window off time=>>）。seconds が 0 以下ならその場で消す。
+    pub def fadeOut(seconds: Float64, page: Page): Page =
+        let s = Float64.max(0.0, seconds);
+        let alpha = if (s <= 0.0) 0.0 else page#fade#alpha;
+        { mode = Mode.Off, fade = { alpha = alpha, target = 0.0, seconds = s } | page }
+
+    /// 窓を seconds 秒かけて出す（<<window on time=>>）。mode が Off なら Adv に戻す。seconds が 0 以下ならその場で出す。
+    pub def fadeIn(mode: Mode, seconds: Float64, page: Page): Page =
+        let targetMode = if (mode == Mode.Off) Mode.Adv else mode;
+        let s = Float64.max(0.0, seconds);
+        let alpha = if (s <= 0.0) 1.0 else page#fade#alpha;
+        let base = if (page#mode != Mode.Off and page#mode != targetMode) clear(page) else page;
+        { mode = targetMode, fade = { alpha = alpha, target = 1.0, seconds = s } | base }
+
+    /// 窓のフェードを dt 秒ぶん進める（毎フレーム呼ぶ）。
+    pub def stepFade(dt: Float64, page: Page): Page =
+        let f = page#fade;
+        if (not isFading(page) or dt <= 0.0) page
+        else if (f#seconds <= 0.0) { fade = { alpha = f#target, target = f#target, seconds = 0.0 } | page }
+        else {
+            let step = dt / f#seconds;
+            let next = if (f#target > f#alpha) Float64.min(f#target, f#alpha + step) else Float64.max(f#target, f#alpha - step);
+            { fade = { alpha = next | f } | page }
+        }
 
     pub def withStyle(style: TextStyle, page: Page): Page = { style = style | page }
 
@@ -199,6 +237,34 @@ pub mod Plugin.MessagePage {
                  align = match align { case Some(a) => Some(a) case None => style#align },
                  place = match place { case Some(p) => Some(p) case None => style#place },
                  speed = speed |> Option.getWithDefault(style#speed) })
+
+    // ── <<window>> ──
+
+    def windowKindParam(): Param.Req[String] =
+        Param.choice("kind", "adv" :: "nvl" :: "off" :: "on" :: "clear" :: Nil) |> Param.at(1) |> Param.required
+
+    def windowTimeParam(): Param.Opt[Float64] = Param.num("time", 0.0, 10.0)
+
+    /// <<window adv|nvl|off|on|clear [time=秒]>> の引数の表。
+    pub def windowParams(): List[Param.Erased] =
+        Param.erase(windowKindParam()) :: Param.erase(windowTimeParam()) :: Nil
+
+    /// <<window>> の表（extra = ゲームだけの引数）。
+    pub def windowSpec(extra: List[Param.Erased]): YarnCommands.Spec =
+        YarnCommands.spec("window", "メッセージ枠の型（adv・nvl）・頁をめくる（clear）・枠を消す/出す（off・on。time = フェード秒）",
+                          List.append(windowParams(), extra))
+
+    /// <<window>> の引数を頁へ反映する。defaultFade = time を省いた時のフェード秒・restoreMode = on の時に戻す型。
+    pub def applyWindowArgs(defaultFade: Float64, restoreMode: Mode, args: YarnCommands.Args, page: Page): Page =
+        let seconds = Param.getOpt(windowTimeParam(), args) |> Option.getWithDefault(defaultFade);
+        match Param.get(windowKindParam(), args) {
+            case "clear" => clear(page)
+            case "off"   => fadeOut(seconds, page)
+            case "on"    => fadeIn(restoreMode, seconds, page)
+            case "adv"   => fadeIn(Mode.Adv, seconds, page)
+            case "nvl"   => fadeIn(Mode.Nvl, seconds, page)
+            case _       => page
+        }
 
     // ── 残す形（セーブ） ──
 
@@ -331,7 +397,7 @@ pub mod Plugin.MessagePage {
                   case None    => Ok(defaultStyle())
                   case Some(j) => styleFromJson(j)
               })
-        yield { lines = lines, current = current, next = next, mode = mode, style = style }
+        yield { lines = lines, current = current, next = next, mode = mode, style = style, fade = settledFade(mode) }
 
     /// fromJson を読み、読めなければ fallback で 1 行知らせて続ける。
     pub def pageOr(fallback: Page, json: Json): Page = match fromJson(json) {

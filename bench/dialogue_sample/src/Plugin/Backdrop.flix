@@ -13,44 +13,67 @@ pub mod Plugin.Backdrop {
     use Util.Json.Json
     use Util.Json.JsonError
 
+    /// 切り替えの種類（<<bg … transition=>>）。
+    pub enum Transition with Eq, ToString {
+        case Fade
+        case Black
+        case Wipe
+        case Slide
+        case Cut
+    }
+
     /// 背景 1 枚: name = 背景の名前・grade = 時間帯の名前（空 = 無し）。
     pub type alias Shot = { name = String, grade = String }
 
-    /// Doc の標準の欄。seconds = 切り替えの既定の秒・ease = 重ねの曲線・names / grades = Doc が知っている名前（空 = 照らさない）。
-    pub type alias Config = { seconds = Float64, ease = Curve.Ease, names = Set[String], grades = Set[String] }
+    /// Doc の標準の欄。seconds = 切り替えの既定の秒・transition = 切り替えの種類・ease = 重ねの曲線・names / grades = Doc が知っている名前（空 = 照らさない）。
+    pub type alias Config = { seconds = Float64, transition = Transition, ease = Curve.Ease, names = Set[String], grades = Set[String] }
 
-    /// 切り替えの意味。grade が None なら今の grade のまま・seconds が 0 以下なら重ねずその場で替える。
-    pub type alias Cue = { name = String, grade = Option[String], seconds = Float64 }
+    /// 切り替えの意味。grade が None なら今の grade のまま・seconds が 0 以下か Cut なら重ねずその場で替える。
+    pub type alias Cue = { name = String, grade = Option[String], seconds = Float64, transition = Transition, ease = Curve.Ease }
 
     /// current = 今の背景・previous = その下に重なっている前の背景（重ねている間だけ）・startedAt から seconds 秒で重ねる。
-    pub type alias State[c] = { current = Option[Shot], previous = Option[Shot], startedAt = Clock.Time[c], seconds = Float64 }
+    pub type alias State[c] = { current = Option[Shot], previous = Option[Shot], startedAt = Clock.Time[c], seconds = Float64, transition = Transition, ease = Curve.Ease }
 
-    /// 描く元。t は曲線を通した 0 〜 1（0 = previous だけ・1 = current だけ）。重ね終わっていれば previous は None で t は 1。
-    pub type alias View = { current = Option[Shot], previous = Option[Shot], t = Float64 }
+    /// 描く元。t は曲線を通した 0 〜 1（0 = previous だけ・1 = current だけ）・transition = 切り替えの種類。重ね終わっていれば previous は None で t は 1。
+    pub type alias View = { current = Option[Shot], previous = Option[Shot], t = Float64, transition = Transition }
 
-    pub def empty(): State[c] = { current = None, previous = None, startedAt = Clock.never(), seconds = 0.0 }
+    pub def empty(): State[c] = { current = None, previous = None, startedAt = Clock.never(), seconds = 0.0, transition = Transition.Fade, ease = Curve.Ease.InOutSine }
 
-    pub def defaultConfig(): Config = { seconds = 1.5, ease = Curve.Ease.InOutSine, names = Set.empty(), grades = Set.empty() }
+    pub def defaultConfig(): Config = { seconds = 1.5, transition = Transition.Fade, ease = Curve.Ease.InOutSine, names = Set.empty(), grades = Set.empty() }
 
     // ── Doc の標準の欄 ──
 
     def bad(message: String): JsonError = DocJson.jsonError(DocJson.PathTag.Root, Set#{message})
 
-    /// 標準の欄（seconds・ease・names・grades）を読む。欠けた欄は既定・形の違う欄は Err（ゲームだけの欄は読まない）。
+    /// 標準の欄（seconds・transition・ease・names・grades）を読む。欠けた欄は既定・形の違う欄は Err（ゲームだけの欄は読まない）。
     pub def configOf(json: Json): Result[JsonError, Config] =
         let d = defaultConfig();
         forM (obj <- JsonCodec.requireObject("backdrop の設定", json);
               seconds <- JsonCodec.requireFloatOr("seconds", d#seconds, obj);
+              transition <- transitionOf(d#transition, obj);
               ease <- easeOf(d#ease, obj);
               names <- stringsOr("names", obj);
               grades <- stringsOr("grades", obj))
-        yield { seconds = seconds, ease = ease, names = names, grades = grades }
+        yield { seconds = seconds, transition = transition, ease = ease, names = names, grades = grades }
 
     /// configOf を読み、読めなければ fallback で 1 行言って続ける。
     pub def configOr(fallback: Config, json: Json): Config = match configOf(json) {
         case Ok(config) => config
         case Err(e)     => Log.fellBackThen("backdrop", "背景の Doc", "既定の設定", DocJson.describe(e), fallback)
     }
+
+    def transitionTable(): List[(String, Transition)] =
+        ("fade", Transition.Fade) :: ("black", Transition.Black) :: ("wipe", Transition.Wipe) ::
+        ("slide", Transition.Slide) :: ("cut", Transition.Cut) :: Nil
+
+    def transitionNamed(name: String): Option[Transition] =
+        transitionTable() |> List.find(row -> fst(row) == name) |> Option.map(snd)
+
+    def transitionOf(fallback: Transition, obj: Map[String, Json]): Result[JsonError, Transition] =
+        match Map.get("transition", obj) {
+            case None    => Ok(fallback)
+            case Some(v) => JsonCodec.expectString(v) |> Option.flatMap(transitionNamed) |> Option.toOk(bad("'transition' は fade・black・wipe・slide・cut のどれか"))
+        }
 
     def easeNamed(name: String): Option[Curve.Ease] = Curve.easeTable() |> List.find(row -> fst(row) == name) |> Option.map(snd)
 
@@ -74,11 +97,19 @@ pub mod Plugin.Backdrop {
 
     // ── コードから Cue を作る ──
 
-    /// 背景を替える。seconds を省くと Doc の seconds。Doc に名前があるのに無い name・grade は Err（無い名前で背景を消さない）。
+    /// 背景を替える。seconds を省くと Doc の seconds。transition と ease は Doc の既定（替える時は withTransition / withEase）。
+    /// Doc に名前があるのに無い name・grade は Err（無い名前で背景を消さない）。
     pub def cue(config: Config, name: String, grade: Option[String], seconds: Option[Float64]): Result[String, Cue] =
         if (not Set.isEmpty(config#names) and not Set.memberOf(name, config#names)) Err("知らない背景 '${name}'")
         else if (grade |> Option.exists(g -> not Set.isEmpty(config#grades) and not Set.memberOf(g, config#grades))) Err("知らない時間帯 '${Option.getWithDefault("", grade)}'")
-        else Ok({ name = name, grade = grade, seconds = Float64.max(0.0, Option.getWithDefault(config#seconds, seconds)) })
+        else Ok({ name = name, grade = grade, seconds = Float64.max(0.0, Option.getWithDefault(config#seconds, seconds)),
+                  transition = config#transition, ease = config#ease })
+
+    /// Cue の切り替えの種類を替える。
+    pub def withTransition(transition: Transition, c: Cue): Cue = { transition = transition | c }
+
+    /// Cue の重ねの曲線を替える。
+    pub def withEase(ease: Curve.Ease, c: Cue): Cue = { ease = ease | c }
 
     // ── <<bg>> の引数の表 ──
 
@@ -89,17 +120,27 @@ pub mod Plugin.Backdrop {
 
     def timeParam(): Param.Opt[Float64] = Param.num("time", 0.0, 60.0)
 
-    /// <<bg 名前 [grade=時間帯] [time=秒]>> の引数の表。docPath = vocab.json から見た Doc の場所。ゲームの引数を足して YarnCommands.spec へ渡す。
+    def transitionParam(): Param.Opt[String] = Param.choice("transition", transitionTable() |> List.map(fst))
+
+    def easeParam(): Param.Opt[String] = Param.choice("ease", Curve.easeTable() |> List.map(fst))
+
+    /// <<bg 名前 [grade=時間帯] [time=秒] [transition=種類] [ease=曲線]>> の引数の表。docPath = vocab.json から見た Doc の場所。ゲームの引数を足して YarnCommands.spec へ渡す。
     pub def bgParams(docPath: String): List[Param.Erased] =
-        Param.erase(whoParam(docPath)) :: Param.erase(gradeParam(docPath)) :: Param.erase(timeParam()) :: Nil
+        Param.erase(whoParam(docPath)) :: Param.erase(gradeParam(docPath)) :: Param.erase(timeParam()) ::
+        Param.erase(transitionParam()) :: Param.erase(easeParam()) :: Nil
 
     /// <<bg>> の表（extra = ゲームだけの引数）。
     pub def bgSpec(docPath: String, extra: List[Param.Erased]): YarnCommands.Spec =
-        YarnCommands.spec("bg", "背景を替える（名前・grade = 時間帯・time = 重ねる秒）", List.append(bgParams(docPath), extra))
+        YarnCommands.spec("bg", "背景を替える（名前・grade = 時間帯・time = 重ねる秒・transition = 切り替え・ease = 曲線）", List.append(bgParams(docPath), extra))
 
     /// 読んだ引数から切り替える Cue。知らない名前・時間帯は Err（直し方の 1 行）。
     pub def cueOfArgs(config: Config, args: YarnCommands.Args): Result[String, Cue] =
         cue(config, Param.get(whoParam(""), args), Param.getOpt(gradeParam(""), args), Param.getOpt(timeParam(), args))
+            |> Result.map(c -> {
+                let tr = Param.getOpt(transitionParam(), args) |> Option.flatMap(transitionNamed) |> Option.getWithDefault(c#transition);
+                let ea = Param.getOpt(easeParam(), args) |> Option.flatMap(easeNamed) |> Option.getWithDefault(c#ease);
+                { transition = tr, ease = ea | c }
+            })
 
     // ── 層に反映する ──
 
@@ -111,20 +152,20 @@ pub mod Plugin.Backdrop {
     /// 重ねている途中か。台詞を重ねの間は出さないゲームが待つのに使う。
     pub def isFading(now: Clock.Time[c], st: State[c]): Bool = Option.nonEmpty(st#previous) and progressOf(now, st) < 1.0
 
-    /// cue を層に反映する（now = 今の時刻）。最初の 1 枚と seconds が 0 以下は重ねずその場で替える。
+    /// cue を層に反映する（now = 今の時刻）。最初の 1 枚と seconds が 0 以下・transition が Cut は重ねずその場で替える。
     /// 重ねている途中で替えた時は、濃く見えている方（進みが半分以上なら今・未満なら前）を新しい前にする。
     pub def apply(now: Clock.Time[c], cue: Cue, st: State[c]): State[c] =
         let kept = st#current |> Option.map(s -> s#grade) |> Option.getWithDefault("");
         let grade = Option.getWithDefault(kept, cue#grade);
         let shot = { name = cue#name, grade = grade };
         match st#current {
-            case Some(shown) if cue#seconds > 0.0 =>
+            case Some(shown) if cue#seconds > 0.0 and cue#transition != Transition.Cut =>
                 let visible = match st#previous {
                     case Some(under) if progressOf(now, st) < 0.5 => Some(under)
                     case _                                        => Some(shown)
                 };
-                { current = Some(shot), previous = visible, startedAt = now, seconds = cue#seconds }
-            case _ => { current = Some(shot) | settle(st) }
+                { current = Some(shot), previous = visible, startedAt = now, seconds = cue#seconds, transition = cue#transition, ease = cue#ease }
+            case _ => { current = Some(shot), transition = cue#transition, ease = cue#ease | settle(st) }
         }
 
     /// 重ねの途中を終わりの形にする（Silent の流し直し・セーブから戻った時）。
@@ -132,10 +173,11 @@ pub mod Plugin.Backdrop {
 
     // ── 描く元 ──
 
-    pub def view(now: Clock.Time[c], config: Config, st: State[c]): View =
+    // WhyNot: _config 引数を残す — 既存の呼び出し元との互換のため（曲線は Cue ごとに State が持つ）。
+    pub def view(now: Clock.Time[c], _config: Config, st: State[c]): View =
         let p = progressOf(now, st);
-        if (Option.isEmpty(st#previous) or p >= 1.0) { current = st#current, previous = None, t = 1.0 }
-        else { current = st#current, previous = st#previous, t = Curve.ease(config#ease, p) }
+        if (Option.isEmpty(st#previous) or p >= 1.0) { current = st#current, previous = None, t = 1.0, transition = st#transition }
+        else { current = st#current, previous = st#previous, t = Curve.ease(st#ease, p), transition = st#transition }
 
     // ── セーブの Json ──
 

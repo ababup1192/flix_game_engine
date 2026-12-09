@@ -298,6 +298,46 @@ mod TestPluginMessagePage {
         let page = { current = Some(MessagePage.withRead(true, line("x"))) | MessagePage.empty() };
         Assert.assertEq(expected = Some(Some(true)), readPage(MessagePage.toJson(page)) |> Option.map(p -> p#current |> Option.map(l -> l#wasRead)))
 
+    // ── 窓フェード（<<window>>）──
+
+    def runWindow(args: List[String], page: MessagePage.Page): MessagePage.Page =
+        let cmd = { name = "window", args = args, tags = Nil, source = { file = "test", line = 1 } };
+        YarnCommands.parse(MessagePage.windowSpec(Nil), cmd)
+            |> Result.map(a -> MessagePage.applyWindowArgs(0.4, Mode.Adv, a, page))
+            |> Result.getWithDefault(page)
+
+    @Test
+    def testWindowOffFadesAlphaOverTime(): Unit \ Assert =
+        let p = runWindow("off" :: "time=1" :: Nil, MessagePage.empty()) |> MessagePage.stepFade(0.5);
+        Assert.assertTrue(Float64.abs(MessagePage.fadeAlpha(p) - 0.5) < 0.0001)
+
+    @Test
+    def testWindowOffMarksIsFadingMidway(): Unit \ Assert =
+        let p = runWindow("off" :: "time=1" :: Nil, MessagePage.empty()) |> MessagePage.stepFade(0.5);
+        Assert.assertTrue(MessagePage.isFading(p))
+
+    @Test
+    def testWindowOffBecomesHiddenAfterDuration(): Unit \ Assert =
+        let p = runWindow("off" :: "time=0.5" :: Nil, MessagePage.empty()) |> MessagePage.stepFade(0.5);
+        Assert.assertFalse(MessagePage.isVisible(p))
+
+    @Test
+    def testWindowOnRestoresMode(): Unit \ Assert =
+        let hidden = MessagePage.withMode(Mode.Off, MessagePage.empty());
+        let p = runWindow("on" :: "time=1" :: Nil, hidden) |> MessagePage.stepFade(0.5);
+        Assert.assertEq(expected = Mode.Adv, p#mode)
+
+    @Test
+    def testWindowOnFadesAlphaBackIn(): Unit \ Assert =
+        let hidden = MessagePage.withMode(Mode.Off, MessagePage.empty());
+        let p = runWindow("on" :: "time=1" :: Nil, hidden) |> MessagePage.stepFade(0.5);
+        Assert.assertTrue(Float64.abs(MessagePage.fadeAlpha(p) - 0.5) < 0.0001)
+
+    @Test
+    def testWindowClearEmptiesLines(): Unit \ Assert =
+        let p = runWindow("clear" :: Nil, shown(Mode.Nvl, 9, "a" :: Nil));
+        Assert.assertEq(expected = None, currentText(p))
+
     @Test
     def testJsonOfAnOldLineWithoutTheFlagIsUnread(): Unit \ Assert =
         let old = Json.JObject(Map#{ "lines" => Json.JArray(Vector#{ Json.JObject(Map#{ "text" => Json.JString("a") }) }) });
