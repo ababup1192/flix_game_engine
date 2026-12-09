@@ -30,6 +30,7 @@
 - `grid-pick` — 升目のカーソル・範囲・経路
 - `platformer-body` — 重力・ジャンプ・すり抜け床
 - `message-page` — メッセージウィンドウの頁（ADV・NVL・頁に入るか・行ごとの字の倍率・`<<text>>` の引数の表）。conversation に頼らない純粋な関数
+- `portraits` — 立ち絵と小物の層（出す・替える・消す・遅れて消す・話し手を前へ・聞き手を暗く）・Doc の標準の欄の読み・セーブの Json・`<<show>>` `<<hide>>` の引数の表。描く物は持たず view で描く元の一覧を返す。conversation に頼らない
 - `save` — セーブ・ロード・続きから（版つきの包み・古い版の控え・未来の版を上書きしない）。値 ⇔ JSON の 2 関数の書き方の例は `save/test/TestPluginSave.flix` の `toJson`・`fromJson`（`JsonCodec.encodeObject`・`expectObject`・`intOr`）
 
 ## 決めなかった候補

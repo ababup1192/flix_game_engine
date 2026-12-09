@@ -19,6 +19,10 @@ mod TestYarnStatus {
         Assert.assertEq(expected = "vars=$name:a%20b%2Cc%3Ad%25", YarnStorage.statusWordOf(Some(storageWith("$name", Yarn.Value.Text("a b,c:d%")))))
 
     @Test
+    def testVarsWordEscapesNewlineAndTab(): Unit \ Assert =
+        Assert.assertEq(expected = "vars=$t:a%0Ab%09c", YarnStorage.statusWordOf(Some(storageWith("$t", Yarn.Value.Text("a\nb\tc")))))
+
+    @Test
     def testVarsWordJoinsVariablesWithComma(): Unit \ Assert =
         let storage = storageWith("$b", Yarn.Value.Number(2.0)) |> YarnStorage.set("$a", Yarn.Value.Number(1.0));
         Assert.assertEq(expected = "vars=$a:1,$b:2", YarnStorage.statusWordOf(Some(storage)))

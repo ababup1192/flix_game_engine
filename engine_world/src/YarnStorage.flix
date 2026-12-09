@@ -40,7 +40,7 @@ pub mod YarnStorage {
         let Variables.Variables(s) = storage; Map.toList(s#values)
 
     /// status 行の 1 語 `vars=$trust:0,$told:False`（読んでいない時は `vars=`）。
-    /// 値の空白・,・:・% は %XX にする（status 行は空白で語を分け、この語は , と : で区切るため）。
+    /// 値の空白・改行・タブ・,・:・% は %XX にする（status 行は空白で語を分け、この語は , と : で区切るため）。
     pub def statusWordOf(storage: Option[Storage]): String =
         let pairs = storage |> Option.map(valuesOf) |> Option.getWithDefault(Nil);
         let words = pairs |> List.map(match (name, value) -> "${name}:${escaped(Yarn.toText(value))}");
@@ -49,6 +49,7 @@ pub mod YarnStorage {
     def escaped(text: String): String =
         text |> String.replace({src = "%"}, {dst = "%25"}) |> String.replace({src = " "}, {dst = "%20"})
              |> String.replace({src = ","}, {dst = "%2C"}) |> String.replace({src = ":"}, {dst = "%3A"})
+             |> String.replace({src = "\n"}, {dst = "%0A"}) |> String.replace({src = "\r"}, {dst = "%0D"}) |> String.replace({src = "\t"}, {dst = "%09"})
 
     /// `POST /vars` が世界のどこを読み書きするか。読んでいない時の storageOf は None。
     pub type alias VarsAccess[w] = {

@@ -164,47 +164,76 @@ mod TestPluginMessagePage {
 
     // ── Json ──
 
+    def readPage(json: Json): Option[MessagePage.Page] = MessagePage.fromJson(json) |> Result.toOption
+
     def stacked(): MessagePage.Page =
         let page = MessagePage.recordLine(config(), cap(9), said("a", "一"), { page = withSize("big", nvl()) })#page;
         MessagePage.recordLine(config(), cap(9), said("b", "二"), { page = page })#page
 
     @Test
     def testJsonRoundTripKeepsTheLinesAndScales(): Unit \ Assert =
-        let back = MessagePage.fromJson(MessagePage.toJson(stacked()));
+        let back = readPage(MessagePage.toJson(stacked()));
         Assert.assertEq(expected = Some((("「一」" :: Nil, Some("「二」")), 2.0 :: Nil)),
                         back |> Option.map(p -> ((texts(p), currentText(p)), p#lines |> List.map(l -> l#scale))))
 
     @Test
     def testJsonRoundTripKeepsModeAndStyle(): Unit \ Assert =
-        let back = MessagePage.fromJson(MessagePage.toJson(stacked()));
+        let back = readPage(MessagePage.toJson(stacked()));
         Assert.assertTrue(back |> Option.exists(p -> p#mode == Mode.Nvl and p#style#size == "big"))
 
     @Test
     def testJsonRoundTripKeepsTheNextLineFlag(): Unit \ Assert =
-        let back = MessagePage.fromJson(MessagePage.toJson(MessagePage.turn(stacked())));
+        let back = readPage(MessagePage.toJson(MessagePage.turn(stacked())));
         Assert.assertTrue(back |> Option.exists(p -> p#next == NextLine.NewPage))
 
     @Test
     def testJsonRoundTripKeepsTheSource(): Unit \ Assert =
-        let back = MessagePage.fromJson(MessagePage.toJson(stacked()));
+        let back = readPage(MessagePage.toJson(stacked()));
         Assert.assertEq(expected = Some(Some("t.yarn:3")), back |> Option.map(p -> p#current |> Option.flatMap(l -> l#source) |> Option.map(Yarn.sourceText)))
 
     @Test
     def testJsonSourceWithAColonInThePathSplitsAtTheLastColon(): Unit \ Assert =
         let page = { current = Some({ source = Some({ file = "C:/g/t.yarn", line = 7 }) | line("x") }) | MessagePage.empty() };
-        let back = MessagePage.fromJson(MessagePage.toJson(page));
+        let back = readPage(MessagePage.toJson(page));
         Assert.assertEq(expected = Some(Some(("C:/g/t.yarn", 7))),
                         back |> Option.map(p -> p#current |> Option.flatMap(l -> l#source) |> Option.map(s -> (s#file, s#line))))
 
     @Test
     def testJsonLineWithoutASourceComesBackWithoutOne(): Unit \ Assert =
         let page = { current = Some(MessagePage.choiceLine("はい")) | MessagePage.empty() };
-        Assert.assertEq(expected = Some(Some(None)), MessagePage.fromJson(MessagePage.toJson(page)) |> Option.map(p -> p#current |> Option.map(l -> Option.map(Yarn.sourceText, l#source))))
+        Assert.assertEq(expected = Some(Some(None)), readPage(MessagePage.toJson(page)) |> Option.map(p -> p#current |> Option.map(l -> Option.map(Yarn.sourceText, l#source))))
 
     @Test
     def testFromJsonRejectsALineWithoutText(): Unit \ Assert =
         let bad = Json.JObject(Map#{ "lines" => Json.JArray(Vector#{ Json.JObject(Map#{ "speaker" => Json.JString("a") }) }) });
-        Assert.assertEq(expected = None, MessagePage.fromJson(bad) |> Option.map(texts))
+        Assert.assertEq(expected = None, readPage(bad) |> Option.map(texts))
+
+    @Test
+    def testRecordLineShowsTheLineAsTheCurrentOne(): Unit \ Assert =
+        Assert.assertEq(expected = Some("「一」"), currentText(MessagePage.recordLine(config(), cap(9), said("a", "一"), { page = MessagePage.empty() })#page))
+
+    @Test
+    def testTextAlignIsKeptInTheStyle(): Unit \ Assert =
+        Assert.assertEq(expected = Ok(Some("center")), parsed(nvl(), "align=center" :: Nil) |> Result.map(s -> s#align))
+
+    @Test
+    def testTextAlignRejectsAnUnknownWord(): Unit \ Assert =
+        Assert.assertTrue(Result.isErr(parsed(nvl(), "align=right" :: Nil)))
+
+    @Test
+    def testFromJsonRejectsAScaleThatIsNotANumber(): Unit \ Assert =
+        let bad = Json.JObject(Map#{ "lines" => Json.JArray(Vector#{ Json.JObject(Map#{ "text" => Json.JString("a"), "scale" => Json.JString("big") }) }) });
+        Assert.assertTrue(Result.isErr(MessagePage.fromJson(bad)))
+
+    @Test
+    def testFromJsonRejectsAnUnknownMode(): Unit \ Assert =
+        let bad = Json.JObject(Map#{ "lines" => Json.JArray(Vector#{}), "mode" => Json.JString("Nvll") });
+        Assert.assertTrue(Result.isErr(MessagePage.fromJson(bad)))
+
+    @Test
+    def testFromJsonReadsAnOldShapeWithoutModeAsAdv(): Unit \ Assert =
+        let old = Json.JObject(Map#{ "lines" => Json.JArray(Vector#{}) });
+        Assert.assertTrue(readPage(old) |> Option.exists(p -> p#mode == Mode.Adv))
 
     // ── Config ──
 

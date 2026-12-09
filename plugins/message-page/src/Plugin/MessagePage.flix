@@ -11,7 +11,7 @@
 //   <<text>>: YarnCommands.spec に MessagePage.textParams("../kind.json") を並べ、apply で MessagePage.styleOfArgs(config, args, w#page) → withStyle
 pub mod Plugin.MessagePage {
 
-    use fge::{JsonCodec, Log, RichText, Yarn, YarnCommands}
+    use fge::{DocJson, JsonCodec, Log, RichText, Yarn, YarnCommands}
     use fge::YarnCommands.{DocRef, Param}
     use Util.Json.{Json, JsonError}
 
@@ -207,27 +207,70 @@ pub mod Plugin.MessagePage {
         JsonCodec.encodeObject(("speaker", Json.JString(line#speaker)) :: ("speakerId", Json.JString(line#speakerId)) :: ("text", Json.JString(line#text))
             :: ("rubies", JsonCodec.encodeList(ruby, line#rubies)) :: ("source", sourceToJson(line#source)) :: ("scale", JsonCodec.encodeFloat(line#scale)) :: Nil)
 
-    def lineFromJson(json: Json): Option[Line] =
-        let rubyOf = j -> JsonCodec.expectObject(j) |> Option.map(obj ->
-            { start = JsonCodec.intOr("start", 0, obj), length = JsonCodec.intOr("length", 0, obj), text = JsonCodec.stringOr("text", "", obj) });
-        JsonCodec.expectObject(json) |> Option.flatMap(obj -> forM (
-            text   <- Map.get("text", obj) |> Option.flatMap(JsonCodec.expectString);
-            rubies <- Map.get("rubies", obj) |> Option.getWithDefault(Json.JArray(Vector.empty())) |> JsonCodec.decodeList(rubyOf)
-        ) yield { speaker = JsonCodec.stringOr("speaker", "", obj), speakerId = JsonCodec.stringOr("speakerId", "", obj), text = text, rubies = rubies,
-                  source = Map.get("source", obj) |> Option.flatMap(sourceFromJson), scale = JsonCodec.floatOr("scale", 1.0, obj) })
+    def bad(message: String): JsonError = DocJson.jsonError(DocJson.PathTag.Root, Set#{message})
+
+    // WhyNot: 無い欄は古い形として既定で読み、有るのに形が違う欄は Err にする（黙って既定に替えない）。
+    def stringOr(key: String, fallback: String, obj: Map[String, Json]): Result[JsonError, String] =
+        match Map.get(key, obj) {
+            case None    => Ok(fallback)
+            case Some(v) => JsonCodec.expectString(v) |> Option.toOk(bad("'${key}' は字で書く"))
+        }
+
+    def intOr(key: String, fallback: Int32, obj: Map[String, Json]): Result[JsonError, Int32] =
+        match Map.get(key, obj) {
+            case None    => Ok(fallback)
+            case Some(_) => JsonCodec.requireInt(key, obj)
+        }
+
+    def listOf(decode: Json -> Result[JsonError, t], key: String, json: Json): Result[JsonError, List[t]] = match json {
+        case Json.JArray(items) =>
+            Vector.toList(items) |> List.foldRight((j, acc) -> forM (v <- decode(j); rest <- acc) yield v :: rest, Ok(Nil))
+        case _                  => Err(bad("'${key}' は並びで書く"))
+    }
+
+    def rubyFromJson(json: Json): Result[JsonError, RichText.Ruby] =
+        forM (obj <- JsonCodec.requireObject("rubies の 1 つ", json);
+              start <- intOr("start", 0, obj);
+              length <- intOr("length", 0, obj);
+              text <- stringOr("text", "", obj))
+        yield { start = start, length = length, text = text }
+
+    def lineFromJson(json: Json): Result[JsonError, Line] =
+        forM (obj <- JsonCodec.requireObject("line", json);
+              text <- JsonCodec.requireString("text", obj);
+              speaker <- stringOr("speaker", "", obj);
+              speakerId <- stringOr("speakerId", "", obj);
+              rubies <- match Map.get("rubies", obj) {
+                  case None    => Ok(Nil)
+                  case Some(j) => listOf(rubyFromJson, "rubies", j)
+              };
+              source <- sourceOf(obj);
+              scale <- JsonCodec.requireFloatOr("scale", 1.0, obj))
+        yield { speaker = speaker, speakerId = speakerId, text = text, rubies = rubies, source = source, scale = scale }
+
+    def sourceOf(obj: Map[String, Json]): Result[JsonError, Option[Yarn.Source]] = match Map.get("source", obj) {
+        case None             => Ok(None)
+        case Some(Json.JNull) => Ok(None)
+        case Some(j)          => sourceFromJson(j) |> Option.map(Some) |> Option.toOk(bad("'source' は \"ファイル:行\""))
+    }
 
     def styleToJson(style: TextStyle): Json =
         let opt = (o: Option[String]) -> o |> Option.map(Json.JString) |> Option.getWithDefault(Json.JNull);
         JsonCodec.encodeObject(("size", Json.JString(style#size)) :: ("align", opt(style#align)) :: ("place", opt(style#place)) :: ("speed", JsonCodec.encodeFloat(style#speed)) :: Nil)
 
-    def styleFromJson(json: Json): TextStyle = match JsonCodec.expectObject(json) {
-        case None      => defaultStyle()
-        case Some(obj) =>
-            { size = JsonCodec.stringOr("size", "", obj),
-              align = Map.get("align", obj) |> Option.flatMap(JsonCodec.expectString),
-              place = Map.get("place", obj) |> Option.flatMap(JsonCodec.expectString),
-              speed = JsonCodec.floatOr("speed", 1.0, obj) }
+    def optStringOf(key: String, obj: Map[String, Json]): Result[JsonError, Option[String]] = match Map.get(key, obj) {
+        case None             => Ok(None)
+        case Some(Json.JNull) => Ok(None)
+        case Some(j)          => JsonCodec.expectString(j) |> Option.map(Some) |> Option.toOk(bad("'${key}' は字か null"))
     }
+
+    def styleFromJson(json: Json): Result[JsonError, TextStyle] =
+        forM (obj <- JsonCodec.requireObject("style", json);
+              size <- stringOr("size", "", obj);
+              align <- optStringOf("align", obj);
+              place <- optStringOf("place", obj);
+              speed <- JsonCodec.requireFloatOr("speed", 1.0, obj))
+        yield { size = size, align = align, place = place, speed = speed }
 
     /// セーブの枠へ書く値。字送りは持たないので、出し終えた形かどうかは呼ぶ側が決める。
     pub def toJson(page: Page): Json =
@@ -235,18 +278,44 @@ pub mod Plugin.MessagePage {
             :: ("current", page#current |> Option.map(lineToJson) |> Option.getWithDefault(Json.JNull))
             :: ("next", Json.JString("${page#next}")) :: ("mode", Json.JString("${page#mode}")) :: ("style", styleToJson(page#style)) :: Nil)
 
-    /// toJson の形から。行が 1 つでも読めなければ None。mode・style が無い（古い形）なら ADV・既定の style。
-    pub def fromJson(json: Json): Option[Page] =
-        JsonCodec.expectObject(json) |> Option.flatMap(obj -> forM (
-            lines   <- Map.get("lines", obj) |> Option.flatMap(JsonCodec.decodeList(lineFromJson));
-            current <- match Map.get("current", obj) {
-                case None             => Some(None)
-                case Some(Json.JNull) => Some(None)
-                case Some(j)          => lineFromJson(j) |> Option.map(Some)
-            }
-        ) yield
-            { lines = lines, current = current,
-              next = if (JsonCodec.stringOr("next", "", obj) == "${NextLine.NewPage}") NextLine.NewPage else NextLine.Append,
-              mode = if (JsonCodec.stringOr("mode", "", obj) == "${Mode.Nvl}") Mode.Nvl else Mode.Adv,
-              style = Map.get("style", obj) |> Option.map(styleFromJson) |> Option.getWithDefault(defaultStyle()) })
+    def nextOf(obj: Map[String, Json]): Result[JsonError, NextLine] = match Map.get("next", obj) {
+        case None    => Ok(NextLine.Append)
+        case Some(v) => match JsonCodec.expectString(v) {
+            case Some("Append")  => Ok(NextLine.Append)
+            case Some("NewPage") => Ok(NextLine.NewPage)
+            case _               => Err(bad("'next' は Append か NewPage"))
+        }
+    }
+
+    def modeOf(obj: Map[String, Json]): Result[JsonError, Mode] = match Map.get("mode", obj) {
+        case None    => Ok(Mode.Adv)
+        case Some(v) => match JsonCodec.expectString(v) {
+            case Some("Adv") => Ok(Mode.Adv)
+            case Some("Nvl") => Ok(Mode.Nvl)
+            case _           => Err(bad("'mode' は Adv か Nvl"))
+        }
+    }
+
+    /// toJson の形から。lines の無い・行が 1 つでも読めない・欄の形が違えば Err。mode・style が無い（古い形）なら ADV・既定の style。
+    pub def fromJson(json: Json): Result[JsonError, Page] =
+        forM (obj <- JsonCodec.requireObject("頁", json);
+              lines <- JsonCodec.requireKey("lines", obj) |> Result.flatMap(listOf(lineFromJson, "lines"));
+              current <- match Map.get("current", obj) {
+                  case None             => Ok(None)
+                  case Some(Json.JNull) => Ok(None)
+                  case Some(j)          => lineFromJson(j) |> Result.map(Some)
+              };
+              next <- nextOf(obj);
+              mode <- modeOf(obj);
+              style <- match Map.get("style", obj) {
+                  case None    => Ok(defaultStyle())
+                  case Some(j) => styleFromJson(j)
+              })
+        yield { lines = lines, current = current, next = next, mode = mode, style = style }
+
+    /// fromJson を読み、読めなければ fallback で 1 行知らせて続ける。
+    pub def pageOr(fallback: Page, json: Json): Page = match fromJson(json) {
+        case Ok(page) => page
+        case Err(e)   => Log.fellBackThen("message-page", "頁のセーブ", "前の頁", DocJson.describe(e), fallback)
+    }
 }

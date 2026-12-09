@@ -31,8 +31,8 @@ mod TestPluginPortraits {
         { name = name, args = args, tags = Nil, source = { file = "test", line = 1 } }
 
     def specOf(name: String): YarnCommands.Spec = match name {
-        case "show" => YarnCommands.spec("show", "出す", Portraits.showParams("../novel.cast.json"))
-        case _      => YarnCommands.spec("hide", "消す", Portraits.hideParams("../novel.cast.json"))
+        case "show" => Portraits.showSpec("../novel.cast.json", Nil)
+        case _      => Portraits.hideSpec("../novel.cast.json", Nil)
     }
 
     def argsOf(name: String, args: List[String]): Result[String, YarnCommands.Args] = YarnCommands.parse(specOf(name), command(name, args))
@@ -388,4 +388,24 @@ mod TestPluginPortraits {
     @Test
     def testConfigWithAnUnknownNarrationIsAnError(): Unit \ Assert =
         Assert.assertTrue(Result.isErr(Portraits.configOf(jsonOf("{'highlight': {'narration': 'sometimes'}}"))))
+
+    @Test
+    def testNamesFixedByReportsAnUnknownDefaultFace(): Unit \ Assert =
+        Assert.assertEq(expected = 1, List.length(Portraits.namesFixedBy(jsonOf("{'cast': {'x': {'face': 'angry', 'faces': ['plain', 'smile']}}}"))))
+
+    @Test
+    def testNamesFixedByIsEmptyForAKnownDoc(): Unit \ Assert =
+        Assert.assertEq(expected = Nil, Portraits.namesFixedBy(jsonOf(configText("brighten"))))
+
+    @Test
+    def testEntryOfFindsACharacterByKind(): Unit \ Assert =
+        Assert.assertTrue(Option.nonEmpty(Portraits.entryOf(config(), Portraits.Kind.Character, "a")))
+
+    @Test
+    def testEntryOfDoesNotFindACharacterAmongProps(): Unit \ Assert =
+        Assert.assertTrue(Option.isEmpty(Portraits.entryOf(config(), Portraits.Kind.Prop, "a")))
+
+    @Test
+    def testHideAllWithASlotIsAnError(): Unit \ Assert =
+        Assert.assertTrue(Result.isErr(cuesOf("hide", "all" :: "at=left" :: Nil, 0.0)))
 }

@@ -6,7 +6,7 @@
 //   command: Portraits.showCueOfArgs(config, args) → Portraits.apply(w#now, cue, w#portraits)（引数 args は YarnCommands.parse した物）
 //   line:    Portraits.withSpeaker(w#now, config, speaker, w#portraits)（地の文の speaker は None）
 //   描く:    Portraits.view(w#now, config, w#portraits) の行（重ね順の小さい順）を、rectOf で置いてシェーダーで貼る。focus（1 = 絵のまま・小さいほど暗い）と tint をシェーダーへ渡す
-//   表:      YarnCommands.spec("show", "…", List.append(Portraits.showParams("../novel.cast.json"), ゲームの引数）)
+//   表:      Portraits.showSpec("../novel.cast.json", ゲームの引数)・Portraits.hideSpec(同)
 pub mod Plugin.Portraits {
 
     use fge::{Clock, Color, Curve, DocJson, JsonCodec, Log, Rect2, Sort}
@@ -87,21 +87,32 @@ pub mod Plugin.Portraits {
     def bad(message: String): JsonError = DocJson.jsonError(DocJson.PathTag.Root, Set#{message})
 
     /// 標準の欄（cast・props・slots・fadeSeconds・fadeEase・highlight）を読む。欠けた欄は既定・形の違う欄は Err（ゲームだけの欄は読まない）。
-    pub def configOf(json: Json): Result[JsonError, Config] =
+    /// 既定の表情・位置が Doc に無い名前なら faces・slots の先頭へ直す（直した物は namesFixedBy が言う）。
+    pub def configOf(json: Json): Result[JsonError, Config] = rawConfigOf(json) |> Result.map(withKnownNames)
+
+    def rawConfigOf(json: Json): Result[JsonError, Config] =
         let d = defaultConfig();
         forM (obj <- JsonCodec.requireObject("portraits の設定", json);
               fadeSeconds <- JsonCodec.requireFloatOr("fadeSeconds", d#fadeSeconds, obj);
               fadeEase <- easeOf("fadeEase", d#fadeEase, obj);
               slots <- catalogOf("slots", slotOf, d#slots, obj);
-              characters <- catalogOf("cast", entryOf(Kind.Character, "center"), d#characters, obj);
-              props <- catalogOf("props", entryOf(Kind.Prop, "item"), d#props, obj);
+              characters <- catalogOf("cast", entryFromJson(Kind.Character, "center"), d#characters, obj);
+              props <- catalogOf("props", entryFromJson(Kind.Prop, "item"), d#props, obj);
               highlight <- highlightOf(d#highlight, obj))
-        yield withKnownNames({ characters = characters, props = props, slots = slots, fadeSeconds = fadeSeconds, fadeEase = fadeEase, highlight = highlight })
+        yield { characters = characters, props = props, slots = slots, fadeSeconds = fadeSeconds, fadeEase = fadeEase, highlight = highlight }
 
-    /// configOf の、読めなければ 1 行言って fallback を返す口（Doc が壊れていてもゲームは起動する）。
-    pub def configOr(fallback: Config, json: Json): Config = match configOf(json) {
-        case Ok(config) => config
-        case Err(e)     => Log.fellBackThen("portraits", "立ち絵の Doc", "既定の設定", DocJson.describe(e), fallback)
+    /// configOf が黙って直す既定の表情・位置の 1 行ずつ（直す物が無ければ空）。形が違って読めない Doc も空。
+    pub def namesFixedBy(json: Json): List[String] = rawConfigOf(json) |> Result.map(unknownNamesOf) |> Result.getWithDefault(Nil)
+
+    /// configOf を読み、読めなければ fallback で 1 行知らせて続ける。直した既定の名前があればそれも 1 行言う。
+    pub def configOr(fallback: Config, json: Json): Config = match rawConfigOf(json) {
+        case Ok(raw)  =>
+            let config = withKnownNames(raw);
+            match unknownNamesOf(raw) {
+                case Nil   => config
+                case notes => Log.fellBackThen("portraits", "立ち絵の Doc", "faces・slots の先頭", String.intercalate(" / ", notes), config)
+            }
+        case Err(e)   => Log.fellBackThen("portraits", "立ち絵の Doc", "既定の設定", DocJson.describe(e), fallback)
     }
 
     def catalogOf(key: String, decode: Json -> Result[JsonError, t], fallback: Map[String, t], obj: Map[String, Json]): Result[JsonError, Map[String, t]] =
@@ -122,7 +133,7 @@ pub mod Plugin.Portraits {
               exclusive <- boolOr("exclusive", true, o))
         yield { x = x, bottom = bottom, height = height, exclusive = exclusive }
 
-    def entryOf(kind: Kind, slot: String, json: Json): Result[JsonError, Entry] =
+    def entryFromJson(kind: Kind, slot: String, json: Json): Result[JsonError, Entry] =
         forM (o <- JsonCodec.requireObject("人物か小物", json);
               faces <- stringsOr("faces", Nil, o);
               face <- stringOr("face", List.head(faces) |> Option.getWithDefault(""), o);
@@ -200,13 +211,25 @@ pub mod Plugin.Portraits {
             case Some(v) => JsonCodec.decodeList(JsonCodec.expectString, v) |> Option.toOk(bad("'${key}' は字の並び"))
         }
 
+    def firstSlotOf(config: Config): String = Map.keysOf(config#slots) |> Set.toList |> List.head |> Option.getWithDefault("")
+
+    def isKnownFace(e: Entry): Bool = List.isEmpty(e#faces) or List.memberOf(e#face, e#faces)
+
     // WhyNot: 書き損じの名前のまま残さない — 既定の表情から導いた絵は未登録で、出した人が見えなくなる。
     def withKnownNames(config: Config): Config =
-        let firstSlot = Map.keysOf(config#slots) |> Set.toList |> List.head |> Option.getWithDefault("");
         let known = (e: Entry) ->
-            { face = if (List.memberOf(e#face, e#faces)) e#face else List.head(e#faces) |> Option.getWithDefault(e#face),
-              slot = if (Map.memberOf(e#slot, config#slots)) e#slot else firstSlot | e };
+            { face = if (isKnownFace(e)) e#face else List.head(e#faces) |> Option.getWithDefault(e#face),
+              slot = if (Map.memberOf(e#slot, config#slots)) e#slot else firstSlotOf(config) | e };
         { characters = Map.map(known, config#characters), props = Map.map(known, config#props) | config }
+
+    def unknownNamesOf(config: Config): List[String] =
+        let notesOf = (key: String, rows: Map[String, Entry]) -> Map.toList(rows) |> List.flatMap(pair -> {
+            let (name, e) = pair;
+            let face = if (isKnownFace(e)) Nil else "${key}.${name}.face '${e#face}' は faces に無い" :: Nil;
+            let slot = if (Map.memberOf(e#slot, config#slots)) Nil else "${key}.${name}.slot '${e#slot}' は slots に無い" :: Nil;
+            List.append(face, slot)
+        });
+        List.append(notesOf("cast", config#characters), notesOf("props", config#props))
 
     // ── 名前から Doc の項目を引く ──
 
@@ -215,7 +238,8 @@ pub mod Plugin.Portraits {
         else if (Map.memberOf(name, config#props)) Some(Kind.Prop)
         else None
 
-    def entryIn(config: Config, kind: Kind, name: String): Option[Entry] = match kind {
+    /// 名前の項目（kind の列から）。rectOf に渡す Entry を引く。
+    pub def entryOf(config: Config, kind: Kind, name: String): Option[Entry] = match kind {
         case Kind.Character => Map.get(name, config#characters)
         case Kind.Prop      => Map.get(name, config#props)
     }
@@ -227,7 +251,7 @@ pub mod Plugin.Portraits {
     /// 出す・表情や位置を替える。face / slot / seconds を省くと、出ている形のまま（出ていなければ Doc の face・slot）・Doc の fadeSeconds。
     /// 名前・表情・位置が Doc に無ければ Err（無い名前で舞台を消さない）。
     pub def showCue(config: Config, name: String, face: Option[String], slot: Option[String], seconds: Option[Float64]): Result[String, Cue] =
-        match kindOf(config, name) |> Option.flatMap(kind -> entryIn(config, kind, name) |> Option.map(entry -> (kind, entry))) {
+        match kindOf(config, name) |> Option.flatMap(kind -> entryOf(config, kind, name) |> Option.map(entry -> (kind, entry))) {
             case None                => Err("知らない人物か小物 '${name}'")
             case Some((kind, entry)) =>
                 if (face |> Option.exists(f -> not List.memberOf(f, entry#faces))) Err("'${name}' に無い表情 '${Option.getWithDefault("", face)}'")
@@ -285,6 +309,10 @@ pub mod Plugin.Portraits {
     pub def showParams(docPath: String): List[Param.Erased] =
         Param.erase(showWho(docPath)) :: Param.erase(showFace(docPath)) :: Param.erase(showSlot(docPath)) :: Param.erase(timeParam()) :: Param.erase(easeParam()) :: Nil
 
+    /// <<show>> の表（extra = ゲームだけの引数）。
+    pub def showSpec(docPath: String, extra: List[Param.Erased]): YarnCommands.Spec =
+        YarnCommands.spec("show", "立ち絵か小物を出す（名前・表情・at = 位置・time = 秒・ease = 曲線）", List.append(showParams(docPath), extra))
+
     /// 読んだ引数から出す Cue。知らない名前・表情・位置は Err（直し方の 1 行）。
     pub def showCueOfArgs(config: Config, args: YarnCommands.Args): Result[String, Cue] =
         showCue(config, Param.get(showWho(""), args), Param.getOpt(showFace(""), args), Param.getOpt(showSlot(""), args), Param.getOpt(timeParam(), args))
@@ -299,13 +327,17 @@ pub mod Plugin.Portraits {
     pub def hideParams(docPath: String): List[Param.Erased] =
         Param.erase(hideWho(docPath)) :: Param.erase(hideSlot(docPath)) :: Param.erase(timeParam()) :: Param.erase(easeParam()) :: Nil
 
+    /// <<hide>> の表（extra = ゲームだけの引数）。
+    pub def hideSpec(docPath: String, extra: List[Param.Erased]): YarnCommands.Spec =
+        YarnCommands.spec("hide", "立ち絵か小物を消す（名前か all・at = 位置・time = 秒・ease = 曲線）", List.append(hideParams(docPath), extra))
+
     /// 読んだ引数から消す Cue（all = 全部・名前 = 同じ名前を全員・名前と at= = その位置の 1 人・at= だけ = その位置の物）。delay は <<move to=>> のように後から消す時の秒。
     pub def hideCuesOfArgs(config: Config, args: YarnCommands.Args, delay: Float64): Result[String, List[Cue]] =
         let seconds = Param.getOpt(timeParam(), args);
         let slot = Param.getOpt(hideSlot(""), args);
         let cues = match Param.getOpt(hideWho(""), args) {
             case Some(Or.Value(name)) => hideCues(config, Some(name), slot, seconds, delay)
-            case Some(Or.Word(_))     => hideCues(config, None, None, seconds, delay)
+            case Some(Or.Word(_))     => if (Option.isEmpty(slot)) hideCues(config, None, None, seconds, delay) else Err("all と at= は一緒に書けない（その位置だけ消すなら at= だけ）")
             case None                 => if (Option.isEmpty(slot)) Ok(Nil) else hideCues(config, None, slot, seconds, delay)
         };
         cues |> Result.map(List.map(cue -> withEaseOfArgs(args, cue)))
@@ -458,11 +490,11 @@ pub mod Plugin.Portraits {
     pub def view(now: Clock.Time[c], config: Config, st: State[c]): List[Placed] =
         let tintOf = (kind: Kind) -> if (kind == Kind.Character) config#highlight#listenerTint else None;
         let going = st#leaving |> List.filter(l -> progressOf(now, l#startedAt, l#seconds) < 1.0) |> List.filterMap(l ->
-            entryIn(config, l#kind, l#figure#name) |> Option.map(e ->
+            entryOf(config, l#kind, l#figure#name) |> Option.map(e ->
                 ((e#layer, 0), { kind = l#kind, figure = l#figure, alpha = leavingAlphaOf(now, l), focus = brightnessOf(now, config, st, l#kind, l#figure#name),
                                  tint = tintOf(l#kind), order = (e#layer, 0), leaving = true } :: Nil)));
         let shown = st#shown |> List.filterMap(s ->
-            entryIn(config, s#kind, s#now#name) |> Option.map(e -> {
+            entryOf(config, s#kind, s#now#name) |> Option.map(e -> {
                 let order = (e#layer, if (st#speaker == Some(s#now#name)) 2 else 1);
                 let focus = brightnessOf(now, config, st, s#kind, s#now#name);
                 let placed = (figure, alpha) -> { kind = s#kind, figure = figure, alpha = alpha, focus = focus, tint = tintOf(s#kind), order = order, leaving = false };
