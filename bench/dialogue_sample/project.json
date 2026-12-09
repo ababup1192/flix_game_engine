@@ -1,7 +1,7 @@
 {
   "version": 1,
   "agentDocs": { "topics": ["all"] },
-  "plugins": ["conversation","backlog","save","save-slots","message-page","portraits"],
+  "plugins": ["conversation","backlog","save","save-slots","message-page","portraits","backdrop"],
   "title": "Dialogue Sample",
   "designWidth": 480,
   "designHeight": 300,

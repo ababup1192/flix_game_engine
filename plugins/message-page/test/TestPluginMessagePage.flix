@@ -252,4 +252,59 @@ mod TestPluginMessagePage {
     @Test
     def testConfigOrReadsAValidConfig(): Unit \ Assert =
         Assert.assertFalse(MessagePage.configOr(config(), parseJson("{'quotes': false}"))#quotes)
+
+    // ── 窓を隠す（Off）──
+
+    @Test
+    def testOffHidesTheWindow(): Unit \ Assert =
+        Assert.assertFalse(MessagePage.isVisible(MessagePage.withMode(Mode.Off, MessagePage.empty())))
+
+    @Test
+    def testAdvAndNvlShowTheWindow(): Unit \ Assert =
+        Assert.assertTrue(MessagePage.isVisible(nvl()))
+
+    @Test
+    def testTurningOffClearsTheCurrentLine(): Unit \ Assert =
+        Assert.assertEq(expected = None, currentText(MessagePage.withMode(Mode.Off, shown(Mode.Adv, 9, "a" :: Nil))))
+
+    @Test
+    def testOffStillHoldsTheLinesItIsGiven(): Unit \ Assert =
+        Assert.assertEq(expected = Some("b"), currentText(shown(Mode.Off, 9, "a" :: "b" :: Nil)))
+
+    @Test
+    def testShowingTheWindowAgainFromOffClearsThePage(): Unit \ Assert =
+        Assert.assertEq(expected = None, currentText(MessagePage.withMode(Mode.Adv, shown(Mode.Off, 9, "a" :: Nil))))
+
+    @Test
+    def testJsonRoundTripKeepsOff(): Unit \ Assert =
+        Assert.assertTrue(readPage(MessagePage.toJson(MessagePage.withMode(Mode.Off, MessagePage.empty()))) |> Option.exists(p -> p#mode == Mode.Off))
+
+    // ── 既読 ──
+
+    @Test
+    def testLineIsUnreadByDefault(): Unit \ Assert =
+        Assert.assertFalse(MessagePage.lineOf(config(), "a", said("a", "一"), MessagePage.empty())#wasRead)
+
+    @Test
+    def testWithReadMarksTheLine(): Unit \ Assert =
+        Assert.assertTrue(MessagePage.withRead(true, line("x"))#wasRead)
+
+    @Test
+    def testReadLineKeepsItsFlagInThePage(): Unit \ Assert =
+        Assert.assertEq(expected = Some(true), MessagePage.show(cap(9), MessagePage.withRead(true, line("x")), MessagePage.empty())#current |> Option.map(l -> l#wasRead))
+
+    @Test
+    def testJsonRoundTripKeepsTheReadFlag(): Unit \ Assert =
+        let page = { current = Some(MessagePage.withRead(true, line("x"))) | MessagePage.empty() };
+        Assert.assertEq(expected = Some(Some(true)), readPage(MessagePage.toJson(page)) |> Option.map(p -> p#current |> Option.map(l -> l#wasRead)))
+
+    @Test
+    def testJsonOfAnOldLineWithoutTheFlagIsUnread(): Unit \ Assert =
+        let old = Json.JObject(Map#{ "lines" => Json.JArray(Vector#{ Json.JObject(Map#{ "text" => Json.JString("a") }) }) });
+        Assert.assertEq(expected = Some(false), readPage(old) |> Option.flatMap(p -> List.head(p#lines)) |> Option.map(l -> l#wasRead))
+
+    @Test
+    def testFromJsonRejectsAReadFlagThatIsNotABool(): Unit \ Assert =
+        let bad = Json.JObject(Map#{ "lines" => Json.JArray(Vector#{ Json.JObject(Map#{ "text" => Json.JString("a"), "wasRead" => Json.JString("yes") }) }) });
+        Assert.assertTrue(Result.isErr(MessagePage.fromJson(bad)))
 }

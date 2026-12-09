@@ -34,9 +34,18 @@
 - `conversation` — Yarn の会話進行（字送り・ルビ・選択肢・コマンド・待ち・`Silent` 当て直し・ブックマーク保存）
 - `backlog` — 会話履歴・既読（表示前既読判定 `lastWasRead`）・1 つ戻る・任意行への巻き戻し
 - `auto-skip` — 会話のオート送りと既読スキップ（選択肢停止・未読停止・演出待ち中は待機）
-- `novel-stage` — ノベルゲームの舞台状態（背景フェード・時間帯・立ち絵/小物・NVL/Bottom/Off・環境音・エフェクト・揺れ・Json 復元）。舞台一式をまとめて扱う場合は `novel-stage`、自動改頁や立ち絵フォーカスを個別に組みたい場合は `message-page`・`portraits` を選ぶ
 - `message-page` — メッセージウィンドウの頁（ADV・NVL・頁に入るか・行ごとの字の倍率・`<<text>>` の引数の表）。conversation に頼らない純粋な関数
 - `portraits` — 立ち絵と小物の層（出す・替える・消す・遅れて消す・話し手を前へ・聞き手を暗く）・Doc の標準の欄の読み・セーブの Json・`<<show>>` `<<hide>>` の引数の表。描く物は持たず view で描く元の一覧を返す。conversation に頼らない
+- `backdrop` — 背景の層（今と前の 2 枚を重ねて切り替える・時間帯の grade・Doc の標準の欄の読み・セーブの Json・`<<bg>>` の引数の表）。描く物は持たず view で今・前・重ねの進みを返す。conversation に頼らない
+
+## ノベルとしてそろえる
+
+ノベルの舞台は 1 本では足さず、`conversation` ＋ `backlog` ＋ `auto-skip` ＋ `portraits` ＋ `message-page` ＋ `backdrop` ＋ `save-slots` を足してゲームがつなぐ。
+`hooks#command` で `<<show>>` `<<hide>>` は `Portraits.…OfArgs`・`<<bg>>` は `Backdrop.cueOfArgs`・`<<text>>` は `MessagePage.styleOfArgs`・`<<window nvl|bottom|off>>` は `MessagePage.withMode`（Mode の Adv・Nvl・Off）・`<<window clear>>` は `MessagePage.clear` へ振り分け、
+`hooks#line` で `Backlog.recordLine` の後に `MessagePage.show(fits, MessagePage.withRead(Backlog.lastWasRead(w), 行), w#page)` と `Portraits.withSpeaker`。
+`hooks#snapshot` と `hooks#reset` は `Portraits.markToJson`・`Backdrop.markToJson`・`MessagePage.toJson` を 1 つの object に合わせ、戻す時は各 `…Or` で読む（Silent の流し直しでは `Backdrop.settle`・`Portraits.settle`）。
+環境音と画面エフェクト（fx）は名前の字 1 つなのでプラグインにせず、World に `ambience = String`・`fx = String` を持って `<<audio>>` `<<fx>>` で替える。
+揺れは `CameraRig.addTrauma` と `CameraRig.tick`、フラッシュは `flash = Float64` を毎フレーム減らす値（Silent の流し直しでは起こさない）。値（減る速さ・揺れの大きさ）はゲームの Doc から。
 
 ## 決めなかった候補
 

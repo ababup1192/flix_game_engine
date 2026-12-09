@@ -8,6 +8,8 @@
 // 例（自前の読み進めから）:
 //   let entry = MessagePage.lineOf(config, 話し手の表示名, yarnLine, w#page);
 //   { page = MessagePage.show(fits, entry, w#page) | w }
+//   既読: MessagePage.withRead(Backlog.lastWasRead(w), entry) を show へ（Backlog に頼らない。Bool を渡すだけ）
+//   <<window off>>: MessagePage.withMode(Mode.Off, w#page)・描く時は isVisible
 //   <<text>>: YarnCommands.spec に MessagePage.textParams("../kind.json") を並べ、apply で MessagePage.styleOfArgs(config, args, w#page) → withStyle
 pub mod Plugin.MessagePage {
 
@@ -15,10 +17,12 @@ pub mod Plugin.MessagePage {
     use fge::YarnCommands.{DocRef, Param}
     use Util.Json.{Json, JsonError}
 
-    /// ADV = 今の行を窓に出す（古い行は入り切る範囲だけ残す）・NVL = 行を頁に積み、入り切らなくなったらめくる。
+    /// ADV = 今の行を窓に出す（古い行は入り切る範囲だけ残す）・NVL = 行を頁に積み、入り切らなくなったらめくる・
+    /// Off = 窓を隠す（行は ADV と同じに受けて持つ。描くかどうかはゲームが isVisible で決める）。
     pub enum Mode with Eq, ToString {
         case Adv
         case Nvl
+        case Off
     }
 
     /// 次の行を出す時に今の行を頁に積むか。Append = 積む・NewPage = 積まずに新しい頁から始める（turn の後）。
@@ -28,8 +32,9 @@ pub mod Plugin.MessagePage {
     }
 
     /// 1 行。speaker = 表示名（地の文は空）・speakerId = 台本の話し手の id・text = 出す字（quotes なら台詞は「」込み）。
-    /// source = 台本の行（選んだ選択肢のログ行などは None）・scale = 出した時の字の倍率（後で size を戻しても出ている行は変わらない）。
-    pub type alias Line = { speaker = String, speakerId = String, text = String, rubies = List[RichText.Ruby], source = Option[Yarn.Source], scale = Float64 }
+    /// source = 台本の行（選んだ選択肢のログ行などは None）・scale = 出した時の字の倍率（後で size を戻しても出ている行は変わらない）・
+    /// wasRead = 出す前から既読だったか（withRead で入れる。既読の色を変えるゲームが描く時に読む）。
+    pub type alias Line = { speaker = String, speakerId = String, text = String, rubies = List[RichText.Ruby], source = Option[Yarn.Source], scale = Float64, wasRead = Bool }
 
     /// <<text>> で決めた字の置き方。size = Config#textSizes の名前（空 = 倍率 1）・align / place は書いた時だけ・speed = 字送りの速さの倍率。
     pub type alias TextStyle = { size = String, align = Option[String], place = Option[String], speed = Float64 }
@@ -77,14 +82,17 @@ pub mod Plugin.MessagePage {
         let scale = Map.get(page#style#size, config#textSizes) |> Option.getWithDefault(1.0);
         if (String.isEmpty(line#speaker) or not config#quotes)
             { speaker = if (String.isEmpty(line#speaker)) "" else name, speakerId = line#speaker, text = line#text, rubies = rubies,
-              source = Some(line#source), scale = scale }
+              source = Some(line#source), scale = scale, wasRead = false }
         else
             { speaker = name, speakerId = line#speaker, text = "「${line#text}」", rubies = rubies |> List.map(r -> { start = r#start + 1 | r }),
-              source = Some(line#source), scale = scale }
+              source = Some(line#source), scale = scale, wasRead = false }
+
+    /// 行の既読を入れる（lineOf は既読を知らない。Backlog と使うなら Backlog.lastWasRead(w) を渡す）。
+    pub def withRead(wasRead: Bool, line: Line): Line = { wasRead = wasRead | line }
 
     /// 地の文の 1 行（話し手なし・ルビなし・倍率 1）。
     pub def plainLine(text: String, source: Option[Yarn.Source]): Line =
-        { speaker = "", speakerId = "", text = text, rubies = Nil, source = source, scale = 1.0 }
+        { speaker = "", speakerId = "", text = text, rubies = Nil, source = source, scale = 1.0, wasRead = false }
 
     /// 選んだ選択肢をログに残す形（「→ 選んだ字」。台本の行ではないので source は無い）。
     pub def choiceLine(text: String): Line = plainLine("→ ${text}", None)
@@ -99,6 +107,7 @@ pub mod Plugin.MessagePage {
         let lines = match page#mode {
             case Mode.Nvl => if (fits(List.append(kept, line :: Nil))) kept else Nil
             case Mode.Adv => latestFitting(fits, line, kept)
+            case Mode.Off => latestFitting(fits, line, kept)
         };
         { lines = lines, current = Some(line), next = NextLine.Append | page }
 
@@ -123,7 +132,10 @@ pub mod Plugin.MessagePage {
     /// 頁をめくる（<<window clear>>）。今の行も消す。mode と style は変えない。
     pub def clear(page: Page): Page = { lines = Nil, current = None, next = NextLine.Append | page }
 
-    /// ADV / NVL を替える。替わる時は頁をめくる・同じなら何もしない。
+    /// 窓を出す型か（Off = 隠す）。
+    pub def isVisible(page: Page): Bool = page#mode != Mode.Off
+
+    /// ADV / NVL / Off を替える。替わる時は頁をめくる・同じなら何もしない。
     pub def withMode(mode: Mode, page: Page): Page =
         if (mode == page#mode) page else { mode = mode | clear(page) }
 
@@ -205,7 +217,7 @@ pub mod Plugin.MessagePage {
     def lineToJson(line: Line): Json =
         let ruby = (r: RichText.Ruby) -> JsonCodec.encodeObject(("start", JsonCodec.encodeInt(r#start)) :: ("length", JsonCodec.encodeInt(r#length)) :: ("text", Json.JString(r#text)) :: Nil);
         JsonCodec.encodeObject(("speaker", Json.JString(line#speaker)) :: ("speakerId", Json.JString(line#speakerId)) :: ("text", Json.JString(line#text))
-            :: ("rubies", JsonCodec.encodeList(ruby, line#rubies)) :: ("source", sourceToJson(line#source)) :: ("scale", JsonCodec.encodeFloat(line#scale)) :: Nil)
+            :: ("rubies", JsonCodec.encodeList(ruby, line#rubies)) :: ("source", sourceToJson(line#source)) :: ("scale", JsonCodec.encodeFloat(line#scale)) :: ("wasRead", JsonCodec.encodeBool(line#wasRead)) :: Nil)
 
     def bad(message: String): JsonError = DocJson.jsonError(DocJson.PathTag.Root, Set#{message})
 
@@ -214,6 +226,12 @@ pub mod Plugin.MessagePage {
         match Map.get(key, obj) {
             case None    => Ok(fallback)
             case Some(v) => JsonCodec.expectString(v) |> Option.toOk(bad("'${key}' は字で書く"))
+        }
+
+    def boolOr(key: String, fallback: Bool, obj: Map[String, Json]): Result[JsonError, Bool] =
+        match Map.get(key, obj) {
+            case None    => Ok(fallback)
+            case Some(v) => JsonCodec.expectBool(v) |> Option.toOk(bad("'${key}' は true か false"))
         }
 
     def intOr(key: String, fallback: Int32, obj: Map[String, Json]): Result[JsonError, Int32] =
@@ -245,8 +263,9 @@ pub mod Plugin.MessagePage {
                   case Some(j) => listOf(rubyFromJson, "rubies", j)
               };
               source <- sourceOf(obj);
-              scale <- JsonCodec.requireFloatOr("scale", 1.0, obj))
-        yield { speaker = speaker, speakerId = speakerId, text = text, rubies = rubies, source = source, scale = scale }
+              scale <- JsonCodec.requireFloatOr("scale", 1.0, obj);
+              wasRead <- boolOr("wasRead", false, obj))
+        yield { speaker = speaker, speakerId = speakerId, text = text, rubies = rubies, source = source, scale = scale, wasRead = wasRead }
 
     def sourceOf(obj: Map[String, Json]): Result[JsonError, Option[Yarn.Source]] = match Map.get("source", obj) {
         case None             => Ok(None)
@@ -292,7 +311,8 @@ pub mod Plugin.MessagePage {
         case Some(v) => match JsonCodec.expectString(v) {
             case Some("Adv") => Ok(Mode.Adv)
             case Some("Nvl") => Ok(Mode.Nvl)
-            case _           => Err(bad("'mode' は Adv か Nvl"))
+            case Some("Off") => Ok(Mode.Off)
+            case _           => Err(bad("'mode' は Adv・Nvl・Off のどれか"))
         }
     }
 
