@@ -775,7 +775,23 @@ func copyDir(src, dst string) error {
 	return failed
 }
 
+// prepareWritable は上書き前に symlink を外し（リンク先は触らない）、読み取り専用の通常ファイルには書き込み権限を戻す。
+func prepareWritable(path string) error {
+	linfo, err := os.Lstat(fsPath(path))
+	if err != nil {
+		return nil
+	}
+	if linfo.Mode()&os.ModeSymlink != 0 {
+		return os.Remove(fsPath(path))
+	}
+	if linfo.Mode().Perm()&0o200 == 0 {
+		return os.Chmod(fsPath(path), linfo.Mode().Perm()|0o200)
+	}
+	return nil
+}
+
 // copyFile は中身と実行ビットを写す（配った先で bin/fge がそのまま実行できるように）。
+// 配布元（リリース zip 等）が読み取り専用（0444 / 0555）でも次回の上書きで止まらないよう、所有者書き込みビットは残す。
 func copyFile(src, dst string) error {
 	if err := os.MkdirAll(fsPath(pyParent(dst)), 0o777); err != nil {
 		return err
@@ -788,19 +804,20 @@ func copyFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	if linfo, lerr := os.Lstat(fsPath(dst)); lerr == nil && linfo.Mode()&os.ModeSymlink != 0 {
-		if err := os.Remove(fsPath(dst)); err != nil {
-			return err
-		}
+	if err := prepareWritable(dst); err != nil {
+		return err
 	}
 	if err := os.WriteFile(fsPath(dst), data, 0o666); err != nil {
 		return err
 	}
-	return os.Chmod(fsPath(dst), info.Mode().Perm())
+	return os.Chmod(fsPath(dst), info.Mode().Perm()|0o200)
 }
 
 // writeTextLF は改行を LF のまま書く。
 func writeTextLF(path, text string) error {
+	if err := prepareWritable(path); err != nil {
+		return err
+	}
 	return os.WriteFile(fsPath(path), []byte(text), 0o666)
 }
 

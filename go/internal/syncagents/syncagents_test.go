@@ -616,3 +616,72 @@ func TestCopyFileReplacesExistingSymlinkWithoutTouchingTarget(t *testing.T) {
 		t.Errorf("dst=%q target=%q", gotDst, gotTarget)
 	}
 }
+
+// 既存の配り先や配布元が読み取り専用（0444 / 0555）でも上書きでき、実行ビットだけを引き継いで書き込み可能に保つ。
+func TestCopyFileOverwritesReadOnlyDestinationAndKeepsWritable(t *testing.T) {
+	dir := t.TempDir()
+	srcPlain := filepath.Join(dir, "src.md")
+	srcExec := filepath.Join(dir, "src.sh")
+	dstPlain := filepath.Join(dir, "dst.md")
+	dstExec := filepath.Join(dir, "dst.sh")
+	for _, item := range []struct {
+		path string
+		body string
+		mode os.FileMode
+	}{
+		{srcPlain, "new-md", 0o444},
+		{srcExec, "#!/bin/sh\necho new\n", 0o555},
+		{dstPlain, "old-md", 0o444},
+		{dstExec, "#!/bin/sh\necho old\n", 0o555},
+	} {
+		if err := os.WriteFile(item.path, []byte(item.body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chmod(item.path, item.mode); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := copyFile(srcPlain, dstPlain); err != nil {
+		t.Fatalf("copyFile plain failed: %v", err)
+	}
+	if err := copyFile(srcExec, dstExec); err != nil {
+		t.Fatalf("copyFile exec failed: %v", err)
+	}
+	gotPlain, _ := os.ReadFile(dstPlain)
+	if string(gotPlain) != "new-md" {
+		t.Errorf("dstPlain=%q", gotPlain)
+	}
+	plainInfo, err := os.Stat(dstPlain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plainInfo.Mode().Perm()&0o200 == 0 || plainInfo.Mode().Perm()&0o111 != 0 {
+		t.Errorf("dstPlain mode=%v (want writable, non-exec)", plainInfo.Mode())
+	}
+	execInfo, err := os.Stat(dstExec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if execInfo.Mode().Perm()&0o200 == 0 || execInfo.Mode().Perm()&0o111 == 0 {
+		t.Errorf("dstExec mode=%v (want writable, exec)", execInfo.Mode())
+	}
+}
+
+// writeTextLF も既存の読み取り専用ファイルを上書きできる。
+func TestWriteTextLFOverwritesReadOnlyFile(t *testing.T) {
+	dir := t.TempDir()
+	dst := filepath.Join(dir, "AGENTS.md")
+	if err := os.WriteFile(dst, []byte("old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dst, 0o444); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeTextLF(dst, "new\n"); err != nil {
+		t.Fatalf("writeTextLF failed: %v", err)
+	}
+	got, _ := os.ReadFile(dst)
+	if string(got) != "new\n" {
+		t.Errorf("dst=%q", got)
+	}
+}
