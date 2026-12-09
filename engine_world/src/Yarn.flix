@@ -147,6 +147,20 @@ pub mod Yarn {
             |> List.maximumBy((a, b) -> a#source#line <=> b#source#line)
             |> Option.map(node -> node#title)
 
+    /// 台詞の行（Say と選択肢の行。<<if>>・選択肢の中も）全部に f を掛けた木。元の木は替えない。
+    /// 台詞の直しを当てるための口。コマンドと変数の宣言はそのまま。
+    pub def mapLines(f: Line -> Line, program: Program): Program =
+        let Nodes.Nodes(p) = program;
+        Nodes.Nodes({ nodes = Map.map(node -> { body = mapStatements(f, node#body) | node }, p#nodes) | p })
+
+    def mapStatements(f: Line -> Line, body: List[Statement]): List[Statement] =
+        body |> List.map(statement -> match statement {
+            case Statement.Say(line)        => Statement.Say(f(line))
+            case Statement.Choose(choices)  => Statement.Choose(choices |> List.map(c -> { line = f(c#line), body = mapStatements(f, c#body) | c }))
+            case Statement.If(branches, at) => Statement.If(branches |> List.map(b -> { body = mapStatements(f, b#body) | b }), at)
+            case other                      => other
+        })
+
     /// 行のマークアップ（書いた順）。{式} は値の字の長さで数える（YarnRunner の出来事の Line は値を入れてある）。
     pub def markupOf(line: Line): List[Markup] =
         let step = (acc, part) -> {
