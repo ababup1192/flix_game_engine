@@ -33,7 +33,7 @@ pub mod Plugin.SaveSlots {
         case Delete(Int32)
     }
 
-    /// held = 上書き・削除の確認待ち。lastKey = オートセーブした最後の key。nextSeq = 保存の通番（最新枠の判定に使う）。
+    /// held = 上書き・削除の確認待ち。lastKey = オートセーブした最後の key。nextSeq = 保存の通番（最新枠の判定に使う）。lastSaved = 直近に保存した (枠, seq)。
     type alias Data = {
         entries = Map[Int32, Entry],
         pendings = Map[Int32, Save.Pending[Entry]],
@@ -42,7 +42,8 @@ pub mod Plugin.SaveSlots {
         page = Int32,
         held = Option[PendingAsk],
         lastKey = String,
-        nextSeq = Int32
+        nextSeq = Int32,
+        lastSaved = Option[(Int32, Int32)]
     }
 
     // WhyNot: record をそのまま出さない — World の型に展開されて重くなる（lint の record-wrap）。
@@ -81,7 +82,7 @@ pub mod Plugin.SaveSlots {
     pub def thumbKey(slot: Int32): String = "saves/thumb${slot}.png"
 
     pub def empty(count: Int32, pageSize: Int32): State =
-        stateOf({ entries = Map.empty(), pendings = Map.empty(), count = count, pageSize = pageSize, page = 0, held = None, lastKey = "", nextSeq = 1 })
+        stateOf({ entries = Map.empty(), pendings = Map.empty(), count = count, pageSize = pageSize, page = 0, held = None, lastKey = "", nextSeq = 1, lastSaved = None })
 
     // ── 保存の形 ──
 
@@ -123,10 +124,12 @@ pub mod Plugin.SaveSlots {
     def pendingAt(slot: Int32, s: Data): Save.Pending[Entry] = Map.get(slot, s#pendings) |> Option.getWithDefault(Save.none(slot))
 
     def write(slot: Int32, e: Entry, s: Data): Data =
-        let stamped = { seq = s#nextSeq | e };
+        let seq = s#nextSeq;
+        let stamped = { seq = seq | e };
         { entries = Map.insert(slot, stamped, s#entries),
           pendings = Map.insert(slot, Save.request(stamped, pendingAt(slot, s)), s#pendings),
-          nextSeq = s#nextSeq + 1 | s }
+          nextSeq = seq + 1,
+          lastSaved = Some((slot, seq)) | s }
 
     def removeEntry(slot: Int32, s: Data): Data =
         { entries = Map.remove(slot, s#entries),
@@ -204,6 +207,45 @@ pub mod Plugin.SaveSlots {
                 else best
         };
         Map.foldLeftWithKey(pick, None, dataOf(w#slots)#entries) |> Option.map(fst)
+
+    /// App.withThumbnailCapture へそのまま渡す宣言。保存が起きたフレームに 1 回だけ実画面の縮小 PNG を thumbKey(slot) へ書く。
+    pub def thumbCapture(width: Int32, height: Int32, w: { slots = State | r }): Option[{ key = String, path = String, width = Int32, height = Int32 }] =
+        dataOf(w#slots)#lastSaved |> Option.map(p -> {
+            let (slot, seq) = p;
+            { key = "${slot}:${seq}", path = thumbKey(slot), width = width, height = height }
+        })
+
+    /// App.Frame#wallTimeMillis（UTC エポックミリ秒）を "YYYY/MM/DD HH:MM" へ整形する（JST = +540 分などの時差を指定）。
+    /// wallTimeMillis <= 0（テスト・ヘッドレス・再生）の時は fallback を返す（決定性を保つ）。
+    pub def formatStampAt(wallTimeMillis: Int64, tzOffsetMinutes: Int32, fallback: String): String =
+        if (wallTimeMillis <= 0i64) fallback
+        else {
+            let toI32 = x -> Int64.tryToInt32(x) |> Option.getWithDefault(0);
+            let totalMin = wallTimeMillis / 60000i64 + Int32.toInt64(tzOffsetMinutes);
+            let daySecMin = 1440i64;
+            let days = if (totalMin >= 0i64) totalMin / daySecMin else (totalMin - daySecMin + 1i64) / daySecMin;
+            let minOfDay = totalMin - days * daySecMin;
+            let hour = toI32(minOfDay / 60i64);
+            let minute = toI32(minOfDay - Int32.toInt64(hour) * 60i64);
+            // Howard Hinnant civil_from_days (1970-01-01 = day 0)
+            let z = days + 719468i64;
+            let era = (if (z >= 0i64) z else z - 146096i64) / 146097i64;
+            let doe = z - era * 146097i64;
+            let yoe = (doe - doe / 1460i64 + doe / 36524i64 - doe / 146096i64) / 365i64;
+            let y0 = yoe + era * 400i64;
+            let doy = doe - (365i64 * yoe + yoe / 4i64 - yoe / 100i64);
+            let mp = (5i64 * doy + 2i64) / 153i64;
+            let d = toI32(doy - (153i64 * mp + 2i64) / 5i64 + 1i64);
+            let m = toI32(mp + (if (mp < 10i64) 3i64 else -9i64));
+            let y = toI32(y0 + (if (m <= 2) 1i64 else 0i64));
+            "${y}/${pad2(m)}/${pad2(d)} ${pad2(hour)}:${pad2(minute)}"
+        }
+
+    /// formatStampAt の日本時間（UTC+9）版。
+    pub def formatStampJst(wallTimeMillis: Int64, fallback: String): String =
+        formatStampAt(wallTimeMillis, 540, fallback)
+
+    def pad2(n: Int32): String = if (n < 10) "0${n}" else "${n}"
 
     // ── ページ・描く元 ──
 

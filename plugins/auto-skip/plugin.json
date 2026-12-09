@@ -1,0 +1,13 @@
+{
+  "name": "auto-skip",
+  "summary": "会話のオート送りと既読スキップ（選択肢で停止・未読で停止・設定で全スキップ切替・演出待ち中は待機）。Plugin.Conversation の上から毎フレーム tick で進める。描く物は持たない。Plugin.AutoSkip（写して使う）",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [
+    "conversation"
+  ],
+  "engine": "",
+  "usage": "World の欄に autoSkip = AutoSkip.empty() と conversation を持たせ、毎フレーム Conversation.tick の後に AutoSkip.tick(program, cfg, dt, now, Backlog.lastWasRead(w), hooks, w) を呼ぶ。切替は toggleAuto / toggleSkip、手動送りやメニュー開閉では stop。cfg = { autoDelay, skipInterval, skipUnread } は Doc・設定から渡す"
+}

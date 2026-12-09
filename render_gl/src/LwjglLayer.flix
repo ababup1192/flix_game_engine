@@ -560,7 +560,7 @@ pub mod LwjglLayer {
             handleTasks(() ->
             RenderPaintHandlers.handleDraw3dWith(LwjglEnv.isPreloadAhead(env), LwjglEnv.isPreloadAheadBeforeLoop(env), paint, () ->
             handleFrameClock({ fixedDt = env#fixedDt, maxDeltaTime = config#maxDeltaTime, last = timeHolder }, () ->
-            handleWindow(windowState, () ->
+            handleWindow(windowState, gl, paint, () ->
             RenderPaintHandlers.handleDraw2d(gl, paint, framebufferSize, (paintFrom, paintTo) -> { Ref.put(Some((paintFrom, paintTo)), present#screenPainted); opened#onScreenFrame() }, () ->
             LwjglInput.handleInput(devices, () ->
             RenderPaintHandlers.handleGpuResources(gl, paint, fonts, f))))))))))));
@@ -647,13 +647,24 @@ pub mod LwjglLayer {
     }
 
     /// Platform.Window を GLFW の窓で受ける。
-    def handleWindow(ws: WindowState, f: Unit -> a \ ef): a \ (ef - Platform.Window) + IO =
+    def handleWindow(ws: WindowState, gl: GlContext, paint: RenderPaint.Paint, f: Unit -> a \ ef): a \ (ef - Platform.Window) + IO =
         // WhyNot: 隠しウィンドウでは 1 に戻さない — 見えないウィンドウの swap は 1 回が 1 秒級に落ちる（ウィンドウを作る所と同じ理由）。
         let onLoopStart = () -> GLFW.glfwSwapInterval(if (ws#hidden or ws#noVsync) 0 else 1);
-        handleGlfwWindow(ws, onLoopStart, () -> presentScreen(ws#present), f)
+        let capture = () -> {
+            let stack = MemoryStack.stackPush();
+            let wBuf = stack.mallocInt(1);
+            let hBuf = stack.mallocInt(1);
+            GLFW.glfwGetFramebufferSize(ws#window, wBuf, hBuf);
+            let fbW = wBuf.get(0);
+            let fbH = hBuf.get(0);
+            discard MemoryStack.stackPop();
+            RenderPaint.paintFrame(gl, paint, fbW, fbH, RenderPaint.lastFrame(paint));
+            framebufferImage(fbW, fbH)
+        };
+        handleGlfwWindow(ws, onLoopStart, () -> presentScreen(ws#present), capture, f)
 
-    /// Platform.Window を GLFW の窓で受ける（GL と WebGPU で同じ物）。onLoopStart = 最初の pollEvents で 1 回だけ呼ぶ・present = presentFrame の中身。
-    def handleGlfwWindow(ws: GlfwWindow[r], onLoopStart: Unit -> Unit \ IO, present: Unit -> Unit \ IO, f: Unit -> a \ ef): a \ (ef - Platform.Window) + IO =
+    /// Platform.Window を GLFW の窓で受ける（GL と WebGPU で同じ物）。onLoopStart = 最初の pollEvents で 1 回だけ呼ぶ・present = presentFrame の中身・capture = 直前フレームの絵。
+    def handleGlfwWindow(ws: GlfwWindow[r], onLoopStart: Unit -> Unit \ IO, present: Unit -> Unit \ IO, capture: Unit -> BufferedImage \ IO, f: Unit -> a \ ef): a \ (ef - Platform.Window) + IO =
         let window = ws#window;
         let config = ws#config;
         run f() with handler Platform.Window {
@@ -702,6 +713,28 @@ pub mod LwjglLayer {
                 GLFW.glfwSetWindowTitle(window, if (enabled) "${config#title} (Debug)" else config#title);
                 k(())
             }
+            def saveThumbnail(path, width, height, k) = k(writeThumbnailFromImage(capture, path, width, height))
+        }
+
+    /// capture が返した直前フレームの絵を width × height へ縮小して path へ PNG 保存する。
+    def writeThumbnailFromImage(capture: Unit -> BufferedImage \ IO, path: String, width: Int32, height: Int32): Bool \ IO =
+        if (width <= 0 or height <= 0) false
+        else try {
+            let raw = capture();
+            if (raw.getWidth() <= 0 or raw.getHeight() <= 0) false
+            else {
+                let out = new BufferedImage(width, height, BufferedImage.TYPE_INT_ARGB);
+                let g = out.createGraphics();
+                discard g.drawImage(raw, 0, 0, width, height, null);
+                g.dispose();
+                let f = new File(path);
+                let parent = f.getParentFile();
+                if (not Object.isNull(parent)) { discard parent.mkdirs() } else ();
+                writePngFile(out, path);
+                true
+            }
+        } catch {
+            case _: Exception => false
         }
 
     /// マウスのキャプチャを切り替える（同じなら何もしない）。放す時は setCursorVisible で宣言した矢印の見せ方へ戻す。GL と WebGPU のウィンドウで同じ物を使う。
@@ -790,6 +823,7 @@ pub mod LwjglLayer {
                 Array.put(currentTime, 0, clock#last);
                 k(LwjglEnv.frameDt(clock#fixedDt, clock#maxDeltaTime, currentTime - prev) |> Duration.seconds)
             }
+            def wallTimeMillis(k) = k(System.currentTimeMillis())
         }
 
     /// Platform.Annotation の handler の状態。

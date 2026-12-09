@@ -60,6 +60,7 @@ pub mod App {
                                            // WhyNot: 画面の大きさ・倍率・最後の pointer をここに置かない — 窓の大きさや入力で
                                            // 同じ遊びの中でも変わり、World に入ると録って再生した結果が食い違う（View は ViewCtx#display で読む）。
                                            // ブラウザ版で遊んだ記録は Flow に載らない（録る・流すはデスクトップだけ・いつも Large）
+        wallTimeMillis = Int64,            // 現在の時刻（UTC エポックミリ秒。セーブの日時表示用。テスト・ヘッドレス・再生では 0）
         diagnostics = Option[FrameDiagnostics.Diagnostics] // 前のフレームを描いた診断（CPU・GPU の時間・3D の数）。withDiagnostics の
                                            // 間だけ Some（F8 で止めていた拍の後は止める前の値）。画面に出すなら View・HUD で ViewCtx#diagnostics から。
                                            // 系で読んで World を変えない（遊んだ記録に残らず、再生では None。lint-forbid の frame-diagnostics-in-system）
@@ -185,7 +186,7 @@ pub mod App {
           loading = App.Internal.RecFields.LoadingOf.LoadingOf({ backgroundSteps = Nil, decodeBudget = _ -> LoadProgress.DecodeBudget.Idle(4.0),
               loadWaitView = None, loadingIndicator = LoadingIndicator.Default,
               loadGate = None, loadWaitCancelKeys = None }),
-          window = App.Internal.RecFields.WindowDeclOf.WindowDeclOf({ cursor = None, fullscreen = None, mouseCapture = None }),
+          window = App.Internal.RecFields.WindowDeclOf.WindowDeclOf({ cursor = None, fullscreen = None, mouseCapture = None, thumbnailCapture = None }),
           scenes = App.Internal.RecFields.ScenesOf.ScenesOf({ outputs = Nil, starts = Nil, shots = Nil,
               flow = App.Internal.RecFields.FlowOf.FlowOf(Flow.emptyTable()) }) })
 
@@ -634,6 +635,14 @@ pub mod App {
     pub def withCursor(f: w -> CursorSpec, app: App[w, ef]): App[w, ef] =
         App.App(App.Internal.RecFields.mapWindowDecl(g -> { cursor = Some(f) | g }, rec(app)))
 
+    /// 画面の縮小サムネイルを PNG 保存する宣言（key が前のフレームと変わった時だけ 1 回撮る）。
+    pub type alias ThumbnailRequest = { key = String, path = String, width = Int32, height = Int32 }
+
+    /// 毎フレーム「セーブ枠のサムネイル等を撮りたいか」を World から宣言する。
+    /// key が空でなく直前に撮った key と変わった実機のフレームの後で 1 回だけ PNG を保存する（起動直後の値は撮らない）。
+    pub def withThumbnailCapture(f: w -> Option[ThumbnailRequest], app: App[w, ef]): App[w, ef] =
+        App.App(App.Internal.RecFields.mapWindowDecl(g -> { thumbnailCapture = Some(f) | g }, rec(app)))
+
     /// 毎フレーム「窓をボーダーレスのフルスクリーンにしたいか」を World から宣言する（true = フルスクリーン・
     /// false = project.json の大きさのウィンドウ）。App は起動の拍と実機のフレームの後に宣言を当てる
     /// （Platform.Window.setFullscreen は同じ値なら何もしない）。F8 で止めている間・/step・台本・trace は当てない。
@@ -889,6 +898,7 @@ pub mod App {
           mouseDelta = App.Internal.Frame.cursorDelta(cursor#prevCursor, cursor#cursor),
           windowFocused = true,
           sizeClass = Display.SizeClass.Large,
+          wallTimeMillis = 0i64,
           diagnostics = None }
 
     /// 何も押していない・動いていない・dt 0 のフレーム（全部の欄が既定の値。viewport と cursor は (0, 0)）。

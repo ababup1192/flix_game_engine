@@ -154,6 +154,7 @@ mod TestDeterminism {
             def isWindowFocused(k)         = k(true)
         } with handler Platform.FrameClock {
             def getDeltaTime(k) = k(Duration.seconds(0.5))
+            def wallTimeMillis(k) = k(0i64)
         }
 
     // getDeltaTime を呼ぶたびに台本の次のフレームへ進み、dt は外の時計のまま。流し終えると isFinished。

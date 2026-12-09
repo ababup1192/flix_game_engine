@@ -1073,6 +1073,7 @@
    "App.withDiagnostics",
    "App.withFonts",
    "App.withFullscreen",
+   "App.withThumbnailCapture",
    "App.withLoadGate",
    "App.withLoadWait",
    "App.withLoadWaitCancelKeys",

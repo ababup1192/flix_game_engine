@@ -1,0 +1,13 @@
+{
+  "name": "novel-stage",
+  "summary": "ノベルゲームの舞台状態（背景クロスフェード・時間帯グレード・立ち絵/小物の表示と表情/位置・NVL/Bottom/Off の窓切替と頁蓄積・環境音・雨等のエフェクト・雷等の画面揺れとフラッシュ・ノード頭スナップショットの Json 復元）。描く物は持たず view で論理状態だけ返す。Plugin.NovelStage（写して使う）",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [
+    "conversation"
+  ],
+  "engine": "",
+  "usage": "World の欄に stage = NovelStage.empty() を持たせ、Conversation.Hooks に command = NovelStage.onCommand・line = (r, l, w) -> Backlog.recordLine(r, l, w) |> NovelStage.onLine(r, l, Backlog.lastWasRead)・snapshot = NovelStage.snapshot・reset = NovelStage.reset を渡す。毎フレーム NovelStage.tick(dt, w)、描くのは NovelStage.view(w)"
+}

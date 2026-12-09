@@ -351,6 +351,7 @@ pub mod WebLayer {
             }
             def isFullscreen(k) = k(Browser.isFullscreen())
             def setDebugBadge(_enabled, k) = k(())
+            def saveThumbnail(_path, _width, _height, k) = k(false)
         }
 
     def applyCursor(st: State): Unit \ IO =
@@ -375,6 +376,7 @@ pub mod WebLayer {
     def handleFrameClock(st: State, f: Unit -> a \ ef): a \ (ef - Platform.FrameClock) + IO =
         run f() with handler Platform.FrameClock {
             def getDeltaTime(k) = k(Duration.seconds(Float64.min(Ref.get(st#lastDt), st#maxDeltaTime)))
+            def wallTimeMillis(k) = k(System.currentTimeMillis())
         }
 
     /// Platform.Input を fge.web のキーとマウスの表で受ける。

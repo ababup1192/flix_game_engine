@@ -128,4 +128,32 @@ mod TestPluginConversation {
     @Test
     def testOpenStartsWithEmptyVariables(): Unit \ Assert =
         Assert.assertEq(expected = None, YarnStorage.get("$ran", Conversation.storageOf(openA())))
+
+    @Test
+    def testViewExposesRubiesOfTheCurrentLine(): Unit \ Assert =
+        let json = String.replace(src = "'", dst = "\"",
+            "{'version': 2, 'files': ['r.yarn'], 'variables': [], 'nodes': ["
+            + "{'title': 'R', 'file': 'r.yarn', 'line': 1, 'headers': [], 'body': ["
+            + "{'kind': 'line', 'line': 2, 'speaker': '', 'text': '舳先', 'parts': ["
+            + "{'markup': 'ruby', 'value': 'へさき'},"
+            + "{'text': '舳先'},"
+            + "{'close': 'ruby'}]}]}]}");
+        let prog = Yarn.fromJson(json) |> Option.getWithDefault(Yarn.empty());
+        let w = Conversation.open(prog, "R", Clock.zero(), hooks(), initial());
+        let rubyTexts = Conversation.view(w)#rubies |> List.map(r -> (r#start, r#length, r#text));
+        Assert.assertEq(expected = (0, 2, "へさき") :: Nil, rubyTexts)
+
+    @Test
+    def testYarnWaitReportsHoldingAndIsWaiting(): Unit \ Assert =
+        let json = String.replace(src = "'", dst = "\"",
+            "{'version': 2, 'files': ['w.yarn'], 'variables': [], 'nodes': ["
+            + "{'title': 'W', 'file': 'w.yarn', 'line': 1, 'headers': [], 'body': ["
+            + "{'kind': 'line', 'line': 2, 'speaker': '', 'text': 'before'},"
+            + "{'kind': 'command', 'line': 3, 'name': 'wait', 'args': ['1.5']},"
+            + "{'kind': 'line', 'line': 4, 'speaker': '', 'text': 'after'}]}]}");
+        let prog = Yarn.fromJson(json) |> Option.getWithDefault(Yarn.empty());
+        let w0 = Conversation.open(prog, "W", Clock.zero(), hooks(), initial());
+        let w1 = Conversation.revealAll(w0) |> Conversation.advance(prog, Clock.zero(), hooks());
+        Assert.assertEq(expected = (Conversation.Phase.Holding, true, true),
+                        (Conversation.view(w1)#phase, Conversation.isWaiting(w1), Conversation.isBlocked(w1)))
 }

@@ -418,7 +418,7 @@ pub mod App.Internal.DevTools {
     /// RemoteDebug が捌く命令 1 件（World を差し替えた分を記録に書く）。
     // WhyNot: answerRemote へ畳み込まない — 命令のルートが増えるたびに答える関数が JVM のメソッドの上限（64KB）を超える。
     def handled(app: App[w, {}], b: App.RemoteDebug.Bridge, raw: String, input: RemoteInput[w], st: State): RemoteOutcome[w] \ Platform.Window + Platform.GpuResources + Fs.FileRead + IO =
-        let next = App.RemoteDebug.handleRemote(app, text -> App.RemoteDebug.respond(text, b), raw,
+        let next = App.RemoteDebug.handleRemoteOnBridge(app, b, raw,
             { world = input#world, anno = input#anno, history = input#history, hold = recOf(st)#remoteHold,
               ducked = recOf(st)#ducked, stepState = input#stepState, record = Nil });
         recordItems(app, recOf(st)#recorder, next#record, next#world);

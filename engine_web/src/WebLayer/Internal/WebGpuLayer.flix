@@ -305,5 +305,6 @@ pub mod WebLayer.Internal.WebGpuLayer {
             }
             def isFullscreen(k) = k(Browser.isFullscreen())
             def setDebugBadge(_enabled, k) = k(())
+            def saveThumbnail(_path, _width, _height, k) = k(false)
         }
 }

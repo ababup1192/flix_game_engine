@@ -131,7 +131,7 @@
 - app が withFonts で宣言したフォントの名前（宣言の順）。
   `pub def fontsOf(app: App[w, ef]): List[String]`
 - このフレームの入力と時計のスナップショット。キーの生読みはランナーが済ませてあるので、
-  `pub type alias Frame = { down = Set[GameEngine.Key], justPressed = Set[GameEngine.Key], dt = Float64, viewport = Vec2.Vec2, cursor = Vec2.Vec2, mouseDown = Bool, mouseClicked = Bool, mouseButtons = Set[GameEngine.MouseButton], mouseClickedButtons = Set[GameEngine.MouseButton], mouseMoved = Bool, wheel = Float64, realNow = Clock.Time[Clock.Real], padTouched = Bool, padKind = GamepadMap.PadKind, leftStick = Vec2.Vec2, rightStick = Vec2.Vec2, mouseDelta = Vec2.Vec2, windowFocused = Bool, sizeClass = Display.SizeClass, diagnostics = Option[FrameDiagnostics.Diagnostics] }`
+  `pub type alias Frame = { down = Set[GameEngine.Key], justPressed = Set[GameEngine.Key], dt = Float64, viewport = Vec2.Vec2, cursor = Vec2.Vec2, mouseDown = Bool, mouseClicked = Bool, mouseButtons = Set[GameEngine.MouseButton], mouseClickedButtons = Set[GameEngine.MouseButton], mouseMoved = Bool, wheel = Float64, realNow = Clock.Time[Clock.Real], padTouched = Bool, padKind = GamepadMap.PadKind, leftStick = Vec2.Vec2, rightStick = Vec2.Vec2, mouseDelta = Vec2.Vec2, windowFocused = Bool, sizeClass = Display.SizeClass, wallTimeMillis = Int64, diagnostics = Option[FrameDiagnostics.Diagnostics] }`
 - key がいま押されているか（押しっぱなしも true）。移動などの連続入力に。
   `pub def isDown(key: GameEngine.Key, frame: Frame): Bool`
 - key がこのフレームで新しく押されたか（押しっぱなしは false）。決定・発射などの単発入力に。
@@ -276,6 +276,10 @@
   `pub type alias CursorSpec = { icon = GameEngine.Cursor, visible = Bool }`
 - 毎フレーム「マウスの矢印をどう見せたいか」を World から宣言する。App は宣言が変わったフレームだけ当て、
   `pub def withCursor(f: w -> CursorSpec, app: App[w, ef]): App[w, ef]`
+- 画面の縮小サムネイルを PNG 保存する宣言（key が前のフレームと変わった時だけ 1 回撮る）。
+  `pub type alias ThumbnailRequest = { key = String, path = String, width = Int32, height = Int32 }`
+- 毎フレーム「セーブ枠のサムネイル等を撮りたいか」を World から宣言する。
+  `pub def withThumbnailCapture(f: w -> Option[ThumbnailRequest], app: App[w, ef]): App[w, ef]`
 - 毎フレーム「窓をボーダーレスのフルスクリーンにしたいか」を World から宣言する（true = フルスクリーン・
   `pub def withFullscreen(f: w -> Bool, app: App[w, ef]): App[w, ef]`
 - 毎フレーム「マウスを窓にキャプチャしたいか」を World から宣言する（一人称の視点。Godot の MOUSE_MODE_CAPTURED・
@@ -635,6 +639,8 @@
   `pub type alias RemoteNext[w] = { world = w, anno = Annotate.State, history = List[w], hold = Bool, ducked = Set[String], stepState = App.StepState, record = List[Flow.Record.Item] }`
 - リクエスト 1 件を捌き、応答を reply へ渡してから次の状態を返す。
   `pub def handleRemote(app: App.App[w, ef], reply: Reply, raw: String, ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + Platform.GpuResources + Fs.FileRead + IO)`
+- Bridge へ直接応答する口（DevTools.handled からの呼び出しでクロージャのインライン展開によるメソッド肥大化を防ぐ）。
+  `pub def handleRemoteOnBridge(app: App.App[w, ef], b: Bridge, raw: String, ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + Platform.GpuResources + Fs.FileRead + IO)`
 - GET /shots の本文: 描き出しの場面（App.withShots）の始まりの名前（shot:<場面>）と説明を 1 行ずつ。
   `pub def shotsText(app: App.App[w, ef]): String`
 - GET /starts の本文: 始まりの登録簿（App.withStarts）の名前・既定の引数・説明を 1 行ずつ。

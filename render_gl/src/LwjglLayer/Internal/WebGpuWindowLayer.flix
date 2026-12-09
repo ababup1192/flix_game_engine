@@ -460,5 +460,5 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
 
     /// Platform.Window を GLFW のウィンドウで受ける（GL の枝と同じ handler・画面へ出すのは塗ったコマがある時だけ）。
     def handleWindow(ws: WindowState, f: Unit -> a \ ef): a \ (ef - Platform.Window) + IO =
-        handleGlfwWindow(ws, ws#onLoopStart, () -> presentIfPainted(ws#present), f)
+        handleGlfwWindow(ws, ws#onLoopStart, () -> presentIfPainted(ws#present), () -> frameImage(ws#present), f)
 }

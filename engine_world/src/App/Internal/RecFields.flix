@@ -162,7 +162,9 @@ pub mod App.Internal.RecFields {
         // 毎フレームの「窓をフルスクリーンにしたいか」の宣言（withFullscreen）。None = App は触らない。
         fullscreen = Option[w -> Bool],
         // 毎フレームの「マウスを窓にキャプチャしたいか」の宣言（withMouseCapture）。None = App は触らない（F8 で放すだけ）。
-        mouseCapture = Option[w -> Bool]
+        mouseCapture = Option[w -> Bool],
+        // 毎フレームの「画面の縮小サムネイルを PNG 保存したいか」の宣言（withThumbnailCapture）。
+        thumbnailCapture = Option[w -> Option[App.ThumbnailRequest]]
     }
 
     pub enum WindowDeclOf[w: Type](WindowDeclFields[w])

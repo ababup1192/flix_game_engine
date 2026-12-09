@@ -34,6 +34,7 @@
 - `conversation` — Yarn の会話進行（字送り・ルビ・選択肢・コマンド・待ち・`Silent` 当て直し・ブックマーク保存）
 - `backlog` — 会話履歴・既読（表示前既読判定 `lastWasRead`）・1 つ戻る・任意行への巻き戻し
 - `auto-skip` — 会話のオート送りと既読スキップ（選択肢停止・未読停止・演出待ち中は待機）
+- `novel-stage` — ノベルゲームの舞台状態（背景フェード・時間帯・立ち絵/小物・NVL/Bottom/Off・環境音・エフェクト・揺れ・Json 復元）。舞台一式をまとめて扱う場合は `novel-stage`、自動改頁や立ち絵フォーカスを個別に組みたい場合は `message-page`・`portraits` を選ぶ
 - `message-page` — メッセージウィンドウの頁（ADV・NVL・頁に入るか・行ごとの字の倍率・`<<text>>` の引数の表）。conversation に頼らない純粋な関数
 - `portraits` — 立ち絵と小物の層（出す・替える・消す・遅れて消す・話し手を前へ・聞き手を暗く）・Doc の標準の欄の読み・セーブの Json・`<<show>>` `<<hide>>` の引数の表。描く物は持たず view で描く元の一覧を返す。conversation に頼らない
 

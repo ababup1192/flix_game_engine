@@ -80,6 +80,7 @@ pub mod App.Internal.InputScript {
                 Ref.put({ ticks = Ref.get(p)#ticks + 1, wheelTaken = false, deltaTaken = false | Ref.get(p) }, p);
                 k(Platform.FrameClock.getDeltaTime())
             }
+            def wallTimeMillis(k) = k(0i64)
         }
 
     /// 今のフレームの入力。最初の getDeltaTime の前と、流し終えた後は何も触っていないフレーム（記録の再生の始まりと同じ手の様子）。

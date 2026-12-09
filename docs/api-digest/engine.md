@@ -1,4 +1,4 @@
-<!-- engine v0.129.0 / 生成: 2026-12-08 -->
+<!-- engine v0.129.0 / 生成: 2026-12-09 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -1293,10 +1293,14 @@
   `pub eff Window { def presentFrame(): Unit }`
 - デバッグモード中であることをウィンドウタイトルで示す。
   `pub eff Window { def setDebugBadge(enabled: Bool): Unit }`
+- 直前に画面へ塗ったコマを width × height へ縮小して path へ PNG 保存する。非対応バックエンドは false。
+  `pub eff Window { def saveThumbnail(path: String, width: Int32, height: Int32): Bool }`
 - 1 コマの経過時間。WhyNot Time と呼ばない: engine_world の Clock.Time と重なる。
   `pub eff FrameClock`
 - 前フレームからの経過時間。EngineConfig#maxDeltaTime で上限クランプ済み。
   `pub eff FrameClock { def getDeltaTime(): Duration.Duration }`
+- 現在の時刻（UTC エポックミリ秒。ヘッドレス・テスト・記録再生では 0）。
+  `pub eff FrameClock { def wallTimeMillis(): Int64 }`
 - 2D の描き物の列を出す口。
   `pub eff Draw2d`
 - zIndex 混合で sprites・tileMaps・polygons を 1 フレーム描画する（積んだ面と 3D の場面も z の位置で合流させる）。

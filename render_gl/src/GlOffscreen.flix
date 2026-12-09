@@ -450,8 +450,10 @@ pub mod GlOffscreen {
             def setFullscreen(_on, k) = k(())
             def isFullscreen(k) = k(false)
             def setDebugBadge(_enabled, k) = k(())
+            def saveThumbnail(_path, _width, _height, k) = k(false)
         } with handler Platform.FrameClock {
             def getDeltaTime(k) = k(Duration.seconds(1.0 / 60.0))
+            def wallTimeMillis(k) = k(0i64)
         } with handler Platform.Annotation {
             def saveAnnotation(_req, k) = k(None)
         }

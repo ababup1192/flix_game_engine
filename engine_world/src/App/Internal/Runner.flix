@@ -93,7 +93,9 @@ pub mod App.Internal.Runner {
           tileCache = App.Internal.Paint.freshTileCacheWith(preloaded),
           glyphSeen = None, budgetWarned = false,
           warnOnce = WarnSink.deduplicating(WarnSink.printing()),
-          cursorShown = App.CursorLook.State.Stale, captureShown = None, lastDiagnostics = LastDiagnostics.LastDiagnostics(None),
+          cursorShown = App.CursorLook.State.Stale, captureShown = None,
+          thumbKey = App.Internal.Output.initialThumbKey(App.rec(app), world0),
+          lastDiagnostics = LastDiagnostics.LastDiagnostics(None),
           outputKeys = App.Internal.Output.keysAfterJump(app, world0, Nil), tools = started,
           assets = assets, loadWait = WaitOf.WaitOf(App.Internal.LoadWait.initial()),
           waitSettings = App.Internal.LoadWait.settingsOf(App.Internal.RecFields.loadingOf(App.rec(app))#loadWaitCancelKeys), publishedWait = None }
@@ -145,6 +147,8 @@ pub mod App.Internal.Runner {
         cursorShown = App.CursorLook.State,
         // withMouseCapture の宣言を最後に当てた値（None = まだ当てていない・止めた画面が放した）。
         captureShown = Option[Bool],
+        // 直前に saveThumbnail を呼んだ key（同じ鍵では二度撮らない）。
+        thumbKey = String,
         // 前の Running のフレームで引き取った診断（withDiagnostics の間だけ Some。次のフレームの Frame#diagnostics）。
         lastDiagnostics = LastDiagnostics,
         // 出力（addOutput）ごとの最後に書いた鍵（outputs と同じ順）。
@@ -360,6 +364,7 @@ pub mod App.Internal.Runner {
         App.withMouseButtons(prev#prevMouseButtons, held, { realNow = Clock.nowOf(prev#real), padTouched = Platform.Input.isGamepadTouched(),
           padKind = Platform.Input.gamepadKind(), leftStick = sticks#left, rightStick = sticks#right, mouseDelta = Platform.Input.consumeMouseDelta(),
           windowFocused = Platform.Input.isWindowFocused(), sizeClass = Platform.Window.getDisplay()#sizeClass,
+          wallTimeMillis = Platform.FrameClock.wallTimeMillis(),
           diagnostics = prev#diagnostics
           | App.frameOf(prev = prev#prevKeys, current = InputEvent.currentKeys(), dt,
                     prev#design,
@@ -456,9 +461,10 @@ pub mod App.Internal.Runner {
               pressed = frame#justPressed, reloaded = fired }, diag, advanced);
         // 外への出力とマウスの矢印・キャプチャ・窓は、実機のフレームの後の World からだけ当てる。
         let written = App.Internal.Output.writeOutputs(app, advanced, st#outputKeys);
+        let nextThumb = App.Internal.Output.applyThumbnail(App.rec(app), advanced, st#thumbKey);
         let declared = applyDeclared(app, advanced, st#cursorShown, st#captureShown);
-        nextOf(st, { world = advanced, written = written, declared = declared, diag = diag, anno = measuredAnno,
-                     stepState = nextStepState, tools = nextTools, audio = nextAudio, painted = painted })
+        { thumbKey = nextThumb | nextOf(st, { world = advanced, written = written, declared = declared, diag = diag, anno = measuredAnno,
+                     stepState = nextStepState, tools = nextTools, audio = nextAudio, painted = painted }) }
 
     /// 進めたコマ（ふつうのコマと待ちを見るコマ）の後の状態。時間スクラブ用の履歴は debug が無効なら一切持たない（本番ビルドは無負荷）。
     def nextOf(st: LoopState[w], done: { world = w, written = List[String], declared = { cursorShown = App.CursorLook.State, captureShown = Option[Bool] },
@@ -616,10 +622,12 @@ pub mod App.Internal.Runner {
             { frame = st#anno#frame, start = frameStart, updateNs = System.nanoTime() - frameStart - renderNs, renderNs = renderNs,
               pressed = frame#justPressed, reloaded = opened#fired }, diag, out#world);
         let written = guardedOutputs(app, out#world, st#outputKeys);
+        let nextThumb = App.Internal.LoadWait.catchCodeNotReady(() -> App.Internal.Output.applyThumbnail(App.rec(app), out#world, st#thumbKey))
+            |> Option.getWithDefault(st#thumbKey);
         let declared = guardedDeclared(app, out#world, st#cursorShown, st#captureShown);
         let next = nextOf(st, { world = out#world, written = written, declared = declared, diag = diag, anno = st#anno,
                                 stepState = out#stepState, tools = nextTools, audio = nextAudio, painted = done });
-        { loadWait = WaitOf.WaitOf(out#loadWait) | next }
+        { loadWait = WaitOf.WaitOf(out#loadWait), thumbKey = nextThumb | next }
 
     /// 音を当てる（trace が None なら当てない・後から取るコードがそろう前の例外なら前のまま）。
     def guardedAudio(app: App[w, ef], dt: Float64, trace: Option[App.TraceStep[w]], audio: AudioState, ducked: Set[String], warn: WarnSink.WarnSink): AudioState \ (ef + GameEngine.Audio + IO) =

@@ -19,8 +19,8 @@ pub mod ShotOut {
         cfg = HeadlessRender.RenderConfig -> HeadlessRender.RenderConfig
     }
 
-    /// App と、project.json から読む物（design の大きさ・既定の字・地の色）。
-    type alias Loaded[w: Type] = { app = App.App[w, {}], designW = Int32, designH = Int32, ttf = String, clear = Color }
+    /// App と、project.json から読む物（design の大きさ・既定の字・地の色・テクスチャ一覧）。
+    type alias Loaded[w: Type] = { app = App.App[w, {}], designW = Int32, designH = Int32, ttf = String, clear = Color, textures = Map[String, String] }
 
     /// 場面を全部 build/shots/ へ書き（既定は GPU 優先、使えなければ / FGE_GPU=off なら CPU）、書いた PNG のパス列を返す。走行中のゲームへの POST /render（App.onRenderRequest）もこれを呼ぶ。
     pub def writeAll(spec: Spec[w]): List[String] \ IO =
@@ -105,7 +105,8 @@ pub mod ShotOut {
         let design = designOf(loaded);
         let frame = App.buildFrame(loaded#app, design, App.viewCtxOf(atlas, design), world, viewOf(loaded#app));
         let items = List.append(frame#items, App.Internal.Paint.staticPausedItems(loaded#app, design, world));
-        let base = { design = design, scale = spec#scale, background = loaded#clear, fontTtf = loaded#ttf, fontAtlas = atlas,
+        let base = { design = design, scale = spec#scale, background = loaded#clear, texturePath = loaded#textures,
+                     fontTtf = loaded#ttf, fontAtlas = atlas,
                      outDir = outDir, frameW = loaded#designW * spec#scale, frameH = loaded#designH * spec#scale | HeadlessRender.defaults() };
         let cfg = { generated = frame#generated | spec#cfg(base) };
         let texInfo = HeadlessRender.generatedTextureInfo(frame#generated);
@@ -149,6 +150,13 @@ pub mod ShotOut {
         };
         found |> Option.map(f -> if (String.startsWith(prefix = "./", f#path)) String.drop(2, f#path) else f#path)
 
+    /// project.json の textures から CPU 描き出し用の texturePath マップを組む（先頭の "./" は落とす）。
+    pub def texturePathsOf(textures: List[{ name = String, path = String, hasAlpha = Bool }]): Map[String, String] =
+        List.foldLeft((acc, t) -> {
+            let p = if (String.startsWith(prefix = "./", t#path)) String.drop(2, t#path) else t#path;
+            Map.insert(t#name, p, acc)
+        }, Map.empty(), textures)
+
     def load(spec: Spec[w]): Result[String, Loaded[w]] \ IO =
         run {
             match ProjectLoader.loadProject(".") {
@@ -158,7 +166,8 @@ pub mod ShotOut {
                     match fontPathOf(fonts) {
                         case None    => Err("project.json の fonts が空")
                         case Some(ttf) => Ok({ app = spec#loadApp(), designW = loaded#config#designWidth, designH = loaded#config#designHeight,
-                                             ttf = ttf, clear = loaded#config#clearColor })
+                                             ttf = ttf, clear = loaded#config#clearColor,
+                                             textures = texturePathsOf(loaded#config#textureManifest) })
                     }
             }
         } with Fs.FileRead.runWithIO

@@ -80,6 +80,9 @@ pub mod Platform {
         /// デバッグモード中であることをウィンドウタイトルで示す。
         /// true でタイトル末尾に「 (Debug)」を付け、false で元のタイトルへ戻す。
         def setDebugBadge(enabled: Bool): Unit
+        /// 直前に画面へ塗ったコマを width × height へ縮小して path へ PNG 保存する。非対応バックエンドは false。
+        /// ゲームからは呼ばず、App.withThumbnailCapture で World から宣言する。
+        def saveThumbnail(path: String, width: Int32, height: Int32): Bool
     }
 
     /// 1 コマの経過時間。WhyNot Time と呼ばない: engine_world の Clock.Time と重なる。
@@ -87,6 +90,8 @@ pub mod Platform {
         /// 前フレームからの経過時間。EngineConfig#maxDeltaTime で上限クランプ済み。
         /// App のループは 1 周に 1 回だけ、その周の入力を読む前に呼ぶ（呼んだ数でコマを数える handler がある: 入力の台本 FLIX_GE_INPUT_SCRIPT）。
         def getDeltaTime(): Duration.Duration
+        /// 現在の時刻（UTC エポックミリ秒。ヘッドレス・テスト・記録再生では 0）。
+        def wallTimeMillis(): Int64
     }
 
     /// 2D の描き物の列を出す口。

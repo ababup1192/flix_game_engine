@@ -710,22 +710,46 @@ pub mod App.RemoteDebug {
     pub def handleRemote(app: App.App[w, ef], reply: Reply, raw: String,
                      ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + Platform.GpuResources + Fs.FileRead + IO) =
         let request = parseRequest(raw);
-        match (request#method, request#path) {
-            case ("GET", "/help")    => answer(helpText(), reply, ctx)
-            case ("POST", "/halt")   => remoteHalt(app, reply, ctx)
-            case ("POST", "/resume") => remoteResume(reply, ctx)
-            case ("GET", "/state")   => remoteState(app, reply, request, ctx)
-            case ("POST", "/step")   => remoteStepCommand(app, reply, request, ctx)
-            case ("GET", "/starts")  => answer(startsText(app), reply, ctx)
-            case ("GET", "/shots")   => answer(shotsText(app), reply, ctx)
-            case ("POST", "/start")  => remoteStart(app, reply, request, ctx)
-            case ("POST", "/flow")   => remoteFlow(app, reply, request, ctx)
-            case ("POST", "/duck")   => remoteDuck(app, reply, request, ctx)
-            case (m, p)              =>
-                match findRoute(p, App.Internal.RecFields.toolsOf(App.rec(app))#remoteHandlers) {
-                    case Some(chosen) => remoteCustom(chosen, reply, request, ctx)
-                    case None => answer("error: no route for ${m} ${p} (see GET /help)\n", reply, ctx)
-                }
+        if (request#method == "GET") handleRemoteGet(0, app, reply, request, ctx)
+        else if (request#method == "POST") handleRemotePost(0, app, reply, request, ctx)
+        else handleRemoteFallback(app, reply, request, ctx)
+
+    /// Bridge へ直接応答する口（DevTools.handled からの呼び出しでクロージャのインライン展開によるメソッド肥大化を防ぐ）。
+    pub def handleRemoteOnBridge(app: App.App[w, ef], b: Bridge, raw: String,
+                                 ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + Platform.GpuResources + Fs.FileRead + IO) =
+        handleRemote(app, text -> respond(text, b), raw, ctx)
+
+    // WhyNot: depth を受けて自己再帰の形にする — Flix のインライナが DevTools.handled へ丸ごと展開して JVM 64KB 上限を超えるのを防ぐ。
+    def handleRemoteGet(depth: Int32, app: App.App[w, ef], reply: Reply, request: Request,
+                        ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + Platform.GpuResources + Fs.FileRead + IO) =
+        if (depth > 0) handleRemoteGet(depth - 1, app, reply, request, ctx)
+        else match request#path {
+            case "/help"   => answer(helpText(), reply, ctx)
+            case "/state"  => remoteState(app, reply, request, ctx)
+            case "/starts" => answer(startsText(app), reply, ctx)
+            case "/shots"  => answer(shotsText(app), reply, ctx)
+            case _         => handleRemoteFallback(app, reply, request, ctx)
+        }
+
+    // WhyNot: depth を受けて自己再帰の形にする — 同上（/flow・/step・/start の同時展開による MethodTooLargeException を防ぐ）。
+    def handleRemotePost(depth: Int32, app: App.App[w, ef], reply: Reply, request: Request,
+                         ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + Platform.GpuResources + Fs.FileRead + IO) =
+        if (depth > 0) handleRemotePost(depth - 1, app, reply, request, ctx)
+        else match request#path {
+            case "/halt"   => remoteHalt(app, reply, ctx)
+            case "/resume" => remoteResume(reply, ctx)
+            case "/step"   => remoteStepCommand(app, reply, request, ctx)
+            case "/start"  => remoteStart(app, reply, request, ctx)
+            case "/flow"   => remoteFlow(app, reply, request, ctx)
+            case "/duck"   => remoteDuck(app, reply, request, ctx)
+            case _         => handleRemoteFallback(app, reply, request, ctx)
+        }
+
+    def handleRemoteFallback(app: App.App[w, ef], reply: Reply, request: Request,
+                             ctx: RemoteNext[w]): RemoteNext[w] \ (Fs.FileRead + IO) =
+        match findRoute(request#path, App.Internal.RecFields.toolsOf(App.rec(app))#remoteHandlers) {
+            case Some(chosen) => remoteCustom(chosen, reply, request, ctx)
+            case None         => answer("error: no route for ${request#method} ${request#path} (see GET /help)\n", reply, ctx)
         }
 
     /// ゲーム登録の任意ルート（App.onRequest）を 1 件適用する。Ok なら world を差し替えて

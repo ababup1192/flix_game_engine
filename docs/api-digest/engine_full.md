@@ -1,4 +1,4 @@
-<!-- engine v0.129.0 / 生成: 2026-12-08 -->
+<!-- engine v0.129.0 / 生成: 2026-12-09 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_full
@@ -34,6 +34,8 @@
   `pub def allMain(spec: Spec[w]): Unit \ IO`
 - project.json の fonts の "default"（無ければ先頭）の字のパス。rootDir の "./" は落とす（ゲームが書く "assets/…" と同じ字にする）。
   `pub def fontPathOf(fonts: List[{ name = String, path = String, fontSize = Float64 }]): Option[String]`
+- project.json の textures から CPU 描き出し用の texturePath マップを組む（先頭の "./" は落とす）。
+  `pub def texturePathsOf(textures: List[{ name = String, path = String, hasAlpha = Bool }]): Map[String, String]`
 
 ## VideoOut — `engine_full/src/full/VideoOut.flix`
 - 何で塗ったか（frames.json の painter）。

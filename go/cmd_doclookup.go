@@ -95,7 +95,23 @@ func cmdAPI(out, _ *strings.Builder, rest []string, _ bool) int {
 	rest, all := dropFlag(dropJSONFlag(rest), "--all")
 	given, q := lookupArgs(rest)
 	engine, _ := lookupEngine(given)
-	return doclookup.API(out, engine, q, all)
+	var buf strings.Builder
+	code := doclookup.API(&buf, engine, q, all)
+	if code == 0 && !strings.Contains(buf.String(), "に当たりなし") {
+		out.WriteString(buf.String())
+		return 0
+	}
+	if cwd, err := os.Getwd(); err == nil {
+		if _, statErr := os.Stat(filepath.Join(cwd, "src", "Plugin")); statErr == nil {
+			var srcBuf strings.Builder
+			if doclookup.Src(&srcBuf, cwd, q) == 0 && !strings.Contains(srcBuf.String(), "に当たりなし") {
+				out.WriteString(srcBuf.String())
+				return 0
+			}
+		}
+	}
+	out.WriteString(buf.String())
+	return code
 }
 
 func cmdModule(out, _ *strings.Builder, rest []string, _ bool) int {

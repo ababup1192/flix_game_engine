@@ -108,4 +108,17 @@ mod TestPluginBacklog {
     def testRollbackToAChoiceRowDoesNothing(): Unit \ Assert =
         let w = pickYes(next(next(opened())));
         Assert.assertEq(expected = textsOf(w), textsOf(Backlog.rollbackTo(program(), Clock.zero(), hooks(), 2, w)))
+
+    @Test
+    def testLastWasReadIsFalseFirstTimeAndTrueWhenRevisited(): Unit \ Assert =
+        let first = opened();
+        let line1 = first#conversation#line;
+        let dup = match line1 {
+            case Some(l) => Backlog.recordLine(Conversation.Replay.Live, l, first)
+            case None    => first
+        };
+        let second = next(dup);
+        let back = Backlog.rollback(program(), Clock.zero(), hooks(), second);
+        Assert.assertEq(expected = (false, false, true),
+                        (Backlog.lastWasRead(first), Backlog.lastWasRead(dup), Backlog.lastWasRead(back)))
 }

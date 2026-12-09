@@ -108,14 +108,22 @@ pub mod Plugin.Conversation {
         case Typed
     }
 
-    def phaseOf(s: State[c]): Phase = match s#hold {
-        case Hold.Free =>
-            if (s#closed) Phase.Closed else if (UiTypewriter.isDone(s#reveal)) Phase.Typed else Phase.Typing
-        case _ => Phase.Holding
-    }
+    def phaseOf(s: State[c]): Phase =
+        if (s#closed) Phase.Closed
+        else if (Option.nonEmpty(YarnRunner.waitUntilOf(s#runner))) Phase.Holding
+        else match s#hold {
+            case Hold.Free =>
+                if (UiTypewriter.isDone(s#reveal)) Phase.Typed else Phase.Typing
+            case _ => Phase.Holding
+        }
 
-    /// 入力を受けられない時（待ちで次を出していない）。
-    pub def isBlocked(w: { conversation = State[c] | r }): Bool = Option.isEmpty(w#conversation#line) and not w#conversation#closed
+    /// Yarn の <<wait>> またはコマンドの Hold で待機中か。
+    pub def isWaiting(w: { conversation = State[c] | r }): Bool =
+        phaseOf(w#conversation) == Phase.Holding
+
+    /// 入力を受けられない時（待ち中、または次の行を出していない）。
+    pub def isBlocked(w: { conversation = State[c] | r }): Bool =
+        not w#conversation#closed and (Option.isEmpty(w#conversation#line) or isWaiting(w))
 
     // ── 開く・当て直す ──
 

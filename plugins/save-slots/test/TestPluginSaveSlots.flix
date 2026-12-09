@@ -180,4 +180,17 @@ mod TestPluginSaveSlots {
         let t2 = SaveSlots.entryAt(2, w2) |> Option.map(e -> Save.textOf(SaveSlots.codec(), e)) |> Option.getWithDefault("");
         let reloaded = world(loadOn(Map#{"saves/slot4.json" => t4, "saves/slot2.json" => t2}));
         Assert.assertEq(expected = Some(2), SaveSlots.latestSlot(reloaded))
+
+    @Test
+    def testFormatStampReturnsFallbackWhenZeroAndFormattedJstWhenPositive(): Unit \ Assert =
+        // 2026-01-02 03:04:00 UTC = 1767323040000 ms -> JST (+9h) = 2026/01/02 12:04
+        let fb = SaveSlots.formatStampJst(0i64, "記録 #1");
+        let jst = SaveSlots.formatStampJst(1767323040000i64, "記録 #1");
+        Assert.assertEq(expected = ("記録 #1", "2026/01/02 12:04"), (fb, jst))
+
+    @Test
+    def testThumbCaptureReportsLastSavedSlotAndSeq(): Unit \ Assert =
+        let (w1, _) = SaveSlots.save(3, meta("m1"), opened());
+        let cap = SaveSlots.thumbCapture(160, 240, w1) |> Option.map(r -> (r#key, r#path, r#width, r#height));
+        Assert.assertEq(expected = Some(("3:1", "saves/thumb3.png", 160, 240)), cap)
 }

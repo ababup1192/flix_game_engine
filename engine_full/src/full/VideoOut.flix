@@ -901,13 +901,14 @@ pub mod VideoOut {
                     let fonts = proj#config#fontManifest;
                     match ShotOut.fontPathOf(fonts) {
                         case None    => Err("project.json の fonts が空")
-                        case Some(ttf) => Ok((spec#loadApp(), proj#config#designWidth, proj#config#designHeight, ttf, proj#config#clearColor))
+                        case Some(ttf) => Ok((spec#loadApp(), proj#config#designWidth, proj#config#designHeight, ttf, proj#config#clearColor,
+                                             ShotOut.texturePathsOf(proj#config#textureManifest)))
                     }
             }
         } with Fs.FileRead.runWithIO;
         match loaded {
             case Err(why) => println("FAIL ${why}"); 2
-            case Ok((app, designW, designH, ttf, clear)) =>
+            case Ok((app, designW, designH, ttf, clear, textures)) =>
                 let design = { x = Int32.toFloat64(designW), y = Int32.toFloat64(designH) };
                 let atlas = HeadlessFont.buildUiAtlas(ttf, ttf);
                 let out = Map.getWithDefault("FLOW_OUT", "debug/video/tape", env);
@@ -917,7 +918,8 @@ pub mod VideoOut {
                 };
                 let fresh = run { App.freshWorld(app, design) } with Fs.FileRead.runWithIO;
                 let generated = App.buildFrame(app, design, App.viewCtxOf(atlas, design), fresh, toItems)#generated;
-                let base = { design = design, scale = spec#scale, background = clear, fontTtf = ttf, fontAtlas = atlas,
+                let base = { design = design, scale = spec#scale, background = clear, texturePath = textures,
+                             fontTtf = ttf, fontAtlas = atlas,
                              outDir = out, frameW = designW * spec#scale, frameH = designH * spec#scale | HeadlessRender.defaults() };
                 let cfg = { generated = generated | spec#cfg(base) };
                 let (sceneOf, passes, bare) = match spec#scene {

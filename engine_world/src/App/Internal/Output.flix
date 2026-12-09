@@ -70,6 +70,22 @@ pub mod App.Internal.Output {
     pub def applyFullscreen(r: App.Rec[w, ef], world: w): Unit \ Platform.Window =
         Option.forEach(f -> Platform.Window.setFullscreen(f(world)), App.Internal.RecFields.windowOf(r)#fullscreen)
 
+    /// 起動直後のサムネイル鍵（起動前からある値は撮り直さない）。
+    pub def initialThumbKey(r: App.Rec[w, ef], world: w): String =
+        App.Internal.RecFields.windowOf(r)#thumbnailCapture
+            |> Option.flatMap(f -> f(world))
+            |> Option.map(req -> req#key)
+            |> Option.getWithDefault("")
+
+    /// withThumbnailCapture の宣言を当てる。key が空でなく前回と変わった時だけ 1 回 saveThumbnail を呼ぶ。
+    pub def applyThumbnail(r: App.Rec[w, ef], world: w, lastKey: String): String \ Platform.Window =
+        match App.Internal.RecFields.windowOf(r)#thumbnailCapture |> Option.flatMap(f -> f(world)) {
+            case Some(req) if req#key != "" and req#key != lastKey =>
+                discard Platform.Window.saveThumbnail(req#path, req#width, req#height);
+                req#key
+            case _ => lastKey
+        }
+
     /// 止めた画面の出入りの見た目をウィンドウへ当てる。
     pub def applyHaltLook(look: App.CursorLook.HaltLook): Unit \ Platform.Window =
         let App.CursorLook.HaltLook.HaltLook(badge, cursor, capture) = look;
