@@ -848,7 +848,7 @@ mod ExprRows {
                                                                       metallic, roughness, 0.0, s#eye#x, s#eye#y, s#eye#z,
                                                                       s#zenith#x, s#zenith#y, s#zenith#z, s#horizon#x, s#horizon#y, s#horizon#z,
                                                                       s#ground#x, s#ground#y, s#ground#z, s#curve, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-                                                                      0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)))
+                                                                      0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)))
             })
         }))
 
@@ -891,7 +891,7 @@ mod ExprRows {
             SoftRaster3dLight.pbrAt(LightModel3d.packPointLights(s#points), LightModel3d.packSpotLights(s#spots), None, Vector.repeat(Scene3d.maxPointLights(), 1.0), px, py, pz, nx, ny, nz, ax, ay, az, lx, ly, lz,
                                     metallic, roughness, 0.0, s#eye#x, s#eye#y, s#eye#z,
                                     s#zenith#x, s#zenith#y, s#zenith#z, s#horizon#x, s#horizon#y, s#horizon#z,
-                                    s#ground#x, s#ground#y, s#ground#z, s#curve, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, tx, ty, tz, cr, cg, cb, sunLit, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
+                                    s#ground#x, s#ground#y, s#ground#z, s#curve, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0, 0.0, tx, ty, tz, cr, cg, cb, sunLit, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0)
         };
         let probes = List.zip(inputs#pbr, List.zip(inputs#pbrLight, inputs#sun#litValues));
         let outcome = outcomeOf(cases |> List.flatMap(d -> {

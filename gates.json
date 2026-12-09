@@ -145,6 +145,7 @@
     {"about": "音の op の表（snd の TestDocsAreInSync が docs/snd-ops.md を生成物と比べる。docs-sync に snd の検査は無い）", "reads": {"basenames": ["snd-ops.md"]}, "docs": true, "pkgs": ["snd"]},
     {"about": "agents-pack と .claude の json（manifest・codex-hooks ほか）", "reads": {"prefixes": ["agents-pack/", ".claude/"]}, "pkgs": ["genrules", "hooks", "prunetools", "status", "syncagents"]},
     {"about": "lint/ の doc の参照の表", "reads": {"prefixes": ["lint/"]}, "pkgs": ["docrefs", "gates"]},
+    {"about": "テンプレートの lint 規則の表と同じ形のベンチの見本（cmd_plugin_test が bench/dialogue_sample/lint/rules.flix を読む）", "reads": {"prefixes": ["bench/dialogue_sample/lint/"]}, "pkgs": ["."]},
     {"about": "門の表（gates.json）", "reads": {"basenames": ["gates.json"]}, "pkgs": ["gates", "testselect", "."]},
     {"about": "tape の頁の雛形と見本（tape_test.go の samplePath・mockPath。plans/tape/ のほかの絵やメモは読まない）", "reads": {"prefixes": ["plans/tape/"], "basenames": ["mock.html", "tape.sample.json"]}, "pkgs": ["tape"]},
     {"about": "bin/fge guide の索引の元と物差し（doclookup の TestRecallDev・TestRecallTune272 が本物の engine の文書で索引を組んで数える。docs/ 直下の .md は読むが、全部に当てると文書だけの差で go-test が選ばれるので入れない）", "reads": {"anyOf": [{"prefixes": ["agents-pack/guide/", "agents-pack/skills/", "docs/modules/", "docs/api-digest/", "docs/art-ref/"]}, {"basenames": ["AGENTS.core.md", "engine.json"]}]}, "docs": true, "pkgs": ["doclookup"]},
