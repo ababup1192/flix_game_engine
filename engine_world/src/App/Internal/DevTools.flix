@@ -22,6 +22,7 @@ pub mod App.Internal.DevTools {
     pub type alias StateRec = {
         bridge = Option[App.RemoteDebug.Bridge],          // リモートデバッグの命令口（DEBUG の起動で DEBUG_HTTP_PORT か空いたポートがある時だけ）
         remoteHold = Bool,                                 // 命令口が止める主導権を持っているか（真の間 F8 は効かない。/resume で戻す）
+        ducked = Set[String],                              // POST /duck で 0 へ下げているバス（空 = 下げていない）。World に持たない
         recorder = Option[Flow.Record.Recorder],           // 遊んだ記録（DEBUG の起動・FLOW_RECORD=0 で止まる）。None = 書かない
         hitches = Option[App.Internal.Hitch.HitchWatch],   // ヒッチの記録（DEBUG の起動だけ）。None = 見張らない
         watch = WatchState,                                // watchFile の保存検知（前のポーリングからの秒と、前に見えた更新時刻）
@@ -105,6 +106,7 @@ pub mod App.Internal.DevTools {
     pub def hookStart(h: Hooks[w, ef, efTools], st: State): State \ Platform.Diagnostics + IO = (hooksRec(h)#start)(st)
     pub def hookClose(h: Hooks[w, ef, efTools], st: State, last: Option[w]): Unit \ IO = (hooksRec(h)#close)(st, last)
     pub def hookHoldsControl(h: Hooks[w, ef, efTools], st: State): Bool = (hooksRec(h)#holdsControl)(st)
+    pub def hookDucked(h: Hooks[w, ef, efTools], st: State): Set[String] = (hooksRec(h)#ducked)(st)
     pub def hookWantsDiagnostics(h: Hooks[w, ef, efTools], st: State): Bool = (hooksRec(h)#wantsDiagnostics)(st)
     pub def hookPollRemote(h: Hooks[w, ef, efTools], input: RemoteInput[w], st: State): Option[RemoteOutcome[w]] \ Platform.Window + Platform.Rendering + RenderTarget.Target + Platform.Diagnostics + Fs.FileRead + IO = (hooksRec(h)#pollRemote)(input, st)
     pub def hookRecordJump(h: Hooks[w, ef, efTools], text: Option[String], world: w, st: State): Unit \ IO = (hooksRec(h)#recordJump)(text, world, st)
@@ -119,6 +121,7 @@ pub mod App.Internal.DevTools {
         open =((StartRequest, Bool) -> Booted[w] \ ef + Fs.FileRead) -> (Booted[w], State) \ ef + Fs.FileRead + IO,  // 起動の World を組み、記録と命令口を開く
         start = State -> State \ Platform.Diagnostics + IO,                          // 最初のコマの前（窓の宣言を当てた後）: 保存検知とヒッチの見張りを始める
         close = (State, Option[w]) -> Unit \ IO,                                     // ループを抜けた後: 命令口を止め、最後の World（起動できなければ None）の確かめを書いて記録を閉じる
+        ducked = State -> Set[String],                                               // 外の道具が音を出す間、0 へ下げるバス（POST /duck）
         holdsControl = State -> Bool,                                                // 命令口が止める主導権を持っているか（真の間 F8 は効かない）
         wantsDiagnostics = State -> Bool,                                            // 描く側の診断をコマごとに引き取るか（ヒッチの見張り）
         pollRemote = (RemoteInput[w], State) -> Option[RemoteOutcome[w]] \ Platform.Window + Platform.Rendering + RenderTarget.Target + Platform.Diagnostics + Fs.FileRead + IO,  // 命令口に届いた 1 件を捌く（無ければ None）
@@ -137,7 +140,7 @@ pub mod App.Internal.DevTools {
 
     /// 何も開いていない道具の状態。
     def emptyState(): State =
-        ToolsOf.ToolsOf({ bridge = None, remoteHold = false, recorder = None, hitches = None, watch = freshWatchState(), script = None, frames = 0i64, last = None })
+        ToolsOf.ToolsOf({ bridge = None, remoteHold = false, ducked = Set#{}, recorder = None, hitches = None, watch = freshWatchState(), script = None, frames = 0i64, last = None })
 
     // ── 道具なし ──
 
@@ -149,6 +152,7 @@ pub mod App.Internal.DevTools {
         start          = st -> checked_ecast(st),
         close          = (_, _) -> checked_ecast(()),
         holdsControl   = _ -> false,
+        ducked         = _ -> Set#{},
         wantsDiagnostics = _ -> false,
         pollRemote     = (_, _) -> checked_ecast(None),
         recordJump     = (_, _, _) -> checked_ecast(()),
@@ -197,6 +201,7 @@ pub mod App.Internal.DevTools {
         hooksOf({ start = st -> { Platform.Diagnostics.setDiagnosticsEnabled(true); st },
                   wantsDiagnostics = _ -> true,
                   holdsControl = st -> recOf(st)#remoteHold,
+                  ducked = st -> recOf(st)#ducked,
                   pollRemote = (input, st) -> checked_ecast(pollPage(app, port, input, st)),
                   endFrame = (st, timing, diag, world) -> telemetryFrame(port, line, timing, diag, world, st)
                   | hooksRec(browserOf(start)) })
@@ -214,9 +219,9 @@ pub mod App.Internal.DevTools {
                 else {
                     let next = App.RemoteDebug.handleRemote(app, port#reply, raw,
                         { world = input#world, anno = input#anno, history = input#history, hold = recOf(st)#remoteHold,
-                          stepState = input#stepState, record = Nil });
+                          ducked = recOf(st)#ducked, stepState = input#stepState, record = Nil });
                     Some(RemoteOutcome.Jumped({ world = next#world, anno = next#anno, history = next#history, stepState = next#stepState,
-                                               tools = ToolsOf.ToolsOf({ remoteHold = next#hold | recOf(st) }) }))
+                                               tools = ToolsOf.ToolsOf({ remoteHold = next#hold, ducked = next#ducked | recOf(st) }) }))
                 }
         }
 
@@ -282,6 +287,7 @@ pub mod App.Internal.DevTools {
         start          = st -> startDesktop(app, st),
         close          = (st, last) -> closeDesktop(app, st, last),
         holdsControl   = st -> recOf(st)#remoteHold,
+        ducked         = st -> recOf(st)#ducked,
         wantsDiagnostics = st -> Option.nonEmpty(recOf(st)#hitches),
         pollRemote     = (input, st) -> pollRemote(app, input, st),
         recordJump     = (text, world, st) -> recordJump(app, recOf(st)#recorder, text, world),
@@ -407,14 +413,17 @@ pub mod App.Internal.DevTools {
         else if (isDiagRequest(raw)) {
             App.RemoteDebug.respond(diagText(st), b);
             RemoteOutcome.Painted(input#painted)
-        } else {
-            let next = App.RemoteDebug.handleRemote(app, text -> App.RemoteDebug.respond(text, b), raw,
-                { world = input#world, anno = input#anno, history = input#history, hold = recOf(st)#remoteHold,
-                  stepState = input#stepState, record = Nil });
-            recordItems(app, recOf(st)#recorder, next#record, next#world);
-            RemoteOutcome.Jumped({ world = next#world, anno = next#anno, history = next#history, stepState = next#stepState,
-                                  tools = ToolsOf.ToolsOf({ remoteHold = next#hold | recOf(st) }) })
-        }
+        } else handled(app, b, raw, input, st)
+
+    /// RemoteDebug が捌く命令 1 件（World を差し替えた分を記録に書く）。
+    // WhyNot: answerRemote へ畳み込まない — 命令のルートが増えるたびに答える関数が JVM のメソッドの上限（64KB）を超える。
+    def handled(app: App[w, {}], b: App.RemoteDebug.Bridge, raw: String, input: RemoteInput[w], st: State): RemoteOutcome[w] \ Platform.Window + Platform.GpuResources + Fs.FileRead + IO =
+        let next = App.RemoteDebug.handleRemote(app, text -> App.RemoteDebug.respond(text, b), raw,
+            { world = input#world, anno = input#anno, history = input#history, hold = recOf(st)#remoteHold,
+              ducked = recOf(st)#ducked, stepState = input#stepState, record = Nil });
+        recordItems(app, recOf(st)#recorder, next#record, next#world);
+        RemoteOutcome.Jumped({ world = next#world, anno = next#anno, history = next#history, stepState = next#stepState,
+                              tools = ToolsOf.ToolsOf({ remoteHold = next#hold, ducked = next#ducked | recOf(st) }) })
 
     /// /perf の答えから進み方を決める。halt=1 の時だけ、流した World で止めた画面へ入る（重いコマを anno へ持たせ、HTTP 側が止める主導権を持つ）。
     def perfOutcome(perf: (App.Internal.Paint.Painted, Option[{ world = w, stepState = App.StepState, history = List[w], heavy = List[Int32] }]),

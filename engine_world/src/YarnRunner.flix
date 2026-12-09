@@ -269,6 +269,13 @@ pub mod YarnRunner {
 
     pub def isOpen(runner: Runner[c]): Bool = Option.nonEmpty(nodeOf(runner))
 
+    /// status 行の語 `talk=<ノード> line=<ファイル>:<行>`（読んでいない時は `talk= line=`）。
+    /// shown = 画面に出している行の所。実行器の位置ではなく画面の行なので、呼ぶ側が渡す。
+    pub def statusWordsOf(runner: Option[Runner[c]], shown: Option[Yarn.Source]): String =
+        let node = runner |> Option.flatMap(nodeOf) |> Option.getWithDefault("");
+        let line = shown |> Option.map(Yarn.sourceText) |> Option.getWithDefault("");
+        "talk=${node} line=${line}"
+
     /// 今の台詞を送ると、次に出るのが選択肢か（選択肢の問いを台詞と同じウィンドウに並べるゲームが、送る前に選択肢を出すため）。
     /// 間の <<if>>・<<set>> は越えて見る。条件が全部偽で飛ばされる選択肢は数えない。
     pub def choicesFollow(runner: Runner[c]): Bool = not List.isEmpty(upcomingChoices(runner))

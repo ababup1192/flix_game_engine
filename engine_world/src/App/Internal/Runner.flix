@@ -441,7 +441,7 @@ pub mod App.Internal.Runner {
         let updatedAt = System.nanoTime();
         let advanced = traced#after;
         App.Internal.DevTools.hookRecordFrame(hooks, watchedTools, frame, advanced);
-        let nextAudio = playAudio(app, frame#dt, traced, st#audio, st#warnOnce);
+        let nextAudio = playAudio(app, frame#dt, traced, st#audio, App.Internal.DevTools.hookDucked(hooks, watchedTools), st#warnOnce);
         // fps は debug 有効時だけ計測する（本番ビルドは履歴を積まず無負荷）。
         let measuredAnno = if (flags#debug) Annotate.recordDt(frame#dt, st#anno) else st#anno;
         let (painted, renderNs) = match paintedEarly {
@@ -475,9 +475,9 @@ pub mod App.Internal.Runner {
           glyphSeen = seen1, budgetWarned = warned1 | st }
 
     /// traceFrame の 1 コマの音を鳴らす。
-    def playAudio(app: App[w, ef], dt: Float64, traced: App.TraceStep[w], audio: AudioState, warn: WarnSink.WarnSink): AudioState \ (ef + GameEngine.Audio) =
+    def playAudio(app: App[w, ef], dt: Float64, traced: App.TraceStep[w], audio: AudioState, ducked: Set[String], warn: WarnSink.WarnSink): AudioState \ (ef + GameEngine.Audio) =
         let AudioState.AudioState(prev, mixState, uses) = audio;
-        let (nextSustaining, nextMix, nextUses) = App.Internal.Output.applyAudio(App.rec(app), dt, traced, prev, mixState, uses, warn);
+        let (nextSustaining, nextMix, nextUses) = App.Internal.Output.applyAudio(App.rec(app), dt, traced, prev, mixState, uses, ducked, warn);
         AudioState.AudioState(nextSustaining, nextMix, nextUses)
 
     /// 待ちを見るコマで出す物。world = 出す World・stepState = 次のコマへ渡す StepState・trace = 当てる音（None は音を当てない）・
@@ -608,7 +608,7 @@ pub mod App.Internal.Runner {
     def finishSlow(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], frame: App.Frame, frameStart: Int64, st: LoopState[w],
                    opened: Opened[w], out: Shown[w], painted: Option[((App.Internal.Paint.TileCache, Option[Int64], Bool), Int64)]): LoopState[w] \ (ef + Platform.Window + Platform.Rendering + RenderTarget.Target + GameEngine.Audio + Platform.Diagnostics + Platform.Tasks + Fs.FileRead + Fs.FileWrite + IO) =
         let trace = if (Option.isEmpty(painted)) None else out#trace;
-        let nextAudio = guardedAudio(app, frame#dt, trace, st#audio, st#warnOnce);
+        let nextAudio = guardedAudio(app, frame#dt, trace, st#audio, App.Internal.DevTools.hookDucked(hooks, opened#tools), st#warnOnce);
         Option.forEach(given -> App.Internal.DevTools.hookRecordFrame(hooks, opened#tools, given, out#world), out#recorded);
         let (done, renderNs) = Option.getWithDefault(((st#tileCache, st#glyphSeen, st#budgetWarned), 0i64), painted);
         let diag = if (opened#collecting) Some(Platform.Diagnostics.consumeDiagnostics()) else None;
@@ -622,9 +622,9 @@ pub mod App.Internal.Runner {
         { loadWait = WaitOf.WaitOf(out#loadWait) | next }
 
     /// 音を当てる（trace が None なら当てない・後から取るコードがそろう前の例外なら前のまま）。
-    def guardedAudio(app: App[w, ef], dt: Float64, trace: Option[App.TraceStep[w]], audio: AudioState, warn: WarnSink.WarnSink): AudioState \ (ef + GameEngine.Audio + IO) =
+    def guardedAudio(app: App[w, ef], dt: Float64, trace: Option[App.TraceStep[w]], audio: AudioState, ducked: Set[String], warn: WarnSink.WarnSink): AudioState \ (ef + GameEngine.Audio + IO) =
         trace
-            |> Option.flatMap(t -> App.Internal.LoadWait.catchCodeNotReady(() -> playAudio(app, dt, t, audio, warn)))
+            |> Option.flatMap(t -> App.Internal.LoadWait.catchCodeNotReady(() -> playAudio(app, dt, t, audio, ducked, warn)))
             |> Option.getWithDefault(audio)
 
     /// 外への出力を書く（後から取るコードがそろう前の例外なら前の鍵のまま）。

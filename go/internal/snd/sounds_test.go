@@ -89,3 +89,14 @@ func TestDiffSoundsSkipsWithoutSoundFlix(t *testing.T) {
 		t.Fatal("Sound.flix が無ければ比べない")
 	}
 }
+
+func TestInsertSoundsKeepsLabelOfExistingEntries(t *testing.T) {
+	before := strings.Replace(projectBefore, `"looping": false}`, `"looping": false, "label": "ぴこ"}`, 1)
+	got, _, err := insertSounds(before, []soundEntry{{Name: "se_ok", Path: "atelier/sfx/se_ok.wav"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(got, `"label": "ぴこ"`) {
+		t.Fatalf("label が落ちた:\n%s", got)
+	}
+}
