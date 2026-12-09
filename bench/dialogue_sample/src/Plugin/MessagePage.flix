@@ -240,14 +240,14 @@ pub mod Plugin.MessagePage {
 
     // ── <<window>> ──
 
-    def windowKindParam(): Param.Req[String] =
-        Param.choice("kind", "adv" :: "nvl" :: "off" :: "on" :: "clear" :: Nil) |> Param.at(1) |> Param.required
+    def windowModeParam(): Param.Req[String] =
+        Param.choice("mode", "adv" :: "nvl" :: "off" :: "on" :: "clear" :: Nil) |> Param.at(1) |> Param.required
 
     def windowTimeParam(): Param.Opt[Float64] = Param.num("time", 0.0, 10.0)
 
     /// <<window adv|nvl|off|on|clear [time=秒]>> の引数の表。
     pub def windowParams(): List[Param.Erased] =
-        Param.erase(windowKindParam()) :: Param.erase(windowTimeParam()) :: Nil
+        Param.erase(windowModeParam()) :: Param.erase(windowTimeParam()) :: Nil
 
     /// <<window>> の表（extra = ゲームだけの引数）。
     pub def windowSpec(extra: List[Param.Erased]): YarnCommands.Spec =
@@ -257,7 +257,7 @@ pub mod Plugin.MessagePage {
     /// <<window>> の引数を頁へ反映する。defaultFade = time を省いた時のフェード秒・restoreMode = on の時に戻す型。
     pub def applyWindowArgs(defaultFade: Float64, restoreMode: Mode, args: YarnCommands.Args, page: Page): Page =
         let seconds = Param.getOpt(windowTimeParam(), args) |> Option.getWithDefault(defaultFade);
-        match Param.get(windowKindParam(), args) {
+        match Param.get(windowModeParam(), args) {
             case "clear" => clear(page)
             case "off"   => fadeOut(seconds, page)
             case "on"    => fadeIn(restoreMode, seconds, page)
