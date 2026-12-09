@@ -659,6 +659,8 @@ pub mod App.RemoteDebug {
         + "     steps before any start run on the current world. auto-halts first if the game is running.\n"
         + "POST /flow?path=&apply=1&repeat=N\n"
         + "     run a flow (body or ?path=) from a fresh world; apply=1 swaps the result in. no rebuild needed.\n"
+        + "POST /duck?on=1|0[&bus=a,b]   drop the mixer buses (all by default) to volume 0 while an outside tool plays sound; on=0 restores.\n"
+        + "     not AudioMixer ducks. answers buses= and missing= (names not in the mixer). needs App.withMixer\n"
         + "ANY  /<path>?k=v              game-registered handler (App.onRequest), if wired\n"
         + "\n"
         + "flow (one step per line, # comments; vocabulary in e2e/vocab.json):\n"
@@ -698,6 +700,7 @@ pub mod App.RemoteDebug {
         anno = Annotate.State,   // 停止・スクラブ等の状態（/halt /step で paused になる）
         history = List[w],       // スクラブ用の履歴（/step の合成フレームも積む）
         hold = Bool,             // HTTP 側が停止の主導権を持っているか（真の間 F8 は無効）
+        ducked = Set[String],    // POST /duck で 0 へ下げているバス（要求の時に解決した具体的な名前。空 = 下げていない）
         stepState = App.StepState, // 固定刻みの持ち越しと実時間の時計（/step が実機と同じに進める）
         record = List[Flow.Record.Item] // 遊んだ記録に足す物（このリクエストが World を変えた分。App が書く）
     }
@@ -717,6 +720,7 @@ pub mod App.RemoteDebug {
             case ("GET", "/shots")   => answer(shotsText(app), reply, ctx)
             case ("POST", "/start")  => remoteStart(app, reply, request, ctx)
             case ("POST", "/flow")   => remoteFlow(app, reply, request, ctx)
+            case ("POST", "/duck")   => remoteDuck(app, reply, request, ctx)
             case (m, p)              =>
                 match findRoute(p, App.Internal.RecFields.toolsOf(App.rec(app))#remoteHandlers) {
                     case Some(chosen) => remoteCustom(chosen, reply, request, ctx)
@@ -774,6 +778,34 @@ pub mod App.RemoteDebug {
                                { world = world, history = Nil, anno = { scrub = 0 | ctx#anno }, stepState = App.freshStepState(),
                                  record = Flow.Record.Item.Started(Flow.Record.startLine(name, args, files)) :: Nil | ctx })
                 }
+        }
+
+    /// POST /duck?on=1|0[&bus=a,b]: 外の道具（エディタ・Studio）が音を出す間、ミキサーのバスを 0 へ下げる（既定は全部のバス）。
+    /// 下げるバスは要求の時にミキサーを見て具体的な名前へ解決して持つ。ミキサーに無い名前は下げず missing= に出す。
+    // WhyNot: World に持たない — World はセーブと決定性の要約に入り、試聴の一時的な状態が残ってしまう。
+    pub def remoteDuck(app: App.App[w, ef], reply: Reply, request: Request,
+                       ctx: RemoteNext[w]): RemoteNext[w] \ (ef + IO) =
+        match Map.get("on", request#params) {
+            case Some("1") => duckOn(app, reply, request, ctx)
+            case Some("0") => answer("ok duck=off\n", reply, { ducked = Set#{} | ctx })
+            case _         => answer("error: POST /duck needs on=1 (drop) or on=0 (restore)\n", reply, ctx)
+        }
+
+    def duckOn(app: App.App[w, ef], reply: Reply, request: Request,
+               ctx: RemoteNext[w]): RemoteNext[w] \ (ef + IO) =
+        match App.Internal.RecFields.mixerOf(App.rec(app)) {
+            case None => answer("error: the game has no mixer (App.withMixer), so there is nothing to duck\n", reply, ctx)
+            case Some(mixerOf) =>
+                let all = (mixerOf(ctx#world))#buses |> List.map(b -> b#name) |> List.toSet;
+                let asked = match Map.get("bus", request#params) {
+                    case None       => all
+                    case Some(text) => String.splitOn(substr = ",", text) |> List.map(String.trim) |> List.filter(name -> not String.isEmpty(name)) |> List.toSet
+                };
+                let ducked = Set.intersection(asked, all);
+                let missing = Set.difference(asked, all);
+                let missingText = if (Set.isEmpty(missing)) "" else " missing=${String.intercalate(",", Set.toList(missing))}";
+                answer("ok duck=${if (Set.isEmpty(ducked)) "off" else "on"} buses=${String.intercalate(",", Set.toList(ducked))}${missingText}\n",
+                       reply, { ducked = ducked | ctx })
         }
 
     /// 応答を書いてから next を返すだけの小さな合流点。
@@ -846,7 +878,7 @@ pub mod App.RemoteDebug {
                                  + viewBlock(app, stepParams, outcome#world);
                         let ran = List.take(outcome#framesRun, played);
                         answer(text, reply,
-                               { world = outcome#world, anno = annoAfter, history = historyAfter, hold = true,
+                               { world = outcome#world, anno = annoAfter, history = historyAfter, hold = true, ducked = ctx#ducked,
                                  stepState = outcome#stepState,
                                  record = List.append(rewound(ctx#anno), itemsOf(app, script, ran, startsOf(result), files)) })
                 }

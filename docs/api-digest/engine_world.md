@@ -632,13 +632,15 @@
 - 応答の本文の渡し先（デスクトップは HTTP の Bridge へ respond・ブラウザ版は頁の telemetry の結果の行へ）。
   `pub type alias Reply = String -> Unit \ IO`
 - リモートコマンド処理が次の実フレームへ持ち回す状態。
-  `pub type alias RemoteNext[w] = { world = w, anno = Annotate.State, history = List[w], hold = Bool, stepState = App.StepState, record = List[Flow.Record.Item] }`
+  `pub type alias RemoteNext[w] = { world = w, anno = Annotate.State, history = List[w], hold = Bool, ducked = Set[String], stepState = App.StepState, record = List[Flow.Record.Item] }`
 - リクエスト 1 件を捌き、応答を reply へ渡してから次の状態を返す。
   `pub def handleRemote(app: App.App[w, ef], reply: Reply, raw: String, ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + Platform.GpuResources + Fs.FileRead + IO)`
 - GET /shots の本文: 描き出しの場面（App.withShots）の始まりの名前（shot:<場面>）と説明を 1 行ずつ。
   `pub def shotsText(app: App.App[w, ef]): String`
 - GET /starts の本文: 始まりの登録簿（App.withStarts）の名前・既定の引数・説明を 1 行ずつ。
   `pub def startsText(app: App.App[w, ef]): String`
+- POST /duck?on=1|0[&bus=a,b]: 外の道具（エディタ・Studio）が音を出す間、ミキサーのバスを 0 へ下げる（既定は全部のバス）。
+  `pub def remoteDuck(app: App.App[w, ef], reply: Reply, request: Request, ctx: RemoteNext[w]): RemoteNext[w] \ (ef + IO)`
 - view=shot の本文: [shot] と、撮れたら `ok png=<パス>`（/render と同じ形）・撮れなければ `error: 理由`。
   `pub def shotBlock(app: App.App[w, ef], world: w): String \ IO`
 - /step 1 回ぶんの実行結果。

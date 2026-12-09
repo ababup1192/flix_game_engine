@@ -123,7 +123,7 @@ mod TestAppSustain {
         let app = App.make(0);
         let traced = { frame = App.emptyFrame(), before = 0, after = 0, sounds = Nil, sustained = hum("crtOff", 1.0, 1.0) :: Nil };
         let uses = { oneShot = Set#{"crtOff"}, looped = Set.empty() };
-        let (living, _, _) = silently(() -> App.Internal.Output.applyAudio(App.rec(app), 0.016, traced, Nil, AudioMixer.initial(), uses, warn));
+        let (living, _, _) = silently(() -> App.Internal.Output.applyAudio(App.rec(app), 0.016, traced, Nil, AudioMixer.initial(), uses, Set#{}, warn));
         let (_, texts) = readAfter(buffer, living);
         Assert.assertEq(expected = ("crtOff" :: Nil, 1), (living, List.length(List.filter(t -> String.contains(substr = "crtOff", t), texts))))
 }

@@ -310,4 +310,80 @@ mod TestRemoteDebug {
         let history = App.RemoteDebug.haltHistoryOf(List.range(0, 2000));
         Assert.assertEq(expected = (1800, Some(1999), Some(1989), Some(200)),
             (List.length(history), List.nth(0, history), List.nth(10, history), List.last(history)))
+
+    // ========================================================================
+    // POST /duck: 外の道具が音を出す間、ミキサーのバスを 0 へ下げる
+    // ========================================================================
+
+    def duckMixer(): AudioMixer.Mixer =
+        { buses = { name = "bgm", volume = 1.0, lowpassGainHF = 1.0 } :: { name = "sfx", volume = 0.8, lowpassGainHF = 1.0 } :: Nil | AudioMixer.defaults() }
+
+    def duckApp(): App.App[Int32, {}] =
+        App.game({ init = 0, update = (_, w) -> w, view = (_, _) -> Nil, reloads = Nil }) |> App.withMixer(_ -> duckMixer())
+
+    /// 要求 raw を handleRemote の /duck の道へ渡し、(下げているバス, 答えの字) を返す。held は要求の前から下げているバス。
+    def duckAsk(app: App.App[Int32, {}], raw: String, held: Set[String]): (Set[String], String) \ IO =
+        let replies = Ref.fresh(Static, Nil);
+        let ctx = { world = 0, anno = Annotate.initial(), history = Nil, hold = false, ducked = held,
+                    stepState = App.freshStepState(), record = Nil };
+        let next = App.RemoteDebug.remoteDuck(app, text -> Ref.put(text :: Ref.get(replies), replies), App.RemoteDebug.parseRequest(raw), ctx);
+        (next#ducked, String.intercalate("", Ref.get(replies)))
+
+    @Test
+    def testDuckDropsEveryBusByDefault(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = Set#{"bgm", "sfx"}, fst(duckAsk(duckApp(), "POST /duck?on=1", Set#{})))
+
+    @Test
+    def testDuckBusParamNarrowsToTheNamedBuses(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = Set#{"bgm"}, fst(duckAsk(duckApp(), "POST /duck?on=1&bus=bgm", Set#{})))
+
+    @Test
+    def testDuckAnswersTheDroppedBuses(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = "ok duck=on buses=bgm\n", snd(duckAsk(duckApp(), "POST /duck?on=1&bus=bgm", Set#{})))
+
+    @Test
+    def testDuckAnswersNamesNotInTheMixerAsMissing(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = "ok duck=on buses=bgm missing=music\n", snd(duckAsk(duckApp(), "POST /duck?on=1&bus=bgm,music", Set#{})))
+
+    @Test
+    def testDuckDoesNotDropBusesNotInTheMixer(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = Set#{"bgm"}, fst(duckAsk(duckApp(), "POST /duck?on=1&bus=bgm,music", Set#{})))
+
+    @Test
+    def testDuckDropsNothingWhenEveryNamedBusIsMissing(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = Set#{}, fst(duckAsk(duckApp(), "POST /duck?on=1&bus=music", Set#{})))
+
+    @Test
+    def testDuckAnswersOffWhenEveryNamedBusIsMissing(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = "ok duck=off buses= missing=music\n", snd(duckAsk(duckApp(), "POST /duck?on=1&bus=music", Set#{})))
+
+    @Test
+    def testDuckOffRestoresEveryBus(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = Set#{}, fst(duckAsk(duckApp(), "POST /duck?on=0", Set#{"bgm", "sfx"})))
+
+    @Test
+    def testDuckWithoutOnIsAnError(): Unit \ {Assert, IO} =
+        Assert.assertEq(expected = Set#{"bgm"}, fst(duckAsk(duckApp(), "POST /duck", Set#{"bgm"})))
+
+    @Test
+    def testDuckWithoutMixerAnswersError(): Unit \ {Assert, IO} =
+        let app = App.game({ init = 0, update = (_, w) -> w, view = (_, _) -> Nil, reloads = Nil });
+        Assert.assertTrue(String.startsWith(prefix = "error:", snd(duckAsk(app, "POST /duck?on=1", Set#{}))))
+
+    @Test
+    def testDuckWithoutMixerDropsNothing(): Unit \ {Assert, IO} =
+        let app = App.game({ init = 0, update = (_, w) -> w, view = (_, _) -> Nil, reloads = Nil });
+        Assert.assertEq(expected = Set#{}, fst(duckAsk(app, "POST /duck?on=1", Set#{})))
+
+    @Test
+    def testDuckedMixerSetsTheDroppedBusToZero(): Unit \ Assert =
+        Assert.assertEq(expected = 0.0, AudioMixer.getBus(App.Internal.Output.duckedMixer(Set#{"bgm"}, duckMixer()), "bgm")#volume)
+
+    @Test
+    def testDuckedMixerLeavesOtherBusesAlone(): Unit \ Assert =
+        Assert.assertEq(expected = 0.8, AudioMixer.getBus(App.Internal.Output.duckedMixer(Set#{"bgm"}, duckMixer()), "sfx")#volume)
+
+    @Test
+    def testDuckedMixerDoesNotAddABus(): Unit \ Assert =
+        Assert.assertEq(expected = 2, List.length(App.Internal.Output.duckedMixer(Set#{"music"}, duckMixer())#buses))
 }

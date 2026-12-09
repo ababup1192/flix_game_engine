@@ -90,7 +90,7 @@ pub mod App.Internal.Output {
     /// 返すのは次のフレームへ渡す「いま鳴り続けている名前」とミキサーの状態。
     /// uses は一発とループで鳴らした名前の覚え（noteSoundUses）。両方に出た名前は warn で 1 回だけ知らせる。
     pub def applyAudio(r: App.Rec[w, ef], dt: Float64, traced: App.TraceStep[w],
-                       prev: List[String], mixState: AudioMixer.State, uses: SoundUses, warn: WarnSink.WarnSink):
+                       prev: List[String], mixState: AudioMixer.State, uses: SoundUses, ducked: Set[String], warn: WarnSink.WarnSink):
             (List[String], AudioMixer.State, SoundUses) \ (ef + GameEngine.Audio) =
         let plays = traced#sounds;
         let declared = traced#sustained;
@@ -98,12 +98,19 @@ pub mod App.Internal.Output {
         let (nextUses, clashes) = noteSoundUses(plays, declared |> List.map(s -> s#name), uses);
         let (living, nextMix) = match App.Internal.RecFields.mixerOf(r) {
             case None          => (playPlain(List.distinct(plays), declared, prev), mixState)
-            case Some(mixerOf) => applyMixed(mixerOf(after), dt, plays, declared, prev, mixState)
+            case Some(mixerOf) => applyMixed(duckedMixer(ducked, mixerOf(after)), dt, plays, declared, prev, mixState)
         };
         let lines = clashes |> List.map(name ->
             "音 ${name} を一発（withAudio）とループ（withSustained）の両方で鳴らしている: " +
             "ループの設定が残って一発が止まらない・ループが途中で切れることがある。ループの方は別の名前にする（例: ${name}_loop）");
         WarnSink.warnAllThen(warn, lines, (living, nextMix, nextUses))
+
+    /// POST /duck で下げているバスを 0 にしたミキサー。バスの音量は AudioMixer の transitionSeconds でなめらかに動く。
+    /// AudioMixer の ducks（他のバスが鳴る間だけ下げる）とは別物。
+    // WhyNot: ミキサーに無いバスは触らない — withBusVolume は無いバスを足してしまう。
+    pub def duckedMixer(ducked: Set[String], mixer: AudioMixer.Mixer): AudioMixer.Mixer =
+        mixer#buses |> List.map(b -> b#name) |> List.filter(name -> Set.memberOf(name, ducked))
+            |> List.foldLeft((m, name) -> AudioMixer.withBusVolume(name, 0.0, m), mixer)
 
     /// 一発で鳴らした名前とループで鳴らした名前の覚え（ゲームの間ずっと持つ）。
     pub type alias SoundUses = { oneShot = Set[String], looped = Set[String] }
