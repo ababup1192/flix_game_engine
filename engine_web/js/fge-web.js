@@ -1356,7 +1356,18 @@ function fgePreholdGlbImages(path, bytes) {
 
 // ── 音 ──
 var fgeAudio = {
-  ctx: null, master: null, sounds: new Map(), manifestSeconds: new Map(), wasRunning: false, started: false,
+  ctx: null, master: null, monitor: null, monitorGain: 1, sounds: new Map(), manifestSeconds: new Map(), wasRunning: false, started: false,
+  setMonitorGain: function (v) {
+    var g = typeof v === "number" && isFinite(v) ? Math.max(0, Math.min(4, v)) : 1;
+    this.monitorGain = g;
+    if (this.monitor && this.ctx) {
+      try {
+        this.monitor.gain.setTargetAtTime(g, this.ctx.currentTime, 0.015);
+      } catch (e) {
+        this.monitor.gain.value = g;
+      }
+    }
+  },
   has: function (name) { return this.sounds.has(name); },
   play: function (name) {
     var s = this.sounds.get(name);
@@ -1409,6 +1420,14 @@ var fgeAudio = {
     if (this.ctx && this.started && !document.hidden && this.ctx.state !== "running") this.ctx.resume();
   }
 };
+
+// 埋め込み先の親ウィンドウからのモニター音量指定（ゲーム本体の master とは別段の GainNode に掛ける）。
+window.addEventListener("message", function (e) {
+  if (!window.parent || window.parent === window || e.source !== window.parent) return;
+  var d = e.data;
+  if (!d || typeof d !== "object" || d.type !== "fge:monitor-audio") return;
+  fgeAudio.setMonitorGain(d.muted ? 0 : Number(d.gain));
+});
 
 // ── 1 コマの CPU と、描き替えから wasm が戻るまでの遅れの控え ──
 function fgeRing(size) {
@@ -2741,7 +2760,13 @@ async function fgeBoot() {
   var Ctx = window.AudioContext || window.webkitAudioContext;
   fgeAudio.ctx = new Ctx();
   fgeAudio.master = fgeAudio.ctx.createGain();
-  fgeAudio.master.connect(fgeAudio.ctx.destination);
+  fgeAudio.monitor = fgeAudio.ctx.createGain();
+  fgeAudio.monitor.gain.value = fgeAudio.monitorGain;
+  fgeAudio.master.connect(fgeAudio.monitor);
+  fgeAudio.monitor.connect(fgeAudio.ctx.destination);
+  if (window.parent && window.parent !== window) {
+    try { window.parent.postMessage({ type: "fge:monitor-audio-ready" }, "*"); } catch (e) { /* 親へ送れない */ }
+  }
   // WhyNot: wasm を押した後に取らない — 押してから最初のコマまでに取る・compile・instantiate が全部乗る。main は GL の文脈を作った後（押した後）に呼ぶ。
   var wasmFailed = null;
   var wasmUrl = fgeVersioned("classes.wasm");
@@ -2973,11 +2998,67 @@ function fgeServiceWorkerReport(scope) {
 function fgeAutoStartIfAsked(go, events) {
   if (!fgeSwitches.autostart) return;
   go({ type: "autostart", timeStamp: 0 });
+  var overlay = null;
+  var hideOverlay = function () {
+    if (!overlay) return;
+    overlay.remove();
+    overlay = null;
+  };
   var wake = function () {
-    fgeAudio.ctx.resume();
+    if (fgeAudio.ctx) fgeAudio.ctx.resume();
+    hideOverlay();
     events.forEach(function (name) { window.removeEventListener(name, wake); });
   };
   events.forEach(function (name) { window.addEventListener(name, wake); });
+  var ctx = fgeAudio.ctx;
+  if (!ctx) return;
+  if (typeof ctx.addEventListener === "function") {
+    ctx.addEventListener("statechange", function () {
+      if (ctx.state === "running") hideOverlay();
+    });
+  }
+  // Firefox 等の Autoplay 制限で音が止まったままの時だけ、うっすらカバーを掛けて 1 クリックで音を起こせるようにする。
+  setTimeout(function () {
+    if (!ctx || ctx.state === "running" || document.hidden || overlay) return;
+    var el = document.createElement("div");
+    el.id = "fge-audio-unlock";
+    el.setAttribute("role", "button");
+    el.setAttribute("tabindex", "0");
+    el.setAttribute("aria-label", "クリックして音を有効にする");
+    el.style.cssText =
+      "position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;" +
+      "background:rgba(15,20,30,0.42);backdrop-filter:blur(1.5px);-webkit-backdrop-filter:blur(1.5px);" +
+      "cursor:pointer;user-select:none;transition:opacity 160ms ease;";
+    var pill = document.createElement("div");
+    pill.style.cssText =
+      "display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;" +
+      "background:rgba(17,22,34,0.88);border:1px solid rgba(165,180,252,0.45);color:#eef2f9;" +
+      "font:600 13px/1.2 -apple-system,BlinkMacSystemFont,'Hiragino Sans',sans-serif;" +
+      "box-shadow:0 8px 24px rgba(0,0,0,0.38);";
+    pill.innerHTML =
+      '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" aria-hidden="true">' +
+      '<path d="M11 5L6 9H3v6h3l5 4V5z" fill="currentColor" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>' +
+      '<path d="M15.3 9.2a4.2 4.2 0 0 1 0 5.6M18.3 6.6a7.8 7.8 0 0 1 0 10.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>' +
+      "</svg><span>クリックして音を有効にする</span>";
+    el.appendChild(pill);
+    var stop = function (e) { e.stopPropagation(); };
+    var unlock = function (e) {
+      e.stopPropagation();
+      e.preventDefault();
+      wake();
+    };
+    el.addEventListener("pointerdown", stop);
+    el.addEventListener("mousedown", stop);
+    el.addEventListener("touchstart", stop, { passive: true });
+    el.addEventListener("click", unlock);
+    el.addEventListener("pointerup", unlock);
+    el.addEventListener("touchend", unlock);
+    el.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" || e.key === " ") unlock(e);
+    });
+    document.body.appendChild(el);
+    overlay = el;
+  }, 150);
 }
 
 function fgeNoteTapTime(e) {
