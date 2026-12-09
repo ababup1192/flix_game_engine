@@ -80,7 +80,8 @@
       "fields": {
         "name":     { "type": "text", "label": "コードから呼ぶ名前", "order": 1, "required": true },
         "path":     { "type": "text", "label": "PNG の場所（assets/ からの相対）", "order": 2, "required": true },
-        "hasAlpha": { "type": "bool", "label": "透明を持つ画像か", "order": 3, "default": true }
+        "hasAlpha": { "type": "bool", "label": "透明を持つ画像か", "order": 3, "default": true },
+        "label": { "type": "text", "label": "人に見せる名前（エディタ・Studio の一覧に出す。ゲームのコードは読まない）", "order": 4 }
       }
     },
 
@@ -91,7 +92,8 @@
       "fields": {
         "name":    { "type": "text", "label": "コードから呼ぶ名前", "order": 1, "required": true },
         "path":    { "type": "text", "label": "音ファイルの場所（assets/ からの相対）", "order": 2, "required": true },
-        "looping": { "type": "bool", "label": "繰り返し鳴らすか（BGM は true）", "order": 3, "default": false }
+        "looping": { "type": "bool", "label": "繰り返し鳴らすか（BGM は true）", "order": 3, "default": false },
+        "label": { "type": "text", "label": "人に見せる名前（エディタ・Studio の一覧に出す。ゲームのコードは読まない）", "order": 4 }
       }
     },
 

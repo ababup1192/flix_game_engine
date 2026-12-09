@@ -218,6 +218,7 @@ App.make(initialWorld)
 | `name` | ゲームコードから鳴らすときの論理名（`App.withAudio` が返す文字列・`AudioStreamPlayer.play` に渡す文字列） |
 | `path` | project root からの相対パス（WAV/OGG） |
 | `looping` | 起動時にロードした音源へ既定で付ける AL_LOOPING の初期値。実行中に変えるなら `AudioStreamPlayer.setLooping`（`App.withSustained` の宣言は自動で ON にする） |
+| `label` | 任意。人に見せる名前（エディタ・Studio の一覧用。ゲームのコードは読まない・bundle.json にも載せない）。欄の正は各テンプレートの `project.schema.json` |
 
 パスは project root からの相対で書く（実行時に rootDir と結合される。engine/src/core/ProjectLoader.flix）。
 
