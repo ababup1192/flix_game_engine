@@ -1,0 +1,24 @@
+diff --git a/templates/game-starter-3d/src/dev/DocSchemas.flix b/templates/game-starter-3d/src/dev/DocSchemas.flix
+index 2edd0c36f..1d1df5a52 100644
+--- a/templates/game-starter-3d/src/dev/DocSchemas.flix
++++ b/templates/game-starter-3d/src/dev/DocSchemas.flix
+@@ -4,6 +4,6 @@ mod DocSchemas {
+     pub def files(): List[DocSpec.FileCheck] = DocRow.fileChecks(Res.docRows())
+ 
+     pub def write(): Unit \ IO =
+-        let lines = run { DocSpec.writeSchemas(files()) } with Fs.FileRead.runWithIO with Fs.FileWrite.runWithIO;
++        let lines = run { DocSpec.writeMissingDocs(files()) ::: DocSpec.writeSchemas(files()) } with Fs.FileRead.runWithIO with Fs.FileWrite.runWithIO;
+         lines |> List.forEach(println)
+ }
+diff --git a/templates/game-starter/src/dev/DocSchemas.flix b/templates/game-starter/src/dev/DocSchemas.flix
+index 2edd0c36f..1d1df5a52 100644
+--- a/templates/game-starter/src/dev/DocSchemas.flix
++++ b/templates/game-starter/src/dev/DocSchemas.flix
+@@ -4,6 +4,6 @@ mod DocSchemas {
+     pub def files(): List[DocSpec.FileCheck] = DocRow.fileChecks(Res.docRows())
+ 
+     pub def write(): Unit \ IO =
+-        let lines = run { DocSpec.writeSchemas(files()) } with Fs.FileRead.runWithIO with Fs.FileWrite.runWithIO;
++        let lines = run { DocSpec.writeMissingDocs(files()) ::: DocSpec.writeSchemas(files()) } with Fs.FileRead.runWithIO with Fs.FileWrite.runWithIO;
+         lines |> List.forEach(println)
+ }

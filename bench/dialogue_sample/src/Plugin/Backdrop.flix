@@ -179,6 +179,36 @@ pub mod Plugin.Backdrop {
         if (Option.isEmpty(st#previous) or p >= 1.0) { current = st#current, previous = None, t = 1.0, transition = st#transition }
         else { current = st#current, previous = st#previous, t = Curve.ease(st#ease, p), transition = st#transition }
 
+    /// 1 コマ描くための計算済みの値。
+    /// currentAlpha = 今の背景の不透明度 (0..1)、prevAlpha = 前の背景の不透明度 (0..1)、
+    /// blackAlpha = 暗転の黒い幕の不透明度 (0..1)、clipRatio = 左から描く幅の割合 (0..1。Wipe 以外は 1.0)、
+    /// slideOffsetX = 今の背景の横ずれ（画面幅比 0..1。Slide 以外は 0.0）、prevOffsetX = 前の背景の横ずれ（-1..0）。
+    pub type alias Frame = {
+        currentAlpha = Float64,
+        prevAlpha = Float64,
+        blackAlpha = Float64,
+        clipRatio = Float64,
+        slideOffsetX = Float64,
+        prevOffsetX = Float64
+    }
+
+    /// view の transition と進み t から、1 コマ描くための不透明度・クリップ比・スライド量を返す。
+    pub def frameOf(v: View): Frame =
+        let settled = { currentAlpha = 1.0, prevAlpha = 0.0, blackAlpha = 0.0, clipRatio = 1.0, slideOffsetX = 0.0, prevOffsetX = 0.0 };
+        if (Option.isEmpty(v#previous) or v#t >= 1.0) settled
+        else {
+            let t = Float64.max(0.0, Float64.min(1.0, v#t));
+            match v#transition {
+                case Transition.Fade  => { currentAlpha = t, prevAlpha = 1.0, blackAlpha = 0.0, clipRatio = 1.0, slideOffsetX = 0.0, prevOffsetX = 0.0 }
+                case Transition.Black =>
+                    if (t < 0.5) { currentAlpha = 0.0, prevAlpha = 1.0, blackAlpha = t * 2.0, clipRatio = 1.0, slideOffsetX = 0.0, prevOffsetX = 0.0 }
+                    else { currentAlpha = 1.0, prevAlpha = 0.0, blackAlpha = (1.0 - t) * 2.0, clipRatio = 1.0, slideOffsetX = 0.0, prevOffsetX = 0.0 }
+                case Transition.Wipe  => { currentAlpha = 1.0, prevAlpha = 1.0, blackAlpha = 0.0, clipRatio = t, slideOffsetX = 0.0, prevOffsetX = 0.0 }
+                case Transition.Slide => { currentAlpha = 1.0, prevAlpha = 1.0, blackAlpha = 0.0, clipRatio = 1.0, slideOffsetX = 1.0 - t, prevOffsetX = 0.0 - t }
+                case Transition.Cut   => settled
+            }
+        }
+
     // ── セーブの Json ──
 
     def shotToJson(shot: Shot): Json =

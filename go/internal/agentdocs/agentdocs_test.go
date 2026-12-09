@@ -44,7 +44,6 @@ func TestDetectOnTemplates(t *testing.T) {
 		"retro3d-horror-starter": {"3d", "web"},
 		"hd2d-starter":           {"3d", "web"}, // ドット絵の板を png で持つので 2d-pixel は目印に当たらない（project.json で塞ぐ）
 		"rpg-starter":            {"2d-pixel", "web"},
-		"sound-novel-starter":    {"novel", "web"},
 		"tidepool-starter":       {"2d-pixel", "2d-smooth"}, // 古い game-starter の sprite.json の写しを持つので、今の雛形との違いが 2d-pixel の目印に数えられる
 		"game-starter":           {"web"}, // web/WebMain.flix（ブラウザ版の門）を持つ。絵の目印は無い
 	}
@@ -63,7 +62,6 @@ func TestChooseOnTemplatesFollowsProjectJSON(t *testing.T) {
 		"retro3d-horror-starter": "3d・web",
 		"hd2d-starter":           "3d・2d-pixel・web",
 		"rpg-starter":            "2d-pixel・web",
-		"sound-novel-starter":    "novel・web",
 		"tidepool-starter":       "2d-smooth",
 		"game-starter":           "全部",
 	}

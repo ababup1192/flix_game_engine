@@ -211,4 +211,31 @@ mod TestPluginBackdrop {
     @Test
     def testConfigWithAnUnknownTransitionIsAnError(): Unit \ Assert =
         Assert.assertTrue(Result.isErr(Backdrop.configOf(jsonOf("{'transition': 'spiral'}"))))
+
+    // ══ トランジション描画パラメータ（frameOf）══
+
+    def midView(tr: Backdrop.Transition, prog: Float64): Backdrop.View =
+        { current = Some({ name = "town", grade = "" }), previous = Some({ name = "harbor", grade = "" }), t = prog, transition = tr }
+
+    @Test
+    def testFrameOfFadeUsesTAsCurrentAlpha(): Unit \ Assert =
+        Assert.assertTrue(near(0.5, Backdrop.frameOf(midView(Backdrop.Transition.Fade, 0.5))#currentAlpha))
+
+    @Test
+    def testFrameOfBlackFirstHalfKeepsPreviousUnderDarkness(): Unit \ Assert =
+        let f = Backdrop.frameOf(midView(Backdrop.Transition.Black, 0.25));
+        Assert.assertTrue(near(0.0, f#currentAlpha) and near(0.5, f#blackAlpha))
+
+    @Test
+    def testFrameOfBlackSecondHalfShowsCurrentUnderLiftingDarkness(): Unit \ Assert =
+        let f = Backdrop.frameOf(midView(Backdrop.Transition.Black, 0.75));
+        Assert.assertTrue(near(1.0, f#currentAlpha) and near(0.5, f#blackAlpha))
+
+    @Test
+    def testFrameOfWipeSetsClipRatio(): Unit \ Assert =
+        Assert.assertTrue(near(0.4, Backdrop.frameOf(midView(Backdrop.Transition.Wipe, 0.4))#clipRatio))
+
+    @Test
+    def testFrameOfSlideOffsetsCurrentFromRight(): Unit \ Assert =
+        Assert.assertTrue(near(0.75, Backdrop.frameOf(midView(Backdrop.Transition.Slide, 0.25))#slideOffsetX))
 }

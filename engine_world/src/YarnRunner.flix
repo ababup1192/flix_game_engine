@@ -153,8 +153,7 @@ pub mod YarnRunner {
     /// node の頭から流し、シナリオの line 行（.yarn の 1 始まりの行番号）を出している所まで進める
     /// （Studio の会話のプレビュー・bin/fge talk goto・始まり `talk node=… line=…` が使う）。
     /// 台詞は送り、選択肢はその行を中に持つ物を選び（どれも持たず、行が選択肢より後なら先頭を選んで抜ける）、
-    /// <<wait>> は明ける時刻まで飛ばす。止まるのは、出した台詞の行が line 以上になった所・line の選択肢を出した所
-    /// （その直前に台詞があれば、問いとして並べられるよう台詞の所で止まる。choicesFollow が真）・会話が終わった所。
+    /// <<wait>> は明ける時刻まで飛ばす。止まるのは、出した台詞の行が line 以上になった所・line の選択肢を出した所（Shown.Choices）・会話が終わった所。
     /// line が node の頭より前なら start と同じ。
     /// 変数は全部初めの値から流す（<<if>> の偽の枝の中の行へは届かず、その後ろで止まる。値を渡すなら startAtWith）。
     pub def startAt(program: Yarn.Program, node: String, line: Int32, now: Clock.Time[c]): (Runner[c], List[Event]) =
@@ -173,9 +172,8 @@ pub mod YarnRunner {
         };
         if (budget <= 0) (runner, acc)
         else match m#shown {
-            // 次が target の行を持つ選択肢なら、問いの台詞で止める（choicesFollow で問いと選択肢を並べるゲームの形のまま）。
             case Shown.Line(line) if line#source#line < target =>
-                if (upcomingChoices(runner) |> List.exists(choice -> choice#source#line == target)) (runner, acc) else next(Action.Advance, now)
+                next(Action.Advance, now)
             case Shown.Choices(options) =>
                 if (List.exists(option -> option#line#source#line == target, options)) (runner, acc)
                 else match choiceToward(target, List.zip(m#pending, options |> List.map(option -> option#available))) {

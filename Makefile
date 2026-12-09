@@ -718,7 +718,7 @@ baseline-check: ### [SHOTS_CHECK=1] [ONLY_2D=1] [ONLY_KNOWN=1] [SHOTS_BASE=<dir>
 	@# WhyNot: gl-parity が exit 1 でも止めない — 差の数が許容を超えた行も、基準との違いとして下で並べて見せる。組めずに止まった時は行が無いので下が落とす。
 	@$(MAKE) --no-print-directory gl-parity > build/baseline/gl-parity.log 2>&1; echo "[baseline] make gl-parity の終わり: $$?"
 	@FGE_RENDER_CACHE=off $(MAKE) --no-print-directory bench B=scene3d-still > build/baseline/scene3d-still.log 2>&1
-	@if [ -n "$(SHOTS_CHECK)" ]; then for t in rpg-starter sound-novel-starter tidepool-starter; do \
+	@if [ -n "$(SHOTS_CHECK)" ]; then for t in rpg-starter tidepool-starter; do \
 		$(MAKE) --no-print-directory -C templates/$$t render-all > build/baseline/render-$$t.log 2>&1 || exit 1; done; fi
 	@bin/baseline-check.sh $(PARITY_BASELINE) build/baseline/gl-parity.log $(if $(SHOTS_CHECK),--shots) $(if $(SHOTS_BASE),--shots-base $(SHOTS_BASE)) \
 		$(if $(ONLY_2D),--only-2d) $(if $(ONLY_KNOWN),--only-known) $(if $(COMPARE_MAX),--compare-max $(COMPARE_MAX))

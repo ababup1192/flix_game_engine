@@ -347,4 +347,26 @@ mod TestPluginMessagePage {
     def testFromJsonRejectsAReadFlagThatIsNotABool(): Unit \ Assert =
         let bad = Json.JObject(Map#{ "lines" => Json.JArray(Vector#{ Json.JObject(Map#{ "text" => Json.JString("a"), "wasRead" => Json.JString("yes") }) }) });
         Assert.assertTrue(Result.isErr(MessagePage.fromJson(bad)))
+
+    // ── 標準レイアウト（枠と選択肢が重ならない）──
+
+    @Test
+    def testPortraitAdvLayoutPlacesTextAboveChoices(): Unit \ Assert =
+        let lay = MessagePage.layout({ w = 540.0, h = 960.0 }, Mode.Adv, 2, 160.0);
+        let textBottom = lay#text#position#y + lay#text#size#y;
+        let firstChoiceTop = List.head(lay#choices) |> Option.map(r -> r#position#y) |> Option.getWithDefault(0.0);
+        Assert.assertTrue(textBottom < firstChoiceTop)
+
+    @Test
+    def testLandscapeAdvLayoutPlacesChoicesAboveWindow(): Unit \ Assert =
+        let lay = MessagePage.layout({ w = 1280.0, h = 720.0 }, Mode.Adv, 2, 80.0);
+        let lastChoiceBottom = List.last(lay#choices) |> Option.map(r -> r#position#y + r#size#y) |> Option.getWithDefault(9999.0);
+        Assert.assertTrue(lastChoiceBottom < lay#window#position#y)
+
+    @Test
+    def testPortraitNvlLayoutShrinksTextAboveChoices(): Unit \ Assert =
+        let lay = MessagePage.layout({ w = 540.0, h = 960.0 }, Mode.Nvl, 2, 200.0);
+        let textBottom = lay#text#position#y + lay#text#size#y;
+        let firstChoiceTop = List.head(lay#choices) |> Option.map(r -> r#position#y) |> Option.getWithDefault(0.0);
+        Assert.assertTrue(textBottom < firstChoiceTop)
 }

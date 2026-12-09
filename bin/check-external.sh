@@ -35,7 +35,6 @@ default_games=(
 	"${FGE_DESKTOP_GAMES:-$HOME/Desktop}/internet_dungeon"
 	"$engine/templates/game-starter"
 	"$engine/templates/rpg-starter"
-	"$engine/templates/sound-novel-starter"
 	"$engine/templates/tidepool-starter"
 )
 

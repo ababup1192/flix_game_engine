@@ -142,7 +142,7 @@ func TestResolveWebTouchRejectsStickWithDpad(t *testing.T) {
 
 func TestResolveWebTouchReadsTemplates(t *testing.T) {
 	root := filepath.Join("..", "templates")
-	for _, game := range []string{"rpg-starter", "sound-novel-starter", "game-starter"} {
+	for _, game := range []string{"rpg-starter", "game-starter"} {
 		pr, err := loadExportProject(filepath.Join(root, game))
 		if err != nil {
 			t.Fatal(err)
@@ -175,7 +175,7 @@ func TestWebKeyCodeMatchesWebLayer(t *testing.T) {
 		}
 		return name
 	}
-	for _, schema := range []string{"rpg-starter/assets/keys.schema.json", "sound-novel-starter/assets/keys.schema.json", "game-starter/assets/keys.schema.json"} {
+	for _, schema := range []string{"rpg-starter/assets/keys.schema.json", "game-starter/assets/keys.schema.json"} {
 		for _, name := range schemaKeyNames(t, filepath.Join("..", "templates", schema)) {
 			got, ok := webKeyCode(name)
 			if !ok || got != flixCode(name) {

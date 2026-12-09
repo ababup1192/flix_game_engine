@@ -25,7 +25,6 @@ wait_seconds=${WAIT_SECONDS:-300}
 
 default_targets=(
 	"templates/rpg-starter:testdata/determinism/rpg-starter.flow"
-	"templates/sound-novel-starter:testdata/determinism/sound-novel-starter.flow"
 	"templates/tidepool-starter:testdata/determinism/tidepool-starter.flow"
 )
 

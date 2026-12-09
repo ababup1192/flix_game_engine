@@ -13,7 +13,7 @@
 //   <<text>>: YarnCommands.spec に MessagePage.textParams("../kind.json") を並べ、apply で MessagePage.styleOfArgs(config, args, w#page) → withStyle
 pub mod Plugin.MessagePage {
 
-    use fge::{DocJson, JsonCodec, Log, RichText, Yarn, YarnCommands}
+    use fge::{DocJson, JsonCodec, Log, Rect2, RichText, Yarn, YarnCommands}
     use fge::YarnCommands.{DocRef, Param}
     use Util.Json.{Json, JsonError}
 
@@ -264,6 +264,84 @@ pub mod Plugin.MessagePage {
             case "adv"   => fadeIn(Mode.Adv, seconds, page)
             case "nvl"   => fadeIn(Mode.Nvl, seconds, page)
             case _       => page
+        }
+
+    // ── 標準レイアウト計算（縦横の枠と選択肢が重ならない配置） ──
+
+    /// 標準の配置結果。window = メッセージ枠・帯の矩形、text = 本文の矩形、choices = 選択肢ごとの矩形（上から順）。
+    pub type alias Layout = { window = Rect2.Rect2, text = Rect2.Rect2, choices = List[Rect2.Rect2], isPortrait = Bool }
+
+    def makeRect(x: Float64, y: Float64, w: Float64, h: Float64): Rect2.Rect2 =
+        { position = { x = x, y = y }, size = { x = Float64.max(0.0, w), y = Float64.max(0.0, h) } }
+
+    /// 画面サイズ・モード・選択肢数・現在の台詞高さ（px）から、本文と選択肢が絶対に重ならない標準矩形組を返す。
+    /// 縦画面（h > w）の ADV は既定で画面下の帯になり、選択肢がある間は textHeight ぶんだけ 1 つ目の選択肢の上まで自動で持ち上げる。
+    pub def layout(screen: { w = Float64, h = Float64 }, mode: Mode, choiceCount: Int32, textHeight: Float64): Layout =
+        let w = Float64.max(1.0, screen#w);
+        let h = Float64.max(1.0, screen#h);
+        let isPortrait = h > w;
+        let n = Int32.max(0, choiceCount);
+        if (isPortrait) portraitLayout(w, h, mode, n, textHeight)
+        else landscapeLayout(w, h, mode, n)
+
+    def landscapeLayout(w: Float64, h: Float64, mode: Mode, n: Int32): Layout =
+        let marginX = w * 0.06;
+        let gap = 12.0;
+        let choiceH = Float64.min(48.0, h * 0.085);
+        let choiceW = w * 0.56;
+        let choiceX = (w - choiceW) / 2.0;
+        match mode {
+            case Mode.Adv =>
+                let winH = h * 0.28;
+                let winY = h - winH - h * 0.04;
+                let window = makeRect(marginX, winY, w - 2.0 * marginX, winH);
+                let text = makeRect(window#position#x + 24.0, window#position#y + 16.0, window#size#x - 48.0, window#size#y - 32.0);
+                let total = if (n <= 0) 0.0 else Int32.toFloat64(n) * choiceH + Int32.toFloat64(n - 1) * gap;
+                let top = Float64.max(16.0, (winY - total) / 2.0);
+                let choices = List.range(0, n) |> List.map(i -> makeRect(choiceX, top + Int32.toFloat64(i) * (choiceH + gap), choiceW, choiceH));
+                { window = window, text = text, choices = choices, isPortrait = false }
+            case _ =>
+                let window = makeRect(0.0, 0.0, w, h);
+                let total = if (n <= 0) 0.0 else Int32.toFloat64(n) * choiceH + Int32.toFloat64(n - 1) * gap;
+                let choicesTop = h - h * 0.1 - total;
+                let choices = List.range(0, n) |> List.map(i -> makeRect(choiceX, choicesTop + Int32.toFloat64(i) * (choiceH + gap), choiceW, choiceH));
+                let textTop = h * 0.08;
+                let textBottom = if (n > 0) choicesTop - 20.0 else h - h * 0.1;
+                let text = makeRect(w * 0.1, textTop, w * 0.8, textBottom - textTop);
+                { window = window, text = text, choices = choices, isPortrait = false }
+        }
+
+    def portraitLayout(w: Float64, h: Float64, mode: Mode, n: Int32, textHeight: Float64): Layout =
+        let marginX = w * 0.07;
+        let gap = 12.0;
+        let choiceH = Float64.min(72.0, h * 0.08);
+        let bottomSafe = h * 0.14;
+        let total = if (n <= 0) 0.0 else Int32.toFloat64(n) * choiceH + Int32.toFloat64(n - 1) * gap;
+        let choicesTop = h - bottomSafe - total;
+        let choices = List.range(0, n) |> List.map(i -> makeRect(marginX, choicesTop + Int32.toFloat64(i) * (choiceH + gap), w - 2.0 * marginX, choiceH));
+        let topFloor = h * 0.08;
+        match mode {
+            case Mode.Adv =>
+                let needH = Float64.max(64.0, textHeight);
+                if (n > 0) {
+                    let textBottom = choicesTop - 18.0;
+                    let textTop = Float64.max(topFloor, textBottom - needH);
+                    let text = makeRect(marginX, textTop, w - 2.0 * marginX, textBottom - textTop);
+                    let winTop = Float64.max(0.0, textTop - 16.0);
+                    let window = makeRect(0.0, winTop, w, h - winTop);
+                    { window = window, text = text, choices = choices, isPortrait = true }
+                } else {
+                    let bandH = Float64.max(h * 0.25, needH + 48.0);
+                    let winTop = Float64.max(topFloor, h - bandH);
+                    let window = makeRect(0.0, winTop, w, h - winTop);
+                    let text = makeRect(marginX, winTop + 16.0, w - 2.0 * marginX, h - winTop - 32.0);
+                    { window = window, text = text, choices = Nil, isPortrait = true }
+                }
+            case _ =>
+                let window = makeRect(0.0, 0.0, w, h);
+                let textBottom = if (n > 0) choicesTop - 20.0 else h - bottomSafe;
+                let text = makeRect(marginX, topFloor, w - 2.0 * marginX, textBottom - topFloor);
+                { window = window, text = text, choices = choices, isPortrait = true }
         }
 
     // ── 残す形（セーブ） ──

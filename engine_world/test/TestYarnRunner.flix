@@ -95,11 +95,11 @@ mod TestYarnRunner {
     def testStartAtALineInsideAChoice(): Unit \ Assert + Fs.FileRead =
         Assert.assertEq(expected = "line 12", shownText(fst(YarnRunner.startAt(program(), "Ask", 12, at(0.0)))))
 
-    /// 選択肢の行そのものなら、問いの台詞（次が選択肢）で止まる — ゲームが問いと選択肢を同じ窓に並べられる。
+    /// 選択肢の行そのものなら、その選択肢が出ている状態（Shown.Choices）で止まる（問いの台詞も直前の出来事に含まれる）。
     @Test
-    def testStartAtAChoiceLineStopsAtTheQuestion(): Unit \ Assert + Fs.FileRead =
+    def testStartAtAChoiceLineStopsAtTheChoices(): Unit \ Assert + Fs.FileRead =
         let runner = fst(YarnRunner.startAt(program(), "Ask", 13, at(0.0)));
-        Assert.assertEq(expected = ("line 10", true), (shownText(runner), YarnRunner.choicesFollow(runner)))
+        Assert.assertEq(expected = "choices 11,13", shownText(runner))
 
     /// 選択肢より後ろの行へは、先頭の選択肢を選んで抜けて進む。
     @Test
