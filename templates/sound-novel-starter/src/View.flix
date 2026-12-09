@@ -824,10 +824,14 @@ mod View {
                 let removeMark = textIn(rm, "×", atlas, captionSize(env, 16.0), if (isOver(rm, env)) t#accent else dim(env), zPanelText());
                 let date = textRight(rm#position#x - 6.0, y + 10.0, Saves.dateText(slot#savedAt), atlas, small, t#inkSeen, zPanelText());
                 let placeSize = captionSize(env, 17.0);
-                let place = textAt(tx, y + captionSize(env, 32.0), clipTo(textWidth, placeSize, atlas, slot#place), atlas, placeSize, t#ink, zPanelText());
+                let place = textAt(tx, y + captionSize(env, 28.0), clipTo(textWidth, placeSize, atlas, slot#place), atlas, placeSize, t#ink, zPanelText());
                 let said = if (String.isEmpty(slot#speaker)) slot#excerpt else "${slot#speaker}${slot#excerpt}";
-                let excerpt = linesWithin(textWidth, small, 2, atlas, said) |> List.zipWithIndex
-                    |> List.map(match (n, row) -> textAt(tx, y + captionSize(env, 62.0) + Int32.toFloat64(n) * captionSize(env, 19.0), row, atlas, small, Color.mix(t#ink, t#panel, 0.2), zPanelText()));
+                let excerptY = y + captionSize(env, 54.0);
+                let lineStep = captionSize(env, 17.0);
+                let roomH = (y + r#size#y - 8.0) - excerptY;
+                let maxLines = if (roomH >= lineStep + small) 2 else if (roomH >= small) 1 else 0;
+                let excerpt = if (maxLines <= 0) Nil else linesWithin(textWidth, small, maxLines, atlas, said) |> List.zipWithIndex
+                    |> List.map(match (n, row) -> textAt(tx, excerptY + Int32.toFloat64(n) * lineStep, row, atlas, small, Color.mix(t#ink, t#panel, 0.2), zPanelText()));
                 let badge = if (newest == Some((tab, i))) newBadge(atlas, thumb, env) else Nil;
                 List.flatten((card :: number :: removeMark :: date :: place :: excerpt) :: thumbnail(atlas, env, screenOf(slot#mark), thumb) :: badge :: Nil)
             case None =>
