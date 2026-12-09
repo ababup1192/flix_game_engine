@@ -1,0 +1,11 @@
+{
+  "name": "message-page",
+  "summary": "メッセージウィンドウの頁: ADV の 1 行・NVL の積み重ね・頁に入らなければめくる・行ごとの字の倍率（<<text size=>> を戻しても出た行の大きさを保つ）・<<text>> の引数の表・Json 化。描く物も字送りも持たず、他の Plugin に頼らない純粋な関数。Plugin.MessagePage（写して使う）",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "conversation と使う: World の欄に page = MessagePage.empty() を持たせ、Conversation.Hooks の line = (_, l, w) -> MessagePage.recordLine(config, fits, l, w) を渡す（config = MessagePage.configOr(MessagePage.defaultConfig(), Doc の Json)・fits = MessagePage.makeFits(行数, line -> MessagePage.computeRows(字の大きさ * line#scale, ルビの大きさ * line#scale, 窓の幅, line))）。自前の読み進めと使う: 行が出るたび MessagePage.show(fits, MessagePage.lineOf(config, 表示名, yarnLine, w#page), w#page)。<<text>> は YarnCommands の spec に MessagePage.textParams(Doc のパス) を並べ、apply で MessagePage.styleOfArgs(config, args, page) → MessagePage.withStyle。場面が変わったら turn・<<window clear>> は clear・ADV/NVL の切り替えは withMode。描くのは page#lines と page#current（古い順・各行の scale・source）。保存は MessagePage.toJson / fromJson"
+}

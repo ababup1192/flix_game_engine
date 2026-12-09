@@ -29,6 +29,7 @@
 - `grid-move` — 升目の移動と箱押し
 - `grid-pick` — 升目のカーソル・範囲・経路
 - `platformer-body` — 重力・ジャンプ・すり抜け床
+- `message-page` — メッセージウィンドウの頁（ADV・NVL・頁に入るか・行ごとの字の倍率・`<<text>>` の引数の表）。conversation に頼らない純粋な関数
 - `save` — セーブ・ロード・続きから（版つきの包み・古い版の控え・未来の版を上書きしない）。値 ⇔ JSON の 2 関数の書き方の例は `save/test/TestPluginSave.flix` の `toJson`・`fromJson`（`JsonCodec.encodeObject`・`expectObject`・`intOr`）
 
 ## 決めなかった候補
