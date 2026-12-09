@@ -124,6 +124,35 @@ WebGPU の `createShaderModule`・`createRenderPipeline`・`createRenderPipeline
 - `rd` は 30 秒で `ok:false`（頁が裏か止まっている）。結果は 32 KB に切って `truncated:true`。
 - `reload` の結果は読み直した後の頁が返す（`sid` は新しくなる。命令を `--sid` で名指しした場合は新しい `sid` で置き直す）。
 
+## talk の始まりの引数（直しを当てて遊ぶ）
+
+Tape の頁の「ここから遊ぶ」・ライブエディタが、`talk` の始まりを URL のクエリ（か `POST /start?name=talk&…`）で渡す書式。
+書式の本文はここに 1 つだけ置く。読み手は Flix の `YarnLines`（始める行）・`YarnPatch.fromArgs`（直し）・`YarnStorage.withArgs`（変数）。
+
+| 鍵 | 意味 |
+|---|---|
+| `talk=<node>` | 始めるノード（`node=` でも可。URL では最初の鍵が始まりの名前） |
+| `line=<行>` | 始める .yarn の行（1 始まり） |
+| `at=<前の文の hash>` | `line` の今の文と合うかの確かめ。合わなければ同じ文の行・無ければノードの頭。**Tape の頁だけが送る**（エディタは送らない） |
+| `edit.<行>[@<file>]=<後の文>` | その行の台詞（選択肢の文も）を後の文で出す。`@<file>` が無ければ始めたノードのファイル。**エディタは `@<file>` を必ず付ける** |
+| `was.<行>[@<file>]=<前の文の hash>` | `edit` の確かめ。今の文の hash と合う行にだけ当てる（合わない行は当てず、数えて 1 行言う） |
+| `spk.<行>[@<file>]=<話し手の id>` | 同じ行の話し手を替える（話し手の付いた台詞の行だけ。`was` が合う時） |
+| `banner=off` | 直した印を出さない（台本を直す道具から流す時） |
+| `$名前=値` | 台本の変数をその値で始める（`<<declare>>` の型で読む。無い名前は案つきで断る） |
+
+- hash は UTF-8 の FNV-1a 32bit・16 進 8 桁（頁の `fnv1a`・エディタの `fnv1a`・Flix の `YarnLines.textHashOf` が同じ計算）。
+  確かめの表は `testdata/yarn-lines/hash.json`（Flix の `TestYarnLines` と Go の `go/internal/tape` の test が同じ表を読む）。
+- コマンドの行の文は `"<<" + 名前と引数を空白で連ねた物 + ">>"`（`<<bg slope grade=morning time=2.5>>`・`<<jump Field>>`）。`at=` はこの字の hash でも合う。
+  コマンドの行から始める時は、直前の台詞から始めて 1 回送る（`YarnLines.sayLineBefore`）。
+- **直しは毎回、元のシナリオから当てる**。当てた版で元を上書きすると、次の始まりで `was` が合わず全部が数えられるだけで当たらなくなる。
+- 頁を開き直す URL は `?talk=<node>&line=<行>&$a=…&r=…&ed=…`。`r`・`ed`・`name` などの知らない鍵は直しの読み手が見ない。
+  telemetry の `hello` の `query` にある任意の鍵（エディタは `ed=`）で、頁を探せる。
+- status 行の語: `talk=<node> line=<file>:<行>`（`YarnRunner.statusWordsOf`・`line=` は画面に出している行）と
+  `vars=$a:1,$b:x`（`YarnStorage.statusWordOf`・値の `%`・空白・`,`・`:` は `%25`・`%20`・`%2C`・`%3A`）。読んでいない時は `talk= line=`・`vars=`。
+  エディタの `lineOfStatus`・`varsOfStatus` が読む字と同じ。
+- `POST /vars?$名前=値…`: 読んでいる間の変数を宣言の型で書き換える（`YarnStorage.varsHandler` を `App.onRequest("/vars", …)` で繋ぐ）。
+  **答えは `ok` ちょうど**（エディタは 1 行目が `ok` ちょうどかで成否を見る。字を足さない）。
+
 ## 測る物は出す版と違う
 
 - `--telemetry` の頁は描き手の診断（F3 の数・draw の数・submit の ms）をいつも取る。診断の取得は 1 コマの重さに乗る。`measure` の `diagnostics:false` で測る間だけ切れる（切った道は `rd` の要求の列に診断を切る合図を並べ、wasm が取った後に測り始める）。

@@ -1,4 +1,4 @@
-<!-- engine v0.129.0 / 生成: 2026-12-08 -->
+<!-- engine v0.129.0 / 生成: 2026-12-09 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -3737,6 +3737,8 @@
   `pub def toText(value: Value): String`
 - file の line 行を中に持つノードの名前（そのファイルで title: の行が line 以下の、いちばん後のノード）。
   `pub def nodeAtLine(file: String, line: Int32, program: Program): Option[String]`
+- 台詞の行（Say と選択肢の行。<<if>>・選択肢の中も）全部に f を掛けた木。元の木は替えない。
+  `pub def mapLines(f: Line -> Line, program: Program): Program`
 - 行のマークアップ（書いた順）。{式} は値の字の長さで数える（YarnRunner の出来事の Line は値を入れてある）。
   `pub def markupOf(line: Line): List[Markup]`
 - 行のルビ（[ruby=よみ]字[/ruby]）を RichText.placeRuby に渡す形で。
@@ -3835,6 +3837,38 @@
 - 引数の値（書いてなければ None）。
   `pub def getOpt(h: Opt[t], args: Args): Option[t]`
 
+## YarnLines — `engine_world/src/YarnLines.flix`
+- ノードの 1 行（台詞とコマンドの行。Yarn Spinner の line = 台詞の行より広い）。
+  `pub type alias Row = { line = Int32, text = String, say = Option[Yarn.Line] }`
+- ノードの行（選択肢と <<if>> の中も書いた順）。<<set>> と <<stop>> は字を持たないので載せない。
+  `pub def rowsOf(node: Yarn.Node): List[Row]`
+- file に書いたノード全部の行。
+  `pub def fileRowsOf(file: String, program: Yarn.Program): List[Row]`
+- UTF-8 の FNV-1a 32bit を 16 進 8 桁で（Tape の頁・エディタと同じ字・同じ計算）。
+  `pub def textHashOf(text: String): String`
+- 始める行。at（前の文のハッシュ）が無ければ line のまま（Studio の会話のプレビュー・bin/fge talk goto）。
+  `pub def startLineOf(rows: List[Row], line: Option[Int32], at: Option[String]): Int32`
+- line がコマンドの行で、その前に台詞があれば、直前の台詞の行。
+  `pub def sayLineBefore(rows: List[Row], line: Int32): Option[Int32]`
+
+## YarnPatch — `engine_world/src/YarnPatch.flix`
+- 当てる直し。外から作らせない（none か fromArgs）。
+  `pub type alias Patch = PatchOf`
+- 何も直さない。
+  `pub def none(): Patch`
+- edit.<行>[@<file>]=<後の文> を、was.<行>[@<file>] が今の台詞の文のハッシュに合う行にだけ当てる。
+  `pub def fromArgs(startFile: String, program: Yarn.Program, args: Map[String, String]): Patch`
+- 台詞の行に直しを当てる（直しの無い行はそのまま。話し手も替わる）。
+  `pub def applyLine(patch: Patch, line: Yarn.Line): Yarn.Line`
+- 直した版のシナリオ。元の program は替えない（直しは毎回、元から当てる）。
+  `pub def applyTo(patch: Patch, program: Yarn.Program): Yarn.Program`
+- edit.* を受けたか。
+  `pub def isEdited(patch: Patch): Bool`
+- banner=off（直した印を出さない）か。印を描くのはゲーム。
+  `pub def isQuiet(patch: Patch): Bool`
+- 前の文が合わず当てなかった行の数。
+  `pub def skippedOf(patch: Patch): Int32`
+
 ## YarnRunner — `engine_world/src/YarnRunner.flix`
 - 呼び出しの間に起きた出来事。
   `pub enum Event { case Line(Yarn.Line) case Choices(List[DialogueOption]) case Command(Yarn.Command) case Done }`
@@ -3868,6 +3902,8 @@
 - 開いているノードの名前（閉じていれば None）。
   `pub def nodeOf(runner: Runner[c]): Option[String]`
 - `pub def isOpen(runner: Runner[c]): Bool`
+- status 行の語 `talk=<ノード> line=<ファイル>:<行>`（読んでいない時は `talk= line=`）。
+  `pub def statusWordsOf(runner: Option[Runner[c]], shown: Option[Yarn.Source]): String`
 - 今の台詞を送ると、次に出るのが選択肢か（選択肢の問いを台詞と同じウィンドウに並べるゲームが、送る前に選択肢を出すため）。
   `pub def choicesFollow(runner: Runner[c]): Bool`
 - <<wait>> が明ける時刻（待っていなければ None）。
@@ -3902,6 +3938,12 @@
   `pub def addVisit(node: String, storage: Storage): Storage`
 - 書いてある変数の名前と値（名前の順）。
   `pub def valuesOf(storage: Storage): List[(String, Yarn.Value)]`
+- status 行の 1 語 `vars=$trust:0,$told:False`（読んでいない時は `vars=`）。
+  `pub def statusWordOf(storage: Option[Storage]): String`
+- `POST /vars` が世界のどこを読み書きするか。読んでいない時の storageOf は None。
+  `pub type alias VarsAccess[w] = { programOf = w -> Yarn.Program, storageOf = w -> Option[Storage], withStorage = (Storage, w) -> w }`
+- `POST /vars?$名前=値…` の handler（`App.onRequest("/vars", YarnStorage.varsHandler(access))`）。
+  `pub def varsHandler(access: VarsAccess[w]): (Map[String, String], w) -> Result[String, w] \ {Fs.FileRead}`
 - 始まりの引数（`talk node=… line=… $切符=0`）の $ から始まる物を、宣言の型で読んで書く（他の引数は見ない）。
   `pub def withArgs(args: Map[String, String], program: Yarn.Program, storage: Storage): Result[String, Storage]`
 - {"variables": {名前: 数・真偽・文字列}, "visits": {ノード: 回数}}。

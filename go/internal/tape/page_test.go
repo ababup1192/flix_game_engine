@@ -1,6 +1,7 @@
 package tape
 
 import (
+	"encoding/json"
 	"fmt"
 	"hash/fnv"
 	"io"
@@ -25,6 +26,23 @@ func copyFile(t *testing.T, src, dst string) {
 	t.Helper()
 	if err := os.WriteFile(dst, readFile(t, src), 0o644); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// testdata/yarn-lines/hash.json は Flix 側（engine_world の TestYarnLines）と同じ表。
+// 頁の fnv1a（JS）は Go の New32a と同じ計算なので、この表が頁側の見張りになる。
+func TestYarnLinesHashTableMatchesGoHash(t *testing.T) {
+	var table map[string]string
+	if err := json.Unmarshal(readFile(t, "../../../testdata/yarn-lines/hash.json"), &table); err != nil {
+		t.Fatal(err)
+	}
+	if len(table) == 0 {
+		t.Fatal("hash.json が空")
+	}
+	for text, want := range table {
+		if got := fnvHex(text); got != want {
+			t.Errorf("%q: got %s（want %s）", text, got, want)
+		}
 	}
 }
 

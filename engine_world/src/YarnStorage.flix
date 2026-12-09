@@ -39,6 +39,34 @@ pub mod YarnStorage {
     pub def valuesOf(storage: Storage): List[(String, Yarn.Value)] =
         let Variables.Variables(s) = storage; Map.toList(s#values)
 
+    /// status 行の 1 語 `vars=$trust:0,$told:False`（読んでいない時は `vars=`）。
+    /// 値の空白・,・:・% は %XX にする（status 行は空白で語を分け、この語は , と : で区切るため）。
+    pub def statusWordOf(storage: Option[Storage]): String =
+        let pairs = storage |> Option.map(valuesOf) |> Option.getWithDefault(Nil);
+        let words = pairs |> List.map(match (name, value) -> "${name}:${escaped(Yarn.toText(value))}");
+        "vars=${String.intercalate(",", words)}"
+
+    def escaped(text: String): String =
+        text |> String.replace({src = "%"}, {dst = "%25"}) |> String.replace({src = " "}, {dst = "%20"})
+             |> String.replace({src = ","}, {dst = "%2C"}) |> String.replace({src = ":"}, {dst = "%3A"})
+
+    /// `POST /vars` が世界のどこを読み書きするか。読んでいない時の storageOf は None。
+    pub type alias VarsAccess[w] = {
+        programOf = w -> Yarn.Program,
+        storageOf = w -> Option[Storage],
+        withStorage = (Storage, w) -> w
+    }
+
+    /// `POST /vars?$名前=値…` の handler（`App.onRequest("/vars", YarnStorage.varsHandler(access))`）。
+    /// 読んでいる間の変数を宣言の型で書き換える。読んでいなければ Err。答えは App が `ok` ちょうどで返す
+    /// （エディタは 1 行目が `ok` ちょうどかで成否を見る）。
+    // WhyNot: App に withYarnVars を足さない — App に Yarn を知らせないため、handler だけをここに置く。
+    pub def varsHandler(access: VarsAccess[w]): (Map[String, String], w) -> Result[String, w] \ {Fs.FileRead} =
+        (args, w) -> match access#storageOf(w) {
+            case None          => Err("読んでいないので変数を書けない")
+            case Some(storage) => withArgs(args, access#programOf(w), storage) |> Result.map(changed -> access#withStorage(changed, w))
+        }
+
     /// 始まりの引数（`talk node=… line=… $切符=0`）の $ から始まる物を、宣言の型で読んで書く（他の引数は見ない）。
     /// 宣言の無い名前・型に読めない値は、近い名前の案つきで Err（プレビューが違う場面を黙って出さないため）。
     pub def withArgs(args: Map[String, String], program: Yarn.Program, storage: Storage): Result[String, Storage] =
