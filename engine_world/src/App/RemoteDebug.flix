@@ -563,19 +563,7 @@ pub mod App.RemoteDebug {
 
     /// objects ビューの JSON（HUD テキスト・スプライト・矩形を手前順で返し、全面背景とシェーダは除外）。
     pub def objectsJson(rect: Rect2.Rect2, hitList: List[Annotate.Hit]): String =
-        let vpArea = Float64.max(1.0, rect#size#x * rect#size#y);
-        let areaOf = h -> Float64.max(0.0, h#aabb#size#x * h#aabb#size#y);
-        let isBg = h -> h#kind == "shader" or (h#kind == "box" and areaOf(h) >= vpArea * 0.85);
-        let entries =
-            hitList |> List.filter(h -> not isBg(h)) |> Sort.sortStableBy(areaOf) |> Sort.sortStableBy(h -> 0 - h#zIndex)
-                |> List.take(sceneLimit()) |> List.zipWithIndex |> List.map(match (idx, h) -> objectEntryJson(idx, h));
-        "{\"objects\":[${String.intercalate(",", entries)}]}"
-
-    def objectEntryJson(idx: Int32, h: Annotate.Hit): String =
-        let r = v -> Float64.tryToInt32(Float64.round(v)) |> Option.getWithDefault(0);
-        let esc = s -> s |> String.replace(src = "\\", dst = "\\\\") |> String.replace(src = "\"", dst = "\\\"") |> String.replace(src = "\n", dst = "\\n");
-        let lbl = if (h#name == "") h#kind else h#name;
-        "{\"id\":\"${esc("${h#kind}_${idx}")}\",\"kind\":\"${esc(h#kind)}\",\"label\":\"${esc(lbl)}\",\"x\":${r(h#aabb#position#x)},\"y\":${r(h#aabb#position#y)},\"w\":${r(h#aabb#size#x)},\"h\":${r(h#aabb#size#y)},\"z\":${h#zIndex}}"
+        App.Internal.LiveDebug.objectsJson(rect, hitList, sceneLimit())
 
     /// 小数第 1 位までに丸めた表示（座標の長い小数でトークンを浪費しないため）。
     pub def fmt1(value: Float64): String =
@@ -756,6 +744,8 @@ pub mod App.RemoteDebug {
         else match request#path {
             case "/halt"   => remoteHalt(app, reply, ctx)
             case "/resume" => remoteResume(reply, ctx)
+            case "/scrub"  => remoteScrub(0, reply, request, ctx)
+            case "/doc"    => remoteDoc(0, app, reply, request, ctx)
             case "/step"   => remoteStepCommand(app, reply, request, ctx)
             case "/start"  => remoteStart(app, reply, request, ctx)
             case "/flow"   => remoteFlow(app, reply, request, ctx)
@@ -877,6 +867,36 @@ pub mod App.RemoteDebug {
                      record = rewound(ctx#anno) | ctx })
         }
 
+    /// POST /doc[?path=<Docパス>]\n<JSON本文>: DocTable/watchFile のリローダで Doc を即時差し替える。
+    /// ゲーム側が App.onRequest("/doc", ...) を明示登録していて body が空のクエリ形式ならそちらを優先する。
+    def remoteDoc(depth: Int32, app: App.App[w, ef], reply: Reply, request: Request,
+                  ctx: RemoteNext[w]): RemoteNext[w] \ (Fs.FileRead + IO) =
+        if (depth > 0) remoteDoc(depth - 1, app, reply, request, ctx)
+        else {
+            let custom = findRoute("/doc", App.Internal.RecFields.toolsOf(App.rec(app))#remoteHandlers);
+            if (Option.nonEmpty(custom) and String.isEmpty(String.trim(request#body)))
+                handleRemoteFallback(app, reply, request, ctx)
+            else match App.Internal.LiveDebug.applyDoc(app, Map.get("path", request#params), request#body, ctx#world) {
+                case Ok((path, changed)) =>
+                    let history = if (ctx#anno#paused) changed :: List.drop(ctx#anno#scrub, ctx#history) else ctx#history;
+                    answer("ok doc=${path}\n", reply, { world = changed, history = history, anno = { scrub = 0 | ctx#anno } | ctx })
+                case Err(why) => answer("error: ${why}\n", reply, ctx)
+            }
+        }
+
+    /// POST /scrub?back=N: 履歴の N フレーム前を表示して停止する（N は 0..historyLen-1 へ丸める）。
+    def remoteScrub(depth: Int32, reply: Reply, request: Request, ctx: RemoteNext[w]): RemoteNext[w] \ (Platform.Window + IO) =
+        if (depth > 0) remoteScrub(depth - 1, reply, request, ctx)
+        else {
+            let histLen = List.length(ctx#history);
+            let asked = Map.get("back", request#params) |> Option.flatMap(Int32.fromString) |> Option.getWithDefault(0);
+            let back = App.Internal.LiveDebug.clampScrub(asked, histLen);
+            if (not ctx#anno#paused) App.Internal.Output.applyHaltLook(App.CursorLook.haltEnterLook()) else ();
+            let shownFrame = ctx#anno#frame - Int32.toInt64(back);
+            answer("ok mode=halted frame=${shownFrame} history=${histLen} scrub=${back}\n",
+                   reply, { anno = { paused = true, scrub = back | ctx#anno }, hold = true | ctx })
+        }
+
     /// GET /state: 進めずに観測だけ返す。停止中はスクラブで表示中の瞬間を見る。
     def remoteState(app: App.App[w, ef], reply: Reply, request: Request,
                     ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + Platform.GpuResources + IO) =
@@ -886,7 +906,8 @@ pub mod App.RemoteDebug {
                 let displayed = App.worldAt(ctx#history, ctx#anno#scrub, ctx#world);
                 let modeName = if (ctx#anno#paused) "halted" else "running";
                 let shownFrame = ctx#anno#frame - Int32.toInt64(ctx#anno#scrub);
-                answer("ok frame=${shownFrame} mode=${modeName}\n" + viewBlock(app, stepParams, displayed),
+                let histLen = List.length(ctx#history);
+                answer("ok frame=${shownFrame} mode=${modeName} history=${histLen} scrub=${ctx#anno#scrub}\n" + viewBlock(app, stepParams, displayed),
                        reply, ctx)
         }
 

@@ -7,7 +7,8 @@
 //   World の欄に body = PlatformerBody.init({ x = 40.0, y = 100.0 })・値は Doc から { gravity = doc#gravity, … | PlatformerBody.defaults() }
 //   step:     let input = { move = 左右の -1 から 1, jump = if (押した瞬間) Jump.Pressed else if (押し続け) Jump.Held else Jump.Off, down = 下を押している };
 //             { body = PlatformerBody.step(settings, solid, oneWay, tileSize, input, dt, w#body) | w }   // solid・oneWay は Grid.Cell -> Bool
-//   View:     w#body#pos（足元）に絵を置き、w#body#facing で左右を反転・w#body#onGround で空中の絵に替える
+//   View:     w#body#pos（足元）をそのまま基準に絵を置き、w#body#facing で左右を反転・w#body#onGround で空中の絵に替える
+//             （※ pos は既に足元なので、スプライト高さ/2 を足すと床にめり込む。PxSprite の anchor が最下段なら pos#y - cell だけ引く）
 pub mod Plugin.PlatformerBody {
 
     use fge::{Grid, Vec2}

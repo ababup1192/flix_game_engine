@@ -407,4 +407,33 @@ mod TestRemoteDebug {
         let json = App.RemoteDebug.objectsJson(vp, hits);
         let expected = "{\"objects\":[{\"id\":\"text_0\",\"kind\":\"text\",\"label\":\"SCORE 400\",\"x\":20,\"y\":16,\"w\":90,\"h\":14,\"z\":10},{\"id\":\"sprite_1\",\"kind\":\"sprite\",\"label\":\"hero\",\"x\":100,\"y\":200,\"w\":32,\"h\":32,\"z\":3}]}";
         Assert.assertEq(expected = expected, json)
+
+    @Test
+    def testClampScrubBoundsWithinHistory(): Unit \ Assert =
+        Assert.assertEq(expected = (0, 9, 4),
+            (App.Internal.LiveDebug.clampScrub(-3, 10),
+             App.Internal.LiveDebug.clampScrub(99, 10),
+             App.Internal.LiveDebug.clampScrub(4, 10)))
+
+    @Test
+    def testResolveDocPathPrefersGameJson(): Unit \ Assert =
+        let paths = "assets/theme.json" :: "assets/skycoin.game.json" :: "assets/keys.json" :: Nil;
+        Assert.assertEq(expected = Some("assets/skycoin.game.json"),
+            App.Internal.LiveDebug.resolveDocPath(None, paths))
+
+    @Test
+    def testApplyDocOverridesWatchedFileInMemory(): Unit \ Assert =
+        let app = App.game({ init = "init", update = (_, w) -> w, view = (_, _) -> Nil, reloads = Nil })
+            |> App.watchFile("assets/skycoin.game.json", _ -> match Fs.FileRead.read("assets/skycoin.game.json") {
+                case Ok(text) => text
+                case Err(_)   => "err"
+            });
+        let result = run {
+            App.Internal.LiveDebug.applyDoc(app, None, "{\"heroSpeed\":240}", "init")
+        } with handler Fs.FileRead {
+            def read(_, k) = k(Err(IoError.IoError(IoError.ErrorKind.NotFound, "disk")))
+            def readLines(_, k) = k(Err(IoError.IoError(IoError.ErrorKind.NotFound, "disk")))
+            def readBytes(_, k) = k(Err(IoError.IoError(IoError.ErrorKind.NotFound, "disk")))
+        };
+        Assert.assertEq(expected = Ok(("assets/skycoin.game.json", "{\"heroSpeed\":240}")), result)
 }

@@ -44,13 +44,13 @@ lint・フック・make の口で止まる決まりはここに書かない（�
   `bin/fge status` に mvn の行が出たら `make mvn-cache-share`。スキルの実体は `.claude/skills/<名前>/SKILL.md`（Codex は `.agents/skills/`・`.codex/hooks.json` は project trust の後に効く）。
 - 「engine の `docs/…`」はゲームの `Makefile` の `ENGINE` が指す所にある。
 
-## ライブエディタ連携（AIメモと検証フロー）
+## ライブエディタ連携（起動・AIメモ・flow）
 
-- ユーザーから **「AIメモを見て」** と言われたら、`debug/ai-memos/inbox.json` を確認する。
-  - 読んだ直後に `debug/ai-memos/activity.json` の先頭へ `{ "at": "<ISO8601>", "kind": "read", "message": "AIメモを確認しました（N件）" }` を追記する。
-  - 各メモの対象オブジェクト・時刻・`currentDoc` を踏まえて修正し、テスト（`bin/fge test` 等）を通す。
-  - 処理済みのメモを `inbox.json` から外して `debug/ai-memos/archive.json` の先頭へ `archivedAt` と `summary`（1 行要約）付きで移し、`activity.json` の先頭へ `kind: "applied"` の 1 行要約を追記する。
-- ユーザーから **「〇〇を確認する flow を作って」** と言われたら、`flows/<id>.flow.json`（`id`, `name`, `description`, `seekFrame`, `expect.events`, `steps`）として保存する。
+- **起動**：動く版（`bin/fge export-web . --telemetry --no-browser-check`）ができたら `bin/fge live --status` を確認。
+  - 未起動ならバックグラウンドで `bin/fge live .` を起動し、URL を「ブラウザで開いて遊びながら調整＆AIメモ可能」と案内する（ゲーム／ノベル自動判別）。
+  - 別ゲームが起動中（終了コード 3）なら勝手に止めず、`--new-port` か `--replace` かをユーザーへ確認する。
+- **「AIメモを見て」**：`debug/ai-memos/inbox.json` を読み、読込時に `activity.json` 先頭へ `kind:"read"` を記録 → 修正＆テスト通過 → 済んだメモを `archive.json` 先頭へ（`archivedAt` / `summary` 付き）移し、`activity.json` 先頭へ `kind:"applied"` を追記する。
+- **flow 作成**：指示されたら `flows/<id>.flow.json`（`id`, `name`, `description`, `seekFrame`, `expect.events`, `steps`）へ保存する。
 
 ## やりたいこと → 道具（早見表。まずここを引く）
 

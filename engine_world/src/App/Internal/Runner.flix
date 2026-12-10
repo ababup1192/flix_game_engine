@@ -331,15 +331,26 @@ pub mod App.Internal.Runner {
         case Branch.Running  => ()
     }
 
+    /// 一時停止（Paused）に入った間、鳴り続けているループ音（BGM・環境音）を止める。
+    /// 再開時は prev が空なので sustainOps が自動で鳴らし直す。
+    def silenceAudio(audio: AudioState): AudioState \ GameEngine.Audio =
+        let AudioState.AudioState(prev, mixState, uses) = audio;
+        if (List.isEmpty(prev)) audio
+        else {
+            prev |> List.forEach(GameEngine.Audio.stopAudio);
+            AudioState.AudioState(Nil, mixState, uses)
+        }
+
     /// 止めた画面のフレーム: 注釈とスクラブを動かして凍結した絵を出し、チケットに記録の写しを入れた次の状態。
-    def pausedStep(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], frame: App.Frame, cameraEntry: Bool, st: LoopState[w]): LoopState[w] \ (ef + efTools + Platform.Window + Platform.Input + Platform.Rendering + RenderTarget.Target + IO) =
+    def pausedStep(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], frame: App.Frame, cameraEntry: Bool, st: LoopState[w]): LoopState[w] \ (ef + efTools + Platform.Window + Platform.Input + Platform.Rendering + RenderTarget.Target + GameEngine.Audio + IO) =
+        let quietAudio = silenceAudio(st#audio);
         let (nextAnno, ticket, painted) = App.Internal.Halt.pausedStep(app, App.Internal.DevTools.hookSaveAnnotation(hooks), st#warnOnce, st#design, Platform.Window.getDisplay(), st#world, st#history, frame, cameraEntry,
             { paused = true | st#anno },
             { tileCache = st#tileCache, glyphSeen = st#glyphSeen, budgetWarned = st#budgetWarned });
         Platform.Window.presentFrame();
         // チケットに、ここまでの遊んだ記録の写し（再生すると表示中の瞬間で止まる）を入れる。
         Option.forEach(dir -> App.Internal.DevTools.hookCopyRecordInto(hooks, st#tools, dir, nextAnno#scrub), ticket);
-        { anno = nextAnno, cursorShown = App.CursorLook.State.Stale, captureShown = None,
+        { anno = nextAnno, audio = quietAudio, cursorShown = App.CursorLook.State.Stale, captureShown = None,
           tileCache = painted#tileCache, glyphSeen = painted#glyphSeen,
           budgetWarned = painted#budgetWarned | st }
 
@@ -473,7 +484,7 @@ pub mod App.Internal.Runner {
                                          painted = (App.Internal.Paint.TileCache, Option[Int64], Bool) }): LoopState[w] =
         let flags = st#flags;
         let (cache1, seen1, warned1) = done#painted;
-        { world = done#world, history = if (flags#canDebug) List.take(App.historyLimit(), done#world :: st#history) else Nil,
+        { world = done#world, history = if (flags#canDebug or Option.nonEmpty(done#diag)) List.take(App.historyLimit(), done#world :: st#history) else Nil,
           outputKeys = done#written, cursorShown = done#declared#cursorShown, captureShown = done#declared#captureShown,
           lastDiagnostics = LastDiagnostics.LastDiagnostics(if (flags#diagnostics) done#diag else None),
           anno = { frame = done#anno#frame + 1i64 | done#anno },
