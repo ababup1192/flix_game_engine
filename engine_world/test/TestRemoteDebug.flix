@@ -468,4 +468,17 @@ mod TestRemoteDebug {
         let badHost = App.Internal.LiveDebug.isAllowedHttpHeaders("evil.example:41234", "", "");
         let badOrigin = App.Internal.LiveDebug.isAllowedHttpHeaders("127.0.0.1:41234", "https://evil.example", "cross-site");
         Assert.assertTrue(okLocal and okCli and not badHost and not badOrigin)
+
+    @Test
+    def testIsAllowedOriginEdgeCases(): Unit \ Assert =
+        let cases =
+            ("", true)
+            :: ("http://127.0.0.1:5193", true)
+            :: ("https://[::1]:5192", true)
+            :: ("HTTP://LOCALHOST:5193/editor", true)
+            :: ("http://localhost.evil.com", false)
+            :: ("null", false)
+            :: ("file://localhost", false)
+            :: Nil;
+        Assert.assertTrue(List.forAll(match (o, want) -> App.Internal.LiveDebug.isAllowedOrigin(o) == want, cases))
 }

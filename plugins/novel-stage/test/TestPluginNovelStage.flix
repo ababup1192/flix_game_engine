@@ -1,7 +1,7 @@
 // TestPluginNovelStage — Plugin.NovelStage（不透明 ADT・Driver 版）の純粋テスト。
 mod TestPluginNovelStage {
 
-    use fge::{Clock, Yarn, YarnStorage}
+    use fge::{App, Clock, Yarn, YarnStorage}
     use Plugin.NovelStage
 
     pub enum Story
@@ -127,4 +127,53 @@ mod TestPluginNovelStage {
         let (st3, c3) = NovelStage.advance(drv, Clock.after(2.0, now0()), st2, c2);
         let (_, cBack) = NovelStage.rollback(drv, Clock.after(3.0, now0()), st3, c3);
         Assert.assertEq(expected = (1, 2, 1), (c1, c3, cBack))
+
+    @Test
+    pub def testWithCommandAfterRunsAfterStandardCommand(): Unit \ Assert =
+        let cfg = NovelStage.defaultConfig();
+        let drv: NovelStage.Driver[List[String]] =
+            NovelStage.driver(sampleProgram(), cfg, fitsAll)
+                |> NovelStage.withCommandAfter("window", (_r, cmd, acc) -> (cmd#name :: acc, Plugin.Conversation.Wants.Nothing));
+        let (st1, seen) = NovelStage.open(drv, "Start", now0(), NovelStage.empty(cfg), Nil);
+        let hasPage = NovelStage.viewModel({ x = 480.0, y = 300.0 }, 16.0, now0(), cfg, st1)
+            |> Option.flatMap(v -> NovelStage.frameViewRec(v)#page)
+            |> Option.nonEmpty;
+        Assert.assertEq(expected = (true, "window" :: Nil), (hasPage, seen))
+
+    @Test
+    pub def testToJsonWithNullExtPreservesCallerExtOnSnapshotDriver(): Unit \ Assert =
+        let cfg = NovelStage.defaultConfig();
+        let st0: NovelStage.Stage[Story] = NovelStage.empty(cfg);
+        let plainJson = NovelStage.toJson(st0);
+        let drv: NovelStage.Driver[Int32] =
+            NovelStage.driver(sampleProgram(), cfg, fitsAll)
+                |> NovelStage.withExtSnapshot(
+                    n -> Util.Json.Json.JNumber(Int32.toBigDecimal(n)),
+                    (_j, _fallback) -> -999
+                );
+        let restoredExt = NovelStage.fromJson(drv, now0(), plainJson, 42)
+            |> Result.map(snd);
+        Assert.assertEq(expected = Ok(42), restoredExt)
+
+    @Test
+    pub def testAttachLiveUpdatesExtOnTalkStart(): Unit \ Assert =
+        let cfg = NovelStage.defaultConfig();
+        let prog = sampleProgram();
+        let makeDrv = (p: Yarn.Program) ->
+            NovelStage.driver(p, cfg, fitsAll)
+                |> NovelStage.withCommand("audio", (_r, cmd, acc) -> (cmd#name :: acc, Plugin.Conversation.Wants.Nothing));
+        let initW = { prog = prog, stage = (NovelStage.empty(cfg): NovelStage.Stage[Story]), seen = (Nil: List[String]) };
+        let app = App.game({ init = initW, update = (_, w) -> w, view = (_, _) -> Nil, reloads = Nil })
+            |> NovelStage.attachLive({
+                programOf = w -> w#prog,
+                setProgram = (p, w) -> { prog = p | w },
+                driverOf = (p, _) -> makeDrv(p),
+                nowOf = _ -> now0(),
+                getStage = w -> w#stage,
+                setStage = (s, w) -> { stage = s | w },
+                extOf = w -> w#seen,
+                setExt = (e, w) -> { seen = e | w }
+            });
+        let starts = App.RemoteDebug.startsText(app);
+        Assert.assertTrue(String.contains({ substr = "talk\t" }, starts))
 }

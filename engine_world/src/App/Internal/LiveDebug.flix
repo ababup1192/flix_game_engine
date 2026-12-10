@@ -105,7 +105,7 @@ pub mod App.Internal.LiveDebug {
 
     /// Origin ヘッダが空（CLI 等）またはループバック由来か。
     pub def isAllowedOrigin(origin: String): Bool =
-        let s = String.trim(origin);
+        let s = String.toLowerCase(String.trim(origin));
         if (String.isEmpty(s)) true
         else {
             let afterScheme =

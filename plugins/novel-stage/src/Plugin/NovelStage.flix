@@ -172,6 +172,7 @@ pub mod Plugin.NovelStage {
         DriverData.Driver({ commands = Map.insert(name, onCmd, r#commands) | r })
 
     /// 標準コマンドの実行後に追加で呼ばれるハンドラを登録する（標準の立ち絵と Live2D を併用する等）。
+    /// 標準コマンドの引数解釈が失敗した場合でも呼ばれる。
     pub def withCommandAfter(name: String, onCmd: CommandHandler[ext], drv: Driver[ext]): Driver[ext] =
         let r = driverRec(drv);
         DriverData.Driver({ commandsAfter = Map.insert(name, onCmd, r#commandsAfter) | r })
@@ -194,6 +195,7 @@ pub mod Plugin.NovelStage {
         DriverData.Driver({ onChose = (rep, ln, e) -> f(rep, ln, prev(rep, ln, e)) | r })
 
     /// rollback・fromJson 時に ext をノード先頭の状態へ巻き戻すためのスナップショット関数を登録する。
+    /// backlog の各行にも保持されるため、snapshot は巻き戻しに要る値だけに小さく保つ。
     pub def withExtSnapshot(toJsonFn: ext -> Json, resetFn: (Json, ext) -> ext, drv: Driver[ext]): Driver[ext] =
         let r = driverRec(drv);
         DriverData.Driver({ extToJson = toJsonFn, extReset = resetFn | r })
@@ -573,8 +575,9 @@ pub mod Plugin.NovelStage {
                 match Map.get("kind", m) {
                     case Some(Json.JString("closed")) =>
                         let restoredExt = match Map.get("ext", m) {
-                            case Some(ej) => d#extReset(ej, ext)
-                            case None     => ext
+                            case Some(Json.JNull) => ext
+                            case Some(ej)         => d#extReset(ej, ext)
+                            case None             => ext
                         };
                         let storage = match Map.get("storage", m) {
                             case None     => Ok(YarnStorage.empty())
@@ -744,8 +747,9 @@ pub mod Plugin.NovelStage {
                 let bg = Map.get("backdrop", m) |> Option.map(j -> Plugin.Backdrop.markOr(box#backdrop, j)) |> Option.getWithDefault(box#backdrop);
                 let pg = Map.get("page", m) |> Option.flatMap(j -> Result.toOption(Plugin.MessagePage.fromJson(j))) |> Option.getWithDefault(box#page);
                 let nextExt = match Map.get("ext", m) {
-                    case Some(ej) => d#extReset(ej, box#ext)
-                    case None     => box#ext
+                    case Some(Json.JNull) => box#ext
+                    case Some(ej)         => d#extReset(ej, box#ext)
+                    case None             => box#ext
                 };
                 { portraits = p, backdrop = bg, page = pg, ext = nextExt | box }
             case _ => box
