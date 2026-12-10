@@ -23,6 +23,19 @@ pub mod App.Internal.LiveDebug {
         let maxBack = Int32.max(0, histLen - 1);
         Int32.max(0, Int32.min(maxBack, asked))
 
+    /// 鳴った効果音キューを直近イベント列（新しい順・最大 64 件）へ積む。
+    pub def appendEvents(frame: Int64, sounds: List[String], prev: List[(Int64, String)]): List[(Int64, String)] =
+        if (List.isEmpty(sounds)) prev
+        else List.take(64, List.append(sounds |> List.map(s -> (frame, s)), prev))
+
+    /// GET /state の 1 行目ヘッダ（frame / mode / history / scrub / events）を組み立てる。
+    pub def stateHeader(shownFrame: Int64, paused: Bool, histLen: Int32, scrub: Int32, events: List[(Int64, String)]): String =
+        let modeName = if (paused) "halted" else "running";
+        let evPart =
+            if (List.isEmpty(events)) ""
+            else " events=" + (events |> List.reverse |> List.map(match (f, name) -> "${f}:${name}") |> String.intercalate(","));
+        "ok frame=${shownFrame} mode=${modeName} history=${histLen} scrub=${scrub}${evPart}\n"
+
     /// 監視中の Doc のパスから、POST /doc の対象パスを選ぶ（明示指定 -> 最初の *.game.json -> 先頭）。
     pub def resolveDocPath(requested: Option[String], watchPaths: List[String]): Option[String] =
         match requested |> Option.map(String.trim) |> Option.filter(s -> not String.isEmpty(s)) {

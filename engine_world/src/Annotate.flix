@@ -49,7 +49,8 @@ pub mod Annotate {
         fpsAvg = Float64,                  // 直近フレームの dt の指数移動平均（0.0 = まだ計測していない）
         heavy = List[Int32],               // 重いコマの scrub 位置（小さい順。履歴と同じ数え方。空 = 持っていない）
         playing = Bool,                    // 止めた画面で履歴を再生中か
-        freeCamera = Option[FreeCamera]      // 自由カメラ（None = ゲームのカメラ）
+        freeCamera = Option[FreeCamera],   // 自由カメラ（None = ゲームのカメラ）
+        events = List[(Int64, String)]     // 直近の効果音イベント（新しい順・最大 64 件。ライブエディタのイベント帯用）
     }
 
     /// 一時停止中の 1 フレームぶんのマウスと画面の状態。App が effect で読んで渡す。
@@ -67,7 +68,7 @@ pub mod Annotate {
         { paused = false, frame = 0i64, zoom = 1.0, pan = Vec2.zero(),
           dragStart = None, prevLeftDown = false, prevPanActive = false,
           prevMouse = Vec2.zero(), toast = None, scrub = 0, scrubHold = 0, scrubShow = 0,
-          fpsAvg = 0.0, heavy = Nil, playing = false, freeCamera = None }
+          fpsAvg = 0.0, heavy = Nil, playing = false, freeCamera = None, events = Nil }
 
     /// 状態から見え方を組む。
     pub def viewOf(design: Vec2.Vec2, state: State): View =

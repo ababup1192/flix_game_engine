@@ -436,4 +436,11 @@ mod TestRemoteDebug {
             def readBytes(_, k) = k(Err(IoError.IoError(IoError.ErrorKind.NotFound, "disk")))
         };
         Assert.assertEq(expected = Ok(("assets/skycoin.game.json", "{\"heroSpeed\":240}")), result)
+
+    @Test
+    def testStateHeaderIncludesChronologicalEvents(): Unit \ Assert =
+        let evs = App.Internal.LiveDebug.appendEvents(10i64, "se_blip" :: Nil, Nil)
+            |> App.Internal.LiveDebug.appendEvents(25i64, "se_ok" :: Nil);
+        let line = App.Internal.LiveDebug.stateHeader(25i64, false, 26, 0, evs);
+        Assert.assertEq(expected = "ok frame=25 mode=running history=26 scrub=0 events=10:se_blip,25:se_ok\n", line)
 }

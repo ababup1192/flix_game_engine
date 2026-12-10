@@ -458,8 +458,11 @@ pub mod App.Internal.Runner {
         let advanced = traced#after;
         App.Internal.DevTools.hookRecordFrame(hooks, watchedTools, frame, advanced);
         let nextAudio = playAudio(app, frame#dt, traced, st#audio, App.Internal.DevTools.hookDucked(hooks, watchedTools), st#warnOnce);
-        // fps は debug 有効時だけ計測する（本番ビルドは履歴を積まず無負荷）。
-        let measuredAnno = if (flags#debug) Annotate.recordDt(frame#dt, st#anno) else st#anno;
+        // fps と効果音イベントは debug または telemetry 有効時だけ計測する（本番ビルドは履歴を積まず無負荷）。
+        let baseAnno = if (flags#debug) Annotate.recordDt(frame#dt, st#anno) else st#anno;
+        let measuredAnno =
+            if (flags#canDebug or opened#collecting) { events = App.Internal.LiveDebug.appendEvents(st#anno#frame, traced#sounds, st#anno#events) | baseAnno }
+            else baseAnno;
         let (painted, renderNs) = match paintedEarly {
             case Some(done) => done
             case None       => paintAndPresent(app, { anno = measuredAnno, stepState = nextStepState | st }, frame, advanced, fired)

@@ -904,11 +904,9 @@ pub mod App.RemoteDebug {
             case Err(message) => answer(message + "\n", reply, ctx)
             case Ok(stepParams) =>
                 let displayed = App.worldAt(ctx#history, ctx#anno#scrub, ctx#world);
-                let modeName = if (ctx#anno#paused) "halted" else "running";
                 let shownFrame = ctx#anno#frame - Int32.toInt64(ctx#anno#scrub);
-                let histLen = List.length(ctx#history);
-                answer("ok frame=${shownFrame} mode=${modeName} history=${histLen} scrub=${ctx#anno#scrub}\n" + viewBlock(app, stepParams, displayed),
-                       reply, ctx)
+                let header = App.Internal.LiveDebug.stateHeader(shownFrame, ctx#anno#paused, List.length(ctx#history), ctx#anno#scrub, ctx#anno#events);
+                answer(header + viewBlock(app, stepParams, displayed), reply, ctx)
         }
 
     /// POST /step: 本文の flow（1 行 1 手。start の無い手はいまの World から）を流し、結果を 1 応答に束ねて返す。
