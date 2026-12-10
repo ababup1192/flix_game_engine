@@ -194,9 +194,13 @@ func newNovelLiveHandler(gameDir, editorDir, engineDir string) http.Handler {
 		http.ServeFile(w, r, full)
 	})
 
+	// Unified AI memo inbox (/api/ai-memos, schemaVersion 2)
+	registerAiMemoRoutes(mux, gameDir)
+
 	// GET /api/ai-memo-counts
 	mux.HandleFunc("/api/ai-memo-counts", func(w http.ResponseWriter, r *http.Request) {
 		counts := map[string]int{}
+		inboxCounts := countYarnInboxMemos(gameDir)
 		for _, rel := range listNovelYarnFiles(gameDir) {
 			data, err := os.ReadFile(filepath.Join(gameDir, rel))
 			if err != nil {
@@ -208,7 +212,12 @@ func newNovelLiveHandler(gameDir, editorDir, engineDir string) http.Handler {
 					n++
 				}
 			}
-			counts[rel] = n
+			counts[rel] = n + inboxCounts[rel]
+		}
+		for rel, n := range inboxCounts {
+			if _, ok := counts[rel]; !ok {
+				counts[rel] = n
+			}
 		}
 		writeJSON(w, http.StatusOK, counts)
 	})

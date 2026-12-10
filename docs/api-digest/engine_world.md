@@ -238,6 +238,8 @@
   `pub def withAnnotationContext(f: w -> Annotate.Context[t, h] \ ef, app: App[w, ef]): App[w, ef] with SortingLayer[t], ToString[t], SortingLayer[h], ToString[h]`
 - World の 1 行サマリ（例: "phase=Playing ball=(163.2,207.9) lives=3"）を繋ぐ。
   `pub def withStatusLine(f: w -> String \ ef, app: App[w, ef]): App[w, ef]`
+- 既存の statusLine を消さずに末尾へ 1 語足す（プラグインが既存のゲーム statusLine へ追記する用途）。
+  `pub def appendStatusLine(f: w -> String \ ef, app: App[w, ef]): App[w, ef]`
 - リモートデバッグ（HTTP）の POST /render が実行する「描き出しの実体」を繋ぐ。
   `pub def onRenderRequest(f: Unit -> List[String] \ IO, app: App[w, ef]): App[w, ef]`
 - 渡した World を 1 枚の PNG に描き、書いたパスを返す関数を繋ぐ（中身は SceneRender の 1 場面と同じ描き方）。
@@ -298,6 +300,8 @@
   `pub type alias Start[w] = { name = String, doc = String, args = Map[String, String], build = (w, Map[String, String]) -> Result[String, w] }`
 - 始まりの登録簿を繋ぐ。繋いだゲームは起動もここを通る（環境変数 START が無ければ先頭の始まり）。
   `pub def withStarts(starts: List[Start[w]], app: App[w, ef]): App[w, ef]`
+- 既存の始まりの登録簿を消さずに末尾へ 1 つ足す（同名があれば差し替え・先頭の既定起動先は保つ）。
+  `pub def addStart(start: Start[w], app: App[w, ef]): App[w, ef]`
 - 描き出しの場面（make render-all が描く 1 枚）を組む関数を、始まりとして繋ぐ。name は場面の名前（build/shots/<名前>.png と同じ字）で、
   `pub def withShots(shots: List[Start[w]], app: App[w, ef]): App[w, ef]`
 - 描き出しの場面の始まりの名前（`shot:<場面>`）。

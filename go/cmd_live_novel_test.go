@@ -64,3 +64,45 @@ func TestNovelLiveHandlerConfigYarnPlayVocabAndAsset(t *testing.T) {
 		t.Fatalf("unexpected /api/vocab: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestNovelLiveHandlerUnifiedAiMemosV2(t *testing.T) {
+	gameDir := t.TempDir()
+	edDir := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(gameDir, "assets", "talk"), 0o755)
+	_ = os.WriteFile(filepath.Join(edDir, "index.html"), []byte("<h1>Novel</h1>"), 0o644)
+	_ = os.WriteFile(filepath.Join(gameDir, "project.json"), []byte(`{"title":"統一メモ検証","designWidth":480,"designHeight":300}`), 0o644)
+	_ = os.WriteFile(filepath.Join(gameDir, "assets", "talk", "01_start.yarn"), []byte("title: Start\n---\n// @ai 既存インラインメモ\n旅人: こんにちは\n===\n"), 0o644)
+
+	h := newNovelLiveHandler(gameDir, edDir, "")
+
+	// POST /api/ai-memos with both object & yarn targets
+	body := `{"inbox":[
+		{"id":"m1","text":"ボスの速度を下げて","target":{"id":"boss","label":"ボス"}},
+		{"id":"m2","text":"ここもう少し切なく","target":{"file":"assets/talk/01_start.yarn","node":"Start","line":4}}
+	]}`
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/ai-memos", strings.NewReader(body)))
+	if rec.Code != 200 {
+		t.Fatalf("POST /api/ai-memos failed: %d %s", rec.Code, rec.Body.String())
+	}
+
+	// Verify inbox.json has schemaVersion 2 and normalized target.kind
+	raw, err := os.ReadFile(filepath.Join(gameDir, "debug", "ai-memos", "inbox.json"))
+	if err != nil {
+		t.Fatalf("inbox.json missing: %v", err)
+	}
+	if !strings.Contains(string(raw), `"schemaVersion": 2`) || !strings.Contains(string(raw), `"kind": "object"`) || !strings.Contains(string(raw), `"kind": "yarn"`) {
+		t.Fatalf("unexpected inbox.json: %s", string(raw))
+	}
+
+	// GET /api/ai-memo-counts should sum 1 inline // @ai + 1 inbox yarn memo = 2
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/ai-memo-counts", nil))
+	var counts map[string]int
+	if err := json.Unmarshal(rec.Body.Bytes(), &counts); err != nil {
+		t.Fatalf("GET /api/ai-memo-counts bad json: %v", err)
+	}
+	if counts["assets/talk/01_start.yarn"] != 2 {
+		t.Fatalf("expected 2 memos (1 inline + 1 inbox), got %v", counts)
+	}
+}

@@ -1,0 +1,18 @@
+{
+  "name": "novel-stage",
+  "summary": "画風・画面比に依存しないノベル舞台（既存 6 プラグインの合成・Yarn コマンド配線・ライブエディタ接続口）。描く物は持たず ViewModel だけ返す。Plugin.NovelStage",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [
+    "conversation",
+    "backlog",
+    "auto-skip",
+    "portraits",
+    "backdrop",
+    "message-page"
+  ],
+  "engine": "",
+  "usage": "World に stage = NovelStage.empty(cfg)（ハイブリッドなら Option[NovelStage.State[c]]）を持ち、tick/advance で進める。描画は NovelStage.viewModel(viewport, textHeight, now, cfg, st) をゲームの画風で描く。Game.app に NovelStage.attachLive(...) を繋ぐと bin/fge live の行再生・追従・変数編集が自動で動く"
+}

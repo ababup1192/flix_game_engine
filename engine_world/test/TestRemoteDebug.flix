@@ -443,4 +443,21 @@ mod TestRemoteDebug {
             |> App.Internal.LiveDebug.appendEvents(25i64, "se_ok" :: Nil);
         let line = App.Internal.LiveDebug.stateHeader(25i64, false, 26, 0, evs);
         Assert.assertEq(expected = "ok frame=25 mode=running history=26 scrub=0 events=10:se_blip,25:se_ok\n", line)
+
+    @Test
+    def testAddStartPreservesFirstStart(): Unit \ Assert =
+        let s1 = { name = "title", doc = "Title", args = Map.empty(), build = (w, _) -> Ok(w) };
+        let s2 = { name = "talk", doc = "Talk", args = Map.empty(), build = (w, _) -> Ok(w) };
+        let app = App.game({ init = 0, update = (_, w) -> w, view = (_, _) -> Nil, reloads = Nil })
+            |> App.withStarts(s1 :: Nil)
+            |> App.addStart(s2);
+        Assert.assertEq(expected = "title\tTitle\ntalk\tTalk\n", App.RemoteDebug.startsText(app))
+
+    @Test
+    def testAppendStatusLineCombinesExistingAndNew(): Unit \ Assert =
+        let app = App.game({ init = 7, update = (_, w) -> w, view = (_, _) -> Nil, reloads = Nil })
+            |> App.withStatusLine(w -> "score=${w}")
+            |> App.appendStatusLine(_ -> "line=01_start.yarn:12");
+        let got = App.Internal.RecFields.toolsOf(App.rec(app))#statusLine |> Option.map(f -> f(7)) |> Option.getWithDefault("");
+        Assert.assertEq(expected = "score=7 line=01_start.yarn:12", got)
 }

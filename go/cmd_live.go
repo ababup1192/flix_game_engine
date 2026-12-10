@@ -515,41 +515,166 @@ func listenLivePort(startPort int, strict bool) (net.Listener, int, error) {
 	return nil, 0, fmt.Errorf("127.0.0.1:%d 付近に空きポートがありません", startPort)
 }
 
+func resolvePrimaryDocPath(gameDir string) (docPath, schemaPath string) {
+	projPath := filepath.Join(gameDir, "project.json")
+	docPath = filepath.Join(gameDir, "assets", "game.json")
+	schemaPath = filepath.Join(gameDir, "assets", "game.schema.json")
+	body, err := os.ReadFile(projPath)
+	if err != nil {
+		return
+	}
+	var proj struct {
+		Editor struct {
+			Resources []struct {
+				Pattern string `json:"pattern"`
+				Schema  string `json:"schema"`
+				Role    string `json:"role"`
+			} `json:"resources"`
+		} `json:"editor"`
+	}
+	if json.Unmarshal(body, &proj) != nil {
+		return
+	}
+	for _, r := range proj.Editor.Resources {
+		if r.Role == "tuning" && r.Pattern != "" && !strings.Contains(r.Pattern, "*") {
+			docPath = filepath.Join(gameDir, filepath.FromSlash(r.Pattern))
+			if r.Schema != "" {
+				schemaPath = filepath.Join(gameDir, filepath.FromSlash(r.Schema))
+			}
+			return
+		}
+	}
+	return
+}
+
+// registerAiMemoRoutes mounts the unified /api/ai-memos endpoint (schemaVersion 2,
+// supporting target.kind == "object" and "yarn") for both game and novel live editors.
+func registerAiMemoRoutes(mux *http.ServeMux, gameDir string) {
+	projPath := filepath.Join(gameDir, "project.json")
+	memoDir := filepath.Join(gameDir, "debug", "ai-memos")
+	mux.HandleFunc("/api/ai-memos", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		inboxPath := filepath.Join(memoDir, "inbox.json")
+		archivePath := filepath.Join(memoDir, "archive.json")
+		activityPath := filepath.Join(memoDir, "activity.json")
+		if r.Method == http.MethodPost {
+			b, err := io.ReadAll(r.Body)
+			if err != nil {
+				http.Error(w, err.Error(), 400)
+				return
+			}
+			var payload map[string]any
+			if err := json.Unmarshal(b, &payload); err != nil {
+				http.Error(w, err.Error(), 400)
+				return
+			}
+			_ = os.MkdirAll(memoDir, 0o755)
+			docPath, _ := resolvePrimaryDocPath(gameDir)
+			var curDoc any = map[string]any{}
+			if db, err := os.ReadFile(docPath); err == nil {
+				_ = json.Unmarshal(db, &curDoc)
+			}
+			title, _ := detectLiveProject(projPath)
+			memos := normalizeAiMemos(payload["inbox"])
+			inboxObj := map[string]any{
+				"schemaVersion": 2,
+				"updatedAt":     time.Now().UTC().Format(time.RFC3339),
+				"project":       map[string]any{"title": title},
+				"currentDoc":    curDoc,
+				"memos":         memos,
+			}
+			if ib, err := json.MarshalIndent(inboxObj, "", "  "); err == nil {
+				_ = os.WriteFile(inboxPath, append(ib, '\n'), 0o644)
+			}
+			if payload["archive"] != nil {
+				if ab, err := json.MarshalIndent(payload["archive"], "", "  "); err == nil {
+					_ = os.WriteFile(archivePath, append(ab, '\n'), 0o644)
+				}
+			}
+			_, _ = w.Write([]byte(`{"ok":true}`))
+			return
+		}
+		inbox := []any{}
+		archive := []any{}
+		activity := []any{}
+		if b, err := os.ReadFile(inboxPath); err == nil {
+			var obj map[string]any
+			if json.Unmarshal(b, &obj) == nil {
+				if m, ok := obj["memos"].([]any); ok {
+					inbox = m
+				}
+			}
+		}
+		if b, err := os.ReadFile(archivePath); err == nil {
+			_ = json.Unmarshal(b, &archive)
+		}
+		if b, err := os.ReadFile(activityPath); err == nil {
+			_ = json.Unmarshal(b, &activity)
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"inbox": inbox, "archive": archive, "activity": activity})
+	})
+}
+
+func normalizeAiMemos(raw any) []any {
+	items, ok := raw.([]any)
+	if !ok {
+		return []any{}
+	}
+	out := make([]any, 0, len(items))
+	for _, it := range items {
+		m, ok := it.(map[string]any)
+		if !ok {
+			out = append(out, it)
+			continue
+		}
+		if tgt, ok := m["target"].(map[string]any); ok {
+			if _, hasKind := tgt["kind"]; !hasKind {
+				if _, hasFile := tgt["file"]; hasFile {
+					tgt["kind"] = "yarn"
+				} else {
+					tgt["kind"] = "object"
+				}
+			}
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+func countYarnInboxMemos(gameDir string) map[string]int {
+	counts := map[string]int{}
+	inboxPath := filepath.Join(gameDir, "debug", "ai-memos", "inbox.json")
+	b, err := os.ReadFile(inboxPath)
+	if err != nil {
+		return counts
+	}
+	var obj struct {
+		Memos []struct {
+			Target struct {
+				Kind string `json:"kind"`
+				File string `json:"file"`
+			} `json:"target"`
+		} `json:"memos"`
+	}
+	if json.Unmarshal(b, &obj) != nil {
+		return counts
+	}
+	for _, m := range obj.Memos {
+		if m.Target.Kind == "yarn" && m.Target.File != "" {
+			rel := filepath.ToSlash(strings.TrimPrefix(m.Target.File, "./"))
+			counts[rel]++
+		}
+	}
+	return counts
+}
+
 func newLiveHandler(gameDir, editorDir string) http.Handler {
 	projPath := filepath.Join(gameDir, "project.json")
 	webDir := filepath.Join(gameDir, "build", "web-telemetry")
-	memoDir := filepath.Join(gameDir, "debug", "ai-memos")
 	flowsDir := filepath.Join(gameDir, "flows")
 
 	resolvePrimaryDoc := func() (docPath, schemaPath string) {
-		docPath = filepath.Join(gameDir, "assets", "game.json")
-		schemaPath = filepath.Join(gameDir, "assets", "game.schema.json")
-		body, err := os.ReadFile(projPath)
-		if err != nil {
-			return
-		}
-		var proj struct {
-			Editor struct {
-				Resources []struct {
-					Pattern string `json:"pattern"`
-					Schema  string `json:"schema"`
-					Role    string `json:"role"`
-				} `json:"resources"`
-			} `json:"editor"`
-		}
-		if json.Unmarshal(body, &proj) != nil {
-			return
-		}
-		for _, r := range proj.Editor.Resources {
-			if r.Role == "tuning" && r.Pattern != "" && !strings.Contains(r.Pattern, "*") {
-				docPath = filepath.Join(gameDir, filepath.FromSlash(r.Pattern))
-				if r.Schema != "" {
-					schemaPath = filepath.Join(gameDir, filepath.FromSlash(r.Schema))
-				}
-				return
-			}
-		}
-		return
+		return resolvePrimaryDocPath(gameDir)
 	}
 
 	mux := http.NewServeMux()
@@ -613,66 +738,7 @@ func newLiveHandler(gameDir, editorDir string) http.Handler {
 		_, _ = w.Write([]byte("{}"))
 	})
 
-	mux.HandleFunc("/api/ai-memos", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json; charset=utf-8")
-		inboxPath := filepath.Join(memoDir, "inbox.json")
-		archivePath := filepath.Join(memoDir, "archive.json")
-		activityPath := filepath.Join(memoDir, "activity.json")
-		if r.Method == http.MethodPost {
-			b, err := io.ReadAll(r.Body)
-			if err != nil {
-				http.Error(w, err.Error(), 400)
-				return
-			}
-			var payload map[string]any
-			if err := json.Unmarshal(b, &payload); err != nil {
-				http.Error(w, err.Error(), 400)
-				return
-			}
-			_ = os.MkdirAll(memoDir, 0o755)
-			docPath, _ := resolvePrimaryDoc()
-			var curDoc any = map[string]any{}
-			if db, err := os.ReadFile(docPath); err == nil {
-				_ = json.Unmarshal(db, &curDoc)
-			}
-			title, _ := detectLiveProject(projPath)
-			inboxObj := map[string]any{
-				"schemaVersion": 1,
-				"updatedAt":     time.Now().UTC().Format(time.RFC3339),
-				"project":       map[string]any{"title": title},
-				"currentDoc":    curDoc,
-				"memos":         payload["inbox"],
-			}
-			if ib, err := json.MarshalIndent(inboxObj, "", "  "); err == nil {
-				_ = os.WriteFile(inboxPath, append(ib, '\n'), 0o644)
-			}
-			if payload["archive"] != nil {
-				if ab, err := json.MarshalIndent(payload["archive"], "", "  "); err == nil {
-					_ = os.WriteFile(archivePath, append(ab, '\n'), 0o644)
-				}
-			}
-			_, _ = w.Write([]byte(`{"ok":true}`))
-			return
-		}
-		inbox := []any{}
-		archive := []any{}
-		activity := []any{}
-		if b, err := os.ReadFile(inboxPath); err == nil {
-			var obj map[string]any
-			if json.Unmarshal(b, &obj) == nil {
-				if m, ok := obj["memos"].([]any); ok {
-					inbox = m
-				}
-			}
-		}
-		if b, err := os.ReadFile(archivePath); err == nil {
-			_ = json.Unmarshal(b, &archive)
-		}
-		if b, err := os.ReadFile(activityPath); err == nil {
-			_ = json.Unmarshal(b, &activity)
-		}
-		_ = json.NewEncoder(w).Encode(map[string]any{"inbox": inbox, "archive": archive, "activity": activity})
-	})
+	registerAiMemoRoutes(mux, gameDir)
 
 	mux.HandleFunc("/api/flows", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")

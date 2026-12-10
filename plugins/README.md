@@ -37,10 +37,12 @@
 - `message-page` — メッセージウィンドウの頁（ADV・NVL・頁に入るか・行ごとの字の倍率・`<<text>>` の引数の表）。conversation に頼らない純粋な関数
 - `portraits` — 立ち絵と小物の層（出す・替える・消す・遅れて消す・話し手を前へ・聞き手を暗く）・Doc の標準の欄の読み・セーブの Json・`<<show>>` `<<hide>>` の引数の表。描く物は持たず view で描く元の一覧を返す。conversation に頼らない
 - `backdrop` — 背景の層（今と前の 2 枚を重ねて切り替える・時間帯の grade・Doc の標準の欄の読み・セーブの Json・`<<bg>>` の引数の表）。描く物は持たず view で今・前・重ねの進みを返す。conversation に頼らない
+- `novel-stage` — 画風・画面比に依存しないノベル舞台の接着プラグイン（上記 6 プラグインの合成・標準コマンド配線・ライブエディタ自動接続 `attachLive`）。描く物は持たず `ViewModel` だけ返す
 
 ## ノベルとしてそろえる
 
-ノベルの舞台は 1 本では足さず、`conversation` ＋ `backlog` ＋ `auto-skip` ＋ `portraits` ＋ `message-page` ＋ `backdrop` ＋ `save-slots` を足してゲームがつなぐ。
+標準構成をまとめて繋ぐなら `bin/fge plugin add novel-stage` で 6 プラグイン（`conversation` ＋ `backlog` ＋ `auto-skip` ＋ `portraits` ＋ `message-page` ＋ `backdrop`）とライブエディタ接続口（`Plugin.NovelStage.attachLive`）を一度に入れられる。
+個別に組み合わせたい場合は各プラグインを個別に足し、以下をゲーム側で繋ぐ:
 `hooks#command` で `<<show>>` `<<hide>>` は `Portraits.…OfArgs`・`<<bg>>` は `Backdrop.cueOfArgs`・`<<text>>` は `MessagePage.styleOfArgs`・`<<window nvl|bottom|off>>` は `MessagePage.withMode`（Mode の Adv・Nvl・Off）・`<<window clear>>` は `MessagePage.clear` へ振り分け、
 `hooks#line` で `Backlog.recordLine` の後に `MessagePage.show(fits, MessagePage.withRead(Backlog.lastWasRead(w), 行), w#page)` と `Portraits.withSpeaker`。
 `hooks#snapshot` と `hooks#reset` は `Portraits.markToJson`・`Backdrop.markToJson`・`MessagePage.toJson` を 1 つの object に合わせ、戻す時は各 `…Or` で読む（Silent の流し直しでは `Backdrop.settle`・`Portraits.settle`）。

@@ -499,6 +499,21 @@ pub mod App {
     pub def withStatusLine(f: w -> String \ ef, app: App[w, ef]): App[w, ef] =
         App.App(App.Internal.RecFields.mapTools(g -> { statusLine = Some(f) | g }, rec(app)))
 
+    /// 既存の statusLine を消さずに末尾へ 1 語足す（プラグインが既存のゲーム statusLine へ追記する用途）。
+    pub def appendStatusLine(f: w -> String \ ef, app: App[w, ef]): App[w, ef] =
+        let r = rec(app);
+        let combined = match App.Internal.RecFields.toolsOf(r)#statusLine {
+            case None => f
+            case Some(prev) => w -> {
+                let a = String.trim(prev(w));
+                let b = String.trim(f(w));
+                if (String.isEmpty(a)) b
+                else if (String.isEmpty(b)) a
+                else "${a} ${b}"
+            }
+        };
+        App.App(App.Internal.RecFields.mapTools(g -> { statusLine = Some(combined) | g }, r))
+
     /// リモートデバッグ（HTTP）の POST /render が実行する「描き出しの実体」を繋ぐ。
     /// f は Docs から決定的な場面を組み立てて PNG に描き出し、そのファイルパスの列を返す
     /// （SceneRender.all の中身をそのまま渡せる形）。走行中のプレイ状態を読んだり変えたりしない
@@ -716,6 +731,17 @@ pub mod App {
     /// 場面を組む手順を動画・テスト・flow ごとに手で書くと、同じ場面のはずの物が少しずつずれる。
     pub def withStarts(starts: List[Start[w]], app: App[w, ef]): App[w, ef] =
         App.App(App.Internal.RecFields.mapScenes(g -> { starts = starts | g }, rec(app)))
+
+    /// 既存の始まりの登録簿を消さずに末尾へ 1 つ足す（同名があれば差し替え・先頭の既定起動先は保つ）。
+    pub def addStart(start: Start[w], app: App[w, ef]): App[w, ef] =
+        let r = rec(app);
+        let cur = App.Internal.RecFields.scenesOf(r)#starts;
+        let next =
+            if (List.exists(s -> s#name == start#name, cur))
+                cur |> List.map(s -> if (s#name == start#name) start else s)
+            else
+                List.append(cur, start :: Nil);
+        App.App(App.Internal.RecFields.mapScenes(g -> { starts = next | g }, r))
 
     /// 描き出しの場面（make render-all が描く 1 枚）を組む関数を、始まりとして繋ぐ。name は場面の名前（build/shots/<名前>.png と同じ字）で、
     /// 引くときは `shot:<名前>`（START・flow の start・POST /start・`SHOT=<名前> make run`）。描き出しと実機が同じ関数で World を組むので、

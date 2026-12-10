@@ -146,6 +146,10 @@ pub mod Plugin.Conversation {
     /// 今の Yarn の変数と訪れた数。閉じた後も残るので、次の会話の openWith へ渡せば変数を持ち越せる。
     pub def storageOf(w: { conversation = State[c] | r }): YarnStorage.Storage = YarnRunner.storageOf(w#conversation#runner)
 
+    /// 今の Yarn の変数・訪れた数を差し替える（ライブエディタの POST /vars 連携用）。
+    pub def withStorage(storage: YarnStorage.Storage, w: { conversation = State[c] | r }): { conversation = State[c] | r } =
+        { conversation = { runner = YarnRunner.withStorage(storage, w#conversation#runner) | w#conversation } | w }
+
     /// 今の戻る先（ノードの頭の舞台と、今の所のブックマーク）。台詞の行ごとに履歴へ足す。
     pub def markOf(w: { conversation = State[c] | r }): Option[Mark] =
         YarnRunner.bookmarkOf(w#conversation#runner) |> Option.map(b -> { bookmark = b, entry = w#conversation#entry#at, serial = w#conversation#serial })
