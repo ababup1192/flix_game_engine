@@ -81,4 +81,44 @@ mod TestLive2d {
                 }
             case _ => assertTrue(false)
         }
+
+    @Test
+    def testPose3ParseAndExclusivePartSwitch(): Unit \ Assert =
+        let json = "{\"Type\":\"Live2D Pose\",\"FadeInTime\":0.5,\"Groups\":[[{\"Id\":\"PartArmA\",\"Link\":[]},{\"Id\":\"PartArmB\",\"Link\":[]}]]}";
+        match Live2dPose.parse(json) {
+            case Err(_) => assertTrue(false)
+            case Ok(doc) =>
+                let partMap = Map#{"PartArmA" => 0, "PartArmB" => 1};
+                // モーション指定なし → 先頭 PartArmA=1.0, PartArmB=0.0
+                let res0 = Live2dPose.resolvePartOpacities(doc, partMap, Map.empty());
+                assertEq(expected = Vector#{(0, 1.0), (1, 0.0)}, res0);
+                // モーションで PartArmB=1.0 指定 → PartArmA=0.0, PartArmB=1.0
+                let res1 = Live2dPose.resolvePartOpacities(doc, partMap, Map#{"PartArmB" => 1.0});
+                assertEq(expected = Vector#{(0, 0.0), (1, 1.0)}, res1)
+        }
+
+    @Test
+    def testMotion3ParseAndLinearBezierEval(): Unit \ Assert =
+        let json = "{\"Version\":3,\"Meta\":{\"Duration\":2.0,\"Fps\":30.0,\"Loop\":true},\"Curves\":[{\"Target\":\"Parameter\",\"Id\":\"ParamAngleX\",\"Segments\":[0,0,0,1,10,2,2,20]}]}";
+        match Live2dMotion.parse(json) {
+            case Err(_) => assertTrue(false)
+            case Ok(clip) =>
+                let sHalf = Live2dMotion.sampleAt(clip, 0.5);
+                assertEq(expected = Some(5.0), Map.get("ParamAngleX", sHalf#params));
+                let sStep = Live2dMotion.sampleAt(clip, 1.5);
+                assertEq(expected = Some(10.0), Map.get("ParamAngleX", sStep#params))
+        }
+
+    @Test
+    def testPhysics3ParseAndStepProducesSway(): Unit \ Assert =
+        let json = "{\"Version\":3,\"PhysicsSettings\":[{\"Id\":\"P1\",\"Input\":[{\"Source\":{\"Target\":\"Parameter\",\"Id\":\"ParamAngleX\"},\"Weight\":100,\"Type\":\"X\",\"Reflect\":false}],\"Output\":[{\"Destination\":{\"Target\":\"Parameter\",\"Id\":\"ParamHairFront\"},\"VertexIndex\":1,\"Scale\":1.5,\"Weight\":100,\"Type\":\"Angle\",\"Reflect\":false}],\"Vertices\":[{\"Mobility\":1,\"Delay\":1,\"Acceleration\":1,\"Radius\":0},{\"Mobility\":0.95,\"Delay\":0.9,\"Acceleration\":1.5,\"Radius\":3}]}]}";
+        match Live2dPhysics.parse(json) {
+            case Err(_) => assertTrue(false)
+            case Ok(doc) =>
+                let st0 = Live2dPhysics.initialState(doc);
+                let (st1, _o1) = Live2dPhysics.step(doc, Map#{"ParamAngleX" => 30.0}, 0.016, st0);
+                let (_st2, o2) = Live2dPhysics.step(doc, Map#{"ParamAngleX" => 30.0}, 0.016, st1);
+                let sway = Option.getWithDefault(0.0, Map.get("ParamHairFront", o2));
+                assertTrue(sway > 0.0)
+        }
 }

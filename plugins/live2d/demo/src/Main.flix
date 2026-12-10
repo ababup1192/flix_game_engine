@@ -1,9 +1,9 @@
-// Live2D Desktop PoC — Hiyori.moc3 を JDK 22+ FFM + Render.texturedPolygon で描画するデモ。
-// マウス位置で顔・視線・体を追従し、呼吸と瞬きを純粋な World 更新で進める。
+// Live2D Desktop PoC — Hiyori.moc3 + pose3 + motion3 + physics3 を JDK 22+ FFM + Render.texturedPolygon で描画するデモ。
+// マウス位置で顔・視線・体を追従、Space キーで待機モーション ON/OFF、物理振り子で髪・リボン・スカートが揺れる。
 
 import java.io.File
-import java.lang.Math
 import java.lang.Throwable
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 
 use fge::{App, LwjglLayer, Resources}
@@ -11,26 +11,49 @@ use fge::{App, LwjglLayer, Resources}
 mod DemoWorld {
     use fge::{App, GameEngine, Num}
 
-    /// 再生状態（World に持つ軽量な純粋データ）。
+    /// 再生状態（World に持つ軽量な純粋データ。物理状態も含めて決定的）。
     pub type alias State = {
         elapsed = Float64,
         aimX = Float64,
         aimY = Float64,
+        motionEnabled = Bool,
+        physics = Live2dPhysics.State,
+        physicsOut = Map[String, Float64],
         quitting = Bool
     }
 
-    pub def initial(): State =
-        { elapsed = 0.0, aimX = 0.0, aimY = 0.0, quitting = false }
+    pub def initial(physicsDoc: Live2dPhysics.PhysicsDoc): State = {
+        elapsed = 0.0,
+        aimX = 0.0,
+        aimY = 0.0,
+        motionEnabled = true,
+        physics = Live2dPhysics.initialState(physicsDoc),
+        physicsOut = Map.empty(),
+        quitting = false
+    }
 
-    pub def update(frame: App.Frame, _res: DemoRes.Res, w: State): State =
+    pub def update(frame: App.Frame, res: DemoRes.Res, w: State): State =
         let vp = frame#viewport;
         let nx = Num.clamp(-1.0, 1.0, (frame#cursor#x / vp#x - 0.5) * 2.0);
         let ny = Num.clamp(-1.0, 1.0, (0.5 - frame#cursor#y / vp#y) * 2.0);
         let smooth = Num.clamp(0.0, 1.0, frame#dt * 8.0);
         let ax = w#aimX + (nx - w#aimX) * smooth;
         let ay = w#aimY + (ny - w#aimY) * smooth;
+        let toggleMotion = App.justPressed(GameEngine.Key.Space, frame);
+        let motionOn = if (toggleMotion) not w#motionEnabled else w#motionEnabled;
         let quit = w#quitting or App.justPressed(GameEngine.Key.Escape, frame);
-        { elapsed = w#elapsed + frame#dt, aimX = ax, aimY = ay, quitting = quit }
+        let nextElapsed = w#elapsed + frame#dt;
+        let baseParams = DemoRes.buildBaseParamMap(res, nextElapsed, ax, ay, motionOn);
+        let (nextPhys, physOut) = Live2dPhysics.step(res#physicsDoc, baseParams, frame#dt, w#physics);
+        {
+            elapsed = nextElapsed,
+            aimX = ax,
+            aimY = ay,
+            motionEnabled = motionOn,
+            physics = nextPhys,
+            physicsOut = physOut,
+            quitting = quit
+        }
 }
 
 mod DemoRes {
@@ -38,32 +61,60 @@ mod DemoRes {
 
     pub type alias Res = {
         evaluator = Live2dCore.Evaluator,
-        paramMap = Map[String, Int32]
+        paramMap = Map[String, Int32],
+        partMap = Map[String, Int32],
+        poseDoc = Live2dPose.PoseDoc,
+        idleMotion = Option[Live2dMotion.MotionClip],
+        physicsDoc = Live2dPhysics.PhysicsDoc
     }
 
-    pub def view(_ctx: App.ViewCtx, res: Res, w: DemoWorld.State): List[Render.PlacedItem] =
-        let p = (name, value, acc) ->
-            match Map.get(name, res#paramMap) {
-                case Some(idx) => (idx, value) :: acc
-                case None      => acc
-            };
-        let t = w#elapsed;
+    pub def buildBaseParamMap(res: Res, t: Float64, aimX: Float64, aimY: Float64,
+                              motionOn: Bool): Map[String, Float64] =
+        let fromMotion =
+            if (motionOn)
+                match res#idleMotion {
+                    case Some(clip) => (Live2dMotion.sampleAt(clip, t))#params
+                    case None       => Map.empty()
+                }
+            else Map.empty();
         let breath = (PortableMath.sin(t * 2.0) + 1.0) * 0.5;
         let phase = t - Int32.toFloat64(Float64.clampToInt32(min = 0, max = 1000000, nanValue = 0, t / 4.0)) * 4.0;
         let eyeOpen = if (phase > 3.82 and phase < 3.94) 0.0 else 1.0;
-        let paramList = Nil
-            |> p("ParamAngleX", w#aimX * 30.0)
-            |> p("ParamAngleY", w#aimY * 30.0)
-            |> p("ParamAngleZ", w#aimX * w#aimY * -15.0)
-            |> p("ParamEyeBallX", w#aimX)
-            |> p("ParamEyeBallY", w#aimY)
-            |> p("ParamBodyAngleX", w#aimX * 10.0)
-            |> p("ParamBreath", breath)
-            |> p("ParamEyeLOpen", eyeOpen)
-            |> p("ParamEyeROpen", eyeOpen);
+        let addParam = (name, delta, m) -> {
+            let cur = Option.getWithDefault(0.0, Map.get(name, m));
+            Map.insert(name, cur + delta, m)
+        };
+        fromMotion
+            |> addParam("ParamAngleX", aimX * 30.0)
+            |> addParam("ParamAngleY", aimY * 30.0)
+            |> addParam("ParamAngleZ", aimX * aimY * -15.0)
+            |> addParam("ParamEyeBallX", aimX)
+            |> addParam("ParamEyeBallY", aimY)
+            |> addParam("ParamBodyAngleX", aimX * 10.0)
+            |> Map.insert("ParamBreath", breath)
+            |> Map.insert("ParamEyeLOpen", eyeOpen)
+            |> Map.insert("ParamEyeROpen", eyeOpen)
+
+    pub def view(_ctx: App.ViewCtx, res: Res, w: DemoWorld.State): List[Render.PlacedItem] =
+        let baseParams = buildBaseParamMap(res, w#elapsed, w#aimX, w#aimY, w#motionEnabled);
+        let mergedParams = Map.foldLeftWithKey((m, k, v) -> Map.insert(k, v, m), baseParams, w#physicsOut);
+        let paramPairsRev = Map.foldLeftWithKey((acc, name, v) -> {
+            match Map.get(name, res#paramMap) {
+                case Some(idx) => (idx, v) :: acc
+                case None      => acc
+            }
+        }, Nil, mergedParams);
+        let motionPartOps =
+            if (w#motionEnabled)
+                match res#idleMotion {
+                    case Some(clip) => (Live2dMotion.sampleAt(clip, w#elapsed))#partOpacities
+                    case None       => Map.empty()
+                }
+            else Map.empty();
+        let partOps = Live2dPose.resolvePartOpacities(res#poseDoc, res#partMap, motionPartOps);
         let input: Live2dCore.EvalInput = {
-            params = List.toVector(paramList),
-            partOpacities = Vector#{}
+            params = List.toVector(List.reverse(paramPairsRev)),
+            partOpacities = partOps
         };
         let drawables = Live2dCore.evaluate(res#evaluator, input);
         let placement: Live2dBatch.Placement = {
@@ -85,11 +136,28 @@ def readBytes(path: String): Result[String, Vector[Int8]] \ IO =
         case e: Throwable => Err("ファイルを読み込めない: ${path} (${e.toString()})")
     }
 
+def readText(path: String): Result[String, String] \ IO =
+    try {
+        let f = new File(path);
+        Ok(Files.readString(f.toPath(), StandardCharsets.UTF_8))
+    } catch {
+        case e: Throwable => Err("テキストを読み込めない: ${path} (${e.toString()})")
+    }
+
 def main(): Unit \ IO =
     if (LwjglLayer.ensureMainThread()) ()
     else {
         let libPath = "vendor/live2d/native/libLive2DCubismCore.dylib";
         let mocPath = "vendor/live2d/hiyori/Hiyori.moc3";
+        let poseDoc = readText("vendor/live2d/hiyori/Hiyori.pose3.json")
+            |> Result.flatMap(Live2dPose.parse)
+            |> Result.getWithDefault(Live2dPose.empty());
+        let idleMotion = readText("vendor/live2d/hiyori/Hiyori_m01.motion3.json")
+            |> Result.flatMap(Live2dMotion.parse)
+            |> Result.toOption;
+        let physicsDoc = readText("vendor/live2d/hiyori/Hiyori.physics3.json")
+            |> Result.flatMap(Live2dPhysics.parse)
+            |> Result.getWithDefault(Live2dPhysics.emptyDoc());
         run {
             match readBytes(mocPath) {
                 case Err(e) => println("[live2d-demo] ${e}")
@@ -98,12 +166,16 @@ def main(): Unit \ IO =
                         case Err(e) => println("[live2d-demo] ${e}")
                         case Ok(ev) =>
                             let meta = Live2dCore.metaOf(ev);
-                            println("[live2d-demo] Loaded Hiyori: params=${Vector.length(meta#parameters)} drawables=${Vector.length(meta#drawableIds)}");
+                            println("[live2d-demo] Loaded Hiyori: params=${Vector.length(meta#parameters)} drawables=${Vector.length(meta#drawableIds)} physicsRigs=${Vector.length(physicsDoc#settings)}");
                             let res: DemoRes.Res = {
                                 evaluator = ev,
-                                paramMap = Live2dCore.paramIndexMap(meta)
+                                paramMap = Live2dCore.paramIndexMap(meta),
+                                partMap = Live2dPose.partIndexMap(meta),
+                                poseDoc = poseDoc,
+                                idleMotion = idleMotion,
+                                physicsDoc = physicsDoc
                             };
-                            let app = App.make(Resources.of(res, DemoWorld.initial()))
+                            let app = App.make(Resources.of(res, DemoWorld.initial(physicsDoc)))
                                 |> App.addSystem(Resources.system(DemoWorld.update))
                                 |> App.withView(Resources.view(DemoRes.view))
                                 |> App.quitWhen((_, h) -> Resources.read((_, w) -> w#quitting, h));
