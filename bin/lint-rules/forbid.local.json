@@ -1,6 +1,9 @@
 {
   "exempt": {
     "plugins/live2d/desktop/src/Live2dDesktop.flix::game-unsafe": "Desktop FFM 評価器（ロック＋全パラメータリセットによる決定的・実質ステートレス計算）を App[w, {}] の Resources 境界へ包むプラットフォーム層のため",
-    "plugins/live2d/demo/src/Live2dDesktop.flix::game-unsafe": "plugins/live2d/desktop/src/Live2dDesktop.flix への symlink のため"
+    "plugins/live2d/demo/src/Live2dDesktop.flix::game-unsafe": "plugins/live2d/desktop/src/Live2dDesktop.flix への symlink のため",
+    "plugins/live2d/web/src/Live2dWeb.flix::game-unsafe": "Web TeaVM 評価器（1 エントリメモ化＋全パラメータリセットによる決定的計算）を App[w, {}] の Resources 境界へ包むプラットフォーム層のため",
+    "plugins/live2d/demo/src/Live2dWeb.flix::game-unsafe": "plugins/live2d/web/src/Live2dWeb.flix への symlink のため",
+    "plugins/live2d/java_web/src/fge/live2d/web/WebLive2dCore.java::teavm-jso-outside-fge-web": "Live2D Web プラグインの境界クラス。engine_web や fge-web.jar に Live2D 固有コードを入れないため plugins/live2d/java_web に隔離し、プリミティブ配列・String のみを受け渡す"
   }
 }

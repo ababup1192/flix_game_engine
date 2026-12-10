@@ -47,7 +47,32 @@ func prepareExportProject(p exportWebPaths) error {
 	}
 	// WhyNot: project は毎回作り直すので、中に置くと書き出しのたびに取り直しになり Maven Central が 429 を返す。
 	mvncache.Link(p.Project)
+	if err := copyGameExternalJars(p, ext); err != nil {
+		return err
+	}
 	return copyLocalNativeJars(p, ext)
+}
+
+// copyGameExternalJars はゲーム固有のプラグイン jar（fge-gl-*・fge-web-*・lwjgl-* 以外）を lib/external へ写す。
+func copyGameExternalJars(p exportWebPaths, ext string) error {
+	jars, err := filepath.Glob(filepath.Join(p.Game, "lib", "external", "*.jar"))
+	if err != nil {
+		return err
+	}
+	for _, jar := range jars {
+		base := filepath.Base(jar)
+		if strings.HasPrefix(base, "fge-gl-") || strings.HasPrefix(base, "fge-web-") || strings.HasPrefix(base, "lwjgl-") {
+			continue
+		}
+		dst := filepath.Join(ext, base)
+		if _, err := os.Stat(dst); err == nil {
+			continue
+		}
+		if err := copyFile(jar, dst); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // copyLocalNativeJars は手元にある LWJGL の natives の jar を写す。

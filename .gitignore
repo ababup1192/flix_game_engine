@@ -89,3 +89,5 @@ vendor/live2d/
 **/vendor/live2d/
 *Live2DCubismCore*
 *live2dcubismcore*
+plugins/live2d/demo/assets/hiyori
+plugins/live2d/demo/debug/

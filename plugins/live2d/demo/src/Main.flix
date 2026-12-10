@@ -1,10 +1,5 @@
-// Live2D Desktop PoC — Hiyori.moc3 + pose3 + motion3 + physics3 を JDK 22+ FFM + Render.texturedPolygon で描画するデモ。
-// マウス位置で顔・視線・体を追従、Space キーで待機モーション ON/OFF、物理振り子で髪・リボン・スカートが揺れる。
-
-import java.io.File
-import java.lang.Throwable
-import java.nio.charset.StandardCharsets
-import java.nio.file.Files
+// Live2D Demo — Hiyori.moc3 + pose3 + motion3 + physics3 + 4×4×3ch マスクアトラス Pass。
+// DemoWorld / DemoRes / DemoGame は Desktop（Main.flix）と Web（web/WebMain.flix）で完全共有する。
 
 use fge::{App, LwjglLayer, Resources}
 
@@ -148,66 +143,60 @@ mod DemoRes {
         Live2dRender.toItems(texName, 10, maskSlots, batches)
 }
 
-def readBytes(path: String): Result[String, Vector[Int8]] \ IO =
-    try {
-        let f = new File(path);
-        let arr = Files.readAllBytes(f.toPath());
-        Ok(Array.toVector(arr))
-    } catch {
-        case e: Throwable => Err("ファイルを読み込めない: ${path} (${e.toString()})")
-    }
+/// Desktop / Web 共通のモデル読み込み＋App 構築（Fs.FileRead と Live2dCore エフェクトのみ使用）。
+mod DemoGame {
+    use fge::{App, Resources}
 
-def readText(path: String): Result[String, String] \ IO =
-    try {
-        let f = new File(path);
-        Ok(Files.readString(f.toPath(), StandardCharsets.UTF_8))
-    } catch {
-        case e: Throwable => Err("テキストを読み込めない: ${path} (${e.toString()})")
-    }
+    pub def loadApp(): Result[String, App.App[Resources.With[DemoRes.Res, DemoWorld.State], {}]] \ {Fs.FileRead, Live2dCore} =
+        let poseDoc = Fs.FileRead.read("assets/hiyori/Hiyori.pose3.json")
+            |> Result.mapErr(ToString.toString)
+            |> Result.flatMap(Live2dPose.parse)
+            |> Result.getWithDefault(Live2dPose.empty());
+        let idleMotion = Fs.FileRead.read("assets/hiyori/Hiyori_m01.motion3.json")
+            |> Result.mapErr(ToString.toString)
+            |> Result.flatMap(Live2dMotion.parse)
+            |> Result.toOption;
+        let physicsDoc = Fs.FileRead.read("assets/hiyori/Hiyori.physics3.json")
+            |> Result.mapErr(ToString.toString)
+            |> Result.flatMap(Live2dPhysics.parse)
+            |> Result.getWithDefault(Live2dPhysics.emptyDoc());
+        match Fs.FileRead.readBytes("assets/hiyori/Hiyori.moc3") {
+            case Err(e) => Err("Hiyori.moc3 を読み込めない: ${e}")
+            case Ok(mocBytes) =>
+                match Live2dCore.loadEvaluator(mocBytes) {
+                    case Err(e) => Err(e)
+                    case Ok(ev) =>
+                        let meta = Live2dCore.metaOf(ev);
+                        let res: DemoRes.Res = {
+                            evaluator = ev,
+                            paramMap = Live2dCore.paramIndexMap(meta),
+                            partMap = Live2dPose.partIndexMap(meta),
+                            poseDoc = poseDoc,
+                            idleMotion = idleMotion,
+                            physicsDoc = physicsDoc
+                        };
+                        let app = App.make(Resources.of(res, DemoWorld.initial(res)))
+                            |> App.addSystem(Resources.system(DemoWorld.update))
+                            |> App.withPassPlan(Resources.read(DemoRes.passPlan))
+                            |> App.withView(Resources.view(DemoRes.view))
+                            |> App.quitWhen((_, h) -> Resources.read((_, w) -> w#quitting, h));
+                        Ok(app)
+                }
+        }
+}
 
 def main(): Unit \ IO =
     if (LwjglLayer.ensureMainThread()) ()
     else {
         let libPath = "vendor/live2d/native/libLive2DCubismCore.dylib";
-        let mocPath = "vendor/live2d/hiyori/Hiyori.moc3";
-        let poseDoc = readText("vendor/live2d/hiyori/Hiyori.pose3.json")
-            |> Result.flatMap(Live2dPose.parse)
-            |> Result.getWithDefault(Live2dPose.empty());
-        let idleMotion = readText("vendor/live2d/hiyori/Hiyori_m01.motion3.json")
-            |> Result.flatMap(Live2dMotion.parse)
-            |> Result.toOption;
-        let physicsDoc = readText("vendor/live2d/hiyori/Hiyori.physics3.json")
-            |> Result.flatMap(Live2dPhysics.parse)
-            |> Result.getWithDefault(Live2dPhysics.emptyDoc());
         run {
-            match readBytes(mocPath) {
+            match DemoGame.loadApp() {
                 case Err(e) => println("[live2d-demo] ${e}")
-                case Ok(mocBytes) =>
-                    match Live2dCore.loadEvaluator(mocBytes) {
-                        case Err(e) => println("[live2d-demo] ${e}")
-                        case Ok(ev) =>
-                            let meta = Live2dCore.metaOf(ev);
-                            println("[live2d-demo] Loaded Hiyori: params=${Vector.length(meta#parameters)} drawables=${Vector.length(meta#drawableIds)} physicsRigs=${Vector.length(physicsDoc#settings)}");
-                            let res: DemoRes.Res = {
-                                evaluator = ev,
-                                paramMap = Live2dCore.paramIndexMap(meta),
-                                partMap = Live2dPose.partIndexMap(meta),
-                                poseDoc = poseDoc,
-                                idleMotion = idleMotion,
-                                physicsDoc = physicsDoc
-                            };
-                            let app = App.make(Resources.of(res, DemoWorld.initial(res)))
-                                |> App.addSystem(Resources.system(DemoWorld.update))
-                                |> App.withPassPlan(Resources.read(DemoRes.passPlan))
-                                |> App.withView(Resources.view(DemoRes.view))
-                                |> App.withDebug(App.debugFromEnv())
-                                |> App.quitWhen((_, h) -> Resources.read((_, w) -> w#quitting, h));
-                            run {
-                                App.launch(app)
-                            } with LwjglLayer.withProject(".")
-                              with Fs.FileRead.runWithIO
-                              with Fs.FileWrite.runWithIO
-                    }
+                case Ok(app) =>
+                    App.launch(app |> App.withDebug(App.debugFromEnv()))
             }
         } with Live2dDesktop.runDesktop(libPath)
+          with LwjglLayer.withProject(".")
+          with Fs.FileRead.runWithIO
+          with Fs.FileWrite.runWithIO
     }

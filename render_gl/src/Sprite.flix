@@ -281,7 +281,12 @@ mod RenderSprite {
             gl.drawArrays(GlConst.TRIANGLES, 0, count);
             gl.bindVertexArray(0);
             gl.bindSampler(0, 0);
-            if (maskTexId != 0) { gl.bindSampler(1, 0) } else ()
+            if (maskTexId != 0) {
+                gl.activeTexture(GlConst.TEXTURE0 + 1);
+                gl.bindTexture(GlConst.TEXTURE_2D, 0);
+                gl.bindSampler(1, 0);
+                gl.activeTexture(GlConst.TEXTURE0)
+            } else ()
         }
 
     // ========================================================================

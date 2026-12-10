@@ -1,0 +1,1 @@
+../../web/src/Live2dWeb.flix

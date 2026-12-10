@@ -8,3 +8,4 @@ flix        = "0.80.0"
 [jar-dependencies]
 "fge-live2d-bridge.jar" = "url:https://local.invalid/fge-live2d-bridge.jar"
 "fge-live2d-ffm.jar"    = "url:https://local.invalid/fge-live2d-ffm.jar"
+"fge-live2d-web.jar"    = "url:https://local.invalid/fge-live2d-web.jar"

@@ -9,10 +9,17 @@
   "clearColor": {"r": 0.14, "g": 0.16, "b": 0.21},
   "maxDeltaTime": 0.05,
   "textures": [
-    {"name": "hiyori_tex_0", "path": "vendor/live2d/hiyori/texture_00.png", "hasAlpha": true},
-    {"name": "hiyori_tex_1", "path": "vendor/live2d/hiyori/texture_01.png", "hasAlpha": true}
+    {"name": "hiyori_tex_0", "path": "assets/hiyori/texture_00.png", "hasAlpha": true},
+    {"name": "hiyori_tex_1", "path": "assets/hiyori/texture_01.png", "hasAlpha": true}
   ],
   "glyphs": "auto",
   "fonts": [],
-  "sounds": []
+  "sounds": [],
+  "web": {
+    "compress": {
+      "losslessImages": [
+        {"glob": "assets/hiyori/*.png", "why": "Live2D パーツアトラスの透明境界で非可逆 WebP の色にじみ・縁欠けを防ぐため"}
+      ]
+    }
+  }
 }
