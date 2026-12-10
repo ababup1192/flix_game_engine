@@ -122,12 +122,11 @@ mod DemoRes {
 
     def placement(): Live2dBatch.Placement = {
         centerX = 320.0,
-        centerY = 420.0,
-        scale = 520.0
+        centerY = 380.0,
+        scale = 340.0
     }
 
-    def texName(i: Int32): String =
-        if (i == 0) "hiyori_tex_0" else "hiyori_tex_1"
+    def texName(_i: Int32): String = "original_tex_0"
 
     pub def passPlan(res: Res, w: DemoWorld.State): Render.PassPlan =
         let (dw, dh) = designSize();
@@ -148,20 +147,11 @@ mod DemoGame {
     use fge::{App, Resources}
 
     pub def loadApp(): Result[String, App.App[Resources.With[DemoRes.Res, DemoWorld.State], {}]] \ {Fs.FileRead, Live2dCore} =
-        let poseDoc = Fs.FileRead.read("assets/hiyori/Hiyori.pose3.json")
-            |> Result.mapErr(ToString.toString)
-            |> Result.flatMap(Live2dPose.parse)
-            |> Result.getWithDefault(Live2dPose.empty());
-        let idleMotion = Fs.FileRead.read("assets/hiyori/Hiyori_m01.motion3.json")
-            |> Result.mapErr(ToString.toString)
-            |> Result.flatMap(Live2dMotion.parse)
-            |> Result.toOption;
-        let physicsDoc = Fs.FileRead.read("assets/hiyori/Hiyori.physics3.json")
-            |> Result.mapErr(ToString.toString)
-            |> Result.flatMap(Live2dPhysics.parse)
-            |> Result.getWithDefault(Live2dPhysics.emptyDoc());
-        match Fs.FileRead.readBytes("assets/hiyori/Hiyori.moc3") {
-            case Err(e) => Err("Hiyori.moc3 を読み込めない: ${e}")
+        let poseDoc = Live2dPose.empty();
+        let idleMotion = None;
+        let physicsDoc = Live2dPhysics.emptyDoc();
+        match Fs.FileRead.readBytes("assets/original_character/original_character_20parts.moc3") {
+            case Err(e) => Err("original_character_20parts.moc3 を読み込めない: ${e}")
             case Ok(mocBytes) =>
                 match Live2dCore.loadEvaluator(mocBytes) {
                     case Err(e) => Err(e)
