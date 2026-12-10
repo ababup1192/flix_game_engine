@@ -8,7 +8,31 @@
 // WhyNot: 毎コマ送らない — 回線とバッテリーを遊びの方が食う。2 秒ごとの要約と、その間の誤りだけを 3 秒ごとにまとめて送る。
 "use strict";
 (function () {
-  if (typeof fgeSwitches === "undefined" || !fgeSwitches.telemetry) return;
+  var validRd = function (raw) { return /^(GET|POST) \//.test(raw) && raw.length <= 64 * 1024; };
+  if (typeof fgeSwitches === "undefined" || !fgeSwitches.telemetry) {
+    // 親エディタの iframe 内で開かれた時は、telemetry 鍵無しでも postMessage 経由の高速 rd 窓口だけ開く
+    if (window.parent !== window && !window.fgeTelemetry) {
+      var localReqs = [], localCur = null;
+      window.addEventListener("message", function (ev) {
+        var d = ev.data;
+        if (!d || d.type !== "fge:demo-rd") return;
+        var raw = String(d.raw || "");
+        if (!validRd(raw)) return;
+        localReqs.push({ id: d.id, raw: raw });
+      });
+      window.fgeTelemetry = {
+        take: function () { var it = localReqs.shift(); if (!it) return null; localCur = it; return it.raw; },
+        reply: function (text) {
+          var it = localCur; localCur = null;
+          if (!it) return;
+          try { window.parent.postMessage({ type: "fge:demo-rd-reply", id: it.id, text: String(text) }, "*"); } catch (e) {}
+        },
+        due: function () { return false; },
+        frame: function () {}
+      };
+    }
+    return;
+  }
   var key = fgeSwitches.telemetry;
   var q = "k=" + encodeURIComponent(key);
   var sid = Math.random().toString(36).slice(2, 10), seq = 0, startedAt = performance.now();
@@ -276,7 +300,9 @@
       var it = current; current = null;
       if (!it) return;
       clearTimeout(it.timer);
-      if (it.id !== null) {
+      if (it.onReply) {
+        it.onReply(String(text));
+      } else if (it.id !== null) {
         var r = { id: it.id, op: "rd", ok: true, text: String(text) };
         if (resumedWhy) { r.resumed = resumedWhy; resumedWhy = null; }
         sendResult(r);
@@ -286,6 +312,31 @@
     due: function () { var n = performance.now(); if (n - lastDue < 1000) return false; lastDue = n; return true; },
     frame: function (json) { try { wasmFrame = JSON.parse(json); } catch (e) { note("telemetry frame: " + e); } }
   };
+
+  // 親エディタの iframe 内では postMessage 経由の直接 rd 命令も 1 コマで処理する（web-serve と共存）
+  if (window.parent !== window) {
+    window.addEventListener("message", function (ev) {
+      var d = ev.data;
+      if (!d || d.type !== "fge:demo-rd") return;
+      var raw = String(d.raw || "");
+      if (!validRd(raw)) return;
+      var pmId = d.id;
+      var it = {
+        id: null,
+        raw: raw,
+        timer: 0,
+        onReply: function (text) {
+          try { window.parent.postMessage({ type: "fge:demo-rd-reply", id: pmId, text: text }, "*"); } catch (e) {}
+        }
+      };
+      it.timer = setTimeout(function () {
+        var at = reqs.indexOf(it);
+        if (at >= 0) reqs.splice(at, 1);
+        if (current === it) current = null;
+      }, RD_TIMEOUT_MS);
+      enqueue(it);
+    });
+  }
 
   // ── 機械 → 頁 ──
   // 命令: { id, op: "rd", raw, hold? }  RemoteDebug の要求の字（"GET /state"・"POST /step\n<flow>"・"POST /start?name=…"・"POST /flow\n…"・"POST /resume"）
