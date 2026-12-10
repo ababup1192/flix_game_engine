@@ -1,4 +1,4 @@
-<!-- engine v0.130.0 / 生成: 2026-12-10 -->
+<!-- engine v0.130.0 / 生成: 2026-12-11 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -577,6 +577,12 @@
   `pub def startQuietWith(port: Int32, direct: List[DirectRoute]): Bridge \ IO`
 - startQuietWith で開いた橋を閉じる（書き置きに触れない）。
   `pub def stopQuiet(bridge: Bridge): Unit \ IO`
+- ループバックのホスト（127.0.0.1 / localhost / [::1]、ポート付き可）か。
+  `pub def isLoopbackHost(hostport: String): Bool`
+- Origin ヘッダが空（CLI 等）またはループバック由来か。
+  `pub def isAllowedOrigin(origin: String): Bool`
+- HTTP リクエストの Host / Origin / Sec-Fetch-Site がローカル利用として許可されるか。
+  `pub def isAllowedHttpHeaders(host: String, origin: String, secFetchSite: String): Bool`
 - ゲームループが毎フレーム呼ぶ非ブロッキングの受信。届いていなければ None。
   `pub def pollRequest(bridge: Bridge): Option[String] \ IO`
 - 応答本文を HTTP スレッドへ返す（pollRequest で受けた 1 件に必ず 1 回対で呼ぶ）。

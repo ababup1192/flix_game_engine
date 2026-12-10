@@ -29,7 +29,7 @@ pub mod Live2dDesktop {
         let lr = Live2dNativeBridge.loadDesktop(libPath, byteArr);
         let err = lr.error;
         if (not Object.isNull(err)) {
-            Err(err)
+            Err("${err}\n  次: Cubism SDK for Native (https://www.live2d.com/sdk/download/native/) を取得し、plugins/live2d/setup-sdk.sh <ゲームフォルダ> で ${libPath} を配置してください。")
         } else {
             let h = lr.handle;
             MutList.push(h, handles);

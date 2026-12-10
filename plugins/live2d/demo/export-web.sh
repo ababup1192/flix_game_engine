@@ -15,7 +15,8 @@ CORE_JS="${LIVE2D_WEB_CORE_JS:-$DEMO/vendor/live2d/web/live2dcubismcore.min.js}"
 
 if [ ! -f "$CORE_JS" ]; then
   echo "[live2d-export-web] エラー: live2dcubismcore.min.js が見つかりません: $CORE_JS" >&2
-  echo "  Cubism SDK for Web から Core/live2dcubismcore.min.js を配置してください。" >&2
+  echo "  Cubism SDK for Web (https://www.live2d.com/sdk/download/web/) をダウンロード・展開し、" >&2
+  echo "  plugins/live2d/setup-sdk.sh plugins/live2d/demo で配置してください。" >&2
   exit 1
 fi
 
