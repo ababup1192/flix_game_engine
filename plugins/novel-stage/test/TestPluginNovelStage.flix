@@ -223,4 +223,23 @@ mod TestPluginNovelStage {
         let openIds = evsOpen |> List.map(e -> e#id);
         let closeIds = evsClose |> List.map(e -> e#id);
         Assert.assertEq(expected = ("dialogue_line" :: Nil, "dialogue_closed" :: Nil), (openIds, closeIds))
+
+    @Test
+    pub def testKeepBackdropOnClosePreservesLastBackdrop(): Unit \ Assert =
+        let cfgDefault = NovelStage.defaultConfig();
+        let cfgKeep = NovelStage.withKeepBackdropOnClose(true, cfgDefault);
+        let tree =
+            "{'version': 2, 'files': ['assets/talk/end.yarn'], 'variables': [], 'nodes': ["
+            + "{'title': 'End', 'file': 'assets/talk/end.yarn', 'line': 1, 'headers': [], 'body': ["
+            + "{'kind': 'command', 'line': 2, 'name': 'bg', 'args': ['sunset']},"
+            + "{'kind': 'line', 'line': 3, 'speaker': 'A', 'text': '終わり。'}"
+            + "]}]}";
+        let prog = Yarn.fromJson(String.replace(src = "'", dst = "\"", tree)) |> Option.getWithDefault(Yarn.empty());
+        let drv: NovelStage.Driver[Unit] = NovelStage.driver(prog, cfgKeep, fitsAll);
+        let (st1, _) = NovelStage.open(drv, "End", now0(), NovelStage.empty(cfgKeep), ());
+        let (st2, _) = NovelStage.tick(drv, 5.0, Clock.after(5.0, now0()), st1, ());
+        let (stClosed, _) = NovelStage.advance(drv, Clock.after(5.1, now0()), st2, ());
+        let whenFalse = NovelStage.closedBackdropView(Clock.after(5.2, now0()), cfgDefault, stClosed) |> Option.isEmpty;
+        let whenTrue = not Option.isEmpty(NovelStage.closedBackdropView(Clock.after(5.2, now0()), cfgKeep, stClosed));
+        Assert.assertEq(expected = (true, true, true), (NovelStage.isClosed(stClosed), whenFalse, whenTrue))
 }

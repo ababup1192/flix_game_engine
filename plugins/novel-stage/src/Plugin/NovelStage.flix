@@ -24,7 +24,8 @@ pub mod Plugin.NovelStage {
         portraits = Plugin.Portraits.Config,
         backdrop = Plugin.Backdrop.Config,
         page = Plugin.MessagePage.Config,
-        speakerName = String -> String
+        speakerName = String -> String,
+        keepBackdropOnClose = Bool
     }
 
     enum ConfigData {
@@ -52,8 +53,13 @@ pub mod Plugin.NovelStage {
         portraits = Plugin.Portraits.defaultConfig(),
         backdrop = Plugin.Backdrop.defaultConfig(),
         page = Plugin.MessagePage.defaultConfig(),
-        speakerName = id -> id
+        speakerName = id -> id,
+        keepBackdropOnClose = false
     })
+
+    /// 会話終了（Closed）後も最後の背景を残すかを設定する（純粋ノベル向け・既定は false）。
+    pub def withKeepBackdropOnClose(keep: Bool, cfg: Config): Config =
+        configOf({ keepBackdropOnClose = keep | configRec(cfg) })
 
     // ── Presentation（Modal: 本格会話 / Overlay: 動きながらの掛け合い） ──
 
@@ -76,7 +82,7 @@ pub mod Plugin.NovelStage {
     }
 
     enum StageData[c: Type] {
-        case Closed(YarnStorage.Storage, Plugin.Backlog.State)
+        case Closed(YarnStorage.Storage, Plugin.Backlog.State, Option[Plugin.Backdrop.State[c]])
         case Active(ActiveRec[c])
     }
 
@@ -227,12 +233,12 @@ pub mod Plugin.NovelStage {
 
     /// 初期状態（会話未開始の Closed）。
     pub def empty(cfg: Config): Stage[c] =
-        StageData.Closed(YarnStorage.empty(), Plugin.Backlog.empty(configRec(cfg)#backlogLimit))
+        StageData.Closed(YarnStorage.empty(), Plugin.Backlog.empty(configRec(cfg)#backlogLimit), None)
 
     /// 会話が進行中か。
     pub def isActive(st: Stage[c]): Bool = match st {
-        case StageData.Active(_)    => true
-        case StageData.Closed(_, _) => false
+        case StageData.Active(_)       => true
+        case StageData.Closed(_, _, _) => false
     }
 
     /// 会話が閉じているか。
@@ -240,20 +246,20 @@ pub mod Plugin.NovelStage {
 
     /// 進行中のプレゼンテーション種別（Modal / Overlay）。Closed 時は None。
     pub def presentationOf(st: Stage[c]): Option[Presentation] = match st {
-        case StageData.Closed(_, _) => None
-        case StageData.Active(rec)  => Some(rec#presentation)
+        case StageData.Closed(_, _, _) => None
+        case StageData.Active(rec)     => Some(rec#presentation)
     }
 
     /// 現在の Yarn 変数ストレージを取り出す（Closed / Active どちらでも取得可能）。
     pub def storageOf(st: Stage[c]): YarnStorage.Storage = match st {
-        case StageData.Closed(storage, _) => storage
-        case StageData.Active(rec)        => Plugin.Conversation.storageOf({ conversation = rec#conversation })
+        case StageData.Closed(storage, _, _) => storage
+        case StageData.Active(rec)           => Plugin.Conversation.storageOf({ conversation = rec#conversation })
     }
 
     /// Yarn 変数ストレージを差し替える（Closed / Active どちらでも適用可能）。
     pub def withStorage(storage: YarnStorage.Storage, st: Stage[c]): Stage[c] = match st {
-        case StageData.Closed(_, backlog) =>
-            StageData.Closed(storage, backlog)
+        case StageData.Closed(_, backlog, kept) =>
+            StageData.Closed(storage, backlog, kept)
         case StageData.Active(rec) =>
             let nextConv = Plugin.Conversation.withStorage(storage, { conversation = rec#conversation })#conversation;
             StageData.Active({ conversation = nextConv | rec })
@@ -262,10 +268,21 @@ pub mod Plugin.NovelStage {
     /// 履歴の一覧（古い順）を取り出す。
     pub def backlogView(st: Stage[c]): List[Plugin.Backlog.Item] =
         let bl = match st {
-            case StageData.Closed(_, b) => b
-            case StageData.Active(rec)  => rec#backlog
+            case StageData.Closed(_, b, _) => b
+            case StageData.Active(rec)     => rec#backlog
         };
         Plugin.Backlog.view({ backlog = bl })
+
+    /// Closed 状態で keepBackdropOnClose が有効な場合、会話終了直前の背景描画モデルを返す。
+    pub def closedBackdropView(now: Clock.Time[c], cfg: Config, st: Stage[c]): Option[{ view = Plugin.Backdrop.View, frame = Plugin.Backdrop.Frame }] =
+        let c = configRec(cfg);
+        if (not c#keepBackdropOnClose) None
+        else match st {
+            case StageData.Closed(_, _, Some(bg)) =>
+                let bgView = Plugin.Backdrop.view(now, c#backdrop, bg);
+                Some({ view = bgView, frame = Plugin.Backdrop.frameOf(bgView) })
+            case _ => None
+        }
 
     /// 標準コマンドの語彙仕様一覧（assets/talk/vocab.json 生成用）。
     pub def vocabSpecs(docPaths: { cast = String, backdrop = String, text = String }, extra: List[YarnCommands.Spec]): List[YarnCommands.Spec] =
@@ -294,7 +311,7 @@ pub mod Plugin.NovelStage {
     }
 
     def toBox(st: Stage[c], ext: ext): RunBox[c, ext] = match st {
-        case StageData.Closed(storage, backlog) =>
+        case StageData.Closed(storage, backlog, _) =>
             let baseConv = Plugin.Conversation.withStorage(storage, { conversation = Plugin.Conversation.empty() })#conversation;
             {
                 conversation = baseConv,
@@ -324,7 +341,7 @@ pub mod Plugin.NovelStage {
     def fromBox(box: RunBox[c, ext]): (Stage[c], ext) =
         let st =
             if (box#conversation#closed)
-                StageData.Closed(Plugin.Conversation.storageOf(box), box#backlog)
+                StageData.Closed(Plugin.Conversation.storageOf(box), box#backlog, Some(box#backdrop))
             else
                 StageData.Active({
                     conversation = box#conversation,
@@ -372,10 +389,10 @@ pub mod Plugin.NovelStage {
                 Log.warnThen("[novel-stage] Modal 会話中の Overlay 開始（${node}）を無視しました", (st, ext))
             case (Some(Presentation.Overlay), Presentation.Modal) =>
                 let bl = match st {
-                    case StageData.Closed(_, b) => b
-                    case StageData.Active(rec)  => rec#backlog
+                    case StageData.Closed(_, b, _) => b
+                    case StageData.Active(rec)     => rec#backlog
                 };
-                let b0 = { presentation = Presentation.Modal, overlayTimer = 0.0 | toBox(StageData.Closed(storageOf(st), bl), ext) };
+                let b0 = { presentation = Presentation.Modal, overlayTimer = 0.0 | toBox(StageData.Closed(storageOf(st), bl, None), ext) };
                 let b1 = Plugin.Conversation.open(d#program, node, now, hooksOf(now, d), b0);
                 // Modal を開いた後に restart することで、Modal 1 行目を先頭とし Banter へ戻らない境界を作る。
                 let b2 = Plugin.Backlog.restart(b1);
@@ -394,7 +411,7 @@ pub mod Plugin.NovelStage {
         if (box#presentation == Presentation.Overlay and not List.isEmpty(Plugin.Conversation.view(box)#options))
             Log.warnThen(
                 "[novel-stage] Overlay 会話で選択肢に到達したため会話を閉じました",
-                (StageData.Closed(Plugin.Conversation.storageOf(box), box#backlog), box#ext)
+                (StageData.Closed(Plugin.Conversation.storageOf(box), box#backlog, Some(box#backdrop)), box#ext)
             )
         else fromBox(box)
 
@@ -403,10 +420,10 @@ pub mod Plugin.NovelStage {
                    now: Clock.Time[c], st: Stage[c], ext: ext): (Stage[c], ext) =
         let d = driverRec(drv);
         let bl = match st {
-            case StageData.Closed(_, b) => b
-            case StageData.Active(rec)  => rec#backlog
+            case StageData.Closed(_, b, _) => b
+            case StageData.Active(rec)     => rec#backlog
         };
-        let b0 = toBox(StageData.Closed(storage, bl), ext);
+        let b0 = toBox(StageData.Closed(storage, bl, None), ext);
         let hooks = hooksOf(now, d);
         let b1 = if (line <= 0)
             Plugin.Conversation.openWith(storage, d#program, node, now, hooks, b0)
@@ -418,7 +435,7 @@ pub mod Plugin.NovelStage {
 
     /// 毎フレーム更新。Closed 時は何もせず即返す。Overlay は独立タイマーで自動進行する。
     pub def tick(drv: Driver[ext], dt: Float64, now: Clock.Time[c], st: Stage[c], ext: ext): (Stage[c], ext) = match st {
-        case StageData.Closed(_, _) => (st, ext)
+        case StageData.Closed(_, _, _) => (st, ext)
         case StageData.Active(rec) =>
             let d = driverRec(drv);
             let c = configRec(d#cfg);
@@ -448,7 +465,7 @@ pub mod Plugin.NovelStage {
 
     /// 決定送り。Closed 時は何もせず即返す。
     pub def advance(drv: Driver[ext], now: Clock.Time[c], st: Stage[c], ext: ext): (Stage[c], ext) = match st {
-        case StageData.Closed(_, _) => (st, ext)
+        case StageData.Closed(_, _, _) => (st, ext)
         case StageData.Active(_) =>
             let d = driverRec(drv);
             let b0 = Plugin.AutoSkip.stop(toBox(st, ext));
@@ -463,7 +480,7 @@ pub mod Plugin.NovelStage {
 
     /// 選択肢を番号で確定する。Closed 時は無変化。
     pub def pickOption(drv: Driver[ext], index: Int32, now: Clock.Time[c], st: Stage[c], ext: ext): (Stage[c], ext) = match st {
-        case StageData.Closed(_, _) => (st, ext)
+        case StageData.Closed(_, _, _) => (st, ext)
         case StageData.Active(_) =>
             let d = driverRec(drv);
             let b0 = Plugin.AutoSkip.stop(toBox(st, ext));
@@ -473,7 +490,7 @@ pub mod Plugin.NovelStage {
 
     /// 1 つ前の台詞へ巻き戻す（ext も Silent で流し直して整合させる）。
     pub def rollback(drv: Driver[ext], now: Clock.Time[c], st: Stage[c], ext: ext): (Stage[c], ext) = match st {
-        case StageData.Closed(_, _) => (st, ext)
+        case StageData.Closed(_, _, _) => (st, ext)
         case StageData.Active(_) =>
             let d = driverRec(drv);
             let b1 = Plugin.Backlog.rollback(d#program, now, hooksOf(now, d), toBox(st, ext));
@@ -482,7 +499,7 @@ pub mod Plugin.NovelStage {
 
     /// 選択肢カーソル移動。Closed 時は無変化。
     pub def moveCursor(delta: Int32, st: Stage[c]): Stage[c] = match st {
-        case StageData.Closed(_, _) => st
+        case StageData.Closed(_, _, _) => st
         case StageData.Active(rec) =>
             let moved = Plugin.Conversation.moveCursor(delta, { conversation = rec#conversation });
             StageData.Active({ conversation = moved#conversation | rec })
@@ -490,7 +507,7 @@ pub mod Plugin.NovelStage {
 
     /// オート送りを切り替える。
     pub def toggleAuto(st: Stage[c]): Stage[c] = match st {
-        case StageData.Closed(_, _) => st
+        case StageData.Closed(_, _, _) => st
         case StageData.Active(rec) =>
             let next = Plugin.AutoSkip.toggleAuto({ autoSkip = rec#autoSkip });
             StageData.Active({ autoSkip = next#autoSkip | rec })
@@ -498,7 +515,7 @@ pub mod Plugin.NovelStage {
 
     /// 既読スキップを切り替える。
     pub def toggleSkip(st: Stage[c]): Stage[c] = match st {
-        case StageData.Closed(_, _) => st
+        case StageData.Closed(_, _, _) => st
         case StageData.Active(rec) =>
             let next = Plugin.AutoSkip.toggleSkip({ autoSkip = rec#autoSkip });
             StageData.Active({ autoSkip = next#autoSkip | rec })
@@ -506,7 +523,7 @@ pub mod Plugin.NovelStage {
 
     /// オート・スキップを停止する。
     pub def stopAutoSkip(st: Stage[c]): Stage[c] = match st {
-        case StageData.Closed(_, _) => st
+        case StageData.Closed(_, _, _) => st
         case StageData.Active(rec) =>
             let next = Plugin.AutoSkip.stop({ autoSkip = rec#autoSkip });
             StageData.Active({ autoSkip = next#autoSkip | rec })
@@ -516,7 +533,7 @@ pub mod Plugin.NovelStage {
 
     /// 任意の viewport と本文高さから、Active 時のみ FrameView を組む（Closed 時は None）。
     pub def viewModel(viewport: Vec2.Vec2, textHeight: Float64, now: Clock.Time[c], cfg: Config, st: Stage[c]): Option[FrameView] = match st {
-        case StageData.Closed(_, _) => None
+        case StageData.Closed(_, _, _) => None
         case StageData.Active(rec) =>
             let c = configRec(cfg);
             let convView = Plugin.Conversation.view({ conversation = rec#conversation });
@@ -552,15 +569,15 @@ pub mod Plugin.NovelStage {
     // ── ライブエディタ自動接続 ──
 
     def novelModeWord(st: Stage[c]): String = match st {
-        case StageData.Closed(_, _) => "none"
-        case StageData.Active(rec)  => match rec#presentation {
+        case StageData.Closed(_, _, _) => "none"
+        case StageData.Active(rec)     => match rec#presentation {
             case Presentation.Modal   => "modal"
             case Presentation.Overlay => "overlay"
         }
     }
 
     def currentLineSource(st: Stage[c]): Option[{ file = String, line = Int32, speaker = String, text = String }] = match st {
-        case StageData.Closed(_, _) => None
+        case StageData.Closed(_, _, _) => None
         case StageData.Active(rec)  =>
             rec#page#current |> Option.flatMap(l -> l#source |> Option.map(src -> {
                 file = src#file, line = src#line, speaker = l#speaker, text = l#text
@@ -642,7 +659,7 @@ pub mod Plugin.NovelStage {
     pub def toJsonWith(drv: Driver[ext], st: Stage[c], ext: ext): Json =
         let d = driverRec(drv);
         match st {
-            case StageData.Closed(storage, backlog) =>
+            case StageData.Closed(storage, backlog, _) =>
                 JsonCodec.encodeObject(
                     ("kind", Json.JString("closed"))
                     :: ("storage", YarnStorage.toJson(storage))
@@ -703,9 +720,9 @@ pub mod Plugin.NovelStage {
                                 case None    => Err("novel-stage: closed の storage JSON が不正です")
                             }
                         };
-                        Result.map(s -> (StageData.Closed(s, baseBacklog), restoredExt), storage)
+                        Result.map(s -> (StageData.Closed(s, baseBacklog, None), restoredExt), storage)
                     case Some(Json.JString("active")) =>
-                        let b0 = toBox(StageData.Closed(YarnStorage.empty(), baseBacklog), ext);
+                        let b0 = toBox(StageData.Closed(YarnStorage.empty(), baseBacklog, None), ext);
                         let b1 = match Map.get("stage", m) {
                             case Some(sj) => applyStageSnapshot(d, sj, b0)
                             case None     => b0
