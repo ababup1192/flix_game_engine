@@ -405,7 +405,7 @@ mod TestRemoteDebug {
                  aabb = { position = { x = 20.0, y = 16.0 }, size = { x = 90.0, y = 14.0 } } }
             :: Nil;
         let json = App.RemoteDebug.objectsJson(vp, hits);
-        let expected = "{\"objects\":[{\"id\":\"text_0\",\"kind\":\"text\",\"label\":\"SCORE 400\",\"x\":20,\"y\":16,\"w\":90,\"h\":14,\"z\":10},{\"id\":\"sprite_1\",\"kind\":\"sprite\",\"label\":\"hero\",\"x\":100,\"y\":200,\"w\":32,\"h\":32,\"z\":3}]}";
+        let expected = "{\"objects\":[{\"h\":14,\"id\":\"text_0\",\"kind\":\"text\",\"label\":\"SCORE 400\",\"role\":\"entity\",\"w\":90,\"x\":20,\"y\":16,\"z\":10},{\"h\":32,\"id\":\"sprite_1\",\"kind\":\"sprite\",\"label\":\"hero\",\"role\":\"entity\",\"w\":32,\"x\":100,\"y\":200,\"z\":3}]}";
         Assert.assertEq(expected = expected, json)
 
     @Test
@@ -481,4 +481,34 @@ mod TestRemoteDebug {
             :: ("file://localhost", false)
             :: Nil;
         Assert.assertTrue(List.forAll(match (o, want) -> App.Internal.LiveDebug.isAllowedOrigin(o) == want, cases))
+
+    @Test
+    def testAddStatusFieldPreservedWhenWithStatusLineCalledAfter(): Unit \ Assert =
+        let app = App.game({ init = 3, update = (_, w) -> w, view = (_, _) -> Nil, reloads = Nil })
+            |> App.addStatusField("novel", _ -> "overlay")
+            |> App.addStatusField("line", _ -> "01_forest.yarn:21")
+            |> App.withStatusLine(w -> "hp=${w}");
+        let got = App.Internal.RecFields.toolsOf(App.rec(app))#statusLine |> Option.map(f -> f(3)) |> Option.getWithDefault("");
+        Assert.assertEq(expected = "novel=overlay line=01_forest.yarn:21 hp=3", got)
+
+    @Test
+    def testReadOnlyGetRouteWhitelist(): Unit \ Assert =
+        let ok = App.Internal.LiveDebug.isReadOnlyGetRoute("/state") and App.Internal.LiveDebug.isReadOnlyGetRoute("/help");
+        let blocked = App.Internal.LiveDebug.isReadOnlyGetRoute("/halt") or App.Internal.LiveDebug.isReadOnlyGetRoute("/vars") or App.Internal.LiveDebug.isReadOnlyGetRoute("/flow");
+        Assert.assertTrue(ok and not blocked)
+
+    @Test
+    def testEventsJsonIncrementalAndTruncated(): Unit \ Assert =
+        let (evs1, t1) = App.Internal.LiveDebug.appendLiveEvents(10i64, "se_ok" :: Nil, Nil, Nil, false);
+        let (evs2, t2) = App.Internal.LiveDebug.appendLiveEvents(20i64, Nil, { category = App.LiveEventCategory.Dialogue, id = "dialogue_line", label = "フクロウ: よく来たな" } :: Nil, evs1, t1);
+        let json = App.Internal.LiveDebug.eventsJson(Some(10i64), evs2, t2);
+        Assert.assertTrue(String.contains({ substr = "\"id\":\"dialogue_line\"" }, json) and not String.contains({ substr = "se_ok" }, json))
+
+    @Test
+    def testObjectsJsonWithRolesMarksDialogueAndHud(): Unit \ Assert =
+        let rect = { position = { x = 0.0, y = 0.0 }, size = { x = 480.0, y = 300.0 } };
+        let h1 = { kind = "sprite", name = "hero", position = { x = 10.0, y = 10.0 }, aabb = { position = { x = 10.0, y = 10.0 }, size = { x = 16.0, y = 16.0 } }, zIndex = 50 };
+        let h2 = { kind = "box", name = "dlg_box", position = { x = 10.0, y = 200.0 }, aabb = { position = { x = 10.0, y = 200.0 }, size = { x = 300.0, y = 60.0 } }, zIndex = 500 };
+        let json = App.Internal.LiveDebug.objectsJsonWithRoles(rect, (400, 600) :: Nil, h1 :: h2 :: Nil, 10);
+        Assert.assertTrue(String.contains({ substr = "\"role\":\"dialogue\"" }, json) and String.contains({ substr = "\"role\":\"entity\"" }, json))
 }

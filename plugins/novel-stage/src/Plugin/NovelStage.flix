@@ -55,6 +55,13 @@ pub mod Plugin.NovelStage {
         speakerName = id -> id
     })
 
+    // ── Presentation（Modal: 本格会話 / Overlay: 動きながらの掛け合い） ──
+
+    pub enum Presentation with Eq, ToString {
+        case Modal
+        case Overlay
+    }
+
     // ── Stage（非公開 ADT：将来のスロット追加で外側のコードが壊れない） ──
 
     type alias ActiveRec[c: Type] = {
@@ -63,7 +70,9 @@ pub mod Plugin.NovelStage {
         autoSkip = Plugin.AutoSkip.State,
         portraits = Plugin.Portraits.State[c],
         backdrop = Plugin.Backdrop.State[c],
-        page = Plugin.MessagePage.Page
+        page = Plugin.MessagePage.Page,
+        presentation = Presentation,
+        overlayTimer = Float64
     }
 
     enum StageData[c: Type] {
@@ -92,7 +101,8 @@ pub mod Plugin.NovelStage {
         backdrop = { view = Plugin.Backdrop.View, frame = Plugin.Backdrop.Frame },
         portraits = List[Plugin.Portraits.Placed],
         page = Option[PageView],
-        readMode = Plugin.AutoSkip.Mode
+        readMode = Plugin.AutoSkip.Mode,
+        presentation = Presentation
     }
 
     enum FrameViewData {
@@ -228,6 +238,12 @@ pub mod Plugin.NovelStage {
     /// 会話が閉じているか。
     pub def isClosed(st: Stage[c]): Bool = not isActive(st)
 
+    /// 進行中のプレゼンテーション種別（Modal / Overlay）。Closed 時は None。
+    pub def presentationOf(st: Stage[c]): Option[Presentation] = match st {
+        case StageData.Closed(_, _) => None
+        case StageData.Active(rec)  => Some(rec#presentation)
+    }
+
     /// 現在の Yarn 変数ストレージを取り出す（Closed / Active どちらでも取得可能）。
     pub def storageOf(st: Stage[c]): YarnStorage.Storage = match st {
         case StageData.Closed(storage, _) => storage
@@ -272,6 +288,8 @@ pub mod Plugin.NovelStage {
         portraits = Plugin.Portraits.State[c],
         backdrop = Plugin.Backdrop.State[c],
         page = Plugin.MessagePage.Page,
+        presentation = Presentation,
+        overlayTimer = Float64,
         ext = ext
     }
 
@@ -285,6 +303,8 @@ pub mod Plugin.NovelStage {
                 portraits = Plugin.Portraits.empty(),
                 backdrop = Plugin.Backdrop.empty(),
                 page = Plugin.MessagePage.empty(),
+                presentation = Presentation.Modal,
+                overlayTimer = 0.0,
                 ext = ext
             }
         case StageData.Active(rec) =>
@@ -295,6 +315,8 @@ pub mod Plugin.NovelStage {
                 portraits = rec#portraits,
                 backdrop = rec#backdrop,
                 page = rec#page,
+                presentation = rec#presentation,
+                overlayTimer = rec#overlayTimer,
                 ext = ext
             }
     }
@@ -310,7 +332,9 @@ pub mod Plugin.NovelStage {
                     autoSkip = box#autoSkip,
                     portraits = box#portraits,
                     backdrop = box#backdrop,
-                    page = box#page
+                    page = box#page,
+                    presentation = box#presentation,
+                    overlayTimer = box#overlayTimer
                 });
         (st, box#ext)
 
@@ -339,11 +363,40 @@ pub mod Plugin.NovelStage {
 
     // ── 進行・操作 API（Driver 統一インターフェース） ──
 
-    /// 指定ノードの先頭から会話を開始する。
-    pub def open(drv: Driver[ext], node: String, now: Clock.Time[c], st: Stage[c], ext: ext): (Stage[c], ext) =
+    /// 指定ノードを指定プレゼンテーション（Modal / Overlay）で開始する。
+    /// Modal 中の Overlay は警告して無視。Overlay 中の Modal は開始後に Backlog.restart で巻き戻し境界を切る。
+    pub def openAs(drv: Driver[ext], presentation: Presentation, node: String, now: Clock.Time[c], st: Stage[c], ext: ext): (Stage[c], ext) =
         let d = driverRec(drv);
-        let b1 = Plugin.Conversation.open(d#program, node, now, hooksOf(now, d), toBox(st, ext));
-        fromBox(b1)
+        match (presentationOf(st), presentation) {
+            case (Some(Presentation.Modal), Presentation.Overlay) =>
+                Log.warnThen("[novel-stage] Modal 会話中の Overlay 開始（${node}）を無視しました", (st, ext))
+            case (Some(Presentation.Overlay), Presentation.Modal) =>
+                let bl = match st {
+                    case StageData.Closed(_, b) => b
+                    case StageData.Active(rec)  => rec#backlog
+                };
+                let b0 = { presentation = Presentation.Modal, overlayTimer = 0.0 | toBox(StageData.Closed(storageOf(st), bl), ext) };
+                let b1 = Plugin.Conversation.open(d#program, node, now, hooksOf(now, d), b0);
+                // Modal を開いた後に restart することで、Modal 1 行目を先頭とし Banter へ戻らない境界を作る。
+                let b2 = Plugin.Backlog.restart(b1);
+                fromBox(b2)
+            case _ =>
+                let b0 = { presentation = presentation, overlayTimer = 0.0 | toBox(st, ext) };
+                let b1 = Plugin.Conversation.open(d#program, node, now, hooksOf(now, d), b0);
+                closeIfOverlayOptions(b1)
+        }
+
+    /// 指定ノードの先頭から Modal 会話を開始する。
+    pub def open(drv: Driver[ext], node: String, now: Clock.Time[c], st: Stage[c], ext: ext): (Stage[c], ext) =
+        openAs(drv, Presentation.Modal, node, now, st, ext)
+
+    def closeIfOverlayOptions(box: RunBox[c, ext]): (Stage[c], ext) =
+        if (box#presentation == Presentation.Overlay and not List.isEmpty(Plugin.Conversation.view(box)#options))
+            Log.warnThen(
+                "[novel-stage] Overlay 会話で選択肢に到達したため会話を閉じました",
+                (StageData.Closed(Plugin.Conversation.storageOf(box), box#backlog), box#ext)
+            )
+        else fromBox(box)
 
     /// 指定ノード・指定行まで Silent リプレイで直行する。
     pub def openAt(drv: Driver[ext], storage: YarnStorage.Storage, node: String, line: Int32,
@@ -363,22 +416,34 @@ pub mod Plugin.NovelStage {
         };
         fromBox(b1)
 
-    /// 毎フレーム更新。Closed 時は何もせず即返す。
+    /// 毎フレーム更新。Closed 時は何もせず即返す。Overlay は独立タイマーで自動進行する。
     pub def tick(drv: Driver[ext], dt: Float64, now: Clock.Time[c], st: Stage[c], ext: ext): (Stage[c], ext) = match st {
         case StageData.Closed(_, _) => (st, ext)
-        case StageData.Active(_) =>
+        case StageData.Active(rec) =>
             let d = driverRec(drv);
             let c = configRec(d#cfg);
             let hooks = hooksOf(now, d);
-            let autoCfg: Plugin.AutoSkip.Config = {
-                autoDelay = c#autoDelay,
-                skipInterval = c#skipInterval,
-                skipUnread = c#skipUnread
-            };
             let b1 = Plugin.Conversation.tick(d#program, c#cps, dt, now, hooks, toBox(st, ext));
-            let b2 = Plugin.AutoSkip.tick(d#program, autoCfg, dt, now, Plugin.Backlog.lastWasRead(b1), hooks, b1);
+            let b2 =
+                if (rec#presentation == Presentation.Overlay) {
+                    let v = Plugin.Conversation.view(b1);
+                    if (v#phase == Plugin.Conversation.Phase.Typed and List.isEmpty(v#options)) {
+                        let nextT = b1#overlayTimer + dt;
+                        if (nextT >= c#autoDelay)
+                            Plugin.Conversation.advance(d#program, now, hooks, { overlayTimer = 0.0 | b1 })
+                        else
+                            { overlayTimer = nextT | b1 }
+                    } else { overlayTimer = 0.0 | b1 }
+                } else {
+                    let autoCfg: Plugin.AutoSkip.Config = {
+                        autoDelay = c#autoDelay,
+                        skipInterval = c#skipInterval,
+                        skipUnread = c#skipUnread
+                    };
+                    Plugin.AutoSkip.tick(d#program, autoCfg, dt, now, Plugin.Backlog.lastWasRead(b1), hooks, b1)
+                };
             let nextPage = Plugin.MessagePage.stepFade(dt, b2#page);
-            fromBox({ page = nextPage | b2 })
+            closeIfOverlayOptions({ page = nextPage | b2 })
     }
 
     /// 決定送り。Closed 時は何もせず即返す。
@@ -479,26 +544,75 @@ pub mod Plugin.NovelStage {
                 backdrop = { view = bgView, frame = bgFrame },
                 portraits = Plugin.Portraits.view(now, c#portraits, rec#portraits),
                 page = pageView,
-                readMode = Plugin.AutoSkip.modeOf({ autoSkip = rec#autoSkip })
+                readMode = Plugin.AutoSkip.modeOf({ autoSkip = rec#autoSkip }),
+                presentation = rec#presentation
             }))
     }
 
     // ── ライブエディタ自動接続 ──
 
-    /// 舞台の現在行と変数をライブエディタ標準の 1 行（`line=<file>:<N> vars=$a:1`）に整形する。
+    def novelModeWord(st: Stage[c]): String = match st {
+        case StageData.Closed(_, _) => "none"
+        case StageData.Active(rec)  => match rec#presentation {
+            case Presentation.Modal   => "modal"
+            case Presentation.Overlay => "overlay"
+        }
+    }
+
+    def currentLineSource(st: Stage[c]): Option[{ file = String, line = Int32, speaker = String, text = String }] = match st {
+        case StageData.Closed(_, _) => None
+        case StageData.Active(rec)  =>
+            rec#page#current |> Option.flatMap(l -> l#source |> Option.map(src -> {
+                file = src#file, line = src#line, speaker = l#speaker, text = l#text
+            }))
+    }
+
+    def lineWordOf(st: Stage[c]): String = match currentLineSource(st) {
+        case Some(s) => "${s#file}:${s#line}"
+        case None    => ""
+    }
+
+    def varsWordOf(st: Stage[c]): String =
+        let w = YarnStorage.statusWordOf(Some(storageOf(st)));
+        if (String.startsWith({ prefix = "vars=" }, w)) String.dropLeft(5, w) else w
+
+    /// 舞台の現在行と変数をライブエディタ標準の 1 行（`novel=modal line=<file>:<N> vars=$a:1`）に整形する。
     pub def liveStatusLine(st: Stage[c]): String =
-        let linePart = match st {
-            case StageData.Closed(_, _) => ""
-            case StageData.Active(rec) =>
-                match rec#page#current |> Option.flatMap(l -> l#source) {
-                    case Some(src) => "line=${src#file}:${src#line}"
-                    case None      => ""
-                }
-        };
+        let modePart = "novel=${novelModeWord(st)}";
+        let lineVal = lineWordOf(st);
+        let linePart = if (String.isEmpty(lineVal)) "" else "line=${lineVal}";
         let varsPart = YarnStorage.statusWordOf(Some(storageOf(st)));
-        if (String.isEmpty(linePart)) varsPart
-        else if (String.isEmpty(varsPart)) linePart
-        else "${linePart} ${varsPart}"
+        (modePart :: linePart :: varsPart :: Nil)
+            |> List.filter(s -> not String.isEmpty(s))
+            |> String.intercalate(" ")
+
+    /// 前後の World 差分から、タイムライン用の Dialogue ライブイベント（行変化・終了）を純粋生成する。
+    pub def dialogueEventsOf(access: LiveAccess[w, c, ext]): { before = w, after = w } -> List[App.LiveEvent] =
+        ws -> {
+            let stBefore = access#getStage(ws#before);
+            let stAfter = access#getStage(ws#after);
+            let beforeSrc = currentLineSource(stBefore);
+            let afterSrc = currentLineSource(stAfter);
+            match (isActive(stBefore), isActive(stAfter)) {
+                case (true, false) =>
+                    { category = App.LiveEventCategory.Dialogue, id = "dialogue_closed", label = "closed" } :: Nil
+                case (_, true) =>
+                    let changed = match (beforeSrc, afterSrc) {
+                        case (Some(b), Some(a)) => b#file != a#file or b#line != a#line
+                        case (None, Some(_))    => true
+                        case _                  => false
+                    };
+                    if (not changed) Nil
+                    else match afterSrc {
+                        case Some(a) =>
+                            let sp = if (String.isEmpty(a#speaker)) "" else "${a#speaker}: ";
+                            { category = App.LiveEventCategory.Dialogue, id = "dialogue_line",
+                              label = "${a#file}:${a#line} ${sp}${a#text}" } :: Nil
+                        case None => Nil
+                    }
+                case _ => Nil
+            }
+        }
 
     /// Game.app へ 1 行パイプするだけでノベル用ライブエディタの全口を自動配線する（既存 Starts / statusLine は壊さない）。
     pub def attachLive(access: LiveAccess[w, c, ext], app: App.App[w, ef]): App.App[w, ef] =
@@ -515,7 +629,10 @@ pub mod Plugin.NovelStage {
         };
         app
             |> App.addStart(talkStart)
-            |> App.appendStatusLine(w -> liveStatusLine(access#getStage(w)))
+            |> App.addStatusField("novel", w -> checked_ecast(novelModeWord(access#getStage(w))))
+            |> App.addStatusField("line", w -> checked_ecast(lineWordOf(access#getStage(w))))
+            |> App.addStatusField("vars", w -> checked_ecast(varsWordOf(access#getStage(w))))
+            |> App.addLiveEvents(ws -> checked_ecast(dialogueEventsOf(access)(ws)))
             |> App.onRequest("/dialogue", (args, w) -> applyDialogueRequest(access, args, w))
             |> App.onRequest("/vars", YarnStorage.varsHandler(varsAccess))
 
@@ -721,7 +838,8 @@ pub mod Plugin.NovelStage {
                         (box, Plugin.Conversation.Wants.Wait(sec))
                     case "hold" =>
                         let sec = List.head(cmd#args) |> Option.flatMap(Float64.fromString) |> Option.getWithDefault(c#holdDefault);
-                        (box, Plugin.Conversation.Wants.WaitOrTap(sec))
+                        let wants = if (box#presentation == Presentation.Overlay) Plugin.Conversation.Wants.Wait(sec) else Plugin.Conversation.Wants.WaitOrTap(sec);
+                        (box, wants)
                     case _ =>
                         // 3. フォールバックハンドラ
                         let (nextExt, wants) = d#fallback(replay, cmd, box#ext);

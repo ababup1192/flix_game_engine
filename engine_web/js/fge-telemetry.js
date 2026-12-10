@@ -14,18 +14,20 @@
     if (window.parent !== window && !window.fgeTelemetry) {
       var localReqs = [], localCur = null;
       window.addEventListener("message", function (ev) {
+        if (ev.source !== window.parent) return;
+        if (ev.origin !== window.location.origin) return;
         var d = ev.data;
         if (!d || d.type !== "fge:demo-rd") return;
         var raw = String(d.raw || "");
         if (!validRd(raw)) return;
-        localReqs.push({ id: d.id, raw: raw });
+        localReqs.push({ id: d.id, raw: raw, origin: ev.origin });
       });
       window.fgeTelemetry = {
         take: function () { var it = localReqs.shift(); if (!it) return null; localCur = it; return it.raw; },
         reply: function (text) {
           var it = localCur; localCur = null;
           if (!it) return;
-          try { window.parent.postMessage({ type: "fge:demo-rd-reply", id: it.id, text: String(text) }, "*"); } catch (e) {}
+          try { window.parent.postMessage({ type: "fge:demo-rd-reply", id: it.id, text: String(text) }, it.origin); } catch (e) {}
         },
         due: function () { return false; },
         frame: function () {}

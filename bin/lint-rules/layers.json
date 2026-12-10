@@ -943,6 +943,8 @@
   ]
  },
  "publicApi": {
+  "App.addLiveEvents": "ライブエディタのタイムラインへ構造化イベントを送る公開 API（engine_world/src/App.flix）。プラグインやゲームがイベント生産者を登録する口として残す",
+  "App.withDialogueLayers": "台詞 UI の zIndex 範囲を宣言する公開 API（engine_world/src/App.flix）。プラグインやゲームが dialogue role の判定範囲を宣言する口として残す",
   "Bezier": "ベジェ曲線の公開 API（engine_world/src/Bezier.flix）。engine の中に呼び手が無い口も、ゲームが使う道具として残す",
   "Daylight": "昼夜の色の変化の公開 API（engine_world/src/Daylight.flix）。engine の中に呼び手が無い口も、ゲームが使う道具として残す",
   "HitDoc": "当たりの Doc の読み込みの公開 API（engine_world/src/HitDoc.flix）。docs/error-handling.md が案内する口で、engine の中に呼び手が無くても、ゲームが使う道具として残す",

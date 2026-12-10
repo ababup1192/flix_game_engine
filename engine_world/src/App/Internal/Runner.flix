@@ -461,7 +461,14 @@ pub mod App.Internal.Runner {
         // fps と効果音イベントは debug または telemetry 有効時だけ計測する（本番ビルドは履歴を積まず無負荷）。
         let baseAnno = if (flags#debug) Annotate.recordDt(frame#dt, st#anno) else st#anno;
         let measuredAnno =
-            if (flags#canDebug or opened#collecting) { events = App.Internal.LiveDebug.appendEvents(st#anno#frame, traced#sounds, st#anno#events) | baseAnno }
+            if (flags#canDebug or opened#collecting) {
+                let producers = App.Internal.RecFields.liveEventsList(App.Internal.RecFields.toolsOf(App.rec(app))#liveEvents);
+                let customEvs = producers |> List.flatMap(f -> f({ before = loaded, after = advanced }));
+                let shortTokens = List.append(traced#sounds, customEvs |> List.map(e -> "${App.Internal.LiveDebug.categoryName(e#category)}:${e#id}"));
+                let (nextLive, nextTrunc) = App.Internal.LiveDebug.appendLiveEvents(st#anno#frame, traced#sounds, customEvs, st#anno#liveEvents, st#anno#liveEventsTruncated);
+                { events = App.Internal.LiveDebug.appendEvents(st#anno#frame, shortTokens, st#anno#events),
+                  liveEvents = nextLive, liveEventsTruncated = nextTrunc | baseAnno }
+            }
             else baseAnno;
         let (painted, renderNs) = match paintedEarly {
             case Some(done) => done

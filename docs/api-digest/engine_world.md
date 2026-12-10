@@ -38,8 +38,10 @@
   `pub type alias OrbitState = { pivot = Vec3.Vec3, yaw = Float64, pitch = Float64, dist = Float64, base = Camera3d.Camera3d }`
 - 自由カメラ。Flat = 2D（中心と倍率）・Orbit = 3D の主役の回り込み。
   `pub enum FreeCamera { case Flat({ center = Vec2.Vec2, zoom = Float64 }) case Orbit(OrbitState) }`
+- タイムライン用の構造化ライブイベント 1 件（フレーム番号・カテゴリ・英数 id・表示ラベル）。
+  `pub type alias RecordedEvent = { frame = Int64, category = String, id = String, label = String }`
 - アノテーションモードの全状態。App のループが毎フレーム持ち回す。
-  `pub type alias State = { paused = Bool, frame = Int64, zoom = Float64, pan = Vec2.Vec2, dragStart = Option[Vec2.Vec2], prevLeftDown = Bool, prevPanActive = Bool, prevMouse = Vec2.Vec2, toast = Option[{ message = String, framesLeft = Int32 }], scrub = Int32, scrubHold = Int32, scrubShow = Int32, fpsAvg = Float64, heavy = List[Int32], playing = Bool, freeCamera = Option[FreeCamera], events = List[(Int64, String)] }`
+  `pub type alias State = { paused = Bool, frame = Int64, zoom = Float64, pan = Vec2.Vec2, dragStart = Option[Vec2.Vec2], prevLeftDown = Bool, prevPanActive = Bool, prevMouse = Vec2.Vec2, toast = Option[{ message = String, framesLeft = Int32 }], scrub = Int32, scrubHold = Int32, scrubShow = Int32, fpsAvg = Float64, heavy = List[Int32], playing = Bool, freeCamera = Option[FreeCamera], events = List[(Int64, String)], liveEvents = List[RecordedEvent], liveEventsTruncated = Bool }`
 - 一時停止中の 1 フレームぶんのマウスと画面の状態。App が effect で読んで渡す。
   `pub type alias MouseInput = { cursor = Vec2.Vec2, leftDown = Bool, middleDown = Bool, spaceDown = Bool, scroll = Float64, design = Vec2.Vec2 }`
 - 起動直後の状態（等倍・停止していない・ドラッグしていない）。
@@ -155,6 +157,10 @@
 - 初期 World だけを持つ空の App。絵はまだ無い（withView で繋ぐまで何も描かない）。
   `pub def make(init: w): App[w, ef]`
 - 初期 World を design 解像度（project.json の designWidth/Height）から組む入口。
+  `pub enum LiveEventCategory with Eq, ToString { case Audio case Dialogue case Gameplay case Custom(String) }`
+- ライブイベント 1 件。id は英数・_・- のみ（GET /state ヘッダ互換）、label は任意の日本語表示文字列。
+  `pub type alias LiveEvent = { category = LiveEventCategory, id = String, label = String }`
+- launch が画面サイズを読んで f へ渡すので、ゲーム側はエンジン API に触れない。
   `pub def makeFromDesign(f: Vec2.Vec2 -> w \ ef): App[w, ef]`
 - 起動時に 1 回だけ走るシステムを末尾へ繋ぐ（追加順に適用される）。
   `pub def addStartup(sys: w -> w \ ef, app: App[w, ef]): App[w, ef]`
@@ -236,10 +242,16 @@
   `pub def withWorldDump(f: (Rect2.Rect2, w) -> String \ ef, app: App[w, ef]): App[w, ef]`
 - 注釈（F8 の矩形）を書き出すとき、README の冒頭と annotation.json の "context" に載せる
   `pub def withAnnotationContext(f: w -> Annotate.Context[t, h] \ ef, app: App[w, ef]): App[w, ef] with SortingLayer[t], ToString[t], SortingLayer[h], ToString[h]`
+- 対話枠（会話ウィンドウ）の描画層を登録する。Annotate.Hit は変えずにライブエディタが role="dialogue" を自動判別できる。
+  `pub def withDialogueLayers(layers: List[t], app: App[w, ef]): App[w, ef] with SortingLayer[t]`
+- 構造化ステータス欄をキー付きで登録する（key=value 形式で空白区切り出力・重複キーは警告して後勝ち更新）。
+  `pub def addStatusField(key: String, f: w -> String \ ef, app: App[w, ef]): App[w, ef]`
 - World の 1 行サマリ（例: "phase=Playing ball=(163.2,207.9) lives=3"）を繋ぐ。
   `pub def withStatusLine(f: w -> String \ ef, app: App[w, ef]): App[w, ef]`
 - 既存の statusLine を消さずに末尾へ 1 語足す（プラグインが既存のゲーム statusLine へ追記する用途）。
   `pub def appendStatusLine(f: w -> String \ ef, app: App[w, ef]): App[w, ef]`
+- ライブエディタのタイムラインへ流す構造化イベントの生産者を追記する（複数プラグイン共存可）。
+  `pub def addLiveEvents(f: { before = w, after = w } -> List[LiveEvent] \ ef, app: App[w, ef]): App[w, ef]`
 - リモートデバッグ（HTTP）の POST /render が実行する「描き出しの実体」を繋ぐ。
   `pub def onRenderRequest(f: Unit -> List[String] \ IO, app: App[w, ef]): App[w, ef]`
 - 渡した World を 1 枚の PNG に描き、書いたパスを返す関数を繋ぐ（中身は SceneRender の 1 場面と同じ描き方）。
@@ -590,7 +602,7 @@
 - ゲーム登録の任意ルート（App.onRequest）から、パスに完全一致する最初の 1 本を選ぶ。
   `pub def findRoute(path: String, routes: List[(String, a)]): Option[a]`
 - 観測の詳細度。応答のトークン量を必要最小限に抑えるための選択肢。
-  `pub enum View with Eq, ToString { case Status, case Summary, case Full, case Scene, case Objects, case Shot, case Silent }`
+  `pub enum View with Eq, ToString { case Status, case Summary, case Full, case Scene, case Objects, case Events, case Shot, case Silent }`
 - /step を台本の途中で止める条件。「意味のある瞬間」で止まることで往復を減らす。
   `pub enum Until with Eq, ToString { case Always, case SfxAny, case SfxNamed(Set[String]), case Quiet(Int32) }`
 - /step・/state のクエリを解釈した実行パラメータ。

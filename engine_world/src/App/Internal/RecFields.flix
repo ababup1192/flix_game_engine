@@ -104,6 +104,18 @@ pub mod App.Internal.RecFields {
     /// r の sound の欄を f で置き換えた Rec。
     pub def mapSound(f: SoundFields[w, ef] -> SoundFields[w, ef], r: App.Rec[w, ef]): App.Rec[w, ef] = { sound = SoundOf.SoundOf(f(soundOf(r))) | r }
 
+    pub enum StatusFieldsOf[w: Type, ef: Eff](List[(String, w -> String \ ef)])
+
+    pub def statusFieldsList(sf: StatusFieldsOf[w, ef]): List[(String, w -> String \ ef)] = match sf {
+        case StatusFieldsOf.StatusFieldsOf(xs) => xs
+    }
+
+    pub enum LiveEventsOf[w: Type, ef: Eff](List[{ before = w, after = w } -> List[App.LiveEvent] \ ef])
+
+    pub def liveEventsList(le: LiveEventsOf[w, ef]): List[{ before = w, after = w } -> List[App.LiveEvent] \ ef] = match le {
+        case LiveEventsOf.LiveEventsOf(xs) => xs
+    }
+
     /// App.Rec の tools の欄: 開発の道具が読む宣言（注釈・1 行サマリ・リモートの描き出しと撮影とハンドラ・指紋）。
     pub type alias ToolsFields[w: Type, ef: Eff] = {
         // 注釈の矩形（デザイン座標）と表示中の瞬間の World からテキストを組む。
@@ -111,8 +123,14 @@ pub mod App.Internal.RecFields {
         worldDump = Option[(Rect2.Rect2, w) -> String \ ef],
         // 注釈チケットの README 冒頭に載せる「その瞬間の文脈」（場面・台本の行・z の層の名前）。
         annotationContext = Option[AnnotationFn[w, ef]],
+        // 対話枠の z 範囲（App.withDialogueLayers で登録。Annotate.Hit は変えずに objectsJson で role="dialogue" を導出）。
+        dialogueZ = List[(Int32, Int32)],
         // World の 1 行サマリ。リモートデバッグ（HTTP）の view=status と trace の源。
         statusLine = Option[w -> String \ ef],
+        // 構造化ステータス欄（App.addStatusField で登録。withStatusLine は "_legacy" のみ差し替え）。
+        statusFields = StatusFieldsOf[w, ef],
+        // 構造化ライブイベント生産者の列（App.addLiveEvents で追記）。
+        liveEvents = LiveEventsOf[w, ef],
         // リモートデバッグ（HTTP）の POST /render が実行する「描き出しの実体」。Docs から決定的な
         // 場面を組み立てて PNG に描き出し、そのファイルパスの列を返す（各ゲームの SceneRender.all の
         // 中身を、温まった JVM で実行するだけ）。走行中のプレイ状態には一切触れないこと。

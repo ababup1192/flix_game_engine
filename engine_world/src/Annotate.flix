@@ -32,6 +32,14 @@ pub mod Annotate {
         case Orbit(OrbitState)
     }
 
+    /// タイムライン用の構造化ライブイベント 1 件（フレーム番号・カテゴリ・英数 id・表示ラベル）。
+    pub type alias RecordedEvent = {
+        frame = Int64,
+        category = String,
+        id = String,
+        label = String
+    }
+
     /// アノテーションモードの全状態。App のループが毎フレーム持ち回す。
     pub type alias State = {
         paused = Bool,                     // 時間停止中か
@@ -50,7 +58,9 @@ pub mod Annotate {
         heavy = List[Int32],               // 重いコマの scrub 位置（小さい順。履歴と同じ数え方。空 = 持っていない）
         playing = Bool,                    // 止めた画面で履歴を再生中か
         freeCamera = Option[FreeCamera],   // 自由カメラ（None = ゲームのカメラ）
-        events = List[(Int64, String)]     // 直近の効果音イベント（新しい順・最大 64 件。ライブエディタのイベント帯用）
+        events = List[(Int64, String)],    // 直近の効果音・イベント（新しい順・最大 64 件。GET /state ヘッダ用）
+        liveEvents = List[RecordedEvent],  // 構造化ライブイベント（新しい順・最大 256 件リング。GET /state?view=events 用）
+        liveEventsTruncated = Bool         // リング上限 256 件を超えて古いイベントが落ちたか
     }
 
     /// 一時停止中の 1 フレームぶんのマウスと画面の状態。App が effect で読んで渡す。
@@ -68,7 +78,8 @@ pub mod Annotate {
         { paused = false, frame = 0i64, zoom = 1.0, pan = Vec2.zero(),
           dragStart = None, prevLeftDown = false, prevPanActive = false,
           prevMouse = Vec2.zero(), toast = None, scrub = 0, scrubHold = 0, scrubShow = 0,
-          fpsAvg = 0.0, heavy = Nil, playing = false, freeCamera = None, events = Nil }
+          fpsAvg = 0.0, heavy = Nil, playing = false, freeCamera = None, events = Nil,
+          liveEvents = Nil, liveEventsTruncated = false }
 
     /// 状態から見え方を組む。
     pub def viewOf(design: Vec2.Vec2, state: State): View =

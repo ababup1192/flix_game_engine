@@ -167,6 +167,21 @@ pub mod App {
         makeFromDesign(_ -> checked_ecast(init))
 
     /// 初期 World を design 解像度（project.json の designWidth/Height）から組む入口。
+    /// ライブエディタのタイムラインへ流すイベント種別（プラグインは Custom で任意拡張可）。
+    pub enum LiveEventCategory with Eq, ToString {
+        case Audio
+        case Dialogue
+        case Gameplay
+        case Custom(String)
+    }
+
+    /// ライブイベント 1 件。id は英数・_・- のみ（GET /state ヘッダ互換）、label は任意の日本語表示文字列。
+    pub type alias LiveEvent = {
+        category = LiveEventCategory,
+        id = String,
+        label = String
+    }
+
     /// launch が画面サイズを読んで f へ渡すので、ゲーム側はエンジン API に触れない。
     pub def makeFromDesign(f: Vec2.Vec2 -> w \ ef): App[w, ef] =
         // 既定の hook は純粋だが、フィールド型は効果多相 ef。Pure は任意の ef に安全に広げられるので
@@ -181,7 +196,9 @@ pub mod App {
               parallaxLayers = Nil, hudView = None, letterboxView = None, staticLayers = None,
               preload3d = None, autoPreload3d = AutoPreload3d.Cover, tileLayers = None, spriteAtlases = _ -> Nil, generatedTextures = _ -> Nil, pixelSnap = _ -> 0.0 }),
           sound = App.Internal.RecFields.SoundOf.SoundOf({ audio = _worlds -> checked_ecast(Nil), sustained = _world -> checked_ecast(Nil), mixer = None }),
-          tools = App.Internal.RecFields.ToolsOf.ToolsOf({ worldDump = None, annotationContext = None, statusLine = None,
+          tools = App.Internal.RecFields.ToolsOf.ToolsOf({ worldDump = None, annotationContext = None, dialogueZ = Nil, statusLine = None,
+              statusFields = App.Internal.RecFields.StatusFieldsOf.StatusFieldsOf(Nil),
+              liveEvents = App.Internal.RecFields.LiveEventsOf.LiveEventsOf(Nil),
               remoteRender = None, shot = None, remoteHandlers = Nil, fingerprint = None }),
           loading = App.Internal.RecFields.LoadingOf.LoadingOf({ backgroundSteps = Nil, decodeBudget = _ -> LoadProgress.DecodeBudget.Idle(4.0),
               loadWaitView = None, loadingIndicator = LoadingIndicator.Default,
@@ -493,26 +510,63 @@ pub mod App {
         with SortingLayer[t], ToString[t], SortingLayer[h], ToString[h] =
         App.App(App.Internal.RecFields.mapTools(g -> { annotationContext = Some(App.Internal.RecFields.AnnotationFn.AnnotationFn(w -> Annotate.toTable(f(w)))) | g }, rec(app)))
 
+    /// 対話枠（会話ウィンドウ）の描画層を登録する。Annotate.Hit は変えずにライブエディタが role="dialogue" を自動判別できる。
+    pub def withDialogueLayers(layers: List[t], app: App[w, ef]): App[w, ef] with SortingLayer[t] =
+        let ranges = layers |> List.map(SortingLayer.zRange);
+        App.App(App.Internal.RecFields.mapTools(g -> { dialogueZ = List.append(g#dialogueZ, ranges) | g }, rec(app)))
+
+    def renderStatusFields(fields: List[(String, w -> String \ ef)], w: w): String \ ef =
+        let parts = fields |> List.filterMap(match (k, f) -> {
+            let v = String.trim(f(w));
+            if (k == "_legacy") (if (String.isEmpty(v)) None else Some(v))
+            else if (k == "novel") Some(if (String.isEmpty(v)) "novel=none" else "novel=${v}")
+            else if (String.isEmpty(v)) None
+            else Some("${k}=${v}")
+        });
+        String.intercalate(" ", parts)
+
+    def setStatusFieldList(nextFields: List[(String, w -> String \ ef)], r: Rec[w, ef]): App[w, ef] =
+        let lineFn = if (List.isEmpty(nextFields)) None else Some(w -> renderStatusFields(nextFields, w));
+        App.App(App.Internal.RecFields.mapTools(g -> {
+            statusFields = App.Internal.RecFields.StatusFieldsOf.StatusFieldsOf(nextFields),
+            statusLine = lineFn | g
+        }, r))
+
+    /// 構造化ステータス欄をキー付きで登録する（key=value 形式で空白区切り出力・重複キーは警告して後勝ち更新）。
+    pub def addStatusField(key: String, f: w -> String \ ef, app: App[w, ef]): App[w, ef] =
+        let r = rec(app);
+        let cur = App.Internal.RecFields.statusFieldsList(App.Internal.RecFields.toolsOf(r)#statusFields);
+        let exists = List.exists(match (k, _) -> k == key, cur);
+        let next =
+            if (exists) cur |> List.map(match (k, g) -> if (k == key) (k, f) else (k, g))
+            else List.append(cur, (key, f) :: Nil);
+        let built = setStatusFieldList(next, r);
+        if (exists and key != "_legacy") Log.warnThen("[app] addStatusField: 重複キー '${key}' を上書きしました", built)
+        else built
+
     /// World の 1 行サマリ（例: "phase=Playing ball=(163.2,207.9) lives=3"）を繋ぐ。
-    /// リモートデバッグ（HTTP）の view=status の本文と、/step の trace の行になる。
-    /// 調査に効く値だけを短く。長い一覧は withWorldDump（view=full）側に任せる。
+    /// 構造化欄（addStatusField）は消さず "_legacy" 欄のみ差し替える。
     pub def withStatusLine(f: w -> String \ ef, app: App[w, ef]): App[w, ef] =
-        App.App(App.Internal.RecFields.mapTools(g -> { statusLine = Some(f) | g }, rec(app)))
+        addStatusField("_legacy", f, app)
 
     /// 既存の statusLine を消さずに末尾へ 1 語足す（プラグインが既存のゲーム statusLine へ追記する用途）。
     pub def appendStatusLine(f: w -> String \ ef, app: App[w, ef]): App[w, ef] =
-        let r = rec(app);
-        let combined = match App.Internal.RecFields.toolsOf(r)#statusLine {
+        let cur = App.Internal.RecFields.statusFieldsList(App.Internal.RecFields.toolsOf(rec(app))#statusFields);
+        let combined = match cur |> List.find(match (k, _) -> k == "_legacy") |> Option.map(snd) {
             case None => f
             case Some(prev) => w -> {
-                let a = String.trim(prev(w));
-                let b = String.trim(f(w));
-                if (String.isEmpty(a)) b
-                else if (String.isEmpty(b)) a
-                else "${a} ${b}"
+                let (a, b) = (String.trim(prev(w)), String.trim(f(w)));
+                if (String.isEmpty(a)) b else if (String.isEmpty(b)) a else "${a} ${b}"
             }
         };
-        App.App(App.Internal.RecFields.mapTools(g -> { statusLine = Some(combined) | g }, r))
+        addStatusField("_legacy", combined, app)
+
+    /// ライブエディタのタイムラインへ流す構造化イベントの生産者を追記する（複数プラグイン共存可）。
+    pub def addLiveEvents(f: { before = w, after = w } -> List[LiveEvent] \ ef, app: App[w, ef]): App[w, ef] =
+        let r = rec(app);
+        let cur = App.Internal.RecFields.liveEventsList(App.Internal.RecFields.toolsOf(r)#liveEvents);
+        let next = List.append(cur, f :: Nil);
+        App.App(App.Internal.RecFields.mapTools(g -> { liveEvents = App.Internal.RecFields.LiveEventsOf.LiveEventsOf(next) | g }, r))
 
     /// リモートデバッグ（HTTP）の POST /render が実行する「描き出しの実体」を繋ぐ。
     /// f は Docs から決定的な場面を組み立てて PNG に描き出し、そのファイルパスの列を返す
@@ -544,7 +598,11 @@ pub mod App {
     pub def onRequest(path: String, f: (Map[String, String], w) -> Result[String, w] \ {Fs.FileRead},
                       app: App[w, ef]): App[w, ef] =
         let r = rec(app);
-        App.App(App.Internal.RecFields.mapTools(g -> { remoteHandlers = List.append(App.Internal.RecFields.toolsOf(r)#remoteHandlers, (path, f) :: Nil) | g }, r))
+        let cur = App.Internal.RecFields.toolsOf(r)#remoteHandlers;
+        let dup = List.exists(match (p, _) -> p == path, cur);
+        let next = App.App(App.Internal.RecFields.mapTools(g -> { remoteHandlers = List.append(cur, (path, f) :: Nil) | g }, r));
+        if (dup) Log.warnThen("[app] onRequest: パス '${path}' が重複登録されています（先勝ち）", next)
+        else next
 
     /// 物理・当たり判定を固定刻み（dtSeconds 秒）で進める accumulator 方式を有効にする。
     /// 実フレームの経過秒を貯め、刻みの倍数だけ updateSystems を 0〜5 回サブステップで回し、

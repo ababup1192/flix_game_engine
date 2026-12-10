@@ -176,4 +176,51 @@ mod TestPluginNovelStage {
             });
         let starts = App.RemoteDebug.startsText(app);
         Assert.assertTrue(String.contains({ substr = "talk\t" }, starts))
+
+    @Test
+    pub def testOverlayAutoAdvancesIndependentlyOfAutoSkip(): Unit \ Assert =
+        let cfg = NovelStage.defaultConfig();
+        let drv: NovelStage.Driver[Unit] = NovelStage.driver(sampleProgram(), cfg, fitsAll);
+        let (st1, _) = NovelStage.openAs(drv, NovelStage.Presentation.Overlay, "Start", now0(), NovelStage.empty(cfg), ());
+        let (st2, _) = NovelStage.tick(drv, 1.0, Clock.after(1.0, now0()), st1, ());
+        let (st3, _) = NovelStage.tick(drv, 2.0, Clock.after(3.0, now0()), st2, ());
+        let (st4, _) = NovelStage.tick(drv, 1.0, Clock.after(4.0, now0()), st3, ());
+        let text4 = NovelStage.viewModel({ x = 480.0, y = 300.0 }, 16.0, Clock.after(4.0, now0()), cfg, st4)
+            |> Option.flatMap(v -> NovelStage.frameViewRec(v)#page)
+            |> Option.map(p -> p#currentText)
+            |> Option.getWithDefault("");
+        Assert.assertEq(expected = (Some(NovelStage.Presentation.Overlay), "よろしくお願いします"),
+                        (NovelStage.presentationOf(st4), text4))
+
+    @Test
+    pub def testModalInterruptsOverlayAndRestartPreventsRollbackToBanter(): Unit \ Assert =
+        let cfg = NovelStage.defaultConfig();
+        let drv: NovelStage.Driver[Unit] = NovelStage.driver(sampleProgram(), cfg, fitsAll);
+        let (stOv, _) = NovelStage.openAs(drv, NovelStage.Presentation.Overlay, "Start", now0(), NovelStage.empty(cfg), ());
+        let (stMod, _) = NovelStage.openAs(drv, NovelStage.Presentation.Modal, "Start", Clock.after(1.0, now0()), stOv, ());
+        let rowsCount = List.length(NovelStage.backlogView(stMod));
+        Assert.assertEq(expected = (Some(NovelStage.Presentation.Modal), 1), (NovelStage.presentationOf(stMod), rowsCount))
+
+    @Test
+    pub def testDialogueEventsOfEmitsLineAndClosedEvents(): Unit \ Assert =
+        let cfg = NovelStage.defaultConfig();
+        let prog = sampleProgram();
+        let drv: NovelStage.Driver[Unit] = NovelStage.driver(prog, cfg, fitsAll);
+        let w0: NovelStage.Stage[Story] = NovelStage.empty(cfg);
+        let (w1, _) = NovelStage.openAs(drv, NovelStage.Presentation.Overlay, "Start", now0(), w0, ());
+        let access: NovelStage.LiveAccess[NovelStage.Stage[Story], Story, Unit] = {
+            programOf = _ -> prog,
+            setProgram = (_, s) -> s,
+            driverOf = (_, _) -> drv,
+            nowOf = _ -> now0(),
+            getStage = s -> s,
+            setStage = (s, _) -> s,
+            extOf = _ -> (),
+            setExt = (_, s) -> s
+        };
+        let evsOpen = NovelStage.dialogueEventsOf(access)({ before = w0, after = w1 });
+        let evsClose = NovelStage.dialogueEventsOf(access)({ before = w1, after = w0 });
+        let openIds = evsOpen |> List.map(e -> e#id);
+        let closeIds = evsClose |> List.map(e -> e#id);
+        Assert.assertEq(expected = ("dialogue_line" :: Nil, "dialogue_closed" :: Nil), (openIds, closeIds))
 }

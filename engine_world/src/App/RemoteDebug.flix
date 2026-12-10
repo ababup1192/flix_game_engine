@@ -131,8 +131,11 @@ pub mod App.RemoteDebug {
                         let rawQuery = uri.getQuery();
                         let queryPart = if (Object.isNull(rawQuery)) "" else "?" + rawQuery;
                         let path = uri.getPath();
-                        let raw = "${exchange.getRequestMethod()} ${path}${queryPart}\n${new JString(bodyBytes, "UTF-8")}";
-                        match findRoute(path, directRoutes) {
+                        let methodName = exchange.getRequestMethod();
+                        let raw = "${methodName} ${path}${queryPart}\n${new JString(bodyBytes, "UTF-8")}";
+                        if (methodName == "GET" and path != "/render" and not App.Internal.LiveDebug.isReadOnlyGetRoute(path))
+                            sendPlain(exchange, 405, "Method Not Allowed: use POST for ${path}\n")
+                        else match findRoute(path, directRoutes) {
                             case Some(serve) =>
                                 exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
                                 exchange.sendResponseHeaders(200, 0i64);
@@ -406,6 +409,7 @@ pub mod App.RemoteDebug {
         case Full,    // ゲーム定義の worldDump（App.withWorldDump）
         case Scene,   // 描画物の一覧（配線不要のフォールバック観測）
         case Objects, // 描画物の矩形 JSON（ライブエディタのオブジェクト選択用・HUD 含む）
+        case Events,  // 構造化ライブイベント JSON（?since=<frame> 増分取得対応）
         case Shot,    // 1 枚の PNG に描いてパスを返す（App.onShotRequest。[shot] の行は ok png=… か error: …）
         case Silent   // 本文なし（イベントとヘッダだけ欲しいとき）
     }
@@ -447,9 +451,10 @@ pub mod App.RemoteDebug {
             case "full"    => Ok(View.Full)
             case "scene"   => Ok(View.Scene)
             case "objects" => Ok(View.Objects)
+            case "events"  => Ok(View.Events)
             case "shot"    => Ok(View.Shot)
             case "none"    => Ok(View.Silent)
-            case other     => Err("error: unknown view '${other}' (status|summary|full|scene|objects|shot|none)")
+            case other     => Err("error: unknown view '${other}' (status|summary|full|scene|objects|events|shot|none)")
         }
 
     def parseRect(text: Option[String]): Result[String, Option[Rect2.Rect2]] =
@@ -644,52 +649,7 @@ pub mod App.RemoteDebug {
         "error: render not supported (game does not wire App.onRenderRequest)\n"
 
     /// GET /help の本文。プロトコルの自己記述（セッション冒頭に 1 回読む想定）。
-    pub def helpText(): String =
-        "remote debug protocol (all responses are text/plain)\n"
-        + "\n"
-        + "GET  /help                    this text\n"
-        + "GET  /state?view=&rect=       observe without advancing\n"
-        + "GET  /diag                    last drawn frame's diagnostics and timing as one JSON line (frame, diag, timing).\n"
-        + "     not updated while halted or during POST /step: it answers the frame before the halt\n"
-        + "POST /halt                    pause the game (lockstep mode)\n"
-        + "POST /resume                  resume realtime play\n"
-        + "POST /render                  run the game's registered render (App.onRenderRequest)\n"
-        + "     on a background thread of the warm JVM (the game keeps running); waits up to 9s\n"
-        + "     and answers the rendered file paths, or 503 if still rendering. play state is untouched.\n"
-        + "POST /render?async=1          accept and answer \"ok accepted job=N\" at once\n"
-        + "GET  /render                  requested= done= running= job numbers, then [last] result.\n"
-        + "     job N is finished once done >= N (requests during a render fold into one rerun)\n"
-        + "GET  /starts                  the start registry (App.withStarts): name, default args, doc\n"
-        + "GET  /shots                   the render scenes (App.withShots): shot:NAME and doc (POST /start?name=shot:NAME)\n"
-        + "POST /start?name=N&k=v[&view=shot]  rebuild a fresh world from start N and swap it in (view=shot: also one PNG)\n"
-        + "POST /step?view=&rect=&until=&max=&trace=&dt=\n"
-        + "     body = flow (same grammar as e2e/<name>.flow); runs it frame by frame, then answers.\n"
-        + "     steps before any start run on the current world. auto-halts first if the game is running.\n"
-        + "POST /flow?path=&apply=1&repeat=N\n"
-        + "     run a flow (body or ?path=) from a fresh world; apply=1 swaps the result in. no rebuild needed.\n"
-        + "POST /duck?on=1|0[&bus=a,b]   drop the mixer buses (all by default) to volume 0 while an outside tool plays sound; on=0 restores.\n"
-        + "     not AudioMixer ducks. answers buses= and missing= (names not in the mixer). needs App.withMixer\n"
-        + "ANY  /<path>?k=v              game-registered handler (App.onRequest), if wired\n"
-        + "\n"
-        + "flow (one step per line, # comments; vocabulary in e2e/vocab.json):\n"
-        + "  start NAME k=v      rebuild the world from a start (GET /starts)\n"
-        + "  tap ROLE|KEY,KEY|X,Y   one frame down (X,Y = click)\n"
-        + "  hold ROLE [0.5|30f]  hold (until release if no length)   release ROLE\n"
-        + "  wait 0.5|30f        touch nothing\n"
-        + "  until PROBE max SECS   wait until the probe holds (PROBE: name, !name, a&b, name>=3, name=Text)\n"
-        + "  drive NAME until PROBE max SECS   let a named pilot press\n"
-        + "  expect PROBE   mark NAME   fps N   ready on|off\n"
-        + "\n"
-        + "query params:\n"
-        + "  view=status|summary|full|scene|shot|none   response detail (default status; shot = one PNG via App.onShotRequest)\n"
-        + "  rect=x,y,w,h   design-space rect for full/scene (default whole screen)\n"
-        + "  until=sfx:any | sfx:name1,name2 | quiet:N   stop early on sound events\n"
-        + "  max=N          frame cap for this request (default 1200, max ${frameCap()})\n"
-        + "  trace=status:K append a status line every K frames\n"
-        + "  dt=MS          per-frame delta time in ms (default 16.67; diagnostics only)\n"
-        + "\n"
-        + "response: header line, then [events] (sounds with frame numbers),\n"
-        + "[trace] if requested, and the view block ([status]/[full]/[scene]).\n"
+    pub def helpText(): String = App.Internal.LiveDebug.helpText(frameCap())
 
     // ── リモートデバッグ（HTTP）: コマンド処理 ──
     //
@@ -736,7 +696,7 @@ pub mod App.RemoteDebug {
             case "/state"  => remoteState(app, reply, request, ctx)
             case "/starts" => answer(startsText(app), reply, ctx)
             case "/shots"  => answer(shotsText(app), reply, ctx)
-            case _         => handleRemoteFallback(app, reply, request, ctx)
+            case _         => answer("error: 405 Method Not Allowed (GET ${request#path})\n", reply, ctx)
         }
 
     // WhyNot: depth を受けて自己再帰の形にする — 同上（/flow・/step・/start の同時展開による MethodTooLargeException を防ぐ）。
@@ -877,7 +837,7 @@ pub mod App.RemoteDebug {
         else {
             let custom = findRoute("/doc", App.Internal.RecFields.toolsOf(App.rec(app))#remoteHandlers);
             if (Option.nonEmpty(custom) and String.isEmpty(String.trim(request#body)))
-                handleRemoteFallback(app, reply, request, ctx)
+                Log.warnThen("[remote-debug] POST /doc のレガシークエリ経路を使用中（JSON 本文送信へ移行推奨）", handleRemoteFallback(app, reply, request, ctx))
             else match App.Internal.LiveDebug.applyDoc(app, Map.get("path", request#params), request#body, ctx#world) {
                 case Ok((path, changed)) =>
                     let history = if (ctx#anno#paused) changed :: List.drop(ctx#anno#scrub, ctx#history) else ctx#history;
@@ -908,7 +868,12 @@ pub mod App.RemoteDebug {
                 let displayed = App.worldAt(ctx#history, ctx#anno#scrub, ctx#world);
                 let shownFrame = ctx#anno#frame - Int32.toInt64(ctx#anno#scrub);
                 let header = App.Internal.LiveDebug.stateHeader(shownFrame, ctx#anno#paused, List.length(ctx#history), ctx#anno#scrub, ctx#anno#events);
-                answer(header + viewBlock(app, stepParams, displayed), reply, ctx)
+                let body =
+                    if (stepParams#view == View.Events) {
+                        let sinceF = Map.get("since", request#params) |> Option.flatMap(Int64.fromString);
+                        App.Internal.LiveDebug.eventsJson(sinceF, ctx#anno#liveEvents, ctx#anno#liveEventsTruncated) + "\n"
+                    } else viewBlock(app, stepParams, displayed);
+                answer(header + body, reply, ctx)
         }
 
     /// POST /step: 本文の flow（1 行 1 手。start の無い手はいまの World から）を流し、結果を 1 応答に束ねて返す。
@@ -966,6 +931,7 @@ pub mod App.RemoteDebug {
             case View.Objects =>
                 let rect = Option.getWithDefault(Platform.Window.getViewportRect(), stepParams#rect);
                 objectsText(app, rect, world) + "\n"
+            case View.Events => ""
         }
 
     /// view=shot の本文: [shot] と、撮れたら `ok png=<パス>`（/render と同じ形）・撮れなければ `error: 理由`。
@@ -1007,7 +973,7 @@ pub mod App.RemoteDebug {
                 let atlas = Platform.GpuResources.getFontAtlas("default");
                 let hitList = Annotate.hits(name -> Platform.GpuResources.getTextureInfo(name), rect,
                                             App.Internal.Paint.sceneItems(app, Platform.Window.getViewportRect()#size, Platform.Window.getDisplay(), atlas, WarnSink.quiet(), None, world, toItems));
-                objectsJson(rect, hitList)
+                App.Internal.LiveDebug.objectsJsonWithRoles(rect, App.Internal.RecFields.toolsOf(r)#dialogueZ, hitList, 120)
             case None => "{\"objects\":[]}"
         }
 

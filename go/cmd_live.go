@@ -243,7 +243,8 @@ func runLive(out, errOut *strings.Builder, args []string) int {
 	if kind == "novel" {
 		handler = newNovelLiveHandler(absGame, resolvedEditorDir, resolveEngineDirForLive())
 	} else {
-		handler = newLiveHandler(absGame, resolvedEditorDir)
+		fgeBin, _ := os.Executable()
+		handler = newUnifiedLiveHandler(absGame, resolvedEditorDir, fgeBin)
 	}
 	srv := &http.Server{Handler: handler}
 	sigCh := make(chan os.Signal, 1)
