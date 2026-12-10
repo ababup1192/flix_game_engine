@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "title": "Live2D PoC — Flix Game Engine",
+  "designWidth": 640,
+  "designHeight": 720,
+  "windowWidth": 640,
+  "windowHeight": 720,
+  "windowScale": 1,
+  "clearColor": {"r": 0.14, "g": 0.16, "b": 0.21},
+  "maxDeltaTime": 0.05,
+  "textures": [
+    {"name": "hiyori_tex_0", "path": "vendor/live2d/hiyori/texture_00.png", "hasAlpha": true},
+    {"name": "hiyori_tex_1", "path": "vendor/live2d/hiyori/texture_01.png", "hasAlpha": true}
+  ],
+  "glyphs": "auto",
+  "fonts": [],
+  "sounds": []
+}

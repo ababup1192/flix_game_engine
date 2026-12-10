@@ -1,0 +1,4 @@
+[package]
+version     = "0.1.0"
+flix        = "0.80.0"
+repository  = "github:ababup1192/flix_live2d"

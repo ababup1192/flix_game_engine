@@ -83,3 +83,9 @@ templates/*/devbox.lock
 # サブエージェントの worktree の置き場（Claude Code が作る作業用のフォルダ）
 .claude/worktrees/
 .claude/fi-index.tmp
+
+# Live2D Cubism Core バイナリ・モデル素材（プロプライエタリのため再配布防止）
+vendor/live2d/
+**/vendor/live2d/
+*Live2DCubismCore*
+*live2dcubismcore*

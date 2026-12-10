@@ -1,0 +1,6 @@
+{
+  "exempt": {
+    "plugins/live2d/desktop/src/Live2dDesktop.flix::game-unsafe": "Desktop FFM 評価器（ロック＋全パラメータリセットによる決定的・実質ステートレス計算）を App[w, {}] の Resources 境界へ包むプラットフォーム層のため",
+    "plugins/live2d/demo/src/Live2dDesktop.flix::game-unsafe": "plugins/live2d/desktop/src/Live2dDesktop.flix への symlink のため"
+  }
+}
