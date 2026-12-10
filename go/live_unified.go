@@ -673,6 +673,29 @@ func newUnifiedLiveHandler(gameDir, editorDir, fgeBin string) http.Handler {
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 		})
 
+		mux.HandleFunc("/api/vocab", func(w http.ResponseWriter, r *http.Request) {
+			writeJSON(w, http.StatusOK, buildNovelVocab(gameDir))
+		})
+
+		mux.HandleFunc("/api/speakers", func(w http.ResponseWriter, r *http.Request) {
+			v := buildNovelVocab(gameDir)
+			if sp, ok := v["speakers"]; ok {
+				writeJSON(w, http.StatusOK, sp)
+				return
+			}
+			writeJSON(w, http.StatusOK, []any{})
+		})
+
+		mux.HandleFunc("/api/graph", func(w http.ResponseWriter, r *http.Request) {
+			if out, ok := runNovelYarnGraph(gameDir, resolveEngineDirForLive()); ok {
+				w.Header().Set("Content-Type", "application/json; charset=utf-8")
+				w.Header().Set("Cache-Control", "no-store")
+				_, _ = w.Write(out)
+				return
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"nodes": []any{}, "edges": []any{}})
+		})
+
 		mux.HandleFunc("/api/game-file", func(w http.ResponseWriter, r *http.Request) {
 			rel := r.URL.Query().Get("path")
 			full, ok := safeNovelAssetPath(gameDir, rel)

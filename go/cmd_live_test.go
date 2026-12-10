@@ -13,24 +13,23 @@ import (
 func TestDetectLiveProjectGameVsNovel(t *testing.T) {
 	dir := t.TempDir()
 	gameProj := filepath.Join(dir, "game.json")
-	novelProj := filepath.Join(dir, "novel.json")
+	hybridProj := filepath.Join(dir, "hybrid.json")
+	legacyNovelProj := filepath.Join(dir, "legacy_novel.json")
 	_ = os.WriteFile(gameProj, []byte(`{"title":"Jump Quest","editor":{"resources":[{"id":"game","pattern":"assets/g.game.json"}]}}`), 0o644)
-	_ = os.WriteFile(novelProj, []byte(`{"title":"Sakura Story","editor":{"resources":[{"id":"story","pattern":"assets/story/*.yarn"}]}}`), 0o644)
-
-	jsonStoryProj := filepath.Join(dir, "json_story.json")
-	_ = os.WriteFile(jsonStoryProj, []byte(`{"title":"Sunset Library","editor":{"resources":[{"id":"story","pattern":"assets/novel.story.json"}]}}`), 0o644)
+	_ = os.WriteFile(hybridProj, []byte(`{"title":"Sakura Story","editor":{"resources":[{"id":"story","pattern":"assets/story/*.yarn"}]}}`), 0o644)
+	_ = os.WriteFile(legacyNovelProj, []byte(`{"title":"Legacy Novel","editor":{"live":{"kind":"novel"},"resources":[{"id":"story","pattern":"assets/story/*.yarn"}]}}`), 0o644)
 
 	gt, gk := detectLiveProject(gameProj)
-	nt, nk := detectLiveProject(novelProj)
-	jt, jk := detectLiveProject(jsonStoryProj)
+	ht, hk := detectLiveProject(hybridProj)
+	lt, lk := detectLiveProject(legacyNovelProj)
 	if gt != "Jump Quest" || gk != "game" {
 		t.Fatalf("expected Jump Quest / game, got %q / %q", gt, gk)
 	}
-	if nt != "Sakura Story" || nk != "novel" {
-		t.Fatalf("expected Sakura Story / novel, got %q / %q", nt, nk)
+	if ht != "Sakura Story" || hk != "game" {
+		t.Fatalf("expected yarn project to default to unified game editor, got %q / %q", ht, hk)
 	}
-	if jt != "Sunset Library" || jk != "game" {
-		t.Fatalf("expected non-yarn story project to use game editor, got %q / %q", jt, jk)
+	if lt != "Legacy Novel" || lk != "novel" {
+		t.Fatalf("expected explicit editor.live.kind=novel to keep legacy fallback, got %q / %q", lt, lk)
 	}
 }
 

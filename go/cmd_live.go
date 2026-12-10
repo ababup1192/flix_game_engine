@@ -312,14 +312,8 @@ func detectLiveProject(projPath string) (title, kind string) {
 	if k := strings.ToLower(strings.TrimSpace(proj.Editor.Live.Kind)); k == "novel" || k == "game" {
 		return title, k
 	}
-	for _, r := range proj.Editor.Resources {
-		if strings.ToLower(strings.TrimSpace(r.ID)) == "yarn" || strings.Contains(strings.ToLower(r.Pattern), ".yarn") {
-			return title, "novel"
-		}
-	}
-	if matches, _ := filepath.Glob(filepath.Join(filepath.Dir(projPath), "assets", "talk", "*.yarn")); len(matches) > 0 {
-		return title, "novel"
-	}
+	// 統合ライブエディタ（v0.2.0）はゲーム・ノベル・ハイブリッドを単一 UI で扱うため既定は "game"。
+	// 旧 Elm 版を使いたい場合のみ project.json の editor.live.kind="novel" か --kind novel で明示する。
 	return title, kind
 }
 
