@@ -95,7 +95,18 @@ mod DemoRes {
             |> Map.insert("ParamEyeLOpen", eyeOpen)
             |> Map.insert("ParamEyeROpen", eyeOpen)
 
-    pub def view(_ctx: App.ViewCtx, res: Res, w: DemoWorld.State): List[Render.PlacedItem] =
+    def designSize(): (Float64, Float64) = (640.0, 720.0)
+
+    def placement(): Live2dBatch.Placement = {
+        centerX = 320.0,
+        centerY = 420.0,
+        scale = 520.0
+    }
+
+    def texName(i: Int32): String =
+        if (i == 0) "hiyori_tex_0" else "hiyori_tex_1"
+
+    def evaluateFrame(res: Res, w: DemoWorld.State): Vector[Live2dCore.Drawable] =
         let baseParams = buildBaseParamMap(res, w#elapsed, w#aimX, w#aimY, w#motionEnabled);
         let mergedParams = Map.foldLeftWithKey((m, k, v) -> Map.insert(k, v, m), baseParams, w#physicsOut);
         let paramPairsRev = Map.foldLeftWithKey((acc, name, v) -> {
@@ -116,15 +127,21 @@ mod DemoRes {
             params = List.toVector(List.reverse(paramPairsRev)),
             partOpacities = partOps
         };
-        let drawables = Live2dCore.evaluate(res#evaluator, input);
-        let placement: Live2dBatch.Placement = {
-            centerX = 320.0,
-            centerY = 420.0,
-            scale = 520.0
-        };
-        let batches = Live2dBatch.buildBatches(placement, drawables);
-        let texName = i -> if (i == 0) "hiyori_tex_0" else "hiyori_tex_1";
-        Live2dRender.toItems(texName, 10, batches)
+        Live2dCore.evaluate(res#evaluator, input)
+
+    pub def passPlan(res: Res, w: DemoWorld.State): Render.PassPlan =
+        let (dw, dh) = designSize();
+        let drawables = evaluateFrame(res, w);
+        let maskPlan = Live2dMask.buildPlan(dw, dh, placement(), drawables);
+        Live2dRender.toMaskPassPlan(texName, maskPlan)
+
+    pub def view(_ctx: App.ViewCtx, res: Res, w: DemoWorld.State): List[Render.PlacedItem] =
+        let (dw, dh) = designSize();
+        let drawables = evaluateFrame(res, w);
+        let pl = placement();
+        let maskPlan = Live2dMask.buildPlan(dw, dh, pl, drawables);
+        let batches = Live2dBatch.buildBatches(pl, drawables);
+        Live2dRender.toItems(texName, 10, maskPlan, batches)
 }
 
 def readBytes(path: String): Result[String, Vector[Int8]] \ IO =
@@ -177,6 +194,7 @@ def main(): Unit \ IO =
                             };
                             let app = App.make(Resources.of(res, DemoWorld.initial(physicsDoc)))
                                 |> App.addSystem(Resources.system(DemoWorld.update))
+                                |> App.withPassPlan(Resources.read(DemoRes.passPlan))
                                 |> App.withView(Resources.view(DemoRes.view))
                                 |> App.quitWhen((_, h) -> Resources.read((_, w) -> w#quitting, h));
                             run {

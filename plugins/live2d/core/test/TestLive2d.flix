@@ -121,4 +121,19 @@ mod TestLive2d {
                 let sway = Option.getWithDefault(0.0, Map.get("ParamHairFront", o2));
                 assertTrue(sway > 0.0)
         }
+
+    @Test
+    def testMaskAtlasPacksUniqueGroupsIntoChannels(): Unit \ Assert =
+        let maskA = triDrawable(0, 0, 1, true, Live2dCore.BlendMode.Normal, 0.0);
+        let maskB = triDrawable(1, 0, 2, true, Live2dCore.BlendMode.Normal, 0.2);
+        let masked1 = { maskIndices = Vector#{0} | triDrawable(2, 0, 3, true, Live2dCore.BlendMode.Normal, 0.0) };
+        let masked2 = { maskIndices = Vector#{0} | triDrawable(3, 0, 4, true, Live2dCore.BlendMode.Normal, 0.1) };
+        let masked3 = { maskIndices = Vector#{1} | triDrawable(4, 0, 5, true, Live2dCore.BlendMode.Normal, 0.2) };
+        let ds = Vector#{maskA, maskB, masked1, masked2, masked3};
+        let pl = { centerX = 320.0, centerY = 360.0, scale = 200.0 };
+        let plan = Live2dMask.buildPlan(640.0, 720.0, pl, ds);
+        let ch0 = Map.get(Vector#{0}, plan#slots) |> Option.map(s -> s#channel);
+        let ch1 = Map.get(Vector#{1}, plan#slots) |> Option.map(s -> s#channel);
+        assertEq(expected = (Some(Live2dMask.MaskChannel.Red), Some(Live2dMask.MaskChannel.Green), 2),
+                 (ch0, ch1, List.length(plan#draws)))
 }
