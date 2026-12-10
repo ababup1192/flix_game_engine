@@ -299,6 +299,23 @@ mod TestPhysicsWorld3d {
         let hit = asleep |> PhysicsWorld3d.insert(11, RigidBody3d.dynamic(Vec3.v3(0.0, 0.9, 0.0), Collider3d.sphere(0.2)));
         Assert.assertFalse(bodyOf(10, advance(30, hit))#isSleeping)
 
+    /// 眠った箱の上へそっと置いた箱はすり抜けずに載る（眠った体が静的扱いとして効く）。
+    @Test
+    def testSlowBoxRestsOnSleepingBoxWithoutTunneling(): Unit \ Assert =
+        let asleep = advance(240, withFloor(emptyWorld()) |> PhysicsWorld3d.insert(10, RigidBody3d.dynamic(Vec3.v3(0.0, 0.2, 0.0), Collider3d.box(0.25, 0.2, 0.25))));
+        let top = asleep |> PhysicsWorld3d.insert(11, RigidBody3d.dynamic(Vec3.v3(0.0, 0.605, 0.0), Collider3d.box(0.2, 0.2, 0.2)));
+        Assert.assertTrue(Float64.abs(yOf(11, advance(120, top)) - 0.6) < 0.02)
+
+    /// 2 段積みで眠った下の箱を消すと、上の箱も起きて床へ落ちる（宙に浮かない）。
+    @Test
+    def testUpperSleepingBoxFallsWhenSupportRemoved(): Unit \ Assert =
+        let stack = withFloor(emptyWorld())
+            |> PhysicsWorld3d.insert(10, RigidBody3d.dynamic(Vec3.v3(0.0, 0.2, 0.0), Collider3d.box(0.25, 0.2, 0.25)))
+            |> PhysicsWorld3d.insert(11, RigidBody3d.dynamic(Vec3.v3(0.0, 0.6, 0.0), Collider3d.box(0.25, 0.2, 0.25)));
+        let asleep = advance(240, stack);
+        let removed = PhysicsWorld3d.remove(10, asleep);
+        Assert.assertTrue(Float64.abs(yOf(11, advance(120, removed)) - 0.2) < 0.02)
+
     /// 補間: alpha 0 は前の刻み・1 は今の刻み（落ちている球の高さ）。
     @Test
     def testInterpolatedPoseSpansPreviousAndCurrentStep(): Unit \ Assert =

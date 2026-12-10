@@ -5,5 +5,11 @@ mod WebMain {
     import fge.web.Browser
 
     pub def main(): Unit \ IO =
-        PhysicsBench.runSmall({ now = () -> Browser.now(), emit = line -> Browser.log(line) })
+        let isFull = List.exists(p -> p == "full", Array.toList(Browser.queryPairs()));
+        if (isFull) {
+            let emit = line -> Browser.log(String.replace(src = "[bench] interval ", dst = "[bench] result ", line));
+            PhysicsBench.runAll({ now = () -> Browser.now(), emit = emit }, 2)
+        } else {
+            PhysicsBench.runSmall({ now = () -> Browser.now(), emit = line -> Browser.log(line) })
+        }
 }

@@ -16,33 +16,66 @@ pub mod PhysicsWorld3d.Internal.Step {
         if (d#awake == 0) ({ steps = d#steps + 1i64 | d }, Nil) else movingStep(d)
 
     def movingStep(d: Data): (Data, List[Int32]) = region rc {
-        let act = activeIndices(rc, d);
-        let n = Array.length(act);
-        let bs = Array.repeat(rc, n * bStride(), 0.0);
-        let dyn = Array.repeat(rc, n, false);
-        let he = Array.repeat(rc, n * 3, 0.0);
-        let lid = Array.repeat(rc, n, 0);
-        let sph = Array.repeat(rc, n, false);
-        packAll(d, act, bs, dyn, he, lid, sph, 0, n);
-        let rot = Array.repeat(rc, n * 9, 0.0);
-        let box = Array.repeat(rc, n * 6, 0.0);
-        fillRotAndBox(bs, he, sph, rot, box, 0, n);
-        let woken = touchedGroups(d, dyn, box, 0, n, Set#{});
-        if (not Set.isEmpty(woken)) movingStep(wakeGroups(d, woken))
-        else solveActive(rc, d, (act, bs, dyn, he, lid, rot, box, sph), n)
+        let act0 = activeIndices(rc, d);
+        let n0 = Array.length(act0);
+        let bs0 = Array.repeat(rc, n0 * bStride(), 0.0);
+        let dyn0 = Array.repeat(rc, n0, false);
+        let he0 = Array.repeat(rc, n0 * 3, 0.0);
+        let lid0 = Array.repeat(rc, n0, 0);
+        let sph0 = Array.repeat(rc, n0, false);
+        let proxy0 = Array.repeat(rc, n0, false);
+        packAll(d, act0, proxy0, bs0, dyn0, he0, lid0, sph0, 0, n0);
+        let rot0 = Array.repeat(rc, n0 * 9, 0.0);
+        let box0 = Array.repeat(rc, n0 * 6, 0.0);
+        fillRotAndBox(bs0, he0, sph0, rot0, box0, 0, n0);
+        let s = d#settings;
+        let wLin = s#sleepLinearThreshold * 1.5;
+        let wAng = s#sleepAngularThreshold * 1.5;
+        let (toWake, toProxy) = classifySleepers(d, act0, bs0, dyn0, box0, wLin * wLin, wAng * wAng, 0, n0, Set#{}, Set#{});
+        if (not Set.isEmpty(toWake)) movingStep(wakeBodies(d, toWake))
+        else if (Set.isEmpty(toProxy)) solveActive(rc, d, (act0, bs0, dyn0, he0, lid0, rot0, box0, sph0, proxy0), n0)
+        else {
+            let proxyVec = Set.toList(toProxy) |> List.toVector;
+            let n = n0 + Vector.length(proxyVec);
+            let act = Array.repeat(rc, n, 0);
+            let proxy = Array.repeat(rc, n, false);
+            mergeActiveAndProxy(act0, n0, proxyVec, Vector.length(proxyVec), act, proxy, 0, 0, 0);
+            let bs = Array.repeat(rc, n * bStride(), 0.0);
+            let dyn = Array.repeat(rc, n, false);
+            let he = Array.repeat(rc, n * 3, 0.0);
+            let lid = Array.repeat(rc, n, 0);
+            let sph = Array.repeat(rc, n, false);
+            packAll(d, act, proxy, bs, dyn, he, lid, sph, 0, n);
+            let rot = Array.repeat(rc, n * 9, 0.0);
+            let box = Array.repeat(rc, n * 6, 0.0);
+            fillRotAndBox(bs, he, sph, rot, box, 0, n);
+            solveActive(rc, d, (act, bs, dyn, he, lid, rot, box, sph, proxy), n)
+        }
     }
 
-    def solveActive(rc: Region[r], d: Data, a: (Array[Int32, r], Array[Float64, r], Array[Bool, r], Array[Float64, r], Array[Int32, r], Array[Float64, r], Array[Float64, r], Array[Bool, r]),
+    def mergeActiveAndProxy(act0: Array[Int32, r], n0: Int32, pvec: Vector[Int32], np: Int32,
+                            act: Array[Int32, r], proxy: Array[Bool, r], i: Int32, j: Int32, k: Int32): Unit \ r =
+        if (i >= n0 and j >= np) ()
+        else if (j >= np or (i < n0 and Array.get(i, act0) < Vector.get(j, pvec))) {
+            Array.put(Array.get(i, act0), k, act);
+            Array.put(false, k, proxy);
+            mergeActiveAndProxy(act0, n0, pvec, np, act, proxy, i + 1, j, k + 1)
+        } else {
+            Array.put(Vector.get(j, pvec), k, act);
+            Array.put(true, k, proxy);
+            mergeActiveAndProxy(act0, n0, pvec, np, act, proxy, i, j + 1, k + 1)
+        }
+
+    def solveActive(rc: Region[r], d: Data, a: (Array[Int32, r], Array[Float64, r], Array[Bool, r], Array[Float64, r], Array[Int32, r], Array[Float64, r], Array[Float64, r], Array[Bool, r], Array[Bool, r]),
                     n: Int32): (Data, List[Int32]) \ r =
-        let (act, bs, dyn, he, lid, rot, box, sph) = a;
+        let (act, bs, dyn, he, lid, rot, box, sph, proxy) = a;
         let keys = Array.repeat(rc, n, 0i64);
         let order = Array.repeat(rc, n, 0);
         sortByLeft(box, keys, order, n);
-        let parent = Array.repeat(rc, n, 0);
-        fillIdentity(parent, 0, n);
+        let adj = MutList.empty(rc);
         let out = newFound(rc);
         let sc = PhysicsWorld3d.Internal.Narrowphase.newScratch(rc);
-        sweepEach((dyn, rot, he, bs, lid, out, sc, parent, sph), order, keys, box, 0, n);
+        sweepEach((dyn, rot, he, bs, lid, out, sc, adj, sph), order, keys, box, 0, n);
         let (ptF, ptI, ptK, mKeys, mSpans) = out;
         let ptKv = MutList.toVector(ptK);
         let pts = (MutList.toVector(ptF), MutList.toVector(ptI), ptKv);
@@ -53,17 +86,18 @@ pub mod PhysicsWorld3d.Internal.Step {
             { dt = d#stepSeconds, gx = s#gravity#x, gy = s#gravity#y, gz = s#gravity#z, substeps = Int32.max(1, s#solverSubsteps), friction = s#friction, restitution = s#restitution });
         let warm = PhysicsWorld3d.Internal.Solver.warmOf(rc, pts, (MutList.toVector(mKeys), MutList.toVector(mSpans)), impulses);
         updateTimers(bs, dyn, d#stepSeconds, s#sleepLinearThreshold, s#sleepAngularThreshold, 0, n);
-        let quiet = Array.repeat(rc, n, true);
-        markBusy(bs, dyn, parent, quiet, 0, n);
         let sleepNow = Array.repeat(rc, n, false);
-        let slept = markSleeping(dyn, parent, quiet, sleepNow, 0, n, 0);
+        initCanSleep(bs, dyn, sleepNow, 0, n);
+        let adjVec = MutList.toVector(adj);
+        blockMovingNeighbors(bs, adjVec, sleepNow, 0, Vector.length(adjVec));
+        let slept = countSleepers(sleepNow, 0, n, 0);
         zeroSleepers(bs, sleepNow, 0, n);
         let next = Vector.toArray(rc, d#state);
         let prev = Vector.toArray(rc, d#prev);
-        unpackAll(bs, act, next, prev, 0, n);
+        unpackAll(bs, act, proxy, next, prev, 0, n);
         let broken = brokenFrom(bs, dyn, lid, 0, n, Nil);
         let base = { state = Array.toVector(next), prev = Array.toVector(prev), warm = warm, steps = d#steps + 1i64, points = Vector.length(ptKv) | d };
-        (if (slept == 0) base else putToSleep(rc, base, act, parent, sleepNow, n, slept), broken)
+        (if (slept == 0) base else putToSleep(rc, base, act, sleepNow, n, slept), broken)
 
     /// 位置・速さ・向きのどれかが NaN・無限大になった動く体の id（id の順）。
     // WhyNot: 13 個の和が有限かで見る — 1 個ずつ比べると体の数 × 13 回の分岐が毎刻み乗る。
@@ -96,7 +130,7 @@ pub mod PhysicsWorld3d.Internal.Step {
 
     // ---- 詰める・戻す ----
 
-    def packAll(d: Data, act: Array[Int32, r], bs: Array[Float64, r], dyn: Array[Bool, r], he: Array[Float64, r], lid: Array[Int32, r],
+    def packAll(d: Data, act: Array[Int32, r], proxy: Array[Bool, r], bs: Array[Float64, r], dyn: Array[Bool, r], he: Array[Float64, r], lid: Array[Int32, r],
                 sph: Array[Bool, r], i: Int32, n: Int32): Unit \ r =
         if (i >= n) ()
         else {
@@ -114,7 +148,7 @@ pub mod PhysicsWorld3d.Internal.Step {
             let hz = Vector.get(g * 3 + 2, d#halfs);
             Array.put(hx, i * 3, he); Array.put(hy, i * 3 + 1, he); Array.put(hz, i * 3 + 2, he);
             Array.put(Vector.get(g, d#ids), i, lid);
-            let isDyn = Vector.get(g, d#isDynamic);
+            let isDyn = (not Array.get(i, proxy)) and Vector.get(g, d#isDynamic);
             let isSph = Vector.get(g, d#isSphere);
             Array.put(isDyn, i, dyn);
             Array.put(isSph, i, sph);
@@ -126,7 +160,7 @@ pub mod PhysicsWorld3d.Internal.Step {
                 Array.put(PhysicsWorld3d.Internal.Shape.inverseInertiaAxis(isSph, 2, hx, hy, hz), o + 22, bs);
                 PhysicsWorld3d.Internal.Solver.refreshInertia(bs, o)
             } else ();
-            packAll(d, act, bs, dyn, he, lid, sph, i + 1, n)
+            packAll(d, act, proxy, bs, dyn, he, lid, sph, i + 1, n)
         }
 
     def copyState(src: Vector[Float64], so: Int32, bs: Array[Float64, r], o: Int32, k: Int32): Unit \ r =
@@ -136,16 +170,18 @@ pub mod PhysicsWorld3d.Internal.Step {
             copyState(src, so, bs, o, k + 1)
         }
 
-    /// 起きている体の行だけを、全体の配列の自分の番号の所へ書き戻す。
-    def unpackAll(bs: Array[Float64, r], act: Array[Int32, r], next: Array[Float64, r], prev: Array[Float64, r], i: Int32, n: Int32): Unit \ r =
+    /// 起きている体の行だけを、全体の配列の自分の番号の所へ書き戻す（眠った proxy は触らない）。
+    def unpackAll(bs: Array[Float64, r], act: Array[Int32, r], proxy: Array[Bool, r], next: Array[Float64, r], prev: Array[Float64, r], i: Int32, n: Int32): Unit \ r =
         if (i >= n) ()
         else {
-            let g = Array.get(i, act);
-            let o = i * bStride();
-            copyOut(bs, o, 0, next, g * stateStride(), 13);
-            Array.put(Array.get(o + 31, bs), g * stateStride() + 13, next);
-            copyOut(bs, o + 24, 0, prev, g * 7, 7);
-            unpackAll(bs, act, next, prev, i + 1, n)
+            if (not Array.get(i, proxy)) {
+                let g = Array.get(i, act);
+                let o = i * bStride();
+                copyOut(bs, o, 0, next, g * stateStride(), 13);
+                Array.put(Array.get(o + 31, bs), g * stateStride() + 13, next);
+                copyOut(bs, o + 24, 0, prev, g * 7, 7)
+            } else ();
+            unpackAll(bs, act, proxy, next, prev, i + 1, n)
         }
 
     def copyOut(src: Array[Float64, r], so: Int32, k: Int32, dst: Array[Float64, r], d: Int32, n: Int32): Unit \ r =
@@ -155,29 +191,7 @@ pub mod PhysicsWorld3d.Internal.Step {
             copyOut(src, so, k + 1, dst, d, n)
         }
 
-    // ---- 島ごとの眠り ----
-
-    def fillIdentity(a: Array[Int32, r], i: Int32, n: Int32): Unit \ r =
-        if (i >= n) ()
-        else {
-            Array.put(i, i, a);
-            fillIdentity(a, i + 1, n)
-        }
-
-    def findRoot(parent: Array[Int32, r], i: Int32): Int32 \ r =
-        let p = Array.get(i, parent);
-        if (p == i) i
-        else {
-            let root = findRoot(parent, p);
-            Array.put(root, i, parent);
-            root
-        }
-
-    /// 小さい番号を根にして 2 つの島をつなぐ（根が組の足す順によらない）。
-    def union(parent: Array[Int32, r], a: Int32, b: Int32): Unit \ r =
-        let ra = findRoot(parent, a);
-        let rb = findRoot(parent, b);
-        if (ra == rb) () else if (ra < rb) Array.put(ra, rb, parent) else Array.put(rb, ra, parent)
+    // ---- 2 段階ローカル眠り（眠った体は静的扱い・速い接触だけ個別に起こす） ----
 
     def updateTimers(bs: Array[Float64, r], dyn: Array[Bool, r], dt: Float64, lin: Float64, ang: Float64, i: Int32, n: Int32): Unit \ r =
         if (i >= n) ()
@@ -191,21 +205,28 @@ pub mod PhysicsWorld3d.Internal.Step {
             updateTimers(bs, dyn, dt, lin, ang, i + 1, n)
         }
 
-    /// sleepAfter に届かない体がいる島の根を「静かでない」にする。
-    def markBusy(bs: Array[Float64, r], dyn: Array[Bool, r], parent: Array[Int32, r], quiet: Array[Bool, r], i: Int32, n: Int32): Unit \ r =
+    /// sleepAfter に届いた動く体を眠り候補にする。
+    def initCanSleep(bs: Array[Float64, r], dyn: Array[Bool, r], sleepNow: Array[Bool, r], i: Int32, n: Int32): Unit \ r =
         if (i >= n) ()
         else {
-            if (Array.get(i, dyn) and Array.get(i * bStride() + 31, bs) < sleepAfter()) Array.put(false, findRoot(parent, i), quiet) else ();
-            markBusy(bs, dyn, parent, quiet, i + 1, n)
+            if (Array.get(i, dyn) and Array.get(i * bStride() + 31, bs) >= sleepAfter()) Array.put(true, i, sleepNow) else ();
+            initCanSleep(bs, dyn, sleepNow, i + 1, n)
         }
 
-    /// 静かな島の動く体に印を付け、数を返す。
-    def markSleeping(dyn: Array[Bool, r], parent: Array[Int32, r], quiet: Array[Bool, r], sleepNow: Array[Bool, r], i: Int32, n: Int32, acc: Int32): Int32 \ r =
+    /// 動いている隣（静かな時間が 0）に触れている体は眠らせない（1 ホップ緩衝で浮きを防ぐ）。
+    def blockMovingNeighbors(bs: Array[Float64, r], adj: Vector[Int32], sleepNow: Array[Bool, r], k: Int32, n: Int32): Unit \ r =
+        if (k >= n) ()
+        else {
+            let a = Vector.get(k, adj);
+            let b = Vector.get(k + 1, adj);
+            if (Array.get(a * bStride() + 31, bs) == 0.0) Array.put(false, b, sleepNow) else ();
+            if (Array.get(b * bStride() + 31, bs) == 0.0) Array.put(false, a, sleepNow) else ();
+            blockMovingNeighbors(bs, adj, sleepNow, k + 2, n)
+        }
+
+    def countSleepers(sleepNow: Array[Bool, r], i: Int32, n: Int32, acc: Int32): Int32 \ r =
         if (i >= n) acc
-        else if (Array.get(i, dyn) and Array.get(findRoot(parent, i), quiet)) {
-            Array.put(true, i, sleepNow);
-            markSleeping(dyn, parent, quiet, sleepNow, i + 1, n, acc + 1)
-        } else markSleeping(dyn, parent, quiet, sleepNow, i + 1, n, acc)
+        else countSleepers(sleepNow, i + 1, n, if (Array.get(i, sleepNow)) acc + 1 else acc)
 
     def zeroSleepers(bs: Array[Float64, r], sleepNow: Array[Bool, r], i: Int32, n: Int32): Unit \ r =
         if (i >= n) ()
@@ -218,22 +239,23 @@ pub mod PhysicsWorld3d.Internal.Step {
             zeroSleepers(bs, sleepNow, i + 1, n)
         }
 
-    /// 眠る島を Data へ反映する（眠りの欄・島の番号・起きている数・眠った体の控え）。
-    def putToSleep(rc: Region[r], d: Data, act: Array[Int32, r], parent: Array[Int32, r], sleepNow: Array[Bool, r], n: Int32, slept: Int32): Data \ r =
+    /// 眠る体を Data へ反映する（眠りの欄・島の番号・起きている数・眠った体の控え）。
+    def putToSleep(rc: Region[r], d: Data, act: Array[Int32, r], sleepNow: Array[Bool, r], n: Int32, slept: Int32): Data \ r =
         let asleep = Vector.toArray(rc, d#asleep);
         let group = Vector.toArray(rc, d#group);
-        markAsleep(act, parent, sleepNow, asleep, group, 0, n);
+        markAsleep(act, sleepNow, asleep, group, 0, n);
         let d1 = { asleep = Array.toVector(asleep), group = Array.toVector(group), awake = d#awake - slept | d };
         { cache = buildCache(rc, d1) | d1 }
 
-    def markAsleep(act: Array[Int32, r], parent: Array[Int32, r], sleepNow: Array[Bool, r], asleep: Array[Bool, r], group: Array[Int32, r], i: Int32, n: Int32): Unit \ r =
+    def markAsleep(act: Array[Int32, r], sleepNow: Array[Bool, r], asleep: Array[Bool, r], group: Array[Int32, r], i: Int32, n: Int32): Unit \ r =
         if (i >= n) ()
         else {
             if (Array.get(i, sleepNow)) {
-                Array.put(true, Array.get(i, act), asleep);
-                Array.put(Array.get(findRoot(parent, i), act), Array.get(i, act), group)
+                let g = Array.get(i, act);
+                Array.put(true, g, asleep);
+                Array.put(g, g, group)
             } else ();
-            markAsleep(act, parent, sleepNow, asleep, group, i + 1, n)
+            markAsleep(act, sleepNow, asleep, group, i + 1, n)
         }
 
     /// 眠った体の AABB を左端の刻みで並べた控え。眠った体の集合が変わった刻みにだけ作り直す。
@@ -287,14 +309,38 @@ pub mod PhysicsWorld3d.Internal.Step {
             permute(idx, box, order, sorted, sbox, k + 1, n, Float64.max(width, Array.get(i * 6 + 1, box) - Array.get(i * 6, box)))
         }
 
-    /// 起きている動く体の AABB が眠った体の AABB に触れたら、その眠った体の島の番号を集める。
-    def touchedGroups(d: Data, dyn: Array[Bool, r], box: Array[Float64, r], i: Int32, n: Int32, acc: Set[Int32]): Set[Int32] \ r =
+    /// 起きている動く体の AABB が眠った体の AABB に触れたら、速い接触は起こす集合へ、遅い接触は静的 proxy 集合へ分ける。
+    def classifySleepers(d: Data, act: Array[Int32, r], bs: Array[Float64, r], dyn: Array[Bool, r], box: Array[Float64, r],
+                         wLinSq: Float64, wAngSq: Float64, i: Int32, n: Int32, toWake: Set[Int32], toProxy: Set[Int32]): (Set[Int32], Set[Int32]) \ r =
         let (sorted, sbox, width) = d#cache;
-        if (i >= n or Vector.isEmpty(sorted)) acc
-        else if (not Array.get(i, dyn)) touchedGroups(d, dyn, box, i + 1, n, acc)
+        if (i >= n or Vector.isEmpty(sorted)) (toWake, toProxy)
+        else if (not Array.get(i, dyn)) classifySleepers(d, act, bs, dyn, box, wLinSq, wAngSq, i + 1, n, toWake, toProxy)
         else {
-            let lo = firstFrom(sbox, Array.get(i * 6, box) - width - margin() - 0.001, 0, Vector.length(sorted));
-            touchedGroups(d, dyn, box, i + 1, n, scanSleepers(d, box, i, lo, acc))
+            let o = i * bStride();
+            let v2 = Array.get(o + 7, bs) * Array.get(o + 7, bs) + Array.get(o + 8, bs) * Array.get(o + 8, bs) + Array.get(o + 9, bs) * Array.get(o + 9, bs);
+            let w2 = Array.get(o + 10, bs) * Array.get(o + 10, bs) + Array.get(o + 11, bs) * Array.get(o + 11, bs) + Array.get(o + 12, bs) * Array.get(o + 12, bs);
+            let isFast = v2 > wLinSq or w2 > wAngSq;
+            let b6 = i * 6;
+            let (minX, maxX, minY, maxY, minZ, maxZ) = if (isFast) {
+                let g = Array.get(i, act);
+                let dx = Vector.get(g * 7, d#prev) - Array.get(o, bs);
+                let dy = Vector.get(g * 7 + 1, d#prev) - Array.get(o + 1, bs);
+                let dz = Vector.get(g * 7 + 2, d#prev) - Array.get(o + 2, bs);
+                (Float64.min(Array.get(b6, box), Array.get(b6, box) + dx),
+                 Float64.max(Array.get(b6 + 1, box), Array.get(b6 + 1, box) + dx),
+                 Float64.min(Array.get(b6 + 2, box), Array.get(b6 + 2, box) + dy),
+                 Float64.max(Array.get(b6 + 3, box), Array.get(b6 + 3, box) + dy),
+                 Float64.min(Array.get(b6 + 4, box), Array.get(b6 + 4, box) + dz),
+                 Float64.max(Array.get(b6 + 5, box), Array.get(b6 + 5, box) + dz))
+            } else (Array.get(b6, box), Array.get(b6 + 1, box), Array.get(b6 + 2, box), Array.get(b6 + 3, box), Array.get(b6 + 4, box), Array.get(b6 + 5, box));
+            let lo = firstFrom(sbox, minX - width - margin() - 0.001, 0, Vector.length(sorted));
+            if (isFast) {
+                let nextWake = scanSleepersBox(sorted, sbox, minX, maxX, minY, maxY, minZ, maxZ, lo, toWake);
+                classifySleepers(d, act, bs, dyn, box, wLinSq, wAngSq, i + 1, n, nextWake, toProxy)
+            } else {
+                let nextProxy = scanSleepersBox(sorted, sbox, minX, maxX, minY, maxY, minZ, maxZ, lo, toProxy);
+                classifySleepers(d, act, bs, dyn, box, wLinSq, wAngSq, i + 1, n, toWake, nextProxy)
+            }
         }
 
     /// 左端が x 以上の最初の位置（並びは左端の刻みの順）。
@@ -305,37 +351,37 @@ pub mod PhysicsWorld3d.Internal.Step {
             if (Vector.get(mid * 6, sbox) < x) firstFrom(sbox, x, mid + 1, hi) else firstFrom(sbox, x, lo, mid)
         }
 
-    def scanSleepers(d: Data, box: Array[Float64, r], i: Int32, k: Int32, acc: Set[Int32]): Set[Int32] \ r =
-        let (sorted, sbox, _) = d#cache;
+    def scanSleepersBox(sorted: Vector[Int32], sbox: Vector[Float64], minX: Float64, maxX: Float64, minY: Float64, maxY: Float64,
+                        minZ: Float64, maxZ: Float64, k: Int32, acc: Set[Int32]): Set[Int32] =
         if (k >= Vector.length(sorted)) acc
-        else if (Vector.get(k * 6, sbox) > Array.get(i * 6 + 1, box) + margin()) acc
+        else if (Vector.get(k * 6, sbox) > maxX + margin()) acc
         else {
-            let touching = not (Vector.get(k * 6 + 1, sbox) < Array.get(i * 6, box) - margin() or Vector.get(k * 6 + 2, sbox) > Array.get(i * 6 + 3, box) + margin()
-                                or Vector.get(k * 6 + 3, sbox) < Array.get(i * 6 + 2, box) - margin() or Vector.get(k * 6 + 4, sbox) > Array.get(i * 6 + 5, box) + margin()
-                                or Vector.get(k * 6 + 5, sbox) < Array.get(i * 6 + 4, box) - margin());
-            let next = if (touching) Set.insert(Vector.get(Vector.get(k, sorted), d#group), acc) else acc;
-            scanSleepers(d, box, i, k + 1, next)
+            let touching = not (Vector.get(k * 6 + 1, sbox) < minX - margin() or Vector.get(k * 6 + 2, sbox) > maxY + margin()
+                                or Vector.get(k * 6 + 3, sbox) < minY - margin() or Vector.get(k * 6 + 4, sbox) > maxZ + margin()
+                                or Vector.get(k * 6 + 5, sbox) < minZ - margin());
+            let next = if (touching) Set.insert(Vector.get(k, sorted), acc) else acc;
+            scanSleepersBox(sorted, sbox, minX, maxX, minY, maxY, minZ, maxZ, k + 1, next)
         }
 
-    /// 島 groups の眠った体を全部起こす（静かな時間は 0 に戻す）。
-    def wakeGroups(d: Data, groups: Set[Int32]): Data = region rc {
+    /// 指定した番号の眠った体を起こす（静かな時間は 0 に戻す）。
+    def wakeBodies(d: Data, bodies: Set[Int32]): Data = region rc {
         let n = Vector.length(d#ids);
         let asleep = Vector.toArray(rc, d#asleep);
         let group = Vector.toArray(rc, d#group);
         let state = Vector.toArray(rc, d#state);
-        let count = wakeEach(groups, asleep, group, state, 0, n, 0);
+        let count = wakeEach(bodies, asleep, group, state, 0, n, 0);
         let d1 = { asleep = Array.toVector(asleep), group = Array.toVector(group), state = Array.toVector(state), awake = d#awake + count | d };
         { cache = buildCache(rc, d1) | d1 }
     }
 
-    def wakeEach(groups: Set[Int32], asleep: Array[Bool, r], group: Array[Int32, r], state: Array[Float64, r], i: Int32, n: Int32, acc: Int32): Int32 \ r =
+    def wakeEach(bodies: Set[Int32], asleep: Array[Bool, r], group: Array[Int32, r], state: Array[Float64, r], i: Int32, n: Int32, acc: Int32): Int32 \ r =
         if (i >= n) acc
-        else if (Array.get(i, asleep) and Set.memberOf(Array.get(i, group), groups)) {
+        else if (Array.get(i, asleep) and Set.memberOf(i, bodies)) {
             Array.put(false, i, asleep);
             Array.put(-1, i, group);
             Array.put(0.0, i * stateStride() + 13, state);
-            wakeEach(groups, asleep, group, state, i + 1, n, acc + 1)
-        } else wakeEach(groups, asleep, group, state, i + 1, n, acc)
+            wakeEach(bodies, asleep, group, state, i + 1, n, acc + 1)
+        } else wakeEach(bodies, asleep, group, state, i + 1, n, acc)
 
     // ---- AABB と並べ替え ----
 
@@ -415,7 +461,7 @@ pub mod PhysicsWorld3d.Internal.Step {
         (MutList.empty(rc), MutList.empty(rc), MutList.empty(rc), MutList.empty(rc), MutList.empty(rc))
 
     type alias Sweep[r: Region] = (Array[Bool, r], Array[Float64, r], Array[Float64, r], Array[Float64, r], Array[Int32, r], Found[r],
-                                   PhysicsWorld3d.Internal.Narrowphase.Scratch[r], Array[Int32, r], Array[Bool, r])
+                                   PhysicsWorld3d.Internal.Narrowphase.Scratch[r], MutList[Int32, r], Array[Bool, r])
 
     def sweepEach(st: Sweep[r], order: Array[Int32, r], keys: Array[Int64, r], box: Array[Float64, r], k: Int32, n: Int32): Unit \ r =
         if (k >= n) ()
@@ -468,11 +514,10 @@ pub mod PhysicsWorld3d.Internal.Step {
             }
         }
 
-    // WhyNot: 島を細かい当たり（接触の点があるか）でつながない — AABB が余白以内に触れた組は眠った体を起こす決まりと同じ物差しで島にしないと、
-    // 点が出ない近い 2 つが交互に相手を起こし合って眠れない。
+    /// 動く体どうしの隣接組を記録する（眠り判定の 1 ホップ緩衝に使う）。
     def joinIsland(st: Sweep[r], a: Int32, b: Int32): Unit \ r =
-        let (dyn, _, _, _, _, _, _, parent, _) = st;
-        if (Array.get(a, dyn) and Array.get(b, dyn)) { union(parent, a, b); () } else ()
+        let (dyn, _, _, _, _, _, _, adj, _) = st;
+        if (Array.get(a, dyn) and Array.get(b, dyn)) { MutList.push(a, adj); MutList.push(b, adj); () } else ()
 
     def pushPoints(found: Found[r], sc: PhysicsWorld3d.Internal.Narrowphase.Scratch[r], a: Int32, b: Int32, key: Int64, k: Int32, count: Int32): Unit \ r =
         if (k >= count) ()
@@ -516,23 +561,28 @@ pub mod PhysicsWorld3d.Internal.Step {
         { cache = buildCache(rc, d2) | d2 }
     }
 
-    /// 姿勢 pose・寸法 half の体の AABB に（余白つきで）触れている眠った島を起こす。
+    /// 姿勢 pose・寸法 half の体の AABB に（余白つきで）触れている眠った体を起こす。
     def wakeTouching(rc: Region[r], pose: (Float64, Float64, Float64, Float64, Float64, Float64, Float64), half: (Float64, Float64, Float64),
                      isSph: Bool, d: Data): Data \ r =
-        let (px, py, pz, qx, qy, qz, qw) = pose;
-        let (hx, hy, hz) = half;
-        let bs = Array.repeat(rc, bStride(), 0.0);
-        let he = Array.repeat(rc, 3, 0.0);
-        let sph = Array.repeat(rc, 1, isSph);
-        let dynOne = Array.repeat(rc, 1, true);
-        Array.put(px, 0, bs); Array.put(py, 1, bs); Array.put(pz, 2, bs);
-        Array.put(qx, 3, bs); Array.put(qy, 4, bs); Array.put(qz, 5, bs); Array.put(qw, 6, bs);
-        Array.put(hx, 0, he); Array.put(hy, 1, he); Array.put(hz, 2, he);
-        let rot = Array.repeat(rc, 9, 0.0);
-        let box = Array.repeat(rc, 6, 0.0);
-        fillRotAndBox(bs, he, sph, rot, box, 0, 1);
-        let woken = touchedGroups(d, dynOne, box, 0, 1, Set#{});
-        if (Set.isEmpty(woken)) d else wakeGroups(d, woken)
+        let (sorted, sbox, width) = d#cache;
+        if (Vector.isEmpty(sorted)) d
+        else {
+            let (px, py, pz, qx, qy, qz, qw) = pose;
+            let (hx, hy, hz) = half;
+            let bs = Array.repeat(rc, bStride(), 0.0);
+            let he = Array.repeat(rc, 3, 0.0);
+            let sph = Array.repeat(rc, 1, isSph);
+            Array.put(px, 0, bs); Array.put(py, 1, bs); Array.put(pz, 2, bs);
+            Array.put(qx, 3, bs); Array.put(qy, 4, bs); Array.put(qz, 5, bs); Array.put(qw, 6, bs);
+            Array.put(hx, 0, he); Array.put(hy, 1, he); Array.put(hz, 2, he);
+            let rot = Array.repeat(rc, 9, 0.0);
+            let box = Array.repeat(rc, 6, 0.0);
+            fillRotAndBox(bs, he, sph, rot, box, 0, 1);
+            let minX = Array.get(0, box);
+            let lo = firstFrom(sbox, minX - width - margin() - 0.001, 0, Vector.length(sorted));
+            let woken = scanSleepersBox(sorted, sbox, minX, Array.get(1, box), Array.get(2, box), Array.get(3, box), Array.get(4, box), Array.get(5, box), lo, Set#{});
+            if (Set.isEmpty(woken)) d else wakeBodies(d, woken)
+        }
 
     /// 体を消す（居なければそのまま）。触れていた眠った島は起こし、その体の組の控えも捨てる。
     pub def removeBody(id: Int32, d0: Data): Data = region rc {
