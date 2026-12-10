@@ -666,7 +666,8 @@ pub mod App.RemoteDebug {
     pub type alias RemoteNext[w] = {
         world = w,               // 現在の World（/step で進み得る）
         anno = Annotate.State,   // 停止・スクラブ等の状態（/halt /step で paused になる）
-        history = List[w],       // スクラブ用の履歴（/step の合成フレームも積む）
+        history = List[w],       // スクラブ用の直近履歴（/step の合成フレームも積む）
+        rewind = App.Internal.RewindHistory.Tape[w], // キーフレーム＋入力ログによる無制限巻き戻し履歴
         hold = Bool,             // HTTP 側が停止の主導権を持っているか（真の間 F8 は無効）
         ducked = Set[String],    // POST /duck で 0 へ下げているバス（要求の時に解決した具体的な名前。空 = 下げていない）
         stepState = App.StepState, // 固定刻みの持ち越しと実時間の時計（/step が実機と同じに進める）
@@ -705,7 +706,7 @@ pub mod App.RemoteDebug {
         if (depth > 0) handleRemotePost(depth - 1, app, reply, request, ctx)
         else match request#path {
             case "/halt"   => remoteHalt(app, reply, ctx)
-            case "/resume" => remoteResume(reply, ctx)
+            case "/resume" => remoteResume(app, reply, ctx)
             case "/scrub"  => remoteScrub(0, reply, request, ctx)
             case "/doc"    => remoteDoc(0, app, reply, request, ctx)
             case "/step"   => remoteStepCommand(app, reply, request, ctx)
@@ -769,7 +770,7 @@ pub mod App.RemoteDebug {
                         let block = if (Map.get("view", request#params) == Some("shot")) shotBlock(app, world)
                                     else "[status]\n${statusText(app, world)}\n";
                         answer("ok start=${name}\n${block}", reply,
-                               { world = world, history = Nil, anno = { scrub = 0 | ctx#anno }, stepState = App.freshStepState(),
+                               { world = world, history = Nil, rewind = App.Internal.RewindHistory.empty(), anno = { scrub = 0 | ctx#anno }, stepState = App.freshStepState(),
                                  record = Flow.Record.Item.Started(Flow.Record.startLine(name, args, files)) :: Nil | ctx })
                 }
         }
@@ -812,20 +813,23 @@ pub mod App.RemoteDebug {
                    ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + IO) =
         if (not ctx#anno#paused) App.Internal.Output.applyHaltLook(App.CursorLook.haltEnterLook()) else ();
         let shownFrame = ctx#anno#frame - Int32.toInt64(ctx#anno#scrub);
-        let displayed = App.worldAt(ctx#history, ctx#anno#scrub, ctx#world);
+        let (displayed, _, nextRewind) = App.Internal.RewindHistory.resolveAt(app, ctx#anno#scrub, ctx#world, ctx#stepState, ctx#history, ctx#rewind);
         answer("ok mode=halted frame=${shownFrame}\n[status]\n${statusText(app, displayed)}\n",
-               reply, { anno = { paused = true | ctx#anno }, hold = true | ctx })
+               reply, { anno = { paused = true | ctx#anno }, rewind = nextRewind, hold = true | ctx })
 
     /// POST /resume: 実時間の進行へ戻す。スクラブで過去を見ていたらそこから再開する。
-    def remoteResume(reply: Reply,
-                     ctx: RemoteNext[w]): RemoteNext[w] \ (Platform.Window + IO) =
+    def remoteResume(app: App.App[w, ef], reply: Reply,
+                     ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + IO) =
         if (not ctx#anno#paused)
             answer("ok mode=running frame=${ctx#anno#frame}\n", reply, { hold = false | ctx })
         else {
             App.Internal.Output.applyHaltLook(App.CursorLook.haltLeaveLook());
-            let resumed = App.resumePoint(ctx#anno, ctx#history, ctx#world);
-            answer("ok mode=running frame=${resumed#anno#frame}\n", reply,
-                   { world = resumed#world, anno = resumed#anno, history = resumed#history, hold = false,
+            let (targetW, targetStep, _) = App.Internal.RewindHistory.resolveAt(app, ctx#anno#scrub, ctx#world, ctx#stepState, ctx#history, ctx#rewind);
+            let nextAnno = { frame = ctx#anno#frame - Int32.toInt64(ctx#anno#scrub) | Annotate.resetView(ctx#anno) };
+            let nextHistory = List.drop(ctx#anno#scrub, ctx#history);
+            let nextRewind = App.Internal.RewindHistory.truncateAt(ctx#anno#scrub, ctx#rewind);
+            answer("ok mode=running frame=${nextAnno#frame}\n", reply,
+                   { world = targetW, stepState = targetStep, anno = nextAnno, history = nextHistory, rewind = nextRewind, hold = false,
                      record = rewound(ctx#anno) | ctx })
         }
 
@@ -850,7 +854,7 @@ pub mod App.RemoteDebug {
     def remoteScrub(depth: Int32, reply: Reply, request: Request, ctx: RemoteNext[w]): RemoteNext[w] \ (Platform.Window + IO) =
         if (depth > 0) remoteScrub(depth - 1, reply, request, ctx)
         else {
-            let histLen = List.length(ctx#history);
+            let histLen = App.Internal.RewindHistory.totalLength(ctx#history, ctx#rewind);
             let asked = Map.get("back", request#params) |> Option.flatMap(Int32.fromString) |> Option.getWithDefault(0);
             let back = App.Internal.LiveDebug.clampScrub(asked, histLen);
             if (not ctx#anno#paused) App.Internal.Output.applyHaltLook(App.CursorLook.haltEnterLook()) else ();
@@ -865,15 +869,16 @@ pub mod App.RemoteDebug {
         match parseParams(request#params) {
             case Err(message) => answer(message + "\n", reply, ctx)
             case Ok(stepParams) =>
-                let displayed = App.worldAt(ctx#history, ctx#anno#scrub, ctx#world);
+                let (displayed, _, nextRewind) = App.Internal.RewindHistory.resolveAt(app, ctx#anno#scrub, ctx#world, ctx#stepState, ctx#history, ctx#rewind);
                 let shownFrame = ctx#anno#frame - Int32.toInt64(ctx#anno#scrub);
-                let header = App.Internal.LiveDebug.stateHeader(shownFrame, ctx#anno#paused, List.length(ctx#history), ctx#anno#scrub, ctx#anno#events);
+                let histLen = App.Internal.RewindHistory.totalLength(ctx#history, nextRewind);
+                let header = App.Internal.LiveDebug.stateHeader(shownFrame, ctx#anno#paused, histLen, ctx#anno#scrub, ctx#anno#events);
                 let body =
                     if (stepParams#view == View.Events) {
                         let sinceF = Map.get("since", request#params) |> Option.flatMap(Int64.fromString);
                         App.Internal.LiveDebug.eventsJson(sinceF, ctx#anno#liveEvents, ctx#anno#liveEventsTruncated) + "\n"
                     } else viewBlock(app, stepParams, displayed);
-                answer(header + body, reply, ctx)
+                answer(header + body, reply, { rewind = nextRewind | ctx })
         }
 
     /// POST /step: 本文の flow（1 行 1 手。start の無い手はいまの World から）を流し、結果を 1 応答に束ねて返す。
@@ -906,7 +911,7 @@ pub mod App.RemoteDebug {
                                  + viewBlock(app, stepParams, outcome#world);
                         let ran = List.take(outcome#framesRun, played);
                         answer(text, reply,
-                               { world = outcome#world, anno = annoAfter, history = historyAfter, hold = true, ducked = ctx#ducked,
+                               { world = outcome#world, anno = annoAfter, history = historyAfter, rewind = App.Internal.RewindHistory.empty(), hold = true, ducked = ctx#ducked,
                                  stepState = outcome#stepState,
                                  record = List.append(rewound(ctx#anno), itemsOf(app, script, ran, startsOf(result), files)) })
                 }

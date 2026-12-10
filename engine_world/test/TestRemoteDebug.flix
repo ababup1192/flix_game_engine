@@ -324,7 +324,7 @@ mod TestRemoteDebug {
     /// 要求 raw を handleRemote の /duck の道へ渡し、(下げているバス, 答えの字) を返す。held は要求の前から下げているバス。
     def duckAsk(app: App.App[Int32, {}], raw: String, held: Set[String]): (Set[String], String) \ IO =
         let replies = Ref.fresh(Static, Nil);
-        let ctx = { world = 0, anno = Annotate.initial(), history = Nil, hold = false, ducked = held,
+        let ctx = { world = 0, anno = Annotate.initial(), history = Nil, rewind = App.Internal.RewindHistory.empty(), hold = false, ducked = held,
                     stepState = App.freshStepState(), record = Nil };
         let next = App.RemoteDebug.remoteDuck(app, text -> Ref.put(text :: Ref.get(replies), replies), App.RemoteDebug.parseRequest(raw), ctx);
         (next#ducked, String.intercalate("", Ref.get(replies)))

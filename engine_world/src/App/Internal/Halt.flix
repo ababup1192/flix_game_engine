@@ -8,11 +8,11 @@ pub mod App.Internal.Halt {
     /// World には一切触れない（凍結中の絵は選んだ World から毎フレーム投影し直す）。
     /// view のゲームは走っている間と同じ renderFrame で描く（見え方だけが pausedLook）。
     /// 塗ったコマを画面へ出す（presentFrame）のは呼ぶ側。saveAnnotation は注釈を書き出す開発の道具（書いたフォルダ。持たなければ None）。
-    pub def pausedStep(gameApp: App[w, ef], saveAnnotation: GameEngine.AnnotationRequest -> Option[String] \ efTools, warnOnce: WarnSink.WarnSink, design: Vec2.Vec2, display: Display.Display, world: w, history: List[w], frame: App.Frame,
+    pub def pausedStep(gameApp: App[w, ef], saveAnnotation: GameEngine.AnnotationRequest -> Option[String] \ efTools, warnOnce: WarnSink.WarnSink, design: Vec2.Vec2, display: Display.Display, world: w, history: List[w], stepState: App.StepState, rewind: App.Internal.RewindHistory.Tape[w], frame: App.Frame,
                        cameraEntry: Bool, anno: Annotate.State, painted: App.Internal.Paint.Painted):
-            (Annotate.State, Option[String], App.Internal.Paint.Painted) \ (ef + Platform.Input + Platform.Rendering + RenderTarget.Target + efTools + IO) =
+            (Annotate.State, Option[String], App.Internal.Paint.Painted, App.Internal.RewindHistory.Tape[w]) \ (ef + Platform.Input + Platform.Rendering + RenderTarget.Target + efTools + IO) =
         let r = App.rec(gameApp);
-        let historyLen = Int32.max(1, List.length(history));
+        let historyLen = Int32.max(1, App.Internal.RewindHistory.totalLength(history, rewind));
         let arrowed = Annotate.scrubStep(
             { back = App.isDown(GameEngine.Key.Left, frame),
               backEdge = App.justPressed(GameEngine.Key.Left, frame),
@@ -26,7 +26,7 @@ pub mod App.Internal.Halt {
               prev = App.justPressed(GameEngine.Key.LeftBracket, frame),
               play = App.justPressed(GameEngine.Key.P, frame) },
             historyLen, arrowed);
-        let displayed = App.worldAt(history, scrubbed#scrub, world);
+        let (displayed, _, nextRewind) = App.Internal.RewindHistory.resolveAt(gameApp, scrubbed#scrub, world, stepState, history, rewind);
         // WhyNot: 3D の主役を毎コマの木（frame）から引かない — 入るコマではまだ組んでいない。止めた World の絵で足りる。
         let enterCamera = () -> {
             let flat = gameCameraOf(r, design, displayed);
@@ -91,8 +91,8 @@ pub mod App.Internal.Halt {
                     case None => (None, painted)
                 };
                 let shown = toastAfter(emitted, saved, next);
-                (shown, saved, paint(pausedLook(design, input#cursor, historyLen, shown), afterShot))
-            case None => (next, None, painted)
+                (shown, saved, paint(pausedLook(design, input#cursor, historyLen, shown), afterShot), nextRewind)
+            case None => (next, None, painted, nextRewind)
         }
 
     /// 止めた画面のマウス 1 手。自由カメラ中は左・中・右ボタンのドラッグとホイールがカメラを動かす

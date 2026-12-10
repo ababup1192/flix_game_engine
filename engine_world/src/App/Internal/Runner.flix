@@ -88,6 +88,7 @@ pub mod App.Internal.Runner {
         { design = design, world = world0, flags = flags, prevKeys = InputEvent.currentKeys(),
           prevMouseButtons = mouseButtonsHeld(),
           prevCursor = None, anno = { paused = haltedNow | Annotate.initial() }, history = Nil,
+          rewind = App.Internal.RewindHistory.empty(),
           stepState = App.freshStepState(),
           audio = AudioState.AudioState(Nil, AudioMixer.initial(), { oneShot = Set.empty(), looped = Set.empty() }),
           tileCache = App.Internal.Paint.freshTileCacheWith(preloaded),
@@ -135,7 +136,7 @@ pub mod App.Internal.Runner {
         design = Vec2.Vec2,
         flags = Flags,
         prevKeys = Set[GameEngine.Key], prevMouseButtons = Set[GameEngine.MouseButton], prevCursor = Option[Vec2.Vec2],
-        anno = Annotate.State, history = List[w],
+        anno = Annotate.State, history = List[w], rewind = App.Internal.RewindHistory.Tape[w],
         stepState = App.StepState, audio = AudioState,
         tileCache = App.Internal.Paint.TileCache, glyphSeen = Option[Int64],
         // 「絵の値段が予算を超えていると 1 回だけ知らせた」印。毎フレーム出すと
@@ -279,13 +280,13 @@ pub mod App.Internal.Runner {
                 // 命令口が World を差し替えたフレームは跳んだフレーム（セーブを作り物で上書きしない）。
                 // /halt・/resume が矢印とキャプチャを上書きするので、宣言は次に動くフレームで当て直す。
                 case Some(App.Internal.DevTools.RemoteOutcome.PaintedThenJumped(painted, next)) =>
-                    loop(app, hooks, { world = next#world, anno = next#anno, history = next#history,
+                    loop(app, hooks, { world = next#world, anno = next#anno, history = next#history, rewind = next#rewind,
                                        stepState = next#stepState, tools = next#tools,
                                        tileCache = painted#tileCache, glyphSeen = painted#glyphSeen, budgetWarned = painted#budgetWarned,
                                        cursorShown = App.CursorLook.State.Stale, captureShown = None,
                                        outputKeys = App.Internal.Output.keysAfterJump(app, next#world, st#outputKeys) | carried })
                 case Some(App.Internal.DevTools.RemoteOutcome.Jumped(next)) =>
-                    loop(app, hooks, { world = next#world, anno = next#anno, history = next#history,
+                    loop(app, hooks, { world = next#world, anno = next#anno, history = next#history, rewind = next#rewind,
                                        stepState = next#stepState, tools = next#tools,
                                        cursorShown = App.CursorLook.State.Stale, captureShown = None,
                                        outputKeys = App.Internal.Output.keysAfterJump(app, next#world, st#outputKeys) | carried })
@@ -299,7 +300,7 @@ pub mod App.Internal.Runner {
     /// 命令口に届いた 1 件を捌く（無ければ None）。
     def pollRemoteOf(hooks: App.Internal.DevTools.Hooks[w, ef, efTools], st: LoopState[w]): Option[App.Internal.DevTools.RemoteOutcome[w]] \ Platform.Window + Platform.Rendering + RenderTarget.Target + Platform.Diagnostics + Fs.FileRead + IO =
         App.Internal.DevTools.hookPollRemote(hooks,
-            { world = st#world, anno = st#anno, history = st#history, stepState = st#stepState,
+            { world = st#world, anno = st#anno, history = st#history, rewind = st#rewind, stepState = st#stepState,
               design = st#design, warnOnce = st#warnOnce,
               painted = { tileCache = st#tileCache, glyphSeen = st#glyphSeen, budgetWarned = st#budgetWarned } },
             st#tools)
@@ -344,13 +345,13 @@ pub mod App.Internal.Runner {
     /// 止めた画面のフレーム: 注釈とスクラブを動かして凍結した絵を出し、チケットに記録の写しを入れた次の状態。
     def pausedStep(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], frame: App.Frame, cameraEntry: Bool, st: LoopState[w]): LoopState[w] \ (ef + efTools + Platform.Window + Platform.Input + Platform.Rendering + RenderTarget.Target + GameEngine.Audio + IO) =
         let quietAudio = silenceAudio(st#audio);
-        let (nextAnno, ticket, painted) = App.Internal.Halt.pausedStep(app, App.Internal.DevTools.hookSaveAnnotation(hooks), st#warnOnce, st#design, Platform.Window.getDisplay(), st#world, st#history, frame, cameraEntry,
+        let (nextAnno, ticket, painted, nextRewind) = App.Internal.Halt.pausedStep(app, App.Internal.DevTools.hookSaveAnnotation(hooks), st#warnOnce, st#design, Platform.Window.getDisplay(), st#world, st#history, st#stepState, st#rewind, frame, cameraEntry,
             { paused = true | st#anno },
             { tileCache = st#tileCache, glyphSeen = st#glyphSeen, budgetWarned = st#budgetWarned });
         Platform.Window.presentFrame();
         // チケットに、ここまでの遊んだ記録の写し（再生すると表示中の瞬間で止まる）を入れる。
         Option.forEach(dir -> App.Internal.DevTools.hookCopyRecordInto(hooks, st#tools, dir, nextAnno#scrub), ticket);
-        { anno = nextAnno, audio = quietAudio, cursorShown = App.CursorLook.State.Stale, captureShown = None,
+        { anno = nextAnno, rewind = nextRewind, audio = quietAudio, cursorShown = App.CursorLook.State.Stale, captureShown = None,
           tileCache = painted#tileCache, glyphSeen = painted#glyphSeen,
           budgetWarned = painted#budgetWarned | st }
 
@@ -391,15 +392,18 @@ pub mod App.Internal.Runner {
     /// 止めた画面を抜けるフレーム: スクラブ位置の World から再開する。巻き戻したぶんの履歴と
     /// フレーム番号も、そこを現在として数え直す。World はまだ進めない。塗ったコマを画面へ出す・窓の宣言を当て直すのは呼ぶ側。
     def resumingStep(app: App[w, ef], hooks: App.Internal.DevTools.Hooks[w, ef, efTools], display: Display.Display, st: LoopState[w]): LoopState[w] \ (ef + Platform.Rendering + RenderTarget.Target + IO) =
-        let resumed = App.resumePoint(st#anno, st#history, st#world);
+        let (targetW, targetStep, _) = App.Internal.RewindHistory.resolveAt(app, st#anno#scrub, st#world, st#stepState, st#history, st#rewind);
+        let nextAnno = { frame = st#anno#frame - Int32.toInt64(st#anno#scrub) | Annotate.resetView(st#anno) };
+        let nextHistory = List.drop(st#anno#scrub, st#history);
+        let nextRewind = App.Internal.RewindHistory.truncateAt(st#anno#scrub, st#rewind);
         App.Internal.DevTools.hookRecordJump(hooks, if (st#anno#scrub > 0) Some("rewind ${Int32.toString(st#anno#scrub)}") else None,
-                         resumed#world, st#tools);
-        let (cache1, seen1, warned1) = App.Internal.Paint.renderFrame(app, st#warnOnce, diagnosticsOf(st#lastDiagnostics), st#design, display, resumed#world, App.Internal.Paint.plainLook(fpsOf(app, st#design, resumed#anno)), st#tileCache, st#glyphSeen, st#budgetWarned);
-        { world = resumed#world, anno = resumed#anno, history = resumed#history,
+                         targetW, st#tools);
+        let (cache1, seen1, warned1) = App.Internal.Paint.renderFrame(app, st#warnOnce, diagnosticsOf(st#lastDiagnostics), st#design, display, targetW, App.Internal.Paint.plainLook(fpsOf(app, st#design, nextAnno)), st#tileCache, st#glyphSeen, st#budgetWarned);
+        { world = targetW, anno = nextAnno, history = nextHistory, rewind = nextRewind,
           // 記録に rewind の行が残る跳び（scrub が 1 以上）だけ物理の貯めを 0 に戻す。再生（Flow の rewind）も同じ所で戻す。
-          stepState = if (st#anno#scrub > 0) App.Internal.Physics.afterJump(st#stepState) else st#stepState,
+          stepState = if (st#anno#scrub > 0) App.Internal.Physics.afterJump(targetStep) else targetStep,
           tileCache = cache1, glyphSeen = seen1, budgetWarned = warned1,
-          outputKeys = App.Internal.Output.keysAfterJump(app, resumed#world, st#outputKeys) | st }
+          outputKeys = App.Internal.Output.keysAfterJump(app, targetW, st#outputKeys) | st }
 
     /// debug の時の fps の重ね書き。
     def fpsOf(app: App[w, ef], design: Vec2.Vec2, anno: Annotate.State): List[Render.PlacedItem] \ Platform.GpuResources =
@@ -484,7 +488,10 @@ pub mod App.Internal.Runner {
         let written = App.Internal.Output.writeOutputs(app, advanced, st#outputKeys);
         let nextThumb = App.Internal.Output.applyThumbnail(App.rec(app), advanced, st#thumbKey);
         let declared = applyDeclared(app, advanced, st#cursorShown, st#captureShown);
-        { thumbKey = nextThumb | nextOf(st, { world = advanced, written = written, declared = declared, diag = diag, anno = measuredAnno,
+        let nextRewind =
+            if (flags#canDebug) App.Internal.RewindHistory.record(st#anno#frame, frame, loaded, st#stepState, st#rewind)
+            else st#rewind;
+        { thumbKey = nextThumb, rewind = nextRewind | nextOf(st, { world = advanced, written = written, declared = declared, diag = diag, anno = measuredAnno,
                      stepState = nextStepState, tools = nextTools, audio = nextAudio, painted = painted }) }
 
     /// 進めたコマ（ふつうのコマと待ちを見るコマ）の後の状態。時間スクラブ用の履歴は debug が無効なら一切持たない（本番ビルドは無負荷）。

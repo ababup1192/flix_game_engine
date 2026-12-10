@@ -75,7 +75,7 @@ pub mod App.Internal.DevTools {
 
     /// 命令口の 1 件を捌くのに要る、ループの今の状態。
     pub type alias RemoteInput[w] = {
-        world = w, anno = Annotate.State, history = List[w], stepState = App.StepState,
+        world = w, anno = Annotate.State, history = List[w], rewind = App.Internal.RewindHistory.Tape[w], stepState = App.StepState,
         design = Vec2.Vec2, warnOnce = WarnSink.WarnSink, painted = App.Internal.Paint.Painted
     }
 
@@ -84,9 +84,9 @@ pub mod App.Internal.DevTools {
         /// POST /perf: ウィンドウへ塗っただけ（World は変えない）
         case Painted(App.Internal.Paint.Painted)
         /// POST /perf?halt=1: 塗った後で、流した World の列を止めた画面へ渡す（塗った描き方の覚えも持ち越す）
-        case PaintedThenJumped(App.Internal.Paint.Painted, { world = w, anno = Annotate.State, history = List[w], stepState = App.StepState, tools = State })
+        case PaintedThenJumped(App.Internal.Paint.Painted, { world = w, anno = Annotate.State, history = List[w], rewind = App.Internal.RewindHistory.Tape[w], stepState = App.StepState, tools = State })
         /// ほかの命令: World・止めた状態・履歴・時計の持ち越しと、道具の状態を差し替える（跳んだフレーム）
-        case Jumped({ world = w, anno = Annotate.State, history = List[w], stepState = App.StepState, tools = State })
+        case Jumped({ world = w, anno = Annotate.State, history = List[w], rewind = App.Internal.RewindHistory.Tape[w], stepState = App.StepState, tools = State })
     }
 
     /// ループが呼ぶフックの組。ef はアプリの系の effect、efTools は道具が加える effect（F8 の注釈の書き出し）。
@@ -218,9 +218,9 @@ pub mod App.Internal.DevTools {
                 else if (answerDiag(port, st, raw)) None
                 else {
                     let next = App.RemoteDebug.handleRemote(app, port#reply, raw,
-                        { world = input#world, anno = input#anno, history = input#history, hold = recOf(st)#remoteHold,
+                        { world = input#world, anno = input#anno, history = input#history, rewind = input#rewind, hold = recOf(st)#remoteHold,
                           ducked = recOf(st)#ducked, stepState = input#stepState, record = Nil });
-                    Some(RemoteOutcome.Jumped({ world = next#world, anno = next#anno, history = next#history, stepState = next#stepState,
+                    Some(RemoteOutcome.Jumped({ world = next#world, anno = next#anno, history = next#history, rewind = next#rewind, stepState = next#stepState,
                                                tools = ToolsOf.ToolsOf({ remoteHold = next#hold, ducked = next#ducked | recOf(st) }) }))
                 }
         }
@@ -419,10 +419,10 @@ pub mod App.Internal.DevTools {
     // WhyNot: answerRemote へ畳み込まない — 命令のルートが増えるたびに答える関数が JVM のメソッドの上限（64KB）を超える。
     def handled(app: App[w, {}], b: App.RemoteDebug.Bridge, raw: String, input: RemoteInput[w], st: State): RemoteOutcome[w] \ Platform.Window + Platform.GpuResources + Fs.FileRead + IO =
         let next = App.RemoteDebug.handleRemoteOnBridge(app, b, raw,
-            { world = input#world, anno = input#anno, history = input#history, hold = recOf(st)#remoteHold,
+            { world = input#world, anno = input#anno, history = input#history, rewind = input#rewind, hold = recOf(st)#remoteHold,
               ducked = recOf(st)#ducked, stepState = input#stepState, record = Nil });
         recordItems(app, recOf(st)#recorder, next#record, next#world);
-        RemoteOutcome.Jumped({ world = next#world, anno = next#anno, history = next#history, stepState = next#stepState,
+        RemoteOutcome.Jumped({ world = next#world, anno = next#anno, history = next#history, rewind = next#rewind, stepState = next#stepState,
                               tools = ToolsOf.ToolsOf({ remoteHold = next#hold, ducked = next#ducked | recOf(st) }) })
 
     /// /perf の答えから進み方を決める。halt=1 の時だけ、流した World で止めた画面へ入る（重いコマを anno へ持たせ、HTTP 側が止める主導権を持つ）。
@@ -434,7 +434,7 @@ pub mod App.Internal.DevTools {
             case Some(h) =>
                 if (not input#anno#paused) App.Internal.Output.applyHaltLook(App.CursorLook.haltEnterLook()) else ();
                 RemoteOutcome.PaintedThenJumped(painted,
-                    { world = h#world, anno = { paused = true, scrub = 0, heavy = h#heavy | input#anno }, history = h#history,
+                    { world = h#world, anno = { paused = true, scrub = 0, heavy = h#heavy | input#anno }, history = h#history, rewind = App.Internal.RewindHistory.empty(),
                       stepState = h#stepState, tools = ToolsOf.ToolsOf({ remoteHold = true | recOf(st) }) })
         }
 

@@ -654,7 +654,7 @@
 - 応答の本文の渡し先（デスクトップは HTTP の Bridge へ respond・ブラウザ版は頁の telemetry の結果の行へ）。
   `pub type alias Reply = String -> Unit \ IO`
 - リモートコマンド処理が次の実フレームへ持ち回す状態。
-  `pub type alias RemoteNext[w] = { world = w, anno = Annotate.State, history = List[w], hold = Bool, ducked = Set[String], stepState = App.StepState, record = List[Flow.Record.Item] }`
+  `pub type alias RemoteNext[w] = { world = w, anno = Annotate.State, history = List[w], rewind = App.Internal.RewindHistory.Tape[w], hold = Bool, ducked = Set[String], stepState = App.StepState, record = List[Flow.Record.Item] }`
 - リクエスト 1 件を捌き、応答を reply へ渡してから次の状態を返す。
   `pub def handleRemote(app: App.App[w, ef], reply: Reply, raw: String, ctx: RemoteNext[w]): RemoteNext[w] \ (ef + Platform.Window + Platform.GpuResources + Fs.FileRead + IO)`
 - Bridge へ直接応答する口（DevTools.handled からの呼び出しでクロージャのインライン展開によるメソッド肥大化を防ぐ）。
