@@ -54,14 +54,14 @@ func TestLiveHandlerMetaSchemaMemosAndFlows(t *testing.T) {
 
 	// /api/meta
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/meta", nil))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:5193/api/meta", nil))
 	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "Platformer") {
 		t.Fatalf("meta failed: %d %s", rec.Code, rec.Body.String())
 	}
 
 	// /api/flows
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/flows", nil))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:5193/api/flows", nil))
 	var flows []map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &flows); err != nil || len(flows) != 1 {
 		t.Fatalf("flows failed: %v %s", err, rec.Body.String())
@@ -69,13 +69,29 @@ func TestLiveHandlerMetaSchemaMemosAndFlows(t *testing.T) {
 
 	// /api/ai-memos POST -> GET
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/ai-memos", strings.NewReader(`{"inbox":[{"id":"m1","frame":10,"text":"もっと高く跳んで"}],"archive":[]}`)))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "http://127.0.0.1:5193/api/ai-memos", strings.NewReader(`{"inbox":[{"id":"m1","frame":10,"text":"もっと高く跳んで"}],"archive":[]}`)))
 	if rec.Code != 200 {
 		t.Fatalf("ai-memos post failed: %d", rec.Code)
 	}
 	rec = httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/ai-memos", nil))
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:5193/api/ai-memos", nil))
 	if !strings.Contains(rec.Body.String(), "もっと高く跳んで") {
 		t.Fatalf("ai-memos get missing memo: %s", rec.Body.String())
+	}
+
+	// Reject cross-origin POST and non-loopback Host
+	evilOriginReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1:5193/api/doc", strings.NewReader(`{"jumpSpeed":9999}`))
+	evilOriginReq.Header.Set("Origin", "https://evil.example")
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, evilOriginReq)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for cross-origin POST, got %d", rec.Code)
+	}
+
+	evilHostReq := httptest.NewRequest(http.MethodPost, "http://evil.example/api/doc", strings.NewReader(`{"jumpSpeed":9999}`))
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, evilHostReq)
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for non-loopback Host, got %d", rec.Code)
 	}
 }

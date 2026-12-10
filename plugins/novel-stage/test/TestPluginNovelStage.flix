@@ -1,7 +1,7 @@
-// TestPluginNovelStage — Plugin.NovelStage（ADT 版）の純粋テスト（ゲームの Mod を引かない）。
+// TestPluginNovelStage — Plugin.NovelStage（不透明 ADT・Driver 版）の純粋テスト。
 mod TestPluginNovelStage {
 
-    use fge::{Clock, Yarn}
+    use fge::{Clock, Yarn, YarnStorage}
     use Plugin.NovelStage
 
     pub enum Story
@@ -32,69 +32,81 @@ mod TestPluginNovelStage {
     @Test
     pub def testOpenEntersActiveAndShowsFirstLine(): Unit \ Assert =
         let cfg = NovelStage.defaultConfig();
-        let prog = sampleProgram();
-        let st0: NovelStage.Stage[Story] = NovelStage.empty(cfg);
-        let st1 = NovelStage.open(prog, "Start", now0(), cfg, fitsAll, st0);
-        let st2 = NovelStage.tick(prog, 1.0, Clock.after(1.0, now0()), cfg, fitsAll, st1);
+        let drv: NovelStage.Driver[Unit] = NovelStage.driver(sampleProgram(), cfg, fitsAll);
+        let (st1, _) = NovelStage.open(drv, "Start", now0(), NovelStage.empty(cfg), ());
+        let (st2, _) = NovelStage.tick(drv, 1.0, Clock.after(1.0, now0()), st1, ());
         let curText = NovelStage.viewModel({ x = 480.0, y = 300.0 }, 16.0, Clock.after(1.0, now0()), cfg, st2)
-            |> Option.flatMap(v -> v#page)
+            |> Option.flatMap(v -> NovelStage.frameViewRec(v)#page)
             |> Option.map(p -> p#currentText)
             |> Option.getWithDefault("");
         Assert.assertEq(expected = "こんにちは", curText)
 
     @Test
-    pub def testOpenWithRoutesExtraCommandsPurely(): Unit \ Assert =
+    pub def testDriverRoutesNamedCommandsFallbackAndOnLine(): Unit \ Assert =
         let cfg = NovelStage.defaultConfig();
-        let prog = sampleProgram();
-        let st0: NovelStage.Stage[Story] = NovelStage.empty(cfg);
-        let onCmd = (_replay, cmd: Yarn.Command, acc: List[String]) -> (cmd#name :: acc, Plugin.Conversation.Wants.Nothing);
-        let (_, seen) = NovelStage.openWith(prog, "Start", now0(), cfg, fitsAll, onCmd, st0, Nil);
-        Assert.assertEq(expected = "audio" :: "give_item" :: Nil, List.reverse(seen))
+        let drv: NovelStage.Driver[List[String]] =
+            NovelStage.driver(sampleProgram(), cfg, fitsAll)
+                |> NovelStage.withCommand("audio", (_r, cmd, acc) -> ("named:${cmd#name}" :: acc, Plugin.Conversation.Wants.Nothing))
+                |> NovelStage.withFallback((_r, cmd, acc) -> ("fb:${cmd#name}" :: acc, Plugin.Conversation.Wants.Nothing))
+                |> NovelStage.withOnLine((_r, ln, acc) -> "line:${ln#speaker}" :: acc);
+        let (_, seen) = NovelStage.open(drv, "Start", now0(), NovelStage.empty(cfg), Nil);
+        Assert.assertEq(expected = "named:audio" :: "fb:give_item" :: "line:chinatsu" :: Nil, List.reverse(seen))
 
     @Test
     pub def testAdvanceProgressesToSecondLineThenCloses(): Unit \ Assert =
         let cfg = NovelStage.defaultConfig();
-        let prog = sampleProgram();
-        let st0: NovelStage.Stage[Story] = NovelStage.empty(cfg);
-        let st1 = NovelStage.open(prog, "Start", now0(), cfg, fitsAll, st0);
-        let st2 = NovelStage.tick(prog, 2.0, Clock.after(2.0, now0()), cfg, fitsAll, st1);
-        let st3 = NovelStage.advance(prog, Clock.after(2.0, now0()), cfg, fitsAll, st2);
-        let st4 = NovelStage.tick(prog, 2.0, Clock.after(4.0, now0()), cfg, fitsAll, st3);
-        let st5 = NovelStage.advance(prog, Clock.after(4.0, now0()), cfg, fitsAll, st4);
+        let drv: NovelStage.Driver[Unit] = NovelStage.driver(sampleProgram(), cfg, fitsAll);
+        let (st1, _) = NovelStage.open(drv, "Start", now0(), NovelStage.empty(cfg), ());
+        let (st2, _) = NovelStage.tick(drv, 2.0, Clock.after(2.0, now0()), st1, ());
+        let (st3, _) = NovelStage.advance(drv, Clock.after(2.0, now0()), st2, ());
+        let (st4, _) = NovelStage.tick(drv, 2.0, Clock.after(4.0, now0()), st3, ());
+        let (st5, _) = NovelStage.advance(drv, Clock.after(4.0, now0()), st4, ());
         Assert.assertTrue(NovelStage.isClosed(st5))
 
     @Test
     pub def testViewModelAdaptsToPortraitAndLandscape(): Unit \ Assert =
         let cfg = NovelStage.defaultConfig();
-        let prog = sampleProgram();
-        let st0: NovelStage.Stage[Story] = NovelStage.empty(cfg);
-        let st1 = NovelStage.open(prog, "Start", now0(), cfg, fitsAll, st0);
+        let drv: NovelStage.Driver[Unit] = NovelStage.driver(sampleProgram(), cfg, fitsAll);
+        let (st1, _) = NovelStage.open(drv, "Start", now0(), NovelStage.empty(cfg), ());
         let wLandscape = NovelStage.viewModel({ x = 480.0, y = 300.0 }, 16.0, now0(), cfg, st1)
-            |> Option.flatMap(v -> v#page)
+            |> Option.flatMap(v -> NovelStage.frameViewRec(v)#page)
             |> Option.map(p -> p#layout#window#size#x)
             |> Option.getWithDefault(0.0);
         let wPortrait = NovelStage.viewModel({ x = 360.0, y = 640.0 }, 16.0, now0(), cfg, st1)
-            |> Option.flatMap(v -> v#page)
+            |> Option.flatMap(v -> NovelStage.frameViewRec(v)#page)
             |> Option.map(p -> p#layout#window#size#x)
             |> Option.getWithDefault(0.0);
         Assert.assertTrue(wLandscape > wPortrait)
 
     @Test
-    pub def testLiveStatusLineFormatsFileLineAndVars(): Unit \ Assert =
+    pub def testClosedRoundtripPreservesYarnStorage(): Unit \ Assert =
         let cfg = NovelStage.defaultConfig();
-        let prog = sampleProgram();
+        let drv: NovelStage.Driver[Unit] = NovelStage.driver(sampleProgram(), cfg, fitsAll);
         let st0: NovelStage.Stage[Story] = NovelStage.empty(cfg);
-        let st1 = NovelStage.open(prog, "Start", now0(), cfg, fitsAll, st0);
-        let line = NovelStage.liveStatusLine(st1);
-        Assert.assertTrue(String.contains({ substr = "line=assets/talk/01_start.yarn:6" }, line))
+        let storage = YarnStorage.set("$trust", Yarn.Value.Number(9.0), YarnStorage.empty());
+        let st1 = NovelStage.withStorage(storage, st0);
+        let json = NovelStage.toJson(st1);
+        let restored = NovelStage.fromJson(drv, now0(), json, ())
+            |> Result.toOption
+            |> Option.flatMap(pair -> YarnStorage.get("$trust", NovelStage.storageOf(fst(pair))));
+        Assert.assertEq(expected = Some(Yarn.Value.Number(9.0)), restored)
 
     @Test
-    pub def testToJsonAndFromJsonRoundtrip(): Unit \ Assert =
+    pub def testActiveRoundtripAndInvalidJsonRejected(): Unit \ Assert =
         let cfg = NovelStage.defaultConfig();
-        let prog = sampleProgram();
-        let st0: NovelStage.Stage[Story] = NovelStage.empty(cfg);
-        let st1 = NovelStage.open(prog, "Start", now0(), cfg, fitsAll, st0);
-        let json = NovelStage.toJson(st1);
-        let restored = NovelStage.fromJson(prog, now0(), cfg, fitsAll, json);
-        Assert.assertTrue(Option.map(NovelStage.isActive, restored) == Some(true))
+        let drv: NovelStage.Driver[Unit] = NovelStage.driver(sampleProgram(), cfg, fitsAll);
+        let (st1, _) = NovelStage.open(drv, "Start", now0(), NovelStage.empty(cfg), ());
+        let okRes = NovelStage.fromJson(drv, now0(), NovelStage.toJson(st1), ());
+        let badRes = NovelStage.fromJson(drv, now0(), Util.Json.Json.JObject(Map.empty()), ());
+        let isOk = match okRes { case Ok((s, _)) => NovelStage.isActive(s) case Err(_) => false };
+        let isErr = match badRes { case Err(_) => true case Ok(_) => false };
+        Assert.assertTrue(isOk and isErr)
+
+    @Test
+    pub def testLiveStatusLineFormatsFileLineAndVars(): Unit \ Assert =
+        let cfg = NovelStage.defaultConfig();
+        let drv: NovelStage.Driver[Unit] = NovelStage.driver(sampleProgram(), cfg, fitsAll);
+        let (st1, _) = NovelStage.open(drv, "Start", now0(), NovelStage.empty(cfg), ());
+        let line = NovelStage.liveStatusLine(st1);
+        Assert.assertTrue(String.contains({ substr = "line=assets/talk/01_start.yarn:6" }, line))
 }

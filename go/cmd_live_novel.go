@@ -228,7 +228,7 @@ func newNovelLiveHandler(gameDir, editorDir, engineDir string) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		editorFS.ServeHTTP(w, r)
 	})
-	return mux
+	return withLocalGuard(mux)
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

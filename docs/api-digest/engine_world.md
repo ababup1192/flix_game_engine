@@ -2596,7 +2596,7 @@
 - `pub type alias PathPoint = { x = Float64, y = Float64, hit = Bool }`
 - `pub type alias Anchor[w] = { frame = Int32, world = w, oldPath = List[PathPoint], newPath = List[PathPoint] }`
 - `pub type alias Spec[d, w] = { init = d -> w, step = (d, Int32, w) -> (w, List[String]), previewPoint = w -> Option[Vec2.Vec2] }`
-- `pub type alias State[w] = { frame = Int32, mode = Mode, world = w, inputs = List[Int32], events = List[Event], savedInputs = List[Int32], savedFrame = Int32, anchor = Option[Anchor[w]], loopPlaying = Bool, loopFrames = Int32 }`
+- `pub type alias State[w] = { frame = Int32, mode = Mode, world = w, inputs = List[Int32], inputCount = Int32, playQueue = List[Int32], events = List[Event], savedInputs = List[Int32], savedFrame = Int32, anchor = Option[Anchor[w]], loopPlaying = Bool, loopFrames = Int32 }`
 - `pub def make(doc: d, spec: Spec[d, w]): State[w]`
 - `pub def lengthOf(st: State[w]): Int32`
 - `pub def predictPath(doc: d, spec: Spec[d, w], startWorld: w, forwardInputs: List[Int32], steps: Int32): List[PathPoint]`
@@ -2610,7 +2610,8 @@
 - `pub def loadFlow(doc: d, spec: Spec[d, w], runs: String, seekFrame: Int32): State[w]`
 - 期待するイベント名（expect.events）が現在のフロー内にすべて発生しているかを判定する。
   `pub def checkExpect(expectedEvents: List[String], st: State[w]): ExpectStatus`
-- `pub def eventsSummary(st: State[w]): String`
+- 直近 80 件のイベントを時系列順（古→新）で返す。
+  `pub def eventsSummary(st: State[w]): String`
 - `pub def statusLine(extra: String, st: State[w]): String`
 
 ## Resources — `engine_world/src/Resources.flix`

@@ -1,9 +1,7 @@
 // Plugin.NovelStage — 画風・デバイスサイズに依存しないノベル舞台の純粋合成プラグイン。
 // 既存 6 プラグイン（Conversation / Backlog / AutoSkip / Portraits / Backdrop / MessagePage）を
-// Nominal な ADT（enum Stage[c] = Closed | Active）で束ね、Row Polymorphism の拡散と
-// プラグイン内の副作用キューを排除している。
-// 標準コマンド（bg / show / hide / move / text / window / beat / hold）を 6 プラグインへ配線し、
-// ゲーム固有コマンド（audio / fx / shake / RPG 固有等）は純粋な OnCommand コールバックへ委ねる。
+// 非公開 ADT（Stage）で束ね、標準コマンド配線・プラグイン拡張フック（Driver）・
+// ライブエディタ接続口（attachLive）を提供する。
 // 描画物（Render.PlacedItem）や解像度定数は持たず、Active 時のみ Option[FrameView] を返す。
 pub mod Plugin.NovelStage {
 
@@ -12,49 +10,71 @@ pub mod Plugin.NovelStage {
     }
     use Util.Json.Json
 
-    /// ゲームの Doc から渡す設定（画風・解像度定数は含めない）。
-    pub type alias Config = {
+    // ── Config（1-case enum で包み、大きな record の型展開を防ぐ） ──
+
+    pub type alias ConfigRec = {
         cps = Float64,
         autoDelay = Float64,
         skipInterval = Float64,
         skipUnread = Bool,
         backlogLimit = Int32,
+        windowFade = Float64,
+        beatDefault = Float64,
+        holdDefault = Float64,
         portraits = Plugin.Portraits.Config,
         backdrop = Plugin.Backdrop.Config,
         page = Plugin.MessagePage.Config,
         speakerName = String -> String
     }
 
+    enum ConfigData {
+        case Config(ConfigRec)
+    }
+
+    pub type alias Config = ConfigData
+
+    pub def configOf(rec: ConfigRec): Config = ConfigData.Config(rec)
+
+    pub def configRec(cfg: Config): ConfigRec = match cfg {
+        case ConfigData.Config(rec) => rec
+    }
+
     /// 既定の設定（テストや最小起動用）。
-    pub def defaultConfig(): Config = {
+    pub def defaultConfig(): Config = configOf({
         cps = 42.0,
         autoDelay = 1.6,
         skipInterval = 0.08,
         skipUnread = false,
         backlogLimit = 200,
+        windowFade = 0.2,
+        beatDefault = 0.5,
+        holdDefault = 2.0,
         portraits = Plugin.Portraits.defaultConfig(),
         backdrop = Plugin.Backdrop.defaultConfig(),
         page = Plugin.MessagePage.defaultConfig(),
         speakerName = id -> id
+    })
+
+    // ── Stage（非公開 ADT：将来のスロット追加で外側のコードが壊れない） ──
+
+    type alias ActiveRec[c: Type] = {
+        conversation = Plugin.Conversation.State[c],
+        backlog = Plugin.Backlog.State,
+        autoSkip = Plugin.AutoSkip.State,
+        portraits = Plugin.Portraits.State[c],
+        backdrop = Plugin.Backdrop.State[c],
+        page = Plugin.MessagePage.Page
     }
 
-    /// 標準外コマンド（audio / fx / shake / RPG 固有など）をゲームの拡張状態 ext へ純粋適用するコールバック。
-    pub type alias OnCommand[ext] =
-        (Plugin.Conversation.Replay, Yarn.Command, ext) -> (ext, Plugin.Conversation.Wants)
-
-    /// 舞台の状態（Nominal ADT・固定スロット・不変）。
-    /// Closed は変数と既読履歴のみ保持し、立ち絵・背景・ページは型レベルで存在しない。
-    pub enum Stage[c: Type] {
+    enum StageData[c: Type] {
         case Closed(YarnStorage.Storage, Plugin.Backlog.State)
-        case Active(
-            Plugin.Conversation.State[c],
-            Plugin.Backlog.State,
-            Plugin.AutoSkip.State,
-            Plugin.Portraits.State[c],
-            Plugin.Backdrop.State[c],
-            Plugin.MessagePage.Page
-        )
+        case Active(ActiveRec[c])
     }
+
+    /// 舞台の状態（不透明型）。操作はすべて本モジュールの関数を通す。
+    pub type alias Stage[c: Type] = StageData[c]
+
+    // ── FrameView（1-case enum で包み、描画モデルを画風非依存で渡す） ──
 
     /// メッセージ欄の描画モデル（表示中のみ Some）。
     pub type alias PageView = {
@@ -68,13 +88,95 @@ pub mod Plugin.NovelStage {
         layout = Plugin.MessagePage.Layout
     }
 
-    /// Active 時の 1 フレーム描画モデル（画風・解像度フリー、Bool 欄なし）。
-    pub type alias FrameView = {
+    pub type alias FrameViewRec = {
         backdrop = { view = Plugin.Backdrop.View, frame = Plugin.Backdrop.Frame },
         portraits = List[Plugin.Portraits.Placed],
         page = Option[PageView],
         readMode = Plugin.AutoSkip.Mode
     }
+
+    enum FrameViewData {
+        case FrameView(FrameViewRec)
+    }
+
+    /// Active 時の 1 フレーム描画モデル（画風・解像度フリー）。
+    pub type alias FrameView = FrameViewData
+
+    pub def frameViewRec(v: FrameView): FrameViewRec = match v {
+        case FrameViewData.FrameView(rec) => rec
+    }
+
+    // ── Driver（program / cfg / fits / 拡張コマンド表 / line・chose フックの束） ──
+
+    /// 拡張コマンドハンドラ（標準コマンドの上書きやプラグイン追加に使う）。
+    pub type alias CommandHandler[ext] =
+        (Plugin.Conversation.Replay, Yarn.Command, ext) -> (ext, Plugin.Conversation.Wants)
+
+    /// 台詞表示時の拡張フック（ボイス再生・口パク・実績など）。
+    pub type alias OnLine[ext] =
+        (Plugin.Conversation.Replay, Yarn.Line, ext) -> ext
+
+    /// 選択肢確定時の拡張フック。
+    pub type alias OnChose[ext] =
+        (Plugin.Conversation.Replay, Yarn.Line, ext) -> ext
+
+    type alias DriverRec[ext: Type] = {
+        program = Yarn.Program,
+        cfg = Config,
+        fits = List[Plugin.MessagePage.Line] -> Bool,
+        commands = Map[String, CommandHandler[ext]],
+        fallback = CommandHandler[ext],
+        onLine = OnLine[ext],
+        onChose = OnChose[ext]
+    }
+
+    enum DriverData[ext: Type] {
+        case Driver(DriverRec[ext])
+    }
+
+    /// 台本・設定・拡張ハンドラを束ねる不透明ドライバ。
+    pub type alias Driver[ext: Type] = DriverData[ext]
+
+    def driverRec(drv: Driver[ext]): DriverRec[ext] = match drv {
+        case DriverData.Driver(rec) => rec
+    }
+
+    def noopCommand(_replay: Plugin.Conversation.Replay, _cmd: Yarn.Command, ext: ext): (ext, Plugin.Conversation.Wants) =
+        (ext, Plugin.Conversation.Wants.Nothing)
+
+    /// 基本ドライバを作る（標準コマンドのみ有効・拡張ハンドラ空）。
+    pub def driver(program: Yarn.Program, cfg: Config, fits: List[Plugin.MessagePage.Line] -> Bool): Driver[ext] =
+        DriverData.Driver({
+            program = program,
+            cfg = cfg,
+            fits = fits,
+            commands = Map.empty(),
+            fallback = noopCommand,
+            onLine = (_r, _l, e) -> e,
+            onChose = (_r, _l, e) -> e
+        })
+
+    /// 名前付きコマンドハンドラを登録する（同名の標準コマンドがある場合はこちらが優先される）。
+    pub def withCommand(name: String, onCmd: CommandHandler[ext], drv: Driver[ext]): Driver[ext] =
+        let r = driverRec(drv);
+        DriverData.Driver({ commands = Map.insert(name, onCmd, r#commands) | r })
+
+    /// 未登録コマンドのフォールバックハンドラを設定する。
+    pub def withFallback(onCmd: CommandHandler[ext], drv: Driver[ext]): Driver[ext] =
+        let r = driverRec(drv);
+        DriverData.Driver({ fallback = onCmd | r })
+
+    /// 台詞表示時の拡張フックを追記する（既存のフックの後に続けて実行）。
+    pub def withOnLine(f: OnLine[ext], drv: Driver[ext]): Driver[ext] =
+        let r = driverRec(drv);
+        let prev = r#onLine;
+        DriverData.Driver({ onLine = (rep, ln, e) -> f(rep, ln, prev(rep, ln, e)) | r })
+
+    /// 選択肢確定時の拡張フックを追記する（既存のフックの後に続けて実行）。
+    pub def withOnChose(f: OnChose[ext], drv: Driver[ext]): Driver[ext] =
+        let r = driverRec(drv);
+        let prev = r#onChose;
+        DriverData.Driver({ onChose = (rep, ln, e) -> f(rep, ln, prev(rep, ln, e)) | r })
 
     /// ライブエディタ自動接続（attachLive）のアクセス窓口。
     pub type alias LiveAccess[w, c] = {
@@ -87,14 +189,16 @@ pub mod Plugin.NovelStage {
         setStage = (Stage[c], w) -> w
     }
 
+    // ── 基本操作 ──
+
     /// 初期状態（会話未開始の Closed）。
     pub def empty(cfg: Config): Stage[c] =
-        Stage.Closed(YarnStorage.empty(), Plugin.Backlog.empty(cfg#backlogLimit))
+        StageData.Closed(YarnStorage.empty(), Plugin.Backlog.empty(configRec(cfg)#backlogLimit))
 
     /// 会話が進行中か。
     pub def isActive(st: Stage[c]): Bool = match st {
-        case Stage.Active(_, _, _, _, _, _) => true
-        case Stage.Closed(_, _)             => false
+        case StageData.Active(_)    => true
+        case StageData.Closed(_, _) => false
     }
 
     /// 会話が閉じているか。
@@ -102,24 +206,24 @@ pub mod Plugin.NovelStage {
 
     /// 現在の Yarn 変数ストレージを取り出す（Closed / Active どちらでも取得可能）。
     pub def storageOf(st: Stage[c]): YarnStorage.Storage = match st {
-        case Stage.Closed(storage, _)          => storage
-        case Stage.Active(conv, _, _, _, _, _) => Plugin.Conversation.storageOf({ conversation = conv })
+        case StageData.Closed(storage, _) => storage
+        case StageData.Active(rec)        => Plugin.Conversation.storageOf({ conversation = rec#conversation })
     }
 
     /// Yarn 変数ストレージを差し替える（Closed / Active どちらでも適用可能）。
     pub def withStorage(storage: YarnStorage.Storage, st: Stage[c]): Stage[c] = match st {
-        case Stage.Closed(_, backlog) =>
-            Stage.Closed(storage, backlog)
-        case Stage.Active(conv, backlog, autoSkip, portraits, backdrop, page) =>
-            let nextConv = Plugin.Conversation.withStorage(storage, { conversation = conv })#conversation;
-            Stage.Active(nextConv, backlog, autoSkip, portraits, backdrop, page)
+        case StageData.Closed(_, backlog) =>
+            StageData.Closed(storage, backlog)
+        case StageData.Active(rec) =>
+            let nextConv = Plugin.Conversation.withStorage(storage, { conversation = rec#conversation })#conversation;
+            StageData.Active({ conversation = nextConv | rec })
     }
 
     /// 履歴の一覧（古い順）を取り出す。
     pub def backlogView(st: Stage[c]): List[Plugin.Backlog.Item] =
         let bl = match st {
-            case Stage.Closed(_, b)          => b
-            case Stage.Active(_, b, _, _, _, _) => b
+            case StageData.Closed(_, b) => b
+            case StageData.Active(rec)  => rec#backlog
         };
         Plugin.Backlog.view({ backlog = bl })
 
@@ -135,7 +239,7 @@ pub mod Plugin.NovelStage {
             :: Nil;
         List.append(base, extra)
 
-    // ── 内部実行ボックス（既存 6 プラグインとの橋渡し専用・外部へ漏らさない） ──
+    // ── 内部実行ボックス（既存 6 プラグインとの橋渡し専用） ──
 
     type alias RunBox[c: Type, ext: Type] = {
         conversation = Plugin.Conversation.State[c],
@@ -147,11 +251,8 @@ pub mod Plugin.NovelStage {
         ext = ext
     }
 
-    def ignoreCommand(_replay: Plugin.Conversation.Replay, _cmd: Yarn.Command, ext: Unit): (Unit, Plugin.Conversation.Wants) =
-        (ext, Plugin.Conversation.Wants.Nothing)
-
     def toBox(st: Stage[c], ext: ext): RunBox[c, ext] = match st {
-        case Stage.Closed(storage, backlog) =>
+        case StageData.Closed(storage, backlog) =>
             let baseConv = Plugin.Conversation.withStorage(storage, { conversation = Plugin.Conversation.empty() })#conversation;
             {
                 conversation = baseConv,
@@ -162,14 +263,14 @@ pub mod Plugin.NovelStage {
                 page = Plugin.MessagePage.empty(),
                 ext = ext
             }
-        case Stage.Active(conv, backlog, autoSkip, portraits, backdrop, page) =>
+        case StageData.Active(rec) =>
             {
-                conversation = conv,
-                backlog = backlog,
-                autoSkip = autoSkip,
-                portraits = portraits,
-                backdrop = backdrop,
-                page = page,
+                conversation = rec#conversation,
+                backlog = rec#backlog,
+                autoSkip = rec#autoSkip,
+                portraits = rec#portraits,
+                backdrop = rec#backdrop,
+                page = rec#page,
                 ext = ext
             }
     }
@@ -177,188 +278,172 @@ pub mod Plugin.NovelStage {
     def fromBox(box: RunBox[c, ext]): (Stage[c], ext) =
         let st =
             if (box#conversation#closed)
-                Stage.Closed(Plugin.Conversation.storageOf(box), box#backlog)
+                StageData.Closed(Plugin.Conversation.storageOf(box), box#backlog)
             else
-                Stage.Active(box#conversation, box#backlog, box#autoSkip, box#portraits, box#backdrop, box#page);
+                StageData.Active({
+                    conversation = box#conversation,
+                    backlog = box#backlog,
+                    autoSkip = box#autoSkip,
+                    portraits = box#portraits,
+                    backdrop = box#backdrop,
+                    page = box#page
+                });
         (st, box#ext)
 
-    def hooksOf(now: Clock.Time[c], cfg: Config, fits: List[Plugin.MessagePage.Line] -> Bool,
-                onCmd: OnCommand[ext]): Plugin.Conversation.Hooks[RunBox[c, ext]] = {
-        command = (replay, cmd, box) -> applyCommand(now, cfg, replay, cmd, onCmd, box),
-        line = (replay, line, box) -> {
-            let b1 = Plugin.Backlog.recordLine(replay, line, box);
-            let speakerLabel = if (String.isEmpty(line#speaker)) "" else cfg#speakerName(line#speaker);
-            let msgLine = Plugin.MessagePage.lineOf(cfg#page, speakerLabel, line, b1#page)
-                |> Plugin.MessagePage.withRead(Plugin.Backlog.lastWasRead(b1));
-            let nextPage = Plugin.MessagePage.show(fits, msgLine, b1#page);
-            let speakerOpt = if (String.isEmpty(line#speaker)) None else Some(line#speaker);
-            let nextPortraits = Plugin.Portraits.withSpeaker(now, cfg#portraits, speakerOpt, b1#portraits);
-            { page = nextPage, portraits = nextPortraits | b1 }
-        },
-        chose = (line, box) -> Plugin.Backlog.recordChoice(line, box),
-        snapshot = box -> stageSnapshot(box#portraits, box#backdrop, box#page),
-        reset = (json, box) -> applyStageSnapshot(json, box)
-    }
+    def hooksOf(now: Clock.Time[c], d: DriverRec[ext]): Plugin.Conversation.Hooks[RunBox[c, ext]] =
+        let c = configRec(d#cfg);
+        {
+            command = (replay, cmd, box) -> applyCommand(now, c, d, replay, cmd, box),
+            line = (replay, line, box) -> {
+                let b1 = Plugin.Backlog.recordLine(replay, line, box);
+                let speakerLabel = if (String.isEmpty(line#speaker)) "" else c#speakerName(line#speaker);
+                let msgLine = Plugin.MessagePage.lineOf(c#page, speakerLabel, line, b1#page)
+                    |> Plugin.MessagePage.withRead(Plugin.Backlog.lastWasRead(b1));
+                let nextPage = Plugin.MessagePage.show(d#fits, msgLine, b1#page);
+                let speakerOpt = if (String.isEmpty(line#speaker)) None else Some(line#speaker);
+                let nextPortraits = Plugin.Portraits.withSpeaker(now, c#portraits, speakerOpt, b1#portraits);
+                let nextExt = d#onLine(replay, line, b1#ext);
+                { page = nextPage, portraits = nextPortraits, ext = nextExt | b1 }
+            },
+            chose = (replay, line, box) -> {
+                let b1 = Plugin.Backlog.recordChoice(replay, line, box);
+                { ext = d#onChose(replay, line, b1#ext) | b1 }
+            },
+            snapshot = box -> stageSnapshot(box#portraits, box#backdrop, box#page),
+            reset = (json, box) -> applyStageSnapshot(json, box)
+        }
 
-    // ── 進行・操作 API（純粋） ──
+    // ── 進行・操作 API（Driver 統一インターフェース） ──
 
-    /// 指定ノードの先頭から会話を開始する（拡張状態つき）。
-    pub def openWith(program: Yarn.Program, node: String, now: Clock.Time[c], cfg: Config,
-                     fits: List[Plugin.MessagePage.Line] -> Bool, onCmd: OnCommand[ext],
-                     st: Stage[c], ext: ext): (Stage[c], ext) =
-        let b0 = toBox(st, ext);
-        let b1 = Plugin.Conversation.open(program, node, now, hooksOf(now, cfg, fits, onCmd), b0);
+    /// 指定ノードの先頭から会話を開始する。
+    pub def open(drv: Driver[ext], node: String, now: Clock.Time[c], st: Stage[c], ext: ext): (Stage[c], ext) =
+        let d = driverRec(drv);
+        let b1 = Plugin.Conversation.open(d#program, node, now, hooksOf(now, d), toBox(st, ext));
         fromBox(b1)
 
-    /// 指定ノードの先頭から会話を開始する（標準コマンドのみ）。
-    pub def open(program: Yarn.Program, node: String, now: Clock.Time[c], cfg: Config,
-                 fits: List[Plugin.MessagePage.Line] -> Bool, st: Stage[c]): Stage[c] =
-        fst(openWith(program, node, now, cfg, fits, ignoreCommand, st, ()))
-
-    /// 指定ノード・指定行まで Silent リプレイで直行する（拡張状態つき）。
-    pub def openAtWith(storage: YarnStorage.Storage, program: Yarn.Program, node: String, line: Int32,
-                       now: Clock.Time[c], cfg: Config, fits: List[Plugin.MessagePage.Line] -> Bool,
-                       onCmd: OnCommand[ext], st: Stage[c], ext: ext): (Stage[c], ext) =
-        let b0 = toBox(Stage.Closed(storage, match st {
-            case Stage.Closed(_, bl)          => bl
-            case Stage.Active(_, bl, _, _, _, _) => bl
-        }), ext);
-        let hooks = hooksOf(now, cfg, fits, onCmd);
+    /// 指定ノード・指定行まで Silent リプレイで直行する。
+    pub def openAt(drv: Driver[ext], storage: YarnStorage.Storage, node: String, line: Int32,
+                   now: Clock.Time[c], st: Stage[c], ext: ext): (Stage[c], ext) =
+        let d = driverRec(drv);
+        let bl = match st {
+            case StageData.Closed(_, b) => b
+            case StageData.Active(rec)  => rec#backlog
+        };
+        let b0 = toBox(StageData.Closed(storage, bl), ext);
+        let hooks = hooksOf(now, d);
         let b1 = if (line <= 0)
-            Plugin.Conversation.openWith(storage, program, node, now, hooks, b0)
-        else match Yarn.nodeOf(node, program) |> Option.flatMap(n -> YarnLines.sayLineBefore(YarnLines.rowsOf(n), line)) {
-            case Some(targetLine) => Plugin.Conversation.openAtWith(storage, program, node, targetLine, now, hooks, b0)
-            case None             => Plugin.Conversation.openWith(storage, program, node, now, hooks, b0)
+            Plugin.Conversation.openWith(storage, d#program, node, now, hooks, b0)
+        else match Yarn.nodeOf(node, d#program) |> Option.flatMap(n -> YarnLines.sayLineBefore(YarnLines.rowsOf(n), line)) {
+            case Some(targetLine) => Plugin.Conversation.openAtWith(storage, d#program, node, targetLine, now, hooks, b0)
+            case None             => Plugin.Conversation.openWith(storage, d#program, node, now, hooks, b0)
         };
         fromBox(b1)
 
-    /// 指定ノード・指定行まで Silent リプレイで直行する（標準コマンドのみ）。
-    pub def openAt(storage: YarnStorage.Storage, program: Yarn.Program, node: String, line: Int32,
-                   now: Clock.Time[c], cfg: Config, fits: List[Plugin.MessagePage.Line] -> Bool,
-                   st: Stage[c]): Stage[c] =
-        fst(openAtWith(storage, program, node, line, now, cfg, fits, ignoreCommand, st, ()))
-
-    /// 毎フレーム更新（拡張状態つき）。Closed 時は何もせず即返す。
-    pub def tickWith(program: Yarn.Program, dt: Float64, now: Clock.Time[c], cfg: Config,
-                     fits: List[Plugin.MessagePage.Line] -> Bool, onCmd: OnCommand[ext],
-                     st: Stage[c], ext: ext): (Stage[c], ext) = match st {
-        case Stage.Closed(_, _) => (st, ext)
-        case Stage.Active(_, _, _, _, _, _) =>
-            let hooks = hooksOf(now, cfg, fits, onCmd);
+    /// 毎フレーム更新。Closed 時は何もせず即返す。
+    pub def tick(drv: Driver[ext], dt: Float64, now: Clock.Time[c], st: Stage[c], ext: ext): (Stage[c], ext) = match st {
+        case StageData.Closed(_, _) => (st, ext)
+        case StageData.Active(_) =>
+            let d = driverRec(drv);
+            let c = configRec(d#cfg);
+            let hooks = hooksOf(now, d);
             let autoCfg: Plugin.AutoSkip.Config = {
-                autoDelay = cfg#autoDelay,
-                skipInterval = cfg#skipInterval,
-                skipUnread = cfg#skipUnread
+                autoDelay = c#autoDelay,
+                skipInterval = c#skipInterval,
+                skipUnread = c#skipUnread
             };
-            let b1 = Plugin.Conversation.tick(program, cfg#cps, dt, now, hooks, toBox(st, ext));
-            let b2 = Plugin.AutoSkip.tick(program, autoCfg, dt, now, Plugin.Backlog.lastWasRead(b1), hooks, b1);
+            let b1 = Plugin.Conversation.tick(d#program, c#cps, dt, now, hooks, toBox(st, ext));
+            let b2 = Plugin.AutoSkip.tick(d#program, autoCfg, dt, now, Plugin.Backlog.lastWasRead(b1), hooks, b1);
             let nextPage = Plugin.MessagePage.stepFade(dt, b2#page);
             fromBox({ page = nextPage | b2 })
     }
 
-    /// 毎フレーム更新（標準コマンドのみ）。
-    pub def tick(program: Yarn.Program, dt: Float64, now: Clock.Time[c], cfg: Config,
-                 fits: List[Plugin.MessagePage.Line] -> Bool, st: Stage[c]): Stage[c] =
-        fst(tickWith(program, dt, now, cfg, fits, ignoreCommand, st, ()))
-
-    /// 決定送り（拡張状態つき）。Closed 時は何もせず即返す。
-    pub def advanceWith(program: Yarn.Program, now: Clock.Time[c], cfg: Config,
-                        fits: List[Plugin.MessagePage.Line] -> Bool, onCmd: OnCommand[ext],
-                        st: Stage[c], ext: ext): (Stage[c], ext) = match st {
-        case Stage.Closed(_, _) => (st, ext)
-        case Stage.Active(_, _, _, _, _, _) =>
+    /// 決定送り。Closed 時は何もせず即返す。
+    pub def advance(drv: Driver[ext], now: Clock.Time[c], st: Stage[c], ext: ext): (Stage[c], ext) = match st {
+        case StageData.Closed(_, _) => (st, ext)
+        case StageData.Active(_) =>
+            let d = driverRec(drv);
             let b0 = Plugin.AutoSkip.stop(toBox(st, ext));
-            let hooks = hooksOf(now, cfg, fits, onCmd);
+            let hooks = hooksOf(now, d);
             let view = Plugin.Conversation.view(b0);
             let b1 = if (not List.isEmpty(view#options))
-                Plugin.Conversation.confirm(program, now, hooks, b0)
+                Plugin.Conversation.confirm(d#program, now, hooks, b0)
             else
-                Plugin.Conversation.advance(program, now, hooks, b0);
+                Plugin.Conversation.advance(d#program, now, hooks, b0);
             fromBox(b1)
     }
 
-    /// 決定送り（標準コマンドのみ）。
-    pub def advance(program: Yarn.Program, now: Clock.Time[c], cfg: Config,
-                    fits: List[Plugin.MessagePage.Line] -> Bool, st: Stage[c]): Stage[c] =
-        fst(advanceWith(program, now, cfg, fits, ignoreCommand, st, ()))
+    /// 選択肢を番号で確定する。Closed 時は無変化。
+    pub def pickOption(drv: Driver[ext], index: Int32, now: Clock.Time[c], st: Stage[c], ext: ext): (Stage[c], ext) = match st {
+        case StageData.Closed(_, _) => (st, ext)
+        case StageData.Active(_) =>
+            let d = driverRec(drv);
+            let b0 = Plugin.AutoSkip.stop(toBox(st, ext));
+            let b1 = Plugin.Conversation.pick(d#program, index, now, hooksOf(now, d), b0);
+            fromBox(b1)
+    }
+
+    /// 1 つ前の台詞へ巻き戻す（ext も Silent で流し直して整合させる）。
+    pub def rollback(drv: Driver[ext], now: Clock.Time[c], st: Stage[c], ext: ext): (Stage[c], ext) = match st {
+        case StageData.Closed(_, _) => (st, ext)
+        case StageData.Active(_) =>
+            let d = driverRec(drv);
+            let b1 = Plugin.Backlog.rollback(d#program, now, hooksOf(now, d), toBox(st, ext));
+            fromBox(b1)
+    }
 
     /// 選択肢カーソル移動。Closed 時は無変化。
     pub def moveCursor(delta: Int32, st: Stage[c]): Stage[c] = match st {
-        case Stage.Closed(_, _) => st
-        case Stage.Active(conv, bl, auto, port, bg, page) =>
-            let moved = Plugin.Conversation.moveCursor(delta, { conversation = conv });
-            Stage.Active(moved#conversation, bl, auto, port, bg, page)
-    }
-
-    /// 選択肢を番号で確定（拡張状態つき）。Closed 時は無変化。
-    pub def pickOptionWith(index: Int32, program: Yarn.Program, now: Clock.Time[c], cfg: Config,
-                           fits: List[Plugin.MessagePage.Line] -> Bool, onCmd: OnCommand[ext],
-                           st: Stage[c], ext: ext): (Stage[c], ext) = match st {
-        case Stage.Closed(_, _) => (st, ext)
-        case Stage.Active(_, _, _, _, _, _) =>
-            let b0 = Plugin.AutoSkip.stop(toBox(st, ext));
-            let b1 = Plugin.Conversation.pick(program, index, now, hooksOf(now, cfg, fits, onCmd), b0);
-            fromBox(b1)
-    }
-
-    /// 選択肢を番号で確定（標準コマンドのみ）。
-    pub def pickOption(index: Int32, program: Yarn.Program, now: Clock.Time[c], cfg: Config,
-                       fits: List[Plugin.MessagePage.Line] -> Bool, st: Stage[c]): Stage[c] =
-        fst(pickOptionWith(index, program, now, cfg, fits, ignoreCommand, st, ()))
-
-    /// 1 つ前の台詞へ巻き戻す。
-    pub def rollback(program: Yarn.Program, now: Clock.Time[c], cfg: Config,
-                     fits: List[Plugin.MessagePage.Line] -> Bool, st: Stage[c]): Stage[c] = match st {
-        case Stage.Closed(_, _) => st
-        case Stage.Active(_, _, _, _, _, _) =>
-            let b1 = Plugin.Backlog.rollback(program, now, hooksOf(now, cfg, fits, ignoreCommand), toBox(st, ()));
-            fst(fromBox(b1))
+        case StageData.Closed(_, _) => st
+        case StageData.Active(rec) =>
+            let moved = Plugin.Conversation.moveCursor(delta, { conversation = rec#conversation });
+            StageData.Active({ conversation = moved#conversation | rec })
     }
 
     /// オート送りを切り替える。
     pub def toggleAuto(st: Stage[c]): Stage[c] = match st {
-        case Stage.Closed(_, _) => st
-        case Stage.Active(conv, bl, auto, port, bg, page) =>
-            let next = Plugin.AutoSkip.toggleAuto({ autoSkip = auto });
-            Stage.Active(conv, bl, next#autoSkip, port, bg, page)
+        case StageData.Closed(_, _) => st
+        case StageData.Active(rec) =>
+            let next = Plugin.AutoSkip.toggleAuto({ autoSkip = rec#autoSkip });
+            StageData.Active({ autoSkip = next#autoSkip | rec })
     }
 
     /// 既読スキップを切り替える。
     pub def toggleSkip(st: Stage[c]): Stage[c] = match st {
-        case Stage.Closed(_, _) => st
-        case Stage.Active(conv, bl, auto, port, bg, page) =>
-            let next = Plugin.AutoSkip.toggleSkip({ autoSkip = auto });
-            Stage.Active(conv, bl, next#autoSkip, port, bg, page)
+        case StageData.Closed(_, _) => st
+        case StageData.Active(rec) =>
+            let next = Plugin.AutoSkip.toggleSkip({ autoSkip = rec#autoSkip });
+            StageData.Active({ autoSkip = next#autoSkip | rec })
     }
 
     /// オート・スキップを停止する。
     pub def stopAutoSkip(st: Stage[c]): Stage[c] = match st {
-        case Stage.Closed(_, _) => st
-        case Stage.Active(conv, bl, auto, port, bg, page) =>
-            let next = Plugin.AutoSkip.stop({ autoSkip = auto });
-            Stage.Active(conv, bl, next#autoSkip, port, bg, page)
+        case StageData.Closed(_, _) => st
+        case StageData.Active(rec) =>
+            let next = Plugin.AutoSkip.stop({ autoSkip = rec#autoSkip });
+            StageData.Active({ autoSkip = next#autoSkip | rec })
     }
 
     // ── 描画モデル（画風・解像度フリー） ──
 
     /// 任意の viewport と本文高さから、Active 時のみ FrameView を組む（Closed 時は None）。
     pub def viewModel(viewport: Vec2.Vec2, textHeight: Float64, now: Clock.Time[c], cfg: Config, st: Stage[c]): Option[FrameView] = match st {
-        case Stage.Closed(_, _) => None
-        case Stage.Active(conv, _, autoSkip, portraits, backdrop, page) =>
-            let convView = Plugin.Conversation.view({ conversation = conv });
-            let bgView = Plugin.Backdrop.view(now, cfg#backdrop, backdrop);
+        case StageData.Closed(_, _) => None
+        case StageData.Active(rec) =>
+            let c = configRec(cfg);
+            let convView = Plugin.Conversation.view({ conversation = rec#conversation });
+            let bgView = Plugin.Backdrop.view(now, c#backdrop, rec#backdrop);
             let bgFrame = Plugin.Backdrop.frameOf(bgView);
             let pageView =
-                if (not Plugin.MessagePage.isVisible(page)) None
+                if (not Plugin.MessagePage.isVisible(rec#page)) None
                 else {
                     let screen = { w = viewport#x, h = viewport#y };
-                    let layout = Plugin.MessagePage.layout(screen, page#mode, List.length(convView#options), textHeight);
-                    let curSpeaker = page#current |> Option.map(l -> l#speaker) |> Option.filter(s -> not String.isEmpty(s));
-                    let curText = page#current |> Option.map(l -> String.takeLeft(convView#visible, l#text)) |> Option.getWithDefault("");
+                    let layout = Plugin.MessagePage.layout(screen, rec#page#mode, List.length(convView#options), textHeight);
+                    let curSpeaker = rec#page#current |> Option.map(l -> l#speaker) |> Option.filter(s -> not String.isEmpty(s));
+                    let curText = rec#page#current |> Option.map(l -> String.takeLeft(convView#visible, l#text)) |> Option.getWithDefault("");
                     Some({
-                        alpha = Plugin.MessagePage.fadeAlpha(page),
-                        mode = page#mode,
-                        lines = page#lines,
+                        alpha = Plugin.MessagePage.fadeAlpha(rec#page),
+                        mode = rec#page#mode,
+                        lines = rec#page#lines,
                         visibleChars = convView#visible,
                         currentText = curText,
                         currentSpeaker = curSpeaker,
@@ -366,12 +451,12 @@ pub mod Plugin.NovelStage {
                         layout = layout
                     })
                 };
-            Some({
+            Some(FrameViewData.FrameView({
                 backdrop = { view = bgView, frame = bgFrame },
-                portraits = Plugin.Portraits.view(now, cfg#portraits, portraits),
+                portraits = Plugin.Portraits.view(now, c#portraits, rec#portraits),
                 page = pageView,
-                readMode = Plugin.AutoSkip.modeOf({ autoSkip = autoSkip })
-            })
+                readMode = Plugin.AutoSkip.modeOf({ autoSkip = rec#autoSkip })
+            }))
     }
 
     // ── ライブエディタ自動接続 ──
@@ -379,9 +464,9 @@ pub mod Plugin.NovelStage {
     /// 舞台の現在行と変数をライブエディタ標準の 1 行（`line=<file>:<N> vars=$a:1`）に整形する。
     pub def liveStatusLine(st: Stage[c]): String =
         let linePart = match st {
-            case Stage.Closed(_, _) => ""
-            case Stage.Active(_, _, _, _, _, page) =>
-                match page#current |> Option.flatMap(l -> l#source) {
+            case StageData.Closed(_, _) => ""
+            case StageData.Active(rec) =>
+                match rec#page#current |> Option.flatMap(l -> l#source) {
                     case Some(src) => "line=${src#file}:${src#line}"
                     case None      => ""
                 }
@@ -410,33 +495,35 @@ pub mod Plugin.NovelStage {
             |> App.onRequest("/dialogue", (args, w) -> applyDialogueRequest(access, args, w))
             |> App.onRequest("/vars", YarnStorage.varsHandler(varsAccess))
 
-    // ── セーブ・ロード（JSON） ──
+    // ── セーブ・ロード（JSON・Closed 変数保持・ext 復元対応） ──
 
-    /// 舞台を JSON へ変換する（Closed / Active 両対応）。
+    /// 舞台を JSON へ変換する（Closed の Yarn 変数と既読も保持）。
     pub def toJson(st: Stage[c]): Json = match st {
-        case Stage.Closed(_, backlog) =>
+        case StageData.Closed(storage, backlog) =>
             JsonCodec.encodeObject(
                 ("kind", Json.JString("closed"))
+                :: ("storage", YarnStorage.toJson(storage))
                 :: ("read", Json.JArray(Plugin.Backlog.readKeys({ backlog = backlog }) |> List.map(Json.JString) |> List.toVector))
                 :: Nil
             )
-        case Stage.Active(conv, backlog, _, portraits, backdrop, page) =>
-            let markJson = match Plugin.Conversation.markOf({ conversation = conv }) {
+        case StageData.Active(rec) =>
+            let markJson = match Plugin.Conversation.markOf({ conversation = rec#conversation }) {
                 case Some(m) => Plugin.Conversation.markToJson(m)
                 case None    => Json.JNull
             };
             JsonCodec.encodeObject(
                 ("kind", Json.JString("active"))
                 :: ("mark", markJson)
-                :: ("read", Json.JArray(Plugin.Backlog.readKeys({ backlog = backlog }) |> List.map(Json.JString) |> List.toVector))
-                :: ("stage", stageSnapshot(portraits, backdrop, page))
+                :: ("read", Json.JArray(Plugin.Backlog.readKeys({ backlog = rec#backlog }) |> List.map(Json.JString) |> List.toVector))
+                :: ("stage", stageSnapshot(rec#portraits, rec#backdrop, rec#page))
                 :: Nil
             )
     }
 
-    /// JSON から舞台を復元する。
-    pub def fromJson(program: Yarn.Program, now: Clock.Time[c], cfg: Config,
-                     fits: List[Plugin.MessagePage.Line] -> Bool, json: Json): Option[Stage[c]] =
+    /// JSON から舞台と拡張状態 ext を復元する（不正な形式・未知の kind は Err）。
+    pub def fromJson(drv: Driver[ext], now: Clock.Time[c], json: Json, ext: ext): Result[String, (Stage[c], ext)] =
+        let d = driverRec(drv);
+        let c = configRec(d#cfg);
         match json {
             case Json.JObject(m) =>
                 let readList = match Map.get("read", m) {
@@ -446,27 +533,39 @@ pub mod Plugin.NovelStage {
                     })
                     case _ => Nil
                 };
-                let baseBacklog = Plugin.Backlog.withRead(readList, { backlog = Plugin.Backlog.empty(cfg#backlogLimit) })#backlog;
-                let kind = match Map.get("kind", m) {
-                    case Some(Json.JString(s)) => s
-                    case _                     => "active"
-                };
-                if (kind == "closed")
-                    Some(Stage.Closed(YarnStorage.empty(), baseBacklog))
-                else {
-                    let b0 = toBox(Stage.Closed(YarnStorage.empty(), baseBacklog), ());
-                    let b1 = match Map.get("stage", m) {
-                        case Some(sj) => applyStageSnapshot(sj, b0)
-                        case None     => b0
-                    };
-                    let b2 = match Map.get("mark", m) |> Option.flatMap(Plugin.Conversation.markFromJson) {
-                        case Some(mark) => Plugin.Conversation.restoreTo(program, now, hooksOf(now, cfg, fits, ignoreCommand), mark, b1)
-                        case None       => b1
-                    };
-                    Some(fst(fromBox(b2)))
+                let baseBacklog = Plugin.Backlog.withRead(readList, { backlog = Plugin.Backlog.empty(c#backlogLimit) })#backlog;
+                match Map.get("kind", m) {
+                    case Some(Json.JString("closed")) =>
+                        let storage = match Map.get("storage", m) {
+                            case None     => Ok(YarnStorage.empty())
+                            case Some(sj) => match YarnStorage.fromJson(sj) {
+                                case Some(s) => Ok(s)
+                                case None    => Err("novel-stage: closed の storage JSON が不正です")
+                            }
+                        };
+                        Result.map(s -> (StageData.Closed(s, baseBacklog), ext), storage)
+                    case Some(Json.JString("active")) =>
+                        let b0 = toBox(StageData.Closed(YarnStorage.empty(), baseBacklog), ext);
+                        let b1 = match Map.get("stage", m) {
+                            case Some(sj) => applyStageSnapshot(sj, b0)
+                            case None     => b0
+                        };
+                        match Map.get("mark", m) |> Option.flatMap(Plugin.Conversation.markFromJson) {
+                            case Some(mark) =>
+                                let b2 = Plugin.Conversation.restoreTo(d#program, now, hooksOf(now, d), mark, b1);
+                                Ok(fromBox(b2))
+                            case None =>
+                                Err("novel-stage: active の mark が欠けています")
+                        }
+                    case _ =>
+                        Err("novel-stage: kind は \"closed\" または \"active\" が必要です")
                 }
-            case _ => None
+            case _ => Err("novel-stage: JSON オブジェクトではありません")
         }
+
+    /// JSON から復元し、失敗時は fallback を返す安全ラッパー。
+    pub def fromJsonOr(fallback: (Stage[c], ext), drv: Driver[ext], now: Clock.Time[c], json: Json): (Stage[c], ext) =
+        Result.getWithDefault(fallback, fromJson(drv, now, json, snd(fallback)))
 
     // ── 内部ヘルパー ──
 
@@ -488,74 +587,83 @@ pub mod Plugin.NovelStage {
         let startFile = Yarn.nodeOf(node, prog0) |> Option.map(n -> n#source#file) |> Option.getWithDefault("");
         let patch = YarnPatch.fromArgs(startFile, prog0, args);
         let prog = if (YarnPatch.isEdited(patch)) YarnPatch.applyTo(patch, prog0) else prog0;
-        let cfg = access#configOf(w);
         let curStage = access#getStage(w);
         let baseStorage = storageOf(curStage);
         match YarnStorage.withArgs(args, prog, baseStorage) {
             case Err(why) => Err(why)
             case Ok(storage) =>
-                let nextStage = openAt(storage, prog, node, line, access#nowOf(w), cfg, access#fitsOf(w), curStage);
+                let drv: Driver[Unit] = driver(prog, access#configOf(w), access#fitsOf(w));
+                let (nextStage, _) = openAt(drv, storage, node, line, access#nowOf(w), curStage, ());
                 Ok(access#setStage(nextStage, access#setProgram(prog, w)))
         }
 
-    def applyCommand(now: Clock.Time[c], cfg: Config, replay: Plugin.Conversation.Replay,
-                     cmd: Yarn.Command, onCmd: OnCommand[ext], box: RunBox[c, ext]): (RunBox[c, ext], Plugin.Conversation.Wants) =
-        let isSilent = replay == Plugin.Conversation.Replay.Silent;
-        match cmd#name {
-            case "bg" =>
-                match YarnCommands.parse(Plugin.Backdrop.bgSpec("", Nil), cmd) |> Result.flatMap(a -> Plugin.Backdrop.cueOfArgs(cfg#backdrop, a)) {
-                    case Ok(cue) =>
-                        let bg1 = Plugin.Backdrop.apply(now, cue, box#backdrop);
-                        let bg2 = if (isSilent) Plugin.Backdrop.settle(bg1) else bg1;
-                        ({ backdrop = bg2 | box }, Plugin.Conversation.Wants.Nothing)
-                    case Err(_) => (box, Plugin.Conversation.Wants.Nothing)
-                }
-            case "show" =>
-                match YarnCommands.parse(Plugin.Portraits.showSpec("", Nil), cmd) |> Result.flatMap(a -> Plugin.Portraits.showCueOfArgs(cfg#portraits, a)) {
-                    case Ok(cue) =>
-                        let p1 = Plugin.Portraits.apply(now, cue, box#portraits);
-                        let p2 = if (isSilent) Plugin.Portraits.settle(p1) else p1;
-                        ({ portraits = p2 | box }, Plugin.Conversation.Wants.Nothing)
-                    case Err(_) => (box, Plugin.Conversation.Wants.Nothing)
-                }
-            case "hide" =>
-                match YarnCommands.parse(Plugin.Portraits.hideSpec("", Nil), cmd) |> Result.flatMap(a -> Plugin.Portraits.hideCuesOfArgs(cfg#portraits, a, 0.0)) {
-                    case Ok(cues) =>
-                        let p1 = cues |> List.foldLeft((acc, cue) -> Plugin.Portraits.apply(now, cue, acc), box#portraits);
-                        let p2 = if (isSilent) Plugin.Portraits.settle(p1) else p1;
-                        ({ portraits = p2 | box }, Plugin.Conversation.Wants.Nothing)
-                    case Err(_) => (box, Plugin.Conversation.Wants.Nothing)
-                }
-            case "move" =>
-                match YarnCommands.parse(Plugin.Portraits.moveSpec("", Nil), cmd) |> Result.flatMap(a -> Plugin.Portraits.moveCueOfArgs(cfg#portraits, a)) {
-                    case Ok(cue) =>
-                        let p1 = Plugin.Portraits.apply(now, cue, box#portraits);
-                        let p2 = if (isSilent) Plugin.Portraits.settle(p1) else p1;
-                        ({ portraits = p2 | box }, Plugin.Conversation.Wants.Nothing)
-                    case Err(_) => (box, Plugin.Conversation.Wants.Nothing)
-                }
-            case "text" =>
-                let spec = YarnCommands.spec("text", "", Plugin.MessagePage.textParams(""));
-                match YarnCommands.parse(spec, cmd) |> Result.flatMap(a -> Plugin.MessagePage.styleOfArgs(cfg#page, a, box#page)) {
-                    case Ok(style) => ({ page = Plugin.MessagePage.withStyle(style, box#page) | box }, Plugin.Conversation.Wants.Nothing)
-                    case Err(_)    => (box, Plugin.Conversation.Wants.Nothing)
-                }
-            case "window" =>
-                match YarnCommands.parse(Plugin.MessagePage.windowSpec(Nil), cmd) {
-                    case Ok(args) =>
-                        let nextPage = Plugin.MessagePage.applyWindowArgs(0.2, Plugin.MessagePage.Mode.Adv, args, box#page);
-                        ({ page = nextPage | box }, Plugin.Conversation.Wants.Nothing)
-                    case Err(_) => (box, Plugin.Conversation.Wants.Nothing)
-                }
-            case "beat" =>
-                let sec = List.head(cmd#args) |> Option.flatMap(Float64.fromString) |> Option.getWithDefault(0.5);
-                (box, Plugin.Conversation.Wants.Wait(sec))
-            case "hold" =>
-                let sec = List.head(cmd#args) |> Option.flatMap(Float64.fromString) |> Option.getWithDefault(2.0);
-                (box, Plugin.Conversation.Wants.WaitOrTap(sec))
-            case _ =>
+    def applyCommand(now: Clock.Time[c], c: ConfigRec, d: DriverRec[ext], replay: Plugin.Conversation.Replay,
+                     cmd: Yarn.Command, box: RunBox[c, ext]): (RunBox[c, ext], Plugin.Conversation.Wants) =
+        // 1. 明示登録された拡張コマンドを最優先（標準コマンドの上書きにも対応）
+        match Map.get(cmd#name, d#commands) {
+            case Some(onCmd) =>
                 let (nextExt, wants) = onCmd(replay, cmd, box#ext);
                 ({ ext = nextExt | box }, wants)
+            case None =>
+                // 2. 標準 6 プラグイン向けコマンド
+                let isSilent = replay == Plugin.Conversation.Replay.Silent;
+                match cmd#name {
+                    case "bg" =>
+                        match YarnCommands.parse(Plugin.Backdrop.bgSpec("", Nil), cmd) |> Result.flatMap(a -> Plugin.Backdrop.cueOfArgs(c#backdrop, a)) {
+                            case Ok(cue) =>
+                                let bg1 = Plugin.Backdrop.apply(now, cue, box#backdrop);
+                                let bg2 = if (isSilent) Plugin.Backdrop.settle(bg1) else bg1;
+                                ({ backdrop = bg2 | box }, Plugin.Conversation.Wants.Nothing)
+                            case Err(_) => (box, Plugin.Conversation.Wants.Nothing)
+                        }
+                    case "show" =>
+                        match YarnCommands.parse(Plugin.Portraits.showSpec("", Nil), cmd) |> Result.flatMap(a -> Plugin.Portraits.showCueOfArgs(c#portraits, a)) {
+                            case Ok(cue) =>
+                                let p1 = Plugin.Portraits.apply(now, cue, box#portraits);
+                                let p2 = if (isSilent) Plugin.Portraits.settle(p1) else p1;
+                                ({ portraits = p2 | box }, Plugin.Conversation.Wants.Nothing)
+                            case Err(_) => (box, Plugin.Conversation.Wants.Nothing)
+                        }
+                    case "hide" =>
+                        match YarnCommands.parse(Plugin.Portraits.hideSpec("", Nil), cmd) |> Result.flatMap(a -> Plugin.Portraits.hideCuesOfArgs(c#portraits, a, 0.0)) {
+                            case Ok(cues) =>
+                                let p1 = cues |> List.foldLeft((acc, cue) -> Plugin.Portraits.apply(now, cue, acc), box#portraits);
+                                let p2 = if (isSilent) Plugin.Portraits.settle(p1) else p1;
+                                ({ portraits = p2 | box }, Plugin.Conversation.Wants.Nothing)
+                            case Err(_) => (box, Plugin.Conversation.Wants.Nothing)
+                        }
+                    case "move" =>
+                        match YarnCommands.parse(Plugin.Portraits.moveSpec("", Nil), cmd) |> Result.flatMap(a -> Plugin.Portraits.moveCueOfArgs(c#portraits, a)) {
+                            case Ok(cue) =>
+                                let p1 = Plugin.Portraits.apply(now, cue, box#portraits);
+                                let p2 = if (isSilent) Plugin.Portraits.settle(p1) else p1;
+                                ({ portraits = p2 | box }, Plugin.Conversation.Wants.Nothing)
+                            case Err(_) => (box, Plugin.Conversation.Wants.Nothing)
+                        }
+                    case "text" =>
+                        let spec = YarnCommands.spec("text", "", Plugin.MessagePage.textParams(""));
+                        match YarnCommands.parse(spec, cmd) |> Result.flatMap(a -> Plugin.MessagePage.styleOfArgs(c#page, a, box#page)) {
+                            case Ok(style) => ({ page = Plugin.MessagePage.withStyle(style, box#page) | box }, Plugin.Conversation.Wants.Nothing)
+                            case Err(_)    => (box, Plugin.Conversation.Wants.Nothing)
+                        }
+                    case "window" =>
+                        match YarnCommands.parse(Plugin.MessagePage.windowSpec(Nil), cmd) {
+                            case Ok(args) =>
+                                let nextPage = Plugin.MessagePage.applyWindowArgs(c#windowFade, Plugin.MessagePage.Mode.Adv, args, box#page);
+                                ({ page = nextPage | box }, Plugin.Conversation.Wants.Nothing)
+                            case Err(_) => (box, Plugin.Conversation.Wants.Nothing)
+                        }
+                    case "beat" =>
+                        let sec = List.head(cmd#args) |> Option.flatMap(Float64.fromString) |> Option.getWithDefault(c#beatDefault);
+                        (box, Plugin.Conversation.Wants.Wait(sec))
+                    case "hold" =>
+                        let sec = List.head(cmd#args) |> Option.flatMap(Float64.fromString) |> Option.getWithDefault(c#holdDefault);
+                        (box, Plugin.Conversation.Wants.WaitOrTap(sec))
+                    case _ =>
+                        // 3. フォールバックハンドラ
+                        let (nextExt, wants) = d#fallback(replay, cmd, box#ext);
+                        ({ ext = nextExt | box }, wants)
+                }
         }
 
     def stageSnapshot(portraits: Plugin.Portraits.State[c], backdrop: Plugin.Backdrop.State[c], page: Plugin.MessagePage.Page): Json =

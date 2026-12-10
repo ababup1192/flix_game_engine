@@ -9,9 +9,11 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -515,6 +517,45 @@ func listenLivePort(startPort int, strict bool) (net.Listener, int, error) {
 	return nil, 0, fmt.Errorf("127.0.0.1:%d 付近に空きポートがありません", startPort)
 }
 
+var validFlowIDRe = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+
+func isLoopbackHost(hostport string) bool {
+	host := hostport
+	if h, _, err := net.SplitHostPort(hostport); err == nil {
+		host = h
+	}
+	host = strings.Trim(strings.ToLower(host), "[]")
+	return host == "127.0.0.1" || host == "localhost" || host == "::1"
+}
+
+// withLocalGuard protects local live-editor HTTP handlers against CSRF, DNS rebinding,
+// and oversized write payloads.
+func withLocalGuard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != "" && !isLoopbackHost(r.Host) {
+			http.Error(w, "Forbidden host", http.StatusForbidden)
+			return
+		}
+		isWrite := r.Method == http.MethodPost || r.Method == http.MethodPut ||
+			r.Method == http.MethodDelete || r.Method == http.MethodPatch
+		if isWrite {
+			if sfs := strings.ToLower(strings.TrimSpace(r.Header.Get("Sec-Fetch-Site"))); sfs == "cross-site" {
+				http.Error(w, "Forbidden cross-site request", http.StatusForbidden)
+				return
+			}
+			if origin := strings.TrimSpace(r.Header.Get("Origin")); origin != "" {
+				u, err := url.Parse(origin)
+				if err != nil || !isLoopbackHost(u.Host) || (r.Host != "" && !strings.EqualFold(u.Host, r.Host)) {
+					http.Error(w, "Forbidden origin", http.StatusForbidden)
+					return
+				}
+			}
+			r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func resolvePrimaryDocPath(gameDir string) (docPath, schemaPath string) {
 	projPath := filepath.Join(gameDir, "project.json")
 	docPath = filepath.Join(gameDir, "assets", "game.json")
@@ -584,11 +625,17 @@ func registerAiMemoRoutes(mux *http.ServeMux, gameDir string) {
 				"memos":         memos,
 			}
 			if ib, err := json.MarshalIndent(inboxObj, "", "  "); err == nil {
-				_ = os.WriteFile(inboxPath, append(ib, '\n'), 0o644)
+				if err := os.WriteFile(inboxPath, append(ib, '\n'), 0o644); err != nil {
+					http.Error(w, err.Error(), http.StatusInternalServerError)
+					return
+				}
 			}
 			if payload["archive"] != nil {
 				if ab, err := json.MarshalIndent(payload["archive"], "", "  "); err == nil {
-					_ = os.WriteFile(archivePath, append(ab, '\n'), 0o644)
+					if err := os.WriteFile(archivePath, append(ab, '\n'), 0o644); err != nil {
+						http.Error(w, err.Error(), http.StatusInternalServerError)
+						return
+					}
 				}
 			}
 			_, _ = w.Write([]byte(`{"ok":true}`))
@@ -727,7 +774,10 @@ func newLiveHandler(gameDir, editorDir string) http.Handler {
 				return
 			}
 			pretty, _ := json.MarshalIndent(tmp, "", "  ")
-			_ = os.WriteFile(docPath, append(pretty, '\n'), 0o644)
+			if err := os.WriteFile(docPath, append(pretty, '\n'), 0o644); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
 			_, _ = w.Write([]byte(`{"ok":true}`))
 			return
 		}
@@ -758,9 +808,19 @@ func newLiveHandler(gameDir, editorDir string) http.Handler {
 				id = fmt.Sprintf("flow_%d", time.Now().UnixMilli())
 				f["id"] = id
 			}
-			_ = os.MkdirAll(flowsDir, 0o755)
+			if !validFlowIDRe.MatchString(id) {
+				http.Error(w, "invalid flow id", http.StatusBadRequest)
+				return
+			}
+			if err := os.MkdirAll(flowsDir, 0o755); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
 			pretty, _ := json.MarshalIndent(f, "", "  ")
-			_ = os.WriteFile(filepath.Join(flowsDir, filepath.Base(id)+".flow.json"), append(pretty, '\n'), 0o644)
+			if err := os.WriteFile(filepath.Join(flowsDir, id+".flow.json"), append(pretty, '\n'), 0o644); err != nil {
+				http.Error(w, err.Error(), http.StatusInternalServerError)
+				return
+			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"ok": true, "flow": f})
 			return
 		}
@@ -801,7 +861,7 @@ func newLiveHandler(gameDir, editorDir string) http.Handler {
 		serveStaticFile(w, r, editorDir, rel)
 	})
 
-	return mux
+	return withLocalGuard(mux)
 }
 
 func serveStaticFile(w http.ResponseWriter, r *http.Request, baseDir, rel string) {
