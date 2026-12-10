@@ -14,5 +14,5 @@
     "message-page"
   ],
   "engine": "",
-  "usage": "World に stage = NovelStage.empty(cfg)（ハイブリッドなら Option[NovelStage.State[c]]）を持ち、tick/advance で進める。描画は NovelStage.viewModel(viewport, textHeight, now, cfg, st) をゲームの画風で描く。Game.app に NovelStage.attachLive(...) を繋ぐと bin/fge live の行再生・追従・変数編集が自動で動く"
+  "usage": "World に novel = NovelStage.empty(cfg)（Closed | Active の ADT）を持ち、tick/advance（拡張コマンド処理は tickWith/advanceWith）で進める。描画は NovelStage.viewModel(viewport, textHeight, now, cfg, st) が返す Option[FrameView] をゲームの画風で描く。Game.app に NovelStage.attachLive(...) を繋ぐと bin/fge live の行再生・追従・変数編集が自動で動く"
 }

@@ -2474,6 +2474,10 @@
   `pub def tinted(color: Color, item: Item): Item`
 - tinted の列版。
   `pub def tintedAll(color: Color, items: List[PlacedItem]): List[PlacedItem]`
+- 絵つきの多角形を「テクスチャの RGB を無視して α カバレッジだけを色へ書き込む」モードにする（マスク Pass 構築用）。
+  `pub def alphaOnlyMask(item: Item): Item`
+- 絵つきの多角形にソフトマスク（マスク Pass のタイル・チャンネル参照）を付ける。
+  `pub def alphaMasked(mask: DrawCmd.PolyAlphaMask, item: Item): Item`
 - 絵を多角形で型抜きする（Sprite にだけ効く。空 = 抜かない）。ガラス片・ちぎれた紙のような
   `pub def masked(polys: List[List[Vec2.Vec2]], item: Item): Item`
 - 絵を回した後で、中心を軸に画面の縦方向へ k 倍につぶす（Sprite にだけ効く。1.0 = つぶさない）。

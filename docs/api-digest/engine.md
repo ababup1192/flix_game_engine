@@ -1,4 +1,4 @@
-<!-- engine v0.130.0 / 生成: 2026-12-09 -->
+<!-- engine v0.130.0 / 生成: 2026-12-10 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -439,8 +439,16 @@
   `pub type alias GradVertex = { pos = Vec2.Vec2, color = Color, alpha = Float64 }`
 - 凸多角形の塗り潰し命令。vertices はスクリーン px に変換済みの頂点列を渡す。
   `pub type alias PolygonRenderCmd = { vertices = List[Vec2.Vec2], color = Color, alpha = Float64, zIndex = Int32, clip = Option[Rect2.Rect2], blend = BlendMode, grad = Option[List[VertexTint]], triangles = Option[Vector[Int32]], texture = Option[PolyTexture] }`
+- 2D メッシュのマスク参照チャンネル（RGB 3 チャンネル運用）。
+  `pub enum MaskChannel with Eq, Order, ToString { case Red case Green case Blue }`
+- 2D メッシュのマスクの向き（Normal = マスク内を残す / Inverted = マスク外を残す）。
+  `pub enum MaskMode with Eq, Order, ToString { case Normal case Inverted }`
+- 2D メッシュへ適用するソフトマスク（マスク Pass の指定タイル・チャンネルを参照して出力 α に掛ける）。
+  `pub type alias PolyAlphaMask = { texture = String, uvRect = Rect2.Rect2, channel = MaskChannel, mode = MaskMode }`
 - 多角形に貼る絵。uvs は vertices と同じ長さ・同じ順で、絵の左上を (0, 0)・右下を (1, 1) にした位置。
-  `pub type alias PolyTexture = { name = String, uvs = List[Vec2.Vec2] }`
+  `pub type alias PolyTexture = { name = String, uvs = List[Vec2.Vec2], alphaOnly = Bool, alphaMask = Option[PolyAlphaMask] }`
+- 既定の絵つき多角形テクスチャ（マスク無し・通常色）。
+  `pub def polyTexture(name: String, uvs: List[Vec2.Vec2]): PolyTexture`
 - 絵つきの多角形の三角形の列（頂点と uv の組）。割り方は polygonTriangles と同じ（triangles があればそれ・無ければ耳切り）。
   `pub def texturedTriangles(p: PolygonRenderCmd): List[((Vec2.Vec2, Vec2.Vec2), (Vec2.Vec2, Vec2.Vec2), (Vec2.Vec2, Vec2.Vec2))]`
 - 単色の多角形の三角形の列（覚えた割り方があれば耳切りを通らない）。GL と SoftRaster が同じ割り方を見る口。
