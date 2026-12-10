@@ -577,12 +577,6 @@
   `pub def startQuietWith(port: Int32, direct: List[DirectRoute]): Bridge \ IO`
 - startQuietWith で開いた橋を閉じる（書き置きに触れない）。
   `pub def stopQuiet(bridge: Bridge): Unit \ IO`
-- ループバックのホスト（127.0.0.1 / localhost / [::1]、ポート付き可）か。
-  `pub def isLoopbackHost(hostport: String): Bool`
-- Origin ヘッダが空（CLI 等）またはループバック由来か。
-  `pub def isAllowedOrigin(origin: String): Bool`
-- HTTP リクエストの Host / Origin / Sec-Fetch-Site がローカル利用として許可されるか。
-  `pub def isAllowedHttpHeaders(host: String, origin: String, secFetchSite: String): Bool`
 - ゲームループが毎フレーム呼ぶ非ブロッキングの受信。届いていなければ None。
   `pub def pollRequest(bridge: Bridge): Option[String] \ IO`
 - 応答本文を HTTP スレッドへ返す（pollRequest で受けた 1 件に必ず 1 回対で呼ぶ）。
@@ -2602,7 +2596,9 @@
 - `pub type alias PathPoint = { x = Float64, y = Float64, hit = Bool }`
 - `pub type alias Anchor[w] = { frame = Int32, world = w, oldPath = List[PathPoint], newPath = List[PathPoint] }`
 - `pub type alias Spec[d, w] = { init = d -> w, step = (d, Int32, w) -> (w, List[String]), previewPoint = w -> Option[Vec2.Vec2] }`
-- `pub type alias State[w] = { frame = Int32, mode = Mode, world = w, inputs = List[Int32], inputCount = Int32, playQueue = List[Int32], events = List[Event], savedInputs = List[Int32], savedFrame = Int32, anchor = Option[Anchor[w]], loopPlaying = Bool, loopFrames = Int32 }`
+- 入力履歴（逆順リストと長さを不透明型で一体保持し、件数のずれを構造的に防ぐ）。
+  `pub type alias InputLog = InputLogData`
+- `pub type alias State[w] = { frame = Int32, mode = Mode, world = w, inputs = InputLog, playQueue = List[Int32], events = List[Event], savedInputs = InputLog, savedFrame = Int32, anchor = Option[Anchor[w]], loopPlaying = Bool, loopFrames = Int32 }`
 - `pub def make(doc: d, spec: Spec[d, w]): State[w]`
 - `pub def lengthOf(st: State[w]): Int32`
 - `pub def predictPath(doc: d, spec: Spec[d, w], startWorld: w, forwardInputs: List[Int32], steps: Int32): List[PathPoint]`

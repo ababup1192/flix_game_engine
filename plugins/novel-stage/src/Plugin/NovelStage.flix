@@ -6,7 +6,7 @@
 pub mod Plugin.NovelStage {
 
     use fge::{
-        App, Clock, JsonCodec, Vec2, Yarn, YarnCommands, YarnLines, YarnPatch, YarnStorage
+        App, Clock, JsonCodec, Log, Vec2, Yarn, YarnCommands, YarnLines, YarnPatch, YarnStorage
     }
     use Util.Json.Json
 
@@ -109,10 +109,12 @@ pub mod Plugin.NovelStage {
     // ── Driver（program / cfg / fits / 拡張コマンド表 / line・chose フックの束） ──
 
     /// 拡張コマンドハンドラ（標準コマンドの上書きやプラグイン追加に使う）。
+    /// Replay.Silent の時は状態だけ合わせ、効果音再生などの単発演出は起こさない。
     pub type alias CommandHandler[ext] =
         (Plugin.Conversation.Replay, Yarn.Command, ext) -> (ext, Plugin.Conversation.Wants)
 
     /// 台詞表示時の拡張フック（ボイス再生・口パク・実績など）。
+    /// 加算型の ext を使う場合は withExtSnapshot を併用すると rollback / fromJson でも整合する。
     pub type alias OnLine[ext] =
         (Plugin.Conversation.Replay, Yarn.Line, ext) -> ext
 
@@ -125,9 +127,12 @@ pub mod Plugin.NovelStage {
         cfg = Config,
         fits = List[Plugin.MessagePage.Line] -> Bool,
         commands = Map[String, CommandHandler[ext]],
+        commandsAfter = Map[String, CommandHandler[ext]],
         fallback = CommandHandler[ext],
         onLine = OnLine[ext],
-        onChose = OnChose[ext]
+        onChose = OnChose[ext],
+        extToJson = ext -> Json,
+        extReset = (Json, ext) -> ext
     }
 
     enum DriverData[ext: Type] {
@@ -135,6 +140,7 @@ pub mod Plugin.NovelStage {
     }
 
     /// 台本・設定・拡張ハンドラを束ねる不透明ドライバ。
+    /// World には保持せず、毎フレーム driver(program, cfg, fits) で組み立てて渡す（軽量で、台本差し替えに自動追従する）。
     pub type alias Driver[ext: Type] = DriverData[ext]
 
     def driverRec(drv: Driver[ext]): DriverRec[ext] = match drv {
@@ -145,21 +151,30 @@ pub mod Plugin.NovelStage {
         (ext, Plugin.Conversation.Wants.Nothing)
 
     /// 基本ドライバを作る（標準コマンドのみ有効・拡張ハンドラ空）。
+    /// World に持たず、最新の program から毎回組み立てて使う。
     pub def driver(program: Yarn.Program, cfg: Config, fits: List[Plugin.MessagePage.Line] -> Bool): Driver[ext] =
         DriverData.Driver({
             program = program,
             cfg = cfg,
             fits = fits,
             commands = Map.empty(),
+            commandsAfter = Map.empty(),
             fallback = noopCommand,
             onLine = (_r, _l, e) -> e,
-            onChose = (_r, _l, e) -> e
+            onChose = (_r, _l, e) -> e,
+            extToJson = _ -> Json.JNull,
+            extReset = (_j, e) -> e
         })
 
-    /// 名前付きコマンドハンドラを登録する（同名の標準コマンドがある場合はこちらが優先される）。
+    /// 名前付きコマンドハンドラを登録する（同名の標準コマンドがある場合は標準処理を置き換える）。
     pub def withCommand(name: String, onCmd: CommandHandler[ext], drv: Driver[ext]): Driver[ext] =
         let r = driverRec(drv);
         DriverData.Driver({ commands = Map.insert(name, onCmd, r#commands) | r })
+
+    /// 標準コマンドの実行後に追加で呼ばれるハンドラを登録する（標準の立ち絵と Live2D を併用する等）。
+    pub def withCommandAfter(name: String, onCmd: CommandHandler[ext], drv: Driver[ext]): Driver[ext] =
+        let r = driverRec(drv);
+        DriverData.Driver({ commandsAfter = Map.insert(name, onCmd, r#commandsAfter) | r })
 
     /// 未登録コマンドのフォールバックハンドラを設定する。
     pub def withFallback(onCmd: CommandHandler[ext], drv: Driver[ext]): Driver[ext] =
@@ -178,15 +193,22 @@ pub mod Plugin.NovelStage {
         let prev = r#onChose;
         DriverData.Driver({ onChose = (rep, ln, e) -> f(rep, ln, prev(rep, ln, e)) | r })
 
+    /// rollback・fromJson 時に ext をノード先頭の状態へ巻き戻すためのスナップショット関数を登録する。
+    pub def withExtSnapshot(toJsonFn: ext -> Json, resetFn: (Json, ext) -> ext, drv: Driver[ext]): Driver[ext] =
+        let r = driverRec(drv);
+        DriverData.Driver({ extToJson = toJsonFn, extReset = resetFn | r })
+
     /// ライブエディタ自動接続（attachLive）のアクセス窓口。
-    pub type alias LiveAccess[w, c] = {
+    /// driverOf・extOf・setExt を通すことで、途中行へのジャンプ時にもゲームの拡張コマンドが Silent で反映される。
+    pub type alias LiveAccess[w, c, ext] = {
         programOf = w -> Yarn.Program,
         setProgram = (Yarn.Program, w) -> w,
-        configOf = w -> Config,
-        fitsOf = w -> List[Plugin.MessagePage.Line] -> Bool,
+        driverOf = (Yarn.Program, w) -> Driver[ext],
         nowOf = w -> Clock.Time[c],
         getStage = w -> Stage[c],
-        setStage = (Stage[c], w) -> w
+        setStage = (Stage[c], w) -> w,
+        extOf = w -> ext,
+        setExt = (ext, w) -> w
     }
 
     // ── 基本操作 ──
@@ -309,8 +331,8 @@ pub mod Plugin.NovelStage {
                 let b1 = Plugin.Backlog.recordChoice(replay, line, box);
                 { ext = d#onChose(replay, line, b1#ext) | b1 }
             },
-            snapshot = box -> stageSnapshot(box#portraits, box#backdrop, box#page),
-            reset = (json, box) -> applyStageSnapshot(json, box)
+            snapshot = box -> stageSnapshot(d, box#portraits, box#backdrop, box#page, box#ext),
+            reset = (json, box) -> applyStageSnapshot(d, json, box)
         }
 
     // ── 進行・操作 API（Driver 統一インターフェース） ──
@@ -477,7 +499,7 @@ pub mod Plugin.NovelStage {
         else "${linePart} ${varsPart}"
 
     /// Game.app へ 1 行パイプするだけでノベル用ライブエディタの全口を自動配線する（既存 Starts / statusLine は壊さない）。
-    pub def attachLive(access: LiveAccess[w, c], app: App.App[w, ef]): App.App[w, ef] =
+    pub def attachLive(access: LiveAccess[w, c, ext], app: App.App[w, ef]): App.App[w, ef] =
         let talkStart: App.Start[w] = {
             name = "talk",
             doc = "ノベル台本の指定ノード・指定行から再生（ライブエディタ連携）",
@@ -497,28 +519,42 @@ pub mod Plugin.NovelStage {
 
     // ── セーブ・ロード（JSON・Closed 変数保持・ext 復元対応） ──
 
-    /// 舞台を JSON へ変換する（Closed の Yarn 変数と既読も保持）。
-    pub def toJson(st: Stage[c]): Json = match st {
-        case StageData.Closed(storage, backlog) =>
-            JsonCodec.encodeObject(
-                ("kind", Json.JString("closed"))
-                :: ("storage", YarnStorage.toJson(storage))
-                :: ("read", Json.JArray(Plugin.Backlog.readKeys({ backlog = backlog }) |> List.map(Json.JString) |> List.toVector))
-                :: Nil
-            )
-        case StageData.Active(rec) =>
-            let markJson = match Plugin.Conversation.markOf({ conversation = rec#conversation }) {
-                case Some(m) => Plugin.Conversation.markToJson(m)
-                case None    => Json.JNull
-            };
-            JsonCodec.encodeObject(
-                ("kind", Json.JString("active"))
-                :: ("mark", markJson)
-                :: ("read", Json.JArray(Plugin.Backlog.readKeys({ backlog = rec#backlog }) |> List.map(Json.JString) |> List.toVector))
-                :: ("stage", stageSnapshot(rec#portraits, rec#backdrop, rec#page))
-                :: Nil
-            )
-    }
+    /// 舞台と拡張状態 ext を JSON へ変換する（Closed の Yarn 変数・既読・ext も保持）。
+    pub def toJsonWith(drv: Driver[ext], st: Stage[c], ext: ext): Json =
+        let d = driverRec(drv);
+        match st {
+            case StageData.Closed(storage, backlog) =>
+                JsonCodec.encodeObject(
+                    ("kind", Json.JString("closed"))
+                    :: ("storage", YarnStorage.toJson(storage))
+                    :: ("read", Json.JArray(Plugin.Backlog.readKeys({ backlog = backlog }) |> List.map(Json.JString) |> List.toVector))
+                    :: ("ext", d#extToJson(ext))
+                    :: Nil
+                )
+            case StageData.Active(rec) =>
+                match Plugin.Conversation.markOf({ conversation = rec#conversation }) {
+                    case Some(m) =>
+                        JsonCodec.encodeObject(
+                            ("kind", Json.JString("active"))
+                            :: ("mark", Plugin.Conversation.markToJson(m))
+                            :: ("read", Json.JArray(Plugin.Backlog.readKeys({ backlog = rec#backlog }) |> List.map(Json.JString) |> List.toVector))
+                            :: ("stage", stageSnapshot(d, rec#portraits, rec#backdrop, rec#page, ext))
+                            :: Nil
+                        )
+                    case None =>
+                        JsonCodec.encodeObject(
+                            ("kind", Json.JString("closed"))
+                            :: ("storage", YarnStorage.toJson(Plugin.Conversation.storageOf({ conversation = rec#conversation })))
+                            :: ("read", Json.JArray(Plugin.Backlog.readKeys({ backlog = rec#backlog }) |> List.map(Json.JString) |> List.toVector))
+                            :: ("ext", d#extToJson(ext))
+                            :: Nil
+                        )
+                }
+        }
+
+    /// 舞台のみを JSON へ変換する（ext を使わない簡易版）。
+    pub def toJson(st: Stage[c]): Json =
+        toJsonWith(driver(Yarn.empty(), defaultConfig(), _ -> true), st, ())
 
     /// JSON から舞台と拡張状態 ext を復元する（不正な形式・未知の kind は Err）。
     pub def fromJson(drv: Driver[ext], now: Clock.Time[c], json: Json, ext: ext): Result[String, (Stage[c], ext)] =
@@ -536,6 +572,10 @@ pub mod Plugin.NovelStage {
                 let baseBacklog = Plugin.Backlog.withRead(readList, { backlog = Plugin.Backlog.empty(c#backlogLimit) })#backlog;
                 match Map.get("kind", m) {
                     case Some(Json.JString("closed")) =>
+                        let restoredExt = match Map.get("ext", m) {
+                            case Some(ej) => d#extReset(ej, ext)
+                            case None     => ext
+                        };
                         let storage = match Map.get("storage", m) {
                             case None     => Ok(YarnStorage.empty())
                             case Some(sj) => match YarnStorage.fromJson(sj) {
@@ -543,11 +583,11 @@ pub mod Plugin.NovelStage {
                                 case None    => Err("novel-stage: closed の storage JSON が不正です")
                             }
                         };
-                        Result.map(s -> (StageData.Closed(s, baseBacklog), ext), storage)
+                        Result.map(s -> (StageData.Closed(s, baseBacklog), restoredExt), storage)
                     case Some(Json.JString("active")) =>
                         let b0 = toBox(StageData.Closed(YarnStorage.empty(), baseBacklog), ext);
                         let b1 = match Map.get("stage", m) {
-                            case Some(sj) => applyStageSnapshot(sj, b0)
+                            case Some(sj) => applyStageSnapshot(d, sj, b0)
                             case None     => b0
                         };
                         match Map.get("mark", m) |> Option.flatMap(Plugin.Conversation.markFromJson) {
@@ -563,13 +603,16 @@ pub mod Plugin.NovelStage {
             case _ => Err("novel-stage: JSON オブジェクトではありません")
         }
 
-    /// JSON から復元し、失敗時は fallback を返す安全ラッパー。
+    /// JSON から復元し、失敗時は警告を出して fallback を返す安全ラッパー。
     pub def fromJsonOr(fallback: (Stage[c], ext), drv: Driver[ext], now: Clock.Time[c], json: Json): (Stage[c], ext) =
-        Result.getWithDefault(fallback, fromJson(drv, now, json, snd(fallback)))
+        match fromJson(drv, now, json, snd(fallback)) {
+            case Ok(v)    => v
+            case Err(why) => Log.fellBackThen("novel-stage", "fromJson", "fallback", why, fallback)
+        }
 
     // ── 内部ヘルパー ──
 
-    def applyDialogueRequest(access: LiveAccess[w, c], args: Map[String, String], w: w): Result[String, w] =
+    def applyDialogueRequest(access: LiveAccess[w, c, ext], args: Map[String, String], w: w): Result[String, w] =
         let wWithProg = match Map.get("json", args) {
             case None => Ok(w)
             case Some(rawJson) =>
@@ -580,7 +623,7 @@ pub mod Plugin.NovelStage {
         };
         Result.flatMap(w1 -> applyTalkArgs(access, args, w1), wWithProg)
 
-    def applyTalkArgs(access: LiveAccess[w, c], args: Map[String, String], w: w): Result[String, w] =
+    def applyTalkArgs(access: LiveAccess[w, c, ext], args: Map[String, String], w: w): Result[String, w] =
         let prog0 = access#programOf(w);
         let node = Map.getWithDefault("talk", Map.getWithDefault("node", "Start", args), args);
         let line = Map.get("line", args) |> Option.flatMap(Int32.fromString) |> Option.getWithDefault(0);
@@ -592,29 +635,46 @@ pub mod Plugin.NovelStage {
         match YarnStorage.withArgs(args, prog, baseStorage) {
             case Err(why) => Err(why)
             case Ok(storage) =>
-                let drv: Driver[Unit] = driver(prog, access#configOf(w), access#fitsOf(w));
-                let (nextStage, _) = openAt(drv, storage, node, line, access#nowOf(w), curStage, ());
-                Ok(access#setStage(nextStage, access#setProgram(prog, w)))
+                let drv = access#driverOf(prog, w);
+                let (nextStage, nextExt) = openAt(drv, storage, node, line, access#nowOf(w), curStage, access#extOf(w));
+                Ok(w |> access#setProgram(prog) |> access#setStage(nextStage) |> access#setExt(nextExt))
+        }
+
+    def warnCmdErr(isSilent: Bool, cmd: Yarn.Command, why: String, v: a): a =
+        if (isSilent) v
+        else Log.warnThen("[novel-stage] <<${cmd#name}>> (${cmd#source#file}:${cmd#source#line}): ${why}", v)
+
+    def runAfterCommand(d: DriverRec[ext], replay: Plugin.Conversation.Replay, cmd: Yarn.Command,
+                        box: RunBox[c, ext], baseWants: Plugin.Conversation.Wants): (RunBox[c, ext], Plugin.Conversation.Wants) =
+        match Map.get(cmd#name, d#commandsAfter) {
+            case None => (box, baseWants)
+            case Some(onCmd) =>
+                let (nextExt, afterWants) = onCmd(replay, cmd, box#ext);
+                let wants = match baseWants {
+                    case Plugin.Conversation.Wants.Nothing => afterWants
+                    case _                                 => baseWants
+                };
+                ({ ext = nextExt | box }, wants)
         }
 
     def applyCommand(now: Clock.Time[c], c: ConfigRec, d: DriverRec[ext], replay: Plugin.Conversation.Replay,
                      cmd: Yarn.Command, box: RunBox[c, ext]): (RunBox[c, ext], Plugin.Conversation.Wants) =
-        // 1. 明示登録された拡張コマンドを最優先（標準コマンドの上書きにも対応）
+        // 1. 明示登録された拡張コマンドを最優先（標準コマンドの置き換えにも対応）
         match Map.get(cmd#name, d#commands) {
             case Some(onCmd) =>
                 let (nextExt, wants) = onCmd(replay, cmd, box#ext);
                 ({ ext = nextExt | box }, wants)
             case None =>
-                // 2. 標準 6 プラグイン向けコマンド
+                // 2. 標準 6 プラグイン向けコマンド（必要に応じて commandsAfter を続けて実行）
                 let isSilent = replay == Plugin.Conversation.Replay.Silent;
-                match cmd#name {
+                let (b1, w1) = match cmd#name {
                     case "bg" =>
                         match YarnCommands.parse(Plugin.Backdrop.bgSpec("", Nil), cmd) |> Result.flatMap(a -> Plugin.Backdrop.cueOfArgs(c#backdrop, a)) {
                             case Ok(cue) =>
                                 let bg1 = Plugin.Backdrop.apply(now, cue, box#backdrop);
                                 let bg2 = if (isSilent) Plugin.Backdrop.settle(bg1) else bg1;
                                 ({ backdrop = bg2 | box }, Plugin.Conversation.Wants.Nothing)
-                            case Err(_) => (box, Plugin.Conversation.Wants.Nothing)
+                            case Err(why) => warnCmdErr(isSilent, cmd, why, (box, Plugin.Conversation.Wants.Nothing))
                         }
                     case "show" =>
                         match YarnCommands.parse(Plugin.Portraits.showSpec("", Nil), cmd) |> Result.flatMap(a -> Plugin.Portraits.showCueOfArgs(c#portraits, a)) {
@@ -622,7 +682,7 @@ pub mod Plugin.NovelStage {
                                 let p1 = Plugin.Portraits.apply(now, cue, box#portraits);
                                 let p2 = if (isSilent) Plugin.Portraits.settle(p1) else p1;
                                 ({ portraits = p2 | box }, Plugin.Conversation.Wants.Nothing)
-                            case Err(_) => (box, Plugin.Conversation.Wants.Nothing)
+                            case Err(why) => warnCmdErr(isSilent, cmd, why, (box, Plugin.Conversation.Wants.Nothing))
                         }
                     case "hide" =>
                         match YarnCommands.parse(Plugin.Portraits.hideSpec("", Nil), cmd) |> Result.flatMap(a -> Plugin.Portraits.hideCuesOfArgs(c#portraits, a, 0.0)) {
@@ -630,7 +690,7 @@ pub mod Plugin.NovelStage {
                                 let p1 = cues |> List.foldLeft((acc, cue) -> Plugin.Portraits.apply(now, cue, acc), box#portraits);
                                 let p2 = if (isSilent) Plugin.Portraits.settle(p1) else p1;
                                 ({ portraits = p2 | box }, Plugin.Conversation.Wants.Nothing)
-                            case Err(_) => (box, Plugin.Conversation.Wants.Nothing)
+                            case Err(why) => warnCmdErr(isSilent, cmd, why, (box, Plugin.Conversation.Wants.Nothing))
                         }
                     case "move" =>
                         match YarnCommands.parse(Plugin.Portraits.moveSpec("", Nil), cmd) |> Result.flatMap(a -> Plugin.Portraits.moveCueOfArgs(c#portraits, a)) {
@@ -638,20 +698,20 @@ pub mod Plugin.NovelStage {
                                 let p1 = Plugin.Portraits.apply(now, cue, box#portraits);
                                 let p2 = if (isSilent) Plugin.Portraits.settle(p1) else p1;
                                 ({ portraits = p2 | box }, Plugin.Conversation.Wants.Nothing)
-                            case Err(_) => (box, Plugin.Conversation.Wants.Nothing)
+                            case Err(why) => warnCmdErr(isSilent, cmd, why, (box, Plugin.Conversation.Wants.Nothing))
                         }
                     case "text" =>
                         let spec = YarnCommands.spec("text", "", Plugin.MessagePage.textParams(""));
                         match YarnCommands.parse(spec, cmd) |> Result.flatMap(a -> Plugin.MessagePage.styleOfArgs(c#page, a, box#page)) {
                             case Ok(style) => ({ page = Plugin.MessagePage.withStyle(style, box#page) | box }, Plugin.Conversation.Wants.Nothing)
-                            case Err(_)    => (box, Plugin.Conversation.Wants.Nothing)
+                            case Err(why)  => warnCmdErr(isSilent, cmd, why, (box, Plugin.Conversation.Wants.Nothing))
                         }
                     case "window" =>
                         match YarnCommands.parse(Plugin.MessagePage.windowSpec(Nil), cmd) {
                             case Ok(args) =>
                                 let nextPage = Plugin.MessagePage.applyWindowArgs(c#windowFade, Plugin.MessagePage.Mode.Adv, args, box#page);
                                 ({ page = nextPage | box }, Plugin.Conversation.Wants.Nothing)
-                            case Err(_) => (box, Plugin.Conversation.Wants.Nothing)
+                            case Err(why) => warnCmdErr(isSilent, cmd, why, (box, Plugin.Conversation.Wants.Nothing))
                         }
                     case "beat" =>
                         let sec = List.head(cmd#args) |> Option.flatMap(Float64.fromString) |> Option.getWithDefault(c#beatDefault);
@@ -663,24 +723,31 @@ pub mod Plugin.NovelStage {
                         // 3. フォールバックハンドラ
                         let (nextExt, wants) = d#fallback(replay, cmd, box#ext);
                         ({ ext = nextExt | box }, wants)
-                }
+                };
+                runAfterCommand(d, replay, cmd, b1, w1)
         }
 
-    def stageSnapshot(portraits: Plugin.Portraits.State[c], backdrop: Plugin.Backdrop.State[c], page: Plugin.MessagePage.Page): Json =
+    def stageSnapshot(d: DriverRec[ext], portraits: Plugin.Portraits.State[c], backdrop: Plugin.Backdrop.State[c],
+                      page: Plugin.MessagePage.Page, ext: ext): Json =
         JsonCodec.encodeObject(
             ("portraits", Plugin.Portraits.markToJson(portraits))
             :: ("backdrop", Plugin.Backdrop.markToJson(backdrop))
             :: ("page", Plugin.MessagePage.toJson(page))
+            :: ("ext", d#extToJson(ext))
             :: Nil
         )
 
-    def applyStageSnapshot(json: Json, box: RunBox[c, ext]): RunBox[c, ext] =
+    def applyStageSnapshot(d: DriverRec[ext], json: Json, box: RunBox[c, ext]): RunBox[c, ext] =
         match json {
             case Json.JObject(m) =>
                 let p = Map.get("portraits", m) |> Option.map(j -> Plugin.Portraits.markOr(box#portraits, j)) |> Option.getWithDefault(box#portraits);
                 let bg = Map.get("backdrop", m) |> Option.map(j -> Plugin.Backdrop.markOr(box#backdrop, j)) |> Option.getWithDefault(box#backdrop);
                 let pg = Map.get("page", m) |> Option.flatMap(j -> Result.toOption(Plugin.MessagePage.fromJson(j))) |> Option.getWithDefault(box#page);
-                { portraits = p, backdrop = bg, page = pg | box }
+                let nextExt = match Map.get("ext", m) {
+                    case Some(ej) => d#extReset(ej, box#ext)
+                    case None     => box#ext
+                };
+                { portraits = p, backdrop = bg, page = pg, ext = nextExt | box }
             case _ => box
         }
 }

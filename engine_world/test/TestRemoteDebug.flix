@@ -460,4 +460,12 @@ mod TestRemoteDebug {
             |> App.appendStatusLine(_ -> "line=01_start.yarn:12");
         let got = App.Internal.RecFields.toolsOf(App.rec(app))#statusLine |> Option.map(f -> f(7)) |> Option.getWithDefault("");
         Assert.assertEq(expected = "score=7 line=01_start.yarn:12", got)
+
+    @Test
+    def testHttpHeadersGuardAllowsLoopbackAndBlocksCrossOrigin(): Unit \ Assert =
+        let okLocal = App.Internal.LiveDebug.isAllowedHttpHeaders("127.0.0.1:41234", "http://localhost:5193", "same-site");
+        let okCli = App.Internal.LiveDebug.isAllowedHttpHeaders("localhost:41234", "", "");
+        let badHost = App.Internal.LiveDebug.isAllowedHttpHeaders("evil.example:41234", "", "");
+        let badOrigin = App.Internal.LiveDebug.isAllowedHttpHeaders("127.0.0.1:41234", "https://evil.example", "cross-site");
+        Assert.assertTrue(okLocal and okCli and not badHost and not badOrigin)
 }

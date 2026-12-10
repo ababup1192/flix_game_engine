@@ -12,7 +12,7 @@ mod TestPluginNovelStage {
         let tree =
             "{'version': 2, 'files': ['assets/talk/01_start.yarn'], 'variables': [{'name': '$trust', 'value': 3}], 'nodes': ["
             + "{'title': 'Start', 'file': 'assets/talk/01_start.yarn', 'line': 1, 'headers': [], 'body': ["
-            + "{'kind': 'command', 'line': 3, 'name': 'window', 'args': ['bottom']},"
+            + "{'kind': 'command', 'line': 3, 'name': 'window', 'args': ['adv']},"
             + "{'kind': 'command', 'line': 4, 'name': 'audio', 'args': ['se', 'se_chime']},"
             + "{'kind': 'command', 'line': 5, 'name': 'give_item', 'args': ['potion', '1']},"
             + "{'kind': 'line', 'line': 6, 'speaker': 'chinatsu', 'text': 'こんにちは'},"
@@ -109,4 +109,22 @@ mod TestPluginNovelStage {
         let (st1, _) = NovelStage.open(drv, "Start", now0(), NovelStage.empty(cfg), ());
         let line = NovelStage.liveStatusLine(st1);
         Assert.assertTrue(String.contains({ substr = "line=assets/talk/01_start.yarn:6" }, line))
+
+    @Test
+    pub def testRollbackRestoresAdditiveExtViaSnapshot(): Unit \ Assert =
+        let cfg = NovelStage.defaultConfig();
+        let toJ = (n: Int32) -> Util.Json.Json.JNumber(Int32.toBigDecimal(n));
+        let reset = (j: Util.Json.Json, fallback: Int32) -> match j {
+            case Util.Json.Json.JNumber(bd) => BigDecimal.tryToInt32(bd) |> Option.getWithDefault(fallback)
+            case _                          => fallback
+        };
+        let drv: NovelStage.Driver[Int32] =
+            NovelStage.driver(sampleProgram(), cfg, fitsAll)
+                |> NovelStage.withOnLine((_r, _ln, count) -> count + 1)
+                |> NovelStage.withExtSnapshot(toJ, reset);
+        let (st1, c1) = NovelStage.open(drv, "Start", now0(), NovelStage.empty(cfg), 0);
+        let (st2, c2) = NovelStage.tick(drv, 2.0, Clock.after(2.0, now0()), st1, c1);
+        let (st3, c3) = NovelStage.advance(drv, Clock.after(2.0, now0()), st2, c2);
+        let (_, cBack) = NovelStage.rollback(drv, Clock.after(3.0, now0()), st3, c3);
+        Assert.assertEq(expected = (1, 2, 1), (c1, c3, cBack))
 }

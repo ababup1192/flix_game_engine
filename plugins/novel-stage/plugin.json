@@ -14,5 +14,5 @@
     "message-page"
   ],
   "engine": "",
-  "usage": "World に novel = NovelStage.empty(cfg)（不透明 Stage）を持ち、NovelStage.driver(prog, cfg, fits)（拡張コマンドは withCommand/withFallback/withOnLine/withOnChose）で open/tick/advance/rollback する。描画は NovelStage.viewModel(...) の Option[FrameView]（中身は frameViewRec）をゲームの画風で描く。Game.app に NovelStage.attachLive(...) を繋ぐと bin/fge live が自動で動く"
+  "usage": "World に novel = NovelStage.empty(cfg)（不透明 Stage）を持ち、Driver は World に持たず毎回 NovelStage.driver(prog, cfg, fits)（拡張は withCommand/withCommandAfter/withFallback/withOnLine/withOnChose/withExtSnapshot）を組んで open/tick/advance/rollback する。描画は NovelStage.viewModel(...) の Option[FrameView]（frameViewRec）をゲームの画風で描く。Game.app に NovelStage.attachLive(...) を繋ぐと bin/fge live が自動で動く"
 }

@@ -85,4 +85,51 @@ pub mod App.Internal.LiveDebug {
                     Ok((chosenPath, nextWorld))
             }
         }
+
+    /// ループバックのホスト（127.0.0.1 / localhost / [::1]、ポート付き可）か。
+    pub def isLoopbackHost(hostport: String): Bool =
+        let s = String.toLowerCase(String.trim(hostport));
+        let host =
+            if (String.startsWith({ prefix = "[" }, s)) {
+                match String.indexOfLeft({ substr = "]" }, s) {
+                    case Some(i) => String.slice({ start = 1 }, { end = i }, s)
+                    case None    => s
+                }
+            } else {
+                match String.indexOfLeft({ substr = ":" }, s) {
+                    case Some(i) => String.takeLeft(i, s)
+                    case None    => s
+                }
+            };
+        host == "127.0.0.1" or host == "localhost" or host == "::1"
+
+    /// Origin ヘッダが空（CLI 等）またはループバック由来か。
+    pub def isAllowedOrigin(origin: String): Bool =
+        let s = String.trim(origin);
+        if (String.isEmpty(s)) true
+        else {
+            let afterScheme =
+                if (String.startsWith({ prefix = "http://" }, s)) Some(String.dropLeft(7, s))
+                else if (String.startsWith({ prefix = "https://" }, s)) Some(String.dropLeft(8, s))
+                else None;
+            match afterScheme {
+                case None => false
+                case Some(rest) =>
+                    let hostport = match String.indexOfLeft({ substr = "/" }, rest) {
+                        case Some(i) => String.takeLeft(i, rest)
+                        case None    => rest
+                    };
+                    isLoopbackHost(hostport)
+            }
+        }
+
+    /// HTTP リクエストの Host / Origin / Sec-Fetch-Site がローカル利用として許可されるか。
+    pub def isAllowedHttpHeaders(host: String, origin: String, secFetchSite: String): Bool =
+        let hostOk = String.isEmpty(String.trim(host)) or isLoopbackHost(host);
+        let originOk = isAllowedOrigin(origin);
+        let sfsOk = String.toLowerCase(String.trim(secFetchSite)) != "cross-site";
+        hostOk and originOk and sfsOk
+
+    /// HTTP ボディの上限（8MB）。
+    pub def maxHttpBodyBytes(): Int32 = 8 * 1024 * 1024
 }

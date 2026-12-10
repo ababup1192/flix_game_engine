@@ -104,56 +104,58 @@ pub mod App.RemoteDebug {
         let server = bridge#server;
         server.stop(0)
 
-    def open(port: Int32, render: Option[Unit -> List[String] \ IO], announce: Bool,
-             direct: List[DirectRoute]): Bridge \ IO =
-        let requests: JQueue[String] = new JQueue();
-        let responses: JQueue[String] = new JQueue();
-        let current = new AtomicLong(0i64);
-        let issued = new AtomicLong(0i64);
-        let bridgeLock = new ReentrantLock(true);
-        let renderJobs = Option.map(startRenderWorker, render);
-        let directRoutes = direct |> List.map(route -> (route#path, route#serve));
+    def firstHeaderOf(exchange: HttpExchange, name: String): String \ IO =
+        let v = exchange.getRequestHeaders().getFirst(name); if (Object.isNull(v)) "" else v
+
+    def sendPlain(exchange: HttpExchange, status: Int32, text: String): Unit \ IO =
+        exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
+        let bytes = text.getBytes("UTF-8");
+        exchange.sendResponseHeaders(status, Int32.toInt64(Array.length(bytes)));
+        let out = exchange.getResponseBody(); out.write(bytes); out.close()
+
+    def open(port: Int32, render: Option[Unit -> List[String] \ IO], announce: Bool, direct: List[DirectRoute]): Bridge \ IO =
+        let (requests, responses) = ((new JQueue(): JQueue[String]), (new JQueue(): JQueue[String]));
+        let (current, issued, bridgeLock) = (new AtomicLong(0i64), new AtomicLong(0i64), new ReentrantLock(true));
+        let (renderJobs, directRoutes) = (Option.map(startRenderWorker, render), direct |> List.map(r -> (r#path, r#serve)));
         let server = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 0);
         discard server.createContext("/", new HttpHandler {
             def handle(_this: HttpHandler, exchange: HttpExchange): Unit \ IO = {
-                let uri = exchange.getRequestURI();
-                let rawQuery = uri.getQuery();
-                let queryPart = if (Object.isNull(rawQuery)) "" else "?" + rawQuery;
-                let requestBody = exchange.getRequestBody();
-                let bodyText = new JString(requestBody.readAllBytes(), "UTF-8");
-                let methodName = exchange.getRequestMethod();
-                let path = uri.getPath();
-                let raw = "${methodName} ${path}${queryPart}\n${bodyText}";
-                let headers = exchange.getResponseHeaders();
-                headers.set("Content-Type", "text/plain; charset=utf-8");
-                match findRoute(path, directRoutes) {
-                    case Some(serve) =>
-                        exchange.sendResponseHeaders(200, 0i64);
-                        let out = exchange.getResponseBody();
-                        try { serve(parseRequest(raw), out) } catch {
-                            case e: Throwable => Log.warn("[remote-debug] ${path} の途中で止まりました — ${e.toString()}")
-                        };
-                        try { out.close() } catch { case _: Throwable => () }
-                    case None =>
-                        let (status, text) =
-                            if (path == "/render") serveRender(renderJobs, parseRequest(raw))
-                            else {
-                                bridgeLock.lock();
-                                let id = issued.incrementAndGet();
-                                let request = tagged(id, raw);
-                                discard requests.offer(request);
-                                let waitNs = answerWaitSeconds(parseRequest(raw)#params) * 1_000_000_000i64;
-                                let answer = awaitAnswer(responses, id, System.nanoTime() + waitNs);
-                                if (Option.isEmpty(answer)) discard requests.remove(request) else ();
-                                bridgeLock.unlock();
-                                (if (Option.isEmpty(answer)) 503 else 200,
-                                 Option.getWithDefault(busyText(), answer))
-                            };
-                        let bytes = text.getBytes("UTF-8");
-                        exchange.sendResponseHeaders(status, Int32.toInt64(Array.length(bytes)));
-                        let out = exchange.getResponseBody();
-                        out.write(bytes);
-                        out.close()
+                if (not App.Internal.LiveDebug.isAllowedHttpHeaders(firstHeaderOf(exchange, "Host"), firstHeaderOf(exchange, "Origin"), firstHeaderOf(exchange, "Sec-Fetch-Site")))
+                    sendPlain(exchange, 403, "Forbidden: loopback host/origin required\n")
+                else {
+                    let maxBytes = App.Internal.LiveDebug.maxHttpBodyBytes();
+                    let bodyBytes = exchange.getRequestBody().readNBytes(maxBytes + 1);
+                    if (Array.length(bodyBytes) > maxBytes) sendPlain(exchange, 413, "Payload Too Large\n")
+                    else {
+                        let uri = exchange.getRequestURI();
+                        let rawQuery = uri.getQuery();
+                        let queryPart = if (Object.isNull(rawQuery)) "" else "?" + rawQuery;
+                        let path = uri.getPath();
+                        let raw = "${exchange.getRequestMethod()} ${path}${queryPart}\n${new JString(bodyBytes, "UTF-8")}";
+                        match findRoute(path, directRoutes) {
+                            case Some(serve) =>
+                                exchange.getResponseHeaders().set("Content-Type", "text/plain; charset=utf-8");
+                                exchange.sendResponseHeaders(200, 0i64);
+                                let out = exchange.getResponseBody();
+                                try { serve(parseRequest(raw), out) } catch { case e: Throwable => Log.warn("[remote-debug] ${path} の途中で止まりました — ${e.toString()}") };
+                                try { out.close() } catch { case _: Throwable => () }
+                            case None =>
+                                let (status, text) = if (path == "/render") serveRender(renderJobs, parseRequest(raw)) else {
+                                    bridgeLock.lock();
+                                    try {
+                                        let id = issued.incrementAndGet();
+                                        let request = tagged(id, raw);
+                                        discard requests.offer(request);
+                                        let waitNs = answerWaitSeconds(parseRequest(raw)#params) * 1_000_000_000i64;
+                                        let answer = awaitAnswer(responses, id, System.nanoTime() + waitNs);
+                                        if (Option.isEmpty(answer)) discard requests.remove(request) else ();
+                                        bridgeLock.unlock();
+                                        (if (Option.isEmpty(answer)) 503 else 200, Option.getWithDefault(busyText(), answer))
+                                    } catch { case e: Throwable => bridgeLock.unlock(); (500, "err: ${e.toString()}\n") }
+                                };
+                                sendPlain(exchange, status, text)
+                        }
+                    }
                 }
             }
         });

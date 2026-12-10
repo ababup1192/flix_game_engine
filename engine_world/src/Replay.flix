@@ -39,15 +39,47 @@ pub mod Replay {
         previewPoint = w -> Option[Vec2.Vec2]
     }
 
+    enum InputLogData {
+        case InputLog(List[Int32], Int32)
+    }
+
+    /// 入力履歴（逆順リストと長さを不透明型で一体保持し、件数のずれを構造的に防ぐ）。
+    pub type alias InputLog = InputLogData
+
+    def emptyLog(): InputLog = InputLogData.InputLog(Nil, 0)
+
+    def logFromRev(revInputs: List[Int32]): InputLog =
+        InputLogData.InputLog(revInputs, List.length(revInputs))
+
+    def pushLog(bits: Int32, log: InputLog): InputLog = match log {
+        case InputLogData.InputLog(xs, n) => InputLogData.InputLog(bits :: xs, n + 1)
+    }
+
+    def logLen(log: InputLog): Int32 = match log {
+        case InputLogData.InputLog(_, n) => n
+    }
+
+    def logIsEmpty(log: InputLog): Bool = logLen(log) == 0
+
+    def logForward(log: InputLog): List[Int32] = match log {
+        case InputLogData.InputLog(xs, _) => List.reverse(xs)
+    }
+
+    def logSliceFrom(startFrame: Int32, log: InputLog): List[Int32] =
+        List.drop(startFrame, logForward(log))
+
+    def logTruncate(frames: Int32, log: InputLog): InputLog =
+        let kept = List.reverse(List.take(frames, logForward(log)));
+        logFromRev(kept)
+
     pub type alias State[w] = {
         frame = Int32,
         mode = Mode,
         world = w,
-        inputs = List[Int32],
-        inputCount = Int32,
+        inputs = InputLog,
         playQueue = List[Int32],
         events = List[Event],
-        savedInputs = List[Int32],
+        savedInputs = InputLog,
         savedFrame = Int32,
         anchor = Option[Anchor[w]],
         loopPlaying = Bool,
@@ -60,24 +92,20 @@ pub mod Replay {
         frame = 0,
         mode = Mode.Live,
         world = spec#init(doc),
-        inputs = Nil,
-        inputCount = 0,
+        inputs = emptyLog(),
         playQueue = Nil,
         events = Nil,
-        savedInputs = Nil,
+        savedInputs = emptyLog(),
         savedFrame = 0,
         anchor = None,
         loopPlaying = false,
         loopFrames = 120
     }
 
-    pub def lengthOf(st: State[w]): Int32 = st#inputCount
+    pub def lengthOf(st: State[w]): Int32 = logLen(st#inputs)
 
     def addEvents(frame: Int32, kinds: List[String], existing: List[Event]): List[Event] =
         List.foldLeft((acc, k) -> { frame = frame, kind = k } :: acc, existing, kinds)
-
-    def inputsFrom(startFrame: Int32, revInputs: List[Int32]): List[Int32] =
-        List.drop(startFrame, List.reverse(revInputs))
 
     pub def predictPath(doc: d, spec: Spec[d, w], startWorld: w, forwardInputs: List[Int32], steps: Int32): List[PathPoint] =
         def loop(i, remIn, curW, acc) =
@@ -101,14 +129,14 @@ pub mod Replay {
             };
         loop(0, forwardInputs, startWorld, Nil)
 
-    def makeAnchor(doc: d, spec: Spec[d, w], frame: Int32, world: w, revInputs: List[Int32], loopFrames: Int32): Anchor[w] =
+    def makeAnchor(doc: d, spec: Spec[d, w], frame: Int32, world: w, log: InputLog, loopFrames: Int32): Anchor[w] =
         let steps = Num.clampInt(30, 240, loopFrames);
-        let path = predictPath(doc, spec, world, inputsFrom(frame, revInputs), steps);
+        let path = predictPath(doc, spec, world, logSliceFrom(frame, log), steps);
         { frame = frame, world = world, oldPath = path, newPath = path }
 
     pub def seekTo(doc: d, spec: Spec[d, w], targetFrame: Int32, st: State[w]): State[w] =
-        let forward = List.reverse(st#inputs);
-        let total = List.length(forward);
+        let forward = logForward(st#inputs);
+        let total = logLen(st#inputs);
         let clamped = Num.clampInt(0, total, targetFrame);
         def replay(idx, rem, curW, targetW, evs) = match rem {
             case Nil =>
@@ -135,7 +163,7 @@ pub mod Replay {
         let nextAnchor = match st#anchor {
             case Some(a) =>
                 let steps = Num.clampInt(30, 240, st#loopFrames);
-                let newP = predictPath(doc, spec, a#world, inputsFrom(a#frame, st#inputs), steps);
+                let newP = predictPath(doc, spec, a#world, logSliceFrom(a#frame, st#inputs), steps);
                 Some({ newPath = newP | a })
             case None => None
         };
@@ -151,7 +179,7 @@ pub mod Replay {
         let nextAnchor = match st#anchor {
             case Some(a) =>
                 let steps = Num.clampInt(30, 240, clamped);
-                let newP = predictPath(doc, spec, a#world, inputsFrom(a#frame, st#inputs), steps);
+                let newP = predictPath(doc, spec, a#world, logSliceFrom(a#frame, st#inputs), steps);
                 Some({ newPath = newP | a })
             case None => None
         };
@@ -175,36 +203,34 @@ pub mod Replay {
         case "replay" =>
             let startF = if (st#frame >= lengthOf(st)) 0 else st#frame;
             let s = seekTo(doc, spec, startF, st);
-            { mode = Mode.Replay, loopPlaying = false, playQueue = inputsFrom(startF, s#inputs) | s }
+            { mode = Mode.Replay, loopPlaying = false, playQueue = logSliceFrom(startF, s#inputs) | s }
         case "anchor_loop" =>
             match st#anchor {
                 case Some(a) =>
                     { frame = a#frame, world = a#world, mode = Mode.Replay, loopPlaying = true,
-                      playQueue = inputsFrom(a#frame, st#inputs) | st }
+                      playQueue = logSliceFrom(a#frame, st#inputs) | st }
                 case None =>
                     let a = makeAnchor(doc, spec, st#frame, st#world, st#inputs, st#loopFrames);
                     { anchor = Some(a), mode = Mode.Replay, loopPlaying = true,
-                      playQueue = inputsFrom(st#frame, st#inputs) | st }
+                      playQueue = logSliceFrom(st#frame, st#inputs) | st }
             }
         case "punchin" =>
-            let kept = List.reverse(List.take(st#frame, List.reverse(st#inputs)));
+            let kept = logTruncate(st#frame, st#inputs);
             let keptEvs = List.filter(e -> e#frame <= st#frame, st#events);
             {
                 mode = Mode.PunchIn,
                 anchor = None,
                 loopPlaying = false,
                 playQueue = Nil,
-                savedInputs = if (List.isEmpty(st#savedInputs)) st#inputs else st#savedInputs,
-                savedFrame = if (List.isEmpty(st#savedInputs)) st#frame else st#savedFrame,
+                savedInputs = if (logIsEmpty(st#savedInputs)) st#inputs else st#savedInputs,
+                savedFrame = if (logIsEmpty(st#savedInputs)) st#frame else st#savedFrame,
                 inputs = kept,
-                inputCount = List.length(kept),
                 events = keptEvs | st
             }
         case "revert" =>
-            if (List.isEmpty(st#savedInputs)) seekTo(doc, spec, st#frame, st)
+            if (logIsEmpty(st#savedInputs)) seekTo(doc, spec, st#frame, st)
             else {
-                let restored = { inputs = st#savedInputs, inputCount = List.length(st#savedInputs),
-                                 playQueue = Nil, savedInputs = Nil | st };
+                let restored = { inputs = st#savedInputs, playQueue = Nil, savedInputs = emptyLog() | st };
                 seekTo(doc, spec, st#savedFrame, restored)
             }
         case "rec"   => make(doc, spec)
@@ -218,7 +244,7 @@ pub mod Replay {
             match (st#loopPlaying, st#anchor) {
                 case (true, Some(a)) =>
                     if (st#frame >= a#frame + st#loopFrames)
-                        { frame = a#frame, world = a#world, playQueue = inputsFrom(a#frame, st#inputs) | st }
+                        { frame = a#frame, world = a#world, playQueue = logSliceFrom(a#frame, st#inputs) | st }
                     else {
                         let (b, nextQ) = match st#playQueue {
                             case x :: xs => (x, xs)
@@ -247,8 +273,7 @@ pub mod Replay {
                 {
                     frame = nextF,
                     world = nextW,
-                    inputs = bits :: st#inputs,
-                    inputCount = st#inputCount + 1,
+                    inputs = pushLog(bits, st#inputs),
                     events = addEvents(nextF, kinds, st#events) | st
                 }
             }
@@ -260,8 +285,7 @@ pub mod Replay {
                 {
                     frame = nextF,
                     world = nextW,
-                    inputs = bits :: st#inputs,
-                    inputCount = st#inputCount + 1,
+                    inputs = pushLog(bits, st#inputs),
                     events = addEvents(nextF, kinds, st#events) | st
                 }
             }
@@ -288,10 +312,9 @@ pub mod Replay {
         }
 
     pub def loadFlow(doc: d, spec: Spec[d, w], runs: String, seekFrame: Int32): State[w] =
-        let revInputs = parseFlowRuns(runs);
-        let cnt = List.length(revInputs);
-        let target = Num.clampInt(0, cnt, seekFrame);
-        let base = { inputs = revInputs, inputCount = cnt | make(doc, spec) };
+        let log = logFromRev(parseFlowRuns(runs));
+        let target = Num.clampInt(0, logLen(log), seekFrame);
+        let base = { inputs = log | make(doc, spec) };
         seekTo(doc, spec, target, base)
 
     /// 期待するイベント名（expect.events）が現在のフロー内にすべて発生しているかを判定する。
@@ -314,5 +337,5 @@ pub mod Replay {
             case None    => -1
         };
         let suffix = if (String.isEmpty(extra)) "" else " ${extra}";
-        "frame=${st#frame} len=${lengthOf(st)} mode=${st#mode} canRevert=${not List.isEmpty(st#savedInputs)} anchor=${anchorFrame} looping=${st#loopPlaying} loopLen=${st#loopFrames} events=${eventsSummary(st)}${suffix}"
+        "frame=${st#frame} len=${lengthOf(st)} mode=${st#mode} canRevert=${not logIsEmpty(st#savedInputs)} anchor=${anchorFrame} looping=${st#loopPlaying} loopLen=${st#loopFrames} events=${eventsSummary(st)}${suffix}"
 }
