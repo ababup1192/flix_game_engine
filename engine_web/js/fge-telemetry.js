@@ -8,7 +8,7 @@
 // WhyNot: 毎コマ送らない — 回線とバッテリーを遊びの方が食う。2 秒ごとの要約と、その間の誤りだけを 3 秒ごとにまとめて送る。
 "use strict";
 (function () {
-  var validRd = function (raw) { return /^(GET|POST) \//.test(raw) && raw.length <= 64 * 1024; };
+  var validRd = function (raw) { return /^(GET|POST) \//.test(raw) && raw.length <= 512 * 1024; };
   if (typeof fgeSwitches === "undefined" || !fgeSwitches.telemetry) {
     // 親エディタの iframe 内で開かれた時は、telemetry 鍵無しでも postMessage 経由の高速 rd 窓口だけ開く
     if (window.parent !== window && !window.fgeTelemetry) {
