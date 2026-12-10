@@ -268,13 +268,12 @@ pub mod App.Internal.Runner {
         let st = if (answer == CloseAnswer.AskGame) noticeCloseRequest(app, hooks, st0) else st0;
         if (answer == CloseAnswer.Close or wantsQuit(app, frame, st#world)) (st#tools, st#world)
         else {
-            // 入力の持ち越しはどの分岐でも同じなので、ここで 1 度だけ差し替える。
-            let carried = { prevKeys = frame#down, prevMouseButtons = frame#mouseButtons,
-                            prevCursor = Some(frame#cursor) | st };
+            // リモートコマンドを処理して localStep を休むフレームでは prevKeys / prevMouseButtons を
+            // 進めない（進めると、そのコマに押された justPressed / mouseClicked のエッジが永久に消える）。
             match pollRemoteOf(hooks, st) {
                 case Some(App.Internal.DevTools.RemoteOutcome.Painted(painted)) =>
                     loop(app, hooks, { tileCache = painted#tileCache, glyphSeen = painted#glyphSeen,
-                                       budgetWarned = painted#budgetWarned | carried })
+                                       budgetWarned = painted#budgetWarned | st })
                 // リモートコマンドを処理した実フレームは通常の進行を休む
                 // （停止中は元々進まないし、実行中でも 1 フレームの息継ぎに過ぎない）。
                 // 命令口が World を差し替えたフレームは跳んだフレーム（セーブを作り物で上書きしない）。
@@ -284,13 +283,16 @@ pub mod App.Internal.Runner {
                                        stepState = next#stepState, tools = next#tools,
                                        tileCache = painted#tileCache, glyphSeen = painted#glyphSeen, budgetWarned = painted#budgetWarned,
                                        cursorShown = App.CursorLook.State.Stale, captureShown = None,
-                                       outputKeys = App.Internal.Output.keysAfterJump(app, next#world, st#outputKeys) | carried })
+                                       outputKeys = App.Internal.Output.keysAfterJump(app, next#world, st#outputKeys) | st })
                 case Some(App.Internal.DevTools.RemoteOutcome.Jumped(next)) =>
                     loop(app, hooks, { world = next#world, anno = next#anno, history = next#history, rewind = next#rewind,
                                        stepState = next#stepState, tools = next#tools,
                                        cursorShown = App.CursorLook.State.Stale, captureShown = None,
-                                       outputKeys = App.Internal.Output.keysAfterJump(app, next#world, st#outputKeys) | carried })
-                case None => localStep(app, hooks, frame, iterStart, carried)
+                                       outputKeys = App.Internal.Output.keysAfterJump(app, next#world, st#outputKeys) | st })
+                case None =>
+                    let carried = { prevKeys = frame#down, prevMouseButtons = frame#mouseButtons,
+                                    prevCursor = Some(frame#cursor) | st };
+                    localStep(app, hooks, frame, iterStart, carried)
             }
         }
 
