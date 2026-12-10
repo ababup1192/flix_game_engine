@@ -10,7 +10,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"sort"
@@ -199,15 +198,7 @@ func runLive(out, errOut *strings.Builder, args []string) int {
 		active = nil
 	}
 
-	// 2. For Yarn novel projects, launch the full Novel Live Editor (yarn-api.ts + local game static server)
-	// so .yarn scripts, line playback (/api/play), and audio audition (/api/game-file) connect directly to this game.
-	if kind == "novel" {
-		if novelEditorRoot := resolveNovelEditorSource(editorDir); novelEditorRoot != "" {
-			return runNovelLiveServer(absGame, title, novelEditorRoot, port, portSet, errOut)
-		}
-	}
-
-	// 2b. Resolve static editor bundle (cache -> GitHub Release -> local dev fallback)
+	// 2. Resolve static editor bundle (override -> cache -> local sibling dist -> GitHub Release)
 	resolvedEditorDir, err := resolveEditorBundle(kind, editorDir)
 	if err != nil {
 		fmt.Fprintf(errOut, "live: エディタ本体を用意できませんでした: %v\n", err)
@@ -246,7 +237,13 @@ func runLive(out, errOut *strings.Builder, args []string) int {
 	// Print vibrant banner immediately to stdout so users & AI agents see it right away
 	fmt.Fprint(os.Stdout, formatLiveBanner(serverURL, title, kind, false))
 
-	srv := &http.Server{Handler: newLiveHandler(absGame, resolvedEditorDir)}
+	var handler http.Handler
+	if kind == "novel" {
+		handler = newNovelLiveHandler(absGame, resolvedEditorDir, resolveEngineDirForLive())
+	} else {
+		handler = newLiveHandler(absGame, resolvedEditorDir)
+	}
+	srv := &http.Server{Handler: handler}
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
 	go func() {
@@ -323,199 +320,18 @@ func detectLiveProject(projPath string) (title, kind string) {
 	return title, kind
 }
 
-func projectHasPortraitDesign(projPath string) bool {
-	body, err := os.ReadFile(projPath)
-	if err != nil {
-		return false
+func resolveEngineDirForLive() string {
+	if env := os.Getenv("FGE_ENGINE"); env != "" {
+		return env
 	}
-	var proj struct {
-		Web struct {
-			PortraitDesign struct {
-				Width     float64 `json:"width"`
-				MinHeight float64 `json:"minHeight"`
-			} `json:"portraitDesign"`
-		} `json:"web"`
-	}
-	if json.Unmarshal(body, &proj) != nil {
-		return false
-	}
-	return proj.Web.PortraitDesign.Width > 0 && proj.Web.PortraitDesign.MinHeight > 0
-}
-
-func resolveNovelEditorSource(override string) string {
-	isNovelSrc := func(d string) bool {
-		if d == "" {
-			return false
+	if exe, err := os.Executable(); err == nil {
+		cand := filepath.Dir(filepath.Dir(exe))
+		if _, err := os.Stat(filepath.Join(cand, "bin", "fge")); err == nil {
+			return cand
 		}
-		_, errApi := os.Stat(filepath.Join(d, "server", "yarn-api.ts"))
-		_, errVite := os.Stat(filepath.Join(d, "node_modules", ".bin", "vite"))
-		return errApi == nil && errVite == nil
-	}
-	if isNovelSrc(override) {
-		abs, _ := filepath.Abs(override)
-		return abs
-	}
-	if env := os.Getenv("FGE_NOVEL_EDITOR_SRC"); isNovelSrc(env) {
-		abs, _ := filepath.Abs(env)
-		return abs
 	}
 	home, _ := os.UserHomeDir()
-	candidates := []string{
-		filepath.Join(home, "Desktop", "flix-novel-editor", "editor"),
-		filepath.Join(home, "flix-novel-editor", "editor"),
-	}
-	for _, c := range candidates {
-		if isNovelSrc(c) {
-			return c
-		}
-	}
-	return ""
-}
-
-func findNodeBinDir() string {
-	if p, err := exec.LookPath("node"); err == nil {
-		return filepath.Dir(p)
-	}
-	matches, _ := filepath.Glob("/nix/store/*nodejs*/bin/node")
-	if len(matches) > 0 {
-		return filepath.Dir(matches[0])
-	}
-	return ""
-}
-
-func runNovelLiveServer(absGame, title, novelEditorDir string, port int, portSet bool, errOut io.Writer) int {
-	// 1. Serve the game's build/web-telemetry (or build/web) on an ephemeral localhost port
-	gameLn, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		fmt.Fprintf(errOut, "live: ゲーム配信ポート確保に失敗: %v\n", err)
-		return 1
-	}
-	gamePort := gameLn.Addr().(*net.TCPAddr).Port
-	gameURL := fmt.Sprintf("http://127.0.0.1:%d/", gamePort)
-	if projectHasPortraitDesign(filepath.Join(absGame, "project.json")) {
-		gameURL += "?fge=portrait"
-	}
-
-	gameMux := http.NewServeMux()
-	gameMux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "no-store")
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		gameDist := filepath.Join(absGame, "build", "web-telemetry")
-		if _, err := os.Stat(filepath.Join(gameDist, "index.html")); err != nil {
-			gameDist = filepath.Join(absGame, "build", "web")
-		}
-		if _, err := os.Stat(filepath.Join(gameDist, "index.html")); err != nil {
-			http.Error(w, "Web ビルドがまだありません。bin/fge export-web . --telemetry を実行してください。", http.StatusServiceUnavailable)
-			return
-		}
-		http.FileServer(http.Dir(gameDist)).ServeHTTP(w, r)
-	})
-	gameSrv := &http.Server{Handler: gameMux}
-	go func() { _ = gameSrv.Serve(gameLn) }()
-	defer gameSrv.Close()
-
-	// 2. Pick a free port for the Novel Live Editor Vite server
-	ln, chosenPort, err := listenLivePort(port, portSet)
-	if err != nil {
-		fmt.Fprintf(errOut, "live: ポート確保に失敗: %v\n", err)
-		return 1
-	}
-	_ = ln.Close()
-	serverURL := fmt.Sprintf("http://127.0.0.1:%d/", chosenPort)
-
-	// 3. Locate engine dir & node
-	engineDir := os.Getenv("FGE_ENGINE")
-	if engineDir == "" {
-		if exe, err := os.Executable(); err == nil {
-			cand := filepath.Dir(filepath.Dir(exe))
-			if _, err := os.Stat(filepath.Join(cand, "bin", "fge")); err == nil {
-				engineDir = cand
-			}
-		}
-	}
-	if engineDir == "" {
-		home, _ := os.UserHomeDir()
-		engineDir = filepath.Join(home, "Desktop", "flix_game_engine")
-	}
-
-	viteBin := filepath.Join(novelEditorDir, "node_modules", ".bin", "vite")
-	cmd := exec.Command(viteBin, "--host", "127.0.0.1", "--port", strconv.Itoa(chosenPort), "--strictPort", "--bypass-lock")
-	cmd.Dir = novelEditorDir
-	env := os.Environ()
-	if nodeDir := findNodeBinDir(); nodeDir != "" {
-		env = append(env, "PATH="+nodeDir+":/opt/homebrew/bin:/usr/local/bin:"+os.Getenv("PATH"))
-	}
-	env = append(env,
-		"GAME_DIR="+absGame,
-		"GAME_URL="+gameURL,
-		"FGE_ENGINE="+engineDir,
-	)
-	cmd.Env = env
-	cmd.Stdout = io.Discard
-	cmd.Stderr = io.Discard
-
-	if err := cmd.Start(); err != nil {
-		fmt.Fprintf(errOut, "live: ノベルライブエディタ起動に失敗: %v\n", err)
-		return 1
-	}
-
-	// Wait until the Vite server responds (up to 10s)
-	client := &http.Client{Timeout: 400 * time.Millisecond}
-	ready := false
-	for i := 0; i < 40; i++ {
-		if resp, err := client.Get(serverURL); err == nil {
-			_ = resp.Body.Close()
-			ready = true
-			break
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
-	if !ready {
-		_ = cmd.Process.Kill()
-		fmt.Fprintf(errOut, "live: ノベルライブエディタ (%s) の起動がタイムアウトしました\n", serverURL)
-		return 1
-	}
-
-	entry := liveServerEntry{
-		PID:       os.Getpid(),
-		Port:      chosenPort,
-		URL:       serverURL,
-		GameDir:   absGame,
-		Title:     title,
-		Kind:      "novel",
-		StartedAt: time.Now().Format(time.RFC3339),
-	}
-	active := append(loadActiveLiveServers(), entry)
-	saveLiveServers(active)
-	defer func() {
-		if cmd.Process != nil {
-			_ = cmd.Process.Kill()
-		}
-		var rem []liveServerEntry
-		for _, e := range loadActiveLiveServers() {
-			if e.PID != os.Getpid() {
-				rem = append(rem, e)
-			}
-		}
-		saveLiveServers(rem)
-	}()
-
-	fmt.Fprint(os.Stdout, formatLiveBanner(serverURL, title, "novel", false))
-
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
-	doneCh := make(chan error, 1)
-	go func() { doneCh <- cmd.Wait() }()
-
-	select {
-	case <-sigCh:
-		if cmd.Process != nil {
-			_ = cmd.Process.Signal(syscall.SIGTERM)
-		}
-		return 0
-	case <-doneCh:
-		return 0
-	}
+	return filepath.Join(home, "Desktop", "flix_game_engine")
 }
 
 func resolveEditorBundle(kind, override string) (string, error) {
@@ -539,13 +355,12 @@ func resolveEditorBundle(kind, override string) (string, error) {
 		var candidates []string
 		if kind == "novel" {
 			candidates = []string{
+				filepath.Join(home, "Desktop", "flix-novel-editor", "editor", "dist"),
 				filepath.Join(home, "Desktop", "flix-novel-editor", "dist"),
-				filepath.Join(home, "Desktop", "flix-ge-lp", "novel-editor", "demo"),
 			}
 		} else {
 			candidates = []string{
 				filepath.Join(home, "Desktop", "flix-game-live-editor", "editor", "dist"),
-				filepath.Join(home, "Desktop", "flix-ge-lp", "live-editor", "demo"),
 			}
 		}
 		for _, c := range candidates {
