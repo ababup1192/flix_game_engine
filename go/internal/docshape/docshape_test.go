@@ -127,3 +127,19 @@ func TestLocalExempt(t *testing.T) {
 		t.Fatalf("code=%d msg=%s", code, msg)
 	}
 }
+
+// project.json の editor.live は未設定なら fail-open、書いたら events の icon/label と objects.doc の存在を検査する。
+func TestProjectLiveContract(t *testing.T) {
+	root := lintconf.TestRepo(t, Name, map[string]string{
+		"ok_none/project.json": `{"editor":{"resources":[{"id":"game","pattern":"assets/g.json"}]}}`,
+		"ok_live/project.json": `{"editor":{"resources":[{"id":"game","pattern":"assets/g.json"}],"live":{"events":{"hit":{"icon":"💥","label":"ヒット"}},"objects":{"ball":{"label":"ボール","doc":"game"}}}}}`,
+		"bad/project.json":     `{"editor":{"resources":[{"id":"game","pattern":"assets/g.json"}],"live":{"events":{"hit":{"icon":"","label":"ヒット"}},"objects":{"ball":{"label":"ボール","doc":"missing"}}}}}`,
+	})
+	if code, msg := run(t, root, "ok_none/project.json", "ok_live/project.json"); code != 0 {
+		t.Fatalf("正常な project.json は通るはず code=%d msg=%s", code, msg)
+	}
+	code, msg := run(t, root, "bad/project.json")
+	if code != 1 || !strings.Contains(msg, "[live-event]") || !strings.Contains(msg, "[live-object]") {
+		t.Fatalf("不正な editor.live は live-event / live-object で止まるはず code=%d msg=%s", code, msg)
+	}
+}

@@ -190,6 +190,30 @@
           "order": 11
         }
       }
+    },
+    "editor": {
+      "type": "record",
+      "label": "エディタ（Studio・ライブエディタ）の設定",
+      "order": 11,
+      "fields": {
+        "live": {
+          "type": "record",
+          "label": "ライブエディタのイベントアイコン・オブジェクト選択設定（未設定でも汎用アイコンで動作）",
+          "order": 1,
+          "fields": {
+            "events": {
+              "type": "map",
+              "label": "タイムラインに出すイベント名ごとのアイコン（icon）・表示名（label）・色調（tone: default|danger|success）",
+              "order": 1
+            },
+            "objects": {
+              "type": "map",
+              "label": "画面オブジェクト種別ごとの表示名（label）・対応リソースID（doc）・自動切替タブ（tab）",
+              "order": 2
+            }
+          }
+        }
+      }
     }
   }
 }

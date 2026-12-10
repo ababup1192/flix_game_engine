@@ -1,4 +1,4 @@
-<!-- engine v0.130.0 / 生成: 2026-12-09 -->
+<!-- engine v0.130.0 / 生成: 2026-12-10 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -586,7 +586,7 @@
 - ゲーム登録の任意ルート（App.onRequest）から、パスに完全一致する最初の 1 本を選ぶ。
   `pub def findRoute(path: String, routes: List[(String, a)]): Option[a]`
 - 観測の詳細度。応答のトークン量を必要最小限に抑えるための選択肢。
-  `pub enum View with Eq, ToString { case Status, case Summary, case Full, case Scene, case Shot, case Silent }`
+  `pub enum View with Eq, ToString { case Status, case Summary, case Full, case Scene, case Objects, case Shot, case Silent }`
 - /step を台本の途中で止める条件。「意味のある瞬間」で止まることで往復を減らす。
   `pub enum Until with Eq, ToString { case Always, case SfxAny, case SfxNamed(Set[String]), case Quiet(Int32) }`
 - /step・/state のクエリを解釈した実行パラメータ。
@@ -605,6 +605,8 @@
   `pub def traceBlock(lines: List[String]): String`
 - scene ビューの本文。矩形に重なる描画物を z 順に 1 行ずつ（多すぎる場合は打ち切る）。
   `pub def sceneBlock(rect: Rect2.Rect2, hitList: List[Annotate.Hit]): String`
+- objects ビューの JSON（HUD テキスト・スプライト・矩形を手前順で返し、全面背景とシェーダは除外）。
+  `pub def objectsJson(rect: Rect2.Rect2, hitList: List[Annotate.Hit]): String`
 - 小数第 1 位までに丸めた表示（座標の長い小数でトークンを浪費しないため）。
   `pub def fmt1(value: Float64): String`
 - view=full の本文の安全弁。矩形無指定の worldDump は数万文字になり得る
@@ -2578,6 +2580,30 @@
   `pub def pathOf(outDir: String, name: String): String`
 - 目録を path へ書き出す。親ディレクトリは作らない（`Fs.WriteFile` の流儀）。
   `pub def write(path: String, text: String): Result[String, Unit] \ Fs.FileWrite`
+
+## Replay — `engine_world/src/Replay.flix`
+- `pub enum Mode with Eq, ToString { case Live case Paused case Replay case PunchIn }`
+- `pub enum ExpectStatus with Eq, ToString { case Match case Missing }`
+- `pub type alias Event = { frame = Int32, kind = String }`
+- `pub type alias PathPoint = { x = Float64, y = Float64, hit = Bool }`
+- `pub type alias Anchor[w] = { frame = Int32, world = w, oldPath = List[PathPoint], newPath = List[PathPoint] }`
+- `pub type alias Spec[d, w] = { init = d -> w, step = (d, Int32, w) -> (w, List[String]), previewPoint = w -> Option[Vec2.Vec2] }`
+- `pub type alias State[w] = { frame = Int32, mode = Mode, world = w, inputs = List[Int32], events = List[Event], savedInputs = List[Int32], savedFrame = Int32, anchor = Option[Anchor[w]], loopPlaying = Bool, loopFrames = Int32 }`
+- `pub def make(doc: d, spec: Spec[d, w]): State[w]`
+- `pub def lengthOf(st: State[w]): Int32`
+- `pub def predictPath(doc: d, spec: Spec[d, w], startWorld: w, forwardInputs: List[Int32], steps: Int32): List[PathPoint]`
+- `pub def seekTo(doc: d, spec: Spec[d, w], targetFrame: Int32, st: State[w]): State[w]`
+- `pub def reSimulate(doc: d, spec: Spec[d, w], st: State[w]): State[w]`
+- `pub def setLoopFrames(doc: d, spec: Spec[d, w], frames: Int32, st: State[w]): State[w]`
+- `pub def setMode(doc: d, spec: Spec[d, w], modeName: String, st: State[w]): State[w]`
+- `pub def step(doc: d, spec: Spec[d, w], bits: Int32, st: State[w]): State[w]`
+- RLE 文字列（"bits:count,..."）からフレーム入力列（逆順）を展開する。
+  `pub def parseFlowRuns(runs: String): List[Int32]`
+- `pub def loadFlow(doc: d, spec: Spec[d, w], runs: String, seekFrame: Int32): State[w]`
+- 期待するイベント名（expect.events）が現在のフロー内にすべて発生しているかを判定する。
+  `pub def checkExpect(expectedEvents: List[String], st: State[w]): ExpectStatus`
+- `pub def eventsSummary(st: State[w]): String`
+- `pub def statusLine(extra: String, st: State[w]): String`
 
 ## Resources — `engine_world/src/Resources.flix`
 - 描く元 res と、遊びの状態 w の組。

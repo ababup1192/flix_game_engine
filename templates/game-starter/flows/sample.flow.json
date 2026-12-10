@@ -1,0 +1,15 @@
+{
+  "id": "sample_walk",
+  "name": "🎮 基本操作チェック（サンプル）",
+  "description": "開始後に右・左へ移動して基本動作を確認するサンプルフロー",
+  "seekFrame": 30,
+  "expect": {
+    "events": []
+  },
+  "steps": [
+    { "input": "right", "frames": 45 },
+    { "input": "idle", "frames": 20 },
+    { "input": "left", "frames": 45 },
+    { "input": "idle", "frames": 30 }
+  ]
+}

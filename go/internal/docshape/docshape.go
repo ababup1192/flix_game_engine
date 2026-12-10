@@ -320,9 +320,60 @@ func Run(out, errOut *strings.Builder, root string, args []string) (int, error) 
 			c.checkDoc(rel, kind)
 		} else if rules.isSchema(rel) && c.exists(rel) {
 			c.checkSchema(rel)
+		} else if path.Base(rel) == rules.ProjectFile && c.exists(rel) {
+			c.checkProjectLive(rel)
 		}
 	}
 	return report(out, errOut, root, rules, c.hits, all, docs), nil
+}
+
+// checkProjectLive は project.json の editor.live 契約（events / objects と editor.resources の整合）を見る。
+// editor.live が未設定のプロジェクトは fail-open（エラーにしない）。
+func (c *checker) checkProjectLive(rel string) {
+	body, err := os.ReadFile(filepath.Join(c.root, filepath.FromSlash(rel)))
+	if err != nil {
+		return
+	}
+	body = placeholderRe.ReplaceAll(body, []byte(": 0"))
+	var proj struct {
+		Editor struct {
+			Resources []struct {
+				ID string `json:"id"`
+			} `json:"resources"`
+			Live *struct {
+				Events map[string]struct {
+					Icon  string `json:"icon"`
+					Label string `json:"label"`
+				} `json:"events"`
+				Objects map[string]struct {
+					Label string `json:"label"`
+					Doc   string `json:"doc"`
+				} `json:"objects"`
+			} `json:"live"`
+		} `json:"editor"`
+	}
+	if json.Unmarshal(body, &proj) != nil || proj.Editor.Live == nil {
+		return
+	}
+	resIDs := map[string]bool{}
+	for _, r := range proj.Editor.Resources {
+		if r.ID != "" {
+			resIDs[r.ID] = true
+		}
+	}
+	for k, ev := range proj.Editor.Live.Events {
+		if strings.TrimSpace(ev.Icon) == "" || strings.TrimSpace(ev.Label) == "" {
+			c.add(rel, "live-event", fmt.Sprintf("editor.live.events.%s は icon と label が必要", k))
+		}
+	}
+	for k, obj := range proj.Editor.Live.Objects {
+		if strings.TrimSpace(obj.Label) == "" {
+			c.add(rel, "live-object", fmt.Sprintf("editor.live.objects.%s は label が必要", k))
+		}
+		if obj.Doc != "" && !resIDs[obj.Doc] {
+			c.add(rel, "live-object", fmt.Sprintf("editor.live.objects.%s.doc (%q) は editor.resources に無い", k, obj.Doc))
+		}
+	}
 }
 
 func report(out, errOut *strings.Builder, root string, rules *Rules, hits []Hit, all bool, docs int) int {

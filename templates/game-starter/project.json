@@ -79,7 +79,18 @@
         "title": "ゲームの題・画面",
         "role": "tuning"
       }
-    ]
+    ],
+    "live": {
+      "events": {
+        "action": { "icon": "⚡", "label": "アクション" },
+        "clear":  { "icon": "🏆", "label": "クリア", "tone": "success" },
+        "miss":   { "icon": "💀", "label": "ミス", "tone": "danger" }
+      },
+      "objects": {
+        "sprite": { "label": "スプライト", "doc": "game", "tab": "game" },
+        "text":   { "label": "HUD / テキスト", "doc": "game", "tab": "text" }
+      }
+    }
   },
   "web": {
     "keysDoc": "assets/player.keys.json",

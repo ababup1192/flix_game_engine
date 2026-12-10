@@ -403,6 +403,7 @@ pub mod App.RemoteDebug {
         case Summary, // 数行サマリ（当面 Status と同じ。ゲームの statusLine が複数行なら差が出る）
         case Full,    // ゲーム定義の worldDump（App.withWorldDump）
         case Scene,   // 描画物の一覧（配線不要のフォールバック観測）
+        case Objects, // 描画物の矩形 JSON（ライブエディタのオブジェクト選択用・HUD 含む）
         case Shot,    // 1 枚の PNG に描いてパスを返す（App.onShotRequest。[shot] の行は ok png=… か error: …）
         case Silent   // 本文なし（イベントとヘッダだけ欲しいとき）
     }
@@ -443,9 +444,10 @@ pub mod App.RemoteDebug {
             case "summary" => Ok(View.Summary)
             case "full"    => Ok(View.Full)
             case "scene"   => Ok(View.Scene)
+            case "objects" => Ok(View.Objects)
             case "shot"    => Ok(View.Shot)
             case "none"    => Ok(View.Silent)
-            case other     => Err("error: unknown view '${other}' (status|summary|full|scene|shot|none)")
+            case other     => Err("error: unknown view '${other}' (status|summary|full|scene|objects|shot|none)")
         }
 
     def parseRect(text: Option[String]): Result[String, Option[Rect2.Rect2]] =
@@ -558,6 +560,22 @@ pub mod App.RemoteDebug {
         let label = if (hit#name == "") hit#kind else "${hit#kind} ${hit#name}";
         "${label} pos=(${fmt1(hit#position#x)},${fmt1(hit#position#y)})"
         + " size=(${fmt1(hit#aabb#size#x)},${fmt1(hit#aabb#size#y)}) z=${hit#zIndex}"
+
+    /// objects ビューの JSON（HUD テキスト・スプライト・矩形を手前順で返し、全面背景とシェーダは除外）。
+    pub def objectsJson(rect: Rect2.Rect2, hitList: List[Annotate.Hit]): String =
+        let vpArea = Float64.max(1.0, rect#size#x * rect#size#y);
+        let areaOf = h -> Float64.max(0.0, h#aabb#size#x * h#aabb#size#y);
+        let isBg = h -> h#kind == "shader" or (h#kind == "box" and areaOf(h) >= vpArea * 0.85);
+        let entries =
+            hitList |> List.filter(h -> not isBg(h)) |> Sort.sortStableBy(areaOf) |> Sort.sortStableBy(h -> 0 - h#zIndex)
+                |> List.take(sceneLimit()) |> List.zipWithIndex |> List.map(match (idx, h) -> objectEntryJson(idx, h));
+        "{\"objects\":[${String.intercalate(",", entries)}]}"
+
+    def objectEntryJson(idx: Int32, h: Annotate.Hit): String =
+        let r = v -> Float64.tryToInt32(Float64.round(v)) |> Option.getWithDefault(0);
+        let esc = s -> s |> String.replace(src = "\\", dst = "\\\\") |> String.replace(src = "\"", dst = "\\\"") |> String.replace(src = "\n", dst = "\\n");
+        let lbl = if (h#name == "") h#kind else h#name;
+        "{\"id\":\"${esc("${h#kind}_${idx}")}\",\"kind\":\"${esc(h#kind)}\",\"label\":\"${esc(lbl)}\",\"x\":${r(h#aabb#position#x)},\"y\":${r(h#aabb#position#y)},\"w\":${r(h#aabb#size#x)},\"h\":${r(h#aabb#size#y)},\"z\":${h#zIndex}}"
 
     /// 小数第 1 位までに丸めた表示（座標の長い小数でトークンを浪費しないため）。
     pub def fmt1(value: Float64): String =
@@ -924,6 +942,9 @@ pub mod App.RemoteDebug {
             case View.Scene   =>
                 let rect = Option.getWithDefault(Platform.Window.getViewportRect(), stepParams#rect);
                 sceneText(app, rect, world) + "\n"
+            case View.Objects =>
+                let rect = Option.getWithDefault(Platform.Window.getViewportRect(), stepParams#rect);
+                objectsText(app, rect, world) + "\n"
         }
 
     /// view=shot の本文: [shot] と、撮れたら `ok png=<パス>`（/render と同じ形）・撮れなければ `error: 理由`。
@@ -956,6 +977,17 @@ pub mod App.RemoteDebug {
                                             App.Internal.Paint.sceneItems(app, Platform.Window.getViewportRect()#size, Platform.Window.getDisplay(), atlas, WarnSink.quiet(), None, world, toItems));
                 sceneBlock(rect, hitList)
             case None => "[scene]\n(no view wired)"
+        }
+
+    def objectsText(app: App.App[w, ef], rect: Rect2.Rect2, world: w): String \ (ef + Platform.Window + Platform.GpuResources) =
+        let r = App.rec(app);
+        match Option.map(App.Internal.RecFields.viewFnOf, App.Internal.RecFields.lookOf(r)#view) {
+            case Some(toItems) =>
+                let atlas = Platform.GpuResources.getFontAtlas("default");
+                let hitList = Annotate.hits(name -> Platform.GpuResources.getTextureInfo(name), rect,
+                                            App.Internal.Paint.sceneItems(app, Platform.Window.getViewportRect()#size, Platform.Window.getDisplay(), atlas, WarnSink.quiet(), None, world, toItems));
+                objectsJson(rect, hitList)
+            case None => "{\"objects\":[]}"
         }
 
     // ── リモートデバッグ（HTTP）: /step・/flow の実行器（中身は Flow.play = 実機と同じ 1 フレーム）──

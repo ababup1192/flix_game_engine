@@ -23,6 +23,7 @@
 | 走行中に生成した絵を静止画の描き出しでも同じ絵にする | App.generatedOfAtlases → RenderConfig#generated → HeadlessRender.generatedTextureInfo（実例: `templates/tidepool-starter/src/render/SceneRender.flix`） |
 | プロファイラ・メモリ・FPS 表示・負荷を測る（profiler・GC・フレーム時間） | FrameDiagnostics / AllocMeter |
 | ログ・デバッグ表示（print・log・デバッグ出力） | GameLogger / Log / WarnSink |
+| 決定論ライブ・リプレイ（巻き戻し・区間ループ・フロー差し替え・軌跡先読み・2D/3D 共通） | Replay |
 
 ## モジュール 1 行紹介
 
@@ -36,3 +37,4 @@
 - **App.DevTools** — 開発の道具（リモートデバッグの命令口・ゲームの名簿・flow の記録・ヒッチの見張り・Doc の保存検知・F8 の注釈の書き出し・環境変数の表）の組。`App.launch` はデスクトップの組（`App.DevTools.desktop(env)`）で走り、道具を持たない起動（ブラウザ版の入口など）は `App.launchWithDevTools(App.DevTools.none(), app)`。
 - **App.GameRegistry** — DEBUG で起動したゲームの命令口の書き置き（~/.flix_ge_studio/games.json）。DEBUG_HTTP_PORT が無ければ空いたポートを自分で取って書く。
 - **GameLogger** — 起きたことを 1 行ずつログに積み、あとでまとめて取り出す effect。
+- **Replay** — 2D・3D 共通の決定論ライブ・リプレイ基盤。純粋な入力ビット列とイベント名を記録し、シーク・区間ループ・Doc 変更時の即時再シミュレーション・外部フロー（RLE）差し替え・期待イベントのズレ判定を提供する。

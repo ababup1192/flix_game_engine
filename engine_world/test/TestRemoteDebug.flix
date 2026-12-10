@@ -386,4 +386,25 @@ mod TestRemoteDebug {
     @Test
     def testDuckedMixerDoesNotAddABus(): Unit \ Assert =
         Assert.assertEq(expected = 2, List.length(App.Internal.Output.duckedMixer(Set#{"music"}, duckMixer())#buses))
+
+    @Test
+    def testParseParamsObjectsView(): Unit \ Assert =
+        match App.RemoteDebug.parseParams(Map#{"view" => "objects"}) {
+            case Ok(p)  => Assert.assertEq(expected = App.RemoteDebug.View.Objects, p#view)
+            case Err(m) => Assert.fail(m)
+        }
+
+    @Test
+    def testObjectsJsonExcludesBackdropAndOrdersFrontFirst(): Unit \ Assert =
+        let vp = { position = { x = 0.0, y = 0.0 }, size = { x = 480.0, y = 640.0 } };
+        let hits =
+            { kind = "box", name = "", position = { x = 0.0, y = 0.0 }, zIndex = 0, aabb = vp }
+            :: { kind = "sprite", name = "hero", position = { x = 100.0, y = 200.0 }, zIndex = 3,
+                 aabb = { position = { x = 100.0, y = 200.0 }, size = { x = 32.0, y = 32.0 } } }
+            :: { kind = "text", name = "SCORE 400", position = { x = 20.0, y = 16.0 }, zIndex = 10,
+                 aabb = { position = { x = 20.0, y = 16.0 }, size = { x = 90.0, y = 14.0 } } }
+            :: Nil;
+        let json = App.RemoteDebug.objectsJson(vp, hits);
+        let expected = "{\"objects\":[{\"id\":\"text_0\",\"kind\":\"text\",\"label\":\"SCORE 400\",\"x\":20,\"y\":16,\"w\":90,\"h\":14,\"z\":10},{\"id\":\"sprite_1\",\"kind\":\"sprite\",\"label\":\"hero\",\"x\":100,\"y\":200,\"w\":32,\"h\":32,\"z\":3}]}";
+        Assert.assertEq(expected = expected, json)
 }
