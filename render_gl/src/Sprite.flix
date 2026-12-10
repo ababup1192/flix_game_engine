@@ -197,30 +197,47 @@ mod RenderSprite {
         gl.vertexAttribPointer(1, 4, GlConst.FLOAT, false, 48, 8);
         gl.enableVertexAttribArray(2);
         gl.vertexAttribPointer(2, 2, GlConst.FLOAT, false, 48, 24);
+        gl.enableVertexAttribArray(3);
+        gl.vertexAttribPointer(3, 4, GlConst.FLOAT, false, 48, 32);
         gl.bindBuffer(GlConst.ARRAY_BUFFER, 0);
         gl.bindVertexArray(0);
         vao
 
-    /// 絵つきの多角形 1 個を三角形へほどき、1 頂点 12 floats (x, y, r, g, b, a, u, v, 0, 0, 0, 0) を入れ物の
-    /// 枠 firstSlot（1 枠 6 floats）から 2 枠ずつ直に書く。flipV = 上下逆に格納された描き先の絵なら v を 1 − v にする。書いた頂点数を返す。
-    pub def writeTexPolyVerts(data: FloatBuffer, firstSlot: Int32, pc: DrawCmd.PolygonRenderCmd, flipV: Bool): Int32 \ IO =
+    /// 絵つきの多角形 1 個を三角形へほどき、1 頂点 12 floats (x, y, r, g, b, a, u, v, maskU, maskV, alphaOnly, 0) を
+    /// 入れ物の枠 firstSlot（1 枠 6 floats）から 2 枠ずつ直に書く。flipV = 上下逆に格納された描き先の絵なら v を 1 − v にする。書いた頂点数を返す。
+    pub def writeTexPolyVertsWith(data: FloatBuffer, firstSlot: Int32, pc: DrawCmd.PolygonRenderCmd, flipV: Bool,
+                                  designW: Float64, designH: Float64, flipMaskV: Bool): Int32 \ IO =
         let color = pc#color;
         let r = RenderUtil.f32(color#r);
         let g = RenderUtil.f32(color#g);
         let b = RenderUtil.f32(color#b);
         let alpha = RenderUtil.f32(pc#alpha);
+        let alphaOnlyF = if (Option.exists(t -> t#alphaOnly, pc#texture)) 1.0f32 else 0.0f32;
+        let (rx, ry, rw, rh, hasMask) = match (pc#texture |> Option.flatMap(t -> t#alphaMask)) {
+            case Some(m) => (m#uvRect#position#x, m#uvRect#position#y, m#uvRect#size#x, m#uvRect#size#y, true)
+            case None    => (0.0, 0.0, 1.0, 1.0, false)
+        };
+        let invW = if (designW > 0.0) 1.0 / designW else 0.0;
+        let invH = if (designH > 0.0) 1.0 / designH else 0.0;
         DrawCmd.texturedTriangles(pc) |> List.foldLeft((i, tri) -> {
             let (v0, v1, v2) = tri;
-            writeXYUV(data, firstSlot, i,     v0, r, g, b, alpha, flipV);
-            writeXYUV(data, firstSlot, i + 1, v1, r, g, b, alpha, flipV);
-            writeXYUV(data, firstSlot, i + 2, v2, r, g, b, alpha, flipV);
+            writeXYUV(data, firstSlot, i,     v0, r, g, b, alpha, flipV, alphaOnlyF, hasMask, rx, ry, rw, rh, invW, invH, flipMaskV);
+            writeXYUV(data, firstSlot, i + 1, v1, r, g, b, alpha, flipV, alphaOnlyF, hasMask, rx, ry, rw, rh, invW, invH, flipMaskV);
+            writeXYUV(data, firstSlot, i + 2, v2, r, g, b, alpha, flipV, alphaOnlyF, hasMask, rx, ry, rw, rh, invW, invH, flipMaskV);
             i + 3
         }, 0)
 
     def writeXYUV(data: FloatBuffer, firstSlot: Int32, vert: Int32, posUv: (Vec2.Vec2, Vec2.Vec2),
-                  r: Float32, g: Float32, b: Float32, alpha: Float32, flipV: Bool): Unit \ IO =
+                  r: Float32, g: Float32, b: Float32, alpha: Float32, flipV: Bool, alphaOnlyF: Float32,
+                  hasMask: Bool, rx: Float64, ry: Float64, rw: Float64, rh: Float64,
+                  invW: Float64, invH: Float64, flipMaskV: Bool): Unit \ IO =
         let (p, uv) = posUv;
         let base = firstSlot * 6 + vert * 12;
+        let (mu, mv) = if (hasMask) {
+            let u0 = rx + (p#x * invW) * rw;
+            let v0 = ry + (p#y * invH) * rh;
+            (RenderUtil.f32(u0), RenderUtil.f32(if (flipMaskV) 1.0 - v0 else v0))
+        } else (0.0f32, 0.0f32);
         discard data.put(base + 0, RenderUtil.f32(p#x));
         discard data.put(base + 1, RenderUtil.f32(p#y));
         discard data.put(base + 2, r);
@@ -229,20 +246,28 @@ mod RenderSprite {
         discard data.put(base + 5, alpha);
         discard data.put(base + 6, RenderUtil.f32(uv#x));
         discard data.put(base + 7, RenderUtil.f32(if (flipV) 1.0 - uv#y else uv#y));
-        discard data.put(base + 8, 0.0f32);
-        discard data.put(base + 9, 0.0f32);
-        discard data.put(base + 10, 0.0f32);
+        discard data.put(base + 8, mu);
+        discard data.put(base + 9, mv);
+        discard data.put(base + 10, alphaOnlyF);
         discard data.put(base + 11, 0.0f32)
 
-    /// 絵つきの多角形の頂点（枠 firstSlot から count 頂点・1 頂点 2 枠）を絵 texId で 1 回の draw call で塗る。
-    /// locs と values は drawPolygonRange と同じ並び（絵つきの多角形のシェーダーの location）・sampler = 絵の unit 0 に張る sampler object。
-    // WhyNot: 絵の filter と wrap をテクスチャの持つ物（スプライトと同じ NEAREST + REPEAT）で読まない — CPU の描き出し（SoftRaster.Internal.TexturedPolygon）は
-    //   双線形で端の外は端の色で、uv が 0..1 の端の画素で REPEAT だと反対側の色が混ざり、NEAREST では斜めに歪めた絵が別物になる。
     pub def drawTexturedRange(gl: GlContext, shader: Int32, vao: Int32, vbo: Int32, sampler: Int32, texId: Int32,
-                              locs: Array[Int32, Static], locAt: Int32, blend: DrawCmd.BlendMode, values: Array[Float32, Static], at: Int32,
+                              maskTexId: Int32, maskBoundsLoc: Int32, maskParamsLoc: Int32,
+                              locs: Array[Int32, Static], locAt: Int32, blend: DrawCmd.BlendMode,
+                              values: Array[Float32, Static], maskAt: Int32,
                               data: FloatBuffer, firstSlot: Int32, count: Int32): Unit \ IO =
         if (count < 3) () else {
-            usePolyProgram(gl, shader, locs, locAt, blend, values, at);
+            usePolyProgram(gl, shader, locs, locAt, blend, values, 0);
+            if (maskTexId != 0) {
+                gl.uniform4f(maskBoundsLoc, Array.get(maskAt, values), Array.get(maskAt + 1, values),
+                             Array.get(maskAt + 2, values), Array.get(maskAt + 3, values));
+                gl.uniform4f(maskParamsLoc, 1.0f32, Array.get(maskAt + 4, values), Array.get(maskAt + 5, values), 0.0f32);
+                gl.activeTexture(GlConst.TEXTURE0 + 1);
+                gl.bindTexture(GlConst.TEXTURE_2D, maskTexId);
+                gl.bindSampler(1, sampler)
+            } else {
+                gl.uniform4f(maskParamsLoc, 0.0f32, 0.0f32, 0.0f32, 0.0f32)
+            };
             gl.activeTexture(GlConst.TEXTURE0);
             gl.bindTexture(GlConst.TEXTURE_2D, texId);
             gl.bindSampler(0, sampler);
@@ -255,7 +280,8 @@ mod RenderSprite {
             gl.bindBuffer(GlConst.ARRAY_BUFFER, 0);
             gl.drawArrays(GlConst.TRIANGLES, 0, count);
             gl.bindVertexArray(0);
-            gl.bindSampler(0, 0)
+            gl.bindSampler(0, 0);
+            if (maskTexId != 0) { gl.bindSampler(1, 0) } else ()
         }
 
     // ========================================================================

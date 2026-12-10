@@ -37,6 +37,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
         spriteModule = ShaderModule,
         polyModule = ShaderModule,
         texPolyModule = ShaderModule,
+        texPolyMaskedModule = ShaderModule,
         tileModule = ShaderModule,
         sceneModule = ShaderModule,
         sceneLayout = BindGroupLayout,
@@ -54,6 +55,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
           spriteModule = gpu.createShaderModule("fge sprite", WebGpuShader.spriteWgsl()),
           polyModule = gpu.createShaderModule("fge polygon", WebGpuShader.polyWgsl()),
           texPolyModule = gpu.createShaderModule("fge textured polygon", WebGpuShader.texPolyWgsl()),
+          texPolyMaskedModule = gpu.createShaderModule("fge masked textured polygon", WebGpuShader.texPolyMaskedWgsl()),
           tileModule = gpu.createShaderModule("fge tile", WebGpuShader.tileWgsl()),
           sceneModule = gpu.createShaderModule("fge scene3d paste", WebGpuShader.sceneWgsl()),
           sceneLayout = gpu.createBindGroupLayout(sceneLayoutDescOf(false)),
@@ -96,6 +98,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
         pipes#spriteModule.release();
         pipes#polyModule.release();
         pipes#texPolyModule.release();
+        pipes#texPolyMaskedModule.release();
         pipes#tileModule.release();
         pipes#sceneModule.release();
         pipes#sceneLayout.release();
@@ -152,6 +155,7 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
         let desc = new RenderPipelineDesc("fge ${Int32.toString(shape)} ${entry} ${Int32.toString(blendC)} ${Int32.toString(stencil)}");
         if (shape == WebGpuRows.shapePoly()) describePoly(pipes#frameLayout, pipes#polyModule, entry, desc)
         else if (shape == WebGpuRows.shapeTexPoly()) describeTexPoly(pipes#frameLayout, pipes#imageLayout, pipes#texPolyModule, entry, desc)
+        else if (shape == WebGpuRows.shapeTexPolyMasked()) describeTexPolyMasked(pipes#frameLayout, pipes#imageLayout, pipes#texPolyMaskedModule, entry, desc)
         else if (shape == WebGpuRows.shapeTile()) describeTile(pipes#frameLayout, pipes#imageLayout, pipes#tileModule, desc)
         else if (shape == WebGpuRows.shapeScene())
             describeScene(pipes#frameLayout, if (format == RenderTarget.Format.R32Float) pipes#floatSceneLayout else pipes#sceneLayout, pipes#sceneModule, desc)
@@ -210,7 +214,15 @@ pub mod RenderPaint.Internal.WebGpuPipelines {
         discard desc.bindGroupLayout(frameLayout).bindGroupLayout(imageLayout);
         discard desc.vertex(module, "vs_main").fragment(module, entry);
         discard desc.vertexBuffer(4 * RenderList.vertexFloats() * RenderList.texVertexSlots(), false);
-        discard desc.attribute(VertexFormat.FLOAT32X2, 0, 0).attribute(VertexFormat.FLOAT32X4, 8, 1).attribute(VertexFormat.FLOAT32X2, 24, 5);
+        discard desc.attribute(VertexFormat.FLOAT32X2, 0, 0).attribute(VertexFormat.FLOAT32X4, 8, 1).attribute(VertexFormat.FLOAT32X2, 24, 5).attribute(VertexFormat.FLOAT32X4, 32, 6);
+        discard desc.vertexBuffer(0, true);
+        discard desc.attribute(VertexFormat.FLOAT32X2, 0, 2).attribute(VertexFormat.FLOAT32X2, 8, 3).attribute(VertexFormat.FLOAT32X2, 16, 4)
+
+    def describeTexPolyMasked(frameLayout: BindGroupLayout, imageLayout: BindGroupLayout, module: ShaderModule, entry: String, desc: RenderPipelineDesc): Unit \ IO =
+        discard desc.bindGroupLayout(frameLayout).bindGroupLayout(imageLayout).bindGroupLayout(imageLayout);
+        discard desc.vertex(module, "vs_main").fragment(module, entry);
+        discard desc.vertexBuffer(4 * RenderList.vertexFloats() * RenderList.texVertexSlots(), false);
+        discard desc.attribute(VertexFormat.FLOAT32X2, 0, 0).attribute(VertexFormat.FLOAT32X4, 8, 1).attribute(VertexFormat.FLOAT32X2, 24, 5).attribute(VertexFormat.FLOAT32X4, 32, 6);
         discard desc.vertexBuffer(0, true);
         discard desc.attribute(VertexFormat.FLOAT32X2, 0, 2).attribute(VertexFormat.FLOAT32X2, 8, 3).attribute(VertexFormat.FLOAT32X2, 16, 4)
 

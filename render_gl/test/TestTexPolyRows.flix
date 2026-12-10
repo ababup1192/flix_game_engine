@@ -4,7 +4,7 @@
 mod RenderFrame.TestTexPolyRows {
     import java.nio.FloatBuffer
     use RenderFrame.{Merged, closeRuns, emitRowItem, polyVertCap, stateSize}
-    use RenderFrame.Internal.RenderList.{ListRowKind, RenderList, instanceFloats, newRenderList, nextVertexOf, rowCountOf, rowsOf, vertexFloats}
+    use RenderFrame.Internal.RenderList.{ListRowKind, RenderList, instanceFloats, newRenderList, nextVertexOf, rowCountOf, rowsOf, setDesignSize, valuesOf, vertexFloats}
 
     // ── 組み立て ──
 
@@ -21,17 +21,21 @@ mod RenderFrame.TestTexPolyRows {
     /// 絵 name を貼った四角（三角形 2 枚 = 6 頂点）。
     def texPolyOf(name: String): DrawCmd.PolygonRenderCmd =
         { vertices = square(), color = { r = 1.0, g = 0.5, b = 0.25 }, alpha = 0.75, zIndex = 0, clip = None,
-          blend = DrawCmd.BlendMode.Add, grad = None, triangles = None, texture = Some({ name = name, uvs = corners() }) }
+          blend = DrawCmd.BlendMode.Add, grad = None, triangles = None, texture = Some(DrawCmd.polyTexture(name, corners())) }
 
     def texPoly(): Merged = Merged.MPoly(texPolyOf("skin"))
 
     def registry(): RenderAsset.TextureRegistry =
-        Map#{"skin" => { id = GpuHandle.wrapTextureId(7), width = 16.0, height = 16.0 }}
+        Map#{
+            "skin" => { id = GpuHandle.wrapTextureId(7), width = 16.0, height = 16.0 },
+            "mask" => { id = GpuHandle.wrapTextureId(9), width = 16.0, height = 16.0 }
+        }
 
     /// 並べた物を順に積んで run を閉じた RenderList（"missing" は知らせ済み）。upsideDown = 上下逆に格納された描き先の名前。
     def listWith(upsideDown: Set[String], items: List[Merged]): RenderList \ IO =
         let st: Array[Int32, Static] = Array.empty(Static, stateSize());
         let list = newRenderList(FloatBuffer.allocate(instanceFloats() * 8), FloatBuffer.allocate(vertexFloats() * 64));
+        setDesignSize(list, 100.0, 100.0);
         let warnLog = Ref.fresh(Static, Set#{"missing"});
         List.forEach(item -> emitRowItem(st, list, 1.0, 1.0, registry(), upsideDown, warnLog, item), items);
         closeRuns(st, list);
@@ -101,4 +105,50 @@ mod RenderFrame.TestTexPolyRows {
     @Test
     def testTexturedPolygonVertexCap(): Unit \ Assert =
         Assert.assertEq(expected = 25, polyVertCap(texPolyOf("skin") :: Nil))
+
+    // ── alphaOnly と alphaMask ──
+
+    /// alphaOnly = true のとき、頂点の 10 番目の float に 1.0f32 が入る。
+    @Test
+    def testAlphaOnlySetsVertexFlag(): Unit \ {Assert, IO} =
+        let baseTex = DrawCmd.polyTexture("skin", corners());
+        let cmd = { texture = Some({ alphaOnly = true | baseTex }) | texPolyOf("skin") };
+        let list = listOf(Merged.MPoly(cmd) :: Nil);
+        let base = cell(list, 0, 1) * vertexFloats();
+        Assert.assertEq(expected = 1.0f32, list#vertices.get(base + 10))
+
+    /// alphaMask を付けた行は、col 10 にマスクの絵の番号、values に半テクセル内側の (minU, minV, maxU, maxV, channel, invert) が入る。
+    @Test
+    def testAlphaMaskedRowStoresMaskTexAndParams(): Unit \ {Assert, IO} =
+        let mask: DrawCmd.PolyAlphaMask = {
+            texture = "mask",
+            uvRect = { position = { x = 0.25, y = 0.5 }, size = { x = 0.5, y = 0.25 } },
+            channel = DrawCmd.MaskChannel.Green,
+            mode = DrawCmd.MaskMode.Inverted
+        };
+        let baseTex = DrawCmd.polyTexture("skin", corners());
+        let cmd = { texture = Some({ alphaMask = Some(mask) | baseTex }) | texPolyOf("skin") };
+        let list = listOf(Merged.MPoly(cmd) :: Nil);
+        let maskTexId = cell(list, 0, 10);
+        let valStart = cell(list, 0, 11);
+        let vs = valuesOf(list);
+        // mask は 16×16 なので半テクセル = 0.5 / 16 = 0.03125。
+        Assert.assertEq(
+            expected = (9, 0.28125f32, 0.53125f32, 0.71875f32, 0.71875f32, 1.0f32, 1.0f32),
+            (maskTexId, Array.get(valStart, vs), Array.get(valStart + 1, vs), Array.get(valStart + 2, vs),
+             Array.get(valStart + 3, vs), Array.get(valStart + 4, vs), Array.get(valStart + 5, vs)))
+
+    /// alphaMask が参照する絵が無いときはマスク無し行（col 10 = 0）へフォールバックする。
+    @Test
+    def testAlphaMaskedMissingMaskTexFallsBackToUnmasked(): Unit \ {Assert, IO} =
+        let mask: DrawCmd.PolyAlphaMask = {
+            texture = "missing",
+            uvRect = { position = { x = 0.0, y = 0.0 }, size = { x = 1.0, y = 1.0 } },
+            channel = DrawCmd.MaskChannel.Red,
+            mode = DrawCmd.MaskMode.Normal
+        };
+        let baseTex = DrawCmd.polyTexture("skin", corners());
+        let cmd = { texture = Some({ alphaMask = Some(mask) | baseTex }) | texPolyOf("skin") };
+        let list = listOf(Merged.MPoly(cmd) :: Nil);
+        Assert.assertEq(expected = (1, 0), (rowCountOf(list), cell(list, 0, 10)))
 }

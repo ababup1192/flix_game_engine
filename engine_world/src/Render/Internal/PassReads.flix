@@ -14,7 +14,15 @@ pub mod Render.Internal.PassReads {
             let (leaf, _clip) = Render.unwrapClip(placed#item, None);
             match leaf {
                 case Render.Item.Sprite(sp)  => sp#texture :: Nil
-                case Render.Item.Poly(pl)    => Option.toList(Option.map(t -> t#name, pl#texture))
+                case Render.Item.Poly(pl)    =>
+                    match pl#texture {
+                        case None    => Nil
+                        case Some(t) =>
+                            match t#alphaMask {
+                                case None    => t#name :: Nil
+                                case Some(m) => t#name :: m#texture :: Nil
+                            }
+                    }
                 case Render.Item.Shader(sh)  => Render.Internal.SpecFacts.factsOf(facts, sh#spec)#texNames
                 case Render.Item.Scene3d(sc) => sc#billboards |> List.map(b -> Scene3d.billboardFieldsOf(b)#texture)
                 case Render.Item.MultiMesh2d(g) => Render.Internal.MultiMeshItem.textureOf(g) :: Nil
@@ -35,7 +43,7 @@ pub mod Render.Internal.PassReads {
     pub def renameReads(f: String -> String, renameSpec: ShaderDoc.Spec -> ShaderDoc.Spec \ IO, item: Render.Item): Render.Item \ IO =
         onLeafIO(leaf -> match leaf {
             case Render.Item.Sprite(sp)  => Render.Item.Sprite({ texture = f(sp#texture) | sp })
-            case Render.Item.Poly(pl)    => Render.Item.Poly({ texture = Option.map(t -> { name = f(t#name) | t }, pl#texture) | pl })
+            case Render.Item.Poly(pl)    => Render.Item.Poly({ texture = Option.map(t -> { name = f(t#name), alphaMask = Option.map(m -> { texture = f(m#texture) | m }, t#alphaMask) | t }, pl#texture) | pl })
             case Render.Item.Shader(sh)  => Render.Item.Shader({ spec = renameSpec(sh#spec) | sh })
             case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d(Render.Internal.MultiMeshItem.withTexture(f(Render.Internal.MultiMeshItem.textureOf(g)), g))
             // WhyNot: 名前の変わらない場面のビルボードの列を写し直さない — 毎コマ板の数だけ列を作り、同じ場面の奥行きの書き出しと

@@ -599,8 +599,40 @@ pub mod DrawCmd {
         texture = Option[PolyTexture]
     }
 
+    /// 2D メッシュのマスク参照チャンネル（RGB 3 チャンネル運用）。
+    pub enum MaskChannel with Eq, Order, ToString {
+        case Red
+        case Green
+        case Blue
+    }
+
+    /// 2D メッシュのマスクの向き（Normal = マスク内を残す / Inverted = マスク外を残す）。
+    pub enum MaskMode with Eq, Order, ToString {
+        case Normal
+        case Inverted
+    }
+
+    /// 2D メッシュへ適用するソフトマスク（マスク Pass の指定タイル・チャンネルを参照して出力 α に掛ける）。
+    pub type alias PolyAlphaMask = {
+        texture = String,
+        uvRect  = Rect2.Rect2,
+        channel = MaskChannel,
+        mode    = MaskMode
+    }
+
     /// 多角形に貼る絵。uvs は vertices と同じ長さ・同じ順で、絵の左上を (0, 0)・右下を (1, 1) にした位置。
-    pub type alias PolyTexture = { name = String, uvs = List[Vec2.Vec2] }
+    /// alphaOnly = true のとき絵の RGB を無視して α カバレッジだけを多角形の色へ書く（マスク Pass 構築用）。
+    /// alphaMask = Some(m) のとき、マスク Pass の指定タイル・チャンネルを参照して出力 α へ掛ける。
+    pub type alias PolyTexture = {
+        name      = String,
+        uvs       = List[Vec2.Vec2],
+        alphaOnly = Bool,
+        alphaMask = Option[PolyAlphaMask]
+    }
+
+    /// 既定の絵つき多角形テクスチャ（マスク無し・通常色）。
+    pub def polyTexture(name: String, uvs: List[Vec2.Vec2]): PolyTexture =
+        { name = name, uvs = uvs, alphaOnly = false, alphaMask = None }
 
     /// 絵つきの多角形の三角形の列（頂点と uv の組）。割り方は polygonTriangles と同じ（triangles があればそれ・無ければ耳切り）。
     /// uv が頂点より少ない多角形は、絵の置き場所が決まらないので空。

@@ -172,7 +172,7 @@ mod TestSoftRaster {
             { vertices = { x = 0.0, y = 0.0 } :: { x = 4.0, y = 0.0 } :: { x = 4.0, y = 4.0 } :: { x = 0.0, y = 4.0 } :: Nil,
               color = white(), alpha = 1.0, zIndex = 0, clip = None, blend = DrawCmd.BlendMode.Normal,
               grad = None, triangles = Some(Vector#{0, 1, 2, 0, 2, 3}),
-              texture = Some({ name = "corners", uvs = { x = 0.0, y = 0.0 } :: { x = 1.0, y = 0.0 } :: { x = 1.0, y = 1.0 } :: { x = 0.0, y = 1.0 } :: Nil }) };
+              texture = Some(DrawCmd.polyTexture("corners", { x = 0.0, y = 0.0 } :: { x = 1.0, y = 0.0 } :: { x = 1.0, y = 1.0 } :: { x = 0.0, y = 1.0 } :: Nil)) };
         let corners = Vector#{argb(255, 255, 0, 0), argb(255, 0, 255, 0), argb(255, 0, 0, 255), argb(255, 255, 255, 255)};
         let img: BufferedImage = SoftRaster.renderToImage({
             drawables = Nil, polygons = quad :: Nil,
@@ -186,6 +186,66 @@ mod TestSoftRaster {
         let at = (x, y) -> channels(img.getRGB(x, y));
         Assert.assertEq(expected = (255, 255, 0, 0) :: (255, 0, 255, 0) :: (255, 0, 0, 255) :: (255, 255, 255, 255) :: Nil,
             at(0i32, 0i32) :: at(3i32, 0i32) :: at(0i32, 3i32) :: at(3i32, 3i32) :: Nil)
+
+    /// alphaOnly = true はテクスチャの RGB を無視して α だけを tint 色で描く。
+    @Test
+    def testAlphaOnlyMaskWritesAlphaToRedChannel(): Unit \ {Assert, IO} =
+        let baseTex = DrawCmd.polyTexture("maskSrc", { x = 0.0, y = 0.0 } :: { x = 1.0, y = 0.0 } :: { x = 1.0, y = 1.0 } :: { x = 0.0, y = 1.0 } :: Nil);
+        let quad: GameEngine.PolygonRenderCmd =
+            { vertices = { x = 0.0, y = 0.0 } :: { x = 4.0, y = 0.0 } :: { x = 4.0, y = 4.0 } :: { x = 0.0, y = 4.0 } :: Nil,
+              color = { r = 1.0, g = 0.0, b = 0.0 }, alpha = 1.0, zIndex = 0, clip = None, blend = DrawCmd.BlendMode.Add,
+              grad = None, triangles = Some(Vector#{0, 1, 2, 0, 2, 3}),
+              texture = Some({ alphaOnly = true | baseTex }) };
+        // 左列は青色だが α=255、右列は白色だが α=0。
+        let pixels = Vector#{argb(255, 0, 0, 255), argb(0, 255, 255, 255), argb(255, 0, 0, 255), argb(0, 255, 255, 255)};
+        let img: BufferedImage = SoftRaster.renderToImage({
+            drawables = Nil, polygons = quad :: Nil,
+            design = { x = 4.0, y = 4.0 }, scale = 1, background = black(),
+            texturePath = Map.empty(),
+            fontTtf = "test/assets/Xolonium-Regular.ttf",
+            fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
+                          ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
+            outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil,
+            generated = { name = "maskSrc", key = "maskSrc", image = { width = 2, height = 2, argb = pixels } } :: Nil }, SoftRaster.noExtras());
+        let at = (x, y) -> channels(img.getRGB(x, y));
+        Assert.assertEq(expected = (255, 255, 0, 0) :: (255, 0, 0, 0) :: Nil,
+            at(0i32, 0i32) :: at(3i32, 0i32) :: Nil)
+
+    /// alphaMask はマスクテクスチャの指定チャンネルで α を絞り、Inverted で反転する。
+    @Test
+    def testAlphaMaskClipsByChannelAndMode(): Unit \ {Assert, IO} =
+        let uvs = { x = 0.0, y = 0.0 } :: { x = 1.0, y = 0.0 } :: { x = 1.0, y = 1.0 } :: { x = 0.0, y = 1.0 } :: Nil;
+        let renderMode = mode -> {
+            let mask: DrawCmd.PolyAlphaMask = {
+                texture = "maskAtlas",
+                uvRect = { position = { x = 0.0, y = 0.0 }, size = { x = 1.0, y = 1.0 } },
+                channel = DrawCmd.MaskChannel.Red,
+                mode = mode
+            };
+            let baseTex = DrawCmd.polyTexture("solid", uvs);
+            let quad: GameEngine.PolygonRenderCmd =
+                { vertices = { x = 0.0, y = 0.0 } :: { x = 4.0, y = 0.0 } :: { x = 4.0, y = 4.0 } :: { x = 0.0, y = 4.0 } :: Nil,
+                  color = white(), alpha = 1.0, zIndex = 0, clip = None, blend = DrawCmd.BlendMode.Normal,
+                  grad = None, triangles = Some(Vector#{0, 1, 2, 0, 2, 3}),
+                  texture = Some({ alphaMask = Some(mask) | baseTex }) };
+            let solidPx = Vector#{argb(255, 255, 255, 255), argb(255, 255, 255, 255), argb(255, 255, 255, 255), argb(255, 255, 255, 255)};
+            // 左半分 R=255・右半分 R=0 のマスク。
+            let maskPx = Vector#{argb(255, 255, 0, 0), argb(255, 0, 0, 0), argb(255, 255, 0, 0), argb(255, 0, 0, 0)};
+            let img = SoftRaster.renderToImage({
+                drawables = Nil, polygons = quad :: Nil,
+                design = { x = 4.0, y = 4.0 }, scale = 1, background = black(),
+                texturePath = Map.empty(),
+                fontTtf = "test/assets/Xolonium-Regular.ttf",
+                fontAtlas = { textureName = "font_ui", fontSize = 16.0, textureSize = 256.0,
+                              ascent = 12.0, descent = 4.0, lineGap = 0.0, glyphs = Map.empty() },
+                outPath = "", shapeAntialias = true, textAntialias = true, scenes = Nil,
+                generated = { name = "solid", key = "solid", image = { width = 2, height = 2, argb = solidPx } }
+                         :: { name = "maskAtlas", key = "maskAtlas", image = { width = 2, height = 2, argb = maskPx } } :: Nil }, SoftRaster.noExtras());
+            (channels(img.getRGB(0i32, 0i32)), channels(img.getRGB(3i32, 0i32)))
+        };
+        Assert.assertEq(
+            expected = (((255, 255, 255, 255), (255, 0, 0, 0)), ((255, 0, 0, 0), (255, 255, 255, 255))),
+            (renderMode(DrawCmd.MaskMode.Normal), renderMode(DrawCmd.MaskMode.Inverted)))
 
     // ── テクスチャのキャッシュ（コマ列で 1 回だけ読む） ──
 

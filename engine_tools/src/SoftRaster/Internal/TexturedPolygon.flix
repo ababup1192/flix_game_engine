@@ -16,7 +16,8 @@ pub mod SoftRaster.Internal.TexturedPolygon {
     /// 重なった三角形は並びの順に全部混ぜる（GL も 1 枚ずつ描いて重ねる）。絵は双線形で標本し、端の外は端の色。
     /// 色は絵の色に p#color を掛け、濃さは絵の α に p#alpha を掛ける。tex が None（絵が読めない）なら描かない。
     pub def drawTexturedPolygon(image: BufferedImage, sf: Float64, design: Vec2.Vec2,
-                                tex: Option[ShaderEval.TexData], p: GameEngine.PolygonRenderCmd): Unit \ IO = region rc {
+                                tex: Option[ShaderEval.TexData], maskTex: Option[ShaderEval.TexData],
+                                p: GameEngine.PolygonRenderCmd): Unit \ IO = region rc {
         match tex {
             case None      => ()
             case Some(data) =>
@@ -35,8 +36,11 @@ pub mod SoftRaster.Internal.TexturedPolygon {
                     discard image.getRGB(x0, y0, w, h, buf, 0i32, w);
                     let rows = onceOutsideLoop(rc, rowBuckets(tris, sf, y0, h));
                     let texels = onceOutsideLoop(rc, (data#width, data#height, data#pixels));
+                    let alphaOnly = onceOutsideLoop(rc, Option.exists(t -> t#alphaOnly, p#texture));
+                    let maskInfo = onceOutsideLoop(rc, compileMask(p#texture |> Option.flatMap(t -> t#alphaMask), maskTex));
                     let tint = onceOutsideLoop(rc, (p#color#r, p#color#g, p#color#b, p#alpha));
                     let blend = onceOutsideLoop(rc, p#blend);
+                    let designInv = onceOutsideLoop(rc, (if (design#x > 0.0) 1.0 / design#x else 0.0, if (design#y > 0.0) 1.0 / design#y else 0.0));
                     let dstPixels = Array.toVector(buf);
                     let pixelOf = i -> {
                         let px = Int32.remainder(i, w) + x0;
@@ -46,7 +50,8 @@ pub mod SoftRaster.Internal.TexturedPolygon {
                         Vector.get(py, rows) |> List.foldLeft((dst, tri) -> match uvAt(tri, x, y) {
                             case None         => dst
                             case Some((u, v)) =>
-                                let (r, g, b, a) = colorAt(texels, tint, u, v);
+                                let (r, g, b, a0) = colorAt(texels, tint, alphaOnly, u, v);
+                                let a = a0 * sampleMask(maskInfo, designInv, x, y);
                                 if (a <= 0.0) dst else blendPixel(blend, argbOfRgba(r, g, b, a), dst)
                         }, Vector.get(i, dstPixels))
                     };
@@ -57,7 +62,8 @@ pub mod SoftRaster.Internal.TexturedPolygon {
 
     /// drawTexturedPolygon の Rgba16Float 版（内外・標本・混ぜる順は同じ。色は 8bit に丸めずに混ぜる）。
     pub def drawTexturedPolygonHdr(canvas: HdrCanvas, sf: Float64, design: Vec2.Vec2,
-                                   tex: Option[ShaderEval.TexData], p: GameEngine.PolygonRenderCmd): Unit \ IO = region rc {
+                                   tex: Option[ShaderEval.TexData], maskTex: Option[ShaderEval.TexData],
+                                   p: GameEngine.PolygonRenderCmd): Unit \ IO = region rc {
         match tex {
             case None       => ()
             case Some(data) =>
@@ -71,8 +77,11 @@ pub mod SoftRaster.Internal.TexturedPolygon {
                 else {
                     let rows = onceOutsideLoop(rc, rowBuckets(tris, sf, y0, h));
                     let texels = onceOutsideLoop(rc, (data#width, data#height, data#pixels));
+                    let alphaOnly = onceOutsideLoop(rc, Option.exists(t -> t#alphaOnly, p#texture));
+                    let maskInfo = onceOutsideLoop(rc, compileMask(p#texture |> Option.flatMap(t -> t#alphaMask), maskTex));
                     let tint = onceOutsideLoop(rc, (p#color#r, p#color#g, p#color#b, p#alpha));
                     let blend = onceOutsideLoop(rc, p#blend);
+                    let designInv = onceOutsideLoop(rc, (if (design#x > 0.0) 1.0 / design#x else 0.0, if (design#y > 0.0) 1.0 / design#y else 0.0));
                     forEachPixel(w * h, j -> {
                         let px = Int32.remainder(j, w) + x0;
                         let row = j / w;
@@ -82,7 +91,8 @@ pub mod SoftRaster.Internal.TexturedPolygon {
                         Vector.get(row, rows) |> List.forEach(tri -> match uvAt(tri, x, y) {
                             case None         => ()
                             case Some((u, v)) =>
-                                let (r, g, b, a) = colorAt(texels, tint, u, v);
+                                let (r, g, b, a0) = colorAt(texels, tint, alphaOnly, u, v);
+                                let a = a0 * sampleMask(maskInfo, designInv, x, y);
                                 if (a <= 0.0) () else blendPixelF(blend, r, g, b, a, canvas#rgba, py * canvas#width + px)
                         })
                     })
@@ -90,13 +100,52 @@ pub mod SoftRaster.Internal.TexturedPolygon {
         }
     }
 
-    /// uv の点の色 (r, g, b, α)。絵の色に多角形の色を掛け、α に多角形の濃さを掛ける。
-    /// texels = 絵の (幅, 高さ, 画素)・tint = 多角形の (r, g, b, 濃さ)。どちらも多角形ごとに 1 回だけ組んだ物を渡す。
-    def colorAt(texels: (Int32, Int32, Vector[Int32]), tint: (Float64, Float64, Float64, Float64), u: Float64, v: Float64): (Float64, Float64, Float64, Float64) =
+    def sampleChannel(w: Int32, h: Int32, pixels: Vector[Int32], shift: Int32, u: Float64, v: Float64): Float64 =
+        ShaderEval.Internal.sampleTexAs(true, false, w, h, pixels, shift, u, v)
+
+    /// uv の点の色 (r, g, b, α)。alphaOnly が真のときは絵の RGB を無視して α だけを多角形の色へ乗せる。
+    def colorAt(texels: (Int32, Int32, Vector[Int32]), tint: (Float64, Float64, Float64, Float64),
+                alphaOnly: Bool, u: Float64, v: Float64): (Float64, Float64, Float64, Float64) =
         let (w, h, pixels) = texels;
         let (tr, tg, tb, ta) = tint;
-        let channel = shift -> ShaderEval.Internal.sampleTexAs(true, false, w, h, pixels, shift, u, v);
-        (channel(16) * tr, channel(8) * tg, channel(0) * tb, channel(24) * ta)
+        let channel = shift -> sampleChannel(w, h, pixels, shift, u, v);
+        let a = channel(24) * ta;
+        if (alphaOnly) (tr, tg, tb, a)
+        else (channel(16) * tr, channel(8) * tg, channel(0) * tb, a)
+
+    enum CompiledMask {
+        case NoMask
+        case MaskData(Int32, Int32, Vector[Int32], Float64, Float64, Float64, Float64, Int32, Bool)
+    }
+
+    def compileMask(maskOpt: Option[DrawCmd.PolyAlphaMask], maskTexOpt: Option[ShaderEval.TexData]): CompiledMask =
+        match (maskOpt, maskTexOpt) {
+            case (Some(m), Some(d)) =>
+                let shift = match m#channel {
+                    case DrawCmd.MaskChannel.Red   => 16
+                    case DrawCmd.MaskChannel.Green => 8
+                    case DrawCmd.MaskChannel.Blue  => 0
+                };
+                let inv = m#mode == DrawCmd.MaskMode.Inverted;
+                CompiledMask.MaskData(d#width, d#height, d#pixels,
+                    m#uvRect#position#x, m#uvRect#position#y, m#uvRect#size#x, m#uvRect#size#y, shift, inv)
+            case _ => CompiledMask.NoMask
+        }
+
+    def sampleMask(mask: CompiledMask, designInv: (Float64, Float64), x: Float64, y: Float64): Float64 =
+        match mask {
+            case CompiledMask.NoMask => 1.0
+            case CompiledMask.MaskData(mw, mh, pixels, rx, ry, rw, rh, shift, inv) =>
+                let (invW, invH) = designInv;
+                let su = Num.clamp(0.0, 1.0, x * invW);
+                let sv = Num.clamp(0.0, 1.0, y * invH);
+                let halfU = if (mw > 0) 0.5 / Int32.toFloat64(mw) else 0.0;
+                let halfV = if (mh > 0) 0.5 / Int32.toFloat64(mh) else 0.0;
+                let u = Num.clamp(rx + halfU, rx + rw - halfU, rx + su * rw);
+                let v = Num.clamp(ry + halfV, ry + rh - halfV, ry + sv * rh);
+                let raw = sampleChannel(mw, mh, pixels, shift, u, v);
+                if (inv) 1.0 - raw else raw
+        }
 
     /// 行 0..h−1（描き先の y0 からの行）ごとに、その行の画素中心を縦に含みうる三角形の列（元の並びの順）。
     def rowBuckets(tris: List[TexTri], sf: Float64, y0: Int32, h: Int32): Vector[List[TexTri]] =

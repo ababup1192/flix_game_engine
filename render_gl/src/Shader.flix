@@ -212,8 +212,10 @@ mod RenderShader {
         "layout (location = 0) in vec2 vertex;\n" +
         "layout (location = 1) in vec4 vColor;\n" +
         "layout (location = 2) in vec2 vUv;\n" +
+        "layout (location = 3) in vec4 vExtra;\n" +
         "out vec4 FragColor;\n" +
         "out vec2 TexCoords;\n" +
+        "out vec4 Extra;\n" +
         "uniform mat4 projection;\n" +
         "uniform vec2 viewOffset;\n" +
         "uniform vec2 viewScale;\n" +
@@ -223,23 +225,44 @@ mod RenderShader {
         "    gl_Position = projection * vec4(screenPos, 0.0, 1.0);\n" +
         "    FragColor = vColor;\n" +
         "    TexCoords = vUv;\n" +
+        "    Extra = vExtra;\n" +
         "}\n"
 
     /// 絵つきの多角形のフラグメントシェーダ。絵の色に頂点の色（多角形の color と alpha）を掛ける。
-    /// α を読む所で切る理由と末尾の premultiply は instanced スプライトのシェーダーと同じ。
+    /// Extra.z > 0.5 は alphaOnlyMask（絵の RGB を無視して α だけを FragColor.rgb へ書く）。
+    /// maskParams.x > 0.5 は alphaMask（maskImage の指定チャンネルを参照し、multiplyBlend 前処理より手前で α へ掛ける）。
     pub def texPolyFragmentShaderSource(): String =
         "#version 330 core\n" +
         "in vec4 FragColor;\n" +
         "in vec2 TexCoords;\n" +
+        "in vec4 Extra;\n" +
         "out vec4 color;\n" +
         "uniform sampler2D image;\n" +
+        "uniform sampler2D maskImage;\n" +
+        "uniform vec4 maskBounds;\n" +
+        "uniform vec4 maskParams;\n" +
         "uniform bool multiplyBlend;\n" +
         "void main() {\n" +
         "    vec4 t = texture(image, TexCoords);\n" +
         "    t.a = clamp(t.a, 0.0, 1.0);\n" +
-        "    color = FragColor * t;\n" +
+        "    color = Extra.z > 0.5 ? vec4(FragColor.rgb, FragColor.a * t.a) : (FragColor * t);\n" +
+        "    if (maskParams.x > 0.5) {\n" +
+        "        vec2 muv = clamp(Extra.xy, maskBounds.xy, maskBounds.zw);\n" +
+        "        vec4 ms = texture(maskImage, muv);\n" +
+        "        float mv = maskParams.y < 0.5 ? ms.r : (maskParams.y < 1.5 ? ms.g : ms.b);\n" +
+        "        if (maskParams.z > 0.5) { mv = 1.0 - mv; }\n" +
+        "        color.a *= clamp(mv, 0.0, 1.0);\n" +
+        "    }\n" +
         "    if (multiplyBlend) { color.rgb *= color.a; }\n" +
         "}\n"
+
+    /// 絵つきの多角形のシェーダーの追加 uniform location（maskBounds・maskParams）。maskImage は unit 1 へ固定する。
+    pub def texPolyMaskUniformsOf(gl: GlContext, shader: Int32): { maskBounds = Int32, maskParams = Int32 } \ IO =
+        gl.useProgram(shader);
+        gl.uniform1i(gl.getUniformLocation(shader, "image"), 0);
+        gl.uniform1i(gl.getUniformLocation(shader, "maskImage"), 1);
+        { maskBounds = gl.getUniformLocation(shader, "maskBounds"),
+          maskParams = gl.getUniformLocation(shader, "maskParams") }
 
     // ========================================================================
     // Shader Compilation

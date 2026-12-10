@@ -31,7 +31,8 @@ pub mod RenderFrame.Internal.RenderList {
         values = Array[Array[Float32, Static], Static],
         valueCount = Array[Int32, Static],
         reads = Array[Array[Int32, Static], Static],
-        readCount = Array[Int32, Static]
+        readCount = Array[Int32, Static],
+        designSize = Array[Float64, Static]
     }
 
     /// instance の 1 体の float の数。
@@ -133,9 +134,18 @@ pub mod RenderFrame.Internal.RenderList {
     pub def newRenderList(instances: FloatBuffer, vertices: FloatBuffer): RenderList \ IO =
         let list = { instances = instances, vertices = vertices, rows = Array#{Array.empty(Static, rowsHead() + 16 * rowStride())} @ Static,
                      values = Array#{Array.empty(Static, 64)} @ Static, valueCount = Array#{0} @ Static,
-                     reads = Array#{Array.empty(Static, 4 * readFields())} @ Static, readCount = Array#{0} @ Static };
+                     reads = Array#{Array.empty(Static, 4 * readFields())} @ Static, readCount = Array#{0} @ Static,
+                     designSize = Array#{1.0, 1.0} @ Static };
         clearRenderList(list);
         list
+
+    pub def setDesignSize(list: RenderList, w: Float64, h: Float64): Unit \ IO =
+        Array.put(w, 0, list#designSize);
+        Array.put(h, 1, list#designSize)
+
+    pub def designWidthOf(list: RenderList): Float64 \ IO = Array.get(0, list#designSize)
+
+    pub def designHeightOf(list: RenderList): Float64 \ IO = Array.get(1, list#designSize)
 
     pub def rowCountOf(list: RenderList): Int32 \ IO = Array.get(0, rowsOf(list))
 
@@ -343,6 +353,22 @@ pub mod RenderFrame.Internal.RenderList {
                              clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32): Unit \ IO =
         let rows = rowsWithRoom(list);
         putRow(rows, Array.get(0, rows), ListRowKind.TexPoly, first, count, texId, blendC, clipFlag, x0, y0, x1, y1, 0, 0);
+        Array.put(first + count * texVertexSlots(), 2, rows)
+
+    /// マスク参照つきの絵つき多角形 1 個を 1 行として足す。buffer = maskTexId・values = (minU, minV, maxU, maxV, channelCode, invertFlag)。
+    pub def appendTexPolyMaskedRow(list: RenderList, first: Int32, count: Int32, texId: Int32, blendC: Int32,
+                                   clipFlag: Int32, x0: Int32, y0: Int32, x1: Int32, y1: Int32,
+                                   maskTexId: Int32, minU: Float32, minV: Float32, maxU: Float32, maxV: Float32,
+                                   channelCode: Float32, invertFlag: Float32): Unit \ IO =
+        let (values, at) = reserveValues(list, viewValueFloats());
+        Array.put(minU, at + 0, values);
+        Array.put(minV, at + 1, values);
+        Array.put(maxU, at + 2, values);
+        Array.put(maxV, at + 3, values);
+        Array.put(channelCode, at + 4, values);
+        Array.put(invertFlag, at + 5, values);
+        let rows = rowsWithRoom(list);
+        putRow(rows, Array.get(0, rows), ListRowKind.TexPoly, first, count, texId, blendC, clipFlag, x0, y0, x1, y1, maskTexId, at);
         Array.put(first + count * texVertexSlots(), 2, rows)
 
     /// タイルの層を 1 行として足す。buffer = タイルの instance の buffer の番号・count = タイルの数。blend は Normal・clip は無し。

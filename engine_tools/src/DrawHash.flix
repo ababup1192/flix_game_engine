@@ -64,8 +64,15 @@ pub mod DrawHash {
     // WhyNot: texturePath の全部を入れない — 画像 1 枚を描き直すと、その画像を使わない絵まで
     // 全部塗り直しになる。引かない絵は SoftRaster が読んでも画素に出ない。
     pub def usedTextures(frame: Frame): Set[String] =
+        let fromPolys = frame#req#polygons |> List.flatMap(p -> match p#texture {
+            case None    => Nil
+            case Some(t) => match t#alphaMask {
+                case None    => t#name :: Nil
+                case Some(m) => t#name :: m#texture :: Nil
+            }
+        });
         let fromDrawables = frame#req#drawables |> List.map(DrawCmd.textureOf)
-            |> List.append(frame#req#polygons |> List.filterMap(p -> p#texture |> Option.map(t -> t#name))) |> List.toSet;
+            |> List.append(fromPolys) |> List.toSet;
         let fromSurfaces = frame#surfaces |> List.flatMap(sc -> ShaderDoc.texNames(sc#spec)) |> List.toSet;
         let fromBillboards = frame#req#scenes
             |> List.flatMap(c -> c#scene#billboards |> List.map(b -> Scene3d.billboardFieldsOf(b)#texture))
@@ -623,7 +630,25 @@ pub mod DrawHash {
                     putPath(out, tex#uvs);
                     let order = Option.getWithDefault(Vector.empty(), triangles);
                     putSize(out, Vector.length(order));
-                    Vector.forEach(i -> out.writeInt(i), order)
+                    Vector.forEach(i -> out.writeInt(i), order);
+                    // 既定値（alphaOnly=false・alphaMask=None）は書かず、既存キャッシュの鍵を変えない。
+                    if (tex#alphaOnly) { out.writeByte(3i32) } else ();
+                    match tex#alphaMask {
+                        case None    => ()
+                        case Some(m) =>
+                            out.writeByte(4i32);
+                            putStr(out, m#texture);
+                            putRect(out, m#uvRect);
+                            out.writeByte(match m#channel {
+                                case DrawCmd.MaskChannel.Red   => 0i32
+                                case DrawCmd.MaskChannel.Green => 1i32
+                                case DrawCmd.MaskChannel.Blue  => 2i32
+                            });
+                            out.writeByte(match m#mode {
+                                case DrawCmd.MaskMode.Normal   => 0i32
+                                case DrawCmd.MaskMode.Inverted => 1i32
+                            })
+                    }
             }
     }
 

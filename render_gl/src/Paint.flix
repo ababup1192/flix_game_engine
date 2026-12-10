@@ -215,8 +215,10 @@ mod RenderPaint {
             RenderShader.texPolyVertexShaderSource(),
             RenderShader.texPolyFragmentShaderSource());
         RenderShader.setProjectionMatrix(gl, texPolyShader, screenW, screenH);
+        let texMaskUniforms = RenderShader.texPolyMaskUniformsOf(gl, texPolyShader);
         let texPoly = { shader = texPolyShader, vao = RenderSprite.initTexturedPolygonRenderer(gl, polyBatchVbo),
-                        uniforms = RenderShader.polyBatchUniformsOf(gl, texPolyShader), sampler = RenderSprite.createSurfaceSampler(gl, true) };
+                        uniforms = RenderShader.polyBatchUniformsOf(gl, texPolyShader), sampler = RenderSprite.createSurfaceSampler(gl, true),
+                        maskBoundsLoc = texMaskUniforms#maskBounds, maskParamsLoc = texMaskUniforms#maskParams };
         { tileShader = tileShader, instShader = instShader, polyBatchShader = polyBatchShader,
           tileUniforms = tileUniforms, instMultiplyBlend = instMultiplyBlend, polyBatchUniforms = polyBatchUniforms,
           vao = vao, quadVBO = quadVBO, polyBatchVao = polyBatchVao, polyBatchVbo = polyBatchVbo, instVao = instVao, instVbo = instVbo,

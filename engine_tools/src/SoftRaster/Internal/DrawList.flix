@@ -100,7 +100,14 @@ pub mod SoftRaster.Internal.DrawList {
                     List.map(s -> RItem.RSurf(s), surfaces),
                     List.map(c -> RItem.RScene(c), req#scenes))));
         let sorted = tagged |> Sort.sortStableBy(zOf);
-        let polyTextures = req#polygons |> List.filterMap(p -> p#texture |> Option.map(t -> t#name)) |> List.distinct
+        let polyNames = req#polygons |> List.flatMap(p -> match p#texture {
+            case None    => Nil
+            case Some(t) => match t#alphaMask {
+                case None    => t#name :: Nil
+                case Some(m) => t#name :: m#texture :: Nil
+            }
+        }) |> List.distinct;
+        let polyTextures = polyNames
             |> List.foldLeft((acc, name) -> match Map.get(name, textures) {
                 case Some(img) => Map.insert(name, texDataOf(img), acc)
                 case None      => warnMissingPolyTexture(warnLog, name); acc
@@ -139,8 +146,15 @@ pub mod SoftRaster.Internal.DrawList {
 
     /// 8bit の絵として読まれる名前（Drawable のテクスチャ・3D の場面のビルボードと材質の tex 場・法線マップ）。
     def argbReadNames(req: RasterReq): Set[String] =
+        let fromPolys = req#polygons |> List.flatMap(p -> match p#texture {
+            case None    => Nil
+            case Some(t) => match t#alphaMask {
+                case None    => t#name :: Nil
+                case Some(m) => t#name :: m#texture :: Nil
+            }
+        });
         let fromDrawables = req#drawables |> List.map(DrawCmd.textureOf)
-            |> List.append(req#polygons |> List.filterMap(p -> p#texture |> Option.map(t -> t#name)));
+            |> List.append(fromPolys);
         let fromBillboards = req#scenes |> List.flatMap(c -> c#scene#billboards |> List.map(b -> Scene3d.billboardFieldsOf(b)#texture));
         let fromMaterials = req#scenes |> List.flatMap(c -> Scene3d.instancesOf(c#scene) |> List.flatMap(Scene3d.textureNamesOf));
         let fromEnvironment = req#scenes |> List.flatMap(c -> Scene3d.environmentTextureNamesOf(c#scene));
@@ -183,7 +197,10 @@ pub mod SoftRaster.Internal.DrawList {
                                 gs -> drawDrawable(gs, sf, textures, fctx, d, warnLog))
             case RItem.RPoly(p) =>
                 if (not Option.isEmpty(p#texture))
-                    drawTexturedPolygon(image, sf, req#design, p#texture |> Option.flatMap(t -> Map.get(t#name, plan#polyTextures)), p)
+                    drawTexturedPolygon(image, sf, req#design,
+                        p#texture |> Option.flatMap(t -> Map.get(t#name, plan#polyTextures)),
+                        p#texture |> Option.flatMap(t -> t#alphaMask) |> Option.flatMap(m -> Map.get(m#texture, plan#polyTextures)),
+                        p)
                 else if (not Option.isEmpty(p#grad))
                     drawGradPolygon(image, sf, req#design, p)
                 else if (p#blend == DrawCmd.BlendMode.Normal)
@@ -216,7 +233,10 @@ pub mod SoftRaster.Internal.DrawList {
                                gs -> drawDrawable(gs, sf, textures, fctx, d, warnLog))
             case RItem.RPoly(p) =>
                 if (not Option.isEmpty(p#texture))
-                    drawTexturedPolygonHdr(canvas, sf, req#design, p#texture |> Option.flatMap(t -> Map.get(t#name, plan#polyTextures)), p)
+                    drawTexturedPolygonHdr(canvas, sf, req#design,
+                        p#texture |> Option.flatMap(t -> Map.get(t#name, plan#polyTextures)),
+                        p#texture |> Option.flatMap(t -> t#alphaMask) |> Option.flatMap(m -> Map.get(m#texture, plan#polyTextures)),
+                        p)
                 else if (not Option.isEmpty(p#grad))
                     drawGradPolygonHdr(canvas, sf, req#design, p)
                 else

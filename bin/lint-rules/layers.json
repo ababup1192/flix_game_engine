@@ -950,6 +950,8 @@
   "Material": "模様の部品の公開 API（engine_world/src/Material.flix）。smooth-render スキルが案内する部品で、engine の中に呼び手が無くても、ゲームが使う道具として残す",
   "Polygon": "多角形の公開 API（engine/src/render2d/Polygon.flix）。engine の中に呼び手が無い口も、ゲームが使う基本の道具として残す",
   "RandomUtil": "乱数の公開 API（engine_world/src/RandomUtil.flix）。engine の中に呼び手が無い口も、ゲームが使う道具として残す",
+  "Render.alphaMasked": "絵つき多角形のアルファマスク適用の公開 API（engine_world/src/Render.flix）。ゲームやプラグインが 2D クリッピングに使う口として残す",
+  "Render.alphaOnlyMask": "絵つき多角形のアルファマスク描画の公開 API（engine_world/src/Render.flix）。ゲームやプラグインがマスク Pass へ描き込む口として残す",
   "SaveManager.read": "セーブ枠の公開 API（engine_world/src/SaveManager.flix）。docs/save-compat.md が案内する slotPath と対で、engine の中に呼び手が無くても、ゲームのセーブの口として残す",
   "SaveManager.write": "セーブ枠の公開 API（engine_world/src/SaveManager.flix）。docs/save-compat.md が案内する slotPath と対で、engine の中に呼び手が無くても、ゲームのセーブの口として残す",
   "TileState": "タイルの状態の公開 API（engine_world/src/TileState.flix）。engine の中に呼び手が無い口も、ゲームが使う道具として残す",

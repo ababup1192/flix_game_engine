@@ -320,7 +320,7 @@ pub mod Render {
     pub def texturedPolygon(texture: String, vertices: List[{ pos = Vec2.Vec2, uv = Vec2.Vec2 }], triangles: Vector[Int32], zIndex: Int32): Item =
         Item.Poly({ vertices = List.map(v -> v#pos, vertices), color = white(), alpha = 1.0, zIndex = zIndex,
                     blend = DrawCmd.BlendMode.Normal, grad = None, triangles = Some(triangles),
-                    texture = Some({ name = texture, uvs = List.map(v -> v#uv, vertices) }) })
+                    texture = Some(DrawCmd.polyTexture(texture, List.map(v -> v#uv, vertices))) })
 
     /// 上下 2 色の縦グラデ矩形（左上原点・サイズ指定）。空や夕暮れの背景の定番形。
     /// 濃さも変えたいとき（上へ消える光の帯など）は gradPolygon で頂点ごとに渡す。
@@ -558,6 +558,32 @@ pub mod Render {
     /// tinted の列版。
     pub def tintedAll(color: Color, items: List[PlacedItem]): List[PlacedItem] =
         Render.Internal.Modifiers.tintedAll(color, items)
+
+    /// 絵つきの多角形を「テクスチャの RGB を無視して α カバレッジだけを色へ書き込む」モードにする（マスク Pass 構築用）。
+    pub def alphaOnlyMask(item: Item): Item =
+        onLeaf(leaf -> match leaf {
+            case Item.Poly(pl) => Item.Poly({ texture = Option.map(t -> { alphaOnly = true | t }, pl#texture) | pl })
+            case Item.Sprite(_)      => leaf
+            case Item.Text(_)        => leaf
+            case Item.Box(_)         => leaf
+            case Item.Shader(_)      => leaf
+            case Item.Scene3d(_)     => leaf
+            case Item.MultiMesh2d(_) => leaf
+            case Item.Clipped(_)     => leaf
+        }, item)
+
+    /// 絵つきの多角形にソフトマスク（マスク Pass のタイル・チャンネル参照）を付ける。
+    pub def alphaMasked(mask: DrawCmd.PolyAlphaMask, item: Item): Item =
+        onLeaf(leaf -> match leaf {
+            case Item.Poly(pl) => Item.Poly({ texture = Option.map(t -> { alphaMask = Some(mask) | t }, pl#texture) | pl })
+            case Item.Sprite(_)      => leaf
+            case Item.Text(_)        => leaf
+            case Item.Box(_)         => leaf
+            case Item.Shader(_)      => leaf
+            case Item.Scene3d(_)     => leaf
+            case Item.MultiMesh2d(_) => leaf
+            case Item.Clipped(_)     => leaf
+        }, item)
 
     /// 絵を多角形で型抜きする（Sprite にだけ効く。空 = 抜かない）。ガラス片・ちぎれた紙のような
     /// 「矩形でない切り出し」を、黒い覆いの偽装なしで一級にする口。

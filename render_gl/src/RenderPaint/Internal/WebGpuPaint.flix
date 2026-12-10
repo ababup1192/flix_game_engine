@@ -751,7 +751,9 @@ pub mod RenderPaint.Internal.WebGpuPaint {
             upload = (n, m, values, k) -> upload(paint, n, m, values, k),
             openPass = spec -> openPass(paint, texture, msaa, stencilKey, spec),
             setPipeline = (pass1, shape, blendC, stencil) -> pass1.setPipeline(WebGpuPipelines.pipelineOf(pipes, shape, blendC, format, samples, stencil)),
-            setTexture = (pass1, id, linear) -> pass1.setBindGroup(1, if (linear) linearGroupOf(paint, id) else groupFor(id)),
+            setTexture = (pass1, id, linear) ->
+                if (id < 0) pass1.setBindGroup(2, linearGroupOf(paint, -id))
+                else pass1.setBindGroup(1, if (linear) linearGroupOf(paint, id) else groupFor(id)),
             setVertices = (pass1, kind, buffer) -> setVertices(paint, pass1, kind, buffer),
             setValues = (pass1, bytes) -> setValues(paint, pass1, bytes),
             drawSurface = (pass1, rows, row, reads, stencil, bytes) ->

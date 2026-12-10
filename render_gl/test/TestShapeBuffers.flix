@@ -128,7 +128,7 @@ mod TestShapeBuffers {
         Assert.assertEq(expected = "create 6" :: Nil, staticCallsOf("a" :: "a" :: Nil))
 
     def texturedSquare(): DrawCmd.PolygonRenderCmd =
-        { texture = Some({ name = "skin", uvs = { x = 0.0, y = 0.0 } :: { x = 1.0, y = 0.0 } :: { x = 1.0, y = 1.0 } :: { x = 0.0, y = 1.0 } :: Nil }) | squareAt(8.0, 1) }
+        { texture = Some(DrawCmd.polyTexture("skin", { x = 0.0, y = 0.0 } :: { x = 1.0, y = 0.0 } :: { x = 1.0, y = 1.0 } :: { x = 0.0, y = 1.0 } :: Nil)) | squareAt(8.0, 1) }
 
     /// 絵つきの多角形は静的層に入れない（uv を持てず白い形になる）。四角 1 つ + 絵つき 1 つでも buffer は四角の 6 頂点だけ。
     @Test

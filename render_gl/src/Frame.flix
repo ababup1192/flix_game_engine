@@ -13,7 +13,8 @@ mod RenderFrame {
     use RenderFrame.Internal.MultiMeshRows
     use RenderFrame.Internal.GlRows.drawRenderList
     use RenderFrame.Internal.RenderList.{PassSpec, RenderList, appendMaskRow, appendPolyRow, appendSceneRow, appendSpriteRow, appendStaticRow, appendSurfaceRow,
-                                         appendTexPolyRow, appendTileRow, instanceFloats, texVertexSlots, ListRowKind, drawCountCodeOf, nextInstanceOf, nextMaskRef, nextVertexOf, rowCountOf}
+                                         appendTexPolyMaskedRow, appendTexPolyRow, appendTileRow, designHeightOf, designWidthOf, instanceFloats, setDesignSize,
+                                         texVertexSlots, ListRowKind, drawCountCodeOf, nextInstanceOf, nextMaskRef, nextVertexOf, rowCountOf}
 
     /// z 安定ソート列に混ぜる 7 種の描画物。MTile=タイルマップ 1 層（1 draw call）、
     /// MSprite=スプライト/箱、MMultiMesh2d=MultiMesh2d の群れ 1 つ（匹ごとの Drawable を作らず列のまま詰める）、MPoly=動的多角形、MStatic=永続 VBO のレンジ（頂点は運ばず
@@ -277,7 +278,8 @@ mod RenderFrame {
 
     /// 絵つきの多角形を描く GL の物。shader = program・vao = 多角形の動的 VBO を 1 頂点 48 bytes で読む VAO・
     /// uniforms = shader の uniform location（多角形バッチと同じ名前）・sampler = 絵を双線形・端の外は端の色で読む sampler object。
-    pub type alias TexPolyParts = { shader = Int32, vao = Int32, uniforms = RenderShader.PolyBatchUniforms, sampler = Int32 }
+    pub type alias TexPolyParts = { shader = Int32, vao = Int32, uniforms = RenderShader.PolyBatchUniforms, sampler = Int32,
+                                    maskBoundsLoc = Int32, maskParamsLoc = Int32 }
 
     /// 1 フレーム描画に必要な材料をひとまとめにした名前付き引数。
     /// 同じ Int32（シェーダ・VAO・VBO のハンドル）が何個も並ぶので、位置引数だと
@@ -879,19 +881,50 @@ mod RenderFrame {
                 let next = nextVertexOf(list);
                 let slots = texVertexSlots();
                 let first = (next + slots - 1) / slots * slots;
-                let n = RenderSprite.writeTexPolyVerts(list#vertices, first, pc, Set.memberOf(name, upsideDownTargets));
-                if (n < 3) () else appendTexPolyClipped(list, scaleX, scaleY, first, n, GpuHandle.textureIdInt(texInfo#id), pc)
+                let maskOpt = pc#texture |> Option.flatMap(t -> t#alphaMask);
+                let flipMaskV = Option.exists(m -> Set.memberOf(m#texture, upsideDownTargets), maskOpt);
+                let n = RenderSprite.writeTexPolyVertsWith(list#vertices, first, pc, Set.memberOf(name, upsideDownTargets),
+                                                           designWidthOf(list), designHeightOf(list), flipMaskV);
+                if (n < 3) ()
+                else appendTexPolyClipped(list, scaleX, scaleY, first, n, GpuHandle.textureIdInt(texInfo#id),
+                                          registry, upsideDownTargets, maskOpt, pc)
             case None => warnMissingTexture(warnLog, name)
         }
 
-    /// 絵つきの多角形の行を、clip 矩形を Int32 の欄へほどいて足す。
+    /// 絵つきの多角形の行を、clip 矩形と任意マスクをほどいて足す。
     def appendTexPolyClipped(list: RenderList, scaleX: Float64, scaleY: Float64, first: Int32, n: Int32, texId: Int32,
-                             pc: RenderType.PolygonCmd): Unit \ IO =
-        match pc#clip {
-            case None    => appendTexPolyRow(list, first, n, texId, blendCode(pc#blend), 0, 0, 0, 0, 0)
+                             registry: RenderAsset.TextureRegistry, upsideDownTargets: Set[String],
+                             maskOpt: Option[DrawCmd.PolyAlphaMask], pc: RenderType.PolygonCmd): Unit \ IO =
+        let (clipFlag, x0, y0, x1, y1) = match pc#clip {
+            case None    => (0, 0, 0, 0, 0)
             case Some(r) =>
-                let (x0, y0, x1, y1) = DrawCmd.clipPixels({ scaleX = scaleX, scaleY = scaleY }, r);
-                appendTexPolyRow(list, first, n, texId, blendCode(pc#blend), 1, x0, y0, x1, y1)
+                let (cx0, cy0, cx1, cy1) = DrawCmd.clipPixels({ scaleX = scaleX, scaleY = scaleY }, r);
+                (1, cx0, cy0, cx1, cy1)
+        };
+        match (maskOpt |> Option.flatMap(m -> Map.get(m#texture, registry) |> Option.map(info -> (m, info)))) {
+            case None =>
+                appendTexPolyRow(list, first, n, texId, blendCode(pc#blend), clipFlag, x0, y0, x1, y1)
+            case Some((m, info)) =>
+                let f32 = RenderUtil.f32;
+                let halfU = if (info#width > 0.0) 0.5 / info#width else 0.0;
+                let halfV = if (info#height > 0.0) 0.5 / info#height else 0.0;
+                let rx = m#uvRect#position#x;
+                let ry = m#uvRect#position#y;
+                let rw = m#uvRect#size#x;
+                let rh = m#uvRect#size#y;
+                let minU = f32(rx + halfU);
+                let maxU = f32(rx + rw - halfU);
+                let flipV = Set.memberOf(m#texture, upsideDownTargets);
+                let minV = f32(if (flipV) 1.0 - (ry + rh - halfV) else ry + halfV);
+                let maxV = f32(if (flipV) 1.0 - (ry + halfV) else ry + rh - halfV);
+                let chCode = match m#channel {
+                    case DrawCmd.MaskChannel.Red   => 0.0f32
+                    case DrawCmd.MaskChannel.Green => 1.0f32
+                    case DrawCmd.MaskChannel.Blue  => 2.0f32
+                };
+                let invFlag = if (m#mode == DrawCmd.MaskMode.Inverted) 1.0f32 else 0.0f32;
+                appendTexPolyMaskedRow(list, first, n, texId, blendCode(pc#blend), clipFlag, x0, y0, x1, y1,
+                                       GpuHandle.textureIdInt(info#id), minU, minV, maxU, maxV, chCode, invFlag)
         }
 
     /// 色だけの多角形 1 個を run へ積む（clip 矩形を Int32 鍵へほどく）。
@@ -1090,6 +1123,7 @@ mod RenderFrame {
         let sceneViewport = { x = Array.get(7, gs), y = Array.get(8, gs), width = Array.get(9, gs), height = Array.get(10, gs),
                               scaleX = scaleX, scaleY = scaleY };
         let draw = { scene = i -> drawPrepared(sceneViewport, i), surface = args#drawSurface };
+        setDesignSize(list, args#designW, args#designH);
         emitMerged(st, list, scaleX, scaleY, args#registry, upsideDownTargets, args#texWarnLog, sortedMerged);
         flushRows(gl, gs, st, list, draw);
         addCountsTo(args#drawCounts, st)

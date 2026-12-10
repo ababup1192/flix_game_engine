@@ -17,7 +17,7 @@ mod TestRenderCachePassChain {
           blend = DrawCmd.BlendMode.Normal, grad = None, triangles = None, texture = None }
 
     def texturedPolygon(texture: String): GameEngine.PolygonRenderCmd =
-        { texture = Some({ name = texture, uvs = { x = 0.0, y = 0.0 } :: { x = 1.0, y = 0.0 } :: { x = 0.0, y = 1.0 } :: Nil }) | polygon() }
+        { texture = Some(DrawCmd.polyTexture(texture, { x = 0.0, y = 0.0 } :: { x = 1.0, y = 0.0 } :: { x = 0.0, y = 1.0 } :: Nil)) | polygon() }
 
     def surface(time: Float64): SoftRaster.SurfaceCmd =
         { rect = { position = { x = 0.0, y = 0.0 }, size = { x = 64.0, y = 64.0 } },

@@ -144,19 +144,70 @@ pub mod RenderPaint.Internal.WebGpuShader {
         "    @builtin(position) position: vec4f,\n" +
         "    @location(0) color: vec4f,\n" +
         "    @location(1) texCoords: vec2f,\n" +
+        "    @location(2) extra: vec4f,\n" +
         "};\n" +
-        "@vertex fn vs_main(@location(0) vertex: vec2f, @location(1) vColor: vec4f, @location(5) vUv: vec2f,\n" +
+        "@vertex fn vs_main(@location(0) vertex: vec2f, @location(1) vColor: vec4f, @location(5) vUv: vec2f, @location(6) vExtra: vec4f,\n" +
         "                   @location(2) viewOffset: vec2f, @location(3) viewScale: vec2f, @location(4) halfDesign: vec2f) -> VsOut {\n" +
         "    var o: VsOut;\n" +
         "    let screenPos = (vertex - viewOffset) * viewScale + halfDesign;\n" +
         "    o.position = frame.projection * vec4f(screenPos, 0.0, 1.0);\n" +
         "    o.color = vColor;\n" +
         "    o.texCoords = vUv;\n" +
+        "    o.extra = vExtra;\n" +
         "    return o;\n" +
         "}\n" +
         "fn shade(i: VsOut) -> vec4f {\n" +
         "    let t = textureSample(image, imageSampler, i.texCoords);\n" +
-        "    return i.color * vec4f(t.rgb, clamp(t.a, 0.0, 1.0));\n" +
+        "    let a = clamp(t.a, 0.0, 1.0);\n" +
+        "    if (i.extra.z > 0.5) { return vec4f(i.color.rgb, i.color.a * a); }\n" +
+        "    return i.color * vec4f(t.rgb, a);\n" +
+        "}\n" +
+        "@fragment fn fs_main(i: VsOut) -> @location(0) vec4f { return shade(i); }\n" +
+        "@fragment fn fs_multiply(i: VsOut) -> @location(0) vec4f {\n" +
+        "    let c = shade(i);\n" +
+        "    return vec4f(c.rgb * c.a, c.a);\n" +
+        "}\n"
+
+    /// マスク参照つきの絵つき多角形の WGSL。group 2 にマスク Pass の texture と linear clamp sampler を受ける。
+    /// location 2..4（values ストリーム）は maskUvMin・maskUvMax・(channel, invert) を受け取る。
+    pub def texPolyMaskedWgsl(): String =
+        "struct Frame { projection: mat4x4f };\n" +
+        "@group(0) @binding(0) var<uniform> frame: Frame;\n" +
+        "@group(1) @binding(0) var image: texture_2d<f32>;\n" +
+        "@group(1) @binding(1) var imageSampler: sampler;\n" +
+        "@group(2) @binding(0) var maskImage: texture_2d<f32>;\n" +
+        "@group(2) @binding(1) var maskSampler: sampler;\n" +
+        "struct VsOut {\n" +
+        "    @builtin(position) position: vec4f,\n" +
+        "    @location(0) color: vec4f,\n" +
+        "    @location(1) texCoords: vec2f,\n" +
+        "    @location(2) extra: vec4f,\n" +
+        "    @location(3) maskMin: vec2f,\n" +
+        "    @location(4) maskMax: vec2f,\n" +
+        "    @location(5) maskChInv: vec2f,\n" +
+        "};\n" +
+        "@vertex fn vs_main(@location(0) vertex: vec2f, @location(1) vColor: vec4f, @location(5) vUv: vec2f, @location(6) vExtra: vec4f,\n" +
+        "                   @location(2) mMin: vec2f, @location(3) mMax: vec2f, @location(4) mChInv: vec2f) -> VsOut {\n" +
+        "    var o: VsOut;\n" +
+        "    o.position = frame.projection * vec4f(vertex, 0.0, 1.0);\n" +
+        "    o.color = vColor;\n" +
+        "    o.texCoords = vUv;\n" +
+        "    o.extra = vExtra;\n" +
+        "    o.maskMin = mMin;\n" +
+        "    o.maskMax = mMax;\n" +
+        "    o.maskChInv = mChInv;\n" +
+        "    return o;\n" +
+        "}\n" +
+        "fn shade(i: VsOut) -> vec4f {\n" +
+        "    let t = textureSample(image, imageSampler, i.texCoords);\n" +
+        "    let ta = clamp(t.a, 0.0, 1.0);\n" +
+        "    var c = select(i.color * vec4f(t.rgb, ta), vec4f(i.color.rgb, i.color.a * ta), i.extra.z > 0.5);\n" +
+        "    let muv = clamp(i.extra.xy, i.maskMin, i.maskMax);\n" +
+        "    let ms = textureSample(maskImage, maskSampler, muv);\n" +
+        "    var mv = select(select(ms.b, ms.g, i.maskChInv.x < 1.5), ms.r, i.maskChInv.x < 0.5);\n" +
+        "    if (i.maskChInv.y > 0.5) { mv = 1.0 - mv; }\n" +
+        "    c.a = c.a * clamp(mv, 0.0, 1.0);\n" +
+        "    return c;\n" +
         "}\n" +
         "@fragment fn fs_main(i: VsOut) -> @location(0) vec4f { return shade(i); }\n" +
         "@fragment fn fs_multiply(i: VsOut) -> @location(0) vec4f {\n" +

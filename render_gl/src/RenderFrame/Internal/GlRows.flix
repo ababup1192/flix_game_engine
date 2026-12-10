@@ -125,7 +125,8 @@ pub mod RenderFrame.Internal.GlRows {
                vpX, vpY, vpW, vpH, args#tileShader,
                poly#multiplyBlend, poly#viewOffset, poly#viewScale, poly#halfDesign,
                tile#layerPos, tile#tileSize, tile#tileScale, tile#layerColor,
-               tex#shader, tex#vao, texLocs#multiplyBlend, texLocs#viewOffset, texLocs#viewScale, texLocs#halfDesign, tex#sampler} @ Static
+               tex#shader, tex#vao, texLocs#multiplyBlend, texLocs#viewOffset, texLocs#viewScale, texLocs#halfDesign, tex#sampler,
+               tex#maskBoundsLoc, tex#maskParamsLoc} @ Static
 
     def polyLocsAt(): Int32 = 12
 
@@ -276,6 +277,7 @@ pub mod RenderFrame.Internal.GlRows {
                        rows: Array[Int32, Static], values: Array[Float32, Static], row: Int32): Unit \ IO =
         let count = countAt(rows, row);
         RenderSprite.drawTexturedRange(gl, Array.get(20, gs), Array.get(21, gs), Array.get(6, gs), Array.get(26, gs), textureAt(rows, row),
+                                       bufferAt(rows, row), Array.get(27, gs), Array.get(28, gs),
                                        gs, texPolyLocsAt(), blendOf(blendAt(rows, row)), values, valuesAt(rows, row), vertices, firstAt(rows, row), count);
         countSingleDraw(st, drawCountCodeOf(ListRowKind.TexPoly), if (count < 3) 0 else 1)
 

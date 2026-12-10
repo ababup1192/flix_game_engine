@@ -10,7 +10,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
     use RenderFrame.Internal.RenderList.{DepthStencil, ListRowKind, PassSpec, blendAt, bufferAt, clipFlagAt, clipX0At, clipX1At, clipY0At, clipY1At, countAt,
                                          drawCountCodeOf, firstAt, glViewportOf, hasClipColumns, hasLetterbox, hasTextureColumn, kindAt, maskFirstVertexAt,
                                          maskInstanceAt, maskStencilRefAt, maskVertexCountAt, newRenderList, nextInstanceOf, nextVertexOf, readFields, readsOf,
-                                         rowCountOf, rowsOf, sceneIndexAt, screenClearColorOf, stencilRefOf, surfaceFirstReadAt, surfaceMaskCountAt,
+                                         rowCountOf, rowsOf, sceneIndexAt, screenClearColorOf, setDesignSize, stencilRefOf, surfaceFirstReadAt, surfaceMaskCountAt,
                                          surfaceMaskFirstAt, surfaceReadCountAt, surfaceStencilAt, targetTextureOf, texVertexSlots, textureAt, valueCountOf, valuesAt, valuesOf}
 
     /// 描き先（texture）は上下逆に格納しない（行 0 が上）。
@@ -24,6 +24,8 @@ pub mod RenderFrame.Internal.WebGpuRows {
     pub def shapeScene(): Int32 = 3
     /// 絵つきの多角形の形（WebGpuShader.texPolyWgsl）。
     pub def shapeTexPoly(): Int32 = 4
+    /// マスク参照つきの絵つき多角形の形（WebGpuShader.texPolyMaskedWgsl）。
+    pub def shapeTexPolyMasked(): Int32 = 5
 
     /// 場面を貼る blend の番号（α を掛けた後の値として重ねる。RenderFrame.blendCode の 3 つの後）。
     pub def blendScene(): Int32 = 3
@@ -108,6 +110,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
             let instances = cfg#instancesFor(spriteCount + MultiMeshRows.multiMeshCaps(cfg#multiMeshes) + 1);
             let st = newRunState(cfg#drawCounts);
             let list = newRenderList(instances, cfg#verticesFor(Int32.max(3, polyVertCap(cfg#polygons) + maskVerts + surfaceMaskCap(cfg#surfaces))));
+            setDesignSize(list, cfg#designW, cfg#designH);
             // WhyNot: 並べた 1 個ごとに cfg の欄を読まない — 開いた record の欄は読むたびに欄の列を辿り、2 万個の画面ではそれだけで 1 コマに出る。
             let registry = cfg#registry;
             let warnLog = cfg#texWarnLog;
@@ -351,10 +354,13 @@ pub mod RenderFrame.Internal.WebGpuRows {
                        setVertices: (RenderPass, Int32, Int32) -> Int32 \ IO, setValues: (RenderPass, Int32) -> Unit \ IO,
                        row: Int32, visible: Bool): Unit \ IO =
         let count = countAt(rows, row);
+        let maskTexId = bufferAt(rows, row);
         if (visible and count >= 3) {
-            bindPipeline(pass, geom, setPipeline, shapeTexPoly(), blendAt(rows, row));
+            let shape = if (maskTexId != 0) shapeTexPolyMasked() else shapeTexPoly();
+            bindPipeline(pass, geom, setPipeline, shape, blendAt(rows, row));
             discard bindVertices(pass, geom, setVertices, vertexSourcePoly(), 0);
             bindLinearTexture(pass, geom, setTexture, textureAt(rows, row));
+            if (maskTexId != 0) { setTexture(pass, -maskTexId, true) } else ();
             bindValues(pass, geom, setValues, valuesAt(rows, row));
             applyScissor(pass, geom);
             pass.draw(count, 1, (Array.get(21, geom) + firstAt(rows, row)) / texVertexSlots(), 0)
