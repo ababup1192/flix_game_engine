@@ -4,6 +4,11 @@
 //   Live2D モデルは目・口・前髪など複数のマスク組を持つため、1 枚のマスクアトラス Pass へ
 //   Clear(black) + alphaOnlyMask + BlendMode.Add で RGB 3 チャンネルへ詰め込むことで
 //   描画パス数を 1 本に抑え、GL / WebGPU / SoftRaster で同一結果を得る。
+//
+// WhyNot view 側でも buildPlan 全体を呼ばない:
+//   view が必要とするのはスロット表（slots）だけであり、マスク Pass 用の頂点変換（draws）は
+//   passPlan 側でのみ必要。buildSlots と buildPlan を分離し、さらに降順末尾再帰で
+//   List.range / List.reverse の中間割当をゼロにして Wasm (TeaVM) でも低負荷に保つ。
 
 pub mod Live2dMask {
 
@@ -35,7 +40,7 @@ pub mod Live2dMask {
         clipY = Float64,
         clipW = Float64,
         clipH = Float64,
-        vertices = List[{ x = Float64, y = Float64, u = Float64, v = Float64 }],
+        vertices = List[Live2dBatch.ScreenVertex],
         triangles = Vector[Int32]
     }
 
@@ -51,16 +56,28 @@ pub mod Live2dMask {
     /// マスク計画が空（クリッピングを使う ArtMesh が 0 個）か。
     pub def isEmpty(plan: MaskAtlasPlan): Bool = Map.isEmpty(plan#slots)
 
+    /// 本編（view）用のスロット割り当て表だけを組む（マスク頂点変換を行わない高速経路）。
+    pub def buildSlots(designW: Float64, designH: Float64,
+                       drawables: Vector[Live2dCore.Drawable]): Map[Vector[Int32], MaskSlot] =
+        let safeW = if (designW > 1.0) designW else 1.0;
+        let safeH = if (designH > 1.0) designH else 1.0;
+        let uniqueKeys = collectUniqueMaskKeys(drawables);
+        let (slots, _) = List.foldLeft((acc, key) -> {
+            let (slotMap, slotIdx) = acc;
+            if (slotIdx >= 48) acc
+            else (Map.insert(key, makeSlot(safeW, safeH, slotIdx), slotMap), slotIdx + 1)
+        }, (Map.empty(), 0), uniqueKeys);
+        slots
+
     /// Drawable 列から 1 フレーム分のマスクアトラス計画（4×4 × 3ch = 最大 48 枠・各辺 2px ガター）を組む。
     pub def buildPlan(designW: Float64, designH: Float64, placement: Live2dBatch.Placement,
                       drawables: Vector[Live2dCore.Drawable]): MaskAtlasPlan =
         let safeW = if (designW > 1.0) designW else 1.0;
         let safeH = if (designH > 1.0) designH else 1.0;
         let uniqueKeys = collectUniqueMaskKeys(drawables);
-        let maxSlots = 48;
         let (slots, drawsRev, _) = List.foldLeft((acc, key) -> {
             let (slotMap, dRev, slotIdx) = acc;
-            if (slotIdx >= maxSlots) acc
+            if (slotIdx >= 48) acc
             else {
                 let slot = makeSlot(safeW, safeH, slotIdx);
                 let nextMap = Map.insert(key, slot, slotMap);
@@ -72,14 +89,19 @@ pub mod Live2dMask {
 
     /// 可視な ArtMesh が参照するユニークな maskIndices を出現順に集める。
     def collectUniqueMaskKeys(drawables: Vector[Live2dCore.Drawable]): List[Vector[Int32]] =
-        let (_, keysRev) = Vector.foldLeft((acc, d) -> {
-            let (seen, outRev) = acc;
+        collectUniqueLoop(drawables, 0, Vector.length(drawables), Set.empty(), Nil) |> List.reverse
+
+    def collectUniqueLoop(drawables: Vector[Live2dCore.Drawable], i: Int32, total: Int32,
+                          seen: Set[Vector[Int32]], outRev: List[Vector[Int32]]): List[Vector[Int32]] =
+        if (i >= total) outRev
+        else {
+            let d = Vector.get(i, drawables);
             let active = d#isVisible and d#opacity > 0.0 and Vector.length(d#indices) >= 3;
-            if (not active or Vector.isEmpty(d#maskIndices)) acc
-            else if (Set.memberOf(d#maskIndices, seen)) acc
-            else (Set.insert(d#maskIndices, seen), d#maskIndices :: outRev)
-        }, (Set.empty(), Nil), drawables);
-        List.reverse(keysRev)
+            if (not active or Vector.isEmpty(d#maskIndices) or Set.memberOf(d#maskIndices, seen))
+                collectUniqueLoop(drawables, i + 1, total, seen, outRev)
+            else
+                collectUniqueLoop(drawables, i + 1, total, Set.insert(d#maskIndices, seen), d#maskIndices :: outRev)
+        }
 
     /// スロット番号 0..47 から 4×4 グリッドのタイル座標・UV・チャンネルを計算する（各辺 2px ガター）。
     def makeSlot(designW: Float64, designH: Float64, slotIdx: Int32): MaskSlot =
@@ -114,39 +136,54 @@ pub mod Live2dMask {
                         drawables: Vector[Live2dCore.Drawable], key: Vector[Int32], slot: MaskSlot,
                         accRev: List[MaskDraw]): List[MaskDraw] =
         let total = Vector.length(drawables);
-        let cx = placement#centerX;
-        let cy = placement#centerY;
-        let sc = placement#scale;
-        let invW = 1.0 / designW;
-        let invH = 1.0 / designH;
-        Vector.foldLeft((dRev, maskIdx) -> {
-            if (maskIdx < 0 or maskIdx >= total) dRev
-            else {
-                let md = Vector.get(maskIdx, drawables);
-                if (Vector.length(md#indices) < 3) dRev
+        let scaleX = slot#tileW / designW;
+        let scaleY = slot#tileH / designH;
+        let ox = slot#tileX + placement#centerX * scaleX;
+        let oy = slot#tileY + placement#centerY * scaleY;
+        let sx = placement#scale * scaleX;
+        let sy = placement#scale * scaleY;
+        appendMaskDrawsLoop(drawables, total, key, 0, Vector.length(key), slot, ox, oy, sx, sy, accRev)
+
+    def appendMaskDrawsLoop(drawables: Vector[Live2dCore.Drawable], total: Int32,
+                            key: Vector[Int32], k: Int32, kLen: Int32, slot: MaskSlot,
+                            ox: Float64, oy: Float64, sx: Float64, sy: Float64,
+                            accRev: List[MaskDraw]): List[MaskDraw] =
+        if (k >= kLen) accRev
+        else {
+            let maskIdx = Vector.get(k, key);
+            let nextAcc =
+                if (maskIdx < 0 or maskIdx >= total) accRev
                 else {
-                    let n = Vector.length(md#vertexX);
-                    let vertsRev = List.foldLeft((vAcc, i) -> {
-                        let sx = cx + Vector.get(i, md#vertexX) * sc;
-                        let sy = cy - Vector.get(i, md#vertexY) * sc;
-                        let mx = slot#tileX + sx * invW * slot#tileW;
-                        let my = slot#tileY + sy * invH * slot#tileH;
-                        let u = Vector.get(i, md#uvX);
-                        let v = 1.0 - Vector.get(i, md#uvY);
-                        { x = mx, y = my, u = u, v = v } :: vAcc
-                    }, Nil, List.range(0, n));
-                    let item: MaskDraw = {
-                        textureIndex = md#textureIndex,
-                        channel = slot#channel,
-                        clipX = slot#tileX,
-                        clipY = slot#tileY,
-                        clipW = slot#tileW,
-                        clipH = slot#tileH,
-                        vertices = List.reverse(vertsRev),
-                        triangles = md#indices
-                    };
-                    item :: dRev
-                }
-            }
-        }, accRev, key)
+                    let md = Vector.get(maskIdx, drawables);
+                    if (Vector.length(md#indices) < 3) accRev
+                    else {
+                        let verts = prependMaskVerts(ox, oy, sx, sy, md, Vector.length(md#vertexX) - 1, Nil);
+                        let item: MaskDraw = {
+                            textureIndex = md#textureIndex,
+                            channel = slot#channel,
+                            clipX = slot#tileX,
+                            clipY = slot#tileY,
+                            clipW = slot#tileW,
+                            clipH = slot#tileH,
+                            vertices = verts,
+                            triangles = md#indices
+                        };
+                        item :: accRev
+                    }
+                };
+            appendMaskDrawsLoop(drawables, total, key, k + 1, kLen, slot, ox, oy, sx, sy, nextAcc)
+        }
+
+    /// 降順末尾再帰で正順の ScreenVertex 列を直接組む（List.range・List.reverse ゼロ）。
+    def prependMaskVerts(ox: Float64, oy: Float64, sx: Float64, sy: Float64,
+                         md: Live2dCore.Drawable, i: Int32,
+                         acc: List[Live2dBatch.ScreenVertex]): List[Live2dBatch.ScreenVertex] =
+        if (i < 0) acc
+        else {
+            let v: Live2dBatch.ScreenVertex = {
+                pos = { x = ox + Vector.get(i, md#vertexX) * sx, y = oy - Vector.get(i, md#vertexY) * sy },
+                uv = { x = Vector.get(i, md#uvX), y = 1.0 - Vector.get(i, md#uvY) }
+            };
+            prependMaskVerts(ox, oy, sx, sy, md, i - 1, v :: acc)
+        }
 }

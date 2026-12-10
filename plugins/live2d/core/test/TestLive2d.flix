@@ -71,12 +71,12 @@ mod TestLive2d {
             case b :: Nil =>
                 match b#vertices {
                     case v0 :: _ :: v2 :: Nil =>
-                        assertEq(expected = 100.0, v0#x);
-                        assertEq(expected = 200.0, v0#y);
-                        assertEq(expected = 1.0, v0#v);
-                        assertEq(expected = 100.0, v2#x);
-                        assertEq(expected = 150.0, v2#y);
-                        assertEq(expected = 0.0, v2#v)
+                        assertEq(expected = 100.0, v0#pos#x);
+                        assertEq(expected = 200.0, v0#pos#y);
+                        assertEq(expected = 1.0, v0#uv#y);
+                        assertEq(expected = 100.0, v2#pos#x);
+                        assertEq(expected = 150.0, v2#pos#y);
+                        assertEq(expected = 0.0, v2#uv#y)
                     case _ => assertTrue(false)
                 }
             case _ => assertTrue(false)
