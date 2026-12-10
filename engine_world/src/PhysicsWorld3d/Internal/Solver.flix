@@ -321,7 +321,8 @@ pub mod PhysicsWorld3d.Internal.Solver {
         Array.put(-nw * y0 + ny * w0 - nz * x0 + nx * z0, o + 33, bs);
         Array.put(-nw * z0 + nz * w0 - nx * y0 + ny * x0, o + 34, bs);
         Array.put(nw * w0 + nx * x0 + ny * y0 + nz * z0, o + 35, bs);
-        refreshInertia(bs, o)
+        refreshInertia(bs, o);
+        ()
 
     def warmAll(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], k: Int32, m: Int32): Unit \ r =
         if (k >= m) ()
@@ -340,7 +341,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
     /// count は 0 なら前から・1 なら後ろから 1 回（回ごとに入れ替える）。
     // WhyNot: いつも同じ順で解かない — 先に解いた側へ偏って、積んだ箱の塔が倒れた（2D の記録）。
     def softRounds(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, m: Int32, direction: Int32): Unit \ r =
-        if (direction == 1) solveBack(bs, ps, pab, soft, useBias, m - 1) else solveAll(bs, ps, pab, soft, useBias, 0, m)
+        if (direction == 1) { solveBack(bs, ps, pab, soft, useBias, m - 1); () } else { solveAll(bs, ps, pab, soft, useBias, 0, m); () }
 
     def solveBack(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, k: Int32): Unit \ r =
         if (k < 0) ()
@@ -402,7 +403,8 @@ pub mod PhysicsWorld3d.Internal.Solver {
         Array.put(total, o + 21, ps);
         Array.put(Float64.max(Array.get(o + 25, ps), total), o + 25, ps);
         let d = total - old;
-        impulseAt(bs, ps, pab, k, d * nx, d * ny, d * nz)
+        impulseAt(bs, ps, pab, k, d * nx, d * ny, d * nz);
+        ()
 
     /// 点 k の摩擦（法線の衝撃 × 摩擦係数の円で挟む）を 1 回解く。
     def solveFriction(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], k: Int32): Unit \ r =
@@ -430,7 +432,8 @@ pub mod PhysicsWorld3d.Internal.Solver {
         Array.put(n2, o + 23, ps);
         let d1 = n1 - old1;
         let d2 = n2 - old2;
-        impulseAt(bs, ps, pab, k, d1 * t1x + d2 * t2x, d1 * t1y + d2 * t2y, d1 * t1z + d2 * t2z)
+        impulseAt(bs, ps, pab, k, d1 * t1x + d2 * t2x, d1 * t1y + d2 * t2y, d1 * t1z + d2 * t2z);
+        ()
 
     /// 跳ね返り（刻みの頭に bounceThreshold より速く近づいていて、押し返しが働いた点だけ）。
     def restitutionAll(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], k: Int32, m: Int32): Unit \ r =
@@ -475,7 +478,8 @@ pub mod PhysicsWorld3d.Internal.Solver {
         let rby = Array.get(o + 13, ps);
         let rbz = Array.get(o + 14, ps);
         spin(bs, oa, -1.0, ray * jz - raz * jy, raz * jx - rax * jz, rax * jy - ray * jx);
-        spin(bs, ob, 1.0, rby * jz - rbz * jy, rbz * jx - rbx * jz, rbx * jy - rby * jx)
+        spin(bs, ob, 1.0, rby * jz - rbz * jy, rbz * jx - rbx * jz, rbx * jy - rby * jx);
+        ()
 
     /// 体 o の角速度へ sgn · I⁻¹ · (トルクの衝撃) を足す。
     def spin(bs: Array[Float64, r], o: Int32, sgn: Float64, tx: Float64, ty: Float64, tz: Float64): Unit \ r =

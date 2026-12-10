@@ -439,9 +439,10 @@ pub mod PhysicsWorld3d.Internal.Step {
         }
 
     def overlapsAabb(box: Array[Float64, r], a: Int32, b: Int32): Bool \ r =
-        not (Array.get(a + 2, box) > Array.get(b + 3, box) + margin() or Array.get(b + 2, box) > Array.get(a + 3, box) + margin()
-             or Array.get(a + 4, box) > Array.get(b + 5, box) + margin() or Array.get(b + 4, box) > Array.get(a + 5, box) + margin()
-             or Array.get(a, box) > Array.get(b + 1, box) + margin() or Array.get(b, box) > Array.get(a + 1, box) + margin())
+        if (Array.get(a + 2, box) > Array.get(b + 3, box) + margin() or Array.get(b + 2, box) > Array.get(a + 3, box) + margin()
+            or Array.get(a + 4, box) > Array.get(b + 5, box) + margin() or Array.get(b + 4, box) > Array.get(a + 5, box) + margin()
+            or Array.get(a, box) > Array.get(b + 1, box) + margin() or Array.get(b, box) > Array.get(a + 1, box) + margin()) false
+        else true
 
     /// 組 1 つ（a < b の番号）。動かない体どうしは組を作らない。動く体どうしが触れたら島をつなぐ。
     def pairOf(st: Sweep[r], a: Int32, b: Int32): Unit \ r =
@@ -462,7 +463,8 @@ pub mod PhysicsWorld3d.Internal.Step {
                 MutList.push(key, mKeys);
                 MutList.push(MutList.size(ptK), mSpans);
                 MutList.push(count, mSpans);
-                pushPoints(found, sc, a, b, key, 0, count)
+                pushPoints(found, sc, a, b, key, 0, count);
+                ()
             }
         }
 
@@ -470,7 +472,7 @@ pub mod PhysicsWorld3d.Internal.Step {
     // 点が出ない近い 2 つが交互に相手を起こし合って眠れない。
     def joinIsland(st: Sweep[r], a: Int32, b: Int32): Unit \ r =
         let (dyn, _, _, _, _, _, _, parent, _) = st;
-        if (Array.get(a, dyn) and Array.get(b, dyn)) union(parent, a, b) else ()
+        if (Array.get(a, dyn) and Array.get(b, dyn)) { union(parent, a, b); () } else ()
 
     def pushPoints(found: Found[r], sc: PhysicsWorld3d.Internal.Narrowphase.Scratch[r], a: Int32, b: Int32, key: Int64, k: Int32, count: Int32): Unit \ r =
         if (k >= count) ()
