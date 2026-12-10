@@ -40,7 +40,7 @@ mod TestRewindHistory {
         let exp180 = Map.getWithDefault(180, -1, expected);
         let exp365 = Map.getWithDefault(365, -1, expected);
         Assert.assertEq(
-            expected = (exp50, exp180, exp365, 3),
+            expected = (exp50, exp180, exp365, 7),
             (w50, w180, w365, App.Internal.RewindHistory.keyframeCount(tape))
         )
 

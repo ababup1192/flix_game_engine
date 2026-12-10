@@ -856,7 +856,9 @@ pub mod App.RemoteDebug {
         else {
             let histLen = App.Internal.RewindHistory.totalLength(ctx#history, ctx#rewind);
             let asked = Map.get("back", request#params) |> Option.flatMap(Int32.fromString) |> Option.getWithDefault(0);
-            let back = App.Internal.LiveDebug.clampScrub(asked, histLen);
+            let clamped = App.Internal.LiveDebug.clampScrub(asked, histLen);
+            let snapKf = Map.get("snap", request#params) == Some("kf") and clamped >= List.length(ctx#history);
+            let back = if (snapKf) App.Internal.LiveDebug.clampScrub(App.Internal.RewindHistory.nearestKeyframeBack(clamped, ctx#rewind), histLen) else clamped;
             if (not ctx#anno#paused) App.Internal.Output.applyHaltLook(App.CursorLook.haltEnterLook()) else ();
             let shownFrame = ctx#anno#frame - Int32.toInt64(back);
             answer("ok mode=halted frame=${shownFrame} history=${histLen} scrub=${back}\n",

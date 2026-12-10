@@ -38,8 +38,8 @@ pub mod App.Internal.RewindHistory {
         case TapeData.Tape(r) => r
     }
 
-    /// キーフレーム間隔（60fps で 3 秒 = 180 フレーム）。再計算は最大 179 フレーム以内に収まる。
-    pub def keyframeInterval(): Int32 = 180
+    /// キーフレーム間隔（60fps で 1 秒 = 60 フレーム）。再計算は最大 59 フレーム以内に収まる。
+    pub def keyframeInterval(): Int32 = 60
 
     /// 空の巻き戻し履歴。
     pub def empty(): Tape[w] = TapeData.Tape({
@@ -101,8 +101,19 @@ pub mod App.Internal.RewindHistory {
                 replayForward(app, rest, traced#after, nextStep)
         }
 
+    /// back に最も近いキーフレームの back 値（0ms スナップ用。キーフレームが無ければ back をそのまま返す）。
+    pub def nearestKeyframeBack(back: Int32, tape: Tape[w]): Int32 =
+        let r = recOf(tape);
+        let targetFrame = Int64.max(0i64, r#headFrame - Int32.toInt64(back));
+        match findKeyframeAtOrBefore(targetFrame, r#keyframes) {
+            case None     => back
+            case Some(kf) =>
+                let diff = r#headFrame - kf#frame;
+                Int64.tryToInt32(diff) |> Option.getWithDefault(back)
+        }
+
     /// back フレーム前の World を返す。
-    /// 直近 30 秒は recent から即座に返し、それより古い時刻は最寄りキーフレームから純粋再計算してキャッシュする。
+    /// 直近 30 秒は recent から即座に返し、それより古い時刻は最寄りキーフレーム（または直前キャッシュからの前方増分）で純粋再計算する。
     pub def resolveAt(app: App.App[w, ef], back: Int32, fallback: w, fallbackStep: App.StepState,
                       recent: List[w], tape: Tape[w]): (w, App.StepState, Tape[w]) \ ef =
         if (back <= 0) (fallback, fallbackStep, tape)
@@ -116,8 +127,16 @@ pub mod App.Internal.RewindHistory {
                     match findKeyframeAtOrBefore(targetFrame, r#keyframes) {
                         case None => (App.worldAt(recent, back, fallback), fallbackStep, tape)
                         case Some(kf) =>
-                            let sliced = collectInputsInRange(kf#frame, targetFrame, r#inputs, Nil);
-                            let (w, s) = replayForward(app, sliced, kf#world, kf#stepState);
+                            // 直前キャッシュが kf より新しく targetFrame 以前なら、キャッシュから前方増分だけ再計算する
+                            let (startFrame, startW, startS) = match r#cached {
+                                case Some(c) =>
+                                    let cf = Int64.max(0i64, r#headFrame - Int32.toInt64(c#back));
+                                    if (cf > kf#frame and cf <= targetFrame) (cf, c#world, c#stepState)
+                                    else (kf#frame, kf#world, kf#stepState)
+                                case None => (kf#frame, kf#world, kf#stepState)
+                            };
+                            let sliced = collectInputsInRange(startFrame, targetFrame, r#inputs, Nil);
+                            let (w, s) = replayForward(app, sliced, startW, startS);
                             let nextTape = TapeData.Tape({ cached = Some({ back = back, world = w, stepState = s }) | r });
                             (w, s, nextTape)
                     }
