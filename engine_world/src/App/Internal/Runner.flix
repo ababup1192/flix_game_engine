@@ -489,7 +489,7 @@ pub mod App.Internal.Runner {
         let nextThumb = App.Internal.Output.applyThumbnail(App.rec(app), advanced, st#thumbKey);
         let declared = applyDeclared(app, advanced, st#cursorShown, st#captureShown);
         let nextRewind =
-            if (flags#canDebug) App.Internal.RewindHistory.record(st#anno#frame, frame, loaded, st#stepState, st#rewind)
+            if (flags#canDebug or Option.nonEmpty(diag)) App.Internal.RewindHistory.record(st#anno#frame, frame, loaded, st#stepState, st#rewind)
             else st#rewind;
         { thumbKey = nextThumb, rewind = nextRewind | nextOf(st, { world = advanced, written = written, declared = declared, diag = diag, anno = measuredAnno,
                      stepState = nextStepState, tools = nextTools, audio = nextAudio, painted = painted }) }
