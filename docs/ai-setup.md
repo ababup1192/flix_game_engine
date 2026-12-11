@@ -39,8 +39,8 @@ Ask the user before adding it to their PATH.
 ## 3. Make the game
 
 1. Ask the user what kind of game they want, unless they already said. One question is enough.
-2. List the templates: `fge new --list`. Pick the closest one (for example `sound-novel-starter` for a
-   novel, `rpg-starter` for an RPG, `retro3d-horror-starter` for 3D horror, `game-starter` when nothing fits).
+2. List the templates: `fge new --list`. Pick the closest one (for example `rpg-starter` for an RPG,
+   `retro3d-horror-starter` for 3D horror, `hd2d-starter` for HD-2D, `game-starter` for a visual novel or when nothing fits).
 3. Create the game in the games folder `~/flix-games` (create it if missing):
 
    ```sh
@@ -52,12 +52,23 @@ Ask the user before adding it to their PATH.
    Use a long timeout (10 minutes) or run it in the background and wait. If the name is rejected, the error
    shows an example with `--name`; follow it.
 
+   **For a visual novel**: create from `game-starter`, then move into the folder and add the novel plugins:
+
+   ```sh
+   bin/fge plugin add novel-stage
+   # Optional: pure-Flix 2D rigged portraits (no Live2D SDK needed)
+   bin/fge plugin add rig2d
+   ```
+
+   Connect `Plugin.NovelStage.attachLive(...)` in `Game.app` so the browser live editor attaches automatically.
+
 ## 4. Show it to the user
 
 Move into the game folder and **read its `AGENTS.md` now**: from here on, it is the rulebook (commands,
 art, tests). Then:
 
 - `bin/fge run` opens the game in a window (Windows PowerShell: `bin\fge.cmd run`).
+- `bin/fge live` starts the browser live editor (no Node.js required; downloads the editor bundle automatically on first run) and prints its local URL (`http://127.0.0.1:.../`). For the classic novel-focused editor UI, pass `--kind novel`.
 - `bin/fge render --all` writes screenshots to `gallery/`. Show one or two to the user.
 - `fge dashboard` opens a page in the browser (http://127.0.0.1:8790/) that lists the user's games.
 

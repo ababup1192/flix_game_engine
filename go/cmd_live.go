@@ -347,34 +347,52 @@ func resolveEditorBundle(kind, override string) (string, error) {
 		return cacheDir, nil
 	}
 
-	// Local dev sibling repos fallback (works offline during development)
-	if home, err := os.UserHomeDir(); err == nil {
-		var candidates []string
-		if kind == "novel" {
-			candidates = []string{
-				filepath.Join(home, "Desktop", "flix-novel-editor", "editor", "dist"),
-				filepath.Join(home, "Desktop", "flix-novel-editor", "dist"),
+	// Local dev sibling repos fallback (works offline during development; skip when FGE_LIVE_NO_LOCAL_FALLBACK=1)
+	if os.Getenv("FGE_LIVE_NO_LOCAL_FALLBACK") == "" {
+		if home, err := os.UserHomeDir(); err == nil {
+			var candidates []string
+			if kind == "novel" {
+				candidates = []string{
+					filepath.Join(home, "Desktop", "flix-novel-editor", "editor", "dist"),
+					filepath.Join(home, "Desktop", "flix-novel-editor", "dist"),
+				}
+			} else {
+				candidates = []string{
+					filepath.Join(home, "Desktop", "flix-game-live-editor", "editor", "dist"),
+				}
 			}
-		} else {
-			candidates = []string{
-				filepath.Join(home, "Desktop", "flix-game-live-editor", "editor", "dist"),
-			}
-		}
-		for _, c := range candidates {
-			if hasIndex(c) {
-				return c, nil
+			for _, c := range candidates {
+				if hasIndex(c) {
+					return c, nil
+				}
 			}
 		}
 	}
 
-	// Download pre-built static dist.tar.gz from GitHub Releases into ~/.flix_ge/editors/<kind>-live/
+	// Download pre-built static dist.tar.gz from public GitHub Releases into ~/.flix_ge/editors/<kind>-live/
+	// Primary: flix_game_engine public release asset (<kind>-live-dist.tar.gz).
+	// Fallback: standalone editor repo release asset (dist.tar.gz).
 	repo := "flix-game-live-editor"
 	if kind == "novel" {
 		repo = "flix-novel-editor"
 	}
-	tarURL := fmt.Sprintf("https://github.com/ababup1192/%s/releases/latest/download/dist.tar.gz", repo)
-	if err := downloadAndExtractTarGz(tarURL, cacheDir); err != nil {
-		return "", fmt.Errorf("GitHub Release (%s) の取得に失敗: %w（--editor-dir で手元の dist を指定できます）", tarURL, err)
+	urls := []string{
+		fmt.Sprintf("https://github.com/ababup1192/flix_game_engine/releases/latest/download/%s-live-dist.tar.gz", kind),
+		fmt.Sprintf("https://github.com/ababup1192/%s/releases/latest/download/dist.tar.gz", repo),
+	}
+	var lastErr error
+	var lastURL string
+	for _, u := range urls {
+		lastURL = u
+		if err := downloadAndExtractTarGz(u, cacheDir); err == nil {
+			lastErr = nil
+			break
+		} else {
+			lastErr = err
+		}
+	}
+	if lastErr != nil {
+		return "", fmt.Errorf("GitHub Release (%s) の取得に失敗: %w（--editor-dir で手元の dist を指定できます）", lastURL, lastErr)
 	}
 	if !hasIndex(cacheDir) {
 		return "", fmt.Errorf("展開した %s に index.html がありません", cacheDir)
