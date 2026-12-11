@@ -217,12 +217,20 @@ pub mod Plugin.Rig2d {
         let gain = 1.0 + segF * 0.42;
         (Num.sin(sec * freq - phase) * 0.72 + Num.sin(sec * freq * 1.85 - phase * 1.3 + 0.5) * 0.28) * baseAmp * gain
 
-    /// 自然な不規則間隔の自動瞬き（閉じている間 true。3.6秒周期と 5.9秒周期を重ねて機械的にならないようにする）。
+    /// 自然な不規則間隔の自動瞬き（閉じている間 true。3.7秒周期と 6.3秒周期を重ねて機械的にならないようにする）。
     pub def isBlinking(sec: Float64): Bool =
-        let frac = (period: Float64) -> sec - Float64.floor(sec / period) * period;
-        let p1 = frac(3.7);
-        let p2 = frac(6.3);
-        (p1 > 3.55 and p1 < 3.68) or (p2 > 6.14 and p2 < 6.26)
+        blinkStage(sec) == 2
+
+    /// 3 段階瞬き（0 = 開, 1 = 半目, 2 = 閉）。開→半目→閉→半目→開の滑らかな瞬き用。
+    pub def blinkStage(sec: Float64): Int32 =
+        let stageOf = (period: Float64, startAt: Float64) -> {
+            let p = sec - Float64.floor(sec / period) * period;
+            let d = p - startAt;
+            if (d < 0.0 or d >= 0.16) 0
+            else if (d < 0.04 or d >= 0.12) 1
+            else 2
+        };
+        Int32.max(stageOf(3.7, 3.52), stageOf(6.3, 6.12))
 
     /// 話している間の自然なリップシンク（0 = 閉じ, 1 = 小開き, 2 = 中開き）。
     pub def lipSyncLevel(sec: Float64, talking: Bool): Int32 =

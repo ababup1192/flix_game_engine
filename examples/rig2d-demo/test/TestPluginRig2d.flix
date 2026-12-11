@@ -97,4 +97,8 @@ mod TestPluginRig2d {
     def testLipSyncSilentWhenNotTalking(): Unit \ Assert =
         Assert.assertEq(expected = 0, Rig2d.lipSyncLevel(1.25, false))
 
+    @Test
+    def testBlinkStageTransitionsThroughHalfOpen(): Unit \ Assert =
+        Assert.assertEq(expected = 1, Rig2d.blinkStage(3.54))
+
 }

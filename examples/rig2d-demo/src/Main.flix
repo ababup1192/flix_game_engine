@@ -1,8 +1,9 @@
 // Rig2d 正面カラー立ち絵デモ（Live2D 不要・外部 JAR 不要・100% 純粋 Flix）
 // 操作:
-//   マウス移動 : 首・体・2.5D 視差がカーソルを追従
-//   1〜5 キー  : 表情＆全身マルチキーフレーム演技（1:通常 2:笑顔 3:驚き 4:考え込み 5:頷き）
+//   マウス移動 : 3D 軸回転・首傾げ・黒目の視線追従・前髪＆ポニーのバネ物理揺れ
+//   1〜5 キー  : 表情＆ポーズ切替（1:通常 2:笑顔[胸前組み手] 3:驚き 4:考え込み 5:頷き[胸前組み手]）
 //   Space      : 次の表情へ切り替え
+//   A キー     : 腕ポーズ切替（下ろし腕 A ↔ 胸前組み手腕 B）
 //   T キー     : リップシンク（口パク）のオン／オフ
 //   Esc        : 終了
 
@@ -26,10 +27,19 @@ mod RigDemoWorld {
         // Live2D 物理演算相当：加速度駆動の減衰バネ振り子
         ponyS1 = Rig2d.Spring,
         ponyS2 = Rig2d.Spring,
+        hairFrontS = Rig2d.Spring,
         armS = Rig2d.Spring,
         elbowS = Rig2d.Spring,
         skirtS = Rig2d.Spring,
-        shldrS = Rig2d.Spring
+        shldrS = Rig2d.Spring,
+        // 腕ポーズ A/B スロット（down <-> chest の滑らかなクロスフェード）
+        armPose = String,
+        prevArmPose = Option[String],
+        armChangedAt = Float64,
+        // 口の滑らかなクロスフェード用
+        mouthVar = String,
+        prevMouthVar = Option[String],
+        mouthChangedAt = Float64
     }
 
     pub def initial(): State = {
@@ -44,10 +54,17 @@ mod RigDemoWorld {
         quitting = false,
         ponyS1 = Rig2d.springZero(),
         ponyS2 = Rig2d.springZero(),
+        hairFrontS = Rig2d.springZero(),
         armS = Rig2d.springZero(),
         elbowS = Rig2d.springZero(),
         skirtS = Rig2d.springZero(),
-        shldrS = Rig2d.springZero()
+        shldrS = Rig2d.springZero(),
+        armPose = "down",
+        prevArmPose = None,
+        armChangedAt = 0.0,
+        mouthVar = "closed",
+        prevMouthVar = None,
+        mouthChangedAt = 0.0
     }
 
     def nextFaceOf(f: String): String = match f {
@@ -93,7 +110,10 @@ mod RigDemoWorld {
         let ponyTarget1 = 0.0 - bodyTilt * 0.8 - velAimX * 3.2 + Num.sin(nextT * 1.50) * 3.0 + impulse;
         let ponyS1 = Rig2d.stepSpring(w#ponyS1, ponyTarget1, 42.0, 5.2, dt);
         let ponyS2 = Rig2d.stepSpring(w#ponyS2, ponyS1#pos * 1.35 - velAimX * 2.0, 28.0, 4.0, dt);
-        // 腕は重力カウンター（-0.85 * bodyTilt）へバネ追従 → 溶接感ゼロの柔らかいぶら下がり
+        // 独立前髪＆もみあげ：頭の動きにワンテンポ遅れてふわっと揺れるバネ物理
+        let hairFrontTarget = 0.0 - ax * 2.2 - velAimX * 1.4 + Num.sin(nextT * 1.65 - 0.5) * 1.0 + impulse * 0.25;
+        let hairFrontS = Rig2d.stepSpring(w#hairFrontS, hairFrontTarget, 55.0, 6.5, dt);
+        // 腕は重力カウンター（-0.85 * bodyTilt）へバネ追従
         let armS   = Rig2d.stepSpring(w#armS, 0.0 - bodyTilt * 0.85 - velAimX * 0.7, 36.0, 6.0, dt);
         let elbowS = Rig2d.stepSpring(w#elbowS, armS#pos * 0.45 + Num.sin(nextT * 1.50 - 1.0) * 1.2, 24.0, 4.8, dt);
         let skirtS = Rig2d.stepSpring(w#skirtS, bodyTilt * 0.65 - velAimX * 1.4, 30.0, 4.5, dt);
@@ -105,7 +125,38 @@ mod RigDemoWorld {
         };
         let shldrS = Rig2d.stepSpring(w#shldrS, shldrTarget, 34.0, 6.8, dt);
 
+        // 腕ポーズ A (down) <-> B (chest) の切替（A キー手動、または表情連動）
+        let toggleArm = App.justPressed(GameEngine.Key.A, frame);
+        let nextArmPose =
+            if (toggleArm) (if (w#armPose == "down") "chest" else "down")
+            else match picked {
+                case Some("happy") => "chest"
+                case Some("nod")   => "chest"
+                case Some(_)       => "down"
+                case None          => w#armPose
+            };
+        let (armPose, prevArmPose, armChangedAt) =
+            if (nextArmPose != w#armPose) (nextArmPose, Some(w#armPose), nextT)
+            else (w#armPose, w#prevArmPose, w#armChangedAt);
+
         let talkOn = if (App.justPressed(GameEngine.Key.T, frame)) not w#autoTalk else w#autoTalk;
+        // 口バリアントの遷移をトラックして 0.07s クロスフェード補間する
+        let talkPhase = nextT - Float64.floor(nextT / 4.5) * 4.5;
+        let isTalking = talkOn and talkPhase < 3.0;
+        let lipLvl = Rig2d.lipSyncLevel(nextT, isTalking);
+        let targetMouth = match face {
+            case "happy"    => if (isTalking and lipLvl == 0) "closed" else "smile"
+            case "surprise" => if (isTalking and lipLvl == 2) "talk" else "surprise"
+            case "think"    => if (isTalking and lipLvl >= 1) "surprise" else "think"
+            case _          =>
+                if (lipLvl == 2) "talk"
+                else if (lipLvl == 1) "surprise"
+                else "closed"
+        };
+        let (mouthVar, prevMouthVar, mouthChangedAt) =
+            if (targetMouth != w#mouthVar) (targetMouth, Some(w#mouthVar), nextT)
+            else (w#mouthVar, w#prevMouthVar, w#mouthChangedAt);
+
         let quit = w#quitting or App.justPressed(GameEngine.Key.Escape, frame);
         {
             elapsed = nextT,
@@ -119,10 +170,17 @@ mod RigDemoWorld {
             quitting = quit,
             ponyS1 = ponyS1,
             ponyS2 = ponyS2,
+            hairFrontS = hairFrontS,
             armS = armS,
             elbowS = elbowS,
             skirtS = skirtS,
-            shldrS = shldrS
+            shldrS = shldrS,
+            armPose = armPose,
+            prevArmPose = prevArmPose,
+            armChangedAt = armChangedAt,
+            mouthVar = mouthVar,
+            prevMouthVar = prevMouthVar,
+            mouthChangedAt = mouthChangedAt
         }
 }
 
@@ -267,21 +325,20 @@ mod RigDemoView {
         // 自動会話サイクル（3.0秒話して 1.5秒休む）
         let talkPhase = sec - Float64.floor(sec / 4.5) * 4.5;
         let isTalking = w#autoTalk and talkPhase < 3.0;
-        let lipLvl    = Rig2d.lipSyncLevel(sec, isTalking);
         let talkBob   = if (isTalking) Num.sin(sec * 3.4) * 0.6 else 0.0;
 
-        // 1) 胴体＋両腕：中央は広く、端っこ（肩外側・腕・スカート端）ほど奥へ丸く畳み込む Live2D 曲面パース
+        // 1) 胴体＋両腕（腕 A & 腕 B）：中央は広く、端っこほど奥へ丸く畳み込む Live2D 曲面パース
         let bodyAxis: Rig2d.Axis3D = {
-            targets = Set#{"torso", "arm_l", "arm_r"},
+            targets = Set#{"torso", "arm_l", "arm_r", "arms_chest"},
             cx = 0.50, cy = 0.56,
             yawDeg = bodyYaw, pitchDeg = bodyPitch, focal = 1.85,
             depth = Rig2d.DepthProfile.Cylinder(0.50, 0.35, 0.125, 0.44, 0.14, 0.028)
         };
 
-        // 2) 頭＋目（白目・黒目・まぶた枠）＋口：中央フラット＋頬・輪郭端が丸く回り込む球面パース
+        // 2) 頭＋目（白目・黒目・まぶた枠・半目・各表情）＋口：共通の 3D 球面パース
         let headTargets = Set#{
             "head",
-            "eyes_open_sclera", "eyes_open_pupils", "eyes_open_frame",
+            "eyes_open_sclera", "eyes_open_pupils", "eyes_open_frame", "eyes_half",
             "eyes_closed", "eyes_smile", "eyes_wide", "eyes_think",
             "mouth_closed", "mouth_talk", "mouth_smile", "mouth_surprise", "mouth_think"
         };
@@ -290,6 +347,14 @@ mod RigDemoView {
             cx = 0.50, cy = 0.225,
             yawDeg = headYaw, pitchDeg = headPitch, focal = 1.90,
             depth = Rig2d.DepthProfile.Sphere(0.50, 0.225, 0.20, 0.16, 0.085)
+        };
+
+        // 2.5) 独立前髪＋もみあげ：顔よりわずかに手前 (depth = 0.098) → 回転時に顔の手前を立体的に滑る！
+        let hairFrontAxis: Rig2d.Axis3D = {
+            targets = Set#{"hair_front"},
+            cx = 0.50, cy = 0.225,
+            yawDeg = headYaw, pitchDeg = headPitch, focal = 1.90,
+            depth = Rig2d.DepthProfile.Sphere(0.50, 0.225, 0.20, 0.16, 0.098)
         };
 
         // 3) 後ろ髪：head と完全一体化（別回転ゼロ＋ごく浅い奥行き z = -0.012）→ 後ろにもう1人分浮く感を完全消去！
@@ -331,8 +396,10 @@ mod RigDemoView {
                 case "pelvis"   => { deg = w#aimX * 0.8 + Num.sin(swayT) * 0.7, dx = 0.0, dy = 0.0, sx = 1.0, sy = 1.0 }
                 case "chest"    => { deg = w#aimX * 1.1 + Num.sin(swayT - 0.35) * 0.9, dx = 0.0, dy = breathWave * 0.0006, sx = 1.0, sy = 1.0 }
                 case "head"     => { deg = (boneAt(bn))#deg * 0.45 + w#aimX * 4.8 + Num.sin(swayT - 0.45) * 2.2 + talkBob, dx = 0.0, dy = 0.0, sx = 1.0, sy = 1.0 }
-                case "eyeballs" => { deg = 0.0, dx = gazeX, dy = gazeY, sx = 1.0, sy = 1.0 }
-                case "hairBack" => Rig2d.identityPose()
+                case "eyeballs"  => { deg = 0.0, dx = gazeX, dy = gazeY, sx = 1.0, sy = 1.0 }
+                case "hairFront" => Rig2d.rotPose(Num.clamp(-4.5, 4.5, w#hairFrontS#pos))
+                case "armsChest" => { deg = 0.0, dx = 0.0, dy = 0.0 - breathWave * 0.0045 - (if (isTalking) Float64.abs(Num.sin(sec * 3.2)) * 0.002 else 0.0), sx = 1.0, sy = 1.0 }
+                case "hairBack"  => Rig2d.identityPose()
                 case "pony1"    => Rig2d.rotPose(Num.clamp(-14.0, 14.0, w#ponyS1#pos * 0.85))
                 case "pony2"    => Rig2d.rotPose(Num.clamp(-20.0, 20.0, (w#ponyS2#pos - w#ponyS1#pos) * 0.95))
                 case "armL"     => Rig2d.identityPose()
@@ -346,34 +413,30 @@ mod RigDemoView {
             (bn, bp)
         }) |> List.toMap;
 
-        // 目スロット（表情 + 自動瞬き + 頷き最深部の自然な伏し目）
-        let nodBlink = w#face == "nod" and (since > 0.24 and since < 0.44);
-        let blinking = Rig2d.isBlinking(sec) or nodBlink;
+        // 目スロット（表情 + 3 段階瞬き 開→半目→閉→半目→開 + 頷き伏し目）
+        let nodStage =
+            if (w#face == "nod" and since > 0.22 and since < 0.46) {
+                if (since > 0.27 and since < 0.40) 2 else 1
+            } else 0;
+        let bStage = Int32.max(Rig2d.blinkStage(sec), nodStage);
         let eyeVar = match w#face {
             case "happy"    => "smile"
-            case "surprise" => if (blinking) "closed" else "wide"
-            case "think"    => if (blinking) "closed" else "think"
-            case _          => if (blinking) "closed" else "open"
+            case "surprise" => if (bStage == 2) "closed" else if (bStage == 1) "half" else "wide"
+            case "think"    => if (bStage == 2) "closed" else if (bStage == 1) "half" else "think"
+            case _          => if (bStage == 2) "closed" else if (bStage == 1) "half" else "open"
         };
-        // 口スロット（表情 + リップシンク連動！）
-        let mouthVar = match w#face {
-            case "happy"    => if (isTalking and lipLvl == 0) "closed" else "smile"
-            case "surprise" => if (isTalking and lipLvl == 2) "talk" else "surprise"
-            case "think"    => if (isTalking and lipLvl >= 1) "surprise" else "think"
-            case _          =>
-                if (lipLvl == 2) "talk"
-                else if (lipLvl == 1) "surprise"
-                else "closed"
-        };
+        let armXf   = Curve.ease(Curve.Ease.InOutSine, Num.clamp(0.0, 1.0, (sec - w#armChangedAt) / 0.25));
+        let mouthXf = Num.clamp(0.0, 1.0, (sec - w#mouthChangedAt) / 0.07);
         let slots: Map[String, Rig2d.SlotBlend] = Map#{
-            "eyes"  => { now = eyeVar,   prev = None, xf = 1.0 },
-            "mouth" => { now = mouthVar, prev = None, xf = 1.0 }
+            "arms"  => { now = w#armPose,  prev = w#prevArmPose,  xf = armXf },
+            "eyes"  => { now = eyeVar,     prev = None,           xf = 1.0 },
+            "mouth" => { now = w#mouthVar, prev = w#prevMouthVar, xf = mouthXf }
         };
 
         // 画面中央に頭頂・手先まで綺麗に収めて配置（640x720 に対して aspect=0.75 → 510x680）
         let rect = { position = { x = 65.0, y = 32.0 }, size = { x = 510.0, y = 680.0 } };
         let white: Color = { r = 1.0, g = 1.0, b = 1.0 };
-        let axes  = bodyAxis :: headAxis :: hairBackAxis :: ponyAxis :: Nil;
+        let axes  = bodyAxis :: headAxis :: hairFrontAxis :: hairBackAxis :: ponyAxis :: Nil;
         let warps = ribbonBreathWarp :: Nil;
         Rig2d.renderColorParts3D(res#model, finalPoses, axes, warps, slots, rect, white, 1.0, 10)
 }
