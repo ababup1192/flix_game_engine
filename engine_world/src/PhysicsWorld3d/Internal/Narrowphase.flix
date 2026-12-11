@@ -23,13 +23,10 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
         let (f, ints) = sc;
         Array.put(0, 0, ints);
         loadPair(f, rot, he, bs, bStride, a, b);
-        computeBasis(f);
-        faceSeps(f, 0);
-        if (anyAbove(f, 60, 6, 0)) ()
-        else {
-            edgeSeps(f, 0);
-            if (anyAbove(f, 66, 9, 0)) () else build(f, ints)
-        }
+        if (basisAndFaceA(f, 0)) ()
+        else if (faceB(f, 0)) ()
+        else if (edgeSepsEarly(f, 0)) ()
+        else { build(f, ints); () }
 
     def loadPair(f: Array[Float64, r], rot: Array[Float64, r], he: Array[Float64, r], bs: Array[Float64, r], bStride: Int32, a: Int32, b: Int32): Unit \ r =
         copyN(rot, a * 9, f, 0, 9, 0);
@@ -52,34 +49,43 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
     def dot3(f: Array[Float64, r], a: Int32, b: Int32): Float64 \ r =
         Array.get(a, f) * Array.get(b, f) + Array.get(a + 1, f) * Array.get(b + 1, f) + Array.get(a + 2, f) * Array.get(b + 2, f)
 
-    /// C[i][j] = a の軸 i · b の軸 j・|C|・t を各軸へ射した値。
-    def computeBasis(f: Array[Float64, r]): Unit \ r = basisFrom(f, 0)
-
-    def basisFrom(f: Array[Float64, r], k: Int32): Unit \ r =
-        if (k >= 9) ()
+    /// a の軸 i ごとに C[i][0..2]・|C|・tA[i] と a 面の離れを計算し、margin を超えたら即座に true（分離）で打ち切る。
+    def basisAndFaceA(f: Array[Float64, r], i: Int32): Bool \ r =
+        if (i >= 3) false
         else {
-            let i = k / 3;
-            let j = Int32.modulo(k, 3);
-            let c = dot3(f, i * 3, 9 + j * 3);
-            Array.put(c, 18 + k, f);
-            Array.put(Float64.abs(c) + 0.000001, 27 + k, f);
-            if (j == 0) Array.put(dot3(f, 42, i * 3), 36 + i, f) else ();
-            if (i == 0) Array.put(dot3(f, 42, 9 + j * 3), 39 + j, f) else ();
-            basisFrom(f, k + 1)
+            let ai = i * 3;
+            let c0 = dot3(f, ai, 9);
+            let c1 = dot3(f, ai, 12);
+            let c2 = dot3(f, ai, 15);
+            let a0 = Float64.abs(c0) + 0.000001;
+            let a1 = Float64.abs(c1) + 0.000001;
+            let a2 = Float64.abs(c2) + 0.000001;
+            let k = i * 3;
+            Array.put(c0, 18 + k, f); Array.put(c1, 19 + k, f); Array.put(c2, 20 + k, f);
+            Array.put(a0, 27 + k, f); Array.put(a1, 28 + k, f); Array.put(a2, 29 + k, f);
+            let ta = dot3(f, 42, ai);
+            Array.put(ta, 36 + i, f);
+            let ra = Array.get(51 + i, f) + Array.get(54, f) * a0 + Array.get(55, f) * a1 + Array.get(56, f) * a2;
+            let sep = Float64.abs(ta) - ra;
+            Array.put(sep, 60 + i, f);
+            if (sep > margin()) true else basisAndFaceA(f, i + 1)
         }
 
-    def faceSeps(f: Array[Float64, r], k: Int32): Unit \ r =
-        if (k >= 3) ()
+    /// b の軸 j ごとに tB[j] と b 面の離れを計算し、margin を超えたら即座に true（分離）で打ち切る。
+    def faceB(f: Array[Float64, r], j: Int32): Bool \ r =
+        if (j >= 3) false
         else {
-            let ra = Array.get(51 + k, f) + Array.get(54, f) * Array.get(27 + k * 3, f) + Array.get(55, f) * Array.get(28 + k * 3, f) + Array.get(56, f) * Array.get(29 + k * 3, f);
-            Array.put(Float64.abs(Array.get(36 + k, f)) - ra, 60 + k, f);
-            let rb = Array.get(54 + k, f) + Array.get(51, f) * Array.get(27 + k, f) + Array.get(52, f) * Array.get(30 + k, f) + Array.get(53, f) * Array.get(33 + k, f);
-            Array.put(Float64.abs(Array.get(39 + k, f)) - rb, 63 + k, f);
-            faceSeps(f, k + 1)
+            let tb = dot3(f, 42, 9 + j * 3);
+            Array.put(tb, 39 + j, f);
+            let rb = Array.get(54 + j, f) + Array.get(51, f) * Array.get(27 + j, f) + Array.get(52, f) * Array.get(30 + j, f) + Array.get(53, f) * Array.get(33 + j, f);
+            let sep = Float64.abs(tb) - rb;
+            Array.put(sep, 63 + j, f);
+            if (sep > margin()) true else faceB(f, j + 1)
         }
 
-    def edgeSeps(f: Array[Float64, r], k: Int32): Unit \ r =
-        if (k >= 9) ()
+    /// 辺どうしの 9 軸の離れを順に計算し、margin を超えたら即座に true（分離）で打ち切る。
+    def edgeSepsEarly(f: Array[Float64, r], k: Int32): Bool \ r =
+        if (k >= 9) false
         else {
             let i = k / 3;
             let j = Int32.modulo(k, 3);
@@ -89,20 +95,18 @@ pub mod PhysicsWorld3d.Internal.Narrowphase {
             let j2 = Int32.modulo(j + 2, 3);
             let c = Array.get(18 + k, f);
             let len2 = 1.0 - c * c;
-            if (len2 < 0.0001) Array.put(-1.0e30, 66 + k, f)
-            else {
+            if (len2 < 0.0001) {
+                Array.put(-1.0e30, 66 + k, f);
+                edgeSepsEarly(f, k + 1)
+            } else {
                 let ra = Array.get(51 + i1, f) * Array.get(27 + i2 * 3 + j, f) + Array.get(51 + i2, f) * Array.get(27 + i1 * 3 + j, f);
                 let rb = Array.get(54 + j1, f) * Array.get(27 + i * 3 + j2, f) + Array.get(54 + j2, f) * Array.get(27 + i * 3 + j1, f);
                 let tp = Float64.abs(Array.get(36 + i2, f) * Array.get(18 + i1 * 3 + j, f) - Array.get(36 + i1, f) * Array.get(18 + i2 * 3 + j, f));
-                Array.put((tp - ra - rb) / PortableMath.sqrt(len2), 66 + k, f)
-            };
-            edgeSeps(f, k + 1)
+                let sep = (tp - ra - rb) / PortableMath.sqrt(len2);
+                Array.put(sep, 66 + k, f);
+                if (sep > margin()) true else edgeSepsEarly(f, k + 1)
+            }
         }
-
-    def anyAbove(f: Array[Float64, r], off: Int32, n: Int32, i: Int32): Bool \ r =
-        if (i >= n) false
-        else if (Array.get(off + i, f) > margin()) true
-        else anyAbove(f, off, n, i + 1)
 
     /// off から n 個のうち最大の位置（同値は小さい番号）。
     def argMax(f: Array[Float64, r], off: Int32, n: Int32, i: Int32, best: Int32): Int32 \ r =

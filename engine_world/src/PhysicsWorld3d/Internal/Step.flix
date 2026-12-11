@@ -31,43 +31,81 @@ pub mod PhysicsWorld3d.Internal.Step {
         let s = d#settings;
         let wLin = s#sleepLinearThreshold * 1.5;
         let wAng = s#sleepAngularThreshold * 1.5;
-        let (toWake, toProxy) = classifySleepers(d, act0, bs0, dyn0, box0, wLin * wLin, wAng * wAng, 0, n0, Set#{}, Set#{});
-        if (not Set.isEmpty(toWake)) movingStep(wakeBodies(d, toWake))
-        else if (Set.isEmpty(toProxy)) solveActive(rc, d, (act0, bs0, dyn0, he0, lid0, rot0, box0, sph0, proxy0), n0)
+        let (toWake, toProxy0) = classifySleepers(d, act0, bs0, dyn0, box0, wLin * wLin, wAng * wAng, 0, n0, Set#{}, Set#{});
+        let hasWake = not Set.isEmpty(toWake);
+        if (not hasWake and Set.isEmpty(toProxy0))
+            solveActive(rc, d, (act0, bs0, dyn0, he0, lid0, rot0, box0, sph0, proxy0), n0, false)
         else {
-            let proxyVec = Set.toList(toProxy) |> List.toVector;
-            let n = n0 + Vector.length(proxyVec);
+            let d1 = if (hasWake) wakeBodiesNoCache(rc, d, toWake) else d;
+            let toProxy1 = if (hasWake) addWakeNeighborProxies(d#cache, toWake, toProxy0) else toProxy0;
+            let toProxy = if (hasWake) Set.difference(toProxy1, toWake) else toProxy1;
+            let extraVec = Set.toList(if (hasWake) Set.union(toWake, toProxy) else toProxy) |> List.toVector;
+            let ne = Vector.length(extraVec);
+            let n = n0 + ne;
             let act = Array.repeat(rc, n, 0);
             let proxy = Array.repeat(rc, n, false);
-            mergeActiveAndProxy(act0, n0, proxyVec, Vector.length(proxyVec), act, proxy, 0, 0, 0);
             let bs = Array.repeat(rc, n * bStride(), 0.0);
             let dyn = Array.repeat(rc, n, false);
             let he = Array.repeat(rc, n * 3, 0.0);
             let lid = Array.repeat(rc, n, 0);
             let sph = Array.repeat(rc, n, false);
-            packAll(d, act, proxy, bs, dyn, he, lid, sph, 0, n);
             let rot = Array.repeat(rc, n * 9, 0.0);
             let box = Array.repeat(rc, n * 6, 0.0);
-            fillRotAndBox(bs, he, sph, rot, box, 0, n);
-            solveActive(rc, d, (act, bs, dyn, he, lid, rot, box, sph, proxy), n)
+            mergePacked(d1, (act0, bs0, dyn0, he0, lid0, rot0, box0, sph0), n0, extraVec, ne, toProxy,
+                        (act, bs, dyn, he, lid, rot, box, sph, proxy), 0, 0, 0);
+            solveActive(rc, d1, (act, bs, dyn, he, lid, rot, box, sph, proxy), n, hasWake)
         }
     }
 
-    def mergeActiveAndProxy(act0: Array[Int32, r], n0: Int32, pvec: Vector[Int32], np: Int32,
-                            act: Array[Int32, r], proxy: Array[Bool, r], i: Int32, j: Int32, k: Int32): Unit \ r =
-        if (i >= n0 and j >= np) ()
-        else if (j >= np or (i < n0 and Array.get(i, act0) < Vector.get(j, pvec))) {
-            Array.put(Array.get(i, act0), k, act);
-            Array.put(false, k, proxy);
-            mergeActiveAndProxy(act0, n0, pvec, np, act, proxy, i + 1, j, k + 1)
-        } else {
-            Array.put(Vector.get(j, pvec), k, act);
-            Array.put(true, k, proxy);
-            mergeActiveAndProxy(act0, n0, pvec, np, act, proxy, i, j + 1, k + 1)
+    /// 起こした体の AABB（d#cache 内の既存の値）に触れる他の眠った体を静的 proxy に加える。
+    def addWakeNeighborProxies(cache: PhysicsWorld3d.Internal.Data.Cache, toWake: Set[Int32], acc: Set[Int32]): Set[Int32] =
+        let (sorted, sbox, width) = cache;
+        addWakeNeighborLoop(sorted, sbox, width, toWake, 0, Vector.length(sorted), acc)
+
+    def addWakeNeighborLoop(sorted: Vector[Int32], sbox: Vector[Float64], width: Float64, toWake: Set[Int32],
+                            k: Int32, n: Int32, acc: Set[Int32]): Set[Int32] =
+        if (k >= n) acc
+        else if (Set.memberOf(Vector.get(k, sorted), toWake)) {
+            let minX = Vector.get(k * 6, sbox);
+            let lo = firstFrom(sbox, minX - width - margin() - 0.001, 0, n);
+            let next = scanSleepersBox(sorted, sbox, minX, Vector.get(k * 6 + 1, sbox), Vector.get(k * 6 + 2, sbox),
+                                       Vector.get(k * 6 + 3, sbox), Vector.get(k * 6 + 4, sbox), Vector.get(k * 6 + 5, sbox), lo, acc);
+            addWakeNeighborLoop(sorted, sbox, width, toWake, k + 1, n, next)
+        } else addWakeNeighborLoop(sorted, sbox, width, toWake, k + 1, n, acc)
+
+    /// すでに詰めた act0 を再利用しつつ、追加分（起こした体＋静的 proxy）だけ packOne + fillRotAndBoxOne して id 順に並べる。
+    def mergePacked(d: Data, src: (Array[Int32, r], Array[Float64, r], Array[Bool, r], Array[Float64, r], Array[Int32, r], Array[Float64, r], Array[Float64, r], Array[Bool, r]),
+                    n0: Int32, extra: Vector[Int32], ne: Int32, proxySet: Set[Int32],
+                    dst: (Array[Int32, r], Array[Float64, r], Array[Bool, r], Array[Float64, r], Array[Int32, r], Array[Float64, r], Array[Float64, r], Array[Bool, r], Array[Bool, r]),
+                    i: Int32, j: Int32, k: Int32): Unit \ r =
+        if (i >= n0 and j >= ne) ()
+        else {
+            let (act0, bs0, dyn0, he0, lid0, rot0, box0, sph0) = src;
+            let (act, bs, dyn, he, lid, rot, box, sph, proxy) = dst;
+            if (j >= ne or (i < n0 and Array.get(i, act0) < Vector.get(j, extra))) {
+                Array.put(Array.get(i, act0), k, act);
+                Array.put(false, k, proxy);
+                copyOut(bs0, i * bStride(), 0, bs, k * bStride(), bStride());
+                Array.put(Array.get(i, dyn0), k, dyn);
+                copyOut(he0, i * 3, 0, he, k * 3, 3);
+                Array.put(Array.get(i, lid0), k, lid);
+                Array.put(Array.get(i, sph0), k, sph);
+                copyOut(rot0, i * 9, 0, rot, k * 9, 9);
+                copyOut(box0, i * 6, 0, box, k * 6, 6);
+                mergePacked(d, src, n0, extra, ne, proxySet, dst, i + 1, j, k + 1)
+            } else {
+                let g = Vector.get(j, extra);
+                let isProxy = Set.memberOf(g, proxySet);
+                Array.put(g, k, act);
+                Array.put(isProxy, k, proxy);
+                packOne(d, g, isProxy, bs, dyn, he, lid, sph, k);
+                fillRotAndBoxOne(bs, he, sph, rot, box, k);
+                mergePacked(d, src, n0, extra, ne, proxySet, dst, i, j + 1, k + 1)
+            }
         }
 
     def solveActive(rc: Region[r], d: Data, a: (Array[Int32, r], Array[Float64, r], Array[Bool, r], Array[Float64, r], Array[Int32, r], Array[Float64, r], Array[Float64, r], Array[Bool, r], Array[Bool, r]),
-                    n: Int32): (Data, List[Int32]) \ r =
+                    n: Int32, needCache: Bool): (Data, List[Int32]) \ r =
         let (act, bs, dyn, he, lid, rot, box, sph, proxy) = a;
         let keys = Array.repeat(rc, n, 0i64);
         let order = Array.repeat(rc, n, 0);
@@ -79,7 +117,8 @@ pub mod PhysicsWorld3d.Internal.Step {
         let (ptF, ptI, ptK, mKeys, mSpans) = out;
         let ptKv = MutList.toVector(ptK);
         let pts = (MutList.toVector(ptF), MutList.toVector(ptI), ptKv);
-        let pab = Array.repeat(rc, MutList.size(ptK) * 2, 0);
+        let ptCount = Vector.length(ptKv);
+        let pab = Array.repeat(rc, ptCount * 2, 0);
         let sv: Solve[_] = { bs = bs, dyn = dyn, pab = pab, n = n };
         let s = d#settings;
         let impulses = PhysicsWorld3d.Internal.Solver.solveStep(rc, sv, pts, d#warm,
@@ -96,8 +135,12 @@ pub mod PhysicsWorld3d.Internal.Step {
         let prev = Vector.toArray(rc, d#prev);
         unpackAll(bs, act, proxy, next, prev, 0, n);
         let broken = brokenFrom(bs, dyn, lid, 0, n, Nil);
-        let base = { state = Array.toVector(next), prev = Array.toVector(prev), warm = warm, steps = d#steps + 1i64, points = Vector.length(ptKv) | d };
-        (if (slept == 0) base else putToSleep(rc, base, act, sleepNow, n, slept), broken)
+        let base = { state = Array.toVector(next), prev = Array.toVector(prev), warm = warm, steps = d#steps + 1i64, points = ptCount | d };
+        let finalData =
+            if (slept > 0) putToSleep(rc, base, act, sleepNow, n, slept)
+            else if (needCache) { cache = buildCache(rc, base) | base }
+            else base;
+        (finalData, broken)
 
     /// 位置・速さ・向きのどれかが NaN・無限大になった動く体の id（id の順）。
     // WhyNot: 13 個の和が有限かで見る — 1 個ずつ比べると体の数 × 13 回の分岐が毎刻み乗る。
@@ -134,34 +177,38 @@ pub mod PhysicsWorld3d.Internal.Step {
                 sph: Array[Bool, r], i: Int32, n: Int32): Unit \ r =
         if (i >= n) ()
         else {
-            let g = Array.get(i, act);
-            let o = i * bStride();
-            let so = g * stateStride();
-            copyState(d#state, so, bs, o, 0);
-            Array.put(Vector.get(so + 13, d#state), o + 31, bs);
-            Array.put(1.0, o + 35, bs);
-            Array.put(Array.get(o, bs), o + 24, bs); Array.put(Array.get(o + 1, bs), o + 25, bs); Array.put(Array.get(o + 2, bs), o + 26, bs);
-            Array.put(Array.get(o + 3, bs), o + 27, bs); Array.put(Array.get(o + 4, bs), o + 28, bs);
-            Array.put(Array.get(o + 5, bs), o + 29, bs); Array.put(Array.get(o + 6, bs), o + 30, bs);
-            let hx = Vector.get(g * 3, d#halfs);
-            let hy = Vector.get(g * 3 + 1, d#halfs);
-            let hz = Vector.get(g * 3 + 2, d#halfs);
-            Array.put(hx, i * 3, he); Array.put(hy, i * 3 + 1, he); Array.put(hz, i * 3 + 2, he);
-            Array.put(Vector.get(g, d#ids), i, lid);
-            let isDyn = (not Array.get(i, proxy)) and Vector.get(g, d#isDynamic);
-            let isSph = Vector.get(g, d#isSphere);
-            Array.put(isDyn, i, dyn);
-            Array.put(isSph, i, sph);
-            if (isDyn) {
-                let m = PhysicsWorld3d.Internal.Shape.massOfParts(isSph, hx, hy, hz);
-                Array.put(1.0 / m, o + 13, bs);
-                Array.put(PhysicsWorld3d.Internal.Shape.inverseInertiaAxis(isSph, 0, hx, hy, hz), o + 20, bs);
-                Array.put(PhysicsWorld3d.Internal.Shape.inverseInertiaAxis(isSph, 1, hx, hy, hz), o + 21, bs);
-                Array.put(PhysicsWorld3d.Internal.Shape.inverseInertiaAxis(isSph, 2, hx, hy, hz), o + 22, bs);
-                PhysicsWorld3d.Internal.Solver.refreshInertia(bs, o)
-            } else ();
+            packOne(d, Array.get(i, act), Array.get(i, proxy), bs, dyn, he, lid, sph, i);
             packAll(d, act, proxy, bs, dyn, he, lid, sph, i + 1, n)
         }
+
+    def packOne(d: Data, g: Int32, isProxy: Bool, bs: Array[Float64, r], dyn: Array[Bool, r], he: Array[Float64, r], lid: Array[Int32, r],
+                sph: Array[Bool, r], i: Int32): Unit \ r =
+        let o = i * bStride();
+        let so = g * stateStride();
+        copyState(d#state, so, bs, o, 0);
+        Array.put(Vector.get(so + 13, d#state), o + 31, bs);
+        Array.put(1.0, o + 35, bs);
+        Array.put(Array.get(o, bs), o + 24, bs); Array.put(Array.get(o + 1, bs), o + 25, bs); Array.put(Array.get(o + 2, bs), o + 26, bs);
+        Array.put(Array.get(o + 3, bs), o + 27, bs); Array.put(Array.get(o + 4, bs), o + 28, bs);
+        Array.put(Array.get(o + 5, bs), o + 29, bs); Array.put(Array.get(o + 6, bs), o + 30, bs);
+        let hx = Vector.get(g * 3, d#halfs);
+        let hy = Vector.get(g * 3 + 1, d#halfs);
+        let hz = Vector.get(g * 3 + 2, d#halfs);
+        Array.put(hx, i * 3, he); Array.put(hy, i * 3 + 1, he); Array.put(hz, i * 3 + 2, he);
+        Array.put(Vector.get(g, d#ids), i, lid);
+        let isDyn = (not isProxy) and Vector.get(g, d#isDynamic);
+        let isSph = Vector.get(g, d#isSphere);
+        Array.put(isDyn, i, dyn);
+        Array.put(isSph, i, sph);
+        if (isDyn) {
+            let m = PhysicsWorld3d.Internal.Shape.massOfParts(isSph, hx, hy, hz);
+            Array.put(1.0 / m, o + 13, bs);
+            Array.put(PhysicsWorld3d.Internal.Shape.inverseInertiaAxis(isSph, 0, hx, hy, hz), o + 20, bs);
+            Array.put(PhysicsWorld3d.Internal.Shape.inverseInertiaAxis(isSph, 1, hx, hy, hz), o + 21, bs);
+            Array.put(PhysicsWorld3d.Internal.Shape.inverseInertiaAxis(isSph, 2, hx, hy, hz), o + 22, bs);
+            PhysicsWorld3d.Internal.Solver.refreshInertia(bs, o)
+        } else ();
+        ()
 
     def copyState(src: Vector[Float64], so: Int32, bs: Array[Float64, r], o: Int32, k: Int32): Unit \ r =
         if (k >= 13) ()
@@ -363,14 +410,18 @@ pub mod PhysicsWorld3d.Internal.Step {
             scanSleepersBox(sorted, sbox, minX, maxX, minY, maxY, minZ, maxZ, k + 1, next)
         }
 
-    /// 指定した番号の眠った体を起こす（静かな時間は 0 に戻す）。
-    def wakeBodies(d: Data, bodies: Set[Int32]): Data = region rc {
+    /// 指定した番号の眠った体を起こす（cache はまだ作り直さない — solveActive の終わりで 1 回だけ作り直す）。
+    def wakeBodiesNoCache(rc: Region[r], d: Data, bodies: Set[Int32]): Data \ r =
         let n = Vector.length(d#ids);
         let asleep = Vector.toArray(rc, d#asleep);
         let group = Vector.toArray(rc, d#group);
         let state = Vector.toArray(rc, d#state);
         let count = wakeEach(bodies, asleep, group, state, 0, n, 0);
-        let d1 = { asleep = Array.toVector(asleep), group = Array.toVector(group), state = Array.toVector(state), awake = d#awake + count | d };
+        { asleep = Array.toVector(asleep), group = Array.toVector(group), state = Array.toVector(state), awake = d#awake + count | d }
+
+    /// 指定した番号の眠った体を起こす（静かな時間は 0 に戻す・cache も更新する）。
+    def wakeBodies(d: Data, bodies: Set[Int32]): Data = region rc {
+        let d1 = wakeBodiesNoCache(rc, d, bodies);
         { cache = buildCache(rc, d1) | d1 }
     }
 
@@ -389,40 +440,44 @@ pub mod PhysicsWorld3d.Internal.Step {
     def fillRotAndBox(bs: Array[Float64, r], he: Array[Float64, r], sph: Array[Bool, r], rot: Array[Float64, r], box: Array[Float64, r], i: Int32, n: Int32): Unit \ r =
         if (i >= n) ()
         else {
-            let o = i * bStride();
-            let x = Array.get(o + 3, bs);
-            let y = Array.get(o + 4, bs);
-            let z = Array.get(o + 5, bs);
-            let w = Array.get(o + 6, bs);
-            let r9 = i * 9;
-            let ax0 = 1.0 - 2.0 * (y * y + z * z);
-            let ax1 = 2.0 * (x * y + w * z);
-            let ax2 = 2.0 * (x * z - w * y);
-            let ay0 = 2.0 * (x * y - w * z);
-            let ay1 = 1.0 - 2.0 * (x * x + z * z);
-            let ay2 = 2.0 * (y * z + w * x);
-            let az0 = 2.0 * (x * z + w * y);
-            let az1 = 2.0 * (y * z - w * x);
-            let az2 = 1.0 - 2.0 * (x * x + y * y);
-            Array.put(ax0, r9, rot); Array.put(ax1, r9 + 1, rot); Array.put(ax2, r9 + 2, rot);
-            Array.put(ay0, r9 + 3, rot); Array.put(ay1, r9 + 4, rot); Array.put(ay2, r9 + 5, rot);
-            Array.put(az0, r9 + 6, rot); Array.put(az1, r9 + 7, rot); Array.put(az2, r9 + 8, rot);
-            let ex = Array.get(i * 3, he);
-            let ey = Array.get(i * 3 + 1, he);
-            let ez = Array.get(i * 3 + 2, he);
-            let isSph = Array.get(i, sph);
-            let hx = if (isSph) ex else Float64.abs(ax0) * ex + Float64.abs(ay0) * ey + Float64.abs(az0) * ez;
-            let hy = if (isSph) ex else Float64.abs(ax1) * ex + Float64.abs(ay1) * ey + Float64.abs(az1) * ez;
-            let hz = if (isSph) ex else Float64.abs(ax2) * ex + Float64.abs(ay2) * ey + Float64.abs(az2) * ez;
-            let px = Array.get(o, bs);
-            let py = Array.get(o + 1, bs);
-            let pz = Array.get(o + 2, bs);
-            let b6 = i * 6;
-            Array.put(px - hx, b6, box); Array.put(px + hx, b6 + 1, box);
-            Array.put(py - hy, b6 + 2, box); Array.put(py + hy, b6 + 3, box);
-            Array.put(pz - hz, b6 + 4, box); Array.put(pz + hz, b6 + 5, box);
+            fillRotAndBoxOne(bs, he, sph, rot, box, i);
             fillRotAndBox(bs, he, sph, rot, box, i + 1, n)
         }
+
+    def fillRotAndBoxOne(bs: Array[Float64, r], he: Array[Float64, r], sph: Array[Bool, r], rot: Array[Float64, r], box: Array[Float64, r], i: Int32): Unit \ r =
+        let o = i * bStride();
+        let x = Array.get(o + 3, bs);
+        let y = Array.get(o + 4, bs);
+        let z = Array.get(o + 5, bs);
+        let w = Array.get(o + 6, bs);
+        let r9 = i * 9;
+        let ax0 = 1.0 - 2.0 * (y * y + z * z);
+        let ax1 = 2.0 * (x * y + w * z);
+        let ax2 = 2.0 * (x * z - w * y);
+        let ay0 = 2.0 * (x * y - w * z);
+        let ay1 = 1.0 - 2.0 * (x * x + z * z);
+        let ay2 = 2.0 * (y * z + w * x);
+        let az0 = 2.0 * (x * z + w * y);
+        let az1 = 2.0 * (y * z - w * x);
+        let az2 = 1.0 - 2.0 * (x * x + y * y);
+        Array.put(ax0, r9, rot); Array.put(ax1, r9 + 1, rot); Array.put(ax2, r9 + 2, rot);
+        Array.put(ay0, r9 + 3, rot); Array.put(ay1, r9 + 4, rot); Array.put(ay2, r9 + 5, rot);
+        Array.put(az0, r9 + 6, rot); Array.put(az1, r9 + 7, rot); Array.put(az2, r9 + 8, rot);
+        let ex = Array.get(i * 3, he);
+        let ey = Array.get(i * 3 + 1, he);
+        let ez = Array.get(i * 3 + 2, he);
+        let isSph = Array.get(i, sph);
+        let hx = if (isSph) ex else Float64.abs(ax0) * ex + Float64.abs(ay0) * ey + Float64.abs(az0) * ez;
+        let hy = if (isSph) ex else Float64.abs(ax1) * ex + Float64.abs(ay1) * ey + Float64.abs(az1) * ez;
+        let hz = if (isSph) ex else Float64.abs(ax2) * ex + Float64.abs(ay2) * ey + Float64.abs(az2) * ez;
+        let px = Array.get(o, bs);
+        let py = Array.get(o + 1, bs);
+        let pz = Array.get(o + 2, bs);
+        let b6 = i * 6;
+        Array.put(px - hx, b6, box); Array.put(px + hx, b6 + 1, box);
+        Array.put(py - hy, b6 + 2, box); Array.put(py + hy, b6 + 3, box);
+        Array.put(pz - hz, b6 + 4, box); Array.put(pz + hz, b6 + 5, box);
+        ()
 
     def leftScale(): Float64 = 8192.0
 
