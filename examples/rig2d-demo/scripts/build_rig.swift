@@ -164,7 +164,7 @@ let armsDownAll = removeWhiteBG(loadRGBA(srcArmsDown))
 let armsChestIm = removeWhiteBG(loadRGBA(srcArmsChest), clearInnerWhite: true)
 let faceSkinIm  = removeWhiteBG(loadRGBA(srcFaceSkin))
 let hairFrontIm = removeWhiteBG(loadRGBA(srcHairFront), clearInnerWhite: true)
-let hairAll     = removeWhiteBG(loadRGBA(srcHairBack))
+let hairAll     = removeWhiteBG(loadRGBA(srcHairBack), clearInnerWhite: true)
 let W = torsoIm.w, H = torsoIm.h
 
 // Split armsDown into arm_l / arm_r
