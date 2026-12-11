@@ -93,16 +93,39 @@ pub mod PhysicsWorld3d {
     /// 1 回で体の数ぶんの record を作る。
     pub def bodies(w: PhysicsWorld3d): Vector[BodyState] =
         let d = data(w);
-        Vector.range(0, Vector.length(d#ids)) |> Vector.map(i -> bodyAt(i, d))
+        let n = Vector.length(d#ids);
+        let st = d#state;
+        let ids = d#ids;
+        let isDyn = d#isDynamic;
+        let asleep = d#asleep;
+        let stride = PhysicsWorld3d.Internal.Data.stateStride();
+        region rc {
+            let out = Array.repeat(rc, n, {
+                id = 0, bodyType = RigidBody3d.BodyType.Fixed,
+                position = Vec3.zero(), rotation = Quat.identity(),
+                linearVelocity = Vec3.zero(), angularVelocity = Vec3.zero(),
+                isSleeping = false
+            });
+            fillBodies(ids, isDyn, asleep, st, stride, out, 0, n);
+            Array.toVector(out)
+        }
 
-    def bodyAt(i: Int32, d: Data): BodyState =
-        let o = i * PhysicsWorld3d.Internal.Data.stateStride();
-        let at = k -> Vector.get(o + k, d#state);
-        { id = Vector.get(i, d#ids),
-          bodyType = if (Vector.get(i, d#isDynamic)) RigidBody3d.BodyType.Dynamic else RigidBody3d.BodyType.Fixed,
-          position = Vec3.v3(at(0), at(1), at(2)), rotation = { x = at(3), y = at(4), z = at(5), w = at(6) },
-          linearVelocity = Vec3.v3(at(7), at(8), at(9)), angularVelocity = Vec3.v3(at(10), at(11), at(12)),
-          isSleeping = Vector.get(i, d#asleep) }
+    def fillBodies(ids: Vector[Int32], isDyn: Vector[Bool], asleep: Vector[Bool], st: Vector[Float64],
+                   stride: Int32, out: Array[BodyState, r], i: Int32, n: Int32): Unit \ r =
+        if (i >= n) ()
+        else {
+            let o = i * stride;
+            Array.put({
+                id = Vector.get(i, ids),
+                bodyType = if (Vector.get(i, isDyn)) RigidBody3d.BodyType.Dynamic else RigidBody3d.BodyType.Fixed,
+                position = Vec3.v3(Vector.get(o, st), Vector.get(o + 1, st), Vector.get(o + 2, st)),
+                rotation = { x = Vector.get(o + 3, st), y = Vector.get(o + 4, st), z = Vector.get(o + 5, st), w = Vector.get(o + 6, st) },
+                linearVelocity = Vec3.v3(Vector.get(o + 7, st), Vector.get(o + 8, st), Vector.get(o + 9, st)),
+                angularVelocity = Vec3.v3(Vector.get(o + 10, st), Vector.get(o + 11, st), Vector.get(o + 12, st)),
+                isSleeping = Vector.get(i, asleep)
+            }, i, out);
+            fillBodies(ids, isDyn, asleep, st, stride, out, i + 1, n)
+        }
 
     /// 描く用の姿勢: 前の刻みと今の刻みの間（alpha = 0〜1・ViewCtx#physicsAlpha）。位置は線形・向きは nlerp（短い側の弧）。居なければ None。
     // WhyNot: Quat.slerp を呼ばない — 三角関数で JVM と wasm のビットが分かれる（描くだけの値でも、物理のファイルに Num の三角関数を置かない）。

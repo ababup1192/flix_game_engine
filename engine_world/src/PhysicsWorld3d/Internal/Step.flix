@@ -553,12 +553,14 @@ pub mod PhysicsWorld3d.Internal.Step {
         let d1 = wakeTouching(rc, (px, py, pz, qx, qy, qz, qw), (hx, hy, hz), isSph, d0);
         let at = Physics.Internal.Keys.insertionPoint(id, d1#ids);
         let shift = Vector.map(g -> if (g >= at) g + 1 else g, d1#group);
+        let (sorted1, sbox1, width1) = d1#cache;
+        let shiftedCache = (Vector.map(g -> if (g >= at) g + 1 else g, sorted1), sbox1, width1);
         let d2 = { ids = insertAt(at, 1, Vector#{id}, d1#ids), isDynamic = insertAt(at, 1, Vector#{isDyn}, d1#isDynamic),
                    isSphere = insertAt(at, 1, Vector#{isSph}, d1#isSphere), halfs = insertAt(at, 3, Vector#{hx, hy, hz}, d1#halfs),
                    state = insertAt(at, stateStride(), Vector#{px, py, pz, qx, qy, qz, qw, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, d1#state),
                    prev = insertAt(at, 7, Vector#{px, py, pz, qx, qy, qz, qw}, d1#prev), asleep = insertAt(at, 1, Vector#{false}, d1#asleep),
-                   group = insertAt(at, 1, Vector#{-1}, shift), awake = d1#awake + (if (isDyn) 1 else 0) | d1 };
-        { cache = buildCache(rc, d2) | d2 }
+                   group = insertAt(at, 1, Vector#{-1}, shift), awake = d1#awake + (if (isDyn) 1 else 0), cache = shiftedCache | d1 };
+        d2
     }
 
     /// 姿勢 pose・寸法 half の体の AABB に（余白つきで）触れている眠った体を起こす。

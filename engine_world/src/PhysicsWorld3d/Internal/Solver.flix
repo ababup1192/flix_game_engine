@@ -331,10 +331,12 @@ pub mod PhysicsWorld3d.Internal.Solver {
             let jn = Array.get(o + 21, ps);
             let j1 = Array.get(o + 22, ps);
             let j2 = Array.get(o + 23, ps);
-            impulseAt(bs, ps, pab, k,
-                      jn * Array.get(o, ps) + j1 * Array.get(o + 3, ps) + j2 * Array.get(o + 6, ps),
-                      jn * Array.get(o + 1, ps) + j1 * Array.get(o + 4, ps) + j2 * Array.get(o + 7, ps),
-                      jn * Array.get(o + 2, ps) + j1 * Array.get(o + 5, ps) + j2 * Array.get(o + 8, ps));
+            if (jn != 0.0 or j1 != 0.0 or j2 != 0.0) {
+                impulseAt(bs, ps, pab, k,
+                          jn * Array.get(o, ps) + j1 * Array.get(o + 3, ps) + j2 * Array.get(o + 6, ps),
+                          jn * Array.get(o + 1, ps) + j1 * Array.get(o + 4, ps) + j2 * Array.get(o + 7, ps),
+                          jn * Array.get(o + 2, ps) + j1 * Array.get(o + 5, ps) + j2 * Array.get(o + 8, ps))
+            } else ();
             warmAll(bs, ps, pab, k + 1, m)
         }
 
@@ -359,51 +361,53 @@ pub mod PhysicsWorld3d.Internal.Solver {
             solveAll(bs, ps, pab, soft, useBias, k + 1, m)
         }
 
-    /// 刻みの頭の腕を、体 o の刻みの頭からの回転 dq（integrateOne が作る）で回した物を ps の dst へ。
-    // WhyNot: dq を点ごとに作り直さない — 体ごとに位置を進めた時に 1 回だけ作れば、点 × 回数ぶんの四元数の積が要らない。
-    def rotatedAnchor(bs: Array[Float64, r], o: Int32, ps: Array[Float64, r], src: Int32, dst: Int32): Unit \ r =
-        let dx = Array.get(o + 32, bs);
-        let dy = Array.get(o + 33, bs);
-        let dz = Array.get(o + 34, bs);
-        let dw = Array.get(o + 35, bs);
-        let vx = Array.get(src, ps);
-        let vy = Array.get(src + 1, ps);
-        let vz = Array.get(src + 2, ps);
-        let tx = 2.0 * (dy * vz - dz * vy);
-        let ty = 2.0 * (dz * vx - dx * vz);
-        let tz = 2.0 * (dx * vy - dy * vx);
-        Array.put(vx + dw * tx + (dy * tz - dz * ty), dst, ps);
-        Array.put(vy + dw * ty + (dz * tx - dx * tz), dst + 1, ps);
-        Array.put(vz + dw * tz + (dx * ty - dy * tx), dst + 2, ps)
-
     /// 点 k の法線（ばねで柔らかくした押し返し）を 1 回解く。
     // WhyNot: 離れを刻みの頭の離れに体の動きを足して出す — substep ごとにナローフェーズを回さない。
     def solveNormal(bs: Array[Float64, r], ps: Array[Float64, r], pab: Array[Int32, r], soft: Soft, useBias: Bool, k: Int32): Unit \ r =
         let o = k * sStride();
         let oa = Array.get(k * 2, pab) * bStride();
         let ob = Array.get(k * 2 + 1, pab) * bStride();
-        rotatedAnchor(bs, oa, ps, o + 9, o + 26);
-        rotatedAnchor(bs, ob, ps, o + 12, o + 29);
+        let rax = Array.get(o + 9, ps);
+        let ray = Array.get(o + 10, ps);
+        let raz = Array.get(o + 11, ps);
+        let rbx = Array.get(o + 12, ps);
+        let rby = Array.get(o + 13, ps);
+        let rbz = Array.get(o + 14, ps);
+        let (ax, ay, az) = if (Array.get(oa + 13, bs) == 0.0) (rax, ray, raz) else {
+            let qx = Array.get(oa + 32, bs); let qy = Array.get(oa + 33, bs); let qz = Array.get(oa + 34, bs); let qw = Array.get(oa + 35, bs);
+            let tx = 2.0 * (qy * raz - qz * ray); let ty = 2.0 * (qz * rax - qx * raz); let tz = 2.0 * (qx * ray - qy * rax);
+            (rax + qw * tx + (qy * tz - qz * ty), ray + qw * ty + (qz * tx - qx * tz), raz + qw * tz + (qx * ty - qy * tx))
+        };
+        let (bx, by, bz) = if (Array.get(ob + 13, bs) == 0.0) (rbx, rby, rbz) else {
+            let qx = Array.get(ob + 32, bs); let qy = Array.get(ob + 33, bs); let qz = Array.get(ob + 34, bs); let qw = Array.get(ob + 35, bs);
+            let tx = 2.0 * (qy * rbz - qz * rby); let ty = 2.0 * (qz * rbx - qx * rbz); let tz = 2.0 * (qx * rby - qy * rbx);
+            (rbx + qw * tx + (qy * tz - qz * ty), rby + qw * ty + (qz * tx - qx * tz), rbz + qw * tz + (qx * ty - qy * tx))
+        };
         let nx = Array.get(o, ps);
         let ny = Array.get(o + 1, ps);
         let nz = Array.get(o + 2, ps);
-        let dx = Array.get(ob, bs) - Array.get(ob + 24, bs) - (Array.get(oa, bs) - Array.get(oa + 24, bs)) + Array.get(o + 29, ps) - Array.get(o + 26, ps);
-        let dy = Array.get(ob + 1, bs) - Array.get(ob + 25, bs) - (Array.get(oa + 1, bs) - Array.get(oa + 25, bs)) + Array.get(o + 30, ps) - Array.get(o + 27, ps);
-        let dz = Array.get(ob + 2, bs) - Array.get(ob + 26, bs) - (Array.get(oa + 2, bs) - Array.get(oa + 26, bs)) + Array.get(o + 31, ps) - Array.get(o + 28, ps);
+        let dx = Array.get(ob, bs) - Array.get(ob + 24, bs) - (Array.get(oa, bs) - Array.get(oa + 24, bs)) + bx - ax;
+        let dy = Array.get(ob + 1, bs) - Array.get(ob + 25, bs) - (Array.get(oa + 1, bs) - Array.get(oa + 25, bs)) + by - ay;
+        let dz = Array.get(ob + 2, bs) - Array.get(ob + 26, bs) - (Array.get(oa + 2, bs) - Array.get(oa + 26, bs)) + bz - az;
         let sep = Array.get(o + 18, ps) + dx * nx + dy * ny + dz * nz;
         let speculative = sep > 0.0;
         let (biasRate, softMass, softImpulse, invH, _) = soft;
         let bias = if (speculative) sep * invH else if (useBias) Float64.max(biasRate * Float64.min(0.0, sep + slop()), -maxPushout()) else 0.0;
         let massScale = if (speculative or not useBias) 1.0 else softMass;
         let impulseScale = if (speculative or not useBias) 0.0 else softImpulse;
-        let vn = relativeAlong(bs, oa, ob, ps, o, nx, ny, nz);
+        let wax = Array.get(oa + 10, bs); let way = Array.get(oa + 11, bs); let waz = Array.get(oa + 12, bs);
+        let wbx = Array.get(ob + 10, bs); let wby = Array.get(ob + 11, bs); let wbz = Array.get(ob + 12, bs);
+        let rvx = Array.get(ob + 7, bs) + wby * rbz - wbz * rby - Array.get(oa + 7, bs) - (way * raz - waz * ray);
+        let rvy = Array.get(ob + 8, bs) + wbz * rbx - wbx * rbz - Array.get(oa + 8, bs) - (waz * rax - wax * raz);
+        let rvz = Array.get(ob + 9, bs) + wbx * rby - wby * rbx - Array.get(oa + 9, bs) - (wax * ray - way * rax);
+        let vn = rvx * nx + rvy * ny + rvz * nz;
         let old = Array.get(o + 21, ps);
         let delta = -Array.get(o + 15, ps) * massScale * (vn + bias) - impulseScale * old;
         let total = Float64.max(old + delta, 0.0);
         Array.put(total, o + 21, ps);
         Array.put(Float64.max(Array.get(o + 25, ps), total), o + 25, ps);
         let d = total - old;
-        impulseAt(bs, ps, pab, k, d * nx, d * ny, d * nz);
+        if (d != 0.0) impulseAt(bs, ps, pab, k, d * nx, d * ny, d * nz) else ();
         ()
 
     /// 点 k の摩擦（法線の衝撃 × 摩擦係数の円で挟む）を 1 回解く。
@@ -417,8 +421,15 @@ pub mod PhysicsWorld3d.Internal.Solver {
         let t2x = Array.get(o + 6, ps);
         let t2y = Array.get(o + 7, ps);
         let t2z = Array.get(o + 8, ps);
-        let v1 = relativeAlong(bs, oa, ob, ps, o, t1x, t1y, t1z);
-        let v2 = relativeAlong(bs, oa, ob, ps, o, t2x, t2y, t2z);
+        let rax = Array.get(o + 9, ps); let ray = Array.get(o + 10, ps); let raz = Array.get(o + 11, ps);
+        let rbx = Array.get(o + 12, ps); let rby = Array.get(o + 13, ps); let rbz = Array.get(o + 14, ps);
+        let wax = Array.get(oa + 10, bs); let way = Array.get(oa + 11, bs); let waz = Array.get(oa + 12, bs);
+        let wbx = Array.get(ob + 10, bs); let wby = Array.get(ob + 11, bs); let wbz = Array.get(ob + 12, bs);
+        let vx = Array.get(ob + 7, bs) + wby * rbz - wbz * rby - Array.get(oa + 7, bs) - (way * raz - waz * ray);
+        let vy = Array.get(ob + 8, bs) + wbz * rbx - wbx * rbz - Array.get(oa + 8, bs) - (waz * rax - wax * raz);
+        let vz = Array.get(ob + 9, bs) + wbx * rby - wby * rbx - Array.get(oa + 9, bs) - (wax * ray - way * rax);
+        let v1 = vx * t1x + vy * t1y + vz * t1z;
+        let v2 = vx * t2x + vy * t2y + vz * t2z;
         let old1 = Array.get(o + 22, ps);
         let old2 = Array.get(o + 23, ps);
         let a1 = old1 - Array.get(o + 16, ps) * v1;
@@ -432,7 +443,7 @@ pub mod PhysicsWorld3d.Internal.Solver {
         Array.put(n2, o + 23, ps);
         let d1 = n1 - old1;
         let d2 = n2 - old2;
-        impulseAt(bs, ps, pab, k, d1 * t1x + d2 * t2x, d1 * t1y + d2 * t2y, d1 * t1z + d2 * t2z);
+        if (d1 != 0.0 or d2 != 0.0) impulseAt(bs, ps, pab, k, d1 * t1x + d2 * t2x, d1 * t1y + d2 * t2y, d1 * t1z + d2 * t2z) else ();
         ()
 
     /// 跳ね返り（刻みの頭に bounceThreshold より速く近づいていて、押し返しが働いた点だけ）。
@@ -465,20 +476,24 @@ pub mod PhysicsWorld3d.Internal.Solver {
         let ob = Array.get(k * 2 + 1, pab) * bStride();
         let ima = Array.get(oa + 13, bs);
         let imb = Array.get(ob + 13, bs);
-        Array.put(Array.get(oa + 7, bs) - jx * ima, oa + 7, bs);
-        Array.put(Array.get(oa + 8, bs) - jy * ima, oa + 8, bs);
-        Array.put(Array.get(oa + 9, bs) - jz * ima, oa + 9, bs);
-        Array.put(Array.get(ob + 7, bs) + jx * imb, ob + 7, bs);
-        Array.put(Array.get(ob + 8, bs) + jy * imb, ob + 8, bs);
-        Array.put(Array.get(ob + 9, bs) + jz * imb, ob + 9, bs);
-        let rax = Array.get(o + 9, ps);
-        let ray = Array.get(o + 10, ps);
-        let raz = Array.get(o + 11, ps);
-        let rbx = Array.get(o + 12, ps);
-        let rby = Array.get(o + 13, ps);
-        let rbz = Array.get(o + 14, ps);
-        spin(bs, oa, -1.0, ray * jz - raz * jy, raz * jx - rax * jz, rax * jy - ray * jx);
-        spin(bs, ob, 1.0, rby * jz - rbz * jy, rbz * jx - rbx * jz, rbx * jy - rby * jx);
+        if (ima != 0.0) {
+            Array.put(Array.get(oa + 7, bs) - jx * ima, oa + 7, bs);
+            Array.put(Array.get(oa + 8, bs) - jy * ima, oa + 8, bs);
+            Array.put(Array.get(oa + 9, bs) - jz * ima, oa + 9, bs);
+            let rax = Array.get(o + 9, ps);
+            let ray = Array.get(o + 10, ps);
+            let raz = Array.get(o + 11, ps);
+            spin(bs, oa, -1.0, ray * jz - raz * jy, raz * jx - rax * jz, rax * jy - ray * jx)
+        } else ();
+        if (imb != 0.0) {
+            Array.put(Array.get(ob + 7, bs) + jx * imb, ob + 7, bs);
+            Array.put(Array.get(ob + 8, bs) + jy * imb, ob + 8, bs);
+            Array.put(Array.get(ob + 9, bs) + jz * imb, ob + 9, bs);
+            let rbx = Array.get(o + 12, ps);
+            let rby = Array.get(o + 13, ps);
+            let rbz = Array.get(o + 14, ps);
+            spin(bs, ob, 1.0, rby * jz - rbz * jy, rbz * jx - rbx * jz, rbx * jy - rby * jx)
+        } else ();
         ()
 
     /// 体 o の角速度へ sgn · I⁻¹ · (トルクの衝撃) を足す。
