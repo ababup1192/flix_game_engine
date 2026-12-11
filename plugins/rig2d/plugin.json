@@ -1,0 +1,11 @@
+{
+  "name": "rig2d",
+  "summary": "Live2D不要・外部JAR不要の純粋Flix 2D立ち絵リグ（マルチレイヤーFK/LBS・3D軸回転プロジェクタ・3x3ベジェ曲面ワープ・減衰バネ物理・キーフレームクリップ・自動瞬き/リップシンク・スロット差し替え）。Plugin.Rig2d（写して使う）",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "リグ JSON は Plugin.Rig2d.fromJson(raw) で読み込む。毎フレーム update で Plugin.Rig2d.stepSpring により髪・スカートのバネ物理を進め、view で Plugin.Rig2d.renderColorParts3D(model, poses, axes, warps, slots, rect, tint, alpha, z)（軽量構成なら renderColorParts）を呼ぶだけで描画アイテム一覧を返す。サンプルは examples/rig2d-demo/"
+}
