@@ -440,34 +440,43 @@ func cwebpArgs(src, dst string, quality int) []string {
 	return []string{"-quiet", "-q", strconv.Itoa(quality), "-m", "6", "-exact", "-metadata", "none", src, "-o", dst}
 }
 
-// planWebSounds は wav の元の長さとループ点を sounds に書き、Opus（WebM）への変換を組む。
+// planWebSounds は wav の元の長さとループ点を sounds に書き、wav / ogg / mp3 / flac の Opus（WebM）への変換を組む。
 func planWebSounds(out string, b *webBundle, c webCompress, enc webEncoders, taken map[string]bool) ([]webJob, []string) {
 	var notes []string
 	var jobs []webJob
-	wavs := 0
+	compressible := 0
 	planned := map[string]bool{}
 	keptBy := map[*regexp.Regexp]bool{}
 	for i := range b.Sounds {
 		s := &b.Sounds[i]
-		if strings.ToLower(path.Ext(s.Path)) != ".wav" {
+		ext := strings.ToLower(path.Ext(s.Path))
+		isWav := ext == ".wav"
+		isOtherAudio := ext == ".ogg" || ext == ".mp3" || ext == ".flac"
+		if !isWav && !isOtherAudio {
 			continue
 		}
-		wavs++
-		data, err := os.ReadFile(exportAssetPath(out, s.Path))
-		if err != nil {
-			notes = append(notes, fmt.Sprintf("%s を読めない — 元のまま配る（%v）", s.Path, err))
-			continue
-		}
-		h, err := wavfile.ReadHeader(data)
-		if err != nil {
-			notes = append(notes, fmt.Sprintf("%s は 8/16bit の PCM の wav でない — 元のまま配る（%v）", s.Path, err))
-			continue
-		}
-		rate := float64(h.SampleRate)
-		s.Seconds = float64(h.Frames) / rate
-		if h.Loop != nil {
-			s.LoopStart = float64(h.Loop.Start) / rate
-			s.LoopEnd = float64(h.Loop.End) / rate
+		compressible++
+		kbps := c.AudioBitrateKbps
+		if isWav {
+			data, err := os.ReadFile(exportAssetPath(out, s.Path))
+			if err != nil {
+				notes = append(notes, fmt.Sprintf("%s を読めない — 元のまま配る（%v）", s.Path, err))
+				continue
+			}
+			h, err := wavfile.ReadHeader(data)
+			if err != nil {
+				notes = append(notes, fmt.Sprintf("%s は 8/16bit の PCM の wav でない — 元のまま配る（%v）", s.Path, err))
+				continue
+			}
+			rate := float64(h.SampleRate)
+			s.Seconds = float64(h.Frames) / rate
+			if h.Loop != nil {
+				s.LoopStart = float64(h.Loop.Start) / rate
+				s.LoopEnd = float64(h.Loop.End) / rate
+			}
+			if h.Channels == 1 {
+				kbps /= 2
+			}
 		}
 		if kept := c.uncompressedGlobOf(s.Path); kept != nil {
 			keptBy[kept] = true
@@ -483,20 +492,17 @@ func planWebSounds(out string, b *webBundle, c webCompress, enc webEncoders, tak
 			continue
 		}
 		taken[target] = true
-		kbps := c.AudioBitrateKbps
-		if h.Channels == 1 {
-			kbps /= 2
-		}
 		ffmpeg := enc.FFmpeg
+		rateKbps := kbps
 		jobs = append(jobs, webJob{rel: s.Path, src: exportAssetPath(out, s.Path), dst: exportAssetPath(out, target),
-			encode: func(src, dst string) error { return runQuiet(ffmpeg, opusArgs(src, dst, kbps)...) }})
+			encode: func(src, dst string) error { return runQuiet(ffmpeg, opusArgs(src, dst, rateKbps)...) }})
 	}
 	for _, g := range c.UncompressedAudio {
 		if !keptBy[g.re] {
 			notes = append(notes, fmt.Sprintf("web.compress.uncompressedAudio の glob %q に当たる音が無い（sounds の道を確かめる）", g.Pattern))
 		}
 	}
-	if c.Audio && enc.FFmpeg == "" && wavs > 0 {
+	if c.Audio && enc.FFmpeg == "" && compressible > 0 {
 		notes = append(notes, "音は圧縮していない — libopus 付きの ffmpeg が見つからない。入れ方: brew install ffmpeg（Windows は winget install ffmpeg）")
 	}
 	return jobs, notes

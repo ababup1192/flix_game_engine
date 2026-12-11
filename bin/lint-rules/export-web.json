@@ -1,7 +1,7 @@
 {
   "note": "bin/fge export-web が写真寄りの png を既定で lossy の WebP にする判定の数（docs/web-export.md の「写真寄りの絵は既定で lossy」）。この JSON が source of truth。",
   "autoLossy": {
-    "minLosslessBytes": 49152,
+    "minLosslessBytes": 16384,
     "minOpaqueColors": 1024,
     "quality": 90,
     "transparentOpaqueShare": 0.8,

@@ -348,3 +348,33 @@ func TestFindWebToolInFindsToolOutsidePath(t *testing.T) {
 		t.Fatalf("got %q", got)
 	}
 }
+
+func TestPlanWebSoundsIncludesOggAndRespectsUncompressedAudio(t *testing.T) {
+	out := t.TempDir()
+	b := webBundle{
+		Sounds: []webSound{
+			{Name: "bgm", Path: "assets/sfx/bgm.ogg"},
+			{Name: "se", Path: "assets/sfx/keep.ogg"},
+		},
+	}
+	for _, s := range b.Sounds {
+		p := exportAssetPath(out, s.Path)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("OggS-dummy"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, err := resolveWebCompress(json.RawMessage(`{"compress": {"uncompressedAudio": ["assets/sfx/keep.ogg"]}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	jobs, notes := planWebSounds(out, &b, c, webEncoders{FFmpeg: "/usr/bin/ffmpeg"}, map[string]bool{})
+	if len(notes) != 0 {
+		t.Fatalf("notes = %v", notes)
+	}
+	if len(jobs) != 1 || jobs[0].rel != "assets/sfx/bgm.ogg" || !strings.HasSuffix(jobs[0].dst, "bgm.webm") {
+		t.Fatalf("jobs = %+v", jobs)
+	}
+}
