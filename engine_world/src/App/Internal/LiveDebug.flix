@@ -84,6 +84,7 @@ pub mod App.Internal.LiveDebug {
     pub def isReadOnlyGetRoute(path: String): Bool = match path {
         case "/help"   => true
         case "/state"  => true
+        case "/diag"   => true
         case "/starts" => true
         case "/shots"  => true
         case _         => false
