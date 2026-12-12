@@ -7,7 +7,7 @@
 /// 絵の k 番目（texReads の並び）は binding 1 + 2k の texture_2d<f32>（`uTexK`）と 2 + 2k の sampler（`uTexKSampler`）。
 /// GL の描き先と違い、WebGPU の描き先の texture は上の行が先なので、読む uv の上下は返さない（GLSL の uTexFlipN は無い）。
 pub mod ShaderGen.Wgsl {
-    use ShaderGen.{joinParts, wgslModeKey, copyModeKey, withParamScope, texScopeFrom, mainStatements, materialStatements, metalRoughWidth}
+    use ShaderGen.{joinParts, wgslModeKey, copyModeKey, withParamScope, texScopeFrom, mainStatements, materialStatementsWithBump, metalRoughWidth}
 
     /// draw ごとの値の 1 つ（`SgValues` の欄。並びの順が uniform buffer の Float32 の位置）。
     /// RectPos・RectSize = 2D の面の矩形（px）・Time = uTime・Alpha = 面の濃さ（uAlpha）・TexLevels(k) = k 番の絵の mip のレベルの数（3D の材質）・Param(k) = paramNames の k 番。
@@ -100,20 +100,29 @@ pub mod ShaderGen.Wgsl {
     /// sg_frag = 画素の位置（@builtin(position)・左上が原点）。写しの絵の行は上が 0（GL と違い、ずらしの y を反転して読む）。
     pub def compile3dOpaqueCopy(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool,
                                 group: Int32, opaqueCopy: Bool, screenReflections: Bool): MaterialWgsl =
-        ShaderDoc.Internal.requireNoRectSize(spec, emission, metallicRoughness, compile3dUnchecked(spec, emission, metallicRoughness, materialOcclusion, group, opaqueCopy, screenReflections))
+        compile3dWithBump(spec, emission, metallicRoughness, None, materialOcclusion, group, opaqueCopy, screenReflections)
+
+    /// compile3dOpaqueCopy に GPU 高さ場バンプマップ（bumpField）を加えた版（None なら compile3dOpaqueCopy と 1 字も同じ）。
+    pub def compile3dWithBump(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade],
+                              bumpField: Option[{ height = ShaderDoc.Field, strength = Float64 }], materialOcclusion: Bool,
+                              group: Int32, opaqueCopy: Bool, screenReflections: Bool): MaterialWgsl =
+        ShaderDoc.Internal.requireNoRectSize(spec, emission, metallicRoughness, compile3dUnchecked(spec, emission, metallicRoughness, bumpField, materialOcclusion, group, opaqueCopy, screenReflections))
 
     /// 写しを読む材質の絵の binding（色の絵 = この番号・sampler = +1・矩形 = +2）。絵を読む材質の binding（1 + 2k）の後ろ。
     pub def copyBinding(): Int32 = 1 + 2 * Scene3d.maxMaterialTextures()
 
-    def compile3dUnchecked(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool,
+    def compile3dUnchecked(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade],
+                           bumpField: Option[{ height = ShaderDoc.Field, strength = Float64 }], materialOcclusion: Bool,
                            group: Int32, opaqueCopy: Bool, screenReflections: Bool): MaterialWgsl =
-        let reads = ShaderDoc.materialTexReads(spec, emission, metallicRoughness);
-        let params = ShaderDoc.materialParamNames(spec, emission, metallicRoughness);
+        let bumpOpt = Option.map(b -> b#height, bumpField);
+        let hasBump = Option.nonEmpty(bumpField);
+        let reads = ShaderDoc.materialTexReadsWithBump(spec, emission, metallicRoughness, bumpOpt);
+        let params = ShaderDoc.materialParamNamesWithBump(spec, emission, metallicRoughness, bumpOpt);
         let readsTextures = not List.isEmpty(reads);
         let scope = Map.insert(wgslModeKey(), 0, withParamScope(params, texScopeFrom(reads)));
         let tex = if (opaqueCopy) Map.insert(copyModeKey(), 0, scope) else scope;
         let width = if (Option.isEmpty(metallicRoughness)) 2 else metalRoughWidth(materialOcclusion);
-        let stmts = materialStatements(spec, emission, metallicRoughness, width, tex, readsTextures);
+        let stmts = materialStatementsWithBump(spec, emission, metallicRoughness, bumpField, width, tex, readsTextures);
         let slots = UniformSlot.Time :: List.append(List.mapWithIndex((k, _) -> UniformSlot.TexLevels(k), reads), paramSlots(params));
         let head = uniformLets(slots) + "    let sg_uv = vUv;\n    let sg_normal = normalize(vNormal);\n";
         let indent = (lines: List[String]) -> lines |> List.map(st -> "    " + st + "\n") |> joinParts;
@@ -122,6 +131,15 @@ pub mod ShaderGen.Wgsl {
             case None        => ""
             case Some(lines) => "fn materialCutoutAlpha(" + args + ") -> f32 {\n" + head + indent(lines) + "}\n"
         };
+        let structDecl =
+            if (hasBump) "struct SgMaterial { albedo: vec4f, emission: vec3f, metalRough: vec${width}f, bumpHeight: f32 };\n"
+            else "struct SgMaterial { albedo: vec4f, emission: vec3f, metalRough: vec${width}f };\n";
+        let initVars =
+            "    var albedo = vec4f(0.0);\n    var emission = vec3f(0.0);\n    var metalRough = vec${width}f(0.0);\n" +
+            (if (hasBump) "    var bumpHeight = 0.0;\n" else "");
+        let retStmt =
+            if (hasBump) "    return SgMaterial(albedo, emission, metalRough, bumpHeight);\n"
+            else "    return SgMaterial(albedo, emission, metalRough);\n";
         { declarations = valuesDecl(group, slots) + textureDecls(group, reads) + (if (opaqueCopy) copyDecls(group) else ""),
           functions = joinParts(
               prelude() ::
@@ -130,12 +148,12 @@ pub mod ShaderGen.Wgsl {
               (if (readsTextures) blurSource() + texMipSource() else "") ::
               divSource() ::
               (if (opaqueCopy) copySource() + (if (screenReflections) ssrSource() else "") else "") ::
-              "struct SgMaterial { albedo: vec4f, emission: vec3f, metalRough: vec${width}f };\n" ::
+              structDecl ::
               "fn materialEval(" + args + ") -> SgMaterial {\n" ::
               head ::
-              "    var albedo = vec4f(0.0);\n    var emission = vec3f(0.0);\n    var metalRough = vec${width}f(0.0);\n" ::
+              initVars ::
               indent(stmts#eval) ::
-              "    return SgMaterial(albedo, emission, metalRough);\n" ::
+              retStmt ::
               "}\n" ::
               cutoutFunction :: Nil),
           slots = slots,

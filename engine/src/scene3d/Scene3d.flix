@@ -276,7 +276,10 @@ pub mod Scene3d {
                                       texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, decal = Bool,
                                       occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset],
                                       normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], readsOffset = Lazy[Bool], reflections = Reflections, transmissionFresnel = Bool,
-                                      clearcoat = Option[Clearcoat] }
+                                      clearcoat = Option[Clearcoat], bumpField = Option[BumpField] }
+
+    /// 高さ場（ShaderDoc.Field）から GPU で画面空間微分法線を計算するプロシージャルバンプ（strength = 凹凸の強さ）。
+    pub type alias BumpField = { height = ShaderDoc.Field, strength = Float64 }
 
     /// 頂点シェーダーが world の頂点を動かす量（Unreal の材質の World Position Offset）。Wind = 風で揺らす・Waves = Gerstner 波で揺らし、法線も波から出す。
     // WhyNot: 風の値を MaterialFields に平らに並べない — 後で足すカメラを向く板（billboard）も同じ頂点シェーダーの差し込みで、どちらか 1 つしか当てない。
@@ -329,7 +332,14 @@ pub mod Scene3d {
                                     blend = false, doubleSided = false, emissionIntensity = 1.0,
                                     metallicRoughness = None, metallicRoughnessShade = None, shaderHash = lazy 0i64, texReads = lazy Nil,
                                     maxMipLevels = Int32.maxValue(), screenAoOnBlend = false, decal = false, occlusion = None,
-                                    cutoutThreshold = defaultCutoutThreshold(), worldPositionOffset = None, normalFlows = None, seesThrough = lazy false, readsOffset = lazy false, reflections = Reflections.EnvironmentMap, transmissionFresnel = false, clearcoat = None } |> withShaderKeys)
+                                    cutoutThreshold = defaultCutoutThreshold(), worldPositionOffset = None, normalFlows = None, seesThrough = lazy false, readsOffset = lazy false, reflections = Reflections.EnvironmentMap, transmissionFresnel = false, clearcoat = None, bumpField = None } |> withShaderKeys)
+
+    /// 高さ場（ShaderDoc.Field）から GPU で法線を計算するバンプマップを付ける（Texture3d 不要・リアルタイム uniform 対応）。
+    pub def withBumpField(height: ShaderDoc.Field, strength: Float64, m: Material3d): Material3d =
+        let MaterialData.MaterialData(r) = m;
+        MaterialData.MaterialData(withShaderKeys({ bumpField = Some({ height = height, strength = Float64.max(0.0, strength) }) | r }))
+    /// 材質が GPU 高さ場バンプマップ（withBumpField）を持つか。
+    pub def hasBumpField(m: MaterialFields): Bool = Option.nonEmpty(m#bumpField)
 
     /// spec の Tex の絵を読む mip のレベルの数を levels までにする（1 以上に直す。1 なら縮んでも元の絵だけを読む）。
     /// ドット絵のアトラスを貼る材質で、遠くや斜めで 1 つのタイルが 1 画素より小さく縮んだ所に隣のタイルの色が混ざるのを止める（atlasMipLevelsFor）。

@@ -291,6 +291,22 @@ pub mod ShaderDoc.Internal.SpecKey {
         Ref.get(acc)
     }
 
+    /// hashMaterial に高さ場バンプマップ（bumpField）を加えた版（None なら hashMaterial と同じ値）。
+    pub def hashMaterialWithBump(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade],
+                                 bump: Option[{ height = ShaderDoc.Field, strength = Float64 }]): Int64 =
+        match bump {
+            case None => hashMaterial(spec, emission, metallicRoughness)
+            case Some(bf) => region rc {
+                let acc = Ref.fresh(rc, hashMaterial(spec, emission, metallicRoughness));
+                let tok = (t: Int64) -> Ref.put(ContentHash.combine(t, Ref.get(acc)), acc);
+                let tex = (n: String) -> hashString(tok, n);
+                tok(7319i64);
+                hashFloat(tok, bf#strength);
+                hashField(tok, tex, bf#height);
+                Ref.get(acc)
+            }
+        }
+
 
     def hashFloat(tok: Int64 -> Unit \ ef, x: Float64): Unit \ ef =
         tok(Double.doubleToLongBits(x + 0.0))

@@ -241,7 +241,7 @@ mod Render3d.ScenePlan {
           blend = m#blend, doubleSided = m#doubleSided, coverage = isCoverageCutout(coverage, m),
           metallicRoughness = Option.nonEmpty(m#metallicRoughnessShade), screenAoOnBlend = Render3d.ProgramKey.screenAoOnBlendOf(variant, m),
           materialOcclusion = Scene3d.hasMaterialOcclusion(m), wind = Scene3d.Internal.Wind.isOffset(m),
-          normalLayers = Option.nonEmpty(m#normalFlows) and Option.nonEmpty(m#normalMap) and uv, opaqueCopy = force m#seesThrough or ssr, screenReflections = ssr, transmissionFresnel = m#transmissionFresnel and Option.nonEmpty(m#metallicRoughnessShade), clearcoat = Scene3d.hasClearcoat(m),
+          normalLayers = Option.nonEmpty(m#normalFlows) and Option.nonEmpty(m#normalMap) and uv, opaqueCopy = force m#seesThrough or ssr, screenReflections = ssr, transmissionFresnel = m#transmissionFresnel and Option.nonEmpty(m#metallicRoughnessShade), clearcoat = Scene3d.hasClearcoat(m), bumpField = Scene3d.hasBumpField(m),
           vertexTint = Option.nonEmpty(Mesh3d.Internal.vertexTintsOf(d#fields#mesh)), variant = drawVariant }
 
     /// プログラムの版の欄を 1 つの数にした物（Render3d.ProgramKey.materialKey の版の部分と同じ欄）。
@@ -249,7 +249,7 @@ mod Render3d.ScenePlan {
     def kindCodeOf(kind: ProgramKind): Int32 =
         let bit = (on, value) -> if (on) value else 0;
         bit(kind#skinned, 1) + bit(kind#uv, 2) + bit(kind#normalMap, 4) + bit(kind#lightmap, 8) + bit(kind#blend, 16) + bit(kind#doubleSided, 32)
-            + bit(kind#coverage, 64) + bit(kind#metallicRoughness, 128) + bit(kind#screenAoOnBlend, 8192) + bit(kind#materialOcclusion, 16384) + bit(kind#wind, 32768) + bit(kind#normalLayers, 65536) + bit(kind#opaqueCopy, 131072) + bit(kind#screenReflections, 262144) + bit(kind#transmissionFresnel, 524288) + bit(kind#vertexTint, 1048576) + bit(kind#clearcoat, 4194304) + Render3d.ProgramKey.kindCodeBitsOf(kind#variant)
+            + bit(kind#coverage, 64) + bit(kind#metallicRoughness, 128) + bit(kind#screenAoOnBlend, 8192) + bit(kind#materialOcclusion, 16384) + bit(kind#wind, 32768) + bit(kind#normalLayers, 65536) + bit(kind#opaqueCopy, 131072) + bit(kind#screenReflections, 262144) + bit(kind#transmissionFresnel, 524288) + bit(kind#vertexTint, 1048576) + bit(kind#clearcoat, 4194304) + bit(kind#bumpField, 8388608) + Render3d.ProgramKey.kindCodeBitsOf(kind#variant)
 
     // ── 候補に分ける ──
 

@@ -454,8 +454,9 @@ pub mod DrawHash {
         case { spec = spec, params = params, cutout = cutout, emission = emission, normalMap = normalMap, wrap = wrap,
                blend = blend, doubleSided = doubleSided, emissionIntensity = emissionIntensity,
                metallicRoughness = metallicRoughness, metallicRoughnessShade = metallicRoughnessShade, shaderHash = _, texReads = _, maxMipLevels = maxMipLevels,
-               screenAoOnBlend = screenAoOnBlend, decal = _, occlusion = _, cutoutThreshold = cutoutThreshold, worldPositionOffset = _, normalFlows = normalFlows, seesThrough = _, readsOffset = _, reflections = reflections, transmissionFresnel = transmissionFresnel, clearcoat = clearcoat } =>
+               screenAoOnBlend = screenAoOnBlend, decal = _, occlusion = _, cutoutThreshold = cutoutThreshold, worldPositionOffset = _, normalFlows = normalFlows, seesThrough = _, readsOffset = _, reflections = reflections, transmissionFresnel = transmissionFresnel, clearcoat = clearcoat, bumpField = bumpField } =>
             putStr(out, ToString.toString(ShaderJson.toJson(spec)));
+            bumpField |> Option.forEach(bf -> { out.writeByte(0x42); putF(out, bf#strength); putStr(out, ToString.toString(ShaderJson.toJson(shadeSpec(ShaderDoc.Shade.Rgb({ r = bf#height, g = ShaderDoc.Field.Const(0.0), b = ShaderDoc.Field.Const(0.0) }))))) });
             putSize(out, Map.size(params));
             params |> Map.forEach((name, v) -> { putStr(out, name); putF(out, v) });
             putBool(out, cutout);

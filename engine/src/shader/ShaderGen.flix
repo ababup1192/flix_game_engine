@@ -281,19 +281,27 @@ pub mod ShaderGen {
     /// sg_view = (目からこの画素までの直線の距離, 目からこの画素への向きの y)。偽なら字は compile3d のまま（葉は 0 と 1000）。
     pub def compile3dOpaqueCopy(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool,
                                 opaqueCopy: Bool, screenReflections: Bool): MaterialGlsl =
-        ShaderDoc.Internal.requireNoRectSize(spec, emission, metallicRoughness, compile3dUnchecked(spec, emission, metallicRoughness, materialOcclusion, opaqueCopy, screenReflections))
+        compile3dWithBump(spec, emission, metallicRoughness, None, materialOcclusion, opaqueCopy, screenReflections)
+
+    /// compile3dOpaqueCopy に GPU 高さ場バンプマップ（bumpField）を加えた版（None なら compile3dOpaqueCopy と 1 字も同じ）。
+    pub def compile3dWithBump(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade],
+                              bumpField: Option[{ height = ShaderDoc.Field, strength = Float64 }], materialOcclusion: Bool,
+                              opaqueCopy: Bool, screenReflections: Bool): MaterialGlsl =
+        ShaderDoc.Internal.requireNoRectSize(spec, emission, metallicRoughness, compile3dUnchecked(spec, emission, metallicRoughness, bumpField, materialOcclusion, opaqueCopy, screenReflections))
 
     /// 写しを読む材質の materialEval の増える引数（GLSL）。
     def copyParamsGlsl(): String = "vec2 sg_frag, vec2 sg_bend, vec2 sg_view"
 
-    def compile3dUnchecked(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool,
+    def compile3dUnchecked(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade],
+                           bumpField: Option[{ height = ShaderDoc.Field, strength = Float64 }], materialOcclusion: Bool,
                            opaqueCopy: Bool, screenReflections: Bool): MaterialGlsl =
-        let reads = ShaderDoc.materialTexReads(spec, emission, metallicRoughness);
-        let params = ShaderDoc.materialParamNames(spec, emission, metallicRoughness);
+        let bumpOpt = Option.map(b -> b#height, bumpField);
+        let reads = ShaderDoc.materialTexReadsWithBump(spec, emission, metallicRoughness, bumpOpt);
+        let params = ShaderDoc.materialParamNamesWithBump(spec, emission, metallicRoughness, bumpOpt);
         let readsTextures = not List.isEmpty(reads);
         let width = metalRoughWidth(materialOcclusion);
         let scope = withParamScope(params, texScopeFrom(reads));
-        let stmts = materialStatements(spec, emission, metallicRoughness, width, if (opaqueCopy) Map.insert(copyModeKey(), 0, scope) else scope, readsTextures);
+        let stmts = materialStatementsWithBump(spec, emission, metallicRoughness, bumpField, width, if (opaqueCopy) Map.insert(copyModeKey(), 0, scope) else scope, readsTextures);
         let indent = (lines: List[String]) -> lines |> List.map(st -> "    " + st + "\n") |> joinParts;
         let cutoutFunction = match stmts#cutout {
             case None => ""
@@ -312,6 +320,7 @@ pub mod ShaderGen {
               divSource() ::
               (if (opaqueCopy) copySource() + (if (screenReflections) ssrSource() else "") else "") ::
               "void materialEval(out vec4 albedo, out vec3 emission" + (if (Option.nonEmpty(metallicRoughness)) ", out vec${width} metalRough" else "") +
+                  (if (Option.nonEmpty(bumpField)) ", out float bumpHeight" else "") +
                   (if (opaqueCopy) ", " + copyParamsGlsl() else "") + ") {\n" ::
               "    vec2 sg_uv = vUv;\n" ::
               "    vec3 sg_normal = normalize(vNormal);\n" ::
@@ -325,8 +334,9 @@ pub mod ShaderGen {
     /// 材質の文: eval = albedo・emission・metalRough へ代入する文（binding の宣言から）・cutout = 絵を読む材質だけ、mip のレベル 0 で読み直した α を返す文。
     /// tex = 絵と Param の番号の表（wgslModeKey() があれば WGSL の字）・readsTextures = 材質が絵を読むか。
     /// width = metalRough の成分の数（metalRoughWidth）。
-    def materialStatements(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], width: Int32,
-                           tex: Map[String, Int32], readsTextures: Bool): { eval = List[String], cutout = Option[List[String]] } =
+    def materialStatementsWithBump(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade],
+                                   bumpField: Option[{ height = ShaderDoc.Field, strength = Float64 }], width: Int32,
+                                   tex: Map[String, Int32], readsTextures: Bool): { eval = List[String], cutout = Option[List[String]] } =
         let mipTex = Map.insert(mipModeKey(), 0, tex);
         // WhyNot: WGSL で頂点を動かした量を materialEval の引数にしない — 引数を足すと、読まない材質の frag の字（呼ぶ側の template）まで変わる。frag の main が置く private の sg_offset を読む。
         let baseEnv = Map#{ worldKey() => "vWorld", normalKey() => "sg_normal", colorKey() => "vColor", offsetKey() => if (isWgsl(tex)) "sg_offset" else "vOffset" };
@@ -346,7 +356,12 @@ pub mod ShaderGen {
                 ("metalRough = " + clampUnitN(tex, width, "(" + shadeExpr(0.0, shade, uv, env, mipTex) + swizzle) + ";") :: Nil
             case None        => Nil
         };
-        let eval = finishReads(vec4BindingHead(tex), List.append(List.reverse(bindingStatements(spec#bindings, uv, baseEnv, mipTex)), albedo :: glowStmt :: metalStmts));
+        let bumpStmts = match bumpField {
+            case Some(bf) =>
+                ("bumpHeight = (" + fieldExpr(bf#height, uv, env, mipTex) + ") * " + f(bf#strength) + ";") :: Nil
+            case None     => Nil
+        };
+        let eval = finishReads(vec4BindingHead(tex), List.append(List.reverse(bindingStatements(spec#bindings, uv, baseEnv, mipTex)), albedo :: glowStmt :: List.append(metalStmts, bumpStmts)));
         let cutout = if (not readsTextures) None else {
             let level0 = Map.insert(level0ModeKey(), 0, tex);
             let alphaExpr = match spec#out {

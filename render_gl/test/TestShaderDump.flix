@@ -219,21 +219,21 @@ mod TestShaderDump {
                 let (uv, normalMap) = un;
                 (if (skinned) false :: Nil else flags()) |> List.map(lightmap -> {
                     let k = { skinned = skinned, uv = uv, normalMap = normalMap, lightmap = lightmap, blend = false, doubleSided = false,
-                              coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, variant = v };
+                              coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = v };
                     (Render3dGlsl.materialVertexSourceFor({ skinned = skinned, uv = uv, lightmap = lightmap }, psx),
                      Render3dWgsl.materialVertexSourceFor(uv, lightmap, skinned, psx), Render3dShaders.materialInputs(k))
                 })
             }));
             let windy = (false :: true :: Nil) |> List.map(skinned -> {
                 let k = { skinned = skinned, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = true,
-                          coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = true, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, variant = v };
+                          coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = true, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = v };
                 (Render3dGlsl.materialVertexSourceOf({ skinned = skinned, uv = true, lightmap = false }, psx, true),
                  Render3dWgsl.materialVertexSourceOf(true, false, skinned, psx, true), Render3dShaders.materialInputs(k))
             });
             // 頂点の tint の版は GLSL だけ（WGSL の字は無い）。WGSL の側は tint の無い版を並べる（出口の並びは同じ）。
             let tinted = (false :: true :: Nil) |> List.map(uv -> {
                 let k = { skinned = false, uv = uv, normalMap = false, lightmap = false, blend = false, doubleSided = false,
-                          coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = true, variant = v };
+                          coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = true, bumpField = false, variant = v };
                 (Render3dGlsl.materialVertexSourceTinted({ skinned = false, uv = uv, lightmap = false }, psx, false, true),
                  Render3dWgsl.materialVertexSourceFor(uv, false, false, psx), Render3dShaders.materialInputs(k))
             });

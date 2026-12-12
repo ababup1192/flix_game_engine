@@ -768,6 +768,13 @@ pub mod ShaderDoc {
     pub def materialParamNames(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade]): List[String] =
         paramNamesIn(materialFields(spec, emission, metallicRoughness))
 
+    /// materialParamNames に高さ場バンプマップ（bumpField）を加えた版。
+    pub def materialParamNamesWithBump(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade], bump: Option[Field]): List[String] =
+        match bump {
+            case None    => materialParamNames(spec, emission, metallicRoughness)
+            case Some(h) => paramNamesIn(List.append(materialFields(spec, emission, metallicRoughness), h :: Nil))
+        }
+
     /// 材質の全部の場（spec → emission → metallicRoughness の順。この並びが Param と Tex の番号の正典）。
     // WhyNot: metallicRoughness を emission の Option[Shade] に混ぜない — 同じ型の 2 つを取り違えても型で止まらない。並びの 3 番目に固定する。
     def materialFields(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade]): List[Field] =
@@ -785,6 +792,13 @@ pub mod ShaderDoc {
     /// 初出順で足す。この並びが 3D の GLSL の sampler の番号（uTex0…）と GL の unit の番号の正典（ShaderGen.compile3d）。
     pub def materialTexReads(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade]): List[(String, FilterMode)] =
         texReadsIn(materialFields(spec, emission, metallicRoughness))
+
+    /// materialTexReads に高さ場バンプマップ（bumpField）を加えた版。
+    pub def materialTexReadsWithBump(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade], bump: Option[Field]): List[(String, FilterMode)] =
+        match bump {
+            case None    => materialTexReads(spec, emission, metallicRoughness)
+            case Some(h) => texReadsIn(List.append(materialFields(spec, emission, metallicRoughness), h :: Nil))
+        }
 
     /// 材質の tex / blur のうち、materialTexReads の limit 組目より後ろの組を読む物を 0 の Const に置き換える
     /// （GL の unit の数に収める。GL と CPU は同じ物を描く）。limit 組に収まる材質はそのまま返す。

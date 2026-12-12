@@ -821,15 +821,13 @@ pub mod Render3dShaders {
     /// metalRough の成分の数は ShaderGen.metalRoughWidth（materialOcclusion なら 3 = z が材質の AO）。
     // WhyNot: 木の call で書かない — ShaderGen の部品の materialEval は GLSL では out の引数で返し、WGSL では struct を返すので、1 つの呼び方の形にならない。
     /// opaqueCopy = 写しを読む材質（materialEval の引数に sg_frag・sg_bend・sg_view が増える。copyArgumentStatements が先に置く）。
-    def materialEval(metallicRoughness: Bool, materialOcclusion: Bool, opaqueCopy: Bool): ShaderAst.Statement =
-        let head = "vec4 albedo;\nvec3 emission;\n";
-        let extraGlsl = if (opaqueCopy) ", sg_frag, sg_bend, sg_view" else "";
-        let extraWgsl = if (opaqueCopy) ", sg_frag, sg_bend, sg_view" else "";
-        let wgslHead = "let material = materialEval(vUv, vWorld, vNormal, vColor" + extraWgsl + ");\nlet albedo = material.albedo;\nlet emission = material.emission;";
-        if (metallicRoughness)
-            ShaderAst.rawStatement(head + "vec${ShaderGen.metalRoughWidth(materialOcclusion)} metalRough;\nmaterialEval(albedo, emission, metalRough" + extraGlsl + ");",
-                                   wgslHead + "\nlet metalRough = material.metalRough;")
-        else ShaderAst.rawStatement(head + "materialEval(albedo, emission" + extraGlsl + ");", wgslHead)
+    def materialEval(metallicRoughness: Bool, materialOcclusion: Bool, opaqueCopy: Bool, bumpField: Bool): ShaderAst.Statement =
+        let head = "vec4 albedo;\nvec3 emission;\n" + (if (bumpField) "float bumpHeight;\n" else "");
+        let extra = (if (opaqueCopy) ", sg_frag, sg_bend, sg_view" else "");
+        let args = (if (bumpField) ", bumpHeight" else "") + extra;
+        let wgslHead = "let material = materialEval(vUv, vWorld, vNormal, vColor" + extra + ");\nlet albedo = material.albedo;\nlet emission = material.emission;" + (if (bumpField) "\nlet bumpHeight = material.bumpHeight;" else "");
+        if (metallicRoughness) ShaderAst.rawStatement(head + "vec${ShaderGen.metalRoughWidth(materialOcclusion)} metalRough;\nmaterialEval(albedo, emission, metalRough" + args + ");", wgslHead + "\nlet metalRough = material.metalRough;")
+        else ShaderAst.rawStatement(head + "materialEval(albedo, emission" + args + ");", wgslHead)
 
     /// 写しを読む材質の materialEval へ渡す 3 つの値を局所に置く文: sg_frag = 画素の位置（GL は左下・WGSL は左上が原点）・
     /// sg_bend = 法線マップの前（before）と後（after）の法線の差を目の空間へ移した xy（法線マップの無い材質は 0）・
@@ -873,12 +871,12 @@ pub mod Render3dShaders {
         let depthOut = ShaderAst.ifBlock(ShaderAst.eq(u(Int.Int, R3dUniform.DepthOut), i(1)), depthGrayOut(world, true));
         let (declFacing, facing) = let_("facingNormal", ternary(ShaderAst.frontFacing(), outward, neg(outward)));
         let faceNormal = if (surface#doubleSided) facing else outward;
-        let bent =
-            if (isNormalMapped(surface))
-                call(Vec3.Vec3, if (surface#normalLayers) normalLayered(part) else normalMapped(part),
-                     arg(faceNormal) :: arg(ShaderAst.ref(Vec2.Vec2, "vUv")) :: arg(ShaderAst.varying(Vec4.Vec4, tangentVarying())) :: Nil)
-            else faceNormal;
+        let bent = if (isNormalMapped(surface)) call(Vec3.Vec3, if (surface#normalLayers) normalLayered(part) else normalMapped(part), arg(faceNormal) :: arg(ShaderAst.ref(Vec2.Vec2, "vUv")) :: arg(ShaderAst.varying(Vec4.Vec4, tangentVarying())) :: Nil) else faceNormal;
         let (declN, n) = let_("n", bent);
+        let bumpDecls = if (surface#bumpField) {
+            let (declN0, _) = let_("bf_n0", bent);
+            declN0 :: ShaderAst.rawStatement("vec3 bf_dpx = dFdx(vWorld);\nvec3 bf_dpy = dFdy(vWorld);\nvec3 bf_r1 = cross(bf_dpy, bf_n0);\nvec3 bf_r2 = cross(bf_n0, bf_dpx);\nfloat bf_det = dot(bf_dpx, bf_r1);\nvec3 bf_grad = sign(bf_det) * (dFdx(bumpHeight) * bf_r1 + dFdy(bumpHeight) * bf_r2);\nvec3 n = (abs(bf_det) > 1e-8) ? normalize(abs(bf_det) * bf_n0 - bf_grad) : bf_n0;", "let bf_dpx = dpdx(vWorld);\nlet bf_dpy = dpdy(vWorld);\nlet bf_r1 = cross(bf_dpy, bf_n0);\nlet bf_r2 = cross(bf_n0, bf_dpx);\nlet bf_det = dot(bf_dpx, bf_r1);\nlet bf_grad = sign(bf_det) * (dpdx(bumpHeight) * bf_r1 + dpdy(bumpHeight) * bf_r2);\nlet n = select(bf_n0, normalize(abs(bf_det) * bf_n0 - bf_grad), abs(bf_det) > 1e-8);") :: Nil
+        } else declN :: Nil;
         let occluded = surface#metallicRoughness and surface#materialOcclusion;
         let lv = { materialOcclusion = occluded, screenReflections = surface#screenReflections and surface#metallicRoughness | Render3d.ProgramKey.lightVariantOf(v) };
         let occlusionStatements =
@@ -950,8 +948,8 @@ pub mod Render3dShaders {
         // WhyNot: 写しを読まない材質の順を替えない — 法線マップを材質の値より先に求めるのは、SceneColor が法線マップの傾きを読む材質だけ（字を今のままに保つ）。
         let facingStatements = if (surface#doubleSided) declFacing :: Nil else Nil;
         let beforeEval = if (surface#opaqueCopy) facingStatements ::: (declN :: Nil) ::: copyArgumentStatements(world, faceNormal, n, isNormalMapped(surface)) else Nil;
-        let afterEval = if (surface#opaqueCopy) Nil else facingStatements ::: (declN :: Nil);
-        (ditherDiscard() :: materialNames(surface)) ::: beforeEval ::: (materialEval(surface#metallicRoughness, occluded, surface#opaqueCopy) :: Nil) ::: cutout ::: (depthOut :: Nil) :::
+        let afterEval = if (surface#opaqueCopy) Nil else facingStatements ::: bumpDecls;
+        (ditherDiscard() :: materialNames(surface)) ::: beforeEval ::: (materialEval(surface#metallicRoughness, occluded, surface#opaqueCopy, surface#bumpField) :: Nil) ::: cutout ::: (depthOut :: Nil) :::
         afterEval ::: shadowsBeforeLight(feature, { point = world, shift = faceNormal, normal = n, screenAo = not surface#blend or surface#screenAoOnBlend,
                                                                                         uv2 = if (surface#variant#bakedShadows) Some(ShaderAst.varying(Vec2.Vec2, uv2Varying())) else None }) :::
         occlusionStatements ::: (declLight :: Nil) ::: shade
