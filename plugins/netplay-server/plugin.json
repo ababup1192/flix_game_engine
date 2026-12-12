@@ -1,0 +1,13 @@
+{
+  "name": "netplay-server",
+  "summary": "GPU ゼロの RFC 6455 バイナリ WebSocket ゲームサーバー（Virtual Threads・非同期送信キュー・slow drop・/health・20Hz ループ）。Plugin.NetplayServer（写して使う）",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [
+    "netplay-core"
+  ],
+  "engine": "",
+  "usage": "Plugin.NetplayServer.serve(Plugin.NetplayServer.defaultConfig(), hooks)（テスト時は start / portOf / stop を使用）"
+}

@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "title": "Netplay Starter Server",
+  "designWidth": 720,
+  "designHeight": 540,
+  "windowWidth": 720,
+  "windowHeight": 540,
+  "windowScale": 1,
+  "clearColor": { "r": 0.0, "g": 0.0, "b": 0.0 },
+  "maxDeltaTime": 0.05,
+  "textures": [],
+  "glyphs": "auto",
+  "fonts": [],
+  "sounds": [],
+  "plugins": ["netplay-core","netplay-server"]
+}

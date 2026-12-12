@@ -1,0 +1,11 @@
+{
+  "name": "netplay-core",
+  "summary": "決定論ネットプレイの共通プロトコル・バイナリ Codec・純粋 Relay（セッション/seq検証・順序確定）。TeaVM Wasm 互換。Plugin.NetplayCore（写して使う）",
+  "code": "copy",
+  "uses": [
+    "core"
+  ],
+  "requires": [],
+  "engine": "",
+  "usage": "上り: Plugin.NetplayCore.encodeUplink(encodeCmd, seq, cmd) / 下り: Plugin.NetplayCore.decodeDownlink(decodeCmd, bytes) / サーバー側Relay: Plugin.NetplayCore.processFrame(frame, events, hooks, relay)"
+}

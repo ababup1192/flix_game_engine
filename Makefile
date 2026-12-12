@@ -1841,6 +1841,13 @@ check-pkgs: ### DIRS="<フォルダ…>" [CHECK_PKGS_JOBS=5] | テストを持�
 		if [ -f "build/check-pkgs/$$n.fail" ]; then failed="$$failed $$d"; echo "===== $$d ====="; tail -40 "build/check-pkgs/$$n.log"; fi; done; \
 	if [ -n "$$failed" ]; then echo "[check-pkgs] 赤:$$failed"; exit 1; fi; echo "[check-pkgs] OK"
 
+.PHONY: check-examples
+check-examples: ### | examples/ 配下の見本（netplay-demo 等）が今の engine で壊れていないか検証する
+	@$(MAKE) --no-print-directory -C examples/netplay-demo sync-lib
+	@$(MAKE) --no-print-directory -C examples/netplay-demo test
+	@if [ -f examples/rig2d-demo/flix.toml ]; then (cd examples/rig2d-demo && "$(FLIX)" check); fi
+	@echo "[check-examples] OK"
+
 # game-starter を build/new-game-check へ産み、make new-game の産声の確認（check → test → lint-flixlint → render-all）を通す。
 # WhyNot: game-starter を素のフォルダで検査しない — 産んだ物の名前・題・大きさの置換が通ることまで見る。
 NEW_GAME_CHECK_DIR := $(CURDIR)/build/new-game-check

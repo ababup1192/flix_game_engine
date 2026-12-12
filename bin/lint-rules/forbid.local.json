@@ -4,6 +4,11 @@
     "plugins/live2d/demo/src/Live2dDesktop.flix::game-unsafe": "plugins/live2d/desktop/src/Live2dDesktop.flix への symlink のため",
     "plugins/live2d/web/src/Live2dWeb.flix::game-unsafe": "Web TeaVM 評価器（1 エントリメモ化＋全パラメータリセットによる決定的計算）を App[w, {}] の Resources 境界へ包むプラットフォーム層のため",
     "plugins/live2d/demo/src/Live2dWeb.flix::game-unsafe": "plugins/live2d/web/src/Live2dWeb.flix への symlink のため",
-    "plugins/live2d/java_web/src/fge/live2d/web/WebLive2dCore.java::teavm-jso-outside-fge-web": "Live2D Web プラグインの境界クラス。engine_web や fge-web.jar に Live2D 固有コードを入れないため plugins/live2d/java_web に隔離し、プリミティブ配列・String のみを受け渡す"
+    "plugins/live2d/java_web/src/fge/live2d/web/WebLive2dCore.java::teavm-jso-outside-fge-web": "Live2D Web プラグインの境界クラス。engine_web や fge-web.jar に Live2D 固有コードを入れないため plugins/live2d/java_web に隔離し、プリミティブ配列・String のみを受け渡す",
+    "examples/netplay-demo/shared/GameWorld.flix::physics-step-direct": "決定論マルチプレイのサーバー権威シミュレーションおよび FrameBatch 再生では、App.addPhysics3d を介さず固定 20Hz の stepFrame 内で PhysicsWorld3d.step を直接進める必要があるため",
+    "examples/netplay-demo/client/src/Shared/GameWorld.flix::physics-step-direct": "examples/netplay-demo/shared/GameWorld.flix への symlink のため",
+    "examples/netplay-demo/server/src/Shared/GameWorld.flix::physics-step-direct": "examples/netplay-demo/shared/GameWorld.flix への symlink のため",
+    "examples/netplay-demo/client/src/Main.flix::launch-for-bench": "WebSocket.Client effect を持つ App を起動するため、App.launch が WebSocket.Client を許可するまでの暫定入口として launchForBench を使用",
+    "examples/netplay-demo/client/web/WebMain.flix::launch-for-bench": "WebSocket.Client effect を持つ App をブラウザ Wasm で起動するため、App.launch が WebSocket.Client を許可するまでの暫定入口として launchForBench を使用"
   }
 }

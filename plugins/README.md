@@ -39,6 +39,8 @@
 - `backdrop` — 背景の層（今と前の 2 枚を重ねて切り替える・時間帯の grade・Doc の標準の欄の読み・セーブの Json・`<<bg>>` の引数の表）。描く物は持たず view で今・前・重ねの進みを返す。conversation に頼らない
 - `novel-stage` — 画風・画面比に依存しないノベル舞台の接着プラグイン（上記 6 プラグインの合成・標準コマンド配線・ライブエディタ自動接続 `attachLive`）。描く物は持たず `ViewModel` だけ返す
 - `rig2d` — Live2D 不要・外部 JAR 不要の純粋 Flix 2D 立ち絵リグ（マルチレイヤー FK/LBS・3D 軸回転プロジェクタ・3×3 ベジェ曲面ワープ・減衰バネ物理・自動瞬き／リップシンク・スロット差し替え）。デモは `examples/rig2d-demo/`
+- `netplay-core` — 決定論マルチプレイ共通プロトコル（FrameBatch / Snapshot バイナリワイヤ・seq 検証・drop 計測・純粋中継器）。JVM / TeaVM Wasm 両対応
+- `netplay-server` — GPU ゼロの汎用決定論マルチプレイサーバー（RFC 6455 WebSocket・固定刻みループ・Snapshot 配信・FrameBatch 一斉配信・slow drop・/health）。`requires: ["netplay-core"]`。見本・コピー元は `examples/netplay-demo/`
 
 ## ノベルとしてそろえる
 
