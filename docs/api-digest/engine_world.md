@@ -2171,6 +2171,10 @@
   `pub def heightFog(): HeightFog`
 - 後がけの値の束（Godot の Environment・Unity の Volume のように、効果ごとの欄を持つ値 1 つ）。
   `pub type alias Stack = StackData`
+- カメラの再投影。previous はジッター前の前フレームのカメラ（初回・カット・リサイズ時は None）。
+  `pub type alias Temporal = { previous = Option[Camera3d.Camera3d], frame = Int32, pixels = Vec2.Vec2, historyWeight = Float64, shutter = Float64, protectNear = Float64 }`
+- 全画面の Native 3D 場面 1 枚に TAA とカメラモーションブラーを指定する。各強度 0 で個別に無効。
+  `pub def withTemporal(t: Temporal, s: Stack): Stack`
 - 見た目の名前の出発点。Neutral は「Standard・露出 0・ほかは無し」。
   `pub def preset(p: Preset): Stack`
 - preset の全部（宣言の順）。

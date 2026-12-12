@@ -51,6 +51,10 @@
 | 面の中で px を数える（面の大きさが違っても同じ粒のディザ・市松・縞。PostStack の全画面の段では design の大きさ） | ShaderDoc.Field.RectSize（`Uv × RectSize` が面の左上から数えた px。3D の材質では読めない）+ ShaderDoc.bayer4 / bayer8（しきい値の場。段々の光の手本は docs/modules/light.md） |
 | 入力・ウィンドウ・時計・描く・GPU の資源の effect を知りたい（テストの偽物を役割ごとに張る） | Platform（`Platform.Input`・`Window`・`FrameClock`・`Draw2d`・`Draw3d`・`GpuResources`・`Diagnostics`・`Annotation`、束は `Platform.Services`） |
 | バイナリ WebSocket クライアント通信をデスクトップ（LwjglNet）とブラウザ（WebNet）で共通に書きたい | WebSocket（`WebSocket.Client` effect・`WebSocket.State`・テスト用 `WebSocket.runMock`） |
+| 滑らかな頂点法線と UV を持つトーラス、チューブ、回転体、角丸の箱を生成したい | Curve3d.build（形は Curve3d.Shape） |
+| ローカルな環境光と反射を ShaderDoc の共有式に展開して 3D 材質を組みたい | Surface3d（使い方は [surface3d.md](../surface3d.md)） |
+| UV 空間でヘアライン、角丸矩形の距離場、面取りの高さを作りたい | SurfaceField.brushed・roundedRectSdf・bevel |
+| 平行光を開口マスクに通し、視線上で単一散乱を積分する光ボリュームを組みたい | LightVolume3d（使い方は [surface3d.md](../surface3d.md)） |
 | シェーダー面を描く・GPU のプログラムを作る effect を知りたい | Platform.Draw2d.drawSurface・Platform.GpuResources.buildProgram（型は DrawCmd.SurfaceRenderCmd） |
 | 1 コマで作ったシェーダー・足した字・塗りと swap の時間を知りたい（ヒッチの記録の材料） | FrameDiagnostics |
 | draw call の数が多い・重い時に、まとまらなかった（切れた）理由を見る（絵が違う・種類が違う・blend が違う・切り抜き・mask・描き先。3D は形・材質・半透明・影） | FrameDiagnostics の `draw2dCounts`（`Draw2dCounts`・`Draw2dBatchBreaks`）と `scene3dCounts#batchBreaks`（`Scene3dBatchBreaks`）・1 行にするのは `breaksText(draw2dBreakList(..))`・一番多い理由は `topBreak`。読み方は docs/performance.md の 11 節 |

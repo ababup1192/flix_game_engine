@@ -41,6 +41,58 @@ mod TestPostStack {
     def testNeutralDrawsOnlyTheScenePass(): Unit \ Assert =
         Assert.assertEq(expected = "ps_scene" :: Nil, passNames(neutral()))
 
+    def temporal(weight: Float64, shutter: Float64, previous: Option[Camera3d.Camera3d]): PostStack.Stack =
+        PostStack.withTemporal({ frame = 1, previous = previous, pixels = size(), historyWeight = weight,
+                                 shutter = shutter, protectNear = 0.0 }, neutral())
+
+    def temporalItems(stack: PostStack.Stack, name: String): List[Render.PlacedItem] =
+        built(sceneItem() :: Nil, stack)#plan#passes |> List.filter(pass -> pass#name == name) |> List.flatMap(pass -> pass#items)
+
+    @Test
+    def testTemporalOffHasNoDepthCost(): Unit \ Assert =
+        Assert.assertEq(expected = passNames(neutral()), passNames(temporal(0.0, 0.0, None)))
+
+    @Test
+    def testTemporalSharesDepthAndStoresHistoryBeforeBlur(): Unit \ Assert =
+        Assert.assertEq(expected = "ps_depth_far" :: "ps_current" :: "ps_taa" :: "ps_scene" :: Nil,
+                        passNames(temporal(0.8, 0.4, Some(camera()))))
+
+    @Test
+    def testTemporalCutRejectsOldHistory(): Unit \ Assert =
+        Assert.assertEq(expected = Some(0.0) :: Nil, temporalItems(temporal(0.8, 0.4, None), "ps_taa") |> List.map(paramOf("tr_weight")))
+
+    @Test
+    def testTemporalCutHasNoMotion(): Unit \ Assert =
+        Assert.assertEq(expected = Some(0.0) :: Nil, temporalItems(temporal(0.8, 0.4, None), "ps_scene") |> List.map(paramOf("tr_shutter")))
+
+    @Test
+    def testTemporalOnlyUsesSceneHistory(): Unit \ Assert =
+        Assert.assertEq(expected = "ps_temporalResolve" :: Nil, temporalItems(temporal(0.8, 0.0, Some(camera())), "ps_scene") |> List.map(specNameOf))
+
+    @Test
+    def testMotionOnlyDoesNotJitterProjection(): Unit \ Assert =
+        let items = temporalItems(temporal(0.0, 0.5, Some(camera())), "ps_current");
+        let shifts = items |> List.filterMap(item -> match item#item {
+            case Render.Item.Scene3d(cmd) => Some(cmd#camera#lensShift#x)
+            case _ => None
+        });
+        Assert.assertEq(expected = 0.0 :: Nil, shifts)
+
+    @Test
+    def testTemporalUsesSameJitterForDepthAndColor(): Unit \ Assert =
+        let s = temporal(0.8, 0.0, Some(camera()));
+        let shifts = built(sceneItem() :: Nil, s)#plan#passes |> List.flatMap(pass -> pass#items)
+            |> List.filterMap(item -> match item#item {
+                case Render.Item.Scene3d(cmd) => Some(cmd#camera#lensShift#x)
+                case _ => None
+            });
+        let dx = 0.125 / size()#x;
+        Assert.assertEq(expected = dx :: dx :: Nil, shifts)
+
+    @Test
+    def testTemporalNoSceneSkipsDepthAndReportsIssue(): Unit \ Assert =
+        Assert.assertEq(expected = PostStack.Issue.NoScene3d :: Nil, built(Nil, temporal(0.8, 0.4, None))#issues)
+
     @Test
     def testNeutralPresentsTheMainSurfaceDirectly(): Unit \ Assert =
         Assert.assertEq(expected = "ps_main", specNameOf(built(Nil, neutral())#present))

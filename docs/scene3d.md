@@ -41,6 +41,7 @@ GL と WebGPU（窓・ブラウザ）と CPU（画面なしの描き出し・テ
 - [奥を読む（屈折・柔らかい粒子）](#奥を読む屈折柔らかい粒子)
 - [濡れた床と水面の映り込み（画面の上の映り込み）](#濡れた床と水面の映り込み画面の上の映り込み)
 - [デカール（壁・床に血・汚れ・弾痕・標示を貼る）](#デカール壁床に血汚れ弾痕標示を貼る)
+- [TAA とカメラモーションブラー](#taa-とカメラモーションブラー)
 - [細い物の欠けを抑える（MSAA）](#細い物の欠けを抑えるmsaa)
 - [画面の歪み（熱のゆらぎ・水の中・魔法）](#画面の歪み熱のゆらぎ水の中魔法)
 - [地面を這う霧（高さの霧・街灯のにじみ）](#地面を這う霧高さの霧街灯のにじみ)
@@ -1031,6 +1032,25 @@ let hole = Ray3d.pickNearest(ray, 50.0, targets) |> Option.map(match (_, hit) ->
 - gl-parity の `decal3d`（壁と床の角・atlas の 3 枚・頂点の色の的・lightmap の的・cutout の板）と `decalAmbientOcclusion3d`（SSAO の隅の上の板）で
   GL と CPU の違う画素の数を見る
 
+## TAA とカメラモーションブラー
+
+`PostStack.withTemporal` に前回のカメラと描画先の実寸を渡す。既定は両方オフ。
+全画面を覆う `Resolution.Native` の 3D 場面 1 枚を world に置き、HUD は後から合成する。
+複数の場面、部分表示、クリップ、2D との混在では適用しない。
+
+```flix
+let stack = PostStack.preset(PostStack.Preset.Neutral)
+    |> PostStack.withTemporal({ frame = frameIndex, previous = lastCamera, pixels = renderSize,
+                                historyWeight = 0.72, shutter = 0.38, protectNear = 0.0 });
+PostStack.build({ size = design, clear = Color.rgb(0.0, 0.0, 0.0), world = Render.scene3d(Vec2.zero(), scene) :: Nil }, stack)
+```
+
+- `frame` は描画ごとに進める 0 始まりの連番。`previous` は前に描いたジッター適用前のカメラ。初回、カメラカット、リサイズ、効果の切り替え、描画の中断後は `None` にして履歴と速度をリセットする。`pixels` は実際のカラーターゲットの幅と高さ。0 以下は無効。
+- `historyWeight` は履歴の最大比率（0〜0.98）。0 でジッターと TAA を切る。色と深度を同じ 4 点パターンでずらして描き、前の画面へ再投影し、履歴を現在の中心と上下左右の色の範囲に収める。画面外・カメラの後ろ・無効な履歴には現在の色を使う。FXAA は独立した設定で、重ねたくなければ `withFxaa(false)`。
+- `shutter` はフレーム間隔に対する露光時間の比（0〜1）。0 でブラーを切る。ジッターを除いた移動方向に 5 点を読み、深度差が大きいサンプルは中心色に戻す。履歴にはブラー前の色を使う。
+- `protectNear` は追走カメラの自車など、手前の履歴とブラーを抑える距離。0 で保護なし。単位は場面の長さ。遠くの動く物体、半透明、反射の速度はカメラの再投影と一致しないので、残像が目立つ場合は履歴比率を下げる。この方式では物体ごとのモーションベクトルを作らない。
+- どちらかを使うと距離用の深度パス（SSAO と共有）を作り、効果ごとに全画面パスを 1 回追加する。TAA には同じ描画コンテキストでの連続した履歴読み出しが必要。単発のヘッドレス出力では履歴は蓄積されない。分割収録では直前の数フレームから再描画する。
+
 ## 細い物の欠けを抑える（MSAA）
 
 手すり・金網・電線のような細い物は、画素の真ん中に掛からないと抜け、歩くとちらつく。場面を描く Pass に標本を持たせる:
@@ -1130,6 +1150,8 @@ PostStack.withExposure(ExposureAdaptation.computeExposure(ExposureAdaptation.def
 - 露出はブルームの後に掛かるので、白飛びの間もブルームが光り始める明るさは変わらない
 
 ## 画面の上の技（SSAO）
+
+GPU の接触影には、既定の SSAO に加えて `{ gtao = true, radius = 0.225, intensity = 1.08, taps = 16 | PostStack.ambientOcclusion() }` で GTAO を選べます。JSON では ambientOcclusion.gtao に true を指定します。4 サンプルごとに 1 断面、最大 4 断面で、両方向の地平線まで光の遮られた角度を積分します。画面外の物体には作用しません。CPU 描画は SSAO を使用します。既存コードでレコードを全欄指定している場合は gtao = false を足すか、既定値を更新してください。
 
 家具の足元・部屋の隅・物の接する所を暗くする（Godot の Environment の SSAO・Unity URP の SSAO と同じ物）。PostStack の欄の 1 つ:
 

@@ -170,7 +170,8 @@ pub mod PostStack.Internal.Passes {
           skel = { source = stack, sizeClass = sizeClass, size = input#size, fields = base, tail = r#tail, bare = r#bare } }
 
     /// reuse = 前のコマの (場面から受ける形, 骨組み)。形が今と同じ時だけ骨組みを使う。
-    def assemble(input: PostStack.BuildInput, f: Fields, reuse: Option[(Tail, Bare)]): { built = Built, tail = Tail, bare = Bare } =
+    def assemble(original: PostStack.BuildInput, fields: Fields, reuse: Option[(Tail, Bare)]): { built = Built, tail = Tail, bare = Bare } =
+        let (input, f) = temporalWorld(original, fields);
         let tune = tuningOf(f#quality);
         let size = input#size;
         let aspect = size#x / size#y;
@@ -179,7 +180,7 @@ pub mod PostStack.Internal.Passes {
         let largestAt = largestSceneIndex(scenes);
         let largest = largestAt |> Option.flatMap(i -> List.nth(i, scenes));
         let fog = f#heightFog |> Option.filter(isFogVisible);
-        let wantsDepth = Option.nonEmpty(f#depthOfField) or cs#customDepth or Option.nonEmpty(fog) or Option.nonEmpty(f#ambientOcclusion);
+        let wantsDepth = Option.nonEmpty(fields#temporal) or Option.nonEmpty(f#depthOfField) or cs#customDepth or Option.nonEmpty(fog) or Option.nonEmpty(f#ambientOcclusion);
         let afterCustom = cs#before |> List.map(c -> c#name) |> List.last |> Option.getWithDefault(PostStack.sceneName());
         let dp = depthPlanOf(f, largest, fog);
         let sceneLikeTarget = if (isHdrNeeded(f)) RenderTarget.withHdr(RenderTarget.windowDescriptor()) else RenderTarget.windowDescriptor();
@@ -204,7 +205,7 @@ pub mod PostStack.Internal.Passes {
         let beforePasses = if (Map.isEmpty(validCustom)) bare#before else List.map(applyCustomParams(validCustom), bare#before);
         let finishing = withMainAndCustom(main, validCustom, bare#finishing);
         let distortPasses = distortEntriesOf(size, f#time, sceneLikeTarget, distortion, bare#distort);
-        let all = List.flatten(Option.toList(farEntryOf(dp#far, largest)) :: (scenePass :: beforePasses)
+        let all = List.flatten(Option.toList(farEntryOf(dp#far, largest)) :: List.append(sceneEntries(f,size,scenePass,largest,dp#far), beforePasses)
             :: depthEntriesOf(tune, fogNeedsDepthPass and not dp#fogOwnDepth, depthItem)
             :: fogDepthEntriesOf(dp#fogOwnDepth, fogScene) :: fogPasses :: distortPasses
             :: bare#soft :: bare#bloom :: finishing#passes :: Nil);
@@ -266,13 +267,13 @@ pub mod PostStack.Internal.Passes {
     type alias DepthPlan = { far = Option[DepthSource], focus = Option[Focus], fogOwnDepth = Bool, fogSource = DepthSource }
 
     def depthPlanOf(f: Fields, largest: Option[(Vec2.Vec2, Scene3d.Scene3dCmd)], fog: Option[PostStack.HeightFog]): DepthPlan =
-        let far = farSourceOf(Option.nonEmpty(f#ambientOcclusion), largest);
+        let far = farSourceOf(Option.nonEmpty(f#ambientOcclusion) or Option.nonEmpty(f#temporal), largest);
         let focus = forM (d <- f#depthOfField; s <- largest; fo <- focusOf(d, s, far)) yield fo;
         let fogOwnDepth = Option.isEmpty(far) and Option.nonEmpty(fog) and Option.nonEmpty(focus) and isDepthBand(f#depthOfField);
         { far = far, focus = focus, fogOwnDepth = fogOwnDepth, fogSource = fogSourceOf(far, fogOwnDepth, largest) }
 
-    def farSourceOf(wantsAo: Bool, largest: Option[(Vec2.Vec2, Scene3d.Scene3dCmd)]): Option[DepthSource] =
-        if (not wantsAo) None
+    def farSourceOf(needsDepth: Bool, largest: Option[(Vec2.Vec2, Scene3d.Scene3dCmd)]): Option[DepthSource] =
+        if (not needsDepth) None
         else largest |> Option.filter(isNativeScene) |> Option.map(farSourceAt)
 
     def farSourceAt(s: (Vec2.Vec2, Scene3d.Scene3dCmd)): DepthSource =
@@ -584,6 +585,150 @@ pub mod PostStack.Internal.Passes {
 
     def fullFill(size: Vec2.Vec2, spec: ShaderDoc.Spec): Render.PlacedItem =
         Render.shaderFill(spec, { position = Vec2.zero(), size = size }, 0.0, 0)
+
+    // WhyNot: jittering the final screen would move HUD elements and leave the depth prepass misaligned.
+    def temporalWorld(input: PostStack.BuildInput, f: Fields): (PostStack.BuildInput, Fields) = match (f#temporal, input#world) {
+        case (None, _) => (input, f)
+        case (Some(t), placed :: Nil) => match placed#item {
+            case Render.Item.Scene3d(s) if s#resolution == Scene3d.Resolution.Native and
+                    placed#at#x == 0.0 and placed#at#y == 0.0 and s#size#x == input#size#x and s#size#y == input#size#y =>
+                let cam = jittered(s#camera, t, t#frame);
+                let item = Render.Item.Scene3d({ camera = cam | s });
+                ({ world = { item = item | placed } :: Nil | input }, f)
+            // catch-all-ok: 再投影には単一の全画面 Scene3d のカメラと深度が必要。ほかの描画項目では履歴を使えない。
+            case _ => (input, { temporal = None | f })
+        }
+        case _ => (input, { temporal = None | f })
+    }
+
+    def jittered(c: Camera3d.Camera3d, t: PostStack.Temporal, frame: Int32): Camera3d.Camera3d =
+        if (t#historyWeight <= 0.0) c else
+        let i = frame - (frame / 4) * 4;
+        let (x, y) = match i {
+            case 0 => (-0.375, -0.125)
+            case 1 => (0.125, -0.375)
+            case 2 => (0.375, 0.125)
+            case _ => (-0.125, 0.375)
+        };
+        { lensShift = { x = c#lensShift#x + x / t#pixels#x, y = c#lensShift#y + y / t#pixels#y } | c }
+
+    // WhyNot: the depth texture contains radial distance, not view-space Z.
+    def reprojectionParams(t: PostStack.Temporal, cam: Camera3d.Camera3d, size: Vec2.Vec2, depthRange: Float64): Map[String, Float64] =
+        let prev = Option.getWithDefault(cam, t#previous);
+        let old = jittered(prev, t, t#frame - 1);
+        let delta = Vec3.sub(cam#eye, prev#eye);
+        let ty = Num.sin(cam#fovY * 0.5) / Num.cos(cam#fovY * 0.5);
+        let tx = ty * size#x / size#y;
+        let py = Num.sin(prev#fovY * 0.5) / Num.cos(prev#fovY * 0.5);
+        let px = py * size#x / size#y;
+        let axis = (name, v) -> Map#{
+            name + "x" => Vec3.dot(Camera3d.right(cam), v),
+            name + "y" => Vec3.dot(Camera3d.up(cam), v),
+            name + "z" => Vec3.dot(Camera3d.forward(cam), v),
+            name + "d" => Vec3.dot(delta, v)
+        };
+        let currOffset = jittered({ lensShift = Vec2.zero() | cam }, t, t#frame)#lensShift;
+        let valid = if (Option.nonEmpty(t#previous) and t#frame > 0) 1.0 else 0.0;
+        Map#{ "tr_tx" => tx, "tr_ty" => ty, "tr_sx" => cam#lensShift#x, "tr_sy" => cam#lensShift#y,
+              "tr_px" => 0.5 / px, "tr_py" => -0.5 / py, "tr_ox" => 0.5 - old#lensShift#x, "tr_oy" => 0.5 + old#lensShift#y,
+              "tr_jx" => old#lensShift#x - prev#lensShift#x - currOffset#x,
+              "tr_jy" => prev#lensShift#y - old#lensShift#y + currOffset#y,
+              "tr_cx" => 0.0 - currOffset#x, "tr_cy" => currOffset#y,
+              "tr_range" => depthRange, "tr_weight" => valid * t#historyWeight,
+              "tr_shutter" => valid * t#shutter, "tr_near" => t#protectNear }
+            |> Map.union(axis("tr_r", Camera3d.right(prev)))
+            |> Map.union(axis("tr_u", Camera3d.up(prev)))
+            |> Map.union(axis("tr_f", Camera3d.forward(prev)))
+
+    def quotient(a: Field, b: Field): Field = Field.Bin({ op = BinOp.Div, a = a, b = b })
+    def magnitude(a: Field): Field = Field.Un({ op = ShaderDoc.UnOp.Abs, of = a })
+    def insideUnit(a: Field): Field = Field.Bin({ op = BinOp.Step, a = magnitude(sub(a,k(0.5))), b = k(0.5) })
+
+    def reprojectionBindings(): List[(String, Field)] =
+        let r = Field.Ref;
+        let u = Field.Uv({ axis = Axis.U });
+        let v = Field.Uv({ axis = Axis.V });
+        let viewCoord = name -> add(p(name + "d"), mul(r("tr_z"), add(p(name + "z"),
+            add(mul(r("tr_x"), p(name + "x")), mul(r("tr_y"), p(name + "y"))))));
+        let sq = a -> mul(a,a);
+        ("tr_dist", mul(p("tr_range"), Field.Tex({name = farDepthPass(), chan = TexChan.R}))) ::
+        ("tr_x", mul(p("tr_tx"), sub(mul(k(2.0),add(u,p("tr_sx"))), k(1.0)))) ::
+        ("tr_y", mul(p("tr_ty"), sub(k(1.0),mul(k(2.0),sub(v,p("tr_sy")))))) ::
+        ("tr_z", quotient(r("tr_dist"),Field.Un({op = ShaderDoc.UnOp.Sqrt, of = add(k(1.0),add(sq(r("tr_x")),sq(r("tr_y"))))}))) ::
+        ("tr_front", viewCoord("tr_f")) ::
+        ("tr_inv", quotient(k(1.0),maxF(k(0.001),r("tr_front")))) ::
+        ("tr_u", add(p("tr_ox"),mul(p("tr_px"),mul(viewCoord("tr_r"),r("tr_inv"))))) ::
+        ("tr_v", add(p("tr_oy"),mul(p("tr_py"),mul(viewCoord("tr_u"),r("tr_inv"))))) ::
+        ("tr_mask", mul(Field.Bin({op = BinOp.Step, a = k(0.001), b = r("tr_front")}),
+            minF(k(1.0),maxF(k(0.0),quotient(sub(r("tr_dist"),p("tr_near")),maxF(k(0.001),mul(k(0.25),p("tr_near")))))))) :: Nil
+
+    def historySample(name: String, chan: TexChan): Field =
+        linear(Field.At({u = Field.Ref("tr_u"), v = Field.Ref("tr_v"), of = Field.Tex({name = name, chan = chan})}))
+
+    def temporalResolve(source: String, history: String): ShaderDoc.Spec =
+        let r = Field.Ref;
+        let bounds = mul(insideUnit(r("tr_u")),insideUnit(r("tr_v")));
+        let valid = mul(bounds, historySample(history,TexChan.A));
+        let weight = mul(p("tr_weight"),valid);
+        let resolve = chan -> {
+            let center = Field.Tex({name = source, chan = chan});
+            let taps = ((0.0,-1.0) :: (0.0,1.0) :: (-1.0,0.0) :: (1.0,0.0) :: Nil)
+                |> List.map(at -> tapAt(source,false,1.0,at,chan));
+            let lo = List.foldLeft(minF,center,taps);
+            let hi = List.foldLeft(maxF,center,taps);
+            let clipped = minF(hi,maxF(lo,historySample(history,chan)));
+            let stable = linear(Field.Shift({dx = p("tr_cx"), dy = p("tr_cy"), of = center}));
+            let accumulated = Field.Blend({a = center, b = clipped, by = r("tr_mix")});
+            Field.Blend({a = stable, b = accumulated, by = r("tr_mask")})
+        };
+        { name = "ps_temporalResolve", cycleRate = 0.0,
+          bindings = List.append(reprojectionBindings(), ("tr_mix",weight) :: Nil),
+          out = rgbOf(resolve(TexChan.R),resolve(TexChan.G),resolve(TexChan.B)) }
+
+    // WhyNot: camera jitter must not blur a stationary scene. Never feed the blurred result into history.
+    def cameraBlur(source: String): ShaderDoc.Spec =
+        let r = Field.Ref;
+        let velocity = (axis,coord,offset) ->
+            mul(sub(add(r(coord),p(offset)),Field.Uv({axis = axis})),mul(p("tr_shutter"),r("tr_mask")));
+        let pixels = (axis,n) -> mul(magnitude(r(n)),Field.TexSize({name = source,axis = axis}));
+        let peak = maxF(pixels(Axis.U,"tr_vx"),pixels(Axis.V,"tr_vy"));
+        let scale = quotient(k(24.0),maxF(k(24.0),peak));
+        let offsets = ("a",-0.5) :: ("b",-0.25) :: ("c",0.25) :: ("d",0.5) :: Nil;
+        let sample = (name, chan, t) -> Field.Shift({dx = mul(k(t),r("tr_dx")), dy = mul(k(t),r("tr_dy")),
+                                                    of = Field.Tex({name = name, chan = chan})});
+        // WhyNot: samples across a depth discontinuity drag the silhouette of a nearby subject into the background.
+        let gates = offsets |> List.map(match (id,t) -> {
+            let depth = mul(p("tr_range"),sample(farDepthPass(),TexChan.R,t));
+            let gap = magnitude(sub(depth,r("tr_dist")));
+            ("tr_gate" + id,Field.Bin({op = BinOp.Step,a = gap,b = mul(k(0.12),r("tr_dist"))}))
+        });
+        let blur = chan -> {
+            let center = Field.Tex({name = source, chan = chan});
+            let taps = offsets |> List.map(match (id,t) ->
+                Field.Blend({a = center,b = linear(sample(source,chan,t)),by = r("tr_gate" + id)}));
+            mul(k(0.2),List.foldLeft(add,center,taps))
+        };
+        let motion = ("tr_vx",velocity(Axis.U,"tr_u","tr_jx")) :: ("tr_vy",velocity(Axis.V,"tr_v","tr_jy")) ::
+                     ("tr_scale",scale) :: ("tr_dx",mul(r("tr_scale"),r("tr_vx"))) ::
+                     ("tr_dy",mul(r("tr_scale"),r("tr_vy"))) :: gates;
+        { name = "ps_cameraBlur", cycleRate = 0.0, bindings = List.append(reprojectionBindings(),motion),
+          out = rgbOf(blur(TexChan.R),blur(TexChan.G),blur(TexChan.B)) }
+
+    def sceneEntries(f: Fields, size: Vec2.Vec2, scene: Entry, largest: Option[(Vec2.Vec2, Scene3d.Scene3dCmd)], far: Option[DepthSource]): List[Entry] =
+        match (f#temporal, largest, far) {
+            case (Some(t), Some((_,cmd)), Some(d)) =>
+                let params = reprojectionParams(t,cmd#camera,size,d#range);
+                let raw = "ps_current";
+                let (pass,desc) = scene;
+                let first = ({ name = raw | pass },desc);
+                let make = (name,spec) -> entryOf(name,clearBlack(),Render.withShaderParams(params,fullFill(size,spec)) :: Nil,hdrAt(1.0));
+                let resolved = if (t#shutter > 0.0) "ps_taa" else PostStack.sceneName();
+                let taa = if (t#historyWeight > 0.0) make(resolved,temporalResolve(raw,resolved)) :: Nil else Nil;
+                let source = if (List.isEmpty(taa)) raw else resolved;
+                let blur = if (t#shutter > 0.0) make(PostStack.sceneName(),cameraBlur(source)) :: Nil else Nil;
+                first :: List.append(taa,blur)
+            case _ => scene :: Nil
+        }
 
     def k(v: Float64): Field = Field.Const(v)
     def p(name: String): Field = Field.Param({ name = name })

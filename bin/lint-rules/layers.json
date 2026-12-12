@@ -805,6 +805,8 @@
   "engine/test/TestMeshArraysFixed.flix": "shading",
   "engine/test/TestSceneCopyLeaves.flix": "shading",
   "engine/test/TestTextSplit.flix": "base",
+  "engine/test/TestCurve3d.flix": "scene",
+  "engine/test/TestSurface3d.flix": "scene",
   "engine/test/TestWebSocket.flix": "platform",
   "engine/test/engine/TestDisplay.flix": "scene",
   "engine/test/engine/render/TestCamera.flix": "scene",

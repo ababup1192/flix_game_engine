@@ -104,6 +104,16 @@ mod TestPostStackAmbientOcclusion {
         Assert.assertEq(expected = Ok(Some(0.25)), s |> Result.map(x -> PostStack.ambientOcclusionOf(x) |> Option.map(a -> a#radius)))
 
     @Test
+    def testDocEnablesGtao(): Unit \ Assert =
+        let s = PostStack.parse("{\"ambientOcclusion\": {\"gtao\": true}}");
+        Assert.assertEq(expected = Ok(Some(true)), s |> Result.map(x -> PostStack.ambientOcclusionOf(x) |> Option.map(a -> a#gtao)))
+
+    @Test
+    def testDocKeepsLegacyOcclusion(): Unit \ Assert =
+        let s = PostStack.parse("{\"ambientOcclusion\": {\"radius\": 0.25}}");
+        Assert.assertEq(expected = Ok(Some(false)), s |> Result.map(x -> PostStack.ambientOcclusionOf(x) |> Option.map(a -> a#gtao)))
+
+    @Test
     def testDocNullRemovesAmbientOcclusion(): Unit \ Assert =
         let s = PostStack.parse("{\"ambientOcclusion\": {\"radius\": 0.25}}") |> Result.flatMap(_ -> PostStack.parse("{\"ambientOcclusion\": null}"));
         Assert.assertEq(expected = Ok(None), s |> Result.map(x -> PostStack.ambientOcclusionOf(x) |> Option.map(a -> a#radius)))

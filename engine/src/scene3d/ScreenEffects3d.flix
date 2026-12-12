@@ -21,12 +21,13 @@ pub mod ScreenEffects3d {
     /// taps = 1 画素で調べる点の数（4〜16 に丸める）・thickness = この距離（m）より離れた点は数えない（手前の物の輪郭の後ろが暗く縁取られるのを抑える）・
     /// scale = mask の解像度の倍率（0.25〜1 に丸める）・lightAffect = 直接光（点光源・スポット・太陽）にも掛ける割合（0..1。Godot の ssao_light_affect）。
     /// 組む時は `{ radius = 0.5 | ScreenEffects3d.ambientOcclusion() }` の形で書く（欄を足してもゲームの字が止まらないように）。
+    /// gtao は GPU で地平線までの可視範囲を積分する。CPU は SSAO にフォールバックする。
     pub type alias AmbientOcclusion = { radius = Float64, intensity = Float64, power = Float64, taps = Int32, thickness = Float64, scale = Float64,
-                                        lightAffect = Float64 }
+                                        lightAffect = Float64, gtao = Bool }
 
     /// 既定の SSAO（半径 1 m・強さ 2・曲線 1.5・12 点・2 m より離れた点は数えない・mask は半分の解像度・直接光には掛けない）。
     pub def ambientOcclusion(): AmbientOcclusion =
-        { radius = 1.0, intensity = 2.0, power = 1.5, taps = 12, thickness = 2.0, scale = 0.5, lightAffect = 0.0 }
+        { radius = 1.0, intensity = 2.0, power = 1.5, taps = 12, thickness = 2.0, scale = 0.5, lightAffect = 0.0, gtao = false }
 
     /// 場面の色の代わりに描き手が出す内側の絵（PostStack.DebugView の行き先）。AmbientOcclusion = SSAO の mask（灰色）。
     pub enum ScreenDebug with Eq, ToString {

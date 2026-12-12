@@ -318,6 +318,11 @@
 - 鍵の 16 進の字（いつも 16 字）。
   `pub def toHex(h: Int64): String`
 
+## Curve3d — `engine/src/scene3d/Curve3d.flix`
+- `pub enum Shape { case Torus({radius = Float64, thickness = Float64, segments = Int32, sides = Int32}) case Tube({path = Vector[Vec3.Vec3], radius = Float64, sides = Int32}) case Sweep({path = Vector[Vec3.Vec3], section = Vector[Vec2.Vec2], up = Vec3.Vec3}) case Lathe({profile = Vector[Vec2.Vec2], segments = Int32}) case RoundedBox({size = Vec3.Vec3, radius = Float64, steps = Int32}) }`
+- 不正な寸法、退化、反転する経路、131072 頂点を超える分割は Err。自己交差の検出はしない。
+  `pub def build(shape: Shape, color: Color): Result[String, Mesh3d.Mesh3d]`
+
 ## Decal3d — `engine/src/scene3d/Decal3d.flix`
 - 貼る 1 枚。
   `pub type alias Decal = { material = Scene3d.Material3d, center = Vec3.Vec3, normal = Vec3.Vec3, size = Vec3.Vec3, rotation = Float64, uvRect = Rect2.Rect2, angleCutoff = Float64, offset = Option[Float64] }`
@@ -884,6 +889,16 @@
   `pub def toWgsl(): String`
 - CPU の描き手の pointShadowLitAt の def の字（生成するファイルの mod の中に置く）。countLit = 面の地図・一辺・左下の画素 (x, y)・幅・比べる値・0・0 → 数 の関数の名前。
   `pub def toFlix(countLit: String): String`
+
+## LightVolume3d — `engine/src/scene3d/LightVolume3d.flix`
+- right と up は開口の中心を通る直交軸。外向きは right × up。towardLight は光源を向く方向。
+  `pub type alias Settings = {right = Vec3.Vec3, up = Vec3.Vec3, towardLight = Vec3.Vec3, width = Float64, height = Float64, depth = Float64, range = Float64, mask = String, tint = Color, steps = Int32}`
+- eye は視点、center は開口の中心。density は単位長さあたりの散乱係数。
+  `pub type alias Frame = {eye = Vec3.Vec3, center = Vec3.Vec3, density = Float64}`
+- ロード時に一度組み、返した関数へ毎フレーム視点と開口の位置を渡す。near は 0.1 未満を想定。
+  `pub def projector(s: Settings): Frame -> Scene3d.Instance3d`
+- 開口の横方向を最大8区間に分ける。境界はマスク上の U（0〜1、昇順）。
+  `pub def projectorWithBands(s: Settings, boundaries: Vector[Float64]): (Frame, Vector[Float64]) -> Scene3d.Instance3d`
 
 ## LoadProgress — `engine/src/platform/LoadProgress.flix`
 - 起動の読み込みの進み具合（区切りごとに 1 回）と、読み込みの仕事を回す口。
@@ -2168,7 +2183,7 @@
 
 ## ScreenEffects3d — `engine/src/scene3d/ScreenEffects3d.flix`
 - SSAO の値（Godot の Environment の ssao_*・Unity URP の SSAO と同じ物）。
-  `pub type alias AmbientOcclusion = { radius = Float64, intensity = Float64, power = Float64, taps = Int32, thickness = Float64, scale = Float64, lightAffect = Float64 }`
+  `pub type alias AmbientOcclusion = { radius = Float64, intensity = Float64, power = Float64, taps = Int32, thickness = Float64, scale = Float64, lightAffect = Float64, gtao = Bool }`
 - 既定の SSAO（半径 1 m・強さ 2・曲線 1.5・12 点・2 m より離れた点は数えない・mask は半分の解像度・直接光には掛けない）。
   `pub def ambientOcclusion(): AmbientOcclusion`
 - 場面の色の代わりに描き手が出す内側の絵（PostStack.DebugView の行き先）。AmbientOcclusion = SSAO の mask（灰色）。
@@ -2859,6 +2874,30 @@
   `pub def near(name: String, known: List[String]): List[String]`
 - 知らせの後ろに付ける 1 句: 近い名前があれば「（もしかして: a / b）」、無ければ使える名前を 12 個まで。
   `pub def hint(name: String, known: List[String]): String`
+
+## Surface3d — `engine/src/scene3d/Surface3d.flix`
+- 反射は octahedral map（+Z が中央、+Y が下）。拡散は各軸の半球を余弦加重平均した線形色。
+  `pub type alias Probe = {texture = String, px = Color, nx = Color, py = Color, ny = Color, pz = Color, nz = Color}`
+- Brushed の axis はワールド空間の加工方向。Glass の distortion は画面幅に対する UV 変位。
+  `pub enum Layer { case Ordinary case Brushed({axis = Vec3.Vec3, anisotropy = Float64}) case Cloth({sheen = Float64}) case Glass({ior = Float64, distortion = Float64}) }`
+- albedo と roughness は任意の場。light は面から代表光源への方向。bounce と reflection はプローブの寄与。
+  `pub type alias Settings = {albedo = {r = F, g = F, b = F}, metallic = F, roughness = F, layer = Layer, probe = Probe, bounce = Float64, reflection = Float64, wear = Float64, light = Vec3.Vec3}`
+- 正方形タイルの八面体マップを左上から行順に並べる。frame は小数のインデックス、inset はタイル内の片側の余白率。
+  `pub type alias Atlas = {columns = Int32, rows = Int32, inset = Float64, frame = F}`
+- 明示的に選んだ材質だけを組む。法線マップ・上塗りは戻り値に Scene3d の既存 API で足せる。
+  `pub def material(s: Settings): Scene3d.Material3d`
+- probe.texture の連続する2枚を線形光で補間する。frame に Param を使えば移動時の再コンパイルを避けられる。
+  `pub def materialWithAtlas(atlas: Atlas, s: Settings): Scene3d.Material3d`
+- 描画直前にカメラの位置を渡す。他の材質と既存のパラメータには触れない。
+  `pub def view(eye: Vec3.Vec3, item: Scene3d.Instance3d): Scene3d.Instance3d`
+
+## SurfaceField — `engine/src/scene3d/SurfaceField.flix`
+- ヘアラインの高さ。axis は筋を横切る UV 軸。整数周期で境界の高さと傾きを揃える。
+  `pub def brushed(axis: ShaderDoc.Axis, cycles: Int32): ShaderDoc.Field`
+- UV 中心 (0.5,0.5)、外寸 1 の角丸矩形の符号付き距離。内側が負。radius = 0.5 で円。
+  `pub def roundedRectSdf(radius: Float64): ShaderDoc.Field`
+- 距離場の内側を盛り上げる面取り。withBumpField の高さやマスクに使う。
+  `pub def bevel(distance: ShaderDoc.Field, width: Float64): ShaderDoc.Field`
 
 ## Text — `engine/src/render2d/Text.flix`
 - テキストとフォントアトラスから Text を生成する。

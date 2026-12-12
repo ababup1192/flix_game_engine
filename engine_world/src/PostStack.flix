@@ -250,16 +250,29 @@ pub mod PostStack {
     /// 後がけの値の束（Godot の Environment・Unity の Volume のように、効果ごとの欄を持つ値 1 つ）。
     pub type alias Stack = StackData
 
-    type alias Fields = { exposure = Float64, viewTransform = ViewTransform, bloom = Option[Bloom], colorGrade = Option[ColorGrade],
+    /// カメラの再投影。previous はジッター前の前フレームのカメラ（初回・カット・リサイズ時は None）。
+    /// pixels は描画先の実寸、frame は描画ごとの連番。historyWeight は TAA の履歴比率、shutter は露光時間 / フレーム間隔。
+    /// protectNear より手前は追走対象などのため履歴とブラーを切る（場面の長さの単位）。
+    pub type alias Temporal = { previous = Option[Camera3d.Camera3d], frame = Int32, pixels = Vec2.Vec2,
+                                historyWeight = Float64, shutter = Float64, protectNear = Float64 }
+
+    type alias Fields = { temporal = Option[Temporal], exposure = Float64, viewTransform = ViewTransform, bloom = Option[Bloom], colorGrade = Option[ColorGrade],
                           vignette = Option[Vignette], depthOfField = Option[DepthOfField], fxaa = Bool, custom = List[CustomPass],
                           quality = Quality, msaa = Msaa, debugView = DebugView, background = Option[Color],
                           distortion = Option[Distortion], time = Float64, heightFog = Option[HeightFog], crt = Option[Crt],
                           ambientOcclusion = Option[AmbientOcclusion], customParams = Map[String, Float64] }
 
+    /// 全画面の Native 3D 場面 1 枚に TAA とカメラモーションブラーを指定する。各強度 0 で個別に無効。
+    pub def withTemporal(t: Temporal, s: Stack): Stack =
+        let clamped = { historyWeight = Float64.min(0.98,Float64.max(0.0,t#historyWeight)),
+                        shutter = Float64.min(1.0,Float64.max(0.0,t#shutter)), protectNear = Float64.max(0.0,t#protectNear) | t };
+        let active = (clamped#historyWeight > 0.0 or clamped#shutter > 0.0) and t#pixels#x > 0.0 and t#pixels#y > 0.0;
+        mapFields(f -> { temporal = if (active) Some(clamped) else None | f }, s)
+
     def fieldsOf(s: Stack): Fields = match s { case StackData.StackData(f) => f }
 
     def neutralFields(): Fields =
-        { exposure = 0.0, viewTransform = ViewTransform.Standard, bloom = None, colorGrade = None, vignette = None,
+        { temporal = None, exposure = 0.0, viewTransform = ViewTransform.Standard, bloom = None, colorGrade = None, vignette = None,
           depthOfField = None, fxaa = false, custom = Nil, quality = Quality.Auto, msaa = Msaa.Off, debugView = DebugView.Final,
           background = None, distortion = None, time = 0.0, heightFog = None, crt = None, ambientOcclusion = None, customParams = Map.empty() }
 

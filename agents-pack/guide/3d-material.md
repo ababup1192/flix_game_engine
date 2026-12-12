@@ -1,12 +1,15 @@
 ### 3D の材質・水・glb の絵
 summary: 3D の材質・水・デカール・glb の絵
-keywords: 草原, 揺れる, 突風, 旗, 葉, 木, 樹形, プリセット, Wind, Material3d, solidMaterial, emissiveMaterial, clearcoat, クリアコート, 漆, 車塗装, StandardMaterial3D, StandardMaterial, albedo, glb, 法線マップ, 水, 海, 波, Gerstner, 泡, Decal3d, 透け, 草, 反射, texture-import, texture-fetch, Poly Haven, ambientCG, triplanar, 崖, 地形
+keywords: LightVolume3d, ボリューメトリックライト, 散乱光, プローブ補間, Surface3d, Reflection Probe, Light Probe, 反射プローブ, 間接光, 異方性, Sheen, ガラス, 摩耗, 草原, 揺れる, 突風, 旗, 葉, 木, 樹形, プリセット, Wind, Material3d, solidMaterial, emissiveMaterial, clearcoat, クリアコート, 漆, 車塗装, StandardMaterial3D, StandardMaterial, albedo, glb, 法線マップ, 水, 海, 波, Gerstner, 泡, Decal3d, 透け, 草, 反射, texture-import, texture-fetch, Poly Haven, ambientCG, triplanar, 崖, 地形
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
 |---|---|
 | glb を読む（読み込みの頭・並列・後から届いた束を解く） | 頭で `Model3d.loader()` を 1 回作り `Model3d.load(loader, 道)` か `Model3d.decode(loader, 道, バイト)`・PBR・頂点の色・絵の上限は project.json の `"gltf"` |
 | `.gltf` と `.bin`・画像に分かれた glTF を読む | `bin/fge gltf-pack <in.gltf> -o <out.glb>` → `Model3d.load`（Blender で開き直して書き出さない） |
+| 移動中の反射プローブを補間 | `Surface3d.materialWithAtlas` の frame に Param を指定 |
+| 窓の光の筋・ボリューメトリックライト | `LightVolume3d.projector` で開口マスクと深度を参照。区間ごとの光量を変える時は `LightVolume3d.projectorWithBands` に U 境界を指定 |
+| 反射プローブと間接光、金属の異方性、布の Sheen、ガラスの屈折、摩耗 | `Surface3d.material(settings)` に `Surface3d.Probe` と `Layer` を指定し、描画前に `Surface3d.view(eye, item)`。反射画像は八面体マップを scene.textures に入れる（`bin/fge api Surface3d`） |
 | 材質の絵（色・法線・粗さ・AO の別 PNG・zip）を使う | `bin/fge texture-import <フォルダか zip> --out assets/textures/<名前>`（名前の揺れと ORM の詰め直しのスクリプトを書かない・engine の `docs/scene3d.md`「金属っぽさと粗さ」） |
 | Poly Haven・ambientCG から材質の絵を取ってくる | `bin/fge texture-fetch polyhaven:<id> [--res 1k]`（`ambientcg:` も）・出典の書き忘れは `bin/fge texture-import --check` |
 | 3D の壁・床に血・汚れ・落書き・ひびを貼る | 読み込みで 1 回 `Decal3d.buildInstances(デカールの列, staticGroup に入れる前の的の列)`（骨つきの物に貼らない・板の形を手で組まない・engine の `docs/scene3d.md`「デカール」） |

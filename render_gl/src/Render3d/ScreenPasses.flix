@@ -140,7 +140,7 @@ pub mod Render3d.ScreenPasses {
         let v4 = (v, s) -> (f(v#x), f(v#y), f(v#z), f(s));
         { eye = v4(scene#camera#eye, fields#depthRange), forward = v4(forward, ao#radius * upm), right = v4(right, ao#thickness * upm),
           up = v4(up, Scene3d.Internal.ScreenInputs.projScaleOf(scene#camera, rh)),
-          params = (f(ao#intensity), f(ScreenEffects3d.powerOf(ao)), Int32.toFloat32(ScreenEffects3d.tapsOf(ao)),
+          params = (f(ao#intensity), f(ScreenEffects3d.powerOf(ao)), Int32.toFloat32(if (ao#gtao) -(ScreenEffects3d.tapsOf(ao) / 4) else ScreenEffects3d.tapsOf(ao)),
                     f(Int32.toFloat64(rh) * ScreenEffects3d.Internal.maxRadiusFraction())),
           rect = (Int32.toFloat32(rx), Int32.toFloat32(ry), Int32.toFloat32(rw), Int32.toFloat32(rh)) }
 
@@ -218,14 +218,57 @@ pub mod Render3d.ScreenPasses {
             declT :: declA :: declRr :: declQ :: declDq ::
             ifBlock(lt(dq, f("1.0")), declV :: declVv :: declFall :: assign(sum, add(sum, contribution)) :: Nil) :: Nil
         };
+        // Negative tap count encodes slice count, keeping both backends on the same uniform layout.
+        let (dv, view) = let_("viewDir", normalize(toEye));
+        let (ds, slices) = let_("slices", neg(z(params())));
+        let slice = (ix: Expr[Int]) -> {
+            let (da, angle) = let_("phi", mul(f("3.14159265"), div(add(toFloat(ix), ign), slices)));
+            let (du, ux) = let_("ux", ShaderAst.cos(angle));
+            let (dw, uy) = let_("uy", ShaderAst.sin(angle));
+            let axis = sub(mulS(xyz(right()), ux), mulS(xyz(up()), uy));
+            let (dt, tangent) = let_("tangent", normalize(cross(view, cross(axis, view))));
+            let (dn, normalAngle) = let_("normalAngle", ShaderAst.atan2(dot(n, tangent), ShaderAst.max(dot(n, view), f("0.0001"))));
+            let proj = add(mulS(tangent, dot(n, tangent)), mulS(view, dot(n, view)));
+            let (dp, projected) = let_("projected", ShaderAst.sqrt(dot(proj, proj)));
+            let horizon = (suffix, sign, alpha) -> {
+                let (db, bound) = let_("limit" + suffix, add(f("1.57079633"), alpha));
+                let (dh, h) = var_("horizon" + suffix, ShaderAst.cos(bound));
+                let sample = (key, frac) -> {
+                    let off = v -> toInt(floor(add(mul(v, mul(rPix, mul(sign, frac))), f("0.5"))));
+                    let q = add(c, ivec2Of(off(ux), off(uy)));
+                    let (dpt, ray) = let_("ray" + key + suffix, sub(pointOf(q), p));
+                    let (dd, d2) = let_("dist" + key + suffix, ShaderAst.max(dot(ray, ray), f("1e-10")));
+                    let cosine = div(dot(view, ray), ShaderAst.sqrt(d2));
+                    let range = ShaderAst.minOf(w(forward()), thick);
+                    let falloff = clamp(sub(f("1.0"), div(d2, ShaderAst.max(f("1e-8"), mul(range,range)))), f("0.0"), f("1.0"));
+                    let raised = add(h, mul(sub(cosine,h), falloff));
+                    dpt :: dd :: ifInline(lt(mul(f("0.034"), ShaderAst.sqrt(d2)), dot(ray,n)), assign(h, ShaderAst.max(h,raised))) :: Nil
+                };
+                let near = sample("Near", add(f("0.055"), mul(f("0.20"),ign)));
+                let far = sample("Far", add(f("0.34"), mul(f("0.51"),ign)));
+                let (dAngle, arc) = let_("arc" + suffix, ShaderAst.atan2(ShaderAst.sqrt(ShaderAst.max(f("0.0"),sub(f("1.0"),mul(h,h)))),h));
+                // Integrate only the missing arc. Flat surfaces then remain unoccluded even with a single slice.
+                let loss = mul(f("0.25"), add(mul(mul(f("2.0"), sub(bound,arc)), ShaderAst.sin(alpha)),
+                    add(ShaderAst.cos(sub(mul(f("2.0"),arc),alpha)),ShaderAst.cos(alpha))));
+                (db :: dh :: List.append(near, List.append(far,dAngle :: Nil)), loss)
+            };
+            let (left, l) = horizon("Left", f("-1.0"), neg(normalAngle));
+            let (rightSide, r) = horizon("Right", f("1.0"), normalAngle);
+            da :: du :: dw :: dt :: dn :: dp :: List.append(left, List.append(rightSide,
+                assign(sum, add(sum, mul(projected,add(l,r)))) :: Nil))
+        };
+        let mask = count -> ShaderAst.pow(clamp(sub(f("1.0"), div(mul(x(params()), sum), count)), f("0.0"), f("1.0")), y(params()));
         ShaderAst.function("ssao_occlusionAt", ShaderAst.Ty.F32, pm :: Nil,
             declC :: declD0 ::
             ifInline(ge(d0, f("1.0")), ret(f("1.0"))) ::
             declP :: declDx :: declDy :: declNn :: declN ::
             ifInline(lt(dot(n, toEye), f("0.0")), assign(n, neg(n))) ::
             declR :: declIgn :: declTaps :: declSum ::
+            ifBlock(lt(z(params()),f("0.0")), dv :: ds ::
+                ShaderAst.for_("si",i(0), ix -> lt(ix, toInt(slices)), Layout.Block, slice) ::
+                ret(mask(slices)) :: Nil) ::
             ShaderAst.for_("ti", i(0), ix -> lt(ix, taps), Layout.Block, tap) ::
-            ret(ShaderAst.pow(clamp(sub(f("1.0"), div(mul(x(params()), sum), z(params()))), f("0.0"), f("1.0")), y(params()))) :: Nil)
+            ret(mask(z(params()))) :: Nil)
 
     /// mask の画素 m（mask の大きさ = target の zw の中に収める）の値。
     def maskAt(): Definition =

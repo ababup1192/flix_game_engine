@@ -138,9 +138,9 @@ pub mod PostStack.Internal.Doc {
     def ambientOcclusionFrom(m: Map[String, Json], a: PostStack.AmbientOcclusion): Result[JsonError, PostStack.AmbientOcclusion] =
         forM (radius <- numOr("radius", a#radius, m); intensity <- numOr("intensity", a#intensity, m); power <- numOr("power", a#power, m);
               taps <- numOr("taps", Int32.toFloat64(a#taps), m); thickness <- numOr("thickness", a#thickness, m); scale <- numOr("scale", a#scale, m);
-              lightAffect <- numOr("lightAffect", a#lightAffect, m))
+              lightAffect <- numOr("lightAffect", a#lightAffect, m); gtao <- boolOr("gtao", a#gtao, m))
         yield { radius = radius, intensity = intensity, power = power, taps = Float64.tryToInt32(Float64.round(taps)) |> Option.getWithDefault(a#taps),
-                thickness = thickness, scale = scale, lightAffect = lightAffect }
+                thickness = thickness, scale = scale, lightAffect = lightAffect, gtao = gtao }
 
     def crtFrom(m: Map[String, Json], c: PostStack.Crt): Result[JsonError, PostStack.Crt] =
         forM (blur <- numOr("compositeBlur", c#compositeBlur, m); lines <- numOr("scanlines", c#scanlines, m); bleed <- numOr("chromaBleed", c#chromaBleed, m))
