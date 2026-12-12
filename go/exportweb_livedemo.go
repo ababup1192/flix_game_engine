@@ -19,14 +19,18 @@ type liveDemoManifest struct {
 }
 
 type liveDemoMeta struct {
-	Title string `json:"title"`
+	Title        string `json:"title"`
+	DesignWidth  int    `json:"designWidth,omitempty"`
+	DesignHeight int    `json:"designHeight,omitempty"`
 }
 
 type liveDemoDocEntry struct {
 	ID         string `json:"id"`
 	Path       string `json:"path"`
+	Name       string `json:"name"`
 	SchemaPath string `json:"schemaPath,omitempty"`
 	Role       string `json:"role,omitempty"`
+	DocURL     string `json:"docUrl"`
 	URL        string `json:"url"`
 	SchemaURL  string `json:"schemaUrl,omitempty"`
 }
@@ -40,23 +44,32 @@ func writeLiveDemoAssets(o exportWebOptions, c exportConfig) error {
 	editable := listEditableDocs(c.Paths.Game)
 	entries := make([]liveDemoDocEntry, 0, len(editable))
 	for _, d := range editable {
-		base := filepath.Base(d.Path)
-		srcDoc := filepath.Join(c.Paths.Game, d.Path)
-		if err := copyFile(srcDoc, filepath.Join(docsOut, base)); err != nil {
+		relDoc := filepath.ToSlash(filepath.Clean(filepath.FromSlash(d.Path)))
+		srcDoc := filepath.Join(c.Paths.Game, filepath.FromSlash(relDoc))
+		dstDoc := filepath.Join(docsOut, filepath.FromSlash(relDoc))
+		if err := os.MkdirAll(filepath.Dir(dstDoc), 0o755); err != nil {
+			return fmt.Errorf("live-demo: Doc 出力先を作れない %s: %v", relDoc, err)
+		}
+		if err := copyFile(srcDoc, dstDoc); err != nil {
 			return fmt.Errorf("live-demo: Doc %s を写せない: %v", d.Path, err)
 		}
+		docURL := "./docs/" + relDoc
 		ent := liveDemoDocEntry{
-			ID: d.ID, Path: d.Path, Role: d.Role, URL: "./docs/" + base,
+			ID: d.ID, Path: d.Path, Name: d.Name, Role: d.Role, DocURL: docURL, URL: docURL,
 		}
 		if d.Schema != "" {
-			sBase := filepath.Base(d.Schema)
-			srcSch := filepath.Join(c.Paths.Game, d.Schema)
+			relSch := filepath.ToSlash(filepath.Clean(filepath.FromSlash(d.Schema)))
+			srcSch := filepath.Join(c.Paths.Game, filepath.FromSlash(relSch))
 			if fileExists(srcSch) {
-				if err := copyFile(srcSch, filepath.Join(docsOut, sBase)); err != nil {
+				dstSch := filepath.Join(docsOut, filepath.FromSlash(relSch))
+				if err := os.MkdirAll(filepath.Dir(dstSch), 0o755); err != nil {
+					return fmt.Errorf("live-demo: Schema 出力先を作れない %s: %v", relSch, err)
+				}
+				if err := copyFile(srcSch, dstSch); err != nil {
 					return fmt.Errorf("live-demo: Schema %s を写せない: %v", d.Schema, err)
 				}
 				ent.SchemaPath = d.Schema
-				ent.SchemaURL = "./docs/" + sBase
+				ent.SchemaURL = "./docs/" + relSch
 			}
 		}
 		entries = append(entries, ent)
@@ -73,8 +86,12 @@ func writeLiveDemoAssets(o exportWebOptions, c exportConfig) error {
 		ProtocolVersion: liveDemoProtocolVersion,
 		LiveDemoBridge:  true,
 		GameURL:         gameURL,
-		Meta:            liveDemoMeta{Title: title},
-		Docs:            entries,
+		Meta: liveDemoMeta{
+			Title:        title,
+			DesignWidth:  c.Project.DesignWidth,
+			DesignHeight: c.Project.DesignHeight,
+		},
+		Docs: entries,
 	}
 	raw, err := json.MarshalIndent(manifest, "", "  ")
 	if err != nil {

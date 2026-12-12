@@ -21,11 +21,13 @@ import (
 
 // EditableDoc represents a single Doc matched by project.json editor.resources globs.
 type EditableDoc struct {
-	ID     string `json:"id"`
-	Path   string `json:"path"`
-	Schema string `json:"schema"`
-	Role   string `json:"role"`
-	Label  string `json:"label"`
+	ID         string `json:"id"`
+	Path       string `json:"path"`
+	Name       string `json:"name"`
+	Schema     string `json:"schema"`
+	SchemaPath string `json:"schemaPath,omitempty"`
+	Role       string `json:"role"`
+	Label      string `json:"label"`
 }
 
 // writeFileAtomic writes data via a temporary file in the same directory and atomic rename.
@@ -111,6 +113,7 @@ func listEditableDocs(gameDir string) []EditableDoc {
 				Pattern string `json:"pattern"`
 				Schema  string `json:"schema"`
 				Role    string `json:"role"`
+				Title   string `json:"title"`
 				Label   string `json:"label"`
 			} `json:"resources"`
 		} `json:"editor"`
@@ -137,16 +140,24 @@ func listEditableDocs(gameDir string) []EditableDoc {
 				continue
 			}
 			seen[relSlash] = true
-			lbl := r.Label
+			baseName := filepath.Base(relSlash)
+			lbl := strings.TrimSpace(r.Title)
 			if lbl == "" {
-				lbl = filepath.Base(relSlash)
+				lbl = strings.TrimSpace(r.Label)
+			}
+			if lbl == "" {
+				lbl = baseName
+			} else if len(matches) > 1 {
+				lbl = fmt.Sprintf("%s (%s)", lbl, baseName)
 			}
 			out = append(out, EditableDoc{
-				ID:     r.ID,
-				Path:   relSlash,
-				Schema: r.Schema,
-				Role:   r.Role,
-				Label:  lbl,
+				ID:         r.ID,
+				Path:       relSlash,
+				Name:       lbl,
+				Schema:     r.Schema,
+				SchemaPath: r.Schema,
+				Role:       r.Role,
+				Label:      lbl,
 			})
 		}
 	}

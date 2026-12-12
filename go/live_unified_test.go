@@ -19,7 +19,7 @@ func TestUnifiedLiveHandlerHybridDocsETag409MemosAndGuard(t *testing.T) {
 		"title":"Forest Quest",
 		"designWidth":480,"designHeight":300,
 		"editor":{"resources":[
-			{"id":"game","pattern":"assets/*.game.json","schema":"assets/game.schema.json","role":"tuning"},
+			{"id":"game","pattern":"assets/*.game.json","title":"遊びの調整値","schema":"assets/game.schema.json","role":"tuning"},
 			{"id":"enemies","pattern":"assets/*.doc.json","schema":"assets/enemies.schema.json","role":"tuning"}
 		]}
 	}`), 0o644)
@@ -38,10 +38,10 @@ func TestUnifiedLiveHandlerHybridDocsETag409MemosAndGuard(t *testing.T) {
 		t.Fatalf("unexpected /api/config: %d %s", rec.Code, rec.Body.String())
 	}
 
-	// 2. /api/docs expands globs
+	// 2. /api/docs expands globs and populates name (from title) + schemaPath
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "http://127.0.0.1:5193/api/docs", nil))
-	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "assets/rpg.game.json") || !strings.Contains(rec.Body.String(), "assets/enemies.doc.json") {
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "assets/rpg.game.json") || !strings.Contains(rec.Body.String(), "assets/enemies.doc.json") || !strings.Contains(rec.Body.String(), `"name":"遊びの調整値"`) || !strings.Contains(rec.Body.String(), `"schemaPath":"assets/game.schema.json"`) {
 		t.Fatalf("unexpected /api/docs: %d %s", rec.Code, rec.Body.String())
 	}
 

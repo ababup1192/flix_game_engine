@@ -3,7 +3,7 @@
 "use strict";
 (function () {
   if (window.parent === window || window.fgeTelemetry) return;
-  var ALLOWED = /^(GET \/state|POST \/doc|POST \/scrub|POST \/pause|POST \/resume|POST \/step|POST \/start|POST \/flow)\b/;
+  var ALLOWED = /^(GET \/state|GET \/starts|GET \/diag|POST \/doc|POST \/scrub|POST \/halt|POST \/resume|POST \/step|POST \/start|POST \/flow)\b/;
   var validRd = function (raw) { return ALLOWED.test(raw) && raw.length <= 512 * 1024; };
   var localReqs = [], localCur = null;
   window.addEventListener("message", function (ev) {

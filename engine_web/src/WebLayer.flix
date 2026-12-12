@@ -53,9 +53,11 @@ pub mod WebLayer {
 
     def isAllowedLiveDemoRd(raw: String): Bool =
         String.startsWith(prefix = "GET /state", raw)
+        or String.startsWith(prefix = "GET /starts", raw)
+        or String.startsWith(prefix = "GET /diag", raw)
         or String.startsWith(prefix = "POST /doc", raw)
         or String.startsWith(prefix = "POST /scrub", raw)
-        or String.startsWith(prefix = "POST /pause", raw)
+        or String.startsWith(prefix = "POST /halt", raw)
         or String.startsWith(prefix = "POST /resume", raw)
         or String.startsWith(prefix = "POST /step", raw)
         or String.startsWith(prefix = "POST /start", raw)
