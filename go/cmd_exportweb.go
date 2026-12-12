@@ -43,11 +43,11 @@ func init() {
 }
 
 type exportWebOptions struct {
-	Game, Out, Work, Engine, ID, FontAtlasDir string
-	Check, KeepWork, NoBrowserCheck, Reuse    bool
-	ShowLeaks, ApplyDeferred, Draft           bool
-	Telemetry                                 bool
-	FontAtlasScale                            float64 // 0 = project.json の値
+	Game, Out, Work, Engine, ID, FontAtlasDir, GameURL string
+	Check, KeepWork, NoBrowserCheck, Reuse             bool
+	ShowLeaks, ApplyDeferred, Draft                    bool
+	Telemetry, LiveDemo                                bool
+	FontAtlasScale                                     float64 // 0 = project.json の値
 }
 
 func cmdExportWeb(out, errOut *strings.Builder, rest []string, _ bool) int {
@@ -69,7 +69,7 @@ var errCommandHelp = errors.New("help")
 func parseExportWebArgs(args []string) (exportWebOptions, error) {
 	var o exportWebOptions
 	value := map[string]*string{
-		"--out": &o.Out, "--work": &o.Work, "--engine": &o.Engine, "--id": &o.ID, "--font-atlas-dir": &o.FontAtlasDir,
+		"--out": &o.Out, "--work": &o.Work, "--engine": &o.Engine, "--id": &o.ID, "--font-atlas-dir": &o.FontAtlasDir, "--game-url": &o.GameURL,
 	}
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -108,6 +108,10 @@ func parseExportWebArgs(args []string) (exportWebOptions, error) {
 			o.Telemetry = true
 			// WhyNot: --draft と別に頼ませない — telemetry の wasm は +11% で起動の予算が赤になり得る。測る版は赤でも書き出し先を消さない。
 			o.Draft = true
+			continue
+		}
+		if a == "--with-live-editor" {
+			o.LiveDemo = true
 			continue
 		}
 		if name, val, hasEq := strings.Cut(a, "="); name == "--font-atlas-scale" {
@@ -206,6 +210,10 @@ func exportWeb(out, errOut *strings.Builder, o exportWebOptions) (int, *exportFa
 		if err := useTelemetryEntry(p); err != nil {
 			return 0, exportFail(2, err)
 		}
+	} else if o.LiveDemo {
+		if err := useLiveDemoEntry(p); err != nil {
+			return 0, exportFail(2, err)
+		}
 	}
 	if o.Check {
 		return runExportCheck(out, o, c)
@@ -232,6 +240,11 @@ func exportWeb(out, errOut *strings.Builder, o exportWebOptions) (int, *exportFa
 	bc, fail := runExportBrowserChecks(o, c, &a.Bundle)
 	if fail != nil {
 		return 0, fail
+	}
+	if o.LiveDemo {
+		if err := writeLiveDemoAssets(o, c); err != nil {
+			return 0, exportFail(1, err)
+		}
 	}
 	return finishExport(out, errOut, o, c, &a, wasm, bc, hash, fingerprint)
 }

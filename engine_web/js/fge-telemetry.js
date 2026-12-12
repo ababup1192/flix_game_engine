@@ -315,20 +315,23 @@
     frame: function (json) { try { wasmFrame = JSON.parse(json); } catch (e) { note("telemetry frame: " + e); } }
   };
 
-  // 親エディタの iframe 内では postMessage 経由の直接 rd 命令も 1 コマで処理する（web-serve と共存）
+  // 親エディタの iframe 内では postMessage 経由の直接 rd 命令も 1 コマで処理する（web-serve と共存・同一 origin & parent のみ許可）
   if (window.parent !== window) {
     window.addEventListener("message", function (ev) {
+      if (ev.source !== window.parent) return;
+      if (ev.origin !== window.location.origin) return;
       var d = ev.data;
       if (!d || d.type !== "fge:demo-rd") return;
       var raw = String(d.raw || "");
       if (!validRd(raw)) return;
       var pmId = d.id;
+      var replyOrigin = ev.origin;
       var it = {
         id: null,
         raw: raw,
         timer: 0,
         onReply: function (text) {
-          try { window.parent.postMessage({ type: "fge:demo-rd-reply", id: pmId, text: text }, "*"); } catch (e) {}
+          try { window.parent.postMessage({ type: "fge:demo-rd-reply", id: pmId, text: text }, replyOrigin); } catch (e) {}
         }
       };
       it.timer = setTimeout(function () {

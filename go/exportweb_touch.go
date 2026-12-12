@@ -59,12 +59,15 @@ func checkPortraitDesign(p *exportPortraitDesign, orientation string) error {
 type exportVirtualPad struct {
 	Dpad json.RawMessage `json:"dpad"`
 	// Stick は画面のスティック（倒した向きと強さを frame#leftStick へ渡す・キーは押さない）。true か、置き場所を書いた {…}。
-	Stick   json.RawMessage `json:"stick"`
-	Buttons []struct {
+	Stick         json.RawMessage `json:"stick"`
+	FloatingStick bool            `json:"floatingStick"`
+	Buttons       []struct {
 		Label  string `json:"label"`
 		Action string `json:"action"`
 		exportPadPlace
 	} `json:"buttons"`
+	// Presets は場面別のパッド構成（App.withTouchPreset で切り替える）。
+	Presets map[string]*exportVirtualPad `json:"presets"`
 }
 
 // exportPadPlace はスティックとボタンの置き場所（design px）。anchor を書いた物だけがゲームの画面の上に重なる。
@@ -80,10 +83,12 @@ type exportPadPlace struct {
 
 // bundle.json に書く形。キーは KeyboardEvent.code に解いてある（頁の JS は code だけを扱う）。
 type webVirtualPad struct {
-	Dpad       map[string]string `json:"dpad,omitempty"`
-	Stick      bool              `json:"stick,omitempty"`
-	StickPlace *webPadPlace      `json:"stickPlace,omitempty"`
-	Buttons    []webPadButton    `json:"buttons"`
+	Dpad          map[string]string         `json:"dpad,omitempty"`
+	Stick         bool                      `json:"stick,omitempty"`
+	FloatingStick bool                      `json:"floatingStick,omitempty"`
+	StickPlace    *webPadPlace              `json:"stickPlace,omitempty"`
+	Buttons       []webPadButton            `json:"buttons"`
+	Presets       map[string]*webVirtualPad `json:"presets,omitempty"`
 }
 
 type webPadButton struct {
@@ -188,7 +193,15 @@ func checkPadPlaces(pad *webVirtualPad, portrait bool) error {
 
 // checkPadPlacesFit は置き場所を書いた丸が design の中に収まるかを見る（design は project.json の上の欄なので web 欄を解いた後に見る）。
 func checkPadPlacesFit(pad *webVirtualPad, designW, designH int) error {
-	if pad == nil || !pad.isPlaced() {
+	if pad == nil {
+		return nil
+	}
+	for _, pname := range sortedKeys(pad.Presets) {
+		if err := checkPadPlacesFit(pad.Presets[pname], designW, designH); err != nil {
+			return fmt.Errorf("preset %q: %w", pname, err)
+		}
+	}
+	if !pad.isPlaced() {
 		return nil
 	}
 	if designW <= 0 || designH <= 0 {
@@ -322,45 +335,66 @@ func resolveWebTouch(game string, raw json.RawMessage) (webTouch, error) {
 			s.KeysDoc, action, keys)
 	}
 	if s.VirtualPad != nil {
-		stick, stickPlace, err := webStickOf(s.VirtualPad.Stick)
+		resolveOne := func(vp *exportVirtualPad, prefix string) (*webVirtualPad, error) {
+			stick, stickPlace, err := webStickOf(vp.Stick)
+			if err != nil {
+				return nil, err
+			}
+			pad := &webVirtualPad{Buttons: []webPadButton{}, Stick: stick, FloatingStick: vp.FloatingStick, StickPlace: stickPlace}
+			dpad, err := webDpadActions(vp.Dpad)
+			if err != nil {
+				return nil, err
+			}
+			if dpad != nil && stick {
+				return nil, fmt.Errorf("project.json の %s に dpad と stick が両方ある（どちらも左のゾーンに出す）。\n  次: 斜めや強さで動かすなら stick: true だけ、上下左右のキーで動かすなら dpad だけにする", prefix)
+			}
+			if dpad != nil {
+				pad.Dpad = map[string]string{}
+				for _, dir := range webDpadDirs {
+					code, err := codeOf(prefix+".dpad."+dir, dpad[dir])
+					if err != nil {
+						return nil, err
+					}
+					pad.Dpad[dir] = code
+				}
+			}
+			if len(vp.Buttons) > 4 {
+				return nil, fmt.Errorf("project.json の %s.buttons が %d 個。\n  次: 4 個までにする（指で押し分けられる数）", prefix, len(vp.Buttons))
+			}
+			for i, b := range vp.Buttons {
+				field := fmt.Sprintf("%s.buttons[%d]", prefix, i)
+				place, err := padPlaceOf(field, b.exportPadPlace)
+				if err != nil {
+					return nil, err
+				}
+				code, err := codeOf(field, b.Action)
+				if err != nil {
+					return nil, err
+				}
+				pad.Buttons = append(pad.Buttons, webPadButton{Label: b.Label, Code: code, Place: place})
+			}
+			if err := checkPadPlaces(pad, s.PortraitDesign != nil); err != nil {
+				return nil, err
+			}
+			return pad, nil
+		}
+		pad, err := resolveOne(s.VirtualPad, "web.virtualPad")
 		if err != nil {
 			return t, err
 		}
-		pad := &webVirtualPad{Buttons: []webPadButton{}, Stick: stick, StickPlace: stickPlace}
-		dpad, err := webDpadActions(s.VirtualPad.Dpad)
-		if err != nil {
-			return t, err
-		}
-		if dpad != nil && stick {
-			return t, fmt.Errorf("project.json の web.virtualPad に dpad と stick が両方ある（どちらも左のゾーンに出す）。\n  次: 斜めや強さで動かすなら stick: true だけ、上下左右のキーで動かすなら dpad だけにする")
-		}
-		if dpad != nil {
-			pad.Dpad = map[string]string{}
-			for _, dir := range webDpadDirs {
-				code, err := codeOf("web.virtualPad.dpad."+dir, dpad[dir])
+		if len(s.VirtualPad.Presets) > 0 {
+			pad.Presets = map[string]*webVirtualPad{}
+			for _, pname := range sortedKeys(s.VirtualPad.Presets) {
+				pv := s.VirtualPad.Presets[pname]
+				if pv == nil {
+					continue
+				}
+				resolved, err := resolveOne(pv, "web.virtualPad.presets."+pname)
 				if err != nil {
 					return t, err
 				}
-				pad.Dpad[dir] = code
+				pad.Presets[pname] = resolved
 			}
-		}
-		if len(s.VirtualPad.Buttons) > 4 {
-			return t, fmt.Errorf("project.json の web.virtualPad.buttons が %d 個。\n  次: 4 個までにする（指で押し分けられる数）", len(s.VirtualPad.Buttons))
-		}
-		for i, b := range s.VirtualPad.Buttons {
-			field := fmt.Sprintf("web.virtualPad.buttons[%d]", i)
-			place, err := padPlaceOf(field, b.exportPadPlace)
-			if err != nil {
-				return t, err
-			}
-			code, err := codeOf(field, b.Action)
-			if err != nil {
-				return t, err
-			}
-			pad.Buttons = append(pad.Buttons, webPadButton{Label: b.Label, Code: code, Place: place})
-		}
-		if err := checkPadPlaces(pad, s.PortraitDesign != nil); err != nil {
-			return t, err
 		}
 		t.VirtualPad = pad
 	}

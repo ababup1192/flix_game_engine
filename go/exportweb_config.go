@@ -127,7 +127,9 @@ type exportConfig struct {
 	StartPrompt   string
 	ServiceWorker bool
 	// Telemetry は --telemetry の書き出しか（実機で測る版。出す版ではない）。
-	Telemetry      bool
+	Telemetry bool
+	// LiveDemo は --with-live-editor の公開用 Live Editor デモ書き出しか（非 draft）。
+	LiveDemo bool
 	Budget         webStartupBudget
 	FrameBudget    *webFrameBudget
 	EmbedPlan      webEmbedPlan
@@ -179,6 +181,7 @@ func loadExportConfig(o exportWebOptions) (exportConfig, *exportFailure) {
 	}
 	c.Paths = p
 	c.Telemetry = o.Telemetry
+	c.LiveDemo = o.LiveDemo
 	if c.Java, err = exportWebJava(p.Engine); err != nil {
 		return c, exportFail(1, err)
 	}

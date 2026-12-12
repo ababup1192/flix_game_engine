@@ -742,13 +742,59 @@ function fgePlaceZone(pad, child, place) {
   fgePad.placed.push({ zone: zone, place: place });
   return zone;
 }
-function fgeBuildPad(cfg) {
+var fgePadBaseCfg = null;
+var fgePadActivePreset = "";
+
+function fgeSetTouchPreset(name) {
+  if (!fgePadBaseCfg || !fgePadBaseCfg.presets) return;
+  var key = name && fgePadBaseCfg.presets[name] ? name : "";
+  if (key === fgePadActivePreset) return;
+  var nextCfg = key ? fgePadBaseCfg.presets[key] : fgePadBaseCfg;
+  // 消えたボタンのキーコードだけを key-up し、残るボタンの押しっぱなし指は維持する
+  var nextCodes = new Set();
+  (nextCfg.buttons || []).forEach(function (b) { if (b.code) nextCodes.add(b.code); });
+  if (nextCfg.dpad) Object.keys(nextCfg.dpad).forEach(function (d) { if (nextCfg.dpad[d]) nextCodes.add(nextCfg.dpad[d]); });
+  fgePad.fingers.forEach(function (info, pid) {
+    if (info.stick) {
+      if (!nextCfg.stick) {
+        fgeStick.x = 0; fgeStick.y = 0;
+        fgePad.fingers.delete(pid);
+      }
+    } else if (info.code && !nextCodes.has(info.code)) {
+      fgeKeyUp(info.code);
+      fgePad.fingers.delete(pid);
+    }
+  });
+  if (!nextCfg.stick) { fgeStick.x = 0; fgeStick.y = 0; }
+  fgePadActivePreset = key;
+  var pad = document.getElementById("fge-pad");
+  if (pad) pad.innerHTML = "";
+  fgePad.targets = []; fgePad.dpad = null; fgePad.stick = null; fgePad.placed = [];
+  fgeBuildPad(nextCfg, true);
+  fgePlacePad();
+}
+
+function fgeBuildPad(cfg, isPresetRebuild) {
+  if (!isPresetRebuild) {
+    fgePadBaseCfg = cfg;
+    fgePadActivePreset = "";
+  }
   var pad = document.getElementById("fge-pad");
   var placed = !!cfg.stickPlace || (cfg.buttons || []).some(function (b) { return !!b.place; });
   if (placed) {
     // bin/fge export-web が「全部に置き場所」か「どれにも無い」かを確かめてある。
     var zones = [];
-    if (cfg.stick) zones.push({ el: fgePlaceZone(pad, fgeMakeStick(true), cfg.stickPlace), stick: true });
+    if (cfg.stick) {
+      if (cfg.floatingStick) {
+        var floatLeft = document.createElement("div");
+        floatLeft.style.cssText = "position:fixed;left:0;top:0;width:50vw;height:100vh;pointer-events:auto;touch-action:none;";
+        floatLeft.appendChild(fgeMakeStick(false));
+        pad.appendChild(floatLeft);
+        zones.push({ el: floatLeft, stick: true });
+      } else {
+        zones.push({ el: fgePlaceZone(pad, fgeMakeStick(true), cfg.stickPlace), stick: true });
+      }
+    }
     (cfg.buttons || []).forEach(function (b, i) {
       zones.push({ el: fgePlaceZone(pad, fgeMakePadButton(b, i), b.place), stick: false });
     });
@@ -3099,3 +3145,57 @@ function fgeNoteTap() {
 // WhyNot: load だけを待たない — index.html の起動役は version.txt を確かめてからこの js を読むので、読み終えた時には load が済んでいることがある。
 function fgeStart() { fgeBoot().catch(function (e) { fgeError("起動できません: " + (e && e.stack || e)); }); }
 if (document.readyState === "complete") fgeStart(); else window.addEventListener("load", fgeStart);
+
+// ── ブラウザ WebSocket ブリッジ（バイナリ送受信・fge.web.WebSocket から呼ぶ）──
+var fgeWsTable = [null];
+function fgeWsConnect(url) {
+  var id = fgeWsTable.length;
+  var entry = { ws: null, state: 0, inbox: [] };
+  fgeWsTable.push(entry);
+  try {
+    var ws = new WebSocket(url);
+    ws.binaryType = "arraybuffer";
+    entry.ws = ws;
+    ws.onopen = function () { entry.state = 1; };
+    ws.onmessage = function (ev) {
+      if (ev.data instanceof ArrayBuffer) {
+        entry.inbox.push(new Int8Array(ev.data));
+      } else if (typeof ev.data === "string") {
+        entry.inbox.push(new Int8Array(new TextEncoder().encode(ev.data).buffer));
+      }
+    };
+    ws.onerror = function () { if (entry.state === 0) entry.state = 2; };
+    ws.onclose = function () { entry.state = 2; };
+  } catch (e) {
+    entry.state = 2;
+  }
+  return id;
+}
+function fgeWsState(id) {
+  var entry = fgeWsTable[id];
+  return entry ? entry.state : 2;
+}
+function fgeWsSend(id, bytes) {
+  var entry = fgeWsTable[id];
+  if (!entry || !entry.ws || entry.ws.readyState !== 1) return false;
+  try {
+    entry.ws.send(bytes);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+function fgeWsPoll(id) {
+  var entry = fgeWsTable[id];
+  if (!entry || entry.inbox.length === 0) return null;
+  return entry.inbox.shift();
+}
+function fgeWsClose(id) {
+  var entry = fgeWsTable[id];
+  if (!entry) return;
+  entry.state = 2;
+  if (entry.ws) {
+    try { entry.ws.close(); } catch (e) { }
+    entry.ws = null;
+  }
+}

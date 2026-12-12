@@ -108,6 +108,8 @@ func resolveExportWebPaths(o exportWebOptions) (exportWebPaths, int, error) {
 		// WhyNot: 出す版と作業フォルダを分ける — 写した WebMain が telemetry の物になるので、同じ project/ を出す版の書き出しと取り合わない。
 		if o.Telemetry {
 			p.Work = filepath.Join(game, "build", "web-telemetry-export")
+		} else if o.LiveDemo {
+			p.Work = filepath.Join(game, "build", "web-live-demo-export")
 		}
 	}
 	p.Out = o.Out
@@ -116,6 +118,8 @@ func resolveExportWebPaths(o exportWebOptions) (exportWebPaths, int, error) {
 		// WhyNot: 出す版の build/web を上書きしない — telemetry の書き出しを配ったまま公開の道へ写す事故を、置き場の名前で分ける。
 		if o.Telemetry {
 			p.Out = filepath.Join(game, "build", "web-telemetry")
+		} else if o.LiveDemo {
+			p.Out = filepath.Join(game, "build", "web-live-demo")
 		}
 	}
 	if p.Work, err = filepath.Abs(p.Work); err != nil {

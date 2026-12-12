@@ -62,6 +62,8 @@ type webBundle struct {
 	DraftReasons []string `json:"draftReasons,omitempty"`
 	// Telemetry は bin/fge export-web --telemetry の書き出しか（fge-telemetry.js が入り、wasm に telemetry の組が入る。出す版ではない）。
 	Telemetry bool `json:"telemetry,omitempty"`
+	// LiveDemoBridge は bin/fge export-web --with-live-editor の公開用 Live Editor デモ書き出しか（非 draft）。
+	LiveDemoBridge bool `json:"liveDemoBridge,omitempty"`
 	// GlbImages は glb の道 → その glb の images[k] の内容の id（"<SHA-256 の頭 16 桁>-<バイト長>"・無い所は ""）。
 	// 頁が同じ絵を glb をまたいで 1 枚にまとめる（exportweb_glbimages.go）。表に無い glb は頁が道の id のまま扱う。
 	GlbImages map[string][]string `json:"glbImages,omitempty"`

@@ -15,10 +15,9 @@ const telemetryDraftReason = "telemetry の書き出し"
 var webEntryCallees = []string{"WebLayer.devTools()", "App.DevTools.none()"}
 
 const webEntryTelemetryCallee = "WebLayer.devToolsTelemetry()"
+const webEntryLiveDemoCallee = "WebLayer.devToolsLiveDemo()"
 
-// telemetryEntryOf は WebMain の字 entry の、開発の道具の組の呼び先（合わせて 1 回ちょうど）を telemetry の組に替えた字を返す。
-// 1 回でなければ（0 回・2 回以上）直し方つきの誤り。コメントの中の字は数えず、替えない。
-func telemetryEntryOf(entry string) (string, error) {
+func replaceDevToolsCallee(entry, targetCallee, flagName string) (string, error) {
 	lines := strings.Split(entry, "\n")
 	found := 0
 	for i, line := range lines {
@@ -29,16 +28,40 @@ func telemetryEntryOf(entry string) (string, error) {
 		for _, callee := range webEntryCallees {
 			if n := strings.Count(code, callee); n > 0 {
 				found += n
-				code = strings.ReplaceAll(code, callee, webEntryTelemetryCallee)
+				code = strings.ReplaceAll(code, callee, targetCallee)
 			}
 		}
 		lines[i] = code + comment
 	}
 	if found != 1 {
-		return "", fmt.Errorf("--telemetry: web/WebMain.flix に %s のどちらかがちょうど 1 つ要る（見つかったのは %d）。\n"+
-			"  次: App.launchWithDevTools へ渡す所を 1 か所にする", strings.Join(webEntryCallees, " か "), found)
+		return "", fmt.Errorf("%s: web/WebMain.flix に %s のどちらかがちょうど 1 つ要る（見つかったのは %d）。\n"+
+			"  次: App.launchWithDevTools へ渡す所を 1 か所にする", flagName, strings.Join(webEntryCallees, " か "), found)
 	}
 	return strings.Join(lines, "\n"), nil
+}
+
+// telemetryEntryOf は WebMain の字 entry の、開発の道具の組の呼び先（合わせて 1 回ちょうど）を telemetry の組に替えた字を返す。
+func telemetryEntryOf(entry string) (string, error) {
+	return replaceDevToolsCallee(entry, webEntryTelemetryCallee, "--telemetry")
+}
+
+// liveDemoEntryOf は WebMain の字 entry の、開発の道具の組の呼び先を非 draft の Live Editor デモ組へ替えた字を返す。
+func liveDemoEntryOf(entry string) (string, error) {
+	return replaceDevToolsCallee(entry, webEntryLiveDemoCallee, "--with-live-editor")
+}
+
+// useLiveDemoEntry は作業フォルダへ写した WebMain の呼び先を devToolsLiveDemo に替える。
+func useLiveDemoEntry(p exportWebPaths) error {
+	path := filepath.Join(p.Project, "src", "WebMain.flix")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("--with-live-editor: 写した WebMain.flix を読めない: %v", err)
+	}
+	rewritten, err := liveDemoEntryOf(string(raw))
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, []byte(rewritten), 0o644)
 }
 
 // useTelemetryEntry は作業フォルダへ写した WebMain の呼び先を telemetry の組に替える（ゲームのフォルダのファイルは触らない）。

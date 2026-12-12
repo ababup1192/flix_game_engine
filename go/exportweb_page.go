@@ -33,6 +33,8 @@ func webPreloads(b webBundle) []webPreload {
 	list = append(list, webPreload{"wasm-gc-runtime.js", "script"}, webPreload{"fge-web.js", "script"})
 	if b.Telemetry {
 		list = append(list, webPreload{webTelemetrySource, "script"})
+	} else if b.LiveDemoBridge {
+		list = append(list, webPreload{webLiveBridgeSource, "script"})
 	}
 	return list
 }
@@ -49,6 +51,10 @@ func stampWebIndex(html, hash string, preload []webPreload, switchesJS, appHead 
 // stampWebIndexWith は stampWebIndex に、telemetry の頁（bin/fge export-web --telemetry）の物を足せる形。
 // telemetry なら head に起動中の誤りの受け皿（webTelemetryEarlyScript）を置き、起動役が fge-web.js の次に fge-telemetry.js も読む。
 func stampWebIndexWith(html, hash string, preload []webPreload, switchesJS, appHead string, telemetry bool) (string, error) {
+	return stampWebIndexFor(html, hash, preload, switchesJS, appHead, telemetry, false)
+}
+
+func stampWebIndexFor(html, hash string, preload []webPreload, switchesJS, appHead string, telemetry, liveBridge bool) (string, error) {
 	seen := map[string]bool{}
 	first := -1
 	for _, loc := range webScriptTagRe.FindAllStringSubmatchIndex(html, -1) {
@@ -72,12 +78,15 @@ func stampWebIndexWith(html, hash string, preload []webPreload, switchesJS, appH
 	if telemetry {
 		scripts = append(scripts, webTelemetrySource)
 		early = webTelemetryEarlyScript
+	} else if liveBridge {
+		scripts = append(scripts, webLiveBridgeSource)
 	}
 	return html[:head] + appHead + webSwitchesScript(switchesJS) + early + webHeadScript(hash, preload) + html[head:first] + webBootScriptOf(scripts) + strings.TrimLeft(rest, "\n"), nil
 }
 
 // webTelemetrySource は telemetry の JS の置き場の名前（engine_web/js の中）。--telemetry の書き出しだけが頁に入れる。
 const webTelemetrySource = "fge-telemetry.js"
+const webLiveBridgeSource = "fge-live-bridge.js"
 
 // webTelemetryEarlyScript は telemetry の頁の head に置く、起動中の誤り（版の確かめ・wasm の読み込みより前）の受け皿。
 // 鍵（?fge=telemetry:<鍵>）が無い頁では何もしない。溜めた誤りは fge-telemetry.js が引き取って機械へ送る。
@@ -347,6 +356,10 @@ func writeWebPageMeta(p exportWebPaths, b webBundle, teavmCore string) (string, 
 		if err := copyFile(filepath.Join(filepath.Dir(p.WebJS), webTelemetrySource), filepath.Join(p.Out, webTelemetrySource)); err != nil {
 			return "", err
 		}
+	} else if b.LiveDemoBridge {
+		if err := copyFile(filepath.Join(filepath.Dir(p.WebJS), webLiveBridgeSource), filepath.Join(p.Out, webLiveBridgeSource)); err != nil {
+			return "", err
+		}
 	}
 	runtime, err := readZipEntry(teavmCore, "org/teavm/backend/wasm/wasm-gc-runtime.js")
 	if err != nil {
@@ -373,7 +386,7 @@ func writeWebPageMeta(p exportWebPaths, b webBundle, teavmCore string) (string, 
 	if err != nil {
 		return "", err
 	}
-	html, err := stampWebIndexWith(withWebTitle(string(index), b.Title), hash, webPreloads(b), switches, webAppHead(b.Title, hash), b.Telemetry)
+	html, err := stampWebIndexFor(withWebTitle(string(index), b.Title), hash, webPreloads(b), switches, webAppHead(b.Title, hash), b.Telemetry, b.LiveDemoBridge)
 	if err != nil {
 		return "", fmt.Errorf("%s: %v", p.IndexHTML, err)
 	}
@@ -468,6 +481,7 @@ func writeExportPage(c exportConfig, a *exportAssembly, w wasmBuild) (string, *e
 	ewLogf("⑦ 頁")
 	// WhyNot: telemetry の書き出しは Service Worker を入れない — 古い版を持ったままの端末で、直した頁ではなく前の頁を測ってしまう。
 	b.Telemetry = c.Telemetry
+	b.LiveDemoBridge = c.LiveDemo
 	b.ServiceWorker = c.ServiceWorker && !b.Telemetry
 	bookedBudget := c.Budget
 	b.StartupBudget = &bookedBudget

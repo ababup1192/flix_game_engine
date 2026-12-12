@@ -36,9 +36,28 @@ pub mod WebLayer {
             { due = _ -> Browser.telemetryDue(), send = json -> Browser.telemetryFrame(json),
               take = _ -> takeRemote(), reply = text -> Browser.telemetryReply(text) })
 
+    /// 公開用 Live Editor デモ向け（bin/fge export-web --with-live-editor）。telemetry の定期送信は行わず、許可された RemoteDebug 命令だけを受ける。
+    pub def devToolsLiveDemo(): App.DevTools[w, {}] \ IO =
+        App.DevTools.browserWithTelemetry(pairUp(Array.toList(Browser.queryPairs())),
+            { due = _ -> false, send = _ -> (),
+              take = _ -> takeLiveDemoRemote(), reply = text -> Browser.telemetryReply(text) })
+
     def takeRemote(): Option[String] \ IO =
         let raw = Browser.telemetryTake();
         if (Object.isNull(raw)) None else Some(raw)
+
+    def takeLiveDemoRemote(): Option[String] \ IO =
+        takeRemote() |> Option.filter(isAllowedLiveDemoRd)
+
+    def isAllowedLiveDemoRd(raw: String): Bool =
+        String.startsWith(prefix = "GET /state", raw)
+        or String.startsWith(prefix = "POST /doc", raw)
+        or String.startsWith(prefix = "POST /scrub", raw)
+        or String.startsWith(prefix = "POST /pause", raw)
+        or String.startsWith(prefix = "POST /resume", raw)
+        or String.startsWith(prefix = "POST /step", raw)
+        or String.startsWith(prefix = "POST /start", raw)
+        or String.startsWith(prefix = "POST /flow", raw)
 
     /// WebGpuDevice をブラウザの navigator.gpu で受ける（PC の WebGpuDevice.runDawn と対）。
     /// 待つ所（adapter・device・読み戻し）は Java の中で待ち、f は止まる形のまま書く。
