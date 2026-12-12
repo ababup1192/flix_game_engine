@@ -42,7 +42,7 @@ mod TestGltf.Metallic {
 
     /// 最初の part の材質の metallic・roughness・絵の名前（材質が無ければ None・付いていなければ Some(None)）。
     def metallicOf(m: Model3d.Model3d): Option[Option[(Float64, Float64, Option[String])]] =
-        firstPart(m)#material |> Option.map(mat -> Scene3d.metallicRoughnessOf(mat) |> Option.map(mr -> (mr#metallic, mr#roughness, mr#texture)))
+        firstPart(m)#material |> Option.map(mat -> Scene3d.materialFieldsOf(mat)#metallicRoughness |> Option.map(mr -> (mr#metallic, mr#roughness, mr#texture)))
 
     def base(): String = "\"baseColorTexture\":{\"index\":0}"
 
@@ -53,7 +53,7 @@ mod TestGltf.Metallic {
     def testPlainLoaderIgnoresMetallicRoughness(): Unit \ {Assert, IO} =
         let m = TestGltf.okOrBug(Gltf.decodeWith(TestDecoder.imageIo(), { limits = Gltf.noTextureLimits() | Gltf.defaultLoadOptions() }, None, glbWith(pbr(base() + "," + orm() + ",\"metallicFactor\":0.25,\"roughnessFactor\":0.75"), true)));
         Assert.assertEq(expected = (Some(false), 1, Some((0.25, 0.75, false))),
-            (firstPart(m)#material |> Option.map(mat -> Option.nonEmpty(Scene3d.metallicRoughnessOf(mat))), List.length(m#textures),
+            (firstPart(m)#material |> Option.map(mat -> Option.nonEmpty(Scene3d.materialFieldsOf(mat)#metallicRoughness)), List.length(m#textures),
              firstPart(m)#gltfMaterial |> Option.map(g -> (g#metallic, g#roughness, Option.nonEmpty(g#metallicRoughnessTexture)))))
 
     /// 絵も emissive も無い材質は、pbr が偽の読み方 では None（頂点の色で描く）のまま。
@@ -164,6 +164,6 @@ mod TestGltf.Metallic {
     @Test
     def testWithoutMetallicRoughnessDropsIt(): Unit \ {Assert, IO} =
         let m = read(glbWith(pbr(base() + ",\"metallicFactor\":0,\"roughnessFactor\":0.5"), true));
-        let dropped = firstPart(m)#material |> Option.map(mat -> Option.nonEmpty(Scene3d.metallicRoughnessOf(Scene3d.withoutMetallicRoughness(mat))));
+        let dropped = firstPart(m)#material |> Option.map(mat -> Option.nonEmpty(Scene3d.materialFieldsOf(Scene3d.withoutMetallicRoughness(mat))#metallicRoughness));
         Assert.assertEq(expected = Some(false), dropped)
 }

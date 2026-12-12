@@ -396,7 +396,7 @@ def plainMaterial(): Scene3d.Material3d = Scene3d.material(ShaderDoc.demoSurface
 /// 値は 0..1 に丸める（NaN は 0）。
 @Test
 def testMetallicRoughnessIsClampedToUnit(): Unit \ Assert =
-    let read = (m: Float64, r: Float64) -> Scene3d.metallicRoughnessOf(Scene3d.withMetallicRoughness(m, r, plainMaterial()))
+    let read = (m: Float64, r: Float64) -> Scene3d.materialFieldsOf(Scene3d.withMetallicRoughness(m, r, plainMaterial()))#metallicRoughness
         |> Option.map(mr -> (mr#metallic, mr#roughness));
     Assert.assertEq(expected = (Some((1.0, 0.0)), Some((0.0, 1.0)), Some((0.25, 0.5))),
                     (read(1.5, -0.2), read(Float64.nan(), 7.0), read(0.25, 0.5)))
@@ -404,7 +404,7 @@ def testMetallicRoughnessIsClampedToUnit(): Unit \ Assert =
 /// 付けていない材質は None。
 @Test
 def testPlainMaterialHasNoMetallicRoughness(): Unit \ Assert =
-    Assert.assertEq(expected = false, Option.nonEmpty(Scene3d.metallicRoughnessOf(plainMaterial())))
+    Assert.assertEq(expected = false, Option.nonEmpty(Scene3d.materialFieldsOf(plainMaterial())#metallicRoughness))
 
 /// 付ける・外すで鍵が変わる。外した物は付ける前と同じ鍵（持たない材質の鍵は今と同じ）。
 @Test
@@ -430,8 +430,8 @@ def testMetallicRoughnessSurvivesWithParams(): Unit \ Assert =
     let params = Scene3d.materialFieldsOf(glossy)#params;
     let dropped = Scene3d.materialFieldsOf(Scene3d.withoutMetallicRoughness(glossy))#params;
     Assert.assertEq(expected = (Some(0.5), Some(0.25), Some(1.0), None),
-                    (Map.get(Scene3d.pbrParamMetallic(), params), Map.get(Scene3d.pbrParamRoughness(), params), Map.get("k", params),
-                     Map.get(Scene3d.pbrParamMetallic(), dropped)))
+                    (Map.get("pbr:metallic", params), Map.get("pbr:roughness", params), Map.get("k", params),
+                     Map.get("pbr:metallic", dropped)))
 
 /// 値を後から替えても絵は残る。絵だけ付けると係数は 1・1。
 @Test
@@ -439,8 +439,8 @@ def testTextureKeepsFactors(): Unit \ Assert =
     let textured = Scene3d.withMetallicRoughnessTexture("tex3d:orm", plainMaterial());
     let rewritten = Scene3d.withMetallicRoughness(0.3, 0.6, textured);
     Assert.assertEq(expected = (Some((1.0, 1.0, Some("tex3d:orm"))), Some((0.3, 0.6, Some("tex3d:orm")))),
-                    (Scene3d.metallicRoughnessOf(textured) |> Option.map(mr -> (mr#metallic, mr#roughness, mr#texture)),
-                     Scene3d.metallicRoughnessOf(rewritten) |> Option.map(mr -> (mr#metallic, mr#roughness, mr#texture))))
+                    (Scene3d.materialFieldsOf(textured)#metallicRoughness |> Option.map(mr -> (mr#metallic, mr#roughness, mr#texture)),
+                     Scene3d.materialFieldsOf(rewritten)#metallicRoughness |> Option.map(mr -> (mr#metallic, mr#roughness, mr#texture))))
 
 /// 絵は Scene3d.textureNamesOf に入る（描き出しの鍵が絵の中身を読む）。
 @Test

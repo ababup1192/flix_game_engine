@@ -54,14 +54,14 @@ mod TestSphericalHarmonics {
     @Test
     def testSkyContributionIsClamped(): Unit \ Assert =
         let e = Scene3d.environmentMap(panorama(8, 4, 255, 255));
-        Assert.assertEq(expected = (1.0, 0.0), (Scene3d.skyContributionOf(Scene3d.withSkyContribution(2.0, e)),
-                                               Scene3d.skyContributionOf(Scene3d.withSkyContribution(Float64.nan(), e))))
+        Assert.assertEq(expected = (1.0, 0.0), (Scene3d.environmentMapFieldsOf(Scene3d.withSkyContribution(2.0, e))#skyContribution,
+                                               Scene3d.environmentMapFieldsOf(Scene3d.withSkyContribution(Float64.nan(), e))#skyContribution))
 
     /// irradianceOf は withIrradiance で渡した物だけを返す（絵から求めはしない）。
     @Test
     def testIrradianceOfReturnsOnlyGiven(): Unit \ Assert =
         let e = Scene3d.environmentMap(panorama(8, 4, 255, 255));
-        Assert.assertTrue(Option.isEmpty(Scene3d.irradianceOf(e)))
+        Assert.assertTrue(Option.isEmpty(Scene3d.environmentMapFieldsOf(e)#irradiance))
 
     /// 割合が 0 の場面は既定の変種（+sh の鍵が付かない）。
     @Test

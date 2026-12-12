@@ -419,6 +419,16 @@ mod TestDrawHash {
                           and at(None) == at(Some({ intensity = 0.0 | sun })))
 
     // 点光源の影と Physical の光を付けると鍵が変わる（設定の違いでも変わる）。Physical では unitsPerMeter も鍵に入り、Legacy では入らない。
+    /// 点光源の上限が同じなら、未指定、明示、範囲外の指定でハッシュは変わらない。
+    @Test
+    def testPointLightLimitUsesEffectiveValue(): Unit \ Assert =
+        let f = frame();
+        let base = sceneAt(Mat4.identity());
+        let at = (limit: Option[Int32]) ->
+            keyOf(inputs(), { req = { scenes = { scene = { maxPointLights = limit | base#scene } | base } :: Nil | f#req } | f });
+        Assert.assertTrue(at(None) == at(Some(Scene3d.maxPointLights())) and at(None) == at(Some(99))
+            and at(Some(0)) == at(Some(1)) and at(Some(1)) != at(Some(2)) and at(Some(2)) != at(None))
+
     @Test
     def testPointShadowsAndLightUnitsChangeKey(): Unit \ Assert =
         let f = frame();

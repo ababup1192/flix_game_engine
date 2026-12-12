@@ -7,12 +7,13 @@ pub mod Scene3d.Internal.PointLights {
     /// 点光源の影の atlas の面の並びと大きさ（Scene3d.PointShadows.atlasOf の doc の atlas の行）。columns と rows = 塊の横と縦の数・size = 面 1 つの一辺の画素・
     /// pcf = 縮めた後の pcfRadius・guard = 面の射影の倍率。ベイクした影（Scene3d.Internal.Baked）が、ベイクした時と同じ地図かを比べる値もここから取る。
     pub def shadowTileOf(m: Scene3d.PointShadowMap): { columns = Int32, rows = Int32, size = Int32, pcf = Int32, guard = Float64 } =
-        let limit = Int32.min(m#maxShadowedLights, Scene3d.maxShadowedPointLights());
+        let limits = Scene3d.shadowLimits();
+        let limit = Int32.min(m#maxShadowedLights, limits#pointLights);
         let columns = if (limit <= 1) 1 else 2;
         let rows = (limit + columns - 1) / columns;
-        let fit = Int32.min(Scene3d.maxShadowMapSize() / (3 * columns), Scene3d.maxShadowMapSize() / (2 * rows));
+        let fit = Int32.min(limits#mapSize / (3 * columns), limits#mapSize / (2 * rows));
         let size = Int32.min(Int32.max(16, m#mapSize), fit);
-        let pcf = Int32.max(0, Int32.min(Int32.min(m#pcfRadius, Scene3d.maxShadowPcfRadius()), size / 4 - 2));
+        let pcf = Int32.max(0, Int32.min(Int32.min(m#pcfRadius, limits#pcfRadius), size / 4 - 2));
         { columns = columns, rows = rows, size = size, pcf = pcf, guard = Int32.toFloat64(size - 2 * (pcf + 1)) / Int32.toFloat64(size) }
 
     /// 点光源 light（pickLights の後の番号 index・atlas の塊の番号 slot・影の濃さ strength）の影の材料（面の行列と間引きの錐を含む）。

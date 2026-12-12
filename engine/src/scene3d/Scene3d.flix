@@ -17,7 +17,7 @@
 pub mod Scene3d {
     use Scene3d.Internal.Preload.{isColorOutput}
     use Scene3d.Internal.Instances.{hasShadowCasterSize, lightmapProblem, skinningOfFields, tintedBy, worldBoundsOfFields}
-    use Scene3d.Internal.MaterialBuild.{unitOf, withMetallicRoughnessOf, withPbrParams, withShaderKeys, withoutPbrParams}
+    use Scene3d.Internal.MaterialBuild.{unitOf, withPbrParams, withShaderKeys}
 
     /// 点光源。range より遠い所には届かない。intensity の読み方は場面の LightUnits で決まる:
     /// Legacy（既定）= 光の真下の明るさの倍率。落ち方は (1 − d² / range²)²（光の所で intensity・range で 0）、拡散は albedo × 色 × intensity × facing。
@@ -36,7 +36,7 @@ pub mod Scene3d {
 
     /// スポットライト。position から target を向き、fovY（ラジアン・円錐の全体の角）の円錐の中だけを照らす。shadow が Some なら影を落とす（段 C）。
     /// innerFovY = 縁で暗くなり始める角（ラジアン・全体の角）。この角の内側は縁による減り無しで、そこから fovY まで暗くなる。
-    /// None なら fovY × spotInnerRatio()。小さくするほど輪の縁が広くぼける（懐中電灯）。直し方は spotConeOf。
+    /// None なら fovY × 0.8。小さくするほど輪の縁が広くぼける（懐中電灯）。直し方は spotConeOf。
     /// intensity の読み方は点光源（PointLight）と同じで、円錐の縁の減り（spotConeOf）をさらに掛ける:
     /// Legacy = 倍率・落ち方は (1 − d² / range²)²。Physical = 1 m 離れた所の照度（cd に当たる）・逆二乗 × range の窓・拡散に 1/π。
     /// 字で全部の欄を書かず、spotLight(position, target, fovY) を `{ color = .. | Scene3d.spotLight(p, t, fov) }` の形で替える。
@@ -49,12 +49,9 @@ pub mod Scene3d {
         { position = position, target = target, fovY = fovY, innerFovY = None,
           color = Color.rgb(1.0, 1.0, 1.0), intensity = 1.0, range = 10.0, shadow = None }
 
-    /// innerFovY が None の時の、縁で暗くなり始める角の割合（fovY に対する）。
-    pub def spotInnerRatio(): Float64 = 0.8
-
     /// スポットの円錐の縁の cos（GL と CPU が同じ物を使う）。cone = smoothstep(outerCos, innerCos, dot(−l, スポットの向き))。
     /// outerCos = cos(fovY / 2)・innerCos = cos(innerFovY / 2)。innerFovY は fovY より大きければ fovY に、
-    /// 0 未満と NaN は 0 に直す。None は fovY × spotInnerRatio()。
+    /// 0 未満と NaN は 0 に直す。None は fovY × 0.8。
     /// 内と外が同じ cos になる時は innerCos に 1e-6 を足す（GLSL の smoothstep は両端が同じだと値が決まらない）。
     pub def spotConeOf(spot: SpotLight): { outerCos = Float64, innerCos = Float64 } = Scene3d.Internal.SpotLights.coneOf(spot)
 
@@ -168,9 +165,6 @@ pub mod Scene3d {
     /// withPointShadows の後に呼ぶ（前に呼ぶと置いた物に当てず、後から点光源の影を付けた時に描き手が 1 回知らせる）。
     pub def withBakedShadows(b: BakedShadows, scene: Scene3dCmd): Scene3dCmd =
         if (Option.isEmpty(scene#pointShadows)) { bakedShadows = Some(Scene3d.Internal.Baked.unappliedOf(b)) | scene } else Scene3d.Internal.Baked.applyTo(b, scene)
-
-    /// 1 つの場面で影を落とす点光源の上限。
-    pub def maxShadowedPointLights(): Int32 = 8
 
     /// 光の量の読み方（Godot の Use Physical Light Units に当たる切り替え）。
     /// Legacy = 点・スポットの落ち方は (1 − d² / range²)²・拡散に 1/π を掛けない（今までの絵）。
@@ -338,9 +332,6 @@ pub mod Scene3d {
     pub def withBumpField(height: ShaderDoc.Field, strength: Float64, m: Material3d): Material3d =
         let MaterialData.MaterialData(r) = m;
         MaterialData.MaterialData(withShaderKeys({ bumpField = Some({ height = height, strength = Float64.max(0.0, strength) }) | r }))
-    /// 材質が GPU 高さ場バンプマップ（withBumpField）を持つか。
-    pub def hasBumpField(m: MaterialFields): Bool = Option.nonEmpty(m#bumpField)
-
     /// spec の Tex の絵を読む mip のレベルの数を levels までにする（1 以上に直す。1 なら縮んでも元の絵だけを読む）。
     /// ドット絵のアトラスを貼る材質で、遠くや斜めで 1 つのタイルが 1 画素より小さく縮んだ所に隣のタイルの色が混ざるのを止める（atlasMipLevelsFor）。
     /// 法線マップの絵には掛けない。
@@ -361,12 +352,12 @@ pub mod Scene3d {
     pub def materialTexReadsOf(m: MaterialFields): List[(String, ShaderDoc.FilterMode)] = force m#texReads
 
     /// spec の Param に渡す値（Unity のマテリアルの float の値を渡すのと同じ。渡さない名前は 0）。
-    /// withMetallicRoughness の値（pbrParamMetallic・pbrParamRoughness の名前）は p に同じ名前があっても残る。
+    /// 標準の PBR 材質では金属度・粗さ・AO の強さを維持する。
     pub def withParams(p: Map[String, Float64], m: Material3d): Material3d =
         let MaterialData.MaterialData(r) = m;
-        MaterialData.MaterialData({ params = withPbrParams(r#metallicRoughness, p) | r })
+        MaterialData.MaterialData({ params = withPbrParams(r#metallicRoughness, r#occlusion, p) | r })
 
-    /// on が真なら α が cutoutThresholdOf（既定 0.5）未満の画素を捨てる（深度も書かない）。
+    /// on が真なら α が cutoutThreshold（既定 0.5）未満の画素を捨てる（深度も書かない）。
     pub def withCutout(on: Bool, m: Material3d): Material3d =
         let MaterialData.MaterialData(r) = m;
         MaterialData.MaterialData({ cutout = on | r })
@@ -376,9 +367,6 @@ pub mod Scene3d {
     pub def withAlphaCutoff(t: Float64, m: Material3d): Material3d =
         let MaterialData.MaterialData(r) = m;
         MaterialData.MaterialData({ cutout = true, cutoutThreshold = unitOf(t) | r })
-
-    /// cutout の境の α（cutout が偽でも欄の値を返す。既定 0.5）。
-    pub def cutoutThresholdOf(m: Material3d): Float64 = materialFieldsOf(m)#cutoutThreshold
 
     /// 描き手が uCutout に入れる値: cutout なら境の α・cutout でなければ 0（GL・WebGPU・CPU の描き手が同じ値を使う）。
     pub def cutoutUniformOf(m: MaterialFields): Float64 = if (m#cutout) m#cutoutThreshold else 0.0
@@ -481,9 +469,6 @@ pub mod Scene3d {
     /// metallic と roughness を外す（glb の材質を今までのマットな絵に戻す時）。AO の絵（withOcclusionTexture）も描かなくなる（欄は残り、また付ければ描く）。
     pub def withoutMetallicRoughness(m: Material3d): Material3d = Scene3d.Internal.MaterialBuild.withoutMetallicRoughness(m)
 
-    /// 付いている metallic と roughness（無ければ None）。
-    pub def metallicRoughnessOf(m: Material3d): Option[MetallicRoughness] = materialFieldsOf(m)#metallicRoughness
-
     /// AO の絵 texture（R = 光の届く割合）を付ける（glTF の occlusionTexture。strength は 0..1 に丸める）。metallicRoughness を持つ材質の時だけ描き
     /// （持たない材質は欄だけ残り、withMetallicRoughness を後に呼べば描く）、絵は metallicRoughnessTexture と同じ名前なら同じ 1 枚を読む（ARM の絵）。
     /// 付けた材質は別のプログラム（+occ）を使う。毎コマ strength を変えてもプログラムは組み直さない（params の値）。
@@ -491,19 +476,8 @@ pub mod Scene3d {
     //   WGSL の struct）が 1 つ増える。glTF の書き出し（Blender）はどの材質にも roughness を書くので、読んだ glb の材質はいつも描く側に入る。
     pub def withOcclusionTexture(texture: String, strength: Float64, m: Material3d): Material3d = Scene3d.Internal.MaterialBuild.withOcclusionTexture(texture, strength, m)
 
-    /// 付いている AO の絵（無ければ None。metallicRoughness が無くて描かない時も返す）。
-    pub def occlusionOf(m: Material3d): Option[Occlusion] = materialFieldsOf(m)#occlusion
-
     /// 材質の AO を描くか（AO の絵と metallicRoughness の両方を持つ）。真なら metallicRoughnessShade の b が AO の値（描き手は b を読む）。
     pub def hasMaterialOcclusion(f: MaterialFields): Bool = Option.nonEmpty(f#occlusion) and Option.nonEmpty(f#metallicRoughness)
-
-    /// metallicRoughnessShade の b に AO を入れる時の strength の Param の名前。
-    pub def pbrParamOcclusion(): String = "pbr:occlusion"
-
-    /// metallicRoughnessShade の中の Param の名前（ほかの Param と重ならない字）。
-    pub def pbrParamMetallic(): String = "pbr:metallic"
-
-    pub def pbrParamRoughness(): String = "pbr:roughness"
 
     /// 法線マップを 1 通り、止めて読む（withNormalLayers の流れは外す。後に呼んだ方が勝つ）。
     pub def withNormalMap(n: NormalMap, m: Material3d): Material3d =
@@ -534,9 +508,6 @@ pub mod Scene3d {
     pub def withoutClearcoat(m: Material3d): Material3d =
         let MaterialData.MaterialData(r) = m;
         MaterialData.MaterialData({ clearcoat = None | r })
-
-    /// 材質のクリアコート（withClearcoat で入れていなければ None）。
-    pub def clearcoatOf(m: Material3d): Option[Clearcoat] = materialFieldsOf(m)#clearcoat
 
     /// 描き手がクリアコートの段を描くか（withMetallicRoughness が付いていて、clearcoat の強さが 0 より大きい時だけ真）。
     pub def hasClearcoat(m: MaterialFields): Bool =
@@ -998,15 +969,9 @@ pub mod Scene3d {
     pub def withSkyContribution(k: Float64, e: EnvironmentMap): EnvironmentMap =
         mapEnvironmentMap(r -> { skyContribution = if (Float64.isNan(k)) 0.0 else Num.clamp01(k) | r }, e)
 
-    /// 拡散の光に景色を混ぜる割合（withSkyContribution で丸めた後の値）。
-    pub def skyContributionOf(e: EnvironmentMap): Float64 = environmentMapFieldsOf(e)#skyContribution
-
     /// 景色の拡散の光を外から渡す（前に求めた SH を JSON で持つ・空の色から作る時。Filament の IndirectLight.irradiance）。絵から求める物より先に使う。
     pub def withIrradiance(sh: SphericalHarmonics.SphericalHarmonics, e: EnvironmentMap): EnvironmentMap =
         mapEnvironmentMap(r -> { irradiance = Some(sh) | r }, e)
-
-    /// withIrradiance で渡した拡散の光（渡していなければ None。絵から求めはしない）。
-    pub def irradianceOf(e: EnvironmentMap): Option[SphericalHarmonics.SphericalHarmonics] = environmentMapFieldsOf(e)#irradiance
 
     /// 映り込みの強さの倍率（線形の量に戻した後に掛ける。0 で映り込み無し。負・NaN は 0 として描く）。
     pub def withEnvironmentIntensity(k: Float64, e: EnvironmentMap): EnvironmentMap =
@@ -1110,11 +1075,9 @@ pub mod Scene3d {
     /// 1 つの場面で計算するスポットライトの上限。
     pub def maxSpotLights(): Int32 = 2
 
-    /// 影の地図の縦横の上限（GL 3.3 が約束する大きさより大きいが、今の GPU なら作れる）。GL と CPU が同じ値で頭打ちにする。
-    pub def maxShadowMapSize(): Int32 = 4096
-
-    /// pcfRadius の上限（(2r+1)² 回の読みを画素ごとに行うので、大きすぎる値で GPU を止めない）。GL と CPU が同じ値で頭打ちにする。
-    pub def maxShadowPcfRadius(): Int32 = 8
+    /// シャドウマップの一辺（px）、PCF の半径（px）、影を落とす点光源数の上限。描画時に自動で制限する。
+    pub def shadowLimits(): { mapSize = Int32, pcfRadius = Int32, pointLights = Int32 } =
+        { mapSize = 4096, pcfRadius = 8, pointLights = 8 }
 
     /// スポットライトから見たカメラ（影の地図を描く目）。位置から target を向き、fovY の角で見る。far は max(2, range)・near は min(1, far / 100)。
     /// target が位置と同じ所なら真下を向く。

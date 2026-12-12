@@ -33,7 +33,7 @@ mod TestGltf.Metallic.Occlusion {
 
     def armModel(): Model3d.Model3d \ IO = readWith(true, TestGltf.Metallic.glbWith(arm(), true))
 
-    def aoNameOf(m: Model3d.Model3d): Option[String] = materialOf(m) |> Option.flatMap(Scene3d.occlusionOf) |> Option.map(o -> o#texture)
+    def aoNameOf(m: Model3d.Model3d): Option[String] = materialOf(m) |> Option.flatMap(material -> Scene3d.materialFieldsOf(material)#occlusion) |> Option.map(o -> o#texture)
 
     /// ARM の絵（occlusion と metallicRoughness が同じ画像）は絵を増やさない（画像 2 枚のまま）。
     @Test
@@ -44,7 +44,7 @@ mod TestGltf.Metallic.Occlusion {
     @Test
     def testArmOcclusionNamesMetallicRoughnessImage(): Unit \ {Assert, IO} =
         let m = armModel();
-        Assert.assertEq(expected = materialOf(m) |> Option.flatMap(Scene3d.metallicRoughnessOf) |> Option.flatMap(mr -> mr#texture), aoNameOf(m))
+        Assert.assertEq(expected = materialOf(m) |> Option.flatMap(material -> Scene3d.materialFieldsOf(material)#metallicRoughness) |> Option.flatMap(mr -> mr#texture), aoNameOf(m))
 
     /// ARM の材質が読む絵は 2 組（baseColor と ARM）。
     @Test
@@ -54,7 +54,7 @@ mod TestGltf.Metallic.Occlusion {
     /// strength は材質の AO に付く。
     @Test
     def testStrengthIsRead(): Unit \ {Assert, IO} =
-        Assert.assertEq(expected = Some(0.5), materialOf(armModel()) |> Option.flatMap(Scene3d.occlusionOf) |> Option.map(o -> o#strength))
+        Assert.assertEq(expected = Some(0.5), materialOf(armModel()) |> Option.flatMap(material -> Scene3d.materialFieldsOf(material)#occlusion) |> Option.map(o -> o#strength))
 
     /// occlusion を選ばない読み方は AO を付けない。
     @Test
@@ -136,13 +136,20 @@ mod TestGltf.Metallic.Occlusion {
     /// metallic・roughness を色の場で書き替えると strength の値も params から外れる。
     @Test
     def testShadeOverrideDropsStrengthParam(): Unit \ Assert =
-        Assert.assertFalse(Map.memberOf(Scene3d.pbrParamOcclusion(), shadeOverridden()#params))
+        Assert.assertFalse(Map.memberOf("pbr:occlusion", shadeOverridden()#params))
+
+    /// カスタムパラメータの差し替え後も、PBR 材質の AO の強さがシェーダーに渡る。
+    @Test
+    def testCustomParamsPreserveOcclusionStrength(): Unit \ Assert =
+        let mat = plain() |> Scene3d.withOcclusionTexture("tex3d:ao", 0.75) |> Scene3d.withMetallicRoughness(0.1, 0.5);
+        let fields = Scene3d.materialFieldsOf(Scene3d.withParams(Map#{"glow" => 0.2}, mat));
+        Assert.assertEq(expected = (Some(0.75), Some(0.2)), (Map.get("pbr:occlusion", fields#params), Map.get("glow", fields#params)))
 
     /// strength は 0..1 に丸めて params に入る（値だけ違う材質は同じプログラム）。
     @Test
     def testStrengthIsClampedIntoParams(): Unit \ Assert =
         let f = plain() |> Scene3d.withMetallicRoughness(0.0, 0.5) |> Scene3d.withOcclusionTexture("tex3d:ao", 3.0) |> Scene3d.materialFieldsOf;
-        Assert.assertEq(expected = Some(1.0), Map.get(Scene3d.pbrParamOcclusion(), f#params))
+        Assert.assertEq(expected = Some(1.0), Map.get("pbr:occlusion", f#params))
 }
 
 // project.json の "gltf" の occlusion を pbr なしで書いた時の知らせ（Model3d.loader の読み方）。

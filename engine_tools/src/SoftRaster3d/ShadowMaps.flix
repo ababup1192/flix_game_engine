@@ -13,8 +13,9 @@ mod SoftRaster3d.ShadowMaps {
             case None => None
             case Some((index, spot, sm)) =>
                 let rows = rowMajorOf(Scene3d.shadowMatrix(spot));
-                let size = Int32.min(sm#mapSize, Scene3d.maxShadowMapSize());
-                let pcf = Int32.min(sm#pcfRadius, Scene3d.maxShadowPcfRadius());
+                let limits = Scene3d.shadowLimits();
+                let size = Int32.min(sm#mapSize, limits#mapSize);
+                let pcf = Int32.min(sm#pcfRadius, limits#pcfRadius);
                 let cam = Scene3d.shadowCamera(spot);
                 let eye = { view = Camera3d.viewMatrix(cam), proj = Camera3d.projectionMatrix(cam, 1.0), projection = Projection.Perspective(cam#near) };
                 let map = buildShadowMap(instances, noBillboards(), eye, Scene3d.shadowFrustumOf(spot), size);

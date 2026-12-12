@@ -1671,8 +1671,6 @@
   `pub type alias SpotLight = { position = Vec3.Vec3, target = Vec3.Vec3, fovY = Float64, innerFovY = Option[Float64], color = Color, intensity = Float64, range = Float64, shadow = Option[ShadowMap] }`
 - 白・intensity 1・range 10・影なし・innerFovY = None のスポットライト。
   `pub def spotLight(position: Vec3.Vec3, target: Vec3.Vec3, fovY: Float64): SpotLight`
-- innerFovY が None の時の、縁で暗くなり始める角の割合（fovY に対する）。
-  `pub def spotInnerRatio(): Float64`
 - スポットの円錐の縁の cos（GL と CPU が同じ物を使う）。cone = smoothstep(outerCos, innerCos, dot(−l, スポットの向き))。
   `pub def spotConeOf(spot: SpotLight): { outerCos = Float64, innerCos = Float64 }`
 - 太陽の光（平行光源。Unity・Unreal の Directional Light・Godot の DirectionalLight3D と同じ）。direction = 光が進む向き（長さは問わない。描く時に長さ 1 にする）・
@@ -1707,8 +1705,6 @@
   `pub type alias BakedShadows = Scene3d.Internal.Baked.Baked`
 - 場面にベイクした影を付ける: 名前（withName）・材質・形・world がベイクした時と合う置いた物（instances と集まりの中）は、点光源の影の地図を読まずにベイクした値で受ける
   `pub def withBakedShadows(b: BakedShadows, scene: Scene3dCmd): Scene3dCmd`
-- 1 つの場面で影を落とす点光源の上限。
-  `pub def maxShadowedPointLights(): Int32`
 - 光の量の読み方（Godot の Use Physical Light Units に当たる切り替え）。
   `pub enum LightUnits with Eq, ToString { case Legacy case Physical }`
 - 場面の光の量の読み方を替える（Scene3dCmd の lightUnits）。
@@ -1763,8 +1759,6 @@
   `pub def material(spec: ShaderDoc.Spec): Material3d`
 - 高さ場（ShaderDoc.Field）から GPU で法線を計算するバンプマップを付ける（Texture3d 不要・リアルタイム uniform 対応）。
   `pub def withBumpField(height: ShaderDoc.Field, strength: Float64, m: Material3d): Material3d`
-- 材質が GPU 高さ場バンプマップ（withBumpField）を持つか。
-  `pub def hasBumpField(m: MaterialFields): Bool`
 - spec の Tex の絵を読む mip のレベルの数を levels までにする（1 以上に直す。1 なら縮んでも元の絵だけを読む）。
   `pub def withMaxMipLevels(levels: Int32, m: Material3d): Material3d`
 - 一辺 tilePx の正方形のタイルを、tilePx の倍数の位置に詰めたアトラスで、隣のタイルを混ぜない mip のレベルの数（withMaxMipLevels へ渡す）。
@@ -1775,12 +1769,10 @@
   `pub def materialTexReadsOf(m: MaterialFields): List[(String, ShaderDoc.FilterMode)]`
 - spec の Param に渡す値（Unity のマテリアルの float の値を渡すのと同じ。渡さない名前は 0）。
   `pub def withParams(p: Map[String, Float64], m: Material3d): Material3d`
-- on が真なら α が cutoutThresholdOf（既定 0.5）未満の画素を捨てる（深度も書かない）。
+- on が真なら α が cutoutThreshold（既定 0.5）未満の画素を捨てる（深度も書かない）。
   `pub def withCutout(on: Bool, m: Material3d): Material3d`
 - α が t 未満の画素を捨てる（cutout を真にする。t は 0..1 に丸める。glTF の alphaMode MASK の alphaCutoff と同じ決まり）。
   `pub def withAlphaCutoff(t: Float64, m: Material3d): Material3d`
-- cutout の境の α（cutout が偽でも欄の値を返す。既定 0.5）。
-  `pub def cutoutThresholdOf(m: Material3d): Float64`
 - 描き手が uCutout に入れる値: cutout なら境の α・cutout でなければ 0（GL・WebGPU・CPU の描き手が同じ値を使う）。
   `pub def cutoutUniformOf(m: MaterialFields): Float64`
 - cutoutThreshold の既定（Scene3d.material が入れる値）。
@@ -1823,19 +1815,10 @@
   `pub def withMetallicRoughnessShade(shade: ShaderDoc.Shade, m: Material3d): Material3d`
 - metallic と roughness を外す（glb の材質を今までのマットな絵に戻す時）。AO の絵（withOcclusionTexture）も描かなくなる（欄は残り、また付ければ描く）。
   `pub def withoutMetallicRoughness(m: Material3d): Material3d`
-- 付いている metallic と roughness（無ければ None）。
-  `pub def metallicRoughnessOf(m: Material3d): Option[MetallicRoughness]`
 - AO の絵 texture（R = 光の届く割合）を付ける（glTF の occlusionTexture。strength は 0..1 に丸める）。metallicRoughness を持つ材質の時だけ描き
   `pub def withOcclusionTexture(texture: String, strength: Float64, m: Material3d): Material3d`
-- 付いている AO の絵（無ければ None。metallicRoughness が無くて描かない時も返す）。
-  `pub def occlusionOf(m: Material3d): Option[Occlusion]`
 - 材質の AO を描くか（AO の絵と metallicRoughness の両方を持つ）。真なら metallicRoughnessShade の b が AO の値（描き手は b を読む）。
   `pub def hasMaterialOcclusion(f: MaterialFields): Bool`
-- metallicRoughnessShade の b に AO を入れる時の strength の Param の名前。
-  `pub def pbrParamOcclusion(): String`
-- metallicRoughnessShade の中の Param の名前（ほかの Param と重ならない字）。
-  `pub def pbrParamMetallic(): String`
-- `pub def pbrParamRoughness(): String`
 - 法線マップを 1 通り、止めて読む（withNormalLayers の流れは外す。後に呼んだ方が勝つ）。
   `pub def withNormalMap(n: NormalMap, m: Material3d): Material3d`
 - 法線マップの絵 texture（1 枚）を、倍率と流れの違う 1 通り a と、あれば 2 通り目 b で重ねて流す（水・溶岩・川・同じ絵の細かい凹凸）。
@@ -1846,8 +1829,6 @@
   `pub def withClearcoat(strength: Float64, roughness: Float64, m: Material3d): Material3d`
 - 上塗りの透明な光沢層を外す。
   `pub def withoutClearcoat(m: Material3d): Material3d`
-- 材質のクリアコート（withClearcoat で入れていなければ None）。
-  `pub def clearcoatOf(m: Material3d): Option[Clearcoat]`
 - 描き手がクリアコートの段を描くか（withMetallicRoughness が付いていて、clearcoat の強さが 0 より大きい時だけ真）。
   `pub def hasClearcoat(m: MaterialFields): Bool`
 - 描き手が uClearcoat に入れる値 (strength, roughness)（GL・WebGPU・CPU の描き手が同じ値を使う）。
@@ -2012,12 +1993,8 @@
   `pub def environmentMap(texture: Texture3d.Texture3d): EnvironmentMap`
 - 拡散の光（ambient）を景色から求めた光へ混ぜる割合 k（Godot の ambient_light_sky_contribution）。0..1 に丸め、NaN は 0。既定 0（ambient のまま）。
   `pub def withSkyContribution(k: Float64, e: EnvironmentMap): EnvironmentMap`
-- 拡散の光に景色を混ぜる割合（withSkyContribution で丸めた後の値）。
-  `pub def skyContributionOf(e: EnvironmentMap): Float64`
 - 景色の拡散の光を外から渡す（前に求めた SH を JSON で持つ・空の色から作る時。Filament の IndirectLight.irradiance）。絵から求める物より先に使う。
   `pub def withIrradiance(sh: SphericalHarmonics.SphericalHarmonics, e: EnvironmentMap): EnvironmentMap`
-- withIrradiance で渡した拡散の光（渡していなければ None。絵から求めはしない）。
-  `pub def irradianceOf(e: EnvironmentMap): Option[SphericalHarmonics.SphericalHarmonics]`
 - 映り込みの強さの倍率（線形の量に戻した後に掛ける。0 で映り込み無し。負・NaN は 0 として描く）。
   `pub def withEnvironmentIntensity(k: Float64, e: EnvironmentMap): EnvironmentMap`
 - 室内の壁の補正（Box Projection）。跳ね返りの線を点から伸ばして箱の内側の面と交わる点を、center から見た向きで絵を読む。
@@ -2066,10 +2043,8 @@
   `pub def maxPointLights(): Int32`
 - 1 つの場面で計算するスポットライトの上限。
   `pub def maxSpotLights(): Int32`
-- 影の地図の縦横の上限（GL 3.3 が約束する大きさより大きいが、今の GPU なら作れる）。GL と CPU が同じ値で頭打ちにする。
-  `pub def maxShadowMapSize(): Int32`
-- pcfRadius の上限（(2r+1)² 回の読みを画素ごとに行うので、大きすぎる値で GPU を止めない）。GL と CPU が同じ値で頭打ちにする。
-  `pub def maxShadowPcfRadius(): Int32`
+- シャドウマップの一辺（px）、PCF の半径（px）、影を落とす点光源数の上限。描画時に自動で制限する。
+  `pub def shadowLimits(): { mapSize = Int32, pcfRadius = Int32, pointLights = Int32 }`
 - スポットライトから見たカメラ（影の地図を描く目）。位置から target を向き、fovY の角で見る。far は max(2, range)・near は min(1, far / 100)。
   `pub def shadowCamera(spot: SpotLight): Camera3d.Camera3d`
 - スポットの影の判定で地図の値と比べる時に引く値（ShadowMap の bias を、shadowCamera の near で縮めた物）。GL・WebGPU・CPU の描き手がこの値を使う。

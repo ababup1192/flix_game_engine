@@ -131,7 +131,7 @@ def testShadowBiasesAreWorldLengths(): Unit \ Assert =
 def testShadowSettingsAreClamped(): Unit \ Assert =
     let big = { mapSize = 100000, pcfRadius = 100 | sunShadowSettings() };
     let setup = sunSetupOf(sunSceneWith(sunCamera(Vec3.zero(), 0.0, 0.0), Some(sunLightOf(Some(big)))));
-    Assert.assertEq(expected = (Scene3d.maxShadowMapSize(), Scene3d.maxShadowPcfRadius()), (setup#mapSize, setup#pcfRadius))
+    Assert.assertEq(expected = (Scene3d.shadowLimits()#mapSize, Scene3d.shadowLimits()#pcfRadius), (setup#mapSize, setup#pcfRadius))
 
 /// スポットの影の地図の目の near は far / 100（1 まで）: 卓上の range 3 の灯りは 0.03（1 = 1 m の部屋で光から 1 m 以内の物も影を落とす）・range 200 は 1。
 @Test

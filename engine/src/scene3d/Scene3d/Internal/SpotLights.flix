@@ -7,7 +7,7 @@ pub mod Scene3d.Internal.SpotLights {
     pub def coneOf(spot: Scene3d.SpotLight): { outerCos = Float64, innerCos = Float64 } =
         let half = spot#fovY / 2.0;
         let innerHalf = match spot#innerFovY {
-            case None    => half * Scene3d.spotInnerRatio()
+            case None    => half * 0.8
             case Some(a) => (if (Float64.isNan(a) or a < 0.0) 0.0 else Float64.min(a, spot#fovY)) / 2.0
         };
         let outerCos = Num.cos(half);

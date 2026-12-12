@@ -241,7 +241,7 @@ mod Render3d.ScenePlan {
           blend = m#blend, doubleSided = m#doubleSided, coverage = isCoverageCutout(coverage, m),
           metallicRoughness = Option.nonEmpty(m#metallicRoughnessShade), screenAoOnBlend = Render3d.ProgramKey.screenAoOnBlendOf(variant, m),
           materialOcclusion = Scene3d.hasMaterialOcclusion(m), wind = Scene3d.Internal.Wind.isOffset(m),
-          normalLayers = Option.nonEmpty(m#normalFlows) and Option.nonEmpty(m#normalMap) and uv, opaqueCopy = force m#seesThrough or ssr, screenReflections = ssr, transmissionFresnel = m#transmissionFresnel and Option.nonEmpty(m#metallicRoughnessShade), clearcoat = Scene3d.hasClearcoat(m), bumpField = Scene3d.hasBumpField(m),
+          normalLayers = Option.nonEmpty(m#normalFlows) and Option.nonEmpty(m#normalMap) and uv, opaqueCopy = force m#seesThrough or ssr, screenReflections = ssr, transmissionFresnel = m#transmissionFresnel and Option.nonEmpty(m#metallicRoughnessShade), clearcoat = Scene3d.hasClearcoat(m), bumpField = Option.nonEmpty(m#bumpField),
           vertexTint = Option.nonEmpty(Mesh3d.Internal.vertexTintsOf(d#fields#mesh)), variant = drawVariant }
 
     /// プログラムの版の欄を 1 つの数にした物（Render3d.ProgramKey.materialKey の版の部分と同じ欄）。
@@ -863,8 +863,8 @@ mod Render3d.ScenePlan {
                     + " — 面の一辺 ${atlas#tileSize} で描く（maxShadowedLights を減らすか mapSize を下げる）")
             else ();
             scene#pointShadows |> Option.forEach(m -> {
-                if (m#maxShadowedLights > Scene3d.maxShadowedPointLights())
-                    warnShadowOnce(planner, "pointLights", "scene3d: 点光源の影の maxShadowedLights ${m#maxShadowedLights} は上限より多い — ${Scene3d.maxShadowedPointLights()} 本で描く")
+                if (m#maxShadowedLights > Scene3d.shadowLimits()#pointLights)
+                    warnShadowOnce(planner, "pointLights", "scene3d: 点光源の影の maxShadowedLights ${m#maxShadowedLights} は上限より多い — ${Scene3d.shadowLimits()#pointLights} 本で描く")
                 else ();
                 if (m#pcfRadius > atlas#pcfRadius)
                     warnShadowOnce(planner, "pointPcf", "scene3d: 点光源の影の pcfRadius ${m#pcfRadius} は面の一辺 ${atlas#tileSize} に対して大きい — ${atlas#pcfRadius} で数える")

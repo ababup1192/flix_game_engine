@@ -187,3 +187,22 @@ func TestStackGetterMigrationMatchesInstalledAPI(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestSceneMigrationOnlyWhenReplacementIsAvailable(t *testing.T) {
+	const header = "## Scene3d — `engine/src/scene3d/Scene3d.flix`\n"
+	dir := apiEngine(t, header+"- `pub def materialFieldsOf(m: Material3d): MaterialFields`\n- `pub def shadowLimits(): Limits`\n")
+	for name, want := range map[string]string{
+		"clearcoatOf":            "Scene3d.materialFieldsOf(material)#clearcoat",
+		"hasBumpField":           "Option.nonEmpty(fields#bumpField)",
+		"maxShadowedPointLights": "Scene3d.shadowLimits()#pointLights",
+	} {
+		if got := api(t, dir, "Scene3d."+name, false); !strings.Contains(got, want) {
+			t.Fatal(got)
+		}
+	}
+	for _, name := range []string{"irradianceOf", "unknownOf"} {
+		if got := api(t, dir, "Scene3d."+name, false); strings.Contains(got, "移行先") {
+			t.Fatal(got)
+		}
+	}
+}

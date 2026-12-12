@@ -219,9 +219,8 @@ pub mod DrawHash {
         case { size = size, camera = camera, instances = _, groups = _, multiMeshes = multiMeshes, billboards = billboards,
                pointLights = pointLights, spotLights = spotLights, directionalLight = _, environment = environment,
                resolution = resolution, output = output, zIndex = zIndex, time = time, textures = textures, sky = sky, environmentMap = environmentMap, unitsPerMeter = unitsPerMeter,
-               pointShadows = pointShadows, lightUnits = lightUnits, psx = psx, screenInputs = screenInputs, bakedShadows = bakedShadows, maxPointLights = maxPointLights } =>
+               pointShadows = pointShadows, lightUnits = lightUnits, psx = psx, screenInputs = screenInputs, bakedShadows = bakedShadows, maxPointLights = _ } =>
             out.writeDouble(time);
-            out.writeInt(Option.getWithDefault(-1, maxPointLights));
             putVec2(out, size);
             putCamera(out, camera);
             let instances = Scene3d.instancesOf({ multiMeshes = Nil | scene });
@@ -253,6 +252,9 @@ pub mod DrawHash {
             environmentMap |> Option.forEach(putEnvironmentMap(out));
             Scene3d.directionalLightOf(scene) |> Option.forEach(putDirectionalLight(out));
             pointShadows |> Option.forEach(putPointShadowMap(out));
+            // 既定の上限では設定追加前と同じハッシュを保ち、範囲外の指定は描画時と同じ値にそろえる。
+            let limit = Scene3d.effectiveMaxPointLights(scene);
+            if (limit < Scene3d.maxPointLights()) { out.writeByte(0x57); out.writeInt(limit) } else ();
             if (lightUnits == Scene3d.LightUnits.Physical) { out.writeByte(0x55); putF(out, unitsPerMeter) } else ();
             if (Scene3d.Psx.isOn(psx)) putPsx(out, psx) else ();
             screenInputs |> Option.forEach(i -> putScreenInputs(out, Scene3d.screenInputsFieldsOf(i)));
@@ -333,12 +335,13 @@ pub mod DrawHash {
     /// 景色の拡散の光の割合と渡した係数（割合 0 は何も書かない）。絵から求めた係数は絵の中身の鍵で足りる。
     // WhyNot: 割合 0 の時も書かない — 景色の拡散を使わない場面の鍵の字を変えない（比べる描き出しの PNG を塗り直さない）。
     def putSkyIrradiance(out: DataOutputStream, e: Scene3d.EnvironmentMap): Unit \ IO =
-        let k = Scene3d.skyContributionOf(e);
+        let fields = Scene3d.environmentMapFieldsOf(e);
+        let k = fields#skyContribution;
         if (k <= 0.0) ()
         else {
             out.writeByte(0x53);
             putF(out, k);
-            Scene3d.irradianceOf(e) |> Option.forEach(sh -> SphericalHarmonics.coefficientsOf(sh) |> List.forEach(c -> putVec3(out, c)))
+            fields#irradiance |> Option.forEach(sh -> SphericalHarmonics.coefficientsOf(sh) |> List.forEach(c -> putVec3(out, c)))
         }
 
     // WhyNot: 空の無い場面に印を書かない — sky の欄を足す前の鍵の字を保ち、空の無い場面のキャッシュの PNG を塗り直させない。

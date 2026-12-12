@@ -87,7 +87,7 @@ def testMaterialBlendAndSidesFlags(): Unit \ Assert =
 def testAlphaCutoffTurnsCutoutOnAndClamps(): Unit \ Assert =
     let spec: ShaderDoc.Spec = { name = "m", cycleRate = 0.0, bindings = Nil,
                                  out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Solid(Color.rgb(1.0, 1.0, 1.0)), alpha = ShaderDoc.Field.Const(1.0) }) };
-    let of = (t: Float64) -> { let m = Scene3d.material(spec) |> Scene3d.withAlphaCutoff(t); (Scene3d.materialFieldsOf(m)#cutout, Scene3d.cutoutThresholdOf(m)) };
+    let of = (t: Float64) -> { let m = Scene3d.material(spec) |> Scene3d.withAlphaCutoff(t); (Scene3d.materialFieldsOf(m)#cutout, Scene3d.materialFieldsOf(m)#cutoutThreshold) };
     Assert.assertEq(expected = ((true, 0.3), (true, 1.0), (true, 0.0)), (of(0.3), of(1.7), of(-0.2)))
 
 /// uCutout に入る値は、cutout でない材質は 0・withCutout(true) は既定の 0.5・withAlphaCutoff(0.3) は 0.3。

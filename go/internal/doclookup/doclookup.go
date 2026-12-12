@@ -67,11 +67,11 @@ func API(out io.Writer, engine, q string, all bool) int {
 		for _, f := range files {
 			qualified = append(qualified, qualifiedHits(f, mod, name)...)
 		}
-		if len(qualified) == 0 && mod == "PostStack" {
-			if field, ok := legacyStackField(name); ok {
+		if len(qualified) == 0 {
+			if target, hint := migrationHint(mod, name); target != "" {
 				for _, f := range files {
-					if len(qualifiedHits(f, mod, "fieldsOf")) > 0 {
-						fmt.Fprintf(out, "[api] %s(stack) の移行先は PostStack.fieldsOf(stack)#%s です。全項目は bin/fge api PostStack.Fields で確認できます。\n", q, field)
+					if len(qualifiedHits(f, mod, target)) > 0 {
+						fmt.Fprintf(out, "[api] %s の移行先は %s\n", q, hint)
 						return 0
 					}
 				}
@@ -184,7 +184,7 @@ var firstSteps = map[string][]struct{ name, task string }{
 		{"meshInstance", "動く物を instances に置く"},
 		{"withParent", "親の移動や回転を子に反映する"},
 		{"withMaterial", "材質を付ける"},
-		{"pointLight", "pointLights に置く。上限を超えると視野と距離で自動選択"},
+		{"pointLight", "pointLights に置く。上限を超えると視野と画面中央への近さで自動選択"},
 		{"directionalLight", "太陽を置く"},
 	},
 	"App": {
@@ -269,16 +269,43 @@ func containsLine(lines []string, l string) bool {
 }
 
 // 現行の宣言を優先し、旧版で使えた名前だけを移行案内の対象にする。
-func legacyStackField(name string) (string, bool) {
-	switch name {
-	case "isFxaa":
-		return "fxaa", true
-	case "exposureOf", "viewTransformOf", "bloomOf", "colorGradeOf", "vignetteOf",
-		"depthOfFieldOf", "qualityOf", "msaaOf", "debugViewOf", "customOf", "backgroundOf",
-		"distortionOf", "heightFogOf", "crtOf", "ambientOcclusionOf", "timeOf":
-		return strings.TrimSuffix(name, "Of"), true
+func migrationHint(mod, name string) (target, hint string) {
+	switch mod {
+	case "PostStack":
+		switch name {
+		case "isFxaa":
+			name = "fxaa"
+		case "exposureOf", "viewTransformOf", "bloomOf", "colorGradeOf", "vignetteOf",
+			"depthOfFieldOf", "qualityOf", "msaaOf", "debugViewOf", "customOf", "backgroundOf",
+			"distortionOf", "heightFogOf", "crtOf", "ambientOcclusionOf", "timeOf":
+			name = strings.TrimSuffix(name, "Of")
+		default:
+			return "", ""
+		}
+		return "fieldsOf", "PostStack.fieldsOf(stack)#" + name + " です。全項目は bin/fge api PostStack.Fields で確認できます。"
+	case "Scene3d":
+		switch name {
+		case "cutoutThresholdOf", "metallicRoughnessOf", "occlusionOf", "clearcoatOf":
+			return "materialFieldsOf", "Scene3d.materialFieldsOf(material)#" + strings.TrimSuffix(name, "Of") + " です。"
+		case "skyContributionOf", "irradianceOf":
+			return "environmentMapFieldsOf", "Scene3d.environmentMapFieldsOf(env)#" + strings.TrimSuffix(name, "Of") + " です。"
+		case "hasBumpField":
+			return "materialFieldsOf", "Option.nonEmpty(fields#bumpField) です。fields は Scene3d.materialFieldsOf(material) で取得します。"
+		case "maxShadowMapSize":
+			return "shadowLimits", "Scene3d.shadowLimits()#mapSize です。"
+		case "maxShadowPcfRadius":
+			return "shadowLimits", "Scene3d.shadowLimits()#pcfRadius です。"
+		case "maxShadowedPointLights":
+			return "shadowLimits", "Scene3d.shadowLimits()#pointLights です。"
+		case "spotInnerRatio":
+			return "spotConeOf", "既定の比率を使う場合は 0.8 です。描画用の cos は Scene3d.spotConeOf(spot) で取得します。"
+		case "pbrParamMetallic", "pbrParamRoughness":
+			return "withMetallicRoughness", "Scene3d.withMetallicRoughness(metallic, roughness, material) です。名前を文字列で返す公開関数は廃止しました。"
+		case "pbrParamOcclusion":
+			return "withOcclusionTexture", "Scene3d.withOcclusionTexture(texture, strength, material) です。名前を文字列で返す公開関数は廃止しました。"
+		}
 	}
-	return "", false
+	return "", ""
 }
 
 // qualifiedHits は索引 1 ファイルの mod の節の中から、名前が name の宣言（と直前の説明の行）を返す。

@@ -37,7 +37,7 @@ pub mod Scene3d.PointShadows {
             |> Option.map(atlasFor(scene))
 
     def atlasFor(scene: Scene3d.Scene3dCmd, m: Scene3d.PointShadowMap): Atlas =
-        let limit = Int32.min(m#maxShadowedLights, Scene3d.maxShadowedPointLights());
+        let limit = Int32.min(m#maxShadowedLights, Scene3d.shadowLimits()#pointLights);
         let { columns = columns, rows = rows, size = size, pcf = pcf, guard = guard } = Scene3d.Internal.PointLights.shadowTileOf(m);
         let frustum = Scene3d.frustumOf(scene);
         let ranked = List.zipWithIndex(scene#pointLights)

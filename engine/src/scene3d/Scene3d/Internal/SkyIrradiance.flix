@@ -5,14 +5,14 @@ pub mod Scene3d.Internal.SkyIrradiance {
 
     /// 場面が景色の拡散の光を混ぜる版（+sh）で描くか（環境マップがあり、割合が 0 より大きい）。拡散の光が求められるかは見ない（変種は画素を読まずに決める）。
     pub def isOn(scene: Scene3d.Scene3dCmd): Bool =
-        scene#environmentMap |> Option.exists(e -> Scene3d.skyContributionOf(e) > 0.0)
+        scene#environmentMap |> Option.exists(e -> Scene3d.environmentMapFieldsOf(e)#skyContribution > 0.0)
 
     /// 描き手へ渡す (割合, 係数 27 個)。係数は SphericalHarmonics の並び（c0 の r, g, b…）に環境マップの強さを掛けた物。
     /// 版が +sh でない・拡散の光が求められない（機種の側の絵で withIrradiance も無い）場面は (0, 全部 0)（ambient のまま描く）。
     pub def valuesOf(scene: Scene3d.Scene3dCmd): (Float64, Vector[Float64]) =
         let picked = scene#environmentMap
-            |> Option.filter(e -> Scene3d.skyContributionOf(e) > 0.0)
-            |> Option.flatMap(e -> shOf(e) |> Option.map(sh -> (Scene3d.skyContributionOf(e), Scene3d.environmentIntensityOf(e), sh)));
+            |> Option.filter(e -> Scene3d.environmentMapFieldsOf(e)#skyContribution > 0.0)
+            |> Option.flatMap(e -> shOf(e) |> Option.map(sh -> (Scene3d.environmentMapFieldsOf(e)#skyContribution, Scene3d.environmentIntensityOf(e), sh)));
         match picked {
             case Some((k, intensity, sh)) =>
                 (k, SphericalHarmonics.coefficientsOf(sh) |> List.flatMap(c -> c#x * intensity :: c#y * intensity :: c#z * intensity :: Nil) |> List.toVector)
@@ -32,7 +32,7 @@ pub mod Scene3d.Internal.SkyIrradiance {
 
     /// 知らせる (鍵, 1 行)。毎コマ通るので、呼ぶ側が鍵ごとに初回 1 回だけ出す（GL と CPU で同じ文面）。
     pub def warningsOf(scene: Scene3d.Scene3dCmd): List[(String, String)] =
-        match scene#environmentMap |> Option.filter(e -> Scene3d.skyContributionOf(e) > 0.0) {
+        match scene#environmentMap |> Option.filter(e -> Scene3d.environmentMapFieldsOf(e)#skyContribution > 0.0) {
             case None    => Nil
             case Some(e) =>
                 (if (Option.isEmpty(shOf(e)))

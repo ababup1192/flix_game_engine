@@ -20,7 +20,8 @@ pub mod Scene3d.Internal.SunShadow {
         if (not (Float64.isFinite(distance) and Float64.isFinite(cam#near) and cam#near > 0.0 and distance > cam#near)) None
         else {
             let (center, sphereRadius) = frustumSphereOf(cam, Scene3d.aspectOf(scene), distance);
-            let size = Int32.min(s#mapSize, Scene3d.maxShadowMapSize());
+            let limits = Scene3d.shadowLimits();
+            let size = Int32.min(s#mapSize, limits#mapSize);
             let view = sunViewMatrix(direction);
             let c = Mat4.apply(view, center);
             let (radius, texel, cell) = boxOf(sphereRadius, size, s#snapCells);
@@ -34,7 +35,7 @@ pub mod Scene3d.Internal.SunShadow {
             let depthRange = reach + 2.0 * radius;
             let softnessScale = if (Float64.isFinite(s#softness) and s#softness > 0.0 and texel > 0.0) (depthRange * s#softness) / texel else 0.0;
             Some({ matrix = matrix, frustum = Frustum.ofClipMatrix(matrix), mapSize = size,
-                   pcfRadius = Int32.max(0, Int32.min(s#pcfRadius, Scene3d.maxShadowPcfRadius())), strength = s#strength,
+                   pcfRadius = Int32.max(0, Int32.min(s#pcfRadius, limits#pcfRadius)), strength = s#strength,
                    depthBias = Float64.max(0.0, s#bias) / depthRange, normalShift = Float64.max(0.0, s#normalBias) * texel,
                    forward = Camera3d.forward(cam), distance = distance, fadeWidth = Float64.max(distance * 0.1, 0.000001),
                    radius = radius, softnessScale = softnessScale })

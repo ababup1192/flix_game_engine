@@ -225,7 +225,7 @@ mod TestGltf.Emissive {
     @Test
     def testMaskCutoffBecomesMaterialThreshold(): Unit \ {Assert, IO} =
         let m = read(glbWith(withBase(",\"alphaMode\":\"MASK\",\"alphaCutoff\":0.3"), true, red(), green(), linear()));
-        Assert.assertEq(expected = Some(0.3), firstPart(m)#material |> Option.map(Scene3d.cutoutThresholdOf))
+        Assert.assertEq(expected = Some(0.3), firstPart(m)#material |> Option.map(material -> Scene3d.materialFieldsOf(material)#cutoutThreshold))
 
     /// MASK の alphaCutoff が 0.5 でなくても、標準エラーへ何も出さない。
     @Test

@@ -85,7 +85,7 @@ let flashlight = { color = Color.rgb(1.0, 0.95, 0.85), intensity = 3.0, range = 
 
 - `fovY` = 円錐の全体の角（ラジアン）。`innerFovY` = 縁で暗くなり始める角（全体の角）。その内側は縁による減りが無く、`fovY` まで暗くなる
   （Unity の Inner Spot Angle・Bevy の `inner_angle`）。小さくするほど輪の縁が広くぼける
-- `innerFovY = None` は `fovY × Scene3d.spotInnerRatio()`（0.8）。`fovY` より大きい値は `fovY` に、負と NaN は 0 に直る（`Scene3d.spotConeOf`）
+- `innerFovY = None` は `fovY × 0.8`。`fovY` より大きい値は `fovY` に、負と NaN は 0 に直る（`Scene3d.spotConeOf`）
 - 字で全部の欄を書かず、`Scene3d.spotLight(position, target, fovY)`（白・intensity 1・range 10・影なし）を `{ .. | }` で替える。欄が増えても止まらない
 - 円錐の縁が床に輪として映るのを、円錐を広げて range で消す形で隠さない。`innerFovY` で縁をぼかす
 - 1 つの場面で計算するのは 2 本まで（目に近い順。点光源と違って境をまたぐとぱっと切り替わる）。影を落とすのは `shadow` が Some の最初の 1 本
@@ -95,7 +95,11 @@ let flashlight = { color = Color.rgb(1.0, 0.95, 0.85), intensity = 3.0, range = 
 
 ### 点光源（8 本を超えた時の選び方）
 
-点光源の数の上限と選び方の説明はこの節だけに置く（ほかの所はここへのリンク）。
+通常は `pointLights` に登録すると、エンジンが自動で選ぶ。以下は既定の上限 8 本での例。
+上限を下げる場合は `Scene3d.withMaxPointLights(n, scene)` を使う。実際の上限は `Scene3d.effectiveMaxPointLights(scene)` で読める。
+画面サイズに応じた目安が必要な場合だけ `Scene3d.pointLightBudgetFor(sizeClass)` を使う。この値は自動適用されない。
+
+影の上限は `Scene3d.shadowLimits()` でまとめて読める。`#pointLights` は影を落とす点光源の最大数、`#mapSize` はシャドウマップの一辺、`#pcfRadius` は PCF の半径。サイズと半径の単位は px。
 
 - 作るのは `{ color = .., intensity = 2.0 | Scene3d.pointLight(position, range) }`（白・intensity 1 から書き替える。字で全部の欄を書かない）。
   intensity の意味は下の「光の量の読み方」で替わる（Legacy は光の所の明るさの倍率・Physical は 1 m の所の照度）
@@ -113,7 +117,7 @@ let flashlight = { color = Color.rgb(1.0, 0.95, 0.85), intensity = 3.0, range = 
   動かない街灯の地面の光の溜まりを全部出したいなら、頂点の色か lightmap（ベイク）に入れる
 - 8 本を超える場面は、7・8 番目の光が元の強さより暗く描かれる。全部の光を元の強さで出したいなら 8 本以下にまとめる。
   光を 8 本から 9 本へ増やしたコマでは、7・8 番目がその場で暗くなる（光そのものが増えるので、つなぎはしない）
-- F3 の診断の `droppedPointLights` と `Scene3d.droppedLightsOf` は「渡した本数 − 8」。画面の外で落とした光も数える（カメラを回すたびに数が揺れないように）。画面なしのテストで 1 コマの合計を見るのは `Scene3d.droppedLightsOfScenes(Render.drawScenes3d(items))`
+- F3 の診断の `droppedPointLights` と `Scene3d.droppedLightsOf` は「渡した本数 − 実際の上限」（最小 0）。画面の外で落とした光も数える（カメラを回すたびに数が揺れないように）。画面なしのテストで 1 コマの合計を見るのは `Scene3d.droppedLightsOfScenes(Render.drawScenes3d(items))`
 
 ### 点光源の影（街灯・たいまつの放射状の影）
 
@@ -411,7 +415,7 @@ let model = Model3d.load(Model3d.loader(), "assets/room.glb") |> Result.map(Mode
 ```flix
 let gold = Scene3d.material(spec) |> Scene3d.withMetallicRoughness(1.0, 0.25)   // 値は 0..1 に丸める
 let matte = Scene3d.withoutMetallicRoughness(gold)                                   // glb の材質を今までの絵に戻す時
-Scene3d.metallicRoughnessOf(gold)                                                    // Option[{ metallic, roughness, texture }]
+Scene3d.materialFieldsOf(gold)#metallicRoughness  // Option[{ metallic, roughness, texture }]
 Scene3d.withMetallicRoughnessTexture("tex3d:orm", gold)                              // 絵で決める（B = metallic・G = roughness。値は絵に掛ける係数）
 ```
 
@@ -438,7 +442,7 @@ Scene3d.withMetallicRoughnessTexture("tex3d:orm", gold)                         
 - **重さ**: 持つ材質だけが別のプログラム（`+mr`）を使い、光に届く 1 本ごとに鏡面の式が増える（届かない光と背を向けた面は式を飛ばす）。値（metallic・roughness）は
   params で渡すので、値だけ違う材質は同じプログラムを使い回す（batch は値ごとに分かれる）。絵の有無は別のプログラム
 - **`"pbr": true` にするゲームの注意**: 上のとおり `None` だった part が材質を持つ。`None` を目印に part を束ねているなら、束ねる条件を `part#material` が `None` か
-  spec の名前が `gltf:vc` の材質まで広げ、`Scene3d.metallicRoughnessOf` の値ごとに束ねる。鏡面が要らない材質は `Scene3d.withoutMetallicRoughness`
+  spec の名前が `gltf:vc` の材質まで広げ、`Scene3d.materialFieldsOf(m)#metallicRoughness` の値ごとに束ねる。鏡面が要らない材質は `Scene3d.withoutMetallicRoughness`
 - やらない事: キューブマップ・反射プローブ・スクリーン空間の反射・異方性・クリアコート
 
 ### 隙間・隅の暗さの出し方を選ぶ
@@ -463,8 +467,11 @@ let model = Model3d.load(Model3d.loader(), "assets/helmet.glb");     // 材質�
 let m = Scene3d.texturedMaterial("tex3d:base", ShaderDoc.FilterMode.Linear)
     |> Scene3d.withMetallicRoughnessTexture("tex3d:arm")
     |> Scene3d.withOcclusionTexture("tex3d:arm", 1.0)                  // R = 光の届く割合・strength は 0..1
-Scene3d.occlusionOf(m)                                                 // Option[{ texture, strength }]
+Scene3d.materialFieldsOf(m)#occlusion  // Option[{ texture, strength }]
 ```
+
+`#occlusion` は設定した値を返す。実際に AO を描く条件は `Scene3d.hasMaterialOcclusion(fields)` で確認する。
+標準の PBR 材質に `Scene3d.withParams` で独自の値を渡しても、金属度、粗さ、AO の強さは保持される。
 
 - **既定は読まない**: `"occlusion"` を書かなければ AO の絵は decode もせず、材質・プログラム・絵は今までと 1 字も同じ。`pbr` と一緒に書く
 - **掛かる所**: 環境の光（ambient・hemisphere・景色の拡散の光・lightmap にベイクした光）と映り込み（空・環境マップ）に `1 + strength × (R − 1)` を掛ける（glTF の勧め）。
@@ -488,7 +495,7 @@ Scene3d.occlusionOf(m)                                                 // Option
 let carPaint = Scene3d.solidMaterial(Color.rgb(0.75, 0.08, 0.1))
     |> Scene3d.withMetallicRoughness(0.65, 0.38)
     |> Scene3d.withClearcoat(1.0, 0.04)               // strength = 0..1・roughness = 0..1
-Scene3d.clearcoatOf(carPaint)                         // Option[{ strength, roughness }]
+Scene3d.materialFieldsOf(carPaint)#clearcoat                         // Option[{ strength, roughness }]
 Scene3d.withoutClearcoat(carPaint)                    // 外す
 ```
 
@@ -787,7 +794,7 @@ let glass = Scene3d.material(spec) |> Scene3d.withAlphaBlend(true) |> Scene3d.wi
 
 ### 抜きの境（cutout のしきい値）
 
-- `Scene3d.withAlphaCutoff(t, m)`: α が t 未満の画素を捨てる（cutout も真にする・t は 0..1 に丸める・既定の `withCutout(true, m)` は 0.5）。読むのは `cutoutThresholdOf`
+- `Scene3d.withAlphaCutoff(t, m)`: α が t 未満の画素を捨てる（cutout も真にする・t は 0..1 に丸める・既定の `withCutout(true, m)` は 0.5）。読むのは `Scene3d.materialFieldsOf(m)#cutoutThreshold`
 - しきい値は描く物ごとの uniform（`uCutout`。cutout でない材質は 0）で、変えてもプログラムを組み直さない。しきい値の違う材質は GL の batch・付け直し・staticGroup のつなぎで分かれる
 - alpha to coverage（MSAA の場面）の縁も同じしきい値で抜く
 

@@ -1,7 +1,7 @@
 // Scene3d.Internal.MaterialBuild — 材質の値から導く欄（shaderHash・texReads）と metallicRoughness・AO の Param・色の場の組み立て。Scene3d の with… の中身。
 
 pub mod Scene3d.Internal.MaterialBuild {
-    use Scene3d.{Material3d, MaterialData, MaterialFields, MetallicRoughness, Occlusion, material, pbrParamMetallic, pbrParamOcclusion, pbrParamRoughness}
+    use Scene3d.{Material3d, MaterialData, MaterialFields, MetallicRoughness, Occlusion, material}
 
     /// r の spec・emission・metallicRoughnessShade から導く欄（shaderHash・texReads）を、初めて読まれた時に求める形で作り直す。
     /// 木（この 3 つ）を新しく作る口が通す。spec の名前だけを替える withSpecName は withShaderHash を通り、木の変わらない withoutEmission・withoutMetallicRoughness は通らない。
@@ -22,12 +22,16 @@ pub mod Scene3d.Internal.MaterialBuild {
         let (spec, emission, metallicRoughness, bump) = (r#spec, r#emission, r#metallicRoughnessShade, r#bumpField);
         { shaderHash = lazy HashCollisionTest.maskHash(ShaderDoc.Internal.SpecKey.hashMaterialWithBump(spec, emission, metallicRoughness, bump)) | r }
 
-    pub def withMetallicRoughnessOf(mr: MetallicRoughness, r: MaterialFields): Material3d =
+    def withMetallicRoughnessOf(mr: MetallicRoughness, r: MaterialFields): Material3d =
         let shade = metallicRoughnessShadeOf(mr#texture, r#occlusion);
-        let params = withOcclusionParam(r#occlusion, withPbrParams(Some(mr), r#params));
+        let params = withPbrParams(Some(mr), r#occlusion, r#params);
         MaterialData.MaterialData(withShaderKeys({ metallicRoughness = Some(mr), metallicRoughnessShade = Some(shade), params = params | r }))
 
-    pub def withOcclusionParam(o: Option[Occlusion], params: Map[String, Float64]): Map[String, Float64] = match o {
+    def pbrParamMetallic(): String = "pbr:metallic"
+    def pbrParamRoughness(): String = "pbr:roughness"
+    def pbrParamOcclusion(): String = "pbr:occlusion"
+
+    def withOcclusionParam(o: Option[Occlusion], params: Map[String, Float64]): Map[String, Float64] = match o {
         case None    => params
         case Some(v) => Map.insert(pbrParamOcclusion(), v#strength, params)
     }
@@ -40,7 +44,7 @@ pub mod Scene3d.Internal.MaterialBuild {
     // WhyNot: 値を Const で書かない — Const は GLSL の字に入り、値ごとに別のプログラムを組む（球を粗さで 10 個並べると 10 本）。
     // WhyNot: AO を別の Shade の欄にしない — 欄を足すと材質を比べる所（eqMaterial・hashMaterial・limitMaterialTexReads・batch の鍵）を全部増やすことになる。
     //   ARM の絵は名前が同じなので、ShaderDoc.materialTexReads が 1 組にまとめる。
-    pub def metallicRoughnessShadeOf(texture: Option[String], occlusion: Option[Occlusion]): ShaderDoc.Shade =
+    def metallicRoughnessShadeOf(texture: Option[String], occlusion: Option[Occlusion]): ShaderDoc.Shade =
         let factor = (name: String) -> ShaderDoc.Field.Param({ name = name });
         let read = (name: String, chan: ShaderDoc.TexChan) -> match texture {
             case None    => factor(name)
@@ -60,13 +64,13 @@ pub mod Scene3d.Internal.MaterialBuild {
         };
         ShaderDoc.Shade.Rgb({ r = read(pbrParamMetallic(), ShaderDoc.TexChan.B), g = read(pbrParamRoughness(), ShaderDoc.TexChan.G), b = ao })
 
-    /// params に metallic・roughness の値を入れた物（mr が None なら入れない）。
-    pub def withPbrParams(mr: Option[MetallicRoughness], params: Map[String, Float64]): Map[String, Float64] = match mr {
-        case None     => params
-        case Some(v)  => Map.insert(pbrParamRoughness(), v#roughness, Map.insert(pbrParamMetallic(), v#metallic, params))
+    /// 追加のパラメータと PBR の値を合成する。カスタムシェーダーのときは AO の強さも挿入しない。
+    pub def withPbrParams(mr: Option[MetallicRoughness], ao: Option[Occlusion], params: Map[String, Float64]): Map[String, Float64] = match mr {
+        case None    => params
+        case Some(v) => withOcclusionParam(ao, Map.insert(pbrParamRoughness(), v#roughness, Map.insert(pbrParamMetallic(), v#metallic, params)))
     }
 
-    pub def withoutPbrParams(params: Map[String, Float64]): Map[String, Float64] =
+    def withoutPbrParams(params: Map[String, Float64]): Map[String, Float64] =
         Map.remove(pbrParamOcclusion(), Map.remove(pbrParamRoughness(), Map.remove(pbrParamMetallic(), params)))
 
     pub def solidMaterial(color: Color): Material3d =

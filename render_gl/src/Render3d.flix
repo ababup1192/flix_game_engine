@@ -330,9 +330,9 @@ mod Render3d {
     /// 1 体ごとの値のテクスチャを貼るテクスチャの unit。
     def instanceTextureUnit(): Int32 = 11
 
-    def maxShadowMapSize(): Int32 = Scene3d.maxShadowMapSize()
+    def maxShadowMapSize(): Int32 = Scene3d.shadowLimits()#mapSize
 
-    def maxShadowPcfRadius(): Int32 = Scene3d.maxShadowPcfRadius()
+    def maxShadowPcfRadius(): Int32 = Scene3d.shadowLimits()#pcfRadius
 
     /// 場面の絵の置き場の上限。megabytes = GPU に持つ量（MB。project.json の scene3dTextureBudgetMB）・
     /// count = 枚数（scene3dTextureBudgetCount）。超えたら今と前のコマで使っていない古い物から捨てる。

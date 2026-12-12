@@ -50,13 +50,13 @@ mod TestGroundBlend {
     @Test
     def testValueAfterShadeWins(): Unit \ Assert =
         let m = solid() |> Scene3d.withMetallicRoughnessShade(roughShade()) |> Scene3d.withMetallicRoughness(0.0, 0.5);
-        Assert.assertTrue(Option.nonEmpty(Scene3d.metallicRoughnessOf(m)) and not hasRoughShade(m))
+        Assert.assertTrue(Option.nonEmpty(Scene3d.materialFieldsOf(m)#metallicRoughness) and not hasRoughShade(m))
 
     /// withMetallicRoughness の後に withMetallicRoughnessShade を呼ぶと shade になる。
     @Test
     def testShadeAfterValueWins(): Unit \ Assert =
         let m = solid() |> Scene3d.withMetallicRoughness(0.0, 0.5) |> Scene3d.withMetallicRoughnessShade(roughShade());
-        Assert.assertTrue(Option.isEmpty(Scene3d.metallicRoughnessOf(m)) and hasRoughShade(m))
+        Assert.assertTrue(Option.isEmpty(Scene3d.materialFieldsOf(m)#metallicRoughness) and hasRoughShade(m))
 
     /// shade の絵も材質の絵の組に数える（土と草の 2 組）。
     @Test

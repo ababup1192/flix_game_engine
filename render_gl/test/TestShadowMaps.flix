@@ -50,14 +50,14 @@ mod Render3d.TestShadowMaps {
     /// 上限を超える一辺は上限の一辺の鍵で描く。
     @Test
     def testOversizedMapUsesTheLimit(): Unit \ {Assert, IO} =
-        let uses = quietly(() -> ShadowMaps.assign(planner(), ShadowMaps.fresh(), 0i64, (spotPlan(Scene3d.maxShadowMapSize() * 2, 0, 0) :: Nil) :: Nil));
-        Assert.assertEq(expected = ((Scene3d.maxShadowMapSize(), 0) :: Nil) :: Nil, keysOf(uses))
+        let uses = quietly(() -> ShadowMaps.assign(planner(), ShadowMaps.fresh(), 0i64, (spotPlan(Scene3d.shadowLimits()#mapSize * 2, 0, 0) :: Nil) :: Nil));
+        Assert.assertEq(expected = ((Scene3d.shadowLimits()#mapSize, 0) :: Nil) :: Nil, keysOf(uses))
 
     /// スポットの pcfRadius は上限で頭打ちにし、負は 0 にする。
     @Test
     def testSpotPcfIsClamped(): Unit \ {Assert, IO} =
-        let uses = quietly(() -> ShadowMaps.assign(planner(), ShadowMaps.fresh(), 0i64, (spotPlan(64, Scene3d.maxShadowPcfRadius() + 3, 0) :: spotPlan(32, -2, 1) :: Nil) :: Nil));
-        Assert.assertEq(expected = (Scene3d.maxShadowPcfRadius() :: 0 :: Nil) :: Nil, uses |> List.map(List.map(pcfOf)))
+        let uses = quietly(() -> ShadowMaps.assign(planner(), ShadowMaps.fresh(), 0i64, (spotPlan(64, Scene3d.shadowLimits()#pcfRadius + 3, 0) :: spotPlan(32, -2, 1) :: Nil) :: Nil));
+        Assert.assertEq(expected = (Scene3d.shadowLimits()#pcfRadius :: 0 :: Nil) :: Nil, uses |> List.map(List.map(pcfOf)))
 
     // ── 寿命 ──
 
