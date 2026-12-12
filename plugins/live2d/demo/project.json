@@ -9,7 +9,8 @@
   "clearColor": {"r": 0.14, "g": 0.16, "b": 0.21},
   "maxDeltaTime": 0.05,
   "textures": [
-    {"name": "original_tex_0", "path": "assets/original_character/texture_00.png", "hasAlpha": true}
+    {"name": "hiyori_tex_0", "path": "assets/hiyori/texture_00.png", "hasAlpha": true},
+    {"name": "hiyori_tex_1", "path": "assets/hiyori/texture_01.png", "hasAlpha": true}
   ],
   "glyphs": "auto",
   "fonts": [],

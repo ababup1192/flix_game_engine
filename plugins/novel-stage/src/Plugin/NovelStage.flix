@@ -393,13 +393,13 @@ pub mod Plugin.NovelStage {
                     case StageData.Active(rec)     => rec#backlog
                 };
                 let b0 = { presentation = Presentation.Modal, overlayTimer = 0.0 | toBox(StageData.Closed(storageOf(st), bl, None), ext) };
-                let b1 = Plugin.Conversation.open(d#program, node, now, hooksOf(now, d), b0);
+                let b1 = Plugin.Conversation.openWith(storageOf(st), d#program, node, now, hooksOf(now, d), b0);
                 // Modal を開いた後に restart することで、Modal 1 行目を先頭とし Banter へ戻らない境界を作る。
                 let b2 = Plugin.Backlog.restart(b1);
                 fromBox(b2)
             case _ =>
                 let b0 = { presentation = presentation, overlayTimer = 0.0 | toBox(st, ext) };
-                let b1 = Plugin.Conversation.open(d#program, node, now, hooksOf(now, d), b0);
+                let b1 = Plugin.Conversation.openWith(storageOf(st), d#program, node, now, hooksOf(now, d), b0);
                 closeIfOverlayOptions(b1)
         }
 
