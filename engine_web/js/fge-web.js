@@ -588,6 +588,25 @@ function fgeUsePortraitDesign(aspect) {
   fgeApplyLayout();
   fgeResizeCanvas();
 }
+// スマホ横持ち時に左右の黒帯ゼロのワイド design を使うか（?fge=landscape でも強制可）。
+function fgeWantsLandscape() {
+  if (fgeOrientationOverride) return fgeOrientationOverride === "landscape";
+  var phone = fgeSizeOverride ? fgeSizeOverride === "small" : (fgeCoarseAtBoot && fgeScreenShortSide < 600);
+  return phone && innerWidth >= innerHeight;
+}
+function fgeLandscapeViewWidth() {
+  return Math.max(innerWidth || 0, innerHeight || 0, 1);
+}
+function fgeLandscapeViewHeight() {
+  return Math.max(Math.min(innerWidth || 0, innerHeight || 0), 1);
+}
+function fgeUseLandscapeDesign(w, h) {
+  document.documentElement.style.setProperty("--fge-aspect", String(w / Math.max(1, h)));
+  fgeCaptureDesign = { w: w, h: h };
+  fgeApplyLayout();
+  fgeResizeCanvas();
+  fgePlacePad();
+}
 
 fgePointer.touch = fgeCoarseAtBoot;
 var fgePad = { fingers: new Map(), targets: [], dpad: null, stick: null, placed: [] };

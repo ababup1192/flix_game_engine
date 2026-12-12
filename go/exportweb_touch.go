@@ -18,7 +18,14 @@ type exportWebSettings struct {
 	TouchGestures map[string]string `json:"touchGestures"`
 	Orientation   string            `json:"orientation"`
 	// 縦に持って開いた時の design（読むのは WebLayer。ここは形だけ検査する。決まりは ProjectLoader の readPortraitDesign と同じ）。
-	PortraitDesign *exportPortraitDesign `json:"portraitDesign"`
+	PortraitDesign  *exportPortraitDesign  `json:"portraitDesign"`
+	LandscapeDesign *exportLandscapeDesign `json:"landscapeDesign"`
+}
+
+type exportLandscapeDesign struct {
+	Height   *int `json:"height"`
+	MinWidth *int `json:"minWidth"`
+	MaxWidth *int `json:"maxWidth"`
 }
 
 type exportPortraitDesign struct {

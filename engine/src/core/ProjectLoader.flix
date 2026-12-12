@@ -63,14 +63,22 @@ pub mod ProjectLoader {
         rootDir = String,
         config  = ProjectConfig,
         portraitDesign = Option[PortraitDesign],
+        landscapeDesign = Option[LandscapeDesign],
         gltf = Gltf.LoadOptions
     }
 
-    /// 縦の design の決め方（project.json の web.portraitDesign）。幅は width に固定し、高さは開いた画面の縦横の比から決めて
-    /// minHeight と maxHeight の間に切る（maxHeight は任意・既定は width × 2.4 と minHeight の大きい方）。minHeight は width より大きい。
-    // WhyNot: 高さも固定しない — 縦長の比は端末ごとに 16:9〜21:9 と違い、固定すると上下に帯が出る。
-    // WhyNot: 幅を画面の比で動かさない — 1 行の字数と字の実際の大きさが端末ごとに変わり、読み物の行の長さが揺れる。
     pub type alias PortraitDesign = { width = Int32, minHeight = Int32, maxHeight = Int32 }
+
+    /// スマホ横持ち時のワイド design の決め方（project.json の web.landscapeDesign）。
+    /// 高さは height に固定し、幅は開いた画面の縦横の比から決めて minWidth と maxWidth の間に切る。
+    pub type alias LandscapeDesign = { height = Int32, minWidth = Int32, maxWidth = Int32 }
+
+    /// 横のワイド design の大きさ（幅, 高さ）。view = 描き先の大きさ（CSS px など。比だけを使う）。
+    pub def landscapeDesignOf(spec: LandscapeDesign, view: Vec2.Vec2): (Int32, Int32) =
+        let fromView = if (view#x > 0.0 and view#y > 0.0)
+            Float64.tryToInt32(Float64.round(Int32.toFloat64(spec#height) * view#x / view#y)) |> Option.getWithDefault(spec#minWidth)
+            else spec#minWidth;
+        (Int32.min(spec#maxWidth, Int32.max(spec#minWidth, fromView)), spec#height)
 
     /// 縦の design の大きさ（幅, 高さ）。view = 描き先の大きさ（CSS px など。比だけを使う）。view が 0 以下なら高さは minHeight。
     pub def portraitDesignOf(spec: PortraitDesign, view: Vec2.Vec2): (Int32, Int32) =
@@ -123,6 +131,7 @@ pub mod ProjectLoader {
             soundJson  <- getField(root, "sounds");
             sounds     <- readSounds(rootDir, soundJson);
             portrait   <- readPortraitDesign(root);
+            landscape  <- readLandscapeDesign(root);
             gltf       <- Gltf.readLoadOptions(root)
         ) yield {
             let config: ProjectConfig = {
@@ -141,7 +150,7 @@ pub mod ProjectLoader {
                 scene3dTextureBudgetMB = positiveIntOr("scene3dTextureBudgetMB", GameEngine.defaultScene3dTextureBudgetMB(), root),
                 scene3dTextureBudgetCount = positiveIntOr("scene3dTextureBudgetCount", GameEngine.defaultScene3dTextureBudgetCount(), root)
             };
-            { rootDir = rootDir, config = config, portraitDesign = portrait, gltf = gltf }
+            { rootDir = rootDir, config = config, portraitDesign = portrait, landscapeDesign = landscape, gltf = gltf }
         }
 
     /// 任意の整数のキー key（scene3dTextureBudgetMB・scene3dTextureBudgetCount）。無い・数でない・1 未満は既定 fallback。
@@ -304,6 +313,32 @@ pub mod ProjectLoader {
         if (spec#width < 1 or spec#minHeight < 1) Err(err("web.portraitDesign の width と minHeight は 1 以上"))
         else if (spec#minHeight <= spec#width) Err(err("web.portraitDesign の minHeight は width より大きい（縦長の design にする）"))
         else if (spec#maxHeight < spec#minHeight) Err(err("web.portraitDesign の maxHeight は minHeight 以上"))
+        else Ok(spec)
+
+    /// web.landscapeDesign（任意）。スマホ横持ち時に高さ固定・幅可変のワイド design で起動する。
+    def readLandscapeDesign(root: Map[String, Util.Json.Json]): Result[JsonError, Option[LandscapeDesign]] =
+        let spec = Map.get("web", root) |> Option.flatMap(web -> match web {
+            case JObject(m) => Map.get("landscapeDesign", m)
+            case _          => None
+        });
+        match spec {
+            case None       => Ok(None)
+            case Some(json) => readLandscapeSpec(json) |> Result.map(Some)
+        }
+
+    def readLandscapeSpec(json: Util.Json.Json): Result[JsonError, LandscapeDesign] =
+        forM (
+            m      <- matchObject(json, "web.landscapeDesign");
+            height <- getInt(m, "height");
+            minW   <- getInt(m, "minWidth");
+            maxW   <- optionalInt(m, "maxWidth", Int32.max(minW, height * 12 / 5));
+            spec   <- checkLandscapeSpec({ height = height, minWidth = minW, maxWidth = maxW })
+        ) yield spec
+
+    def checkLandscapeSpec(spec: LandscapeDesign): Result[JsonError, LandscapeDesign] =
+        if (spec#height < 1 or spec#minWidth < 1) Err(err("web.landscapeDesign の height と minWidth は 1 以上"))
+        else if (spec#minWidth < spec#height) Err(err("web.landscapeDesign の minWidth は height 以上"))
+        else if (spec#maxWidth < spec#minWidth) Err(err("web.landscapeDesign の maxWidth は minWidth 以上"))
         else Ok(spec)
 
     def err(msg: String): JsonError =

@@ -110,6 +110,22 @@ public final class Browser {
     @JSBody(params = {"aspect"}, script = "fgeUsePortraitDesign(aspect);")
     public static native void usePortraitDesign(double aspect);
 
+    /** スマホ横持ちのワイド design を使うか。 */
+    @JSBody(script = "return fgeWantsLandscape();")
+    public static native boolean wantsLandscape();
+
+    /** 横持ちワイド design の基準にする画面幅（CSS px）。 */
+    @JSBody(script = "return fgeLandscapeViewWidth();")
+    public static native double landscapeViewWidth();
+
+    /** 横持ちワイド design の基準にする画面高さ（CSS px）。 */
+    @JSBody(script = "return fgeLandscapeViewHeight();")
+    public static native double landscapeViewHeight();
+
+    /** 横持ちワイド design で起動する: 描き先の比と仮想パッド基準 design 寸法を更新する。 */
+    @JSBody(params = {"w", "h"}, script = "fgeUseLandscapeDesign(w, h);")
+    public static native void useLandscapeDesign(int w, int h);
+
     /** canvas の描き先の高さ（画素）。 */
     @JSBody(script = "return fgeCanvasHeight();")
     public static native int canvasHeight();

@@ -83,24 +83,29 @@
   .fge-dpad-left { left: 0; top: 50px; border-radius: 10px 4px 4px 10px; }
   .fge-dpad-right { right: 0; top: 50px; border-radius: 4px 10px 10px 4px; }
   /* 2 個ずつで折り返す。WhyNot: 1 列に並べない — 縦持ちの右の欄は画面の幅の半分で、3 個目から左の十字キーの上へはみ出す。 */
-  .fge-pad-buttons { display: flex; flex-direction: row-reverse; flex-wrap: wrap; align-items: flex-start; gap: 14px;
-                     max-width: calc(2 * 68px + 14px); }
-  .fge-pad-button { width: 68px; height: 68px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
-                    background: rgba(255, 255, 255, .16); border: 2px solid rgba(255, 255, 255, .3); color: #fff;
-                    font: bold 20px system-ui, sans-serif; box-sizing: border-box; }
-  /* 右から 1 個目（A）を上に、2 個目（B）を左下に。ファミコンからの並び。 */
-  .fge-pad-button-1 { margin-top: 34px; }
-  .fge-pad-button-3 { margin-top: 34px; }
-  .fge-dpad-arm.on, .fge-pad-button.on { background: rgba(255, 255, 255, .45); }
-  /* 画面のスティック（web.virtualPad.stick）。指を置くと台がその所へ動く。置いていない間はゾーンの下寄りに薄く出す。 */
+  /* 右側の黒いエリアに親指で一番押しやすい縦並び（下が大きなメインボタン、上に必要なサブボタンだけ）。 */
+  .fge-pad-buttons { display: flex; flex-direction: column-reverse; align-items: center; gap: 14px; }
+  .fge-pad-button { width: 66px; height: 66px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+                    background: radial-gradient(circle at 38% 32%, rgba(255, 255, 255, .28), rgba(140, 175, 220, .14) 70%, rgba(255, 255, 255, .22));
+                    border: 2px solid rgba(255, 255, 255, .44); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .75);
+                    font: bold 14px system-ui, sans-serif; box-sizing: border-box; backdrop-filter: blur(4px); }
+  .fge-pad-button-0 { width: 84px; height: 84px; font-size: 16px; border-color: rgba(255, 224, 110, .75); }
+  .fge-pad-button-1 { width: 68px; height: 68px; border-color: rgba(110, 230, 255, .65); }
+  .fge-pad-button-2 { width: 64px; height: 64px; border-color: rgba(110, 230, 255, .65); }
+  .fge-pad-button-3 { width: 58px; height: 58px; font-size: 13px; border-color: rgba(255, 130, 145, .65); }
+  .fge-pad-button.fge-pad-hidden { display: none !important; }
+  .fge-dpad-arm.on, .fge-pad-button.on { background: rgba(255, 255, 255, .46); transform: scale(.94); }
+  /* 画面のスティック（web.virtualPad.stick）。指を置いた時だけその場所に出現し、離すと消える（常時表示しない）。 */
   /* WhyNot: 台で指を受けない（pointer-events: none）— 台は指に付いて動くので、ゾーンが受けないと台の外へ出た指を落とす。 */
   .fge-stick { position: relative; align-self: flex-end; margin-bottom: 12px; width: 140px; height: 140px; border-radius: 50%;
-               background: rgba(255, 255, 255, .06); border: 2px solid rgba(255, 255, 255, .18); box-sizing: border-box;
-               opacity: .55; pointer-events: none; transition: opacity .12s ease-out; }
+               background: radial-gradient(circle, rgba(255, 255, 255, .04), rgba(255, 255, 255, .14));
+               border: 2px solid rgba(255, 255, 255, .36); box-sizing: border-box;
+               opacity: 0; pointer-events: none; transition: opacity .10s ease-out; }
   .fge-stick.on { opacity: 1; transition: none; }
-  .fge-stick-knob { position: absolute; left: 50%; top: 50%; width: 60px; height: 60px; margin: -30px 0 0 -30px; border-radius: 50%;
-                    background: rgba(255, 255, 255, .16); border: 2px solid rgba(255, 255, 255, .3); box-sizing: border-box; }
-  .fge-stick.on .fge-stick-knob { background: rgba(255, 255, 255, .45); }
+  .fge-stick-knob { position: absolute; left: 50%; top: 50%; width: 62px; height: 62px; margin: -31px 0 0 -31px; border-radius: 50%;
+                    background: radial-gradient(circle at 38% 32%, rgba(255, 255, 255, .62), rgba(110, 210, 255, .36));
+                    border: 2px solid rgba(255, 255, 255, .65); box-sizing: border-box; }
+  .fge-stick.on .fge-stick-knob { background: radial-gradient(circle at 38% 32%, rgba(255, 255, 255, .78), rgba(100, 220, 255, .50)); }
   /* 置き場所を書いたスティックとボタン（canvas の上に重ねる 1 枚ずつ。位置と大きさは fge-web.js の fgePlacePad が design px から決める）。 */
   .fge-pad-place { position: fixed; touch-action: none; }
   /* WhyNot: align-self を残さない — 位置を決めた箱にも効き、上下の inset の間へ伸びずに下端へ寄って潰れる。 */
@@ -130,8 +135,8 @@
     body.fge-pad-on:not(.fge-pad-overlay) #fge-canvas { left: calc((100vw - var(--fge-game-w)) / 2); width: var(--fge-game-w); }
     body.fge-pad-on .fge-pad-zone { top: 0; bottom: 0; width: calc((100vw - var(--fge-game-w)) / 2);
                                     padding-top: 40px; padding-bottom: max(var(--fge-edge), env(safe-area-inset-bottom)); }
-    .fge-pad-left { left: 0; justify-content: center; padding-left: max(var(--fge-edge), env(safe-area-inset-left)); }
-    .fge-pad-right { right: 0; justify-content: center; padding-right: max(var(--fge-edge), env(safe-area-inset-right)); }
+    .fge-pad-left { left: 0; width: 50vw !important; justify-content: flex-start; padding-left: max(var(--fge-edge), env(safe-area-inset-left)); z-index: 6; }
+    .fge-pad-right { right: 0; align-items: flex-end; justify-content: center; padding-bottom: max(22px, env(safe-area-inset-bottom)); padding-right: max(var(--fge-edge), env(safe-area-inset-right)); z-index: 6; }
   }
 </style>
 </head>

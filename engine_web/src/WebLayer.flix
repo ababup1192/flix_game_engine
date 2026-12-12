@@ -216,10 +216,15 @@ pub mod WebLayer {
     /// 起動に使う設定。縦の design を選ぶ時（スマホを縦に持って開いた・頁の ?fge=portrait）で、project.json に
     /// web.portraitDesign があれば、その時の描き先の比から決めた縦の design に替える（Display#orientation が Portrait になる）。
     def bootConfigOf(proj: ProjectLoader.Project): GameEngine.EngineConfig \ IO =
-        let wanted = Browser.wantsPortrait();
+        let wantedP = Browser.wantsPortrait();
         match proj#portraitDesign {
-            case Some(spec) if wanted => applyPortraitDesign(proj, spec)
-            case _                    => proj#config
+            case Some(spec) if wantedP => applyPortraitDesign(proj, spec)
+            case _ =>
+                let wantedL = Browser.wantsLandscape();
+                match proj#landscapeDesign {
+                    case Some(spec) if wantedL => applyLandscapeDesign(proj, spec)
+                    case _                     => proj#config
+                }
         }
 
     /// 描き先を切り欠きの内側へ寄せて測り、その比から縦の design を決めて、描き先の比を縦の design に替える。
@@ -228,6 +233,13 @@ pub mod WebLayer {
         let view = { x = Browser.portraitViewWidth(), y = Browser.portraitViewHeight() };
         let (w, h) = ProjectLoader.portraitDesignOf(spec, view);
         Browser.usePortraitDesign(Int32.toFloat64(w) / Int32.toFloat64(Int32.max(1, h)));
+        { designWidth = w, designHeight = h | proj#config }
+
+    /// スマホ横持ち時の画面比からワイド design を決め、横いっぱいに広げて起動する。
+    def applyLandscapeDesign(proj: ProjectLoader.Project, spec: ProjectLoader.LandscapeDesign): GameEngine.EngineConfig \ IO =
+        let view = { x = Browser.landscapeViewWidth(), y = Browser.landscapeViewHeight() };
+        let (w, h) = ProjectLoader.landscapeDesignOf(spec, view);
+        Browser.useLandscapeDesign(w, h);
         { designWidth = w, designHeight = h | proj#config }
 
     /// canvas の WebGL2 で塗りのコアを作り、素材を上げ、handler を重ねて f を流す。f を抜けたら頁に「おわり」を出す。
