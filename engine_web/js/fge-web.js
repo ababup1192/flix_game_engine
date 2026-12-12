@@ -744,37 +744,48 @@ function fgePlaceZone(pad, child, place) {
 }
 var fgePadBaseCfg = null;
 var fgePadActivePreset = "";
+var fgePadGlobalLiftWired = false;
+function fgeEnsureGlobalPadLift() {
+  if (fgePadGlobalLiftWired) return;
+  fgePadGlobalLiftWired = true;
+  var lift = function (e) { if (fgePad.fingers.delete(e.pointerId)) fgePadSync(); };
+  window.addEventListener("pointerup", lift);
+  window.addEventListener("pointercancel", lift);
+  window.addEventListener("pointermove", function (e) {
+    var f = fgePad.fingers.get(e.pointerId);
+    if (f && f.kind === "stick") { f.x = e.clientX; f.y = e.clientY; fgeStickDraw(); }
+  });
+}
 
 function fgeSetTouchPreset(name) {
   if (!fgePadBaseCfg || !fgePadBaseCfg.presets) return;
   var key = name && fgePadBaseCfg.presets[name] ? name : "";
   if (key === fgePadActivePreset) return;
   var nextCfg = key ? fgePadBaseCfg.presets[key] : fgePadBaseCfg;
-  // 消えたボタンのキーコードだけを key-up し、残るボタンの押しっぱなし指は維持する
+  // 消えたボタン・スティックの指だけを離し、残るボタンの押しっぱなし指は維持する
   var nextCodes = new Set();
   (nextCfg.buttons || []).forEach(function (b) { if (b.code) nextCodes.add(b.code); });
   if (nextCfg.dpad) Object.keys(nextCfg.dpad).forEach(function (d) { if (nextCfg.dpad[d]) nextCodes.add(nextCfg.dpad[d]); });
   fgePad.fingers.forEach(function (info, pid) {
-    if (info.stick) {
-      if (!nextCfg.stick) {
-        fgeStick.x = 0; fgeStick.y = 0;
-        fgePad.fingers.delete(pid);
-      }
+    if (info.kind === "stick") {
+      if (!nextCfg.stick) fgePad.fingers.delete(pid);
+    } else if (info.kind === "dpad") {
+      if (!nextCfg.dpad || (info.code && !nextCodes.has(info.code))) fgePad.fingers.delete(pid);
     } else if (info.code && !nextCodes.has(info.code)) {
-      fgeKeyUp(info.code);
       fgePad.fingers.delete(pid);
     }
   });
-  if (!nextCfg.stick) { fgeStick.x = 0; fgeStick.y = 0; }
   fgePadActivePreset = key;
   var pad = document.getElementById("fge-pad");
   if (pad) pad.innerHTML = "";
   fgePad.targets = []; fgePad.dpad = null; fgePad.stick = null; fgePad.placed = [];
   fgeBuildPad(nextCfg, true);
   fgePlacePad();
+  fgePadSync();
 }
 
 function fgeBuildPad(cfg, isPresetRebuild) {
+  fgeEnsureGlobalPadLift();
   if (!isPresetRebuild) {
     fgePadBaseCfg = cfg;
     fgePadActivePreset = "";

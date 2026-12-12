@@ -110,6 +110,10 @@ public final class Browser {
     @JSBody(params = {"aspect"}, script = "fgeUsePortraitDesign(aspect);")
     public static native void usePortraitDesign(double aspect);
 
+    /** モバイルブラウザの VirtualPad プリセットを切り替える（fgeSetTouchPreset）。 */
+    @JSBody(params = {"name"}, script = "if (typeof fgeSetTouchPreset === 'function') fgeSetTouchPreset(name);")
+    public static native void setTouchPreset(String name);
+
     /** スマホ横持ちのワイド design を使うか。 */
     @JSBody(script = "return fgeWantsLandscape();")
     public static native boolean wantsLandscape();

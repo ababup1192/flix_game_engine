@@ -199,7 +199,7 @@ pub mod App {
           tools = App.Internal.RecFields.ToolsOf.ToolsOf({ worldDump = None, annotationContext = None, dialogueZ = Nil, statusLine = None,
               statusFields = App.Internal.RecFields.StatusFieldsOf.StatusFieldsOf(Nil),
               liveEvents = App.Internal.RecFields.LiveEventsOf.LiveEventsOf(Nil),
-              remoteRender = None, shot = None, remoteHandlers = Nil, fingerprint = None }),
+              remoteRender = None, shot = None, remoteHandlers = Nil, fingerprint = None, touchPresetOf = None }),
           loading = App.Internal.RecFields.LoadingOf.LoadingOf({ backgroundSteps = Nil, decodeBudget = _ -> LoadProgress.DecodeBudget.Idle(4.0),
               loadWaitView = None, loadingIndicator = LoadingIndicator.Default,
               loadGate = None, loadWaitCancelKeys = None }),
@@ -774,7 +774,8 @@ pub mod App {
         App.App(App.Internal.RecFields.mapSim(g -> { reloadPaths = Some(paths) | g }, rec(app)))
 
     /// モバイルブラウザの VirtualPad プリセット名を場面に応じて切り替える（ネイティブ・ヘッドレス・入力台本では no-op・決定論に影響しない）。
-    pub def withTouchPreset(presetOf: w -> String \ ef, app: App[w, ef]): App[w, ef] = addStatusField("touchPreset", presetOf, app)
+    pub def withTouchPreset(presetOf: w -> String \ ef, app: App[w, ef]): App[w, ef] =
+        App.App(App.Internal.RecFields.mapTools(t -> { touchPresetOf = Some(presetOf) | t }, rec(app)))
 
     /// 始まりの登録簿（好きな場面から起動・テスト・flow の start）──
 

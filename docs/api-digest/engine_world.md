@@ -1,4 +1,4 @@
-<!-- engine v0.131.0 / 生成: 2026-12-12 -->
+<!-- engine v0.131.0 / 生成: 2026-12-13 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -420,8 +420,12 @@
   `pub def none(): App.DevTools[w, {}]`
 - ブラウザ版の組。道具なし（none）と同じだが、URL のクエリ（鍵と値の並び・デコード済み）を始まりとして読む:
   `pub def browser(pairs: List[(String, String)]): App.DevTools[w, {}]`
+- ブラウザ版の組に VirtualPad プリセット切替コールバックを足した物。
+  `pub def browserWithTouch(pairs: List[(String, String)], setPreset: String -> Unit \ IO): App.DevTools[w, {}]`
 - ブラウザ版の組（browser）に、頁へ 1 秒ごとの要約（fps の元になる F3 の数・World の 1 行）を渡し、頁が受けた RemoteDebug の要求を実行する口を足した物。
   `pub def browserWithTelemetry(pairs: List[(String, String)], port: App.Internal.DevTools.TelemetryPort): App.DevTools[w, {}]`
+- browserWithTelemetry に VirtualPad プリセット切替コールバックを足した物。
+  `pub def browserWithTelemetryAndTouch(pairs: List[(String, String)], port: App.Internal.DevTools.TelemetryPort, setPreset: String -> Unit \ IO): App.DevTools[w, {}]`
 - URL のクエリを始まりの名前と引数に変える（browser の読み方）。頁が使う鍵と、名前の無い鍵を外し、残りが無ければ None。
   `pub def startOfQuery(pairs: List[(String, String)]): Option[(String, Map[String, String])]`
 - ブラウザ版の頁（fge-web.js）が自分で読む URL の鍵。始まりの引数に混ぜない。頁の旗は全部 ?fge=<語>,<語>,… に並ぶ（docs/web-export.md の「頁の旗」）。
@@ -669,8 +673,15 @@
   `pub def startsText(app: App.App[w, ef]): String`
 - POST /duck?on=1|0[&bus=a,b]: 外の道具（エディタ・Studio）が音を出す間、ミキサーのバスを 0 へ下げる（既定は全部のバス）。
   `pub def remoteDuck(app: App.App[w, ef], reply: Reply, request: Request, ctx: RemoteNext[w]): RemoteNext[w] \ (ef + IO)`
+- POST /doc[?path=<Docパス>]\n<JSON本文>: DocTable/watchFile のリローダで Doc を即時差し替える。
+  `pub def remoteDoc(depth: Int32, app: App.App[w, ef], reply: Reply, request: Request, ctx: RemoteNext[w]): RemoteNext[w] \ (Fs.FileRead + IO)`
 - view=shot の本文: [shot] と、撮れたら `ok png=<パス>`（/render と同じ形）・撮れなければ `error: 理由`。
   `pub def shotBlock(app: App.App[w, ef], world: w): String \ IO`
+- 直近の POST /doc の次フレーム描画コスト（ms）を記録する（World/履歴へ入れず決定論に影響しない）。
+  `pub def noteFrameCost(frameMs: Int64): Unit \ IO`
+- テスト用: docSeq / pendingDocSeq / lastDocCost の内部状態を初期化する。
+  `pub def resetDocCostForTest(): Unit \ IO`
+- `pub def statusTextWithDocCost(app: App.App[w, ef], world: w): String \ (ef + IO)`
 - /step 1 回ぶんの実行結果。
   `pub type alias StepOutcome[w] = { world = w, stepState = App.StepState, newHistory = List[w], framesRun = Int32, sounds = List[(Int64, String)], stoppedBy = String, quit = Bool, failure = String, traceLines = List[String] }`
 - flow が流したフレームの列を、/step の止め方（until=sfx|quiet・quitWhen）で切り、応答の材料にする。

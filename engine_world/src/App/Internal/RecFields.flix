@@ -144,7 +144,9 @@ pub mod App.Internal.RecFields {
         // ここへ来て、パスの完全一致・登録順の先勝ちで 1 本選ばれる。
         remoteHandlers = List[(String, (Map[String, String], w) -> Result[String, w] \ {Fs.FileRead})],
         // World の指紋の元の文字（withFingerprint）。記録の 60 フレームごとの expect fp= と、再生の食い違いの指し示し。
-        fingerprint = Option[w -> String]
+        fingerprint = Option[w -> String],
+        // モバイルブラウザの VirtualPad プリセット名（withTouchPreset）。ネイティブ・ヘッドレスでは no-op。
+        touchPresetOf = Option[w -> String \ ef]
     }
 
     pub enum ToolsOf[w: Type, ef: Eff](ToolsFields[w, ef])

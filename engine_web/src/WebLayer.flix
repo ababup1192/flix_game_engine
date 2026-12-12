@@ -26,21 +26,23 @@ pub mod WebLayer {
     /// ブラウザ版の開発の道具の組。頁の URL のクエリを始まりの名前と引数として読む（読み方は App.DevTools.browser）。
     /// web/WebMain.flix で `App.launchWithDevTools(WebLayer.devTools(), app)` と渡す。
     pub def devTools(): App.DevTools[w, {}] \ IO =
-        App.DevTools.browser(pairUp(Array.toList(Browser.queryPairs())))
+        App.DevTools.browserWithTouch(pairUp(Array.toList(Browser.queryPairs())), name -> Browser.setTouchPreset(name))
 
     /// devTools に、頁へ 1 秒ごとの要約を渡し、頁が受けた RemoteDebug の要求を実行する口（telemetry）を足した組。
     /// 配る版には入れない: bin/fge export-web --telemetry が、作業フォルダに写した WebMain の `WebLayer.devTools()` か `App.DevTools.none()` をこれに書き換える（docs/live-device.md）。
     // WhyNot: devTools の中で頁の旗から選ばない — 閉包の class は new に届かなければ TeaVM が入れないので、選ぶ分岐があると配る版の wasm にも入る。
     pub def devToolsTelemetry(): App.DevTools[w, {}] \ IO =
-        App.DevTools.browserWithTelemetry(pairUp(Array.toList(Browser.queryPairs())),
+        App.DevTools.browserWithTelemetryAndTouch(pairUp(Array.toList(Browser.queryPairs())),
             { due = _ -> Browser.telemetryDue(), send = json -> Browser.telemetryFrame(json),
-              take = _ -> takeRemote(), reply = text -> Browser.telemetryReply(text) })
+              take = _ -> takeRemote(), reply = text -> Browser.telemetryReply(text) },
+            name -> Browser.setTouchPreset(name))
 
     /// 公開用 Live Editor デモ向け（bin/fge export-web --with-live-editor）。telemetry の定期送信は行わず、許可された RemoteDebug 命令だけを受ける。
     pub def devToolsLiveDemo(): App.DevTools[w, {}] \ IO =
-        App.DevTools.browserWithTelemetry(pairUp(Array.toList(Browser.queryPairs())),
+        App.DevTools.browserWithTelemetryAndTouch(pairUp(Array.toList(Browser.queryPairs())),
             { due = _ -> false, send = _ -> (),
-              take = _ -> takeLiveDemoRemote(), reply = text -> Browser.telemetryReply(text) })
+              take = _ -> takeLiveDemoRemote(), reply = text -> Browser.telemetryReply(text) },
+            name -> Browser.setTouchPreset(name))
 
     def takeRemote(): Option[String] \ IO =
         let raw = Browser.telemetryTake();

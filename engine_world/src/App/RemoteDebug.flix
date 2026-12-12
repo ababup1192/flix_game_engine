@@ -835,7 +835,7 @@ pub mod App.RemoteDebug {
 
     /// POST /doc[?path=<Docパス>]\n<JSON本文>: DocTable/watchFile のリローダで Doc を即時差し替える。
     /// ゲーム側が App.onRequest("/doc", ...) を明示登録していて body が空のクエリ形式ならそちらを優先する。
-    def remoteDoc(depth: Int32, app: App.App[w, ef], reply: Reply, request: Request,
+    pub def remoteDoc(depth: Int32, app: App.App[w, ef], reply: Reply, request: Request,
                   ctx: RemoteNext[w]): RemoteNext[w] \ (Fs.FileRead + IO) =
         if (depth > 0) remoteDoc(depth - 1, app, reply, request, ctx)
         else {
@@ -847,8 +847,9 @@ pub mod App.RemoteDebug {
                 match App.Internal.LiveDebug.applyDoc(app, Map.get("path", request#params), request#body, ctx#world) {
                     case Ok((path, changed)) =>
                         let ms = (System.nanoTime() - t0) / 1000000i64;
+                        let seq = nextDocSeq();
                         let history = if (ctx#anno#paused) changed :: List.drop(ctx#anno#scrub, ctx#history) else ctx#history;
-                        answer("ok doc=${path} seq=${ctx#anno#frame} ms=${ms}\n", reply, { world = changed, history = history, anno = { scrub = 0 | ctx#anno } | ctx })
+                        answer("ok doc=${path} seq=${seq} ms=${ms}\n", reply, { world = changed, history = history, anno = { scrub = 0 | ctx#anno } | ctx })
                     case Err(why) => answer("error: ${why}\n", reply, ctx)
                 }
             }
@@ -928,8 +929,8 @@ pub mod App.RemoteDebug {
         match stepParams#view {
             case View.Silent  => ""
             case View.Shot    => shotBlock(app, world)
-            case View.Status  => "[status]\n" + statusText(app, world) + "\n"
-            case View.Summary => "[status]\n" + statusText(app, world) + "\n"
+            case View.Status  => "[status]\n" + statusTextWithDocCost(app, world) + "\n"
+            case View.Summary => "[status]\n" + statusTextWithDocCost(app, world) + "\n"
             case View.Full    =>
                 let rect = Option.getWithDefault(Platform.Window.getViewportRect(), stepParams#rect);
                 match App.Internal.RecFields.toolsOf(App.rec(app))#worldDump {
@@ -963,6 +964,28 @@ pub mod App.RemoteDebug {
             case Some(toLine) => toLine(world)
             case None         => "(no statusLine wired; use view=scene or wire App.withStatusLine)"
         }
+
+    def propOr(key: String, fallback: String): String \ IO =
+        let v = System.getProperty(key); if (Object.isNull(v)) fallback else v
+
+    def nextDocSeq(): Int64 \ IO =
+        let next = (Int64.fromString(propOr("fge.rd.docSeq", "0")) |> Option.getWithDefault(0i64)) + 1i64;
+        discard System.setProperty("fge.rd.docSeq", Int64.toString(next));
+        discard System.setProperty("fge.rd.pendingDocSeq", Int64.toString(next));
+        next
+
+    /// 直近の POST /doc の次フレーム描画コスト（ms）を記録する（World/履歴へ入れず決定論に影響しない）。
+    pub def noteFrameCost(frameMs: Int64): Unit \ IO =
+        let p = Int64.fromString(propOr("fge.rd.pendingDocSeq", "0")) |> Option.getWithDefault(0i64);
+        if (p > 0i64) { discard System.setProperty("fge.rd.lastDocCost", "${p}:${frameMs}"); discard System.setProperty("fge.rd.pendingDocSeq", "0") } else ()
+
+    /// テスト用: docSeq / pendingDocSeq / lastDocCost の内部状態を初期化する。
+    pub def resetDocCostForTest(): Unit \ IO =
+        discard System.setProperty("fge.rd.docSeq", "0"); discard System.setProperty("fge.rd.pendingDocSeq", "0"); discard System.setProperty("fge.rd.lastDocCost", "")
+
+    pub def statusTextWithDocCost(app: App.App[w, ef], world: w): String \ (ef + IO) =
+        let base = statusText(app, world); let cost = propOr("fge.rd.lastDocCost", "");
+        if (String.isEmpty(cost)) base else if (String.isEmpty(base)) "docCost=${cost}" else "${base} docCost=${cost}"
 
     /// view=scene の本文。view（PlacedItem 投影）から矩形に重なる描画物を列挙する。view が無いゲームは観測手段が無い旨を返す。
     def sceneText(app: App.App[w, ef], rect: Rect2.Rect2, world: w): String \ (ef + Platform.Window + Platform.GpuResources) =

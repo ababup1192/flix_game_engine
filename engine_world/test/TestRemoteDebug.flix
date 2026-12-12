@@ -511,4 +511,28 @@ mod TestRemoteDebug {
         let h2 = { kind = "box", name = "dlg_box", position = { x = 10.0, y = 200.0 }, aabb = { position = { x = 10.0, y = 200.0 }, size = { x = 300.0, y = 60.0 } }, zIndex = 500 };
         let json = App.Internal.LiveDebug.objectsJsonWithRoles(rect, (400, 600) :: Nil, h1 :: h2 :: Nil, 10);
         Assert.assertTrue(String.contains({ substr = "\"role\":\"dialogue\"" }, json) and String.contains({ substr = "\"role\":\"entity\"" }, json))
+
+    @Test
+    def testDocSeqMonotonicAndNoteFrameCostPublishedInState(): Unit \ {Assert, IO} =
+        App.RemoteDebug.resetDocCostForTest();
+        let app = App.game({ init = "a", update = (_, w) -> w, view = (_, _) -> Nil, reloads = Nil })
+            |> App.watchFile("docs/test.json", _ -> match Fs.FileRead.read("docs/test.json") { case Ok(s) => s case Err(_) => "b" })
+            |> App.withStatusLine(w -> "v=${w}");
+        let replies = Ref.fresh(Static, Nil);
+        let reply = s -> Ref.put(s :: Ref.get(replies), replies);
+        let ctx0 = { world = "a", anno = Annotate.initial(), history = Nil, rewind = App.Internal.RewindHistory.empty(),
+                     hold = false, ducked = Set#{}, stepState = App.freshStepState(), record = Nil };
+        let req1 = App.RemoteDebug.parseRequest("POST /doc?path=docs/test.json\n{\"k\":1}");
+        let req2 = App.RemoteDebug.parseRequest("POST /doc?path=docs/test.json\n{\"k\":2}");
+        let c2 = run {
+            let c1 = App.RemoteDebug.remoteDoc(0, app, reply, req1, ctx0);
+            App.RemoteDebug.remoteDoc(0, app, reply, req2, c1)
+        } with Fs.FileRead.runWithIO;
+        App.RemoteDebug.noteFrameCost(37i64);
+        let status = App.RemoteDebug.statusTextWithDocCost(app, c2#world);
+        let out = List.reverse(Ref.get(replies));
+        let hasSeq1 = List.exists(s -> String.contains({ substr = "seq=1 " }, s), out);
+        let hasSeq2 = List.exists(s -> String.contains({ substr = "seq=2 " }, s), out);
+        let hasCost = String.contains({ substr = "docCost=2:37" }, status);
+        Assert.assertTrue(hasSeq1 and hasSeq2 and hasCost)
 }

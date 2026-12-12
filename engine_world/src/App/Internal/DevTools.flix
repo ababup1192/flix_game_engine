@@ -28,7 +28,8 @@ pub mod App.Internal.DevTools {
         watch = WatchState,                                // watchFile の保存検知（前のポーリングからの秒と、前に見えた更新時刻）
         script = Option[App.Internal.InputScript.Playback], // 入力の台本（FLIX_GE_INPUT_SCRIPT）。None = 実機の入力のまま
         frames = Int64,                                     // telemetry の組が数えたコマ（ほかの組では 0 のまま）
-        last = Option[LastFrame]                            // 最後に診断を受けたコマ（GET /diag の答え。診断を集めない間は None のまま）
+        last = Option[LastFrame],                           // 最後に診断を受けたコマ（GET /diag の答え。診断を集めない間は None のまま）
+        lastTouchPreset = Option[String]                    // 直前にブラウザへ送った VirtualPad プリセット名（変化時のみ通知）
     }
 
     /// GET /diag が返す、最後に診断を受けたコマ。frame = そのコマの番号。
@@ -140,7 +141,7 @@ pub mod App.Internal.DevTools {
 
     /// 何も開いていない道具の状態。
     def emptyState(): State =
-        ToolsOf.ToolsOf({ bridge = None, remoteHold = false, ducked = Set#{}, recorder = None, hitches = None, watch = freshWatchState(), script = None, frames = 0i64, last = None })
+        ToolsOf.ToolsOf({ bridge = None, remoteHold = false, ducked = Set#{}, recorder = None, hitches = None, watch = freshWatchState(), script = None, frames = 0i64, last = None, lastTouchPreset = None })
 
     // ── 道具なし ──
 
@@ -177,6 +178,21 @@ pub mod App.Internal.DevTools {
     pub def browserWith(start: Option[(String, Map[String, String])], warn: String -> Unit \ IO): Hooks[w, ef, {}] =
         hooksOf({ open = boot -> openBrowser(start, warn, boot) | noneRec() })
 
+    /// ブラウザ版のフックの組に、VirtualPad プリセット切替（変化時のみ JS 呼び出し）を足した物。
+    pub def browserWithTouch(app: App[w, {}], start: Option[(String, Map[String, String])], setPreset: String -> Unit \ IO): Hooks[w, {}, {}] =
+        let presetOf = App.Internal.RecFields.toolsOf(App.rec(app))#touchPresetOf;
+        hooksOf({ endFrame = (st, _, _, world) -> ToolsOf.ToolsOf(syncTouchPreset(presetOf, setPreset, world, recOf(st)))
+                  | hooksRec(browserOf(start)) })
+
+    def syncTouchPreset(presetOf: Option[w -> String], setPreset: String -> Unit \ IO, world: w, s: StateRec): StateRec \ IO =
+        match presetOf {
+            case None => s
+            case Some(f) =>
+                let name = f(world);
+                if (s#lastTouchPreset == Some(name)) s
+                else { setPreset(name); { lastTouchPreset = Some(name) | s } }
+        }
+
     // ── ブラウザ版 + telemetry ──
 
     /// telemetry の組が頁（fge-telemetry.js）と受け渡す口。due は前から 1 秒たったか（頁の時計）・send は 1 秒ごとの要約の JSON の字・
@@ -197,13 +213,19 @@ pub mod App.Internal.DevTools {
     // WhyNot: 診断を「sample のコマだけ」入れない — wantsDiagnostics はコマの頭で読む純粋な関数で、Platform.Diagnostics を持つのは start と pollRemote だけ。
     //   測る間だけ切る道（pollRemote）で足りる。
     pub def telemetryOf(app: App[w, {}], start: Option[(String, Map[String, String])], port: TelemetryPort): Hooks[w, {}, {}] =
-        let line = App.Internal.RecFields.toolsOf(App.rec(app))#statusLine;
+        telemetryOfWithTouch(app, start, port, _ -> ())
+
+    /// telemetryOf に VirtualPad プリセット切替を足した物。
+    pub def telemetryOfWithTouch(app: App[w, {}], start: Option[(String, Map[String, String])], port: TelemetryPort, setPreset: String -> Unit \ IO): Hooks[w, {}, {}] =
+        let tools = App.Internal.RecFields.toolsOf(App.rec(app));
+        let line = tools#statusLine;
+        let presetOf = tools#touchPresetOf;
         hooksOf({ start = st -> { Platform.Diagnostics.setDiagnosticsEnabled(true); st },
                   wantsDiagnostics = _ -> true,
                   holdsControl = st -> recOf(st)#remoteHold,
                   ducked = st -> recOf(st)#ducked,
                   pollRemote = (input, st) -> checked_ecast(pollPage(app, port, input, st)),
-                  endFrame = (st, timing, diag, world) -> telemetryFrame(port, line, timing, diag, world, st)
+                  endFrame = (st, timing, diag, world) -> telemetryFrame(port, line, presetOf, setPreset, timing, diag, world, st)
                   | hooksRec(browserOf(start)) })
 
     /// 頁が置いた要求 1 件を捌く。RemoteDebug の字（"POST /flow\n…"・"GET /state"）はデスクトップの命令口と同じ
@@ -227,9 +249,10 @@ pub mod App.Internal.DevTools {
 
     /// 描いた後: コマを数え、1 秒に 1 回だけ F3 の数と World の 1 行（App.withStatusLine）を JSON の字で頁へ渡す。
     // WhyNot: 毎コマ字を組まない — F3 の字の組み立てが 1 コマの重さに乗る。頁の時計で 1 秒に 1 回だけ。
-    def telemetryFrame(port: TelemetryPort, line: Option[w -> String], timing: App.Internal.Hitch.FrameTiming,
-                       diag: Option[FrameDiagnostics.Diagnostics], world: w, st: State): State \ IO =
-        let s = recOf(st);
+    def telemetryFrame(port: TelemetryPort, line: Option[w -> String], presetOf: Option[w -> String], setPreset: String -> Unit \ IO,
+                       timing: App.Internal.Hitch.FrameTiming, diag: Option[FrameDiagnostics.Diagnostics], world: w, st: State): State \ IO =
+        App.RemoteDebug.noteFrameCost((timing#updateNs + timing#renderNs) / 1000000i64);
+        let s = syncTouchPreset(presetOf, setPreset, world, recOf(st));
         let n = s#frames + 1i64;
         if ((port#due)()) {
             let d = Option.getWithDefault(FrameDiagnostics.empty(), diag);
@@ -301,6 +324,7 @@ pub mod App.Internal.DevTools {
 
     /// 描いた後: ヒッチの見張りへコマを渡す。
     def endDesktop(app: App[w, {}], st: State, timing: App.Internal.Hitch.FrameTiming, diag: Option[FrameDiagnostics.Diagnostics], world: w): State \ IO =
+        App.RemoteDebug.noteFrameCost((timing#updateNs + timing#renderNs) / 1000000i64);
         let s = recOf(st);
         ToolsOf.ToolsOf({ hitches = App.Internal.Hitch.watchHitches(app, s#hitches, s#recorder, timing, diag, world) | withLast(s, timing#frame, timing, diag) })
 
