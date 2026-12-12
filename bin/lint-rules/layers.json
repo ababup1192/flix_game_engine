@@ -805,6 +805,7 @@
   "engine/test/TestMeshArraysFixed.flix": "shading",
   "engine/test/TestSceneCopyLeaves.flix": "shading",
   "engine/test/TestTextSplit.flix": "base",
+  "engine/test/TestWebSocket.flix": "platform",
   "engine/test/engine/TestDisplay.flix": "scene",
   "engine/test/engine/render/TestCamera.flix": "scene",
   "engine/test/engine/render/TestCollisionShape2D.flix": "scene",
@@ -943,6 +944,8 @@
   ]
  },
  "publicApi": {
+  "App.DevTools.browserWithTelemetryAndTouch": "ブラウザ版 telemetry / Live Editor デモ向けの VirtualPad プリセット切替付き DevTools 公開 API（engine_world/src/App/DevTools.flix）",
+  "App.DevTools.browserWithTouch": "ブラウザ版の VirtualPad プリセット切替付き DevTools 公開 API（engine_world/src/App/DevTools.flix）",
   "App.addLiveEvents": "ライブエディタのタイムラインへ構造化イベントを送る公開 API（engine_world/src/App.flix）。プラグインやゲームがイベント生産者を登録する口として残す",
   "App.withDialogueLayers": "台詞 UI の zIndex 範囲を宣言する公開 API（engine_world/src/App.flix）。プラグインやゲームが dialogue role の判定範囲を宣言する口として残す",
   "App.withPostStackParamsFor": "Display.SizeClass ごとに PostStack を切り替える公開 API（engine_world/src/App.flix）",

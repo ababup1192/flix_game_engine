@@ -3178,6 +3178,28 @@
 - 重なり順を設定する
   `pub def setZIndex(zIndex: Int32, v: Visual): Visual`
 
+## WebSocket — `engine/src/platform/WebSocket.flix`
+- WebSocket 接続の状態。
+  `pub enum State with Eq, ToString { case Connecting case Open case Closed }`
+- 接続を識別する番号（connect が返す）。
+  `pub type alias SocketId = Int32`
+- バイナリ WebSocket クライアント通信の effect。
+  `pub eff Client`
+- 指定した ws:// または wss:// URL へ非同期に接続を開始し、接続 ID を返す。
+  `pub eff Client { def connect(url: String): SocketId }`
+- 接続の現在状態を返す。
+  `pub eff Client { def state(id: SocketId): State }`
+- バイナリメッセージを送信する（接続が開いていれば true）。
+  `pub eff Client { def sendBytes(id: SocketId, data: Vector[Int8]): Bool }`
+- 受信キューからバイナリメッセージを 1 件取り出す（無ければ None）。
+  `pub eff Client { def pollBytes(id: SocketId): Option[Vector[Int8]] }`
+- 接続を閉じる。
+  `pub eff Client { def close(id: SocketId): Unit }`
+- テスト用モックの結果（送られた URL と送信バイナリ列の履歴）。
+  `pub type alias MockLog = { connectedUrls = List[String], sentMessages = List[(SocketId, Vector[Int8])], closedIds = List[SocketId] }`
+- WebSocket.Client をインメモリのモックで受ける（実ソケットを開かずに決定論テストを行う用）。
+  `pub def runMock(incoming: List[Vector[Int8]], f: Unit -> a \ ef): (a, MockLog) \ (ef - Client)`
+
 ## ZBand — `engine/src/core/ZBand.flix`
 - 範囲 1 本の幅。範囲の中で使える z は 0..innerMax（幅 - 1）まで。
   `pub def width(): Int32`
