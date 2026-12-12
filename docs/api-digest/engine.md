@@ -1,4 +1,4 @@
-<!-- engine v0.131.0 / 生成: 2026-12-11 -->
+<!-- engine v0.131.0 / 生成: 2026-12-12 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -1438,9 +1438,12 @@
 - project.json から組み立てた、engine 起動に渡すための設定。
   `pub type alias ProjectConfig = { rootDir = String, glyphs = String, designWidth = Int32, designHeight = Int32, windowWidth = Int32, windowHeight = Int32, title = String, textureManifest = List[{name = String, path = String, hasAlpha = Bool}], fontManifest = List[{name = String, path = String, fontSize = Float64}], soundManifest = List[{name = String, path = String, looping = Bool}], clearColor = Color, maxDeltaTime = Float64, scene3dTextureBudgetMB = Int32, scene3dTextureBudgetCount = Int32 }`
 - 読み込み結果。シーンは別途 `findSceneFiles` で列挙する。
-  `pub type alias Project = { rootDir = String, config = ProjectConfig, portraitDesign = Option[PortraitDesign], gltf = Gltf.LoadOptions }`
-- 縦の design の決め方（project.json の web.portraitDesign）。幅は width に固定し、高さは開いた画面の縦横の比から決めて
-  `pub type alias PortraitDesign = { width = Int32, minHeight = Int32, maxHeight = Int32 }`
+  `pub type alias Project = { rootDir = String, config = ProjectConfig, portraitDesign = Option[PortraitDesign], landscapeDesign = Option[LandscapeDesign], gltf = Gltf.LoadOptions }`
+- `pub type alias PortraitDesign = { width = Int32, minHeight = Int32, maxHeight = Int32 }`
+- スマホ横持ち時のワイド design の決め方（project.json の web.landscapeDesign）。
+  `pub type alias LandscapeDesign = { height = Int32, minWidth = Int32, maxWidth = Int32 }`
+- 横のワイド design の大きさ（幅, 高さ）。view = 描き先の大きさ（CSS px など。比だけを使う）。
+  `pub def landscapeDesignOf(spec: LandscapeDesign, view: Vec2.Vec2): (Int32, Int32)`
 - 縦の design の大きさ（幅, 高さ）。view = 描き先の大きさ（CSS px など。比だけを使う）。view が 0 以下なら高さは minHeight。
   `pub def portraitDesignOf(spec: PortraitDesign, view: Vec2.Vec2): (Int32, Int32)`
 - 縦で起動する時の設定: design を portraitDesignOf に替え、窓の大きさを view にした config。縦の指定が無ければ None（横のまま起動する）。
@@ -1722,7 +1725,9 @@
 - 材質の映り込みの元。EnvironmentMap = 環境マップ（無ければ空の色）・ScreenSpace = 不透明の写しの上で反射の線を辿り、当たらない所だけ環境マップへ戻す。
   `pub enum Reflections with Eq, ToString { case EnvironmentMap case ScreenSpace }`
 - 材質の中身。spec の Out の色 = 光を当てる前の色・params = spec の Param・
-  `pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade], normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64, metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64], texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, decal = Bool, occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset], normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], readsOffset = Lazy[Bool], reflections = Reflections, transmissionFresnel = Bool, clearcoat = Option[Clearcoat] }`
+  `pub type alias MaterialFields = { spec = ShaderDoc.Spec, params = Map[String, Float64], cutout = Bool, emission = Option[ShaderDoc.Shade], normalMap = Option[NormalMap], wrap = Wrap, blend = Bool, doubleSided = Bool, emissionIntensity = Float64, metallicRoughness = Option[MetallicRoughness], metallicRoughnessShade = Option[ShaderDoc.Shade], shaderHash = Lazy[Int64], texReads = Lazy[List[(String, ShaderDoc.FilterMode)]], maxMipLevels = Int32, screenAoOnBlend = Bool, decal = Bool, occlusion = Option[Occlusion], cutoutThreshold = Float64, worldPositionOffset = Option[WorldPositionOffset], normalFlows = Option[(NormalLayer, Option[NormalLayer])], seesThrough = Lazy[Bool], readsOffset = Lazy[Bool], reflections = Reflections, transmissionFresnel = Bool, clearcoat = Option[Clearcoat], bumpField = Option[BumpField] }`
+- 高さ場（ShaderDoc.Field）から GPU で画面空間微分法線を計算するプロシージャルバンプ（strength = 凹凸の強さ）。
+  `pub type alias BumpField = { height = ShaderDoc.Field, strength = Float64 }`
 - 頂点シェーダーが world の頂点を動かす量（Unreal の材質の World Position Offset）。Wind = 風で揺らす・Waves = Gerstner 波で揺らし、法線も波から出す。
   `pub enum WorldPositionOffset { case Wind(Wind) case Waves(Waves) }`
 - Gerstner 波の組（水面・海）。1 組の基準の値から向き・長さ・高さの違う 4 本の波を導いて重ねる（Scene3d.Internal.Wind.waveRows の比）。
@@ -1741,6 +1746,10 @@
   `pub type alias Material3d = MaterialData`
 - spec だけの材質（params 空・cutout なし・emission なし・法線マップなし・Repeat・不透明・表の面だけ）。
   `pub def material(spec: ShaderDoc.Spec): Material3d`
+- 高さ場（ShaderDoc.Field）から GPU で法線を計算するバンプマップを付ける（Texture3d 不要・リアルタイム uniform 対応）。
+  `pub def withBumpField(height: ShaderDoc.Field, strength: Float64, m: Material3d): Material3d`
+- 材質が GPU 高さ場バンプマップ（withBumpField）を持つか。
+  `pub def hasBumpField(m: MaterialFields): Bool`
 - spec の Tex の絵を読む mip のレベルの数を levels までにする（1 以上に直す。1 なら縮んでも元の絵だけを読む）。
   `pub def withMaxMipLevels(levels: Int32, m: Material3d): Material3d`
 - 一辺 tilePx の正方形のタイルを、tilePx の倍数の位置に詰めたアトラスで、隣のタイルを混ぜない mip のレベルの数（withMaxMipLevels へ渡す）。
@@ -2565,10 +2574,14 @@
   `pub def usesWorld3d(spec: Spec): Bool`
 - 材質（Spec・自分で光る色 emission・metallic と roughness の場 metallicRoughness）の中の Param の名前。Spec の paramNames の後ろに、emission にだけ出てくる名前を
   `pub def materialParamNames(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade]): List[String]`
+- materialParamNames に高さ場バンプマップ（bumpField）を加えた版。
+  `pub def materialParamNamesWithBump(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade], bump: Option[Field]): List[String]`
 - 色の Param を値の表の値の Const に置き換える（bindParams の色の版。emission を CPU で評価する前に通す）。
   `pub def bindShadeParams(params: Map[String, Float64], shade: Shade): Shade`
 - 材質（Spec と emission）の中の (テクスチャ名, 補間) の組。Spec の texReads の後ろに、emission にだけ出てくる組を
   `pub def materialTexReads(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade]): List[(String, FilterMode)]`
+- materialTexReads に高さ場バンプマップ（bumpField）を加えた版。
+  `pub def materialTexReadsWithBump(spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade], bump: Option[Field]): List[(String, FilterMode)]`
 - 材質の tex / blur のうち、materialTexReads の limit 組目より後ろの組を読む物を 0 の Const に置き換える
   `pub def limitMaterialTexReads(limit: Int32, spec: Spec, emission: Option[Shade], metallicRoughness: Option[Shade]): (Spec, Option[Shade], Option[Shade])`
 
@@ -2657,6 +2670,8 @@
   `pub def compile3d(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool): MaterialGlsl`
 - compile3d の、不透明の写し（SceneColor・SceneDepthDifference の元の絵）を読める版。opaqueCopy が真の時だけ、materialEval（と cutout の α）の引数が
   `pub def compile3dOpaqueCopy(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool, opaqueCopy: Bool, screenReflections: Bool): MaterialGlsl`
+- compile3dOpaqueCopy に GPU 高さ場バンプマップ（bumpField）を加えた版（None なら compile3dOpaqueCopy と 1 字も同じ）。
+  `pub def compile3dWithBump(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], bumpField: Option[{ height = ShaderDoc.Field, strength = Float64 }], materialOcclusion: Bool, opaqueCopy: Bool, screenReflections: Bool): MaterialGlsl`
 - materialEval の metalRough の成分の数（materialOcclusion なら 3 = metallic・roughness・AO・ほかは 2）。GLSL・WGSL の部品と、それを呼ぶ frag が同じ数を使う。
   `pub def metalRoughWidth(materialOcclusion: Bool): Int32`
 - 3D の材質の段つきの読み。c = 読む座標（Spec の変換の後・REPEAT で 0..1 に戻す前）・levels = 段の数（1 なら段 0）。
@@ -2680,6 +2695,8 @@
   `pub def compile3d(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool, group: Int32): MaterialWgsl`
 - compile3d の、不透明の写しを読める版（ShaderGen.compile3dOpaqueCopy と同じ引数の増え方）。opaqueCopy が真の時だけ、materialEval と materialCutoutAlpha の引数が
   `pub def compile3dOpaqueCopy(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], materialOcclusion: Bool, group: Int32, opaqueCopy: Bool, screenReflections: Bool): MaterialWgsl`
+- compile3dOpaqueCopy に GPU 高さ場バンプマップ（bumpField）を加えた版（None なら compile3dOpaqueCopy と 1 字も同じ）。
+  `pub def compile3dWithBump(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade], bumpField: Option[{ height = ShaderDoc.Field, strength = Float64 }], materialOcclusion: Bool, group: Int32, opaqueCopy: Bool, screenReflections: Bool): MaterialWgsl`
 - 写しを読む材質の絵の binding（色の絵 = この番号・sampler = +1・矩形 = +2）。絵を読む材質の binding（1 + 2k）の後ろ。
   `pub def copyBinding(): Int32`
 - 欄の WGSL の名前（GLSL の uniform と同じ名前）。

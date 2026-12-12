@@ -154,4 +154,14 @@ pub mod PhysicsWorld3d {
 
     /// 各体の id・位置・向き・速さ・眠りと、warm start の控えを、Float64 のビットのまま id の順に流した 64 bit の指紋（StateHash）。
     pub def stateHash(w: PhysicsWorld3d): Int64 = PhysicsWorld3d.Internal.Data.stateHash(data(w))
+
+    // ── Snapshot の直列化・復元 ──
+
+    /// World 全体（設定・各体の位置/向き/速度/スリープ・warm start 履歴）をバイナリへ直列化する。
+    /// ネットワーク同期の途中参加・再接続やチェックポイント保存に使う。
+    pub def toBytes(w: PhysicsWorld3d): Vector[Int8] = PhysicsWorld3d.Internal.Snapshot.toBytes(data(w))
+
+    /// toBytes で書き出したバイナリから World を復元する。壊れたデータや未対応バージョンは Err を返す。
+    pub def fromBytes(bytes: Vector[Int8]): Result[String, PhysicsWorld3d] =
+        Result.map(worldOf, PhysicsWorld3d.Internal.Snapshot.fromBytes(bytes))
 }

@@ -1,4 +1,4 @@
-<!-- engine v0.131.0 / 生成: 2026-12-11 -->
+<!-- engine v0.131.0 / 生成: 2026-12-12 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_world
@@ -2081,6 +2081,10 @@
   `pub def interpolatedPoseOf(id: EntityId, alpha: Float64, w: PhysicsWorld3d): Option[(Vec3.Vec3, Quat.Quat)]`
 - 各体の id・位置・向き・速さ・眠りと、warm start の控えを、Float64 のビットのまま id の順に流した 64 bit の指紋（StateHash）。
   `pub def stateHash(w: PhysicsWorld3d): Int64`
+- World 全体（設定・各体の位置/向き/速度/スリープ・warm start 履歴）をバイナリへ直列化する。
+  `pub def toBytes(w: PhysicsWorld3d): Vector[Int8]`
+- toBytes で書き出したバイナリから World を復元する。壊れたデータや未対応バージョンは Err を返す。
+  `pub def fromBytes(bytes: Vector[Int8]): Result[String, PhysicsWorld3d]`
 
 ## PostStack — `engine_world/src/PostStack.flix`
 - ブルーム（明るい所をにじませて足す）。threshold = にじみ始める明るさ（1 を超える所が光る所）・smoothness = threshold から
