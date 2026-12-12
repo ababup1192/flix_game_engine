@@ -252,11 +252,11 @@ pub mod App {
     /// Pass は withPassPlan の計画の後ろに足される（名前は ps_ で始まる）。View が描かない所の色は PostStack.withBackground（既定は project.json の clearColor）。
     /// f が毎コマ新しい Stack を作ると、手順（Pass の並びと Spec）も毎コマ組み直す。毎コマ動かす数がある時は withPostStackParams を使う。
     pub def withPostStack(f: w -> PostStack.Stack \ ef, app: App[w, ef]): App[w, ef] =
-        App.App(App.Internal.RecFields.mapLook(g -> { postStack = Some(App.Internal.RecFields.PostStackFn.PostStackFn(input -> App.Internal.Paint.applyPostStack(f, input))) | g }, rec(app)))
+        withPostStackParams(f, _ -> PostStack.noParams(), app)
 
-    /// withPostStack の、手順を毎コマ組み直さない形。stackOf は Resources から同じ値を返し、毎コマ動かす数は paramsOf だけが渡す。
+    /// ポストエフェクトの標準設定。stackOf は読み込み時に作った Stack を返し、paramsOf は毎フレーム変わる値だけを渡す。
     pub def withPostStackParams(stackOf: w -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, app: App[w, ef]): App[w, ef] =
-        App.App(App.Internal.RecFields.mapLook(g -> { postStack = Some(App.Internal.RecFields.PostStackFn.PostStackFn(input -> App.Internal.Paint.applyPostStackParams(stackOf, paramsOf, input))) | g }, rec(app)))
+        withPostStackParamsFor((_, w) -> stackOf(w), paramsOf, app)
     /// withPostStackParams の Display.SizeClass 受け取り版（各 SizeClass の Stack 参照はゲーム側で事前構築して持ち回す）。
     pub def withPostStackParamsFor(stackOf: (Display.SizeClass, w) -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, app: App[w, ef]): App[w, ef] =
         App.App(App.Internal.RecFields.mapLook(g -> { postStack = Some(App.Internal.RecFields.PostStackFn.PostStackFn(input -> App.Internal.Paint.applyPostStackParamsFor(stackOf, paramsOf, input))) | g }, rec(app)))
@@ -874,7 +874,7 @@ pub mod App {
         build(fresh, resolved) |> Result.mapErr(why -> "始まり '${name}': ${why}")
 
     /// 引数の値が `@パス` ならファイルの中身に置き換える（読めないファイルの引数は外す —— 「無いセーブ」は正常）。
-    pub def loadArgs(args: Map[String, String]): Map[String, String] \ Fs.FileRead =
+    def loadArgs(args: Map[String, String]): Map[String, String] \ Fs.FileRead =
         args |> Map.foldLeftWithKey((acc, key, value) ->
             if (String.startsWith(prefix = "@", value))
                 match Fs.FileRead.read(String.dropLeft(1, value)) {

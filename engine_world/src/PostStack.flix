@@ -256,11 +256,12 @@ pub mod PostStack {
     pub type alias Temporal = { previous = Option[Camera3d.Camera3d], frame = Int32, pixels = Vec2.Vec2,
                                 historyWeight = Float64, shutter = Float64, protectNear = Float64 }
 
-    type alias Fields = { temporal = Option[Temporal], exposure = Float64, viewTransform = ViewTransform, bloom = Option[Bloom], colorGrade = Option[ColorGrade],
-                          vignette = Option[Vignette], depthOfField = Option[DepthOfField], fxaa = Bool, custom = List[CustomPass],
-                          quality = Quality, msaa = Msaa, debugView = DebugView, background = Option[Color],
-                          distortion = Option[Distortion], time = Float64, heightFog = Option[HeightFog], crt = Option[Crt],
-                          ambientOcclusion = Option[AmbientOcclusion], customParams = Map[String, Float64] }
+    /// Stack の設定。time は秒。設定の変更は Stack に with* を適用する。
+    pub type alias Fields = { temporal = Option[Temporal], exposure = Float64, viewTransform = ViewTransform, bloom = Option[Bloom], colorGrade = Option[ColorGrade],
+                              vignette = Option[Vignette], depthOfField = Option[DepthOfField], fxaa = Bool, custom = List[CustomPass],
+                              quality = Quality, msaa = Msaa, debugView = DebugView, background = Option[Color],
+                              distortion = Option[Distortion], time = Float64, heightFog = Option[HeightFog], crt = Option[Crt],
+                              ambientOcclusion = Option[AmbientOcclusion], customParams = Map[String, Float64] }
 
     /// 全画面の Native 3D 場面 1 枚に TAA とカメラモーションブラーを指定する。各強度 0 で個別に無効。
     pub def withTemporal(t: Temporal, s: Stack): Stack =
@@ -269,7 +270,8 @@ pub mod PostStack {
         let active = (clamped#historyWeight > 0.0 or clamped#shutter > 0.0) and t#pixels#x > 0.0 and t#pixels#y > 0.0;
         mapFields(f -> { temporal = if (active) Some(clamped) else None | f }, s)
 
-    def fieldsOf(s: Stack): Fields = match s { case StackData.StackData(f) => f }
+    /// 設定をまとめて読む。例は fieldsOf(stack)#bloom。元の Stack は変わらない。
+    pub def fieldsOf(s: Stack): Fields = match s { case StackData.StackData(f) => f }
 
     def neutralFields(): Fields =
         { temporal = None, exposure = 0.0, viewTransform = ViewTransform.Standard, bloom = None, colorGrade = None, vignette = None,
@@ -344,42 +346,6 @@ pub mod PostStack {
     /// 時間で動く後がけ（Distortion と HeightFog のむら）の時刻。陽炎と霧は遊びの時計（ポーズで止まる）を渡す。描き出しとテストは決まった時刻を渡す。
     // WhyNot: App が自分の時刻を配らない — App は遊びの時計と実時間のどちらで流すかを知らない（docs/clock.md）。
     pub def withTime(t: Clock.Time[c], s: Stack): Stack = mapFields(f -> { time = Clock.secondsOf(t) | f }, s)
-
-    // ── 読む口（Doc の値を確かめる・テストする） ──
-
-    pub def exposureOf(s: Stack): Float64 = fieldsOf(s)#exposure
-
-    pub def viewTransformOf(s: Stack): ViewTransform = fieldsOf(s)#viewTransform
-
-    pub def bloomOf(s: Stack): Option[Bloom] = fieldsOf(s)#bloom
-
-    pub def colorGradeOf(s: Stack): Option[ColorGrade] = fieldsOf(s)#colorGrade
-
-    pub def vignetteOf(s: Stack): Option[Vignette] = fieldsOf(s)#vignette
-
-    pub def depthOfFieldOf(s: Stack): Option[DepthOfField] = fieldsOf(s)#depthOfField
-
-    pub def isFxaa(s: Stack): Bool = fieldsOf(s)#fxaa
-
-    pub def qualityOf(s: Stack): Quality = fieldsOf(s)#quality
-
-    pub def msaaOf(s: Stack): Msaa = fieldsOf(s)#msaa
-
-    pub def debugViewOf(s: Stack): DebugView = fieldsOf(s)#debugView
-
-    pub def customOf(s: Stack): List[CustomPass] = fieldsOf(s)#custom
-
-    pub def backgroundOf(s: Stack): Option[Color] = fieldsOf(s)#background
-
-    pub def distortionOf(s: Stack): Option[Distortion] = fieldsOf(s)#distortion
-
-    pub def heightFogOf(s: Stack): Option[HeightFog] = fieldsOf(s)#heightFog
-
-    pub def crtOf(s: Stack): Option[Crt] = fieldsOf(s)#crt
-    pub def ambientOcclusionOf(s: Stack): Option[AmbientOcclusion] = fieldsOf(s)#ambientOcclusion
-
-    /// withTime の秒。
-    pub def timeOf(s: Stack): Float64 = fieldsOf(s)#time
 
     // ── Pass の名前（自分の Spec が Field.Tex で読む） ──
 
@@ -511,7 +477,7 @@ pub mod PostStack {
             case Quality.Auto => withQuality(if (sizeClass == Display.SizeClass.Small) Quality.Low else Quality.Medium, s)
             case _            => s
         };
-        match qualityOf(resolved) {
+        match fieldsOf(resolved)#quality {
             case Quality.Low => mapFields(f -> { ambientOcclusion = f#ambientOcclusion |> Option.map(lowAmbientOcclusion) | f }, resolved)
             case _           => resolved
         }

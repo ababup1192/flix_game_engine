@@ -1089,9 +1089,13 @@ let plan = { targets = Map#{ "scene" => RenderTarget.withMsaa(4, RenderTarget.wi
 火山の陽炎のように、時間で流れるノイズで画面の絵を読む位置をずらす。PostStack の欄の 1 つで、3D の場面にも 2D の View にも掛かる（HUD には掛からない）:
 
 ```flix
-App.withPostStack(w -> PostStack.preset(PostStack.Preset.DuskOutdoor)
-    |> PostStack.withDistortion(Some({ mask = PostStack.DistortionMask.BottomBand({ top = 0.5, soft = 0.3 }) | PostStack.distortion() }))
-    |> PostStack.withTime(Clock.nowOf(w#playClock)))
+// 読み込み時に作り、Resources の post に保存する。
+let post = PostStack.preset(PostStack.Preset.DuskOutdoor)
+    |> PostStack.withDistortion(Some({ mask = PostStack.DistortionMask.BottomBand({ top = 0.5, soft = 0.3 }) | PostStack.distortion() }));
+
+// App の組み立て時
+app |> App.withPostStackParams(Resources.read((res, _) -> res#post),
+    Resources.read((_, w) -> PostStack.noParams() |> PostStack.withParamsTime(Clock.nowOf(w#playClock))))
 ```
 
 - `strength` = ずらす最大の量（design の px・x と y 別）・`noiseSize` = ノイズの粒（design の px・縦横比を直した丸い粒）・
@@ -1115,11 +1119,15 @@ App.withPostStack(w -> PostStack.preset(PostStack.Preset.DuskOutdoor)
 夜の町の低い霧。地面の近くほど濃く、遠いほど濃くなり、むらがゆっくり流れ、点光源のまわりの霧が明るくなる。PostStack の欄の 1 つ:
 
 ```flix
-App.withPostStack(w -> PostStack.preset(PostStack.Preset.NightOutdoor)
+// 読み込み時に作り、Resources の post に保存する。
+let post = PostStack.preset(PostStack.Preset.NightOutdoor)
     |> PostStack.withHeightFog(Some({ color = Color.rgb(0.42, 0.46, 0.56), density = 0.05, heightFalloff = 0.15, maxOpacity = 0.92,
                                       noise = Some({ size = 40.0, amount = 0.6, speed = { x = 10.0, y = 4.0 } | PostStack.fogNoise() }), lightGlow = 0.5
-                                      | PostStack.heightFog() }))
-    |> PostStack.withTime(Clock.nowOf(w#playClock)))
+                                      | PostStack.heightFog() }));
+
+// App の組み立て時
+app |> App.withPostStackParams(Resources.read((res, _) -> res#post),
+    Resources.read((_, w) -> PostStack.noParams() |> PostStack.withParamsTime(Clock.nowOf(w#playClock))))
 ```
 
 効果の値は既定値の関数から欄を書き替えて作る（`PostStack.bloom()`・`vignette()`・`colorGrade()`・`distortion()`・`heightFog()`・`fogNoise()`。
@@ -1165,8 +1173,12 @@ GPU の接触影には、既定の SSAO に加えて `{ gtao = true, radius = 0.
 家具の足元・部屋の隅・物の接する所を暗くする（Godot の Environment の SSAO・Unity URP の SSAO と同じ物）。PostStack の欄の 1 つ:
 
 ```flix
-App.withPostStack(w -> PostStack.preset(PostStack.Preset.NightOutdoor)
-    |> PostStack.withAmbientOcclusion(Some({ radius = 0.5, intensity = 2.0 | PostStack.ambientOcclusion() })))
+// 読み込み時に作り、Resources の post に保存する。
+let post = PostStack.preset(PostStack.Preset.NightOutdoor)
+    |> PostStack.withAmbientOcclusion(Some({ radius = 0.5, intensity = 2.0 | PostStack.ambientOcclusion() }));
+
+// App の組み立て時
+app |> App.withPostStackParams(Resources.read((res, _) -> res#post), _ -> PostStack.noParams())
 ```
 
 post.json なら `"ambientOcclusion": { "radius": 0.5 }`（null で外す）。値は `ScreenEffects3d.AmbientOcclusion`（PostStack.AmbientOcclusion は同じ型）:
@@ -1223,8 +1235,12 @@ PSX 風シェーダーの界隈の手を、場面ごとに選んで掛ける（`
 PS1 の頃はテレビに映していたので、画素の境目とディザの網目が横ににじんで柔らかく見えた。PostStack の欄の 1 つで、仕上がりの一番後（FXAA の後）に掛かる:
 
 ```flix
-App.withPostStack(_ -> PostStack.preset(PostStack.Preset.Neutral)
-    |> PostStack.withCrt(Some({ compositeBlur = 1.5, scanlines = 0.3, chromaBleed = 1.5 | PostStack.crt() })))
+// 読み込み時に作り、Resources の post に保存する。
+let post = PostStack.preset(PostStack.Preset.Neutral)
+    |> PostStack.withCrt(Some({ compositeBlur = 1.5, scanlines = 0.3, chromaBleed = 1.5 | PostStack.crt() }));
+
+// App の組み立て時
+app |> App.withPostStackParams(Resources.read((res, _) -> res#post), _ -> PostStack.noParams())
 ```
 
 - `compositeBlur` = 横だけのぼかしの半径（design の px。1〜2 でコンポジットの帯域の狭さ。縦はにじませない）。横の 5 点（重み 1・4・6・4・1）を Linear で読む

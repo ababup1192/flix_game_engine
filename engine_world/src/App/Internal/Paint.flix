@@ -104,17 +104,7 @@ pub mod App.Internal.Paint {
         layers = { world = List[Render.PlacedItem], hud = List[Render.PlacedItem] }, plan = Render.PassPlan, skeleton = Option[PostStack.Skeleton]
     }
 
-    /// withPostStack の f で 1 コマに後がけを掛ける。world の絵を後がけの Pass へ回し、画面には後がけの面と HUD を置く。
-    /// 計画の名前が重なれば後がけを掛けずに 1 行知らせる。f が同じ Stack の参照を返し続ける間は、骨組みを使い回す。
-    // WhyNot: App に w -> PostStack.Stack のまま持たせて buildFrame から呼ばない — 後がけを使わないゲームのブラウザ版の wasm にも
-    //   PostStack の組み立てが全部入る（TeaVM は届く関数を残すので、ここへ届くのを withPostStack を呼んだ時だけにする）。
-    pub def applyPostStack(f: w -> PostStack.Stack \ ef, input: PostInput[w]): FramePlan \ ef =
-        applyStack(f(input#world), PostStack.noParams(), postFrameOf(input))
-
-    /// withPostStackParams の stackOf と paramsOf で 1 コマに後がけを掛ける。毎コマ組み直すのは paramsOf の数だけ。
-    pub def applyPostStackParams(stackOf: w -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, input: PostInput[w]): FramePlan \ ef =
-        applyStack(stackOf(input#world), paramsOf(input#world), postFrameOf(input))
-
+    // App の通常の描画ループから直接呼ぶと、エフェクトを使わない Web 版にも Pass の構築処理が残る。
     pub def applyPostStackParamsFor(stackOf: (Display.SizeClass, w) -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, input: PostInput[w]): FramePlan \ ef =
         applyStack(stackOf(input#base#display#sizeClass, input#world), paramsOf(input#world), postFrameOf(input))
 
@@ -130,7 +120,7 @@ pub mod App.Internal.Paint {
         let layers = input#layers;
         let gamePlan = input#plan;
         let built = PostStack.buildReusing(input#skeleton, base#display#sizeClass,
-            { size = input#design, clear = PostStack.backgroundOf(stack) |> Option.getWithDefault(input#clear), world = layers#world }, stack, params);
+            { size = input#design, clear = PostStack.fieldsOf(stack)#background |> Option.getWithDefault(input#clear), world = layers#world }, stack, params);
         let reserved = gamePlan#passes |> List.filter(p -> String.startsWith(prefix = PostStack.reservedPrefix(), p#name))
             |> List.map(p -> "[post] withPassPlan の Pass '${p#name}' が ps_ で始まる（ps_ は PostStack の Pass。名前を替える）");
         let lines = List.append(built#issues |> List.map(issue -> "[post] ${PostStack.issueText(issue)}"), reserved);

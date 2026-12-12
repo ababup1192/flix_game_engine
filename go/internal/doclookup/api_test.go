@@ -170,3 +170,20 @@ func TestSceneEntryPointsKeepExactLookupAndAll(t *testing.T) {
 		t.Fatal("個別検索と全件表示を維持する")
 	}
 }
+
+func TestStackGetterMigrationMatchesInstalledAPI(t *testing.T) {
+	digest := "## PostStack — `engine_world/src/PostStack.flix`\n- 設定を読む。\n  `pub def fieldsOf(s: Stack): Fields`\n"
+	dir := apiEngine(t, digest)
+	for old, field := range map[string]string{"isFxaa": "fxaa", "bloomOf": "bloom", "timeOf": "time"} {
+		if got := api(t, dir, "PostStack."+old, false); !strings.Contains(got, "PostStack.fieldsOf(stack)#"+field) {
+			t.Fatal(got)
+		}
+	}
+	if got := api(t, dir, "PostStack.unknownOf", false); strings.Contains(got, "移行先") {
+		t.Fatal(got)
+	}
+	old := apiEngine(t, digest+"- `pub def bloomOf(s: Stack): Option[Bloom]`\n")
+	if got := api(t, old, "PostStack.bloomOf", false); !strings.Contains(got, "pub def bloomOf") || strings.Contains(got, "fieldsOf") {
+		t.Fatal(got)
+	}
+}

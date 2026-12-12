@@ -172,12 +172,12 @@ mod TestPostStack {
     @Test
     def testDocReadsThePassSourceAndKeepsItWhenOnlyTheStrengthIsWritten(): Unit \ Assert =
         let read = parsed("{\"bloom\": {\"source\": {\"kind\": \"Pass\", \"name\": \"glow\"}, \"strength\": 1.5}}")
-            |> Result.toOption |> Option.flatMap(PostStack.bloomOf) |> Option.map(b -> (b#source, b#strength));
+            |> Result.toOption |> Option.flatMap(stack -> PostStack.fieldsOf(stack)#bloom) |> Option.map(b -> (b#source, b#strength));
         Assert.assertEq(expected = Some((PostStack.BloomSource.Pass({ name = "glow" }), 1.5)), read)
 
     @Test
     def testDocReadsTheLuminanceSourceByDefault(): Unit \ Assert =
-        let read = parsed("{\"bloom\": {\"strength\": 1.5}}") |> Result.toOption |> Option.flatMap(PostStack.bloomOf) |> Option.map(b -> b#source);
+        let read = parsed("{\"bloom\": {\"strength\": 1.5}}") |> Result.toOption |> Option.flatMap(stack -> PostStack.fieldsOf(stack)#bloom) |> Option.map(b -> b#source);
         Assert.assertEq(expected = Some(PostStack.BloomSource.Luminance), read)
 
     @Test
@@ -279,7 +279,7 @@ mod TestPostStack {
 
     @Test
     def testAutoQualityIsLowOnSmallScreens(): Unit \ Assert =
-        let low = match PostStack.qualityOf(PostStack.resolveQuality(Display.SizeClass.Small, neutral())) {
+        let low = match PostStack.fieldsOf(PostStack.resolveQuality(Display.SizeClass.Small, neutral()))#quality {
             case PostStack.Quality.Low => true
             case _                     => false
         };
@@ -292,18 +292,18 @@ mod TestPostStack {
     @Test
     def testDocOverridesOnlyTheWrittenVignetteField(): Unit \ Assert =
         let inner = parsed("{\"version\": 1, \"preset\": \"DuskOutdoor\", \"vignette\": {\"strength\": 0.5}}")
-            |> Result.toOption |> Option.flatMap(PostStack.vignetteOf) |> Option.map(v -> (v#strength, v#inner));
+            |> Result.toOption |> Option.flatMap(stack -> PostStack.fieldsOf(stack)#vignette) |> Option.map(v -> (v#strength, v#inner));
         Assert.assertEq(expected = Some((0.5, 0.35)), inner)
 
     @Test
     def testDocNullRemovesTheBloom(): Unit \ Assert =
-        let removed = parsed("{\"preset\": \"DuskOutdoor\", \"bloom\": null}") |> Result.toOption |> Option.map(s -> Option.isEmpty(PostStack.bloomOf(s)));
+        let removed = parsed("{\"preset\": \"DuskOutdoor\", \"bloom\": null}") |> Result.toOption |> Option.map(s -> Option.isEmpty(PostStack.fieldsOf(s)#bloom));
         Assert.assertEq(expected = Some(true), removed)
 
     @Test
     def testDocKeepsTheWhitePointWhenTheKindIsTheSame(): Unit \ Assert =
         let vt = parsed("{\"preset\": \"DuskOutdoor\", \"viewTransform\": {\"kind\": \"AcesNarkowicz\", \"saturationAfter\": 0.2}}")
-            |> Result.toOption |> Option.map(PostStack.viewTransformOf);
+            |> Result.toOption |> Option.map(stack -> PostStack.fieldsOf(stack)#viewTransform);
         let pair = match vt {
             case Some(PostStack.ViewTransform.AcesNarkowicz(a)) => Some((a#whitePoint, a#saturationAfter))
             case _                                               => None
@@ -312,7 +312,7 @@ mod TestPostStack {
 
     @Test
     def testDocPresetIsTheStartingPoint(): Unit \ Assert =
-        Assert.assertEq(expected = Some(true), parsed("{\"preset\": \"DuskOutdoor\"}") |> Result.toOption |> Option.map(s -> PostStack.isFxaa(s)))
+        Assert.assertEq(expected = Some(true), parsed("{\"preset\": \"DuskOutdoor\"}") |> Result.toOption |> Option.map(s -> PostStack.fieldsOf(s)#fxaa))
 
     @Test
     def testDocNumberAsStringIsAnError(): Unit \ Assert =
@@ -454,7 +454,7 @@ mod TestPostStack {
     @Test
     def testDocReadsTemperatureAndContrast(): Unit \ Assert =
         let grade = parsed("{\"preset\": \"Neutral\", \"colorGrade\": {\"temperature\": 30, \"contrast\": -20}}") |> Result.toOption
-            |> Option.flatMap(PostStack.colorGradeOf) |> Option.map(c -> (c#temperature, c#contrast));
+            |> Option.flatMap(stack -> PostStack.fieldsOf(stack)#colorGrade) |> Option.map(c -> (c#temperature, c#contrast));
         Assert.assertEq(expected = Some((30.0, -20.0)), grade)
 
     @Test
@@ -463,7 +463,7 @@ mod TestPostStack {
 
     @Test
     def testDocWithoutKindKeepsTheStartingViewTransform(): Unit \ Assert =
-        let vt = parsed("{\"preset\": \"DuskOutdoor\", \"viewTransform\": {\"whitePoint\": 8.0}}") |> Result.toOption |> Option.map(PostStack.viewTransformOf);
+        let vt = parsed("{\"preset\": \"DuskOutdoor\", \"viewTransform\": {\"whitePoint\": 8.0}}") |> Result.toOption |> Option.map(stack -> PostStack.fieldsOf(stack)#viewTransform);
         let agx = match vt {
             case Some(PostStack.ViewTransform.AgX) => true
             case _                                 => false
@@ -472,7 +472,7 @@ mod TestPostStack {
 
     @Test
     def testNamedPresetsUseAgX(): Unit \ Assert =
-        let isAgx = (p: PostStack.Preset) -> match PostStack.viewTransformOf(PostStack.preset(p)) {
+        let isAgx = (p: PostStack.Preset) -> match PostStack.fieldsOf(PostStack.preset(p))#viewTransform {
             case PostStack.ViewTransform.AgX => true
             case _                           => false
         };
@@ -490,7 +490,7 @@ mod TestPostStack {
     @Test
     def testDocOtherKindReplacesTheWholeField(): Unit \ Assert =
         let fd = parsed("{\"preset\": \"Neutral\", \"depthOfField\": {\"kind\": \"DepthBand\", \"blur\": 0.01}}") |> Result.toOption
-            |> Option.flatMap(PostStack.depthOfFieldOf);
+            |> Option.flatMap(stack -> PostStack.fieldsOf(stack)#depthOfField);
         let band = match fd {
             case Some(PostStack.DepthOfField.DepthBand(b)) => Some((b#blur, b#band))
             case _                                         => None
@@ -685,7 +685,7 @@ mod TestPostStack {
     @Test
     def testDocReadsTheDistortion(): Unit \ Assert =
         let read = parsed("{\"distortion\": {\"strength\": [1.5, 0.5], \"noiseSize\": 30, \"mask\": {\"kind\": \"BottomBand\", \"top\": 0.6}}}")
-            |> Result.toOption |> Option.flatMap(PostStack.distortionOf)
+            |> Result.toOption |> Option.flatMap(stack -> PostStack.fieldsOf(stack)#distortion)
             |> Option.map(x -> (x#strength#x, x#strength#y, x#noiseSize, x#speed#y, bandOf(x#mask)));
         Assert.assertEq(expected = Some((1.5, 0.5, 30.0, -20.0, (0.6, 0.3))), read)
 
@@ -695,7 +695,7 @@ mod TestPostStack {
 
     @Test
     def testDocWithoutDistortionHasNone(): Unit \ Assert =
-        Assert.assertEq(expected = Some(true), parsed("{\"preset\": \"DuskOutdoor\"}") |> Result.toOption |> Option.map(x -> Option.isEmpty(PostStack.distortionOf(x))))
+        Assert.assertEq(expected = Some(true), parsed("{\"preset\": \"DuskOutdoor\"}") |> Result.toOption |> Option.map(x -> Option.isEmpty(PostStack.fieldsOf(x)#distortion)))
 
     // ── CRT のにじみ ──
 
@@ -723,7 +723,7 @@ mod TestPostStack {
 
     @Test
     def testDocReadsCrt(): Unit \ Assert =
-        Assert.assertEq(expected = Some(Some(2.5)), parsed("{\"crt\": {\"compositeBlur\": 2.5}}") |> Result.toOption |> Option.map(x -> PostStack.crtOf(x) |> Option.map(c -> c#compositeBlur)))
+        Assert.assertEq(expected = Some(Some(2.5)), parsed("{\"crt\": {\"compositeBlur\": 2.5}}") |> Result.toOption |> Option.map(x -> PostStack.fieldsOf(x)#crt |> Option.map(c -> c#compositeBlur)))
 }
 
 // 奥行きのぼかしの奥行きの絵（PostStack.Internal.Passes.depthItemOf）が、場面の描く物を全部写すか。

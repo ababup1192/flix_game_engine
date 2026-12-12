@@ -1,6 +1,6 @@
 ### 2D の絵の道具・後がけ
 summary: 2D の絵の道具（切り出し・後がけ・揺らぎ・CRT・ShaderDoc・コードで作る画素）
-keywords: PostStack, bloom, 揺らぎ, CRT, ShaderDoc, spriteRegion, texturedPolygon, ImageData.generate, 灯りのにじみ
+keywords: PostStack, fieldsOf, bloom, 揺らぎ, CRT, ShaderDoc, spriteRegion, texturedPolygon, ImageData.generate, 灯りのにじみ
 > この節は `bin/fge guide <語>` で必要な行だけ引く（丸ごと読まない）
 
 | やりたいこと | 使う道具 |
@@ -10,10 +10,11 @@ keywords: PostStack, bloom, 揺らぎ, CRT, ShaderDoc, spriteRegion, texturedPol
 | 後処理（ブルーム・ぼかし）を半分の解像度で組む | `App.withPassPlan`（`targets` に `RenderTarget.Descriptor` の scale）+ `Render.shaderFill`・なめらかに読むのは ShaderDoc の `sampler`（描き出しは `Render.passSpecsOf`） |
 | 灯り・ネオンだけをにじませる（灯りでない明るい物はにじませない） | 光る物の Pass を `App.withPassPlan` で足す（光らない物は `Render.silhouetteAll`）→ `PostStack.withBloom(Some({ strength = .., source = PostStack.BloomSource.Pass({ name = ".." }) \| PostStack.bloom() }))`（threshold は効かない・post.json は `"source": { "kind": "Pass", "name": ".." }`・engine の `docs/modules/render.md`「光る物だけをにじませる」） |
 | 後がけを掛けない会話の窓・メニュー・字幕 | `App.withHudView` に置く |
-| 画面を時間で揺らがせる（陽炎・水の中・魔法） | `PostStack.withDistortion(Some({ strength = .., mask = PostStack.DistortionMask.BottomBand({ top, soft }) \| PostStack.distortion() }))` + `PostStack.withTime(遊びの時計)`（Spec を手で組まない） |
+| 画面を時間で揺らがせる（陽炎・水の中・魔法） | `PostStack.withDistortion(Some({ strength = .., mask = PostStack.DistortionMask.BottomBand({ top, soft }) \| PostStack.distortion() }))` + `PostStack.noParams() \|> PostStack.withParamsTime(遊びの時計)`（Spec を手で組まない） |
 | 揺らぎを熱い所だけに掛ける | `mask = PostStack.DistortionMask.Texture(型紙の Pass)`・型紙は `PostStack.withCustom` |
 | PS1 の頃のテレビのにじみ（走査線・色のにじみ） | 読み込みで 1 回 `PostStack.preset(PostStack.Preset.Neutral) \|> PostStack.withCrt(Some({ compositeBlur = 1.5, scanlines = 0.3 \| PostStack.crt() }))` を Res に置き `App.withPostStackParams(w -> Stack, _ -> PostStack.noParams())`（Spec で手で組まない・engine の `docs/scene3d.md`「テレビのにじみ」） |
-| 明るい所へ入った直後の白飛びにだんだん目が慣れる | `ExposureAdaptation.step`（dt は実時間）→ `computeExposure` → `PostStack.withExposure`（絵は測らない） |
+| 明るい所へ入った直後の白飛びにだんだん目が慣れる | `ExposureAdaptation.step`（dt は実時間）→ `computeExposure` → `PostStack.withParamsExposure`（絵は測らない） |
+| ポストエフェクトの設定を読む | `PostStack.fieldsOf(stack)#bloom`・`#exposure`・`#fxaa`。全項目は `bin/fge api PostStack.Fields`。変更は Stack に `with*` を使う |
 | 後がけ（ぼかし・ブルーム・色調補正）を付ける | `App.withPostStackParams(w -> Stack, w -> PostStack.PostParams)`・Stack は読み込みで 1 回作り Res に置く（`*.post.json` は `PostStack.loadOr`） |
 | 後がけの数（露出・ブルームの強さ・ピント）を毎コマ動かす | `PostStack.noParams() \|> PostStack.withParams*` だけで渡す（毎コマ新しい Stack を返す `withPostStack` にしない） |
 | bloom・tonemap・被写界深度の途中の Pass を 1 枚見る | `PostStack.withDebugView(PostStack.DebugView.Bloom)`（`Scene`・`Depth`）を `make render` で 1 枚・奥行きは `output = Scene3d.Output.Depth({ near, range })` |

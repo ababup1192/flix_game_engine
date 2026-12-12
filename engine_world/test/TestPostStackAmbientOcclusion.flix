@@ -80,7 +80,7 @@ mod TestPostStackAmbientOcclusion {
     @Test
     def testLowQualityHalvesTheMaskAndCapsTheTaps(): Unit \ Assert =
         let s = withAo() |> PostStack.withQuality(PostStack.Quality.Auto) |> PostStack.resolveQuality(Display.SizeClass.Small);
-        Assert.assertEq(expected = Some((0.5, 6)), PostStack.ambientOcclusionOf(s) |> Option.map(a -> (a#scale, a#taps)))
+        Assert.assertEq(expected = Some((0.5, 6)), PostStack.fieldsOf(s)#ambientOcclusion |> Option.map(a -> (a#scale, a#taps)))
 
     /// 画質 Low の PostStack は画面の上の技の入力で材質の映り込み（ScreenSpace）を切り、Medium は切らない。
     @Test
@@ -101,20 +101,20 @@ mod TestPostStackAmbientOcclusion {
     @Test
     def testDocReadsAmbientOcclusionRadius(): Unit \ Assert =
         let s = PostStack.parse("{\"ambientOcclusion\": {\"radius\": 0.25}}");
-        Assert.assertEq(expected = Ok(Some(0.25)), s |> Result.map(x -> PostStack.ambientOcclusionOf(x) |> Option.map(a -> a#radius)))
+        Assert.assertEq(expected = Ok(Some(0.25)), s |> Result.map(x -> PostStack.fieldsOf(x)#ambientOcclusion |> Option.map(a -> a#radius)))
 
     @Test
     def testDocEnablesGtao(): Unit \ Assert =
         let s = PostStack.parse("{\"ambientOcclusion\": {\"gtao\": true}}");
-        Assert.assertEq(expected = Ok(Some(true)), s |> Result.map(x -> PostStack.ambientOcclusionOf(x) |> Option.map(a -> a#gtao)))
+        Assert.assertEq(expected = Ok(Some(true)), s |> Result.map(x -> PostStack.fieldsOf(x)#ambientOcclusion |> Option.map(a -> a#gtao)))
 
     @Test
     def testDocKeepsLegacyOcclusion(): Unit \ Assert =
         let s = PostStack.parse("{\"ambientOcclusion\": {\"radius\": 0.25}}");
-        Assert.assertEq(expected = Ok(Some(false)), s |> Result.map(x -> PostStack.ambientOcclusionOf(x) |> Option.map(a -> a#gtao)))
+        Assert.assertEq(expected = Ok(Some(false)), s |> Result.map(x -> PostStack.fieldsOf(x)#ambientOcclusion |> Option.map(a -> a#gtao)))
 
     @Test
     def testDocNullRemovesAmbientOcclusion(): Unit \ Assert =
         let s = PostStack.parse("{\"ambientOcclusion\": {\"radius\": 0.25}}") |> Result.flatMap(_ -> PostStack.parse("{\"ambientOcclusion\": null}"));
-        Assert.assertEq(expected = Ok(None), s |> Result.map(x -> PostStack.ambientOcclusionOf(x) |> Option.map(a -> a#radius)))
+        Assert.assertEq(expected = Ok(None), s |> Result.map(x -> PostStack.fieldsOf(x)#ambientOcclusion |> Option.map(a -> a#radius)))
 }

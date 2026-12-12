@@ -67,6 +67,16 @@ func API(out io.Writer, engine, q string, all bool) int {
 		for _, f := range files {
 			qualified = append(qualified, qualifiedHits(f, mod, name)...)
 		}
+		if len(qualified) == 0 && mod == "PostStack" {
+			if field, ok := legacyStackField(name); ok {
+				for _, f := range files {
+					if len(qualifiedHits(f, mod, "fieldsOf")) > 0 {
+						fmt.Fprintf(out, "[api] %s(stack) の移行先は PostStack.fieldsOf(stack)#%s です。全項目は bin/fge api PostStack.Fields で確認できます。\n", q, field)
+						return 0
+					}
+				}
+			}
+		}
 		hits = qualified
 	}
 	for _, f := range files {
@@ -258,10 +268,23 @@ func containsLine(lines []string, l string) bool {
 	return false
 }
 
+// 現行の宣言を優先し、旧版で使えた名前だけを移行案内の対象にする。
+func legacyStackField(name string) (string, bool) {
+	switch name {
+	case "isFxaa":
+		return "fxaa", true
+	case "exposureOf", "viewTransformOf", "bloomOf", "colorGradeOf", "vignetteOf",
+		"depthOfFieldOf", "qualityOf", "msaaOf", "debugViewOf", "customOf", "backgroundOf",
+		"distortionOf", "heightFogOf", "crtOf", "ambientOcclusionOf", "timeOf":
+		return strings.TrimSuffix(name, "Of"), true
+	}
+	return "", false
+}
+
 // qualifiedHits は索引 1 ファイルの mod の節の中から、名前が name の宣言（と直前の説明の行）を返す。
 // 名前は pub def/enum/type の直後の語で引く（別の宣言の引数に出る同じ字は拾わない）。
 func qualifiedHits(path, mod, name string) []string {
-	declRe := regexp.MustCompile(`^\s+` + "`" + `pub\s+(?:(?:opaque|lawful|sealed)\s+)*(?:def|enum|type(?:\s+alias)?|trait|eff)\s+` + regexp.QuoteMeta(name) + `\b`)
+	declRe := regexp.MustCompile(`^(?:- |\s+)` + "`" + `pub\s+(?:(?:opaque|lawful|sealed)\s+)*(?:def|enum|type(?:\s+alias)?|trait|eff)\s+` + regexp.QuoteMeta(name) + `\b`)
 	var hits []string
 	inMod := false
 	var prev string
@@ -282,7 +305,7 @@ func qualifiedHits(path, mod, name string) []string {
 				hits = append(hits, header)
 				header = ""
 			}
-			if prev != "" {
+			if prev != "" && !strings.HasPrefix(line, "- ") {
 				hits = append(hits, prev)
 			}
 			hits = append(hits, line)

@@ -176,7 +176,7 @@
   `pub def withPassPlan(f: w -> Render.PassPlan \ ef, app: App[w, ef]): App[w, ef]`
 - 画面全体の後がけ（PostStack: 奥行きのぼかし・ブルーム・色の仕上げ・ビネット・露出・トーンマップ・FXAA）を繋ぐ。
   `pub def withPostStack(f: w -> PostStack.Stack \ ef, app: App[w, ef]): App[w, ef]`
-- withPostStack の、手順を毎コマ組み直さない形。stackOf は Resources から同じ値を返し、毎コマ動かす数は paramsOf だけが渡す。
+- ポストエフェクトの標準設定。stackOf は読み込み時に作った Stack を返し、paramsOf は毎フレーム変わる値だけを渡す。
   `pub def withPostStackParams(stackOf: w -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, app: App[w, ef]): App[w, ef]`
 - withPostStackParams の Display.SizeClass 受け取り版（各 SizeClass の Stack 参照はゲーム側で事前構築して持ち回す）。
   `pub def withPostStackParamsFor(stackOf: (Display.SizeClass, w) -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, app: App[w, ef]): App[w, ef]`
@@ -334,8 +334,6 @@
   `pub def buildStart(app: App[w, ef], design: Vec2.Vec2, name: String, args: Map[String, String]): Result[String, w] \ ef + Fs.FileRead`
 - buildStart の、初期の World を渡す形（窓なしのゲームが Doc の読み直しを取り置いた World から組む）。
   `pub def buildStartOn(app: App[w, ef], fresh: w, name: String, args: Map[String, String]): Result[String, w] \ Fs.FileRead`
-- 引数の値が `@パス` ならファイルの中身に置き換える（読めないファイルの引数は外す —— 「無いセーブ」は正常）。
-  `pub def loadArgs(args: Map[String, String]): Map[String, String] \ Fs.FileRead`
 - `feedHome t=10` の形（flow の start の行・START・POST /start と同じ）を名前と引数に分ける。
   `pub def parseStartLine(text: String): Result[String, (String, Map[String, String])]`
 - root の project.json の design 解像度（読めなければ 0×0 —— init が画面の大きさを読まないゲームはそれで足りる）。
@@ -2173,8 +2171,12 @@
   `pub type alias Stack = StackData`
 - カメラの再投影。previous はジッター前の前フレームのカメラ（初回・カット・リサイズ時は None）。
   `pub type alias Temporal = { previous = Option[Camera3d.Camera3d], frame = Int32, pixels = Vec2.Vec2, historyWeight = Float64, shutter = Float64, protectNear = Float64 }`
+- Stack の設定。time は秒。設定の変更は Stack に with* を適用する。
+  `pub type alias Fields = { temporal = Option[Temporal], exposure = Float64, viewTransform = ViewTransform, bloom = Option[Bloom], colorGrade = Option[ColorGrade], vignette = Option[Vignette], depthOfField = Option[DepthOfField], fxaa = Bool, custom = List[CustomPass], quality = Quality, msaa = Msaa, debugView = DebugView, background = Option[Color], distortion = Option[Distortion], time = Float64, heightFog = Option[HeightFog], crt = Option[Crt], ambientOcclusion = Option[AmbientOcclusion], customParams = Map[String, Float64] }`
 - 全画面の Native 3D 場面 1 枚に TAA とカメラモーションブラーを指定する。各強度 0 で個別に無効。
   `pub def withTemporal(t: Temporal, s: Stack): Stack`
+- 設定をまとめて読む。例は fieldsOf(stack)#bloom。元の Stack は変わらない。
+  `pub def fieldsOf(s: Stack): Fields`
 - 見た目の名前の出発点。Neutral は「Standard・露出 0・ほかは無し」。
   `pub def preset(p: Preset): Stack`
 - preset の全部（宣言の順）。
@@ -2202,24 +2204,6 @@
   `pub def withAmbientOcclusion(a: Option[AmbientOcclusion], s: Stack): Stack`
 - 時間で動く後がけ（Distortion と HeightFog のむら）の時刻。陽炎と霧は遊びの時計（ポーズで止まる）を渡す。描き出しとテストは決まった時刻を渡す。
   `pub def withTime(t: Clock.Time[c], s: Stack): Stack`
-- `pub def exposureOf(s: Stack): Float64`
-- `pub def viewTransformOf(s: Stack): ViewTransform`
-- `pub def bloomOf(s: Stack): Option[Bloom]`
-- `pub def colorGradeOf(s: Stack): Option[ColorGrade]`
-- `pub def vignetteOf(s: Stack): Option[Vignette]`
-- `pub def depthOfFieldOf(s: Stack): Option[DepthOfField]`
-- `pub def isFxaa(s: Stack): Bool`
-- `pub def qualityOf(s: Stack): Quality`
-- `pub def msaaOf(s: Stack): Msaa`
-- `pub def debugViewOf(s: Stack): DebugView`
-- `pub def customOf(s: Stack): List[CustomPass]`
-- `pub def backgroundOf(s: Stack): Option[Color]`
-- `pub def distortionOf(s: Stack): Option[Distortion]`
-- `pub def heightFogOf(s: Stack): Option[HeightFog]`
-- `pub def crtOf(s: Stack): Option[Crt]`
-- `pub def ambientOcclusionOf(s: Stack): Option[AmbientOcclusion]`
-- withTime の秒。
-  `pub def timeOf(s: Stack): Float64`
 - 場面（View が返す絵）を描いた Pass。BeforeBloom の自分の Spec はこれを読む。
   `pub def sceneName(): String`
 - 奥行きの絵（DepthBand は ±range の帯を 0..1・Physical は目からの距離を camera の far で割った値。r に入る）。

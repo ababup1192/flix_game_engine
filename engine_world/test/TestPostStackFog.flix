@@ -152,7 +152,7 @@ mod TestPostStackFog {
     @Test
     def testDocReadsSunScatterAndSkyAffect(): Unit \ Assert =
         let read = PostStack.parse("{\"preset\": \"Neutral\", \"heightFog\": {\"sunScatter\": 0.4, \"skyAffect\": 0.25}}") |> Result.toOption
-            |> Option.flatMap(PostStack.heightFogOf) |> Option.map(h -> (h#sunScatter, h#skyAffect));
+            |> Option.flatMap(stack -> PostStack.fieldsOf(stack)#heightFog) |> Option.map(h -> (h#sunScatter, h#skyAffect));
         Assert.assertEq(expected = Some((0.4, 0.25)), read)
 
     @Test
@@ -266,11 +266,11 @@ mod TestPostStackFog {
     @Test
     def testDocReadsTheHeightFog(): Unit \ Assert =
         let h = parsed("{\"heightFog\": {\"density\": 0.1, \"color\": [0.2, 0.3, 0.4], \"lightGlow\": 0.5, \"noise\": {\"size\": 12}}}")
-            |> Result.toOption |> Option.flatMap(PostStack.heightFogOf)
+            |> Result.toOption |> Option.flatMap(stack -> PostStack.fieldsOf(stack)#heightFog)
             |> Option.map(x -> (x#density, x#color#g, x#lightGlow, x#heightFalloff, x#noise |> Option.map(n -> (n#size, n#amount))));
         Assert.assertEq(expected = Some((0.1, 0.3, 0.5, 0.2, Some((12.0, 0.4)))), h)
 
     @Test
     def testDocNullRemovesTheHeightFog(): Unit \ Assert =
-        Assert.assertEq(expected = Some(true), parsed("{\"heightFog\": null}") |> Result.toOption |> Option.map(x -> Option.isEmpty(PostStack.heightFogOf(x))))
+        Assert.assertEq(expected = Some(true), parsed("{\"heightFog\": null}") |> Result.toOption |> Option.map(x -> Option.isEmpty(PostStack.fieldsOf(x)#heightFog)))
 }
