@@ -307,7 +307,7 @@ pub mod App.Internal.Paint {
     pub def preloadCmd(app: App[w, ef], docGen: Int32, world: w): Option[Scene3d.PreloadCmd] =
         App.Internal.RecFields.lookOf(App.rec(app))#preload3d |> Option.map(App.Internal.RecFields.preload3dPlanOf) |> Option.map(plan -> {
             let variants = (plan#variants)(world);
-            let variantKey = if (List.isEmpty(variants)) "" else (variants |> List.map(Scene3d.preloadVariantKey) |> String.intercalate(",")) + ":";
+            let variantKey = if (List.isEmpty(variants)) "" else (variants |> List.map(Scene3d.Backend.preloadVariantKey) |> String.intercalate(",")) + ":";
             { key = "${docGen}:${variantKey}" + (plan#key)(world), instances = () -> (plan#instances)(world), textures = () -> (plan#textures)(world),
               variants = variants, groups = () -> (plan#groups)(world), scenes = () -> (plan#scenes)(world) }
         })

@@ -68,13 +68,9 @@ func API(out io.Writer, engine, q string, all bool) int {
 			qualified = append(qualified, qualifiedHits(f, mod, name)...)
 		}
 		if len(qualified) == 0 {
-			if target, hint := migrationHint(mod, name); target != "" {
-				for _, f := range files {
-					if len(qualifiedHits(f, mod, target)) > 0 {
-						fmt.Fprintf(out, "[api] %s の移行先は %s\n", q, hint)
-						return 0
-					}
-				}
+			if hint := migrationFor(secs, mod, name); hint != "" {
+				fmt.Fprintf(out, "[api] %s の移行先は %s\n", q, hint)
+				return 0
 			}
 		}
 		hits = qualified
@@ -269,6 +265,36 @@ func containsLine(lines []string, l string) bool {
 }
 
 // 現行の宣言を優先し、旧版で使えた名前だけを移行案内の対象にする。
+// 使用中の SDK にある関数だけを案内する。Backend に移した関数名を二重管理しない。
+func migrationFor(secs []apidigest.Section, mod, name string) string {
+	hasDef := func(module, fn string) bool {
+		sec, ok := apidigest.Find(secs, module)
+		if !ok {
+			return false
+		}
+		for _, e := range sec.Entries {
+			if strings.HasPrefix(e.Decl, "`pub def "+fn+"(") {
+				return true
+			}
+		}
+		return false
+	}
+	target, hint := migrationHint(mod, name)
+	if target != "" {
+		if hasDef(mod, target) {
+			return hint
+		}
+		name = target
+	}
+	if mod == "Scene3d" && hasDef("Scene3d.Backend", name) {
+		if hint != "" {
+			return strings.ReplaceAll(hint, "Scene3d."+name, "Scene3d.Backend."+name)
+		}
+		return "Scene3d.Backend." + name + " です（描画バックエンド用）。"
+	}
+	return ""
+}
+
 func migrationHint(mod, name string) (target, hint string) {
 	switch mod {
 	case "PostStack":
@@ -285,6 +311,8 @@ func migrationHint(mod, name string) (target, hint string) {
 		return "fieldsOf", "PostStack.fieldsOf(stack)#" + name + " です。全項目は bin/fge api PostStack.Fields で確認できます。"
 	case "Scene3d":
 		switch name {
+		case "nameOf", "ditherOpacityOf":
+			return "instanceFieldsOf", "Scene3d.instanceFieldsOf(instance)#" + strings.TrimSuffix(name, "Of") + " です。"
 		case "cutoutThresholdOf", "metallicRoughnessOf", "occlusionOf", "clearcoatOf":
 			return "materialFieldsOf", "Scene3d.materialFieldsOf(material)#" + strings.TrimSuffix(name, "Of") + " です。"
 		case "skyContributionOf", "irradianceOf":

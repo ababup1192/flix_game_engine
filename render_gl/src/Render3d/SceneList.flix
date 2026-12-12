@@ -100,7 +100,7 @@ mod Render3d.SceneList {
 
     /// ビルボードの行の値の float の数: 立てる点の xyz と光の当て方（0 = 当てない・1 = 当てる・2 = 当てて太陽の影も受ける）・anchor の xy と size の xy・
     /// 貼る範囲の uv（左上 u・v と幅・高さ。上の行が v = 0・flipsTargetV ならレンダーターゲットの絵は返した値）・線形へ戻した tint の rgb と、
-    /// 影を受ける点を太陽の方へ進める長さ（Scene3d.billboardShadowOffsetOf。受けない物は 0）。
+    /// 影を受ける点を太陽の方へ進める長さ（Scene3d.Backend.billboardShadowOffsetOf。受けない物は 0）。
     pub def billboardValueFloats(): Int32 = 16
 
     /// フラグの bit。
@@ -387,7 +387,7 @@ mod Render3d.SceneList {
                 Array.put(RenderUtil.f32(Texture3d.srgbToLinear(c#g)), at + 13, values);
                 Array.put(RenderUtil.f32(Texture3d.srgbToLinear(c#b)), at + 14, values)
         };
-        Array.put(RenderUtil.f32(if (receives) Scene3d.billboardShadowOffsetOf(f) else 0.0), at + 15, values)
+        Array.put(RenderUtil.f32(if (receives) Scene3d.Backend.billboardShadowOffsetOf(f) else 0.0), at + 15, values)
 
     /// 材質の batch ごとの値の並びの元（描く物の無い batch は None で、値を書かない）。
     def layoutPairsOf(ctx: Context, ds: List[MaterialBatch[MeshBatch]]): List[(MaterialBatch[MeshBatch], Option[MaterialValues.Layout])] \ IO =
@@ -464,7 +464,7 @@ mod Render3d.SceneList {
     /// b を a の後に、プログラムと値と絵を付け直さずに描けるか（lightmap は物ごとに絵が違うので付け直す）。
     /// 持ち越す行を付け直しの要らない組に集める所（Render3d.StaticRows.inBindingOrder）も同じ判定を使う。
     pub def isSameBinding(a: MaterialBatch[x], b: MaterialBatch[y]): Bool =
-        not b#kind#lightmap and isSameMaterial(a, b) and Scene3d.cutoutUniformOf(a#material) == Scene3d.cutoutUniformOf(b#material) and a#material#wrap == b#material#wrap
+        not b#kind#lightmap and isSameMaterial(a, b) and Scene3d.Backend.cutoutUniformOf(a#material) == Scene3d.Backend.cutoutUniformOf(b#material) and a#material#wrap == b#material#wrap
             and Scene3d.Internal.Wind.uniformOf(a#material) == Scene3d.Internal.Wind.uniformOf(b#material)
             and Scene3d.Internal.NormalLayers.keyOf(a#material) == Scene3d.Internal.NormalLayers.keyOf(b#material)
             and a#material#maxMipLevels == b#material#maxMipLevels
@@ -474,7 +474,7 @@ mod Render3d.SceneList {
 
     /// 材質の絵の組（名前と補間。補間は sampler を決める）。
     def textureReadsOf(m: Scene3d.MaterialFields): List[(String, ShaderDoc.FilterMode)] =
-        Scene3d.materialTexReadsOf(m)
+        Scene3d.Backend.materialTexReadsOf(m)
 
     def putRow(list: SceneList, next: Array[Int32, Static], ctx: Context, kind: SceneRowKind, material: (Int32, Int32), b: MeshBatch, why: Int32,
                flags: Int32): Unit \ IO =

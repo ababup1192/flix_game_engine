@@ -47,7 +47,7 @@ mod Render3d.ShadowMaps {
     }
 
     /// 色の pass が影の地図を引く値（Render3dGlsl の uShadow* と uSun* の欄）。Spot = スポットの影（spotIndex = pickLights の後のスポットの並びの番号）・
-    /// Sun = 太陽の影（Scene3d.directionalShadowOf の値。bias = 地図の値から引く量・normalShift = 受ける点を法線へずらす world の長さ・forward = カメラの前の向き）・
+    /// Sun = 太陽の影（Scene3d.Backend.directionalShadowOf の値。bias = 地図の値から引く量・normalShift = 受ける点を法線へずらす world の長さ・forward = カメラの前の向き）・
     /// Point = 点光源の影の atlas（Render3dGlsl の uPointShadow*）と、ベイクした影の灯りの枠の表（uBaked。Scene3d.Internal.Baked.slotsOf・ベイクした影の無い場面は空）。
     pub enum ShadowSampling {
         case Spot({ matrix = Mat4.Mat4, bias = Float64, pcfRadius = Int32, strength = Float64, spotIndex = Int32 })
@@ -65,8 +65,8 @@ mod Render3d.ShadowMaps {
     pub type alias ShadowMapUse = { key = Key, view = Mat4.Mat4, sampling = ShadowSampling, tile = Option[Tile] }
 
     /// 影の地図を描く pass 1 つ（map の描き先へ list の行を深度だけで描く）。行は頂点の色の行（骨の無い物）と骨つきの行と、太陽の地図だけはその後に
-    /// castShadows のビルボードの行（Scene3d.shadowCastingBillboardsOf）で、どれも分かれた理由は影の pass。
-    /// billboardRight = ビルボードの板の横の向き（Scene3d.billboardShadowRightOf。縦は world の上）・
+    /// castShadows のビルボードの行（Scene3d.Backend.shadowCastingBillboardsOf）で、どれも分かれた理由は影の pass。
+    /// billboardRight = ビルボードの板の横の向き（Scene3d.Backend.billboardShadowRightOf。縦は world の上）・
     /// rightPerBillboard = 板ごとの横の向きを行の値（Render3d.SceneList.putBillboardValues）から読むか（点光源の面。真なら billboardRight は読まない）。
     /// contents = 点光源の面だけ: 描く中身（光の行列・面の一辺・行の形の中身の鍵と動く物の値と板の値）の鍵（withContentKeys が入れる。骨つきの行・物の多い面・点光源でない pass は None = 毎コマ描く）。
     pub type alias ShadowPass = { map = ShadowMapUse, list = SceneList, billboardRight = Vec3.Vec3, rightPerBillboard = Bool, contents = Option[(Int64, Int64)] }
@@ -198,14 +198,14 @@ mod Render3d.ShadowMaps {
     /// 1 体ごとの値の番号を振り終えた場面の計画 plan の影の材料を、uses（assign の答えの、その場面の分）の描き先へ描く pass にする（同じ並び）。
     /// 行の形の番号は ctx（plan の場面の Render3d.SceneList.contextOf）で振る（GPU には作らない）。
     pub def buildPasses(ctx: Render3d.SceneList.Context, uses: List[ShadowMapUse], plan: ScenePlan[MeshBatch]): List[ShadowPass] \ IO =
-        buildPassesWith(ctx, uses, plan, (frustum, scene, _) -> checked_ecast(Scene3d.shadowCastingBillboardsOf(frustum, scene)))
+        buildPassesWith(ctx, uses, plan, (frustum, scene, _) -> checked_ecast(Scene3d.Backend.shadowCastingBillboardsOf(frustum, scene)))
 
     /// buildPasses の、太陽の地図の行に入れる板を sunBoards(影を落とす物の視錐台, 場面, 板の横の向き) で選ぶ版（WebGPU は動かない板を控えへ回し、残りだけを選ぶ:
-    /// Render3d.WebGpuShadowBoards.sunBoardsOf）。buildPasses は Scene3d.shadowCastingBillboardsOf（castShadows の板を全部）。
+    /// Render3d.WebGpuShadowBoards.sunBoardsOf）。buildPasses は Scene3d.Backend.shadowCastingBillboardsOf（castShadows の板を全部）。
     pub def buildPassesWith(ctx: Render3d.SceneList.Context, uses: List[ShadowMapUse], plan: ScenePlan[MeshBatch],
                             sunBoards: (Frustum.Frustum, Scene3d.Scene3dCmd, Vec3.Vec3) -> List[Scene3d.BillboardFields] \ IO): List[ShadowPass] \ IO =
         let scene = plan#cmd#scene;
-        let right = Scene3d.billboardShadowRightOfScene(scene);
+        let right = Scene3d.Backend.billboardShadowRightOfScene(scene);
         List.zip(uses, plan#shadowPlans) |> List.map(pair -> passOf(ctx, scene, right, sunBoards, pair))
 
     def passOf(ctx: Render3d.SceneList.Context, scene: Scene3d.Scene3dCmd, right: Vec3.Vec3,

@@ -109,7 +109,7 @@ pub mod ShaderGen.Wgsl {
         ShaderDoc.Internal.requireNoRectSize(spec, emission, metallicRoughness, compile3dUnchecked(spec, emission, metallicRoughness, bumpField, materialOcclusion, group, opaqueCopy, screenReflections))
 
     /// 写しを読む材質の絵の binding（色の絵 = この番号・sampler = +1・矩形 = +2）。絵を読む材質の binding（1 + 2k）の後ろ。
-    pub def copyBinding(): Int32 = 1 + 2 * Scene3d.maxMaterialTextures()
+    pub def copyBinding(): Int32 = 1 + 2 * Scene3d.Backend.maxMaterialTextures()
 
     def compile3dUnchecked(spec: ShaderDoc.Spec, emission: Option[ShaderDoc.Shade], metallicRoughness: Option[ShaderDoc.Shade],
                            bumpField: Option[{ height = ShaderDoc.Field, strength = Float64 }], materialOcclusion: Bool,

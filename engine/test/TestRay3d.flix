@@ -213,7 +213,7 @@ mod TestRay3d {
     def testNearestInstancePicksTheCloser(): Unit \ Assert =
         Assert.assertEq(expected = Some(("near", 3000)),
             Ray3d.nearestInstance(alongZ(Vec3.zero()), 100.0, namedQuad("far", 5.0) :: namedQuad("near", 3.0) :: Nil)
-                |> Option.map(match (i, hit) -> (Scene3d.nameOf(i), r1000(hit#distance))))
+                |> Option.map(match (i, hit) -> (Scene3d.instanceFieldsOf(i)#name, r1000(hit#distance))))
 
     /// parts を置いた物の名前は、part を持つノードの名前（ノードの無い part は空）。
     @Test
@@ -224,5 +224,5 @@ mod TestRay3d {
         let model = { mesh = quad, skin = None, clips = Map.empty(), textures = Nil,
                       parts = part(Some(0)) :: part(None) :: Nil,
                       nodes = { name = "door", parent = None, local = Mat4.identity(), world = Mat4.identity(), localBounds = None, parts = 0 :: Nil } :: Nil };
-        Assert.assertEq(expected = "door" :: "" :: Nil, Model3d.partInstances(Mat4.identity(), model) |> List.map(Scene3d.nameOf))
+        Assert.assertEq(expected = "door" :: "" :: Nil, Model3d.partInstances(Mat4.identity(), model) |> List.map(item -> Scene3d.instanceFieldsOf(item)#name))
 }

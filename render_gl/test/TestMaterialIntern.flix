@@ -40,7 +40,7 @@ mod Render3d.TestMaterialIntern {
         let p = planner();
         discard Render3d.ScenePlan.internOf(p, fieldsOf(Scene3d.texturedMaterial("a", ShaderDoc.FilterMode.Nearest)));
         let b = Render3d.ScenePlan.internOf(p, fieldsOf(Scene3d.texturedMaterial("b", ShaderDoc.FilterMode.Nearest)));
-        Assert.assertEq(expected = "b" :: Nil, Scene3d.materialTexReadsOf(b) |> List.map(fst) |> List.distinct)
+        Assert.assertEq(expected = "b" :: Nil, Scene3d.Backend.materialTexReadsOf(b) |> List.map(fst) |> List.distinct)
 
     /// 木が同じで params の違う材質は、前の値の木を借り、自分の params のまま。
     @Test

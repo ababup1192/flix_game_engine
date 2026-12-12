@@ -67,7 +67,7 @@ pub mod App.Internal.AutoPreload {
     /// 場面 scene の版の字（色の場面は Scene3d.preloadVariantOf の字・奥行きの書き出しは既定の版）。
     /// WhyNot: 描き手の carriedKeyOf を使わない — render_gl にあって engine_world から呼べず、alpha to coverage の版は描き手が作る。
     pub def variantKeyOf(scene: Scene3d.Scene3dCmd): String = match scene#output {
-        case Scene3d.Output.Color    => "color" + Scene3d.preloadVariantKey(Scene3d.preloadVariantOf(scene))
+        case Scene3d.Output.Color    => "color" + Scene3d.Backend.preloadVariantKey(Scene3d.preloadVariantOf(scene))
         case Scene3d.Output.Depth(_) => "depth"
     }
 

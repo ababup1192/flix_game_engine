@@ -7,7 +7,7 @@
 // 光・かすみ・空の式の元は engine の LightModel3d の木。GLSL は木から作り（Render3dGlsl）、CPU の描き手は木から生成した関数を回す。
 //   色 = 頂点の色 × tint × light。
 //   材質のある物は 色 = fog(albedo × tint × light) + emission（頂点の色は掛けない）。cutout なら α < 材質のしきい値（既定 0.5）を捨てる。
-//   材質の Tex は unit 0〜5（ShaderDoc.materialTexReads の並び・上限 Scene3d.maxMaterialTextures()）に貼り、材質を描いた後に
+//   材質の Tex は unit 0〜5（ShaderDoc.materialTexReads の並び・上限 Scene3d.Backend.maxMaterialTextures()）に貼り、材質を描いた後に
 //   その unit の sampler を外して unit 0 へ戻す（ビルボードと 2D の面が unit 0 で読む）。法線マップは unit 6・スポットの影の地図は unit 7・太陽の影の地図は unit 13・
 //   点光源の影の atlas は unit 14。
 //   骨つきの物の joint 行列は unit 10 の絵（Render3d.GlRows.JointTexture・行の割り当ては Render3d.PoseRows）を頂点シェーダーが読む。行は prepare の中で 1 回だけ決めて MeshDraw に持たせる。
@@ -17,10 +17,10 @@
 //   m = ((c.x·2 − 1)·s, (c.y·2 − 1)·s, c.z·2 − 1)・n' = normalize(T m.x + B m.y + N m.z)。光の計算は n'、Spec の Normal は当てる前の N。
 //   ビルボードの法線はカメラへ向く向き（−forward）。Output.Depth の灰色は目からの距離で (d − near) / range。
 //   半透明（材質の blend）・両面（doubleSided）・空（sky）の約束は SoftRaster3d の頭と同じ:
-//   描く順は 不透明（頂点の色 → 材質をプログラムごと）→ ビルボード（来た順の行）→ 半透明（計画 Render3d.ScenePlan が Scene3d.blendOrderOf で並べた行の順・深度は読むが書かない・
+//   描く順は 不透明（頂点の色 → 材質をプログラムごと）→ ビルボード（来た順の行）→ 半透明（計画 Render3d.ScenePlan が Scene3d.Backend.blendOrderOf で並べた行の順・深度は読むが書かない・
 //   glBlendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA)・出す α は材質の albedo.a）。
 //   両面の材質は GL_CULL_FACE をその物だけ切り、裏の面（!gl_FrontFacing）は光の計算の法線を裏返す。
-//   空は深度を消した後、深度を書かずに場面の矩形いっぱいの四角で塗る（向きは Scene3d.skyBasisOf・式は LightModel3d.skyModel）。
+//   空は深度を消した後、深度を書かずに場面の矩形いっぱいの四角で塗る（向きは Scene3d.Backend.skyBasisOf・式は LightModel3d.skyModel）。
 // 先に上げた物（Render3d.Preload）は、置き場の上限で捨てる順を後ろへ回す。形と絵は上限に足りなければそれらも捨てて 1 回知らせ、材質のプログラムは大きさの上限が無いので必ず守る。
 mod Render3d {
     use Render3d.Internal.SceneSetup.{beginScene, drawSky, endScene}
@@ -85,13 +85,13 @@ mod Render3d {
     /// GL の左下原点の画素の矩形。
     pub type alias PixelBox = { x = Int32, y = Int32, width = Int32, height = Int32 }
 
-    /// 塗りのシェーダーへ渡す影。tex = 影の地図（深度テクスチャ）・matrix = Scene3d.shadowMatrix（列優先 16 個）・
+    /// 塗りのシェーダーへ渡す影。tex = 影の地図（深度テクスチャ）・matrix = Scene3d.Backend.shadowMatrix（列優先 16 個）・
     /// spotIndex = pickLights の後のスポットの並びの何番目に掛けるか。
     pub type alias ShadowUse = {
         tex = Int32, matrix = Array[Float32, Static], bias = Float64, pcfRadius = Int32, strength = Float64, spotIndex = Int32
     }
 
-    /// 塗りのシェーダーへ渡す太陽の影（Scene3d.directionalShadowOf の値）。bias = 地図の値から引く量（z の単位）・
+    /// 塗りのシェーダーへ渡す太陽の影（Scene3d.Backend.directionalShadowOf の値）。bias = 地図の値から引く量（z の単位）・
     /// normalShift = 受ける点を法線の向きへずらす world の長さ・forward = カメラの前の向き・fade = (distance, fadeWidth)。
     pub type alias SunShadowUse = {
         tex = Int32, matrix = Array[Float32, Static], bias = Float64, normalShift = Float64, pcfRadius = Int32, strength = Float64,
@@ -107,7 +107,7 @@ mod Render3d {
     /// 場面 1 つの影の地図（影を落とすスポットと、太陽と、点光源の atlas。無ければ None）。
     pub type alias SceneShadows = { spot = Option[ShadowUse], sun = Option[SunShadowUse], point = Option[PointShadowUse] }
 
-    /// 影の地図を落とす光の種類。Spot = pickLights の後のスポットの並びの番号・Sun = 太陽（その地図の約束 Scene3d.directionalShadowOf の値）・
+    /// 影の地図を落とす光の種類。Spot = pickLights の後のスポットの並びの番号・Sun = 太陽（その地図の約束 Scene3d.Backend.directionalShadowOf の値）・
     /// Point = 点光源の影の atlas の 1 面（light の面 face。0〜5・unread = その灯りの地図をベイクした物しか受けず、面に動く物を描かないか（持ち越した集まりは描く）・
     /// slots = 場面のベイクした影の灯りの枠の表（Scene3d.Internal.Baked.slotsOf。ベイクした影の無い場面は空）。
     enum ShadowLight {
@@ -198,7 +198,7 @@ mod Render3d {
         pairs = Vector[(Scene3d.StaticGroup, Scene3d.Scene3dCmd)], settled = Set[Int32], kept = Vector[Array[Int64, Static]]
     }
 
-    /// 1 つの場面の光を uniform へ渡す形にした物（点光源・スポットは Scene3d.pickLights で選んだ後）。
+    /// 1 つの場面の光を uniform へ渡す形にした物（点光源・スポットは Scene3d.Backend.pickLights で選んだ後）。
     type alias LightData = {
         ambient = Array[Float32, Static], hemisphere = Float32, toonSteps = Int32,
         pointCount = Int32, pointPos = Array[Float32, Static], pointColor = Array[Float32, Static], pointRange = Array[Float32, Static],
@@ -694,7 +694,7 @@ mod Render3d {
     /// 場面 scene を viewport へ描く時の目と光の値（environmentLevels = 環境マップの段の数・bindEnvironmentMap）。
     def cameraOf(viewport: PixelBox, scene: Scene3d.Scene3dCmd, environmentLevels: Int32, shadows: SceneShadows, variant: ShaderVariant): CameraData \ IO =
         let sceneCamera = scene#camera;
-        let picked = Scene3d.pickLights(scene);
+        let picked = Scene3d.Backend.pickLights(scene);
         let lights = Render3d.Light.withScreenAo(viewport#width, viewport#height, scene, withPsxTarget(viewport, lightDataOf(picked, environmentLevels)));
         let view = matrixArray(Camera3d.viewMatrix(sceneCamera));
         let proj = matrixArray(Camera3d.projectionMatrix(sceneCamera, Scene3d.aspectOf(scene)));

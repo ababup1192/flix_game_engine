@@ -218,12 +218,12 @@ mod TestDecal3d {
     @Test
     def testOpaqueMaterialBecomesBlended(): Unit \ Assert =
         let out = Decal3d.buildInstances(front() :: Nil, wall() :: Nil);
-        Assert.assertEq(expected = true :: Nil, List.map(i -> Scene3d.isBlendedFields(fieldsOf(i)), out))
+        Assert.assertEq(expected = true :: Nil, List.map(i -> Scene3d.Backend.isBlendedFields(fieldsOf(i)), out))
 
     @Test
     def testCutoutMaterialStaysOpaque(): Unit \ Assert =
         let out = Decal3d.buildInstances({ material = Scene3d.withCutout(true, grime()) | front() } :: Nil, wall() :: Nil);
-        Assert.assertEq(expected = false :: Nil, List.map(i -> Scene3d.isBlendedFields(fieldsOf(i)), out))
+        Assert.assertEq(expected = false :: Nil, List.map(i -> Scene3d.Backend.isBlendedFields(fieldsOf(i)), out))
 
     // ── つなぎと並び ──
 
@@ -251,11 +251,11 @@ mod TestDecal3d {
     @Test
     def testNamesCountMaterialsOnATarget(): Unit \ Assert =
         let bumpy = { material = Scene3d.withNormalMap({ texture = "tex3d:bump", strength = 1.0 }, grime()) | front() };
-        Assert.assertEq(expected = "wall:decal1" :: "wall:decal2" :: Nil, List.map(Scene3d.nameOf, Decal3d.buildInstances(front() :: bumpy :: Nil, wall() :: Nil)))
+        Assert.assertEq(expected = "wall:decal1" :: "wall:decal2" :: Nil, List.map(item -> Scene3d.instanceFieldsOf(item)#name, Decal3d.buildInstances(front() :: bumpy :: Nil, wall() :: Nil)))
 
     @Test
     def testSingleMaterialPlateIsNamedAfterTheTarget(): Unit \ Assert =
-        Assert.assertEq(expected = "wall:decal" :: Nil, List.map(Scene3d.nameOf, Decal3d.buildInstances(front() :: Nil, wall() :: Nil)))
+        Assert.assertEq(expected = "wall:decal" :: Nil, List.map(item -> Scene3d.instanceFieldsOf(item)#name, Decal3d.buildInstances(front() :: Nil, wall() :: Nil)))
 
     @Test
     def testPlateWorldIsIdentity(): Unit \ Assert =

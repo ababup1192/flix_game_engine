@@ -31,14 +31,14 @@ pub mod Render3d.Internal.SceneSetup {
     /// 場面の sky が Some なら、今の scissor の中を空で塗る（深度は書かない・深度の判定もしない）。beginScene の後に呼ぶ。
     /// Output.Depth では白（一番奥）。sky と background が両方 Some なら 1 回だけ知らせる（background は beginScene に渡さない）。
     pub def drawSky(gl: GlContext, state: State, viewport: PixelBox, scene: Scene3d.Scene3dCmd): Unit \ IO =
-        Scene3d.skyWarning(scene) |> Option.forEach(line -> warnSceneOnce(state, "@sky+background", line));
-        Scene3d.drawnSkyOf(scene) |> Option.forEach(sky -> {
+        Scene3d.Backend.skyWarning(scene) |> Option.forEach(line -> warnSceneOnce(state, "@sky+background", line));
+        Scene3d.Backend.drawnSkyOf(scene) |> Option.forEach(sky -> {
             let sp = skyProgramOf(gl, state);
             if (sp#program == 0) ()
             else {
                 let locs = sp#locs;
                 let f = Scene3d.skyFieldsOf(sky);
-                let basis = Scene3d.skyBasisOf(scene);
+                let basis = Scene3d.Backend.skyBasisOf(scene);
                 gl.disable(GlConst.DEPTH_TEST);
                 gl.disable(GlConst.CULL_FACE);
                 gl.useProgram(sp#program);
@@ -50,12 +50,12 @@ pub mod Render3d.Internal.SceneSetup {
                 putLinearizedColor(gl, locs, R3dUniform.Zenith, f#zenith);
                 putLinearizedColor(gl, locs, R3dUniform.Horizon, f#horizon);
                 putLinearizedColor(gl, locs, R3dUniform.Ground, f#ground);
-                put1f(gl, locs, R3dUniform.Curve, RenderUtil.f32(Scene3d.skyCurveOf(sky)));
+                put1f(gl, locs, R3dUniform.Curve, RenderUtil.f32(Scene3d.Backend.skyCurveOf(sky)));
                 let skySun = Render3d.Light.skySunUniformsOf(Some(sky));
                 Render3d.Light.putSkySun(gl, locs, skySun#direction, skySun#disk, skySun#glow);
-                let background = Scene3d.backgroundEnvironmentOf(scene);
+                let background = Scene3d.Backend.backgroundEnvironmentOf(scene);
                 put1i(gl, locs, R3dUniform.EnvOn, if (Option.isEmpty(background)) 0 else 1);
-                put1f(gl, locs, R3dUniform.EnvIntensity, RenderUtil.f32(background |> Option.map(Scene3d.environmentIntensityOf) |> Option.getWithDefault(0.0)));
+                put1f(gl, locs, R3dUniform.EnvIntensity, RenderUtil.f32(background |> Option.map(Scene3d.Backend.environmentIntensityOf) |> Option.getWithDefault(0.0)));
                 put1i(gl, locs, R3dUniform.EnvSrgb, Render3d.Light.environmentSrgbOf(background));
                 put1i(gl, locs, R3dUniform.DepthOut, match scene#output {
                     case Scene3d.Output.Color    => 0

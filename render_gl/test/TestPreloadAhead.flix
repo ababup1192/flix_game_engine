@@ -74,7 +74,7 @@ mod Render3d.TestPreloadAhead {
                      { lightUnits = Scene3d.LightUnits.Physical | scene() } :: Scene3d.withPsx(Scene3d.psxPreset(), scene()) ::
                      { output = Scene3d.Output.Depth({ near = 1.0, range = 10.0 }) | shadows } :: Nil;
         let autoKeyOf = (s: Scene3d.Scene3dCmd) -> match s#output {
-            case Scene3d.Output.Color    => "color" + Scene3d.preloadVariantKey(Scene3d.preloadVariantOf(s))
+            case Scene3d.Output.Color    => "color" + Scene3d.Backend.preloadVariantKey(Scene3d.preloadVariantOf(s))
             case Scene3d.Output.Depth(_) => "depth"
         };
         Assert.assertEq(expected = List.map(autoKeyOf, scenes), List.map(Render3d.StaticRows.carriedKeyOf(false), scenes))

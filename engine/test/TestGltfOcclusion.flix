@@ -49,7 +49,7 @@ mod TestGltf.Metallic.Occlusion {
     /// ARM の材質が読む絵は 2 組（baseColor と ARM）。
     @Test
     def testArmIsTwoTextureReads(): Unit \ {Assert, IO} =
-        Assert.assertEq(expected = Some(2), materialOf(armModel()) |> Option.map(x -> List.length(Scene3d.materialTexReadsOf(Scene3d.materialFieldsOf(x)))))
+        Assert.assertEq(expected = Some(2), materialOf(armModel()) |> Option.map(x -> List.length(Scene3d.Backend.materialTexReadsOf(Scene3d.materialFieldsOf(x)))))
 
     /// strength は材質の AO に付く。
     @Test
@@ -91,7 +91,7 @@ mod TestGltf.Metallic.Occlusion {
     @Test
     def testNoUvMeansNoOcclusion(): Unit \ {Assert, IO} =
         let (m, _) = capturingErr(() -> readWith(true, TestGltf.Metallic.glbWith(arm(), false)));
-        Assert.assertEq(expected = Some(false), materialOf(m) |> Option.map(x -> Scene3d.hasMaterialOcclusion(Scene3d.materialFieldsOf(x))))
+        Assert.assertEq(expected = Some(false), materialOf(m) |> Option.map(x -> Scene3d.Backend.hasMaterialOcclusion(Scene3d.materialFieldsOf(x))))
 
     /// TEXCOORD_1 で読む occlusionTexture は付けない。
     @Test
@@ -116,12 +116,12 @@ mod TestGltf.Metallic.Occlusion {
     /// AO の絵だけの材質（metallicRoughness が無い）は AO を描かない。
     @Test
     def testOcclusionWithoutMetallicRoughnessIsNotDrawn(): Unit \ Assert =
-        Assert.assertFalse(Scene3d.hasMaterialOcclusion(Scene3d.materialFieldsOf(aoOnly())))
+        Assert.assertFalse(Scene3d.Backend.hasMaterialOcclusion(Scene3d.materialFieldsOf(aoOnly())))
 
     /// AO の絵の後に metallicRoughness を付けても AO を描く（呼ぶ順は問わない）。
     @Test
     def testMetallicRoughnessAfterOcclusionDraws(): Unit \ Assert =
-        Assert.assertTrue(Scene3d.hasMaterialOcclusion(Scene3d.materialFieldsOf(aoOnly() |> Scene3d.withMetallicRoughness(0.0, 0.5))))
+        Assert.assertTrue(Scene3d.Backend.hasMaterialOcclusion(Scene3d.materialFieldsOf(aoOnly() |> Scene3d.withMetallicRoughness(0.0, 0.5))))
 
     def shadeOverridden(): Scene3d.MaterialFields =
         let shade = ShaderDoc.Shade.Rgb({ r = ShaderDoc.Field.Const(0.0), g = ShaderDoc.Field.Const(0.5), b = ShaderDoc.Field.Const(0.0) });
@@ -131,7 +131,7 @@ mod TestGltf.Metallic.Occlusion {
     /// metallic・roughness を色の場で書き替えると AO は描かない（b は書いた色の場のまま）。
     @Test
     def testShadeOverrideIsNotOccluded(): Unit \ Assert =
-        Assert.assertFalse(Scene3d.hasMaterialOcclusion(shadeOverridden()))
+        Assert.assertFalse(Scene3d.Backend.hasMaterialOcclusion(shadeOverridden()))
 
     /// metallic・roughness を色の場で書き替えると strength の値も params から外れる。
     @Test

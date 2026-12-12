@@ -76,5 +76,5 @@ mod TestCamera3dRoll {
     @Test
     def testShadowBoardRightIgnoresRoll(): Unit \ Assert =
         let scene = Scene3d.scene(tilted(0.9), Vec2.v2(64.0, 64.0));
-        Assert.assertEq(expected = 0.0, Scene3d.billboardShadowRightOfScene(scene)#y)
+        Assert.assertEq(expected = 0.0, Scene3d.Backend.billboardShadowRightOfScene(scene)#y)
 }

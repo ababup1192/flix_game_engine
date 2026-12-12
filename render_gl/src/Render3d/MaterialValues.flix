@@ -15,7 +15,7 @@ mod Render3d.MaterialValues {
     use Render3d.Batch.{MaterialBatch, MeshBatch}
     use Render3d.TextureTable3d
 
-    /// 材質の値の並びの元。readCount = 読む絵の組の数（Scene3d.maxMaterialTextures() で切った後）・paramNames = uParamN の名前の並び。
+    /// 材質の値の並びの元。readCount = 読む絵の組の数（Scene3d.Backend.maxMaterialTextures() で切った後）・paramNames = uParamN の名前の並び。
     pub type alias Layout = { readCount = Int32, paramNames = List[String] }
 
     /// 材質の木の鍵（MaterialFields#shaderHash）→ 並びの元と、それを数えた材質の木（Render3d.MaterialCacheCheck）。
@@ -51,7 +51,7 @@ mod Render3d.MaterialValues {
         layout
 
     def countLayout(m: Scene3d.MaterialFields): Layout =
-        let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.maxMaterialTextures(), m#spec, m#emission, m#metallicRoughnessShade);
+        let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.Backend.maxMaterialTextures(), m#spec, m#emission, m#metallicRoughnessShade);
         { readCount = List.length(ShaderDoc.materialTexReads(spec, emission, metallicRoughness)),
           paramNames = ShaderDoc.materialParamNames(spec, emission, metallicRoughness) }
 
@@ -75,20 +75,20 @@ mod Render3d.MaterialValues {
                 reads: Array[Int32, Static], readAt: Int32): Unit \ IO =
         let m = d#material;
         let wrap = if (m#wrap == Scene3d.Wrap.Clamp) 1 else 0;
-        let names = Scene3d.materialTexReadsOf(m) |> List.take(layout#readCount);
+        let names = Scene3d.Backend.materialTexReadsOf(m) |> List.take(layout#readCount);
         let sg = at + drawValueFloats();
         Array.put(RenderUtil.f32(time), sg, values);
         names |> List.forEachWithIndex((k, nf) -> {
             let (name, filter) = nf;
             let levels = putRead(naming, name, Texture3d.TextureUse.MaterialTexture, (filterCodeOf(filter), wrap), reads, readAt + readStride() * k);
-            Array.put(Int32.toFloat32(Scene3d.materialMipLevelsOf(m, levels)), sg + 1 + k, values)
+            Array.put(Int32.toFloat32(Scene3d.Backend.materialMipLevelsOf(m, levels)), sg + 1 + k, values)
         });
         layout#paramNames |> List.forEachWithIndex((i, name) ->
             Array.put(RenderUtil.f32(Map.getWithDefault(name, 0.0, m#params)), sg + 1 + layout#readCount + i, values));
-        Array.put(RenderUtil.f32(Scene3d.cutoutUniformOf(m)), at, values);
+        Array.put(RenderUtil.f32(Scene3d.Backend.cutoutUniformOf(m)), at, values);
         if (d#kind#bumpField) m#bumpField |> Option.forEach(bf -> Array.put(RenderUtil.f32(bf#strength), at + 6, values)) else ();
         if (d#kind#clearcoat) {
-            let (cs, cr) = Scene3d.clearcoatUniformOf(m);
+            let (cs, cr) = Scene3d.Backend.clearcoatUniformOf(m);
             Array.put(RenderUtil.f32(cs), at + 28, values);
             Array.put(RenderUtil.f32(cr), at + 29, values)
         } else ();
@@ -99,7 +99,7 @@ mod Render3d.MaterialValues {
             Array.put(RenderUtil.f32(n#strength), at + 1, values);
             Array.put(Int32.toFloat32(levels), at + 2, values)
         }) else ();
-        if (d#kind#lightmap) Scene3d.lightmapOfFields(d#batch#head#fields) |> Option.forEach(lm -> {
+        if (d#kind#lightmap) Scene3d.Backend.lightmapOfFields(d#batch#head#fields) |> Option.forEach(lm -> {
             let k = lightmapReadAt(layout#readCount, d#kind#normalMap);
             let levels = putRead(naming, lm#texture, Texture3d.TextureUse.Lightmap(lm#colorSpace), (1, 1), reads, readAt + readStride() * k);
             Array.put(Int32.toFloat32(lightmapLevelsOf(lm, levels)), at + 3, values);

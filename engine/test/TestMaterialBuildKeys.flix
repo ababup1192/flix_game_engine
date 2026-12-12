@@ -15,8 +15,8 @@ mod TestMaterialBuildKeys {
     def testSpecNameKeysMatchAFreshMaterial(): Unit \ Assert =
         let renamed = Scene3d.materialFieldsOf(Scene3d.material(specNamed("a")) |> Scene3d.withSpecName("b"));
         let fresh = Scene3d.materialFieldsOf(Scene3d.material(specNamed("b")));
-        Assert.assertEq(expected = (force fresh#shaderHash, Scene3d.materialTexReadsOf(fresh)),
-                        (force renamed#shaderHash, Scene3d.materialTexReadsOf(renamed)))
+        Assert.assertEq(expected = (force fresh#shaderHash, Scene3d.Backend.materialTexReadsOf(fresh)),
+                        (force renamed#shaderHash, Scene3d.Backend.materialTexReadsOf(renamed)))
 
     /// withSpecName で名前を替えると鍵も替わる（名前は GLSL のプログラムの名前に出る）。
     @Test
@@ -29,7 +29,7 @@ mod TestMaterialBuildKeys {
     @Test
     def testWithoutMetallicRoughnessDropsItsTexture(): Unit \ Assert =
         let m = Scene3d.material(specNamed("a")) |> Scene3d.withMetallicRoughnessTexture("mr") |> Scene3d.withoutMetallicRoughness;
-        Assert.assertEq(expected = "base" :: Nil, Scene3d.materialTexReadsOf(Scene3d.materialFieldsOf(m)) |> List.map(fst) |> List.distinct)
+        Assert.assertEq(expected = "base" :: Nil, Scene3d.Backend.materialTexReadsOf(Scene3d.materialFieldsOf(m)) |> List.map(fst) |> List.distinct)
 
     /// emission だけが別の絵を読む 2 つの材質は、名前まで比べると違い、番号で比べる eqMaterial では同じ。
     @Test
@@ -50,7 +50,7 @@ mod TestMaterialBuildKeys {
                 s#r == c#r and s#g == c#g and s#b == c#b and a == 1.0
             case _ => false
         };
-        Assert.assertEq(expected = (true, true, Nil), (ok, Option.isEmpty(f#emission), Scene3d.materialTexReadsOf(f)))
+        Assert.assertEq(expected = (true, true, Nil), (ok, Option.isEmpty(f#emission), Scene3d.Backend.materialTexReadsOf(f)))
 
     /// emissiveMaterial はベース色と発光色に同じ色を入れ、強さを emissionIntensity に設定する。
     @Test
@@ -71,6 +71,6 @@ mod TestMaterialBuildKeys {
         let stored = Scene3d.materialFieldsOf(pbr)#clearcoat |> Option.map(c -> (c#strength, c#roughness));
         Assert.assertEq(
             expected = (Some((1.0, 0.0)), false, true, None),
-            (stored, Scene3d.hasClearcoat(Scene3d.materialFieldsOf(plain)), Scene3d.hasClearcoat(Scene3d.materialFieldsOf(pbr)), Scene3d.materialFieldsOf(stripped)#clearcoat |> Option.map(c -> c#strength))
+            (stored, Scene3d.Backend.hasClearcoat(Scene3d.materialFieldsOf(plain)), Scene3d.Backend.hasClearcoat(Scene3d.materialFieldsOf(pbr)), Scene3d.materialFieldsOf(stripped)#clearcoat |> Option.map(c -> c#strength))
         )
 }

@@ -175,7 +175,7 @@ mod TownScene {
     /// res に、カメラ camera・描き物の大きさ size で描き手が選ぶ街灯の点光源を持たせる（光を当てない板へ移る間の明るさに使う）。
     // WhyNot: 街灯の点光源を全部足して明るさを見積もらない — 描き手は画面の真ん中に近い 8 本だけを選んで重みを掛け、画面の外の街灯の光は板に届かない
     pub def withCamera(res: Res, camera: Camera3d.Camera3d, size: Vec2.Vec2): Res =
-        { litLights = Scene3d.pickLights({ pointLights = lampLights(res) | Scene3d.scene(camera, size) })#pointLights | res }
+        { litLights = Scene3d.Backend.pickLights({ pointLights = lampLights(res) | Scene3d.scene(camera, size) })#pointLights | res }
 
     /// 街灯の足元（夜の板の寄り具合）と、描き手が選んだ街灯の点光源（光を当てた時の明るさの見積もり）。
     type alias Lamps = { feet = List[Board], lights = List[Scene3d.PointLight] }

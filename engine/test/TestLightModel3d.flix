@@ -35,7 +35,7 @@ def testToGlslLightingModelLoopsOverLights(): Unit \ Assert =
 @Test
 def testPackSpotLightsLayout(): Unit \ Assert =
     let spot = { color = Color.rgb(1.0, 0.5, 0.25), intensity = 2.0, range = 3.0 | Scene3d.spotLight(Vec3.v3(0.0, 4.0, 0.0), Vec3.zero(), 1.0) };
-    let edge = Scene3d.spotConeOf(spot);
+    let edge = Scene3d.Backend.spotConeOf(spot);
     Assert.assertEq(expected = Vector#{ 0.0, 4.0, 0.0, 0.0, -1.0, 0.0, edge#outerCos, edge#innerCos, 2.0, 1.0, 0.5, 9.0 },
                     LightModel3d.packSpotLights(spot :: Nil))
 

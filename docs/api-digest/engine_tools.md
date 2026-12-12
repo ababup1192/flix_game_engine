@@ -1,4 +1,4 @@
-<!-- engine v0.131.0 / 生成: 2026-12-11 -->
+<!-- engine v0.131.0 / 生成: 2026-12-13 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine_tools
@@ -466,7 +466,7 @@
 ## SoftRaster3d.ShadowMaps — `engine_tools/src/SoftRaster3d/ShadowMaps.flix`
 - spots（pickLights の後の並び）のうち shadow が Some の最初の 1 本の地図。mapSize が 0 以下なら影を落とさない。
   `pub def buildSpotShadow(instances: List[Placed], spots: List[Scene3d.SpotLight]): SpotShadow \ IO`
-- 場面の太陽（Scene3d.directionalLightOf）と、その影の地図（Scene3d.directionalShadowOf の箱で、影を落とす物から作る）。
+- 場面の太陽（Scene3d.Backend.directionalLightOf）と、その影の地図（Scene3d.Backend.directionalShadowOf の箱で、影を落とす物から作る）。
   `pub def buildSunLight(instances: List[Placed], textureOf: String -> Option[ShaderEval.TexData], scene: Scene3d.Scene3dCmd): SoftRaster3d.Sun.Light \ IO`
 - 影の地図に描くビルボード（中身と段 0 の絵と板の横の向き）と、その板の縦と前の向き（basis の right は使わず、板ごとの横の向きを使う）。
   `pub type alias BillboardCasters = { casters = List[(Scene3d.BillboardFields, ShaderEval.TexData, Vec3.Vec3)], basis = { right = Vec3.Vec3, up = Vec3.Vec3, facing = Vec3.Vec3 } }`
@@ -481,11 +481,11 @@
   `pub enum Light { case Light(Float64, Float64, Float64, Float64, Float64, Float64, Option[Shadow]) }`
 - 太陽の無い場面。
   `pub def none(): Light`
-- 太陽 light（Scene3d.directionalLightOf の値）と影 shadow の太陽。light が None なら太陽なし。
+- 太陽 light（Scene3d.Backend.directionalLightOf の値）と影 shadow の太陽。light が None なら太陽なし。
   `pub def of(light: Option[Scene3d.DirectionalLight], shadow: Option[Shadow]): Light`
 - 太陽（toward = 点から太陽への向き・color = color × intensity。値はそのまま使う）。engine の開発用の口（gl-parity の式の行）。
   `pub def raw(toward: Vec3.Vec3, color: Vec3.Vec3, shadow: Option[Shadow]): Light`
-- 影の判定の材料を組む（setup = Scene3d.directionalShadowOf・eye = カメラの目・map = 影の地図）。
+- 影の判定の材料を組む（setup = Scene3d.Backend.directionalShadowOf・eye = カメラの目・map = 影の地図）。
   `pub def shadowOf(setup: Scene3d.SunShadowSetup, eye: Vec3.Vec3, map: Vector[Float64]): Shadow`
 - 点から太陽への向きの x・y・z と、color × intensity の r・g・b。
   `pub def terms(s: Light): (Float64, Float64, Float64, Float64, Float64, Float64)`

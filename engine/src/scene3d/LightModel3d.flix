@@ -8,7 +8,7 @@
 ///   ambient = 変種 skyIrradiance で SkyContribution > 0 なら ambient + (irradiance − ambient) × SkyContribution（ほかは ambient のまま）
 ///   irradiance = max(0, Σ_{i<9} IrradianceSh(i) × Y_i(n))（基底は SphericalHarmonics の doc・係数は環境マップの強さを掛けた後）
 ///   太陽   = SunColor × facing × sunLit                        SunColor = color × intensity・facing = clamp01(wrap + n·l)・l = 点から太陽への向き（SunDirection）
-///   sunLit = n·l > 0 かつ影の地図がある時だけ 1 − strength × fade × (1 − 照らされる割合)（ほかは 1。木の外で画素ごとに 1 回。Scene3d.directionalShadowOf）
+///   sunLit = n·l > 0 かつ影の地図がある時だけ 1 − strength × fade × (1 − 照らされる割合)（ほかは 1。木の外で画素ごとに 1 回。Scene3d.Backend.directionalShadowOf）
 ///   点光源 = color × intensity × att × facing × pointLit
 ///   スポット = color × intensity × att × facing × cone × shadowLit
 ///   att    = (max(0, 1 − d² / max(range², 1e−12)))²            d = 光の位置 − 点・range² = max(range, 1e−6)²
@@ -16,7 +16,7 @@
 ///   Physical の光（変種 lightUnits）: att = clamp01(1 − (d² / max(range², 1e−12))²)² / max(d² × InverseUnitsPerMeterSquared, 1e−4)、
 ///     点光源・スポット・太陽の拡散に 1/π（鏡面は同じ）。Legacy は上の式のまま。
 ///   facing = clamp01(wrap + n·l)                               l = d / |d|（|d|² < 1e−24 なら 0）
-///   cone   = smoothstep(outerCos, innerCos, −(l·spotDir))        縁の cos は Scene3d.spotConeOf
+///   cone   = smoothstep(outerCos, innerCos, −(l·spotDir))        縁の cos は Scene3d.Backend.spotConeOf
 ///   shadowLit = att × facing と cone が共に正の時だけ地図を引く（ほかは 1）
 ///   toon   = toonSteps > 0 なら各成分を floor(x × steps + 0.5) / steps
 ///   lightmap つき: toon(baked + Σ 点光源 + Σ スポット)・baked = linearToSrgb(max(0, toLinear(s) × intensity))
@@ -69,7 +69,7 @@ pub mod LightModel3d {
         /// 1 / sqrt(x)。
         case InverseSqrt(ScalarExpr)
         case Clamp01(ScalarExpr)
-        /// 下の端・上の端・x。両端が同じなら x ≥ 上の端で 1、ほかは 0（GLSL の smoothstep は値が決まらないので、端は Scene3d.spotConeOf が離す）。
+        /// 下の端・上の端・x。両端が同じなら x ≥ 上の端で 1、ほかは 0（GLSL の smoothstep は値が決まらないので、端は Scene3d.Backend.spotConeOf が離す）。
         case Smoothstep(ScalarExpr, ScalarExpr, ScalarExpr)
         /// x × x + y × y + z × z の順に足す。
         case Dot(Vec3Expr, Vec3Expr)
@@ -133,7 +133,7 @@ pub mod LightModel3d {
         case SunLit
         case FogNear
         case FogFar
-        /// Scene3d.skyCurveOf の値。
+        /// Scene3d.Backend.skyCurveOf の値。
         case SkyCurve
         /// 空の太陽の円盤の縁の内側と外側の cos（skySunValuesOf。内側より中が円盤の色いっぱい・外側より外は 0）。
         case SkySunInnerCos
@@ -554,7 +554,7 @@ pub mod LightModel3d {
             case Some(sky) =>
                 let f = Scene3d.skyFieldsOf(sky);
                 { zenith = Texture3d.srgbToLinearColor(f#zenith), horizon = Texture3d.srgbToLinearColor(f#horizon),
-                  ground = Texture3d.srgbToLinearColor(f#ground), curve = Scene3d.skyCurveOf(sky) }
+                  ground = Texture3d.srgbToLinearColor(f#ground), curve = Scene3d.Backend.skyCurveOf(sky) }
             case None =>
                 let a = Texture3d.srgbToLinearColor(scene#environment#ambient);
                 let h = scene#environment#hemisphere;
@@ -679,7 +679,7 @@ pub mod LightModel3d {
     pub def packSpotLights(lights: List[Scene3d.SpotLight]): Vector[Float64] =
         lights |> List.flatMap(l -> {
             let dir = Vec3.normalized(Vec3.sub(l#target, l#position));
-            let edge = Scene3d.spotConeOf(l);
+            let edge = Scene3d.Backend.spotConeOf(l);
             l#position#x :: l#position#y :: l#position#z :: dir#x :: dir#y :: dir#z ::
             edge#outerCos :: edge#innerCos ::
             l#color#r * l#intensity :: l#color#g * l#intensity :: l#color#b * l#intensity ::

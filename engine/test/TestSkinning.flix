@@ -358,7 +358,7 @@ def testSkinningOfUsesPoseWhenJointsFit(): Unit \ Assert =
 def testSkinningOfFallsBackWhenJointsExceedPose(): Unit \ Assert =
     let skin = twoJointSkin();
     let i = Scene3d.meshInstance(triangleOnJoint(2), Mat4.identity()) |> Scene3d.withPose(Pose3d.compute(skin, Skin3d.restPose(skin)));
-    Assert.assertEq(expected = (None, true), (skinningJointCount(i), Option.nonEmpty(Scene3d.skinningWarning(i))))
+    Assert.assertEq(expected = (None, true), (skinningJointCount(i), Option.nonEmpty(Scene3d.Backend.skinningWarning(i))))
 
 /// 中身の同じ 2 つの姿勢は、別々に作っても同じ鍵になる。
 @Test

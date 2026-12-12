@@ -53,7 +53,7 @@ def testPlacementKeepsGlassOrder(): Unit \ Assert =
     let scene = groupScene() |> Scene3d.placeMany(_ -> placementPart(true), rows);
     let xs = List.map(i -> Mat4.apply(Scene3d.instanceFieldsOf(i)#world, Vec3.zero())#x, scene#instances);
     Assert.assertEq(expected = (50, 32.0 :: 0.0 :: Nil, true), (List.length(xs), List.take(2, xs),
-        not List.exists(i -> not Scene3d.isBlendedFields(Scene3d.instanceFieldsOf(i)), scene#instances)))
+        not List.exists(i -> not Scene3d.Backend.isBlendedFields(Scene3d.instanceFieldsOf(i)), scene#instances)))
 
 /// 親が 2 倍に拡大すると子の移動も 2 倍になる。積の順を逆にすると 1 のまま。
 @Test
@@ -66,19 +66,19 @@ def testParentKeepsChildSettings(): Unit \ Assert =
 @Test
 def testInstancesOfPutsGroupItemsAfterInstances(): Unit \ Assert =
     let scene = { instances = placedAt("walker", 5.0) :: Nil, groups = town() :: Nil | groupScene() };
-    Assert.assertEq(expected = "walker" :: "a" :: "b" :: "c" :: Nil, Scene3d.instancesOf(scene) |> List.map(Scene3d.nameOf))
+    Assert.assertEq(expected = "walker" :: "a" :: "b" :: "c" :: Nil, Scene3d.instancesOf(scene) |> List.map(item -> Scene3d.instanceFieldsOf(item)#name))
 
 /// withoutItems で外した鍵の物は描かない。
 @Test
 def testWithoutItemsDropsRemovedKeys(): Unit \ Assert =
     let g = town() |> Scene3d.withoutItems(Set#{"b"});
-    Assert.assertEq(expected = "a" :: "c" :: Nil, Scene3d.groupInstancesOf(g) |> List.map(Scene3d.nameOf))
+    Assert.assertEq(expected = "a" :: "c" :: Nil, Scene3d.groupInstancesOf(g) |> List.map(item -> Scene3d.instanceFieldsOf(item)#name))
 
 /// withoutItems を重ねると、前に外した鍵も外れたまま。
 @Test
 def testWithoutItemsAddsToEarlierKeys(): Unit \ Assert =
     let g = town() |> Scene3d.withoutItems(Set#{"a"}) |> Scene3d.withoutItems(Set#{"c"});
-    Assert.assertEq(expected = "b" :: Nil, Scene3d.groupInstancesOf(g) |> List.map(Scene3d.nameOf))
+    Assert.assertEq(expected = "b" :: Nil, Scene3d.groupInstancesOf(g) |> List.map(item -> Scene3d.instanceFieldsOf(item)#name))
 
 /// withGroupTint の色は中の物の tint に掛かる。
 @Test
@@ -93,4 +93,4 @@ def testWithGroupTintMultipliesItemTint(): Unit \ Assert =
 def testGroupOnlySceneCastsSunShadow(): Unit \ Assert =
     let sun = { shadow = Some(Scene3d.directionalShadow()) | Scene3d.directionalLight(Vec3.v3(-0.4, -1.0, 0.3)) };
     let scene = { groups = town() :: Nil, directionalLight = Some(sun) | groupScene() };
-    Assert.assertTrue(Option.nonEmpty(Scene3d.directionalShadowOf(scene)))
+    Assert.assertTrue(Option.nonEmpty(Scene3d.Backend.directionalShadowOf(scene)))

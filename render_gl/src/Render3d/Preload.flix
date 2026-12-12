@@ -166,7 +166,7 @@ mod Render3d.Preload {
 
     /// cmd#variants のうち既定でない変種（字が重なる物は 1 つ）。
     pub def extraVariantsOf(cmd: Scene3d.PreloadCmd): List[Render3d.ProgramKey.ShaderVariant] =
-        cmd#variants |> List.filter(v -> Scene3d.preloadVariantKey(v) != "") |> List.map(v -> (Scene3d.preloadVariantKey(v), v)) |> List.toMap |> Map.valuesOf
+        cmd#variants |> List.filter(v -> Scene3d.Backend.preloadVariantKey(v) != "") |> List.map(v -> (Scene3d.Backend.preloadVariantKey(v), v)) |> List.toMap |> Map.valuesOf
 
     /// 変種 v の材質のプログラムを組み、その batch を引いた表と組にして返す。shapes・skinned = 頂点の色の物（骨の無い物・骨つきの物）があれば、その版の頂点の色のプログラムも組む。
     def variantVersions(gl: GlContext, state: State, gen: Int64, v: Render3d.ProgramKey.ShaderVariant, shapes: Bool, skinned: Bool,

@@ -14,7 +14,7 @@ pub mod Scene3d.Internal.Preload {
           skyIrradiance = Scene3d.Internal.SkyIrradiance.isOn(scene),
           bakedShadows = Option.nonEmpty(scene#pointShadows) and Option.exists(Scene3d.Internal.Baked.isApplied, scene#bakedShadows),
           ambientOcclusion = isColorOutput(scene#output) and scene#resolution == Resolution.Native and (scene#screenInputs |> Option.exists(s -> Option.nonEmpty(screenInputsFieldsOf(s)#ambientOcclusion))),
-          softShadows = isColorOutput(scene#output) and (Scene3d.directionalLightOf(scene) |> Option.exists(l -> l#shadow |> Option.exists(s -> s#mapSize > 0 and Float64.isFinite(s#softness) and s#softness > 0.0))) }
+          softShadows = isColorOutput(scene#output) and (Scene3d.Backend.directionalLightOf(scene) |> Option.exists(l -> l#shadow |> Option.exists(s -> s#mapSize > 0 and Float64.isFinite(s#softness) and s#softness > 0.0))) }
 
     pub def preloadVariantKey(v: PreloadVariant): String =
         (if (v#pointShadows) "+ps" else "") + (if (v#physicalUnits) "+pu" else "") + (if (v#psx) "+psx" else "") + (if (v#skyIrradiance) "+sh" else "")

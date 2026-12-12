@@ -63,5 +63,5 @@ mod TestGroundBlend {
     def testShadeTexturesCountAsMaterialReads(): Unit \ Assert =
         let shade = ShaderDoc.Shade.Rgb({ r = ShaderDoc.Field.Const(0.0), g = tex("rough", ShaderDoc.TexChan.G), b = ShaderDoc.Field.Const(0.0) });
         let m = solid() |> Scene3d.withMetallicRoughnessShade(shade);
-        Assert.assertEq(expected = 3, List.length(Scene3d.materialTexReadsOf(Scene3d.materialFieldsOf(m))))
+        Assert.assertEq(expected = 3, List.length(Scene3d.Backend.materialTexReadsOf(Scene3d.materialFieldsOf(m))))
 }

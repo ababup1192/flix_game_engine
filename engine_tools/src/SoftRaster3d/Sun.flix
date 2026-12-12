@@ -1,4 +1,4 @@
-// SoftRaster3d.Sun — CPU の描き手（SoftRaster3d）の太陽の光と影の判定。約束は Scene3d.directionalShadowOf の doc。
+// SoftRaster3d.Sun — CPU の描き手（SoftRaster3d）の太陽の光と影の判定。約束は Scene3d.Backend.directionalShadowOf の doc。
 pub mod SoftRaster3d.Sun {
 
     /// 影の判定に要る値。matrix = 光の行列の 16 個（行優先）・mapSize・depthBias・pcfRadius・normalShift・strength・
@@ -17,11 +17,11 @@ pub mod SoftRaster3d.Sun {
     /// 太陽の無い場面。
     pub def none(): Light = Light.Light(0.0, 0.0, 0.0, 0.0, 0.0, 0.0, None)
 
-    /// 太陽 light（Scene3d.directionalLightOf の値）と影 shadow の太陽。light が None なら太陽なし。
+    /// 太陽 light（Scene3d.Backend.directionalLightOf の値）と影 shadow の太陽。light が None なら太陽なし。
     pub def of(light: Option[Scene3d.DirectionalLight], shadow: Option[Shadow]): Light = match light {
         case None    => none()
         case Some(l) =>
-            let t = Scene3d.sunTermsOf(l);
+            let t = Scene3d.Backend.sunTermsOf(l);
             Light.Light(t#toward#x, t#toward#y, t#toward#z, t#color#x, t#color#y, t#color#z, shadow)
     }
 
@@ -29,7 +29,7 @@ pub mod SoftRaster3d.Sun {
     pub def raw(toward: Vec3.Vec3, color: Vec3.Vec3, shadow: Option[Shadow]): Light =
         Light.Light(toward#x, toward#y, toward#z, color#x, color#y, color#z, shadow)
 
-    /// 影の判定の材料を組む（setup = Scene3d.directionalShadowOf・eye = カメラの目・map = 影の地図）。
+    /// 影の判定の材料を組む（setup = Scene3d.Backend.directionalShadowOf・eye = カメラの目・map = 影の地図）。
     pub def shadowOf(setup: Scene3d.SunShadowSetup, eye: Vec3.Vec3, map: Vector[Float64]): Shadow =
         let f = setup#forward;
         Shadow.Shadow(SoftRaster3d.rowMajorOf(setup#matrix), setup#mapSize, setup#depthBias, setup#pcfRadius, setup#normalShift, setup#strength, map,

@@ -98,7 +98,7 @@ mod TestFrameAllocBits {
         let xs = List.range(0, 120) |> List.map(k -> (k, Scene3d.meshInstance(List.nth(Int32.remainder(k, 3), meshes()) |> Option.getWithDefault(meshOf(Vec3.zero(), Vec3.zero(), Vec3.zero())),
                                                                           matrixFrom(Int32.toInt64(k) * 31i64 + 5i64))));
         let eye = Vec3.v3(0.5, -1.0, 2.0);
-        let now = Scene3d.blendOrderOf(eye, p -> Scene3d.instanceFieldsOf(snd(p)), xs) |> List.map(fst);
+        let now = Scene3d.Backend.blendOrderOf(eye, p -> Scene3d.instanceFieldsOf(snd(p)), xs) |> List.map(fst);
         let before = xs |> Sort.sortStableBy(p -> 0.0 - Vec3.distanceSquared(oldDrawCenter(Scene3d.instanceFieldsOf(snd(p))), eye)) |> List.map(fst);
         Assert.assertEq(expected = before, now)
 

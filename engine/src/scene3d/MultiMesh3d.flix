@@ -136,7 +136,7 @@ pub mod MultiMesh3d {
 
     /// 材質が読む絵の名前（体は同じ材質なので headOf の 1 体で数える・描き手と engine_tools 専用）。
     // WhyNot: toInstances で開いて数えない — 毎コマ数える道（ブラウザの使った絵の記録・撮りの鍵）で全部の体を作ることになる。
-    pub def textureNamesOf(mm: MultiMesh3d): List[String] = Scene3d.textureNamesOf(headOf(mm))
+    pub def textureNamesOf(mm: MultiMesh3d): List[String] = Scene3d.Backend.textureNamesOf(headOf(mm))
 
     /// 1 体ずつの置いた物に作り直した並び（CPU の描き手と描き出しの鍵が使う。来た順）。全部の体を作るので、毎コマ呼ぶ道（GL・WebGPU の描き手）では使わない。
     pub def toInstances(mm: MultiMesh3d): List[Scene3d.Instance3d] =

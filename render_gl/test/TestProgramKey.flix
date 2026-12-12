@@ -9,12 +9,12 @@ mod TestProgramKey {
 
     @Test
     def testTableKeysMatchEnginePreloadKeys(): Unit \ Assert =
-        Assert.assertEq(expected = allVariants() |> List.map(Scene3d.preloadVariantKey), allVariants() |> List.map(variantKeyOf))
+        Assert.assertEq(expected = allVariants() |> List.map(Scene3d.Backend.preloadVariantKey), allVariants() |> List.map(variantKeyOf))
 
     @Test
     def testFlagsRoundTrip(): Unit \ Assert =
-        Assert.assertEq(expected = allVariants() |> List.map(Scene3d.preloadVariantKey),
-                        allVariants() |> List.map(v -> Scene3d.preloadVariantKey(variantOf(flagsOf(v)))))
+        Assert.assertEq(expected = allVariants() |> List.map(Scene3d.Backend.preloadVariantKey),
+                        allVariants() |> List.map(v -> Scene3d.Backend.preloadVariantKey(variantOf(flagsOf(v)))))
 
     @Test
     def testBillboardDropsOnlyPointShadows(): Unit \ Assert =

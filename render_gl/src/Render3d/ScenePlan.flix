@@ -160,7 +160,7 @@ mod Render3d.ScenePlan {
     pub type alias PlanCaps = { alphaToOne = Bool, poseRowLimit = Int32 }
 
     /// 場面 1 つを描く材料を batch に分け終えた物（どれも描く順に並べてある）。plain = 材質の無い骨の無い物・skinned = 材質の無い骨つきの物・
-    /// opaque = 不透明の材質の物（Output.Depth では材質で描く物）・blended = 半透明の材質の物（1 体ずつの batch を Scene3d.blendOrderOf の順＝目から遠い物から。Output.Depth では空）・
+    /// opaque = 不透明の材質の物（Output.Depth では材質で描く物）・blended = 半透明の材質の物（1 体ずつの batch を Scene3d.Backend.blendOrderOf の順＝目から遠い物から。Output.Depth では空）・
     /// billboards = 場面のビルボード（来た順のまま・視錐台の外の物も culled を立てて残す）。
     pub type alias SceneDraws[b] = { plain = List[b], skinned = List[b], opaque = List[MaterialBatch[b]], blended = List[MaterialBatch[b]], billboards = List[BillboardDraw] }
 
@@ -204,10 +204,10 @@ mod Render3d.ScenePlan {
 
     pub def hasUv(d: MeshDraw): Bool = Option.nonEmpty(Mesh3d.uvs(d#fields#mesh))
 
-    /// 置いた物を描く材料にする（outside が真なら間引く）。姿勢の行は描く物が決まった後で割り当てる。ジョイントの数の食い違いは形ごとに 1 回だけ知らせる（Scene3d.skinningWarning）。
+    /// 置いた物を描く材料にする（outside が真なら間引く）。姿勢の行は描く物が決まった後で割り当てる。ジョイントの数の食い違いは形ごとに 1 回だけ知らせる（Scene3d.Backend.skinningWarning）。
     pub def meshDrawOf(planner: Planner, outside: Scene3d.Instance3d -> Bool, placed: Scene3d.Instance3d): MeshDraw \ IO =
         let fields = Scene3d.instanceFieldsOf(placed);
-        Scene3d.skinningWarning(placed) |> Option.forEach(message -> warnOnceIn(planner#skinWarnedRef, Mesh3d.contentHash(fields#mesh), message));
+        Scene3d.Backend.skinningWarning(placed) |> Option.forEach(message -> warnOnceIn(planner#skinWarnedRef, Mesh3d.contentHash(fields#mesh), message));
         { fields = fields, pose = Scene3d.skinningOf(placed), poseRow = 0, culled = outside(placed) }
 
     /// 材質 m の cutout を alpha to coverage で描くか。coverage = 描き先が標本を持ち、色の段で描く（Output.Depth は偽で渡す）。
@@ -233,15 +233,16 @@ mod Render3d.ScenePlan {
     /// 置いた物 d を材質 m で、場面の変種 variant で描くプログラムの版。法線マップは uv つきの形にだけ当てる。
     pub def kindOf(coverage: Bool, variant: ShaderVariant, d: MeshDraw, m: Scene3d.MaterialFields): ProgramKind =
         let uv = hasUv(d);
+        let hasLightmap = Option.nonEmpty(Scene3d.Backend.lightmapOfFields(d#fields));
         let ssr = m#reflections == Scene3d.Reflections.ScreenSpace and Option.nonEmpty(m#metallicRoughnessShade);
         // WhyNot: ベイクした影の変種（+smask）を場面の全部の物に付けない — ベイクしていない物は 2 本目の uv を持たず、ベイクした絵ではなく影の地図で受ける。
-        let drawVariant = if (variant#bakedShadows and not isSkinned(d) and Scene3d.Internal.Baked.isBakedFields(d#fields) and Option.isEmpty(Scene3d.lightmapOfFields(d#fields))) variant
+        let drawVariant = if (variant#bakedShadows and not isSkinned(d) and Scene3d.Internal.Baked.isBakedFields(d#fields) and not hasLightmap) variant
                           else { bakedShadows = false | variant };
-        { skinned = isSkinned(d), uv = uv, normalMap = Option.nonEmpty(m#normalMap) and uv, lightmap = Option.nonEmpty(Scene3d.lightmapOfFields(d#fields)),
+        { skinned = isSkinned(d), uv = uv, normalMap = Option.nonEmpty(m#normalMap) and uv, lightmap = hasLightmap,
           blend = m#blend, doubleSided = m#doubleSided, coverage = isCoverageCutout(coverage, m),
           metallicRoughness = Option.nonEmpty(m#metallicRoughnessShade), screenAoOnBlend = Render3d.ProgramKey.screenAoOnBlendOf(variant, m),
-          materialOcclusion = Scene3d.hasMaterialOcclusion(m), wind = Scene3d.Internal.Wind.isOffset(m),
-          normalLayers = Option.nonEmpty(m#normalFlows) and Option.nonEmpty(m#normalMap) and uv, opaqueCopy = force m#seesThrough or ssr, screenReflections = ssr, transmissionFresnel = m#transmissionFresnel and Option.nonEmpty(m#metallicRoughnessShade), clearcoat = Scene3d.hasClearcoat(m), bumpField = Option.nonEmpty(m#bumpField),
+          materialOcclusion = Scene3d.Backend.hasMaterialOcclusion(m), wind = Scene3d.Internal.Wind.isOffset(m),
+          normalLayers = Option.nonEmpty(m#normalFlows) and Option.nonEmpty(m#normalMap) and uv, opaqueCopy = force m#seesThrough or ssr, screenReflections = ssr, transmissionFresnel = m#transmissionFresnel and Option.nonEmpty(m#metallicRoughnessShade), clearcoat = Scene3d.Backend.hasClearcoat(m), bumpField = Option.nonEmpty(m#bumpField),
           vertexTint = Option.nonEmpty(Mesh3d.Internal.vertexTintsOf(d#fields#mesh)), variant = drawVariant }
 
     /// プログラムの版の欄を 1 つの数にした物（Render3d.ProgramKey.materialKey の版の部分と同じ欄）。
@@ -403,7 +404,7 @@ mod Render3d.ScenePlan {
         let scene = cmd#scene;
         let frustum = Scene3d.frustumOf(scene);
         // WhyNot: 透かし切った物（ditherOpacity 0）を影の地図からも外さない — 影は残す決まり（Scene3d.withDitherOpacity）。
-        let outside = (i: Scene3d.Instance3d) -> Scene3d.isOutsideFrustum(frustum, i) or Scene3d.isDitheredOutFields(Scene3d.instanceFieldsOf(i));
+        let outside = (i: Scene3d.Instance3d) -> Scene3d.isOutsideFrustum(frustum, i) or Scene3d.Backend.isDitheredOutFields(Scene3d.instanceFieldsOf(i));
         let fogFar = fogCullFarOf(scene);
         let outsideColor = match fogFar {
             case None     => outside
@@ -416,7 +417,7 @@ mod Render3d.ScenePlan {
             case ScenePassSpec.Color => groupWith(grouping(planner, tables, outsideColor, materialWantedIn(mainPass), coverage, variant, Scene3d.Internal.ScreenInputs.reflectionsOff(scene)), drawn)
             case ScenePassSpec.DepthOut(_) =>
                 // WhyNot: 半透明の物を描かない — 奥行きを書くと、ピントの Pass がガラスの手前に合う。
-                let solidInstances = List.filter(i -> not Scene3d.isBlendedFields(Scene3d.instanceFieldsOf(i)), drawn);
+                let solidInstances = List.filter(i -> not Scene3d.Backend.isBlendedFields(Scene3d.instanceFieldsOf(i)), drawn);
                 groupWith(grouping(planner, tables, outside, materialWantedIn(mainPass), false, variant, false), solidInstances)
         };
         let multis = Render3d.MultiMeshPlan.groupedOf(planner, tables, materialWantedIn(mainPass), coverage, variant, Scene3d.Internal.ScreenInputs.reflectionsOff(scene), scene#multiMeshes);
@@ -499,7 +500,7 @@ mod Render3d.ScenePlan {
     def placeFresh(g: Grouping, split: Split, placed: Array[Scene3d.Instance3d, Static], draws: Array[MeshDraw, Static], placements: Array[Placement, Static],
                    levels: Array[Int32, Static], subs: Array[Int32, Static], i: Int32): Unit \ IO =
         let item = Array.get(i, placed);
-        Scene3d.lightmapWarning(item) |> Option.forEach(line ->
+        Scene3d.Backend.lightmapWarning(item) |> Option.forEach(line ->
             warnOnce(g#planner, "lightmap:" + line + Mesh3d.contentHash(Scene3d.instanceFieldsOf(item)#mesh), line));
         let d = meshDrawOf(g#planner, g#outside, item);
         let p = placementOf(g, d);
@@ -518,7 +519,7 @@ mod Render3d.ScenePlan {
 
     /// 頂点の形の番号（uv・骨・lightmap）。プログラムの版のうち置いた物で決まる欄。
     def shapeBitsOf(d: MeshDraw): Int32 =
-        (if (hasUv(d)) 1 else 0) + (if (isSkinned(d)) 2 else 0) + (if (Option.nonEmpty(Scene3d.lightmapOfFields(d#fields))) 4 else 0)
+        (if (hasUv(d)) 1 else 0) + (if (isSkinned(d)) 2 else 0) + (if (Option.nonEmpty(Scene3d.Backend.lightmapOfFields(d#fields))) 4 else 0)
 
     /// d の分け方。材質の値が同じ 1 つの値（か、internOf で同じ値になる中身）で頂点の形が同じなら、前に決めた物を使う。
     def placementOf(g: Grouping, d: MeshDraw): Placement \ IO =
@@ -555,7 +556,7 @@ mod Render3d.ScenePlan {
                 warnOnce(g#planner, "@ssr-no-pbr:" + m#spec#name, "scene3d: 材質 '${m#spec#name}' の映り込みは ScreenSpace だが withMetallicRoughness が無い — 映り込みは出ない")
             else ();
             let kind = kindWith(g#reflectionsOff, g#coverage, g#variant, d, m);
-            let names = Scene3d.materialTexReadsOf(m) |> List.map(fst);
+            let names = Scene3d.Backend.materialTexReadsOf(m) |> List.map(fst);
             { surface = Some((m, kind)), handle = requestOf(g#tables, m, kind), key = keySlotOf(g#tables, batchKeyOf(g#planner#drawMode, d, Some((m, kind)))),
               texture = textureSlotOf(g#tables, names), needsUv = Option.nonEmpty(m#normalMap) }
         }
@@ -808,15 +809,15 @@ mod Render3d.ScenePlan {
     // WhyNot: 閉包を作らず名前の付いた関数のまま filter に渡す — 置いた物ごとに通る道で、毎コマ閉包を作らない。
     def isShadowCasting(i: Scene3d.Instance3d): Bool =
         let f = Scene3d.instanceFieldsOf(i);
-        Scene3d.Internal.Instances.castsShadowFields(f) and not Scene3d.isBlendedFields(f)
+        Scene3d.Internal.Instances.castsShadowFields(f) and not Scene3d.Backend.isBlendedFields(f)
 
     /// 影を落とす光（スポットと太陽）ごとに、影の地図を描く batch を分ける。スポットの次に太陽。無ければ空。
-    /// 太陽を使えない理由（Scene3d.directionalLightWarning）は、影の有無に関わらずここで鍵ごとに初回 1 回だけ知らせる（場面ごとにここを通る）。
+    /// 太陽を使えない理由（Scene3d.Backend.directionalLightWarning）は、影の有無に関わらずここで鍵ごとに初回 1 回だけ知らせる（場面ごとにここを通る）。
     // WhyNot: 半透明の物に影を落とさせない — 影の地図は 0 か 1 の奥行きで、薄い色ガラスが真っ黒な影を落とす。
     // WhyNot: 光ごとに groupWith で置いた物を分け直さない — 分け方（候補の番号・頭・鍵）は光で変わらず、変わるのは間引く物だけ。
     //   点光源 8 本 × 6 面で 1 コマに置いた物の数 × 48 回の分け直しと配列づくりになる。
     def shadowPlansOf(planner: Planner, tables: Tables, scene: Scene3d.Scene3dCmd, drawn: List[Scene3d.Instance3d]): List[ShadowPlan[SpanBatch]] \ IO =
-        Scene3d.directionalLightWarning(scene) |> Option.forEach(line -> warnShadowOnce(planner, "@sun:direction", line));
+        Scene3d.Backend.directionalLightWarning(scene) |> Option.forEach(line -> warnShadowOnce(planner, "@sun:direction", line));
         let casters = shadowCastersOf(planner, scene);
         let read = casters |> List.exists(found -> not Render3d.isUnreadFace(fst(found)));
         let shared = if (read) Some(Render3d.ScenePlan.ShadowCasters.sharedOf(planner, tables, List.filter(isShadowCasting, drawn), casters)) else None;
@@ -851,20 +852,21 @@ mod Render3d.ScenePlan {
     /// 影を落とす光（スポットがあれば先・太陽・点光源の面の順）。Output.Depth の場面と、置いた物の無い場面は空。
     def shadowCastersOf(planner: Planner, scene: Scene3d.Scene3dCmd): List[(ShadowLight, ShadowCaster)] \ IO =
         let spot = spotCasterOf(planner, scene) |> Option.map(found -> { let (i, caster) = found; (ShadowLight.Spot(i), caster) }) |> Option.toList;
-        let sun = Scene3d.directionalShadowOf(scene) |> Option.map(sunCasterOf(planner, scene)) |> Option.toList;
+        let sun = Scene3d.Backend.directionalShadowOf(scene) |> Option.map(sunCasterOf(planner, scene)) |> Option.toList;
         List.flatten(spot :: sun :: pointCastersOf(planner, scene) :: Nil)
 
     /// 点光源の影の面（影を落とす灯り × 面 6 つ・灯りは slot の順・面は 0〜5）。面ごとの視錐台で影を落とす物を間引く。
     /// atlas を maxShadowMapSize() に収めるため面の一辺を縮めた時は 1 回知らせる（縮めた値は Scene3d.PointShadows.atlasOf が決める）。
     def pointCastersOf(planner: Planner, scene: Scene3d.Scene3dCmd): List[(ShadowLight, ShadowCaster)] \ IO =
-        Scene3d.PointShadows.atlasOf(Scene3d.pickLights(scene)) |> Option.toList |> List.flatMap(atlas -> {
+        Scene3d.PointShadows.atlasOf(Scene3d.Backend.pickLights(scene)) |> Option.toList |> List.flatMap(atlas -> {
             if (atlas#requestedSize > atlas#tileSize)
                 warnShadowOnce(planner, "pointSize", "scene3d: 点光源の影の mapSize ${atlas#requestedSize} は atlas（上限 ${maxShadowMapSize()}）に収まらない"
                     + " — 面の一辺 ${atlas#tileSize} で描く（maxShadowedLights を減らすか mapSize を下げる）")
             else ();
             scene#pointShadows |> Option.forEach(m -> {
-                if (m#maxShadowedLights > Scene3d.shadowLimits()#pointLights)
-                    warnShadowOnce(planner, "pointLights", "scene3d: 点光源の影の maxShadowedLights ${m#maxShadowedLights} は上限より多い — ${Scene3d.shadowLimits()#pointLights} 本で描く")
+                let limit = Scene3d.shadowLimits()#pointLights;
+                if (m#maxShadowedLights > limit)
+                    warnShadowOnce(planner, "pointLights", "scene3d: 点光源の影の maxShadowedLights ${m#maxShadowedLights} は上限より多い — ${limit} 本で描く")
                 else ();
                 if (m#pcfRadius > atlas#pcfRadius)
                     warnShadowOnce(planner, "pointPcf", "scene3d: 点光源の影の pcfRadius ${m#pcfRadius} は面の一辺 ${atlas#tileSize} に対して大きい — ${atlas#pcfRadius} で数える")
@@ -882,9 +884,9 @@ mod Render3d.ScenePlan {
                    settings = { mapSize = atlas#tileSize, bias = atlas#bias, pcfRadius = atlas#pcfRadius, strength = light#strength } })))
         })
 
-    /// 太陽の影の地図を描く光。設定が上限を超えて頭打ちになった時は 1 回知らせる（頭打ちの値は Scene3d.directionalShadowOf が決める）。
+    /// 太陽の影の地図を描く光。設定が上限を超えて頭打ちになった時は 1 回知らせる（頭打ちの値は Scene3d.Backend.directionalShadowOf が決める）。
     def sunCasterOf(planner: Planner, scene: Scene3d.Scene3dCmd, setup: Scene3d.SunShadowSetup): (ShadowLight, ShadowCaster) \ IO =
-        Scene3d.directionalLightOf(scene) |> Option.flatMap(l -> l#shadow) |> Option.forEach(s -> {
+        Scene3d.Backend.directionalLightOf(scene) |> Option.flatMap(l -> l#shadow) |> Option.forEach(s -> {
             if (s#mapSize > maxShadowMapSize())
                 warnShadowOnce(planner, "sunSize", "scene3d: 太陽の影の mapSize ${s#mapSize} は大きすぎる — ${maxShadowMapSize()} で描く")
             else ();
@@ -918,7 +920,7 @@ mod Render3d.ScenePlan {
 
     /// 影の地図に使う太陽の向きを heldSunDirection で決め、今の向きと違う時だけ setup をその向きで組み直す。
     def heldSunSetupOf(planner: Planner, scene: Scene3d.Scene3dCmd, setup: Scene3d.SunShadowSetup): Scene3d.SunShadowSetup \ IO =
-        Scene3d.directionalLightOf(scene) |> Option.flatMap(l -> l#shadow |> Option.map(s -> (l#direction, s)))
+        Scene3d.Backend.directionalLightOf(scene) |> Option.flatMap(l -> l#shadow |> Option.map(s -> (l#direction, s)))
             |> Option.map(found -> heldSunSetupWith(planner, scene, setup, fst(found), snd(found)))
             |> Option.getWithDefault(setup)
 
@@ -934,12 +936,12 @@ mod Render3d.ScenePlan {
     def spotCasterOf(planner: Planner, scene: Scene3d.Scene3dCmd): Option[(Int32, ShadowCaster)] \ IO =
         match scene#output {
             case Scene3d.Output.Depth(_) => None
-            case Scene3d.Output.Color if not Scene3d.hasDrawnInstance(scene) => None
+            case Scene3d.Output.Color if not Scene3d.Backend.hasDrawnInstance(scene) => None
             case Scene3d.Output.Color =>
-                let casters = Scene3d.pickLights(scene)#spotLights
+                let casters = Scene3d.Backend.pickLights(scene)#spotLights
                     |> List.mapWithIndex((i, spot) -> spot#shadow |> Option.filter(m -> m#mapSize > 0)
-                        |> Option.map(m -> (i, { matrix = Scene3d.shadowMatrix(spot), frustum = Scene3d.shadowFrustumOf(spot),
-                                                 settings = { bias = Scene3d.spotShadowDepthBiasOf(spot, m#bias) | m } })))
+                        |> Option.map(m -> (i, { matrix = Scene3d.Backend.shadowMatrix(spot), frustum = Scene3d.Backend.shadowFrustumOf(spot),
+                                                 settings = { bias = Scene3d.Backend.spotShadowDepthBiasOf(spot, m#bias) | m } })))
                     |> List.filterMap(identity);
                 if (List.length(casters) > 1)
                     warnShadowOnce(planner, "second", "scene3d: 影を落とすスポットが 1 つの場面に 2 本以上ある — 最初の 1 本だけが影を落とす")
@@ -1009,7 +1011,7 @@ mod Render3d.ScenePlan {
             case ScenePassSpec.Color =>
                 let (blended, solid) = List.partition(d -> d#material#blend, materials);
                 { plain = plain, skinned = skinned, opaque = materialsInOrder(planner, solid),
-                  blended = Scene3d.blendOrderOf(s#cmd#scene#camera#eye, d -> d#batch#head#fields, blended), billboards = billboards }
+                  blended = Scene3d.Backend.blendOrderOf(s#cmd#scene#camera#eye, d -> d#batch#head#fields, blended), billboards = billboards }
             case ScenePassSpec.DepthOut(_) =>
                 { plain = plain, skinned = skinned, opaque = materialsInOrder(planner, materials), blended = Nil, billboards = billboards }
         }
@@ -1038,6 +1040,6 @@ mod Render3d.ScenePlan {
     def sameColor(a: Color, b: Color): Bool =
         Float64.abs(a#r - b#r) < 1.0e-5 and Float64.abs(a#g - b#g) < 1.0e-5 and Float64.abs(a#b - b#b) < 1.0e-5
 
-    /// 不透明かつ頂点変位・発光を持たない物の AABB 最近接点が eye から fogFar より遠いか（Scene3d.isBeyondFog へ委譲）。
-    pub def isBeyondFog(eye: Vec3.Vec3, fogFar: Float64, i: Scene3d.Instance3d): Bool = Scene3d.isBeyondFog(eye, fogFar, i)
+    /// 不透明かつ頂点変位・発光を持たない物の AABB 最近接点が eye から fogFar より遠いか（Scene3d.Backend.isBeyondFog へ委譲）。
+    pub def isBeyondFog(eye: Vec3.Vec3, fogFar: Float64, i: Scene3d.Instance3d): Bool = Scene3d.Backend.isBeyondFog(eye, fogFar, i)
 }

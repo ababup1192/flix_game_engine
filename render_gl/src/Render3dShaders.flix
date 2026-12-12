@@ -328,7 +328,7 @@ pub mod Render3dShaders {
 
     // ── 影 ──
 
-    /// 影の地図 map の PCF で、点 p（法線 n の向きへ shift ずらす）が光を受ける割合（Scene3d.shadowMatrix の doc の約束 1〜5）。
+    /// 影の地図 map の PCF で、点 p（法線 n の向きへ shift ずらす）が光を受ける割合（Scene3d.Backend.shadowMatrix の doc の約束 1〜5）。
     // WhyNot: 周りの画素を返した後の行で端にそろえない — 端にそろえる（clamp）のを GL の行で済ませてから返せば、CPU の描き手と同じ画素の組を読む。
     pub def shadowLitFraction(): Definition =
         let (pm, map) = param(DepthTex.DepthTex, "map");
@@ -376,7 +376,7 @@ pub mod Render3dShaders {
     /// 光の式の木が読む太陽の影の割合（frag の main が先に代入する。ビルボードは 1 のまま）。
     pub def sunLit(): Definition = ShaderAst.privateVar("r3d_sunLit", Float.Float, None, Some(f("1.0")), None)
 
-    /// 太陽の影の割合 sunLitAt(p, g, n)（Scene3d.directionalShadowOf の doc の約束。CPU の描き手は SoftRaster3d.Sun.litAt）。
+    /// 太陽の影の割合 sunLitAt(p, g, n)（Scene3d.Backend.directionalShadowOf の doc の約束。CPU の描き手は SoftRaster3d.Sun.litAt）。
     // WhyNot: 太陽へ背を向けた点（n·l ≤ 0）で地図を引かない — facing が 0 なので結果は同じで、pcf の (2r+1)² 回が無駄になる。
     pub def sunLitAt(): Definition =
         let (pp, p) = param(Vec3.Vec3, "p");
@@ -583,7 +583,7 @@ pub mod Render3dShaders {
         ShaderAst.function("r3d_ditherThreshold", ShaderAst.Ty.F32, pp :: Nil,
             declI :: ret(div(paren(add(at(bayerTable(), idx), f("0.5"))), f("16.0"))) :: Nil)
 
-    /// 画素の模様で透かす discard（vDither が 1 未満で、画素のしきい値が vDither 以上なら捨てる。1 超（Scene3d.withDitherComplement）は、しきい値が vDither − 1 未満なら捨てる。Scene3d.ditherKeepsPixel と同じ式）。
+    /// 画素の模様で透かす discard（vDither が 1 未満で、画素のしきい値が vDither 以上なら捨てる。1 超（Scene3d.withDitherComplement）は、しきい値が vDither − 1 未満なら捨てる。Scene3d.Backend.ditherKeepsPixel と同じ式）。
     /// 画素の位置は uPsxTarget（PS1 風でない場面にも毎回入る）で描き先の左上を 0 にそろえ、GL と WebGPU の模様を同じにする。
     // WhyNot: 透かす物だけ別のプログラムの版にしない — 割合は 1 体ごとの値で、版を増やすと batch が分かれ、プログラムの数も倍になる。
     def ditherDiscard(): ShaderAst.Statement =
@@ -865,7 +865,7 @@ pub mod Render3dShaders {
         let emission = ShaderAst.ref(Vec3.Vec3, "emission");
         let tint = ShaderAst.varying(Vec3.Vec3, tintVarying());
         let intensity = ShaderAst.varying(Float.Float, emissionIntensityVarying());
-        // WhyNot: cutout かどうかを別の旗で読まない — cutout でない材質の uCutout は 0 で、α < 0 は起きない（Scene3d.cutoutUniformOf）。
+        // WhyNot: cutout かどうかを別の旗で読まない — cutout でない材質の uCutout は 0 で、α < 0 は起きない（Scene3d.Backend.cutoutUniformOf）。
         let threshold = u(Float.Float, R3dUniform.Cutout);
         let cutout = if (surface#coverage) Nil else ifInline(lt(alpha, threshold), ShaderAst.discard_()) :: Nil;
         let depthOut = ShaderAst.ifBlock(ShaderAst.eq(u(Int.Int, R3dUniform.DepthOut), i(1)), depthGrayOut(world, true));
@@ -1007,7 +1007,7 @@ pub mod Render3dShaders {
     // WhyNot: GL だけ frag の uniform で読まない — WebGPU のカメラの値はvertex shader だけから見え、frag で読むと layout の可視範囲が変わる。GL も同じ varying にそろえる。
     def billboardFacingVarying(): ShaderAst.Varying = varyingOf("vFacing", ShaderAst.Ty.Vec3, 4, ShaderAst.Interp.Flat)
 
-    /// 太陽の影を受ける点を太陽の方へ進める前の点（Scene3d.billboardShadowPointOf）。
+    /// 太陽の影を受ける点を太陽の方へ進める前の点（Scene3d.Backend.billboardShadowPointOf）。
     def billboardShadowBaseVarying(): ShaderAst.Varying = varyingOf("vShadowBase", ShaderAst.Ty.Vec3, 5, ShaderAst.Interp.Smooth)
 
     /// 太陽の影を受ける点を板から水平に離す長さ。
@@ -1062,7 +1062,7 @@ pub mod Render3dShaders {
                  ShaderAst.clipOut(featureOf(v)#clipOut(clip)) :: Nil }
 
     /// ビルボードの frag の入口（billboardVariantOf(v) の変種。点光源の影とスポットの影は受けない）。光の当て方が 2 なら太陽の影を受け、受ける点は vShadowBase を
-    /// 太陽の方へ vShadowOffset / max(太陽への向きの水平の長さ, Scene3d.billboardShadowMinFlat()) だけ進めた点。
+    /// 太陽の方へ vShadowOffset / max(太陽への向きの水平の長さ, Scene3d.Backend.billboardShadowMinFlat()) だけ進めた点。
     /// 影の地図に描く時（GL の Render3d.Shadow）は uDepthOut = 1 で、α で捨てた後に灰色を出して返る（影の地図の描き先に色は無い）。bindings = WGSL の binding の宣言（GL の描き手は空）。
     pub def billboardFragment(v: Render3d.ProgramKey.ShaderVariant, bindings: List[Definition]): ShaderAst.FragmentEntry =
         let bv = Render3d.ProgramKey.billboardVariantOf(v);
@@ -1072,7 +1072,7 @@ pub mod Render3dShaders {
         let facing = normalize(ShaderAst.varying(Vec3.Vec3, billboardFacingVarying()));
         let sunDir = u(Vec3.Vec3, R3dUniform.SunDir);
         let (declTexel, texel) = let_("texel", imageTexel(ShaderAst.varying(Vec2.Vec2, billboardUvVarying())));
-        let shift = div(ShaderAst.varying(Float.Float, billboardShadowOffsetVarying()), ShaderAst.max(ShaderAst.length(ShaderAst.xz(sunDir)), f("${Scene3d.billboardShadowMinFlat()}")));
+        let shift = div(ShaderAst.varying(Float.Float, billboardShadowOffsetVarying()), ShaderAst.max(ShaderAst.length(ShaderAst.xz(sunDir)), f("${Scene3d.Backend.billboardShadowMinFlat()}")));
         let shadowPoint = add(ShaderAst.varying(Vec3.Vec3, billboardShadowBaseVarying()), mulS(sunDir, shift));
         let (declLit, litOn) = let_("lit", ShaderAst.ge(lit, i(1)));
         let (declLight, light) = var_("light", ShaderAst.vec3Splat(f("1.0")));
@@ -1101,8 +1101,8 @@ pub mod Render3dShaders {
         { inputName = "R3dSkyIn", outputName = "R3dSkyOut", declarations = Nil, attributes = Nil, outputs = Nil,
           body = ShaderAst.clipOut(ShaderAst.fullscreenPosition()) :: Nil }
 
-    /// 空の frag の入口（式は LightModel3d.skyModel・向きは Scene3d.skyDirectionOf。NDC は画素の真ん中と描き先の大きさから・y は上へ）。
-    /// 景色を背景に描く場面（GLSL は uEnvOn・WGSL は uSkyUp.w）は空の代わりに環境マップの絵を mip のレベル 0 で読む（Scene3d.backgroundEnvironmentOf。
+    /// 空の frag の入口（式は LightModel3d.skyModel・向きは Scene3d.Backend.skyDirectionOf。NDC は画素の真ん中と描き先の大きさから・y は上へ）。
+    /// 景色を背景に描く場面（GLSL は uEnvOn・WGSL は uSkyUp.w）は空の代わりに環境マップの絵を mip のレベル 0 で読む（Scene3d.Backend.backgroundEnvironmentOf。
     /// CPU の描き手は SoftRaster3d.Internal.environmentBackgroundAt）。bindings = WGSL の binding の宣言（GL の描き手は空）。
     // WhyNot: 奥行きの書き出しの枝（uDepthOut）を WGSL に置かない — WebGPU の奥行きの書き出しの pass は空を描かず、地の色の白で消す（WebGpuRenderer.Internal.SceneGroup.clearOf）。
     pub def skyFragment(bindings: List[Definition]): ShaderAst.FragmentEntry =

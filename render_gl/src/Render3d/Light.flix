@@ -84,12 +84,12 @@ mod Render3d.Light {
     pub def inverseUnitsPerMeterSquaredOf(scene: Scene3d.Scene3dCmd): Float64 =
         1.0 / Float64.max(scene#unitsPerMeter * scene#unitsPerMeter, 1.0e-12)
 
-    /// 太陽の uniform（点から太陽への向きと color × intensity。式は Scene3d.sunTermsOf）。太陽が無い場面は両方 0（拡散も鏡面も 0 になる）。
+    /// 太陽の uniform（点から太陽への向きと color × intensity。式は Scene3d.Backend.sunTermsOf）。太陽が無い場面は両方 0（拡散も鏡面も 0 になる）。
     def sunUniforms(scene: Scene3d.Scene3dCmd): { direction = Array[Float32, Static], color = Array[Float32, Static] } \ IO =
         let direction = Array.repeat(Static, 3, 0.0f32);
         let color = Array.repeat(Static, 3, 0.0f32);
-        Scene3d.directionalLightOf(scene) |> Option.forEach(l -> {
-            let t = Scene3d.sunTermsOf(l);
+        Scene3d.Backend.directionalLightOf(scene) |> Option.forEach(l -> {
+            let t = Scene3d.Backend.sunTermsOf(l);
             fillVec3(direction, 0, t#toward);
             fillVec3(color, 0, t#color)
         });
@@ -101,9 +101,9 @@ mod Render3d.Light {
         let boxMin = Array.repeat(Static, 3, 0.0f32);
         let boxMax = Array.repeat(Static, 3, 0.0f32);
         let boxCenter = Array.repeat(Static, 3, 0.0f32);
-        let box = scene#environmentMap |> Option.flatMap(e -> Scene3d.environmentMapFieldsOf(e)#box) |> Option.map(Scene3d.environmentBoxOf);
+        let box = scene#environmentMap |> Option.flatMap(e -> Scene3d.environmentMapFieldsOf(e)#box) |> Option.map(Scene3d.Backend.environmentBoxOf);
         box |> Option.forEach(b -> { fillVec3(boxMin, 0, b#min); fillVec3(boxMax, 0, b#max); fillVec3(boxCenter, 0, b#center) });
-        let intensity = scene#environmentMap |> Option.map(Scene3d.environmentIntensityOf) |> Option.getWithDefault(0.0);
+        let intensity = scene#environmentMap |> Option.map(Scene3d.Backend.environmentIntensityOf) |> Option.getWithDefault(0.0);
         { on = if (Option.isEmpty(scene#environmentMap)) 0 else 1, boxOn = if (Option.isEmpty(box)) 0 else 1,
           boxMin = boxMin, boxMax = boxMax, boxCenter = boxCenter,
           levels = RenderUtil.f32(Int32.toFloat64(Int32.max(1, levels))), intensity = RenderUtil.f32(intensity) }
@@ -122,7 +122,7 @@ mod Render3d.Light {
             fillVec3(direction, i, Vec3.normalized(Vec3.sub(l#target, l#position)));
             fillVec3(color, i, Vec3.mul(colorVec(l#color), l#intensity));
             Array.put(RenderUtil.f32(Float64.max(0.000001, l#range)), i, range);
-            let edge = Scene3d.spotConeOf(l);
+            let edge = Scene3d.Backend.spotConeOf(l);
             Array.put(RenderUtil.f32(edge#outerCos), 2 * i, cone);
             Array.put(RenderUtil.f32(edge#innerCos), 2 * i + 1, cone)
         });

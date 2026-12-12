@@ -101,7 +101,7 @@ mod ExprRows {
     }
 
     /// 太陽の行の入力。terms = 光の組ごとの (点から太陽への向き, color × intensity)・litProbes = 光の行の入力の a = 点・b = 法線・c の x = 影の割合・
-    /// shadow = 影の行の設定（Scene3d.directionalShadowOf の値。地図は shadow の map と同じ 64 × 64）・shadowProbes = a = 点・b = 法線をずらす向き・c = 光の法線。
+    /// shadow = 影の行の設定（Scene3d.Backend.directionalShadowOf の値。地図は shadow の map と同じ 64 × 64）・shadowProbes = a = 点・b = 法線をずらす向き・c = 光の法線。
     type alias SunCase = {
         terms = List[(Vec3.Vec3, Vec3.Vec3)], shadowSetup = Scene3d.SunShadowSetup, shadowEye = Vec3.Vec3, shadowToward = Vec3.Vec3,
         shadowProbes = List[Probe], litValues = List[Float64]
@@ -191,7 +191,7 @@ mod ExprRows {
         let pbrLight = List.range(0, count()) |> List.map(_ -> { let l = vec3In(rng, 0.0, 2.0); { a = withW(l, 0.0), b = (0.0, 0.0, 0.0, 0.0), c = (0.0, 0.0, 0.0, 0.0) } });
         let sun = sunCase(rng);
         { light = light, sets = sets, shadowPoints = shadowPoints,
-          shadow = { matrix = Scene3d.shadowMatrix(caster), size = size, bias = 0.002, map = map },
+          shadow = { matrix = Scene3d.Backend.shadowMatrix(caster), size = size, bias = 0.002, map = map },
           tbn = tbn, strength = 1.5, lightmapUv = lightmapUv, chain = chain,
           colorSpace = colorSpace, surface = surface, surfaceDraws = surfaceDraws, pbr = pbr, pbrLight = pbrLight, sun = sun }
 
@@ -208,7 +208,7 @@ mod ExprRows {
                       | Scene3d.directionalLight(Vec3.mul(towardShadow, -1.0)) };
         let scene = { instances = Scene3d.meshInstance(Mesh3d.fromPolygons({ points = Vec3.v3(0.0, 0.0, 1.0) :: Vec3.v3(1.0, 0.0, 1.0) :: Vec3.v3(0.0, 1.0, 1.0) :: Nil, color = Color.rgb(1.0, 1.0, 1.0) } :: Nil), Mat4.identity()) :: Nil,
                       directionalLight = Some(light) | Scene3d.scene(camera, { x = 160.0, y = 90.0 }) };
-        let setup = match Scene3d.directionalShadowOf(scene) {
+        let setup = match Scene3d.Backend.directionalShadowOf(scene) {
             case Some(s) => s
             case None    => bug!("ExprRows: 太陽の影の設定が作れない")
         };
@@ -448,7 +448,7 @@ mod ExprRows {
     def lightUniforms(s: LightSet, steps: Int32, row: TreeRow): List[(String, RowUniform)] =
         let np = Scene3d.maxPointLights();
         let ns = Scene3d.maxSpotLights();
-        let cones = s#spots |> List.flatMap(l -> { let e = Scene3d.spotConeOf(l); e#outerCos :: e#innerCos :: Nil });
+        let cones = s#spots |> List.flatMap(l -> { let e = Scene3d.Backend.spotConeOf(l); e#outerCos :: e#innerCos :: Nil });
         ("uMode", RowUniform.IntValue(modeOf(row))) ::
         ("uAmbient", vec3U(s#ambient)) :: ("uHemisphere", RowUniform.FloatValue(s#hemisphere)) :: ("uToonSteps", RowUniform.IntValue(steps)) ::
         ("uPointCount", RowUniform.IntValue(List.length(s#points))) ::
@@ -485,7 +485,7 @@ mod ExprRows {
     def shadowedStrength(): Float64 = 0.75
 
     def shadowMatrixOf(s: LightSet): Mat4.Mat4 = match List.head(s#spots) {
-        case Some(spot) => Scene3d.shadowMatrix(spot)
+        case Some(spot) => Scene3d.Backend.shadowMatrix(spot)
         case None       => Mat4.identity()
     }
 
@@ -603,7 +603,7 @@ mod ExprRows {
             lightUniforms(s, 0, TreeRow.Light) ::: ("uSunDir", vec3U(toward)) :: ("uSunColor", vec3U(color)) :: Nil
         })
 
-    /// 太陽の影の行の uniform（Scene3d.directionalShadowOf の値を 3D の描き手と同じ形で渡す）。
+    /// 太陽の影の行の uniform（Scene3d.Backend.directionalShadowOf の値を 3D の描き手と同じ形で渡す）。
     def sunShadowUniforms(inputs: Inputs): List[(String, RowUniform)] =
         let sun = inputs#sun;
         let setup = sun#shadowSetup;
@@ -682,7 +682,7 @@ mod ExprRows {
             Float64.abs(Vec3.dot(d, d) / (r * r) - 1.0) < edgeGap()
         };
         let coneEdge = (l: Scene3d.SpotLight) -> {
-            let e = Scene3d.spotConeOf(l);
+            let e = Scene3d.Backend.spotConeOf(l);
             let toward = Vec3.normalized(Vec3.sub(p, l#position));
             let c = Vec3.dot(toward, Vec3.normalized(Vec3.sub(l#target, l#position)));
             Float64.abs(c - e#outerCos) < edgeGap() or Float64.abs(c - e#innerCos) < edgeGap()

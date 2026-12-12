@@ -79,7 +79,7 @@ mod Render3d.ScenePlan.MaterialIntern {
 
     /// 列の鍵: spec の名前（混んだ名前は、読む絵の名前の並びも \u0000 でつないで足す）。
     def rowKeyOf(crowded: Bool, m: Scene3d.MaterialFields): Object =
-        if (crowded) unchecked_cast(String.intercalate("\u0000", m#spec#name :: (Scene3d.materialTexReadsOf(m) |> List.map(fst))) as Object)
+        if (crowded) unchecked_cast(String.intercalate("\u0000", m#spec#name :: (Scene3d.Backend.materialTexReadsOf(m) |> List.map(fst))) as Object)
         else unchecked_cast(m#spec#name as Object)
 
     /// 混む前に名前だけの鍵で入れた木（今と 1 つ前の世代）。

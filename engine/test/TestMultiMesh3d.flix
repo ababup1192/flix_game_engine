@@ -76,7 +76,7 @@ mod TestMultiMesh3d {
     def testMultiMeshOnlySceneHasDrawnInstance(): Unit \ Assert =
         let camera = { eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
         let sceneWith = (mm: MultiMesh3d.MultiMesh3d) -> { multiMeshes = mm :: Nil | Scene3d.scene(camera, Vec2.v2(64.0, 64.0)) };
-        Assert.assertEq(expected = (true, false), (Scene3d.hasDrawnInstance(sceneWith(crowd(1))), Scene3d.hasDrawnInstance(sceneWith(crowd(0)))))
+        Assert.assertEq(expected = (true, false), (Scene3d.Backend.hasDrawnInstance(sceneWith(crowd(1))), Scene3d.Backend.hasDrawnInstance(sceneWith(crowd(0)))))
 
     def castsOf(is: List[Scene3d.Instance3d]): List[Bool] = is |> List.map(i -> Scene3d.instanceFieldsOf(i)#castShadows)
 

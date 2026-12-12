@@ -5,7 +5,7 @@ pub mod SoftRaster3d.Internal.Pixel {
     use SoftRaster3d.{Baked, Fog, Ink, Lights, Mat, PlacedBake, NeighborWeights, NormalMapping, Occlusions, ShadeEnv, Tri, affineSlot, applyFog, applyNormalMap, billboardCutoff, colorSlot, evalLight, evalLightBaked, offsetSlot, stride, sunLitOf, tangentSlot, toSrgbOpaque, unoccluded, uv2Slot, uvSlot}
 
     /// 三角形 ti が行 py（画素の中心の y）で覆う画素の奥行きを比べ、手前なら番号と重み（画面の段の λ0・λ1）を残す。
-    /// ビルボードの α の抜きと cutout の材質の α の抜きと画素の模様の抜き（Scene3d.ditherKeepsPixel）は、深度を書く前に行う（抜いた画素の奥の物が見える）。
+    /// ビルボードの α の抜きと cutout の材質の α の抜きと画素の模様の抜き（Scene3d.Backend.ditherKeepsPixel）は、深度を書く前に行う（抜いた画素の奥の物が見える）。
     pub def coverRow(lw: Int32, py: Float64, tris: Vector[Tri], inks: Vector[Ink], mats: Vector[Mat], time: Float64, affine: Float64, ti: Int32,
                  depth: Array[Float64, r], winner: Array[Int32, r],
                  w0: Array[Float64, r], w1: Array[Float64, r]): Unit \ r =
@@ -26,7 +26,7 @@ pub mod SoftRaster3d.Internal.Pixel {
                 let l2 = 1.0 - l0 - l1;
                 let z = l0 * z0 + l1 * z1 + l2 * z2;
                 let covered = l0 >= 0.0 and l1 >= 0.0 and l2 >= 0.0 and z >= -1.0 and z <= 1.0 and z < Array.get(x, depth);
-                let keep = covered and Scene3d.ditherKeepsPixel(x, yi, opacity) and (ink < 0 or {
+                let keep = covered and Scene3d.Backend.ditherKeepsPixel(x, yi, opacity) and (ink < 0 or {
                     let (u, uv) = perspectiveUv(v, l0, l1, l2, q0, q1, q2);
                     alphaOf(sampleInk(Vector.get(ink, inks), u, uv)) >= billboardCutoff()
                 }) and (mat < 0 or not isCutAway(Vector.get(mat, mats), time, affine, v, SoftRaster3d.Internal.perspectiveWeights(l0, l1, l2, q0, q1, q2)));
@@ -346,7 +346,7 @@ pub mod SoftRaster3d.Internal.Pixel {
         }
 
     /// ビルボード ink の画素 point（uv の欄は絵の px）が受ける太陽の影の割合。影を受けない物は 1。
-    /// 受ける点は Scene3d.billboardShadowPointOf・点をずらす向きは太陽への向き・光の計算の法線はカメラへ向く向き（GL の billboardFragmentSource と同じ）。
+    /// 受ける点は Scene3d.Backend.billboardShadowPointOf・点をずらす向きは太陽への向き・光の計算の法線はカメラへ向く向き（GL の billboardFragmentSource と同じ）。
     pub def billboardSunLit(lights: Lights, ink: Ink, point: ShaderEval.SurfacePoint): Float64 =
         let Ink.Ink(_, _, _, _, _, _, _, _, _, receives, f) = ink;
         if (not receives) 1.0
@@ -356,7 +356,7 @@ pub mod SoftRaster3d.Internal.Pixel {
             let toward = Vec3.v3(tx, ty, tz);
             let r = f#sourceRect;
             let v = if (r#size#y == 0.0) 0.0 else (point#uv#y - r#position#y) / r#size#y;
-            let p = Scene3d.billboardShadowPointOf(f, toward, v);
+            let p = Scene3d.Backend.billboardShadowPointOf(f, toward, v);
             sunLitOf(lights, (p#x, p#y, p#z), toward, point#normal)
         }
 

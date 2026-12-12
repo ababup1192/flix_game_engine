@@ -70,7 +70,7 @@ mod Render3d.Material {
     pub def bindMaterial(gl: GlContext, state: State, gen: Int64, source: TextureSource, held: HeldTextures, bound: Array[Int32, Static], entry: MaterialEntry,
                          m: Scene3d.MaterialFields, head: MeshDraw): Unit \ IO =
         let locs = entry#uniforms#locs;
-        put1f(gl, locs, R3dUniform.Cutout, RenderUtil.f32(Scene3d.cutoutUniformOf(m)));
+        put1f(gl, locs, R3dUniform.Cutout, RenderUtil.f32(Scene3d.Backend.cutoutUniformOf(m)));
         putClearcoat(gl, locs, m);
         putWind(gl, locs, m);
         putNormalLayers(gl, state, locs, m);
@@ -91,7 +91,7 @@ mod Render3d.Material {
     def putClearcoat(gl: GlContext, locs: Render3d.Uniforms.UniformLocations, m: Scene3d.MaterialFields): Unit \ IO =
         if (not Render3d.Uniforms.has(R3dUniform.Clearcoat, locs)) ()
         else {
-            let (strength, roughness) = Scene3d.clearcoatUniformOf(m);
+            let (strength, roughness) = Scene3d.Backend.clearcoatUniformOf(m);
             put2f(gl, locs, R3dUniform.Clearcoat, RenderUtil.f32(strength), RenderUtil.f32(roughness))
         }
 
@@ -169,7 +169,7 @@ mod Render3d.Material {
     // WhyNot: プログラムごとに 1 回だけ入れない — 同じ形と材質で lightmap だけ違う物は同じプログラムで続けて描かれ、前の物の絵と強さを引き継ぐ。
     def bindLightmap(gl: GlContext, state: State, gen: Int64, source: TextureSource, held: HeldTextures, entry: MaterialEntry, head: MeshDraw): Unit \ IO =
         if (not entry#lightmapped) ()
-        else Scene3d.lightmapOfFields(head#fields) |> Option.forEach(lm -> {
+        else Scene3d.Backend.lightmapOfFields(head#fields) |> Option.forEach(lm -> {
             let unit = lightmapTextureUnit();
             gl.activeTexture(GlConst.TEXTURE0 + unit);
             let bound = resolveHeldAs(gl, state, gen, source, held, "lightmap の絵", lm#texture, Texture3d.TextureUse.Lightmap(lm#colorSpace));
@@ -255,7 +255,7 @@ mod Render3d.Material {
         if (List.isEmpty(entry#texReads)) 0
         else {
             let locs = entry#uniforms#locs;
-            let reads = Scene3d.materialTexReadsOf(m) |> List.take(Scene3d.maxMaterialTextures());
+            let reads = Scene3d.Backend.materialTexReadsOf(m) |> List.take(Scene3d.Backend.maxMaterialTextures());
             reads |> List.take(List.length(entry#texReads)) |> List.forEachWithIndex((unit, read) -> {
                 let (name, filter) = read;
                 // WhyNot: 引いてから unit を選ばない — 初めての絵は引く時に上げて今の unit に貼るので、前の unit に貼った絵を外してしまう。
@@ -264,7 +264,7 @@ mod Render3d.Material {
                 gl.bindTexture(GlConst.TEXTURE_2D, bound#texId);
                 gl.bindSampler(unit, materialSampler(gl, state, m#wrap, filter, bound#levels > 1));
                 put1f(gl, locs, R3dUniform.TexFlip(unit), if (bound#flipped) 1.0f32 else 0.0f32);
-                put1f(gl, locs, R3dUniform.TexLevels(unit), RenderUtil.f32(Int32.toFloat64(Scene3d.materialMipLevelsOf(m, bound#levels))))
+                put1f(gl, locs, R3dUniform.TexLevels(unit), RenderUtil.f32(Int32.toFloat64(Scene3d.Backend.materialMipLevelsOf(m, bound#levels))))
             });
             List.length(reads)
         }
@@ -316,10 +316,10 @@ mod Render3d.Material {
     /// プログラム entry と材質 m で頭の物 head の batch を描く時に貼る絵の (知らせの中の呼び名, 名前, 使い方)（材質の絵・法線マップ・lightmap。描く時の知らせと同じ呼び名・同じ段の鍵）。
     pub def materialTextureNames(entry: MaterialEntry, m: Scene3d.MaterialFields, head: MeshDraw): List[TextureRead] =
         let reads = if (List.isEmpty(entry#texReads)) Nil
-                    else Scene3d.materialTexReadsOf(m) |> List.take(Scene3d.maxMaterialTextures())
+                    else Scene3d.Backend.materialTexReadsOf(m) |> List.take(Scene3d.Backend.maxMaterialTextures())
                         |> List.map(nf -> ("材質の絵", fst(nf), Texture3d.TextureUse.MaterialTexture));
         let normal = if (entry#normalMapped) m#normalMap |> Option.toList |> List.map(n -> ("材質の絵", n#texture, Texture3d.TextureUse.NormalMap)) else Nil;
-        let baked = if (entry#lightmapped) Scene3d.lightmapOfFields(head#fields) |> Option.toList
+        let baked = if (entry#lightmapped) Scene3d.Backend.lightmapOfFields(head#fields) |> Option.toList
                         |> List.map(lm -> ("lightmap の絵", lm#texture, Texture3d.TextureUse.Lightmap(lm#colorSpace))) else Nil;
         List.flatten(reads :: normal :: baked :: Nil)
 
@@ -625,18 +625,18 @@ mod Render3d.Material {
                 entry
         }
 
-    /// 材質のプログラムを組み、組んだ理由 reason と一緒に診断へ控える。読む絵の組が Scene3d.maxMaterialTextures() を超える材質は、
+    /// 材質のプログラムを組み、組んだ理由 reason と一緒に診断へ控える。読む絵の組が Scene3d.Backend.maxMaterialTextures() を超える材質は、
     /// 後ろの組を 0 にして組み、1 回知らせる。
     def buildMaterial(gl: GlContext, state: State, gen: Int64, m: Scene3d.MaterialFields, kind: ProgramKind,
                       reason: FrameDiagnostics.BuildReason): MaterialEntry \ IO =
         let { materialStreak = materialStreak, counts = counts, shaders = shaders | _ } = state;
         Array.put(1, 2, materialStreak);
-        let readCount = List.length(Scene3d.materialTexReadsOf(m));
-        if (readCount > Scene3d.maxMaterialTextures())
+        let readCount = List.length(Scene3d.Backend.materialTexReadsOf(m));
+        if (readCount > Scene3d.Backend.maxMaterialTextures())
             warnSceneOnce(state, "limit:" + m#spec#name, "scene3d: 材質 '${m#spec#name}' が読む絵の組が ${readCount} 組ある"
-                + " — ${Scene3d.maxMaterialTextures()} 組目より後ろは 0 で描く（材質の AO の絵が落ちると AO は 1 − strength の暗さになる）")
+                + " — ${Scene3d.Backend.maxMaterialTextures()} 組目より後ろは 0 で描く（材質の AO の絵が落ちると AO は 1 − strength の暗さになる）")
         else ();
-        let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.maxMaterialTextures(), m#spec, m#emission, m#metallicRoughnessShade);
+        let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.Backend.maxMaterialTextures(), m#spec, m#emission, m#metallicRoughnessShade);
         let glsl = ShaderGen.compile3dWithBump(spec, emission, metallicRoughness, m#bumpField, kind#materialOcclusion, kind#opaqueCopy, kind#screenReflections);
         let label = "scene3d:material" + (if (kind#skinned) ":skin" else "") + (if (kind#uv) ":uv" else "")
             + (if (kind#normalMap) ":nm" else "") + (if (kind#lightmap) ":lm" else "") + (if (kind#blend) ":bl" else "")

@@ -11,7 +11,7 @@
 //            材質の Tex の名前は "tex3d:" なら場面の textures、ほかは全体の登録から引いた絵（drawScene の textures）。
 //            段つきの絵は lod を求めて段を読む（ShaderEval.evalMaterial3dMip。右隣と下隣の画素の入力は、三角形の重みを外へ延ばして求める）。
 //            cutout の α は段 0 で読む。
-//            1 つの材質が読む絵の組は Scene3d.maxMaterialTextures() まで（後ろの組は 0。GL と同じ）。
+//            1 つの材質が読む絵の組は Scene3d.Backend.maxMaterialTextures() まで（後ろの組は 0。GL と同じ）。
 //            法線マップ（uv つきの形だけ・材質の wrap・Linear）: T = normalize(T − N (N·T))・B = cross(N, T) × w・c = 絵の rgb・
 //            m = ((c.x·2 − 1)·s, (c.y·2 − 1)·s, c.z·2 − 1)・n' = normalize(T m.x + B m.y + N m.z)。光の計算は n'、Spec の Normal は当てる前の N。
 //            lightmap（Scene3d.lightmapOf が Some の物だけ）: light = LightModel3d.lightmapLightingModel
@@ -26,36 +26,36 @@
 //   Output.Depth の灰色 = clamp((|点 − 目| − near) / max(range, 1e-6), 0, 1)（目からの直線の距離。view の z ではない）
 //
 // 半透明（材質の blend）: 不透明の物とビルボードで画素ごとの勝者と深度を決めて色を塗った後（1 段目）、2 段目で半透明の物を
-//   Scene3d.blendOrderOf の順（遠い物から・同じ距離なら並びの前）に、1 つの物の中は三角形の並びのまま、不透明の深度より手前の画素だけに重ねる
+//   Scene3d.Backend.blendOrderOf の順（遠い物から・同じ距離なら並びの前）に、1 つの物の中は三角形の並びのまま、不透明の深度より手前の画素だけに重ねる
 //   （深度は書かない。半透明どうしは並びの順で重なる）。色 = src × α + dst × (1 − α)・α = α + dst の α × (1 − α)（src も dst も画面の値）
 //   （dst の α が 1 なら GL の glBlendFuncSeparate(SRC_ALPHA, ONE_MINUS_SRC_ALPHA, ONE, ONE_MINUS_SRC_ALPHA) と同じ値。dst が透明でも
 //   下地へ Normal で重ねた時に GL の画面への直の重ねと同じ色になるよう、色は α で割り戻して持つ）。α は材質の α（段つきで読んだ値）。
 //   cutout も真なら α < 材質のしきい値の画素は捨てる。半透明の三角形の縁の画素は、2 枚が分け合う縁を片方だけが持つ（左と上の縁）。
 //   半透明の物は影を落とさず、Output.Depth には描かない。
 // 両面（材質の doubleSided）: その物の裏の三角形も捨てない。裏の三角形（画面で反時計回り）は光の計算の法線（法線マップの前の n）を裏返す。
-// 空（Scene3d.Scene3dCmd の sky が Some）: 何も描かれない画素を、画素の真ん中の NDC の向き（Scene3d.skyDirectionOf）の LightModel3d.skyModel の色（α 1）で塗る（background は使わない）。
+// 空（Scene3d.Scene3dCmd の sky が Some）: 何も描かれない画素を、画素の真ん中の NDC の向き（Scene3d.Backend.skyDirectionOf）の LightModel3d.skyModel の色（α 1）で塗る（background は使わない）。
 //   Output.Depth では白（一番奥）。かすみは掛けない。
 // ビルボード: 絵の α が billboardCutoff() 未満の画素は捨てる（深度も書かない）。lit が真なら法線をカメラへ向けて同じ光と fog を当てる。
-// 光は Scene3d.pickLights（目に近い順に点光源 8・スポット 2）で選んだ物だけを使う。
+// 光は Scene3d.Backend.pickLights（点光源は視野と画面中央への近さ、スポットはカメラからの距離）で選んだ物だけを使う。
 // 間引き（GL の Render3d と同じ判定）: Scene3d.isOutsideFrustum が真の置いた物（場面のカメラの視錐台の外）と、
-//   isBillboardOutsideFrustum が真のビルボードは三角形を作らない。影の地図は Scene3d.shadowFrustumOf の視錐台で同じく間引く。
+//   isBillboardOutsideFrustum が真のビルボードは三角形を作らない。影の地図は Scene3d.Backend.shadowFrustumOf の視錐台で同じく間引く。
 //   外れる側に倒した判定（画素を 1 つも出さない物だけを間引く）なので、絵は間引かない時と同じ。
 // ジョイント: Scene3d.skinningOf が Some の置いた物は、頂点を GL の Render3d と同じ式で曲げてから写す（式は placedOf の doc。影の地図も同じ形）。
 //
-// 影（GL の Render3d と同じ約束。本文は Scene3d.shadowMatrix の doc・地図を作るのは SoftRaster3d.ShadowMaps）:
+// 影（GL の Render3d と同じ約束。本文は Scene3d.Backend.shadowMatrix の doc・地図を作るのは SoftRaster3d.ShadowMaps）:
 //   影を落とすのは、pickLights の後の並びで shadow が Some の最初のスポット 1 本だけ（2 本目以降の shadow は無視）。
 //   地図 = mapSize × mapSize。置いた物の三角形を表も裏も shadowMatrix で写して near で切り、画素ごとに一番近い z × 0.5 + 0.5。
 //          何も無い画素は 1。ビルボードはスポットの影を落とさない。
 //   地図の画素 = ((x × 0.5 + 0.5) × mapSize, (y × 0.5 + 0.5) × mapSize) の切り捨て（NDC の x・y）。行 0 が NDC の y = −1 側（GL のテクスチャと同じ向き）。
 //   pcf の周りの画素が地図の外に出たら端の画素を読む（GL の CLAMP_TO_EDGE）。
-//   castShadows のビルボードは太陽の影の地図にだけ描く: 板を地面に垂直に立て、横を Scene3d.billboardShadowRightOf の向きにして、絵の α が billboardCutoff() 未満の画素を捨てる。
-//   receiveShadows のビルボード（lit の時）は、画素の絵の中の縦の位置の Scene3d.billboardShadowPointOf で太陽の影を引く（点をずらす向きは太陽への向き）。
+//   castShadows のビルボードは太陽の影の地図にだけ描く: 板を地面に垂直に立て、横を Scene3d.Backend.billboardShadowRightOf の向きにして、絵の α が billboardCutoff() 未満の画素を捨てる。
+//   receiveShadows のビルボード（lit の時）は、画素の絵の中の縦の位置の Scene3d.Backend.billboardShadowPointOf で太陽の影を引く（点をずらす向きは太陽への向き）。
 //   光の w が 0 以下（光の後ろ）の点は、NDC の外と同じく影にしない。
 //   影はスポットの光の量（att × facing × cone）に掛け、環境光・半球・点光源には掛けない。Output.Depth では地図を作らない。
-// 太陽（Scene3d.directionalLightOf が Some の時。式は LightModel3d の頭・影の地図の約束は Scene3d.directionalShadowOf の doc・判定は SoftRaster3d.Sun）:
+// 太陽（Scene3d.Backend.directionalLightOf が Some の時。式は LightModel3d の頭・影の地図の約束は Scene3d.Backend.directionalShadowOf の doc・判定は SoftRaster3d.Sun）:
 //   拡散と鏡面は光の式の木が足す（lightmap の面は拡散を足さず鏡面だけ）。影の割合 sunLit は木の外で画素ごとに 1 回だけ求めて木へ渡す
 //   （法線マップを当てる前の法線で点をずらして地図を引く。ビルボードは receiveShadows の物だけが受け、ほかは 1）。
-//   地図は Scene3d.directionalShadowOf の正射影の行列で、半透明でない置いた物と castShadows のビルボードから作る（Output.Depth では作らない）。
+//   地図は Scene3d.Backend.directionalShadowOf の正射影の行列で、半透明でない置いた物と castShadows のビルボードから作る（Output.Depth では作らない）。
 // WhyNot: 半透明の混ぜを線形の量どうしで行わない — GL は描き先の画面の値の上でハードウェアで混ぜ、MSAA の平均も画面の値どうし。
 //   線形で混ぜるには 3D を別の float の描き先へ描いて貼り直す形が要り、背景の無い場面の縁は 2D の上で結局画面の値で混ざる。
 pub mod SoftRaster3d {
@@ -353,7 +353,7 @@ pub mod SoftRaster3d {
     // WhyNot: 割合を Mat に持たせない — 材質の無い物（頂点の色）も透かす。
     enum Tri { case Tri(Vector[Float64], Float64, Int32, Int32, Float64) }
 
-    /// 置いた物 1 つの材質。組み直した Spec（Param は値に置き換え済み）・cutout の境の α（cutout でなければ 0。Scene3d.cutoutUniformOf）・置いた物の tint r, g, b（線形の量）・法線マップ・emissionIntensity・screenSpaceReflections・transmissionFresnel・clearcoat。
+    /// 置いた物 1 つの材質。組み直した Spec（Param は値に置き換え済み）・cutout の境の α（cutout でなければ 0。Scene3d.Backend.cutoutUniformOf）・置いた物の tint r, g, b（線形の量）・法線マップ・emissionIntensity・screenSpaceReflections・transmissionFresnel・clearcoat。
     enum Mat { case Mat(ShaderEval.CompiledSpec, Float64, Float64, Float64, Float64, Option[NormalMapping], Float64, Bool, Bool, Option[Scene3d.Clearcoat]) }
 
     /// 当てる法線マップ。絵の段の列・strength・0..1 の外の uv を繰り返すか・流れる 2 通りまでの値（Scene3d.withNormalLayers。None なら止めて 1 通り）。
@@ -365,11 +365,11 @@ pub mod SoftRaster3d {
     /// 材質のある置いた物 1 つの、置いた物ごとの光の材料。lightmap = 貼る lightmap・shadowmask = ベイクした影を 2 本目の uv で読む物か（Scene3d.Internal.Baked.isBakedFields）。
     type alias PlacedBake = { lightmap = Option[Baked], shadowmask = Bool }
 
-    /// 置いた物 f の lightmap（Scene3d.lightmapOfFields が Some の時だけ）。絵が無ければ透明な黒で読む（GL の代わりの絵と同じ）。
+    /// 置いた物 f の lightmap（Scene3d.Backend.lightmapOfFields が Some の時だけ）。絵が無ければ透明な黒で読む（GL の代わりの絵と同じ）。
     /// halves = 場面の half の絵の段（SoftRaster3d.Internal.halfChainsOf）。half の絵は colorSpace を見ず線形の量として読む。
     def bakedOf(textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], halves: Map[String, Vector[ShaderEval.HdrTexture]],
                 f: Scene3d.InstanceFields): Option[Baked] =
-        Scene3d.lightmapOfFields(f) |> Option.map(lm -> match Map.get(lm#texture, halves) {
+        Scene3d.Backend.lightmapOfFields(f) |> Option.map(lm -> match Map.get(lm#texture, halves) {
             case Some(hdr) =>
                 { texture = SoftRaster3d.Internal.MipChain.Linear(hdr), srgb = false, intensity = lm#intensity, maxLevels = lm#maxLevels, uvRect = lm#uvRect }
             case None =>
@@ -383,14 +383,14 @@ pub mod SoftRaster3d {
     def matOf(textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], materialTextures: Map[String, Vector[ShaderEval.TexData]],
               tint: Color, hasUv: Bool, copy: Option[ShaderEval.HdrTexture], m: Scene3d.Material3d): Mat =
         let f = Scene3d.materialFieldsOf(m);
-        let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.maxMaterialTextures(), f#spec, f#emission, f#metallicRoughnessShade);
+        let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.Backend.maxMaterialTextures(), f#spec, f#emission, f#metallicRoughnessShade);
         let repeat = f#wrap == Scene3d.Wrap.Repeat;
         // WhyNot: 上限つきの材質で全部の絵の表を作り直さない — matOf は置いた物ごとに呼ばれ、置いた物 × 場面の絵の数になる。材質が読む名前だけを差し替える。
         let capped = if (f#maxMipLevels == Int32.maxValue()) materialTextures
                      else ShaderDoc.materialTexReads(spec, emission, metallicRoughness) |> List.foldLeft((acc, nf) ->
-                         Map.get(fst(nf), materialTextures) |> Option.map(levels -> Map.insert(fst(nf), Vector.take(Scene3d.materialMipLevelsOf(f, Vector.length(levels)), levels), acc))
+                         Map.get(fst(nf), materialTextures) |> Option.map(levels -> Map.insert(fst(nf), Vector.take(Scene3d.Backend.materialMipLevelsOf(f, Vector.length(levels)), levels), acc))
                              |> Option.getWithDefault(acc), materialTextures);
-        let input = { spec = spec, emission = emission, metallicRoughness = metallicRoughness, readsMaterialOcclusion = Scene3d.hasMaterialOcclusion(f),
+        let input = { spec = spec, emission = emission, metallicRoughness = metallicRoughness, readsMaterialOcclusion = Scene3d.Backend.hasMaterialOcclusion(f),
                       params = f#params, textures = capped, repeat = repeat };
         let compiled = match copy {
             case Some(image) => ShaderEval.compileMaterialWithCopy(input, image)
@@ -400,8 +400,8 @@ pub mod SoftRaster3d {
             { texture = Map.getWithDefault((n#texture, Texture3d.mipSpaceOf(Texture3d.TextureUse.NormalMap)), blackTexture(), textures),
               strength = n#strength, repeat = repeat, flows = f#normalFlows });
         let t = Texture3d.srgbToLinearColor(tint);
-        let cc = if (Scene3d.hasClearcoat(f)) f#clearcoat else None;
-        Mat.Mat(compiled, Scene3d.cutoutUniformOf(f), t#r, t#g, t#b, normal, f#emissionIntensity, f#reflections == Scene3d.Reflections.ScreenSpace and Option.nonEmpty(f#metallicRoughnessShade), f#transmissionFresnel and Option.nonEmpty(f#metallicRoughnessShade), cc)
+        let cc = if (Scene3d.Backend.hasClearcoat(f)) f#clearcoat else None;
+        Mat.Mat(compiled, Scene3d.Backend.cutoutUniformOf(f), t#r, t#g, t#b, normal, f#emissionIntensity, f#reflections == Scene3d.Reflections.ScreenSpace and Option.nonEmpty(f#metallicRoughnessShade), f#transmissionFresnel and Option.nonEmpty(f#metallicRoughnessShade), cc)
 
     /// 無い絵の代わり（透明な黒 1 × 1。GL の代わりの絵と同じ）。
     def blackTexture(): Vector[ShaderEval.TexData] = Vector#{ { width = 1, height = 1, pixels = Vector#{0} } }
@@ -448,7 +448,7 @@ pub mod SoftRaster3d {
                     textures: Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]], time: Float64, ao: Option[SoftRaster3d.ScreenEffects.Mask],
                     out: LayerOut): Unit \ IO = region rc {
         let {billboards = sceneBillboards, camera = cam, environment = sceneEnvironment, output = output, psx = scenePsx, sky = sceneSky | _} = scene;
-        let picked = Scene3d.pickLights(scene);
+        let picked = Scene3d.Backend.pickLights(scene);
         let view = Camera3d.viewMatrix(cam);
         let proj = Camera3d.projectionMatrix(cam, Scene3d.aspectOf(scene));
         let isDepth = match output {
@@ -467,7 +467,7 @@ pub mod SoftRaster3d {
         let inks = placed |> List.map(pair -> inkOf(snd(pair), fst(pair))) |> List.toVector;
         let numbered = numberMaterials(Scene3d.instancesOf(scene) |> List.map(placedOf));
         // WhyNot: 半透明の物を 1 段目の勝者の選びに入れない — 勝者は画素に 1 つで、奥の物の色が残らない。
-        let (blendedNumbered, solidNumbered) = List.partition(pair -> Scene3d.isBlendedFields(fst(pair)#fields), numbered);
+        let (blendedNumbered, solidNumbered) = List.partition(pair -> Scene3d.Backend.isBlendedFields(fst(pair)#fields), numbered);
         // 写しを読む材質のある場面（奥行きの書き出しは写さない）は、不透明の物のうち写しを読まない物と読む物に分ける。読む物と半透明の物は写しを作った後に塗る。
         let ssrOn = not Scene3d.Internal.ScreenInputs.reflectionsOff(scene);
         let copying = not isDepth and List.exists(pair -> seesThrough(fst(pair)) or (ssrOn and readsSsr(fst(pair))), numbered);
@@ -500,12 +500,12 @@ pub mod SoftRaster3d {
             case Some(c) => (c#r, c#g, c#b, 1.0)
             case None    => (0.0, 0.0, 0.0, 0.0)
         });
-        let sky = hoist(rc, sceneSky |> Option.map(sk -> (SoftRaster3d.Internal.linearSkyColorsOf(sk), Scene3d.skyBasisOf(scene))));
+        let sky = hoist(rc, sceneSky |> Option.map(sk -> (SoftRaster3d.Internal.linearSkyColorsOf(sk), Scene3d.Backend.skyBasisOf(scene))));
         let reflection = hoist(rc, SoftRaster3d.Internal.reflectionColorsOf(scene));
         let environment = hoist(rc, SoftRaster3d.Internal.environmentLookupOf(textures, halves, scene));
         let shadeEnv = hoist(rc, { time = time, lights = lights, fog = fog, eye = eye, lut = lut, reflection = reflection, environment = environment, affine = screen#affine,
                                    ao = if (isDepth) None else ao, copy = { active = false, right = Vec3.zero(), up = Vec3.zero(), height = 0.0, ssr = None } });
-        let backgroundMap = hoist(rc, Scene3d.backgroundEnvironmentOf(scene) |> Option.flatMap(_ -> environment) |> Option.map(e -> (e, Scene3d.skyBasisOf(scene))));
+        let backgroundMap = hoist(rc, Scene3d.Backend.backgroundEnvironmentOf(scene) |> Option.flatMap(_ -> environment) |> Option.map(e -> (e, Scene3d.Backend.skyBasisOf(scene))));
         let fillAt = (x: Int32, y: Int32) -> match backgroundMap {
             case Some((e, basis)) => SoftRaster3d.Internal.environmentBackgroundAt(e, basis, isDepth, (lw, lh), (x, y))
             case None             => SoftRaster3d.Internal.skyFill(sky, lut, isDepth, (lw, lh), (x, y)) |> Option.getWithDefault(background)
@@ -659,15 +659,15 @@ pub mod SoftRaster3d {
     def solidTrisOf(view: Mat4.Mat4, proj: Mat4.Mat4, screen: Screen, lut: Texture3d.ColorLut, isDepth: Bool, windTime: Float64,
                     frustum: Frustum.Frustum, solidNumbered: List[(Placed, Int32)]): List[Tri] =
         solidNumbered |> List.flatMap(pair ->
-            if (Scene3d.isOutsideFrustumFields(frustum, fst(pair)#fields) or Scene3d.isDitheredOutFields(fst(pair)#fields)) Nil
+            if (Scene3d.Backend.isOutsideFrustumFields(frustum, fst(pair)#fields) or Scene3d.Backend.isDitheredOutFields(fst(pair)#fields)) Nil
             else instanceTris(view, proj, screen, Some(lut), not isDoubleSided(fst(pair)), meshOpacityOf(isDepth, pair), Some(windTime), fst(pair), snd(pair)))
 
     /// 半透明の置いた物の三角形を、目 eye から遠い順に並べた物（視錐台の外と模様で消えた物は除く）。
     @DontInline
     def blendedTrisOf(view: Mat4.Mat4, proj: Mat4.Mat4, screen: Screen, lut: Texture3d.ColorLut, windTime: Float64,
                       frustum: Frustum.Frustum, eye: Vec3.Vec3, blendedNumbered: List[(Placed, Int32)]): Vector[Tri] =
-        Scene3d.blendOrderOf(eye, pair -> fst(pair)#fields, blendedNumbered)
-            |> List.filter(pair -> not Scene3d.isOutsideFrustumFields(frustum, fst(pair)#fields) and not Scene3d.isDitheredOutFields(fst(pair)#fields))
+        Scene3d.Backend.blendOrderOf(eye, pair -> fst(pair)#fields, blendedNumbered)
+            |> List.filter(pair -> not Scene3d.Backend.isOutsideFrustumFields(frustum, fst(pair)#fields) and not Scene3d.Backend.isDitheredOutFields(fst(pair)#fields))
             |> List.flatMap(pair -> instanceTris(view, proj, screen, Some(lut), not isDoubleSided(fst(pair)), fst(pair)#fields#ditherOpacity, Some(windTime), fst(pair), snd(pair)))
             |> List.toVector
 
@@ -680,7 +680,7 @@ pub mod SoftRaster3d {
             billboardTris(view, proj, screen, cam, index, f)
         })
 
-    /// 場面の光（影の地図を描いた後の物）。picked = Scene3d.pickLights で選んだ場面。奥行きの書き出し（isDepth）ではスポットと点光源の影を描かない。
+    /// 場面の光（影の地図を描いた後の物）。picked = Scene3d.Backend.pickLights で選んだ場面。奥行きの書き出し（isDepth）ではスポットと点光源の影を描かない。
     @DontInline
     def sceneLightsOf(scene: Scene3d.Scene3dCmd, picked: Scene3d.Scene3dCmd, isDepth: Bool, materialTextures: Map[String, Vector[ShaderEval.TexData]],
                       solid: List[Placed]): Lights \ IO =

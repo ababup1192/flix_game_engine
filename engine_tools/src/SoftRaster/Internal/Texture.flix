@@ -10,7 +10,7 @@ pub mod SoftRaster.Internal.Texture {
     /// そのビルボードは描かない（材質の Tex は 0 で読む）。"tex3d:" の名前は場面の textures から引く。
     /// 材質・法線マップ・lightmap の絵は Mip.build の段まで作る（描き出したばかりの絵 = レンダーターゲットは段を作らない。GL と同じ）。
     /// 色空間は使い方から Texture3d.mipSpaceOf で決める（同じ名前を色の絵と法線マップに使うと 2 本の段になる）。
-    /// ビルボードだけが読む絵は段 0 だけ（材質の絵の鍵に入れる）。材質の絵の組が Scene3d.maxMaterialTextures() を超えたら、材質の名前ごとに 1 度だけ知らせる。
+    /// ビルボードだけが読む絵は段 0 だけ（材質の絵の鍵に入れる）。材質の絵の組が Scene3d.Backend.maxMaterialTextures() を超えたら、材質の名前ごとに 1 度だけ知らせる。
     // WhyNot: 画素の Vector を場面ごとに作り直さない — 同じ絵を何枚ものビルボードと場面が引くので、名前ごとに 1 回だけ写す。
     pub def sceneTexturesOf(textures: Map[String, BufferedImage], mipSource: MipSource, warnLog: TexWarnLog,
                         scenes: List[Scene3d.RenderCmd]): Map[(String, Texture3d.ColorSpace), Vector[ShaderEval.TexData]] \ IO =
@@ -53,8 +53,8 @@ pub mod SoftRaster.Internal.Texture {
     def warnSceneProblems(warnLog: TexWarnLog, sceneCmds: List[Scene3d.Scene3dCmd], instances: List[Scene3d.Instance3d]): Unit \ IO =
         instances |> List.map(Scene3d.instanceFieldsOf) |> List.forEach(warnNormalMapWithoutUv(warnLog));
         instances |> List.forEach(warnUnusedLightmap(warnLog));
-        sceneCmds |> List.flatMap(s -> Scene3d.droppedLightsWarnings(s) ::: Scene3d.Internal.SkyIrradiance.warningsOf(s)) |> List.forEach(kl -> warnSceneOnce(warnLog, fst(kl), snd(kl)));
-        sceneCmds |> List.filterMap(Scene3d.directionalLightWarning) |> List.forEach(line -> warnSceneOnce(warnLog, "@sun:direction", line))
+        sceneCmds |> List.flatMap(s -> Scene3d.Backend.droppedLightsWarnings(s) ::: Scene3d.Internal.SkyIrradiance.warningsOf(s)) |> List.forEach(kl -> warnSceneOnce(warnLog, fst(kl), snd(kl)));
+        sceneCmds |> List.filterMap(Scene3d.Backend.directionalLightWarning) |> List.forEach(line -> warnSceneOnce(warnLog, "@sun:direction", line))
 
     /// 段まで作る絵の鍵（重ねなし）と、環境マップの鍵にしか無い名前・lightmap の鍵にしか無い名前（無い時の知らせの文面を分ける）。
     type alias MippedKeys = { keys = List[(String, Texture3d.ColorSpace)], environmentOnly = Set[String], lightmapOnly = Set[String] }
@@ -71,12 +71,12 @@ pub mod SoftRaster.Internal.Texture {
             |> List.filter(lm -> not isHalf(lm#texture))
             |> List.map(lm -> sceneTexKeyOf(lm#texture, Texture3d.TextureUse.Lightmap(lm#colorSpace)));
         let materialKeys = materials |> List.flatMap(f -> {
-            let reads = Scene3d.materialTexReadsOf(f);
+            let reads = Scene3d.Backend.materialTexReadsOf(f);
             warnTooManyMaterialTextures(warnLog, f#spec#name, List.length(reads));
-            List.append(List.take(Scene3d.maxMaterialTextures(), reads) |> List.map(r -> sceneTexKeyOf(fst(r), Texture3d.TextureUse.MaterialTexture)),
+            List.append(List.take(Scene3d.Backend.maxMaterialTextures(), reads) |> List.map(r -> sceneTexKeyOf(fst(r), Texture3d.TextureUse.MaterialTexture)),
                         f#normalMap |> Option.toList |> List.map(n -> sceneTexKeyOf(n#texture, Texture3d.TextureUse.NormalMap)))
         });
-        let environmentKeys = sceneCmds |> List.flatMap(Scene3d.environmentTextureNamesOf) |> List.filter(name -> not isHalf(name))
+        let environmentKeys = sceneCmds |> List.flatMap(Scene3d.Backend.environmentTextureNamesOf) |> List.filter(name -> not isHalf(name))
             |> List.map(name -> sceneTexKeyOf(name, Texture3d.TextureUse.MaterialTexture));
         // WhyNot: 材質も読む名前を lightmap の絵と呼ばない — GL は名前ごとに 1 回だけ知らせ、材質の絵として先に引く。
         { keys = List.append(materialKeys, List.append(lightmapKeys, environmentKeys)) |> List.distinct,
@@ -125,9 +125,9 @@ pub mod SoftRaster.Internal.Texture {
         warnSceneOnce(warnLog, "@material-texture:" + name, "scene3d: ${label} '${name}' が見つからない — 0（黒・透明）で読む"
             + "（tex3d: の名前は場面の textures に、ほかは project.json の textures に同名の宣言があるか確認）")
 
-    /// 付けたのに使わない lightmap（Scene3d.lightmapWarning）を、理由と形ごとに 1 度だけ知らせる（lightmap を使わず今の式で描く。GL と同じ）。
+    /// 付けたのに使わない lightmap（Scene3d.Backend.lightmapWarning）を、理由と形ごとに 1 度だけ知らせる（lightmap を使わず今の式で描く。GL と同じ）。
     def warnUnusedLightmap(warnLog: TexWarnLog, i: Scene3d.Instance3d): Unit \ IO =
-        Scene3d.lightmapWarning(i) |> Option.forEach(line ->
+        Scene3d.Backend.lightmapWarning(i) |> Option.forEach(line ->
             warnSceneOnce(warnLog, "@lightmap:" + line + Mesh3d.contentHash(Scene3d.instanceFieldsOf(i)#mesh), line))
 
     /// uv の無い形に法線マップの材質が付いていたら、形ごとに 1 度だけ知らせる（法線マップは当てずに描く。GL と同じ）。
@@ -146,9 +146,9 @@ pub mod SoftRaster.Internal.Texture {
         }
 
     def warnTooManyMaterialTextures(warnLog: TexWarnLog, specName: String, count: Int32): Unit \ IO =
-        if (count <= Scene3d.maxMaterialTextures()) ()
+        if (count <= Scene3d.Backend.maxMaterialTextures()) ()
         else warnSceneOnce(warnLog, "@material-textures:" + specName,
-            "scene3d: 材質 '${specName}' が読む絵の組が ${count} 組ある — ${Scene3d.maxMaterialTextures()} 組目より後ろは 0 で描く（材質の AO の絵が落ちると AO は 1 − strength の暗さになる）")
+            "scene3d: 材質 '${specName}' が読む絵の組が ${count} 組ある — ${Scene3d.Backend.maxMaterialTextures()} 組目より後ろは 0 で描く（材質の AO の絵が落ちると AO は 1 − strength の暗さになる）")
 
     /// 組み込みの放射テクスチャ（Render.lightAt / darkAt が引く）の表。作るのは
     /// drawables がその名前を実際に使うときだけ — 256×256 の画素計算を毎フレームの

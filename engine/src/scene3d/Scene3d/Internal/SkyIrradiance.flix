@@ -12,7 +12,7 @@ pub mod Scene3d.Internal.SkyIrradiance {
     pub def valuesOf(scene: Scene3d.Scene3dCmd): (Float64, Vector[Float64]) =
         let picked = scene#environmentMap
             |> Option.filter(e -> Scene3d.environmentMapFieldsOf(e)#skyContribution > 0.0)
-            |> Option.flatMap(e -> shOf(e) |> Option.map(sh -> (Scene3d.environmentMapFieldsOf(e)#skyContribution, Scene3d.environmentIntensityOf(e), sh)));
+            |> Option.flatMap(e -> shOf(e) |> Option.map(sh -> (Scene3d.environmentMapFieldsOf(e)#skyContribution, Scene3d.Backend.environmentIntensityOf(e), sh)));
         match picked {
             case Some((k, intensity, sh)) =>
                 (k, SphericalHarmonics.coefficientsOf(sh) |> List.flatMap(c -> c#x * intensity :: c#y * intensity :: c#z * intensity :: Nil) |> List.toVector)

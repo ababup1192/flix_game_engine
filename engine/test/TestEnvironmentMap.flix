@@ -51,13 +51,13 @@ mod TestEnvironmentMap {
     /// 強さの負・NaN・無限は 0 として描く。
     @Test
     def testIntensityOfBadValuesIsZero(): Unit \ Assert =
-        let of = (k: Float64) -> Scene3d.environmentIntensityOf(Scene3d.environmentMap(sample()) |> Scene3d.withEnvironmentIntensity(k));
+        let of = (k: Float64) -> Scene3d.Backend.environmentIntensityOf(Scene3d.environmentMap(sample()) |> Scene3d.withEnvironmentIntensity(k));
         Assert.assertTrue(of(-1.0) == 0.0 and of(Float64.nan()) == 0.0 and of(1.0 / 0.0) == 0.0 and of(0.5) == 0.5)
 
     /// 箱の min と max は軸ごとに小さい方を min にそろえる。
     @Test
     def testBoxIsSortedPerAxis(): Unit \ Assert =
-        let b = Scene3d.environmentBoxOf({ min = Vec3.v3(4.0, 0.0, -4.0), max = Vec3.v3(-4.0, 4.0, 4.0), center = Vec3.v3(0.0, 1.5, 0.0) });
+        let b = Scene3d.Backend.environmentBoxOf({ min = Vec3.v3(4.0, 0.0, -4.0), max = Vec3.v3(-4.0, 4.0, 4.0), center = Vec3.v3(0.0, 1.5, 0.0) });
         Assert.assertEq(expected = (-4.0, 0.0, -4.0, 4.0, 4.0, 4.0), (b#min#x, b#min#y, b#min#z, b#max#x, b#max#y, b#max#z))
 
     /// 景色を背景に描くのは asBackground が真で sky が無い時だけ（sky があれば sky が勝つ）。
@@ -69,14 +69,14 @@ mod TestEnvironmentMap {
         let a = { environmentMap = Some(on) | scene };
         let b = { sky = Some(sky) | a };
         let c = { environmentMap = Some(Scene3d.environmentMap(sample())) | scene };
-        Assert.assertTrue(Option.nonEmpty(Scene3d.backgroundEnvironmentOf(a)) and Option.nonEmpty(Scene3d.drawnSkyOf(a))
-                          and Option.isEmpty(Scene3d.backgroundEnvironmentOf(b)) and Option.nonEmpty(Scene3d.drawnSkyOf(b))
-                          and Option.isEmpty(Scene3d.backgroundEnvironmentOf(c)) and Option.isEmpty(Scene3d.drawnSkyOf(c)))
+        Assert.assertTrue(Option.nonEmpty(Scene3d.Backend.backgroundEnvironmentOf(a)) and Option.nonEmpty(Scene3d.Backend.drawnSkyOf(a))
+                          and Option.isEmpty(Scene3d.Backend.backgroundEnvironmentOf(b)) and Option.nonEmpty(Scene3d.Backend.drawnSkyOf(b))
+                          and Option.isEmpty(Scene3d.Backend.backgroundEnvironmentOf(c)) and Option.isEmpty(Scene3d.Backend.drawnSkyOf(c)))
 
     /// 環境マップの絵の名前は読む絵の名前に数える。
     @Test
     def testTextureNamesIncludeTheEnvironmentMap(): Unit \ Assert =
         let scene = Scene3d.scene({ eye = Vec3.zero(), yaw = 0.0, pitch = 0.0, fovY = 1.0, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 }, Vec2.zero());
         let withMap = { environmentMap = Some(Scene3d.environmentMap(sample())) | scene };
-        Assert.assertTrue(Scene3d.environmentTextureNamesOf(scene) == Nil and Scene3d.environmentTextureNamesOf(withMap) == (Texture3d.name(sample()) :: Nil))
+        Assert.assertTrue(Scene3d.Backend.environmentTextureNamesOf(scene) == Nil and Scene3d.Backend.environmentTextureNamesOf(withMap) == (Texture3d.name(sample()) :: Nil))
 }

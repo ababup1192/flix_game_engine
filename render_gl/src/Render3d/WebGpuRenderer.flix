@@ -639,7 +639,7 @@ pub mod Render3d.WebGpuRenderer {
         let variant = passVariantOf(scene);
         let aoView = if (variant#ambientOcclusion) Some(Render3d.WebGpuRenderer.Group0.encodeScreenMask(r, host, target, placed, scene)) else None;
         let sceneGroup = sceneGroupOf(r, target, List.map(st -> st#pass, staged#shadows), staged#environment, variant, aoView, staged#baked);
-        Scene3d.skyWarning(scene) |> Option.forEach(line -> Render3d.ScenePlan.warnOnce(planner, "@sky+background", line));
+        Scene3d.Backend.skyWarning(scene) |> Option.forEach(line -> Render3d.ScenePlan.warnOnce(planner, "@sky+background", line));
         Scene3d.Internal.SkyIrradiance.warningsOf(scene) |> List.forEach(kl -> Render3d.ScenePlan.warnOnce(planner, fst(kl), snd(kl)));
         let {key = placedKey, rect = rect} = placed;
         if (Option.nonEmpty(aoView) and Render3d.ScreenPasses.isShown(scene))
@@ -764,7 +764,7 @@ pub mod Render3d.WebGpuRenderer {
     def ensureEnvironment(r: Renderer, host: Host, source: TextureSource, gen: Int64, scene: Scene3d.Scene3dCmd): Option[(Texture, Int32)] \ IO =
         let RendererData.RendererData({materials = materials, planner = planner | _}) = r;
         let {blankImage = blankImage | _} = bindingsOf(r);
-        Scene3d.environmentTextureNamesOf(scene) |> List.head |> Option.map(name ->
+        Scene3d.Backend.environmentTextureNamesOf(scene) |> List.head |> Option.map(name ->
             match WebGpuMaterials.ensureEnvironmentTexture(materials, source, registeredOf(r, host), gen, name) {
                 case Some(found) => found
                 case None =>

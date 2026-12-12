@@ -32,7 +32,7 @@ mod TestPreload3d {
         let ps = { pointShadows = true, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false };
         let withVariants = App.make(0) |> App.withPreload3d({ variants = _ -> ps :: Nil | App.preload3d(_ -> "k", _ -> Nil) });
         let plain = App.make(0) |> App.withPreload3d(App.preload3d(_ -> "k", _ -> Nil));
-        let variantsOf = (app: App[Int32, {}]) -> App.Internal.Paint.preloadCmd(app, 0, 1) |> Option.map(cmd -> List.map(Scene3d.preloadVariantKey, cmd#variants));
+        let variantsOf = (app: App[Int32, {}]) -> App.Internal.Paint.preloadCmd(app, 0, 1) |> Option.map(cmd -> List.map(Scene3d.Backend.preloadVariantKey, cmd#variants));
         Assert.assertEq(expected = (true, Some("+ps" :: Nil)), (keyOf(withVariants, 0, 1) != keyOf(plain, 0, 1), variantsOf(withVariants)))
 
     /// 頼みの instances は、その時の World でゲームの instances を読む。

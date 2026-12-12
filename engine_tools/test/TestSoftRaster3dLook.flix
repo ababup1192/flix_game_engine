@@ -133,13 +133,13 @@ mod TestSoftRaster3dLook {
     def testDitherOpacityEndsDrawNoneOrAll(): Unit \ {Assert, IO} =
         Assert.assertEq(expected = (0, 16), (ditheredRedCount(0.0, false), ditheredRedCount(1.0, false)))
 
-    // 抜く画素は Scene3d.ditherKeepsPixel と同じ（GL・WebGPU の frag と同じ式）。
+    // 抜く画素は Scene3d.Backend.ditherKeepsPixel と同じ（GL・WebGPU の frag と同じ式）。
     @Test
     def testDitheredPixelsFollowTheSharedPattern(): Unit \ {Assert, IO} =
         let board = solid(quad(red(), 2.0, 2.0, true) :: Nil) |> Scene3d.withDitherOpacity(0.3);
         let img = render(sceneOf(solid(quad(blue(), 4.0, 4.0, true) :: Nil) :: board :: Nil));
         let got = List.range(0, 64) |> List.map(k -> { let (_, r, _, _) = pixel(img, Int32.remainder(k, 8), k / 8); r > 128 });
-        Assert.assertEq(expected = List.range(0, 64) |> List.map(k -> Scene3d.ditherKeepsPixel(Int32.remainder(k, 8), k / 8, 0.3)), got)
+        Assert.assertEq(expected = List.range(0, 64) |> List.map(k -> Scene3d.Backend.ditherKeepsPixel(Int32.remainder(k, 8), k / 8, 0.3)), got)
 
     // Output.Depth にガラスは描かない: 真ん中の灰色は奥（z = 4）の板の距離（near 0・range 8 で 128）。
     @Test

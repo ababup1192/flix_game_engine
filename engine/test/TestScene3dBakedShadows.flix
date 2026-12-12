@@ -76,7 +76,7 @@ mod TestScene3dBakedShadows {
         Scene3d.Internal.Baked.warningsOf(b, frameOf(b, scene), scene) |> List.map(fst)
 
     def slotOfLamp(b: Scene3d.BakedShadows, scene: Scene3d.Scene3dCmd): Scene3d.Internal.Baked.Slot =
-        let atlas = match Scene3d.PointShadows.atlasOf(Scene3d.pickLights(scene)) { case Some(a) => a case None => bug!("atlas が無い") };
+        let atlas = match Scene3d.PointShadows.atlasOf(Scene3d.Backend.pickLights(scene)) { case Some(a) => a case None => bug!("atlas が無い") };
         Vector.get(0, Scene3d.Internal.Baked.slotsOf(b, frameOf(b, scene), atlas#lights))
 
     // ── 合う物だけに付ける ──

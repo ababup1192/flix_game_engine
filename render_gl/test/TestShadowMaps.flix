@@ -13,7 +13,7 @@ mod Render3d.TestShadowMaps {
     def spotPlan(size: Int32, pcf: Int32, index: Int32): Render3d.ShadowPlan[Int32] =
         let spot = { shadow = Some({ mapSize = size, bias = 0.001, pcfRadius = pcf, strength = 1.0 }) | Scene3d.spotLight(Vec3.v3(0.0, 5.0, 0.0), Vec3.zero(), 1.0) };
         let settings = { mapSize = size, bias = 0.001, pcfRadius = pcf, strength = 1.0 };
-        { caster = { matrix = Scene3d.shadowMatrix(spot), frustum = Scene3d.shadowFrustumOf(spot), settings = settings },
+        { caster = { matrix = Scene3d.Backend.shadowMatrix(spot), frustum = Scene3d.Backend.shadowFrustumOf(spot), settings = settings },
           light = Render3d.ShadowLight.Spot(index), plain = Nil, skinned = Nil }
 
     def keysOf(uses: List[List[ShadowMapUse]]): List[List[(Int32, Int32)]] = uses |> List.map(List.map(u -> ShadowMaps.pairOf(u#key)))
@@ -99,7 +99,7 @@ mod Render3d.TestShadowMaps {
     def twoLampAtlas(): Scene3d.PointShadows.Atlas =
         let scene = { pointLights = lampAt(-1.0) :: lampAt(1.0) :: Nil | Render3d.FakeGl.sceneOf(Scene3d.meshInstance(Render3d.FakeGl.plainTriangle(), Mat4.identity()) :: Nil) }
             |> Scene3d.withPointShadows({ maxShadowedLights = 2, mapSize = 32 | Scene3d.pointShadowMap() });
-        match Scene3d.PointShadows.atlasOf(Scene3d.pickLights(scene)) {
+        match Scene3d.PointShadows.atlasOf(Scene3d.Backend.pickLights(scene)) {
             case Some(a) => a
             case None    => bug!("atlas が無い")
         }

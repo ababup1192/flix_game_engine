@@ -1,4 +1,4 @@
-// TestScene3dSun — 太陽の光（平行光源）の純粋な部品（Scene3d.directionalLightOf・directionalShadowOf）。
+// TestScene3dSun — 太陽の光（平行光源）の純粋な部品（Scene3d.Backend.directionalLightOf・directionalShadowOf）。
 // 描き手が読む値の約束（使える太陽の決め方・影の地図の箱の決め方と丸め）を、GL と CPU の描き手に依らずに確かめる。
 
 def sunCamera(eye: Vec3.Vec3, yaw: Float64, pitch: Float64): Camera3d.Camera3d =
@@ -18,7 +18,7 @@ def sunSceneWith(camera: Camera3d.Camera3d, light: Option[Scene3d.DirectionalLig
     { instances = sunTriangle() :: Nil, directionalLight = light | Scene3d.scene(camera, { x = 160.0, y = 90.0 }) }
 
 def sunSetupOf(scene: Scene3d.Scene3dCmd): Scene3d.SunShadowSetup =
-    match Scene3d.directionalShadowOf(scene) {
+    match Scene3d.Backend.directionalShadowOf(scene) {
         case Some(s) => s
         case None    => bug!("TestScene3dSun: 影の設定が作れない")
     }
@@ -30,25 +30,25 @@ def sunShadowScene(camera: Camera3d.Camera3d): Scene3d.Scene3dCmd =
 @Test
 def testSunDirectionIsNormalized(): Unit \ Assert =
     let scene = sunSceneWith(sunCamera(Vec3.zero(), 0.0, 0.0), Some({ direction = Vec3.v3(0.0, -3.0, 0.0) | sunLightOf(None) }));
-    Assert.assertEq(expected = Some((0.0, -1.0, 0.0)), Scene3d.directionalLightOf(scene) |> Option.map(l -> (l#direction#x, l#direction#y, l#direction#z)))
+    Assert.assertEq(expected = Some((0.0, -1.0, 0.0)), Scene3d.Backend.directionalLightOf(scene) |> Option.map(l -> (l#direction#x, l#direction#y, l#direction#z)))
 
 /// 向きの長さが 0・NaN・有限でない物は太陽なし。
 @Test
 def testSunWithoutDirectionIsNone(): Unit \ Assert =
-    let at = (d: Vec3.Vec3) -> Option.isEmpty(Scene3d.directionalLightOf(sunSceneWith(sunCamera(Vec3.zero(), 0.0, 0.0), Some({ direction = d | sunLightOf(None) }))));
+    let at = (d: Vec3.Vec3) -> Option.isEmpty(Scene3d.Backend.directionalLightOf(sunSceneWith(sunCamera(Vec3.zero(), 0.0, 0.0), Some({ direction = d | sunLightOf(None) }))));
     Assert.assertTrue(at(Vec3.zero()) and at(Vec3.v3(Float64.nan(), -1.0, 0.0)) and at(Vec3.v3(Float64.positiveInfinity(), -1.0, 0.0)))
 
 /// intensity が 0 以下・NaN の太陽と、黒い太陽は太陽なし。
 @Test
 def testSunWithoutLightIsNone(): Unit \ Assert =
-    let at = (l: Scene3d.DirectionalLight) -> Option.isEmpty(Scene3d.directionalLightOf(sunSceneWith(sunCamera(Vec3.zero(), 0.0, 0.0), Some(l))));
+    let at = (l: Scene3d.DirectionalLight) -> Option.isEmpty(Scene3d.Backend.directionalLightOf(sunSceneWith(sunCamera(Vec3.zero(), 0.0, 0.0), Some(l))));
     Assert.assertTrue(at({ intensity = 0.0 | sunLightOf(None) }) and at({ intensity = -1.0 | sunLightOf(None) })
                       and at({ intensity = Float64.nan() | sunLightOf(None) }) and at({ color = Color.rgb(0.0, 0.0, 0.0) | sunLightOf(None) }))
 
 /// 使わない太陽は理由を 1 行返し、使える太陽と太陽の無い場面は返さない。
 @Test
 def testSunWarningNamesWhyUnused(): Unit \ Assert =
-    let warn = (l: Option[Scene3d.DirectionalLight]) -> Scene3d.directionalLightWarning(sunSceneWith(sunCamera(Vec3.zero(), 0.0, 0.0), l));
+    let warn = (l: Option[Scene3d.DirectionalLight]) -> Scene3d.Backend.directionalLightWarning(sunSceneWith(sunCamera(Vec3.zero(), 0.0, 0.0), l));
     Assert.assertTrue(Option.nonEmpty(warn(Some({ intensity = 0.0 | sunLightOf(None) }))) and Option.nonEmpty(warn(Some({ direction = Vec3.zero() | sunLightOf(None) })))
                       and Option.isEmpty(warn(Some(sunLightOf(None)))) and Option.isEmpty(warn(None)))
 
@@ -57,12 +57,12 @@ def testSunWarningNamesWhyUnused(): Unit \ Assert =
 def testNoShadowMapWhenUnused(): Unit \ Assert =
     let camera = sunCamera(Vec3.zero(), 0.0, 0.0);
     let base = sunShadowScene(camera);
-    let none = (s: Scene3d.Scene3dCmd) -> Option.isEmpty(Scene3d.directionalShadowOf(s));
+    let none = (s: Scene3d.Scene3dCmd) -> Option.isEmpty(Scene3d.Backend.directionalShadowOf(s));
     Assert.assertTrue(none({ output = Scene3d.Output.Depth({ near = 0.0, range = 10.0 }) | base }) and none({ instances = Nil | base })
                       and none(sunSceneWith(camera, Some(sunLightOf(Some({ mapSize = 0 | sunShadowSettings() })))))
                       and none(sunSceneWith(camera, None)) and none(sunSceneWith(camera, Some(sunLightOf(None))))
                       and none(sunSceneWith(camera, Some(sunLightOf(Some({ distance = 0.5 | sunShadowSettings() })))))
-                      and Option.nonEmpty(Scene3d.directionalShadowOf(base)))
+                      and Option.nonEmpty(Scene3d.Backend.directionalShadowOf(base)))
 
 /// distance はカメラの far で頭打ち（min(distance, far)）になり、薄める幅はその 1 割。
 @Test
@@ -137,14 +137,14 @@ def testShadowSettingsAreClamped(): Unit \ Assert =
 @Test
 def testSpotShadowNearFollowsRange(): Unit \ Assert =
     let spotOf = (range: Float64) -> { range = range | Scene3d.spotLight(Vec3.v3(0.0, 1.4, 0.0), Vec3.v3(0.5, 1.0, 0.2), 1.2) };
-    Assert.assertEq(expected = (0.03, 1.0), (Scene3d.shadowCamera(spotOf(3.0))#near, Scene3d.shadowCamera(spotOf(200.0))#near))
+    Assert.assertEq(expected = (0.03, 1.0), (Scene3d.Backend.shadowCamera(spotOf(3.0))#near, Scene3d.Backend.shadowCamera(spotOf(200.0))#near))
 
 /// スポットの影の bias は near が 1 の光（range 200）ではそのまま・range 8（near 0.08）では bias × 0.08 × 7 / 7.92 に縮める。
 @Test
 def testSpotShadowBiasScalesWithNear(): Unit \ Assert =
     let spotOf = (range: Float64) -> { range = range | Scene3d.spotLight(Vec3.v3(0.0, 3.0, 0.0), Vec3.zero(), 1.0) };
-    let scaled = Scene3d.spotShadowDepthBiasOf(spotOf(8.0), 0.005);
-    Assert.assertTrue(Scene3d.spotShadowDepthBiasOf(spotOf(200.0), 0.005) == 0.005 and Float64.abs(scaled - 0.005 * 0.08 * 7.0 / 7.92) < 1.0e-12)
+    let scaled = Scene3d.Backend.spotShadowDepthBiasOf(spotOf(8.0), 0.005);
+    Assert.assertTrue(Scene3d.Backend.spotShadowDepthBiasOf(spotOf(200.0), 0.005) == 0.005 and Float64.abs(scaled - 0.005 * 0.08 * 7.0 / 7.92) < 1.0e-12)
 
 // ════════════════════════════════════════════════════════════════════
 // 箱を粗い格子で動かす（snapCells）
@@ -243,5 +243,5 @@ def testSoftnessEnablesPcssVariant(): Unit \ Assert =
     let vSoft = Scene3d.preloadVariantOf(soft);
     Assert.assertTrue(sunSetupOf(plain)#softnessScale == 0.0 and sunSetupOf(soft)#softnessScale > 0.0
                       and not vPlain#softShadows and vSoft#softShadows
-                      and not String.contains(substr = "+pcss", Scene3d.preloadVariantKey(vPlain))
-                      and String.contains(substr = "+pcss", Scene3d.preloadVariantKey(vSoft)))
+                      and not String.contains(substr = "+pcss", Scene3d.Backend.preloadVariantKey(vPlain))
+                      and String.contains(substr = "+pcss", Scene3d.Backend.preloadVariantKey(vSoft)))

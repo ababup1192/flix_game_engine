@@ -68,7 +68,7 @@ mod Render3d.WebGpuShadowBoards {
         place = Array[Float32, Static] -> Buffer \ IO, context = Render3d.SceneList.Context, gen = Int64
     }
 
-    /// 場面の castShadows の板 1 枚（来た順）。board = 場面の板・cast = 影の板（Scene3d.shadowCasterFieldsOf）・key = 中身の鍵（0 = 見分けない）・
+    /// 場面の castShadows の板 1 枚（来た順）。board = 場面の板・cast = 影の板（Scene3d.Backend.shadowCasterFieldsOf）・key = 中身の鍵（0 = 見分けない）・
     /// spot = 絵と位置の鍵（0 = 見分けない）。
     type alias Candidate = { board = Scene3d.Billboard3d, cast = Scene3d.BillboardFields, key = Int64, spot = Int64 }
 
@@ -104,13 +104,13 @@ mod Render3d.WebGpuShadowBoards {
     }
 
     /// 場面 scene（識別 id = idOf）の太陽の地図へ毎コマ描く板（Render3d.ShadowMaps.buildPassesWith の sunBoards）: castShadows の板のうち、視錐台 frustum の中で、
-    /// 動かない板の集まりに入っていない物（来た順・大きさは Scene3d.shadowCasterFieldsOf）。コマに 1 回、続けて同じだったコマ数を数え、集まりを決め直す。
+    /// 動かない板の集まりに入っていない物（来た順・大きさは Scene3d.Backend.shadowCasterFieldsOf）。コマに 1 回、続けて同じだったコマ数を数え、集まりを決め直す。
     /// right = 板の横の向き（影の地図の板は太陽へ向けて立てるので、向きが替われば影の形が替わる）。
     pub def sunBoardsOf(b: Boards, id: String, inputs: Inputs, frustum: Frustum.Frustum, scene: Scene3d.Scene3dCmd, right: Vec3.Vec3): List[Scene3d.BillboardFields] \ IO =
         let found = scene#billboards |> List.filterMap(board -> {
             let f = Scene3d.billboardFieldsOf(board);
             if (f#castShadows and Scene3d.Internal.Instances.hasShadowCasterSize(f)) {
-                let cast = Scene3d.shadowCasterFieldsOf(f);
+                let cast = Scene3d.Backend.shadowCasterFieldsOf(f);
                 let (key, spot) = contentKeyOf(inputs, cast);
                 Some({ board = board, cast = cast, key = key, spot = spot })
             } else None

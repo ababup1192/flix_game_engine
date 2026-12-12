@@ -66,7 +66,7 @@ pub mod Decal3d.Internal.Merge {
     /// 貼らない的の知らせの鍵と、その言い方。
     def skipReasonOf(f: Scene3d.InstanceFields): Option[(String, String)] =
         if (Option.nonEmpty(f#pose) or Option.nonEmpty(Mesh3d.skinJoints(f#mesh))) Some(("decal-skinned-target", "骨つきの的"))
-        else if (Scene3d.isBlendedFields(f)) Some(("decal-blended-target", "半透明の的"))
+        else if (Scene3d.Backend.isBlendedFields(f)) Some(("decal-blended-target", "半透明の的"))
         else None
 
     /// 箱が的のバインドポーズの境界に掛かる時だけ言う（弾が骨つきの物の近くを通っただけでは黙る）。
@@ -117,7 +117,7 @@ pub mod Decal3d.Internal.Merge {
         if (count >= 2) "${base}${k + 1}" else base
 
     def instanceOf(f: Scene3d.InstanceFields, name: String, material: Scene3d.Material3d, polys: List[List[Clip.Vertex]]): Scene3d.Instance3d =
-        let lightmap = Scene3d.lightmapOfFields(f) |> Option.filter(_ -> Option.nonEmpty(Mesh3d.uvs2(f#mesh)));
+        let lightmap = Scene3d.Backend.lightmapOfFields(f) |> Option.filter(_ -> Option.nonEmpty(Mesh3d.uvs2(f#mesh)));
         let placed = Scene3d.meshInstance(meshOrBug(Option.nonEmpty(lightmap), polys), Mat4.identity())
             |> Scene3d.withMaterial(material)
             |> Scene3d.withTint(f#tint)

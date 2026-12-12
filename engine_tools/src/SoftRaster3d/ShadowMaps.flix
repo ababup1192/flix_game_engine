@@ -12,25 +12,25 @@ mod SoftRaster3d.ShadowMaps {
         match caster {
             case None => None
             case Some((index, spot, sm)) =>
-                let rows = rowMajorOf(Scene3d.shadowMatrix(spot));
+                let rows = rowMajorOf(Scene3d.Backend.shadowMatrix(spot));
                 let limits = Scene3d.shadowLimits();
                 let size = Int32.min(sm#mapSize, limits#mapSize);
                 let pcf = Int32.min(sm#pcfRadius, limits#pcfRadius);
-                let cam = Scene3d.shadowCamera(spot);
+                let cam = Scene3d.Backend.shadowCamera(spot);
                 let eye = { view = Camera3d.viewMatrix(cam), proj = Camera3d.projectionMatrix(cam, 1.0), projection = Projection.Perspective(cam#near) };
-                let map = buildShadowMap(instances, noBillboards(), eye, Scene3d.shadowFrustumOf(spot), size);
-                spotShadowOf(index * LightModel3d.spotStride(), rows, size, Scene3d.spotShadowDepthBiasOf(spot, sm#bias), pcf, sm#strength, map)
+                let map = buildShadowMap(instances, noBillboards(), eye, Scene3d.Backend.shadowFrustumOf(spot), size);
+                spotShadowOf(index * LightModel3d.spotStride(), rows, size, Scene3d.Backend.spotShadowDepthBiasOf(spot, sm#bias), pcf, sm#strength, map)
         }
 
-    /// 場面の太陽（Scene3d.directionalLightOf）と、その影の地図（Scene3d.directionalShadowOf の箱で、影を落とす物から作る）。
+    /// 場面の太陽（Scene3d.Backend.directionalLightOf）と、その影の地図（Scene3d.Backend.directionalShadowOf の箱で、影を落とす物から作る）。
     /// textureOf = ビルボードの絵の名前 → 段 0 の絵（castShadows のビルボードを影の地図に描く）。
     pub def buildSunLight(instances: List[Placed], textureOf: String -> Option[ShaderEval.TexData], scene: Scene3d.Scene3dCmd): SoftRaster3d.Sun.Light \ IO =
-        let light = Scene3d.directionalLightOf(scene);
-        let shadow = Scene3d.directionalShadowOf(scene) |> Option.map(setup -> {
+        let light = Scene3d.Backend.directionalLightOf(scene);
+        let shadow = Scene3d.Backend.directionalShadowOf(scene) |> Option.map(setup -> {
             let eye = { view = Mat4.identity(), proj = setup#matrix, projection = Projection.Orthographic };
-            let toward = light |> Option.map(l -> Scene3d.sunTermsOf(l)#toward) |> Option.getWithDefault(Vec3.v3(0.0, 1.0, 0.0));
-            let right = Scene3d.billboardShadowRightOfScene(scene);
-            let casters = Scene3d.shadowCastingBillboardsOf(setup#frustum, scene) |> List.filterMap(f -> textureOf(f#texture) |> Option.map(tex -> (f, tex, right)));
+            let toward = light |> Option.map(l -> Scene3d.Backend.sunTermsOf(l)#toward) |> Option.getWithDefault(Vec3.v3(0.0, 1.0, 0.0));
+            let right = Scene3d.Backend.billboardShadowRightOfScene(scene);
+            let casters = Scene3d.Backend.shadowCastingBillboardsOf(setup#frustum, scene) |> List.filterMap(f -> textureOf(f#texture) |> Option.map(tex -> (f, tex, right)));
             let basis = { right = right, up = Vec3.v3(0.0, 1.0, 0.0), facing = toward };
             SoftRaster3d.Sun.shadowOf(setup, scene#camera#eye, buildShadowMap(instances, { casters = casters, basis = basis }, eye, setup#frustum, setup#mapSize))
         });
@@ -51,7 +51,7 @@ mod SoftRaster3d.ShadowMaps {
         let view = eye#view;
         let proj = eye#proj;
         let screen = { w = Int32.toFloat64(n), h = Int32.toFloat64(n), projection = eye#projection, vertexSnap = 0.0, affine = 0.0 };
-        let meshTris = instances |> List.filter(f -> not Scene3d.isOutsideFrustumFields(frustum, f#fields))
+        let meshTris = instances |> List.filter(f -> not Scene3d.Backend.isOutsideFrustumFields(frustum, f#fields))
             |> List.flatMap(f -> instanceTris(view, proj, screen, None, false, 1.0, None, f, -1));
         let casterTris = List.zipWithIndex(billboards#casters) |> List.flatMap(entry -> {
             let (index, (f, _, right)) = entry;

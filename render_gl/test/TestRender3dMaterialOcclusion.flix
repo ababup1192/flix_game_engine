@@ -26,7 +26,7 @@ mod Render3d.TestRender3dMaterialOcclusion {
     /// ARM の絵は occlusion と metallicRoughness で 1 組（base と arm の 2 組）。
     @Test
     def testArmIsOneTextureRead(): Unit \ Assert =
-        Assert.assertEq(expected = "tex3d:base" :: "tex3d:arm" :: Nil, Scene3d.materialTexReadsOf(armMaterial()) |> List.map(fst))
+        Assert.assertEq(expected = "tex3d:base" :: "tex3d:arm" :: Nil, Scene3d.Backend.materialTexReadsOf(armMaterial()) |> List.map(fst))
 
     /// AO の付いた GLSL の frag は metalRough を vec3 で受ける。
     @Test

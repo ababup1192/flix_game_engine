@@ -1,6 +1,9 @@
-// TestScene3d — 3D の場面の純粋な部品（Mat4・Transform3d・Camera3d・Mesh3d・Scene3d.pickLights）。
+// TestScene3d — 3D の場面の純粋な部品（Mat4・Transform3d・Camera3d・Mesh3d・Scene3d.Backend.pickLights）。
 // 座標の約束（左手系・yaw 0 で +Z・+X が画面の右・表の面は外から見て時計回り）が崩れていないかを、
 // 鏡写しや巻き方の裏返しで値が変わる問いで確かめる。
+
+import java.lang.Object
+import java.lang.ref.WeakReference
 
 // ════════════════════════════════════════════════════════════════════
 // 共通
@@ -211,7 +214,7 @@ def testMesh3dFromPolygonsKeepsClockwiseWindingFacingOut(): Unit \ Assert =
                     (Vector.toList(Mesh3d.indices(mesh)), firstNormal))
 
 // ════════════════════════════════════════════════════════════════════
-// Scene3d.pickLights
+// Scene3d.Backend.pickLights
 // ════════════════════════════════════════════════════════════════════
 
 /// 目が全部の球の中にある点光源 9 本（目からの距離 9・1・2…8）からは、目に近い 8 本（距離 1〜8）が元の並びの順で残る。
@@ -221,7 +224,7 @@ def testPickLightsInsideTheSpheresKeepsTheEightClosest(): Unit \ Assert =
                  pointLightAt(5.0) :: pointLightAt(6.0) :: pointLightAt(7.0) :: pointLightAt(8.0) :: Nil;
     let cmd = { pointLights = lights | Scene3d.scene(cameraAt(Vec3.zero(), 0.0), { x = 200.0, y = 100.0 }) };
     Assert.assertEq(expected = List.drop(1, lights) |> List.map(l -> Vec3.length(l#position)),
-                    Scene3d.pickLights(cmd)#pointLights |> List.map(l -> Vec3.length(l#position)))
+                    Scene3d.Backend.pickLights(cmd)#pointLights |> List.map(l -> Vec3.length(l#position)))
 
 /// 目の前 10 の所に横へ 0・±0.5・±1・±1.5・±2 と並べた小さな点光源 9 本（並びは真ん中から外へ）。
 def rowOfNineLights(): List[Scene3d.PointLight] =
@@ -231,24 +234,34 @@ def rowOfNineLights(): List[Scene3d.PointLight] =
 def rowOfNineScene(eye: Vec3.Vec3): Scene3d.Scene3dCmd =
     { pointLights = rowOfNineLights() | Scene3d.scene(cameraAt(eye, 0.0), { x = 200.0, y = 100.0 }) }
 
+/// 点光源とスポットが両方とも上限ちょうどなら、描画のたびに同じ内容の場面を再構築しない。
+@Test
+def testPickLightsReusesSceneAtBothLimits(): Unit \ { IO, Assert } =
+    let spot = Scene3d.spotLight(Vec3.zero(), Vec3.v3(0.0, 0.0, 1.0), 1.0);
+    let cmd = { pointLights = List.take(3, rowOfNineLights()),
+                spotLights = List.repeat(Scene3d.maxSpotLights(), spot) | rowOfNineScene(Vec3.zero()) }
+              |> Scene3d.withMaxPointLights(3);
+    let original = new WeakReference(unchecked_cast(cmd as Object));
+    Assert.assertTrue(original.refersTo(unchecked_cast(Scene3d.Backend.pickLights(cmd) as Object)))
+
 /// 8 本以下の点光源は、並びも intensity もそのまま。
 @Test
 def testPickLightsKeepsEightOrFewerAsIs(): Unit \ Assert =
     let cmd = { pointLights = List.take(8, rowOfNineLights()) | rowOfNineScene(Vec3.zero()) };
     Assert.assertEq(expected = List.take(8, rowOfNineLights()) |> List.map(l -> (l#position#x, l#intensity)),
-                    Scene3d.pickLights(cmd)#pointLights |> List.map(l -> (l#position#x, l#intensity)))
+                    Scene3d.Backend.pickLights(cmd)#pointLights |> List.map(l -> (l#position#x, l#intensity)))
 
 /// 横に並べた 9 本は画面の真ん中に近い 8 本が残り、8 番目と 9 番目が同じ近さ（±2）なら残った ±2 の強さは 0・ほかの 7 本は元の 1。
 @Test
 def testPickLightsFadesTheEighthToZeroAtATie(): Unit \ Assert =
-    let picked = Scene3d.pickLights(rowOfNineScene(Vec3.zero()))#pointLights;
+    let picked = Scene3d.Backend.pickLights(rowOfNineScene(Vec3.zero()))#pointLights;
     Assert.assertEq(expected = (0.0 :: 0.5 :: -0.5 :: 1.0 :: -1.0 :: 1.5 :: -1.5 :: 2.0 :: Nil, 7.0),
                     (picked |> List.map(l -> l#position#x), picked |> List.foldLeft((acc, l) -> acc + l#intensity, 0.0)))
 
 /// 目を少し右へずらして +2 が 8 番目に入れ替わっても、+2 の強さは 0 に近い（境をまたいでぱっと点かない）。
 @Test
 def testPickLightsSwapAtTheBorderStaysDark(): Unit \ Assert =
-    let picked = Scene3d.pickLights(rowOfNineScene(Vec3.v3(0.01, 0.0, 0.0)))#pointLights;
+    let picked = Scene3d.Backend.pickLights(rowOfNineScene(Vec3.v3(0.01, 0.0, 0.0)))#pointLights;
     let edge = picked |> List.filter(l -> Float64.abs(l#position#x) > 1.9);
     Assert.assertEq(expected = (2.0 :: Nil, true), (edge |> List.map(l -> l#position#x), edge |> List.forAll(l -> l#intensity < 0.05)))
 
@@ -257,7 +270,7 @@ def testPickLightsSwapAtTheBorderStaysDark(): Unit \ Assert =
 def testPickLightsDropsLightsOutsideTheFrustum(): Unit \ Assert =
     let behind = { position = Vec3.v3(0.0, 0.0, -1.0), range = 0.3 | pointLightAt(0.0) };
     let cmd = { pointLights = behind :: List.take(8, rowOfNineLights()) | rowOfNineScene(Vec3.zero()) };
-    Assert.assertEq(expected = false, Scene3d.pickLights(cmd)#pointLights |> List.exists(l -> l#position#z < 0.0))
+    Assert.assertEq(expected = false, Scene3d.Backend.pickLights(cmd)#pointLights |> List.exists(l -> l#position#z < 0.0))
 
 /// 見下ろしのカメラ（高さ 13・pitch 0.82）では、目に近い画面の下の端の 8 本より、画面の真ん中の奥の 1 本を先に選ぶ。
 @Test
@@ -267,7 +280,7 @@ def testPickLightsPrefersTheScreenCenterOverTheEye(): Unit \ Assert =
     let bottom = List.range(0, 8) |> List.map(i -> lamp(-3.5 + Int32.toFloat64(i), -1.0));
     let center = Vec3.add(camera#eye, Vec3.mul(Camera3d.forward(camera), 16.0));
     let cmd = { pointLights = bottom ::: lamp(center#x, center#z) :: Nil | Scene3d.scene(camera, { x = 200.0, y = 120.0 }) };
-    Assert.assertEq(expected = true, Scene3d.pickLights(cmd)#pointLights |> List.exists(l -> l#position#z > 0.0))
+    Assert.assertEq(expected = true, Scene3d.Backend.pickLights(cmd)#pointLights |> List.exists(l -> l#position#z > 0.0))
 
 /// 目のすぐ後ろの手に持つ灯り（range 6）は、画面の真ん中の小さな光 8 本より先に選ばれ、元の強さのまま。
 @Test
@@ -275,7 +288,7 @@ def testPickLightsKeepsAHeldLightJustBehindTheEye(): Unit \ Assert =
     let held = { position = Vec3.v3(0.0, -0.3, -0.2), range = 6.0, intensity = 3.0 | pointLightAt(0.0) };
     let cmd = { pointLights = List.take(8, rowOfNineLights()) ::: held :: Nil | rowOfNineScene(Vec3.zero()) };
     Assert.assertEq(expected = 3.0 :: Nil,
-                    Scene3d.pickLights(cmd)#pointLights |> List.filter(l -> l#position#z < 0.0) |> List.map(l -> l#intensity))
+                    Scene3d.Backend.pickLights(cmd)#pointLights |> List.filter(l -> l#position#z < 0.0) |> List.map(l -> l#intensity))
 
 /// range が 0 の光と intensity が 0 の光は、9 本以上の時に枠を取らない（画面の真ん中にあっても選ばない）。
 @Test
@@ -284,13 +297,13 @@ def testPickLightsSkipsLightsThatLightNothing(): Unit \ Assert =
     let dark = { position = Vec3.v3(0.0, 0.0, 10.0), intensity = 0.0 | pointLightAt(0.0) };
     let cmd = { pointLights = dead :: dark :: List.take(8, rowOfNineLights()) | rowOfNineScene(Vec3.zero()) };
     Assert.assertEq(expected = (8, false),
-                    (List.length(Scene3d.pickLights(cmd)#pointLights), Scene3d.pickLights(cmd)#pointLights |> List.exists(l -> l#range <= 0.0 or l#intensity <= 0.0)))
+                    (List.length(Scene3d.Backend.pickLights(cmd)#pointLights), Scene3d.Backend.pickLights(cmd)#pointLights |> List.exists(l -> l#range <= 0.0 or l#intensity <= 0.0)))
 
 /// 横に並べた 9 本を見る目を −0.02 から 0.001 ずつ 40 歩右へずらして ±2 の順位が入れ替わっても、どの光の強さも 1 歩で 0.2 より大きく跳ばない。
 @Test
 def testPickLightsChangesSmoothlyWhileTheEyeSlides(): Unit \ Assert =
     let strengths = (k: Int32) -> {
-        let picked = Scene3d.pickLights(rowOfNineScene(Vec3.v3(Int32.toFloat64(k - 20) * 0.001, 0.0, 0.0)))#pointLights;
+        let picked = Scene3d.Backend.pickLights(rowOfNineScene(Vec3.v3(Int32.toFloat64(k - 20) * 0.001, 0.0, 0.0)))#pointLights;
         rowOfNineLights() |> List.map(l -> picked |> List.find(p -> Float64.abs(p#position#x - l#position#x) < 1.0e-9)
                                               |> Option.map(p -> p#intensity) |> Option.getWithDefault(0.0))
     };
@@ -304,7 +317,7 @@ def testDroppedLightsCountsOnlyOverTheLimit(): Unit \ Assert =
     let cmd = { pointLights = lights, spotLights = Scene3d.spotLight(Vec3.zero(), { x = 0.0, y = 0.0, z = 1.0 }, 1.0) :: Nil
                 | Scene3d.scene(cameraAt(Vec3.zero(), 0.0), { x = 200.0, y = 100.0 }) };
     let d = Scene3d.droppedLightsOf(cmd);
-    Assert.assertEq(expected = (1, 0, "@lights:point" :: Nil), (d#points, d#spots, Scene3d.droppedLightsWarnings(cmd) |> List.map(fst)))
+    Assert.assertEq(expected = (1, 0, "@lights:point" :: Nil), (d#points, d#spots, Scene3d.Backend.droppedLightsWarnings(cmd) |> List.map(fst)))
 
 /// 画面に全部が入る点光源 10 本の場面と、スポットを上限より 2 本多く持つ場面の列: 上限を超えた本数の合計は点 2・スポット 2 で、
 /// pickLights が外した本数と同じ。
@@ -316,8 +329,8 @@ def testDroppedLightsOfScenesSumsWhatPickLightsDrops(): Unit \ Assert =
     let spots = { spotLights = List.repeat(Scene3d.maxSpotLights() + 2, spot) | base };
     let cmds = (points :: spots :: Nil) |> List.map(c -> { at = Vec2.zero(), clip = None, scene = c });
     let removed = (pick: Scene3d.Scene3dCmd -> Int32) -> cmds |> List.foldLeft((acc, c) -> acc + pick(c#scene), 0);
-    let removedPoints = removed(c -> List.length(c#pointLights) - List.length(Scene3d.pickLights(c)#pointLights));
-    let removedSpots = removed(c -> List.length(c#spotLights) - List.length(Scene3d.pickLights(c)#spotLights));
+    let removedPoints = removed(c -> List.length(c#pointLights) - List.length(Scene3d.Backend.pickLights(c)#pointLights));
+    let removedSpots = removed(c -> List.length(c#spotLights) - List.length(Scene3d.Backend.pickLights(c)#spotLights));
     let d = Scene3d.droppedLightsOfScenes(cmds);
     Assert.assertEq(expected = ((2, 2), (2, 2)), ((d#points, d#spots), (removedPoints, removedSpots)))
 
@@ -352,23 +365,23 @@ def testMaterialKeyIgnoresFieldsOutsideTheTree(): Unit \ Assert =
     Assert.assertEq(expected = keyOf(base), keyOf(changed))
 
 // ════════════════════════════════════════════════════════════════════
-// Scene3d.shadowMatrix
+// Scene3d.Backend.shadowMatrix
 // ════════════════════════════════════════════════════════════════════
 
 /// スポットライトの影の行列は、target の点を光の NDC の真ん中（x・y が 0）へ写す。
 @Test
 def testShadowMatrixCentersTarget(): Unit \ Assert =
     let spot = { range = 200.0 | Scene3d.spotLight({ x = 3.0, y = 40.0, z = -7.0 }, { x = 10.0, y = 0.0, z = 5.0 }, 1.2) };
-    let ndc = Mat4.applyPerspective(Scene3d.shadowMatrix(spot), spot#target);
+    let ndc = Mat4.applyPerspective(Scene3d.Backend.shadowMatrix(spot), spot#target);
     Assert.assertTrue(ndc |> Option.exists(q -> Float64.abs(q#x) < 0.000001 and Float64.abs(q#y) < 0.000001))
 
 // ════════════════════════════════════════════════════════════════════
-// Scene3d.spotConeOf
+// Scene3d.Backend.spotConeOf
 // ════════════════════════════════════════════════════════════════════
 
 /// 縦の画角 1.0 のスポットの、innerFovY ごとの円錐の縁の cos。
 def coneWith(innerFovY: Option[Float64]): (Float64, Float64) =
-    let edge = Scene3d.spotConeOf({ innerFovY = innerFovY | Scene3d.spotLight(Vec3.zero(), Vec3.v3(0.0, 0.0, 1.0), 1.0) });
+    let edge = Scene3d.Backend.spotConeOf({ innerFovY = innerFovY | Scene3d.spotLight(Vec3.zero(), Vec3.v3(0.0, 0.0, 1.0), 1.0) });
     (edge#outerCos, edge#innerCos)
 
 /// None は fovY × 0.8（半角 0.4）・Some(0.6) は半角 0.3。外側はどちらも半角 0.5。
@@ -442,11 +455,11 @@ def testTextureKeepsFactors(): Unit \ Assert =
                     (Scene3d.materialFieldsOf(textured)#metallicRoughness |> Option.map(mr -> (mr#metallic, mr#roughness, mr#texture)),
                      Scene3d.materialFieldsOf(rewritten)#metallicRoughness |> Option.map(mr -> (mr#metallic, mr#roughness, mr#texture))))
 
-/// 絵は Scene3d.textureNamesOf に入る（描き出しの鍵が絵の中身を読む）。
+/// 絵は Scene3d.Backend.textureNamesOf に入る（描き出しの鍵が絵の中身を読む）。
 @Test
 def testTextureNamesIncludeTheMetallicRoughnessTexture(): Unit \ Assert =
     let m = Scene3d.withMetallicRoughnessTexture("tex3d:orm", plainMaterial());
-    Assert.assertEq(expected = true, List.memberOf("tex3d:orm", Scene3d.textureNamesOf(Scene3d.meshInstance(Mesh3d.fromPolygons(Nil), Mat4.identity()) |> Scene3d.withMaterial(m))))
+    Assert.assertEq(expected = true, List.memberOf("tex3d:orm", Scene3d.Backend.textureNamesOf(Scene3d.meshInstance(Mesh3d.fromPolygons(Nil), Mat4.identity()) |> Scene3d.withMaterial(m))))
 
 /// withMaxPointLights の上限 1・2・4 × 候補 limit+1..8 × 同点ケースで範囲外例外も光消滅も起きない。
 @Test
@@ -457,7 +470,7 @@ def testWithMaxPointLightsLowLimitsSafeAndKeepTiedLightAlive(): Unit \ Assert =
         |> List.map(x -> { intensity = 2.0 | Scene3d.pointLight(Vec3.v3(x, 2.0, 0.0), 12.0) });
     let checkLimit = (lim: Int32) -> {
         let base = { pointLights = lights8 | Scene3d.scene(cam, { x = 320.0, y = 180.0 }) } |> Scene3d.withMaxPointLights(lim);
-        let picked = Scene3d.pickLights(base)#pointLights;
+        let picked = Scene3d.Backend.pickLights(base)#pointLights;
         let allPositive = picked |> List.forAll(l -> l#intensity > 0.0);
         List.length(picked) == lim and allPositive and Scene3d.droppedLightsOf(base)#points == 8 - lim
     };

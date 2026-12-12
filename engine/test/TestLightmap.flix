@@ -109,7 +109,7 @@ def testSkinnedIsNotUsed(): Unit \ Assert =
 
 @Test
 def testUsableLightmapHasNoWarning(): Unit \ Assert =
-    Assert.assertEq(expected = None, Scene3d.lightmapWarning(lmPlaced(Scene3d.lightmap(lmName()))))
+    Assert.assertEq(expected = None, Scene3d.Backend.lightmapWarning(lmPlaced(Scene3d.lightmap(lmName()))))
 
 @Test
 def testOverlappingProblemsGiveTheMaterialLineOnly(): Unit \ Assert =
@@ -117,16 +117,16 @@ def testOverlappingProblemsGiveTheMaterialLineOnly(): Unit \ Assert =
                                      color = Color.rgb(1.0, 1.0, 1.0) } :: Nil);
     let i = Scene3d.meshInstance(flat, Mat4.identity()) |> Scene3d.withLightmap(Scene3d.lightmap("lightmap.png"));
     Assert.assertEq(expected = Some(true),
-        Scene3d.lightmapWarning(i) |> Option.map(line -> String.contains(substr = "材質が無い", line)))
+        Scene3d.Backend.lightmapWarning(i) |> Option.map(line -> String.contains(substr = "材質が無い", line)))
 
 @Test
 def testUsableLightmapIsAmongTextureNames(): Unit \ Assert =
-    Assert.assertTrue(List.memberOf(lmName() + "", Scene3d.textureNamesOf(lmPlaced(Scene3d.lightmap(lmName() + "")))))
+    Assert.assertTrue(List.memberOf(lmName() + "", Scene3d.Backend.textureNamesOf(lmPlaced(Scene3d.lightmap(lmName() + "")))))
 
 @Test
 def testUnusedLightmapIsNotAmongTextureNames(): Unit \ Assert =
     let i = Scene3d.meshInstance(lmTriangle(), Mat4.identity()) |> Scene3d.withLightmap(Scene3d.lightmap("tex3d:ffffffffffffffff"));
-    Assert.assertEq(expected = Nil, Scene3d.textureNamesOf(i))
+    Assert.assertEq(expected = Nil, Scene3d.Backend.textureNamesOf(i))
 
 /// 骨つき・2 本目の uv の無い形・材質つき（理由が骨つきと uv2 無しで重なる）。
 def skinnedWithoutUvs2(name: String): Scene3d.Instance3d =
@@ -137,7 +137,7 @@ def skinnedWithoutUvs2(name: String): Scene3d.Instance3d =
 @Test
 def testSkinnedComesBeforeMissingUvs2(): Unit \ Assert =
     Assert.assertEq(expected = Some(true),
-        Scene3d.lightmapWarning(skinnedWithoutUvs2(lmName())) |> Option.map(line -> String.contains(substr = "骨つき", line)))
+        Scene3d.Backend.lightmapWarning(skinnedWithoutUvs2(lmName())) |> Option.map(line -> String.contains(substr = "骨つき", line)))
 
 @Test
 def testMissingUvs2ComesBeforeTheName(): Unit \ Assert =
@@ -145,7 +145,7 @@ def testMissingUvs2ComesBeforeTheName(): Unit \ Assert =
                                      color = Color.rgb(1.0, 1.0, 1.0) } :: Nil);
     let i = Scene3d.meshInstance(flat, Mat4.identity()) |> Scene3d.withMaterial(lmMaterial()) |> Scene3d.withLightmap(Scene3d.lightmap("lightmap.png"));
     Assert.assertEq(expected = Some(true),
-        Scene3d.lightmapWarning(i) |> Option.map(line -> String.contains(substr = "2 本目の uv が無い", line)))
+        Scene3d.Backend.lightmapWarning(i) |> Option.map(line -> String.contains(substr = "2 本目の uv が無い", line)))
 
 // ── 絵の大きさの上限（Texture3d.limitSize）──
 
@@ -216,7 +216,7 @@ def testZeroSizedRectFallsBackToWhole(): Unit \ Assert =
 @Test
 def testZeroSizedRectIsWarned(): Unit \ Assert =
     let lm = { uvRect = { position = Vec2.v2(0.0, 0.0), size = Vec2.v2(1.0, 0.0) } | Scene3d.lightmap(lmName()) };
-    Assert.assertTrue(Scene3d.lightmapWarning(lmPlaced(lm)) |> Option.exists(line -> String.contains(substr = "uvRect", line)))
+    Assert.assertTrue(Scene3d.Backend.lightmapWarning(lmPlaced(lm)) |> Option.exists(line -> String.contains(substr = "uvRect", line)))
 
 /// 使える矩形はそのまま渡る。
 @Test

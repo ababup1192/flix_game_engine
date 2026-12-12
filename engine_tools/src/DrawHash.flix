@@ -77,9 +77,9 @@ pub mod DrawHash {
         let fromBillboards = frame#req#scenes
             |> List.flatMap(c -> c#scene#billboards |> List.map(b -> Scene3d.billboardFieldsOf(b)#texture))
             |> List.toSet;
-        let fromMaterials = frame#req#scenes |> List.flatMap(c -> Scene3d.instancesOf({ multiMeshes = Nil | c#scene }) |> List.flatMap(Scene3d.textureNamesOf)) |> List.toSet;
+        let fromMaterials = frame#req#scenes |> List.flatMap(c -> Scene3d.instancesOf({ multiMeshes = Nil | c#scene }) |> List.flatMap(Scene3d.Backend.textureNamesOf)) |> List.toSet;
         let fromMultiMeshes = frame#req#scenes |> List.flatMap(c -> c#scene#multiMeshes |> List.flatMap(MultiMesh3d.textureNamesOf)) |> List.toSet;
-        let fromEnvironment = frame#req#scenes |> List.flatMap(c -> Scene3d.environmentTextureNamesOf(c#scene)) |> List.toSet;
+        let fromEnvironment = frame#req#scenes |> List.flatMap(c -> Scene3d.Backend.environmentTextureNamesOf(c#scene)) |> List.toSet;
         Set.union(fromDrawables, Set.union(fromSurfaces, Set.union(fromBillboards, Set.union(fromMaterials, Set.union(fromMultiMeshes, fromEnvironment)))))
 
     /// 鍵を作るのに中身の指紋が要るファイル（引く絵・既定の TTF・追加の TTF）。
@@ -250,10 +250,10 @@ pub mod DrawHash {
             putSceneTextures(out, textures);
             sky |> Option.forEach(putSky(out));
             environmentMap |> Option.forEach(putEnvironmentMap(out));
-            Scene3d.directionalLightOf(scene) |> Option.forEach(putDirectionalLight(out));
+            Scene3d.Backend.directionalLightOf(scene) |> Option.forEach(putDirectionalLight(out));
             pointShadows |> Option.forEach(putPointShadowMap(out));
             // 既定の上限では設定追加前と同じハッシュを保ち、範囲外の指定は描画時と同じ値にそろえる。
-            let limit = Scene3d.effectiveMaxPointLights(scene);
+            let limit = Scene3d.Backend.effectiveMaxPointLights(scene);
             if (limit < Scene3d.maxPointLights()) { out.writeByte(0x57); out.writeInt(limit) } else ();
             if (lightUnits == Scene3d.LightUnits.Physical) { out.writeByte(0x55); putF(out, unitsPerMeter) } else ();
             if (Scene3d.Psx.isOn(psx)) putPsx(out, psx) else ();
@@ -324,7 +324,7 @@ pub mod DrawHash {
         let f = Scene3d.environmentMapFieldsOf(e);
         out.writeByte(0x45);
         putStr(out, f#texture);
-        putF(out, Scene3d.environmentIntensityOf(e));
+        putF(out, Scene3d.Backend.environmentIntensityOf(e));
         out.writeByte(if (f#asBackground) 1i32 else 0i32);
         match f#box {
             case None    => out.writeByte(0i32)
@@ -420,7 +420,7 @@ pub mod DrawHash {
                 case Some(m) => out.writeByte(1i32); putMaterial(out, m)
             };
             putPose(out, pose);
-            putLightmap(out, Scene3d.lightmapOfFields(i));
+            putLightmap(out, Scene3d.Backend.lightmapOfFields(i));
             // WhyNot: 1（既定）の時に何も書かない — 欄を足す前の置いた物の鍵の字を保ち、前からの描き出しのキャッシュを塗り直させない。
             if (ditherOpacity != 1.0) { out.writeByte(0x64); putF(out, ditherOpacity) } else ();
             // WhyNot: 真（既定）の時に何も書かない — 欄を足す前の置いた物の鍵の字を保つ。偽は影の地図の絵が変わるので鍵を変える。
@@ -465,7 +465,7 @@ pub mod DrawHash {
             params |> Map.forEach((name, v) -> { putStr(out, name); putF(out, v) });
             putBool(out, cutout);
             // WhyNot: 既定の 0.5 と cutout でない材質に何も書かない — 欄を足す前の材質の鍵の字を保つ。
-            if (cutout and cutoutThreshold != Scene3d.defaultCutoutThreshold()) { out.writeByte(0x54); putF(out, cutoutThreshold) } else ();
+            if (cutout and cutoutThreshold != Scene3d.Backend.defaultCutoutThreshold()) { out.writeByte(0x54); putF(out, cutoutThreshold) } else ();
             match emission {
                 case None        => out.writeByte(0i32)
                 case Some(shade) => out.writeByte(1i32); putStr(out, ToString.toString(ShaderJson.toJson(shadeSpec(shade))))

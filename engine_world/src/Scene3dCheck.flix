@@ -135,7 +135,9 @@ pub mod Scene3dCheck {
             |> snd |> List.reverse |> List.map(Problem.PassableVisual)
     }
 
-    def keyOf(k: Int32, i: Scene3d.Instance3d): String = if (Scene3d.nameOf(i) == "") "#${k}" else Scene3d.nameOf(i)
+    def keyOf(k: Int32, i: Scene3d.Instance3d): String =
+        let name = Scene3d.instanceFieldsOf(i)#name;
+        if (name == "") "#${k}" else name
 
     /// i（world の境界 b）が立つ床の上で体の高さ（段の上から頭まで）に掛かり、体の高さに i の三角形がある升のどこかに、体が当たりの箱に食い込まずに立てるか。
     def isPassable(world: CollisionWorld3d.CollisionWorld3d, boxesAt: Float64 -> BodyBoxes \ ef, body: CharacterBody3d.Settings, i: Scene3d.Instance3d, b: Aabb): Bool \ ef =

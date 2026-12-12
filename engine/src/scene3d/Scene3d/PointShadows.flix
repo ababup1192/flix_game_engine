@@ -29,7 +29,7 @@ pub mod Scene3d.PointShadows {
     ///   受ける点の光の量に影の割合を掛ける（拡散と鏡面）。受ける点の写しと影の割合の式は LightModel3d.PointShadowCodegen（GL・WebGPU・CPU の関数をそこから作る）。
     pub def atlasOf(scene: Scene3d.Scene3dCmd): Option[Atlas] =
         let castsShadow = match scene#output {
-            case Scene3d.Output.Color    => Scene3d.hasDrawnInstance(scene)
+            case Scene3d.Output.Color    => Scene3d.Backend.hasDrawnInstance(scene)
             case Scene3d.Output.Depth(_) => false
         };
         scene#pointShadows
@@ -115,8 +115,8 @@ pub mod Scene3d.PointShadows {
         // WhyNot: roll のあるカメラの right をそのまま使わない — 傾いた向きになり、影の板が地面に垂直に立たなくなる。
         let fallback = Camera3d.right({ roll = 0.0 | scene#camera });
         scene#billboards |> List.map(Scene3d.billboardFieldsOf) |> List.filter(f -> {
-            let c = Scene3d.shadowCasterFieldsOf(f);
+            let c = Scene3d.Backend.shadowCasterFieldsOf(f);
             let reach = light#range + Float64.abs(c#size#x) + Float64.abs(c#size#y);
             f#castShadows and f#shadowCasterScale#x > 0.0 and f#shadowCasterScale#y > 0.0 and Vec3.distanceSquared(f#position, light#position) < reach * reach
-        }) |> List.map(f -> (Scene3d.shadowCasterFieldsOf(f), Scene3d.billboardShadowRightOf(Vec3.sub(light#position, f#position), fallback)))
+        }) |> List.map(f -> (Scene3d.Backend.shadowCasterFieldsOf(f), Scene3d.Backend.billboardShadowRightOf(Vec3.sub(light#position, f#position), fallback)))
 }

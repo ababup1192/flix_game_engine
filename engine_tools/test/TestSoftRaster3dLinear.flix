@@ -158,7 +158,7 @@ mod TestSoftRaster3dLinear {
     @Test
     def testSkyGradientMixesInLinear(): Unit \ {Assert, IO} =
         let scene = { sky = Some(Scene3d.gradientSky(gray(1.0), gray(0.0), gray(0.0))) | sceneOf(gray(1.0), Nil, Nil) };
-        let dir = Scene3d.skyDirectionOf(Scene3d.skyBasisOf(scene), { x = 0.125, y = 1.0 - 0.5 / 8.0 * 2.0 });
+        let dir = Scene3d.Backend.skyDirectionOf(Scene3d.Backend.skyBasisOf(scene), { x = 0.125, y = 1.0 - 0.5 / 8.0 * 2.0 });
         Assert.assertTrue(isNear(screen(Float64.min(1.0, Float64.abs(dir#y))), redAt(render(scene), 4, 0)))
 
     // ── lightmap ──

@@ -371,7 +371,7 @@ pub mod Scene3d.Internal.Baked {
 
     /// ビルボード f（影を落とす物は動く物・ほかは地図を読む物）。箱は Scene3d.PointShadows.castingBillboardsOf が灯りの範囲と比べる円を覆う物。
     def boardPartOf(f: Scene3d.BillboardFields): Part =
-        let c = Scene3d.shadowCasterFieldsOf(f);
+        let c = Scene3d.Backend.shadowCasterFieldsOf(f);
         let r = Float64.abs(c#size#x) + Float64.abs(c#size#y);
         let box = { min = Vec3.sub(f#position, Vec3.v3(r, r, r)), max = Vec3.add(f#position, Vec3.v3(r, r, r)) };
         if (f#castShadows and f#shadowCasterScale#x > 0.0 and f#shadowCasterScale#y > 0.0) { dynamicCasters = ("billboard:${f#texture}", box) :: Nil | noPart() }

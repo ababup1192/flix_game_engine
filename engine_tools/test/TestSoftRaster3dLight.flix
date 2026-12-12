@@ -33,7 +33,7 @@ mod SoftRaster3d.TestSoftRaster3dLight {
     @Test
     def testCasesSpotFieldsReadTheRightSlots(): Unit \ Assert =
         let spot = { color = Color.rgb(1.0, 1.0, 1.0), intensity = 1.0, range = 1.0 | Scene3d.spotLight(Vec3.v3(0.0, 1.0, 0.0), Vec3.zero(), 1.0) };
-        let edge = Scene3d.spotConeOf(spot);
+        let edge = Scene3d.Backend.spotConeOf(spot);
         let v = Float64.floor((edge#outerCos + edge#innerCos + 1.0) * 4.0 + 0.5) / 4.0;
         Assert.assertEq(expected = (v, v, v), SoftRaster3dLightCases.spotFields(4, LightModel3d.packSpotLights(spot :: Nil)))
 

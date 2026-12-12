@@ -365,7 +365,7 @@ pub mod Annotate {
                 let center = Vec2.add(area#position, Vec2.div(area#size, 2.0));
                 let ray = Camera3d.screenPointToRay(sc#camera, sc#size, Vec2.sub(center, placed#at));
                 let name = Ray3d.nearestInstance(ray, sc#camera#far, Scene3d.instancesOf(sc))
-                    |> Option.map(match (i, _) -> Scene3d.nameOf(i)) |> Option.getWithDefault("");
+                    |> Option.map(match (i, _) -> Scene3d.instanceFieldsOf(i)#name) |> Option.getWithDefault("");
                 { name = name | hit }
             case Render.Item.Sprite(_) => hit
             case Render.Item.Text(_) => hit

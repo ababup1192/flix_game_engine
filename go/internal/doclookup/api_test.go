@@ -206,3 +206,28 @@ func TestSceneMigrationOnlyWhenReplacementIsAvailable(t *testing.T) {
 		}
 	}
 }
+
+func TestSceneBackendMigration(t *testing.T) {
+	const scene = "## Scene3d — `engine/src/scene3d/Scene3d.flix`\n- `pub def instanceFieldsOf(i: Instance3d): InstanceFields`\n"
+	const backend = "## Scene3d.Backend — `engine/src/scene3d/Scene3d/Backend.flix`\n- `pub def pickLights(s: Scene3dCmd): Scene3dCmd`\n- `pub def spotConeOf(s: SpotLight): Cone`\n"
+	dir := apiEngine(t, scene+backend)
+	for name, want := range map[string]string{
+		"pickLights":      "Scene3d.Backend.pickLights",
+		"spotInnerRatio":  "Scene3d.Backend.spotConeOf",
+		"nameOf":          "Scene3d.instanceFieldsOf(instance)#name",
+		"ditherOpacityOf": "Scene3d.instanceFieldsOf(instance)#ditherOpacity",
+	} {
+		if got := api(t, dir, "Scene3d."+name, false); !strings.Contains(got, want) {
+			t.Fatal(got)
+		}
+	}
+	if got := api(t, dir, "Scene3d.spotInnerRatio", false); !strings.Contains(got, "0.8") {
+		t.Fatal(got)
+	}
+	old := apiEngine(t, scene+"- `pub def pickLights(s: Scene3dCmd): Scene3dCmd`\n"+backend)
+	for _, got := range []string{api(t, old, "Scene3d.pickLights", false), api(t, dir, "Scene3d.pick", false), api(t, dir, "Other.pickLights", false)} {
+		if strings.Contains(got, "移行先") {
+			t.Fatal(got)
+		}
+	}
+}

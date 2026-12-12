@@ -1671,8 +1671,6 @@
   `pub type alias SpotLight = { position = Vec3.Vec3, target = Vec3.Vec3, fovY = Float64, innerFovY = Option[Float64], color = Color, intensity = Float64, range = Float64, shadow = Option[ShadowMap] }`
 - 白・intensity 1・range 10・影なし・innerFovY = None のスポットライト。
   `pub def spotLight(position: Vec3.Vec3, target: Vec3.Vec3, fovY: Float64): SpotLight`
-- スポットの円錐の縁の cos（GL と CPU が同じ物を使う）。cone = smoothstep(outerCos, innerCos, dot(−l, スポットの向き))。
-  `pub def spotConeOf(spot: SpotLight): { outerCos = Float64, innerCos = Float64 }`
 - 太陽の光（平行光源。Unity・Unreal の Directional Light・Godot の DirectionalLight3D と同じ）。direction = 光が進む向き（長さは問わない。描く時に長さ 1 にする）・
   `pub type alias DirectionalLight = { direction = Vec3.Vec3, color = Color, intensity = Float64, shadow = Option[DirectionalShadow] }`
 - 太陽の影（カスケード 1 段）。mapSize = 一辺の画素数（0 以下なら影なし）・bias と normalBias は world の長さ（m）・
@@ -1683,16 +1681,8 @@
   `pub def directionalShadow(): DirectionalShadow`
 - 端末の区分ごとの太陽の影。Small（スマホ）= mapSize 1024・Medium と Large = 2048。ほかの欄は directionalShadow() と同じ。
   `pub def directionalShadowFor(sizeClass: Display.SizeClass): DirectionalShadow`
-- 描く時に使う太陽（使える時だけ Some。direction は長さ 1 にした光の進む向き）。GL・CPU・描き出しの鍵はこれだけを読む。
-  `pub def directionalLightOf(scene: Scene3dCmd): Option[DirectionalLight]`
-- 太陽を使わない理由（1 行）。使える時と、太陽が無い時は None。毎コマ通るので、呼ぶ側が鍵（"@sun:direction"）ごとに初回 1 回だけ出す
-  `pub def directionalLightWarning(scene: Scene3dCmd): Option[String]`
-- 太陽の光（directionalLightOf の値）が、点から光源へ向かう向き（長さ 1）と、線形の量にした color × intensity。GL の uniform と CPU の引数に同じ値を入れる。
-  `pub def sunTermsOf(l: DirectionalLight): { toward = Vec3.Vec3, color = Vec3.Vec3 }`
 - 太陽の影の地図を描く材料。matrix = world → 光の clip（正射影・Float64）・frustum = 影を落とす物の間引き（matrix の箱）・
   `pub type alias SunShadowSetup = { matrix = Mat4.Mat4, frustum = Frustum.Frustum, mapSize = Int32, pcfRadius = Int32, strength = Float64, depthBias = Float64, normalShift = Float64, forward = Vec3.Vec3, distance = Float64, fadeWidth = Float64, radius = Float64, softnessScale = Float64 }`
-- 太陽の影の地図の約束（GL と CPU で同じ。スポットの shadowMatrix の判定 1〜4 と同じ読み方で、行列だけ正射影）:
-  `pub def directionalShadowOf(scene: Scene3dCmd): Option[SunShadowSetup]`
 - 点光源の影（光から見た 6 方向の深度を 1 枚の絵 atlas に並べる。Unity・Unreal の Shadow Atlas・Bevy の PointLightShadowMap に当たる）。
   `pub type alias PointShadowMap = { maxShadowedLights = Int32, mapSize = Int32, bias = Float64, normalBias = Float64, pcfRadius = Int32, strength = Float64 }`
 - maxShadowedLights 4・mapSize 512・bias 0.05・normalBias 1・pcfRadius 1・strength 0.8 の点光源の影（pointShadowMapFor(Large) と同じ）。
@@ -1763,20 +1753,12 @@
   `pub def withMaxMipLevels(levels: Int32, m: Material3d): Material3d`
 - 一辺 tilePx の正方形のタイルを、tilePx の倍数の位置に詰めたアトラスで、隣のタイルを混ぜない mip のレベルの数（withMaxMipLevels へ渡す）。
   `pub def atlasMipLevelsFor(tilePx: Int32): Int32`
-- 材質の絵を段の数 textureLevels の絵で読む時の段の数（GL の uniform・WebGPU の values・CPU の描き手が同じ数を使う）。
-  `pub def materialMipLevelsOf(m: MaterialFields, textureLevels: Int32): Int32`
-- 材質 m が読む絵の (名前, 補間) の組（ShaderDoc.materialTexReads と同じ並び・上限で切る前）。材質の値ごとに 1 回だけ数える。
-  `pub def materialTexReadsOf(m: MaterialFields): List[(String, ShaderDoc.FilterMode)]`
 - spec の Param に渡す値（Unity のマテリアルの float の値を渡すのと同じ。渡さない名前は 0）。
   `pub def withParams(p: Map[String, Float64], m: Material3d): Material3d`
 - on が真なら α が cutoutThreshold（既定 0.5）未満の画素を捨てる（深度も書かない）。
   `pub def withCutout(on: Bool, m: Material3d): Material3d`
 - α が t 未満の画素を捨てる（cutout を真にする。t は 0..1 に丸める。glTF の alphaMode MASK の alphaCutoff と同じ決まり）。
   `pub def withAlphaCutoff(t: Float64, m: Material3d): Material3d`
-- 描き手が uCutout に入れる値: cutout なら境の α・cutout でなければ 0（GL・WebGPU・CPU の描き手が同じ値を使う）。
-  `pub def cutoutUniformOf(m: MaterialFields): Float64`
-- cutoutThreshold の既定（Scene3d.material が入れる値）。
-  `pub def defaultCutoutThreshold(): Float64`
 - 頂点を風で揺らす（草・葉・旗）。world の頂点に windOffsetAt の量を足す（GL・WebGPU は頂点シェーダー・CPU の描き手は同じ式・時刻は場面の time）。
   `pub def withWind(w: Wind, m: Material3d): Material3d`
 - 頂点を Gerstner 波で揺らし、法線も波の傾きから出す（海・湖の水面）。world の頂点に waveOffsetAt の量を足す（GL・WebGPU は頂点シェーダー・CPU の描き手は同じ式・時刻は場面の time）。
@@ -1817,8 +1799,6 @@
   `pub def withoutMetallicRoughness(m: Material3d): Material3d`
 - AO の絵 texture（R = 光の届く割合）を付ける（glTF の occlusionTexture。strength は 0..1 に丸める）。metallicRoughness を持つ材質の時だけ描き
   `pub def withOcclusionTexture(texture: String, strength: Float64, m: Material3d): Material3d`
-- 材質の AO を描くか（AO の絵と metallicRoughness の両方を持つ）。真なら metallicRoughnessShade の b が AO の値（描き手は b を読む）。
-  `pub def hasMaterialOcclusion(f: MaterialFields): Bool`
 - 法線マップを 1 通り、止めて読む（withNormalLayers の流れは外す。後に呼んだ方が勝つ）。
   `pub def withNormalMap(n: NormalMap, m: Material3d): Material3d`
 - 法線マップの絵 texture（1 枚）を、倍率と流れの違う 1 通り a と、あれば 2 通り目 b で重ねて流す（水・溶岩・川・同じ絵の細かい凹凸）。
@@ -1829,10 +1809,6 @@
   `pub def withClearcoat(strength: Float64, roughness: Float64, m: Material3d): Material3d`
 - 上塗りの透明な光沢層を外す。
   `pub def withoutClearcoat(m: Material3d): Material3d`
-- 描き手がクリアコートの段を描くか（withMetallicRoughness が付いていて、clearcoat の強さが 0 より大きい時だけ真）。
-  `pub def hasClearcoat(m: MaterialFields): Bool`
-- 描き手が uClearcoat に入れる値 (strength, roughness)（GL・WebGPU・CPU の描き手が同じ値を使う）。
-  `pub def clearcoatUniformOf(m: MaterialFields): (Float64, Float64)`
 - `pub def withWrap(w: Wrap, m: Material3d): Material3d`
 - 材質の中身を読む（GL・CPU・鍵が使う）。
   `pub def materialFieldsOf(m: Material3d): MaterialFields`
@@ -1842,8 +1818,6 @@
   `pub def emissiveMaterial(color: Color, intensity: Float64): Material3d`
 - 絵 1 枚 × 頂点の色の材質（絵の r・g・b に VertexColor の r・g・b を掛け、α は絵の α）。filter = 絵の読み方（ドット絵なら Nearest）。
   `pub def texturedMaterial(texture: String, filter: ShaderDoc.FilterMode): Material3d`
-- 1 つの材質が読める (テクスチャ名, 補間) の組の上限（ShaderDoc.materialTexReads の並びの前から。法線マップは別枠）。
-  `pub def maxMaterialTextures(): Int32`
 - 置いた物の中身。mesh = 形・world = 形の座標 → world の行列・tint = 頂点の色に掛ける色・material = 材質（None なら頂点の色）・
   `pub type alias InstanceFields = { mesh = Mesh3d.Mesh3d, world = Mat4.Mat4, tint = Color, material = Option[Material3d], pose = Option[Pose3d.Pose3d], lightmap = Option[Lightmap], name = String, ditherOpacity = Float64, castShadows = Bool }`
 - 3D のベイクした光（Blender などで前もって計算した光の絵。2D の Light.lightMapPass とは別）。
@@ -1861,46 +1835,25 @@
   `pub def withInstanceCastShadows(on: Bool, i: Instance3d): Instance3d`
 - `withDitherOpacity(o)` が捨てる画素だけを残す（見える割合 1 − o）。引数 o は**相手に渡した値**なので、渡す向きに注意。
   `pub def withDitherComplement(o: Float64, i: Instance3d): Instance3d`
-- 画素の模様で残す割合（既定 1。0〜1 は withDitherOpacity の o・1〜2 は withDitherComplement の 1 + o）。
-  `pub def ditherOpacityOf(i: Instance3d): Float64`
-- 色の pass に描かない物か（ditherOpacity が 0 以下か 2 以上。影の地図には描く）。GL・WebGPU・CPU の描き手が同じ判定を使う。
-  `pub def isDitheredOutFields(r: InstanceFields): Bool`
-- 描き先の左上を 0 とする画素 (x, y) を、割合 opacity の物で残すか（GPU の frag の discard と同じ式）。
-  `pub def ditherKeepsPixel(x: Int32, y: Int32, opacity: Float64): Bool`
 - `pub def withMaterial(m: Material3d, i: Instance3d): Instance3d`
 - 置いた物に名前を付ける（F8 で 3D の場面の中を囲むと、注釈のチケットにこの名前が出る。絵は変わらない）。
   `pub def withName(name: String, i: Instance3d): Instance3d`
-- 置いた物の名前（付けていなければ空）。
-  `pub def nameOf(i: Instance3d): String`
 - ジョイントの行列で曲げる（mesh にジョイントの重みが無ければ描く時に無視される）。
   `pub def withPose(p: Pose3d.Pose3d, i: Instance3d): Instance3d`
 - 描く時に曲げる Pose（GL と CPU が同じ判定に使う）。None ならバインドポーズのまま描く:
   `pub def skinningOf(i: Instance3d): Option[Pose3d.Pose3d]`
-- skinningOf がジョイントの数の食い違いでバインドポーズへ落とす時の、知らせる 1 行（落とさない時は None）。
-  `pub def skinningWarning(i: Instance3d): Option[String]`
 - 置いた物の中身を読む（GL・CPU・鍵が使う）。
   `pub def instanceFieldsOf(i: Instance3d): InstanceFields`
 - 置いた物の world の境界（形の境界の 8 つの角を world で写した物を囲む AABB）。
   `pub def worldBoundsOf(i: Instance3d): Option[Mesh3d.Bounds]`
-- 置いた物の、描く順を決める点（world の境界の真ん中。骨つきと頂点の無い形は world の原点）。
-  `pub def drawCenterOf(r: InstanceFields): Vec3.Vec3`
-- 半透明の物を描く順に並べる（drawCenterOf が目 eye から遠い順・同じ距離なら並びの前）。GL と CPU が同じ物を使う。
-  `pub def blendOrderOf(eye: Vec3.Vec3, fieldsOf: a -> InstanceFields, xs: List[a]): List[a]`
-- 半透明の材質（withAlphaBlend）が付いた置いた物か。
-  `pub def isBlendedFields(r: InstanceFields): Bool`
 - 描き手が視錐台 f の外として描かなくてよい物か（迷ったら偽 = 描く）。GL と CPU と影の地図が同じ判定を使う。
   `pub def isOutsideFrustum(f: Frustum.Frustum, i: Instance3d): Bool`
-- isOutsideFrustum の本体（置いた物の中身から。CPU の描き手が使う）。
-  `pub def isOutsideFrustumFields(f: Frustum.Frustum, r: InstanceFields): Bool`
-- `pub def isBeyondFog(eye: Vec3.Vec3, fogFar: Float64, i: Instance3d): Bool`
 - ビルボードが視錐台 f の外か（外接球で見る。半径 = (size.x × max(|anchor.x|, |1 − anchor.x|), size.y × 同じ y) の長さ）。
   `pub def isBillboardOutsideFrustum(f: Frustum.Frustum, b: Billboard3d): Bool`
 - 場面の縦横の比（幅 / 高さ。高さは 1e-6 未満にしない）。GL と CPU の射影の行列と視錐台が同じ値を使う。
   `pub def aspectOf(scene: Scene3dCmd): Float64`
 - 場面のカメラで見る視錐台（縦横の比は aspectOf。GL と CPU が同じ物を使う）。
   `pub def frustumOf(scene: Scene3dCmd): Frustum.Frustum`
-- スポットの影の地図を描く目の視錐台（縦横の比は 1）。目に見えない物も影は落とすので、影の地図はこちらで間引く。
-  `pub def shadowFrustumOf(spot: SpotLight): Frustum.Frustum`
 - lightmap を読む mip のレベルの数の上限の既定（レベル 0〜3。UV の島の間が 16 px の lightmap に合う）。
   `pub def lightmapMaxLevels(): Int32`
 - UV の島の間の px（読み込んだ lightmap の絵の上で）から、読む mip のレベルの数の上限を決める（1 以上）。
@@ -1911,12 +1864,6 @@
   `pub def withLightmap(lm: Lightmap, i: Instance3d): Instance3d`
 - 描く時に使う lightmap（使える時だけ Some。intensity の負・NaN・無限は 0 に・maxLevels は 1 以上に直す）。GL・CPU・描き出しの鍵はこれだけを読む。
   `pub def lightmapOf(i: Instance3d): Option[Lightmap]`
-- lightmapOf の本体（置いた物の中身から。描き出しの鍵が使う）。
-  `pub def lightmapOfFields(f: InstanceFields): Option[Lightmap]`
-- 付けたのに使わない理由（1 行）。理由が重なる時は 1 行だけ（材質が無い → 骨つき → 2 本目の uv が無い → tex3d: でない の順）。
-  `pub def lightmapWarning(i: Instance3d): Option[String]`
-- 置いた物が読む絵の名前（材質の tex 場と emission・法線マップ・使える lightmap）。材質の絵の上限（maxMaterialTextures）で切らずに全部。
-  `pub def textureNamesOf(i: Instance3d): List[String]`
 - ビルボードの中身。texture と sourceRect = 貼る絵（テクスチャの px）・position = 立てる world の点・
   `pub type alias BillboardFields = { texture = String, sourceRect = Rect2.Rect2, position = Vec3.Vec3, size = Vec2.Vec2, anchor = Vec2.Vec2, tint = Color, lit = Bool, castShadows = Bool, receiveShadows = Bool, shadowCasterScale = Vec2.Vec2 }`
 - 深度つきのビルボード（ドット絵を 3D に立てる。閉じた型 — 欄を後から足してもゲームの値が壊れない）。
@@ -1927,22 +1874,8 @@
   `pub def withCastShadows(on: Bool, b: Billboard3d): Billboard3d`
 - 影の地図に描く板の大きさの倍率（x = 幅・y = 高さ。既定 (1, 1)）。見えている板は変えず、影だけを細く・短くする
   `pub def withShadowCasterScale(scale: Vec2.Vec2, b: Billboard3d): Billboard3d`
-- 影の地図に描く時の板（size に shadowCasterScale を掛けた物）。描き手は影の地図にこの値を描く。
-  `pub def shadowCasterFieldsOf(f: BillboardFields): BillboardFields`
 - 太陽の影を受ける（Unity の Receive Shadows）。lit の時だけ効く。受ける点は絵の中の高さごとに 1 つ（billboardShadowPointOf）で、
   `pub def withReceiveShadows(on: Bool, b: Billboard3d): Billboard3d`
-- 影の地図に描くビルボードの板の横の向き（長さ 1・水平）。toward = 点から太陽への向き・fallback = 太陽が真上の時の向き（カメラの right）。
-  `pub def billboardShadowRightOf(toward: Vec3.Vec3, fallback: Vec3.Vec3): Vec3.Vec3`
-- 場面の太陽の影の地図に描くビルボードの板の横の向き（太陽の無い場面はカメラの right。roll は 0 として）。GL・WebGPU・CPU の描き手がこれ 1 つを読む。
-  `pub def billboardShadowRightOfScene(scene: Scene3dCmd): Vec3.Vec3`
-- ビルボードが太陽の影を受ける点: 絵の中の縦の位置 v（0 = 絵の上・1 = 絵の下）の、影の地図に描いた板の真ん中の縦の線の上の点を、
-  `pub def billboardShadowPointOf(f: BillboardFields, toward: Vec3.Vec3, v: Float64): Vec3.Vec3`
-- 影を受ける点を板から水平に離す長さ（板の幅の半分）。billboardShadowPointOf が太陽の高さで割って太陽の方へ進める。
-  `pub def billboardShadowOffsetOf(f: BillboardFields): Float64`
-- billboardShadowPointOf が割る、太陽への向きの水平の長さの下限（太陽の高さ約 75.5°）。GLSL・WGSL の字にも同じ数を書く。
-  `pub def billboardShadowMinFlat(): Float64`
-- 太陽の影の地図に描くビルボード（castShadows が真で、影を落とす物の視錐台 frustum の中の物。来た順）。大きさは shadowCasterFieldsOf の物。
-  `pub def shadowCastingBillboardsOf(frustum: Frustum.Frustum, scene: Scene3dCmd): List[BillboardFields]`
 - `pub def withAnchor(a: Vec2.Vec2, b: Billboard3d): Billboard3d`
 - `pub def withBillboardTint(c: Color, b: Billboard3d): Billboard3d`
 - 光とかすみを当てない（炎・光る目）。
@@ -1979,8 +1912,6 @@
   `pub def staticGroupFieldsOf(g: StaticGroup): StaticGroupFields`
 - 集まりの描く物（外した鍵の物を除き、tint を掛けた物・来た順）。
   `pub def groupInstancesOf(g: StaticGroup): List[Instance3d]`
-- 場面に描く物が 1 つでもあるか（集まりは外していない鍵が 1 つでもあるか・MultiMesh は 1 体でもあるか。先頭で止まり、描く物の列を作らない。描き手が影を落とすかを決める）。
-  `pub def hasDrawnInstance(scene: Scene3dCmd): Bool`
 - 場面の描く物の全部（instances の後ろに groups の物を集まりの順に、その後ろに multiMeshes の物を 1 体ずつ）。CPU の描き手と描き出しが描く（GL と WebGPU は groups と multiMeshes を別に持つ）。
   `pub def instancesOf(scene: Scene3dCmd): List[Instance3d]`
 - 環境マップの箱。室内の壁の位置（world）。min・max = 箱の対角の 2 点・center = 絵を撮った点（景色の向きの中心）。
@@ -2003,16 +1934,6 @@
   `pub def withEnvironmentAsBackground(on: Bool, e: EnvironmentMap): EnvironmentMap`
 - 環境マップの中身を読む（GL・CPU・鍵が使う）。intensity は描き手が environmentIntensityOf で直した値を読む。
   `pub def environmentMapFieldsOf(e: EnvironmentMap): EnvironmentMapFields`
-- 描く時に使う強さ（負・NaN・無限は 0）。GL と CPU が同じ値を使う。
-  `pub def environmentIntensityOf(e: EnvironmentMap): Float64`
-- 場面の環境マップが読む絵の名前（無ければ空）。描き出しが読む絵の組・描き出しの鍵の絵の一覧は、材質の絵（textureNamesOf）とこれから数える。
-  `pub def environmentTextureNamesOf(scene: Scene3dCmd): List[String]`
-- 空の代わりに背景へ景色を描く時の環境マップ（asBackground が真で、sky が無い時だけ Some。sky があれば sky が勝つ）。
-  `pub def backgroundEnvironmentOf(scene: Scene3dCmd): Option[EnvironmentMap]`
-- 描き手が空として塗る物（sky があれば sky・無くて景色を背景に描くなら黒の空 — 色は景色の絵が上書きするので使われない）。
-  `pub def drawnSkyOf(scene: Scene3dCmd): Option[Sky3d]`
-- 環境マップの箱の 3 点を GL の uniform と CPU の引数に渡す形にそろえる（min と max は軸ごとに小さい方を min に）。
-  `pub def environmentBoxOf(b: EnvironmentBox): EnvironmentBox`
 - 空の中身。zenith = 真上の色・horizon = 地平の色・ground = 真下の色・curve = 地平から真上（真下）へ向かう色の寄り方
   `pub type alias SkyFields = { zenith = Color, horizon = Color, ground = Color, curve = Float64, sun = Option[SkySun] }`
 - 空の太陽。direction = 光が進む向き（DirectionalLight の direction と同じ値をそのまま渡す。円盤は −direction の向きに出る・長さは問わない・0 なら描かない）・
@@ -2029,39 +1950,20 @@
   `pub def withSkySun(sun: SkySun, s: Sky3d): Sky3d`
 - 空の中身を読む（GL・CPU・鍵が使う）。
   `pub def skyFieldsOf(s: Sky3d): SkyFields`
-- 描く時に使う曲がり（0 以下・NaN・無限は 1）。GL と CPU が同じ値を使う。
-  `pub def skyCurveOf(s: Sky3d): Float64`
 - 画素の向きを組む材料（場面のカメラから 1 回だけ作る）。forward = 画面の真ん中の画素の向き（レンズシフトが 0 なら見ている向き。長さは 1 とは限らない）・right = 画面の右の向き × tan(fovY / 2) × 縦横の比・
   `pub type alias SkyBasis = { forward = Vec3.Vec3, right = Vec3.Vec3, up = Vec3.Vec3 }`
-- 場面 scene のカメラと縦横の比（aspectOf）で、空の画素の向きを組む材料を作る。GL と CPU が同じ物を使う。
-  `pub def skyBasisOf(scene: Scene3dCmd): SkyBasis`
-- NDC の点 ndc（−1..1・y は上へ）を通って目から伸びる向き（長さ 1）。
-  `pub def skyDirectionOf(b: SkyBasis, ndc: Vec2.Vec2): Vec3.Vec3`
-- sky と environment の background が両方 Some の時の、知らせる 1 行（background は使わない）。毎コマ通るので呼ぶ側が初回 1 回だけ出す。
-  `pub def skyWarning(scene: Scene3dCmd): Option[String]`
 - 1 つの場面で計算する点光源の上限。
   `pub def maxPointLights(): Int32`
 - 1 つの場面で計算するスポットライトの上限。
   `pub def maxSpotLights(): Int32`
 - シャドウマップの一辺（px）、PCF の半径（px）、影を落とす点光源数の上限。描画時に自動で制限する。
   `pub def shadowLimits(): { mapSize = Int32, pcfRadius = Int32, pointLights = Int32 }`
-- スポットライトから見たカメラ（影の地図を描く目）。位置から target を向き、fovY の角で見る。far は max(2, range)・near は min(1, far / 100)。
-  `pub def shadowCamera(spot: SpotLight): Camera3d.Camera3d`
-- スポットの影の判定で地図の値と比べる時に引く値（ShadowMap の bias を、shadowCamera の near で縮めた物）。GL・WebGPU・CPU の描き手がこの値を使う。
-  `pub def spotShadowDepthBiasOf(spot: SpotLight, bias: Float64): Float64`
-- 影の地図の行列（world → 光の clip 空間。縦横の比は 1）。GL と CPU が同じ物を使う。
-  `pub def shadowMatrix(spot: SpotLight): Mat4.Mat4`
 - SizeClass に応じた点光源の上限予算（Small = 2・Medium = 4・Large = 8）。
   `pub def pointLightBudgetFor(sizeClass: Display.SizeClass): Int32`
 - `pub def withMaxPointLights(limit: Int32, cmd: Scene3dCmd): Scene3dCmd`
-- `pub def effectiveMaxPointLights(cmd: Scene3dCmd): Int32`
-- 描画時に自動適用。上限を超えた場合のみ、点光源は視野と画面中央への近さ、スポットはカメラからの距離で選ぶ。
-  `pub def pickLights(cmd: Scene3dCmd): Scene3dCmd`
 - `pub def droppedLightsOf(cmd: Scene3dCmd): { points = Int32, spots = Int32 }`
 - 1 コマに描く 3D の場面の列で上限を超えた光の本数の合計（points = 点光源・spots = スポット。droppedLightsOf の和）。
   `pub def droppedLightsOfScenes(scenes: List[RenderCmd]): { points = Int32, spots = Int32 }`
-- 落とす光があれば、種類ごとに (鍵, 知らせる 1 行)。毎コマ通るので、呼ぶ側が鍵ごとに初回 1 回だけ出す（GL と CPU で同じ文面）。
-  `pub def droppedLightsWarnings(cmd: Scene3dCmd): List[(String, String)]`
 - Shader 効果へ渡す場面 1 つ。at = 描き物の左上（画面の px）・clip = 切り抜く矩形（画面の px）。
   `pub type alias RenderCmd = { at = Vec2.Vec2, clip = Option[Rect2.Rect2], scene = Scene3dCmd }`
 - 描き手へ渡す、先に GPU へ上げる物の宣言（App.withPreload3d）。key = 中身を決める全入力をまとめた字・
@@ -2078,6 +1980,102 @@
   `pub type alias PreloadVariant = { pointShadows = Bool, physicalUnits = Bool, psx = Bool, skyIrradiance = Bool, ambientOcclusion = Bool, bakedShadows = Bool, softShadows = Bool }`
 - 場面 scene を描く時に描き手が組む変種（先に上げる宣言に、遊びで出す場面の設定から渡す）。
   `pub def preloadVariantOf(scene: Scene3dCmd): PreloadVariant`
+
+## Scene3d.Backend — `engine/src/scene3d/Scene3d/Backend.flix`
+- スポットの円錐の縁の cos（GL と CPU が同じ物を使う）。cone = smoothstep(outerCos, innerCos, dot(−l, スポットの向き))。
+  `pub def spotConeOf(spot: SpotLight): { outerCos = Float64, innerCos = Float64 }`
+- 描く時に使う太陽（使える時だけ Some。direction は長さ 1 にした光の進む向き）。GL・CPU・描き出しの鍵はこれだけを読む。
+  `pub def directionalLightOf(scene: Scene3dCmd): Option[DirectionalLight]`
+- 太陽を使わない理由（1 行）。使える時と、太陽が無い時は None。毎コマ通るので、呼ぶ側が鍵（"@sun:direction"）ごとに初回 1 回だけ出す
+  `pub def directionalLightWarning(scene: Scene3dCmd): Option[String]`
+- 太陽の光（directionalLightOf の値）が、点から光源へ向かう向き（長さ 1）と、線形の量にした color × intensity。GL の uniform と CPU の引数に同じ値を入れる。
+  `pub def sunTermsOf(l: DirectionalLight): { toward = Vec3.Vec3, color = Vec3.Vec3 }`
+- 太陽の影の地図の約束（GL と CPU で同じ。スポットの shadowMatrix の判定 1〜4 と同じ読み方で、行列だけ正射影）:
+  `pub def directionalShadowOf(scene: Scene3dCmd): Option[SunShadowSetup]`
+- 材質の絵を段の数 textureLevels の絵で読む時の段の数（GL の uniform・WebGPU の values・CPU の描き手が同じ数を使う）。
+  `pub def materialMipLevelsOf(m: MaterialFields, textureLevels: Int32): Int32`
+- 材質 m が読む絵の (名前, 補間) の組（ShaderDoc.materialTexReads と同じ並び・上限で切る前）。材質の値ごとに 1 回だけ数える。
+  `pub def materialTexReadsOf(m: MaterialFields): List[(String, ShaderDoc.FilterMode)]`
+- 描き手が uCutout に入れる値: cutout なら境の α・cutout でなければ 0（GL・WebGPU・CPU の描き手が同じ値を使う）。
+  `pub def cutoutUniformOf(m: MaterialFields): Float64`
+- cutoutThreshold の既定（Scene3d.material が入れる値）。
+  `pub def defaultCutoutThreshold(): Float64`
+- 材質の AO を描くか（AO の絵と metallicRoughness の両方を持つ）。真なら metallicRoughnessShade の b が AO の値（描き手は b を読む）。
+  `pub def hasMaterialOcclusion(f: MaterialFields): Bool`
+- 描き手がクリアコートの段を描くか（withMetallicRoughness が付いていて、clearcoat の強さが 0 より大きい時だけ真）。
+  `pub def hasClearcoat(m: MaterialFields): Bool`
+- 描き手が uClearcoat に入れる値 (strength, roughness)（GL・WebGPU・CPU の描き手が同じ値を使う）。
+  `pub def clearcoatUniformOf(m: MaterialFields): (Float64, Float64)`
+- 1 つの材質が読める (テクスチャ名, 補間) の組の上限（ShaderDoc.materialTexReads の並びの前から。法線マップは別枠）。
+  `pub def maxMaterialTextures(): Int32`
+- 色の pass に描かない物か（ditherOpacity が 0 以下か 2 以上。影の地図には描く）。GL・WebGPU・CPU の描き手が同じ判定を使う。
+  `pub def isDitheredOutFields(r: InstanceFields): Bool`
+- 描き先の左上を 0 とする画素 (x, y) を、割合 opacity の物で残すか（GPU の frag の discard と同じ式）。
+  `pub def ditherKeepsPixel(x: Int32, y: Int32, opacity: Float64): Bool`
+- skinningOf がジョイントの数の食い違いでバインドポーズへ落とす時の、知らせる 1 行（落とさない時は None）。
+  `pub def skinningWarning(i: Instance3d): Option[String]`
+- 置いた物の、描く順を決める点（world の境界の真ん中。骨つきと頂点の無い形は world の原点）。
+  `pub def drawCenterOf(r: InstanceFields): Vec3.Vec3`
+- 半透明の物を描く順に並べる（drawCenterOf が目 eye から遠い順・同じ距離なら並びの前）。GL と CPU が同じ物を使う。
+  `pub def blendOrderOf(eye: Vec3.Vec3, fieldsOf: a -> InstanceFields, xs: List[a]): List[a]`
+- 半透明の材質（withAlphaBlend）が付いた置いた物か。
+  `pub def isBlendedFields(r: InstanceFields): Bool`
+- isOutsideFrustum の本体（置いた物の中身から。CPU の描き手が使う）。
+  `pub def isOutsideFrustumFields(f: Frustum.Frustum, r: InstanceFields): Bool`
+- `pub def isBeyondFog(eye: Vec3.Vec3, fogFar: Float64, i: Instance3d): Bool`
+- スポットの影の地図を描く目の視錐台（縦横の比は 1）。目に見えない物も影は落とすので、影の地図はこちらで間引く。
+  `pub def shadowFrustumOf(spot: SpotLight): Frustum.Frustum`
+- lightmapOf の本体（置いた物の中身から。描き出しの鍵が使う）。
+  `pub def lightmapOfFields(f: InstanceFields): Option[Lightmap]`
+- 付けたのに使わない理由（1 行）。理由が重なる時は 1 行だけ（材質が無い → 骨つき → 2 本目の uv が無い → tex3d: でない の順）。
+  `pub def lightmapWarning(i: Instance3d): Option[String]`
+- 置いた物が読む絵の名前（材質の tex 場と emission・法線マップ・使える lightmap）。材質の絵の上限（maxMaterialTextures）で切らずに全部。
+  `pub def textureNamesOf(i: Instance3d): List[String]`
+- 影の地図に描く時の板（size に shadowCasterScale を掛けた物）。描き手は影の地図にこの値を描く。
+  `pub def shadowCasterFieldsOf(f: BillboardFields): BillboardFields`
+- 影の地図に描くビルボードの板の横の向き（長さ 1・水平）。toward = 点から太陽への向き・fallback = 太陽が真上の時の向き（カメラの right）。
+  `pub def billboardShadowRightOf(toward: Vec3.Vec3, fallback: Vec3.Vec3): Vec3.Vec3`
+- 場面の太陽の影の地図に描くビルボードの板の横の向き（太陽の無い場面はカメラの right。roll は 0 として）。GL・WebGPU・CPU の描き手がこれ 1 つを読む。
+  `pub def billboardShadowRightOfScene(scene: Scene3dCmd): Vec3.Vec3`
+- ビルボードが太陽の影を受ける点: 絵の中の縦の位置 v（0 = 絵の上・1 = 絵の下）の、影の地図に描いた板の真ん中の縦の線の上の点を、
+  `pub def billboardShadowPointOf(f: BillboardFields, toward: Vec3.Vec3, v: Float64): Vec3.Vec3`
+- 影を受ける点を板から水平に離す長さ（板の幅の半分）。billboardShadowPointOf が太陽の高さで割って太陽の方へ進める。
+  `pub def billboardShadowOffsetOf(f: BillboardFields): Float64`
+- billboardShadowPointOf が割る、太陽への向きの水平の長さの下限（太陽の高さ約 75.5°）。GLSL・WGSL の字にも同じ数を書く。
+  `pub def billboardShadowMinFlat(): Float64`
+- 太陽の影の地図に描くビルボード（castShadows が真で、影を落とす物の視錐台 frustum の中の物。来た順）。大きさは shadowCasterFieldsOf の物。
+  `pub def shadowCastingBillboardsOf(frustum: Frustum.Frustum, scene: Scene3dCmd): List[BillboardFields]`
+- 場面に描く物が 1 つでもあるか（集まりは外していない鍵が 1 つでもあるか・MultiMesh は 1 体でもあるか。先頭で止まり、描く物の列を作らない。描き手が影を落とすかを決める）。
+  `pub def hasDrawnInstance(scene: Scene3dCmd): Bool`
+- 描く時に使う強さ（負・NaN・無限は 0）。GL と CPU が同じ値を使う。
+  `pub def environmentIntensityOf(e: EnvironmentMap): Float64`
+- 場面の環境マップが読む絵の名前（無ければ空）。描き出しが読む絵の組・描き出しの鍵の絵の一覧は、材質の絵（textureNamesOf）とこれから数える。
+  `pub def environmentTextureNamesOf(scene: Scene3dCmd): List[String]`
+- 空の代わりに背景へ景色を描く時の環境マップ（asBackground が真で、sky が無い時だけ Some。sky があれば sky が勝つ）。
+  `pub def backgroundEnvironmentOf(scene: Scene3dCmd): Option[EnvironmentMap]`
+- 描き手が空として塗る物（sky があれば sky・無くて景色を背景に描くなら黒の空 — 色は景色の絵が上書きするので使われない）。
+  `pub def drawnSkyOf(scene: Scene3dCmd): Option[Sky3d]`
+- 環境マップの箱の 3 点を GL の uniform と CPU の引数に渡す形にそろえる（min と max は軸ごとに小さい方を min に）。
+  `pub def environmentBoxOf(b: EnvironmentBox): EnvironmentBox`
+- 描く時に使う曲がり（0 以下・NaN・無限は 1）。GL と CPU が同じ値を使う。
+  `pub def skyCurveOf(s: Sky3d): Float64`
+- 場面 scene のカメラと縦横の比（aspectOf）で、空の画素の向きを組む材料を作る。GL と CPU が同じ物を使う。
+  `pub def skyBasisOf(scene: Scene3dCmd): SkyBasis`
+- NDC の点 ndc（−1..1・y は上へ）を通って目から伸びる向き（長さ 1）。
+  `pub def skyDirectionOf(b: SkyBasis, ndc: Vec2.Vec2): Vec3.Vec3`
+- sky と environment の background が両方 Some の時の、知らせる 1 行（background は使わない）。毎コマ通るので呼ぶ側が初回 1 回だけ出す。
+  `pub def skyWarning(scene: Scene3dCmd): Option[String]`
+- スポットライトから見たカメラ（影の地図を描く目）。位置から target を向き、fovY の角で見る。far は max(2, range)・near は min(1, far / 100)。
+  `pub def shadowCamera(spot: SpotLight): Camera3d.Camera3d`
+- スポットの影の判定で地図の値と比べる時に引く値（ShadowMap の bias を、shadowCamera の near で縮めた物）。GL・WebGPU・CPU の描き手がこの値を使う。
+  `pub def spotShadowDepthBiasOf(spot: SpotLight, bias: Float64): Float64`
+- 影の地図の行列（world → 光の clip 空間。縦横の比は 1）。GL と CPU が同じ物を使う。
+  `pub def shadowMatrix(spot: SpotLight): Mat4.Mat4`
+- `pub def effectiveMaxPointLights(cmd: Scene3dCmd): Int32`
+- 描画時に自動適用。上限を超えた場合のみ、点光源は視野と画面中央への近さ、スポットはカメラからの距離で選ぶ。
+  `pub def pickLights(cmd: Scene3dCmd): Scene3dCmd`
+- 落とす光があれば、種類ごとに (鍵, 知らせる 1 行)。毎コマ通るので、呼ぶ側が鍵ごとに初回 1 回だけ出す（GL と CPU で同じ文面）。
+  `pub def droppedLightsWarnings(cmd: Scene3dCmd): List[(String, String)]`
 - 変種 v の字（"" = 既定・+ps・+pu・+psx・+sh・+ao の組。描き手のプログラムの鍵と同じ並び）。
   `pub def preloadVariantKey(v: PreloadVariant): String`
 

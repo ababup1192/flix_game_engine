@@ -57,11 +57,11 @@ pub mod Decal3d.Internal.Clip {
     type alias Source = { p = Vector[Float64], n = Vector[Float64], c = Vector[Float64], uv2 = Option[(Rect2.Rect2, Vector[Float64])],
                           w = Vector[Float64], nm = Vector[Float64], ix = Vector[Int32] }
 
-    /// 的の頂点を world へ写しておく。uv2 は的に使える lightmap（Scene3d.lightmapOfFields）と 2 本目の uv がある時だけ持つ。
+    /// 的の頂点を world へ写しておく。uv2 は的に使える lightmap（Scene3d.Backend.lightmapOfFields）と 2 本目の uv がある時だけ持つ。
     pub def targetOf(f: Scene3d.InstanceFields): Target =
         let m = f#mesh;
         let p = Mesh3d.positions(m);
-        let lmRect = Scene3d.lightmapOfFields(f) |> Option.map(lm -> lm#uvRect);
+        let lmRect = Scene3d.Backend.lightmapOfFields(f) |> Option.map(lm -> lm#uvRect);
         let uv2 = match (lmRect, Mesh3d.uvs2(m)) {
             case (Some(r), Some(u)) => Some((r, u))
             case _                  => None

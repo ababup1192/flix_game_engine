@@ -253,7 +253,7 @@ mod Render3d.TestPointShadowVariants {
     // ── uniform の値 ──
 
     def atlasOf(scene: Scene3d.Scene3dCmd): Scene3d.PointShadows.Atlas =
-        match Scene3d.PointShadows.atlasOf(Scene3d.pickLights(scene)) {
+        match Scene3d.PointShadows.atlasOf(Scene3d.Backend.pickLights(scene)) {
             case Some(a) => a
             case None    => bug!("atlas が無い")
         }
@@ -360,7 +360,7 @@ mod Render3d.TestPointShadowVariants {
         Assert.assertEq(expected = 1, drawsWith(boardScene((boardAt(0.5) |> Scene3d.withCastShadows(true) |> Scene3d.withShadowCasterScale({ x = 0.0, y = 1.0 })) :: Nil)))
 
     def rightToward(x: Float64): (Float32, Float32, Float32) =
-        let r = Scene3d.billboardShadowRightOf(Vec3.sub(lamp()#position, Vec3.v3(x, 0.0, 0.0)), Camera3d.right(Render3d.FakeGl.camera()));
+        let r = Scene3d.Backend.billboardShadowRightOf(Vec3.sub(lamp()#position, Vec3.v3(x, 0.0, 0.0)), Camera3d.right(Render3d.FakeGl.camera()));
         (RenderUtil.f32(r#x), RenderUtil.f32(r#y), RenderUtil.f32(r#z))
 
     @Test

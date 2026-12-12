@@ -166,10 +166,10 @@ pub mod WebLayer {
         }
 
     def sceneTextureNamesOf(scene: Scene3d.Scene3dCmd): List[String] =
-        List.flatMap(Scene3d.textureNamesOf, Scene3d.instancesOf({ multiMeshes = Nil | scene }))
+        List.flatMap(Scene3d.Backend.textureNamesOf, Scene3d.instancesOf({ multiMeshes = Nil | scene }))
             ::: List.flatMap(MultiMesh3d.textureNamesOf, scene#multiMeshes)
             ::: List.map(b -> Scene3d.billboardFieldsOf(b)#texture, scene#billboards)
-            ::: Scene3d.environmentTextureNamesOf(scene)
+            ::: Scene3d.Backend.environmentTextureNamesOf(scene)
 
     /// まだ記録していない名前だけを fge-web.js へ渡し、seen に足す。
     def noteNewTextures(seen: Ref[Set[String], Static], names: List[String]): Unit \ IO =

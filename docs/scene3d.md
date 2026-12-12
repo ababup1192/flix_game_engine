@@ -6,6 +6,10 @@ Blender でベイクした光は [lightmap.md](lightmap.md)。
 
 GL と WebGPU（窓・ブラウザ）と CPU（画面なしの描き出し・テスト・agent-eval）の描き手が、同じ場面を同じ式で描く。
 
+ゲーム側の入口は `bin/fge api Scene3d` の基本の 7 関数。配置は `placeMany` に渡せばよく、光源の選択と描画順の計算も描画時に行う。
+`Scene3d.Backend` はレンダラーと診断ツールが判定を共有するための API。移行先は `bin/fge api` に旧名をモジュール名付きで渡すと分かる。
+名前とディザの不透明度は `let fields = Scene3d.instanceFieldsOf(i);` で取り出した値の `fields#name` と `fields#ditherOpacity` を読む。
+
 ## 目次
 
 - [3D の色（線形の量で計算する）](#3d-の色線形の量で計算する)
@@ -85,18 +89,18 @@ let flashlight = { color = Color.rgb(1.0, 0.95, 0.85), intensity = 3.0, range = 
 
 - `fovY` = 円錐の全体の角（ラジアン）。`innerFovY` = 縁で暗くなり始める角（全体の角）。その内側は縁による減りが無く、`fovY` まで暗くなる
   （Unity の Inner Spot Angle・Bevy の `inner_angle`）。小さくするほど輪の縁が広くぼける
-- `innerFovY = None` は `fovY × 0.8`。`fovY` より大きい値は `fovY` に、負と NaN は 0 に直る（`Scene3d.spotConeOf`）
+- `innerFovY = None` は `fovY × 0.8`。`fovY` より大きい値は `fovY` に、負と NaN は 0 に直る（`Scene3d.Backend.spotConeOf`）
 - 字で全部の欄を書かず、`Scene3d.spotLight(position, target, fovY)`（白・intensity 1・range 10・影なし）を `{ .. | }` で替える。欄が増えても止まらない
 - 円錐の縁が床に輪として映るのを、円錐を広げて range で消す形で隠さない。`innerFovY` で縁をぼかす
 - 1 つの場面で計算するのは 2 本まで（目に近い順。点光源と違って境をまたぐとぱっと切り替わる）。影を落とすのは `shadow` が Some の最初の 1 本
-- スポットの影の地図の目は光から `min(1, max(2, range) / 100)` より手前を切る（`Scene3d.shadowCamera` はスポットの影の地図のカメラ。太陽と点光源の影は使わない）。卓上の灯り（range 3）なら 3 cm から影が入る。
+- スポットの影の地図の目は光から `min(1, max(2, range) / 100)` より手前を切る（`Scene3d.Backend.shadowCamera` はスポットの影の地図のカメラ。太陽と点光源の影は使わない）。卓上の灯り（range 3）なら 3 cm から影が入る。
   スポットの `bias` は near が 1 の時の地図の奥行きの値（0..1）で書く（太陽の `bias` は m で単位が違う）。near が 1 より小さい光は描き手が
-  `Scene3d.spotShadowDepthBiasOf` で縮めて引くので、world で表す長さは range に依らずそろう
+  `Scene3d.Backend.spotShadowDepthBiasOf` で縮めて引くので、world で表す長さは range に依らずそろう
 
 ### 点光源（8 本を超えた時の選び方）
 
 通常は `pointLights` に登録すると、エンジンが自動で選ぶ。以下は既定の上限 8 本での例。
-上限を下げる場合は `Scene3d.withMaxPointLights(n, scene)` を使う。実際の上限は `Scene3d.effectiveMaxPointLights(scene)` で読める。
+上限を下げる場合は `Scene3d.withMaxPointLights(n, scene)` を使う。実際の上限は `Scene3d.Backend.effectiveMaxPointLights(scene)` で読める。
 画面サイズに応じた目安が必要な場合だけ `Scene3d.pointLightBudgetFor(sizeClass)` を使う。この値は自動適用されない。
 
 影の上限は `Scene3d.shadowLimits()` でまとめて読める。`#pointLights` は影を落とす点光源の最大数、`#mapSize` はシャドウマップの一辺、`#pcfRadius` は PCF の半径。サイズと半径の単位は px。
@@ -104,7 +108,7 @@ let flashlight = { color = Color.rgb(1.0, 0.95, 0.85), intensity = 3.0, range = 
 - 作るのは `{ color = .., intensity = 2.0 | Scene3d.pointLight(position, range) }`（白・intensity 1 から書き替える。字で全部の欄を書かない）。
   intensity の意味は下の「光の量の読み方」で替わる（Legacy は光の所の明るさの倍率・Physical は 1 m の所の照度）
 - 1 つの場面で計算するのは 8 本まで（`Scene3d.maxPointLights()`）。**8 本を超えても `pointLights` に全部入れてよい** —
-  描き手（GL・WebGPU・CPU）が `Scene3d.pickLights` で選ぶ。ゲームの側で選び直さない
+  描き手（GL・WebGPU・CPU）が `Scene3d.Backend.pickLights` で選ぶ。ゲームの側で選び直さない
 - 選び方（8 本を超えた時だけ。8 本以下は並びも強さもそのまま）:
   1. range の球が視錐台に掛からない光（画面に光が届かない）と、range か intensity が 0 以下の光を落とす
   2. 残りを点数の小さい順に 8 本選ぶ（同じ点数なら並びの前）。点数は「見ている向き（画面の真ん中）から光の球のふちまでの角」。
@@ -184,7 +188,7 @@ let base = Scene3d.scene(camera, size);
 - **lightmap の面には拡散を足さない**（ベイクに太陽を含めるのが普通で二重になる）。鏡面は足す（ベイクに入るのは拡散だけ）
 - ビルボード（lit）は点光源と同じく法線をカメラへ向けて光を受ける。影は既定では落とさず受けない（「[ビルボードの影](#ビルボードの影太陽点光源)」）
 - 向きの長さが 0・`intensity` が 0 以下・色が黒の太陽は、太陽なしと同じに描く（影の地図も描かない。理由は 1 回だけ知らせる）。
-  描き手が使う太陽は `Scene3d.directionalLightOf(scene)` 1 つで決まる
+  描き手が使う太陽は `Scene3d.Backend.directionalLightOf(scene)` 1 つで決まる
 
 影（`shadow = Some(..)`。`Scene3d.directionalShadow()` の既定値を `{ .. | }` で替える）はカスケード 1 段の影の地図で、スポットの影と並べて使える:
 
@@ -202,7 +206,7 @@ let base = Scene3d.scene(camera, size);
 
 - 地図の箱は、カメラの視錐台の `near..distance` の部分を囲む球から決める（半径はカメラの向きで変わらない）。地図の 1 画素の幅
   （`2r / mapSize`）に丸めるので、カメラを動かしても影の縁が画素の中で動かない。**太陽の向きを毎コマ変える場面（日没の動画）は軸が回るのでちらつく**
-  （向きを変えながら撮る時は `mapSize` を大きくして `pcfRadius` で縁をならす）。式は `Scene3d.directionalShadowOf` の doc
+  （向きを変えながら撮る時は `mapSize` を大きくして `pcfRadius` で縁をならす）。式は `Scene3d.Backend.directionalShadowOf` の doc
 - **動かない物の影を持ち越す（`snapCells`）**: 既定（0）は箱の中心を地図の 1 画素ごとに動かすので、カメラが 1 画素ぶん動くたびに光の行列が替わり、
   staticGroup の物だけを描いた深度の控え（`@shadow-cache-miss-hint`）を毎コマ描き直す。`{ snapCells = 4 | Scene3d.directionalShadow() }` のように
   n を入れると、中心は半径の 1/n の格子（地図の画素の整数倍）でしか動かず、半径も 2 の累乗の 1/8 刻みの段階へ切り上げる。格子の中でカメラが動いても・
@@ -235,12 +239,12 @@ let hero = Scene3d.billboard("chars", frame, at, { x = 0.9, y = 1.6 })
 | 落とす（`withCastShadows(true)`） | する | する（板を灯りの方へ向けて立てる） | しない（地図に描かない） |
 | 受ける（`withReceiveShadows(true)`） | する | しない | しない |
 
-- **影を落とす**: 影の地図の中では、同じ大きさの板を地面に垂直に立てて光の方へ向け（太陽は `Scene3d.billboardShadowRightOf`）、絵の α < 0.5 を捨てて描く。
+- **影を落とす**: 影の地図の中では、同じ大きさの板を地面に垂直に立てて光の方へ向け（太陽は `Scene3d.Backend.billboardShadowRightOf`）、絵の α < 0.5 を捨てて描く。
   影は絵の形で光の向きに伸び、太陽が横でも細らない。見えている板（カメラへ向く）とは別の向きの板。光が前（逆光）だと、光の側から見た絵なので影の絵は左右が返る
 - **影の板の大きさ**（`withShadowCasterScale`）: 影の地図に描く板だけ幅（x）と高さ（y）に倍率を掛ける（見えている板は変えない）。ドット絵のキャラの影が
   「人形がそのまま大きくなった」ように太く長い時に、幅を 0.5〜0.7・高さを 0.6〜0.8 に絞る。板は anchor を中心に縮む（anchor が足元なら影の根元は足元のまま）。
   太陽と点光源の影の両方に効く。成分が 0 以下なら影を描かない。既定 (1, 1) は今までの絵と同じ（描き出しの鍵も同じ）
-- **影を受ける**: 絵の中の高さごとに、影の地図の板の真ん中の縦の線の上の点を、板から水平に幅の半分だけ離れるまで太陽の方へ進めた点で影を引く（`Scene3d.billboardShadowPointOf`）。
+- **影を受ける**: 絵の中の高さごとに、影の地図の板の真ん中の縦の線の上の点を、板から水平に幅の半分だけ離れるまで太陽の方へ進めた点で影を引く（`Scene3d.Backend.billboardShadowPointOf`）。
   建物の影に入ると絵の行ごとに暗くなる。太陽の高さ約 75° までは自分の影を受けない（それより高い太陽では足元から自分の影を拾い始める）。
   幅の広い板（看板・木）は点が板から遠くへ出るので、軒の影の縁では明るさの切り替わりが板の幅の半分ずれる
 - カメラへ向いた板なので、太陽がカメラの正面（板の裏）にあると板は太陽の光を受けず、影を受けても見え方は変わらない
@@ -302,7 +306,7 @@ let camera = { far = 60.0, lensShift = Vec2.v2(0.0, 0.0 - (ta + tb) / 2.0 / (2.0
 ```
 
 - `lensShift` の単位は画面の幅（x）と高さ（y）に対する比。y = −0.5 で画面の高さの半分だけ下を写す。向き（`pitch`・`yaw`）は変えない。既定は `Vec2.zero()`（今までの絵とバイトまで同じ）
-- `Camera3d.projectionMatrix`・`frustum`・`worldToScreen`・`screenPointToRay`・空の向き（`Scene3d.skyBasisOf`）・太陽の影の範囲・点光源の選び方（画面の真ん中 = `Camera3d.centerRayDirection`）が同じ値を読む。GL・WebGPU・CPU の描き手は `projectionMatrix` を使うので、描き手ごとの設定は要らない
+- `Camera3d.projectionMatrix`・`frustum`・`worldToScreen`・`screenPointToRay`・空の向き（`Scene3d.Backend.skyBasisOf`）・太陽の影の範囲・点光源の選び方（画面の真ん中 = `Camera3d.centerRayDirection`）が同じ値を読む。GL・WebGPU・CPU の描き手は `projectionMatrix` を使うので、描き手ごとの設定は要らない
 - 奥が透ける材質（`SceneColor`・`SceneDepthDifference`）と映り込み（`ScreenSpace`）が読む不透明の写しの距離も、射影の [2][0]・[2][1] を入れて深度から戻す（3 つの描き手が同じ式・gl-parity の `opaqueCopyLensShift3d`）
 - カメラが水平なので、カメラへ向くビルボードは地面に垂直に立つ。板の高さを `1 / cos(pitch)` 倍に伸ばす補正は要らない
 - `pitch` を傾けてシフトで縦を直す形にはしない（縦の線が平行になるのは pitch 0 の時だけ）
@@ -470,7 +474,7 @@ let m = Scene3d.texturedMaterial("tex3d:base", ShaderDoc.FilterMode.Linear)
 Scene3d.materialFieldsOf(m)#occlusion  // Option[{ texture, strength }]
 ```
 
-`#occlusion` は設定した値を返す。実際に AO を描く条件は `Scene3d.hasMaterialOcclusion(fields)` で確認する。
+`#occlusion` は設定した値を返す。実際に AO を描く条件は `Scene3d.Backend.hasMaterialOcclusion(fields)` で確認する。
 標準の PBR 材質に `Scene3d.withParams` で独自の値を渡しても、金属度、粗さ、AO の強さは保持される。
 
 - **既定は読まない**: `"occlusion"` を書かなければ AO の絵は decode もせず、材質・プログラム・絵は今までと 1 字も同じ。`pbr` と一緒に書く
@@ -479,12 +483,12 @@ Scene3d.materialFieldsOf(m)#occlusion  // Option[{ texture, strength }]
   なお SSAO 有効時（`+ao` 変種）は、映り込み（IBL / 空）にも Lagarde / Frostbite の **Specular Occlusion**（`clamp01((n·v + ao)^(roughness²) − 1 + ao)`）が自動で掛かり、机の下や隙間の不自然な環境反射漏れを抑える
 - **lightmap と重ねる時の注意**: ベイクした光に AO が入っている（Blender の Combined のベイクなど）と、AO が 2 回効いて隅が暗くなりすぎる。その時は `occlusion` を入れない
 - **metallic・roughness を持つ材質だけ**: AO の値は metallic・roughness の色の b で運ぶので、`withMetallicRoughness`・`withMetallicRoughnessTexture` の付いた材質だけが描く
-  （`Scene3d.hasMaterialOcclusion`）。glb で metallic・roughness の付かない材質（`pbrMetallicRoughness` が無い・baseColor だけ）は AO の絵も読まない。
+  （`Scene3d.Backend.hasMaterialOcclusion`）。glb で metallic・roughness の付かない材質（`pbrMetallicRoughness` が無い・baseColor だけ）は AO の絵も読まない。
   Blender の書き出しはどの材質にも roughness を書くので、Blender の glb の材質はいつも描く側に入る。`withMetallicRoughnessShade` で色の場を書いた材質は AO を描かない
 - **ARM / ORM の 1 枚**: AO と metallicRoughness が同じ画像なら、decode 1 回・sampler 1 つ・絵の読み 1 回（材質の絵の上限の 1 組）。別の画像なら 1 組増える
 - **重さ**: AO の付いた材質は別のプログラム（`+occ`）。strength は params なので値だけ違う材質はプログラムを使い回す
 - **読まない物**: occlusionTexture が TEXCOORD_1 を読む glb（AO を 2 本目の uv に置く書き出しは多い）は読まずに知らせる。TEXCOORD_0 の無い形にも AO を付けず 1 行知らせる。`"occlusion"` だけで `"pbr"` の無い project.json も読まずに 1 行知らせる
-- **絵の上限を超えた材質**: 読む絵の組が上限（`Scene3d.maxMaterialTextures()`）を超えて AO の絵が落ちると、AO は `1 − strength` の暗さになる（知らせの行に書く）
+- **絵の上限を超えた材質**: 読む絵の組が上限（`Scene3d.Backend.maxMaterialTextures()`）を超えて AO の絵が落ちると、AO は `1 − strength` の暗さになる（知らせの行に書く）
 - 3 つの描き手（GL・WebGPU・CPU）は同じ光の木（`LightModel3d` の変種 `materialOcclusion`）から作る
 
 ### クリアコート（上塗りの透明な光沢層・Clearcoat）
@@ -499,7 +503,7 @@ Scene3d.materialFieldsOf(carPaint)#clearcoat                         // Option[{
 Scene3d.withoutClearcoat(carPaint)                    // 外す
 ```
 
-- **metallic・roughness を持つ材質だけ**: `withMetallicRoughness`・`withMetallicRoughnessTexture`・`withMetallicRoughnessShade` が付いていて `strength > 0` の材質だけが描く（`Scene3d.hasClearcoat`）。付いていない材質のシェーダーは今までと 1 字も同じ
+- **metallic・roughness を持つ材質だけ**: `withMetallicRoughness`・`withMetallicRoughnessTexture`・`withMetallicRoughnessShade` が付いていて `strength > 0` の材質だけが描く（`Scene3d.Backend.hasClearcoat`）。付いていない材質のシェーダーは今までと 1 字も同じ
 - **法線**: glTF `KHR_materials_clearcoat` と同じく、上塗り層は法線マップで傾ける前の幾何法線（両面の裏は裏返した法線）を使う。法線マップのある粗い下地の上に滑らかなクリア層を乗せられる
 - **エネルギー保存**: 2 層目の Schlick Fresnel（`F0 = 0.04`）で下の層を `(1 − strength × F)` 倍に抑え、太陽・点光源・スポットの鏡面と環境マップ / 空の映り込み（`roughness` の mip 段）を 2 層目として足す
 - **重さ**: クリアコート付きの材質は別のプログラム（`+cc`）。`strength` と `roughness` は描く物ごとの uniform（`uClearcoat`）なので、強さや粗さを毎コマ変えてもシェーダーを組み直さない。3 つの描き手（GL・WebGPU・CPU）で同じ式を使う
@@ -591,7 +595,7 @@ let ground = Scene3d.material({ name = "ground", cycleRate = 0.0, bindings = Nil
 
 - **metallic と roughness**: `Scene3d.withMetallicRoughnessShade(shade, m)` の shade の r = metallic・g = roughness（b は使わない）。
   `withMetallicRoughness`・`withMetallicRoughnessTexture` とは後に呼んだ物が勝つ（どれも同じ欄を書き替える）
-- **3 枚**: `Blend` は入れ子にできる（R・G・B の割合で 3 枚）。絵の組は (名前, 補間) で数え、albedo 3 枚 + ORM 3 枚の 6 組が上限（`Scene3d.maxMaterialTextures()`）
+- **3 枚**: `Blend` は入れ子にできる（R・G・B の割合で 3 枚）。絵の組は (名前, 補間) で数え、albedo 3 枚 + ORM 3 枚の 6 組が上限（`Scene3d.Backend.maxMaterialTextures()`）
 - **高さで境目を尖らせる**: 高さは albedo の α に詰めて `Tex({ chan = A })` で読む（組の数が増えない）。式は `Smoothstep`・`Bin(Max)`・`Bin(Sub)` で書ける
 - **割合の値**: engine は頂点の色（COLOR_0）を画面の値（sRGB）へ戻して持つので、線形 0.5 の割合は 0.735 として読む。線形の割合にそろえるなら `Pow({ p = 2.2 })` を挟む
 - **混ぜる空間**: Spec の中の足し算は画面の値で混ぜる（Godot は線形）。境目の帯がわずかに明るくなる
@@ -750,7 +754,7 @@ let sky = Scene3d.gradientSky(Color.rgb(0.05, 0.07, 0.2), Color.rgb(0.9, 0.6, 0.
   向きは画素ごとにカメラの pitch・yaw・画角から出すので、**見上げても振り向いても地平は合う**（2D の面を場面の下に敷いて地平の高さを毎コマ手で計算しない）
 - `curve`（既定 1）を小さくすると地平の色の帯が細く、大きくすると広くなる。0 以下・NaN は 1
 - 空にはかすみを掛けない（距離が無い）。**地平の色をかすみの色にそろえると、遠くの物と空の継ぎ目が消える**
-- `sky` が Some なら `environment.background` は使わない（両方 Some なら窓の描き手が 1 回知らせる。`Scene3d.skyWarning`）。Output.Depth では空は白（一番奥）
+- `sky` が Some なら `environment.background` は使わない（両方 Some なら窓の描き手が 1 回知らせる。`Scene3d.Backend.skyWarning`）。Output.Depth では空は白（一番奥）
 - 既定は None（今までどおり background の単色か、下の 2D が見える）
 
 ### 空の太陽（円盤とにじみ）
@@ -776,7 +780,7 @@ let glass = Scene3d.material(spec) |> Scene3d.withAlphaBlend(true) |> Scene3d.wi
 ```
 
 - `withAlphaBlend(true, m)`: 色 = 材質の色 × α + 下の色 × (1 − α)。深度は読むが書かない（ガラスの向こうのガラスも見える）
-- 描く順: 不透明の物 → ビルボード → 半透明の物を **world の境界の真ん中が目から遠い順**（同じ距離なら並びの前。`Scene3d.blendOrderOf`）。
+- 描く順: 不透明の物 → ビルボード → 半透明の物を **world の境界の真ん中が目から遠い順**（同じ距離なら並びの前。`Scene3d.Backend.blendOrderOf`）。
   **1 つの物の中の三角形は並べ替えない**（Unity・Godot と同じ）。入り組んだ半透明（水面と網が交わる）は物を分けて置く
 - `withCutout(true)` と両方なら、α が 0.5（`withAlphaCutoff(t, m)` なら t）未満の画素を捨ててから重ねる
 - 半透明の物は影を落とさない・Output.Depth（ピントの Pass）には描かない（ピントはガラスの奥に合う）。lightmap は付けられる
@@ -806,7 +810,7 @@ let glass = Scene3d.material(spec) |> Scene3d.withAlphaBlend(true) |> Scene3d.wi
 let tree = Scene3d.meshInstance(mesh, world) |> Scene3d.withDitherOpacity(0.4);  // 4×4 の画素のうち 4 割ほどを残す
 ```
 
-- `Scene3d.withDitherOpacity(o, i)`: 4×4 の Bayer の表で、しきい値 (表の値 + 0.5) / 16 が o 以上の画素を捨てる（`Scene3d.ditherKeepsPixel`）。
+- `Scene3d.withDitherOpacity(o, i)`: 4×4 の Bayer の表で、しきい値 (表の値 + 0.5) / 16 が o 以上の画素を捨てる（`Scene3d.Backend.ditherKeepsPixel`）。
   o は 0..1 に丸め、1 で全部描く・0 で色の pass に描かない。模様は場面の描き先の左上を 0 とする画素にそろい、GL・WebGPU・CPU（SoftRaster3d）で同じ
 - `Scene3d.withDitherComplement(o, i)`: `withDitherOpacity(o)` が捨てる画素だけを残す（見える割合 1 − o）。**o は相手に渡した値**で、
   古い段に `withDitherOpacity(1 - f)`・新しい段に `withDitherComplement(1 - f)` を掛けると、2 体の画素は重ならず欠けない（LOD の Cross-fade）。

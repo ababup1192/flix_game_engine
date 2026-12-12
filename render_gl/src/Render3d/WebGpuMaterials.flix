@@ -346,7 +346,7 @@ pub mod Render3d.WebGpuMaterials {
     /// 材質の frag を組む（読む絵の組は GL と同じく上限で切る）。組めなければ名前ごとに 1 回知らせて None。字が無い形（ブラウザの表に無い）も None。
     def compileProgram(m: Materials, fields: Scene3d.MaterialFields, kind: ProgramKind): Option[Program] \ IO =
         let MaterialsData.MaterialsData(s) = m;
-        let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.maxMaterialTextures(), fields#spec, fields#emission, fields#metallicRoughnessShade);
+        let (spec, emission, metallicRoughness) = ShaderDoc.limitMaterialTexReads(Scene3d.Backend.maxMaterialTextures(), fields#spec, fields#emission, fields#metallicRoughnessShade);
         let wgsl = ShaderGen.Wgsl.compile3dWithBump(spec, emission, metallicRoughness, fields#bumpField, kind#materialOcclusion, 1, kind#opaqueCopy, kind#screenReflections);
         let fragment = Render3d.ShaderLibrary.materialWgsl(s#shaders, kind, fields#cutout, wgsl);
         let vertex = Render3d.ShaderLibrary.optionalWgsl(s#shaders, vertexKeyOf(kind#uv, Render3d.ProgramKey.readsUv2(kind), kind#skinned, kind#variant#psx, kind#wind, kind#vertexTint));
@@ -449,7 +449,7 @@ pub mod Render3d.WebGpuMaterials {
     def rowTextureReadsOf(list: SceneList, row: Int32, f: Scene3d.MaterialFields): List[(String, Texture3d.TextureUse)] \ IO =
         let head = headAt(list, row);
         let normalMapped = hasFlag(list, row, flagNormalMap()) and Option.nonEmpty(f#normalMap);
-        let lightmapped = hasFlag(list, row, flagLightmap()) and Option.nonEmpty(Scene3d.lightmapOfFields(head#fields));
+        let lightmapped = hasFlag(list, row, flagLightmap()) and Option.nonEmpty(Scene3d.Backend.lightmapOfFields(head#fields));
         let colorCount = readCountAt(list, row) - (if (normalMapped) 1 else 0) - (if (lightmapped) 1 else 0);
         textureReadsOf(f, colorCount, normalMapped, lightmapped, head)
 
@@ -470,9 +470,9 @@ pub mod Render3d.WebGpuMaterials {
     def textureReadsOf(f: Scene3d.MaterialFields, colorCount: Int32, normalMapped: Bool, lightmapped: Bool, head: MeshDraw): List[(String, Texture3d.TextureUse)] =
         let normal = if (normalMapped) f#normalMap |> Option.map(n -> (n#texture, Texture3d.TextureUse.NormalMap)) |> Option.toList else Nil;
         let baked = if (lightmapped)
-                        Scene3d.lightmapOfFields(head#fields) |> Option.map(lm -> (lm#texture, Texture3d.TextureUse.Lightmap(lm#colorSpace))) |> Option.toList
+                        Scene3d.Backend.lightmapOfFields(head#fields) |> Option.map(lm -> (lm#texture, Texture3d.TextureUse.Lightmap(lm#colorSpace))) |> Option.toList
                     else Nil;
-        let colors = Scene3d.materialTexReadsOf(f) |> List.take(colorCount) |> List.map(nf -> (fst(nf), Texture3d.TextureUse.MaterialTexture));
+        let colors = Scene3d.Backend.materialTexReadsOf(f) |> List.take(colorCount) |> List.map(nf -> (fst(nf), Texture3d.TextureUse.MaterialTexture));
         List.flatten(colors :: normal :: baked :: Nil)
 
     /// 先に上げる材質 request（頭の物 head・形の buffer mesh）の program を組み、mp の描き先の pipeline を作り、読む絵を作って、絵の置き場の鍵を返す

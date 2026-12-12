@@ -124,7 +124,7 @@ pub mod PostStack.Internal.Fog {
     /// 太陽へ向かう向き（長さ 1）と、sunScatter × 太陽の色（線形）。太陽が無ければ色 0。
     // WhyNot: 太陽の intensity を掛けない — Physical の光では照度（数万）になり、0..1 の霧の色と同じ尺で足せない。
     def sunParamsOf(fog: HeightFog, cmd: Scene3d.Scene3dCmd): Map[String, Float64] =
-        let (toward, rgb) = match Scene3d.directionalLightOf(cmd) {
+        let (toward, rgb) = match Scene3d.Backend.directionalLightOf(cmd) {
             case Some(l) => (Vec3.mul(l#direction, -1.0), (srgbToLinear(l#color#r), srgbToLinear(l#color#g), srgbToLinear(l#color#b)))
             case None    => (Vec3.v3(0.0, 1.0, 0.0), (0.0, 0.0, 0.0))
         };

@@ -8,9 +8,9 @@ pub mod Scene3d.Internal.MaterialKey {
     /// （Scene3d.StaticBatch.planFromKeys・Decal3d.Internal.Merge.withCheckedKeys）。
     pub def materialKeyOf(m: Scene3d.MaterialFields): String =
         let wrap = if (m#wrap == Scene3d.Wrap.Clamp) "clamp" else "repeat";
-        let reads = Scene3d.materialTexReadsOf(m) |> List.map(match (name, filter) -> "${name}:${filter}") |> String.intercalate(",");
+        let reads = Scene3d.Backend.materialTexReadsOf(m) |> List.map(match (name, filter) -> "${name}:${filter}") |> String.intercalate(",");
         let params = Map.toList(m#params) |> List.map(match (k, v) -> "${k}=${v}") |> String.intercalate(",");
-        let cutout = if (m#cutout and m#cutoutThreshold != Scene3d.defaultCutoutThreshold()) "true@${m#cutoutThreshold}" else "${m#cutout}";
+        let cutout = if (m#cutout and m#cutoutThreshold != Scene3d.Backend.defaultCutoutThreshold()) "true@${m#cutoutThreshold}" else "${m#cutout}";
         // WhyNot: 環境マップの材質に reflections の欄を書かない — 欄を足す前の鍵の字を保つ。
         // WhyNot: PBR の無い材質の ScreenSpace に鍵を足さない — 映り込みが出ない材質を別の物として扱わない。
         let reflections = if (m#reflections == Scene3d.Reflections.ScreenSpace and Option.nonEmpty(m#metallicRoughnessShade)) "|ssr" else "";

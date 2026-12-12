@@ -251,7 +251,7 @@ mod Render3d.TestSceneList {
     /// 候補 1 つの (頭の形の鍵の字, 描く物の数, 材質の名前と絵の名前)。
     def describe(head: Render3d.MeshDraw, count: Int32): (String, Int32, String) =
         let material = head#fields#material |> Option.map(Scene3d.materialFieldsOf)
-            |> Option.map(m -> m#spec#name + ":" + (Scene3d.materialTexReadsOf(m) |> List.map(fst) |> List.join(",")))
+            |> Option.map(m -> m#spec#name + ":" + (Scene3d.Backend.materialTexReadsOf(m) |> List.map(fst) |> List.join(",")))
             |> Option.getWithDefault("");
         (Mesh3d.contentHash(head#fields#mesh), count, material)
 
@@ -879,7 +879,7 @@ mod Render3d.TestSceneList {
         let floats = f#position#x :: f#position#y :: f#position#z :: (if (receives) 2.0 else if (f#lit) 1.0 else 0.0) ::
                      f#anchor#x :: f#anchor#y :: f#size#x :: f#size#y ::
                      r#position#x / w :: (if (flip) 1.0 - v0 else v0) :: r#size#x / w :: (if (flip) 0.0 - dv else dv) ::
-                     c0 :: c1 :: c2 :: (if (receives) Scene3d.billboardShadowOffsetOf(f) else 0.0) :: Nil;
+                     c0 :: c1 :: c2 :: (if (receives) Scene3d.Backend.billboardShadowOffsetOf(f) else 0.0) :: Nil;
         floats |> List.map(RenderUtil.f32)
 
     def rawBits(x: Float32): Int32 = JFloat.floatToRawIntBits(x)

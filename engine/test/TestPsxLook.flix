@@ -96,9 +96,9 @@ mod TestPsxLook {
 
     @Test
     def testPreloadVariantKeyOfPlainSceneIsEmpty(): Unit \ Assert =
-        Assert.assertEq(expected = "", Scene3d.preloadVariantKey(Scene3d.preloadVariantOf(plain())))
+        Assert.assertEq(expected = "", Scene3d.Backend.preloadVariantKey(Scene3d.preloadVariantOf(plain())))
 
     @Test
     def testPreloadVariantKeyHasPsx(): Unit \ Assert =
-        Assert.assertEq(expected = "+psx", Scene3d.preloadVariantKey(Scene3d.preloadVariantOf(Scene3d.withPsx(Scene3d.psxPreset(), plain()))))
+        Assert.assertEq(expected = "+psx", Scene3d.Backend.preloadVariantKey(Scene3d.preloadVariantOf(Scene3d.withPsx(Scene3d.psxPreset(), plain()))))
 }

@@ -21,7 +21,7 @@ pub mod Render3d.WebGpuRenderer.Uniforms {
         let scene = plan#cmd#scene;
         let cam = scene#camera;
         let {camera = cameraValues, height = height, sceneValues = sceneValues, width = width | _} = target;
-        let picked = Scene3d.pickLights(scene);
+        let picked = Scene3d.Backend.pickLights(scene);
         let values = cpuScene;
         WebGpuSceneValues.packSceneValues(values, sceneOffsets, lightDataOf(picked, environment |> Option.map(snd) |> Option.getWithDefault(0)));
         WebGpuSceneValues.packShadowValues(values, sceneOffsets, List.map(p -> p#map#sampling, shadows));

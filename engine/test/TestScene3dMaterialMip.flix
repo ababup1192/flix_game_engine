@@ -7,13 +7,13 @@ def mipSpec(): ShaderDoc.Spec =
 /// 足したての材質は上限なし（絵の段の数のまま読む）。
 @Test
 def testNewMaterialReadsAllLevels(): Unit \ Assert =
-    Assert.assertEq(expected = 7, Scene3d.materialMipLevelsOf(Scene3d.materialFieldsOf(Scene3d.material(mipSpec())), 7))
+    Assert.assertEq(expected = 7, Scene3d.Backend.materialMipLevelsOf(Scene3d.materialFieldsOf(Scene3d.material(mipSpec())), 7))
 
 /// withMaxMipLevels を付けた材質は、絵の段の数と上限の小さい方を読む。
 @Test
 def testCappedMaterialReadsUpToTheCap(): Unit \ Assert =
     let m = Scene3d.material(mipSpec()) |> Scene3d.withMaxMipLevels(5);
-    Assert.assertEq(expected = (5, 3), (Scene3d.materialMipLevelsOf(Scene3d.materialFieldsOf(m), 7), Scene3d.materialMipLevelsOf(Scene3d.materialFieldsOf(m), 3)))
+    Assert.assertEq(expected = (5, 3), (Scene3d.Backend.materialMipLevelsOf(Scene3d.materialFieldsOf(m), 7), Scene3d.Backend.materialMipLevelsOf(Scene3d.materialFieldsOf(m), 3)))
 
 /// 上限は 1 より小さくならない。
 @Test

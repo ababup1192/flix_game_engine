@@ -1,7 +1,8 @@
 // Scene3d.Internal.Instances — 置いた物・ビルボード・集まりの内側の判定（骨・境界・lightmap の使えない理由・影を落とす大きさ・tint・視錐台の外）。Scene3d の同じ名前の関数の中身。
 
 pub mod Scene3d.Internal.Instances {
-    use Scene3d.{Billboard3d, BillboardFields, Instance3d, InstanceData, InstanceFields, Lightmap, Scene3dCmd, StaticGroup, billboardFieldsOf, billboardShadowMinFlat, billboardShadowOffsetOf, instanceFieldsOf, scene, shadowCasterFieldsOf, staticGroupFieldsOf}
+    use Scene3d.{Billboard3d, BillboardFields, Instance3d, InstanceData, InstanceFields, Lightmap, Scene3dCmd, StaticGroup, billboardFieldsOf, instanceFieldsOf, scene, staticGroupFieldsOf}
+    use Scene3d.Backend.{billboardShadowMinFlat, billboardShadowOffsetOf, shadowCasterFieldsOf}
 
     /// 置いた物が影の地図（太陽・スポット・点光源）に描かれるか: withInstanceCastShadows が偽でなく、材質が奥の透ける読み（SceneColor・SceneDepthDifference）を持たない。
     /// 奥が透けて見える物（水・ガラス）は影を落とさない方が正しく、書き忘れの余地が無いよう Spec から決める。
@@ -83,7 +84,7 @@ pub mod Scene3d.Internal.Instances {
     /// 不透明かつ頂点変位・発光を持たない物の AABB 最近接点が eye から fogFar より遠いか。
     pub def isBeyondFog(eye: Vec3.Vec3, fogFar: Float64, i: Scene3d.Instance3d): Bool =
         let fields = Scene3d.instanceFieldsOf(i);
-        let skip = Scene3d.isBlendedFields(fields) or (fields#material |> Option.exists(m -> {
+        let skip = Scene3d.Backend.isBlendedFields(fields) or (fields#material |> Option.exists(m -> {
             let mf = Scene3d.materialFieldsOf(m);
             Option.nonEmpty(mf#worldPositionOffset) or Option.nonEmpty(mf#emission)
         }));

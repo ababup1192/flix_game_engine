@@ -24,7 +24,7 @@ mod Render3d.StaticRows {
 
     /// 集まりの物 i を持ち越すか（半透明でも骨つきでもない物）。
     pub def isCarriedItem(i: Scene3d.Instance3d): Bool =
-        not Scene3d.isBlendedFields(Scene3d.instanceFieldsOf(i)) and Option.isEmpty(Scene3d.skinningOf(i))
+        not Scene3d.Backend.isBlendedFields(Scene3d.instanceFieldsOf(i)) and Option.isEmpty(Scene3d.skinningOf(i))
 
     /// 場面の計画へ通す物: instances と、持ち越した集まりの持ち越さない物（carried の perFrame に、その集まり（scene の groups と同じ並び）の tint を掛けた物）。
     pub def perFrameOf(scene: Scene3d.Scene3dCmd, carried: List[CarriedRows]): List[Scene3d.Instance3d] =
@@ -198,7 +198,7 @@ mod Render3d.StaticRows {
         batches |> List.forEach(d ->
             if (d#batch#count <= 0 or d#kind#lightmap) pushRun(rc, runs, d)
             else {
-                let key = (d#order, d#handle, Scene3d.materialTexReadsOf(d#material) |> List.map(fst));
+                let key = (d#order, d#handle, Scene3d.Backend.materialTexReadsOf(d#material) |> List.map(fst));
                 let found = Map.getWithDefault(key, Nil, Ref.get(candidates)) |> List.find(i -> Render3d.SceneList.isSameBinding(headOfRun(runs, i), d));
                 match found {
                     case Some(i) => MutList.push(d, MutList.get(i, runs))

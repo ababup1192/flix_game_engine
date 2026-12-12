@@ -17,7 +17,7 @@ Scene3d.meshInstance(part#mesh, world)
 
 - 付けた物は、環境光と hemisphere を足さず、ベイクした光に動く光（点光源・スポット・スポットの影）を足す。法線マップは動く光にだけ効く。
 - **ベイクに入れた光は pointLights に入れない**（同じ光で二重に照らす）。場面に足すのは動く光だけ: 懐中電灯は `spotLights` の `SpotLight`（向きと円錐を持つ）、揺れる灯りは `pointLights`。
-- 使われない組み合わせ（置いた物ごとに 1 回知らせて、今の光で描く）: 材質の無い物（`Scene3d.material` で包む）・骨つき・2 本目の uv の無い形・名前が場面の textures の絵（`tex3d:`）でない物。理由は `Scene3d.lightmapWarning`。
+- 使われない組み合わせ（置いた物ごとに 1 回知らせて、今の光で描く）: 材質の無い物（`Scene3d.material` で包む）・骨つき・2 本目の uv の無い形・名前が場面の textures の絵（`tex3d:`）でない物。理由は `Scene3d.Backend.lightmapWarning`。
 - `Scene3d.Lightmap` は欄が増えうるので、`{ intensity = .. | Scene3d.lightmap(name) }` のレコードの更新で書く。
 
 ## 色空間と明るさ

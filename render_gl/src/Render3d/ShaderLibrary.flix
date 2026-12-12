@@ -176,7 +176,7 @@ pub mod Render3d.ShaderLibrary {
         (fromPlaced ::: fromMulti) |> List.foldLeft((acc, dm) -> {
             let (d, m) = dm;
             let kind = Render3d.ScenePlan.kindWith(off, false, v, d, m);
-            unionCollection(acc, shapeKeys(kind, m#cutout, not List.isEmpty(Scene3d.materialTexReadsOf(m))))
+            unionCollection(acc, shapeKeys(kind, m#cutout, not List.isEmpty(Scene3d.Backend.materialTexReadsOf(m))))
         }, variantKeys(v))
 
     // ── 広げる ──

@@ -1,6 +1,6 @@
-// Scene3d.Internal.PointLights — 上限を超えた点光源・スポットライトの選びと、落とした本数の数えと知らせ（Scene3d.pickLights・droppedLightsOfScenes・droppedLightsWarnings の中身）。
+// Scene3d.Internal.PointLights — 上限を超えた点光源・スポットライトの選びと、落とした本数の数えと知らせ（Scene3d.Backend.pickLights・droppedLightsOfScenes・droppedLightsWarnings の中身）。
 
-/// 光の選びの中身。ゲームは呼ばない（Scene3d.pickLights を呼ぶ）。
+/// 上限を超えた光源の選択と診断。
 pub mod Scene3d.Internal.PointLights {
     use Scene3d.{Scene3dCmd, maxSpotLights}
 
@@ -24,13 +24,12 @@ pub mod Scene3d.Internal.PointLights {
         { pointIndex = index, slot = slot, position = light#position, range = light#range, near = near, far = far, strength = strength,
           faces = faces, frustums = Vector.map(Frustum.ofClipMatrix, faces) }
 
-    /// 点光源の選び（Scene3d.pickLights の doc の点光源の段）。上限以下なら cmd の並びのまま。
-    def pickPointLights(cmd: Scene3d.Scene3dCmd): List[Scene3d.PointLight] =
-        let limit = Scene3d.effectiveMaxPointLights(cmd);
-        if (List.length(cmd#pointLights) <= limit) cmd#pointLights
+    /// 上限を超えた点光源だけを視野と画面中央への近さで選ぶ。
+    def pickPointLights(cmd: Scene3dCmd, count: Int32, limit: Int32): List[Scene3d.PointLight] =
+        if (count <= limit) cmd#pointLights
         else {
             let frustum = Scene3d.frustumOf(cmd);
-            let ranked = List.zip(List.range(0, List.length(cmd#pointLights)), cmd#pointLights)
+            let ranked = List.zip(List.range(0, count), cmd#pointLights)
                 |> List.filterMap(pair -> pointPickScoreOf(cmd#camera, Scene3d.aspectOf(cmd), frustum, snd(pair)) |> Option.map(score -> (score, pair)))
                 |> Sort.sortStableBy(fst);
             let scores = ranked |> List.map(fst) |> List.toVector;
@@ -84,10 +83,10 @@ pub mod Scene3d.Internal.PointLights {
         }
 
     /// lights から eye に近い limit 本（同じ距離なら並びの前の物）を元の並びの順で返す。上限以下ならそのまま。
-    def nearest(limit: Int32, eye: Vec3.Vec3, positionOf: a -> Vec3.Vec3, lights: List[a]): List[a] =
-        if (List.length(lights) <= limit) lights
+    def nearest(count: Int32, limit: Int32, eye: Vec3.Vec3, positionOf: a -> Vec3.Vec3, lights: List[a]): List[a] =
+        if (count <= limit) lights
         else
-            List.zip(List.range(0, List.length(lights)), lights)
+            List.zip(List.range(0, count), lights)
                 |> Sort.sortStableBy(pair -> Vec3.distanceSquared(positionOf(snd(pair)), eye))
                 |> List.take(limit)
                 |> Sort.sortStableBy(fst)
@@ -104,11 +103,16 @@ pub mod Scene3d.Internal.PointLights {
     pub def droppedWarningsOf(cmd: Scene3d.Scene3dCmd): List[(String, String)] =
         let d = Scene3d.droppedLightsOf(cmd);
         let line = (kind: String, given: Int32, limit: Int32) ->
-            "scene3d: ${kind}が ${Int32.toString(given)} 本ある — 上限 ${Int32.toString(limit)} 本を選び、残りは描かない（Scene3d.pickLights）";
-        (if (d#points > 0) ("@lights:point", line("点光源", List.length(cmd#pointLights), Scene3d.effectiveMaxPointLights(cmd))) :: Nil else Nil)
+            "scene3d: ${kind}が ${Int32.toString(given)} 本ある — 上限 ${Int32.toString(limit)} 本を選び、残りは描かない（Scene3d.Backend.pickLights）";
+        (if (d#points > 0) ("@lights:point", line("点光源", List.length(cmd#pointLights), Scene3d.Backend.effectiveMaxPointLights(cmd))) :: Nil else Nil)
             ::: (if (d#spots > 0) ("@lights:spot", line("スポットライト", List.length(cmd#spotLights), Scene3d.maxSpotLights())) :: Nil else Nil)
 
     pub def pickLights(cmd: Scene3dCmd): Scene3dCmd =
-        { pointLights = Scene3d.Internal.PointLights.pickPointLights(cmd),
-          spotLights = Scene3d.Internal.PointLights.nearest(maxSpotLights(), cmd#camera#eye, l -> l#position, cmd#spotLights) | cmd }
+        let points = List.length(cmd#pointLights);
+        let spots = List.length(cmd#spotLights);
+        let limit = Scene3d.Backend.effectiveMaxPointLights(cmd);
+        // 上限内の場面はそのまま返し、描画パスごとに Scene3dCmd を作り直さない。
+        if (points <= limit and spots <= maxSpotLights()) cmd
+        else { pointLights = pickPointLights(cmd, points, limit),
+               spotLights = nearest(spots, maxSpotLights(), cmd#camera#eye, l -> l#position, cmd#spotLights) | cmd }
 }

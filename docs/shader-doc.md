@@ -55,7 +55,7 @@ vignette・熱い溶岩を **JSON の保存だけで即調整できる**形で�
 | `tex` **[新19]** | `name`, (`chan`="r"/"g"/"b"/"a"、既定 "r") | 名前つきテクスチャ（pass の生成した絵や普通のテクスチャ）を今の uv で標本した 1 チャンネル |
 | `texSize` **[新]** | `name`, `axis`("u"/"v") | 名前つきテクスチャの幅（`u`）・高さ（`v`）のテクセルの数。1 テクセルずつずらすなら `{"kind":"math2","op":"div","a":{"kind":"const","value":1},"b":{"kind":"texSize",…}}` を `shift` の `dx` / `dy` に。縮んだ pass は縮んだ後の数・3D の材質の中では段 0 の数・無い名前は 0（割れば 0） |
 | `rectSize` **[新]** | `axis`("u"/"v") | 今塗っている面（rect）の幅（`u`）・高さ（`v`）。design の px で、窓の実画素ではない。`uv × rectSize` が面の左上から数えた px になり、面の大きさが違っても同じ粒のディザ・市松が書ける。PostStack の全画面の段では design の大きさ。3D の材質には rect が無いので置けない（材質を組む時に止まる） |
-| `blur` **[新]** | `name`, (`chan`), `radius{x,y}`, `taps`(既定 24), `amount`（場） | テクスチャをぼかして標本した 1 チャンネル。今の uv のまわり `radius × amount` の円に `taps` 個の点を黄金角で撒いて平均する（GLSL と CPU で同じ点）。実写の背景をピンぼけにする・切り替えの頭でピントを外す（実例: `templates/sound-novel-starter/src/Backdrop.flix`） |
+| `blur` **[新]** | `name`, (`chan`), `radius{x,y}`, `taps`(既定 24), `amount`（場） | テクスチャをぼかして標本した 1 チャンネル。今の uv のまわり `radius × amount` の円に `taps` 個の点を黄金角で撒いて平均する（GLSL と CPU で同じ点）。実写の背景をピンぼけにする・切り替えの頭でピントを外す |
 
 **形**
 
@@ -225,7 +225,7 @@ vignette・熱い溶岩を **JSON の保存だけで即調整できる**形で�
 - 絵の名前は `tex3d:` で始まれば場面の `textures`（`Texture3d.name`）、ほかは全体の登録（project.json の textures・レンダーターゲット）から引く。
   どちらにも無ければ 0（黒・透明）で、名前ごとに 1 回知らせる。
 - 0〜1 の外の uv は材質の `Scene3d.withWrap`（既定は `Repeat`。`Clamp` は端の色を伸ばす）。2D の面の `tex` はいつも端の色を伸ばす。
-- 1 つの材質が読める (名前, 補間) の組は `Scene3d.maxMaterialTextures()`（6）まで。7 組目からは 0 で描き、材質ごとに 1 回知らせる。
+- 1 つの材質が読める (名前, 補間) の組は `Scene3d.Backend.maxMaterialTextures()`（6）まで。7 組目からは 0 で描き、材質ごとに 1 回知らせる。
 - 絵 1 枚 × 頂点の色なら `Scene3d.texturedMaterial(名前, FilterMode.Nearest)`。頂点の色が灰色の形（Kd の無い OBJ の材質は 0.6）に貼ると、その分だけ暗くなる。
 - Spec の色（絵・頂点の色）は画面の値（sRGB の値）で書く。描き手が Spec の出口で線形の量へ戻してから光を掛ける（`docs/scene3d.md` の「3D の色」）。
 - 3D の材質の `tex` と法線マップは段（mipmap）つきで読む。段は `Mip.build`（2 × 2 の平均。色の絵は線形の量で平均し、法線マップは値のまま）で作り、読む段は読む座標の画面の微分から
@@ -243,7 +243,7 @@ UV の無い地形・崖・岩、繰り返しの目立つ地面に使う（Godot
 - `triplanar` は X の面を (z, −y)・Y の面を (x, −z)・Z の面を (x, −y) に `scale` を掛けた座標で読み（絵の上が上・北になる向き）、
   `|法線の成分|^sharpness` を 3 つの和で割った重みで混ぜる。`sharpness` が大きいほど面の境がくっきりする。裏向きの面（−X など）は左右が鏡になる
 - 読みの数: `triplanar` の `of` は 3 回読む（`tex` なら標本 3 回）。同じ名前・同じ補間・同じ座標の読みは 1 回にまとまるので、r・g・b の 3 本に
-  `triplanar` を書いても標本は 3 回。**絵の上限**（`Scene3d.maxMaterialTextures()` = 6 組）は (名前, 補間) の組で数えるので、`triplanar` でも `at` でも 1 組のまま
+  `triplanar` を書いても標本は 3 回。**絵の上限**（`Scene3d.Backend.maxMaterialTextures()` = 6 組）は (名前, 補間) の組で数えるので、`triplanar` でも `at` でも 1 組のまま
 - 段（mipmap）は読む座標の画面の微分で選ぶ（world × 大きさの座標でも同じ）
 - 2D の面では `world` と `normal` が 0 なので、`triplanar` は 0・`at(world…)` は (0, 0) を読む
 - GPU と CPU は同じ式を評価する（`triplanar` の式の正典は `ShaderDoc.Internal.expandTriplanar`。`at` と `world`・`normal`・`pow`・四則に開く）
@@ -315,7 +315,7 @@ UV の無い地形・崖・岩、繰り返しの目立つ地面に使う（Godot
 - 実機は `float(textureSize(uTexN, 0).x)`、描き出しは texEnv の絵の寸法を読む（uniform で寸法を渡さないので、縮んだ pass でも
   GL と同じテクセルの数になる）。
 - `texSize` も「読み」として数える: 同じ名前の `tex` / `blur` があればその sampler に相乗りし、無ければ Nearest の 1 組が増える。
-  3D の材質の絵の上限（`Scene3d.maxMaterialTextures()`）でも 1 組。pass の読みの決まり（自分の名前は history・まだ描いていない pass は黒）も
+  3D の材質の絵の上限（`Scene3d.Backend.maxMaterialTextures()`）でも 1 組。pass の読みの決まり（自分の名前は history・まだ描いていない pass は黒）も
   `tex` と同じに掛かる（まだ描いていない pass の寸法は 0）。
 
 ## 後処理（`PostProcess`）— トーンマップと FXAA **[新]**

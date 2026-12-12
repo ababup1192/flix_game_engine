@@ -495,7 +495,7 @@ mod Render3d.TestStaticRows {
         List.range(0, rowCountOf(rows#list)) |> List.count(row -> hasFlag(rows#list, row, flagSameBinding()))
 
     def textureOfRow(rows: CarriedRows, row: Int32): List[String] \ IO =
-        Render3d.SceneList.materialAt(rows#list, row) |> Option.toList |> List.flatMap(m -> Scene3d.materialTexReadsOf(m) |> List.map(fst))
+        Render3d.SceneList.materialAt(rows#list, row) |> Option.toList |> List.flatMap(m -> Scene3d.Backend.materialTexReadsOf(m) |> List.map(fst))
 
     /// 同じ program で絵の組が交互に来る行は、絵の組ごとに続けて並び、組の 2 行目からは付け直さない（6 行・2 組 → 4 行）。描く物の数は同じ。
     @Test
@@ -623,7 +623,7 @@ mod Render3d.TestStaticRows {
         let g = Scene3d.staticGroup("mix", ("a", boxAt(1.0)) :: ("g", glass() |> Scene3d.withName("glass")) :: Nil);
         let walker = boxAt(5.0) |> Scene3d.withName("walker");
         let scene = { instances = walker :: Nil, groups = g :: Nil | sceneOf(Nil) };
-        Assert.assertEq(expected = "walker" :: "glass" :: Nil, perFrameOf(scene, built(g) :: Nil) |> List.map(Scene3d.nameOf))
+        Assert.assertEq(expected = "walker" :: "glass" :: Nil, perFrameOf(scene, built(g) :: Nil) |> List.map(item -> Scene3d.instanceFieldsOf(item)#name))
 
     def depthScene(): Scene3d.Scene3dCmd = { output = Scene3d.Output.Depth({ near = 0.1, range = 10.0 }) | sceneOf(Nil) }
 
@@ -637,7 +637,7 @@ mod Render3d.TestStaticRows {
         let g = Scene3d.staticGroup("mix", ("a", boxAt(1.0)) :: ("g", glass() |> Scene3d.withName("glass")) :: Nil);
         let walker = boxAt(5.0) |> Scene3d.withName("walker");
         let scene = { instances = walker :: Nil, groups = g :: Nil | depthScene() };
-        Assert.assertEq(expected = "walker" :: "glass" :: Nil, perFrameOf(scene, builtDepth(g) :: Nil) |> List.map(Scene3d.nameOf))
+        Assert.assertEq(expected = "walker" :: "glass" :: Nil, perFrameOf(scene, builtDepth(g) :: Nil) |> List.map(item -> Scene3d.instanceFieldsOf(item)#name))
 
     /// 色の場面と奥行きの書き出しの場面は、持ち越しの控えの鍵が違う（同じ集まりでも別の行）。
     @Test

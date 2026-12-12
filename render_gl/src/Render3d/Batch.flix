@@ -31,7 +31,7 @@ mod Render3d.Batch {
         case Surface(SurfaceKey)
     }
 
-    /// プログラムの版（kindBits）・木の鍵（MaterialFields#shaderHash）・wrap が Clamp か・cutout の境の α（Scene3d.cutoutUniformOf）・params・法線マップの (絵の名前, 強さ)・mip のレベルの数の上限・
+    /// プログラムの版（kindBits）・木の鍵（MaterialFields#shaderHash）・wrap が Clamp か・cutout の境の α（Scene3d.Backend.cutoutUniformOf）・params・法線マップの (絵の名前, 強さ)・mip のレベルの数の上限・
     /// 風の値（Scene3d.Internal.Wind.uniformOf）と法線マップの流れの鍵（Scene3d.Internal.NormalLayers.keyOf。時刻を含まない）。
     // WhyNot: 同じ shaderHash の木を比べて確かめない — 比べるのは物の数だけ木を辿る手間で、batch の分だけ材質の解決を減らした意味が消える。64 ビットの鍵の衝突は、batch の頭の木で描く絵の誤りになるだけで止まらない。
     pub type alias SurfaceKey = (Int32, Int64, Bool, Float64, Map[String, Float64], Option[(String, Float64)], Int32, (Vector[Float64], List[Float64], (Float64, Float64), Option[Float64]))
@@ -45,9 +45,9 @@ mod Render3d.Batch {
             case None                                        => Some(BatchKey.Shape(isSkinned(d)))
             case Some((m, kind)) if m#blend or kind#lightmap => None
             case Some((m, kind))                             =>
-                Some(BatchKey.Surface((kindBits(kind), force m#shaderHash, m#wrap == Scene3d.Wrap.Clamp, Scene3d.cutoutUniformOf(m), m#params,
+                Some(BatchKey.Surface((kindBits(kind), force m#shaderHash, m#wrap == Scene3d.Wrap.Clamp, Scene3d.Backend.cutoutUniformOf(m), m#params,
                                        m#normalMap |> Option.map(n -> (n#texture, n#strength)), m#maxMipLevels,
-                                       (Scene3d.Internal.Wind.uniformOf(m), Scene3d.Internal.NormalLayers.keyOf(m), Scene3d.clearcoatUniformOf(m), m#bumpField |> Option.map(bf -> bf#strength)))))
+                                       (Scene3d.Internal.Wind.uniformOf(m), Scene3d.Internal.NormalLayers.keyOf(m), Scene3d.Backend.clearcoatUniformOf(m), m#bumpField |> Option.map(bf -> bf#strength)))))
         }
 
     /// 鍵に入るプログラムの版（lightmap と blend は batch にしないので入らない）。
@@ -109,7 +109,7 @@ mod Render3d.Batch {
     }
 
     def textureNamesOf(material: Option[Scene3d.MaterialFields]): List[String] =
-        material |> Option.toList |> List.flatMap(m -> Scene3d.materialTexReadsOf(m) |> List.map(fst))
+        material |> Option.toList |> List.flatMap(m -> Scene3d.Backend.materialTexReadsOf(m) |> List.map(fst))
 
     /// members（来た順）の batch。間引いた物は描かない。
     pub def batchOf(head: MeshDraw, members: List[MeshDraw]): PlannedBatch =

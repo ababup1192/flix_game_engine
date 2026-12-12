@@ -1,8 +1,9 @@
-// Scene3d.Internal.SunShadow — 太陽を使えるかの判定と、太陽の影の地図の箱の組み立て（Scene3d.directionalLightOf・directionalShadowOf の中身）。
+// Scene3d.Internal.SunShadow — 太陽を使えるかの判定と、太陽の影の地図の箱の組み立て（Scene3d.Backend.directionalLightOf・directionalShadowOf の中身）。
 
-/// 太陽の中身。ゲームは呼ばない（Scene3d.directionalLightOf・Scene3d.directionalShadowOf を呼ぶ）。
+/// 太陽の中身。ゲームは呼ばない（Scene3d.Backend.directionalLightOf・Scene3d.Backend.directionalShadowOf を呼ぶ）。
 pub mod Scene3d.Internal.SunShadow {
-    use Scene3d.{Output, Scene3dCmd, SunShadowSetup, directionalLightOf, hasDrawnInstance, scene}
+    use Scene3d.{Output, Scene3dCmd, SunShadowSetup, scene}
+    use Scene3d.Backend.{directionalLightOf, hasDrawnInstance}
 
     /// 太陽を使わない理由（1 行）。使える時は None。
     pub def problemOf(l: Scene3d.DirectionalLight): Option[String] =
@@ -13,7 +14,7 @@ pub mod Scene3d.Internal.SunShadow {
         else if (not (l#color#r > 0.0 or l#color#g > 0.0 or l#color#b > 0.0)) Some("scene3d: 太陽の色が黒 — 太陽なしで描く")
         else None
 
-    /// 光の進む向き direction（長さ 1）と影の設定 s から、太陽の影の地図の材料（式は Scene3d.directionalShadowOf の doc）。distance が near 以下なら None。
+    /// 光の進む向き direction（長さ 1）と影の設定 s から、太陽の影の地図の材料（式は Scene3d.Backend.directionalShadowOf の doc）。distance が near 以下なら None。
     pub def setupOf(scene: Scene3d.Scene3dCmd, direction: Vec3.Vec3, s: Scene3d.DirectionalShadow): Option[Scene3d.SunShadowSetup] =
         let cam = scene#camera;
         let distance = Float64.min(s#distance, cam#far);
@@ -70,7 +71,7 @@ pub mod Scene3d.Internal.SunShadow {
         else if (p > r) powerOfTwoAtMost(r, p / 2.0)
         else p
 
-    /// カメラの視錐台のうち、前の向きの奥行きが near..far の部分を囲む球（中心, 半径）。式は Scene3d.directionalShadowOf の doc。
+    /// カメラの視錐台のうち、前の向きの奥行きが near..far の部分を囲む球（中心, 半径）。式は Scene3d.Backend.directionalShadowOf の doc。
     def frustumSphereOf(cam: Camera3d.Camera3d, aspect: Float64, far: Float64): (Vec3.Vec3, Float64) =
         if (Camera3d.hasLensShift(cam)) shiftedFrustumSphereOf(cam, aspect, far) else centeredFrustumSphereOf(cam, aspect, far)
 
@@ -103,7 +104,7 @@ pub mod Scene3d.Internal.SunShadow {
         (Vec3.add(cam#eye, Vec3.mul(Camera3d.forward(cam), reach)), radius)
 
     /// 光の進む向き direction（長さ 1）を前にした、原点の目の行列（world → 光の目の座標。回転だけ）。
-    // WhyNot: 光の目を箱の中心に置かない — 中心が動くたびに目の座標の原点が動き、地図の画素の丸め（Scene3d.directionalShadowOf の doc）が効かなくなる。
+    // WhyNot: 光の目を箱の中心に置かない — 中心が動くたびに目の座標の原点が動き、地図の画素の丸め（Scene3d.Backend.directionalShadowOf の doc）が効かなくなる。
     def sunViewMatrix(direction: Vec3.Vec3): Mat4.Mat4 =
         let flat = Num.sqrt(direction#x * direction#x + direction#z * direction#z);
         Camera3d.viewMatrix({ eye = Vec3.zero(), yaw = Num.atan2(direction#x, direction#z), pitch = Num.atan2(0.0 - direction#y, flat),
