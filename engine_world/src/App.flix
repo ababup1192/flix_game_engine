@@ -254,12 +254,12 @@ pub mod App {
     pub def withPostStack(f: w -> PostStack.Stack \ ef, app: App[w, ef]): App[w, ef] =
         App.App(App.Internal.RecFields.mapLook(g -> { postStack = Some(App.Internal.RecFields.PostStackFn.PostStackFn(input -> App.Internal.Paint.applyPostStack(f, input))) | g }, rec(app)))
 
-    /// withPostStack の、手順を毎コマ組み直さない形。stackOf は Resources（読み込みの時に 1 回作った Stack・`*.post.json` を PostStack.loadOr で読んだ物）から
-    /// 同じ値を返す（Doc を読み直した時だけ別の値になり、手順が組み直される）。毎コマ動かす数は paramsOf だけが渡す
-    /// （PostStack.PostParams に入る欄だけ。noiseSize・mask のように動かすと program を作り直す欄は型に入らない）。
-    /// 掛ける範囲・HUD・Pass の名前は withPostStack と同じ。
+    /// withPostStack の、手順を毎コマ組み直さない形。stackOf は Resources から同じ値を返し、毎コマ動かす数は paramsOf だけが渡す。
     pub def withPostStackParams(stackOf: w -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, app: App[w, ef]): App[w, ef] =
         App.App(App.Internal.RecFields.mapLook(g -> { postStack = Some(App.Internal.RecFields.PostStackFn.PostStackFn(input -> App.Internal.Paint.applyPostStackParams(stackOf, paramsOf, input))) | g }, rec(app)))
+    /// withPostStackParams の Display.SizeClass 受け取り版（各 SizeClass の Stack 参照はゲーム側で事前構築して持ち回す）。
+    pub def withPostStackParamsFor(stackOf: (Display.SizeClass, w) -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, app: App[w, ef]): App[w, ef] =
+        App.App(App.Internal.RecFields.mapLook(g -> { postStack = Some(App.Internal.RecFields.PostStackFn.PostStackFn(input -> App.Internal.Paint.applyPostStackParamsFor(stackOf, paramsOf, input))) | g }, rec(app)))
 
     /// 画面の地の色（後がけの場面の Pass を消す色の既定）。実機は起動で project.json の clearColor を入れる。描き出しは ProjectLoader の clearColor を渡す。
     pub def withScreenClear(c: Color, app: App[w, ef]): App[w, ef] = App.App(App.Internal.RecFields.mapLook(g -> { screenClear = c | g }, rec(app)))
@@ -760,23 +760,23 @@ pub mod App {
         let r = rec(app);
         App.App(App.Internal.RecFields.mapScenes(g -> { outputs = List.append(App.Internal.RecFields.scenesOf(r)#outputs, output :: Nil) | g }, r))
 
-    /// Doc の一覧表（DocTable）から、保存即反映の監視（watchFile）・F1 の一括読み直し（reloadOn）・
-    /// Studio へ「表示中」を名乗る出力（debug/active-docs.json。跳んだ先も名乗る）を 1 度に配線する。
-    /// App.game の reloads と一緒に使わない（同じ Doc を 2 度読み直す）。
+    /// Doc の一覧表（DocTable）から監視・F1 一括読み直し・Studio 名乗り・status 予約キー "activeDocs" を配線する。
     pub def withDocTable(rows: List[DocTable.Entry[w]], app: App[w, ef]): App[w, ef] =
         DocTable.reloads(rows)
             |> List.foldLeft((acc, entry) -> { let (path, f) = entry; watchFile(path, f, acc) }, app)
             |> reloadOn(GameEngine.Key.F1, world -> DocTable.reloadAll(rows, world))
             |> withReloadPaths(rows |> List.map(row -> row#path))
-            |> addOutput({ keyOf = world -> ActiveDocs.fingerprint(DocTable.activeDocs(rows, world)),
-                           write = world -> ActiveDocs.write(DocTable.activeDocs(rows, world)),
-                           onJump = OnJump.Write })
+            |> addStatusField("activeDocs", world -> DocTable.statusFieldValue(rows, world))
+            |> addOutput({ keyOf = world -> ActiveDocs.fingerprint(DocTable.activeDocs(rows, world)), write = world -> ActiveDocs.write(DocTable.activeDocs(rows, world)), onJump = OnJump.Write })
 
     /// freshWorld の読み直しが読む Doc のパスを置き直す（DocTable の一括読み直しは表の全部の行を読みうる）。
     def withReloadPaths(paths: List[String], app: App[w, ef]): App[w, ef] =
         App.App(App.Internal.RecFields.mapSim(g -> { reloadPaths = Some(paths) | g }, rec(app)))
 
-    // ── 始まりの登録簿（好きな場面から起動・テスト・flow の start）──
+    /// モバイルブラウザの VirtualPad プリセット名を場面に応じて切り替える（ネイティブ・ヘッドレス・入力台本では no-op・決定論に影響しない）。
+    pub def withTouchPreset(presetOf: w -> String \ ef, app: App[w, ef]): App[w, ef] = addStatusField("touchPreset", presetOf, app)
+
+    /// 始まりの登録簿（好きな場面から起動・テスト・flow の start）──
 
     /// 始まり 1 つ: name = 名前（START・flow の start で書く字）・doc = 何の場面か（GET /starts と語彙に載る）・
     /// args = 既定の引数（書いた引数が上書きする）・build = 新しく作った初期の World と引数から場面を組む。

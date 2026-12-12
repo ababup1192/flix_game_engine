@@ -189,7 +189,8 @@ pub mod PostStack.Internal.Passes {
         let distortion = f#distortion |> Option.filter(isDistortionVisible);
         let current = if (Option.isEmpty(distortion)) afterFog else distortPass();
         let fogNeedsDepthPass = Option.nonEmpty(fog) and Option.isEmpty(dp#far);
-        let issues = issuesOf(cs#reserved, wantsDepth, List.length(scenes), Option.nonEmpty(largest), Option.nonEmpty(f#ambientOcclusion), Option.nonEmpty(dp#far));
+        let (validCustom, paramIssues) = partitionCustomParams(f#customParams);
+        let issues = List.append(issuesOf(cs#reserved, wantsDepth, List.length(scenes), Option.nonEmpty(largest), Option.nonEmpty(f#ambientOcclusion), Option.nonEmpty(dp#far)), paramIssues);
         let sceneTarget = RenderTarget.withMsaa(samplesOf(f#msaa), sceneLikeTarget);
         let scenePass = entryOf(PostStack.sceneName(), RenderTarget.LoadOp.Clear(input#clear), screenWorldOf(f, dp#far, largestAt, input#world), sceneTarget);
         let depthItem = depthItemFor(dp#focus, cs#customDepth or fogNeedsDepthPass, largest);
@@ -200,9 +201,10 @@ pub mod PostStack.Internal.Passes {
         };
         let focusParams = dp#focus |> Option.map(fo -> fo#params) |> Option.getWithDefault(Map.empty());
         let main = Render.withShaderParams(Map.union(paramsOf(f), focusParams), bare#main);
-        let finishing = withMain(main, bare#finishing);
+        let beforePasses = if (Map.isEmpty(validCustom)) bare#before else List.map(applyCustomParams(validCustom), bare#before);
+        let finishing = withMainAndCustom(main, validCustom, bare#finishing);
         let distortPasses = distortEntriesOf(size, f#time, sceneLikeTarget, distortion, bare#distort);
-        let all = List.flatten(Option.toList(farEntryOf(dp#far, largest)) :: (scenePass :: bare#before)
+        let all = List.flatten(Option.toList(farEntryOf(dp#far, largest)) :: (scenePass :: beforePasses)
             :: depthEntriesOf(tune, fogNeedsDepthPass and not dp#fogOwnDepth, depthItem)
             :: fogDepthEntriesOf(dp#fogOwnDepth, fogScene) :: fogPasses :: distortPasses
             :: bare#soft :: bare#bloom :: finishing#passes :: Nil);
@@ -220,11 +222,27 @@ pub mod PostStack.Internal.Passes {
           finishing = finishingOf(size, f#fxaa, f#crt |> Option.filter(isCrtVisible), main, cs#after),
           distort = distortion |> Option.map(d -> fullFill(size, distortSpec(size, afterFog, d))) }
 
-    /// 骨組みの本編の面を、数を付けた main に差し替える（置き場所は finishingOf の決まり: 無ければ画面へ直に・有れば先頭の ps_post）。
-    def withMain(main: Render.PlacedItem, fin: Finishing): Finishing = match fin#passes {
-        case Nil              => { present = main | fin }
-        case (post, d) :: rest => { passes = ({ items = main :: Nil | post }, d) :: rest | fin }
-    }
+    /// 骨組みの本編の面を main へ差し替え、AfterViewTransform のカスタムパス（ps_ 予約名以外）へ毎コマのカスタム Param を差す。
+    def withMainAndCustom(main: Render.PlacedItem, customParams: Map[String, Float64], fin: Finishing): Finishing =
+        let patchAfter = (rest: List[Entry]) ->
+            if (Map.isEmpty(customParams)) rest
+            else rest |> List.map(e -> if (String.startsWith(prefix = PostStack.reservedPrefix(), fst(e)#name)) e else applyCustomParams(customParams, e));
+        match fin#passes {
+            case Nil                => { present = main | fin }
+            case (post, d) :: rest  => { passes = ({ items = main :: Nil | post }, d) :: patchAfter(rest) | fin }
+        }
+
+    def applyCustomParams(params: Map[String, Float64], e: Entry): Entry =
+        ({ items = List.map(Render.withShaderParams(params), fst(e)#items) | fst(e) }, snd(e))
+
+    def partitionCustomParams(m: Map[String, Float64]): (Map[String, Float64], List[Issue]) =
+        Map.foldLeftWithKey((acc, k, v) -> {
+            let (ok, errs) = acc;
+            if (String.startsWith(prefix = PostStack.reservedPrefix(), k)) (ok, Issue.ReservedParamName(k) :: errs)
+            else if (not ShaderDoc.paramNameOk(k)) (ok, Issue.InvalidParamName(k) :: errs)
+            else (Map.insert(k, v, ok), errs)
+        }, (Map.empty(), Nil), m)
+        |> match (ok, errs) -> (ok, List.reverse(errs))
 
     def planOf(all: List[Entry], present: Render.PlacedItem, issues: List[Issue]): Built =
         { plan = { targets = List.toMap(List.map(e -> (fst(e)#name, snd(e)), all)) | Render.passPlan(List.map(fst, all)) },

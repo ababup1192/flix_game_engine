@@ -202,6 +202,10 @@ pub mod PostStack {
         case ReservedPassName(String)
         /// SSAO があるのに、奥行きを描く一番大きい場面が Resolution.Design（画面の上の技は Native の場面だけに掛かる・掛けずに描く）。
         case AmbientOcclusionNeedsNative
+        /// 毎コマ渡すカスタム Param の名前が ps_ で始まる（PostStack の予約領域なので渡さない）。
+        case ReservedParamName(String)
+        /// 毎コマ渡すカスタム Param の名前が ShaderDoc.paramNameOk を満たさない（渡さない）。
+        case InvalidParamName(String)
     }
 
     // ── 効果ごとの既定値（`{ strength = 0.9 | PostStack.bloom() }` の形で替える。post.json で効果の欄を書いた時の出発点も同じ値） ──
@@ -250,14 +254,14 @@ pub mod PostStack {
                           vignette = Option[Vignette], depthOfField = Option[DepthOfField], fxaa = Bool, custom = List[CustomPass],
                           quality = Quality, msaa = Msaa, debugView = DebugView, background = Option[Color],
                           distortion = Option[Distortion], time = Float64, heightFog = Option[HeightFog], crt = Option[Crt],
-                          ambientOcclusion = Option[AmbientOcclusion] }
+                          ambientOcclusion = Option[AmbientOcclusion], customParams = Map[String, Float64] }
 
     def fieldsOf(s: Stack): Fields = match s { case StackData.StackData(f) => f }
 
     def neutralFields(): Fields =
         { exposure = 0.0, viewTransform = ViewTransform.Standard, bloom = None, colorGrade = None, vignette = None,
           depthOfField = None, fxaa = false, custom = Nil, quality = Quality.Auto, msaa = Msaa.Off, debugView = DebugView.Final,
-          background = None, distortion = None, time = 0.0, heightFog = None, crt = None, ambientOcclusion = None }
+          background = None, distortion = None, time = 0.0, heightFog = None, crt = None, ambientOcclusion = None, customParams = Map.empty() }
 
     def presetVignette(strength: Float64): Option[Vignette] = Some({ strength = strength, inner = 0.35, outer = 1.05, center = { x = 0.5, y = 0.5 } })
 
@@ -413,13 +417,13 @@ pub mod PostStack {
     }
 
     type alias ParamsRec = { time = Option[Float64], exposure = Option[Float64], bloomStrength = Option[Float64], vignetteStrength = Option[Float64],
-                             focusDistance = Option[Float64], fStop = Option[Float64] }
+                             focusDistance = Option[Float64], fStop = Option[Float64], floats = Map[String, Float64] }
 
     pub type alias PostParams = ParamsData
 
     /// 何も上書きしない束（Stack の値のまま）。
     pub def noParams(): PostParams =
-        ParamsData.ParamsData({ time = None, exposure = None, bloomStrength = None, vignetteStrength = None, focusDistance = None, fStop = None })
+        ParamsData.ParamsData({ time = None, exposure = None, bloomStrength = None, vignetteStrength = None, focusDistance = None, fStop = None, floats = Map.empty() })
 
     def mapParams(f: ParamsRec -> ParamsRec, p: PostParams): PostParams =
         match p { case ParamsData.ParamsData(r) => ParamsData.ParamsData(f(r)) }
@@ -442,6 +446,15 @@ pub mod PostStack {
     /// Physical の F 値（0 以下にするとぼかさない）。
     pub def withParamsFStop(n: Float64, p: PostParams): PostParams = mapParams(r -> { fStop = Some(n) | r }, p)
 
+    /// 自分の CustomPass が ShaderDoc.Field.Param で読む任意の浮動小数パラメータを 1 つ差し込む。
+    /// 名前は全カスタムパスで共有され、ps_ で始まる名前は予約済みとして弾かれる（ShaderDoc.paramNameOk に従う）。
+    pub def withParamsFloat(name: String, value: Float64, p: PostParams): PostParams =
+        mapParams(r -> { floats = Map.insert(name, value, r#floats) | r }, p)
+
+    /// 自分の CustomPass が ShaderDoc.Field.Param で読む任意の浮動小数パラメータをまとめて差し込む（同名は m が優先）。
+    pub def withParamsFloats(m: Map[String, Float64], p: PostParams): PostParams =
+        mapParams(r -> { floats = Map.union(m, r#floats) | r }, p)
+
     /// 上書きを Stack の欄へ差した物（形は変わらない — 効果の有る無しは Stack のまま）。
     def applyParams(p: PostParams, f: Fields): Fields =
         let ParamsData.ParamsData(r) = p;
@@ -453,7 +466,7 @@ pub mod PostStack {
         { time = withOr(r#time, f#time), exposure = withOr(r#exposure, f#exposure),
           bloom = f#bloom |> Option.map(b -> { strength = withOr(r#bloomStrength, b#strength) | b }),
           vignette = f#vignette |> Option.map(v -> { strength = withOr(r#vignetteStrength, v#strength) | v }),
-          depthOfField = dof | f }
+          depthOfField = dof, customParams = Map.union(r#floats, f#customParams) | f }
 
     // ── 骨組みの控え（App が LoopState で持ち回す） ──
 
@@ -500,5 +513,7 @@ pub mod PostStack {
         case Issue.SeveralScenes(n)   => "3D の場面が ${n} 個ある — 奥行きの絵は一番大きい場面から作る"
         case Issue.ReservedPassName(n) => "自分の Pass '${n}' が ps_ で始まる — 描かない（ps_ は PostStack の Pass）"
         case Issue.AmbientOcclusionNeedsNative => "SSAO は Native の解像度の場面だけに掛かる — 一番大きい場面が Resolution.Design なので掛けない"
+        case Issue.ReservedParamName(n) => "カスタム Param '${n}' が ps_ で始まる — 渡さない（ps_ は PostStack の予約領域）"
+        case Issue.InvalidParamName(n)  => "カスタム Param '${n}' の名前が ShaderDoc.paramNameOk を満たさない — 渡さない"
     }
 }

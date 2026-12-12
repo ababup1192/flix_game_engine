@@ -1896,6 +1896,7 @@
   `pub def isOutsideFrustum(f: Frustum.Frustum, i: Instance3d): Bool`
 - isOutsideFrustum の本体（置いた物の中身から。CPU の描き手が使う）。
   `pub def isOutsideFrustumFields(f: Frustum.Frustum, r: InstanceFields): Bool`
+- `pub def isBeyondFog(eye: Vec3.Vec3, fogFar: Float64, i: Instance3d): Bool`
 - ビルボードが視錐台 f の外か（外接球で見る。半径 = (size.x × max(|anchor.x|, |1 − anchor.x|), size.y × 同じ y) の長さ）。
   `pub def isBillboardOutsideFrustum(f: Frustum.Frustum, b: Billboard3d): Bool`
 - 場面の縦横の比（幅 / 高さ。高さは 1e-6 未満にしない）。GL と CPU の射影の行列と視錐台が同じ値を使う。
@@ -1953,7 +1954,7 @@
 - ビルボードの中身を読む（GL・CPU・鍵が使う）。
   `pub def billboardFieldsOf(b: Billboard3d): BillboardFields`
 - 場面 1 つ。size = 描き物の大きさ（位置は PlacedItem の at。Shader 面と同じ決まり）・zIndex = 2D の並びの中の重なり順・
-  `pub type alias Scene3dCmd = { size = Vec2.Vec2, camera = Camera3d.Camera3d, instances = List[Instance3d], groups = List[StaticGroup], multiMeshes = List[MultiMesh3d.MultiMesh3d], billboards = List[Billboard3d], pointLights = List[PointLight], spotLights = List[SpotLight], directionalLight = Option[DirectionalLight], environment = Environment3d, resolution = Resolution, output = Output, zIndex = Int32, time = Float64, textures = List[Texture3d.Texture3d], sky = Option[Sky3d], environmentMap = Option[EnvironmentMap], unitsPerMeter = Float64, pointShadows = Option[PointShadowMap], lightUnits = LightUnits, psx = PsxLook, screenInputs = Option[ScreenInputs], bakedShadows = Option[BakedShadows] }`
+  `pub type alias Scene3dCmd = { size = Vec2.Vec2, camera = Camera3d.Camera3d, instances = List[Instance3d], groups = List[StaticGroup], multiMeshes = List[MultiMesh3d.MultiMesh3d], billboards = List[Billboard3d], pointLights = List[PointLight], spotLights = List[SpotLight], directionalLight = Option[DirectionalLight], environment = Environment3d, resolution = Resolution, output = Output, zIndex = Int32, time = Float64, textures = List[Texture3d.Texture3d], sky = Option[Sky3d], environmentMap = Option[EnvironmentMap], unitsPerMeter = Float64, pointShadows = Option[PointShadowMap], lightUnits = LightUnits, psx = PsxLook, screenInputs = Option[ScreenInputs], bakedShadows = Option[BakedShadows], maxPointLights = Option[Int32] }`
 - 画面の上の技（SSAO）の入力（閉じた型。作るのは Scene3d.screenInputs）。
   `pub type alias ScreenInputs = ScreenInputsData`
 - ScreenInputs の中身。depth = 奥行きの Pass の名前（R32Float・赤が目からの距離 / depthRange）・depthRange = その range（Scene3d.Internal.ScreenInputs.depthRangeOf）・
@@ -2059,9 +2060,11 @@
 - 影の地図の行列（world → 光の clip 空間。縦横の比は 1）。GL と CPU が同じ物を使う。
   `pub def shadowMatrix(spot: SpotLight): Mat4.Mat4`
 - 上限を超えた光を選んで残す。残った物は元の並びの順のまま。上限以下の光は何も変えない（intensity も触らない）。
-  `pub def pickLights(cmd: Scene3dCmd): Scene3dCmd`
-- 上限を超えた光の本数（points = 点光源・spots = スポット）。上限以下なら 0。
-  `pub def droppedLightsOf(cmd: Scene3dCmd): { points = Int32, spots = Int32 }`
+  `pub def pointLightBudgetFor(sizeClass: Display.SizeClass): Int32`
+- `pub def withMaxPointLights(limit: Int32, cmd: Scene3dCmd): Scene3dCmd`
+- `pub def effectiveMaxPointLights(cmd: Scene3dCmd): Int32`
+- `pub def pickLights(cmd: Scene3dCmd): Scene3dCmd`
+- `pub def droppedLightsOf(cmd: Scene3dCmd): { points = Int32, spots = Int32 }`
 - 1 コマに描く 3D の場面の列で上限を超えた光の本数の合計（points = 点光源・spots = スポット。droppedLightsOf の和）。
   `pub def droppedLightsOfScenes(scenes: List[RenderCmd]): { points = Int32, spots = Int32 }`
 - 落とす光があれば、種類ごとに (鍵, 知らせる 1 行)。毎コマ通るので、呼ぶ側が鍵ごとに初回 1 回だけ出す（GL と CPU で同じ文面）。

@@ -184,4 +184,59 @@ mod TestPostStackReuse {
         };
         Assert.assertEq(expected = (true, frameText(App.buildFrame(plainApp(), size(), ctx, 2, (_, _) -> worldOf(100.0)))),
                         (same, frameText({ plan = f2#plan, items = f2#items })))
+
+    // ── カスタムパスの毎コマ Float パラメータ（withParamsFloat / withParamsFloats） ──
+
+    def customPassSpec(name: String): ShaderDoc.Spec =
+        let p = ShaderDoc.Field.Param({ name = "blurAmount" });
+        { name = name, cycleRate = 0.0, bindings = Nil,
+          out = ShaderDoc.Out.Fill({ shade = ShaderDoc.Shade.Rgb({ r = p, g = p, b = p }), alpha = ShaderDoc.Field.Const(1.0) }) }
+
+    def customPassesStack(): PostStack.Stack =
+        let before: PostStack.CustomPass = { name = "my_before", at = PostStack.CustomAt.BeforeBloom, spec = customPassSpec("my_before"), reads = Nil, scale = 1.0 };
+        let after: PostStack.CustomPass = { name = "my_after", at = PostStack.CustomAt.AfterViewTransform, spec = customPassSpec("my_after"), reads = Nil, scale = 0.5 };
+        PostStack.preset(PostStack.Preset.Neutral) |> PostStack.withFxaa(true) |> PostStack.withCustom(before :: after :: Nil)
+
+    def shaderParamsOfPass(plan: Render.PassPlan, passName: String): Option[Map[String, Float64]] =
+        plan#passes
+            |> List.find(p -> p#name == passName)
+            |> Option.flatMap(p -> List.head(p#items))
+            |> Option.flatMap(i -> match i#item { case Render.Item.Shader(sh) => Some(sh#params) case _ => None })
+
+    @Test
+    def testCustomFloatParamsKeepSkeletonAndAttachToBeforeAndAfterPasses(): Unit \ Assert =
+        let w = worldOf(100.0);
+        let s = customPassesStack();
+        let r1 = reuse(None, s, PostStack.noParams() |> PostStack.withParamsFloat("blurAmount", 0.02), w);
+        let r2 = reuse(Some(r1#skeleton), s, PostStack.noParams() |> PostStack.withParamsFloat("blurAmount", 0.08), w);
+        Assert.assertEq(
+            expected = (true, Nil, Some(Map#{ "blurAmount" => 0.08 }), Some(Map#{ "blurAmount" => 0.08 })),
+            (PostStack.isSameSkeleton(r1#skeleton, r2#skeleton), r2#issues,
+             shaderParamsOfPass(r2#plan, "my_before"), shaderParamsOfPass(r2#plan, "my_after")))
+
+    @Test
+    def testCustomFloatParamsRejectReservedPsPrefix(): Unit \ Assert =
+        let w = worldOf(100.0);
+        let s = customPassesStack();
+        let r = reuse(None, s, PostStack.noParams() |> PostStack.withParamsFloat("ps_hack", 1.0) |> PostStack.withParamsFloat("blurAmount", 0.05), w);
+        Assert.assertEq(
+            expected = (PostStack.Issue.ReservedParamName("ps_hack") :: Nil, Some(Map#{ "blurAmount" => 0.05 })),
+            (r#issues, shaderParamsOfPass(r#plan, "my_after")))
+
+    @Test
+    def testCustomFloatParamsRejectInvalidName(): Unit \ Assert =
+        let w = worldOf(100.0);
+        let s = customPassesStack();
+        let r = reuse(None, s, PostStack.noParams() |> PostStack.withParamsFloat("bad-name", 2.0), w);
+        Assert.assertEq(
+            expected = (PostStack.Issue.InvalidParamName("bad-name") :: Nil, Some(Map.empty())),
+            (r#issues, shaderParamsOfPass(r#plan, "my_after")))
+
+    @Test
+    def testWithParamsFloatsMergesMultipleKeys(): Unit \ Assert =
+        let w = worldOf(100.0);
+        let s = customPassesStack();
+        let p = PostStack.noParams() |> PostStack.withParamsFloats(Map#{ "blurAmount" => 0.04, "extra" => 1.5 });
+        let r = reuse(None, s, p, w);
+        Assert.assertEq(expected = Some(Map#{ "blurAmount" => 0.04, "extra" => 1.5 }), shaderParamsOfPass(r#plan, "my_after"))
 }

@@ -842,11 +842,15 @@ pub mod App.RemoteDebug {
             let custom = findRoute("/doc", App.Internal.RecFields.toolsOf(App.rec(app))#remoteHandlers);
             if (Option.nonEmpty(custom) and String.isEmpty(String.trim(request#body)))
                 Log.warnThen("[remote-debug] POST /doc のレガシークエリ経路を使用中（JSON 本文送信へ移行推奨）", handleRemoteFallback(app, reply, request, ctx))
-            else match App.Internal.LiveDebug.applyDoc(app, Map.get("path", request#params), request#body, ctx#world) {
-                case Ok((path, changed)) =>
-                    let history = if (ctx#anno#paused) changed :: List.drop(ctx#anno#scrub, ctx#history) else ctx#history;
-                    answer("ok doc=${path}\n", reply, { world = changed, history = history, anno = { scrub = 0 | ctx#anno } | ctx })
-                case Err(why) => answer("error: ${why}\n", reply, ctx)
+            else {
+                let t0 = System.nanoTime();
+                match App.Internal.LiveDebug.applyDoc(app, Map.get("path", request#params), request#body, ctx#world) {
+                    case Ok((path, changed)) =>
+                        let ms = (System.nanoTime() - t0) / 1000000i64;
+                        let history = if (ctx#anno#paused) changed :: List.drop(ctx#anno#scrub, ctx#history) else ctx#history;
+                        answer("ok doc=${path} seq=${ctx#anno#frame} ms=${ms}\n", reply, { world = changed, history = history, anno = { scrub = 0 | ctx#anno } | ctx })
+                    case Err(why) => answer("error: ${why}\n", reply, ctx)
+                }
             }
         }
 

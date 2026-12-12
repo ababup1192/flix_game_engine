@@ -106,4 +106,20 @@ mod TestDocTable {
         let b = base() |> DocTable.withActiveWhen(w -> w > 0) |> DocTable.withoutReloadAll;
         Assert.assertEq(expected = (a#reloadOn, DocTable.activeDocs(a :: Nil, 1)),
             (b#reloadOn, DocTable.activeDocs(b :: Nil, 1)))
+
+    @Test
+    def testStatusFieldValueReturnsNoneWhenEmpty(): Unit \ Assert =
+        let rs = (DocTable.row("rpg", "assets/rpg.game.json", w -> checked_ecast(w))
+                    |> DocTable.withActiveWhen(w -> w > 0)) :: Nil;
+        Assert.assertEq(expected = "none", DocTable.statusFieldValue(rs, 0))
+
+    @Test
+    def testStatusFieldValueEncodesIdsAndMultiplePaths(): Unit \ Assert =
+        let rs = DocTable.row("lv:1,a", "assets/my level.json", w -> checked_ecast(w))
+            :: DocTable.row("lv:1,a", "assets/b|c%2.json", w -> checked_ecast(w))
+            :: DocTable.row("hud", "assets/hud.json", w -> checked_ecast(w))
+            :: Nil;
+        Assert.assertEq(
+            expected = "lv%3A1%2Ca:assets/my%20level.json|assets/b%7Cc%252.json,hud:assets/hud.json",
+            DocTable.statusFieldValue(rs, 0))
 }

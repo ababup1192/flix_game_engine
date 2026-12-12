@@ -76,4 +76,22 @@ pub mod DocTable {
         let (order, byId) = List.foldLeft(add, (Nil, Map.empty()), rows);
         List.reverse(order) |> List.map(id ->
             (id, Map.get(id, byId) |> Option.getWithDefault(Nil) |> List.reverse))
+
+    /// ステータス行（/state?view=status の activeDocs 欄）向けの 1 トークン表現。
+    /// 表示中が 0 件なら "none"、非空なら `id:path|path,id2:path`（id とパスの空白・区切り文字をパーセントエンコード）。
+    pub def statusFieldValue(rows: List[Entry[w]], world: w): String =
+        match activeDocs(rows, world) {
+            case Nil => "none"
+            case xs  =>
+                xs |> List.map(match (id, paths) ->
+                        "${encodeStatusToken(id)}:${paths |> List.map(encodeStatusToken) |> String.intercalate("|")}")
+                   |> String.intercalate(",")
+        }
+
+    def encodeStatusToken(s: String): String =
+        s |> String.replace(src = "%", dst = "%25")
+          |> String.replace(src = " ", dst = "%20")
+          |> String.replace(src = ",", dst = "%2C")
+          |> String.replace(src = ":", dst = "%3A")
+          |> String.replace(src = "|", dst = "%7C")
 }

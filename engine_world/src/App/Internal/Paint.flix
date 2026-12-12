@@ -115,6 +115,9 @@ pub mod App.Internal.Paint {
     pub def applyPostStackParams(stackOf: w -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, input: PostInput[w]): FramePlan \ ef =
         applyStack(stackOf(input#world), paramsOf(input#world), postFrameOf(input))
 
+    pub def applyPostStackParamsFor(stackOf: (Display.SizeClass, w) -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, input: PostInput[w]): FramePlan \ ef =
+        applyStack(stackOf(input#base#display#sizeClass, input#world), paramsOf(input#world), postFrameOf(input))
+
     /// PostInput から world を除いた物（applyStack を World の型ごとに写さない）。
     type alias PostFrame = { base = App.ViewCtx, design = Vec2.Vec2, clear = Color,
                              layers = { world = List[Render.PlacedItem], hud = List[Render.PlacedItem] }, plan = Render.PassPlan, skeleton = Option[PostStack.Skeleton] }

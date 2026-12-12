@@ -176,8 +176,10 @@
   `pub def withPassPlan(f: w -> Render.PassPlan \ ef, app: App[w, ef]): App[w, ef]`
 - 画面全体の後がけ（PostStack: 奥行きのぼかし・ブルーム・色の仕上げ・ビネット・露出・トーンマップ・FXAA）を繋ぐ。
   `pub def withPostStack(f: w -> PostStack.Stack \ ef, app: App[w, ef]): App[w, ef]`
-- withPostStack の、手順を毎コマ組み直さない形。stackOf は Resources（読み込みの時に 1 回作った Stack・`*.post.json` を PostStack.loadOr で読んだ物）から
+- withPostStack の、手順を毎コマ組み直さない形。stackOf は Resources から同じ値を返し、毎コマ動かす数は paramsOf だけが渡す。
   `pub def withPostStackParams(stackOf: w -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, app: App[w, ef]): App[w, ef]`
+- withPostStackParams の Display.SizeClass 受け取り版（各 SizeClass の Stack 参照はゲーム側で事前構築して持ち回す）。
+  `pub def withPostStackParamsFor(stackOf: (Display.SizeClass, w) -> PostStack.Stack \ ef, paramsOf: w -> PostStack.PostParams \ ef, app: App[w, ef]): App[w, ef]`
 - 画面の地の色（後がけの場面の Pass を消す色の既定）。実機は起動で project.json の clearColor を入れる。描き出しは ProjectLoader の clearColor を渡す。
   `pub def withScreenClear(c: Color, app: App[w, ef]): App[w, ef]`
 - 既定フォント以外に使うフォントの名前を宣言する（project.json の fonts[].name と同じ字）。
@@ -306,8 +308,10 @@
   `pub type alias Output[w] = { keyOf = w -> String, write = w -> Unit \ Fs.FileWrite, onJump = OnJump }`
 - 鍵が最後に書いた鍵と違う実機のフレームの後で、1 回だけ write を呼ぶ出力を足す（セーブ・名乗り）。
   `pub def addOutput(output: Output[w], app: App[w, ef]): App[w, ef]`
-- Doc の一覧表（DocTable）から、保存即反映の監視（watchFile）・F1 の一括読み直し（reloadOn）・
+- Doc の一覧表（DocTable）から監視・F1 一括読み直し・Studio 名乗り・status 予約キー "activeDocs" を配線する。
   `pub def withDocTable(rows: List[DocTable.Entry[w]], app: App[w, ef]): App[w, ef]`
+- モバイルブラウザの VirtualPad プリセット名を場面に応じて切り替える（ネイティブ・ヘッドレス・入力台本では no-op・決定論に影響しない）。
+  `pub def withTouchPreset(presetOf: w -> String \ ef, app: App[w, ef]): App[w, ef]`
 - 始まり 1 つ: name = 名前（START・flow の start で書く字）・doc = 何の場面か（GET /starts と語彙に載る）・
   `pub type alias Start[w] = { name = String, doc = String, args = Map[String, String], build = (w, Map[String, String]) -> Result[String, w] }`
 - 始まりの登録簿を繋ぐ。繋いだゲームは起動もここを通る（環境変数 START が無ければ先頭の始まり）。
@@ -679,6 +683,13 @@
   `pub def haltHistoryOf(worlds: List[w]): List[w]`
 - POST /flow 1 回で流せるフレームの上限（60fps で 10 分ぶん）。ゲームのループの中で流すので、その間は窓が止まる。
   `pub def flowFrameCap(): Int32`
+
+## AudioBlend — `engine_world/src/AudioBlend.flix`
+- `pub type alias Layer = { name = String, center = Float64, minPitch = Float64, maxPitch = Float64 }`
+- App.Sustain と同一構造のレコード（audio 役から app 役への逆依存を避けつつ、そのまま App.withSustained へ渡せる）。
+  `pub type alias Sustain = { name = String, volume = Float64, pitch = Float64 }`
+- 連続値 param（例: エンジン RPM）と基準ゲイン masterGain から、全レイヤー分の Sustain を返す。
+  `pub def blend(param: Float64, masterGain: Float64, layers: List[Layer]): List[Sustain]`
 
 ## AudioFade — `engine_world/src/AudioFade.flix`
 - フェードの端点。start = 進行度 0 のときの音量、target = 進行度 1 のときの音量
@@ -1204,6 +1215,8 @@
   `pub def reloadAll(rows: List[Entry[w]], world: w): w \ Fs.FileRead`
 - App.withDocTable が名乗る形(id → パスの列)。いま world で activeWhen を満たす行のうち
   `pub def activeDocs(rows: List[Entry[w]], world: w): List[(String, List[String])]`
+- ステータス行（/state?view=status の activeDocs 欄）向けの 1 トークン表現。
+  `pub def statusFieldValue(rows: List[Entry[w]], world: w): String`
 
 ## DualGrid — `engine_world/src/DualGrid.flix`
 - 角のまわり4セルの埋まり方。tl=左上 tr=右上 bl=左下 br=右下。
@@ -2128,7 +2141,7 @@
 - 見た目の名前から引く出発点（docs/art-ref/visual-dict/reference-3d.md の行の名前と同じ）。値は PostStack.preset。
   `pub enum Preset with Eq, ToString { case Neutral case DuskOutdoor case NightOutdoor case SunnyCity case EveningBeach case Cave case NightCorridor case TorchRoom }`
 - 組み方の問題（build が返す。実機は 1 回だけ知らせ、描き出しの lint は止める）。
-  `pub enum Issue with Eq, ToString { case NoScene3d case SeveralScenes(Int32) case ReservedPassName(String) case AmbientOcclusionNeedsNative }`
+  `pub enum Issue with Eq, ToString { case NoScene3d case SeveralScenes(Int32) case ReservedPassName(String) case AmbientOcclusionNeedsNative case ReservedParamName(String) case InvalidParamName(String) }`
 - threshold 1・smoothness 0.5・size 0.04・strength 0.6 のブルーム。
   `pub def bloom(): Bloom`
 - strength 0.3・inner 0.35・outer 1.05・画面の真ん中のビネット。
@@ -2225,6 +2238,10 @@
   `pub def withParamsFocusDistance(d: Float64, p: PostParams): PostParams`
 - Physical の F 値（0 以下にするとぼかさない）。
   `pub def withParamsFStop(n: Float64, p: PostParams): PostParams`
+- 自分の CustomPass が ShaderDoc.Field.Param で読む任意の浮動小数パラメータを 1 つ差し込む。
+  `pub def withParamsFloat(name: String, value: Float64, p: PostParams): PostParams`
+- 自分の CustomPass が ShaderDoc.Field.Param で読む任意の浮動小数パラメータをまとめて差し込む（同名は m が優先）。
+  `pub def withParamsFloats(m: Map[String, Float64], p: PostParams): PostParams`
 - `pub type alias Skeleton = SkeletonData`
 - 組んだ答え + 次のコマへ持ち回す骨組み。
   `pub type alias Reused = { plan = Render.PassPlan, present = Render.PlacedItem, issues = List[Issue], skeleton = Skeleton }`
