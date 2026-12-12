@@ -1,5 +1,5 @@
 /// ローカルな環境光と反射を ShaderDoc の共有式に展開する。材質は初期化時に作り、視点だけ毎フレーム更新する。
-mod Surface3d {
+pub mod Surface3d {
     type alias F = ShaderDoc.Field
     type alias V = {x = F, y = F, z = F}
     type alias Bindings = List[(String, F)]

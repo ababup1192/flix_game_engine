@@ -413,10 +413,7 @@ pub mod Scene3d {
     pub def withoutWorldPositionOffset(m: Material3d): Material3d = MaterialData.MaterialData({ worldPositionOffset = None | materialFieldsOf(m) })
 
     /// 材質の風（withWind で入れた値。無ければ None）。
-    pub def windOf(m: Material3d): Option[Wind] = windOfFields(materialFieldsOf(m))
-
-    /// windOf の MaterialFields の版（描き手が使う）。
-    pub def windOfFields(m: MaterialFields): Option[Wind] = match m#worldPositionOffset {
+    pub def windOf(m: Material3d): Option[Wind] = match materialFieldsOf(m)#worldPositionOffset {
         case Some(WorldPositionOffset.Wind(w)) => Some(w)
         case _                                 => None
     }
@@ -559,9 +556,7 @@ pub mod Scene3d {
         MaterialData.MaterialData({ wrap = w | r })
 
     /// 材質の中身を読む（GL・CPU・鍵が使う）。
-    pub def materialFieldsOf(m: Material3d): MaterialFields =
-        let MaterialData.MaterialData(r) = m;
-        r
+    pub def materialFieldsOf(m: Material3d): MaterialFields = match m { case MaterialData.MaterialData(r) => r }
 
     /// 単色の不透明 3D 材質（Godot StandardMaterial3D・Unity Standard Material・Bevy StandardMaterial の単色版）。
     /// 金属っぽさや粗さは `|> Scene3d.withMetallicRoughness(metallic, roughness)` で続けて付ける。
@@ -612,6 +607,11 @@ pub mod Scene3d {
     pub def withTint(c: Color, i: Instance3d): Instance3d =
         let InstanceData.InstanceData(r) = i;
         InstanceData.InstanceData({ tint = c | r })
+
+    /// 子を親の座標系に置く。材質・姿勢・名前・影の指定は引き継ぐ。
+    pub def withParent(parent: Mat4.Mat4, child: Instance3d): Instance3d =
+        let InstanceData.InstanceData(fields) = child;
+        InstanceData.InstanceData({ world = Mat4.mul(parent, fields#world) | fields })
 
     /// 置いた物を画素の模様で透かす（スクリーンドア）。o = 残す画素の割合（0..1 に丸める・1 で全部描く・0 で色の pass に描かない）。
     /// 4×4 の Bayer の表（Dither.Internal.bayer4Table）で、しきい値 (表の値 + 0.5) / 16 が o 以上の画素を捨てる（ditherKeepsPixel）。
@@ -686,9 +686,7 @@ pub mod Scene3d {
     pub def skinningWarning(i: Instance3d): Option[String] = Scene3d.Internal.Instances.skinningWarning(i)
 
     /// 置いた物の中身を読む（GL・CPU・鍵が使う）。
-    pub def instanceFieldsOf(i: Instance3d): InstanceFields =
-        let InstanceData.InstanceData(r) = i;
-        r
+    pub def instanceFieldsOf(i: Instance3d): InstanceFields = match i { case InstanceData.InstanceData(r) => r }
 
     /// 置いた物の world の境界（形の境界の 8 つの角を world で写した物を囲む AABB）。
     /// 骨つき（skinningOf が Some。Pose で形が境界の外へ出うる）と頂点の無い形は None。
@@ -863,9 +861,7 @@ pub mod Scene3d {
         BillboardData.BillboardData({ lit = false | r })
 
     /// ビルボードの中身を読む（GL・CPU・鍵が使う）。
-    pub def billboardFieldsOf(b: Billboard3d): BillboardFields =
-        let BillboardData.BillboardData(r) = b;
-        r
+    pub def billboardFieldsOf(b: Billboard3d): BillboardFields = match b { case BillboardData.BillboardData(r) => r }
 
     /// 場面 1 つ。size = 描き物の大きさ（位置は PlacedItem の at。Shader 面と同じ決まり）・zIndex = 2D の並びの中の重なり順・
     /// textures = 材質が "tex3d:" の名前（Texture3d.name）で読む絵・
@@ -932,6 +928,16 @@ pub mod Scene3d {
     pub def staticGroup(name: String, items: List[(String, Instance3d)]): StaticGroup =
         StaticGroupData.StaticGroupData({ name = name, items = items, removed = Set.empty(), tint = Color.rgb(1.0, 1.0, 1.0) })
 
+    /// 同じ種類の固定物をまとめて置く。読み込み時に 1 回作り、毎フレーム scene |> addStreet のように適用する。
+    /// prototype は種類ごとに 1 回だけ呼ぶ。動く物は instances に残す。半透明や頂点変形などは入力順で個別に描く。
+    pub def placeMany(prototype: k -> { mesh = Mesh3d.Mesh3d, material = Material3d },
+                      rows: List[{ kind = k, at = Vec3.Vec3 }]): (Scene3dCmd -> Scene3dCmd) with Order[k] =
+        region rc {
+            // 純粋な配置計算がフレームごとのラムダへ移らないよう、ここで結果を確定する。
+            let batches = Ref.get(Ref.fresh(rc, Scene3d.Internal.Placement.build(prototype, rows)));
+            scene -> Scene3d.Internal.Placement.apply(batches, scene)
+        }
+
     /// keys の鍵の物を描かない集まり（前に外した鍵に足す）。外す物を変えたコマは、描き手が持ち越しを作り直す。
     pub def withoutItems(keys: Set[String], g: StaticGroup): StaticGroup =
         let StaticGroupData.StaticGroupData(r) = g;
@@ -944,9 +950,7 @@ pub mod Scene3d {
         StaticGroupData.StaticGroupData({ tint = c | r })
 
     /// 集まりの中身を読む（描き手が使う）。
-    pub def staticGroupFieldsOf(g: StaticGroup): StaticGroupFields =
-        let StaticGroupData.StaticGroupData(r) = g;
-        r
+    pub def staticGroupFieldsOf(g: StaticGroup): StaticGroupFields = match g { case StaticGroupData.StaticGroupData(r) => r }
 
     /// 集まりの描く物（外した鍵の物を除き、tint を掛けた物・来た順）。
     pub def groupInstancesOf(g: StaticGroup): List[Instance3d] = Scene3d.Internal.Instances.groupInstancesOf(g)
@@ -1018,9 +1022,7 @@ pub mod Scene3d {
         mapEnvironmentMap(r -> { asBackground = on | r }, e)
 
     /// 環境マップの中身を読む（GL・CPU・鍵が使う）。intensity は描き手が environmentIntensityOf で直した値を読む。
-    pub def environmentMapFieldsOf(e: EnvironmentMap): EnvironmentMapFields =
-        let EnvironmentMapData.EnvironmentMapData(r) = e;
-        r
+    pub def environmentMapFieldsOf(e: EnvironmentMap): EnvironmentMapFields = match e { case EnvironmentMapData.EnvironmentMapData(r) => r }
 
     def mapEnvironmentMap(f: EnvironmentMapFields -> EnvironmentMapFields, e: EnvironmentMap): EnvironmentMap =
         EnvironmentMapData.EnvironmentMapData(f(environmentMapFieldsOf(e)))
@@ -1081,9 +1083,7 @@ pub mod Scene3d {
     pub def withSkySun(sun: SkySun, s: Sky3d): Sky3d = SkyData.SkyData({ sun = Some(sun) | skyFieldsOf(s) })
 
     /// 空の中身を読む（GL・CPU・鍵が使う）。
-    pub def skyFieldsOf(s: Sky3d): SkyFields =
-        let SkyData.SkyData(r) = s;
-        r
+    pub def skyFieldsOf(s: Sky3d): SkyFields = match s { case SkyData.SkyData(r) => r }
 
     /// 描く時に使う曲がり（0 以下・NaN・無限は 1）。GL と CPU が同じ値を使う。
     pub def skyCurveOf(s: Sky3d): Float64 =
@@ -1133,19 +1133,13 @@ pub mod Scene3d {
     ///   5. そのスポットの光の量に (1 − strength × (1 − f)) を掛ける（点光源・環境光には掛けない）
     pub def shadowMatrix(spot: SpotLight): Mat4.Mat4 = Scene3d.Internal.SpotLights.matrixOf(spot)
 
-    /// 上限を超えた光を選んで残す。残った物は元の並びの順のまま。上限以下の光は何も変えない（intensity も触らない）。
-    /// 点光源: range の球が視錐台に掛からない物と、range か intensity が 0 以下の物を落とし、残りを画面の真ん中に近い順に maxPointLights 本選ぶ
-    ///   （同じ近さなら並びの前の物）。選んだ物の intensity には 0〜1 の重みを掛ける。境の近くの光は強さが 0 へ寄るので、
-    ///   カメラや光が動いて選ばれる物が替わっても、ぱっと点いたり消えたりしない。
-    /// スポット: 目に近い物から選ぶ（同じ距離なら並びの前の物）。境をまたぐとぱっと切り替わる。
-    /// GL・WebGPU・CPU が同じ物を使う。ゲームが選ばなくても描き手がこれで選ぶので、pointLights・spotLights には全部の光を渡してよい
-    /// （ゲームの側で選び直さない）。
-    // WhyNot: スポットを点光源と同じ選び方にしない — 上限が 2 本で入れ替わりが少なく、影を落とすのは選んだ後の並びの最初の 1 本なので、
-    //   重みで暗くした光が影の地図を持つと、光が消えかけても影だけ濃く残る。
     /// SizeClass に応じた点光源の上限予算（Small = 2・Medium = 4・Large = 8）。
     pub def pointLightBudgetFor(sizeClass: Display.SizeClass): Int32 = match sizeClass { case Display.SizeClass.Small => 2 case Display.SizeClass.Medium => 4 case Display.SizeClass.Large => 8 }
     pub def withMaxPointLights(limit: Int32, cmd: Scene3dCmd): Scene3dCmd = { maxPointLights = Some(Int32.max(1, Int32.min(maxPointLights(), limit))) | cmd }
     pub def effectiveMaxPointLights(cmd: Scene3dCmd): Int32 = cmd#maxPointLights |> Option.map(n -> Int32.max(1, Int32.min(maxPointLights(), n))) |> Option.getWithDefault(maxPointLights())
+    /// 描画時に自動適用。上限を超えた場合のみ、点光源は視野と画面中央への近さ、スポットはカメラからの距離で選ぶ。
+    /// 選んだ光の順序は保ち、点光源は境界で減光する。通常はシーンに光を登録するだけでよい。
+    // スポットは先頭の光だけが影を持つため、光量だけを減らすと影が濃く残る。
     pub def pickLights(cmd: Scene3dCmd): Scene3dCmd = Scene3d.Internal.PointLights.pickLights(cmd)
     pub def droppedLightsOf(cmd: Scene3dCmd): { points = Int32, spots = Int32 } = { points = Int32.max(0, List.length(cmd#pointLights) - effectiveMaxPointLights(cmd)), spots = Int32.max(0, List.length(cmd#spotLights) - maxSpotLights()) }
 

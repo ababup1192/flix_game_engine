@@ -333,3 +333,27 @@ func TestNoRefreshSkipsStaleIndexWithoutStartingJVM(t *testing.T) {
 		t.Fatalf("code=%d err=%v\n%s", code, err, out.String())
 	}
 }
+
+func TestPlacementWarnsOnlyInsideViewCallback(t *testing.T) {
+	rules, err := LoadRules(repoRoot(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "spans.tsv")
+	const data = "# flixlint-spans v1 stage=resolved\n" +
+		"arg\tsrc/Game.flix\t3\t4\t3\t80\tApp.withView\tGame.app\tof=def-use at=3:1 i=0 n=2\n" +
+		"arg\tsrc/Game.flix\t4\t4\t4\t80\tApp.withView\tGame.app\tof=def-use at=3:1 i=1 n=2\n" +
+		"def-use\tsrc/Game.flix\t3\t6\t3\t23\tScene3d.placeMany\tGame.app\t\n" +
+		"def-use\tsrc/Game.flix\t4\t6\t4\t23\tScene3d.placeMany\tGame.app\t\n"
+	if err := os.WriteFile(path, []byte(data), 0600); err != nil {
+		t.Fatal(err)
+	}
+	uses, args, err := readSpans(path, rules.Entries)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hits := rules.Scan(uses, args, ".")
+	if len(hits) != 1 || hits[0].Line != 3 || hits[0].Rule.Severity != "warn" {
+		t.Fatalf("配置の再構築だけ知らせる: %v", hits)
+	}
+}

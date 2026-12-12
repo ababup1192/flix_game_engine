@@ -250,7 +250,12 @@ func readSpans(path string, entries []string) (uses []useRow, args []span, err e
 		case "def-use":
 			uses = append(uses, useRow{c[1], atoi(c[2]), atoi(c[3]), atoi(c[4]), atoi(c[5]), normalize(c[6]), c[7]})
 		case "arg":
-			if isEntry(normalize(c[6]), entries) {
+			sym := normalize(c[6])
+			// App.withView(view, app) の app は初期化時の式。パイプの場合は同じ範囲の synth が 2 個来る。
+			if sym == "App.withView" && (len(c) < 9 || !strings.Contains(" "+c[8]+" ", " i=0 ")) {
+				continue
+			}
+			if isEntry(sym, entries) {
 				s := span{c[1], atoi(c[2]), atoi(c[3]), atoi(c[4]), atoi(c[5])}
 				if !seen[s] {
 					seen[s] = true
@@ -605,7 +610,7 @@ func report(out, errOut *strings.Builder, rules *Rules, hits []Hit, all, warn bo
 		}
 	}
 	line := func(h Hit) string {
-		from := "Resources.view に渡した式の中"
+		from := "View に渡した式の中"
 		if h.Entry != "" {
 			from = "毎コマ通る View（入口 " + h.Entry + "）から届く所"
 		}

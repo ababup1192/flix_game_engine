@@ -14,7 +14,7 @@ pub mod Scene3d.StaticBatch {
         case Combine(List[Scene3d.Instance3d])
     }
 
-    /// 置いた物 1 つの鍵（keysOf）。shape = 形の中身の鍵（1 回しか使わないかを数える）・unit = つなぐ単位の鍵（つながない物は None）。
+    /// 置いた物 1 つの鍵（keysWith）。shape = 形の中身の鍵（1 回しか使わないかを数える）・unit = つなぐ単位の鍵（つながない物は None）。
     pub type alias ItemKeys = { shape = String, unit = Option[String] }
 
     /// つないだ 1 つの形の頂点の数の上限（超える分は次の形へ分ける）。
@@ -42,13 +42,13 @@ pub mod Scene3d.StaticBatch {
     def plainMode(): CombineMode = { vertexTints = false, sharedShapes = false }
 
     /// i の鍵（形の中身の鍵を初めて読む形は、ここで頂点を舐める。描き手は 1 つずつ前もって取る）。
-    pub def keysOf(i: Scene3d.Instance3d): ItemKeys = keysWith(plainMode(), i)
+    def keysOf(i: Scene3d.Instance3d): ItemKeys = keysWith(plainMode(), i)
 
-    /// mode で繋ぐ時の i の鍵（keysOf の旗を受ける形）。
+    /// mode で繋ぐ時の i の鍵。planFromKeysWith に同じ mode を渡す。
     pub def keysWith(mode: CombineMode, i: Scene3d.Instance3d): ItemKeys =
         { shape = Mesh3d.contentHash(Scene3d.instanceFieldsOf(i)#mesh), unit = if (isCombinable(i)) Some(unitKeyOf(mode, i)) else None }
 
-    /// items（持ち越す物・来た順）をつなぐ計画（planFromKeys に keysOf の鍵を渡す形）。
+    /// 入力順の items をつなぐ計画。鍵は内部で求める。
     pub def planOf(items: List[Scene3d.Instance3d]): Vector[PlanEntry] =
         let all = List.toVector(items);
         planFromKeys(Vector.map(keysOf, all), all)
@@ -58,9 +58,9 @@ pub mod Scene3d.StaticBatch {
     /// 形の鍵が同じでも頂点が違う物は別の形として数え、単位の鍵が同じでも材質の木が違う物は別の単位にする（checkedKeysOf）。
     // WhyNot: 形の鍵（Mesh3d.contentHash）と単位の鍵（unitKeyOf）だけで同じと見なさない — どちらも 64 bit のハッシュを含み、違う中身が同じ鍵になりうる。
     //   つないだ形は頭の物の材質で描くので、単位を取り違えると別の色で描く。
-    pub def planFromKeys(keys: Vector[ItemKeys], items: Vector[Scene3d.Instance3d]): Vector[PlanEntry] = planFromKeysWith(plainMode(), keys, items)
+    def planFromKeys(keys: Vector[ItemKeys], items: Vector[Scene3d.Instance3d]): Vector[PlanEntry] = planFromKeysWith(plainMode(), keys, items)
 
-    /// mode で繋ぐ計画（planFromKeys の旗を受ける形・keys は同じ mode の keysWith の鍵）。
+    /// 計算済みの鍵を使う計画。keys は同じ mode で keysWith から求める。
     pub def planFromKeysWith(mode: CombineMode, keys: Vector[ItemKeys], items: Vector[Scene3d.Instance3d]): Vector[PlanEntry] = region rc {
         let fields = Vector.map(Scene3d.instanceFieldsOf, items);
         let shapes = checkedKeysOf(Mesh3d.isSameContent, Vector.zipWith((k, f) -> (Some(k#shape), f#mesh), keys, fields));

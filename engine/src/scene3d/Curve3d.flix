@@ -1,5 +1,5 @@
 /// 滑らかな頂点法線と UV を持つ曲面。生成はロード時に行い、同じ形はインスタンスで共有する。
-mod Curve3d {
+pub mod Curve3d {
     pub enum Shape {
         /// Y 軸の周りの輪。radius は中心線まで、thickness は断面の半径。
         case Torus({radius = Float64, thickness = Float64, segments = Int32, sides = Int32})

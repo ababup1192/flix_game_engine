@@ -1,5 +1,5 @@
 /// UV 空間の加工。既存の Field に展開するため CPU と GPU で個別のシェーダ実装は要らない。
-mod SurfaceField {
+pub mod SurfaceField {
     def op(kind: ShaderDoc.BinOp, a: ShaderDoc.Field, b: ShaderDoc.Field): ShaderDoc.Field =
         ShaderDoc.Field.Bin({op = kind, a = a, b = b})
 

@@ -1,4 +1,4 @@
-<!-- engine v0.131.0 / 生成: 2026-12-12 -->
+<!-- engine v0.131.0 / 生成: 2026-12-13 -->
 <!-- 生成物: bin/fge api-digest が作る。手で編集しない（make api-digest で作り直す） -->
 
 # API ダイジェスト — engine
@@ -1799,8 +1799,6 @@
   `pub def withoutWorldPositionOffset(m: Material3d): Material3d`
 - 材質の風（withWind で入れた値。無ければ None）。
   `pub def windOf(m: Material3d): Option[Wind]`
-- windOf の MaterialFields の版（描き手が使う）。
-  `pub def windOfFields(m: MaterialFields): Option[Wind]`
 - 草の板の既定の風（+x へ・幅 0.1・1 秒に 0.5 回・波の間隔 4・形の y = 1 で幅いっぱい）。{ strength = .. | defaultWind() } で替える。
   `pub def defaultWind(): Wind`
 - 風 w が、形の座標 local・world の位置 world・頂点の色の R・時刻 time の頂点を動かす量 = (向きの x, 0, 向きの z) × strength × 重み k ×
@@ -1874,6 +1872,8 @@
 - 形を world の行列で置く（tint 白・材質なし）。
   `pub def meshInstance(mesh: Mesh3d.Mesh3d, world: Mat4.Mat4): Instance3d`
 - `pub def withTint(c: Color, i: Instance3d): Instance3d`
+- 子を親の座標系に置く。材質・姿勢・名前・影の指定は引き継ぐ。
+  `pub def withParent(parent: Mat4.Mat4, child: Instance3d): Instance3d`
 - 置いた物を画素の模様で透かす（スクリーンドア）。o = 残す画素の割合（0..1 に丸める・1 で全部描く・0 で色の pass に描かない）。
   `pub def withDitherOpacity(o: Float64, i: Instance3d): Instance3d`
 - 置いた物が影の地図（太陽・スポット・点光源）に描かれるかを決める（既定 真）。偽の物は色の pass・奥行きの場面には今どおり描く。
@@ -1988,6 +1988,8 @@
   `pub type alias StaticGroup = StaticGroupData`
 - name の集まり（items の鍵は集まりの中で重ならない物にする。withoutItems が鍵で外す）。
   `pub def staticGroup(name: String, items: List[(String, Instance3d)]): StaticGroup`
+- 同じ種類の固定物をまとめて置く。読み込み時に 1 回作り、毎フレーム scene |> addStreet のように適用する。
+  `pub def placeMany(prototype: k -> { mesh = Mesh3d.Mesh3d, material = Material3d }, rows: List[{ kind = k, at = Vec3.Vec3 }]): (Scene3dCmd -> Scene3dCmd) with Order[k]`
 - keys の鍵の物を描かない集まり（前に外した鍵に足す）。外す物を変えたコマは、描き手が持ち越しを作り直す。
   `pub def withoutItems(keys: Set[String], g: StaticGroup): StaticGroup`
 - 中の物の tint に c を掛ける集まり（前の withGroupTint の色は置き換える）。色は毎コマ変えてよい（描き手は持ち越しを作り直さず、1 体ごとの色だけを上げ直す）。
@@ -2074,11 +2076,12 @@
   `pub def spotShadowDepthBiasOf(spot: SpotLight, bias: Float64): Float64`
 - 影の地図の行列（world → 光の clip 空間。縦横の比は 1）。GL と CPU が同じ物を使う。
   `pub def shadowMatrix(spot: SpotLight): Mat4.Mat4`
-- 上限を超えた光を選んで残す。残った物は元の並びの順のまま。上限以下の光は何も変えない（intensity も触らない）。
+- SizeClass に応じた点光源の上限予算（Small = 2・Medium = 4・Large = 8）。
   `pub def pointLightBudgetFor(sizeClass: Display.SizeClass): Int32`
 - `pub def withMaxPointLights(limit: Int32, cmd: Scene3dCmd): Scene3dCmd`
 - `pub def effectiveMaxPointLights(cmd: Scene3dCmd): Int32`
-- `pub def pickLights(cmd: Scene3dCmd): Scene3dCmd`
+- 描画時に自動適用。上限を超えた場合のみ、点光源は視野と画面中央への近さ、スポットはカメラからの距離で選ぶ。
+  `pub def pickLights(cmd: Scene3dCmd): Scene3dCmd`
 - `pub def droppedLightsOf(cmd: Scene3dCmd): { points = Int32, spots = Int32 }`
 - 1 コマに描く 3D の場面の列で上限を超えた光の本数の合計（points = 点光源・spots = スポット。droppedLightsOf の和）。
   `pub def droppedLightsOfScenes(scenes: List[RenderCmd]): { points = Int32, spots = Int32 }`
@@ -2152,21 +2155,17 @@
 ## Scene3d.StaticBatch — `engine/src/scene3d/Scene3d/StaticBatch.flix`
 - つなぐ計画の 1 つ。Single = そのまま描く物・Combine = 1 つの形につなぐ物（2 つ以上・来た順）。
   `pub enum PlanEntry { case Single(Scene3d.Instance3d) case Combine(List[Scene3d.Instance3d]) }`
-- 置いた物 1 つの鍵（keysOf）。shape = 形の中身の鍵（1 回しか使わないかを数える）・unit = つなぐ単位の鍵（つながない物は None）。
+- 置いた物 1 つの鍵（keysWith）。shape = 形の中身の鍵（1 回しか使わないかを数える）・unit = つなぐ単位の鍵（つながない物は None）。
   `pub type alias ItemKeys = { shape = String, unit = Option[String] }`
 - i をつないでよいか: lightmap・骨の重み・法線マップ・風の無い物で、影を落とす物（castShadows が真）で、画素の模様で透かしていない物（ditherOpacity が 1）。
   `pub def isCombinable(i: Scene3d.Instance3d): Bool`
 - 繋ぎ方の旗（描き手が選ぶ）。vertexTints = 材質のある物を tint の違いを越えて繋ぐ（違う時は頂点ごとの線形の tint を形に持たせる。
   `pub type alias CombineMode = { vertexTints = Bool, sharedShapes = Bool }`
-- i の鍵（形の中身の鍵を初めて読む形は、ここで頂点を舐める。描き手は 1 つずつ前もって取る）。
-  `pub def keysOf(i: Scene3d.Instance3d): ItemKeys`
-- mode で繋ぐ時の i の鍵（keysOf の旗を受ける形）。
+- mode で繋ぐ時の i の鍵。planFromKeysWith に同じ mode を渡す。
   `pub def keysWith(mode: CombineMode, i: Scene3d.Instance3d): ItemKeys`
-- items（持ち越す物・来た順）をつなぐ計画（planFromKeys に keysOf の鍵を渡す形）。
+- 入力順の items をつなぐ計画。鍵は内部で求める。
   `pub def planOf(items: List[Scene3d.Instance3d]): Vector[PlanEntry]`
-- items をつなぐ計画。keys = items と同じ並びの keysOf の鍵。1 回しか使わない形でつないでよい物を、
-  `pub def planFromKeys(keys: Vector[ItemKeys], items: Vector[Scene3d.Instance3d]): Vector[PlanEntry]`
-- mode で繋ぐ計画（planFromKeys の旗を受ける形・keys は同じ mode の keysWith の鍵）。
+- 計算済みの鍵を使う計画。keys は同じ mode で keysWith から求める。
   `pub def planFromKeysWith(mode: CombineMode, keys: Vector[ItemKeys], items: Vector[Scene3d.Instance3d]): Vector[PlanEntry]`
 - 計画の 1 つの描く物（Combine はここでつなぐ）。
   `pub def instanceOf(e: PlanEntry): Scene3d.Instance3d`

@@ -594,13 +594,22 @@ let ground = Scene3d.material({ name = "ground", cycleRate = 0.0, bindings = Nil
 
 ### 物の置き方を選ぶ（instances / staticGroup / MultiMesh3d）
 
-数が多い物は、次の質問の木で置き方を決める（葉 3 つ = 口 3 つ）。
+固定物の一括配置には **`Scene3d.placeMany`** を使う。建物や植栽の種類と位置を渡せばよい。
+種類には `Order` を持つ型が使える。メッシュと材質を返す関数は種類ごとに 1 回だけ呼ばれる。
 
-1. **動くか** → 動かない → `Scene3d.staticGroup`（下の「動かない物をまとめる」。形が同じ物は描き手が 1 回の draw にまとめて持ち越す）
-2. 動く → **同じ形と材質の物が 2,000 体以上か**（ブラウザの測りで MultiMesh3d が 1 コマ 1 ms 以上縮める境目） → いいえ → 場面の `instances`（1 体ずつ色・材質・名前・骨を変えられる）
-3. はい → `MultiMesh3d.build`（下の「同じ形の動く物をたくさん」）
+```flix
+// 読み込み時。addStreet を Resources に持つ。
+let rows = {kind = "post", at = Vec3.zero()} :: {kind = "post", at = Vec3.v3(2.0, 0.0, 0.0)} :: Nil;
+let addStreet = Scene3d.placeMany(_ -> {mesh = postMesh, material = wood}, rows);
+// View でカメラや動く物を入れた scene に適用する。
+scene |> addStreet
+```
 
-一部だけ動く物は、動く物を MultiMesh・残りを staticGroup に分ける。
+配置数が合計 4,096 個以下で、配置位置の範囲がどの軸でも 32 ワールド単位以内なら、種類ごとに 2,000 個未満は標準のバッチ処理、2,000 個以上は MultiMesh にする。
+それ以外では同じ種類を一辺 16 ワールド単位の区画で分け、4 個未満は個別、4〜47 個は StaticGroup、48 個以上は MultiMesh にする。
+この境界は実装上の目安で、実行中に解像度や部品数は変えない。半透明・スキン・風・法線マップなど一括描画の対象外は個別に残す。
+個別の回転・名前・削除キーが必要な固定物は `staticGroup` を使う。動く親に子を置くには `Scene3d.withParent(parentMatrix, child)` を使う。
+大量の動く物や個別の描画設定を扱う場合は次の表を参照。
 
 | 口 | 目安 | 向かない物 |
 |---|---|---|

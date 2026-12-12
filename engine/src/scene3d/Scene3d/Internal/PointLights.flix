@@ -24,7 +24,7 @@ pub mod Scene3d.Internal.PointLights {
           faces = faces, frustums = Vector.map(Frustum.ofClipMatrix, faces) }
 
     /// 点光源の選び（Scene3d.pickLights の doc の点光源の段）。上限以下なら cmd の並びのまま。
-    pub def pickPointLights(cmd: Scene3d.Scene3dCmd): List[Scene3d.PointLight] =
+    def pickPointLights(cmd: Scene3d.Scene3dCmd): List[Scene3d.PointLight] =
         let limit = Scene3d.effectiveMaxPointLights(cmd);
         if (List.length(cmd#pointLights) <= limit) cmd#pointLights
         else {
@@ -83,7 +83,7 @@ pub mod Scene3d.Internal.PointLights {
         }
 
     /// lights から eye に近い limit 本（同じ距離なら並びの前の物）を元の並びの順で返す。上限以下ならそのまま。
-    pub def nearest(limit: Int32, eye: Vec3.Vec3, positionOf: a -> Vec3.Vec3, lights: List[a]): List[a] =
+    def nearest(limit: Int32, eye: Vec3.Vec3, positionOf: a -> Vec3.Vec3, lights: List[a]): List[a] =
         if (List.length(lights) <= limit) lights
         else
             List.zip(List.range(0, List.length(lights)), lights)

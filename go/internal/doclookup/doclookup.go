@@ -43,7 +43,7 @@ var (
 )
 
 // API は engine の根 engine の docs/api-digest から Q を引いて out に書く。
-// Q が Mod 名ちょうどならその節を丸ごと（all なら畳まず全部）、そうでなければ Mod.名前 か字を含む行。
+// Q が Mod 名ちょうどならその節の標準の使い方か宣言（all なら畳まず全部）、そうでなければ Mod.名前 か字を含む行。
 func API(out io.Writer, engine, q string, all bool) int {
 	if q == "" {
 		fmt.Fprintln(out, "usage: bin/fge api <関数名やモジュール名>（make api Q=<…> も同じ）")
@@ -166,12 +166,66 @@ func nearSectionMods(secs []apidigest.Section, q string) []string {
 	return out
 }
 
+// 入口の名前だけを選ぶ。古い SDK の digest にない名前やシグネチャを案内しない。
+var firstSteps = map[string][]struct{ name, task string }{
+	"Scene3d": {
+		{"scene", "カメラと画面サイズから場面を作る"},
+		{"placeMany", "固定物の一括配置。読み込み時に一度作り、毎フレーム scene |> addStreet"},
+		{"meshInstance", "動く物を instances に置く"},
+		{"withParent", "親の移動や回転を子に反映する"},
+		{"withMaterial", "材質を付ける"},
+		{"pointLight", "pointLights に置く。上限を超えると視野と距離で自動選択"},
+		{"directionalLight", "太陽を置く"},
+	},
+	"App": {
+		{"make", "初期状態を渡す"},
+		{"addSystem", "入力と状態から次の状態を作る"},
+		{"withView", "表示する物を返す"},
+		{"withPostStackParams", "固定の PostStack と毎フレームの値を渡す。Pass は自動で再利用"},
+		{"launch", "ゲームを起動する"},
+	},
+	"PostStack": {
+		{"preset", "読み込み時に仕上げを選ぶ"},
+		{"noParams", "毎フレームの値を App.withPostStackParams に渡す"},
+		{"withParamsExposure", "露出だけを動かす"},
+	},
+}
+
+func writeFirstSteps(out io.Writer, sec apidigest.Section) bool {
+	steps := firstSteps[sec.Mod]
+	if len(steps) == 0 || len(sec.Lines) <= ModMaxLines {
+		return false
+	}
+	decls := make(map[string]string)
+	for _, entry := range sec.Entries {
+		if sig, ok := strings.CutPrefix(entry.Decl, "`pub def "); ok {
+			name, _, _ := strings.Cut(sig, "(")
+			decls[name] = entry.Decl
+		}
+	}
+	// 古い版に一部しかなければ通常の一覧を返す。
+	for _, step := range steps {
+		if decls[step.name] == "" {
+			return false
+		}
+	}
+	fmt.Fprintf(out, "基本の %d 関数を表示（pub の総数には型も含みます）\n", len(steps))
+	for _, step := range steps {
+		fmt.Fprintf(out, "- %s\n  %s\n", step.task, decls[step.name])
+	}
+	fmt.Fprintf(out, "全宣言は bin/fge api %s --all、個別に引くには bin/fge api %s.関数名\n", sec.Mod, sec.Mod)
+	return true
+}
+
 func writeSection(out io.Writer, secs []apidigest.Section, sec apidigest.Section, note string, all bool) {
 	if note != "" {
 		fmt.Fprintln(out, note)
 	}
 	// WhyNot: <ENGINE>/ の前置きを付けない — 担当がそのファイルを cat しに行く道を作らない。
 	fmt.Fprintf(out, "[api] %s — %s（pub %d 個）\n", sec.Mod, sec.File, len(sec.Entries))
+	if !all && writeFirstSteps(out, sec) {
+		return
+	}
 	lines := ModMaxLines
 	if all {
 		lines = 0

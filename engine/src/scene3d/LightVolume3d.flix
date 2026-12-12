@@ -1,5 +1,5 @@
 /// 平行光を開口のマスクに通し、視線上で単一散乱を積分する。
-mod LightVolume3d {
+pub mod LightVolume3d {
     type alias F = ShaderDoc.Field
 
     /// right と up は開口の中心を通る直交軸。外向きは right × up。towardLight は光源を向く方向。

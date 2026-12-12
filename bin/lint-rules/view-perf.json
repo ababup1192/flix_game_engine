@@ -1,5 +1,5 @@
 {
-  "note": "lint-view-perf（毎コマ通る View の中で、作ると遅い engine の関数を呼んでいないか）の規約データ。この JSON が source of truth で、bin/fge view-perf はこれを読んで動く。View の入口は名前でなく構造で決める: entries の関数（Resources.view）に渡した式の中の def から、呼び出しを辿って届く def。索引は bin/fge refactor の build/refactor/spans-resolved.tsv（コンパイラの名前解決の物）を読む。severity が stop の規則はコミットで止め、warn は知らせるだけ。コミット時はステージした差分の + 行にある呼び出しだけを見る（今あるぶんは --all で一覧する）。ゲームが自分の除外を足すときは bin/lint-rules/view-perf.local.json（{\"exempt\": {...}}）に書く。ここはエンジンが配るたびに上書きされるが、そちらは残る。",
+  "note": "lint-view-perf（毎コマ通る View の中で、作ると遅い engine の関数を呼んでいないか）の規約データ。この JSON が source of truth で、bin/fge view-perf はこれを読んで動く。View の入口は名前でなく構造で決める: entries の関数（Resources.view・App.withView）に渡した式の中の def から、呼び出しを辿って届く def。索引は bin/fge refactor の build/refactor/spans-resolved.tsv（コンパイラの名前解決の物）を読む。severity が stop の規則はコミットで止め、warn は知らせるだけ。コミット時はステージした差分の + 行にある呼び出しだけを見る（今あるぶんは --all で一覧する）。ゲームが自分の除外を足すときは bin/lint-rules/view-perf.local.json（{\"exempt\": {...}}）に書く。ここはエンジンが配るたびに上書きされるが、そちらは残る。",
   "scopeSuffixes": [
     ".flix"
   ],
@@ -26,9 +26,17 @@
     "engine_world/flix.toml"
   ],
   "entries": [
-    "Resources.view"
+    "Resources.view",
+    "App.withView"
   ],
   "rules": [
+    {
+      "id": "fixed-placement",
+      "severity": "warn",
+      "names": ["Scene3d.placeMany"],
+      "what": "Scene3d.placeMany",
+      "instead": "読み込み時に 1 回作り、View では返った関数を scene に適用する"
+    },
     {
       "id": "static-group",
       "severity": "stop",

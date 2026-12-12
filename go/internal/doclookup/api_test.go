@@ -147,3 +147,26 @@ func TestAPIShortWordDoesNotListMods(t *testing.T) {
 		t.Fatalf("2 字以下は Mod 名の列を出さない:\n%s", got)
 	}
 }
+
+func TestSceneEntryPointsKeepExactLookupAndAll(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("## Scene3d — `a/Scene3d.flix`\n")
+	for i := 0; i < 65; i++ {
+		fmt.Fprintf(&b, "- 描画用。\n  `pub def helper%d(): Int32`\n", i)
+	}
+	legacy := apiEngine(t, b.String())
+	if got := api(t, legacy, "Scene3d", false); !strings.Contains(got, "helper0") || strings.Contains(got, "placeMany") {
+		t.Fatal(got)
+	}
+	for _, step := range firstSteps["Scene3d"] {
+		fmt.Fprintf(&b, "- 基本。\n  `pub def %s(): Int32`\n", step.name)
+	}
+	dir := apiEngine(t, b.String())
+	got := api(t, dir, "Scene3d", false)
+	if !strings.Contains(got, "基本の 7 関数") || !strings.Contains(got, "placeMany(): Int32") || strings.Contains(got, "helper0") || !strings.Contains(got, "api Scene3d --all") {
+		t.Fatal(got)
+	}
+	if !strings.Contains(api(t, dir, "Scene3d", true), "helper64") || !strings.Contains(api(t, dir, "Scene3d.helper64", false), "helper64") {
+		t.Fatal("個別検索と全件表示を維持する")
+	}
+}
