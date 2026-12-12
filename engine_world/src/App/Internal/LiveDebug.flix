@@ -102,11 +102,58 @@ pub mod App.Internal.LiveDebug {
 
     /// GET /state の 1 行目ヘッダ（frame / mode / history / scrub / events）を組み立てる。
     pub def stateHeader(shownFrame: Int64, paused: Bool, histLen: Int32, scrub: Int32, events: List[(Int64, String)]): String =
+        stateHeaderWithInputs(shownFrame, paused, histLen, scrub, events, "")
+
+    /// stateHeader に RewindHistory 由来の入力スパン（inputs=s-e:tok,...）を付与する。
+    pub def stateHeaderWithInputs(shownFrame: Int64, paused: Bool, histLen: Int32, scrub: Int32,
+                                  events: List[(Int64, String)], inputsToken: String): String =
         let modeName = if (paused) "halted" else "running";
         let evPart =
             if (List.isEmpty(events)) ""
             else " events=" + (events |> List.reverse |> List.map(match (f, name) -> "${f}:${name}") |> String.intercalate(","));
-        "ok frame=${shownFrame} mode=${modeName} history=${histLen} scrub=${scrub}${evPart}\n"
+        let inPart = if (String.isEmpty(inputsToken)) "" else " inputs=${inputsToken}";
+        "ok frame=${shownFrame} mode=${modeName} history=${histLen} scrub=${scrub}${evPart}${inPart}\n"
+
+    /// RewindHistory の時系列フレーム入力列から、連続押下スパン文字列（"start-end:tok,..."）を生成する（最大 maxSpans 件）。
+    pub def inputSpansToken(frames: List[App.Internal.RewindHistory.FrameInput], maxSpans: Int32): String =
+        let (active, closedRev) = List.foldLeft(stepInputFrame, (Map.empty(), Nil), frames);
+        let remaining = Map.toList(active) |> List.map(match (tok, (s, e)) -> (s, e, tok));
+        let all: List[(Int64, Int64, String)] = List.append(List.reverse(closedRev), remaining) |> Sort.sortStableBy(match (s, _, tok) -> (s, tok));
+        let total = List.length(all);
+        let kept = if (total > maxSpans) List.drop(total - maxSpans, all) else all;
+        kept |> List.map(match (s, e, tok) -> "${s}-${e}:${tok}") |> String.intercalate(",")
+
+    def stepInputFrame(acc: (Map[String, (Int64, Int64)], List[(Int64, Int64, String)]),
+                       fi: App.Internal.RewindHistory.FrameInput): (Map[String, (Int64, Int64)], List[(Int64, Int64, String)]) =
+        let (active, closedRev) = acc;
+        let f = fi#frame;
+        let toks0 = Set.toList(fi#input#down) |> List.map(inputKeyToken) |> List.toSet;
+        let toks = if (fi#input#mouseDown) Set.insert("Mouse", toks0) else toks0;
+        let closedNow = Map.toList(active) |> List.filterMap(match (tok, (s, e)) ->
+            if (Set.memberOf(tok, toks)) None else Some((s, e, tok))
+        );
+        let nextActive = Set.toList(toks) |> List.foldLeft((m, tok) -> match Map.get(tok, active) {
+            case Some((s, _)) => Map.insert(tok, (s, f), m)
+            case None         => Map.insert(tok, (f, f), m)
+        }, Map.empty());
+        (nextActive, List.append(closedNow, closedRev))
+
+    def inputKeyToken(k: GameEngine.Key): String = match k {
+        case GameEngine.Key.Left      => "L"
+        case GameEngine.Key.A         => "L"
+        case GameEngine.Key.Right     => "R"
+        case GameEngine.Key.D         => "R"
+        case GameEngine.Key.Up        => "U"
+        case GameEngine.Key.W         => "U"
+        case GameEngine.Key.Down      => "D"
+        case GameEngine.Key.S         => "D"
+        case GameEngine.Key.Space     => "F"
+        case GameEngine.Key.Enter     => "F"
+        case GameEngine.Key.Z         => "F"
+        case GameEngine.Key.X         => "X"
+        case GameEngine.Key.Backspace => "X"
+        case _                        => ToString.toString(k)
+    }
 
     /// 監視中の Doc のパスから、POST /doc の対象パスを選ぶ（明示指定 -> 最初の *.game.json -> 先頭）。
     pub def resolveDocPath(requested: Option[String], watchPaths: List[String]): Option[String] =

@@ -535,4 +535,14 @@ mod TestRemoteDebug {
         let hasSeq2 = List.exists(s -> String.contains({ substr = "seq=2 " }, s), out);
         let hasCost = String.contains({ substr = "docCost=2:37" }, status);
         Assert.assertTrue(hasSeq1 and hasSeq2 and hasCost)
+
+    @Test
+    def testInputSpansTokenCoalescesHeldKeysAndMouse(): Unit \ Assert =
+        let base = App.emptyFrame();
+        let f10 = { frame = 10i64, input = { down = Set#{GameEngine.Key.Left} | base } };
+        let f11 = { frame = 11i64, input = { down = Set#{GameEngine.Key.Left, GameEngine.Key.LeftShift} | base } };
+        let f12 = { frame = 12i64, input = { down = Set#{GameEngine.Key.Left}, mouseDown = true | base } };
+        let tok = App.Internal.LiveDebug.inputSpansToken(f10 :: f11 :: f12 :: Nil, 128);
+        let hdr = App.Internal.LiveDebug.stateHeaderWithInputs(12i64, false, 13, 0, Nil, tok);
+        Assert.assertTrue(tok == "10-12:L,11-11:LeftShift,12-12:Mouse" and String.contains({ substr = "inputs=10-12:L,11-11:LeftShift,12-12:Mouse" }, hdr))
 }

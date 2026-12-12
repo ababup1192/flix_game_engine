@@ -879,7 +879,8 @@ pub mod App.RemoteDebug {
                 let (displayed, _, nextRewind) = App.Internal.RewindHistory.resolveAt(app, ctx#anno#scrub, ctx#world, ctx#stepState, ctx#history, ctx#rewind);
                 let shownFrame = ctx#anno#frame - Int32.toInt64(ctx#anno#scrub);
                 let histLen = App.Internal.RewindHistory.totalLength(ctx#history, nextRewind);
-                let header = App.Internal.LiveDebug.stateHeader(shownFrame, ctx#anno#paused, histLen, ctx#anno#scrub, ctx#anno#events);
+                let inputsTok = App.Internal.LiveDebug.inputSpansToken(App.Internal.RewindHistory.recentInputs(1800, nextRewind), 128);
+                let header = App.Internal.LiveDebug.stateHeaderWithInputs(shownFrame, ctx#anno#paused, histLen, ctx#anno#scrub, ctx#anno#events, inputsTok);
                 let body =
                     if (stepParams#view == View.Events) {
                         let sinceF = Map.get("since", request#params) |> Option.flatMap(Int64.fromString);
@@ -967,13 +968,11 @@ pub mod App.RemoteDebug {
 
     def propOr(key: String, fallback: String): String \ IO =
         let v = System.getProperty(key); if (Object.isNull(v)) fallback else v
-
     def nextDocSeq(): Int64 \ IO =
         let next = (Int64.fromString(propOr("fge.rd.docSeq", "0")) |> Option.getWithDefault(0i64)) + 1i64;
         discard System.setProperty("fge.rd.docSeq", Int64.toString(next));
         discard System.setProperty("fge.rd.pendingDocSeq", Int64.toString(next));
         next
-
     /// 直近の POST /doc の次フレーム描画コスト（ms）を記録する（World/履歴へ入れず決定論に影響しない）。
     pub def noteFrameCost(frameMs: Int64): Unit \ IO =
         let p = Int64.fromString(propOr("fge.rd.pendingDocSeq", "0")) |> Option.getWithDefault(0i64);

@@ -76,6 +76,10 @@ pub mod App.Internal.RewindHistory {
     pub def keyframeCount(tape: Tape[w]): Int32 =
         List.length(recOf(tape)#keyframes)
 
+    /// 直近 maxFrames コマ分の入力履歴を時系列順で返す（GET /state の inputs= 出力用）。
+    pub def recentInputs(maxFrames: Int32, tape: Tape[w]): List[FrameInput] =
+        List.take(maxFrames, recOf(tape)#inputs) |> List.reverse
+
     def findKeyframeAtOrBefore(targetFrame: Int64, kfs: List[Keyframe[w]]): Option[Keyframe[w]] =
         match kfs {
             case Nil     => None
