@@ -4,7 +4,7 @@ mod Render3d.TestRender3dMaterialOcclusion {
 
     def kindOf(materialOcclusion: Bool): Render3d.ProgramKey.ProgramKind =
         { skinned = false, uv = true, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false,
-          metallicRoughness = true, screenAoOnBlend = false, materialOcclusion = materialOcclusion, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, variant = Render3d.ProgramKey.defaultShaderVariant() }
+          metallicRoughness = true, screenAoOnBlend = false, materialOcclusion = materialOcclusion, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = Render3d.ProgramKey.defaultShaderVariant() }
 
     def armMaterial(): Scene3d.MaterialFields =
         Scene3d.texturedMaterial("tex3d:base", ShaderDoc.FilterMode.Linear)

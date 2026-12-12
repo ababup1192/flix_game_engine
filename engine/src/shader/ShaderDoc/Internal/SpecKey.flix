@@ -301,7 +301,6 @@ pub mod ShaderDoc.Internal.SpecKey {
                 let tok = (t: Int64) -> Ref.put(ContentHash.combine(t, Ref.get(acc)), acc);
                 let tex = (n: String) -> hashString(tok, n);
                 tok(7319i64);
-                hashFloat(tok, bf#strength);
                 hashField(tok, tex, bf#height);
                 Ref.get(acc)
             }

@@ -25,7 +25,7 @@ mod TestShaderDump {
             flags() |> List.flatMap(lightmap -> flags() |> List.flatMap(blend -> flags() |> List.flatMap(doubleSided ->
                 flags() |> List.flatMap(coverage -> flags() |> List.map(metallic ->
                     { skinned = false, uv = uv, normalMap = normalMap, lightmap = lightmap, blend = blend, doubleSided = doubleSided,
-                      coverage = coverage, metallicRoughness = metallic, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, variant = { pointShadows = v#pointShadows, physicalUnits = v#physicalUnits, psx = v#psx, skyIrradiance = v#skyIrradiance, ambientOcclusion = v#ambientOcclusion, bakedShadows = false, softShadows = false } })))))
+                      coverage = coverage, metallicRoughness = metallic, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = v#pointShadows, physicalUnits = v#physicalUnits, psx = v#psx, skyIrradiance = v#skyIrradiance, ambientOcclusion = v#ambientOcclusion, bakedShadows = false, softShadows = false } })))))
         })
 
     def kindLabel(k: Render3d.ProgramKey.ProgramKind): String =
@@ -56,7 +56,7 @@ mod TestShaderDump {
     /// 材質の AO を読む版（metallic・roughness を持つ組のうち、半透明と coverage でない物・lightmap の有無の両方・+ao の変種も）。
     def materialOcclusionKinds(v: Render3d.ProgramKey.ShaderVariant): List[Render3d.ProgramKey.ProgramKind] =
         surfaceKinds(v) |> List.filter(k -> k#metallicRoughness and not k#blend and not k#coverage)
-            |> List.flatMap(k -> { materialOcclusion = true | k } :: { materialOcclusion = true, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, variant = { ambientOcclusion = true | k#variant } | k } :: Nil)
+            |> List.flatMap(k -> { materialOcclusion = true | k } :: { materialOcclusion = true, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { ambientOcclusion = true | k#variant } | k } :: Nil)
 
     /// 材質の frag は描き手と同じ道（部品の所が空いた字に部品を入れる・Render3d.ShaderLibrary.withMaterialPart）で作る。
     def materialFragments(): List[(String, String)] \ IO =

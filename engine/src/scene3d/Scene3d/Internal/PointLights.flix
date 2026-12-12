@@ -25,7 +25,7 @@ pub mod Scene3d.Internal.PointLights {
 
     /// 点光源の選び（Scene3d.pickLights の doc の点光源の段）。上限以下なら cmd の並びのまま。
     pub def pickPointLights(cmd: Scene3d.Scene3dCmd): List[Scene3d.PointLight] =
-        let limit = Scene3d.maxPointLights();
+        let limit = Scene3d.effectiveMaxPointLights(cmd);
         if (List.length(cmd#pointLights) <= limit) cmd#pointLights
         else {
             let frustum = Scene3d.frustumOf(cmd);
@@ -71,21 +71,16 @@ pub mod Scene3d.Internal.PointLights {
             }
         }
 
-    /// 選んだ点光源 1 本の重み（0〜1）。scores = 候補の点数の小さい順・score = その光の点数・limit = 選ぶ本数。
-    /// 選ばれない最初の光（limit + 1 番目）の点数で 0・pointFullRanks 番目の点数までは 1・その間はまっすぐつなぐ。候補が limit 本以下なら全部 1。
-    // WhyNot: 点数の差が 0 の時に 1 か 0 へ分けない — 格子に並べた光を真ん中から見ると同点になりやすく、その 1 コマだけ光が消える。
+    /// 選んだ点光源 1 本の重み（0〜1）。上限 2 以下では境界フェードせず 1.0 固定（上限 1 の同点消滅を防ぐ）。
     def pointPickWeightOf(scores: Vector[Float64], limit: Int32, score: Float64): Float64 =
-        if (Vector.length(scores) <= limit) 1.0
+        if (limit <= 2 or Vector.length(scores) <= limit) 1.0
         else {
+            let fullRanks = Int32.max(1, limit - 2);
             let cutoff = Vector.get(limit, scores);
-            let full = Vector.get(pointFullRanks() - 1, scores);
+            let full = Vector.get(fullRanks - 1, scores);
             let weight = Num.clamp01((cutoff - score) / Float64.max(cutoff - full, 1.0e-6));
             if (Float64.isNan(weight)) 1.0 else weight
         }
-
-    /// 点光源を 8 本を超えて渡した時に、元の強さのまま残す本数（その先の 7・8 本目が 9 本目へ向けて暗くなる）。
-    // WhyNot: 選んだ全部を点数でなめらかに落とさない — 幅を広げると暗くなる光が増える。境の手前の 2 本だけを暗くする。
-    def pointFullRanks(): Int32 = 6
 
     /// lights から eye に近い limit 本（同じ距離なら並びの前の物）を元の並びの順で返す。上限以下ならそのまま。
     pub def nearest(limit: Int32, eye: Vec3.Vec3, positionOf: a -> Vec3.Vec3, lights: List[a]): List[a] =
@@ -109,7 +104,7 @@ pub mod Scene3d.Internal.PointLights {
         let d = Scene3d.droppedLightsOf(cmd);
         let line = (kind: String, given: Int32, limit: Int32) ->
             "scene3d: ${kind}が ${Int32.toString(given)} 本ある — 上限 ${Int32.toString(limit)} 本を選び、残りは描かない（Scene3d.pickLights）";
-        (if (d#points > 0) ("@lights:point", line("点光源", List.length(cmd#pointLights), Scene3d.maxPointLights())) :: Nil else Nil)
+        (if (d#points > 0) ("@lights:point", line("点光源", List.length(cmd#pointLights), Scene3d.effectiveMaxPointLights(cmd))) :: Nil else Nil)
             ::: (if (d#spots > 0) ("@lights:spot", line("スポットライト", List.length(cmd#spotLights), Scene3d.maxSpotLights())) :: Nil else Nil)
 
     pub def pickLights(cmd: Scene3dCmd): Scene3dCmd =

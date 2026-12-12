@@ -404,11 +404,16 @@ mod Render3d.ScenePlan {
         let frustum = Scene3d.frustumOf(scene);
         // WhyNot: 透かし切った物（ditherOpacity 0）を影の地図からも外さない — 影は残す決まり（Scene3d.withDitherOpacity）。
         let outside = (i: Scene3d.Instance3d) -> Scene3d.isOutsideFrustum(frustum, i) or Scene3d.isDitheredOutFields(Scene3d.instanceFieldsOf(i));
+        let fogFar = fogCullFarOf(scene);
+        let outsideColor = match fogFar {
+            case None     => outside
+            case Some(ff) => (i: Scene3d.Instance3d) -> outside(i) or isBeyondFog(scene#camera#eye, ff, i)
+        };
         let coverage = coverageOf(caps, samples, scene);
         let mainPass = passSpecOf(scene#output);
         let variant = Render3d.ProgramKey.passVariantOf(scene);
         let groups = match mainPass {
-            case ScenePassSpec.Color => groupWith(grouping(planner, tables, outside, materialWantedIn(mainPass), coverage, variant, Scene3d.Internal.ScreenInputs.reflectionsOff(scene)), drawn)
+            case ScenePassSpec.Color => groupWith(grouping(planner, tables, outsideColor, materialWantedIn(mainPass), coverage, variant, Scene3d.Internal.ScreenInputs.reflectionsOff(scene)), drawn)
             case ScenePassSpec.DepthOut(_) =>
                 // WhyNot: 半透明の物を描かない — 奥行きを書くと、ピントの Pass がガラスの手前に合う。
                 let solidInstances = List.filter(i -> not Scene3d.isBlendedFields(Scene3d.instanceFieldsOf(i)), drawn);
@@ -1021,4 +1026,18 @@ mod Render3d.ScenePlan {
             case DrawMode.Instanced => inDrawOrder(d -> d#order, batches)
             case DrawMode.OneByOne  => batches
         }
+
+    /// メイン Pass（Color）で霧の奥の不透明物を間引いてよいか（空なし・霧色 == 背景色・fog.far > 0 の時のみ Some(far)）。
+    def fogCullFarOf(scene: Scene3d.Scene3dCmd): Option[Float64] =
+        if (Option.nonEmpty(scene#sky)) None
+        else match (scene#environment#fog, scene#environment#background) {
+            case (Some(f), Some(bg)) if f#far > 0.0 and sameColor(f#color, bg) => Some(f#far)
+            case _ => None
+        }
+
+    def sameColor(a: Color, b: Color): Bool =
+        Float64.abs(a#r - b#r) < 1.0e-5 and Float64.abs(a#g - b#g) < 1.0e-5 and Float64.abs(a#b - b#b) < 1.0e-5
+
+    /// 不透明かつ頂点変位・発光を持たない物の AABB 最近接点が eye から fogFar より遠いか（Scene3d.isBeyondFog へ委譲）。
+    pub def isBeyondFog(eye: Vec3.Vec3, fogFar: Float64, i: Scene3d.Instance3d): Bool = Scene3d.isBeyondFog(eye, fogFar, i)
 }

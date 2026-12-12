@@ -80,6 +80,23 @@ pub mod Scene3d.Internal.Instances {
             if (Frustum.intersectsBox(f, b#min, b#max, r#world)) false else true
         }
 
+    /// 不透明かつ頂点変位・発光を持たない物の AABB 最近接点が eye から fogFar より遠いか。
+    pub def isBeyondFog(eye: Vec3.Vec3, fogFar: Float64, i: Scene3d.Instance3d): Bool =
+        let fields = Scene3d.instanceFieldsOf(i);
+        let skip = Scene3d.isBlendedFields(fields) or (fields#material |> Option.exists(m -> {
+            let mf = Scene3d.materialFieldsOf(m);
+            Option.nonEmpty(mf#worldPositionOffset) or Option.nonEmpty(mf#emission)
+        }));
+        if (skip) false
+        else match worldBoundsOfFields(fields) {
+            case None    => false
+            case Some(b) =>
+                let dx = Float64.max(0.0, Float64.max(b#min#x - eye#x, eye#x - b#max#x));
+                let dy = Float64.max(0.0, Float64.max(b#min#y - eye#y, eye#y - b#max#y));
+                let dz = Float64.max(0.0, Float64.max(b#min#z - eye#z, eye#z - b#max#z));
+                dx * dx + dy * dy + dz * dz > fogFar * fogFar
+        }
+
     /// 視錐台で間引かない物か（骨つき・頂点の無い形）。world の箱も持たない（worldBoundsOfFields が None）。
     def isNeverCulledFields(r: InstanceFields): Bool = isSkinnedFields(r) or Mesh3d.vertexCount(r#mesh) == 0
 

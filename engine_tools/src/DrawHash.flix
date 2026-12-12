@@ -219,8 +219,9 @@ pub mod DrawHash {
         case { size = size, camera = camera, instances = _, groups = _, multiMeshes = multiMeshes, billboards = billboards,
                pointLights = pointLights, spotLights = spotLights, directionalLight = _, environment = environment,
                resolution = resolution, output = output, zIndex = zIndex, time = time, textures = textures, sky = sky, environmentMap = environmentMap, unitsPerMeter = unitsPerMeter,
-               pointShadows = pointShadows, lightUnits = lightUnits, psx = psx, screenInputs = screenInputs, bakedShadows = bakedShadows } =>
+               pointShadows = pointShadows, lightUnits = lightUnits, psx = psx, screenInputs = screenInputs, bakedShadows = bakedShadows, maxPointLights = maxPointLights } =>
             out.writeDouble(time);
+            out.writeInt(Option.getWithDefault(-1, maxPointLights));
             putVec2(out, size);
             putCamera(out, camera);
             let instances = Scene3d.instancesOf({ multiMeshes = Nil | scene });

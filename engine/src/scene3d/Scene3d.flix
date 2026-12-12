@@ -717,6 +717,7 @@ pub mod Scene3d {
 
     /// isOutsideFrustum の本体（置いた物の中身から。CPU の描き手が使う）。
     pub def isOutsideFrustumFields(f: Frustum.Frustum, r: InstanceFields): Bool = Scene3d.Internal.Instances.isOutsideFrustumFields(f, r)
+    pub def isBeyondFog(eye: Vec3.Vec3, fogFar: Float64, i: Instance3d): Bool = Scene3d.Internal.Instances.isBeyondFog(eye, fogFar, i)
 
     /// ビルボードが視錐台 f の外か（外接球で見る。半径 = (size.x × max(|anchor.x|, |1 − anchor.x|), size.y × 同じ y) の長さ）。
     pub def isBillboardOutsideFrustum(f: Frustum.Frustum, b: Billboard3d): Bool = Scene3d.Internal.Instances.isBillboardOutsideFrustum(f, b)
@@ -880,7 +881,7 @@ pub mod Scene3d {
                                   resolution = Resolution, output = Output, zIndex = Int32, time = Float64,
                                   textures = List[Texture3d.Texture3d], sky = Option[Sky3d], environmentMap = Option[EnvironmentMap], unitsPerMeter = Float64,
                                   pointShadows = Option[PointShadowMap], lightUnits = LightUnits, psx = PsxLook, screenInputs = Option[ScreenInputs],
-                                  bakedShadows = Option[BakedShadows] }
+                                  bakedShadows = Option[BakedShadows], maxPointLights = Option[Int32] }
 
     // WhyNot: 開いたレコードにしない — 奥行きの Pass の名前と range は PostStack が場面の camera から 1 回だけ決める値で、ゲームが欄を 1 つだけ書き替えると 3 つの描き手が別の奥行きを読む。
     enum ScreenInputsData { case ScreenInputsData(ScreenInputsFields) }
@@ -908,7 +909,7 @@ pub mod Scene3d {
         { size = size, camera = camera, instances = Nil, groups = Nil, multiMeshes = Nil, billboards = Nil, pointLights = Nil, spotLights = Nil, directionalLight = None,
           environment = { ambient = Color.rgb(1.0, 1.0, 1.0), hemisphere = 0.0, toonSteps = 0, fog = None, background = None },
           resolution = Resolution.Native, output = Output.Color, zIndex = 0, time = 0.0, textures = Nil, sky = None, environmentMap = None,
-          unitsPerMeter = 1.0, pointShadows = None, lightUnits = LightUnits.Legacy, psx = psxOff(), screenInputs = None, bakedShadows = None }
+          unitsPerMeter = 1.0, pointShadows = None, lightUnits = LightUnits.Legacy, psx = psxOff(), screenInputs = None, bakedShadows = None, maxPointLights = None }
 
     /// 1 m が場面の長さのいくつかを言う（既定 1 = glTF・Blender と同じ）。Blender の 1 m を 16 で置いた場面は 16。
     pub def withUnitsPerMeter(k: Float64, scene: Scene3dCmd): Scene3dCmd = { unitsPerMeter = k | scene }
@@ -1141,13 +1142,12 @@ pub mod Scene3d {
     /// （ゲームの側で選び直さない）。
     // WhyNot: スポットを点光源と同じ選び方にしない — 上限が 2 本で入れ替わりが少なく、影を落とすのは選んだ後の並びの最初の 1 本なので、
     //   重みで暗くした光が影の地図を持つと、光が消えかけても影だけ濃く残る。
+    /// SizeClass に応じた点光源の上限予算（Small = 2・Medium = 4・Large = 8）。
+    pub def pointLightBudgetFor(sizeClass: Display.SizeClass): Int32 = match sizeClass { case Display.SizeClass.Small => 2 case Display.SizeClass.Medium => 4 case Display.SizeClass.Large => 8 }
+    pub def withMaxPointLights(limit: Int32, cmd: Scene3dCmd): Scene3dCmd = { maxPointLights = Some(Int32.max(1, Int32.min(maxPointLights(), limit))) | cmd }
+    pub def effectiveMaxPointLights(cmd: Scene3dCmd): Int32 = cmd#maxPointLights |> Option.map(n -> Int32.max(1, Int32.min(maxPointLights(), n))) |> Option.getWithDefault(maxPointLights())
     pub def pickLights(cmd: Scene3dCmd): Scene3dCmd = Scene3d.Internal.PointLights.pickLights(cmd)
-
-    /// 上限を超えた光の本数（points = 点光源・spots = スポット）。上限以下なら 0。
-    /// pickLights は画面の外の光も落とすが、ここでは数えない（数がカメラの向きで揺れないように、渡した本数 − 上限）。
-    pub def droppedLightsOf(cmd: Scene3dCmd): { points = Int32, spots = Int32 } =
-        { points = Int32.max(0, List.length(cmd#pointLights) - maxPointLights()),
-          spots = Int32.max(0, List.length(cmd#spotLights) - maxSpotLights()) }
+    pub def droppedLightsOf(cmd: Scene3dCmd): { points = Int32, spots = Int32 } = { points = Int32.max(0, List.length(cmd#pointLights) - effectiveMaxPointLights(cmd)), spots = Int32.max(0, List.length(cmd#spotLights) - maxSpotLights()) }
 
     /// 1 コマに描く 3D の場面の列で上限を超えた光の本数の合計（points = 点光源・spots = スポット。droppedLightsOf の和）。
     /// GL・WebGPU の描き手が F3 の診断（FrameDiagnostics の droppedPointLights・droppedSpotLights）に足す数と同じ。

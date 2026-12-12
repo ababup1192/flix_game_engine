@@ -80,6 +80,7 @@ mod Render3d.Material {
             put1f(gl, locs, R3dUniform.Param(i), RenderUtil.f32(Map.getWithDefault(name, 0.0, m#params))));
         let units = bindMaterialTextures(gl, state, gen, source, held, entry, m);
         bindNormalMap(gl, state, gen, source, held, entry, m);
+        m#bumpField |> Option.forEach(bf -> put1f(gl, locs, R3dUniform.BumpStrength, RenderUtil.f32(bf#strength)));
         bindLightmap(gl, state, gen, source, held, entry, head);
         if (entry#normalMapped) ensureTangents(gl, state, gen, head#fields#mesh) else ();
         Array.put(Int32.max(units, Array.get(1, bound)), 1, bound);

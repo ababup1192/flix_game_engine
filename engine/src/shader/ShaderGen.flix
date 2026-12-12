@@ -358,7 +358,7 @@ pub mod ShaderGen {
         };
         let bumpStmts = match bumpField {
             case Some(bf) =>
-                ("bumpHeight = (" + fieldExpr(bf#height, uv, env, mipTex) + ") * " + f(bf#strength) + ";") :: Nil
+                ("bumpHeight = " + fieldExpr(bf#height, uv, env, mipTex) + ";") :: Nil
             case None     => Nil
         };
         let eval = finishReads(vec4BindingHead(tex), List.append(List.reverse(bindingStatements(spec#bindings, uv, baseEnv, mipTex)), albedo :: glowStmt :: List.append(metalStmts, bumpStmts)));

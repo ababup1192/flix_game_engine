@@ -145,7 +145,14 @@ mod Render3d.ScenePlan.MaterialIntern {
             and a#maxMipLevels == b#maxMipLevels and a#screenAoOnBlend == b#screenAoOnBlend and a#decal == b#decal and a#cutoutThreshold == b#cutoutThreshold
             and a#transmissionFresnel == b#transmissionFresnel and a#wrap == b#wrap and a#reflections == b#reflections and a#params == b#params
             and isSameNormalMap(a#normalMap, b#normalMap) and isSameMetallicRoughness(a#metallicRoughness, b#metallicRoughness)
-            and isSameOcclusion(a#occlusion, b#occlusion) and isSameClearcoat(a#clearcoat, b#clearcoat) and isSameWind(a, b) and isSameNormalFlows(a, b)
+            and isSameOcclusion(a#occlusion, b#occlusion) and isSameClearcoat(a#clearcoat, b#clearcoat) and isSameBumpField(a#bumpField, b#bumpField)
+            and isSameWind(a, b) and isSameNormalFlows(a, b)
+
+    def isSameBumpField(a: Option[Scene3d.BumpField], b: Option[Scene3d.BumpField]): Bool = match (a, b) {
+        case (None, None)       => true
+        case (Some(x), Some(y)) => x#strength == y#strength
+        case _                  => false
+    }
 
     def isSameNormalMap(a: Option[Scene3d.NormalMap], b: Option[Scene3d.NormalMap]): Bool = match (a, b) {
         case (None, None)       => true

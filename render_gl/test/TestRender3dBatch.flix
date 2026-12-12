@@ -23,7 +23,7 @@ mod Render3d.TestBatch {
     def solidFields(): Scene3d.MaterialFields = Scene3d.materialFieldsOf(solidMaterial())
 
     def plainKind(): Render3d.ProgramKey.ProgramKind =
-        { skinned = false, uv = false, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false } }
+        { skinned = false, uv = false, normalMap = false, lightmap = false, blend = false, doubleSided = false, coverage = false, metallicRoughness = false, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false } }
 
     def surfaceKey(m: Scene3d.MaterialFields, kind: Render3d.ProgramKey.ProgramKind): Option[BatchKey] =
         batchKeyOf(DrawMode.Instanced, plainDraw(1.0, false), Some((m, kind)))
@@ -248,4 +248,27 @@ mod Render3d.TestBatch {
         let first = numberBatch(out, scratch(), 4, next, PackMode.Lit, three);
         let second = numberBatch(out, scratch(), 4, next, PackMode.Lit, three);
         Assert.assertEq(expected = (0, 3, 3, 1, 4), (first#first, first#count, second#first, second#count, Array.get(0, next)))
+
+    /// bumpField の strength が違っても shaderHash（プログラム鍵）は同一だが、BatchKey は別になる（instanced draw で先頭の値に上書きされない）。
+    @Test
+    def testBumpFieldStrengthSharesShaderHashButSplitsBatchKey(): Unit \ Assert =
+        let h = ShaderDoc.Field.Fbm({ octaves = 2, scale = 4.0, seed = 7 });
+        let m1 = Scene3d.materialFieldsOf(Scene3d.solidMaterial(Color.rgb(0.5, 0.5, 0.5)) |> Scene3d.withBumpField(h, 0.1));
+        let m2 = Scene3d.materialFieldsOf(Scene3d.solidMaterial(Color.rgb(0.5, 0.5, 0.5)) |> Scene3d.withBumpField(h, 0.4));
+        let k = { bumpField = true | plainKind() };
+        let draw = plainDraw(1.0, false);
+        Assert.assertEq(
+            expected = (true, false),
+            (force m1#shaderHash == force m2#shaderHash,
+             batchKeyOf(DrawMode.Instanced, draw, Some((m1, k))) == batchKeyOf(DrawMode.Instanced, draw, Some((m2, k)))))
+
+    /// bumpField 有効版の WGSL / GLSL に uBumpStrength が生成される。
+    @Test
+    def testBumpFieldGeneratesUBumpStrengthInGlslAndWgsl(): Unit \ Assert =
+        let h = ShaderDoc.Field.Const(0.5);
+        let m = Scene3d.materialFieldsOf(Scene3d.solidMaterial(Color.rgb(0.5, 0.5, 0.5)) |> Scene3d.withBumpField(h, 0.2));
+        let k = { bumpField = true | plainKind() };
+        let glsl = Render3dGlsl.materialFragmentSource(ShaderGen.compile3dWithBump(m#spec, m#emission, m#metallicRoughnessShade, m#bumpField, false, false, false), k);
+        let wgsl = Render3dWgsl.materialFragmentSource(ShaderGen.Wgsl.compile3dWithBump(m#spec, m#emission, m#metallicRoughnessShade, m#bumpField, false, 1, false, false), k);
+        Assert.assertEq(expected = (true, true), (String.contains(substr = "uBumpStrength", glsl), String.contains(substr = "uBumpStrength", wgsl)))
 }

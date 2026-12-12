@@ -159,7 +159,7 @@ mod Render3d.TestMeshTable {
         Assert.assertEq(expected = (128, 128, 192), (size(0, 0), size(6, 57), size(6, 58)))
 
     def plainKind(): Render3d.ProgramKey.ProgramKind =
-        { skinned = false, uv = true, normalMap = true, lightmap = false, blend = false, doubleSided = true, coverage = false, metallicRoughness = true, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false } }
+        { skinned = false, uv = true, normalMap = true, lightmap = false, blend = false, doubleSided = true, coverage = false, metallicRoughness = true, screenAoOnBlend = false, materialOcclusion = false, wind = false, normalLayers = false, opaqueCopy = false, screenReflections = false, transmissionFresnel = false, clearcoat = false, vertexTint = false, bumpField = false, variant = { pointShadows = false, physicalUnits = false, psx = false, skyIrradiance = false, ambientOcclusion = false, bakedShadows = false, softShadows = false } }
 
     // ── 鍵の同じ違う中身（make hash-collide-check は鍵を下位 4 bit に絞るので、絵の 20 枚もここでぶつかる）──
 

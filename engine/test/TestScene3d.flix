@@ -447,3 +447,18 @@ def testTextureKeepsFactors(): Unit \ Assert =
 def testTextureNamesIncludeTheMetallicRoughnessTexture(): Unit \ Assert =
     let m = Scene3d.withMetallicRoughnessTexture("tex3d:orm", plainMaterial());
     Assert.assertEq(expected = true, List.memberOf("tex3d:orm", Scene3d.textureNamesOf(Scene3d.meshInstance(Mesh3d.fromPolygons(Nil), Mat4.identity()) |> Scene3d.withMaterial(m))))
+
+/// withMaxPointLights の上限 1・2・4 × 候補 limit+1..8 × 同点ケースで範囲外例外も光消滅も起きない。
+@Test
+def testWithMaxPointLightsLowLimitsSafeAndKeepTiedLightAlive(): Unit \ Assert =
+    let cam = { eye = Vec3.v3(0.0, 2.0, 10.0), yaw = 0.0, pitch = 0.0, fovY = 0.8, near = 0.1, far = 100.0, lensShift = Vec2.zero(), roll = 0.0 };
+    // 左右対称（カメラから同点スコアになるペアを含む）に 8 灯配置
+    let lights8 = (-3.0 :: 3.0 :: -2.0 :: 2.0 :: -1.0 :: 1.0 :: -0.5 :: 0.5 :: Nil)
+        |> List.map(x -> { intensity = 2.0 | Scene3d.pointLight(Vec3.v3(x, 2.0, 0.0), 12.0) });
+    let checkLimit = (lim: Int32) -> {
+        let base = { pointLights = lights8 | Scene3d.scene(cam, { x = 320.0, y = 180.0 }) } |> Scene3d.withMaxPointLights(lim);
+        let picked = Scene3d.pickLights(base)#pointLights;
+        let allPositive = picked |> List.forAll(l -> l#intensity > 0.0);
+        List.length(picked) == lim and allPositive and Scene3d.droppedLightsOf(base)#points == 8 - lim
+    };
+    Assert.assertEq(expected = (true, true, true), (checkLimit(1), checkLimit(2), checkLimit(4)))

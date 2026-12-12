@@ -882,6 +882,19 @@ let rock = base |> Scene3d.withNormalLayers("tex3d:rockN", { strength = 1.0, til
 - 2 回の読みはどちらも段つきの Linear（法線マップの unit 1 つ・texture unit は増えない）。倍率を上げるので、流すには絵が繰り返す必要がある（材質の `wrap` は既定の Repeat のまま）
 - 毎コマ変わるのは場面の時刻だけなので、**`staticGroup` の外の材質でも毎コマの CPU は増えない**。法線マップの材質は `staticGroup` の StaticBatch でつながない（今までと同じ）
 - 値の違う流れの材質は 1 回の draw に混ぜない（batch・付け直し・WebGPU の持ち越しで分かれる）
+
+### GPU 高さ場バンプマップ（`Scene3d.withBumpField`）
+
+テクスチャを CPU で生成せずに、`ShaderDoc.Field` の高さ場からフラグメントシェーダー内の画面空間微分（`dpdx`/`dpdy`・`dFdx`/`dFdy`）で法線摂動を計算します。
+
+```flix
+let mat = Scene3d.material(spec)
+    |> Scene3d.withBumpField(ShaderDoc.Field.Ref("height"), 0.14);
+```
+
+- `strength` は専用 uniform（`uBumpStrength`）で渡されるため、ライブエディタのスライダーで動かしてもシェーダー再コンパイルは発生しません（`BatchKey` は `strength` ごとに分かれます）。
+- **連続 UV 推奨**: 高さ場 `height` を `floor(uv * res) / res` のように階段状に量子化すると、境界ピクセルで `dpdx`/`dpdy` がスパイクして黒いドットが出ます。ドット絵調にする場合は `strength = 0.0` にするか、高さ場だけ連続 UV で計算してください。
+- `SoftRaster3d`（CPU 描き出し）は `withBumpField` を反映しないため、見た目の検証は GPU 経路（`bin/fge render`）で行います。
 - プログラムの版: 材質の鍵 `+nl`・frag の鍵 `material.fs…+nl`（頂点の字は変わらない）。ブラウザ版は PC で一度その場面を通して `web/shader-variants.json` に記録する（材質の形に `"normalLayers": true`）
 - GL・WebGPU・CPU（SoftRaster3d）で同じ式（gl-parity の `normalLayers3d` と、式の行 `exprTbnLayers`）
 

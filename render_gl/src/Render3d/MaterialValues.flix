@@ -86,6 +86,7 @@ mod Render3d.MaterialValues {
         layout#paramNames |> List.forEachWithIndex((i, name) ->
             Array.put(RenderUtil.f32(Map.getWithDefault(name, 0.0, m#params)), sg + 1 + layout#readCount + i, values));
         Array.put(RenderUtil.f32(Scene3d.cutoutUniformOf(m)), at, values);
+        if (d#kind#bumpField) m#bumpField |> Option.forEach(bf -> Array.put(RenderUtil.f32(bf#strength), at + 6, values)) else ();
         if (d#kind#clearcoat) {
             let (cs, cr) = Scene3d.clearcoatUniformOf(m);
             Array.put(RenderUtil.f32(cs), at + 28, values);
