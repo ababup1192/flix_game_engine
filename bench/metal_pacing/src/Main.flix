@@ -144,13 +144,23 @@ def offscreen(): Unit \ IO + Fs.FileRead =
     // WhyNot: submit 直後に時計を止めると GPU に残った仕事が抜ける。毎回読むと CPU と GPU が並行して進めない。
     batch(draw, -30, 0);
     verify(GpuOffscreen.readImage(session));
+    let every = Flow.Cli.envOr("TOMORI_READ_EVERY_FRAME", "0") == "1";
+    let reads = Ref.fresh(Static, 0);
+    let capture = i -> {
+        draw(i);
+        if (i + 1 < count) {
+            discard GpuOffscreen.readImage(session);
+            Ref.put(Ref.get(reads) + 1, reads)
+        } else ()
+    };
     let start = System.nanoTime();
-    batch(draw, 0, count);
+    batch(if (every) capture else draw, 0, count);
     let submitted = System.nanoTime();
     let image = GpuOffscreen.readImage(session);
     let end = System.nanoTime();
     verify(image);
     GpuOffscreen.close(session);
+    println("readbacks ${Ref.get(reads) + 1}");
     println("result frames ${count} ns ${end-start} readback_ns ${end-submitted}");
     println("finished")
 

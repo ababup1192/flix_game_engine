@@ -47,10 +47,13 @@ def summarize(lines, paced):
     return result
 
 
-def offscreen_result(lines, count):
+def offscreen_result(lines, count, every_frame=False):
     rows = [s.split() for s in lines if s.startswith("result frames ")]
     lit = [int(s.split()[1]) for s in lines if s.startswith("lit ")]
     progress = [int(s.split()[1]) for s in lines if s.startswith("frame ")]
+    reads = [s for s in lines if s.startswith("readbacks ")]
+    if reads != [f"readbacks {count if every_frame else 1}"]:
+        raise ValueError("unexpected number of readbacks")
     if (len(rows) != 1 or len(lit) != 2 or min(lit) < 1 or "finished" not in lines
             or progress != list(range(-30, count, 10))):
         raise ValueError("missing offscreen frames or readback")
@@ -102,8 +105,12 @@ def main():
     parser.add_argument("--mode", choices=("60", "fifo", "immediate", "offscreen"), default="60",
                         help="60 fps (default), uncapped FIFO, uncapped without VSync (risk of macOS freeze), or offscreen")
     parser.add_argument("--count", type=int, help="offscreen frames after 30 warm-up frames (1-300, default 60)")
+    parser.add_argument("--read-every-frame", action="store_true",
+                        help="synchronously read each offscreen frame without encoding or writing images")
     args = parser.parse_args()
     mode = args.mode
+    if args.read_every_frame and mode != "offscreen":
+        parser.error("--read-every-frame requires --mode offscreen")
     if args.count is not None and (mode != "offscreen" or not 1 <= args.count <= 300):
         parser.error("--count requires --mode offscreen and a value from 1 to 300")
     paced = mode == "60"
@@ -122,6 +129,7 @@ def main():
         env["FLIX_GE_NO_VSYNC"] = "1"
     if mode == "offscreen":
         env["COUNT"] = str(args.count or 60)
+        env["TOMORI_READ_EVERY_FRAME"] = "1" if args.read_every_frame else "0"
     native = debug / "preflight"
     subprocess.run(["javac", "-proc:none", "-d", str(debug), "-cp", cp, str(check)],
                    check=True, timeout=15, env=env)
@@ -129,7 +137,8 @@ def main():
                            "fge.webgpu.dawn.MetalLoadCheck",
                            "fixed", str(native)], check=True, timeout=15, env=env)
     print("JNI", hashlib.sha256((native / "libjWebGPUarm64.dylib").read_bytes()).hexdigest())
-    path = debug / f"frames-{mode}-{time.time_ns()}.log"
+    label = "readback" if args.read_every_frame else mode
+    path = debug / f"frames-{label}-{time.time_ns()}.log"
     print(path, flush=True)
     with path.open("xb") as log:
         measure(JAVA + ["-XstartOnFirstThread", "-Xss32m", "-Xmx3g", "-cp", cp, "Main"], env, log)
@@ -139,7 +148,7 @@ def main():
             or not any(s.startswith("[backend] webgpu: Dawn Metal") for s in lines)):
         raise ValueError("unexpected scene, framebuffer or backend")
     if mode == "offscreen":
-        result = offscreen_result(lines, args.count or 60)
+        result = offscreen_result(lines, args.count or 60, args.read_every_frame)
     else:
         if f"paced {str(paced).lower()}" not in lines:
             raise ValueError("wrong pacing mode")

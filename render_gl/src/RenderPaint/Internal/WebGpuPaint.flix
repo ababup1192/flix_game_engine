@@ -166,6 +166,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         // 中間の texture と、その画素の大きさ（幅・高さ）。
         frameTexture = Array[Texture, Static],
         frameSize = Array[Int32, Static],
+        readback = Ref[Option[(Buffer, ByteBuffer)], Static],
         encoder = Array[Option[CommandEncoder], Static],
         // 0 = 今の encoder に積んだ pass の数・1 = このコマの submit の数・2 = 前のコマの submit の数・
         // 3〜5 = takeSubmitCounts の後のコマの数・そのうち submit が 2 回以上のコマの数・1 コマの submit の一番多い回数。
@@ -294,6 +295,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     def createFrameState(gpu: WebGpu, width: Int32, height: Int32): FrameStateFields \ IO =
         { frameTexture = Array#{createFrameTexture(gpu, width, height)} @ Static,
           frameSize = Array#{width, height} @ Static,
+          readback = Ref.fresh(Static, None),
           encoder = Array#{(None: Option[CommandEncoder])} @ Static,
           frameCounters = Array#{0, 0, 0, 0, 0, 0} @ Static,
           lastFrame = Array#{RenderPaint.emptyFrame()} @ Static,
@@ -494,6 +496,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         let {encoder = encoder, frameTexture = frameTexture | _} = frameStateOf(paint);
         let {skips = skips | _} = diagnosticsOf(paint);
         warnTable(SkippedDraws.tableOf(skips, "終わり"));
+        Readback.release(frameStateOf(paint)#readback);
         Array.put(None, 0, encoder);
         Map.forEach((_, slot) -> { slot#group.release(); slot#texture.destroy() }, Ref.get(slots));
         Ref.put(Map.empty(), slots);
@@ -951,18 +954,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
 
     /// 中間の texture を RGBA の生の画素で buf へ読む（幅 × 高さ × 4 バイト・GlOffscreen.readRgba と同じく下の行から）。present の後に呼ぶ。
     pub def readFrame(paint: Paint, buf: ByteBuffer): Unit \ IO =
-        let PaintData.PaintData({gpu = gpu | _}) = paint;
-        let {frameSize = frameSize, frameTexture = frameTexture | _} = frameStateOf(paint);
-        let width = Array.get(0, frameSize);
-        let height = Array.get(1, frameSize);
-        let bytesPerRow = (width * 4 + 255) / 256 * 256;
-        let readback = gpu.createBuffer("fge frame read", Int32.toInt64(bytesPerRow * height), Int32.bitwiseOr(BufferUsage.COPY_DST, BufferUsage.MAP_READ));
-        let encoder = gpu.createCommandEncoder("fge frame read");
-        encoder.copyTextureToBuffer(Array.get(0, frameTexture), 0, 0, 0, width, height, readback, 0i64, bytesPerRow);
-        gpu.submit(encoder.finish());
-        let padded = ByteBuffer.allocateDirect(bytesPerRow * height);
-        gpu.readBuffer(readback, 0i64, bytesPerRow * height, padded);
-        readback.destroy();
+        let (padded, bytesPerRow, width, height) = Readback.readFrameRows(paint);
         discard buf.clear();
         copyRowsFlipped(padded, bytesPerRow, buf, width * 4, height, 0)
 

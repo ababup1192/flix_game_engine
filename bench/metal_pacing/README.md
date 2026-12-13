@@ -25,7 +25,9 @@ python3 run.py
 
 30 フレームのウォームアップ後に全画面を読み戻し、次のフレームから最終フレームの読み戻し完了までを測る。`fps` は計測枚数を経過秒数で割った値。`readback_ms` は最後の 1 回の GPU 完了待ちと画像の転送・変換にかかった時間で、`total_ms` に含む。進捗は 10 フレームごとに記録する。
 
-[Unity・Godot との比較結果と計測条件](../../plans/metal-offscreen.notes.md)
+録画用に CPU へ毎回 RGB 画像を取り出す処理は `python3 run.py --mode offscreen --count 60 --read-every-frame` で測る。ウォームアップは同じで、計測中の 60 枚をすべて同期読み戻しする。圧縮とファイル出力は含まない。`interval_ms` が読み戻しを含む 1 枚あたりの平均時間。`readback_ms` はこのモードでも最後の 1 回のみ。ログの `readbacks` が計測枚数と一致しなければ失敗する。
+
+[読み戻しの改善前後](../../plans/metal-readback.notes.md) ・ [Unity・Godot との比較結果と計測条件](../../plans/metal-offscreen.notes.md)
 
 ## ウィンドウ表示時の数値の読み方
 

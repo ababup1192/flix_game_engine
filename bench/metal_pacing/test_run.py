@@ -15,13 +15,17 @@ def sample(intervals, work=3_000_000):
 class PacingTest(unittest.TestCase):
     def test_offscreen_includes_final_readback(self):
         lines = ["frame -30", "frame -20", "frame -10", "lit 21", "frame 0",
-                 "lit 19", "result frames 10 ns 20000000 readback_ns 5000000", "finished"]
+                 "lit 19", "result frames 10 ns 20000000 readback_ns 5000000", "finished", "readbacks 1"]
         self.assertEqual(run.offscreen_result(lines, 10),
                          dict(fps=500, total_ms=20, interval_ms=2, readback_ms=5))
+        with self.assertRaises(ValueError):
+            run.offscreen_result(lines, 10, every_frame=True)
+        lines[-1] = "readbacks 10"
+        self.assertEqual(run.offscreen_result(lines, 10, every_frame=True)["fps"], 500)
 
     def test_offscreen_requires_both_reads_and_completed_frames(self):
         lines = ["frame -30", "frame -20", "frame -10", "lit 21", "frame 0",
-                 "lit 19", "result frames 10 ns 20000000 readback_ns 5000000", "finished"]
+                 "lit 19", "result frames 10 ns 20000000 readback_ns 5000000", "finished", "readbacks 1"]
         for i, replacement in [(0, ""), (3, "lit 0"), (5, ""), (7, ""),
                                (6, "result frames 9 ns 20000000 readback_ns 5000000"),
                                (6, "result frames 10 us 20000 readback_us 5000"),

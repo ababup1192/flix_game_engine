@@ -13,6 +13,7 @@
 pub mod GpuOffscreen {
     import fge.webgpu.WebGpu
     import java.awt.image.BufferedImage
+    import java.awt.image.DataBufferInt
     import java.lang.Throwable
     import java.nio.ByteBuffer
     import java.nio.ByteOrder
@@ -172,22 +173,29 @@ pub mod GpuOffscreen {
 
     // ── 読み戻す ──
 
-    /// 画面のコマの大きさの読み戻しの入れ物（直のメモリ）。
-    def freshBuffer(session: Session): ByteBuffer \ IO =
-        let (w, h) = sizeOf(session);
-        ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder())
-
     /// 最後に塗った画面のコマを、左上原点の RGB の画像にする（PNG に書く 1 枚撮り用。GL の session と同じく α は捨てる）。
     pub def readImage(session: Session): BufferedImage \ IO = match session {
         case SessionData.Gl(s)     => GlOffscreen.readImage(s)
         case SessionData.WebGpu(w) =>
-            let buf = freshBuffer(session);
-            WebGpuPaint.readFrame(w#paint, buf);
-            let argb = LwjglLayer.Internal.WebGpuWindowLayer.imageOf(buf, w#width, w#height);
-            // 1i32 = TYPE_INT_RGB。
-            let image = new BufferedImage(w#width, w#height, 1i32);
-            let noArray: Array[Int32, Static] = checked_cast(null);
-            image.setRGB(0, 0, w#width, w#height, argb.getRGB(0, 0, w#width, w#height, noArray, 0, w#width), 0, w#width);
-            image
+            let (pixels, stride, width, height) = WebGpuPaint.Readback.readFrameRows(w#paint);
+            rgbImage(pixels, stride, width, height)
     }
+
+    // WhyNot: 下から詰めた RGBA や ARGB の中間画像を経由すると全画面の反転と色変換が重複する。
+    def rgbImage(pixels: ByteBuffer, stride: Int32, width: Int32, height: Int32): BufferedImage \ IO =
+        let bytes = pixels.duplicate().order(ByteOrder.BIG_ENDIAN);
+        let image = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        let storage = unchecked_cast(image.getRaster().getDataBuffer() as DataBufferInt);
+        let rgb = storage.getData();
+        List.forEach(y -> {
+            rgbRow(bytes, y * stride, rgb, y * width, width, 0)
+        }, List.range(0, height));
+        image
+
+    def rgbRow(bytes: ByteBuffer, start: Int32, rgb: Array[Int32, Static], offset: Int32, width: Int32, x: Int32): Unit \ IO =
+        if (x >= width) ()
+        else {
+            Array.put(Int32.logicalRightShift(dist = 8, bytes.getInt(start + 4 * x)), offset + x, rgb);
+            rgbRow(bytes, start, rgb, offset, width, x + 1)
+        }
 }
