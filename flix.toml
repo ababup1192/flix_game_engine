@@ -27,4 +27,4 @@ repository  = "github:ababup1192/flix_game_engine"
 
 # GL の層の jar（render_gl/java・make gl-jar が lib/external に置く）。行は make gl-jar-pin が書く（名前は render_gl/java のハッシュ）。
 [jar-dependencies]
-"fge-gl-00d5027ea394.jar" = "url:https://github.com/ababup1192/flix_game_engine/releases/download/fge-gl-00d5027ea394/fge-gl-00d5027ea394.jar"
+"fge-gl-ce5d8ab683c8.jar" = "url:https://github.com/ababup1192/flix_game_engine/releases/download/fge-gl-ce5d8ab683c8/fge-gl-ce5d8ab683c8.jar"

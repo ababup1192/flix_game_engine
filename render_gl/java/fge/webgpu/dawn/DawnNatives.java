@@ -28,6 +28,10 @@ final class DawnNatives {
 
     private static String loadedDir;
 
+    // WhyNot: 配布版と同じ resource 名にしない — fat jar の結合順で直接 present する版に戻ってしまう。
+    private static final String METAL_FIX = "native/dawn-" + DawnWebGpu.JWEBGPU_VERSION + "-metal1/libjWebGPUarm64.dylib";
+    static final boolean HAS_METAL_FIX = DawnNatives.class.getClassLoader().getResource(METAL_FIX) != null;
+
     /**
      * dir に書き出して読み、jWebGPU の読み込みを済ませる。dir が空なら、読み済みならそれを・まだなら defaultDir を使う。
      * 2 回目は同じ dir なら何もしない。別の dir を名指しされたら IllegalStateException（ネイティブはプロセスで 1 回しか読めず、渡された置き場は使われない）。
@@ -62,7 +66,8 @@ final class DawnNatives {
         if (os.startsWith("Mac") && (arch.equals("aarch64") || arch.equals("arm64")))
             return new Library[]{
                 new Library("libruntimearm64.dylib", "libruntimearm64.dylib", "runtime"),
-                new Library("native/dawn/libjWebGPUarm64.dylib", "libjWebGPUarm64.dylib", "native/dawn/jWebGPU")};
+                new Library(HAS_METAL_FIX ? METAL_FIX : "native/dawn/libjWebGPUarm64.dylib",
+                        "libjWebGPUarm64.dylib", "native/dawn/jWebGPU")};
         throw new IllegalStateException("この機種（" + os + " " + arch + "）の WebGPU のネイティブはまだ配っていない");
     }
 

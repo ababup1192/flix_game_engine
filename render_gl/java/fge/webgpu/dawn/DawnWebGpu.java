@@ -67,7 +67,7 @@ public final class DawnWebGpu implements WebGpu {
     public static String defaultNativeDir() {
         String os = System.getProperty("os.name", "");
         String home = System.getProperty("user.home", "");
-        String leaf = "jwebgpu" + File.separator + JWEBGPU_VERSION + "-dawn";
+        String leaf = "jwebgpu" + File.separator + JWEBGPU_VERSION + (DawnNatives.HAS_METAL_FIX ? "-dawn-metal1" : "-dawn");
         if (os.startsWith("Mac") && !home.isEmpty())
             return home + "/Library/Caches/flix_game_engine/" + leaf;
         return System.getProperty("java.io.tmpdir") + File.separator + "flix_game_engine-" + System.getProperty("user.name", "user") + File.separator + leaf;
@@ -688,24 +688,36 @@ public final class DawnWebGpu implements WebGpu {
         cb.release();
     }
 
+    // WhyNot: 0.3.4 の JNI は callback の global ref と生成時の JNIEnv を保持する。
+    // 毎フレーム作らず、完了したものだけを同じスレッドで再利用する。
+    private static final class MapResult extends WGPUBufferMapCallback {
+        final boolean[] done = {false};
+        String error;
+
+        @Override protected void onCallback(WGPUMapAsyncStatus status, String message) {
+            error = status == WGPUMapAsyncStatus.Success ? null : status + " " + message;
+            done[0] = true;
+        }
+    }
+
+    private static final ThreadLocal<MapResult> completedMap = new ThreadLocal<>();
+
     @Override public void readBuffer(fge.webgpu.Buffer buffer, long offset, int size, ByteBuffer dst) {
         WGPUBuffer b = ((DawnBuffer) buffer).buffer;
         int at = Math.toIntExact(offset);
-        boolean[] done = {false};
-        boolean[] ok = {false};
-        String[] why = {""};
-        WGPUBufferMapCallback callback = new WGPUBufferMapCallback() {
-            @Override protected void onCallback(WGPUMapAsyncStatus status, String message) {
-                ok[0] = status == WGPUMapAsyncStatus.Success;
-                why[0] = status + " " + message;
-                done[0] = true;
-            }
-        };
+        MapResult callback = completedMap.get();
+        if (callback == null) callback = new MapResult();
+        completedMap.set(null);
+        callback.done[0] = false;
         b.mapAsync(WGPUMapMode.Read, at, size, WGPUCallbackMode.AllowProcessEvents, callback);
-        pump(instance, done);
-        if (!ok[0]) throw new IllegalStateException("buffer を map できない: " + why[0]);
-        b.getConstMappedRange(at, size, dst);
-        b.unmap();
+        pump(instance, callback.done);
+        completedMap.set(callback);
+        if (callback.error != null) throw new IllegalStateException("buffer を map できない: " + callback.error);
+        try {
+            b.getConstMappedRange(at, size, dst);
+        } finally {
+            b.unmap();
+        }
     }
 
     // WhyNot: queue.onSubmittedWorkDone で待たない — jWebGPU 0.3.4 に関数が無い。小さな写しを map して、その前の仕事が終わったとみなす。
@@ -727,6 +739,6 @@ public final class DawnWebGpu implements WebGpu {
         NativeObject handle = NativeObject.native_new().native_setAddress(nsWindow);
         WGPUSurface surface = instance.createMacSurface(handle);
         if (surface == null) throw new IllegalStateException("surface を作れない");
-        return new DawnSurface(surface, adapter, device);
+        return new DawnSurface(surface, adapter, device, this);
     }
 }

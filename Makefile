@@ -1016,6 +1016,7 @@ GL_JAR_CHECK := $(RENDER_GL_DIR)/java-check/GlConstantsCheck.java
 GL_JAR_LWJGL := 3.4.1
 # WebGPU の PC の実装（render_gl/java/fge/webgpu/dawn）を組む相手。版は 3 つの flix.toml の jWebGPU の行と同じにする。
 GL_JAR_JWEBGPU := 0.3.4
+GL_DAWN_METAL := build/dawn/fge-dawn-$(GL_JAR_JWEBGPU)-metal1.jar
 GL_JAR_JPARSER := 1.2.8
 GL_JAR_JAVA_RELEASE := 17
 GL_JAR_HASH := $(if $(GL_JAR_SRC),$(shell { for f in $(GL_JAR_SRC); do echo "== $$f"; tr -d '\r' < "$$f"; done; \
@@ -1083,6 +1084,10 @@ $(GL_JAR): $(GL_JAR_SRC) $(GL_JAR_CHECK) $(GL_JAR_DEPS)
 gl-jar: $(GL_JAR) ### | GL の層の jar（render_gl/java）を組み、使う所の lib/external へ置く
 	@find build/gl-jar -maxdepth 1 -name 'fge-gl-*.jar' ! -name '$(GL_JAR_NAME)' -exec rm -f {} +
 	@for d in $(GL_JAR_USERS); do mkdir -p "$$d/lib/external"; rm -f "$$d/lib/external"/fge-gl-*.jar; cp -p $(GL_JAR) "$$d/lib/external/$(GL_JAR_NAME)"; done
+	@# WhyNot: ローカルで組んだ Mac 版を公開用の GL jar に混ぜない。OS と SDK が異なる環境でも同じ名前になる。
+	@if [ -f "$(GL_DAWN_METAL)" ]; then set -e; \
+	  for d in $(GL_JAR_USERS); do cp -p "$(GL_DAWN_METAL)" "$$d/lib/external/"; done; \
+	  echo "[gl-jar] $(GL_DAWN_METAL) を追加"; fi
 	@echo "[gl-jar] $(GL_JAR) を $(words $(GL_JAR_USERS)) か所の lib/external へ置いた"
 	@$(MAKE) --no-print-directory -s gl-jar-pin-check >/dev/null 2>&1 \
 	  || echo "[gl-jar] flix.toml の jar の行が $(GL_JAR_NAME) を指していません。コミットの前に make gl-jar-pin"

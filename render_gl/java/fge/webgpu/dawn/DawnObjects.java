@@ -422,6 +422,7 @@ final class DawnObjects {
 
     /** GLFW のウィンドウの描き先。 */
     static final class DawnSurface implements fge.webgpu.Surface {
+        private final DawnWebGpu gpu;
         private final WGPUSurface surface;
         private final WGPUAdapter adapter;
         private final WGPUDevice device;
@@ -433,10 +434,11 @@ final class DawnObjects {
         private SurfaceStatus status = SurfaceStatus.SUCCESS_OPTIMAL;
         private DawnTexture current;
 
-        DawnSurface(WGPUSurface surface, WGPUAdapter adapter, WGPUDevice device) {
+        DawnSurface(WGPUSurface surface, WGPUAdapter adapter, WGPUDevice device, DawnWebGpu gpu) {
             this.surface = surface;
             this.adapter = adapter;
             this.device = device;
+            this.gpu = gpu;
         }
 
         @Override public TextureFormat preferredFormat() {
@@ -473,9 +475,13 @@ final class DawnObjects {
             dropCurrent();
             surface.getCurrentTexture(surfaceTexture);
             status = DawnFormats.surfaceStatus(surfaceTexture.getStatus());
+            if (status != SurfaceStatus.SUCCESS_OPTIMAL && status != SurfaceStatus.SUCCESS_SUBOPTIMAL) return null;
             WGPUTexture texture = new WGPUTexture();
             surfaceTexture.getTexture(texture);
-            if (!texture.isValid()) return null;
+            if (!texture.isValid()) {
+                status = SurfaceStatus.ERROR;
+                return null;
+            }
             current = new DawnTexture(texture, width, height, format, false);
             return current;
         }
@@ -490,8 +496,15 @@ final class DawnObjects {
         @Override public SurfaceStatus lastStatus() { return status; }
 
         @Override public void present() {
-            surface.present();
-            dropCurrent();
+            if (current == null) throw new IllegalStateException("描画先を取得する前に present できない");
+            try {
+                // WhyNot: Dawn 7458 の直接 present は描画のスケジュールに先行しうる。
+                // 配布版だけ同じ Metal queue で後続のコピーを待つ。上流 6c89318c の適用後は待たない。
+                if (!DawnNatives.HAS_METAL_FIX) gpu.waitIdle();
+                surface.present();
+            } finally {
+                dropCurrent();
+            }
         }
 
         @Override public void release() {

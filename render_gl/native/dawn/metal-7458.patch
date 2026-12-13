@@ -1,0 +1,39 @@
+diff --git a/src/dawn/native/metal/SwapChainMTL.mm b/src/dawn/native/metal/SwapChainMTL.mm
+index 1ba8ff8..133addc 100644
+--- a/src/dawn/native/metal/SwapChainMTL.mm
++++ b/src/dawn/native/metal/SwapChainMTL.mm
+@@ -30,6 +30,7 @@
+ #include "dawn/native/ChainUtils.h"
+ #include "dawn/native/Surface.h"
+ #include "dawn/native/metal/DeviceMTL.h"
++#include "dawn/native/metal/QueueMTL.h"
+ #include "dawn/native/metal/TextureMTL.h"
+
+ #import <QuartzCore/CAMetalLayer.h>
+@@ -91,7 +92,11 @@ MaybeError SwapChain::Initialize(SwapChainBase* previousSwapChain) {
+
+ MaybeError SwapChain::PresentImpl() {
+     DAWN_ASSERT(mCurrentDrawable != nullptr);
+-    [*mCurrentDrawable present];
++
++    Queue* queue = ToBackend(GetDevice()->GetQueue());
++    CommandRecordingContext* commandContext = queue->GetPendingCommandContext();
++    [commandContext->GetCommands() presentDrawable:*mCurrentDrawable];
++    DAWN_TRY(queue->SubmitPendingCommandBuffer());
+
+     mTexture->APIDestroy();
+     mTexture = nullptr;
+@@ -106,6 +111,13 @@ ResultOrError<SwapChainTextureInfo> SwapChain::GetCurrentTextureImpl() {
+         DAWN_ASSERT(mCurrentDrawable == nullptr);
+         mCurrentDrawable = [*mLayer nextDrawable];
+
++        if (mCurrentDrawable == nullptr) {
++            SwapChainTextureInfo info;
++            info.texture = nullptr;
++            info.status = wgpu::SurfaceGetCurrentTextureStatus::Timeout;
++            return info;
++        }
++
+         TextureDescriptor textureDesc = GetSwapChainBaseTextureDescriptor(this);
+
+         mTexture = Texture::CreateWrapping(ToBackend(GetDevice()), Unpack(&textureDesc),
