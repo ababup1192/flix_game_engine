@@ -7,6 +7,7 @@ pub mod Vec3 {
     pub type alias Vec3 = { x = Float64, y = Float64, z = Float64 }
 
     /// (x, y, z) から作る。リストの中などでレコードの型が決まらない所の注釈を消す。
+    @Inline
     pub def v3(x: Float64, y: Float64, z: Float64): Vec3 = { x = x, y = y, z = z }
 
     pub def zero(): Vec3 = v3(0.0, 0.0, 0.0)
