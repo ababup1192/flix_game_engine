@@ -7,6 +7,7 @@
 // 描かない物: WebGpuPaint が知らせる物（足せなかった字など）。
 pub mod LwjglLayer.Internal.WebGpuWindowLayer {
     import fge.webgpu.PresentMode
+    import java.util.concurrent.locks.LockSupport
     import fge.webgpu.Surface
     import fge.webgpu.TextureFormat
     import fge.webgpu.TextureUsage
@@ -203,10 +204,18 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
     /// errorsSeen = 知らせ終えた WebGPU の誤りの数。
     type alias PresentState = {
         gpu = WebGpu, paint = WebGpuPaint.Paint, opened = OpenedWindow, size = Array[(Int32, Int32), Static],
-        presentMode = Ref[PresentMode, Static], frameStats = Option[RenderFrameStats.Stats], frameShotDir = Option[String],
+        frameStats = Option[RenderFrameStats.Stats], frameShotDir = Option[String],
         frameShotTaken = Array[Int32, Static], screenPainted = Ref[Option[(Int64, Int64, Unit -> FrameDiagnostics.Draw2dCounts \ IO)], Static],
-        errorsSeen = Ref[Int32, Static]
+        errorsSeen = Ref[Int32, Static], surfaceFailure = Ref[String, Static],
+        minimized = Ref[Bool, Static], configure = ((Int32, Int32)) -> Unit \ IO
     }
+
+    // WhyNot: 同じサイズの通知で再構成しない。最小化の間は最後の有効な寸法を保ち、復帰時だけ同じ寸法でも描き直す。
+    def needsResize(minimized: Ref[Bool, Static], current: (Int32, Int32), width: Int32, height: Int32): Bool \ IO =
+        let wasMinimized = Ref.get(minimized);
+        let unavailable = width <= 0 or height <= 0;
+        Ref.put(unavailable, minimized);
+        not unavailable and (wasMinimized or current != (width, height))
 
     /// Platform.Window の handler の状態（GL の枝の WindowState と同じ欄に、画面へ出す所）。
     type alias WindowState = {
@@ -226,30 +235,36 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
         announceFixedDt(env#fixedDt, config#maxDeltaTime);
         let hidden = env#hidden;
         // WhyNot: 隠した窓の描き先は FLIX_GE_WINDOW_SIZE が無ければ design のまま — 画素の比べ（gl-parity・撮る口）が design の大きさで揃えてある。
-        let fbSize = if (hidden) Option.getWithDefault((config#designWidth, config#designHeight), env#hiddenSize) else framebufferSizeOf(window);
+        let designSize = (config#designWidth, config#designHeight);
+        let initial = if (hidden) Option.getWithDefault(designSize, env#hiddenSize) else framebufferSizeOf(window);
+        let minimized = fst(initial) <= 0 or snd(initial) <= 0;
+        let fbSize = if (minimized) designSize else initial;
         println("Framebuffer size: ${fst(fbSize)}x${snd(fbSize)}");
         let sizeHolder = Array#{fbSize} @ Static;
         let warnedImmediate = Ref.fresh(Static, false);
         // WhyNot: 読み込みだけ非同期にすると、最初の pollEvents で表示中の surface を再構成することになる。
         let mode = if (env#noVsync) PresentMode.IMMEDIATE else PresentMode.FIFO;
         let presentMode = Ref.fresh(Static, mode);
-        Option.forEach(s -> Ref.put(configureSurface(gpu, s, opened#format, fbSize, mode, warnedImmediate), presentMode), opened#surface);
+        let configure = (size: (Int32, Int32)) -> Option.forEach(s ->
+            Ref.put(configureSurface(gpu, s, opened#format, size, Ref.get(presentMode), warnedImmediate), presentMode), opened#surface);
+        if (minimized) () else configure(fbSize);
         let paint = WebGpuPaint.withGpuTimer(WebGpuPaint.create(gpu, { designWidth = config#designWidth, designHeight = config#designHeight,
                                               clearColor = config#clearColor, width = fst(fbSize), height = snd(fbSize),
                                               scene3d = (g, p, i) -> Render3d.WebGpuRenderer.makeScenesFor(config, g, p, i) }));
         let frameStats = if (env#frameStats or env#fpsEverySecond) Some(RenderFrameStats.fresh(env#frameStats, env#fpsEverySecond)) else None;
-        let present = { gpu = gpu, paint = paint, opened = opened, size = sizeHolder, presentMode = presentMode, frameStats = frameStats,
+        let present = { gpu = gpu, paint = paint, opened = opened, size = sizeHolder, frameStats = frameStats,
                         frameShotDir = env#frameShotDir, frameShotTaken = Array#{0} @ Static, screenPainted = Ref.fresh(Static, None),
-                        errorsSeen = Ref.fresh(Static, 0) };
+                        errorsSeen = Ref.fresh(Static, 0), surfaceFailure = Ref.fresh(Static, ""),
+                        minimized = Ref.fresh(Static, minimized), configure = configure };
         // macOS は端を掴んでいる間 pollEvents が戻らないので、その間の絵は大きさが変わった callback で描き直す。読み込みを始める前に付ける。
         // WhyNot: 隠したウィンドウで受けない — 中間の texture は design の大きさに固定している。
         if (hidden) () else {
             discard GLFW.glfwSetFramebufferSizeCallback(window, new GLFWFramebufferSizeCallbackI {
                 def invoke(_this: GLFWFramebufferSizeCallbackI, _cbWindow: Int64, width: Int32, height: Int32): Unit \ IO =
-                    if (width <= 0 or height <= 0) ()
+                    if (not needsResize(present#minimized, Array.get(0, sizeHolder), width, height)) ()
                     else {
                         Array.put((width, height), 0, sizeHolder);
-                        Option.forEach(s -> Ref.put(configureSurface(gpu, s, opened#format, (width, height), Ref.get(presentMode), warnedImmediate), presentMode), opened#surface);
+                        configure((width, height));
                         WebGpuPaint.resize(paint, width, height);
                         WebGpuPaint.repaintLast(paint);
                         discard showOnScreen(present)
@@ -318,9 +333,13 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
 
     /// 描いたコマを締めて画面へ出す（隠して起動した時は submit だけ）。返すのは画面へ出すのに掛かった時間（getCurrentTexture から present まで）。
     def showOnScreen(ps: PresentState): Int64 \ IO =
-        match ps#opened#surface {
+        let minimized = Ref.get(ps#minimized);
+        let active = if (minimized) None else ps#opened#surface;
+        match active {
             case None =>
                 WebGpuPaint.present(ps#paint, None);
+                // WhyNot: 最小化中は垂直同期待ちがなく、描画を回し続けてしまう。非表示の計測は待たせない。
+                if (minimized) LockSupport.parkNanos(16000000i64) else ();
                 0i64
             case Some(surface) =>
                 let shownFrom = System.nanoTime();
@@ -332,8 +351,16 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
                 };
                 if (Object.isNull(texture)) {
                     WebGpuPaint.present(ps#paint, None);
-                    0i64
+                    let status = surface.lastStatus().name();
+                    if (Ref.get(ps#surfaceFailure) == status) () else {
+                        Ref.put(status, ps#surfaceFailure);
+                        println("[backend] webgpu: getCurrentTexture ${status}");
+                        // WhyNot: TIMEOUT で再構成したり、同じフレーム内で再取得したりしない。
+                        if (status == "OUTDATED") ps#configure(Array.get(0, ps#size)) else ()
+                    };
+                    System.nanoTime() - shownFrom
                 } else {
+                    if (Ref.get(ps#surfaceFailure) != "") Ref.put("", ps#surfaceFailure) else ();
                     WebGpuPaint.present(ps#paint, Some(texture));
                     surface.present();
                     System.nanoTime() - shownFrom

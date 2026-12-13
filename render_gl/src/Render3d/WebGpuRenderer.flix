@@ -238,6 +238,7 @@ pub mod Render3d.WebGpuRenderer {
         cpuCamera = ByteBuffer,
         cpuPaste = ByteBuffer,
         cpuInstances = Array[ByteBuffer, Static],
+        multiSpare = Array[ByteBuffer, Static], multiBytes = Array[Int32, Static],
         stream = Render3d.InstanceValues.Stream, synced = Array[Int64, Static],
         cpuPoses = Array[ByteBuffer, Static],
         scratch = Array[Float32, Static],
@@ -729,7 +730,7 @@ pub mod Render3d.WebGpuRenderer {
         // WhyNot: 影の地図の描き先を描き直す submit を送った後に回さない — 送った姿勢の group 2 と 1 体ごとの値の位置を、submit の後の影の描き込みが使う。
         if (needsFlush(r, instances#bytes, valueBytes, poseBytes) or WebGpuShadows.needsFlush(shadowTable, shadows)) flushHost(r, host) else ();
         WebGpuMaterials.reserveValues(materials, valueBytes);
-        let instanceBase = sendInstances(r, host, instances#data, instances#bytes, instances#reserved);
+        let instanceBase = sendInstances(r, host, instances);
         let poseGroup = inputs#poses |> Option.map(sendPoses(r));
         let staged = passes |> List.map(match (spec, list) -> (spec, list, WebGpuMaterials.sendValues(materials, list)));
         let stagedShadows = shadows |> List.map(p -> { pass = p, valuesBase = if (hasBillboardRows(p#list)) WebGpuMaterials.sendValues(materials, p#list) else -1 });

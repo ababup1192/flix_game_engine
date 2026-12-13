@@ -12,8 +12,25 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
     use Render3d.WebGpuRenderer.{Host, Poses, Renderer, RendererData, bindingsOf, createInstanceBuffer, createPoseBuffer, directBytes, flushHost, frameStateOf, sizeOf, stagingOf, storageAlignBytes, storesOf, tablesOf}
     import fge.webgpu.BindGroup
     import fge.webgpu.BindGroupDesc
+    import java.lang.Object
     import java.nio.ByteBuffer
     import java.nio.ByteOrder
+
+    type alias Packed = { data = ByteBuffer, bytes = Int32, multi = Bool, previousBytes = Int32,
+                          reserved = List[Render3d.WebGpuRenderer.Simulations.Reserved] }
+
+    /// 前回の転送に使った領域を、次に詰める直前に控えへ回す。
+    // WhyNot: 送信直後には入れ替えない。影と色のカリングがこの後も cpuInstances を読む。
+    def rotateUpload(cpu: Array[ByteBuffer, Static], spare: Array[ByteBuffer, Static], valid: Array[Int32, Static], multi: Bool): Int32 \ IO =
+        let n = Array.get(0, valid);
+        Array.put(0, 0, valid);
+        if (not multi or n == 0) 0
+        else {
+            let prior = Array.get(0, cpu);
+            Array.put(Array.get(0, spare), 0, cpu);
+            Array.put(prior, 0, spare);
+            n
+        }
 
     /// 場面の頂点の色の batch・骨つきの batch・材質の batch（半透明も）と、影の地図の batch（world と姿勢の行だけ）に 1 体ごとの値の番号を振って CPU の入れ物へ詰め、
     /// 計画の pass ごとの行の列と、uses の描き先への影の地図の pass と、詰めた値（送るのは呼ぶ側）を返す。source = 場面の絵を引く元（SceneList.sourceOf・host#textureOf）。
@@ -21,15 +38,18 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
     /// 控えに入れる動かない板を入れない（Render3d.WebGpuShadowBoards）。
     pub def numberInstances(r: Renderer, host: Host, source: TextureSource, members: MutList[MeshDraw, Static], plan: ScenePlan[SpanBatch], uses: List[ShadowMapUse],
                                 carried: List[Render3d.SceneList.SceneList], boardsId: String):
-            (ScenePasses, List[ShadowPass], { data = ByteBuffer, bytes = Int32, reserved = List[Render3d.WebGpuRenderer.Simulations.Reserved] }) \ IO =
+            (ScenePasses, List[ShadowPass], Packed) \ IO =
         let bytes = Render3d.InstanceValues.countOf(plan) * Render3dWgsl.instanceBytes();
+        let staging = stagingOf(r);
+        let multi = not List.isEmpty(plan#multis);
+        let previousBytes = rotateUpload(staging#cpuInstances, staging#multiSpare, staging#multiBytes, multi);
         let raw = cpuInstancesFor(r, bytes);
         let out = raw.asFloatBuffer();
         let stream = stagingOf(r)#stream;
         let next = stream#next;
         let reserved = MutList.empty(Static);
         let {scratch = scratch | _} = stagingOf(r);
-        let changes = Render3d.InstanceValues.beginStream(stream, bytes / Render3dWgsl.instanceBytes(), List.isEmpty(plan#multis));
+        let changes = Render3d.InstanceValues.beginStream(stream, bytes / Render3dWgsl.instanceBytes(), not multi);
         let number = match changes {
             case None => numberSpan(out, scratch, Int32.maxValue(), next, members)
             case Some(c) => Render3d.InstanceValues.numberChanged(c, out, scratch, next, members)
@@ -41,7 +61,8 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
         let reservedNow = MutList.toList(reserved);
         let keyed = Render3d.ShadowMaps.withContentKeys(out, ctx#naming#source#textureOf, shadowPassesOf(r, host, ctx, uses, numbered, boardsId));
         (buildScenePasses(ctx, numbered), Render3d.WebGpuRenderer.Simulations.withoutKeysOver(reservedNow, keyed),
-         { data = raw, bytes = bytes, reserved = reservedNow })
+         // countOf は確保量の上限。実際に番号を振った分だけ送る（影のみと compute の予約を含む）。
+         { data = raw, bytes = Array.get(0, next) * Render3dWgsl.instanceBytes(), multi = multi, previousBytes = previousBytes, reserved = reservedNow })
 
     /// 場面の影の地図の pass（Render3d.ShadowMaps.buildPasses）。動かない板を見分ける場面（boardsId が空でない）は、太陽の地図の行に動く板だけを入れる。
     def shadowPassesOf(r: Renderer, host: Host, ctx: Render3d.SceneList.Context, uses: List[ShadowMapUse], numbered: ScenePlan[Render3d.Batch.MeshBatch], boardsId: String): List[ShadowPass] \ IO =
@@ -69,7 +90,8 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
     /// bytes の 1 体ごとの値を buffer の空きへ書き、書いた位置（体の番号）を返す。空きに入らなければ積んだ pass を submit して頭から書き、
     /// 頭からでも入らなければ buffer を要る大きさか倍の大きい方へ作り直す。
     /// reserved の場所は compute の出口から写すので書かない（Render3d.WebGpuRenderer.Simulations）。
-    pub def sendInstances(r: Renderer, host: Host, data: ByteBuffer, bytes: Int32, reserved: List[Render3d.WebGpuRenderer.Simulations.Reserved]): Int32 \ IO =
+    pub def sendInstances(r: Renderer, host: Host, packed: Packed): Int32 \ IO =
+        let {data = data, bytes = bytes, reserved = reserved | _} = packed;
         let RendererData.RendererData({gpu = gpu | _}) = r;
         let {instanceUsed = instanceUsed, instances = instances | _} = frameStateOf(r);
         let capacity = sizeOf(Array.get(0, instances));
@@ -88,10 +110,44 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
                 gpu.writeBuffer(Array.get(0, instances), Int32.toInt64(first * unit), data, first * unit, (end - first) * unit))
         } else {
             Array.put(0i64, 0, synced);
-            Render3d.WebGpuRenderer.Simulations.writeInstances(r, Array.get(0, instances), at, data, bytes, reserved)
+            if (packed#multi and at == 0 and List.isEmpty(reserved) and bytes >= 8192 and data.capacity() <= 8 * 1024 * 1024) {
+                let staging = stagingOf(r);
+                let valid = if (bytes > capacity) 0 else packed#previousBytes;
+                sendMulti(data, bytes, Array.get(0, staging#multiSpare), valid, (start, size) ->
+                    gpu.writeBuffer(Array.get(0, instances), Int32.toInt64(start), data, start, size));
+                Array.put(bytes, 0, staging#multiBytes)
+            } else Render3d.WebGpuRenderer.Simulations.writeInstances(r, Array.get(0, instances), at, data, bytes, reserved)
         };
         Array.put(at + bytes, 0, instanceUsed);
         at / Render3dWgsl.instanceBytes()
+
+    /// 先頭と末尾の一致するブロックを除いた範囲を一度で送る。拡張した末尾は比較せず必ず送る。
+    // WhyNot: 行ごとに writeBuffer を分けない。全体が動くときは両端の比較だけで一括転送に戻す。
+    def sendMulti(data: ByteBuffer, bytes: Int32, old: ByteBuffer, valid: Int32, send: (Int32, Int32) -> Unit \ IO): Unit \ IO =
+        if (valid == 0) send(0, bytes)
+        else {
+            let a = data.duplicate();
+            let b = old.duplicate();
+            let same = (lo: Int32, hi: Int32) -> {
+                discard a.limit(hi);
+                discard a.position(lo);
+                discard b.limit(hi);
+                discard b.position(lo);
+                a.equals(unchecked_cast(b as Object))
+            };
+            let common = Int32.min(bytes, valid);
+            def prefix(lo) = {
+                let hi = Int32.min(common, lo + 4096);
+                if (lo < common and same(lo, hi)) prefix(hi) else lo
+            };
+            let start = prefix(0);
+            def suffix(hi) = {
+                let lo = Int32.max(start, hi - 4096);
+                if (hi > start and same(lo, hi)) suffix(lo) else hi
+            };
+            let end = if (bytes > valid) bytes else suffix(bytes);
+            if (start < end) send(start, end - start) else ()
+        }
 
     // ── 姿勢 ──
 
