@@ -58,3 +58,5 @@ field に 400 個、メッシュと材質各 16 種、50% 移動、10% 半透明
 
 - render_gl は通常・FGE_HASH_COLLIDE=1 ともに 1,295 件成功。材質の式、シーン順、カリング、影、半透明、深度、テクスチャ順、キャッシュの破棄と除外を確認した。
 - bin/fge check、Web 版の型検査、layers check、api-digest --check が成功した。
+
+上の比較表と画素比較は fcfa65b82 のもの。コミット時に tailcall-loop がキャッシュ作成の Array.map を指摘したため、直後にラムダを外し、layoutKeyOf を直接渡した。修正後も通常テスト 1,295 件、Web 版の型検査、bin/fge check、layers check が成功。湯ノ瀬の 9 地点で割り当てを再計測し、平均 8,971.73 KiB/フレームだった。修正後の FPS の交互計測と画素比較は実施していない。

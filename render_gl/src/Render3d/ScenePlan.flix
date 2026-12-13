@@ -502,7 +502,7 @@ mod Render3d.ScenePlan {
                 case Some((old, _)) => Ref.put(Some(old), cache#current)
                 case None =>
                     if (Array.forAll(d -> isPlain(d#fields), batches#draws)) {
-                        let keys = Array.map(Static, d -> layoutKeyOf(d#fields), batches#draws);
+                        let keys = Array.map(Static, layoutKeyOf, batches#draws);
                         Ref.put(Some({ keys = keys, draws = batches#draws, layout = batches#layout, coverage = g#coverage,
                                        variant = variant, reflectionsOff = g#reflectionsOff }), cache#current)
                     } else ()
@@ -513,7 +513,9 @@ mod Render3d.ScenePlan {
     def isPlain(f: Scene3d.InstanceFields): Bool = Option.isEmpty(f#pose) and Option.isEmpty(f#lightmap)
 
     // WhyNot: 参照の比較ごとに WeakReference を作らない。1 万体だと色と影で 1 コマ 5 万個になる。
-    def layoutKeyOf(f: Scene3d.InstanceFields): LayoutKey \ IO =
+    @DontInline
+    def layoutKeyOf(d: MeshDraw): LayoutKey \ IO =
+        let f = d#fields;
         { fields = new WeakReference(unchecked_cast(f as Object)), mesh = new WeakReference(unchecked_cast(f#mesh as Object)),
           material = new WeakReference(materialRefOf(f)) }
 
