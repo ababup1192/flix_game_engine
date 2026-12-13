@@ -79,6 +79,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     // WhyNot: 約 55 欄を平らに並べない — PaintData を開く def のどれもが 55 欄の record の型を組み直し、render_gl のテストのコンパイルで Typer が重くなる。束を enum で包むと 13 欄になる。
     enum PaintData {
         case PaintData({
+            awaitRender = Unit -> Unit \ IO,
             gpu = WebGpu,
             designW = Float64,
             designH = Float64,
@@ -212,10 +213,15 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         let PaintData.PaintData(p) = paint;
         PaintData.PaintData({ keepHistory = false | p })
 
-    /// pass ごとの GPU の時間を timestamp-query で測る paint（device が持つ時だけ。診断を集めている間だけ測る）。
-    pub def withGpuTimer(paint: Paint): Paint \ IO =
+    // WhyNot: GPU タイマーも encoder と device を共有する。前の submit と同時に次の handler から触らない。
+    def awaitRender(paint: Paint): Unit \ IO =
+        let PaintData.PaintData({awaitRender = wait | _}) = paint;
+        wait()
+
+    /// ウィンドウ用の描画同期と、診断用の GPU タイマーを設定する。
+    pub def forWindow(wait: Unit -> Unit \ IO, paint: Paint): Paint \ IO =
         let PaintData.PaintData(p) = paint;
-        PaintData.PaintData({ gpuTimer = WebGpuTimer.create(p#gpu) | p })
+        PaintData.PaintData({ awaitRender = wait, gpuTimer = WebGpuTimer.create(p#gpu) | p })
 
     /// 前に呼んでから読めた GPU の時間（古い順。FrameStats の行が中央値を出す）。
     pub def takeGpuSamples(paint: Paint): List[GpuTimer.FrameTime] \ IO =
@@ -236,7 +242,7 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         let pipes = WebGpuPipelines.fresh(gpu, bindings#frameLayout, bindings#imageLayout, (designW, designH));
         WebGpuPipelines.buildStartupPipelines(pipes);
         let paint = PaintData.PaintData({
-            gpu = gpu, designW = designW, designH = designH, clearColor = cfg#clearColor, pipes = pipes,
+            awaitRender = () -> checked_ecast(()), gpu = gpu, designW = designW, designH = designH, clearColor = cfg#clearColor, pipes = pipes,
             scenes3d = (cfg#scene3d)(gpu, pipes#sceneLayout, bindings#imageLayout), keepHistory = true, gpuTimer = WebGpuTimer.off(),
             bindings = BindingsOf.BindingsOf(bindings), textures = TexturesOf.TexturesOf(createTextures(gpu, bindings)),
             buffers = BuffersOf.BuffersOf(createBuffers(gpu, bindings)), frameState = FrameStateOf.FrameStateOf(createFrameState(gpu, cfg#width, cfg#height)),
@@ -1033,23 +1039,26 @@ pub mod RenderPaint.Internal.WebGpuPaint {
         let uploads = webGpuUploads(paint);
         let tables = textureTables(paint);
         run f() with handler Platform.GpuResources {
-            def initTileBuffer(instances, k) = k(initTileBufferOf(paint, instances))
-            def updateTileBuffer(vaoId, instances, k) = k(updateTileBufferOf(paint, vaoId, instances))
+            def initTileBuffer(instances, k) = { awaitRender(paint); k(initTileBufferOf(paint, instances)) }
+            def updateTileBuffer(vaoId, instances, k) = { awaitRender(paint); k(updateTileBufferOf(paint, vaoId, instances)) }
             def ensureTexture(name, key, width, height, argb, k) = {
+                awaitRender(paint);
                 ensureTextureIn(paint, uploads, tables, name, key, width, height, argb);
                 k(())
             }
             def dropTexture(name, k) = {
+                awaitRender(paint);
                 TextureTable.dropTexture(uploads, tables, name);
                 k(())
             }
             def ensureGlyphs(textureName, codepoints, k) = {
+                awaitRender(paint);
                 ensureGlyphsIn(paint, fonts, textureName, codepoints);
                 k(())
             }
-            def getFontAtlas(name, k) = k(RenderPaint.fontAtlas(fonts, name))
-            def getTextureInfo(name, k) = k(textureInfoOf(paint, name))
-            def buildProgram(spec, k) = k(buildProgramOf(paint, spec))
+            def getFontAtlas(name, k) = { awaitRender(paint); k(RenderPaint.fontAtlas(fonts, name)) }
+            def getTextureInfo(name, k) = { awaitRender(paint); k(textureInfoOf(paint, name)) }
+            def buildProgram(spec, k) = { awaitRender(paint); k(buildProgramOf(paint, spec)) }
         }
 
     // WhyNot: 次の 5 つを handler の中に書かない — handler の def は a と ef で多相で、Paint の大きなレコードの型を式ごとに作り直す。
@@ -1080,19 +1089,23 @@ pub mod RenderPaint.Internal.WebGpuPaint {
                          f: Unit -> a \ ef): a \ (ef - Platform.Draw2d) + fx + IO =
         run f() with handler Platform.Draw2d {
             def renderCommands(sprites, tileMaps, polygons, staticLayers, k) = {
+                awaitRender(paint);
                 let (toScreen, paintFrom, paintTo) = timedSubmitFrame(paint, sprites, tileMaps, polygons, staticLayers);
                 if (toScreen) onScreen(paintFrom, paintTo, () -> lastDraw2dCounts(paint)) else ();
                 k(())
             }
             def drawSurface(cmd, k) = {
+                awaitRender(paint);
                 queueSurface(paint, cmd);
                 k(())
             }
             def drawMultiMesh2d(cmd, k) = {
+                awaitRender(paint);
                 queueMultiMesh2d(paint, cmd);
                 k(())
             }
             def fillLetterbox(texture, k) = {
+                awaitRender(paint);
                 queueLetterbox(paint, texture);
                 k(())
             }
@@ -1135,11 +1148,12 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     pub def handleDraw3dWith(ahead: Bool, aheadBeforeLoop: Bool, paint: Paint, f: Unit -> a \ ef): a \ (ef - Platform.Draw3d) + IO =
         run f() with handler Platform.Draw3d {
             def drawScene3d(cmd, k) = {
+                awaitRender(paint);
                 queueScene3d(paint, cmd);
                 k(())
             }
-            def preload3d(cmd, k) = if (ahead) k(Scenes.preload(paint, cmd)) else k(Scene3d.noPreload())
-            def preload3dWithin(cmd, budgetMs, k) = if (aheadBeforeLoop) k(Scenes.preloadWithin(paint, cmd, budgetMs)) else k(Scene3d.noPreload())
+            def preload3d(cmd, k) = { awaitRender(paint); if (ahead) k(Scenes.preload(paint, cmd)) else k(Scene3d.noPreload()) }
+            def preload3dWithin(cmd, budgetMs, k) = { awaitRender(paint); if (aheadBeforeLoop) k(Scenes.preloadWithin(paint, cmd, budgetMs)) else k(Scene3d.noPreload()) }
         }
 
     def queueScene3d(paint: Paint, cmd: Scene3d.RenderCmd): Unit \ IO =
@@ -1150,10 +1164,11 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     pub def handleDiagnostics(paint: Paint, f: Unit -> a \ ef): a \ (ef - Platform.Diagnostics) + IO =
         run f() with handler Platform.Diagnostics {
             def setDiagnosticsEnabled(on, k) = {
+                awaitRender(paint);
                 setDiagnosticsEnabled(paint, on);
                 k(())
             }
-            def consumeDiagnostics(k) = k(consumeDiagnostics(paint))
+            def consumeDiagnostics(k) = { awaitRender(paint); k(consumeDiagnostics(paint)) }
         }
 
     pub def setDiagnosticsEnabled(paint: Paint, on: Bool): Unit \ IO =
@@ -1167,13 +1182,15 @@ pub mod RenderPaint.Internal.WebGpuPaint {
     pub def handleTarget(paint: Paint, f: Unit -> a \ ef): a \ (ef - RenderTarget.Target) + IO =
         run f() with handler RenderTarget.Target {
             def beginTarget(spec, k) = {
+                awaitRender(paint);
                 Targets.beginTarget(paint, spec);
                 k(())
             }
             def endTarget(k) = {
+                awaitRender(paint);
                 Targets.endTarget(paint);
                 k(())
             }
-            def pixelScale(k) = k(Targets.pixelScaleOf(paint))
+            def pixelScale(k) = { awaitRender(paint); k(Targets.pixelScaleOf(paint)) }
         }
 }

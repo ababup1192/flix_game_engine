@@ -548,6 +548,9 @@ World に写し、`FrameDiagnostics.summaryLines(d)` をゲームの字の部品
   `FLIX_GE_FPS_EVERY_SECOND=1` で毎秒出す fps はアプリのフレーム間隔から計算する。160 fps の上限はなく、ディスプレイの更新回数とも異なる。
   ネイティブの WebGPU は連続描画で取得待ちが続くと、入力を読む直前に描き先を取得する。待ち時間は引き続きフレーム間隔と画面待ちの両方に含む。
   [表示待ちの計測と入力のタイミング](../plans/present-overlap.notes.md)に比較条件と結果を記載した。
+  実験用の `FLIX_GE_RENDER_THREAD=1` は、ネイティブ WebGPU の表示あり・複数コアで、画面の取得、最終パス、submit、present を専用スレッドに送る。
+  この場合、画面待ちに数えるのは描き先の取得とメインスレッドの合流待ちが重なった時間だけ。次の GPU 操作や診断の読み出しで合流する。
+  [MultiMesh の比較](../plans/render-thread.notes.md)では入力を読むタイミングが早まり、固定シーンで fps も下がったため、既定はオフ。
   HiDPI の画面では窓の画素が倍（縦横 2 倍で 4 倍の画素）になるので、GPU の塗りの分も増える。
   engine の重さは、隠した窓 + `FLIX_GE_HIDDEN=1 FLIX_GE_WINDOW_SIZE=<幅>x<高さ>`（present なしで、窓の大きさの描き先に描く。片方だけなら design の大きさのまま）か、
   frame-stats の間隔から画面待ちを引いた値で見る。GL の swap の待ちは GPU の仕事の終わりを含むので出さない（WebGPU だけ）。

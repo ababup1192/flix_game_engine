@@ -8,6 +8,16 @@
 pub mod LwjglLayer.Internal.WebGpuWindowLayer {
     import fge.webgpu.PresentMode
     import fge.webgpu.Texture
+    import java.util.concurrent.Callable
+    import java.util.concurrent.ExecutionException
+    import java.util.concurrent.Future
+    import java.util.concurrent.ExecutorService
+    import java.util.concurrent.Executors
+    import java.lang.InterruptedException
+    import java.lang.Thread
+    import java.lang.Runtime
+    import java.lang.{Object => JObject}
+    use LwjglLayer.taskThreads
     import java.util.concurrent.locks.LockSupport
     import fge.webgpu.Surface
     import fge.webgpu.TextureFormat
@@ -201,6 +211,72 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
 
     // ── 回す ──
 
+    // WhyNot: 描画を複数コマ溜めると、同じ encoder と GPU のバッファを次のコマが上書きする。
+    type alias RenderThread = { pool = Option[ExecutorService], pending = Ref[Option[Unit -> Unit \ IO], Static] }
+
+    def openRenderThread(enabled: Bool): RenderThread \ IO =
+        let pool = if (enabled) Some(Executors.newSingleThreadExecutor(taskThreads("fge-render"))) else None;
+        { pool = pool, pending = Ref.fresh(Static, None) }
+
+    def awaitRender(thread: RenderThread): Unit \ IO =
+        match Ref.get(thread#pending) {
+            case None => ()
+            case Some(finish) => Ref.put(None, thread#pending); finish()
+        }
+
+    def closeRenderThread(thread: RenderThread): Unit \ IO =
+        Option.forEach(pool -> pool.shutdown(), thread#pool);
+        awaitRender(thread)
+
+    // WhyNot: 最終コマの例外で GPU の解放を飛ばしたり、先に起きたゲームの例外を隠したりしない。
+    def finishWindow(thread: RenderThread, result: Result[Throwable, a], release: Unit -> Unit \ IO): a \ IO =
+        let preserve = (r, error: Throwable) -> match r {
+            case Ok(_) => Err(error)
+            case Err(first) => if (not first.equals(error)) first.addSuppressed(error) else (); Err(first)
+        };
+        let joined = try { closeRenderThread(thread); result } catch { case e: Throwable => preserve(result, e) };
+        let finished = try { release(); joined } catch { case e: Throwable => preserve(joined, e) };
+        match finished {
+            case Ok(value) => value
+            case Err(error) => throw error
+        }
+
+    // WhyNot: 割り込みだけで合流を終えると実行中の GPU リソースを解放してしまう。
+    def waitForSubmit(future: Future[JObject], interrupted: Bool): Unit \ IO =
+        let result = try { discard future.get(); Some(Ok(())) } catch {
+            case _: InterruptedException => None
+            case e: ExecutionException => Some(Err(e))
+        };
+        match result {
+            case None => waitForSubmit(future, true)
+            case Some(r) =>
+                if (interrupted) Thread.currentThread().interrupt() else ();
+                match r {
+                    case Ok(_) => ()
+                    case Err(e) => throw e
+                }
+        }
+
+    def submitRender(thread: RenderThread, draw: Unit -> a \ IO, done: (a, Int64) -> Unit \ IO): Unit \ IO =
+        awaitRender(thread);
+        match thread#pool {
+            case None => done(draw(), 0i64)
+            case Some(pool) =>
+                let finish = Ref.fresh(Static, (_: Int64) -> checked_ecast(()));
+                let future = pool.submit(new Callable[JObject] {
+                    def call(_this: Callable[JObject]): JObject \ IO = {
+                        let result = draw();
+                        Ref.put(start -> done(result, start), finish);
+                        checked_cast("done")
+                    }
+                });
+                Ref.put(Some(() -> {
+                    let start = System.nanoTime();
+                    waitForSubmit(future, false);
+                    Ref.get(finish)(start)
+                }), thread#pending)
+        }
+
     // WhyNot: 毎回 poll より前に取ると、待ちのない場面でも描き先を長く占有する。
     // 取得失敗も 1 回分として保持し、同じコマでは再試行しない。texture の所有者は Surface。
     type alias Acquisition[t] = { ready = Ref[Option[(Option[t], Int64)], Static],
@@ -247,7 +323,8 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
         frameStats = Option[RenderFrameStats.Stats], frameShotDir = Option[String],
         frameShotTaken = Array[Int32, Static], screenPainted = Ref[Option[(Int64, Int64, Unit -> FrameDiagnostics.Draw2dCounts \ IO)], Static],
         errorsSeen = Ref[Int32, Static], surfaceFailure = Ref[String, Static],
-        minimized = Ref[Bool, Static], configure = ((Int32, Int32)) -> Unit \ IO, acquisition = Acquisition[Texture]
+        minimized = Ref[Bool, Static], configure = ((Int32, Int32)) -> Unit \ IO, acquisition = Acquisition[Texture],
+        thread = RenderThread
     }
 
     // WhyNot: 同じサイズの通知で再構成しない。最小化の間は最後の有効な寸法を保ち、復帰時だけ同じ寸法でも描き直す。
@@ -288,19 +365,23 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
         let configure = (size: (Int32, Int32)) -> Option.forEach(s ->
             Ref.put(configureSurface(gpu, s, opened#format, size, Ref.get(presentMode), warnedImmediate), presentMode), opened#surface);
         if (minimized) () else configure(fbSize);
-        let paint = WebGpuPaint.withGpuTimer(WebGpuPaint.create(gpu, { designWidth = config#designWidth, designHeight = config#designHeight,
+        let threaded = not hidden and Runtime.getRuntime().availableProcessors() > 1 and
+                       Map.get("FLIX_GE_RENDER_THREAD", ProcessEnv.snapshot()) == Some("1");
+        let thread = openRenderThread(threaded);
+        let paint = WebGpuPaint.forWindow(() -> awaitRender(thread), WebGpuPaint.create(gpu, { designWidth = config#designWidth, designHeight = config#designHeight,
                                               clearColor = config#clearColor, width = fst(fbSize), height = snd(fbSize),
                                               scene3d = (g, p, i) -> Render3d.WebGpuRenderer.makeScenesFor(config, g, p, i) }));
         let frameStats = if (env#frameStats or env#fpsEverySecond) Some(RenderFrameStats.fresh(env#frameStats, env#fpsEverySecond)) else None;
         let present = { gpu = gpu, paint = paint, opened = opened, size = sizeHolder, frameStats = frameStats,
                         frameShotDir = env#frameShotDir, frameShotTaken = Array#{0} @ Static, screenPainted = Ref.fresh(Static, None),
                         errorsSeen = Ref.fresh(Static, 0), surfaceFailure = Ref.fresh(Static, ""),
-                        minimized = Ref.fresh(Static, minimized), configure = configure, acquisition = freshAcquisition() };
+                        minimized = Ref.fresh(Static, minimized), configure = configure, acquisition = freshAcquisition(), thread = thread };
         // macOS は端を掴んでいる間 pollEvents が戻らないので、その間の絵は大きさが変わった callback で描き直す。読み込みを始める前に付ける。
         // WhyNot: 隠したウィンドウで受けない — 中間の texture は design の大きさに固定している。
         if (hidden) () else {
             discard GLFW.glfwSetFramebufferSizeCallback(window, new GLFWFramebufferSizeCallbackI {
                 def invoke(_this: GLFWFramebufferSizeCallbackI, _cbWindow: Int64, width: Int32, height: Int32): Unit \ IO =
+                    awaitRender(thread);
                     if (not needsResize(present#minimized, Array.get(0, sizeHolder), width, height)) {
                         if (Ref.get(present#minimized)) resetAcquisition(present#acquisition) else ()
                     }
@@ -310,7 +391,7 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
                         configure((width, height));
                         WebGpuPaint.resize(paint, width, height);
                         WebGpuPaint.repaintLast(paint);
-                        discard showOnScreen(present, false)
+                        showOnScreen(present, false, _ -> ())
                     }
             })
         };
@@ -319,7 +400,7 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
         // 起動画面: 描いたコマは控えに残るので、読み込み中にウィンドウの大きさを変えても描き直せる。
         let drawSplash = (ds: List[GameEngine.Drawable]) -> {
             WebGpuPaint.handleDraw2d(paint, (_, _, _) -> (), () -> Platform.Draw2d.renderCommands(ds, Nil, Nil, Nil));
-            discard showOnScreen(present, false);
+            showOnScreen(present, false, _ -> ());
             GLFW.glfwPollEvents();
             Array.put(System.nanoTime(), 0, polledAt)
         };
@@ -343,8 +424,8 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
             present = present
         };
         let timeHolder = Array#{System.nanoTime()} @ Static;
-        let result =
-            handleLoadProgress({ looping = looping, splash = splash, polledAt = polledAt, devices = devices }, () ->
+        let result = try {
+            Ok(handleLoadProgress({ looping = looping, splash = splash, polledAt = polledAt, devices = devices }, () ->
             handleAudio(audio#state, () ->
             WebGpuPaint.handleTarget(paint, () ->
             handleAnnotation(config, design, audio#shutterSource, present, () ->
@@ -355,17 +436,19 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
             handleWindow(windowState, () ->
             WebGpuPaint.handleDraw2d(paint, (paintFrom, paintTo, counts) -> Ref.put(Some((paintFrom, paintTo, counts)), present#screenPainted), () ->
             LwjglInput.handleInput(devices, () ->
-            WebGpuPaint.handleGpuResources(paint, fonts, f))))))))))));
-        List.forEach(c -> GLFW.glfwDestroyCursor(c), cursors#handles);
-        closeAudio(audio);
-        LwjglInput.close(devices);
-        Callbacks.glfwFreeCallbacks(window);
-        Option.forEach(s -> s.release(), opened#surface);
-        GLFW.glfwDestroyWindow(window);
-        WebGpuPaint.release(paint);
-        gpu.destroy();
-        GLFW.glfwTerminate();
-        result
+            WebGpuPaint.handleGpuResources(paint, fonts, f)))))))))))))
+        } catch { case e: Throwable => Err(e) };
+        finishWindow(thread, result, () -> {
+            List.forEach(c -> GLFW.glfwDestroyCursor(c), cursors#handles);
+            closeAudio(audio);
+            LwjglInput.close(devices);
+            Callbacks.glfwFreeCallbacks(window);
+            Option.forEach(s -> s.release(), opened#surface);
+            GLFW.glfwDestroyWindow(window);
+            WebGpuPaint.release(paint);
+            gpu.destroy();
+            GLFW.glfwTerminate()
+        })
 
     /// フルスクリーンから戻す時の、起動時のウィンドウの位置と大きさ。
     def originalRectOf(window: Int64, config: GameEngine.EngineConfig): (Int32, Int32, Int32, Int32) \ IO =
@@ -374,8 +457,12 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
         GLFW.glfwGetWindowPos(window, x, y);
         (Array.get(0, x), Array.get(0, y), config#windowWidth, config#windowHeight)
 
-    /// 描いたコマを締めて画面へ出す（隠して起動した時は submit だけ）。取得に掛かった時間と表示処理の時間の合計を返す。
-    def showOnScreen(ps: PresentState, inLoop: Bool): Int64 \ IO =
+    // WhyNot: 取得中にゲームが進んだ分を画面待ちに含めると、frame-stats がゲームの処理時間まで引いてしまう。
+    def blockedNs(duration: Int64, end: Int64, joined: Int64): Int64 =
+        if (joined == 0i64) duration else Int64.min(duration, Int64.max(0i64, end - joined))
+
+    def showOnScreen(ps: PresentState, inLoop: Bool, done: Int64 -> Unit \ IO): Unit \ IO =
+        awaitRender(ps#thread);
         let minimized = Ref.get(ps#minimized);
         let active = if (minimized) None else ps#opened#surface;
         match active {
@@ -383,34 +470,33 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
                 WebGpuPaint.present(ps#paint, None);
                 // WhyNot: 最小化中は垂直同期待ちがなく、描画を回し続けてしまう。非表示の計測は待たせない。
                 if (minimized) LockSupport.parkNanos(16000000i64) else ();
-                0i64
+                done(0i64)
             case Some(surface) =>
-                let (texture, wait) = takeScreen(ps#acquisition, () -> acquireScreen(surface));
-                let shownFrom = System.nanoTime();
-                // 描き先が戻るまでの待ち（表示の間隔が決める時間）。engine の仕事と分けて frame-stats に出す。
-                match ps#frameStats {
-                    case Some(stats) => RenderFrameStats.noteScreenWait(stats, wait)
-                    case None        => ()
-                };
-                if (Option.isEmpty(texture)) {
-                    resetAcquisition(ps#acquisition);
-                    WebGpuPaint.present(ps#paint, None);
-                    let status = surface.lastStatus().name();
-                    if (Ref.get(ps#surfaceFailure) == status) () else {
-                        Ref.put(status, ps#surfaceFailure);
-                        println("[backend] webgpu: getCurrentTexture ${status}");
-                        // WhyNot: TIMEOUT で再構成したり、同じフレーム内で再取得したりしない。
-                        if (status == "OUTDATED") ps#configure(Array.get(0, ps#size)) else ()
-                    };
-                    wait + (System.nanoTime() - shownFrom)
-                } else {
-                    if (Ref.get(ps#surfaceFailure) != "") Ref.put("", ps#surfaceFailure) else ();
+                let draw = () -> {
+                    let (texture, wait) = takeScreen(ps#acquisition, () -> acquireScreen(surface));
+                    let acquired = System.nanoTime();
                     WebGpuPaint.present(ps#paint, texture);
-                    surface.present();
-                    let now = System.nanoTime();
-                    if (inLoop) noteShown(ps#acquisition, wait, now) else ();
-                    wait + (now - shownFrom)
-                }
+                    if (Option.nonEmpty(texture)) surface.present() else ();
+                    { wait = wait, acquired = acquired, end = System.nanoTime(), failed = Option.isEmpty(texture) }
+                };
+                let finish = (r, joined) -> {
+                    Option.forEach(stats -> RenderFrameStats.noteScreenWait(stats, blockedNs(r#wait, r#acquired, joined)), ps#frameStats);
+                    if (r#failed) {
+                        resetAcquisition(ps#acquisition);
+                        let status = surface.lastStatus().name();
+                        if (Ref.get(ps#surfaceFailure) == status) () else {
+                            Ref.put(status, ps#surfaceFailure);
+                            println("[backend] webgpu: getCurrentTexture ${status}");
+                            // WhyNot: TIMEOUT で再構成したり、同じフレーム内で再取得したりしない。
+                            if (status == "OUTDATED") ps#configure(Array.get(0, ps#size)) else ()
+                        }
+                    } else {
+                        if (Ref.get(ps#surfaceFailure) != "") Ref.put("", ps#surfaceFailure) else ();
+                        if (inLoop and joined == 0i64) noteShown(ps#acquisition, r#wait, r#end) else ()
+                    };
+                    done(blockedNs(r#wait + (r#end - r#acquired), r#end, joined))
+                };
+                if (inLoop) submitRender(ps#thread, draw, finish) else finish(draw(), 0i64)
         }
 
     /// FrameStats の行の終わりに足す submit の回数（前に出した行の後のコマで、2 回以上だったコマの数と一番多い回数）。
@@ -423,11 +509,13 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
             case None => ()
             case Some((paintFrom, paintTo, counts)) =>
                 Ref.put(None, ps#screenPainted);
-                WebGpuPaint.noteSwap(ps#paint, showOnScreen(ps, true));
-                Option.forEach(stats -> RenderFrameStats.record(stats, paintFrom, paintTo, counts,
-                                                                () -> submitsText(WebGpuPaint.takeSubmitCounts(ps#paint)) + GpuTimer.samplesText(WebGpuPaint.takeGpuSamples(ps#paint))), ps#frameStats);
-                noteNewErrors(ps);
-                frameShot(ps)
+                showOnScreen(ps, true, swap -> {
+                    WebGpuPaint.noteSwap(ps#paint, swap);
+                    Option.forEach(stats -> RenderFrameStats.record(stats, paintFrom, paintTo, counts,
+                                                                    () -> submitsText(WebGpuPaint.takeSubmitCounts(ps#paint)) + GpuTimer.samplesText(WebGpuPaint.takeGpuSamples(ps#paint))), ps#frameStats);
+                    noteNewErrors(ps);
+                    frameShot(ps)
+                })
         }
 
     /// 前に知らせた時より WebGPU の誤りが増えていたら、増えた数と最後の誤りの文を 1 行出す。
@@ -454,6 +542,7 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
 
     /// 最後に描いたコマ（中間の texture）を左上原点の ARGB の画像にする。
     def frameImage(ps: PresentState): BufferedImage \ IO =
+        awaitRender(ps#thread);
         let (w, h) = Array.get(0, ps#size);
         let pixels = ByteBuffer.allocateDirect(w * h * 4);
         WebGpuPaint.readFrame(ps#paint, pixels);
@@ -530,7 +619,7 @@ pub mod LwjglLayer.Internal.WebGpuWindowLayer {
     /// Platform.Window を GLFW のウィンドウで受ける（GL の枝と同じ handler・画面へ出すのは塗ったコマがある時だけ）。
     def handleWindow(ws: WindowState, f: Unit -> a \ ef): a \ (ef - Platform.Window) + IO =
         let ps = ws#present;
-        let beforePoll = _ -> Option.forEach(s ->
+        let beforePoll = _ -> if (Option.nonEmpty(ps#thread#pool)) () else Option.forEach(s ->
             beforeInput(ps#acquisition, System.nanoTime(), () -> acquireScreen(s)), ps#opened#surface);
         handleGlfwWindow(ws, beforePoll, () -> presentIfPainted(ps), () -> frameImage(ps), f)
 }

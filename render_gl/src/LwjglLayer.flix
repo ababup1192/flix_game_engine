@@ -585,7 +585,7 @@ pub mod LwjglLayer {
     pub def handleTasks(f: Unit -> a \ ef): a \ (ef - Platform.Tasks) + IO =
         if (Runtime.getRuntime().availableProcessors() < 2) Platform.runTasksInPlace(f)
         else {
-            let pool = Executors.newSingleThreadExecutor(taskThreads());
+            let pool = Executors.newSingleThreadExecutor(taskThreads("fge-pipelined-step"));
             let held = Ref.fresh(Static, None);
             let result = try {
                 run f() with handler Platform.Tasks {
@@ -612,10 +612,10 @@ pub mod LwjglLayer {
         }
 
     /// 仕事のスレッドを作る factory（daemon・名前つき。窓を閉じた時にプロセスの終わりを止めない）。
-    def taskThreads(): ThreadFactory \ IO =
+    def taskThreads(name: String): ThreadFactory \ IO =
         new ThreadFactory {
             def newThread(_this: ThreadFactory, task: Runnable): Thread \ IO =
-                let thread = new Thread(task, "fge-pipelined-step");
+                let thread = new Thread(task, name);
                 thread.setDaemon(true);
                 thread
         }

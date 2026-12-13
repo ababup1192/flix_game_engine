@@ -55,6 +55,87 @@ mod Render3d.WebGpuRenderer.Internal.Upload.TestWebGpuInstanceUpload {
         Assert.assertEq(expected = 0, rotateUpload(cpu, spare, valid, true))
 }
 
+mod LwjglLayer.Internal.WebGpuWindowLayer.TestRenderThread {
+    use LwjglLayer.Internal.WebGpuWindowLayer.{openRenderThread, submitRender, awaitRender, closeRenderThread, finishWindow, blockedNs}
+    import java.lang.Thread
+    import java.lang.IllegalStateException
+    import java.lang.Throwable
+    import java.util.concurrent.ExecutionException
+
+    /// 先に送ったコマを受け取ってから次を送り、最後のコマも終了時に一度だけ受け取る。
+    @Test
+    def testOneFrameInFlight(): Unit \ {Assert, IO} =
+        let thread = openRenderThread(true);
+        let main = Thread.currentThread().getName();
+        let seen = Ref.fresh(Static, Nil);
+        let draw = () -> Thread.currentThread().getName();
+        let done = (name, _) -> Ref.put((name, Thread.currentThread().getName()) :: Ref.get(seen), seen);
+        submitRender(thread, draw, done);
+        let first = Ref.get(seen);
+        submitRender(thread, draw, done);
+        let second = Ref.get(seen);
+        closeRenderThread(thread);
+        awaitRender(thread);
+        let frame = ("fge-render", main);
+        Assert.assertEq(expected = Nil, first);
+        Assert.assertEq(expected = frame :: Nil, second);
+        Assert.assertEq(expected = frame :: frame :: Nil, Ref.get(seen))
+
+    /// ワーカーの失敗後は完了処理を呼ばず、終了時にも再送しない。
+    @Test
+    def testRenderError(): Unit \ {Assert, IO} =
+        let thread = openRenderThread(true);
+        let done = Ref.fresh(Static, false);
+        let fail: Unit -> Unit \ IO = () -> throw new IllegalStateException("draw failed");
+        submitRender(thread, fail, (_, _) -> Ref.put(true, done));
+        let released = Ref.fresh(Static, false);
+        let failed = try { finishWindow(thread, Ok(()), () -> Ref.put(true, released)); false } catch {
+            case e: ExecutionException => e.getCause().getMessage() == "draw failed"
+        };
+        Assert.assertTrue(failed and Ref.get(released) and not Ref.get(done))
+
+    @Test
+    def testInterruptDuringSubmit(): Unit \ {Assert, IO} =
+        let thread = openRenderThread(true);
+        let done = Ref.fresh(Static, false);
+        submitRender(thread, () -> Thread.sleep(10i64), (_, _) -> Ref.put(true, done));
+        Thread.currentThread().interrupt();
+        awaitRender(thread);
+        let restored = Thread.interrupted();
+        closeRenderThread(thread);
+        Assert.assertTrue(restored and Ref.get(done))
+
+    @Test
+    def testPreserveGameError(): Unit \ {Assert, IO} =
+        let thread = openRenderThread(true);
+        let fail: Unit -> Unit \ IO = () -> throw new IllegalStateException("render");
+        submitRender(thread, fail, (_, _) -> checked_ecast(()));
+        let error: Throwable = checked_cast(new IllegalStateException("game"));
+        let preserved = try {
+            finishWindow(thread, (Err(error): Result[Throwable, Unit]), () -> checked_ecast(()));
+            false
+        } catch {
+            case e: Throwable => e.equals(error) and Array.length(e.getSuppressed()) == 1
+        };
+        Assert.assertTrue(preserved)
+
+    /// 同期描画はその場で完了する。
+    @Test
+    def testSynchronousRender(): Unit \ {Assert, IO} =
+        let thread = openRenderThread(false);
+        let result = Ref.fresh(Static, None);
+        submitRender(thread, () -> checked_ecast(42), (n, join) -> Ref.put(Some((n, join)), result));
+        Assert.assertEq(expected = Some((42, 0i64)), Ref.get(result));
+        closeRenderThread(thread)
+
+    @Test
+    def testOnlyBlockedTime(): Unit \ Assert =
+        Assert.assertEq(expected = 10i64, blockedNs(10i64, 100i64, 0i64));
+        Assert.assertEq(expected = 10i64, blockedNs(10i64, 100i64, 80i64));
+        Assert.assertEq(expected = 4i64, blockedNs(10i64, 100i64, 96i64));
+        Assert.assertEq(expected = 0i64, blockedNs(10i64, 100i64, 101i64))
+}
+
 mod LwjglLayer.Internal.WebGpuWindowLayer.TestSurfaceResize {
     use LwjglLayer.Internal.WebGpuWindowLayer.{needsResize, freshAcquisition, noteShown, beforeInput, takeScreen, resetAcquisition}
 
