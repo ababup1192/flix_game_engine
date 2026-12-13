@@ -474,8 +474,6 @@ mod Render3d.ScenePlan {
     /// 色と影専用。奥行き・先読みは材質を選ぶ条件が別なので groupWith を使う。
     def frameBatches(g: Grouping, items: List[Scene3d.Instance3d], shadow: Bool): FrameBatches \ IO =
         let n = List.length(items);
-        let placed = Array.empty(Static, n);
-        copyInstances(items, placed, 0);
         let cache = if (shadow) g#planner#shadowLayout else g#planner#colorLayout;
         let eligible = n >= 16 and n <= 16384 and g#planner#drawMode == DrawMode.Instanced;
         let variant = if (eligible) Render3d.ProgramKey.kindCodeBitsOf(g#variant) else 0;
@@ -483,7 +481,7 @@ mod Render3d.ScenePlan {
             case Some(old) if eligible and Array.length(old#draws) == n and old#variant == variant and old#coverage == g#coverage
                               and old#reflectionsOff == g#reflectionsOff =>
                 let draws = Array.empty(Static, n);
-                if (refreshFrom(g, old, placed, draws, shadow, 0, n)) Some((old, draws)) else None
+                if (refreshFrom(g, old, items, draws, shadow, 0)) Some((old, draws)) else None
             case _ => None
         };
         let batches = match reuse {
@@ -493,6 +491,9 @@ mod Render3d.ScenePlan {
                 if (not shadow) bindFrom(g, old#layout, draws, placements, 0, n) else ();
                 { draws = draws, placements = placements, layout = old#layout }
             case None =>
+                // WhyNot: キャッシュを使える時は先頭から 1 回しか読まないので、添字で引くための配列を作らない。
+                let placed = Array.empty(Static, n);
+                copyInstances(items, placed, 0);
                 let w = newWork(g, placed);
                 discard placeSome(w, Int32.maxValue());
                 { draws = w#draws, placements = w#placements, layout = layoutOf(w#split, w#levels, w#subs) }
@@ -524,11 +525,13 @@ mod Render3d.ScenePlan {
         case Some(m) => unchecked_cast(m as Object)
     }
 
-    def refreshFrom(g: Grouping, old: SavedLayout, placed: Array[Scene3d.Instance3d, Static], draws: Array[MeshDraw, Static],
-                    shadow: Bool, i: Int32, n: Int32): Bool \ IO =
-        if (i >= n) true
-        else if (refreshOne(g, old, Array.get(i, placed), draws, shadow, i)) refreshFrom(g, old, placed, draws, shadow, i + 1, n)
-        else false
+    def refreshFrom(g: Grouping, old: SavedLayout, items: List[Scene3d.Instance3d], draws: Array[MeshDraw, Static],
+                    shadow: Bool, i: Int32): Bool \ IO = match items {
+        case Nil => true
+        case item :: rest =>
+            if (refreshOne(g, old, item, draws, shadow, i)) refreshFrom(g, old, rest, draws, shadow, i + 1)
+            else false
+    }
 
     // WhyNot: 影は isShadowCasting で選び直した後なので、材質が変わっただけなら分け直さない。
     @DontInline

@@ -9,18 +9,19 @@ pub mod Render3d.GlRows.DataTexture {
     use Render3d.{idleTargetFrames}
 
     /// GPU に置いたテクスチャ 1 枚。height = 確保した行の数・lastUsed = 最後に上げたコマの世代。
-    pub type alias DataTexture = { texId = Int32, height = Int32, lastUsed = Int64 }
+    pub type alias DataTexture = { texId = Int32, height = Int32, lastUsed = Int64, synced = Array[Int64, Static] }
 
     /// テクスチャの置き場（GL の文脈ごと・使い道ごとに 1 つ）。texturesRef = (そのコマで何番目の prepare か, 回す順) → テクスチャ・
     /// slot = [次の prepare の順, 回す順]・rowLimit = 行の数の上限（0 は未読み出し）・bufferRef = 数を詰める置き場（初めて上げる時に作る）。
     pub type alias DataTextures = {
         texturesRef = Ref[Map[(Int32, Int32), DataTexture], Static], slot = Array[Int32, Static], rowLimit = Array[Int32, Static],
-        bufferRef = Ref[Option[RenderBuf.Buf], Static]
+        bufferRef = Ref[Option[RenderBuf.Buf], Static], stream = Render3d.InstanceValues.Stream, scratch = Array[Float32, Static]
     }
 
     /// 空の置き場。
     pub def freshTextures(): DataTextures \ IO =
-        { texturesRef = Ref.fresh(Static, Map.empty()), slot = Array#{0, 0} @ Static, rowLimit = Array#{0} @ Static, bufferRef = Ref.fresh(Static, None) }
+        { texturesRef = Ref.fresh(Static, Map.empty()), slot = Array#{0, 0} @ Static, rowLimit = Array#{0} @ Static, bufferRef = Ref.fresh(Static, None),
+          stream = Render3d.InstanceValues.freshStream(), scratch = Array.repeat(Static, Render3d.InstanceValues.floatsPerInstance(), 0.0f32) }
 
     // ── 決まりの数 ──
 
@@ -64,11 +65,12 @@ pub mod Render3d.GlRows.DataTexture {
                 Ref.put(Some(made), textures#bufferRef);
                 made
         };
+        if (RenderBuf.buffer(buf).capacity() < need) Ref.put(None, textures#stream#previous) else ();
         RenderBuf.ensure(gl, buf, need);
         RenderBuf.buffer(buf)
 
     /// 次のテクスチャを、今の unit に貼って返す（そのコマの順を 1 つ進める）。高さが足りなければ置き場を確保し直す。
-    /// 中身はそのコマの prepare ごとに全部の行を書き直すので、前の行を残さない。
+    /// 確保し直した時は差分転送の同期番号も 0 に戻す。
     // WhyNot: 確保した高さを縮めない — 物の数は波で増減するので、縮めるとまた増えた時に遊びの途中で確保し直す。1 行 4 KB なので 1,000 体で 128 KB（回す 3 枚で 384 KB）で、持ち続ける代金の方が安い。
     pub def takeTexture(gl: GlContext, textures: DataTextures, gen: Int64, height: Int32): DataTexture \ IO =
         let slot = (Array.get(0, textures#slot), Array.get(1, textures#slot));
@@ -80,6 +82,7 @@ pub mod Render3d.GlRows.DataTexture {
                 if (found#height >= height) { lastUsed = gen | found }
                 else {
                     gl.texImageRgba32f(textureWidth(), height);
+                    Array.put(0i64, 0, found#synced);
                     { height = height, lastUsed = gen | found }
                 }
             case None => createTexture(gl, gen, height)
@@ -97,7 +100,7 @@ pub mod Render3d.GlRows.DataTexture {
         gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_MAG_FILTER, GlConst.NEAREST);
         gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_WRAP_S, GlConst.CLAMP_TO_EDGE);
         gl.texParameteri(GlConst.TEXTURE_2D, GlConst.TEXTURE_WRAP_T, GlConst.CLAMP_TO_EDGE);
-        { texId = texId, height = height, lastUsed = gen }
+        { texId = texId, height = height, lastUsed = gen, synced = Array#{0i64} @ Static }
 
     /// 場面を描く前に、その prepare のテクスチャを unit に貼る。None なら何もしない。
     // WhyNot: 上げる時に貼ったままに任せない — Prepared の draw と別の prepare の順は約束していない。貼り直しは場面ごとに 1 回で済む。

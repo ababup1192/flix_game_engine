@@ -134,6 +134,14 @@ mod Render3d.TestMultiMeshPlan {
         discard numberMultiMesh(out, Array.repeat(Static, 32, 0.0f32), n, Array#{0} @ Static, carry, gen, mm);
         List.range(0, 32 * n) |> List.map(i -> out.get(i))
 
+    /// GPU の境界は形の原点から測る。離れた位置の体でも原点から 1 の頂点を落とさない。
+    @Test
+    def testMultiMeshExtentCoversOriginOffset(): Unit \ {Assert, IO} =
+        let mm = crowdAt(2, 100000.0);
+        let out = FloatBuffer.allocate(64);
+        discard numberMultiMesh(out, Array.repeat(Static, 32, 0.0f32), 2, Array#{0} @ Static, freshMultiCarry(), 1i64, mm);
+        Assert.assertEq(expected = true, out.get(27) >= 1.0f32 and out.get(59) >= 1.0f32)
+
     /// MultiMesh の体の 31 個目（画素の模様で残す割合）はどの体も 1（前に scratch に残った値を使わない）。
     @Test
     def testMultiMeshDitherOpacityIsOne(): Unit \ {Assert, IO} =

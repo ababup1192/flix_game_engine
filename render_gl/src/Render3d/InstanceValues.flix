@@ -7,6 +7,7 @@
 pub mod Render3d.InstanceValues {
     import java.lang.Object
     import java.nio.FloatBuffer
+    import java.lang.ref.WeakReference
     import java.util.IdentityHashMap
     import java.util.Objects
     use Render3d.{MeshDraw}
@@ -18,6 +19,113 @@ pub mod Render3d.InstanceValues {
 
     /// 1 体の float の数。
     pub def floatsPerInstance(): Int32 = 4 * texelsPerInstance()
+
+    /// 共有の CPU バッファの各位置に最後に詰めた draw と更新番号。GL の各リングと WebGPU の先頭がそれぞれ読んだ番号を持つ。
+    /// 同じ draw は不変。影の行は法線を省くため、同じ参照でも Lit への切替時には詰め直す。
+    pub type alias Changes = {
+        keys = Array[WeakReference[Object], Static], lit = Array[Bool, Static], written = Array[Int64, Static],
+        empty = WeakReference[Object], dirty = Array[Int32, Static], valid = Int32, revision = Int64, learn = Bool
+    }
+
+    pub type alias Stream = {
+        previous = Ref[Option[Changes], Static], clock = Array[Int64, Static], retry = Array[Int32, Static],
+        next = Array[Int32, Static], ranges = Array[Int32, Static]
+    }
+
+    pub def freshStream(): Stream \ IO =
+        { previous = Ref.fresh(Static, None), clock = Array#{0i64} @ Static, retry = Array#{0} @ Static, next = Array#{0} @ Static,
+          ranges = Array.repeat(Static, 32, 0) }
+
+    /// 予約領域・MultiMesh を含む時と小さい場面では従来の一括書き込み。番号は無効化しても巻き戻さない。
+    pub def beginStream(s: Stream, n: Int32, ordinary: Bool): Option[Changes] \ IO =
+        let rev = Array.get(0, s#clock) + 1i64;
+        Array.put(rev, 0, s#clock);
+        let valid = Array.get(0, s#next);
+        Array.put(0, 0, s#next);
+        // WhyNot: 全体が動くと参照を毎回調べる方が重い。初回を除き 3/4 以上が変わったら、しばらく連続書き込みに戻す。
+        let wait = match Ref.get(s#previous) {
+            case Some(c) if c#valid > 0 and valid >= 256 => if (Array.get(0, c#dirty) * 4 >= valid * 3) 60 else 0
+            case _ => Int32.max(0, Array.get(0, s#retry) - 1)
+        };
+        Array.put(wait, 0, s#retry);
+        let changes = if (wait > 0 or not ordinary or n < 64 or n > 65536) None
+            else match Ref.get(s#previous) {
+                case Some(c) if Array.length(c#keys) >= n =>
+                    Array.put(0, 0, c#dirty);
+                    Some({ valid = valid, revision = rev, learn = Int64.remainder(rev, 32i64) == 0i64 | c })
+                case old =>
+                    let size = Int32.min(65536, Int32.max(n, Option.getWithDefault(0, Option.map(c -> 2 * Array.length(c#keys), old))));
+                    let empty = new WeakReference(unchecked_cast(s#clock as Object));
+                    Some({ keys = Array.repeat(Static, size, empty), empty = empty, dirty = Array#{0} @ Static, lit = Array.repeat(Static, size, false),
+                           written = Array.repeat(Static, size, 0i64), valid = 0, revision = rev, learn = true })
+            };
+        Ref.put(changes, s#previous);
+        changes
+
+    pub def numberChanged(c: Changes, out: FloatBuffer, scratch: Array[Float32, Static], next: Array[Int32, Static],
+                          members: MutList[MeshDraw, Static], mode: PackMode, b: SpanBatch): MeshBatch \ IO =
+        let first = Array.get(0, next);
+        let lit = match mode { case PackMode.Lit => true case PackMode.ShadowDepth => false };
+        updateFrom(c, out, scratch, members, mode, lit, b#start - first, first, first + b#count);
+        Array.put(first + b#count, 0, next);
+        { head = b#head, count = b#count, first = first }
+
+    def updateFrom(c: Changes, out: FloatBuffer, scratch: Array[Float32, Static], members: MutList[MeshDraw, Static],
+                   mode: PackMode, lit: Bool, offset: Int32, i: Int32, end: Int32): Unit \ IO =
+        if (i >= end) ()
+        else {
+            let d = MutList.get(offset + i, members);
+            let key = unchecked_cast(d as Object);
+            if (i < c#valid and Array.get(i, c#lit) == lit and Array.get(i, c#keys).refersTo(key)) ()
+            else {
+                discard out.position(i * floatsPerInstance());
+                packDraw(out, scratch, mode, d);
+                // 動く物に毎回 WeakReference を作らない。再学習まで空の印に替え、元の参照に戻っても古い値を使わない。
+                Array.put(if (c#learn or Array.get(i, c#written) == 0i64) new WeakReference(key) else c#empty, i, c#keys);
+                Array.put(lit, i, c#lit);
+                Array.put(c#revision, i, c#written);
+                Array.put(Array.get(0, c#dirty) + 1, 0, c#dirty)
+            };
+            updateFrom(c, out, scratch, members, mode, lit, offset, i + 1, end)
+        }
+
+    /// [先頭, 終端) を体の番号で渡す。転送の成功後にだけ同期済みにする。
+    pub def sendChanges(s: Stream, synced: Array[Int64, Static], send: (Int32, Int32) -> Unit \ IO): Unit \ IO =
+        match Ref.get(s#previous) {
+            case None => ()
+            case Some(c) =>
+                let n = Array.get(0, s#next);
+                let since = Array.get(0, synced);
+                if (since == 0i64) send(0, n)
+                else {
+                    let count = collectFrom(c#written, since, s#ranges, 0, 0, n);
+                    sendFrom(send, s#ranges, 0, count)
+                };
+                Array.put(c#revision, 0, synced)
+        }
+
+    // WhyNot: まばらな変更を全て別々に送るとドライバの呼び出しが増える。16 区間を超えたらまとめる。
+    def collectFrom(stamps: Array[Int64, Static], since: Int64, ranges: Array[Int32, Static], used: Int32, i: Int32, n: Int32): Int32 \ IO =
+        if (i >= n) used
+        else if (Array.get(i, stamps) <= since) collectFrom(stamps, since, ranges, used, i + 1, n)
+        else if (used > 0 and Array.get(used - 1, ranges) == i) {
+            Array.put(i + 1, used - 1, ranges);
+            collectFrom(stamps, since, ranges, used, i + 1, n)
+        } else if (used == Array.length(ranges)) {
+            Array.put(n, 1, ranges);
+            2
+        } else {
+            Array.put(i, used, ranges);
+            Array.put(i + 1, used + 1, ranges);
+            collectFrom(stamps, since, ranges, used + 2, i + 1, n)
+        }
+
+    def sendFrom(send: (Int32, Int32) -> Unit \ IO, ranges: Array[Int32, Static], i: Int32, n: Int32): Unit \ IO =
+        if (i >= n) ()
+        else {
+            send(Array.get(i, ranges), Array.get(i + 1, ranges));
+            sendFrom(send, ranges, i + 2, n)
+        }
 
     /// 値をどこまで詰めるか。Lit = 全部・ShadowDepth = world と姿勢の行だけ（影の地図は法線と色を使わない）。
     pub enum PackMode {
@@ -129,39 +237,43 @@ pub mod Render3d.InstanceValues {
     def packOrCarry(out: FloatBuffer, scratch: Array[Float32, Static], carry: MultiCarry, gen: Int64, mm: MultiMesh3d.MultiMesh3d, count: Int32): Unit \ IO =
         if (Array.get(0, carry#frame) != gen) rotateCarry(carry, gen) else ();
         let r = MultiMesh3d.fieldsOf(mm);
+        // 形の原点を中心とする立方体。中心のずれ・非一様スケール・せん断も含む上界を 27 番へ入れる。
+        let bounds = Mesh3d.bounds(r#mesh);
+        let extent = (v: Vec3.Vec3) -> Float64.max(Float64.abs(v#x), Float64.max(Float64.abs(v#y), Float64.abs(v#z)));
+        let half = Float64.max(extent(bounds#min), extent(bounds#max));
         let key = unchecked_cast(r#transforms as Object);
         let emission = Array.get(19, scratch);
         let now = Array.get(0, carry#maps);
         let held = now.get(key);
         let found = if (Objects.isNull(held)) Array.get(1, carry#maps).get(key) else held;
         let floats = count * floatsPerInstance();
-        let marker = unchecked_cast(Carried.Carried(r#colors, emission, Array.empty(Static, 0)) as Object);
+        let marker = unchecked_cast(Carried.Carried(r#colors, emission, half, Array.empty(Static, 0)) as Object);
         if (Objects.isNull(found)) {
-            packMultiFrom(out, scratch, r#transforms, r#colors, 0, count);
+            packMultiFrom(out, scratch, r#transforms, r#colors, half, 0, count);
             discard now.put(key, marker)
         } else {
-            let Carried.Carried(colors, em, data) = unchecked_cast(found as Carried);
-            if (not (isSameColors(colors, r#colors) and em == emission)) {
-                packMultiFrom(out, scratch, r#transforms, r#colors, 0, count);
+            let Carried.Carried(colors, em, size, data) = unchecked_cast(found as Carried);
+            if (not (isSameColors(colors, r#colors) and em == emission and size == half)) {
+                packMultiFrom(out, scratch, r#transforms, r#colors, half, 0, count);
                 discard now.put(key, marker)
             } else if (Array.length(data) >= floats) {
                 discard out.put(data, 0, floats);
                 discard now.put(key, found)
             } else {
                 let start = out.position();
-                packMultiFrom(out, scratch, r#transforms, r#colors, 0, count);
+                packMultiFrom(out, scratch, r#transforms, r#colors, half, 0, count);
                 let kept = takeFree(carry, floats);
                 let view = out.duplicate();
                 discard view.position(start);
                 discard view.get(kept, 0, floats);
-                discard now.put(key, unchecked_cast(Carried.Carried(r#colors, emission, kept) as Object))
+                discard now.put(key, unchecked_cast(Carried.Carried(r#colors, emission, half, kept) as Object))
             }
         };
         ()
 
-    // 控えの値 = 詰めた時の colors と emission（19 番）も持つ。鍵は transforms の参照だけなので、withMaterial・withColors・withCastShadows が
+    // 控えの値 = 詰めた時の colors と emission（19 番）と形の大きさも持つ。鍵は transforms の参照だけなので、withMaterial・withColors・withCastShadows が
     // transforms を共有したままの別の群れに、他の群れの 19 番や色を描かないための確かめ。
-    enum Carried { case Carried(Option[Vector[Float64]], Float32, Array[Float32, Static]) }
+    enum Carried { case Carried(Option[Vector[Float64]], Float32, Float64, Array[Float32, Static]) }
 
     // WhyNot: colors を中身で比べない — 詰めるのと同じ代金になる。Option の包みも作り直されうるので中の Vector の参照で見る。
     def isSameColors(a: Option[Vector[Float64]], b: Option[Vector[Float64]]): Bool \ IO = match (a, b) {
@@ -175,7 +287,7 @@ pub mod Render3d.InstanceValues {
         let dropped = Array.get(1, carry#maps);
         let kept = Array.get(0, carry#maps);
         dropped.values().toArray() |> Array.forEach(v -> {
-            let Carried.Carried(_, _, data) = unchecked_cast(v as Carried);
+            let Carried.Carried(_, _, _, data) = unchecked_cast(v as Carried);
             if (Array.length(data) > 0 and not kept.containsValue(v)) Ref.put(data :: Ref.get(carry#free), carry#free) else ()
         });
         Array.put(kept, 1, carry#maps);
@@ -192,17 +304,17 @@ pub mod Render3d.InstanceValues {
             case Nil => Array.empty(Static, floats)
         }
 
-    def packMultiFrom(out: FloatBuffer, scratch: Array[Float32, Static], t: Vector[Float64], colors: Option[Vector[Float64]], i: Int32, end: Int32): Unit \ IO =
+    def packMultiFrom(out: FloatBuffer, scratch: Array[Float32, Static], t: Vector[Float64], colors: Option[Vector[Float64]], half: Float64, i: Int32, end: Int32): Unit \ IO =
         if (i >= end) ()
         else {
-            packMultiOne(out, scratch, t, colors, i);
-            packMultiFrom(out, scratch, t, colors, i + 1, end)
+            packMultiOne(out, scratch, t, colors, half, i);
+            packMultiFrom(out, scratch, t, colors, half, i + 1, end)
         }
 
     // 1 体の 3×4（行優先）を、packDraw と同じ 32 個の並び（world の列・法線の行列の列・tint）にする。15・19・23・27・31 は numberMultiMesh が先に置く。
     // WhyNot: 末尾を呼び出しで終えない — 物の数だけ回る packMultiFrom のループが JIT から外れる（docs/performance.md の 13 節）。
     @DontInline
-    def packMultiOne(out: FloatBuffer, scratch: Array[Float32, Static], t: Vector[Float64], colors: Option[Vector[Float64]], i: Int32): Unit \ IO =
+    def packMultiOne(out: FloatBuffer, scratch: Array[Float32, Static], t: Vector[Float64], colors: Option[Vector[Float64]], half: Float64, i: Int32): Unit \ IO =
         let o = i * 12;
         let a = Vector.get(o, t); let b = Vector.get(o + 1, t); let c = Vector.get(o + 2, t);
         let d = Vector.get(o + 4, t); let e = Vector.get(o + 5, t); let f = Vector.get(o + 6, t);
@@ -213,6 +325,10 @@ pub mod Render3d.InstanceValues {
         put(8, c); put(9, f); put(10, k); Array.put(0.0f32, 11, scratch);
         put(12, Vector.get(o + 3, t)); put(13, Vector.get(o + 7, t)); put(14, Vector.get(o + 11, t));
         putNormalOf(a, b, c, d, e, f, g, h, k, scratch);
+        let row = (x: Float64, y: Float64, z: Float64) -> Float64.abs(x) + Float64.abs(y) + Float64.abs(z);
+        // 大きい座標ほど view・projection の乗算順による丸め誤差を多く見込む。
+        let margin = row(Vector.get(o + 3, t), Vector.get(o + 7, t), Vector.get(o + 11, t)) * 0.00001;
+        put(27, half * Float64.max(row(a, b, c), Float64.max(row(d, e, f), row(g, h, k))) * 1.0001 + margin);
         // WhyNot: 色の無い群れで colorAt を呼ばない — 白の Color を体ごとに 1 つ作り、putTint はその欄を読んで白と分かるだけになる。
         match colors {
             case Some(cs) if Vector.length(cs) >= i * 3 + 3 => putTint(MultiMesh3d.colorAt(colors, i), scratch)

@@ -35,7 +35,7 @@ mod Render3d.TestGlslPinned {
 
     @Test
     def testMaterialVertexSourcesAreUnchanged(): Unit \ Assert =
-        Assert.assertEq(expected = "77e214358714ce62bad4601768da73becfeb5718c4142f542f5444643ee3c7ef" :: "ffa5e260aa177f765379bcc6923949022f0066cacf54ae817cd440538071a74f" :: "ef40420c97968778eaef706f47c62a81c17be9abf8668ff0c7e0a7127e1d1bc6" :: "69d5f0075d0bb1650b97a3a05efb0a81aa32eaa0be4a5467cab1fa936f460cc8" :: Nil,
+        Assert.assertEq(expected = "c848470d731d046825eb923c6845f84b6003d76e3e9f2fd60fd400fdac9baf20" :: "ffa5e260aa177f765379bcc6923949022f0066cacf54ae817cd440538071a74f" :: "577f36bd5421ed3fab673110a116ad08b325a6e583c7b99cbcae64af2dd35fb7" :: "69d5f0075d0bb1650b97a3a05efb0a81aa32eaa0be4a5467cab1fa936f460cc8" :: Nil,
             ((false, false) :: (true, false) :: (false, true) :: (true, true) :: Nil)
                 |> List.map(k -> { let (skinned, uv) = k; sha256(Render3dGlsl.materialVertexSource({ skinned = skinned, uv = uv, lightmap = false })) }))
 

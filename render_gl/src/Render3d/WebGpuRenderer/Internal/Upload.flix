@@ -25,10 +25,16 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
         let bytes = Render3d.InstanceValues.countOf(plan) * Render3dWgsl.instanceBytes();
         let raw = cpuInstancesFor(r, bytes);
         let out = raw.asFloatBuffer();
-        let next = Array#{0} @ Static;
+        let stream = stagingOf(r)#stream;
+        let next = stream#next;
         let reserved = MutList.empty(Static);
         let {scratch = scratch | _} = stagingOf(r);
-        let numbered = Render3d.InstanceValues.mapBatchesWithMultiMeshes(mode -> numberSpan(out, scratch, Int32.maxValue(), next, members, mode),
+        let changes = Render3d.InstanceValues.beginStream(stream, bytes / Render3dWgsl.instanceBytes(), List.isEmpty(plan#multis));
+        let number = match changes {
+            case None => numberSpan(out, scratch, Int32.maxValue(), next, members)
+            case Some(c) => Render3d.InstanceValues.numberChanged(c, out, scratch, next, members)
+        };
+        let numbered = Render3d.InstanceValues.mapBatchesWithMultiMeshes(number,
             Render3d.WebGpuRenderer.Simulations.numberMultiMesh(r, out, next, reserved), plan);
         let tables = tablesOf(r, host);
         let ctx = Render3d.SceneList.withCarriedCopyOf(carried, contextWith(tables, source, numbered#cmd#scene));
@@ -55,6 +61,7 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
         if (held.capacity() >= bytes) held
         else {
             let grown = directBytes(Int32.max(bytes, 2 * held.capacity()));
+            Ref.put(None, stagingOf(r)#stream#previous);
             Array.put(grown, 0, cpuInstances);
             grown
         }
@@ -72,8 +79,17 @@ pub mod Render3d.WebGpuRenderer.Internal.Upload {
             Array.put(createInstanceBuffer(gpu, Int32.max(bytes, 2 * capacity)), 0, instances)
         } else ();
         let at = Array.get(0, instanceUsed);
+        let {stream = stream, synced = synced | _} = stagingOf(r);
+        if (bytes > capacity) Array.put(0i64, 0, synced) else ();
         if (bytes <= 0) ()
-        else Render3d.WebGpuRenderer.Simulations.writeInstances(r, Array.get(0, instances), at, data, bytes, reserved);
+        else if (at == 0 and not Option.isEmpty(Ref.get(stream#previous)) and List.isEmpty(reserved)) {
+            let unit = Render3dWgsl.instanceBytes();
+            Render3d.InstanceValues.sendChanges(stream, synced, (first, end) ->
+                gpu.writeBuffer(Array.get(0, instances), Int32.toInt64(first * unit), data, first * unit, (end - first) * unit))
+        } else {
+            Array.put(0i64, 0, synced);
+            Render3d.WebGpuRenderer.Simulations.writeInstances(r, Array.get(0, instances), at, data, bytes, reserved)
+        };
         Array.put(at + bytes, 0, instanceUsed);
         at / Render3dWgsl.instanceBytes()
 

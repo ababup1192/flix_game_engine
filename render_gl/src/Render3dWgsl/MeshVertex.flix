@@ -26,6 +26,7 @@ mod Render3dWgsl.MeshVertex {
         ShaderGen.Wgsl.clipFromGlSource() +
         "@vertex fn vs_main(v: R3dVertexIn) -> R3dLitOut {\n" +
         instancePrelude() +
+        (if (skinned or psx) "" else rejectOutside("R3dLitOut")) +
         skinPrelude(skinned) +
         "    let world = model * " + local#position + ";\n" +
         "    var o: R3dLitOut;\n" +
@@ -72,6 +73,7 @@ mod Render3dWgsl.MeshVertex {
         ShaderGen.Wgsl.clipFromGlSource() +
         "@vertex fn vs_main(v: R3dVertexIn) -> R3dMaterialOut {\n" +
         instancePrelude() +
+        (if (skinned or psx or wind) "" else rejectOutside("R3dMaterialOut")) +
         skinPrelude(skinned) +
         (if (wind)
             "    let localPosition = " + local#position + ";\n" +
@@ -172,6 +174,21 @@ mod Render3dWgsl.MeshVertex {
         "    @location(8) normal1: vec4f,\n" +
         "    @location(9) normal2: vec4f,\n" +
         "    @location(10) tint: vec4f,\n"
+
+    /// MultiMesh の各体を同次クリップ座標で判定する。w の変化分も足し、完全に外の時だけ全頂点を同じ外側の点へ送る。
+    def rejectOutside(output: String): String =
+        "    if (v.normal2.w > 0.0) {\n" +
+        "        let view = r3dCamera.uView;\n" +
+        "        let proj = r3dCamera.uProj;\n" +
+        "        let center = proj * (view * model[3]);\n" +
+        "        let r = (abs(view[0]) + abs(view[1]) + abs(view[2])) * v.normal2.w;\n" +
+        "        let span = abs(proj[0]) * r.x + abs(proj[1]) * r.y + abs(proj[2]) * r.z + abs(proj[3]) * r.w;\n" +
+        "        if (any(abs(center.xyz) > center.www + span.xyz + span.www + vec3f(0.001))) {\n" +
+        "            var clipped: " + output + ";\n" +
+        "            clipped.position = vec4f(2.0, 2.0, 2.0, 1.0);\n" +
+        "            return clipped;\n" +
+        "        }\n" +
+        "    }\n"
 
     /// main の頭: 1 体ごとの値から model と法線の行列を組む。
     def instancePrelude(): String =

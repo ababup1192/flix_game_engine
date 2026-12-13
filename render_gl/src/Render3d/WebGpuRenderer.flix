@@ -237,6 +237,7 @@ pub mod Render3d.WebGpuRenderer {
         cpuCamera = ByteBuffer,
         cpuPaste = ByteBuffer,
         cpuInstances = Array[ByteBuffer, Static],
+        stream = Render3d.InstanceValues.Stream, synced = Array[Int64, Static],
         cpuPoses = Array[ByteBuffer, Static],
         scratch = Array[Float32, Static],
         multiCarry = Render3d.InstanceValues.MultiCarry

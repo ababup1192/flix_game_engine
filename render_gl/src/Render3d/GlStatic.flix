@@ -137,6 +137,7 @@ mod Render3d.GlStatic {
         let width = Render3d.GlRows.DataTexture.textureWidth();
         let out = Render3d.GlRows.DataTexture.bufferFor(gl, instances, height * width * 4);
         discard out.clear();
+        Ref.put(None, instances#stream#previous);
         discard out.put(rows#instances.asFloatBuffer());
         discard out.position(0);
         discard out.limit(height * width * 4);

@@ -164,7 +164,8 @@ mod Render3d.Internal.SimulationRunner.TestSimulationKernelsDawn {
         let buf = FloatBuffer.allocate(floats);
         let scratch = Array.repeat(Static, Render3d.InstanceValues.floatsPerInstance(), 0.0f32);
         discard Render3d.InstanceValues.numberMultiMesh(buf, scratch, n, Array#{0} @ Static, Render3d.InstanceValues.freshMultiCarry(), 0i64, mm);
-        Vector.range(0, floats) |> Vector.map(i -> buf.get(i))
+        // compute は形を共有しないので個別カリングを無効にする。27 番も 0 と比較し、未初期化を検出する。
+        Vector.range(0, floats) |> Vector.map(i -> if (Int32.remainder(i, 32) == 27) 0.0f32 else buf.get(i))
 
     @Test
     def testPackMatchesInstanceValuesPacking(): Unit \ {Assert, IO} =

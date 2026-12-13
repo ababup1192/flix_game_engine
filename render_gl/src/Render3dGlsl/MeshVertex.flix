@@ -92,6 +92,18 @@ mod Render3dGlsl.MeshVertex {
         "flat out float vEmissionIntensity;\n" +
         "flat out float vDither;\n"
 
+    /// MultiMesh の各体を同次クリップ座標で判定する。w の変化分も足し、完全に外の時だけ全頂点を同じ外側の点へ送る。
+    def rejectOutside(): String =
+        "    if (instanceNormal2.w > 0.0) {\n" +
+        "        mat4 vp = uProj * uView;\n" +
+        "        vec4 center = vp * model[3];\n" +
+        "        vec4 span = (abs(vp[0]) + abs(vp[1]) + abs(vp[2])) * instanceNormal2.w;\n" +
+        "        if (any(greaterThan(abs(center.xyz), center.www + span.xyz + span.www + vec3(0.001)))) {\n" +
+        "            gl_Position = vec4(2.0, 2.0, 2.0, 1.0);\n" +
+        "            return;\n" +
+        "        }\n" +
+        "    }\n"
+
     /// main の頭: 1 体ごとの値を読む。model = world の行列・normalMatrix = 法線の行列。
     def instancePrelude(): String =
         let texel = (i: Int32) -> "texelFetch(uInstanceTexture, instanceAt + ivec2(${i}, 0), 0)";
@@ -153,6 +165,7 @@ mod Render3dGlsl.MeshVertex {
         "out vec3 vColor;\n" +
         "void main() {\n" +
         instancePrelude() +
+        (if (parts#wind or parts#psx or parts#prelude != "") "" else rejectOutside()) +
         (if (parts#vertexTint) "    vTint = instanceTint.rgb * aTint;\n" else "") +
         parts#prelude +
         (if (parts#wind)

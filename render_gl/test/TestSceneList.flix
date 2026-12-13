@@ -505,6 +505,57 @@ mod Render3d.TestSceneList {
     def testOtherShapeSplitsSameKey(): Unit \ {Assert, IO} =
         Assert.assertEq(expected = 2, List.length(groupedOrder(on(triangle(1.0), materialOf(0.1)) :: on(triangle(2.0), materialOf(0.1)) :: Nil)))
 
+    /// GL の各リングは独立。別の体を挟んで元の参照に戻る時と、影から色に戻る時にも詰め直す。
+    @Test
+    def testStreamTracksEachDestination(): Unit \ {Assert, IO} =
+        let stream = Render3d.InstanceValues.freshStream();
+        let original = drawOf(triangle(1.0));
+        let other = { poseRow = 5 | original };
+        let out = FloatBuffer.allocate(32 * 65);
+        let scratch = Array.repeat(Static, 32, 0.0f32);
+        let a = Array#{0i64} @ Static;
+        let b = Array#{0i64} @ Static;
+        let upload = (target, d, mode, n) -> {
+            let members: MutList[Render3d.MeshDraw, Static] = MutList.empty(Static);
+            List.range(0, n) |> List.forEach(i -> MutList.push(if (i == 31) d else original, members));
+            let c = match Render3d.InstanceValues.beginStream(stream, n, true) { case Some(x) => x case None => bug!("stream") };
+            discard Render3d.InstanceValues.numberChanged(c, out, scratch, stream#next, members, mode,
+                { head = original, start = 0, count = n });
+            let sent = MutList.empty(Static);
+            Render3d.InstanceValues.sendChanges(stream, target, (first, end) -> MutList.push((first, end), sent));
+            MutList.toList(sent)
+        };
+        Assert.assertEq(expected = (0, 65) :: Nil, upload(a, original, PackMode.Lit, 65));
+        Assert.assertEq(expected = (0, 65) :: Nil, upload(b, original, PackMode.Lit, 65));
+        Assert.assertEq(expected = Nil, upload(a, original, PackMode.Lit, 65));
+        Assert.assertEq(expected = (31, 32) :: Nil, upload(b, other, PackMode.Lit, 65));
+        Assert.assertEq(expected = 5.0f32, out.get(32 * 31 + 23));
+        Assert.assertEq(expected = (31, 32) :: Nil, upload(a, original, PackMode.Lit, 65));
+        Assert.assertEq(expected = 0.0f32, out.get(32 * 31 + 23));
+        Assert.assertEq(expected = (0, 64) :: Nil, upload(b, original, PackMode.ShadowDepth, 64));
+        Assert.assertEq(expected = (0, 65) :: Nil, upload(b, original, PackMode.Lit, 65));
+        discard Render3d.InstanceValues.beginStream(stream, 65, false);
+        Assert.assertEq(expected = (0, 65) :: Nil, upload(a, original, PackMode.Lit, 65))
+
+    /// 全体を動かす場面では一括書き込みへ戻り、その後に再び差分を試せる。
+    @Test
+    def testStreamRetriesAfterBusyFrames(): Unit \ {Assert, IO} =
+        let stream = Render3d.InstanceValues.freshStream();
+        let out = FloatBuffer.allocate(32 * 256);
+        let scratch = Array.repeat(Static, 32, 0.0f32);
+        let fill = (d: Render3d.MeshDraw) -> {
+            let members: MutList[Render3d.MeshDraw, Static] = MutList.empty(Static);
+            List.range(0, 256) |> List.forEach(_ -> MutList.push(d, members));
+            let c = match Render3d.InstanceValues.beginStream(stream, 256, true) { case Some(x) => x case None => bug!("stream") };
+            discard Render3d.InstanceValues.numberChanged(c, out, scratch, stream#next, members, PackMode.Lit,
+                { head = d, start = 0, count = 256 })
+        };
+        fill(drawOf(triangle(1.0)));
+        fill(drawOf(triangle(2.0)));
+        Assert.assertEq(expected = true, Option.isEmpty(Render3d.InstanceValues.beginStream(stream, 256, true)));
+        List.range(0, 59) |> List.forEach(_ -> { discard Render3d.InstanceValues.beginStream(stream, 256, true) });
+        fill(drawOf(triangle(1.0)))
+
     /// numberSpan は上限で止まる（3 体の範囲を上限 4 で 2 回詰めると、2 回目は 1 体だけ）。
     @Test
     def testNumberSpanStopsAtCapacity(): Unit \ {Assert, IO} =

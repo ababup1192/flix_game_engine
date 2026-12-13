@@ -17,7 +17,7 @@ pub mod Render3d.GlRows.Instancing {
     pub def rowsFor(count: Int32): Int32 =
         (count + instancesPerRow() - 1) / instancesPerRow()
 
-    /// 今の prepare の全部の batch に番号を振り、1 体ごとの値をテクスチャへ 1 回で上げて、振り終えた plans とテクスチャの番号と、詰めた値の入れ物（次のコマの upload まで中身が残る）を返す。描く物が無ければテクスチャを作らず None。
+    /// 今の prepare の全部の batch に番号を振り、1 体ごとの値をテクスチャへ上げて、振り終えた plans とテクスチャの番号と、詰めた値の入れ物（次のコマの upload まで中身が残る）を返す。描く物が無ければテクスチャを作らず None。
     /// テクスチャに入り切らない batch の物は描かない（1 回知らせる）。members = batch の描く物（Render3d.ScenePlan.Grouped#members）。
     pub def upload(gl: GlContext, state: State, gen: Int64, plans: List[ScenePlan[SpanBatch]], members: MutList[MeshDraw, Static]): (List[ScenePlan[MeshBatch]], Option[Int32], Option[FloatBuffer]) \ IO =
         let total = List.sumWith(countOf, plans);
@@ -48,14 +48,43 @@ pub mod Render3d.GlRows.Instancing {
         let width = if (rows == 1) kept * texelsPerInstance() else textureWidth();
         let out = bufferFor(gl, textures, rows * textureWidth() * 4);
         discard out.clear();
-        let scratch = Array.repeat(Static, texelsPerInstance() * 4, 0.0f32);
-        let next = Array#{0} @ Static;
-        let numbered = plans |> List.map(mapBatchesWithMultiMeshes(numberSpan(out, scratch, capacity, next, members), numberMultiMesh(out, scratch, capacity, next, multiCarry, gen)));
+        let scratch = textures#scratch;
+        let stream = textures#stream;
+        let next = stream#next;
+        let changes = Render3d.InstanceValues.beginStream(stream, kept, total <= capacity and List.forAll(p -> List.isEmpty(p#multis), plans));
+        let number = match changes {
+            case None => numberSpan(out, scratch, capacity, next, members)
+            case Some(c) => Render3d.InstanceValues.numberChanged(c, out, scratch, next, members)
+        };
+        let numbered = plans |> List.map(mapBatchesWithMultiMeshes(number, numberMultiMesh(out, scratch, capacity, next, multiCarry, gen)));
         discard out.position(0);
         discard out.limit(rows * width * 4);
         gl.activeTexture(GlConst.TEXTURE0 + instanceTextureUnit());
         let texture = takeTexture(gl, textures, gen, heightFor(limit, rows));
-        gl.texSubImageRgba32f(0, 0, width, rows, out);
+        match changes {
+            case None =>
+                Array.put(0i64, 0, texture#synced);
+                gl.texSubImageRgba32f(0, 0, width, rows, out)
+            case Some(_) =>
+                Render3d.InstanceValues.sendChanges(stream, texture#synced, sendRange(gl, out));
+                discard out.position(0);
+                discard out.limit(rows * width * 4)
+        };
         gl.activeTexture(GlConst.TEXTURE0);
         (numbered, Some(texture#texId), Some(out))
+
+    /// 先頭と末尾の端数の行だけ分け、中間の完全な行は一緒に送る。
+    def sendRange(gl: GlContext, out: FloatBuffer, first: Int32, end: Int32): Unit \ IO =
+        if (first >= end) ()
+        else {
+            let row = instancesPerRow();
+            let x = Int32.remainder(first, row);
+            let w = Int32.min(end - first, row - x);
+            let h = if (w == row) (end - first) / row else 1;
+            let stop = first + w * h;
+            discard out.limit(stop * texelsPerInstance() * 4);
+            discard out.position(first * texelsPerInstance() * 4);
+            gl.texSubImageRgba32f(x * texelsPerInstance(), first / row, w * texelsPerInstance(), h, out);
+            sendRange(gl, out, stop, end)
+        }
 }
