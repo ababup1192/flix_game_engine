@@ -1,0 +1,15 @@
+config_version=5
+[application]
+config/name="Crossing"
+run/main_scene="res://main.tscn"
+[display]
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/vsync/vsync_mode=1
+window/size/resizable=false
+window/dpi/allow_hidpi=false
+[rendering]
+renderer/rendering_method="forward_plus"
+rendering_device/driver.macos="metal"
+anti_aliasing/quality/msaa_3d=2
+environment/defaults/default_clear_color=Color(0.02,0.05,0.12,1)

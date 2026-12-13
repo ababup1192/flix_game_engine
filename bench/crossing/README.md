@@ -1,0 +1,55 @@
+# CROSSING ｜ 渋谷交差点と路地
+
+Apple Silicon Mac 向けの描画サンプル。交差点は駅前をモチーフにした架空の街区。路地は FGE 単独の別シーンで、昼の光と近距離の質感を確認する。
+
+## 準備
+
+リポジトリ直下の `make sync-engine-full` でエンジンを同期する。JDK、Node.js、録画には ffmpeg と ffprobe が必要。比較には Godot 4.7.2 と Unity 6000.6.12f1 を使用した。実行ファイルは環境変数 GODOT と UNITY で指定できる。
+
+```sh
+cd bench/crossing
+./prepare.sh
+../../bin/flix build-fatjar
+./unity.sh build
+```
+
+## FGE で見る
+
+```sh
+STREET=play ./fge.sh
+CROSSING_SEED=49535 STREET=play ./fge.sh
+STREET=alley ./fge.sh
+```
+
+play は約60秒で終了。起動時に毎回、別の歩行者の動きを生成する。シードを指定すれば再現できる。生成したルートは次に生成するまで全プレイヤーで共有する。alley は非表示で路地の静止画を debug/alley に書き出す。
+
+## 比較と録画
+
+交差点のメッシュ、テクスチャ、カメラ、アニメーションを共通化した。高さ16.8 m、垂直画角1.09 rad。座標系は +Z が前方で Godot では Z を反転する。全プレイヤーが点光源8灯のうち2灯を先頭車に追従させる。静止物の反射には上下を反転したメッシュと半透明の舗装を使う。
+
+- FGE は MultiMesh3d、Dawn / Metal、平行光源と点光源2灯のシャドウマップ、GTAO、FXAA、ブルームを使用。
+- Godot は MultiMesh、Forward+ / Metal、平行光源と点光源2灯の影、SSAO、2x MSAA、グローを使用。
+- Unity は Built-in / Metal。CommandBuffer.DrawMeshInstanced、8灯を計算する専用シェーダー、GrabPass とブルームを使用。リアルタイムのシャドウマップと SSAO は使わない。
+
+各エンジンの描画内容や照明の強さは一致しないため、結果には実装と画質設定の差が含まれる。
+
+```sh
+node city.mjs
+for engine in fge godot unity; do
+    STREET=run "./$engine.sh" >"debug/$engine-run.log" 2>&1 || exit 1
+done
+python3 measure.py
+./record.sh fge godot unity alley
+open debug/compare/index.html
+```
+
+run は垂直同期を維持し、録画せずに1800ステップを実行。1回の更新でシーンが1/30秒進む。先頭120回を除いた更新間隔から平均更新数と95パーセンタイルを集計する。GPU単体の時間や実際にディスプレイに提示された枚数は測らない。Godot と Unity では120fpsを上限に設定。Retina 2倍を前提に FGE の windowScale を0.5にしており、実際の解像度が1920×1080と異なるログは集計を中止する。
+
+録画は非表示で別に実行する。交差点の前半は横断中の12〜16秒、後半は車が走る34〜38秒を切り出す。FGE はキャプチャ枚数の制約から2回に分割する。路地は4秒。いずれも30fps。中間データは debug 以下に数GBできる。比較ページを持ち出す場合は debug/compare ごとコピーする。
+
+## データと動作
+
+- city.mjs と alley.mjs は geometry.mjs の形状生成を共有する。頂点数とインデックス数が uint32、各頂点は位置・法線・線形RGB・UV の float32 計11要素、その後に uint32 インデックス。すべてリトルエンディアン。
+- crowd.mjs が736人のうち480人を横断歩道へ、256人を歩道へ配置する。近傍グリッドを使い、前方の人に応じて速度と横方向の進路を調整する。信号に間に合うよう最低速度を設ける。厳密な衝突判定や障害物の経路探索はなく、人や物が重なる場合がある。
+- .route は uint32 の件数と、各ルートの始点XZ、変位XZ、向き、縮尺、歩行者ID、開始秒、所要秒の float32 計9要素。walk.track は毎秒30回、各人の X、Z、向き、手足の振りを float32 で格納する。準備時に計算するため、群衆の経路計算は描画ベンチに含まれない。84台の車は各エンジンで発進時刻と加速度から位置を計算する。
+- assets 内の atlas.png、facade.png、lane.png は生成した素材。Crossing.java は書体、路面、光の筋の透過率を生成する。路地はひさし、看板、配管、室外機、自転車などを立体化。窓の内側はテクスチャで、光の筋は半透明の面による近似。路地に群衆は登場しない。
