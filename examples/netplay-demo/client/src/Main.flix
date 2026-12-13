@@ -14,7 +14,7 @@ pub def main(): Unit \ IO =
         let wsUrl = envOr("WS_URL", "ws://127.0.0.1:8080/ws");
         let autoMove = envOr("AUTO_MOVE", "false") == "true";
         run {
-            App.launchForBench(GameClient.app(wsUrl, autoMove))
+            App.launchWithNet(GameClient.netStep, GameClient.app(wsUrl, autoMove))
         } with LwjglLayer.withProject(".")
           with Fs.FileRead.runWithIO
           with Fs.FileWrite.runWithIO

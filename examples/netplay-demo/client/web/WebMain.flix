@@ -1,11 +1,15 @@
 // WebMain — ブラウザ（TeaVM Wasm）クライアントのエントリポイント。
-// GameClient は PC と完全共有し、通信ハンドラだけ WebNet.runWithIO に差し替える。
+// GameClient は PC と完全共有し、App.launchWithNetAndDevTools + WebNet.runWithIO で起動する。
 mod WebMain {
     use fge::{App, WebFs, WebLayer, WebNet}
 
     pub def main(): Unit \ IO =
         run {
-            App.launchForBench(GameClient.app("ws://127.0.0.1:8080/ws", true))
+            App.launchWithNetAndDevTools(
+                App.DevTools.none(),
+                GameClient.netStep,
+                GameClient.app("ws://127.0.0.1:8080/ws", true)
+            )
         } with WebLayer.withProject(".")
           with WebFs.runFileRead
           with WebFs.runFileWrite

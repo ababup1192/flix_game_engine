@@ -1,4 +1,4 @@
-// TestGameClientMock — WebSocket.runMock を使って実ソケット無しで GameClient.step を決定論テストする。
+// TestGameClientMock — 純粋関数 GameClient.netStep を実ソケット無しで決定論テストする。
 mod TestGameClientMock {
     use fge::{App, WebSocket}
     use Plugin.NetplayCore.{Envelope, FrameBatch, Snapshot}
@@ -8,7 +8,7 @@ mod TestGameClientMock {
         { dt = dt | App.emptyFrame() }
 
     @Test
-    def testMockSnapAndBatchRestoreAndAdvanceWorld(): Unit \ Assert =
+    def testPureNetStepSnapAndBatchRestoreAndAdvanceWorld(): Unit \ Assert =
         let w0 = Shared.GameWorld.initialWorld();
         let snap: Snapshot = {
             targetClientId = 7,
@@ -26,15 +26,18 @@ mod TestGameClientMock {
             :: Plugin.NetplayCore.encodeFrameBatchWire(Shared.GameProtocol.encodeCmd, batch)
             :: Nil;
 
-        let (st1, log) = WebSocket.runMock(incoming, () -> {
-            let st0 = GameClient.initialState("ws://127.0.0.1:8080/ws", false);
-            GameClient.step(dummyFrame(0.05), st0)
-        });
+        let st0 = GameClient.initialState("ws://127.0.0.1:8080/ws", false);
+        let netIn: WebSocket.NetInput = { state = WebSocket.State.Open, incoming = incoming };
+        let (st1, cmds) = GameClient.netStep(dummyFrame(0.05), netIn, st0);
 
         let expectedWorld = Shared.GameWorld.stepFrame(1, joinEnv :: Nil, w0);
         let hashOk = Shared.GameWorld.stateHashOf(st1#world) == Shared.GameWorld.stateHashOf(expectedWorld);
+        let connectIssued = List.exists(c -> match c {
+            case WebSocket.NetCommand.Connect("ws://127.0.0.1:8080/ws") => true
+            case _ => false
+        }, cmds);
         Assert.assertEq(
-            expected = (7, 1, GameClient.NetStatus.OnlineOk, 1, true, 1),
-            (st1#myClientId, st1#snapCount, st1#status, st1#batchCount, hashOk, List.length(log#connectedUrls))
+            expected = (7, 1, GameClient.NetStatus.OnlineOk, 1, true, true),
+            (st1#myClientId, st1#snapCount, st1#status, st1#batchCount, hashOk, connectIssued)
         )
 }

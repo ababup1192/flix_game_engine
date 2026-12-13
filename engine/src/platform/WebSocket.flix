@@ -12,6 +12,19 @@ pub mod WebSocket {
     /// 接続を識別する番号（connect が返す）。
     pub type alias SocketId = Int32
 
+    /// 1 フレーム分の受信状態（純粋なゲーム更新へ渡す値）。
+    pub type alias NetInput = {
+        state = State,
+        incoming = List[Vector[Int8]]
+    }
+
+    /// 純粋なゲーム更新からエンジン境界へ返す通信要求。
+    pub enum NetCommand with Eq {
+        case Connect(String)
+        case Send(Vector[Int8])
+        case Close
+    }
+
     /// バイナリ WebSocket クライアント通信の effect。
     pub eff Client {
         /// 指定した ws:// または wss:// URL へ非同期に接続を開始し、接続 ID を返す。

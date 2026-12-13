@@ -1,5 +1,5 @@
-// GameClient — PC（LwjglNet）とブラウザ（WebNet / Wasm）で完全共有するマルチプレイクライアント。
-// 通信は WebSocket.Client effect だけを呼ぶため、実行環境の差し替えや WebSocket.runMock での単体テストがそのまま動く。
+// GameClient — PC（LwjglNet）とブラウザ（WebNet / Wasm）で完全共有する純粋なマルチプレイクライアント。
+// 通信 I/O は App.launchWithNet のフレーム境界に委譲し、netStep・App ともに純粋（App[ClientState, {}]）に保つ。
 pub mod GameClient {
     use fge::{App, Color, GameEngine, Hash01, PhysicsWorld3d, RawDraw, Render, RigidBody3d, WebSocket}
     use Plugin.NetplayCore.{ClientId, Downlink}
@@ -15,7 +15,7 @@ pub mod GameClient {
     pub type alias ClientState = {
         wsUrl = String,
         autoMove = Bool,
-        sockId = Int32,
+        connectRequested = Bool,
         status = NetStatus,
         myClientId = ClientId,
         nextSeq = Int32,
@@ -29,7 +29,7 @@ pub mod GameClient {
     pub def initialState(wsUrl: String, autoMove: Bool): ClientState = {
         wsUrl = wsUrl,
         autoMove = autoMove,
-        sockId = 0,
+        connectRequested = false,
         status = NetStatus.Connecting,
         myClientId = 0,
         nextSeq = 1,
@@ -43,69 +43,63 @@ pub mod GameClient {
     def isOnline(st: ClientState): Bool =
         st#status != NetStatus.Connecting
 
-    def drainInbox(st: ClientState): ClientState \ WebSocket.Client =
-        if (st#sockId <= 0) st
-        else match WebSocket.Client.pollBytes(st#sockId) {
-            case None => st
-            case Some(wire) =>
-                let nextSt = match Plugin.NetplayCore.decodeDownlink(Shared.GameProtocol.decodeCmd, wire) {
-                    case Err(_) => st
-                    case Ok(Downlink.Snap(snap)) =>
-                        match Shared.GameWorld.decodeSnapshot(snap#worldBytes) {
-                            case Err(_) => { status = NetStatus.OnlineDesync | st }
-                            case Ok(w) =>
-                                let h = Shared.GameWorld.stateHashOf(w);
-                                let nextStatus = if (h == snap#expectedHash) NetStatus.OnlineOk else NetStatus.OnlineDesync;
-                                {
-                                    myClientId = snap#targetClientId,
-                                    snapCount = st#snapCount + 1,
-                                    status = nextStatus,
-                                    world = w
-                                    | st
-                                }
+    def applyIncoming(wire: Vector[Int8], st: ClientState): ClientState =
+        match Plugin.NetplayCore.decodeDownlink(Shared.GameProtocol.decodeCmd, wire) {
+            case Err(_) => st
+            case Ok(Downlink.Snap(snap)) =>
+                match Shared.GameWorld.decodeSnapshot(snap#worldBytes) {
+                    case Err(_) => { status = NetStatus.OnlineDesync | st }
+                    case Ok(w) =>
+                        let h = Shared.GameWorld.stateHashOf(w);
+                        let nextStatus = if (h == snap#expectedHash) NetStatus.OnlineOk else NetStatus.OnlineDesync;
+                        {
+                            myClientId = snap#targetClientId,
+                            snapCount = st#snapCount + 1,
+                            status = nextStatus,
+                            world = w
+                            | st
                         }
-                    case Ok(Downlink.Batch(batch)) =>
-                        if (batch#frame <= st#world#frame) st
-                        else {
-                            let w1 = Shared.GameWorld.stepFrame(batch#frame, batch#commands, st#world);
-                            { batchCount = st#batchCount + 1, world = w1 | st }
-                        }
-                };
-                drainInbox(nextSt)
+                }
+            case Ok(Downlink.Batch(batch)) =>
+                if (batch#frame <= st#world#frame) st
+                else {
+                    let w1 = Shared.GameWorld.stepFrame(batch#frame, batch#commands, st#world);
+                    { batchCount = st#batchCount + 1, world = w1 | st }
+                }
         }
 
-    def sendCmd(cmd: GameCmd, st: ClientState): ClientState \ WebSocket.Client =
-        if (not isOnline(st) or st#sockId <= 0 or st#myClientId <= 0) st
+    def queueCmd(cmd: GameCmd, st: ClientState, acc: List[WebSocket.NetCommand]): (ClientState, List[WebSocket.NetCommand]) =
+        if (not isOnline(st) or st#myClientId <= 0) (st, acc)
         else {
             let wire = Plugin.NetplayCore.encodeUplink(Shared.GameProtocol.encodeCmd, st#nextSeq, cmd);
-            if (WebSocket.Client.sendBytes(st#sockId, wire)) { nextSeq = st#nextSeq + 1 | st }
-            else st
+            ({ nextSeq = st#nextSeq + 1 | st }, WebSocket.NetCommand.Send(wire) :: acc)
         }
 
-    /// 1 フレーム分の通信・入力処理（WebSocket.Client effect のみ）。
-    pub def step(ctx: App.Frame, st: ClientState): ClientState \ WebSocket.Client =
-        let s0 = if (st#sockId == 0) {
-            let id = WebSocket.Client.connect(st#wsUrl);
-            { sockId = id | st }
-        } else st;
+    /// 1 フレーム分の純粋な通信・入力処理（副作用ゼロ）。
+    pub def netStep(ctx: App.Frame, netIn: WebSocket.NetInput, st: ClientState): (ClientState, List[WebSocket.NetCommand]) =
+        let (s0, cmds0) =
+            if (not st#connectRequested)
+                ({ connectRequested = true | st }, WebSocket.NetCommand.Connect(st#wsUrl) :: Nil)
+            else
+                (st, Nil);
 
-        let openNow = WebSocket.Client.state(s0#sockId) == WebSocket.State.Open;
+        let openNow = netIn#state == WebSocket.State.Open;
         let nextStatus =
             if (not openNow) NetStatus.Connecting
             else if (s0#status == NetStatus.OnlineDesync) NetStatus.OnlineDesync
             else NetStatus.OnlineOk;
-        let s1 = drainInbox({ status = nextStatus, elapsed = s0#elapsed + ctx#dt | s0 });
+        let sBase = { status = nextStatus, elapsed = s0#elapsed + ctx#dt | s0 };
+        let s1 = List.foldLeft((acc, wire) -> applyIncoming(wire, acc), sBase, netIn#incoming);
 
-        if (not isOnline(s1) or s1#myClientId <= 0) s1
+        if (not isOnline(s1) or s1#myClientId <= 0) (s1, List.reverse(cmds0))
         else {
             let myAv = Map.get(s1#myClientId, s1#world#avatars);
-            let s2 = if (App.justPressed(GameEngine.Key.Space, ctx)) sendCmd(GameCmd.Jump, s1) else s1;
-            let s3 = if (App.justPressed(GameEngine.Key.B, ctx)) {
+            let (s2, cmds2) = if (App.justPressed(GameEngine.Key.Space, ctx)) queueCmd(GameCmd.Jump, s1, cmds0) else (s1, cmds0);
+            let (s3, cmds3) = if (App.justPressed(GameEngine.Key.B, ctx)) {
                 let (bx, bz) = match myAv { case Some(a) => (a#x, a#z) case None => (0.0, 0.0) };
-                sendCmd(GameCmd.DropBox(bx, bz), s2)
-            } else s2;
+                queueCmd(GameCmd.DropBox(bx, bz), s2, cmds2)
+            } else (s2, cmds2);
 
-            // 矢印 / WASD 移動（または autoMove 時の定期移動）
             let dx =
                 (if (App.isDown(GameEngine.Key.Right, ctx) or App.isDown(GameEngine.Key.D, ctx)) 1.0 else 0.0)
                 - (if (App.isDown(GameEngine.Key.Left, ctx) or App.isDown(GameEngine.Key.A, ctx)) 1.0 else 0.0);
@@ -115,16 +109,16 @@ pub mod GameClient {
 
             if ((dx != 0.0 or dz != 0.0) and s3#elapsed >= s3#nextSendAt) {
                 let (cx, cz) = match myAv { case Some(a) => (a#x, a#z) case None => (0.0, 0.0) };
-                let s4 = sendCmd(GameCmd.MoveTo(cx + dx * 2.5, cz + dz * 2.5), s3);
-                { nextSendAt = s4#elapsed + 0.15 | s4 }
+                let (s4, cmds4) = queueCmd(GameCmd.MoveTo(cx + dx * 2.5, cz + dz * 2.5), s3, cmds3);
+                ({ nextSendAt = s4#elapsed + 0.15 | s4 }, List.reverse(cmds4))
             } else if (s3#autoMove and s3#elapsed >= s3#nextSendAt) {
                 let seq = s3#nextSeq;
                 let tx = (Hash01.at(s3#myClientId * 1009 + seq, 11) - 0.5) * 14.0;
                 let tz = (Hash01.at(s3#myClientId * 1009 + seq, 13) - 0.5) * 14.0;
-                let s4 = sendCmd(GameCmd.MoveTo(tx, tz), s3);
-                let s5 = if (Int32.modulo(seq, 4) == 0) sendCmd(GameCmd.DropBox(tx * 0.5, tz * 0.5), s4) else s4;
-                { nextSendAt = s5#elapsed + 1.2 | s5 }
-            } else s3
+                let (s4, cmds4) = queueCmd(GameCmd.MoveTo(tx, tz), s3, cmds3);
+                let (s5, cmds5) = if (Int32.modulo(seq, 4) == 0) queueCmd(GameCmd.DropBox(tx * 0.5, tz * 0.5), s4, cmds4) else (s4, cmds4);
+                ({ nextSendAt = s5#elapsed + 1.2 | s5 }, List.reverse(cmds5))
+            } else (s3, List.reverse(cmds3))
         }
 
     def avatarColor(cid: ClientId, myId: ClientId): Color =
@@ -157,7 +151,6 @@ pub mod GameClient {
         let gridH = RawDraw.lineSeg({ x = 100.0, y = 290.0 }, { x = 620.0, y = 290.0 }, 1.0, { r = 0.20, g = 0.28, b = 0.42 }, 6);
         let gridV = RawDraw.lineSeg({ x = 360.0, y = 95.0 }, { x = 360.0, y = 485.0 }, 1.0, { r = 0.20, g = 0.28, b = 0.42 }, 6);
 
-        // PhysicsWorld3d の動的剛体（落下する箱）を描画
         let bodies = PhysicsWorld3d.bodies(st#world#physics);
         let boxItems = Vector.foldLeft((acc, b) -> {
             match b#bodyType {
@@ -178,7 +171,6 @@ pub mod GameClient {
             }
         }, Nil, bodies);
 
-        // アバターを描画（多角形 + 枠線 + 楕円影）
         let avItems = Map.foldLeftWithKey((acc, _, a) -> {
             let p = worldToScreen(a#x, a#z);
             let lift = a#y * 16.0;
@@ -191,7 +183,6 @@ pub mod GameClient {
             shadow :: body :: acc
         }, Nil, st#world#avatars);
 
-        // HUD
         let statusStr = match st#status {
             case NetStatus.Connecting   => "CONNECTING"
             case NetStatus.OnlineOk     => "ONLINE"
@@ -231,8 +222,7 @@ pub mod GameClient {
 
         bg :: arena :: gridH :: gridV :: hudBg :: hud1 :: hud2 :: List.append(boxItems, avItems)
 
-    pub def app(wsUrl: String, autoMove: Bool): App.App[ClientState, WebSocket.Client] =
+    pub def app(wsUrl: String, autoMove: Bool): App.App[ClientState, {}] =
         App.make(initialState(wsUrl, autoMove))
-            |> App.addSystem(step)
-            |> App.withView((ctx, st) -> checked_ecast(view(ctx, st)))
+            |> App.withView(view)
 }

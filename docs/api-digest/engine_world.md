@@ -388,7 +388,11 @@
   `pub def loadAndLaunch(loadApp: Unit -> App[w, {}] \ ef2): Unit \ (ef2 + Platform.Services + Platform.Annotation + LoadProgress + Fs.FileRead + Fs.FileWrite + IO)`
 - 開発の道具の組を選んで App を実機で走らせる（launch はデスクトップの道具の組でこれを呼ぶ）。
   `pub def launchWithDevTools(tools: DevTools[w, efTools], app: App[w, {}]): Unit \ (efTools + Platform.Services + LoadProgress + Fs.FileRead + Fs.FileWrite + IO)`
-- 系の中で IO を測る bench のための launch（effect を持つ App も受ける）。開発の道具は持たない。ゲームからは呼ばない
+- 純粋な App[w, {}] にフレーム境界の WebSocket 連携を繋いで実機起動する。
+  `pub def launchWithNet(netStep: (Frame, WebSocket.NetInput, w) -> (w, List[WebSocket.NetCommand]), app: App[w, {}]): Unit \ (Platform.Services + Platform.Annotation + LoadProgress + Fs.FileRead + Fs.FileWrite + WebSocket.Client + IO)`
+- 開発の道具の組を選んで純粋な App[w, {}] に WebSocket 連携を繋いで起動する（ブラウザ版は App.DevTools.none()）。
+  `pub def launchWithNetAndDevTools(tools: DevTools[w, efTools], netStep: (Frame, WebSocket.NetInput, w) -> (w, List[WebSocket.NetCommand]), app: App[w, {}]): Unit \ (efTools + Platform.Services + LoadProgress + Fs.FileRead + Fs.FileWrite + WebSocket.Client + IO)`
+- 系の中で IO を測る bench のための launch（effect を持つ App も受ける）。ゲームからは呼ばない（lint-forbid が止める）。
   `pub def launchForBench(app: App[w, ef]): Unit \ (ef + Platform.Services + Fs.FileRead + Fs.FileWrite + IO)`
 
 ## App.CursorLook — `engine_world/src/App/CursorLook.flix`

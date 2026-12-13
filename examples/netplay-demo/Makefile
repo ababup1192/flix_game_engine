@@ -16,6 +16,7 @@ sync-lib:
 			mkdir -p "$$sub/lib/github/ababup1192/flix_game_engine/$$ver"; \
 			cp -f "$(ENGINE_FULL)/flix.toml" "$$sub/lib/github/ababup1192/flix_game_engine/$$ver/flix_game_engine-$$ver.toml"; \
 			cp -f "$(ENGINE_FULL)/package.fpkg" "$$sub/lib/github/ababup1192/flix_game_engine/$$ver/flix_game_engine-$$ver.fpkg"; \
+			rm -f "$$sub/packages.lock"; \
 			if [ -e "$(CURDIR)/$(ENGINE_ROOT)/lib/cache" ]; then ln -sfn "$(CURDIR)/$(ENGINE_ROOT)/lib/cache" "$$sub/lib/cache"; fi; \
 			if [ -e "$(CURDIR)/$(ENGINE_ROOT)/lib/external" ]; then ln -sfn "$(CURDIR)/$(ENGINE_ROOT)/lib/external" "$$sub/lib/external"; fi; \
 		fi; \

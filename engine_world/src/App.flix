@@ -1174,25 +1174,25 @@ pub mod App {
         let downloads = LoadProgress.downloads();
         App.Internal.Runner.runLoop(app, attach(app), Some(downloads), (done, total) -> LoadProgress.report("preload3d", done, total))
 
-    /// 系の中で IO を測る bench のための launch（effect を持つ App も受ける）。開発の道具は持たない。ゲームからは呼ばない
-    /// （ゲームの src で書くと lint-forbid の launch-for-bench が止める）。届いていない物を待たない。
-    // WhyNot: launch を効果多相に戻さない — 実機の入口が effect を持つ App を受けると、系が IO に触らないことを型で言えなくなる。
-    // WhyNot: bench で待たない — 候補を捨てると、系が外へ出した IO が残る。
+    /// 純粋な App[w, {}] にフレーム境界の WebSocket 連携を繋いで実機起動する。
+    pub def launchWithNet(netStep: (Frame, WebSocket.NetInput, w) -> (w, List[WebSocket.NetCommand]), app: App[w, {}]): Unit \ (Platform.Services + Platform.Annotation + LoadProgress + Fs.FileRead + Fs.FileWrite + WebSocket.Client + IO) =
+        launchWithNetAndDevTools(App.DevTools.desktop(ProcessEnv.snapshot()), netStep, app)
+    /// 開発の道具の組を選んで純粋な App[w, {}] に WebSocket 連携を繋いで起動する（ブラウザ版は App.DevTools.none()）。
+    pub def launchWithNetAndDevTools(tools: DevTools[w, efTools], netStep: (Frame, WebSocket.NetInput, w) -> (w, List[WebSocket.NetCommand]), app: App[w, {}]): Unit \ (efTools + Platform.Services + LoadProgress + Fs.FileRead + Fs.FileWrite + WebSocket.Client + IO) =
+        let DevToolsFactory.DevToolsFactory(attach) = tools; App.Internal.Net.runWithNet(attach(app), netStep, app)
+
+    /// 系の中で IO を測る bench のための launch（effect を持つ App も受ける）。ゲームからは呼ばない（lint-forbid が止める）。
     pub def launchForBench(app: App[w, ef]): Unit \ (ef + Platform.Services + Fs.FileRead + Fs.FileWrite + IO) =
         App.Internal.Runner.runLoop(app, App.Internal.DevTools.none(), None, (_, _) -> ())
-
-    // WhyNot: 同じ 10 行を UiRender・SortingLayer・App に 1 つずつ置く。pub にするとゲームから z を書き換えられ、
-    //   どの層に入るかが表から読めなくなる（Flix 0.77 にはパッケージの中だけで見える pub が無い）。
-    /// 描画物の重なり順（zIndex）を f で写す（Clipped は中身の z）。HUD を HUD の範囲へ持ち上げる所（composeScene）だけで使う。
-    def zMapped(f: Int32 -> Int32, item: Render.Item): Render.Item =
-        match item {
-            case Render.Item.Sprite(s)  => Render.Item.Sprite({ zIndex = f(s#zIndex) | s })
-            case Render.Item.Text(x)    => Render.Item.Text({ zIndex = f(x#zIndex) | x })
-            case Render.Item.Box(b)     => Render.Item.Box({ zIndex = f(b#zIndex) | b })
-            case Render.Item.Poly(p)    => Render.Item.Poly({ zIndex = f(p#zIndex) | p })
-            case Render.Item.Shader(s)  => Render.Item.Shader({ zIndex = f(s#zIndex) | s })
-            case Render.Item.Scene3d(s) => Render.Item.Scene3d({ zIndex = f(s#zIndex) | s })
-            case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d({ zIndex = f(g#zIndex) | g })
-            case Render.Item.Clipped(c) => Render.Item.Clipped({ inner = zMapped(f, c#inner) | c })
-        }
+    /// 描画物の重なり順（zIndex）を f で写す（HUD 合成用）。
+    def zMapped(f: Int32 -> Int32, item: Render.Item): Render.Item = match item {
+        case Render.Item.Sprite(s)  => Render.Item.Sprite({ zIndex = f(s#zIndex) | s })
+        case Render.Item.Text(x)    => Render.Item.Text({ zIndex = f(x#zIndex) | x })
+        case Render.Item.Box(b)     => Render.Item.Box({ zIndex = f(b#zIndex) | b })
+        case Render.Item.Poly(p)    => Render.Item.Poly({ zIndex = f(p#zIndex) | p })
+        case Render.Item.Shader(s)  => Render.Item.Shader({ zIndex = f(s#zIndex) | s })
+        case Render.Item.Scene3d(s) => Render.Item.Scene3d({ zIndex = f(s#zIndex) | s })
+        case Render.Item.MultiMesh2d(g) => Render.Item.MultiMesh2d({ zIndex = f(g#zIndex) | g })
+        case Render.Item.Clipped(c) => Render.Item.Clipped({ inner = zMapped(f, c#inner) | c })
+    }
 }
