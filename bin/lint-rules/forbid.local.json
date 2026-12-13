@@ -1,5 +1,6 @@
 {
   "exempt": {
+    "bench/crossing/noon/bake.py::game-blender-python": "CROSSING のオフラインベイク専用。fge shape の頂点カラーへのベイクでは出力できない UV2 の HDR ライトマップと反射用の全周 HDR を Cycles で生成するため",
     "plugins/live2d/desktop/src/Live2dDesktop.flix::game-unsafe": "Desktop FFM 評価器（ロック＋全パラメータリセットによる決定的・実質ステートレス計算）を App[w, {}] の Resources 境界へ包むプラットフォーム層のため",
     "plugins/live2d/demo/src/Live2dDesktop.flix::game-unsafe": "plugins/live2d/desktop/src/Live2dDesktop.flix への symlink のため",
     "plugins/live2d/web/src/Live2dWeb.flix::game-unsafe": "Web TeaVM 評価器（1 エントリメモ化＋全パラメータリセットによる決定的計算）を App[w, {}] の Resources 境界へ包むプラットフォーム層のため",
