@@ -7,6 +7,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
     use RenderFrame.{addCountsTo, closeRuns, countPolyDraw, countSceneRow, countSingleDraw, countSpriteDraw, emitMerged, mergedByZ, newRunState,
                      polyVertCap, spriteCaps, surfaceMaskCap, upsideDownTargetsOf, usesStencil, writeInstAt}
     use RenderFrame.Internal.MultiMeshRows
+    use RenderFrame.Internal.RenderList.{RenderList, clearRenderList, instanceFloats, vertexFloats}
     use RenderFrame.Internal.RenderList.{DepthStencil, ListRowKind, PassSpec, blendAt, bufferAt, clipFlagAt, clipX0At, clipX1At, clipY0At, clipY1At, countAt,
                                          drawCountCodeOf, firstAt, glViewportOf, hasClipColumns, hasLetterbox, hasTextureColumn, kindAt, maskFirstVertexAt,
                                          maskInstanceAt, maskStencilRefAt, maskVertexCountAt, newRenderList, nextInstanceOf, nextVertexOf, readFields, readsOf,
@@ -52,6 +53,26 @@ pub mod RenderFrame.Internal.WebGpuRows {
     /// 場面の行の場面を貼る口（renderFrame の drawScene の欄）: (pass, 場面の番号, stencil の使い方)。
     pub type alias SceneDrawer = (RenderPass, Int32, Int32) -> Unit \ IO
 
+    // WhyNot: ストリームを拡張すると CPU 側の FloatBuffer も替わる。古い参照に書くと GPU に届かない。
+    def prepareList(scratch: Ref[Option[RenderList], Static],
+                    instancesFor: Int32 -> FloatBuffer \ IO, verticesFor: Int32 -> FloatBuffer \ IO,
+                    count: Int32, vertices: Int32): RenderList \ IO =
+        let allocate = () -> {
+            let list = newRenderList(instancesFor(count), verticesFor(vertices));
+            Ref.put(Some(list), scratch);
+            list
+        };
+        match Ref.get(scratch) {
+            case None => allocate()
+            case Some(list) =>
+                if (list#instances.capacity() / instanceFloats() < count or
+                    list#vertices.capacity() / vertexFloats() < vertices) allocate()
+                else {
+                    clearRenderList(list);
+                    list
+                }
+        }
+
     /// 1 回の renderCommands を pass 1 つへ流す。
     /// cfg の欄:
     ///   sprites・tileMaps・polygons・staticRanges・multiMeshes・registry = 描き物と絵の表（GL の FrameArgs と同じ物）・designW/H = 射影の寸
@@ -85,6 +106,7 @@ pub mod RenderFrame.Internal.WebGpuRows {
         pass = PassSpec,
         texWarnLog = Ref[Set[String], Static],
         drawCounts = RenderDrawCounts.Holder,
+        scratch = Ref[Option[RenderList], Static],
         instancesFor = Int32 -> FloatBuffer \ IO,
         verticesFor = Int32 -> FloatBuffer \ IO,
         upload = (Int32, Int32, Array[Float32, Static], Int32) -> (Int32, Int32, Int32) \ IO,
@@ -107,9 +129,11 @@ pub mod RenderFrame.Internal.WebGpuRows {
             let scaleY = Int32.toFloat64(vpH) / cfg#designH;
             let letterboxed = hasLetterbox(spec);
             let (spriteCount, maskVerts) = spriteCaps(cfg#sprites);
-            let instances = cfg#instancesFor(spriteCount + MultiMeshRows.multiMeshCaps(cfg#multiMeshes) + 1);
+            let list = prepareList(cfg#scratch, cfg#instancesFor, cfg#verticesFor,
+                                   spriteCount + MultiMeshRows.multiMeshCaps(cfg#multiMeshes) + 1,
+                                   Int32.max(3, polyVertCap(cfg#polygons) + maskVerts + surfaceMaskCap(cfg#surfaces)));
+            let instances = list#instances;
             let st = newRunState(cfg#drawCounts);
-            let list = newRenderList(instances, cfg#verticesFor(Int32.max(3, polyVertCap(cfg#polygons) + maskVerts + surfaceMaskCap(cfg#surfaces))));
             setDesignSize(list, cfg#designW, cfg#designH);
             // WhyNot: 並べた 1 個ごとに cfg の欄を読まない — 開いた record の欄は読むたびに欄の列を辿り、2 万個の画面ではそれだけで 1 コマに出る。
             let registry = cfg#registry;

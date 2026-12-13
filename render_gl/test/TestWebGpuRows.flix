@@ -6,7 +6,49 @@ mod RenderFrame.Internal.WebGpuRows.TestWebGpuRows {
     import java.nio.FloatBuffer
     use RenderFrame.{closeSpriteRun, emitSprite, stateSize}
     use RenderFrame.Internal.RenderList.{appendSceneRow, blendAt, countAt, instanceFloats, newRenderList, rowsOf, textureAt}
-    use RenderFrame.Internal.WebGpuRows.{drawSceneRow, firstInstanceAt, geometryOf, isSameScissor, noteScissor, putScissor, scissorInto, stencilKeep, viewportTop}
+    use RenderFrame.Internal.WebGpuRows.{drawSceneRow, firstInstanceAt, geometryOf, isSameScissor, noteScissor, prepareList, putScissor, scissorInto, stencilKeep, viewportTop}
+
+    @Test
+    def testPassReusesStorageAndDropsPreviousRows(): Unit \ {Assert, IO} =
+        let scratch = Ref.fresh(Static, None);
+        let requests = Ref.fresh(Static, 0);
+        let instances = n -> {
+            Ref.put(Ref.get(requests) + 1, requests);
+            FloatBuffer.allocate(n * instanceFloats())
+        };
+        let vertices = n -> FloatBuffer.allocate(n * RenderFrame.Internal.RenderList.vertexFloats());
+        let first = prepareList(scratch, instances, vertices, 2, 3);
+        appendSceneRow(first, 1);
+        let second = prepareList(scratch, instances, vertices, 1, 3);
+        Assert.assertEq(expected = (1, 0), (Ref.get(requests), RenderFrame.Internal.RenderList.rowCountOf(second)))
+
+    @Test
+    def testPassClearsSurfaceReadsAndUniforms(): Unit \ {Assert, IO} =
+        let scratch = Ref.fresh(Static, None);
+        let instances = n -> FloatBuffer.allocate(n * instanceFloats());
+        let vertices = n -> FloatBuffer.allocate(n * RenderFrame.Internal.RenderList.vertexFloats());
+        let rect = { x = 0.0f32, y = 0.0f32, width = 1.0f32, height = 1.0f32, time = 0.0f32, alpha = 1.0f32 };
+        let first = prepareList(scratch, instances, vertices, 1, 3);
+        RenderFrame.Internal.RenderList.appendSurfaceRow(first, 1, 0, rect, 7.0 :: Nil, (1, 0, 0) :: Nil, 0, 3, 1);
+        let offset = RenderFrame.Internal.RenderList.valuesAt(rowsOf(first), 0);
+        let next = prepareList(scratch, instances, vertices, 1, 3);
+        RenderFrame.Internal.RenderList.appendSurfaceRow(next, 1, 0, rect, Nil, Nil, 0, 0, 0);
+        Assert.assertEq(expected = (0, offset, 0.0f32),
+                        (RenderFrame.Internal.RenderList.surfaceFirstReadAt(rowsOf(next), 0),
+                         RenderFrame.Internal.RenderList.valuesAt(rowsOf(next), 0),
+                         Array.get(offset + 6, RenderFrame.Internal.RenderList.valuesOf(next))))
+
+    @Test
+    def testPassRebindsEitherStreamOnGrowth(): Unit \ {Assert, IO} =
+        let scratch = Ref.fresh(Static, None);
+        let stride = RenderFrame.Internal.RenderList.vertexFloats();
+        let instances = n -> FloatBuffer.allocate(n * instanceFloats());
+        let vertices = n -> FloatBuffer.allocate(n * stride);
+        discard prepareList(scratch, instances, vertices, 1, 3);
+        let more = prepareList(scratch, instances, vertices, 2, 3);
+        let larger = prepareList(scratch, instances, vertices, 2, 6);
+        Assert.assertEq(expected = (2 * instanceFloats(), 6 * stride),
+                        (more#instances.capacity(), larger#vertices.capacity()))
 
     def fb(): (Int32, Int32) = (320, 200)
 

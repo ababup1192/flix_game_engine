@@ -57,26 +57,31 @@ def track(file,frames):
     (OUT/file).write_bytes(b''.join(struct.pack('<11f',*camera(f)) for f in frames))
 
 
-def measure():
+def measure(laps=1):
     # WhyNot: A cold first cut includes pipeline setup. Warm up all three sets
     # and append one tick so the last frame also has an end timestamp.
     warmup=[f for start in (0,CUTS[2],CUTS[5]) for f in range(start,start+40)]
-    track('run.bin',warmup+list(range(CUTS[-1]))+[CUTS[-1]-1])
+    track('run.bin',warmup+list(range(CUTS[-1]))*laps+[CUTS[-1]-1])
     log=OUT/'run.log'
     with log.open('w') as out:
         subprocess.run(['./fge.sh'],cwd=ROOT,env=dict(os.environ,STREET='noon-run'),
                        stdout=out,stderr=subprocess.STDOUT,timeout=100,check=True)
     data=log.read_text()
     ticks=[(int(i),int(t)) for i,t in re.findall(r'^frame (\d+) (\d+)',data,re.M)]
-    if 'Framebuffer size: 1920x1080' not in data or [i for i,_ in ticks]!=list(range(len(warmup)+CUTS[-1]+1)):
+    if 'Framebuffer size: 1920x1080' not in data or [i for i,_ in ticks]!=list(range(len(warmup)+laps*CUTS[-1]+1)):
         raise ValueError(f'Expected a complete 1920x1080 pass. See {log}')
     times=[t for _,t in ticks[len(warmup):]]
     intervals=[(b-a)*1e-6 for a,b in zip(times,times[1:])]
     if min(intervals)<=0:
         raise ValueError('Non-monotonic frame times')
-    for name,ms in [('all',intervals)]+[(f'cut {i}',intervals[a:b]) for i,(a,b) in enumerate(zip(CUTS,CUTS[1:]),1)]:
-        p95=quantiles(ms,n=100,method='inclusive')[94]
-        print(f'{name:6} {len(ms):4} frames  {1000*len(ms)/sum(ms):5.1f} fps  p95 {p95:.2f} ms  max {max(ms):.2f} ms')
+    for lap in range(laps):
+        if laps>1:
+            print(f'Lap {lap+1}/{laps}')
+        current=intervals[lap*CUTS[-1]:(lap+1)*CUTS[-1]]
+        for name,ms in [('all',current)]+[(f'cut {i}',current[a:b]) for i,(a,b) in enumerate(zip(CUTS,CUTS[1:]),1)]:
+            p95=quantiles(ms,n=100,method='inclusive')[94]
+            p99=quantiles(ms,n=100,method='inclusive')[98]
+            print(f'{name:6} {len(ms):4} frames  {1000*len(ms)/sum(ms):5.1f} ticks/s  p95 {p95:.2f} ms  p99 {p99:.2f} ms  max {max(ms):.2f} ms')
 
 
 def capture(frames):
@@ -128,10 +133,11 @@ if __name__=='__main__':
     modes=parser.add_mutually_exclusive_group()
     modes.add_argument('--preview',action='store_true')
     modes.add_argument('--measure',action='store_true',help='Time one full on-screen pass with VSync and no recording')
+    modes.add_argument('--measure-twice',action='store_true',help='Time the same sequence twice in one JVM')
     OUT.mkdir(parents=True,exist_ok=True)
     args=parser.parse_args()
-    if args.measure:
-        measure()
+    if args.measure or args.measure_twice:
+        measure(2 if args.measure_twice else 1)
     elif args.preview:
         preview()
     else:

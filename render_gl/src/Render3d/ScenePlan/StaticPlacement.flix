@@ -38,6 +38,31 @@ pub mod Render3d.ScenePlan.StaticPlacement {
     def fits(s: Span, items: Items): Bool \ IO =
         matches(s#source, List.drop(s#start, items), s#count)
 
+    // WhyNot: Moving actors can shift an immutable background. Only accept
+    // the exact shared tail here. A matching first object could hide edits.
+    def shifted(s: Span, tail: Items, pos: Int32, limit: Int32): Option[Span] \ IO = match tail {
+        case Nil => None
+        case _ :: rest =>
+            if (same(s#source, tail)) Some({ start = pos | s })
+            else if (pos >= limit) None
+            else shifted(s, rest, pos + 1, limit)
+    }
+
+    def findBatch(batches: List[Batch], items: Items): Option[Batch] \ IO = match batches {
+        case Nil => None
+        case b :: rest =>
+            let s = b#span;
+            if (fits(s, items)) Some(b)
+            else {
+                // WhyNot: scanning the entire list for each old background makes a miss expensive.
+                let start = Int32.max(0, s#start - 8);
+                match shifted(s, List.drop(start, items), start, s#start + 8) {
+                    case Some(span) => Some({ span = span | b })
+                    case None => findBatch(rest, items)
+                }
+            }
+    }
+
     // Any consecutive span of 64 objects contains a sampled position.
     // Avoid one identity test per object in an entirely dynamic scene.
     def possible(a: Items, b: Items): Bool \ IO = match (a,b) {
@@ -101,7 +126,7 @@ pub mod Render3d.ScenePlan.StaticPlacement {
         if (gen != st#last and Int64.modulo(gen,64i64) == 0i64)
             List.forEach(b -> List.forEach(v -> Vector.forEach(a -> Array.put(gen,0,a),v),Ref.get(b#touched)),recent)
         else ();
-        match List.find(b -> fits(b#span,items),recent) {
+        match findBatch(recent, items) {
             case Some(b) =>
                 let kept = { used = gen | b } :: List.filter(x -> not same(x#groups,b#groups),recent);
                 Ref.put({ batches = kept, previous = Nil, candidate = None, last = gen | st }, cache);

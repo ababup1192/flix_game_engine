@@ -19,14 +19,14 @@ pub mod RenderPaint.Internal.WebGpuPaint.Targets {
     /// 開いている Pass の texture へ描く（表に無い名前なら何もしない）。描く物（スプライト・面・3D の場面のビルボード）が自分の history を読むなら、pass を開く前に前のコマの絵を写す。
     pub def paintTarget(paint: Paint, spec: RenderTarget.TargetSpec, frame: RenderPaint.Frame): Unit \ IO =
         ensureRadialBuiltins(paint, frame);
-        let PaintData.PaintData({designH = designH, designW = designW, keepHistory = keepHistory | _}) = paint;
-        let {msaaTargets = msaaTargets, slots = slots, targets = targets | _} = texturesOf(paint);
-        let history = TargetTable.historyFor(webGpuTargetAllocator(paint), textureTables(paint), targets, (designW, designH), spec,
-                                             isHistoryReadIn(spec#name, frame), keepHistory);
-        TargetTable.rowByName(targets, spec#name)
-            |> Option.flatMap(row -> Map.get(row#texture, Ref.get(slots)) |> Option.map(slot -> (row, slot)))
+        let PaintData.PaintData(p) = paint;
+        let textures = texturesOf(paint);
+        let history = TargetTable.historyFor(webGpuTargetAllocator(paint), textureTables(paint), textures#targets, (p#designW, p#designH), spec,
+                                             isHistoryReadIn(spec#name, frame), p#keepHistory);
+        TargetTable.rowByName(textures#targets, spec#name)
+            |> Option.flatMap(row -> Map.get(row#texture, Ref.get(textures#slots)) |> Option.map(slot -> (row, slot)))
             |> Option.forEach(match (row, slot) -> {
-                   let msaa = Map.get(row#texture, Ref.get(msaaTargets));
+                   let msaa = Map.get(row#texture, Ref.get(textures#msaaTargets));
                    let samples = msaa |> Option.map(snd) |> Option.getWithDefault(1);
                    let pass = RenderList.targetPass((row#width, row#height), { texture = row#texture, format = row#format, load = spec#clear },
                                                     DepthStencil.NoDepthStencil, samples, history);

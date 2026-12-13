@@ -71,6 +71,45 @@ mod Render3d.TestStaticRows {
         Assert.assertEq(expected = "a" :: "b" :: "c" :: Nil, List.map(i -> Scene3d.instanceFieldsOf(i)#name,scene#instances))
 
     @Test
+    def testPlacementReusesBackgroundAcrossActorCountChanges(): Unit \ {Assert, IO} =
+        let cache = Render3d.ScenePlan.StaticPlacement.fresh();
+        let street = copies(80, boxAt(1.0));
+        let a = glass() |> Scene3d.withName("a");
+        let b = glass() |> Scene3d.withName("b");
+        discard placed(cache, 1i64, true, a :: street);
+        discard placed(cache, 2i64, true, a :: street);
+        discard placed(cache, 3i64, true, a :: street);
+        let more = placed(cache, 4i64, true, a :: b :: street);
+        let fewer = placed(cache, 5i64, true, street);
+        let names = more#instances |> List.map(i -> Scene3d.instanceFieldsOf(i)#name);
+        Assert.assertEq(expected = ("a" :: "b" :: Nil, 1, 0, 1),
+                        (names, List.length(more#groups), List.length(fewer#instances), List.length(fewer#groups)))
+
+    @Test
+    def testPlacementTracksConsecutiveShiftsAtLimit(): Unit \ {Assert, IO} =
+        let cache = Render3d.ScenePlan.StaticPlacement.fresh();
+        let street = copies(64, boxAt(1.0));
+        let actors = n -> List.append(copies(n, glass()), street);
+        discard placed(cache, 1i64, true, street);
+        discard placed(cache, 2i64, true, street);
+        discard placed(cache, 3i64, true, street);
+        let frames = (4i64, 8) :: (5i64, 16) :: (6i64, 8) :: (7i64, 0) :: (8i64, 9) :: Nil;
+        let counts = frames |> List.map(match (gen, n) -> List.length(placed(cache, gen, true, actors(n))#instances));
+        Assert.assertEq(expected = 8 :: 16 :: 8 :: 0 :: 73 :: Nil, counts)
+
+    @Test
+    def testShiftedBackgroundWithEditedMiddleStaysDynamic(): Unit \ {Assert, IO} =
+        let cache = Render3d.ScenePlan.StaticPlacement.fresh();
+        let item = boxAt(1.0);
+        let street = copies(80, item);
+        discard placed(cache, 1i64, true, street);
+        discard placed(cache, 2i64, true, street);
+        discard placed(cache, 3i64, true, street);
+        let edited = glass() :: List.append(copies(40, item), boxAt(2.0) :: List.drop(41, street));
+        let scene = placed(cache, 4i64, true, edited);
+        Assert.assertEq(expected = (81, 0), (List.length(scene#instances), List.length(scene#groups)))
+
+    @Test
     def testPlacementCullsOnlyColorCells(): Unit \ {Assert, IO} =
         let cache = Render3d.ScenePlan.StaticPlacement.fresh();
         let far = Scene3d.meshInstance(plainTriangle(), Mat4.translate(Vec3.v3(1000.0,0.0,0.0)));
